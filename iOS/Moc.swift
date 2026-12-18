@@ -1,0 +1,200 @@
+import SwiftUI
+import Security
+
+struct Credentials: Codable {
+    let device: String
+    var key: String
+
+    static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword,
+         kSecAttrService as String: "MocLicense",
+         kSecAttrAccount as String: "installation"]
+    }
+
+    static func load() throws -> Credentials {
+        var q = query
+        q[kSecReturnData as String] = true
+        var value: CFTypeRef?
+        let status = SecItemCopyMatching(q as CFDictionary, &value)
+        if status == errSecItemNotFound {
+            let fresh = Credentials(device: UUID().uuidString, key: "")
+            try fresh.save()
+            return fresh
+        }
+        guard status == errSecSuccess, let data = value as? Data else { throw VaultError.failed }
+        return try JSONDecoder().decode(Self.self, from: data)
+    }
+
+    func save() throws {
+        let data = try JSONEncoder().encode(self)
+        let attrs = [kSecValueData as String: data]
+        var status = SecItemUpdate(Self.query as CFDictionary, attrs as CFDictionary)
+        if status == errSecItemNotFound {
+            var q = Self.query
+            q[kSecValueData as String] = data
+            q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+            status = SecItemAdd(q as CFDictionary, nil)
+        }
+        guard status == errSecSuccess else { throw VaultError.failed }
+    }
+}
+
+enum VaultError: Error { case failed }
+struct LicenseReply: Decodable {
+    let valid: Bool
+    let expires: Double?
+}
+
+@main
+struct MocApp: App {
+    var body: some Scene { WindowGroup { LicenseView() } }
+}
+
+struct LicenseView: View {
+    #if targetEnvironment(simulator)
+    let server = "http://127.0.0.1:8080"
+    #else
+    let server = Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "https://license.example.invalid"
+    #endif
+    @State private var explorerID = UUID()
+    @State private var input = ""
+    @State private var message = tr("Nhập mã để kích hoạt.")
+    @State private var busy = false
+    @State private var awaitingNetwork = false
+    @State private var active = false
+    @State private var expiry = Date.distantPast
+    @Environment(\.scenePhase) private var phase
+
+    @StateObject private var journal = Journal()
+    @AppStorage("theme") private var theme = 0
+
+    var body: some View {
+        Group {
+            if active {
+                TabView {
+                    NavigationStack {
+                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.home, expiry: expiry,
+                                 verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
+                    }.id(explorerID).tabItem { Label(tr("Tệp"), systemImage: "folder") }
+                    NavigationStack {
+                        Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork)
+                    }.tabItem { Label(tr("Lua và OCR"), systemImage: "text.viewfinder") }
+                    NavigationStack {
+                        List {
+                            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
+                            ForEach(journal.lines.indices, id: \.self) { Text(journal.lines[$0]) }
+                            let export = JournalExport.text(journal.lines)
+                            if !export.isEmpty {
+                                ShareLink(item: export) {
+                                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
+                                }
+                            }
+                            Button(tr("Xóa nhật ký"), role: .destructive) { journal.lines = [] }
+                        }.navigationTitle(tr("Nhật ký"))
+                    }.tabItem { Label(tr("Nhật ký"), systemImage: "list.bullet.rectangle") }
+                    settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
+                }
+                .disabled(awaitingNetwork || busy)
+                .safeAreaInset(edge: .top) {
+                    if awaitingNetwork {
+                        VStack {
+                            Text(message)
+                            Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                                .disabled(busy)
+                        }.padding().background(.regularMaterial)
+                    }
+                }
+            } else { settings }
+        }
+        .environmentObject(journal)
+        .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
+        .task { await submit(false) }
+        .task(id: expiry) {
+            let deadline = expiry
+            guard deadline != .distantPast else { return }
+            while deadline > Date() {
+                let seconds = max(0, min(86400, deadline.timeIntervalSinceNow))
+                do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
+                catch { return }
+            }
+            guard !Task.isCancelled, expiry == deadline, active else { return }
+            active = false
+            expiry = .distantPast
+            awaitingNetwork = false
+            message = tr("Giấy phép hết hạn.")
+        }
+        .onChange(of: phase) { p in
+            if p == .active { Task { await submit(false) } }
+        }
+    }
+
+    private var settings: some View {
+        NavigationStack {
+            Form {
+                if active { Preferences() }
+                Section(tr("Thông tin")) {
+                    LabeledContent(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mộc")
+                    LabeledContent(tr("Phiên bản"), value: AppDetails.version())
+                    Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị."))
+                }
+                Section(tr("Trạng thái giấy phép")) {
+                    Label(message, systemImage: active ? "checkmark.seal.fill" : "key")
+                        .foregroundColor(active ? .green : .primary)
+                    Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                }
+                Section(tr("Kích hoạt trên thiết bị này")) {
+                    SecureField(tr("Mã giấy phép"), text: $input)
+                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                    Button(tr("Kích hoạt")) { Task { await submit(true) } }
+                        .disabled(input.isEmpty)
+                }
+                if busy { ProgressView() }
+            }
+            .disabled(busy)
+            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt Mộc"))
+        }
+    }
+
+    @MainActor func submit(_ activate: Bool) async {
+        guard !busy else { return }
+        busy = true
+        var success = false
+        var preserve = false
+        defer {
+            active = (success || preserve) && expiry > Date()
+            awaitingNetwork = active && preserve
+            if !active { expiry = .distantPast }
+            busy = false
+        }
+        do {
+            var credentials = try Credentials.load()
+            if activate { credentials.key = input.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
+            guard let url = URL(string: server + (activate ? "/activate" : "/check")),
+                  url.host != "license.example.invalid" else {
+                message = tr("Chưa cấu hình máy chủ."); return
+            }
+            var request = URLRequest(url: url, timeoutInterval: 12)
+            request.httpMethod = "POST"
+            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+            request.httpBody = try JSONEncoder().encode(credentials)
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let result = try JSONDecoder().decode(LicenseReply.self, from: data)
+            guard result.valid, let until = result.expires, until > Date().timeIntervalSince1970 else {
+                message = tr("Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác.")
+                return
+            }
+            if activate { try credentials.save(); input = "" }
+            message = tr("Có hiệu lực đến ") + Date(timeIntervalSince1970: until).formatted()
+            expiry = Date(timeIntervalSince1970: until)
+            success = true
+        } catch is VaultError {
+            message = tr("Không truy cập được Keychain.")
+        } catch {
+            preserve = LicensePolicy.preserveView(after: error, activating: activate,
+                                                  active: active, expiry: expiry, now: Date())
+            message = preserve ? tr("Mất kết nối. Hãy xác minh lại để tiếp tục.") : tr("Không thể xác minh với máy chủ.")
+        }
+    }
+}

@@ -1,0 +1,297 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+final class Journal: ObservableObject {
+    @Published var lines = UserDefaults.standard.stringArray(forKey: "events") ?? [] {
+        didSet { UserDefaults.standard.set(lines, forKey: "events") }
+    }
+    @Published var running = false
+    func record(_ action: String) {
+        lines = Array((["\(Date().formatted()) · \(action)"] + lines).prefix(100))
+    }
+}
+
+struct Preferences: View {
+    @AppStorage("sort") var sort = Sample.sort
+    @AppStorage("desc") var desc = Sample.descending
+    @AppStorage("dots") var dots = Sample.hideDots
+    @AppStorage("ext") var ext = Sample.hideExtension
+    @AppStorage("home") private var showHome = false
+    @AppStorage("hideSubtitle") var hideSubtitle = false
+    @AppStorage("album") var album = Sample.album
+    @AppStorage("size") var size = 16
+    @AppStorage("indent") var indent = 4
+    @AppStorage("theme") var theme = 0
+    @AppStorage("autoRun") var auto = true
+    var body: some View {
+        Section(tr("Quản lý tệp")) {
+            Picker(tr("Sắp xếp"), selection: $sort) {
+                ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) }
+            }
+            Picker(tr("Thứ tự"), selection: $desc) {
+                Text(Sample.orders[0]).tag(false)
+                Text(Sample.orders[1]).tag(true)
+            }
+            Toggle(tr("Ẩn tệp có dấu chấm"), isOn: $dots)
+            Toggle(tr("Ẩn đuôi .lua"), isOn: $ext)
+            Toggle(tr("Hiện thư mục chính"), isOn: $showHome)
+            Toggle(tr("Ẩn nhãn thao tác"), isOn: $hideSubtitle)
+        }
+        Section(tr("Trình soạn thảo")) {
+            Stepper(String(format: tr("Cỡ chữ %d"), size), value: $size, in: 11...28)
+            Stepper(String(format: tr("Thụt lề %d dấu cách"), indent), value: $indent, in: 1...8)
+            Picker(tr("Giao diện"), selection: $theme) {
+                Text(tr("Hệ thống")).tag(0)
+                Text(tr("Sáng")).tag(1)
+                Text(tr("Tối")).tag(2)
+            }
+            Toggle(tr("Cho phép chọn ảnh"), isOn: $album)
+            Toggle(tr("Chạy Lua sau OCR"), isOn: $auto)
+        }
+    }
+}
+
+struct Entry: Identifiable {
+    let id: URL
+    let info: URLResourceValues
+    var folder: Bool { info.isDirectory == true }
+    var name: String { id.lastPathComponent }
+}
+
+struct Explorer: View {
+    static let home = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    let goHome: () -> Void
+    let directory: URL
+    let expiry: Date
+    let verified: Bool
+    let awaitingNetwork: Bool
+    @EnvironmentObject var journal: Journal
+    @AppStorage("sort") var sort = Sample.sort
+    @AppStorage("desc") var desc = Sample.descending
+    @AppStorage("dots") var dots = Sample.hideDots
+    @AppStorage("ext") var ext = Sample.hideExtension
+    @AppStorage("home") private var showHome = false
+    @AppStorage("hideSubtitle") var hideSubtitle = false
+    @State private var entries: [Entry] = []
+    @State private var moving: Entry?
+    @State private var query = ""
+    @State private var name = ""
+    @State private var editing: Entry?
+    @State private var folder = false
+    @State private var prompt = false
+    @State private var removal: Entry?
+    @State private var importing = false
+    @State private var error = ""
+
+    private var visible: [Entry] {
+        entries.filter { (!dots || !$0.name.hasPrefix(".")) &&
+            (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }.sorted {
+            let a = desc ? $1 : $0, b = desc ? $0 : $1
+            switch sort {
+            case 0: return (a.info.creationDate ?? .distantPast) < (b.info.creationDate ?? .distantPast)
+            case 1: return (a.info.contentModificationDate ?? .distantPast) < (b.info.contentModificationDate ?? .distantPast)
+            case 3: return a.folder && !b.folder
+            case 4: return (a.info.fileSize ?? 0) < (b.info.fileSize ?? 0)
+            default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
+            }
+        }
+    }
+
+    private func refresh() {
+        do {
+            let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
+                .creationDateKey, .contentModificationDateKey, .fileSizeKey]
+            entries = try FileManager.default.contentsOfDirectory(at: directory,
+                includingPropertiesForKeys: Array(keys)).compactMap { url in
+                let info = try url.resourceValues(forKeys: keys)
+                guard info.isSymbolicLink != true, info.isDirectory == true ||
+                    (info.isRegularFile == true && url.pathExtension.lowercased() == "lua") else { return nil }
+                return Entry(id: url, info: info)
+            }
+        } catch { self.error = error.localizedDescription }
+    }
+
+    private func change(_ action: String, _ work: () throws -> Void) {
+        do { try work(); journal.record(action); refresh() }
+        catch { self.error = error.localizedDescription }
+    }
+
+    private func saveName() {
+        var value = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !value.isEmpty, value != ".", value != "..", !value.contains("/"),
+              !(dots && value.hasPrefix(".")) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
+        if !folder && !value.lowercased().hasSuffix(".lua") { value += ".lua" }
+        let url = directory.appendingPathComponent(value, isDirectory: folder)
+        change(editing == nil ? tr("Đã tạo mục") : tr("Đã đổi tên")) {
+            if let old = editing { try FileManager.default.moveItem(at: old.id, to: url) }
+            else if folder { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
+            else { try Data("return text".utf8).write(to: url, options: .withoutOverwriting) }
+        }
+    }
+
+    private func ask(_ isFolder: Bool, _ entry: Entry? = nil) {
+        editing = entry; name = entry?.name ?? ""; folder = isFolder; prompt = true
+    }
+
+    private func duplicate(_ item: Entry) {
+        change(tr("Đã nhân bản")) {
+            let base = item.id.deletingPathExtension().lastPathComponent
+            let suffix = item.id.pathExtension
+            var n = 1
+            var target: URL
+            repeat {
+                let label = n == 1 ? "\(base) copy" : "\(base) copy \(n)"
+                target = directory.appendingPathComponent(label).appendingPathExtension(suffix)
+                n += 1
+            } while FileManager.default.fileExists(atPath: target.path)
+            try FileManager.default.copyItem(at: item.id, to: target)
+        }
+    }
+
+    private func move(_ item: Entry, to destination: URL) {
+        moving = nil
+        guard verified, !awaitingNetwork, Date() < expiry else { return }
+        change(tr("Đã di chuyển mục")) {
+            let target = destination.appendingPathComponent(item.name)
+            guard !FileManager.default.fileExists(atPath: target.path) else {
+                throw CocoaError(.fileWriteFileExists)
+            }
+            try FileManager.default.moveItem(at: item.id, to: target)
+        }
+    }
+
+    @ViewBuilder private func row(_ item: Entry) -> some View {
+        NavigationLink {
+            if item.folder { AnyView(Explorer(goHome: goHome, directory: item.id, expiry: expiry,
+                                              verified: verified, awaitingNetwork: awaitingNetwork)) }
+            else { Studio(expiry: expiry, verified: verified, file: item.id) }
+        } label: {
+            Label {
+                VStack(alignment: .leading) {
+                    Text(ext && !item.folder ? item.id.deletingPathExtension().lastPathComponent : item.name)
+                    if !hideSubtitle {
+                        Text(item.folder ? tr("Thư mục") : String(format: tr("Lua · %ld byte"), item.info.fileSize ?? 0))
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                }
+            } icon: { Image(systemName: item.folder ? "folder.fill" : "doc.text") }
+        }
+        .contextMenu {
+            Button(tr("Đổi tên")) { ask(item.folder, item) }
+            Button(tr("Di chuyển…")) { moving = item }
+            if !item.folder {
+                Button(tr("Nhân bản")) { duplicate(item) }
+                ShareLink(item: item.id)
+            }
+            Button(tr("Xóa"), role: .destructive) { removal = item }
+        }
+    }
+
+    var body: some View {
+        List {
+            if showHome {
+                Button(action: goHome) {
+                    Label(tr("Thư mục chính"), systemImage: "house")
+                }.disabled(directory == Self.home && query.isEmpty)
+            }
+            if !error.isEmpty { Text(error).foregroundColor(.red).onTapGesture { error = "" } }
+            if visible.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
+            ForEach(visible) { item in row(item) }
+        }
+        .navigationTitle(directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent)
+        .searchable(text: $query, prompt: tr("Tìm theo tên"))
+        .onAppear { refresh() }.refreshable { refresh() }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Menu {
+                    Button(tr("Script Lua mới")) { ask(false) }
+                    Button(tr("Thư mục mới")) { ask(true) }
+                    Button(tr("Nhập tệp Lua")) { importing = true }
+                } label: { Image(systemName: "plus") }
+            }
+        }
+        .alert(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), isPresented: $prompt) {
+            TextField(tr("Tên"), text: $name)
+            Button(tr("Lưu")) { saveName() }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
+        .confirmationDialog(tr("Xóa cả nội dung bên trong?"), isPresented: Binding(
+            get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible,
+            presenting: removal) { item in
+            Button(String(format: tr("Xóa %@"), item.name), role: .destructive) {
+                change(tr("Đã xóa mục")) { try FileManager.default.removeItem(at: item.id) }
+            }
+        }
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
+            change(tr("Đã nhập script")) {
+                let url = try result.get()
+                let scoped = url.startAccessingSecurityScopedResource()
+                defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                guard url.pathExtension.lowercased() == "lua" else { throw CocoaError(.fileReadUnsupportedScheme) }
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
+                guard data.count <= 32768, String(data: data, encoding: .utf8) != nil else {
+                    throw CocoaError(.fileReadCorruptFile)
+                }
+                try data.write(to: directory.appendingPathComponent(url.lastPathComponent), options: .withoutOverwriting)
+            }
+        }
+        .onChange(of: awaitingNetwork) { offline in
+            if offline { moving = nil }
+        }
+        .sheet(item: $moving) { item in
+            MovePicker(item: item, onPick: { move(item, to: $0) }, onCancel: { moving = nil })
+                .disabled(!verified || awaitingNetwork)
+        }
+    }
+}
+
+struct MovePicker: View {
+    let item: Entry
+    let onPick: (URL) -> Void
+    let onCancel: () -> Void
+    var body: some View {
+        NavigationStack {
+            FolderBrowser(directory: Explorer.home, item: item, onPick: onPick)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: onCancel) }
+                }
+        }
+    }
+}
+
+struct FolderBrowser: View {
+    let directory: URL
+    let item: Entry
+    let onPick: (URL) -> Void
+    @State private var folders: [URL] = []
+
+    // Không cho chuyển một thư mục vào chính nó hoặc hậu duệ của nó.
+    private func forbidden(_ dir: URL) -> Bool {
+        item.folder && (dir == item.id || dir.path.hasPrefix(item.id.path + "/"))
+    }
+
+    private func load() {
+        let found = (try? FileManager.default.contentsOfDirectory(at: directory,
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+        folders = found.filter {
+            let v = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            return v?.isDirectory == true && v?.isSymbolicLink != true
+        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    var body: some View {
+        List {
+            Button(tr("Chuyển vào thư mục này")) { onPick(directory) }
+                .disabled(forbidden(directory) || directory == item.id.deletingLastPathComponent())
+            ForEach(folders, id: \.self) { sub in
+                NavigationLink {
+                    FolderBrowser(directory: sub, item: item, onPick: onPick)
+                } label: {
+                    Label(sub.lastPathComponent, systemImage: "folder.fill")
+                }.disabled(forbidden(sub))
+            }
+        }
+        .navigationTitle(directory == Explorer.home ? tr("Chọn thư mục đích") : directory.lastPathComponent)
+        .onAppear(perform: load)
+    }
+}

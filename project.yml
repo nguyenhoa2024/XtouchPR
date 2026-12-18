@@ -1,0 +1,31 @@
+name: Moc
+options:
+  developmentLanguage: vi
+targets:
+  Moc:
+    type: application
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [iOS, Lua]
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleDisplayName: "Mộc"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        MocServerURL: "$(MOC_SERVER_URL)"
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+    settings:
+      MARKETING_VERSION: "0.3"
+      PRODUCT_BUNDLE_IDENTIFIER: vn.example.Moc
+      SWIFT_VERSION: "5.0"
+      SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
+      HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"
+schemes:
+  Moc:
+    build:
+      targets:
+        Moc: all
+    run:
+      config: Debug

@@ -1,0 +1,34 @@
+import Foundation
+
+struct LuaResult {
+    let output: String
+    let failed: Bool
+}
+
+enum LuaRunner {
+    static func run(_ code: String, _ input: String, bundle: Bundle = .main) -> LuaResult {
+        guard !code.utf8.contains(0), !input.utf8.contains(0) else {
+            return LuaResult(output: tr("Không hỗ trợ byte 0", bundle: bundle), failed: true)
+        }
+        var buffer = [CChar](repeating: 0, count: 65537)
+        let status = buffer.withUnsafeMutableBufferPointer { ptr in
+            moc_run(code, input, ptr.baseAddress, ptr.count)
+        }
+        guard let output = buffer.withUnsafeBufferPointer({ String(validatingUTF8: $0.baseAddress!) }) else {
+            return LuaResult(output: tr("Kết quả không phải UTF-8", bundle: bundle), failed: true)
+        }
+        guard status != 0 else { return LuaResult(output: output, failed: false) }
+        // Translate only known bridge diagnostics. Preserve the script's own messages.
+        let detail: String
+        switch output {
+        case "Thiếu bộ nhớ": detail = tr("Thiếu bộ nhớ", bundle: bundle)
+        case "Vượt giới hạn lệnh": detail = tr("Vượt giới hạn lệnh", bundle: bundle)
+        case "Dữ liệu quá dài": detail = tr("Dữ liệu quá dài", bundle: bundle)
+        case "Cần trả về chuỗi bằng return": detail = tr("Cần trả về chuỗi bằng return", bundle: bundle)
+        case "Kết quả quá dài hoặc chứa byte 0":
+            detail = tr("Kết quả quá dài hoặc chứa byte 0", bundle: bundle)
+        default: detail = output
+        }
+        return LuaResult(output: tr("Lỗi Lua — ", bundle: bundle) + detail, failed: true)
+    }
+}

@@ -1,0 +1,181 @@
+import SwiftUI
+import UIKit
+import PhotosUI
+import Vision
+import ImageIO
+
+private enum Reader {
+    static func recognize(_ data: Data) throws -> String {
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 3000
+        ]
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
+              let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
+        else { throw CocoaError(.fileReadCorruptFile) }
+        let request = VNRecognizeTextRequest()
+        request.recognitionLevel = .accurate
+        request.usesLanguageCorrection = true
+        let supported = try request.supportedRecognitionLanguages()
+        let preferred = ["vi-VN", "en-US"].filter { supported.contains($0) }
+        if !preferred.isEmpty { request.recognitionLanguages = preferred }
+        try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+        return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }
+            .joined(separator: "\n")
+    }
+}
+
+struct Studio: View {
+    let expiry: Date
+    let verified: Bool
+    var file: URL? = nil
+    @EnvironmentObject var journal: Journal
+    @AppStorage("album") private var album = Sample.album
+    @AppStorage("size") private var size = 16
+    @AppStorage("indent") private var indent = 4
+    @State private var preview = false
+    @State private var highlightedScript = AttributedString()
+    @State private var loaded = false
+    @State private var script = ""
+    @State private var saved = ""
+    @State private var photo: PhotosPickerItem?
+    @Environment(\.scenePhase) private var phase
+    @AppStorage("pasteDetect") private var pasteDetect = false
+    @State private var offerPaste = false
+    @State private var input = ""
+    @State private var output = ""
+    @State private var working = false
+    @AppStorage("autoRun") private var autoRun = true
+    @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
+
+    var body: some View {
+        Form {
+            Section(tr("1 · Ảnh hoặc văn bản")) {
+                if album {
+                PhotosPicker(selection: $photo, matching: .images) {
+                    Label(tr("Chọn ảnh để đọc chữ"), systemImage: "photo")
+                }
+                Toggle(tr("Tự chạy Lua sau khi đọc ảnh"), isOn: $autoRun)
+                }
+                Toggle(tr("Gợi ý dán khi mở ứng dụng"), isOn: $pasteDetect)
+                if pasteDetect && offerPaste {
+                    PasteButton(payloadType: String.self) { strings in
+                        guard pasteDetect, verified, !working, let text = strings.first else { return }
+                        input += text
+                        offerPaste = false
+                    }
+                }
+                TextEditor(text: $input).frame(minHeight: 96)
+            }
+            Section(tr("2 · Lua")) {
+                Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
+                    Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
+                    Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
+                    Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
+                }
+                TextEditor(text: $script).font(.system(size: CGFloat(size), design: .monospaced))
+                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .frame(minHeight: 120)
+                Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
+                if preview {
+                    if script.utf8.count <= 32768 {
+                        Text(highlightedScript)
+                            .font(.system(size: CGFloat(size), design: .monospaced))
+                            .textSelection(.enabled)
+                            .task(id: script) { [source = script] in
+                                guard let parts = try? await LuaSyntax.previewParts(source),
+                                      !Task.isCancelled, preview, source == script else { return }
+                                highlightedScript = highlight(parts)
+                            }
+                            .onDisappear { highlightedScript = AttributedString() }
+                    } else { Text(tr("Mã vượt 32 KiB")) }
+                }
+                Button(tr("Thụt lề dòng mới")) { script += "\n" + String(repeating: " ", count: indent) }
+                if let file {
+                    Button(saved == script ? tr("Đã lưu") : tr("Lưu thay đổi")) {
+                        do {
+                            guard script.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
+                            try script.write(to: file, atomically: true, encoding: .utf8)
+                            saved = script
+                            journal.record(tr("Đã lưu script"))
+                        } catch { output = error.localizedDescription }
+                    }.disabled(!loaded || saved == script)
+                }
+                Button(tr("Chạy Lua")) { Task { await process(nil) } }
+            }
+            Section(tr("3 · Kết quả")) {
+                if working { ProgressView() }
+                Text(output).textSelection(.enabled)
+                if !output.isEmpty { ShareLink(item: output) }
+            }
+        }
+        .disabled(working || !verified)
+        .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
+        .onChange(of: phase) { _ in refreshPasteOffer() }
+        .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
+        .onAppear {
+            refreshPasteOffer()
+            guard !loaded else { return }
+            do {
+                if let file { script = try String(contentsOf: file, encoding: .utf8) }
+                else { script = scratch }
+                saved = script
+                loaded = true
+            } catch { output = error.localizedDescription }
+        }
+        .onChange(of: script) { value in
+            if file == nil { scratch = value }
+        }
+        .onChange(of: photo) { value in
+            if let value { Task { await process(value) } }
+        }
+    }
+
+    private func highlight(_ parts: [LuaSyntax.Part]) -> AttributedString {
+        var result = AttributedString()
+        for part in parts {
+            var span = AttributedString(part.text)
+            switch part.kind {
+            case .keyword: span.foregroundColor = .purple
+            case .literal: span.foregroundColor = .red
+            case .comment: span.foregroundColor = .green
+            case .number: span.foregroundColor = .blue
+            case .plain: break
+            }
+            result.append(span)
+        }
+        return result
+    }
+
+    private func refreshPasteOffer() {
+        offerPaste = pasteDetect && phase == .active && UIPasteboard.general.hasStrings
+    }
+
+    @MainActor private func process(_ item: PhotosPickerItem?) async {
+        guard verified, !working, !journal.running else { output = tr("Đang có tác vụ khác."); return }
+        guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
+        journal.running = true
+        journal.record(item == nil ? tr("Bắt đầu Lua") : tr("Bắt đầu OCR"))
+        defer { journal.running = false }
+        working = true
+        defer { working = false; photo = nil }
+        output = ""
+        if let item {
+            input = ""
+            do {
+                guard let data = try await item.loadTransferable(type: Data.self) else {
+                    output = tr("Không thể mở ảnh."); return
+                }
+                input = try await Task.detached { try Reader.recognize(data) }.value
+                journal.record(input.isEmpty ? tr("Không tìm thấy chữ") : tr("Đã đọc ảnh"))
+                guard !input.isEmpty else { output = tr("Không tìm thấy chữ."); return }
+                guard autoRun else { output = input; return }
+            } catch { journal.record(tr("Lỗi OCR")); output = tr("Không đọc được ảnh. Hãy thử ảnh khác."); return }
+        }
+        let code = script, source = input
+        let result = await Task.detached { LuaRunner.run(code, source) }.value
+        output = result.output
+        journal.record(result.failed ? tr("Lỗi Lua") : tr("Kết thúc Lua"))
+    }
+}

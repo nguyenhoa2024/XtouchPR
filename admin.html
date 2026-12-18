@@ -1,0 +1,43 @@
+<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mộc · Quản lý giấy phép</title>
+<style>
+body{background:#f3f6f3;color:#183b35;font:16px system-ui;margin:6vh auto;max-width:920px;padding:16px}
+button,input{font:inherit;border:1px solid #cbdad3;background:white;border-radius:9px;padding:9px;margin:3px}button{cursor:pointer;color:#175b47}#create{background:#175b47;color:white}input{width:85px}article{background:white;border-radius:14px;padding:14px;margin:10px 0;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap}output{overflow-wrap:anywhere}small{color:#56766d}button:last-child.danger{color:#ad3434}
+</style>
+<small>MỘC / QUẢN TRỊ</small><h1>Giấy phép</h1>
+<label>Số ngày cấp hoặc gia hạn <input id="days" type="number" min="1" max="3650" value="30"></label>
+<button id="create">+ Tạo mã</button><p><output></output></p><section></section>
+<script>
+const $=s=>document.querySelector(s)
+async function api(action,id){
+ const r=await fetch('/admin/'+action,{method:'POST',headers:{'Content-Type':'application/json','X-Moc':'1'},body:JSON.stringify({id,days:Number($('#days').value)})})
+ if(!r.ok)throw Error('Lỗi máy chủ '+r.status)
+ const data=await r.json()
+ if(data.error)throw Error(data.error)
+ return data
+}
+async function refresh(){
+ const {items}=await api('list')
+ $('section').textContent=items.length?'':'Chưa có giấy phép.'
+ for(const i of items){
+  const row=document.createElement('article'), box=document.createElement('div')
+  const state=i.revoked?'Đã thu hồi':i.expires*1000<=Date.now()?'Hết hạn':i.bound?'Đã kích hoạt':'Chưa dùng'
+  row.textContent='#'+i.id+' · …'+i.hint+' · '+state+' · '+new Date(i.expires*1000).toLocaleString('vi-VN')
+  if(!i.revoked)for(const [action,label] of [['extend','Gia hạn'],['revoke','Thu hồi']]){
+   const b=document.createElement('button')
+   b.textContent=label
+   if(action==='revoke')b.className='danger'
+   b.onclick=async()=>{if(confirm(label+' mã #'+i.id+'?')){b.disabled=true;try{await api(action,i.id);await refresh()}finally{b.disabled=false}}}
+   box.append(b)
+  }
+  row.append(box);$('section').append(row)
+ }
+}
+$('#create').onclick=async()=>{
+ const data=await api('create')
+ $('output').textContent='Sao chép ngay, mã chỉ hiện một lần — '+data.key
+ await refresh()
+}
+window.onunhandledrejection=e=>alert(e.reason.message)
+refresh()
+</script></html>

@@ -1,0 +1,22 @@
+# Coordination / work data — never pushed
+.ai/
+output/
+
+# Build products / generated
+Generated/
+build/
+.build/
+DerivedData/
+*.xcodeproj/
+package.*/
+payload/
+*.tipa
+*.ipa
+
+# Python / local
+__pycache__/
+*.pyc
+moc.sqlite
+
+# OS
+.DS_Store
