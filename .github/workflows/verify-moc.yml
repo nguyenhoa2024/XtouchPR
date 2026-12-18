@@ -1,0 +1,107 @@
+name: Verify Moc on iPhone Simulator
+on:
+  push:
+    branches: [build/moc-tipa]
+    paths: ['iOS/**', 'Lua/**', 'project.yml', '.github/workflows/verify-moc.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare simulator
+        run: |
+          set -euo pipefail
+          brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          phones=[d for r,dd in devices.items() if "iOS-" in r and int(r.split("iOS-")[1].split("-")[0]) >= 16 for d in dd if d["name"].startswith("iPhone")]
+          print(next((d for d in phones if "Pro Max" in d["name"]),phones[-1])["udid"])')
+          echo "DEVICE_ID=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b
+      - name: Launch, activate on loopback, use editor and verify tabs
+        run: |
+          set -euo pipefail
+          export MOC_DB="$RUNNER_TEMP/test.sqlite"
+          export MOC_ADMIN="$(python3 -c 'import secrets;print(secrets.token_hex(24))')"
+          mkdir UITests
+          python3 - <<'PY'
+          import server,sqlite3,json
+          server.init()
+          with sqlite3.connect(server.DB) as db:
+              code=server.handle(db, "/admin/create", {"days":1})["key"]
+          with open("UITests/Session.swift","w") as f:
+              print("let temporaryCode = "+json.dumps(code),file=f)
+          PY
+          python3 server.py &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          cat > UITests/MocUITests.swift <<'SWIFT'
+          import XCTest
+          final class MocUITests: XCTestCase {
+              func testEditor() {
+                  continueAfterFailure = false
+                  let app = XCUIApplication()
+                  app.launchArguments = ["-AppleLanguages","(en)","-AppleLocale","en_US"]
+                  app.launch()
+                  let field = app.secureTextFields.firstMatch
+                  XCTAssertTrue(field.waitForExistence(timeout: 15))
+                  if !field.isHittable { app.swipeUp() }
+                  field.tap()
+                  field.typeText(temporaryCode)
+                  app.buttons["Activate"].firstMatch.tap()
+                  let tabs = app.tabBars.firstMatch
+                  XCTAssertTrue(tabs.waitForExistence(timeout: 20))
+                  XCTAssertTrue(app.navigationBars["My files"].waitForExistence(timeout: 5))
+                  print("MOC_TEST activated and file browser visible")
+                  tabs.buttons["Lua and OCR"].tap()
+                  let check = app.buttons["Check syntax"].firstMatch
+                  for _ in 0..<4 {
+                      if check.isHittable { break }
+                      app.swipeUp()
+                  }
+                  XCTAssertTrue(check.isHittable)
+                  check.tap()
+                  app.swipeUp()
+                  XCTAssertTrue(app.staticTexts["Syntax check passed"].firstMatch.waitForExistence(timeout: 6))
+                  print("MOC_TEST Lua syntax check passed on device")
+                  tabs.buttons["History"].tap()
+                  XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
+                  tabs.buttons["Settings"].tap()
+                  XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+                  print("MOC_TEST history and settings visible")
+              }
+          }
+          SWIFT
+          python3 - <<'PY'
+          from pathlib import Path
+          path=Path('project.yml')
+          text=path.read_text().replace("schemes:\n","""  MocUITests:
+              type: bundle.ui-testing
+              platform: iOS
+              deploymentTarget: "16.0"
+              sources: [UITests]
+              settings:
+                PRODUCT_BUNDLE_IDENTIFIER: vn.example.MocUITests
+                GENERATE_INFOPLIST_FILE: YES
+                TEST_TARGET_NAME: Moc
+              dependencies:
+                - target: Moc
+          schemes:
+          """)
+          text=text.replace("    run:\n","""        MocUITests: [test]
+              test:
+                targets: [MocUITests]
+              run:
+          """)
+          path.write_text(text)
+          PY
+          xcodegen generate
+          kill -0 "$pid"
+          xcodebuild -project Moc.xcodeproj -scheme Moc -configuration Debug -destination "platform=iOS Simulator,id=$DEVICE_ID" -parallel-testing-enabled NO -derivedDataPath "$RUNNER_TEMP/dd" test
