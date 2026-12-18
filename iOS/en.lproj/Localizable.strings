@@ -172,3 +172,16 @@
 "Giấy phép thư viện" = "Library licenses";
 "Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn." = "Extract into a new folder beside the ZIP file. Existing files will not be overwritten.";
 "Hỗ trợ tối đa 256 mục, tổng 32 MiB. Chỉ nhận thư mục, ảnh PNG và tài liệu văn bản được hỗ trợ." = "Up to 256 items and 32 MiB in total. Only folders, PNG images and supported text documents are accepted.";
+"Phông chữ" = "Font family";
+"Màu cú pháp" = "Syntax colors";
+"Tiêu chuẩn" = "Standard";
+"Biển" = "Ocean";
+"Mùa thu" = "Autumn";
+"Thụt lề theo dòng trước" = "Indent based on previous line";
+"Dùng khoảng trắng thay cho Tab" = "Use spaces instead of tabs";
+"Viết hoa đầu câu trong mã" = "Capitalize sentences in code";
+"Tự sửa trong mã" = "Autocorrect code";
+"Tìm tên hàm" = "Search function names";
+"Danh sách hàm Lua" = "Lua functions";
+"Ẩn bàn phím" = "Hide keyboard";
+"Tìm nhóm cài đặt" = "Find a settings group";

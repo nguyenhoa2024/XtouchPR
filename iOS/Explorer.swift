@@ -13,6 +13,7 @@ final class Journal: ObservableObject {
 
 struct Preferences: View {
     @AppStorage("editNew") private var editNew = false
+    @State private var filter = ""
     @State private var confirmReset = false
     @AppStorage("pasteDetect") private var detect = false
     @AppStorage("sort") var sort = Sample.sort
@@ -26,43 +27,58 @@ struct Preferences: View {
     @AppStorage("indent") var indent = 4
     @AppStorage("theme") var theme = 0
     @AppStorage("autoRun") var auto = true
+    private func matches(_ labels: [String]) -> Bool {
+        filter.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(filter) }
+    }
     var body: some View {
-        Section(tr("Quản lý tệp")) {
-            Picker(tr("Sắp xếp"), selection: $sort) {
-                ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) }
-            }
-            Picker(tr("Thứ tự"), selection: $desc) {
-                Text(tr(Sample.orders[0])).tag(false)
-                Text(tr(Sample.orders[1])).tag(true)
-            }
-            Toggle(tr("Ẩn tệp có dấu chấm"), isOn: $dots)
-            Toggle(tr("Ẩn đuôi tệp đã biết"), isOn: $ext)
-            Toggle(tr("Mở tệp sau khi tạo"), isOn: $editNew)
-            Toggle(tr("Hiện thư mục chính"), isOn: $showHome)
-            Toggle(tr("Ẩn nhãn thao tác"), isOn: $hideSubtitle)
-        }
-        Section(tr("Trình soạn thảo")) {
-            Stepper(String(format: tr("Cỡ chữ %d"), size), value: $size, in: 11...28)
-            Stepper(String(format: tr("Thụt lề %d dấu cách"), indent), value: $indent, in: 1...8)
-            Picker(tr("Giao diện"), selection: $theme) {
-                Text(tr("Hệ thống")).tag(0)
-                Text(tr("Sáng")).tag(1)
-                Text(tr("Tối")).tag(2)
-            }
-            Toggle(tr("Cho phép chọn ảnh"), isOn: $album)
-            Toggle(tr("Chạy Lua sau OCR"), isOn: $auto)
-        }
-        Section {
-            Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) { confirmReset = true }
-                .confirmationDialog(tr("Đặt lại tùy chọn? Tệp, nhật ký và giấy phép sẽ được giữ nguyên."), isPresented: $confirmReset, titleVisibility: .visible) {
-                    Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) {
-                        sort = Sample.sort; desc = Sample.descending
-                        dots = Sample.hideDots; ext = Sample.hideExtension
-                        album = Sample.album; showHome = false; hideSubtitle = false
-                        size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
-                    }
-                    Button(tr("Hủy"), role: .cancel) {}
+        Section { TextField(tr("Tìm nhóm cài đặt"), text: $filter).autocorrectionDisabled() }
+        if matches([tr("Quản lý tệp"), tr("Sắp xếp"), tr("Thứ tự"), tr("Ẩn tệp có dấu chấm"),
+                    tr("Ẩn đuôi tệp đã biết"), tr("Mở tệp sau khi tạo"), tr("Hiện thư mục chính"), tr("Ẩn nhãn thao tác")]) {
+            Section(tr("Quản lý tệp")) {
+                Picker(tr("Sắp xếp"), selection: $sort) {
+                    ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) }
                 }
+                Picker(tr("Thứ tự"), selection: $desc) {
+                    Text(tr(Sample.orders[0])).tag(false)
+                    Text(tr(Sample.orders[1])).tag(true)
+                }
+                Toggle(tr("Ẩn tệp có dấu chấm"), isOn: $dots)
+                Toggle(tr("Ẩn đuôi tệp đã biết"), isOn: $ext)
+                Toggle(tr("Mở tệp sau khi tạo"), isOn: $editNew)
+                Toggle(tr("Hiện thư mục chính"), isOn: $showHome)
+                Toggle(tr("Ẩn nhãn thao tác"), isOn: $hideSubtitle)
+            }
+        }
+        if matches([tr("Trình soạn thảo"), tr("Phông chữ"), tr("Màu cú pháp"), tr("Thụt lề theo dòng trước"),
+                    tr("Dùng khoảng trắng thay cho Tab"), tr("Viết hoa đầu câu trong mã"), tr("Tự sửa trong mã"),
+                    tr("Cỡ chữ %d"), tr("Thụt lề %d dấu cách"), tr("Giao diện"), tr("Cho phép chọn ảnh"), tr("Chạy Lua sau OCR")]) {
+            Section(tr("Trình soạn thảo")) {
+                CodeSettings()
+                Stepper(String(format: tr("Cỡ chữ %d"), size), value: $size, in: 11...28)
+                Stepper(String(format: tr("Thụt lề %d dấu cách"), indent), value: $indent, in: 1...8)
+                Picker(tr("Giao diện"), selection: $theme) {
+                    Text(tr("Hệ thống")).tag(0)
+                    Text(tr("Sáng")).tag(1)
+                    Text(tr("Tối")).tag(2)
+                }
+                Toggle(tr("Cho phép chọn ảnh"), isOn: $album)
+                Toggle(tr("Chạy Lua sau OCR"), isOn: $auto)
+            }
+        }
+        if matches([tr("Khôi phục cài đặt mặc định")]) {
+            Section {
+                Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) { confirmReset = true }
+                    .confirmationDialog(tr("Đặt lại tùy chọn? Tệp, nhật ký và giấy phép sẽ được giữ nguyên."), isPresented: $confirmReset, titleVisibility: .visible) {
+                        Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) {
+                            CodeSettings.reset()
+                            sort = Sample.sort; desc = Sample.descending
+                            dots = Sample.hideDots; ext = Sample.hideExtension
+                            album = Sample.album; showHome = false; hideSubtitle = false
+                            size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
+                        }
+                        Button(tr("Hủy"), role: .cancel) {}
+                    }
+            }
         }
     }
 }

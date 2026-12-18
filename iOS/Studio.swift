@@ -32,7 +32,12 @@ struct Studio: View {
     var file: URL? = nil
     @EnvironmentObject var journal: Journal
     @AppStorage("album") private var album = Sample.album
-    @AppStorage("size") private var size = 16
+    @AppStorage("palette") private var palette = 0
+    @AppStorage("autoIndent") private var autoIndent = false
+    @AppStorage("softTabs") private var softTabs = true
+    @AppStorage("capitalize") private var capitalize = false
+    @AppStorage("correction") private var correction = false
+    @FocusState private var editingCode: Bool
     @AppStorage("indent") private var indent = 4
     @State private var preview = false
     @State private var highlightedScript = AttributedString()
@@ -77,12 +82,15 @@ struct Studio: View {
                     Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
                     Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
                 }
-                TextEditor(text: $script).font(.system(size: CGFloat(size), design: .monospaced))
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                TextEditor(text: $script).modifier(CodeAppearance())
+                    .focused($editingCode)
+                    .autocorrectionDisabled(!correction)
+                    .textInputAutocapitalization(capitalize ? .sentences : .never)
                     .frame(minHeight: 120)
                 NavigationLink(tr("Công cụ soạn thảo")) {
                     EditorPanel(script: $script, width: indent)
                 }
+                NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
                 Button(tr("Kiểm tra cú pháp")) {
                     output = LuaRunner.syntaxError(script) ?? tr("Cú pháp hợp lệ")
                 }
@@ -90,8 +98,9 @@ struct Studio: View {
                 if preview {
                     if script.utf8.count <= 32768 {
                         Text(highlightedScript)
-                            .font(.system(size: CGFloat(size), design: .monospaced))
+                            .modifier(CodeAppearance())
                             .textSelection(.enabled)
+                            .id(palette)
                             .task(id: script) { [source = script] in
                                 guard let parts = try? await LuaSyntax.previewParts(source),
                                       !Task.isCancelled, preview, source == script else { return }
@@ -100,7 +109,7 @@ struct Studio: View {
                             .onDisappear { highlightedScript = AttributedString() }
                     } else { Text(tr("Mã vượt 32 KiB")) }
                 }
-                Button(tr("Thụt lề dòng mới")) { script += "\n" + String(repeating: " ", count: indent) }
+                Button(tr("Thụt lề dòng mới")) { appendLine() }
                 if let file {
                     Button(saved == script ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                         do {
@@ -120,6 +129,15 @@ struct Studio: View {
             }
         }
         .disabled(working || !verified)
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if editingCode {
+                    Button(tr("Thụt lề dòng mới")) { appendLine() }
+                    Spacer()
+                    Button(tr("Ẩn bàn phím")) { editingCode = false }
+                }
+            }
+        }
         .modifier(UnsavedNavigation(dirty: file != nil && loaded && !saved.utf8.elementsEqual(script.utf8)))
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { _ in refreshPasteOffer() }
@@ -142,15 +160,27 @@ struct Studio: View {
         }
     }
 
+    private func appendLine() {
+        let suffix = "\n" + SourceOutline.indent(after: script, width: indent, soft: softTabs, automatic: autoIndent)
+        guard script.utf8.count + suffix.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
+        script += suffix
+    }
+
     private func highlight(_ parts: [LuaSyntax.Part]) -> AttributedString {
         var result = AttributedString()
+        let colors: [Color]
+        switch palette {
+        case 1: colors = [.indigo, .teal, .secondary, .cyan]
+        case 2: colors = [.brown, .orange, .secondary, .red]
+        default: colors = [.purple, .red, .green, .blue]
+        }
         for part in parts {
             var span = AttributedString(part.text)
             switch part.kind {
-            case .keyword: span.foregroundColor = .purple
-            case .literal: span.foregroundColor = .red
-            case .comment: span.foregroundColor = .green
-            case .number: span.foregroundColor = .blue
+            case .keyword: span.foregroundColor = colors[0]
+            case .literal: span.foregroundColor = colors[1]
+            case .comment: span.foregroundColor = colors[2]
+            case .number: span.foregroundColor = colors[3]
             case .plain: break
             }
             result.append(span)

@@ -27,7 +27,7 @@ struct DocumentView: View {
     @State private var error = ""
     @State private var fields = [TextDocument.Field]()
     @State private var filter = ""
-    @AppStorage("size") private var size = 16
+    @AppStorage("indent") private var indent = 4
 
     private var dirty: Bool { original.map { !content.utf8.elementsEqual($0.utf8) } ?? false }
 
@@ -36,7 +36,7 @@ struct DocumentView: View {
             if !error.isEmpty { Text(error).foregroundColor(.red) }
             if let original {
                 TextEditor(text: $content).frame(minHeight: 260)
-                    .font(.system(size: CGFloat(size), design: .monospaced))
+                    .modifier(CodeAppearance())
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                 Button(tr("Lưu thay đổi")) {
                     do {
@@ -46,7 +46,7 @@ struct DocumentView: View {
                     } catch { self.error = error.localizedDescription }
                 }.disabled(!dirty || content.utf8.count > 32768)
                 if content.utf8.count > 32768 { Text(tr("Mã vượt 32 KiB")) }
-                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: $content, width: 4) }
+                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: $content, width: indent) }
                 if url.pathExtension.lowercased() == "json" {
                     Button(tr("Đọc cấu trúc JSON")) {
                         do { fields = try TextDocument.fields(content); error = "" }
