@@ -39,7 +39,6 @@
 "Kết thúc Lua" = "Finished Lua";
 "Loại mục" = "Item type";
 "Lua và OCR" = "Lua and OCR";
-"Lua · %ld byte" = "Lua · %ld bytes";
 "Lưu" = "Save";
 "Lưu thay đổi" = "Save changes";
 "Lấy dãy số đầu tiên" = "Extract the first number";
@@ -54,7 +53,6 @@
 "Ngày tạo" = "Creation date";
 "Nhân bản" = "Duplicate";
 "Nhập mã để kích hoạt." = "Enter a code to activate.";
-"Nhập tệp Lua" = "Import Lua file";
 "Nhật ký" = "History";
 "Quản lý tệp" = "File management";
 "Script Lua mới" = "New Lua script";
@@ -100,7 +98,6 @@
 "Đổi tên" = "Rename";
 "Ẩn nhãn thao tác" = "Hide item details";
 "Ẩn tệp có dấu chấm" = "Hide dotfiles";
-"Ẩn đuôi .lua" = "Hide .lua extension";
 "Thiếu bộ nhớ" = "Out of memory";
 "Vượt giới hạn lệnh" = "Instruction limit exceeded";
 "Dữ liệu quá dài" = "Input or script is too long";
@@ -141,3 +138,18 @@
 "Thống kê" = "Statistics";
 "Số lượng dòng" = "Line count";
 "Dùng không cần mã trên thiết bị này." = "Usable without a key on this device.";
+"Ẩn đuôi tệp đã biết" = "Hide known file extensions";
+"Mở tệp sau khi tạo" = "Edit new files immediately";
+"%@ · %ld byte" = "%@ · %ld bytes";
+"Văn bản mới" = "New text file";
+"Tệp JSON mới" = "New JSON file";
+"Nhập Lua, TXT, JSON, XML, strings hoặc snippet" = "Import Lua, TXT, JSON, XML, strings or snippet";
+"Đã nhập tệp" = "File imported";
+"Đoạn mã mẫu" = "Snippets";
+"Lưu mã hiện tại thành đoạn mẫu" = "Save current code as a snippet";
+"Chèn vào cuối mã" = "Append to script";
+"Đọc cấu trúc JSON" = "Inspect JSON structure";
+"Lọc đường dẫn hoặc giá trị" = "Filter path or value";
+"Quay lại" = "Back";
+"Bỏ thay đổi chưa lưu?" = "Discard unsaved changes?";
+"Bỏ thay đổi" = "Discard changes";

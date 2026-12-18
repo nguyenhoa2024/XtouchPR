@@ -39,7 +39,6 @@
 "Kết thúc Lua" = "Kết thúc Lua";
 "Loại mục" = "Loại mục";
 "Lua và OCR" = "Lua và OCR";
-"Lua · %ld byte" = "Lua · %ld byte";
 "Lưu" = "Lưu";
 "Lưu thay đổi" = "Lưu thay đổi";
 "Lấy dãy số đầu tiên" = "Lấy dãy số đầu tiên";
@@ -54,7 +53,6 @@
 "Ngày tạo" = "Ngày tạo";
 "Nhân bản" = "Nhân bản";
 "Nhập mã để kích hoạt." = "Nhập mã để kích hoạt.";
-"Nhập tệp Lua" = "Nhập tệp Lua";
 "Nhật ký" = "Nhật ký";
 "Quản lý tệp" = "Quản lý tệp";
 "Script Lua mới" = "Script Lua mới";
@@ -100,7 +98,6 @@
 "Đổi tên" = "Đổi tên";
 "Ẩn nhãn thao tác" = "Ẩn nhãn thao tác";
 "Ẩn tệp có dấu chấm" = "Ẩn tệp có dấu chấm";
-"Ẩn đuôi .lua" = "Ẩn đuôi .lua";
 "Thiếu bộ nhớ" = "Thiếu bộ nhớ";
 "Vượt giới hạn lệnh" = "Vượt giới hạn lệnh";
 "Dữ liệu quá dài" = "Dữ liệu quá dài";
@@ -141,3 +138,18 @@
 "Thống kê" = "Thống kê";
 "Số lượng dòng" = "Số lượng dòng";
 "Dùng không cần mã trên thiết bị này." = "Dùng không cần mã trên thiết bị này.";
+"Ẩn đuôi tệp đã biết" = "Ẩn đuôi tệp đã biết";
+"Mở tệp sau khi tạo" = "Mở tệp sau khi tạo";
+"%@ · %ld byte" = "%@ · %ld byte";
+"Văn bản mới" = "Văn bản mới";
+"Tệp JSON mới" = "Tệp JSON mới";
+"Nhập Lua, TXT, JSON, XML, strings hoặc snippet" = "Nhập Lua, TXT, JSON, XML, strings hoặc snippet";
+"Đã nhập tệp" = "Đã nhập tệp";
+"Đoạn mã mẫu" = "Đoạn mã mẫu";
+"Lưu mã hiện tại thành đoạn mẫu" = "Lưu mã hiện tại thành đoạn mẫu";
+"Chèn vào cuối mã" = "Chèn vào cuối mã";
+"Đọc cấu trúc JSON" = "Đọc cấu trúc JSON";
+"Lọc đường dẫn hoặc giá trị" = "Lọc đường dẫn hoặc giá trị";
+"Quay lại" = "Quay lại";
+"Bỏ thay đổi chưa lưu?" = "Bỏ thay đổi chưa lưu?";
+"Bỏ thay đổi" = "Bỏ thay đổi";

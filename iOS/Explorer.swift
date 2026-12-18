@@ -12,6 +12,7 @@ final class Journal: ObservableObject {
 }
 
 struct Preferences: View {
+    @AppStorage("editNew") private var editNew = false
     @State private var confirmReset = false
     @AppStorage("pasteDetect") private var detect = false
     @AppStorage("sort") var sort = Sample.sort
@@ -35,7 +36,8 @@ struct Preferences: View {
                 Text(tr(Sample.orders[1])).tag(true)
             }
             Toggle(tr("Ẩn tệp có dấu chấm"), isOn: $dots)
-            Toggle(tr("Ẩn đuôi .lua"), isOn: $ext)
+            Toggle(tr("Ẩn đuôi tệp đã biết"), isOn: $ext)
+            Toggle(tr("Mở tệp sau khi tạo"), isOn: $editNew)
             Toggle(tr("Hiện thư mục chính"), isOn: $showHome)
             Toggle(tr("Ẩn nhãn thao tác"), isOn: $hideSubtitle)
         }
@@ -57,7 +59,7 @@ struct Preferences: View {
                         sort = Sample.sort; desc = Sample.descending
                         dots = Sample.hideDots; ext = Sample.hideExtension
                         album = Sample.album; showHome = false; hideSubtitle = false
-                        size = 16; indent = 4; theme = 0; auto = true; detect = false
+                        size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
                     }
                     Button(tr("Hủy"), role: .cancel) {}
                 }
@@ -93,6 +95,9 @@ struct Explorer: View {
     @State private var name = ""
     @State private var editing: Entry?
     @State private var folder = false
+    @State private var newSuffix = "lua"
+    @State private var opened: URL?
+    @AppStorage("editNew") private var editNew = false
     @State private var prompt = false
     @State private var removal: Entry?
     @State private var importing = false
@@ -120,7 +125,7 @@ struct Explorer: View {
                 includingPropertiesForKeys: Array(keys)).compactMap { url in
                 let info = try url.resourceValues(forKeys: keys)
                 guard info.isSymbolicLink != true, info.isDirectory == true ||
-                    (info.isRegularFile == true && url.pathExtension.lowercased() == "lua") else { return nil }
+                    (info.isRegularFile == true && TextDocument.accepts(url)) else { return nil }
                 return Entry(id: url, info: info)
             }
         } catch { self.error = error.localizedDescription }
@@ -135,16 +140,22 @@ struct Explorer: View {
         var value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, value != ".", value != "..", !value.contains("/"),
               !(dots && value.hasPrefix(".")) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
-        if !folder && !value.lowercased().hasSuffix(".lua") { value += ".lua" }
+        let suffix = editing?.id.pathExtension ?? newSuffix
+        if !folder && !value.lowercased().hasSuffix("." + suffix.lowercased()) { value += "." + suffix }
         let url = directory.appendingPathComponent(value, isDirectory: folder)
         change(editing == nil ? tr("Đã tạo mục") : tr("Đã đổi tên")) {
             if let old = editing { try FileManager.default.moveItem(at: old.id, to: url) }
             else if folder { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
-            else { try Data("return text".utf8).write(to: url, options: .withoutOverwriting) }
+            else {
+                let initial = suffix == "lua" ? "return text" : (suffix == "json" ? "{}" : "")
+                try Data(initial.utf8).write(to: url, options: .withoutOverwriting)
+                if editNew { opened = url }
+            }
         }
     }
 
-    private func ask(_ isFolder: Bool, _ entry: Entry? = nil) {
+    private func ask(_ isFolder: Bool, _ entry: Entry? = nil, suffix: String = "lua") {
+        newSuffix = suffix
         editing = entry; name = entry?.name ?? ""; folder = isFolder; prompt = true
     }
 
@@ -179,13 +190,13 @@ struct Explorer: View {
         NavigationLink {
             if item.folder { AnyView(Explorer(goHome: goHome, directory: item.id, expiry: expiry,
                                               verified: verified, awaitingNetwork: awaitingNetwork)) }
-            else { Studio(expiry: expiry, verified: verified, file: item.id) }
+            else { editor(item.id) }
         } label: {
             Label {
                 VStack(alignment: .leading) {
                     Text(ext && !item.folder ? item.id.deletingPathExtension().lastPathComponent : item.name)
                     if !hideSubtitle {
-                        Text(item.folder ? tr("Thư mục") : String(format: tr("Lua · %ld byte"), item.info.fileSize ?? 0))
+                        Text(item.folder ? tr("Thư mục") : String(format: tr("%@ · %ld byte"), item.id.pathExtension.uppercased(), item.info.fileSize ?? 0))
                             .font(.caption).foregroundColor(.secondary)
                     }
                 }
@@ -203,6 +214,11 @@ struct Explorer: View {
         }
     }
 
+    @ViewBuilder private func editor(_ url: URL) -> some View {
+        if url.pathExtension.lowercased() == "lua" { Studio(expiry: expiry, verified: verified, file: url) }
+        else { DocumentView(url: url) }
+    }
+
     var body: some View {
         List {
             if showHome {
@@ -214,6 +230,9 @@ struct Explorer: View {
             if visible.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
             ForEach(visible) { item in row(item) }
         }
+        .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+            if let url = opened { editor(url) }
+        }
         .navigationTitle(directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent)
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .onAppear { refresh() }.refreshable { refresh() }
@@ -221,8 +240,10 @@ struct Explorer: View {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
                     Button(tr("Script Lua mới")) { ask(false) }
+                    Button(tr("Văn bản mới")) { ask(false, suffix: "txt") }
+                    Button(tr("Tệp JSON mới")) { ask(false, suffix: "json") }
                     Button(tr("Thư mục mới")) { ask(true) }
-                    Button(tr("Nhập tệp Lua")) { importing = true }
+                    Button(tr("Nhập Lua, TXT, JSON, XML, strings hoặc snippet")) { importing = true }
                 } label: { Image(systemName: "plus") }
             }
         }
@@ -239,15 +260,12 @@ struct Explorer: View {
             }
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data]) { result in
-            change(tr("Đã nhập script")) {
+            change(tr("Đã nhập tệp")) {
                 let url = try result.get()
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-                guard url.pathExtension.lowercased() == "lua" else { throw CocoaError(.fileReadUnsupportedScheme) }
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                guard data.count <= 32768, String(data: data, encoding: .utf8) != nil else {
-                    throw CocoaError(.fileReadCorruptFile)
-                }
+                guard TextDocument.accepts(url) else { throw CocoaError(.fileReadUnsupportedScheme) }
+                let data = Data(try DocumentTools.preview(url).utf8)
                 try data.write(to: directory.appendingPathComponent(url.lastPathComponent), options: .withoutOverwriting)
             }
         }
@@ -326,7 +344,7 @@ private struct ItemDetails: View {
     var body: some View {
         List {
             LabeledContent(tr("Tên"), value: item.name)
-            LabeledContent(tr("Loại mục"), value: item.folder ? tr("Thư mục") : "Lua")
+            LabeledContent(tr("Loại mục"), value: item.folder ? tr("Thư mục") : item.id.pathExtension.uppercased())
             if let size = item.info.fileSize, !item.folder {
                 LabeledContent(tr("Kích thước của mục"), value: "\(size) byte")
             }

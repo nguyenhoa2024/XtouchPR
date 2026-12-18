@@ -69,6 +69,9 @@ struct Studio: View {
                 TextEditor(text: $input).frame(minHeight: 96)
             }
             Section(tr("2 · Lua")) {
+                NavigationLink(tr("Đoạn mã mẫu")) {
+                    SnippetLibrary(source: $script, directory: file?.deletingLastPathComponent() ?? Explorer.home)
+                }
                 Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
                     Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
                     Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
@@ -102,7 +105,7 @@ struct Studio: View {
                     Button(saved == script ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                         do {
                             guard script.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
-                            try script.write(to: file, atomically: true, encoding: .utf8)
+                            try TextDocument.save(script, to: file, original: saved)
                             saved = script
                             journal.record(tr("Đã lưu script"))
                         } catch { output = error.localizedDescription }
@@ -117,6 +120,7 @@ struct Studio: View {
             }
         }
         .disabled(working || !verified)
+        .modifier(UnsavedNavigation(dirty: file != nil && loaded && !saved.utf8.elementsEqual(script.utf8)))
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { _ in refreshPasteOffer() }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
@@ -124,7 +128,7 @@ struct Studio: View {
             refreshPasteOffer()
             guard !loaded else { return }
             do {
-                if let file { script = try String(contentsOf: file, encoding: .utf8) }
+                if let file { script = try DocumentTools.preview(file) }
                 else { script = scratch }
                 saved = script
                 loaded = true
