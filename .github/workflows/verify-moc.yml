@@ -76,6 +76,38 @@ jobs:
                   tabs.buttons["Settings"].tap()
                   XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
                   print("MOC_TEST history and settings visible")
+                  tabs.buttons["Files"].tap()
+                  let root = app.navigationBars["My files"]
+                  XCTAssertTrue(root.waitForExistence(timeout: 6))
+                  for (label, name) in [("New folder", "Notes"), ("New text file", "Memo")] {
+                      root.buttons.firstMatch.tap()
+                      let action = app.buttons[label].firstMatch
+                      XCTAssertTrue(action.waitForExistence(timeout: 5))
+                      action.tap()
+                      let prompt = app.alerts.firstMatch
+                      let title = prompt.textFields.firstMatch
+                      XCTAssertTrue(title.waitForExistence(timeout: 6))
+                      title.tap()
+                      title.typeText(name)
+                      prompt.buttons["Save"].tap()
+                      let created = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch
+                      XCTAssertTrue(created.waitForExistence(timeout: 6))
+                      print("MOC_TEST created " + name)
+                  }
+                  let memo = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Memo'")).firstMatch
+                  memo.tap()
+                  XCTAssertTrue(app.navigationBars["Memo.txt"].waitForExistence(timeout: 6))
+                  let editor = app.textViews.firstMatch
+                  XCTAssertTrue(editor.waitForExistence(timeout: 6))
+                  editor.tap()
+                  editor.typeText("Hello Moc")
+                  app.buttons["Save changes"].firstMatch.tap()
+                  app.navigationBars.buttons.firstMatch.tap()
+                  XCTAssertTrue(root.waitForExistence(timeout: 6))
+                  memo.tap()
+                  XCTAssertTrue(editor.waitForExistence(timeout: 6))
+                  XCTAssertEqual(editor.value as? String, "Hello Moc")
+                  print("MOC_TEST saved and reopened Memo.txt")
               }
           }
           SWIFT
