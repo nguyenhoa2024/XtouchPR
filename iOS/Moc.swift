@@ -56,6 +56,8 @@ struct LicenseView: View {
     #else
     let server = Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "https://license.example.invalid"
     #endif
+    @State private var logQuery = ""
+    @State private var clearHistory = false
     @State private var explorerID = UUID()
     @State private var input = ""
     @State private var message = tr("Nhập mã để kích hoạt.")
@@ -82,15 +84,23 @@ struct LicenseView: View {
                     NavigationStack {
                         List {
                             Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
-                            ForEach(journal.lines.indices, id: \.self) { Text(journal.lines[$0]) }
+                            let matches = DocumentTools.history(journal.lines, matching: logQuery)
+                            if matches.isEmpty && !logQuery.isEmpty { Text(tr("Không có kết quả")) }
+                            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
                             let export = JournalExport.text(journal.lines)
                             if !export.isEmpty {
                                 ShareLink(item: export) {
                                     Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
                                 }
                             }
-                            Button(tr("Xóa nhật ký"), role: .destructive) { journal.lines = [] }
+                            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
+                                .disabled(journal.lines.isEmpty)
+                                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
+                                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; logQuery = "" }
+                                    Button(tr("Hủy"), role: .cancel) {}
+                                }
                         }.navigationTitle(tr("Nhật ký"))
+                        .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
                     }.tabItem { Label(tr("Nhật ký"), systemImage: "list.bullet.rectangle") }
                     settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
                 }

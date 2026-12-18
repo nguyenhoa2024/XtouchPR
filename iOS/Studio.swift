@@ -77,6 +77,12 @@ struct Studio: View {
                 TextEditor(text: $script).font(.system(size: CGFloat(size), design: .monospaced))
                     .autocorrectionDisabled().textInputAutocapitalization(.never)
                     .frame(minHeight: 120)
+                NavigationLink(tr("Công cụ soạn thảo")) {
+                    EditorPanel(script: $script, width: indent)
+                }
+                Button(tr("Kiểm tra cú pháp")) {
+                    output = LuaRunner.syntaxError(script) ?? tr("Cú pháp hợp lệ")
+                }
                 Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
                 if preview {
                     if script.utf8.count <= 32768 {

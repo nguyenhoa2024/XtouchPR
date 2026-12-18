@@ -62,3 +62,20 @@ int moc_run(const char *code, const char *input, char *out, size_t capacity) {
     lua_close(L);
     return err;
 }
+
+// Compile text only. No libraries, execution, or access to the running state.
+int moc_check_syntax(const char *code, char *out, size_t capacity) {
+    if (!code || !out || !capacity) return 1;
+    out[0] = 0;
+    if (strlen(code) > 32768) return 1;
+    Budget budget = {0, 0};
+    lua_State *L = lua_newstate(limited, &budget);
+    if (!L) return 1;
+    int status = luaL_loadbufferx(L, code, strlen(code), "Moc", "t");
+    if (status) {
+        const char *reason = lua_tostring(L, -1);
+        if (reason) snprintf(out, capacity, "%s", reason);
+    }
+    lua_close(L);
+    return status;
+}

@@ -12,6 +12,8 @@ final class Journal: ObservableObject {
 }
 
 struct Preferences: View {
+    @State private var confirmReset = false
+    @AppStorage("pasteDetect") private var detect = false
     @AppStorage("sort") var sort = Sample.sort
     @AppStorage("desc") var desc = Sample.descending
     @AppStorage("dots") var dots = Sample.hideDots
@@ -29,8 +31,8 @@ struct Preferences: View {
                 ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) }
             }
             Picker(tr("Thứ tự"), selection: $desc) {
-                Text(Sample.orders[0]).tag(false)
-                Text(Sample.orders[1]).tag(true)
+                Text(tr(Sample.orders[0])).tag(false)
+                Text(tr(Sample.orders[1])).tag(true)
             }
             Toggle(tr("Ẩn tệp có dấu chấm"), isOn: $dots)
             Toggle(tr("Ẩn đuôi .lua"), isOn: $ext)
@@ -47,6 +49,18 @@ struct Preferences: View {
             }
             Toggle(tr("Cho phép chọn ảnh"), isOn: $album)
             Toggle(tr("Chạy Lua sau OCR"), isOn: $auto)
+        }
+        Section {
+            Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) { confirmReset = true }
+                .confirmationDialog(tr("Đặt lại tùy chọn? Tệp, nhật ký và giấy phép sẽ được giữ nguyên."), isPresented: $confirmReset, titleVisibility: .visible) {
+                    Button(tr("Khôi phục cài đặt mặc định"), role: .destructive) {
+                        sort = Sample.sort; desc = Sample.descending
+                        dots = Sample.hideDots; ext = Sample.hideExtension
+                        album = Sample.album; showHome = false; hideSubtitle = false
+                        size = 16; indent = 4; theme = 0; auto = true; detect = false
+                    }
+                    Button(tr("Hủy"), role: .cancel) {}
+                }
         }
     }
 }
@@ -73,6 +87,7 @@ struct Explorer: View {
     @AppStorage("home") private var showHome = false
     @AppStorage("hideSubtitle") var hideSubtitle = false
     @State private var entries: [Entry] = []
+    @State private var details: Entry?
     @State private var moving: Entry?
     @State private var query = ""
     @State private var name = ""
@@ -177,6 +192,7 @@ struct Explorer: View {
             } icon: { Image(systemName: item.folder ? "folder.fill" : "doc.text") }
         }
         .contextMenu {
+            Button(tr("Chi tiết mục")) { details = item }
             Button(tr("Đổi tên")) { ask(item.folder, item) }
             Button(tr("Di chuyển…")) { moving = item }
             if !item.folder {
@@ -236,7 +252,13 @@ struct Explorer: View {
             }
         }
         .onChange(of: awaitingNetwork) { offline in
-            if offline { moving = nil }
+            if offline { moving = nil; details = nil }
+        }
+        .sheet(item: $details) { item in
+            NavigationStack {
+                ItemDetails(item: item)
+                    .toolbar { Button(tr("Đóng")) { details = nil } }
+            }
         }
         .sheet(item: $moving) { item in
             MovePicker(item: item, onPick: { move(item, to: $0) }, onCancel: { moving = nil })
@@ -293,5 +315,39 @@ struct FolderBrowser: View {
         }
         .navigationTitle(directory == Explorer.home ? tr("Chọn thư mục đích") : directory.lastPathComponent)
         .onAppear(perform: load)
+    }
+}
+
+private struct ItemDetails: View {
+    let item: Entry
+    @State private var content = ""
+    @State private var failure = ""
+
+    var body: some View {
+        List {
+            LabeledContent(tr("Tên"), value: item.name)
+            LabeledContent(tr("Loại mục"), value: item.folder ? tr("Thư mục") : "Lua")
+            if let size = item.info.fileSize, !item.folder {
+                LabeledContent(tr("Kích thước của mục"), value: "\(size) byte")
+            }
+            if let date = item.info.creationDate {
+                LabeledContent(tr("Ngày tạo"), value: date.formatted())
+            }
+            if let date = item.info.contentModificationDate {
+                LabeledContent(tr("Ngày thay đổi"), value: date.formatted())
+            }
+            if !item.folder {
+                Section(tr("Xem trước")) {
+                    if !failure.isEmpty { Text(failure).foregroundColor(.red) }
+                    else { Text(verbatim: content).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
+                }
+            }
+        }
+        .navigationTitle(tr("Chi tiết mục"))
+        .task(id: item.id) {
+            guard !item.folder else { return }
+            do { content = try DocumentTools.preview(item.id) }
+            catch { failure = error.localizedDescription }
+        }
     }
 }

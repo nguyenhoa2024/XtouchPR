@@ -32,3 +32,16 @@ enum LuaRunner {
         return LuaResult(output: tr("Lỗi Lua — ", bundle: bundle) + detail, failed: true)
     }
 }
+
+extension LuaRunner {
+    static func syntaxError(_ source: String) -> String? {
+        guard source.utf8.count <= 32768 else { return tr("Mã vượt 32 KiB") }
+        guard !source.utf8.contains(0) else { return tr("Không hỗ trợ byte 0") }
+        var buffer = [CChar](repeating: 0, count: 2048)
+        let code = buffer.withUnsafeMutableBufferPointer {
+            moc_check_syntax(source, $0.baseAddress, $0.count)
+        }
+        guard code != 0 else { return nil }
+        return buffer[0] == 0 ? tr("Lỗi Lua") : String(cString: buffer)
+    }
+}
