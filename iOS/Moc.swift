@@ -56,6 +56,11 @@ struct LicenseView: View {
     #else
     let server = Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "https://license.example.invalid"
     #endif
+    // Không cấu hình máy chủ license => mở khóa, dùng được ngay không cần mã (như yêu cầu).
+    private var serverConfigured: Bool {
+        guard let host = URL(string: server)?.host, !host.isEmpty else { return false }
+        return host != "license.example.invalid"
+    }
     @State private var logQuery = ""
     @State private var clearHistory = false
     @State private var explorerID = UUID()
@@ -118,10 +123,10 @@ struct LicenseView: View {
         }
         .environmentObject(journal)
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
-        .task { await submit(false) }
+        .task { if serverConfigured { await submit(false) } else { openUnlocked() } }
         .task(id: expiry) {
             let deadline = expiry
-            guard deadline != .distantPast else { return }
+            guard deadline != .distantPast, deadline != .distantFuture else { return }
             while deadline > Date() {
                 let seconds = max(0, min(86400, deadline.timeIntervalSinceNow))
                 do { try await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) }
@@ -134,7 +139,7 @@ struct LicenseView: View {
             message = tr("Giấy phép hết hạn.")
         }
         .onChange(of: phase) { p in
-            if p == .active { Task { await submit(false) } }
+            if p == .active { if serverConfigured { Task { await submit(false) } } else { openUnlocked() } }
         }
     }
 
@@ -163,6 +168,13 @@ struct LicenseView: View {
             .disabled(busy)
             .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt Mộc"))
         }
+    }
+
+    @MainActor private func openUnlocked() {
+        expiry = .distantFuture
+        awaitingNetwork = false
+        active = true
+        message = tr("Dùng không cần mã trên thiết bị này.")
     }
 
     @MainActor func submit(_ activate: Bool) async {
