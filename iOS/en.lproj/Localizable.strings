@@ -153,3 +153,15 @@
 "Quay lại" = "Back";
 "Bỏ thay đổi chưa lưu?" = "Discard unsaved changes?";
 "Bỏ thay đổi" = "Discard changes";
+"Công cụ ảnh" = "Image tools";
+"Chọn tối đa 8 ảnh" = "Choose up to 8 photos";
+"Ảnh được xử lý cục bộ, tối đa 3000 pixel mỗi cạnh." = "Images are processed locally at up to 3000 pixels per side.";
+"Chạm để xem màu, chạm điểm thứ hai để chọn vùng cắt." = "Tap to sample a color. Tap a second point to select a crop.";
+"Xoay trái" = "Rotate left";
+"Xoay phải" = "Rotate right";
+"Cắt ảnh" = "Crop";
+"Đọc QR trong ảnh" = "Read QR codes from image";
+"Lưu bản PNG vào thư mục hiện tại" = "Save PNG copy to this folder";
+"Lưu bản sao vào album" = "Save a copy to Photos";
+"Không có quyền thêm ảnh." = "Permission to add photos was denied.";
+"Đã lưu ảnh" = "Photo saved";

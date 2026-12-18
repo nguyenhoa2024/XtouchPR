@@ -97,6 +97,8 @@ struct Explorer: View {
     @State private var folder = false
     @State private var newSuffix = "lua"
     @State private var opened: URL?
+    @State private var photoTools = false
+    @AppStorage("album") private var allowAlbum = Sample.album
     @AppStorage("editNew") private var editNew = false
     @State private var prompt = false
     @State private var removal: Entry?
@@ -125,7 +127,7 @@ struct Explorer: View {
                 includingPropertiesForKeys: Array(keys)).compactMap { url in
                 let info = try url.resourceValues(forKeys: keys)
                 guard info.isSymbolicLink != true, info.isDirectory == true ||
-                    (info.isRegularFile == true && TextDocument.accepts(url)) else { return nil }
+                    (info.isRegularFile == true && (TextDocument.accepts(url) || url.pathExtension.lowercased() == "png")) else { return nil }
                 return Entry(id: url, info: info)
             }
         } catch { self.error = error.localizedDescription }
@@ -216,6 +218,7 @@ struct Explorer: View {
 
     @ViewBuilder private func editor(_ url: URL) -> some View {
         if url.pathExtension.lowercased() == "lua" { Studio(expiry: expiry, verified: verified, file: url) }
+        else if url.pathExtension.lowercased() == "png" { ImageLab(file: url, directory: directory) }
         else { DocumentView(url: url) }
     }
 
@@ -233,12 +236,16 @@ struct Explorer: View {
         .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
             if let url = opened { editor(url) }
         }
+        .navigationDestination(isPresented: $photoTools) {
+            ImageLab(directory: directory)
+        }
         .navigationTitle(directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent)
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .onAppear { refresh() }.refreshable { refresh() }
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Menu {
+                    if allowAlbum { Button(tr("Công cụ ảnh")) { photoTools = true } }
                     Button(tr("Script Lua mới")) { ask(false) }
                     Button(tr("Văn bản mới")) { ask(false, suffix: "txt") }
                     Button(tr("Tệp JSON mới")) { ask(false, suffix: "json") }
@@ -354,7 +361,7 @@ private struct ItemDetails: View {
             if let date = item.info.contentModificationDate {
                 LabeledContent(tr("Ngày thay đổi"), value: date.formatted())
             }
-            if !item.folder {
+            if !item.folder && TextDocument.accepts(item.id) {
                 Section(tr("Xem trước")) {
                     if !failure.isEmpty { Text(failure).foregroundColor(.red) }
                     else { Text(verbatim: content).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
@@ -363,7 +370,7 @@ private struct ItemDetails: View {
         }
         .navigationTitle(tr("Chi tiết mục"))
         .task(id: item.id) {
-            guard !item.folder else { return }
+            guard !item.folder, TextDocument.accepts(item.id) else { return }
             do { content = try DocumentTools.preview(item.id) }
             catch { failure = error.localizedDescription }
         }

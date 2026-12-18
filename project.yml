@@ -13,6 +13,7 @@ targets:
         CFBundleDisplayName: "Mộc"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         MocServerURL: "$(MOC_SERVER_URL)"
+        NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
