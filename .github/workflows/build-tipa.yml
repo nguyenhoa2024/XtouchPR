@@ -1,0 +1,85 @@
+name: Build Moc .tipa
+
+on:
+  push:
+    branches: [ build/moc-tipa ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        env:
+          MOC_SERVER_URL: ${{ vars.MOC_SERVER_URL }}
+        run: xcodegen generate
+
+      - name: Build (unsigned, iphoneos)
+        env:
+          MOC_SERVER_URL: ${{ vars.MOC_SERVER_URL }}
+        run: |
+          set -eux
+          : "${MOC_SERVER_URL:=https://license.example.invalid}"
+          xcodebuild \
+            -project Moc.xcodeproj \
+            -scheme Moc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            MARKETING_VERSION=0.3 \
+            MOC_SERVER_URL="$MOC_SERVER_URL" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package Payload -> Moc.tipa
+        run: |
+          set -eux
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name 'Moc.app' -type d | head -1)
+          test -n "$APP"
+          # Validate bundle structure before packaging.
+          test -f "$APP/Info.plist"
+          test -x "$APP/Moc"
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          echo "App version: $VERSION"
+          test -s "$APP/vi.lproj/Localizable.strings"
+          test -s "$APP/en.lproj/Localizable.strings"
+          test -z "$(find "$APP" -name .ai -print)"
+          mkdir -p payload/Payload
+          cp -R "$APP" payload/Payload/
+          (cd payload && zip -qry ../Moc.tipa Payload)
+          unzip -tq Moc.tipa
+          unzip -l Moc.tipa | sed -n '1,12p'
+          SIZE=$(stat -f%z Moc.tipa)
+          SHA=$(shasum -a 256 Moc.tipa | awk '{print $1}')
+          echo "size=$SIZE sha256=$SHA"
+          {
+            echo "## Moc.tipa"
+            echo "- version: $VERSION"
+            echo "- size: $SIZE bytes"
+            echo "- sha256: $SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Moc-tipa
+          path: Moc.tipa
+          if-no-files-found: error
