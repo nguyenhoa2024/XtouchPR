@@ -102,6 +102,7 @@ struct Explorer: View {
     @AppStorage("editNew") private var editNew = false
     @State private var prompt = false
     @State private var removal: Entry?
+    @State private var archiving = false
     @State private var importing = false
     @State private var error = ""
 
@@ -127,7 +128,7 @@ struct Explorer: View {
                 includingPropertiesForKeys: Array(keys)).compactMap { url in
                 let info = try url.resourceValues(forKeys: keys)
                 guard info.isSymbolicLink != true, info.isDirectory == true ||
-                    (info.isRegularFile == true && (TextDocument.accepts(url) || url.pathExtension.lowercased() == "png")) else { return nil }
+                    (info.isRegularFile == true && (TextDocument.accepts(url) || ["png","zip"].contains(url.pathExtension.lowercased()))) else { return nil }
                 return Entry(id: url, info: info)
             }
         } catch { self.error = error.localizedDescription }
@@ -206,6 +207,9 @@ struct Explorer: View {
         }
         .contextMenu {
             Button(tr("Chi tiết mục")) { details = item }
+            if item.folder || item.id.pathExtension.lowercased() != "zip" {
+                Button(tr("Nén thành ZIP")) { archive(item.id) }
+            }
             Button(tr("Đổi tên")) { ask(item.folder, item) }
             Button(tr("Di chuyển…")) { moving = item }
             if !item.folder {
@@ -216,9 +220,23 @@ struct Explorer: View {
         }
     }
 
+    private func archive(_ url: URL) {
+        guard !archiving, verified, Date() < expiry else { return }
+        archiving = true
+        Task {
+            defer { archiving = false }
+            do {
+                try await Task.detached { try DocumentArchive.compress(url) }.value
+                journal.record(tr("Đã nén ZIP"))
+                refresh()
+            } catch { self.error = error.localizedDescription }
+        }
+    }
+
     @ViewBuilder private func editor(_ url: URL) -> some View {
         if url.pathExtension.lowercased() == "lua" { Studio(expiry: expiry, verified: verified, file: url) }
         else if url.pathExtension.lowercased() == "png" { ImageLab(file: url, directory: directory) }
+        else if url.pathExtension.lowercased() == "zip" { ArchivePanel(url: url) }
         else { DocumentView(url: url) }
     }
 
@@ -239,6 +257,8 @@ struct Explorer: View {
         .navigationDestination(isPresented: $photoTools) {
             ImageLab(directory: directory)
         }
+        .disabled(archiving)
+        .overlay { if archiving { ProgressView() } }
         .navigationTitle(directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent)
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .onAppear { refresh() }.refreshable { refresh() }
@@ -250,7 +270,7 @@ struct Explorer: View {
                     Button(tr("Văn bản mới")) { ask(false, suffix: "txt") }
                     Button(tr("Tệp JSON mới")) { ask(false, suffix: "json") }
                     Button(tr("Thư mục mới")) { ask(true) }
-                    Button(tr("Nhập Lua, TXT, JSON, XML, strings hoặc snippet")) { importing = true }
+                    Button(tr("Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP")) { importing = true }
                 } label: { Image(systemName: "plus") }
             }
         }
@@ -271,6 +291,13 @@ struct Explorer: View {
                 let url = try result.get()
                 let scoped = url.startAccessingSecurityScopedResource()
                 defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+                if url.pathExtension.lowercased() == "zip" {
+                    let info = try url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey, .isSymbolicLinkKey])
+                    guard info.isRegularFile == true, info.isSymbolicLink != true, let size = info.fileSize,
+                          size <= DocumentArchive.limit + 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
+                    try FileManager.default.copyItem(at: url, to: directory.appendingPathComponent(url.lastPathComponent))
+                    return
+                }
                 guard TextDocument.accepts(url) else { throw CocoaError(.fileReadUnsupportedScheme) }
                 let data = Data(try DocumentTools.preview(url).utf8)
                 try data.write(to: directory.appendingPathComponent(url.lastPathComponent), options: .withoutOverwriting)

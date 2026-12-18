@@ -143,7 +143,7 @@
 "%@ · %ld byte" = "%@ · %ld byte";
 "Văn bản mới" = "Văn bản mới";
 "Tệp JSON mới" = "Tệp JSON mới";
-"Nhập Lua, TXT, JSON, XML, strings hoặc snippet" = "Nhập Lua, TXT, JSON, XML, strings hoặc snippet";
+"Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP" = "Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP";
 "Đã nhập tệp" = "Đã nhập tệp";
 "Đoạn mã mẫu" = "Đoạn mã mẫu";
 "Lưu mã hiện tại thành đoạn mẫu" = "Lưu mã hiện tại thành đoạn mẫu";
@@ -165,3 +165,10 @@
 "Lưu bản sao vào album" = "Lưu bản sao vào album";
 "Không có quyền thêm ảnh." = "Không có quyền thêm ảnh.";
 "Đã lưu ảnh" = "Đã lưu ảnh";
+"Nén thành ZIP" = "Nén thành ZIP";
+"Đã nén ZIP" = "Đã nén ZIP";
+"Đã giải nén ZIP" = "Đã giải nén ZIP";
+"Giải nén ZIP" = "Giải nén ZIP";
+"Giấy phép thư viện" = "Giấy phép thư viện";
+"Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn." = "Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn.";
+"Hỗ trợ tối đa 256 mục, tổng 32 MiB. Chỉ nhận thư mục, ảnh PNG và tài liệu văn bản được hỗ trợ." = "Hỗ trợ tối đa 256 mục, tổng 32 MiB. Chỉ nhận thư mục, ảnh PNG và tài liệu văn bản được hỗ trợ.";

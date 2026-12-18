@@ -3,7 +3,7 @@ import Foundation
 enum JournalExport {
     // Only export app-defined events, including history from the other app language.
     private static let events: Set<String> = {
-        let keys = ["Đã tạo mục", "Đã đổi tên", "Đã nhân bản", "Đã di chuyển mục",
+        let keys = ["Đã nén ZIP", "Đã giải nén ZIP", "Đã tạo mục", "Đã đổi tên", "Đã nhân bản", "Đã di chuyển mục",
                     "Đã xóa mục", "Đã nhập script", "Đã nhập tệp", "Đã lưu script", "Bắt đầu Lua",
                     "Bắt đầu OCR", "Không tìm thấy chữ", "Đã đọc ảnh", "Lỗi OCR",
                     "Lỗi Lua", "Kết thúc Lua"]

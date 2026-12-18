@@ -143,7 +143,7 @@
 "%@ · %ld byte" = "%@ · %ld bytes";
 "Văn bản mới" = "New text file";
 "Tệp JSON mới" = "New JSON file";
-"Nhập Lua, TXT, JSON, XML, strings hoặc snippet" = "Import Lua, TXT, JSON, XML, strings or snippet";
+"Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP" = "Import Lua, TXT, JSON, XML, strings, snippet or ZIP";
 "Đã nhập tệp" = "File imported";
 "Đoạn mã mẫu" = "Snippets";
 "Lưu mã hiện tại thành đoạn mẫu" = "Save current code as a snippet";
@@ -165,3 +165,10 @@
 "Lưu bản sao vào album" = "Save a copy to Photos";
 "Không có quyền thêm ảnh." = "Permission to add photos was denied.";
 "Đã lưu ảnh" = "Photo saved";
+"Nén thành ZIP" = "Create ZIP archive";
+"Đã nén ZIP" = "Created ZIP archive";
+"Đã giải nén ZIP" = "Extracted ZIP archive";
+"Giải nén ZIP" = "Extract ZIP";
+"Giấy phép thư viện" = "Library licenses";
+"Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn." = "Extract into a new folder beside the ZIP file. Existing files will not be overwritten.";
+"Hỗ trợ tối đa 256 mục, tổng 32 MiB. Chỉ nhận thư mục, ảnh PNG và tài liệu văn bản được hỗ trợ." = "Up to 256 items and 32 MiB in total. Only folders, PNG images and supported text documents are accepted.";

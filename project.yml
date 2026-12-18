@@ -1,12 +1,18 @@
 name: Moc
 options:
   developmentLanguage: vi
+packages:
+  ZIPFoundation:
+    url: https://github.com/weichsel/ZIPFoundation.git
+    revision: e7048f0569f0ba37df26f8357f560b9d25e9a284
 targets:
   Moc:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
     sources: [iOS, Lua]
+    dependencies:
+      - package: ZIPFoundation
     info:
       path: Generated/Info.plist
       properties:
