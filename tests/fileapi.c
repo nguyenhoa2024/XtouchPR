@@ -153,6 +153,10 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/rm2.txt','a\\nb\\n'))\n"
         "assert(file.remove_line(d..'/rm2.txt',2))\n"
         "assert(file.read(d..'/rm2.txt')=='a\\n')\n"            /* tệp có newline cuối -> giữ newline cuối */
+        /* xóa dòng cuối file HỖN HỢP EOL: dòng sống sót GIỮ sep gốc (\\r\\n), không bị đổi */
+        "assert(file.write(d..'/rm3.txt','a\\r\\nb\\n'))\n"
+        "assert(file.remove_line(d..'/rm3.txt',2))\n"
+        "assert(file.read(d..'/rm3.txt')=='a\\r\\n')\n"
         /* tệp RỖNG sẵn (0 byte) khác tệp MỚI: insert giữ không-newline */
         "assert(file.write(d..'/empty.txt',''))\n"
         "assert(file.insert_line(d..'/empty.txt','first'))\n"

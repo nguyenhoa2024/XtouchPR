@@ -1469,7 +1469,7 @@ static const char *PRELUDE =
  "  return file.write(path,_moc_join(l,sp)) end\n"
  "function file.remove_line(path,n) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end\n"
  "  local wasLast=(n==#l) local rsep=sp[n] table.remove(l,n) table.remove(sp,n)\n"
- "  if wasLast and #l>0 then sp[#l]=rsep end\n"               /* dòng cuối cũ bị xóa -> dòng cuối mới kế thừa trạng thái kết-newline */
+ "  if wasLast and #l>0 and rsep=='' then sp[#l]='' end\n"    /* chỉ khi dòng cuối cũ CHƯA kết newline -> dòng cuối mới cũng không kết; còn lại GIỮ sep gốc của dòng sống sót */
  "  return file.write(path,_moc_join(l,sp)) end\n"
  "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
