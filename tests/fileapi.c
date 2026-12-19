@@ -92,6 +92,9 @@ int main(int argc, char **argv){
         "assert(('7'):pad_left(3,'0')=='007')\n"
         "assert(('7'):pad_right(3)=='7  ')\n"
         "assert(('toolong'):pad_left(3)=='toolong')\n"       /* đã đủ dài -> giữ nguyên */
+        /* pad đếm theo ký tự UTF-8 (tiếng Việt): á=1 ký tự (2 byte) */
+        "assert(('\\xc3\\xa1'):pad_left(3,'0')=='00\\xc3\\xa1')\n"
+        "assert(('x'):pad_left(3,'\\xc4\\x91')=='\\xc4\\x91\\xc4\\x91x')\n"  /* ch='đ' 1 ký tự UTF-8 */
         /* lines (khớp file.read_lines) */
         "local L1=('a\\nb\\r\\nc'):lines()\n"
         "assert(#L1==3 and L1[1]=='a' and L1[2]=='b' and L1[3]=='c')\n"

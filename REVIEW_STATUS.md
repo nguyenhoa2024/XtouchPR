@@ -6,8 +6,8 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 2fe4e6b` (exit 0, 38s) — **0 finding (module file hội tụ)** |
-| Commit đã review | 2fe4e6b (chốt file); trước: 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 98b9f1f` (exit 0, 18s) — **1×P2 (pad UTF-8) đã vá** |
+| Commit đã review | 98b9f1f (string helpers); trước: 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
@@ -29,3 +29,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - d726095: Codex tìm 1×P1 (move+EXDEV+symlink→src mất dữ liệu do same-file shortcut) + 2×P2 (fchmod bỏ lỗi; read_lines TOCTOU đọc cụt) → chuyển no-op lên l_file_copy, copy_file_bytes luôn materialize; kiểm fchmod; getc phát hiện file lớn thêm (xem `reviews/d726095.md`).
 - 8fe4467: Codex 1×P2 (read_lines getc block FIFO) → vá S_ISREG chỉ nhận tệp thường (xem `reviews/8fe4467.md`).
 - 2fe4e6b: Codex **0 finding** — module file (copy/move/read_lines) hội tụ an toàn sau 4 vòng (xem `reviews/2fe4e6b.md`).
+- 98b9f1f: Codex 1×P2 (pad đếm byte sai cho UTF-8/tiếng Việt) → vá dùng utf8.len (xem `reviews/98b9f1f.md`).

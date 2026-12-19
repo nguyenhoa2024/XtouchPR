@@ -78,7 +78,7 @@
 | string.starts_with/ends_with/contains(s,p) | chuỗi, mẫu | bool (so khớp chuỗi con, không regex) | — | MOC-tiện ích |
 | string.split(s[,sep]) | chuỗi, dấu phân cách (mặc định `,`; `''`→từng **ký tự UTF-8** qua `utf8.charpattern`) | bảng các phần | — | MOC-tiện ích |
 | string.replace(s,find,repl) | chuỗi, mẫu plain, chuỗi thay | chuỗi đã thay MỌI lần (không chồng lấn; `find=''`→giữ nguyên) | — | MOC-tiện ích |
-| string.pad_left/pad_right(s,n[,ch]) | chuỗi, bề rộng, ký tự đệm (mặc định `' '`, phải 1 ký tự) | chuỗi đệm tới bề rộng n (đã đủ dài→giữ nguyên) | — | MOC-tiện ích |
+| string.pad_left/pad_right(s,n[,ch]) | chuỗi, bề rộng (đếm KÝ TỰ UTF-8), ký tự đệm (mặc định `' '`, phải 1 ký tự UTF-8) | chuỗi đệm tới bề rộng n (đã đủ dài→giữ nguyên) | — | MOC-tiện ích |
 | string.lines(s) | chuỗi | bảng dòng (tách `\n`, bỏ `\r` cuối; newline cuối không sinh dòng rỗng — khớp file.read_lines) | — | MOC-tiện ích |
 
 ## Ví dụ Lua

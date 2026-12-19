@@ -828,11 +828,11 @@ static const char *PRELUDE =
  "    if not a then out[#out+1]=s:sub(i) break end\n"
  "    out[#out+1]=s:sub(i,a-1) out[#out+1]=repl i=b+1 end\n"
  "  return table.concat(out) end\n"
- /* pad: đệm tới bề rộng n bằng ký tự ch (mặc định ' '); ch phải 1 ký tự */
- "function string.pad_left(s,n,ch) ch=ch or ' ' if #ch~=1 then ch=' ' end\n"
- "  local d=n-#s if d<=0 then return s end return string.rep(ch,d)..s end\n"
- "function string.pad_right(s,n,ch) ch=ch or ' ' if #ch~=1 then ch=' ' end\n"
- "  local d=n-#s if d<=0 then return s end return s..string.rep(ch,d) end\n"
+ /* pad: đệm tới bề rộng n (ĐẾM THEO KÝ TỰ UTF-8) bằng ch (mặc định ' '); ch phải 1 ký tự UTF-8 */
+ "function string.pad_left(s,n,ch) ch=ch or ' ' if utf8.len(ch)~=1 then ch=' ' end\n"
+ "  local len=utf8.len(s) or #s local d=n-len if d<=0 then return s end return string.rep(ch,d)..s end\n"
+ "function string.pad_right(s,n,ch) ch=ch or ' ' if utf8.len(ch)~=1 then ch=' ' end\n"
+ "  local len=utf8.len(s) or #s local d=n-len if d<=0 then return s end return s..string.rep(ch,d) end\n"
  /* lines: tách theo '\\n', bỏ '\\r' cuối dòng; newline cuối không sinh dòng rỗng (khớp file.read_lines) */
  "function string.lines(s)\n"
  "  local out,i,n={},1,#s\n"
