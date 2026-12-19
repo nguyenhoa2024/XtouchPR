@@ -66,6 +66,7 @@ final class XXTouchClient: ObservableObject {
         if let slash = s.firstIndex(of: "/") { s = String(s[..<slash]) }
         if s.isEmpty { return nil }
         if let colon = s.lastIndex(of: ":"), let p = Int(s[s.index(after: colon)...]) {
+            guard (1...65535).contains(p), colon != s.startIndex else { return nil }
             return (String(s[..<colon]), p)
         }
         return (s, nil)
@@ -74,6 +75,7 @@ final class XXTouchClient: ObservableObject {
     private func url(_ path: String, query: [String: String] = [:]) throws -> URL {
         let h = host.trimmingCharacters(in: .whitespaces)
         guard !h.isEmpty else { throw XXTError.notConfigured }
+        guard (1...65535).contains(port) else { throw XXTError.badURL }
         var comp = URLComponents()
         comp.scheme = "http"
         comp.host = h
@@ -120,12 +122,22 @@ final class XXTouchClient: ObservableObject {
         }
     }
 
+    private var latestScriptRequest: UUID?
+
     func refreshScripts() async {
+        let request = UUID()
+        latestScriptRequest = request
+        let endpoint = (host, port)
+        func isCurrent() -> Bool {
+            latestScriptRequest == request && endpoint == (host, port)
+        }
         do {
             let data = try await send("/api/script", method: "GET")
+            guard isCurrent() else { return }
             scripts = (try? JSONDecoder().decode([String].self, from: data)) ?? []
             scripts.sort()
         } catch {
+            guard isCurrent() else { return }
             lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
     }
