@@ -29,6 +29,38 @@ int moc_host_clip_set(const char *s){
 int moc_host_clip_has(void){ return g_clip != NULL; }
 int moc_host_clip_clear(void){ free(g_clip); g_clip = NULL; return 0; }
 
+/* clipboard URL: bộ nhớ tạm riêng (round-trip). */
+static char *g_clip_url = NULL;
+int moc_host_clip_get_url(char **out){
+    if(!g_clip_url) return 1;
+    char *dup = malloc(strlen(g_clip_url)+1); if(!dup) return 1;
+    strcpy(dup, g_clip_url); *out = dup; return 0;
+}
+int moc_host_clip_set_url(const char *url){
+    if(!url) return 1;
+    char *n = malloc(strlen(url)+1); if(!n) return 1;
+    strcpy(n, url); free(g_clip_url); g_clip_url = n; return 0;
+}
+int moc_host_clip_has_url(void){ return g_clip_url != NULL; }
+
+/* clipboard ảnh: lưu RGBA + w,h trong tiến trình (round-trip set→has→get). */
+static unsigned char *g_clip_img = NULL; static int g_clip_iw=0, g_clip_ih=0;
+int moc_host_clip_get_image(int *w, int *h, unsigned char **rgba){
+    if(!g_clip_img || g_clip_iw<=0 || g_clip_ih<=0) return 1;
+    size_t n = (size_t)g_clip_iw*(size_t)g_clip_ih*4u;
+    unsigned char *dup = malloc(n); if(!dup) return 1;
+    memcpy(dup, g_clip_img, n);
+    *w=g_clip_iw; *h=g_clip_ih; *rgba=dup; return 0;   /* engine tự free */
+}
+int moc_host_clip_set_image(int w, int h, const unsigned char *rgba){
+    if(w<=0 || h<=0 || !rgba) return 1;
+    size_t n=(size_t)w*(size_t)h*4u;
+    unsigned char *n2 = malloc(n); if(!n2) return 1;
+    memcpy(n2, rgba, n);                                /* host sao chép — KHÔNG giữ con trỏ engine */
+    free(g_clip_img); g_clip_img=n2; g_clip_iw=w; g_clip_ih=h; return 0;
+}
+int moc_host_clip_has_image(void){ return g_clip_img != NULL; }
+
 /* device: giá trị cố định để test marshaling C<->Lua (không phải giá trị iOS thật). */
 int moc_host_device_str(const char *key, char *out, size_t cap){
     const char *v = NULL;

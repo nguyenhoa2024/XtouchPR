@@ -53,6 +53,15 @@ extern int  moc_host_clip_get(char **out);
 extern int  moc_host_clip_set(const char *s);
 extern int  moc_host_clip_has(void);
 extern int  moc_host_clip_clear(void);
+// Clipboard URL: get malloc chuỗi (engine free), trả 0 nếu có; set trả 0 nếu OK; has trả !=0 nếu có URL.
+extern int  moc_host_clip_get_url(char **out);
+extern int  moc_host_clip_set_url(const char *url);
+extern int  moc_host_clip_has_url(void);
+// Clipboard ảnh (RGBA8888). get: host malloc rgba (engine free) + w,h, trả 0 nếu có ảnh.
+// set: engine cấp rgba w*h*4; host tự sao chép (KHÔNG giữ con trỏ sau khi trả). Trả 0 nếu OK. has: !=0 nếu có ảnh.
+extern int  moc_host_clip_get_image(int *w, int *h, unsigned char **rgba);
+extern int  moc_host_clip_set_image(int w, int h, const unsigned char *rgba);
+extern int  moc_host_clip_has_image(void);
 // Device info (API iOS công khai, không cần entitlement). str: ghi vào out (NUL-terminated); num: ghi *out.
 // key: "name"/"model"/"system_version"/"battery_state"/"idiom" (str); "battery_level"/"screen_scale"/"screen_w"/"screen_h" (num).
 extern int  moc_host_device_str(const char *key, char *out, size_t cap);
@@ -1019,6 +1028,19 @@ static int l_clip_set(lua_State *L){
 }
 static int l_clip_has(lua_State *L){ lua_pushboolean(L, moc_host_clip_has()!=0); return 1; }
 static int l_clip_clear(lua_State *L){ lua_pushboolean(L, moc_host_clip_clear()==0); return 1; }
+static int l_clip_get_url(lua_State *L){
+    char **box=(char**)lua_newuserdatauv(L,sizeof(char*),0); *box=NULL;
+    lua_createtable(L,0,1); lua_pushcfunction(L,clip_box_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    if(moc_host_clip_get_url(box) || !*box){ lua_pushnil(L); return 1; }
+    lua_pushstring(L,*box); free(*box); *box=NULL; return 1;
+}
+static int l_clip_set_url(lua_State *L){
+    const char *s=luaL_checkstring(L,1);
+    lua_pushboolean(L, moc_host_clip_set_url(s)==0); return 1;
+}
+static int l_clip_has_url(lua_State *L){ lua_pushboolean(L, moc_host_clip_has_url()!=0); return 1; }
+static int l_clip_has_image(lua_State *L){ lua_pushboolean(L, moc_host_clip_has_image()!=0); return 1; }
+/* clipboard.get_image/set_image định nghĩa ở phần image (cần kiểu Img/IMG_MT) */
 
 /* ---------- device (thông tin thiết bị — API iOS công khai, không cần entitlement) ---------- */
 static int dev_str(lua_State *L, const char *key){
@@ -1456,6 +1478,24 @@ static int l_img_png(lua_State *L){   /* img:png() → chuỗi byte PNG, hoặc 
     lua_pushlstring(L, (const char*)out, outlen);
     free(out);
     return 1;
+}
+/* clipboard.get_image() → ảnh (IMG_MT) hoặc nil (externs khai báo ở đầu tệp) */
+static int l_clip_get_image(lua_State *L){
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);   /* tạo trước để __gc giữ buffer host nếu lỗi sau */
+    im->w=0; im->h=0; im->rgba=NULL; im->accounted=0;
+    luaL_setmetatable(L, IMG_MT);
+    int w=0,h=0; unsigned char *rgba=NULL;
+    if(moc_host_clip_get_image(&w,&h,&rgba) || !rgba){ lua_pushnil(L); return 1; }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); return 1; }
+    size_t n=(size_t)w*(size_t)h*4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"clipboard.get_image: vượt ngân sách bộ nhớ ảnh"); return 2; }
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    return 1;
+}
+static int l_clip_set_image(lua_State *L){   /* clipboard.set_image(img) → bool */
+    Img *im = check_img(L,1);
+    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    lua_pushboolean(L, moc_host_clip_set_image(im->w, im->h, im->rgba)==0); return 1;
 }
 static int l_img_size(lua_State *L){
     Img *im = check_img(L,1);
@@ -2011,7 +2051,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},{"touch",l_file_touch},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
-        {"has_text",l_clip_has},{"clear",l_clip_clear},{NULL,NULL}};
+        {"has_text",l_clip_has},{"clear",l_clip_clear},
+        {"get_url",l_clip_get_url},{"set_url",l_clip_set_url},{"has_url",l_clip_has_url},
+        {"get_image",l_clip_get_image},{"set_image",l_clip_set_image},{"has_image",l_clip_has_image},{NULL,NULL}};
     static const luaL_Reg devicefns[]={{"name",l_device_name},{"model",l_device_model},
         {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},

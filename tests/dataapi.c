@@ -257,6 +257,16 @@ int main(void){
         "assert(select(1,image.load_data('xxxx'))==nil)\n"       /* dữ liệu sai → nil,err */
         "assert(select(1,image.load_data(''))==nil)\n"           /* rỗng → nil,err */
         "local pb=ld:png() assert(type(pb)=='string' and #pb==4+2*2*4 and pb:sub(1,3)=='PNG')\n"
+        /* clipboard URL round-trip (host-stub) */
+        "assert(clipboard.has_url()==false)\n"
+        "assert(clipboard.set_url('https://xtouchpr.test/x')==true)\n"
+        "assert(clipboard.has_url()==true and clipboard.get_url()=='https://xtouchpr.test/x')\n"
+        /* clipboard ảnh round-trip (host-stub) */
+        "assert(clipboard.has_image()==false and clipboard.get_image()==nil)\n"
+        "local ci=image.new(2,1,string.char(1,2,3,255, 4,5,6,255))\n"
+        "assert(clipboard.set_image(ci)==true and clipboard.has_image()==true)\n"
+        "local gi=clipboard.get_image() local gw,gh=gi:size() assert(gw==2 and gh==1)\n"
+        "assert(image.compare(ci,gi)==1.0)\n"
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
