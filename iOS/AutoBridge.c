@@ -118,6 +118,33 @@ extern int  moc_host_encode_png(int w, int h, const unsigned char *rgba,
 extern int  moc_host_render_text(const char *utf8, double font_size, unsigned int rgb,
                                  int *w, int *h, unsigned char **rgba);
 
+/* ---------- Hợp đồng host OpenCV (namespace cv.*) ----------
+   Engine C chỉ marshal RGBA8888 (w*h*4) ↔ host; TOÀN BỘ OpenCV nằm ở host (iOS: CvBridge.mm, cv::Mat).
+   Quy ước: trả 0 nếu OK; *out = buffer RGBA host-malloc (w*h*4), ENGINE tự free(). !=0 = lỗi (không cấp *out).
+   Trên Linux (test), hoststub.c cấp bản THAM CHIẾU thuần C (đúng cho op đơn giản) để kiểm marshaling. */
+extern int  moc_host_cv_cvt_color(const unsigned char *rgba, int w, int h,
+                                  const char *mode, unsigned char **out);
+extern int  moc_host_cv_threshold(const unsigned char *rgba, int w, int h,
+                                  double thresh, double maxval, const char *type,
+                                  unsigned char **out, double *used_thresh);
+extern int  moc_host_cv_in_range(const unsigned char *rgba, int w, int h,
+                                 const unsigned char *lo /*[4]*/, const unsigned char *hi /*[4]*/,
+                                 unsigned char **out);
+extern int  moc_host_cv_bitwise(const char *op, const unsigned char *a,
+                                const unsigned char *b /*NULL nếu "not"*/, int w, int h,
+                                unsigned char **out);
+extern int  moc_host_cv_morphology(const unsigned char *rgba, int w, int h,
+                                   const char *op, int ksize, const char *shape, int iterations,
+                                   unsigned char **out);
+extern int  moc_host_cv_canny(const unsigned char *rgba, int w, int h,
+                              double lo, double hi, int aperture, unsigned char **out);
+extern int  moc_host_cv_match_template(const unsigned char *img, int iw, int ih,
+                                       const unsigned char *tpl, int tw, int th,
+                                       const char *method, double *score, int *x, int *y);
+extern int  moc_host_cv_min_max_loc(const unsigned char *rgba, int w, int h,
+                                    double *minv, int *minx, int *miny,
+                                    double *maxv, int *maxx, int *maxy);
+
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
@@ -1792,6 +1819,171 @@ static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy){
 static int l_img_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }    /* base:merge(top[,x,y]) */
 static int l_image_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }  /* image.merge(base,top[,x,y]) */
 
+/* ================= cv.* (OpenCV qua host, ảnh thao tác trên userdata RGBA) =================
+   LƯU Ý TRUNG THỰC: đây là ADAPTATION trên Img (RGBA) — KHÔNG tuyên bố trùng khít chữ ký mat
+   của bản gốc (chưa đủ bằng chứng chữ ký). Chữ ký dưới đây là của XtouchPR, tài liệu ở
+   docs/OPENCV-INTEGRATION.md. Op nặng chạy ở host (OpenCV trên iOS; tham chiếu C trên Linux). */
+
+/* Nhận buffer RGBA host-malloc (w*h*4) → tạo userdata ảnh SỞ HỮU nó + ghi ngân sách.
+   Tạo userdata TRƯỚC (rgba=NULL) để __gc giữ chủ nếu op Lua sau raise. OK→1 (ud ở đỉnh); lỗi→2 (nil,err). */
+static int cv_push_owned(lua_State *L, int w, int h, unsigned char *rgba){
+    if(w<=0 || h<=0 || !rgba){ if(rgba) free(rgba); lua_pushnil(L); lua_pushstring(L,"cv: kết quả không hợp lệ"); return 2; }
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
+    im->w=0; im->h=0; im->rgba=NULL; im->accounted=0;
+    luaL_setmetatable(L, IMG_MT);
+    size_t n = (size_t)w*(size_t)h*4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){
+        lua_gc(L, LUA_GCCOLLECT, 0);
+        if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"cv: vượt ngân sách bộ nhớ ảnh"); return 2; }
+    }
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    return 1;
+}
+/* Đọc {r,g,b[,a]} (1-based) từ bảng tại idx → v[4] (a mặc định 255). */
+static void cv_get_rgba4(lua_State *L, int idx, unsigned char v[4]){
+    luaL_checktype(L, idx, LUA_TTABLE);
+    for(int i=0;i<4;i++){
+        lua_rawgeti(L, idx, i+1);
+        v[i] = (unsigned char)clamp_byte(luaL_optinteger(L,-1, i==3?255:0));
+        lua_pop(L,1);
+    }
+}
+static int cv_freed_err(lua_State *L){ lua_pushnil(L); lua_pushstring(L,"cv: ảnh đã giải phóng"); return 2; }
+
+static int l_cv_cvt_color(lua_State *L){   /* cv.cvt_color(img, mode) → img. mode: "rgb2gray","gray2rgb","rgb2bgr","rgb2hsv","hsv2rgb"… */
+    Img *im = check_img(L,1); const char *mode = luaL_checkstring(L,2);
+    if(!im->rgba) return cv_freed_err(L);
+    unsigned char *out=NULL;
+    if(moc_host_cv_cvt_color(im->rgba, im->w, im->h, mode, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.cvt_color: thất bại (mode không hỗ trợ?)"); return 2; }
+    return cv_push_owned(L, im->w, im->h, out);
+}
+static int l_cv_threshold(lua_State *L){   /* cv.threshold(img, thresh, maxval=255, type="binary") → img, used_thresh */
+    Img *im = check_img(L,1); double thr = luaL_checknumber(L,2);
+    double mx = luaL_optnumber(L,3,255.0); const char *type = luaL_optstring(L,4,"binary");
+    if(!im->rgba) return cv_freed_err(L);
+    unsigned char *out=NULL; double used=thr;
+    if(moc_host_cv_threshold(im->rgba, im->w, im->h, thr, mx, type, &out, &used) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.threshold: thất bại"); return 2; }
+    int r = cv_push_owned(L, im->w, im->h, out);
+    if(r==1){ lua_pushnumber(L, used); return 2; }
+    return r;
+}
+static int l_cv_in_range(lua_State *L){    /* cv.in_range(img, {r,g,b,a}, {r,g,b,a}) → mask (RGBA, trắng=trong khoảng) */
+    Img *im = check_img(L,1);
+    if(!im->rgba) return cv_freed_err(L);
+    unsigned char lo[4], hi[4]; cv_get_rgba4(L,2,lo); cv_get_rgba4(L,3,hi);
+    unsigned char *out=NULL;
+    if(moc_host_cv_in_range(im->rgba, im->w, im->h, lo, hi, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.in_range: thất bại"); return 2; }
+    return cv_push_owned(L, im->w, im->h, out);
+}
+static int cv_bitwise_impl(lua_State *L, const char *op, int need_two){
+    Img *a = check_img(L,1); Img *b = NULL;
+    if(!a->rgba) return cv_freed_err(L);
+    if(need_two){
+        b = check_img(L,2);
+        if(!b->rgba) return cv_freed_err(L);
+        if(a->w!=b->w || a->h!=b->h){ lua_pushnil(L); lua_pushstring(L,"cv.bitwise: hai ảnh khác kích thước"); return 2; }
+    }
+    unsigned char *out=NULL;
+    if(moc_host_cv_bitwise(op, a->rgba, b?b->rgba:NULL, a->w, a->h, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.bitwise: thất bại"); return 2; }
+    return cv_push_owned(L, a->w, a->h, out);
+}
+static int l_cv_bitwise_and(lua_State *L){ return cv_bitwise_impl(L,"and",1); }
+static int l_cv_bitwise_or (lua_State *L){ return cv_bitwise_impl(L,"or", 1); }
+static int l_cv_bitwise_xor(lua_State *L){ return cv_bitwise_impl(L,"xor",1); }
+static int l_cv_bitwise_not(lua_State *L){ return cv_bitwise_impl(L,"not",0); }
+static int l_cv_morphology(lua_State *L){  /* cv.morphology_ex(img, op, ksize=3, shape="rect", iterations=1) → img */
+    Img *im = check_img(L,1); const char *op = luaL_checkstring(L,2);
+    int ksize = (int)luaL_optinteger(L,3,3); const char *shape = luaL_optstring(L,4,"rect");
+    int iter = (int)luaL_optinteger(L,5,1);
+    if(!im->rgba) return cv_freed_err(L);
+    if(ksize<1 || ksize>99 || (ksize%2)==0){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: ksize phải lẻ trong [1,99]"); return 2; }
+    if(iter<1 || iter>50){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: iterations trong [1,50]"); return 2; }
+    unsigned char *out=NULL;
+    if(moc_host_cv_morphology(im->rgba, im->w, im->h, op, ksize, shape, iter, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: thất bại (op không hỗ trợ?)"); return 2; }
+    return cv_push_owned(L, im->w, im->h, out);
+}
+static int l_cv_canny(lua_State *L){       /* cv.canny(img, lo, hi, aperture=3) → img (biên trắng) */
+    Img *im = check_img(L,1); double lo = luaL_checknumber(L,2), hi = luaL_checknumber(L,3);
+    int ap = (int)luaL_optinteger(L,4,3);
+    if(!im->rgba) return cv_freed_err(L);
+    if(ap!=3 && ap!=5 && ap!=7){ lua_pushnil(L); lua_pushstring(L,"cv.canny: aperture phải 3/5/7"); return 2; }
+    unsigned char *out=NULL;
+    if(moc_host_cv_canny(im->rgba, im->w, im->h, lo, hi, ap, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.canny: thất bại"); return 2; }
+    return cv_push_owned(L, im->w, im->h, out);
+}
+static int l_cv_match_template(lua_State *L){ /* cv.match_template(img, tpl, method="ccoeff_normed") → x,y,score (toạ độ 1-based) */
+    Img *im = check_img(L,1), *tpl = check_img(L,2); const char *method = luaL_optstring(L,3,"ccoeff_normed");
+    if(!im->rgba || !tpl->rgba) return cv_freed_err(L);
+    if(tpl->w > im->w || tpl->h > im->h){ lua_pushnil(L); lua_pushstring(L,"cv.match_template: mẫu lớn hơn ảnh"); return 2; }
+    double score=0; int x=0,y=0;
+    if(moc_host_cv_match_template(im->rgba, im->w, im->h, tpl->rgba, tpl->w, tpl->h, method, &score, &x, &y)){ lua_pushnil(L); lua_pushstring(L,"cv.match_template: thất bại"); return 2; }
+    lua_pushinteger(L, x+1); lua_pushinteger(L, y+1); lua_pushnumber(L, score); return 3;
+}
+static int l_cv_min_max_loc(lua_State *L){ /* cv.min_max_loc(img) → minv, maxv, {minx,miny}, {maxx,maxy} (độ sáng, 1-based) */
+    Img *im = check_img(L,1);
+    if(!im->rgba) return cv_freed_err(L);
+    double mn=0,mx=0; int mnx=0,mny=0,mxx=0,mxy=0;
+    if(moc_host_cv_min_max_loc(im->rgba, im->w, im->h, &mn,&mnx,&mny,&mx,&mxx,&mxy)){ lua_pushnil(L); lua_pushstring(L,"cv.min_max_loc: thất bại"); return 2; }
+    lua_pushnumber(L,mn); lua_pushnumber(L,mx);
+    lua_newtable(L); lua_pushinteger(L,mnx+1); lua_rawseti(L,-2,1); lua_pushinteger(L,mny+1); lua_rawseti(L,-2,2);
+    lua_newtable(L); lua_pushinteger(L,mxx+1); lua_rawseti(L,-2,1); lua_pushinteger(L,mxy+1); lua_rawseti(L,-2,2);
+    return 4;
+}
+/* Vẽ hình (thuần C trên Img) — cv.rectangle / cv.set_to / cv.get_structuring_element */
+static int l_cv_rectangle(lua_State *L){   /* cv.rectangle(img, x1,y1,x2,y2, {r,g,b[,a]}, thickness=1) → img (thickness<=0: tô đầy) */
+    Img *im = check_img(L,1);
+    if(!im->rgba) return cv_freed_err(L);
+    lua_Integer x1=luaL_checkinteger(L,2), y1=luaL_checkinteger(L,3), x2=luaL_checkinteger(L,4), y2=luaL_checkinteger(L,5);
+    unsigned char col[4]; cv_get_rgba4(L,6,col); lua_Integer th = luaL_optinteger(L,7,1);
+    if(x1>x2){ lua_Integer t=x1; x1=x2; x2=t; } if(y1>y2){ lua_Integer t=y1; y1=y2; y2=t; }
+    for(lua_Integer yy=y1; yy<=y2; yy++){
+        lua_Integer by = yy-1; if(by<0 || by>=im->h) continue;
+        for(lua_Integer xx=x1; xx<=x2; xx++){
+            lua_Integer bx = xx-1; if(bx<0 || bx>=im->w) continue;
+            int edge = (th<=0) ? 1 : (xx<x1+th || xx>x2-th || yy<y1+th || yy>y2-th);
+            if(!edge) continue;
+            unsigned char *d = im->rgba + (((size_t)by*im->w)+bx)*4;
+            d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3];
+        }
+    }
+    lua_settop(L,1); return 1;
+}
+static int l_cv_set_to(lua_State *L){      /* cv.set_to(img, {r,g,b[,a]}[, mask]) → img. mask: chỉ đặt nơi mask có alpha>0 hoặc độ sáng>0 */
+    Img *im = check_img(L,1);
+    if(!im->rgba) return cv_freed_err(L);
+    unsigned char col[4]; cv_get_rgba4(L,2,col);
+    Img *mask = NULL;
+    if(!lua_isnoneornil(L,3)){
+        mask = check_img(L,3);
+        if(!mask->rgba) return cv_freed_err(L);
+        if(mask->w!=im->w || mask->h!=im->h){ lua_pushnil(L); lua_pushstring(L,"cv.set_to: mask khác kích thước"); return 2; }
+    }
+    size_t total = (size_t)im->w*(size_t)im->h;
+    for(size_t i=0;i<total;i++){
+        if(mask){ const unsigned char *m = mask->rgba + i*4; if(m[3]==0 && (m[0]|m[1]|m[2])==0) continue; }
+        unsigned char *d = im->rgba + i*4; d[0]=col[0]; d[1]=col[1]; d[2]=col[2]; d[3]=col[3];
+    }
+    lua_settop(L,1); return 1;
+}
+static int l_cv_get_structuring_element(lua_State *L){ /* cv.get_structuring_element(shape="rect", ksize=3) → {shape=,ksize=} (dùng cho morphology_ex) */
+    const char *shape = luaL_optstring(L,1,"rect"); int ksize = (int)luaL_optinteger(L,2,3);
+    lua_newtable(L);
+    lua_pushstring(L,shape); lua_setfield(L,-2,"shape");
+    lua_pushinteger(L,ksize); lua_setfield(L,-2,"ksize");
+    return 1;
+}
+static int l_cv_from_image(lua_State *L){  /* cv.from_image(img) → BẢN SAO (shim: XtouchPR dùng Img làm "mat") */
+    Img *im = check_img(L,1);
+    if(!im->rgba) return cv_freed_err(L);
+    unsigned char *buf = img_create(L, im->w, im->h);
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"cv.from_image: hết bộ nhớ/vượt ngân sách"); return 2; }
+    memcpy(buf, im->rgba, (size_t)im->w*(size_t)im->h*4u);
+    return 1;
+}
+static int l_cv_to_image(lua_State *L){    /* cv.to_image(x) → x (shim: x đã là Img) */
+    check_img(L,1); lua_settop(L,1); return 1;
+}
+
 /* ---------- color (thuần C — ghép/tách/so màu 0xRRGGBB) ---------- */
 static int clamp_byte(lua_Integer v){ return v<0?0:(v>255?255:(int)v); }
 static int l_color_rgb(lua_State *L){   /* rgb(r,g,b) → số nguyên 0xRRGGBB */
@@ -2212,7 +2404,13 @@ static const char *PRELUDE =
  /* sys.alert/input_box/input_text: tên gốc ánh xạ sang dialog (host) */
  "function sys.alert(msg, title) return dialog.alert(title or '', msg or '') end\n"
  "function sys.input_box(title, msg, default) return dialog.input(title or '', msg or '', default or '') end\n"
- "sys.input_text = sys.input_box\n";
+ "sys.input_text = sys.input_box\n"
+ /* cv.put_text(img, text, x, y[, size=17[, rgb=0]]) → img: vẽ chữ bằng new_text_image rồi merge tại (x,y). */
+ "function cv.put_text(img, text, x, y, size, rgb)\n"
+ "  local t = image.new_text_image(tostring(text), size or 17, rgb or 0)\n"
+ "  if not t then return img end\n"
+ "  return img:merge(t, x or 1, y or 1)\n"
+ "end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
@@ -2298,6 +2496,13 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"distance",l_color_distance},{"similar",l_color_similar},
         {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
         {"gray",l_color_gray},{"hex",l_color_hex},{"from_hex",l_color_from_hex},{NULL,NULL}};
+    static const luaL_Reg cvfns[]={{"cvt_color",l_cv_cvt_color},{"threshold",l_cv_threshold},
+        {"in_range",l_cv_in_range},{"bitwise_and",l_cv_bitwise_and},{"bitwise_or",l_cv_bitwise_or},
+        {"bitwise_xor",l_cv_bitwise_xor},{"bitwise_not",l_cv_bitwise_not},
+        {"morphology_ex",l_cv_morphology},{"canny",l_cv_canny},{"match_template",l_cv_match_template},
+        {"min_max_loc",l_cv_min_max_loc},{"rectangle",l_cv_rectangle},{"set_to",l_cv_set_to},
+        {"get_structuring_element",l_cv_get_structuring_element},
+        {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
@@ -2316,7 +2521,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
-    reg(L,"image",imagefns); reg(L,"color",colorfns);
+    reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
 
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},

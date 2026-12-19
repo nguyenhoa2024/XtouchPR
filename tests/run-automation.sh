@@ -68,6 +68,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/fileapi.c iOS/AutoBridge.c tests/hoststub.c 
 "$dir/fileapi" "$dir" | tail -1 | grep -q "FILEAPI OK"
 echo "PASS: file read/write/append/exists/size/list/mkdir/remove + string trim/split/..."
 
+# 3d) Namespace cv.* (OpenCV adaptation) — bản tham chiếu C ở hoststub.c.
+cc -std=c11 -O1 -I Lua -I iOS tests/cvapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/cvapi"
+"$dir/cvapi" | tail -1 | grep -q "CVAPI OK"
+echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_template/min_max_loc/rectangle/set_to/put_text"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
