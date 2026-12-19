@@ -758,7 +758,7 @@ static int l_file_read_lines(lua_State *L){
     const char *path=luaL_checkstring(L,1);
     struct stat st;
     if(stat(path,&st)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    if(S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"là thư mục"); return 2; }
+    if(!S_ISREG(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"không phải tệp thường"); return 2; } /* loại dir/FIFO/device: tránh getc block */
     if(st.st_size > (off_t)128*1024*1024){ lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
     size_t sz=(size_t)(st.st_size>0?st.st_size:0);
     char *buf=(char*)lua_newuserdatauv(L, sz?sz:1, 0);  /* bộ nhớ Lua-managed (GC lo), không rò C */
