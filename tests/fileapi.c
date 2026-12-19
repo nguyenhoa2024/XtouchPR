@@ -166,6 +166,26 @@ int main(int argc, char **argv){
         "local fnd=file.find(d,'found')\n"
         "local hit=false for _,p in ipairs(fnd) do if p:ends_with('found.log') then hit=true end end\n"
         "assert(hit)\n"
+        /* file hash theo tệp (giá trị md5/sha1 chuẩn của 'abc') */
+        "assert(file.write(d..'/h.txt','abc'))\n"
+        "assert(file.md5(d..'/h.txt')=='900150983cd24fb0d6963f7d28e17f72')\n"
+        "assert(file.sha1(d..'/h.txt')=='a9993e364706816aba3e25717850c26c9cd0d89d')\n"
+        "assert(file.sha256(d..'/h.txt')=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')\n"
+        "assert(file.crc32(d..'/h.txt')==utils.crc32('abc'))\n"
+        "assert(file.md==file.md5 and file.sha==file.sha1 and file.crc==file.crc32)\n"  /* alias */
+        "assert(file.md5(d..'/khong-co')==nil)\n"
+        /* đường dẫn (thuần chuỗi) */
+        "assert(file.name('/a/b/c.txt')=='c.txt' and file.name('x')=='x' and file.name('/a/')=='a')\n"
+        "assert(file.dir('/a/b/c.txt')=='/a/b' and file.dir('x')=='.' and file.dir('/a')=='/')\n"
+        "assert(file.ext('/a/b/c.txt')=='txt' and file.ext('x')=='' and file.ext('a.tar.gz')=='gz')\n"
+        "assert(file.base('/a/b/c.txt')=='c' and file.base('x')=='x' and file.base('a.tar.gz')=='a.tar')\n"
+        /* mode / mtime / type */
+        "local m=file.mode(d..'/h.txt') assert(type(m)=='number' and m>=0 and m<=511)\n"
+        "assert(type(file.mtime(d..'/h.txt'))=='number' and file.mtime(d..'/h.txt')>0)\n"
+        "assert(file.type(d..'/h.txt')=='file')\n"
+        "assert(file.type(d..'/sub')=='dir')\n"
+        "assert(file.type(d..'/khong-co')==nil)\n"
+        "local mv,me=file.mode(d..'/khong-co') assert(mv==nil and type(me)=='string')\n"
         "sys.log('FILE OK')\n",
         base);
 

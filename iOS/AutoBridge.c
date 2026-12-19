@@ -752,6 +752,12 @@ static int l_file_append(lua_State *L){ return file_put(L,"ab"); }
 static int l_file_exists(lua_State *L){ struct stat st; lua_pushboolean(L, stat(luaL_checkstring(L,1),&st)==0); return 1; }
 static int l_file_is_dir(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, stat(p,&st)==0 && S_ISDIR(st.st_mode)); return 1; }
 static int l_file_is_link(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, lstat(p,&st)==0 && S_ISLNK(st.st_mode)); return 1; }
+static int l_file_mode(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1);
+    if(stat(p,&st)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushinteger(L,(lua_Integer)(st.st_mode & 0777)); return 1; }   /* quyền octal 0..0777 */
+static int l_file_mtime(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1);
+    if(stat(p,&st)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushinteger(L,(lua_Integer)st.st_mtime); return 1; }           /* giây Unix */
 static int l_file_size (lua_State *L){ struct stat st; if(stat(luaL_checkstring(L,1),&st)!=0){ lua_pushnil(L); return 1; } lua_pushinteger(L,(lua_Integer)st.st_size); return 1; }
 static int l_file_remove(lua_State *L){ const char *p=luaL_checkstring(L,1);
     if(remove(p)==0){ lua_pushboolean(L,1); return 1; } lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
@@ -1475,7 +1481,20 @@ static const char *PRELUDE =
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
  "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"
  "    if file.is_dir(full) and not file.is_link(full) then local sub=file.find(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"  /* bỏ qua symlink dir -> không lặp vô hạn */
- "  return out end\n";
+ "  return out end\n"
+ /* file hash (dựa utils.* đã test) — trả hex, nil nếu không đọc được */
+ "function file.md5(path) local s=file.read(path) if not s then return nil end return utils.md5(s) end\n"
+ "function file.sha1(path) local s=file.read(path) if not s then return nil end return utils.sha1(s) end\n"
+ "function file.sha256(path) local s=file.read(path) if not s then return nil end return utils.sha256(s) end\n"
+ "function file.crc32(path) local s=file.read(path) if not s then return nil end return utils.crc32(s) end\n"
+ "file.md=file.md5 file.sha=file.sha1 file.crc=file.crc32\n"   /* alias tên gốc (biến thể băm chính xác của gốc chưa đối chiếu) */
+ /* đường dẫn (thuần chuỗi, không IO) */
+ "function file.name(p) return ((p):gsub('/+$','')):match('[^/]*$') end\n"           /* basename */
+ "function file.dir(p) local s=(p):gsub('/+$','') local d=s:match('^(.*)/[^/]*$') if d=='' then return '/' end return d or '.' end\n"  /* dirname */
+ "function file.ext(p) return (file.name(p):match('%.([^.]+)$')) or '' end\n"        /* đuôi, không gồm dấu chấm */
+ "function file.base(p) return (file.name(p):gsub('%.[^.]+$','')) end\n"             /* tên không đuôi */
+ /* loại: file/dir/link/nil (symlink -> 'link', kể cả link gãy) */
+ "function file.type(path) if file.is_link(path) then return 'link' end if not file.exists(path) then return nil end if file.is_dir(path) then return 'dir' end return 'file' end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
@@ -1520,7 +1539,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},
         {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
-        {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},{"remove",l_file_remove},
+        {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
+        {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
         {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
