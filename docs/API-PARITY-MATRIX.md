@@ -24,32 +24,33 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | touch | 13 | down,move,up,tap(+swipe,drag) | 0 | 0 | 4 | 9 | 0 | 4 hàm chờ HID; thiếu client/left/moved/on/prev/radius/show_pose/start/top |
 | key | 8 | down,up,press | 0 | 0 | 3 | 5 | 0 | thiếu add/length/remove/send_text/to (send_text/to cần map HID usage) |
 | screen | 24 | 13 | 4 | 4 | 2 | 14 | 0 | I&T: find_color/is_colors/find_image/get_color_rgb · I&U: size/get_color/height/ocr · W: snapshot/color (toàn m.hình) |
-| sys | 50 | 14 | 8 | 6 | 0 | 30 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname (POSIX, đã test) · PP: serial_number/btmac/wifi_mac… |
+| sys | 50 | 15 | 9 | 6 | 0 | 29 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname + **local_ip** (getifaddrs, thuần C đã test) · PP: serial_number/btmac/wifi_mac… |
 | json | 7 | 2 | 2 | 0 | 0 | 5 | 0 | encode/decode tested; thiếu biến thể gốc |
 | utils | 10 | 12 (superset) | 8 | 0 | 0 | 2 | 0 | P: tên gốc chưa đối chiếu đủ; logic hash/encode đã test |
 | image | 14 | 3 + 4 method | 4 | 1 | 0 | 9 | 0 | I&T: new/compare/methods · I&U: load_file(decode) · thiếu cv/png/load_data/new_text_image… |
 | http | 8 | get,post,request,download,put,delete,head | 0 | 7 | 0 | 1 | 0 | I&U; +put/delete/head (wrapper). http.lua KHÔNG làm (chạy mã tải về = rủi ro bảo mật) |
 | dialog | 11 | alert,input,confirm | 0 | 3 | 0 | 8 | 0 | I&U; thiếu 8 biến thể |
-| device | 39 | 8 | 0 | 8 | 0 | 15 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* · PP: toggle wifi/bt/… + định danh |
+| device | 39 | 15 | 0 | 15 | 0 | 8 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* + **brightness/orientation/vendor_id + set_brightness/flash/vibrate/reset_idle** (C+host Swift công khai, chưa test thiết bị) · PP: toggle wifi/bt/… + định danh |
 | app | 29 | 6 | 0 | 6 | 0 | 15 | 8 | I&U: bundle_id/version/build/name/open_url/can_open · PP: run/kill/mem_read/mem_write… |
 | file | 32 | 26 (+is_link/dir/ext/mtime) | 26 | 0 | 0 | 6 | 0 | **I&T POSIX + line-ops + hash/path/metadata (đã test, Codex hội tụ)**: +sha/crc/md/name/base/mode/type; còn thiếu relative/reads/writes vài biến thể |
 | clipboard/pasteboard | 11 | 4 | 0 | 4 | 0 | 7 | 0 | I&U (UIPasteboard) |
-| color | 2 | 4 (superset) | 2 | 0 | 0 | 0 | 0 | P: superset |
-| plist | 2 | 0 | 0 | 0 | 0 | 2 | 0 | M khả thi (đọc/ghi plist) |
-| thread | 9 | 0 | 0 | 0 | 0 | 9 | 0 | M khả thi qua `coroutine` (đã mở ở stdlib) + timer |
-| **string (mở rộng)** | *(ngoài 269)* | 11 | 11 | — | — | — | — | tiện ích Moc thêm, đã test |
-| **TỔNG (trong 269)** | **≥269** | — | **54** | **39** | **9** | **137** | **30** | 54+39+9=**102 có đối ứng (~38% sàn)** |
+| color | 2 | 10 (superset) | 2 | 0 | 0 | 0 | 0 | P: superset — +red/green/blue/gray/hex/from_hex (thuần, đã test) |
+| plist | 2 | 4 | 2 | 0 | 0 | 0 | 0 | **I&T (PARTIAL)**: encode/decode/read/write (XML subset + data/date đọc). Không encode data/date, không binary plist |
+| thread | 9 | 7 (+timer) | 0 | 0 | 0 | 9 | 0 | P: `thread.*` = wrapper `coroutine` (HỢP TÁC, không phải thread OS) + `timer` tick/sleep/elapsed — cung cấp năng lực, tên gốc chưa đối chiếu 1:1 nên vẫn kể M |
+| **string (mở rộng)** | *(ngoài 269)* | 13 | 13 | — | — | — | — | tiện ích Moc thêm (+join/count), đã test |
+| **TỔNG (trong 269)** | **≥269** | — | **57** | **46** | **9** | **127** | **30** | 57+46+9=**112 có đối ứng (~42% sàn)** |
 
 > Cập nhật 2026-12-19 (đợt 2): file line-ops (+7 hàm gốc) đã triển khai & test & Codex hội tụ → I&T 34→41, MISSING 160→153, phủ ~29%→~32%.
+> Cập nhật 2026-12-19 (đợt 3 — song song Claude×Codex): +sys.local_ip (I&T) · +plist encode/decode/read/write (I&T PARTIAL) · +device brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle (I&U, C+host Swift) · +color red/green/blue/gray/hex/from_hex · +thread/timer · +string join/count. **I&T 54→57, I&U 39→46, MISSING 137→127, phủ ~38%→~42%**. Ứng dụng: AppIcon (D1), iOS15 (D3), HTTPS Web Control (D2), rà soát Scheduler/Widget (D5) — xong & merge. **Thiết bị test vẫn = 0.**
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
 |---|---|
-| Có đối ứng (I&T+I&U+W) / ≥269 | **102 ≈ 38%** |
-| Đã test logic (Linux) I&T | **54** |
-| Có impl, chưa test thiết bị I&U | **39** |
+| Có đối ứng (I&T+I&U+W) / ≥269 | **112 ≈ 42%** |
+| Đã test logic (Linux) I&T | **57** |
+| Có impl, chưa test thiết bị I&U | **46** |
 | Chờ quyền W | **9** (touch/key HID + chụp toàn m.hình) |
-| MISSING khả thi M | **~137** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer, file sha/crc/mode) |
+| MISSING khả thi M | **~127** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image variants, app công khai, thread tên gốc, file vài biến thể) |
 | Platform/Private PP (chờ xác minh tài liệu) | **~30** |
 | **Đã test trên iPhone thật (READY)** | **0** |
 

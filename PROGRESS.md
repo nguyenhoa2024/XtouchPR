@@ -2,22 +2,29 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại
-- Đang làm: **A7+ host-key APIs** (các hàm công khai mới xác định ở B1).
-- Kế tiếp: app.bundle_path/data_path/used_memory, sys.local_ip, device.brightness/vibrate… (host-key, I&U) → A8 image → D (AppIcon/HTTPS/iOS15) → D4-6 review.
+## Vị trí hiện tại (đợt 3 — song song Claude×Codex)
+- Hạ tầng song song: worktree Codex `…/xtouchpr-codexB` (nhánh `codex/groupB`); Claude ở `build/moc-tipa`. Codex chạy qua `codex exec --cd <wt> -s workspace-write` (sandbox chặn git → Claude commit hộ + merge `--no-ff`).
+- Kế tiếp: Codex → app host công khai (used_memory/is_front…) + Dialog/Clipboard biến thể + D4 UI/UX + D6 build config. Claude → screen host metrics, image variants (cần host decode), json biến thể, OCR (Vision host), tối ưu engine.
 
-## Đã hoàn tất (test + Codex hội tụ)
-- A1 file line-ops — commit d6e0dc4 (5 vòng Codex)
-- A2 file metadata — commit 8630c1d
-- A3 sys POSIX — commit d100446
-- A4 http put/delete/head + screen.get_color_rgb — commit af18adc
-- B1 Platform/Private audit — docs/PLATFORM-PRIVATE-AUDIT.md
-- Đính chính mẫu số parity (API-PARITY-MATRIX.md) — commit 44783ae
-- Đổi tên executable/artefact → XtouchPR (project.yml/package.sh/build-tipa.yml) — commit 44783ae
-- #8 kiểm tra PRODUCT_NAME: an toàn
+## Đã hoàn tất (test + Codex review)  — đợt 3
+- A4b thread (coroutine hợp tác) + timer — f8139e9 [Claude]
+- A12 plist encode/decode/read/write — 17615e5 [Claude]
+- sys.local_ip (thuần C) + device brightness/orientation/vendor_id (C side) — 09cc969 [Claude]
+- device actions set_brightness/flash/vibrate/reset_idle (C contract) — ff5f9d1 [Claude]
+- string join/count — 9f66538 [Claude] · color red/green/blue/gray/hex/from_hex — ad9a991 [Claude]
+- D1 AppIcon (tự thiết kế PIL) — merge 2dfd932 [Codex]
+- D3 iOS 15 compat (Compat.swift + MocWidget fix) — merge f1c0034/d6211fd [Codex+Claude]
+- D2 HTTPS Web Control (PKCS#12, fail-closed) — merge f1c0034 [Codex]
+- D5 rà soát Scheduler/Widget (14 lỗi) — merge [Codex]
+- Device host Swift (reads+actions) — merge [Codex]
+- Doc theo dõi mới: APPLE-ENTITLEMENTS-REQUIRED / DEVICE-TEST-MATRIX / BLOCKERS — a2e0078
+
+## Đã hoàn tất trước đó (đợt 1-2)
+- A1 file line-ops d6e0dc4 · A2 metadata 8630c1d · A3 sys POSIX d100446 · A4 http+screen af18adc
+- B1 Platform/Private audit · đính chính mẫu số parity + đổi tên XtouchPR 44783ae · #8 PRODUCT_NAME an toàn
 
 ## Parity hiện tại (mẫu số gốc ≥269)
-- Phủ **~38% (102/269)** · I&T 54 · I&U 39 · W 9 · MISSING khả thi ~137 · Platform/Private ~30 (trong đó ~10 có đường công khai) · device-tested 0.
+- Phủ **~42% (112/269)** · I&T 57 · I&U 46 · W 9 · MISSING khả thi ~127 · Platform/Private ~30 · **device-tested 0**.
 
 ## Quy ước
 - Mỗi module: implement → `bash tests/run-automation.sh` → commit → `tools/codex-watch.sh once` → vá tới 0 finding → cập nhật API-PARITY-MATRIX.md + review doc + PROGRESS/TASK_QUEUE.
