@@ -267,6 +267,13 @@ int main(void){
         "assert(clipboard.set_image(ci)==true and clipboard.has_image()==true)\n"
         "local gi=clipboard.get_image() local gw,gh=gi:size() assert(gw==2 and gh==1)\n"
         "assert(image.compare(ci,gi)==1.0)\n"
+        /* dialog helpers thuần Lua (stub: alert→nút 1, input→default) */
+        "assert(dialog.ok('t','m')==true)\n"
+        "assert(dialog.yesno('t','m')==false)\n"                  /* chosen=1 ≠ 2(OK) → false */
+        "local ci2,cl=dialog.choose('t','m',{'A','B'}) assert(ci2==1 and cl=='A')\n"
+        "assert(select(1,dialog.choose('t','m',{}))==nil)\n"      /* options rỗng → nil,err */
+        "assert(dialog.number('t','m',42)==42)\n"                 /* input trả '42' → 42 */
+        "assert(dialog.number('t','m','')==nil)\n"                /* '' → tonumber nil */
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */

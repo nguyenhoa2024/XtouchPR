@@ -1994,7 +1994,21 @@ static const char *PRELUDE =
  "  return true end\n"
  /* json tiện ích tệp */
  "function json.load(path) local s=file.read(path) if not s then return nil,'json.load: không đọc được '..tostring(path) end return json.decode(s) end\n"
- "function json.dump(path, v, pretty) local s=json.encode(v, pretty) return file.write(path, s) end\n";
+ "function json.dump(path, v, pretty) local s=json.encode(v, pretty) return file.write(path, s) end\n"
+ /* dialog helper (thuần Lua, ghép từ alert/input/confirm — KHÔNG phải picker native) */
+ "function dialog.ok(title, msg) local i=dialog.alert(title, msg) return i~=nil end\n"
+ "function dialog.yesno(title, msg) return dialog.confirm(title, msg) end\n"
+ /* choose(title,msg,options): options là mảng nhãn; trả về index, nhãn (hoặc nil nếu huỷ) */
+ "function dialog.choose(title, msg, options)\n"
+ "  if type(options)~='table' or #options==0 then return nil, 'dialog.choose: options rỗng' end\n"
+ "  local i = dialog.alert(title, msg, options)\n"
+ "  if not i then return nil end\n"
+ "  return i, options[i] end\n"
+ /* number(title,msg,default): nhập rồi tonumber; trả nil nếu huỷ hoặc không phải số */
+ "function dialog.number(title, msg, default)\n"
+ "  local s = dialog.input(title, msg, default~=nil and tostring(default) or '')\n"
+ "  if s==nil then return nil end\n"
+ "  return tonumber(s) end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
