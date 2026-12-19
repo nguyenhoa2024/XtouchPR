@@ -92,23 +92,27 @@ final class BackgroundScheduler {
 
     #if os(iOS)
     private func handle(_ task: BGTask) {
-        // Hoàn tất ĐÚNG MỘT LẦN qua cờ đồng bộ: expiration và completion của engine không gọi trùng (P1b).
+        // Hoàn tất ĐÚNG MỘT LẦN: ai giành được cờ trước thì hoàn tất; đường kia thành no-op (P1b).
         let lock = NSLock()
         var done = false
-        let finish: (Bool) -> Void = { [weak self] success in
-            lock.lock(); if done { lock.unlock(); return }; done = true; lock.unlock()
-            // Submit lượt KẾ (deadline vừa cập nhật) XONG rồi MỚI setTaskCompleted — nếu hoàn tất trước,
-            // iOS có thể treo app ngay, làm submit async chưa kịp chạy -> đứt chuỗi nền (P1). Cùng một block main.
-            DispatchQueue.main.async {
-                self?.submitNextRefreshOnMain()
-                task.setTaskCompleted(success: success)
-            }
-        }
+        let claim: () -> Bool = { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
+
+        // Hết thời gian: hoàn tất NGAY (không chờ main, không submit) để không bị iOS kill vì quá hạn;
+        // sau đó mới best-effort lên lịch lượt kế (async, không chặn completion).
         task.expirationHandler = {
             AutomationHost.shared.requestStop()
-            finish(false)
+            guard claim() else { return }
+            task.setTaskCompleted(success: false)
+            self.scheduleIfNeeded()
         }
-        Scheduler.shared.performBackgroundRun { ok in finish(ok) }
+
+        // Hoàn tất bình thường chạy trên MAIN (performBackgroundRun đưa completion về main):
+        // submit lượt kế (deadline vừa cập nhật) XONG rồi mới setTaskCompleted -> chuỗi nền liền mạch.
+        Scheduler.shared.performBackgroundRun { [weak self] ok in
+            guard claim() else { return }
+            self?.submitNextRefreshOnMain()
+            task.setTaskCompleted(success: ok)
+        }
     }
     #endif
 }
