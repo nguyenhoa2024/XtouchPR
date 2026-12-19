@@ -68,6 +68,16 @@ final class BackgroundScheduler {
     }
 
     #if os(iOS)
+    // Lượt DỰ PHÒNG — gọi ĐƯỢC từ BẤT KỲ luồng (chỉ đọc UserDefaults thread-safe + hằng số, KHÔNG chạm
+    // mảng tasks). Dùng mốc bảo thủ (now+15') để BẢO ĐẢM luôn có lần đánh thức kế dù main đang bận lúc hết giờ.
+    // Lượt chính xác (submitNextRefreshOnMain) sẽ THAY THẾ lượt này (cùng identifier) khi hoàn tất bình thường.
+    private func submitFallbackRefresh() {
+        guard available, Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow() else { return }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
+        try? BGTaskScheduler.shared.submit(request)
+    }
+
     // Lõi ĐỒNG BỘ, BẮT BUỘC chạy trên main. Đọc state Scheduler + submit ngay (không async thêm) để
     // người gọi ở đường nền có thể submit XONG rồi mới setTaskCompleted (tránh bị treo trước khi submit).
     private func submitNextRefreshOnMain() {
@@ -92,9 +102,9 @@ final class BackgroundScheduler {
 
     #if os(iOS)
     private func handle(_ task: BGTask) {
-        // CHUẨN Apple: ĐẶT TRƯỚC một lượt dự phòng ngay đầu launch handler -> luôn có lần đánh thức kế
-        // dù lượt này hết giờ (expiration khỏi phải submit). Lượt này dùng deadline hiện tại (có thể now+60s).
-        scheduleIfNeeded()
+        // CHUẨN Apple: ĐẶT TRƯỚC lượt dự phòng ngay đầu launch handler — ĐỒNG BỘ (không qua main) để
+        // bảo đảm đã submit XONG trước khi expiration có thể cần tới (main có thể đang bận).
+        submitFallbackRefresh()
 
         // Hoàn tất ĐÚNG MỘT LẦN: ai giành cờ trước thì hoàn tất; đường kia thành no-op (P1b).
         let lock = NSLock()
