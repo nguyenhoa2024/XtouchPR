@@ -1064,8 +1064,12 @@ static int l_http_request(lua_State *L){
     return http_core(L, method, url, b, blen, hdr, to, NULL);
 }
 static int l_http_download(lua_State *L){   /* download(url, path [,headers] [,timeout]) → true,status | nil,err */
-    const char *url  = luaL_checkstring(L,1);
-    const char *path = luaL_checkstring(L,2);
+    size_t ul, pl;
+    const char *url  = luaL_checklstring(L,1,&ul);
+    const char *path = luaL_checklstring(L,2,&pl);
+    /* Giao diện C/rename kết thúc bằng NUL → từ chối byte NUL để không ghi nhầm đích (vd "a\0.bin" → "a"). */
+    if(memchr(url,0,ul))  return luaL_argerror(L,1,"URL chứa byte NUL");
+    if(memchr(path,0,pl)) return luaL_argerror(L,2,"đường dẫn chứa byte NUL");
     int hdr = lua_istable(L,3) ? 3 : 0;
     double to = luaL_optnumber(L,4,0);
     return http_core(L,"GET",url,NULL,0,hdr,to,path);

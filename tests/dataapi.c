@@ -124,14 +124,18 @@ int main(void){
         "assert(eb=='GET|')\n"
         "local fb,fe=http.get('test://fail')\n"
         "assert(fb==nil and type(fe)=='string')\n"
-        /* http.download: ghi body ra tệp (atomic) */
-        "local okd,dst=http.download('test://echo','/tmp/moc_dl_test.bin')\n"
+        /* http.download: ghi body ra tệp (atomic) — tên DUY NHẤT mỗi lần chạy, tránh đụng độ */
+        "local pre='/tmp/moc_dl_'..sys.time()..'_'..sys.rnd(100000,999999)\n"
+        "local okp=pre..'.bin'\n"
+        "local okd,dst=http.download('test://echo',okp)\n"
         "assert(okd==true and dst==200)\n"
-        "assert(file.read('/tmp/moc_dl_test.bin')=='GET|')\n"
-        "file.remove('/tmp/moc_dl_test.bin')\n"
-        "local dd,de=http.download('test://fail','/tmp/moc_dl_fail.bin')\n"   /* lỗi mạng → không tạo tệp */
+        "assert(file.read(okp)=='GET|')\n"
+        "file.remove(okp)\n"
+        "local failp=pre..'_fail.bin'\n"
+        "local dd,de=http.download('test://fail',failp)\n"   /* lỗi mạng → không tạo tệp */
         "assert(dd==nil and type(de)=='string')\n"
-        "assert(file.exists('/tmp/moc_dl_fail.bin')==false)\n"
+        "assert(file.exists(failp)==false)\n"
+        "assert(pcall(http.download,'test://echo','a\\0b.bin')==false)\n"  /* NUL trong path → argerror */
         "local ub,ue=http.get('test://nope')\n"
         "assert(ub==nil and type(ue)=='string')\n"
         "local mu,me=http.request({method='GET'})\n"              /* thiếu url */
