@@ -113,6 +113,11 @@ int main(void){
         "local bl=device.battery_level() assert(bl>0.749 and bl<0.751)\n"
         "assert(device.screen_scale()==3.0)\n"
         "local dw,dh=device.screen_size() assert(dw==390 and dh==844)\n"
+        /* đọc công khai mới (host giả) + sys.local_ip (thuần C) */
+        "assert(device.brightness()==0.5)\n"
+        "assert(device.orientation()=='portrait')\n"
+        "assert(device.vendor_id()=='00000000-0000-0000-0000-000000000001')\n"
+        "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"
         /* http (stub echo — kiểm marshaling method/body/headers/status) */
         "local gb,gs,gh=http.get('test://echo',{Accept='text/x'})\n"
         "assert(gs==200 and gb=='GET|')\n"

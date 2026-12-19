@@ -19,6 +19,10 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <sys/statvfs.h>
 #include <sys/utsname.h>
 #include <limits.h>
+#include <ifaddrs.h>
+#include <net/if.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
@@ -331,6 +335,25 @@ static int l_sys_utsname(lua_State *L){
     lua_pushstring(L,u.version);  lua_setfield(L,-2,"version");
     lua_pushstring(L,u.machine);  lua_setfield(L,-2,"machine");
     return 1;
+}
+/* IPv4 nội bộ đầu tiên không phải loopback (getifaddrs — POSIX, không cần quyền).
+   Trả nil nếu không có giao diện IPv4 nào (ví dụ chỉ có loopback). */
+static int l_sys_local_ip(lua_State *L){
+    struct ifaddrs *ifa=NULL, *it;
+    if(getifaddrs(&ifa)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    char ip[INET_ADDRSTRLEN]; int found=0;
+    for(it=ifa; it; it=it->ifa_next){
+        if(!it->ifa_addr || it->ifa_addr->sa_family!=AF_INET) continue;
+        if(!(it->ifa_flags & IFF_UP)) continue;
+        if(it->ifa_flags & IFF_LOOPBACK) continue;
+        struct sockaddr_in *sin=(struct sockaddr_in*)(void*)it->ifa_addr;
+        if(!inet_ntop(AF_INET,&sin->sin_addr,ip,sizeof ip)) continue;
+        if(strncmp(ip,"127.",4)==0) continue;
+        found=1; break;
+    }
+    freeifaddrs(ifa);
+    if(!found){ lua_pushnil(L); return 1; }
+    lua_pushstring(L,ip); return 1;
 }
 #endif
 
@@ -963,6 +986,10 @@ static int l_device_battery_state(lua_State *L){ return dev_str(L,"battery_state
 static int l_device_idiom(lua_State *L){ return dev_str(L,"idiom"); }
 static int l_device_battery_level(lua_State *L){ return dev_num(L,"battery_level"); }
 static int l_device_screen_scale(lua_State *L){ return dev_num(L,"screen_scale"); }
+/* đọc công khai (host Swift cấp giá trị; chưa có host -> nil) */
+static int l_device_brightness(lua_State *L){ return dev_num(L,"brightness"); }      /* 0..1, UIScreen.brightness */
+static int l_device_orientation(lua_State *L){ return dev_str(L,"orientation"); }     /* portrait/landscape_* */
+static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }         /* identifierForVendor (UUID) */
 static int l_device_screen_size(lua_State *L){
     double w=0,h=0;
     if(moc_host_device_screen(&w,&h)){ lua_pushnil(L); return 1; }   /* w,h từ 1 snapshot */
@@ -1734,7 +1761,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
-        {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},
+        {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
 #endif
         {NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
@@ -1752,7 +1779,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg devicefns[]={{"name",l_device_name},{"model",l_device_model},
         {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
-        {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},{NULL,NULL}};
+        {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
+        {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},

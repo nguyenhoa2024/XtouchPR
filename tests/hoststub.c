@@ -38,6 +38,8 @@ int moc_host_device_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"system_version")) v="17.0";
     else if(!strcmp(key,"battery_state")) v="unplugged";
     else if(!strcmp(key,"idiom")) v="phone";
+    else if(!strcmp(key,"orientation")) v="portrait";
+    else if(!strcmp(key,"vendor_id")) v="00000000-0000-0000-0000-000000000001";
     if(!v) return 1;
     snprintf(out, cap, "%s", v);
     return 0;
@@ -46,6 +48,7 @@ int moc_host_device_num(const char *key, double *out){
     if(!key || !out) return 1;
     if(!strcmp(key,"battery_level")) *out = 0.75;
     else if(!strcmp(key,"screen_scale")) *out = 3.0;
+    else if(!strcmp(key,"brightness")) *out = 0.5;
     else return 1;
     return 0;
 }
