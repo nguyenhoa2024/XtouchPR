@@ -8,6 +8,7 @@ import SwiftUI
 // không thấy dữ liệu app -> hiển thị "Chưa cấu hình App Group". Widget vẫn chạy (không crash).
 
 struct MocEntry: TimelineEntry {
+    static let maxAge: TimeInterval = 15 * 60
     let date: Date
     let status: MocStatus
     let configured: Bool
@@ -15,18 +16,38 @@ struct MocEntry: TimelineEntry {
 
 struct MocProvider: TimelineProvider {
     func placeholder(in context: Context) -> MocEntry {
-        MocEntry(date: Date(), status: MocStatus(), configured: true)
+        let status = MocStatus()
+        return MocEntry(date: status.updatedAt, status: status, configured: true)
+    }
+
+    private func snapshot(at date: Date) -> MocEntry {
+        guard MocShared.appGroupAvailable,
+              let suite = UserDefaults(suiteName: MocShared.appGroup) else {
+            return MocEntry(date: date, status: MocStatus(), configured: false)
+        }
+        guard let data = suite.data(forKey: MocShared.statusKey),
+              let status = try? JSONDecoder().decode(MocStatus.self, from: data) else {
+            var empty = MocStatus()
+            empty.updatedAt = .distantPast
+            return MocEntry(date: date, status: empty, configured: true)
+        }
+        return MocEntry(date: date, status: status, configured: true)
     }
 
     func getSnapshot(in context: Context, completion: @escaping (MocEntry) -> Void) {
-        completion(MocEntry(date: Date(), status: MocShared.loadStatus(), configured: MocShared.appGroupAvailable))
+        completion(snapshot(at: Date()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<MocEntry>) -> Void) {
-        let entry = MocEntry(date: Date(), status: MocShared.loadStatus(), configured: MocShared.appGroupAvailable)
-        // Làm mới định kỳ; app cũng chủ động reloadAllTimelines khi trạng thái đổi.
-        let next = Date().addingTimeInterval(15 * 60)
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        let entry = snapshot(at: Date())
+        let next = entry.date.addingTimeInterval(15 * 60)
+        var entries = [entry]
+        // Hiện cảnh báo ngay cả khi WidgetKit trì hoãn lần tải tiếp theo.
+        let expiry = entry.status.updatedAt.addingTimeInterval(MocEntry.maxAge)
+        if entry.configured && expiry > entry.date && expiry <= next {
+            entries.append(MocEntry(date: expiry, status: entry.status, configured: true))
+        }
+        completion(Timeline(entries: entries, policy: .after(next)))
     }
 }
 
@@ -48,10 +69,16 @@ struct MocWidgetView: View {
         }
     }
 
-    private var engineLabel: some View {
-        Label(entry.status.engineRunning ? "Đang chạy" : "Rảnh",
-              systemImage: entry.status.engineRunning ? "play.circle.fill" : "moon.zzz")
-            .foregroundStyle(entry.status.engineRunning ? .green : .secondary)
+    @ViewBuilder private var engineLabel: some View {
+        if entry.status.updatedAt == .distantPast {
+            Text("Chưa có dữ liệu")
+        } else if entry.date < entry.status.updatedAt || entry.date >= entry.status.updatedAt.addingTimeInterval(MocEntry.maxAge) {
+            Text("Dữ liệu cũ").foregroundStyle(.orange)
+        } else {
+            Label(entry.status.engineRunning ? "Đang chạy" : "Rảnh",
+                  systemImage: entry.status.engineRunning ? "play.circle.fill" : "moon.zzz")
+                .foregroundStyle(entry.status.engineRunning ? Color.green : Color.secondary)
+        }
     }
 
     private var small: some View {
