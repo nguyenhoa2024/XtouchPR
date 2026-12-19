@@ -27,7 +27,8 @@
 |---|---|---|
 | touch/key | bơm HID thật, multi-finger, key.send_text/to | HID event-dispatch |
 | screen | chụp TOÀN màn hình app khác | no-sandbox + framebuffer |
-| device | toggle wifi/bt/airplane, brightness, volume, lock… | nhiều quyền hệ thống |
+| device (đọc thông tin) | name/model/system_version/battery_state/idiom/battery_level/screen_scale/screen_size | ✅ source + **marshaling test Linux**; hành vi thiết bị chờ iPhone (API công khai, không cần quyền) |
+| device (điều khiển) | toggle wifi/bt/airplane, brightness, volume, lock… | TODO — nhiều quyền hệ thống |
 | app | run/close/open_url/mem_* | đặc quyền cao |
 
 ## Giai đoạn 3 — Tầng ứng dụng

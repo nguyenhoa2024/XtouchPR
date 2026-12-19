@@ -20,6 +20,7 @@
 | file.read/write/append/exists/size/remove/mkdir/list/copy/move/read_lines | ✅ (PASS Ubuntu) | không (sandbox container) | ❌ | thao tác tệp trong container app |
 | string.trim/split/replace/pad_left/pad_right/lines | ✅ (PASS Ubuntu, UTF-8) | không | ❌ | selftest |
 | clipboard.get/set/has_text/clear | ✅ marshaling (PASS Ubuntu stub) | không (UIPasteboard công khai) | ❌ | set→get round-trip thật; iOS 14+ đọc có thể hiện thông báo |
+| device.name/model/system_version/battery_*/idiom/screen_* | ✅ marshaling (PASS Ubuntu stub) | không (UIDevice/UIScreen công khai) | ❌ | đọc info thật trên máy; so model/version/battery |
 | Điều khiển XXTouch (LAN) | ✅ normalize | local network (công khai) | ❌ | kết nối máy chạy XXTouch thật |
 | Quản lý file / Script / UI / License | — | không/ sandbox | ❌ | thao tác tay trong app |
 | Ổn định 1h/6h/24h | — | — | ❌ | stability.lua (DURATION_MIN=60/360/1440), theo dõi RAM/heartbeat |

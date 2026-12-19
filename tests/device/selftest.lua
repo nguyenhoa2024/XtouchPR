@@ -77,6 +77,13 @@ do
     if cur ~= nil then clipboard.set(cur) else clipboard.clear() end
   end
 end
+
+-- device (chỉ đọc, kiểm kiểu; giá trị thật tuỳ máy)
+ok('device.model', type(device.model()) == 'string')
+ok('device.system_version', type(device.system_version()) == 'string')
+ok('device.idiom', ({phone=1, pad=1, tv=1, mac=1, unknown=1})[device.idiom()] ~= nil)
+ok('device.battery_level', type(device.battery_level()) == 'number')
+ok('device.screen_size', (function() local w, h = device.screen_size(); return type(w) == 'number' and type(h) == 'number' and w > 0 and h > 0 end)())
 ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
 ok('string.contains', ('hello'):contains('ell'))
 

@@ -94,6 +94,13 @@ int main(void){
         "assert(clipboard.set('')==true and clipboard.has_text()==true and clipboard.get()=='')\n"
         "assert(clipboard.clear()==true)\n"
         "assert(clipboard.has_text()==false and clipboard.get()==nil)\n"
+        /* device (marshaling theo giá trị stub) */
+        "assert(device.name()=='StubPhone')\n"
+        "assert(device.model()=='iPhone' and device.system_version()=='17.0')\n"
+        "assert(device.idiom()=='phone' and device.battery_state()=='unplugged')\n"
+        "local bl=device.battery_level() assert(bl>0.749 and bl<0.751)\n"
+        "assert(device.screen_scale()==3.0)\n"
+        "local dw,dh=device.screen_size() assert(dw==390 and dh==844)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

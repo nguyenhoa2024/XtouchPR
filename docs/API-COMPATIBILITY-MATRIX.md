@@ -73,6 +73,18 @@
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
+## device (host hook UIDevice/UIScreen — API iOS CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi thiết bị chờ iPhone)
+> KHÔNG expose định danh nhạy cảm (UDID/serial là API riêng tư — **không triển khai**). Bản gốc có ~39 hàm device
+> (nhiều hàm cần quyền hệ thống: toggle wifi/bt/brightness…) — Moc chỉ làm phần đọc thông tin công khai.
+| device.name() | — | tên thiết bị (chuỗi) hoặc nil | — | ≈ device (tên gốc chưa đối chiếu) |
+| device.model() | — | "iPhone"/"iPad"… | — | ≈ device |
+| device.system_version() | — | ví dụ "17.0" | — | ≈ device |
+| device.battery_state() | — | "unplugged"/"charging"/"full"/"unknown" | — | ≈ device |
+| device.idiom() | — | "phone"/"pad"/"tv"/"mac"/"unknown" | — | MOC |
+| device.battery_level() | — | 0..1 (hoặc -1 nếu chưa xác định), hoặc nil | — | ≈ device |
+| device.screen_scale() | — | tỉ lệ điểm→pixel (2.0/3.0) | — | ≈ device |
+| device.screen_size() | — | w,h điểm logic (số) hoặc nil | — | ≈ device |
+
 ## clipboard (host hook UIPasteboard — triển khai thật, test MARSHALING trên Linux; hành vi thiết bị chờ iPhone)
 > Không cần entitlement (pasteboard chung là API công khai). iOS 14+ việc ĐỌC có thể hiện thông báo "đã dán từ…".
 > Text UTF-8 (`clipboard.set` dùng chuỗi NUL-kết-thúc → không giữ byte `\0` giữa chuỗi).

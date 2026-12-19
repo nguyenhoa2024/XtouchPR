@@ -40,6 +40,10 @@ extern int  moc_host_clip_get(char **out);
 extern int  moc_host_clip_set(const char *s);
 extern int  moc_host_clip_has(void);
 extern int  moc_host_clip_clear(void);
+// Device info (API iOS công khai, không cần entitlement). str: ghi vào out (NUL-terminated); num: ghi *out.
+// key: "name"/"model"/"system_version"/"battery_state"/"idiom" (str); "battery_level"/"screen_scale"/"screen_w"/"screen_h" (num).
+extern int  moc_host_device_str(const char *key, char *out, size_t cap);
+extern int  moc_host_device_num(const char *key, double *out);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -809,6 +813,30 @@ static int l_clip_set(lua_State *L){
 static int l_clip_has(lua_State *L){ lua_pushboolean(L, moc_host_clip_has()!=0); return 1; }
 static int l_clip_clear(lua_State *L){ lua_pushboolean(L, moc_host_clip_clear()==0); return 1; }
 
+/* ---------- device (thông tin thiết bị — API iOS công khai, không cần entitlement) ---------- */
+static int dev_str(lua_State *L, const char *key){
+    char out[256]; out[0]=0;
+    if(moc_host_device_str(key,out,sizeof out)){ lua_pushnil(L); return 1; }
+    lua_pushstring(L,out); return 1;
+}
+static int dev_num(lua_State *L, const char *key){
+    double v=0;
+    if(moc_host_device_num(key,&v)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L,v); return 1;
+}
+static int l_device_name(lua_State *L){ return dev_str(L,"name"); }
+static int l_device_model(lua_State *L){ return dev_str(L,"model"); }
+static int l_device_system_version(lua_State *L){ return dev_str(L,"system_version"); }
+static int l_device_battery_state(lua_State *L){ return dev_str(L,"battery_state"); }
+static int l_device_idiom(lua_State *L){ return dev_str(L,"idiom"); }
+static int l_device_battery_level(lua_State *L){ return dev_num(L,"battery_level"); }
+static int l_device_screen_scale(lua_State *L){ return dev_num(L,"screen_scale"); }
+static int l_device_screen_size(lua_State *L){
+    double w=0,h=0;
+    if(moc_host_device_num("screen_w",&w) || moc_host_device_num("screen_h",&h)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -897,8 +925,13 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
         {"has_text",l_clip_has},{"clear",l_clip_clear},{NULL,NULL}};
+    static const luaL_Reg devicefns[]={{"name",l_device_name},{"model",l_device_model},
+        {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
+        {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
+        {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
+    reg(L,"device",devicefns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 
