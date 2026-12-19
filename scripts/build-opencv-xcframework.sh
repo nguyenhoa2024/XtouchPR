@@ -1,45 +1,34 @@
 #!/usr/bin/env bash
-# build-opencv-xcframework.sh — Dựng opencv2.xcframework cho XtouchPR (iOS 15+).
-#
-# CHẠY TRÊN macOS (có Xcode + CMake + Python 3). KHÔNG chạy được trên Linux/CI của repo này.
-# Kết quả: Frameworks/opencv2.xcframework trong project Moc, sẵn sàng khai báo theo
-# docs/OPENCV-BUILD-CONFIG.md rồi `xcodegen generate`.
-#
-# Dùng:
-#   OPENCV_SRC=/duong/dan/opencv  bash scripts/build-opencv-xcframework.sh
-# (OPENCV_SRC = thư mục mã nguồn OpenCV 4.x đã clone; mặc định ./opencv)
 set -euo pipefail
-
-if [[ "$(uname -s)" != "Darwin" ]]; then
-  echo "LỖI: script này phải chạy trên macOS (cần Xcode/CMake). Hệ hiện tại: $(uname -s)." >&2
-  echo "     Trên Linux không thể build framework iOS — xem docs/OPENCV-INTEGRATION.md." >&2
-  exit 2
+cd "$(dirname "$0")/.."
+[[ $(uname -s) == Darwin ]] || { echo "Cần macOS và Xcode" >&2; exit 2; }
+for tool in cmake python3 xcodebuild git; do command -v "$tool" >/dev/null; done
+mkdir -p build Frameworks
+src=${OPENCV_SRC:-build/opencv-4.10.0}
+if [[ ! -d "$src" && -z ${OPENCV_SRC:-} ]]; then
+  git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$src"
 fi
-
-OPENCV_SRC="${OPENCV_SRC:-./opencv}"
-OUT_DIR="${OUT_DIR:-build-moc-ios}"
-DEST="${DEST:-Frameworks}"
-IOS_MIN="${IOS_MIN:-15.0}"
-
-command -v cmake  >/dev/null || { echo "Thiếu cmake (brew install cmake)"; exit 2; }
-command -v python3 >/dev/null || { echo "Thiếu python3"; exit 2; }
-xcode-select -p >/dev/null || { echo "Thiếu Xcode command line tools"; exit 2; }
-[[ -f "$OPENCV_SRC/platforms/apple/build_xcframework.py" ]] || {
-  echo "Không thấy $OPENCV_SRC/platforms/apple/build_xcframework.py";
-  echo "Hãy: git clone --branch 4.x --depth 1 https://github.com/opencv/opencv \"$OPENCV_SRC\""; exit 2; }
-
-echo ">> Build opencv2.xcframework (iOS arm64, min $IOS_MIN, dynamic) từ $OPENCV_SRC"
-python3 "$OPENCV_SRC/platforms/apple/build_xcframework.py" \
-  --out "$OUT_DIR" \
-  --framework_name opencv2 \
-  --iphoneos_archs arm64 \
-  --iphoneos_deployment_target "$IOS_MIN" \
-  --build_only_specified_archs \
-  --dynamic
-
-mkdir -p "$DEST"
-rm -rf "$DEST/opencv2.xcframework"
-cp -R "$OUT_DIR/opencv2.xcframework" "$DEST/opencv2.xcframework"
-echo ">> Đã đặt: $DEST/opencv2.xcframework"
-echo ">> Tiếp theo: ghép YAML (docs/OPENCV-BUILD-CONFIG.md) vào project.yml, rồi: xcodegen generate"
-echo ">> Giấy phép: xác minh LICENSE của bản OpenCV đã build và kèm NOTICE khi phân phối."
+[[ -f "$src/platforms/apple/build_xcframework.py" ]] || { echo "Thiếu source OpenCV: $src" >&2; exit 2; }
+out=$(mktemp -d build/cv.XXXXXXXX)
+args=(--without objc --without world)
+for module in "$src"/modules/*; do
+  [[ -f "$module/CMakeLists.txt" ]] || continue
+  case ${module##*/} in
+    core|imgproc|imgcodecs|world) ;;
+    *) args+=(--without "${module##*/}") ;;
+  esac
+done
+python3 "$src/platforms/apple/build_xcframework.py" --out "$out" \
+  --framework_name opencv2 --iphoneos_archs arm64 --iphonesimulator_archs arm64,x86_64 \
+  --build_only_specified_archs --iphoneos_deployment_target 15.0 --disable-bitcode \
+  --dynamic "${args[@]}"
+xc=opencv2.xcframework
+plutil -lint "$out/$xc/Info.plist"
+for arch in ios-arm64 ios-arm64_x86_64-simulator; do
+  fw="$out/$xc/$arch/opencv2.framework"
+  test -f "$fw/Headers/opencv.hpp"
+  xcrun lipo "$fw/opencv2" -verify_arch arm64
+done
+xcrun lipo "$fw/opencv2" -verify_arch x86_64
+if [[ -e Frameworks/$xc ]]; then mv "Frameworks/$xc" "$out/previous.xcframework"; fi
+mv "$out/$xc" Frameworks/

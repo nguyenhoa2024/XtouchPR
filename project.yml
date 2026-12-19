@@ -6,12 +6,18 @@ packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     revision: e7048f0569f0ba37df26f8357f560b9d25e9a284
+# project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 targets:
   Moc:
     type: application
     platform: iOS
     deploymentTarget: "15.0"
-    sources: [iOS, Lua, Shared]
+    sources:
+      - path: iOS
+      - path: Lua
+      - path: Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: ZIPFoundation
       - target: MocWidget           # app nhúng widget extension
@@ -41,7 +47,12 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
-      HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"
+      PRODUCT_MODULE_NAME: XtouchPR
+      CURRENT_PROJECT_VERSION: "1"
+      CLANG_CXX_LANGUAGE_STANDARD: c++14
+      CLANG_CXX_LIBRARY: libc++
+      OTHER_LDFLAGS: "$(inherited) -lc++"
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
@@ -52,7 +63,11 @@ targets:
     type: app-extension
     platform: iOS
     deploymentTarget: "15.0"
-    sources: [MocWidget, Shared]
+    sources:
+      - path: MocWidget
+      - path: Shared
+      - path: Resources/Widget/PrivacyInfo.xcprivacy
+        buildPhase: resources
     info:
       path: Generated/MocWidget-Info.plist
       properties:
@@ -65,6 +80,31 @@ targets:
       MARKETING_VERSION: "0.3"
       CURRENT_PROJECT_VERSION: "1"
       # CODE_SIGN_ENTITLEMENTS: CHỦ DỰ ÁN thêm sau khi tạo App Group (không đặt ở đây).
+  XtouchPRTests:
+    type: bundle.unit-testing
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [tests/native/XtouchPRTests.swift]
+    dependencies:
+      - target: Moc
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.XtouchPRTests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TEST_HOST: "$(BUILT_PRODUCTS_DIR)/XtouchPR.app/XtouchPR"
+      BUNDLE_LOADER: "$(TEST_HOST)"
+  XtouchPRUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [tests/native/XtouchPRUITests.swift]
+    dependencies:
+      - target: Moc
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.XtouchPRUITests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TEST_TARGET_NAME: Moc
 schemes:
   Moc:
     build:
@@ -72,3 +112,12 @@ schemes:
         Moc: all
     run:
       config: Debug
+  NativeTests:
+    build:
+      targets:
+        Moc: all
+        XtouchPRTests: [test]
+        XtouchPRUITests: [test]
+    test:
+      config: Debug
+      targets: [XtouchPRTests, XtouchPRUITests]
