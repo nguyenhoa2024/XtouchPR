@@ -63,6 +63,23 @@ jobs:
           ldid -SEntitlements.plist "$APP/Moc"
           ldid -e "$APP/Moc" > build/embedded-entitlements.plist
           test -s build/embedded-entitlements.plist
+          # Ký (ad-hoc) MỌI extension nhúng (vd MocWidget.appex). Nếu chủ dự án đã thêm tệp
+          # entitlements riêng cho widget tại gốc repo (MocWidget.entitlements) thì nhúng theo tệp đó;
+          # nếu chưa, ký ad-hoc trơn. Thiếu bước này -> widget không ký -> không chạy trên máy bắt buộc chữ ký.
+          for APPEX in "$APP"/PlugIns/*.appex; do
+            test -d "$APPEX" || continue
+            EXE="$APPEX/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APPEX/Info.plist")"
+            test -x "$EXE"
+            WENT="$(basename "${APPEX%.appex}").entitlements"
+            if [ -f "$WENT" ]; then
+              plutil -lint "$WENT"
+              ldid -S"$WENT" "$EXE"
+            else
+              ldid -S "$EXE"
+            fi
+            ldid -e "$EXE" > /dev/null   # xác minh ký được (không lỗi)
+            echo "Signed embedded extension: $EXE"
+          done
           python3 - <<'PY'
           import plistlib
           with open("Entitlements.plist", "rb") as f:

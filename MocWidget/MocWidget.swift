@@ -103,12 +103,24 @@ struct MocWidgetView: View {
     }
 }
 
+extension View {
+    // iOS 17+ yêu cầu containerBackground(for: .widget) nếu không WidgetKit thay nội dung bằng cảnh báo.
+    // iOS 16 (deployment target) không có API này -> giữ nguyên view.
+    @ViewBuilder func mocWidgetBackground() -> some View {
+        if #available(iOS 17.0, *) {
+            self.containerBackground(for: .widget) { Color.clear }
+        } else {
+            self
+        }
+    }
+}
+
 @main
 struct MocWidget: Widget {
     private let kind = "MocWidget"
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MocProvider()) { entry in
-            MocWidgetView(entry: entry)
+            MocWidgetView(entry: entry).mocWidgetBackground()
         }
         .configurationDisplayName("XtouchPR")
         .description("Trạng thái engine, lịch chạy và kết quả gần nhất.")

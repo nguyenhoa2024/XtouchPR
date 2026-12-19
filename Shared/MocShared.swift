@@ -14,14 +14,18 @@ enum MocShared {
     static let appGroup = "group.com.xtouchpr.XXTExplorer"
     static let statusKey = "moc.status.v1"
 
-    // UserDefaults của App Group; nil nếu chưa bật quyền -> lùi về .standard.
-    static var defaults: UserDefaults {
-        UserDefaults(suiteName: appGroup) ?? .standard
+    // App Group CHỈ thực sự dùng được khi có quyền `com.apple.security.application-groups`.
+    // UserDefaults(suiteName:) có thể trả non-nil DÙ thiếu quyền, nên kiểm bằng containerURL (nil nếu
+    // chưa có quyền/container) để quyết định nhất quán cho cả lưu trữ lẫn cờ hiển thị widget.
+    static var appGroupAvailable: Bool {
+        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil
     }
 
-    // True khi App Group thực sự dùng được (quyền đã bật). Chỉ để hiển thị/so sánh, không chặn chức năng.
-    static var appGroupAvailable: Bool {
-        UserDefaults(suiteName: appGroup) != nil
+    // UserDefaults của App Group khi quyền đã bật; nếu chưa, lùi về .standard (không chia sẻ được,
+    // nhưng app vẫn chạy). Dùng cùng điều kiện containerURL để không ghi vào suite "ảo".
+    static var defaults: UserDefaults {
+        if appGroupAvailable, let d = UserDefaults(suiteName: appGroup) { return d }
+        return .standard
     }
 
     static func saveStatus(_ status: MocStatus) {
