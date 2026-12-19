@@ -55,6 +55,11 @@ extern int  moc_host_http(const char *method, const char *url, const char *heade
                           const void *body, size_t bodylen, double timeout_s,
                           long *status, char **resp_headers, char **resp_body,
                           size_t *resp_len, char **err);
+// Hộp thoại (UIAlertController — API công khai). ĐỒNG BỘ (chặn luồng engine off-main, hiện UI trên main).
+// buttons: "Nhãn1\nNhãn2\n..."; *chosen: nút được chọn (1-based). Trả 0 nếu người dùng chọn/nhập; !=0 nếu dừng/lỗi.
+extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
+// *out: host malloc chuỗi UTF-8 (engine tự free) nếu người dùng bấm OK; trả 0 OK, 1 nếu huỷ/dừng/lỗi.
+extern int  moc_host_dialog_input(const char *title, const char *message, const char *def, char **out);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -991,6 +996,66 @@ static int l_http_request(lua_State *L){
     return http_core(L, method, url, b, blen, hdr, to);
 }
 
+/* ---------- dialog (UIAlertController — API công khai, ĐỒNG BỘ) ---------- */
+static int dlg_box_gc(lua_State *L){
+    char **b = (char**)lua_touserdata(L,1);
+    if(b && *b){ free(*b); *b=NULL; }
+    return 0;
+}
+static int l_dialog_alert(lua_State *L){
+    const char *title = luaL_optstring(L,1,"");
+    const char *msg   = luaL_optstring(L,2,"");
+    /* Nút: bảng mảng ở arg3 (mặc định {"OK"}). Ghép "\n". */
+    const char *buttons = "OK\n";
+    if(lua_istable(L,3)){
+        Dyn d = {0,0,0};
+        int oom = 0;
+        lua_Integer n = luaL_len(L,3);
+        for(lua_Integer i=1;i<=n && !oom;i++){
+            lua_geti(L,3,i);
+            if(lua_isstring(L,-1)){
+                size_t vl; const char *v = lua_tolstring(L,-1,&vl);
+                if(!memchr(v,'\n',vl)){ if(!dyn_add(&d,v,vl)||!dyn_add(&d,"\n",1)) oom=1; }
+            }
+            lua_pop(L,1);
+        }
+        if(oom){ free(d.p); lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2; }
+        if(d.p && d.p[0]){
+            /* neo chuỗi nút trong Lua để tự thu hồi (đẩy thành userdata full-string) */
+            lua_pushlstring(L, d.p, d.len); free(d.p);
+            buttons = lua_tostring(L,-1);
+        } else free(d.p);
+    }
+    int chosen = 0;
+    if(moc_host_dialog_alert(title,msg,buttons,&chosen)){ lua_pushnil(L); return 1; }
+    lua_pushinteger(L, chosen);
+    return 1;
+}
+static int l_dialog_input(lua_State *L){
+    const char *title = luaL_optstring(L,1,"");
+    const char *msg   = luaL_optstring(L,2,"");
+    const char *def   = luaL_optstring(L,3,"");
+    /* Hộp giữ con trỏ host để không rò nếu lua_pushstring OOM (metatable tươi mỗi lần). */
+    char **box = (char**)lua_newuserdatauv(L, sizeof(char*), 0);
+    *box = NULL;
+    lua_createtable(L,0,1);
+    lua_pushcfunction(L, dlg_box_gc);
+    lua_setfield(L,-2,"__gc");
+    lua_setmetatable(L,-2);
+    if(moc_host_dialog_input(title,msg,def,box)){ lua_pushnil(L); return 1; }  /* huỷ/dừng */
+    if(*box){ lua_pushstring(L, *box); free(*box); *box=NULL; }
+    else lua_pushstring(L,"");
+    return 1;
+}
+static int l_dialog_confirm(lua_State *L){
+    const char *title = luaL_optstring(L,1,"");
+    const char *msg   = luaL_optstring(L,2,"");
+    int chosen = 0;
+    if(moc_host_dialog_alert(title,msg,"Huỷ\nOK\n",&chosen)){ lua_pushnil(L); return 1; }
+    lua_pushboolean(L, chosen==2);   /* nút thứ 2 (OK) → true */
+    return 1;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -1085,9 +1150,11 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{NULL,NULL}};
+    static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
+        {"confirm",l_dialog_confirm},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
-    reg(L,"device",devicefns); reg(L,"http",httpfns);
+    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

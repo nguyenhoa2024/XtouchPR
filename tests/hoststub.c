@@ -98,3 +98,15 @@ int moc_host_http(const char *method, const char *url, const char *headers,
     }
     return 0;
 }
+
+/* dialog: không hiện UI thật. Mô phỏng người dùng luôn bấm NÚT ĐẦU (chosen=1) và nhập = default. */
+int moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen){
+    (void)title; (void)message; (void)buttons;
+    if(chosen) *chosen = 1;
+    return 0;
+}
+int moc_host_dialog_input(const char *title, const char *message, const char *def, char **out){
+    (void)title; (void)message;
+    if(out) *out = strdup(def ? def : "");
+    return 0;
+}

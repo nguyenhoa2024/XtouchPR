@@ -127,6 +127,12 @@ int main(void){
         "local huge=string.rep('y',1100000)\n"
         "local hb,he=http.post('test://echo','',{['X-Huge']=huge})\n"
         "assert(hb==nil and type(he)=='string')\n"
+        /* dialog (stub: luôn bấm nút đầu chosen=1, nhập = default) */
+        "assert(dialog.alert('t','m',{'A','B','C'})==1)\n"
+        "assert(dialog.alert('t')==1)\n"                         /* nút mặc định OK */
+        "assert(dialog.input('t','m','xyz')=='xyz')\n"
+        "assert(dialog.input('t')=='')\n"                        /* default rỗng */
+        "assert(dialog.confirm('t','m')==false)\n"               /* chosen=1 (không phải 2=OK) */
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

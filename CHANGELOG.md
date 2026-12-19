@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (dialog — host hook UIAlertController, API công khai, KHÔNG cần entitlement, ĐỒNG BỘ)
+- **dialog.alert / dialog.input / dialog.confirm** — `iOS/Dialog.swift` (hiện UIAlertController trên main, chặn engine off-main, chờ ngắt được bằng cờ dừng; không có view controller → trả nil/huỷ, không crash). Engine **64 → 67 API**. Hộp userdata `__gc` cho input tránh rò khi OOM. Test marshaling (stub) PASS. **UI thật CHƯA test** (chờ thiết bị).
+
 ### Thêm (http — host hook URLSession, API công khai, KHÔNG cần entitlement, ĐỒNG BỘ)
 - **http.get / http.post / http.request** — `iOS/HttpHost.swift` (URLSession + semaphore, chạy trên queue nền `vn.moc.automation` nên không deadlock UI). Engine **61 → 64 API**. Headers nhận/trả bảng `{Key=Value}`; thân nhị phân an toàn; HTTP 4xx/5xx trả body+status (không coi là lỗi); timeout mặc định 30s. Hộp userdata `__gc` tránh rò con trỏ host khi OOM. Test marshaling C↔Lua (stub echo) PASS. **Mạng thật CHƯA test** (chờ thiết bị).
 

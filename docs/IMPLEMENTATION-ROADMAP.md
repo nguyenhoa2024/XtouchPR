@@ -18,7 +18,7 @@
 | screen | color (trên khung đã chụp) | ✅ color DONE. height/scale_factor/logical/rotate_xy: TODO |
 | image | image.load_file/width/height/crop/compare (từ tệp) | TODO (host hook decode có sẵn phục vụ find_image) |
 | http | get/post/request (URLSession, đồng bộ) | ✅ source Swift thật + **marshaling test Linux PASS**; mạng thật **chờ thiết bị**. download(file): TODO |
-| dialog | alert/input trong app (SwiftUI) | TODO (host hook) |
+| dialog | alert/input/confirm (UIAlertController) | ✅ source Swift thật + **marshaling test Linux PASS**; UI thật **chờ iPhone** |
 | clipboard | get/set/has_text/clear (UIPasteboard) | ✅ source Swift thật + **marshaling test Linux PASS**; hành vi thiết bị **chờ iPhone** |
 | thread | coroutine cho script đa luồng hợp tác | TODO (cân nhắc thiết kế an toàn 1 lua_State) |
 

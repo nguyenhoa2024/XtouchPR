@@ -11,7 +11,7 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **64 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng Moc đã triển khai | **67 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
 | Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
@@ -31,6 +31,7 @@
 | utils | 10 | base64/hex/url _encode+_decode + md5/sha1/sha256/crc32 (10) | 0 (tên gốc chưa rõ) | 10 hàm |
 | image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
 | http/network | ~12 | get,post,request (3, host hook URLSession) | 0 | 3 (URLSession; **marshaling PASS Linux**, mạng thật **chờ thiết bị**) |
+| dialog | ~6 | alert,input,confirm (3, host hook UIAlertController) | 0 | 3 (marshaling PASS Linux, UI **chờ thiết bị**) |
 | device | 39 | name,model,system_version,battery_state,idiom,battery_level,screen_scale,screen_size (8, host hook công khai) | 0 | 8 (UIDevice/UIScreen; **marshaling PASS Linux**, hành vi thiết bị **chờ iPhone**; không làm phần cần quyền hệ thống) |
 | app | 29 | 0 | 0 | — |
 | file | 32 | read,write,append,exists,is_dir,size,remove,mkdir,list,copy,move,read_lines (12) | 0 (tên gốc chưa đối chiếu) | 12 (engine; gốc có file nhưng chưa khớp chữ ký) |
@@ -39,12 +40,12 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | get,set,has_text,clear (4, host hook) | 0 | 4 (UIPasteboard; **marshaling PASS Linux**, hành vi thiết bị **chờ iPhone**) |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **64 engine + 11 string** | **18** | **43 engine + 11 string** |
+| **Tổng** | **≥269** | **67 engine + 11 string** | **18** | **46 engine + 11 string** |
 
-> Đối soát cột "Moc có" (64 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **43 Moc tự định nghĩa/chưa đối chiếu**
-> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 12×file, 4×clipboard, 8×device, 3×http). Cộng thêm **11 tiện ích string** (PRELUDE).
+> Đối soát cột "Moc có" (67 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **46 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 12×file, 4×clipboard, 8×device, 3×http, 3×dialog). Cộng thêm **11 tiện ích string** (PRELUDE).
 >
-> ⚠️ clipboard/device/http là **host hook** (UIPasteboard/UIDevice/UIScreen/URLSession): mã Swift thật + test marshaling C↔Lua trên Linux PASS, nhưng **hành vi thực tế trên thiết bị CHƯA test** (http chưa gọi mạng thật; chờ iPhone). KHÔNG tính là "đã hoạt động trên thiết bị".
+> ⚠️ clipboard/device/http/dialog là **host hook** (UIPasteboard/UIDevice/UIScreen/URLSession/UIAlertController): mã Swift thật + test marshaling C↔Lua trên Linux PASS, nhưng **hành vi thực tế trên thiết bị CHƯA test** (http chưa gọi mạng thật, dialog chưa hiện UI thật; chờ iPhone). KHÔNG tính là "đã hoạt động trên thiết bị".
 > "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.
 
 > Tham số/kiểu trả về/hành vi của 18 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,

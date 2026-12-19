@@ -95,6 +95,17 @@ if HTTP_LIVE_URL then
   ok('http.get (mạng thật)', type(status) == 'number' and type(body) == 'string' and type(headers) == 'table')
 end
 
+-- dialog (kiểm kiểu API; đặt DIALOG_SHOW=true để hiện hộp thoại thật — sẽ CHẶN chờ thao tác)
+ok('dialog là hàm', type(dialog.alert) == 'function' and type(dialog.input) == 'function' and type(dialog.confirm) == 'function')
+local DIALOG_SHOW = false
+if DIALOG_SHOW then
+  local which = dialog.alert('Self-test', 'Chọn một nút', { 'Một', 'Hai' })
+  ok('dialog.alert (UI)', type(which) == 'number')
+  local txt = dialog.input('Self-test', 'Nhập gì đó', 'mặc định')
+  ok('dialog.input (UI)', txt == nil or type(txt) == 'string')
+  ok('dialog.confirm (UI)', type(dialog.confirm('Self-test', 'Đồng ý?')) == 'boolean' or dialog.confirm == nil)
+end
+
 -- File (ghi/đọc trong container app — dùng thư mục tài liệu tạm của script)
 local tmp = 'moc_selftest_' .. sys.time() .. '.txt'
 local wrote = file.write(tmp, 'moc-data')
