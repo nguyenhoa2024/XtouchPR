@@ -3,7 +3,16 @@
 > Danh sách từ bằng chứng `1ferver/` (API Lua) + tài nguyên bundle (UI). Mức sàn — bản gốc có thể còn
 > hàm native khác chưa liệt kê được. Ký hiệu: 🟡 làm được (chưa thêm) · ⛔ cần quyền/thiết bị · ▲ thuộc tầng app.
 
-## 0. CẬP NHẬT 2026-12-19 — đã triển khai trong engine (83 API + 11 tiện ích string)
+## 0b. CẬP NHẬT 2026-12-19 (đợt 2) — chức năng TẦNG APP đã triển khai (parse-only Linux, chờ thiết bị)
+Các mục ▲ app-level NAY ĐÃ LÀM (mỗi module Codex review tới 0 finding, local-only, KHÔNG sửa Entitlements):
+- **Script Scheduler** ✅: lịch chu kỳ/hằng ngày, lịch sử, trạng thái; chạy khi app mở (nền thật cần BGTaskScheduler — chủ dự án).
+- **Web Control** ✅: HTTP server LAN (Network.framework), xác thực PBKDF2+Keychain, phân quyền admin/viewer, chống dò, token hết hạn. TLS là nợ kỹ thuật (cần cert chủ dự án).
+- **Widget (WidgetKit)** ✅: small+medium đọc trạng thái qua App Group (cần quyền App Group chủ dự án cấp).
+- **i18n zh-Hans** ✅: đủ vi/en/zh-Hans (294 khóa).
+- **screen**: get_color (0xRRGGBB), width, height ✅ + **color**: rgb/explode/distance/similar ✅.
+→ Còn lại KHÔNG hỗ trợ: API riêng tư/đặc quyền (điều khiển thiết bị, app run/kill/mem_*), thread/coroutine (đã loại lcorolib), os/io/math (sandbox). key.send_text/to cần map HID usage — hiệu lực chờ quyền HID.
+
+## 0. CẬP NHẬT 2026-12-19 — đã triển khai trong engine (90 API + 11 tiện ích string)
 Nhiều mục 🟡 bên dưới NAY ĐÃ LÀM (có test + Codex review 0 finding, local-only):
 - **http**: get, post, request, **download** ✅ (URLSession; marshaling Linux, mạng thật chờ thiết bị)
 - **image**: new, load_file, size, pixel, crop, compare ✅ (logic C test đầy đủ Linux; decode chờ thiết bị)
