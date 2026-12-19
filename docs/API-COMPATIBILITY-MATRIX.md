@@ -48,7 +48,11 @@
 
 ## utils  (C thuần — test được trên Linux, không cần quyền)
 | utils.base64_encode(s) | chuỗi (nhị phân OK) | chuỗi base64 (RFC 4648, có đệm `=`) | lỗi nếu >64 MiB | MOC (tên do Moc đặt; chưa rõ tên gốc) |
-| utils.base64_decode(s) | chuỗi base64 | chuỗi gốc (bỏ qua ký tự ngoài bảng/space/newline) | lỗi nếu >64 MiB | MOC (tên do Moc đặt; chưa rõ tên gốc) |
+| utils.base64_decode(s) | chuỗi base64 | chuỗi gốc (bỏ qua ký tự ngoài bảng/space/newline) | lỗi nếu >64 MiB | MOC |
+| utils.hex_encode(s) | chuỗi (nhị phân OK) | hex thường, 2 ký tự/byte | lỗi nếu >64 MiB | MOC |
+| utils.hex_decode(s) | chuỗi hex (bỏ qua khoảng trắng) | chuỗi gốc | lỗi nếu ký tự lạ / số hex lẻ | MOC |
+| utils.url_encode(s) | chuỗi | percent-encoding RFC 3986 (giữ `A-Za-z0-9-_.~`, space→`%20`) | lỗi nếu >64 MiB | MOC |
+| utils.url_decode(s) | chuỗi | giải `%XX` và `+`→space | lỗi nếu `%` thiếu/sai | MOC |
 
 ## Ví dụ Lua
 ```lua

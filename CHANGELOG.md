@@ -6,9 +6,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ### Thêm (nhóm dữ liệu — C thuần, test trên Linux, không cần quyền)
 - **json**: `json.encode` / `json.decode` (bộ mã hoá/giải mã C thuần trong `AutoBridge.c`): mảng↔object theo khoá 1..n liên tục, escape chuỗi, `\uXXXX` + cặp surrogate → UTF-8, chặn lồng > 200 và NaN/Inf, trần kết quả 64 MiB; `decode` trả `nil,err` khi JSON sai (không ném).
-- **utils**: `utils.base64_encode` / `utils.base64_decode` (RFC 4648, nhị phân OK).
+- **utils**: `base64_encode/decode` (RFC 4648), `hex_encode/decode`, `url_encode/decode` (percent RFC 3986; decode cả `+`→space). Nhị phân OK.
 - **sys** mở rộng: `sys.time` (giây Unix), `sys.clock` (giây đơn điệu), `sys.rnd` (RNG xorshift; 0/1/2 tham số).
-- Test mới `tests/dataapi.c` + bước trong `tests/run-automation.sh`; self-test thiết bị `tests/device/selftest.lua` phủ các API trên. Engine: 22 → **29 API**.
+- Test mới `tests/dataapi.c` + bước trong `tests/run-automation.sh`; self-test thiết bị `tests/device/selftest.lua` phủ các API trên. Engine: 22 → **33 API**.
 
 ### Thêm (quyền / build / review)
 - **Info.plist**: `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` (tab Điều khiển qua LAN), `NSPhotoLibraryUsageDescription` (đọc ảnh OCR/mẫu). Quyền công khai, không cần Apple duyệt.

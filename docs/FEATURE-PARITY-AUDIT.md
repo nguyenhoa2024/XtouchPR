@@ -11,8 +11,8 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **29 API engine** + 6 tab UI + license server/client (7 route điều khiển) | từ source |
-| Tổng chức năng còn thiếu | **≥248 API Lua** (theo tên, sàn) + nhiều cụm app | xem MISSING-FEATURES.md |
+| Tổng chức năng Moc đã triển khai | **33 API engine** + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng còn thiếu | **≥246 API Lua** (theo tên, sàn) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
 | Tổng chức năng đã test iPhone thật | **0** | .tipa đã build trên Actions (run 50437815910) nhưng bản đó CHƯA nhúng entitlements (thiếu bước ldid trên origin); chưa cài/test |
@@ -28,7 +28,7 @@
 | screen | 24 | size, snapshot, color, find_color, is_colors, find_image, ocr, wait_color, tap_color | 4 (size,find_color,is_colors,find_image) | snapshot, wait_color, tap_color; color≈get_color_rgb; ocr≈ocr_text |
 | sys | 50 | msleep, log, toast, tick, time, clock, rnd | 5 (msleep,log,toast,time,clock) | tick, rnd |
 | json | 7 | encode, decode | 2 (encode,decode) | — |
-| utils | 10 | base64_encode, base64_decode | 0 (tên gốc chưa rõ) | base64_encode, base64_decode |
+| utils | 10 | base64/hex/url _encode+_decode (6) | 0 (tên gốc chưa rõ) | 6 hàm encode/decode |
 | image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
 | device | 39 | 0 | 0 | — |
 | app | 29 | 0 | 0 | — |
@@ -37,7 +37,7 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | 0 | 0 | — |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **29** | **18** | **11** |
+| **Tổng** | **≥269** | **33** | **18** | **15** |
 
 > Tham số/kiểu trả về/hành vi của 18 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,
 > không có tài liệu chữ ký công khai trong bundle để so từng tham số. Moc hiện khớp Ý NGHĨA (chạm/phím/màu),
@@ -78,6 +78,6 @@ touch.* , key.* , chụp toàn màn hình — chi tiết `PERMISSIONS.md` + `app
 
 ## G. Kết luận trung thực
 Moc **KHÔNG tương đương** TIPA gốc. Moc là tập con: mạnh ở quản lý tệp / soạn-chạy Lua / OCR / điều khiển
-XXTouch, và có lõi automation (29 hàm, phủ 18/≥269 tên API gốc, ≈6.7%). Tỷ lệ tương đương tổng thể:
+XXTouch, và có lõi automation (33 hàm, phủ 18/≥269 tên API gốc, ≈6.7%). Tỷ lệ tương đương tổng thể:
 **CHƯA XÁC ĐỊNH** vì phần lớn API + toàn bộ UI gốc nằm trong binary, không đo tĩnh được, và chưa có
 kiểm thử thiết bị thật nào (0).
