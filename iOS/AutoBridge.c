@@ -181,10 +181,14 @@ static int l_screen_find_image(lua_State *L){
     const char *path=luaL_checkstring(L,1);
     int tol=(int)luaL_optinteger(L,2,0);
     int pw=0,ph=0; unsigned char *pat=NULL;
-    /* Chặn ảnh mẫu theo MIN(trần 1 ảnh, ngân sách native còn lại); >0 để host không coi là "không giới hạn". */
+    /* Chặn ảnh mẫu theo MIN(trần 1 ảnh, ngân sách native còn lại); thu gom ảnh đã bỏ nếu còn lại thiếu. */
     size_t pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
+    if(pat_rem < IMG_MAX_BYTES){
+        lua_gc(L, LUA_GCCOLLECT, 0);
+        pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
+    }
     size_t pat_lim = pat_rem < IMG_MAX_BYTES ? pat_rem : IMG_MAX_BYTES;
-    if(pat_lim == 0) pat_lim = 1;
+    if(pat_lim == 0) pat_lim = 1;   /* >0 để host không coi là "không giới hạn" */
     if(moc_host_decode(path,pat_lim,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu (hoặc vượt giới hạn)"); }
     if(!ensure_frame()){ free(pat); return luaL_error(L,"screen.find_image: chụp màn hình chưa khả dụng (cần quyền)"); }
     int foundX=-1, foundY=-1; unsigned long scan=0;
@@ -1168,9 +1172,13 @@ static int l_image_load_file(lua_State *L){
     Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
     im->w = 0; im->h = 0; im->rgba = NULL; im->accounted = 0;
     luaL_setmetatable(L, IMG_MT);
-    /* Thu gom ảnh không còn tham chiếu nếu ngân sách đã cạn (GC Lua không "thấy" RAM native). */
-    if(g_img_native_bytes >= IMG_RUN_BUDGET) lua_gc(L, LUA_GCCOLLECT, 0);
+    /* Nếu ngân sách còn lại chưa đủ cho 1 ảnh tối đa, thu gom ảnh không còn tham chiếu rồi tính lại
+       (RAM native không gây áp lực GC Lua → nếu không ép, ảnh đã bỏ vẫn chiếm ngân sách). */
     size_t remaining = IMG_RUN_BUDGET - g_img_native_bytes;        /* g_img luôn <= budget */
+    if(remaining < IMG_MAX_BYTES){
+        lua_gc(L, LUA_GCCOLLECT, 0);
+        remaining = IMG_RUN_BUDGET - g_img_native_bytes;
+    }
     if(remaining == 0){ lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
     /* Truyền MIN(trần 1 ảnh, ngân sách còn lại) để host chặn TRƯỚC khi vẽ (P1/P1c). >0 nên host không coi là "không giới hạn". */
     size_t limit = remaining < IMG_MAX_BYTES ? remaining : IMG_MAX_BYTES;
