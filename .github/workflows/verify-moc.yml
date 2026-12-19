@@ -73,7 +73,17 @@ jobs:
                   print("MOC_TEST Lua syntax check passed on device")
                   tabs.buttons["History"].tap()
                   XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
-                  tabs.buttons["Settings"].tap()
+                  let settingsTab = tabs.buttons["Settings"]
+                  if settingsTab.exists && settingsTab.isHittable {
+                      settingsTab.tap()
+                  } else {
+                      let more = tabs.buttons["More"]
+                      XCTAssertTrue(more.waitForExistence(timeout: 5))
+                      more.tap()
+                      let settings = app.tables.cells.containing(.staticText, identifier: "Settings").firstMatch
+                      XCTAssertTrue(settings.waitForExistence(timeout: 5))
+                      settings.tap()
+                  }
                   XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
                   print("MOC_TEST history and settings visible")
                   tabs.buttons["Files"].tap()
