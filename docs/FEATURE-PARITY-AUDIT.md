@@ -12,7 +12,7 @@
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
 | Tổng chức năng Moc đã triển khai | **33 API engine** + 6 tab UI + license server/client (7 route điều khiển) | từ source |
-| Tổng chức năng còn thiếu | **≥246 API Lua** (theo tên, sàn) + nhiều cụm app | xem MISSING-FEATURES.md |
+| Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
 | Tổng chức năng đã test iPhone thật | **0** | .tipa đã build trên Actions (run 50437815910) nhưng bản đó CHƯA nhúng entitlements (thiếu bước ldid trên origin); chưa cài/test |
