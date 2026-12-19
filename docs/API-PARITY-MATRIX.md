@@ -23,12 +23,12 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 |---|---:|---|---:|---:|---:|---:|---:|---|
 | touch | 13 | down,move,up,tap(+swipe,drag) | 0 | 0 | 4 | 9 | 0 | 4 hàm chờ HID; thiếu client/left/moved/on/prev/radius/show_pose/start/top |
 | key | 8 | down,up,press | 0 | 0 | 3 | 5 | 0 | thiếu add/length/remove/send_text/to (send_text/to cần map HID usage) |
-| screen | 24 | 12 | 3 | 4 | 2 | 15 | 0 | I&T: find_color/is_colors/find_image · I&U: size/get_color/height/ocr · W: snapshot/color (toàn m.hình) |
+| screen | 24 | 13 | 4 | 4 | 2 | 14 | 0 | I&T: find_color/is_colors/find_image/get_color_rgb · I&U: size/get_color/height/ocr · W: snapshot/color (toàn m.hình) |
 | sys | 50 | 14 | 8 | 6 | 0 | 30 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname (POSIX, đã test) · PP: serial_number/btmac/wifi_mac… |
 | json | 7 | 2 | 2 | 0 | 0 | 5 | 0 | encode/decode tested; thiếu biến thể gốc |
 | utils | 10 | 12 (superset) | 8 | 0 | 0 | 2 | 0 | P: tên gốc chưa đối chiếu đủ; logic hash/encode đã test |
 | image | 14 | 3 + 4 method | 4 | 1 | 0 | 9 | 0 | I&T: new/compare/methods · I&U: load_file(decode) · thiếu cv/png/load_data/new_text_image… |
-| http | 8 | get,post,request,download | 0 | 4 | 0 | 4 | 0 | I&U (URLSession marshaling); thiếu put/delete/head/lua |
+| http | 8 | get,post,request,download,put,delete,head | 0 | 7 | 0 | 1 | 0 | I&U; +put/delete/head (wrapper). http.lua KHÔNG làm (chạy mã tải về = rủi ro bảo mật) |
 | dialog | 11 | alert,input,confirm | 0 | 3 | 0 | 8 | 0 | I&U; thiếu 8 biến thể |
 | device | 39 | 8 | 0 | 8 | 0 | 15 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* · PP: toggle wifi/bt/… + định danh |
 | app | 29 | 6 | 0 | 6 | 0 | 15 | 8 | I&U: bundle_id/version/build/name/open_url/can_open · PP: run/kill/mem_read/mem_write… |
@@ -38,18 +38,18 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | plist | 2 | 0 | 0 | 0 | 0 | 2 | 0 | M khả thi (đọc/ghi plist) |
 | thread | 9 | 0 | 0 | 0 | 0 | 9 | 0 | M khả thi qua `coroutine` (đã mở ở stdlib) + timer |
 | **string (mở rộng)** | *(ngoài 269)* | 11 | 11 | — | — | — | — | tiện ích Moc thêm, đã test |
-| **TỔNG (trong 269)** | **≥269** | — | **53** | **36** | **9** | **141** | **30** | 53+36+9=**98 có đối ứng (~36% sàn)** |
+| **TỔNG (trong 269)** | **≥269** | — | **54** | **39** | **9** | **137** | **30** | 54+39+9=**102 có đối ứng (~38% sàn)** |
 
 > Cập nhật 2026-12-19 (đợt 2): file line-ops (+7 hàm gốc) đã triển khai & test & Codex hội tụ → I&T 34→41, MISSING 160→153, phủ ~29%→~32%.
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
 |---|---|
-| Có đối ứng (I&T+I&U+W) / ≥269 | **98 ≈ 36%** |
-| Đã test logic (Linux) I&T | **53** |
-| Có impl, chưa test thiết bị I&U | **36** |
+| Có đối ứng (I&T+I&U+W) / ≥269 | **102 ≈ 38%** |
+| Đã test logic (Linux) I&T | **54** |
+| Có impl, chưa test thiết bị I&U | **39** |
 | Chờ quyền W | **9** (touch/key HID + chụp toàn m.hình) |
-| MISSING khả thi M | **~141** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer, file sha/crc/mode) |
+| MISSING khả thi M | **~137** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer, file sha/crc/mode) |
 | Platform/Private PP (chờ xác minh tài liệu) | **~30** |
 | **Đã test trên iPhone thật (READY)** | **0** |
 

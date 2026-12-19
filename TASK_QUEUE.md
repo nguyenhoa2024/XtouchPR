@@ -7,7 +7,7 @@
 - ✅ A1 file line-ops (get_lines/line_count/get_line/set_line/insert_line/remove_line/find/is_link)
 - ✅ A2 file metadata (md5/sha1/sha256/crc32/name/dir/ext/base/mode/mtime/type)
 - ✅ A3 sys POSIX (free_disk_space/getpid/getppid/realpath/utsname)
-- 🔄 A4 http variants (put/delete/head) + screen.get_color_rgb alias
+- ✅ A4 http put/delete/head + screen.get_color_rgb (af18adc, Codex 0 finding)
 - ⬜ A5 string extras (pure Lua, testable): reverse/upper/lower có sẵn → thêm explode/count/capitalize/title/starts/ends đã có; rà tên gốc
 - ⬜ A6 json variants (encode pretty / null handling) nếu khớp gốc
 - ⬜ A7 screen host metrics (scale_factor/logical/rotate_xy) — cần host hook (I&U)
@@ -20,7 +20,7 @@
 - ❌ http.lua (chạy code tải về) — KHÔNG làm: rủi ro bảo mật (chạy mã từ xa)
 
 ## B. Nhóm Platform/Private (~30) — rà soát + phương án thay thế
-- ⬜ B1 docs/PLATFORM-PRIVATE-AUDIT.md: từng hàm (device toggle, định danh, app mem_*, run/kill) + API công khai thay thế / kết luận "không có cơ chế công khai"
+- ✅ B1 docs/PLATFORM-PRIVATE-AUDIT.md — ~10/30 có API công khai thay thế → chuyển sang hàng đợi A (I&U)
 
 ## C. Chức năng chờ quyền — hoàn thiện phần source độc lập
 - ⬜ C1 touch/key: interface + xử lý thiếu quyền (đã có host hook) — rà soát hoàn thiện
