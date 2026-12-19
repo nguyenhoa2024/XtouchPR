@@ -1,0 +1,76 @@
+/* Kiểm tra engine automation (AutoBridge.c) trên Linux bằng stub.
+   Không bơm HID/chụp màn hình thật; stub cấp khung ảnh tổng hợp để test thuật toán
+   touch/key marshaling + screen color/find_color/is_colors/find_image/ocr. */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "Bridge.h"
+
+static char rec[16384];
+static void add(const char *b){ strncat(rec, b, sizeof(rec)-strlen(rec)-1); }
+
+void moc_hid_touch(int phase,int finger,double x,double y){ char b[128]; snprintf(b,sizeof b,"T%d f%d %.0f,%.0f\n",phase,finger,x,y); add(b); }
+void moc_hid_key(const char *n,int d){ char b[128]; snprintf(b,sizeof b,"K %s %d\n",n,d); add(b); }
+void moc_host_log(const char *m){ char b[512]; snprintf(b,sizeof b,"L %s\n",m); add(b); }
+void moc_host_toast(const char *m){ char b[512]; snprintf(b,sizeof b,"O %s\n",m); add(b); }
+int  moc_host_screen_size(double *w,double *h){ *w=8; *h=6; return 0; }
+int  moc_host_should_stop(void){ return 0; }
+
+/* Khung 8x6: nền đen; (3,2)=(10,20,30); khối đỏ 2x2 tại (5,1). */
+int moc_host_capture(int *w,int *h,unsigned char **rgba){
+    int W=8,H=6; unsigned char *buf=(unsigned char*)calloc((size_t)W*H*4,1);
+    if(!buf) return 1;
+    for(int i=0;i<W*H;i++) buf[i*4+3]=255;            /* alpha */
+    unsigned char *p=buf+((size_t)2*W+3)*4; p[0]=10;p[1]=20;p[2]=30;
+    int rb[4][2]={{5,1},{6,1},{5,2},{6,2}};
+    for(int i=0;i<4;i++){ unsigned char *q=buf+((size_t)rb[i][1]*W+rb[i][0])*4; q[0]=255;q[1]=0;q[2]=0; }
+    *w=W; *h=H; *rgba=buf; return 0;
+}
+int moc_host_ocr(const unsigned char *rgba,int w,int h,char *out,size_t cap){ (void)rgba;(void)w;(void)h; snprintf(out,cap,"MOC-OCR"); return 0; }
+/* ảnh mẫu 2x2 toàn đỏ -> khớp khối đỏ ở (5,1) */
+int moc_host_decode(const char *path,int *w,int *h,unsigned char **rgba){
+    (void)path; unsigned char *buf=(unsigned char*)malloc(2*2*4); if(!buf) return 1;
+    for(int i=0;i<4;i++){ buf[i*4]=255;buf[i*4+1]=0;buf[i*4+2]=0;buf[i*4+3]=255; }
+    *w=2;*h=2;*rgba=buf; return 0;
+}
+
+int main(void){
+    char out[4096];
+    const char *script =
+        "sys.toast('hi')\n"
+        "touch.tap(100,200)\n"
+        "touch.swipe(0,0,100,100,40,2)\n"
+        "key.press('HOME')\n"
+        "print('done', 42)\n"
+        "local w,h = screen.snapshot() sys.log('snap '..w..'x'..h)\n"
+        "local r,g,b = screen.color(3,2) sys.log('px '..r..','..g..','..b)\n"
+        "local fx,fy = screen.find_color(10,20,30) sys.log('fc '..fx..','..fy)\n"
+        "sys.log('ic '..tostring(screen.is_colors({{3,2,10,20,30}})))\n"
+        "sys.log('icf '..tostring(screen.is_colors({{0,0,255,255,255}})))\n"
+        "local ix,iy = screen.find_image('pat.png') sys.log('fi '..ix..','..iy)\n"
+        "sys.log('ocr '..screen.ocr())\n"
+        "local wx,wy = screen.wait_color(10,20,30,0,1000) sys.log('wc '..tostring(wx)..','..tostring(wy))\n"
+        "sys.log('wcn '..tostring(screen.wait_color(1,2,3,0,80)))\n"
+        "sys.log('tc '..tostring(screen.tap_color(10,20,30)))\n";
+    int rc = moc_auto_run(script, out, sizeof out);
+    printf("rc=%d out=[%s]\n--- records ---\n%s", rc, out, rec);
+
+    int ok = (rc == 0)
+        && strstr(rec,"T0 f1 100,200") && strstr(rec,"T2 f1 100,200")  /* tap */
+        && strstr(rec,"O hi")
+        && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0")            /* key */
+        && strstr(rec,"L done\t42")                                    /* print */
+        && strstr(rec,"L snap 8x6")                                    /* snapshot */
+        && strstr(rec,"L px 10,20,30")                                 /* color */
+        && strstr(rec,"L fc 3,2")                                      /* find_color */
+        && strstr(rec,"L ic true")                                     /* is_colors khớp */
+        && strstr(rec,"L icf false")                                   /* is_colors sai */
+        && strstr(rec,"L fi 5,1")                                      /* find_image */
+        && strstr(rec,"L ocr MOC-OCR")                                 /* ocr */
+        && strstr(rec,"L wc 3,2")                                      /* wait_color thấy */
+        && strstr(rec,"L wcn nil")                                     /* wait_color timeout */
+        && strstr(rec,"L tc true")                                     /* tap_color */
+        && strstr(rec,"T0 f1 3,2");                                    /* tap_color có chạm (3,2) */
+    printf(ok ? "AUTO OK\n" : "AUTO FAIL\n");
+    return ok ? 0 : 1;
+}

@@ -1,0 +1,64 @@
+#!/bin/bash
+# Regression test cho Native Automation Engine — chạy từ gốc repo trên Linux/macOS.
+#   bash tests/run-automation.sh
+# Kiểm: marshaling Lua↔C (touch/key/screen/sys), thuật toán ảnh (color/find_color/
+# is_colors/find_image/wait_color/tap_color), nút Dừng, trần RAM, strict compile, cú pháp script.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
+trap 'rm -rf "$dir"' EXIT
+LUA=(Lua/*.c)
+
+# 1) Engine + thuật toán ảnh (stub cấp khung ảnh tổng hợp).
+cc -std=c11 -O1 -I Lua -I iOS tests/auto.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/auto"
+"$dir/auto" | tail -1 | grep -q "AUTO OK"
+echo "PASS: engine tap/swipe/key/screen/sys + find_color/is_colors/find_image/ocr/wait_color/tap_color"
+
+# 2) Nút Dừng: should_stop=1 cắt vòng lặp vô hạn.
+cat > "$dir/stop.c" <<'C'
+#include <stdio.h>
+#include "Bridge.h"
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){(void)m;}
+void moc_host_toast(const char*m){(void)m;}
+int moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int moc_host_should_stop(void){return 1;}
+int moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+int main(void){char o[256];int rc=moc_auto_run("while true do end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
+C
+cc -std=c11 -O1 -I Lua -I iOS "$dir/stop.c" iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/stop"
+timeout 15 "$dir/stop" >/dev/null
+echo "PASS: stop flag ngắt vòng lặp vô hạn"
+
+# 3) Trần RAM: phình bộ nhớ vô hạn phải báo lỗi mềm, không crash.
+cat > "$dir/mem.c" <<'C'
+#include <stdio.h>
+#include "Bridge.h"
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){(void)m;}
+void moc_host_toast(const char*m){(void)m;}
+int moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int moc_host_should_stop(void){return 0;}
+int moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+int main(void){char o[256];int rc=moc_auto_run("local s='x' while true do s=s..s end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
+C
+cc -std=c11 -O1 -I Lua -I iOS "$dir/mem.c" iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/mem"
+timeout 20 "$dir/mem" >/dev/null
+echo "PASS: trần RAM từ chối phình bộ nhớ, không crash"
+
+# 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
+cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
+echo "PASS: strict compile (-Wall -Wextra -Werror)"
+
+# 5) Cú pháp script on-device.
+cc -std=c11 -O1 -I Lua tests/luacheck.c "${LUA[@]}" -lm -o "$dir/luacheck"
+"$dir/luacheck" tests/device/*.lua
+echo "PASS: cú pháp script on-device"
+
+echo "ALL AUTOMATION TESTS PASSED"
