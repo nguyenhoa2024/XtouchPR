@@ -70,6 +70,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
         let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
     case "brightness": return Double(UIScreen.main.brightness)
+    case "volume": return Double(AVAudioSession.sharedInstance().outputVolume)
     case "logical_w": return Double(UIScreen.main.bounds.size.width)
     case "logical_h": return Double(UIScreen.main.bounds.size.height)
     case "screen_scale": return Double(UIScreen.main.scale)
