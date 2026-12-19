@@ -59,26 +59,30 @@ final class BackgroundScheduler {
         #endif
     }
 
-    // Lên lịch lần đánh thức kế tiếp nếu: đã sẵn sàng + bật chạy nền + license còn hợp lệ + có tác vụ bật.
-    // Đọc state Scheduler trên MAIN (tránh đua với Timer foreground/UI sửa mảng tasks) — P1c.
+    // Lên lịch lần đánh thức kế tiếp (gọi từ bất kỳ luồng nào) — marshal sang MAIN để đọc state an toàn (P1c).
     func scheduleIfNeeded() {
         #if os(iOS)
         guard available else { return }
-        DispatchQueue.main.async {
-            guard Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow(),
-                  let soonest = Scheduler.shared.earliestDeadline() else { return }
-            let request = BGAppRefreshTaskRequest(identifier: self.identifier)
-            // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu hệ thống) và không trễ hơn hạn sớm nhất.
-            request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
-            do {
-                try BGTaskScheduler.shared.submit(request)
-            } catch {
-                // notPermitted/tooManyPending/unavailable… — không crash, bỏ qua lượt lên lịch này.
-                NSLog("BackgroundScheduler.submit lỗi: \(error.localizedDescription)")
-            }
-        }
+        DispatchQueue.main.async { self.submitNextRefreshOnMain() }
         #endif
     }
+
+    #if os(iOS)
+    // Lõi ĐỒNG BỘ, BẮT BUỘC chạy trên main. Đọc state Scheduler + submit ngay (không async thêm) để
+    // người gọi ở đường nền có thể submit XONG rồi mới setTaskCompleted (tránh bị treo trước khi submit).
+    private func submitNextRefreshOnMain() {
+        guard available, Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow(),
+              let soonest = Scheduler.shared.earliestDeadline() else { return }
+        let request = BGAppRefreshTaskRequest(identifier: identifier)
+        // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu hệ thống) và không trễ hơn hạn sớm nhất.
+        request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            NSLog("BackgroundScheduler.submit lỗi: \(error.localizedDescription)")
+        }
+    }
+    #endif
 
     func cancelAll() {
         #if os(iOS)
@@ -93,9 +97,12 @@ final class BackgroundScheduler {
         var done = false
         let finish: (Bool) -> Void = { [weak self] success in
             lock.lock(); if done { lock.unlock(); return }; done = true; lock.unlock()
-            // Lên lịch lượt KẾ sau khi đã chạy (deadline tác vụ vừa cập nhật) để không đánh thức thừa (P2).
-            self?.scheduleIfNeeded()
-            task.setTaskCompleted(success: success)
+            // Submit lượt KẾ (deadline vừa cập nhật) XONG rồi MỚI setTaskCompleted — nếu hoàn tất trước,
+            // iOS có thể treo app ngay, làm submit async chưa kịp chạy -> đứt chuỗi nền (P1). Cùng một block main.
+            DispatchQueue.main.async {
+                self?.submitNextRefreshOnMain()
+                task.setTaskCompleted(success: success)
+            }
         }
         task.expirationHandler = {
             AutomationHost.shared.requestStop()
