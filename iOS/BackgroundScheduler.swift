@@ -82,7 +82,11 @@ final class BackgroundScheduler {
     // người gọi ở đường nền có thể submit XONG rồi mới setTaskCompleted (tránh bị treo trước khi submit).
     private func submitNextRefreshOnMain() {
         guard available, Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow(),
-              let soonest = Scheduler.shared.earliestDeadline() else { return }
+              let soonest = Scheduler.shared.earliestDeadline() else {
+            // Không còn tác vụ bật / tắt chạy nền / hết hạn -> HỦY lượt dự phòng đang chờ (tránh đánh thức thừa mãi).
+            BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+            return
+        }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu hệ thống) và không trễ hơn hạn sớm nhất.
         request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
