@@ -46,3 +46,37 @@ final class XtouchPRTests: XCTestCase {
         XCTAssertEqual(AppDetails.version(), "0.3")
     }
 }
+
+#if os(iOS) && !targetEnvironment(simulator)
+import UIKit
+
+final class OCRPerformanceTests: XCTestCase {
+    func testEnglishHost() throws {
+        guard ProcessInfo.processInfo.environment["MOC_BENCH"] == "1" else {
+            throw XCTSkip("Set MOC_BENCH=1 for device benchmarks")
+        }
+        let w = 1080, h = 1920
+        var pixels = [UInt8](repeating: 255, count: w * h * 4)
+        try pixels.withUnsafeMutableBytes { (buffer: UnsafeMutableRawBufferPointer) in
+            let context = try XCTUnwrap(CGContext(data: buffer.baseAddress, width: w, height: h,
+                bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.translateBy(x: 0, y: CGFloat(h))
+            context.scaleBy(x: 1, y: -1)
+            UIGraphicsPushContext(context)
+            defer { UIGraphicsPopContext() }
+            ("Morning light" as NSString).draw(at: CGPoint(x: 80, y: 200),
+                withAttributes: [.font: UIFont.systemFont(ofSize: 80), .foregroundColor: UIColor.black])
+        }
+        var output = [CChar](repeating: 0, count: 16384)
+        func recognize() -> Int32 {
+            moc_host_ocr(pixels, Int32(w), Int32(h), &output, output.count)
+        }
+        XCTAssertEqual(recognize(), 0)
+        XCTAssertTrue(String(cString: output).contains("Morning light"))
+        measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]) {
+            autoreleasepool { XCTAssertEqual(recognize(), 0) }
+        }
+    }
+}
+#endif

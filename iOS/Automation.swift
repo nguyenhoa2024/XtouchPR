@@ -195,7 +195,15 @@ func moc_host_ocr(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
           let cg = ctx.makeImage() else { return 1 }
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = .accurate
-    req.recognitionLanguages = ["vi", "en"]
+    // Keep Vision's defaults if discovery fails or returns no languages.
+    if let supported = try? req.supportedRecognitionLanguages(), !supported.isEmpty {
+        func primary(_ tag: String) -> String {
+            String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased()
+        }
+        req.recognitionLanguages = supported.filter { primary($0) == "vi" }
+            + supported.filter { primary($0) == "en" }
+            + supported.filter { !["vi", "en"].contains(primary($0)) }
+    }
     let handler = VNImageRequestHandler(cgImage: cg, options: [:])
     do { try handler.perform([req]) } catch { return 1 }
     let obs = (req.results as? [VNRecognizedTextObservation]) ?? []

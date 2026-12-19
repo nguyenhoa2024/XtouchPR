@@ -27,3 +27,15 @@ Toàn bộ nhóm I&U (ảnh codec, clipboard, device/app host, http, dialog, web
 
 ## E. Thư viện Lua bên thứ ba (quyết định phạm vi, chưa thêm)
 `lfs`/`socket`/`copas`/`ffi` bản gốc nhúng là thư viện Lua bên thứ ba, không thuộc API native. Nếu cần tương thích script dùng chúng, thêm là quyết định phạm vi riêng (không tính vào parity native).
+
+## Replacement compatibility / Giới hạn thay thế
+
+Device-tested=0. These findings qualify earlier name counts.
+
+| Area | Status | Lost functionality and remaining verification |
+|---|---|---|
+| [OCR](../REPL-COMPAT-OCR.md) | I&U | English was the only bundled Tesseract pack. Vision now requests all reported languages, Vietnamese then English first, with system defaults if discovery fails. No traineddata loading, region selection or confidence output. Verify accuracy per device. |
+| Screen access | W | Full-screen capture remains permission-dependent. OCR on supplied pixels grants no additional access. |
+| [Image and cv](../REPL-COMPAT-IMAGE.md) | I&U | 20/20 direct bundled cv names resolve. Img and tuple returns break the original response-map and named extrema flow. Text rendering uses a wrapper. |
+| Wider OpenCV surface | M | Blur, resize, warp and Hough APIs unavailable to Lua. |
+| [Performance](../BENCHMARK-PLAN.md) | EV? | Proposed device gates only. No native measurements. |
