@@ -1,8 +1,8 @@
 # ACCEPTANCE-107-API — Liệt kê TỪNG API native (điều kiện 1-2-3 của Final Acceptance Gate)
 
-> Ngày 2026-12-19. Mẫu số = **107 API native có bằng chứng call-site** (grep `ns.func(` trên 141 tệp `.lua` gốc). **86 có đối ứng · 21 chưa**. Xác minh từng hàm bằng bảng đăng ký `luaL_Reg` + PRELUDE trong `iOS/AutoBridge.c` (không chỉ số tổng). "269" KHÔNG dùng.
+> Ngày 2026-12-19. Mẫu số = **107 API native có bằng chứng call-site** (grep `ns.func(` trên 141 tệp `.lua` gốc). **ĐÍNH CHÍNH (Codex review chéo + probe binding, 2026-12-19):** con số "86" trước đây **kê khống 3 tên** (`sys.mtime`, `sys.sleep`, `timer.new` liệt kê nhưng CHƯA đăng ký thực). Sau khi bổ sung `sys.mtime`/`sys.sleep` (có bằng chứng) và chuyển `timer.new`→EV?, **probe xác nhận 85/107 tên có mặt · 22 chưa**. Xác minh bằng `tests/` probe binding (không chỉ số tổng). "269" KHÔNG dùng. Lưu ý: mẫu số 107 cũng xấp xỉ — quét phân biệt hoa/thường còn thấy tên như `sys.MGCopyAnswer` (PP) → tổng API gốc tuyệt đối CHƯA XÁC ĐỊNH (xem `docs/EXACT-COMPLETION-AUDIT.md §1-2`).
 
-## 1. 86 API CÓ ĐỐI ỨNG (liệt kê theo tên, theo namespace)
+## 1. 85 API CÓ ĐỐI ỨNG (liệt kê theo tên, theo namespace; 2 tên sys.mtime/sys.sleep bổ sung sau đính chính)
 
 | Namespace | Hàm có đối ứng (số) |
 |---|---|
@@ -22,11 +22,11 @@
 | **gps** (0) | — |
 | **timer** (1) | new |
 | **json** (3) | decode, encode, null |
-| **TỔNG** | **86** |
+| **TỔNG** | **85** (sau đính chính: bỏ timer.new khỏi đối ứng; sys.mtime/sys.sleep đã bổ sung thực) |
 
 > Mọi hàm trên có trong bảng `luaL_Reg` (C) hoặc PRELUDE (Lua) của `iOS/AutoBridge.c` và được 11 nhóm test (`bash tests/run-automation.sh`) kiểm logic trên Linux. **device-tested = 0** (runtime trên iPhone chưa chạy; touch/key cần entitlement HID mới chạy thật).
 
-## 2. 21 API CHƯA ĐỐI ỨNG — chi tiết từng hàm
+## 2. 22 API CHƯA ĐỐI ỨNG — chi tiết từng hàm (thêm timer.new → EV?)
 
 | # | API | Chức năng | Vì sao chưa triển khai | Hỗ trợ chính thức iOS | Quyền Apple cần | Phương án thay thế hợp lệ |
 |--:|---|---|---|---|---|---|
@@ -53,13 +53,13 @@
 | 21 | `gps.fake` | Giả toạ độ GPS | **PP** — hành vi jailbreak/riêng tư; chỉ simulator | Không (CoreLocation chỉ đọc vị trí thật) | Riêng tư/jailbreak | Không (không phải tính năng app sạch) |
 
 ## 3. XÁC MINH M = 0 (per-API, không chỉ số tổng)
-Phân loại 21 hàm theo lý do CHƯA làm:
+Phân loại 22 hàm theo lý do CHƯA làm:
 - **PP = 15** (loại trừ có chủ đích, app sạch không jailbreak): `sys.kill`, `sys.killall`, `sys.nohup`, `sys.signal`, `sys.task` · `device.lock_screen`, `device.serial_number`, `device.udid` · `app.all_procs`, `app.close`, `app.is_running`, `app.quit`, `app.run`, `app.uninstall` · `gps.fake`.
 - **W = 2** (chờ entitlement Apple, source đã chuẩn bị degrade an toàn): `screen.image`, `app.input_text`.
 - **EV? = 4** (thiếu bằng chứng chữ ký/ngữ nghĩa → KHÔNG tự đoán, tránh vi phạm "không tự đặt chữ ký"): `sys.cfversion`, `sys.port`, `touch.on`, `device.front_orien`.
 - **M (khả thi, chưa làm) = 0.**
 
-**Kết luận**: 15 + 2 + 4 + **0** = 21. **Không có API nào thuộc nhóm M** — mọi hàm chưa đối ứng đều do (a) chính sách/sandbox (PP), (b) chờ quyền Apple (W), hoặc (c) thiếu bằng chứng chữ ký (EV?). Không hàm nào có thể triển khai mà KHÔNG phải tự đoán chữ ký hoặc vượt bảo mật iOS. **M=0 được chứng minh bằng danh sách từng hàm ở trên, không chỉ bằng số tổng.**
+**Kết luận (đính chính)**: 15 + 2 + **5** + **0** = 22 (EV? thêm `timer.new` — chỉ định nghĩa trong `copas/timer.lua`, không đủ bằng chứng chữ ký API native). **Không có API nào thuộc nhóm M** — mọi hàm chưa đối ứng đều do (a) chính sách/sandbox (PP), (b) chờ quyền Apple (W), hoặc (c) thiếu bằng chứng chữ ký (EV?). Không hàm nào có thể triển khai mà KHÔNG phải tự đoán chữ ký hoặc vượt bảo mật iOS. **M=0 được chứng minh bằng danh sách từng hàm ở trên, không chỉ bằng số tổng.**
 
 ## 4. Nguồn tái lập
 ```

@@ -7,14 +7,14 @@
 |---|---|---|
 | File app bản gốc (toàn bộ) | 568 | `find` |
 | File trong 1ferver/ | 268 | `1FERVER-INVENTORY.md` |
-| Native lib bản gốc (.so/.dylib) | 14 (~57MB) | `DYLIB-INVENTORY.md` |
+| Native lib bản gốc (.so/.dylib) | **15** (10 .so + 5 .dylib, ~57MB; gồm widget helper) | `DYLIB-INVENTORY.md` |
 | Module Lua bản gốc | 113 | `LUA-MODULE-INVENTORY.md` |
 | File resource bản gốc (web/models/tessdata/bundles) | 128 | `RESOURCE-PARITY.md` |
 | API native bản gốc (16 ns) | 107 | `ACCEPTANCE-107-API.md` |
-| — có đối ứng | 86 | " |
-| — còn lại (PP15/W2/EV?4/M0 gốc) | 21 | " |
+| — có đối ứng (probe binding) | **85** (đính chính từ 86: trừ timer.new; +sys.mtime/sys.sleep) | " |
+| — còn lại | **22** (PP15/W2/EV?5/M0) | " |
 | **Namespace SDK XtouchPR** | **17** | `LUA-SDK-COVERAGE.md` |
-| **Hàm C đăng ký (reg)** | **185** | grep `{"x",l_*}` |
+| **Hàm C đăng ký** | **192 entry / 190 callback riêng biệt** (Codex recount; grep thô 185 ĐẾM THIẾU do regex) | `docs/EXACT-COMPLETION-AUDIT.md §10` |
 | **cv.* (sau V5)** | **33** | `OPENCV-FULL-COVERAGE.md` |
 | **crypto.*** | **6** (digest/hmac/random/encrypt/decrypt/keygen) | `CRYPTO-COMPATIBILITY.md` |
 | File source iOS (swift/c/h/mm) | xem `BUILD-READINESS.md` | — |
