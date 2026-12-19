@@ -2,6 +2,7 @@
    Mục đích: liên kết được + kiểm thử MARSHALING C<->Lua và hành vi tầng C. KHÔNG mô phỏng
    hành vi iOS thật (UIPasteboard/UIDevice...) — hành vi thiết bị ghi nhận riêng, chờ iPhone.
    Mỗi hook mới chỉ cần thêm ở đây một lần, rồi link vào mọi test. */
+#define _DEFAULT_SOURCE 1
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -51,5 +52,49 @@ int moc_host_device_num(const char *key, double *out){
 int moc_host_device_screen(double *w, double *h){
     if(!w || !h) return 1;
     *w = 390.0; *h = 844.0;
+    return 0;
+}
+
+/* http: KHÔNG gọi mạng thật. Mô phỏng để kiểm marshaling C<->Lua:
+   - url "test://echo": status 200, body = "<METHOD>|<body>", echo lại headers gửi vào,
+     thêm header "X-Status: ok".
+   - url "test://fail": trả lỗi mạng với *err.
+   - khác: lỗi "url không hỗ trợ". */
+int moc_host_http(const char *method, const char *url, const char *headers,
+                  const void *body, size_t bodylen, double timeout_s,
+                  long *status, char **resp_headers, char **resp_body,
+                  size_t *resp_len, char **err){
+    (void)timeout_s;
+    if(status) *status=0;
+    if(resp_headers) *resp_headers=NULL;
+    if(resp_body) *resp_body=NULL;
+    if(resp_len) *resp_len=0;
+    if(err) *err=NULL;
+    if(!url) { if(err) *err=strdup("url NULL"); return 1; }
+    if(!strcmp(url,"test://fail")){ if(err) *err=strdup("mô phỏng lỗi mạng"); return 1; }
+    if(strcmp(url,"test://echo")){ if(err) *err=strdup("stub: url không hỗ trợ"); return 1; }
+
+    if(status) *status=200;
+    /* body = "<METHOD>|<body-bytes>" */
+    const char *m = method ? method : "GET";
+    size_t mlen = strlen(m);
+    size_t total = mlen + 1 + bodylen;
+    char *rb = (char*)malloc(total ? total : 1);
+    if(!rb){ if(err) *err=strdup("hết bộ nhớ"); return 1; }
+    memcpy(rb, m, mlen);
+    rb[mlen] = '|';
+    if(bodylen && body) memcpy(rb+mlen+1, body, bodylen);
+    if(resp_body) *resp_body=rb; else free(rb);
+    if(resp_len) *resp_len=total;
+    /* headers phản hồi: echo headers gửi vào + X-Status */
+    size_t hin = headers ? strlen(headers) : 0;
+    const char *extra = "X-Status: ok\n";
+    char *rh = (char*)malloc(hin + strlen(extra) + 1);
+    if(rh){
+        rh[0]=0;
+        if(headers) memcpy(rh, headers, hin);
+        memcpy(rh+hin, extra, strlen(extra)+1);
+        if(resp_headers) *resp_headers=rh; else free(rh);
+    }
     return 0;
 }

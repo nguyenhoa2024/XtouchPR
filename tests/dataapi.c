@@ -101,6 +101,24 @@ int main(void){
         "local bl=device.battery_level() assert(bl>0.749 and bl<0.751)\n"
         "assert(device.screen_scale()==3.0)\n"
         "local dw,dh=device.screen_size() assert(dw==390 and dh==844)\n"
+        /* http (stub echo — kiểm marshaling method/body/headers/status) */
+        "local gb,gs,gh=http.get('test://echo',{Accept='text/x'})\n"
+        "assert(gs==200 and gb=='GET|')\n"
+        "assert(gh['X-Status']=='ok' and gh['Accept']=='text/x')\n"
+        "local pb,ps,ph=http.post('test://echo','hello',{['X-A']='1'})\n"
+        "assert(ps==200 and pb=='POST|hello' and ph['X-A']=='1')\n"
+        "local rb,rs=http.request({url='test://echo',method='PUT',body='xy'})\n"
+        "assert(rs==200 and rb=='PUT|xy')\n"
+        "local db=http.request({url='test://echo',body='z'})\n"   /* có body → mặc định POST */
+        "assert(db=='POST|z')\n"
+        "local eb=http.request({url='test://echo'})\n"            /* không body → mặc định GET */
+        "assert(eb=='GET|')\n"
+        "local fb,fe=http.get('test://fail')\n"
+        "assert(fb==nil and type(fe)=='string')\n"
+        "local ub,ue=http.get('test://nope')\n"
+        "assert(ub==nil and type(ue)=='string')\n"
+        "local mu,me=http.request({method='GET'})\n"              /* thiếu url */
+        "assert(mu==nil and type(me)=='string')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

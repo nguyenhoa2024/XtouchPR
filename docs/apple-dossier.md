@@ -92,6 +92,7 @@ giá trị trả về.
 | file.copy/move/read_lines + string.replace/pad/lines | **CÔNG KHAI** (C/Lua) | không cần | **PASS trên Ubuntu** |
 | clipboard.get/set/has_text/clear | **CÔNG KHAI** (UIPasteboard) | không cần | marshaling PASS Ubuntu; **hành vi thiết bị CHƯA test** |
 | device.name/model/system_version/battery_*/idiom/screen_* | **CÔNG KHAI** (UIDevice/UIScreen) | không cần | marshaling PASS Ubuntu; **hành vi thiết bị CHƯA test** |
+| http.get/post/request | **CÔNG KHAI** (URLSession) | không cần (ATS mặc định) | marshaling PASS Ubuntu; **mạng thật CHƯA test** |
 | Điều khiển XXTouch (LAN HTTP) | **CÔNG KHAI** | chuỗi Info.plist (local network) | logic normalize PASS; kết nối thật chờ thiết bị |
 | Bơm chạm (`touch.*`) | **HẠN CHẾ** (IOKit HID private) | `com.apple.private.hid.client.event-dispatch` **chưa cấp** | marshaling PASS; hiệu lực thật chờ quyền+thiết bị |
 | Bơm phím (`key.*`) | **HẠN CHẾ** (IOKit HID private) | như trên **chưa cấp** | marshaling PASS; chờ quyền+thiết bị |

@@ -73,6 +73,14 @@
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
+## http (host hook URLSession — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, mạng thật chờ thiết bị)
+> Engine chạy trên queue nền `vn.moc.automation` (không phải main) → `http.*` chặn luồng engine an toàn
+> (completion URLSession ở hàng đợi riêng, không deadlock UI). Timeout mặc định 30s. Thân nhị phân an toàn (giữ byte `\0`).
+> `headers` nhận bảng `{Key=Value}`; headers phản hồi trả về bảng `{Key=Value}`. HTTP 4xx/5xx vẫn trả body+status (không coi là lỗi).
+| http.get(url [,headers] [,timeout]) | url (bắt buộc), headers bảng, timeout giây | `body, status, headers_table` hoặc `nil, err` | lỗi mạng/url → nil,err | ≈ http.get |
+| http.post(url, body [,headers] [,timeout]) | url, body chuỗi (nhị phân OK), headers, timeout | như trên | như trên | ≈ http.post |
+| http.request({url,method,headers,body,timeout}) | bảng; thiếu url → nil,err; có body & không method → POST | như trên | như trên | MOC (gộp) |
+
 ## device (host hook UIDevice/UIScreen — API iOS CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi thiết bị chờ iPhone)
 > KHÔNG expose định danh nhạy cảm (UDID/serial là API riêng tư — **không triển khai**). Bản gốc có ~39 hàm device
 > (nhiều hàm cần quyền hệ thống: toggle wifi/bt/brightness…) — Moc chỉ làm phần đọc thông tin công khai.

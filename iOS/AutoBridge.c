@@ -46,6 +46,15 @@ extern int  moc_host_device_str(const char *key, char *out, size_t cap);
 extern int  moc_host_device_num(const char *key, double *out);
 // Đọc w,h từ CÙNG một bounds snapshot (tránh race khi xoay màn hình giữa 2 lần đọc).
 extern int  moc_host_device_screen(double *w, double *h);
+// HTTP qua URLSession (API công khai, không cần entitlement). ĐỒNG BỘ (chặn luồng engine,
+// KHÔNG gọi trên main thread). Trả 0 nếu gửi/nhận được (kể cả HTTP 4xx/5xx — mã trong *status).
+// Trả !=0 nếu lỗi tầng mạng/tham số; khi đó *err (host malloc) mô tả lỗi.
+// headers: chuỗi "Key: Value\n..." hoặc NULL. *resp_headers/*resp_body/*err: host malloc, ENGINE tự free().
+// *resp_body có thể NULL nếu rỗng; *resp_len là độ dài thân.
+extern int  moc_host_http(const char *method, const char *url, const char *headers,
+                          const void *body, size_t bodylen, double timeout_s,
+                          long *status, char **resp_headers, char **resp_body,
+                          size_t *resp_len, char **err);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -839,6 +848,123 @@ static int l_device_screen_size(lua_State *L){
     lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
 }
 
+/* ---------- http (URLSession — API công khai, ĐỒNG BỘ, chặn luồng engine) ---------- */
+typedef struct { char *headers; char *body; char *err; } HttpBox;
+static int http_box_gc(lua_State *L){
+    HttpBox *b = (HttpBox*)lua_touserdata(L,1);
+    if(b){ free(b->headers); free(b->body); free(b->err); b->headers=b->body=b->err=NULL; }
+    return 0;
+}
+/* Đẩy LÊN STACK bảng phản hồi từ chuỗi "Key: Value\n...". Luôn để lại 1 giá trị (bảng). */
+static void push_resp_headers(lua_State *L, const char *hs){
+    lua_newtable(L);
+    if(!hs) return;
+    const char *p = hs;
+    while(*p){
+        const char *nl = strchr(p,'\n');
+        size_t linelen = nl ? (size_t)(nl-p) : strlen(p);
+        const char *colon = memchr(p, ':', linelen);
+        if(colon){
+            const char *k = p; size_t klen = (size_t)(colon-p);
+            const char *v = colon+1; size_t vlen = linelen - klen - 1;
+            while(vlen && (*v==' '||*v=='\t')){ v++; vlen--; }          /* bỏ khoảng trắng đầu value */
+            while(klen && (k[klen-1]==' '||k[klen-1]=='\t')) klen--;    /* bỏ khoảng trắng cuối key */
+            if(klen){
+                lua_pushlstring(L, k, klen);
+                lua_pushlstring(L, v, vlen);
+                lua_settable(L, -3);
+            }
+        }
+        if(!nl) break;
+        p = nl + 1;
+    }
+}
+/* Lõi dùng chung. hdr_idx: chỉ số stack của bảng headers (0 nếu không có). */
+static int http_core(lua_State *L, const char *method, const char *url,
+                     const void *body, size_t bodylen, int hdr_idx, double timeout){
+    if(timeout <= 0) timeout = 30.0;
+    /* Dựng chuỗi headers "K: V\n" từ bảng (nếu có) và neo trên stack. */
+    const char *hdrs = NULL;
+    if(hdr_idx && lua_istable(L, hdr_idx)){
+        luaL_Buffer B; luaL_buffinit(L,&B);
+        lua_pushnil(L);
+        while(lua_next(L, hdr_idx)){
+            /* key ở -2, value ở -1; chỉ nhận key là chuỗi */
+            if(lua_type(L,-2)==LUA_TSTRING){
+                size_t kl, vl;
+                const char *k = lua_tolstring(L,-2,&kl);
+                /* value: ép chuỗi KHÔNG làm hỏng key (copy sang bản sao để tostring) */
+                lua_pushvalue(L,-1);
+                const char *v = lua_tolstring(L,-1,&vl);
+                if(v && !memchr(k,'\n',kl) && !memchr(k,':',kl) && !memchr(v,'\n',vl)){
+                    luaL_addlstring(&B,k,kl); luaL_addlstring(&B,": ",2);
+                    luaL_addlstring(&B,v,vl); luaL_addchar(&B,'\n');
+                }
+                lua_pop(L,1);   /* bản sao value */
+            }
+            lua_pop(L,1);       /* value gốc, giữ key cho lua_next */
+        }
+        luaL_pushresult(&B);    /* chuỗi headers lên stack */
+        size_t hl=0; hdrs = lua_tolstring(L,-1,&hl);
+        if(hl==0) hdrs = NULL;  /* rỗng coi như không có */
+    }
+    /* Hộp giữ con trỏ host (tránh rò nếu lua_pushlstring OOM). */
+    HttpBox *box = (HttpBox*)lua_newuserdatauv(L, sizeof *box, 0);
+    box->headers = box->body = box->err = NULL;
+    lua_createtable(L,0,1);
+    lua_pushcfunction(L, http_box_gc);
+    lua_setfield(L,-2,"__gc");
+    lua_setmetatable(L,-2);
+
+    long status = 0; size_t rlen = 0;
+    int rc = moc_host_http(method, url, hdrs, body, bodylen, timeout,
+                           &status, &box->headers, &box->body, &rlen, &box->err);
+    if(rc != 0){
+        lua_pushnil(L);
+        if(box->err){ lua_pushstring(L, box->err); } else { lua_pushstring(L,"http: lỗi mạng"); }
+        free(box->headers); free(box->body); free(box->err);
+        box->headers = box->body = box->err = NULL;
+        return 2;
+    }
+    lua_pushlstring(L, box->body ? box->body : "", rlen);   /* body */
+    lua_pushinteger(L, (lua_Integer)status);                /* status */
+    push_resp_headers(L, box->headers);                     /* bảng headers */
+    free(box->headers); free(box->body); free(box->err);
+    box->headers = box->body = box->err = NULL;
+    return 3;
+}
+static int l_http_get(lua_State *L){
+    const char *url = luaL_checkstring(L,1);
+    int hdr = lua_istable(L,2) ? 2 : 0;
+    double to = luaL_optnumber(L,3,0);
+    return http_core(L,"GET",url,NULL,0,hdr,to);
+}
+static int l_http_post(lua_State *L){
+    const char *url = luaL_checkstring(L,1);
+    size_t blen=0; const char *b = luaL_optlstring(L,2,"",&blen);
+    int hdr = lua_istable(L,3) ? 3 : 0;
+    double to = luaL_optnumber(L,4,0);
+    return http_core(L,"POST",url,b,blen,hdr,to);
+}
+static int l_http_request(lua_State *L){
+    luaL_checktype(L,1,LUA_TTABLE);
+    lua_getfield(L,1,"url");
+    const char *url = lua_tostring(L,-1);
+    if(!url){ lua_pushnil(L); lua_pushstring(L,"http.request: thiếu url"); return 2; }
+    lua_pop(L,1);
+    lua_getfield(L,1,"body");
+    size_t blen=0; const char *b = NULL;
+    if(lua_isstring(L,-1)) b = lua_tolstring(L,-1,&blen);
+    /* b neo trên stack đến hết lời gọi */
+    lua_getfield(L,1,"method");
+    const char *method = lua_isstring(L,-1) ? lua_tostring(L,-1) : (b ? "POST" : "GET");
+    lua_getfield(L,1,"timeout");
+    double to = lua_isnumber(L,-1) ? lua_tonumber(L,-1) : 0;
+    lua_getfield(L,1,"headers");
+    int hdr = lua_istable(L,-1) ? lua_gettop(L) : 0;
+    return http_core(L, method, url, b, blen, hdr, to);
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -931,9 +1057,11 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},{NULL,NULL}};
+    static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
+        {"request",l_http_request},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
-    reg(L,"device",devicefns);
+    reg(L,"device",devicefns); reg(L,"http",httpfns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

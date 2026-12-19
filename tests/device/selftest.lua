@@ -87,6 +87,14 @@ ok('device.screen_size', (function() local w, h = device.screen_size(); return t
 ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
 ok('string.contains', ('hello'):contains('ell'))
 
+-- http (kiểm kiểu API; đặt HTTP_LIVE_URL để thử gọi mạng thật)
+ok('http.get là hàm', type(http.get) == 'function' and type(http.post) == 'function' and type(http.request) == 'function')
+local HTTP_LIVE_URL = nil  -- ví dụ 'https://httpbin.org/get' để thử mạng thật trên thiết bị
+if HTTP_LIVE_URL then
+  local body, status, headers = http.get(HTTP_LIVE_URL, { Accept = 'application/json' }, 15)
+  ok('http.get (mạng thật)', type(status) == 'number' and type(body) == 'string' and type(headers) == 'table')
+end
+
 -- File (ghi/đọc trong container app — dùng thư mục tài liệu tạm của script)
 local tmp = 'moc_selftest_' .. sys.time() .. '.txt'
 local wrote = file.write(tmp, 'moc-data')
