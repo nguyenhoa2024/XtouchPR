@@ -18,6 +18,10 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <unistd.h>
 #include <sys/statvfs.h>
 #include <sys/utsname.h>
+#include <limits.h>
+#ifndef PATH_MAX
+#define PATH_MAX 4096
+#endif
 static void moc_usleep(long us){ usleep((unsigned int)us); }
 #endif
 
@@ -313,9 +317,9 @@ static int l_sys_getpid (lua_State *L){ lua_pushinteger(L,(lua_Integer)getpid())
 static int l_sys_getppid(lua_State *L){ lua_pushinteger(L,(lua_Integer)getppid()); return 1; }
 static int l_sys_realpath(lua_State *L){
     const char *p=luaL_checkstring(L,1);
-    char *rp=realpath(p,NULL);
-    if(!rp){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    lua_pushstring(L,rp); free(rp); return 1;
+    char resolved[PATH_MAX];                 /* buffer stack -> không malloc -> không rò khi Lua OOM */
+    if(!realpath(p,resolved)){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushstring(L,resolved); return 1;
 }
 static int l_sys_utsname(lua_State *L){
     struct utsname u;
