@@ -173,9 +173,9 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/empty.txt',''))\n"
         "assert(file.insert_line(d..'/empty.txt','first'))\n"
         "assert(file.read(d..'/empty.txt')=='first')\n"         /* tệp rỗng sẵn -> 'first' (không newline) */
-        /* find đệ quy theo chuỗi con tên */
+        /* find_in_dir: đệ quy theo chuỗi con tên (tiện ích nội bộ) */
         "assert(file.write(d..'/sub/deep/found.log','x'))\n"
-        "local fnd=file.find(d,'found')\n"
+        "local fnd=file.find_in_dir(d,'found')\n"
         "local hit=false for _,p in ipairs(fnd) do if p:ends_with('found.log') then hit=true end end\n"
         "assert(hit)\n"
         /* file hash theo tệp (giá trị md5/sha1 chuẩn của 'abc') */
@@ -225,6 +225,18 @@ int main(int argc, char **argv){
         "assert(json.dump(d..'/j.json', {k=1, arr={2,3}}))\n"
         "local jl=json.load(d..'/j.json') assert(jl.k==1 and #jl.arr==2 and jl.arr[2]==3)\n"
         "local jln,jle=json.load(d..'/khong-co.json') assert(jln==nil and type(jle)=='string')\n"
+        /* alias tên gốc: reads/writes/appends + sys.mkdir_p */
+        "assert(file.writes==file.write and file.reads==file.read and file.appends==file.append)\n"
+        "assert(file.writes(d..'/al.txt','A') and file.reads(d..'/al.txt')=='A')\n"
+        "assert(file.appends(d..'/al.txt','B') and file.reads(d..'/al.txt')=='AB')\n"
+        "assert(sys.mkdir_p==file.mkdir and sys.mkdir_p(d..'/mp/x/y'))\n"
+        "assert(file.is_dir(d..'/mp/x/y'))\n"
+        /* file.find (glob) trong thư mục con riêng để đếm xác định */
+        "assert(file.mkdir(d..'/fd'))\n"
+        "assert(file.write(d..'/fd/f1.lua','') and file.write(d..'/fd/f2.lua','') and file.write(d..'/fd/g.txt',''))\n"
+        "local fl=file.find(d..'/fd/*.lua') assert(type(fl)=='table' and #fl==2)\n"
+        "table.sort(fl) assert(fl[1]:ends_with('f1.lua') and fl[2]:ends_with('f2.lua'))\n"
+        "assert(#file.find(d..'/fd/khong-khop-*.xyz')==0)\n"   /* không khớp → mảng rỗng */
         /* plist.write/read: round-trip ra tệp thật */
         "assert(plist.write(d..'/cfg.plist', {app='XtouchPR', ver=138, on=true, tags={'a','b'}}))\n"
         "local pc=plist.read(d..'/cfg.plist')\n"

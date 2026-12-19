@@ -24,6 +24,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <utime.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <glob.h>
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
@@ -482,14 +483,31 @@ static void json_indent(CBuf *b, int pretty, int depth){
     for(int i=0;i<spaces;i++) cbuf_putc(b,' ');
 }
 #define JSON_NULL_KEY "moc.json.null"
+#define JSON_EMPTY_ARR_KEY "moc.json.empty_array"
+#define JSON_EMPTY_OBJ_KEY "moc.json.empty_object"
+#define JSON_ARRAY_MT_KEY  "moc.json.array_mt"
+/* value tại idx có rawequal với sentinel đăng ký ở registry key? */
+static int json_is_sentinel(lua_State *L, int idx, const char *key){
+    lua_getfield(L, LUA_REGISTRYINDEX, key);
+    int yes = lua_rawequal(L, idx, -1);
+    lua_pop(L,1);
+    return yes;
+}
+/* bảng tại idx có metatable == json.array_mt? (ép coi là mảng kể cả rỗng) */
+static int json_has_array_mt(lua_State *L, int idx){
+    if(!lua_getmetatable(L,idx)) return 0;
+    lua_getfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
+    int yes = lua_rawequal(L,-1,-2);
+    lua_pop(L,2);
+    return yes;
+}
 static int json_enc(lua_State *L, int idx, CBuf *b, int depth, int pretty){
     if(depth > MOC_JSON_MAXDEPTH) return 0;
     idx = lua_absindex(L,idx);
-    if(lua_type(L,idx)==LUA_TTABLE){   /* sentinel json.null → "null" */
-        lua_getfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
-        int is_null = lua_rawequal(L, idx, -1);
-        lua_pop(L,1);
-        if(is_null){ cbuf_puts(b,"null"); return 1; }
+    if(lua_type(L,idx)==LUA_TTABLE){   /* sentinel: json.null/EMPTY_ARRAY/EMPTY_OBJECT */
+        if(json_is_sentinel(L,idx,JSON_NULL_KEY)){ cbuf_puts(b,"null"); return 1; }
+        if(json_is_sentinel(L,idx,JSON_EMPTY_ARR_KEY)){ cbuf_puts(b,"[]"); return 1; }
+        if(json_is_sentinel(L,idx,JSON_EMPTY_OBJ_KEY)){ cbuf_puts(b,"{}"); return 1; }
     }
     switch(lua_type(L,idx)){
         case LUA_TNIL: cbuf_puts(b,"null"); return 1;
@@ -504,7 +522,9 @@ static int json_enc(lua_State *L, int idx, CBuf *b, int depth, int pretty){
         case LUA_TTABLE: {
             if(!lua_checkstack(L,4)) return 0;
             lua_Integer alen=0;
-            if(json_is_array(L,idx,&alen)){
+            int force_arr = json_has_array_mt(L,idx);   /* json.array_mt ép coi là mảng */
+            if(force_arr) alen = luaL_len(L,idx);
+            if(force_arr || json_is_array(L,idx,&alen)){
                 cbuf_putc(b,'[');
                 for(lua_Integer i=1;i<=alen;i++){
                     if(i>1) cbuf_putc(b,',');
@@ -908,6 +928,25 @@ static int l_file_list(lua_State *L){
         lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
     closedir(d); return 1;
 }
+/* file.find(pattern) → mảng đường dẫn khớp glob (POSIX glob). Luôn trả mảng (có thể rỗng);
+   lỗi bộ nhớ glob → nil,err. Không bật GLOB_BRACE/TILDE để hành vi xác định, ổn định. */
+static int l_file_find(lua_State *L){
+    const char *pat = luaL_checkstring(L,1);
+    glob_t g; memset(&g,0,sizeof g);
+    int rc = glob(pat, 0, NULL, &g);
+    if(rc!=0 && rc!=GLOB_NOMATCH){
+        globfree(&g);
+        lua_pushnil(L);
+        lua_pushstring(L, rc==GLOB_NOSPACE ? "file.find: hết bộ nhớ" : "file.find: lỗi glob");
+        return 2;
+    }
+    lua_newtable(L);
+    if(rc==0){
+        for(size_t i=0;i<g.gl_pathc;i++){ lua_pushstring(L, g.gl_pathv[i]); lua_seti(L,-2,(lua_Integer)i+1); }
+    }
+    globfree(&g);
+    return 1;   /* mảng (rỗng nếu NOMATCH) */
+}
 /* copy an toàn: LUÔN materialize dst — ghi tệp tạm BASENAME NGẮN trong THƯ MỤC của dst
    (tránh ENAMETOOLONG, cùng filesystem để rename atomic) rồi rename vào chỗ. Giữ quyền theo
    nguồn (fchmod, lỗi -> huỷ & báo). Không cắt cụt dst hiện có khi lỗi. KHÔNG tự no-op với
@@ -1069,6 +1108,27 @@ static int l_device_brightness(lua_State *L){ return dev_num(L,"brightness"); } 
 static int l_device_orientation(lua_State *L){ return dev_str(L,"orientation"); }     /* portrait/landscape_* */
 static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }         /* identifierForVendor (UUID) */
 static int l_device_volume(lua_State *L){ return dev_num(L,"volume"); }               /* 0..1, AVAudioSession.outputVolume (chỉ đọc) */
+/* device.ifaddrs() → mảng {name, ip} cho mỗi giao diện IPv4 (thuần C, getifaddrs; như bản gốc v[1]=name,v[2]=ip) */
+static int l_device_ifaddrs(lua_State *L){
+    lua_newtable(L);
+#ifndef _WIN32
+    struct ifaddrs *ifa=NULL;
+    if(getifaddrs(&ifa)!=0 || !ifa){ if(ifa) freeifaddrs(ifa); return 1; }   /* trả mảng rỗng nếu lỗi */
+    lua_Integer idx=0;
+    for(struct ifaddrs *p=ifa; p; p=p->ifa_next){
+        if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET) continue;
+        char ip[INET_ADDRSTRLEN]={0};
+        struct sockaddr_in *sin=(struct sockaddr_in*)p->ifa_addr;
+        if(!inet_ntop(AF_INET,&sin->sin_addr,ip,sizeof ip)) continue;
+        lua_newtable(L);                                 /* {name, ip} */
+        lua_pushstring(L, p->ifa_name?p->ifa_name:""); lua_seti(L,-2,1);
+        lua_pushstring(L, ip); lua_seti(L,-2,2);
+        lua_seti(L,-2,++idx);
+    }
+    freeifaddrs(ifa);
+#endif
+    return 1;
+}
 /* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
 static int dev_action(lua_State *L, const char *key, double arg){
     char *err=NULL;
@@ -1819,10 +1879,12 @@ static const char *PRELUDE =
  "  local wasLast=(n==#l) local rsep=sp[n] table.remove(l,n) table.remove(sp,n)\n"
  "  if wasLast and #l>0 and rsep=='' then sp[#l]='' end\n"    /* chỉ khi dòng cuối cũ CHƯA kết newline -> dòng cuối mới cũng không kết; còn lại GIỮ sep gốc của dòng sống sót */
  "  return file.write(path,_moc_join(l,sp)) end\n"
- "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
+ /* file.find(pattern) dùng bản C (glob POSIX, 1 tham số) khớp bản gốc XXTouch — đăng ký ở luaL_Reg.
+    file.find_in_dir(dir,pat): tiện ích đệ quy theo chuỗi con (giữ lại để tương thích nội bộ). */
+ "function file.find_in_dir(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
  "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"
- "    if file.is_dir(full) and not file.is_link(full) then local sub=file.find(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"  /* bỏ qua symlink dir -> không lặp vô hạn */
+ "    if file.is_dir(full) and not file.is_link(full) then local sub=file.find_in_dir(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"  /* bỏ qua symlink dir -> không lặp vô hạn */
  "  return out end\n"
  /* file hash (dựa utils.* đã test) — trả hex, nil nếu không đọc được */
  "function file.md5(path) local s=file.read(path) if not s then return nil end return utils.md5(s) end\n"
@@ -2032,7 +2094,16 @@ static const char *PRELUDE =
  "function dialog.number(title, msg, default)\n"
  "  local s = dialog.input(title, msg, default~=nil and tostring(default) or '')\n"
  "  if s==nil then return nil end\n"
- "  return tonumber(s) end\n";
+ "  return tonumber(s) end\n"
+ /* tên gốc XXTouch: file.reads/writes/appends = read/write/append; sys.mkdir_p = file.mkdir (đệ quy) */
+ "file.reads = file.read\n"
+ "file.writes = file.write\n"
+ "file.appends = file.append\n"
+ "sys.mkdir_p = file.mkdir\n"
+ /* sys.alert/input_box/input_text: tên gốc ánh xạ sang dialog (host) */
+ "function sys.alert(msg, title) return dialog.alert(title or '', msg or '') end\n"
+ "function sys.input_box(title, msg, default) return dialog.input(title or '', msg or '', default or '') end\n"
+ "sys.input_text = sys.input_box\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
@@ -2086,7 +2157,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
         {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
-        {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},{"touch",l_file_touch},
+        {"mkdir",l_file_mkdir},{"list",l_file_list},{"find",l_file_find},{"copy",l_file_copy},{"move",l_file_move},{"touch",l_file_touch},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
         {"has_text",l_clip_has},{"clear",l_clip_clear},
@@ -2097,7 +2168,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
         {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
-        {"volume",l_device_volume},
+        {"volume",l_device_volume},{"ifaddrs",l_device_ifaddrs},
         {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},
         {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
@@ -2125,6 +2196,13 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"null");
     lua_pop(L,2);                                       /* json table + sentinel */
+    /* json.EMPTY_ARRAY / EMPTY_OBJECT (sentinel) + array_mt (metatable ép mảng) — tên gốc XXTouch */
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_ARR_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_ARRAY"); lua_pop(L,2);
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_OBJ_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_OBJECT"); lua_pop(L,2);
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns);
 

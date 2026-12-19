@@ -106,6 +106,12 @@ int main(void){
         "assert(json.encode(json.null)=='null')\n"
         "assert(json.encode({a=json.null})=='{\\\"a\\\":null}')\n"
         "assert(json.encode({json.null,1})=='[null,1]')\n"
+        /* json.EMPTY_ARRAY / EMPTY_OBJECT / array_mt (tên gốc XXTouch) */
+        "assert(type(json.EMPTY_ARRAY)=='table' and json.encode(json.EMPTY_ARRAY)=='[]')\n"
+        "assert(type(json.EMPTY_OBJECT)=='table' and json.encode(json.EMPTY_OBJECT)=='{}')\n"
+        "assert(json.encode({a=json.EMPTY_ARRAY,b=json.EMPTY_OBJECT}):find('%[%]') and json.encode({json.EMPTY_OBJECT})=='[{}]')\n"
+        "local am=setmetatable({}, json.array_mt) assert(json.encode(am)=='[]')\n"        /* bảng rỗng + array_mt → [] */
+        "local am2=setmetatable({10,20}, json.array_mt) assert(json.encode(am2)=='[10,20]')\n"
         "local jp=json.encode({a=1,b={2,3}}, true) assert(jp:find('\\n') and not json.encode({a=1},false):find('\\n'))\n"
         "local jd=json.decode(jp) assert(jd.a==1 and #jd.b==2 and jd.b[2]==3)\n"
         /* json decode + unicode escape -> UTF-8 */
@@ -153,6 +159,9 @@ int main(void){
         "assert(device.orientation()=='portrait')\n"
         "assert(device.vendor_id()=='00000000-0000-0000-0000-000000000001')\n"
         "assert(device.volume()==0.6)\n"
+        /* device.ifaddrs(): mảng {name, ip} (nội dung tuỳ môi trường; chỉ kiểm cấu trúc) */
+        "local ifs=device.ifaddrs() assert(type(ifs)=='table')\n"
+        "for _,v in ipairs(ifs) do assert(type(v)=='table' and type(v[1])=='string' and type(v[2])=='string') end\n"
         "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"
         /* device actions (host giả): success + clamp + đường lỗi (nil,err + free err) */
         "assert(device.set_brightness(0.3)==true)\n"
@@ -289,6 +298,9 @@ int main(void){
         "assert(select(1,dialog.choose('t','m',{}))==nil)\n"      /* options rỗng → nil,err */
         "assert(dialog.number('t','m',42)==42)\n"                 /* input trả '42' → 42 */
         "assert(dialog.number('t','m','')==nil)\n"                /* '' → tonumber nil */
+        /* sys.alert/input_box/input_text (tên gốc → dialog) */
+        "assert(sys.alert('msg','title')==1)\n"                   /* stub chọn nút 1 */
+        "assert(sys.input_box('t','m','def')=='def' and sys.input_text==sys.input_box)\n"
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
