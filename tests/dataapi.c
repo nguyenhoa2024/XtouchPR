@@ -402,6 +402,12 @@ int main(void){
         "local P=require('posix'); assert(type(P.getpid)=='function' and type(P.stat)=='function','posix gộp')\n"
         "assert(require('lfs')==_lfs,'require cache (loaded)')\n"
         "assert(select(1,pcall(require,'posix.fcntl'))==false,'module không back được phải lỗi rõ ràng')\n"
+        "assert(select(1,pcall(require,'socket'))==false,'module OOS (socket) phải lỗi, không giả lập')\n"
+        /* REPL crypto/base64 (subset openssl) thực hoạt động */
+        "assert(crypto.digest('sha1','abc')=='a9993e364706816aba3e25717850c26c9cd0d89d','crypto.digest sha1')\n"
+        "assert(#crypto.digest('sha1','abc',true)==20,'crypto.digest raw=20 byte')\n"
+        "assert(select(1,pcall(crypto.digest,'rc4','x'))==false,'crypto.digest thuật toán không hỗ trợ phải lỗi')\n"
+        "assert(base64.decode(base64.encode('Mộc-XtouchPR'))=='Mộc-XtouchPR','base64 roundtrip utf8')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
