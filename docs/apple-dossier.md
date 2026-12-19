@@ -63,7 +63,17 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 > Chụp **xuyên app khác** (toàn màn hình) **chưa được cài đặt trong mã** — không phải "chờ quyền" của tính năng đang có.
 > Nếu chủ dự án muốn thêm, sẽ cần entitlement framebuffer/`no-sandbox` + mã mới; hiện `moc_host_capture` chỉ render cửa sổ của Moc.
 
-Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ**; gọi khi thiếu quyền sẽ no-op ở tầng C (HID.c `resolve()` trả 0) — **không crash, không giả thành công** ở tầng script (Lua chỉ nhận lại khi có lỗi thật qua `pcall`).
+Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ** và **không crash** — thiếu quyền thì
+`HID.c resolve()` trả 0, các hàm bơm (`moc_hid_touch`/`moc_hid_key`) là `void` nên **im lặng no-op**.
+
+> ⚠️ **Giới hạn phát hiện lỗi (quan trọng, không được báo PASS giả):** vì hàm HID là `void` và `l_touch_*`/`l_key_*`
+> (AutoBridge.c:82–93) luôn trả 0, **script Lua KHÔNG phân biệt được "đã bơm chạm/phím thật" với "no-op do thiếu
+> quyền"** — `pcall` sẽ báo thành công dù không có input nào được gửi. `resolve()` chỉ kiểm tra nạp symbol + tạo
+> client, **không** kiểm tra quyền dispatch. Do đó `touch.*`/`key.*` **bắt buộc xác minh bằng quan sát trên thiết bị
+> thật** (xem cột "Xác minh" ở bảng trên), không thể kết luận từ giá trị trả về trong script.
+>
+> Ngược lại, `screen.*` (snapshot/color/find_*/ocr) **có** báo lỗi bắt được: khi chụp chưa khả dụng, tầng C gọi
+> `luaL_error(... "cần quyền")` → `pcall` bắt được. Khác biệt này do thiết kế fire-and-forget của HID.
 
 ## 5b. Phân loại API theo mức truy cập
 | Chức năng | Loại API | Quyền | Kiểm thử |
