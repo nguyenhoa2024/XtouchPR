@@ -177,6 +177,13 @@ struct LicenseView: View {
         NavigationStack {
             Form {
                 if active { Preferences() }
+                if active {
+                    Section(tr("Điều khiển")) {
+                        NavigationLink { WebControlPanel() } label: {
+                            Label(tr("Web Control"), systemImage: "network")
+                        }
+                    }
+                }
                 Section(tr("Thông tin")) {
                     LabeledContent(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mộc")
                     LabeledContent(tr("Phiên bản"), value: AppDetails.version())
@@ -202,11 +209,15 @@ struct LicenseView: View {
     }
 
     // Bật/tắt scheduler dựa trên trạng thái đã xác minh VÀ app đang foreground.
+    // Khi không còn hợp lệ/foreground: dừng cả Web Control (không phục vụ khi chưa xác minh/ở nền).
     @MainActor private func reconcileScheduler() {
         if phase == .active && active && !busy && !awaitingNetwork {
             Scheduler.shared.start()
         } else {
             Scheduler.shared.stop()
+            #if os(iOS)
+            WebControlServer.shared.stop()
+            #endif
         }
     }
 
