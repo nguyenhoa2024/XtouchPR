@@ -37,7 +37,7 @@ struct DocumentView: View {
             if let original {
                 TextEditor(text: $content).frame(minHeight: 260)
                     .modifier(CodeAppearance())
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
                 Button(tr("Lưu thay đổi")) {
                     do {
                         try TextDocument.save(content, to: url, original: original)

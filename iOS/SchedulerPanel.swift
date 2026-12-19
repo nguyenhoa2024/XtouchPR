@@ -167,10 +167,10 @@ struct TaskEditor: View {
     }
 
     var body: some View {
-        NavigationStack {
+        NavStack {
             Form {
                 Section(tr("Tên tác vụ")) {
-                    TextField(tr("Tên"), text: $task.name).autocorrectionDisabled()
+                    TextField(tr("Tên"), text: $task.name).mocAutocorrectionDisabled()
                 }
                 Section(tr("Lịch chạy")) {
                     Picker(tr("Kiểu"), selection: $kind) {
@@ -195,7 +195,7 @@ struct TaskEditor: View {
                     TextEditor(text: $task.script)
                         .frame(minHeight: 160)
                         .font(.system(.body, design: .monospaced))
-                        .autocorrectionDisabled()
+                        .mocAutocorrectionDisabled()
                 }
             }
             .navigationTitle(task.name.isEmpty ? tr("Tác vụ mới") : task.name)

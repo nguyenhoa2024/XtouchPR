@@ -27,10 +27,10 @@ struct EditorPanel: View {
             if let previous { Button(tr("Hoàn tác lần sửa cuối")) { script = previous; self.previous = nil; warning = ""; selected = 0 } }
             search
             Section(tr("Thống kê")) {
-                LabeledContent(tr("Số lượng dòng"), value: String(DocumentTools.lines(script).count))
-                LabeledContent(tr("Số ký tự"), value: String(script.count))
-                LabeledContent(tr("Số từ"), value: String(script.split(whereSeparator: { $0.isWhitespace }).count))
-                LabeledContent("UTF-8", value: "\(script.utf8.count) byte")
+                valueRow(tr("Số lượng dòng"), value: String(DocumentTools.lines(script).count))
+                valueRow(tr("Số ký tự"), value: String(script.count))
+                valueRow(tr("Số từ"), value: String(script.split(whereSeparator: { $0.isWhitespace }).count))
+                valueRow("UTF-8", value: "\(script.utf8.count) byte")
             }
             Section(tr("Áp dụng cho toàn bộ mã")) {
                 command(tr("Giảm thụt lề"), .left)
@@ -61,7 +61,7 @@ struct EditorPanel: View {
         let current = min(selected, max(0, hits.count - 1))
         return Section(tr("Tìm và thay thế")) {
             TextField(tr("Tìm trong mã"), text: $query)
-                .autocorrectionDisabled().textInputAutocapitalization(.never)
+                .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
             Toggle(tr("Phân biệt hoa thường"), isOn: $sensitive)
             if !hits.isEmpty {
                 let hit = hits[current]
@@ -70,7 +70,7 @@ struct EditorPanel: View {
                  Text(String(script[hit])).bold().foregroundColor(.accentColor) +
                  Text(String(script[hit.upperBound...].prefix(35))))
                 TextField(tr("Thay bằng"), text: $replacement)
-                    .autocorrectionDisabled().textInputAutocapitalization(.never)
+                    .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
                 Button(tr("Thay kết quả này")) {
                     apply(DocumentTools.replace(script, query, with: replacement, sensitive: sensitive, index: current))
                 }
