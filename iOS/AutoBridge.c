@@ -1833,7 +1833,32 @@ static const char *PRELUDE =
  "    if not ok then return nil, werr or 'plist.write: ghi lỗi' end\n"
  "    return true\n"
  "  end\n"
- "end\n";
+ "end\n"
+ /* file bổ sung (thuần) */
+ "file.exist = file.exists\n"                                  /* alias */
+ "function file.save(path, data) return file.write(path, data) end\n"  /* alias ghi */
+ /* relative(from, to): đường dẫn 'to' tương đối so với thư mục 'from' (thuần chuỗi, POSIX '/') */
+ "function file.relative(from, to)\n"
+ "  local function parts(p) local t={} for seg in tostring(p):gmatch('[^/]+') do if seg~='.' then t[#t+1]=seg end end return t end\n"
+ "  local a, b = parts(from), parts(to)\n"
+ "  local i=1 while a[i] and b[i] and a[i]==b[i] do i=i+1 end\n"
+ "  local out={} for _=i,#a do out[#out+1]='..' end for j=i,#b do out[#out+1]=b[j] end\n"
+ "  if #out==0 then return '.' end return table.concat(out,'/') end\n"
+ /* sys.clear_dir: xoá sạch NỘI DUNG thư mục (giữ lại thư mục); đệ quy, guard độ sâu */
+ "function sys.clear_dir(dir, _d)\n"
+ "  _d = _d or 0 if _d > 64 then return nil, 'sys.clear_dir: quá sâu' end\n"
+ "  local items = file.list(dir) if not items then return nil, 'sys.clear_dir: không liệt kê được '..tostring(dir) end\n"
+ "  for _, name in ipairs(items) do\n"
+ "    if name ~= '.' and name ~= '..' then\n"
+ "      local p = dir..'/'..name\n"
+ "      if file.is_dir(p) and not file.is_link(p) then local ok,e=sys.clear_dir(p,_d+1) if not ok then return nil,e end end\n"
+ "      local r, re = file.remove(p) if not r then return nil, re end\n"
+ "    end\n"
+ "  end\n"
+ "  return true end\n"
+ /* json tiện ích tệp */
+ "function json.load(path) local s=file.read(path) if not s then return nil,'json.load: không đọc được '..tostring(path) end return json.decode(s) end\n"
+ "function json.dump(path, v, pretty) local s=json.encode(v, pretty) return file.write(path, s) end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),

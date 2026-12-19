@@ -207,6 +207,21 @@ int main(int argc, char **argv){
         "local rp=sys.realpath(d..'/sub') assert(type(rp)=='string' and rp:ends_with('sub'))\n"
         "local rv,re=sys.realpath(d..'/khong-co-xxx') assert(rv==nil and type(re)=='string')\n"
         "local un=sys.utsname() assert(type(un)=='table' and type(un.sysname)=='string' and #un.sysname>0 and type(un.machine)=='string')\n"
+        /* file.exist/save alias + file.relative (thuần chuỗi) */
+        "assert(file.save(d..'/sv.txt','S') and file.read(d..'/sv.txt')=='S')\n"
+        "assert(file.exist==file.exists and file.exist(d..'/sv.txt')==true and file.exist(d..'/khong-co-xxx')==false)\n"
+        "assert(file.relative('/a/b','/a/b/c/d')=='c/d')\n"
+        "assert(file.relative('/a/b/c','/a/x')=='../../x')\n"
+        "assert(file.relative('/a','/a')=='.')\n"
+        /* sys.clear_dir: xoá sạch nội dung, giữ thư mục */
+        "assert(file.mkdir(d..'/cd/sub'))\n"
+        "assert(file.write(d..'/cd/f1','1') and file.write(d..'/cd/sub/f2','2'))\n"
+        "assert(sys.clear_dir(d..'/cd'))\n"
+        "assert(file.is_dir(d..'/cd') and #file.list(d..'/cd')==0)\n"
+        /* json.load/dump tệp */
+        "assert(json.dump(d..'/j.json', {k=1, arr={2,3}}))\n"
+        "local jl=json.load(d..'/j.json') assert(jl.k==1 and #jl.arr==2 and jl.arr[2]==3)\n"
+        "local jln,jle=json.load(d..'/khong-co.json') assert(jln==nil and type(jle)=='string')\n"
         /* plist.write/read: round-trip ra tệp thật */
         "assert(plist.write(d..'/cfg.plist', {app='XtouchPR', ver=138, on=true, tags={'a','b'}}))\n"
         "local pc=plist.read(d..'/cfg.plist')\n"
