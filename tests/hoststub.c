@@ -57,6 +57,15 @@ int moc_host_device_screen(double *w, double *h){
     *w = 390.0; *h = 844.0;
     return 0;
 }
+/* hành động: mô phỏng marshaling + đường lỗi (err = host malloc, engine tự free). */
+int moc_host_device_action(const char *key, double arg, char **err){
+    if(!key){ if(err) *err=strdup("key rỗng"); return 1; }
+    if(!strcmp(key,"vibrate") && arg<0){ if(err) *err=strdup("mô phỏng rung lỗi"); return 1; }
+    if(!strcmp(key,"set_brightness") && (arg<0.0 || arg>1.0)){ if(err) *err=strdup("độ sáng ngoài [0,1]"); return 1; }
+    if(!strcmp(key,"set_brightness")||!strcmp(key,"flash")||!strcmp(key,"vibrate")||!strcmp(key,"reset_idle")) return 0;
+    if(err) *err=strdup("hành động không hỗ trợ");
+    return 1;
+}
 
 /* http: KHÔNG gọi mạng thật. Mô phỏng để kiểm marshaling C<->Lua:
    - url "test://echo": status 200, body = "<METHOD>|<body>", echo lại headers gửi vào,

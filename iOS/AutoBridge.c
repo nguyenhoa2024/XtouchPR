@@ -58,6 +58,10 @@ extern int  moc_host_device_str(const char *key, char *out, size_t cap);
 extern int  moc_host_device_num(const char *key, double *out);
 // Đọc w,h từ CÙNG một bounds snapshot (tránh race khi xoay màn hình giữa 2 lần đọc).
 extern int  moc_host_device_screen(double *w, double *h);
+// Hành động thiết bị (API công khai). key: "set_brightness"(arg 0..1)/"flash"(arg 0|1)/
+// "vibrate"(arg=style)/"reset_idle"(arg disabled 0|1). Trả 0 nếu OK; !=0 nếu lỗi/không được phép,
+// khi đó *err (host malloc) mô tả — ENGINE tự free(). flash cần quyền camera (xem APPLE-ENTITLEMENTS-REQUIRED).
+extern int  moc_host_device_action(const char *key, double arg, char **err);
 // HTTP qua URLSession (API công khai, không cần entitlement). ĐỒNG BỘ (chặn luồng engine,
 // KHÔNG gọi trên main thread). Trả 0 nếu gửi/nhận được (kể cả HTTP 4xx/5xx — mã trong *status).
 // Trả !=0 nếu lỗi tầng mạng/tham số; khi đó *err (host malloc) mô tả lỗi.
@@ -990,6 +994,20 @@ static int l_device_screen_scale(lua_State *L){ return dev_num(L,"screen_scale")
 static int l_device_brightness(lua_State *L){ return dev_num(L,"brightness"); }      /* 0..1, UIScreen.brightness */
 static int l_device_orientation(lua_State *L){ return dev_str(L,"orientation"); }     /* portrait/landscape_* */
 static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }         /* identifierForVendor (UUID) */
+/* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
+static int dev_action(lua_State *L, const char *key, double arg){
+    char *err=NULL;
+    if(moc_host_device_action(key,arg,&err)){
+        lua_pushnil(L);
+        if(err){ lua_pushstring(L,err); free(err); } else { lua_pushstring(L,"device: lỗi/không được phép"); }
+        return 2;
+    }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_device_set_brightness(lua_State *L){ double v=luaL_checknumber(L,1); if(v<0)v=0; if(v>1)v=1; return dev_action(L,"set_brightness",v); }
+static int l_device_flash(lua_State *L){ return dev_action(L,"flash", lua_toboolean(L,1)?1.0:0.0); }
+static int l_device_vibrate(lua_State *L){ return dev_action(L,"vibrate", luaL_optnumber(L,1,0)); }
+static int l_device_reset_idle(lua_State *L){ return dev_action(L,"reset_idle", lua_toboolean(L,1)?1.0:0.0); }
 static int l_device_screen_size(lua_State *L){
     double w=0,h=0;
     if(moc_host_device_screen(&w,&h)){ lua_pushnil(L); return 1; }   /* w,h từ 1 snapshot */
@@ -1786,7 +1804,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
-        {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},{NULL,NULL}};
+        {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
+        {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},

@@ -118,6 +118,13 @@ int main(void){
         "assert(device.orientation()=='portrait')\n"
         "assert(device.vendor_id()=='00000000-0000-0000-0000-000000000001')\n"
         "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"
+        /* device actions (host giả): success + clamp + đường lỗi (nil,err + free err) */
+        "assert(device.set_brightness(0.3)==true)\n"
+        "assert(device.set_brightness(5)==true)\n"       /* clamp ->1 => success, chứng minh clamp chặn lỗi [0,1] */
+        "assert(device.set_brightness(-2)==true)\n"      /* clamp ->0 */
+        "assert(device.flash(true)==true and device.flash(false)==true)\n"
+        "assert(device.vibrate()==true and device.reset_idle(true)==true)\n"
+        "local vn,ve=device.vibrate(-1) assert(vn==nil and type(ve)=='string')\n"
         /* http (stub echo — kiểm marshaling method/body/headers/status) */
         "local gb,gs,gh=http.get('test://echo',{Accept='text/x'})\n"
         "assert(gs==200 and gb=='GET|')\n"
