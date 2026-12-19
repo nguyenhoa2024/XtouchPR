@@ -187,6 +187,9 @@ func moc_host_decode(_ path: UnsafePointer<CChar>?, _ maxBytes: Int,
     guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                               bytesPerRow: pw * 4, space: cs,
                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { free(buf); return 1 }
+    // Buffer malloc chưa khởi tạo + source-over mặc định sẽ trộn pixel trong suốt với rác (P2b).
+    // .copy ghi đè toàn bộ đích bằng pixel nguồn → kết quả xác định cho mọi pixel.
+    ctx.setBlendMode(.copy)
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
     // Un-premultiply -> straight alpha (P2b): c_straight = round(c_pre * 255 / a)
     let count = pw * ph
