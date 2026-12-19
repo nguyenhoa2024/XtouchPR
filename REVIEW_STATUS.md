@@ -22,3 +22,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - 6ab94ec: Codex tìm 1×P2 (simulator.sh dùng bundle id cũ) → vá đọc từ Info.plist (xem `reviews/6ab94ec.md`).
 - 2ab632d: Codex tìm 1×P2 (dossier ngụ ý `pcall` bắt được lỗi thiếu quyền HID — sai, vì hàm HID là void/trả 0) → vá tài liệu, nêu rõ phải xác minh HID bằng quan sát thiết bị (xem `reviews/2ab632d.md`).
 - ecad614: Codex tìm 1×P3 (câu "thiếu quyền → resolve() trả 0" mâu thuẫn: resolve có thể trả 1 mà dispatch vẫn chưa được cấp quyền) → vá tài liệu tách 2 nguyên nhân no-op (xem `reviews/ecad614.md`).
+- bfaec96: Codex tìm 1×P3 (liệt kê 2 nguyên nhân no-op như vét cạn) → vá thành "ví dụ", thêm nguyên nhân (c) tên phím/tạo event/kích thước. Sau đó **dừng vòng polish prose** (chỉ wording tài liệu, không ảnh hưởng runtime; tránh nitpick vô hạn). Commit 601b943.
