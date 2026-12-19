@@ -41,10 +41,16 @@
 - **Hồ sơ Apple**: `docs/apple-submission/` (12 file EN+VI): overview/features/entitlements/justification/architecture/privacy/compat/signing/test-plan/limits + thư EN/VI. Trung thực: không khẳng định Apple cấp quyền; entitlement riêng tư ghi rõ chưa xác nhận.
 - **Giới hạn nền tảng (báo riêng)**: env Linux không macOS/Xcode/`libopencv-dev`(không sudo) → nhánh OpenCV CHƯA compile; **device-tested = 0**.
 
-## Parity hiện tại (mẫu số gốc ≥269)
-- Phủ **~62% (~167/269)** · I&T ~81 · I&U ~63 · W ~23 (touch/key HID) · MISSING ~68 (PP/W/U-SEC/chưa-đủ-bằng-chứng — liệt kê từng hàm trong API-EVIDENCE.md) · Platform/Private ~29 · **device-tested 0**.
+## Parity hiện tại (ĐÃ KIỂM TOÁN LẠI — mẫu số chuẩn 107 API native, xem docs/PARITY-AUDIT.md)
+- "269" là SAI (không phải số API, cũng không phải số tệp — tệp `.lua` = 141). Mẫu số đúng = **107 API native/16 namespace** (bằng chứng call-site).
+- Phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Phân loại 21 chưa phủ: PP 15 · W 2 · EV? 4 · M 0. **device-tested 0.**
 
 ## Quy ước
 - Mỗi module: implement → `bash tests/run-automation.sh` → commit → `tools/codex-watch.sh once` → vá tới 0 finding → cập nhật API-PARITY-MATRIX.md + review doc + PROGRESS/TASK_QUEUE.
 - LOCAL ONLY, không push, không TIPA, không sửa Entitlements.plist.
 - Môi trường Linux: C engine test thật; Swift chỉ parse; thiết bị = 0 (không tuyên bố READY).
+
+## CHẾ ĐỘ THỰC THI LIÊN TỤC — nhật ký vòng (2026-12-19)
+- **Vòng 1**: kiểm toán mẫu số parity (269 SAI → 107 native, phủ 86/107); zip.* source + test + ZIPFoundation host; PrivacyInfo.xcprivacy thật; brand cleanup; pipeline native build + test targets. Merge codex/groupB.
+- **Vòng 2 (audit sâu)**: Claude stress-test biên (cv/zip/image/json/base64) sạch ASan/UBSan; Codex vá **13 bug thật** Swift/ObjC++ (ZipHost Entry-collision/try?Archive/CRC/con-trỏ-giả; CvBridge cvt-mode/enum/contour-int; WebControl Data-startIndex/randomBytes/PBKDF-pointer; XXTouchClient stale-response; WebControlPanel UInt16-trap; PixelSelection toạ độ). Regression+swiftparse xanh, merge sạch, không chạm Entitlements.
+- **Tiếp theo (vòng 3)**: audit module chưa soát sâu — Scheduler/Widget/ScriptEditor/FileManager/Settings/AppLifecycle/Localization (Codex) + Lua thread/timer/coroutine/http/dialog/clipboard coverage (Claude).

@@ -42,3 +42,6 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - c66428e: Codex **0 finding** — string helpers (replace/pad/lines, UTF-8 đúng) hội tụ (xem `reviews/c66428e.md`).
 - 7c412ca: Codex 2×P2 (clipboard.get rò buffer khi pushstring OOM; selftest ghi đè pasteboard) → vá userdata __gc + selftest opt-in không phá hoại (xem `reviews/7c412ca.md`).
 - 38e5ad0/0b605c8: Codex 2×P2 (giữ buffer tới GC; race metatable OOM) → vá free ngay + metatable tạo mới; **0 finding** chốt clipboard (xem `reviews/0b605c8.md`).
+
+## Vòng audit liên tục (2026-12-19)
+- **Vòng 2**: Codex audit sâu 42 file Swift + CvBridge.mm → **13 bug thật** đã vá (xem PROGRESS.md), Claude review chéo từng diff trước merge (ZipHost/WebControl/CvBridge/XXTouchClient/WebControlPanel/PixelSelection). swiftparse PASS, regression PASS (gồm stress 3f + zipapi 3e), merge `--no-ff` sạch, 0 commit chạm Entitlements.plist. Claude bổ sung tests/stress.c (biên cv/zip/image/json/base64, sạch ASan/UBSan).

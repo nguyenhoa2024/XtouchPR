@@ -1,7 +1,7 @@
 # TASK_QUEUE — XtouchPR (chế độ thực thi liên tục)
 
 > Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).
-> Mẫu số parity = bản gốc ≥269 (xem docs/API-PARITY-MATRIX.md). Cập nhật PROGRESS.md sau mỗi module.
+> Mẫu số parity = **107 API native có bằng chứng call-site (16 namespace)** — xem `docs/PARITY-AUDIT.md`. "269" là SAI (không dùng). Cập nhật PROGRESS.md sau mỗi module.
 
 ## Phân công song song CLAUDE × CODEX (worktree riêng)
 > **Claude** (worktree chính, nhánh `build/moc-tipa`) = Nhóm A: Screen/Image/Color/OCR · String/File/Utils/JSON/Plist · Lua Runtime & Native Engine (AutoBridge.c/Bridge.c/Lua) · Thread/Coroutine/Timer · tối ưu CPU/RAM/ổn định. Sở hữu: `iOS/AutoBridge.c`, `iOS/Bridge.*`, `Lua/**`, `tests/**`, `TASK_QUEUE.md`, `PROGRESS.md`, `docs/API-PARITY-MATRIX.md`.
