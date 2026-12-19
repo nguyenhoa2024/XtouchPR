@@ -74,7 +74,7 @@ cc -std=c11 -O1 -I Lua -I iOS tests/cvapi.c iOS/AutoBridge.c tests/hoststub.c "$
 echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_template/min_max_loc/rectangle/set_to/put_text"
 
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
-cc -std=c11 -O1 -I Lua -I iOS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
+cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
 echo "PASS: zip open/add/add_file/count/name/size/read/extract + CHẶN zip-slip + đóng an toàn"
 
