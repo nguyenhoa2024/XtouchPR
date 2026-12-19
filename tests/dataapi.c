@@ -1,7 +1,10 @@
 /* Kiểm tra namespace dữ liệu thuần (json/utils/sys mở rộng) trong AutoBridge.c.
    Không cần host hook ảnh/HID — chỉ sys.log. Chạy từ gốc repo qua tests/run-automation.sh. */
+#define _DEFAULT_SOURCE 1
 #include <stdio.h>
 #include <string.h>
+#include <stdlib.h>
+#include <unistd.h>
 #include "Bridge.h"
 
 static char rec[8192];
@@ -124,17 +127,7 @@ int main(void){
         "assert(eb=='GET|')\n"
         "local fb,fe=http.get('test://fail')\n"
         "assert(fb==nil and type(fe)=='string')\n"
-        /* http.download: ghi body ra tệp (atomic) — tên DUY NHẤT mỗi lần chạy, tránh đụng độ */
-        "local pre='/tmp/moc_dl_'..sys.time()..'_'..sys.rnd(100000,999999)\n"
-        "local okp=pre..'.bin'\n"
-        "local okd,dst=http.download('test://echo',okp)\n"
-        "assert(okd==true and dst==200)\n"
-        "assert(file.read(okp)=='GET|')\n"
-        "file.remove(okp)\n"
-        "local failp=pre..'_fail.bin'\n"
-        "local dd,de=http.download('test://fail',failp)\n"   /* lỗi mạng → không tạo tệp */
-        "assert(dd==nil and type(de)=='string')\n"
-        "assert(file.exists(failp)==false)\n"
+        /* http.download: xem phần chạy riêng với thư mục mkdtemp ở dưới (process-unique) */
         "assert(pcall(http.download,'test://echo','a\\0b.bin')==false)\n"  /* NUL trong path → argerror */
         "local ub,ue=http.get('test://nope')\n"
         "assert(ub==nil and type(ue)=='string')\n"
@@ -206,6 +199,28 @@ int main(void){
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
     int ok = (rc == 0) && strstr(rec, "DATA OK");
+
+    /* http.download: thư mục DUY NHẤT theo tiến trình (mkdtemp) → cô lập các lần chạy song song. */
+    char dir[] = "/tmp/moc_dl_XXXXXX";
+    if(!mkdtemp(dir)){ printf("mkdtemp FAIL\n"); return 1; }
+    char dl[1600], dout[1024];
+    snprintf(dl, sizeof dl,
+        "local okd,st=http.download('test://echo','%s/a.bin') assert(okd==true and st==200)\n"
+        "assert(file.read('%s/a.bin')=='GET|')\n"
+        "local dd,de=http.download('test://fail','%s/f.bin') assert(dd==nil and type(de)=='string')\n"
+        "assert(file.exists('%s/f.bin')==false)\n"
+        "sys.log('DL OK')\n", dir, dir, dir, dir);
+    rec[0]=0;
+    int drc = moc_auto_run(dl, dout, sizeof dout);
+    printf("download rc=%d out=[%s] rec=[%s]\n", drc, dout, rec);
+    int dok = (drc == 0) && strstr(rec, "DL OK");
+    /* dọn dẹp */
+    char p[1100];
+    snprintf(p,sizeof p,"%s/a.bin",dir); remove(p);
+    snprintf(p,sizeof p,"%s/f.bin",dir); remove(p);
+    rmdir(dir);
+
+    ok = ok && dok;
     printf(ok ? "DATAAPI OK\n" : "DATAAPI FAIL\n");
     return ok ? 0 : 1;
 }
