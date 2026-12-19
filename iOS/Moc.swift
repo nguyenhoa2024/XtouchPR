@@ -107,6 +107,12 @@ struct LicenseView: View {
                         }.navigationTitle(tr("Nhật ký"))
                         .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
                     }.tabItem { Label(tr("Nhật ký"), systemImage: "list.bullet.rectangle") }
+                    NavigationStack {
+                        RemoteControl()
+                    }.tabItem { Label(tr("Điều khiển"), systemImage: "antenna.radiowaves.left.and.right") }
+                    NavigationStack {
+                        AutomationPanel()
+                    }.tabItem { Label(tr("Tự động hóa"), systemImage: "wand.and.rays") }
                     settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
                 }
                 .disabled(awaitingNetwork || busy)
