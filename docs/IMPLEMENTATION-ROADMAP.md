@@ -10,16 +10,17 @@
 ## Giai đoạn 1 — Không cần quyền đặc biệt (ưu tiên, làm được + test ngay trên Ubuntu/Simulator)
 | Nhóm | Hạng mục | Trạng thái |
 |---|---|---|
-| sys | time, times, rnd, version/osversion, available_memory | TODO |
-| json | encode, decode | TODO |
-| utils | gen_uuid, các tiện ích chuỗi/mã hoá nhẹ | TODO |
-| string/image | image.load_file/width/height/crop/compare (từ tệp) | TODO |
-| screen | get_color, height, scale_factor, logical, rotate_xy (trên khung đã chụp) | TODO |
-| file | bọc đọc/ghi/liệt kê trong thư mục app thành API Lua | TODO |
-| http | get/post/request/download (URLSession, app-level) | TODO |
-| dialog | alert/input trong app (SwiftUI) | TODO |
-| clipboard | đọc/ghi pasteboard của app | TODO |
-| thread | coroutine cho script đa luồng hợp tác | TODO |
+| sys | msleep, log, toast, tick, time, clock, rnd | ✅ DONE (test Linux). version/osversion/available_memory: TODO (host hook) |
+| json | encode, decode | ✅ DONE (test vector + unicode/surrogate, Linux) |
+| utils | base64/hex/url _encode+_decode, md5, sha1, sha256, crc32 | ✅ DONE (test vector chuẩn, Linux). gen_uuid: TODO |
+| string | trim/ltrim/rtrim, starts_with/ends_with/contains, split, replace, pad_left/right, lines | ✅ DONE (test Linux, UTF-8 đúng) |
+| file | read/write/append/exists/is_dir/size/remove/mkdir/list/copy/move/read_lines | ✅ DONE (test Linux, an toàn atomic/leak/TOCTOU) |
+| screen | color (trên khung đã chụp) | ✅ color DONE. height/scale_factor/logical/rotate_xy: TODO |
+| image | image.load_file/width/height/crop/compare (từ tệp) | TODO (host hook decode có sẵn phục vụ find_image) |
+| http | get/post/request/download (URLSession, app-level) | TODO (host hook — Giai đoạn kế) |
+| dialog | alert/input trong app (SwiftUI) | TODO (host hook) |
+| clipboard | đọc/ghi pasteboard của app | TODO (host hook) |
+| thread | coroutine cho script đa luồng hợp tác | TODO (cân nhắc thiết kế an toàn 1 lua_State) |
 
 ## Giai đoạn 2 — Cần quyền (source hoàn thiện, chờ quyền/thiết bị để test)
 | Nhóm | Hạng mục | Quyền |
