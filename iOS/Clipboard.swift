@@ -1,6 +1,8 @@
 import Foundation
 #if os(iOS)
 import UIKit
+import CoreGraphics
+import Darwin
 #endif
 
 // Host hook clipboard cho engine automation (AutoBridge.c). Dùng UIPasteboard của chính app.
@@ -64,5 +66,118 @@ func moc_host_clip_clear() -> Int32 {
     return 0
     #else
     return 0
+    #endif
+}
+
+@_cdecl("moc_host_clip_get_url")
+func moc_host_clip_get_url(_ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    #if os(iOS)
+    guard let out else { return 1 }
+    var rc: Int32 = 1
+    let work: () -> Void = {
+        guard let url = UIPasteboard.general.url, let copy = strdup(url.absoluteString) else { return }
+        out.pointee = copy  // engine free()
+        rc = 0
+    }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return rc
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_clip_set_url")
+func moc_host_clip_set_url(_ url: UnsafePointer<CChar>?) -> Int32 {
+    #if os(iOS)
+    guard let url, let value = URL(string: String(cString: url)) else { return 1 }
+    let work = { UIPasteboard.general.url = value }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return 0
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_clip_has_url")
+func moc_host_clip_has_url() -> Int32 {
+    #if os(iOS)
+    var has: Int32 = 0
+    let work = { has = UIPasteboard.general.hasURLs ? 1 : 0 }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return has
+    #else
+    return 1
+    #endif
+}
+
+#if os(iOS)
+private func clipImageSize(_ width: Int, _ height: Int) -> Int? {
+    guard width > 0, height > 0, width <= 65536, height <= 65536,
+          width <= Int.max / 4 / height else { return nil }
+    return width * 4 * height
+}
+
+// Như ImageCodec.swift, RGBA premultiplied có thể khác RGBA thẳng khi ảnh bán trong suốt.
+private func clipContext(_ data: UnsafeMutableRawPointer?, _ width: Int, _ height: Int) -> CGContext? {
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    return CGContext(data: data, width: width, height: height, bitsPerComponent: 8,
+                     bytesPerRow: width * 4, space: space,
+                     bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue |
+                                 CGImageAlphaInfo.premultipliedLast.rawValue)
+}
+#endif
+
+@_cdecl("moc_host_clip_get_image")
+func moc_host_clip_get_image(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                             _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    #if os(iOS)
+    guard let w, let h, let rgba else { return 1 }
+    var image: CGImage?
+    let work = { image = UIPasteboard.general.image?.cgImage }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    guard let cg = image else { return 1 }
+    let width = cg.width, height = cg.height
+    guard let n = clipImageSize(width, height), let buf = malloc(n) else { return 1 }
+    memset(buf, 0, n)
+    guard let context = clipContext(buf, width, height) else {
+        free(buf)
+        return 1
+    }
+    context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+    w.pointee = Int32(width)
+    h.pointee = Int32(height)
+    rgba.pointee = buf.assumingMemoryBound(to: UInt8.self)  // engine free()
+    return 0
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_clip_set_image")
+func moc_host_clip_set_image(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?) -> Int32 {
+    #if os(iOS)
+    let width = Int(w), height = Int(h)
+    guard let rgba, let n = clipImageSize(width, height),
+          let context = clipContext(nil, width, height), let data = context.data else { return 1 }
+    // CoreGraphics sở hữu vùng nhớ riêng, engine có thể free(rgba) ngay khi hàm trả về.
+    memcpy(data, rgba, n)
+    guard let cg = context.makeImage() else { return 1 }
+    let work = { UIPasteboard.general.image = UIImage(cgImage: cg) }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return 0
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_clip_has_image")
+func moc_host_clip_has_image() -> Int32 {
+    #if os(iOS)
+    var has: Int32 = 0
+    let work = { has = UIPasteboard.general.hasImages ? 1 : 0 }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return has
+    #else
+    return 1
     #endif
 }
