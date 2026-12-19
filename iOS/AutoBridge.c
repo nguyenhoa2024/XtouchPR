@@ -2549,6 +2549,50 @@ static const char *PRELUDE =
  "  for _,v in ipairs(items) do if v~='.' and v~='..' then seq[#seq+1]=v end end\n"
  "  local i=0\n"
  "  return function() i=i+1; return seq[i] end\n"
+ "end\n"
+ /* require/package SANDBOXED: CHỈ tra package.preload (bảng nội bộ) — KHÔNG nạp file/.so từ đĩa.
+    An toàn (không thực thi mã ngoài như http.lua); cho phép `require 'lfs'` / `require 'posix.*'`. */
+ "package = { preload = {}, loaded = {} }\n"
+ "function require(name)\n"
+ "  if package.loaded[name] ~= nil then return package.loaded[name] end\n"
+ "  local ld = package.preload[name]\n"
+ "  if not ld then error(\"module '\"..tostring(name)..\"' không có (chỉ hỗ trợ module nội bộ an toàn)\") end\n"
+ "  local m = ld(name); if m == nil then m = true end\n"
+ "  package.loaded[name] = m; return m\n"
+ "end\n"
+ /* lfs qua require */
+ "package.preload['lfs'] = function() return lfs end\n"
+ /* posix.* (luaposix) — chỉ các hàm ánh xạ được năng lực THẬT; hàm không back được thì KHÔNG cấp (require module đó sẽ lỗi rõ ràng). */
+ "package.preload['posix.unistd'] = function() return {\n"
+ "  getpid = function() return sys.getpid() end,\n"
+ "  getppid = function() return sys.getppid() end,\n"
+ "  getcwd = function() return sys.realpath('.') end,\n"
+ "  sleep = function(n) sys.sleep(n or 0); return 0 end,\n"
+ "  access = function(p) return file.exists(p) and 0 or -1 end,\n"
+ "} end\n"
+ "package.preload['posix.sys.stat'] = function() return {\n"
+ "  stat = function(p) return sys.stat(p) end,\n"
+ "  lstat = function(p) return sys.stat(p) end,\n"   /* xấp xỉ: engine chưa expose lstat riêng */
+ "} end\n"
+ "package.preload['posix.time'] = function() return {\n"
+ "  time = function() return math.floor(sys.time()) end,\n"
+ "  gettimeofday = function() local t=sys.time() return {tv_sec=math.floor(t), tv_usec=math.floor((t%1)*1e6)} end,\n"
+ "} end\n"
+ "package.preload['posix.stdlib'] = function() return {\n"
+ "  realpath = function(p) return sys.realpath(p) end,\n"
+ "} end\n"
+ "package.preload['posix.syslog'] = function() return {\n"   /* ánh xạ sys.log; hằng LOG_* = 0 (adaptation) */
+ "  openlog = function() end, closelog = function() end,\n"
+ "  syslog = function(_, msg) sys.log(tostring(msg)) end,\n"
+ "  LOG_EMERG=0,LOG_ALERT=1,LOG_CRIT=2,LOG_ERR=3,LOG_WARNING=4,LOG_NOTICE=5,LOG_INFO=6,LOG_DEBUG=7,\n"
+ "} end\n"
+ /* posix hợp nhất: require 'posix' trả bảng gộp các submodule đã hỗ trợ */
+ "package.preload['posix'] = function()\n"
+ "  local p = {}\n"
+ "  for _,m in ipairs({'posix.unistd','posix.sys.stat','posix.time','posix.stdlib','posix.syslog'}) do\n"
+ "    for k,v in pairs(require(m)) do p[k]=v end\n"
+ "  end\n"
+ "  return p\n"
  "end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:

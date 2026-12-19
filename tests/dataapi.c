@@ -393,6 +393,15 @@ int main(void){
         "assert(base64.encode('Man')=='TWFu' and base64.decode('TWFu')=='Man','base64')\n"
         /* sys.zeversion non-nil (adaptation) */
         "assert(type(sys.zeversion())=='string','zeversion')\n"
+        /* require SANDBOXED + lfs + posix.* (luaposix) */
+        "assert(type(require)=='function' and type(package.preload)=='table','require/package')\n"
+        "local _lfs=require('lfs'); assert(type(_lfs.attributes)=='function','require lfs')\n"
+        "local u=require('posix.unistd'); assert(u.getpid()>0,'posix.unistd.getpid')\n"
+        "local st=require('posix.sys.stat'); assert(st.stat('.').type=='directory','posix stat .')\n"
+        "local tm=require('posix.time'); assert(tm.time()>0 and type(tm.gettimeofday().tv_sec)=='number','posix.time')\n"
+        "local P=require('posix'); assert(type(P.getpid)=='function' and type(P.stat)=='function','posix gộp')\n"
+        "assert(require('lfs')==_lfs,'require cache (loaded)')\n"
+        "assert(select(1,pcall(require,'posix.fcntl'))==false,'module không back được phải lỗi rõ ràng')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
