@@ -45,9 +45,13 @@
 - 🔄 E2 Codex review chéo mỗi commit (đang duy trì)
 - ⬜ E3 Rà soát hiệu năng/bộ nhớ tổng thể (tĩnh — Instruments cần thiết bị)
 
-## M hoãn minh bạch (REPLACEMENT COMPATIBILITY AUDIT 2026-12-19 — làm khi đủ điều kiện, KHÔNG stub giả)
-- ⬜ M-CV-WIDE: thêm hàm OpenCV rộng cho Lua (blur/resize/warp/hough…) — ĐK: (a) có opencv2.xcframework để test THẬT, (b) có script cụ thể cần. Hiện 0 script đóng gói dùng. Xem `docs/REPL-COMPAT-NATIVE.md §1`.
-- ✅ M-OCR-LANG: OCR đa ngôn ngữ — ĐÃ VÁ (Automation.swift dùng toàn bộ ngôn ngữ thiết bị, ưu tiên vi/en). Còn lại: đo độ chính xác trên thiết bị (`docs/BENCHMARK-PLAN.md`).
+## M (DEEP AUDIT V5 2026-12-19 — triển khai THẬT, test Linux)
+- ✅ M-CV-WIDE: 12 phép xử lý ảnh C THUẦN (resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map) — ĐÃ LÀM + test `tests/imgops.c` (ASan/UBSan sạch). Xem `docs/deep-audit/OPENCV-FULL-COVERAGE.md`.
+- ✅ M-CRYPTO: crypto.hmac (RFC2104) + crypto.random (Claude) + crypto.encrypt/decrypt/keygen AES-GCM CryptoKit (Codex, I&U) — ĐÃ LÀM.
+- ✅ M-OCR-DETAIL: screen.ocr_detail (bbox/confidence/language/orientation, Vision I&U) + OCR đa ngôn ngữ — ĐÃ LÀM.
+- ✅ M-ZIP-DEEP: test UTF-8 filename/CRC/archive hỏng/zip-slip/ngân sách sát biên — ĐÃ LÀM.
+- ⬜ M-CV-HOST: OpenCV nâng cao (SIFT/ORB/HoughCircles/homography/DNN) — ĐK: opencv2.xcframework để test THẬT + nhu cầu; KHÔNG stub giả. `docs/deep-audit/FUNCTIONAL-GAPS.md`.
+- ⬜ M-CRYPTO-HOST: AES-CBC/ECC-sign/PBKDF-to-Lua nếu cần — CryptoKit khả thi, đo trên thiết bị. `docs/deep-audit/CRYPTO-COMPATIBILITY.md`.
 
 ## Điều kiện DỪNG
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).

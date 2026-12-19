@@ -2,7 +2,14 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt 6 — FULL 1ferver/DYLIB/LUA/RESOURCE AUDIT, 2026-12-19)
+## Vị trí hiện tại (đợt 7 — DEEP FULL-STACK AUDIT V5, 2026-12-19)
+- Tiêu chí mới: xây hệ sinh thái Lua RỘNG NHẤT (không chỉ script đóng gói); **triển khai chức năng THẬT, không chỉ doc**.
+- **Claude triển khai** (test Linux, không cần host): 12 phép xử lý ảnh C THUẦN trong AutoBridge.c (resize/crop/flip/rotate/blur/gaussian_blur/median_blur/normalize/histogram/warp_affine/hough_lines/match_template_map) + crypto.hmac (RFC2104) + crypto.random. Test `tests/imgops.c` (ASan/UBSan sạch), wire bước 3h. cv.* 20→**33 hàm**.
+- **Codex triển khai**: crypto.encrypt/decrypt/keygen (AES-GCM CryptoKit, I&U) + screen.ocr_detail (bbox/confidence/language/orientation Vision, I&U) + ZIP deep tests (UTF-8/CRC/corrupt/budget) + vá bug off-main-thread/NUL-in-zip-name + 8 doc deep-audit.
+- **16 doc** `docs/deep-audit/` (15 yêu cầu + ZIP-COMPATIBILITY). Claude viết: MASTER-INVENTORY/DYLIB-DEPENDENCIES/LUA-RUNTIME-AUDIT/LUA-SDK-COVERAGE/MODULE-COMPATIBILITY/OPENCV-FULL-COVERAGE/FUNCTIONAL-GAPS/TEST-COVERAGE. Codex: BINARY/RESOURCE/CRYPTO/OCR/PERFORMANCE/BUILD-READINESS/FINAL-BLOCKERS/ZIP.
+- Merge `126a1db`; **12 nhóm regression PASS** + swiftparse 42 OK + ASan/UBSan sạch; Entitlements KHÔNG chạm. device-tested=0. M khả thi-test-được đã làm; còn M-host (OpenCV nâng cao/crypto cipher) chờ xcframework+thiết bị (`FUNCTIONAL-GAPS.md`).
+
+## Vị trí trước (đợt 6 — FULL 1ferver/DYLIB/LUA/RESOURCE AUDIT, 2026-12-19)
 - Kiểm toán toàn bộ cấu trúc binary/thư viện/Lua/resource bản gốc ↔ XtouchPR. 8 báo cáo: `docs/{1FERVER-INVENTORY,DYLIB-INVENTORY,LUA-MODULE-INVENTORY,RESOURCE-PARITY,DEPENDENCY-MATRIX,PACKAGE-CONTENT-MANIFEST,OPTIMIZATION-REPORT,MISSING-COMPONENTS}.md` + `OCR-MODEL-AUDIT.md` + `tests/check-app-bundle.sh`.
 - Số lượng: 568 file app gốc; 268 file 1ferver; 14 native lib arm64 (~57M); 113 module Lua; 128 file resource (web110/models5/tessdata1/bundles12); 23 input resource XtouchPR.
 - **M=0 mọi tầng** (native/lua/dependency/resource). Khoảng trống còn lại = OOS(remote-control/FFI/ML/migration) · W(HID/overlay/screen) · PP(tweak/inject/license) · REPL(Vision/CryptoKit/GCD/native cv-zip-posix) · REFUSED(license/FFI/RCE).

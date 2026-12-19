@@ -17,6 +17,8 @@
 
 > Đối chiếu nhãn: doc này & Codex (`REPL-COMPAT-IMAGE.md`) THỐNG NHẤT — "wider OpenCV = M (khả thi nhưng chưa làm)", khác với các REPL khác (posix process/socket = platform-limited iOS cấm; ev/lpeg/openssl-cipher = OOS).
 
+> **CẬP NHẬT DEEP AUDIT V5 (2026-12-19):** phần lớn "wider OpenCV" ĐÃ TRIỂN KHAI bằng **C thuần** (resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map — test Linux, không cần host). cv.* 20→33 hàm. Chỉ còn OpenCV nâng cao cần host (SIFT/homography/DNN) = M-host. Xem `docs/deep-audit/OPENCV-FULL-COVERAGE.md`.
+
 ## 2. zip.so → zip.* (engine C + ZIPFoundation host)
 | Hạng mục | Bản gốc | zip.* |
 |---|---|---|
