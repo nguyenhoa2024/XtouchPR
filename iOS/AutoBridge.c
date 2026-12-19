@@ -155,9 +155,10 @@ static int l_screen_color(lua_State *L){
 }
 /* get_color(x,y) -> số nguyên 0xRRGGBB (ghép dùng với namespace color). Toạ độ 0-based như screen.color. */
 static int l_screen_get_color(lua_State *L){
-    int x=(int)luaL_checkinteger(L,1), y=(int)luaL_checkinteger(L,2);
+    lua_Integer X=luaL_checkinteger(L,1), Y=luaL_checkinteger(L,2);   /* giữ 64-bit tới khi qua kiểm biên */
     if(!ensure_frame()) return luaL_error(L,"screen.get_color: chụp màn hình chưa khả dụng (cần quyền)");
-    if(x<0||y<0||x>=gFW||y>=gFH) return luaL_error(L,"screen.get_color: toạ độ ngoài màn hình");
+    if(X<0||Y<0||X>=gFW||Y>=gFH) return luaL_error(L,"screen.get_color: toạ độ ngoài màn hình");
+    int x=(int)X, y=(int)Y;
     int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
     lua_pushinteger(L,(lua_Integer)((r<<16)|(g<<8)|b)); return 1;
 }
