@@ -1,5 +1,6 @@
 import Foundation
 #if os(iOS)
+import Darwin
 import UIKit
 import AVFoundation
 import AudioToolbox
@@ -15,6 +16,13 @@ private func deviceStringValue(_ key: String) -> String? {
     switch key {
     case "name":            return d.name
     case "model":           return d.model
+    case "type":
+        var system = utsname()
+        guard uname(&system) == 0 else { return nil }
+        let model = withUnsafeBytes(of: system.machine) {
+            String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self)
+        }
+        return model.isEmpty ? nil : model
     case "system_version":  return d.systemVersion
     case "vendor_id":       return d.identifierForVendor?.uuidString
     case "orientation":
@@ -62,6 +70,8 @@ private func deviceNumberValue(_ key: String) -> Double? {
         let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
     case "brightness": return Double(UIScreen.main.brightness)
+    case "logical_w": return Double(UIScreen.main.bounds.size.width)
+    case "logical_h": return Double(UIScreen.main.bounds.size.height)
     case "screen_scale": return Double(UIScreen.main.scale)
     default: return nil
     }
@@ -165,6 +175,14 @@ private func deviceActionError(_ key: String, _ arg: Double) -> String? {
         } catch {
             return "không thể cấu hình camera: \(error.localizedDescription)"
         }
+    case "play_sound":
+        guard !AVAudioSession.sharedInstance().currentRoute.outputs.isEmpty else {
+            return "không có đầu ra âm thanh"
+        }
+        let hint = SystemSoundID(exactly: arg)
+        let sound = hint.flatMap { (1000...1999).contains($0) ? $0 : nil } ?? 1057
+        // API không trả trạng thái phát sau khi gửi yêu cầu.
+        AudioServicesPlaySystemSound(sound)
     case "vibrate":
         #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
         return "thiết bị không hỗ trợ rung"
