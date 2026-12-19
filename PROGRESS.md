@@ -2,7 +2,14 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt 4-5 — song song Claude×Codex)
+## Vị trí hiện tại (đợt 6 — FULL 1ferver/DYLIB/LUA/RESOURCE AUDIT, 2026-12-19)
+- Kiểm toán toàn bộ cấu trúc binary/thư viện/Lua/resource bản gốc ↔ XtouchPR. 8 báo cáo: `docs/{1FERVER-INVENTORY,DYLIB-INVENTORY,LUA-MODULE-INVENTORY,RESOURCE-PARITY,DEPENDENCY-MATRIX,PACKAGE-CONTENT-MANIFEST,OPTIMIZATION-REPORT,MISSING-COMPONENTS}.md` + `OCR-MODEL-AUDIT.md` + `tests/check-app-bundle.sh`.
+- Số lượng: 568 file app gốc; 268 file 1ferver; 14 native lib arm64 (~57M); 113 module Lua; 128 file resource (web110/models5/tessdata1/bundles12); 23 input resource XtouchPR.
+- **M=0 mọi tầng** (native/lua/dependency/resource). Khoảng trống còn lại = OOS(remote-control/FFI/ML/migration) · W(HID/overlay/screen) · PP(tweak/inject/license) · REPL(Vision/CryptoKit/GCD/native cv-zip-posix) · REFUSED(license/FFI/RCE).
+- Bug thật đã vá vòng này: 1 (Codex — parse host IPv6/cổng trong `XXTouchClient.swift`), Claude review. Engine C: 0 bug mới (hội tụ).
+- Merge `c5e4642`; regression 11 nhóm PASS + swiftparse 42 OK + ASan/UBSan sạch; Entitlements.plist KHÔNG chạm. device-tested=0.
+
+## Vị trí trước (đợt 4-5 — song song Claude×Codex)
 - Hạ tầng song song: worktree Codex `…/xtouchpr-codexB` (nhánh `codex/groupB`); Claude ở `build/moc-tipa`. Codex chạy qua `codex exec -C <wt> --sandbox workspace-write` (sandbox chặn git → Claude commit hộ + merge `--no-ff`).
 - **Trạng thái**: đã triển khai MỌI hàm có bằng chứng tên + khả thi không cần quyền. M còn lại (~77) phần lớn là ƯỚC LƯỢNG thiếu bằng chứng (B-EVID-1) hoặc chờ quyền (HID/chụp màn hình) / private.
 
