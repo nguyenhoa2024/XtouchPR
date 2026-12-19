@@ -1456,17 +1456,21 @@ static const char *PRELUDE =
  "function file.line_count(path) local l=_moc_meta(path) if not l then return nil end return #l end\n"
  "function file.get_line(path,n) local l=_moc_meta(path) if not l then return nil end return l[n] end\n"
  "function file.set_line(path,n,text) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end l[n]=tostring(text) return file.write(path,_moc_join(l,sp)) end\n"
- "function file.insert_line(path,n,text) local l,sp=_moc_meta(path)\n"
- "  if not l then if file.exists(path) then return nil,'không đọc được tệp' end l,sp={},{} end\n"  /* chỉ coi là rỗng khi tệp THỰC SỰ chưa tồn tại */
+ "function file.insert_line(path,n,text) local l,sp=_moc_meta(path) local created=false\n"
+ "  if not l then if file.exists(path) then return nil,'không đọc được tệp' end l,sp={},{} created=true end\n"  /* created: tệp THỰC SỰ chưa tồn tại (khác tệp rỗng sẵn) */
  "  if text==nil then text=n n=#l+1 end\n"
  "  if not _moc_isidx(n,#l+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
  "  local dnl=_moc_dnl(sp)\n"
  "  if n==#l+1 then\n"                                        /* chèn cuối */
- "    if #l>0 and sp[#l]=='' then sp[#l]=dnl l[#l+1]=tostring(text) sp[#l]=''\n"  /* trước đó chưa kết newline -> GIỮ không-newline-cuối */
+ "    if #l==0 then l[1]=tostring(text) sp[1]=(created and dnl or '')\n"          /* tệp mới -> kết newline; tệp rỗng sẵn -> giữ không-newline */
+ "    elseif sp[#l]=='' then sp[#l]=dnl l[#l+1]=tostring(text) sp[#l]=''\n"       /* dòng cuối cũ chưa kết newline -> GIỮ không-newline-cuối */
  "    else l[#l+1]=tostring(text) sp[#l]=dnl end\n"
  "  else table.insert(l,n,tostring(text)) table.insert(sp,n,dnl) end\n"
  "  return file.write(path,_moc_join(l,sp)) end\n"
- "function file.remove_line(path,n) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end table.remove(l,n) table.remove(sp,n) return file.write(path,_moc_join(l,sp)) end\n"
+ "function file.remove_line(path,n) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  local wasLast=(n==#l) local rsep=sp[n] table.remove(l,n) table.remove(sp,n)\n"
+ "  if wasLast and #l>0 then sp[#l]=rsep end\n"               /* dòng cuối cũ bị xóa -> dòng cuối mới kế thừa trạng thái kết-newline */
+ "  return file.write(path,_moc_join(l,sp)) end\n"
  "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
  "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"

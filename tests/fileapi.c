@@ -146,6 +146,17 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/one.txt','z'))\n"
         "assert(file.set_line(d..'/one.txt',1,''))\n"
         "assert(file.line_count(d..'/one.txt')==1 and file.get_line(d..'/one.txt',1)=='')\n"
+        /* xóa dòng cuối của tệp KHÔNG kết newline -> vẫn không kết newline */
+        "assert(file.write(d..'/rm.txt','a\\nb'))\n"
+        "assert(file.remove_line(d..'/rm.txt',2))\n"
+        "assert(file.read(d..'/rm.txt')=='a')\n"                 /* không thành 'a\\n' */
+        "assert(file.write(d..'/rm2.txt','a\\nb\\n'))\n"
+        "assert(file.remove_line(d..'/rm2.txt',2))\n"
+        "assert(file.read(d..'/rm2.txt')=='a\\n')\n"            /* tệp có newline cuối -> giữ newline cuối */
+        /* tệp RỖNG sẵn (0 byte) khác tệp MỚI: insert giữ không-newline */
+        "assert(file.write(d..'/empty.txt',''))\n"
+        "assert(file.insert_line(d..'/empty.txt','first'))\n"
+        "assert(file.read(d..'/empty.txt')=='first')\n"         /* tệp rỗng sẵn -> 'first' (không newline) */
         /* find đệ quy theo chuỗi con tên */
         "assert(file.write(d..'/sub/deep/found.log','x'))\n"
         "local fnd=file.find(d,'found')\n"
