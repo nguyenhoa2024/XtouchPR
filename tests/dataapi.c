@@ -227,6 +227,15 @@ int main(void){
         "assert(type(os.date('%Y'))=='string')\n"
         "assert(os.execute==nil and os.exit==nil and os.remove==nil and os.rename==nil)\n"
         "assert(os.getenv==nil and os.setlocale==nil and os.tmpname==nil)\n"
+        /* thread (hợp tác trên coroutine) + timer */
+        "local tco=thread.create(function(a) local b=thread.yield(a+1) return b*2 end)\n"
+        "local tk1,tv1=thread.resume(tco,10) assert(tk1 and tv1==11)\n"
+        "local tk2,tv2=thread.resume(tco,5) assert(tk2 and tv2==10)\n"
+        "assert(thread.status(tco)=='dead')\n"
+        "local sco,sok=thread.start(function() return 1 end) assert(sok==true and thread.status(sco)=='dead')\n"
+        "local tw=thread.wrap(function() thread.yield(9) end) assert(tw()==9)\n"
+        "assert(type(timer.tick())=='number')\n"
+        "local el=timer.elapsed(function() sys.msleep(0) end) assert(type(el)=='number' and el>=0)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

@@ -1536,7 +1536,15 @@ static const char *PRELUDE =
  "function file.ext(p) return (file.name(p):match('^.+%.([^.]+)$')) or '' end\n"     /* đuôi (yêu cầu có tên trước dấu chấm -> '.env' không có đuôi) */
  "function file.base(p) local n=file.name(p) local e=file.ext(p) if e=='' then return n end return n:sub(1,#n-#e-1) end\n"  /* tên không đuôi; giữ tên ẩn '.env' */
  /* loại: file/dir/link/nil (symlink -> 'link', kể cả link gãy) */
- "function file.type(path) if file.is_link(path) then return 'link' end if not file.exists(path) then return nil end if file.is_dir(path) then return 'dir' end return 'file' end\n";
+ "function file.type(path) if file.is_link(path) then return 'link' end if not file.exists(path) then return nil end if file.is_dir(path) then return 'dir' end return 'file' end\n"
+ /* thread: mô hình HỢP TÁC trên coroutine (engine chạy TUẦN TỰ 1 lua_State — KHÔNG phải thread OS tiền trưng).
+    Cung cấp tên 'thread.*' tiện dụng; bản chất là coroutine. */
+ "thread = {create=coroutine.create, resume=coroutine.resume, yield=coroutine.yield,\n"
+ "  status=coroutine.status, wrap=coroutine.wrap, running=coroutine.running, isyieldable=coroutine.isyieldable}\n"
+ "function thread.start(fn,...) local co=coroutine.create(fn) local ok,e=coroutine.resume(co,...) return co,ok,e end\n"
+ /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) */
+ "timer = {tick=sys.tick, sleep=sys.msleep}\n"
+ "function timer.elapsed(fn,...) local t0=sys.tick() fn(...) return sys.tick()-t0 end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
