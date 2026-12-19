@@ -24,7 +24,7 @@
 - B1 Platform/Private audit · đính chính mẫu số parity + đổi tên XtouchPR 44783ae · #8 PRODUCT_NAME an toàn
 
 ## Parity hiện tại (mẫu số gốc ≥269)
-- Phủ **~42% (112/269)** · I&T 57 · I&U 46 · W 9 · MISSING khả thi ~127 · Platform/Private ~30 · **device-tested 0**.
+- Phủ **~43% (115/269)** · I- Phủ **~42% (112/269)** · I&T 57 · I&U 46 · W 9 · MISSING khả thi ~127 · Platform/Private ~30 · **device-tested 0**.T 58 · I- Phủ **~42% (112/269)** · I&T 57 · I&U 46 · W 9 · MISSING khả thi ~127 · Platform/Private ~30 · **device-tested 0**.U 48 · W 9 · MISSING khả thi ~124 · Platform/Private ~30 · **device-tested 0**.
 
 ## Quy ước
 - Mỗi module: implement → `bash tests/run-automation.sh` → commit → `tools/codex-watch.sh once` → vá tới 0 finding → cập nhật API-PARITY-MATRIX.md + review doc + PROGRESS/TASK_QUEUE.

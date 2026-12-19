@@ -18,8 +18,8 @@
 - ⬜ A6 json variants (encode pretty / null handling) nếu khớp gốc
 - ⬜ A7 screen host metrics (scale_factor/logical/rotate_xy) — cần host hook (I&U)
 - ⬜ A8 image variants (png/load_data/new_text_image/width/height) — cần host decode/encode (I&U)
-- ⬜ A9 device host đọc thêm (những cái công khai còn thiếu) (I&U)
-- ⬜ A10 app host công khai còn thiếu (bundle_path/data_path/is_front…) — phần công khai (I&U)
+- ✅ A9 device reads+actions (brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle) — C 09cc969/ff5f9d1 + host Swift [Codex] (I&U)
+- ✅ A10 app used_memory/is_front + bundle_path/data_path (C f51fa67 + host Swift) [Claude+Codex] (I&U)
 - ⬜ A11 dialog variants (I&U)
 - ✅ A12 plist encode/decode/read/write (XML subset + <data>/<date>) — 17615e5 [Claude] (PARTIAL: không encode data/date, không binary plist)
 - ⬜ A13 touch/key phần state không cần HID (nếu có) — phần lớn chờ quyền
@@ -36,8 +36,8 @@
 - ✅ D1 AppIcon chính thức (tự thiết kế PIL, 18 slot, Assets.xcassets) — 96bc0d9, merge 2dfd932 [Codex]
 - ✅ D2 HTTPS Web Control (NWProtocolTLS + SecPKCS12Import, fail-closed, UI toggle) — merge f1c0034→ [Codex] (cert chủ dự án cấp; xem BLOCKERS B-TLS-1)
 - ✅ D3 Tương thích iOS 15 (deployment 16→15, iOS/Compat.swift, 11 call-site + fix MocWidget) — merge f1c0034, d6211fd [Codex+Claude]
-- ⬜ D4 Rà soát toàn bộ UI/UX
-- ⬜ D5 Rà soát Engine / Widget / Scheduler
+- ✅ D4 Rà soát UI/UX (11 tệp: a11y/tách vùng chạm/empty-state/UTF-8 diff) merge 9c81315 [Codex]
+- ✅ D5 Rà soát Scheduler/Widget (14 lỗi) merge 3eed2ed [Codex]
 - ⬜ D6 Build configuration (đã đổi PRODUCT_NAME; rà soát còn lại)
 
 ## E. Kiểm thử & tối ưu
