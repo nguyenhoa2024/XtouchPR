@@ -47,7 +47,7 @@
 - ❌ KHÔNG coi `swiftparse` = compile/link thành công.
 - ❌ KHÔNG coi reference-C trong hoststub = OpenCV native.
 - ❌ KHÔNG có hạng mục nào "production-ready" khi device-tested = 0.
-- Mẫu số API: **117 hàm có bằng chứng call-site** (sàn chắc chắn); "269" là **số tệp `.lua`**, không phải số hàm — hàm native-only (chỉ thấy qua `strings`) liệt kê ở `API-INVENTORY-269.md §3`, **không bịa tên** để đủ số.
+- Mẫu số API (ĐÃ KIỂM TOÁN LẠI — xem `docs/PARITY-AUDIT.md`): **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). "**269" là SAI** (không phải số API, cũng không phải số tệp — tệp `.lua` thật = **141**). Không bịa tên để phóng đại mẫu số. **Không tuyên bố 100%.**
 
 ## 6. Ràng buộc đã tuân thủ suốt
 LOCAL-only (không push/PR/Actions/TIPA) · không sửa `Entitlements.plist` · không đổi License Server (`server.py`/`admin.html`/`MOC_ADMIN` giữ nguyên) · không bẻ license/Frida/đọc-ghi bộ nhớ app khác · không `http.lua`/`alien` · không copy khóa/chứng chỉ gốc · giữ định danh nội bộ cần migration (scheme `Moc`, queue `vn.moc.automation`, App Group).

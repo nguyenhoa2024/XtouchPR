@@ -1,5 +1,7 @@
 # XtouchPR — Final Technical Submission (EN)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > **Written for: Apple (App Review / Developer Technical Support).** Drafted for the project owner to review, complete (name, Team ID, contact) and send. **No entitlement is assumed to be granted.** Device testing has not been performed (development is on Linux without macOS/Xcode). Companion detail files: `01`–`11` in this folder.
 
 ## 1. Identity

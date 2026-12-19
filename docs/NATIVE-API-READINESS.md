@@ -1,5 +1,7 @@
 # NATIVE-API-READINESS — XtouchPR (trạng thái sẵn sàng theo module)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Ngày 2026-12-19. Từ vựng trạng thái (mục IX chỉ thị):
 > **READY** (đã test môi trường mục tiêu = iOS thật) · **SOURCE READY** (impl thật, chưa test iOS) ·
 > **BUILD READY** (đã xác minh compile/link) · **WAITING AUTHORIZATION** · **IMPLEMENTATION MISSING** ·

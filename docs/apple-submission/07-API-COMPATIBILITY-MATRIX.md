@@ -1,5 +1,7 @@
 # 07 — API Compatibility Matrix / Ma trận tương thích API
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Đây là bản tóm tắt cho hồ sơ. **Nguồn gốc đầy đủ & cập nhật:** `docs/API-PARITY-MATRIX.md` và `docs/API-EVIDENCE.md` (đối soát từng hàm bằng bằng chứng tĩnh: grep 141 tệp `.lua` app gốc + `strings libxxtouch.so`). Mẫu số cố định = danh sách API bản gốc (sàn ≥269).
 
 ## Tổng hợp (tại 2026-12-19, đợt 6 + OpenCV đang tích hợp)

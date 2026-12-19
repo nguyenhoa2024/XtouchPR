@@ -1,5 +1,7 @@
 # API-PARITY-MATRIX — XtouchPR ⇄ XXTouch gốc (mẫu số cố định)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Ngày 2026-12-19. **MẪU SỐ = danh sách API bản gốc (sàn ≥269)**, KHÔNG dùng số API của XtouchPR làm mẫu số.
 > Bằng chứng tên hàm gốc: `docs/MISSING-FEATURES.md` + `1ferver/` + `docs/FEATURE-PARITY-AUDIT.md §B`.
 > Con số là **SÀN/ƯỚC LƯỢNG** — một số tên native không đủ bằng chứng liệt kê từng hàm; ghi rõ khi vậy.

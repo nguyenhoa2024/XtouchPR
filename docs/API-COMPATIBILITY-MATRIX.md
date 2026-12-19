@@ -1,5 +1,7 @@
 # API-COMPATIBILITY-MATRIX — Moc engine ⇄ XXTouch
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Bảng tham số/kiểu trả về/xử lý lỗi của từng API engine Moc, kèm mức tương thích với bản gốc.
 > Quy ước tương thích: **TÊN KHỚP** = cùng namespace.tên với gốc · **≈** = ý nghĩa tương đương, tên khác ·
 > **MOC** = Moc thêm, không có trong gốc. Hành vi/chữ ký so với gốc: phần lớn **chưa xác minh** (gốc là

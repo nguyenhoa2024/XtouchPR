@@ -2525,6 +2525,8 @@ static const char *PRELUDE =
  "base64.decode = utils.base64_decode\n"
  /* sys.zeversion — chuỗi phiên bản (adaptation = sys.xtversion; chữ ký gốc chưa đủ bằng chứng) */
  "if not sys.zeversion then sys.zeversion = sys.xtversion end\n"
+ /* screen.ocr_text — tên gốc tham chiếu (= screen.ocr, OCR vùng/toàn màn hình; cần quyền chụp màn hình) */
+ "if screen and screen.ocr and not screen.ocr_text then screen.ocr_text = screen.ocr end\n"
  /* lfs (LuaFileSystem) tối giản — ánh xạ file.* + sys.stat theo API CÔNG KHAI của lfs (không đoán) */
  "lfs = lfs or {}\n"
  "function lfs.mkdir(p) if file.mkdir(p) then return true end return nil,'mkdir failed' end\n"

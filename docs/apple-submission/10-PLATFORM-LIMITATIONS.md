@@ -1,5 +1,7 @@
 # 10 — Platform Limitations & Untested Items / Giới hạn nền tảng & hạng mục chưa kiểm thử
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 ## A. Giới hạn môi trường build hiện tại
 - Môi trường phát triển là **Linux, không có macOS/Xcode** → **không build được Mach-O/iOS**, **không chạy thiết bị**. Mọi test là logic (C+Lua) + `swiftc -parse`.
 - **Không cài được `libopencv-dev`** (không quyền sudo) → không biên dịch bridge OpenCV trên Linux; dùng `opencv-python` chỉ làm oracle ngữ nghĩa.

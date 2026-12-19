@@ -1,5 +1,7 @@
 # LUA-API-AUDIT — XtouchPR (kiểm toán từng namespace)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Nguồn: `iOS/AutoBridge.c` (bảng `luaL_Reg` + PRELUDE), engine `moc_auto_run`. Ngày 2026-12-19.
 > Trạng thái dùng từ vựng mục IX: **SOURCE READY** (impl thật, logic đã test Linux, chưa test iOS) ·
 > **HOST-HOOK SOURCE READY** (impl thật qua framework iOS, chỉ test marshaling) · **WAITING AUTHORIZATION**

@@ -1,5 +1,7 @@
 # FEATURE-PARITY-AUDIT — Moc ⇄ TIPA gốc (XXTExplorer/MKTouch 1.3.8)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Chỉ đọc, không sửa code. Tham chiếu: `app.mktouch.ios_1.3.8-20260603230603.tipa`
 > (= XXTExplorer đổi tên; xem `report.md`). Bằng chứng: `1ferver/` + Info.plist + tài nguyên bundle;
 > source Moc `iOS/*`. Số nào không đủ bằng chứng ghi **CHƯA XÁC ĐỊNH**, không bịa tỷ lệ.

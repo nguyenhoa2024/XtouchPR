@@ -1,5 +1,7 @@
 # XtouchPR — Hồ sơ kỹ thuật tổng hợp gửi Apple (VI — để chủ dự án kiểm tra)
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Bản tiếng Việt của `APPLE-FINAL-SUBMISSION.md`. **Không giả định Apple sẽ cấp quyền.** Chưa test thiết bị (môi trường Linux, không macOS/Xcode). File chi tiết: `01`–`11` cùng thư mục. Chủ dự án điền tên, Team ID, liên hệ và chịu trách nhiệm nội dung gửi.
 
 ## 1. Định danh
