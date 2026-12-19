@@ -2,9 +2,17 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt 3 — song song Claude×Codex)
-- Hạ tầng song song: worktree Codex `…/xtouchpr-codexB` (nhánh `codex/groupB`); Claude ở `build/moc-tipa`. Codex chạy qua `codex exec --cd <wt> -s workspace-write` (sandbox chặn git → Claude commit hộ + merge `--no-ff`).
-- Kế tiếp: Codex → app host công khai (used_memory/is_front…) + Dialog/Clipboard biến thể + D4 UI/UX + D6 build config. Claude → screen host metrics, image variants (cần host decode), json biến thể, OCR (Vision host), tối ưu engine.
+## Vị trí hiện tại (đợt 4-5 — song song Claude×Codex)
+- Hạ tầng song song: worktree Codex `…/xtouchpr-codexB` (nhánh `codex/groupB`); Claude ở `build/moc-tipa`. Codex chạy qua `codex exec -C <wt> --sandbox workspace-write` (sandbox chặn git → Claude commit hộ + merge `--no-ff`).
+- **Trạng thái**: đã triển khai MỌI hàm có bằng chứng tên + khả thi không cần quyền. M còn lại (~77) phần lớn là ƯỚC LƯỢNG thiếu bằng chứng (B-EVID-1) hoặc chờ quyền (HID/chụp màn hình) / private.
+
+## Đã hoàn tất (test + review chéo)  — đợt 4-5
+- file.exist/save/relative + sys.clear_dir + json.load/dump/null [Claude]
+- image set_pixel/copy/merge + load_data/png (C contract) + new_text_image (C contract) [Claude]
+- dialog ok/yesno/choose/number (helper thuần Lua) + device.volume (C contract) [Claude]
+- clipboard url/image (C contract) [Claude]
+- Host Swift (Codex, review+merge): device.type/logical/play_sound/volume + app.localized_name/language; ImageCodec decode_data/encode_png/render_text; Clipboard url/image (UIPasteboard)
+- Phân loại lại trung thực: touch(13)+key(8) M→W (HID). Docs: parity đợt 4/5, APPLE-ENTITLEMENTS 11b-15, BLOCKERS B-EVID-1.
 
 ## Đã hoàn tất (test + Codex review)  — đợt 3
 - A4b thread (coroutine hợp tác) + timer — f8139e9 [Claude]
@@ -24,7 +32,7 @@
 - B1 Platform/Private audit · đính chính mẫu số parity + đổi tên XtouchPR 44783ae · #8 PRODUCT_NAME an toàn
 
 ## Parity hiện tại (mẫu số gốc ≥269)
-- Phủ **~43% (115/269)** · I&T 58 · I&U 48 · W 9 · MISSING khả thi ~124 · Platform/Private ~30 · **device-tested 0**.
+- Phủ **~59% (~160/269)** · I&T ~72 · I&U ~65 · W ~23 (gồm touch/key HID) · MISSING ~77 (phần lớn ước lượng, B-EVID-1) · Platform/Private ~30 · **device-tested 0**.
 
 ## Quy ước
 - Mỗi module: implement → `bash tests/run-automation.sh` → commit → `tools/codex-watch.sh once` → vá tới 0 finding → cập nhật API-PARITY-MATRIX.md + review doc + PROGRESS/TASK_QUEUE.
