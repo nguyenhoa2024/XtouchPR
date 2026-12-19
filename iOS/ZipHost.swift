@@ -1,0 +1,166 @@
+// ZipHost.swift — host THẬT cho zip.* của engine (hợp đồng C trong AutoBridge.c).
+// Nhánh canImport(ZIPFoundation): dùng ZIPFoundation (deflate) — chỉ biên dịch khi có package (macOS+Xcode).
+// Nhánh #else: stub trả lỗi để engine luôn link; KHÔNG giả PASS.
+// LƯU Ý: toàn bộ logic AN TOÀN (chống zip-slip, ngân sách, ghi file khi extract) nằm Ở ENGINE C.
+//        Host CHỈ là codec/container. SOURCE IMPLEMENTED — NATIVE BUILD PENDING (chưa compile trên Linux).
+//
+// Hợp đồng (mọi hàm trả 0 = OK, != 0 = lỗi):
+//   moc_host_zip_open(path, flags, &handle)        flags bitmask: CREATE=1 EXCL=2 TRUNCATE=4 RDONLY=8
+//   moc_host_zip_count(h, &n)
+//   moc_host_zip_entry_name(h, idx, out, cap)      idx 0-based
+//   moc_host_zip_entry_size(h, idx, &size)
+//   moc_host_zip_read(h, idx, &buf, &len)          buf = malloc (engine free())
+//   moc_host_zip_add(h, name, data, len)
+//   moc_host_zip_close(h, discard)
+
+import Foundation
+
+private let MOC_ZIP_CREATE: Int32   = 1
+private let MOC_ZIP_EXCL: Int32     = 2
+private let MOC_ZIP_TRUNCATE: Int32 = 4
+private let MOC_ZIP_RDONLY: Int32   = 8
+
+#if canImport(ZIPFoundation)
+import ZIPFoundation
+
+private final class ZipBox {
+    let archive: Archive
+    var entries: [Entry]
+    init(archive: Archive) { self.archive = archive; self.entries = Array(archive) }
+    func refresh() { entries = Array(archive) }
+}
+
+// Cấp phát buffer bằng malloc để engine free() đúng hợp đồng C.
+private func cmalloc(_ bytes: [UInt8]) -> UnsafeMutablePointer<UInt8>? {
+    let n = bytes.count
+    guard let p = malloc(n == 0 ? 1 : n)?.assumingMemoryBound(to: UInt8.self) else { return nil }
+    bytes.withUnsafeBytes { raw in
+        if n > 0 { p.update(from: raw.bindMemory(to: UInt8.self).baseAddress!, count: n) }
+    }
+    return p
+}
+
+@_cdecl("moc_host_zip_open")
+public func moc_host_zip_open(_ path: UnsafePointer<CChar>?, _ flags: Int32,
+                              _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> Int32 {
+    guard let path = path, let out = out else { return 1 }
+    let url = URL(fileURLWithPath: String(cString: path))
+    let create = (flags & MOC_ZIP_CREATE) != 0
+    let mode: Archive.AccessMode = create ? .create : .read
+    if create && (flags & MOC_ZIP_EXCL) != 0 && FileManager.default.fileExists(atPath: url.path) {
+        return 1   // EXCL: đã tồn tại
+    }
+    if create && (flags & MOC_ZIP_TRUNCATE) != 0 {
+        try? FileManager.default.removeItem(at: url)
+    }
+    guard let archive = Archive(url: url, accessMode: mode) else { return 1 }
+    let box = ZipBox(archive: archive)
+    out.pointee = Unmanaged.passRetained(box).toOpaque()
+    return 0
+}
+
+@_cdecl("moc_host_zip_count")
+public func moc_host_zip_count(_ h: UnsafeMutableRawPointer?, _ out: UnsafeMutablePointer<Int32>?) -> Int32 {
+    guard let h = h, let out = out else { return 1 }
+    let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
+    box.refresh()
+    out.pointee = Int32(box.entries.count)
+    return 0
+}
+
+@_cdecl("moc_host_zip_entry_name")
+public func moc_host_zip_entry_name(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                                    _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
+    guard let h = h, let out = out else { return 1 }
+    let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
+    guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
+    let name = box.entries[Int(idx)].path
+    let bytes = Array(name.utf8)
+    guard bytes.count + 1 <= cap else { return 1 }
+    bytes.withUnsafeBufferPointer { b in
+        for i in 0..<bytes.count { out[i] = CChar(bitPattern: b[i]) }
+    }
+    out[bytes.count] = 0
+    return 0
+}
+
+@_cdecl("moc_host_zip_entry_size")
+public func moc_host_zip_entry_size(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                                    _ out: UnsafeMutablePointer<Int>?) -> Int32 {
+    guard let h = h, let out = out else { return 1 }
+    let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
+    guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
+    out.pointee = Int(box.entries[Int(idx)].uncompressedSize)
+    return 0
+}
+
+@_cdecl("moc_host_zip_read")
+public func moc_host_zip_read(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                              _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+                              _ outlen: UnsafeMutablePointer<Int>?) -> Int32 {
+    guard let h = h, let out = out, let outlen = outlen else { return 1 }
+    let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
+    guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
+    var acc = [UInt8]()
+    acc.reserveCapacity(Int(box.entries[Int(idx)].uncompressedSize))
+    do {
+        _ = try box.archive.extract(box.entries[Int(idx)]) { chunk in acc.append(contentsOf: chunk) }
+    } catch { return 1 }
+    guard let p = cmalloc(acc) else { return 1 }
+    out.pointee = p
+    outlen.pointee = acc.count
+    return 0
+}
+
+@_cdecl("moc_host_zip_add")
+public func moc_host_zip_add(_ h: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?,
+                             _ data: UnsafePointer<UInt8>?, _ len: Int) -> Int32 {
+    guard let h = h, let name = name else { return 1 }
+    let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
+    let path = String(cString: name)
+    let bytes = Data(bytes: data ?? UnsafePointer(bitPattern: 1)!, count: max(len, 0))
+    do {
+        try box.archive.addEntry(with: path, type: .file,
+                                 uncompressedSize: Int64(max(len, 0)),
+                                 provider: { (position: Int64, size: Int) -> Data in
+            let start = Int(position)
+            let end = min(start + size, bytes.count)
+            return start < end ? bytes.subdata(in: start..<end) : Data()
+        })
+        box.refresh()
+    } catch { return 1 }
+    return 0
+}
+
+@_cdecl("moc_host_zip_close")
+public func moc_host_zip_close(_ h: UnsafeMutableRawPointer?, _ discard: Int32) -> Int32 {
+    guard let h = h else { return 1 }
+    // ZIPFoundation ghi dần khi addEntry; release để giải phóng (discard chỉ mang tính tương thích hợp đồng).
+    Unmanaged<ZipBox>.fromOpaque(h).release()
+    return 0
+}
+
+#else   // ===== Không có ZIPFoundation (ví dụ môi trường Linux/swiftparse) — stub trả lỗi =====
+
+@_cdecl("moc_host_zip_open")
+public func moc_host_zip_open(_ path: UnsafePointer<CChar>?, _ flags: Int32,
+                              _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_count")
+public func moc_host_zip_count(_ h: UnsafeMutableRawPointer?, _ out: UnsafeMutablePointer<Int32>?) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_entry_name")
+public func moc_host_zip_entry_name(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                                    _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_entry_size")
+public func moc_host_zip_entry_size(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                                    _ out: UnsafeMutablePointer<Int>?) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_read")
+public func moc_host_zip_read(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
+                              _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+                              _ outlen: UnsafeMutablePointer<Int>?) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_add")
+public func moc_host_zip_add(_ h: UnsafeMutableRawPointer?, _ name: UnsafePointer<CChar>?,
+                             _ data: UnsafePointer<UInt8>?, _ len: Int) -> Int32 { return 1 }
+@_cdecl("moc_host_zip_close")
+public func moc_host_zip_close(_ h: UnsafeMutableRawPointer?, _ discard: Int32) -> Int32 { return 1 }
+
+#endif

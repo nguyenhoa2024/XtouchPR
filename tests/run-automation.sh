@@ -73,6 +73,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/cvapi.c iOS/AutoBridge.c tests/hoststub.c "$
 "$dir/cvapi" | tail -1 | grep -q "CVAPI OK"
 echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_template/min_max_loc/rectangle/set_to/put_text"
 
+# 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
+cc -std=c11 -O1 -I Lua -I iOS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
+"$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
+echo "PASS: zip open/add/add_file/count/name/size/read/extract + CHẶN zip-slip + đóng an toàn"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

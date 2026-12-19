@@ -152,6 +152,24 @@ extern int  moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
                                       const char *mode, const char *method,
                                       int **out, int *out_count);
 
+/* ---------- zip host contract (iOS: Swift ZIPFoundation; test: STORE ref) ----------
+ * Host CHỈ làm codec/container; toàn bộ logic AN TOÀN (chống zip-slip, ngân sách,
+ * ghi file khi extract) nằm trong engine C bên dưới → kiểm thử được trên Linux.
+ * Mọi hàm trả 0 = OK, !=0 = lỗi. flags: bitmask MOC_ZIP_* .                        */
+#define MOC_ZIP_CREATE   1
+#define MOC_ZIP_EXCL     2
+#define MOC_ZIP_TRUNCATE 4
+#define MOC_ZIP_RDONLY   8
+extern int  moc_host_zip_open(const char *path, int flags, void **out_handle);
+extern int  moc_host_zip_count(void *h, int *out_count);
+extern int  moc_host_zip_entry_name(void *h, int idx /*0-based*/, char *out, size_t cap);
+extern int  moc_host_zip_entry_size(void *h, int idx, long *out_size);
+/* read: *out = buffer host-malloc (ENGINE free()); *outlen = số byte giải nén. */
+extern int  moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen);
+extern int  moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len);
+/* close: discard!=0 = huỷ thay đổi (không ghi); giải phóng handle. */
+extern int  moc_host_zip_close(void *h, int discard);
+
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
@@ -2597,6 +2615,168 @@ static const char *PRELUDE =
  "  return p\n"
  "end\n";
 
+/* ===================== zip.* (object-model; host = codec ZIPFoundation/STORE ref) =====================
+ * An toàn nằm Ở ENGINE (test được trên Linux): chống zip-slip, ngân sách chống zip-bomb, ghi file.
+ * Host chỉ mở/đếm/đọc tên-kích thước/đọc byte/thêm/đóng. */
+#define ZIP_MT "moc.zip"
+#define ZIP_MAX_ENTRY_BYTES  (64u*1024u*1024u)    /* 64 MiB / entry  */
+#define ZIP_MAX_TOTAL_BYTES  (256ull*1024*1024)   /* 256 MiB tổng khi extract */
+#define ZIP_MAX_ENTRIES      20000
+
+typedef struct { void *h; int closed; } Zip;
+
+static Zip *check_zip(lua_State *L, int idx){
+    Zip *z = (Zip*)luaL_checkudata(L, idx, ZIP_MT);
+    if(z->closed || !z->h) luaL_error(L, "zip: archive đã đóng");
+    return z;
+}
+/* Ghép tên entry vào destdir một cách AN TOÀN. Trả 0 nếu an toàn (ghi vào out), -1 nếu nguy hiểm.
+ * Từ chối: rỗng, tuyệt đối ('/'), có '\\', hoặc BẤT KỲ thành phần '..' (chống zip-slip). */
+static int zip_safe_join(const char *dest, const char *name, char *out, size_t cap){
+    if(!name || !*name) return -1;
+    if(name[0]=='/') return -1;
+    if(strchr(name,'\\')) return -1;
+    const char *p = name;
+    while(*p){
+        const char *slash = strchr(p,'/');
+        size_t seg = slash ? (size_t)(slash-p) : strlen(p);
+        if(seg==2 && p[0]=='.' && p[1]=='.') return -1;   /* '..' */
+        p = slash ? slash+1 : p+seg;
+    }
+    int n = snprintf(out, cap, "%s/%s", dest, name);
+    if(n < 0 || (size_t)n >= cap) return -1;
+    return 0;
+}
+/* Tạo thư mục cha cho fullpath (phần trước '/' cuối). Trả 0 OK / -1 lỗi. */
+static int zip_mkparents(const char *fullpath){
+    size_t n = strlen(fullpath);
+    char tmp[4200];
+    if(n==0 || n>=sizeof tmp) return -1;
+    memcpy(tmp, fullpath, n+1);
+    char *last = strrchr(tmp,'/');
+    if(!last) return 0;
+    *last = 0;
+    for(char *s = tmp+1; *s; s++){
+        if(*s=='/'){ *s=0; if(mkdir_one(tmp)!=0 && errno!=EEXIST) return -1; *s='/'; }
+    }
+    if(tmp[0] && mkdir_one(tmp)!=0 && errno!=EEXIST) return -1;
+    return 0;
+}
+static int l_zip_open(lua_State *L){
+    const char *path = luaL_checkstring(L,1);
+    int flags = (int)luaL_optinteger(L,2, MOC_ZIP_RDONLY);
+    /* P2a: tạo userdata TRƯỚC khi gọi host → __gc sở hữu handle nếu Lua OOM longjmp */
+    Zip *z = (Zip*)lua_newuserdatauv(L, sizeof(Zip), 0);
+    z->h = NULL; z->closed = 0;
+    luaL_setmetatable(L, ZIP_MT);
+    void *h = NULL;
+    if(moc_host_zip_open(path, flags, &h) || !h){
+        lua_pushnil(L); lua_pushfstring(L, "zip.open: không mở được '%s'", path); return 2;
+    }
+    z->h = h;
+    return 1;
+}
+static int l_zip_count(lua_State *L){
+    Zip *z = check_zip(L,1); int n=0;
+    if(moc_host_zip_count(z->h,&n)) return luaL_error(L,"zip:count thất bại");
+    lua_pushinteger(L,n); return 1;
+}
+static int zip_idx0(lua_State *L, Zip *z, int argidx){   /* 1-based Lua → 0-based + kiểm phạm vi */
+    lua_Integer i = luaL_checkinteger(L,argidx);
+    int n=0; if(moc_host_zip_count(z->h,&n)) luaL_error(L,"zip: truy vấn số entry thất bại");
+    if(i<1 || i>n) luaL_error(L,"zip: chỉ số %d ngoài phạm vi [1,%d]", (int)i, n);
+    return (int)(i-1);
+}
+static int l_zip_name(lua_State *L){
+    Zip *z = check_zip(L,1); int idx = zip_idx0(L,z,2);
+    char nm[1025];
+    if(moc_host_zip_entry_name(z->h,idx,nm,sizeof nm)) return luaL_error(L,"zip:name thất bại");
+    lua_pushstring(L,nm); return 1;
+}
+static int l_zip_size(lua_State *L){
+    Zip *z = check_zip(L,1); int idx = zip_idx0(L,z,2);
+    long sz=0; if(moc_host_zip_entry_size(z->h,idx,&sz)) return luaL_error(L,"zip:size thất bại");
+    lua_pushinteger(L,(lua_Integer)sz); return 1;
+}
+static int l_zip_read(lua_State *L){
+    Zip *z = check_zip(L,1); int idx = zip_idx0(L,z,2);
+    long sz=0; if(moc_host_zip_entry_size(z->h,idx,&sz)) return luaL_error(L,"zip:read thất bại");
+    if(sz<0 || (size_t)sz>ZIP_MAX_ENTRY_BYTES) return luaL_error(L,"zip:read entry quá lớn (chống zip-bomb)");
+    unsigned char *buf=NULL; size_t len=0;
+    if(moc_host_zip_read(z->h,idx,&buf,&len) || (!buf && len)){ if(buf) free(buf); return luaL_error(L,"zip:read giải nén thất bại"); }
+    if(len>ZIP_MAX_ENTRY_BYTES){ free(buf); return luaL_error(L,"zip:read entry quá lớn"); }
+    lua_pushlstring(L, buf?(const char*)buf:"", len);   /* copy vào Lua */
+    free(buf);
+    return 1;
+}
+static int l_zip_add(lua_State *L){
+    Zip *z = check_zip(L,1);
+    const char *name = luaL_checkstring(L,2);
+    size_t len=0; const char *data = luaL_checklstring(L,3,&len);
+    if(!*name || name[0]=='/' || strchr(name,'\\')) return luaL_error(L,"zip:add tên entry không hợp lệ");
+    if(len>ZIP_MAX_ENTRY_BYTES) return luaL_error(L,"zip:add dữ liệu quá lớn");
+    if(moc_host_zip_add(z->h,name,(const unsigned char*)data,len)) return luaL_error(L,"zip:add thất bại");
+    lua_pushboolean(L,1); return 1;
+}
+static int l_zip_add_file(lua_State *L){
+    Zip *z = check_zip(L,1);
+    const char *name = luaL_checkstring(L,2);
+    const char *src  = luaL_checkstring(L,3);
+    if(!*name || name[0]=='/' || strchr(name,'\\')) return luaL_error(L,"zip:add_file tên không hợp lệ");
+    FILE *f = fopen(src,"rb"); if(!f) return luaL_error(L,"zip:add_file mở nguồn thất bại: %s", strerror(errno));
+    if(fseek(f,0,SEEK_END)!=0){ fclose(f); return luaL_error(L,"zip:add_file seek thất bại"); }
+    long sz = ftell(f);
+    if(sz<0 || (size_t)sz>ZIP_MAX_ENTRY_BYTES){ fclose(f); return luaL_error(L,"zip:add_file file quá lớn"); }
+    rewind(f);
+    unsigned char *buf = (unsigned char*)malloc(sz?(size_t)sz:1);
+    if(!buf){ fclose(f); return luaL_error(L,"zip:add_file hết bộ nhớ"); }
+    size_t rd = fread(buf,1,(size_t)sz,f); fclose(f);
+    if(rd!=(size_t)sz){ free(buf); return luaL_error(L,"zip:add_file đọc thất bại"); }
+    int rc = moc_host_zip_add(z->h,name,buf,(size_t)sz); free(buf);
+    if(rc) return luaL_error(L,"zip:add_file thất bại");
+    lua_pushboolean(L,1); return 1;
+}
+/* zip:extract(destdir) → số file đã giải nén. Chống zip-slip + ngân sách tổng + số entry. */
+static int l_zip_extract(lua_State *L){
+    Zip *z = check_zip(L,1);
+    const char *dest = luaL_checkstring(L,2);
+    int n=0; if(moc_host_zip_count(z->h,&n)) return luaL_error(L,"zip:extract thất bại");
+    if(n>ZIP_MAX_ENTRIES) return luaL_error(L,"zip:extract quá nhiều entry (chống zip-bomb)");
+    unsigned long long total=0; int count=0;
+    char nm[1025], full[4200];
+    for(int i=0;i<n;i++){
+        if(moc_host_zip_entry_name(z->h,i,nm,sizeof nm)) return luaL_error(L,"zip:extract đọc tên thất bại");
+        size_t ln=strlen(nm);
+        if(ln && nm[ln-1]=='/') continue;   /* entry thư mục → bỏ qua (tạo khi ghi file con) */
+        if(zip_safe_join(dest,nm,full,sizeof full)!=0) return luaL_error(L,"zip:extract tên không an toàn (zip-slip): %s", nm);
+        long sz=0; if(moc_host_zip_entry_size(z->h,i,&sz)) return luaL_error(L,"zip:extract đọc kích thước thất bại");
+        if(sz<0 || (size_t)sz>ZIP_MAX_ENTRY_BYTES) return luaL_error(L,"zip:extract entry quá lớn");
+        total += (unsigned long long)sz;
+        if(total>ZIP_MAX_TOTAL_BYTES) return luaL_error(L,"zip:extract vượt ngân sách tổng (chống zip-bomb)");
+        unsigned char *buf=NULL; size_t len=0;
+        if(moc_host_zip_read(z->h,i,&buf,&len) || (!buf && len)){ if(buf) free(buf); return luaL_error(L,"zip:extract giải nén thất bại"); }
+        if(zip_mkparents(full)!=0){ free(buf); return luaL_error(L,"zip:extract tạo thư mục thất bại"); }
+        FILE *f = fopen(full,"wb");
+        if(!f){ free(buf); return luaL_error(L,"zip:extract mở file thất bại: %s", strerror(errno)); }
+        size_t wr = (len && buf)? fwrite(buf,1,len,f) : 0;
+        int cerr = fclose(f); free(buf);
+        if(wr!=len || cerr) return luaL_error(L,"zip:extract ghi file thất bại");
+        count++;
+    }
+    lua_pushinteger(L,count); return 1;
+}
+static int l_zip_close(lua_State *L){
+    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT);
+    if(!z->closed && z->h){ int rc=moc_host_zip_close(z->h,0); z->h=NULL; z->closed=1;
+        if(rc) return luaL_error(L,"zip:close hoàn tất archive thất bại"); }
+    lua_pushboolean(L,1); return 1;
+}
+static int zip_gc(lua_State *L){
+    Zip *z = (Zip*)luaL_checkudata(L,1,ZIP_MT);
+    if(!z->closed && z->h){ moc_host_zip_close(z->h,1); z->h=NULL; z->closed=1; }  /* discard khi GC */
+    return 0;
+}
+
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
 //  - hook mỗi 2000 lệnh để kiểm tra nút Dừng.
@@ -2690,6 +2870,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},
         {"absdiff",l_cv_absdiff},{"find_contours",l_cv_find_contours},
         {"contour_area",l_cv_contour_area},{"bounding_rect",l_cv_bounding_rect},{NULL,NULL}};
+    static const luaL_Reg zipfns[]={{"open",l_zip_open},{NULL,NULL}};   /* zip.open; hằng số CREATE/… set dưới */
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
@@ -2709,6 +2890,14 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
+    /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
+    reg(L,"zip",zipfns);
+    lua_getglobal(L,"zip");
+    lua_pushinteger(L,MOC_ZIP_CREATE);   lua_setfield(L,-2,"CREATE");
+    lua_pushinteger(L,MOC_ZIP_EXCL);     lua_setfield(L,-2,"EXCL");
+    lua_pushinteger(L,MOC_ZIP_TRUNCATE); lua_setfield(L,-2,"TRUNCATE");
+    lua_pushinteger(L,MOC_ZIP_RDONLY);   lua_setfield(L,-2,"RDONLY");
+    lua_pop(L,1);
 
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},
@@ -2718,6 +2907,18 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
     lua_pushstring(L, "moc.image"); lua_setfield(L,-2,"__name");
+    lua_pop(L,1);
+
+    /* Metatable zip: __gc đóng/huỷ archive; __index = phương thức arc:count/name/size/read/add/extract/close. */
+    static const luaL_Reg zipmethods[]={
+        {"count",l_zip_count},{"num_entries",l_zip_count},
+        {"name",l_zip_name},{"size",l_zip_size},{"read",l_zip_read},
+        {"add",l_zip_add},{"add_file",l_zip_add_file},
+        {"extract",l_zip_extract},{"close",l_zip_close},{NULL,NULL}};
+    luaL_newmetatable(L, ZIP_MT);
+    lua_pushcfunction(L, zip_gc); lua_setfield(L,-2,"__gc");
+    lua_newtable(L); luaL_setfuncs(L, zipmethods, 0); lua_setfield(L,-2,"__index");
+    lua_pushstring(L, "moc.zip"); lua_setfield(L,-2,"__name");
     lua_pop(L,1);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }

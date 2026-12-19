@@ -7,6 +7,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <math.h>
+#include <stdint.h>
 
 /* clipboard: bộ nhớ tạm trong tiến trình (đủ để test round-trip get/set/has/clear). */
 static char *g_clip = NULL;   /* NULL = không có text */
@@ -436,4 +437,144 @@ int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *
     #undef PUSHR
     free(vis); free(stack);
     *out=res; *out_count=len; return 0;
+}
+
+/* ============================================================================
+ * zip host — BẢN THAM CHIẾU STORE-only (thuần C, không nén, không phụ thuộc ngoài).
+ * CHỈ để kiểm thử LOGIC engine (object-model + chống zip-slip + ngân sách) trên Linux.
+ * Trên iOS host THẬT = ZIPFoundation (deflate) ở iOS/ZipHost.swift. Giá trị cờ khớp AutoBridge.c.
+ * ========================================================================== */
+#define MOC_ZIP_CREATE   1
+#define MOC_ZIP_EXCL     2
+#define MOC_ZIP_TRUNCATE 4
+#define MOC_ZIP_RDONLY   8
+
+typedef struct { char *name; unsigned char *data; size_t len; uint32_t crc; } ZEnt;
+typedef struct { ZEnt *e; int n, cap; char *path; int create; } ZArc;
+
+static uint32_t hs_crc32(const unsigned char *p, size_t n){
+    uint32_t c = 0xFFFFFFFFu;
+    for(size_t i=0;i<n;i++){ c ^= p[i];
+        for(int k=0;k<8;k++) c = (c>>1) ^ (0xEDB88320u & (uint32_t)(-(int32_t)(c&1))); }
+    return c ^ 0xFFFFFFFFu;
+}
+static void le16(unsigned char *b, uint16_t v){ b[0]=v&0xff; b[1]=(v>>8)&0xff; }
+static void le32(unsigned char *b, uint32_t v){ for(int i=0;i<4;i++) b[i]=(v>>(8*i))&0xff; }
+static uint16_t rd16(const unsigned char *b){ return (uint16_t)(b[0] | (b[1]<<8)); }
+static uint32_t rd32(const unsigned char *b){ return (uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24); }
+
+static int zarc_push(ZArc *a, const char *name, const unsigned char *data, size_t len){
+    if(a->n >= a->cap){ int nc = a->cap? a->cap*2 : 8; ZEnt *ne = realloc(a->e, (size_t)nc*sizeof(ZEnt));
+        if(!ne) return 1; a->e = ne; a->cap = nc; }
+    ZEnt *z = &a->e[a->n];
+    z->name = malloc(strlen(name)+1); if(!z->name) return 1; strcpy(z->name,name);
+    z->data = malloc(len?len:1); if(!z->data){ free(z->name); return 1; }
+    if(len) memcpy(z->data,data,len);
+    z->len = len; z->crc = hs_crc32(data,len);
+    a->n++; return 0;
+}
+/* Nạp .zip STORE hiện có bằng cách quét tuần tự local file header (sig 0x04034b50). */
+static int zarc_load(ZArc *a, const char *path){
+    FILE *f = fopen(path,"rb"); if(!f) return 1;
+    if(fseek(f,0,SEEK_END)!=0){ fclose(f); return 1; }
+    long fsz = ftell(f); if(fsz<0){ fclose(f); return 1; } rewind(f);
+    unsigned char *buf = malloc(fsz?(size_t)fsz:1); if(!buf){ fclose(f); return 1; }
+    size_t rd = fread(buf,1,(size_t)fsz,f); fclose(f);
+    if(rd!=(size_t)fsz){ free(buf); return 1; }
+    size_t off = 0;
+    while(off+30 <= (size_t)fsz && rd32(buf+off)==0x04034b50u){
+        uint16_t method = rd16(buf+off+8);
+        uint32_t csize  = rd32(buf+off+18);
+        uint16_t nlen   = rd16(buf+off+26);
+        uint16_t elen   = rd16(buf+off+28);
+        if(method != 0){ free(buf); return 1; }           /* chỉ hỗ trợ STORE */
+        size_t ndo = off+30;
+        if(ndo+nlen+elen+csize > (size_t)fsz){ free(buf); return 1; }
+        char *nm = malloc((size_t)nlen+1); if(!nm){ free(buf); return 1; }
+        memcpy(nm,buf+ndo,nlen); nm[nlen]=0;
+        if(zarc_push(a, nm, buf+ndo+nlen+elen, csize)){ free(nm); free(buf); return 1; }
+        free(nm);
+        off = ndo + nlen + elen + csize;
+    }
+    free(buf); return 0;
+}
+/* Ghi .zip STORE (local headers + central directory + EOCD). */
+static int zarc_write(ZArc *a){
+    size_t total = 0;
+    for(int i=0;i<a->n;i++){ size_t nl=strlen(a->e[i].name); total += 30+nl+a->e[i].len + 46+nl; }
+    total += 22;
+    unsigned char *buf = malloc(total?total:1); if(!buf) return 1;
+    size_t off = 0; uint32_t *locoff = malloc((size_t)(a->n?a->n:1)*sizeof(uint32_t));
+    if(!locoff){ free(buf); return 1; }
+    for(int i=0;i<a->n;i++){
+        ZEnt *z=&a->e[i]; size_t nl=strlen(z->name); locoff[i]=(uint32_t)off;
+        le32(buf+off,0x04034b50u); le16(buf+off+4,20); le16(buf+off+6,0); le16(buf+off+8,0);
+        le16(buf+off+10,0); le16(buf+off+12,0); le32(buf+off+14,z->crc);
+        le32(buf+off+18,(uint32_t)z->len); le32(buf+off+22,(uint32_t)z->len);
+        le16(buf+off+26,(uint16_t)nl); le16(buf+off+28,0);
+        memcpy(buf+off+30,z->name,nl); if(z->len) memcpy(buf+off+30+nl,z->data,z->len);
+        off += 30+nl+z->len;
+    }
+    uint32_t cdoff=(uint32_t)off, cdsz=0;
+    for(int i=0;i<a->n;i++){
+        ZEnt *z=&a->e[i]; size_t nl=strlen(z->name);
+        le32(buf+off,0x02014b50u); le16(buf+off+4,20); le16(buf+off+6,20); le16(buf+off+8,0);
+        le16(buf+off+10,0); le16(buf+off+12,0); le16(buf+off+14,0); le32(buf+off+16,z->crc);
+        le32(buf+off+20,(uint32_t)z->len); le32(buf+off+24,(uint32_t)z->len);
+        le16(buf+off+28,(uint16_t)nl); le16(buf+off+30,0); le16(buf+off+32,0);
+        le16(buf+off+34,0); le16(buf+off+36,0); le32(buf+off+38,0); le32(buf+off+42,locoff[i]);
+        memcpy(buf+off+46,z->name,nl);
+        off += 46+nl; cdsz += (uint32_t)(46+nl);
+    }
+    le32(buf+off,0x06054b50u); le16(buf+off+4,0); le16(buf+off+6,0);
+    le16(buf+off+8,(uint16_t)a->n); le16(buf+off+10,(uint16_t)a->n);
+    le32(buf+off+12,cdsz); le32(buf+off+16,cdoff); le16(buf+off+20,0);
+    off += 22;
+    free(locoff);
+    FILE *f = fopen(a->path,"wb"); if(!f){ free(buf); return 1; }
+    size_t wr = fwrite(buf,1,off,f); int cerr = fclose(f); free(buf);
+    return (wr!=off || cerr) ? 1 : 0;
+}
+static void zarc_free(ZArc *a){
+    for(int i=0;i<a->n;i++){ free(a->e[i].name); free(a->e[i].data); }
+    free(a->e); free(a->path); free(a);
+}
+
+int moc_host_zip_open(const char *path, int flags, void **out){
+    if(!path || !out) return 1;
+    ZArc *a = calloc(1,sizeof *a); if(!a) return 1;
+    a->path = malloc(strlen(path)+1); if(!a->path){ free(a); return 1; } strcpy(a->path,path);
+    a->create = (flags & MOC_ZIP_CREATE) ? 1 : 0;
+    if(a->create){
+        if(flags & MOC_ZIP_EXCL){ FILE *t=fopen(path,"rb"); if(t){ fclose(t); zarc_free(a); return 1; } }
+        /* CREATE (TRUNCATE hay không) → bắt đầu rỗng; ghi khi close */
+    } else {
+        if(zarc_load(a,path)!=0){ zarc_free(a); return 1; }   /* RDONLY: nạp sẵn */
+    }
+    *out = a; return 0;
+}
+int moc_host_zip_count(void *h, int *out){ ZArc *a=h; if(!a||!out) return 1; *out=a->n; return 0; }
+int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap){
+    ZArc *a=h; if(!a||!out||idx<0||idx>=a->n) return 1;
+    size_t nl=strlen(a->e[idx].name); if(nl+1>cap) return 1;
+    memcpy(out,a->e[idx].name,nl+1); return 0;
+}
+int moc_host_zip_entry_size(void *h, int idx, long *out){
+    ZArc *a=h; if(!a||!out||idx<0||idx>=a->n) return 1; *out=(long)a->e[idx].len; return 0;
+}
+int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen){
+    ZArc *a=h; if(!a||!out||!outlen||idx<0||idx>=a->n) return 1;
+    size_t len=a->e[idx].len; unsigned char *b=malloc(len?len:1); if(!b) return 1;
+    if(len) memcpy(b,a->e[idx].data,len);
+    *out=b; *outlen=len; return 0;      /* engine free() */
+}
+int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len){
+    ZArc *a=h; if(!a||!name||(!data&&len)) return 1; if(a->n>=20000) return 1;
+    return zarc_push(a,name,data?data:(const unsigned char*)"",len);
+}
+int moc_host_zip_close(void *h, int discard){
+    ZArc *a=h; if(!a) return 1;
+    int rc=0;
+    if(a->create && !discard) rc = zarc_write(a);
+    zarc_free(a); return rc;
 }
