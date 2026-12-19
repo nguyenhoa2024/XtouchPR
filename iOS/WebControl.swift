@@ -40,9 +40,18 @@ final class WebControlServer: ObservableObject {
     private var listener: NWListener?
     private let lock = NSLock()
 
+    // epoch tăng mỗi lần start()/stop(): callback của listener/kết nối thuộc epoch cũ sẽ bị bỏ qua
+    // (chống callback bất đồng bộ của phiên server cũ làm hỏng trạng thái server mới / chạy automation sau stop).
+    private var epoch = 0
+    private var connections: [NWConnection] = []   // kết nối đã nhận, để huỷ khi stop
+    private var cleanupTimer: DispatchSourceTimer?
+
     // Phiên: token -> (vai trò, hạn). Bảo vệ bằng lock.
     private var sessions: [String: (role: WebRole, expiry: Date)] = [:]
     private static let sessionTTL: TimeInterval = 2 * 3600
+
+    private func currentEpoch() -> Int { lock.lock(); defer { lock.unlock() }; return epoch }
+    private func isCurrent(_ gen: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return gen == epoch }
 
     // Chống dò mật khẩu: mốc thời gian các lần đăng nhập sai gần đây.
     private var loginFailures: [Date] = []
@@ -68,31 +77,77 @@ final class WebControlServer: ObservableObject {
             lastError = tr("Không mở được cổng (có thể đang bận)."); return
         }
         self.port = port
+        lock.lock(); epoch += 1; let gen = epoch; lock.unlock()
         l.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
+            guard let self, self.isCurrent(gen) else { return }   // bỏ qua callback của listener cũ (P2a)
             DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { return }
                 switch state {
                 case .ready:
                     self.running = true; self.lastError = nil; self.publishStatus()
                 case .failed(let err):
-                    self.lastError = err.localizedDescription; self.running = false; self.stop()
+                    self.lastError = err.localizedDescription; self.stop()
                 case .cancelled:
                     self.running = false; self.publishStatus()
                 default: break
                 }
             }
         }
-        l.newConnectionHandler = { [weak self] conn in self?.accept(conn) }
+        l.newConnectionHandler = { [weak self] conn in self?.accept(conn, gen: gen) }
         listener = l
         l.start(queue: queue)
+        startCleanupTimer()
     }
 
     func stop() {
+        // Tăng epoch để vô hiệu mọi callback đang chờ; huỷ listener VÀ mọi kết nối đã nhận (P1).
+        lock.lock()
+        epoch += 1
+        let conns = connections
+        connections.removeAll()
+        sessions.removeAll()
+        lock.unlock()
+        cleanupTimer?.cancel(); cleanupTimer = nil
         listener?.cancel()
         listener = nil
-        lock.lock(); sessions.removeAll(); lock.unlock()
-        if running { running = false }
-        DispatchQueue.main.async { self.activeSessions = 0; self.publishStatus() }
+        for c in conns { c.cancel() }
+        DispatchQueue.main.async {
+            if self.running { self.running = false }
+            self.activeSessions = 0
+            self.publishStatus()
+        }
+    }
+
+    // Theo dõi kết nối để huỷ khi stop.
+    private func track(_ conn: NWConnection, gen: Int) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        guard gen == epoch else { return false }
+        connections.append(conn)
+        return true
+    }
+    private func untrack(_ conn: NWConnection) {
+        lock.lock(); connections.removeAll { $0 === conn }; lock.unlock()
+    }
+
+    // Dọn phiên hết hạn định kỳ dù không có request mới (P2b).
+    private func startCleanupTimer() {
+        let t = DispatchSource.makeTimerSource(queue: queue)
+        t.schedule(deadline: .now() + 30, repeating: 30)
+        t.setEventHandler { [weak self] in self?.purgeExpiredSessions() }
+        cleanupTimer = t
+        t.resume()
+    }
+    private func purgeExpiredSessions() {
+        let now = Date()
+        lock.lock()
+        let before = sessions.count
+        sessions = sessions.filter { $0.value.expiry > now }
+        let count = sessions.count
+        lock.unlock()
+        if count != before { publishSessionCount(count) }
+    }
+    private func publishSessionCount(_ count: Int) {
+        DispatchQueue.main.async { self.activeSessions = count }
     }
 
     private func publishStatus() {
@@ -105,55 +160,57 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Nhận kết nối
 
-    private func accept(_ conn: NWConnection) {
+    private func accept(_ conn: NWConnection, gen: Int) {
+        guard track(conn, gen: gen) else { conn.cancel(); return }   // server đã stop/epoch đổi
         conn.start(queue: queue)
-        receive(conn, buffer: Data())
+        receive(conn, buffer: Data(), gen: gen)
     }
 
     // Đọc dồn tới khi đủ header + body (theo Content-Length). Trần kích thước chống tràn bộ nhớ.
-    private func receive(_ conn: NWConnection, buffer: Data) {
+    private func receive(_ conn: NWConnection, buffer: Data, gen: Int) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
-            guard let self else { conn.cancel(); return }
+            guard let self, self.isCurrent(gen) else { self?.finish(conn); return }
             var buf = buffer
             if let data, !data.isEmpty { buf.append(data) }
-            if let error {
-                _ = error; conn.cancel(); return
-            }
+            if error != nil { self.finish(conn); return }
             // Giới hạn tổng: 16KB header + 256KB body.
             if buf.count > (16 * 1024 + 256 * 1024) {
                 self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn")))
                 return
             }
             if let req = HTTPRequest.parse(buf) {
-                self.route(conn, req)
+                self.route(conn, req, gen: gen)
                 return
             }
-            if isComplete {
-                // Kết nối đóng mà chưa đủ request hợp lệ.
-                conn.cancel(); return
-            }
-            self.receive(conn, buffer: buf)   // đọc tiếp
+            if isComplete { self.finish(conn); return }   // đóng mà chưa đủ request hợp lệ
+            self.receive(conn, buffer: buf, gen: gen)   // đọc tiếp
         }
     }
 
     // MARK: - Định tuyến
 
-    private func route(_ conn: NWConnection, _ req: HTTPRequest) {
+    private func route(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         switch (req.method, req.path) {
         case ("GET", "/"), ("GET", "/index.html"):
             respond(conn, HTTPResponse.html(WebControlPage.html))
         case ("POST", "/api/login"):
             handleLogin(conn, req)
         case ("POST", "/api/logout"):
-            if let tok = bearer(req) { lock.lock(); sessions[tok] = nil; lock.unlock() }
+            if let tok = bearer(req) {
+                lock.lock(); sessions[tok] = nil; let count = sessions.count; lock.unlock()
+                publishSessionCount(count)   // cập nhật số phiên hiển thị (P2b)
+            }
             respond(conn, HTTPResponse.json("{\"ok\":true}"))
         case ("GET", "/api/status"):
-            requireRole(conn, req, min: .viewer) { _ in self.handleStatus(conn) }
+            requireRole(conn, req, min: .viewer) { _ in self.handleStatus(conn, gen: gen) }
         case ("POST", "/api/run"):
-            requireRole(conn, req, min: .admin) { _ in self.handleRun(conn, req) }
+            requireRole(conn, req, min: .admin) { _ in self.handleRun(conn, req, gen: gen) }
         case ("POST", "/api/stop"):
             requireRole(conn, req, min: .admin) { _ in
-                DispatchQueue.main.async { AutomationHost.shared.requestStop() }
+                // Chỉ dừng engine nếu server còn thuộc epoch hiện tại (không hành động sau khi stop).
+                DispatchQueue.main.async {
+                    if self.isCurrent(gen) { AutomationHost.shared.requestStop() }
+                }
                 self.respond(conn, HTTPResponse.json("{\"ok\":true}"))
             }
         default:
@@ -215,11 +272,14 @@ final class WebControlServer: ObservableObject {
         lock.lock()
         // Dọn phiên hết hạn.
         let now = Date()
+        let before = sessions.count
         sessions = sessions.filter { $0.value.expiry > now }
+        let count = sessions.count
         // Tìm phiên khớp token bằng so sánh hằng thời gian (không dùng tra bảng trực tiếp để tránh rò thời gian).
         var matched: (role: WebRole, expiry: Date)? = nil
         for (tok, sess) in sessions where WebAuth.constantTimeEqual(tok, token) { matched = sess; break }
         lock.unlock()
+        if count != before { publishSessionCount(count) }   // phiên hết hạn -> cập nhật hiển thị (P2b)
         guard let sess = matched else {
             respond(conn, HTTPResponse.status(401, tr("Phiên hết hạn"))); return
         }
@@ -232,8 +292,9 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Nghiệp vụ
 
-    private func handleStatus(_ conn: NWConnection) {
+    private func handleStatus(_ conn: NWConnection, gen: Int) {
         DispatchQueue.main.async {
+            guard self.isCurrent(gen) else { self.finish(conn); return }
             let host = AutomationHost.shared
             let st = MocShared.loadStatus()
             let running = host.running
@@ -253,7 +314,7 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    private func handleRun(_ conn: NWConnection, _ req: HTTPRequest) {
+    private func handleRun(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         guard let body = req.jsonBody, let script = body["script"] as? String,
               !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             respond(conn, HTTPResponse.status(400, tr("Thiếu script"))); return
@@ -263,6 +324,8 @@ final class WebControlServer: ObservableObject {
             respond(conn, HTTPResponse.status(413, tr("Script quá dài"))); return
         }
         DispatchQueue.main.async {
+            // KHÔNG khởi chạy automation nếu server đã stop (rời foreground / chưa xác minh) (P1).
+            guard self.isCurrent(gen) else { self.finish(conn); return }
             if AutomationHost.shared.running {
                 self.respond(conn, HTTPResponse.status(409, tr("Engine đang bận"))); return
             }
@@ -274,7 +337,13 @@ final class WebControlServer: ObservableObject {
     // MARK: - Gửi phản hồi
 
     private func respond(_ conn: NWConnection, _ resp: HTTPResponse) {
-        conn.send(content: resp.bytes, completion: .contentProcessed { _ in conn.cancel() })
+        conn.send(content: resp.bytes, completion: .contentProcessed { [weak self] _ in self?.finish(conn) })
+    }
+
+    // Đóng + gỡ theo dõi một kết nối (an toàn gọi nhiều lần).
+    private func finish(_ conn: NWConnection) {
+        untrack(conn)
+        conn.cancel()
     }
 }
 
