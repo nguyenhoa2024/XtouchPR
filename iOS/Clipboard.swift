@@ -181,3 +181,46 @@ func moc_host_clip_has_image() -> Int32 {
     return 1
     #endif
 }
+
+@_cdecl("moc_host_pb_get")
+func moc_host_pb_get(_ utiC: UnsafePointer<CChar>?,
+                     _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?,
+                     _ len: UnsafeMutablePointer<Int>?) -> Int32 {
+    #if os(iOS)
+    guard let utiC, let out, let len else { return 1 }
+    let uti = String(cString: utiC)
+    let work = { UIPasteboard.general.data(forPasteboardType: uti) }
+    guard let d = Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work),
+          let raw = malloc(max(1, d.count)) else { return 1 }
+    d.withUnsafeBytes { bytes in
+        if !bytes.isEmpty, let base = bytes.baseAddress {
+            memcpy(raw, base, bytes.count)
+        }
+    }
+    out.pointee = raw.assumingMemoryBound(to: UInt8.self)  // engine free()
+    len.pointee = d.count
+    return 0
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_pb_set")
+func moc_host_pb_set(_ utiC: UnsafePointer<CChar>?, _ data: UnsafePointer<UInt8>?, _ len: Int) -> Int32 {
+    #if os(iOS)
+    guard let utiC, len >= 0 else { return 1 }
+    let uti = String(cString: utiC)
+    let d: Data
+    if len == 0 {
+        d = Data()
+    } else {
+        guard let data else { return 1 }
+        d = Data(bytes: data, count: len)
+    }
+    let work = { UIPasteboard.general.setData(d, forPasteboardType: uti) }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return 0
+    #else
+    return 1
+    #endif
+}
