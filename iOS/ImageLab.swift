@@ -52,7 +52,11 @@ struct ImageLab: View {
                     guard info.isRegularFile == true, info.isSymbolicLink != true, let count = info.fileSize,
                           count <= 48 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
                     data = try Data(contentsOf: file, options: .mappedIfSafe)
-                } else if let item, let bytes = try await item.loadData() {
+                } else if let item {
+                    guard let bytes = try await item.loadData() else {
+                        if !Task.isCancelled { message = tr("Không thể mở ảnh."); loading = false }
+                        return
+                    }
                     data = bytes
                 } else {
                     if !Task.isCancelled { loading = false }
@@ -131,6 +135,7 @@ struct ImageLab: View {
             }.disabled(last == nil)
         }.buttonStyle(.bordered)
         Button(tr("Đọc QR trong ảnh")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }
@@ -146,6 +151,7 @@ struct ImageLab: View {
             }
         }
         Button(tr("Lưu bản PNG vào thư mục hiện tại")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }
@@ -160,6 +166,7 @@ struct ImageLab: View {
             }
         }
         Button(tr("Lưu bản sao vào album")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }

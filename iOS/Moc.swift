@@ -94,7 +94,9 @@ struct LicenseView: View {
                         List {
                             Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
                             let matches = DocumentTools.history(journal.lines, matching: logQuery)
-                            if matches.isEmpty && !logQuery.isEmpty { Text(tr("Không có kết quả")) }
+                            if matches.isEmpty {
+                                Text(logQuery.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+                            }
                             ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
                             let export = JournalExport.text(journal.lines)
                             if !export.isEmpty {

@@ -21,6 +21,8 @@ struct AutomationPanel: View {
         List {
             Section(tr("Script tự động")) {
                 TextEditor(text: $script)
+                    .accessibilityLabel(tr("Script tự động"))
+                    .textInputAutocapitalization(.never)
                     .frame(minHeight: 150)
                     .font(.system(.body, design: .monospaced))
                     .mocAutocorrectionDisabled()
@@ -47,7 +49,7 @@ struct AutomationPanel: View {
                     TextField("Y", text: $tapY).keyboardType(.numbersAndPunctuation)
                     Button(tr("Chạm")) {
                         if let x = Double(tapX), let y = Double(tapY) { host.run("touch.tap(\(x), \(y))") }
-                    }.disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
+                    }.buttonStyle(.bordered).disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
                 }
             }
 

@@ -36,6 +36,7 @@ struct DocumentView: View {
             if !error.isEmpty { Text(error).foregroundColor(.red) }
             if let original {
                 TextEditor(text: $content).frame(minHeight: 260)
+                    .accessibilityLabel(Text(verbatim: url.lastPathComponent))
                     .modifier(CodeAppearance())
                     .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
                 Button(tr("Lưu thay đổi")) {
@@ -54,7 +55,11 @@ struct DocumentView: View {
                     }
                     if !fields.isEmpty {
                         TextField(tr("Lọc đường dẫn hoặc giá trị"), text: $filter)
-                        ForEach(fields.filter { filter.isEmpty || $0.id.localizedCaseInsensitiveContains(filter) || $0.value.localizedCaseInsensitiveContains(filter) }) { field in
+                        let matches = fields.filter {
+                            filter.isEmpty || $0.id.localizedCaseInsensitiveContains(filter) || $0.value.localizedCaseInsensitiveContains(filter)
+                        }
+                        if matches.isEmpty { Text(tr("Không có kết quả")).foregroundStyle(.secondary) }
+                        ForEach(matches) { field in
                             VStack(alignment: .leading) {
                                 Text(verbatim: field.id).font(.caption)
                                 Text(verbatim: field.value).textSelection(.enabled)
@@ -66,7 +71,7 @@ struct DocumentView: View {
         }
         .navigationTitle(url.lastPathComponent)
         .modifier(UnsavedNavigation(dirty: dirty))
-        .onChange(of: content) { _ in fields = [] }
+        .onChange(of: content) { _ in fields = []; filter = "" }
         .onAppear {
             guard original == nil else { return }
             do { content = try DocumentTools.preview(url); original = content }

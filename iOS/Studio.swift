@@ -54,6 +54,8 @@ struct Studio: View {
     @AppStorage("autoRun") private var autoRun = true
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
+    private var dirty: Bool { loaded && !saved.utf8.elementsEqual(script.utf8) }
+
     var body: some View {
         Form {
             Section(tr("1 · Ảnh hoặc văn bản")) {
@@ -72,6 +74,7 @@ struct Studio: View {
                     }
                 }
                 TextEditor(text: $input).frame(minHeight: 96)
+                    .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
             }
             Section(tr("2 · Lua")) {
                 NavigationLink(tr("Đoạn mã mẫu")) {
@@ -83,6 +86,7 @@ struct Studio: View {
                     Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
                 }
                 TextEditor(text: $script).modifier(CodeAppearance())
+                    .accessibilityLabel(tr("Script Lua"))
                     .focused($editingCode)
                     .mocAutocorrectionDisabled(!correction)
                     .textInputAutocapitalization(capitalize ? .sentences : .never)
@@ -111,21 +115,22 @@ struct Studio: View {
                 }
                 Button(tr("Thụt lề dòng mới")) { appendLine() }
                 if let file {
-                    Button(saved == script ? tr("Đã lưu") : tr("Lưu thay đổi")) {
+                    Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                         do {
                             guard script.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
                             try TextDocument.save(script, to: file, original: saved)
                             saved = script
                             journal.record(tr("Đã lưu script"))
                         } catch { output = error.localizedDescription }
-                    }.disabled(!loaded || saved == script)
+                    }.disabled(!dirty)
                 }
                 Button(tr("Chạy Lua")) { Task { await process(nil) } }
             }
             Section(tr("3 · Kết quả")) {
                 if working { ProgressView() }
-                Text(output).textSelection(.enabled)
+                if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
                 if !output.isEmpty {
+                    Text(output).textSelection(.enabled)
                     if #available(iOS 16, *) { ShareLink(item: output) }
                     else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
                 }
@@ -141,7 +146,7 @@ struct Studio: View {
                 }
             }
         }
-        .modifier(UnsavedNavigation(dirty: file != nil && loaded && !saved.utf8.elementsEqual(script.utf8)))
+        .modifier(UnsavedNavigation(dirty: file != nil && dirty))
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { _ in refreshPasteOffer() }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }

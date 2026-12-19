@@ -38,11 +38,11 @@ enum WebControlPage {
 <section id="loginBox">
   <h2>Đăng nhập</h2>
   <div class="row">
-    <input id="pw" type="password" placeholder="Mật khẩu" autocomplete="current-password">
+    <input aria-label="Mật khẩu" id="pw" type="password" placeholder="Mật khẩu" autocomplete="current-password">
   </div>
   <div class="row" style="margin-top:8px">
     <button id="loginBtn">Đăng nhập</button>
-    <span id="loginMsg" class="muted"></span>
+    <span role="status" id="loginMsg" class="muted"></span>
   </div>
 </section>
 
@@ -58,16 +58,16 @@ enum WebControlPage {
   <div class="row" style="margin-top:8px">
     <button class="secondary" id="refreshBtn">Làm mới</button>
     <button class="secondary" id="stopBtn">Dừng engine</button>
-    <span id="statusMsg" class="muted"></span>
+    <span role="status" id="statusMsg" class="muted"></span>
   </div>
 </section>
 
 <section id="runBox" class="hidden">
   <h2>Chạy script Lua</h2>
-  <textarea id="script" placeholder="sys.log('xin chào từ web')"></textarea>
+  <textarea aria-label="Script Lua" id="script" placeholder="sys.log('xin chào từ web')"></textarea>
   <div class="row" style="margin-top:8px">
     <button id="runBtn">Chạy</button>
-    <span id="runMsg" class="muted"></span>
+    <span role="status" id="runMsg" class="muted"></span>
   </div>
 </section>
 
