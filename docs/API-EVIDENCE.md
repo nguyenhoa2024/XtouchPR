@@ -149,3 +149,9 @@
   - `image.cv.*` (namespace con OpenCV — cần liệt kê từng hàm cv; chưa có).
   - `thread.run` / `timer.new` (cần vòng lặp sự kiện/scheduler; engine tự động hoá hiện ĐỒNG BỘ đơn-shot — làm stub giả sẽ vi phạm "không mock là hoàn chỉnh"; đã cung cấp `thread.*` coroutine hợp tác + `timer` tick/sleep/elapsed thay thế).
   - `sys.socket/msg/task/signal/nohup/port` (luaposix IPC/socket — nặng, một phần bị sandbox iOS hạn chế; cần xác minh thiết bị).
+
+### Namespace `cv` (OpenCV) — PP/phụ thuộc framework lớn
+Bằng chứng (grep .lua): `cv.cvt_color/from_image/to_image/morphology_ex/canny/bitwise_or/bitwise_and/threshold/set_to/rectangle/put_text/min_max_loc/match_template/in_range/get_structuring_element…` → đây là **binding OpenCV đầy đủ**. Tái hiện cần nhúng framework OpenCV (hàng chục MB native) hoặc tự viết CV từ đầu (khối lượng rất lớn). **Quyết định phụ thuộc/nền tảng của chủ dự án** (xem BLOCKER B-CV-1). Một số primitive thuần (bitwise_and/or trên RGBA, cvt_color→gray) có thể làm sau nếu cần; KHÔNG làm từng phần rời rạc để tránh "mock là hoàn chỉnh".
+
+### Thư viện Lua chung mà bản gốc nhúng (KHÔNG phải API native XXTouch)
+`lfs` (LuaFileSystem), `socket`/`copas` (LuaSocket), `url`, `ffi`/`alien`, `ltn12`/`mime` … là **thư viện Lua bên thứ ba** bản gốc đóng gói, không thuộc bề mặt API tuỳ biến của XXTouch. XtouchPR dùng Lua chuẩn (`string/table/math/os/io/coroutine/debug`). Việc bổ sung lfs/luasocket là quyết định phạm vi riêng (không tính vào parity API native).
