@@ -7,7 +7,9 @@
 - **LPeg 1.1.0 (MIT, PUC-Rio)** nhúng tĩnh vào `Lua/lpeg/` (6 .c + 7 .h + re_embed.c; re.lua nhúng byte). Nguồn chính thức puc-rio, **SHA-256 khớp 2 nguồn** (puc-rio + luarocks), quét không I/O/mạng/exec. `require('lpeg')`/`require('re')` qua `package.preload` (require vẫn sandbox). Test `tests/lpeg.c` nhóm 3i: pattern/P/R/S/capture C/Ct/Cf/grammar/UTF-8 `utfR`/re/stress/lỗi-gọn-MAXBACK/cache. **I&T, ASan/UBSan sạch.** Commit 17dac13.
 - **Build/policy**: project.yml excludes phi-nguồn lpeg/; `docs/deep-audit/DEPENDENCY-SECURITY.md` (checklist + hồ sơ LPeg/ZIPFoundation/OpenCV); BUILD-RUNBOOK mục LPeg. Commit a66d9d8.
 - Codex review chéo: xác nhận `- path: Lua` biên dịch đệ quy Lua/lpeg/*.c, `sizeof(RE_LUA)` length đúng, preload đúng chỗ — **không bug**. (Codex không tạo được file do approval gate → Claude hoàn thiện doc/config + ghi rõ.)
-- **Re-audit sau LPeg**: 22 API vẫn **M=0**, 4 source 126/126 khả thi, 11 build chặn macOS/Apple — không gap khả thi mới. 13/13 regression PASS + release-validate PASS. **device-tested=0 → chưa READY.**
+- **Re-audit sau LPeg**: 22 API vẫn **M=0**, 11 build chặn macOS/Apple. Tìm thêm 1 gap khả thi → làm NGAY: **binary plist (bplist00) decode** thuần Lua 5.4 (nâng A12 từ PARTIAL) — int/real/bool/date(ISO)/data/ASCII+UTF-16/array/dict/uid; kiểm biên mọi lần đọc. Commit fff472c + harden 0102cba. Test apicover.c đối chiếu python plistlib (9 fixture + emoji surrogate) + 3 ca hỏng→nil; **ASan fuzz 5000 ca méo mó = 0 lỗi bộ nhớ**.
+- **Review chéo bplist**: Codex provider chặn framing "fuzz độc hại" (bộ lọc nhà cung cấp, KHÔNG phải lỗi) → chạy lại framing đúng-đắn: Codex xác nhận 8 fixture khớp + 64 cấp OK/65→nil, không crash, đề xuất siết UTF-16 surrogate + date marker → ĐÃ VÁ (0102cba). Claude độc lập ASan-fuzz + đối chiếu plistlib.
+- 13/13 regression PASS + release-validate PASS + Entitlements KHÔNG chạm (a175211..HEAD). **device-tested=0 → chưa READY.**
 
 ## Vị trí trước (đợt 9 — COMPLETE ALL GAPS, 2026-12-19)
 - Lệnh: xử lý TRỰC TIẾP toàn bộ phần còn thiếu (source 126/126, API 85/107, build 9/20, device 0/24, production 0/5, V5 gaps). LOCAL.
