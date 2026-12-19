@@ -25,7 +25,8 @@ App sandbox mới: Bundle (RO) + Documents (RW, tạo khi cần qua `sys.mkdir_p
 
 ## Tương thích script cũ (phạm vi iOS)
 - Chạy được: script dùng API đã đối ứng (touch/screen/key/device/app/color/image/cv/json/file/sys/crypto/zip/clipboard/pasteboard/dialog) + alias tên gốc.
-- Không chạy (lỗi rõ ràng, có thay thế ghi ở `FUNCTIONAL-GAPS.md`): FFI (alien), remote-control (http.lua/socket/websocket), process (exec/pipe), ML-captcha (yolo/paddle/onnx), parser PEG (lpeg/re).
+- **Đã cấp thêm (2026-12-20)**: parser PEG `lpeg` + `re` (LPeg 1.1.0 MIT nhúng tĩnh, `require` qua preload) — I&T `tests/lpeg.c`.
+- Không chạy (lỗi rõ ràng, có thay thế ghi ở `FUNCTIONAL-GAPS.md`): FFI (alien), remote-control (http.lua/socket/websocket), process (exec/pipe), ML-captcha (yolo/paddle/onnx), relabel/lpeglabel (xung đột ký hiệu với lpeg).
 
 ## File thiếu / sai đường / resource lỗi / trùng lặp
 - Engine không nạp .lua rời → không có "module có file nhưng runtime không thấy".

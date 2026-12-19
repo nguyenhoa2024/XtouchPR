@@ -22,6 +22,7 @@
 | crypto: dẫn xuất khoá PBKDF | **ĐÃ LÀM** `crypto.pbkdf2` (RFC2898 trên hmac) — vector PBKDF2-HMAC-SHA256 chuẩn, chạy THẬT Linux |
 | crypto: AES-CBC | **ĐÃ NỐI Lua (I&U)** `crypto.aes_cbc_encrypt/decrypt` → `moc_host_cbc` (CommonCrypto PKCS7); Linux báo lỗi gọn, chờ thiết bị |
 | crypto: chữ ký bất đối xứng ECC | **ĐÃ NỐI Lua (I&U)** `crypto.ecc_sign/ecc_verify` → `moc_host_p256` (CryptoKit ECDSA P-256) |
+| Parser PEG (lpeg/re) — trước xếp OOS | **ĐÃ LÀM** nhúng LPeg 1.1.0 (MIT) tĩnh → `require('lpeg')`/`require('re')`; test `tests/lpeg.c`, I&T. Xem `DEPENDENCY-SECURITY.md` |
 
 ## Gap còn lại (phân loại trung thực)
 | Chức năng | Phân loại | Ảnh hưởng người dùng | Khả năng | Thay thế | Test |
@@ -33,7 +34,7 @@
 | overlay HUD (toast/pose/volume-key) | **W** | overlay hệ thống | cần entitlement | dialog/SwiftUI | device |
 | tweak/inject (1feaks/redirect), license guard | **PP/OOS-policy** | — | không App Store / từ chối | — | — |
 | posix process (exec/pipe/wait), raw socket | **PL** | script gọi tiến trình/socket | iOS sandbox cấm fork/exec/raw socket | — | require lỗi rõ ràng |
-| FFI (alien), http.lua (RCE), lpeg parser | **OOS-policy/OOS** | script dùng FFI/remote-exec/PEG | từ chối/ngoài phạm vi | — | socket require fail test |
+| FFI (alien), http.lua (RCE) | **OOS-policy** | script dùng FFI/remote-exec | từ chối (vượt bảo mật/RCE) | — | socket require fail test |
 | zip mật khẩu | **REPL-partial** | archive mã hoá | ZIPFoundation hỗ trợ hạn chế | — | `ZIP-COMPATIBILITY.md` |
 
 ## Nguyên tắc

@@ -2,7 +2,14 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt 9 — COMPLETE ALL GAPS, 2026-12-19)
+## Vị trí hiện tại (đợt 10 — DUYỆT LPEG + DEPENDENCY, 2026-12-20)
+- Chủ dự án DUYỆT tải LPeg upstream + tự tích hợp dependency mã nguồn mở hợp lệ (checklist 8 điều kiện, không hỏi từng cái).
+- **LPeg 1.1.0 (MIT, PUC-Rio)** nhúng tĩnh vào `Lua/lpeg/` (6 .c + 7 .h + re_embed.c; re.lua nhúng byte). Nguồn chính thức puc-rio, **SHA-256 khớp 2 nguồn** (puc-rio + luarocks), quét không I/O/mạng/exec. `require('lpeg')`/`require('re')` qua `package.preload` (require vẫn sandbox). Test `tests/lpeg.c` nhóm 3i: pattern/P/R/S/capture C/Ct/Cf/grammar/UTF-8 `utfR`/re/stress/lỗi-gọn-MAXBACK/cache. **I&T, ASan/UBSan sạch.** Commit 17dac13.
+- **Build/policy**: project.yml excludes phi-nguồn lpeg/; `docs/deep-audit/DEPENDENCY-SECURITY.md` (checklist + hồ sơ LPeg/ZIPFoundation/OpenCV); BUILD-RUNBOOK mục LPeg. Commit a66d9d8.
+- Codex review chéo: xác nhận `- path: Lua` biên dịch đệ quy Lua/lpeg/*.c, `sizeof(RE_LUA)` length đúng, preload đúng chỗ — **không bug**. (Codex không tạo được file do approval gate → Claude hoàn thiện doc/config + ghi rõ.)
+- **Re-audit sau LPeg**: 22 API vẫn **M=0**, 4 source 126/126 khả thi, 11 build chặn macOS/Apple — không gap khả thi mới. 13/13 regression PASS + release-validate PASS. **device-tested=0 → chưa READY.**
+
+## Vị trí trước (đợt 9 — COMPLETE ALL GAPS, 2026-12-19)
 - Lệnh: xử lý TRỰC TIẾP toàn bộ phần còn thiếu (source 126/126, API 85/107, build 9/20, device 0/24, production 0/5, V5 gaps). LOCAL.
 - **Claude** (C thuần/Lua, test Linux): `cv.warp_perspective` (homography 3x3), `cv.erode`/`cv.dilate` (morph rect), `cv.hough_circles` (phát hiện vòng), `crypto.pbkdf2` (RFC2898). Nối Lua cho `crypto.aes_cbc_*` + `crypto.ecc_*` (host). Test imgops.c + dataapi.c mở rộng. cv.* 33→**37**, crypto.* 6→**11**. Commit 49a6a30, 361dae1.
 - **Codex** (nửa B): project.yml framework/module/resource + native-build.sh verify + `docs/BUILD-RUNBOOK.md` + `tests/release-validate.sh` (PASS); `09-DEVICE-TEST-PLAN.md` đủ **24 bài** + `tests/device/{selftest,perf}.lua`+`CryptoHostTests.swift`; CrashMarkers signal-safe + vá force-unwrap + HTTP/host validate; host `moc_host_cbc`/`moc_host_p256`. Merge ea52361.

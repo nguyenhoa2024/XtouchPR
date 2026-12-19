@@ -15,7 +15,7 @@
 | **FFI (2)** | alien.lua, (objc binding) | ffi/objc | **TỪ CHỐI** | FFI nạp binary tuỳ ý → vượt sandbox; biên bản từ chối `alien`. |
 | **Debugger (3)** | LuaPanda.lua, mobdebug.lua, coxpcall.lua(dep) | socket | **Dev-only, không ship** | Remote debug qua socket; không cần trong app phát hành. |
 | **ML / OCR captcha (9)** | yolo_backend_common/coreml/onnx/profile_runtime/tracker.lua, paddleocr_onnx.lua, ddddocr.lua, captcha_recognizer.lua, dm.lua | onnxruntime, ffi | **Thay bằng Vision / ngoài phạm vi** | Pipeline ML-captcha nặng (onnx 20M); OCR cơ bản dùng Apple Vision `screen.ocr`. |
-| **Parser PEG (2)** | re.lua, relabel.lua | lpeg/lpeglabel(.so) | **Không expose** | API automation không cần parser PEG. |
+| **Parser PEG (2)** | re.lua, relabel.lua | lpeg/lpeglabel(.so) | **lpeg+re: ĐÃ EXPOSE** (LPeg 1.1.0 MIT nhúng tĩnh, `require('lpeg')`/`require('re')`, test `tests/lpeg.c`). relabel/lpeglabel: chưa (xung đột ký hiệu — xem DEPENDENCY-SECURITY). | Người dùng viết parser PEG trong script được. |
 | **XML/YAML (6)** | slaxml.lua, slaxdom.lua, lyaml(4) | — / libyaml | **Không cần** | App dùng `json.*` native + `plist` host; không parse XML/YAML trong script. |
 | **Tiện ích pure-Lua (≈11)** | binaryheap.lua, timerwheel.lua, date.lua, serpent.lua, path(15), path.lua, XXTEnv.lua, CPDMsgCenter.lua, alerthelper.lua, showUI.lua | — | **Không ship (khả thi nếu cần)** | Thuần Lua, có thể nhúng nếu script người dùng cần; hiện API native đã đủ (timer native, json thay serpent, đường dẫn qua `file.*`). Không phải "thiếu" — không nằm trong bề mặt API cam kết. |
 | **posix (9)** | posix/* | — | **Một phần đã cấp** qua preload | Phần ánh xạ được năng lực thật đã cấp; phần còn lại không giả lập. |

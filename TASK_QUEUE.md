@@ -53,6 +53,12 @@
 - 🔄 M-CV-HOST: OpenCV nâng cao — ĐÃ ĐÓNG phần C thuần (warp_perspective/hough_circles/erode/dilate, commit 49a6a30, test imgops.c). CÒN LẠI SIFT/ORB/watershed/DNN = M-host (cần opencv2.xcframework, KHÔNG stub). `docs/deep-audit/FUNCTIONAL-GAPS.md`.
 - ✅ M-CRYPTO-HOST: PBKDF2 (C thuần, I&T) + AES-CBC/ECC-sign (host CommonCrypto/CryptoKit, I&U) — ĐÃ NỐI Lua (crypto.pbkdf2/aes_cbc_*/ecc_*), commit 49a6a30+86820f1+361dae1. XCTest CryptoHostTests chờ macOS. `docs/deep-audit/CRYPTO-COMPATIBILITY.md`.
 
+## L (DUYỆT LPEG 2026-12-20)
+- ✅ L-LPEG: nhúng LPeg 1.1.0 (MIT, PUC-Rio) tĩnh → require('lpeg')/require('re') qua package.preload. Nguồn+SHA-256 khớp 2 nguồn, quét sạch. Test tests/lpeg.c (I&T), ASan/UBSan sạch. project.yml excludes phi-nguồn. Commit 17dac13, a66d9d8. `docs/deep-audit/DEPENDENCY-SECURITY.md`.
+- ✅ L-DEPPOLICY: checklist 8 điều kiện cho dependency tương lai + hồ sơ LPeg/ZIPFoundation/OpenCV.
+- ⬜ L-LPEGLABEL: relabel/lpeglabel — xung đột ký hiệu với lpeg; chỉ thêm nếu có nhu cầu thực + tách symbol.
+- ✅ L-REAUDIT: sau LPeg rà lại 22 API (M=0), 4 source (126/126 khả thi), 11 build (chặn macOS/Apple) — không gap khả thi mới.
+
 ## N (COMPLETE ALL GAPS 2026-12-19 — nửa B Codex, merge ea52361)
 - ✅ N-BUILD: project.yml framework/module/resource + native-build.sh verify + `docs/BUILD-RUNBOOK.md` (quy trình macOS đủ) + `tests/release-validate.sh` (PASS). 9/20 Linux-ready xác minh; 11 mục chặn macOS/Xcode/Apple có blocker chính xác.
 - ✅ N-DEVICE: `docs/apple-submission/09-DEVICE-TEST-PLAN.md` đủ 24 bài + `tests/device/{selftest,perf}.lua` + `CryptoHostTests.swift`. device-tested=0 (chưa chạy).
