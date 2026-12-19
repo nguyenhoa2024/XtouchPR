@@ -38,19 +38,23 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | plist | 2 | 4 | 2 | 0 | 0 | 0 | 0 | **I&T (PARTIAL)**: encode/decode/read/write (XML subset + data/date đọc). Không encode data/date, không binary plist |
 | thread | 9 | 7 (+timer) | 0 | 0 | 0 | 9 | 0 | P: `thread.*` = wrapper `coroutine` (HỢP TÁC, không phải thread OS) + `timer` tick/sleep/elapsed — cung cấp năng lực, tên gốc chưa đối chiếu 1:1 nên vẫn kể M |
 | **string (mở rộng)** | *(ngoài 269)* | 13 | 13 | — | — | — | — | tiện ích Moc thêm (+join/count), đã test |
-| **TỔNG (trong 269)** | **≥269** | — | **58** | **48** | **9** | **124** | **30** | 58+48+9=**115 có đối ứng (~43% sàn)** |
+| **TỔNG (trong 269)** | **≥269** | — | **~68** | **~56** | **9** | **~106** | **30** | 68+56+9=**~133 có đối ứng (~49% sàn)** — xem ghi chú đợt 4 |
 
 > Cập nhật 2026-12-19 (đợt 2): file line-ops (+7 hàm gốc) đã triển khai & test & Codex hội tụ → I&T 34→41, MISSING 160→153, phủ ~29%→~32%.
 > Cập nhật 2026-12-19 (đợt 3 — song song Claude×Codex): +sys.local_ip (I&T) · +plist encode/decode/read/write (I&T PARTIAL) · +device brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle (I&U, C+host Swift) · +color red/green/blue/gray/hex/from_hex · +thread/timer · +string join/count. **I&T 54→57, I&U 39→46, MISSING 137→127, phủ ~38%→~42%**. Ứng dụng: AppIcon (D1), iOS15 (D3), HTTPS Web Control (D2), rà soát Scheduler/Widget (D5) — xong & merge. **Thiết bị test vẫn = 0.**
+> Cập nhật 2026-12-19 (đợt 4 — song song Claude×Codex):
+> - **Thuần/C (I&T, đã test Linux)**: `file.exist` (alias), `file.save` (alias), `file.relative` (đường dẫn tương đối POSIX), `sys.clear_dir` (xoá đệ quy), `json.load`/`json.dump` (bọc tệp), `json.null` (sentinel encode), `image:set_pixel`/`image:copy`/`image.merge`(+`:merge`, alpha-blend oper_merge) → **+10 I&T**.
+> - **Host Swift (I&U, chờ thiết bị)**: `device.type` (uname), `device.logical_w/logical_h` (UIScreen points), `device.play_sound` (AudioServices), `app.localized_name`, `sys.language`/`version`/`osversion`/`xtversion`, `image.load_data`+`image:png` (ImageCodec.swift CoreGraphics/ImageIO; C marshaling đã test) → **+~10 I&U**.
+> - **I&T ~57→~68, I&U ~46→~56, MISSING ~127→~106, phủ ~42%→~49% (sàn).** Hợp đồng host do Claude định nghĩa C+stub+test trước (commit 8914989, 6817b53), Codex hiện thực Swift sau, review chéo xong & merge. **Thiết bị test vẫn = 0.**
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
 |---|---|
-| Có đối ứng (I&T+I&U+W) / ≥269 | **115 ≈ 43%** |
-| Đã test logic (Linux) I&T | **58** |
-| Có impl, chưa test thiết bị I&U | **48** |
+| Có đối ứng (I&T+I&U+W) / ≥269 | **~133 ≈ 49%** |
+| Đã test logic (Linux) I&T | **~68** |
+| Có impl, chưa test thiết bị I&U | **~56** |
 | Chờ quyền W | **9** (touch/key HID + chụp toàn m.hình) |
-| MISSING khả thi M | **~124** (ưu tiên còn lại: image variants [png/load_data/new_text_image], screen host metrics, sys version, dialog/http biến thể, thread tên gốc) |
+| MISSING khả thi M | **~106** (còn lại: dialog biến thể [host], clipboard image/url [host], screen host metrics, một số sys hệ thống, thread tên gốc 1:1; nhiều M là ƯỚC LƯỢNG chưa đủ bằng chứng liệt kê hàm gốc) |
 | Platform/Private PP (chờ xác minh tài liệu) | **~30** |
 | **Đã test trên iPhone thật (READY)** | **0** |
 
