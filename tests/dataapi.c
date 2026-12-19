@@ -26,6 +26,15 @@ int main(void){
         /* base64 nhị phân roundtrip (có \\0 và byte cao) */
         "local bin='A'..string.char(0)..'B\\255z'\n"
         "assert(utils.base64_decode(utils.base64_encode(bin))==bin)\n"
+        /* hex */
+        "assert(utils.hex_encode('Mo')=='4d6f')\n"
+        "assert(utils.hex_decode('4d6F')=='Mo')\n"
+        "assert(utils.hex_decode(utils.hex_encode(bin))==bin)\n"
+        /* url */
+        "assert(utils.url_encode('a b&c=1')=='a%20b%26c%3D1')\n"
+        "assert(utils.url_decode('a%20b%26c%3D1')=='a b&c=1')\n"
+        "assert(utils.url_decode('x+y')=='x y')\n"
+        "assert(utils.url_decode(utils.url_encode(bin))==bin)\n"
         /* json encode nguyên thuỷ */
         "assert(json.encode(true)=='true')\n"
         "assert(json.encode(nil)=='null')\n"

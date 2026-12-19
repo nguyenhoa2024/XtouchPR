@@ -38,6 +38,8 @@ ok('json.decode(lỗi)->nil', jbad == nil)
 ok('base64_encode', utils.base64_encode('Man') == 'TWFu')
 local bin = 'A' .. string.char(0) .. 'B'
 ok('base64_roundtrip', utils.base64_decode(utils.base64_encode(bin)) == bin)
+ok('hex_roundtrip', utils.hex_decode(utils.hex_encode(bin)) == bin)
+ok('url', utils.url_decode(utils.url_encode('a b&c')) == 'a b&c')
 
 -- Touch/Key (gửi lệnh; cần quyền HID để có hiệu lực thực tế)
 touch.tap(w // 2, h // 2)

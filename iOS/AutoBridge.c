@@ -446,6 +446,54 @@ static int l_json_decode(lua_State *L){
     return 1;
 }
 
+/* ---------- utils: hex + url (C thuần, test được) ---------- */
+static int l_utils_hexenc(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    static const char H[]="0123456789abcdef";
+    CBuf b; cbuf_init(&b);
+    for(size_t i=0;i<n;i++){ cbuf_putc(&b,H[s[i]>>4]); cbuf_putc(&b,H[s[i]&0xF]); }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.hex_encode: quá lớn"); }
+    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+}
+static int l_utils_hexdec(lua_State *L){
+    size_t n; const char *s=luaL_checklstring(L,1,&n);
+    CBuf b; cbuf_init(&b); int hi=-1;
+    for(size_t i=0;i<n;i++){ int c=(unsigned char)s[i];
+        if(c==' '||c=='\t'||c=='\n'||c=='\r') continue;
+        int v=jhex(c);
+        if(v<0){ cbuf_free(&b); return luaL_error(L,"utils.hex_decode: ký tự không hợp lệ"); }
+        if(hi<0) hi=v; else { cbuf_putc(&b,(char)((hi<<4)|v)); hi=-1; }
+    }
+    if(hi>=0){ cbuf_free(&b); return luaL_error(L,"utils.hex_decode: số ký tự hex lẻ"); }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.hex_decode: quá lớn"); }
+    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+}
+static int url_unreserved(int c){ return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~'; }
+static int l_utils_urlenc(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    static const char H[]="0123456789ABCDEF";
+    CBuf b; cbuf_init(&b);
+    for(size_t i=0;i<n;i++){ int c=s[i];
+        if(url_unreserved(c)) cbuf_putc(&b,(char)c);
+        else { cbuf_putc(&b,'%'); cbuf_putc(&b,H[c>>4]); cbuf_putc(&b,H[c&0xF]); } }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.url_encode: quá lớn"); }
+    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+}
+static int l_utils_urldec(lua_State *L){
+    size_t n; const char *s=luaL_checklstring(L,1,&n);
+    CBuf b; cbuf_init(&b);
+    for(size_t i=0;i<n;i++){ int c=(unsigned char)s[i];
+        if(c=='+') cbuf_putc(&b,' ');
+        else if(c=='%'){
+            if(i+2>=n){ cbuf_free(&b); return luaL_error(L,"utils.url_decode: %% thiếu ký tự"); }
+            int h1=jhex((unsigned char)s[i+1]), h2=jhex((unsigned char)s[i+2]);
+            if(h1<0||h2<0){ cbuf_free(&b); return luaL_error(L,"utils.url_decode: %% không hợp lệ"); }
+            cbuf_putc(&b,(char)((h1<<4)|h2)); i+=2;
+        } else cbuf_putc(&b,(char)c); }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.url_decode: quá lớn"); }
+    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -490,7 +538,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},{NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
-    static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},{NULL,NULL}};
+    static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
+        {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns);
 
