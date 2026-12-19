@@ -42,6 +42,14 @@ int  moc_host_encode_png(int w,int h,const unsigned char*rgba,unsigned char**out
     memcpy(b,"PNG\1",4); memcpy(b+4,rgba,n);
     *out=b; *outlen=total; return 0;
 }
+/* stub render_text: ảnh (len*6)×(size) tô kín màu rgb, alpha 255. GIẢ, chỉ kiểm marshaling. */
+int  moc_host_render_text(const char*utf8,double size,unsigned int rgb,int*w,int*h,unsigned char**r){
+    if(!utf8 || size<=0) return 1;
+    int tw=(int)strlen(utf8)*6; if(tw<1) tw=1; int th=(int)size; if(th<1) th=1;
+    size_t n=(size_t)tw*(size_t)th*4u; unsigned char*b=(unsigned char*)malloc(n); if(!b) return 1;
+    for(size_t i=0;i<(size_t)tw*th;i++){ b[i*4]=(rgb>>16)&0xff; b[i*4+1]=(rgb>>8)&0xff; b[i*4+2]=rgb&0xff; b[i*4+3]=255; }
+    *w=tw; *h=th; *r=b; return 0;
+}
 
 int main(void){
     char out[1024];
@@ -258,6 +266,12 @@ int main(void){
         "assert(select(1,image.load_data('xxxx'))==nil)\n"       /* dữ liệu sai → nil,err */
         "assert(select(1,image.load_data(''))==nil)\n"           /* rỗng → nil,err */
         "local pb=ld:png() assert(type(pb)=='string' and #pb==4+2*2*4 and pb:sub(1,3)=='PNG')\n"
+        /* image.new_text_image (vẽ chữ qua host-stub): dims>0, là ảnh, pixel = màu rgb */
+        "local ti=image.new_text_image('Hi', 14, 0x112233)\n"
+        "assert(image.is(ti)) local tw,th=ti:size() assert(tw>0 and th>0)\n"
+        "local tr,tg,tb,ta=ti:pixel(1,1) assert(tr==0x11 and tg==0x22 and tb==0x33 and ta==255)\n"
+        "assert(select(1,image.new_text_image('x', 0))==nil)\n"       /* size<=0 → nil,err */
+        "assert(select(1,image.new_text_image('x', 14, -1))==nil)\n"  /* rgb ngoài dải → nil,err */
         /* clipboard URL round-trip (host-stub) */
         "assert(clipboard.has_url()==false)\n"
         "assert(clipboard.set_url('https://xtouchpr.test/x')==true)\n"

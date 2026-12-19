@@ -107,6 +107,10 @@ extern int  moc_host_decode_data(const unsigned char *data, size_t len, size_t m
 // Trả 0 nếu OK; !=0 nếu lỗi, khi đó *err (host malloc, ENGINE free) mô tả.
 extern int  moc_host_encode_png(int w, int h, const unsigned char *rgba,
                                 unsigned char **out, size_t *outlen, char **err);
+// Vẽ chữ UTF-8 thành ảnh RGBA8888 (nền trong suốt). font_size điểm; rgb = 0xRRGGBB (alpha chữ=255).
+// *rgba host malloc (ENGINE free) + w,h = kích thước ảnh vừa khít chữ. Trả 0 nếu OK, !=0 nếu lỗi.
+extern int  moc_host_render_text(const char *utf8, double font_size, unsigned int rgb,
+                                 int *w, int *h, unsigned char **rgba);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -1466,6 +1470,25 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
     return 1;
 }
+static int l_image_new_text(lua_State *L){   /* image.new_text_image(text[,size=17[,rgb=0]]) → ảnh (nền trong suốt) */
+    const char *txt = luaL_checkstring(L,1);
+    double size = luaL_optnumber(L,2,17.0);
+    lua_Integer rgb = luaL_optinteger(L,3,0);
+    if(size <= 0 || size > 1024){ lua_pushnil(L); lua_pushstring(L,"image.new_text_image: size phải trong (0,1024]"); return 2; }
+    if(rgb < 0 || rgb > 0xFFFFFF){ lua_pushnil(L); lua_pushstring(L,"image.new_text_image: rgb phải 0..0xFFFFFF"); return 2; }
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);   /* tạo trước để __gc giữ buffer nếu lỗi sau */
+    im->w=0; im->h=0; im->rgba=NULL; im->accounted=0;
+    luaL_setmetatable(L, IMG_MT);
+    int w=0,h=0; unsigned char *rgba=NULL;
+    if(moc_host_render_text(txt,size,(unsigned int)rgb,&w,&h,&rgba) || !rgba){
+        lua_pushnil(L); lua_pushstring(L,"image.new_text_image: vẽ chữ thất bại"); return 2;
+    }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image.new_text_image: kích thước không hợp lệ"); return 2; }
+    size_t n=(size_t)w*(size_t)h*4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    return 1;
+}
 static int l_img_png(lua_State *L){   /* img:png() → chuỗi byte PNG, hoặc nil,err */
     Img *im = check_img(L,1);
     if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
@@ -2088,7 +2111,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"bid",l_app_bid},{"localized_name",l_app_localized_name},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"load_data",l_image_load_data},{"compare",l_image_compare},{"is",l_image_is},
-        {"merge",l_image_merge},{NULL,NULL}};
+        {"merge",l_image_merge},{"new_text_image",l_image_new_text},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
         {"distance",l_color_distance},{"similar",l_color_similar},
         {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
