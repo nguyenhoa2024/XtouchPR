@@ -16,7 +16,12 @@
 | 8 | Đèn flash (device.flash) | AVCaptureDevice.torch | `NSCameraUsageDescription` | App chính | `Info.plist` | ◐ (nhóm B đang làm) | torch cần quyền camera trên iOS. |
 | 9 | Rung (device.vibrate) | AudioServices / UIImpactFeedback | Không cần quyền | App chính | — | ◐ | Công khai, không cần khai báo. |
 | 10 | Độ sáng (device.brightness/set) | UIScreen.brightness | Không cần quyền | App chính | — | ◐ | Công khai. |
-| 11 | Clipboard | UIPasteboard | iOS ≥14 hiện thông báo dán; PasteButton không cần | App chính | — | ✅ | iOS15 fallback dùng dán do người dùng khởi xướng. |
+| 11 | Clipboard text | UIPasteboard | iOS ≥14 hiện thông báo dán; PasteButton không cần | App chính | — | ✅ | iOS15 fallback dùng dán do người dùng khởi xướng. |
+| 11b | Clipboard URL/ảnh (get/set/has _url/_image) | UIPasteboard.url/image + CoreGraphics | **Không cần entitlement/Info.plist** | App chính | — | ◐ (host Swift, chờ thiết bị) | iOS có thể hiện nhắc dán khi ĐỌC pasteboard; ghi (set) không nhắc. |
+| 12 | Giải mã/mã hoá ảnh (image.load_data/img:png, clipboard image) | CoreGraphics + ImageIO (ImageCodec.swift) | **Không cần quyền** | App chính | — | ◐ | Codec trong bộ nhớ; không đụng thư viện ảnh. |
+| 13 | device.play_sound | AudioServicesPlaySystemSound | **Không cần quyền** | App chính | — | ◐ | Âm hệ thống công khai. |
+| 14 | device.volume (đọc) | AVAudioSession.outputVolume | **Không cần quyền** (chỉ đọc) | App chính | — | ◐ | ĐẶT âm lượng là API riêng tư → KHÔNG triển khai. |
+| 15 | device.type/logical_w/h, app.localized_name, sys.language/version/osversion | UIDevice/uname/UIScreen/Bundle/Locale | **Không cần quyền** | App chính | — | ◐ | Thông tin công khai. |
 
 ## Lưu ý ký & phân phối
 - Bản TrollStore/`.tipa` (ldid ad-hoc + `Entitlements.plist`): HID (mục 1) hoạt động.
