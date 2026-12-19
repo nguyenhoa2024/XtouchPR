@@ -34,7 +34,11 @@ struct SchedulerPanel: View {
         }
         .sheet(isPresented: $showAdd) {
             TaskEditor(task: ScheduledTask()) { saved in
-                scheduler.tasks.append(saved); scheduler.publishStatus()
+                // Neo mốc cơ sở chu kỳ vào LÚC LƯU, không phải lúc mở sheet: soạn script lâu hơn 1 chu kỳ
+                // cũng không làm task vừa tạo đã quá hạn. Task sửa sẵn có giữ nguyên createdAt (đường merge).
+                var t = saved
+                t.createdAt = Date()
+                scheduler.tasks.append(t); scheduler.publishStatus()
             }
         }
         .sheet(item: $editing) { task in

@@ -148,8 +148,18 @@ struct LicenseView: View {
             message = tr("Giấy phép hết hạn.")
         }
         .onChange(of: phase) { p in
-            if p == .active { if serverConfigured { Task { await submit(false) } } else { openUnlocked() } }
-            reconcileScheduler()
+            if p == .active {
+                if serverConfigured {
+                    // Chưa xác minh xong thì KHÔNG chạy lịch: dừng ngay, chỉ reconcile sau khi submit xong.
+                    Scheduler.shared.stop()
+                    Task { await submit(false); reconcileScheduler() }
+                } else {
+                    openUnlocked()
+                    reconcileScheduler()
+                }
+            } else {
+                reconcileScheduler()   // rời foreground -> dừng
+            }
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
         // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
