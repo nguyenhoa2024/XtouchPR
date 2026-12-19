@@ -12,7 +12,7 @@ Chúng tôi đang phát triển **XtouchPR**, tiện ích tự động hoá + qu
 
 Phần lớn app đã chỉ dùng API công khai (quản lý tệp, scripting, JSON/plist, xử lý ảnh pixel, clipboard, hộp thoại, thông tin thiết bị/app, HTTP client, Web Control cục bộ). Ba năng lực cần truy cập input và màn hình mà theo hiểu biết của chúng tôi nằm sau entitlement riêng tư. Chúng tôi mong nhận hướng dẫn chính thức:
 
-1. **Sinh sự kiện HID chạm/phím** để script người dùng phát lại thao tác trên chính thiết bị (tài liệu cộng đồng nhắc `com.apple.private.hid.client.event-dispatcher`). Chúng tôi không tìm thấy API công khai để bơm input toàn hệ thống.
+1. **Sinh sự kiện HID chạm/phím** để script người dùng phát lại thao tác trên chính thiết bị (tài liệu cộng đồng nhắc `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)`). Chúng tôi không tìm thấy API công khai để bơm input toàn hệ thống.
 2. **Chụp toàn màn hình** (ngoài view của app) để script nhận biết trạng thái. ReplayKit dường như là lựa chọn công khai duy nhất và không chụp được app khác.
 3. **Khởi chạy/kết thúc app khác** để điều phối (`UIApplication.open(url:)` công khai chỉ mở, không kết thúc/truy vấn).
 

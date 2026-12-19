@@ -5,7 +5,7 @@
 ## Bảng entitlement
 | # | Tính năng | Entitlement (nếu đã xác minh tên) | Target | File khai báo | Trạng thái chính thức Apple |
 |---|---|---|---|---|---|
-| E1 | Bơm HID chạm/phím (`touch.*`, `key.*`) | `com.apple.private.hid.client.event-dispatcher` *(cộng đồng, chưa Apple xác nhận)* | App chính (XXTExplorer.app) | `Entitlements.plist` (chủ dự án) | **Riêng tư** — thường không cấp cho app App Store thường; dùng qua ad-hoc/TrollStore |
+| E1 | Bơm HID chạm/phím (`touch.*`, `key.*`) | `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)` *(cộng đồng, chưa Apple xác nhận)* | App chính (XXTExplorer.app) | `Entitlements.plist` (chủ dự án) | **Riêng tư** — thường không cấp cho app App Store thường; dùng qua ad-hoc/TrollStore |
 | E2 | Chụp toàn màn hình (`screen.snapshot/color` ngoài view) | *(chưa xác minh tên; liên quan IOSurface/CADisplay riêng tư)* | App chính | `Entitlements.plist` | **Riêng tư** — công khai chỉ ReplayKit (chụp nội dung app / broadcast do người dùng khởi tạo) |
 | E3 | Khởi chạy/kết thúc app khác (`app.run/kill/…`) | *(FBSOpenApplicationService / SBSLaunchApplication — riêng tư)* | App chính | `Entitlements.plist` | **Riêng tư** — công khai chỉ `UIApplication.open(url)` |
 | E4 | Định danh phần cứng (`serial/udid/mac`) | *(MGCopyAnswer / lockdownd — riêng tư)* | App chính | — | **Riêng tư** — công khai chỉ `identifierForVendor` |

@@ -1,0 +1,54 @@
+# XtouchPR — Final Technical Submission (EN)
+
+> **Written for: Apple (App Review / Developer Technical Support).** Drafted for the project owner to review, complete (name, Team ID, contact) and send. **No entitlement is assumed to be granted.** Device testing has not been performed (development is on Linux without macOS/Xcode). Companion detail files: `01`–`11` in this folder.
+
+## 1. Identity
+- **App name:** XtouchPR
+- **Bundle ID:** `com.xtouchpr.XXTExplorer` (widget: `com.xtouchpr.XXTExplorer.widget`)
+- **Platform / min OS:** iOS 15.0+, SwiftUI
+- **Distribution artifact:** `XtouchPR.tipa`
+
+## 2. Purpose
+XtouchPR is an independently written, on-device automation and file-management utility. Users write and run **local Lua scripts** to automate repetitive tasks on **their own device**, manage files, process images, and optionally control the device from a computer on the same local network. It is not a republication of any third-party binary; the original closed-source app was used only as a read-only reference for static API-shape analysis.
+
+## 3. Feature list (summary; detail in `02-FULL-FEATURE-LIST.md`)
+- **Public-API features (no special entitlement):** file explorer & Lua `file.*`; Lua engine (Lua 5.3); `json`/`plist`/`string`/`utils`/`color`; image pixel ops + codec; **OpenCV `cv.*`** (20 functions); `http` client; local Web Control (LAN); clipboard/pasteboard; dialogs; public device/app info; Vision OCR.
+- **Entitlement-gated features (isolated behind a capability layer, disabled unless the entitlement is present):** `touch.*`/`key.*` (HID event injection), `screen.image`/`screen.snapshot`/`screen.color` (full-screen capture).
+- **Private/platform features (status unverified with Apple):** hardware identifiers, launch/terminate other apps.
+
+## 4. Technical architecture (detail in `05-TECHNICAL-ARCHITECTURE.md`)
+SwiftUI UI → Swift⇄C host bridge (`@_cdecl` ⇄ `extern`) → Lua automation engine (`iOS/AutoBridge.c`, background serial queue) → capability layer. OpenCV runs entirely host-side (`iOS/CvBridge.mm`, `cv::Mat`) behind a `__has_include` guard, so the app builds and runs even before the OpenCV framework is added (then `cv.*` returns a clean error).
+
+## 5. Entitlements requested for Apple's review
+| # | Capability | Entitlement key (as present / proposed) | Target | File |
+|---|---|---|---|---|
+| 1 | HID touch/key injection | `com.apple.private.hid.client.event-dispatch`, `com.apple.private.hid.client.service-protected` | App (Moc) | `Entitlements.plist` |
+| 2 | Full-screen capture (beyond app view) | *(official key unverified; a prior candidate `com.apple.QuartzCore.secure-mode` was removed after it caused a launch crash — see `docs/CRASH-P0.md`)* | App (Moc) | `Entitlements.plist` |
+| 3 | Launch/terminate other apps | *(FBS/SBS private; `UIApplication.open(url:)` is the only public option)* | App (Moc) | `Entitlements.plist` |
+| 4 | Hardware identifiers | *(MGCopyAnswer private; `identifierForVendor` is the public alternative, preferred)* | App (Moc) | — |
+
+Standard Info.plist usage strings (not entitlements) are already declared in `project.yml`: `NSLocalNetworkUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSCameraUsageDescription` (flashlight).
+
+## 6. Justification per permission (detail in `04-PERMISSION-JUSTIFICATION.md`)
+- **HID injection:** iOS has no public API to synthesise system-wide touch/key input; required for UI automation of the user's own device. No user data accessed; events are local; nothing transmitted.
+- **Full-screen capture:** scripts need to read on-screen state (find color/image). ReplayKit (public) cannot capture other apps. Capture buffers are processed in memory under a fixed RAM budget, freed immediately, not persisted or transmitted by default.
+- **Launch/terminate apps:** orchestration of a target app chosen by the user. Only bundle IDs are used.
+- **Identifiers:** some legacy scripts bind a license to the device; XtouchPR does **not** transmit identifiers and prefers `identifierForVendor`.
+
+## 7. Privacy & security (detail in `06-PRIVACY-AND-SECURITY.md`)
+No analytics/ads/tracking; no data collected off-device. Local-first. **No remote code execution** (the original `http.lua` is intentionally omitted). **No cross-process memory access.** No sandbox/code-signing bypass, no license cracking. Capability gating returns a clean error when an entitlement is absent.
+
+## 8. Platform limitations (detail in `10-PLATFORM-LIMITATIONS.md`)
+HID injection, cross-app screen capture, app launch/terminate, and hardware identifiers are private on iOS; public alternatives are limited. `http.lua` and cross-app memory access are intentionally not implemented for security. Development environment is Linux (no macOS/Xcode/OpenCV), so **no device testing has been done** and the OpenCV-backed path is **not yet compiled**.
+
+## 9. Post-grant test plan (detail in `09-DEVICE-TEST-PLAN.md`)
+Phase 0 (no entitlement): build, launch, file/Lua/Web-Control/HTTP/clipboard/dialog smoke. Phase 1 (HID): touch/key accuracy & long-run stability. Phase 2 (capture): snapshot/find on real pixels + RAM budget. Phase 3 (OpenCV): compare `cv.*` against an `opencv-python` oracle; measure RAM and app size.
+
+## 10. File map for configuration (detail in `11-PERMISSION-FILE-MAP.md`)
+`Entitlements.plist` (app), `MocWidget/Entitlements.plist` (App Group, to be created), `project.yml` (source of generated `Generated/Info.plist`), `Frameworks/opencv2.xcframework` (built via `scripts/build-opencv-xcframework.sh`), signing/provisioning in Xcode / ldid for TrollStore.
+
+## 11. Honesty statements
+- No claim that Apple supports or will grant any private entitlement.
+- API compatibility figures are evidence-based (`docs/API-INVENTORY-269.md`, `docs/API-EVIDENCE.md`); no function signatures are invented.
+- Device-tested = 0; nothing is declared production-ready.
+- The project owner is responsible for the final submission content, signing, provisioning and any license server.

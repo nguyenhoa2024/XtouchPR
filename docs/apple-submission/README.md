@@ -16,8 +16,11 @@
 | `08-SIGNING-PROVISIONING.md` | Ký & provisioning (ad-hoc/TrollStore vs App Store) |
 | `09-DEVICE-TEST-PLAN.md` | Kế hoạch kiểm thử thiết bị sau khi có quyền |
 | `10-PLATFORM-LIMITATIONS.md` | Giới hạn nền tảng & hạng mục chưa kiểm thử |
+| `11-PERMISSION-FILE-MAP.md` | Bảng file cấu hình quyền + đường dẫn thực tế (chủ dự án chỉnh sau khi Apple cấp) |
 | `APPLE-REQUEST-EN.md` | Thư yêu cầu chính thức (tiếng Anh) để gửi Apple |
 | `APPLE-REQUEST-VI.md` | Bản dịch tiếng Việt để chủ dự án kiểm tra |
+| `APPLE-FINAL-SUBMISSION.md` | **Hồ sơ tổng hợp (EN)** — gộp đủ 11 mục để gửi Apple |
+| `APPLE-FINAL-SUBMISSION-VI.md` | Bản tiếng Việt của hồ sơ tổng hợp |
 
 ## Nguyên tắc trung thực áp dụng cho toàn bộ hồ sơ
 1. **Device-tested = 0.** Chưa mục nào được kiểm thử trên iPhone thật trong môi trường build hiện tại (Linux, không macOS/Xcode). Mọi "PASS" là PASS logic trên Linux harness, nêu rõ.

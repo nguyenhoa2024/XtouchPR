@@ -7,7 +7,7 @@ Mỗi mục ghi theo yêu cầu: tên chức năng · mục đích · API/framew
 ## P1 — HID touch/key injection (`touch.*`, `key.*`)
 - **Mục đích:** phát lại thao tác chạm/gõ phím do người dùng lập trình để tự động hoá tác vụ lặp lại trên chính thiết bị của họ.
 - **API/framework:** IOKit / IOHIDEventSystemClient (HID event dispatch).
-- **Entitlement:** `com.apple.private.hid.client.event-dispatcher` *(cộng đồng; chưa Apple xác nhận)*.
+- **Entitlement:** `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)` *(cộng đồng; chưa Apple xác nhận)*.
 - **Target:** App chính. **File khai báo:** `Entitlements.plist` (chủ dự án).
 - **Lý do cần quyền:** iOS không có API công khai để bơm sự kiện cảm ứng/phím hệ thống; không có quyền này thì tự động hoá giao diện bất khả thi.
 - **Dữ liệu truy cập:** KHÔNG dữ liệu người dùng; chỉ sinh sự kiện input cục bộ. Không gửi ra ngoài.

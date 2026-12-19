@@ -12,7 +12,7 @@ We are developing **XtouchPR**, an on-device automation and file-management util
 
 Most of the app already uses public APIs only (file management, scripting, JSON/plist, image pixel processing, clipboard, dialogs, device/app info, HTTP client, local Web Control). Three capabilities require input and screen access that, to our knowledge, are gated behind private entitlements. We would like your official guidance on whether and how these can be supported:
 
-1. **Synthesising HID touch/keyboard events** so a user's script can replay input on their own device (community references cite `com.apple.private.hid.client.event-dispatcher`). We have found no public API for system-wide input injection.
+1. **Synthesising HID touch/keyboard events** so a user's script can replay input on their own device (community references cite `com.apple.private.hid.client.event-dispatch (+ com.apple.private.hid.client.service-protected)`). We have found no public API for system-wide input injection.
 2. **Capturing the full screen** (beyond the app's own view) so scripts can detect on-screen state. ReplayKit appears to be the only public option and does not capture other apps.
 3. **Launching/terminating other applications** for orchestration (public `UIApplication.open(url:)` can open but not terminate or query).
 
