@@ -150,9 +150,11 @@ struct LicenseView: View {
         .onChange(of: phase) { p in
             if p == .active {
                 if serverConfigured {
-                    // Chưa xác minh xong thì KHÔNG chạy lịch: dừng ngay, chỉ reconcile sau khi submit xong.
+                    // Chưa xác minh xong thì KHÔNG chạy lịch: dừng ngay. KHÔNG reconcile trong Task
+                    // (self.phase bị chụp cũ sau await -> có thể đã vào nền). submit lật busy true->false,
+                    // nên observer onChange(of: busy) sẽ reconcile với phase HIỆN THỜI.
                     Scheduler.shared.stop()
-                    Task { await submit(false); reconcileScheduler() }
+                    Task { await submit(false) }
                 } else {
                     openUnlocked()
                     reconcileScheduler()
