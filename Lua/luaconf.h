@@ -58,6 +58,16 @@
 #endif
 
 
+/* Auto-detect iOS: define LUA_USE_IOS so loslib avoids system() (marked unavailable on iOS).
+   Only auto-detects when no platform was chosen manually; Linux/macOS builds are unaffected. */
+#if defined(__APPLE__) && !defined(LUA_USE_IOS) && !defined(LUA_USE_MACOSX)
+#include <TargetConditionals.h>
+#if defined(TARGET_OS_IPHONE) && TARGET_OS_IPHONE
+#define LUA_USE_IOS
+#endif
+#endif
+
+
 #if defined(LUA_USE_LINUX)
 #define LUA_USE_POSIX
 #define LUA_USE_DLOPEN		/* needs an extra library: -ldl */
