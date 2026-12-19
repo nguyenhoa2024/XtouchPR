@@ -43,6 +43,15 @@ Nếu lỗi resolve kiểm pin/cache trước. Nếu thiếu symbol kiểm depen
 Frameworks của Moc trong project sinh ra. XCTest và UI test đều phải thực thi,
 không tính skip là đạt. Giữ log, dSYM và xcresult cục bộ, bỏ ID trước chia sẻ.
 
+## LPeg (biên dịch tĩnh — KHÔNG cần SPM/framework)
+LPeg 1.1.0 (MIT) nằm trong `Lua/lpeg/*.c` + `re_embed.c`. Nguồn `- path: Lua` trong
+project.yml bao gồm đệ quy nên XcodeGen tự thêm các .c này vào Compile Sources của
+target Moc + MocWidget; không cần package hay Copy Frameworks. File phi-nguồn
+(`*.lua`, `HISTORY`, `LICENSE`, `*.md`) đã `excludes` khỏi bundle (re.lua nhúng qua
+re_embed.c, require bị sandbox). Kiểm sau khi `xcodegen generate`:
+`grep -c lpeg Moc.xcodeproj/project.pbxproj` phải > 0 (6 .c + re_embed.c trong Sources).
+Provenance/checksum: `docs/deep-audit/DEPENDENCY-SECURITY.md` + `Lua/lpeg/README.provenance.md`.
+
 ## Bản phát triển ký trên máy thật
 
 Cần tài khoản Developer, profile hợp lệ cho từng target và thiết bị đã pair,

@@ -22,6 +22,9 @@ targets:
       - path: iOS/Assets.xcassets
         buildPhase: resources
       - path: Lua
+        # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) biên dịch tĩnh. Loại file phi-nguồn
+        # trong lpeg/ khỏi bundle (re.lua đã nhúng qua re_embed.c; tài liệu/giấy phép không ship).
+        excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md"]
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
