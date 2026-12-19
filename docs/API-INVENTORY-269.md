@@ -100,10 +100,12 @@ plist.read(1) · plist.write(1)
 | Hàm | dùng | Trạng thái |
 |---|--:|---|
 | utils.gen_uuid | 6 | I&T (có đối ứng utils) |
-| base64.encode | 1 | I&T (đối ứng `utils.base64_encode`) |
-| crypto.digest | 1 | P (đối ứng qua hash file/utils; chữ ký `crypto.*` EV?) |
-| timer.new | 1 | P/EV? (có `timer` tick/sleep + coroutine; `timer.new` run-loop chưa đối chiếu) |
-| zip.open | 1 | P (đối ứng qua ZIPFoundation/ArchivePanel; không expose `zip.*` Lua) |
+| base64.encode | 1 | **I&T** (đã thêm namespace `base64.encode/decode` → utils) |
+| crypto.digest | 1 | **I&T** (đã thêm `crypto.digest(algo,data[,raw])` md5/sha1/sha256; bằng chứng call-site) |
+| timer.new | 1 | EV? (cần scheduler/run-loop; xem `docs/REMAINING-INTEGRATION.md §D`) |
+| zip.open | 1 | M (khả thi — cần host ZIPFoundation + object Lua; `§A`) |
+
+> **Cập nhật đợt này:** thêm `crypto.digest`, `base64.*`, `sys.zeversion` (chuỗi phiên bản), và **`lfs.*`** (LuaFileSystem: attributes/dir/mkdir/rmdir/touch/currentdir — `require 'lfs'` trong .lua gốc). `cv.*` đủ 20 hàm. Còn lại: xem `docs/REMAINING-INTEGRATION.md`.
 
 ## 2. Tổng hợp 117 hàm có bằng chứng
 | Nhóm | Số hàm (≈) |
