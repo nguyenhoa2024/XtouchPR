@@ -10,7 +10,7 @@
 ## Giai đoạn 1 — Không cần quyền đặc biệt (ưu tiên, làm được + test ngay trên Ubuntu/Simulator)
 | Nhóm | Hạng mục | Trạng thái |
 |---|---|---|
-| sys | msleep, log, toast, tick, time, clock, rnd | ✅ DONE (test Linux). version/osversion/available_memory: TODO (host hook) |
+| sys | msleep, log, toast, tick, time, clock, rnd | ✅ DONE (test Linux). available_memory/total_memory ✅ (host hook, marshaling Linux); version/osversion dùng app.version/device.system_version |
 | json | encode, decode | ✅ DONE (test vector + unicode/surrogate, Linux) |
 | utils | base64/hex/url _encode+_decode, md5, sha1, sha256, crc32 | ✅ DONE (test vector chuẩn, Linux). gen_uuid ✅ (host random), random_bytes ✅ (test Linux) |
 | string | trim/ltrim/rtrim, starts_with/ends_with/contains, split, replace, pad_left/right, lines | ✅ DONE (test Linux, UTF-8 đúng) |

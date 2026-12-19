@@ -186,6 +186,10 @@ int main(void){
         "assert(utils.random_bytes(0)=='')\n"
         "local rbn,rbe=utils.random_bytes(2000000) assert(rbn==nil and type(rbe)=='string')\n"
         "local rbneg,rbne=utils.random_bytes(-1) assert(rbneg==nil and type(rbne)=='string')\n"
+        /* sys memory (stub cố định) */
+        "assert(sys.total_memory()==2147483648.0)\n"
+        "assert(sys.available_memory()==104857600.0)\n"
+        "assert(sys.available_memory() < sys.total_memory())\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

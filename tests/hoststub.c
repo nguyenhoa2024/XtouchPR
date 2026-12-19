@@ -133,3 +133,9 @@ int moc_host_app_open(const char *url){ return moc_host_app_can_open(url); }
 void moc_host_random(unsigned char *buf, size_t n){
     for(size_t i=0;i<n;i++) buf[i] = (unsigned char)((i*31 + 7) & 0xff);
 }
+/* meminfo: giá trị cố định để test marshaling. */
+int moc_host_meminfo(double *avail, double *total){
+    if(avail) *avail = 104857600.0;     /* 100 MiB */
+    if(total) *total = 2147483648.0;    /* 2 GiB */
+    return 0;
+}

@@ -39,6 +39,8 @@
 | sys.time() | — | giây Unix (số nguyên) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
 | sys.clock() | — | giây đơn điệu (số thực) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
 | sys.rnd([a[,b]]) | 0/1/2 tham số | 0 arg→[0,1); 1 arg n→1..n; 2 arg→a..b | — | TÊN KHỚP (chữ ký do Moc định; chưa đối chiếu gốc) |
+| sys.available_memory() | — | byte còn dùng cho tiến trình (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
+| sys.total_memory() | — | RAM máy, byte (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
 
 ## json  (C thuần — test được trên Linux, không cần quyền)
 | json.encode(v) | nil/bool/số/chuỗi/bảng | chuỗi JSON | lỗi nếu kiểu lạ (function/userdata), NaN/Inf, lồng > 200, hoặc >64 MiB | TÊN KHỚP (hành vi chưa đối chiếu gốc) |

@@ -71,6 +71,8 @@ extern int  moc_host_app_open(const char *url);
 extern int  moc_host_app_can_open(const char *url);
 // Sinh n byte ngẫu nhiên an toàn vào buf (iOS: SecRandomCopyBytes/arc4random). LUÔN điền đủ.
 extern void moc_host_random(unsigned char *buf, size_t n);
+// Thông tin bộ nhớ (byte): *avail = còn dùng được cho tiến trình, *total = RAM máy. Trả 0 nếu OK.
+extern int  moc_host_meminfo(double *avail, double *total);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -268,6 +270,16 @@ static int l_sys_rnd(lua_State *L){
     if(b < a){ lua_Integer t = a; a = b; b = t; }
     unsigned long long range = (unsigned long long)(b - a) + 1ULL;
     lua_pushinteger(L, a + (lua_Integer)(rng_next() % range)); return 1;
+}
+static int l_sys_available_memory(lua_State *L){
+    double avail=0, total=0;
+    if(moc_host_meminfo(&avail,&total)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L, avail); return 1;
+}
+static int l_sys_total_memory(lua_State *L){
+    double avail=0, total=0;
+    if(moc_host_meminfo(&avail,&total)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L, total); return 1;
 }
 
 /* ---------- bộ đệm C tự quản (độc lập ngăn xếp Lua; trần 64 MiB cho kết quả) ---------- */
@@ -1349,7 +1361,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
-        {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},{NULL,NULL}};
+        {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
+        {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},{NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},

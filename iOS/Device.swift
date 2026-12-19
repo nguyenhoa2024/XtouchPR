@@ -52,6 +52,21 @@ private func deviceNumberValue(_ key: String) -> Double? {
 }
 #endif
 
+@_cdecl("moc_host_meminfo")
+func moc_host_meminfo(_ avail: UnsafeMutablePointer<Double>?, _ total: UnsafeMutablePointer<Double>?) -> Int32 {
+    #if os(iOS)
+    total?.pointee = Double(ProcessInfo.processInfo.physicalMemory)   // RAM máy (byte)
+    if #available(iOS 13.0, *) {
+        avail?.pointee = Double(os_proc_available_memory())           // byte còn dùng được cho tiến trình
+    } else {
+        avail?.pointee = 0
+    }
+    return 0
+    #else
+    return 1
+    #endif
+}
+
 @_cdecl("moc_host_device_str")
 func moc_host_device_str(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
     #if os(iOS)
