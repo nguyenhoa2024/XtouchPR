@@ -1,6 +1,7 @@
 import SwiftUI
 
 // Giao diện lập lịch: danh sách tác vụ (bật/tắt, giờ kế tiếp, kết quả gần nhất), thêm/sửa/xóa, lịch sử.
+@MainActor
 struct SchedulerPanel: View {
     @ObservedObject private var scheduler = Scheduler.shared
     @State private var editing: ScheduledTask? = nil
@@ -13,10 +14,14 @@ struct SchedulerPanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
+            if let error = scheduler.storageError {
+                Text(error).foregroundStyle(.red)
+            }
             backgroundSection
 
             Section(tr("Tác vụ đã lên lịch")) {
-                if scheduler.tasks.isEmpty {
+                if scheduler.isLoading { ProgressView() }
+                else if scheduler.tasks.isEmpty {
                     Text(tr("Chưa có tác vụ. Nhấn + để thêm.")).foregroundStyle(.secondary)
                 } else {
                     ForEach(scheduler.tasks) { task in
@@ -31,7 +36,7 @@ struct SchedulerPanel: View {
         .navigationTitle(tr("Lập lịch"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showAdd = true } label: { Image(systemName: "plus") }
+                Button { showAdd = true } label: { Image(systemName: "plus") }.disabled(scheduler.isLoading)
             }
         }
         .sheet(isPresented: $showAdd) {
@@ -61,36 +66,37 @@ struct SchedulerPanel: View {
     }
 
     private func taskRow(_ task: ScheduledTask) -> some View {
-        Button { editing = task } label: {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
+        HStack {
+            Button { editing = task } label: {
+                VStack(alignment: .leading, spacing: 4) {
                     Text(task.name.isEmpty ? tr("(không tên)") : task.name)
                         .font(.headline).foregroundStyle(.primary)
-                    Spacer()
-                    Toggle("", isOn: Binding(
-                        get: { task.enabled },
-                        set: { v in
-                            if let i = scheduler.tasks.firstIndex(where: { $0.id == task.id }) {
-                                scheduler.tasks[i].enabled = v; scheduler.publishStatus()
-                            }
-                        })).labelsHidden()
-                }
-                Text(task.trigger.summary).font(.caption).foregroundStyle(.secondary)
-                if task.enabled {
-                    if task.isOverdue {
-                        Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
-                            .font(.caption2).foregroundStyle(.orange)
-                    } else {
-                        Text(tr("Kế tiếp: ") + task.deadline.formatted())
-                            .font(.caption2).foregroundStyle(.secondary)
+                    Text(task.trigger.summary).font(.caption).foregroundStyle(.secondary)
+                    if task.enabled {
+                        if task.isOverdue {
+                            Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
+                                .font(.caption2).foregroundStyle(.orange)
+                        } else {
+                            Text(tr("Kế tiếp: ") + task.deadline.formatted())
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let ok = task.lastOK {
+                        Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,
+                              systemImage: ok ? "checkmark.circle" : "xmark.octagon")
+                            .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
                     }
                 }
-                if let ok = task.lastOK {
-                    Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,
-                          systemImage: ok ? "checkmark.circle" : "xmark.octagon")
-                        .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
-                }
-            }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Toggle("", isOn: Binding(
+                get: { scheduler.tasks.first { $0.id == task.id }?.enabled ?? false },
+                set: { v in
+                    if let i = scheduler.tasks.firstIndex(where: { $0.id == task.id }) {
+                        scheduler.tasks[i].enabled = v; scheduler.publishStatus()
+                    }
+                })).labelsHidden().accessibilityLabel(Text(task.name))
         }
     }
 
@@ -160,9 +166,9 @@ struct TaskEditor: View {
     init(task: ScheduledTask, onSave: @escaping (ScheduledTask) -> Void) {
         _task = State(initialValue: task)
         self.onSave = onSave
-        _intervalMinutes = State(initialValue: max(1, task.trigger.intervalSeconds / 60))
-        _hour = State(initialValue: task.trigger.hour)
-        _minute = State(initialValue: task.trigger.minute)
+        _intervalMinutes = State(initialValue: min(1440, max(1, task.trigger.intervalSeconds / 60)))
+        _hour = State(initialValue: min(23, max(0, task.trigger.hour)))
+        _minute = State(initialValue: min(59, max(0, task.trigger.minute)))
         _kind = State(initialValue: task.trigger.kind)
     }
 
@@ -214,7 +220,9 @@ struct TaskEditor: View {
     private func save() {
         var t = task
         t.trigger.kind = kind
-        t.trigger.intervalSeconds = max(60, intervalMinutes * 60)
+        if intervalMinutes != min(1440, max(1, task.trigger.intervalSeconds / 60)) {
+            t.trigger.intervalSeconds = intervalMinutes * 60
+        }
         t.trigger.hour = hour
         t.trigger.minute = minute
         if t.name.trimmingCharacters(in: .whitespaces).isEmpty { t.name = tr("Tác vụ") }

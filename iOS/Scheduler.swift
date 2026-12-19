@@ -33,7 +33,7 @@ struct TaskTrigger: Codable, Equatable {
             comp.minute = min(59, max(0, minute))
             comp.second = 0
             // Lần xuất hiện đầu tiên của giờ:phút SAU mốc base (hôm nay nếu base trước giờ đó, nếu không thì hôm sau).
-            return calendar.nextDate(after: base, matching: comp, matchingPolicy: .nextTime)
+            return calendar.nextDate(after: base, matching: comp, matchingPolicy: .nextTime, repeatedTimePolicy: .first)
                 ?? base.addingTimeInterval(86400)
         }
     }
@@ -77,6 +77,7 @@ struct RunRecord: Codable, Identifiable, Equatable {
     var message: String
 }
 
+@MainActor
 final class Scheduler: ObservableObject {
     static let shared = Scheduler()
 
@@ -101,7 +102,10 @@ final class Scheduler: ObservableObject {
     }
     func isEligibleNow() -> Bool { Date() < eligibleUntil }
 
-    private let fileLock = NSLock()
+    private let storage = DispatchQueue(label: "Moc.scheduler.storage", qos: .utility)
+    @Published private(set) var storageError: String?
+    @Published private var loading = true
+    private var pending: [() -> Void] = []
     private var timer: Timer?
     private let tasksURL: URL
     private let historyURL: URL
@@ -111,26 +115,45 @@ final class Scheduler: ObservableObject {
         let dir = Scheduler.supportDir()
         tasksURL = dir.appendingPathComponent("scheduler-tasks.json")
         historyURL = dir.appendingPathComponent("scheduler-history.json")
-        tasks = loadTasks()
-        history = loadHistory()
-        publishStatus()
+        storage.async { [tasksURL, historyURL] in
+            let tasks = Self.read(ScheduledTask.self, from: tasksURL)
+            let records = Self.read(RunRecord.self, from: historyURL)
+            DispatchQueue.main.async {
+                self.tasks = tasks ?? []
+                self.history = Array((records ?? []).prefix(Self.historyCap))
+                if tasks == nil || records == nil {
+                    self.storageError = tr("Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi.")
+                }
+                self.loading = false
+                self.publishStatus()
+                let callbacks = self.pending
+                self.pending.removeAll()
+                callbacks.forEach { $0() }
+                if self.timer != nil { self.tick() }
+            }
+        }
+    }
+
+    var isLoading: Bool { loading }
+
+    func whenLoaded(_ action: @escaping () -> Void) {
+        if loading { pending.append(action) } else { action() }
     }
 
     private static func supportDir() -> URL {
-        let fm = FileManager.default
-        let base = (try? fm.url(for: .applicationSupportDirectory, in: .userDomainMask,
-                                appropriateFor: nil, create: true))
-            ?? fm.temporaryDirectory
-        let dir = base.appendingPathComponent("Moc", isDirectory: true)
-        try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
-        return dir
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Library/Application Support")
+        return base.appendingPathComponent("Moc", isDirectory: true)
     }
 
     // MARK: - Vòng đời timer (gắn với trạng thái hoạt động của app)
 
     func start() {
         guard timer == nil else { return }
-        let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in self?.tick() }
+        let t = Timer(timeInterval: 15, repeats: true) { [weak self] _ in
+            // Installed exclusively on RunLoop.main.
+            MainActor.assumeIsolated { self?.tick() }
+        }
         t.tolerance = 5
         RunLoop.main.add(t, forMode: .common)
         timer = t
@@ -145,9 +168,16 @@ final class Scheduler: ObservableObject {
     // MARK: - Kiểm tra tới hạn
 
     func tick(now: Date = Date()) {
-        // Engine chạy tuần tự: nếu đang chạy, chờ tick sau.
-        guard !AutomationHost.shared.running else { publishStatus(now: now); return }
-        guard let idx = dueTaskIndex(now: now) else { publishStatus(now: now); return }
+        guard !loading, isEligibleNow() else { return }
+        runDue(now: now) { _ in }
+    }
+
+    private func runDue(now: Date, completion: @escaping (Bool) -> Void) {
+        guard !AutomationHost.shared.running, let idx = dueTaskIndex(now: now) else {
+            publishStatus(now: now)
+            completion(false)
+            return
+        }
 
         // Đánh dấu đã chạy NGAY (trước khi dispatch) để tick kế tiếp không chạy trùng.
         tasks[idx].lastRunAt = now
@@ -158,11 +188,14 @@ final class Scheduler: ObservableObject {
         AutomationHost.shared.run(task.script, label: task.name) { [weak self] ok, message in
             guard let self else { return }
             if let i = self.tasks.firstIndex(where: { $0.id == taskID }) {
-                self.tasks[i].lastOK = ok
-                self.tasks[i].lastMessage = message
+                var updated = self.tasks[i]
+                updated.lastOK = ok
+                updated.lastMessage = message
+                self.tasks[i] = updated
             }
             self.appendHistory(RunRecord(taskName: task.name, at: Date(), ok: ok, message: message))
             self.publishStatus()
+            completion(ok)
         }
     }
 
@@ -171,7 +204,7 @@ final class Scheduler: ObservableObject {
         var best: (idx: Int, when: Date)? = nil
         for (i, t) in tasks.enumerated() where t.enabled {
             let when = t.deadline
-            if when <= now, best == nil || when < best!.when { best = (i, when) }
+            if when <= now, best.map({ when < $0.when }) ?? true { best = (i, when) }
         }
         return best?.idx
     }
@@ -183,28 +216,13 @@ final class Scheduler: ObservableObject {
         tasks.filter { $0.enabled }.map { $0.deadline }.min()
     }
 
-    // Chạy MỘT lượt tác vụ tới hạn trong cửa sổ nền rồi gọi completion. An toàn gọi từ luồng nền của BGTask.
-    // Không chạy nếu người dùng chưa bật backgroundEnabled, hoặc engine đang bận, hoặc không có tác vụ tới hạn.
-    func performBackgroundRun(now: Date = Date(), completion: @escaping (Bool) -> Void) {
-        let finish: (Bool) -> Void = { ok in DispatchQueue.main.async { completion(ok) } }
-        guard backgroundEnabled, isEligibleNow() else { finish(false); return }   // cổng license (P1a)
-        DispatchQueue.main.async {
-            guard self.isEligibleNow(), !AutomationHost.shared.running, let idx = self.dueTaskIndex(now: now) else {
-                self.publishStatus(now: now); finish(false); return
-            }
-            self.tasks[idx].lastRunAt = now
-            let task = self.tasks[idx]
-            let taskID = task.id
-            self.publishStatus(now: now)
-            AutomationHost.shared.run(task.script, label: task.name) { ok, message in
-                if let i = self.tasks.firstIndex(where: { $0.id == taskID }) {
-                    self.tasks[i].lastOK = ok; self.tasks[i].lastMessage = message
-                }
-                self.appendHistory(RunRecord(taskName: task.name, at: Date(), ok: ok, message: message))
-                self.publishStatus()
-                finish(true)
-            }
-        }
+    func performBackgroundRun(completion: @escaping (Bool) -> Void) {
+        guard backgroundEnabled, isEligibleNow() else { completion(false); return }
+        runDue(now: Date(), completion: completion)
+    }
+
+    func afterWrites(_ completion: @escaping () -> Void) {
+        storage.async { DispatchQueue.main.async { completion() } }
     }
 
     // MARK: - Lịch sử
@@ -224,6 +242,7 @@ final class Scheduler: ObservableObject {
 
     func publishStatus(now: Date = Date()) {
         var status = MocShared.loadStatus()
+        status.engineRunning = AutomationHost.shared.running
         status.scheduledEnabled = tasks.filter { $0.enabled }.count
         // Dùng CHUNG `deadline` với dispatch: tác vụ quá hạn vẫn hiện (không nhảy sang hôm sau).
         if let soonest = tasks.filter({ $0.enabled }).min(by: { $0.deadline < $1.deadline }) {
@@ -240,27 +259,33 @@ final class Scheduler: ObservableObject {
     // MARK: - Lưu trữ
 
     private func persistTasks() {
-        fileLock.lock(); defer { fileLock.unlock() }
-        if let data = try? JSONEncoder().encode(tasks) {
-            try? data.write(to: tasksURL, options: .atomic)
+        if !loading { write(tasks, to: tasksURL) }
+    }
+
+    private func persistHistory() { write(history, to: historyURL) }
+
+    private func write<T: Encodable>(_ snapshot: T, to url: URL) {
+        storage.async {
+            do {
+                try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+            } catch {
+                DispatchQueue.main.async { self.storageError = tr("Không lưu được dữ liệu lịch.") }
+            }
         }
     }
-    private func loadTasks() -> [ScheduledTask] {
-        fileLock.lock(); defer { fileLock.unlock() }
-        guard let data = try? Data(contentsOf: tasksURL),
-              let list = try? JSONDecoder().decode([ScheduledTask].self, from: data) else { return [] }
-        return list
-    }
-    private func persistHistory() {
-        fileLock.lock(); defer { fileLock.unlock() }
-        if let data = try? JSONEncoder().encode(history) {
-            try? data.write(to: historyURL, options: .atomic)
+
+    nonisolated private static func read<T: Decodable & Identifiable>(_ type: T.Type, from url: URL) -> [T]? {
+        do {
+            let list = try JSONDecoder().decode([T].self, from: Data(contentsOf: url))
+            var seen = Set<T.ID>()
+            let unique = list.filter { seen.insert($0.id).inserted }
+            return unique
+        } catch CocoaError.fileReadNoSuchFile {
+            return []
+        } catch {
+            return nil
         }
-    }
-    private func loadHistory() -> [RunRecord] {
-        fileLock.lock(); defer { fileLock.unlock() }
-        guard let data = try? Data(contentsOf: historyURL),
-              let list = try? JSONDecoder().decode([RunRecord].self, from: data) else { return [] }
-        return list
     }
 }
