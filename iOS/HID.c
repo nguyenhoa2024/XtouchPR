@@ -14,6 +14,9 @@
 #include <dlfcn.h>
 #include <strings.h>
 
+/* Khai báo host hook dùng trong file này (định nghĩa ở Automation.swift / stub test). */
+extern int moc_host_screen_size(double *w, double *h);
+
 typedef double   IOHIDFloat;
 typedef uint32_t IOOptionBits;
 typedef struct __IOHIDEvent *IOHIDEventRef;

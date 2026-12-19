@@ -21,16 +21,37 @@ final class AutomationHost: ObservableObject {
     private var _stop = false
     private let queue = DispatchQueue(label: "vn.moc.automation")
 
+    // Bộ đệm log có trần + gộp flush: script log dồn dập không làm phình bộ nhớ / treo main.
+    private let logLock = NSLock()
+    private var pending: [String] = []
+    private var flushScheduled = false
+
     var stopRequested: Bool { lock.lock(); defer { lock.unlock() }; return _stop }
     func requestStop() { lock.lock(); _stop = true; lock.unlock() }
 
     func appendLog(_ s: String) {
-        DispatchQueue.main.async {
-            self.log.append(s)
-            if self.log.count > 1000 { self.log.removeFirst(self.log.count - 1000) }
-        }
+        logLock.lock()
+        pending.append(s)
+        if pending.count > 2000 { pending.removeFirst(pending.count - 2000) }
+        let schedule = !flushScheduled
+        if schedule { flushScheduled = true }
+        logLock.unlock()
+        if schedule { DispatchQueue.main.async { [weak self] in self?.flushLog() } }
     }
-    func clear() { log = []; lastError = nil }
+
+    private func flushLog() {
+        logLock.lock()
+        let batch = pending; pending.removeAll(); flushScheduled = false
+        logLock.unlock()
+        guard !batch.isEmpty else { return }
+        log.append(contentsOf: batch)
+        if log.count > 1000 { log.removeFirst(log.count - 1000) }
+    }
+
+    func clear() {
+        logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
+        log = []; lastError = nil
+    }
 
     func run(_ code: String) {
         guard !running else { return }
@@ -70,9 +91,13 @@ func moc_host_toast(_ m: UnsafePointer<CChar>?) { if let m { AutomationHost.shar
 @_cdecl("moc_host_screen_size")
 func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
     #if os(iOS)
-    let b = UIScreen.main.nativeBounds
-    w?.pointee = Double(b.width); h?.pointee = Double(b.height)
-    return 0
+    var rc: Int32 = 1
+    let work: () -> Void = {
+        let b = UIScreen.main.nativeBounds
+        w?.pointee = Double(b.width); h?.pointee = Double(b.height); rc = 0
+    }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return rc
     #else
     return 1
     #endif
@@ -90,14 +115,17 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         let scene = UIApplication.shared.connectedScenes
             .compactMap { $0 as? UIWindowScene }.first
         guard let window = scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first else { return }
-        let scale = window.screen.scale
-        let pw = Int(window.bounds.width * scale), ph = Int(window.bounds.height * scale)
-        guard pw > 0, ph > 0, let buf = malloc(pw * ph * 4) else { return }
+        // Chụp trong hệ toạ độ pixel thiết bị (nativeBounds) để KHỚP với chuẩn hoá HID của moc_hid_touch,
+        // nhờ đó toạ độ từ screen.find_color dùng trực tiếp cho touch.tap được (nhất quán mọi hướng màn hình).
+        let nb = UIScreen.main.nativeBounds
+        let pw = Int(nb.width), ph = Int(nb.height)
+        let bw = window.bounds.width, bh = window.bounds.height
+        guard pw > 0, ph > 0, bw > 0, bh > 0, let buf = malloc(pw * ph * 4) else { return }
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                                   bytesPerRow: pw * 4, space: cs,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { free(buf); return }
-        ctx.scaleBy(x: scale, y: scale)
+        ctx.scaleBy(x: CGFloat(pw) / bw, y: CGFloat(ph) / bh)
         window.layer.render(in: ctx)
         w?.pointee = Int32(pw); h?.pointee = Int32(ph)
         out?.pointee = buf.assumingMemoryBound(to: UInt8.self)

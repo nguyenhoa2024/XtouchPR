@@ -61,12 +61,32 @@ static inline int within(int r,int g,int b,int R,int G,int B,int tol){
     return dr<=tol && dg<=tol && db<=tol;
 }
 
+/* ---------- theo dõi input đang giữ (để nhả khi script dừng/lỗi) ---------- */
+#define MOC_MAXF 16
+#define MOC_MAXK 16
+static int    gFDown[MOC_MAXF];
+static double gFX[MOC_MAXF], gFY[MOC_MAXF];
+static char   gKDown[MOC_MAXK][32];
+static void inputs_reset(void){ for(int i=0;i<MOC_MAXF;i++) gFDown[i]=0; for(int i=0;i<MOC_MAXK;i++) gKDown[i][0]=0; }
+static void release_inputs(void){
+    for(int f=0;f<MOC_MAXF;f++) if(gFDown[f]){ moc_hid_touch(2,f,gFX[f],gFY[f]); gFDown[f]=0; }
+    for(int i=0;i<MOC_MAXK;i++) if(gKDown[i][0]){ moc_hid_key(gKDown[i],0); gKDown[i][0]=0; }
+}
+static int clampf(int f){ return (f<0)?0:(f>=MOC_MAXF?MOC_MAXF-1:f); }
+
 /* ---------- touch / key ---------- */
-static int l_touch_down(lua_State *L){ moc_hid_touch(0,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
-static int l_touch_move(lua_State *L){ moc_hid_touch(1,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
-static int l_touch_up  (lua_State *L){ moc_hid_touch(2,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
-static int l_key_down(lua_State *L){ moc_hid_key(luaL_checkstring(L,1),1); return 0; }
-static int l_key_up  (lua_State *L){ moc_hid_key(luaL_checkstring(L,1),0); return 0; }
+static int l_touch_down(lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
+    gFDown[f]=1; gFX[f]=x; gFY[f]=y; moc_hid_touch(0,f,x,y); return 0; }
+static int l_touch_move(lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
+    gFX[f]=x; gFY[f]=y; moc_hid_touch(1,f,x,y); return 0; }
+static int l_touch_up  (lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
+    gFDown[f]=0; moc_hid_touch(2,f,x,y); return 0; }
+static int l_key_down(lua_State *L){ const char *n=luaL_checkstring(L,1);
+    for(int i=0;i<MOC_MAXK;i++) if(!gKDown[i][0]){ snprintf(gKDown[i],sizeof gKDown[i],"%s",n); break; }
+    moc_hid_key(n,1); return 0; }
+static int l_key_up  (lua_State *L){ const char *n=luaL_checkstring(L,1);
+    for(int i=0;i<MOC_MAXK;i++) if(strcmp(gKDown[i],n)==0){ gKDown[i][0]=0; break; }
+    moc_hid_key(n,0); return 0; }
 
 /* ---------- screen ---------- */
 static int l_screen_size(lua_State *L){
@@ -122,9 +142,9 @@ static int l_screen_find_image(lua_State *L){
     int foundX=-1, foundY=-1; unsigned long scan=0;
     for(int oy=0; oy+ph<=gFH && foundX<0; oy++){
         for(int ox=0; ox+pw<=gFW; ox++){
-            if(((scan++)&0x3FFF)==0 && moc_host_should_stop()){ free(pat); return luaL_error(L,"Đã dừng"); }
             int ok=1;
             for(int yy=0; yy<ph && ok; yy++) for(int xx=0; xx<pw; xx++){
+                if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()){ free(pat); return luaL_error(L,"Đã dừng"); }
                 const unsigned char *pp=pat+((size_t)yy*pw+xx)*4;
                 if(pp[3]==0) continue;                 /* điểm trong suốt: bỏ qua */
                 int r,g,b; px(gFrame,gFW,ox+xx,oy+yy,&r,&g,&b);
@@ -181,7 +201,7 @@ static const char *PRELUDE =
  "function key.press(name,ms) key.down(name) sys.msleep(ms or 30) key.up(name) end\n"
  "function screen.wait_color(r,g,b,tol,timeout) tol=tol or 0 timeout=timeout or 5000\n"
  "  local t0=sys.tick()\n"
- "  while true do local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
+ "  while true do screen.snapshot() local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
  "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
  "  if x then touch.tap(x,y) return true,x,y end return false end\n"
@@ -197,6 +217,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
+    inputs_reset();
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
@@ -215,6 +236,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");
     if(!err) err = lua_pcall(L,0,0,0);
     if(err){ const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+    release_inputs();   /* nhả mọi chạm/phím còn giữ khi dừng/lỗi */
     free_frame();
     lua_close(L);
     return err ? 1 : 0;
