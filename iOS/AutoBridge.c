@@ -2282,6 +2282,77 @@ static int l_cv_match_template_map(lua_State *L){ /* cv.match_template_map(img,t
     }
     free(tg); return 1;
 }
+static int l_cv_warp_perspective(lua_State *L){ /* cv.warp_perspective(img,M,out_w,out_h) M={h11..h33} 3x3 THUẬN (row-major) → ảnh mới (map ngược + bilinear) */
+    Img *im=check_img(L,1); if(!im->rgba) return cv_freed_err(L); luaL_checktype(L,2,LUA_TTABLE);
+    double m[9]; for(int i=0;i<9;i++){ lua_rawgeti(L,2,i+1); m[i]=lua_tonumber(L,-1); lua_pop(L,1); }
+    lua_Integer ow=luaL_optinteger(L,3,im->w),oh=luaL_optinteger(L,4,im->h); if(img_check_dims(L,ow,oh)) return 2;
+    /* nghịch đảo 3x3 qua phụ hợp/định thức */
+    double c00=m[4]*m[8]-m[5]*m[7], c01=m[5]*m[6]-m[3]*m[8], c02=m[3]*m[7]-m[4]*m[6];
+    double det=m[0]*c00+m[1]*c01+m[2]*c02;
+    if(fabs(det)<1e-12){ lua_pushnil(L); lua_pushstring(L,"cv.warp_perspective: ma trận suy biến"); return 2; }
+    double invdet=1.0/det;
+    double iv[9];
+    iv[0]=c00*invdet;                    iv[1]=(m[2]*m[7]-m[1]*m[8])*invdet; iv[2]=(m[1]*m[5]-m[2]*m[4])*invdet;
+    iv[3]=c01*invdet;                    iv[4]=(m[0]*m[8]-m[2]*m[6])*invdet; iv[5]=(m[2]*m[3]-m[0]*m[5])*invdet;
+    iv[6]=c02*invdet;                    iv[7]=(m[1]*m[6]-m[0]*m[7])*invdet; iv[8]=(m[0]*m[4]-m[1]*m[3])*invdet;
+    int w=im->w,h=im->h; unsigned char *dst=img_create(L,(int)ow,(int)oh);
+    if(!dst){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"cv.warp_perspective: hết bộ nhớ"); return 2; }
+    memset(dst,0,(size_t)ow*oh*4);
+    for(int y=0;y<oh;y++) for(int x=0;x<ow;x++){
+        double sw=iv[6]*x+iv[7]*y+iv[8];
+        if(fabs(sw)<1e-12) continue;
+        double sx=(iv[0]*x+iv[1]*y+iv[2])/sw, sy=(iv[3]*x+iv[4]*y+iv[5])/sw;
+        if(sx<0||sy<0||sx>w-1||sy>h-1) continue;
+        cvx_sample_bilinear(im->rgba,w,h,sx,sy,dst+((size_t)y*ow+x)*4);
+    }
+    return 1;
+}
+/* erode/dilate rect: lọc min/max theo từng kênh RGB (giữ alpha tâm). ksize lẻ [1,99]. */
+static int cvx_morph_rect(lua_State *L, int dilate){
+    Img *im=check_img(L,1); if(!im->rgba) return cv_freed_err(L);
+    int ksize=(int)luaL_optinteger(L,2,3);
+    if(ksize<1||ksize>99||(ksize%2)==0){ lua_pushnil(L); lua_pushstring(L,"cv: ksize phải lẻ trong [1,99]"); return 2; }
+    int w=im->w,h=im->h,r=ksize/2; const unsigned char *s=im->rgba;
+    unsigned char *dst=img_create(L,w,h);
+    if(!dst){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"cv: hết bộ nhớ"); return 2; }
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+        int best[3]; best[0]=best[1]=best[2]= dilate?0:255;
+        for(int dy=-r;dy<=r;dy++){ int yy=cvx_clampi(y+dy,0,h-1);
+            for(int dx=-r;dx<=r;dx++){ int xx=cvx_clampi(x+dx,0,w-1); const unsigned char *p=s+((size_t)yy*w+xx)*4;
+                for(int c=0;c<3;c++){ if(dilate){ if(p[c]>best[c])best[c]=p[c]; } else { if(p[c]<best[c])best[c]=p[c]; } } } }
+        unsigned char *d=dst+((size_t)y*w+x)*4; d[0]=(unsigned char)best[0]; d[1]=(unsigned char)best[1]; d[2]=(unsigned char)best[2];
+        d[3]=s[((size_t)y*w+x)*4+3];
+    }
+    return 1;
+}
+static int l_cv_erode(lua_State *L){ return cvx_morph_rect(L,0); }   /* cv.erode(img[,ksize=3]) */
+static int l_cv_dilate(lua_State *L){ return cvx_morph_rect(L,1); }  /* cv.dilate(img[,ksize=3]) */
+static int l_cv_hough_circles(lua_State *L){ /* cv.hough_circles(img,min_r,max_r,threshold[,r_step=1]) → {{x=,y=,r=,votes=},...} (1-based; cạnh=lum>=128) */
+    Img *im=check_img(L,1); if(!im->rgba) return cv_freed_err(L);
+    int min_r=(int)luaL_checkinteger(L,2), max_r=(int)luaL_checkinteger(L,3), thresh=(int)luaL_checkinteger(L,4);
+    int r_step=(int)luaL_optinteger(L,5,1);
+    if(min_r<1||max_r<min_r||r_step<1){ lua_pushnil(L); lua_pushstring(L,"cv.hough_circles: bán kính không hợp lệ"); return 2; }
+    int w=im->w,h=im->h; int nr=(max_r-min_r)/r_step+1;
+    if((long)w*h*nr > 12000000L){ lua_pushnil(L); lua_pushstring(L,"cv.hough_circles: không gian tích luỹ quá lớn"); return 2; }
+    int *acc=(int*)calloc((size_t)w*h*nr,sizeof(int));
+    if(!acc){ lua_pushnil(L); lua_pushstring(L,"cv.hough_circles: hết bộ nhớ"); return 2; }
+    const unsigned char *s=im->rgba;
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+        int lum=(s[((size_t)y*w+x)*4]*299+s[((size_t)y*w+x)*4+1]*587+s[((size_t)y*w+x)*4+2]*114)/1000;
+        if(lum<128) continue;
+        for(int ri=0;ri<nr;ri++){ int r=min_r+ri*r_step; int steps=(int)(2*M_PI*r); if(steps<8)steps=8;
+            for(int t=0;t<steps;t++){ double th=(2*M_PI*t)/steps; int a=(int)(x-r*cos(th)+0.5), b=(int)(y-r*sin(th)+0.5);
+                if(a<0||a>=w||b<0||b>=h) continue;
+                acc[((size_t)b*w+a)*nr+ri]++; } }
+    }
+    lua_newtable(L); int found=0;
+    for(int b=0;b<h;b++) for(int a=0;a<w;a++) for(int ri=0;ri<nr;ri++){ int v=acc[((size_t)b*w+a)*nr+ri];
+        if(v>=thresh){ lua_newtable(L);
+            lua_pushinteger(L,a+1); lua_setfield(L,-2,"x"); lua_pushinteger(L,b+1); lua_setfield(L,-2,"y");
+            lua_pushinteger(L,min_r+ri*r_step); lua_setfield(L,-2,"r"); lua_pushinteger(L,v); lua_setfield(L,-2,"votes");
+            lua_rawseti(L,-2,++found); } }
+    free(acc); return 1;
+}
 
 /* ---------- color (thuần C — ghép/tách/so màu 0xRRGGBB) ---------- */
 static int clamp_byte(lua_Integer v){ return v<0?0:(v>255?255:(int)v); }
@@ -2743,6 +2814,28 @@ static const char *PRELUDE =
  "end\n"
  /* crypto.random(n) — n byte ngẫu nhiên mật mã (host CSPRNG qua utils.random_bytes). */
  "function crypto.random(n) return utils.random_bytes(n) end\n"
+ /* crypto.pbkdf2(password,salt,iterations,dklen[,algo='sha256']) — PBKDF2 (RFC2898) dựng trên crypto.hmac. Thuần Lua, test được Linux. */
+ "function crypto.pbkdf2(password, salt, iterations, dklen, algo)\n"
+ "  algo = algo or 'sha256'\n"
+ "  iterations = math.floor(iterations or 1); dklen = math.floor(dklen or 32)\n"
+ "  assert(iterations >= 1, 'crypto.pbkdf2: iterations >= 1')\n"
+ "  assert(dklen >= 1 and dklen <= 1024, 'crypto.pbkdf2: dklen trong [1,1024]')\n"
+ "  password = password or ''; salt = salt or ''\n"
+ "  local hlen = #crypto.hmac(algo, password, '', true)\n"
+ "  local blocks = math.ceil(dklen / hlen); local out = {}\n"
+ "  for i = 1, blocks do\n"
+ "    local idx = string.char((i>>24)&0xff,(i>>16)&0xff,(i>>8)&0xff,i&0xff)\n"
+ "    local u = crypto.hmac(algo, password, salt .. idx, true); local t = u\n"
+ "    for _ = 2, iterations do\n"
+ "      u = crypto.hmac(algo, password, u, true)\n"
+ "      local tb = {}\n"
+ "      for j = 1, hlen do tb[j] = string.char(t:byte(j) ~ u:byte(j)) end\n"
+ "      t = table.concat(tb)\n"
+ "    end\n"
+ "    out[i] = t\n"
+ "  end\n"
+ "  return table.concat(out):sub(1, dklen)\n"
+ "end\n"
  /* base64.encode/decode — tên gốc, ánh xạ utils (bằng chứng: base64.encode(sha1_raw)) */
  "base64 = base64 or {}\n"
  "base64.encode = utils.base64_encode\n"
@@ -3086,7 +3179,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"resize",l_cv_resize},{"crop",l_cv_crop},{"flip",l_cv_flip},{"rotate",l_cv_rotate},
         {"blur",l_cv_blur},{"gaussian_blur",l_cv_gaussian_blur},{"median_blur",l_cv_median_blur},
         {"normalize",l_cv_normalize},{"histogram",l_cv_histogram},{"warp_affine",l_cv_warp_affine},
-        {"hough_lines",l_cv_hough_lines},{"match_template_map",l_cv_match_template_map},{NULL,NULL}};
+        {"hough_lines",l_cv_hough_lines},{"match_template_map",l_cv_match_template_map},
+        {"warp_perspective",l_cv_warp_perspective},{"erode",l_cv_erode},{"dilate",l_cv_dilate},
+        {"hough_circles",l_cv_hough_circles},{NULL,NULL}};
     static const luaL_Reg zipfns[]={{"open",l_zip_open},{NULL,NULL}};   /* zip.open; hằng số CREATE/… set dưới */
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);

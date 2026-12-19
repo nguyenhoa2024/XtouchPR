@@ -1,5 +1,6 @@
 /* Kiểm các phép xử lý ảnh C THUẦN mới (V5): resize/crop/flip/rotate/blur/gaussian_blur/
-   median_blur/normalize/histogram/warp_affine/hough_lines/match_template_map + crypto.hmac/random.
+   median_blur/normalize/histogram/warp_affine/warp_perspective/hough_lines/hough_circles/
+   erode/dilate/match_template_map + crypto.hmac/random/pbkdf2.
    Chạy hoàn toàn trên Linux (không cần OpenCV host). Link tests/hoststub.c (cho min_max_loc + random).
    Chạy qua run-automation.sh + bản ASan/UBSan. */
 #define _DEFAULT_SOURCE 1
@@ -95,6 +96,38 @@ int main(void){
         /* crypto.random: kiểm độ dài + đi đúng đường engine→utils.random_bytes→host. Stub Linux XÁC ĐỊNH (entropy thật = SecRandomCopyBytes trên thiết bị), nên không assert khác-nhau ở đây. */
         "local r1=crypto.random(16); assert(#r1==16 and r1==utils.random_bytes(16),'crypto.random=utils.random_bytes len16')\n"
         "assert(crypto.random(0)=='','random(0) rỗng')\n"
+
+        /* warp_perspective: identity + tịnh tiến (3x3) + suy biến */
+        "local wp=newimg(3,1,{11,11,11,255, 22,22,22,255, 33,33,33,255})\n"
+        "local wpi=cv.warp_perspective(wp,{1,0,0, 0,1,0, 0,0,1},3,1); assert(select(1,wpi:pixel(2,1))==22,'perspective identity')\n"
+        "local wpt=cv.warp_perspective(wp,{1,0,1, 0,1,0, 0,0,1},3,1); assert(select(1,wpt:pixel(2,1))==11,'perspective tịnh tiến')\n"
+        "assert(not cv.warp_perspective(wp,{0,0,0,0,0,0,0,0,0},3,1),'perspective suy biến phải nil')\n"
+
+        /* erode/dilate: ảnh đồng nhất giữ nguyên; tâm lan ra (dilate) / tâm hút vào (erode) */
+        "local function blk(w,h) return image.new(w,h,string.rep(string.char(0,0,0,255),w*h)) end\n"
+        "local du=newimg(2,2,{50,50,50,255, 50,50,50,255, 50,50,50,255, 50,50,50,255})\n"
+        "assert(select(1,cv.dilate(du,3):pixel(1,1))==50 and select(1,cv.erode(du,3):pixel(1,1))==50,'morph đồng nhất giữ nguyên')\n"
+        "local dd=blk(3,3); dd:set_pixel(2,2,200,200,200,255)\n"
+        "local dl=cv.dilate(dd,3); assert(select(1,dl:pixel(1,1))==200 and select(1,dl:pixel(2,2))==200,'dilate lan tâm')\n"
+        "local ee=newimg(3,3,(function() local t={} for i=1,9 do t[#t+1]=200;t[#t+1]=200;t[#t+1]=200;t[#t+1]=255 end return t end)()); ee:set_pixel(2,2,10,10,10,255)\n"
+        "local er=cv.erode(ee,3); assert(select(1,er:pixel(1,1))==10,'erode hút tâm')\n"
+        "assert(not cv.dilate(du,2),'dilate ksize chẵn phải nil')\n"
+
+        /* hough_circles: vẽ vòng tròn bán kính 7 tâm (11,11) → phát hiện tâm+bán kính */
+        "local cim=image.new(21,21,string.rep(string.char(0,0,0,255),21*21))\n"
+        "for t=0,359 do local th=t*math.pi/180; local x=math.floor(11+7*math.cos(th)+0.5); local y=math.floor(11+7*math.sin(th)+0.5)\n"
+        "  if x>=1 and x<=21 and y>=1 and y<=21 then cim:set_pixel(x,y,255,255,255,255) end end\n"
+        "local circ=cv.hough_circles(cim,6,8,5); assert(#circ>=1,'hough_circles tìm được')\n"
+        "local bv,bx,by,br=-1,0,0,0; for _,c in ipairs(circ) do if c.votes>bv then bv=c.votes;bx=c.x;by=c.y;br=c.r end end\n"
+        "assert(math.abs(bx-11)<=2 and math.abs(by-11)<=2,'hough_circles tâm ('..bx..','..by..')')\n"
+        "assert(br==7,'hough_circles bán kính='..br)\n"
+        "assert(not cv.hough_circles(cim,0,8,5),'hough_circles bán kính min<1 phải nil')\n"
+
+        /* crypto.pbkdf2: vector PBKDF2-HMAC-SHA256 chuẩn + đa khối + độ dài */
+        "assert(crypto.pbkdf2('password','salt',1,32)==utils.hex_decode('120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b'),'pbkdf2 c=1')\n"
+        "assert(crypto.pbkdf2('password','salt',2,32)==utils.hex_decode('ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43'),'pbkdf2 c=2')\n"
+        "local pbig=crypto.pbkdf2('password','salt',1,64); assert(#pbig==64 and pbig:sub(1,32)==utils.hex_decode('120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b'),'pbkdf2 đa khối')\n"
+        "assert(#crypto.pbkdf2('p','s',10,16)==16,'pbkdf2 dklen16')\n"
 
         "sys.log('IMGOPS OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
