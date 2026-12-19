@@ -92,22 +92,24 @@ final class BackgroundScheduler {
 
     #if os(iOS)
     private func handle(_ task: BGTask) {
-        // Hoàn tất ĐÚNG MỘT LẦN: ai giành được cờ trước thì hoàn tất; đường kia thành no-op (P1b).
+        // CHUẨN Apple: ĐẶT TRƯỚC một lượt dự phòng ngay đầu launch handler -> luôn có lần đánh thức kế
+        // dù lượt này hết giờ (expiration khỏi phải submit). Lượt này dùng deadline hiện tại (có thể now+60s).
+        scheduleIfNeeded()
+
+        // Hoàn tất ĐÚNG MỘT LẦN: ai giành cờ trước thì hoàn tất; đường kia thành no-op (P1b).
         let lock = NSLock()
         var done = false
         let claim: () -> Bool = { lock.lock(); defer { lock.unlock() }; if done { return false }; done = true; return true }
 
-        // Hết thời gian: hoàn tất NGAY (không chờ main, không submit) để không bị iOS kill vì quá hạn;
-        // sau đó mới best-effort lên lịch lượt kế (async, không chặn completion).
+        // Hết thời gian: hoàn tất NGAY (không chờ main, không submit) — fallback ở trên đã bảo đảm lượt kế.
         task.expirationHandler = {
             AutomationHost.shared.requestStop()
             guard claim() else { return }
             task.setTaskCompleted(success: false)
-            self.scheduleIfNeeded()
         }
 
-        // Hoàn tất bình thường chạy trên MAIN (performBackgroundRun đưa completion về main):
-        // submit lượt kế (deadline vừa cập nhật) XONG rồi mới setTaskCompleted -> chuỗi nền liền mạch.
+        // Hoàn tất bình thường (trên MAIN qua performBackgroundRun): TINH CHỈNH lượt kế bằng deadline vừa
+        // cập nhật (thay thế lượt dự phòng vì cùng identifier) XONG rồi mới setTaskCompleted.
         Scheduler.shared.performBackgroundRun { [weak self] ok in
             guard claim() else { return }
             self?.submitNextRefreshOnMain()
