@@ -79,6 +79,8 @@ extern int  moc_host_dialog_input(const char *title, const char *message, const 
 // App (Bundle.main / UIApplication — API công khai). KHÔNG chạy/kill app khác (riêng tư trên iOS).
 // key: "bundle_id"/"version"/"build"/"name". Trả 0 nếu có, ghi NUL-terminated vào out.
 extern int  moc_host_app_str(const char *key, char *out, size_t cap);
+// App số (công khai). key: "used_memory"(byte RSS, task_info)/"is_front"(1|0). Trả 0 nếu có.
+extern int  moc_host_app_num(const char *key, double *out);
 // Mở URL bằng UIApplication.open (đồng bộ chờ completion, ngắt được). Trả 0 nếu mở được, 1 nếu không/dừng.
 extern int  moc_host_app_open(const char *url);
 // Trả 0 nếu hệ thống có thể mở URL (canOpenURL), 1 nếu không.
@@ -1264,6 +1266,17 @@ static int l_app_build(lua_State *L){ return app_str(L,"build"); }
 static int l_app_name(lua_State *L){ return app_str(L,"name"); }
 static int l_app_bundle_path(lua_State *L){ return app_str(L,"bundle_path"); }  /* self, công khai */
 static int l_app_data_path(lua_State *L){ return app_str(L,"data_path"); }      /* self Documents, công khai */
+static int app_num(lua_State *L, const char *key){
+    double v=0;
+    if(moc_host_app_num(key,&v)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L,v); return 1;
+}
+static int l_app_used_memory(lua_State *L){ return app_num(L,"used_memory"); }   /* byte RSS tiến trình (task_info) */
+static int l_app_is_front(lua_State *L){                                        /* app đang foreground? */
+    double v=0;
+    if(moc_host_app_num("is_front",&v)){ lua_pushnil(L); return 1; }
+    lua_pushboolean(L, v!=0); return 1;
+}
 /* URL phải là chuỗi KHÔNG chứa byte NUL (giao diện C/Swift kết thúc bằng NUL — tránh cắt cụt). */
 static const char *check_url(lua_State *L, int idx){
     size_t n; const char *s = luaL_checklstring(L,idx,&n);
@@ -1842,7 +1855,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"confirm",l_dialog_confirm},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
         {"build",l_app_build},{"name",l_app_name},{"bundle_path",l_app_bundle_path},{"data_path",l_app_data_path},
-        {"open_url",l_app_open_url},{"can_open",l_app_can_open},{NULL,NULL}};
+        {"open_url",l_app_open_url},{"can_open",l_app_can_open},
+        {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},

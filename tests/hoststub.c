@@ -137,6 +137,13 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     snprintf(out, cap, "%s", v);
     return 0;
 }
+int moc_host_app_num(const char *key, double *out){
+    if(!key || !out) return 1;
+    if(!strcmp(key,"used_memory")) *out = 12345678.0;
+    else if(!strcmp(key,"is_front")) *out = 1.0;
+    else return 1;
+    return 0;
+}
 int moc_host_app_can_open(const char *url){
     if(!url) return 1;
     return (!strncmp(url,"http://",7) || !strncmp(url,"https://",8)) ? 0 : 1;
