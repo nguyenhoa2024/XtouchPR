@@ -75,8 +75,10 @@
 
 ## http (host hook URLSession — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, mạng thật chờ thiết bị)
 > Engine chạy trên queue nền `vn.moc.automation` (không phải main) → `http.*` chặn luồng engine an toàn
-> (completion URLSession ở hàng đợi riêng, không deadlock UI). Timeout mặc định 30s. Thân nhị phân an toàn (giữ byte `\0`).
-> `headers` nhận bảng `{Key=Value}`; headers phản hồi trả về bảng `{Key=Value}`. HTTP 4xx/5xx vẫn trả body+status (không coi là lỗi).
+> (completion URLSession ở hàng đợi riêng, không deadlock UI). Timeout mặc định 30s (deadline TỔNG, không chỉ timeout nghỉ).
+> Thân nhị phân an toàn (giữ byte `\0`). `headers` nhận bảng `{Key=Value}`; headers phản hồi trả về bảng `{Key=Value}`.
+> HTTP 4xx/5xx vẫn trả body+status (không coi là lỗi). Chờ phản hồi **ngắt được** bằng cờ dừng script.
+> Thân phản hồi giới hạn **64 MiB** (delegate hủy khi vượt, kể cả khi không khai Content-Length) để không vượt trần RAM engine.
 | http.get(url [,headers] [,timeout]) | url (bắt buộc), headers bảng, timeout giây | `body, status, headers_table` hoặc `nil, err` | lỗi mạng/url → nil,err | ≈ http.get |
 | http.post(url, body [,headers] [,timeout]) | url, body chuỗi (nhị phân OK), headers, timeout | như trên | như trên | ≈ http.post |
 | http.request({url,method,headers,body,timeout}) | bảng; thiếu url → nil,err; có body & không method → POST | như trên | như trên | MOC (gộp) |

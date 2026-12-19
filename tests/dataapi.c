@@ -119,6 +119,10 @@ int main(void){
         "assert(ub==nil and type(ue)=='string')\n"
         "local mu,me=http.request({method='GET'})\n"              /* thiếu url */
         "assert(mu==nil and type(me)=='string')\n"
+        /* header RẤT lớn (vượt buffer nội tuyến Lua) — regression cho P1a (dựng + parse) */
+        "local big=string.rep('x',200000)\n"
+        "local bb,bs,bh=http.post('test://echo','',{['X-Big']=big})\n"
+        "assert(bs==200 and bb=='POST|' and bh['X-Big']==big)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

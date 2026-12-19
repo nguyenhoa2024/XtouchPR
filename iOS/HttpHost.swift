@@ -1,15 +1,23 @@
 import Foundation
 
 // Host hook HTTP cho engine automation, dùng URLSession (API công khai, KHÔNG cần entitlement).
-// ĐỒNG BỘ: chặn luồng gọi tới khi có phản hồi. Engine chạy trên luồng nền → KHÔNG gọi trên main thread
-// (completion của URLSession chạy trên hàng đợi riêng nên semaphore vẫn nhả; gọi trên main chỉ làm nghẽn UI).
+// ĐỒNG BỘ: chặn luồng gọi tới khi có phản hồi. Engine chạy trên luồng nền `vn.moc.automation`
+// → KHÔNG gọi trên main thread (completion/delegate chạy trên hàng đợi riêng nên không deadlock UI).
 // Mọi con trỏ out (resp_headers/resp_body/err) do host malloc, ENGINE tự free().
+//
+// An toàn (theo review Codex d33c8a3):
+//  - Giới hạn kích thước thân phản hồi (mặc định 64 MiB) bằng DELEGATE, hủy khi vượt — tránh
+//    URLSession gom toàn bộ body ngoài trần RAM 256 MiB của Lua và giết tiến trình.
+//  - Vòng chờ NGẮT ĐƯỢC: kiểm `moc_host_should_stop()` và DEADLINE tổng (không chỉ timeout nghỉ
+//    của URLRequest) theo nhịp ngắn, hủy task khi dừng/hết giờ.
 
 #if canImport(Darwin)
 import Darwin
 #elseif canImport(Glibc)
 import Glibc
 #endif
+
+private let kHttpMaxBody = 64 * 1024 * 1024   // trần thân phản hồi
 
 // Cấp phát bản sao C (malloc, NUL-terminated) cho một chuỗi Swift. nil nếu malloc fail.
 private func cdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
@@ -18,6 +26,41 @@ private func cdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
     bytes.withUnsafeBufferPointer { if let base = $0.baseAddress, bytes.count > 0 { memcpy(p, base, bytes.count) } }
     p[bytes.count] = 0
     return p
+}
+
+// Delegate gom dữ liệu có GIỚI HẠN; hủy khi vượt trần hoặc Content-Length khai báo quá lớn.
+private final class HttpCollector: NSObject, URLSessionDataDelegate {
+    let cap: Int
+    var data = Data()
+    var response: URLResponse?
+    var failure: Error?
+    var overflow = false
+    let sem = DispatchSemaphore(value: 0)
+    init(cap: Int) { self.cap = cap }
+
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask,
+                    didReceive response: URLResponse,
+                    completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        self.response = response
+        if response.expectedContentLength > 0 && response.expectedContentLength > Int64(cap) {
+            overflow = true
+            completionHandler(.cancel)
+            return
+        }
+        completionHandler(.allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        if self.data.count + data.count > cap {
+            overflow = true
+            dataTask.cancel()
+            return
+        }
+        self.data.append(data)
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        self.failure = error
+        sem.signal()
+    }
 }
 
 @_cdecl("moc_host_http")
@@ -29,7 +72,6 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
                    _ respBodyOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
                    _ respLenOut: UnsafeMutablePointer<Int>?,
                    _ errOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
-    // Khởi tạo out
     statusOut?.pointee = 0
     respHeadersOut?.pointee = nil
     respBodyOut?.pointee = nil
@@ -41,10 +83,11 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         return 1
     }
     let method = methodC != nil ? String(cString: methodC!) : "GET"
+    let total = timeout > 0 ? timeout : 30.0
 
     var req = URLRequest(url: u)
     req.httpMethod = method
-    req.timeoutInterval = timeout > 0 ? timeout : 30.0
+    req.timeoutInterval = total
     if let headersC {
         let hs = String(cString: headersC)
         for line in hs.split(separator: "\n", omittingEmptySubsequences: true) {
@@ -59,21 +102,43 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         req.httpBody = Data(bytes: bodyC, count: bodyLen)
     }
 
-    let sem = DispatchSemaphore(value: 0)
-    var outData: Data?
-    var outResp: URLResponse?
-    var outErr: Error?
-    let task = URLSession.shared.dataTask(with: req) { d, r, e in
-        outData = d; outResp = r; outErr = e; sem.signal()
-    }
+    let collector = HttpCollector(cap: kHttpMaxBody)
+    let session = URLSession(configuration: .ephemeral, delegate: collector, delegateQueue: nil)
+    let task = session.dataTask(with: req)
     task.resume()
-    sem.wait()
 
-    if let e = outErr {
+    // Vòng chờ NGẮT ĐƯỢC + deadline tổng.
+    let deadline = Date().addingTimeInterval(total)
+    var stopped = false
+    var timedOut = false
+    while true {
+        if collector.sem.wait(timeout: .now() + 0.1) == .success { break }   // completion đã bắn
+        if moc_host_should_stop() != 0 {
+            stopped = true; task.cancel(); collector.sem.wait(); break        // đợi completion nhả 1 lần
+        }
+        if Date() >= deadline {
+            timedOut = true; task.cancel(); collector.sem.wait(); break
+        }
+    }
+    session.finishTasksAndInvalidate()
+
+    if stopped {
+        errOut?.pointee = cdup("http: đã dừng theo yêu cầu")
+        return 1
+    }
+    if timedOut {
+        errOut?.pointee = cdup("http: hết thời gian chờ (\(Int(total))s)")
+        return 1
+    }
+    if collector.overflow {
+        errOut?.pointee = cdup("http: phản hồi vượt giới hạn \(kHttpMaxBody) byte")
+        return 1
+    }
+    if let e = collector.failure {
         errOut?.pointee = cdup("http: \(e.localizedDescription)")
         return 1
     }
-    if let http = outResp as? HTTPURLResponse {
+    if let http = collector.response as? HTTPURLResponse {
         statusOut?.pointee = CLong(http.statusCode)
         var hbuf = ""
         for (k, v) in http.allHeaderFields {
@@ -82,7 +147,7 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         }
         if !hbuf.isEmpty { respHeadersOut?.pointee = cdup(hbuf) }
     }
-    let data = outData ?? Data()
+    let data = collector.data
     if data.count > 0 {
         if let p = malloc(data.count)?.assumingMemoryBound(to: CChar.self) {
             data.withUnsafeBytes { raw in
