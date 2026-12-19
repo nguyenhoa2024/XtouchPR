@@ -1,4 +1,7 @@
 import SwiftUI
+#if os(iOS)
+import Darwin
+#endif
 
 // Giao diện quản lý Web Control: đặt mật khẩu (admin/viewer), chọn cổng, bật/tắt máy chủ,
 // hiện URL truy cập trong LAN, ghi chú bảo mật.
@@ -109,7 +112,11 @@ struct WebControlPanel: View {
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.stop() }
             } else {
                 Button(tr("Bật máy chủ")) {
-                    server.start(port: UInt16(webPort), tlsPassword: tlsPassword)
+                    guard let port = UInt16(exactly: webPort), port >= 1024 else {
+                        webPort = 46980
+                        return
+                    }
+                    server.start(port: port, tlsPassword: tlsPassword)
                     tlsPassword = ""
                 }
                     .disabled(!hasAdmin)
@@ -149,11 +156,11 @@ struct WebControlPanel: View {
         defer { freeifaddrs(ifaddr) }
         var ptr: UnsafeMutablePointer<ifaddrs>? = first
         while let cur = ptr {
-            let flags = Int32(cur.pointee.ifa_flags)
+            let flags = Int32(bitPattern: cur.pointee.ifa_flags)
             let addr = cur.pointee.ifa_addr
-            if let addr, (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING),
+            if let addr, let interfaceName = cur.pointee.ifa_name, (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING),
                (flags & IFF_LOOPBACK) == 0, addr.pointee.sa_family == UInt8(AF_INET) {
-                let name = String(cString: cur.pointee.ifa_name)
+                let name = String(cString: interfaceName)
                 if name == "en0" || address == nil {
                     var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
                     if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count),

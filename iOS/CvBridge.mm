@@ -20,6 +20,9 @@
 #define MOC_HAVE_OPENCV 1
 #import <opencv2/opencv.hpp>
 #include <string>
+#include <climits>
+#include <cmath>
+#include <vector>
 #else
 #define MOC_HAVE_OPENCV 0
 #endif
@@ -30,7 +33,7 @@ extern "C" {
 
 // Sao Mat CV_8UC4 (RGBA) → buffer malloc(w*h*4). Trả NULL nếu lỗi/kích thước sai.
 static unsigned char *moc_cv_dump_rgba(const cv::Mat &m) {
-    if (m.empty() || m.type() != CV_8UC4) return nullptr;
+    if (m.empty() || m.dims != 2 || m.type() != CV_8UC4) return nullptr;
     size_t w = (size_t)m.cols, h = (size_t)m.rows;
     unsigned char *out = (unsigned char *)malloc(w * h * 4u);
     if (!out) return nullptr;
@@ -67,7 +70,7 @@ int moc_host_cv_cvt_color(const unsigned char *rgba, int w, int h,
             cv::cvtColor(hsv3, rgb, cv::COLOR_HSV2RGB);
             cv::cvtColor(rgb, dst, cv::COLOR_RGB2RGBA);
         } else {
-            dst = src.clone();                 // mode chưa hỗ trợ: sao chép (không ném)
+            return 1;
         }
         unsigned char *o = moc_cv_dump_rgba(dst);
         if (!o) return 1;
@@ -89,6 +92,8 @@ int moc_host_cv_threshold(const unsigned char *rgba, int w, int h,
         else if (t == "tozero") ttype = cv::THRESH_TOZERO;
         else if (t == "tozero_inv") ttype = cv::THRESH_TOZERO_INV;
         else if (t == "otsu") ttype = cv::THRESH_BINARY | cv::THRESH_OTSU;
+        else if (t != "binary") return 1;
+        if (!std::isfinite(thresh) || !std::isfinite(maxval)) return 1;
         cv::Mat bin; double used = cv::threshold(gray, bin, thresh, maxval, ttype);
         cv::Mat dst; cv::cvtColor(bin, dst, cv::COLOR_GRAY2RGBA);
         unsigned char *o = moc_cv_dump_rgba(dst);
@@ -152,6 +157,7 @@ int moc_host_cv_morphology(const unsigned char *rgba, int w, int h,
         int mshape = cv::MORPH_RECT;
         if (s == "ellipse") mshape = cv::MORPH_ELLIPSE;
         else if (s == "cross") mshape = cv::MORPH_CROSS;
+        else if (s != "rect") return 1;
         cv::Mat kernel = cv::getStructuringElement(mshape, cv::Size(ksize, ksize));
         cv::Mat src = moc_cv_wrap(rgba, w, h), dst;
         cv::morphologyEx(src, dst, mop, kernel, cv::Point(-1, -1),
@@ -166,6 +172,7 @@ int moc_host_cv_canny(const unsigned char *rgba, int w, int h,
                       double lo, double hi, int aperture, unsigned char **out) {
     if (!rgba || !out || w <= 0 || h <= 0) return 1;
     try {
+        if (!std::isfinite(lo) || !std::isfinite(hi)) return 1;
         cv::Mat src = moc_cv_wrap(rgba, w, h), gray, edges, dst;
         cv::cvtColor(src, gray, cv::COLOR_RGBA2GRAY);
         cv::Canny(gray, edges, lo, hi, (aperture == 5 || aperture == 7) ? aperture : 3);
@@ -193,12 +200,14 @@ int moc_host_cv_match_template(const unsigned char *img, int iw, int ih,
         else if (m == "ccorr") mm = cv::TM_CCORR;
         else if (m == "ccorr_normed") mm = cv::TM_CCORR_NORMED;
         else if (m == "ccoeff") mm = cv::TM_CCOEFF;
+        else if (m != "ccoeff_normed") return 1;
         cv::Mat res; cv::matchTemplate(ig3, tg3, res, mm);
         double mn, mx; cv::Point mnl, mxl;
         cv::minMaxLoc(res, &mn, &mx, &mnl, &mxl);
         cv::Point best = useMin ? mnl : mxl;
         if (score) *score = useMin ? mn : mx;
-        if (x) *x = best.x; if (y) *y = best.y;
+        if (x) *x = best.x;
+        if (y) *y = best.y;
         return 0;
     } catch (...) { return 1; }
 }
@@ -212,9 +221,12 @@ int moc_host_cv_min_max_loc(const unsigned char *rgba, int w, int h,
         cv::cvtColor(src, gray, cv::COLOR_RGBA2GRAY);
         double mn, mx; cv::Point mnl, mxl;
         cv::minMaxLoc(gray, &mn, &mx, &mnl, &mxl);
-        if (minv) *minv = mn; if (maxv) *maxv = mx;
-        if (minx) *minx = mnl.x; if (miny) *miny = mnl.y;
-        if (maxx) *maxx = mxl.x; if (maxy) *maxy = mxl.y;
+        if (minv) *minv = mn;
+        if (maxv) *maxv = mx;
+        if (minx) *minx = mnl.x;
+        if (miny) *miny = mnl.y;
+        if (maxx) *maxx = mxl.x;
+        if (maxy) *maxy = mxl.y;
         return 0;
     } catch (...) { return 1; }
 }
@@ -244,12 +256,17 @@ int moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
         if (md == "list") rmode = cv::RETR_LIST;
         else if (md == "tree") rmode = cv::RETR_TREE;
         else if (md == "ccomp") rmode = cv::RETR_CCOMP;
+        else if (md != "external") return 1;
+        if (me != "none" && me != "simple") return 1;
         int cmethod = (me == "none") ? cv::CHAIN_APPROX_NONE : cv::CHAIN_APPROX_SIMPLE;
         std::vector<std::vector<cv::Point>> contours;
         cv::findContours(bin, contours, rmode, cmethod);
         // Mảng phẳng: [N, len0, x,y..., len1, ...]
         size_t total = 1;
-        for (auto &c : contours) total += 1 + c.size() * 2;
+        for (const auto &c : contours) {
+            if (total >= INT_MAX || c.size() > (INT_MAX - total - 1) / 2) return 1;
+            total += 1 + c.size() * 2;
+        }
         int *res = (int *)malloc(total * sizeof(int));
         if (!res) return 1;
         int idx = 0; res[idx++] = (int)contours.size();

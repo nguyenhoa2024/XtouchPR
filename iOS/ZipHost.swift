@@ -22,10 +22,13 @@ private let MOC_ZIP_RDONLY: Int32   = 8
 
 #if canImport(ZIPFoundation)
 import ZIPFoundation
+#if canImport(Darwin)
+import Darwin
+#endif
 
 private final class ZipBox {
     let archive: Archive
-    var entries: [Entry]
+    var entries: [ZIPFoundation.Entry]
     init(archive: Archive) { self.archive = archive; self.entries = Array(archive) }
     func refresh() { entries = Array(archive) }
 }
@@ -35,7 +38,7 @@ private func cmalloc(_ bytes: [UInt8]) -> UnsafeMutablePointer<UInt8>? {
     let n = bytes.count
     guard let p = malloc(n == 0 ? 1 : n)?.assumingMemoryBound(to: UInt8.self) else { return nil }
     bytes.withUnsafeBytes { raw in
-        if n > 0 { p.update(from: raw.bindMemory(to: UInt8.self).baseAddress!, count: n) }
+        if let base = raw.baseAddress, n > 0 { memcpy(p, base, n) }
     }
     return p
 }
@@ -46,14 +49,17 @@ public func moc_host_zip_open(_ path: UnsafePointer<CChar>?, _ flags: Int32,
     guard let path = path, let out = out else { return 1 }
     let url = URL(fileURLWithPath: String(cString: path))
     let create = (flags & MOC_ZIP_CREATE) != 0
+    let exists = FileManager.default.fileExists(atPath: url.path)
+    let truncate = (flags & MOC_ZIP_TRUNCATE) != 0
+    guard !(create && (flags & MOC_ZIP_RDONLY) != 0),
+          !(exists && create && (flags & MOC_ZIP_EXCL) != 0) else { return 1 }
+    // unlink cannot recursively delete a directory, even if the path changes.
+    if create && exists && truncate {
+        guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              unlink(url.path) == 0 else { return 1 }
+    }
     let mode: Archive.AccessMode = create ? .create : .read
-    if create && (flags & MOC_ZIP_EXCL) != 0 && FileManager.default.fileExists(atPath: url.path) {
-        return 1   // EXCL: đã tồn tại
-    }
-    if create && (flags & MOC_ZIP_TRUNCATE) != 0 {
-        try? FileManager.default.removeItem(at: url)
-    }
-    guard let archive = Archive(url: url, accessMode: mode) else { return 1 }
+    guard let archive = try? Archive(url: url, accessMode: mode) else { return 1 }
     let box = ZipBox(archive: archive)
     out.pointee = Unmanaged.passRetained(box).toOpaque()
     return 0
@@ -64,7 +70,8 @@ public func moc_host_zip_count(_ h: UnsafeMutableRawPointer?, _ out: UnsafeMutab
     guard let h = h, let out = out else { return 1 }
     let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
     box.refresh()
-    out.pointee = Int32(box.entries.count)
+    guard let count = Int32(exactly: box.entries.count) else { return 1 }
+    out.pointee = count
     return 0
 }
 
@@ -90,7 +97,8 @@ public func moc_host_zip_entry_size(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
     guard let h = h, let out = out else { return 1 }
     let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
     guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
-    out.pointee = Int(box.entries[Int(idx)].uncompressedSize)
+    guard let size = Int(exactly: box.entries[Int(idx)].uncompressedSize) else { return 1 }
+    out.pointee = size
     return 0
 }
 
@@ -102,9 +110,15 @@ public func moc_host_zip_read(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
     let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
     guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
     var acc = [UInt8]()
-    acc.reserveCapacity(Int(box.entries[Int(idx)].uncompressedSize))
+    let entry = box.entries[Int(idx)]
+    guard let size = Int(exactly: entry.uncompressedSize), size <= 64 * 1024 * 1024 else { return 1 }
+    acc.reserveCapacity(size)
     do {
-        _ = try box.archive.extract(box.entries[Int(idx)]) { chunk in acc.append(contentsOf: chunk) }
+        let checksum = try box.archive.extract(entry) { chunk in
+            guard chunk.count <= size - acc.count else { throw CocoaError(.fileReadTooLarge) }
+            acc.append(contentsOf: chunk)
+        }
+        guard acc.count == size, checksum == entry.checksum else { return 1 }
     } catch { return 1 }
     guard let p = cmalloc(acc) else { return 1 }
     out.pointee = p
@@ -118,13 +132,14 @@ public func moc_host_zip_add(_ h: UnsafeMutableRawPointer?, _ name: UnsafePointe
     guard let h = h, let name = name else { return 1 }
     let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
     let path = String(cString: name)
-    let bytes = Data(bytes: data ?? UnsafePointer(bitPattern: 1)!, count: max(len, 0))
+    guard len >= 0, len == 0 || data != nil else { return 1 }
+    let bytes = data.map { Data(bytes: $0, count: len) } ?? Data()
     do {
         try box.archive.addEntry(with: path, type: .file,
-                                 uncompressedSize: Int64(max(len, 0)),
+                                 uncompressedSize: Int64(len),
                                  provider: { (position: Int64, size: Int) -> Data in
-            let start = Int(position)
-            let end = min(start + size, bytes.count)
+            guard let start = Int(exactly: position), start >= 0, start <= bytes.count, size >= 0 else { throw CocoaError(.fileReadCorruptFile) }
+            let end = start + min(size, bytes.count - start)
             return start < end ? bytes.subdata(in: start..<end) : Data()
         })
         box.refresh()
