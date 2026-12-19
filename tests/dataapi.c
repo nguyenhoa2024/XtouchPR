@@ -408,6 +408,16 @@ int main(void){
         "assert(#crypto.digest('sha1','abc',true)==20,'crypto.digest raw=20 byte')\n"
         "assert(select(1,pcall(crypto.digest,'rc4','x'))==false,'crypto.digest thuật toán không hỗ trợ phải lỗi')\n"
         "assert(base64.decode(base64.encode('Mộc-XtouchPR'))=='Mộc-XtouchPR','base64 roundtrip utf8')\n"
+        /* crypto.pbkdf2 (thuần Lua trên hmac) — vector PBKDF2-HMAC-SHA256 chuẩn, chạy được Linux */
+        "assert(crypto.pbkdf2('password','salt',1,32)==utils.hex_decode('120fb6cffcf8b32c43e7225256c4f837a86548c92ccc35480805987cb70be17b'),'pbkdf2 c=1')\n"
+        "assert(crypto.pbkdf2('password','salt',2,32)==utils.hex_decode('ae4d0c95af6b46d32d0adff928f06dd02a303f8ef3c251dfd6e2d85a95474c43'),'pbkdf2 c=2')\n"
+        /* crypto host mở rộng (AES-CBC/ECC) — ĐÃ NỐI Lua; trên Linux không có host nên báo lỗi GỌN (I&U). */
+        "assert(type(crypto.aes_cbc_encrypt)=='function' and type(crypto.aes_cbc_decrypt)=='function','aes_cbc đã nối')\n"
+        "assert(type(crypto.ecc_sign)=='function' and type(crypto.ecc_verify)=='function','ecc đã nối')\n"
+        "assert(select(1,pcall(crypto.aes_cbc_encrypt,'shortkey','x'))==false,'aes_cbc kiểm kích thước khóa')\n"
+        "local okc,errc=pcall(crypto.aes_cbc_encrypt, string.rep('k',16), 'hello'); assert(not okc and tostring(errc):find('AES%-CBC'),'aes_cbc báo lỗi gọn Linux')\n"
+        "local oke,erre=pcall(crypto.ecc_sign, string.rep('p',32), 'msg'); assert(not oke and tostring(erre):find('P256'),'ecc_sign báo lỗi gọn Linux')\n"
+        "assert(select(1,pcall(crypto.ecc_verify, string.rep('q',32), 'm', string.rep('s',64)))==false,'ecc_verify kiểm kích thước khóa công khai')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

@@ -3238,6 +3238,10 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pushcfunction(L,host_keygen); lua_setfield(L,-2,"keygen");
     lua_pushcfunction(L,host_encrypt); lua_setfield(L,-2,"encrypt");
     lua_pushcfunction(L,host_decrypt); lua_setfield(L,-2,"decrypt");
+    lua_pushcfunction(L,host_cbc_encrypt); lua_setfield(L,-2,"aes_cbc_encrypt");
+    lua_pushcfunction(L,host_cbc_decrypt); lua_setfield(L,-2,"aes_cbc_decrypt");
+    lua_pushcfunction(L,host_p256_sign);   lua_setfield(L,-2,"ecc_sign");
+    lua_pushcfunction(L,host_p256_verify); lua_setfield(L,-2,"ecc_verify");
     lua_pop(L,1);
 
     lua_sethook(L,hook,LUA_MASKCOUNT,2000);
