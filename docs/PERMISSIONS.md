@@ -38,11 +38,15 @@ Bản `.github/workflows/build-tipa.yml` **đang chạy trên origin KHÔNG có*
 Vì vậy `Moc.tipa` do Actions tạo (vd run 50437815910) **chưa nhúng entitlements** → khi cài qua TrollStore, các
 quyền HID/no-sandbox **không có hiệu lực** → `touch.*`, `key.*`, chụp toàn màn hình sẽ không hoạt động dù source đủ.
 Bản sửa (thêm bước ldid) **đã có ở local** nhưng chưa push được vì Personal Access Token thiếu scope **`workflow`**.
-- **Cách xử lý (chọn 1):** (a) cấp token scope `workflow` (classic PAT: tick `workflow`; fine-grained: *Workflows → Read and write*) rồi báo để tao push; hoặc (b) tự sửa file trên GitHub web, thêm 2 dòng trước bước đóng gói:
-  ```
-  ldid -SEntitlements.plist "$APP/Moc"
-  ```
-  và đổi bước cài công cụ thành `brew install xcodegen ldid`.
+- **Cách xử lý (chọn 1):**
+  - (a) cấp token scope `workflow` (classic PAT: tick `workflow`; fine-grained: *Workflows → Read and write*) rồi báo để tao push bản local đã sẵn sàng; **hoặc**
+  - (b) tự sửa `.github/workflows/build-tipa.yml` trên GitHub web, 2 chỗ:
+    1. Đổi bước cài công cụ: `run: brew install xcodegen` → `run: brew install xcodegen ldid`.
+    2. **Trong** bước `Package Payload -> Moc.tipa` (vì biến `$APP` chỉ được gán bên trong bước này), chèn dòng dưới **sau** `test -x "$APP/Moc"` và **trước** `cp -R "$APP" payload/Payload/`:
+       ```
+       ldid -SEntitlements.plist "$APP/Moc"
+       ```
+  > Lưu ý: KHÔNG đặt lệnh `ldid` ở một bước (step) đứng trước — ở đó `$APP` chưa tồn tại nên sẽ lỗi.
 
 ## Tóm tắt cho Apple
 Cần cấp cho bundle (hoặc xác nhận cho TrollStore): **HID event dispatch** (chạm/phím) và **đọc framebuffer toàn màn hình** (chụp app khác). OCR, chụp cửa sổ-của-chính-app, mạng nội bộ, thư viện ảnh, json/utils: KHÔNG cần Apple duyệt.
