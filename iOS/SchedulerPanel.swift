@@ -32,7 +32,6 @@ struct SchedulerPanel: View {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
             }
         }
-        .onAppear { scheduler.start() }
         .sheet(isPresented: $showAdd) {
             TaskEditor(task: ScheduledTask()) { saved in
                 scheduler.tasks.append(saved); scheduler.publishStatus()
@@ -40,7 +39,16 @@ struct SchedulerPanel: View {
         }
         .sheet(item: $editing) { task in
             TaskEditor(task: task) { saved in
-                if let i = scheduler.tasks.firstIndex(where: { $0.id == saved.id }) { scheduler.tasks[i] = saved }
+                // Chỉ gộp các trường người dùng sửa; GIỮ metadata chạy đang sống (lastRunAt/lastOK/lastMessage)
+                // phòng khi tác vụ vừa chạy trong lúc editor đang mở (tránh mất kết quả / chạy trùng).
+                if let i = scheduler.tasks.firstIndex(where: { $0.id == saved.id }) {
+                    var live = scheduler.tasks[i]
+                    live.name = saved.name
+                    live.script = saved.script
+                    live.trigger = saved.trigger
+                    live.enabled = saved.enabled
+                    scheduler.tasks[i] = live
+                }
                 scheduler.publishStatus()
             }
         }
@@ -63,8 +71,13 @@ struct SchedulerPanel: View {
                 }
                 Text(task.trigger.summary).font(.caption).foregroundStyle(.secondary)
                 if task.enabled {
-                    Text(tr("Kế tiếp: ") + task.nextRun(after: Date()).formatted())
-                        .font(.caption2).foregroundStyle(.secondary)
+                    if task.isOverdue {
+                        Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
+                            .font(.caption2).foregroundStyle(.orange)
+                    } else {
+                        Text(tr("Kế tiếp: ") + task.deadline.formatted())
+                            .font(.caption2).foregroundStyle(.secondary)
+                    }
                 }
                 if let ok = task.lastOK {
                     Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,

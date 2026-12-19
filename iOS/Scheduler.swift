@@ -19,27 +19,22 @@ struct TaskTrigger: Codable, Equatable {
     var hour: Int = 9                   // dùng khi kind == .daily (0..23)
     var minute: Int = 0                 // dùng khi kind == .daily (0..59)
 
-    // Giờ chạy kế tiếp tính từ `now`, dựa trên lần chạy gần nhất `last`.
-    func nextRun(after now: Date, last: Date?, created: Date, calendar: Calendar = .current) -> Date {
+    // Hạn chạy KẾ TIẾP dựa trên mốc cơ sở `base` = lần chạy gần nhất (hoặc lúc tạo nếu chưa chạy).
+    // Trả về đúng MỘT hạn (không nhảy qua chu kỳ lỡ): tới hạn thì chạy một lần, sau đó base=now
+    // nên lần sau tính lại từ now (không dồn chạy liên tục). Giá trị có thể nằm trong QUÁ KHỨ => quá hạn.
+    // Dùng CHUNG cho cả quyết định chạy (dispatch) lẫn hiển thị, nên widget/UI luôn nhất quán.
+    func deadline(base: Date, calendar: Calendar = .current) -> Date {
         switch kind {
         case .interval:
-            let step = TimeInterval(max(10, intervalSeconds))
-            let base = last ?? created
-            if base > now { return base }               // chưa tới hạn kể từ mốc cơ sở
-            // Nhảy qua các chu kỳ đã lỡ để không dồn chạy liên tục; luôn trả về thời điểm > now.
-            let elapsed = now.timeIntervalSince(base)
-            let periods = floor(elapsed / step) + 1
-            return base.addingTimeInterval(periods * step)
+            return base.addingTimeInterval(TimeInterval(max(10, intervalSeconds)))
         case .daily:
             var comp = DateComponents()
             comp.hour = min(23, max(0, hour))
             comp.minute = min(59, max(0, minute))
             comp.second = 0
-            // Lần xuất hiện kế tiếp của giờ:phút sau `now` (hôm nay nếu còn phía trước, nếu không thì hôm sau).
-            if let next = calendar.nextDate(after: now, matching: comp, matchingPolicy: .nextTime) {
-                return next
-            }
-            return now.addingTimeInterval(86400)
+            // Lần xuất hiện đầu tiên của giờ:phút SAU mốc base (hôm nay nếu base trước giờ đó, nếu không thì hôm sau).
+            return calendar.nextDate(after: base, matching: comp, matchingPolicy: .nextTime)
+                ?? base.addingTimeInterval(86400)
         }
     }
 
@@ -67,9 +62,11 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var lastOK: Bool? = nil
     var lastMessage: String = ""
 
-    func nextRun(after now: Date) -> Date {
-        trigger.nextRun(after: now, last: lastRunAt, created: createdAt)
+    // Hạn chạy kế tiếp (có thể quá hạn). Mốc cơ sở = lần chạy gần nhất, hoặc lúc tạo nếu chưa chạy.
+    var deadline: Date {
+        trigger.deadline(base: lastRunAt ?? createdAt)
     }
+    var isOverdue: Bool { enabled && deadline <= Date() }
 }
 
 struct RunRecord: Codable, Identifiable, Equatable {
@@ -151,12 +148,12 @@ final class Scheduler: ObservableObject {
         }
     }
 
-    // Tác vụ bật, tới hạn, giờ chạy kế tiếp <= now; chọn cái tới hạn sớm nhất.
+    // Tác vụ bật, hạn chạy <= now; chọn cái có hạn sớm nhất (quá hạn lâu nhất chạy trước).
     private func dueTaskIndex(now: Date) -> Int? {
         var best: (idx: Int, when: Date)? = nil
         for (i, t) in tasks.enumerated() where t.enabled {
-            let next = t.nextRun(after: t.lastRunAt ?? t.createdAt.addingTimeInterval(-1))
-            if next <= now, best == nil || next < best!.when { best = (i, next) }
+            let when = t.deadline
+            if when <= now, best == nil || when < best!.when { best = (i, when) }
         }
         return best?.idx
     }
@@ -179,9 +176,10 @@ final class Scheduler: ObservableObject {
     func publishStatus(now: Date = Date()) {
         var status = MocShared.loadStatus()
         status.scheduledEnabled = tasks.filter { $0.enabled }.count
-        if let soonest = tasks.filter({ $0.enabled }).min(by: { $0.nextRun(after: now) < $1.nextRun(after: now) }) {
+        // Dùng CHUNG `deadline` với dispatch: tác vụ quá hạn vẫn hiện (không nhảy sang hôm sau).
+        if let soonest = tasks.filter({ $0.enabled }).min(by: { $0.deadline < $1.deadline }) {
             status.nextRunName = soonest.name
-            status.nextRunAt = soonest.nextRun(after: now)
+            status.nextRunAt = soonest.deadline
         } else {
             status.nextRunName = ""
             status.nextRunAt = nil

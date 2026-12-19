@@ -148,16 +148,14 @@ struct LicenseView: View {
             message = tr("Giấy phép hết hạn.")
         }
         .onChange(of: phase) { p in
-            if p == .active {
-                if serverConfigured { Task { await submit(false) } } else { openUnlocked() }
-                if active { Scheduler.shared.start() }
-            } else {
-                Scheduler.shared.stop()
-            }
+            if p == .active { if serverConfigured { Task { await submit(false) } } else { openUnlocked() } }
+            reconcileScheduler()
         }
-        .onChange(of: active) { on in
-            if on { Scheduler.shared.start() } else { Scheduler.shared.stop() }
-        }
+        // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
+        // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
+        .onChange(of: active) { _ in reconcileScheduler() }
+        .onChange(of: busy) { _ in reconcileScheduler() }
+        .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
     }
 
     private var settings: some View {
@@ -185,6 +183,15 @@ struct LicenseView: View {
             }
             .disabled(busy)
             .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt Mộc"))
+        }
+    }
+
+    // Bật/tắt scheduler dựa trên trạng thái đã xác minh VÀ app đang foreground.
+    @MainActor private func reconcileScheduler() {
+        if phase == .active && active && !busy && !awaitingNetwork {
+            Scheduler.shared.start()
+        } else {
+            Scheduler.shared.stop()
         }
     }
 
