@@ -22,7 +22,7 @@ jobs:
           swift --version
 
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: brew install xcodegen ldid
 
       - name: Generate Xcode project
         env:
@@ -57,6 +57,21 @@ jobs:
           # Validate bundle structure before packaging.
           test -f "$APP/Info.plist"
           test -x "$APP/Moc"
+          # Sign the test executable with the entitlements declared at the repo root.
+          # This is ad-hoc signing, not Apple approval or proof of entitlement enforcement.
+          plutil -lint Entitlements.plist
+          ldid -SEntitlements.plist "$APP/Moc"
+          ldid -e "$APP/Moc" > build/embedded-entitlements.plist
+          test -s build/embedded-entitlements.plist
+          python3 - <<'PY'
+          import plistlib
+          with open("Entitlements.plist", "rb") as f:
+              requested = plistlib.load(f)
+          with open("build/embedded-entitlements.plist", "rb") as f:
+              embedded = plistlib.load(f)
+          assert embedded == requested, "Mach-O entitlements do not match Entitlements.plist"
+          print("Verified entitlements embedded in Moc executable")
+          PY
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           echo "App version: $VERSION"
           test -s "$APP/vi.lproj/Localizable.strings"
