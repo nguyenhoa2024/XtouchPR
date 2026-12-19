@@ -16,7 +16,7 @@
 | string | trim/ltrim/rtrim, starts_with/ends_with/contains, split, replace, pad_left/right, lines | ✅ DONE (test Linux, UTF-8 đúng) |
 | file | read/write/append/exists/is_dir/size/remove/mkdir/list/copy/move/read_lines | ✅ DONE (test Linux, an toàn atomic/leak/TOCTOU) |
 | screen | color (trên khung đã chụp) | ✅ color DONE. height/scale_factor/logical/rotate_xy: TODO |
-| image | image.load_file/width/height/crop/compare (từ tệp) | TODO (host hook decode có sẵn phục vụ find_image) |
+| image | new(rgba)/load_file/size/pixel/crop/compare | ✅ logic C **test đầy đủ Linux** (new/pixel/crop/compare); load_file qua host decode (marshaling), decode thật **chờ thiết bị** |
 | http | get/post/request (URLSession, đồng bộ) | ✅ source Swift thật + **marshaling test Linux PASS**; mạng thật **chờ thiết bị**. download(file): TODO |
 | dialog | alert/input/confirm (UIAlertController) | ✅ source Swift thật + **marshaling test Linux PASS**; UI thật **chờ iPhone** |
 | clipboard | get/set/has_text/clear (UIPasteboard) | ✅ source Swift thật + **marshaling test Linux PASS**; hành vi thiết bị **chờ iPhone** |

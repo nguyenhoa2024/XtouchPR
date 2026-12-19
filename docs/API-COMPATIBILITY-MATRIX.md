@@ -73,6 +73,17 @@
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
+## image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook Vision/ImageIO — logic C test ĐẦY ĐỦ trên Linux)
+> Ảnh là userdata (metatable `moc.image`, `__gc` tự giải phóng). Toạ độ **1-based**. Trần 1 ảnh **64 MiB**.
+> `image.new`/`crop`/`compare`/`pixel`/`size` là logic C thuần → **test đầy đủ trên Linux** (không chờ thiết bị).
+> `image.load_file` cần host decode (marshaling test qua stub; decode thật chờ thiết bị).
+| image.new(w,h,rgba) | w,h số nguyên>0; rgba chuỗi dài đúng w*h*4 | ảnh hoặc `nil,err` | sai độ dài/kích thước → nil,err | MOC |
+| image.load_file(path) | đường dẫn | ảnh hoặc `nil,err` | decode lỗi → nil,err | ≈ image |
+| img:size() | — | w,h | — | MOC |
+| img:pixel(x,y) | 1-based | r,g,b,a (0..255) hoặc nil nếu ngoài biên | — | ≈ color |
+| img:crop(x,y,w,h) | 1-based top-left | ảnh mới hoặc `nil,err` | ngoài biên → nil,err | image |
+| img:compare(other [,tol]) / image.compare(a,b [,tol]) | tol dung sai mỗi kênh (mặc định 0) | tỉ lệ khớp 0..1, hoặc `nil,err` nếu khác kích thước | — | ≈ image |
+
 ## app (host hook Bundle.main / UIApplication — API CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi chờ thiết bị)
 > KHÔNG chạy/kill app khác (API riêng tư trên iOS — ghi "không hỗ trợ"). `open_url` chờ completion (ngắt được, ≤10s).
 > `can_open` phụ thuộc `LSApplicationQueriesSchemes` với scheme tuỳ biến (http/https luôn OK).

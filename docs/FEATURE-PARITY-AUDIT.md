@@ -11,7 +11,7 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **73 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng Moc đã triển khai | **78 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
 | Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
@@ -32,6 +32,7 @@
 | image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
 | http/network | ~12 | get,post,request (3, host hook URLSession) | 0 | 3 (URLSession; **marshaling PASS Linux**, mạng thật **chờ thiết bị**) |
 | dialog | ~6 | alert,input,confirm (3, host hook UIAlertController) | 0 | 3 (marshaling PASS Linux, UI **chờ thiết bị**) |
+| image | ~15 | new,load_file,compare + img:size/pixel/crop/compare (5 hàm, logic C **test đầy đủ Linux**; load_file chờ decode thiết bị) | 0 | 5 (crop/compare/pixel/new logic thuần PASS; load_file marshaling) |
 | app | ~10 | bundle_id,version,build,name,open_url,can_open (6, host hook công khai) | 0 | 6 (Bundle/UIApplication; marshaling PASS Linux, hành vi **chờ thiết bị**; KHÔNG chạy/kill app khác — riêng tư) |
 | device | 39 | name,model,system_version,battery_state,idiom,battery_level,screen_scale,screen_size (8, host hook công khai) | 0 | 8 (UIDevice/UIScreen; **marshaling PASS Linux**, hành vi thiết bị **chờ iPhone**; không làm phần cần quyền hệ thống) |
 | app | 29 | 0 | 0 | — |
@@ -41,10 +42,10 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | get,set,has_text,clear (4, host hook) | 0 | 4 (UIPasteboard; **marshaling PASS Linux**, hành vi thiết bị **chờ iPhone**) |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **73 engine + 11 string** | **18** | **52 engine + 11 string** |
+| **Tổng** | **≥269** | **78 engine + 11 string** | **18** | **57 engine + 11 string** |
 
-> Đối soát cột "Moc có" (73 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **52 Moc tự định nghĩa/chưa đối chiếu**
-> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 12×file, 4×clipboard, 8×device, 3×http, 3×dialog, 6×app). Cộng thêm **11 tiện ích string** (PRELUDE).
+> Đối soát cột "Moc có" (78 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **57 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 12×file, 4×clipboard, 8×device, 3×http, 3×dialog, 6×app, 5×image). Cộng thêm **11 tiện ích string** (PRELUDE).
 >
 > ⚠️ clipboard/device/http/dialog/app là **host hook** (UIPasteboard/UIDevice/UIScreen/URLSession/UIAlertController/Bundle+UIApplication): mã Swift thật + test marshaling C↔Lua trên Linux PASS, nhưng **hành vi thực tế trên thiết bị CHƯA test** (http chưa gọi mạng thật, dialog chưa hiện UI thật, app chưa mở URL thật; chờ iPhone). KHÔNG tính là "đã hoạt động trên thiết bị".
 > "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.

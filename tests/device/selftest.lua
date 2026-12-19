@@ -106,6 +106,16 @@ if DIALOG_SHOW then
   ok('dialog.confirm (UI)', type(dialog.confirm('Self-test', 'Đồng ý?')) == 'boolean' or dialog.confirm == nil)
 end
 
+-- image (logic thuần — chạy được cả trên thiết bị)
+do
+  local d = string.char(10,20,30,40, 50,60,70,80, 90,100,110,120, 130,140,150,160)
+  local m = image.new(2, 2, d)
+  ok('image.new/size', (function() local w, h = m:size(); return w == 2 and h == 2 end)())
+  ok('image.pixel', (function() local r, g, b, a = m:pixel(1, 1); return r == 10 and g == 20 and b == 30 and a == 40 end)())
+  ok('image.crop', (function() local c = m:crop(2, 2, 1, 1); return select(1, c:pixel(1, 1)) == 130 end)())
+  ok('image.compare', image.compare(m, image.new(2, 2, d)) == 1.0)
+end
+
 -- app (đọc info bundle + can_open; open_url không gọi tự động để tránh rời app)
 ok('app.bundle_id', type(app.bundle_id()) == 'string')
 ok('app.version', type(app.version()) == 'string')

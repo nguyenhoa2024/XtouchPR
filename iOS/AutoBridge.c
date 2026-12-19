@@ -1103,6 +1103,106 @@ static int l_app_can_open(lua_State *L){
     return 1;
 }
 
+/* ---------- image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook) ---------- */
+#define IMG_MT        "moc.image"
+#define IMG_MAX_BYTES (64u*1024u*1024u)   /* trần 1 ảnh: 64 MiB (chặn cấp phát native quá lớn) */
+typedef struct { int w, h; unsigned char *rgba; } Img;
+static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
+static int img_gc(lua_State *L){
+    Img *im = (Img*)luaL_checkudata(L,1,IMG_MT);
+    if(im->rgba){ free(im->rgba); im->rgba=NULL; }
+    return 0;
+}
+/* Tạo + đẩy userdata ảnh (metatable IMG_MT), cấp phát rgba = w*h*4. Trả con trỏ rgba hoặc NULL (ud vẫn ở đỉnh). */
+static unsigned char* img_create(lua_State *L, int w, int h){
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
+    im->w = w; im->h = h; im->rgba = NULL;
+    luaL_setmetatable(L, IMG_MT);
+    size_t n = (size_t)w * (size_t)h * 4u;
+    im->rgba = (unsigned char*)malloc(n ? n : 1);
+    return im->rgba;
+}
+/* Kiểm w,h hợp lệ và tổng byte trong trần. Trả 0 nếu OK, !=0 nếu không (đã đẩy nil,err). */
+static int img_check_dims(lua_State *L, lua_Integer w, lua_Integer h){
+    if(w<=0 || h<=0){ lua_pushnil(L); lua_pushstring(L,"image: kích thước phải > 0"); return 1; }
+    if((double)w * (double)h * 4.0 > (double)IMG_MAX_BYTES){
+        lua_pushnil(L); lua_pushstring(L,"image: ảnh vượt giới hạn 64 MiB"); return 1;
+    }
+    return 0;
+}
+static int l_image_new(lua_State *L){
+    lua_Integer w = luaL_checkinteger(L,1);
+    lua_Integer h = luaL_checkinteger(L,2);
+    size_t dn; const char *data = luaL_checklstring(L,3,&dn);
+    if(img_check_dims(L,w,h)) return 2;
+    size_t n = (size_t)w * (size_t)h * 4u;
+    if(dn != n){ lua_pushnil(L); lua_pushstring(L,"image: độ dài dữ liệu RGBA không khớp w*h*4"); return 2; }
+    unsigned char *buf = img_create(L,(int)w,(int)h);
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ"); return 2; }
+    memcpy(buf, data, n);
+    return 1;
+}
+static int l_image_load_file(lua_State *L){
+    const char *path = luaL_checkstring(L,1);
+    int w=0, h=0; unsigned char *rgba = NULL;
+    if(moc_host_decode(path,&w,&h,&rgba) || !rgba){
+        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được tệp"); return 2;
+    }
+    if(w<=0 || h<=0 || (double)w*(double)h*4.0 > (double)IMG_MAX_BYTES){
+        free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2;
+    }
+    /* Chuyển quyền sở hữu rgba (host malloc) vào userdata; img_gc sẽ free. */
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
+    im->w = w; im->h = h; im->rgba = rgba;
+    luaL_setmetatable(L, IMG_MT);
+    return 1;
+}
+static int l_img_size(lua_State *L){
+    Img *im = check_img(L,1);
+    lua_pushinteger(L, im->w); lua_pushinteger(L, im->h); return 2;
+}
+static int l_img_pixel(lua_State *L){   /* 1-based (x,y) → r,g,b,a (0..255) hoặc nil nếu ngoài biên */
+    Img *im = check_img(L,1);
+    lua_Integer x = luaL_checkinteger(L,2), y = luaL_checkinteger(L,3);
+    if(!im->rgba || x<1 || y<1 || x>im->w || y>im->h){ lua_pushnil(L); return 1; }
+    const unsigned char *p = im->rgba + (((size_t)(y-1)*im->w) + (x-1))*4;
+    lua_pushinteger(L,p[0]); lua_pushinteger(L,p[1]); lua_pushinteger(L,p[2]); lua_pushinteger(L,p[3]);
+    return 4;
+}
+static int l_img_crop(lua_State *L){    /* crop(x,y,w,h) 1-based top-left → ảnh mới */
+    Img *im = check_img(L,1);
+    lua_Integer x = luaL_checkinteger(L,2), y = luaL_checkinteger(L,3);
+    lua_Integer cw = luaL_checkinteger(L,4), ch = luaL_checkinteger(L,5);
+    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    if(cw<=0 || ch<=0 || x<1 || y<1 || x+cw-1>im->w || y+ch-1>im->h){
+        lua_pushnil(L); lua_pushstring(L,"image: vùng cắt ngoài biên"); return 2;
+    }
+    unsigned char *buf = img_create(L,(int)cw,(int)ch);
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ"); return 2; }
+    for(lua_Integer r=0;r<ch;r++){
+        const unsigned char *src = im->rgba + ((((size_t)(y-1+r))*im->w) + (x-1))*4;
+        memcpy(buf + (size_t)r*cw*4, src, (size_t)cw*4);
+    }
+    return 1;
+}
+static int img_compare_core(lua_State *L, int ia, int ib, int itol){
+    Img *a = check_img(L,ia), *b = check_img(L,ib);
+    if(!a->rgba || !b->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    if(a->w!=b->w || a->h!=b->h){ lua_pushnil(L); lua_pushstring(L,"image: kích thước khác nhau"); return 2; }
+    lua_Integer tol = luaL_optinteger(L,itol,0); if(tol<0) tol=0;
+    size_t n = (size_t)a->w * (size_t)a->h, match = 0;
+    for(size_t i=0;i<n;i++){
+        const unsigned char *pa = a->rgba + i*4, *pb = b->rgba + i*4;
+        int ok = 1;
+        for(int c=0;c<4;c++){ int d=(int)pa[c]-(int)pb[c]; if(d<0)d=-d; if(d>tol){ ok=0; break; } }
+        if(ok) match++;
+    }
+    lua_pushnumber(L, n ? (double)match/(double)n : 1.0);   /* tỉ lệ khớp 0..1 */
+    return 1;
+}
+static int l_img_compare(lua_State *L){ return img_compare_core(L,1,2,3); }   /* method a:compare(b[,tol]) */
+static int l_image_compare(lua_State *L){ return img_compare_core(L,1,2,3); } /* image.compare(a,b[,tol]) */
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -1202,9 +1302,21 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
         {"build",l_app_build},{"name",l_app_name},{"open_url",l_app_open_url},
         {"can_open",l_app_can_open},{NULL,NULL}};
+    static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
+        {"compare",l_image_compare},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
+    reg(L,"image",imagefns);
+
+    /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
+    static const luaL_Reg imgmethods[]={{"size",l_img_size},{"pixel",l_img_pixel},
+        {"crop",l_img_crop},{"compare",l_img_compare},{NULL,NULL}};
+    luaL_newmetatable(L, IMG_MT);
+    lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
+    lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
+    lua_pushstring(L, "moc.image"); lua_setfield(L,-2,"__name");
+    lua_pop(L,1);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

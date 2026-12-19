@@ -13,7 +13,15 @@ int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
 int  moc_host_should_stop(void){return 0;}
 int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
 int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
-int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+/* stub decode: path "test://img2x2" → ảnh 2x2 với byte xác định; khác → lỗi. */
+int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){
+    if(!p || strcmp(p,"test://img2x2")) return 1;
+    unsigned char *buf = (unsigned char*)malloc(16);
+    if(!buf) return 1;
+    for(int i=0;i<16;i++) buf[i] = (unsigned char)((i+1)*10);  /* 10,20,...,160 */
+    *w=2; *h=2; *r=buf;
+    return 0;
+}
 
 int main(void){
     char out[1024];
@@ -145,6 +153,25 @@ int main(void){
         "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"
         "assert(pcall(app.can_open,'http://x\\0y')==false)\n"    /* URL chứa NUL → lỗi tham số */
         "assert(pcall(app.open_url,'http://x\\0y')==false)\n"
+        /* image: load_file (decode stub 2x2) */
+        "local im=image.load_file('test://img2x2')\n"
+        "local iw,ih=im:size() assert(iw==2 and ih==2)\n"
+        "local r,g,b,a=im:pixel(1,1) assert(r==10 and g==20 and b==30 and a==40)\n"
+        "local r2=select(1,im:pixel(2,2)) assert(r2==130)\n"
+        "assert(im:pixel(3,1)==nil and im:pixel(0,1)==nil)\n"    /* ngoài biên → nil */
+        /* image.new từ RGBA + crop + compare */
+        "local d=string.char(10,20,30,40, 50,60,70,80, 90,100,110,120, 130,140,150,160)\n"
+        "local m=image.new(2,2,d)\n"
+        "assert(select(1,m:pixel(2,1))==50)\n"
+        "assert(image.compare(im,m)==1.0)\n"                     /* giống hệt */
+        "local c=m:crop(1,1,1,1)\n"
+        "local cw,ch=c:size() assert(cw==1 and ch==1)\n"
+        "assert(select(1,c:pixel(1,1))==10)\n"
+        "local bn,be=image.new(2,2,'xx') assert(bn==nil and type(be)=='string')\n"  /* sai độ dài → nil,err */
+        "local m2=image.new(2,2,string.char(11,20,30,40, 50,60,70,80, 90,100,110,120, 130,140,150,160))\n"
+        "assert(image.compare(m,m2)==0.75)\n"                    /* khác 1/4 pixel */
+        "assert(image.compare(m,m2,2)==1.0)\n"                   /* dung sai 2 → coi như khớp */
+        "assert(select(1,image.compare(m,c))==nil)\n"            /* khác kích thước → nil,err */
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

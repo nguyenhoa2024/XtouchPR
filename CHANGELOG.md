@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (image — RGBA8888 trong bộ nhớ; decode tệp qua host hook)
+- **image.new / load_file / compare + img:size/pixel/crop/compare** — ảnh là userdata (metatable `moc.image`, `__gc` tự free), toạ độ 1-based, trần 1 ảnh 64 MiB. Engine **73 → 78 API**. Logic C thuần (new/pixel/crop/compare) **test ĐẦY ĐỦ trên Linux** (không chờ thiết bị); `load_file` cần host decode (marshaling qua stub 2x2). Kiểm biên: ngoài biên→nil, sai độ dài/kích thước→nil,err, khác kích thước khi compare→nil,err, dung sai mỗi kênh.
+
 ### Thêm (app — host hook Bundle.main / UIApplication, API công khai, KHÔNG cần entitlement)
 - **app.bundle_id / version / build / name / open_url / can_open** — `iOS/AppInfo.swift`. Engine **67 → 73 API**. `open_url` chờ completion (ngắt được, ≤10s). KHÔNG chạy/kill app khác (API riêng tư iOS — ghi "không hỗ trợ"). Test marshaling (stub) PASS. **Hành vi thiết bị CHƯA test**.
 

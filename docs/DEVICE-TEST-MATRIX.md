@@ -24,6 +24,8 @@
 | http.get/post/request | ✅ marshaling (PASS Ubuntu stub echo) | không (URLSession; ATS) | ❌ | GET/POST tới server thật; headers/status/body; timeout |
 | dialog.alert/input/confirm | ✅ marshaling (PASS Ubuntu stub) | không (UIAlertController) | ❌ | hiện hộp thoại thật; chọn nút/nhập; huỷ; dừng script giữa chừng |
 | app.open_url/can_open/bundle_id/version/build/name | ✅ marshaling (PASS Ubuntu stub) | không (Bundle/UIApplication) | ❌ | mở URL thật (Safari/scheme); đọc info bundle |
+| image.new/pixel/crop/compare | ✅ **logic đầy đủ (PASS Ubuntu)** | không | ❌ | (đã test thuật toán) — chỉ cần xác nhận trên ảnh thật |
+| image.load_file | ✅ marshaling (PASS Ubuntu stub) | không (Vision/ImageIO) | ❌ | load PNG/JPG thật rồi pixel/crop/compare |
 | Điều khiển XXTouch (LAN) | ✅ normalize | local network (công khai) | ❌ | kết nối máy chạy XXTouch thật |
 | Quản lý file / Script / UI / License | — | không/ sandbox | ❌ | thao tác tay trong app |
 | Ổn định 1h/6h/24h | — | — | ❌ | stability.lua (DURATION_MIN=60/360/1440), theo dõi RAM/heartbeat |
