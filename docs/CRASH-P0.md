@@ -32,10 +32,19 @@ Gửi lại:
 2. Log Actions của **Verify Moc on iPhone Simulator** (run 50441859153) — để biết simulator fail vì app crash khi mở
    hay chỉ vì bước điều hướng UI.
 
-### Đọc nhanh .ips
-- `EXC_CRASH (SIGKILL)` + Termination Reason `CODESIGNING` / `Invalid code signature` / `launchd`/`FrontBoard` →
-  đúng là **entitlements/chữ ký** (giả thuyết #1).
-- `EXC_BAD_ACCESS` / `EXC_BREAKPOINT` trong khung có `Moc`/`SwiftUI` → **lỗi code** (sẽ lần theo stack để sửa đúng dòng).
+### Đọc nhanh .ips — PHÂN LOẠI theo Termination Reason, không gộp mọi SIGKILL vào entitlements
+- **Entitlements/chữ ký (giả thuyết #1)** — CHỈ khi Termination Reason nói rõ về ký/entitlement:
+  `CODESIGNING`, `Invalid code signature`, `AMFI`, `Namespace ... not permitted`, hoặc namespace `CODESIGNING`.
+- **Watchdog treo main thread** — Exception `EXC_CRASH (SIGKILL)` + mã **`0x8badf00d`** (namespace `FRONTBOARD`/`SPRINGBOARD`
+  "failed to ... in time"): **KHÔNG phải entitlements**, mà do **main thread bị chặn lúc mở** (I/O đồng bộ, vòng lặp,
+  deadlock). Hướng xử lý khác hẳn: tìm công việc nặng/đồng bộ trên main khi khởi động, đẩy sang nền.
+- **Lỗi code** — `EXC_BAD_ACCESS`, `EXC_BREAKPOINT`, `Fatal error: Index out of range`/`unexpectedly found nil`
+  trong khung `Moc`/`SwiftUI`: lần theo stack để sửa đúng dòng.
+- `launchd`/`FrontBoard` SIGKILL **chung chung, không kèm lý do ký**: chưa đủ kết luận — phải xem mã (0x8badf00d?)
+  và `Termination Namespace/Reason` cụ thể trước khi chốt. Không mặc định đổ cho entitlements.
+
+> Lưu ý: bản vá P0 lần này xử lý ĐỒNG THỜI cả hai khả năng hay gặp nhất — entitlements rộng (thu gọn) **và**
+> một lỗi code thật (`Explorer.home[0]` trap khi mảng rỗng, đã đổi `.first ??`). `.ips` giúp xác nhận đúng nhánh.
 
 ## 4. Chống crash do thiếu quyền / mất mạng (đã có sẵn, xác nhận lại)
 - Thiếu quyền HID/capture: hàm trả lỗi mềm (Lua `error`/`nil,err`), engine bắt bằng `pcall` → **không** crash app.
