@@ -445,7 +445,14 @@ static int json_is_array(lua_State *L, int idx, lua_Integer *outlen){
     if(count!=n) return 0;
     *outlen=n; return 1;
 }
-static int json_enc(lua_State *L, int idx, CBuf *b, int depth){
+/* pretty>0: xuống dòng + thụt (pretty khoảng trắng mỗi cấp). pretty==0: nén. */
+static void json_indent(CBuf *b, int pretty, int depth){
+    if(pretty<=0) return;
+    cbuf_putc(b,'\n');
+    int spaces = depth*pretty;
+    for(int i=0;i<spaces;i++) cbuf_putc(b,' ');
+}
+static int json_enc(lua_State *L, int idx, CBuf *b, int depth, int pretty){
     if(depth > MOC_JSON_MAXDEPTH) return 0;
     idx = lua_absindex(L,idx);
     switch(lua_type(L,idx)){
@@ -465,10 +472,12 @@ static int json_enc(lua_State *L, int idx, CBuf *b, int depth){
                 cbuf_putc(b,'[');
                 for(lua_Integer i=1;i<=alen;i++){
                     if(i>1) cbuf_putc(b,',');
+                    json_indent(b,pretty,depth+1);
                     lua_geti(L,idx,i);
-                    if(!json_enc(L,-1,b,depth+1)){ lua_pop(L,1); return 0; }
+                    if(!json_enc(L,-1,b,depth+1,pretty)){ lua_pop(L,1); return 0; }
                     lua_pop(L,1);
                 }
+                if(alen>0) json_indent(b,pretty,depth);
                 cbuf_putc(b,']');
             } else {
                 cbuf_putc(b,'{'); int first=1;
@@ -477,13 +486,15 @@ static int json_enc(lua_State *L, int idx, CBuf *b, int depth){
                     int kt=lua_type(L,-2);
                     if(kt!=LUA_TSTRING && kt!=LUA_TNUMBER){ lua_pop(L,1); continue; } /* bỏ khoá bool/table */
                     if(!first) cbuf_putc(b,',');
+                    json_indent(b,pretty,depth+1);
                     first=0;
                     if(kt==LUA_TSTRING){ size_t kn; const char *ks=lua_tolstring(L,-2,&kn); json_quote(b,ks,kn); }
                     else { lua_pushvalue(L,-2); size_t kn; const char *ks=lua_tolstring(L,-1,&kn); json_quote(b,ks,kn); lua_pop(L,1); } /* copy khoá số rồi mới tolstring (tránh hỏng khoá của lua_next) */
-                    cbuf_putc(b,':');
-                    if(!json_enc(L,-1,b,depth+1)){ lua_pop(L,2); return 0; }
+                    cbuf_putc(b,':'); if(pretty>0) cbuf_putc(b,' ');
+                    if(!json_enc(L,-1,b,depth+1,pretty)){ lua_pop(L,2); return 0; }
                     lua_pop(L,1);
                 }
+                if(!first) json_indent(b,pretty,depth);
                 cbuf_putc(b,'}');
             }
             return 1;
@@ -493,8 +504,11 @@ static int json_enc(lua_State *L, int idx, CBuf *b, int depth){
 }
 static int l_json_encode(lua_State *L){
     luaL_checkany(L,1);
+    int pretty=0;   /* arg 2: true -> 2 khoảng trắng; số -> số khoảng trắng (trần 8); mặc định nén */
+    if(lua_isboolean(L,2)) pretty = lua_toboolean(L,2) ? 2 : 0;
+    else if(lua_isnumber(L,2)){ lua_Integer p=lua_tointeger(L,2); if(p<0)p=0; if(p>8)p=8; pretty=(int)p; }
     CBuf b; cbuf_init(&b);
-    int ok = json_enc(L,1,&b,0);
+    int ok = json_enc(L,1,&b,0,pretty);
     if(!ok || b.oom){ cbuf_free(&b); return luaL_error(L,"json.encode: không mã hoá được (kiểu lạ/quá sâu/NaN/quá lớn)"); }
     lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
 }

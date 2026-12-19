@@ -73,6 +73,12 @@ int main(void){
         "assert(json.encode('a\"b\\n')=='\"a\\\\\"b\\\\n\"')\n"
         "assert(json.encode({1,2,3})=='[1,2,3]')\n"
         "assert(json.encode({})=='[]')\n"
+        /* json pretty (arg 2): true->2 space, số->n space; rỗng giữ nén; round-trip giữ dữ liệu */
+        "assert(json.encode({1,2},2)=='[\\n  1,\\n  2\\n]')\n"
+        "assert(json.encode({a=1},2)=='{\\n  \\\"a\\\": 1\\n}')\n"
+        "assert(json.encode({},true)=='[]')\n"
+        "local jp=json.encode({a=1,b={2,3}}, true) assert(jp:find('\\n') and not json.encode({a=1},false):find('\\n'))\n"
+        "local jd=json.decode(jp) assert(jd.a==1 and #jd.b==2 and jd.b[2]==3)\n"
         /* json decode + unicode escape -> UTF-8 */
         "local t=json.decode('{\"a\":1,\"b\":[true,false,null],\"c\":\"x\\\\u00e9\"}')\n"
         "assert(t.a==1 and t.b[1]==true and t.b[2]==false and t.b[3]==nil)\n"
