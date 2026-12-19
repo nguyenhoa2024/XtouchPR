@@ -291,6 +291,11 @@ int main(void){
         "assert(clipboard.set_image(ci)==true and clipboard.has_image()==true)\n"
         "local gi=clipboard.get_image() local gw,gh=gi:size() assert(gw==2 and gh==1)\n"
         "assert(image.compare(ci,gi)==1.0)\n"
+        /* pasteboard theo UTI (read/write byte thô; data trước, uti sau — khớp gốc) */
+        "assert(pasteboard.read('public.plain-text')==nil)\n"       /* chưa có → nil */
+        "assert(pasteboard.write('hello\\0x', 'public.plain-text')==true)\n"
+        "assert(pasteboard.read('public.plain-text')=='hello\\0x')\n"  /* round-trip, giữ NUL */
+        "assert(pasteboard.read('public.png')==nil)\n"              /* khác UTI → nil */
         /* dialog helpers thuần Lua (stub: alert→nút 1, input→default) */
         "assert(dialog.ok('t','m')==true)\n"
         "assert(dialog.yesno('t','m')==false)\n"                  /* chosen=1 ≠ 2(OK) → false */

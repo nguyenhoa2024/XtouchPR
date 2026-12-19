@@ -63,6 +63,10 @@ extern int  moc_host_clip_has_url(void);
 extern int  moc_host_clip_get_image(int *w, int *h, unsigned char **rgba);
 extern int  moc_host_clip_set_image(int w, int h, const unsigned char *rgba);
 extern int  moc_host_clip_has_image(void);
+// Pasteboard theo UTI (public.plain-text/public.png/public.jpeg…): đọc/ghi BYTE thô.
+// get: host malloc *out (engine free) + *len, trả 0 nếu có dữ liệu loại uti. set: host sao chép data (không giữ con trỏ), trả 0 nếu OK.
+extern int  moc_host_pb_get(const char *uti, unsigned char **out, size_t *len);
+extern int  moc_host_pb_set(const char *uti, const unsigned char *data, size_t len);
 // Device info (API iOS công khai, không cần entitlement). str: ghi vào out (NUL-terminated); num: ghi *out.
 // key: "name"/"model"/"system_version"/"battery_state"/"idiom" (str); "battery_level"/"screen_scale"/"screen_w"/"screen_h" (num).
 extern int  moc_host_device_str(const char *key, char *out, size_t cap);
@@ -1084,6 +1088,24 @@ static int l_clip_set_url(lua_State *L){
 static int l_clip_has_url(lua_State *L){ lua_pushboolean(L, moc_host_clip_has_url()!=0); return 1; }
 static int l_clip_has_image(lua_State *L){ lua_pushboolean(L, moc_host_clip_has_image()!=0); return 1; }
 /* clipboard.get_image/set_image định nghĩa ở phần image (cần kiểu Img/IMG_MT) */
+
+/* pasteboard.read(uti) → chuỗi byte thô hoặc nil; pasteboard.write(data, uti) → bool (tên gốc XXTouch) */
+static int l_pb_read(lua_State *L){
+    const char *uti = luaL_checkstring(L,1);
+    unsigned char *out=NULL; size_t len=0;
+    char **box=(char**)lua_newuserdatauv(L,sizeof(char*),0); *box=NULL;   /* hộp __gc như clip_get */
+    lua_createtable(L,0,1); lua_pushcfunction(L,clip_box_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    if(moc_host_pb_get(uti,&out,&len) || !out){ lua_pushnil(L); return 1; }
+    *box=(char*)out;                                   /* giao hộp giữ để __gc free nếu pushlstring OOM */
+    lua_pushlstring(L,(const char*)out,len);
+    free(out); *box=NULL;
+    return 1;
+}
+static int l_pb_write(lua_State *L){
+    size_t len; const char *data = luaL_checklstring(L,1,&len);   /* data trước, uti sau (khớp gốc) */
+    const char *uti = luaL_checkstring(L,2);
+    lua_pushboolean(L, moc_host_pb_set(uti,(const unsigned char*)data,len)==0); return 1;
+}
 
 /* ---------- device (thông tin thiết bị — API iOS công khai, không cần entitlement) ---------- */
 static int dev_str(lua_State *L, const char *key){
@@ -2163,6 +2185,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"has_text",l_clip_has},{"clear",l_clip_clear},
         {"get_url",l_clip_get_url},{"set_url",l_clip_set_url},{"has_url",l_clip_has_url},
         {"get_image",l_clip_get_image},{"set_image",l_clip_set_image},{"has_image",l_clip_has_image},{NULL,NULL}};
+    static const luaL_Reg pbfns[]={{"read",l_pb_read},{"write",l_pb_write},{NULL,NULL}};
     static const luaL_Reg devicefns[]={{"name",l_device_name},{"model",l_device_model},
         {"system_version",l_device_system_version},{"battery_state",l_device_battery_state},
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
@@ -2190,6 +2213,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
+    reg(L,"pasteboard",pbfns);
     /* json.null: sentinel (bảng rỗng duy nhất) — encode ra "null"; lưu registry để json_enc so sánh.
        decode GIỮ null→nil (không đổi hành vi cũ); json.null chỉ dùng phía ENCODE. */
     lua_newtable(L);                                    /* sentinel */

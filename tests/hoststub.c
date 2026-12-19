@@ -61,6 +61,22 @@ int moc_host_clip_set_image(int w, int h, const unsigned char *rgba){
 }
 int moc_host_clip_has_image(void){ return g_clip_img != NULL; }
 
+/* pasteboard theo UTI: lưu 1 cặp (uti,data) gần nhất trong tiến trình (đủ test round-trip). */
+static char *g_pb_uti=NULL; static unsigned char *g_pb_data=NULL; static size_t g_pb_len=0;
+int moc_host_pb_get(const char *uti, unsigned char **out, size_t *len){
+    if(!uti || !g_pb_uti || strcmp(uti,g_pb_uti)!=0 || !g_pb_data) return 1;
+    unsigned char *dup=malloc(g_pb_len?g_pb_len:1); if(!dup) return 1;
+    memcpy(dup,g_pb_data,g_pb_len);
+    *out=dup; *len=g_pb_len; return 0;
+}
+int moc_host_pb_set(const char *uti, const unsigned char *data, size_t len){
+    if(!uti || !data) return 1;
+    char *nu=malloc(strlen(uti)+1); if(!nu) return 1;
+    unsigned char *nd=malloc(len?len:1); if(!nd){ free(nu); return 1; }
+    strcpy(nu,uti); memcpy(nd,data,len);
+    free(g_pb_uti); free(g_pb_data); g_pb_uti=nu; g_pb_data=nd; g_pb_len=len; return 0;
+}
+
 /* device: giá trị cố định để test marshaling C<->Lua (không phải giá trị iOS thật). */
 int moc_host_device_str(const char *key, char *out, size_t cap){
     const char *v = NULL;
