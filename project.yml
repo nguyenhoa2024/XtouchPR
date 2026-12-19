@@ -10,7 +10,7 @@ targets:
     type: application
     platform: iOS
     deploymentTarget: "16.0"
-    sources: [iOS, Lua]
+    sources: [iOS, Lua, Shared]
     dependencies:
       - package: ZIPFoundation
     info:

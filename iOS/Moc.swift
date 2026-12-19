@@ -113,6 +113,9 @@ struct LicenseView: View {
                     NavigationStack {
                         AutomationPanel()
                     }.tabItem { Label(tr("Tự động hóa"), systemImage: "wand.and.rays") }
+                    NavigationStack {
+                        SchedulerPanel()
+                    }.tabItem { Label(tr("Lập lịch"), systemImage: "calendar.badge.clock") }
                     settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
                 }
                 .disabled(awaitingNetwork || busy)
@@ -145,7 +148,15 @@ struct LicenseView: View {
             message = tr("Giấy phép hết hạn.")
         }
         .onChange(of: phase) { p in
-            if p == .active { if serverConfigured { Task { await submit(false) } } else { openUnlocked() } }
+            if p == .active {
+                if serverConfigured { Task { await submit(false) } } else { openUnlocked() }
+                if active { Scheduler.shared.start() }
+            } else {
+                Scheduler.shared.stop()
+            }
+        }
+        .onChange(of: active) { on in
+            if on { Scheduler.shared.start() } else { Scheduler.shared.stop() }
         }
     }
 

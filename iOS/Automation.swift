@@ -53,27 +53,48 @@ final class AutomationHost: ObservableObject {
         log = []; lastError = nil
     }
 
-    func run(_ code: String) {
-        guard !running else { return }
+    // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
+    func run(_ code: String, label: String? = nil, completion: ((Bool, String) -> Void)? = nil) {
+        guard !running else { completion?(false, tr("Engine đang bận")); return }
         lock.lock(); _stop = false; lock.unlock()
         running = true
         lastError = nil
-        appendLog("▶︎ " + tr("Bắt đầu"))
+        appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
+        publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
         queue.async {
             var buffer = [CChar](repeating: 0, count: 4096)
             let rc = buffer.withUnsafeMutableBufferPointer { moc_auto_run(code, $0.baseAddress, $0.count) }
             let msg = buffer.withUnsafeBufferPointer { String(validatingUTF8: $0.baseAddress!) } ?? ""
             DispatchQueue.main.async {
-                if rc != 0 {
-                    let m = msg.isEmpty ? tr("Lỗi không rõ") : msg
-                    self.log.append("⛔︎ " + m)
-                    self.lastError = m
+                let ok = (rc == 0)
+                let text: String
+                if ok {
+                    text = tr("Xong")
+                    self.log.append("✓ " + text)
                 } else {
-                    self.log.append("✓ " + tr("Xong"))
+                    text = msg.isEmpty ? tr("Lỗi không rõ") : msg
+                    self.log.append("⛔︎ " + text)
+                    self.lastError = text
                 }
                 self.running = false
+                self.publishEngineStatus(running: false, name: label ?? "", ok: ok, message: text, at: Date())
+                completion?(ok, text)
             }
         }
+    }
+
+    // Ghi ảnh chụp trạng thái engine vào kho dùng chung (cho widget). Chỉ cập nhật phần engine.
+    private func publishEngineStatus(running: Bool, name: String, ok: Bool, message: String, at: Date?) {
+        var status = MocShared.loadStatus()
+        status.engineRunning = running
+        if !running {
+            status.lastRunName = name
+            status.lastRunOK = ok
+            status.lastRunMessage = message
+            if let at { status.lastRunAt = at }
+        }
+        status.updatedAt = Date()
+        MocShared.saveStatus(status)
     }
 }
 
