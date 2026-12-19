@@ -1298,6 +1298,41 @@ static int img_compare_core(lua_State *L, int ia, int ib, int itol){
 static int l_img_compare(lua_State *L){ return img_compare_core(L,1,2,3); }   /* method a:compare(b[,tol]) */
 static int l_image_compare(lua_State *L){ return img_compare_core(L,1,2,3); } /* image.compare(a,b[,tol]) */
 
+/* ---------- color (thuần C — ghép/tách/so màu 0xRRGGBB) ---------- */
+static int clamp_byte(lua_Integer v){ return v<0?0:(v>255?255:(int)v); }
+static int l_color_rgb(lua_State *L){   /* rgb(r,g,b) → số nguyên 0xRRGGBB */
+    int r=clamp_byte(luaL_checkinteger(L,1));
+    int g=clamp_byte(luaL_checkinteger(L,2));
+    int b=clamp_byte(luaL_checkinteger(L,3));
+    lua_pushinteger(L, (lua_Integer)((r<<16)|(g<<8)|b));
+    return 1;
+}
+static int l_color_explode(lua_State *L){   /* explode(c) → r,g,b */
+    lua_Integer c = luaL_checkinteger(L,1);
+    lua_pushinteger(L, (c>>16)&0xff);
+    lua_pushinteger(L, (c>>8)&0xff);
+    lua_pushinteger(L, c&0xff);
+    return 3;
+}
+static int l_color_distance(lua_State *L){  /* distance(c1,c2) → chênh lệch kênh LỚN NHẤT (0..255) */
+    lua_Integer a = luaL_checkinteger(L,1), b = luaL_checkinteger(L,2);
+    int dr = ((a>>16)&0xff) - ((b>>16)&0xff); if(dr<0) dr=-dr;
+    int dg = ((a>>8)&0xff)  - ((b>>8)&0xff);  if(dg<0) dg=-dg;
+    int db = (a&0xff)       - (b&0xff);       if(db<0) db=-db;
+    int m = dr>dg?dr:dg; if(db>m) m=db;
+    lua_pushinteger(L, m);
+    return 1;
+}
+static int l_color_similar(lua_State *L){   /* similar(c1,c2 [,tol]) → bool (chênh mỗi kênh <= tol) */
+    lua_Integer a = luaL_checkinteger(L,1), b = luaL_checkinteger(L,2);
+    lua_Integer tol = luaL_optinteger(L,3,0); if(tol<0) tol=0;
+    int dr = ((a>>16)&0xff) - ((b>>16)&0xff); if(dr<0) dr=-dr;
+    int dg = ((a>>8)&0xff)  - ((b>>8)&0xff);  if(dg<0) dg=-dg;
+    int db = (a&0xff)       - (b&0xff);       if(db<0) db=-db;
+    lua_pushboolean(L, dr<=tol && dg<=tol && db<=tol);
+    return 1;
+}
+
 /* ---------- utils mở rộng: ngẫu nhiên an toàn ---------- */
 #define RANDOM_MAX_BYTES (1u<<20)   /* trần 1 MiB cho random_bytes */
 static int l_utils_random_bytes(lua_State *L){
@@ -1429,11 +1464,13 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"can_open",l_app_can_open},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{NULL,NULL}};
+    static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
+        {"distance",l_color_distance},{"similar",l_color_similar},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
-    reg(L,"image",imagefns);
+    reg(L,"image",imagefns); reg(L,"color",colorfns);
 
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"pixel",l_img_pixel},

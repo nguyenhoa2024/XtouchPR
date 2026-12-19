@@ -195,6 +195,13 @@ int main(void){
         "assert(sys.total_memory()==2147483648.0)\n"
         "assert(sys.available_memory()==104857600.0)\n"
         "assert(sys.available_memory() < sys.total_memory())\n"
+        /* color (thuần) */
+        "assert(color.rgb(255,128,0)==0xFF8000)\n"
+        "assert(color.rgb(300,-5,0)==0xFF0000)\n"                /* clamp biên */
+        "local cr,cg,cb=color.explode(0xFF8000) assert(cr==255 and cg==128 and cb==0)\n"
+        "assert(color.distance(0xFF8000,0xFF8010)==16)\n"
+        "assert(color.similar(0xFF8000,0xFF8010,16)==true)\n"
+        "assert(color.similar(0xFF8000,0xFF8011,16)==false)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

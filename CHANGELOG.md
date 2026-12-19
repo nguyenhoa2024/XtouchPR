@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (color — ghép/tách/so màu, thuần C)
+- **color.rgb(r,g,b)** (clamp 0..255 → 0xRRGGBB), **color.explode(c)** → r,g,b, **color.distance(c1,c2)** (chênh kênh lớn nhất), **color.similar(c1,c2[,tol])** → bool. Engine **83 → 87 API**. Test đầy đủ Linux (clamp biên, distance, similar). Không cần quyền.
+
 ### Thêm (http.download)
 - **http.download(url, path [,headers] [,timeout])** — GET rồi ghi thân phản hồi ra tệp ATOMIC (temp + rename, quyền 0644); trả `true,status` hoặc `nil,err`; lỗi mạng → KHÔNG tạo tệp. Engine **82 → 83 API**. http_core thêm tham số save_path (dùng chung máy gửi request). Test ghi/đọc + atomic (không tạo tệp khi lỗi) trên Linux PASS.
 

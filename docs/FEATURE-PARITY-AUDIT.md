@@ -11,7 +11,7 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **83 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng Moc đã triển khai | **87 API engine** (+11 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
 | Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
@@ -42,10 +42,10 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | get,set,has_text,clear (4, host hook) | 0 | 4 (UIPasteboard; **marshaling PASS Linux**, hành vi thiết bị **chờ iPhone**) |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **83 engine + 11 string** | **18** | **62 engine + 11 string** |
+| **Tổng** | **≥269** | **87 engine + 11 string** | **18** | **66 engine + 11 string** |
 
-> Đối soát cột "Moc có" (83 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **62 Moc tự định nghĩa/chưa đối chiếu**
-> (swipe, drag, wait_color, tap_color, tick, rnd, 12×utils, 12×file, 4×clipboard, 8×device, 4×http, 3×dialog, 6×app, 5×image). Cộng thêm **11 tiện ích string** (PRELUDE).
+> Đối soát cột "Moc có" (87 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **66 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 12×utils, 12×file, 4×clipboard, 8×device, 4×http, 3×dialog, 6×app, 5×image, 4×color). Cộng thêm **11 tiện ích string** (PRELUDE).
 >
 > ⚠️ clipboard/device/http/dialog/app là **host hook** (UIPasteboard/UIDevice/UIScreen/URLSession/UIAlertController/Bundle+UIApplication): mã Swift thật + test marshaling C↔Lua trên Linux PASS, nhưng **hành vi thực tế trên thiết bị CHƯA test** (http chưa gọi mạng thật, dialog chưa hiện UI thật, app chưa mở URL thật; chờ iPhone). KHÔNG tính là "đã hoạt động trên thiết bị".
 > "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.
