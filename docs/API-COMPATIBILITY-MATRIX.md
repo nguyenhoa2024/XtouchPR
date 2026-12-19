@@ -54,6 +54,23 @@
 | utils.url_encode(s) | chuỗi | percent-encoding RFC 3986 (giữ `A-Za-z0-9-_.~`, space→`%20`) | lỗi nếu >64 MiB | MOC |
 | utils.url_decode(s) | chuỗi | giải `%XX` và `+`→space | lỗi nếu `%` thiếu/sai | MOC |
 
+## file  (C thuần POSIX — test được trên Linux; trên iOS bị sandbox giới hạn trong container app)
+> Tên gốc XXTouch có namespace `file` nhưng **chữ ký chưa đối chiếu** được (binary). Dưới đây là chữ ký do Moc định.
+| file.read(path) | đường dẫn | chuỗi nội dung **hoặc** `nil,err` | mở/đọc lỗi → nil,err; >128MiB → nil,err | file (tên chưa đối chiếu) |
+| file.write(path,data) | đường dẫn, chuỗi (nhị phân OK) | `true` hoặc `nil,err` | ghi lỗi → nil,err | file |
+| file.append(path,data) | như trên | `true` hoặc `nil,err` | — | file |
+| file.exists(path) | đường dẫn | bool | — | file |
+| file.is_dir(path) | đường dẫn | bool | — | file |
+| file.size(path) | đường dẫn | số byte hoặc `nil` | — | file |
+| file.remove(path) | đường dẫn (tệp/ thư mục rỗng) | `true` hoặc `nil,err` | — | file |
+| file.mkdir(path) | đường dẫn | `true` hoặc `nil,err`; tạo **đệ quy** | — | file |
+| file.list(path) | thư mục | bảng tên (bỏ `.`/`..`) hoặc `nil,err` | — | file |
+
+## string (mở rộng — PRELUDE Lua, giữ nguyên thư viện string gốc)
+| string.trim/ltrim/rtrim(s) | chuỗi | chuỗi đã cắt khoảng trắng | — | MOC-tiện ích |
+| string.starts_with/ends_with/contains(s,p) | chuỗi, mẫu | bool (so khớp chuỗi con, không regex) | — | MOC-tiện ích |
+| string.split(s[,sep]) | chuỗi, dấu phân cách (mặc định `,`; `''`→từng ký tự) | bảng các phần | — | MOC-tiện ích |
+
 ## Ví dụ Lua
 ```lua
 local w,h = screen.snapshot()

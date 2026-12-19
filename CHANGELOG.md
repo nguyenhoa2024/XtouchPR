@@ -4,6 +4,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — 2026-12-19
 
+### Thêm (nhóm file + string — test trên Linux, không cần quyền Apple)
+- **file** (C thuần POSIX): `read`, `write`, `append`, `exists`, `is_dir`, `size`, `remove`, `mkdir` (đệ quy), `list`. Nhị phân OK; trả `nil,err` khi lỗi; giới hạn đọc 128 MiB. Trên iOS bị sandbox giới hạn trong container app (không vượt sandbox). Test `tests/fileapi.c`.
+- **string** (mở rộng PRELUDE, giữ nguyên thư viện gốc): `trim/ltrim/rtrim`, `starts_with/ends_with/contains` (so chuỗi con, không regex), `split`. Engine: 33 → **42 API** + 7 tiện ích string.
+
 ### Thêm (nhóm dữ liệu — C thuần, test trên Linux, không cần quyền)
 - **json**: `json.encode` / `json.decode` (bộ mã hoá/giải mã C thuần trong `AutoBridge.c`): mảng↔object theo khoá 1..n liên tục, escape chuỗi, `\uXXXX` + cặp surrogate → UTF-8, chặn lồng > 200 và NaN/Inf, trần kết quả 64 MiB; `decode` trả `nil,err` khi JSON sai (không ném).
 - **utils**: `base64_encode/decode` (RFC 4648), `hex_encode/decode`, `url_encode/decode` (percent RFC 3986; decode cả `+`→space). Nhị phân OK.
