@@ -83,6 +83,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/stress.c iOS/AutoBridge.c tests/hoststub.c "
 "$dir/stress" | tail -1 | grep -q "STRESS OK"
 echo "PASS: stress biên cv/zip/image/json/base64 (không crash, lỗi gọn)"
 
+# 3g) Coverage thread/timer/clipboard/pasteboard/dialog/plist/device (host stub cố định).
+cc -std=c11 -O1 -I Lua -I iOS tests/apicover.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/apicover"
+"$dir/apicover" | tail -1 | grep -q "APICOVER OK"
+echo "PASS: coverage thread/timer/clipboard/pasteboard/dialog/plist/device"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
