@@ -187,6 +187,8 @@ int main(void){
         /* image: load_file (decode stub 2x2) */
         "local im=image.load_file('test://img2x2')\n"
         "local iw,ih=im:size() assert(iw==2 and ih==2)\n"
+        "assert(im:width()==2 and im:height()==2)\n"
+        "assert(image.is(im)==true and image.is(5)==false and image.is('x')==false and image.is({})==false)\n"
         "local r,g,b,a=im:pixel(1,1) assert(r==10 and g==20 and b==30 and a==40)\n"
         "local r2=select(1,im:pixel(2,2)) assert(r2==130)\n"
         "assert(im:pixel(3,1)==nil and im:pixel(0,1)==nil)\n"    /* ngoài biên → nil */

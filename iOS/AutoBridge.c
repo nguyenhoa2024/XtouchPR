@@ -1396,6 +1396,13 @@ static int l_img_size(lua_State *L){
     Img *im = check_img(L,1);
     lua_pushinteger(L, im->w); lua_pushinteger(L, im->h); return 2;
 }
+static int l_img_width(lua_State *L){ lua_pushinteger(L, check_img(L,1)->w); return 1; }
+static int l_img_height(lua_State *L){ lua_pushinteger(L, check_img(L,1)->h); return 1; }
+static int l_image_is(lua_State *L){   /* image.is(v) -> v có phải đối tượng ảnh? */
+    int yes=0;
+    if(lua_getmetatable(L,1)){ luaL_getmetatable(L,IMG_MT); yes = lua_rawequal(L,-1,-2); lua_pop(L,2); }
+    lua_pushboolean(L,yes); return 1;
+}
 static int l_img_pixel(lua_State *L){   /* 1-based (x,y) → r,g,b,a (0..255) hoặc nil nếu ngoài biên */
     Img *im = check_img(L,1);
     lua_Integer x = luaL_checkinteger(L,2), y = luaL_checkinteger(L,3);
@@ -1881,7 +1888,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"open_url",l_app_open_url},{"can_open",l_app_can_open},
         {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
-        {"compare",l_image_compare},{NULL,NULL}};
+        {"compare",l_image_compare},{"is",l_image_is},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
         {"distance",l_color_distance},{"similar",l_color_similar},
         {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
@@ -1893,8 +1900,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     reg(L,"image",imagefns); reg(L,"color",colorfns);
 
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
-    static const luaL_Reg imgmethods[]={{"size",l_img_size},{"pixel",l_img_pixel},
-        {"crop",l_img_crop},{"compare",l_img_compare},{NULL,NULL}};
+    static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},
+        {"pixel",l_img_pixel},{"crop",l_img_crop},{"compare",l_img_compare},{NULL,NULL}};
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
