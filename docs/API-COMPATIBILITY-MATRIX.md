@@ -114,6 +114,7 @@
 | http.get(url [,headers] [,timeout]) | url (bắt buộc), headers bảng, timeout giây | `body, status, headers_table` hoặc `nil, err` | lỗi mạng/url → nil,err | ≈ http.get |
 | http.post(url, body [,headers] [,timeout]) | url, body chuỗi (nhị phân OK), headers, timeout | như trên | như trên | ≈ http.post |
 | http.request({url,method,headers,body,timeout}) | bảng; thiếu url → nil,err; có body & không method → POST | như trên | như trên | MOC (gộp) |
+| http.download(url, path [,headers] [,timeout]) | url, đường dẫn tệp đích, headers, timeout | `true, status` hoặc `nil, err`; ghi thân ra tệp **atomic** (temp+rename, quyền 0644) | lỗi mạng → không tạo tệp | ≈ http.download |
 
 ## device (host hook UIDevice/UIScreen — API iOS CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi thiết bị chờ iPhone)
 > KHÔNG expose định danh nhạy cảm (UDID/serial là API riêng tư — **không triển khai**). Bản gốc có ~39 hàm device

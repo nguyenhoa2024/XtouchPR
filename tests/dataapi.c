@@ -124,6 +124,14 @@ int main(void){
         "assert(eb=='GET|')\n"
         "local fb,fe=http.get('test://fail')\n"
         "assert(fb==nil and type(fe)=='string')\n"
+        /* http.download: ghi body ra tệp (atomic) */
+        "local okd,dst=http.download('test://echo','/tmp/moc_dl_test.bin')\n"
+        "assert(okd==true and dst==200)\n"
+        "assert(file.read('/tmp/moc_dl_test.bin')=='GET|')\n"
+        "file.remove('/tmp/moc_dl_test.bin')\n"
+        "local dd,de=http.download('test://fail','/tmp/moc_dl_fail.bin')\n"   /* lỗi mạng → không tạo tệp */
+        "assert(dd==nil and type(de)=='string')\n"
+        "assert(file.exists('/tmp/moc_dl_fail.bin')==false)\n"
         "local ub,ue=http.get('test://nope')\n"
         "assert(ub==nil and type(ue)=='string')\n"
         "local mu,me=http.request({method='GET'})\n"              /* thiếu url */

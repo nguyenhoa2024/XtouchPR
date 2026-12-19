@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (http.download)
+- **http.download(url, path [,headers] [,timeout])** — GET rồi ghi thân phản hồi ra tệp ATOMIC (temp + rename, quyền 0644); trả `true,status` hoặc `nil,err`; lỗi mạng → KHÔNG tạo tệp. Engine **82 → 83 API**. http_core thêm tham số save_path (dùng chung máy gửi request). Test ghi/đọc + atomic (không tạo tệp khi lỗi) trên Linux PASS.
+
 ### Thêm (sys — thông tin bộ nhớ)
 - **sys.available_memory() / sys.total_memory()** (byte) — host hook `moc_host_meminfo` (iOS: os_proc_available_memory + ProcessInfo.physicalMemory). Engine **80 → 82 API**. Marshaling test Linux PASS; giá trị thật chờ thiết bị.
 

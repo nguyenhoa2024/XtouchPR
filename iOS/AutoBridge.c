@@ -790,6 +790,26 @@ static int copy_file_bytes(const char *src, const char *dst, const char **err){
     if(rename(tmp,dst)!=0){ *err=strerror(errno); remove(tmp); return 1; }
     return 0;
 }
+/* Ghi len byte vào path ATOMIC (temp cùng thư mục + rename). Quyền 0644. Trả 0 nếu OK. */
+static int write_file_atomic(const char *path, const void *data, size_t len, const char **err){
+    char dir[4000];
+    const char *slash=strrchr(path,'/');
+    if(slash){ size_t dl=(size_t)(slash-path); if(dl>=sizeof dir){ *err="đường dẫn quá dài"; return 1; }
+        memcpy(dir,path,dl); dir[dl]=0; }
+    else { dir[0]='.'; dir[1]=0; }
+    char tmp[4100]; int need=snprintf(tmp,sizeof tmp,"%s/.moctmpXXXXXX",dir);
+    if(need<0 || need>=(int)sizeof tmp){ *err="đường dẫn quá dài"; return 1; }
+    int fd=mkstemp(tmp);
+    if(fd<0){ *err=strerror(errno); return 1; }
+    if(fchmod(fd,0644)!=0){ *err=strerror(errno); close(fd); remove(tmp); return 1; }
+    FILE *out=fdopen(fd,"wb");
+    if(!out){ *err=strerror(errno); close(fd); remove(tmp); return 1; }
+    int bad = (len && data) ? (fwrite(data,1,len,out)!=len) : 0;
+    int cerr=fclose(out);
+    if(bad||cerr){ remove(tmp); *err="ghi tệp thất bại"; return 1; }
+    if(rename(tmp,path)!=0){ *err=strerror(errno); remove(tmp); return 1; }
+    return 0;
+}
 static int l_file_copy(lua_State *L){
     const char *src=luaL_checkstring(L,1), *dst=luaL_checkstring(L,2); const char *err=NULL;
     /* same-file (kể cả hardlink/symlink alias): no-op, giữ nguyên inode & quyền. CHỈ cho copy. */
@@ -939,8 +959,10 @@ static void push_resp_headers(lua_State *L, const char *hs){
 }
 /* Lõi dùng chung. hdr_idx: chỉ số stack của bảng headers (0 nếu không có).
    url/body phải được NEO trên stack bởi hàm gọi (con trỏ còn hiệu lực tới hết lời gọi host). */
+/* save_path != NULL → ghi thân phản hồi ra tệp (atomic), trả (true,status); ngược lại trả (body,status,headers). */
 static int http_core(lua_State *L, const char *method, const char *url,
-                     const void *body, size_t bodylen, int hdr_idx, double timeout){
+                     const void *body, size_t bodylen, int hdr_idx, double timeout,
+                     const char *save_path){
     if(timeout <= 0) timeout = 30.0;
     /* Tạo hộp TRƯỚC (giữ mọi con trỏ cần free, kể cả req_headers; không rò nếu OOM về sau). */
     HttpBox *box = (HttpBox*)lua_newuserdatauv(L, sizeof *box, 0);
@@ -995,6 +1017,15 @@ static int http_core(lua_State *L, const char *method, const char *url,
         box->req_headers = box->headers = box->body = box->err = NULL;
         return 2;
     }
+    if(save_path){
+        const char *werr=NULL;
+        int wrc = write_file_atomic(save_path, box->body ? box->body : "", rlen, &werr);
+        free(box->req_headers); free(box->headers); free(box->body); free(box->err);
+        box->req_headers = box->headers = box->body = box->err = NULL;
+        if(wrc){ lua_pushnil(L); lua_pushstring(L, werr?werr:"http.download: ghi tệp thất bại"); return 2; }
+        lua_pushboolean(L,1); lua_pushinteger(L,(lua_Integer)status);   /* true, status */
+        return 2;
+    }
     lua_pushlstring(L, box->body ? box->body : "", rlen);   /* body */
     lua_pushinteger(L, (lua_Integer)status);                /* status */
     push_resp_headers(L, box->headers);                     /* bảng headers */
@@ -1006,14 +1037,14 @@ static int l_http_get(lua_State *L){
     const char *url = luaL_checkstring(L,1);
     int hdr = lua_istable(L,2) ? 2 : 0;
     double to = luaL_optnumber(L,3,0);
-    return http_core(L,"GET",url,NULL,0,hdr,to);
+    return http_core(L,"GET",url,NULL,0,hdr,to,NULL);
 }
 static int l_http_post(lua_State *L){
     const char *url = luaL_checkstring(L,1);
     size_t blen=0; const char *b = luaL_optlstring(L,2,"",&blen);
     int hdr = lua_istable(L,3) ? 3 : 0;
     double to = luaL_optnumber(L,4,0);
-    return http_core(L,"POST",url,b,blen,hdr,to);
+    return http_core(L,"POST",url,b,blen,hdr,to,NULL);
 }
 static int l_http_request(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE);
@@ -1030,7 +1061,14 @@ static int l_http_request(lua_State *L){
     double to = lua_isnumber(L,-1) ? lua_tonumber(L,-1) : 0;
     lua_getfield(L,1,"headers");
     int hdr = lua_istable(L,-1) ? lua_gettop(L) : 0;
-    return http_core(L, method, url, b, blen, hdr, to);
+    return http_core(L, method, url, b, blen, hdr, to, NULL);
+}
+static int l_http_download(lua_State *L){   /* download(url, path [,headers] [,timeout]) → true,status | nil,err */
+    const char *url  = luaL_checkstring(L,1);
+    const char *path = luaL_checkstring(L,2);
+    int hdr = lua_istable(L,3) ? 3 : 0;
+    double to = luaL_optnumber(L,4,0);
+    return http_core(L,"GET",url,NULL,0,hdr,to,path);
 }
 
 /* ---------- dialog (UIAlertController — API công khai, ĐỒNG BỘ) ---------- */
@@ -1379,7 +1417,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
-        {"request",l_http_request},{NULL,NULL}};
+        {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
         {"confirm",l_dialog_confirm},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
