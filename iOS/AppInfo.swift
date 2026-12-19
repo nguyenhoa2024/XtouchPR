@@ -53,24 +53,35 @@ func moc_host_app_can_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #endif
 }
 
+// Cờ huỷ an toàn-luồng cho một lần mở URL: nếu waiter bỏ cuộc (dừng/timeout) trước khi
+// closure trên main chạy, closure sẽ KHÔNG gọi open → tránh chuyển app sau khi đã báo thất bại.
+private final class OpenState {
+    private let lock = NSLock()
+    private var _cancelled = false
+    var cancelled: Bool { lock.lock(); defer { lock.unlock() }; return _cancelled }
+    func cancel() { lock.lock(); _cancelled = true; lock.unlock() }
+}
+
 @_cdecl("moc_host_app_open")
 func moc_host_app_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)
     guard let urlC, let u = URL(string: String(cString: urlC)) else { return 1 }
     let sem = DispatchSemaphore(value: 0)
+    let state = OpenState()
     var ok = false
     DispatchQueue.main.async {
+        if state.cancelled { sem.signal(); return }   // waiter đã bỏ → KHÔNG mở
         UIApplication.shared.open(u, options: [:]) { success in ok = success; sem.signal() }
     }
     // Chờ completion, ngắt được bằng cờ dừng, tối đa ~10s.
     let deadline = DispatchTime.now() + 10.0
     while true {
         let now = DispatchTime.now()
-        if now >= deadline { return 1 }
+        if now >= deadline { state.cancel(); return 1 }
         let remNs = deadline.uptimeNanoseconds - now.uptimeNanoseconds
         let sliceNs = min(UInt64(100_000_000), remNs)
         if sem.wait(timeout: DispatchTime(uptimeNanoseconds: now.uptimeNanoseconds + sliceNs)) == .success { break }
-        if moc_host_should_stop() != 0 { return 1 }
+        if moc_host_should_stop() != 0 { state.cancel(); return 1 }
     }
     return ok ? 0 : 1
     #else

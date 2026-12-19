@@ -143,6 +143,8 @@ int main(void){
         "assert(app.can_open('https://x.com')==true)\n"
         "assert(app.can_open('weird://x')==false)\n"
         "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"
+        "assert(pcall(app.can_open,'http://x\\0y')==false)\n"    /* URL chứa NUL → lỗi tham số */
+        "assert(pcall(app.open_url,'http://x\\0y')==false)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

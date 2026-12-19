@@ -1086,13 +1086,19 @@ static int l_app_bundle_id(lua_State *L){ return app_str(L,"bundle_id"); }
 static int l_app_version(lua_State *L){ return app_str(L,"version"); }
 static int l_app_build(lua_State *L){ return app_str(L,"build"); }
 static int l_app_name(lua_State *L){ return app_str(L,"name"); }
+/* URL phải là chuỗi KHÔNG chứa byte NUL (giao diện C/Swift kết thúc bằng NUL — tránh cắt cụt). */
+static const char *check_url(lua_State *L, int idx){
+    size_t n; const char *s = luaL_checklstring(L,idx,&n);
+    if(memchr(s,0,n)) luaL_argerror(L, idx, "URL chứa byte NUL");
+    return s;
+}
 static int l_app_open_url(lua_State *L){
-    const char *url = luaL_checkstring(L,1);
+    const char *url = check_url(L,1);
     lua_pushboolean(L, moc_host_app_open(url)==0);
     return 1;
 }
 static int l_app_can_open(lua_State *L){
-    const char *url = luaL_checkstring(L,1);
+    const char *url = check_url(L,1);
     lua_pushboolean(L, moc_host_app_can_open(url)==0);
     return 1;
 }
