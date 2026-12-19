@@ -123,6 +123,10 @@ int main(void){
         "local big=string.rep('x',200000)\n"
         "local bb,bs,bh=http.post('test://echo','',{['X-Big']=big})\n"
         "assert(bs==200 and bb=='POST|' and bh['X-Big']==big)\n"
+        /* tổng headers vượt trần 1 MiB → nil,err (không cấp phát vô hạn) */
+        "local huge=string.rep('y',1100000)\n"
+        "local hb,he=http.post('test://echo','',{['X-Huge']=huge})\n"
+        "assert(hb==nil and type(he)=='string')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

@@ -103,21 +103,28 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
     }
 
     let collector = HttpCollector(cap: kHttpMaxBody)
-    let session = URLSession(configuration: .ephemeral, delegate: collector, delegateQueue: nil)
+    // .default (KHÔNG .ephemeral) → dùng HTTPCookieStorage.shared, giữ cookie giữa các request
+    // (đăng nhập bằng http.post rồi http.get vẫn gửi cookie phiên). Vẫn dùng delegate giới hạn.
+    let session = URLSession(configuration: .default, delegate: collector, delegateQueue: nil)
     let task = session.dataTask(with: req)
     task.resume()
 
-    // Vòng chờ NGẮT ĐƯỢC + deadline tổng.
-    let deadline = Date().addingTimeInterval(total)
+    // Vòng chờ NGẮT ĐƯỢC + deadline TỔNG (đồng hồ đơn điệu DispatchTime).
+    let deadline = DispatchTime.now() + total
     var stopped = false
     var timedOut = false
     while true {
-        if collector.sem.wait(timeout: .now() + 0.1) == .success { break }   // completion đã bắn
-        if moc_host_should_stop() != 0 {
-            stopped = true; task.cancel(); collector.sem.wait(); break        // đợi completion nhả 1 lần
+        let now = DispatchTime.now()
+        if now >= deadline { timedOut = true; task.cancel(); collector.sem.wait(); break }
+        let remNs = deadline.uptimeNanoseconds - now.uptimeNanoseconds
+        let sliceNs = min(UInt64(100_000_000), remNs)                 // 100ms hoặc thời gian còn lại
+        let waitUntil = DispatchTime(uptimeNanoseconds: now.uptimeNanoseconds + sliceNs)
+        if collector.sem.wait(timeout: waitUntil) == .success {
+            if DispatchTime.now() > deadline { timedOut = true; task.cancel() }   // hoàn tất SAU hạn → timeout
+            break
         }
-        if Date() >= deadline {
-            timedOut = true; task.cancel(); collector.sem.wait(); break
+        if moc_host_should_stop() != 0 {
+            stopped = true; task.cancel(); collector.sem.wait(); break   // đợi completion nhả đúng 1 lần
         }
     }
     session.finishTasksAndInvalidate()

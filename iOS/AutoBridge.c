@@ -857,6 +857,7 @@ static int http_box_gc(lua_State *L){
     return 0;
 }
 /* Bộ đệm C tăng dần (KHÔNG dùng luaL_Buffer vì trong vòng lua_next, slot buffer không ở đỉnh stack). */
+#define HTTP_MAX_REQ_HEADERS (1u<<20)   /* trần tổng headers gửi đi: 1 MiB (chặn cấp phát ngoài trần Lua) */
 typedef struct { char *p; size_t len, cap; } Dyn;
 static int dyn_add(Dyn *d, const char *s, size_t n){
     if(d->len + n + 1 > d->cap){
@@ -907,10 +908,12 @@ static int http_core(lua_State *L, const char *method, const char *url,
     lua_setfield(L,-2,"__gc");
     lua_setmetatable(L,-2);
 
-    /* Dựng chuỗi headers "K: V\n" bằng bộ đệm C (an toàn trong vòng lua_next). */
+    /* Dựng chuỗi headers "K: V\n" bằng bộ đệm C (an toàn trong vòng lua_next).
+       Buffer được box SỞ HỮU ngay mỗi vòng (box->req_headers = d.p) để longjmp OOM của
+       lua_tolstring (value số) không rò buffer đã tích luỹ. Giới hạn TỔNG để không vượt RAM. */
     if(hdr_idx && lua_istable(L, hdr_idx)){
         Dyn d = {0,0,0};
-        int oom = 0;
+        int oom = 0, toobig = 0;
         lua_pushnil(L);
         while(lua_next(L, hdr_idx)){
             if(lua_type(L,-2)==LUA_TSTRING){
@@ -919,16 +922,19 @@ static int http_core(lua_State *L, const char *method, const char *url,
                 lua_pushvalue(L,-1);                       /* copy value để ép chuỗi không hỏng key */
                 const char *v = lua_tolstring(L,-1,&vl);
                 if(v && !memchr(k,'\n',kl) && !memchr(k,':',kl) && !memchr(v,'\n',vl)){
-                    if(!dyn_add(&d,k,kl) || !dyn_add(&d,": ",2) ||
-                       !dyn_add(&d,v,vl) || !dyn_add(&d,"\n",1)){ oom = 1; }
+                    if(d.len + kl + vl + 3 > HTTP_MAX_REQ_HEADERS){ toobig = 1; }
+                    else if(!dyn_add(&d,k,kl) || !dyn_add(&d,": ",2) ||
+                            !dyn_add(&d,v,vl) || !dyn_add(&d,"\n",1)){ oom = 1; }
                 }
                 lua_pop(L,1);                              /* bản sao value */
             }
             lua_pop(L,1);                                  /* value gốc, giữ key cho lua_next */
-            if(oom) break;
+            box->req_headers = d.p;                        /* box sở hữu ngay (an toàn với longjmp) */
+            if(oom || toobig) break;
         }
-        if(oom){ free(d.p); lua_pushnil(L); lua_pushstring(L,"http: hết bộ nhớ khi dựng headers"); return 2; }
-        box->req_headers = d.p;                            /* box sở hữu; __gc sẽ free */
+        box->req_headers = d.p;
+        if(oom){ lua_pushnil(L); lua_pushstring(L,"http: hết bộ nhớ khi dựng headers"); return 2; }
+        if(toobig){ lua_pushnil(L); lua_pushstring(L,"http: tổng headers vượt giới hạn"); return 2; }
     }
 
     long status = 0; size_t rlen = 0;
