@@ -1017,21 +1017,22 @@ static int l_dialog_alert(lua_State *L){
         Dyn d = {0,0,0};
         lua_Integer n = luaL_len(L,3);
         for(lua_Integer i=1;i<=n;i++){
-            lua_geti(L,3,i);                       /* d.p đã thuộc *bbox nếu từng gán */
+            lua_geti(L,3,i);                       /* d.p luôn == *bbox nhờ đồng bộ sau mỗi add */
             if(lua_type(L,-1)!=LUA_TSTRING){
-                free(*bbox); *bbox=NULL;
+                free(d.p); *bbox=NULL;
                 lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút phải là chuỗi"); return 2;
             }
             size_t vl; const char *v = lua_tolstring(L,-1,&vl);
             if(vl==0 || memchr(v,'\n',vl)){        /* rỗng/có '\n' làm lệch chỉ số nút (P2c) */
-                free(*bbox); *bbox=NULL;
+                free(d.p); *bbox=NULL;
                 lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút rỗng hoặc chứa xuống dòng"); return 2;
             }
-            if(!dyn_add(&d,v,vl) || !dyn_add(&d,"\n",1)){
-                free(*bbox); *bbox=NULL;
-                lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2;
-            }
-            *bbox = d.p;                           /* box sở hữu ngay */
+            /* Đồng bộ *bbox = d.p SAU MỖI dyn_add: realloc có thể dời con trỏ; nếu add sau
+               thất bại, free(d.p) (buffer hiện tại hợp lệ) — không double-free địa chỉ cũ. */
+            if(!dyn_add(&d,v,vl)){ free(d.p); *bbox=NULL; lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2; }
+            *bbox = d.p;
+            if(!dyn_add(&d,"\n",1)){ free(d.p); *bbox=NULL; lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2; }
+            *bbox = d.p;
             lua_pop(L,1);                          /* phần tử */
         }
         if(d.p && d.p[0]) buttons = d.p;           /* dùng trực tiếp buffer box sở hữu */
