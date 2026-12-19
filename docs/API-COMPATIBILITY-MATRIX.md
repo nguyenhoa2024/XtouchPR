@@ -69,6 +69,9 @@
 | file.remove(path) | đường dẫn (tệp/ thư mục rỗng) | `true` hoặc `nil,err` | — | file |
 | file.mkdir(path) | đường dẫn | `true` hoặc `nil,err`; tạo **đệ quy** | — | file |
 | file.list(path) | thư mục | bảng tên (bỏ `.`/`..`) hoặc `nil,err` | — | file |
+| file.copy(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; sao chép byte, xoá dst nếu lỗi giữa chừng | nguồn/đích lỗi → nil,err | file |
+| file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
+| file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
 ## string (mở rộng — PRELUDE Lua, giữ nguyên thư viện string gốc)
 | string.trim/ltrim/rtrim(s) | chuỗi | chuỗi đã cắt khoảng trắng | — | MOC-tiện ích |

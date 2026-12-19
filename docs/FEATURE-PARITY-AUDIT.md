@@ -11,7 +11,7 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **46 API engine** (+7 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng Moc đã triển khai | **49 API engine** (+7 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
 | Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
@@ -32,16 +32,16 @@
 | image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
 | device | 39 | 0 | 0 | — |
 | app | 29 | 0 | 0 | — |
-| file | 32 | read,write,append,exists,is_dir,size,remove,mkdir,list (9) | 0 (tên gốc chưa đối chiếu) | 9 (engine; gốc có file nhưng chưa khớp chữ ký) |
+| file | 32 | read,write,append,exists,is_dir,size,remove,mkdir,list,copy,move,read_lines (12) | 0 (tên gốc chưa đối chiếu) | 12 (engine; gốc có file nhưng chưa khớp chữ ký) |
 | string | (mở rộng) | trim,ltrim,rtrim,starts_with,ends_with,contains,split (7, PRELUDE) | 0 | 7 tiện ích |
 | http | 8 | 0 (ở tầng app: URLSession) | 0 | — |
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | 0 | 0 | — |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **46 engine + 7 string** | **18** | **25 engine + 7 string** |
+| **Tổng** | **≥269** | **49 engine + 7 string** | **18** | **28 engine + 7 string** |
 
-> Đối soát cột "Moc có" (46 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **25 Moc tự định nghĩa/chưa đối chiếu**
-> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 9×file). Cộng thêm **7 tiện ích string** (PRELUDE).
+> Đối soát cột "Moc có" (49 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **28 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 10×utils, 12×file). Cộng thêm **7 tiện ích string** (PRELUDE).
 > "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.
 
 > Tham số/kiểu trả về/hành vi của 18 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,

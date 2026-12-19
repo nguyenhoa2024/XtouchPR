@@ -699,6 +699,57 @@ static int l_file_list(lua_State *L){
         lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
     closedir(d); return 1;
 }
+/* copy byte-by-byte; trả 0 OK, khác 0 = lỗi (đặt *err trỏ thông báo tĩnh/errno). */
+static int copy_file_bytes(const char *src, const char *dst, const char **err){
+    FILE *in=fopen(src,"rb"); if(!in){ *err=strerror(errno); return 1; }
+    FILE *out=fopen(dst,"wb"); if(!out){ *err=strerror(errno); fclose(in); return 1; }
+    char buf[65536]; size_t r; int bad=0;
+    while((r=fread(buf,1,sizeof buf,in))>0){ if(fwrite(buf,1,r,out)!=r){ bad=1; break; } }
+    if(!bad && ferror(in)) bad=1;
+    int cerr=fclose(out); fclose(in);
+    if(bad||cerr){ remove(dst); *err="sao chép thất bại"; return 1; }
+    return 0;
+}
+static int l_file_copy(lua_State *L){
+    const char *src=luaL_checkstring(L,1), *dst=luaL_checkstring(L,2); const char *err=NULL;
+    if(copy_file_bytes(src,dst,&err)){ lua_pushnil(L); lua_pushstring(L,err?err:"lỗi"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_file_move(lua_State *L){
+    const char *src=luaL_checkstring(L,1), *dst=luaL_checkstring(L,2);
+    if(rename(src,dst)==0){ lua_pushboolean(L,1); return 1; }
+    if(errno==EXDEV){ /* khác filesystem: sao chép rồi xoá nguồn */
+        const char *err=NULL;
+        if(copy_file_bytes(src,dst,&err)){ lua_pushnil(L); lua_pushstring(L,err?err:"lỗi"); return 2; }
+        if(remove(src)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+        lua_pushboolean(L,1); return 1;
+    }
+    lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2;
+}
+/* đọc toàn tệp -> bảng dòng (tách '\n', bỏ '\r' cuối dòng). Dùng trần 128MiB như file.read. */
+static int l_file_read_lines(lua_State *L){
+    const char *path=luaL_checkstring(L,1);
+    FILE *f=fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if(fseek(f,0,SEEK_END)!=0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"seek thất bại"); return 2; }
+    long sz=ftell(f);
+    if(sz<0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tell thất bại"); return 2; }
+    if(sz > (long)128*1024*1024){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
+    rewind(f);
+    char *buf=malloc((size_t)sz ? (size_t)sz : 1);
+    if(!buf){ fclose(f); lua_pushnil(L); lua_pushstring(L,"thiếu bộ nhớ"); return 2; }
+    size_t rd=fread(buf,1,(size_t)sz,f); int ferr=ferror(f); fclose(f);
+    if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    lua_newtable(L); lua_Integer idx=0; size_t start=0;
+    for(size_t i=0;i<rd;i++){
+        if(buf[i]=='\n'){
+            size_t end=i; if(end>start && buf[end-1]=='\r') end--;
+            lua_pushlstring(L,buf+start,end-start); lua_seti(L,-2,++idx); start=i+1;
+        }
+    }
+    if(start<rd){ size_t end=rd; if(end>start && buf[end-1]=='\r') end--;
+        lua_pushlstring(L,buf+start,end-start); lua_seti(L,-2,++idx); }
+    free(buf); return 1;
+}
 
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
@@ -764,7 +815,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
-        {"mkdir",l_file_mkdir},{"list",l_file_list},{NULL,NULL}};
+        {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},
+        {"read_lines",l_file_read_lines},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns);
 

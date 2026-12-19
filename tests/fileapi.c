@@ -45,6 +45,21 @@ int main(int argc, char **argv){
         "assert(not file.exists(d..'/a.txt'))\n"
         "local v,e=file.read(d..'/khong-co')\n"          /* đọc thiếu -> nil,err */
         "assert(v==nil and type(e)=='string')\n"
+        /* copy / move */
+        "assert(file.write(d..'/c.txt','data'))\n"
+        "assert(file.copy(d..'/c.txt', d..'/c2.txt'))\n"
+        "assert(file.exists(d..'/c.txt') and file.read(d..'/c2.txt')=='data')\n"
+        "assert(file.move(d..'/c2.txt', d..'/c3.txt'))\n"
+        "assert(not file.exists(d..'/c2.txt') and file.read(d..'/c3.txt')=='data')\n"
+        "local cv,ce=file.copy(d..'/khong-co', d..'/x.txt')\n"  /* nguồn thiếu -> nil,err */
+        "assert(cv==nil and type(ce)=='string')\n"
+        /* read_lines: bỏ \\r cuối dòng, không cần newline cuối */
+        "assert(file.write(d..'/lines.txt','l1\\nl2\\r\\nl3'))\n"
+        "local ln=file.read_lines(d..'/lines.txt')\n"
+        "assert(#ln==3 and ln[1]=='l1' and ln[2]=='l2' and ln[3]=='l3')\n"
+        "assert(file.write(d..'/lines2.txt','a\\nb\\n'))\n"    /* newline cuối -> không sinh dòng rỗng */
+        "local ln2=file.read_lines(d..'/lines2.txt')\n"
+        "assert(#ln2==2 and ln2[1]=='a' and ln2[2]=='b')\n"
         /* string helpers (PRELUDE) */
         "assert(('  hi  '):trim()=='hi')\n"
         "assert(('xxhi'):ltrim()=='xxhi')\n"
