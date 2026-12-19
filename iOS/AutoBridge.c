@@ -1432,6 +1432,19 @@ static const char *PRELUDE =
  "  while i<=n do local a=s:find('\\n',i,true) local stop=a and (a-1) or n\n"
  "    local line=s:sub(i,stop) if line:sub(-1)=='\\r' then line=line:sub(1,-2) end\n"
  "    out[#out+1]=line if not a then break end i=a+1 end\n"
+ "  return out end\n"
+ /* file line-ops (parity XXTouch) — dựng trên file.read/write + string.lines (đã test); trả nil,err khi lỗi */
+ "function file.get_lines(path) local s=file.read(path) if not s then return nil end return string.lines(s) end\n"
+ "function file.line_count(path) local t=file.get_lines(path) if not t then return nil end return #t end\n"
+ "function file.get_line(path,n) local t=file.get_lines(path) if not t then return nil end return t[n] end\n"
+ "local function _moc_write_lines(path,t) if #t==0 then return file.write(path,'') end return file.write(path, table.concat(t,'\\n')..'\\n') end\n"
+ "function file.set_line(path,n,text) local t=file.get_lines(path) if not t then return nil,'không đọc được tệp' end if type(n)~='number' or n<1 or n>#t then return nil,'dòng ngoài phạm vi' end t[n]=tostring(text) return _moc_write_lines(path,t) end\n"
+ "function file.insert_line(path,n,text) local t=file.get_lines(path) or {} if text==nil then text=n n=#t+1 end if type(n)~='number' or n<1 or n>#t+1 then return nil,'dòng ngoài phạm vi' end table.insert(t,n,tostring(text)) return _moc_write_lines(path,t) end\n"
+ "function file.remove_line(path,n) local t=file.get_lines(path) if not t then return nil,'không đọc được tệp' end if type(n)~='number' or n<1 or n>#t then return nil,'dòng ngoài phạm vi' end table.remove(t,n) return _moc_write_lines(path,t) end\n"
+ "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
+ "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
+ "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"
+ "    if file.is_dir(full) then local sub=file.find(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"
  "  return out end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:

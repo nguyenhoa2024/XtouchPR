@@ -102,6 +102,28 @@ int main(int argc, char **argv){
         "assert(#L2==2 and L2[1]=='a' and L2[2]=='b')\n"      /* newline cuối không sinh dòng rỗng */
         "local L3=('a\\n\\n'):lines()\n"
         "assert(#L3==2 and L3[1]=='a' and L3[2]=='')\n"       /* dòng rỗng giữa được giữ */
+        /* file line-ops (PRELUDE, parity XXTouch) */
+        "assert(file.write(d..'/lo.txt','one\\ntwo\\nthree\\n'))\n"
+        "assert(file.line_count(d..'/lo.txt')==3)\n"
+        "assert(file.get_line(d..'/lo.txt',2)=='two')\n"
+        "local gl=file.get_lines(d..'/lo.txt') assert(#gl==3 and gl[3]=='three')\n"
+        "assert(file.set_line(d..'/lo.txt',2,'TWO'))\n"
+        "assert(file.get_line(d..'/lo.txt',2)=='TWO')\n"
+        "assert(file.insert_line(d..'/lo.txt',1,'zero'))\n"
+        "assert(file.line_count(d..'/lo.txt')==4 and file.get_line(d..'/lo.txt',1)=='zero')\n"
+        "assert(file.insert_line(d..'/lo.txt','APPEND'))\n"          /* dạng (path,text) -> chèn cuối */
+        "assert(file.get_line(d..'/lo.txt',5)=='APPEND')\n"
+        "assert(file.remove_line(d..'/lo.txt',1))\n"
+        "assert(file.get_line(d..'/lo.txt',1)=='one')\n"
+        "local sv,se=file.set_line(d..'/lo.txt',99,'x')\n"           /* ngoài phạm vi -> nil,err */
+        "assert(sv==nil and type(se)=='string')\n"
+        "local rv,re=file.remove_line(d..'/khong-co',1)\n"          /* tệp thiếu -> nil,err */
+        "assert(rv==nil and type(re)=='string')\n"
+        /* find đệ quy theo chuỗi con tên */
+        "assert(file.write(d..'/sub/deep/found.log','x'))\n"
+        "local fnd=file.find(d,'found')\n"
+        "local hit=false for _,p in ipairs(fnd) do if p:ends_with('found.log') then hit=true end end\n"
+        "assert(hit)\n"
         "sys.log('FILE OK')\n",
         base);
 
