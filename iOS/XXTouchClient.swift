@@ -78,7 +78,18 @@ final class XXTouchClient: ObservableObject {
         if let r = s.range(of: "://") { s = String(s[r.upperBound...]) }
         if let slash = s.firstIndex(of: "/") { s = String(s[..<slash]) }
         if s.isEmpty { return nil }
-        if let colon = s.lastIndex(of: ":"), let p = Int(s[s.index(after: colon)...]) {
+        // A colon inside a bracketed IPv6 literal is part of the host.
+        if s.hasPrefix("[") {
+            guard let end = s.firstIndex(of: "]") else { return nil }
+            let suffix = s[s.index(after: end)...]
+            if suffix.isEmpty { return (s, nil) }
+            guard suffix.first == ":", !suffix.dropFirst().contains(":") else { return nil }
+        } else if s.filter({ $0 == ":" }).count > 1 {
+            return nil // Require brackets to disambiguate IPv6 and port.
+        }
+        if let colon = s.lastIndex(of: ":") {
+            let digits = s[s.index(after: colon)...]
+            guard digits.utf8.allSatisfy({ (48...57).contains($0) }), let p = Int(digits) else { return nil }
             guard (1...65535).contains(p), colon != s.startIndex else { return nil }
             return (String(s[..<colon]), p)
         }
