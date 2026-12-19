@@ -236,6 +236,29 @@ int main(void){
         "local tw=thread.wrap(function() thread.yield(9) end) assert(tw()==9)\n"
         "assert(type(timer.tick())=='number')\n"
         "local el=timer.elapsed(function() sys.msleep(0) end) assert(type(el)=='number' and el>=0)\n"
+        /* plist: encode/decode round-trip */
+        "local pv={name='X', n=3, f=1.5, ok=true, no=false, list={1,2,3}}\n"
+        "local pd=plist.decode(plist.encode(pv))\n"
+        "assert(pd.name=='X' and pd.n==3 and math.type(pd.n)=='integer')\n"
+        "assert(pd.f==1.5 and math.type(pd.f)=='float')\n"
+        "assert(pd.ok==true and pd.no==false)\n"
+        "assert(#pd.list==3 and pd.list[2]==2)\n"
+        /* escaping round-trip: < > & \" ' */
+        "local sp='<'..'>'..'&'..string.char(34)..string.char(39)..'x'\n"
+        "local rp=plist.decode(plist.encode({v=sp}))\n"
+        "assert(rp.v==sp)\n"
+        /* <data> decode qua base64 */
+        "local b64=utils.base64_encode('hi')\n"
+        "assert(plist.decode('<plist version=\\\"1.0\\\"><data>'..b64..'</data></plist>')=='hi')\n"
+        /* array/dict rỗng tự đóng */
+        "assert(next(plist.decode('<plist version=\\\"1.0\\\"><array/></plist>'))==nil)\n"
+        "assert(next(plist.decode('<plist version=\\\"1.0\\\"><dict/></plist>'))==nil)\n"
+        /* lỗi: thiếu <plist> -> nil,err ; thiếu giá trị cho khoá -> nil,err */
+        "assert(select(1, plist.decode('khong co plist'))==nil)\n"
+        "local pe1,pe2=plist.decode('<plist version=\\\"1.0\\\"><dict><key>k</key></dict></plist>')\n"
+        "assert(pe1==nil and type(pe2)=='string')\n"
+        /* khoá dict không phải chuỗi -> encode nil,err */
+        "assert(select(1, plist.encode({[true]='x'}))==nil)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

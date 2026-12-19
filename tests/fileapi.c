@@ -198,6 +198,12 @@ int main(int argc, char **argv){
         "local rp=sys.realpath(d..'/sub') assert(type(rp)=='string' and rp:ends_with('sub'))\n"
         "local rv,re=sys.realpath(d..'/khong-co-xxx') assert(rv==nil and type(re)=='string')\n"
         "local un=sys.utsname() assert(type(un)=='table' and type(un.sysname)=='string' and #un.sysname>0 and type(un.machine)=='string')\n"
+        /* plist.write/read: round-trip ra tệp thật */
+        "assert(plist.write(d..'/cfg.plist', {app='XtouchPR', ver=138, on=true, tags={'a','b'}}))\n"
+        "local pc=plist.read(d..'/cfg.plist')\n"
+        "assert(pc.app=='XtouchPR' and pc.ver==138 and math.type(pc.ver)=='integer' and pc.on==true)\n"
+        "assert(#pc.tags==2 and pc.tags[1]=='a' and pc.tags[2]=='b')\n"
+        "local pr,pre=plist.read(d..'/khong-co-xxx.plist') assert(pr==nil and type(pre)=='string')\n"
         "sys.log('FILE OK')\n",
         base);
 
