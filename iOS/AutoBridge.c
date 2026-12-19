@@ -109,6 +109,9 @@ extern int  moc_host_app_can_open(const char *url);
 extern void moc_host_random(unsigned char *buf, size_t n);
 // Thông tin bộ nhớ (byte): *avail = còn dùng được cho tiến trình, *total = RAM máy. Trả 0 nếu OK.
 extern int  moc_host_meminfo(double *avail, double *total);
+// LPeg 1.1.0 (MIT, PUC-Rio) biên dịch tĩnh trong binary + re.lua nhúng (Lua/lpeg/). Nạp qua package.preload.
+extern int  luaopen_lpeg(lua_State *L);
+extern int  luaopen_re(lua_State *L);
 // Giải mã ảnh từ BYTE trong bộ nhớ (PNG/JPEG…) → RGBA8888. Giống moc_host_decode nhưng nguồn là buffer.
 // max_bytes: trần byte RGBA được phép (0 = không giới hạn). *rgba host malloc, ENGINE tự free(). Trả 0 nếu OK.
 extern int  moc_host_decode_data(const unsigned char *data, size_t len, size_t max_bytes,
@@ -3243,6 +3246,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pushcfunction(L,host_p256_sign);   lua_setfield(L,-2,"ecc_sign");
     lua_pushcfunction(L,host_p256_verify); lua_setfield(L,-2,"ecc_verify");
     lua_pop(L,1);
+
+    /* lpeg + re (MIT, PUC-Rio) → package.preload: require('lpeg')/require('re') an toàn, không nạp đĩa */
+    lua_getglobal(L,"package"); lua_getfield(L,-1,"preload");
+    lua_pushcfunction(L,luaopen_lpeg); lua_setfield(L,-2,"lpeg");
+    lua_pushcfunction(L,luaopen_re);   lua_setfield(L,-2,"re");
+    lua_pop(L,2);
 
     lua_sethook(L,hook,LUA_MASKCOUNT,2000);
     int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");

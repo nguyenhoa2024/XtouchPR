@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-LUA=(Lua/*.c)
+LUA=(Lua/*.c Lua/lpeg/*.c)   # core Lua 5.4 + LPeg 1.1.0 (MIT) biên dịch tĩnh
 
 # 1) Engine + thuật toán ảnh (stub cấp khung ảnh tổng hợp).
 cc -std=c11 -O1 -I Lua -I iOS tests/auto.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/auto"
@@ -92,6 +92,11 @@ echo "PASS: coverage thread/timer/clipboard/pasteboard/dialog/plist/device"
 cc -std=c11 -O1 -I Lua -I iOS tests/imgops.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/imgops"
 "$dir/imgops" | tail -1 | grep -q "IMGOPS OK"
 echo "PASS: cv mở rộng (resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map) + crypto.hmac/random"
+
+# 3i) LPeg 1.1.0 (MIT) qua require('lpeg')/require('re'): pattern/capture/grammar/UTF-8/re/stress.
+cc -std=c11 -O1 -I Lua -I iOS tests/lpeg.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/lpeg"
+"$dir/lpeg" | tail -1 | grep -q "LPEG OK"
+echo "PASS: lpeg require/match/capture/grammar/UTF-8 + module re"
 
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
