@@ -84,7 +84,11 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         errOut?.pointee = cdup("http: url không hợp lệ")
         return 1
     }
-    let method = methodC != nil ? String(cString: methodC!) : "GET"
+    guard timeout.isFinite, timeout < Double(Int64.max) / 1e9 else {
+        errOut?.pointee = cdup("http: timeout không hợp lệ")
+        return 1
+    }
+    let method = methodC.map { String(cString: $0) } ?? "GET"
     let total = timeout > 0 ? timeout : 30.0
 
     var req = URLRequest(url: u)
@@ -117,7 +121,7 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
     var timedOut = false
     while true {
         let now = DispatchTime.now()
-        if now >= deadline { timedOut = true; task.cancel(); collector.sem.wait(); break }
+        if now >= deadline { timedOut = true; task.cancel(); break }
         let remNs = deadline.uptimeNanoseconds - now.uptimeNanoseconds
         let sliceNs = min(UInt64(100_000_000), remNs)                 // 100ms hoặc thời gian còn lại
         let waitUntil = DispatchTime(uptimeNanoseconds: now.uptimeNanoseconds + sliceNs)
@@ -127,7 +131,7 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
             break
         }
         if moc_host_should_stop() != 0 {
-            stopped = true; task.cancel(); collector.sem.wait(); break   // đợi completion nhả đúng 1 lần
+            stopped = true; task.cancel(); break
         }
     }
     session.finishTasksAndInvalidate()
@@ -155,15 +159,21 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
             let ks = "\(k)", vs = "\(v)"
             if !ks.contains("\n") && !vs.contains("\n") { hbuf += "\(ks): \(vs)\n" }
         }
-        if !hbuf.isEmpty { respHeadersOut?.pointee = cdup(hbuf) }
+        if !hbuf.isEmpty, let respHeadersOut {
+            guard let copy = cdup(hbuf) else {
+                errOut?.pointee = cdup("http: hết bộ nhớ khi chép header")
+                return 1
+            }
+            respHeadersOut.pointee = copy
+        }
     }
     let data = collector.data
-    if data.count > 0 {
+    if data.count > 0, let respBodyOut {
         if let p = malloc(data.count)?.assumingMemoryBound(to: CChar.self) {
             data.withUnsafeBytes { raw in
                 if let base = raw.baseAddress { memcpy(p, base, data.count) }
             }
-            respBodyOut?.pointee = p
+            respBodyOut.pointee = p
             respLenOut?.pointee = data.count
         } else {
             errOut?.pointee = cdup("http: hết bộ nhớ khi chép thân phản hồi")

@@ -40,11 +40,12 @@ private func presentableViewController() -> UIViewController? {
     return vc
 }
 
-// Chờ semaphore nhưng ngắt được bằng moc_host_should_stop(); trả true nếu bị dừng.
+// Chờ semaphore nhưng ngắt được bằng moc_host_should_stop(); dừng cả khi UI không phản hồi sau 5 phút.
 private func waitInterruptible(_ sem: DispatchSemaphore, onStop: @escaping () -> Void) -> Bool {
+    let deadline = DispatchTime.now() + 300
     while true {
         if sem.wait(timeout: .now() + 0.1) == .success { return false }
-        if moc_host_should_stop() != 0 { onStop(); return true }
+        if DispatchTime.now() >= deadline || moc_host_should_stop() != 0 { onStop(); return true }
     }
 }
 #endif
