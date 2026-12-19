@@ -2,28 +2,22 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
   Quyền cho Native Automation Engine của Moc.
-  CHỈ có hiệu lực khi được nhúng (ldid) và cài qua TrollStore (cho phép entitlement tùy ý),
-  hoặc khi chủ dự án được Apple cấp các quyền tương ứng. Chi tiết: .ai/mktouch/PERMISSIONS.md.
+  CHỈ có hiệu lực khi được nhúng (ldid) và cài qua TrollStore (cho phép entitlement tùy ý).
   Đây là KHAI BÁO quyền, KHÔNG phải vô hiệu hóa bảo mật hệ thống.
+
+  P0 (crash khi mở trên iPhone, bản a504c99): đã THU GỌN bộ entitlement về mức tối thiểu cho HID.
+  Lý do: `platform-application` và `com.apple.private.security.no-sandbox` là nguyên nhân kinh điển khiến
+  app GUI bị SpringBoard/FrontBoard từ chối khởi chạy dưới TrollStore. `QuartzCore.secure-mode` không có
+  tác dụng xác minh được. Ba khoá này chỉ phục vụ "chụp toàn màn hình app khác" — tính năng CHƯA từng
+  verify trên thiết bị. SOURCE của tính năng đó được GIỮ NGUYÊN trong Automation.swift; chỉ hoãn entitlement.
+  Nếu .ips xác nhận nguyên nhân khác, sẽ khôi phục/điều chỉnh. Lịch sử bản đầy đủ: git + docs/CRASH-P0.md.
 -->
 <plist version="1.0">
 <dict>
-    <!-- Chạy như ứng dụng nền tảng (cần cho nhiều API HID/IOKit) -->
-    <key>platform-application</key>
-    <true/>
-
     <!-- Bơm sự kiện HID (chạm/phím) qua IOHIDEventSystemClientDispatchEvent -->
     <key>com.apple.private.hid.client.event-dispatch</key>
     <true/>
     <key>com.apple.private.hid.client.service-protected</key>
     <true/>
-
-    <!-- Thoát sandbox container để truy cập dịch vụ hệ thống (chụp màn hình toàn cục) -->
-    <key>com.apple.private.security.no-sandbox</key>
-    <true/>
-
-    <!-- Truy cập framebuffer/chụp toàn màn hình (app khác). Cần kiểm chứng theo bản iOS. -->
-    <key>com.apple.QuartzCore.secure-mode</key>
-    <false/>
 </dict>
 </plist>

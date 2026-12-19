@@ -91,7 +91,10 @@ struct Entry: Identifiable {
 }
 
 struct Explorer: View {
-    static let home = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    // Dùng .first thay vì [0]: nếu không truy cập được Documents (vd app chạy không sandbox/không container),
+    // mảng có thể rỗng -> [0] sẽ crash. Fallback về thư mục tạm để app vẫn mở được.
+    static let home: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first
+        ?? URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
     let goHome: () -> Void
     let directory: URL
     let expiry: Date
