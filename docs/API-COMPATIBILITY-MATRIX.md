@@ -73,6 +73,16 @@
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
+## app (host hook Bundle.main / UIApplication — API CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi chờ thiết bị)
+> KHÔNG chạy/kill app khác (API riêng tư trên iOS — ghi "không hỗ trợ"). `open_url` chờ completion (ngắt được, ≤10s).
+> `can_open` phụ thuộc `LSApplicationQueriesSchemes` với scheme tuỳ biến (http/https luôn OK).
+| app.bundle_id() | — | định danh bundle (chuỗi) hoặc nil | — | ≈ app |
+| app.version() | — | CFBundleShortVersionString | — | ≈ app |
+| app.build() | — | CFBundleVersion | — | MOC |
+| app.name() | — | tên hiển thị | — | MOC |
+| app.open_url(url) | chuỗi URL | `true` nếu mở được, `false` nếu không/dừng | — | ≈ app |
+| app.can_open(url) | chuỗi URL | `true`/`false` (canOpenURL) | — | MOC |
+
 ## dialog (host hook UIAlertController — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, UI chờ thiết bị)
 > Chặn luồng engine (off-main), hiện UIAlertController trên main; chờ **ngắt được** bằng cờ dừng (đóng hộp thoại khi dừng).
 > Không có view controller (chưa sẵn sàng) → trả nil/huỷ, KHÔNG crash.

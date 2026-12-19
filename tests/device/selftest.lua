@@ -106,6 +106,13 @@ if DIALOG_SHOW then
   ok('dialog.confirm (UI)', type(dialog.confirm('Self-test', 'Đồng ý?')) == 'boolean' or dialog.confirm == nil)
 end
 
+-- app (đọc info bundle + can_open; open_url không gọi tự động để tránh rời app)
+ok('app.bundle_id', type(app.bundle_id()) == 'string')
+ok('app.version', type(app.version()) == 'string')
+ok('app.name', type(app.name()) == 'string')
+ok('app.can_open http', app.can_open('https://apple.com') == true)
+ok('app là hàm open_url', type(app.open_url) == 'function')
+
 -- File (ghi/đọc trong container app — dùng thư mục tài liệu tạm của script)
 local tmp = 'moc_selftest_' .. sys.time() .. '.txt'
 local wrote = file.write(tmp, 'moc-data')

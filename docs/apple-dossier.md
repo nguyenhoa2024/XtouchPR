@@ -94,6 +94,7 @@ giá trị trả về.
 | device.name/model/system_version/battery_*/idiom/screen_* | **CÔNG KHAI** (UIDevice/UIScreen) | không cần | marshaling PASS Ubuntu; **hành vi thiết bị CHƯA test** |
 | http.get/post/request | **CÔNG KHAI** (URLSession) | không cần (ATS mặc định) | marshaling PASS Ubuntu; **mạng thật CHƯA test** |
 | dialog.alert/input/confirm | **CÔNG KHAI** (UIAlertController) | không cần | marshaling PASS Ubuntu; **UI thật CHƯA test** |
+| app.bundle_id/version/build/name/open_url/can_open | **CÔNG KHAI** (Bundle/UIApplication) | không cần (scheme tuỳ biến cần LSApplicationQueriesSchemes) | marshaling PASS Ubuntu; **hành vi CHƯA test** |
 | Điều khiển XXTouch (LAN HTTP) | **CÔNG KHAI** | chuỗi Info.plist (local network) | logic normalize PASS; kết nối thật chờ thiết bị |
 | Bơm chạm (`touch.*`) | **HẠN CHẾ** (IOKit HID private) | `com.apple.private.hid.client.event-dispatch` **chưa cấp** | marshaling PASS; hiệu lực thật chờ quyền+thiết bị |
 | Bơm phím (`key.*`) | **HẠN CHẾ** (IOKit HID private) | như trên **chưa cấp** | marshaling PASS; chờ quyền+thiết bị |

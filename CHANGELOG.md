@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (app — host hook Bundle.main / UIApplication, API công khai, KHÔNG cần entitlement)
+- **app.bundle_id / version / build / name / open_url / can_open** — `iOS/AppInfo.swift`. Engine **67 → 73 API**. `open_url` chờ completion (ngắt được, ≤10s). KHÔNG chạy/kill app khác (API riêng tư iOS — ghi "không hỗ trợ"). Test marshaling (stub) PASS. **Hành vi thiết bị CHƯA test**.
+
 ### Thêm (dialog — host hook UIAlertController, API công khai, KHÔNG cần entitlement, ĐỒNG BỘ)
 - **dialog.alert / dialog.input / dialog.confirm** — `iOS/Dialog.swift` (hiện UIAlertController trên main, chặn engine off-main, chờ ngắt được bằng cờ dừng; không có view controller → trả nil/huỷ, không crash). Engine **64 → 67 API**. Hộp userdata `__gc` cho input tránh rò khi OOM. Test marshaling (stub) PASS. **UI thật CHƯA test** (chờ thiết bị).
 

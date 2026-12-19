@@ -137,6 +137,12 @@ int main(void){
         "assert(ea==nil and type(ee)=='string')\n"
         "local na,ne=dialog.alert('t','m',{'A',123})\n"         /* nhãn không-chuỗi → nil,err */
         "assert(na==nil and type(ne)=='string')\n"
+        /* app (stub) */
+        "assert(app.bundle_id()=='com.xtouchpr.XXTExplorer')\n"
+        "assert(app.name()=='XtouchPR' and app.version()=='1.0' and app.build()=='1')\n"
+        "assert(app.can_open('https://x.com')==true)\n"
+        "assert(app.can_open('weird://x')==false)\n"
+        "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

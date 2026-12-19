@@ -29,7 +29,8 @@
 | screen | chụp TOÀN màn hình app khác | no-sandbox + framebuffer |
 | device (đọc thông tin) | name/model/system_version/battery_state/idiom/battery_level/screen_scale/screen_size | ✅ source + **marshaling test Linux**; hành vi thiết bị chờ iPhone (API công khai, không cần quyền) |
 | device (điều khiển) | toggle wifi/bt/airplane, brightness, volume, lock… | TODO — nhiều quyền hệ thống |
-| app | run/close/open_url/mem_* | đặc quyền cao |
+| app (open_url + info) | open_url/can_open/bundle_id/version/build/name | ✅ source + **marshaling test Linux**; hành vi chờ thiết bị (API công khai) |
+| app (điều khiển) | run/close app khác, mem_* | TODO — riêng tư/đặc quyền cao trên iOS |
 
 ## Giai đoạn 3 — Tầng ứng dụng
 | Hạng mục | Trạng thái |

@@ -60,6 +60,13 @@ extern int  moc_host_http(const char *method, const char *url, const char *heade
 extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
 // *out: host malloc chuỗi UTF-8 (engine tự free) nếu người dùng bấm OK; trả 0 OK, 1 nếu huỷ/dừng/lỗi.
 extern int  moc_host_dialog_input(const char *title, const char *message, const char *def, char **out);
+// App (Bundle.main / UIApplication — API công khai). KHÔNG chạy/kill app khác (riêng tư trên iOS).
+// key: "bundle_id"/"version"/"build"/"name". Trả 0 nếu có, ghi NUL-terminated vào out.
+extern int  moc_host_app_str(const char *key, char *out, size_t cap);
+// Mở URL bằng UIApplication.open (đồng bộ chờ completion, ngắt được). Trả 0 nếu mở được, 1 nếu không/dừng.
+extern int  moc_host_app_open(const char *url);
+// Trả 0 nếu hệ thống có thể mở URL (canOpenURL), 1 nếu không.
+extern int  moc_host_app_can_open(const char *url);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -1069,6 +1076,27 @@ static int l_dialog_confirm(lua_State *L){
     return 1;
 }
 
+/* ---------- app (Bundle.main / UIApplication — API công khai) ---------- */
+static int app_str(lua_State *L, const char *key){
+    char out[512]; out[0]=0;
+    if(moc_host_app_str(key,out,sizeof out)){ lua_pushnil(L); return 1; }
+    lua_pushstring(L,out); return 1;
+}
+static int l_app_bundle_id(lua_State *L){ return app_str(L,"bundle_id"); }
+static int l_app_version(lua_State *L){ return app_str(L,"version"); }
+static int l_app_build(lua_State *L){ return app_str(L,"build"); }
+static int l_app_name(lua_State *L){ return app_str(L,"name"); }
+static int l_app_open_url(lua_State *L){
+    const char *url = luaL_checkstring(L,1);
+    lua_pushboolean(L, moc_host_app_open(url)==0);
+    return 1;
+}
+static int l_app_can_open(lua_State *L){
+    const char *url = luaL_checkstring(L,1);
+    lua_pushboolean(L, moc_host_app_can_open(url)==0);
+    return 1;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -1165,9 +1193,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"request",l_http_request},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
         {"confirm",l_dialog_confirm},{NULL,NULL}};
+    static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
+        {"build",l_app_build},{"name",l_app_name},{"open_url",l_app_open_url},
+        {"can_open",l_app_can_open},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
-    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns);
+    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

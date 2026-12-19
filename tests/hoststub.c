@@ -110,3 +110,21 @@ int moc_host_dialog_input(const char *title, const char *message, const char *de
     if(out) *out = strdup(def ? def : "");
     return 0;
 }
+
+/* app: giá trị cố định + mở URL mô phỏng (chỉ "http"/"https" coi như mở được). */
+int moc_host_app_str(const char *key, char *out, size_t cap){
+    const char *v = NULL;
+    if(!key || !out || cap < 2) return 1;
+    if(!strcmp(key,"bundle_id")) v="com.xtouchpr.XXTExplorer";
+    else if(!strcmp(key,"version")) v="1.0";
+    else if(!strcmp(key,"build")) v="1";
+    else if(!strcmp(key,"name")) v="XtouchPR";
+    if(!v) return 1;
+    snprintf(out, cap, "%s", v);
+    return 0;
+}
+int moc_host_app_can_open(const char *url){
+    if(!url) return 1;
+    return (!strncmp(url,"http://",7) || !strncmp(url,"https://",8)) ? 0 : 1;
+}
+int moc_host_app_open(const char *url){ return moc_host_app_can_open(url); }
