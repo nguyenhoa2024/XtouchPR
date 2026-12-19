@@ -57,6 +57,8 @@
 | utils.sha1(s) | chuỗi (nhị phân OK) | chuỗi hex 40 ký tự (RFC 3174) | — | MOC |
 | utils.sha256(s) | chuỗi (nhị phân OK) | chuỗi hex 64 ký tự (FIPS 180-4) | — | MOC |
 | utils.crc32(s) | chuỗi (nhị phân OK) | số nguyên CRC-32 (IEEE/zlib, poly 0xEDB88320) | — | MOC |
+| utils.gen_uuid() | — | chuỗi UUID v4 (RFC 4122, 36 ký tự) | — | ≈ gen_uuid |
+| utils.random_bytes(n) | n số nguyên 0..1MiB | chuỗi n byte ngẫu nhiên (CSPRNG host) hoặc `nil,err` | n<0 / >1MiB → nil,err | MOC |
 
 ## file  (C thuần POSIX — test được trên Linux; trên iOS bị sandbox giới hạn trong container app)
 > Tên gốc XXTouch có namespace `file` nhưng **chữ ký chưa đối chiếu** được (binary). Dưới đây là chữ ký do Moc định.

@@ -86,6 +86,8 @@ ok('device.battery_level', type(device.battery_level()) == 'number')
 ok('device.screen_size', (function() local w, h = device.screen_size(); return type(w) == 'number' and type(h) == 'number' and w > 0 and h > 0 end)())
 ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
 ok('string.contains', ('hello'):contains('ell'))
+ok('utils.gen_uuid', (function() local u = utils.gen_uuid(); return #u == 36 and u:sub(15, 15) == '4' end)())
+ok('utils.random_bytes', (function() local r = utils.random_bytes(8); return #r == 8 end)())
 
 -- http (kiểm kiểu API; đặt HTTP_LIVE_URL để thử gọi mạng thật)
 ok('http.get là hàm', type(http.get) == 'function' and type(http.post) == 'function' and type(http.request) == 'function')

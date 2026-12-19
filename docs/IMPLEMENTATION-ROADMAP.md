@@ -12,7 +12,7 @@
 |---|---|---|
 | sys | msleep, log, toast, tick, time, clock, rnd | ✅ DONE (test Linux). version/osversion/available_memory: TODO (host hook) |
 | json | encode, decode | ✅ DONE (test vector + unicode/surrogate, Linux) |
-| utils | base64/hex/url _encode+_decode, md5, sha1, sha256, crc32 | ✅ DONE (test vector chuẩn, Linux). gen_uuid: TODO |
+| utils | base64/hex/url _encode+_decode, md5, sha1, sha256, crc32 | ✅ DONE (test vector chuẩn, Linux). gen_uuid ✅ (host random), random_bytes ✅ (test Linux) |
 | string | trim/ltrim/rtrim, starts_with/ends_with/contains, split, replace, pad_left/right, lines | ✅ DONE (test Linux, UTF-8 đúng) |
 | file | read/write/append/exists/is_dir/size/remove/mkdir/list/copy/move/read_lines | ✅ DONE (test Linux, an toàn atomic/leak/TOCTOU) |
 | screen | color (trên khung đã chụp) | ✅ color DONE. height/scale_factor/logical/rotate_xy: TODO |

@@ -69,6 +69,8 @@ extern int  moc_host_app_str(const char *key, char *out, size_t cap);
 extern int  moc_host_app_open(const char *url);
 // Trả 0 nếu hệ thống có thể mở URL (canOpenURL), 1 nếu không.
 extern int  moc_host_app_can_open(const char *url);
+// Sinh n byte ngẫu nhiên an toàn vào buf (iOS: SecRandomCopyBytes/arc4random). LUÔN điền đủ.
+extern void moc_host_random(unsigned char *buf, size_t n);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -1242,6 +1244,34 @@ static int img_compare_core(lua_State *L, int ia, int ib, int itol){
 static int l_img_compare(lua_State *L){ return img_compare_core(L,1,2,3); }   /* method a:compare(b[,tol]) */
 static int l_image_compare(lua_State *L){ return img_compare_core(L,1,2,3); } /* image.compare(a,b[,tol]) */
 
+/* ---------- utils mở rộng: ngẫu nhiên an toàn ---------- */
+#define RANDOM_MAX_BYTES (1u<<20)   /* trần 1 MiB cho random_bytes */
+static int l_utils_random_bytes(lua_State *L){
+    lua_Integer n = luaL_checkinteger(L,1);
+    if(n < 0){ lua_pushnil(L); lua_pushstring(L,"utils.random_bytes: n phải >= 0"); return 2; }
+    if((size_t)n > RANDOM_MAX_BYTES){ lua_pushnil(L); lua_pushstring(L,"utils.random_bytes: vượt 1 MiB"); return 2; }
+    luaL_Buffer B;
+    char *p = luaL_buffinitsize(L,&B,(size_t)n);   /* vùng ghi do Lua quản lý (không rò) */
+    if(n > 0) moc_host_random((unsigned char*)p,(size_t)n);
+    luaL_pushresultsize(&B,(size_t)n);
+    return 1;
+}
+static int l_utils_gen_uuid(lua_State *L){   /* UUID v4 (RFC 4122) dạng chuỗi 36 ký tự */
+    unsigned char b[16];
+    moc_host_random(b,sizeof b);
+    b[6] = (unsigned char)((b[6] & 0x0f) | 0x40);   /* version 4 */
+    b[8] = (unsigned char)((b[8] & 0x3f) | 0x80);   /* variant 10x */
+    static const char *hex = "0123456789abcdef";
+    char out[37]; int o = 0;
+    for(int i=0;i<16;i++){
+        if(i==4||i==6||i==8||i==10) out[o++]='-';
+        out[o++]=hex[b[i]>>4]; out[o++]=hex[b[i]&0x0f];
+    }
+    out[o]=0;
+    lua_pushlstring(L,out,36);
+    return 1;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -1323,7 +1353,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},
-        {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},{NULL,NULL}};
+        {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},
+        {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
         {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},

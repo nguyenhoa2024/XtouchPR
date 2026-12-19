@@ -179,6 +179,13 @@ int main(void){
         "assert(select(1,m:crop(1,1,3,1))==nil)\n"               /* cw vượt biên phải */
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
+        /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
+        "assert(utils.gen_uuid()=='07264564-83a2-41e0-bf1e-3d5c7b9ab9d8')\n"
+        "assert(#utils.gen_uuid()==36)\n"
+        "local rb3=utils.random_bytes(4) assert(#rb3==4 and rb3:byte(1)==7 and rb3:byte(4)==100)\n"
+        "assert(utils.random_bytes(0)=='')\n"
+        "local rbn,rbe=utils.random_bytes(2000000) assert(rbn==nil and type(rbe)=='string')\n"
+        "local rbneg,rbne=utils.random_bytes(-1) assert(rbneg==nil and type(rbne)=='string')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

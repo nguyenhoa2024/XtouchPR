@@ -12,6 +12,23 @@ import Darwin
 import Glibc
 #endif
 
+// Sinh byte ngẫu nhiên an toàn. iOS/Darwin: arc4random_buf (CSPRNG). Khác: đọc /dev/urandom,
+// fallback arc4random_buf nếu có. LUÔN điền đủ buf (không trả lỗi — API yêu cầu luôn thành công).
+@_cdecl("moc_host_random")
+func moc_host_random(_ buf: UnsafeMutablePointer<UInt8>?, _ n: Int) {
+    guard let buf, n > 0 else { return }
+    #if canImport(Darwin)
+    arc4random_buf(buf, n)
+    #else
+    var filled = 0
+    if let f = fopen("/dev/urandom", "rb") {
+        filled = fread(buf, 1, n, f)
+        fclose(f)
+    }
+    while filled < n { buf[filled] = UInt8.random(in: 0...255); filled += 1 }  // dự phòng
+    #endif
+}
+
 #if os(iOS)
 private func appInfoString(_ key: String) -> String? {
     let info = Bundle.main.infoDictionary

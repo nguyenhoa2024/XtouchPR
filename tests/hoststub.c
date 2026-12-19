@@ -128,3 +128,8 @@ int moc_host_app_can_open(const char *url){
     return (!strncmp(url,"http://",7) || !strncmp(url,"https://",8)) ? 0 : 1;
 }
 int moc_host_app_open(const char *url){ return moc_host_app_can_open(url); }
+
+/* random: XÁC ĐỊNH để test tái lập (KHÔNG phải CSPRNG thật — chỉ kiểm marshaling/định dạng). */
+void moc_host_random(unsigned char *buf, size_t n){
+    for(size_t i=0;i<n;i++) buf[i] = (unsigned char)((i*31 + 7) & 0xff);
+}
