@@ -3,6 +3,7 @@ import Foundation
 import CoreGraphics
 import ImageIO
 import Darwin
+import UIKit
 
 // Premultiplied RGBA8888 can differ from straight RGB at partial alpha.
 private func rgbaContext(_ buffer: UnsafeMutableRawPointer, _ width: Int, _ height: Int) -> CGContext? {
@@ -73,7 +74,53 @@ func moc_host_encode_png(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?,
     outlen.pointee = length
     return 0
 }
+
+@_cdecl("moc_host_render_text")
+func moc_host_render_text(_ utf8: UnsafePointer<CChar>?, _ fontSize: Double, _ rgb: UInt32,
+                          _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                          _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    guard let utf8, let w, let h, let rgba, fontSize > 0, fontSize <= 1024 else { return 1 }
+    let text = String(cString: utf8) as NSString
+
+    func render() -> Int32 {
+        let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
+                            green: CGFloat((rgb >> 8) & 255) / 255,
+                            blue: CGFloat(rgb & 255) / 255, alpha: 1)
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: UIFont.systemFont(ofSize: CGFloat(fontSize)),
+            .foregroundColor: color
+        ]
+        let size = text.length == 0 ? CGSize.zero : text.size(withAttributes: attributes)
+        guard (0...4096).contains(size.width), (0...4096).contains(size.height) else { return 1 }
+        let width = max(1, Int(ceil(size.width)))
+        let height = max(1, Int(ceil(size.height)))
+        guard let count = rgbaSize(width, height), let buffer = malloc(count) else { return 1 }
+        memset(buffer, 0, count)
+        guard let context = rgbaContext(buffer, width, height) else {
+            free(buffer)
+            return 1
+        }
+
+        context.translateBy(x: 0, y: CGFloat(height))
+        context.scaleBy(x: 1, y: -1)
+        UIGraphicsPushContext(context)
+        text.draw(at: .zero, withAttributes: attributes)
+        UIGraphicsPopContext()
+
+        w.pointee = Int32(width)
+        h.pointee = Int32(height)
+        rgba.pointee = buffer.assumingMemoryBound(to: UInt8.self)
+        return 0
+    }
+
+    return Thread.isMainThread ? render() : DispatchQueue.main.sync(execute: render)
+}
 #else
+@_cdecl("moc_host_render_text")
+func moc_host_render_text(_ utf8: UnsafePointer<CChar>?, _ fontSize: Double, _ rgb: UInt32,
+                          _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                          _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 { 1 }
+
 @_cdecl("moc_host_decode_data")
 func moc_host_decode_data(_ data: UnsafePointer<UInt8>?, _ len: Int, _ maxBytes: Int,
                           _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
