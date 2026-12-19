@@ -20,7 +20,9 @@
 
 ## Lưu ý ký & phân phối
 - Bản TrollStore/`.tipa` (ldid ad-hoc + `Entitlements.plist`): HID (mục 1) hoạt động.
-- Bản App Store/Apple-dev (`package.sh`): HID bị strip → touch/key degrade; các mục công khai vẫn chạy.
+- Bản App Store/Apple-dev (`package.sh`): các mục công khai vẫn chạy.
+  - ⚠️ **D6 phát hiện**: `package.sh` hiện KHÔNG strip hai key HID riêng tư cho đường Apple-signed → ký Apple sẽ bị từ chối nếu entitlement vẫn còn. **Chủ dự án** cần cấu hình ký phù hợp (strip HID hoặc dùng profile hỗ trợ) — Claude không sửa `Entitlements.plist`/ký.
+  - Widget cần `MocWidget.entitlements` + cấu hình ký riêng; bật App Group (mục 5) cho CẢ app và widget kèm provisioning profile.
 - Signing, Provisioning Profile, License Server: **chủ dự án phụ trách** (Claude không đụng).
 
 ## Chưa xác minh được trên Linux

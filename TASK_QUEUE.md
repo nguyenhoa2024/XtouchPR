@@ -38,7 +38,7 @@
 - ✅ D3 Tương thích iOS 15 (deployment 16→15, iOS/Compat.swift, 11 call-site + fix MocWidget) — merge f1c0034, d6211fd [Codex+Claude]
 - ✅ D4 Rà soát UI/UX (11 tệp: a11y/tách vùng chạm/empty-state/UTF-8 diff) merge 9c81315 [Codex]
 - ✅ D5 Rà soát Scheduler/Widget (14 lỗi) merge 3eed2ed [Codex]
-- ⬜ D6 Build configuration (đã đổi PRODUCT_NAME; rà soát còn lại)
+- ✅ D6 Build config (NSCameraUsageDescription, AppIcon name, fix bundle-id widget trong package.sh) merge + docs/BUILD-CONFIG-REVIEW.md [Codex]; i18n InfoPlist 05e5dc4 [Claude]
 
 ## E. Kiểm thử & tối ưu
 - 🔄 E1 Regression sau mỗi module (đang duy trì: ALL PASS)
