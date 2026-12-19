@@ -1,0 +1,66 @@
+/* Kiểm tra namespace dữ liệu thuần (json/utils/sys mở rộng) trong AutoBridge.c.
+   Không cần host hook ảnh/HID — chỉ sys.log. Chạy từ gốc repo qua tests/run-automation.sh. */
+#include <stdio.h>
+#include <string.h>
+#include "Bridge.h"
+
+static char rec[8192];
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){ strncat(rec,m,sizeof(rec)-strlen(rec)-1); strncat(rec,"\n",sizeof(rec)-strlen(rec)-1); }
+void moc_host_toast(const char*m){(void)m;}
+int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int  moc_host_should_stop(void){return 0;}
+int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+
+int main(void){
+    char out[1024];
+    const char *script =
+        /* base64 vector RFC 4648 */
+        "assert(utils.base64_encode('Man')=='TWFu')\n"
+        "assert(utils.base64_encode('Ma')=='TWE=')\n"
+        "assert(utils.base64_encode('M')=='TQ==')\n"
+        "assert(utils.base64_decode('TWFu')=='Man')\n"
+        /* base64 nhị phân roundtrip (có \\0 và byte cao) */
+        "local bin='A'..string.char(0)..'B\\255z'\n"
+        "assert(utils.base64_decode(utils.base64_encode(bin))==bin)\n"
+        /* json encode nguyên thuỷ */
+        "assert(json.encode(true)=='true')\n"
+        "assert(json.encode(nil)=='null')\n"
+        "assert(json.encode(42)=='42')\n"
+        "assert(json.encode('a\"b\\n')=='\"a\\\\\"b\\\\n\"')\n"
+        "assert(json.encode({1,2,3})=='[1,2,3]')\n"
+        "assert(json.encode({})=='[]')\n"
+        /* json decode + unicode escape -> UTF-8 */
+        "local t=json.decode('{\"a\":1,\"b\":[true,false,null],\"c\":\"x\\\\u00e9\"}')\n"
+        "assert(t.a==1 and t.b[1]==true and t.b[2]==false and t.b[3]==nil)\n"
+        "assert(t.c=='x\\xc3\\xa9')\n"
+        /* json decode cặp surrogate -> U+1F600 (😀) = F0 9F 98 80 */
+        "local e=json.decode('\"\\\\ud83d\\\\ude00\"')\n"
+        "assert(e=='\\xf0\\x9f\\x98\\x80')\n"
+        /* decode lỗi -> nil,err */
+        "local v,er=json.decode('{bad}')\n"
+        "assert(v==nil and type(er)=='string')\n"
+        "local v2=json.decode('[1,2')\n"
+        "assert(v2==nil)\n"
+        /* lồng quá sâu bị từ chối (không tràn stack C) */
+        "assert(json.decode(string.rep('[',300)..string.rep(']',300))==nil)\n"
+        /* roundtrip bảng hỗn hợp */
+        "local back=json.decode(json.encode({name='moc',nums={10,20,30},flag=true}))\n"
+        "assert(back.name=='moc' and back.nums[2]==20 and back.flag==true)\n"
+        /* sys.rnd biên */
+        "for i=1,1000 do local r=sys.rnd(1,6) assert(r>=1 and r<=6) end\n"
+        "local onlyn=sys.rnd(10) assert(onlyn>=1 and onlyn<=10)\n"
+        "local f=sys.rnd() assert(f>=0 and f<1)\n"
+        /* sys.time / clock */
+        "assert(sys.time()>1700000000)\n"
+        "assert(type(sys.clock())=='number')\n"
+        "sys.log('DATA OK')\n";
+    int rc = moc_auto_run(script, out, sizeof out);
+    printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
+    int ok = (rc == 0) && strstr(rec, "DATA OK");
+    printf(ok ? "DATAAPI OK\n" : "DATAAPI FAIL\n");
+    return ok ? 0 : 1;
+}

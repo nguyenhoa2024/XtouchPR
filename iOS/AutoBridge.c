@@ -185,6 +185,266 @@ static int l_sys_tick(lua_State *L){           /* mốc thời gian đơn điệ
     lua_pushinteger(L, (lua_Integer)ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
     return 1;
 }
+/* sys.time() -> giây Unix (số nguyên). sys.clock() -> giây đơn điệu (số thực). */
+static int l_sys_time(lua_State *L){ lua_pushinteger(L,(lua_Integer)time(NULL)); return 1; }
+static int l_sys_clock(lua_State *L){
+    struct timespec ts;
+#if defined(CLOCK_MONOTONIC)
+    clock_gettime(CLOCK_MONOTONIC,&ts);
+#else
+    clock_gettime(CLOCK_REALTIME,&ts);
+#endif
+    lua_pushnumber(L,(double)ts.tv_sec + (double)ts.tv_nsec/1e9); return 1;
+}
+/* RNG xorshift64, seed theo thời gian lần đầu dùng (không có math lib trong engine này).
+   sys.rnd()        -> số thực [0,1)
+   sys.rnd(n)       -> số nguyên 1..n
+   sys.rnd(a,b)     -> số nguyên a..b (a,b bất kỳ thứ tự) */
+static unsigned long long g_rng = 0;
+static unsigned long long rng_next(void){
+    if(!g_rng){ g_rng = ((unsigned long long)time(NULL) << 16) ^ 0x9E3779B97F4A7C15ULL; if(!g_rng) g_rng = 88172645463325252ULL; }
+    unsigned long long x = g_rng; x ^= x << 13; x ^= x >> 7; x ^= x << 17; g_rng = x; return x;
+}
+static int l_sys_rnd(lua_State *L){
+    int top = lua_gettop(L);
+    if(top == 0){ lua_pushnumber(L, (double)(rng_next() >> 11) / 9007199254740992.0); return 1; }
+    lua_Integer a, b;
+    if(top == 1){ a = 1; b = luaL_checkinteger(L,1); }
+    else { a = luaL_checkinteger(L,1); b = luaL_checkinteger(L,2); }
+    if(b < a){ lua_Integer t = a; a = b; b = t; }
+    unsigned long long range = (unsigned long long)(b - a) + 1ULL;
+    lua_pushinteger(L, a + (lua_Integer)(rng_next() % range)); return 1;
+}
+
+/* ---------- bộ đệm C tự quản (độc lập ngăn xếp Lua; trần 64 MiB cho kết quả) ---------- */
+typedef struct { char *data; size_t len, cap; int oom; } CBuf;
+static void cbuf_init(CBuf *b){ b->data=NULL; b->len=0; b->cap=0; b->oom=0; }
+static void cbuf_free(CBuf *b){ free(b->data); b->data=NULL; b->len=b->cap=0; }
+static int  cbuf_reserve(CBuf *b, size_t extra){
+    if(b->oom) return 0;
+    if(b->len + extra <= b->cap) return 1;
+    size_t ncap = b->cap ? b->cap : 256;
+    while(ncap < b->len + extra){ if(ncap > ((size_t)1<<60)){ b->oom=1; return 0; } ncap *= 2; }
+    if(ncap > (size_t)64*1024*1024){ b->oom=1; return 0; }
+    char *nd = realloc(b->data, ncap);
+    if(!nd){ b->oom=1; return 0; }
+    b->data = nd; b->cap = ncap; return 1;
+}
+static void cbuf_putc(CBuf *b, char c){ if(cbuf_reserve(b,1)) b->data[b->len++] = c; }
+static void cbuf_put (CBuf *b, const char *s, size_t n){ if(n && cbuf_reserve(b,n)){ memcpy(b->data + b->len, s, n); b->len += n; } }
+static void cbuf_puts(CBuf *b, const char *s){ cbuf_put(b, s, strlen(s)); }
+
+/* ---------- utils: base64 (RFC 4648) ---------- */
+static const char B64E[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+static int b64v(int c){
+    if(c>='A'&&c<='Z') return c-'A';
+    if(c>='a'&&c<='z') return c-'a'+26;
+    if(c>='0'&&c<='9') return c-'0'+52;
+    if(c=='+') return 62;
+    if(c=='/') return 63;
+    return -1;
+}
+static int l_utils_b64enc(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    CBuf b; cbuf_init(&b); size_t i=0;
+    while(i+3<=n){ unsigned v=(s[i]<<16)|(s[i+1]<<8)|s[i+2];
+        cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,B64E[(v>>6)&63]); cbuf_putc(&b,B64E[v&63]); i+=3; }
+    if(n-i==1){ unsigned v=s[i]<<16; cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,'='); cbuf_putc(&b,'='); }
+    else if(n-i==2){ unsigned v=(s[i]<<16)|(s[i+1]<<8); cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,B64E[(v>>6)&63]); cbuf_putc(&b,'='); }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_encode: hết bộ nhớ/quá lớn"); }
+    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+}
+static int l_utils_b64dec(lua_State *L){
+    size_t n; const char *s=luaL_checklstring(L,1,&n);
+    CBuf b; cbuf_init(&b); int acc=0, bits=0;
+    for(size_t i=0;i<n;i++){ int v=b64v((unsigned char)s[i]); if(v<0) continue; /* bỏ qua ký tự không thuộc bảng (kể cả '=', xuống dòng) */
+        acc=(acc<<6)|v; bits+=6; if(bits>=8){ bits-=8; cbuf_putc(&b,(char)((acc>>bits)&0xFF)); } }
+    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_decode: hết bộ nhớ/quá lớn"); }
+    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+}
+
+/* ---------- json ---------- */
+#define MOC_JSON_MAXDEPTH 200
+static void json_quote(CBuf *b, const char *s, size_t n){
+    cbuf_putc(b,'"');
+    for(size_t i=0;i<n;i++){ unsigned char c=(unsigned char)s[i];
+        switch(c){
+            case '"':  cbuf_puts(b,"\\\""); break;
+            case '\\': cbuf_puts(b,"\\\\"); break;
+            case '\b': cbuf_puts(b,"\\b"); break;
+            case '\f': cbuf_puts(b,"\\f"); break;
+            case '\n': cbuf_puts(b,"\\n"); break;
+            case '\r': cbuf_puts(b,"\\r"); break;
+            case '\t': cbuf_puts(b,"\\t"); break;
+            default: if(c < 0x20){ char t[8]; snprintf(t,sizeof t,"\\u%04x",c); cbuf_puts(b,t); } else cbuf_putc(b,(char)c);
+        }
+    }
+    cbuf_putc(b,'"');
+}
+/* mảng nếu mọi khoá là số nguyên 1..n liên tục (không lỗ hổng) */
+static int json_is_array(lua_State *L, int idx, lua_Integer *outlen){
+    lua_Integer n=0, count=0;
+    lua_pushnil(L);
+    while(lua_next(L,idx)){
+        count++;
+        if(lua_type(L,-2)==LUA_TNUMBER && lua_isinteger(L,-2)){
+            lua_Integer k=lua_tointeger(L,-2);
+            if(k<1){ lua_pop(L,2); return 0; }
+            if(k>n) n=k;
+        } else { lua_pop(L,2); return 0; }
+        lua_pop(L,1);
+    }
+    if(count!=n) return 0;
+    *outlen=n; return 1;
+}
+static int json_enc(lua_State *L, int idx, CBuf *b, int depth){
+    if(depth > MOC_JSON_MAXDEPTH) return 0;
+    idx = lua_absindex(L,idx);
+    switch(lua_type(L,idx)){
+        case LUA_TNIL: cbuf_puts(b,"null"); return 1;
+        case LUA_TBOOLEAN: cbuf_puts(b, lua_toboolean(L,idx)?"true":"false"); return 1;
+        case LUA_TNUMBER: {
+            char t[48];
+            if(lua_isinteger(L,idx)) snprintf(t,sizeof t,"%lld",(long long)lua_tointeger(L,idx));
+            else { double d=lua_tonumber(L,idx); if(d!=d || d>1.7976931348623157e308 || d< -1.7976931348623157e308) return 0; snprintf(t,sizeof t,"%.14g",d); }
+            cbuf_puts(b,t); return 1;
+        }
+        case LUA_TSTRING: { size_t n; const char *s=lua_tolstring(L,idx,&n); json_quote(b,s,n); return 1; }
+        case LUA_TTABLE: {
+            if(!lua_checkstack(L,4)) return 0;
+            lua_Integer alen=0;
+            if(json_is_array(L,idx,&alen)){
+                cbuf_putc(b,'[');
+                for(lua_Integer i=1;i<=alen;i++){
+                    if(i>1) cbuf_putc(b,',');
+                    lua_geti(L,idx,i);
+                    if(!json_enc(L,-1,b,depth+1)){ lua_pop(L,1); return 0; }
+                    lua_pop(L,1);
+                }
+                cbuf_putc(b,']');
+            } else {
+                cbuf_putc(b,'{'); int first=1;
+                lua_pushnil(L);
+                while(lua_next(L,idx)){
+                    int kt=lua_type(L,-2);
+                    if(kt!=LUA_TSTRING && kt!=LUA_TNUMBER){ lua_pop(L,1); continue; } /* bỏ khoá bool/table */
+                    if(!first) cbuf_putc(b,',');
+                    first=0;
+                    if(kt==LUA_TSTRING){ size_t kn; const char *ks=lua_tolstring(L,-2,&kn); json_quote(b,ks,kn); }
+                    else { lua_pushvalue(L,-2); size_t kn; const char *ks=lua_tolstring(L,-1,&kn); json_quote(b,ks,kn); lua_pop(L,1); } /* copy khoá số rồi mới tolstring (tránh hỏng khoá của lua_next) */
+                    cbuf_putc(b,':');
+                    if(!json_enc(L,-1,b,depth+1)){ lua_pop(L,2); return 0; }
+                    lua_pop(L,1);
+                }
+                cbuf_putc(b,'}');
+            }
+            return 1;
+        }
+        default: return 0; /* function/userdata/thread */
+    }
+}
+static int l_json_encode(lua_State *L){
+    luaL_checkany(L,1);
+    CBuf b; cbuf_init(&b);
+    int ok = json_enc(L,1,&b,0);
+    if(!ok || b.oom){ cbuf_free(&b); return luaL_error(L,"json.encode: không mã hoá được (kiểu lạ/quá sâu/NaN/quá lớn)"); }
+    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+}
+typedef struct { const char *p, *end; int depth; } JsonR;
+static int jhex(int c){ if(c>='0'&&c<='9')return c-'0'; if(c>='a'&&c<='f')return c-'a'+10; if(c>='A'&&c<='F')return c-'A'+10; return -1; }
+static int jutf8(unsigned cp, char *o){
+    if(cp<0x80){ o[0]=(char)cp; return 1; }
+    if(cp<0x800){ o[0]=(char)(0xC0|(cp>>6)); o[1]=(char)(0x80|(cp&0x3F)); return 2; }
+    if(cp<0x10000){ o[0]=(char)(0xE0|(cp>>12)); o[1]=(char)(0x80|((cp>>6)&0x3F)); o[2]=(char)(0x80|(cp&0x3F)); return 3; }
+    o[0]=(char)(0xF0|(cp>>18)); o[1]=(char)(0x80|((cp>>12)&0x3F)); o[2]=(char)(0x80|((cp>>6)&0x3F)); o[3]=(char)(0x80|(cp&0x3F)); return 4;
+}
+static void json_skip_ws(JsonR *r){ while(r->p<r->end){ char c=*r->p; if(c==' '||c=='\t'||c=='\n'||c=='\r') r->p++; else break; } }
+static int json_parse_val(lua_State *L, JsonR *r);
+static int json_parse_string(lua_State *L, JsonR *r){ /* *r->p == '"' */
+    r->p++; CBuf b; cbuf_init(&b);
+    while(r->p<r->end){ unsigned char c=(unsigned char)*r->p++;
+        if(c=='"'){ if(b.oom){ cbuf_free(&b); return 0; } lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1; }
+        if(c=='\\'){
+            if(r->p>=r->end){ cbuf_free(&b); return 0; }
+            char e=*r->p++;
+            switch(e){
+                case '"': cbuf_putc(&b,'"'); break;  case '\\': cbuf_putc(&b,'\\'); break; case '/': cbuf_putc(&b,'/'); break;
+                case 'b': cbuf_putc(&b,'\b'); break; case 'f': cbuf_putc(&b,'\f'); break;  case 'n': cbuf_putc(&b,'\n'); break;
+                case 'r': cbuf_putc(&b,'\r'); break; case 't': cbuf_putc(&b,'\t'); break;
+                case 'u': {
+                    if(r->end - r->p < 4){ cbuf_free(&b); return 0; }
+                    unsigned cp=0; for(int i=0;i<4;i++){ int h=jhex((unsigned char)r->p[i]); if(h<0){ cbuf_free(&b); return 0; } cp=(cp<<4)|h; }
+                    r->p+=4;
+                    if(cp>=0xD800 && cp<=0xDBFF && r->end-r->p>=6 && r->p[0]=='\\' && r->p[1]=='u'){
+                        unsigned lo=0; int ok=1; for(int i=0;i<4;i++){ int h=jhex((unsigned char)r->p[2+i]); if(h<0){ ok=0; break; } lo=(lo<<4)|h; }
+                        if(ok && lo>=0xDC00 && lo<=0xDFFF){ r->p+=6; cp=0x10000 + ((cp-0xD800)<<10) + (lo-0xDC00); }
+                    }
+                    char u[4]; int ul=jutf8(cp,u); cbuf_put(&b,u,(size_t)ul); break;
+                }
+                default: cbuf_free(&b); return 0;
+            }
+        } else if(c < 0x20){ cbuf_free(&b); return 0; } /* ký tự điều khiển chưa escape */
+        else cbuf_putc(&b,(char)c);
+    }
+    cbuf_free(&b); return 0; /* chuỗi chưa đóng */
+}
+static int json_parse_val(lua_State *L, JsonR *r){
+    if(r->depth > MOC_JSON_MAXDEPTH) return 0;
+    json_skip_ws(r);
+    if(r->p>=r->end) return 0;
+    char c=*r->p;
+    if(c=='"') return json_parse_string(L,r);
+    if(c=='{' || c=='['){
+        if(!lua_checkstack(L,6)) return 0;
+        int isobj=(c=='{'); r->p++; r->depth++;
+        lua_newtable(L);
+        json_skip_ws(r);
+        if(r->p<r->end && *r->p==(isobj?'}':']')){ r->p++; r->depth--; return 1; }
+        lua_Integer ai=1;
+        for(;;){
+            json_skip_ws(r);
+            if(isobj){
+                if(r->p>=r->end || *r->p!='"'){ lua_pop(L,1); return 0; }
+                if(!json_parse_string(L,r)){ lua_pop(L,1); return 0; } /* khoá */
+                json_skip_ws(r);
+                if(r->p>=r->end || *r->p!=':'){ lua_pop(L,2); return 0; }
+                r->p++;
+                if(!json_parse_val(L,r)){ lua_pop(L,2); return 0; }  /* giá trị */
+                lua_settable(L,-3);
+            } else {
+                if(!json_parse_val(L,r)){ lua_pop(L,1); return 0; }
+                lua_seti(L,-2,ai++);
+            }
+            json_skip_ws(r);
+            if(r->p>=r->end){ lua_pop(L,1); return 0; }
+            char d=*r->p++;
+            if(d==',') continue;
+            if(d==(isobj?'}':']')){ r->depth--; return 1; }
+            lua_pop(L,1); return 0;
+        }
+    }
+    if(c=='t'){ if(r->end-r->p>=4 && strncmp(r->p,"true",4)==0){ r->p+=4; lua_pushboolean(L,1); return 1; } return 0; }
+    if(c=='f'){ if(r->end-r->p>=5 && strncmp(r->p,"false",5)==0){ r->p+=5; lua_pushboolean(L,0); return 1; } return 0; }
+    if(c=='n'){ if(r->end-r->p>=4 && strncmp(r->p,"null",4)==0){ r->p+=4; lua_pushnil(L); return 1; } return 0; }
+    if(c!='-' && !(c>='0'&&c<='9')) return 0; /* chặn inf/nan/+/ký tự lạ */
+    { char *endp=NULL; double dv=strtod(r->p,&endp);
+      if(endp==r->p) return 0;
+      for(const char *q=r->p;q<endp;q++) if(*q=='x'||*q=='X'){ return 0; } /* chặn hex float 0x.. */
+      int isint=1; for(const char *q=r->p;q<endp;q++){ if(*q=='.'||*q=='e'||*q=='E'){ isint=0; break; } }
+      r->p=endp;
+      if(isint && dv>=-9.2233720368547758e18 && dv<=9.2233720368547758e18) lua_pushinteger(L,(lua_Integer)dv);
+      else lua_pushnumber(L,dv);
+      return 1;
+    }
+}
+static int l_json_decode(lua_State *L){
+    size_t n; const char *s=luaL_checklstring(L,1,&n);
+    JsonR r = { s, s+n, 0 };
+    if(!json_parse_val(L,&r)){ lua_pushnil(L); lua_pushstring(L,"json.decode: JSON không hợp lệ"); return 2; }
+    json_skip_ws(&r);
+    if(r.p != r.end){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"json.decode: dư ký tự sau JSON"); return 2; }
+    return 1;
+}
 
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
@@ -227,8 +487,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
-    static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{NULL,NULL}};
+    static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
+        {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},{NULL,NULL}};
+    static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
+    static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
+    reg(L,"json",jsonfns); reg(L,"utils",utilsfns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

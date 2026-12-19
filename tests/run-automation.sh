@@ -52,6 +52,11 @@ cc -std=c11 -O1 -I Lua -I iOS "$dir/mem.c" iOS/AutoBridge.c "${LUA[@]}" -lm -o "
 timeout 20 "$dir/mem" >/dev/null
 echo "PASS: trần RAM từ chối phình bộ nhớ, không crash"
 
+# 3b) Namespace dữ liệu thuần: json (encode/decode, unicode, lỗi, lồng sâu), base64, sys.rnd/time/clock.
+cc -std=c11 -O1 -I Lua -I iOS tests/dataapi.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/dataapi"
+"$dir/dataapi" | tail -1 | grep -q "DATAAPI OK"
+echo "PASS: json encode/decode + base64 + sys.rnd/time/clock"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

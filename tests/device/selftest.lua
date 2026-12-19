@@ -19,6 +19,25 @@ ok('ocr', type(screen.ocr()) == 'string')
 -- Sys
 local t0 = sys.tick(); sys.msleep(120); local dt = sys.tick() - t0
 ok('tick/msleep', dt >= 100 and dt < 2000)
+ok('sys.time', sys.time() > 1700000000)
+ok('sys.clock', type(sys.clock()) == 'number')
+local allin = true
+for _ = 1, 200 do local v = sys.rnd(1, 6); if v < 1 or v > 6 then allin = false end end
+ok('sys.rnd', allin)
+
+-- JSON
+local jt = json.decode('{"a":1,"b":[true,null,"x"]}')
+ok('json.decode', jt ~= nil and jt.a == 1 and jt.b[1] == true)
+ok('json.encode', json.encode({ 1, 2, 3 }) == '[1,2,3]')
+local jr = json.decode(json.encode({ n = 'moc', xs = { 10, 20 } }))
+ok('json.roundtrip', jr ~= nil and jr.n == 'moc' and jr.xs[2] == 20)
+local jbad = json.decode('{bad}')
+ok('json.decode(lỗi)->nil', jbad == nil)
+
+-- Utils (base64)
+ok('base64_encode', utils.base64_encode('Man') == 'TWFu')
+local bin = 'A' .. string.char(0) .. 'B'
+ok('base64_roundtrip', utils.base64_decode(utils.base64_encode(bin)) == bin)
 
 -- Touch/Key (gửi lệnh; cần quyền HID để có hiệu lực thực tế)
 touch.tap(w // 2, h // 2)
