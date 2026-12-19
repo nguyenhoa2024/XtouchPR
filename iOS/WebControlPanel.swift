@@ -7,6 +7,7 @@ struct WebControlPanel: View {
     @ObservedObject private var server = WebControlServer.shared
     #endif
     @AppStorage("webPort") private var webPort = 46980
+    @State private var tlsPassword = ""
     @State private var adminPw = ""
     @State private var viewerPw = ""
     @State private var hasAdmin = false
@@ -16,7 +17,7 @@ struct WebControlPanel: View {
     var body: some View {
         List {
             Section {
-                Text(tr("Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Truyền tải HTTP thường — chỉ dùng trên mạng tin cậy, không mở ra Internet."))
+                Text(tr("Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Chỉ dùng trên mạng tin cậy, không mở ra Internet."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -35,7 +36,7 @@ struct WebControlPanel: View {
                     .font(.footnote)
                 Label(tr("Token phiên hết hạn sau 2 giờ; khoá đăng nhập sau 5 lần sai."), systemImage: "timer")
                     .font(.footnote)
-                Label(tr("TLS/HTTPS cần chứng chỉ do chủ dự án cấp — hiện dùng HTTP trong LAN."), systemImage: "info.circle")
+                Label(tr("HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt."), systemImage: "info.circle")
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -83,17 +84,34 @@ struct WebControlPanel: View {
 
     private var serverSection: some View {
         Section(tr("Máy chủ")) {
+            Toggle("HTTPS (TLS)", isOn: Binding(get: { server.useTLS }, set: {
+                server.setUseTLS($0)
+                tlsPassword = ""
+            }))
+            .disabled(server.running || server.starting)
+            if server.useTLS && !server.running && !server.starting {
+                Text(tr("Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS."))
+                    .font(.footnote)
+                SecureField(tr("Mật khẩu webcontrol.p12"), text: $tlsPassword)
+                    .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+            }
             Stepper("\(tr("Cổng")): \(webPort)", value: $webPort, in: 1024...65535)
-                .disabled(server.running)
-            if server.running {
-                Label(tr("Đang chạy"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                .disabled(server.running || server.starting)
+            if server.starting {
+                ProgressView(tr("Đang khởi động…"))
+                Button(tr("Huỷ")) { server.stop() }
+            } else if server.running {
+                Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 if let url = accessURL {
                     valueRow(tr("Địa chỉ"), value: url)
                 }
                 valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.stop() }
             } else {
-                Button(tr("Bật máy chủ")) { server.start(port: UInt16(webPort)) }
+                Button(tr("Bật máy chủ")) {
+                    server.start(port: UInt16(webPort), tlsPassword: tlsPassword)
+                    tlsPassword = ""
+                }
                     .disabled(!hasAdmin)
                 if !hasAdmin {
                     Text(tr("Đặt mật khẩu admin trước khi bật.")).font(.footnote).foregroundStyle(.secondary)
@@ -104,7 +122,8 @@ struct WebControlPanel: View {
 
     private var accessURL: String? {
         guard let ip = WebControlPanel.wifiIPv4() else { return nil }
-        return "http://\(ip):\(server.port)/"
+        let scheme = server.useTLS ? "https" : "http"
+        return "\(scheme)://\(ip):\(server.port)/"
     }
 
     private func setPassword(_ pw: String, role: WebRole) {

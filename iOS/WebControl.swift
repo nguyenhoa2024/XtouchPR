@@ -18,9 +18,10 @@ import CommonCrypto
 //  - Chống dò mật khẩu: khoá đăng nhập sau 5 lần sai trong 60 giây.
 //  - KHÔNG keep-alive (đóng sau mỗi phản hồi) để parser đơn giản, chống tràn (trần header 16KB, body 256KB).
 //
-// GIỚI HẠN TRUNG THỰC (chưa phải "an toàn" mức TLS):
-//  - Truyền tải là HTTP THƯỜNG (không mã hoá) — CHỈ dùng trong LAN tin cậy, KHÔNG mở ra Internet.
-//  - TLS/HTTPS cần chứng chỉ do chủ dự án cấp (sec_identity) — ghi nợ trong docs/PERMISSIONS.md.
+// GIỚI HẠN:
+//  - Mặc định HTTP không mã hoá. Chỉ dùng trong LAN tin cậy, không mở ra Internet.
+//  - HTTPS dùng danh tính do chủ dự án cấp (docs/WEBCONTROL-TLS.md), chưa thử trên thiết bị.
+//    Nếu không nạp được danh tính thì dừng, không tự chuyển sang HTTP.
 //  - Chạy nền: iOS treo socket khi app vào nền; server chỉ phục vụ khi app đang mở.
 //  - Source-complete, parse-only trên Linux — CHỜ kiểm thử thiết bị thật.
 
@@ -32,6 +33,8 @@ final class WebControlServer: ObservableObject {
     static let shared = WebControlServer()
 
     @Published private(set) var running = false
+    @Published private(set) var starting = false
+    @Published private(set) var useTLS = UserDefaults.standard.bool(forKey: "webUseTLS")
     @Published private(set) var port: UInt16 = 46980
     @Published private(set) var lastError: String?
     @Published private(set) var activeSessions = 0
@@ -62,7 +65,14 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Vòng đời
 
-    func start(port: UInt16) {
+    func setUseTLS(_ enabled: Bool) {
+        guard !running, !starting, listener == nil else { return }
+        useTLS = enabled
+        UserDefaults.standard.set(enabled, forKey: "webUseTLS")
+        lastError = nil
+    }
+
+    func start(port: UInt16, tlsPassword: String = "") {
         stop()
         guard WebAuth.hasPassword(role: .admin) else {
             lastError = tr("Hãy đặt mật khẩu admin trước khi bật.")
@@ -71,23 +81,53 @@ final class WebControlServer: ObservableObject {
         guard let nwPort = NWEndpoint.Port(rawValue: port) else {
             lastError = tr("Cổng không hợp lệ."); return
         }
-        let params = NWParameters.tcp
-        params.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: params, on: nwPort) else {
-            lastError = tr("Không mở được cổng (có thể đang bận)."); return
-        }
         self.port = port
         lock.lock(); epoch += 1; let gen = epoch; lock.unlock()
+        lastError = nil
+        starting = true
+        guard useTLS else {
+            listen(on: nwPort, params: .tcp, gen: gen)
+            return
+        }
+        queue.async { [weak self] in
+            guard let self, self.isCurrent(gen) else { return }
+            do {
+                let identity = try WebTLS.localIdentity(password: tlsPassword)
+                let opts = NWProtocolTLS.Options()
+                sec_protocol_options_set_local_identity(opts.securityProtocolOptions, identity)
+                let params = NWParameters(tls: opts, tcp: NWProtocolTCP.Options())
+                DispatchQueue.main.async {
+                    guard self.isCurrent(gen) else { return }
+                    self.listen(on: nwPort, params: params, gen: gen)
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    guard self.isCurrent(gen) else { return }
+                    self.starting = false
+                    self.lastError = error.localizedDescription
+                }
+            }
+        }
+    }
+
+    private func listen(on nwPort: NWEndpoint.Port, params: NWParameters, gen: Int) {
+        params.allowLocalEndpointReuse = true
+        guard let l = try? NWListener(using: params, on: nwPort) else {
+            starting = false
+            lastError = tr("Không mở được cổng (có thể đang bận)."); return
+        }
         l.stateUpdateHandler = { [weak self] state in
             guard let self, self.isCurrent(gen) else { return }   // bỏ qua callback của listener cũ (P2a)
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { return }
                 switch state {
                 case .ready:
+                    self.starting = false
                     self.running = true; self.lastError = nil; self.publishStatus()
                 case .failed(let err):
                     self.lastError = err.localizedDescription; self.stop()
                 case .cancelled:
+                    self.starting = false
                     self.running = false; self.publishStatus()
                 default: break
                 }
@@ -100,6 +140,7 @@ final class WebControlServer: ObservableObject {
     }
 
     func stop() {
+        starting = false
         // Tăng epoch để vô hiệu mọi callback đang chờ; huỷ listener VÀ mọi kết nối đã nhận (P1).
         lock.lock()
         epoch += 1
