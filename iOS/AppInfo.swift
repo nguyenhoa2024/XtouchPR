@@ -38,6 +38,13 @@ private func appInfoString(_ key: String) -> String? {
     case "build":     return info?["CFBundleVersion"] as? String
     case "name":
         return (info?["CFBundleDisplayName"] as? String) ?? (info?["CFBundleName"] as? String)
+    case "localized_name":
+        for field in ["CFBundleDisplayName", "CFBundleName"] {
+            if let name = Bundle.main.object(forInfoDictionaryKey: field) as? String,
+               !name.isEmpty { return name }
+        }
+        return nil
+    case "language": return Locale.preferredLanguages.first
     case "bundle_path": return Bundle.main.bundlePath
     case "data_path":
         return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path
