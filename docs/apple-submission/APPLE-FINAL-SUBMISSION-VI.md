@@ -48,6 +48,6 @@ GĐ0 (không cần quyền): build/khởi chạy + smoke file/Lua/Web-Control/HT
 
 ## 11. Cam kết trung thực
 - Không khẳng định Apple hỗ trợ/sẽ cấp bất kỳ entitlement riêng tư nào.
-- Số liệu tương thích API dựa trên bằng chứng (`docs/API-INVENTORY-269.md`, `docs/API-EVIDENCE.md`); không bịa chữ ký hàm.
+- Số liệu tương thích API dùng mẫu số đã sửa **107 API native** có bằng chứng call-site (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); con số "269" cũ đã vô hiệu. Phủ **86/107 ≈ 80%** (≈93,5% nếu trừ 15 API riêng tư loại-trừ-có-chủ-đích). Không bịa chữ ký hàm (4 API chưa triển khai vì thiếu bằng chứng chữ ký).
 - **device-tested = 0**; không tuyên bố production-ready.
 - Chủ dự án chịu trách nhiệm nội dung gửi, ký, provisioning, License Server.

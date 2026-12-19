@@ -51,6 +51,6 @@ Phase 0 (no entitlement): build, launch, file/Lua/Web-Control/HTTP/clipboard/dia
 
 ## 11. Honesty statements
 - No claim that Apple supports or will grant any private entitlement.
-- API compatibility figures are evidence-based (`docs/API-INVENTORY-269.md`, `docs/API-EVIDENCE.md`); no function signatures are invented.
+- API compatibility figures use the corrected denominator of **107 native APIs** with call-site evidence (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); the old "269" figure is void. Coverage **86/107 ≈ 80%** (≈93.5% excluding 15 deliberately-excluded private APIs). No function signatures are invented (4 APIs left unimplemented for lack of signature evidence).
 - Device-tested = 0; nothing is declared production-ready.
 - The project owner is responsible for the final submission content, signing, provisioning and any license server.
