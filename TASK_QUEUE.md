@@ -50,8 +50,14 @@
 - ✅ M-CRYPTO: crypto.hmac (RFC2104) + crypto.random (Claude) + crypto.encrypt/decrypt/keygen AES-GCM CryptoKit (Codex, I&U) — ĐÃ LÀM.
 - ✅ M-OCR-DETAIL: screen.ocr_detail (bbox/confidence/language/orientation, Vision I&U) + OCR đa ngôn ngữ — ĐÃ LÀM.
 - ✅ M-ZIP-DEEP: test UTF-8 filename/CRC/archive hỏng/zip-slip/ngân sách sát biên — ĐÃ LÀM.
-- ⬜ M-CV-HOST: OpenCV nâng cao (SIFT/ORB/HoughCircles/homography/DNN) — ĐK: opencv2.xcframework để test THẬT + nhu cầu; KHÔNG stub giả. `docs/deep-audit/FUNCTIONAL-GAPS.md`.
-- ⬜ M-CRYPTO-HOST: AES-CBC/ECC-sign/PBKDF-to-Lua nếu cần — CryptoKit khả thi, đo trên thiết bị. `docs/deep-audit/CRYPTO-COMPATIBILITY.md`.
+- 🔄 M-CV-HOST: OpenCV nâng cao — ĐÃ ĐÓNG phần C thuần (warp_perspective/hough_circles/erode/dilate, commit 49a6a30, test imgops.c). CÒN LẠI SIFT/ORB/watershed/DNN = M-host (cần opencv2.xcframework, KHÔNG stub). `docs/deep-audit/FUNCTIONAL-GAPS.md`.
+- ✅ M-CRYPTO-HOST: PBKDF2 (C thuần, I&T) + AES-CBC/ECC-sign (host CommonCrypto/CryptoKit, I&U) — ĐÃ NỐI Lua (crypto.pbkdf2/aes_cbc_*/ecc_*), commit 49a6a30+86820f1+361dae1. XCTest CryptoHostTests chờ macOS. `docs/deep-audit/CRYPTO-COMPATIBILITY.md`.
+
+## N (COMPLETE ALL GAPS 2026-12-19 — nửa B Codex, merge ea52361)
+- ✅ N-BUILD: project.yml framework/module/resource + native-build.sh verify + `docs/BUILD-RUNBOOK.md` (quy trình macOS đủ) + `tests/release-validate.sh` (PASS). 9/20 Linux-ready xác minh; 11 mục chặn macOS/Xcode/Apple có blocker chính xác.
+- ✅ N-DEVICE: `docs/apple-submission/09-DEVICE-TEST-PLAN.md` đủ 24 bài + `tests/device/{selftest,perf}.lua` + `CryptoHostTests.swift`. device-tested=0 (chưa chạy).
+- ✅ N-PROD: CrashMarkers (signal-safe) + vá force-unwrap + HTTP/host validate + release-validate. 5 cổng production vẫn 0 (cần device/ký/Apple/review).
+- ⛔ N-APPLE-PERMS: quyền Apple do chủ dự án xử lý; KHÔNG sửa Entitlements.plist.
 
 ## Điều kiện DỪNG
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).

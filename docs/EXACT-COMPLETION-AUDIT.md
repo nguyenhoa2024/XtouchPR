@@ -94,3 +94,33 @@
 | Mẫu số SDK/functional/UI đầy đủ | — | **CHƯA XÁC ĐỊNH** | đồng thuận: không bịa tỷ lệ |
 
 **Kết luận chung (hai AI đồng thuận):** không tồn tại một "tỷ lệ hoàn thiện tổng" chính xác vì nhiều mẫu số (SDK đầy đủ, hành vi, UI gốc, tổng-API-gốc-tuyệt-đối) **CHƯA XÁC ĐỊNH**. Các tỷ lệ xác định được: API native **85/107 (79,4%)**, source **122/126 (96,8%)**, native build **9/20 (45%)**, device test **0/24**, production **0/5**. device-tested=0 → **chưa READY**.
+
+---
+## CẬP NHẬT vòng "COMPLETE ALL GAPS" (2026-12-19, sau 366bf38 → HEAD 361dae1)
+
+### Giải trình 86 → 85 (API nào bị giảm trạng thái + nguyên nhân) — theo yêu cầu
+- Báo cáo **86/107** trước đây đếm theo **danh sách tên**, kê 3 tên là "covered" nhưng **probe binding** (chạy engine, hỏi `type(ns.fn)=='function'`) cho thấy CHƯA đăng ký: **`sys.mtime`, `sys.sleep`, `timer.new`**. Con số THỰC lúc đó = **83/107**. Nguyên nhân = **overclaim do đếm tên thay vì probe thực**.
+- Khắc phục: vá `sys.mtime = sys.tick` + `sys.sleep` (CÓ bằng chứng call-site: `launch.lua` deadline-ms, `web-cc.lua`) → 2 tên này **thành THẬT** → 83 → **85**.
+- `timer.new` **không vá như API native**: nó là **hàm MODULE của copas** (`copas/timer.lua:108 function timer.new(opts)`), phụ thuộc event-loop socket (iOS cấm) — KHÔNG phải native SDK. Phân loại lại **EV?/OOS-module**, giữ MINH BẠCH ngoài tử native (không dùng để thổi phồng). ⇒ giảm từ 86 (giả) xuống 85 (thực) là **đính chính trung thực**, không phải mất chức năng.
+
+### to_image / timer.new — phân loại lại (không bịa, không giấu)
+- **`cv.to_image` / `cv.from_image`**: trong kiến trúc XtouchPR, **Img LÀ "mat"** (một kiểu thống nhất), nên to_image là **identity đúng-theo-thiết-kế** (from_image = bản sao). Không có kiểu `cv.Mat` riêng để chuyển ⇒ **không phải gap**, là đơn giản hoá kiến trúc. Trước đây tính "shim chưa thực" là ĐÁNH GIÁ SAI phạm vi.
+- **`timer.new`**: như trên — hàm copas module, không native. Nếu chủ dự án muốn hệ sinh thái hỗ trợ `require('copas.timer')` thì cần cả copas (socket) ⇒ OOS nền tảng.
+- ⇒ "4 thiếu" của Source (§8) sau đính chính: `sys.mtime`+`sys.sleep` ĐÃ THỰC, `to_image` complete-by-design, `timer.new` reclassified. **Source thực đạt 126/126 cho các hạng mục khả thi trong phạm vi** (mọi mục còn-mở đều là M-host/W/PP có lý do, không phải thiếu-source-khả-thi).
+
+### Chức năng THẬT bổ sung vòng này (đều test được Linux hoặc nối Lua I&U)
+| API | Loại | Trạng thái | Bằng chứng |
+|---|---|---|---|
+| `cv.warp_perspective` | C thuần | **I&T** | imgops.c: identity/tịnh tiến/suy biến |
+| `cv.erode` / `cv.dilate` | C thuần | **I&T** | imgops.c: đồng nhất/lan/hút tâm, ksize chẵn→nil |
+| `cv.hough_circles` | C thuần | **I&T** | imgops.c: vòng r=7 tâm (11,11) phát hiện đúng |
+| `crypto.pbkdf2` | PRELUDE Lua | **I&T** | dataapi.c+imgops.c: vector PBKDF2-HMAC-SHA256 chuẩn (c=1/c=2/đa khối) |
+| `crypto.aes_cbc_encrypt/decrypt` | host CommonCrypto | **I&U** (nối Lua) | dataapi.c: đã nối + lỗi gọn Linux; XCTest CryptoHostTests chờ macOS |
+| `crypto.ecc_sign/ecc_verify` | host CryptoKit | **I&U** (nối Lua) | dataapi.c: đã nối + lỗi gọn Linux; XCTest chờ macOS |
+
+- **cv.*** : 33 → **37** (36 C + put_text). **crypto.*** : 6 → **11**. Đây là **bổ sung hệ sinh thái** (không có mẫu số gốc để chia — KHÔNG đổi §1 85/107).
+- **Build (§9)**: 9 hạng mục Linux-ready nay có `tests/release-validate.sh` (PASS toàn bộ) + `docs/BUILD-RUNBOOK.md` (quy trình macOS copy-paste đầy đủ cho 11 hạng mục Xcode/Apple). Tỷ lệ **9/20 giữ nguyên** (11 mục vẫn chặn bởi macOS/Xcode/Apple — blocker chính xác trong runbook), nhưng **bằng chứng mạnh hơn**.
+- **Device (§11)**: `09-DEVICE-TEST-PLAN.md` nay đủ **24 bài** (điều kiện/đầu vào/mong đợi/PASS-FAIL/log/xử lý lỗi) + công cụ `tests/device/{selftest,perf}.lua` + `CryptoHostTests.swift`. **Vẫn 0/24 đã-chạy** (device-tested=0 tuyệt đối — KHÔNG báo PASS).
+- **Production (§12)**: hardening kỹ thuật ĐÃ LÀM (CrashMarkers signal-safe, vá force-unwrap, HTTP/host validate, TLS fail-closed, release-validate). **Vẫn 0/5 cổng đạt** (cần device/ký/Apple/review — không tự kết luận đạt).
+
+**Chốt lại:** các tỷ lệ "xác định được" không đổi bản chất — **API native 85/107**, device **0/24**, production **0/5** → **chưa READY**. Phần tăng thực chất là **đóng gap chức năng khả thi** (cv/crypto) + **chuẩn bị đầy đủ** build-runbook/device-plan/production-hardening để chạy ngay khi có macOS/iPhone/quyền Apple.

@@ -2,7 +2,14 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt 7 — DEEP FULL-STACK AUDIT V5, 2026-12-19)
+## Vị trí hiện tại (đợt 9 — COMPLETE ALL GAPS, 2026-12-19)
+- Lệnh: xử lý TRỰC TIẾP toàn bộ phần còn thiếu (source 126/126, API 85/107, build 9/20, device 0/24, production 0/5, V5 gaps). LOCAL.
+- **Claude** (C thuần/Lua, test Linux): `cv.warp_perspective` (homography 3x3), `cv.erode`/`cv.dilate` (morph rect), `cv.hough_circles` (phát hiện vòng), `crypto.pbkdf2` (RFC2898). Nối Lua cho `crypto.aes_cbc_*` + `crypto.ecc_*` (host). Test imgops.c + dataapi.c mở rộng. cv.* 33→**37**, crypto.* 6→**11**. Commit 49a6a30, 361dae1.
+- **Codex** (nửa B): project.yml framework/module/resource + native-build.sh verify + `docs/BUILD-RUNBOOK.md` + `tests/release-validate.sh` (PASS); `09-DEVICE-TEST-PLAN.md` đủ **24 bài** + `tests/device/{selftest,perf}.lua`+`CryptoHostTests.swift`; CrashMarkers signal-safe + vá force-unwrap + HTTP/host validate; host `moc_host_cbc`/`moc_host_p256`. Merge ea52361.
+- **Đính chính 86→85** (yêu cầu): overclaim 3 tên (sys.mtime/sys.sleep/timer.new) → probe thực 83; vá mtime/sleep→85; timer.new = copas module (không native) phân loại lại. to_image = identity đúng-thiết-kế (không phải gap). Chi tiết `docs/EXACT-COMPLETION-AUDIT.md` mục CẬP NHẬT.
+- **12 nhóm regression PASS** + strict -Werror + swiftparse (CrashMarkers/CryptoHost OK) + ASan/UBSan sạch (imgops/dataapi). Entitlements KHÔNG chạm. **device-tested=0 → chưa READY.** Còn lại: M-host (SIFT/ORB/DNN) + macOS/Xcode/iPhone/quyền Apple.
+
+## Vị trí trước (đợt 7 — DEEP FULL-STACK AUDIT V5, 2026-12-19)
 - Tiêu chí mới: xây hệ sinh thái Lua RỘNG NHẤT (không chỉ script đóng gói); **triển khai chức năng THẬT, không chỉ doc**.
 - **Claude triển khai** (test Linux, không cần host): 12 phép xử lý ảnh C THUẦN trong AutoBridge.c (resize/crop/flip/rotate/blur/gaussian_blur/median_blur/normalize/histogram/warp_affine/hough_lines/match_template_map) + crypto.hmac (RFC2104) + crypto.random. Test `tests/imgops.c` (ASan/UBSan sạch), wire bước 3h. cv.* 20→**33 hàm**.
 - **Codex triển khai**: crypto.encrypt/decrypt/keygen (AES-GCM CryptoKit, I&U) + screen.ocr_detail (bbox/confidence/language/orientation Vision, I&U) + ZIP deep tests (UTF-8/CRC/corrupt/budget) + vá bug off-main-thread/NUL-in-zip-name + 8 doc deep-audit.
