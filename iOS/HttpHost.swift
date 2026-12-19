@@ -35,6 +35,7 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate {
     var response: URLResponse?
     var failure: Error?
     var overflow = false
+    var completedAt: DispatchTime?            // mốc đơn điệu ngay lúc delegate báo xong
     let sem = DispatchSemaphore(value: 0)
     init(cap: Int) { self.cap = cap }
 
@@ -59,6 +60,7 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate {
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         self.failure = error
+        self.completedAt = DispatchTime.now()   // đo lúc XONG, không phải lúc waiter được lịch lại
         sem.signal()
     }
 }
@@ -120,7 +122,8 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         let sliceNs = min(UInt64(100_000_000), remNs)                 // 100ms hoặc thời gian còn lại
         let waitUntil = DispatchTime(uptimeNanoseconds: now.uptimeNanoseconds + sliceNs)
         if collector.sem.wait(timeout: waitUntil) == .success {
-            if DispatchTime.now() > deadline { timedOut = true; task.cancel() }   // hoàn tất SAU hạn → timeout
+            // So mốc XONG (ghi trong delegate) với hạn — tránh báo timeout nhầm khi waiter bị trễ lịch.
+            if let c = collector.completedAt, c > deadline { timedOut = true; task.cancel() }
             break
         }
         if moc_host_should_stop() != 0 {

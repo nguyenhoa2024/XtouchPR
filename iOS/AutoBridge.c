@@ -933,8 +933,12 @@ static int http_core(lua_State *L, const char *method, const char *url,
             if(oom || toobig) break;
         }
         box->req_headers = d.p;
-        if(oom){ lua_pushnil(L); lua_pushstring(L,"http: hết bộ nhớ khi dựng headers"); return 2; }
-        if(toobig){ lua_pushnil(L); lua_pushstring(L,"http: tổng headers vượt giới hạn"); return 2; }
+        /* Giải phóng NGAY trên nhánh lỗi (không chờ __gc) để nhiều lần gọi không tích luỹ RAM native.
+           Vẫn giữ finalizer __gc phòng longjmp trước khi tới đây. */
+        if(oom){ free(box->req_headers); box->req_headers=NULL;
+                 lua_pushnil(L); lua_pushstring(L,"http: hết bộ nhớ khi dựng headers"); return 2; }
+        if(toobig){ free(box->req_headers); box->req_headers=NULL;
+                    lua_pushnil(L); lua_pushstring(L,"http: tổng headers vượt giới hạn"); return 2; }
     }
 
     long status = 0; size_t rlen = 0;
