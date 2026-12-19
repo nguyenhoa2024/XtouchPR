@@ -78,7 +78,7 @@ final class WebControlServer: ObservableObject {
             lastError = tr("Hãy đặt mật khẩu admin trước khi bật.")
             return
         }
-        guard let nwPort = NWEndpoint.Port(rawValue: port) else {
+        guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
             lastError = tr("Cổng không hợp lệ."); return
         }
         self.port = port
@@ -467,7 +467,7 @@ enum WebAuth {
     static func randomBytes(_ n: Int) -> Data? {
         guard n > 0 else { return nil }
         var d = Data(count: n)
-        let ok = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, n, $0.baseAddress!) }
+        let ok = d.withUnsafeMutableBytes { $0.baseAddress.map { SecRandomCopyBytes(kSecRandomDefault, n, $0) } ?? errSecParam }
         return ok == errSecSuccess ? d : nil
     }
 

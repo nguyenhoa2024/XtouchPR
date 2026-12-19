@@ -78,6 +78,7 @@ final class XXTouchClient: ObservableObject {
         if let r = s.range(of: "://") { s = String(s[r.upperBound...]) }
         if let slash = s.firstIndex(of: "/") { s = String(s[..<slash]) }
         if s.isEmpty { return nil }
+        guard !s.contains(where: { $0.isWhitespace || $0.isNewline || "@?#\\ ".contains($0) }) else { return nil }
         // A colon inside a bracketed IPv6 literal is part of the host.
         if s.hasPrefix("[") {
             guard let end = s.firstIndex(of: "]") else { return nil }
@@ -99,6 +100,7 @@ final class XXTouchClient: ObservableObject {
     private func url(_ path: String, query: [String: String] = [:]) throws -> URL {
         let h = host.trimmingCharacters(in: .whitespaces)
         guard !h.isEmpty else { throw XXTError.notConfigured }
+        guard let parsed = Self.normalize(host: h), parsed.host == h, parsed.port == nil else { throw XXTError.badURL }
         guard (1...65535).contains(port) else { throw XXTError.badURL }
         var comp = URLComponents()
         comp.scheme = "http"

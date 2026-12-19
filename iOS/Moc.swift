@@ -49,7 +49,7 @@ struct LicenseReply: Decodable {
 struct MocApp: App {
     // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
-    init() { BackgroundScheduler.shared.register() }
+    init() { CrashMarkers.install(); BackgroundScheduler.shared.register() }
     var body: some Scene { WindowGroup { LicenseView() } }
 }
 

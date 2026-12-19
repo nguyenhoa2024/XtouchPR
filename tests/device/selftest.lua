@@ -1,11 +1,51 @@
 -- Moc — self-test chạy trong tab "Tự động hóa" trên iPhone thật.
--- Ghi PASS/FAIL từng chức năng. Touch/Key chỉ "gửi" (hiệu lực thật cần quyền HID).
+-- Ghi PASS/FAIL từng chức năng. Không tự gửi HID.
 local pass, fail = 0, 0
 local function ok(name, cond)
   if cond then pass = pass + 1 sys.log('PASS ' .. name)
   else fail = fail + 1 sys.log('FAIL ' .. name) end
 end
 
+local function probe(label, expected, fn)
+  local success, value = pcall(fn)
+  ok(label .. '=' .. (success and tostring(value) or 'error'), success and value == expected)
+end
+local function path()
+  return assert(app.data_path()) .. '/moc-' .. utils.gen_uuid()
+end
+probe('crypto.sha256', 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad',
+  function() return crypto.digest('sha256','abc') end)
+probe('cv.resize', 4, function()
+  local m = assert(image.new(2,2,string.rep(string.char(1,2,3,255),4)))
+  return assert(cv.resize(m,4,4)):width()
+end)
+probe('cv.rgb2gray', 255, function()
+  local m = assert(image.new(1,1,string.rep(string.char(255),4)))
+  return assert(cv.cvt_color(m,'rgb2gray')):pixel(1,1)
+end)
+probe('zip', 'abc', function()
+  local f = path() .. '.zip'
+  local z = assert(zip.open(f,zip.CREATE | zip.EXCL))
+  assert(z:add('a','abc'))
+  assert(z:close())
+  z = assert(zip.open(f))
+  local data = z:read(1)
+  z:close()
+  assert(file.remove(f))
+  return data
+end)
+probe('file', 3, function()
+  local f = path()
+  assert(file.write(f,'abc'))
+  local n = #assert(file.read(f))
+  assert(file.remove(f))
+  return n
+end)
+probe('json', 42, function() return json.decode('{"n":42}').n end)
+probe('string', 'abc', function() return (' abc '):trim() end)
+probe('image', 10, function() return assert(image.new(1,1,string.char(10,20,30,255))):pixel(1,1) end)
+
+local captured = pcall(function()
 -- Screen
 local w, h = screen.snapshot()
 ok('snapshot', type(w) == 'number' and w > 0 and h > 0)
@@ -15,6 +55,9 @@ local fx = screen.find_color(r, g, b, 0)
 ok('find_color', fx == nil or type(fx) == 'number')
 ok('is_colors', screen.is_colors({ { 0, 0, r, g, b } }, 8) == true)
 ok('ocr', type(screen.ocr()) == 'string')
+
+end)
+ok('capture available', captured)
 
 -- Sys
 local t0 = sys.tick(); sys.msleep(120); local dt = sys.tick() - t0
@@ -47,7 +90,7 @@ ok('crc32', utils.crc32('123456789') == 3421780262)
 
 -- file copy/move/read_lines (trong container app)
 do
-  local base = (os and os.tmpname and os.tmpname()) or 'moc_sel_tmp'
+  local base = path()
   local src, dst = base..'.src', base..'.dst'
   if file.write(src, 'l1\nl2\n') then
     ok('file.copy', file.copy(src, dst) == true and file.read(dst) == 'l1\nl2\n')
@@ -126,7 +169,7 @@ ok('app.can_open http', app.can_open('https://apple.com') == true)
 ok('app là hàm open_url', type(app.open_url) == 'function')
 
 -- File (ghi/đọc trong container app — dùng thư mục tài liệu tạm của script)
-local tmp = 'moc_selftest_' .. sys.time() .. '.txt'
+local tmp = path() .. '.txt'
 local wrote = file.write(tmp, 'moc-data')
 if wrote then
   ok('file.write/read', file.read(tmp) == 'moc-data')
@@ -135,14 +178,8 @@ if wrote then
   file.remove(tmp)
   ok('file.remove', file.exists(tmp) == false)
 else
-  sys.log('FILE ghi được không? (phụ thuộc thư mục làm việc trên máy)')
+  ok('file.write',false)
 end
-
--- Touch/Key (gửi lệnh; cần quyền HID để có hiệu lực thực tế)
-touch.tap(w // 2, h // 2)
-sys.log('touch.tap đã gửi (cần quyền HID để thực sự chạm)')
-key.press('VOLUME_DOWN')
-sys.log('key.press đã gửi (cần quyền HID để thực sự bấm)')
 
 sys.log('TOTAL ' .. pass .. ' PASS / ' .. fail .. ' FAIL')
 sys.toast('Self-test: ' .. pass .. ' PASS / ' .. fail .. ' FAIL')

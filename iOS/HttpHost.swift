@@ -80,7 +80,10 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
     respLenOut?.pointee = 0
     errOut?.pointee = nil
 
-    guard let urlC, let u = URL(string: String(cString: urlC)) else {
+    guard let urlC, let raw = String(validatingUTF8: urlC), let u = URL(string: raw),
+          let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme),
+          let host = u.host, !host.isEmpty, u.user == nil, u.password == nil,
+          (1...65535).contains(u.port ?? 80) else {
         errOut?.pointee = cdup("http: url không hợp lệ")
         return 1
     }

@@ -11,3 +11,14 @@
   Shared widget, background scheduling and permitted hardware behavior need device evidence.
 * M includes generic OpenSSL bindings, OCR ROI and traineddata loading, encrypted ZIP
   and the web gaps in RESOURCE-COVERAGE.md. See the three compatibility notes for details.
+
+## Production · 0/5, device 0/24
+
+[Engineering checks](PERFORMANCE-AUDIT.md) cover crash prevention, security,
+stability, performance and release validation. Only static Linux checks and
+host regression have evidence. They cannot replace EXACT §12 gates. Pending
+physical tests, crash-free iPhone evidence, signed product, granted rights and
+App Review result. [Native execution](../BUILD-RUNBOOK.md) requires macOS,
+Xcode, resolved packages, dynamic OpenCV, development profiles, shared group
+and a paired phone. E1/E2 require authorization and matching implementation.
+Current capture is app-window only. CBC/P256 need C glue after integration.

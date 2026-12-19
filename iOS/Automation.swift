@@ -169,7 +169,7 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         let nb = UIScreen.main.nativeBounds
         let pw = Int(nb.width), ph = Int(nb.height)
         let bw = window.bounds.width, bh = window.bounds.height
-        guard pw > 0, ph > 0, bw > 0, bh > 0, let buf = calloc(pw * ph, 4) else { return }
+        guard pw > 0, ph > 0, pw <= Int32.max, ph <= Int32.max, pw <= Int.max / 4 / ph, bw > 0, bh > 0, let buf = calloc(pw * ph, 4) else { return }
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                                   bytesPerRow: pw * 4, space: cs,

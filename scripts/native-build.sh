@@ -18,11 +18,20 @@ if [[ ! -f "$xc/Info.plist" || ! -f "$xc/ios-arm64/opencv2.framework/Headers/ope
       ! -s "$xc/ios-arm64/opencv2.framework/opencv2" ]]; then
   bash scripts/build-opencv-xcframework.sh
 fi
+for slice in ios-arm64 ios-arm64_x86_64-simulator; do
+  fw="$xc/$slice/opencv2.framework"
+  test -s "$fw/Headers/opencv.hpp"
+  xcrun lipo "$fw/opencv2" -verify_arch arm64
+  xcrun otool -hv "$fw/opencv2" | grep DYLIB
+done
+xcrun lipo "$fw/opencv2" -verify_arch x86_64
 xcodegen generate --spec project.native.yml
 xcodebuild "${args[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO \
   CODE_SIGN_IDENTITY="" DEBUG_INFORMATION_FORMAT=dwarf-with-dsym build
 app="$dd/Build/Products/Debug-iphoneos/XtouchPR.app"
 widget="$app/PlugIns/MocWidget.appex"
+bash tests/check-app-bundle.sh "$app"
+/usr/libexec/PlistBuddy -c "Print :NSExtension:NSExtensionPointIdentifier" "$widget/Info.plist" | grep -Fx com.apple.widgetkit-extension
 buddy=/usr/libexec/PlistBuddy
 check_bundle() {
   local bundle=$1 id=$2

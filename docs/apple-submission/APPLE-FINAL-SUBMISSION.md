@@ -61,3 +61,15 @@ Evidence + honest lost-functionality: `docs/deep-audit/` (OPENCV-FULL-COVERAGE, 
 - API compatibility figures use the corrected denominator of **107 native APIs** with call-site evidence (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); the old "269" figure is void. Coverage **86/107 ≈ 80%** (≈93.5% excluding 15 deliberately-excluded private APIs). No function signatures are invented (4 APIs left unimplemented for lack of signature evidence).
 - Device-tested = 0; nothing is declared production-ready.
 - The project owner is responsible for the final submission content, signing, provisioning and any license server.
+
+## Engineering addendum · pending integration and device validation
+
+The parallel pure-C work covers perspective transforms, hough_circles, erode,
+dilate and PBKDF2. This checkout adds CommonCrypto AES-CBC and CryptoKit P-256
+signing and verification at the host boundary. Lua registration remains pending.
+Local computation, input checks, bounded buffers and local crash markers need
+no additional entitlement. No device evidence is claimed for these changes.
+The [24-case plan](09-DEVICE-TEST-PLAN.md) includes six performance workloads.
+The existing requests for HID and full-screen capture remain pending. Current
+capture is limited to our app window. Sharing status with the widget requires
+the same provisioned App Group on both targets. No grant is assumed.

@@ -46,8 +46,8 @@ private func cmalloc(_ bytes: [UInt8]) -> UnsafeMutablePointer<UInt8>? {
 @_cdecl("moc_host_zip_open")
 public func moc_host_zip_open(_ path: UnsafePointer<CChar>?, _ flags: Int32,
                               _ out: UnsafeMutablePointer<UnsafeMutableRawPointer?>?) -> Int32 {
-    guard let path = path, let out = out else { return 1 }
-    let url = URL(fileURLWithPath: String(cString: path))
+    guard let path, let name = String(validatingUTF8: path), !name.isEmpty, let out else { return 1 }
+    let url = URL(fileURLWithPath: name)
     let create = (flags & MOC_ZIP_CREATE) != 0
     let exists = FileManager.default.fileExists(atPath: url.path)
     let truncate = (flags & MOC_ZIP_TRUNCATE) != 0
