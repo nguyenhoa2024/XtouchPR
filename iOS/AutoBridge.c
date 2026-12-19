@@ -25,6 +25,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <glob.h>
+#include <sys/times.h>
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
@@ -376,6 +377,92 @@ static int l_sys_utsname(lua_State *L){
     lua_pushstring(L,u.version);  lua_setfield(L,-2,"version");
     lua_pushstring(L,u.machine);  lua_setfield(L,-2,"machine");
     return 1;
+}
+/* sys.stat(path) → bảng theo luaposix (st_*). Dùng stat() (theo symlink). nil,err nếu lỗi. */
+static int l_sys_stat(lua_State *L){
+    const char *path=luaL_checkstring(L,1);
+    struct stat s;
+    if(stat(path,&s)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_newtable(L);
+#define SETI(k,v) do{ lua_pushinteger(L,(lua_Integer)(v)); lua_setfield(L,-2,k);}while(0)
+    SETI("st_dev", s.st_dev);  SETI("st_ino", s.st_ino);   SETI("st_mode", s.st_mode);
+    SETI("st_nlink", s.st_nlink); SETI("st_uid", s.st_uid); SETI("st_gid", s.st_gid);
+    SETI("st_rdev", s.st_rdev); SETI("st_size", s.st_size);
+    SETI("st_atime", s.st_atime); SETI("st_mtime", s.st_mtime); SETI("st_ctime", s.st_ctime);
+    SETI("st_blksize", s.st_blksize); SETI("st_blocks", s.st_blocks);
+#undef SETI
+    /* type chuỗi tiện dụng (ngoài luaposix) */
+    const char *ty = S_ISREG(s.st_mode)?"regular": S_ISDIR(s.st_mode)?"directory":
+                     S_ISLNK(s.st_mode)?"link": S_ISCHR(s.st_mode)?"character device":
+                     S_ISBLK(s.st_mode)?"block device": S_ISFIFO(s.st_mode)?"fifo":
+                     S_ISSOCK(s.st_mode)?"socket":"other";
+    lua_pushstring(L,ty); lua_setfield(L,-2,"type");
+    return 1;
+}
+/* sys.statvfs(path) → bảng theo luaposix. nil,err nếu lỗi. */
+static int l_sys_statvfs(lua_State *L){
+#ifndef _WIN32
+    const char *path=luaL_checkstring(L,1);
+    struct statvfs v;
+    if(statvfs(path,&v)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_newtable(L);
+#define SETI(k,val) do{ lua_pushinteger(L,(lua_Integer)(val)); lua_setfield(L,-2,k);}while(0)
+    SETI("bsize", v.f_bsize);   SETI("frsize", v.f_frsize); SETI("blocks", v.f_blocks);
+    SETI("bfree", v.f_bfree);   SETI("bavail", v.f_bavail); SETI("files", v.f_files);
+    SETI("ffree", v.f_ffree);   SETI("favail", v.f_favail); SETI("fsid", v.f_fsid);
+    SETI("flag", v.f_flag);     SETI("namemax", v.f_namemax);
+#undef SETI
+    return 1;
+#else
+    lua_pushnil(L); lua_pushstring(L,"statvfs: không hỗ trợ"); return 2;
+#endif
+}
+/* sys.lchown(path, uid, gid) → true / nil,err (không theo symlink) */
+static int l_sys_lchown(lua_State *L){
+#ifndef _WIN32
+    const char *path=luaL_checkstring(L,1);
+    uid_t uid=(uid_t)luaL_checkinteger(L,2); gid_t gid=(gid_t)luaL_checkinteger(L,3);
+    if(lchown(path,uid,gid)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushboolean(L,1); return 1;
+#else
+    lua_pushnil(L); lua_pushstring(L,"lchown: không hỗ trợ"); return 2;
+#endif
+}
+/* sys.lchmod(path, mode) → true / nil,err. Không theo symlink.
+   Apple có lchmod(); nơi khác: tệp thường → chmod(); symlink → ENOTSUP (như glibc cũ). */
+static int l_sys_lchmod(lua_State *L){
+#ifndef _WIN32
+    const char *path=luaL_checkstring(L,1);
+    mode_t mode=(mode_t)luaL_checkinteger(L,2);
+#ifdef __APPLE__
+    if(lchmod(path,mode)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+#else
+    struct stat s;
+    if(lstat(path,&s)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if(S_ISLNK(s.st_mode)){ lua_pushnil(L); lua_pushstring(L,"lchmod: không hỗ trợ trên symlink"); return 2; }
+    if(chmod(path,mode)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+#endif
+    lua_pushboolean(L,1); return 1;
+#else
+    lua_pushnil(L); lua_pushstring(L,"lchmod: không hỗ trợ"); return 2;
+#endif
+}
+/* sys.times() → bảng {utime,stime,cutime,cstime,elapsed} (clock ticks, theo luaposix) */
+static int l_sys_times(lua_State *L){
+#ifndef _WIN32
+    struct tms t;
+    clock_t e = times(&t);
+    if(e==(clock_t)-1){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_newtable(L);
+    lua_pushinteger(L,(lua_Integer)t.tms_utime);  lua_setfield(L,-2,"utime");
+    lua_pushinteger(L,(lua_Integer)t.tms_stime);  lua_setfield(L,-2,"stime");
+    lua_pushinteger(L,(lua_Integer)t.tms_cutime); lua_setfield(L,-2,"cutime");
+    lua_pushinteger(L,(lua_Integer)t.tms_cstime); lua_setfield(L,-2,"cstime");
+    lua_pushinteger(L,(lua_Integer)e);            lua_setfield(L,-2,"elapsed");
+    return 1;
+#else
+    lua_pushnil(L); lua_pushstring(L,"times: không hỗ trợ"); return 2;
+#endif
 }
 /* IPv4 nội bộ đầu tiên không phải loopback (getifaddrs — POSIX, không cần quyền).
    Trả nil nếu không có giao diện IPv4 nào (ví dụ chỉ có loopback). */
@@ -2169,6 +2256,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
+        {"stat",l_sys_stat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
 #endif
         {NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};

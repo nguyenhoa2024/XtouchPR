@@ -160,6 +160,7 @@ int main(void){
         "assert(device.vendor_id()=='00000000-0000-0000-0000-000000000001')\n"
         "assert(device.volume()==0.6)\n"
         /* device.ifaddrs(): mảng {name, ip} (nội dung tuỳ môi trường; chỉ kiểm cấu trúc) */
+        "local tms=sys.times() assert(type(tms)=='table' and type(tms.utime)=='number' and type(tms.elapsed)=='number')\n"
         "local ifs=device.ifaddrs() assert(type(ifs)=='table')\n"
         "for _,v in ipairs(ifs) do assert(type(v)=='table' and type(v[1])=='string' and type(v[2])=='string') end\n"
         "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"

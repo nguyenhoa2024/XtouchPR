@@ -237,6 +237,18 @@ int main(int argc, char **argv){
         "local fl=file.find(d..'/fd/*.lua') assert(type(fl)=='table' and #fl==2)\n"
         "table.sort(fl) assert(fl[1]:ends_with('f1.lua') and fl[2]:ends_with('f2.lua'))\n"
         "assert(#file.find(d..'/fd/khong-khop-*.xyz')==0)\n"   /* không khớp → mảng rỗng */
+        /* sys.stat (luaposix shape): tệp thường + thư mục + lỗi */
+        "assert(file.write(d..'/st.txt','12345'))\n"
+        "local stt=sys.stat(d..'/st.txt') assert(type(stt)=='table' and stt.st_size==5 and stt.type=='regular' and type(stt.st_mtime)=='number')\n"
+        "assert(sys.stat(d..'/fd').type=='directory')\n"
+        "assert(select(1,sys.stat(d..'/khong-co-xyz'))==nil)\n"
+        /* sys.statvfs */
+        "local vf=sys.statvfs(d) assert(type(vf)=='table' and vf.bsize>0 and vf.blocks>0)\n"
+        /* sys.lchown: đổi về CHÍNH uid/gid hiện tại (được phép kể cả non-root) */
+        "assert(sys.lchown(d..'/st.txt', stt.st_uid, stt.st_gid)==true)\n"
+        /* sys.lchmod: đặt 0644 rồi kiểm lại mode & 0777 */
+        "assert(sys.lchmod(d..'/st.txt', 420)==true)\n"        /* 420 = 0644 */
+        "assert((sys.stat(d..'/st.txt').st_mode & 511)==420)\n"  /* 511 = 0777 */
         /* plist.write/read: round-trip ra tệp thật */
         "assert(plist.write(d..'/cfg.plist', {app='XtouchPR', ver=138, on=true, tags={'a','b'}}))\n"
         "local pc=plist.read(d..'/cfg.plist')\n"
