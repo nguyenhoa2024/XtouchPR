@@ -39,7 +39,7 @@
 | `NSLocalNetworkUsageDescription` | (mô tả) | Điều khiển XXTouch LAN + Web Control | 🟢 quyền runtime |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | true | Cho phép HTTP nội mạng | 🟢 |
 
-> ⚠️ Chất lượng: 3 chuỗi `NS*UsageDescription` vẫn ghi tên cũ **"Mộc"** thay vì "XtouchPR" (nên đồng bộ, không chặn build).
+> ✅ Chất lượng (đã sửa 2026-12-19): 3 chuỗi `NS*UsageDescription` đã đổi từ "Mộc" sang **"XtouchPR"**.
 
 ## 5. Phân loại quyền (theo yêu cầu: đã cấp / mới khai / chưa xác minh)
 | Nhóm | ✅ Đã cấp (hợp lệ qua store/TrollStore) | 🟠 Mới khai báo (chưa cấp/chưa bật) | 🔴 Chưa xác minh trên thiết bị |

@@ -22,9 +22,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
-        NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
-        NSPhotoLibraryUsageDescription: "Mộc đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
-        NSLocalNetworkUsageDescription: "Mộc kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
+        NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh vào album khi bạn chọn lưu."
+        NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
+        NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).

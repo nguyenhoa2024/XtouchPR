@@ -68,7 +68,7 @@ Cần: hạ `deploymentTarget` → "15.0" **và** bọc/thay các API iOS 16-onl
 cấu hình/tài sản/xác minh thuộc chủ dự án, không yêu cầu sửa logic.
 
 ## 6. Hạng mục chất lượng (non-blocker)
-- 3 chuỗi `NS*UsageDescription` còn tên cũ "Mộc" → nên đổi "XtouchPR".
+- ~~3 chuỗi `NS*UsageDescription` còn tên cũ "Mộc"~~ → ✅ đã đổi "XtouchPR" (2026-12-19).
 - `CFBundleDisplayName` của widget = "XtouchPR" (trùng app) → cân nhắc tên riêng cho widget.
 - `SchedulerPanel.swift`/`Moc.swift`… dùng API iOS 16 không guard — đúng vì min=16, nhưng ghi nhận cho mục 4.
 
