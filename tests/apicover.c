@@ -50,6 +50,22 @@ int main(void){
         /* ---- plist encode/decode round-trip ---- */
         "local p = plist.decode(plist.encode({name='XtouchPR', n=3, arr={1,2,3}, on=true}))\n"
         "assert(p.name=='XtouchPR' and p.n==3 and p.arr[2]==2 and p.on==true, 'plist round-trip sai')\n"
+        /* ---- binary plist (bplist00) decode — fixture sinh bằng Python plistlib FMT_BINARY ---- */
+        "local bhex = '62706c6973743030da0102030405060708090a0b0c0d0e12131617181955617363696954626c6f6255636f756e74546c697374546e616d65566e6573746564526e6f526f6b55726174696f547768656e5568656c6c6f430001ff102aa30f101110011002100363004d1ed90063d11415516b51760809233ff8000000000000330000000000000000081d23282e33383f42454b50565a5c606264666d70727475767f0000000000000101000000000000001a00000000000000000000000000000088'\n"
+        "local bp = plist.decode(utils.hex_decode(bhex))\n"
+        "assert(type(bp)=='table','bplist decode ra bảng')\n"
+        "assert(bp.name=='Mộc','bplist chuỗi UTF-16 (Mộc): '..tostring(bp.name))\n"
+        "assert(bp.ascii=='hello','bplist chuỗi ASCII')\n"
+        "assert(bp.count==42 and math.type(bp.count)=='integer','bplist int')\n"
+        "assert(math.abs(bp.ratio-1.5)<1e-9,'bplist real')\n"
+        "assert(bp.ok==true and bp.no==false,'bplist bool')\n"
+        "assert(#bp.list==3 and bp.list[1]==1 and bp.list[3]==3,'bplist array')\n"
+        "assert(bp.nested.k=='v','bplist dict lồng')\n"
+        "assert(bp.blob==string.char(0,1,255),'bplist data byte thô')\n"
+        "assert(bp.when=='2001-01-01T00:00:00Z','bplist date ISO UTC: '..tostring(bp.when))\n"
+        "assert(select(1,plist.decode('bplist00'..string.rep('\\0',40)))==nil,'bplist trailer rỗng → nil gọn, không crash')\n"
+        "assert(select(1,plist.decode('bplist00short'))==nil,'bplist quá ngắn → nil gọn, không crash')\n"
+        "local okbp,ebp = plist.decode('bplist00'..string.rep('\\1',40)); assert(okbp==nil and type(ebp)=='string','bplist trailer rác → nil+thông điệp')\n"
         /* ---- device (stub cố định) ---- */
         "assert(type(device.name())=='string' and #device.name()>0)\n"
         "assert(type(device.model())=='string')\n"
