@@ -92,3 +92,22 @@ Moc **KHÔNG tương đương** TIPA gốc. Moc là tập con: mạnh ở quản
 XXTouch, và có lõi automation (43 hàm, phủ 18/≥269 tên API gốc, ≈6.7%). Tỷ lệ tương đương tổng thể:
 **CHƯA XÁC ĐỊNH** vì phần lớn API + toàn bộ UI gốc nằm trong binary, không đo tĩnh được, và chưa có
 kiểm thử thiết bị thật nào (0).
+
+## H. Đối chiếu KIẾN TRÚC BINARY/MODULE (chi tiết: docs/BINARY-ARCHITECTURE.md)
+Khác biệt nền tảng, ở cấp module — không phải thiếu sót mà là lựa chọn thiết kế hợp pháp:
+
+| Thành phần kiến trúc | Bản gốc (XXTExplorer, bằng chứng từ Payload) | XtouchPR | Nhận định |
+|---|---|---|---|
+| App chính | `XXTExplorer.app/XXTExplorer` | `Moc.app/Moc` | ✅ tương ứng |
+| Widget extension | `PlugIns/XXTWidgetExtension.appex` | `PlugIns/MocWidget.appex` | ✅ tương ứng (WidgetKit) |
+| Dylib nhúng | `libXUI.dylib`, `libxxtouch.so`, `1feaks.dylib`, `Frameworks/` | **KHÔNG** | ⛔ gốc tách UI/engine ra dylib; XtouchPR link tĩnh |
+| Helper executable | `bin/`: `opainject`, `fastPathSign`, `ReportCrash`, `reg1sterapp`, `add1s`, `XXTUIService.app` | **KHÔNG** | ⛔ lõi **tiêm tiến trình/đặc quyền** của bản jailbreak — XtouchPR **chủ đích không tái tạo** |
+| Resource bundle | `Settings.Pro.bundle`, `MWPhotoBrowser.bundle`, `TOWebViewControllerLocalizable.bundle`, nhiều `.tmTheme`/font | `.lproj` ×3 (+ chưa có Assets.car) | 🟡 gốc nhiều tài nguyên; XtouchPR tối giản |
+| Engine Lua | native trong binary | Lua 5.4.7 (28 .c) link tĩnh, sandbox + automation | ✅ cùng họ engine, phạm vi hẹp hơn |
+| Cơ chế đặc quyền | tiêm + entitlement no-sandbox | 2 entitlement HID (TrollStore) + API công khai | 🟡 hẹp hơn nhiều; xem ENTITLEMENT-MATRIX.md |
+| iOS tối thiểu | 9.0 | 16.0 | 🟡 XtouchPR hẹp hơn |
+
+**Chốt kiến trúc:** XtouchPR = **1 app + 1 extension, không dylib/helper/injection**; bản gốc = app + nhiều
+dylib + chuỗi helper tiêm đặc quyền. Khác biệt này giải thích vì sao nhiều tính năng "root/toàn hệ thống" của
+gốc **không** nằm trong phạm vi XtouchPR (chủ đích). Xem BINARY-ARCHITECTURE.md, ENTITLEMENT-MATRIX.md,
+BUILD-READINESS.md.
