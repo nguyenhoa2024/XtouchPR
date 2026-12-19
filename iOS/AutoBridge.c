@@ -1489,10 +1489,10 @@ static const char *PRELUDE =
  "function file.crc32(path) local s=file.read(path) if not s then return nil end return utils.crc32(s) end\n"
  "file.md=file.md5 file.sha=file.sha1 file.crc=file.crc32\n"   /* alias tên gốc (biến thể băm chính xác của gốc chưa đối chiếu) */
  /* đường dẫn (thuần chuỗi, không IO) */
- "function file.name(p) return ((p):gsub('/+$','')):match('[^/]*$') end\n"           /* basename */
- "function file.dir(p) local s=(p):gsub('/+$','') local d=s:match('^(.*)/[^/]*$') if d=='' then return '/' end return d or '.' end\n"  /* dirname */
- "function file.ext(p) return (file.name(p):match('%.([^.]+)$')) or '' end\n"        /* đuôi, không gồm dấu chấm */
- "function file.base(p) return (file.name(p):gsub('%.[^.]+$','')) end\n"             /* tên không đuôi */
+ "function file.name(p) if p:match('^/+$') then return '/' end return ((p):gsub('/+$','')):match('[^/]*$') end\n"           /* basename; root -> '/' */
+ "function file.dir(p) if p:match('^/+$') then return '/' end local s=(p):gsub('/+$','') local d=s:match('^(.*)/[^/]*$') if d=='' then return '/' end return d or '.' end\n"  /* dirname; root -> '/' */
+ "function file.ext(p) return (file.name(p):match('^.+%.([^.]+)$')) or '' end\n"     /* đuôi (yêu cầu có tên trước dấu chấm -> '.env' không có đuôi) */
+ "function file.base(p) local n=file.name(p) local e=file.ext(p) if e=='' then return n end return n:sub(1,#n-#e-1) end\n"  /* tên không đuôi; giữ tên ẩn '.env' */
  /* loại: file/dir/link/nil (symlink -> 'link', kể cả link gãy) */
  "function file.type(path) if file.is_link(path) then return 'link' end if not file.exists(path) then return nil end if file.is_dir(path) then return 'dir' end return 'file' end\n";
 

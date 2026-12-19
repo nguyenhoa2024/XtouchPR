@@ -176,9 +176,13 @@ int main(int argc, char **argv){
         "assert(file.md5(d..'/khong-co')==nil)\n"
         /* đường dẫn (thuần chuỗi) */
         "assert(file.name('/a/b/c.txt')=='c.txt' and file.name('x')=='x' and file.name('/a/')=='a')\n"
+        "assert(file.name('/')=='/' and file.name('///')=='/')\n"                      /* root giữ '/' */
         "assert(file.dir('/a/b/c.txt')=='/a/b' and file.dir('x')=='.' and file.dir('/a')=='/')\n"
+        "assert(file.dir('/')=='/' and file.dir('///')=='/')\n"
         "assert(file.ext('/a/b/c.txt')=='txt' and file.ext('x')=='' and file.ext('a.tar.gz')=='gz')\n"
+        "assert(file.ext('.env')=='' and file.ext('.env.local')=='local')\n"           /* tệp ẩn: '.env' không có đuôi */
         "assert(file.base('/a/b/c.txt')=='c' and file.base('x')=='x' and file.base('a.tar.gz')=='a.tar')\n"
+        "assert(file.base('.env')=='.env' and file.base('.env.local')=='.env')\n"
         /* mode / mtime / type */
         "local m=file.mode(d..'/h.txt') assert(type(m)=='number' and m>=0 and m<=511)\n"
         "assert(type(file.mtime(d..'/h.txt'))=='number' and file.mtime(d..'/h.txt')>0)\n"
