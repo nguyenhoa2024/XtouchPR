@@ -15,7 +15,7 @@ struct EditorPanel: View {
     private func apply(_ value: String?) {
         guard let value, value.utf8.count <= 32768 else { warning = tr("Mã vượt 32 KiB"); return }
         warning = ""
-        guard value != script else { return }
+        guard !value.utf8.elementsEqual(script.utf8) else { return }
         previous = script
         script = value
         selected = 0
@@ -30,7 +30,7 @@ struct EditorPanel: View {
                 valueRow(tr("Số lượng dòng"), value: String(DocumentTools.lines(script).count))
                 valueRow(tr("Số ký tự"), value: String(script.count))
                 valueRow(tr("Số từ"), value: String(script.split(whereSeparator: { $0.isWhitespace }).count))
-                valueRow("UTF-8", value: "\(script.utf8.count) byte")
+                valueRow("UTF-8", value: "\(script.utf8.count) B")
             }
             Section(tr("Áp dụng cho toàn bộ mã")) {
                 command(tr("Giảm thụt lề"), .left)

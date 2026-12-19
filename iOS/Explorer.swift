@@ -273,7 +273,11 @@ struct Explorer: View {
                     Label(tr("Thư mục chính"), systemImage: "house")
                 }.disabled(directory == Self.home && query.isEmpty)
             }
-            if !error.isEmpty { Text(error).foregroundColor(.red).onTapGesture { error = "" } }
+            if !error.isEmpty {
+                Button { error = "" } label: {
+                    Label(error, systemImage: "xmark.circle").foregroundColor(.red)
+                }.accessibilityHint(tr("Đóng"))
+            }
             if visible.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
             ForEach(visible) { item in row(item) }
         }
@@ -298,6 +302,8 @@ struct Explorer: View {
                     Button(tr("Thư mục mới")) { ask(true) }
                     Button(tr("Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP")) { importing = true }
                 } label: { Image(systemName: "plus") }
+                .accessibilityLabel(tr("Tạo mới"))
+                .disabled(archiving)
             }
         }
         .sheet(item: $sharedFile) { ActivitySheet(item: $0.id) }

@@ -12,6 +12,7 @@ struct ArchivePanel: View {
             Text(tr("Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn."))
             Text(tr("Hỗ trợ tối đa 256 mục, tổng 32 MiB. Chỉ nhận thư mục, ảnh PNG và tài liệu văn bản được hỗ trợ."))
             Button(tr("Giải nén ZIP")) {
+                failure = ""
                 extracting = true
                 Task {
                     defer { extracting = false }

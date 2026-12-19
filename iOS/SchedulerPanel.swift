@@ -36,7 +36,9 @@ struct SchedulerPanel: View {
         .navigationTitle(tr("Lập lịch"))
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showAdd = true } label: { Image(systemName: "plus") }.disabled(scheduler.isLoading)
+                Button { showAdd = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(tr("Tác vụ mới"))
+                    .disabled(scheduler.isLoading)
             }
         }
         .sheet(isPresented: $showAdd) {
@@ -134,6 +136,7 @@ struct SchedulerPanel: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Image(systemName: rec.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                                .accessibilityLabel(rec.ok ? tr("Xong") : tr("Lỗi"))
                                 .foregroundStyle(rec.ok ? .green : .red)
                             Text(rec.taskName.isEmpty ? tr("(không tên)") : rec.taskName).font(.subheadline)
                             Spacer()
@@ -199,6 +202,8 @@ struct TaskEditor: View {
                 }
                 Section(tr("Script Lua")) {
                     TextEditor(text: $task.script)
+                        .accessibilityLabel(tr("Script Lua"))
+                        .textInputAutocapitalization(.never)
                         .frame(minHeight: 160)
                         .font(.system(.body, design: .monospaced))
                         .mocAutocorrectionDisabled()

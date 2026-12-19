@@ -61,7 +61,7 @@ struct WebControlPanel: View {
                         WebAuth.clearPassword(role: .admin); server.stop(); reload()
                     }
                 }
-            }
+            }.buttonStyle(.bordered)
             Divider()
             valueRow(tr("Viewer (chỉ xem)")) {
                 Text(hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
@@ -77,14 +77,14 @@ struct WebControlPanel: View {
                         WebAuth.clearPassword(role: .viewer); reload()
                     }
                 }
-            }
+            }.buttonStyle(.bordered)
             if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
     private var serverSection: some View {
         Section(tr("Máy chủ")) {
-            Toggle("HTTPS (TLS)", isOn: Binding(get: { server.useTLS }, set: {
+            Toggle(tr("HTTPS (TLS)"), isOn: Binding(get: { server.useTLS }, set: {
                 server.setUseTLS($0)
                 tlsPassword = ""
             }))
