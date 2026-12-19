@@ -78,6 +78,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
 echo "PASS: zip open/add/add_file/count/name/size/read/extract + CHẶN zip-slip + đóng an toàn"
 
+# 3f) Stress/biên: ép cv/zip/image/json/base64 vào trường hợp xấu — engine phải báo lỗi gọn, KHÔNG sập.
+cc -std=c11 -O1 -I Lua -I iOS tests/stress.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/stress"
+"$dir/stress" | tail -1 | grep -q "STRESS OK"
+echo "PASS: stress biên cv/zip/image/json/base64 (không crash, lỗi gọn)"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
