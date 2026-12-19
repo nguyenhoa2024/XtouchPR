@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 
 // Client điều khiển XXTouch Classic qua HTTP API công khai (cổng mặc định 46952).
 // Moc KHÔNG chứa engine automation — chỉ gửi lệnh tới XXTouch thật của chính người dùng.
