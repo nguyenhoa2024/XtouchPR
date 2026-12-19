@@ -6,13 +6,14 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 219ec6b` (exit 0) — **0 finding (dialog hội tụ sau 2 vòng vá)** |
-| Commit đã review | 219ec6b (chốt dialog), d2c2eea, d2cf318 (feat dialog → 1×P1+3×P2); 506987a (chốt http), 0f2209c, ee41833, d33c8a3 (feat http → 3×P1+1×P2); 0a7a4f1 (chốt device), 7c412b1 (feat device → 1×P2+1×P3); trước: 0b605c8 (chốt clipboard), 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 4671b26` (exit 0) — **0 finding (app hội tụ sau 1 vòng vá)** |
+| Commit đã review | 4671b26 (chốt app), 898554b (feat app → 2×P2); 219ec6b (chốt dialog), d2c2eea, d2cf318 (feat dialog → 1×P1+3×P2); 506987a (chốt http), 0f2209c, ee41833, d33c8a3 (feat http → 3×P1+1×P2); 0a7a4f1 (chốt device), 7c412b1 (feat device → 1×P2+1×P3); trước: 0b605c8 (chốt clipboard), 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
 
 ## Lịch sử
+- app (898554b→4671b26): 1 vòng vá. 2×P2 (open URL vẫn chạy sau khi waiter bỏ do main bận; luaL_checkstring cắt cụt URL tại NUL). 4671b26 **0 finding**, app hội tụ (xem `reviews/4671b26.md`).
 - dialog (d2cf318→d2c2eea→219ec6b): 2 vòng vá. Vòng1 1×P1+3×P2 (treo khi present fail, rò buffer nút, lệch chỉ số nút, retain cycle input); vòng2 1×P1 (double-free buffer nút khi add dấu phân tách thất bại sau realloc). 219ec6b **0 finding**, dialog hội tụ (xem `reviews/219ec6b.md`).
 - http (d33c8a3→ee41833→0f2209c→506987a): 3 vòng vá. Vòng1 3×P1+1×P2 (buffer stack, ngắt/deadline, trần RAM body, URL lifetime); vòng2 1×P1+3×P2 (trần header, box sở hữu buffer, cookie, deadline nghiêm); vòng3 1×P1+1×P2 (free header khi lỗi, mốc hoàn tất trong delegate). 506987a **0 finding**, http hội tụ (xem `reviews/506987a.md`).
 - 7c412b1 (feat device) → 0a7a4f1 (fix): Codex tìm 1×P2 (screen_size trộn w/h khi xoay do 2 dispatch) + 1×P3 (battery monitoring bật vĩnh viễn) → vá host hook `moc_host_device_screen` 1 snapshot + lưu/khôi phục monitoring. Re-review 0a7a4f1 **0 finding**, device hội tụ (xem `reviews/0a7a4f1.md`).
