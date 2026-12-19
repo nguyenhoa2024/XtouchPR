@@ -14,8 +14,9 @@ int  moc_host_should_stop(void){return 0;}
 int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
 int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
 /* stub decode: path "test://img2x2" → ảnh 2x2 với byte xác định; khác → lỗi. */
-int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){
+int  moc_host_decode(const char*p,size_t max_bytes,int*w,int*h,unsigned char**r){
     if(!p || strcmp(p,"test://img2x2")) return 1;
+    if(max_bytes && (size_t)16 > max_bytes) return 1;
     unsigned char *buf = (unsigned char*)malloc(16);
     if(!buf) return 1;
     for(int i=0;i<16;i++) buf[i] = (unsigned char)((i+1)*10);  /* 10,20,...,160 */
@@ -172,6 +173,12 @@ int main(void){
         "assert(image.compare(m,m2)==0.75)\n"                    /* khác 1/4 pixel */
         "assert(image.compare(m,m2,2)==1.0)\n"                   /* dung sai 2 → coi như khớp */
         "assert(select(1,image.compare(m,c))==nil)\n"            /* khác kích thước → nil,err */
+        /* crop với số nguyên cực lớn → nil,err (không tràn/crash) — P1a */
+        "assert(select(1,m:crop(1,1,9223372036854775807,1))==nil)\n"
+        "assert(select(1,m:crop(9223372036854775807,1,1,1))==nil)\n"
+        "assert(select(1,m:crop(1,1,3,1))==nil)\n"               /* cw vượt biên phải */
+        /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
+        "assert(select(4,m:pixel(1,1))==40)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

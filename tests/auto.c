@@ -28,8 +28,8 @@ int moc_host_capture(int *w,int *h,unsigned char **rgba){
 }
 int moc_host_ocr(const unsigned char *rgba,int w,int h,char *out,size_t cap){ (void)rgba;(void)w;(void)h; snprintf(out,cap,"MOC-OCR"); return 0; }
 /* ảnh mẫu 2x2 toàn đỏ -> khớp khối đỏ ở (5,1) */
-int moc_host_decode(const char *path,int *w,int *h,unsigned char **rgba){
-    (void)path; unsigned char *buf=(unsigned char*)malloc(2*2*4); if(!buf) return 1;
+int moc_host_decode(const char *path,size_t max_bytes,int *w,int *h,unsigned char **rgba){
+    (void)path;(void)max_bytes; unsigned char *buf=(unsigned char*)malloc(2*2*4); if(!buf) return 1;
     for(int i=0;i<4;i++){ buf[i*4]=255;buf[i*4+1]=0;buf[i*4+2]=0;buf[i*4+3]=255; }
     *w=2;*h=2;*rgba=buf; return 0;
 }

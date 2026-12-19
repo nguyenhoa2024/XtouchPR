@@ -34,7 +34,9 @@ extern int  moc_host_screen_size(double *w, double *h);                 // 0 n�
 // Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
 extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
-extern int  moc_host_decode(const char *path, int *w, int *h, unsigned char **rgba);
+// max_bytes: trần byte RGBA (w*h*4) host được phép cấp phát/vẽ. Host PHẢI kiểm kích thước
+// nguồn trước khi vẽ và trả !=0 nếu vượt (tránh dựng bitmap khổng lồ rồi mới báo lỗi). 0 = không giới hạn.
+extern int  moc_host_decode(const char *path, size_t max_bytes, int *w, int *h, unsigned char **rgba);
 // Clipboard (UIPasteboard trên iOS). get: host malloc chuỗi UTF-8 NUL-terminated (engine tự free), trả 0 nếu có.
 extern int  moc_host_clip_get(char **out);
 extern int  moc_host_clip_set(const char *s);
@@ -67,6 +69,12 @@ extern int  moc_host_app_str(const char *key, char *out, size_t cap);
 extern int  moc_host_app_open(const char *url);
 // Trả 0 nếu hệ thống có thể mở URL (canOpenURL), 1 nếu không.
 extern int  moc_host_app_can_open(const char *url);
+
+/* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
+#define IMG_MAX_BYTES (64u*1024u*1024u)
+/* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
+#define IMG_RUN_BUDGET (128u*1024u*1024u)
+static size_t g_img_native_bytes = 0;
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -173,7 +181,7 @@ static int l_screen_find_image(lua_State *L){
     const char *path=luaL_checkstring(L,1);
     int tol=(int)luaL_optinteger(L,2,0);
     int pw=0,ph=0; unsigned char *pat=NULL;
-    if(moc_host_decode(path,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu"); }
+    if(moc_host_decode(path,IMG_MAX_BYTES,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu"); }
     if(!ensure_frame()){ free(pat); return luaL_error(L,"screen.find_image: chụp màn hình chưa khả dụng (cần quyền)"); }
     int foundX=-1, foundY=-1; unsigned long scan=0;
     for(int oy=0; oy+ph<=gFH && foundX<0; oy++){
@@ -1104,22 +1112,25 @@ static int l_app_can_open(lua_State *L){
 }
 
 /* ---------- image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook) ---------- */
-#define IMG_MT        "moc.image"
-#define IMG_MAX_BYTES (64u*1024u*1024u)   /* trần 1 ảnh: 64 MiB (chặn cấp phát native quá lớn) */
-typedef struct { int w, h; unsigned char *rgba; } Img;
+#define IMG_MT  "moc.image"
+typedef struct { int w, h; unsigned char *rgba; size_t accounted; } Img;
 static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
 static int img_gc(lua_State *L){
     Img *im = (Img*)luaL_checkudata(L,1,IMG_MT);
     if(im->rgba){ free(im->rgba); im->rgba=NULL; }
+    if(im->accounted){ g_img_native_bytes -= im->accounted; im->accounted=0; }  /* trả ngân sách */
     return 0;
 }
-/* Tạo + đẩy userdata ảnh (metatable IMG_MT), cấp phát rgba = w*h*4. Trả con trỏ rgba hoặc NULL (ud vẫn ở đỉnh). */
+/* Tạo + đẩy userdata ảnh (metatable IMG_MT), cấp phát rgba = w*h*4 và GHI NGÂN SÁCH.
+   Trả con trỏ rgba, hoặc NULL nếu hết bộ nhớ/vượt ngân sách (ud vẫn ở đỉnh, rgba=NULL). */
 static unsigned char* img_create(lua_State *L, int w, int h){
     Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
-    im->w = w; im->h = h; im->rgba = NULL;
+    im->w = w; im->h = h; im->rgba = NULL; im->accounted = 0;
     luaL_setmetatable(L, IMG_MT);
     size_t n = (size_t)w * (size_t)h * 4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET) return NULL;   /* vượt ngân sách tổng */
     im->rgba = (unsigned char*)malloc(n ? n : 1);
+    if(im->rgba){ im->accounted = n; g_img_native_bytes += n; }
     return im->rgba;
 }
 /* Kiểm w,h hợp lệ và tổng byte trong trần. Trả 0 nếu OK, !=0 nếu không (đã đẩy nil,err). */
@@ -1138,24 +1149,28 @@ static int l_image_new(lua_State *L){
     size_t n = (size_t)w * (size_t)h * 4u;
     if(dn != n){ lua_pushnil(L); lua_pushstring(L,"image: độ dài dữ liệu RGBA không khớp w*h*4"); return 2; }
     unsigned char *buf = img_create(L,(int)w,(int)h);
-    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ"); return 2; }
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     memcpy(buf, data, n);
     return 1;
 }
 static int l_image_load_file(lua_State *L){
     const char *path = luaL_checkstring(L,1);
-    int w=0, h=0; unsigned char *rgba = NULL;
-    if(moc_host_decode(path,&w,&h,&rgba) || !rgba){
-        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được tệp"); return 2;
-    }
-    if(w<=0 || h<=0 || (double)w*(double)h*4.0 > (double)IMG_MAX_BYTES){
-        free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2;
-    }
-    /* Chuyển quyền sở hữu rgba (host malloc) vào userdata; img_gc sẽ free. */
+    /* Tạo userdata (rgba=NULL) TRƯỚC khi decode: nếu lua op sau raise OOM thì __gc vẫn
+       có chủ để free buffer host (P2a). */
     Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
-    im->w = w; im->h = h; im->rgba = rgba;
+    im->w = 0; im->h = 0; im->rgba = NULL; im->accounted = 0;
     luaL_setmetatable(L, IMG_MT);
-    return 1;
+    int w=0, h=0; unsigned char *rgba = NULL;
+    if(moc_host_decode(path,IMG_MAX_BYTES,&w,&h,&rgba) || !rgba){   /* host chặn ảnh quá lớn TRƯỚC khi vẽ (P1c) */
+        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được tệp (hoặc vượt giới hạn)"); return 2;
+    }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
+    size_t n = (size_t)w * (size_t)h * 4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){                    /* ngân sách tổng */
+        free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2;
+    }
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
+    return 1;   /* userdata ở đỉnh */
 }
 static int l_img_size(lua_State *L){
     Img *im = check_img(L,1);
@@ -1174,11 +1189,13 @@ static int l_img_crop(lua_State *L){    /* crop(x,y,w,h) 1-based top-left → �
     lua_Integer x = luaL_checkinteger(L,2), y = luaL_checkinteger(L,3);
     lua_Integer cw = luaL_checkinteger(L,4), ch = luaL_checkinteger(L,5);
     if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
-    if(cw<=0 || ch<=0 || x<1 || y<1 || x+cw-1>im->w || y+ch-1>im->h){
+    /* So sánh bằng PHÉP TRỪ để tránh tràn số nguyên (x+cw-1 có thể tràn với lua_Integer lớn). */
+    if(cw<=0 || ch<=0 || x<1 || y<1 || x>im->w || y>im->h ||
+       cw > (lua_Integer)im->w - (x-1) || ch > (lua_Integer)im->h - (y-1)){
         lua_pushnil(L); lua_pushstring(L,"image: vùng cắt ngoài biên"); return 2;
     }
     unsigned char *buf = img_create(L,(int)cw,(int)ch);
-    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ"); return 2; }
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     for(lua_Integer r=0;r<ch;r++){
         const unsigned char *src = im->rgba + ((((size_t)(y-1+r))*im->w) + (x-1))*4;
         memcpy(buf + (size_t)r*cw*4, src, (size_t)cw*4);
@@ -1304,6 +1321,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"can_open",l_app_can_open},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{NULL,NULL}};
+    g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);

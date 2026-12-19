@@ -16,7 +16,7 @@ int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
 int  moc_host_should_stop(void){return 0;}
 int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
 int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
-int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
 
 int main(int argc, char **argv){
     char base[1024];

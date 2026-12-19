@@ -166,22 +166,43 @@ func moc_host_ocr(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
     #endif
 }
 
-// Giải mã ảnh mẫu (png/jpg...) -> RGBA8888 malloc (engine tự free()).
+// Giải mã ảnh (png/jpg...) -> RGBA8888 STRAIGHT alpha (không premultiplied), malloc (engine tự free()).
+// maxBytes: trần byte RGBA; kiểm kích thước TRƯỚC khi cấp phát/vẽ (tránh dựng bitmap khổng lồ). 0 = không giới hạn.
+// Alpha: trả về STRAIGHT (khớp image.new nhận RGBA thẳng) — un-premultiply sau khi CoreGraphics vẽ premultiplied.
 @_cdecl("moc_host_decode")
-func moc_host_decode(_ path: UnsafePointer<CChar>?, _ w: UnsafeMutablePointer<Int32>?,
+func moc_host_decode(_ path: UnsafePointer<CChar>?, _ maxBytes: Int,
+                     _ w: UnsafeMutablePointer<Int32>?,
                      _ h: UnsafeMutablePointer<Int32>?,
                      _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
     #if os(iOS)
     guard let path, let cg = UIImage(contentsOfFile: String(cString: path))?.cgImage else { return 1 }
     let pw = cg.width, ph = cg.height
-    guard pw > 0, ph > 0, let buf = malloc(pw * ph * 4) else { return 1 }
+    guard pw > 0, ph > 0 else { return 1 }
+    // Chặn TRƯỚC khi malloc/vẽ (P1c)
+    let need = pw &* ph &* 4
+    if need <= 0 { return 1 }                       // tràn
+    if maxBytes > 0 && need > maxBytes { return 1 }
+    guard let buf = malloc(need)?.assumingMemoryBound(to: UInt8.self) else { return 1 }
     let cs = CGColorSpaceCreateDeviceRGB()
     guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                               bytesPerRow: pw * 4, space: cs,
                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { free(buf); return 1 }
     ctx.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+    // Un-premultiply -> straight alpha (P2b): c_straight = round(c_pre * 255 / a)
+    let count = pw * ph
+    var i = 0
+    while i < count {
+        let o = i * 4
+        let a = Int(buf[o + 3])
+        if a > 0 && a < 255 {
+            buf[o]     = UInt8(min(255, (Int(buf[o])     * 255 + a / 2) / a))
+            buf[o + 1] = UInt8(min(255, (Int(buf[o + 1]) * 255 + a / 2) / a))
+            buf[o + 2] = UInt8(min(255, (Int(buf[o + 2]) * 255 + a / 2) / a))
+        }
+        i += 1
+    }
     w?.pointee = Int32(pw); h?.pointee = Int32(ph)
-    out?.pointee = buf.assumingMemoryBound(to: UInt8.self)
+    out?.pointee = buf
     return 0
     #else
     return 1

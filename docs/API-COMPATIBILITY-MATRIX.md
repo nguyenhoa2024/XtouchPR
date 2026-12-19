@@ -74,7 +74,7 @@
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
 ## image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook Vision/ImageIO — logic C test ĐẦY ĐỦ trên Linux)
-> Ảnh là userdata (metatable `moc.image`, `__gc` tự giải phóng). Toạ độ **1-based**. Trần 1 ảnh **64 MiB**.
+> Ảnh là userdata (metatable `moc.image`, `__gc` tự giải phóng). Toạ độ **1-based**. Trần 1 ảnh **64 MiB**, ngân sách tổng ảnh/lần chạy **128 MiB** (ngoài trần Lua 256 MiB). Alpha **THẲNG (straight, không premultiplied)** — `load_file` un-premultiply sau khi CoreGraphics vẽ để khớp `image.new`. `load_file` chặn kích thước **trước khi** vẽ bitmap.
 > `image.new`/`crop`/`compare`/`pixel`/`size` là logic C thuần → **test đầy đủ trên Linux** (không chờ thiết bị).
 > `image.load_file` cần host decode (marshaling test qua stub; decode thật chờ thiết bị).
 | image.new(w,h,rgba) | w,h số nguyên>0; rgba chuỗi dài đúng w*h*4 | ảnh hoặc `nil,err` | sai độ dài/kích thước → nil,err | MOC |
