@@ -23,7 +23,10 @@ private func deviceStringValue(_ key: String) -> String? {
         default:     return "unknown"
         }
     case "battery_state":
-        d.isBatteryMonitoringEnabled = true
+        // Bật monitoring để đọc, rồi KHÔI PHỤC trạng thái cũ (không tắt thứ người khác đã bật).
+        let prev = d.isBatteryMonitoringEnabled
+        if !prev { d.isBatteryMonitoringEnabled = true }
+        defer { if !prev { d.isBatteryMonitoringEnabled = false } }
         switch d.batteryState {
         case .unplugged: return "unplugged"
         case .charging:  return "charging"
@@ -37,12 +40,13 @@ private func deviceStringValue(_ key: String) -> String? {
 private func deviceNumberValue(_ key: String) -> Double? {
     switch key {
     case "battery_level":
-        UIDevice.current.isBatteryMonitoringEnabled = true
-        let lv = UIDevice.current.batteryLevel      // -1 nếu chưa xác định
+        let d = UIDevice.current
+        let prev = d.isBatteryMonitoringEnabled
+        if !prev { d.isBatteryMonitoringEnabled = true }
+        defer { if !prev { d.isBatteryMonitoringEnabled = false } }
+        let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
     case "screen_scale": return Double(UIScreen.main.scale)
-    case "screen_w":     return Double(UIScreen.main.bounds.width)
-    case "screen_h":     return Double(UIScreen.main.bounds.height)
     default: return nil
     }
 }
@@ -63,6 +67,22 @@ func moc_host_device_str(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
     }
     if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
     return rc
+    #else
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_device_screen")
+func moc_host_device_screen(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
+    #if os(iOS)
+    guard let w, let h else { return 1 }
+    let work: () -> Void = {
+        let b = UIScreen.main.bounds   // MỘT snapshot → w,h cùng một hướng màn hình
+        w.pointee = Double(b.width)
+        h.pointee = Double(b.height)
+    }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    return 0
     #else
     return 1
     #endif

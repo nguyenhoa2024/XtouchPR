@@ -45,8 +45,11 @@ int moc_host_device_num(const char *key, double *out){
     if(!key || !out) return 1;
     if(!strcmp(key,"battery_level")) *out = 0.75;
     else if(!strcmp(key,"screen_scale")) *out = 3.0;
-    else if(!strcmp(key,"screen_w")) *out = 390.0;
-    else if(!strcmp(key,"screen_h")) *out = 844.0;
     else return 1;
+    return 0;
+}
+int moc_host_device_screen(double *w, double *h){
+    if(!w || !h) return 1;
+    *w = 390.0; *h = 844.0;
     return 0;
 }

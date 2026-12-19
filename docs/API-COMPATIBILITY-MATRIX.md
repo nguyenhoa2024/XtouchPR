@@ -76,6 +76,8 @@
 ## device (host hook UIDevice/UIScreen — API iOS CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi thiết bị chờ iPhone)
 > KHÔNG expose định danh nhạy cảm (UDID/serial là API riêng tư — **không triển khai**). Bản gốc có ~39 hàm device
 > (nhiều hàm cần quyền hệ thống: toggle wifi/bt/brightness…) — Moc chỉ làm phần đọc thông tin công khai.
+> `screen_size()` đọc w,h từ **CÙNG một `UIScreen.bounds` snapshot** (tránh race khi xoay màn hình).
+> `battery_*` bật `isBatteryMonitoringEnabled` tạm thời rồi **khôi phục** trạng thái cũ (không tắt thứ nơi khác đã bật).
 | device.name() | — | tên thiết bị (chuỗi) hoặc nil | — | ≈ device (tên gốc chưa đối chiếu) |
 | device.model() | — | "iPhone"/"iPad"… | — | ≈ device |
 | device.system_version() | — | ví dụ "17.0" | — | ≈ device |

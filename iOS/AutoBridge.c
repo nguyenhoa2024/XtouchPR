@@ -44,6 +44,8 @@ extern int  moc_host_clip_clear(void);
 // key: "name"/"model"/"system_version"/"battery_state"/"idiom" (str); "battery_level"/"screen_scale"/"screen_w"/"screen_h" (num).
 extern int  moc_host_device_str(const char *key, char *out, size_t cap);
 extern int  moc_host_device_num(const char *key, double *out);
+// Đọc w,h từ CÙNG một bounds snapshot (tránh race khi xoay màn hình giữa 2 lần đọc).
+extern int  moc_host_device_screen(double *w, double *h);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -833,7 +835,7 @@ static int l_device_battery_level(lua_State *L){ return dev_num(L,"battery_level
 static int l_device_screen_scale(lua_State *L){ return dev_num(L,"screen_scale"); }
 static int l_device_screen_size(lua_State *L){
     double w=0,h=0;
-    if(moc_host_device_num("screen_w",&w) || moc_host_device_num("screen_h",&h)){ lua_pushnil(L); return 1; }
+    if(moc_host_device_screen(&w,&h)){ lua_pushnil(L); return 1; }   /* w,h từ 1 snapshot */
     lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
 }
 
