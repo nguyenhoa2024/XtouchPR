@@ -3,11 +3,17 @@
 > Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).
 > Mẫu số parity = bản gốc ≥269 (xem docs/API-PARITY-MATRIX.md). Cập nhật PROGRESS.md sau mỗi module.
 
+## Phân công song song CLAUDE × CODEX (worktree riêng)
+> **Claude** (worktree chính, nhánh `build/moc-tipa`) = Nhóm A: Screen/Image/Color/OCR · String/File/Utils/JSON/Plist · Lua Runtime & Native Engine (AutoBridge.c/Bridge.c/Lua) · Thread/Coroutine/Timer · tối ưu CPU/RAM/ổn định. Sở hữu: `iOS/AutoBridge.c`, `iOS/Bridge.*`, `Lua/**`, `tests/**`, `TASK_QUEUE.md`, `PROGRESS.md`, `docs/API-PARITY-MATRIX.md`.
+> **Codex** (worktree `…/xtouchpr-codexB`, nhánh `codex/groupB`) = Nhóm B: HTTP/Network/Dialog/Clipboard host · Device/App (host Swift) · Scheduler/Widget · HTTPS Web Control · UI/UX + AppIcon · iOS 15 · build config. Sở hữu: `iOS/*.swift` UI, `iOS/Assets.xcassets/**`, `project.yml`, `docs/APPICON.md`, `docs/IOS15-COMPAT.md`.
+> **Quy tắc**: không AI nào sửa file AI kia sở hữu. File chung `AutoBridge.c` (bảng `luaL_Reg` + PRELUDE) chỉ Claude sửa; phần host Swift (Device.swift/Http…) Codex sửa, Claude thêm wrapper C + đăng ký. Tích hợp: Codex commit trên `codex/groupB` (nếu sandbox chặn git → Claude commit hộ) → Claude merge `--no-ff` vào `build/moc-tipa` → regression trước+sau. Review chéo 2 chiều.
+
 ## A. API Lua khả thi còn thiếu (~141)
 - ✅ A1 file line-ops (get_lines/line_count/get_line/set_line/insert_line/remove_line/find/is_link)
 - ✅ A2 file metadata (md5/sha1/sha256/crc32/name/dir/ext/base/mode/mtime/type)
 - ✅ A3 sys POSIX (free_disk_space/getpid/getppid/realpath/utsname)
 - ✅ A4 http put/delete/head + screen.get_color_rgb (af18adc, Codex 0 finding)
+- ✅ A4b thread (hợp tác/coroutine) + timer (tick/sleep/elapsed) — f8139e9 [Claude]
 - ⬜ A5 string extras (pure Lua, testable): reverse/upper/lower có sẵn → thêm explode/count/capitalize/title/starts/ends đã có; rà tên gốc
 - ⬜ A6 json variants (encode pretty / null handling) nếu khớp gốc
 - ⬜ A7 screen host metrics (scale_factor/logical/rotate_xy) — cần host hook (I&U)
@@ -15,7 +21,7 @@
 - ⬜ A9 device host đọc thêm (những cái công khai còn thiếu) (I&U)
 - ⬜ A10 app host công khai còn thiếu (bundle_path/data_path/is_front…) — phần công khai (I&U)
 - ⬜ A11 dialog variants (I&U)
-- ⬜ A12 plist read/write (parser — đánh giá độ rủi ro; có thể BLOCKER nếu quá phức tạp)
+- ✅ A12 plist encode/decode/read/write (XML subset + <data>/<date>) — 17615e5 [Claude] (PARTIAL: không encode data/date, không binary plist)
 - ⬜ A13 touch/key phần state không cần HID (nếu có) — phần lớn chờ quyền
 - ❌ http.lua (chạy code tải về) — KHÔNG làm: rủi ro bảo mật (chạy mã từ xa)
 
@@ -26,10 +32,10 @@
 - ⬜ C1 touch/key: interface + xử lý thiếu quyền (đã có host hook) — rà soát hoàn thiện
 - ⬜ C2 screen chụp toàn màn hình: interface rõ, degrade an toàn (source giữ)
 
-## D. Hạng mục ứng dụng lớn
-- ⬜ D1 AppIcon chính thức (tự thiết kế, asset catalog đủ size, wire project.yml)
-- ⬜ D2 HTTPS Web Control (TLS qua Network.framework + cert test tself-signed + cơ chế nạp cert)
-- ⬜ D3 Tương thích iOS 15 (hạ deployment target + guard API iOS16: NavigationStack/.scrollContentBackground…)
+## D. Hạng mục ứng dụng lớn  [Codex/nhóm B]
+- ✅ D1 AppIcon chính thức (tự thiết kế PIL, 18 slot, Assets.xcassets) — 96bc0d9, merge 2dfd932 [Codex]
+- ✅ D2 HTTPS Web Control (NWProtocolTLS + SecPKCS12Import, fail-closed, UI toggle) — merge f1c0034→ [Codex] (cert chủ dự án cấp; xem BLOCKERS B-TLS-1)
+- ✅ D3 Tương thích iOS 15 (deployment 16→15, iOS/Compat.swift, 11 call-site + fix MocWidget) — merge f1c0034, d6211fd [Codex+Claude]
 - ⬜ D4 Rà soát toàn bộ UI/UX
 - ⬜ D5 Rà soát Engine / Widget / Scheduler
 - ⬜ D6 Build configuration (đã đổi PRODUCT_NAME; rà soát còn lại)
