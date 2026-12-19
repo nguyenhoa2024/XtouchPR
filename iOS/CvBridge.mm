@@ -219,6 +219,48 @@ int moc_host_cv_min_max_loc(const unsigned char *rgba, int w, int h,
     } catch (...) { return 1; }
 }
 
+int moc_host_cv_absdiff(const unsigned char *a, const unsigned char *b,
+                        int w, int h, unsigned char **out) {
+    if (!a || !b || !out || w <= 0 || h <= 0) return 1;
+    try {
+        cv::Mat ma = moc_cv_wrap(a, w, h), mb = moc_cv_wrap(b, w, h), dst;
+        cv::absdiff(ma, mb, dst);
+        unsigned char *o = moc_cv_dump_rgba(dst);
+        if (!o) return 1;
+        *out = o; return 0;
+    } catch (...) { return 1; }
+}
+
+int moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
+                              const char *mode, const char *method,
+                              int **out, int *out_count) {
+    if (!rgba || !out || !out_count || w <= 0 || h <= 0) return 1;
+    try {
+        cv::Mat src = moc_cv_wrap(rgba, w, h), gray, bin;
+        cv::cvtColor(src, gray, cv::COLOR_RGBA2GRAY);
+        cv::threshold(gray, bin, 0, 255, cv::THRESH_BINARY);
+        std::string md(mode ? mode : "external"), me(method ? method : "simple");
+        int rmode = cv::RETR_EXTERNAL;
+        if (md == "list") rmode = cv::RETR_LIST;
+        else if (md == "tree") rmode = cv::RETR_TREE;
+        else if (md == "ccomp") rmode = cv::RETR_CCOMP;
+        int cmethod = (me == "none") ? cv::CHAIN_APPROX_NONE : cv::CHAIN_APPROX_SIMPLE;
+        std::vector<std::vector<cv::Point>> contours;
+        cv::findContours(bin, contours, rmode, cmethod);
+        // Mảng phẳng: [N, len0, x,y..., len1, ...]
+        size_t total = 1;
+        for (auto &c : contours) total += 1 + c.size() * 2;
+        int *res = (int *)malloc(total * sizeof(int));
+        if (!res) return 1;
+        int idx = 0; res[idx++] = (int)contours.size();
+        for (auto &c : contours) {
+            res[idx++] = (int)c.size();
+            for (auto &p : c) { res[idx++] = p.x; res[idx++] = p.y; }
+        }
+        *out = res; *out_count = idx; return 0;
+    } catch (...) { return 1; }
+}
+
 #else  // ====== Không có OpenCV: stub trả lỗi (cv.* → nil,"thất bại") ======
 
 int moc_host_cv_cvt_color(const unsigned char *a, int w, int h, const char *m, unsigned char **o) {
@@ -237,6 +279,10 @@ int moc_host_cv_match_template(const unsigned char *a, int iw, int ih, const uns
     (void)a;(void)iw;(void)ih;(void)t;(void)tw;(void)th;(void)m;(void)s;(void)x;(void)y; return 1; }
 int moc_host_cv_min_max_loc(const unsigned char *a, int w, int h, double *n, int *nx, int *ny, double *mx, int *xx, int *xy) {
     (void)a;(void)w;(void)h;(void)n;(void)nx;(void)ny;(void)mx;(void)xx;(void)xy; return 1; }
+int moc_host_cv_absdiff(const unsigned char *a, const unsigned char *b, int w, int h, unsigned char **o) {
+    (void)a;(void)b;(void)w;(void)h;(void)o; return 1; }
+int moc_host_cv_find_contours(const unsigned char *a, int w, int h, const char *md, const char *me, int **o, int *c) {
+    (void)a;(void)w;(void)h;(void)md;(void)me;(void)o;(void)c; return 1; }
 
 #endif
 

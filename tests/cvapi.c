@@ -98,6 +98,21 @@ int main(void){
         "assert(orig:pixel(1,1)==7,'from_image phải là bản sao'); assert(cp:pixel(1,1)==1,'copy set')\n"
         "assert(cv.to_image(orig):pixel(1,1)==7,'to_image')\n"
 
+        /* 14) absdiff */
+        "local ad=cv.absdiff(newimg(1,1,{10,20,30,40}), newimg(1,1,{40,20,10,0}))\n"
+        "local da,db,dc,dd=ad:pixel(1,1); assert(da==30 and db==0 and dc==20 and dd==40,'absdiff')\n"
+
+        /* 15) find_contours + bounding_rect + contour_area: khối trắng 2x2 tại (2,2) trong ảnh 5x5 đen */
+        "local function blk()\n"
+        "  local t={} for i=1,5*5*4 do t[i]=0 end\n"
+        "  local function W(x,y) local i=((y-1)*5+(x-1))*4 t[i+1]=255 t[i+2]=255 t[i+3]=255 t[i+4]=255 end\n"
+        "  W(2,2) W(3,2) W(2,3) W(3,3)\n"
+        "  return newimg(5,5,t) end\n"
+        "local cs=cv.find_contours(blk()); assert(cs and #cs==1,'contours #='..tostring(cs and #cs))\n"
+        "assert(#cs[1]==4,'contour pts='..tostring(#cs[1]))\n"
+        "local br=cv.bounding_rect(cs[1]); assert(br.x==2 and br.y==2 and br.w==2 and br.h==2,'brect '..br.x..','..br.y..','..br.w..','..br.h)\n"
+        "local ar=cv.contour_area(cs[1]); assert(ar==1,'carea='..tostring(ar))\n"
+
         "print('CVAPI OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc!=0){ printf("CVAPI FAIL rc=%d [%s]\n", rc, out); return 1; }

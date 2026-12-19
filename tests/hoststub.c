@@ -389,3 +389,51 @@ int moc_host_cv_min_max_loc(const unsigned char *rgba,int w,int h,double *minv,i
     if(minv)*minv=mn; if(maxv)*maxv=mx; if(minx)*minx=mnx; if(miny)*miny=mny; if(maxx)*maxx=mxx; if(maxy)*maxy=mxy;
     return 0;
 }
+
+int moc_host_cv_absdiff(const unsigned char *a,const unsigned char *b,int w,int h,unsigned char **out){
+    if(!a||!b||!out||w<=0||h<=0) return 1;
+    size_t bytes=(size_t)w*(size_t)h*4u; unsigned char *o=(unsigned char*)malloc(bytes); if(!o) return 1;
+    for(size_t i=0;i<bytes;i++){ int d=(int)a[i]-(int)b[i]; o[i]=(unsigned char)(d<0?-d:d); }
+    *out=o; return 0;
+}
+/* find_contours THAM CHIẾU: 4-conn connected components trên pixel độ sáng>0; mỗi component → 4 góc bbox.
+   (iOS dùng OpenCV findContours thật — biên theo đường viền; ở đây xấp xỉ bbox để contour_area/bounding_rect nhất quán.) */
+int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *mode,const char *method,
+                              int **out,int *out_count){
+    (void)mode;(void)method;
+    if(!rgba||!out||!out_count||w<=0||h<=0) return 1;
+    size_t n=(size_t)w*(size_t)h;
+    unsigned char *vis=(unsigned char*)calloc(n,1); int *stack=(int*)malloc(n*sizeof(int));
+    /* buffer kết quả phẳng, grow động */
+    int cap=16, len=0; int *res=(int*)malloc((size_t)cap*sizeof(int));
+    if(!vis||!stack||!res){ free(vis);free(stack);free(res); return 1; }
+    #define PUSHR(v) do{ if(len>=cap){ cap*=2; int *t=(int*)realloc(res,(size_t)cap*sizeof(int)); if(!t){ free(vis);free(stack);free(res); return 1;} res=t; } res[len++]=(v); }while(0)
+    PUSHR(0); /* ô [0] = số contour, cập nhật sau */
+    int ncont=0;
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
+        size_t i=(size_t)y*w+x;
+        if(vis[i]) continue;
+        if(hs_lum(rgba+i*4)==0){ vis[i]=1; continue; }
+        /* flood fill component */
+        int sp=0; stack[sp++]=(int)i; vis[i]=1;
+        int minx=x,maxx=x,miny=y,maxy=y;
+        while(sp>0){ int cur=stack[--sp]; int cx=cur%w, cy=cur/w;
+            if(cx<minx)minx=cx; if(cx>maxx)maxx=cx; if(cy<miny)miny=cy; if(cy>maxy)maxy=cy;
+            int nb[4][2]={{cx-1,cy},{cx+1,cy},{cx,cy-1},{cx,cy+1}};
+            for(int k=0;k<4;k++){ int nx=nb[k][0], ny=nb[k][1];
+                if(nx<0||ny<0||nx>=w||ny>=h) continue; size_t ni=(size_t)ny*w+nx;
+                if(vis[ni]) continue; if(hs_lum(rgba+ni*4)==0){ vis[ni]=1; continue; }
+                vis[ni]=1; stack[sp++]=(int)ni;
+            }
+        }
+        /* 4 góc bbox theo chiều kim đồng hồ (0-based) */
+        PUSHR(4);
+        PUSHR(minx); PUSHR(miny); PUSHR(maxx); PUSHR(miny);
+        PUSHR(maxx); PUSHR(maxy); PUSHR(minx); PUSHR(maxy);
+        ncont++;
+    }
+    res[0]=ncont;
+    #undef PUSHR
+    free(vis); free(stack);
+    *out=res; *out_count=len; return 0;
+}

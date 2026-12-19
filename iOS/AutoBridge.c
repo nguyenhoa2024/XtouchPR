@@ -144,6 +144,13 @@ extern int  moc_host_cv_match_template(const unsigned char *img, int iw, int ih,
 extern int  moc_host_cv_min_max_loc(const unsigned char *rgba, int w, int h,
                                     double *minv, int *minx, int *miny,
                                     double *maxv, int *maxx, int *maxy);
+extern int  moc_host_cv_absdiff(const unsigned char *a, const unsigned char *b,
+                                int w, int h, unsigned char **out);
+// find_contours: *out = mảng int host-malloc (ENGINE free()) dạng phẳng
+//   [N, len0, x0,y0,...,  len1, x..y.., ...]; *out_count = tổng số int. Toạ độ 0-based.
+extern int  moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
+                                      const char *mode, const char *method,
+                                      int **out, int *out_count);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -1994,6 +2001,86 @@ static int l_cv_from_image(lua_State *L){  /* cv.from_image(img) → BẢN SAO (
 static int l_cv_to_image(lua_State *L){    /* cv.to_image(x) → x (shim: x đã là Img) */
     check_img(L,1); lua_settop(L,1); return 1;
 }
+static int l_cv_absdiff(lua_State *L){     /* cv.absdiff(a, b) → |a-b| từng kênh */
+    Img *a = check_img(L,1), *b = check_img(L,2);
+    if(!a->rgba || !b->rgba) return cv_freed_err(L);
+    if(a->w!=b->w || a->h!=b->h){ lua_pushnil(L); lua_pushstring(L,"cv.absdiff: hai ảnh khác kích thước"); return 2; }
+    int w=a->w, h=a->h; Img *dst = cv_new_empty(L);
+    unsigned char *out=NULL;
+    if(moc_host_cv_absdiff(a->rgba, b->rgba, w, h, &out) || !out){ lua_pushnil(L); lua_pushstring(L,"cv.absdiff: thất bại"); return 2; }
+    return cv_fill_owned(L, dst, w, h, out);
+}
+static int l_cv_find_contours(lua_State *L){ /* cv.find_contours(img[, mode="external"[, method="simple"]]) → {contour, ...}; contour = {{x,y},...} (1-based) */
+    Img *im = check_img(L,1);
+    const char *mode = luaL_optstring(L,2,"external"); const char *method = luaL_optstring(L,3,"simple");
+    if(!im->rgba) return cv_freed_err(L);
+    int *flat=NULL, n=0;
+    if(moc_host_cv_find_contours(im->rgba, im->w, im->h, mode, method, &flat, &n) || !flat){ lua_pushnil(L); lua_pushstring(L,"cv.find_contours: thất bại"); return 2; }
+    /* Phân tích mảng phẳng [N, len0, x,y..., len1, ...] → bảng lồng. Kiểm biên chặt tránh đọc lố. */
+    if(n < 1){ free(flat); lua_newtable(L); return 1; }
+    int idx=0, ncont=flat[idx++];
+    if(ncont < 0){ free(flat); lua_pushnil(L); lua_pushstring(L,"cv.find_contours: dữ liệu host sai"); return 2; }
+    lua_newtable(L);                                   /* bảng kết quả */
+    for(int c=0; c<ncont; c++){
+        if(idx >= n){ free(flat); lua_pushnil(L); lua_pushstring(L,"cv.find_contours: dữ liệu host thiếu len"); return 2; }
+        int len = flat[idx++];
+        if(len < 0 || (long)idx + (long)len*2 > n){ free(flat); lua_pushnil(L); lua_pushstring(L,"cv.find_contours: dữ liệu host thiếu điểm"); return 2; }
+        lua_newtable(L);                               /* 1 contour */
+        for(int p=0; p<len; p++){
+            int x = flat[idx++], y = flat[idx++];
+            lua_newtable(L);
+            lua_pushinteger(L, x+1); lua_rawseti(L,-2,1);
+            lua_pushinteger(L, y+1); lua_rawseti(L,-2,2);
+            lua_rawseti(L, -2, p+1);
+        }
+        lua_rawseti(L, -2, c+1);
+    }
+    free(flat);
+    return 1;
+}
+/* Đọc contour (bảng {{x,y},...}) tại idx → cấp phát mảng cặp (x,y), trả số điểm (*np). NULL nếu rỗng. */
+static double cv_contour_area_shoelace(lua_State *L, int idx){
+    luaL_checktype(L, idx, LUA_TTABLE);
+    int n = (int)lua_rawlen(L, idx);
+    if(n < 3) return 0.0;
+    double area = 0.0; double x0=0,y0=0,xp=0,yp=0;
+    for(int i=1; i<=n; i++){
+        lua_rawgeti(L, idx, i);                        /* điểm i */
+        lua_rawgeti(L, -1, 1); double x = lua_tonumber(L,-1); lua_pop(L,1);
+        lua_rawgeti(L, -1, 2); double y = lua_tonumber(L,-1); lua_pop(L,1);
+        lua_pop(L,1);
+        if(i==1){ x0=x; y0=y; xp=x; yp=y; continue; }
+        area += (xp*y - x*yp);
+        xp=x; yp=y;
+    }
+    area += (xp*y0 - x0*yp);                            /* khép kín */
+    return (area<0?-area:area)*0.5;
+}
+static int l_cv_contour_area(lua_State *L){ /* cv.contour_area(contour) → diện tích (shoelace) */
+    lua_pushnumber(L, cv_contour_area_shoelace(L,1)); return 1;
+}
+static int l_cv_bounding_rect(lua_State *L){ /* cv.bounding_rect(contour) → {x=,y=,w=,h=} (1-based) */
+    luaL_checktype(L, 1, LUA_TTABLE);
+    int n = (int)lua_rawlen(L,1);
+    if(n < 1){ lua_pushnil(L); lua_pushstring(L,"cv.bounding_rect: contour rỗng"); return 2; }
+    double minx=1e18, miny=1e18, maxx=-1e18, maxy=-1e18;
+    for(int i=1;i<=n;i++){
+        lua_rawgeti(L,1,i);
+        lua_rawgeti(L,-1,1); double x=lua_tonumber(L,-1); lua_pop(L,1);
+        lua_rawgeti(L,-1,2); double y=lua_tonumber(L,-1); lua_pop(L,1);
+        lua_pop(L,1);
+        if(x<minx){ minx=x; }
+        if(x>maxx){ maxx=x; }
+        if(y<miny){ miny=y; }
+        if(y>maxy){ maxy=y; }
+    }
+    lua_newtable(L);
+    lua_pushinteger(L,(lua_Integer)minx); lua_setfield(L,-2,"x");
+    lua_pushinteger(L,(lua_Integer)miny); lua_setfield(L,-2,"y");
+    lua_pushinteger(L,(lua_Integer)(maxx-minx+1)); lua_setfield(L,-2,"w");
+    lua_pushinteger(L,(lua_Integer)(maxy-miny+1)); lua_setfield(L,-2,"h");
+    return 1;
+}
 
 /* ---------- color (thuần C — ghép/tách/so màu 0xRRGGBB) ---------- */
 static int clamp_byte(lua_Integer v){ return v<0?0:(v>255?255:(int)v); }
@@ -2513,7 +2600,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"morphology_ex",l_cv_morphology},{"canny",l_cv_canny},{"match_template",l_cv_match_template},
         {"min_max_loc",l_cv_min_max_loc},{"rectangle",l_cv_rectangle},{"set_to",l_cv_set_to},
         {"get_structuring_element",l_cv_get_structuring_element},
-        {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},{NULL,NULL}};
+        {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},
+        {"absdiff",l_cv_absdiff},{"find_contours",l_cv_find_contours},
+        {"contour_area",l_cv_contour_area},{"bounding_rect",l_cv_bounding_rect},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
