@@ -6,8 +6,8 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 7c412ca` (exit 0, 26s) — **2×P2 (clipboard) đã vá** |
-| Commit đã review | 7c412ca (clipboard); trước: c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 0b605c8` (exit 0, 37s) — **0 finding (clipboard hội tụ)** |
+| Commit đã review | 0b605c8 (chốt clipboard); trước: 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
@@ -32,3 +32,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - 98b9f1f: Codex 1×P2 (pad đếm byte sai cho UTF-8/tiếng Việt) → vá dùng utf8.len (xem `reviews/98b9f1f.md`).
 - c66428e: Codex **0 finding** — string helpers (replace/pad/lines, UTF-8 đúng) hội tụ (xem `reviews/c66428e.md`).
 - 7c412ca: Codex 2×P2 (clipboard.get rò buffer khi pushstring OOM; selftest ghi đè pasteboard) → vá userdata __gc + selftest opt-in không phá hoại (xem `reviews/7c412ca.md`).
+- 38e5ad0/0b605c8: Codex 2×P2 (giữ buffer tới GC; race metatable OOM) → vá free ngay + metatable tạo mới; **0 finding** chốt clipboard (xem `reviews/0b605c8.md`).
