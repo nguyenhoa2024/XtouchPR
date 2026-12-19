@@ -6,9 +6,9 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit a06e9df` (exit 0, 25s) |
-| Commit đã review | a06e9df (utils hex/url + docs); trước: 61f22e3, d831f6f |
-| Lỗi phát hiện / đã vá | a06e9df: 1×P3 (số "còn thiếu") → vá. 61f22e3: 1×P2 → vá. d831f6f: 8 → vá 7 (+1 tạo tác). |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 3c0d4d0` (exit 0, 21s) |
+| Commit đã review | 3c0d4d0 (file+string); trước: a06e9df, 61f22e3, d831f6f |
+| Lỗi phát hiện / đã vá | 3c0d4d0: 2×P3 (split byte-UTF8, tổng cột) → vá. a06e9df: 1×P3 → vá. 61f22e3: 1×P2 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 1 (ngoài review): workflow origin thiếu bước ldid → .tipa chưa có entitlements; cần token scope `workflow`. Xem `docs/PERMISSIONS.md`. |
 
@@ -17,3 +17,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - d831f6f: Codex tìm 2×P0, 3×P1, 3×P2 → Claude vá 7 mục (xem `reviews/d831f6f.md`), test PASS.
 - 61f22e3: watcher phát hiện + Codex tìm 1×P2 (hướng dẫn ldid sai vị trí) → vá `PERMISSIONS.md` (xem `reviews/61f22e3.md`).
 - a06e9df: Codex tìm 1×P3 (số "còn thiếu" không nhất quán trùng-tên) → vá audit (xem `reviews/a06e9df.md`).
+- 3c0d4d0: Codex tìm 2×P3 (split tách byte thay vì ký tự UTF-8; tổng cột lệch) → vá code+docs (xem `reviews/3c0d4d0.md`).
