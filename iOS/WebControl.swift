@@ -138,16 +138,23 @@ final class WebControlServer: ObservableObject {
         t.resume()
     }
     private func purgeExpiredSessions() {
+        let gen = currentEpoch()
         let now = Date()
         lock.lock()
         let before = sessions.count
         sessions = sessions.filter { $0.value.expiry > now }
-        let count = sessions.count
+        let after = sessions.count
         lock.unlock()
-        if count != before { publishSessionCount(count) }
+        if after != before { publishSessionCount(gen: gen) }
     }
-    private func publishSessionCount(_ count: Int) {
-        DispatchQueue.main.async { self.activeSessions = count }
+    // Đọc LẠI số phiên dưới lock lúc thực thi trên main + guard epoch: không ghi đè phần reset=0 của stop()
+    // bằng số cũ đã chụp, và không áp số của phiên server đã bị thay thế.
+    private func publishSessionCount(gen: Int) {
+        DispatchQueue.main.async {
+            guard self.isCurrent(gen) else { return }
+            self.lock.lock(); let count = self.sessions.count; self.lock.unlock()
+            self.activeSessions = count
+        }
     }
 
     private func publishStatus() {
@@ -194,19 +201,19 @@ final class WebControlServer: ObservableObject {
         case ("GET", "/"), ("GET", "/index.html"):
             respond(conn, HTTPResponse.html(WebControlPage.html))
         case ("POST", "/api/login"):
-            handleLogin(conn, req)
+            handleLogin(conn, req, gen: gen)
         case ("POST", "/api/logout"):
             if let tok = bearer(req) {
-                lock.lock(); sessions[tok] = nil; let count = sessions.count; lock.unlock()
-                publishSessionCount(count)   // cập nhật số phiên hiển thị (P2b)
+                lock.lock(); sessions[tok] = nil; lock.unlock()
+                publishSessionCount(gen: gen)   // cập nhật số phiên hiển thị (P2b)
             }
             respond(conn, HTTPResponse.json("{\"ok\":true}"))
         case ("GET", "/api/status"):
-            requireRole(conn, req, min: .viewer) { _ in self.handleStatus(conn, gen: gen) }
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in self.handleStatus(conn, gen: gen) }
         case ("POST", "/api/run"):
-            requireRole(conn, req, min: .admin) { _ in self.handleRun(conn, req, gen: gen) }
+            requireRole(conn, req, gen: gen, min: .admin) { _ in self.handleRun(conn, req, gen: gen) }
         case ("POST", "/api/stop"):
-            requireRole(conn, req, min: .admin) { _ in
+            requireRole(conn, req, gen: gen, min: .admin) { _ in
                 // Chỉ dừng engine nếu server còn thuộc epoch hiện tại (không hành động sau khi stop).
                 DispatchQueue.main.async {
                     if self.isCurrent(gen) { AutomationHost.shared.requestStop() }
@@ -220,7 +227,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Xác thực / phân quyền
 
-    private func handleLogin(_ conn: NWConnection, _ req: HTTPRequest) {
+    private func handleLogin(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         // Khoá nếu đang bị chặn do dò mật khẩu.
         lock.lock()
         let now = Date()
@@ -248,12 +255,17 @@ final class WebControlServer: ObservableObject {
         guard let token = WebAuth.randomToken() else {
             respond(conn, HTTPResponse.status(500, tr("Lỗi máy chủ"))); return
         }
+        // Chèn phiên dưới CÙNG lock có guard epoch: nếu stop() đã chạy khi đang xác thực mật khẩu,
+        // KHÔNG tạo phiên trên server đã dừng (P2a).
         lock.lock()
+        guard gen == epoch else {
+            lock.unlock()
+            respond(conn, HTTPResponse.status(503, tr("Máy chủ đã dừng"))); return
+        }
         loginFailures.removeAll()
         sessions[token] = (role, Date().addingTimeInterval(WebControlServer.sessionTTL))
-        let count = sessions.count
         lock.unlock()
-        DispatchQueue.main.async { self.activeSessions = count }
+        publishSessionCount(gen: gen)
         respond(conn, HTTPResponse.json("{\"token\":\"\(token)\",\"role\":\"\(role.rawValue)\"}"))
     }
 
@@ -265,7 +277,7 @@ final class WebControlServer: ObservableObject {
     }
 
     // So token thời gian hằng, kiểm hạn, kiểm vai trò tối thiểu. Gọi `ok(role)` nếu hợp lệ.
-    private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, min: WebRole, ok: @escaping (WebRole) -> Void) {
+    private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
         guard let token = bearer(req) else {
             respond(conn, HTTPResponse.status(401, tr("Cần đăng nhập"))); return
         }
@@ -279,7 +291,7 @@ final class WebControlServer: ObservableObject {
         var matched: (role: WebRole, expiry: Date)? = nil
         for (tok, sess) in sessions where WebAuth.constantTimeEqual(tok, token) { matched = sess; break }
         lock.unlock()
-        if count != before { publishSessionCount(count) }   // phiên hết hạn -> cập nhật hiển thị (P2b)
+        if count != before { publishSessionCount(gen: gen) }   // phiên hết hạn -> cập nhật hiển thị (P2b)
         guard let sess = matched else {
             respond(conn, HTTPResponse.status(401, tr("Phiên hết hạn"))); return
         }
