@@ -20,6 +20,10 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         MocServerURL: "$(MOC_SERVER_URL)"
         NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
+        NSPhotoLibraryUsageDescription: "Mộc đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
+        NSLocalNetworkUsageDescription: "Mộc kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

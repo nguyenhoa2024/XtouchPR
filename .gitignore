@@ -18,5 +18,8 @@ __pycache__/
 *.pyc
 moc.sqlite
 
+# Codex watcher runtime state (log/pid/state — không push)
+.codex-watch/
+
 # OS
 .DS_Store
