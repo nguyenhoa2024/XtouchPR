@@ -53,6 +53,7 @@
 | utils.hex_decode(s) | chuỗi hex (bỏ qua khoảng trắng) | chuỗi gốc | lỗi nếu ký tự lạ / số hex lẻ | MOC |
 | utils.url_encode(s) | chuỗi | percent-encoding RFC 3986 (giữ `A-Za-z0-9-_.~`, space→`%20`) | lỗi nếu >64 MiB | MOC |
 | utils.url_decode(s) | chuỗi | giải `%XX` và `+`→space | lỗi nếu `%` thiếu/sai | MOC |
+| utils.md5(s) | chuỗi (nhị phân OK) | chuỗi hex 32 ký tự (RFC 1321) | — | MOC |
 
 ## file  (C thuần POSIX — test được trên Linux; trên iOS bị sandbox giới hạn trong container app)
 > Tên gốc XXTouch có namespace `file` nhưng **chữ ký chưa đối chiếu** được (binary). Dưới đây là chữ ký do Moc định.

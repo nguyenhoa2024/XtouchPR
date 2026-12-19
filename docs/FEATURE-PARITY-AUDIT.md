@@ -11,7 +11,7 @@
 | Chỉ số | Giá trị | Ghi chú |
 |---|---|---|
 | Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
-| Tổng chức năng Moc đã triển khai | **42 API engine** (+7 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng Moc đã triển khai | **43 API engine** (+7 tiện ích string) + 6 tab UI + license server/client (7 route điều khiển) | từ source |
 | Tổng chức năng còn thiếu | **≥251 API Lua** (sàn 269 − 18 trùng ĐÚNG TÊN; nhất quán với tỷ lệ tương thích) + nhiều cụm app | xem MISSING-FEATURES.md |
 | Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
 | Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
@@ -28,7 +28,7 @@
 | screen | 24 | size, snapshot, color, find_color, is_colors, find_image, ocr, wait_color, tap_color | 4 (size,find_color,is_colors,find_image) | snapshot, wait_color, tap_color; color≈get_color_rgb; ocr≈ocr_text |
 | sys | 50 | msleep, log, toast, tick, time, clock, rnd | 5 (msleep,log,toast,time,clock) | tick, rnd |
 | json | 7 | encode, decode | 2 (encode,decode) | — |
-| utils | 10 | base64/hex/url _encode+_decode (6) | 0 (tên gốc chưa rõ) | 6 hàm encode/decode |
+| utils | 10 | base64/hex/url _encode+_decode + md5 (7) | 0 (tên gốc chưa rõ) | 7 hàm |
 | image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
 | device | 39 | 0 | 0 | — |
 | app | 29 | 0 | 0 | — |
@@ -38,10 +38,10 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | 0 | 0 | — |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **42 engine + 7 string** | **18** | **21 engine + 7 string** |
+| **Tổng** | **≥269** | **43 engine + 7 string** | **18** | **22 engine + 7 string** |
 
-> Đối soát cột "Moc có" (42 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **21 Moc tự định nghĩa/chưa đối chiếu**
-> (swipe, drag, wait_color, tap_color, tick, rnd, 6×utils, 9×file). Cộng thêm **7 tiện ích string** (PRELUDE).
+> Đối soát cột "Moc có" (43 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **22 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 7×utils, 9×file). Cộng thêm **7 tiện ích string** (PRELUDE).
 > "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.
 
 > Tham số/kiểu trả về/hành vi của 18 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,
@@ -83,6 +83,6 @@ touch.* , key.* , chụp toàn màn hình — chi tiết `PERMISSIONS.md` + `app
 
 ## G. Kết luận trung thực
 Moc **KHÔNG tương đương** TIPA gốc. Moc là tập con: mạnh ở quản lý tệp / soạn-chạy Lua / OCR / điều khiển
-XXTouch, và có lõi automation (42 hàm, phủ 18/≥269 tên API gốc, ≈6.7%). Tỷ lệ tương đương tổng thể:
+XXTouch, và có lõi automation (43 hàm, phủ 18/≥269 tên API gốc, ≈6.7%). Tỷ lệ tương đương tổng thể:
 **CHƯA XÁC ĐỊNH** vì phần lớn API + toàn bộ UI gốc nằm trong binary, không đo tĩnh được, và chưa có
 kiểm thử thiết bị thật nào (0).

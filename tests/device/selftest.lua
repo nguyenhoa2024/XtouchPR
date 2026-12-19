@@ -40,6 +40,7 @@ local bin = 'A' .. string.char(0) .. 'B'
 ok('base64_roundtrip', utils.base64_decode(utils.base64_encode(bin)) == bin)
 ok('hex_roundtrip', utils.hex_decode(utils.hex_encode(bin)) == bin)
 ok('url', utils.url_decode(utils.url_encode('a b&c')) == 'a b&c')
+ok('md5', utils.md5('abc') == '900150983cd24fb0d6963f7d28e17f72')
 
 -- String helpers
 ok('string.trim', ('  x  '):trim() == 'x')

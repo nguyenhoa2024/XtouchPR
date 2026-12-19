@@ -35,6 +35,11 @@ int main(void){
         "assert(utils.url_decode('a%20b%26c%3D1')=='a b&c=1')\n"
         "assert(utils.url_decode('x+y')=='x y')\n"
         "assert(utils.url_decode(utils.url_encode(bin))==bin)\n"
+        /* md5 vector RFC 1321 */
+        "assert(utils.md5('')=='d41d8cd98f00b204e9800998ecf8427e')\n"
+        "assert(utils.md5('abc')=='900150983cd24fb0d6963f7d28e17f72')\n"
+        "assert(utils.md5('The quick brown fox jumps over the lazy dog')=='9e107d9d372bb6826bd81d3542a419d6')\n"
+        "assert(#utils.md5(string.rep('a',1000))==32)\n"
         /* json encode nguyên thuỷ */
         "assert(json.encode(true)=='true')\n"
         "assert(json.encode(nil)=='null')\n"
