@@ -38,11 +38,10 @@
 - **Trạng thái**: MỌI hàm có bằng chứng tên + khả thi KHÔNG cần quyền ĐÃ triển khai (file/sys/json/image/color/plist/dialog-helper/clipboard/device-info/app-info…). Phần chờ: HID (B-ENT-1), chụp màn hình (B-ENT-2), private/other-app (mục dưới), và các hàm cần bằng chứng bổ sung.
 - **Xử lý**: khi chủ dự án cấp danh sách hàm gốc chi tiết hơn → bổ sung tiếp theo đúng chữ ký.
 
-## B-CV-1 · Namespace `cv` (OpenCV) — phụ thuộc framework lớn  — [chủ dự án quyết định phạm vi]
-- **Nguyên nhân**: `cv.*` bản gốc là binding OpenCV đầy đủ (match_template/canny/morphology_ex/threshold/cvt_color/bitwise…). Cần nhúng framework OpenCV (hàng chục MB) hoặc tự viết CV từ đầu.
-- **Ảnh hưởng**: `image.cv`/`cv.*` chưa có đối ứng; các script dùng nhận dạng ảnh nâng cao (ngoài find_color/find_image đã có) sẽ không chạy.
-- **Giảm thiểu**: đã có `screen.find_color/find_image/is_colors` (thuật toán C thuần) cho nhu cầu cơ bản; `image.*` pixel ops.
-- **Xử lý**: chủ dự án quyết định có nhúng OpenCV hay không. Nếu có, mở vòng triển khai cv.* riêng.
+## B-CV-1 · Namespace `cv` (OpenCV) — ĐÃ GIẢI (đợt 7, 2026-12-19)
+- **Quyết định**: chủ dự án DUYỆT nhúng OpenCV.
+- **Đã làm**: engine C `cv.*` (15 hàm, adaptation RGBA) + test logic Linux (`tests/cvapi.c`); host `iOS/CvBridge.mm` (guard `__has_include`, nhánh OpenCV chờ macOS+xcframework). Xem `docs/OPENCV-INTEGRATION.md`, `docs/OPENCV-BUILD-CONFIG.md`.
+- **Còn lại (không phải blocker)**: build `opencv2.xcframework` + thêm cấu hình project.yml + test thiết bị — CHỦ DỰ ÁN làm trên macOS. Nhánh OpenCV của `CvBridge.mm` chưa biên dịch trên env Linux.
 
 ## Không phải blocker (đã chốt KHÔNG làm — lý do bảo mật)
 - `http.lua` (chạy mã tải về từ xa) — rủi ro thực thi mã từ xa.

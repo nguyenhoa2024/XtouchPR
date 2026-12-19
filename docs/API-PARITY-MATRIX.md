@@ -27,7 +27,8 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | sys | 50 | 25 | 15 | 8 | 0 | 21 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname/local_ip/clear_dir + **stat/statvfs/lchown/lchmod/times (luaposix)** + mkdir_p/alert/input_box(→dialog) · I&U: language/version/xtversion/osversion/memory_info · PP: serial_number/btmac/wifi_mac…; nhiều M còn lại là hệ thống/định danh chưa đủ bằng chứng |
 | json | 7 | 7 (+pretty) | 7 | 0 | 0 | 0 | 0 | **I&T: encode/decode(+pretty) + load/dump + null + EMPTY_ARRAY/EMPTY_OBJECT/array_mt** (đủ tên gốc) |
 | utils | 10 | 12 (superset) | 8 | 0 | 0 | 2 | 0 | P: tên gốc chưa đối chiếu đủ; logic hash/encode đã test |
-| image | 14 | 7 + 7 method | 7 | 4 | 0 | 3 | 0 | I&T: new/compare/merge + methods (pixel/set_pixel/crop/copy/merge/width/height) · I&U: load_file/load_data/png + **new_text_image** (host CoreGraphics/ImageIO/UIKit) · còn: cv + vài biến thể |
+| image | 14 | 7 + 7 method | 7 | 4 | 0 | 3 | 0 | I&T: new/compare/merge + methods (pixel/set_pixel/crop/copy/merge/width/height) · I&U: load_file/load_data/png + **new_text_image** (host CoreGraphics/ImageIO/UIKit) · còn vài biến thể |
+| cv (OpenCV) | *(ngoài 269)* | 15 (adaptation) | 11 | 0 | 0 | 0 | 4 | **đợt 7**: cvt_color/threshold/in_range/bitwise×4/morphology_ex/canny/match_template/min_max_loc/rectangle/set_to/get_structuring_element/from_image/to_image/put_text. I&T=logic Linux (tham chiếu C, `tests/cvapi.c`). Host OpenCV `CvBridge.mm` guard `__has_include` — **nhánh OpenCV CHƯA compile** (cần macOS+xcframework). Adaptation trên Img(RGBA), KHÔNG tuyên bố trùng chữ ký mat gốc |
 | http | 8 | get,post,request,download,put,delete,head | 0 | 7 | 0 | 1 | 0 | I&U; +put/delete/head (wrapper). http.lua KHÔNG làm (chạy mã tải về = rủi ro bảo mật) |
 | dialog | 11 | alert,input,confirm + ok/yesno/choose/number | 4 | 3 | 0 | 4 | 0 | I&U: alert/input/confirm (host) · **P/I&T: ok/yesno/choose/number (helper thuần Lua ghép từ 3 primitive, đã test)** · còn ~4 picker native (date/list…) cần host |
 | device | 39 | 22 | 1 | 21 | 0 | 1 | 15 | I&T: **ifaddrs** (getifaddrs C) · I&U: name/model/system_version/battery_*/idiom/screen_* + brightness/orientation/vendor_id + set_brightness/flash/vibrate/reset_idle + type/logical_w/logical_h/play_sound/volume(đọc)** (C+host Swift công khai, chưa test thiết bị) · PP: toggle wifi/bt/… + định danh |
@@ -57,6 +58,9 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 > - **I&U (host Swift)**: `pasteboard.read/write` theo UTI (UIPasteboard).
 > - **Kiểm toán point-4 (Codex)**: hardening HttpHost/WebControl/Automation/Dialog/AppInfo (timeout bounded, overflow-safe calloc, CGImageSource decode, no force-unwrap, caps connection/session).
 > - **I&T ~72→~81, I&U ~65→~63 (đổi do ghi rõ hơn), MISSING ~77→~68, phủ ~59%→~62% (sàn).** Mọi hàm có bằng chứng+khả thi không cần quyền ĐÃ triển khai; M còn lại = PP/W/U-SEC/CHƯA-ĐỦ-BẰNG-CHỨNG (liệt kê từng hàm trong API-EVIDENCE.md). **Thiết bị test vẫn = 0.**
+> Cập nhật 2026-12-19 (đợt 7 — OpenCV, chủ dự án DUYỆT nhúng; xem `docs/OPENCV-INTEGRATION.md`):
+> - **Giải B-CV-1**: `cv.*` (15 hàm, adaptation trên Img/RGBA) đã triển khai trong engine C + **test logic Linux** (`tests/cvapi.c`, bản tham chiếu C ở hoststub.c; strict `-Werror` PASS). Host OpenCV `iOS/CvBridge.mm` (guard `__has_include`): nhánh stub syntax-check C++ xong; **nhánh OpenCV CHƯA compile** (cần macOS+`opencv2.xcframework`).
+> - **Trung thực**: `cv.*` KHÔNG tính vào mẫu số 269 (ngoài danh sách native gốc); KHÔNG tuyên bố trùng chữ ký mat gốc. Build-config không commit vào project.yml (tránh vỡ xcodegen) — tài liệu ở `docs/OPENCV-BUILD-CONFIG.md`. **Thiết bị test vẫn = 0.**
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
