@@ -27,6 +27,9 @@ targets:
         NSLocalNetworkUsageDescription: "Mộc kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false

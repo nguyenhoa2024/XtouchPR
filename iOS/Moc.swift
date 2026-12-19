@@ -47,6 +47,9 @@ struct LicenseReply: Decodable {
 
 @main
 struct MocApp: App {
+    // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
+    // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
+    init() { BackgroundScheduler.shared.register() }
     var body: some Scene { WindowGroup { LicenseView() } }
 }
 
@@ -161,7 +164,9 @@ struct LicenseView: View {
                     reconcileScheduler()
                 }
             } else {
-                reconcileScheduler()   // rời foreground -> dừng
+                reconcileScheduler()   // rời foreground -> dừng Timer foreground
+                // Vào nền khi đã xác minh: nhờ hệ thống đánh thức chạy lịch (nếu người dùng bật + đã cấu hình).
+                if active && !awaitingNetwork { BackgroundScheduler.shared.scheduleIfNeeded() }
             }
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI

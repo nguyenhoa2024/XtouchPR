@@ -83,6 +83,14 @@ final class Scheduler: ObservableObject {
     @Published var tasks: [ScheduledTask] = [] { didSet { persistTasks() } }
     @Published private(set) var history: [RunRecord] = []
 
+    // Người dùng bật "chạy nền" (cần BGTaskScheduler + quyền nền do chủ dự án cấu hình). Mặc định tắt.
+    // Dùng UserDefaults trực tiếp (class thường, không dùng được @AppStorage của SwiftUI).
+    private static let bgKey = "schedulerBackground"
+    var backgroundEnabled: Bool {
+        get { UserDefaults.standard.bool(forKey: Scheduler.bgKey) }
+        set { UserDefaults.standard.set(newValue, forKey: Scheduler.bgKey); objectWillChange.send() }
+    }
+
     private let fileLock = NSLock()
     private var timer: Timer?
     private let tasksURL: URL
@@ -156,6 +164,37 @@ final class Scheduler: ObservableObject {
             if when <= now, best == nil || when < best!.when { best = (i, when) }
         }
         return best?.idx
+    }
+
+    // MARK: - Hỗ trợ chạy nền (BGTaskScheduler gọi)
+
+    // Hạn sớm nhất trong các tác vụ đang bật (để đặt earliestBeginDate cho BG request). nil nếu không có.
+    func earliestDeadline() -> Date? {
+        tasks.filter { $0.enabled }.map { $0.deadline }.min()
+    }
+
+    // Chạy MỘT lượt tác vụ tới hạn trong cửa sổ nền rồi gọi completion. An toàn gọi từ luồng nền của BGTask.
+    // Không chạy nếu người dùng chưa bật backgroundEnabled, hoặc engine đang bận, hoặc không có tác vụ tới hạn.
+    func performBackgroundRun(now: Date = Date(), completion: @escaping (Bool) -> Void) {
+        let finish: (Bool) -> Void = { ok in DispatchQueue.main.async { completion(ok) } }
+        guard backgroundEnabled else { finish(false); return }
+        DispatchQueue.main.async {
+            guard !AutomationHost.shared.running, let idx = self.dueTaskIndex(now: now) else {
+                self.publishStatus(now: now); finish(false); return
+            }
+            self.tasks[idx].lastRunAt = now
+            let task = self.tasks[idx]
+            let taskID = task.id
+            self.publishStatus(now: now)
+            AutomationHost.shared.run(task.script, label: task.name) { ok, message in
+                if let i = self.tasks.firstIndex(where: { $0.id == taskID }) {
+                    self.tasks[i].lastOK = ok; self.tasks[i].lastMessage = message
+                }
+                self.appendHistory(RunRecord(taskName: task.name, at: Date(), ok: ok, message: message))
+                self.publishStatus()
+                finish(true)
+            }
+        }
     }
 
     // MARK: - Lịch sử

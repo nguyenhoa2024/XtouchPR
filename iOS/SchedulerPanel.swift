@@ -13,6 +13,8 @@ struct SchedulerPanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
+            backgroundSection
+
             Section(tr("Tác vụ đã lên lịch")) {
                 if scheduler.tasks.isEmpty {
                     Text(tr("Chưa có tác vụ. Nhấn + để thêm.")).foregroundStyle(.secondary)
@@ -89,6 +91,31 @@ struct SchedulerPanel: View {
                         .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
                 }
             }
+        }
+    }
+
+    private var backgroundSection: some View {
+        Section(tr("Chạy nền")) {
+            Toggle(tr("Cho phép chạy lịch khi app ở nền"), isOn: Binding(
+                get: { scheduler.backgroundEnabled },
+                set: { v in
+                    scheduler.backgroundEnabled = v
+                    #if os(iOS)
+                    if v { BackgroundScheduler.shared.scheduleIfNeeded() } else { BackgroundScheduler.shared.cancelAll() }
+                    #endif
+                }))
+            #if os(iOS)
+            let reason = BackgroundScheduler.shared.unavailableReason
+            if reason.isEmpty {
+                Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Label(reason, systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            #endif
+            Text(tr("iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây."))
+                .font(.caption2).foregroundStyle(.secondary)
         }
     }
 
