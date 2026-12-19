@@ -1,6 +1,8 @@
 import Foundation
 #if os(iOS)
 import UIKit
+import AVFoundation
+import AudioToolbox
 #endif
 
 // Host hook thông tin thiết bị cho engine automation. CHỈ dùng API iOS CÔNG KHAI (UIDevice/UIScreen),
@@ -14,6 +16,19 @@ private func deviceStringValue(_ key: String) -> String? {
     case "name":            return d.name
     case "model":           return d.model
     case "system_version":  return d.systemVersion
+    case "vendor_id":       return d.identifierForVendor?.uuidString
+    case "orientation":
+        d.beginGeneratingDeviceOrientationNotifications()
+        defer { d.endGeneratingDeviceOrientationNotifications() }
+        switch d.orientation {
+        case .portrait: return "portrait"
+        case .portraitUpsideDown: return "portrait_upside_down"
+        case .landscapeLeft: return "landscape_left"
+        case .landscapeRight: return "landscape_right"
+        case .faceUp: return "face_up"
+        case .faceDown: return "face_down"
+        default: return "unknown"
+        }
     case "idiom":
         switch d.userInterfaceIdiom {
         case .phone: return "phone"
@@ -46,6 +61,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
         defer { if !prev { d.isBatteryMonitoringEnabled = false } }
         let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
+    case "brightness": return Double(UIScreen.main.brightness)
     case "screen_scale": return Double(UIScreen.main.scale)
     default: return nil
     }
@@ -119,4 +135,63 @@ func moc_host_device_num(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
     #else
     return 1
     #endif
+}
+
+#if os(iOS)
+private func deviceActionError(_ key: String, _ arg: Double) -> String? {
+    switch key {
+    case "set_brightness":
+        guard arg.isFinite else { return "độ sáng không hợp lệ" }
+        UIScreen.main.brightness = CGFloat(arg)
+    case "flash":
+        guard let usage = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
+              !usage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return "thiếu NSCameraUsageDescription trong Info.plist"
+        }
+        guard AVCaptureDevice.authorizationStatus(for: .video) == .authorized else {
+            return "chưa được cấp quyền camera"
+        }
+        guard let camera = AVCaptureDevice.default(for: .video), camera.hasTorch else {
+            return "không có camera hoặc đèn pin"
+        }
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            let mode: AVCaptureDevice.TorchMode = arg != 0 ? .on : .off
+            guard camera.isTorchModeSupported(mode), mode == .off || camera.isTorchAvailable else {
+                return "đèn pin không khả dụng"
+            }
+            camera.torchMode = mode
+        } catch {
+            return "không thể cấu hình camera: \(error.localizedDescription)"
+        }
+    case "vibrate":
+        #if targetEnvironment(simulator) || targetEnvironment(macCatalyst)
+        return "thiết bị không hỗ trợ rung"
+        #else
+        AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
+        #endif
+    case "reset_idle":
+        UIApplication.shared.isIdleTimerDisabled = arg != 0
+    default:
+        return "hành động không hỗ trợ"
+    }
+    return nil
+}
+#endif
+
+@_cdecl("moc_host_device_action")
+func moc_host_device_action(_ key: UnsafePointer<CChar>?, _ arg: Double,
+                            _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    #if os(iOS)
+    let k = key.map { String(cString: $0) } ?? ""
+    var failure: String?
+    let work: () -> Void = { failure = deviceActionError(k, arg) }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    guard let message = failure else { return 0 }
+    #else
+    let message = "hành động không hỗ trợ"
+    #endif
+    err?.pointee = strdup(message)
+    return 1
 }
