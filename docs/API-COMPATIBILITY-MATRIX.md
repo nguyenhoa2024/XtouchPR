@@ -76,7 +76,7 @@
 ## dialog (host hook UIAlertController — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, UI chờ thiết bị)
 > Chặn luồng engine (off-main), hiện UIAlertController trên main; chờ **ngắt được** bằng cờ dừng (đóng hộp thoại khi dừng).
 > Không có view controller (chưa sẵn sàng) → trả nil/huỷ, KHÔNG crash.
-| dialog.alert(title [,message [,buttons]]) | buttons: bảng mảng nhãn (mặc định {"OK"}) | số thứ tự nút (1-based) hoặc nil nếu dừng | nhãn chứa `\n` bị bỏ | MOC |
+| dialog.alert(title [,message [,buttons]]) | buttons: bảng mảng nhãn (mặc định {"OK"}) | số thứ tự nút (1-based) hoặc nil nếu dừng | nhãn rỗng/không-chuỗi/chứa `\n` → nil,err (giữ đúng chỉ số); không present được → nil | MOC |
 | dialog.input(title [,message [,default]]) | — | chuỗi người nhập (OK) hoặc nil (huỷ/dừng) | — | MOC |
 | dialog.confirm(title [,message]) | nút "Huỷ"/"OK" | `true` nếu bấm OK, `false` nếu Huỷ, nil nếu dừng | — | MOC |
 

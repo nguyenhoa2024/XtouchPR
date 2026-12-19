@@ -32,6 +32,15 @@ private func topViewController() -> UIViewController? {
     return vc
 }
 
+// Chọn một presenter HỢP LỆ (đã gắn window, không đang bị đóng, không đang present cái khác).
+// Trả nil nếu không thể present → hàm gọi phải nhả waiter ngay, tránh treo engine (P1).
+private func presentableViewController() -> UIViewController? {
+    guard let vc = topViewController() else { return nil }
+    guard vc.viewIfLoaded?.window != nil, !vc.isBeingDismissed,
+          vc.presentedViewController == nil else { return nil }
+    return vc
+}
+
 // Chờ semaphore nhưng ngắt được bằng moc_host_should_stop(); trả true nếu bị dừng.
 private func waitInterruptible(_ sem: DispatchSemaphore, onStop: @escaping () -> Void) -> Bool {
     while true {
@@ -56,7 +65,7 @@ func moc_host_dialog_alert(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
     var picked = 0
     weak var alertRef: UIAlertController?
     DispatchQueue.main.async {
-        guard let vc = topViewController() else { sem.signal(); return }   // không có VC → picked=0
+        guard let vc = presentableViewController() else { sem.signal(); return }   // không present được → picked=0
         let a = UIAlertController(title: title, message: msg, preferredStyle: .alert)
         for (i, l) in labels.enumerated() {
             a.addAction(UIAlertAction(title: l, style: .default) { _ in picked = i + 1; sem.signal() })
@@ -87,12 +96,12 @@ func moc_host_dialog_input(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
     var okText: String?        // nil = huỷ
     weak var alertRef: UIAlertController?
     DispatchQueue.main.async {
-        guard let vc = topViewController() else { sem.signal(); return }
+        guard let vc = presentableViewController() else { sem.signal(); return }
         let a = UIAlertController(title: title, message: msg, preferredStyle: .alert)
         a.addTextField { tf in tf.text = def }
         a.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in okText = nil; sem.signal() })
-        a.addAction(UIAlertAction(title: "OK", style: .default) { _ in
-            okText = a.textFields?.first?.text ?? ""; sem.signal()
+        a.addAction(UIAlertAction(title: "OK", style: .default) { [weak a] _ in   // bắt yếu để tránh retain cycle (P2a)
+            okText = a?.textFields?.first?.text ?? ""; sem.signal()
         })
         alertRef = a
         vc.present(a, animated: true)

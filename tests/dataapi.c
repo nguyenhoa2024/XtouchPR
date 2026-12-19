@@ -133,6 +133,10 @@ int main(void){
         "assert(dialog.input('t','m','xyz')=='xyz')\n"
         "assert(dialog.input('t')=='')\n"                        /* default rỗng */
         "assert(dialog.confirm('t','m')==false)\n"               /* chosen=1 (không phải 2=OK) */
+        "local ea,ee=dialog.alert('t','m',{'',''})\n"            /* nhãn rỗng → nil,err (giữ chỉ số) */
+        "assert(ea==nil and type(ee)=='string')\n"
+        "local na,ne=dialog.alert('t','m',{'A',123})\n"         /* nhãn không-chuỗi → nil,err */
+        "assert(na==nil and type(ne)=='string')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

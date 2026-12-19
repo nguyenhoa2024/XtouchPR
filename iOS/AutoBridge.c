@@ -1005,29 +1005,41 @@ static int dlg_box_gc(lua_State *L){
 static int l_dialog_alert(lua_State *L){
     const char *title = luaL_optstring(L,1,"");
     const char *msg   = luaL_optstring(L,2,"");
-    /* Nút: bảng mảng ở arg3 (mặc định {"OK"}). Ghép "\n". */
     const char *buttons = "OK\n";
+    /* Hộp SỞ HỮU buffer nút ngay từ đầu → longjmp của lua_geti/__index hay OOM không rò (P2b). */
+    char **bbox = (char**)lua_newuserdatauv(L, sizeof(char*), 0);
+    *bbox = NULL;
+    lua_createtable(L,0,1);
+    lua_pushcfunction(L, dlg_box_gc);
+    lua_setfield(L,-2,"__gc");
+    lua_setmetatable(L,-2);
     if(lua_istable(L,3)){
         Dyn d = {0,0,0};
-        int oom = 0;
         lua_Integer n = luaL_len(L,3);
-        for(lua_Integer i=1;i<=n && !oom;i++){
-            lua_geti(L,3,i);
-            if(lua_isstring(L,-1)){
-                size_t vl; const char *v = lua_tolstring(L,-1,&vl);
-                if(!memchr(v,'\n',vl)){ if(!dyn_add(&d,v,vl)||!dyn_add(&d,"\n",1)) oom=1; }
+        for(lua_Integer i=1;i<=n;i++){
+            lua_geti(L,3,i);                       /* d.p đã thuộc *bbox nếu từng gán */
+            if(lua_type(L,-1)!=LUA_TSTRING){
+                free(*bbox); *bbox=NULL;
+                lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút phải là chuỗi"); return 2;
             }
-            lua_pop(L,1);
+            size_t vl; const char *v = lua_tolstring(L,-1,&vl);
+            if(vl==0 || memchr(v,'\n',vl)){        /* rỗng/có '\n' làm lệch chỉ số nút (P2c) */
+                free(*bbox); *bbox=NULL;
+                lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút rỗng hoặc chứa xuống dòng"); return 2;
+            }
+            if(!dyn_add(&d,v,vl) || !dyn_add(&d,"\n",1)){
+                free(*bbox); *bbox=NULL;
+                lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2;
+            }
+            *bbox = d.p;                           /* box sở hữu ngay */
+            lua_pop(L,1);                          /* phần tử */
         }
-        if(oom){ free(d.p); lua_pushnil(L); lua_pushstring(L,"dialog: hết bộ nhớ"); return 2; }
-        if(d.p && d.p[0]){
-            /* neo chuỗi nút trong Lua để tự thu hồi (đẩy thành userdata full-string) */
-            lua_pushlstring(L, d.p, d.len); free(d.p);
-            buttons = lua_tostring(L,-1);
-        } else free(d.p);
+        if(d.p && d.p[0]) buttons = d.p;           /* dùng trực tiếp buffer box sở hữu */
     }
     int chosen = 0;
-    if(moc_host_dialog_alert(title,msg,buttons,&chosen)){ lua_pushnil(L); return 1; }
+    int rc = moc_host_dialog_alert(title,msg,buttons,&chosen);
+    free(*bbox); *bbox=NULL;                       /* giải phóng NGAY (không chờ __gc) */
+    if(rc){ lua_pushnil(L); return 1; }
     lua_pushinteger(L, chosen);
     return 1;
 }
