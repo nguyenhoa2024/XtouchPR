@@ -1064,6 +1064,7 @@ static int l_device_screen_scale(lua_State *L){ return dev_num(L,"screen_scale")
 static int l_device_brightness(lua_State *L){ return dev_num(L,"brightness"); }      /* 0..1, UIScreen.brightness */
 static int l_device_orientation(lua_State *L){ return dev_str(L,"orientation"); }     /* portrait/landscape_* */
 static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }         /* identifierForVendor (UUID) */
+static int l_device_volume(lua_State *L){ return dev_num(L,"volume"); }               /* 0..1, AVAudioSession.outputVolume (chỉ đọc) */
 /* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
 static int dev_action(lua_State *L, const char *key, double arg){
     char *err=NULL;
@@ -2073,6 +2074,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
         {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
+        {"volume",l_device_volume},
         {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},
         {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},

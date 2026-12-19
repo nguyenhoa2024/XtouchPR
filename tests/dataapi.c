@@ -144,6 +144,7 @@ int main(void){
         "assert(device.brightness()==0.5)\n"
         "assert(device.orientation()=='portrait')\n"
         "assert(device.vendor_id()=='00000000-0000-0000-0000-000000000001')\n"
+        "assert(device.volume()==0.6)\n"
         "local lip=sys.local_ip() assert(lip==nil or (type(lip)=='string' and lip:find('%d+%.%d+%.%d+%.%d+') and not lip:starts_with('127.')))\n"
         /* device actions (host giả): success + clamp + đường lỗi (nil,err + free err) */
         "assert(device.set_brightness(0.3)==true)\n"

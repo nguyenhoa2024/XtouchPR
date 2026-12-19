@@ -84,6 +84,7 @@ int moc_host_device_num(const char *key, double *out){
     else if(!strcmp(key,"brightness")) *out = 0.5;
     else if(!strcmp(key,"logical_w")) *out = 390.0;
     else if(!strcmp(key,"logical_h")) *out = 844.0;
+    else if(!strcmp(key,"volume")) *out = 0.6;
     else return 1;
     return 0;
 }
