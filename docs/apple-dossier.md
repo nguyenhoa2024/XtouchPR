@@ -18,8 +18,11 @@ thiết bị của người khác, không thu thập dữ liệu bên thứ ba, 
 | Entitlement | Dùng cho | API | Vì sao cần |
 |---|---|---|---|
 | `com.apple.private.hid.client.event-dispatch` | Bơm chạm & phím | `IOHIDEventSystemClientDispatchEvent`, `IOHIDEventCreateDigitizerEvent/FingerEvent`, `IOHIDEventCreateKeyboardEvent` | Tạo sự kiện chạm/phím để tự động hoá thao tác trên thiết bị người dùng |
-| `platform-application` | Chạy như app nền tảng | (điều kiện tiên quyết của IOKit HID) | Nhiều API HID yêu cầu |
-| `com.apple.private.security.no-sandbox` | Chụp toàn màn hình | Framebuffer/IOSurface | Đọc màu/ảnh màn hình để script phản ứng theo nội dung |
+| `platform-application` | Chạy như app nền tảng | (điều kiện tiên quyết của IOKit HID) | Nhiều API HID yêu cầu — **tạm gỡ (P0 crash), chờ .ips** |
+| `com.apple.private.security.no-sandbox` | Chụp toàn màn hình | Framebuffer/IOSurface | Đọc màu/ảnh màn hình — **tạm gỡ (P0 crash), chờ .ips** |
+
+> ⚠️ Bản hiện tại (`Entitlements.plist`) chỉ còn 2 khoá HID (`event-dispatch`, `service-protected`) để app mở được.
+> `platform-application`, `no-sandbox`, `QuartzCore.secure-mode` tạm gỡ do nghi gây crash launch — xem `CRASH-P0.md`.
 
 OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa sổ của chính Moc — KHÔNG cần entitlement.
 

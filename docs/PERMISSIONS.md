@@ -20,6 +20,7 @@
   - **API:** `IOMobileFramebuffer` / `CADisplay` / `IOSurface` (private) hoặc dịch vụ chụp của hệ thống.
   - **Entitlement:** `com.apple.private.security.no-sandbox` (thoát container) + quyền truy cập framebuffer; tùy bản iOS.
   - **Điều kiện:** jailbreak + TrollStore, hoặc Apple cấp. Khi chưa có, `screen.*` chỉ thấy UI của Moc.
+  - ⚠️ **P0:** entitlement `no-sandbox` + `platform-application` + `QuartzCore.secure-mode` đã **tạm gỡ khỏi `Entitlements.plist`** vì nghi gây crash khi mở app trên thiết bị (xem `CRASH-P0.md`). SOURCE giữ nguyên; sẽ khôi phục khi `.ips` xác nhận an toàn.
 - **Thuật toán xử lý ảnh (color/find_color/is_colors/find_image):** C thuần trong `AutoBridge.c`, **không cần quyền**, đã test trên Linux. Chạy trên buffer do phần chụp cấp.
 
 ## 4. OCR (screen.ocr)
