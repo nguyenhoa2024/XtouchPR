@@ -559,9 +559,10 @@ static int l_utils_b64enc(lua_State *L){
 }
 static int l_utils_b64dec(lua_State *L){
     size_t n; const char *s=luaL_checklstring(L,1,&n);
-    CBuf b; cbuf_init(&b); int acc=0, bits=0;
+    CBuf b; cbuf_init(&b); unsigned acc=0; int bits=0;
     for(size_t i=0;i<n;i++){ int v=b64v((unsigned char)s[i]); if(v<0) continue; /* bỏ qua ký tự không thuộc bảng (kể cả '=', xuống dòng) */
-        acc=(acc<<6)|v; bits+=6; if(bits>=8){ bits-=8; cbuf_putc(&b,(char)((acc>>bits)&0xFF)); } }
+        acc=(acc<<6)|(unsigned)v; bits+=6;                 /* unsigned: dịch trái không UB */
+        if(bits>=8){ bits-=8; cbuf_putc(&b,(char)((acc>>bits)&0xFFu)); acc &= bits? (1u<<bits)-1u : 0u; } }  /* bỏ bit đã tiêu thụ → acc không tích luỹ vô hạn */
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_decode: hết bộ nhớ/quá lớn"); }
     lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
 }
