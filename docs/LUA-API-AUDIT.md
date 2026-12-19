@@ -39,8 +39,9 @@
 | **string** (PRELUDE) | trim, ltrim, rtrim, starts_with, ends_with, contains, split, replace, pad_left, pad_right, lines | **Lua thuần** (UTF-8 aware) | ✅ **đã test** (fileapi.c) | 🟢 SOURCE READY |
 
 ## 3. Tổng hợp
+> ⚠️ Các số dưới đây là **của riêng XtouchPR** — KHÔNG phải mẫu số parity. Đối chiếu theo mẫu số gốc ≥269 (phủ ~29% sàn, ~160 MISSING khả thi): xem **API-PARITY-MATRIX.md**.
 - **Hàm C native đăng ký:** 82 (14 namespace) + 4 phương thức ảnh = **86**. **PRELUDE:** +6 API (tap/swipe/drag/press/wait_color/tap_color) + 11 string = 17. (`print` ghi đè không tính API.)
-- **Có implementation thật (không stub): 100%.**
+- **Trong số 103 API CỦA XtouchPR: có implementation thật (không stub) 100%** (≠ phủ 100% bản gốc).
 - **Logic đã test thật trên Linux:** json, utils, file, color, image(+methods), screen.find_color/is_colors/find_image/wait_color/tap_color, sys.rnd/time/clock, string.* → **nhóm "pure" phủ bởi auto/dataapi/fileapi**.
 - **Chỉ test marshaling (chờ thiết bị):** touch/key(HID), screen.snapshot/color/ocr, clipboard, device, http, dialog, app, sys.log/toast, image.load_file.
 - **WAITING AUTHORIZATION:** touch.*, key.* (HID entitlement); screen chụp **toàn màn hình app khác** (no-sandbox/framebuffer — HOÃN). Xem ENTITLEMENT-MATRIX.md.

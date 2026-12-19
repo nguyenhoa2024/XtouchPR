@@ -27,20 +27,24 @@
 | touch.* / key.* (HID) | thật | 🟡 parse OK | marshaling | **WAITING AUTHORIZATION** (entitlement HID) |
 | screen chụp toàn màn hình app khác | source giữ | — | — | **WAITING AUTHORIZATION** (no-sandbox/framebuffer, HOÃN) |
 
-## 2. Đếm theo tiêu chí bàn giao (mục XII)
-| Câu hỏi | Trả lời (bằng chứng) |
-|---|---|
-| Bao nhiêu module hoàn thiện (có impl thật)? | **Tất cả module nghiệp vụ** ở bảng trên — **0 IMPLEMENTATION MISSING** |
-| Bao nhiêu API có implementation thật? | **100%** (86 C-native + 17 PRELUDE) — không stub |
-| Bao nhiêu API đã test THÀNH CÔNG (môi trường có thể test)? | nhóm "pure" (json, utils, file, color, image+methods, screen tìm màu/ảnh, string, sys.rnd/time/clock) qua regression PASS |
-| Bao nhiêu API chưa test trên iOS? | **toàn bộ** — iOS runtime 0 lần |
-| Bao nhiêu chức năng chờ quyền? | touch.* + key.* (HID), chụp toàn màn hình app khác, App Group (widget), nền (BGTask runtime) |
-| Bao nhiêu chức năng KHÔNG được nền tảng hỗ trợ? | **0 UNSUPPORTED trong phạm vi hiện tại**; io/debug/package/thread Lua chủ đích không mở (xem LUA-STDLIB-ANALYSIS.md) |
-| Source sẵn sàng build đến mức nào? | Engine C: BUILD READY. Swift: parse OK, **cần macOS để xác nhận link** |
-| Lỗi compile/link còn lại? | Engine C: **0**. Swift: chưa biết link (chưa có Xcode) — **không tuyên bố sạch** |
-| Quyền cần xin Apple? | Xem APPLE-PERMISSION-REQUEST.md (chủ yếu là entitlement riêng tư — cơ chế qua TrollStore, không phải App Store) |
-| Chủ dự án cần cung cấp? | AppIcon/asset; quyết App Group + đường ký; Team ID/provisioning (nếu .ipa); chạy build trên macOS/CI; thiết bị test |
+## 2. Đếm theo tiêu chí bàn giao (mục XII) — ĐO THEO MẪU SỐ GỐC ≥269
+> ⚠️ ĐÍNH CHÍNH: báo cáo trước ghi "100% implementation / 0 MISSING" là **SAI** (lấy phạm vi riêng XtouchPR làm
+> mẫu số). Đo theo danh sách bản gốc (sàn ≥269) — xem **API-PARITY-MATRIX.md**:
 
-## 3. Không có BUILD ERROR / RUNTIME ERROR nào được biết
+| Câu hỏi | Trả lời (mẫu số gốc ≥269) |
+|---|---|
+| XtouchPR có bao nhiêu API? | 86 C-native + 17 PRELUDE = 103 (số của XtouchPR — **KHÔNG dùng làm mẫu số**) |
+| Phủ bao nhiêu / ≥269 gốc? | **79 có đối ứng ≈ 29% (sàn)** |
+| Đã test logic (Linux) I&T? | **34** |
+| Có impl, chưa test thiết bị I&U? | **36** |
+| Chờ quyền W? | **9** (touch/key HID + chụp toàn m.hình) + App Group (widget), nền BGTask |
+| MISSING khả thi? | **~160** — **KHÔNG phải 0** (file line-ops, screen phụ, sys version, dialog/http/image biến thể, plist, thread/timer…) |
+| Platform/Private (chờ xác minh tài liệu)? | **~30** (toggle thiết bị, định danh, mem_read/write app khác) — chưa kết luận Apple từ chối |
+| API đã test iPhone thật (READY)? | **0** |
+| Source sẵn sàng build? | Engine C: BUILD READY. Swift: parse OK, **cần macOS xác nhận link** |
+| Lỗi compile/link còn lại? | Engine C: **0** (bằng chứng). Swift: chưa link được trên Linux → **không tuyên bố sạch** |
+
+## 3. Không có BUILD ERROR / RUNTIME ERROR nào được biết (trong phạm vi test được)
 - BUILD ERROR: 0 ở engine C (có bằng chứng). Swift chưa link → **chưa kết luận**.
 - RUNTIME ERROR: 0 trong regression; iOS runtime chưa chạy → **chưa kết luận**.
+- **Còn ~160 API MISSING khả thi** → sẽ bổ sung theo vòng Implement→Test→Commit→Codex (API-PARITY-MATRIX §4).

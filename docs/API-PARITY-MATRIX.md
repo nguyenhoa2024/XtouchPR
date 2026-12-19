@@ -1,0 +1,62 @@
+# API-PARITY-MATRIX — XtouchPR ⇄ XXTouch gốc (mẫu số cố định)
+
+> Ngày 2026-12-19. **MẪU SỐ = danh sách API bản gốc (sàn ≥269)**, KHÔNG dùng số API của XtouchPR làm mẫu số.
+> Bằng chứng tên hàm gốc: `docs/MISSING-FEATURES.md` + `1ferver/` + `docs/FEATURE-PARITY-AUDIT.md §B`.
+> Con số là **SÀN/ƯỚC LƯỢNG** — một số tên native không đủ bằng chứng liệt kê từng hàm; ghi rõ khi vậy.
+
+## 0. Đính chính báo cáo trước (QUAN TRỌNG)
+Báo cáo trước ghi "100% implementation / 0 IMPLEMENTATION MISSING" — **SAI vì lấy phạm vi của riêng XtouchPR
+làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ **~29% (sàn)**, còn **~160 hàm MISSING khả thi** và
+**0 hàm đã test trên thiết bị thật (0 READY)**.
+
+## 1. Sáu nhóm phân loại (theo chỉ thị)
+- **I&T** IMPLEMENTED AND TESTED — có impl thật + **đã qua regression logic trên Linux** (⚠️ device test vẫn = 0).
+- **I&U** IMPLEMENTED BUT UNTESTED — có impl thật nhưng chỉ test marshaling / phụ thuộc thiết bị.
+- **W** WAITING AUTHORIZATION — có source, chờ entitlement (HID / chụp toàn màn hình).
+- **P** PARTIAL — namespace có nhưng phủ tập con / chưa đối chiếu được chữ ký-hành vi gốc.
+- **M** IMPLEMENTATION MISSING — hàm gốc chưa có đối ứng, **khả thi triển khai**.
+- **PP** PLATFORM/PRIVATE — cần entitlement riêng tư/không có tài liệu công khai. ⚠️ **KHÔNG kết luận Apple chắc chắn
+  từ chối** (chưa có tài liệu chính thức) — trạng thái "chờ xác minh".
+
+## 2. Bảng theo namespace (mẫu số = sàn gốc)
+| Namespace | Gốc (sàn) | XtouchPR có | I&T | I&U | W | M | PP | Ghi chú |
+|---|---:|---|---:|---:|---:|---:|---:|---|
+| touch | 13 | down,move,up,tap(+swipe,drag) | 0 | 0 | 4 | 9 | 0 | 4 hàm chờ HID; thiếu client/left/moved/on/prev/radius/show_pose/start/top |
+| key | 8 | down,up,press | 0 | 0 | 3 | 5 | 0 | thiếu add/length/remove/send_text/to (send_text/to cần map HID usage) |
+| screen | 24 | 12 | 3 | 4 | 2 | 15 | 0 | I&T: find_color/is_colors/find_image · I&U: size/get_color/height/ocr · W: snapshot/color (toàn m.hình) |
+| sys | 50 | 9 | 3 | 6 | 0 | 35 | 6 | I&T: rnd/time/clock · PP: serial_number/btmac/wifi_mac/mgcopyanswer… |
+| json | 7 | 2 | 2 | 0 | 0 | 5 | 0 | encode/decode tested; thiếu biến thể gốc |
+| utils | 10 | 12 (superset) | 8 | 0 | 0 | 2 | 0 | P: tên gốc chưa đối chiếu đủ; logic hash/encode đã test |
+| image | 14 | 3 + 4 method | 4 | 1 | 0 | 9 | 0 | I&T: new/compare/methods · I&U: load_file(decode) · thiếu cv/png/load_data/new_text_image… |
+| http | 8 | get,post,request,download | 0 | 4 | 0 | 4 | 0 | I&U (URLSession marshaling); thiếu put/delete/head/lua |
+| dialog | 11 | alert,input,confirm | 0 | 3 | 0 | 8 | 0 | I&U; thiếu 8 biến thể |
+| device | 39 | 8 | 0 | 8 | 0 | 15 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* · PP: toggle wifi/bt/… + định danh |
+| app | 29 | 6 | 0 | 6 | 0 | 15 | 8 | I&U: bundle_id/version/build/name/open_url/can_open · PP: run/kill/mem_read/mem_write… |
+| file | 32 | 12 | 12 | 0 | 0 | 20 | 0 | **I&T POSIX (đã test)**; thiếu line ops/find/sha/… (phần lớn **khả thi** — ưu tiên bổ sung) |
+| clipboard/pasteboard | 11 | 4 | 0 | 4 | 0 | 7 | 0 | I&U (UIPasteboard) |
+| color | 2 | 4 (superset) | 2 | 0 | 0 | 0 | 0 | P: superset |
+| plist | 2 | 0 | 0 | 0 | 0 | 2 | 0 | M khả thi (đọc/ghi plist) |
+| thread | 9 | 0 | 0 | 0 | 0 | 9 | 0 | M khả thi qua `coroutine` (đã mở ở stdlib) + timer |
+| **string (mở rộng)** | *(ngoài 269)* | 11 | 11 | — | — | — | — | tiện ích Moc thêm, đã test |
+| **TỔNG (trong 269)** | **≥269** | — | **34** | **36** | **9** | **160** | **30** | 34+36+9=**79 có đối ứng (~29% sàn)** |
+
+## 3. Kết luận số liệu (đo theo mẫu số gốc)
+| Chỉ số | Giá trị (sàn) |
+|---|---|
+| Có đối ứng (I&T+I&U+W) / ≥269 | **79 ≈ 29%** |
+| Đã test logic (Linux) I&T | **34** |
+| Có impl, chưa test thiết bị I&U | **36** |
+| Chờ quyền W | **9** (touch/key HID + chụp toàn m.hình) |
+| MISSING khả thi M | **~160** (ưu tiên: file line-ops, screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer) |
+| Platform/Private PP (chờ xác minh tài liệu) | **~30** |
+| **Đã test trên iPhone thật (READY)** | **0** |
+
+## 4. Lộ trình bổ sung M (khả thi, không cần quyền — sẽ làm theo vòng Implement→Test→Commit→Codex)
+1. **file**: line_count, get_line(s), set_line(s), insert_line(s), remove_line, find, sha/crc/md (POSIX/thuần — **C-testable**).
+2. **string**: bổ sung hàm gốc còn thiếu (thuần Lua/UTF-8 — testable).
+3. **sys**: version/osversion/xtversion, free_disk_space (host nhẹ), memory_info.
+4. **screen**: scale_factor, logical, rotate_xy, get_color_rgb (dựa snapshot — testable).
+5. **json**: biến thể encode (pretty/null) · **plist**: read/write · **thread/timer**: dựng trên coroutine/tick (PRELUDE — testable).
+6. **image/color/dialog/http**: biến thể còn thiếu không cần quyền.
+
+> M "khả thi" sẽ giảm dần qua từng vòng. W/PP chờ chủ dự án + Apple. Không mục nào được tính READY tới khi test thiết bị.

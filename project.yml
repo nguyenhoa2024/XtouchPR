@@ -34,6 +34,7 @@ targets:
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     settings:
+      PRODUCT_NAME: XtouchPR          # executable + bundle = XtouchPR.app/XtouchPR (target/scheme vẫn tên Moc)
       MARKETING_VERSION: "0.3"
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
