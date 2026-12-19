@@ -38,7 +38,11 @@
 | dialog | 11 | 0 | 0 | — |
 | clipboard/pasteboard | 9/2 | 0 | 0 | — |
 | color/plist/thread | 2/2/9 | 0 | 0 | — |
-| **Tổng** | **≥269** | **42 engine + 7 string** | **18** | **15** |
+| **Tổng** | **≥269** | **42 engine + 7 string** | **18** | **21 engine + 7 string** |
+
+> Đối soát cột "Moc có" (42 engine): **18 trùng đúng tên** + **3 ≈** (color, ocr, snapshot) + **21 Moc tự định nghĩa/chưa đối chiếu**
+> (swipe, drag, wait_color, tap_color, tick, rnd, 6×utils, 9×file). Cộng thêm **7 tiện ích string** (PRELUDE).
+> "Còn thiếu ≥251" tính theo trùng ĐÚNG TÊN (269−18); các hàm file/utils tuy hữu dụng nhưng **chưa khẳng định khớp tên gốc**.
 
 > Tham số/kiểu trả về/hành vi của 18 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,
 > không có tài liệu chữ ký công khai trong bundle để so từng tham số. Moc hiện khớp Ý NGHĨA (chạm/phím/màu),

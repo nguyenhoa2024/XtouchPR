@@ -584,7 +584,7 @@ static const char *PRELUDE =
  "function string.split(s,sep)\n"
  "  sep=sep or ','\n"
  "  local out={}\n"
- "  if sep=='' then for c in s:gmatch('.') do out[#out+1]=c end return out end\n"
+ "  if sep=='' then for c in s:gmatch(utf8.charpattern) do out[#out+1]=c end return out end\n"
  "  local i=1\n"
  "  while true do local a,b=s:find(sep,i,true)\n"
  "    if not a then out[#out+1]=s:sub(i) break end\n"

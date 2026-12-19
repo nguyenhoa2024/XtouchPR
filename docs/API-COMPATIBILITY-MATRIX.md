@@ -69,7 +69,7 @@
 ## string (mở rộng — PRELUDE Lua, giữ nguyên thư viện string gốc)
 | string.trim/ltrim/rtrim(s) | chuỗi | chuỗi đã cắt khoảng trắng | — | MOC-tiện ích |
 | string.starts_with/ends_with/contains(s,p) | chuỗi, mẫu | bool (so khớp chuỗi con, không regex) | — | MOC-tiện ích |
-| string.split(s[,sep]) | chuỗi, dấu phân cách (mặc định `,`; `''`→từng ký tự) | bảng các phần | — | MOC-tiện ích |
+| string.split(s[,sep]) | chuỗi, dấu phân cách (mặc định `,`; `''`→từng **ký tự UTF-8** qua `utf8.charpattern`) | bảng các phần | — | MOC-tiện ích |
 
 ## Ví dụ Lua
 ```lua

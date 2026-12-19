@@ -55,6 +55,8 @@ int main(int argc, char **argv){
         "assert(#parts==4 and parts[1]=='a' and parts[3]=='' and parts[4]=='c')\n"
         "local chars=('abc'):split('')\n"
         "assert(#chars==3 and chars[2]=='b')\n"
+        "local u=('\\xc3\\xa1b'):split('')\n"              /* 'áb' UTF-8: á=2 byte, b=1 -> 2 ký tự */
+        "assert(#u==2 and u[1]=='\\xc3\\xa1' and u[2]=='b')\n"
         "sys.log('FILE OK')\n",
         base);
 
