@@ -1,6 +1,7 @@
 name: Moc
 options:
   developmentLanguage: vi
+  knownRegions: [vi, en, zh-Hans, base]
 packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
@@ -19,6 +20,7 @@ targets:
       properties:
         CFBundleDisplayName: "XtouchPR"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
         NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
         NSPhotoLibraryUsageDescription: "Mộc đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."

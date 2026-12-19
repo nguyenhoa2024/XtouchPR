@@ -93,6 +93,7 @@ jobs:
           echo "App version: $VERSION"
           test -s "$APP/vi.lproj/Localizable.strings"
           test -s "$APP/en.lproj/Localizable.strings"
+          test -s "$APP/zh-Hans.lproj/Localizable.strings"
           test -z "$(find "$APP" -name .ai -print)"
           mkdir -p payload/Payload
           cp -R "$APP" payload/Payload/

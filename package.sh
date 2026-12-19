@@ -14,7 +14,7 @@ xcodebuild -project Moc.xcodeproj -scheme Moc -configuration Release \
 app="$out/DerivedData/Build/Products/Release-iphoneos/Moc.app"
 test "$(/usr/libexec/PlistBuddy -c 'Print :MocServerURL' "$app/Info.plist")" = "$MOC_URL"
 test -x "$app/Moc"
-for lang in vi en; do
+for lang in vi en zh-Hans; do
   test -s "$app/$lang.lproj/Localizable.strings"
 done
 if [[ -n "$(find "$app" -name .ai -print)" ]]; then
@@ -34,6 +34,7 @@ unzip -Z1 Moc.ipa | awk '
   $0 == "Payload/Moc.app/Info.plist" { info++ }
   $0 == "Payload/Moc.app/vi.lproj/Localizable.strings" { vi++ }
   $0 == "Payload/Moc.app/en.lproj/Localizable.strings" { en++ }
-  END { exit (invalid || binary != 1 || info != 1 || vi != 1 || en != 1) }
+  $0 == "Payload/Moc.app/zh-Hans.lproj/Localizable.strings" { zh++ }
+  END { exit (invalid || binary != 1 || info != 1 || vi != 1 || en != 1 || zh != 1) }
 '
 echo "$out/Moc.ipa"
