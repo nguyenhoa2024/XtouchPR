@@ -202,6 +202,25 @@ int main(void){
         "assert(color.distance(0xFF8000,0xFF8010)==16)\n"
         "assert(color.similar(0xFF8000,0xFF8010,16)==true)\n"
         "assert(color.similar(0xFF8000,0xFF8011,16)==false)\n"
+        /* math (thuần libm/VM) */
+        "assert(math.floor(3.7)==3 and math.ceil(3.2)==4)\n"
+        "assert(math.max(1,5,3)==5 and math.min(1,5,3)==1)\n"
+        "assert(math.abs(-4)==4 and math.sqrt(16)==4.0)\n"
+        "assert(math.type(3)=='integer' and math.type(3.0)=='float')\n"
+        "assert(math.pi>3.14 and math.pi<3.1416)\n"
+        "math.randomseed(42) local rr=math.random(1,6) assert(rr>=1 and rr<=6)\n"
+        /* coroutine (thuần VM) */
+        "local co=coroutine.create(function(a) local b=coroutine.yield(a+1) return b*2 end)\n"
+        "local ok1,v1=coroutine.resume(co,10) assert(ok1 and v1==11)\n"
+        "local ok2,v2=coroutine.resume(co,5) assert(ok2 and v2==10)\n"
+        "assert(coroutine.status(co)=='dead')\n"
+        "local w=coroutine.wrap(function() coroutine.yield(7) end) assert(w()==7)\n"
+        /* os: giữ hàm đọc-giờ an toàn, GỠ hàm nguy hiểm */
+        "assert(os.time()>0 and os.difftime(100,40)==60)\n"
+        "assert(type(os.clock())=='number' and os.clock()>=0)\n"
+        "assert(type(os.date('%Y'))=='string')\n"
+        "assert(os.execute==nil and os.exit==nil and os.remove==nil and os.rename==nil)\n"
+        "assert(os.getenv==nil and os.setlocale==nil and os.tmpname==nil)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

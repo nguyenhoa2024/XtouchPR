@@ -1449,6 +1449,19 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
     luaL_requiref(L,"utf8",luaopen_utf8,1);     lua_pop(L,1);
+    /* math + coroutine: THUẦN VM/libm, không syscall -> an toàn mở đầy đủ trong sandbox. */
+    luaL_requiref(L,"math",luaopen_math,1);     lua_pop(L,1);
+    luaL_requiref(L,"coroutine",luaopen_coroutine,1); lua_pop(L,1);
+    /* os: mở bản chuẩn rồi GỠ các hàm nguy hiểm/không hợp sandbox automation.
+       GIỮ: time/date/clock/difftime (thuần libc, chỉ đọc giờ).
+       GỠ: execute/exit (chạy shell / thoát process host), remove/rename (ghi FS ngoài sandbox — đã có namespace file),
+           tmpname (tạo tên tạm toàn cục), getenv (rò môi trường), setlocale (đổi locale toàn app). */
+    luaL_requiref(L,"os",luaopen_os,1);
+    {
+        static const char *os_drop[]={"execute","exit","remove","rename","tmpname","getenv","setlocale",NULL};
+        for(int i=0; os_drop[i]; i++){ lua_pushnil(L); lua_setfield(L,-2,os_drop[i]); }
+    }
+    lua_pop(L,1);
 
     static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{NULL,NULL}};
     static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};

@@ -12,6 +12,11 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (thư viện chuẩn Lua — phân tích từng hàm, xem docs/LUA-STDLIB-ANALYSIS.md)
+- **math** + **coroutine**: mở đầy đủ (thuần VM/libm, không syscall) — test đầy đủ Linux.
+- **os**: mở `time/date/clock/difftime`; GỠ `execute/exit/remove/rename/tmpname/getenv/setlocale`
+  (chạy shell / giết app host / ghi FS ngoài sandbox / rò môi trường). io/debug/package: tài liệu hoá lý do không mở.
+
 ### Thêm (screen — bổ sung, thuần C test được qua stub frame)
 - **screen.get_color(x,y)** (0xRRGGBB, 0-based, ghép color.explode), **screen.width()/height()**.
   Engine **87 → 90 API**. Test trong auto.c (frame 8×6, pixel (3,2)=10,20,30).
