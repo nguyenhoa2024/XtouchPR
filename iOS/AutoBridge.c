@@ -2381,6 +2381,7 @@ static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
 }
 static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop()) luaL_error(L,"Đã dừng"); }
 
+#include "HostExtras.h"
 static const char *PRELUDE =
  "function touch.tap(x,y,ms) touch.down(x,y) sys.msleep(ms or 30) touch.up(x,y) end\n"
  "function touch.swipe(x1,y1,x2,y2,ms,steps) ms=ms or 300 steps=steps or 20\n"
@@ -2814,8 +2815,13 @@ static const char *PRELUDE =
  * An toàn nằm Ở ENGINE (test được trên Linux): chống zip-slip, ngân sách chống zip-bomb, ghi file.
  * Host chỉ mở/đếm/đọc tên-kích thước/đọc byte/thêm/đóng. */
 #define ZIP_MT "moc.zip"
+#ifdef MOC_TEST_ZIP_LIMITS
+#define ZIP_MAX_ENTRY_BYTES (4u*1024*1024)
+#define ZIP_MAX_TOTAL_BYTES (8u*1024*1024)
+#else
 #define ZIP_MAX_ENTRY_BYTES  (64u*1024u*1024u)    /* 64 MiB / entry  */
 #define ZIP_MAX_TOTAL_BYTES  (256ull*1024*1024)   /* 256 MiB tổng khi extract */
+#endif
 #define ZIP_MAX_ENTRIES      20000
 
 typedef struct { void *h; int closed; } Zip;
@@ -3006,6 +3012,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
         {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},
+        {"ocr_detail",host_detail},
         {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
@@ -3122,6 +3129,11 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pop(L,1);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    lua_getglobal(L,"crypto");
+    lua_pushcfunction(L,host_keygen); lua_setfield(L,-2,"keygen");
+    lua_pushcfunction(L,host_encrypt); lua_setfield(L,-2,"encrypt");
+    lua_pushcfunction(L,host_decrypt); lua_setfield(L,-2,"decrypt");
+    lua_pop(L,1);
 
     lua_sethook(L,hook,LUA_MASKCOUNT,2000);
     int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");

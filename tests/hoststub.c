@@ -487,16 +487,19 @@ static int zarc_load(ZArc *a, const char *path){
         uint32_t csize  = rd32(buf+off+18);
         uint16_t nlen   = rd16(buf+off+26);
         uint16_t elen   = rd16(buf+off+28);
-        if(method != 0){ free(buf); return 1; }           /* chỉ hỗ trợ STORE */
+        if(method != 0 || rd32(buf+off+22)!=csize){ free(buf); return 1; }           /* chỉ hỗ trợ STORE */
         size_t ndo = off+30;
         if(ndo+nlen+elen+csize > (size_t)fsz){ free(buf); return 1; }
+        if(hs_crc32(buf+ndo+nlen+elen,csize)!=rd32(buf+off+14)){ free(buf); return 1; }
         char *nm = malloc((size_t)nlen+1); if(!nm){ free(buf); return 1; }
         memcpy(nm,buf+ndo,nlen); nm[nlen]=0;
         if(zarc_push(a, nm, buf+ndo+nlen+elen, csize)){ free(nm); free(buf); return 1; }
         free(nm);
         off = ndo + nlen + elen + csize;
     }
-    free(buf); return 0;
+    int valid = rd>=22 && rd32(buf+rd-22)==0x06054b50u &&
+                rd16(buf+rd-12)==a->n && rd32(buf+rd-6)==off;
+    free(buf); return !valid;
 }
 /* Ghi .zip STORE (local headers + central directory + EOCD). */
 static int zarc_write(ZArc *a){

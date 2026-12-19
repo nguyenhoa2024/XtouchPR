@@ -17,6 +17,30 @@ private final class StateProtocol: URLProtocol {
 }
 
 final class XtouchPRTests: XCTestCase {
+    func testGCMEnvelope() {
+        let script = """
+        local z=string.char(0)
+        local k,iv=z:rep(16),z:rep(12)
+        local c=crypto.encrypt('aes-gcm',k,'',iv)
+        assert(c==utils.hex_decode('58e2fccefa7e3061367f1d57a4e7455a'))
+        assert(crypto.decrypt('aes-gcm',k,c,iv)=='')
+        assert(not pcall(crypto.decrypt,'aes-gcm',k,z:rep(16),iv))
+        for _,bits in ipairs{128,192,256} do
+          local key=crypto.keygen(bits)
+          assert(#key==bits/8)
+          local data='abc'..z
+          local blob=crypto.encrypt('aes-gcm',key,data)
+          assert(#blob==#data+28 and crypto.decrypt('aes-gcm',key,blob)==data)
+        end
+        """
+        let done = expectation(description: "Lua GCM")
+        AutomationHost.shared.run(script) { ok, message in
+            XCTAssertTrue(ok, message)
+            done.fulfill()
+        }
+        wait(for: [done], timeout: 15)
+    }
+
     @MainActor func testHostAndPortBounds() async throws {
         let parsed = try XCTUnwrap(XXTouchClient.normalize(host: " http://example.invalid:1/path "))
         XCTAssertEqual(parsed.host, "example.invalid")
@@ -74,6 +98,14 @@ final class OCRPerformanceTests: XCTestCase {
         }
         XCTAssertEqual(recognize(), 0)
         XCTAssertTrue(String(cString: output).contains("Morning light"))
+        XCTAssertEqual(moc_host_ocr_detail(pixels, Int32(w), Int32(h), 1, &output, 16384), 0)
+        let data = Data(String(cString: output).utf8)
+        let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
+        let row = try XCTUnwrap(rows.first { ($0["text"] as? String)?.contains("Morning light") == true })
+        XCTAssertNotNil(row["language"] as? String)
+        XCTAssertNotNil(row["normalized"] as? [String: Double])
+        XCTAssertGreaterThan(try XCTUnwrap(row["w"] as? Int), 0)
+        XCTAssertTrue((0...1).contains(try XCTUnwrap(row["confidence"] as? Double)))
         measure(metrics: [XCTClockMetric(), XCTCPUMetric(), XCTMemoryMetric()]) {
             autoreleasepool { XCTAssertEqual(recognize(), 0) }
         }

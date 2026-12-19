@@ -82,6 +82,7 @@ public func moc_host_zip_entry_name(_ h: UnsafeMutableRawPointer?, _ idx: Int32,
     let box = Unmanaged<ZipBox>.fromOpaque(h).takeUnretainedValue()
     guard idx >= 0, Int(idx) < box.entries.count else { return 1 }
     let name = box.entries[Int(idx)].path
+    guard !name.utf8.contains(0) else { return 1 }
     let bytes = Array(name.utf8)
     guard bytes.count + 1 <= cap else { return 1 }
     bytes.withUnsafeBufferPointer { b in

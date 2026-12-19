@@ -61,13 +61,41 @@ static const char *BODY =
     /* 5) đóng 2 lần an toàn + thao tác sau close phải lỗi */
     "local e = assert(zip.open(zf)); e:close()\n"
     "assert(not pcall(function() return e:count() end), 'dùng sau close phải lỗi')\n"
+    "assert(not file.reads(dir..'/evil.txt'))\n"
+    "local raw=assert(file.reads(zf))\n"
+    "local function reject(bytes)\n"
+    "  local path=dir..'/bad.zip'\n"
+    "  assert(file.writes(path,bytes))\n"
+    "  assert(not zip.open(path))\n"
+    "end\n"
+    "reject('bad archive')\n"
+    "reject(raw:sub(1,-2))\n"
+    "reject((raw:gsub('Hello XtouchPR','Jello XtouchPR',1)))\n"
+    "local p=dir..'/unicode.zip'\n"
+    "local z=assert(zip.open(p,zip.CREATE))\n"
+    "local big=('a'):rep(4194303)\n"
+    "assert(z:add('Đà Nẵng/猫.txt',big))\n"
+    "assert(z:add('two',big))\n"
+    "assert(z:add('three','abc'))\n"
+    "assert(not pcall(z.add,z,'over',big..'xx'))\n"
+    "z:close()\n"
+    "z=assert(zip.open(p))\n"
+    "assert(z:name(1)=='Đà Nẵng/猫.txt' and z:read(1)==big)\n"
+    "local ok,msg=pcall(z.extract,z,dir..'/budget')\n"
+    "assert(not ok and tostring(msg):find('ngân sách tổng'),tostring(msg))\n"
+    "assert(not file.reads(dir..'/budget/three'))\n"
+    "z:close()\n"
+    "assert(type(screen.ocr_detail)=='function' and not pcall(screen.ocr_detail,9))\n"
+    "assert(not pcall(crypto.keygen,129))\n"
+    "assert(not pcall(crypto.encrypt,'aes-gcm',('k'):rep(16),'','bad'))\n"
+    "assert(not pcall(crypto.decrypt,'aes-gcm',('k'):rep(16),'short'))\n"
     "sys.log('ZIPAPI OK')\n";
 
 int main(void){
     char tmpl[] = "/tmp/zipapiXXXXXX";
     char *dir = mkdtemp(tmpl);
     if(!dir){ fprintf(stderr,"mkdtemp thất bại\n"); return 2; }
-    char script[4096], out[1024];
+    char script[8192], out[1024];
     snprintf(script, sizeof script, "local dir=%s%s%s\n%s", "'", dir, "'", BODY);
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc){ fprintf(stderr,"zipapi LỖI: %s\n", out); }

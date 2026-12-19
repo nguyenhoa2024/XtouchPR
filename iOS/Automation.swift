@@ -5,6 +5,7 @@ import Combine
 #if os(iOS)
 import UIKit
 import Vision
+import NaturalLanguage
 import ImageIO
 import CoreGraphics
 #endif
@@ -62,12 +63,17 @@ final class AutomationHost: ObservableObject {
     }
 
     func clear() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { self.clear() }; return }
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
         log = []; lastError = nil
     }
 
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
     func run(_ code: String, label: String? = nil, completion: ((Bool, String) -> Void)? = nil) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.run(code, label: label, completion: completion) }
+            return
+        }
         guard !running else { completion?(false, tr("Engine đang bận")); return }
         guard !code.utf8.contains(0) else {
             let error = tr("Không hỗ trợ byte 0")
@@ -185,6 +191,18 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
 @_cdecl("moc_host_ocr")
 func moc_host_ocr(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
                   _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
+    recognizeFrame(rgba, w, h, 1, false, out, cap)
+}
+
+@_cdecl("moc_host_ocr_detail")
+func moc_host_ocr_detail(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
+                         _ orientation: Int32, _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
+    recognizeFrame(rgba, w, h, orientation, true, out, cap)
+}
+
+private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
+                            _ orientation: Int32, _ detail: Bool,
+                            _ out: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
     #if os(iOS)
     guard let rgba, let out, w > 0, h > 0, cap > 1 else { return 1 }
     let cs = CGColorSpaceCreateDeviceRGB()
@@ -204,9 +222,34 @@ func moc_host_ocr(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
             + supported.filter { primary($0) == "en" }
             + supported.filter { !["vi", "en"].contains(primary($0)) }
     }
-    let handler = VNImageRequestHandler(cgImage: cg, options: [:])
+    guard (1...8).contains(orientation),
+          let exif = CGImagePropertyOrientation(rawValue: UInt32(orientation)) else { return 1 }
+    let handler = VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:])
     do { try handler.perform([req]) } catch { return 1 }
     let obs = (req.results as? [VNRecognizedTextObservation]) ?? []
+    if detail {
+        let width = CGFloat(orientation >= 5 ? h : w)
+        let height = CGFloat(orientation >= 5 ? w : h)
+        let rows = obs.compactMap { observation -> [String: Any]? in
+            guard let candidate = observation.topCandidates(1).first else { return nil }
+            let box = observation.boundingBox.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
+            guard !box.isEmpty else { return nil }
+            let top = 1 - box.maxY
+            let pixels = CGRect(x: box.minX * width, y: top * height,
+                                width: box.width * width, height: box.height * height).integral
+            let normalized = ["x": box.minX, "y": top, "w": box.width, "h": box.height]
+            return ["text": candidate.string, "confidence": candidate.confidence,
+                    "language": NLLanguageRecognizer.dominantLanguage(for: candidate.string)?.rawValue ?? "und",
+                    "normalized": normalized, "x": Int(pixels.minX), "y": Int(pixels.minY),
+                    "w": Int(pixels.width), "h": Int(pixels.height)]
+        }
+        guard let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }
+        json.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+            if let base = bytes.baseAddress { memcpy(out, base, bytes.count) }
+        }
+        out[json.count] = 0
+        return 0
+    }
     let text = obs.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     let bytes = mocUTF8Prefix(text, capacity: cap)
     bytes.withUnsafeBufferPointer { if let base = $0.baseAddress { memcpy(out, base, $0.count) } }
