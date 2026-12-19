@@ -6,7 +6,7 @@
 
 | # | Chức năng | API iOS dùng | Quyền / khai báo | Target | File cấu hình | Nguồn | Ghi chú |
 |---|-----------|--------------|------------------|--------|---------------|-------|---------|
-| 1 | Touch / Key (HID bơm sự kiện) | IOKit HID (riêng tư) | `com.apple.private.hid.client.event-dispatch`, `com.apple.private.hid.client.service-protected` | App chính | `Entitlements.plist` (TrollStore/ldid) | ✅ host hook + degrade | Entitlement RIÊNG TƯ — chỉ TrollStore/ký đặc biệt; `package.sh` (App Store/dev) strip HID. |
+| 1 | Touch / Key (HID bơm sự kiện) | IOKit HID (riêng tư) | `com.apple.private.hid.client.event-dispatch`, `com.apple.private.hid.client.service-protected` | App chính | `Entitlements.plist` (TrollStore/ldid) | ✅ host hook + degrade | Entitlement RIÊNG TƯ — chỉ TrollStore/ký đặc biệt; `package.sh` không tự loại HID. |
 | 2 | Chụp toàn màn hình (screen.image full) | ReplayKit / IOSurface riêng tư | tuỳ cơ chế — RIÊNG TƯ | App chính | `Entitlements.plist` | ◐ interface + degrade an toàn | API công khai không cho chụp ngoài app; cần quyền đặc biệt. |
 | 3 | Web Control (LAN) | Network.framework NWListener | `NSLocalNetworkUsageDescription` (đã có) | App chính | `Info.plist` (qua project.yml) | ✅ | TN3179: listener TCP nội bộ cần quyền Local Network. KHÔNG cần Bonjour/multicast. |
 | 4 | Web Control HTTPS/TLS | NWProtocolTLS + SecPKCS12Import | **Không cần entitlement/ATS thêm** cho listener vào | App chính | — | ✅ (chủ dự án cấp `webcontrol.p12`) | Chứng chỉ + khoá riêng do chủ dự án cấp; app chỉ nạp. |
@@ -27,8 +27,8 @@
 | 18 | cv.* (OpenCV) | — | **(chưa có)** phụ thuộc framework OpenCV | App chính | — | ✗ B-CV-1 | Quyết định phạm vi/nền tảng của chủ dự án; không cần quyền Apple nhưng cần nhúng lib. |
 
 ## Lưu ý ký & phân phối
-- Bản TrollStore/`.tipa` (ldid ad-hoc + `Entitlements.plist`): HID (mục 1) hoạt động.
-- Bản App Store/Apple-dev (`package.sh`): các mục công khai vẫn chạy.
+- Bản TrollStore/`.tipa` (ldid ad-hoc + `Entitlements.plist`): HID (mục 1) chưa kiểm chứng trên thiết bị.
+- Bản App Store/Apple-dev (`package.sh`): chưa xác nhận ký hoặc chạy.
   - ⚠️ **D6 phát hiện**: `package.sh` hiện KHÔNG strip hai key HID riêng tư cho đường Apple-signed → ký Apple sẽ bị từ chối nếu entitlement vẫn còn. **Chủ dự án** cần cấu hình ký phù hợp (strip HID hoặc dùng profile hỗ trợ) — Claude không sửa `Entitlements.plist`/ký.
   - Widget cần `MocWidget.entitlements` + cấu hình ký riêng; bật App Group (mục 5) cho CẢ app và widget kèm provisioning profile.
 - Signing, Provisioning Profile, License Server: **chủ dự án phụ trách** (Claude không đụng).

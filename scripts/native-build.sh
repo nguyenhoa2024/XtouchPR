@@ -14,7 +14,8 @@ args=(-project Moc.xcodeproj -scheme Moc -configuration Debug -sdk iphoneos
 xcodegen generate --spec project.yml
 xcodebuild "${args[@]}" -resolvePackageDependencies
 xc=Frameworks/opencv2.xcframework
-if [[ ! -f "$xc/Info.plist" || ! -f "$xc/ios-arm64/opencv2.framework/Headers/opencv.hpp" ]]; then
+if [[ ! -f "$xc/Info.plist" || ! -f "$xc/ios-arm64/opencv2.framework/Headers/opencv.hpp" ||
+      ! -s "$xc/ios-arm64/opencv2.framework/opencv2" ]]; then
   bash scripts/build-opencv-xcframework.sh
 fi
 xcodegen generate --spec project.native.yml
