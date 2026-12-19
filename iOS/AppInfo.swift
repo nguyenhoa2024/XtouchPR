@@ -60,6 +60,35 @@ func moc_host_app_str(_ keyC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer
     #endif
 }
 
+@_cdecl("moc_host_app_num")
+func moc_host_app_num(_ keyC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<Double>?) -> Int32 {
+    #if os(iOS)
+    guard let keyC, let out else { return 1 }
+    switch String(cString: keyC) {
+    case "used_memory":
+        var info = task_vm_info_data_t()
+        let words = MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size
+        var count = mach_msg_type_number_t(words)
+        let status = withUnsafeMutablePointer(to: &info) { ptr in
+            ptr.withMemoryRebound(to: integer_t.self, capacity: words) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count)
+            }
+        }
+        guard status == KERN_SUCCESS else { return 1 }
+        out.pointee = Double(info.phys_footprint)
+    case "is_front":
+        var active = false
+        let work = { active = UIApplication.shared.applicationState == .active }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+        out.pointee = active ? 1 : 0
+    default: return 1
+    }
+    return 0
+    #else
+    return 1
+    #endif
+}
+
 @_cdecl("moc_host_app_can_open")
 func moc_host_app_can_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)

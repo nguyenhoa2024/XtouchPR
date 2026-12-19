@@ -27,7 +27,6 @@ private func topViewController() -> UIViewController? {
     let scene = (scenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)
         ?? (scenes.first as? UIWindowScene)
     var vc = scene?.windows.first(where: { $0.isKeyWindow })?.rootViewController
-        ?? scene?.windows.first?.rootViewController
     while let presented = vc?.presentedViewController { vc = presented }
     return vc
 }
@@ -55,6 +54,7 @@ func moc_host_dialog_alert(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
                            _ buttonsC: UnsafePointer<CChar>?,
                            _ chosenOut: UnsafeMutablePointer<Int32>?) -> Int32 {
     #if os(iOS)
+    guard !Thread.isMainThread else { return 1 } // chờ semaphore sẽ chặn UI
     let title = titleC.map { String(cString: $0) } ?? ""
     let msg = msgC.map { String(cString: $0) } ?? ""
     let raw = buttonsC.map { String(cString: $0) } ?? "OK"
@@ -88,6 +88,7 @@ func moc_host_dialog_input(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
                            _ defC: UnsafePointer<CChar>?,
                            _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
     #if os(iOS)
+    guard !Thread.isMainThread else { return 1 } // chờ semaphore sẽ chặn UI
     let title = titleC.map { String(cString: $0) } ?? ""
     let msg = msgC.map { String(cString: $0) } ?? ""
     let def = defC.map { String(cString: $0) } ?? ""
@@ -109,7 +110,8 @@ func moc_host_dialog_input(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
     let stopped = waitInterruptible(sem) { DispatchQueue.main.async { alertRef?.dismiss(animated: false) } }
     if stopped { return 1 }
     guard let text = okText else { return 1 }   // huỷ hoặc không có VC
-    out?.pointee = dlgCdup(text)
+    guard let out, let copy = dlgCdup(text) else { return 1 }
+    out.pointee = copy
     return 0
     #else
     return 1
