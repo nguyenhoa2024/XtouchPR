@@ -81,7 +81,8 @@ final class BackgroundScheduler {
         guard available, Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow() else { return }
         let request = BGAppRefreshTaskRequest(identifier: identifier)
         request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
-        try? BGTaskScheduler.shared.submit(request)
+        do { try BGTaskScheduler.shared.submit(request) }
+        catch { NSLog("BackgroundScheduler.fallback: \(error.localizedDescription)") }
     }
 
     // Lõi ĐỒNG BỘ, BẮT BUỘC chạy trên main. Đọc state Scheduler + submit ngay (không async thêm) để

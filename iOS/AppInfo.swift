@@ -58,7 +58,7 @@ func moc_host_app_str(_ keyC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer
     #if os(iOS)
     guard let keyC, let out, cap > 1 else { return 1 }
     guard let v = appInfoString(String(cString: keyC)) else { return 1 }
-    let bytes = Array(v.utf8.prefix(cap - 1))
+    let bytes = mocUTF8Prefix(v, capacity: cap)
     bytes.withUnsafeBufferPointer { if let base = $0.baseAddress, bytes.count > 0 { memcpy(out, base, bytes.count) } }
     out[bytes.count] = 0
     return 0

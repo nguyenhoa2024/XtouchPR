@@ -90,7 +90,11 @@ extension DocumentTools {
         }
         let file = try FileHandle(forReadingFrom: url)
         defer { try? file.close() }
-        let data = try file.read(upToCount: 32769) ?? Data()
+        var data = Data()
+        while data.count < 32769 {
+            guard let chunk = try file.read(upToCount: 32769 - data.count), !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
         guard data.count <= 32768 else { throw CocoaError(.fileReadTooLarge) }
         guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return text
