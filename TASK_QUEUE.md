@@ -21,7 +21,7 @@
 - ✅ A9 device reads+actions (brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle) — C 09cc969/ff5f9d1 + host Swift [Codex] (I&U)
 - ✅ A10 app used_memory/is_front + bundle_path/data_path (C f51fa67 + host Swift) [Claude+Codex] (I&U)
 - ⬜ A11 dialog variants (I&U)
-- ✅ A12 plist encode/decode/read/write (XML subset + <data>/<date>) — 17615e5 [Claude] (PARTIAL: không encode data/date, không binary plist)
+- ✅ A12 plist encode/decode/read/write — 17615e5 + **fff472c** [Claude]. Decode nay hỗ trợ CẢ XML LẪN binary plist (bplist00, thuần Lua 5.4, kiểm biên, test+ASan). Còn lại: encode vẫn chỉ XML (không encode data/date), uid→số thô.
 - ⬜ A13 touch/key phần state không cần HID (nếu có) — phần lớn chờ quyền
 - ❌ http.lua (chạy code tải về) — KHÔNG làm: rủi ro bảo mật (chạy mã từ xa)
 
