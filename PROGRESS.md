@@ -31,8 +31,13 @@
 - A1 file line-ops d6e0dc4 · A2 metadata 8630c1d · A3 sys POSIX d100446 · A4 http+screen af18adc
 - B1 Platform/Private audit · đính chính mẫu số parity + đổi tên XtouchPR 44783ae · #8 PRODUCT_NAME an toàn
 
+## Vị trí hiện tại (đợt 6 — NGHIÊN CỨU BẰNG CHỨNG)
+- Nguồn bằng chứng (local, phân tích tĩnh): grep cách dùng API trong 141 `.lua` app gốc + `strings libxxtouch.so`. Kết quả: `docs/API-EVIDENCE.md` (đối soát TỪNG hàm).
+- Phát hiện: `sys.*`=luaposix; `file.reads/writes/appends` tên chính; `file.find(pattern)` glob; `device.ifaddrs`; `json.EMPTY_ARRAY/EMPTY_OBJECT/array_mt`; `pasteboard.read/write(uti)`; `cv.*`=OpenCV (B-CV-1).
+- Đã làm: sys.stat/statvfs/lchown/lchmod/times (I&T), file.find/reads/writes/appends (I&T), device.ifaddrs (I&T), json EMPTY/array_mt (I&T), pasteboard UTI (I&U), point-4 hardening host Swift (Codex).
+
 ## Parity hiện tại (mẫu số gốc ≥269)
-- Phủ **~59% (~160/269)** · I&T ~72 · I&U ~65 · W ~23 (gồm touch/key HID) · MISSING ~77 (phần lớn ước lượng, B-EVID-1) · Platform/Private ~30 · **device-tested 0**.
+- Phủ **~62% (~167/269)** · I&T ~81 · I&U ~63 · W ~23 (touch/key HID) · MISSING ~68 (PP/W/U-SEC/chưa-đủ-bằng-chứng — liệt kê từng hàm trong API-EVIDENCE.md) · Platform/Private ~29 · **device-tested 0**.
 
 ## Quy ước
 - Mỗi module: implement → `bash tests/run-automation.sh` → commit → `tools/codex-watch.sh once` → vá tới 0 finding → cập nhật API-PARITY-MATRIX.md + review doc + PROGRESS/TASK_QUEUE.

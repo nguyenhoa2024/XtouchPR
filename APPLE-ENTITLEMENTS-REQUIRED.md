@@ -22,6 +22,9 @@
 | 13 | device.play_sound | AudioServicesPlaySystemSound | **Không cần quyền** | App chính | — | ◐ | Âm hệ thống công khai. |
 | 14 | device.volume (đọc) | AVAudioSession.outputVolume | **Không cần quyền** (chỉ đọc) | App chính | — | ◐ | ĐẶT âm lượng là API riêng tư → KHÔNG triển khai. |
 | 15 | device.type/logical_w/h, app.localized_name, sys.language/version/osversion | UIDevice/uname/UIScreen/Bundle/Locale | **Không cần quyền** | App chính | — | ◐ | Thông tin công khai. |
+| 16 | sys.stat/statvfs/lchown/lchmod/times, file.find(glob), device.ifaddrs | POSIX (stat/statvfs/lchown/chmod/times/glob/getifaddrs) | **Không cần quyền** | App chính | — | I&T | Thuần C POSIX trong sandbox app; đã test logic Linux. |
+| 17 | pasteboard.read/write theo UTI | UIPasteboard dataForPasteboardType | **Không cần entitlement/Info.plist** | App chính | — | ◐ | iOS có thể hiện nhắc dán khi ĐỌC; ghi không nhắc. |
+| 18 | cv.* (OpenCV) | — | **(chưa có)** phụ thuộc framework OpenCV | App chính | — | ✗ B-CV-1 | Quyết định phạm vi/nền tảng của chủ dự án; không cần quyền Apple nhưng cần nhúng lib. |
 
 ## Lưu ý ký & phân phối
 - Bản TrollStore/`.tipa` (ldid ad-hoc + `Entitlements.plist`): HID (mục 1) hoạt động.
