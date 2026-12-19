@@ -21,6 +21,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <limits.h>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <utime.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #ifndef PATH_MAX
@@ -825,6 +826,14 @@ static int l_file_mtime(lua_State *L){ struct stat st; const char *p=luaL_checks
 static int l_file_size (lua_State *L){ struct stat st; if(stat(luaL_checkstring(L,1),&st)!=0){ lua_pushnil(L); return 1; } lua_pushinteger(L,(lua_Integer)st.st_size); return 1; }
 static int l_file_remove(lua_State *L){ const char *p=luaL_checkstring(L,1);
     if(remove(p)==0){ lua_pushboolean(L,1); return 1; } lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+/* touch: cập nhật mtime nếu tồn tại; nếu chưa có thì tạo tệp rỗng. Trả true/nil,err. */
+static int l_file_touch(lua_State *L){ const char *p=luaL_checkstring(L,1);
+#ifndef _WIN32
+    if(utime(p,NULL)==0){ lua_pushboolean(L,1); return 1; }
+    if(errno!=ENOENT){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+#endif
+    FILE *f=fopen(p,"ab"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    fclose(f); lua_pushboolean(L,1); return 1; }
 static int mkdir_one(const char *p){
 #ifdef _WIN32
     return _mkdir(p);
@@ -1839,7 +1848,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
         {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
-        {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},
+        {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},{"touch",l_file_touch},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
         {"has_text",l_clip_has},{"clear",l_clip_clear},{NULL,NULL}};

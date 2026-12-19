@@ -23,7 +23,7 @@ int main(int argc, char **argv){
     if(argc>1){ snprintf(base,sizeof base,"%s/fileapi_data",argv[1]); }
     else { char t[]="/tmp/moc-fileapi.XXXXXX"; if(!mkdtemp(t)){ perror("mkdtemp"); return 2; } snprintf(base,sizeof base,"%s",t); }
 
-    char script[8000];
+    char script[16000];
     snprintf(script,sizeof script,
         "local d=[[%s]]\n"
         "assert(file.mkdir(d..'/sub/deep'))\n"           /* mkdir đệ quy */
@@ -62,6 +62,9 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/old.txt','OLD'))\n"
         "local ov=file.copy(d..'/khong-co', d..'/old.txt')\n"
         "assert(ov==nil and file.read(d..'/old.txt')=='OLD')\n"
+        /* touch: tạo tệp rỗng khi chưa có; giữ nội dung + cập nhật mtime khi đã có */
+        "assert(file.touch(d..'/t.txt') and file.exists(d..'/t.txt') and file.size(d..'/t.txt')==0)\n"
+        "assert(file.write(d..'/t2.txt','abc') and file.touch(d..'/t2.txt') and file.read(d..'/t2.txt')=='abc')\n"
         /* read_lines: bỏ \\r cuối dòng, không cần newline cuối */
         "assert(file.write(d..'/lines.txt','l1\\nl2\\r\\nl3'))\n"
         "local ln=file.read_lines(d..'/lines.txt')\n"
