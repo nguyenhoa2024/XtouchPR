@@ -34,6 +34,24 @@
 ## 6. Không cần quyền gì
 - Lua runtime; `sys.msleep/log/toast/tick/time/clock/rnd`; `json.encode/decode`; `utils.base64_*`; trần RAM; nút Dừng; quản lý/soạn/chạy script: thuần trong app, đã test trên Linux.
 
+## 7. Chức năng app-level mới (Scheduler / Web Control / Widget)
+- **Lập lịch (Scheduler)** — chạy script theo giờ:
+  - **Khi app đang mở:** KHÔNG cần quyền. Timer trên RunLoop main, chỉ chạy khi foreground/khoảng nền ngắn.
+  - **Chạy nền thật (app bị treo/khóa máy):** cần `BGTaskScheduler` + `UIBackgroundModes` (processing) + đăng ký
+    `BGTaskSchedulerPermittedIdentifiers` trong Info.plist. **Chủ dự án** bật sau; hiện tác vụ tới hạn chạy BÙ khi mở lại app.
+    iOS vẫn giới hạn thời điểm/thời lượng nền — không đảm bảo chạy đúng giây khi máy khóa.
+- **Web Control** — máy chủ HTTP nhúng trong LAN:
+  - **Mạng nội bộ:** `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` (ĐÃ có trong Info.plist). iOS hỏi 1 lần.
+  - **Mật khẩu:** băm PBKDF2-HMAC-SHA256 (CommonCrypto) lưu Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). KHÔNG cần quyền đặc biệt.
+  - **TLS/HTTPS (NỢ KỸ THUẬT):** hiện truyền tải HTTP thường — CHỈ dùng LAN tin cậy. Muốn TLS cần `sec_identity`
+    (chứng chỉ) **chủ dự án** cấp; chưa triển khai. iOS treo socket khi app vào nền (server chỉ phục vụ khi app mở).
+- **Widget (WidgetKit)** — đọc trạng thái qua App Group:
+  - **App Group:** `com.apple.security.application-groups` = `group.com.xtouchpr.XXTExplorer` phải có trong Entitlements của
+    **CẢ** app chính **lẫn** widget (`MocWidget`). **Chủ dự án** cấp (Claude không sửa Entitlements). Chưa có → widget
+    hiển thị "Chưa cấu hình App Group" (không crash; `MocShared` lùi về `.standard`).
+  - **Ký extension:** widget `.appex` phải được ký. `package.sh` dùng ký tự động; workflow TIPA đã ldid mọi `*.appex`
+    (dùng `MocWidget.entitlements` nếu chủ dự án thêm). Thiếu ký → widget không chạy trên máy bắt buộc chữ ký.
+
 ## ⚠️ BLOCKER build: workflow trên origin THIẾU bước nhúng entitlements
 Bản `.github/workflows/build-tipa.yml` **đang chạy trên origin KHÔNG có** bước `ldid -SEntitlements.plist "$APP/Moc"`.
 Vì vậy `Moc.tipa` do Actions tạo (vd run 50437815910) **chưa nhúng entitlements** → khi cài qua TrollStore, các

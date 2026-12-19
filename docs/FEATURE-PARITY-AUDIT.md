@@ -69,8 +69,8 @@
 | Trình xem ảnh (MWPhotoBrowser) | ImageLab (soi pixel/màu) | 🟡 khác bản chất |
 | Máy chủ điều khiển web (cc.html/applist…) | — | ❌ không có (Moc dùng app, không web server) |
 | Cài đặt (Settings.Pro.bundle: Root/About/Documents/TermsOfService/3rd) | tab "Cài đặt" (+ About/Credits) | 🟡 một phần |
-| Widget (XXTWidgetExtension) | — | ❌ chưa có |
-| Đa ngôn ngữ (Base/en/zh-Hans) | vi/en (229 khóa) | 🟡 khác tập ngôn ngữ (có vi, thiếu zh-Hans) |
+| Widget (XXTWidgetExtension) | MocWidget (WidgetKit small+medium) | ✅ đã có (cần App Group chủ dự án) |
+| Đa ngôn ngữ (Base/en/zh-Hans) | vi/en/zh-Hans (294 khóa) | ✅ đủ 3 ngôn ngữ |
 | Nhật ký thực thi | tab "Nhật ký" + Automation log | ✅ có |
 | Điều khiển XXTouch từ xa | tab "Điều khiển" | ✅ (Moc thêm; gốc có qua HTTP) |
 | License/kích hoạt (ReportCrashLicenseGuard) | license server riêng + chạy không cần key | 🟡 cơ chế độc lập |
@@ -82,7 +82,7 @@
 2. `touch.*` bơm HID — source đủ, **chưa test ra chạm thật** (chờ quyền + thiết bị).
 3. `key.*` bơm HID — như trên; đã thêm screen.get_color/width/height; chưa có `key.send_text/key.to` (gõ chuỗi — cần map HID usage).
 4. `screen.ocr` — chạy qua Vision, **chưa test trên ảnh thiết bị thật**.
-5. Widget / zh-Hans / web control — chưa có (nằm trong MISSING).
+5. Widget / zh-Hans / Web Control — ✅ ĐÃ CÓ (app-level, parse-only Linux, chờ kiểm thử thiết bị). Scheduler ✅.
 
 ## F. Chờ quyền Apple (tách riêng)
 touch.* , key.* , chụp toàn màn hình — chi tiết `PERMISSIONS.md` + `apple-dossier.md`.
