@@ -16,7 +16,7 @@ targets:
     info:
       path: Generated/Info.plist
       properties:
-        CFBundleDisplayName: "Mộc"
+        CFBundleDisplayName: "XtouchPR"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         MocServerURL: "$(MOC_SERVER_URL)"
         NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
@@ -29,7 +29,7 @@ targets:
           UIApplicationSupportsMultipleScenes: false
     settings:
       MARKETING_VERSION: "0.3"
-      PRODUCT_BUNDLE_IDENTIFIER: vn.example.Moc
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
       HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"

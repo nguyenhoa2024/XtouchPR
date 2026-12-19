@@ -4,6 +4,17 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — 2026-12-19
 
+### Đổi tên / phát hành
+- **Danh tính app**: tên hiển thị **XtouchPR**, bundle **com.xtouchpr.XXTExplorer**, file phát hành **XtouchPR.tipa** (tên target Xcode nội bộ giữ `Moc`).
+- **Chính sách phát hành**: KHÔNG tự động xuất TIPA khi push. `build-tipa.yml` chuyển sang chỉ `workflow_dispatch` (chờ ChatGPT áp — token workflow). `verify-moc.yml` vẫn chạy test theo push. Xem `docs/BUILD-RELEASE.md`.
+
+### Sửa P0 (crash khi mở trên iPhone)
+- Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
+- `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
+
+### Thêm
+- **utils.md5** (RFC 1321, C thuần) — checksum hex 32 ký tự; test theo vector chuẩn. Engine → **43 API**.
+
 ### Thêm (nhóm file + string — test trên Linux, không cần quyền Apple)
 - **file** (C thuần POSIX): `read`, `write`, `append`, `exists`, `is_dir`, `size`, `remove`, `mkdir` (đệ quy), `list`. Nhị phân OK; trả `nil,err` khi lỗi; giới hạn đọc 128 MiB. Trên iOS bị sandbox giới hạn trong container app (không vượt sandbox). Test `tests/fileapi.c`.
 - **string** (mở rộng PRELUDE, giữ nguyên thư viện gốc): `trim/ltrim/rtrim`, `starts_with/ends_with/contains` (so chuỗi con, không regex), `split`. Engine: 33 → **42 API** + 7 tiện ích string.

@@ -11,7 +11,7 @@ Mộc là ứng dụng tự động hóa thao tác **trên chính thiết bị c
 Người dùng viết script Lua; engine mô phỏng chạm/phím và đọc màn hình để lặp lại thao tác. Không nhắm tới
 thiết bị của người khác, không thu thập dữ liệu bên thứ ba, không vượt bảo mật của ứng dụng khác.
 
-- Bundle: `vn.example.Moc` · iOS tối thiểu 16.0 · ngôn ngữ vi/en.
+- Bundle: `com.xtouchpr.XXTExplorer` · Tên hiển thị: `XtouchPR` · iOS tối thiểu 16.0 · ngôn ngữ vi/en.
 - Engine: `iOS/AutoBridge.c` (Lua 5.4), `iOS/HID.c` (IOKit), `iOS/Automation.swift` (host).
 
 ## 2. Entitlement yêu cầu & lý do
