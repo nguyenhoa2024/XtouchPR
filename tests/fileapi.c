@@ -23,7 +23,7 @@ int main(int argc, char **argv){
     if(argc>1){ snprintf(base,sizeof base,"%s/fileapi_data",argv[1]); }
     else { char t[]="/tmp/moc-fileapi.XXXXXX"; if(!mkdtemp(t)){ perror("mkdtemp"); return 2; } snprintf(base,sizeof base,"%s",t); }
 
-    char script[6000];
+    char script[8000];
     snprintf(script,sizeof script,
         "local d=[[%s]]\n"
         "assert(file.mkdir(d..'/sub/deep'))\n"           /* mkdir đệ quy */
@@ -53,6 +53,15 @@ int main(int argc, char **argv){
         "assert(not file.exists(d..'/c2.txt') and file.read(d..'/c3.txt')=='data')\n"
         "local cv,ce=file.copy(d..'/khong-co', d..'/x.txt')\n"  /* nguồn thiếu -> nil,err */
         "assert(cv==nil and type(ce)=='string')\n"
+        "assert(not file.exists(d..'/x.txt'))\n"               /* copy lỗi KHÔNG tạo dst rỗng */
+        /* copy(path,path) phải an toàn, không cắt cụt nguồn */
+        "assert(file.write(d..'/same.txt','keepme'))\n"
+        "assert(file.copy(d..'/same.txt', d..'/same.txt'))\n"
+        "assert(file.read(d..'/same.txt')=='keepme')\n"
+        /* copy lỗi KHÔNG hủy dst đã tồn tại */
+        "assert(file.write(d..'/old.txt','OLD'))\n"
+        "local ov=file.copy(d..'/khong-co', d..'/old.txt')\n"
+        "assert(ov==nil and file.read(d..'/old.txt')=='OLD')\n"
         /* read_lines: bỏ \\r cuối dòng, không cần newline cuối */
         "assert(file.write(d..'/lines.txt','l1\\nl2\\r\\nl3'))\n"
         "local ln=file.read_lines(d..'/lines.txt')\n"
