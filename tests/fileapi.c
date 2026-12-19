@@ -26,7 +26,7 @@ int main(int argc, char **argv){
     if(argc>1){ snprintf(base,sizeof base,"%s/fileapi_data",argv[1]); }
     else { char t[]="/tmp/moc-fileapi.XXXXXX"; if(!mkdtemp(t)){ perror("mkdtemp"); return 2; } snprintf(base,sizeof base,"%s",t); }
 
-    char script[16000];
+    char script[20000];
     snprintf(script,sizeof script,
         "local d=[[%s]]\n"
         "assert(file.mkdir(d..'/sub/deep'))\n"           /* mkdir đệ quy */
@@ -255,6 +255,15 @@ int main(int argc, char **argv){
         "assert(pc.app=='XtouchPR' and pc.ver==138 and math.type(pc.ver)=='integer' and pc.on==true)\n"
         "assert(#pc.tags==2 and pc.tags[1]=='a' and pc.tags[2]=='b')\n"
         "local pr,pre=plist.read(d..'/khong-co-xxx.plist') assert(pr==nil and type(pre)=='string')\n"
+        /* lfs (LuaFileSystem adaptation) */
+        "assert(lfs.mkdir(d..'/lfsdir'))\n"
+        "assert(lfs.attributes(d..'/lfsdir','mode')=='directory','lfs dir mode')\n"
+        "assert(file.write(d..'/lfsdir/f.txt','hi'))\n"
+        "local at=lfs.attributes(d..'/lfsdir/f.txt')\n"
+        "assert(at.mode=='file' and at.size==2,'lfs file attr')\n"
+        "local found=false for name in lfs.dir(d..'/lfsdir') do if name=='f.txt' then found=true end end\n"
+        "assert(found,'lfs.dir liệt kê f.txt')\n"
+        "assert(type(lfs.currentdir())=='string','lfs.currentdir')\n"
         "sys.log('FILE OK')\n",
         base);
 

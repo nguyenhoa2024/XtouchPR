@@ -383,6 +383,16 @@ int main(void){
         "assert(pe1==nil and type(pe2)=='string')\n"
         /* khoá dict không phải chuỗi -> encode nil,err */
         "assert(select(1, plist.encode({[true]='x'}))==nil)\n"
+        /* crypto.digest (bằng chứng call-site: digest(algo,data,raw)) */
+        "assert(crypto.digest('md5','')=='d41d8cd98f00b204e9800998ecf8427e','md5')\n"
+        "assert(crypto.digest('sha1','abc')=='a9993e364706816aba3e25717850c26c9cd0d89d','sha1')\n"
+        "assert(crypto.digest('sha256','abc')=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad','sha256')\n"
+        "assert(#crypto.digest('md5','',true)==16,'digest raw 16 byte')\n"
+        "assert(select(1,pcall(crypto.digest,'rot13','x'))==false,'algo lạ phải error')\n"
+        /* base64.* ánh xạ utils */
+        "assert(base64.encode('Man')=='TWFu' and base64.decode('TWFu')=='Man','base64')\n"
+        /* sys.zeversion non-nil (adaptation) */
+        "assert(type(sys.zeversion())=='string','zeversion')\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
