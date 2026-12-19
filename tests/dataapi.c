@@ -93,6 +93,11 @@ int main(void){
         "assert(json.encode({1,2},2)=='[\\n  1,\\n  2\\n]')\n"
         "assert(json.encode({a=1},2)=='{\\n  \\\"a\\\": 1\\n}')\n"
         "assert(json.encode({},true)=='[]')\n"
+        /* json.null sentinel: encode ra null (decode vẫn null→nil) */
+        "assert(type(json.null)=='table' and json.null~=({}))\n"
+        "assert(json.encode(json.null)=='null')\n"
+        "assert(json.encode({a=json.null})=='{\\\"a\\\":null}')\n"
+        "assert(json.encode({json.null,1})=='[null,1]')\n"
         "local jp=json.encode({a=1,b={2,3}}, true) assert(jp:find('\\n') and not json.encode({a=1},false):find('\\n'))\n"
         "local jd=json.decode(jp) assert(jd.a==1 and #jd.b==2 and jd.b[2]==3)\n"
         /* json decode + unicode escape -> UTF-8 */

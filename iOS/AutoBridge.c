@@ -468,9 +468,16 @@ static void json_indent(CBuf *b, int pretty, int depth){
     int spaces = depth*pretty;
     for(int i=0;i<spaces;i++) cbuf_putc(b,' ');
 }
+#define JSON_NULL_KEY "moc.json.null"
 static int json_enc(lua_State *L, int idx, CBuf *b, int depth, int pretty){
     if(depth > MOC_JSON_MAXDEPTH) return 0;
     idx = lua_absindex(L,idx);
+    if(lua_type(L,idx)==LUA_TTABLE){   /* sentinel json.null → "null" */
+        lua_getfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
+        int is_null = lua_rawequal(L, idx, -1);
+        lua_pop(L,1);
+        if(is_null){ cbuf_puts(b,"null"); return 1; }
+    }
     switch(lua_type(L,idx)){
         case LUA_TNIL: cbuf_puts(b,"null"); return 1;
         case LUA_TBOOLEAN: cbuf_puts(b, lua_toboolean(L,idx)?"true":"false"); return 1;
@@ -2031,6 +2038,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
+    /* json.null: sentinel (bảng rỗng duy nhất) — encode ra "null"; lưu registry để json_enc so sánh.
+       decode GIỮ null→nil (không đổi hành vi cũ); json.null chỉ dùng phía ENCODE. */
+    lua_newtable(L);                                    /* sentinel */
+    lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"null");
+    lua_pop(L,2);                                       /* json table + sentinel */
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns);
 
