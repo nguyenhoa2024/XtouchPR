@@ -751,6 +751,7 @@ static int l_file_write (lua_State *L){ return file_put(L,"wb"); }
 static int l_file_append(lua_State *L){ return file_put(L,"ab"); }
 static int l_file_exists(lua_State *L){ struct stat st; lua_pushboolean(L, stat(luaL_checkstring(L,1),&st)==0); return 1; }
 static int l_file_is_dir(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, stat(p,&st)==0 && S_ISDIR(st.st_mode)); return 1; }
+static int l_file_is_link(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, lstat(p,&st)==0 && S_ISLNK(st.st_mode)); return 1; }
 static int l_file_size (lua_State *L){ struct stat st; if(stat(luaL_checkstring(L,1),&st)!=0){ lua_pushnil(L); return 1; } lua_pushinteger(L,(lua_Integer)st.st_size); return 1; }
 static int l_file_remove(lua_State *L){ const char *p=luaL_checkstring(L,1);
     if(remove(p)==0){ lua_pushboolean(L,1); return 1; } lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
@@ -1433,18 +1434,33 @@ static const char *PRELUDE =
  "    local line=s:sub(i,stop) if line:sub(-1)=='\\r' then line=line:sub(1,-2) end\n"
  "    out[#out+1]=line if not a then break end i=a+1 end\n"
  "  return out end\n"
- /* file line-ops (parity XXTouch) — dựng trên file.read/write + string.lines (đã test); trả nil,err khi lỗi */
- "function file.get_lines(path) local s=file.read(path) if not s then return nil end return string.lines(s) end\n"
- "function file.line_count(path) local t=file.get_lines(path) if not t then return nil end return #t end\n"
- "function file.get_line(path,n) local t=file.get_lines(path) if not t then return nil end return t[n] end\n"
- "local function _moc_write_lines(path,t) if #t==0 then return file.write(path,'') end return file.write(path, table.concat(t,'\\n')..'\\n') end\n"
- "function file.set_line(path,n,text) local t=file.get_lines(path) if not t then return nil,'không đọc được tệp' end if type(n)~='number' or n<1 or n>#t then return nil,'dòng ngoài phạm vi' end t[n]=tostring(text) return _moc_write_lines(path,t) end\n"
- "function file.insert_line(path,n,text) local t=file.get_lines(path) or {} if text==nil then text=n n=#t+1 end if type(n)~='number' or n<1 or n>#t+1 then return nil,'dòng ngoài phạm vi' end table.insert(t,n,tostring(text)) return _moc_write_lines(path,t) end\n"
- "function file.remove_line(path,n) local t=file.get_lines(path) if not t then return nil,'không đọc được tệp' end if type(n)~='number' or n<1 or n>#t then return nil,'dòng ngoài phạm vi' end table.remove(t,n) return _moc_write_lines(path,t) end\n"
+ /* file line-ops (parity XXTouch) — dựng trên file.read/write + string.lines (đã test).
+    GIỮ kiểu xuống dòng gốc (CRLF/LF) và trạng thái newline cuối; chỉ nhận chỉ số nguyên; trả nil,err khi lỗi. */
+ "local function _moc_lines_meta(path)\n"                   /* -> lines, nl, term  hoặc nil */
+ "  local s=file.read(path) if not s then return nil end\n"
+ "  local nl = s:find('\\r\\n',1,true) and '\\r\\n' or '\\n'\n"
+ "  local term = (#s>0 and s:sub(-1)=='\\n')\n"
+ "  return string.lines(s), nl, term end\n"
+ "local function _moc_write_lines(path,t,nl,term)\n"
+ "  nl=nl or '\\n'\n"
+ "  if #t==0 then return file.write(path,'') end\n"
+ "  local body=table.concat(t,nl) if term then body=body..nl end\n"
+ "  return file.write(path,body) end\n"
+ "local function _moc_isidx(n,hi) return type(n)=='number' and n%1==0 and n>=1 and n<=hi end\n"
+ "function file.get_lines(path) local t=_moc_lines_meta(path) return t end\n"
+ "function file.line_count(path) local t=_moc_lines_meta(path) if not t then return nil end return #t end\n"
+ "function file.get_line(path,n) local t=_moc_lines_meta(path) if not t then return nil end return t[n] end\n"
+ "function file.set_line(path,n,text) local t,nl,term=_moc_lines_meta(path) if not t then return nil,'không đọc được tệp' end if not _moc_isidx(n,#t) then return nil,'chỉ số dòng không hợp lệ' end t[n]=tostring(text) return _moc_write_lines(path,t,nl,term) end\n"
+ "function file.insert_line(path,n,text) local t,nl,term=_moc_lines_meta(path)\n"
+ "  if not t then if file.exists(path) then return nil,'không đọc được tệp' end t,nl,term={},'\\n',true end\n"  /* chỉ coi là rỗng khi tệp THỰC SỰ chưa tồn tại */
+ "  if text==nil then text=n n=#t+1 end\n"
+ "  if not _moc_isidx(n,#t+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  table.insert(t,n,tostring(text)) return _moc_write_lines(path,t,nl,term) end\n"
+ "function file.remove_line(path,n) local t,nl,term=_moc_lines_meta(path) if not t then return nil,'không đọc được tệp' end if not _moc_isidx(n,#t) then return nil,'chỉ số dòng không hợp lệ' end table.remove(t,n) return _moc_write_lines(path,t,nl,term) end\n"
  "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
  "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"
- "    if file.is_dir(full) then local sub=file.find(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"
+ "    if file.is_dir(full) and not file.is_link(full) then local sub=file.find(full,pat,_d+1) for _,v in ipairs(sub) do out[#out+1]=v end end end\n"  /* bỏ qua symlink dir -> không lặp vô hạn */
  "  return out end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
@@ -1490,7 +1506,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},
         {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
-        {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
+        {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},{"remove",l_file_remove},
         {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
     static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},

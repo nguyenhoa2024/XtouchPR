@@ -119,6 +119,20 @@ int main(int argc, char **argv){
         "assert(sv==nil and type(se)=='string')\n"
         "local rv,re=file.remove_line(d..'/khong-co',1)\n"          /* tệp thiếu -> nil,err */
         "assert(rv==nil and type(re)=='string')\n"
+        /* GIỮ CRLF khi sửa 1 dòng (không viết lại toàn bộ kiểu xuống dòng) */
+        "assert(file.write(d..'/crlf.txt','a\\r\\nb\\r\\nc\\r\\n'))\n"
+        "assert(file.set_line(d..'/crlf.txt',2,'B'))\n"
+        "assert(file.read(d..'/crlf.txt')=='a\\r\\nB\\r\\nc\\r\\n')\n"
+        /* GIỮ trạng thái không-có-newline-cuối */
+        "assert(file.write(d..'/noeol.txt','x\\ny'))\n"
+        "assert(file.set_line(d..'/noeol.txt',1,'X'))\n"
+        "assert(file.read(d..'/noeol.txt')=='X\\ny')\n"
+        /* chỉ số KHÔNG nguyên -> nil,err (không ghi bừa) */
+        "local iv,ie=file.set_line(d..'/noeol.txt',1.5,'z')\n"
+        "assert(iv==nil and type(ie)=='string' and file.read(d..'/noeol.txt')=='X\\ny')\n"
+        /* insert vào tệp CHƯA tồn tại -> tạo mới (an toàn, không phá gì) */
+        "assert(file.insert_line(d..'/new.txt','first'))\n"
+        "assert(file.read(d..'/new.txt')=='first\\n')\n"
         /* find đệ quy theo chuỗi con tên */
         "assert(file.write(d..'/sub/deep/found.log','x'))\n"
         "local fnd=file.find(d,'found')\n"
