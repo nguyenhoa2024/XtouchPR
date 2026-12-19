@@ -29,6 +29,7 @@ targets:
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
       HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"
+      CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 schemes:
   Moc:
     build:

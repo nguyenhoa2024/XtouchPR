@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Quyền cho Native Automation Engine của Moc.
+  CHỈ có hiệu lực khi được nhúng (ldid) và cài qua TrollStore (cho phép entitlement tùy ý),
+  hoặc khi chủ dự án được Apple cấp các quyền tương ứng. Chi tiết: .ai/mktouch/PERMISSIONS.md.
+  Đây là KHAI BÁO quyền, KHÔNG phải vô hiệu hóa bảo mật hệ thống.
+-->
+<plist version="1.0">
+<dict>
+    <!-- Chạy như ứng dụng nền tảng (cần cho nhiều API HID/IOKit) -->
+    <key>platform-application</key>
+    <true/>
+
+    <!-- Bơm sự kiện HID (chạm/phím) qua IOHIDEventSystemClientDispatchEvent -->
+    <key>com.apple.private.hid.client.event-dispatch</key>
+    <true/>
+    <key>com.apple.private.hid.client.service-protected</key>
+    <true/>
+
+    <!-- Thoát sandbox container để truy cập dịch vụ hệ thống (chụp màn hình toàn cục) -->
+    <key>com.apple.private.security.no-sandbox</key>
+    <true/>
+
+    <!-- Truy cập framebuffer/chụp toàn màn hình (app khác). Cần kiểm chứng theo bản iOS. -->
+    <key>com.apple.QuartzCore.secure-mode</key>
+    <false/>
+</dict>
+</plist>
