@@ -1,8 +1,9 @@
 # DEVICE-TEST-MATRIX — trạng thái kiểm thử iPhone thật
 
-> GitHub Actions ĐÃ chạy, `.tipa` build SUCCESS (run 50437815910). **NHƯNG** bản `.tipa` đó build từ workflow
-> trên origin **CHƯA có bước ldid** ⇒ **chưa nhúng entitlements** ⇒ HID/capture chưa thể hoạt động khi cài.
-> Vì vậy **mọi dòng vẫn = CHƯA TEST THIẾT BỊ (0)**. Phải cập nhật workflow (cần token scope `workflow`) + build lại.
+> Workflow `build-tipa.yml` ĐÃ có bước `ldid -S`/`ldid -e` + kiểm khớp entitlements (nhúng đúng khi build).
+> Tập entitlements và việc xin Apple **do chủ dự án quản lý** (Claude không sửa `Entitlements.plist`).
+> Chưa có bản `.tipa` nào được CÀI + TEST trên iPhone thật ⇒ **mọi dòng vẫn = CHƯA TEST THIẾT BỊ (0)**.
+> Chỉ đóng gói `XtouchPR.tipa` khi chủ dự án xác nhận "DUYỆT BUILD TIPA".
 > Script tự kiểm: `tests/device/selftest.lua`; ổn định: `tests/device/stability.lua`.
 
 | Chức năng | Logic (Ubuntu) | Cần quyền | Test iPhone | Cách xác minh trên máy |
@@ -15,7 +16,10 @@
 | screen.wait_color/tap_color | ✅ | nguồn ảnh+HID | ❌ | chờ+chạm theo màu |
 | sys.msleep/log/toast/tick/time/clock/rnd | ✅ | không | ❌ | selftest kiểm tick/msleep/rnd biên |
 | json.encode/decode | ✅ (PASS Ubuntu) | không | ❌ | roundtrip trong selftest |
-| utils.base64_encode/decode | ✅ (PASS Ubuntu) | không | ❌ | vector RFC + roundtrip nhị phân |
+| utils.base64/hex/url/md5/sha1/sha256/crc32 | ✅ (PASS Ubuntu, vector chuẩn) | không | ❌ | roundtrip + vector trong selftest |
+| file.read/write/append/exists/size/remove/mkdir/list/copy/move/read_lines | ✅ (PASS Ubuntu) | không (sandbox container) | ❌ | thao tác tệp trong container app |
+| string.trim/split/replace/pad_left/pad_right/lines | ✅ (PASS Ubuntu, UTF-8) | không | ❌ | selftest |
+| clipboard.get/set/has_text/clear | ✅ marshaling (PASS Ubuntu stub) | không (UIPasteboard công khai) | ❌ | set→get round-trip thật; iOS 14+ đọc có thể hiện thông báo |
 | Điều khiển XXTouch (LAN) | ✅ normalize | local network (công khai) | ❌ | kết nối máy chạy XXTouch thật |
 | Quản lý file / Script / UI / License | — | không/ sandbox | ❌ | thao tác tay trong app |
 | Ổn định 1h/6h/24h | — | — | ❌ | stability.lua (DURATION_MIN=60/360/1440), theo dõi RAM/heartbeat |

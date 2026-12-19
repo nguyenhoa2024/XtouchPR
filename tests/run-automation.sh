@@ -10,7 +10,7 @@ trap 'rm -rf "$dir"' EXIT
 LUA=(Lua/*.c)
 
 # 1) Engine + thuật toán ảnh (stub cấp khung ảnh tổng hợp).
-cc -std=c11 -O1 -I Lua -I iOS tests/auto.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/auto"
+cc -std=c11 -O1 -I Lua -I iOS tests/auto.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/auto"
 "$dir/auto" | tail -1 | grep -q "AUTO OK"
 echo "PASS: engine tap/swipe/key/screen/sys + find_color/is_colors/find_image/ocr/wait_color/tap_color"
 
@@ -29,7 +29,7 @@ int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(voi
 int moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
 int main(void){char o[256];int rc=moc_auto_run("while true do end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
 C
-cc -std=c11 -O1 -I Lua -I iOS "$dir/stop.c" iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/stop"
+cc -std=c11 -O1 -I Lua -I iOS "$dir/stop.c" iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/stop"
 timeout 15 "$dir/stop" >/dev/null
 echo "PASS: stop flag ngắt vòng lặp vô hạn"
 
@@ -48,17 +48,17 @@ int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(voi
 int moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
 int main(void){char o[256];int rc=moc_auto_run("local s='x' while true do s=s..s end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
 C
-cc -std=c11 -O1 -I Lua -I iOS "$dir/mem.c" iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/mem"
+cc -std=c11 -O1 -I Lua -I iOS "$dir/mem.c" iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/mem"
 timeout 20 "$dir/mem" >/dev/null
 echo "PASS: trần RAM từ chối phình bộ nhớ, không crash"
 
 # 3b) Namespace dữ liệu thuần: json (encode/decode, unicode, lỗi, lồng sâu), base64, sys.rnd/time/clock.
-cc -std=c11 -O1 -I Lua -I iOS tests/dataapi.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/dataapi"
+cc -std=c11 -O1 -I Lua -I iOS tests/dataapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/dataapi"
 "$dir/dataapi" | tail -1 | grep -q "DATAAPI OK"
 echo "PASS: json encode/decode + base64 + sys.rnd/time/clock"
 
 # 3c) Namespace file (POSIX stdio) + string helpers (PRELUDE), trong thư mục tạm của harness.
-cc -std=c11 -O1 -I Lua -I iOS tests/fileapi.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/fileapi"
+cc -std=c11 -O1 -I Lua -I iOS tests/fileapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/fileapi"
 "$dir/fileapi" "$dir" | tail -1 | grep -q "FILEAPI OK"
 echo "PASS: file read/write/append/exists/size/list/mkdir/remove + string trim/split/..."
 

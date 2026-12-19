@@ -85,6 +85,15 @@ int main(void){
         /* sys.time / clock */
         "assert(sys.time()>1700000000)\n"
         "assert(type(sys.clock())=='number')\n"
+        /* clipboard round-trip (marshaling C<->Lua; stub in-memory) */
+        "assert(clipboard.has_text()==false)\n"
+        "assert(clipboard.get()==nil)\n"
+        "assert(clipboard.set('xin chao 123')==true)\n"
+        "assert(clipboard.has_text()==true)\n"
+        "assert(clipboard.get()=='xin chao 123')\n"
+        "assert(clipboard.set('')==true and clipboard.has_text()==true and clipboard.get()=='')\n"
+        "assert(clipboard.clear()==true)\n"
+        "assert(clipboard.has_text()==false and clipboard.get()==nil)\n"
         "sys.log('DATA OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);

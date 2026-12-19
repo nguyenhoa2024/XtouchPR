@@ -35,6 +35,11 @@ extern int  moc_host_screen_size(double *w, double *h);                 // 0 n�
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
 extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
 extern int  moc_host_decode(const char *path, int *w, int *h, unsigned char **rgba);
+// Clipboard (UIPasteboard trên iOS). get: host malloc chuỗi UTF-8 NUL-terminated (engine tự free), trả 0 nếu có.
+extern int  moc_host_clip_get(char **out);
+extern int  moc_host_clip_set(const char *s);
+extern int  moc_host_clip_has(void);
+extern int  moc_host_clip_clear(void);
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -785,6 +790,19 @@ static int l_file_read_lines(lua_State *L){
     return 1;  /* trả bảng (đỉnh stack, trên userdata) */
 }
 
+/* ---------- clipboard (UIPasteboard host hook; text UTF-8, không giữ byte \0 giữa chuỗi) ---------- */
+static int l_clip_get(lua_State *L){
+    char *s=NULL;
+    if(moc_host_clip_get(&s) || !s){ if(s) free(s); lua_pushnil(L); return 1; }
+    lua_pushstring(L,s); free(s); return 1;
+}
+static int l_clip_set(lua_State *L){
+    const char *s=luaL_checkstring(L,1);   /* checkstring: NUL kết thúc -> text thuần */
+    lua_pushboolean(L, moc_host_clip_set(s)==0); return 1;
+}
+static int l_clip_has(lua_State *L){ lua_pushboolean(L, moc_host_clip_has()!=0); return 1; }
+static int l_clip_clear(lua_State *L){ lua_pushboolean(L, moc_host_clip_clear()==0); return 1; }
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -871,8 +889,10 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
         {"mkdir",l_file_mkdir},{"list",l_file_list},{"copy",l_file_copy},{"move",l_file_move},
         {"read_lines",l_file_read_lines},{NULL,NULL}};
+    static const luaL_Reg clipfns[]={{"get",l_clip_get},{"set",l_clip_set},
+        {"has_text",l_clip_has},{"clear",l_clip_clear},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
-    reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns);
+    reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

@@ -12,6 +12,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (clipboard — host hook UIPasteboard, KHÔNG cần entitlement)
+- **clipboard.get / set / has_text / clear** — mã Swift thật (`iOS/Clipboard.swift`, UIPasteboard, truy cập main thread). Engine **49 → 53 API**. Test **marshaling C↔Lua** round-trip trên Linux bằng stub in-memory (`tests/hoststub.c`) — PASS. **Hành vi thực tế trên thiết bị CHƯA test** (chờ iPhone); iOS 14+ đọc pasteboard có thể hiện thông báo hệ thống.
+- Hạ tầng test: `tests/hoststub.c` (stub host hook dùng chung) link vào mọi test; thêm hook mới chỉ sửa một nơi.
+
 ### Thêm (string — Lua thuần PRELUDE, test trên Linux, không cần quyền)
 - **string.replace** (plain, mọi lần, không chồng lấn), **string.pad_left/pad_right** (đệm bề rộng), **string.lines** (tách dòng khớp file.read_lines). Tiện ích string 7 → 11.
 

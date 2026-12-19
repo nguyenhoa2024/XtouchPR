@@ -73,6 +73,14 @@
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
 
+## clipboard (host hook UIPasteboard — triển khai thật, test MARSHALING trên Linux; hành vi thiết bị chờ iPhone)
+> Không cần entitlement (pasteboard chung là API công khai). iOS 14+ việc ĐỌC có thể hiện thông báo "đã dán từ…".
+> Text UTF-8 (`clipboard.set` dùng chuỗi NUL-kết-thúc → không giữ byte `\0` giữa chuỗi).
+| clipboard.get() | — | chuỗi text hiện tại **hoặc** `nil` nếu không có | — | ≈ pasteboard (tên gốc chưa đối chiếu) |
+| clipboard.set(s) | chuỗi | `true`/`false` | — | ≈ pasteboard |
+| clipboard.has_text() | — | bool | — | ≈ pasteboard |
+| clipboard.clear() | — | `true` | — | ≈ pasteboard |
+
 ## string (mở rộng — PRELUDE Lua, giữ nguyên thư viện string gốc)
 | string.trim/ltrim/rtrim(s) | chuỗi | chuỗi đã cắt khoảng trắng | — | MOC-tiện ích |
 | string.starts_with/ends_with/contains(s,p) | chuỗi, mẫu | bool (so khớp chuỗi con, không regex) | — | MOC-tiện ích |
