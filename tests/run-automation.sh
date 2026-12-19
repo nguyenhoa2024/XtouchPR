@@ -88,6 +88,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/apicover.c iOS/AutoBridge.c tests/hoststub.c
 "$dir/apicover" | tail -1 | grep -q "APICOVER OK"
 echo "PASS: coverage thread/timer/clipboard/pasteboard/dialog/plist/device"
 
+# 3h) cv mở rộng C THUẦN (V5): resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp/hough/match_template_map + crypto.hmac/random.
+cc -std=c11 -O1 -I Lua -I iOS tests/imgops.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/imgops"
+"$dir/imgops" | tail -1 | grep -q "IMGOPS OK"
+echo "PASS: cv mở rộng (resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map) + crypto.hmac/random"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
