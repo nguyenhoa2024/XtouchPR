@@ -15,7 +15,7 @@ EV? for corruption beyond these checks and runtime compatibility. The embedded v
 
 ## XtouchPR
 
-I&U for Apple Vision. iOS/AutoBridge.c routes screen.ocr and its screen.ocr_text alias through ensure_frame to moc_host_ocr in iOS/Automation.swift. Full frame, accurate mode, requested vi and en, first candidate per observation joined with newlines, UTF-8 bounded to 16383 bytes plus terminator. No language selector, Chinese request, region argument or confidence output here. W for privileged full-screen acquisition. Recognition on available pixels is separate.
+I&U for Apple Vision. iOS/AutoBridge.c routes screen.ocr and its screen.ocr_text alias through ensure_frame to moc_host_ocr in iOS/Automation.swift. Full frame, accurate mode, all reported languages with vi then en preferred (Vision defaults on discovery failure or empty list), first candidate per observation joined with newlines, UTF-8 bounded to 16383 bytes plus terminator. No explicit Lua language selector, guaranteed Chinese support, region argument or confidence output here. W for privileged full-screen acquisition. Recognition on available pixels is separate.
 
 Keep Vision. The six inputs alone total 6,479,143 bytes (~6.48 MB or 6.18 MiB) before engines. Tesseract would offer explicit language packs, Paddle a configurable Chinese pipeline. Neither is needed for the current public OCR interface. YOLO, Paddle ONNX and ddddocr captcha workflows are outside scope. No model copies or duplicate packs.
 
