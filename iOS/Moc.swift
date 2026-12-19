@@ -70,6 +70,7 @@ struct LicenseView: View {
     @State private var awaitingNetwork = false
     @State private var active = false
     @State private var expiry = Date.distantPast
+    @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @Environment(\.scenePhase) private var phase
 
     @StateObject private var journal = Journal()
@@ -166,8 +167,10 @@ struct LicenseView: View {
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
         // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
         .onChange(of: active) { _ in reconcileScheduler() }
-        .onChange(of: busy) { _ in reconcileScheduler() }
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
+        // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
+        // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
+        .onChange(of: checkTick) { _ in reconcileScheduler() }
     }
 
     private var settings: some View {
@@ -224,6 +227,7 @@ struct LicenseView: View {
             awaitingNetwork = active && preserve
             if !active { expiry = .distantPast }
             busy = false
+            checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
         do {
             var credentials = try Credentials.load()
