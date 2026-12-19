@@ -131,6 +131,9 @@ int main(void){
         "assert(device.flash(true)==true and device.flash(false)==true)\n"
         "assert(device.vibrate()==true and device.reset_idle(true)==true)\n"
         "local vn,ve=device.vibrate(-1) assert(vn==nil and type(ve)=='string')\n"
+        "assert(device.type()=='iPhone14,2' and device.play_sound(1)==true)\n"
+        "assert(screen.scale_factor()==3.0)\n"
+        "local slw,slh=screen.logical() assert(slw==390 and slh==844)\n"
         /* http (stub echo — kiểm marshaling method/body/headers/status) */
         "local gb,gs,gh=http.get('test://echo',{Accept='text/x'})\n"
         "assert(gs==200 and gb=='GET|')\n"
@@ -179,6 +182,8 @@ int main(void){
         "assert(app.name()=='XtouchPR' and app.version()=='1.0' and app.build()=='1')\n"
         "assert(app.bundle_path()=='/stub/XtouchPR.app' and app.data_path()=='/stub/Documents')\n"
         "assert(app.used_memory()==12345678.0 and app.is_front()==true)\n"
+        "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name()=='XtouchPR')\n"
+        "assert(sys.language()=='vi' and sys.version()=='1.0' and sys.xtversion()=='1.0' and sys.osversion()=='17.0')\n"
         "assert(app.can_open('https://x.com')==true)\n"
         "assert(app.can_open('weird://x')==false)\n"
         "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"

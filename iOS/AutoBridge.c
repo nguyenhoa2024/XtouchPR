@@ -158,6 +158,14 @@ static int l_screen_size(lua_State *L){
     double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.size: chưa sẵn sàng");
     lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
 }
+static int l_screen_scale_factor(lua_State *L){   /* hệ số điểm ảnh (= device.screen_scale) */
+    double v=0; if(moc_host_device_num("screen_scale",&v)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L,v); return 1;
+}
+static int l_screen_logical(lua_State *L){        /* kích thước logic (points) w,h */
+    double w=0,h=0; if(moc_host_device_num("logical_w",&w) || moc_host_device_num("logical_h",&h)){ lua_pushnil(L); return 1; }
+    lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
+}
 static int l_screen_snapshot(lua_State *L){
     free_frame();
     if(!ensure_frame()) return luaL_error(L,"screen.snapshot: chụp màn hình chưa khả dụng (cần quyền)");
@@ -1033,6 +1041,8 @@ static int l_device_set_brightness(lua_State *L){ double v=luaL_checknumber(L,1)
 static int l_device_flash(lua_State *L){ return dev_action(L,"flash", lua_toboolean(L,1)?1.0:0.0); }
 static int l_device_vibrate(lua_State *L){ return dev_action(L,"vibrate", luaL_optnumber(L,1,0)); }
 static int l_device_reset_idle(lua_State *L){ return dev_action(L,"reset_idle", lua_toboolean(L,1)?1.0:0.0); }
+static int l_device_type(lua_State *L){ return dev_str(L,"type"); }                             /* loại thiết bị (idiom/dòng) */
+static int l_device_play_sound(lua_State *L){ return dev_action(L,"play_sound", luaL_optnumber(L,1,0)); } /* phát âm hệ thống */
 static int l_device_screen_size(lua_State *L){
     double w=0,h=0;
     if(moc_host_device_screen(&w,&h)){ lua_pushnil(L); return 1; }   /* w,h từ 1 snapshot */
@@ -1289,6 +1299,12 @@ static int l_app_build(lua_State *L){ return app_str(L,"build"); }
 static int l_app_name(lua_State *L){ return app_str(L,"name"); }
 static int l_app_bundle_path(lua_State *L){ return app_str(L,"bundle_path"); }  /* self, công khai */
 static int l_app_data_path(lua_State *L){ return app_str(L,"data_path"); }      /* self Documents, công khai */
+static int l_app_bid(lua_State *L){ return app_str(L,"bundle_id"); }            /* alias bundle_id */
+static int l_app_localized_name(lua_State *L){ return app_str(L,"localized_name"); } /* tên hiển thị đã bản địa hoá */
+/* phiên bản/ngôn ngữ dùng chung ở sys.* (host trả qua app/device) */
+static int l_sys_language(lua_State *L){ return app_str(L,"language"); }        /* mã ngôn ngữ ưu tiên */
+static int l_sys_version_app(lua_State *L){ return app_str(L,"version"); }      /* phiên bản app (sys.version/xtversion) */
+static int l_sys_osversion(lua_State *L){ return dev_str(L,"system_version"); } /* phiên bản iOS */
 static int app_num(lua_State *L, const char *key){
     double v=0;
     if(moc_host_app_num(key,&v)){ lua_pushnil(L); return 1; }
@@ -1852,10 +1868,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
         {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
-        {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
+        {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},
+        {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
+        {"language",l_sys_language},{"version",l_sys_version_app},{"xtversion",l_sys_version_app},{"osversion",l_sys_osversion},
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
@@ -1878,7 +1896,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
         {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
-        {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},{NULL,NULL}};
+        {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},
+        {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
@@ -1886,7 +1905,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
         {"build",l_app_build},{"name",l_app_name},{"bundle_path",l_app_bundle_path},{"data_path",l_app_data_path},
         {"open_url",l_app_open_url},{"can_open",l_app_can_open},
-        {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},{NULL,NULL}};
+        {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},
+        {"bid",l_app_bid},{"localized_name",l_app_localized_name},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{"is",l_image_is},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},

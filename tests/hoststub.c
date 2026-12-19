@@ -40,6 +40,7 @@ int moc_host_device_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"idiom")) v="phone";
     else if(!strcmp(key,"orientation")) v="portrait";
     else if(!strcmp(key,"vendor_id")) v="00000000-0000-0000-0000-000000000001";
+    else if(!strcmp(key,"type")) v="iPhone14,2";
     if(!v) return 1;
     snprintf(out, cap, "%s", v);
     return 0;
@@ -49,6 +50,8 @@ int moc_host_device_num(const char *key, double *out){
     if(!strcmp(key,"battery_level")) *out = 0.75;
     else if(!strcmp(key,"screen_scale")) *out = 3.0;
     else if(!strcmp(key,"brightness")) *out = 0.5;
+    else if(!strcmp(key,"logical_w")) *out = 390.0;
+    else if(!strcmp(key,"logical_h")) *out = 844.0;
     else return 1;
     return 0;
 }
@@ -62,7 +65,7 @@ int moc_host_device_action(const char *key, double arg, char **err){
     if(!key){ if(err) *err=strdup("key rỗng"); return 1; }
     if(!strcmp(key,"vibrate") && arg<0){ if(err) *err=strdup("mô phỏng rung lỗi"); return 1; }
     if(!strcmp(key,"set_brightness") && (arg<0.0 || arg>1.0)){ if(err) *err=strdup("độ sáng ngoài [0,1]"); return 1; }
-    if(!strcmp(key,"set_brightness")||!strcmp(key,"flash")||!strcmp(key,"vibrate")||!strcmp(key,"reset_idle")) return 0;
+    if(!strcmp(key,"set_brightness")||!strcmp(key,"flash")||!strcmp(key,"vibrate")||!strcmp(key,"reset_idle")||!strcmp(key,"play_sound")) return 0;
     if(err) *err=strdup("hành động không hỗ trợ");
     return 1;
 }
@@ -133,6 +136,8 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"name")) v="XtouchPR";
     else if(!strcmp(key,"bundle_path")) v="/stub/XtouchPR.app";
     else if(!strcmp(key,"data_path")) v="/stub/Documents";
+    else if(!strcmp(key,"localized_name")) v="XtouchPR";
+    else if(!strcmp(key,"language")) v="vi";
     if(!v) return 1;
     snprintf(out, cap, "%s", v);
     return 0;
