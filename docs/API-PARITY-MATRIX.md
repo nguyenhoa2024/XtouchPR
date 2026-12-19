@@ -24,21 +24,21 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | touch | 13 | down,move,up,tap(+swipe,drag) | 0 | 0 | 13 | 0 | 0 | **TẤT CẢ chờ HID entitlement** (client/left/moved/on/prev/radius/show_pose/start/top đều phụ thuộc bơm/đọc HID → W, KHÔNG phải M khả thi) |
 | key | 8 | down,up,press | 0 | 0 | 8 | 0 | 0 | **TẤT CẢ chờ HID** (add/length/remove là bộ đệm macro chỉ có nghĩa khi phát qua HID; send_text/to cần map HID usage → W) |
 | screen | 24 | 13 | 4 | 4 | 2 | 14 | 0 | I&T: find_color/is_colors/find_image/get_color_rgb · I&U: size/get_color/height/ocr · W: snapshot/color (toàn m.hình) |
-| sys | 50 | 20 | 10 | 8 | 0 | 26 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname + local_ip + **clear_dir** · I&U: **language/version/xtversion/osversion/memory_info** · PP: serial_number/btmac/wifi_mac…; nhiều M còn lại là hệ thống/định danh chưa đủ bằng chứng |
-| json | 7 | 5 (+pretty) | 5 | 0 | 0 | 2 | 0 | **I&T: encode/decode(+pretty) + load/dump(tệp) + null(sentinel)**; còn ~2 biến thể gốc chưa đủ bằng chứng |
+| sys | 50 | 25 | 15 | 8 | 0 | 21 | 6 | I&T: rnd/time/clock + free_disk_space/getpid/getppid/realpath/utsname/local_ip/clear_dir + **stat/statvfs/lchown/lchmod/times (luaposix)** + mkdir_p/alert/input_box(→dialog) · I&U: language/version/xtversion/osversion/memory_info · PP: serial_number/btmac/wifi_mac…; nhiều M còn lại là hệ thống/định danh chưa đủ bằng chứng |
+| json | 7 | 7 (+pretty) | 7 | 0 | 0 | 0 | 0 | **I&T: encode/decode(+pretty) + load/dump + null + EMPTY_ARRAY/EMPTY_OBJECT/array_mt** (đủ tên gốc) |
 | utils | 10 | 12 (superset) | 8 | 0 | 0 | 2 | 0 | P: tên gốc chưa đối chiếu đủ; logic hash/encode đã test |
 | image | 14 | 7 + 7 method | 7 | 4 | 0 | 3 | 0 | I&T: new/compare/merge + methods (pixel/set_pixel/crop/copy/merge/width/height) · I&U: load_file/load_data/png + **new_text_image** (host CoreGraphics/ImageIO/UIKit) · còn: cv + vài biến thể |
 | http | 8 | get,post,request,download,put,delete,head | 0 | 7 | 0 | 1 | 0 | I&U; +put/delete/head (wrapper). http.lua KHÔNG làm (chạy mã tải về = rủi ro bảo mật) |
 | dialog | 11 | alert,input,confirm + ok/yesno/choose/number | 4 | 3 | 0 | 4 | 0 | I&U: alert/input/confirm (host) · **P/I&T: ok/yesno/choose/number (helper thuần Lua ghép từ 3 primitive, đã test)** · còn ~4 picker native (date/list…) cần host |
-| device | 39 | 21 | 0 | 21 | 0 | 2 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* + brightness/orientation/vendor_id + set_brightness/flash/vibrate/reset_idle + **type/logical_w/logical_h/play_sound/volume(đọc)** (C+host Swift công khai, chưa test thiết bị) · PP: toggle wifi/bt/… + định danh |
+| device | 39 | 22 | 1 | 21 | 0 | 1 | 15 | I&T: **ifaddrs** (getifaddrs C) · I&U: name/model/system_version/battery_*/idiom/screen_* + brightness/orientation/vendor_id + set_brightness/flash/vibrate/reset_idle + type/logical_w/logical_h/play_sound/volume(đọc)** (C+host Swift công khai, chưa test thiết bị) · PP: toggle wifi/bt/… + định danh |
 | app | 29 | 11 | 0 | 9 | 0 | 12 | 8 | I&U: bundle_id/version/build/name/bundle_path/data_path/open_url/can_open + used_memory/is_front + **localized_name** (C+host Swift) · PP: run/kill/mem_read/mem_write… |
-| file | 32 | 30 (+touch) | 30 | 0 | 0 | 2 | 0 | **I&T POSIX + line-ops + hash/path/metadata + copy/move/touch + exist/save/relative (đã test)**; còn ~2 biến thể |
-| clipboard/pasteboard | 11 | 10 | 0 | 10 | 0 | 1 | 0 | I&U (UIPasteboard): text get/set/has/clear + **url get/set/has + image get/set/has** (host Swift) |
+| file | 32 | 31 (+touch) | 31 | 0 | 0 | 1 | 0 | **I&T POSIX + line-ops + hash/path/metadata + copy/move/touch + exist/save/relative + reads/writes/appends + find(glob) (đã test)**; còn file.take (chưa đủ bằng chứng) |
+| clipboard/pasteboard | 11 | 11 | 0 | 11 | 0 | 0 | 0 | I&U: clipboard text/url/image + **pasteboard.read/write theo UTI** (UIPasteboard, host Swift) |
 | color | 2 | 10 (superset) | 2 | 0 | 0 | 0 | 0 | P: superset — +red/green/blue/gray/hex/from_hex (thuần, đã test) |
 | plist | 2 | 4 | 2 | 0 | 0 | 0 | 0 | **I&T (PARTIAL)**: encode/decode/read/write (XML subset + data/date đọc). Không encode data/date, không binary plist |
 | thread | 9 | 7 (+timer) | 0 | 0 | 0 | 9 | 0 | P: `thread.*` = wrapper `coroutine` (HỢP TÁC, không phải thread OS) + `timer` tick/sleep/elapsed — cung cấp năng lực, tên gốc chưa đối chiếu 1:1 nên vẫn kể M |
 | **string (mở rộng)** | *(ngoài 269)* | 13 | 13 | — | — | — | — | tiện ích Moc thêm (+join/count), đã test |
-| **TỔNG (trong 269)** | **≥269** | — | **~72** | **~65** | **~23** | **~77** | **30** | 72+65+23=**~160 có đối ứng (~59% sàn)** — xem ghi chú đợt 4/5 |
+| **TỔNG (trong 269)** | **≥269** | — | **~81** | **~63** | **~23** | **~68** | **29** | 81+63+23=**~167 có đối ứng (~62% sàn)** — xem ghi chú đợt 4/5/6 |
 
 > Cập nhật 2026-12-19 (đợt 2): file line-ops (+7 hàm gốc) đã triển khai & test & Codex hội tụ → I&T 34→41, MISSING 160→153, phủ ~29%→~32%.
 > Cập nhật 2026-12-19 (đợt 3 — song song Claude×Codex): +sys.local_ip (I&T) · +plist encode/decode/read/write (I&T PARTIAL) · +device brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle (I&U, C+host Swift) · +color red/green/blue/gray/hex/from_hex · +thread/timer · +string join/count. **I&T 54→57, I&U 39→46, MISSING 137→127, phủ ~38%→~42%**. Ứng dụng: AppIcon (D1), iOS15 (D3), HTTPS Web Control (D2), rà soát Scheduler/Widget (D5) — xong & merge. **Thiết bị test vẫn = 0.**
@@ -51,16 +51,22 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 > - **I&U (host Swift)**: `image.load_data`/`img:png` (ImageCodec.swift), `clipboard.get/set/has _url` + `_image` (Clipboard.swift, UIPasteboard/CoreGraphics), `device.volume` (AVAudioSession.outputVolume).
 > - **PHÂN LOẠI LẠI (trung thực, có lý do)**: toàn bộ `touch` (13) + `key` (8) chuyển M→**W** vì phụ thuộc HID entitlement (không phải M khả thi). `dialog` helper ghi nhận là P/I&T (ghép từ primitive, không phải picker native).
 > - **I&T ~68→~72, I&U ~56→~65, W 9→~23 (gồm touch/key), MISSING ~106→~77, phủ ~49%→~59% (sàn).** Review chéo 2 chiều đạt, merge sạch, swiftparse + regression xanh. **Thiết bị test vẫn = 0; chưa mục nào READY.**
+> Cập nhật 2026-12-19 (đợt 6 — NGHIÊN CỨU BẰNG CHỨNG + triển khai, xem `docs/API-EVIDENCE.md`):
+> - **Nguồn bằng chứng**: grep cách dùng API trong 141 tệp `.lua` app gốc + `strings` `libxxtouch.so`. Phát hiện `sys.*` = binding **luaposix**; `file.reads/writes/appends` là tên chính; `file.find(pattern)` glob 1 tham số; `device.ifaddrs()`; `json.EMPTY_ARRAY/EMPTY_OBJECT/array_mt`; `pasteboard.read/write(uti)`.
+> - **I&T (thuần/C)**: `sys.stat/statvfs/lchown/lchmod/times` (luaposix), `file.find`(glob)/`reads/writes/appends`/`save`, `sys.mkdir_p`, `device.ifaddrs`, `json.EMPTY_ARRAY/EMPTY_OBJECT/array_mt`, `sys.alert/input_box`(→dialog).
+> - **I&U (host Swift)**: `pasteboard.read/write` theo UTI (UIPasteboard).
+> - **Kiểm toán point-4 (Codex)**: hardening HttpHost/WebControl/Automation/Dialog/AppInfo (timeout bounded, overflow-safe calloc, CGImageSource decode, no force-unwrap, caps connection/session).
+> - **I&T ~72→~81, I&U ~65→~63 (đổi do ghi rõ hơn), MISSING ~77→~68, phủ ~59%→~62% (sàn).** Mọi hàm có bằng chứng+khả thi không cần quyền ĐÃ triển khai; M còn lại = PP/W/U-SEC/CHƯA-ĐỦ-BẰNG-CHỨNG (liệt kê từng hàm trong API-EVIDENCE.md). **Thiết bị test vẫn = 0.**
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
 |---|---|
-| Có đối ứng (I&T+I&U+W) / ≥269 | **~160 ≈ 59%** |
-| Đã test logic (Linux) I&T | **~72** |
-| Có impl, chưa test thiết bị I&U | **~65** |
+| Có đối ứng (I&T+I&U+W) / ≥269 | **~167 ≈ 62%** |
+| Đã test logic (Linux) I&T | **~81** |
+| Có impl, chưa test thiết bị I&U | **~63** |
 | Chờ quyền W | **~23** (toàn bộ touch/key cần HID entitlement + screen chụp toàn m.hình) |
-| MISSING khả thi M | **~77** — phần lớn là ƯỚC LƯỢNG chưa đủ bằng chứng liệt kê hàm gốc (sys hệ thống, image cv/new_text_image cần host vẽ chữ, screen metrics, dialog picker native, thread tên gốc 1:1). Mọi hàm **đã có bằng chứng tên + khả thi không cần quyền** đã được triển khai. |
-| Platform/Private PP (chờ xác minh tài liệu) | **~30** |
+| MISSING khả thi M | **~68** — xem `docs/API-EVIDENCE.md` để biết TỪNG hàm: sau khi đối soát bằng chứng (.lua gốc + libxxtouch.so), M còn lại là PP/W/U-SEC hoặc CHƯA ĐỦ BẰNG CHỨNG (file.take, app.input_text, image.cv.*, thread.run/timer.new cần run-loop, sys socket/ipc). **Mọi hàm đã có bằng chứng tên+chữ ký VÀ khả thi không cần quyền đã được triển khai.** |
+| Platform/Private PP (chờ xác minh tài liệu) | **~29** |
 | **Đã test trên iPhone thật (READY)** | **0** |
 
 ## 4. Lộ trình bổ sung M (khả thi, không cần quyền — sẽ làm theo vòng Implement→Test→Commit→Codex)

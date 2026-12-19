@@ -131,9 +131,21 @@
 | color.* | superset có | I&T |
 
 ---
-## Hàng đợi khả thi RÚT RA TỪ BẰNG CHỨNG (sẽ triển khai tiếp — nhóm A Claude)
-1. **sys.stat(path) → table** (st_mode/size/mtime/atime/ctime/uid/gid/ino/nlink…) — POSIX stat, C thuần.
-2. **sys.statvfs(path) → table** (bsize/blocks/bfree/bavail/files…) — C thuần.
-3. **sys.lchown(path,uid,gid) / sys.lchmod(path,mode)** — POSIX, C thuần.
-4. **sys.times() → table** / **sys.resource()** (getrusage) — C thuần.
-Các mục còn lại: **PP** (định danh/điều khiển app-khác/process), **W** (HID/chụp màn hình), **U/SEC** (http.lua), hoặc **CHƯA ĐỦ BẰNG CHỨNG** (file.take, app.input_text, image.cv.*, thread.run/timer.new cần run-loop) — ghi rõ nguồn đã kiểm.
+## Hàng đợi khả thi RÚT RA TỪ BẰNG CHỨNG — ĐÃ TRIỂN KHAI (nhóm A Claude)
+> Phát hiện: `sys.*` của XXTouch là binding **luaposix** (`require 'posix.sys.stat'` …). Triển khai theo shape luaposix.
+1. ✅ **sys.stat(path) → table** (st_dev/ino/mode/nlink/uid/gid/rdev/size/atime/mtime/ctime/blksize/blocks + type) — I&T.
+2. ✅ **sys.statvfs(path) → table** (bsize/frsize/blocks/bfree/bavail/files/ffree/favail/fsid/flag/namemax) — I&T.
+3. ✅ **sys.lchown(path,uid,gid) / sys.lchmod(path,mode)** — I&T (lchmod: Apple lchmod, nơi khác chmod cho tệp thường).
+4. ✅ **sys.times() → table** (utime/stime/cutime/cstime/elapsed) — I&T.
+5. ✅ **pasteboard.read(uti)/write(data,uti)** — C + host Swift (UIPasteboard dataForPasteboardType) — I&U.
+
+### CÒN LẠI — không khả thi / chưa đủ bằng chứng (ghi rõ nguồn đã kiểm)
+- **PP** (private iOS, đã kiểm libxxtouch.so + call-site): định danh `sys.serial_number/btmac/wifi_mac/MGCopyAnswer`, `device.serial_number/udid/lock_screen`, điều khiển app khác `app.run/quit/kill/uninstall/is_running/all_procs`, `sys.kill/killall/wait` tiến trình khác.
+- **W** (entitlement): `touch.*`, `key.*`, `sys.set_pose` (HID); `screen.image` (chụp toàn màn hình).
+- **U/SEC** (từ chối, bảo mật): `http.lua` (thực thi mã Lua tải từ xa).
+- **CHƯA ĐỦ BẰNG CHỨNG** (đã kiểm 141 .lua + strings libxxtouch.so, chưa đủ chữ ký/ngữ nghĩa để làm đúng):
+  - `file.take` (1 call-site, không rõ ngữ nghĩa).
+  - `app.input_text` / `app.xxtouch` (đặc thù app gốc).
+  - `image.cv.*` (namespace con OpenCV — cần liệt kê từng hàm cv; chưa có).
+  - `thread.run` / `timer.new` (cần vòng lặp sự kiện/scheduler; engine tự động hoá hiện ĐỒNG BỘ đơn-shot — làm stub giả sẽ vi phạm "không mock là hoàn chỉnh"; đã cung cấp `thread.*` coroutine hợp tác + `timer` tick/sleep/elapsed thay thế).
+  - `sys.socket/msg/task/signal/nohup/port` (luaposix IPC/socket — nặng, một phần bị sandbox iOS hạn chế; cần xác minh thiết bị).
