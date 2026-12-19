@@ -78,11 +78,18 @@ int main(int argc, char **argv){
         "local dv,de=file.read_lines(d)\n"                    /* thư mục -> nil,err */
         "assert(dv==nil and type(de)=='string')\n"
         /* string helpers (PRELUDE) */
+        "local t=sys.mtime(); sys.sleep(0.001); assert(sys.mtime()>=t+1)\n"
+        "assert(not pcall(sys.sleep,-1) and not pcall(sys.sleep,math.huge))\n"
+        "assert(require('posix.unistd').sleep(0)==0)\n"
         "assert(('  hi  '):trim()=='hi')\n"
         "assert(('xxhi'):ltrim()=='xxhi')\n"
         "assert(('a.b.c'):starts_with('a.'))\n"
         "assert(('a.b.c'):ends_with('.c'))\n"
         "assert(('a.b.c'):contains('b'))\n"
+        "assert(('a,,b'):explode(',')[2]=='')\n"
+        "assert(('abc'):starts('ab') and ('abc'):ends('bc'))\n"
+        "assert(('aBC'):capitalize()=='ABC' and (''):capitalize()=='')\n"
+        "assert(('  hello   lua 5'):title()=='  Hello   Lua 5' and ('đẹp'):title()=='đẹp')\n"
         "local parts=('a,b,,c'):split(',')\n"
         "assert(#parts==4 and parts[1]=='a' and parts[3]=='' and parts[4]=='c')\n"
         "local chars=('abc'):split('')\n"

@@ -2383,6 +2383,11 @@ static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop
 
 #include "HostExtras.h"
 static const char *PRELUDE =
+ "sys.mtime = sys.tick\n"
+ "function sys.sleep(s)\n"
+ "  assert(type(s)=='number' and s>=0 and s<=math.maxinteger/1000, 'invalid seconds')\n"
+ "  return sys.msleep(math.ceil(s*1000.0))\n"
+ "end\n"
  "function touch.tap(x,y,ms) touch.down(x,y) sys.msleep(ms or 30) touch.up(x,y) end\n"
  "function touch.swipe(x1,y1,x2,y2,ms,steps) ms=ms or 300 steps=steps or 20\n"
  "  touch.down(x1,y1)\n"
@@ -2418,6 +2423,11 @@ static const char *PRELUDE =
  "    out[#out+1]=s:sub(i,a-1) i=b+1 end\n"
  "  return out end\n"
  /* join: nối bảng (dãy) bằng sep (mặc định ','); mỗi phần tử ép tostring — đối xứng với split */
+ "string.explode = string.split\n"
+ "string.starts = string.starts_with\n"
+ "string.ends = string.ends_with\n"
+ "function string.capitalize(s) return (s:gsub('^[a-z]',string.upper)) end\n"
+ "function string.title(s) return (s:gsub('%S+',string.capitalize)) end\n"
  "function string.join(t,sep) sep=sep or ','\n"
  "  local out={} for i=1,#t do out[i]=tostring(t[i]) end return table.concat(out,sep) end\n"
  /* count: đếm số lần xuất hiện KHÔNG chồng lấn của sub (plain) trong s; sub='' -> 0 */
