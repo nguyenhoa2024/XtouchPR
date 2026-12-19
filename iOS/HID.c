@@ -119,6 +119,6 @@ void moc_hid_key(const char *name, int down) {
 }
 
 #else
-// Không phải iOS: để stub test (.ai/tests/auto.c) cung cấp moc_hid_*.
+// Không phải iOS: để stub test (tests/auto.c) cung cấp moc_hid_*.
 typedef int moc_hid_translation_unit_placeholder;
 #endif

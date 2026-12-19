@@ -44,4 +44,4 @@ Kết luận: nhóm **lõi tự động hóa (touch/key/screen/sys)** đã đủ
 - **Compile/link thật:** bước `xcodebuild … build` trên macos-15 là kiểm compile+link thực tế toàn bộ Swift+C+IOKit (hơn `swiftc -parse`), chạy khi bật GitHub Actions.
 
 ## 5. Giữ nguyên chức năng cũ
-`moc_run` (sandbox văn bản) và toàn bộ Explorer/Studio/ImageLab/License/Điều khiển không đổi. Regression `.ai/tests/linux.sh` = **EXIT 0**.
+`moc_run` (sandbox văn bản) và toàn bộ Explorer/Studio/ImageLab/License/Điều khiển không đổi. Regression `tests/run-automation.sh` = **EXIT 0**.

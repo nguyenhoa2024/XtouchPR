@@ -22,7 +22,7 @@ static void moc_usleep(long us){ usleep((unsigned int)us); }
 // Engine tự động hóa của Moc. KHÔNG dùng chung với sandbox văn bản (moc_run).
 // Phần thuật toán ảnh (color/find_color/is_colors/find_image) là C thuần, chạy trên buffer RGBA
 // do host cấp -> test được trên Linux. Phần đặc quyền (chụp màn hình, HID, OCR) là host hook,
-// backend thật nằm ở HID.c / Automation.swift và cần quyền nền tảng (xem .ai/mktouch/PERMISSIONS.md).
+// backend thật nằm ở HID.c / Automation.swift và cần quyền nền tảng (xem docs/PERMISSIONS.md).
 //
 // phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
 extern void moc_hid_touch(int phase, int finger, double x, double y);

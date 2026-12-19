@@ -1,7 +1,7 @@
 # Native Automation Engine — Báo cáo trạng thái
 
 > Quy tắc: KHÔNG đánh dấu "xong/production" khi còn TODO, backend giả, hoặc chưa test thật.
-> Các phần đặc quyền: xem `PERMISSIONS.md`. Test Linux: `.ai/tests/auto.sh` (trong `linux.sh`).
+> Các phần đặc quyền: xem `PERMISSIONS.md`. Test Linux: `tests/auto.c` (chạy qua `tests/run-automation.sh`).
 
 ## 1. Rà soát API & trạng thái implementation
 | API | Source | Backend thật | Test Linux | Trạng thái |

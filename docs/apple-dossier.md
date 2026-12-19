@@ -14,15 +14,21 @@ thiết bị của người khác, không thu thập dữ liệu bên thứ ba, 
 - Bundle: `com.xtouchpr.XXTExplorer` · Tên hiển thị: `XtouchPR` · iOS tối thiểu 16.0 · ngôn ngữ vi/en.
 - Engine: `iOS/AutoBridge.c` (Lua 5.4), `iOS/HID.c` (IOKit), `iOS/Automation.swift` (host).
 
-## 2. Entitlement yêu cầu & lý do
-| Entitlement | Dùng cho | API | Vì sao cần |
-|---|---|---|---|
-| `com.apple.private.hid.client.event-dispatch` | Bơm chạm & phím | `IOHIDEventSystemClientDispatchEvent`, `IOHIDEventCreateDigitizerEvent/FingerEvent`, `IOHIDEventCreateKeyboardEvent` | Tạo sự kiện chạm/phím để tự động hoá thao tác trên thiết bị người dùng |
-| `platform-application` | Chạy như app nền tảng | (điều kiện tiên quyết của IOKit HID) | Nhiều API HID yêu cầu — **tạm gỡ (P0 crash), chờ .ips** |
-| `com.apple.private.security.no-sandbox` | Chụp toàn màn hình | Framebuffer/IOSurface | Đọc màu/ảnh màn hình — **tạm gỡ (P0 crash), chờ .ips** |
+## 2. Entitlement & quyền — bản kiểm kê (chủ dự án quyết định việc xin Apple)
 
-> ⚠️ Bản hiện tại (`Entitlements.plist`) chỉ còn 2 khoá HID (`event-dispatch`, `service-protected`) để app mở được.
-> `platform-application`, `no-sandbox`, `QuartzCore.secure-mode` tạm gỡ do nghi gây crash launch — xem `CRASH-P0.md`.
+> **Phân vai:** quyết định xin/cấp entitlement và nộp Apple **do chủ dự án phụ trách**. Claude **không tự thêm/xóa/sửa
+> `Entitlements.plist`**. Bảng dưới chỉ liệt kê đúng những gì **mã nguồn hiện tại** chạm tới, phân loại rõ ràng để
+> chủ dự án tự chọn tập quyền sẽ xin.
+
+| Entitlement (private) | Trạng thái với mã hiện tại | Dùng cho | API |
+|---|---|---|---|
+| `com.apple.private.hid.client.event-dispatch` | **BẮT BUỘC** — `HID.c` gọi trực tiếp | Bơm chạm & phím | `IOHIDEventSystemClientDispatchEvent`, `IOHIDEventCreateDigitizer/Finger/KeyboardEvent` |
+| `com.apple.private.hid.client.service-protected` | **BẮT BUỘC** — mở client HID bảo vệ | như trên | `IOHIDEventSystemClientCreate` |
+| `platform-application` | **GIẢ ĐỊNH, CHƯA XÁC MINH** — mã không tham chiếu trực tiếp; nhiều client IOKit HID cần khoá này để dispatch có hiệu lực | (điều kiện tiên quyết HID — nghi) | — |
+| `com.apple.private.security.no-sandbox` + framebuffer/IOSurface | **CHƯA DÙNG trong mã** — `moc_host_capture` chỉ chụp **cửa sổ của chính Moc** (không cần quyền). Chụp xuyên app khác **chưa được cài đặt** | (chỉ cần nếu sau này thêm chụp app khác) | — |
+
+> Trung thực: **mã nguồn hiện tại chỉ bắt buộc 2 khoá HID.** `platform-application` là giả định cần kiểm chứng bằng
+> thiết bị + `.ips`; `no-sandbox`/framebuffer **không** cần cho tính năng đang có (capture = cửa sổ của chính app).
 
 OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa sổ của chính Moc — KHÔNG cần entitlement.
 
@@ -42,7 +48,7 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 - Marshaling Lua↔C (touch/key/sys): PASS — `tap`→down+up, `swipe`→down+move×n+up, `key.press`→down+up.
 - Thuật toán ảnh trên khung tổng hợp: `color`=PASS, `find_color`=PASS, `is_colors`(đúng/sai)=PASS, `find_image`=PASS.
 - Runtime: nút Dừng cắt vòng lặp vô hạn=PASS; trần RAM 256MB từ chối phình bộ nhớ, không crash=PASS.
-- Regression toàn dự án: EXIT=0 (`.ai/tests/linux.sh`). `swiftc -parse` toàn bộ Swift=PASS.
+- Regression toàn dự án: EXIT=0 (`tests/run-automation.sh`). `swiftc -parse` toàn bộ Swift=PASS.
 
 > Lưu ý trung thực: kiểm thử trên là **logic/thuật toán**. Việc HID có thật sự sinh chạm/phím và chụp
 > toàn màn hình **chưa** kiểm thử — cần quyền + thiết bị (xem mục 5).
@@ -50,11 +56,14 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 ## 5. Chức năng chờ quyền & phương án xác minh sau khi được cấp
 | Chức năng | Nguyên nhân chưa test | Quyền cần | Xác minh sau khi có quyền |
 |---|---|---|---|
-| Chạm (touch.*) | cần entitlement HID + thiết bị | event-dispatch | Chạy `touch.tap/swipe` trên app Settings, quay màn hình xác nhận có chạm |
-| Phím (key.*) | như trên | event-dispatch | `key.press('VOLUME_UP')` → quan sát mức âm lượng thay đổi |
-| Chụp toàn màn hình | cần no-sandbox/framebuffer | no-sandbox + framebuffer | `screen.snapshot()` app khác → so màu điểm với ảnh chụp tay |
+| Chạm (touch.*) | cần entitlement HID + thiết bị | event-dispatch + service-protected | Chạy `touch.tap/swipe` trên app Settings, quay màn hình xác nhận có chạm |
+| Phím (key.*) | như trên | như trên | `key.press('VOLUME_UP')` → quan sát mức âm lượng thay đổi |
+| Chụp **cửa sổ của chính Moc** (`screen.snapshot/color/find_*/ocr`) | API công khai, chỉ chờ build iOS thật | **không cần** | `screen.ocr()` trên nội dung Moc → so với văn bản hiển thị |
 
-Trước khi có quyền: ba chức năng trên vẫn **có source + backend đầy đủ**; chạy sẽ trả lỗi rõ ("chưa khả dụng / cần quyền") thay vì giả thành công.
+> Chụp **xuyên app khác** (toàn màn hình) **chưa được cài đặt trong mã** — không phải "chờ quyền" của tính năng đang có.
+> Nếu chủ dự án muốn thêm, sẽ cần entitlement framebuffer/`no-sandbox` + mã mới; hiện `moc_host_capture` chỉ render cửa sổ của Moc.
+
+Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ**; gọi khi thiếu quyền sẽ no-op ở tầng C (HID.c `resolve()` trả 0) — **không crash, không giả thành công** ở tầng script (Lua chỉ nhận lại khi có lỗi thật qua `pcall`).
 
 ## 5b. Phân loại API theo mức truy cập
 | Chức năng | Loại API | Quyền | Kiểm thử |
@@ -68,13 +77,13 @@ Trước khi có quyền: ba chức năng trên vẫn **có source + backend đ�
 | Điều khiển XXTouch (LAN HTTP) | **CÔNG KHAI** | chuỗi Info.plist (local network) | logic normalize PASS; kết nối thật chờ thiết bị |
 | Bơm chạm (`touch.*`) | **HẠN CHẾ** (IOKit HID private) | `com.apple.private.hid.client.event-dispatch` **chưa cấp** | marshaling PASS; hiệu lực thật chờ quyền+thiết bị |
 | Bơm phím (`key.*`) | **HẠN CHẾ** (IOKit HID private) | như trên **chưa cấp** | marshaling PASS; chờ quyền+thiết bị |
-| Chụp toàn màn hình (app khác) | **HẠN CHẾ** (framebuffer private) | `com.apple.private.security.no-sandbox` + framebuffer **chưa cấp** | thuật toán PASS; nguồn ảnh chờ quyền |
+| Chụp toàn màn hình (app khác) | **CHƯA CÀI ĐẶT trong mã** | (nếu thêm) framebuffer/`no-sandbox` | không áp dụng — tính năng chưa tồn tại |
 
 ## 6. Môi trường phân phối hiện tại
-TrollStore (máy jailbreak của người dùng) cho phép nhúng các entitlement trên bằng `ldid -SEntitlements.plist`
-(xem `Moc/Entitlements.plist` + workflow `.github/workflows/build-tipa.yml`). Đây là cách xác minh thực tế
-sớm nhất, không chờ Apple.
+TrollStore (máy của người dùng) cho phép nhúng entitlement tùy ý bằng `ldid -SEntitlements.plist` mà không cần Apple cấp.
+Workflow `.github/workflows/build-tipa.yml` **đã có** bước `ldid -S` + `ldid -e` + kiểm tra khớp entitlements nhúng với
+`Entitlements.plist` (build PASS = đã nhúng đúng). Đây là cách xác minh thực tế sớm nhất, không chờ Apple.
 
-> ⚠️ **Hiện trạng:** workflow **trên origin** CHƯA có bước `ldid` → `.tipa` đã build nhưng CHƯA nhúng entitlements.
-> Phải cập nhật workflow (cần token scope `workflow`) rồi build lại mới có `.tipa` đủ quyền để test HID/capture.
-> Xem `PERMISSIONS.md` mục BLOCKER. Các quyền private ở trên vẫn **CHƯA được cấp/ xác minh trên thiết bị** (0 test thật).
+> **Phân vai & hiện trạng (2026-12-19):** tập entitlements trong `Entitlements.plist` **do chủ dự án quản lý**; Claude
+> không sửa file này. Các quyền private ở trên vẫn **CHƯA được xác minh có hiệu lực trên thiết bị thật** (chưa có `.ips`/
+> chưa test HID thật). Báo cáo chỉ khẳng định PASS cho phần **logic đã chạy** (xem mục 4), không khẳng định tính năng thiết bị.

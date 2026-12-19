@@ -105,7 +105,7 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
 
 // Chụp khung hình -> buffer RGBA8888 do malloc (engine tự free()).
 // Bản này chụp CỬA SỔ CỦA MOC (được nền tảng cho phép). Chụp TOÀN MÀN HÌNH (app khác)
-// cần quyền/entitlement riêng — xem .ai/mktouch/PERMISSIONS.md.
+// cần quyền/entitlement riêng — xem docs/PERMISSIONS.md.
 @_cdecl("moc_host_capture")
 func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
                       _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
