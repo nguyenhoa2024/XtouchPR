@@ -12,7 +12,7 @@ struct AutomationPanel: View {
     local x, y = screen.find_color(255, 255, 255, 10)
     if x then sys.log('Thấy trắng tại '..x..','..y) else sys.log('Không thấy') end
     sys.log('OCR: '..screen.ocr())
-    sys.toast('Moc automation')
+    sys.toast('XtouchPR automation')
     """
     @State private var tapX = ""
     @State private var tapY = ""

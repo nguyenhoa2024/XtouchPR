@@ -31,7 +31,7 @@
 "Chạy" = "Chạy";
 "Chạy Lua" = "Chạy Lua";
 "Chạy Lua sau OCR" = "Chạy Lua sau OCR";
-"Chỉ hiển thị trên máy; Moc không lưu, không gửi đi." = "Chỉ hiển thị trên máy; Moc không lưu, không gửi đi.";
+"Chỉ hiển thị trên máy; Moc không lưu, không gửi đi." = "Chỉ hiển thị trên máy; XtouchPR không lưu, không gửi đi.";
 "Chọn mẫu thay cho mã hiện tại" = "Chọn mẫu thay cho mã hiện tại";
 "Chọn thư mục đích" = "Chọn thư mục đích";
 "Chọn tối đa 8 ảnh" = "Chọn tối đa 8 ảnh";
@@ -97,7 +97,7 @@
 "Kiểu" = "Kiểu";
 "Kiểu xuống dòng" = "Kiểu xuống dòng";
 "Kích hoạt" = "Kích hoạt";
-"Kích hoạt Mộc" = "Kích hoạt Mộc";
+"Kích hoạt Mộc" = "Kích hoạt XtouchPR";
 "Kích hoạt trên thiết bị này" = "Kích hoạt trên thiết bị này";
 "Kích thước của mục" = "Kích thước của mục";
 "Kế tiếp: " = "Kế tiếp: ";

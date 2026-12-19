@@ -193,7 +193,7 @@ struct LicenseView: View {
                     }
                 }
                 Section(tr("Thông tin")) {
-                    valueRow(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mộc")
+                    valueRow(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "XtouchPR")
                     valueRow(tr("Phiên bản"), value: AppDetails.version())
                     NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() }
                     Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị."))

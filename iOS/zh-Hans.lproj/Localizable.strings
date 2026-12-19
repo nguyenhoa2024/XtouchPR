@@ -31,7 +31,7 @@
 "Chạy" = "运行";
 "Chạy Lua" = "运行 Lua";
 "Chạy Lua sau OCR" = "OCR 后运行 Lua";
-"Chỉ hiển thị trên máy; Moc không lưu, không gửi đi." = "仅在本机显示；Moc 不保存、不发送。";
+"Chỉ hiển thị trên máy; Moc không lưu, không gửi đi." = "仅在本机显示；XtouchPR 不保存、不发送。";
 "Chọn mẫu thay cho mã hiện tại" = "用模板替换当前代码";
 "Chọn thư mục đích" = "选择目标文件夹";
 "Chọn tối đa 8 ảnh" = "最多选择 8 张照片";
@@ -97,7 +97,7 @@
 "Kiểu" = "类型";
 "Kiểu xuống dòng" = "换行符";
 "Kích hoạt" = "激活";
-"Kích hoạt Mộc" = "激活 Moc";
+"Kích hoạt Mộc" = "激活 XtouchPR";
 "Kích hoạt trên thiết bị này" = "在此设备上激活";
 "Kích thước của mục" = "项目大小";
 "Kế tiếp: " = "下一次： ";
