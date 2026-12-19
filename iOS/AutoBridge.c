@@ -819,6 +819,26 @@ static const char *PRELUDE =
  "  while true do local a,b=s:find(sep,i,true)\n"
  "    if not a then out[#out+1]=s:sub(i) break end\n"
  "    out[#out+1]=s:sub(i,a-1) i=b+1 end\n"
+ "  return out end\n"
+ /* replace: thay MỌI lần xuất hiện plain (không pattern) của find bằng repl */
+ "function string.replace(s,find,repl)\n"
+ "  if find=='' then return s end\n"
+ "  local out,i={},1\n"
+ "  while true do local a,b=s:find(find,i,true)\n"
+ "    if not a then out[#out+1]=s:sub(i) break end\n"
+ "    out[#out+1]=s:sub(i,a-1) out[#out+1]=repl i=b+1 end\n"
+ "  return table.concat(out) end\n"
+ /* pad: đệm tới bề rộng n bằng ký tự ch (mặc định ' '); ch phải 1 ký tự */
+ "function string.pad_left(s,n,ch) ch=ch or ' ' if #ch~=1 then ch=' ' end\n"
+ "  local d=n-#s if d<=0 then return s end return string.rep(ch,d)..s end\n"
+ "function string.pad_right(s,n,ch) ch=ch or ' ' if #ch~=1 then ch=' ' end\n"
+ "  local d=n-#s if d<=0 then return s end return s..string.rep(ch,d) end\n"
+ /* lines: tách theo '\\n', bỏ '\\r' cuối dòng; newline cuối không sinh dòng rỗng (khớp file.read_lines) */
+ "function string.lines(s)\n"
+ "  local out,i,n={},1,#s\n"
+ "  while i<=n do local a=s:find('\\n',i,true) local stop=a and (a-1) or n\n"
+ "    local line=s:sub(i,stop) if line:sub(-1)=='\\r' then line=line:sub(1,-2) end\n"
+ "    out[#out+1]=line if not a then break end i=a+1 end\n"
  "  return out end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:

@@ -59,6 +59,9 @@ end
 
 -- String helpers
 ok('string.trim', ('  x  '):trim() == 'x')
+ok('string.replace', ('a.b.c'):replace('.', '/') == 'a/b/c')
+ok('string.pad_left', ('7'):pad_left(3, '0') == '007')
+ok('string.lines', (function() local l = ('a\nb\n'):lines(); return #l == 2 and l[2] == 'b' end)())
 ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
 ok('string.contains', ('hello'):contains('ell'))
 

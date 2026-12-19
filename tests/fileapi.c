@@ -83,6 +83,22 @@ int main(int argc, char **argv){
         "assert(#chars==3 and chars[2]=='b')\n"
         "local u=('\\xc3\\xa1b'):split('')\n"              /* 'áb' UTF-8: á=2 byte, b=1 -> 2 ký tự */
         "assert(#u==2 and u[1]=='\\xc3\\xa1' and u[2]=='b')\n"
+        /* replace (plain, mọi lần) */
+        "assert(('a.b.c'):replace('.','/')=='a/b/c')\n"
+        "assert(('aaa'):replace('aa','b')=='ba')\n"         /* không chồng lấn */
+        "assert(('xyz'):replace('q','Q')=='xyz')\n"
+        "assert(('xyz'):replace('','Q')=='xyz')\n"           /* find rỗng -> giữ nguyên */
+        /* pad */
+        "assert(('7'):pad_left(3,'0')=='007')\n"
+        "assert(('7'):pad_right(3)=='7  ')\n"
+        "assert(('toolong'):pad_left(3)=='toolong')\n"       /* đã đủ dài -> giữ nguyên */
+        /* lines (khớp file.read_lines) */
+        "local L1=('a\\nb\\r\\nc'):lines()\n"
+        "assert(#L1==3 and L1[1]=='a' and L1[2]=='b' and L1[3]=='c')\n"
+        "local L2=('a\\nb\\n'):lines()\n"
+        "assert(#L2==2 and L2[1]=='a' and L2[2]=='b')\n"      /* newline cuối không sinh dòng rỗng */
+        "local L3=('a\\n\\n'):lines()\n"
+        "assert(#L3==2 and L3[1]=='a' and L3[2]=='')\n"       /* dòng rỗng giữa được giữ */
         "sys.log('FILE OK')\n",
         base);
 

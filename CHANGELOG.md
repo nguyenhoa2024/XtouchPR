@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (string — Lua thuần PRELUDE, test trên Linux, không cần quyền)
+- **string.replace** (plain, mọi lần, không chồng lấn), **string.pad_left/pad_right** (đệm bề rộng), **string.lines** (tách dòng khớp file.read_lines). Tiện ích string 7 → 11.
+
 ### Thêm (file — C thuần POSIX, test trên Linux, không cần quyền)
 - **file.copy(src,dst)** (sao chép byte, dọn dst khi lỗi), **file.move(src,dst)** (rename + fallback copy/remove nếu EXDEV), **file.read_lines(path)** (tách dòng, bỏ `\r` cuối). Engine **46 → 49 API** (file 9 → 12). Test copy/move/read_lines + ca lỗi nguồn thiếu.
 
