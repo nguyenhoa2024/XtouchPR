@@ -21,7 +21,9 @@ final class XtouchPRTests: XCTestCase {
         let parsed = try XCTUnwrap(XXTouchClient.normalize(host: " http://example.invalid:1/path "))
         XCTAssertEqual(parsed.host, "example.invalid")
         XCTAssertEqual(parsed.port, 1)
-        for port in [0, 65536] {
+        XCTAssertEqual(XXTouchClient.normalize(host: "[::1]")?.host, "[::1]")
+        XCTAssertEqual(XXTouchClient.normalize(host: "[::1]:65535")?.port, 65535)
+        for port in ["0", "65536", "", "abc", "+80", "9999999999999999999999", "80:90"] {
             XCTAssertNil(XXTouchClient.normalize(host: "host:\(port)"))
         }
         let config = URLSessionConfiguration.ephemeral
