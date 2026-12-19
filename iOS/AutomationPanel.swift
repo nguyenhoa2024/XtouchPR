@@ -1,0 +1,76 @@
+import SwiftUI
+
+// Bảng tự động hóa: soạn/chạy/dừng script (touch/key/screen/sys), chạm nhanh, xem log.
+struct AutomationPanel: View {
+    @ObservedObject private var host = AutomationHost.shared
+    @AppStorage("autoScript") private var script = """
+    -- Ví dụ đầy đủ API:
+    -- touch.tap(100, 200)            touch.swipe(100, 800, 100, 200, 400)
+    -- key.press('HOME')              key.press('VOLUME_UP')
+    local w, h = screen.snapshot()
+    sys.log('Màn hình: '..w..'x'..h)
+    local x, y = screen.find_color(255, 255, 255, 10)
+    if x then sys.log('Thấy trắng tại '..x..','..y) else sys.log('Không thấy') end
+    sys.log('OCR: '..screen.ocr())
+    sys.toast('Moc automation')
+    """
+    @State private var tapX = ""
+    @State private var tapY = ""
+
+    var body: some View {
+        List {
+            Section(tr("Script tự động")) {
+                TextEditor(text: $script)
+                    .frame(minHeight: 150)
+                    .font(.system(.body, design: .monospaced))
+                    .autocorrectionDisabled()
+                HStack {
+                    Button { host.run(script) } label: {
+                        Label(tr("Chạy"), systemImage: "play.fill")
+                    }.buttonStyle(.borderedProminent).disabled(host.running)
+                    Button { host.requestStop() } label: {
+                        Label(tr("Dừng"), systemImage: "stop.fill")
+                    }.buttonStyle(.bordered).tint(.red).disabled(!host.running)
+                    if host.running { Spacer(); ProgressView() }
+                }
+            }
+
+            if let err = host.lastError {
+                Section {
+                    Label(err, systemImage: "exclamationmark.triangle.fill").foregroundStyle(.red)
+                }
+            }
+
+            Section(tr("Chạm nhanh")) {
+                HStack {
+                    TextField("X", text: $tapX).keyboardType(.numbersAndPunctuation)
+                    TextField("Y", text: $tapY).keyboardType(.numbersAndPunctuation)
+                    Button(tr("Chạm")) {
+                        if let x = Double(tapX), let y = Double(tapY) { host.run("touch.tap(\(x), \(y))") }
+                    }.disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
+                }
+            }
+
+            Section(tr("Công cụ màn hình")) {
+                Button { host.run("local w,h=screen.snapshot() sys.log('Ảnh: '..w..'x'..h)") } label: {
+                    Label(tr("Chụp màn hình"), systemImage: "camera.viewfinder")
+                }.disabled(host.running)
+                Button { host.run("sys.log('OCR: '..screen.ocr())") } label: {
+                    Label(tr("Đọc chữ (OCR)"), systemImage: "text.viewfinder")
+                }.disabled(host.running)
+            }
+
+            Section(tr("Nhật ký chạy")) {
+                if host.log.isEmpty {
+                    Text(tr("Chưa có")).foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(host.log.enumerated()), id: \.offset) { item in
+                        Text(item.element).font(.caption.monospaced())
+                    }
+                    Button(tr("Xóa nhật ký"), role: .destructive) { host.clear() }
+                }
+            }
+        }
+        .navigationTitle(tr("Tự động hóa"))
+    }
+}

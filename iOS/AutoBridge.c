@@ -1,0 +1,221 @@
+#define _DEFAULT_SOURCE 1
+#include "Bridge.h"
+#include "lua.h"
+#include "lauxlib.h"
+#include "lualib.h"
+#include <string.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <time.h>
+#ifdef _WIN32
+#include <windows.h>
+static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
+#else
+#include <unistd.h>
+static void moc_usleep(long us){ usleep((unsigned int)us); }
+#endif
+
+// Engine tự động hóa của Moc. KHÔNG dùng chung với sandbox văn bản (moc_run).
+// Phần thuật toán ảnh (color/find_color/is_colors/find_image) là C thuần, chạy trên buffer RGBA
+// do host cấp -> test được trên Linux. Phần đặc quyền (chụp màn hình, HID, OCR) là host hook,
+// backend thật nằm ở HID.c / Automation.swift và cần quyền nền tảng (xem .ai/mktouch/PERMISSIONS.md).
+//
+// phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
+extern void moc_hid_touch(int phase, int finger, double x, double y);
+extern void moc_hid_key(const char *name, int down);
+extern void moc_host_log(const char *msg);
+extern void moc_host_toast(const char *msg);
+extern int  moc_host_should_stop(void);
+extern int  moc_host_screen_size(double *w, double *h);                 // 0 nếu OK
+// Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
+extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
+extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
+extern int  moc_host_decode(const char *path, int *w, int *h, unsigned char **rgba);
+
+/* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
+typedef struct { size_t used, cap; } Mem;
+static void *mem_alloc(void *ud, void *p, size_t osize, size_t nsize){
+    Mem *m = ud;
+    if(!p) osize = 0;
+    if(nsize == 0){ free(p); m->used -= osize; return NULL; }
+    if(nsize > osize && (nsize - osize) > (m->cap - m->used)) return NULL; /* vượt trần -> Lua báo lỗi mềm */
+    void *q = realloc(p, nsize);
+    if(q) m->used = m->used - osize + nsize;
+    return q;
+}
+
+/* ---------- khung ảnh hiện tại (host cấp) ---------- */
+static unsigned char *gFrame; static int gFW, gFH;
+static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
+static int ensure_frame(void){
+    if(gFrame) return 1;
+    int w = 0, h = 0; unsigned char *b = NULL;
+    if(moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0){ if(b) free(b); return 0; }
+    free_frame(); gFrame = b; gFW = w; gFH = h; return 1;
+}
+static inline void px(const unsigned char *buf, int w, int x, int y, int *r, int *g, int *b){
+    const unsigned char *p = buf + ((size_t)y * w + x) * 4; *r = p[0]; *g = p[1]; *b = p[2];
+}
+static inline int within(int r,int g,int b,int R,int G,int B,int tol){
+    int dr=r-R, dg=g-G, db=b-B; if(dr<0)dr=-dr; if(dg<0)dg=-dg; if(db<0)db=-db;
+    return dr<=tol && dg<=tol && db<=tol;
+}
+
+/* ---------- touch / key ---------- */
+static int l_touch_down(lua_State *L){ moc_hid_touch(0,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
+static int l_touch_move(lua_State *L){ moc_hid_touch(1,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
+static int l_touch_up  (lua_State *L){ moc_hid_touch(2,(int)luaL_optinteger(L,3,1),luaL_checknumber(L,1),luaL_checknumber(L,2)); return 0; }
+static int l_key_down(lua_State *L){ moc_hid_key(luaL_checkstring(L,1),1); return 0; }
+static int l_key_up  (lua_State *L){ moc_hid_key(luaL_checkstring(L,1),0); return 0; }
+
+/* ---------- screen ---------- */
+static int l_screen_size(lua_State *L){
+    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.size: chưa sẵn sàng");
+    lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
+}
+static int l_screen_snapshot(lua_State *L){
+    free_frame();
+    if(!ensure_frame()) return luaL_error(L,"screen.snapshot: chụp màn hình chưa khả dụng (cần quyền)");
+    lua_pushinteger(L,gFW); lua_pushinteger(L,gFH); return 2;
+}
+static int l_screen_color(lua_State *L){
+    int x=(int)luaL_checkinteger(L,1), y=(int)luaL_checkinteger(L,2);
+    if(!ensure_frame()) return luaL_error(L,"screen.color: chụp màn hình chưa khả dụng (cần quyền)");
+    if(x<0||y<0||x>=gFW||y>=gFH) return luaL_error(L,"screen.color: toạ độ ngoài màn hình");
+    int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
+    lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3;
+}
+static int l_screen_find_color(lua_State *L){
+    int R=(int)luaL_checkinteger(L,1), G=(int)luaL_checkinteger(L,2), B=(int)luaL_checkinteger(L,3);
+    int tol=(int)luaL_optinteger(L,4,0);
+    if(!ensure_frame()) return luaL_error(L,"screen.find_color: chụp màn hình chưa khả dụng (cần quyền)");
+    unsigned long scan=0;
+    for(int y=0;y<gFH;y++) for(int x=0;x<gFW;x++){
+        if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()) return luaL_error(L,"Đã dừng");
+        int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
+        if(within(r,g,b,R,G,B,tol)){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
+    }
+    lua_pushnil(L); return 1;
+}
+static int l_screen_is_colors(lua_State *L){
+    luaL_checktype(L,1,LUA_TTABLE);
+    int tol=(int)luaL_optinteger(L,2,0);
+    if(!ensure_frame()) return luaL_error(L,"screen.is_colors: chụp màn hình chưa khả dụng (cần quyền)");
+    int n=(int)luaL_len(L,1);
+    for(int i=1;i<=n;i++){
+        lua_geti(L,1,i);              /* {x,y,r,g,b} */
+        int v[5];
+        for(int k=0;k<5;k++){ lua_geti(L,-1,k+1); v[k]=(int)lua_tointeger(L,-1); lua_pop(L,1); }
+        lua_pop(L,1);
+        if(v[0]<0||v[1]<0||v[0]>=gFW||v[1]>=gFH){ lua_pushboolean(L,0); return 1; }
+        int r,g,b; px(gFrame,gFW,v[0],v[1],&r,&g,&b);
+        if(!within(r,g,b,v[2],v[3],v[4],tol)){ lua_pushboolean(L,0); return 1; }
+    }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_screen_find_image(lua_State *L){
+    const char *path=luaL_checkstring(L,1);
+    int tol=(int)luaL_optinteger(L,2,0);
+    int pw=0,ph=0; unsigned char *pat=NULL;
+    if(moc_host_decode(path,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu"); }
+    if(!ensure_frame()){ free(pat); return luaL_error(L,"screen.find_image: chụp màn hình chưa khả dụng (cần quyền)"); }
+    int foundX=-1, foundY=-1; unsigned long scan=0;
+    for(int oy=0; oy+ph<=gFH && foundX<0; oy++){
+        for(int ox=0; ox+pw<=gFW; ox++){
+            if(((scan++)&0x3FFF)==0 && moc_host_should_stop()){ free(pat); return luaL_error(L,"Đã dừng"); }
+            int ok=1;
+            for(int yy=0; yy<ph && ok; yy++) for(int xx=0; xx<pw; xx++){
+                const unsigned char *pp=pat+((size_t)yy*pw+xx)*4;
+                if(pp[3]==0) continue;                 /* điểm trong suốt: bỏ qua */
+                int r,g,b; px(gFrame,gFW,ox+xx,oy+yy,&r,&g,&b);
+                if(!within(r,g,b,pp[0],pp[1],pp[2],tol)){ ok=0; break; }
+            }
+            if(ok){ foundX=ox; foundY=oy; break; }
+        }
+    }
+    free(pat);
+    if(foundX<0){ lua_pushnil(L); return 1; }
+    lua_pushinteger(L,foundX); lua_pushinteger(L,foundY); return 2;
+}
+static int l_screen_ocr(lua_State *L){
+    if(!ensure_frame()) return luaL_error(L,"screen.ocr: chụp màn hình chưa khả dụng (cần quyền)");
+    char out[16384]; out[0]=0;
+    if(moc_host_ocr(gFrame,gFW,gFH,out,sizeof out)) return luaL_error(L,"screen.ocr: nhận dạng thất bại");
+    lua_pushstring(L,out); return 1;
+}
+
+/* ---------- sys ---------- */
+static int l_sys_msleep(lua_State *L){
+    long ms=(long)luaL_checkinteger(L,1), step;
+    while(ms>0){
+        if(moc_host_should_stop()) return luaL_error(L,"Đã dừng");
+        step = ms>20 ? 20 : ms; moc_usleep(step*1000); ms -= step;
+    }
+    return 0;
+}
+static int l_sys_log(lua_State *L){ moc_host_log(luaL_checkstring(L,1)); return 0; }
+static int l_sys_toast(lua_State *L){ moc_host_toast(luaL_checkstring(L,1)); return 0; }
+static int l_sys_tick(lua_State *L){           /* mốc thời gian đơn điệu, mili-giây */
+    struct timespec ts;
+#if defined(CLOCK_MONOTONIC)
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+#else
+    clock_gettime(CLOCK_REALTIME, &ts);
+#endif
+    lua_pushinteger(L, (lua_Integer)ts.tv_sec * 1000 + ts.tv_nsec / 1000000);
+    return 1;
+}
+
+static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
+    lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
+}
+static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop()) luaL_error(L,"Đã dừng"); }
+
+static const char *PRELUDE =
+ "function touch.tap(x,y,ms) touch.down(x,y) sys.msleep(ms or 30) touch.up(x,y) end\n"
+ "function touch.swipe(x1,y1,x2,y2,ms,steps) ms=ms or 300 steps=steps or 20\n"
+ "  touch.down(x1,y1)\n"
+ "  for i=1,steps do local t=i/steps touch.move(x1+(x2-x1)*t, y1+(y2-y1)*t) sys.msleep(ms//steps) end\n"
+ "  touch.up(x2,y2) end\n"
+ "touch.drag = touch.swipe\n"
+ "function key.press(name,ms) key.down(name) sys.msleep(ms or 30) key.up(name) end\n"
+ "function screen.wait_color(r,g,b,tol,timeout) tol=tol or 0 timeout=timeout or 5000\n"
+ "  local t0=sys.tick()\n"
+ "  while true do local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
+ "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
+ "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
+ "  if x then touch.tap(x,y) return true,x,y end return false end\n"
+ "print = function(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log(table.concat(t,'\\t')) end\n";
+
+// Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
+//  - trần RAM mem_alloc (chống tràn),
+//  - hook mỗi 2000 lệnh để kiểm tra nút Dừng.
+int moc_auto_run(const char *code, char *out, size_t capacity){
+    if(!code || !out || !capacity) return 1;
+    out[0]=0;
+    if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
+    Mem mem = {0, (size_t)256*1024*1024};
+    lua_State *L = lua_newstate(mem_alloc, &mem);
+    if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
+    luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
+    luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
+    luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
+    luaL_requiref(L,"utf8",luaopen_utf8,1);     lua_pop(L,1);
+
+    static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{NULL,NULL}};
+    static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
+    static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
+        {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
+    static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{NULL,NULL}};
+    reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
+
+    if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+
+    lua_sethook(L,hook,LUA_MASKCOUNT,2000);
+    int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");
+    if(!err) err = lua_pcall(L,0,0,0);
+    if(err){ const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+    free_frame();
+    lua_close(L);
+    return err ? 1 : 0;
+}
