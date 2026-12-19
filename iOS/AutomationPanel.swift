@@ -23,7 +23,7 @@ struct AutomationPanel: View {
                 TextEditor(text: $script)
                     .frame(minHeight: 150)
                     .font(.system(.body, design: .monospaced))
-                    .autocorrectionDisabled()
+                    .mocAutocorrectionDisabled()
                 HStack {
                     Button { host.run(script) } label: {
                         Label(tr("Chạy"), systemImage: "play.fill")

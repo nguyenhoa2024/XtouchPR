@@ -46,12 +46,12 @@ struct WebControlPanel: View {
     #if os(iOS)
     private var passwordSection: some View {
         Section(tr("Mật khẩu")) {
-            LabeledContent(tr("Admin")) {
+            valueRow(tr("Admin")) {
                 Text(hasAdmin ? tr("Đã đặt") : tr("Chưa đặt"))
                     .foregroundStyle(hasAdmin ? .green : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu admin"), text: $adminPw)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             HStack {
                 Button(tr("Lưu admin")) { setPassword(adminPw, role: .admin) }
                     .disabled(adminPw.isEmpty)
@@ -62,12 +62,12 @@ struct WebControlPanel: View {
                 }
             }
             Divider()
-            LabeledContent(tr("Viewer (chỉ xem)")) {
+            valueRow(tr("Viewer (chỉ xem)")) {
                 Text(hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
                     .foregroundStyle(hasViewer ? .green : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu viewer"), text: $viewerPw)
-                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             HStack {
                 Button(tr("Lưu viewer")) { setPassword(viewerPw, role: .viewer) }
                     .disabled(viewerPw.isEmpty)
@@ -88,9 +88,9 @@ struct WebControlPanel: View {
             if server.running {
                 Label(tr("Đang chạy"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 if let url = accessURL {
-                    LabeledContent(tr("Địa chỉ"), value: url)
+                    valueRow(tr("Địa chỉ"), value: url)
                 }
-                LabeledContent(tr("Phiên đang mở"), value: "\(server.activeSessions)")
+                valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.stop() }
             } else {
                 Button(tr("Bật máy chủ")) { server.start(port: UInt16(webPort)) }

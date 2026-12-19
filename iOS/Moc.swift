@@ -83,14 +83,14 @@ struct LicenseView: View {
         Group {
             if active {
                 TabView {
-                    NavigationStack {
+                    NavStack {
                         Explorer(goHome: { explorerID = UUID() }, directory: Explorer.home, expiry: expiry,
                                  verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
                     }.id(explorerID).tabItem { Label(tr("Tệp"), systemImage: "folder") }
-                    NavigationStack {
+                    NavStack {
                         Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork)
                     }.tabItem { Label(tr("Lua và OCR"), systemImage: "text.viewfinder") }
-                    NavigationStack {
+                    NavStack {
                         List {
                             Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
                             let matches = DocumentTools.history(journal.lines, matching: logQuery)
@@ -98,7 +98,7 @@ struct LicenseView: View {
                             ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
                             let export = JournalExport.text(journal.lines)
                             if !export.isEmpty {
-                                ShareLink(item: export) {
+                                ShareTextButton(item: export) {
                                     Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
                                 }
                             }
@@ -111,13 +111,13 @@ struct LicenseView: View {
                         }.navigationTitle(tr("Nhật ký"))
                         .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
                     }.tabItem { Label(tr("Nhật ký"), systemImage: "list.bullet.rectangle") }
-                    NavigationStack {
+                    NavStack {
                         RemoteControl()
                     }.tabItem { Label(tr("Điều khiển"), systemImage: "antenna.radiowaves.left.and.right") }
-                    NavigationStack {
+                    NavStack {
                         AutomationPanel()
                     }.tabItem { Label(tr("Tự động hóa"), systemImage: "wand.and.rays") }
-                    NavigationStack {
+                    NavStack {
                         SchedulerPanel()
                     }.tabItem { Label(tr("Lập lịch"), systemImage: "calendar.badge.clock") }
                     settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
@@ -180,7 +180,7 @@ struct LicenseView: View {
     }
 
     private var settings: some View {
-        NavigationStack {
+        NavStack {
             Form {
                 if active { Preferences() }
                 if active {
@@ -191,8 +191,8 @@ struct LicenseView: View {
                     }
                 }
                 Section(tr("Thông tin")) {
-                    LabeledContent(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mộc")
-                    LabeledContent(tr("Phiên bản"), value: AppDetails.version())
+                    valueRow(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "Mộc")
+                    valueRow(tr("Phiên bản"), value: AppDetails.version())
                     NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() }
                     Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị."))
                 }
@@ -203,7 +203,7 @@ struct LicenseView: View {
                 }
                 Section(tr("Kích hoạt trên thiết bị này")) {
                     SecureField(tr("Mã giấy phép"), text: $input)
-                        .textInputAutocapitalization(.never).autocorrectionDisabled()
+                        .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
                     Button(tr("Kích hoạt")) { Task { await submit(true) } }
                         .disabled(input.isEmpty)
                 }
