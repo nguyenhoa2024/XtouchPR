@@ -119,6 +119,8 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"version")) v="1.0";
     else if(!strcmp(key,"build")) v="1";
     else if(!strcmp(key,"name")) v="XtouchPR";
+    else if(!strcmp(key,"bundle_path")) v="/stub/XtouchPR.app";
+    else if(!strcmp(key,"data_path")) v="/stub/Documents";
     if(!v) return 1;
     snprintf(out, cap, "%s", v);
     return 0;

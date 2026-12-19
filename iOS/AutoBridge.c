@@ -1217,6 +1217,8 @@ static int l_app_bundle_id(lua_State *L){ return app_str(L,"bundle_id"); }
 static int l_app_version(lua_State *L){ return app_str(L,"version"); }
 static int l_app_build(lua_State *L){ return app_str(L,"build"); }
 static int l_app_name(lua_State *L){ return app_str(L,"name"); }
+static int l_app_bundle_path(lua_State *L){ return app_str(L,"bundle_path"); }  /* self, công khai */
+static int l_app_data_path(lua_State *L){ return app_str(L,"data_path"); }      /* self Documents, công khai */
 /* URL phải là chuỗi KHÔNG chứa byte NUL (giao diện C/Swift kết thúc bằng NUL — tránh cắt cụt). */
 static const char *check_url(lua_State *L, int idx){
     size_t n; const char *s = luaL_checklstring(L,idx,&n);
@@ -1599,8 +1601,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
         {"confirm",l_dialog_confirm},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
-        {"build",l_app_build},{"name",l_app_name},{"open_url",l_app_open_url},
-        {"can_open",l_app_can_open},{NULL,NULL}};
+        {"build",l_app_build},{"name",l_app_name},{"bundle_path",l_app_bundle_path},{"data_path",l_app_data_path},
+        {"open_url",l_app_open_url},{"can_open",l_app_can_open},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},

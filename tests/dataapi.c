@@ -159,6 +159,7 @@ int main(void){
         /* app (stub) */
         "assert(app.bundle_id()=='com.xtouchpr.XXTExplorer')\n"
         "assert(app.name()=='XtouchPR' and app.version()=='1.0' and app.build()=='1')\n"
+        "assert(app.bundle_path()=='/stub/XtouchPR.app' and app.data_path()=='/stub/Documents')\n"
         "assert(app.can_open('https://x.com')==true)\n"
         "assert(app.can_open('weird://x')==false)\n"
         "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"
