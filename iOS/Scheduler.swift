@@ -105,6 +105,8 @@ final class Scheduler: ObservableObject {
     private let storage = DispatchQueue(label: "Moc.scheduler.storage", qos: .utility)
     @Published private(set) var storageError: String?
     @Published private var loading = true
+    private(set) var tasksUnreadable = false
+    private var historyUnreadable = false
     private var pending: [() -> Void] = []
     private var timer: Timer?
     private let tasksURL: URL
@@ -119,6 +121,8 @@ final class Scheduler: ObservableObject {
             let tasks = Self.read(ScheduledTask.self, from: tasksURL)
             let records = Self.read(RunRecord.self, from: historyURL)
             DispatchQueue.main.async {
+                self.tasksUnreadable = tasks == nil
+                self.historyUnreadable = records == nil
                 self.tasks = tasks ?? []
                 self.history = Array((records ?? []).prefix(Self.historyCap))
                 if tasks == nil || records == nil {
@@ -259,10 +263,13 @@ final class Scheduler: ObservableObject {
     // MARK: - Lưu trữ
 
     private func persistTasks() {
-        if !loading { write(tasks, to: tasksURL) }
+        if !loading && !tasksUnreadable { write(tasks, to: tasksURL) }
     }
 
-    private func persistHistory() { write(history, to: historyURL) }
+    private func persistHistory() {
+        guard !loading, !historyUnreadable else { return }
+        write(history, to: historyURL)
+    }
 
     private func write<T: Encodable>(_ snapshot: T, to url: URL) {
         storage.async {

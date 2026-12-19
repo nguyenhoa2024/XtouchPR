@@ -102,7 +102,7 @@ func moc_host_device_str(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
     var rc: Int32 = 1
     let work: () -> Void = {
         guard let v = deviceStringValue(k) else { return }
-        let bytes = Array(v.utf8.prefix(cap - 1))
+        let bytes = mocUTF8Prefix(v, capacity: cap)
         bytes.withUnsafeBufferPointer { if let base = $0.baseAddress, bytes.count > 0 { memcpy(out, base, bytes.count) } }
         out[bytes.count] = 0
         rc = 0

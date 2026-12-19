@@ -11,6 +11,18 @@ import CoreGraphics
 
 // Lớp host cho engine automation (AutoBridge.c). Chạy script trên luồng nền,
 // gom log, cung cấp cờ Dừng. Bơm chạm/phím thật ở HID.c (iOS). Chụp/OCR/giải mã ảnh ở dưới.
+// Keep only complete Unicode scalars in fixed-size C strings.
+func mocUTF8Prefix(_ value: String, capacity: Int) -> [UInt8] {
+    guard capacity > 1 else { return [] }
+    var bytes = Array(value.utf8.prefix(capacity))
+    if bytes.count == capacity {
+        while let byte = bytes.popLast() {
+            if byte & 0xC0 != 0x80 { break }
+        }
+    }
+    return bytes
+}
+
 final class AutomationHost: ObservableObject {
     static let shared = AutomationHost()
 
@@ -57,6 +69,14 @@ final class AutomationHost: ObservableObject {
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
     func run(_ code: String, label: String? = nil, completion: ((Bool, String) -> Void)? = nil) {
         guard !running else { completion?(false, tr("Engine đang bận")); return }
+        guard !code.utf8.contains(0) else {
+            let error = tr("Không hỗ trợ byte 0")
+            lastError = error
+            appendLog("⛔︎ " + error)
+            publishEngineStatus(running: false, name: label ?? "", ok: false, message: error, at: Date())
+            completion?(false, error)
+            return
+        }
         lock.lock(); _stop = false; lock.unlock()
         running = true
         lastError = nil
@@ -65,7 +85,7 @@ final class AutomationHost: ObservableObject {
         queue.async {
             var buffer = [CChar](repeating: 0, count: 4096)
             let rc = buffer.withUnsafeMutableBufferPointer { moc_auto_run(code, $0.baseAddress, $0.count) }
-            let msg = buffer.withUnsafeBufferPointer { String(validatingUTF8: $0.baseAddress!) } ?? ""
+            let msg = String(cString: buffer)
             DispatchQueue.main.async {
                 let ok = (rc == 0)
                 let text: String
@@ -180,7 +200,7 @@ func moc_host_ocr(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
     do { try handler.perform([req]) } catch { return 1 }
     let obs = (req.results as? [VNRecognizedTextObservation]) ?? []
     let text = obs.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-    let bytes = Array(text.utf8.prefix(cap - 1))
+    let bytes = mocUTF8Prefix(text, capacity: cap)
     bytes.withUnsafeBufferPointer { if let base = $0.baseAddress { memcpy(out, base, $0.count) } }
     out[bytes.count] = 0
     return 0

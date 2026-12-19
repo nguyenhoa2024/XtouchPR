@@ -105,9 +105,9 @@ struct Studio: View {
                             .modifier(CodeAppearance())
                             .textSelection(.enabled)
                             .id(palette)
-                            .task(id: script) { [source = script] in
+                            .task(id: Data(script.utf8)) { [source = script] in
                                 guard let parts = try? await LuaSyntax.previewParts(source),
-                                      !Task.isCancelled, preview, source == script else { return }
+                                      !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
                                 highlightedScript = highlight(parts)
                             }
                             .onDisappear { highlightedScript = AttributedString() }
@@ -160,8 +160,8 @@ struct Studio: View {
                 loaded = true
             } catch { output = error.localizedDescription }
         }
-        .onChange(of: script) { value in
-            if file == nil { scratch = value }
+        .onChange(of: Data(script.utf8)) { _ in
+            if file == nil { scratch = script }
         }
         .onChange(of: photos.first) { value in
             if let value { Task { await process(value) } }

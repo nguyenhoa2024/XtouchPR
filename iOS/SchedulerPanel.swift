@@ -38,7 +38,7 @@ struct SchedulerPanel: View {
             ToolbarItem(placement: .primaryAction) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
                     .accessibilityLabel(tr("Tác vụ mới"))
-                    .disabled(scheduler.isLoading)
+                    .disabled(scheduler.isLoading || scheduler.tasksUnreadable)
             }
         }
         .sheet(isPresented: $showAdd) {

@@ -161,7 +161,7 @@ struct Explorer: View {
 
     private func saveName() {
         var value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, value != ".", value != "..", !value.contains("/"),
+        guard !value.isEmpty, value != ".", value != "..", !value.contains("/"), !value.utf8.contains(0),
               !(dots && value.hasPrefix(".")) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
         let suffix = editing?.id.pathExtension ?? newSuffix
         if !folder && !value.lowercased().hasSuffix("." + suffix.lowercased()) { value += "." + suffix }
