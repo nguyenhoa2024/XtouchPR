@@ -37,14 +37,26 @@ enum XXTError: LocalizedError, Equatable {
 
 @MainActor
 final class XXTouchClient: ObservableObject {
-    @Published var host = ""
-    @Published var port = 46952
+    @Published var host = "" { didSet { if host != oldValue { resetEndpoint() } } }
+    @Published var port = 46952 { didSet { if port != oldValue { resetEndpoint() } } }
     @Published var connected = false
     @Published var busy = false
     @Published var lastError: String?
     @Published var state: XXTDeviceState?
     @Published var scripts: [String] = []
     @Published var selected = ""
+
+    private var endpointID = UUID()
+
+    private func resetEndpoint() {
+        endpointID = UUID()
+        connected = false
+        state = nil
+        scripts = []
+        selected = ""
+        lastError = nil
+        latestScriptRequest = nil
+    }
 
     private let session: URLSession
 
@@ -109,15 +121,23 @@ final class XXTouchClient: ObservableObject {
     }
 
     func refreshState() async {
+        guard !busy else { return }
         busy = true; defer { busy = false }
+        let endpoint = endpointID
+        await loadState(endpoint)
+    }
+
+    private func loadState(_ endpoint: UUID) async {
         do {
             let data = try await send("/api/app/state", method: "GET")
+            guard endpoint == endpointID else { return }
             let decoded = try JSONDecoder().decode(XXTDeviceState.self, from: data)
             state = decoded
             selected = decoded.script.select
             connected = true
             lastError = nil
         } catch {
+            guard endpoint == endpointID else { return }
             connected = false
             lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
@@ -145,24 +165,32 @@ final class XXTouchClient: ObservableObject {
 
     func select(_ name: String) async {
         guard !name.isEmpty else { return }
+        guard !busy else { return }
         busy = true; defer { busy = false }
+        let endpoint = endpointID
         do {
             try await send("/api/script/selected", method: "PUT",
                            body: Data(name.utf8), contentType: "text/plain; charset=utf-8")
+            guard endpoint == endpointID else { return }
             selected = name
             lastError = nil
         } catch {
+            guard endpoint == endpointID else { return }
             lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
     }
 
     private func command(_ path: String) async {
+        guard !busy else { return }
         busy = true; defer { busy = false }
+        let endpoint = endpointID
         do {
             try await send(path, method: "POST")
+            guard endpoint == endpointID else { return }
             lastError = nil
-            await refreshState()
+            await loadState(endpoint)
         } catch {
+            guard endpoint == endpointID else { return }
             lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
     }

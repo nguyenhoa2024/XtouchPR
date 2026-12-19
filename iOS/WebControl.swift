@@ -465,6 +465,7 @@ enum WebAuth {
     // MARK: tiện ích
 
     static func randomBytes(_ n: Int) -> Data? {
+        guard n > 0 else { return nil }
         var d = Data(count: n)
         let ok = d.withUnsafeMutableBytes { SecRandomCopyBytes(kSecRandomDefault, n, $0.baseAddress!) }
         return ok == errSecSuccess ? d : nil
@@ -478,7 +479,7 @@ enum WebAuth {
     static func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
         guard a.count == b.count, a.count > 0 else { return a.count == b.count }
         var diff: UInt8 = 0
-        for i in 0..<a.count { diff |= a[i] ^ b[i] }
+        for (lhs, rhs) in zip(a, b) { diff |= lhs ^ rhs }
         return diff == 0
     }
 
@@ -494,12 +495,16 @@ enum WebAuth {
         let status = derived.withUnsafeMutableBytes { (dptr: UnsafeMutableRawBufferPointer) -> Int32 in
             salt.withUnsafeBytes { (sptr: UnsafeRawBufferPointer) -> Int32 in
                 pw.withUnsafeBufferPointer { (pptr: UnsafeBufferPointer<UInt8>) -> Int32 in
-                    CCKeyDerivationPBKDF(
-                        CCPBKDFAlgorithm(kCCPBKDF2),
-                        pptr.baseAddress!.withMemoryRebound(to: Int8.self, capacity: pw.count) { $0 }, pw.count,
-                        sptr.baseAddress!.assumingMemoryBound(to: UInt8.self), salt.count,
-                        CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds,
-                        dptr.baseAddress!.assumingMemoryBound(to: UInt8.self), keyLen)
+                    guard let passwordBytes = pptr.baseAddress,
+                          let saltBytes = sptr.baseAddress,
+                          let keyBytes = dptr.baseAddress else { return -1 }
+                    return passwordBytes.withMemoryRebound(to: CChar.self, capacity: pw.count) { passwordPtr in
+                        CCKeyDerivationPBKDF(
+                            CCPBKDFAlgorithm(kCCPBKDF2), passwordPtr, pw.count,
+                            saltBytes.assumingMemoryBound(to: UInt8.self), salt.count,
+                            CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), rounds,
+                            keyBytes.assumingMemoryBound(to: UInt8.self), keyLen)
+                    }
                 }
             }
         }
