@@ -32,24 +32,24 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 | dialog | 11 | alert,input,confirm | 0 | 3 | 0 | 8 | 0 | I&U; thiếu 8 biến thể |
 | device | 39 | 8 | 0 | 8 | 0 | 15 | 16 | I&U: name/model/system_version/battery_*/idiom/screen_* · PP: toggle wifi/bt/… + định danh |
 | app | 29 | 6 | 0 | 6 | 0 | 15 | 8 | I&U: bundle_id/version/build/name/open_url/can_open · PP: run/kill/mem_read/mem_write… |
-| file | 32 | 19 (+is_link) | 19 | 0 | 0 | 13 | 0 | **I&T POSIX + line-ops (đã test, Codex 5 vòng)**: +line_count/get_line(s)/set_line/insert_line/remove_line/find; còn thiếu sha/crc/mode/type/… |
+| file | 32 | 26 (+is_link/dir/ext/mtime) | 26 | 0 | 0 | 6 | 0 | **I&T POSIX + line-ops + hash/path/metadata (đã test, Codex hội tụ)**: +sha/crc/md/name/base/mode/type; còn thiếu relative/reads/writes vài biến thể |
 | clipboard/pasteboard | 11 | 4 | 0 | 4 | 0 | 7 | 0 | I&U (UIPasteboard) |
 | color | 2 | 4 (superset) | 2 | 0 | 0 | 0 | 0 | P: superset |
 | plist | 2 | 0 | 0 | 0 | 0 | 2 | 0 | M khả thi (đọc/ghi plist) |
 | thread | 9 | 0 | 0 | 0 | 0 | 9 | 0 | M khả thi qua `coroutine` (đã mở ở stdlib) + timer |
 | **string (mở rộng)** | *(ngoài 269)* | 11 | 11 | — | — | — | — | tiện ích Moc thêm, đã test |
-| **TỔNG (trong 269)** | **≥269** | — | **41** | **36** | **9** | **153** | **30** | 41+36+9=**86 có đối ứng (~32% sàn)** |
+| **TỔNG (trong 269)** | **≥269** | — | **48** | **36** | **9** | **146** | **30** | 48+36+9=**93 có đối ứng (~35% sàn)** |
 
 > Cập nhật 2026-12-19 (đợt 2): file line-ops (+7 hàm gốc) đã triển khai & test & Codex hội tụ → I&T 34→41, MISSING 160→153, phủ ~29%→~32%.
 
 ## 3. Kết luận số liệu (đo theo mẫu số gốc)
 | Chỉ số | Giá trị (sàn) |
 |---|---|
-| Có đối ứng (I&T+I&U+W) / ≥269 | **86 ≈ 32%** |
-| Đã test logic (Linux) I&T | **41** |
+| Có đối ứng (I&T+I&U+W) / ≥269 | **93 ≈ 35%** |
+| Đã test logic (Linux) I&T | **48** |
 | Có impl, chưa test thiết bị I&U | **36** |
 | Chờ quyền W | **9** (touch/key HID + chụp toàn m.hình) |
-| MISSING khả thi M | **~153** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer, file sha/crc/mode) |
+| MISSING khả thi M | **~146** (ưu tiên còn lại: screen phụ, sys version, dialog/http biến thể, image, plist, thread/timer, file sha/crc/mode) |
 | Platform/Private PP (chờ xác minh tài liệu) | **~30** |
 | **Đã test trên iPhone thật (READY)** | **0** |
 

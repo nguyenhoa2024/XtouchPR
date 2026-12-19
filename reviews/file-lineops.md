@@ -13,3 +13,9 @@ for files without a trailing newline. The new regression test covers the reporte
 
 Test: tests/fileapi.c — line-ops cơ bản, CRLF/LF/hỗn hợp, newline-cuối, chỉ số không nguyên, tệp mới vs rỗng-sẵn, find đệ quy.
 Trạng thái: **I&T** (logic test Linux); hành vi thiết bị như mọi file.* = sandbox app, chưa test iOS.
+
+## Đợt 2 — file hash/path/metadata (51810f9 → 8630c1d)
+Thêm file.md5/sha1/sha256/crc32 (+alias md/sha/crc), name/dir/ext/base, mode/mtime (C stat), type.
+- V1 51810f9: 2×P2 (name/dir không giữ root '/'; ext/base xử sai tệp ẩn '.env') → 8630c1d
+- V2 8630c1d: **0 finding** (hội tụ). Test: md5/sha1/sha256 'abc' chuẩn, root path, hidden file, mode range, type.
+file namespace: 12 → **26/32** (I&T). Parity tổng: ~32% → **~35%**.
