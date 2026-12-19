@@ -25,7 +25,14 @@
 | migration JB↔TS (bin/) | script | OOS | không áp dụng App-Store-path |
 | overlay HUD (toast/pose/volume) | UI | W | cần entitlement, device-untested |
 
-## Kết luận M (thiếu-khả-thi)
-**M = 0.** Không có thành phần nào vừa hợp lệ, vừa trong phạm vi, vừa iOS-hỗ-trợ-không-cần-quyền mà XtouchPR còn thiếu. Mọi khoảng trống còn lại rơi vào W (chờ Apple), PP (không khả thi App Store), OOS (chủ động loại), REPL (đã thay), hoặc REFUSED (chính sách).
+## Kết luận M (thiếu-khả-thi) — HIỆU CHỈNH sau REPLACEMENT COMPATIBILITY AUDIT
+Kết luận "M=0" vòng trước là **phiến diện** (đo trong phạm vi tự định). Đối chiếu từng-hàm REPL (`REPL-COMPAT-NATIVE.md`/`-OCR.md`/`-IMAGE.md`) cho bức tranh trung thực hơn:
 
-> Nếu vòng audit sau phát hiện bất kỳ mục M>0, nó được đưa vào `TASK_QUEUE.md` và triển khai ngay — không chỉ ghi báo cáo (theo chế độ thực thi liên tục).
+| Mục M (thiếu-khả-thi) | Trạng thái | Hành động |
+|---|---|---|
+| **OCR đa ngôn ngữ** (host hard-code vi/en) | **ĐÃ VÁ** vòng này (Automation.swift dùng toàn bộ ngôn ngữ thiết bị hỗ trợ) | triển khai ngay ✓ |
+| **Wider OpenCV** (blur/resize/warp/hough cho Lua) | **M — hoãn có lý do** | chưa test được khi thiếu OpenCV host (build macOS) + 0 script đóng gói dùng → `TASK_QUEUE.md`, KHÔNG stub giả |
+
+**M (đã triển khai được ngay): 1 (OCR đa ngôn ngữ).** **M (còn lại, hoãn minh bạch): 1 nhóm (wider OpenCV).** Phần còn lại vẫn là W (chờ Apple), PP (không khả thi App Store), **platform-limited** (posix process/socket — iOS sandbox cấm), OOS (mạng/FFI/ML/parser), REPL-subset (crypto hashing/posix cơ bản — mất phần nâng cao), REFUSED (license/RCE). **Không còn mục nào vừa-khả-thi-vừa-test-được-ngay mà bỏ sót.**
+
+> Theo chế độ thực thi liên tục: mục M khả thi-test-được → triển khai ngay (đã làm OCR); mục M chưa test được (cần native build) → ghi `TASK_QUEUE.md`, làm khi có host, KHÔNG báo hoàn thành giả.

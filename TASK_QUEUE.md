@@ -45,5 +45,9 @@
 - 🔄 E2 Codex review chéo mỗi commit (đang duy trì)
 - ⬜ E3 Rà soát hiệu năng/bộ nhớ tổng thể (tĩnh — Instruments cần thiết bị)
 
+## M hoãn minh bạch (REPLACEMENT COMPATIBILITY AUDIT 2026-12-19 — làm khi đủ điều kiện, KHÔNG stub giả)
+- ⬜ M-CV-WIDE: thêm hàm OpenCV rộng cho Lua (blur/resize/warp/hough…) — ĐK: (a) có opencv2.xcframework để test THẬT, (b) có script cụ thể cần. Hiện 0 script đóng gói dùng. Xem `docs/REPL-COMPAT-NATIVE.md §1`.
+- ✅ M-OCR-LANG: OCR đa ngôn ngữ — ĐÃ VÁ (Automation.swift dùng toàn bộ ngôn ngữ thiết bị, ưu tiên vi/en). Còn lại: đo độ chính xác trên thiết bị (`docs/BENCHMARK-PLAN.md`).
+
 ## Điều kiện DỪNG
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).

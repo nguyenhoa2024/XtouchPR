@@ -13,7 +13,9 @@
 | **Chức năng MẤT** | Mọi hàm OpenCV NGOÀI 20 trên (blur, resize, warpAffine, HoughLines, findHomography, SIFT…) | Script người-dùng tự viết gọi hàm ngoài 20 sẽ **lỗi** (`cv.xxx` nil). `cv_find_image_old` → thay bằng `match_template`+`min_max_loc`. |
 | Giới hạn nền tảng | — | cv ops cần opencv2.xcframework (build macOS); rectangle/put_text không cần |
 
-**Kết luận cv:** đủ cho script đóng gói; **mất** phần OpenCV API rộng cho script tuỳ biến → ghi rõ ở `10-PLATFORM-LIMITATIONS.md`. Bổ sung hàm cv khác = khả thi khi có nhu cầu (có OpenCV host), chưa cam kết trong bề mặt API.
+**Kết luận cv:** đủ cho script đóng gói; **mất** phần OpenCV API rộng (blur/resize/warp/hough…) cho script tuỳ biến → `REPL-COMPAT-IMAGE.md` + `10-PLATFORM-LIMITATIONS.md` gán **M** (thiếu-khả-thi). **Vì sao CHƯA nhúng ngay** (đúng quy tắc no-fake): các hàm này chạy qua OpenCV host, **không test được trên Linux** khi chưa có opencv2.xcframework (build macOS) → nhúng bây giờ chỉ ra stub chưa kiểm chứng = báo hoàn thành giả. Thêm nữa **0 script đóng gói** gọi chúng. Do đó: triển khai khi (a) có OpenCV host để test THẬT và (b) có nhu cầu script cụ thể — ghi vào `TASK_QUEUE.md`, không bỏ quên, không giả PASS.
+
+> Đối chiếu nhãn: doc này & Codex (`REPL-COMPAT-IMAGE.md`) THỐNG NHẤT — "wider OpenCV = M (khả thi nhưng chưa làm)", khác với các REPL khác (posix process/socket = platform-limited iOS cấm; ev/lpeg/openssl-cipher = OOS).
 
 ## 2. zip.so → zip.* (engine C + ZIPFoundation host)
 | Hạng mục | Bản gốc | zip.* |
