@@ -5,6 +5,7 @@ import Combine
 #if os(iOS)
 import UIKit
 import Vision
+import ImageIO
 import CoreGraphics
 #endif
 
@@ -131,6 +132,7 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
 func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
                       _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
     #if os(iOS)
+    guard let out else { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes
@@ -141,7 +143,7 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         let nb = UIScreen.main.nativeBounds
         let pw = Int(nb.width), ph = Int(nb.height)
         let bw = window.bounds.width, bh = window.bounds.height
-        guard pw > 0, ph > 0, bw > 0, bh > 0, let buf = malloc(pw * ph * 4) else { return }
+        guard pw > 0, ph > 0, bw > 0, bh > 0, let buf = calloc(pw * ph, 4) else { return }
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                                   bytesPerRow: pw * 4, space: cs,
@@ -149,7 +151,7 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         ctx.scaleBy(x: CGFloat(pw) / bw, y: CGFloat(ph) / bh)
         window.layer.render(in: ctx)
         w?.pointee = Int32(pw); h?.pointee = Int32(ph)
-        out?.pointee = buf.assumingMemoryBound(to: UInt8.self)
+        out.pointee = buf.assumingMemoryBound(to: UInt8.self)
         rc = 0
     }
     if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
@@ -196,12 +198,14 @@ func moc_host_decode(_ path: UnsafePointer<CChar>?, _ maxBytes: Int,
                      _ h: UnsafeMutablePointer<Int32>?,
                      _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
     #if os(iOS)
-    guard let path, let cg = UIImage(contentsOfFile: String(cString: path))?.cgImage else { return 1 }
+    guard let path, let out,
+          let source = CGImageSourceCreateWithURL(URL(fileURLWithPath: String(cString: path)) as CFURL, nil),
+          let cg = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return 1 }
     let pw = cg.width, ph = cg.height
     guard pw > 0, ph > 0 else { return 1 }
     // Chặn TRƯỚC khi malloc/vẽ (P1c)
-    let need = pw &* ph &* 4
-    if need <= 0 { return 1 }                       // tràn
+    guard pw <= Int32.max, ph <= Int32.max, pw <= Int.max / 4 / ph else { return 1 }
+    let need = pw * ph * 4
     if maxBytes > 0 && need > maxBytes { return 1 }
     guard let buf = malloc(need)?.assumingMemoryBound(to: UInt8.self) else { return 1 }
     let cs = CGColorSpaceCreateDeviceRGB()
@@ -226,7 +230,7 @@ func moc_host_decode(_ path: UnsafePointer<CChar>?, _ maxBytes: Int,
         i += 1
     }
     w?.pointee = Int32(pw); h?.pointee = Int32(ph)
-    out?.pointee = buf
+    out.pointee = buf
     return 0
     #else
     return 1

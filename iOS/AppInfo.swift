@@ -122,6 +122,7 @@ private final class OpenState {
 func moc_host_app_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)
     guard let urlC, let u = URL(string: String(cString: urlC)) else { return 1 }
+    guard !Thread.isMainThread else { return 1 }
     let sem = DispatchSemaphore(value: 0)
     let state = OpenState()
     var ok = false

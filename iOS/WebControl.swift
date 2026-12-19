@@ -162,7 +162,7 @@ final class WebControlServer: ObservableObject {
     // Theo dõi kết nối để huỷ khi stop.
     private func track(_ conn: NWConnection, gen: Int) -> Bool {
         lock.lock(); defer { lock.unlock() }
-        guard gen == epoch else { return false }
+        guard gen == epoch, connections.count < 64 else { return false }
         connections.append(conn)
         return true
     }
@@ -210,6 +210,10 @@ final class WebControlServer: ObservableObject {
 
     private func accept(_ conn: NWConnection, gen: Int) {
         guard track(conn, gen: gen) else { conn.cancel(); return }   // server đã stop/epoch đổi
+        // Một request mỗi kết nối, kể cả khi bên kia không gửi đủ body.
+        queue.asyncAfter(deadline: .now() + 30) { [weak self, weak conn] in
+            if let conn { self?.finish(conn) }
+        }
         conn.start(queue: queue)
         receive(conn, buffer: Data(), gen: gen)
     }
@@ -302,6 +306,13 @@ final class WebControlServer: ObservableObject {
         guard gen == epoch else {
             lock.unlock()
             respond(conn, HTTPResponse.status(503, tr("Máy chủ đã dừng"))); return
+        }
+        if sessions.count >= 256 {
+            sessions = sessions.filter { $0.value.expiry > Date() }
+            guard sessions.count < 256 else {
+                lock.unlock()
+                respond(conn, HTTPResponse.status(503, tr("Quá nhiều phiên"))); return
+            }
         }
         loginFailures.removeAll()
         sessions[token] = (role, Date().addingTimeInterval(WebControlServer.sessionTTL))
