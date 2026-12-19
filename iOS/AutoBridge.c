@@ -153,6 +153,22 @@ static int l_screen_color(lua_State *L){
     int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
     lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3;
 }
+/* get_color(x,y) -> số nguyên 0xRRGGBB (ghép dùng với namespace color). Toạ độ 0-based như screen.color. */
+static int l_screen_get_color(lua_State *L){
+    int x=(int)luaL_checkinteger(L,1), y=(int)luaL_checkinteger(L,2);
+    if(!ensure_frame()) return luaL_error(L,"screen.get_color: chụp màn hình chưa khả dụng (cần quyền)");
+    if(x<0||y<0||x>=gFW||y>=gFH) return luaL_error(L,"screen.get_color: toạ độ ngoài màn hình");
+    int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
+    lua_pushinteger(L,(lua_Integer)((r<<16)|(g<<8)|b)); return 1;
+}
+static int l_screen_width(lua_State *L){
+    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.width: chưa sẵn sàng");
+    (void)h; lua_pushinteger(L,(lua_Integer)w); return 1;
+}
+static int l_screen_height(lua_State *L){
+    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.height: chưa sẵn sàng");
+    (void)w; lua_pushinteger(L,(lua_Integer)h); return 1;
+}
 static int l_screen_find_color(lua_State *L){
     int R=(int)luaL_checkinteger(L,1), G=(int)luaL_checkinteger(L,2), B=(int)luaL_checkinteger(L,3);
     int tol=(int)luaL_optinteger(L,4,0);
@@ -1436,6 +1452,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{NULL,NULL}};
     static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
+        {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},

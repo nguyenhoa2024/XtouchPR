@@ -12,6 +12,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (screen — bổ sung, thuần C test được qua stub frame)
+- **screen.get_color(x,y)** (0xRRGGBB, 0-based, ghép color.explode), **screen.width()/height()**.
+  Engine **87 → 90 API**. Test trong auto.c (frame 8×6, pixel (3,2)=10,20,30).
+
 ### Thêm (color — ghép/tách/so màu, thuần C)
 - **color.rgb(r,g,b)** (clamp 0..255 → 0xRRGGBB), **color.explode(c)** → r,g,b, **color.distance(c1,c2)** (chênh kênh lớn nhất), **color.similar(c1,c2[,tol])** → bool. Engine **83 → 87 API**. Test đầy đủ Linux (clamp biên, distance, similar). Không cần quyền.
 

@@ -42,6 +42,11 @@
 | sys.available_memory() | — | byte còn dùng cho tiến trình (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
 | sys.total_memory() | — | RAM máy, byte (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
 
+## screen (bổ sung — ghép với color)
+| screen.get_color(x,y) | toạ độ 0-based | số nguyên 0xRRGGBB tại điểm | cần ⛔ chụp màn hình | ≈ get_color |
+| screen.width() | — | chiều rộng màn hình (px) | — | ≈ width |
+| screen.height() | — | chiều cao màn hình (px) | — | ≈ height |
+
 ## color  (thuần C — test đầy đủ Linux, không cần quyền)
 | color.rgb(r,g,b) | 3 kênh 0..255 (tự clamp) | số nguyên 0xRRGGBB | — | ≈ color |
 | color.explode(c) | số nguyên màu | r,g,b (0..255) | — | ≈ color |
