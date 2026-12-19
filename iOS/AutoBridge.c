@@ -1434,29 +1434,39 @@ static const char *PRELUDE =
  "    local line=s:sub(i,stop) if line:sub(-1)=='\\r' then line=line:sub(1,-2) end\n"
  "    out[#out+1]=line if not a then break end i=a+1 end\n"
  "  return out end\n"
- /* file line-ops (parity XXTouch) — dựng trên file.read/write + string.lines (đã test).
-    GIỮ kiểu xuống dòng gốc (CRLF/LF) và trạng thái newline cuối; chỉ nhận chỉ số nguyên; trả nil,err khi lỗi. */
- "local function _moc_lines_meta(path)\n"                   /* -> lines, nl, term  hoặc nil */
- "  local s=file.read(path) if not s then return nil end\n"
- "  local nl = s:find('\\r\\n',1,true) and '\\r\\n' or '\\n'\n"
- "  local term = (#s>0 and s:sub(-1)=='\\n')\n"
- "  return string.lines(s), nl, term end\n"
- "local function _moc_write_lines(path,t,nl,term)\n"
- "  nl=nl or '\\n'\n"
- "  if #t==0 then return file.write(path,'') end\n"
- "  local body=table.concat(t,nl) if term then body=body..nl end\n"
- "  return file.write(path,body) end\n"
+ /* file line-ops (parity XXTouch) — dựng trên file.read/write (đã test).
+    Mô hình GIỮ separator THEO TỪNG DÒNG (CRLF/LF/none) để sửa 1 dòng không đụng dòng khác;
+    chỉ nhận chỉ số nguyên; trả nil,err khi lỗi. */
+ "local function _moc_split(s)\n"                             /* -> lines[], seps[] (sep theo từng dòng; '' chỉ ở dòng cuối chưa kết newline) */
+ "  local lines,seps={},{} local i,n=1,#s\n"
+ "  while i<=n do local a=s:find('\\n',i,true)\n"
+ "    if not a then lines[#lines+1]=s:sub(i) seps[#seps+1]='' i=n+1\n"
+ "    else local e=a-1 local sep='\\n' if e>=i and s:sub(e,e)=='\\r' then e=e-1 sep='\\r\\n' end\n"
+ "      lines[#lines+1]=s:sub(i,e) seps[#seps+1]=sep i=a+1 end end\n"
+ "  return lines,seps end\n"
+ "local function _moc_dnl(seps) for _,v in ipairs(seps) do if v~='' then return v end end return '\\n' end\n"
+ "local function _moc_join(lines,seps)\n"
+ "  local n=#lines if n==0 then return '' end local p={}\n"
+ "  for i=1,n do p[#p+1]=lines[i] p[#p+1]=seps[i] or '' end\n"
+ "  if lines[n]=='' and (seps[n]==nil or seps[n]=='') then p[#p+1]=_moc_dnl(seps) end\n"  /* dòng rỗng cuối: thêm sep để đọc lại không mất dòng */
+ "  return table.concat(p) end\n"
+ "local function _moc_meta(path) local s=file.read(path) if not s then return nil end return _moc_split(s) end\n"
  "local function _moc_isidx(n,hi) return type(n)=='number' and n%1==0 and n>=1 and n<=hi end\n"
- "function file.get_lines(path) local t=_moc_lines_meta(path) return t end\n"
- "function file.line_count(path) local t=_moc_lines_meta(path) if not t then return nil end return #t end\n"
- "function file.get_line(path,n) local t=_moc_lines_meta(path) if not t then return nil end return t[n] end\n"
- "function file.set_line(path,n,text) local t,nl,term=_moc_lines_meta(path) if not t then return nil,'không đọc được tệp' end if not _moc_isidx(n,#t) then return nil,'chỉ số dòng không hợp lệ' end t[n]=tostring(text) return _moc_write_lines(path,t,nl,term) end\n"
- "function file.insert_line(path,n,text) local t,nl,term=_moc_lines_meta(path)\n"
- "  if not t then if file.exists(path) then return nil,'không đọc được tệp' end t,nl,term={},'\\n',true end\n"  /* chỉ coi là rỗng khi tệp THỰC SỰ chưa tồn tại */
- "  if text==nil then text=n n=#t+1 end\n"
- "  if not _moc_isidx(n,#t+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
- "  table.insert(t,n,tostring(text)) return _moc_write_lines(path,t,nl,term) end\n"
- "function file.remove_line(path,n) local t,nl,term=_moc_lines_meta(path) if not t then return nil,'không đọc được tệp' end if not _moc_isidx(n,#t) then return nil,'chỉ số dòng không hợp lệ' end table.remove(t,n) return _moc_write_lines(path,t,nl,term) end\n"
+ "function file.get_lines(path) local l=_moc_meta(path) return l end\n"
+ "function file.line_count(path) local l=_moc_meta(path) if not l then return nil end return #l end\n"
+ "function file.get_line(path,n) local l=_moc_meta(path) if not l then return nil end return l[n] end\n"
+ "function file.set_line(path,n,text) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end l[n]=tostring(text) return file.write(path,_moc_join(l,sp)) end\n"
+ "function file.insert_line(path,n,text) local l,sp=_moc_meta(path)\n"
+ "  if not l then if file.exists(path) then return nil,'không đọc được tệp' end l,sp={},{} end\n"  /* chỉ coi là rỗng khi tệp THỰC SỰ chưa tồn tại */
+ "  if text==nil then text=n n=#l+1 end\n"
+ "  if not _moc_isidx(n,#l+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  local dnl=_moc_dnl(sp)\n"
+ "  if n==#l+1 then\n"                                        /* chèn cuối */
+ "    if #l>0 and sp[#l]=='' then sp[#l]=dnl l[#l+1]=tostring(text) sp[#l]=''\n"  /* trước đó chưa kết newline -> GIỮ không-newline-cuối */
+ "    else l[#l+1]=tostring(text) sp[#l]=dnl end\n"
+ "  else table.insert(l,n,tostring(text)) table.insert(sp,n,dnl) end\n"
+ "  return file.write(path,_moc_join(l,sp)) end\n"
+ "function file.remove_line(path,n) local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end if not _moc_isidx(n,#l) then return nil,'chỉ số dòng không hợp lệ' end table.remove(l,n) table.remove(sp,n) return file.write(path,_moc_join(l,sp)) end\n"
  "function file.find(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
  "  for _,nm in ipairs(items) do local full=dir..'/'..nm\n"
  "    if pat==nil or pat=='' or string.contains(nm,pat) then out[#out+1]=full end\n"

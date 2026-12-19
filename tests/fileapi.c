@@ -133,6 +133,19 @@ int main(int argc, char **argv){
         /* insert vào tệp CHƯA tồn tại -> tạo mới (an toàn, không phá gì) */
         "assert(file.insert_line(d..'/new.txt','first'))\n"
         "assert(file.read(d..'/new.txt')=='first\\n')\n"
+        /* GIỮ separator theo TỪNG dòng trong tệp hỗn hợp CRLF/LF (chỉ dòng sửa đổi) */
+        "assert(file.write(d..'/mix.txt','a\\r\\nb\\nc'))\n"
+        "assert(file.set_line(d..'/mix.txt',1,'A'))\n"
+        "assert(file.read(d..'/mix.txt')=='A\\r\\nb\\nc')\n"       /* sep sau b/c không bị đổi */
+        /* dòng rỗng cuối: append '' vào 'a' -> đọc lại thành 2 dòng {a,''} (không mất dòng) */
+        "assert(file.write(d..'/ef.txt','a'))\n"
+        "assert(file.insert_line(d..'/ef.txt',''))\n"
+        "local efl=file.get_lines(d..'/ef.txt')\n"
+        "assert(#efl==2 and efl[1]=='a' and efl[2]=='')\n"
+        /* set dòng duy nhất thành '' -> vẫn 1 dòng rỗng (không thành tệp 0 dòng) */
+        "assert(file.write(d..'/one.txt','z'))\n"
+        "assert(file.set_line(d..'/one.txt',1,''))\n"
+        "assert(file.line_count(d..'/one.txt')==1 and file.get_line(d..'/one.txt',1)=='')\n"
         /* find đệ quy theo chuỗi con tên */
         "assert(file.write(d..'/sub/deep/found.log','x'))\n"
         "local fnd=file.find(d,'found')\n"
