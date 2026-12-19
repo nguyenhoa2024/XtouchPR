@@ -37,7 +37,7 @@ struct MocWidgetView: View {
     var body: some View {
         if !entry.configured {
             VStack(alignment: .leading, spacing: 4) {
-                Label("XtouchPR", systemImage: "wand.and.rays").font(.caption).bold()
+                Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
                 Text("Chưa cấu hình App Group").font(.caption2).foregroundStyle(.secondary)
             }.padding()
         } else {
@@ -56,7 +56,7 @@ struct MocWidgetView: View {
 
     private var small: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Label("XtouchPR", systemImage: "wand.and.rays").font(.caption2).bold()
+            Label("XtouchPR", systemImage: "wand.and.rays").font(.caption2.bold())
             engineLabel.font(.caption)
             Spacer(minLength: 0)
             HStack {
@@ -72,7 +72,7 @@ struct MocWidgetView: View {
     private var medium: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Label("XtouchPR", systemImage: "wand.and.rays").font(.caption).bold()
+                Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
                 Spacer()
                 engineLabel.font(.caption)
             }
