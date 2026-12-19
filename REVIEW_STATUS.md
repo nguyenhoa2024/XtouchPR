@@ -6,7 +6,7 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → commit cdc1848 (exit 0) — **0 finding (Web Control hội tụ sau 2 vòng vá)** |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → commit 1a73006 (exit 0) — **0 finding (screen.get_color/width/height hội tụ sau 1 vòng vá)** |
 | Commit đã review | b233fde (color, 0 finding), d3e9594/9a11aed/127c05e (http.download → 1×P2+1×P3), 5f1567d (sys memory, 0 finding), 6f6d83a (utils gen_uuid/random_bytes, 0 finding), 7293935 (chốt image), 3b36271, b3b701a, 9cff8f9 (feat image → 3×P1+2×P2); 4671b26 (chốt app), 898554b (feat app → 2×P2); 219ec6b (chốt dialog), d2c2eea, d2cf318 (feat dialog → 1×P1+3×P2); 506987a (chốt http), 0f2209c, ee41833, d33c8a3 (feat http → 3×P1+1×P2); 0a7a4f1 (chốt device), 7c412b1 (feat device → 1×P2+1×P3); trước: 0b605c8 (chốt clipboard), 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
