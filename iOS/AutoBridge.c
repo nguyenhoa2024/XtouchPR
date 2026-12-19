@@ -1462,6 +1462,53 @@ static int img_compare_core(lua_State *L, int ia, int ib, int itol){
 }
 static int l_img_compare(lua_State *L){ return img_compare_core(L,1,2,3); }   /* method a:compare(b[,tol]) */
 static int l_image_compare(lua_State *L){ return img_compare_core(L,1,2,3); } /* image.compare(a,b[,tol]) */
+static int clamp_byte(lua_Integer v);  /* định nghĩa ở phần color bên dưới */
+static int l_img_set_pixel(lua_State *L){ /* set_pixel(x,y,r,g,b[,a=255]) → true/nil,err; 1-based */
+    Img *im = check_img(L,1);
+    lua_Integer x = luaL_checkinteger(L,2), y = luaL_checkinteger(L,3);
+    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    if(x<1 || y<1 || x>im->w || y>im->h){ lua_pushnil(L); lua_pushstring(L,"image: toạ độ ngoài biên"); return 2; }
+    unsigned char *p = im->rgba + (((size_t)(y-1)*im->w) + (x-1))*4;
+    p[0]=(unsigned char)clamp_byte(luaL_checkinteger(L,4));
+    p[1]=(unsigned char)clamp_byte(luaL_checkinteger(L,5));
+    p[2]=(unsigned char)clamp_byte(luaL_checkinteger(L,6));
+    p[3]=(unsigned char)clamp_byte(luaL_optinteger(L,7,255));
+    lua_pushboolean(L,1); return 1;
+}
+static int l_img_copy(lua_State *L){ /* copy() → ảnh mới sao chép toàn bộ pixel */
+    Img *im = check_img(L,1);
+    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    unsigned char *buf = img_create(L,im->w,im->h);
+    if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
+    memcpy(buf, im->rgba, (size_t)im->w*(size_t)im->h*4u);
+    return 1;
+}
+/* merge/oper_merge: ghép (alpha-blend) ảnh `top` lên `base` tại (x,y) 1-based, SỬA base tại chỗ,
+   trả về base. Vùng của top vượt biên base bị cắt bỏ. */
+static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy){
+    Img *base = check_img(L,ibase), *top = check_img(L,itop);
+    if(!base->rgba || !top->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    lua_Integer ox = luaL_optinteger(L,ix,1), oy = luaL_optinteger(L,iy,1);
+    for(int ty=0; ty<top->h; ty++){
+        lua_Integer by = oy - 1 + ty;
+        if(by < 0 || by >= base->h) continue;
+        for(int tx=0; tx<top->w; tx++){
+            lua_Integer bx = ox - 1 + tx;
+            if(bx < 0 || bx >= base->w) continue;
+            const unsigned char *s = top->rgba + (((size_t)ty*top->w)+tx)*4;
+            unsigned char *d = base->rgba + (((size_t)by*base->w)+bx)*4;
+            unsigned int a = s[3];
+            if(a==255){ d[0]=s[0]; d[1]=s[1]; d[2]=s[2]; d[3]=255; }
+            else if(a!=0){
+                for(int c=0;c<3;c++) d[c]=(unsigned char)((s[c]*a + d[c]*(255-a) + 127)/255);
+                unsigned int na = a + d[3]*(255-a)/255; d[3]=(unsigned char)(na>255?255:na);
+            }
+        }
+    }
+    lua_settop(L, ibase); return 1;   /* trả base */
+}
+static int l_img_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }    /* base:merge(top[,x,y]) */
+static int l_image_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }  /* image.merge(base,top[,x,y]) */
 
 /* ---------- color (thuần C — ghép/tách/so màu 0xRRGGBB) ---------- */
 static int clamp_byte(lua_Integer v){ return v<0?0:(v>255?255:(int)v); }
@@ -1933,7 +1980,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},
         {"bid",l_app_bid},{"localized_name",l_app_localized_name},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
-        {"compare",l_image_compare},{"is",l_image_is},{NULL,NULL}};
+        {"compare",l_image_compare},{"is",l_image_is},{"merge",l_image_merge},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
         {"distance",l_color_distance},{"similar",l_color_similar},
         {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
@@ -1946,7 +1993,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
 
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},
-        {"pixel",l_img_pixel},{"crop",l_img_crop},{"compare",l_img_compare},{NULL,NULL}};
+        {"pixel",l_img_pixel},{"set_pixel",l_img_set_pixel},{"crop",l_img_crop},{"copy",l_img_copy},
+        {"merge",l_img_merge},{"compare",l_img_compare},{NULL,NULL}};
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");

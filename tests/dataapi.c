@@ -214,6 +214,22 @@ int main(void){
         "assert(select(1,m:crop(1,1,9223372036854775807,1))==nil)\n"
         "assert(select(1,m:crop(9223372036854775807,1,1,1))==nil)\n"
         "assert(select(1,m:crop(1,1,3,1))==nil)\n"               /* cw vượt biên phải */
+        /* set_pixel + copy (độc lập với bản gốc) */
+        "local cp=m:copy() assert(image.compare(m,cp)==1.0)\n"
+        "assert(cp:set_pixel(1,1, 1,2,3,4)==true)\n"
+        "local pr=select(1,cp:pixel(1,1)) assert(pr==1 and select(1,m:pixel(1,1))==10)\n"  /* copy không ảnh hưởng gốc */
+        "assert(select(1,cp:set_pixel(0,0,1,1,1))==nil)\n"       /* ngoài biên → nil,err */
+        /* merge: top mờ hoàn toàn (a=0) không đổi base; top đục (a=255) ghi đè */
+        "local base=image.new(2,2,string.char(0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255))\n"
+        "local topO=image.new(1,1,string.char(200,100,50,255))\n"
+        "assert(base:merge(topO,2,2)==base)\n"                    /* trả về base */
+        "local rr=select(1,base:pixel(2,2)) assert(rr==200)\n"   /* ghi đè pixel (2,2) */
+        "assert(select(1,base:pixel(1,1))==0)\n"                  /* pixel khác giữ nguyên */
+        "local topT=image.new(1,1,string.char(255,255,255,0))\n"
+        "base:merge(topT,1,1) assert(select(1,base:pixel(1,1))==0)\n"  /* a=0 → không đổi */
+        "local topH=image.new(1,1,string.char(100,100,100,128))\n"  /* alpha ~50% blend */
+        "image.merge(base,topH,1,1) local hr=select(1,base:pixel(1,1)) assert(hr>=49 and hr<=51)\n"
+        "base:merge(topO,5,5) assert(select(1,base:pixel(2,2))==200)\n"  /* ngoài biên → bỏ qua, không crash */
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
