@@ -699,22 +699,33 @@ static int l_file_list(lua_State *L){
         lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
     closedir(d); return 1;
 }
-/* copy an toàn: ghi vào tệp tạm cùng thư mục đích rồi rename vào chỗ (atomic).
-   Không bao giờ cắt cụt dst hiện có khi lỗi, và an toàn với copy(path,path)
-   (đọc nguồn ghi tạm rồi thay thế bằng bản sao giống hệt). Trả 0 OK, khác 0 = lỗi. */
+/* copy an toàn: ghi vào tệp tạm BASENAME NGẮN trong THƯ MỤC của dst (tránh ENAMETOOLONG,
+   cùng filesystem để rename atomic) rồi rename vào chỗ. Giữ quyền theo nguồn (fchmod). Không
+   cắt cụt dst hiện có khi lỗi. same-file (kể cả hardlink/symlink alias) -> no-op, giữ nguyên
+   inode & quyền. Trả 0 OK, khác 0 = lỗi. */
 static int copy_file_bytes(const char *src, const char *dst, const char **err){
-    FILE *in=fopen(src,"rb"); if(!in){ *err=strerror(errno); return 1; }
-    size_t dn=strlen(dst);
-    if(dn==0 || dn>4000){ fclose(in); *err="đường dẫn đích không hợp lệ"; return 1; }
-    char tmp[4100]; snprintf(tmp,sizeof tmp,"%s.mocXXXXXX",dst);
+    struct stat sst;
+    if(stat(src,&sst)!=0){ *err=strerror(errno); return 1; }
+    struct stat dstst;
+    if(stat(dst,&dstst)==0 && dstst.st_dev==sst.st_dev && dstst.st_ino==sst.st_ino) return 0; /* cùng tệp */
+    char dir[4000];
+    const char *slash=strrchr(dst,'/');
+    if(slash){ size_t dl=(size_t)(slash-dst); if(dl>=sizeof dir){ *err="đường dẫn quá dài"; return 1; }
+        memcpy(dir,dst,dl); dir[dl]=0; }
+    else { dir[0]='.'; dir[1]=0; }
+    char tmp[4100]; int need=snprintf(tmp,sizeof tmp,"%s/.moctmpXXXXXX",dir);
+    if(need<0 || need>=(int)sizeof tmp){ *err="đường dẫn quá dài"; return 1; }
     int fd=mkstemp(tmp);
-    if(fd<0){ *err=strerror(errno); fclose(in); return 1; }
+    if(fd<0){ *err=strerror(errno); return 1; }
+    (void)fchmod(fd, sst.st_mode & 0777);        /* giữ quyền theo nguồn */
     FILE *out=fdopen(fd,"wb");
-    if(!out){ *err=strerror(errno); close(fd); remove(tmp); fclose(in); return 1; }
+    if(!out){ *err=strerror(errno); close(fd); remove(tmp); return 1; }
+    FILE *in=fopen(src,"rb");
+    if(!in){ *err=strerror(errno); fclose(out); remove(tmp); return 1; }
     char buf[65536]; size_t r; int bad=0;
     while((r=fread(buf,1,sizeof buf,in))>0){ if(fwrite(buf,1,r,out)!=r){ bad=1; break; } }
     if(!bad && ferror(in)) bad=1;
-    int cerr=fclose(out); fclose(in);
+    fclose(in); int cerr=fclose(out);
     if(bad||cerr){ remove(tmp); *err="sao chép thất bại"; return 1; }
     if(rename(tmp,dst)!=0){ *err=strerror(errno); remove(tmp); return 1; }
     return 0;
@@ -735,37 +746,37 @@ static int l_file_move(lua_State *L){
     }
     lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2;
 }
-/* đọc toàn tệp -> bảng dòng (tách '\n', bỏ '\r' cuối dòng). Trần 128MiB như file.read.
-   Giải phóng buffer C NGAY sau khi nạp vào chuỗi Lua, nên vòng lặp dựng bảng (có thể ném
-   lỗi hết bộ nhớ) không rò buffer gốc; dựng bảng dùng bộ nhớ Lua (bị trần mem_alloc 256MiB
-   của engine chặn, lỗi mềm). Chặn số dòng để tránh bảng phình bất thường. */
+/* đọc toàn tệp -> bảng dòng (tách '\n', bỏ '\r' cuối dòng). Trần 128MiB.
+   Buffer đọc là USERDATA do Lua quản lý: nếu cấp phát ném lỗi thì không rò (chưa mở tệp);
+   giữa fopen..fclose KHÔNG có lệnh Lua nào nên FILE* không rò; dựng bảng có thể ném lỗi hết
+   bộ nhớ (bị trần engine 256MiB chặn, lỗi mềm) nhưng userdata được GC thu, không rò bộ nhớ C.
+   Chặn số dòng MAXLINES để tránh bảng phình bất thường. */
 static int l_file_read_lines(lua_State *L){
     const char *path=luaL_checkstring(L,1);
+    struct stat st;
+    if(stat(path,&st)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if(S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"là thư mục"); return 2; }
+    if(st.st_size > (off_t)128*1024*1024){ lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
+    size_t sz=(size_t)(st.st_size>0?st.st_size:0);
+    char *buf=(char*)lua_newuserdatauv(L, sz?sz:1, 0);  /* bộ nhớ Lua-managed (GC lo), không rò C */
     FILE *f=fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    if(fseek(f,0,SEEK_END)!=0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"seek thất bại"); return 2; }
-    long sz=ftell(f);
-    if(sz<0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tell thất bại"); return 2; }
-    if(sz > (long)128*1024*1024){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
-    rewind(f);
-    char *buf=malloc((size_t)sz ? (size_t)sz : 1);
-    if(!buf){ fclose(f); lua_pushnil(L); lua_pushstring(L,"thiếu bộ nhớ"); return 2; }
-    size_t rd=fread(buf,1,(size_t)sz,f); int ferr=ferror(f); fclose(f);
-    if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
-    lua_pushlstring(L,buf,rd);        /* S = toàn bộ nội dung (chuỗi Lua) */
-    free(buf);                        /* buffer C xong việc; phần còn lại chỉ dùng bộ nhớ Lua */
-    size_t n; const char *s=lua_tolstring(L,-1,&n);  /* con trỏ ổn định khi S còn trên stack */
+    size_t rd=fread(buf,1,sz,f); int ferr=ferror(f); fclose(f);  /* không lệnh Lua giữa fopen..fclose */
+    if(ferr){ lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
     const lua_Integer MAXLINES=5000000;
     lua_newtable(L); lua_Integer idx=0; size_t start=0;
-    for(size_t i=0;i<n;i++){
-        if(s[i]=='\n'){
+    for(size_t i=0;i<rd;i++){
+        if(buf[i]=='\n'){
             if(idx>=MAXLINES){ lua_pushnil(L); lua_pushstring(L,"quá nhiều dòng (>5e6)"); return 2; }
-            size_t end=i; if(end>start && s[end-1]=='\r') end--;
-            lua_pushlstring(L,s+start,end-start); lua_seti(L,-2,++idx); start=i+1;
+            size_t end=i; if(end>start && buf[end-1]=='\r') end--;
+            lua_pushlstring(L,buf+start,end-start); lua_seti(L,-2,++idx); start=i+1;
         }
     }
-    if(start<n && idx<MAXLINES){ size_t end=n; if(end>start && s[end-1]=='\r') end--;
-        lua_pushlstring(L,s+start,end-start); lua_seti(L,-2,++idx); }
-    return 1;  /* trả bảng (trên đỉnh stack) */
+    if(start<rd){
+        if(idx>=MAXLINES){ lua_pushnil(L); lua_pushstring(L,"quá nhiều dòng (>5e6)"); return 2; }
+        size_t end=rd; if(end>start && buf[end-1]=='\r') end--;
+        lua_pushlstring(L,buf+start,end-start); lua_seti(L,-2,++idx);
+    }
+    return 1;  /* trả bảng (đỉnh stack, trên userdata) */
 }
 
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){

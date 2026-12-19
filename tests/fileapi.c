@@ -69,6 +69,8 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/lines2.txt','a\\nb\\n'))\n"    /* newline cuối -> không sinh dòng rỗng */
         "local ln2=file.read_lines(d..'/lines2.txt')\n"
         "assert(#ln2==2 and ln2[1]=='a' and ln2[2]=='b')\n"
+        "local dv,de=file.read_lines(d)\n"                    /* thư mục -> nil,err */
+        "assert(dv==nil and type(de)=='string')\n"
         /* string helpers (PRELUDE) */
         "assert(('  hi  '):trim()=='hi')\n"
         "assert(('xxhi'):ltrim()=='xxhi')\n"
