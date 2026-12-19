@@ -12,7 +12,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
-### Thêm (sys — thông tin bộ nh號)
+### Thêm (sys — thông tin bộ nhớ)
 - **sys.available_memory() / sys.total_memory()** (byte) — host hook `moc_host_meminfo` (iOS: os_proc_available_memory + ProcessInfo.physicalMemory). Engine **80 → 82 API**. Marshaling test Linux PASS; giá trị thật chờ thiết bị.
 
 ### Thêm (utils — ngẫu nhiên an toàn)
