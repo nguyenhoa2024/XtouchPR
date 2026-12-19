@@ -172,6 +172,8 @@
 "Script tự động" = "Script tự động";
 "Sáng" = "Sáng";
 "Sắp xếp" = "Sắp xếp";
+"Sắp xếp theo thứ tự giảm dần" = "Sắp xếp theo thứ tự giảm dần";
+"Sắp xếp theo thứ tự tăng dần" = "Sắp xếp theo thứ tự tăng dần";
 "Sẵn sàng" = "Sẵn sàng";
 "Số dòng" = "Số dòng";
 "Số ký tự" = "Số ký tự";
@@ -208,6 +210,7 @@
 "Tác vụ mới" = "Tác vụ mới";
 "Tác vụ đã lên lịch" = "Tác vụ đã lên lịch";
 "Tên" = "Tên";
+"Tên hiển thị" = "Tên hiển thị";
 "Tên không hợp lệ hoặc đang bị ẩn." = "Tên không hợp lệ hoặc đang bị ẩn.";
 "Tên tác vụ" = "Tên tác vụ";
 "Tìm nhóm cài đặt" = "Tìm nhóm cài đặt";

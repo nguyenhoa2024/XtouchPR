@@ -172,6 +172,8 @@
 "Script tự động" = "自动化脚本";
 "Sáng" = "浅色";
 "Sắp xếp" = "排序方式";
+"Sắp xếp theo thứ tự giảm dần" = "降序";
+"Sắp xếp theo thứ tự tăng dần" = "升序";
 "Sẵn sàng" = "就绪";
 "Số dòng" = "行号";
 "Số ký tự" = "字符数";
@@ -208,6 +210,7 @@
 "Tác vụ mới" = "新建任务";
 "Tác vụ đã lên lịch" = "已计划的任务";
 "Tên" = "名称";
+"Tên hiển thị" = "显示名称";
 "Tên không hợp lệ hoặc đang bị ẩn." = "名称无效或已隐藏。";
 "Tên tác vụ" = "任务名称";
 "Tìm nhóm cài đặt" = "查找设置组";

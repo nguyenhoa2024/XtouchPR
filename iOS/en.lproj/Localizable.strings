@@ -172,6 +172,8 @@
 "Script tự động" = "Automation script";
 "Sáng" = "Light";
 "Sắp xếp" = "Sort by";
+"Sắp xếp theo thứ tự giảm dần" = "Descending";
+"Sắp xếp theo thứ tự tăng dần" = "Ascending";
 "Sẵn sàng" = "Ready";
 "Số dòng" = "Line numbers";
 "Số ký tự" = "Character count";
@@ -208,6 +210,7 @@
 "Tác vụ mới" = "New task";
 "Tác vụ đã lên lịch" = "Scheduled tasks";
 "Tên" = "Name";
+"Tên hiển thị" = "Display name";
 "Tên không hợp lệ hoặc đang bị ẩn." = "Invalid or hidden name.";
 "Tên tác vụ" = "Task name";
 "Tìm nhóm cài đặt" = "Find a settings group";
