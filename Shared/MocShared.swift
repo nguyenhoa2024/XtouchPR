@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(WidgetKit)
+import WidgetKit
+#endif
 
 // Kho dùng chung giữa app chính và widget (WidgetKit) qua App Group.
 //
@@ -22,8 +25,16 @@ enum MocShared {
     }
 
     static func saveStatus(_ status: MocStatus) {
+        // Bỏ qua updatedAt khi so sánh: chỉ reload widget khi nội dung HIỂN THỊ đổi (tránh spam reload).
+        var changed = true
+        let old = loadStatus()
+        var a = status; a.updatedAt = old.updatedAt
+        if a == old { changed = false }
         guard let data = try? JSONEncoder().encode(status) else { return }
         defaults.set(data, forKey: statusKey)
+        #if canImport(WidgetKit)
+        if changed { WidgetCenter.shared.reloadAllTimelines() }
+        #endif
     }
 
     static func loadStatus() -> MocStatus {

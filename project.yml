@@ -13,6 +13,7 @@ targets:
     sources: [iOS, Lua, Shared]
     dependencies:
       - package: ZIPFoundation
+      - target: MocWidget           # app nhúng widget extension
     info:
       path: Generated/Info.plist
       properties:
@@ -34,6 +35,28 @@ targets:
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
       HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
+
+  # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
+  # LƯU Ý: quyền App Group (com.apple.security.application-groups) phải do CHỦ DỰ ÁN thêm vào
+  # Entitlements của CẢ app lẫn widget (Claude không sửa Entitlements). Chưa có App Group thì
+  # MocShared lùi về .standard: widget vẫn chạy nhưng hiển thị "chưa cấu hình". Xem docs/PERMISSIONS.md.
+  MocWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "16.0"
+    sources: [MocWidget, Shared]
+    info:
+      path: Generated/MocWidget-Info.plist
+      properties:
+        CFBundleDisplayName: "XtouchPR"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.widget
+      SWIFT_VERSION: "5.0"
+      MARKETING_VERSION: "0.3"
+      CURRENT_PROJECT_VERSION: "1"
+      # CODE_SIGN_ENTITLEMENTS: CHỦ DỰ ÁN thêm sau khi tạo App Group (không đặt ở đây).
 schemes:
   Moc:
     build:
