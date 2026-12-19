@@ -57,7 +57,18 @@ Chạy python3 import_sample.py trong thư mục Moc cạnh Payload gốc để 
 | XXTELogCell | Trạng thái tác vụ và 100 sự kiện gần nhất |
 | XXTEMoreLicenseCell, XXTEMoreSwitchCell | Kích hoạt qua server Mộc và cài đặt |
 
-Nhấn + trong Tệp để tạo thư mục, tạo script hoặc nhập .lua UTF-8 tối đa 32 KiB. Nhấn giữ một mục để đổi tên, chia sẻ tệp hoặc xóa. Bấm Lưu thay đổi trước khi thoát trình sửa tệp. Thẻ Lua và OCR có bản nháp riêng tự lưu. Tác vụ chạy lần lượt, khi bận ứng dụng từ chối chạy thêm. Chưa có lập lịch, quản lý tiến trình nền, duyệt thư mục hệ thống hay điều khiển từ xa. Bố cục bốn thẻ do Mộc thiết kế theo nhóm chức năng của mẫu.
+Nhấn + trong Tệp để tạo thư mục, tạo script hoặc nhập .lua UTF-8 tối đa 32 KiB. Nhấn giữ một mục để đổi tên, chia sẻ tệp hoặc xóa. Bấm Lưu thay đổi trước khi thoát trình sửa tệp. Thẻ Lua và OCR có bản nháp riêng tự lưu. Tác vụ chạy lần lượt, khi bận ứng dụng từ chối chạy thêm. Bố cục các thẻ do Mộc thiết kế theo nhóm chức năng của mẫu.
+
+## 0.4 — Điều khiển và Tự động hóa (mới, chưa kiểm thử thiết bị)
+
+Bổ sung hai thẻ:
+
+- **Điều khiển**: kết nối tới engine XXTouch Classic đang chạy trên thiết bị của chính người dùng qua HTTP API `/api/*` (cổng mặc định 46952) — xem trạng thái máy, liệt kê/chọn/chạy/dừng/tạm dừng script. Moc là client; không tích hợp license của bản gốc. Định danh thiết bị chỉ hiển thị tại chỗ, không lưu, không gửi đi.
+- **Tự động hóa**: Native Automation Engine riêng (`iOS/AutoBridge.c`, tách khỏi sandbox văn bản `moc_run`). Script Lua gọi `touch.*`, `key.*`, `screen.*` (size/snapshot/color/find_color/is_colors/find_image/ocr/wait_color/tap_color), `sys.*` (msleep/log/toast/tick). Không giới hạn tổng số lệnh; có nút Dừng và trần RAM.
+
+Bơm chạm/phím thật dùng IOKit HID (`iOS/HID.c`) và chụp toàn màn hình cần **quyền hệ thống** — xem `docs/PERMISSIONS.md`, `docs/apple-dossier.md`. Phần logic đã kiểm thử trên Linux (`bash tests/run-automation.sh`); **chưa có chức năng nào được kiểm thử trên iPhone thật** (chờ build `.tipa`).
+
+Đối chiếu đầy đủ với bản gốc: `docs/FEATURE-PARITY-AUDIT.md`, `docs/MISSING-FEATURES.md`, `docs/API-COMPATIBILITY-MATRIX.md`, lộ trình `docs/IMPLEMENTATION-ROADMAP.md`. Quy trình review: `AGENTS.md`, `REVIEW_WORKFLOW.md`.
 
 ## Đóng gói iPhone
 

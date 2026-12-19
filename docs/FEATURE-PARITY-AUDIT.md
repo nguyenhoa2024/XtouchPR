@@ -1,0 +1,82 @@
+# FEATURE-PARITY-AUDIT — Moc ⇄ TIPA gốc (XXTExplorer/MKTouch 1.3.8)
+
+> Chỉ đọc, không sửa code. Tham chiếu: `app.mktouch.ios_1.3.8-20260603230603.tipa`
+> (= XXTExplorer đổi tên; xem `report.md`). Bằng chứng: `1ferver/` + Info.plist + tài nguyên bundle;
+> source Moc `iOS/*`. Số nào không đủ bằng chứng ghi **CHƯA XÁC ĐỊNH**, không bịa tỷ lệ.
+>
+> ⚠️ Giới hạn bằng chứng: UI và nhiều hàm API của bản gốc **biên dịch trong binary**, không liệt kê
+> tĩnh được. Các con số "gốc" dưới đây là **MỨC SÀN đo được từ code Lua/route**, không phải tổng đầy đủ.
+
+## A. BÁO CÁO SỐ LIỆU (bắt buộc)
+| Chỉ số | Giá trị | Ghi chú |
+|---|---|---|
+| Tổng chức năng TIPA gốc đã xác định | **CHƯA XÁC ĐỊNH (đầy đủ)**; sàn: ≥269 API Lua + 32 route HTTP + ≥8 cụm tính năng app | UI native không đo được |
+| Tổng chức năng Moc đã triển khai | **22 API engine** + 6 tab UI + license server/client (7 route điều khiển) | từ source |
+| Tổng chức năng còn thiếu | **≥255 API Lua** (theo tên, sàn) + nhiều cụm app | xem MISSING-FEATURES.md |
+| Tổng chức năng chưa hoàn thiện | **5** (xem mục E) | capture toàn màn hình, HID chạm/phím chưa test, v.v. |
+| Tổng chức năng đang chờ quyền | **3 nhóm** (touch.*, key.*, chụp toàn màn hình) | xem PERMISSIONS.md |
+| Tổng chức năng đã test iPhone thật | **0** | chưa có .tipa |
+| Tỷ lệ hoàn thiện source | **CHƯA XÁC ĐỊNH** | tổng gốc chưa xác định đầy đủ |
+| Tỷ lệ tương thích Lua API | **≈5% (14/≥269), thực tế ≤5%** | chỉ tính trùng ĐÚNG TÊN; mẫu số là sàn |
+| Tỷ lệ tương đương TIPA gốc | **CHƯA XÁC ĐỊNH** | gồm UI native + lõi jailbreak không đo được |
+
+## B. API Lua — đối chiếu theo namespace (số hàm = sàn, bằng chứng từ `1ferver/`)
+| Namespace | Gốc (sàn) | Moc có | Trùng đúng tên | Moc thêm (không thuộc gốc) |
+|---|---:|---|---:|---|
+| touch | 13 | down, move, up, tap, swipe, drag | 4 (down,move,up,tap) | swipe, drag |
+| key | 8 | down, up, press | 3 | — |
+| screen | 24 | size, snapshot, color, find_color, is_colors, find_image, ocr, wait_color, tap_color | 4 (size,find_color,is_colors,find_image) | snapshot, wait_color, tap_color; color≈get_color_rgb; ocr≈ocr_text |
+| sys | 50 | msleep, log, toast, tick | 3 (msleep,log,toast) | tick |
+| image | 14 | (0 — decode nội bộ phục vụ find_image) | 0 | — |
+| device | 39 | 0 | 0 | — |
+| app | 29 | 0 | 0 | — |
+| file | 32 | 0 (ở tầng app: Explorer) | 0 | — |
+| http | 8 | 0 (ở tầng app: URLSession) | 0 | — |
+| dialog | 11 | 0 | 0 | — |
+| utils | 10 | 0 | 0 | — |
+| clipboard/pasteboard | 9/2 | 0 | 0 | — |
+| color/json/plist/thread | 2/7/2/9 | 0 | 0 | — |
+| **Tổng** | **≥269** | **22** | **14** | **8** |
+
+> Tham số/kiểu trả về/hành vi của 14 hàm trùng tên: **CHƯA XÁC ĐỊNH** đầy đủ — bản gốc là hàm native,
+> không có tài liệu chữ ký công khai trong bundle để so từng tham số. Moc hiện khớp Ý NGHĨA (chạm/phím/màu),
+> chưa khẳng định khớp từng tham số với engine gốc.
+
+## C. HTTP API `/api/*` — đối chiếu
+- Gốc: **32 route** (script, system, screen, config, app, file, touch, key, pasteboard, proc-dict…).
+- Moc (tab "Điều khiển", đóng vai CLIENT gọi sang XXTouch thật): **7 route** — app/state, script, script/selected, script/run, script/stop, script/pause, script/resume.
+- `app/register` (license): **không tích hợp** (chủ đích — không đụng license).
+- → Moc KHÔNG tự phục vụ HTTP API; chỉ điều khiển engine gốc. Phủ 7/32 route cho mục đích quản lý script.
+
+## D. Tính năng người dùng (UI / app) — đối chiếu
+| Cụm tính năng gốc (bằng chứng) | Moc | Trạng thái |
+|---|---|---|
+| Quản lý tệp (file manager) | Explorer.swift (tab "Tệp") | ✅ có (phạm vi sandbox app; không truy cập root) |
+| Soạn/chọn/chạy script Lua (codemirror + native) | Studio.swift (tab "Lua và OCR") + AutomationPanel | ✅ có bản riêng |
+| OCR | ImageLab/Studio (Vision) | ✅ có |
+| Trình xem ảnh (MWPhotoBrowser) | ImageLab (soi pixel/màu) | 🟡 khác bản chất |
+| Máy chủ điều khiển web (cc.html/applist…) | — | ❌ không có (Moc dùng app, không web server) |
+| Cài đặt (Settings.Pro.bundle: Root/About/Documents/TermsOfService/3rd) | tab "Cài đặt" (+ About/Credits) | 🟡 một phần |
+| Widget (XXTWidgetExtension) | — | ❌ chưa có |
+| Đa ngôn ngữ (Base/en/zh-Hans) | vi/en (229 khóa) | 🟡 khác tập ngôn ngữ (có vi, thiếu zh-Hans) |
+| Nhật ký thực thi | tab "Nhật ký" + Automation log | ✅ có |
+| Điều khiển XXTouch từ xa | tab "Điều khiển" | ✅ (Moc thêm; gốc có qua HTTP) |
+| License/kích hoạt (ReportCrashLicenseGuard) | license server riêng + chạy không cần key | 🟡 cơ chế độc lập |
+
+> Số lượng màn hình/menu CHÍNH XÁC của app gốc: **CHƯA XÁC ĐỊNH** (UI native trong binary).
+
+## E. Chức năng "chưa hoàn thiện" (đếm = 5)
+1. `screen.*` chụp **toàn màn hình app khác** — hiện chỉ chụp cửa sổ của chính Moc (chờ quyền framebuffer).
+2. `touch.*` bơm HID — source đủ, **chưa test ra chạm thật** (chờ quyền + thiết bị).
+3. `key.*` bơm HID — như trên; chưa có `key.send_text/key.to` (gõ chuỗi).
+4. `screen.ocr` — chạy qua Vision, **chưa test trên ảnh thiết bị thật**.
+5. Widget / zh-Hans / web control — chưa có (nằm trong MISSING).
+
+## F. Chờ quyền Apple (tách riêng)
+touch.* , key.* , chụp toàn màn hình — chi tiết `PERMISSIONS.md` + `apple-dossier.md`.
+
+## G. Kết luận trung thực
+Moc **KHÔNG tương đương** TIPA gốc. Moc là tập con: mạnh ở quản lý tệp / soạn-chạy Lua / OCR / điều khiển
+XXTouch, và có lõi automation (22 hàm, phủ 14/≥269 tên API gốc, ≤5%). Tỷ lệ tương đương tổng thể:
+**CHƯA XÁC ĐỊNH** vì phần lớn API + toàn bộ UI gốc nằm trong binary, không đo tĩnh được, và chưa có
+kiểm thử thiết bị thật nào (0).

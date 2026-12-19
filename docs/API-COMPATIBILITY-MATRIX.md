@@ -1,0 +1,52 @@
+# API-COMPATIBILITY-MATRIX — Moc engine ⇄ XXTouch
+
+> Bảng tham số/kiểu trả về/xử lý lỗi của từng API engine Moc, kèm mức tương thích với bản gốc.
+> Quy ước tương thích: **TÊN KHỚP** = cùng namespace.tên với gốc · **≈** = ý nghĩa tương đương, tên khác ·
+> **MOC** = Moc thêm, không có trong gốc. Hành vi/chữ ký so với gốc: phần lớn **chưa xác minh** (gốc là
+> hàm native, không có tài liệu chữ ký công khai). KHÔNG tuyên bố tương thích khi chưa có bằng chứng.
+
+## touch
+| API Moc | Tham số | Trả về | Lỗi | Gốc |
+|---|---|---|---|---|
+| touch.down(x,y[,finger]) | số px, finger mặc định 1 | — | — | TÊN KHỚP |
+| touch.move(x,y[,finger]) | như trên | — | — | TÊN KHỚP |
+| touch.up(x,y[,finger]) | như trên | — | — | TÊN KHỚP |
+| touch.tap(x,y[,ms]) | ms mặc định 30 | — | — | TÊN KHỚP |
+| touch.swipe(x1,y1,x2,y2[,ms,steps]) | ms 300, steps 20 | — | — | MOC |
+| touch.drag = touch.swipe | | | | MOC |
+
+## key
+| key.down(name) / key.up(name) | tên phím cứng | — | tên lạ → bỏ qua | TÊN KHỚP |
+| key.press(name[,ms]) | ms 30 | — | — | TÊN KHỚP |
+> Tên hỗ trợ: HOME, MENU, POWER, LOCK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY, PAUSE, PLAYPAUSE, NEXT, PREV, SNAPSHOT.
+
+## screen
+| screen.size() | — | w,h (số) | lỗi nếu chưa sẵn sàng | TÊN KHỚP |
+| screen.snapshot() | — | w,h | lỗi nếu chụp chưa khả dụng | ≈ (gốc: image/keep) |
+| screen.color(x,y) | số | r,g,b (0..255) | lỗi nếu ngoài biên/chưa chụp | ≈ get_color_rgb |
+| screen.find_color(r,g,b[,tol]) | tol 0 | x,y hoặc nil | lỗi nếu chưa chụp | TÊN KHỚP |
+| screen.is_colors(list[,tol]) | list {{x,y,r,g,b},…} | bool | — | TÊN KHỚP |
+| screen.find_image(path[,tol]) | đường dẫn ảnh | x,y hoặc nil | lỗi nếu không đọc được ảnh | TÊN KHỚP |
+| screen.ocr() | — | chuỗi | lỗi nếu OCR thất bại | ≈ ocr_text |
+| screen.wait_color(r,g,b[,tol,timeout]) | timeout 5000ms | x,y hoặc nil | — | MOC |
+| screen.tap_color(r,g,b[,tol]) | — | bool[,x,y] | — | MOC |
+
+## sys
+| sys.msleep(ms) | số ms | — | "Đã dừng" nếu bấm Dừng | TÊN KHỚP |
+| sys.log(s) | chuỗi | — | — | TÊN KHỚP |
+| sys.toast(s) | chuỗi | — | — | TÊN KHỚP |
+| sys.tick() | — | mili-giây đơn điệu | — | MOC (gốc: time/times) |
+
+## Ví dụ Lua
+```lua
+local w,h = screen.snapshot()
+local x,y = screen.wait_color(255,0,0, 8, 3000)   -- chờ điểm đỏ tối đa 3s
+if x then touch.tap(x,y) else sys.toast('không thấy') end
+key.press('VOLUME_DOWN')
+sys.log('OCR: '..screen.ocr())
+```
+
+## Tổng hợp
+- Hàm engine Moc: **22**. Trùng ĐÚNG TÊN với gốc: **14**. ≈ (tên khác): **3** (color, ocr, snapshot). MOC thêm: **5** (swipe, drag, wait_color, tap_color, tick).
+- Mức tương thích Lua API theo tên so với sàn ≥269 hàm gốc: **≤5%**.
+- Khớp chữ ký/hành vi từng tham số với engine gốc: **CHƯA XÁC MINH** (cần tài liệu hoặc test đối chiếu trên engine gốc).
