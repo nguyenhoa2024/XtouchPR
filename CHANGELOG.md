@@ -12,6 +12,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (hash/checksum — C thuần, test vector chuẩn trên Linux, không cần quyền)
+- **utils.sha1** (RFC 3174 → hex 40), **utils.sha256** (FIPS 180-4 → hex 64), **utils.crc32** (IEEE/zlib → số nguyên). Test ca rỗng, "abc", 448-bit đa khối, "123456789"=0xCBF43926. Engine **43 → 46 API** (utils 7 → 10).
+
 ### Thêm
 - **utils.md5** (RFC 1321, C thuần) — checksum hex 32 ký tự; test theo vector chuẩn. Engine → **43 API**.
 

@@ -41,6 +41,9 @@ ok('base64_roundtrip', utils.base64_decode(utils.base64_encode(bin)) == bin)
 ok('hex_roundtrip', utils.hex_decode(utils.hex_encode(bin)) == bin)
 ok('url', utils.url_decode(utils.url_encode('a b&c')) == 'a b&c')
 ok('md5', utils.md5('abc') == '900150983cd24fb0d6963f7d28e17f72')
+ok('sha1', utils.sha1('abc') == 'a9993e364706816aba3e25717850c26c9cd0d89d')
+ok('sha256', utils.sha256('abc') == 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')
+ok('crc32', utils.crc32('123456789') == 3421780262)
 
 -- String helpers
 ok('string.trim', ('  x  '):trim() == 'x')

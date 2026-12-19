@@ -40,6 +40,20 @@ int main(void){
         "assert(utils.md5('abc')=='900150983cd24fb0d6963f7d28e17f72')\n"
         "assert(utils.md5('The quick brown fox jumps over the lazy dog')=='9e107d9d372bb6826bd81d3542a419d6')\n"
         "assert(#utils.md5(string.rep('a',1000))==32)\n"
+        /* sha1 vector RFC 3174 (rỗng, abc, 448-bit đa khối) */
+        "assert(utils.sha1('')=='da39a3ee5e6b4b0d3255bfef95601890afd80709')\n"
+        "assert(utils.sha1('abc')=='a9993e364706816aba3e25717850c26c9cd0d89d')\n"
+        "assert(utils.sha1('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')=='84983e441c3bd26ebaae4aa1f95129e5e54670f1')\n"
+        /* sha256 vector FIPS 180-4 (rỗng, abc, 448-bit đa khối) */
+        "assert(utils.sha256('')=='e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855')\n"
+        "assert(utils.sha256('abc')=='ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad')\n"
+        "assert(utils.sha256('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq')=='248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1')\n"
+        /* sha nhị phân có \\0 cho đủ 32/64 hex */
+        "assert(#utils.sha1(bin)==40 and #utils.sha256(bin)==64)\n"
+        /* crc32 vector IEEE/zlib: '123456789'=0xCBF43926, rỗng=0 */
+        "assert(utils.crc32('123456789')==3421780262)\n"
+        "assert(utils.crc32('')==0)\n"
+        "assert(utils.crc32('The quick brown fox jumps over the lazy dog')==1095738169)\n"
         /* json encode nguyên thuỷ */
         "assert(json.encode(true)=='true')\n"
         "assert(json.encode(nil)=='null')\n"

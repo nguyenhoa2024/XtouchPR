@@ -54,6 +54,9 @@
 | utils.url_encode(s) | chuỗi | percent-encoding RFC 3986 (giữ `A-Za-z0-9-_.~`, space→`%20`) | lỗi nếu >64 MiB | MOC |
 | utils.url_decode(s) | chuỗi | giải `%XX` và `+`→space | lỗi nếu `%` thiếu/sai | MOC |
 | utils.md5(s) | chuỗi (nhị phân OK) | chuỗi hex 32 ký tự (RFC 1321) | — | MOC |
+| utils.sha1(s) | chuỗi (nhị phân OK) | chuỗi hex 40 ký tự (RFC 3174) | — | MOC |
+| utils.sha256(s) | chuỗi (nhị phân OK) | chuỗi hex 64 ký tự (FIPS 180-4) | — | MOC |
+| utils.crc32(s) | chuỗi (nhị phân OK) | số nguyên CRC-32 (IEEE/zlib, poly 0xEDB88320) | — | MOC |
 
 ## file  (C thuần POSIX — test được trên Linux; trên iOS bị sandbox giới hạn trong container app)
 > Tên gốc XXTouch có namespace `file` nhưng **chữ ký chưa đối chiếu** được (binary). Dưới đây là chữ ký do Moc định.
@@ -82,6 +85,7 @@ sys.log('OCR: '..screen.ocr())
 ```
 
 ## Tổng hợp
+- Hàm engine Moc (liệt kê ở bảng trên): touch/key/screen/sys + json/utils/file. Phần utils bổ sung sha1/sha256/crc32 (3 hàm, pure-C, test vector chuẩn PASS trên Linux).
 - Hàm engine Moc: **22**. Trùng ĐÚNG TÊN với gốc: **14**. ≈ (tên khác): **3** (color, ocr, snapshot). MOC thêm: **5** (swipe, drag, wait_color, tap_color, tick).
 - Mức tương thích Lua API theo tên so với sàn ≥269 hàm gốc: **≤5%**.
 - Khớp chữ ký/hành vi từng tham số với engine gốc: **CHƯA XÁC MINH** (cần tài liệu hoặc test đối chiếu trên engine gốc).

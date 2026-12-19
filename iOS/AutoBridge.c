@@ -544,6 +544,104 @@ static int l_utils_md5(lua_State *L){
     lua_pushlstring(L,hex,32); return 1;
 }
 
+/* ---------- hex hoá digest (dùng chung cho sha1/sha256) ---------- */
+static void push_hex(lua_State *L, const unsigned char *dig, size_t n){
+    static const char H[]="0123456789abcdef";
+    char hex[128]; /* đủ cho tới 64 byte digest */
+    for(size_t k=0;k<n;k++){ hex[k*2]=H[dig[k]>>4]; hex[k*2+1]=H[dig[k]&0xF]; }
+    lua_pushlstring(L,hex,n*2);
+}
+
+/* ---------- utils.sha1 (RFC 3174, C thuần — test theo vector chuẩn) ---------- */
+static uint32_t sha_rotl(uint32_t x,int c){ return (x<<c)|(x>>(32-c)); }
+static void sha1_block(uint32_t st[5], const unsigned char *p){
+    uint32_t w[80];
+    for(int i=0;i<16;i++) w[i]=((uint32_t)p[i*4]<<24)|((uint32_t)p[i*4+1]<<16)|((uint32_t)p[i*4+2]<<8)|(uint32_t)p[i*4+3];
+    for(int i=16;i<80;i++) w[i]=sha_rotl(w[i-3]^w[i-8]^w[i-14]^w[i-16],1);
+    uint32_t a=st[0],b=st[1],c=st[2],d=st[3],e=st[4];
+    for(int i=0;i<80;i++){
+        uint32_t f,k;
+        if(i<20){ f=(b&c)|(~b&d); k=0x5A827999; }
+        else if(i<40){ f=b^c^d; k=0x6ED9EBA1; }
+        else if(i<60){ f=(b&c)|(b&d)|(c&d); k=0x8F1BBCDC; }
+        else { f=b^c^d; k=0xCA62C1D6; }
+        uint32_t t=sha_rotl(a,5)+f+e+k+w[i]; e=d; d=c; c=sha_rotl(b,30); b=a; a=t;
+    }
+    st[0]+=a; st[1]+=b; st[2]+=c; st[3]+=d; st[4]+=e;
+}
+/* padding big-endian dùng chung cho sha1/sha256 (khối 64B, độ dài 64-bit BE ở cuối) */
+static void sha_finish_be(const unsigned char *s, size_t n,
+                          void (*block)(uint32_t*,const unsigned char*), uint32_t *st){
+    size_t i=0; while(n-i>=64){ block(st,s+i); i+=64; }
+    unsigned char blk[64]; size_t rem=n-i;
+    memcpy(blk,s+i,rem); blk[rem++]=0x80;
+    if(rem>56){ memset(blk+rem,0,64-rem); block(st,blk); memset(blk,0,56); }
+    else { memset(blk+rem,0,56-rem); }
+    uint64_t bits=(uint64_t)n*8;
+    for(int k=0;k<8;k++) blk[56+k]=(unsigned char)(bits>>(8*(7-k)));
+    block(st,blk);
+}
+static int l_utils_sha1(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    uint32_t st[5]={0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0};
+    sha_finish_be(s,n,sha1_block,st);
+    unsigned char dig[20];
+    for(int k=0;k<5;k++){ dig[k*4]=(st[k]>>24)&0xFF; dig[k*4+1]=(st[k]>>16)&0xFF; dig[k*4+2]=(st[k]>>8)&0xFF; dig[k*4+3]=st[k]&0xFF; }
+    push_hex(L,dig,20); return 1;
+}
+
+/* ---------- utils.sha256 (FIPS 180-4, C thuần — test theo vector chuẩn) ---------- */
+static uint32_t sha_rotr(uint32_t x,int c){ return (x>>c)|(x<<(32-c)); }
+static void sha256_block(uint32_t st[8], const unsigned char *p){
+    static const uint32_t K[64]={
+        0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+        0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+        0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+        0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+        0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+        0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+        0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+        0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2};
+    uint32_t w[64];
+    for(int i=0;i<16;i++) w[i]=((uint32_t)p[i*4]<<24)|((uint32_t)p[i*4+1]<<16)|((uint32_t)p[i*4+2]<<8)|(uint32_t)p[i*4+3];
+    for(int i=16;i<64;i++){
+        uint32_t s0=sha_rotr(w[i-15],7)^sha_rotr(w[i-15],18)^(w[i-15]>>3);
+        uint32_t s1=sha_rotr(w[i-2],17)^sha_rotr(w[i-2],19)^(w[i-2]>>10);
+        w[i]=w[i-16]+s0+w[i-7]+s1;
+    }
+    uint32_t a=st[0],b=st[1],c=st[2],d=st[3],e=st[4],f=st[5],g=st[6],h=st[7];
+    for(int i=0;i<64;i++){
+        uint32_t S1=sha_rotr(e,6)^sha_rotr(e,11)^sha_rotr(e,25);
+        uint32_t ch=(e&f)^(~e&g);
+        uint32_t t1=h+S1+ch+K[i]+w[i];
+        uint32_t S0=sha_rotr(a,2)^sha_rotr(a,13)^sha_rotr(a,22);
+        uint32_t maj=(a&b)^(a&c)^(b&c);
+        uint32_t t2=S0+maj;
+        h=g; g=f; f=e; e=d+t1; d=c; c=b; b=a; a=t1+t2;
+    }
+    st[0]+=a; st[1]+=b; st[2]+=c; st[3]+=d; st[4]+=e; st[5]+=f; st[6]+=g; st[7]+=h;
+}
+static int l_utils_sha256(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    uint32_t st[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
+    sha_finish_be(s,n,sha256_block,st);
+    unsigned char dig[32];
+    for(int k=0;k<8;k++){ dig[k*4]=(st[k]>>24)&0xFF; dig[k*4+1]=(st[k]>>16)&0xFF; dig[k*4+2]=(st[k]>>8)&0xFF; dig[k*4+3]=st[k]&0xFF; }
+    push_hex(L,dig,32); return 1;
+}
+
+/* ---------- utils.crc32 (IEEE 802.3 / zlib, C thuần — test theo vector chuẩn) ---------- */
+static int l_utils_crc32(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
+    uint32_t crc=0xFFFFFFFFu;
+    for(size_t i=0;i<n;i++){
+        crc^=s[i];
+        for(int k=0;k<8;k++) crc=(crc>>1)^(0xEDB88320u & (uint32_t)(-(int32_t)(crc&1)));
+    }
+    crc^=0xFFFFFFFFu;
+    lua_pushinteger(L,(lua_Integer)crc); return 1;
+}
+
 /* ---------- file (C thuần, POSIX stdio — test được trên Linux; trên iOS bị sandbox giới hạn) ----------
    Truy cập hệ tệp theo quyền của tiến trình/app. KHÔNG vượt sandbox iOS: chỉ thấy container của app.
    Hàm trả (nil, "lỗi") khi thất bại để script tự xử lý, không ném trừ khi sai kiểu tham số. */
@@ -663,7 +761,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},
-        {"md5",l_utils_md5},{NULL,NULL}};
+        {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
         {"mkdir",l_file_mkdir},{"list",l_file_list},{NULL,NULL}};
