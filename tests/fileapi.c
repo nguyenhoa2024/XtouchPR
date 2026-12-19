@@ -190,6 +190,14 @@ int main(int argc, char **argv){
         "assert(file.type(d..'/sub')=='dir')\n"
         "assert(file.type(d..'/khong-co')==nil)\n"
         "local mv,me=file.mode(d..'/khong-co') assert(mv==nil and type(me)=='string')\n"
+        /* sys POSIX (không cần quyền) */
+        "assert(type(sys.getpid())=='number' and sys.getpid()>0)\n"
+        "assert(type(sys.getppid())=='number' and sys.getppid()>=0)\n"
+        "local fds=sys.free_disk_space(d) assert(type(fds)=='number' and fds>0)\n"
+        "local fv,fe=sys.free_disk_space(d..'/khong-co-xxx') assert(fv==nil and type(fe)=='string')\n"
+        "local rp=sys.realpath(d..'/sub') assert(type(rp)=='string' and rp:ends_with('sub'))\n"
+        "local rv,re=sys.realpath(d..'/khong-co-xxx') assert(rv==nil and type(re)=='string')\n"
+        "local un=sys.utsname() assert(type(un)=='table' and type(un.sysname)=='string' and #un.sysname>0 and type(un.machine)=='string')\n"
         "sys.log('FILE OK')\n",
         base);
 

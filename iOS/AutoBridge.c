@@ -16,6 +16,8 @@
 static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #else
 #include <unistd.h>
+#include <sys/statvfs.h>
+#include <sys/utsname.h>
 static void moc_usleep(long us){ usleep((unsigned int)us); }
 #endif
 
@@ -298,6 +300,35 @@ static int l_sys_total_memory(lua_State *L){
     if(moc_host_meminfo(&avail,&total)){ lua_pushnil(L); return 1; }
     lua_pushnumber(L, total); return 1;
 }
+#ifndef _WIN32
+/* ---- sys POSIX (không cần quyền; chạy trong sandbox app) ---- */
+static int l_sys_free_disk_space(lua_State *L){
+    const char *path=luaL_optstring(L,1,".");
+    struct statvfs v;
+    if(statvfs(path,&v)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushnumber(L, (double)v.f_bavail * (double)v.f_frsize);  /* byte khả dụng cho tiến trình thường */
+    return 1;
+}
+static int l_sys_getpid (lua_State *L){ lua_pushinteger(L,(lua_Integer)getpid());  return 1; }
+static int l_sys_getppid(lua_State *L){ lua_pushinteger(L,(lua_Integer)getppid()); return 1; }
+static int l_sys_realpath(lua_State *L){
+    const char *p=luaL_checkstring(L,1);
+    char *rp=realpath(p,NULL);
+    if(!rp){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushstring(L,rp); free(rp); return 1;
+}
+static int l_sys_utsname(lua_State *L){
+    struct utsname u;
+    if(uname(&u)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_newtable(L);
+    lua_pushstring(L,u.sysname);  lua_setfield(L,-2,"sysname");
+    lua_pushstring(L,u.nodename); lua_setfield(L,-2,"nodename");
+    lua_pushstring(L,u.release);  lua_setfield(L,-2,"release");
+    lua_pushstring(L,u.version);  lua_setfield(L,-2,"version");
+    lua_pushstring(L,u.machine);  lua_setfield(L,-2,"machine");
+    return 1;
+}
+#endif
 
 /* ---------- bộ đệm C tự quản (độc lập ngăn xếp Lua; trần 64 MiB cho kết quả) ---------- */
 typedef struct { char *data; size_t len, cap; int oom; } CBuf;
@@ -1532,7 +1563,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
-        {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},{NULL,NULL}};
+        {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
+#ifndef _WIN32
+        {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
+        {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},
+#endif
+        {NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},
