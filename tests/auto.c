@@ -44,6 +44,7 @@ int main(void){
         "print('done', 42)\n"
         "local w,h = screen.snapshot() sys.log('snap '..w..'x'..h)\n"
         "local r,g,b = screen.color(3,2) sys.log('px '..r..','..g..','..b)\n"
+        "do local r2,g2,b2=screen.get_color_rgb(3,2) assert(r2==r and g2==g and b2==b) end\n"  /* alias = screen.color */
         "assert(screen.get_color(3,2)==0x0A141E)\n"
         "assert(screen.width()==8 and screen.height()==6)\n"
         "do local cr,cg,cb=color.explode(screen.get_color(3,2)) assert(cr==10 and cg==20 and cb==30) end\n"

@@ -121,6 +121,11 @@ int main(void){
         "assert(ps==200 and pb=='POST|hello' and ph['X-A']=='1')\n"
         "local rb,rs=http.request({url='test://echo',method='PUT',body='xy'})\n"
         "assert(rs==200 and rb=='PUT|xy')\n"
+        /* biến thể method (PRELUDE wrapper trên http.request) */
+        "local ub2,us2=http.put('test://echo','pq') assert(us2==200 and ub2=='PUT|pq')\n"
+        "local xb,xs=http.delete('test://echo') assert(xs==200 and xb=='DELETE|')\n"
+        "local hb,hs=http.head('test://echo') assert(hs==200 and hb=='HEAD|')\n"
+        "local uf,ue2=http.put('test://fail','x') assert(uf==nil and type(ue2)=='string')\n"
         "local db=http.request({url='test://echo',body='z'})\n"   /* có body → mặc định POST */
         "assert(db=='POST|z')\n"
         "local eb=http.request({url='test://echo'})\n"            /* không body → mặc định GET */

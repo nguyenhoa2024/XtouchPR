@@ -1439,6 +1439,11 @@ static const char *PRELUDE =
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
  "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
  "  if x then touch.tap(x,y) return true,x,y end return false end\n"
+ "screen.get_color_rgb = screen.color\n"   /* alias tên gốc: trả r,g,b (0..255) */
+ /* http: biến thể method dựa http.request (giữ host hook URLSession). KHÔNG làm http.lua (chạy mã tải về = rủi ro bảo mật). */
+ "function http.put(url,body,headers,timeout) return http.request({url=url,method='PUT',body=body,headers=headers,timeout=timeout}) end\n"
+ "function http.delete(url,headers,timeout) return http.request({url=url,method='DELETE',headers=headers,timeout=timeout}) end\n"
+ "function http.head(url,headers,timeout) return http.request({url=url,method='HEAD',headers=headers,timeout=timeout}) end\n"
  "print = function(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log(table.concat(t,'\\t')) end\n"
  "function string.trim(s) return (s:gsub('^%s*(.-)%s*$','%1')) end\n"
  "function string.ltrim(s) return (s:gsub('^%s*','')) end\n"
