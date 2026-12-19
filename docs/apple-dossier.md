@@ -64,10 +64,12 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 > Nếu chủ dự án muốn thêm, sẽ cần entitlement framebuffer/`no-sandbox` + mã mới; hiện `moc_host_capture` chỉ render cửa sổ của Moc.
 
 Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ** và **không crash**. Các hàm bơm
-(`moc_hid_touch`/`moc_hid_key`) là `void` nên khi không bơm được sẽ **im lặng no-op**. No-op có thể do **một** trong
-hai nguyên nhân, và mã **không** phân biệt được: (a) `HID.c resolve()` trả 0 — thiếu symbol IOKit / sai bản iOS /
-tạo client thất bại; hoặc (b) `resolve()` trả 1 (symbol có, client tạo được) nhưng **dispatch không được cấp quyền**
-nên sự kiện bị bỏ qua.
+(`moc_hid_touch`/`moc_hid_key`) là `void` nên khi không bơm được sẽ **im lặng no-op**. No-op có thể do **nhiều**
+nguyên nhân mà mã **không** phân biệt được, ví dụ: (a) `HID.c resolve()` trả 0 — thiếu symbol IOKit / sai bản iOS /
+tạo client thất bại; (b) `resolve()` trả 1 (symbol có, client tạo được) nhưng **dispatch không được cấp quyền**;
+(c) tên phím không nằm trong bảng usage, tạo `IOHIDEvent` thất bại, hoặc `moc_host_screen_size` trả kích thước
+không hợp lệ (xem `HID.c:87–119`). Tức là no-op **không** đồng nghĩa với "thiếu quyền" — chớ suy ra nguyên nhân từ
+giá trị trả về.
 
 > ⚠️ **Giới hạn phát hiện lỗi (quan trọng, không được báo PASS giả):** vì hàm HID là `void` và `l_touch_*`/`l_key_*`
 > (AutoBridge.c:82–93) luôn trả 0, **script Lua KHÔNG phân biệt được "đã bơm chạm/phím thật" với "no-op do thiếu
