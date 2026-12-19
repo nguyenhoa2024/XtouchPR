@@ -63,8 +63,11 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 > Chụp **xuyên app khác** (toàn màn hình) **chưa được cài đặt trong mã** — không phải "chờ quyền" của tính năng đang có.
 > Nếu chủ dự án muốn thêm, sẽ cần entitlement framebuffer/`no-sandbox` + mã mới; hiện `moc_host_capture` chỉ render cửa sổ của Moc.
 
-Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ** và **không crash** — thiếu quyền thì
-`HID.c resolve()` trả 0, các hàm bơm (`moc_hid_touch`/`moc_hid_key`) là `void` nên **im lặng no-op**.
+Trước khi có quyền HID: `touch.*`/`key.*` vẫn **có source + backend đầy đủ** và **không crash**. Các hàm bơm
+(`moc_hid_touch`/`moc_hid_key`) là `void` nên khi không bơm được sẽ **im lặng no-op**. No-op có thể do **một** trong
+hai nguyên nhân, và mã **không** phân biệt được: (a) `HID.c resolve()` trả 0 — thiếu symbol IOKit / sai bản iOS /
+tạo client thất bại; hoặc (b) `resolve()` trả 1 (symbol có, client tạo được) nhưng **dispatch không được cấp quyền**
+nên sự kiện bị bỏ qua.
 
 > ⚠️ **Giới hạn phát hiện lỗi (quan trọng, không được báo PASS giả):** vì hàm HID là `void` và `l_touch_*`/`l_key_*`
 > (AutoBridge.c:82–93) luôn trả 0, **script Lua KHÔNG phân biệt được "đã bơm chạm/phím thật" với "no-op do thiếu

@@ -6,8 +6,8 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 2ab632d` (exit 0, 20s) |
-| Commit đã review | 2ab632d (kiểm kê quyền); trước: 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit ecad614` (exit 0, 17s) |
+| Commit đã review | ecad614 (vá P2 mô tả HID); trước: 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
@@ -21,3 +21,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - 13e8173 (P0): Codex tìm 1×P2 (triage crash gộp watchdog vào lỗi ký) → vá `CRASH-P0.md` (xem `reviews/13e8173.md`).
 - 6ab94ec: Codex tìm 1×P2 (simulator.sh dùng bundle id cũ) → vá đọc từ Info.plist (xem `reviews/6ab94ec.md`).
 - 2ab632d: Codex tìm 1×P2 (dossier ngụ ý `pcall` bắt được lỗi thiếu quyền HID — sai, vì hàm HID là void/trả 0) → vá tài liệu, nêu rõ phải xác minh HID bằng quan sát thiết bị (xem `reviews/2ab632d.md`).
+- ecad614: Codex tìm 1×P3 (câu "thiếu quyền → resolve() trả 0" mâu thuẫn: resolve có thể trả 1 mà dispatch vẫn chưa được cấp quyền) → vá tài liệu tách 2 nguyên nhân no-op (xem `reviews/ecad614.md`).
