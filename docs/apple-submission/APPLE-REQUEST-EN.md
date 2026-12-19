@@ -1,0 +1,38 @@
+# Entitlement Request — XtouchPR (EN)
+
+> **Written for: Apple Developer Technical Support / App Review.** This is a technical request letter drafted for the project owner to review, complete and send. It does not assume any entitlement will be granted. The project owner is the sender and is responsible for the final content.
+
+---
+
+**Subject:** Request for guidance on entitlements for an on-device automation utility (XtouchPR, `com.xtouchpr.XXTExplorer`)
+
+Dear Apple Developer Support,
+
+We are developing **XtouchPR**, an on-device automation and file-management utility for iOS 15+. The app lets users write and run local Lua scripts to automate repetitive tasks on **their own device**. It collects no personal data, contains no analytics or advertising SDKs, and sends nothing off-device except through an optional local-network (LAN) control server and a user-initiated HTTP client.
+
+Most of the app already uses public APIs only (file management, scripting, JSON/plist, image pixel processing, clipboard, dialogs, device/app info, HTTP client, local Web Control). Three capabilities require input and screen access that, to our knowledge, are gated behind private entitlements. We would like your official guidance on whether and how these can be supported:
+
+1. **Synthesising HID touch/keyboard events** so a user's script can replay input on their own device (community references cite `com.apple.private.hid.client.event-dispatcher`). We have found no public API for system-wide input injection.
+2. **Capturing the full screen** (beyond the app's own view) so scripts can detect on-screen state. ReplayKit appears to be the only public option and does not capture other apps.
+3. **Launching/terminating other applications** for orchestration (public `UIApplication.open(url:)` can open but not terminate or query).
+
+For each, we have:
+- Isolated the feature behind a capability layer that is **disabled** unless the entitlement is present (absence returns a clean error, never a crash).
+- Documented the data accessed and our privacy safeguards (no persistence or transmission of screen buffers by default; no transmission of hardware identifiers; we prefer `identifierForVendor`).
+- Implemented all legitimately-available logic with public APIs already.
+
+**Questions:**
+- Are any of these capabilities available to third-party apps through an official entitlement or a managed/special-use program? If so, what is the application process and what review criteria apply?
+- If they are not available for App Store distribution, can you confirm that, so we can plan an appropriate distribution method?
+
+We are happy to provide our full technical dossier (architecture, API inventory, privacy model, signing plan, and device test plan).
+
+Thank you for your guidance.
+
+Sincerely,
+*(Project owner — to complete: name, Team ID, contact)*
+
+---
+
+### Attachments referenced
+- 01-APPLICATION-OVERVIEW · 02-FULL-FEATURE-LIST · 03-ENTITLEMENT-REQUIREMENTS · 04-PERMISSION-JUSTIFICATION · 05-TECHNICAL-ARCHITECTURE · 06-PRIVACY-AND-SECURITY · 07-API-COMPATIBILITY-MATRIX · 08-SIGNING-PROVISIONING · 09-DEVICE-TEST-PLAN · 10-PLATFORM-LIMITATIONS

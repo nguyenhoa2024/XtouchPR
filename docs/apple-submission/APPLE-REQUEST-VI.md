@@ -1,0 +1,28 @@
+# Thư yêu cầu entitlement — XtouchPR (VI — để chủ dự án kiểm tra)
+
+> Bản dịch tiếng Việt của `APPLE-REQUEST-EN.md` để bạn rà soát trước khi gửi. **Không giả định Apple sẽ cấp quyền.** Bạn là người gửi và chịu trách nhiệm nội dung cuối; cần điền tên, Team ID, liên hệ.
+
+---
+
+**Tiêu đề:** Xin hướng dẫn về entitlement cho tiện ích tự động hoá trên thiết bị (XtouchPR, `com.xtouchpr.XXTExplorer`)
+
+Kính gửi Apple Developer Support,
+
+Chúng tôi đang phát triển **XtouchPR**, tiện ích tự động hoá + quản lý tệp trên iOS 15+. App cho phép người dùng viết & chạy script Lua cục bộ để tự động hoá tác vụ lặp lại trên **chính thiết bị của họ**. App không thu thập dữ liệu cá nhân, không SDK analytics/quảng cáo, không gửi gì ra ngoài trừ qua server điều khiển mạng cục bộ (LAN, tuỳ chọn) và HTTP client do người dùng chủ động.
+
+Phần lớn app đã chỉ dùng API công khai (quản lý tệp, scripting, JSON/plist, xử lý ảnh pixel, clipboard, hộp thoại, thông tin thiết bị/app, HTTP client, Web Control cục bộ). Ba năng lực cần truy cập input và màn hình mà theo hiểu biết của chúng tôi nằm sau entitlement riêng tư. Chúng tôi mong nhận hướng dẫn chính thức:
+
+1. **Sinh sự kiện HID chạm/phím** để script người dùng phát lại thao tác trên chính thiết bị (tài liệu cộng đồng nhắc `com.apple.private.hid.client.event-dispatcher`). Chúng tôi không tìm thấy API công khai để bơm input toàn hệ thống.
+2. **Chụp toàn màn hình** (ngoài view của app) để script nhận biết trạng thái. ReplayKit dường như là lựa chọn công khai duy nhất và không chụp được app khác.
+3. **Khởi chạy/kết thúc app khác** để điều phối (`UIApplication.open(url:)` công khai chỉ mở, không kết thúc/truy vấn).
+
+Với mỗi năng lực, chúng tôi đã: cô lập sau lớp capability **mặc định tắt** (thiếu quyền → trả lỗi sạch, không crash); tài liệu hoá dữ liệu truy cập & biện pháp bảo vệ riêng tư (không lưu/không gửi buffer màn hình mặc định; không gửi định danh phần cứng; ưu tiên `identifierForVendor`); và đã triển khai mọi logic hợp lệ bằng API công khai.
+
+**Câu hỏi:**
+- Các năng lực này có khả dụng cho app bên thứ ba qua entitlement chính thức hoặc chương trình đặc biệt không? Nếu có, quy trình & tiêu chí xét duyệt là gì?
+- Nếu không khả dụng cho phân phối App Store, xin xác nhận để chúng tôi lên kế hoạch phương án phân phối phù hợp.
+
+Chúng tôi sẵn sàng cung cấp hồ sơ kỹ thuật đầy đủ.
+
+Trân trọng,
+*(Chủ dự án — điền: tên, Team ID, liên hệ)*

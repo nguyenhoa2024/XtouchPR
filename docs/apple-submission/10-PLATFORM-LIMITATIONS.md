@@ -1,0 +1,27 @@
+# 10 — Platform Limitations & Untested Items / Giới hạn nền tảng & hạng mục chưa kiểm thử
+
+## A. Giới hạn môi trường build hiện tại
+- Môi trường phát triển là **Linux, không có macOS/Xcode** → **không build được Mach-O/iOS**, **không chạy thiết bị**. Mọi test là logic (C+Lua) + `swiftc -parse`.
+- **Không cài được `libopencv-dev`** (không quyền sudo) → không biên dịch bridge OpenCV trên Linux; dùng `opencv-python` chỉ làm oracle ngữ nghĩa.
+- Hệ quả: **device-tested = 0**, OpenCV bridge **chưa compile**.
+
+## B. Giới hạn nền tảng iOS (không phụ thuộc môi trường build)
+| Hạng mục | Giới hạn | Thay thế công khai |
+|---|---|---|
+| Bơm HID (touch/key) | Cần entitlement riêng tư | Không có API công khai |
+| Chụp toàn màn hình (xuyên app) | Riêng tư | ReplayKit (chỉ app/broadcast do người dùng) |
+| Khởi chạy/kill app khác | Riêng tư (FBS/SBS) | `UIApplication.open(url)` (chỉ mở) |
+| Định danh phần cứng (serial/udid/mac) | Riêng tư | `identifierForVendor` |
+| Quản lý tiến trình hệ thống (`sys.kill/wait` app khác) | Sandbox chặn | Không |
+| Đặt âm lượng (`device.set_volume`) | API riêng tư | Chỉ đọc `outputVolume` |
+| `http.lua` (chạy mã tải về) | **Chủ động bỏ** (bảo mật) | Không |
+| `mem_read/write` app khác | **Chủ động bỏ** (bảo mật) | Không |
+
+## C. Chưa đủ bằng chứng (tiếp tục nghiên cứu)
+Ghi trong `docs/API-EVIDENCE.md`: `file.take`, `app.input_text`, `thread.run`/`timer.new` (cần run-loop — đã có coroutine/timer thay thế), `sys.socket/msg/task/signal/nohup/port` (luaposix IPC, sandbox hạn chế một phần). Nguồn đã kiểm: 141 tệp `.lua` gốc + `strings libxxtouch.so`; chưa đủ chữ ký/hành vi để triển khai đúng.
+
+## D. Hạng mục chưa kiểm thử (phải test khi có thiết bị)
+Toàn bộ nhóm I&U (ảnh codec, clipboard, device/app host, http, dialog, web control) và nhóm W (touch/key/screen). Xem `09-DEVICE-TEST-PLAN.md`.
+
+## E. Thư viện Lua bên thứ ba (quyết định phạm vi, chưa thêm)
+`lfs`/`socket`/`copas`/`ffi` bản gốc nhúng là thư viện Lua bên thứ ba, không thuộc API native. Nếu cần tương thích script dùng chúng, thêm là quyết định phạm vi riêng (không tính vào parity native).
