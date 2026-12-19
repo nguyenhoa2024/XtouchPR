@@ -6,8 +6,8 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit d24d4ea` (exit 0, 28s) — **1×P1 + 3×P2 đã vá** |
-| Commit đã review | d24d4ea (vá an toàn file); trước: 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit d726095` (exit 0, 26s) — **1×P1 + 2×P2 đã vá** |
+| Commit đã review | d726095 (vá an toàn file v2); trước: d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
@@ -26,3 +26,4 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - d7a1f05: Codex review sha1/sha256/crc32 — **0 finding** (xác nhận implement + binding đúng, test vector chuẩn + strict compile PASS). Xem `reviews/d7a1f05.md`.
 - 9ad4ca1: Codex tìm 2×P1 (file.copy cắt cụt nguồn khi src==dst; copy hủy dst cũ khi lỗi) + 1×P2 (read_lines bảng không chặn + rò buffer khi OOM) → vá temp+rename atomic + free buffer trước khi dựng bảng + chặn 5e6 dòng (xem `reviews/9ad4ca1.md`).
 - d24d4ea: Codex tìm 1×P1 (read_lines rò buffer khi pushlstring OOM) + 3×P2 (truncation đúng MAXLINES; copy mất quyền; temp ENAMETOOLONG) → vá userdata buffer + fchmod giữ quyền + same-file no-op + temp basename ngắn trong thư mục đích (xem `reviews/d24d4ea.md`).
+- d726095: Codex tìm 1×P1 (move+EXDEV+symlink→src mất dữ liệu do same-file shortcut) + 2×P2 (fchmod bỏ lỗi; read_lines TOCTOU đọc cụt) → chuyển no-op lên l_file_copy, copy_file_bytes luôn materialize; kiểm fchmod; getc phát hiện file lớn thêm (xem `reviews/d726095.md`).

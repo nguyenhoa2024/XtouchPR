@@ -699,15 +699,13 @@ static int l_file_list(lua_State *L){
         lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
     closedir(d); return 1;
 }
-/* copy an toàn: ghi vào tệp tạm BASENAME NGẮN trong THƯ MỤC của dst (tránh ENAMETOOLONG,
-   cùng filesystem để rename atomic) rồi rename vào chỗ. Giữ quyền theo nguồn (fchmod). Không
-   cắt cụt dst hiện có khi lỗi. same-file (kể cả hardlink/symlink alias) -> no-op, giữ nguyên
-   inode & quyền. Trả 0 OK, khác 0 = lỗi. */
+/* copy an toàn: LUÔN materialize dst — ghi tệp tạm BASENAME NGẮN trong THƯ MỤC của dst
+   (tránh ENAMETOOLONG, cùng filesystem để rename atomic) rồi rename vào chỗ. Giữ quyền theo
+   nguồn (fchmod, lỗi -> huỷ & báo). Không cắt cụt dst hiện có khi lỗi. KHÔNG tự no-op với
+   same-file (việc đó để l_file_copy xử lý — move cần copy luôn tạo ra dst thật). Trả 0 OK. */
 static int copy_file_bytes(const char *src, const char *dst, const char **err){
     struct stat sst;
     if(stat(src,&sst)!=0){ *err=strerror(errno); return 1; }
-    struct stat dstst;
-    if(stat(dst,&dstst)==0 && dstst.st_dev==sst.st_dev && dstst.st_ino==sst.st_ino) return 0; /* cùng tệp */
     char dir[4000];
     const char *slash=strrchr(dst,'/');
     if(slash){ size_t dl=(size_t)(slash-dst); if(dl>=sizeof dir){ *err="đường dẫn quá dài"; return 1; }
@@ -717,7 +715,7 @@ static int copy_file_bytes(const char *src, const char *dst, const char **err){
     if(need<0 || need>=(int)sizeof tmp){ *err="đường dẫn quá dài"; return 1; }
     int fd=mkstemp(tmp);
     if(fd<0){ *err=strerror(errno); return 1; }
-    (void)fchmod(fd, sst.st_mode & 0777);        /* giữ quyền theo nguồn */
+    if(fchmod(fd, sst.st_mode & 0777)!=0){ *err=strerror(errno); close(fd); remove(tmp); return 1; } /* giữ quyền nguồn */
     FILE *out=fdopen(fd,"wb");
     if(!out){ *err=strerror(errno); close(fd); remove(tmp); return 1; }
     FILE *in=fopen(src,"rb");
@@ -732,6 +730,11 @@ static int copy_file_bytes(const char *src, const char *dst, const char **err){
 }
 static int l_file_copy(lua_State *L){
     const char *src=luaL_checkstring(L,1), *dst=luaL_checkstring(L,2); const char *err=NULL;
+    /* same-file (kể cả hardlink/symlink alias): no-op, giữ nguyên inode & quyền. CHỈ cho copy. */
+    struct stat ss,ds;
+    if(stat(src,&ss)==0 && stat(dst,&ds)==0 && ss.st_dev==ds.st_dev && ss.st_ino==ds.st_ino){
+        lua_pushboolean(L,1); return 1;
+    }
     if(copy_file_bytes(src,dst,&err)){ lua_pushnil(L); lua_pushstring(L,err?err:"lỗi"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
@@ -760,8 +763,11 @@ static int l_file_read_lines(lua_State *L){
     size_t sz=(size_t)(st.st_size>0?st.st_size:0);
     char *buf=(char*)lua_newuserdatauv(L, sz?sz:1, 0);  /* bộ nhớ Lua-managed (GC lo), không rò C */
     FILE *f=fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    size_t rd=fread(buf,1,sz,f); int ferr=ferror(f); fclose(f);  /* không lệnh Lua giữa fopen..fclose */
+    size_t rd=fread(buf,1,sz,f);
+    int grew=(getc(f)!=EOF);        /* còn byte sau sz -> tệp đã lớn hơn lúc stat (TOCTOU) */
+    int ferr=ferror(f); fclose(f);  /* không lệnh Lua giữa fopen..fclose */
     if(ferr){ lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    if(grew){ lua_pushnil(L); lua_pushstring(L,"tệp thay đổi khi đọc"); return 2; }
     const lua_Integer MAXLINES=5000000;
     lua_newtable(L); lua_Integer idx=0; size_t start=0;
     for(size_t i=0;i<rd;i++){
