@@ -36,6 +36,11 @@
 - Phát hiện: `sys.*`=luaposix; `file.reads/writes/appends` tên chính; `file.find(pattern)` glob; `device.ifaddrs`; `json.EMPTY_ARRAY/EMPTY_OBJECT/array_mt`; `pasteboard.read/write(uti)`; `cv.*`=OpenCV (B-CV-1).
 - Đã làm: sys.stat/statvfs/lchown/lchmod/times (I&T), file.find/reads/writes/appends (I&T), device.ifaddrs (I&T), json EMPTY/array_mt (I&T), pasteboard UTI (I&U), point-4 hardening host Swift (Codex).
 
+## Đợt 7 — OpenCV + Hồ sơ Apple (2026-12-19)
+- **OpenCV (B-CV-1 giải)**: engine C `cv.*` (15 hàm adaptation RGBA) + test logic Linux (`tests/cvapi.c`); host `iOS/CvBridge.mm` (guard `__has_include`, nhánh stub syntax-check C++, nhánh OpenCV chờ macOS+xcframework). Codex review chéo 8/8 PASS → đã sửa P2a (rò buffer khi Lua OOM). Build-config: `docs/OPENCV-BUILD-CONFIG.md`. Chi tiết: `docs/OPENCV-INTEGRATION.md`.
+- **Hồ sơ Apple**: `docs/apple-submission/` (12 file EN+VI): overview/features/entitlements/justification/architecture/privacy/compat/signing/test-plan/limits + thư EN/VI. Trung thực: không khẳng định Apple cấp quyền; entitlement riêng tư ghi rõ chưa xác nhận.
+- **Giới hạn nền tảng (báo riêng)**: env Linux không macOS/Xcode/`libopencv-dev`(không sudo) → nhánh OpenCV CHƯA compile; **device-tested = 0**.
+
 ## Parity hiện tại (mẫu số gốc ≥269)
 - Phủ **~62% (~167/269)** · I&T ~81 · I&U ~63 · W ~23 (touch/key HID) · MISSING ~68 (PP/W/U-SEC/chưa-đủ-bằng-chứng — liệt kê từng hàm trong API-EVIDENCE.md) · Platform/Private ~29 · **device-tested 0**.
 
