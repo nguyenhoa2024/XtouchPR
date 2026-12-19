@@ -25,5 +25,13 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Chờ build iOS (macOS/Actions) và test iPhone thật (0 chức năng đã test thiết bị).
 - Chức năng cần quyền Apple (HID, chụp toàn màn hình): source hoàn thiện, hồ sơ ở `docs/`.
 
+### Sửa (sau Codex review commit d831f6f)
+- P0: khai báo `moc_host_screen_size` trong `HID.c` (trước đây vỡ build iOS).
+- P1: `screen.wait_color` chụp lại khung mỗi vòng (không timeout oan khi màu xuất hiện sau).
+- P1: nhả chạm/phím còn giữ khi script dừng/lỗi (`release_inputs`).
+- P1: bộ đệm log có trần + gộp flush (chống phình RAM khi log dồn dập).
+- P2: đọc `UIScreen` trên main thread; chụp theo `nativeBounds` để khớp hệ toạ độ HID; `find_image` kiểm Dừng trong vòng so pixel.
+- Chi tiết: `reviews/d831f6f.md`. Regression sau vá: PASS.
+
 ### Giữ nguyên
 - Sandbox văn bản `moc_run`, Explorer, Studio, ImageLab, Journal, Settings, License server/client — không đổi.
