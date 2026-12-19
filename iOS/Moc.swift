@@ -220,6 +220,9 @@ struct LicenseView: View {
     @MainActor func submit(_ activate: Bool) async {
         guard !busy else { return }
         busy = true
+        // MỌI lần xác minh (thủ công "Kiểm tra lại"/"Kích hoạt" lẫn khi vào foreground) đều dừng lịch
+        // trong lúc xác minh; checkTick ở defer sẽ reconcile lại sau khi xong.
+        Scheduler.shared.stop()
         var success = false
         var preserve = false
         defer {
