@@ -66,6 +66,9 @@ int main(void){
         "assert(select(1,plist.decode('bplist00'..string.rep('\\0',40)))==nil,'bplist trailer rỗng → nil gọn, không crash')\n"
         "assert(select(1,plist.decode('bplist00short'))==nil,'bplist quá ngắn → nil gọn, không crash')\n"
         "local okbp,ebp = plist.decode('bplist00'..string.rep('\\1',40)); assert(okbp==nil and type(ebp)=='string','bplist trailer rác → nil+thông điệp')\n"
+        /* bplist UTF-16 cặp surrogate (ký tự ngoài BMP, emoji U+1F600) → UTF-8 4 byte đúng */
+        "local emo = plist.decode(utils.hex_decode('62706c6973743030d101025165640041d83dde000042080b0d0000000000000101000000000000000300000000000000000000000000000016')).e\n"
+        "assert(emo == 'A'..utf8.char(0x1F600)..'B','bplist surrogate pair (emoji): '..tostring(emo))\n"
         /* ---- device (stub cố định) ---- */
         "assert(type(device.name())=='string' and #device.name()>0)\n"
         "assert(type(device.model())=='string')\n"
