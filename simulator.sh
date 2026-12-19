@@ -22,5 +22,7 @@ sleep 1
 kill -0 "$pid"
 echo "Tài khoản admin • Mật khẩu tạm $MOC_ADMIN"
 open http://127.0.0.1:8080/
-xcrun simctl launch "$device" vn.example.Moc
+# Đọc bundle id thực tế từ app đã build (bền với mọi lần đổi tên/bundle sau này).
+BUNDLE_ID=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' .build/Build/Products/Debug-iphonesimulator/Moc.app/Info.plist)
+xcrun simctl launch "$device" "$BUNDLE_ID"
 wait "$pid"
