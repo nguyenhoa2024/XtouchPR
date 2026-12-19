@@ -57,6 +57,11 @@ cc -std=c11 -O1 -I Lua -I iOS tests/dataapi.c iOS/AutoBridge.c "${LUA[@]}" -lm -
 "$dir/dataapi" | tail -1 | grep -q "DATAAPI OK"
 echo "PASS: json encode/decode + base64 + sys.rnd/time/clock"
 
+# 3c) Namespace file (POSIX stdio) + string helpers (PRELUDE), trong thư mục tạm của harness.
+cc -std=c11 -O1 -I Lua -I iOS tests/fileapi.c iOS/AutoBridge.c "${LUA[@]}" -lm -o "$dir/fileapi"
+"$dir/fileapi" "$dir" | tail -1 | grep -q "FILEAPI OK"
+echo "PASS: file read/write/append/exists/size/list/mkdir/remove + string trim/split/..."
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

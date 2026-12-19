@@ -41,6 +41,24 @@ ok('base64_roundtrip', utils.base64_decode(utils.base64_encode(bin)) == bin)
 ok('hex_roundtrip', utils.hex_decode(utils.hex_encode(bin)) == bin)
 ok('url', utils.url_decode(utils.url_encode('a b&c')) == 'a b&c')
 
+-- String helpers
+ok('string.trim', ('  x  '):trim() == 'x')
+ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
+ok('string.contains', ('hello'):contains('ell'))
+
+-- File (ghi/đọc trong container app — dùng thư mục tài liệu tạm của script)
+local tmp = 'moc_selftest_' .. sys.time() .. '.txt'
+local wrote = file.write(tmp, 'moc-data')
+if wrote then
+  ok('file.write/read', file.read(tmp) == 'moc-data')
+  ok('file.exists', file.exists(tmp) == true)
+  ok('file.size', file.size(tmp) == 8)
+  file.remove(tmp)
+  ok('file.remove', file.exists(tmp) == false)
+else
+  sys.log('FILE ghi được không? (phụ thuộc thư mục làm việc trên máy)')
+end
+
 -- Touch/Key (gửi lệnh; cần quyền HID để có hiệu lực thực tế)
 touch.tap(w // 2, h // 2)
 sys.log('touch.tap đã gửi (cần quyền HID để thực sự chạm)')

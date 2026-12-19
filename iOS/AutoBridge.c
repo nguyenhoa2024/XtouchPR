@@ -7,6 +7,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
+#include <errno.h>
+#include <sys/stat.h>
+#include <dirent.h>
 #ifdef _WIN32
 #include <windows.h>
 static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
@@ -494,6 +497,64 @@ static int l_utils_urldec(lua_State *L){
     lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
 }
 
+/* ---------- file (C thuần, POSIX stdio — test được trên Linux; trên iOS bị sandbox giới hạn) ----------
+   Truy cập hệ tệp theo quyền của tiến trình/app. KHÔNG vượt sandbox iOS: chỉ thấy container của app.
+   Hàm trả (nil, "lỗi") khi thất bại để script tự xử lý, không ném trừ khi sai kiểu tham số. */
+static int l_file_read(lua_State *L){
+    const char *path=luaL_checkstring(L,1);
+    FILE *f=fopen(path,"rb");
+    if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if(fseek(f,0,SEEK_END)!=0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"seek thất bại"); return 2; }
+    long sz=ftell(f);
+    if(sz<0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tell thất bại"); return 2; }
+    if(sz > (long)128*1024*1024){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
+    rewind(f);
+    char *buf=malloc((size_t)sz ? (size_t)sz : 1);
+    if(!buf){ fclose(f); lua_pushnil(L); lua_pushstring(L,"thiếu bộ nhớ"); return 2; }
+    size_t rd=fread(buf,1,(size_t)sz,f);
+    int ferr=ferror(f); fclose(f);
+    if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
+    lua_pushlstring(L,buf,rd); free(buf); return 1;
+}
+static int file_put(lua_State *L, const char *mode){
+    const char *path=luaL_checkstring(L,1); size_t n; const char *data=luaL_checklstring(L,2,&n);
+    FILE *f=fopen(path,mode); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    size_t wr=fwrite(data,1,n,f); int ok=(wr==n); int cerr=fclose(f);
+    if(!ok||cerr){ lua_pushnil(L); lua_pushstring(L,"ghi thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_file_write (lua_State *L){ return file_put(L,"wb"); }
+static int l_file_append(lua_State *L){ return file_put(L,"ab"); }
+static int l_file_exists(lua_State *L){ struct stat st; lua_pushboolean(L, stat(luaL_checkstring(L,1),&st)==0); return 1; }
+static int l_file_is_dir(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, stat(p,&st)==0 && S_ISDIR(st.st_mode)); return 1; }
+static int l_file_size (lua_State *L){ struct stat st; if(stat(luaL_checkstring(L,1),&st)!=0){ lua_pushnil(L); return 1; } lua_pushinteger(L,(lua_Integer)st.st_size); return 1; }
+static int l_file_remove(lua_State *L){ const char *p=luaL_checkstring(L,1);
+    if(remove(p)==0){ lua_pushboolean(L,1); return 1; } lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+static int mkdir_one(const char *p){
+#ifdef _WIN32
+    return _mkdir(p);
+#else
+    return mkdir(p,0777);
+#endif
+}
+static int l_file_mkdir(lua_State *L){ /* tạo đệ quy mọi cấp */
+    const char *path=luaL_checkstring(L,1); size_t n=strlen(path);
+    if(n==0 || n>4096){ lua_pushnil(L); lua_pushstring(L,"đường dẫn không hợp lệ"); return 2; }
+    char tmp[4097]; memcpy(tmp,path,n+1);
+    for(size_t i=1;i<n;i++){ if(tmp[i]=='/'){ tmp[i]=0;
+        if(mkdir_one(tmp)!=0 && errno!=EEXIST){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; } tmp[i]='/'; } }
+    if(mkdir_one(tmp)!=0 && errno!=EEXIST){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_file_list(lua_State *L){
+    const char *path=luaL_checkstring(L,1);
+    DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_newtable(L); lua_Integer i=0; struct dirent *e;
+    while((e=readdir(d))){ if(strcmp(e->d_name,".")==0||strcmp(e->d_name,"..")==0) continue;
+        lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
+    closedir(d); return 1;
+}
+
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
@@ -513,7 +574,22 @@ static const char *PRELUDE =
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
  "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
  "  if x then touch.tap(x,y) return true,x,y end return false end\n"
- "print = function(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log(table.concat(t,'\\t')) end\n";
+ "print = function(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log(table.concat(t,'\\t')) end\n"
+ "function string.trim(s) return (s:gsub('^%s*(.-)%s*$','%1')) end\n"
+ "function string.ltrim(s) return (s:gsub('^%s*','')) end\n"
+ "function string.rtrim(s) return (s:gsub('%s*$','')) end\n"
+ "function string.starts_with(s,p) return s:sub(1,#p)==p end\n"
+ "function string.ends_with(s,p) return p=='' or s:sub(-#p)==p end\n"
+ "function string.contains(s,p) return s:find(p,1,true)~=nil end\n"
+ "function string.split(s,sep)\n"
+ "  sep=sep or ','\n"
+ "  local out={}\n"
+ "  if sep=='' then for c in s:gmatch('.') do out[#out+1]=c end return out end\n"
+ "  local i=1\n"
+ "  while true do local a,b=s:find(sep,i,true)\n"
+ "    if not a then out[#out+1]=s:sub(i) break end\n"
+ "    out[#out+1]=s:sub(i,a-1) i=b+1 end\n"
+ "  return out end\n";
 
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
@@ -540,8 +616,11 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},{NULL,NULL}};
+    static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
+        {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"size",l_file_size},{"remove",l_file_remove},
+        {"mkdir",l_file_mkdir},{"list",l_file_list},{NULL,NULL}};
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
-    reg(L,"json",jsonfns); reg(L,"utils",utilsfns);
+    reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
 

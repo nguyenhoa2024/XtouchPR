@@ -1,0 +1,67 @@
+/* Kiểm tra namespace file (C thuần POSIX) trong AutoBridge.c.
+   Chạy trong thư mục tạm do harness truyền (argv[1]) hoặc mkdtemp.
+   Chạy từ gốc repo qua tests/run-automation.sh. */
+#define _DEFAULT_SOURCE 1
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "Bridge.h"
+
+static char rec[8192];
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){ strncat(rec,m,sizeof(rec)-strlen(rec)-1); strncat(rec,"\n",sizeof(rec)-strlen(rec)-1); }
+void moc_host_toast(const char*m){(void)m;}
+int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int  moc_host_should_stop(void){return 0;}
+int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int  moc_host_decode(const char*p,int*w,int*h,unsigned char**r){(void)p;(void)w;(void)h;(void)r;return 1;}
+
+int main(int argc, char **argv){
+    char base[1024];
+    if(argc>1){ snprintf(base,sizeof base,"%s/fileapi_data",argv[1]); }
+    else { char t[]="/tmp/moc-fileapi.XXXXXX"; if(!mkdtemp(t)){ perror("mkdtemp"); return 2; } snprintf(base,sizeof base,"%s",t); }
+
+    char script[6000];
+    snprintf(script,sizeof script,
+        "local d=[[%s]]\n"
+        "assert(file.mkdir(d..'/sub/deep'))\n"           /* mkdir đệ quy */
+        "assert(file.is_dir(d..'/sub/deep'))\n"
+        "assert(file.write(d..'/a.txt','hello'))\n"
+        "assert(file.exists(d..'/a.txt'))\n"
+        "assert(file.read(d..'/a.txt')=='hello')\n"
+        "assert(file.append(d..'/a.txt',' world'))\n"
+        "assert(file.read(d..'/a.txt')=='hello world')\n"
+        "assert(file.size(d..'/a.txt')==11)\n"
+        "assert(not file.is_dir(d..'/a.txt'))\n"
+        "local bin='x'..string.char(0)..'y'\n"           /* nhị phân có \\0 */
+        "assert(file.write(d..'/b.bin',bin))\n"
+        "assert(file.read(d..'/b.bin')==bin)\n"
+        "local names=file.list(d) local set={}\n"
+        "for _,n in ipairs(names) do set[n]=true end\n"
+        "assert(set['a.txt'] and set['b.bin'] and set['sub'])\n"
+        "assert(file.remove(d..'/a.txt'))\n"
+        "assert(not file.exists(d..'/a.txt'))\n"
+        "local v,e=file.read(d..'/khong-co')\n"          /* đọc thiếu -> nil,err */
+        "assert(v==nil and type(e)=='string')\n"
+        /* string helpers (PRELUDE) */
+        "assert(('  hi  '):trim()=='hi')\n"
+        "assert(('xxhi'):ltrim()=='xxhi')\n"
+        "assert(('a.b.c'):starts_with('a.'))\n"
+        "assert(('a.b.c'):ends_with('.c'))\n"
+        "assert(('a.b.c'):contains('b'))\n"
+        "local parts=('a,b,,c'):split(',')\n"
+        "assert(#parts==4 and parts[1]=='a' and parts[3]=='' and parts[4]=='c')\n"
+        "local chars=('abc'):split('')\n"
+        "assert(#chars==3 and chars[2]=='b')\n"
+        "sys.log('FILE OK')\n",
+        base);
+
+    char out[1024];
+    int rc = moc_auto_run(script, out, sizeof out);
+    printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
+    int ok = (rc==0) && strstr(rec,"FILE OK");
+    printf(ok ? "FILEAPI OK\n" : "FILEAPI FAIL\n");
+    return ok ? 0 : 1;
+}
