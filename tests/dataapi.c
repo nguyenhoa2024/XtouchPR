@@ -220,6 +220,11 @@ int main(void){
         "assert(color.distance(0xFF8000,0xFF8010)==16)\n"
         "assert(color.similar(0xFF8000,0xFF8010,16)==true)\n"
         "assert(color.similar(0xFF8000,0xFF8011,16)==false)\n"
+        "assert(color.red(0xFF8000)==255 and color.green(0xFF8000)==128 and color.blue(0xFF8000)==0)\n"
+        "assert(color.gray(0xFFFFFF)==255 and color.gray(0x000000)==0 and color.gray(0xFF8000)==151)\n"  /* 0.299*255+0.587*128+0 ≈151 */
+        "assert(color.hex(0xFF8000)=='FF8000' and color.hex(0x0000FF)=='0000FF')\n"
+        "assert(color.from_hex('FF8000')==0xFF8000 and color.from_hex('#0000ff')==0x0000FF and color.from_hex('0xAABBCC')==0xAABBCC)\n"
+        "assert(select(1,color.from_hex('xyz'))==nil and select(1,color.from_hex('FF80'))==nil)\n"
         /* math (thuần libm/VM) */
         "assert(math.floor(3.7)==3 and math.ceil(3.2)==4)\n"
         "assert(math.max(1,5,3)==5 and math.min(1,5,3)==1)\n"

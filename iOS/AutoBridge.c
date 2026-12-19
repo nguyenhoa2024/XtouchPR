@@ -1438,6 +1438,36 @@ static int l_color_similar(lua_State *L){   /* similar(c1,c2 [,tol]) → bool (c
     lua_pushboolean(L, dr<=tol && dg<=tol && db<=tol);
     return 1;
 }
+static int l_color_red(lua_State *L){   lua_pushinteger(L,(luaL_checkinteger(L,1)>>16)&0xff); return 1; }
+static int l_color_green(lua_State *L){ lua_pushinteger(L,(luaL_checkinteger(L,1)>>8)&0xff);  return 1; }
+static int l_color_blue(lua_State *L){  lua_pushinteger(L, luaL_checkinteger(L,1)&0xff);      return 1; }
+static int l_color_gray(lua_State *L){  /* độ xám luminance ITU-R BT.601 (0..255) */
+    lua_Integer c = luaL_checkinteger(L,1);
+    int r=(c>>16)&0xff, g=(c>>8)&0xff, b=c&0xff;
+    lua_pushinteger(L, (lua_Integer)(0.299*r + 0.587*g + 0.114*b + 0.5));
+    return 1;
+}
+static int l_color_hex(lua_State *L){   /* hex(c) → "RRGGBB" (hoa) */
+    lua_Integer c = luaL_checkinteger(L,1) & 0xFFFFFF;
+    char buf[7]; snprintf(buf,sizeof buf,"%06X",(unsigned)c);
+    lua_pushstring(L,buf); return 1;
+}
+static int l_color_from_hex(lua_State *L){  /* from_hex("RRGGBB"|"#RRGGBB"|"0xRRGGBB") → số nguyên; sai → nil,err */
+    const char *s = luaL_checkstring(L,1);
+    if(s[0]=='#') s++;
+    else if(s[0]=='0' && (s[1]=='x'||s[1]=='X')) s+=2;
+    if(strlen(s)!=6){ lua_pushnil(L); lua_pushstring(L,"color.from_hex: cần 6 ký tự hex"); return 2; }
+    unsigned v=0;
+    for(int i=0;i<6;i++){
+        char ch=s[i]; int d;
+        if(ch>='0'&&ch<='9') d=ch-'0';
+        else if(ch>='a'&&ch<='f') d=ch-'a'+10;
+        else if(ch>='A'&&ch<='F') d=ch-'A'+10;
+        else { lua_pushnil(L); lua_pushstring(L,"color.from_hex: ký tự hex không hợp lệ"); return 2; }
+        v=(v<<4)|(unsigned)d;
+    }
+    lua_pushinteger(L,(lua_Integer)v); return 1;
+}
 
 /* ---------- utils mở rộng: ngẫu nhiên an toàn ---------- */
 #define RANDOM_MAX_BYTES (1u<<20)   /* trần 1 MiB cho random_bytes */
@@ -1816,7 +1846,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
         {"compare",l_image_compare},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
-        {"distance",l_color_distance},{"similar",l_color_similar},{NULL,NULL}};
+        {"distance",l_color_distance},{"similar",l_color_similar},
+        {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
+        {"gray",l_color_gray},{"hex",l_color_hex},{"from_hex",l_color_from_hex},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
