@@ -63,13 +63,19 @@ ok('string.replace', ('a.b.c'):replace('.', '/') == 'a/b/c')
 ok('string.pad_left', ('7'):pad_left(3, '0') == '007')
 ok('string.lines', (function() local l = ('a\nb\n'):lines(); return #l == 2 and l[2] == 'b' end)())
 
--- clipboard (trên thiết bị: UIPasteboard thật; khôi phục nội dung cũ sau khi test)
+-- clipboard: KHÔNG phá hoại theo mặc định (không ghi đè pasteboard của người dùng — có thể là
+-- ảnh/nhiều mục/rich text mà get()/set() text không khôi phục được). Chỉ kiểm kiểu trả về.
+-- Đặt CLIPBOARD_WRITE=true để chạy test ghi (sẽ thay đổi clipboard hiện tại).
+local CLIPBOARD_WRITE = false
 do
-  local prev = clipboard.get()
-  clipboard.set('xtouchpr-selftest')
-  ok('clipboard.set/get', clipboard.get() == 'xtouchpr-selftest')
-  ok('clipboard.has_text', clipboard.has_text() == true)
-  if prev ~= nil then clipboard.set(prev) else clipboard.clear() end
+  local cur = clipboard.get()
+  ok('clipboard.get type', cur == nil or type(cur) == 'string')
+  ok('clipboard.has_text type', type(clipboard.has_text()) == 'boolean')
+  if CLIPBOARD_WRITE then
+    clipboard.set('xtouchpr-selftest')
+    ok('clipboard.set/get (ghi)', clipboard.get() == 'xtouchpr-selftest')
+    if cur ~= nil then clipboard.set(cur) else clipboard.clear() end
+  end
 end
 ok('string.split', (function() local p = ('a,b,c'):split(','); return #p == 3 and p[2] == 'b' end)())
 ok('string.contains', ('hello'):contains('ell'))

@@ -791,10 +791,15 @@ static int l_file_read_lines(lua_State *L){
 }
 
 /* ---------- clipboard (UIPasteboard host hook; text UTF-8, không giữ byte \0 giữa chuỗi) ---------- */
+/* __gc cho "hộp" giữ con trỏ malloc của host: đảm bảo free kể cả khi lua_pushstring ném lỗi OOM. */
+static int clip_box_gc(lua_State *L){ char **p=(char**)lua_touserdata(L,1); if(p && *p){ free(*p); *p=NULL; } return 0; }
 static int l_clip_get(lua_State *L){
-    char *s=NULL;
-    if(moc_host_clip_get(&s) || !s){ if(s) free(s); lua_pushnil(L); return 1; }
-    lua_pushstring(L,s); free(s); return 1;
+    char **box=(char**)lua_newuserdatauv(L,sizeof(char*),0); *box=NULL;  /* tạo hộp trước khi host cấp phát */
+    if(luaL_newmetatable(L,"moc.clipbox")){ lua_pushcfunction(L,clip_box_gc); lua_setfield(L,-2,"__gc"); }
+    lua_setmetatable(L,-2);
+    if(moc_host_clip_get(box) || !*box){ lua_pushnil(L); return 1; }  /* không có text -> nil (hộp GC, free NULL) */
+    lua_pushstring(L,*box);  /* nếu ném OOM: __gc của hộp free *box -> KHÔNG rò */
+    return 1;                /* trả chuỗi (đỉnh); hộp userdata ở dưới, GC sau */
 }
 static int l_clip_set(lua_State *L){
     const char *s=luaL_checkstring(L,1);   /* checkstring: NUL kết thúc -> text thuần */
