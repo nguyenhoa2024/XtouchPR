@@ -23,6 +23,12 @@ thiết bị của người khác, không thu thập dữ liệu bên thứ ba, 
 
 OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa sổ của chính Moc — KHÔNG cần entitlement.
 
+**Quyền công khai (chỉ cần chuỗi mục đích trong Info.plist, người dùng tự đồng ý — KHÔNG cần Apple duyệt):**
+| Khoá Info.plist | Dùng cho |
+|---|---|
+| `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` | Tab Điều khiển kết nối XXTouch qua HTTP trong LAN |
+| `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` | Đọc ảnh để OCR/dò mẫu; lưu ảnh kết quả |
+
 ## 3. API sử dụng (chi tiết)
 - Chạm: `IOHIDEventCreateDigitizerEvent` + `IOHIDEventCreateDigitizerFingerEvent` (transducer finger, toạ độ chuẩn hoá 0..1) → `IOHIDEventAppendEvent` → `IOHIDEventSystemClientDispatchEvent`.
 - Phím: `IOHIDEventCreateKeyboardEvent` (Consumer usage page 0x0C: HOME 0x40, POWER 0x30, VOLUME_UP 0xE9, VOLUME_DOWN 0xEA…).
@@ -54,7 +60,9 @@ Trước khi có quyền: ba chức năng trên vẫn **có source + backend đ�
 | Chụp cửa sổ của chính app | **CÔNG KHAI** (UIKit/CoreGraphics) | không cần | logic PASS; chạy khi build iOS |
 | Thuật toán ảnh (color/find_color/is_colors/find_image/wait_color/tap_color) | **CÔNG KHAI** (C thuần) | không cần | **PASS trên Ubuntu** |
 | Giải mã ảnh mẫu | **CÔNG KHAI** (UIImage) | không cần | logic PASS |
-| Lua runtime, sys.*, Dừng, trần RAM | **CÔNG KHAI** | không cần | **PASS trên Ubuntu** |
+| Lua runtime, sys.* (msleep/log/toast/tick/time/clock/rnd), Dừng, trần RAM | **CÔNG KHAI** | không cần | **PASS trên Ubuntu** |
+| json.encode/decode, utils.base64_* | **CÔNG KHAI** (C thuần) | không cần | **PASS trên Ubuntu** |
+| Điều khiển XXTouch (LAN HTTP) | **CÔNG KHAI** | chuỗi Info.plist (local network) | logic normalize PASS; kết nối thật chờ thiết bị |
 | Bơm chạm (`touch.*`) | **HẠN CHẾ** (IOKit HID private) | `com.apple.private.hid.client.event-dispatch` **chưa cấp** | marshaling PASS; hiệu lực thật chờ quyền+thiết bị |
 | Bơm phím (`key.*`) | **HẠN CHẾ** (IOKit HID private) | như trên **chưa cấp** | marshaling PASS; chờ quyền+thiết bị |
 | Chụp toàn màn hình (app khác) | **HẠN CHẾ** (framebuffer private) | `com.apple.private.security.no-sandbox` + framebuffer **chưa cấp** | thuật toán PASS; nguồn ảnh chờ quyền |
@@ -63,3 +71,7 @@ Trước khi có quyền: ba chức năng trên vẫn **có source + backend đ�
 TrollStore (máy jailbreak của người dùng) cho phép nhúng các entitlement trên bằng `ldid -SEntitlements.plist`
 (xem `Moc/Entitlements.plist` + workflow `.github/workflows/build-tipa.yml`). Đây là cách xác minh thực tế
 sớm nhất, không chờ Apple.
+
+> ⚠️ **Hiện trạng:** workflow **trên origin** CHƯA có bước `ldid` → `.tipa` đã build nhưng CHƯA nhúng entitlements.
+> Phải cập nhật workflow (cần token scope `workflow`) rồi build lại mới có `.tipa` đủ quyền để test HID/capture.
+> Xem `PERMISSIONS.md` mục BLOCKER. Các quyền private ở trên vẫn **CHƯA được cấp/ xác minh trên thiết bị** (0 test thật).

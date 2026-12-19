@@ -36,6 +36,19 @@
 | sys.log(s) | chuỗi | — | — | TÊN KHỚP |
 | sys.toast(s) | chuỗi | — | — | TÊN KHỚP |
 | sys.tick() | — | mili-giây đơn điệu | — | MOC (gốc: time/times) |
+| sys.time() | — | giây Unix (số nguyên) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
+| sys.clock() | — | giây đơn điệu (số thực) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
+| sys.rnd([a[,b]]) | 0/1/2 tham số | 0 arg→[0,1); 1 arg n→1..n; 2 arg→a..b | — | TÊN KHỚP (chữ ký do Moc định; chưa đối chiếu gốc) |
+
+## json  (C thuần — test được trên Linux, không cần quyền)
+| json.encode(v) | nil/bool/số/chuỗi/bảng | chuỗi JSON | lỗi nếu kiểu lạ (function/userdata), NaN/Inf, lồng > 200, hoặc >64 MiB | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
+| json.decode(s) | chuỗi JSON | giá trị Lua **hoặc** `nil, "thông báo lỗi"` | JSON sai/dư ký tự/lồng > 200 → `nil,err` (không ném) | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
+> Quy ước: bảng có khoá 1..n liên tục → mảng JSON; ngược lại → object (khoá chuỗi/số). Bảng rỗng → `[]`.
+> `null` ↔ `nil` (phần tử nil trong mảng sẽ cắt mảng — đúng ngữ nghĩa Lua). Unicode `\uXXXX` + cặp surrogate → UTF-8.
+
+## utils  (C thuần — test được trên Linux, không cần quyền)
+| utils.base64_encode(s) | chuỗi (nhị phân OK) | chuỗi base64 (RFC 4648, có đệm `=`) | lỗi nếu >64 MiB | MOC (tên do Moc đặt; chưa rõ tên gốc) |
+| utils.base64_decode(s) | chuỗi base64 | chuỗi gốc (bỏ qua ký tự ngoài bảng/space/newline) | lỗi nếu >64 MiB | MOC (tên do Moc đặt; chưa rõ tên gốc) |
 
 ## Ví dụ Lua
 ```lua

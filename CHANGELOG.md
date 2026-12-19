@@ -4,6 +4,19 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — 2026-12-19
 
+### Thêm (nhóm dữ liệu — C thuần, test trên Linux, không cần quyền)
+- **json**: `json.encode` / `json.decode` (bộ mã hoá/giải mã C thuần trong `AutoBridge.c`): mảng↔object theo khoá 1..n liên tục, escape chuỗi, `\uXXXX` + cặp surrogate → UTF-8, chặn lồng > 200 và NaN/Inf, trần kết quả 64 MiB; `decode` trả `nil,err` khi JSON sai (không ném).
+- **utils**: `utils.base64_encode` / `utils.base64_decode` (RFC 4648, nhị phân OK).
+- **sys** mở rộng: `sys.time` (giây Unix), `sys.clock` (giây đơn điệu), `sys.rnd` (RNG xorshift; 0/1/2 tham số).
+- Test mới `tests/dataapi.c` + bước trong `tests/run-automation.sh`; self-test thiết bị `tests/device/selftest.lua` phủ các API trên. Engine: 22 → **29 API**.
+
+### Thêm (quyền / build / review)
+- **Info.plist**: `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` (tab Điều khiển qua LAN), `NSPhotoLibraryUsageDescription` (đọc ảnh OCR/mẫu). Quyền công khai, không cần Apple duyệt.
+- **Watcher Codex** `tools/codex-watch.sh`: phát hiện commit mới trên `build/moc-tipa` → chạy Codex review; dedup theo SHA, khoá chống chồng chéo, tối đa 3 vòng/SHA → BLOCKER, có start/stop/status/log. Không tự vá/commit/push/merge.
+
+### Sửa / ghi nhận trung thực
+- Phát hiện: workflow **trên origin thiếu bước `ldid`** → `.tipa` đã build (run 50437815910) **chưa nhúng entitlements**; HID/capture chưa thể hoạt động cho tới khi cập nhật workflow (cần token scope `workflow`). Xem `docs/PERMISSIONS.md` (BLOCKER).
+
 ### Thêm
 - **Native Automation Engine** (`iOS/AutoBridge.c`, engine `moc_auto_run` riêng, không đụng sandbox văn bản `moc_run`):
   - touch: down, move, up, tap, swipe, drag

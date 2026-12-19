@@ -26,8 +26,23 @@
 - **API:** Apple **Vision** `VNRecognizeTextRequest` (CÔNG KHAI, không cần quyền đặc biệt) — `Automation.swift`.
 - **Điều kiện:** chạy trên ảnh do phần chụp (mục 3) cấp. Bản thân OCR không bị giới hạn quyền.
 
-## 5. Không cần quyền
-- Lua runtime, sys.msleep/log/toast, trần RAM, nút Dừng, quản lý/soạn/chạy script: thuần trong app.
+## 5. Không cần entitlement đặc biệt (chỉ cần chuỗi mục đích trong Info.plist — quyền CÔNG KHAI)
+- **Mạng nội bộ** (tab Điều khiển → XXTouch qua HTTP LAN): `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking`. iOS sẽ hỏi người dùng 1 lần. KHÔNG cần Apple duyệt.
+- **Thư viện ảnh** (OCR/ImageLab nhập ảnh): `NSPhotoLibraryUsageDescription` (đọc) + `NSPhotoLibraryAddUsageDescription` (lưu). Quyền người dùng, không cần Apple duyệt.
+
+## 6. Không cần quyền gì
+- Lua runtime; `sys.msleep/log/toast/tick/time/clock/rnd`; `json.encode/decode`; `utils.base64_*`; trần RAM; nút Dừng; quản lý/soạn/chạy script: thuần trong app, đã test trên Linux.
+
+## ⚠️ BLOCKER build: workflow trên origin THIẾU bước nhúng entitlements
+Bản `.github/workflows/build-tipa.yml` **đang chạy trên origin KHÔNG có** bước `ldid -SEntitlements.plist "$APP/Moc"`.
+Vì vậy `Moc.tipa` do Actions tạo (vd run 50437815910) **chưa nhúng entitlements** → khi cài qua TrollStore, các
+quyền HID/no-sandbox **không có hiệu lực** → `touch.*`, `key.*`, chụp toàn màn hình sẽ không hoạt động dù source đủ.
+Bản sửa (thêm bước ldid) **đã có ở local** nhưng chưa push được vì Personal Access Token thiếu scope **`workflow`**.
+- **Cách xử lý (chọn 1):** (a) cấp token scope `workflow` (classic PAT: tick `workflow`; fine-grained: *Workflows → Read and write*) rồi báo để tao push; hoặc (b) tự sửa file trên GitHub web, thêm 2 dòng trước bước đóng gói:
+  ```
+  ldid -SEntitlements.plist "$APP/Moc"
+  ```
+  và đổi bước cài công cụ thành `brew install xcodegen ldid`.
 
 ## Tóm tắt cho Apple
-Cần cấp cho bundle (hoặc xác nhận cho TrollStore): **HID event dispatch** (chạm/phím) và **đọc framebuffer toàn màn hình** (chụp app khác). OCR và chụp cửa sổ-của-chính-app thì không cần.
+Cần cấp cho bundle (hoặc xác nhận cho TrollStore): **HID event dispatch** (chạm/phím) và **đọc framebuffer toàn màn hình** (chụp app khác). OCR, chụp cửa sổ-của-chính-app, mạng nội bộ, thư viện ảnh, json/utils: KHÔNG cần Apple duyệt.

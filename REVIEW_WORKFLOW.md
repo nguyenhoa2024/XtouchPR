@@ -5,7 +5,7 @@
   - Theo commit: `codex review --trust --commit <SHA>`
   - Theo thay đổi chưa commit: `codex review --trust --uncommitted`
   - Theo base branch: `codex review --trust --base <branch>`
-- Review được chạy thủ công sau mỗi push (chưa có watcher tự động chạy nền — xem "Giới hạn").
+- Watcher tự động: `tools/codex-watch.sh` (phát hiện commit mới trên `build/moc-tipa` → chạy Codex review).
 
 ## Vòng lặp
 1. Claude: Update source → Test (`bash tests/run-automation.sh`) → Commit (nhóm riêng) → Push `build/moc-tipa`.
@@ -19,12 +19,21 @@
 - Mỗi bản vá = commit riêng + kết quả test. Không sửa logic cũ ngoài phạm vi lỗi.
 - Không đưa bí mật lên GitHub.
 
+## Watcher tự động — `tools/codex-watch.sh`
+Vai trò: **phát hiện + review**. Watcher KHÔNG tự vá, KHÔNG commit, KHÔNG push, KHÔNG merge — bản vá do Claude
+làm, test và phê duyệt trước khi tích hợp.
+- Lệnh: `once` (một chu kỳ), `start [giây]` (chạy nền, mặc định 300s), `stop`, `status`, `reset <sha>`.
+- Chỉ repo **XtouchPR**, chỉ branch **build/moc-tipa** (guard từ chối repo khác).
+- Dedup theo SHA (`.codex-watch/reviewed`); không chạy chồng chéo (khoá `.codex-watch/review.lock`).
+- **Tối đa 3 vòng/SHA**; vượt → ghi `.codex-watch/BLOCKER` và dừng chu kỳ.
+- Log: `.codex-watch/watch.log`; log thô Codex: `.codex-watch/reviews/<sha>.log` (thư mục `.codex-watch/` gitignored).
+- Stop nhẹ nhàng: đợi review đang chạy xong rồi dừng; khi đang chờ phản hồi trong ~1s.
+
 ## Nhật ký review
-- Lưu ở `reviews/<SHA>.md` (kết quả từng lượt).
+- Lưu ở `reviews/<SHA>.md` (kết quả từng lượt, do Claude curate từ log thô).
 - Trạng thái mới nhất tóm tắt ở `REVIEW_STATUS.md`.
 
 ## Giới hạn (trung thực)
-- Chưa thiết lập watcher chạy nền tự kích hoạt review khi có commit. Hiện review là **thủ công sau push**
-  (hoặc khi chủ dự án yêu cầu). Watcher tự động có thể bổ sung sau nếu cần, nhưng không nên để một tiến trình
-  AI tự commit/push liên tục không giám sát.
+- Watcher chạy trong phiên/máy hiện tại; không phải dịch vụ cloud. Khi tắt máy/phiên thì watcher dừng —
+  khởi động lại bằng `start`. Chủ ý KHÔNG để AI tự commit/push liên tục không giám sát: watcher chỉ review.
 - GitHub `gh` CLI chưa cài trên máy; xác minh commit trên origin qua `git ls-remote` / `git log origin/...`.
