@@ -1,0 +1,151 @@
+import SwiftUI
+
+// Bảng điều khiển XXTouch từ xa: kết nối tới engine thật của người dùng, xem trạng thái,
+// chọn/chạy/dừng script. Không tự động hóa trong Moc; mọi hành vi do XXTouch thực hiện.
+struct RemoteControl: View {
+    @StateObject private var client = XXTouchClient()
+    @AppStorage("xxtHost") private var savedHost = ""     // chỉ lưu địa chỉ máy, không lưu định danh thiết bị
+    @AppStorage("xxtPort") private var savedPort = 46952
+    @State private var hostField = ""
+    @State private var showIdentifiers = false
+
+    var body: some View {
+        List {
+            connectionSection
+            if client.connected, let s = client.state {
+                statusSection(s)
+                scriptSection
+                identifierSection(s.system)
+            }
+            if let err = client.lastError {
+                Section { Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
+            }
+        }
+        .navigationTitle(tr("Điều khiển"))
+        .onAppear {
+            hostField = savedHost
+            client.host = savedHost
+            client.port = savedPort
+        }
+    }
+
+    private var connectionSection: some View {
+        Section(tr("Kết nối thiết bị")) {
+            TextField(tr("Địa chỉ IP (vd 192.168.1.10)"), text: $hostField)
+                .textInputAutocapitalization(.never)
+                .disableAutocorrection(true)
+                .keyboardType(.URL)
+            Stepper("\(tr("Cổng")): \(client.port)", value: $client.port, in: 1...65535)
+            Button {
+                connect()
+            } label: {
+                HStack {
+                    Label(client.connected ? tr("Kết nối lại") : tr("Kết nối"),
+                          systemImage: "antenna.radiowaves.left.and.right")
+                    if client.busy { Spacer(); ProgressView() }
+                }
+            }
+            .disabled(client.busy || hostField.trimmingCharacters(in: .whitespaces).isEmpty)
+            if client.connected {
+                Label(tr("Đã kết nối"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+            }
+        }
+    }
+
+    private func statusSection(_ s: XXTDeviceState) -> some View {
+        Section(tr("Trạng thái")) {
+            row(tr("Thiết bị"), s.system.name)
+            row(tr("Hệ điều hành"), "\(s.system.os) \(s.system.version)")
+            row(tr("Màn hình"), "\(s.system.scrw)×\(s.system.scrh)")
+            row(tr("Pin"), String(format: "%.0f%%", s.system.battery * 100))
+            row(tr("Phiên bản XXTouch"), s.app.version)
+            row(tr("License"), s.app.license)
+            HStack {
+                Text(tr("Script"))
+                Spacer()
+                if s.script.running {
+                    Label(s.script.paused ? tr("Tạm dừng") : tr("Đang chạy"),
+                          systemImage: s.script.paused ? "pause.circle" : "play.circle")
+                        .foregroundStyle(s.script.paused ? .orange : .green)
+                } else {
+                    Label(tr("Rảnh"), systemImage: "moon.zzz").foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+
+    private var scriptSection: some View {
+        Section(tr("Script")) {
+            Button {
+                Task { await client.refreshScripts() }
+            } label: { Label(tr("Tải lại danh sách"), systemImage: "arrow.clockwise") }
+                .disabled(client.busy)
+
+            if client.scripts.isEmpty {
+                Text(tr("Chưa có script nào")).foregroundStyle(.secondary)
+            } else {
+                ForEach(client.scripts, id: \.self) { name in
+                    Button {
+                        Task { await client.select(name) }
+                    } label: {
+                        HStack {
+                            Image(systemName: name == client.selected ? "largecircle.fill.circle" : "circle")
+                            Text(name)
+                            Spacer()
+                        }
+                    }.disabled(client.busy)
+                }
+            }
+
+            let running = client.state?.script.running ?? false
+            let paused = client.state?.script.paused ?? false
+            HStack {
+                Button { Task { await client.run() } } label: {
+                    Label(tr("Chạy"), systemImage: "play.fill")
+                }.buttonStyle(.borderedProminent).disabled(client.busy || client.selected.isEmpty || running)
+                Button { Task { await client.stop() } } label: {
+                    Label(tr("Dừng"), systemImage: "stop.fill")
+                }.buttonStyle(.bordered).tint(.red).disabled(client.busy || !running)
+                if running && !paused {
+                    Button { Task { await client.pause() } } label: {
+                        Label(tr("Tạm dừng"), systemImage: "pause.fill")
+                    }.buttonStyle(.bordered).disabled(client.busy)
+                } else if paused {
+                    Button { Task { await client.resume() } } label: {
+                        Label(tr("Tiếp tục"), systemImage: "playpause.fill")
+                    }.buttonStyle(.bordered).disabled(client.busy)
+                }
+            }
+        }
+    }
+
+    // Định danh thiết bị là bí mật device-local: ẩn mặc định, chỉ hiện khi người dùng tự mở.
+    private func identifierSection(_ sys: XXTDeviceState.System) -> some View {
+        Section(tr("Định danh thiết bị")) {
+            Toggle(tr("Hiện định danh (nhạy cảm)"), isOn: $showIdentifiers)
+            if showIdentifiers {
+                row("UDID", sys.udid)
+                row("Serial", sys.sn)
+                row("IP", sys.ip)
+                Text(tr("Chỉ hiển thị trên máy; Moc không lưu, không gửi đi."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func row(_ k: String, _ v: String) -> some View {
+        HStack { Text(k); Spacer(); Text(v.isEmpty ? "—" : v).foregroundStyle(.secondary) }
+    }
+
+    private func connect() {
+        guard let n = XXTouchClient.normalize(host: hostField) else { return }
+        client.host = n.host
+        if let p = n.port { client.port = p }
+        savedHost = n.host
+        savedPort = client.port
+        Task {
+            await client.refreshState()
+            if client.connected { await client.refreshScripts() }
+        }
+    }
+}
