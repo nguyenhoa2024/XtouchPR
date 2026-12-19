@@ -52,7 +52,7 @@
 - **Theo tên, toàn bộ**: **86 / 107 ≈ 80,4%** (sàn call-site).
 - **22→21 hàm chưa phủ** phân loại (mục 4) → **15 hàm bị loại trừ CÓ CHỦ ĐÍCH** (sandbox iOS / quyền riêng tư / chính sách). Loại nhóm này ra:
   - **Vũ trụ khả-giải (không tính phần cấm)** = 107 − 15 = **92**.
-  - **Phủ 86 / 92 ≈ 93,5%**; còn **6 hàm**: 2 chờ quyền (W), 2 thiếu bằng chứng/kiến trúc (EV?), **2 khả thi sẽ làm (M)**.
+  - **Phủ 86 / 92 ≈ 93,5%**; còn **6 hàm**: **2 chờ quyền Apple (W)** · **4 thiếu bằng chứng chữ ký/kiến trúc (EV?)**. **M = 0** — không hàm nào có thể làm mà KHÔNG phải tự đoán chữ ký.
 - ⚠️ **KHÔNG tuyên bố 100%**: inventory native chưa đầy đủ (107 chỉ là sàn call-site; bề mặt `.so` lớn hơn). Chữ ký nhiều hàm chưa đối chiếu per-param. **device-tested = 0.**
 
 ## 4. 21 hàm CHƯA phủ — phân loại theo lý do
@@ -60,17 +60,17 @@
 |---|---|---|---|
 | sys | kill, killall, nohup, task, signal | **PP** | spawn/điều khiển tiến trình — sandbox iOS chặn; chính sách không làm |
 | sys | port | **EV?** | ngữ nghĩa/tham số chưa đủ rõ |
-| sys | cfversion | **M** (khả thi) | trả version CoreFoundation — cần host Swift, sẽ thêm (I&U) |
+| sys | cfversion | **EV?** | call-site không lộ chữ ký/giá trị trả về — KHÔNG đoán (CoreFoundation version?) để khỏi tự đặt chữ ký |
 | touch | on | **EV?** | đăng ký callback sự kiện — cần event-loop trong engine |
 | screen | image | **W** | chụp toàn màn hình — cần entitlement |
 | device | lock_screen | **PP** | khoá máy (riêng tư) |
 | device | serial_number, udid | **PP** | định danh phần cứng riêng tư — ưu tiên `identifierForVendor` |
-| device | front_orien | **M** (khả thi) | hướng màn hình — cần host Swift `UIDevice.orientation`, sẽ thêm (I&U) |
+| device | front_orien | **EV?** | ngữ nghĩa "front orientation" không rõ từ call-site — KHÔNG đoán (UIDevice.orientation?) |
 | app | run, quit, close, uninstall, is_running, all_procs | **PP** | khởi chạy/kết thúc/gỡ app khác — FBS/SBS riêng tư |
 | app | input_text | **W** | bơm text vào app khác (HID); trong gốc chỉ thấy ở comment |
 | gps | fake | **PP** | giả toạ độ GPS — hành vi jailbreak/riêng tư |
 
-**PP = 15 · W = 2 · EV? = 2 · M = 2.** PP là loại trừ có chủ đích cho app sạch (không jailbreak), KHÔNG tính là "thiếu".
+**PP = 15 · W = 2 · EV? = 4 · M = 0.** PP là loại trừ có chủ đích cho app sạch (không jailbreak), KHÔNG tính là "thiếu". EV? = chờ bằng chứng chữ ký (KHÔNG tự đoán để khai parity).
 
 ## 5. Những điều KHÔNG được nói
 - ❌ "Parity 100%" — inventory là sàn, chưa đầy đủ.
