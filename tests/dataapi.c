@@ -26,6 +26,22 @@ int  moc_host_decode(const char*p,size_t max_bytes,int*w,int*h,unsigned char**r)
     *w=2; *h=2; *r=buf;
     return 0;
 }
+/* stub decode_data: dữ liệu bắt đầu bằng "I2x2" → ảnh 2x2 (byte 10..160); khác → lỗi. */
+int  moc_host_decode_data(const unsigned char*d,size_t len,size_t max_bytes,int*w,int*h,unsigned char**r){
+    if(!d || len<4 || memcmp(d,"I2x2",4)) return 1;
+    if(max_bytes && (size_t)16 > max_bytes) return 1;
+    unsigned char *buf=(unsigned char*)malloc(16); if(!buf) return 1;
+    for(int i=0;i<16;i++) buf[i]=(unsigned char)((i+1)*10);
+    *w=2; *h=2; *r=buf; return 0;
+}
+/* stub encode_png: out = "PNG\1" + bản sao RGBA (host malloc); GIẢ, chỉ kiểm marshaling. */
+int  moc_host_encode_png(int w,int h,const unsigned char*rgba,unsigned char**out,size_t*outlen,char**err){
+    if(w<=0||h<=0||!rgba){ if(err)*err=NULL; return 1; }
+    size_t n=(size_t)w*(size_t)h*4u, total=4+n;
+    unsigned char *b=(unsigned char*)malloc(total); if(!b){ if(err)*err=NULL; return 1; }
+    memcpy(b,"PNG\1",4); memcpy(b+4,rgba,n);
+    *out=b; *outlen=total; return 0;
+}
 
 int main(void){
     char out[1024];
@@ -230,6 +246,12 @@ int main(void){
         "local topH=image.new(1,1,string.char(100,100,100,128))\n"  /* alpha ~50% blend */
         "image.merge(base,topH,1,1) local hr=select(1,base:pixel(1,1)) assert(hr>=49 and hr<=51)\n"
         "base:merge(topO,5,5) assert(select(1,base:pixel(2,2))==200)\n"  /* ngoài biên → bỏ qua, không crash */
+        /* image.load_data (giải mã từ byte qua host-stub) + img:png (mã hoá qua host-stub) */
+        "local ld=image.load_data('I2x2rest') local lw,lh=ld:size() assert(lw==2 and lh==2)\n"
+        "assert(select(1,ld:pixel(1,1))==10)\n"
+        "assert(select(1,image.load_data('xxxx'))==nil)\n"       /* dữ liệu sai → nil,err */
+        "assert(select(1,image.load_data(''))==nil)\n"           /* rỗng → nil,err */
+        "local pb=ld:png() assert(type(pb)=='string' and #pb==4+2*2*4 and pb:sub(1,3)=='PNG')\n"
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */

@@ -27,6 +27,8 @@ int moc_host_should_stop(void){return 1;}
 int moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
 int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
 int moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
 int main(void){char o[256];int rc=moc_auto_run("while true do end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
 C
 cc -std=c11 -O1 -I Lua -I iOS "$dir/stop.c" iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/stop"
@@ -46,6 +48,8 @@ int moc_host_should_stop(void){return 0;}
 int moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
 int moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
 int moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
 int main(void){char o[256];int rc=moc_auto_run("local s='x' while true do s=s..s end",o,sizeof o);printf("rc=%d [%s]\n",rc,o);return rc!=0?0:1;}
 C
 cc -std=c11 -O1 -I Lua -I iOS "$dir/mem.c" iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/mem"

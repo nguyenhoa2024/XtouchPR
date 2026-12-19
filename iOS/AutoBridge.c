@@ -90,6 +90,14 @@ extern int  moc_host_app_can_open(const char *url);
 extern void moc_host_random(unsigned char *buf, size_t n);
 // Thông tin bộ nhớ (byte): *avail = còn dùng được cho tiến trình, *total = RAM máy. Trả 0 nếu OK.
 extern int  moc_host_meminfo(double *avail, double *total);
+// Giải mã ảnh từ BYTE trong bộ nhớ (PNG/JPEG…) → RGBA8888. Giống moc_host_decode nhưng nguồn là buffer.
+// max_bytes: trần byte RGBA được phép (0 = không giới hạn). *rgba host malloc, ENGINE tự free(). Trả 0 nếu OK.
+extern int  moc_host_decode_data(const unsigned char *data, size_t len, size_t max_bytes,
+                                 int *w, int *h, unsigned char **rgba);
+// Mã hoá RGBA8888 (w*h*4) → PNG. *out (host malloc) chứa byte PNG, *outlen độ dài; ENGINE tự free().
+// Trả 0 nếu OK; !=0 nếu lỗi, khi đó *err (host malloc, ENGINE free) mô tả.
+extern int  moc_host_encode_png(int w, int h, const unsigned char *rgba,
+                                unsigned char **out, size_t *outlen, char **err);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -1408,6 +1416,40 @@ static int l_image_load_file(lua_State *L){
     im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
     return 1;   /* userdata ở đỉnh */
 }
+static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ảnh (giải mã PNG/JPEG từ bộ nhớ) */
+    size_t len; const unsigned char *data = (const unsigned char*)luaL_checklstring(L,1,&len);
+    if(len==0){ lua_pushnil(L); lua_pushstring(L,"image: dữ liệu rỗng"); return 2; }
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);   /* tạo trước khi decode để __gc giữ buffer host */
+    im->w = 0; im->h = 0; im->rgba = NULL; im->accounted = 0;
+    luaL_setmetatable(L, IMG_MT);
+    size_t remaining = IMG_RUN_BUDGET - g_img_native_bytes;
+    if(remaining < IMG_MAX_BYTES){ lua_gc(L, LUA_GCCOLLECT, 0); remaining = IMG_RUN_BUDGET - g_img_native_bytes; }
+    if(remaining == 0){ lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
+    size_t limit = remaining < IMG_MAX_BYTES ? remaining : IMG_MAX_BYTES;
+    int w=0, h=0; unsigned char *rgba = NULL;
+    if(moc_host_decode_data(data,len,limit,&w,&h,&rgba) || !rgba){
+        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được dữ liệu (hoặc vượt giới hạn)"); return 2;
+    }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
+    size_t n = (size_t)w * (size_t)h * 4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
+    return 1;
+}
+static int l_img_png(lua_State *L){   /* img:png() → chuỗi byte PNG, hoặc nil,err */
+    Img *im = check_img(L,1);
+    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    unsigned char *out = NULL; size_t outlen = 0; char *err = NULL;
+    if(moc_host_encode_png(im->w, im->h, im->rgba, &out, &outlen, &err) || !out){
+        lua_pushnil(L);
+        if(err){ lua_pushstring(L,err); free(err); } else lua_pushstring(L,"image: mã hoá PNG thất bại");
+        if(out) free(out);
+        return 2;
+    }
+    lua_pushlstring(L, (const char*)out, outlen);
+    free(out);
+    return 1;
+}
 static int l_img_size(lua_State *L){
     Img *im = check_img(L,1);
     lua_pushinteger(L, im->w); lua_pushinteger(L, im->h); return 2;
@@ -1980,7 +2022,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"used_memory",l_app_used_memory},{"is_front",l_app_is_front},
         {"bid",l_app_bid},{"localized_name",l_app_localized_name},{NULL,NULL}};
     static const luaL_Reg imagefns[]={{"new",l_image_new},{"load_file",l_image_load_file},
-        {"compare",l_image_compare},{"is",l_image_is},{"merge",l_image_merge},{NULL,NULL}};
+        {"load_data",l_image_load_data},{"compare",l_image_compare},{"is",l_image_is},
+        {"merge",l_image_merge},{NULL,NULL}};
     static const luaL_Reg colorfns[]={{"rgb",l_color_rgb},{"explode",l_color_explode},
         {"distance",l_color_distance},{"similar",l_color_similar},
         {"red",l_color_red},{"green",l_color_green},{"blue",l_color_blue},
@@ -1994,7 +2037,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},
         {"pixel",l_img_pixel},{"set_pixel",l_img_set_pixel},{"crop",l_img_crop},{"copy",l_img_copy},
-        {"merge",l_img_merge},{"compare",l_img_compare},{NULL,NULL}};
+        {"merge",l_img_merge},{"compare",l_img_compare},{"png",l_img_png},{NULL,NULL}};
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");

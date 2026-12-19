@@ -33,6 +33,8 @@ int moc_host_decode(const char *path,size_t max_bytes,int *w,int *h,unsigned cha
     for(int i=0;i<4;i++){ buf[i*4]=255;buf[i*4+1]=0;buf[i*4+2]=0;buf[i*4+3]=255; }
     *w=2;*h=2;*rgba=buf; return 0;
 }
+int moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
 
 int main(void){
     char out[4096];
