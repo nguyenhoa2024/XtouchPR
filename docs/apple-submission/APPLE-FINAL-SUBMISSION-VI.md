@@ -58,3 +58,14 @@ Bằng chứng + chức năng mất trung thực: `docs/deep-audit/` (OPENCV-FUL
 - Số liệu tương thích API dùng mẫu số đã sửa **107 API native** có bằng chứng call-site (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); con số "269" cũ đã vô hiệu. Phủ **86/107 ≈ 80%** (≈93,5% nếu trừ 15 API riêng tư loại-trừ-có-chủ-đích). Không bịa chữ ký hàm (4 API chưa triển khai vì thiếu bằng chứng chữ ký).
 - **device-tested = 0**; không tuyên bố production-ready.
 - Chủ dự án chịu trách nhiệm nội dung gửi, ký, provisioning, License Server.
+
+## Phụ lục kỹ thuật · chờ tích hợp và kiểm thử thiết bị
+
+Nhánh C song song phụ trách biến đổi phối cảnh, hough_circles, erode, dilate
+và PBKDF2 thuần C. Phía host đã có AES-CBC qua CommonCrypto và ký, xác minh
+P-256 qua CryptoKit, còn chờ nối Lua. Tính toán nội bộ, kiểm tra đầu vào,
+giới hạn bộ đệm và ghi dấu sự cố cục bộ không cần entitlement mới.
+[Kế hoạch 24 bài](09-DEVICE-TEST-PLAN.md) gồm sáu bài hiệu năng, chưa chạy
+trên thiết bị. Quyền HID và chụp toàn màn hình trong hồ sơ vẫn chờ phê duyệt.
+Hiện chỉ chụp cửa sổ ứng dụng. Chia sẻ trạng thái widget cần App Group được
+cấp cho cả hai target. Chưa có bằng chứng cấp quyền.

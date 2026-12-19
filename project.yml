@@ -14,12 +14,23 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: iOS
+        excludes: ["Assets.xcassets", "*.lproj/**"]
+      # Keep the common parent so XcodeGen groups localized tables by name.
+      - path: iOS
+        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**"]
+        buildPhase: resources
+      - path: iOS/Assets.xcassets
+        buildPhase: resources
       - path: Lua
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:
       - package: ZIPFoundation
+      - sdk: Vision.framework
+      - sdk: CryptoKit.framework
+      - sdk: NaturalLanguage.framework
+      - sdk: Security.framework
       - target: MocWidget           # app nhúng widget extension
     info:
       path: Generated/Info.plist
@@ -47,6 +58,9 @@ targets:
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
+      CLANG_ENABLE_MODULES: YES
+      OTHER_CFLAGS: "$(inherited) -fmodules"
+      GCC_C_LANGUAGE_STANDARD: gnu11
       PRODUCT_MODULE_NAME: XtouchPR
       CURRENT_PROJECT_VERSION: "1"
       CLANG_CXX_LANGUAGE_STANDARD: c++14
@@ -84,7 +98,7 @@ targets:
     type: bundle.unit-testing
     platform: iOS
     deploymentTarget: "15.0"
-    sources: [tests/native/XtouchPRTests.swift]
+    sources: [tests/native/XtouchPRTests.swift, tests/device/CryptoHostTests.swift]
     dependencies:
       - target: Moc
     settings:

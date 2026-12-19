@@ -26,3 +26,34 @@ Keep first-call latency separate. Any crash or incorrect deterministic output fa
 
 Store raw samples locally. Repeat timing without profiling overhead. Compare with
 previous Moc build on identical inputs. No execution of the reference app.
+
+## Device cases 19–24 · no measurements yet
+
+Create the fixture on the host and copy bench.zip to app Documents using
+Xcode Devices and Simulators on a disposable test container before launch.
+
+```bash
+python3 - <<'PY'
+import random, zipfile
+r=random.Random(42)
+with zipfile.ZipFile("bench.zip","w",zipfile.ZIP_DEFLATED) as z:
+    for i in range(1,101):
+        z.writestr(str(i),b"Moc!"*32768+r.randbytes(131072))
+PY
+```
+
+Run [perf.lua](../tests/device/perf.lua) in Automation. Sample 0 is warmup,
+1–30 are ms from sys.tick. A FAIL or missing series invalidates that workload.
+Sub-ms samples require batching before computing throughput. ZIP rate = 25000/ms.
+19 uses ocr on the current app window after refreshing outside the timer.
+Use XCTest and labeled fixtures above for accuracy. 20 uses edges on a marked
+checkerboard plus resize and match_template diagnostics. Compare a separate
+noisy golden run for certification. 21 needs external timing around moc_auto_run
+with a module fixture because script entry misses initialization. 22 uses zip
+with fresh destinations and byte checks after extraction. 23 starts before Lua
+and requires App Launch. 24 uses the alternating mode below with Instruments.
+
+Case 21 prefix ends at the preload print. Time a fresh run of just this prefix
+through moc_auto_run for initialization cost. The engine permits package.preload
+only. These are ten 4 KiB payloads. Disk module loading remains unsupported.
+For case 24 set profile=true at the start of perf.lua before running.

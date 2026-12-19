@@ -5,4 +5,4 @@ targets:
       - framework: Frameworks/opencv2.xcframework
         embed: true
         link: true
-        codeSign: false
+        codeSign: true
