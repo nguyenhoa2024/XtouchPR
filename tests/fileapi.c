@@ -83,6 +83,12 @@ int main(int argc, char **argv){
         "assert(#chars==3 and chars[2]=='b')\n"
         "local u=('\\xc3\\xa1b'):split('')\n"              /* 'áb' UTF-8: á=2 byte, b=1 -> 2 ký tự */
         "assert(#u==2 and u[1]=='\\xc3\\xa1' and u[2]=='b')\n"
+        /* join (đối xứng split) + count */
+        "assert(string.join({'a','b','c'},'-')=='a-b-c')\n"
+        "assert(string.join({1,2,3})=='1,2,3')\n"               /* ép tostring + sep mặc định */
+        "assert(string.join({})=='')\n"
+        "assert(string.join(('a,b,,c'):split(','),'|')=='a|b||c')\n"  /* split rồi join khôi phục cấu trúc */
+        "assert(('abcabc'):count('bc')==2 and ('aaa'):count('aa')==1 and ('x'):count('')==0)\n"
         /* replace (plain, mọi lần) */
         "assert(('a.b.c'):replace('.','/')=='a/b/c')\n"
         "assert(('aaa'):replace('aa','b')=='ba')\n"         /* không chồng lấn */

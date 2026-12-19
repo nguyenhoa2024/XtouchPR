@@ -1489,6 +1489,12 @@ static const char *PRELUDE =
  "    if not a then out[#out+1]=s:sub(i) break end\n"
  "    out[#out+1]=s:sub(i,a-1) i=b+1 end\n"
  "  return out end\n"
+ /* join: nối bảng (dãy) bằng sep (mặc định ','); mỗi phần tử ép tostring — đối xứng với split */
+ "function string.join(t,sep) sep=sep or ','\n"
+ "  local out={} for i=1,#t do out[i]=tostring(t[i]) end return table.concat(out,sep) end\n"
+ /* count: đếm số lần xuất hiện KHÔNG chồng lấn của sub (plain) trong s; sub='' -> 0 */
+ "function string.count(s,sub) if sub=='' then return 0 end\n"
+ "  local n,i=0,1 while true do local a,b=s:find(sub,i,true) if not a then break end n=n+1 i=b+1 end return n end\n"
  /* replace: thay MỌI lần xuất hiện plain (không pattern) của find bằng repl */
  "function string.replace(s,find,repl)\n"
  "  if find=='' then return s end\n"
