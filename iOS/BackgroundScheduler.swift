@@ -59,19 +59,23 @@ final class BackgroundScheduler {
         #endif
     }
 
-    // Lên lịch lần đánh thức kế tiếp nếu: đã sẵn sàng + người dùng bật chạy nền + có tác vụ bật.
+    // Lên lịch lần đánh thức kế tiếp nếu: đã sẵn sàng + bật chạy nền + license còn hợp lệ + có tác vụ bật.
+    // Đọc state Scheduler trên MAIN (tránh đua với Timer foreground/UI sửa mảng tasks) — P1c.
     func scheduleIfNeeded() {
         #if os(iOS)
-        guard available, Scheduler.shared.backgroundEnabled else { return }
-        guard let soonest = Scheduler.shared.earliestDeadline() else { return }
-        let request = BGAppRefreshTaskRequest(identifier: identifier)
-        // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu của hệ thống) và không trễ hơn hạn sớm nhất.
-        request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
-        do {
-            try BGTaskScheduler.shared.submit(request)
-        } catch {
-            // notPermitted/tooManyPending/unavailable… — không crash, chỉ bỏ qua lượt lên lịch này.
-            NSLog("BackgroundScheduler.submit lỗi: \(error.localizedDescription)")
+        guard available else { return }
+        DispatchQueue.main.async {
+            guard Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow(),
+                  let soonest = Scheduler.shared.earliestDeadline() else { return }
+            let request = BGAppRefreshTaskRequest(identifier: self.identifier)
+            // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu hệ thống) và không trễ hơn hạn sớm nhất.
+            request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
+            do {
+                try BGTaskScheduler.shared.submit(request)
+            } catch {
+                // notPermitted/tooManyPending/unavailable… — không crash, bỏ qua lượt lên lịch này.
+                NSLog("BackgroundScheduler.submit lỗi: \(error.localizedDescription)")
+            }
         }
         #endif
     }
@@ -84,16 +88,20 @@ final class BackgroundScheduler {
 
     #if os(iOS)
     private func handle(_ task: BGTask) {
-        // Lên lịch lượt kế trước khi chạy (đảm bảo chuỗi tiếp tục dù lượt này bị cắt).
-        scheduleIfNeeded()
-        // Hết thời gian: yêu cầu engine dừng và báo thất bại.
+        // Hoàn tất ĐÚNG MỘT LẦN qua cờ đồng bộ: expiration và completion của engine không gọi trùng (P1b).
+        let lock = NSLock()
+        var done = false
+        let finish: (Bool) -> Void = { [weak self] success in
+            lock.lock(); if done { lock.unlock(); return }; done = true; lock.unlock()
+            // Lên lịch lượt KẾ sau khi đã chạy (deadline tác vụ vừa cập nhật) để không đánh thức thừa (P2).
+            self?.scheduleIfNeeded()
+            task.setTaskCompleted(success: success)
+        }
         task.expirationHandler = {
             AutomationHost.shared.requestStop()
-            task.setTaskCompleted(success: false)
+            finish(false)
         }
-        Scheduler.shared.performBackgroundRun { ok in
-            task.setTaskCompleted(success: ok)
-        }
+        Scheduler.shared.performBackgroundRun { ok in finish(ok) }
     }
     #endif
 }

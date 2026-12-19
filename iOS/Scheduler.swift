@@ -91,6 +91,16 @@ final class Scheduler: ObservableObject {
         set { UserDefaults.standard.set(newValue, forKey: Scheduler.bgKey); objectWillChange.send() }
     }
 
+    // Cổng hợp lệ (license) ĐỘC LẬP với foreground: app ghi mốc này mỗi khi xác minh đổi.
+    // Mở khoá (không server) -> distantFuture; có license -> hạn license; chưa xác minh/hết hạn -> quá khứ.
+    // Dùng cho cả chạy nền (cold start) lẫn foreground để KHÔNG chạy script khi license không hợp lệ.
+    private static let eligKey = "schedulerEligibleUntil"
+    var eligibleUntil: Date {
+        get { Date(timeIntervalSince1970: UserDefaults.standard.double(forKey: Scheduler.eligKey)) }
+        set { UserDefaults.standard.set(newValue.timeIntervalSince1970, forKey: Scheduler.eligKey) }
+    }
+    func isEligibleNow() -> Bool { Date() < eligibleUntil }
+
     private let fileLock = NSLock()
     private var timer: Timer?
     private let tasksURL: URL
@@ -177,9 +187,9 @@ final class Scheduler: ObservableObject {
     // Không chạy nếu người dùng chưa bật backgroundEnabled, hoặc engine đang bận, hoặc không có tác vụ tới hạn.
     func performBackgroundRun(now: Date = Date(), completion: @escaping (Bool) -> Void) {
         let finish: (Bool) -> Void = { ok in DispatchQueue.main.async { completion(ok) } }
-        guard backgroundEnabled else { finish(false); return }
+        guard backgroundEnabled, isEligibleNow() else { finish(false); return }   // cổng license (P1a)
         DispatchQueue.main.async {
-            guard !AutomationHost.shared.running, let idx = self.dueTaskIndex(now: now) else {
+            guard self.isEligibleNow(), !AutomationHost.shared.running, let idx = self.dueTaskIndex(now: now) else {
                 self.publishStatus(now: now); finish(false); return
             }
             self.tasks[idx].lastRunAt = now

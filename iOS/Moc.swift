@@ -149,6 +149,7 @@ struct LicenseView: View {
             active = false
             expiry = .distantPast
             awaitingNetwork = false
+            Scheduler.shared.eligibleUntil = .distantPast   // hết hạn -> chặn cả chạy nền
             message = tr("Giấy phép hết hạn.")
         }
         .onChange(of: phase) { p in
@@ -230,6 +231,7 @@ struct LicenseView: View {
         expiry = .distantFuture
         awaitingNetwork = false
         active = true
+        Scheduler.shared.eligibleUntil = .distantFuture   // không server -> luôn hợp lệ (gồm chạy nền)
         message = tr("Dùng không cần mã trên thiết bị này.")
     }
 
@@ -245,6 +247,8 @@ struct LicenseView: View {
             active = (success || preserve) && expiry > Date()
             awaitingNetwork = active && preserve
             if !active { expiry = .distantPast }
+            // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
+            Scheduler.shared.eligibleUntil = (active && !awaitingNetwork) ? expiry : .distantPast
             busy = false
             checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
