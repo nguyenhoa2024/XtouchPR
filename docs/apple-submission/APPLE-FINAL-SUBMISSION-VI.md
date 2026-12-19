@@ -46,6 +46,13 @@ GĐ0 (không cần quyền): build/khởi chạy + smoke file/Lua/Web-Control/HT
 ## 10. Bản đồ file cấu hình (chi tiết `11-PERMISSION-FILE-MAP.md`)
 `Entitlements.plist` (app), `MocWidget/Entitlements.plist` (App Group — tạo mới), `project.yml` (sinh `Generated/Info.plist`), `Frameworks/opencv2.xcframework` (dựng bằng `scripts/build-opencv-xcframework.sh`), ký/provisioning trong Xcode / ldid cho TrollStore.
 
+## 10b. Mở rộng năng lực V5 — KHÔNG thêm entitlement mới
+Deep Audit V5 mở rộng hệ sinh thái Lua on-device. **Không phần nào cần entitlement mới:**
+- **Xử lý ảnh** (cv.*: resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map — 33 hàm cv) = tính toán on-device trên bitmap trong bộ nhớ. Không cần quyền.
+- **crypto.*** (digest/hmac/random/encrypt/decrypt/keygen, AES-GCM qua CryptoKit) = CryptoKit chuẩn của Apple, chỉ dữ liệu của app. Không cần quyền.
+- **screen.ocr_detail** (Vision: bbox/confidence/language/orientation) = Apple Vision; đầu vào cần quyền duy nhất là pixel màn hình, đã nằm trong **entitlement chụp màn hình đã xin** — không thêm entitlement.
+Bằng chứng + chức năng mất trung thực: `docs/deep-audit/` (OPENCV-FULL-COVERAGE, CRYPTO-COMPATIBILITY, OCR-COMPATIBILITY, FUNCTIONAL-GAPS). device-tested=0 (đường CryptoKit/Vision là I&U).
+
 ## 11. Cam kết trung thực
 - Không khẳng định Apple hỗ trợ/sẽ cấp bất kỳ entitlement riêng tư nào.
 - Số liệu tương thích API dùng mẫu số đã sửa **107 API native** có bằng chứng call-site (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); con số "269" cũ đã vô hiệu. Phủ **86/107 ≈ 80%** (≈93,5% nếu trừ 15 API riêng tư loại-trừ-có-chủ-đích). Không bịa chữ ký hàm (4 API chưa triển khai vì thiếu bằng chứng chữ ký).

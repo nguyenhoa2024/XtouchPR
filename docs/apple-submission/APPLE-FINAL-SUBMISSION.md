@@ -49,6 +49,13 @@ Phase 0 (no entitlement): build, launch, file/Lua/Web-Control/HTTP/clipboard/dia
 ## 10. File map for configuration (detail in `11-PERMISSION-FILE-MAP.md`)
 `Entitlements.plist` (app), `MocWidget/Entitlements.plist` (App Group, to be created), `project.yml` (source of generated `Generated/Info.plist`), `Frameworks/opencv2.xcframework` (built via `scripts/build-opencv-xcframework.sh`), signing/provisioning in Xcode / ldid for TrollStore.
 
+## 10b. V5 capability expansion — no new entitlement
+Deep Audit V5 expanded the on-device Lua ecosystem. **None of it requires a new entitlement:**
+- **Image processing** (cv.*: resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map — 33 cv functions) = pure on-device computation on in-memory bitmaps. No permission.
+- **crypto.*** (digest/hmac/random/encrypt/decrypt/keygen, AES-GCM via CryptoKit) = standard Apple CryptoKit, app's own data only. No permission.
+- **screen.ocr_detail** (Vision: bbox/confidence/language/orientation) = Apple Vision; the only gated input is the screen pixels, covered by the **already-requested screen-capture** entitlement — no additional entitlement.
+Evidence + honest lost-functionality: `docs/deep-audit/` (OPENCV-FULL-COVERAGE, CRYPTO-COMPATIBILITY, OCR-COMPATIBILITY, FUNCTIONAL-GAPS). device-tested=0 (CryptoKit/Vision paths I&U).
+
 ## 11. Honesty statements
 - No claim that Apple supports or will grant any private entitlement.
 - API compatibility figures use the corrected denominator of **107 native APIs** with call-site evidence (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); the old "269" figure is void. Coverage **86/107 ≈ 80%** (≈93.5% excluding 15 deliberately-excluded private APIs). No function signatures are invented (4 APIs left unimplemented for lack of signature evidence).
