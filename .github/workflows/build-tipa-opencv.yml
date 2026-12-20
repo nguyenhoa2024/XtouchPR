@@ -1,0 +1,128 @@
+name: Build XtouchPR .tipa (Full OpenCV)
+
+on:
+  # Manual-only: Full-OpenCV TIPA is built ONLY when the project owner triggers
+  # it ("DUYỆT BUILD TIPA"). This workflow builds opencv2.xcframework (4.10.0)
+  # from source and links it via project.native.yml, unlike build-tipa.yml which
+  # produces the default CV-stub build. No automatic run on push.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          sw_vers
+          xcodebuild -version
+          swift --version
+          cmake --version
+
+      - name: Install tools
+        run: brew install xcodegen ldid cmake
+
+      - name: Build opencv2.xcframework (4.10.0) from source
+        run: |
+          set -eux
+          # Downloads OpenCV 4.10.0 tarball, checks it against scripts/opencv.sha256
+          # (self-measured hash, not a vendor signature), then builds the xcframework.
+          bash scripts/build-opencv-xcframework.sh
+          test -f Frameworks/opencv2.xcframework/Info.plist
+          test -s Frameworks/opencv2.xcframework/ios-arm64/opencv2.framework/opencv2
+          test -f Frameworks/opencv2.xcframework/ios-arm64/opencv2.framework/Headers/opencv.hpp
+
+      - name: Generate Xcode project (native spec, links opencv2.xcframework)
+        env:
+          MOC_SERVER_URL: ${{ vars.MOC_SERVER_URL }}
+        run: |
+          set -eux
+          # SwiftPM needs the base project first, then overlay the native spec.
+          xcodegen generate --spec project.yml
+          xcodegen generate --spec project.native.yml
+
+      - name: Build (unsigned, iphoneos, Full OpenCV)
+        env:
+          MOC_SERVER_URL: ${{ vars.MOC_SERVER_URL }}
+        run: |
+          set -eux
+          OFFICIAL_URL="https://xtouchpr.purysever.com/api/v1/license"
+          : "${MOC_SERVER_URL:=$OFFICIAL_URL}"
+          if [[ "$MOC_SERVER_URL" != "$OFFICIAL_URL" ]]; then
+            echo "ERROR: MOC_SERVER_URL must equal $OFFICIAL_URL" >&2
+            exit 1
+          fi
+          xcodebuild \
+            -project Moc.xcodeproj \
+            -scheme Moc \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/dd \
+            MARKETING_VERSION=0.3 \
+            MOC_SERVER_URL="$MOC_SERVER_URL" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Verify OpenCV linked (not stub)
+        run: |
+          set -eux
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name 'XtouchPR.app' -type d | head -1)
+          test -n "$APP"
+          # The Full-OpenCV build must embed opencv2.framework; the stub build does not.
+          test -d "$APP/Frameworks/opencv2.framework" || {
+            echo "ERROR: opencv2.framework not embedded — this is a CV-stub build, not Full OpenCV" >&2
+            exit 1
+          }
+          xcrun otool -L "$APP/XtouchPR" | grep -i opencv2
+
+      - name: Package Payload -> XtouchPR-opencv.tipa
+        run: |
+          set -eux
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name 'XtouchPR.app' -type d | head -1)
+          test -f "$APP/Info.plist"
+          test -x "$APP/XtouchPR"
+          # Ad-hoc signing with the entitlements declared at the repo root.
+          # This is NOT Apple approval or proof of entitlement enforcement.
+          plutil -lint Entitlements.plist
+          ldid -SEntitlements.plist "$APP/XtouchPR"
+          ldid -e "$APP/XtouchPR" > build/embedded-entitlements.plist
+          test -s build/embedded-entitlements.plist
+          for APPEX in "$APP"/PlugIns/*.appex; do
+            test -d "$APPEX" || continue
+            EXE="$APPEX/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APPEX/Info.plist")"
+            test -x "$EXE"
+            WENT="$(basename "${APPEX%.appex}").entitlements"
+            if [ -f "$WENT" ]; then plutil -lint "$WENT"; ldid -S"$WENT" "$EXE"; else ldid -S "$EXE"; fi
+            ldid -e "$EXE" > /dev/null
+          done
+          python3 - <<'PY'
+          import plistlib
+          with open("Entitlements.plist","rb") as f: requested=plistlib.load(f)
+          with open("build/embedded-entitlements.plist","rb") as f: embedded=plistlib.load(f)
+          assert embedded==requested, "Mach-O entitlements do not match Entitlements.plist"
+          print("Verified entitlements embedded")
+          PY
+          test -z "$(find "$APP" -name .ai -print)"
+          mkdir -p payload/Payload
+          cp -R "$APP" payload/Payload/
+          (cd payload && zip -qry ../XtouchPR-opencv.tipa Payload)
+          unzip -tq XtouchPR-opencv.tipa
+          SIZE=$(stat -f%z XtouchPR-opencv.tipa)
+          SHA=$(shasum -a 256 XtouchPR-opencv.tipa | awk '{print $1}')
+          { echo "## XtouchPR-opencv.tipa"; echo "- size: $SIZE bytes"; echo "- sha256: $SHA"; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: XtouchPR-opencv-tipa
+          path: XtouchPR-opencv.tipa
+          if-no-files-found: error

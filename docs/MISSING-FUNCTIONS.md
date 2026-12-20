@@ -1,15 +1,20 @@
-# MISSING-FUNCTIONS — tình trạng 176 API gốc (cập nhật 2026-12-20)
+# MISSING-FUNCTIONS — tình trạng 176 API gốc (cập nhật 2026-12-21)
 
 > Mẫu số 176 API native (ORIGINAL-FUNCTIONAL-INVENTORY.md).
-> **CẬP NHẬT 2026-12-20 (đợt path/API)**: **toàn bộ 176 API nay GỌI ĐƯỢC** — không còn
-> "function nil"/crash khi script gọi API gốc. Phân loại trung thực (KHÔNG gộp để báo 100%):
-> - **FULL/SOURCE-READY** (~104): có code + test (Linux-tested phần thuần; host iOS device-tested=0).
-> - **READY-PENDING-PERMISSION** (23): binding đã dựng, weak host NULL → trả lỗi rõ; chờ entitlement
->   (touch.on/show_pose, key.send_text, accelerometer×6, screen session×10+). Commit ddf1203.
-> - **PLATFORM-UNSUPPORTED** (54): iOS non-JB cấm → gọi được + trả lỗi 'PLATFORM-UNSUPPORTED' rõ,
->   KHÔNG giả PASS (app×18, device×26, clear×8, gps×2). Commit d9f0e56.
-> device-tested=0 cho mọi phần cần iPhone (Swift chưa build macOS/Xcode). Quyền Apple cần xin:
-> xem docs/APPLE-PERMISSION-MATRIX.md (chủ dự án xử lý; Claude KHÔNG sửa Entitlements.plist).
+> **ĐÍNH CHÍNH 2026-12-21 (kiểm toán lại, có công cụ):** con số cũ "~104 FULL + 23 + 54 = 181"
+> SAI (≠176) VÀ đã GỘP nhầm hàm host-backed vào FULL. Kiểm toán đối chiếu TỪNG tên với engine
+> (`docs/API-176-AUDIT.md`, tái lập được) cho số đúng:
+> - **FULL** (38): logic thuần C/Lua (di động), Linux-tested. Gồm file(14), thread(8), ftp(2),
+>   json(2), plist(2), image thuần(3: is/new/oper_merge), sys thuần(3: free_disk_space/mtime/rnd),
+>   utils(2), device.ifaddrs, vocr.report_error.
+> - **PARTIAL** (56): code đầy đủ NHƯNG kết quả do host iOS (Swift/.mm) tạo; Linux chỉ test marshaling
+>   qua stub; hành vi thật CHƯA kiểm. Gồm http(6), webview(5), device host(12), app(5), sys host(11),
+>   utils host(6), image codec(3), pasteboard(2), screen(size/ocr_text), vocr OCR(3), cloud_ocr(1).
+> - **READY-PENDING-PERMISSION** (28): chờ entitlement — touch(3), key(4), accelerometer(6),
+>   screen chụp/phiên(15). (Số cũ 23 thiếu touch.tap/key.down/key.up/key.press.)
+> - **PLATFORM-UNSUPPORTED** (54): iOS non-JB cấm → gọi được + lỗi 'PLATFORM-UNSUPPORTED' (app×18, device×26, clear×8, gps×2).
+> - **Đã test iPhone thật: 0/176.** Cả nhóm FULL mới chạy Linux x86, chưa chạy arm64 iOS (chưa build TIPA).
+> Quyền Apple: xem docs/APPLE-PERMISSION-MATRIX.md (chủ dự án xử lý; Claude KHÔNG sửa Entitlements.plist).
 
 ## A. PLATFORM-LIMIT / PP — 54 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
 **app (18)** — điều khiển/đọc app KHÁC (sandbox cấm):
