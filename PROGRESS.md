@@ -89,3 +89,13 @@
 - **Vòng 3**: Codex vá 7 bug thật (UTF-8 split host-string, Scheduler data-loss, DocumentTools short-read, NUL guards, BGTask log). Claude thêm tests/apicover.c (thread/timer/clipboard/pasteboard/dialog/plist/device) — sạch ASan/UBSan, 3g.
 - **Vòng 4 (HỘI TỤ)**: Codex audit ~20 file Swift còn lại → **KHÔNG phát hiện bug thật** (Swift đã phủ toàn bộ 42 file qua vòng 2-4). Claude audit engine C còn lại: http_core (giới hạn header/chống injection/ownership), HID.c (resolve() gate gClient + mọi event-ref kiểm NULL → an toàn), Bridge.c cũ (không đụng), plist edge (sạch ASan). **Không phát hiện bug engine mới.**
 - **Trạng thái hội tụ phần kỹ thuật khả thi**: regression 7 nhóm test (auto/dataapi/fileapi/cvapi/zipapi/stress/apicover) PASS; swiftparse 42 file PASS; parity 86/107 (M=0); zip/privacy/OpenCV source + build pipeline xong (native compile chờ macOS); device-tested=0. Blocker còn lại = macOS/iPhone/Apple (BLOCKERS.md, HANDOVER.md §3). Chế độ liên tục vẫn armed (CLAUDE.md) cho phiên sau.
+
+### codex/groupB — json, base64, string, table (2026-12-20)
+
+Linux host, seed 542411. Bộ tests/codec.py đạt 310 JSON hợp lệ + 11 sai, 257 byte strings + 6 Base64 sai đối chiếu Python, 1000 fuzz và 256 ca đối chiếu thư viện Lua 5.4 thuần. tests/json_mutations.py đạt 2000 ca theo chính sách Unicode scalar và số hữu hạn (Python nhận thêm 92 surrogate lẻ và 9 tràn double). ASan/UBSan + detect_leaks không báo lỗi. Không tăng số API gốc hoặc device-test. Xem docs/LUA-MODULE-INVENTORY.md.
+
+```bash
+clang -std=c11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -I Lua -I iOS tests/codec.c iOS/AutoBridge.c tests/hoststub.c Lua/*.c Lua/lpeg/*.c -lm -o /tmp/codec
+ASAN_OPTIONS=detect_leaks=1 python3 -I tests/codec.py /tmp/codec
+ASAN_OPTIONS=detect_leaks=1 python3 -I tests/json_mutations.py /tmp/codec
+```

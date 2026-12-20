@@ -29,3 +29,35 @@
 
 ## Kiểm tra "có source nhưng chưa load"
 Trong XtouchPR, mọi API đến từ C/host native + PRELUDE in-source (biên dịch vào binary), KHÔNG có file .lua rời cần runtime load. Do `require` chỉ tra preload, không có module "có file nhưng runtime không thấy". Tham số/trả về/UTF-8/error-handling/memory của tầng native đã test ở `tests/` (auto/dataapi/zipapi/stress/apicover) + ASan/UBSan.
+
+### Codec tích hợp trong AutoBridge (Moc)
+
+Không cần module trên đĩa. Các tùy chọn boolean thứ hai của decode là mở rộng Moc.
+
+- `json.encode(v[,pretty])` trả chuỗi nén, true thụt 2, số nguyên thụt 0–8. nil/json.null thành null, bảng dãy kể cả rỗng thành mảng. Dùng json.EMPTY_OBJECT cho {}. Lỗi Lua nếu UTF-8 sai, số không hữu hạn, kiểu không hỗ trợ, khóa ngoài chuỗi/số, vòng hoặc sâu quá 200. json.array_mt ép đọc dãy raw, bỏ khóa ngoài dãy.
+- `json.decode(s[,preserve])` trả giá trị hoặc nil,msg nếu JSON/UTF-8 sai, quá sâu hoặc số tràn double. Khóa trùng lấy cuối. Mặc định null thành nil và {} thành bảng rỗng thường. true giữ json.null và đánh dấu bảng object bằng metatable. Số nguyên ngoài int64 dùng double có thể làm tròn. json.load(path) dùng mặc định, lỗi đọc trả nil,msg. json.dump(path,v,pretty) trả kết quả file.write và truyền lỗi encode.
+- `base64.encode(bytes)` / `utils.base64_encode` trả Base64 chuẩn có padding. `base64.decode(s[,strict])` / `utils.base64_decode` trả bytes, mặc định bỏ ký tự ngoài bảng. true bỏ SP/TAB/CR/LF, trả nil,msg nếu sai alphabet, padding hoặc bit dư. Không hỗ trợ URL-safe. Đầu vào chuỗi codec nhận cả số theo luaL_checklstring, sai kiểu gây lỗi Lua.
+
+```lua
+local v = json.decode('[null,{}]', true)
+assert(json.encode(v) == '[null,{}]')
+assert(utils.base64_decode(base64.encode('M'),true)=='M')
+assert(base64.decode(utils.base64_encode('M'))=='M')
+```
+
+### Tiện ích string và table của Moc
+
+- `string.trim(s)` bỏ khoảng trắng Lua %s ở hai đầu, `string.rtrim(s)` chỉ bỏ cuối. Trả chuỗi mới. `string.split(s[,sep])` và alias `string.explode` trả dãy, mặc định dấu phẩy, phân cách literal, giữ trường rỗng. sep rỗng tách theo code point UTF-8, chuỗi UTF-8 lỗi tách từng byte để không mất dữ liệu. Gọi trên nil/boolean gây lỗi Lua.
+- Các hàm table sau đọc bảng raw, không dùng __pairs. Đối số bảng sai kiểu gây lỗi Lua. `table.keys(t)`, `table.values(t)` trả dãy khóa hoặc giá trị không đảm bảo thứ tự. `table.size(t)` đếm mọi mục. `table.is_empty(t)` trả boolean. `table.contains(t,v)` so giá trị bằng ==.
+- `table.merge(a,b)` trả bảng mới, chép nông, b ghi đè khóa trùng. `table.clone(t)` sao chép sâu khóa và giá trị bảng, giữ vòng, tham chiếu chung và ba sentinel JSON. Không sao chép metatable (kể cả dấu object của JSON), các kiểu khác giữ nguyên tham chiếu. Đây là tiện ích Moc, chưa xác nhận chữ ký XXTouch.
+
+```lua
+assert((' a '):trim()=='a' and (' a '):rtrim()==' a')
+assert(#string.split('a,,')==3 and #string.explode('😀','')==1)
+local t=table.merge({a=1},{a=2})
+assert(table.size(t)==1 and not table.is_empty(t))
+assert(table.keys(t)[1]=='a' and table.values(t)[1]==2 and table.contains(t,2))
+t.self=t
+local c=table.clone(t)
+assert(c.self==c and c~=t)
+```
