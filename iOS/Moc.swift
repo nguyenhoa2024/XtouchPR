@@ -67,8 +67,7 @@ struct LicenseView: View {
     // Không cấu hình máy chủ license (MocServerURL rỗng) => mở khóa, dùng được ngay
     // không cần mã (như yêu cầu). KHÔNG dùng domain giả/placeholder làm sentinel.
     private var serverConfigured: Bool {
-        guard let host = URL(string: server)?.host, !host.isEmpty else { return false }
-        return true
+        !server.isEmpty
     }
     @State private var logQuery = ""
     @State private var clearHistory = false
@@ -261,16 +260,18 @@ struct LicenseView: View {
             checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
         do {
-            var credentials = try Credentials.load()
-            if activate { credentials.key = input.trimmingCharacters(in: .whitespacesAndNewlines) }
-            guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
+            #if !targetEnvironment(simulator)
+            guard server == "https://xtouchpr.purysever.com/api/v1/license" else {
+                message = tr("Chưa cấu hình máy chủ."); return
+            }
+            #endif
             guard let url = URL(string: server + (activate ? "/activate" : "/check")),
                   let host = url.host, !host.isEmpty else {
                 message = tr("Chưa cấu hình máy chủ."); return
             }
-            #if !targetEnvironment(simulator)
-            guard url.scheme?.lowercased() == "https" else { throw URLError(.unsupportedURL) }
-            #endif
+            var credentials = try Credentials.load()
+            if activate { credentials.key = input.trimmingCharacters(in: .whitespacesAndNewlines) }
+            guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
