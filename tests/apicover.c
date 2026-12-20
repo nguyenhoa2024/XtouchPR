@@ -95,6 +95,16 @@ int main(void){
         "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=screen.is_keeped(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=screen.init_home_on_bottom(); assert(ok==nil and type(e)=='string') end\n"
+        /* ---- path.*: quản lý đường dẫn thống nhất (data_path='/stub/Documents' trong hoststub) ---- */
+        "assert(type(path)=='table' and type(path.join)=='function' and type(path.remap_legacy)=='function')\n"
+        "assert(path.join('/a','b','c')=='/a/b/c', 'join='..tostring(path.join('/a','b','c')))\n"
+        "assert(path.join('/a/','/b')=='/a/b', 'join2='..tostring(path.join('/a/','/b')))\n"
+        "assert(path.data()=='/stub/Documents' and path.bundle()=='/stub/XtouchPR.app')\n"
+        "assert(path.scripts()=='/stub/Documents/scripts', 'scripts='..tostring(path.scripts()))\n"
+        "assert(path.lua()=='/stub/Documents/lua' and path.logs()=='/stub/Documents/logs')\n"
+        "assert(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')=='/stub/Documents/lua/x.lua', 'remap='..tostring(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')))\n"
+        "assert(path.remap_legacy('/var/jb/var/mobile/Media/1ferver/a')=='/stub/Documents/a')\n"
+        "assert(path.remap_legacy('/Documents/keep.lua')=='/Documents/keep.lua')\n"  /* không khớp -> nguyên path */
         /* ---- clipboard (host stub trong tiến trình) ---- */
         "clipboard.clear(); assert(clipboard.has_text()==false)\n"
         "assert(clipboard.set('xin chào'))\n"

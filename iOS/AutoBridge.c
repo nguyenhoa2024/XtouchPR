@@ -3635,6 +3635,37 @@ static const char *PRELUDE =
  "    for k,v in pairs(require(m)) do p[k]=v end\n"
  "  end\n"
  "  return p\n"
+ "end\n"
+ /* ---- path.*: quản lý đường dẫn runtime thống nhất (thuần Lua, dựng trên app.*) ---- */
+ "path = {}\n"
+ "function path.join(a, ...)\n"
+ "  local r = tostring(a or '')\n"
+ "  for _,s in ipairs({...}) do\n"
+ "    s = tostring(s):gsub('^/+','')\n"
+ "    if r == '' then r = s\n"
+ "    elseif r:sub(-1) == '/' then r = r .. s\n"
+ "    else r = r .. '/' .. s end\n"
+ "  end\n"
+ "  return r\n"
+ "end\n"
+ "function path.data()   return app.data_path() end\n"
+ "function path.bundle() return app.bundle_path() end\n"
+ "function path.sub(name) local d = app.data_path(); if not d then return nil end return path.join(d, name) end\n"
+ "function path.scripts() return path.sub('scripts') end\n"
+ "function path.lua()     return path.sub('lua') end\n"
+ "function path.images()  return path.sub('images') end\n"
+ "function path.logs()    return path.sub('logs') end\n"
+ "function path.config()  return path.sub('config') end\n"
+ /* Ánh xạ đường dẫn XXTouch cũ vào sandbox XtouchPR. KHÔNG thoát sandbox:
+    chỉ nhận tiền tố 1ferver đã biết, ghép phần đuôi vào data_path. Không khớp -> trả nguyên path. */
+ "function path.remap_legacy(p)\n"
+ "  p = tostring(p or '')\n"
+ "  local pres = {'/var/jb/var/mobile/Media/1ferver/', '/var/mobile/Media/1ferver/', '/var/mobile/Media/1ferver'}\n"
+ "  local d = app.data_path(); if not d then return p end\n"
+ "  for _,pre in ipairs(pres) do\n"
+ "    if p:sub(1, #pre) == pre then return path.join(d, p:sub(#pre + 1)) end\n"
+ "  end\n"
+ "  return p\n"
  "end\n";
 
 /* ===================== zip.* (object-model; host = codec ZIPFoundation/STORE ref) =====================
