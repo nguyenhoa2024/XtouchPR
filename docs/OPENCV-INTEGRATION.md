@@ -10,7 +10,7 @@
 
 ## 2. Phiên bản & giấy phép
 - **OpenCV không phát hành sẵn `opencv2.xcframework`** — phải tự build bằng `platforms/apple/build_xcframework.py` (deployment target đặt lúc build; dùng **≥ 15.0** khớp XtouchPR). Nguồn: tài liệu OpenCV/Debian `platforms/apple/`.
-- **Phiên bản khuyến nghị**: OpenCV 4.x mới nhất tương thích iOS 15+ (ví dụ 4.9/4.10 — chủ dự án chốt theo bản build được).
+- Pin 4.10.0 theo [manifest và phân loại hàm](deep-audit/OPENCV-DEP.md).
 - **Giấy phép**: OpenCV **4.5.0 trở lên công bố Apache 2.0**; bản cũ hơn **BSD 3-Clause**. ⚠️ **CẦN XÁC MINH** trực tiếp file `LICENSE` của bản được build và kèm `NOTICE` khi phân phối. (Tìm kiếm web chưa xác nhận trực tiếp — không khẳng định.)
 
 ## 3. Kiến trúc (giữ engine C testable)

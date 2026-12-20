@@ -1,3 +1,47 @@
+# V7 · 17 API PP
+
+Phạm vi là app iOS 15+ thông thường, thao tác với app khác hoặc toàn hệ thống.
+Cột giữa trả lời có API công khai tương đương đầy đủ hay không. Kết luận dựa
+trên giới hạn [S] và phạm vi API được Apple công bố, không suy từ tên hàm Lua.
+Không coi MDM, XCTest, extension hay chức năng trong UI riêng là quyền của Moc.
+
+|API|Tương đương|Giới hạn và phương án hẹp|
+|---|---|---|
+|app.quit|Không|Không kết thúc app khác [S,A]|
+|app.run|Không|Không launch tùy ý bằng bundle ID. Đã có app.can_open và app.open_url cho URL được hỗ trợ. Query scheme chịu LSApplicationQueriesSchemes, không đảm bảo mở đúng app [U]|
+|app.uninstall|Không|Không gỡ app khác [S]|
+|app.is_running|Không|app.is_front chỉ xét Moc. canOpenURL không trả trạng thái chạy [A,U]|
+|app.all_procs|Không|Không có danh sách toàn bộ tiến trình qua UIApplication [S,A]|
+|app.input_text|Không|UIKeyInput.insertText cho responder của mình, không chèn vào app khác [I,S]|
+|device.udid|Không|Apple đã bỏ truy cập UDID thật. Đã có device.vendor_id qua UIDevice.identifierForVendor, phương án chính thức theo vendor, có thể nil hoặc đổi khi cài lại [D,V]|
+|device.serial_number|Không|UIDevice không cung cấp serial phần cứng [D]|
+|device.lock_screen|Không|isIdleTimerDisabled chỉ điều khiển nghỉ tự động, không khóa máy [A]|
+|device.front_orien|Không|Đã có device.orientation qua UIDevice.orientation, hướng vật lý có thể unknown hoặc face_up. UIWindowScene.interfaceOrientation chỉ cho scene truy cập được, không cho app khác ở foreground [D,O]|
+|sys.kill|Không|Không chấm dứt PID tùy ý ngoài sandbox [S]|
+|sys.killall|Không|Không dừng các tiến trình khác theo tên [S]|
+|sys.nohup|Không|BackgroundTasks do hệ thống lập lịch, không tạo daemon [S,B]|
+|sys.port|Chưa rõ|Chỉ thấy số cổng trong REMAINING-INTEGRATION.md. Không đủ bằng chứng để xác định dịch vụ hoặc API tương đương. Không suy ra quyền hệ thống.|
+|sys.signal|Không|Xử lý tín hiệu nội bộ không cấp quyền gửi tùy ý sang app khác [S]|
+|sys.task|Không|Không điều khiển task ngoài sandbox hay chạy chương trình tùy ý [S,B]|
+|touch.on|Không|UIWindow nhận sự kiện gửi tới cửa sổ mình, không theo dõi toàn máy [E,S]|
+
+Đối chiếu iOS/AutoBridge.c (đăng ký app, device) và iOS/Device.swift.
+Không thêm alias vì các phương án trên thay đổi đối tượng hoặc giá trị trả về.
+
+- [S] [Apple Platform Security, runtime sandbox](https://support.apple.com/guide/security/security-of-runtime-process-sec15bfe098e/web)
+- [A] [UIApplication](https://developer.apple.com/documentation/uikit/uiapplication)
+- [U] [canOpenURL và open](https://developer.apple.com/documentation/uikit/uiapplication/canopenurl(_:))
+- [I] [UIKeyInput](https://developer.apple.com/documentation/uikit/uikeyinput)
+- [D] [UIDevice](https://developer.apple.com/documentation/uikit/uidevice)
+- [V] [identifierForVendor](https://developer.apple.com/documentation/uikit/uidevice/identifierforvendor)
+- [O] [UIWindowScene](https://developer.apple.com/documentation/uikit/uiwindowscene/interfaceorientation)
+- [B] [BackgroundTasks](https://developer.apple.com/documentation/backgroundtasks)
+- [E] [UIWindow.sendEvent](https://developer.apple.com/documentation/uikit/uiwindow/sendevent(_:))
+
+---
+
+Bản đối chiếu lịch sử dưới đây giữ nguyên để tra cứu. Với 17 API trùng tên, dùng kết luận V7 phía trên.
+
 # PLATFORM-PRIVATE-AUDIT — XtouchPR (nhóm ~30 API riêng tư/đặc quyền + phương án)
 
 > Ngày 2026-12-19. Rà soát các API bản gốc thuộc nhóm **Platform/Private** (cần entitlement riêng tư hoặc

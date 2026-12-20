@@ -83,3 +83,22 @@ Lua/*.c và Lua/lpeg/*.c. Git status không ghi nhận thay đổi Entitlements.
   Vision hỗ trợ (I&U). Không thấy đường nạp model tùy chỉnh hoặc tài nguyên
   .mlmodel, .onnx, .traineddata trong git ls-files và hai spec. Các model
   nêu ở EXACT-COMPLETION-AUDIT §5 chưa được đóng gói hay kiểm thử ở đây.
+
+## V7 · Phân loại 11 kiểm tra còn mở
+
+|#|Thiếu chính|Đã chuẩn bị trên Linux và điều kiện đóng|
+|---|---|---|
+|10|Công cụ build, macOS|Mac có Xcode đầy đủ, xcrun trả SDK cả hai nền tảng|
+|11|Công cụ build|release-validate kiểm hai YAML. Cần XcodeGen và kiểm target sau khi sinh project|
+|12|Dependency, macOS|Đã pin revision. Xcode resolve và compile nhánh import thành công|
+|13|Dependency, macOS|Đã thêm [manifest và xác minh tarball](OPENCV-DEP.md). Cần tạo binary, kiểm lipo và DYLIB|
+|14|macOS|Build bốn target với SDK, lưu log compiler|
+|15|macOS, dependency|Link app, kiểm otool và symbol qua native-build.sh|
+|16|macOS|Kiểm bundle thực sau khi actool và copy resources chạy|
+|17|macOS|Kiểm widget trong PlugIns và privacy riêng sau embed|
+|18|macOS, công cụ build|NativeTests cần simulator và lượt xác nhận iPhone được duyệt|
+|19|Quyền ký|Chủ dự án cấp team, chứng chỉ và profile phù hợp. Verify app và extension trên Mac|
+|20|Quyền ký|Cần cấu hình nhóm được cấp cho cả hai target, kiểm đọc ghi chung trên máy thật|
+
+Chưa xác định mục thiếu source hoặc thiếu cấu hình project có thể sửa thêm từ
+kiểm tra tĩnh. Không nâng điểm 9/20 khi chưa có bằng chứng chạy.
