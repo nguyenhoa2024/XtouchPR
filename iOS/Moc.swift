@@ -48,6 +48,15 @@ struct MocApp: App {
     var body: some Scene { WindowGroup { LicenseView() } }
 }
 
+private final class LicenseRequestDelegate: NSObject, URLSessionTaskDelegate {
+    func urlSession(_ session: URLSession, task: URLSessionTask,
+                    willPerformHTTPRedirection response: HTTPURLResponse,
+                    newRequest request: URLRequest,
+                    completionHandler: @escaping (URLRequest?) -> Void) {
+        completionHandler(nil)
+    }
+}
+
 struct LicenseView: View {
     #if targetEnvironment(simulator)
     let server = "http://127.0.0.1:8080"
@@ -257,11 +266,14 @@ struct LicenseView: View {
                   url.host != "license.example.invalid" else {
                 message = tr("Chưa cấu hình máy chủ."); return
             }
+            #if !targetEnvironment(simulator)
+            guard url.scheme?.lowercased() == "https" else { throw URLError(.unsupportedURL) }
+            #endif
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(credentials)
-            let (data, response) = try await URLSession.shared.data(for: request)
+            let (data, response) = try await URLSession.shared.data(for: request, delegate: LicenseRequestDelegate())
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (500...599).contains(status) { throw LicenseServiceError.unavailable }
             guard status == 200 || status == 400 else { throw URLError(.badServerResponse) }
