@@ -1,10 +1,15 @@
-# MISSING-FUNCTIONS — 98 API gốc XtouchPR chưa khớp tên (2026-12-20)
+# MISSING-FUNCTIONS — tình trạng 176 API gốc (cập nhật 2026-12-20)
 
 > Mẫu số 176 API native (ORIGINAL-FUNCTIONAL-INVENTORY.md).
-> **2026-12-20**: Covered **104** (78 + 21 SCOPE + 5 APPLE-public), Missing **72** (= 54 PLATFORM-LIMIT + 18 APPLE private/entitlement).
-> LƯU Ý TRUNG THỰC: "Covered" = `SOURCE-READY` (code + test tồn tại). Phần host iOS (qr/webview/contacts/camera/photos)
-> **device-tested=0** (Swift chưa build macOS/Xcode). Phần thuần (thread/ftp/net_time/cloud_ocr/launch_args) đã test trên Linux.
-> Phân loại trung thực — KHÔNG gộp để báo 100%.
+> **CẬP NHẬT 2026-12-20 (đợt path/API)**: **toàn bộ 176 API nay GỌI ĐƯỢC** — không còn
+> "function nil"/crash khi script gọi API gốc. Phân loại trung thực (KHÔNG gộp để báo 100%):
+> - **FULL/SOURCE-READY** (~104): có code + test (Linux-tested phần thuần; host iOS device-tested=0).
+> - **READY-PENDING-PERMISSION** (23): binding đã dựng, weak host NULL → trả lỗi rõ; chờ entitlement
+>   (touch.on/show_pose, key.send_text, accelerometer×6, screen session×10+). Commit ddf1203.
+> - **PLATFORM-UNSUPPORTED** (54): iOS non-JB cấm → gọi được + trả lỗi 'PLATFORM-UNSUPPORTED' rõ,
+>   KHÔNG giả PASS (app×18, device×26, clear×8, gps×2). Commit d9f0e56.
+> device-tested=0 cho mọi phần cần iPhone (Swift chưa build macOS/Xcode). Quyền Apple cần xin:
+> xem docs/APPLE-PERMISSION-MATRIX.md (chủ dự án xử lý; Claude KHÔNG sửa Entitlements.plist).
 
 ## A. PLATFORM-LIMIT / PP — 54 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
 **app (18)** — điều khiển/đọc app KHÁC (sandbox cấm):
