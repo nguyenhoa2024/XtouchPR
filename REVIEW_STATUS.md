@@ -82,3 +82,15 @@ b8b0f31 (path.* namespace + remap_legacy).
 - Phát hiện & vá thật: 6 chuỗi License thiếu ở vi/zh-Hans (zh-Hans fallback tiếng Việt) → bổ sung.
 - Xác nhận: 0 hardcode UUID/JB/absolute path; OCR=Vision (không tessdata); Lua=preload (không .lua rời);
   AppIcon 13 PNG đủ. DEVICE-TEST vẫn = 0 (chưa build/cài iPhone).
+
+## 2026-12-20 — vòng đường dẫn runtime + review chéo Codex (TEST, local)
+Commits: 1d47f2c (APPLE-PERMISSION 4 tầng unsandbox), 4635bcd (IOS-PATH-MATRIX bảng đầy đủ),
+6320ea0 (vá remap_legacy).
+- Kiểm kê đường dẫn: grep toàn bộ FileManager/Bundle/app.* trong iOS/*.swift + iOS/*.c →
+  0 hardcode UUID/JB/absolute; mọi ghi vào Documents/Library/Caches/tmp; đọc từ bundle; W^X.
+- Đối chiếu 1ferver MKTouch trên máy thật 192.168.5.21 (bin/bundles/lua/models/snippets/
+  tessdata/web) → bảng IOS-PATH-MATRIX §2a/§2b/§2c.
+- **Review chéo Codex (độc lập)** remap_legacy: tìm 3 lỗi THẬT (path traversal '..',
+  fail-open data_path nil, ranh giới tiền tố '1ferverOther') → VÁ → RETEST (strict/ASan/
+  regression exit 0) → **Codex re-review = OK**. Vòng đóng.
+- Battery ASan+UBSan: apicover/dataapi/integchain/fileapi/stability/stress = 0 marker.
