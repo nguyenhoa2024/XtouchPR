@@ -221,6 +221,7 @@ int moc_host_meminfo(double *avail, double *total){
    Bản THAM CHIẾU đúng cho op đơn giản để test MARSHALING + logic tầng C trên Linux.
    Trên iOS, CvBridge.mm hiện thực bằng OpenCV thật (chính xác/nhanh hơn, honor đủ shape/method).
    Hợp đồng: trả 0 + *out malloc(w*h*4) [engine free]; !=0 nếu lỗi. */
+#ifndef MOC_NO_HOSTSTUB_CV   /* cvreal.c định nghĩa macro này để dùng OpenCV THẬT qua CvBridge.mm */
 static unsigned char hs_lum(const unsigned char *p){ /* Y xấp xỉ BT.601 */
     return (unsigned char)((p[0]*299 + p[1]*587 + p[2]*114 + 500)/1000);
 }
@@ -438,6 +439,7 @@ int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *
     free(vis); free(stack);
     *out=res; *out_count=len; return 0;
 }
+#endif /* MOC_NO_HOSTSTUB_CV */
 
 #ifndef MOC_NO_HOSTSTUB_ZIP   /* zipaes.c định nghĩa macro này để dùng backend minizip-ng THẬT */
 /* ============================================================================

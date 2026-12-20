@@ -76,6 +76,10 @@ cc -std=c11 -O1 -I Lua -I iOS tests/cvapi.c iOS/AutoBridge.c tests/hoststub.c "$
 "$dir/cvapi" | tail -1 | grep -q "CVAPI OK"
 echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_template/min_max_loc/rectangle/set_to/put_text"
 
+# 3d-real) cv.* với OpenCV THẬT (CvBridge.mm nhánh __has_include). Tùy chọn: chạy khi
+# có OpenCV (MOC_OPENCV_PREFIX hoặc pkg-config opencv4), SKIP sạch nếu không — không fail regression.
+bash tests/cv-real-opencv.sh | tail -1
+
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
 "$dir/zipapi" | tail -1 | grep -q "ZIPAPI OK"
