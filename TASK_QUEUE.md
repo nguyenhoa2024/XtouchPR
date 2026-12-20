@@ -65,6 +65,16 @@
 - ✅ N-PROD: CrashMarkers (signal-safe) + vá force-unwrap + HTTP/host validate + release-validate. 5 cổng production vẫn 0 (cần device/ký/Apple/review).
 - ⛔ N-APPLE-PERMS: quyền Apple do chủ dự án xử lý; KHÔNG sửa Entitlements.plist.
 
+## V7 (FINAL REMAINING GAP 2026-12-20)
+- ✅ V7-ZIP-AES: ZIP mật khẩu/AES-256 THẬT qua **minizip-ng 4.0.7** (zlib license, vendored `third_party/minizip-ng/`). Backend `iOS/ZipBackend.c` (`moc_host_zip_open2` + password/aes); engine `zip.open(path,flags[,password[,aes=true]])`. `tests/zipaes.c` nhóm 3m — **PASS** (tạo/giải nén mật khẩu, AES, sai-pw→CRC lỗi, thiếu-pw→lỗi, archive tiêu chuẩn, Unicode, entry lớn, zip-slip, 33-entry+entry-rỗng). ASan/UBSan + strict `-Werror` sạch. Commit `683d4e2`.
+- ✅ V7-ZIP-FIX: review chéo Codex → vá `reader_enum` (use-after-free/double-free trên đường lỗi realloc khi names ok nhưng sizes fail) + chặn tràn số nguyên trước `cap*=2`. Siết assert test (khớp đúng chuỗi lỗi engine + nội dung thật). Commit `3c4cf79` (merge `8ffa4f7`). **Đã xác minh độc lập: strict + ASan/UBSan + regression 17/17 PASS.**
+- ✅ V7-MEMAUDIT (Claude): rà toàn bộ site malloc/realloc/calloc trong `iOS/AutoBridge.c` theo 6 lớp lỗi Codex phát hiện (UAF/double-free/realloc-fail/overflow/cleanup/error-handling). Kết luận: **code engine cũ SẠCH** — cbuf_reserve/dyn_add/hough_lines/hough_circles/file-read/img-budget đều có overflow-guard + realloc-into-temp + check-fail + free-on-error đúng. Điểm yếu DUY NHẤT là `reader_enum` (code V7 mới) — đã vá.
+- ✅ V7-PP17 (Codex): 16/17 API PP không có API công khai tương đương (trích dẫn Apple); `sys.port` chưa-rõ. Không bịa alias, không vượt bảo mật. `docs/PLATFORM-PRIVATE-AUDIT.md §V7`.
+- ✅ V7-OPENCV (Codex): pin OpenCV 4.10.0 + SHA-256 + build script verify-trước-giải-nén. `docs/deep-audit/OPENCV-DEP.md`.
+- ✅ V7-BUILD11 (Codex): phân loại 11 mục build (công cụ/dependency/macOS/ký); không nâng 9/20. `docs/deep-audit/BUILD-READINESS.md §V7`.
+- ✅ V7-DEVICE24 (Codex): 24/24 bài đủ 8 cột + `tests/device/profile24.lua`. **device-tested=0** (chờ DUYỆT BUILD + máy).
+- ⛔ V7-BLOCKER: build TIPA + chạy 24 device test + XCTest native + đo XCFramework thật = chặn bởi macOS/Xcode/iPhone/quyền Apple. Chờ lệnh **DUYỆT BUILD TIPA**.
+
 ## Điều kiện DỪNG
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).
 
