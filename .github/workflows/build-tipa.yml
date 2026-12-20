@@ -1,8 +1,8 @@
 name: Build XtouchPR .tipa
 
 on:
-  push:
-    branches: [ build/moc-tipa ]
+  # Manual-only: TIPA is built only when the project owner triggers it
+  # ("DUYỆT BUILD TIPA"). No automatic build on push.
   workflow_dispatch:
 
 permissions:
