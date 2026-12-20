@@ -1,6 +1,6 @@
 # Thư yêu cầu entitlement — XtouchPR (VI — để chủ dự án kiểm tra)
 
-> Bản dịch tiếng Việt của `APPLE-REQUEST-EN.md` để bạn rà soát trước khi gửi. **Không giả định Apple sẽ cấp quyền.** Bạn là người gửi và chịu trách nhiệm nội dung cuối; cần điền tên, Team ID, liên hệ.
+> Bản dịch tiếng Việt của `APPLE-ENTITLEMENT-REQUEST-EN.md` để bạn rà soát trước khi gửi. **Không giả định Apple sẽ cấp quyền.** Bạn là người gửi và chịu trách nhiệm nội dung cuối; cần điền tên, Team ID, liên hệ.
 
 ---
 

@@ -1,8 +1,8 @@
 # XtouchPR — Hồ sơ kỹ thuật tổng hợp gửi Apple (VI — để chủ dự án kiểm tra)
 
-> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+> **MẪU SỐ API (cập nhật 2026-12-20, `tests/apidiff.py` call-site):** tổng **140** API gốc; **123/123 khả thi đã hiện thực**; **17 giới hạn nền tảng (Private/sandbox)**. Các số "269"/"107"/"86" cũ đã **vô hiệu**. Không tuyên bố tương thích 100%. device-tested = **0/24** → CHƯA READY. Xem `docs/PLATFORM-PRIVATE-AUDIT.md`.
 
-> Bản tiếng Việt của `APPLE-FINAL-SUBMISSION.md`. **Không giả định Apple sẽ cấp quyền.** Chưa test thiết bị (môi trường Linux, không macOS/Xcode). File chi tiết: `01`–`11` cùng thư mục. Chủ dự án điền tên, Team ID, liên hệ và chịu trách nhiệm nội dung gửi.
+> Bản tiếng Việt của `APPLE-FINAL-SUBMISSION-EN.md`. **Không giả định Apple sẽ cấp quyền.** Chưa test thiết bị (môi trường Linux, không macOS/Xcode). File chi tiết: `01`–`11` cùng thư mục. Chủ dự án điền tên, Team ID, liên hệ và chịu trách nhiệm nội dung gửi.
 
 ## 1. Định danh
 - **Tên app:** XtouchPR · **Bundle ID:** `com.xtouchpr.XXTExplorer` (widget `.widget`) · **Nền tảng:** iOS 15+, SwiftUI · **File phân phối:** `XtouchPR.tipa`
@@ -10,12 +10,12 @@
 ## 2. Mục đích
 Tiện ích tự động hoá + quản lý tệp **viết mới hoàn toàn**, chạy trên thiết bị. Người dùng viết/chạy **script Lua cục bộ** để tự động hoá tác vụ trên **chính máy họ**, quản lý tệp, xử lý ảnh, và tuỳ chọn điều khiển từ máy tính cùng LAN. KHÔNG tái phát hành binary bên thứ ba (bản gốc chỉ dùng phân tích tĩnh hình dạng API).
 
-## 3. Danh sách chức năng (chi tiết `02-FULL-FEATURE-LIST.md`)
+## 3. Danh sách chức năng (chi tiết `02-FEATURE-LIST.md`)
 - **Không cần quyền đặc biệt:** file explorer + `file.*`; engine Lua 5.3; `json`/`plist`/`string`/`utils`/`color`; ảnh pixel + codec; **OpenCV `cv.*`** (20 hàm); `http` client; Web Control cục bộ (LAN); clipboard/pasteboard; dialog; thông tin device/app công khai; OCR (Vision).
 - **Cần entitlement (cô lập sau lớp capability, mặc định tắt):** `touch.*`/`key.*` (bơm HID), `screen.image/snapshot/color` (chụp toàn màn hình).
 - **Riêng tư/nền tảng (chưa xác nhận Apple):** định danh phần cứng, khởi chạy/kết thúc app khác.
 
-## 4. Kiến trúc (chi tiết `05-TECHNICAL-ARCHITECTURE.md`)
+## 4. Kiến trúc (chi tiết `05-SYSTEM-ARCHITECTURE.md`)
 UI SwiftUI → cầu nối Swift⇄C (`@_cdecl`⇄`extern`) → engine Lua (`iOS/AutoBridge.c`, serial queue nền) → lớp capability. OpenCV nằm hẳn ở host (`iOS/CvBridge.mm`, `cv::Mat`) sau guard `__has_include` → app vẫn build/chạy khi chưa có framework (`cv.*` trả lỗi sạch).
 
 ## 5. Quyền xin Apple xem xét
@@ -28,7 +28,7 @@ UI SwiftUI → cầu nối Swift⇄C (`@_cdecl`⇄`extern`) → engine Lua (`iOS
 
 Usage string Info.plist (không phải entitlement) đã khai trong `project.yml`: `NSLocalNetworkUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSCameraUsageDescription`.
 
-## 6. Lý do từng quyền (chi tiết `04-PERMISSION-JUSTIFICATION.md`)
+## 6. Lý do từng quyền (chi tiết `04-ENTITLEMENT-JUSTIFICATION.md`)
 - **HID:** iOS không có API công khai bơm input hệ thống; cần cho tự động hoá trên chính máy người dùng. Không truy cập dữ liệu cá nhân; sự kiện cục bộ; không gửi ra ngoài.
 - **Chụp màn hình:** script cần đọc trạng thái màn hình (tìm màu/ảnh). ReplayKit (công khai) không chụp app khác. Buffer xử lý trong RAM, ngân sách cố định, giải phóng ngay, không lưu/gửi mặc định.
 - **Khởi chạy/kết thúc app:** điều phối app người dùng chọn; chỉ dùng bundle id.
@@ -55,7 +55,7 @@ Bằng chứng + chức năng mất trung thực: `docs/deep-audit/` (OPENCV-FUL
 
 ## 11. Cam kết trung thực
 - Không khẳng định Apple hỗ trợ/sẽ cấp bất kỳ entitlement riêng tư nào.
-- Số liệu tương thích API dùng mẫu số đã sửa **107 API native** có bằng chứng call-site (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); con số "269" cũ đã vô hiệu. Phủ **86/107 ≈ 80%** (≈93,5% nếu trừ 15 API riêng tư loại-trừ-có-chủ-đích). Không bịa chữ ký hàm (4 API chưa triển khai vì thiếu bằng chứng chữ ký).
+- Số liệu tương thích API dùng mẫu số call-site **140 tổng / 123 khả thi (đã hiện thực hết) / 17 giới hạn nền tảng** (`tests/apidiff.py`, `docs/PLATFORM-PRIVATE-AUDIT.md`); các số "269/107/86" cũ đã vô hiệu. Không bịa chữ ký hàm. Không tuyên bố 100%; device-tested 0/24.
 - **device-tested = 0**; không tuyên bố production-ready.
 - Chủ dự án chịu trách nhiệm nội dung gửi, ký, provisioning, License Server.
 

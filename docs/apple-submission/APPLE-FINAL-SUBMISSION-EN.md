@@ -1,6 +1,6 @@
 # XtouchPR — Final Technical Submission (EN)
 
-> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+> **API DENOMINATOR (updated 2026-12-20, `tests/apidiff.py` call-site):** total **140** original APIs; **123/123 feasible implemented**; **17 platform-limited (Private/sandbox)**. The old "269"/"107"/"86" figures are **void**. No 100% parity claim. device-tested = **0/24** → NOT READY. See `docs/PLATFORM-PRIVATE-AUDIT.md`.
 
 > **Written for: Apple (App Review / Developer Technical Support).** Drafted for the project owner to review, complete (name, Team ID, contact) and send. **No entitlement is assumed to be granted.** Device testing has not been performed (development is on Linux without macOS/Xcode). Companion detail files: `01`–`11` in this folder.
 
@@ -13,12 +13,12 @@
 ## 2. Purpose
 XtouchPR is an independently written, on-device automation and file-management utility. Users write and run **local Lua scripts** to automate repetitive tasks on **their own device**, manage files, process images, and optionally control the device from a computer on the same local network. It is not a republication of any third-party binary; the original closed-source app was used only as a read-only reference for static API-shape analysis.
 
-## 3. Feature list (summary; detail in `02-FULL-FEATURE-LIST.md`)
+## 3. Feature list (summary; detail in `02-FEATURE-LIST.md`)
 - **Public-API features (no special entitlement):** file explorer & Lua `file.*`; Lua engine (Lua 5.3); `json`/`plist`/`string`/`utils`/`color`; image pixel ops + codec; **OpenCV `cv.*`** (20 functions); `http` client; local Web Control (LAN); clipboard/pasteboard; dialogs; public device/app info; Vision OCR.
 - **Entitlement-gated features (isolated behind a capability layer, disabled unless the entitlement is present):** `touch.*`/`key.*` (HID event injection), `screen.image`/`screen.snapshot`/`screen.color` (full-screen capture).
 - **Private/platform features (status unverified with Apple):** hardware identifiers, launch/terminate other apps.
 
-## 4. Technical architecture (detail in `05-TECHNICAL-ARCHITECTURE.md`)
+## 4. Technical architecture (detail in `05-SYSTEM-ARCHITECTURE.md`)
 SwiftUI UI → Swift⇄C host bridge (`@_cdecl` ⇄ `extern`) → Lua automation engine (`iOS/AutoBridge.c`, background serial queue) → capability layer. OpenCV runs entirely host-side (`iOS/CvBridge.mm`, `cv::Mat`) behind a `__has_include` guard, so the app builds and runs even before the OpenCV framework is added (then `cv.*` returns a clean error).
 
 ## 5. Entitlements requested for Apple's review
@@ -31,7 +31,7 @@ SwiftUI UI → Swift⇄C host bridge (`@_cdecl` ⇄ `extern`) → Lua automation
 
 Standard Info.plist usage strings (not entitlements) are already declared in `project.yml`: `NSLocalNetworkUsageDescription`, `NSPhotoLibraryAddUsageDescription`, `NSPhotoLibraryUsageDescription`, `NSCameraUsageDescription` (flashlight).
 
-## 6. Justification per permission (detail in `04-PERMISSION-JUSTIFICATION.md`)
+## 6. Justification per permission (detail in `04-ENTITLEMENT-JUSTIFICATION.md`)
 - **HID injection:** iOS has no public API to synthesise system-wide touch/key input; required for UI automation of the user's own device. No user data accessed; events are local; nothing transmitted.
 - **Full-screen capture:** scripts need to read on-screen state (find color/image). ReplayKit (public) cannot capture other apps. Capture buffers are processed in memory under a fixed RAM budget, freed immediately, not persisted or transmitted by default.
 - **Launch/terminate apps:** orchestration of a target app chosen by the user. Only bundle IDs are used.
@@ -58,7 +58,7 @@ Evidence + honest lost-functionality: `docs/deep-audit/` (OPENCV-FULL-COVERAGE, 
 
 ## 11. Honesty statements
 - No claim that Apple supports or will grant any private entitlement.
-- API compatibility figures use the corrected denominator of **107 native APIs** with call-site evidence (`docs/PARITY-AUDIT.md`, `docs/ACCEPTANCE-107-API.md`); the old "269" figure is void. Coverage **86/107 ≈ 80%** (≈93.5% excluding 15 deliberately-excluded private APIs). No function signatures are invented (4 APIs left unimplemented for lack of signature evidence).
+- API compatibility uses the call-site denominator **140 total / 123 feasible (all implemented) / 17 platform-limited** (`tests/apidiff.py`, `docs/PLATFORM-PRIVATE-AUDIT.md`); the old "269/107/86" figures are void. No function signatures are invented. No 100% parity claim; device-tested 0/24.
 - Device-tested = 0; nothing is declared production-ready.
 - The project owner is responsible for the final submission content, signing, provisioning and any license server.
 

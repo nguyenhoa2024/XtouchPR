@@ -6,20 +6,20 @@
 ## Mục lục
 | File | Nội dung |
 |---|---|
-| `01-APPLICATION-OVERVIEW.md` | Tổng quan ứng dụng, mục đích, đối tượng |
-| `02-FULL-FEATURE-LIST.md` | Toàn bộ tính năng + trạng thái triển khai (I&T/I&U/W/M/PP) |
+| `01-APP-OVERVIEW.md` | Tổng quan ứng dụng, mục đích, đối tượng |
+| `02-FEATURE-LIST.md` | Toàn bộ tính năng + trạng thái triển khai (I&T/I&U/W/M/PP) |
 | `03-ENTITLEMENT-REQUIREMENTS.md` | Danh mục entitlement cần, target, file khai báo |
-| `04-PERMISSION-JUSTIFICATION.md` | Lý do từng quyền, dữ liệu truy cập, bảo vệ riêng tư |
-| `05-TECHNICAL-ARCHITECTURE.md` | Kiến trúc module, engine Lua, host bridge |
+| `04-ENTITLEMENT-JUSTIFICATION.md` | Lý do từng quyền, dữ liệu truy cập, bảo vệ riêng tư |
+| `05-SYSTEM-ARCHITECTURE.md` | Kiến trúc module, engine Lua, host bridge |
 | `06-PRIVACY-AND-SECURITY.md` | Mô hình quyền riêng tư & bảo mật |
-| `07-API-COMPATIBILITY-MATRIX.md` | Ma trận tương thích API ⇄ bản gốc (tham chiếu) |
-| `08-SIGNING-PROVISIONING.md` | Ký & provisioning (ad-hoc/TrollStore vs App Store) |
+| `14-LUA-SDK-COMPATIBILITY.md` | Ma trận tương thích API ⇄ bản gốc (tham chiếu) |
+| `08-SIGNING-AND-PROVISIONING.md` | Ký & provisioning (ad-hoc/TrollStore vs App Store) |
 | `09-DEVICE-TEST-PLAN.md` | Kế hoạch kiểm thử thiết bị sau khi có quyền |
 | `10-PLATFORM-LIMITATIONS.md` | Giới hạn nền tảng & hạng mục chưa kiểm thử |
 | `11-PERMISSION-FILE-MAP.md` | Bảng file cấu hình quyền + đường dẫn thực tế (chủ dự án chỉnh sau khi Apple cấp) |
-| `APPLE-REQUEST-EN.md` | Thư yêu cầu chính thức (tiếng Anh) để gửi Apple |
-| `APPLE-REQUEST-VI.md` | Bản dịch tiếng Việt để chủ dự án kiểm tra |
-| `APPLE-FINAL-SUBMISSION.md` | **Hồ sơ tổng hợp (EN)** — gộp đủ 11 mục để gửi Apple |
+| `APPLE-ENTITLEMENT-REQUEST-EN.md` | Thư yêu cầu chính thức (tiếng Anh) để gửi Apple |
+| `APPLE-ENTITLEMENT-REQUEST-VI.md` | Bản dịch tiếng Việt để chủ dự án kiểm tra |
+| `APPLE-FINAL-SUBMISSION-EN.md` | **Hồ sơ tổng hợp (EN)** — gộp đủ 11 mục để gửi Apple |
 | `APPLE-FINAL-SUBMISSION-VI.md` | Bản tiếng Việt của hồ sơ tổng hợp |
 
 ## Nguyên tắc trung thực áp dụng cho toàn bộ hồ sơ

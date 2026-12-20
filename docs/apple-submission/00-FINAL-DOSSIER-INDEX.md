@@ -1,63 +1,63 @@
 # XtouchPR — FINAL APPLE DOSSIER INDEX (EN + VI)
 
-> 2026-12-19 · Final Acceptance Gate passed for all feasible (non-macOS/non-device/non-Apple) work.
-> Branch `build/moc-tipa`, tip `591ac25` (+ this commit). device-tested = 0. TIPA NOT exported (awaiting "DUYỆT BUILD TIPA").
-> Base directory on Ubuntu (note the space in "File deb"):
-> **`/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`**
+> 2026-12-20 · Branch `build/moc-tipa`. All feasible (non-macOS / non-device / non-Apple) technical work complete; cross-reviewed by Claude + Codex.
+> **device-tested = 0/24 · production = 0/5 · NOT READY · TIPA NOT exported** (awaiting owner's **DUYỆT BUILD TIPA**).
+> Base directory on Ubuntu (note the space in "File deb"): **`/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`**
+
+**Verified metrics (apidiff.py call-site):** API feasible **123/123** done · total counted **140** · **17 platform-limited (Private/sandbox)** · regression **17/17 PASS** (Linux) · ASan/UBSan clean · build readiness 9/20 Linux ✓ / 9 macOS / 2 Apple. The old "107"/"269"/"86" figures are **void**. Private HID entitlement + App Group + signing are the **project owner's** responsibility; Claude/Codex never edited `Entitlements.plist`.
 
 ---
-## EN — What to collect and send to Apple
+## Dossier — 20 numbered docs (`docs/apple-submission/`)
+| # | File | Purpose |
+|---|---|---|
+| 01 | `01-APP-OVERVIEW.md` | App overview |
+| 02 | `02-FEATURE-LIST.md` | Full feature list |
+| 03 | `03-ENTITLEMENT-REQUIREMENTS.md` | Per-feature permission audit (14 columns) |
+| 04 | `04-ENTITLEMENT-JUSTIFICATION.md` | Per-entitlement justification for Apple |
+| 05 | `05-SYSTEM-ARCHITECTURE.md` | Architecture (Lua→bridge→host, OpenCV, zip, 1ferver, widget) |
+| 06 | `06-PRIVACY-AND-SECURITY.md` | Privacy & security + threat model |
+| 07 | `07-IOS-COMPATIBILITY.md` | iOS 15+ version compatibility (@available, fallbacks) |
+| 08 | `08-SIGNING-AND-PROVISIONING.md` | Signing / provisioning (owner acts) |
+| 09 | `09-DEVICE-TEST-PLAN.md` | 24-item device test plan (0/24 run) |
+| 10 | `10-PLATFORM-LIMITATIONS.md` | 17 Platform/Private-limited APIs |
+| 11 | `11-PERMISSION-FILE-MAP.md` | Permission → file map (real paths) |
+| 12 | `12-PRIVACY-MANIFEST.md` | Privacy manifest rationale + open items |
+| 13 | `13-NATIVE-DEPENDENCIES.md` | ZIPFoundation / minizip-ng / LPeg / OpenCV + SDKs |
+| 14 | `14-LUA-SDK-COMPATIBILITY.md` | Lua API matrix (123/140, I&T/I&U/M) |
+| 15 | `15-FUNCTIONAL-COMPLETION.md` | Functional completion status |
+| 16 | `16-SECURITY-AUDIT.md` | Memory-safety / sandbox / network / crypto audit |
+| 17 | `17-TEST-REPORT.md` | Linux test report (regression/ASan/differential) |
+| 18 | `18-KNOWN-LIMITATIONS.md` | Known limitations (honest) |
+| 19 | `19-BUILD-READINESS.md` | Build readiness triage (9/20/9/2) |
+| 20 | `20-POST-APPROVAL-PROCEDURE.md` | Post-Apple-approval procedure |
 
-**Acceptance status (verified):** 86/107 native APIs covered (M=0); privacy manifest matches real behavior; build/test pipeline ready for macOS; dossier synced to the 107 denominator (the old "269" figure is void). Private/HID/screen-capture entitlements and signing remain the project owner's responsibility; Claude never edited `Entitlements.plist`.
-
-**Core submission package** (absolute paths):
+## Summary & config docs
 | File | Purpose |
 |---|---|
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/APPLE-FINAL-SUBMISSION.md` | Final technical submission (EN) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/APPLE-REQUEST-EN.md` | Entitlement request letter (EN) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/01-APPLICATION-OVERVIEW.md` | App overview |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/02-FULL-FEATURE-LIST.md` | Full feature list |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/03-ENTITLEMENT-REQUIREMENTS.md` | Entitlements needed (public/review/private) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/04-PERMISSION-JUSTIFICATION.md` | Per-permission justification |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/05-TECHNICAL-ARCHITECTURE.md` | Architecture (engine/host/OpenCV/zip) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/06-PRIVACY-AND-SECURITY.md` | Privacy & security |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/07-API-COMPATIBILITY-MATRIX.md` | API matrix (86/107) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/08-SIGNING-PROVISIONING.md` | Signing/provisioning (owner acts) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/09-DEVICE-TEST-PLAN.md` | Device test plan (not yet run) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/10-PLATFORM-LIMITATIONS.md` | Platform limitations |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/11-PERMISSION-FILE-MAP.md` | Permission→file map (real paths) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/12-PRIVACY-MANIFEST.md` | Privacy manifest rationale |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/ACCEPTANCE-CLAUDE.md` | Claude independent review sign-off |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/ACCEPTANCE-CODEX.md` | Codex independent review sign-off |
+| `APPLE-FINAL-SUBMISSION-EN.md` | Final technical submission (EN, send to Apple) |
+| `APPLE-FINAL-SUBMISSION-VI.md` | Final submission (VI, for owner review) |
+| `APPLE-ENTITLEMENT-REQUEST-EN.md` | Entitlement request letter (EN, send to Apple) |
+| `APPLE-ENTITLEMENT-REQUEST-VI.md` | Entitlement request letter (VI, for owner review) |
+| `APPLE-PERMISSION-CONFIGURATION.md` | Permission-declaration file map (Ubuntu + repo paths) |
+| `ACCEPTANCE-CLAUDE.md` / `ACCEPTANCE-CODEX.md` | Independent review sign-offs |
 
-**Supporting evidence** (absolute paths):
+## Supporting evidence (repo)
 | File | Purpose |
 |---|---|
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/PARITY-AUDIT.md` | Authoritative parity denominator (107) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/ACCEPTANCE-107-API.md` | Per-function 107 API list + M=0 proof |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/Resources/PrivacyInfo.xcprivacy` | App privacy manifest (actual file) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/Resources/Widget/PrivacyInfo.xcprivacy` | Widget privacy manifest |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/Entitlements.plist` | Entitlements (owner-managed; unchanged) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/APPLE-ENTITLEMENTS-REQUIRED.md` | Entitlement checklist + D6 signing note |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/BLOCKERS.md` | Verified blockers (macOS/iPhone/Apple) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/HANDOVER.md` | Handover table |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/NATIVE-BUILD.md` | macOS native build procedure |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/scripts/native-build.sh` | macOS build script (no TIPA step) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/scripts/build-opencv-xcframework.sh` | OpenCV XCFramework build (macOS) |
-| `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/ZIP-INTEGRATION.md` | zip.* integration status |
-
-**Owner-only next steps:** build on macOS (`native-build.sh`), create App Group + widget entitlements, submit entitlement request to Apple (HID + screen capture), configure signing (strip private entitlements for App Store path per D6), run device tests (`09-DEVICE-TEST-PLAN.md`), then say **DUYỆT BUILD TIPA** to export.
+| `Resources/PrivacyInfo.xcprivacy`, `Resources/Widget/PrivacyInfo.xcprivacy` | Actual privacy manifests |
+| `Entitlements.plist` | Entitlements (owner-managed; unchanged — 2 private HID keys) |
+| `tests/apidiff.py` | Call-site API denominator (123/140) |
+| `docs/PLATFORM-PRIVATE-AUDIT.md` | 17 Platform/Private APIs, Apple-cited |
+| `docs/deep-audit/DEPENDENCY-SECURITY.md` | Dependency security profiles |
+| `third_party/minizip-ng/README.provenance.md` | minizip-ng provenance (SHA-256, license) |
+| `tests/run-automation.sh`, `tests/release-validate.sh`, `tests/swiftparse.sh` | Verification scripts |
+| `scripts/native-build.sh`, `scripts/build-opencv-xcframework.sh` | macOS build scripts (no TIPA step) |
+| `PROGRESS.md`, `TASK_QUEUE.md`, `BLOCKERS.md`, `docs/HANDOVER.md` | Progress / queue / blockers / handover |
 
 ---
 ## VI — Lấy gì và gửi Apple
-
-**Trạng thái chấp nhận (đã xác minh):** 86/107 API native có đối ứng (M=0); privacy manifest khớp hành vi thật; pipeline build/test sẵn sàng cho macOS; hồ sơ đồng bộ mẫu số 107 (số "269" cũ đã vô hiệu). Entitlement riêng tư (HID/chụp màn hình) và việc ký là **trách nhiệm chủ dự án**; Claude KHÔNG sửa `Entitlements.plist`.
-
-- **Gói nộp chính** và **bằng chứng hỗ trợ**: xem hai bảng EN ở trên — mọi đường dẫn là **đường dẫn tuyệt đối trên Ubuntu** của chính máy này, lấy trực tiếp để gửi.
-- **Thư mục gốc:** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`
-- **Hai chữ ký review độc lập:** `.../docs/apple-submission/ACCEPTANCE-CLAUDE.md` (điều kiện 1-4,7-8) + `.../ACCEPTANCE-CODEX.md` (điều kiện 5-6).
-- **Danh sách từng API + chứng minh M=0:** `.../docs/ACCEPTANCE-107-API.md`.
-
-**Việc chỉ chủ dự án làm được:** build trên macOS (`native-build.sh`), tạo App Group + entitlement widget, gửi hồ sơ xin entitlement cho Apple (HID + chụp màn hình), cấu hình ký (strip entitlement riêng tư cho đường App Store theo phát hiện D6), chạy device-test (`09-DEVICE-TEST-PLAN.md`), rồi ra lệnh **DUYỆT BUILD TIPA** để xuất gói.
-
-> Lưu ý đường dẫn có dấu cách ("File deb") — khi dùng trong terminal hãy đặt trong dấu nháy: `"/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/..."`.
+- **Số liệu đã xác minh:** API khả thi **123/123** · tổng **140** · **17 giới hạn nền tảng** · regression **17/17 PASS** · ASan/UBSan sạch. Số "107/269/86" cũ đã **vô hiệu**.
+- **Gói nộp chính:** 20 doc `01-20` + `APPLE-FINAL-SUBMISSION-EN/VI` + `APPLE-ENTITLEMENT-REQUEST-EN/VI` + `APPLE-PERMISSION-CONFIGURATION` (bảng trên). Mọi đường dẫn tính từ `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/docs/apple-submission/`.
+- **Trạng thái:** device **0/24**, production **0/5** → **CHƯA READY**. TIPA chưa xuất.
+- **Việc chỉ chủ dự án làm:** build macOS (`scripts/native-build.sh`), tạo App Group + entitlement widget, gửi hồ sơ xin entitlement HID cho Apple, cấu hình ký, chạy 24 device test (`09-DEVICE-TEST-PLAN.md`), rồi ra lệnh **DUYỆT BUILD TIPA**. Quy trình đầy đủ: `20-POST-APPROVAL-PROCEDURE.md`.
+> Đường dẫn có dấu cách ("File deb") — trong terminal đặt trong nháy: `"/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/..."`.

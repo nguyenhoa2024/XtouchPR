@@ -1,5 +1,7 @@
 # XtouchPR — Xác nhận độc lập của Claude (điều kiện 1-4, 7-8 của Final Acceptance Gate)
 
+> ⚠️ **BẢN GHI LỊCH SỬ (vòng 2026-12-19).** Mẫu số "107 / 86/107" nêu dưới đây đã được **thay bằng mẫu số call-site chuẩn 140 tổng / 123 khả thi / 17 giới hạn nền tảng** (V6/V7, `tests/apidiff.py`). Số liệu LIVE hiện tại xem `00-FINAL-DOSSIER-INDEX.md`, `15-FUNCTIONAL-COMPLETION.md`, `17-TEST-REPORT.md`. Giữ bản này làm hồ sơ quá trình.
+
 > Ngày 2026-12-19 · nhánh `build/moc-tipa` · nền `591ac25` (+ commit đính kèm bản này). Claude review độc lập phần engine C/Lua + mẫu số parity + đồng bộ hồ sơ. Đồng hành: `ACCEPTANCE-CODEX.md` (điều kiện 5-6). KHÔNG sửa Entitlements.plist; KHÔNG push/TIPA; device-tested=0.
 
 ## Điều kiện 1 — Liệt kê 107 API native (86 + 21)
@@ -14,8 +16,8 @@
 
 ## Điều kiện 4 — Hồ sơ Apple đồng bộ mẫu số 107
 ✅ Đã sửa thân (không chỉ banner):
-- `docs/apple-submission/07-API-COMPATIBILITY-MATRIX.md`: bảng tổng hợp + theo-namespace viết lại theo 86/107 (bỏ "sàn ≥269").
-- `docs/apple-submission/APPLE-FINAL-SUBMISSION.md` + `-VI.md`: trích dẫn chuyển sang `PARITY-AUDIT.md`/`ACCEPTANCE-107-API.md`, nêu 86/107.
+- `docs/apple-submission/14-LUA-SDK-COMPATIBILITY.md`: bảng tổng hợp + theo-namespace viết lại theo 86/107 (bỏ "sàn ≥269").
+- `docs/apple-submission/APPLE-FINAL-SUBMISSION-EN.md` + `-VI.md`: trích dẫn chuyển sang `PARITY-AUDIT.md`/`ACCEPTANCE-107-API.md`, nêu 86/107.
 - 12 doc khác đã có banner đính chính (từ vòng 1). `grep -rn '≥269\|/269'` trong `docs/apple-submission/` không còn tỷ lệ parity dựa 269 ngoài banner.
 
 ## Điều kiện 7 — Chữ ký review độc lập (Claude)
@@ -31,7 +33,7 @@ Claude đã review độc lập (engine C/Lua + mẫu số + đồng bộ hồ s
 
 ## Điều kiện 8 — Công việc khả thi còn thiếu đã vá
 Trong lúc verify gate đã phát hiện & vá NGAY:
-- Thân `07-API-COMPATIBILITY-MATRIX.md` còn tỷ lệ 269 → viết lại 86/107 (điều kiện 4).
+- Thân `14-LUA-SDK-COMPATIBILITY.md` còn tỷ lệ 269 → viết lại 86/107 (điều kiện 4).
 - FINAL-SUBMISSION EN/VI trích `API-INVENTORY-269.md` → chuyển nguồn chuẩn.
 - (Codex) `package.sh` không strip HID cho đường Apple-signed (D6) → ghi nhận cho chủ dự án (ký là việc chủ dự án).
 - Không phát sinh hàm API khả thi mới (M=0 đã chứng minh).

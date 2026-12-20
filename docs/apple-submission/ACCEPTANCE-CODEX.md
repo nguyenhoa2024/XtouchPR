@@ -19,8 +19,8 @@ Các số dòng tính sau vá. OK xác nhận khai báo tĩnh. Ba tên sản ph�
 | Info sinh ra | Generated/Info.plist có NSCameraUsageDescription (đèn pin), NSPhotoLibraryAddUsageDescription (lưu), NSPhotoLibraryUsageDescription (đọc), NSLocalNetworkUsageDescription (LAN). Widget khai com.apple.widgetkit-extension | project.yml:24-36,71-76 | OK |
 | Nền | UIBackgroundModes fetch, processing. BGTaskSchedulerPermittedIdentifiers com.xtouchpr.XXTExplorer.refresh | project.yml:37-39 | OK |
 | Overlay | include project.yml, chỉ thêm framework cho Moc, embed và link bật, codeSign false | project.native.yml:1-8 | OK |
-| Ký Apple | Xcode Automatic Release từ spec gốc, TEAM_ID và MOC_URL. codesign chỉ verify, kiểm profile app, tạo IPA. Không strip HID, không kiểm riêng profile widget. Chủ dự án xử lý chứng chỉ, quyền phù hợp profile và phân phối | package.sh:4-17,27-33, docs/apple-submission/08-SIGNING-PROVISIONING.md:14-18,27-28, APPLE-ENTITLEMENTS-REQUIRED.md:29-34 | CHỜ-CHỦ-DỰ-ÁN |
-| ldid | Workflow riêng cho app và extension, chưa chạy, chưa có bằng chứng HID hoạt động | .github/workflows/build-tipa.yml:63-80, docs/apple-submission/08-SIGNING-PROVISIONING.md:8-11,16 | CHỜ-CHỦ-DỰ-ÁN |
+| Ký Apple | Xcode Automatic Release từ spec gốc, TEAM_ID và MOC_URL. codesign chỉ verify, kiểm profile app, tạo IPA. Không strip HID, không kiểm riêng profile widget. Chủ dự án xử lý chứng chỉ, quyền phù hợp profile và phân phối | package.sh:4-17,27-33, docs/apple-submission/08-SIGNING-AND-PROVISIONING.md:14-18,27-28, APPLE-ENTITLEMENTS-REQUIRED.md:29-34 | CHỜ-CHỦ-DỰ-ÁN |
+| ldid | Workflow riêng cho app và extension, chưa chạy, chưa có bằng chứng HID hoạt động | .github/workflows/build-tipa.yml:63-80, docs/apple-submission/08-SIGNING-AND-PROVISIONING.md:8-11,16 | CHỜ-CHỦ-DỰ-ÁN |
 
 ## 6. Pipeline macOS
 
