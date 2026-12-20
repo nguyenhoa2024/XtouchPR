@@ -133,17 +133,30 @@ final class LicenseVerifierTests: XCTestCase {
         let json = #"{"deviceHash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","expiresAt":null,"issuedAt":"2026-01-01T00:00:00Z","licenseId":"a/\"b","valid":true}"#
         let signature = try signer.signature(for: Data(json.utf8))
         var fields: [String: Any] = [
-            "valid": true, "expires": 253402300799, "perpetual": true, "expiresAt": NSNull(),
+            "valid": true, "expires": 4_859_740_800, "perpetual": true, "expiresAt": NSNull(),
             "issuedAt": "2026-01-01T00:00:00Z", "licenseId": "a/\"b",
             "kid": "one", "signature": signature.base64EncodedString()
         ]
-        XCTAssertEqual(try check(fields, keys: keys), 253402300799)
-        XCTAssertEqual(try check(fields), 253402300799)
+        XCTAssertEqual(try check(fields, keys: keys), 4_859_740_800)
+        XCTAssertEqual(try check(fields), 4_859_740_800)
         XCTAssertNil(try check(fields, device: "other", keys: keys))
+        fields["expires"] = 4_859_740_801
+        XCTAssertNil(try check(fields, keys: keys))
+        fields["expires"] = 4_859_740_800
         fields["expiresAt"] = "2027-01-01T00:00:00Z"
         XCTAssertNil(try check(fields, keys: keys))
         fields["expiresAt"] = NSNull()
         fields["signature"] = Data(repeating: 0, count: 64).base64EncodedString()
+        XCTAssertNil(try check(fields, keys: keys))
+
+        let timestamp = "2027-01-01T00:00:00.999Z"
+        let finite = json.replacingOccurrences(of: "null", with: "\"" + timestamp + "\"")
+        fields["signature"] = try signer.signature(for: Data(finite.utf8)).base64EncodedString()
+        fields["expiresAt"] = timestamp
+        fields["perpetual"] = false
+        fields["expires"] = 1_798_761_600
+        XCTAssertEqual(try check(fields, keys: keys), 1_798_761_600)
+        fields["expires"] = 1_798_761_601
         XCTAssertNil(try check(fields, keys: keys))
     }
 
