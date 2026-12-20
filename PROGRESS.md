@@ -161,3 +161,16 @@ Phương pháp "gap Binary Plist" mở rộng: tính-đầy-đủ + đúng-đắ
 - **Entitlement audit (từ plist thực)**: `Entitlements.plist` chỉ 2 khóa HID private; project.yml khớp usage descriptions; App Group chủ dự án thêm; deployment 15.0; privacy manifest ×2 có.
 - **Bộ hồ sơ cuối**: `docs/apple-final/` (13 doc đánh số + 4 doc chính thức EN/VI + READ-FIRST). GO/NO-GO (A–I) trong `13-FINAL-CHECKLIST.md`: A–F PASS (khả thi/hồ sơ), **G/H/I BLOCKED** (macOS build / device 0/24 / production).
 - **Kết luận**: đủ hồ sơ gửi Apple XIN QUYỀN; CHƯA đủ điều kiện phát hành (hai quy trình riêng). Entitlements.plist KHÔNG chạm suốt phiên.
+
+## Đợt 17 — API CÔNG KHAI iOS (host features) (2026-12-20)
+- **Commit `3796fce`** (Claude). Hoàn thiện các API dùng **API công khai Apple + quyền người dùng** (không cần private entitlement) — làm NGAY theo directive (không lấy lý do "chưa có quyền Apple" để trì hoãn việc không cần quyền đặc biệt):
+  - `utils.qr_encode(text[,scale])` → ảnh RGBA (CoreImage `CIQRCodeGenerator`, **không cần quyền**).
+  - `utils.add_contacts(name[,phone])` / `utils.remove_all_contacts()` — Contacts, `NSContactsUsageDescription`.
+  - `utils.open_code_scanner()` → chuỗi mã / `utils.close_code_scanner()` — AVCapture QR/vạch, `NSCameraUsageDescription`.
+  - `utils.video_to_album(path)` — Photos, `NSPhotoLibraryAddUsageDescription`.
+  - `webview.show/eval/frame/hide/destroy` — overlay `WKWebView` (không cần quyền).
+- **Kiến trúc weak-symbol**: extern C `__attribute__((weak))`; harness/non-iOS không link impl → con trỏ NULL → binding trả `(nil,"không khả dụng")`. Không phá 16+ harness test.
+- **Swift host** `iOS/HostFeatures.swift` (`#if os(iOS)`, UIKit/WebKit/Contacts/Photos/AVFoundation), khớp `@_cdecl` với extern C (đã tự kiểm chữ ký 1-1: 12 tham số webview; `size_t`↔`Int`; `unsigned char**`↔nested pointer; malloc do engine `free`).
+- **project.yml**: thêm `NSContactsUsageDescription`, mở rộng `NSCameraUsageDescription` cho quét QR (khoá Info.plist — **KHÔNG** chạm Entitlements.plist).
+- **Test**: `tests/apicover.c` thêm nhánh degrade (weak NULL → `nil,err`) cho cả 5 nhóm. Strict engine compile `-Wall -Wextra -Werror` **PASS**. Regression **ALL AUTOMATION TESTS PASSED** (23 PASS / 0 FAIL).
+- **TRUNG THỰC**: `SOURCE-READY` ≠ `DEVICE-TEST-PASS`. Swift host **chưa build/parse** trên nền tảng này (iOS-only import, không macOS); device-tested **0/24**. C binding + degrade đã test trên Linux. Review chéo Codex: đang chạy (single-shot).

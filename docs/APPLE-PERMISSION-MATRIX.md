@@ -10,9 +10,11 @@
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail}`, `vocr.*` | Screen capture (ReplayKit/private) + Vision | host capture + Vision (đã có đường chạy) | cần quyền chụp màn hình |
 | `screen.{init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}` | Screen capture session | chưa dựng quản lý phiên | |
 | `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | chưa dựng | |
-| `utils.add_contacts/remove_all_contacts` | Contacts (`NSContactsUsageDescription`) | chưa dựng | permission runtime |
-| `utils.open/close_code_scanner` | Camera (`NSCameraUsageDescription`) | chưa dựng | |
-| `utils.video_to_album` | Photos (`NSPhotoLibraryAddUsageDescription`) | chưa dựng | |
+| `utils.add_contacts/remove_all_contacts` | Contacts (`NSContactsUsageDescription`) | ✅ đã dựng (C binding + Swift host, `3796fce`); device-tested=0 | permission runtime; usage-string đã thêm vào project.yml |
+| `utils.open/close_code_scanner` | Camera (`NSCameraUsageDescription`) | ✅ đã dựng (AVCapture host); device-tested=0 | usage-string mở rộng cho quét QR |
+| `utils.video_to_album` | Photos (`NSPhotoLibraryAddUsageDescription`) | ✅ đã dựng (PHPhotoLibrary host); device-tested=0 | usage-string đã có |
+| `utils.qr_encode` | — (CoreImage, không cần quyền) | ✅ đã dựng; device-tested=0 | tạo ảnh QR RGBA |
+| `webview.show/eval/frame/hide/destroy` | — (WKWebView, không cần quyền) | ✅ đã dựng; device-tested=0 | overlay web |
 | `app.open_url` (đã có) | — (LSApplicationQueriesSchemes cho can_open) | có | không cần entitlement đặc biệt |
 | Widget (`MocWidget`) | App Group (`group.com.xtouchpr.*`) | có target widget | cần App Group để chia sẻ dữ liệu |
 | License Client | Keychain (hệ thống) | có | không entitlement đặc biệt |
