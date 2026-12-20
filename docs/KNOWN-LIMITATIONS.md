@@ -40,3 +40,15 @@
 ## 5. KHÔNG phải giới hạn (đã xác minh hoạt động ở mức logic)
 json, utils (crypto/encoding), file (POSIX), color, image(+methods), string, screen tìm màu/ảnh, nút Dừng, trần
 RAM — **có bằng chứng regression PASS** (TEST-REPORT.md). Đây là phần lõi chạy được ngay, không phụ thuộc quyền.
+
+## 6. Cập nhật FINAL FULL AUDIT (2026-12-20)
+| # | Giới hạn | Ghi chú |
+|---|---|---|
+| 19 | Lua compat shim có stub/bán-tương-thích | `lfs.chdir`, `posix.openlog/closelog`, `posix.access`, `posix.syslog`, `lpeg.ptree/pcode` — upstream compat, không ảnh hưởng 16 API lõi. Xem `NATIVE-LUA-MATRIX.md` |
+| 20 | Build GitHub mặc định stub OpenCV | `__has_include` guard → không OpenCV thì CV trả lỗi runtime (app vẫn build/chạy). Full-CV cần wiring workflow (BLOCKERS B2) |
+| 21 | Workflow build trên GitHub là bản cũ | token thiếu `workflow` scope → chủ dự án phải push (BLOCKERS B1) |
+| 22 | `thread.*` là coroutine hợp tác | không phải OS thread độc lập; script kỳ vọng thread thật sẽ khác |
+| 23 | `cv.put_text` fallback im lặng | trả ảnh gốc nếu render fail (caller không phân biệt được qua kiểu trả về) |
+| 24 | Device-test = 0, Xcode build chưa chạy | cần macOS + thiết bị thật + quyền Apple (BLOCKERS B4/B5/B6) |
+
+**Đã verify an toàn bộ nhớ (mới):** ASan + UBSan sạch trên engine C (auto/stress/integchain/stability); 0 `try!`/`as!` trong iOS Swift; license lỗi không crash.

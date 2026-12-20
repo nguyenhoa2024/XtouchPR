@@ -5,7 +5,7 @@
 > Nguồn: `iOS/AutoBridge.c` (bảng `luaL_Reg` + PRELUDE), engine `moc_auto_run`. Ngày 2026-12-19.
 > Trạng thái dùng từ vựng mục IX: **SOURCE READY** (impl thật, logic đã test Linux, chưa test iOS) ·
 > **HOST-HOOK SOURCE READY** (impl thật qua framework iOS, chỉ test marshaling) · **WAITING AUTHORIZATION**
-> (chờ entitlement). Không có mục nào là stub/mock. **0 API test trên thiết bị thật.**
+> (chờ entitlement). **16 namespace lõi (103 API XtouchPR) không có mục nào là stub/mock.** Riêng **lớp shim tương thích upstream** (luaposix / LuaFileSystem / debug soạn trong PRELUDE) có vài stub/bán-tương-thích đã ghi rõ: `lfs.chdir` (không hỗ trợ sandbox), `posix.openlog`/`posix.closelog` (no-op), `posix.access` (chỉ kiểm tồn tại), `posix.syslog` (bỏ priority), `lpeg.ptree`/`lpeg.pcode` (chỉ bản debug). Chi tiết: **`docs/NATIVE-LUA-MATRIX.md`**. **0 API test trên thiết bị thật.**
 
 ## 1. Mô hình chung (áp dụng cho MỌI API)
 - **Thread:** engine chạy trên serial queue `vn.moc.automation` (không main). Host hook cần UIKit gọi về main bằng `main.sync` CÓ guard `Thread.isMainThread`.
@@ -43,7 +43,7 @@
 ## 3. Tổng hợp
 > ⚠️ Các số dưới đây là **của riêng XtouchPR** — KHÔNG phải mẫu số parity. Đối chiếu theo mẫu số gốc ≥269 (phủ ~29% sàn, ~160 MISSING khả thi): xem **API-PARITY-MATRIX.md**.
 - **Hàm C native đăng ký:** 82 (14 namespace) + 4 phương thức ảnh = **86**. **PRELUDE:** +6 API (tap/swipe/drag/press/wait_color/tap_color) + 11 string = 17. (`print` ghi đè không tính API.)
-- **Trong số 103 API CỦA XtouchPR: có implementation thật (không stub) 100%** (≠ phủ 100% bản gốc).
+- **Trong số 103 API CỦA XtouchPR: có implementation thật (không stub) 100%** (≠ phủ 100% bản gốc). *(Lớp shim luaposix/lfs tương thích upstream có stub/bán-tương-thích riêng — xem `docs/NATIVE-LUA-MATRIX.md`.)*
 - **Logic đã test thật trên Linux:** json, utils, file, color, image(+methods), screen.find_color/is_colors/find_image/wait_color/tap_color, sys.rnd/time/clock, string.* → **nhóm "pure" phủ bởi auto/dataapi/fileapi**.
 - **Chỉ test marshaling (chờ thiết bị):** touch/key(HID), screen.snapshot/color/ocr, clipboard, device, http, dialog, app, sys.log/toast, image.load_file.
 - **WAITING AUTHORIZATION:** touch.*, key.* (HID entitlement); screen chụp **toàn màn hình app khác** (no-sandbox/framebuffer — HOÃN). Xem ENTITLEMENT-MATRIX.md.
