@@ -3,15 +3,15 @@
 Triển khai XtouchPR License Server trên Ubuntu 22.04 (jammy). **Chuẩn bị — không public khi chưa được duyệt, không tự đổi DNS.**
 
 ## 0. Tiền đề đã xác minh trên máy dev
-- Node 20.20.2 LTS + npm 10.8.2 có sẵn (`~/.local/node`).
-- `libpq5` đã cài; **chưa có** PostgreSQL server và **không có** sudo không mật khẩu → không tự cài DB ở máy dev. Test local dùng `pg-mem`. Production dùng PostgreSQL thật.
+- Node 20.20.2 có sẵn ở máy dev (`~/.local/node`) — **chỉ để chạy test cục bộ**. ⚠️ Node 20 "Iron" **EOL từ 2026-04-30**; **production PHẢI dùng Node 24 LTS** (active LTS, EOL 2028-04). `package.json` đặt `engines.node: ">=22"`.
+- `libpq5` đã cài; **chưa có** PostgreSQL server và **không có** sudo không mật khẩu → không tự cài DB hệ thống ở máy dev. Test nhanh dùng `pg-mem`; test production-fidelity dùng **PostgreSQL 19 THẬT** chạy userspace (embedded-postgres, không sudo). Production dùng PostgreSQL 16/17 LTS hệ thống.
 - Port `8600` còn trống (đã rà danh sách LISTEN để tránh đụng server hiện có).
 
 ## 1. Cài phụ thuộc hệ thống (trên host production)
 ```bash
 sudo apt-get update
 sudo apt-get install -y postgresql nginx
-# Node 20 LTS: dùng nodesource hoặc nvm nếu distro chưa có.
+# Node 24 LTS: dùng nodesource hoặc nvm nếu distro chưa có.
 ```
 
 ## 2. Tạo database + user

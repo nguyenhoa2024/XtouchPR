@@ -49,8 +49,8 @@ Chi tiết: `BLOCKERS.md`, `19-BUILD-READINESS.md`.
 `20-POST-APPROVAL-PROCEDURE.md`: verify quyền cấp → App ID/capability → entitlement → provisioning → native compile/link → verify chữ ký+entitlement thực → (DUYỆT BUILD TIPA) → build → 24 device test → đo CPU/RAM/tốc độ/ổn định → xử lý lỗi → xác nhận production.
 
 ## 11. License Server (mới, bàn giao kèm)
-- Mã nguồn `license-server/` (Node 20 + TS + Express + PostgreSQL; test local `pg-mem`). Backend engine/DB/auth/API/security + UI admin/khách hàng (SPA, không icon/CDN, Sáng/Tối, VI/EN).
-- Test: 14/14 (engine + HTTP + CSRF/RBAC/ký + tương thích client cũ); boot `127.0.0.1:8600` OK; UI phục vụ mọi route.
+- Mã nguồn `license-server/` (Node 24 + TS + Express + PostgreSQL; test nhanh `pg-mem`, test production-fidelity trên **PostgreSQL 19 THẬT**). Backend engine/DB/auth/API/security + UI admin/khách hàng (SPA, không icon/CDN, Sáng/Tối, VI/EN).
+- Test: **26/26** (16 pg-mem nhanh: engine + HTTP + CSRF/RBAC/ký + tương thích client cũ; **10 PostgreSQL 19 THẬT**: migration/transaction/đua device-limit N=25/pool/200-verify-627ms/index/backup-restore/persistence); `npm audit` 0 lỗ hổng; boot `127.0.0.1:8600` OK; UI phục vụ mọi route; 22 ảnh UI thực tế.
 - Tích hợp client iOS: `LicenseVerifier.swift` (xác minh Ed25519, fail-safe) + test thuần; swiftparse OK; không phá contract cũ.
 - Triển khai Ubuntu: `license-server/deploy/` (systemd, nginx, deploy/rollback/backup/restore) — **chưa public, chưa đổi DNS**.
 - Tài liệu: `docs/LICENSE-*.md`, `docs/UBUNTU-DEPLOYMENT.md`, `docs/UI-*.md`, hồ sơ Apple 21–27.

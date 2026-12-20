@@ -24,5 +24,5 @@ Tóm tắt tư thế bảo mật phục vụ xét duyệt. Chi tiết: [docs/LIC
 - systemd hardening (no new privileges, protect system/home, seccomp, bỏ capability).
 
 ## Giới hạn trung thực
-- Chưa kiểm thử trên PostgreSQL thật (test local `pg-mem`) và chưa triển khai công khai.
+- Đã kiểm thử trên **PostgreSQL 19 THẬT** (embedded userspace): transaction + `SELECT … FOR UPDATE` serialize đua device-limit (N=25 → đúng 1). Chưa triển khai công khai (chờ chủ dự án duyệt).
 - Không khẳng định bất biến tuyệt đối; cần rà soát bảo mật khi go-live.

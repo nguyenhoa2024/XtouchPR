@@ -78,9 +78,10 @@ the same provisioned App Group on both targets. No grant is assumed.
 
 XtouchPR uses an independent License Server (`xtouchpr.purysever.com`) for
 license issuance and verification, fully separate from the automation engine,
-Lua runtime and local API. It is built in `license-server/` (Node 20 + TypeScript
-+ Express + PostgreSQL), tested locally (14/14; PostgreSQL verified via the
-in-memory `pg-mem`, real PostgreSQL pending at deploy), and is **not yet public**
+Lua runtime and local API. It is built in `license-server/` (Node 24 + TypeScript
++ Express + PostgreSQL), tested locally (26/26 — 16 fast `pg-mem` + 10 on a
+**real PostgreSQL 19** instance covering migrations, transactions, device-limit
+race, connection pool, concurrency, index usage and backup/restore), and is **not yet public**
 (awaiting the owner's approval and DNS/TLS). Data minimization: only a license
 key and an anonymous install UUID are sent; both are stored as SHA-256 digests;
 IPs are hashed in logs; no Lua data, OCR images or personal content is collected

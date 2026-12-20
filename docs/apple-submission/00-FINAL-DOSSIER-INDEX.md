@@ -8,7 +8,7 @@
 
 ---
 ## Dossier — 27 numbered docs (`docs/apple-submission/`)
-> Docs 21–27 cover the independent XtouchPR License Server (`xtouchpr.purysever.com`): built in `license-server/`, tested locally (14/14), **not yet public**. Engineering detail in `docs/LICENSE-*.md`, `docs/UBUNTU-DEPLOYMENT.md`, `docs/UI-*.md`.
+> Docs 21–27 cover the independent XtouchPR License Server (`xtouchpr.purysever.com`): built in `license-server/`, tested locally (26/26, incl. 10 on real PostgreSQL 19), **not yet public**. Engineering detail in `docs/LICENSE-*.md`, `docs/UBUNTU-DEPLOYMENT.md`, `docs/UI-*.md`.
 | # | File | Purpose |
 |---|---|---|
 | 01 | `01-APP-OVERVIEW.md` | App overview |

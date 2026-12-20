@@ -6,7 +6,7 @@
 XtouchPR dùng một License Server độc lập để cấp phát và xác minh giấy phép. Máy chủ **tách biệt hoàn toàn** với Native Automation Engine, Lua Runtime và Local API của ứng dụng; nó không tham gia vào bất kỳ chức năng tự động hóa nào trên thiết bị.
 
 - Domain dự kiến: `xtouchpr.purysever.com` (HTTPS).
-- Ngăn xếp: Node.js 20 LTS + TypeScript + Express + PostgreSQL 14+ (test local bằng `pg-mem`).
+- Ngăn xếp: Node.js 24 LTS + TypeScript + Express + PostgreSQL 16/17 LTS (test nhanh `pg-mem`; test production-fidelity trên **PostgreSQL 19 THẬT** userspace).
 - Mã nguồn: `license-server/` trong repo; chạy nội bộ `127.0.0.1:8600` sau reverse proxy nginx.
 
 ## Vai trò trong hệ thống

@@ -7,7 +7,7 @@
 | # | Điều kiện | Trạng thái | Bằng chứng / ghi chú |
 |---|---|---|---|
 | 1 | Toàn bộ source khả thi hoàn thành | DONE (khả thi) | API 123/123 khả thi; 17 giới hạn nền tảng (xem [10](10-PLATFORM-LIMITATIONS.md)) |
-| 2 | License Server hoàn chỉnh + test local | DONE (local) | `license-server/` 14/14 test, typecheck sạch, boot OK; **PostgreSQL thật chưa kiểm thử** |
+| 2 | License Server hoàn chỉnh + test local | DONE (local) | `license-server/` **26/26 test** (16 pg-mem + **10 PostgreSQL 19 THẬT**), typecheck sạch, `npm audit` 0 lỗ hổng, boot OK; đua device-limit N=25→đúng 1, 200 verify đồng thời 627ms, index scan xác nhận, backup/restore 3006 license round-trip |
 | 3 | UI Admin hoàn chỉnh | DONE | SPA phục vụ mọi route; không icon/CDN; [UI-ROUTE-MAP](../UI-ROUTE-MAP.md) |
 | 4 | UI khách hàng hoàn chỉnh | DONE | Khu vực `/client/*`, chỉ dữ liệu của mình |
 | 5 | License Client tích hợp trong môi trường test | DONE (logic) | `LicenseVerifier` + test thuần; swiftparse OK; **iPhone thật chưa chạy** |
@@ -23,7 +23,7 @@
 ## Blocker còn lại (ngoài tầm kỹ thuật local)
 - **macOS/Xcode**: cần để compile native, dựng `opencv2.xcframework`, chạy XCTest, xuất TIPA. Máy hiện tại là Ubuntu, không có Xcode.
 - **iPhone thật**: 0/24 bài device test đã chạy (đã chuẩn bị kịch bản — xem [09](09-DEVICE-TEST-PLAN.md)).
-- **PostgreSQL production**: test local bằng `pg-mem`; cần xác minh trên PostgreSQL 14+ khi triển khai.
+- **PostgreSQL**: đã kiểm thử trên **PostgreSQL 19 THẬT** (embedded, userspace) — migration/ràng buộc/transaction/đua device-limit/pool/hiệu năng/index/backup-restore/persistence (10 test PASS). Production khuyến nghị PostgreSQL 16/17 LTS hệ thống; chưa dựng được DB hệ thống ở máy dev vì không có sudo. Xem `docs/LICENSE-SERVER-TEST-REPORT.md` §4.
 - **Quyền Apple + DNS + go-live**: thuộc chủ dự án.
 
 ## Kết luận

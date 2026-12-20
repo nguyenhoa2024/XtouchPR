@@ -74,9 +74,10 @@ cấp cho cả hai target. Chưa có bằng chứng cấp quyền.
 
 XtouchPR dùng một License Server độc lập (`xtouchpr.purysever.com`) để cấp phát
 và xác minh giấy phép, tách biệt hoàn toàn với engine tự động hóa, Lua runtime và
-Local API. Xây trong `license-server/` (Node 20 + TypeScript + Express +
-PostgreSQL), đã test local (14/14; PostgreSQL kiểm thử qua `pg-mem` in-memory,
-PostgreSQL thật chờ lúc triển khai), và **chưa public** (chờ chủ dự án duyệt +
+Local API. Xây trong `license-server/` (Node 24 + TypeScript + Express +
+PostgreSQL), đã test local (26/26 — 16 `pg-mem` nhanh + 10 trên **PostgreSQL 19
+THẬT**: migration, transaction, đua device-limit, connection pool, đồng thời,
+index, backup/restore), và **chưa public** (chờ chủ dự án duyệt +
 DNS/TLS). Tối thiểu hóa dữ liệu: chỉ gửi mã giấy phép + UUID cài đặt ẩn danh; cả
 hai lưu dạng digest SHA-256; IP băm trong log; không thu thập dữ liệu Lua, ảnh OCR
 hay nội dung cá nhân (`NSPrivacyTracking=false`). Phản hồi ký Ed25519; client iOS

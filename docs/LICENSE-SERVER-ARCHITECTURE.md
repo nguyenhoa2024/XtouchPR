@@ -20,13 +20,13 @@ Client (XtouchPR iOS)                 Internet                 Ubuntu 22.04 host
 │ LicenseView         │  HTTPS   │              │        │ nginx (443, TLS, HSTS)     │
 │ LicenseVerifier     │ ───────► │  reverse     │ ─────► │   └─ proxy → 127.0.0.1:8600│
 │ (Ed25519 verify)    │  JSON    │  proxy       │        │ systemd: xtouchpr-license  │
-└─────────────────────┘          └──────────────┘        │   Node 20 + Express (TS)   │
+└─────────────────────┘          └──────────────┘        │   Node 24 + Express (TS)   │
                                                           │   └─ License engine        │
                                                           │   PostgreSQL 14+ (local)   │
                                                           └───────────────────────────┘
 ```
 
-## 3. Tầng phần mềm (Node 20 LTS + TypeScript + Express)
+## 3. Tầng phần mềm (Node 24 LTS + TypeScript + Express)
 | Tầng | File | Trách nhiệm |
 |------|------|-------------|
 | Config | `src/config.ts` | Đọc secret từ env; fail-fast ở production |
@@ -52,7 +52,7 @@ Client (XtouchPR iOS)                 Internet                 Ubuntu 22.04 host
 - Triển khai công khai và đổi DNS **chỉ khi chủ dự án duyệt**.
 
 ## 6. Công nghệ & lý do
-- **Node 20 LTS + TS:** bản LTS trên Ubuntu 22.04; type-safety.
+- **Node 24 LTS + TS:** bản LTS trên Ubuntu 22.04; type-safety.
 - **PostgreSQL 14+:** CSDL quan hệ bền vững, giao dịch; `libpq5` đã có sẵn trên host.
 - **`pg-mem` cho test local:** chạy toàn bộ stack không cần cài DB (máy dev chưa có PostgreSQL server/sudo). Production dùng PostgreSQL thật qua `pg`, cùng một SQL.
 - **Crypto built-in của Node:** không phụ thuộc thư viện crypto bên thứ ba, không cần biên dịch native.
