@@ -280,6 +280,12 @@ static int perm_err(lua_State *L, const char *what){
     return 2;
 }
 static int ok_true(lua_State *L){ lua_pushboolean(L,1); return 1; }
+/* Host CÓ mặt nhưng trả lỗi khi THỰC THI (khác thiếu quyền). Phân biệt để không gán nhầm. */
+static int host_err(lua_State *L, const char *what){
+    lua_pushnil(L);
+    lua_pushfstring(L, "%s: host trả lỗi khi thực thi", what);
+    return 2;
+}
 /* PLATFORM-UNSUPPORTED: API gốc không khả thi trên iOS non-JB (điều khiển app khác / bật-tắt
    radio / định danh riêng tư / xoá dữ liệu hệ thống / giả GPS). Gọi được, trả (nil, lỗi rõ);
    KHÔNG crash, KHÔNG giả PASS. Tên đầy đủ nằm ở upvalue. */
@@ -311,25 +317,26 @@ static void reg_unsupported(lua_State *L, const char *ns, const char *const *nam
     }
     lua_pop(L, 1);
 }
-static int l_key_send_text(lua_State *L){ const char *s=luaL_checkstring(L,1);
+static int l_key_send_text(lua_State *L){ size_t n; const char *s=luaL_checklstring(L,1,&n);
+    if(strlen(s)!=n) return luaL_error(L,"key.send_text: chuỗi chứa NUL không hợp lệ");
     if(!moc_hid_send_text) return perm_err(L,"key.send_text");
-    if(moc_hid_send_text(s)) return perm_err(L,"key.send_text");
+    if(moc_hid_send_text(s)) return host_err(L,"key.send_text");
     return ok_true(L); }
 static int l_touch_show_pose(lua_State *L){ int on=lua_toboolean(L,1);
     if(!moc_hid_show_pose) return perm_err(L,"touch.show_pose");
-    if(moc_hid_show_pose(on)) return perm_err(L,"touch.show_pose");
+    if(moc_hid_show_pose(on)) return host_err(L,"touch.show_pose");
     return ok_true(L); }
 static int l_accel_simulate(lua_State *L){ double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2),z=luaL_checknumber(L,3);
     if(!moc_accel_simulate) return perm_err(L,"accelerometer.simulate");
-    if(moc_accel_simulate(x,y,z)) return perm_err(L,"accelerometer.simulate");
+    if(moc_accel_simulate(x,y,z)) return host_err(L,"accelerometer.simulate");
     return ok_true(L); }
 static int l_accel_shake(lua_State *L){
     if(!moc_accel_shake) return perm_err(L,"accelerometer.shake");
-    if(moc_accel_shake()) return perm_err(L,"accelerometer.shake");
+    if(moc_accel_shake()) return host_err(L,"accelerometer.shake");
     return ok_true(L); }
 static int l_accel_rot(lua_State *L, int o){
     if(!moc_accel_rotate) return perm_err(L,"accelerometer.rotate_home");
-    if(moc_accel_rotate(o)) return perm_err(L,"accelerometer.rotate_home");
+    if(moc_accel_rotate(o)) return host_err(L,"accelerometer.rotate_home");
     return ok_true(L); }
 static int l_accel_rot_top(lua_State *L){ return l_accel_rot(L,1); }
 static int l_accel_rot_bottom(lua_State *L){ return l_accel_rot(L,2); }
@@ -339,10 +346,10 @@ static int l_screen_sess(lua_State *L, int op, int arg){
     if(!moc_screen_session) return perm_err(L,"screen (phiên chụp)");
     int r = moc_screen_session(op, arg);
     if(op==4){                                   /* is_keeped -> bool */
-        if(r<0) return perm_err(L,"screen.is_keeped");
+        if(r<0) return host_err(L,"screen.is_keeped");
         lua_pushboolean(L, r); return 1;
     }
-    if(r) return perm_err(L,"screen (phiên chụp)");
+    if(r) return host_err(L,"screen (phiên chụp)");
     return ok_true(L); }
 static int l_screen_init(lua_State *L){ return l_screen_sess(L,1,0); }
 static int l_screen_keep(lua_State *L){ return l_screen_sess(L,2,0); }
@@ -3669,13 +3676,21 @@ static const char *PRELUDE =
  "end\n"
  /* ---- path.*: quản lý đường dẫn runtime thống nhất (thuần Lua, dựng trên app.*) ---- */
  "path = {}\n"
- "function path.join(a, ...)\n"
- "  local r = tostring(a or '')\n"
- "  for _,s in ipairs({...}) do\n"
- "    s = tostring(s):gsub('^/+','')\n"
- "    if r == '' then r = s\n"
- "    elseif r:sub(-1) == '/' then r = r .. s\n"
- "    else r = r .. '/' .. s end\n"
+ "function path.join(...)\n"
+ "  local n = select('#', ...)\n"
+ "  local r = ''\n"
+ "  for i = 1, n do\n"
+ "    local s = select(i, ...)\n"
+ "    if s ~= nil then\n"                                  /* bỏ qua nil, không dừng giữa chừng */
+ "      s = tostring(s)\n"
+ "      if r == '' then r = s\n"                           /* thành phần đầu: GIỮ nguyên (bảo toàn '/') */
+ "      else\n"
+ "        s = s:gsub('^/+', '')\n"
+ "        if s ~= '' then\n"
+ "          if r:sub(-1) == '/' then r = r .. s else r = r .. '/' .. s end\n"
+ "        end\n"
+ "      end\n"
+ "    end\n"
  "  end\n"
  "  return r\n"
  "end\n"

@@ -99,6 +99,8 @@ int main(void){
         "assert(type(path)=='table' and type(path.join)=='function' and type(path.remap_legacy)=='function')\n"
         "assert(path.join('/a','b','c')=='/a/b/c', 'join='..tostring(path.join('/a','b','c')))\n"
         "assert(path.join('/a/','/b')=='/a/b', 'join2='..tostring(path.join('/a/','/b')))\n"
+        "assert(path.join('/a', nil, 'b')=='/a/b', 'join nil='..tostring(path.join('/a', nil, 'b')))\n"  /* nil bị bỏ, không dừng */
+        "assert(path.join('', '/foo')=='/foo', 'join abs='..tostring(path.join('', '/foo')))\n"  /* giữ absolute */
         "assert(path.data()=='/stub/Documents' and path.bundle()=='/stub/XtouchPR.app')\n"
         "assert(path.scripts()=='/stub/Documents/scripts', 'scripts='..tostring(path.scripts()))\n"
         "assert(path.lua()=='/stub/Documents/lua' and path.logs()=='/stub/Documents/logs')\n"
