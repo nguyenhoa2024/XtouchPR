@@ -114,3 +114,32 @@ static int host_detail(lua_State *L){
     lua_settop(L,1);
     return l_json_decode(L);
 }
+
+/* vocr.* — tên namespace OCR của bản gốc XXTouch, nhưng chạy OCR trên MỘT OBJECT ẢNH
+   bất kỳ (không chỉ khung màn hình). Dùng chung host Vision (moc_host_ocr / _detail).
+   Đây là CHỨC NĂNG THẬT (OCR ảnh do script tạo/giải mã), không phải stub/alias rỗng.
+   vocr.ocr_screen (toàn màn hình) = alias screen.ocr, gắn trong PRELUDE. */
+static int host_vocr_image(lua_State *L){
+    Img *im = check_img(L,1);
+    if(!im->rgba || im->w<=0 || im->h<=0) return luaL_error(L,"vocr.ocr_image: ảnh rỗng");
+    char out[16384]; out[0]=0;
+    if(moc_host_ocr(im->rgba, im->w, im->h, out, sizeof out))
+        return luaL_error(L,"vocr.ocr_image: nhận dạng thất bại");
+    lua_pushstring(L,out);
+    return 1;
+}
+static int host_vocr_obj(lua_State *L){
+    Img *im = check_img(L,1);
+    lua_Integer o=luaL_optinteger(L,2,1);
+    luaL_argcheck(L,o>=1 && o<=8,2,"expected EXIF orientation 1..8");
+    if(!im->rgba || im->w<=0 || im->h<=0) return luaL_error(L,"vocr.ocr_obj: ảnh rỗng");
+    size_t cap=1024*1024;
+    char *buf=lua_newuserdatauv(L,cap,0);
+    if(moc_host_ocr_detail(im->rgba,im->w,im->h,(int)o,buf,cap))
+        return luaL_error(L,"vocr.ocr_obj: Vision failed or result exceeds 1 MiB");
+    lua_pushstring(L,buf);
+    /* đẩy chuỗi JSON lên đáy stack rồi decode -> bảng (giống screen.ocr_detail) */
+    lua_replace(L,1);
+    lua_settop(L,1);
+    return l_json_decode(L);
+}

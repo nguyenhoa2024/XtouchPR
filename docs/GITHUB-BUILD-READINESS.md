@@ -159,3 +159,9 @@ Codex xác nhận độc lập:
 - Nits bổ sung của Codex (cân nhắc, không chặn): pin version XcodeGen/ldid/Xcode (WF-09 reproducibility); thêm bước SPM resolve tường minh (WF-10); ký embedded framework khi bật full-CV (WF-07).
 
 Codex ước lượng: **source app 100%**, **resource 100%**, **dependency default-build 100%**, **full-CV dependency chuẩn bị 100%** (chỉ chưa wiring workflow). Hai phía (Claude + Codex) **thống nhất**: source & dependency SẴN SÀNG; blocker thật = workflow trên GitHub (token thiếu `workflow` scope); Xcode build **chưa kiểm**.
+
+## Cập nhật 2026-12-20 — sau ORIGINAL FULL FUNCTIONAL PARITY AUDIT
+Đợt FIX parity thêm mã vào `iOS/HostExtras.h` (host_vocr_image/obj) + `iOS/AutoBridge.c` (namespace `vocr`, prelude set_lines/insert_lines/memory_info/oper_merge/device-alias). Ảnh hưởng build:
+- Engine vẫn biên dịch **strict `-Wall -Wextra -Werror` exit 0** (regression check #4). Không thêm dependency mới, không file Ubuntu-only, không path tuyệt đối.
+- `vocr.*` dùng `moc_host_ocr`/`moc_host_ocr_detail` — đã có extern trong engine + host Swift (`Automation.swift`) trên iOS; hoststub cung cấp khi test Linux. Không cần framework/model mới.
+- **Build-readiness KHÔNG đổi**: source/dependency vẫn SẴN SÀNG; blocker thật vẫn là workflow token scope; Xcode/full-CV **UNTESTED**. Không có file mới cần fetch khi build.

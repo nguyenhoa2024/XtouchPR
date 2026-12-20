@@ -145,6 +145,22 @@ int main(int argc, char **argv){
         "assert(file.get_line(d..'/lo.txt',5)=='APPEND')\n"
         "assert(file.remove_line(d..'/lo.txt',1))\n"
         "assert(file.get_line(d..'/lo.txt',1)=='one')\n"
+        /* set_lines/insert_lines (dạng bó, parity XXTouch) */
+        "assert(file.write(d..'/lb.txt','a\\nb\\nc\\nd'))\n"
+        "assert(file.set_lines(d..'/lb.txt',2,{'B','C'}))\n"
+        "assert(file.get_line(d..'/lb.txt',2)=='B' and file.get_line(d..'/lb.txt',3)=='C' and file.get_line(d..'/lb.txt',4)=='d')\n"
+        "assert(file.insert_lines(d..'/lb.txt',2,{'x','y'}))\n"
+        "assert(file.line_count(d..'/lb.txt')==6 and file.get_line(d..'/lb.txt',2)=='x' and file.get_line(d..'/lb.txt',3)=='y' and file.get_line(d..'/lb.txt',4)=='B')\n"
+        "assert(file.insert_lines(d..'/lb.txt',{'z1','z2'}))\n"       /* dạng (path,lines) -> chèn cuối */
+        "assert(file.line_count(d..'/lb.txt')==8 and file.get_line(d..'/lb.txt',8)=='z2')\n"
+        "local slv,sle=file.set_lines(d..'/lb.txt',2,'nottable')\n"  /* lines không phải bảng -> nil,err */
+        "assert(slv==nil and type(sle)=='string')\n"
+        /* NGUYÊN TỬ: set_lines vượt phạm vi -> nil,err VÀ tệp KHÔNG đổi (không ghi dở) */
+        "do local before=file.read(d..'/lb.txt')\n"
+        "  local ov,oe=file.set_lines(d..'/lb.txt',7,{'X','Y','Z'})\n"  /* 7..9 > 8 dòng -> ngoài phạm vi */
+        "  assert(ov==nil and type(oe)=='string')\n"
+        "  assert(file.read(d..'/lb.txt')==before) end\n"              /* giữ nguyên */
+        "do local tv,te=file.set_lines(d..'/lb.txt',{},{'X'}) assert(tv==nil and type(te)=='string') end\n"  /* n là bảng -> nil,err, không crash */
         "local sv,se=file.set_line(d..'/lo.txt',99,'x')\n"           /* ngoài phạm vi -> nil,err */
         "assert(sv==nil and type(se)=='string')\n"
         "local rv,re=file.remove_line(d..'/khong-co',1)\n"          /* tệp thiếu -> nil,err */

@@ -147,3 +147,13 @@ I&U means implemented substitute awaiting device validation. EV? means insuffici
 |bundles/SIAlertView.bundle/button-destructive-d@2x.png|button-destructive-d@2x.png|png|1237|button-destructive pressed 2x|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
 |bundles/SIAlertView.bundle/button-destructive.png|button-destructive.png|png|1033|button-destructive|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
 |bundles/SIAlertView.bundle/button-destructive@2x.png|button-destructive@2x.png|png|1187|button-destructive 2x|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
+
+## Cập nhật 2026-12-20 — tài nguyên bản gốc KHÔNG tái tạo (quyết định phạm vi)
+Đối chiếu bundle gốc (ORIGINAL-FUNCTIONAL-INVENTORY.md §1): các tài nguyên sau bản gốc có, XtouchPR **cố ý
+không bundle** vì thay bằng kiến trúc native hoặc ngoài phạm vi:
+- `1ferver/models/ppocr_ch/*` + `1ferver/tessdata/eng.traineddata` — model OCR (PaddleOCR/Tesseract). XtouchPR dùng **Vision** (không cần model bundle). → không gap tính năng OCR cơ bản; thiếu nhận dạng ML/captcha (SCOPE).
+- `1ferver/web/{codemirror,mui,mdui,webrtc}` — UI web server điều khiển. XtouchPR không có web-control server (SCOPE).
+- `*.tmTheme`/`*.tmLanguage`/`Highlightr/` — theme/syntax soạn thảo. XtouchPR dùng trình soạn SwiftUI riêng.
+- `MWPhotoBrowser/SIAlertView/Settings.Pro/TOWebViewController` bundles — thay bằng SwiftUI native.
+- `onnxruntime`-driven models — không có suy luận ML.
+Kết luận: khác biệt tài nguyên = **khác kiến trúc (native thay bundle)** + **SCOPE (web-control/ML)**, không phải lỗi thiếu.

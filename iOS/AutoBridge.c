@@ -2767,6 +2767,31 @@ static const char *PRELUDE =
  "  local wasLast=(n==#l) local rsep=sp[n] table.remove(l,n) table.remove(sp,n)\n"
  "  if wasLast and #l>0 and rsep=='' then sp[#l]='' end\n"    /* chỉ khi dòng cuối cũ CHƯA kết newline -> dòng cuối mới cũng không kết; còn lại GIỮ sep gốc của dòng sống sót */
  "  return file.write(path,_moc_join(l,sp)) end\n"
+ /* file.set_lines/insert_lines — tên gốc XXTouch (dạng bó). NGUYÊN TỬ: kiểm tra toàn bộ
+    kiểu+phạm vi TRƯỚC khi sửa, thao tác trên bảng dòng trong bộ nhớ, ghi MỘT lần
+    (tránh ghi dở nếu một dòng ngoài phạm vi). Giữ nguyên ngữ nghĩa sep của set_line/insert_line. */
+ "function file.set_lines(path,n,lines) if type(lines)~='table' then return nil,'lines phải là bảng' end\n"
+ "  local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end\n"
+ "  local cnt=#lines if cnt==0 then return true end\n"
+ "  if not _moc_isidx(n,#l) or not _moc_isidx(n+cnt-1,#l) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  for i=1,cnt do l[n+i-1]=tostring(lines[i]) end\n"                     /* chỉ đổi text, sep giữ nguyên (như set_line) */
+ "  return file.write(path,_moc_join(l,sp)) end\n"
+ "function file.insert_lines(path,n,lines) if lines==nil then lines=n n=nil end\n"
+ "  if type(lines)~='table' then return nil,'lines phải là bảng' end\n"
+ "  local l,sp=_moc_meta(path) local created=false\n"
+ "  if not l then if file.exists(path) then return nil,'không đọc được tệp' end l,sp={},{} created=true end\n"
+ "  if n==nil then n=#l+1 end\n"
+ "  if not _moc_isidx(n,#l+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  local cnt=#lines if cnt==0 then return true end\n"
+ "  local dnl=_moc_dnl(sp)\n"
+ "  if n==#l+1 then\n"                                                    /* chèn cuối (giống insert_line) */
+ "    for i=1,cnt do\n"
+ "      if #l==0 then l[1]=tostring(lines[i]) sp[1]=(created and dnl or '')\n"
+ "      elseif sp[#l]=='' then sp[#l]=dnl l[#l+1]=tostring(lines[i]) sp[#l]=''\n"
+ "      else l[#l+1]=tostring(lines[i]) sp[#l]=dnl end\n"
+ "    end\n"
+ "  else for i=1,cnt do table.insert(l,n+i-1,tostring(lines[i])) table.insert(sp,n+i-1,dnl) end end\n"
+ "  return file.write(path,_moc_join(l,sp)) end\n"
  /* file.find(pattern) dùng bản C (glob POSIX, 1 tham số) khớp bản gốc XXTouch — đăng ký ở luaL_Reg.
     file.find_in_dir(dir,pat): tiện ích đệ quy theo chuỗi con (giữ lại để tương thích nội bộ). */
  "function file.find_in_dir(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
@@ -3245,6 +3270,19 @@ static const char *PRELUDE =
  "if not sys.zeversion then sys.zeversion = sys.xtversion end\n"
  /* screen.ocr_text — tên gốc tham chiếu (= screen.ocr, OCR vùng/toàn màn hình; cần quyền chụp màn hình) */
  "if screen and screen.ocr and not screen.ocr_text then screen.ocr_text = screen.ocr end\n"
+ /* vocr.ocr_screen — tên gốc: OCR toàn màn hình = screen.ocr (cần quyền chụp). vocr.ocr_image/ocr_obj là native. */
+ "if vocr and screen and screen.ocr and not vocr.ocr_screen then vocr.ocr_screen = screen.ocr end\n"
+ /* image.oper_merge — tên gốc: ghép alpha-blend top lên base (= image.merge). */
+ "if image and image.merge and not image.oper_merge then image.oper_merge = image.merge end\n"
+ /* sys.memory_info — tên gốc: bảng bộ nhớ, dựng từ available/total (used = total-available). */
+ "function sys.memory_info() local a=sys.available_memory() local t=sys.total_memory() local u if a and t then u=t-a end return {available=a, total=t, used=u} end\n"
+ /* device: alias tên gốc XXTouch cho các hàm đã có (cùng năng lực, khác tên). */
+ "if device then\n"
+ "  device.vibrator = device.vibrator or device.vibrate\n"               /* vibrator = vibrate */
+ "  device.front_orien = device.front_orien or device.orientation\n"     /* front_orien = orientation */
+ "  if device.flash and not device.flash_on then function device.flash_on() return device.flash(true) end end\n"
+ "  if device.flash and not device.flash_off then function device.flash_off() return device.flash(false) end end\n"
+ "end\n"
  /* lfs (LuaFileSystem) tối giản — ánh xạ file.* + sys.stat theo API CÔNG KHAI của lfs (không đoán) */
  "lfs = lfs or {}\n"
  "function lfs.mkdir(p) if file.mkdir(p) then return true end return nil,'mkdir failed' end\n"
@@ -3588,6 +3626,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"warp_perspective",l_cv_warp_perspective},{"erode",l_cv_erode},{"dilate",l_cv_dilate},
         {"hough_circles",l_cv_hough_circles},{NULL,NULL}};
     static const luaL_Reg zipfns[]={{"open",l_zip_open},{NULL,NULL}};   /* zip.open; hằng số CREATE/… set dưới */
+    /* vocr.* — OCR trên object ảnh bất kỳ (host Vision). ocr_screen = alias screen.ocr (PRELUDE). */
+    static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
@@ -3608,6 +3648,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
+    reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
     reg(L,"zip",zipfns);
     lua_getglobal(L,"zip");
