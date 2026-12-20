@@ -2,6 +2,15 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — 2026-12-20
+
+### Sửa build TIPA (GitHub Actions `build-tipa.yml`, Xcode 16.4 / Swift 6.1.2)
+- `project.yml`: target `XtouchPRTests` dùng product type `bundle.unit-test` (XcodeGen không có `bundle.unit-testing` → "Parsing project spec failed", run 50638653964).
+- `iOS/HostFeatures.swift`: `CNPhoneNumber(stringValue:)` (không có `init(string:)`).
+- `iOS/DocumentView.swift`: `ToolbarContentBuilder` chỉ hỗ trợ `if` từ iOS 16 → chuyển điều kiện `dirty` vào trong `ToolbarItem`; hành vi giữ nguyên (nút "Quay lại" chỉ hiện khi có thay đổi chưa lưu).
+- Widget `MocWidget`: `CFBundleShortVersionString = $(MARKETING_VERSION)` (0.3) thay vì mặc định 1.0 của XcodeGen — iOS yêu cầu extension trùng version app. Bước Package của workflow so sánh version từng `.appex` với app, lệch thì fail.
+- Kết quả: run 50639983444 PASS; `XtouchPR.tipa` 1 462 130 byte, cấu trúc Payload/XtouchPR.app (Info.plist, binary arm64 nhúng đủ Entitlements.plist, PkgInfo, Assets.car, PlugIns/MocWidget.appex ký ad-hoc, vi/en/zh-Hans.lproj, PrivacyInfo). Chưa test trên iPhone thật. Không đổi Entitlements.plist, Bundle ID, tên app.
+
 ## [chưa phát hành] — 2026-12-19
 
 ### Đổi tên / phát hành
