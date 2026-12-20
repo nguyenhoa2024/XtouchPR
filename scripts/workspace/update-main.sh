@@ -7,7 +7,7 @@
 #   --confirm      required; stands for an explicit "UPDATE MAIN" instruction.
 #   --skip-tests   skip the regression gate (NOT recommended).
 #
-# What it does NOT do: push to GitHub, build a TIPA, touch Entitlements.plist,
+# What it does NOT do: push to GitHub, build a TIPA,
 # restart production, or copy any TEST database over production data.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -56,17 +56,23 @@ else
 fi
 
 # 4. Backup current MAIN (rollback point) if MAIN already has content.
-if [ -d "$MAIN_DIR/.git" ]; then
+if [ -d "$MAIN_DIR/.git" ] && [ ! -L "$MAIN_DIR" ] && [ ! -L "$MAIN_DIR/.git" ]; then
   echo "--- backing up current MAIN ---"
   "$HERE/backup-main.sh"
 else
-  c_ylw "MAIN has no existing git repo; this is the initial population."
+  c_red "MAIN missing or not a standalone repository. Refusing sync without a backup."
+  exit 1
 fi
+
+cmp -s "$TEST_DIR/Entitlements.plist" "$MAIN_DIR/Entitlements.plist" || {
+  c_red "Entitlements.plist missing or different. Refusing sync."
+  exit 1
+}
 
 # 5. Sync (excludes keep DB/secrets/runtime/.ai/.codex-watch out). --delete so
 #    MAIN mirrors TEST's promoted state; excluded paths in MAIN are preserved.
 echo "--- syncing TEST -> MAIN ---"
-rsync -a --delete "${SYNC_EXCLUDES[@]}" "$TEST_DIR/" "$MAIN_DIR/"
+rsync -a --delete --exclude=/Entitlements.plist "${SYNC_EXCLUDES[@]}" "$TEST_DIR/" "$MAIN_DIR/"
 
 # 6. Verify.
 echo "--- verifying MAIN ---"

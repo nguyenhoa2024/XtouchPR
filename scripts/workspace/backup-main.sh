@@ -9,6 +9,7 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 [ -d "$MAIN_DIR/.git" ] || { c_red "MAIN missing or not a git repo at $MAIN_DIR"; exit 2; }
 
+umask 077
 mkdir -p "$BACKUP_ROOT"
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 HEAD_SHORT="$(git -C "$MAIN_DIR" rev-parse --short HEAD)"

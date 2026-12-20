@@ -18,7 +18,11 @@ SYNC_EXCLUDES=(
   --exclude='/output/'
   --exclude='*.tipa'
   --exclude='*.sqlite'
-  --exclude='/license-server/.env'
+  --exclude='*.sqlite-*'
+  --exclude='.env'
+  --exclude='*.pem'
+  --exclude='*.key'
+  --exclude='/.git/worktrees/'
   --exclude='/license-server/backups/'
   --exclude='/license-server/dist/'
 )
