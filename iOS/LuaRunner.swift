@@ -14,7 +14,7 @@ enum LuaRunner {
         let status = buffer.withUnsafeMutableBufferPointer { ptr in
             moc_run(code, input, ptr.baseAddress, ptr.count)
         }
-        guard let output = buffer.withUnsafeBufferPointer({ String(validatingUTF8: $0.baseAddress!) }) else {
+        guard let output = buffer.withUnsafeBufferPointer({ $0.baseAddress.flatMap { String(validatingUTF8: $0) } }) else {
             return LuaResult(output: tr("Kết quả không phải UTF-8", bundle: bundle), failed: true)
         }
         guard status != 0 else { return LuaResult(output: output, failed: false) }

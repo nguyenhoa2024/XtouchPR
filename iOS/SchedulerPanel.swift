@@ -1,0 +1,237 @@
+import SwiftUI
+
+// Giao diện lập lịch: danh sách tác vụ (bật/tắt, giờ kế tiếp, kết quả gần nhất), thêm/sửa/xóa, lịch sử.
+@MainActor
+struct SchedulerPanel: View {
+    @ObservedObject private var scheduler = Scheduler.shared
+    @State private var editing: ScheduledTask? = nil
+    @State private var showAdd = false
+
+    var body: some View {
+        List {
+            Section {
+                Text(tr("Tác vụ chạy khi app đang mở. Khi app bị treo/khóa máy, tác vụ tới hạn sẽ chạy bù lúc mở lại."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+
+            if let error = scheduler.storageError {
+                Text(error).foregroundStyle(.red)
+            }
+            backgroundSection
+
+            Section(tr("Tác vụ đã lên lịch")) {
+                if scheduler.isLoading { ProgressView() }
+                else if scheduler.tasks.isEmpty {
+                    Text(tr("Chưa có tác vụ. Nhấn + để thêm.")).foregroundStyle(.secondary)
+                } else {
+                    ForEach(scheduler.tasks) { task in
+                        taskRow(task)
+                    }
+                    .onDelete { offsets in scheduler.tasks.remove(atOffsets: offsets); scheduler.publishStatus() }
+                }
+            }
+
+            historySection
+        }
+        .navigationTitle(tr("Lập lịch"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { showAdd = true } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(tr("Tác vụ mới"))
+                    .disabled(scheduler.isLoading || scheduler.tasksUnreadable)
+            }
+        }
+        .sheet(isPresented: $showAdd) {
+            TaskEditor(task: ScheduledTask()) { saved in
+                // Neo mốc cơ sở chu kỳ vào LÚC LƯU, không phải lúc mở sheet: soạn script lâu hơn 1 chu kỳ
+                // cũng không làm task vừa tạo đã quá hạn. Task sửa sẵn có giữ nguyên createdAt (đường merge).
+                var t = saved
+                t.createdAt = Date()
+                scheduler.tasks.append(t); scheduler.publishStatus()
+            }
+        }
+        .sheet(item: $editing) { task in
+            TaskEditor(task: task) { saved in
+                // Chỉ gộp các trường người dùng sửa; GIỮ metadata chạy đang sống (lastRunAt/lastOK/lastMessage)
+                // phòng khi tác vụ vừa chạy trong lúc editor đang mở (tránh mất kết quả / chạy trùng).
+                if let i = scheduler.tasks.firstIndex(where: { $0.id == saved.id }) {
+                    var live = scheduler.tasks[i]
+                    live.name = saved.name
+                    live.script = saved.script
+                    live.trigger = saved.trigger
+                    live.enabled = saved.enabled
+                    scheduler.tasks[i] = live
+                }
+                scheduler.publishStatus()
+            }
+        }
+    }
+
+    private func taskRow(_ task: ScheduledTask) -> some View {
+        HStack {
+            Button { editing = task } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(task.name.isEmpty ? tr("(không tên)") : task.name)
+                        .font(.headline).foregroundStyle(.primary)
+                    Text(task.trigger.summary).font(.caption).foregroundStyle(.secondary)
+                    if task.enabled {
+                        if task.isOverdue {
+                            Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
+                                .font(.caption2).foregroundStyle(.orange)
+                        } else {
+                            Text(tr("Kế tiếp: ") + task.deadline.formatted())
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                    }
+                    if let ok = task.lastOK {
+                        Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,
+                              systemImage: ok ? "checkmark.circle" : "xmark.octagon")
+                            .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            Toggle("", isOn: Binding(
+                get: { scheduler.tasks.first { $0.id == task.id }?.enabled ?? false },
+                set: { v in
+                    if let i = scheduler.tasks.firstIndex(where: { $0.id == task.id }) {
+                        scheduler.tasks[i].enabled = v; scheduler.publishStatus()
+                    }
+                })).labelsHidden().accessibilityLabel(Text(task.name))
+        }
+    }
+
+    private var backgroundSection: some View {
+        Section(tr("Chạy nền")) {
+            Toggle(tr("Cho phép chạy lịch khi app ở nền"), isOn: Binding(
+                get: { scheduler.backgroundEnabled },
+                set: { v in
+                    scheduler.backgroundEnabled = v
+                    #if os(iOS)
+                    if v { BackgroundScheduler.shared.scheduleIfNeeded() } else { BackgroundScheduler.shared.cancelAll() }
+                    #endif
+                }))
+            #if os(iOS)
+            let reason = BackgroundScheduler.shared.unavailableReason
+            if reason.isEmpty {
+                Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else {
+                Label(reason, systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            #endif
+            Text(tr("iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây."))
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+    }
+
+    private var historySection: some View {
+        Section(tr("Lịch sử chạy")) {
+            if scheduler.history.isEmpty {
+                Text(tr("Chưa có")).foregroundStyle(.secondary)
+            } else {
+                ForEach(scheduler.history) { rec in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Image(systemName: rec.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
+                                .accessibilityLabel(rec.ok ? tr("Xong") : tr("Lỗi"))
+                                .foregroundStyle(rec.ok ? .green : .red)
+                            Text(rec.taskName.isEmpty ? tr("(không tên)") : rec.taskName).font(.subheadline)
+                            Spacer()
+                            Text(rec.at.formatted(date: .abbreviated, time: .shortened))
+                                .font(.caption2).foregroundStyle(.secondary)
+                        }
+                        if !rec.message.isEmpty {
+                            Text(rec.message).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                    }
+                }
+                Button(tr("Xóa lịch sử"), role: .destructive) { scheduler.clearHistory() }
+            }
+        }
+    }
+}
+
+// Form thêm/sửa một tác vụ.
+struct TaskEditor: View {
+    @Environment(\.dismiss) private var dismiss
+    @State var task: ScheduledTask
+    let onSave: (ScheduledTask) -> Void
+
+    // Nhập chu kỳ theo phút cho dễ dùng; tối thiểu 1 phút.
+    @State private var intervalMinutes: Int
+    @State private var hour: Int
+    @State private var minute: Int
+    @State private var kind: TaskTrigger.Kind
+
+    init(task: ScheduledTask, onSave: @escaping (ScheduledTask) -> Void) {
+        _task = State(initialValue: task)
+        self.onSave = onSave
+        _intervalMinutes = State(initialValue: min(1440, max(1, task.trigger.intervalSeconds / 60)))
+        _hour = State(initialValue: min(23, max(0, task.trigger.hour)))
+        _minute = State(initialValue: min(59, max(0, task.trigger.minute)))
+        _kind = State(initialValue: task.trigger.kind)
+    }
+
+    var body: some View {
+        NavStack {
+            Form {
+                Section(tr("Tên tác vụ")) {
+                    TextField(tr("Tên"), text: $task.name).mocAutocorrectionDisabled()
+                }
+                Section(tr("Lịch chạy")) {
+                    Picker(tr("Kiểu"), selection: $kind) {
+                        Text(tr("Theo chu kỳ")).tag(TaskTrigger.Kind.interval)
+                        Text(tr("Hằng ngày")).tag(TaskTrigger.Kind.daily)
+                    }.pickerStyle(.segmented)
+                    if kind == .interval {
+                        Stepper(String(format: tr("Mỗi %d phút"), intervalMinutes),
+                                value: $intervalMinutes, in: 1...1440)
+                    } else {
+                        HStack {
+                            Picker(tr("Giờ"), selection: $hour) {
+                                ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                            }
+                            Picker(tr("Phút"), selection: $minute) {
+                                ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
+                            }
+                        }
+                    }
+                }
+                Section(tr("Script Lua")) {
+                    TextEditor(text: $task.script)
+                        .accessibilityLabel(tr("Script Lua"))
+                        .textInputAutocapitalization(.never)
+                        .frame(minHeight: 160)
+                        .font(.system(.body, design: .monospaced))
+                        .mocAutocorrectionDisabled()
+                }
+            }
+            .navigationTitle(task.name.isEmpty ? tr("Tác vụ mới") : task.name)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("Hủy")) { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("Lưu")) { save() }
+                        .disabled(task.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+            }
+        }
+    }
+
+    private func save() {
+        var t = task
+        t.trigger.kind = kind
+        if intervalMinutes != min(1440, max(1, task.trigger.intervalSeconds / 60)) {
+            t.trigger.intervalSeconds = intervalMinutes * 60
+        }
+        t.trigger.hour = hour
+        t.trigger.minute = minute
+        if t.name.trimmingCharacters(in: .whitespaces).isEmpty { t.name = tr("Tác vụ") }
+        onSave(t)
+        dismiss()
+    }
+}

@@ -1,0 +1,80 @@
+/* Coverage: thread/coroutine · timer · clipboard · pasteboard · dialog(helpers) · plist · device —
+   các namespace chưa có test riêng. Dùng host stub ở hoststub.c (clipboard/pb/dialog/device cố định).
+   Mục đích: chứng minh API GỌI ĐƯỢC + marshaling đúng + regression. KHÔNG phải test thiết bị. */
+#define _DEFAULT_SOURCE 1
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "Bridge.h"
+
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){ printf("%s\n", m); }
+void moc_host_toast(const char*m){(void)m;}
+int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int  moc_host_should_stop(void){return 0;}
+int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int  moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
+int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
+
+int main(void){
+    char out[1024];
+    const char *script =
+        "do local ok,e=pcall(screen.image); assert(not ok and e:find('screen.image',1,true)) end\n"
+        /* ---- thread (coroutine hợp tác) ---- */
+        "local co = thread.create(function(a) local b = thread.yield(a+1) return b*2 end)\n"
+        "local ok1,v1 = thread.resume(co, 10); assert(ok1 and v1==11, 'yield='..tostring(v1))\n"
+        "assert(thread.status(co)=='suspended', 'status='..thread.status(co))\n"
+        "local ok2,v2 = thread.resume(co, 5); assert(ok2 and v2==10, 'return='..tostring(v2))\n"
+        "assert(thread.status(co)=='dead')\n"
+        "local c2,s = thread.start(function() return 1 end); assert(s==true)\n"
+        /* ---- timer ---- */
+        "local t0 = timer.tick(); assert(type(t0)=='number')\n"
+        "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"
+        /* ---- clipboard (host stub trong tiến trình) ---- */
+        "clipboard.clear(); assert(clipboard.has_text()==false)\n"
+        "assert(clipboard.set('xin chào'))\n"
+        "assert(clipboard.has_text()==true)\n"
+        "assert(clipboard.get()=='xin chào', 'clip='..tostring(clipboard.get()))\n"
+        "assert(clipboard.set_url('https://xtouchpr.local')); assert(clipboard.has_url()==true)\n"
+        "assert(clipboard.get_url()=='https://xtouchpr.local')\n"
+        /* ---- pasteboard theo UTI ---- */
+        "assert(pasteboard.write('dữ liệu UTI','public.text'))\n"  /* (data, uti) — khớp bản gốc */
+        "assert(pasteboard.read('public.text')=='dữ liệu UTI', 'pb='..tostring(pasteboard.read('public.text')))\n"
+        "assert(pasteboard.read('public.khac')==nil, 'UTI khác phải nil')\n"
+        /* ---- dialog (stub: alert→nút 1, input→mặc định) ---- */
+        "local btn = dialog.alert('t','m','A\\nB'); assert(btn==1, 'btn='..tostring(btn))\n"
+        "assert(dialog.input('t','m','mặc định')=='mặc định')\n"
+        /* ---- plist encode/decode round-trip ---- */
+        "local p = plist.decode(plist.encode({name='XtouchPR', n=3, arr={1,2,3}, on=true}))\n"
+        "assert(p.name=='XtouchPR' and p.n==3 and p.arr[2]==2 and p.on==true, 'plist round-trip sai')\n"
+        /* ---- binary plist (bplist00) decode — fixture sinh bằng Python plistlib FMT_BINARY ---- */
+        "local bhex = '62706c6973743030da0102030405060708090a0b0c0d0e12131617181955617363696954626c6f6255636f756e74546c697374546e616d65566e6573746564526e6f526f6b55726174696f547768656e5568656c6c6f430001ff102aa30f101110011002100363004d1ed90063d11415516b51760809233ff8000000000000330000000000000000081d23282e33383f42454b50565a5c606264666d70727475767f0000000000000101000000000000001a00000000000000000000000000000088'\n"
+        "local bp = plist.decode(utils.hex_decode(bhex))\n"
+        "assert(type(bp)=='table','bplist decode ra bảng')\n"
+        "assert(bp.name=='Mộc','bplist chuỗi UTF-16 (Mộc): '..tostring(bp.name))\n"
+        "assert(bp.ascii=='hello','bplist chuỗi ASCII')\n"
+        "assert(bp.count==42 and math.type(bp.count)=='integer','bplist int')\n"
+        "assert(math.abs(bp.ratio-1.5)<1e-9,'bplist real')\n"
+        "assert(bp.ok==true and bp.no==false,'bplist bool')\n"
+        "assert(#bp.list==3 and bp.list[1]==1 and bp.list[3]==3,'bplist array')\n"
+        "assert(bp.nested.k=='v','bplist dict lồng')\n"
+        "assert(bp.blob==string.char(0,1,255),'bplist data byte thô')\n"
+        "assert(bp.when=='2001-01-01T00:00:00Z','bplist date ISO UTC: '..tostring(bp.when))\n"
+        "assert(select(1,plist.decode('bplist00'..string.rep('\\0',40)))==nil,'bplist trailer rỗng → nil gọn, không crash')\n"
+        "assert(select(1,plist.decode('bplist00short'))==nil,'bplist quá ngắn → nil gọn, không crash')\n"
+        "local okbp,ebp = plist.decode('bplist00'..string.rep('\\1',40)); assert(okbp==nil and type(ebp)=='string','bplist trailer rác → nil+thông điệp')\n"
+        /* bplist UTF-16 cặp surrogate (ký tự ngoài BMP, emoji U+1F600) → UTF-8 4 byte đúng */
+        "local emo = plist.decode(utils.hex_decode('62706c6973743030d101025165640041d83dde000042080b0d0000000000000101000000000000000300000000000000000000000000000016')).e\n"
+        "assert(emo == 'A'..utf8.char(0x1F600)..'B','bplist surrogate pair (emoji): '..tostring(emo))\n"
+        /* ---- device (stub cố định) ---- */
+        "assert(type(device.name())=='string' and #device.name()>0)\n"
+        "assert(type(device.model())=='string')\n"
+        "sys.log('APICOVER OK')\n";
+    int rc = moc_auto_run(script, out, sizeof out);
+    if(rc) fprintf(stderr,"apicover LỖI: %s\n", out);
+    return rc ? 1 : 0;
+}

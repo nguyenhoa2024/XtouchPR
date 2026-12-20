@@ -25,7 +25,7 @@ struct RemoteControl: View {
         .onAppear {
             hostField = savedHost
             client.host = savedHost
-            client.port = savedPort
+            client.port = (1...65535).contains(savedPort) ? savedPort : 46952
         }
     }
 
@@ -138,7 +138,10 @@ struct RemoteControl: View {
     }
 
     private func connect() {
-        guard let n = XXTouchClient.normalize(host: hostField) else { return }
+        guard let n = XXTouchClient.normalize(host: hostField) else {
+            client.lastError = XXTError.badURL.errorDescription
+            return
+        }
         client.host = n.host
         if let p = n.port { client.port = p }
         savedHost = n.host

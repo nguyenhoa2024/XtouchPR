@@ -1,0 +1,8 @@
+include: [project.yml]
+targets:
+  Moc:
+    dependencies:
+      - framework: Frameworks/opencv2.xcframework
+        embed: true
+        link: true
+        codeSign: true

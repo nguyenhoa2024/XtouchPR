@@ -1,39 +1,137 @@
 name: Moc
 options:
   developmentLanguage: vi
+  knownRegions: [vi, en, zh-Hans, base]
 packages:
   ZIPFoundation:
     url: https://github.com/weichsel/ZIPFoundation.git
     revision: e7048f0569f0ba37df26f8357f560b9d25e9a284
+# project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 targets:
   Moc:
     type: application
     platform: iOS
-    deploymentTarget: "16.0"
-    sources: [iOS, Lua]
+    deploymentTarget: "15.0"
+    sources:
+      - path: iOS
+        # ZipHost.swift (ZIPFoundation, KHÔNG mã hoá) bị thay bằng iOS/ZipBackend.c (minizip-ng, AES-256).
+        # Loại khỏi build để tránh trùng ký hiệu moc_host_zip_* (ZipBackend.c là backend DUY NHẤT).
+        # ZIPFoundation vẫn giữ cho iOS/DocumentArchive.swift (tính năng khác).
+        excludes: ["Assets.xcassets", "*.lproj/**", "ZipHost.swift"]
+      # Keep the common parent so XcodeGen groups localized tables by name.
+      - path: iOS
+        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**"]
+        buildPhase: resources
+      - path: iOS/Assets.xcassets
+        buildPhase: resources
+      - path: Lua
+        # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) biên dịch tĩnh. Loại file phi-nguồn
+        # trong lpeg/ khỏi bundle (re.lua đã nhúng qua re_embed.c; tài liệu/giấy phép không ship).
+        excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md"]
+      - path: third_party/minizip-ng
+        # minizip-ng 4.0.7 (zlib license) — backend ZIP AES-256 cho iOS/ZipBackend.c.
+        # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
+        # Biên dịch với ZLIB_COMPAT + HAVE_ZLIB/HAVE_WZAES/HAVE_PKCRYPT (xem settings). Không ship doc/LICENSE.
+        excludes: ["mz_crypt_openssl.c", "LICENSE", "*.md"]
+      - path: Shared
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       - package: ZIPFoundation
+      - sdk: Vision.framework
+      - sdk: CryptoKit.framework
+      - sdk: NaturalLanguage.framework
+      - sdk: Security.framework
+      - target: MocWidget           # app nhúng widget extension
     info:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
-        NSPhotoLibraryAddUsageDescription: "Mộc thêm bản sao ảnh vào album khi bạn chọn lưu."
-        NSPhotoLibraryUsageDescription: "Mộc đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
-        NSLocalNetworkUsageDescription: "Mộc kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
+        NSCameraUsageDescription: "XtouchPR sử dụng đèn flash của camera khi bạn bật đèn pin bằng script."
+        NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh vào album khi bạn chọn lưu."
+        NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
+        NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
+        # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
+        UIBackgroundModes: [fetch, processing]
+        BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
     settings:
+      ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      PRODUCT_NAME: XtouchPR          # executable + bundle = XtouchPR.app/XtouchPR (target/scheme vẫn tên Moc)
       MARKETING_VERSION: "0.3"
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
-      HEADER_SEARCH_PATHS: "$(SRCROOT)/Lua"
+      CLANG_ENABLE_MODULES: YES
+      OTHER_CFLAGS: "$(inherited) -fmodules"
+      GCC_C_LANGUAGE_STANDARD: gnu11
+      PRODUCT_MODULE_NAME: XtouchPR
+      CURRENT_PROJECT_VERSION: "1"
+      CLANG_CXX_LANGUAGE_STANDARD: c++14
+      CLANG_CXX_LIBRARY: libc++
+      OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
+      # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
+      GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
+
+  # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
+  # LƯU Ý: quyền App Group (com.apple.security.application-groups) phải do CHỦ DỰ ÁN thêm vào
+  # Entitlements của CẢ app lẫn widget (Claude không sửa Entitlements). Chưa có App Group thì
+  # MocShared lùi về .standard: widget vẫn chạy nhưng hiển thị "chưa cấu hình". Xem docs/PERMISSIONS.md.
+  MocWidget:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: MocWidget
+      - path: Shared
+      - path: Resources/Widget/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    info:
+      path: Generated/MocWidget-Info.plist
+      properties:
+        CFBundleDisplayName: "XtouchPR"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.widget
+      SWIFT_VERSION: "5.0"
+      MARKETING_VERSION: "0.3"
+      CURRENT_PROJECT_VERSION: "1"
+      # CODE_SIGN_ENTITLEMENTS: CHỦ DỰ ÁN thêm sau khi tạo App Group (không đặt ở đây).
+  XtouchPRTests:
+    type: bundle.unit-testing
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [tests/native/XtouchPRTests.swift, tests/device/CryptoHostTests.swift]
+    dependencies:
+      - target: Moc
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.XtouchPRTests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TEST_HOST: "$(BUILT_PRODUCTS_DIR)/XtouchPR.app/XtouchPR"
+      BUNDLE_LOADER: "$(TEST_HOST)"
+  XtouchPRUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources: [tests/native/XtouchPRUITests.swift]
+    dependencies:
+      - target: Moc
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.XtouchPRUITests
+      GENERATE_INFOPLIST_FILE: YES
+      SWIFT_VERSION: "5.0"
+      TEST_TARGET_NAME: Moc
 schemes:
   Moc:
     build:
@@ -41,3 +139,12 @@ schemes:
         Moc: all
     run:
       config: Debug
+  NativeTests:
+    build:
+      targets:
+        Moc: all
+        XtouchPRTests: [test]
+        XtouchPRUITests: [test]
+    test:
+      config: Debug
+      targets: [XtouchPRTests, XtouchPRUITests]

@@ -44,7 +44,7 @@ struct Studio: View {
     @State private var loaded = false
     @State private var script = ""
     @State private var saved = ""
-    @State private var photo: PhotosPickerItem?
+    @State private var photos: [PickedPhoto] = []
     @Environment(\.scenePhase) private var phase
     @AppStorage("pasteDetect") private var pasteDetect = false
     @State private var offerPaste = false
@@ -54,24 +54,27 @@ struct Studio: View {
     @AppStorage("autoRun") private var autoRun = true
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
+    private var dirty: Bool { loaded && !saved.utf8.elementsEqual(script.utf8) }
+
     var body: some View {
         Form {
             Section(tr("1 · Ảnh hoặc văn bản")) {
                 if album {
-                PhotosPicker(selection: $photo, matching: .images) {
+                PhotoButton(selection: $photos, limit: 1) {
                     Label(tr("Chọn ảnh để đọc chữ"), systemImage: "photo")
                 }
                 Toggle(tr("Tự chạy Lua sau khi đọc ảnh"), isOn: $autoRun)
                 }
                 Toggle(tr("Gợi ý dán khi mở ứng dụng"), isOn: $pasteDetect)
                 if pasteDetect && offerPaste {
-                    PasteButton(payloadType: String.self) { strings in
+                    pasteTextButton { strings in
                         guard pasteDetect, verified, !working, let text = strings.first else { return }
                         input += text
                         offerPaste = false
                     }
                 }
                 TextEditor(text: $input).frame(minHeight: 96)
+                    .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
             }
             Section(tr("2 · Lua")) {
                 NavigationLink(tr("Đoạn mã mẫu")) {
@@ -83,8 +86,9 @@ struct Studio: View {
                     Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
                 }
                 TextEditor(text: $script).modifier(CodeAppearance())
+                    .accessibilityLabel(tr("Script Lua"))
                     .focused($editingCode)
-                    .autocorrectionDisabled(!correction)
+                    .mocAutocorrectionDisabled(!correction)
                     .textInputAutocapitalization(capitalize ? .sentences : .never)
                     .frame(minHeight: 120)
                 NavigationLink(tr("Công cụ soạn thảo")) {
@@ -101,9 +105,9 @@ struct Studio: View {
                             .modifier(CodeAppearance())
                             .textSelection(.enabled)
                             .id(palette)
-                            .task(id: script) { [source = script] in
+                            .task(id: Data(script.utf8)) { [source = script] in
                                 guard let parts = try? await LuaSyntax.previewParts(source),
-                                      !Task.isCancelled, preview, source == script else { return }
+                                      !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
                                 highlightedScript = highlight(parts)
                             }
                             .onDisappear { highlightedScript = AttributedString() }
@@ -111,21 +115,25 @@ struct Studio: View {
                 }
                 Button(tr("Thụt lề dòng mới")) { appendLine() }
                 if let file {
-                    Button(saved == script ? tr("Đã lưu") : tr("Lưu thay đổi")) {
+                    Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                         do {
                             guard script.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
                             try TextDocument.save(script, to: file, original: saved)
                             saved = script
                             journal.record(tr("Đã lưu script"))
                         } catch { output = error.localizedDescription }
-                    }.disabled(!loaded || saved == script)
+                    }.disabled(!dirty)
                 }
                 Button(tr("Chạy Lua")) { Task { await process(nil) } }
             }
             Section(tr("3 · Kết quả")) {
                 if working { ProgressView() }
-                Text(output).textSelection(.enabled)
-                if !output.isEmpty { ShareLink(item: output) }
+                if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
+                if !output.isEmpty {
+                    Text(output).textSelection(.enabled)
+                    if #available(iOS 16, *) { ShareLink(item: output) }
+                    else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
+                }
             }
         }
         .disabled(working || !verified)
@@ -138,7 +146,7 @@ struct Studio: View {
                 }
             }
         }
-        .modifier(UnsavedNavigation(dirty: file != nil && loaded && !saved.utf8.elementsEqual(script.utf8)))
+        .modifier(UnsavedNavigation(dirty: file != nil && dirty))
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { _ in refreshPasteOffer() }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
@@ -152,10 +160,10 @@ struct Studio: View {
                 loaded = true
             } catch { output = error.localizedDescription }
         }
-        .onChange(of: script) { value in
-            if file == nil { scratch = value }
+        .onChange(of: Data(script.utf8)) { _ in
+            if file == nil { scratch = script }
         }
-        .onChange(of: photo) { value in
+        .onChange(of: photos.first) { value in
             if let value { Task { await process(value) } }
         }
     }
@@ -192,19 +200,19 @@ struct Studio: View {
         offerPaste = pasteDetect && phase == .active && UIPasteboard.general.hasStrings
     }
 
-    @MainActor private func process(_ item: PhotosPickerItem?) async {
+    @MainActor private func process(_ item: PickedPhoto?) async {
         guard verified, !working, !journal.running else { output = tr("Đang có tác vụ khác."); return }
         guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
         journal.running = true
         journal.record(item == nil ? tr("Bắt đầu Lua") : tr("Bắt đầu OCR"))
         defer { journal.running = false }
         working = true
-        defer { working = false; photo = nil }
+        defer { working = false; photos = [] }
         output = ""
         if let item {
             input = ""
             do {
-                guard let data = try await item.loadTransferable(type: Data.self) else {
+                guard let data = try await item.loadData() else {
                     output = tr("Không thể mở ảnh."); return
                 }
                 input = try await Task.detached { try Reader.recognize(data) }.value

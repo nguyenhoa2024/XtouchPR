@@ -2,19 +2,22 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 : "${TEAM_ID:?Cần TEAM_ID của Apple Developer}"
-: "${BUNDLE_ID:?Cần BUNDLE_ID riêng cho Mộc}"
+if [[ "${BUNDLE_ID-com.xtouchpr.XXTExplorer}" != com.xtouchpr.XXTExplorer ]]; then
+  echo "XtouchPR requires BUNDLE_ID=com.xtouchpr.XXTExplorer" >&2
+  exit 2
+fi
 : "${MOC_URL:?Cần MOC_URL dạng https://ten-mien}"
 [[ "$MOC_URL" == https://* && "$MOC_URL" != */ ]] || exit 2
 xcodegen generate
 out=$(mktemp -d "$PWD/package.XXXXXX")
 xcodebuild -project Moc.xcodeproj -scheme Moc -configuration Release \
   -destination 'generic/platform=iOS' -derivedDataPath "$out/DerivedData" \
-  DEVELOPMENT_TEAM="$TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+  DEVELOPMENT_TEAM="$TEAM_ID" \
   MOC_SERVER_URL="$MOC_URL" CODE_SIGN_STYLE=Automatic build
-app="$out/DerivedData/Build/Products/Release-iphoneos/Moc.app"
+app="$out/DerivedData/Build/Products/Release-iphoneos/XtouchPR.app"
 test "$(/usr/libexec/PlistBuddy -c 'Print :MocServerURL' "$app/Info.plist")" = "$MOC_URL"
-test -x "$app/Moc"
-for lang in vi en; do
+test -x "$app/XtouchPR"
+for lang in vi en zh-Hans; do
   test -s "$app/$lang.lproj/Localizable.strings"
 done
 if [[ -n "$(find "$app" -name .ai -print)" ]]; then
@@ -22,18 +25,19 @@ if [[ -n "$(find "$app" -name .ai -print)" ]]; then
   exit 1
 fi
 mkdir "$out/Payload"
-ditto "$app" "$out/Payload/Moc.app"
+ditto "$app" "$out/Payload/XtouchPR.app"
 cd "$out"
-codesign --verify --deep --strict Payload/Moc.app
-test -s Payload/Moc.app/embedded.mobileprovision
-ditto -c -k --keepParent Payload Moc.ipa
-unzip -tq Moc.ipa
-unzip -Z1 Moc.ipa | awk '
+codesign --verify --deep --strict Payload/XtouchPR.app
+test -s Payload/XtouchPR.app/embedded.mobileprovision
+ditto -c -k --keepParent Payload XtouchPR.ipa
+unzip -tq XtouchPR.ipa
+unzip -Z1 XtouchPR.ipa | awk '
   /(^|\/)\.ai(\/|$)/ { invalid = 1 }
-  $0 == "Payload/Moc.app/Moc" { binary++ }
-  $0 == "Payload/Moc.app/Info.plist" { info++ }
-  $0 == "Payload/Moc.app/vi.lproj/Localizable.strings" { vi++ }
-  $0 == "Payload/Moc.app/en.lproj/Localizable.strings" { en++ }
-  END { exit (invalid || binary != 1 || info != 1 || vi != 1 || en != 1) }
+  $0 == "Payload/XtouchPR.app/XtouchPR" { binary++ }
+  $0 == "Payload/XtouchPR.app/Info.plist" { info++ }
+  $0 == "Payload/XtouchPR.app/vi.lproj/Localizable.strings" { vi++ }
+  $0 == "Payload/XtouchPR.app/en.lproj/Localizable.strings" { en++ }
+  $0 == "Payload/XtouchPR.app/zh-Hans.lproj/Localizable.strings" { zh++ }
+  END { exit (invalid || binary != 1 || info != 1 || vi != 1 || en != 1 || zh != 1) }
 '
-echo "$out/Moc.ipa"
+echo "$out/XtouchPR.ipa"

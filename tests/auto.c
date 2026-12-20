@@ -28,11 +28,14 @@ int moc_host_capture(int *w,int *h,unsigned char **rgba){
 }
 int moc_host_ocr(const unsigned char *rgba,int w,int h,char *out,size_t cap){ (void)rgba;(void)w;(void)h; snprintf(out,cap,"MOC-OCR"); return 0; }
 /* ảnh mẫu 2x2 toàn đỏ -> khớp khối đỏ ở (5,1) */
-int moc_host_decode(const char *path,int *w,int *h,unsigned char **rgba){
-    (void)path; unsigned char *buf=(unsigned char*)malloc(2*2*4); if(!buf) return 1;
+int moc_host_decode(const char *path,size_t max_bytes,int *w,int *h,unsigned char **rgba){
+    (void)path;(void)max_bytes; unsigned char *buf=(unsigned char*)malloc(2*2*4); if(!buf) return 1;
     for(int i=0;i<4;i++){ buf[i*4]=255;buf[i*4+1]=0;buf[i*4+2]=0;buf[i*4+3]=255; }
     *w=2;*h=2;*rgba=buf; return 0;
 }
+int moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
+int moc_host_render_text(const char*u,double s,unsigned int c,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)c;(void)w;(void)h;(void)r;return 1;}
 
 int main(void){
     char out[4096];
@@ -42,8 +45,22 @@ int main(void){
         "touch.swipe(0,0,100,100,40,2)\n"
         "key.press('HOME')\n"
         "print('done', 42)\n"
+        "assert(math.type(sys.cfversion())=='float' and sys.cfversion()==0)\n"
+        "do local im=screen.image(); assert(im:width()==8 and im:height()==6)\n"
+        "local box=screen.image(0,0,1,1); assert(box:width()==2 and box:height()==2)\n"
+        "local part=screen.image(2,1,3,2); local r,g,b,a=part:pixel(2,2)\n"
+        "assert(r==10 and g==20 and b==30 and a==255)\n"
+        "assert(part:set_pixel(2,2,0,0,0) and screen.get_color(3,2)==0x0A141E)\n"
+        "assert(screen.image(7,5,7,5):width()==1)\n"
+        "for _,v in ipairs{{0},{-1,0,0,0},{0,-1,0,0},{1,0,0,0},{0,1,0,0},"
+        "{0,0,8,5},{0,0,7,6},{0,0,math.maxinteger,1},{0,0,1,1.5}} do "
+        "assert(not pcall(screen.image,table.unpack(v))) end end\n"
         "local w,h = screen.snapshot() sys.log('snap '..w..'x'..h)\n"
         "local r,g,b = screen.color(3,2) sys.log('px '..r..','..g..','..b)\n"
+        "do local r2,g2,b2=screen.get_color_rgb(3,2) assert(r2==r and g2==g and b2==b) end\n"  /* alias = screen.color */
+        "assert(screen.get_color(3,2)==0x0A141E)\n"
+        "assert(screen.width()==8 and screen.height()==6)\n"
+        "do local cr,cg,cb=color.explode(screen.get_color(3,2)) assert(cr==10 and cg==20 and cb==30) end\n"
         "local fx,fy = screen.find_color(10,20,30) sys.log('fc '..fx..','..fy)\n"
         "sys.log('ic '..tostring(screen.is_colors({{3,2,10,20,30}})))\n"
         "sys.log('icf '..tostring(screen.is_colors({{0,0,255,255,255}})))\n"

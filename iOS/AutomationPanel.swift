@@ -12,7 +12,7 @@ struct AutomationPanel: View {
     local x, y = screen.find_color(255, 255, 255, 10)
     if x then sys.log('Thấy trắng tại '..x..','..y) else sys.log('Không thấy') end
     sys.log('OCR: '..screen.ocr())
-    sys.toast('Moc automation')
+    sys.toast('XtouchPR automation')
     """
     @State private var tapX = ""
     @State private var tapY = ""
@@ -21,9 +21,11 @@ struct AutomationPanel: View {
         List {
             Section(tr("Script tự động")) {
                 TextEditor(text: $script)
+                    .accessibilityLabel(tr("Script tự động"))
+                    .textInputAutocapitalization(.never)
                     .frame(minHeight: 150)
                     .font(.system(.body, design: .monospaced))
-                    .autocorrectionDisabled()
+                    .mocAutocorrectionDisabled()
                 HStack {
                     Button { host.run(script) } label: {
                         Label(tr("Chạy"), systemImage: "play.fill")
@@ -47,7 +49,7 @@ struct AutomationPanel: View {
                     TextField("Y", text: $tapY).keyboardType(.numbersAndPunctuation)
                     Button(tr("Chạm")) {
                         if let x = Double(tapX), let y = Double(tapY) { host.run("touch.tap(\(x), \(y))") }
-                    }.disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
+                    }.buttonStyle(.bordered).disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
                 }
             }
 

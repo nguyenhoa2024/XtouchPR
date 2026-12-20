@@ -31,7 +31,7 @@ struct Preferences: View {
         filter.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(filter) }
     }
     var body: some View {
-        Section { TextField(tr("Tìm nhóm cài đặt"), text: $filter).autocorrectionDisabled() }
+        Section { TextField(tr("Tìm nhóm cài đặt"), text: $filter).mocAutocorrectionDisabled() }
         if matches([tr("Quản lý tệp"), tr("Sắp xếp"), tr("Thứ tự"), tr("Ẩn tệp có dấu chấm"),
                     tr("Ẩn đuôi tệp đã biết"), tr("Mở tệp sau khi tạo"), tr("Hiện thư mục chính"), tr("Ẩn nhãn thao tác")]) {
             Section(tr("Quản lý tệp")) {
@@ -115,6 +115,7 @@ struct Explorer: View {
     @State private var editing: Entry?
     @State private var folder = false
     @State private var newSuffix = "lua"
+    @State private var sharedFile: Entry?
     @State private var opened: URL?
     @State private var photoTools = false
     @AppStorage("album") private var allowAlbum = Sample.album
@@ -160,7 +161,7 @@ struct Explorer: View {
 
     private func saveName() {
         var value = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !value.isEmpty, value != ".", value != "..", !value.contains("/"),
+        guard !value.isEmpty, value != ".", value != "..", !value.contains("/"), !value.utf8.contains(0),
               !(dots && value.hasPrefix(".")) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
         let suffix = editing?.id.pathExtension ?? newSuffix
         if !folder && !value.lowercased().hasSuffix("." + suffix.lowercased()) { value += "." + suffix }
@@ -233,7 +234,13 @@ struct Explorer: View {
             Button(tr("Di chuyển…")) { moving = item }
             if !item.folder {
                 Button(tr("Nhân bản")) { duplicate(item) }
-                ShareLink(item: item.id)
+                if #available(iOS 16, *) {
+                    ShareLink(item: item.id)
+                } else {
+                    Button { sharedFile = item } label: {
+                        Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")
+                    }
+                }
             }
             Button(tr("Xóa"), role: .destructive) { removal = item }
         }
@@ -266,14 +273,18 @@ struct Explorer: View {
                     Label(tr("Thư mục chính"), systemImage: "house")
                 }.disabled(directory == Self.home && query.isEmpty)
             }
-            if !error.isEmpty { Text(error).foregroundColor(.red).onTapGesture { error = "" } }
+            if !error.isEmpty {
+                Button { error = "" } label: {
+                    Label(error, systemImage: "xmark.circle").foregroundColor(.red)
+                }.accessibilityHint(tr("Đóng"))
+            }
             if visible.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
             ForEach(visible) { item in row(item) }
         }
-        .navigationDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
+        .pushDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
             if let url = opened { editor(url) }
         }
-        .navigationDestination(isPresented: $photoTools) {
+        .pushDestination(isPresented: $photoTools) {
             ImageLab(directory: directory)
         }
         .disabled(archiving)
@@ -291,13 +302,12 @@ struct Explorer: View {
                     Button(tr("Thư mục mới")) { ask(true) }
                     Button(tr("Nhập Lua, TXT, JSON, XML, strings, snippet hoặc ZIP")) { importing = true }
                 } label: { Image(systemName: "plus") }
+                .accessibilityLabel(tr("Tạo mới"))
+                .disabled(archiving)
             }
         }
-        .alert(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), isPresented: $prompt) {
-            TextField(tr("Tên"), text: $name)
-            Button(tr("Lưu")) { saveName() }
-            Button(tr("Hủy"), role: .cancel) {}
-        }
+        .sheet(item: $sharedFile) { ActivitySheet(item: $0.id) }
+        .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, save: saveName)
         .confirmationDialog(tr("Xóa cả nội dung bên trong?"), isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible,
             presenting: removal) { item in
@@ -326,7 +336,7 @@ struct Explorer: View {
             if offline { moving = nil; details = nil }
         }
         .sheet(item: $details) { item in
-            NavigationStack {
+            NavStack {
                 ItemDetails(item: item)
                     .toolbar { Button(tr("Đóng")) { details = nil } }
             }
@@ -343,7 +353,7 @@ struct MovePicker: View {
     let onPick: (URL) -> Void
     let onCancel: () -> Void
     var body: some View {
-        NavigationStack {
+        NavStack {
             FolderBrowser(directory: Explorer.home, item: item, onPick: onPick)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: onCancel) }
@@ -357,6 +367,7 @@ struct FolderBrowser: View {
     let item: Entry
     let onPick: (URL) -> Void
     @State private var folders: [URL] = []
+    @State private var loadError: String?
 
     // Không cho chuyển một thư mục vào chính nó hoặc hậu duệ của nó.
     private func forbidden(_ dir: URL) -> Bool {
@@ -364,8 +375,16 @@ struct FolderBrowser: View {
     }
 
     private func load() {
-        let found = (try? FileManager.default.contentsOfDirectory(at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+        let found: [URL]
+        do {
+            found = try FileManager.default.contentsOfDirectory(at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            loadError = nil
+        } catch {
+            folders = []
+            loadError = error.localizedDescription
+            return
+        }
         folders = found.filter {
             let v = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             return v?.isDirectory == true && v?.isSymbolicLink != true
@@ -376,6 +395,7 @@ struct FolderBrowser: View {
         List {
             Button(tr("Chuyển vào thư mục này")) { onPick(directory) }
                 .disabled(forbidden(directory) || directory == item.id.deletingLastPathComponent())
+            if let loadError { Text(verbatim: loadError).foregroundColor(.red) }
             ForEach(folders, id: \.self) { sub in
                 NavigationLink {
                     FolderBrowser(directory: sub, item: item, onPick: onPick)
@@ -396,16 +416,16 @@ private struct ItemDetails: View {
 
     var body: some View {
         List {
-            LabeledContent(tr("Tên"), value: item.name)
-            LabeledContent(tr("Loại mục"), value: item.folder ? tr("Thư mục") : item.id.pathExtension.uppercased())
+            valueRow(tr("Tên"), value: item.name)
+            valueRow(tr("Loại mục"), value: item.folder ? tr("Thư mục") : item.id.pathExtension.uppercased())
             if let size = item.info.fileSize, !item.folder {
-                LabeledContent(tr("Kích thước của mục"), value: "\(size) byte")
+                valueRow(tr("Kích thước của mục"), value: "\(size) byte")
             }
             if let date = item.info.creationDate {
-                LabeledContent(tr("Ngày tạo"), value: date.formatted())
+                valueRow(tr("Ngày tạo"), value: date.formatted())
             }
             if let date = item.info.contentModificationDate {
-                LabeledContent(tr("Ngày thay đổi"), value: date.formatted())
+                valueRow(tr("Ngày thay đổi"), value: date.formatted())
             }
             if !item.folder && TextDocument.accepts(item.id) {
                 Section(tr("Xem trước")) {
@@ -419,6 +439,34 @@ private struct ItemDetails: View {
             guard !item.folder, TextDocument.accepts(item.id) else { return }
             do { content = try DocumentTools.preview(item.id) }
             catch { failure = error.localizedDescription }
+        }
+    }
+}
+
+private extension View {
+    @ViewBuilder func namePrompt(_ title: String, presented: Binding<Bool>, name: Binding<String>,
+                                 save: @escaping () -> Void) -> some View {
+        if #available(iOS 16, *) {
+            alert(title, isPresented: presented) {
+                TextField(tr("Tên"), text: name)
+                Button(tr("Lưu"), action: save)
+                Button(tr("Hủy"), role: .cancel) {}
+            }
+        } else {
+            sheet(isPresented: presented) {
+                NavStack {
+                    Form { TextField(tr("Tên"), text: name) }
+                        .navigationTitle(title)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button(tr("Hủy")) { presented.wrappedValue = false }
+                            }
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button(tr("Lưu")) { presented.wrappedValue = false; save() }
+                            }
+                        }
+                }
+            }
         }
     }
 }

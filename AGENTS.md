@@ -26,3 +26,11 @@ Moc là app iOS tự viết (SwiftUI + Lua 5.4 + IOKit) — tái tạo phần h�
 - KHÔNG bẻ/vượt license bản gốc; không dịch ngược binary bên thứ ba.
 
 Tài liệu đối chiếu: `docs/FEATURE-PARITY-AUDIT.md`, `docs/MISSING-FEATURES.md`, `docs/API-COMPATIBILITY-MATRIX.md`, `docs/IMPLEMENTATION-ROADMAP.md`, `docs/DEVICE-TEST-MATRIX.md`.
+
+## CHẾ ĐỘ THỰC THI LIÊN TỤC (MASTER CONTINUOUS EXECUTION — 2026-12-19)
+Claude + Codex làm liên tục tới khi chủ dự án ra lệnh DỪNG hoặc đạt mọi điều kiện kết thúc (không còn việc/lỗi/module/API khả thi; hai AI kiểm toán độc lập + review chéo xong; regression PASS; hồ sơ Apple + build/test scripts đủ; blocker macOS/iPhone/Apple đã ghi rõ). KHÔNG dừng vì xong 1 nhóm việc / regression xanh / đã viết báo cáo / gần hết context (lưu checkpoint rồi tiếp). KHÔNG hỏi "có tiếp không".
+- Song song 50/50: cả hai AI trực tiếp viết source/test/review chéo/vá — không để 1 AI chỉ review. Codex dùng worktree `codex/groupB`.
+- Vòng lặp: kiểm toán source → phát hiện thiếu/lỗi → TASK_QUEUE → chia việc → làm → test → commit → review chéo → vá → regression → merge → kiểm toán lại → lặp.
+- Không báo hoàn thành giả: mock/hoststub/syntax-check ≠ native chạy; không dùng số tệp Lua làm mẫu số API; không giảm phạm vi để báo 100%; device-test=0 thì chưa READY.
+- Progress files duy trì: TASK_QUEUE.md, PROGRESS.md, BLOCKERS.md, REVIEW_STATUS.md, docs/API-PARITY-MATRIX.md, docs/DEVICE-TEST-MATRIX.md, docs/APPLE-ENTITLEMENTS-REQUIRED.md, docs/HANDOVER.md.
+- Ràng buộc: LOCAL only; không push/TIPA; không sửa Entitlements.plist; không đổi License Server; không vượt bảo mật iOS; chỉ build TIPA khi "DUYỆT BUILD TIPA".

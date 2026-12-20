@@ -2,7 +2,36 @@
 
 > Danh sách từ bằng chứng `1ferver/` (API Lua) + tài nguyên bundle (UI). Mức sàn — bản gốc có thể còn
 > hàm native khác chưa liệt kê được. Ký hiệu: 🟡 làm được (chưa thêm) · ⛔ cần quyền/thiết bị · ▲ thuộc tầng app.
-> KHÔNG thêm API trong vòng audit này — đây chỉ là danh mục.
+
+## 0b. CẬP NHẬT 2026-12-19 (đợt 2) — chức năng TẦNG APP đã triển khai (parse-only Linux, chờ thiết bị)
+Các mục ▲ app-level NAY ĐÃ LÀM (mỗi module Codex review tới 0 finding, local-only, KHÔNG sửa Entitlements):
+- **Script Scheduler** ✅: lịch chu kỳ/hằng ngày, lịch sử, trạng thái; chạy khi app mở (nền thật cần BGTaskScheduler — chủ dự án).
+- **Web Control** ✅: HTTP server LAN (Network.framework), xác thực PBKDF2+Keychain, phân quyền admin/viewer, chống dò, token hết hạn. TLS là nợ kỹ thuật (cần cert chủ dự án).
+- **Widget (WidgetKit)** ✅: small+medium đọc trạng thái qua App Group (cần quyền App Group chủ dự án cấp).
+- **i18n zh-Hans** ✅: đủ vi/en/zh-Hans (294 khóa).
+- **screen**: get_color (0xRRGGBB), width, height ✅ + **color**: rgb/explode/distance/similar ✅.
+→ Còn lại KHÔNG hỗ trợ: API riêng tư/đặc quyền (điều khiển thiết bị, app run/kill/mem_*), thread/coroutine (đã loại lcorolib), os/io/math (sandbox). key.send_text/to cần map HID usage — hiệu lực chờ quyền HID.
+
+## 0. CẬP NHẬT 2026-12-19 — đã triển khai trong engine (90 API + 11 tiện ích string)
+Nhiều mục 🟡 bên dưới NAY ĐÃ LÀM (có test + Codex review 0 finding, local-only):
+- **http**: get, post, request, **download** ✅ (URLSession; marshaling Linux, mạng thật chờ thiết bị)
+- **image**: new, load_file, size, pixel, crop, compare ✅ (logic C test đầy đủ Linux; decode chờ thiết bị)
+- **device** (đọc): name, model, system_version, battery_state, idiom, battery_level, screen_scale, screen_size ✅
+- **app** (công khai): bundle_id, version, build, name, open_url, can_open ✅
+- **sys**: available_memory, total_memory ✅ (+ msleep/log/toast/tick/time/clock/rnd trước đó)
+- **utils**: base64/hex/url, md5, sha1, sha256, crc32, **gen_uuid, random_bytes** ✅
+- **clipboard**: get/set/has_text/clear ✅ · **dialog**: alert/input/confirm ✅
+- **json**: encode/decode ✅ · **file**: read/write/append/exists/is_dir/size/remove/mkdir/list/copy/move/read_lines ✅
+- **string** (PRELUDE): trim/ltrim/rtrim, starts_with/ends_with/contains, split, replace, pad_left/right, lines ✅
+
+### KHÔNG HỖ TRỢ (API riêng tư / đặc quyền iOS — KHÔNG triển khai, không phải thiếu sót):
+- **device**: udid, serial_number, btmac, wifi_mac (định danh riêng tư); turn_on/off wifi/data/bluetooth/airplane/vpn,
+  set_brightness, set_volume, lock/unlock_screen, vibrator, flash (toggle hệ thống — cần quyền private/entitlement).
+- **app**: run/close/quit app khác, install/uninstall, front_bid/pid, mem_read/mem_write/mem_find (đọc/ghi bộ nhớ
+  tiến trình khác — đặc quyền rất cao). iOS công khai KHÔNG cho phép; ghi nhận ở đây, KHÔNG làm.
+- **thread** (coroutine): engine rút gọn **đã loại `lcorolib`** → không có `coroutine`. Không thể làm thread hợp tác
+  kiểu bản gốc trong engine hiện tại. (Có thể cân nhắc lại nếu bật lại lcorolib — ngoài phạm vi hiện tại.)
+- **os/io/math**: engine automation cố tình KHÔNG mở (an toàn sandbox) → script dùng sys.*/file.*/utils.* thay thế.
 
 ## 1. API Lua còn thiếu (theo namespace)
 ### touch (thiếu 9/13)

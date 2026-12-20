@@ -5,7 +5,7 @@ import Vision
 import ImageIO
 
 struct ImageLab: View {
-    @State private var selection: [PhotosPickerItem] = []
+    @State private var selection: [PickedPhoto] = []
     @State private var index = 0
     @State private var image: CGImage?
     @State private var first: PixelSelection?
@@ -17,13 +17,13 @@ struct ImageLab: View {
     var file: URL? = nil
     let directory: URL
 
-    private var item: PhotosPickerItem? { selection.indices.contains(index) ? selection[index] : nil }
+    private var item: PickedPhoto? { selection.indices.contains(index) ? selection[index] : nil }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
                 if file == nil && album {
-                    PhotosPicker(selection: $selection, maxSelectionCount: 8, selectionBehavior: .ordered, matching: .images) {
+                    PhotoButton(selection: $selection, limit: 8) {
                         Label(tr("Chọn tối đa 8 ảnh"), systemImage: "photo.on.rectangle")
                     }
                     if selection.count > 1 {
@@ -52,7 +52,11 @@ struct ImageLab: View {
                     guard info.isRegularFile == true, info.isSymbolicLink != true, let count = info.fileSize,
                           count <= 48 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
                     data = try Data(contentsOf: file, options: .mappedIfSafe)
-                } else if let item, let bytes = try await item.loadTransferable(type: Data.self) {
+                } else if let item {
+                    guard let bytes = try await item.loadData() else {
+                        if !Task.isCancelled { message = tr("Không thể mở ảnh."); loading = false }
+                        return
+                    }
                     data = bytes
                 } else {
                     if !Task.isCancelled { loading = false }
@@ -93,7 +97,7 @@ struct ImageLab: View {
                         Circle().stroke(.red, lineWidth: 2).frame(width: 15, height: 15)
                             .position(x: (CGFloat(first.x)+0.5)*sx, y: (CGFloat(first.y)+0.5)*sy)
                     }
-                    Color.clear.contentShape(Rectangle()).onTapGesture { location in
+                    pixelTapSurface { location in
                         guard let pixel = PixelSelection(point: location, canvas: proxy.size,
                                                          width: picture.width, height: picture.height) else { return }
                         if first == nil || last != nil { first = pixel; last = nil } else { last = pixel }
@@ -131,6 +135,7 @@ struct ImageLab: View {
             }.disabled(last == nil)
         }.buttonStyle(.bordered)
         Button(tr("Đọc QR trong ảnh")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }
@@ -146,6 +151,7 @@ struct ImageLab: View {
             }
         }
         Button(tr("Lưu bản PNG vào thư mục hiện tại")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }
@@ -160,6 +166,7 @@ struct ImageLab: View {
             }
         }
         Button(tr("Lưu bản sao vào album")) {
+            message = ""
             busy = true
             Task {
                 defer { busy = false }

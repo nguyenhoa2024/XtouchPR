@@ -12,6 +12,42 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Thu gọn `Entitlements.plist` còn 2 khoá HID; gỡ `platform-application`/`no-sandbox`/`QuartzCore.secure-mode` (nghi làm app GUI bị từ chối mở). Source capture giữ nguyên.
 - `Explorer.home`: `[0]` → `.first ?? NSTemporaryDirectory()` (tránh trap index-out-of-range khi không có container). Xem `docs/CRASH-P0.md`.
 
+### Thêm (thư viện chuẩn Lua — phân tích từng hàm, xem docs/LUA-STDLIB-ANALYSIS.md)
+- **math** + **coroutine**: mở đầy đủ (thuần VM/libm, không syscall) — test đầy đủ Linux.
+- **os**: mở `time/date/clock/difftime`; GỠ `execute/exit/remove/rename/tmpname/getenv/setlocale`
+  (chạy shell / giết app host / ghi FS ngoài sandbox / rò môi trường). io/debug/package: tài liệu hoá lý do không mở.
+
+### Thêm (screen — bổ sung, thuần C test được qua stub frame)
+- **screen.get_color(x,y)** (0xRRGGBB, 0-based, ghép color.explode), **screen.width()/height()**.
+  Engine **87 → 90 API**. Test trong auto.c (frame 8×6, pixel (3,2)=10,20,30).
+
+### Thêm (color — ghép/tách/so màu, thuần C)
+- **color.rgb(r,g,b)** (clamp 0..255 → 0xRRGGBB), **color.explode(c)** → r,g,b, **color.distance(c1,c2)** (chênh kênh lớn nhất), **color.similar(c1,c2[,tol])** → bool. Engine **83 → 87 API**. Test đầy đủ Linux (clamp biên, distance, similar). Không cần quyền.
+
+### Thêm (http.download)
+- **http.download(url, path [,headers] [,timeout])** — GET rồi ghi thân phản hồi ra tệp ATOMIC (temp + rename, quyền 0644); trả `true,status` hoặc `nil,err`; lỗi mạng → KHÔNG tạo tệp. Engine **82 → 83 API**. http_core thêm tham số save_path (dùng chung máy gửi request). Test ghi/đọc + atomic (không tạo tệp khi lỗi) trên Linux PASS.
+
+### Thêm (sys — thông tin bộ nhớ)
+- **sys.available_memory() / sys.total_memory()** (byte) — host hook `moc_host_meminfo` (iOS: os_proc_available_memory + ProcessInfo.physicalMemory). Engine **80 → 82 API**. Marshaling test Linux PASS; giá trị thật chờ thiết bị.
+
+### Thêm (utils — ngẫu nhiên an toàn)
+- **utils.gen_uuid()** (UUID v4 RFC 4122, 36 ký tự) + **utils.random_bytes(n)** (CSPRNG host: iOS arc4random_buf, khác /dev/urandom; trần 1 MiB). Engine **78 → 80 API**. Host hook `moc_host_random` trong `iOS/AppInfo.swift`. Test định dạng/biên trên Linux (stub xác định) PASS.
+
+### Thêm (image — RGBA8888 trong bộ nhớ; decode tệp qua host hook)
+- **image.new / load_file / compare + img:size/pixel/crop/compare** — ảnh là userdata (metatable `moc.image`, `__gc` tự free), toạ độ 1-based, trần 1 ảnh 64 MiB. Engine **73 → 78 API**. Logic C thuần (new/pixel/crop/compare) **test ĐẦY ĐỦ trên Linux** (không chờ thiết bị); `load_file` cần host decode (marshaling qua stub 2x2). Kiểm biên: ngoài biên→nil, sai độ dài/kích thước→nil,err, khác kích thước khi compare→nil,err, dung sai mỗi kênh.
+
+### Thêm (app — host hook Bundle.main / UIApplication, API công khai, KHÔNG cần entitlement)
+- **app.bundle_id / version / build / name / open_url / can_open** — `iOS/AppInfo.swift`. Engine **67 → 73 API**. `open_url` chờ completion (ngắt được, ≤10s). KHÔNG chạy/kill app khác (API riêng tư iOS — ghi "không hỗ trợ"). Test marshaling (stub) PASS. **Hành vi thiết bị CHƯA test**.
+
+### Thêm (dialog — host hook UIAlertController, API công khai, KHÔNG cần entitlement, ĐỒNG BỘ)
+- **dialog.alert / dialog.input / dialog.confirm** — `iOS/Dialog.swift` (hiện UIAlertController trên main, chặn engine off-main, chờ ngắt được bằng cờ dừng; không có view controller → trả nil/huỷ, không crash). Engine **64 → 67 API**. Hộp userdata `__gc` cho input tránh rò khi OOM. Test marshaling (stub) PASS. **UI thật CHƯA test** (chờ thiết bị).
+
+### Thêm (http — host hook URLSession, API công khai, KHÔNG cần entitlement, ĐỒNG BỘ)
+- **http.get / http.post / http.request** — `iOS/HttpHost.swift` (URLSession + semaphore, chạy trên queue nền `vn.moc.automation` nên không deadlock UI). Engine **61 → 64 API**. Headers nhận/trả bảng `{Key=Value}`; thân nhị phân an toàn; HTTP 4xx/5xx trả body+status (không coi là lỗi); timeout mặc định 30s. Hộp userdata `__gc` tránh rò con trỏ host khi OOM. Test marshaling C↔Lua (stub echo) PASS. **Mạng thật CHƯA test** (chờ thiết bị).
+
+### Thêm (device — host hook UIDevice/UIScreen, API công khai, KHÔNG cần entitlement)
+- **device.name / model / system_version / battery_state / idiom / battery_level / screen_scale / screen_size** — `iOS/Device.swift` (main thread). Engine **53 → 61 API**. KHÔNG expose UDID/serial (API riêng tư). Test marshaling C↔Lua trên Linux (stub giá trị) — PASS. **Hành vi thiết bị thật CHƯA test** (chờ iPhone).
+
 ### Thêm (clipboard — host hook UIPasteboard, KHÔNG cần entitlement)
 - **clipboard.get / set / has_text / clear** — mã Swift thật (`iOS/Clipboard.swift`, UIPasteboard, truy cập main thread). Engine **49 → 53 API**. Test **marshaling C↔Lua** round-trip trên Linux bằng stub in-memory (`tests/hoststub.c`) — PASS. **Hành vi thực tế trên thiết bị CHƯA test** (chờ iPhone); iOS 14+ đọc pasteboard có thể hiện thông báo hệ thống.
 - Hạ tầng test: `tests/hoststub.c` (stub host hook dùng chung) link vào mọi test; thêm hook mới chỉ sửa một nơi.

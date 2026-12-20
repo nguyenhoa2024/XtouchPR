@@ -58,7 +58,7 @@ struct FunctionsView: View {
                         Text(verbatim: "\(index + 1)  " + rows[index]).modifier(CodeAppearance()).textSelection(.enabled)
                     }.navigationTitle(symbol.name)
                 } label: {
-                    LabeledContent(symbol.name, value: String(symbol.line))
+                    valueRow(symbol.name, value: String(symbol.line))
                 }
             }
         }

@@ -1,5 +1,7 @@
 # API-COMPATIBILITY-MATRIX — Moc engine ⇄ XXTouch
 
+> ⚠️ **ĐÍNH CHÍNH MẪU SỐ (2026-12-19):** Con số **269 là SAI** (không phải số API, không phải số tệp — tệp `.lua` thật = 141). Mọi tỷ lệ parity dựa trên 269 trong tài liệu này **đã bị vô hiệu**. Mẫu số chuẩn = **107 API native có bằng chứng call-site (16 namespace)**; XtouchPR phủ **86/107 ≈ 80%** theo tên (≈93,5% nếu trừ 15 hàm loại-trừ-có-chủ-đích PP). Xem **`docs/PARITY-AUDIT.md`** (bản chuẩn). Không tuyên bố 100%. device-tested=0.
+
 > Bảng tham số/kiểu trả về/xử lý lỗi của từng API engine Moc, kèm mức tương thích với bản gốc.
 > Quy ước tương thích: **TÊN KHỚP** = cùng namespace.tên với gốc · **≈** = ý nghĩa tương đương, tên khác ·
 > **MOC** = Moc thêm, không có trong gốc. Hành vi/chữ ký so với gốc: phần lớn **chưa xác minh** (gốc là
@@ -39,6 +41,19 @@
 | sys.time() | — | giây Unix (số nguyên) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
 | sys.clock() | — | giây đơn điệu (số thực) | — | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
 | sys.rnd([a[,b]]) | 0/1/2 tham số | 0 arg→[0,1); 1 arg n→1..n; 2 arg→a..b | — | TÊN KHỚP (chữ ký do Moc định; chưa đối chiếu gốc) |
+| sys.available_memory() | — | byte còn dùng cho tiến trình (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
+| sys.total_memory() | — | RAM máy, byte (số) hoặc nil | host hook — hành vi chờ thiết bị | MOC |
+
+## screen (bổ sung — ghép với color)
+| screen.get_color(x,y) | toạ độ 0-based | số nguyên 0xRRGGBB tại điểm | cần ⛔ chụp màn hình | ≈ get_color |
+| screen.width() | — | chiều rộng màn hình (px) | — | ≈ width |
+| screen.height() | — | chiều cao màn hình (px) | — | ≈ height |
+
+## color  (thuần C — test đầy đủ Linux, không cần quyền)
+| color.rgb(r,g,b) | 3 kênh 0..255 (tự clamp) | số nguyên 0xRRGGBB | — | ≈ color |
+| color.explode(c) | số nguyên màu | r,g,b (0..255) | — | ≈ color |
+| color.distance(c1,c2) | 2 màu | chênh lệch kênh LỚN NHẤT (0..255) | — | MOC |
+| color.similar(c1,c2 [,tol]) | 2 màu, dung sai mỗi kênh (mặc định 0) | bool | — | MOC |
 
 ## json  (C thuần — test được trên Linux, không cần quyền)
 | json.encode(v) | nil/bool/số/chuỗi/bảng | chuỗi JSON | lỗi nếu kiểu lạ (function/userdata), NaN/Inf, lồng > 200, hoặc >64 MiB | TÊN KHỚP (hành vi chưa đối chiếu gốc) |
@@ -57,6 +72,8 @@
 | utils.sha1(s) | chuỗi (nhị phân OK) | chuỗi hex 40 ký tự (RFC 3174) | — | MOC |
 | utils.sha256(s) | chuỗi (nhị phân OK) | chuỗi hex 64 ký tự (FIPS 180-4) | — | MOC |
 | utils.crc32(s) | chuỗi (nhị phân OK) | số nguyên CRC-32 (IEEE/zlib, poly 0xEDB88320) | — | MOC |
+| utils.gen_uuid() | — | chuỗi UUID v4 (RFC 4122, 36 ký tự) | — | ≈ gen_uuid |
+| utils.random_bytes(n) | n số nguyên 0..1MiB | chuỗi n byte ngẫu nhiên (CSPRNG host) hoặc `nil,err` | n<0 / >1MiB → nil,err | MOC |
 
 ## file  (C thuần POSIX — test được trên Linux; trên iOS bị sandbox giới hạn trong container app)
 > Tên gốc XXTouch có namespace `file` nhưng **chữ ký chưa đối chiếu** được (binary). Dưới đây là chữ ký do Moc định.
@@ -72,6 +89,59 @@
 | file.copy(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; sao chép byte, xoá dst nếu lỗi giữa chừng | nguồn/đích lỗi → nil,err | file |
 | file.move(src,dst) | 2 đường dẫn | `true` hoặc `nil,err`; `rename`, fallback copy+remove nếu khác filesystem (EXDEV) | — | file |
 | file.read_lines(path) | đường dẫn | bảng dòng (tách `\n`, bỏ `\r` cuối; không newline cuối vẫn OK) hoặc `nil,err` | >128MiB → nil,err | file |
+
+## image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook Vision/ImageIO — logic C test ĐẦY ĐỦ trên Linux)
+> Ảnh là userdata (metatable `moc.image`, `__gc` tự giải phóng). Toạ độ **1-based**. Trần 1 ảnh **64 MiB**, ngân sách tổng ảnh/lần chạy **128 MiB** (ngoài trần Lua 256 MiB). Alpha **THẲNG (straight, không premultiplied)** — `load_file` un-premultiply sau khi CoreGraphics vẽ để khớp `image.new`. `load_file` chặn kích thước **trước khi** vẽ bitmap.
+> `image.new`/`crop`/`compare`/`pixel`/`size` là logic C thuần → **test đầy đủ trên Linux** (không chờ thiết bị).
+> `image.load_file` cần host decode (marshaling test qua stub; decode thật chờ thiết bị).
+| image.new(w,h,rgba) | w,h số nguyên>0; rgba chuỗi dài đúng w*h*4 | ảnh hoặc `nil,err` | sai độ dài/kích thước → nil,err | MOC |
+| image.load_file(path) | đường dẫn | ảnh hoặc `nil,err` | decode lỗi → nil,err | ≈ image |
+| img:size() | — | w,h | — | MOC |
+| img:pixel(x,y) | 1-based | r,g,b,a (0..255) hoặc nil nếu ngoài biên | — | ≈ color |
+| img:crop(x,y,w,h) | 1-based top-left | ảnh mới hoặc `nil,err` | ngoài biên → nil,err | image |
+| img:compare(other [,tol]) / image.compare(a,b [,tol]) | tol dung sai mỗi kênh (mặc định 0) | tỉ lệ khớp 0..1, hoặc `nil,err` nếu khác kích thước | — | ≈ image |
+
+## app (host hook Bundle.main / UIApplication — API CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi chờ thiết bị)
+> KHÔNG chạy/kill app khác (API riêng tư trên iOS — ghi "không hỗ trợ"). `open_url` chờ completion (ngắt được, ≤10s).
+> `can_open` phụ thuộc `LSApplicationQueriesSchemes` với scheme tuỳ biến (http/https luôn OK).
+| app.bundle_id() | — | định danh bundle (chuỗi) hoặc nil | — | ≈ app |
+| app.version() | — | CFBundleShortVersionString | — | ≈ app |
+| app.build() | — | CFBundleVersion | — | MOC |
+| app.name() | — | tên hiển thị | — | MOC |
+| app.open_url(url) | chuỗi URL | `true` nếu mở được, `false` nếu không/dừng | — | ≈ app |
+| app.can_open(url) | chuỗi URL | `true`/`false` (canOpenURL) | — | MOC |
+
+## dialog (host hook UIAlertController — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, UI chờ thiết bị)
+> Chặn luồng engine (off-main), hiện UIAlertController trên main; chờ **ngắt được** bằng cờ dừng (đóng hộp thoại khi dừng).
+> Không có view controller (chưa sẵn sàng) → trả nil/huỷ, KHÔNG crash.
+| dialog.alert(title [,message [,buttons]]) | buttons: bảng mảng nhãn (mặc định {"OK"}) | số thứ tự nút (1-based) hoặc nil nếu dừng | nhãn rỗng/không-chuỗi/chứa `\n` → nil,err (giữ đúng chỉ số); không present được → nil | MOC |
+| dialog.input(title [,message [,default]]) | — | chuỗi người nhập (OK) hoặc nil (huỷ/dừng) | — | MOC |
+| dialog.confirm(title [,message]) | nút "Huỷ"/"OK" | `true` nếu bấm OK, `false` nếu Huỷ, nil nếu dừng | — | MOC |
+
+## http (host hook URLSession — API CÔNG KHAI, không cần entitlement; ĐỒNG BỘ; marshaling test Linux, mạng thật chờ thiết bị)
+> Engine chạy trên queue nền `vn.moc.automation` (không phải main) → `http.*` chặn luồng engine an toàn
+> (completion URLSession ở hàng đợi riêng, không deadlock UI). Timeout mặc định 30s (deadline TỔNG, không chỉ timeout nghỉ).
+> Thân nhị phân an toàn (giữ byte `\0`). `headers` nhận bảng `{Key=Value}`; headers phản hồi trả về bảng `{Key=Value}`.
+> HTTP 4xx/5xx vẫn trả body+status (không coi là lỗi). Chờ phản hồi **ngắt được** bằng cờ dừng script.
+> Thân phản hồi giới hạn **64 MiB** (delegate hủy khi vượt, kể cả khi không khai Content-Length) để không vượt trần RAM engine.
+| http.get(url [,headers] [,timeout]) | url (bắt buộc), headers bảng, timeout giây | `body, status, headers_table` hoặc `nil, err` | lỗi mạng/url → nil,err | ≈ http.get |
+| http.post(url, body [,headers] [,timeout]) | url, body chuỗi (nhị phân OK), headers, timeout | như trên | như trên | ≈ http.post |
+| http.request({url,method,headers,body,timeout}) | bảng; thiếu url → nil,err; có body & không method → POST | như trên | như trên | MOC (gộp) |
+| http.download(url, path [,headers] [,timeout]) | url, đường dẫn tệp đích, headers, timeout | `true, status` hoặc `nil, err`; ghi thân ra tệp **atomic** (temp+rename, quyền 0644) | lỗi mạng → không tạo tệp | ≈ http.download |
+
+## device (host hook UIDevice/UIScreen — API iOS CÔNG KHAI, không cần entitlement; marshaling test Linux, hành vi thiết bị chờ iPhone)
+> KHÔNG expose định danh nhạy cảm (UDID/serial là API riêng tư — **không triển khai**). Bản gốc có ~39 hàm device
+> (nhiều hàm cần quyền hệ thống: toggle wifi/bt/brightness…) — Moc chỉ làm phần đọc thông tin công khai.
+> `screen_size()` đọc w,h từ **CÙNG một `UIScreen.bounds` snapshot** (tránh race khi xoay màn hình).
+> `battery_*` bật `isBatteryMonitoringEnabled` tạm thời rồi **khôi phục** trạng thái cũ (không tắt thứ nơi khác đã bật).
+| device.name() | — | tên thiết bị (chuỗi) hoặc nil | — | ≈ device (tên gốc chưa đối chiếu) |
+| device.model() | — | "iPhone"/"iPad"… | — | ≈ device |
+| device.system_version() | — | ví dụ "17.0" | — | ≈ device |
+| device.battery_state() | — | "unplugged"/"charging"/"full"/"unknown" | — | ≈ device |
+| device.idiom() | — | "phone"/"pad"/"tv"/"mac"/"unknown" | — | MOC |
+| device.battery_level() | — | 0..1 (hoặc -1 nếu chưa xác định), hoặc nil | — | ≈ device |
+| device.screen_scale() | — | tỉ lệ điểm→pixel (2.0/3.0) | — | ≈ device |
+| device.screen_size() | — | w,h điểm logic (số) hoặc nil | — | ≈ device |
 
 ## clipboard (host hook UIPasteboard — triển khai thật, test MARSHALING trên Linux; hành vi thiết bị chờ iPhone)
 > Không cần entitlement (pasteboard chung là API công khai). iOS 14+ việc ĐỌC có thể hiện thông báo "đã dán từ…".

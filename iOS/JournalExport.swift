@@ -8,7 +8,7 @@ enum JournalExport {
                     "Bắt đầu OCR", "Không tìm thấy chữ", "Đã đọc ảnh", "Lỗi OCR",
                     "Lỗi Lua", "Kết thúc Lua"]
         var allowed = Set(keys)
-        for language in ["vi", "en"] {
+        for language in ["vi", "en", "zh-Hans"] {
             guard let path = Bundle.main.path(forResource: language, ofType: "lproj"),
                   let bundle = Bundle(path: path) else { continue }
             allowed.formUnion(keys.map { tr($0, bundle: bundle) })

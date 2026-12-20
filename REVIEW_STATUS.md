@@ -6,13 +6,22 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 |---|---|
 | Codex CLI | 0.179.0, đăng nhập ChatGPT |
 | Watcher tự động | CÓ — `tools/codex-watch.sh` (dedup SHA, lock, ≤3 vòng/SHA, start/stop/status). Đã chạy thật. |
-| Lượt review gần nhất | 2026-12-19, watcher `once` → `codex review --trust --commit 0b605c8` (exit 0, 37s) — **0 finding (clipboard hội tụ)** |
-| Commit đã review | 0b605c8 (chốt clipboard); trước: 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
+| Lượt review gần nhất | 2026-12-19, watcher `once` → commit d100446 (exit 0) — **0 finding (sys POSIX hội tụ)** |
+| Commit đã review | b233fde (color, 0 finding), d3e9594/9a11aed/127c05e (http.download → 1×P2+1×P3), 5f1567d (sys memory, 0 finding), 6f6d83a (utils gen_uuid/random_bytes, 0 finding), 7293935 (chốt image), 3b36271, b3b701a, 9cff8f9 (feat image → 3×P1+2×P2); 4671b26 (chốt app), 898554b (feat app → 2×P2); 219ec6b (chốt dialog), d2c2eea, d2cf318 (feat dialog → 1×P1+3×P2); 506987a (chốt http), 0f2209c, ee41833, d33c8a3 (feat http → 3×P1+1×P2); 0a7a4f1 (chốt device), 7c412b1 (feat device → 1×P2+1×P3); trước: 0b605c8 (chốt clipboard), 38e5ad0, 7c412ca, c66428e, 98b9f1f, 2fe4e6b, 8fe4467, d726095, d24d4ea, 9ad4ca1, d7a1f05, bfaec96, ecad614, 2ab632d, 6ab94ec, 13e8173, 3c0d4d0, a06e9df, 61f22e3, d831f6f |
 | Lỗi phát hiện / đã vá | 2ab632d: 1×P2 (dossier ngụ ý pcall bắt lỗi HID — sai) → vá tài liệu. 6ab94ec: 1×P2 → vá. 13e8173: 1×P2 → vá. 3c0d4d0: 2×P3 → vá. a06e9df/61f22e3: mỗi 1 → vá. d831f6f: 8 → vá 7. |
 | Regression sau vá | `bash tests/run-automation.sh` PASS (vá 61f22e3 chỉ sửa tài liệu) |
 | BLOCKER | 0 về review. Workflow build-tipa.yml đã có `ldid -S`/`ldid -e` + kiểm khớp entitlements. Phần entitlements do chủ dự án quản lý (Claude không sửa). Xác minh HID/capture thật trên thiết bị vẫn chờ (chưa có `.ips`). |
 
 ## Lịch sử
+- color rgb/explode/distance/similar (b233fde): Codex **0 finding** ngay, thuần C test đầy đủ (xem `reviews/b233fde.md`).
+- http.download (127c05e→9a11aed→d3e9594): 2 vòng vá. V1 1×P2 (NUL path cắt cụt) + 1×P3 (tên /tmp cố định); v2 1×P3 (RNG seed theo giây → mkdtemp process-unique). d3e9594 **0 finding** (xem `reviews/9a11aed.md`).
+- sys memory available/total (5f1567d): Codex **0 finding** ngay. Host hook ProcessInfo/os_proc (xem `reviews/5f1567d.md`).
+- utils gen_uuid/random_bytes (6f6d83a): Codex **0 finding** ngay. UUID v4 + CSPRNG host hook (xem `reviews/6f6d83a.md`).
+- image (9cff8f9→b3b701a→3b36271→7293935): 3 vòng vá. V1 3×P1+2×P2 (overflow crop, ngân sách native, decode limit, ownership, alpha); v2 1×P1+2×P2 (ngân sách trước decode, GC trước từ chối, .copy blend); v3 2×P2 (GC khi cạn một phần — load_file + find_image). 7293935 **0 finding**, image hội tụ (xem `reviews/7293935.md`).
+- app (898554b→4671b26): 1 vòng vá. 2×P2 (open URL vẫn chạy sau khi waiter bỏ do main bận; luaL_checkstring cắt cụt URL tại NUL). 4671b26 **0 finding**, app hội tụ (xem `reviews/4671b26.md`).
+- dialog (d2cf318→d2c2eea→219ec6b): 2 vòng vá. Vòng1 1×P1+3×P2 (treo khi present fail, rò buffer nút, lệch chỉ số nút, retain cycle input); vòng2 1×P1 (double-free buffer nút khi add dấu phân tách thất bại sau realloc). 219ec6b **0 finding**, dialog hội tụ (xem `reviews/219ec6b.md`).
+- http (d33c8a3→ee41833→0f2209c→506987a): 3 vòng vá. Vòng1 3×P1+1×P2 (buffer stack, ngắt/deadline, trần RAM body, URL lifetime); vòng2 1×P1+3×P2 (trần header, box sở hữu buffer, cookie, deadline nghiêm); vòng3 1×P1+1×P2 (free header khi lỗi, mốc hoàn tất trong delegate). 506987a **0 finding**, http hội tụ (xem `reviews/506987a.md`).
+- 7c412b1 (feat device) → 0a7a4f1 (fix): Codex tìm 1×P2 (screen_size trộn w/h khi xoay do 2 dispatch) + 1×P3 (battery monitoring bật vĩnh viễn) → vá host hook `moc_host_device_screen` 1 snapshot + lưu/khôi phục monitoring. Re-review 0a7a4f1 **0 finding**, device hội tụ (xem `reviews/0a7a4f1.md`).
 - Khởi tạo hồ sơ review + governance. Nhật ký từng lượt ở `reviews/<SHA>.md`.
 - d831f6f: Codex tìm 2×P0, 3×P1, 3×P2 → Claude vá 7 mục (xem `reviews/d831f6f.md`), test PASS.
 - 61f22e3: watcher phát hiện + Codex tìm 1×P2 (hướng dẫn ldid sai vị trí) → vá `PERMISSIONS.md` (xem `reviews/61f22e3.md`).
@@ -33,3 +42,8 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - c66428e: Codex **0 finding** — string helpers (replace/pad/lines, UTF-8 đúng) hội tụ (xem `reviews/c66428e.md`).
 - 7c412ca: Codex 2×P2 (clipboard.get rò buffer khi pushstring OOM; selftest ghi đè pasteboard) → vá userdata __gc + selftest opt-in không phá hoại (xem `reviews/7c412ca.md`).
 - 38e5ad0/0b605c8: Codex 2×P2 (giữ buffer tới GC; race metatable OOM) → vá free ngay + metatable tạo mới; **0 finding** chốt clipboard (xem `reviews/0b605c8.md`).
+
+## Vòng audit liên tục (2026-12-19)
+- **Vòng 2**: Codex audit sâu 42 file Swift + CvBridge.mm → **13 bug thật** đã vá (xem PROGRESS.md), Claude review chéo từng diff trước merge (ZipHost/WebControl/CvBridge/XXTouchClient/WebControlPanel/PixelSelection). swiftparse PASS, regression PASS (gồm stress 3f + zipapi 3e), merge `--no-ff` sạch, 0 commit chạm Entitlements.plist. Claude bổ sung tests/stress.c (biên cv/zip/image/json/base64, sạch ASan/UBSan).
+
+- codex/groupB (2026-12-20) — Chờ Claude review json/base64/string/table, nhất là từ chối UTF-8 lỗi, khóa JSON không hợp lệ và strict Base64 tùy chọn. Không thay plist.
