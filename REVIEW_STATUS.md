@@ -94,3 +94,15 @@ Commits: 1d47f2c (APPLE-PERMISSION 4 tầng unsandbox), 4635bcd (IOS-PATH-MATRIX
   fail-open data_path nil, ranh giới tiền tố '1ferverOther') → VÁ → RETEST (strict/ASan/
   regression exit 0) → **Codex re-review = OK**. Vòng đóng.
 - Battery ASan+UBSan: apicover/dataapi/integchain/fileapi/stability/stress = 0 marker.
+
+## 2026-12-20 — Full OpenCV (Linux thật) + review chéo vòng 2 (TEST, local)
+Commits: 3b8c539 (test OpenCV thật), 868e0b9 (docs OpenCV+license), 569e764 (vá Codex vòng 2).
+- Full OpenCV: lấy OpenCV 4.5.4 (apt-get download+dpkg -x, KHÔNG sudo), biên dịch CvBridge.mm
+  nhánh thật (g++ -x c++), chạy cvapi.c → 10 op host-cv PASS với OpenCV THẬT (không stub).
+  Test tái lặp tests/cv-real-opencv.sh (block 3d-real; SKIP sạch nếu thiếu OpenCV).
+  License xác minh: Apache-2.0 AND BSD-3-Clause (permissive). xcframework thật vẫn cần macOS.
+- **Review chéo Codex (độc lập) vòng 2**: tìm thêm 4 điểm (lỗi host nonzero gán nhầm perm;
+  NUL truncation; path.join dừng ở nil; mất absolute) → VÁ (host_err tách perm_err; NUL guard;
+  select('#') + giữ absolute) → RETEST exit 0 → **Codex re-review = OK**. Vòng đóng.
+- 2 file workflow (build-tipa.yml + verify-moc.yml) đã gửi chủ dự án để upload thủ công
+  (token thiếu workflow scope). Cả hai manual-only, hợp lệ YAML.
