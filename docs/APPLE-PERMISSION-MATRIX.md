@@ -28,3 +28,57 @@
 
 > Ràng buộc: Claude chỉ ghi quyền vào tài liệu `docs/apple-submission/`, KHÔNG tự sửa `Entitlements.plist`.
 > Mọi API phụ thuộc quyền được xử lý lỗi an toàn (trả lỗi Lua gọn, không crash) khi thiếu quyền.
+
+---
+
+# UNSANDBOX & QUYỀN HỆ THỐNG ĐẶC BIỆT — tổng hợp để làm việc với Apple
+
+> Tài liệu cho **chủ dự án** mang đi làm việc với Apple. Phân tầng theo KHẢ NĂNG được
+> cấp qua Apple Developer Program chuẩn. Claude KHÔNG khẳng định Apple sẽ cấp; KHÔNG
+> sửa `Entitlements.plist`. **Tất cả API dưới đây vẫn GỌI ĐƯỢC trong XtouchPR** (trả lỗi
+> rõ: READY-PENDING-PERMISSION hoặc PLATFORM-UNSUPPORTED) — không bỏ khỏi danh sách đối chiếu.
+
+## Tầng 1 — Apple cấp qua cơ chế chuẩn (usage-string + runtime prompt). ĐÃ TÍCH HỢP.
+| Quyền | Info.plist key | API | Trạng thái |
+|---|---|---|---|
+| Camera | `NSCameraUsageDescription` | utils.open/close_code_scanner | code xong, device-tested=0 |
+| Contacts | `NSContactsUsageDescription` | utils.add_contacts/remove_all_contacts | code xong, device-tested=0 |
+| Photos (add) | `NSPhotoLibraryAddUsageDescription` | utils.video_to_album | code xong, device-tested=0 |
+| Photos (read) | `NSPhotoLibraryUsageDescription` | image.load_file / dò ảnh | code xong, device-tested=0 |
+| Local Network | `NSLocalNetworkUsageDescription` | điều khiển XXTouch LAN | code xong |
+| Background | `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | Scheduler | code xong |
+→ **Chủ dự án**: không cần xin Apple phê duyệt đặc biệt; chỉ cần usage-string (đã có trong project.yml) + người dùng đồng ý lúc chạy.
+
+## Tầng 2 — Capability khai trong Apple Developer (Apple thường cấp). CẦN CẤU HÌNH.
+| Capability | Dùng cho | Cần | Trạng thái |
+|---|---|---|---|
+| App Groups (`group.com.xtouchpr.*`) | Widget ↔ app chia sẻ dữ liệu | bật App Groups trong Developer portal + Provisioning Profile + Entitlements.plist | ENTITLEMENT-PENDING; code widget đã có |
+| ReplayKit Broadcast Upload Extension | chụp màn hình chính chủ (screen.snapshot/ocr trên MÀN HÌNH APP) | thêm Broadcast Upload Extension target + entitlement | thiết kế; chưa dựng extension |
+→ **Chủ dự án**: App Group là quyền phổ biến, Apple thường cấp. ReplayKit broadcast chụp được màn hình app (không chụp app khác).
+
+## Tầng 3 — Private entitlement / HID (Apple KHÔNG cấp cho dev bên thứ ba qua Program chuẩn).
+| API | Năng lực | Tại sao hạn chế | Phân loại |
+|---|---|---|---|
+| touch.down/move/up/tap/swipe/drag/on, touch.show_pose | bơm sự kiện chạm HID | `com.apple.security.exception`/IOKit HID là private entitlement | READY-PENDING-PERMISSION |
+| key.down/up/press/send_text | bơm phím/IME toàn hệ thống | như trên (HID/assistive) | READY-PENDING-PERMISSION |
+| accelerometer.simulate/shake/rotate_home_on_* | GIẢ cảm biến | không có API công khai để bơm giá trị cảm biến | READY-PENDING-PERMISSION |
+| screen.init/keep/unkeep/is_keeped/rotate_xy/init_home_on_* | phiên chụp toàn màn hình/điều hướng | cần quyền chụp ngoài sandbox app | READY-PENDING-PERMISSION |
+→ **Chủ dự án**: nhóm này là lõi automation XXTouch. Trên iOS tiêu chuẩn cần **Managed/Supervised (MDM)**, **Enterprise/custom distribution**, hoặc mô hình **sideload/JB**. Kiến trúc XtouchPR đã sẵn (weak host symbol): khi môi trường cung cấp host HID/capture hợp lệ → hoạt động; chưa có → trả lỗi rõ.
+
+## Tầng 4 — Unsandbox / điều khiển liên-tiến-trình / định danh riêng tư (iOS tiêu chuẩn KHÔNG có).
+54 API — **PLATFORM-UNSUPPORTED** (gọi được, trả lỗi 'PLATFORM-UNSUPPORTED'):
+| Nhóm | API (số lượng) | Cần (môi trường) |
+|---|---|---|
+| Điều khiển/đọc app khác | app.all_procs/bundles/close/front_bid/front_pid/input_text/install/is_running/pid_for_bid/png_data_for_bid/quit/run/set_speed_add/uninstall (18, gồm mem_base_address/mem_find/mem_read/mem_write) | unsandbox + task_for_pid (JB/private) |
+| Bật-tắt radio / khoá / định danh | device: turn_on/off_{airplane,bluetooth,data,vpn,wifi}, lock/unlock_{orien,screen}, assistive_touch_*, reduce_motion_*, set_name/set_volume, is_*_locked/is_vpn_on, serial_number/udid/wifi_mac (26) | private framework / unsandbox (JB) |
+| Xoá dữ liệu hệ thống/app khác | clear.all_keychain/all_photos/app_data/caches/cookies/idfav/keychain/pasteboard (8) | unsandbox (JB) |
+| Giả GPS | gps.clear/gps.fake (2) | location spoofing (JB/MDM giả lập) |
+→ **Chủ dự án**: Apple KHÔNG cung cấp các năng lực này cho app bên thứ ba trên iOS tiêu chuẩn (đòi hỏi jailbreak/private framework/unsandbox). Ghi nhận là **giới hạn nền tảng**, không phải nợ kỹ thuật XtouchPR. Giữ trong danh sách đối chiếu + trả lỗi rõ để script cũ không crash.
+
+## Tóm tắt hành động cho chủ dự án
+1. Tầng 1: đã xong — chỉ kiểm thử trên máy.
+2. Tầng 2: bật **App Groups** (dễ) + cân nhắc **ReplayKit Broadcast** (chụp màn hình app).
+3. Tầng 3: quyết định kênh phân phối (MDM/Enterprise/sideload) cho HID/capture lõi automation.
+4. Tầng 4: ghi nhận giới hạn nền tảng; chỉ khả dụng nếu môi trường JB/unsandbox.
+
+> Claude tiếp tục FIX các hạng mục KHÁC (không phụ thuộc quyền) song song — không dừng dự án để chờ Apple.
