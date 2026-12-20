@@ -101,3 +101,15 @@ Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm 
 - ✅ PRE-APPLE-CHECKLIST §8: PRE-APPLE-FINAL-CHECKLIST.md (go/no-go matrix, blocker rõ).
 - ⛔ LS-GOLIVE / device 0/24 / macOS-Xcode / Apple entitlement: chờ môi trường + chủ dự án.
 - ⬜ (tùy chọn) ZipHost discard rollback; đo tải kéo dài nhiều giờ trên server production.
+
+## Z. COMPLETE ALL FEASIBLE (2026-12-20) — 21 SCOPE + APPLE-public
+- ✅ Z1 thread.* scheduler hợp tác (current_id/dispatch/kill/register_event/unregister_event/timer_start/timer_stop/wait + pump/run_loop/emit) + timer.after/every/cancel — [Claude] prelude, apicover PASS, strict -Werror OK
+- 🔄 Z2 utils.qr_encode — vendored qrcodegen (MIT) C + bridge → image [Claude]
+- 🔄 Z3 sys.net_time — parse HTTP Date header [Claude]
+- 🔄 Z4 cloud_ocr.ocr (opt-in, endpoint cấu hình, data-control) + vocr.report_error (local log) [Claude]
+- 🔄 Z5 utils.launch_args / is_launch_via_app — host extern + prelude [Claude]
+- 🔄 Z6 ftp.download/upload — iOS/FtpBackend.c BSD sockets + in-proc mock test [Claude; Codex exec kết thúc sau 1 bước → Claude làm]
+- ⬜ Z7 webview.* — C bridge + Swift WKWebView (UNTESTED-device) [Claude]
+- ⬜ Z8 utils Contacts/Camera/Photos — host Swift + Info.plist usage strings (CÔNG KHAI, chỉ cần user-permission, KHÔNG Entitlements) [Claude]
+- ⬜ Z9 APPLE-FINAL-PERMISSION-REQUEST.md + cập nhật toàn bộ hồ sơ Apple VI/EN
+> Ghi chú Codex: trong môi trường này `codex exec` thường kết thúc sau 1 lần gọi tool (reasoning effort none) → không hoàn thành triển khai đa-file; Codex dùng cho REVIEW một-phát (đã bắt được lỗi atomicity thật ở lô trước). Claude đảm nhận triển khai, Codex review chéo.

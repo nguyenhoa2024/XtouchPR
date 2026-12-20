@@ -31,9 +31,56 @@ int main(void){
         "local ok2,v2 = thread.resume(co, 5); assert(ok2 and v2==10, 'return='..tostring(v2))\n"
         "assert(thread.status(co)=='dead')\n"
         "local c2,s = thread.start(function() return 1 end); assert(s==true)\n"
+        /* ---- thread scheduler hợp tác (dispatch/wait/timer/event/kill) ---- */
+        "local order={} \n"
+        "thread.dispatch(function() table.insert(order,'a1') thread.wait(5) table.insert(order,'a2') end)\n"
+        "local hits=0 thread.timer_start(3,function() hits=hits+1 end,true)\n"   /* lặp mỗi 3ms */
+        "local evn=0 local eid=thread.register_event('ping',function(x) evn=evn+x end)\n"
+        "assert(thread.emit('ping',2)==1 and evn==2)\n"
+        "thread.unregister_event('ping',eid) assert(thread.emit('ping',9)==0 and evn==2)\n"
+        "local kid=thread.dispatch(function() while true do thread.wait(1) end end)\n"
+        "assert(thread.kill(kid)==true and thread.kill(kid)==false)\n"
+        "thread.run_loop(30)\n"                                                  /* bơm 30ms */
+        "assert(order[1]=='a1' and order[2]=='a2', 'order='..tostring(order[1])..','..tostring(order[2]))\n"
+        "assert(hits>=2, 'timer hits='..hits)\n"                                 /* ít nhất vài lần lặp */
+        "assert(thread.current_id()==0)\n"                                       /* ngoài task = main */
         /* ---- timer ---- */
         "local t0 = timer.tick(); assert(type(t0)=='number')\n"
         "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"
+        "local tv=0 local ta=timer.after(2,function() tv=tv+1 end); thread.run_loop(20); assert(tv==1, 'after tv='..tv)\n"
+        "assert(type(ta)=='number' and timer.cancel(ta)==false)\n"             /* đã chạy xong -> cancel trả false */
+        /* ---- sys.net_time / parse_http_date (thuần, UTC, không mạng) ---- */
+        "assert(sys.parse_http_date('Thu, 01 Jan 1970 00:00:00 GMT')==0, 'epoch0')\n"
+        "assert(sys.parse_http_date('Wed, 21 Oct 2026 07:28:00 GMT')==1792567680, 'date2026')\n"
+        "assert(sys.parse_http_date('rác')==nil)\n"
+        /* ---- cloud_ocr: kiểm soát dữ liệu — chưa cấu hình thì KHÔNG gửi, trả nil,err ---- */
+        "local cv,ce=cloud_ocr.ocr('fakebytes'); assert(cv==nil and type(ce)=='string')\n"
+        "assert(cloud_ocr.configure('https://ocr.local/api')==true and cloud_ocr.endpoint=='https://ocr.local/api')\n"
+        "local cv2,ce2=cloud_ocr.ocr(12345); assert(cv2==nil and type(ce2)=='string')\n"  /* kiểu sai -> nil,err */
+        "cloud_ocr.endpoint=nil\n"                                              /* reset trạng thái */
+        /* ---- vocr.report_error: log cục bộ, trả true ---- */
+        "assert(vocr.report_error('loi test')==true)\n"
+        "assert(vocr.report_error({code=1})==true)\n"
+        /* ---- utils.launch_args / is_launch_via_app (mặc định an toàn khi host chưa đặt) ---- */
+        "assert(type(utils.launch_args())=='table' and #utils.launch_args()==0)\n"
+        "assert(utils.is_launch_via_app()==false)\n"
+        "_MOC_LAUNCH_ARGS={'a','b'} _MOC_LAUNCHED_VIA_APP=true\n"
+        "assert(#utils.launch_args()==2 and utils.launch_args()[1]=='a' and utils.is_launch_via_app()==true)\n"
+        "_MOC_LAUNCH_ARGS=nil _MOC_LAUNCHED_VIA_APP=nil\n"
+        /* ---- ftp: đăng ký tồn tại; harness này KHÔNG link FtpBackend -> trả nil,err gọn (không crash) ---- */
+        "assert(type(ftp.download)=='function' and type(ftp.upload)=='function')\n"
+        "do local ok,e=ftp.download('127.0.0.1','r','/tmp/x'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=ftp.download({}); assert(ok==nil and type(e)=='string') end\n"   /* thiếu tham số -> nil,err */
+        /* ---- tính năng host iOS: đăng ký tồn tại + degrade gọn trên Linux (weak extern NULL) ---- */
+        "assert(type(utils.qr_encode)=='function' and type(utils.add_contacts)=='function')\n"
+        "assert(type(utils.open_code_scanner)=='function' and type(utils.video_to_album)=='function')\n"
+        "assert(type(webview.show)=='function' and type(webview.eval)=='function' and type(webview.destroy)=='function')\n"
+        "do local ok,e=utils.qr_encode('hi'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.add_contacts('Tên','0900'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
+        "assert(utils.close_code_scanner()==false)\n"             /* không có host -> false */
         /* ---- clipboard (host stub trong tiến trình) ---- */
         "clipboard.clear(); assert(clipboard.has_text()==false)\n"
         "assert(clipboard.set('xin chào'))\n"

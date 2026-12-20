@@ -50,8 +50,9 @@ targets:
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
-        NSCameraUsageDescription: "XtouchPR sử dụng đèn flash của camera khi bạn bật đèn pin bằng script."
-        NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh vào album khi bạn chọn lưu."
+        NSCameraUsageDescription: "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu."
+        NSContactsUsageDescription: "XtouchPR thêm hoặc xoá liên hệ khi script của bạn yêu cầu."
+        NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh/video vào album khi bạn chọn lưu."
         NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
         NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
         NSAppTransportSecurity:

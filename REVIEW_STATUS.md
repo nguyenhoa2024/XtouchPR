@@ -47,3 +47,27 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - **Vòng 2**: Codex audit sâu 42 file Swift + CvBridge.mm → **13 bug thật** đã vá (xem PROGRESS.md), Claude review chéo từng diff trước merge (ZipHost/WebControl/CvBridge/XXTouchClient/WebControlPanel/PixelSelection). swiftparse PASS, regression PASS (gồm stress 3f + zipapi 3e), merge `--no-ff` sạch, 0 commit chạm Entitlements.plist. Claude bổ sung tests/stress.c (biên cv/zip/image/json/base64, sạch ASan/UBSan).
 
 - codex/groupB (2026-12-20) — Chờ Claude review json/base64/string/table, nhất là từ chối UTF-8 lỗi, khóa JSON không hợp lệ và strict Base64 tùy chọn. Không thay plist.
+
+## Đợt 17 — host features (2026-12-20)
+- **`3796fce`** (qr/contacts/camera/photos/webview):
+  - **Codex**: review single-shot **TIMEOUT/không ra output** (exit 143) — đúng giới hạn đã ghi (codex exec dừng sớm). KHÔNG dùng được vòng này.
+  - **Claude self-review** (thay thế): kiểm chữ ký C extern ↔ Swift `@_cdecl` **khớp 1-1** (webview 12 tham số; `size_t`↔`Int`; `unsigned char**`↔nested pointer; `int`↔`Int32`). Bộ nhớ: `qr_encode` nhánh lỗi **không rò** (userdata bị bỏ với rgba=NULL, accounted=0; nếu quá ngân sách thì `free(rgba)` trước khi báo lỗi). `l_webview_op` eval dùng `static char buf[65536]` — an toàn (engine đơn luồng; Swift luôn `strlcpy` kết thúc NUL khi rc=0; C cũng set `buf[0]=0`). Degrade (weak NULL) test ở apicover. **0 phát hiện** trong phạm vi tĩnh kiểm được.
+  - **CHƯA kiểm được**: build/parse Swift trên macOS; chạy thiết bị (device-tested=0). Ghi nhận là blocker nền tảng, KHÔNG phải PASS.
+
+## Đợt 17b — Codex review ĐỘC LẬP (inline code, KHÔNG timeout) + FIX (2026-12-20)
+Chia nhỏ review theo module, dán code vào prompt (không cần codex mở file) → **chạy xong, có kết quả thật** (khắc phục timeout đợt trước).
+- **Codex (C bindings)** — 3 phát hiện, ĐÃ VÁ:
+  1. `l_utils_close_code_scanner` luôn trả true dù host lỗi → trả `rc==0`.
+  2. `l_webview_op` dùng `static char buf` chung → chuyển buffer cấp phát riêng mỗi lần eval (malloc/free).
+  3. `l_webview_op` ép `lua_Integer`→`int` không kiểm miền → thêm chặn `0<=id<=INT_MAX`.
+- **Codex (HostFeatures.swift)** — nhiều phát hiện, ĐÃ VÁ phần khả thi an toàn:
+  - Deadlock nếu gọi trên main thread (main.async + sem.wait) → thêm `hfOffMainOK()` guard cho mọi hàm chặn.
+  - webview.eval nuốt lỗi JS trả 0 → trả lỗi (`nil,err`).
+  - webview.show URL không hợp lệ vẫn tạo view → kiểm URL trước, trả lỗi.
+  - video_to_album bỏ qua `creationRequest==nil` → kiểm nil + kết quả performChanges.
+  - scanner/eval bỏ qua cắt chuỗi strlcpy → `hfCopyOut` phát hiện cắt, trả lỗi.
+  - scanner `metadataObjectTypes` lọc theo `availableMetadataObjectTypes` (tránh NSException).
+  - scanner start/stop session cùng queue nền (không đua/treo main).
+  - (GHI NHẬN, chưa vá vì rủi ro SDK): contacts `.limited` iOS18 — cần SDK iOS18 để phân biệt; để nguyên + ghi chú.
+- **RETEST sau vá**: strict engine compile `-Wall -Wextra -Werror` PASS; apicover -O1 + **ASan+UBSan 0 marker**; regression **22 PASS + ALL AUTOMATION TESTS PASSED** (exit 0).
+- **GIỚI HẠN TRUNG THỰC**: các vá Swift **chưa compile được** ở đây (iOS-only import; `swiftc -parse` Linux bỏ qua toàn bộ thân `#if os(iOS)`). Đã tự kiểm cân bằng `{}`/`()`/`#if`, 6 `@_cdecl` khớp 6 extern. device-tested vẫn **0/24**.

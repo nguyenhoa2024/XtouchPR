@@ -60,3 +60,11 @@ LOCAL-only (không push/PR/Actions/TIPA) · không sửa `Entitlements.plist` ·
 3. Gửi hồ sơ Apple xin entitlement HID + chụp màn hình.
 4. Khi muốn xuất gói: ra lệnh **DUYỆT BUILD TIPA**.
 5. Device-test theo `docs/apple-submission/09-DEVICE-TEST-PLAN.md`.
+
+## Checkpoint 2026-12-20 (Đợt 17 — API công khai iOS)
+- **HEAD TEST(local)**: `b3ba861` (branch build/moc-tipa). MAIN & GitHub origin: KHÔNG đổi (ràng buộc: local-only, no push/UPDATE MAIN).
+- **Commit đợt này**: `3796fce` (code host features) → `1e31342` (docs Apple) → `b3ba861` (docs parity).
+- **Hoàn thành**: 21/21 API SCOPE + 5 API APPLE-public (contacts/camera/photos). Coverage khớp-tên 78→**104/176**.
+- **Test**: regression **ALL AUTOMATION TESTS PASSED** (23 PASS/0 FAIL); strict engine compile `-Werror` PASS. Codex review timeout (self-review thay thế, 0 finding tĩnh).
+- **Blocker còn lại (trung thực)**: (1) device-tested **0/24** — không macOS/Xcode/iPhone → Swift host CHƯA build/chạy; (2) 18 API APPLE còn lại = HID/IME/screen-session private entitlement (chỉ sideload/TrollStore), ngoài tầm code; (3) 54 PLATFORM-LIMIT = giới hạn iOS, không app nào làm được.
+- **Việc khả thi còn lại (gợi ý vòng sau)**: thêm test fuzz/thread cho scheduler; rà 54 PLATFORM-LIMIT từng API tìm biến thể in-app công khai (vd ReplayKit in-app cho screen capture nội bộ); chuẩn bị wiring Full OpenCV cho Actions (CV-stub vẫn mặc định). KHÔNG build TIPA (chờ "DUYỆT BUILD TIPA").

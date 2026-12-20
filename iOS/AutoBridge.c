@@ -91,6 +91,30 @@ extern int  moc_host_http(const char *method, const char *url, const char *heade
                           const void *body, size_t bodylen, double timeout_s,
                           long *status, char **resp_headers, char **resp_body,
                           size_t *resp_len, char **err);
+// ftp.* backend (iOS/FtpBackend.c, BSD sockets). WEAK: nếu build không link FtpBackend.c thì con trỏ = NULL
+// và ftp.download/upload trả lỗi gọn (không phá link các harness test không dùng ftp).
+extern int  moc_ftp_get(const char *host, int port, const char *user, const char *pass,
+                        const char *remote, const char *localpath, int timeout_ms,
+                        char *err, size_t errcap) __attribute__((weak));
+extern int  moc_ftp_put(const char *host, int port, const char *user, const char *pass,
+                        const char *remote, const char *localpath, int timeout_ms,
+                        char *err, size_t errcap) __attribute__((weak));
+// --- Tính năng host chỉ chạy trên iOS (API công khai + quyền người dùng). WEAK: non-iOS/harness
+// không có impl -> con trỏ NULL -> binding trả lỗi gọn (kiến trúc sẵn, device-tested=0, Swift chưa build macOS).
+// qr_encode: CoreImage CIQRCodeGenerator -> RGBA (không cần quyền).
+extern int  moc_host_qr_encode(const char *utf8, int scale, int *w, int *h, unsigned char **rgba) __attribute__((weak));
+// Contacts (NSContactsUsageDescription): thêm/ xoá-tất-cả liên hệ do script tạo.
+extern int  moc_host_contacts_add(const char *name, const char *phone, char *err, size_t errcap) __attribute__((weak));
+extern int  moc_host_contacts_remove_all(char *err, size_t errcap) __attribute__((weak));
+// Camera (NSCameraUsageDescription): quét mã QR/vạch -> chuỗi (đồng bộ, hiện UI scanner).
+extern int  moc_host_code_scanner(int open, char *out, size_t outcap, char *err, size_t errcap) __attribute__((weak));
+// Photos (NSPhotoLibraryAddUsageDescription): lưu video vào thư viện ảnh.
+extern int  moc_host_video_to_album(const char *path, char *err, size_t errcap) __attribute__((weak));
+// WebView (WKWebView): overlay web. op: 1=show(url/html -> trả id>=0, -1 lỗi), 2=eval(js->out), 3=frame, 4=hide, 5=show_again, 6=destroy.
+// op=2 ghi kết quả JS vào out[0..outcap); các op khác out có thể NULL. Trả 0 OK (hoặc id với op=1), !=0/-1 lỗi.
+extern int  moc_host_webview(int op, int id, const char *s, int is_html,
+                             double a, double b, double c, double d,
+                             char *out, size_t outcap, char *err, size_t errcap) __attribute__((weak));
 // Hộp thoại (UIAlertController — API công khai). ĐỒNG BỘ (chặn luồng engine off-main, hiện UI trên main).
 // buttons: "Nhãn1\nNhãn2\n..."; *chosen: nút được chọn (1-based). Trả 0 nếu người dùng chọn/nhập; !=0 nếu dừng/lỗi.
 extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
@@ -1557,6 +1581,43 @@ static int l_http_download(lua_State *L){   /* download(url, path [,headers] [,t
     return http_core(L,"GET",url,NULL,0,hdr,to,path);
 }
 
+/* ftp.download / ftp.upload — truyền tệp FTP (passive, binary) qua FtpBackend.c.
+   Dạng bảng: {host,port,user,pass,remote,local|path,timeout(giây)}.
+   Dạng vị trí: (host, remote, local [,user [,pass [,port [,timeout]]]]). */
+static int l_ftp_xfer(lua_State *L, int upload){
+    const char *host=NULL,*user=NULL,*pass=NULL,*remote=NULL,*localp=NULL;
+    int port=0, timeout_ms=0;
+    if(lua_istable(L,1)){
+        lua_getfield(L,1,"host");   host=lua_tostring(L,-1);
+        lua_getfield(L,1,"port");   port=(int)lua_tointeger(L,-1);
+        lua_getfield(L,1,"user");   user=lua_tostring(L,-1);
+        lua_getfield(L,1,"pass");   pass=lua_tostring(L,-1);
+        lua_getfield(L,1,"remote"); remote=lua_tostring(L,-1);
+        lua_getfield(L,1,"local");  localp=lua_tostring(L,-1);
+        if(!localp){ lua_getfield(L,1,"path"); localp=lua_tostring(L,-1); }
+        lua_getfield(L,1,"timeout"); if(lua_isnumber(L,-1)) timeout_ms=(int)(lua_tonumber(L,-1)*1000.0);
+        /* các giá trị neo trên stack tới hết lời gọi (không pop) */
+    } else {
+        host=luaL_checkstring(L,1);
+        remote=luaL_checkstring(L,2);
+        localp=luaL_checkstring(L,3);
+        user=luaL_optstring(L,4,NULL);
+        pass=luaL_optstring(L,5,NULL);
+        port=(int)luaL_optinteger(L,6,0);
+        timeout_ms=(int)(luaL_optnumber(L,7,0)*1000.0);
+    }
+    if(!host || !remote || !localp){ lua_pushnil(L); lua_pushstring(L,"ftp: cần host, remote, local"); return 2; }
+    int (*fn)(const char*,int,const char*,const char*,const char*,const char*,int,char*,size_t)
+        = upload ? moc_ftp_put : moc_ftp_get;
+    if(!fn){ lua_pushnil(L); lua_pushstring(L,"ftp: backend không khả dụng trong bản build này"); return 2; }
+    char err[256]; err[0]=0;
+    int rc = fn(host, port, user, pass, remote, localp, timeout_ms, err, sizeof err);
+    if(rc){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"ftp: lỗi"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_ftp_download(lua_State *L){ return l_ftp_xfer(L,0); }
+static int l_ftp_upload(lua_State *L){ return l_ftp_xfer(L,1); }
+
 /* ---------- dialog (UIAlertController — API công khai, ĐỒNG BỘ) ---------- */
 static int dlg_box_gc(lua_State *L){
     char **b = (char**)lua_touserdata(L,1);
@@ -2551,6 +2612,90 @@ static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
 }
 static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop()) luaL_error(L,"Đã dừng"); }
 
+/* ---------- tính năng host iOS (qr/contacts/camera/photos/webview) — WEAK, degrade gọn ---------- */
+static int l_utils_qr_encode(lua_State *L){
+    const char *txt = luaL_checkstring(L,1);
+    lua_Integer scale = luaL_optinteger(L,2,6);
+    if(scale < 1 || scale > 64){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: scale phải 1..64"); return 2; }
+    if(!moc_host_qr_encode){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: không khả dụng (chỉ iOS/CoreImage)"); return 2; }
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
+    im->w=0; im->h=0; im->rgba=NULL; im->accounted=0;
+    luaL_setmetatable(L, IMG_MT);
+    int w=0,h=0; unsigned char *rgba=NULL;
+    if(moc_host_qr_encode(txt,(int)scale,&w,&h,&rgba) || !rgba){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: tạo mã QR thất bại"); return 2; }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: kích thước không hợp lệ"); return 2; }
+    size_t n=(size_t)w*(size_t)h*4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    return 1;
+}
+static int l_utils_add_contacts(lua_State *L){
+    const char *name = luaL_checkstring(L,1);
+    const char *phone = luaL_optstring(L,2,"");
+    if(!moc_host_contacts_add){ lua_pushnil(L); lua_pushstring(L,"utils.add_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_contacts_add(name,phone,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.add_contacts: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_utils_remove_all_contacts(lua_State *L){
+    if(!moc_host_contacts_remove_all){ lua_pushnil(L); lua_pushstring(L,"utils.remove_all_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_contacts_remove_all(err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.remove_all_contacts: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_utils_open_code_scanner(lua_State *L){
+    (void)L;
+    if(!moc_host_code_scanner){ lua_pushnil(L); lua_pushstring(L,"utils.open_code_scanner: không khả dụng (chỉ iOS, cần quyền Camera)"); return 2; }
+    char out[4096]; out[0]=0; char err[256]; err[0]=0;
+    if(moc_host_code_scanner(1,out,sizeof out,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.open_code_scanner: thất bại/hủy"); return 2; }
+    lua_pushstring(L,out); return 1;   /* chuỗi mã quét được */
+}
+static int l_utils_close_code_scanner(lua_State *L){
+    if(!moc_host_code_scanner){ lua_pushboolean(L,0); return 1; }
+    char err[256]; err[0]=0;
+    int rc = moc_host_code_scanner(0,NULL,0,err,sizeof err);   /* đóng */
+    lua_pushboolean(L, rc==0); return 1;   /* phản ánh kết quả host, không luôn true */
+}
+static int l_utils_video_to_album(lua_State *L){
+    const char *path = luaL_checkstring(L,1);
+    if(!moc_host_video_to_album){ lua_pushnil(L); lua_pushstring(L,"utils.video_to_album: không khả dụng (chỉ iOS, cần quyền Photos)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_video_to_album(path,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.video_to_album: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+/* webview.* — overlay WKWebView (host iOS). Trả id (show) / chuỗi (eval) / bool. */
+static int l_webview_show(lua_State *L){
+    const char *s = luaL_checkstring(L,1);
+    int is_html = lua_toboolean(L,2);
+    double x=luaL_optnumber(L,3,0), y=luaL_optnumber(L,4,0), w=luaL_optnumber(L,5,0), h=luaL_optnumber(L,6,0);
+    if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview.show: không khả dụng (chỉ iOS)"); return 2; }
+    char err[256]; err[0]=0;
+    int id = moc_host_webview(1,0,s,is_html,x,y,w,h,NULL,0,err,sizeof err);
+    if(id < 0){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview.show: thất bại"); return 2; }
+    lua_pushinteger(L,id); return 1;
+}
+static int l_webview_op(lua_State *L, int op){
+    lua_Integer id64 = luaL_checkinteger(L,1);
+    if(id64 < 0 || id64 > INT_MAX){ lua_pushnil(L); lua_pushstring(L,"webview: id không hợp lệ"); return 2; }
+    int id = (int)id64;
+    if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview: không khả dụng (chỉ iOS)"); return 2; }
+    char err[256]; err[0]=0;
+    double a=0,b=0,c=0,d=0; const char *s=NULL;
+    if(op==2){ s = luaL_checkstring(L,2); }                        /* eval(js) */
+    else if(op==3){ a=luaL_checknumber(L,2); b=luaL_checknumber(L,3); c=luaL_checknumber(L,4); d=luaL_checknumber(L,5); } /* frame */
+    /* buffer riêng cho mỗi lần eval (không dùng static chung) */
+    char *buf = NULL; size_t bufcap = 0;
+    if(op==2){ bufcap = 65536; buf = (char*)malloc(bufcap); if(!buf){ lua_pushnil(L); lua_pushstring(L,"webview.eval: hết bộ nhớ"); return 2; } buf[0]=0; }
+    int rc = moc_host_webview(op,id,s,0,a,b,c,d, buf, bufcap, err,sizeof err);
+    if(rc != 0){ free(buf); lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview: thất bại"); return 2; }
+    if(op==2){ lua_pushstring(L, buf); free(buf); return 1; }      /* eval -> kết quả JS */
+    lua_pushboolean(L,1); return 1;
+}
+static int l_webview_eval(lua_State *L){ return l_webview_op(L,2); }
+static int l_webview_frame(lua_State *L){ return l_webview_op(L,3); }
+static int l_webview_hide(lua_State *L){ return l_webview_op(L,4); }
+static int l_webview_destroy(lua_State *L){ return l_webview_op(L,6); }
+
 #include "HostExtras.h"
 static const char *PRELUDE =
  "sys.mtime = sys.tick\n"
@@ -2767,6 +2912,31 @@ static const char *PRELUDE =
  "  local wasLast=(n==#l) local rsep=sp[n] table.remove(l,n) table.remove(sp,n)\n"
  "  if wasLast and #l>0 and rsep=='' then sp[#l]='' end\n"    /* chỉ khi dòng cuối cũ CHƯA kết newline -> dòng cuối mới cũng không kết; còn lại GIỮ sep gốc của dòng sống sót */
  "  return file.write(path,_moc_join(l,sp)) end\n"
+ /* file.set_lines/insert_lines — tên gốc XXTouch (dạng bó). NGUYÊN TỬ: kiểm tra toàn bộ
+    kiểu+phạm vi TRƯỚC khi sửa, thao tác trên bảng dòng trong bộ nhớ, ghi MỘT lần
+    (tránh ghi dở nếu một dòng ngoài phạm vi). Giữ nguyên ngữ nghĩa sep của set_line/insert_line. */
+ "function file.set_lines(path,n,lines) if type(lines)~='table' then return nil,'lines phải là bảng' end\n"
+ "  local l,sp=_moc_meta(path) if not l then return nil,'không đọc được tệp' end\n"
+ "  local cnt=#lines if cnt==0 then return true end\n"
+ "  if not _moc_isidx(n,#l) or not _moc_isidx(n+cnt-1,#l) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  for i=1,cnt do l[n+i-1]=tostring(lines[i]) end\n"                     /* chỉ đổi text, sep giữ nguyên (như set_line) */
+ "  return file.write(path,_moc_join(l,sp)) end\n"
+ "function file.insert_lines(path,n,lines) if lines==nil then lines=n n=nil end\n"
+ "  if type(lines)~='table' then return nil,'lines phải là bảng' end\n"
+ "  local l,sp=_moc_meta(path) local created=false\n"
+ "  if not l then if file.exists(path) then return nil,'không đọc được tệp' end l,sp={},{} created=true end\n"
+ "  if n==nil then n=#l+1 end\n"
+ "  if not _moc_isidx(n,#l+1) then return nil,'chỉ số dòng không hợp lệ' end\n"
+ "  local cnt=#lines if cnt==0 then return true end\n"
+ "  local dnl=_moc_dnl(sp)\n"
+ "  if n==#l+1 then\n"                                                    /* chèn cuối (giống insert_line) */
+ "    for i=1,cnt do\n"
+ "      if #l==0 then l[1]=tostring(lines[i]) sp[1]=(created and dnl or '')\n"
+ "      elseif sp[#l]=='' then sp[#l]=dnl l[#l+1]=tostring(lines[i]) sp[#l]=''\n"
+ "      else l[#l+1]=tostring(lines[i]) sp[#l]=dnl end\n"
+ "    end\n"
+ "  else for i=1,cnt do table.insert(l,n+i-1,tostring(lines[i])) table.insert(sp,n+i-1,dnl) end end\n"
+ "  return file.write(path,_moc_join(l,sp)) end\n"
  /* file.find(pattern) dùng bản C (glob POSIX, 1 tham số) khớp bản gốc XXTouch — đăng ký ở luaL_Reg.
     file.find_in_dir(dir,pat): tiện ích đệ quy theo chuỗi con (giữ lại để tương thích nội bộ). */
  "function file.find_in_dir(dir,pat,_d) _d=_d or 0 local out={} if _d>64 then return out end local items=file.list(dir) if not items then return out end\n"
@@ -2792,9 +2962,50 @@ static const char *PRELUDE =
  "thread = {create=coroutine.create, resume=coroutine.resume, yield=coroutine.yield,\n"
  "  status=coroutine.status, wrap=coroutine.wrap, running=coroutine.running, isyieldable=coroutine.isyieldable}\n"
  "function thread.start(fn,...) local co=coroutine.create(fn) local ok,e=coroutine.resume(co,...) return co,ok,e end\n"
- /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) */
+ /* --- Bộ lập lịch HỢP TÁC (cooperative scheduler) cho thread.* còn thiếu của bản gốc ---
+    Một lua_State chạy tuần tự: KHÔNG có thread OS tiền trưng. Mô hình này là coroutine + timer +
+    event, bơm bằng thread.pump()/run_loop(). Trung thực: không giả preemption. Test được trên Linux. */
+ "thread._tasks={} thread._timers={} thread._events={} thread._nid=0 thread._cur=0\n"
+ "local function _moc_tid() thread._nid=thread._nid+1 return thread._nid end\n"
+ "function thread.current_id() return thread._cur end\n"
+ "function thread.dispatch(fn,...) assert(type(fn)=='function','thread.dispatch: cần hàm')\n"
+ "  local id=_moc_tid() local a=table.pack(...)\n"
+ "  thread._tasks[id]={co=coroutine.create(function() return fn(table.unpack(a,1,a.n)) end),wake=0}\n"
+ "  return id end\n"
+ "thread.run = thread.run or thread.dispatch\n"
+ "function thread.kill(id) local t=thread._tasks[id] if t then t.dead=true thread._tasks[id]=nil return true end return false end\n"
+ "function thread.wait(ms) ms=ms or 0\n"
+ "  if thread._cur~=0 and coroutine.isyieldable() then coroutine.yield({_moc_wait=sys.tick()+ms})\n"
+ "  else sys.msleep(ms) end end\n"
+ "function thread.timer_start(ms,fn,repeating) assert(type(fn)=='function','thread.timer_start: cần hàm') ms=ms or 0\n"
+ "  local id=_moc_tid() thread._timers[id]={due=sys.tick()+ms,interval=(repeating and ms or nil),fn=fn} return id end\n"
+ "function thread.timer_stop(id) local t=thread._timers[id] if t then t.dead=true thread._timers[id]=nil return true end return false end\n"
+ "function thread.register_event(name,fn) assert(type(fn)=='function','thread.register_event: cần hàm')\n"
+ "  local h=thread._events[name] if not h then h={} thread._events[name]=h end local id=_moc_tid() h[id]=fn return id end\n"
+ "function thread.unregister_event(name,id) local h=thread._events[name] if not h then return false end\n"
+ "  if id==nil then thread._events[name]=nil return true end if h[id] then h[id]=nil return true end return false end\n"
+ "function thread.emit(name,...) local h=thread._events[name] if not h then return 0 end\n"
+ "  local n=0 for _,fn in pairs(h) do fn(...) n=n+1 end return n end\n"
+ /* pump: chạy 1 lượt các timer đến hạn + coroutine sẵn sàng; trả số việc còn treo. */
+ "function thread.pump() local now=sys.tick()\n"
+ "  for id,t in pairs(thread._timers) do if not t.dead and now>=t.due then t.fn()\n"
+ "    if t.interval then t.due=now+t.interval else thread.timer_stop(id) end end end\n"
+ "  for id,t in pairs(thread._tasks) do if not t.dead and now>=(t.wake or 0) then\n"
+ "    local prev=thread._cur thread._cur=id local ok,y=coroutine.resume(t.co) thread._cur=prev\n"
+ "    if not ok then thread._tasks[id]=nil\n"
+ "    elseif coroutine.status(t.co)=='dead' then thread._tasks[id]=nil\n"
+ "    elseif type(y)=='table' and y._moc_wait then t.wake=y._moc_wait else t.wake=now end end end\n"
+ "  local p=0 for _ in pairs(thread._tasks) do p=p+1 end for _ in pairs(thread._timers) do p=p+1 end return p end\n"
+ /* run_loop(duration_ms): bơm tới khi hết việc hoặc hết thời lượng (timer lặp cần duration). sys.msleep tôn trọng cờ Dừng. */
+ "function thread.run_loop(duration_ms) local t0=sys.tick() duration_ms=duration_ms or 0\n"
+ "  while true do local p=thread.pump() if p==0 then break end\n"
+ "    if duration_ms>0 and (sys.tick()-t0)>=duration_ms then break end sys.msleep(1) end end\n"
+ /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) + bộ hẹn giờ qua scheduler */
  "timer = {tick=sys.tick, sleep=sys.msleep}\n"
  "function timer.elapsed(fn,...) local t0=sys.tick() fn(...) return sys.tick()-t0 end\n"
+ "function timer.after(ms,fn) return thread.timer_start(ms,fn,false) end\n"
+ "function timer.every(ms,fn) return thread.timer_start(ms,fn,true) end\n"
+ "function timer.cancel(id) return thread.timer_stop(id) end\n"
  /* plist: property list TOÀN DIỆN — XML + binary (bplist00), 2 chiều.
     encode(v[,fmt]): fmt=nil/'xml' -> XML; fmt='binary'/'bin' -> plist.encode_binary (bplist00).
       Kiểu: nil/bool/integer/real/string/table(array|dict khoá-chuỗi) + wrapper data/date/uid.
@@ -3245,6 +3456,58 @@ static const char *PRELUDE =
  "if not sys.zeversion then sys.zeversion = sys.xtversion end\n"
  /* screen.ocr_text — tên gốc tham chiếu (= screen.ocr, OCR vùng/toàn màn hình; cần quyền chụp màn hình) */
  "if screen and screen.ocr and not screen.ocr_text then screen.ocr_text = screen.ocr end\n"
+ /* vocr.ocr_screen — tên gốc: OCR toàn màn hình = screen.ocr (cần quyền chụp). vocr.ocr_image/ocr_obj là native. */
+ "if vocr and screen and screen.ocr and not vocr.ocr_screen then vocr.ocr_screen = screen.ocr end\n"
+ /* image.oper_merge — tên gốc: ghép alpha-blend top lên base (= image.merge). */
+ "if image and image.merge and not image.oper_merge then image.oper_merge = image.merge end\n"
+ /* sys.memory_info — tên gốc: bảng bộ nhớ, dựng từ available/total (used = total-available). */
+ "function sys.memory_info() local a=sys.available_memory() local t=sys.total_memory() local u if a and t then u=t-a end return {available=a, total=t, used=u} end\n"
+ /* device: alias tên gốc XXTouch cho các hàm đã có (cùng năng lực, khác tên). */
+ "if device then\n"
+ "  device.vibrator = device.vibrator or device.vibrate\n"               /* vibrator = vibrate */
+ "  device.front_orien = device.front_orien or device.orientation\n"     /* front_orien = orientation */
+ "  if device.flash and not device.flash_on then function device.flash_on() return device.flash(true) end end\n"
+ "  if device.flash and not device.flash_off then function device.flash_off() return device.flash(false) end end\n"
+ "end\n"
+ /* sys.net_time — giờ mạng (UNIX giây, UTC) đọc header Date của một HTTPS host (dựa http đã có).
+    sys.parse_http_date: phân tích RFC1123 -> epoch UTC (thuần Lua, test được, không phụ thuộc timezone). */
+ "local _MON={Jan=1,Feb=2,Mar=3,Apr=4,May=5,Jun=6,Jul=7,Aug=8,Sep=9,Oct=10,Nov=11,Dec=12}\n"
+ "local function _moc_days_civil(y,m,d) if m<=2 then y=y-1 end local era=((y>=0) and y or (y-399))//400\n"
+ "  local yoe=y-era*400 local mp=(m>2) and (m-3) or (m+9) local doy=(153*mp+2)//5+d-1\n"
+ "  local doe=yoe*365+yoe//4-yoe//100+doy return era*146097+doe-719468 end\n"
+ "function sys.parse_http_date(s) if type(s)~='string' then return nil end\n"
+ "  local dd,mon,yy,hh,mm,ss=s:match('(%d%d?) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d)')\n"
+ "  if not dd then return nil end local m=_MON[mon] if not m then return nil end\n"
+ "  return _moc_days_civil(tonumber(yy),m,tonumber(dd))*86400+tonumber(hh)*3600+tonumber(mm)*60+tonumber(ss) end\n"
+ "function sys.net_time(url,timeout) url=url or 'https://www.apple.com'\n"
+ "  local body,status,headers=http.request({url=url,method='HEAD',timeout=timeout or 10})\n"
+ "  if body==nil then return nil, status or 'sys.net_time: http thất bại' end\n"
+ "  if type(headers)~='table' then return nil,'sys.net_time: không có headers' end\n"
+ "  local d=headers['date'] or headers['Date'] if not d then return nil,'sys.net_time: thiếu header Date' end\n"
+ "  local t=sys.parse_http_date(d) if not t then return nil,'sys.net_time: không phân tích được Date: '..tostring(d) end\n"
+ "  return t end\n"
+ /* cloud_ocr.ocr — OCR qua DỊCH VỤ NGOÀI, KIỂM SOÁT DỮ LIỆU: mặc định KHÔNG gửi gì (endpoint=nil);
+    phải cloud_ocr.configure(url[,headers]) mới gửi. Nhận chuỗi ảnh hoặc object ảnh (dùng :png()). */
+ "cloud_ocr = cloud_ocr or {}\n"
+ "function cloud_ocr.configure(url,headers) cloud_ocr.endpoint=url cloud_ocr.headers=headers return true end\n"
+ "function cloud_ocr.ocr(data,opts) local ep=(opts and opts.endpoint) or cloud_ocr.endpoint\n"
+ "  if not ep then return nil,'cloud_ocr.ocr: chưa cấu hình endpoint (kiểm soát dữ liệu: mặc định KHÔNG gửi ra ngoài)' end\n"
+ "  local body if type(data)=='string' then body=data\n"
+ "  elseif type(data)=='userdata' and type(data.png)=='function' then body=data:png()\n"
+ "  else return nil,'cloud_ocr.ocr: cần chuỗi ảnh hoặc object ảnh' end\n"
+ "  if not body then return nil,'cloud_ocr.ocr: không lấy được dữ liệu ảnh' end\n"
+ "  local resp,status=http.request({url=ep,method='POST',body=body,headers=(opts and opts.headers) or cloud_ocr.headers,timeout=(opts and opts.timeout) or 30})\n"
+ "  if resp==nil then return nil, status or 'cloud_ocr.ocr: http thất bại' end\n"
+ "  if type(status)=='number' and status>=400 then return nil,'cloud_ocr.ocr: HTTP '..status end\n"
+ "  return resp,status end\n"
+ /* vocr.report_error — ghi lỗi OCR vào LOG CỤC BỘ (kiểm soát dữ liệu: KHÔNG gửi cloud). Trả true. */
+ "if vocr then function vocr.report_error(info)\n"
+ "  local msg if type(info)=='string' then msg=info elseif info==nil then msg='(nil)' else msg=json.encode(info) end\n"
+ "  sys.log('vocr.report_error: '..msg) return true end end\n"
+ /* utils.launch_args / is_launch_via_app — đọc tham số khởi chạy do HOST đặt vào global
+    _MOC_LAUNCH_ARGS (bảng) / _MOC_LAUNCHED_VIA_APP (bool) trước khi chạy script; mặc định an toàn. */
+ "function utils.launch_args() local a=_MOC_LAUNCH_ARGS if type(a)=='table' then return a end return {} end\n"
+ "function utils.is_launch_via_app() return _MOC_LAUNCHED_VIA_APP==true end\n"
  /* lfs (LuaFileSystem) tối giản — ánh xạ file.* + sys.stat theo API CÔNG KHAI của lfs (không đoán) */
  "lfs = lfs or {}\n"
  "function lfs.mkdir(p) if file.mkdir(p) then return true end return nil,'mkdir failed' end\n"
@@ -3536,7 +3799,14 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},
         {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},
-        {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},{NULL,NULL}};
+        {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},
+        /* tính năng host iOS (API công khai + quyền người dùng); non-iOS -> lỗi gọn */
+        {"qr_encode",l_utils_qr_encode},
+        {"add_contacts",l_utils_add_contacts},{"remove_all_contacts",l_utils_remove_all_contacts},
+        {"open_code_scanner",l_utils_open_code_scanner},{"close_code_scanner",l_utils_close_code_scanner},
+        {"video_to_album",l_utils_video_to_album},{NULL,NULL}};
+    static const luaL_Reg webviewfns[]={{"show",l_webview_show},{"eval",l_webview_eval},
+        {"frame",l_webview_frame},{"hide",l_webview_hide},{"destroy",l_webview_destroy},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
         {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
@@ -3557,6 +3827,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
+    static const luaL_Reg ftpfns[]={{"download",l_ftp_download},{"upload",l_ftp_upload},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
         {"confirm",l_dialog_confirm},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
@@ -3588,6 +3859,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"warp_perspective",l_cv_warp_perspective},{"erode",l_cv_erode},{"dilate",l_cv_dilate},
         {"hough_circles",l_cv_hough_circles},{NULL,NULL}};
     static const luaL_Reg zipfns[]={{"open",l_zip_open},{NULL,NULL}};   /* zip.open; hằng số CREATE/… set dưới */
+    /* vocr.* — OCR trên object ảnh bất kỳ (host Vision). ocr_screen = alias screen.ocr (PRELUDE). */
+    static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
@@ -3606,8 +3879,10 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_OBJECT"); lua_pop(L,2);
     lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
-    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
+    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"ftp",ftpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
+    reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
+    reg(L,"webview",webviewfns);  /* overlay WKWebView (host iOS; non-iOS -> lỗi gọn) */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
     reg(L,"zip",zipfns);
     lua_getglobal(L,"zip");

@@ -126,3 +126,10 @@ Codex audit tĩnh sâu `AutoBridge.c`, `Bridge.c`, `HID.c`, `ZipBackend.c`, `CvB
 - ✅ **TEST-PASS** toàn bộ test host/tĩnh khả thi trên Linux (regression 21/21, ASan/UBSan clean, swift-parse, YAML, resource, dependency, License API live, license-server 28/28, security).
 - ⏸️ **BUILD-SUCCESS (Xcode) & DEVICE-TEST: CHƯA** — chỉ xác nhận được khi chạy workflow Manual-Only trên runner macOS (cần **DUYỆT BUILD TIPA**) và cài lên thiết bị thật.
 - **Không báo BUILD SUCCESS khi chưa build thực tế.**
+
+## 8. Cập nhật 2026-12-20 — ORIGINAL FULL FUNCTIONAL PARITY AUDIT
+Đối chiếu toàn bộ chức năng với bản gốc (`app.mktouch.ios_1.3.8`), FIX các API khả thi còn thiếu:
+- **Thêm & test (Claude):** `vocr.ocr_image`/`vocr.ocr_obj` (OCR object ảnh bất kỳ qua Vision host — chức năng THẬT), `vocr.ocr_screen` (alias), `file.set_lines`/`file.insert_lines` (bó, NGUYÊN TỬ), `image.oper_merge`, `sys.memory_info`, `device.{vibrator,front_orien,flash_on,flash_off}` (alias tên gốc).
+- **Review chéo (Codex):** phát hiện lỗi THẬT — `file.set_lines/insert_lines` bản đầu ghi dở khi một dòng ngoài phạm vi + `n` kiểu bảng gây lua-error thô. **ĐÃ FIX**: kiểm kiểu+phạm vi trước, sửa in-memory, ghi 1 lần; thêm test NGUYÊN TỬ (vượt phạm vi → tệp không đổi) + test `n` là bảng.
+- **Kết quả test lại:** regression **17/17 PASS** (gồm strict `-Wall -Wextra -Werror` cho engine), `auto`/`fileapi` PASS, **ASan+UBSan sạch (0 lỗi)** trên auto+fileapi.
+- Mẫu số parity: **176 API native gốc**, khớp **78/176 (44%)**; 98 thiếu = 54 PLATFORM-LIMIT + 23 APPLE + 21 SCOPE. Chi tiết: FULL-FUNCTIONAL-PARITY.md, LUA-API-PARITY.md, MISSING-FUNCTIONS.md.

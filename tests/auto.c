@@ -66,6 +66,12 @@ int main(void){
         "sys.log('icf '..tostring(screen.is_colors({{0,0,255,255,255}})))\n"
         "local ix,iy = screen.find_image('pat.png') sys.log('fi '..ix..','..iy)\n"
         "sys.log('ocr '..screen.ocr())\n"
+        "do local im=screen.image(); sys.log('vocr '..vocr.ocr_image(im)) end\n"  /* OCR object ảnh */
+        "assert(vocr.ocr_screen==screen.ocr)\n"                                    /* alias toàn màn hình */
+        "assert(image.oper_merge==image.merge)\n"                                  /* tên gốc oper_merge */
+        "do local mi=sys.memory_info() assert(type(mi)=='table' and mi.total and mi.available) end\n"
+        "assert(device.vibrator==device.vibrate and device.front_orien==device.orientation)\n"  /* alias tên gốc */
+        "assert(type(device.flash_on)=='function' and type(device.flash_off)=='function')\n"
         "local wx,wy = screen.wait_color(10,20,30,0,1000) sys.log('wc '..tostring(wx)..','..tostring(wy))\n"
         "sys.log('wcn '..tostring(screen.wait_color(1,2,3,0,80)))\n"
         "sys.log('tc '..tostring(screen.tap_color(10,20,30)))\n";
@@ -84,6 +90,7 @@ int main(void){
         && strstr(rec,"L icf false")                                   /* is_colors sai */
         && strstr(rec,"L fi 5,1")                                      /* find_image */
         && strstr(rec,"L ocr MOC-OCR")                                 /* ocr */
+        && strstr(rec,"L vocr MOC-OCR")                                /* vocr.ocr_image object ảnh */
         && strstr(rec,"L wc 3,2")                                      /* wait_color thấy */
         && strstr(rec,"L wcn nil")                                     /* wait_color timeout */
         && strstr(rec,"L tc true")                                     /* tap_color */

@@ -33,6 +33,27 @@ int main(void){
         "local function S(t) local b={} for i=1,#t do b[i]=string.char(t[i]) end return table.concat(b) end\n"
         /* must_fail: KHÔNG được thành công với kết quả hợp lệ — chấp nhận raise HOẶC trả nil (lỗi mềm). */
         "local function must_fail(f) local ok,a=pcall(f) assert((not ok) or (a==nil),'phải thất bại mà lại thành công') end\n"
+        /* ---- thread scheduler: biên/đối kháng (không sập/treo) ---- */
+        "local fired=0\n"
+        "for i=1,200 do thread.dispatch(function() fired=fired+1 end) end\n"  /* bão dispatch */
+        "thread.run_loop(50)\n"                                              /* bị chặn số vòng, không treo */
+        "assert(fired>=1)\n"
+        "thread.emit('khong-ai-nghe', 1,2,3)\n"                              /* emit không listener → không sập */
+        "thread.unregister_event('chua-dang-ky')\n"                          /* huỷ cái chưa có → không sập */
+        "local id=thread.register_event('ev', function() end)\n"
+        "thread.unregister_event('ev')\n"
+        "pcall(function() thread.kill(999999) end)\n"                        /* kill id không tồn tại */
+        "pcall(function() thread.kill(thread.current_id()) end)\n"           /* kill chính mình → không sập */
+        "local t=thread.timer_start(1, function() end); thread.timer_stop(t); pcall(function() thread.timer_stop(t) end)\n" /* stop 2 lần */
+        "for i=1,100 do thread.timer_start(0, function() end) end thread.run_loop(50)\n"  /* bão timer, bị chặn */
+        /* ---- host features: nhánh degrade với tham số rác (weak NULL trên Linux) không được sập ---- */
+        "must_fail(function() return utils.qr_encode('', 0) end)\n"          /* scale 0 → nil,err (validate C) */
+        "must_fail(function() return utils.qr_encode(string.rep('x',4096), 999) end)\n" /* scale vượt → nil,err */
+        "must_fail(function() return utils.add_contacts('') end)\n"
+        "must_fail(function() return utils.video_to_album('') end)\n"
+        "must_fail(function() return webview.show('') end)\n"
+        "must_fail(function() return webview.eval(123456, 'x') end)\n"
+        "assert(utils.close_code_scanner()==false)\n"
         /* ---- cv biên ---- */
         "local im=image.new(2,2,S({0,0,0,255, 255,255,255,255, 10,20,30,255, 40,50,60,255}))\n"
         "local big=image.new(4,4,string.rep(S({1,2,3,255}),16))\n"
