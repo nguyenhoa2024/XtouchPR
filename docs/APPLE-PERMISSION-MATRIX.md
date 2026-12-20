@@ -65,6 +65,10 @@
 | screen.init/keep/unkeep/is_keeped/rotate_xy/init_home_on_* | phiên chụp toàn màn hình/điều hướng | cần quyền chụp ngoài sandbox app | READY-PENDING-PERMISSION |
 → **Chủ dự án**: nhóm này là lõi automation XXTouch. Trên iOS tiêu chuẩn cần **Managed/Supervised (MDM)**, **Enterprise/custom distribution**, hoặc mô hình **sideload/JB**. Kiến trúc XtouchPR đã sẵn (weak host symbol): khi môi trường cung cấp host HID/capture hợp lệ → hoạt động; chưa có → trả lỗi rõ.
 
+> **Đối chiếu kiểm toán 2026-12-21 (`docs/API-176-AUDIT.md`)**: Tầng 3 = đúng **28** API READY-PENDING-PERMISSION trong 176 = touch(3: on/show_pose/tap) + key(4: down/up/press/send_text) + accelerometer(6) + screen(15: chụp/phiên/tìm màu-ảnh/get_color).
+> **Gap entitlement đã khai** (`./Entitlements.plist`, chỉ-đọc với Claude): hiện CHỈ khai 2 private HID — `com.apple.private.hid.client.event-dispatch` + `...service-protected`. Chúng (nếu Apple cấp) phục vụ touch/key; nhưng **accelerometer (giả cảm biến) và screen-capture (15 hàm) CHƯA có entitlement tương ứng trong plist** → chủ dự án cần quyết định entitlement/kênh phân phối cho 2 nhóm này khi làm việc với Apple.
+> ⚠️ Ký ad-hoc TrollStore/ldid với plist **KHÔNG** = Apple cấp quyền, cũng không chứng minh quyền được thực thi. Chỉ Apple (hoặc MDM/Enterprise/JB phù hợp) mới kích hoạt các private entitlement này.
+
 ## Tầng 4 — Unsandbox / điều khiển liên-tiến-trình / định danh riêng tư (iOS tiêu chuẩn KHÔNG có).
 54 API — **PLATFORM-UNSUPPORTED** (gọi được, trả lỗi 'PLATFORM-UNSUPPORTED'):
 | Nhóm | API (số lượng) | Cần (môi trường) |
