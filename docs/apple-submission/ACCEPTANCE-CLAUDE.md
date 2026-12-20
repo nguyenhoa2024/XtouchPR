@@ -42,3 +42,13 @@ Trong lúc verify gate đã phát hiện & vá NGAY:
 Phần kỹ thuật khả thi trong môi trường hiện tại (Linux, không macOS/iPhone/quyền Apple) đã **hội tụ**: 86/107 API native, engine C an toàn (ASan/UBSan), Swift 42 file parse sạch + audit 4 vòng, zip/privacy/OpenCV/build pipeline sẵn sàng cho macOS, hồ sơ Apple đồng bộ 107. **Blocker còn lại thuần tuý là macOS/iPhone/Apple** (xem `BLOCKERS.md`, `HANDOVER.md §3`). device-tested=0 → chưa READY. Đề nghị chuyển trạng thái **WAITING FOR APPLE / NATIVE BUILD** sau khi chủ dự án nhận hồ sơ.
 
 — Claude (Opus 4.8), 2026-12-19
+
+## Vòng kiểm toán độc lập cuối — đợt 16 (2026-12-20, HEAD ed92253)
+Claude kiểm từ SOURCE + chạy lại test (không chỉ đọc báo cáo):
+- Quét TODO/FIXME/stub/mock/placeholder toàn production: KHÔNG có implementation dở dang (stub = fallback nền tảng trả lỗi).
+- Rà `AutoBridge.c` (3664) + `ZipBackend.c`/`HID.c`/`Bridge.c`: sạch. **ASan+UBSan ALL-CLEAN** (dataapi/apicover/stability/integchain/zipaes).
+- License Server: xác minh runtime `SELECT version()` = **PostgreSQL 19.0** (GA 2026-11-19, hỗ trợ chính thức). **28/28** (12 PG thật, KHÔNG cộng trùng: 9+7+12). `npm audit` 0.
+- Entitlements.plist (thực tế): chỉ 2 khóa HID private; project.yml khớp usage descriptions; App Group do chủ dự án thêm. Deployment target 15.0. Privacy manifest có.
+- API: 140 tổng, 123/123 khả thi, 17 nền tảng (app/device/sys/touch) — không đường chính thức.
+- Vá vòng này: pool `pg` 'error' handler (DB restart không sập); + nhận fix Codex (HTTPS enforcement client, test hygiene).
+- Verdict: **đủ hồ sơ xin quyền Apple; CHƯA đủ điều kiện phát hành** (blocker macOS build G, device test H 0/24, production I). Bộ hồ sơ: `docs/apple-final/`.
