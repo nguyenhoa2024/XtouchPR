@@ -4,21 +4,23 @@
 > Đối chiếu theo TÊN HÀM + năng lực, không chỉ tên. **device-tested = 0** (chưa chạy trên iPhone thật).
 > Phân biệt rõ: SOURCE-READY ≠ TEST-PASS ≠ BUILD-SUCCESS ≠ DEVICE-TEST-PASS.
 
-## 1. Con số tổng (sau đợt FIX 2026-12-20)
-- **Khớp tên trực tiếp: 78 / 176 (44.3%).**
-- Thiếu 98, phân loại trung thực:
+## 1. Con số tổng (cập nhật 2026-12-20, sau đợt API công khai iOS)
+- **Khớp tên trực tiếp: 104 / 176 (59.1%).** (trước: 78/176; +21 SCOPE + 5 APPLE-public)
+  - LƯU Ý TRUNG THỰC: "khớp tên" = `SOURCE-READY`. Host iOS (qr/webview/contacts/camera/photos):
+    **device-tested=0** (Swift chưa build macOS). Phần thuần (thread/ftp/net_time/cloud_ocr/launch_args): Linux-tested.
+- Thiếu 72, phân loại trung thực:
   - **54 — PLATFORM-LIMIT / PP:** iOS không cho app làm (điều khiển/đọc app khác, bật/tắt radio, xoá
     dữ liệu hệ thống/keychain/ảnh, giả GPS) hoặc định danh riêng tư (udid/serial/wifi_mac). **Không app
     sideload/App Store nào làm được** — đây là giới hạn nền tảng, không phải nợ kỹ thuật.
-  - **23 — APPLE:** cần entitlement/permission hoặc HID/automation (bơm chạm/phím; quản lý phiên chụp
-    màn hình; Contacts/Camera/Photos; IME). Phần chạm/phím/chụp màn hình XtouchPR **đã có kiến trúc**,
-    bị khoá chờ quyền; phần Contacts/QR-scanner/video chưa dựng.
-  - **21 — SCOPE:** khả thi nhưng chưa làm (overlay webview, ftp, cloud OCR, mô hình thread đầy đủ,
-    qr_encode, launch_args, net_time).
+  - **18 — APPLE (private/entitlement):** HID/automation (bơm chạm/phím; quản lý phiên chụp màn hình; IME).
+    XtouchPR **đã có kiến trúc** (HID.c + host capture), bị khoá chờ private entitlement (chỉ sideload/TrollStore).
+  - **0 — SCOPE:** ✅ 21/21 đã triển khai (thread 8, webview 5, ftp 2, utils 3, net_time, cloud_ocr, report_error).
+  - **(đã rời nhóm APPLE)** Contacts/Camera/Photos (5): công khai + runtime prompt → **đã dựng** (C+Swift, `3796fce`).
 
 **Tỷ lệ tương thích THỰC TẾ (loại 54 bất khả thi trên iOS):** mẫu khả thi = 176 − 54 = **122**;
-đã làm 78/122 = **64%**. Nếu tính cả 23 phần đã có kiến trúc chờ quyền Apple là "có đường chạy", phần
-còn thiếu khả thi thực sự chỉ là **21 (SCOPE)** → XtouchPR phủ **78/(78+21) = 79%** bề mặt khả-thi-không-cần-Apple.
+đã làm **104/122 = 85%** (SOURCE-READY). Phần còn thiếu khả thi = **18 APPLE private** (HID/IME/screen-session)
+— chỉ mở được qua private entitlement (sideload/TrollStore), ngoài tầm sửa bằng code. Trên bề mặt
+**không-cần-private-entitlement**, XtouchPR phủ **104/104 = 100%** (mọi API công khai khả thi đã có code).
 
 ## 2. Trạng thái theo namespace
 | Namespace | Khớp/Tổng | Trạng thái | Ghi chú |

@@ -1,6 +1,9 @@
 # MISSING-FUNCTIONS — 98 API gốc XtouchPR chưa khớp tên (2026-12-20)
 
-> Mẫu số 176 API native (ORIGINAL-FUNCTIONAL-INVENTORY.md). Covered 78, Missing 98.
+> Mẫu số 176 API native (ORIGINAL-FUNCTIONAL-INVENTORY.md).
+> **2026-12-20**: Covered **104** (78 + 21 SCOPE + 5 APPLE-public), Missing **72** (= 54 PLATFORM-LIMIT + 18 APPLE private/entitlement).
+> LƯU Ý TRUNG THỰC: "Covered" = `SOURCE-READY` (code + test tồn tại). Phần host iOS (qr/webview/contacts/camera/photos)
+> **device-tested=0** (Swift chưa build macOS/Xcode). Phần thuần (thread/ftp/net_time/cloud_ocr/launch_args) đã test trên Linux.
 > Phân loại trung thực — KHÔNG gộp để báo 100%.
 
 ## A. PLATFORM-LIMIT / PP — 54 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
@@ -25,19 +28,27 @@ turn_on/off_data, turn_on/off_vpn, turn_on/off_wifi, udid, unlock_orien, unlock_
 **key (1)**: send_text — bơm chuỗi vào ô nhập (IME/HID).
 **accelerometer (6)**: rotate_home_on_{top,bottom,left,right}, shake, simulate — mô phỏng cảm biến (HID/riêng tư).
 **screen (10)**: init, init_home_on_{top,bottom,left,right}, keep, unkeep, is_keeped, rotate_xy — quản lý phiên chụp màn hình (cần quyền chụp; phần đọc màu/ảnh/OCR đã có).
-**utils (4)**: add_contacts, remove_all_contacts (Contacts), open/close_code_scanner (Camera), video_to_album (Photos).
+**utils (0 còn lại)**: ~~add_contacts, remove_all_contacts (Contacts), open/close_code_scanner (Camera), video_to_album (Photos)~~ → **ĐÃ dựng** (xem C2) — chỉ cần usage-string + runtime prompt, KHÔNG private entitlement.
 
-> touch/key/screen-capture: XtouchPR ĐÃ có kiến trúc (HID.c + host capture), khoá chờ entitlement. Contacts/Camera/Photos: chưa dựng.
+> touch/key/screen-capture: XtouchPR ĐÃ có kiến trúc (HID.c + host capture), khoá chờ entitlement. Contacts/Camera/Photos: ĐÃ dựng (C+Swift, device-tested=0).
 
-## C. SCOPE — 21 (khả thi, chưa triển khai — ghi rõ để làm dần)
-**thread (8)**: current_id, dispatch, kill, register_event, timer_start, timer_stop, unregister_event, wait
-  → mô hình đa luồng/sự kiện (hiện chỉ có `thread.start` coroutine).
-**webview (5)**: destroy, eval, frame, hide, show → overlay WKWebView.
-**ftp (2)**: download, upload.
-**utils (3)**: qr_encode (CoreImage), launch_args, is_launch_via_app.
-**sys (1)**: net_time (NTP).
-**cloud_ocr (1)**: ocr (dịch vụ ngoài).
-**vocr (1)**: report_error (telemetry đám mây — CỐ TÌNH không giả lập để tránh báo sai).
+## C. SCOPE — 21/21 ĐÃ TRIỂN KHAI (2026-12-20) ✅
+Tất cả 21 API SCOPE đã có code + test. `SOURCE-READY`; mức test ghi rõ từng loại:
+- **thread (8)** current_id/dispatch/kill/register_event/timer_start/timer_stop/unregister_event/wait
+  → scheduler hợp tác trong PRELUDE (`9b673f6`). Test `tests/apicover.c` (Linux). **Linux-tested**.
+- **ftp (2)** download/upload → `iOS/FtpBackend.c` BSD sockets RFC959 (`9b673f6`). Test round-trip mock server. **Linux-tested THẬT**.
+- **utils.launch_args / is_launch_via_app** (`9b673f6`). **Linux-tested**.
+- **sys.net_time** (`9b673f6`, RFC1123 UTC). **Linux-tested**.
+- **cloud_ocr.ocr** (`9b673f6`, opt-in, mặc định data-control tắt). **Linux-tested** (nhánh chưa cấu hình).
+- **vocr.report_error** (`9b673f6`, log local — cố tình KHÔNG gọi telemetry đám mây). **Linux-tested**.
+- **utils.qr_encode** (CoreImage, `3796fce`). **device-tested=0** (Swift host chưa build macOS).
+- **webview (5)** show/eval/frame/hide/destroy (WKWebView, `3796fce`). **device-tested=0**.
+
+## C2. APPLE-public bổ sung — 5 ĐÃ TRIỂN KHAI (2026-12-20) ✅
+API công khai chỉ cần usage-string + runtime prompt (không private entitlement):
+`utils.add_contacts`, `utils.remove_all_contacts` (Contacts), `utils.open_code_scanner`,
+`utils.close_code_scanner` (Camera), `utils.video_to_album` (Photos). Code C+Swift (`3796fce`);
+nhánh degrade (thiếu quyền/non-iOS) test ở `tests/apicover.c`. **device-tested=0**.
 
 ## D. Đã ĐÓNG trong đợt 2026-12-20 (trước đây thiếu, nay khớp)
 vocr.ocr_image, vocr.ocr_obj (OCR object ảnh — native THẬT qua Vision), vocr.ocr_screen (alias),
