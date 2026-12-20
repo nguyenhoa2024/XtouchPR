@@ -39,10 +39,10 @@ jobs:
           # other value loudly instead of silently switching domains.
           OFFICIAL_URL="https://xtouchpr.purysever.com/api/v1/license"
           : "${MOC_SERVER_URL:=$OFFICIAL_URL}"
-          case "$MOC_SERVER_URL" in
-            https://xtouchpr.purysever.com/*) : ;;
-            *) echo "ERROR: MOC_SERVER_URL must be under https://xtouchpr.purysever.com/ (got: '$MOC_SERVER_URL')"; exit 1 ;;
-          esac
+          if [[ "$MOC_SERVER_URL" != "$OFFICIAL_URL" ]]; then
+            echo "ERROR: MOC_SERVER_URL must equal $OFFICIAL_URL" >&2
+            exit 1
+          fi
           xcodebuild \
             -project Moc.xcodeproj \
             -scheme Moc \
