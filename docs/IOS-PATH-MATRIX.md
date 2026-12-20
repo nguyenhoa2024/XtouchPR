@@ -22,25 +22,52 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 
 ## 2. Bảng đối chiếu thư mục
 
-| Vai trò | XXTouch/MKTouch (JB, tham chiếu) | XtouchPR (iOS non-JB sandbox) | Quyền | Phân loại |
+> Cột "Đường dẫn tham chiếu" lấy từ MKTouch (XXTExplorer.app) kiểm tra ĐỌC-CHỈ trên
+> iPhone `192.168.5.21` (1ferver gốc: `bin,bundles,lua,models,snippets,tessdata,web`).
+> Cột "Đường dẫn XtouchPR" lấy từ source (grep toàn bộ `FileManager`/`Bundle`/`app.*`).
+> Q = quyền (R đọc / W ghi / X thực thi). TT = trạng thái kiểm thử.
+
+### 2a. Thư mục runtime GỐC của MKTouch (`.app/1ferver/`) → XtouchPR
+
+| Tham chiếu (MKTouch) | XtouchPR | Chức năng | Q | TT |
 |---|---|---|---|---|
-| Bundle app | `/Applications/XXTExplorer.app` hoặc `/var/containers/Bundle/Application/<UUID>/XXTExplorer.app` | `<Bundle>/XtouchPR.app` = `app.bundle_path()` | RO | FULL |
-| Tài nguyên gốc (lua lib, models, web, snippets) | `XXTExplorer.app/1ferver/{lua,bundles,models,snippets,tessdata,web}` | `XtouchPR.app/Resources/...` (Copy Bundle Resources) | RO | READY (xem PACKAGE-CONTENT-MANIFEST) |
-| Documents người dùng | `/var/mobile/Media/1ferver/` | `<App>/Documents/` = `app.data_path()` | RW | FULL |
-| Scripts người dùng | `.../1ferver/lua/scripts` | `Documents/scripts/` | RW | FULL (tự tạo) |
-| Lua lib ghi được | `.../1ferver/lua` | `Documents/lua/` | RW | FULL (tự tạo) |
-| Ảnh/chụp màn hình | `.../1ferver/` ad-hoc | `Documents/images/` + Photos qua `utils.video_to_album` | RW | FULL / PLATFORM |
-| OCR models (tessdata) | `.../1ferver/tessdata` | `XtouchPR.app/Resources/tessdata` (RO) + copy sang `Library/Application Support/tessdata` nếu cần nạp động | RO/RW | READY |
-| Logs | thư mục app | `Documents/logs/` (hoặc `Library/Caches/logs`) | RW | FULL |
-| Cấu hình | plist riêng | `Library/Preferences` (UserDefaults) + `Documents/config.json` | RW | FULL |
-| Caches tạm | — | `Library/Caches/` | RW | FULL |
-| Tạm thời | `/tmp` | `tmp/` (NSTemporaryDirectory) | RW | FULL |
-| App Group (Widget chia sẻ) | — | `group.com.xtouchpr.XXExplorer` container | RW | READY-PENDING (cần App Group entitlement — chủ dự án xin) |
+| `.app/1ferver/lua/` (thư viện + script hệ thống) | thư viện qua `package.preload` (built-in trong binary) + `Documents/lua/` (người dùng) | nạp module Lua | R (bundle) / RW (Documents) | TEST-PASS (preload+file.*, Linux) · nạp `.lua` đĩa = PLATFORM-UNSUPPORTED (chủ đích) |
+| `.app/1ferver/bin/` (Lua daemon: `touchelf-httpd`, `open-http-router`, `launch`) | Web Control **native** (`WebControlServer` trong `iOS/WebControl.swift` + `iOS/WebControlPage.swift`) | máy chủ điều khiển | — | SOURCE-READY (thay kiến trúc, không dùng Lua daemon) |
+| `.app/1ferver/bundles/` (gói mở rộng động) | KHÔNG nạp bundle động | mở rộng runtime | — | PLATFORM-UNSUPPORTED (sandbox cấm nạp mã ngoài) |
+| `.app/1ferver/models/` (ddddocr/paddleocr ONNX) | — (dùng Apple Vision) | OCR | — | N/A — Vision không cần model file |
+| `.app/1ferver/snippets/` (đoạn mã mẫu) | loại file `snippet` trong editor; mẫu ở `Documents/` | đoạn mã | RW (Documents) | SOURCE-READY |
+| `.app/1ferver/tessdata/` (tesseract) | — (Apple Vision) | OCR | — | N/A — không cần tessdata |
+| `.app/1ferver/web/` (codemirror/mui UI) | HTML nhúng trong `WebControlPage.swift` | giao diện web control | R (code) | SOURCE-READY (không thư mục web rời) |
+
+### 2b. Thư mục sandbox (iOS cấp tự động) + đường dẫn cụ thể trong source
+
+| Tham chiếu (MKTouch, JB) | XtouchPR (iOS non-JB) | Chức năng / nguồn source | Q | TT |
+|---|---|---|---|---|
+| `/var/containers/Bundle/Application/<UUID>/XXTExplorer.app` | `<Bundle>/XtouchPR.app` = `app.bundle_path()` (`iOS/AppInfo.swift:48`) | tài nguyên RO, `*.lproj` (`JournalExport.swift:10`) | R | SOURCE-READY · DEVICE-TEST-PENDING |
+| `/var/mobile/Media/1ferver/` (dữ liệu người dùng) | `<Data>/Documents/` = `app.data_path()` (`AppInfo.swift:50`, `Explorer.swift:96`) | `file.*`, scripts, images, logs | RW | TEST-PASS (file.*, Linux) · DEVICE-TEST-PENDING (ánh xạ container) |
+| (TLS máy chủ) | `Documents/webcontrol.p12` (`WebTLS.swift:20`) | identity HTTPS Web Control | RW | SOURCE-READY |
+| (trạng thái lịch) | `Library/Application Support/Moc/` (`Scheduler.swift:146`, fallback `NSHomeDirectory()/Library/Application Support`) | Scheduler lưu lịch | RW | SOURCE-READY |
+| (log crash) | `Library/Caches/fatal.bin` (`CrashMarkers.swift:15`, `O_NOFOLLOW` 0600) | dấu hiệu crash | RW | SOURCE-READY |
+| `/tmp` | `tmp/<UUID>/` (`DocumentArchive.swift:18`, `temporaryDirectory`) | staging giải/nén ZIP | RW | TEST-PASS (zip, Linux) |
+| (cấu hình) | `Library/Preferences` (UserDefaults `@AppStorage`) + Keychain | theme/license/config | RW | SOURCE-READY |
+| — | App Group `group.com.xtouchpr.*` container | Widget chia sẻ dữ liệu | RW | ENTITLEMENT-PENDING (chủ dự án xin) |
+
+### 2c. Quyền đọc/ghi/thực thi
+
+- **R (đọc)** và **W (ghi)**: iOS cấp **tự động** cho `Documents/`, `Library/`,
+  `Library/Caches/`, `tmp/`; **R** cho bundle `.app`. KHÔNG cần entitlement.
+- **X (thực thi)**: iOS áp **W^X** — KHÔNG cho thực thi mã nạp từ `Documents`
+  (không `dlopen` .so, không nạp `.lua` đĩa). Đây là lý do engine chỉ dùng
+  `package.preload` (built-in) — xem LUA-MODULE-PATHS.md. Không đường dẫn runtime
+  nào cần quyền đặc biệt; chỉ các API **ngoài sandbox** (Tầng 4, APPLE-PERMISSION-MATRIX)
+  mới đụng đường dẫn hệ thống → PLATFORM-UNSUPPORTED.
 
 ## 3. Chỉ đọc vs ghi được
 
 - **CHỈ ĐỌC**: toàn bộ trong `app.bundle_path()` (`.app`). iOS ký bundle → ghi là
-  lỗi. Tài nguyên đóng gói (lua lib gốc, models, web, snippets) ở đây.
+  lỗi. Ở đây: AppIcon, `*.lproj`, `Assets.car`, `PrivacyInfo.xcprivacy`. (Khác MKTouch:
+  KHÔNG đóng gói `models`/`tessdata` — dùng Apple Vision; `web` nhúng trong code Swift;
+  thư viện Lua nằm trong binary qua `package.preload`, không phải file rời.)
 - **GHI ĐƯỢC**: `Documents/`, `Library/`, `Library/Caches/`, `tmp/`. Dữ liệu
   người dùng + thư mục tự tạo nằm ở đây → **bảo toàn khi cập nhật app** (chỉ `tmp`
   và `Caches` có thể bị hệ thống dọn).
