@@ -35,4 +35,6 @@ Sincerely,
 ---
 
 ### Attachments referenced
-- 01-APP-OVERVIEW · 02-FEATURE-LIST · 03-ENTITLEMENT-REQUIREMENTS · 04-ENTITLEMENT-JUSTIFICATION · 05-SYSTEM-ARCHITECTURE · 06-PRIVACY-AND-SECURITY · 14-LUA-SDK-COMPATIBILITY · 08-SIGNING-AND-PROVISIONING · 09-DEVICE-TEST-PLAN · 10-PLATFORM-LIMITATIONS
+- 01-APP-OVERVIEW · 02-FEATURE-LIST · 03-ENTITLEMENT-REQUIREMENTS · 04-ENTITLEMENT-JUSTIFICATION · 05-SYSTEM-ARCHITECTURE · 06-PRIVACY-AND-SECURITY · 14-LUA-SDK-COMPATIBILITY · 08-SIGNING-AND-PROVISIONING · 09-DEVICE-TEST-PLAN · 10-PLATFORM-LIMITATIONS · 21–27 (License Server)
+
+> Note: the app's licensing uses an independent server-side service (`xtouchpr.purysever.com`) over standard HTTPS. It requires **no Apple entitlement** and collects only a license key + an anonymous install identifier (stored as digests). See dossier 21–27.

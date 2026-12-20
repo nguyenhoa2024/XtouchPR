@@ -48,5 +48,13 @@ Chi tiết: `BLOCKERS.md`, `19-BUILD-READINESS.md`.
 ## 10. Quy trình sau khi Apple phê duyệt
 `20-POST-APPROVAL-PROCEDURE.md`: verify quyền cấp → App ID/capability → entitlement → provisioning → native compile/link → verify chữ ký+entitlement thực → (DUYỆT BUILD TIPA) → build → 24 device test → đo CPU/RAM/tốc độ/ổn định → xử lý lỗi → xác nhận production.
 
+## 11. License Server (mới, bàn giao kèm)
+- Mã nguồn `license-server/` (Node 20 + TS + Express + PostgreSQL; test local `pg-mem`). Backend engine/DB/auth/API/security + UI admin/khách hàng (SPA, không icon/CDN, Sáng/Tối, VI/EN).
+- Test: 14/14 (engine + HTTP + CSRF/RBAC/ký + tương thích client cũ); boot `127.0.0.1:8600` OK; UI phục vụ mọi route.
+- Tích hợp client iOS: `LicenseVerifier.swift` (xác minh Ed25519, fail-safe) + test thuần; swiftparse OK; không phá contract cũ.
+- Triển khai Ubuntu: `license-server/deploy/` (systemd, nginx, deploy/rollback/backup/restore) — **chưa public, chưa đổi DNS**.
+- Tài liệu: `docs/LICENSE-*.md`, `docs/UBUNTU-DEPLOYMENT.md`, `docs/UI-*.md`, hồ sơ Apple 21–27.
+- Chủ dự án cần: đặt `MocServerURL=https://xtouchpr.purysever.com/api/v1/license`, cấu hình `.env` (secret thật), DNS/TLS, đổi mật khẩu admin mặc định, xác minh trên PostgreSQL thật.
+
 ---
-**Trạng thái:** Hoàn thành toàn bộ phần kỹ thuật + hồ sơ khả thi trên Linux. Chờ chủ dự án: nộp hồ sơ Apple, cấu hình quyền được cấp, ra lệnh DUYỆT BUILD TIPA.
+**Trạng thái:** Hoàn thành toàn bộ phần kỹ thuật + hồ sơ khả thi trên Linux (gồm License Server test local). Chờ chủ dự án: nộp hồ sơ Apple, cấu hình quyền được cấp, triển khai/duyệt public License Server, ra lệnh DUYỆT BUILD TIPA.

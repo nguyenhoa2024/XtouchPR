@@ -24,5 +24,7 @@ Với mỗi năng lực, chúng tôi đã: cô lập sau lớp capability **mặ
 
 Chúng tôi sẵn sàng cung cấp hồ sơ kỹ thuật đầy đủ.
 
+> Ghi chú: cơ chế giấy phép của ứng dụng dùng một dịch vụ máy chủ độc lập (`xtouchpr.purysever.com`) qua HTTPS chuẩn. Dịch vụ này **không cần entitlement Apple** và chỉ thu thập mã giấy phép + định danh cài đặt ẩn danh (lưu dạng digest). Xem hồ sơ 21–27.
+
 Trân trọng,
 *(Chủ dự án — điền: tên, Team ID, liên hệ)*

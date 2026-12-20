@@ -7,7 +7,8 @@
 **Verified metrics (apidiff.py call-site):** API feasible **123/123** done · total counted **140** · **17 platform-limited (Private/sandbox)** · regression **17/17 PASS** (Linux) · ASan/UBSan clean · build readiness 9/20 Linux ✓ / 9 macOS / 2 Apple. The old "107"/"269"/"86" figures are **void**. Private HID entitlement + App Group + signing are the **project owner's** responsibility; Claude/Codex never edited `Entitlements.plist`.
 
 ---
-## Dossier — 20 numbered docs (`docs/apple-submission/`)
+## Dossier — 27 numbered docs (`docs/apple-submission/`)
+> Docs 21–27 cover the independent XtouchPR License Server (`xtouchpr.purysever.com`): built in `license-server/`, tested locally (14/14), **not yet public**. Engineering detail in `docs/LICENSE-*.md`, `docs/UBUNTU-DEPLOYMENT.md`, `docs/UI-*.md`.
 | # | File | Purpose |
 |---|---|---|
 | 01 | `01-APP-OVERVIEW.md` | App overview |
@@ -30,6 +31,13 @@
 | 18 | `18-KNOWN-LIMITATIONS.md` | Known limitations (honest) |
 | 19 | `19-BUILD-READINESS.md` | Build readiness triage (9/20/9/2) |
 | 20 | `20-POST-APPROVAL-PROCEDURE.md` | Post-Apple-approval procedure |
+| 21 | `21-LICENSE-SERVER-ARCHITECTURE.md` | License Server architecture (independent infra) |
+| 22 | `22-LICENSE-DATA-FLOW.md` | What flows client↔server, what is stored |
+| 23 | `23-LICENSE-SECURITY.md` | License Server security posture |
+| 24 | `24-USER-DATA-AND-PRIVACY.md` | Server data collection + App Privacy mapping |
+| 25 | `25-SERVER-DEPENDENCIES.md` | Server OSS dependencies + licenses |
+| 26 | `26-LICENSE-CLIENT-INTEGRATION.md` | iOS client ↔ server integration (Apple-facing) |
+| 27 | `27-FINAL-TECHNICAL-ACCEPTANCE.md` | Final technical acceptance (§10 conditions) |
 
 ## Summary & config docs
 | File | Purpose |

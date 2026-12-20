@@ -32,6 +32,16 @@ Repo root (Ubuntu): `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc`
 | Background modes | `project.yml → info.properties` | Đã khai báo (`UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers`). |
 | Signing/provisioning | `project.yml → settings` + portal | Đặt team/identity/profile trên macOS. |
 
+## License Server (cấu hình phía chủ dự án)
+| Mục cần cấu hình | Nơi | Hành động |
+|---|---|---|
+| `MocServerURL` | `project.yml → info.properties` (Info.plist) | Đặt `https://xtouchpr.purysever.com/api/v1/license`. Không đặt = app mở khóa không cần mã (theo thiết kế). |
+| Secrets máy chủ | `license-server/.env` (ngoài repo) | `APP_SECRET` (≥32B ngẫu nhiên), `DATABASE_URL`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`; `chmod 600`. |
+| DNS + TLS | Nhà cung cấp domain + certbot | Trỏ `xtouchpr.purysever.com`; cấp cert. **Claude/Codex không đổi DNS.** |
+| PostgreSQL | Host Ubuntu | Tạo DB/user; `migrate` + `seed`; đổi mật khẩu admin mặc định. |
+
+> License Server **không cần entitlement Apple**. Chỉ dùng HTTPS Internet chuẩn. Chi tiết: [21–27] và `docs/UBUNTU-DEPLOYMENT.md`.
+
 ## Lưu ý
 - Trên Ubuntu KHÔNG có `Generated/`, `opencv2.xcframework`, provisioning profile — tất cả tạo trên macOS khi build. `release-validate.sh` kiểm tính nhất quán của `project.yml`/`project.native.yml`/privacy manifest mà không cần build.
 - Quy trình cấu hình đầy đủ sau phê duyệt: [20-POST-APPROVAL-PROCEDURE.md](20-POST-APPROVAL-PROCEDURE.md).

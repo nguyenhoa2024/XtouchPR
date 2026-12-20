@@ -69,3 +69,17 @@ giới hạn bộ đệm và ghi dấu sự cố cục bộ không cần entitle
 trên thiết bị. Quyền HID và chụp toàn màn hình trong hồ sơ vẫn chờ phê duyệt.
 Hiện chỉ chụp cửa sổ ứng dụng. Chia sẻ trạng thái widget cần App Group được
 cấp cho cả hai target. Chưa có bằng chứng cấp quyền.
+
+## Phụ lục License Server
+
+XtouchPR dùng một License Server độc lập (`xtouchpr.purysever.com`) để cấp phát
+và xác minh giấy phép, tách biệt hoàn toàn với engine tự động hóa, Lua runtime và
+Local API. Xây trong `license-server/` (Node 20 + TypeScript + Express +
+PostgreSQL), đã test local (14/14; PostgreSQL kiểm thử qua `pg-mem` in-memory,
+PostgreSQL thật chờ lúc triển khai), và **chưa public** (chờ chủ dự án duyệt +
+DNS/TLS). Tối thiểu hóa dữ liệu: chỉ gửi mã giấy phép + UUID cài đặt ẩn danh; cả
+hai lưu dạng digest SHA-256; IP băm trong log; không thu thập dữ liệu Lua, ảnh OCR
+hay nội dung cá nhân (`NSPrivacyTracking=false`). Phản hồi ký Ed25519; client iOS
+xác minh bằng CryptoKit và fail-safe (lỗi máy chủ không làm crash app và không thu
+hồi phiên hợp lệ sẵn có). Máy chủ không cần entitlement đặc biệt của Apple. Chi
+tiết: hồ sơ 21–27 và `docs/LICENSE-*.md`.

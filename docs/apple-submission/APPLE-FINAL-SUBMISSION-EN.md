@@ -73,3 +73,18 @@ The [24-case plan](09-DEVICE-TEST-PLAN.md) includes six performance workloads.
 The existing requests for HID and full-screen capture remain pending. Current
 capture is limited to our app window. Sharing status with the widget requires
 the same provisioned App Group on both targets. No grant is assumed.
+
+## License Server addendum
+
+XtouchPR uses an independent License Server (`xtouchpr.purysever.com`) for
+license issuance and verification, fully separate from the automation engine,
+Lua runtime and local API. It is built in `license-server/` (Node 20 + TypeScript
++ Express + PostgreSQL), tested locally (14/14; PostgreSQL verified via the
+in-memory `pg-mem`, real PostgreSQL pending at deploy), and is **not yet public**
+(awaiting the owner's approval and DNS/TLS). Data minimization: only a license
+key and an anonymous install UUID are sent; both are stored as SHA-256 digests;
+IPs are hashed in logs; no Lua data, OCR images or personal content is collected
+(`NSPrivacyTracking=false`). Responses are Ed25519-signed; the iOS client verifies
+them with CryptoKit and fails safe (a server error never crashes the app and never
+revokes an already-valid local session). The server requires no special Apple
+entitlement. Detail: dossier 21–27 and `docs/LICENSE-*.md`.
