@@ -113,6 +113,12 @@ else
 fi
 echo "PASS: plist binary/XML encode+decode + round-trip + differential plistlib"
 
+# 3k) API gốc bổ sung (kiểm toán call-site): string.encode_uri_component/compare_version/random,
+#     table.deep_copy/deep_dump/load_string/show.
+cc -std=c11 -O1 -I Lua -I iOS tests/strtableapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/strtableapi"
+"$dir/strtableapi" | tail -1 | grep -q "STRTABLE OK"
+echo "PASS: string.encode_uri_component/compare_version/random + table.deep_copy/deep_dump/load_string/show"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
