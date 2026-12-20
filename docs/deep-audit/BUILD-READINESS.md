@@ -1,4 +1,4 @@
-# Build readiness · EV? · device-tested=0
+# Build readiness · V6 · Linux 9/20 · device-tested=0
 
 Static comparison of project.yml and project.native.yml. All four targets specify
 iOS 15.0 and Swift 5 language mode. Use a compiler supporting shorthand optional binding.
@@ -34,3 +34,52 @@ XcodeGen uses sources with buildPhase resources for catalogs, three localization
 and two privacy manifests. Generated bundle validation remains mandatory.
 Both targets compile Shared with group.com.xtouchpr.XXTExplorer. Matching source
 constants do not grant access. Widget extension point com.apple.widgetkit-extension.
+
+## V6 · Đối chiếu EXACT-COMPLETION-AUDIT §9
+
+Linux-verifiable ✓ chỉ xác nhận mã nguồn, spec hoặc manifest. macOS-required ✗
+là chưa xác minh. Hai dòng cuối còn cần chủ dự án và quyền Apple.
+`bash tests/release-validate.sh` dùng PyYAML đọc riêng hai spec, không mô phỏng
+việc XcodeGen hợp nhất cấu hình. `bash tests/run-automation.sh` biên dịch
+AutoBridge.c bằng C11 với -Wall -Wextra -Werror trên Linux. Swift parse không
+chứng minh typecheck, compile hay link với SDK iOS.
+
+| # | Điều kiện và bằng chứng cần đối chiếu | Linux-verifiable | macOS-required |
+|---|---|:---:|:---:|
+|1|Moc, com.xtouchpr.XXTExplorer, iOS 15.0, iOS/Lua/Shared, Bridge.h|✓| |
+|2|MocWidget, .widget, Shared, NSExtension|✓| |
+|3|XtouchPRTests, hai nguồn Swift, phụ thuộc Moc|✓| |
+|4|XtouchPRUITests, nguồn UI và scheme NativeTests|✓| |
+|5|project.native.yml include base, OpenCV link/embed/codeSign|✓| |
+|6|ZIPFoundation revision và dependency của Moc|✓| |
+|7|CryptoHost.swift import CryptoKit và SDK dependency|✓| |
+|8|Automation.swift import Vision và SDK dependency|✓| |
+|9|Bốn usage keys trong spec Info, hai privacy plist, ba locale, 18 slot PNG đúng kích thước|✓| |
+|10|Xcode, xcrun, SDK iOS| |✗|
+|11|XcodeGen sinh project, kiểm membership và dependency sau merge| |✗|
+|12|Resolve package đúng revision, xác nhận canImport(ZIPFoundation)| |✗|
+|13|Gắn binary opencv2.xcframework, kiểm slice arm64 và simulator| |✗|
+|14|xcodebuild compile Swift, C, ObjC++ cho các target| |✗|
+|15|Link thực, kiểm symbol, loại framework và embed phù hợp| |✗|
+|16|Kiểm .app, Info sinh ra, Assets.car, privacy, locale và framework| |✗|
+|17|Kiểm PlugIns chứa widget .appex và manifest riêng| |✗|
+|18|Chạy XCTest và XCUITest trên simulator rồi xác minh trên thiết bị| |✗|
+|19|Provisioning, ký và kiểm chữ ký bằng codesign, chưa chạy ldid| |✗|
+|20|App Group được cấp và hoạt động trên cả app lẫn widget| |✗|
+
+Máy Linux thiếu xcodebuild, xcrun, xcodegen và Frameworks/opencv2.xcframework.
+Script scripts/build-opencv-xcframework.sh là bước chuẩn bị trên macOS.
+Spec Lua lấy đệ quy cả bảy nguồn C trong Lua/lpeg gồm re_embed.c, loại
+*.lua, HISTORY, LICENSE và *.md trong thư mục đó. Regression link trực tiếp
+Lua/*.c và Lua/lpeg/*.c. Git status không ghi nhận thay đổi Entitlements.plist.
+
+## ZIP và OCR
+
+- AutoBridge.c l_zip_open chỉ chuyển path và flags cho moc_host_zip_open.
+  ZipHost.swift có nhánh ZIPFoundation (I&U) và fallback báo lỗi. Chưa có
+  tham số mật khẩu hoặc luồng ZIP mã hóa. Chưa xác nhận nhu cầu từ bản gốc
+  hoặc khả năng của dependency cho chức năng này. Hoststub kiểm STORE.
+- Automation.swift dùng VNRecognizeTextRequest mức accurate với ngôn ngữ
+  Vision hỗ trợ (I&U). Không thấy đường nạp model tùy chỉnh hoặc tài nguyên
+  .mlmodel, .onnx, .traineddata trong git ls-files và hai spec. Các model
+  nêu ở EXACT-COMPLETION-AUDIT §5 chưa được đóng gói hay kiểm thử ở đây.
