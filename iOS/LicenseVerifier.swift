@@ -20,6 +20,14 @@ enum LicenseVerifier {
         guard let bytes = Data(base64Encoded: signature), bytes.count == 64,
               let payload = canonical(reply, device: device),
               key.isValidSignature(bytes, for: payload) else { return nil }
+        // Mirror withLegacy in apiV1.ts. Only expiresAt is covered by the signature.
+        guard let timestamp = reply.expiresAt else {
+            return until == 4_859_740_800 ? until : nil // 2124-01-01 UTC
+        }
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let date = formatter.date(from: timestamp) ?? ISO8601DateFormatter().date(from: timestamp)
+        guard let date, date.timeIntervalSince1970.rounded(.down) == until else { return nil }
         return until
     }
 
