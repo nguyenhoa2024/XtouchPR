@@ -111,10 +111,16 @@ func moc_host_clip_has_url() -> Int32 {
 }
 
 #if os(iOS)
+// Trần RGBA đã giải mã cho ảnh clipboard: 256 MiB (đủ cho ảnh ~8192×8192).
+// Chặn cấp phát khổng lồ từ ảnh dựng méo trước khi gọi malloc, thay vì dựa vào
+// malloc thất bại ở kích thước tới 16 GiB.
+private let clipImageMaxBytes = 256 * 1024 * 1024
 private func clipImageSize(_ width: Int, _ height: Int) -> Int? {
     guard width > 0, height > 0, width <= 65536, height <= 65536,
           width <= Int.max / 4 / height else { return nil }
-    return width * 4 * height
+    let n = width * 4 * height
+    guard n <= clipImageMaxBytes else { return nil }
+    return n
 }
 
 // Như ImageCodec.swift, RGBA premultiplied có thể khác RGBA thẳng khi ảnh bán trong suốt.
