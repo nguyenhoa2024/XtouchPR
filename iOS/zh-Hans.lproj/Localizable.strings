@@ -300,3 +300,27 @@
 "Giấy phép đã bị khóa." = "许可证已被锁定。";
 "Đã đạt giới hạn thiết bị." = "已达到设备数量上限。";
 "Thiết bị chưa được kích hoạt." = "此设备尚未激活。";
+
+/* Web Control / Scheduler / Background (补齐 parity 2026-12-20) */
+"Cần bật Background Fetch trong Info.plist." = "需在 Info.plist 中启用 Background Fetch。";
+"Cần khai BGTaskSchedulerPermittedIdentifiers trong Info.plist (chủ dự án)." = "需在 Info.plist 中声明 BGTaskSchedulerPermittedIdentifiers（项目负责人）。";
+"Chạy nền" = "后台运行";
+"Chia sẻ" = "分享";
+"Chỉ hỗ trợ trên iOS." = "仅支持 iOS。";
+"Cho phép chạy lịch khi app ở nền" = "允许应用在后台时运行计划任务";
+"Chưa có chứng chỉ TLS hoặc không đọc được Documents/webcontrol.p12." = "没有 TLS 证书，或无法读取 Documents/webcontrol.p12。";
+"Chưa đăng ký được tác vụ nền." = "无法注册后台任务。";
+"Dán" = "粘贴";
+"Đang khởi động…" = "正在启动…";
+"Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS." = "将证书和私钥放入 Documents/webcontrol.p12。每次启用 HTTPS 时输入文件密码。";
+"Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Chỉ dùng trên mạng tin cậy, không mở ra Internet." = "在局域网中通过浏览器控制 XtouchPR。仅在受信任的网络中使用，请勿暴露到互联网。";
+"HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt." = "HTTP 不加密密码和令牌。使用 HTTPS 时，请在浏览器中验证证书。";
+"HTTPS (TLS)" = "HTTPS (TLS)";
+"Huỷ" = "取消";
+"iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây." = "iOS 限制后台的时机与时长——无法保证精确到秒。";
+"Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi." = "无法读取计划数据。保存更改前请检查文件。";
+"Không lưu được dữ liệu lịch." = "无法保存计划数据。";
+"Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12." = "无法加载 TLS 证书。请检查 webcontrol.p12 中的密码、证书和私钥。";
+"Mật khẩu webcontrol.p12" = "webcontrol.p12 密码";
+"Quá nhiều phiên" = "会话过多";
+"Sẵn sàng (hệ thống tự quyết thời điểm)." = "就绪（由系统决定时机）。";

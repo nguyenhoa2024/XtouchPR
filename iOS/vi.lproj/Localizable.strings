@@ -300,3 +300,27 @@
 "Giấy phép đã bị khóa." = "Giấy phép đã bị khóa.";
 "Đã đạt giới hạn thiết bị." = "Đã đạt giới hạn thiết bị.";
 "Thiết bị chưa được kích hoạt." = "Thiết bị chưa được kích hoạt.";
+
+/* Web Control / Scheduler / Background (parity identity 2026-12-20) */
+"Cần bật Background Fetch trong Info.plist." = "Cần bật Background Fetch trong Info.plist.";
+"Cần khai BGTaskSchedulerPermittedIdentifiers trong Info.plist (chủ dự án)." = "Cần khai BGTaskSchedulerPermittedIdentifiers trong Info.plist (chủ dự án).";
+"Chạy nền" = "Chạy nền";
+"Chia sẻ" = "Chia sẻ";
+"Chỉ hỗ trợ trên iOS." = "Chỉ hỗ trợ trên iOS.";
+"Cho phép chạy lịch khi app ở nền" = "Cho phép chạy lịch khi app ở nền";
+"Chưa có chứng chỉ TLS hoặc không đọc được Documents/webcontrol.p12." = "Chưa có chứng chỉ TLS hoặc không đọc được Documents/webcontrol.p12.";
+"Chưa đăng ký được tác vụ nền." = "Chưa đăng ký được tác vụ nền.";
+"Dán" = "Dán";
+"Đang khởi động…" = "Đang khởi động…";
+"Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS." = "Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS.";
+"Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Chỉ dùng trên mạng tin cậy, không mở ra Internet." = "Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Chỉ dùng trên mạng tin cậy, không mở ra Internet.";
+"HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt." = "HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt.";
+"HTTPS (TLS)" = "HTTPS (TLS)";
+"Huỷ" = "Huỷ";
+"iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây." = "iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây.";
+"Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi." = "Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi.";
+"Không lưu được dữ liệu lịch." = "Không lưu được dữ liệu lịch.";
+"Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12." = "Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12.";
+"Mật khẩu webcontrol.p12" = "Mật khẩu webcontrol.p12";
+"Quá nhiều phiên" = "Quá nhiều phiên";
+"Sẵn sàng (hệ thống tự quyết thời điểm)." = "Sẵn sàng (hệ thống tự quyết thời điểm).";

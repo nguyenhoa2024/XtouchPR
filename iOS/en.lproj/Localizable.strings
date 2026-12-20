@@ -298,3 +298,27 @@
 "Giấy phép đã bị khóa." = "The license is locked.";
 "Đã đạt giới hạn thiết bị." = "Device limit reached.";
 "Thiết bị chưa được kích hoạt." = "This device has not been activated.";
+
+/* Web Control / Scheduler / Background (bổ sung parity 2026-12-20) */
+"Cần bật Background Fetch trong Info.plist." = "Enable Background Fetch in Info.plist.";
+"Cần khai BGTaskSchedulerPermittedIdentifiers trong Info.plist (chủ dự án)." = "Declare BGTaskSchedulerPermittedIdentifiers in Info.plist (project owner).";
+"Chạy nền" = "Background";
+"Chia sẻ" = "Share";
+"Chỉ hỗ trợ trên iOS." = "Supported on iOS only.";
+"Cho phép chạy lịch khi app ở nền" = "Allow scheduled runs while the app is in the background";
+"Chưa có chứng chỉ TLS hoặc không đọc được Documents/webcontrol.p12." = "No TLS certificate, or Documents/webcontrol.p12 could not be read.";
+"Chưa đăng ký được tác vụ nền." = "Could not register the background task.";
+"Dán" = "Paste";
+"Đang khởi động…" = "Starting…";
+"Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS." = "Place the certificate and private key in Documents/webcontrol.p12. Enter the file password each time you enable HTTPS.";
+"Điều khiển XtouchPR từ trình duyệt trong mạng nội bộ. Chỉ dùng trên mạng tin cậy, không mở ra Internet." = "Control XtouchPR from a browser on the local network. Use only on trusted networks; do not expose it to the Internet.";
+"HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt." = "HTTP does not encrypt passwords and tokens. When using HTTPS, verify the certificate in your browser.";
+"HTTPS (TLS)" = "HTTPS (TLS)";
+"Huỷ" = "Cancel";
+"iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây." = "iOS limits background timing and duration — exact timing is not guaranteed.";
+"Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi." = "Could not read schedule data. Check the file before saving changes.";
+"Không lưu được dữ liệu lịch." = "Could not save schedule data.";
+"Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12." = "Could not load the TLS certificate. Check the password, certificate, and private key in webcontrol.p12.";
+"Mật khẩu webcontrol.p12" = "webcontrol.p12 password";
+"Quá nhiều phiên" = "Too many sessions";
+"Sẵn sàng (hệ thống tự quyết thời điểm)." = "Ready (the system decides when).";
