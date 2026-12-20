@@ -79,3 +79,13 @@
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).
 
 - codex/groupB (2026-12-20) — Đã vá codec và tiện ích string/table, chờ review Claude. Test và lệnh tái lập ở PROGRESS.md.
+
+## Đợt 14 — LICENSE SERVER (2026-12-20)
+- ✅ LS-BACKEND (Claude): engine/DB/auth/API/security; 14/14 test local (pg-mem); boot OK.
+- ✅ LS-UI (Codex): admin+client SPA, không icon/CDN, Sáng/Tối, VI/EN, responsive; phục vụ mọi route.
+- ✅ LS-CLIENT (Codex+Claude): tích hợp iOS, xác minh Ed25519, fail-safe, không phá contract; 2 lỗi contract/ký đã sửa qua review chéo.
+- ✅ LS-DEPLOY (Claude): systemd/nginx/deploy/rollback/backup/restore (chưa public).
+- ✅ LS-DOCS (Claude): §13 docs + Apple 21–27 + đồng bộ.
+- ⛔ LS-POSTGRES-REAL: test local dùng pg-mem; cần xác minh trên PostgreSQL 14+ khi triển khai.
+- ⛔ LS-GOLIVE: DNS/TLS/public = chủ dự án duyệt.
+- ⬜ RE-AUDIT toàn app (26 hệ con §1/§5) + 17 API giới hạn: rà lại phương án thay thế hợp lệ (vòng tiếp theo).
