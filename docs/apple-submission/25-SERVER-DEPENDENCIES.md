@@ -31,5 +31,5 @@ Mật mã dùng **module `crypto` built-in của Node** (scrypt, SHA-256, Ed2551
 - PostgreSQL (server) cài ở môi trường production; `libpq5` có sẵn trên host.
 - **Node 20 EOL 2026-04-30** → production dùng **Node 24 LTS**. `engines.node: ">=22"`.
 - **zod** nâng 3→4.6.7 vá GHSA-mrhx-c7xc-m3w5 (memory exhaustion). `npm audit`: **0 vulnerabilities** (2026-12-20).
-- **SBOM**: `license-server/sbom/license-server-sbom.cdx.json` (CycloneDX 1.5, 59 thành phần production).
+- **SBOM**: server = `license-server/sbom/license-server-sbom.cdx.json` (CycloneDX 1.5, 59 thành phần). App iOS = `sbom/app-sbom.cdx.json` (CycloneDX 1.5): Lua 5.4.7 (MIT), LPeg 1.1.0 (MIT), minizip-ng 4.0.7 (Zlib, SHA-256 pin), OpenCV 4.10.0 (Apache-2.0, SHA-256 pin), zlib (hệ thống). Framework Apple (CryptoKit/CommonCrypto/Vision/UIKit) do nền tảng cấp, không liệt kê như thành phần nhúng.
 - Cập nhật bảo mật phụ thuộc: `npm audit` khi chuẩn bị go-live; pin qua lockfile.

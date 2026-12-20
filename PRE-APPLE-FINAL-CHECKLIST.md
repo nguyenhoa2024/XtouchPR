@@ -21,7 +21,7 @@ Checklist này tổng hợp mọi điều kiện trước khi gửi Apple. Khôn
 | A7 | Dựng `opencv2.xcframework` | ⛔ | Cần macOS |
 | A8 | Chạy XCTest trên simulator/thiết bị | ⛔ | Cần macOS/Xcode |
 | A9 | 24 bài device test trên iPhone thật | ⛔ | **0/24** đã chạy; kịch bản sẵn ở `docs/apple-submission/09-DEVICE-TEST-PLAN.md` |
-| A10 | SBOM phía app (deps native OSS) | 🟡 | Liệt kê trong `docs/apple-submission/25-SERVER-DEPENDENCIES.md`; deps native thuần OSS đã ghi |
+| A10 | SBOM phía app (deps native OSS) | ✅ | `sbom/app-sbom.cdx.json` (CycloneDX 1.5): Lua 5.4.7, LPeg 1.1.0, minizip-ng 4.0.7, OpenCV 4.10.0, zlib — license + SHA-256 pin |
 
 ## B. License Server (backend)
 
@@ -66,7 +66,7 @@ Checklist này tổng hợp mọi điều kiện trước khi gửi Apple. Khôn
 | E1 | Node LTS còn hỗ trợ | ✅ | Node 20 **EOL 2026-04-30**; production dùng **Node 24 LTS**; `engines.node: ">=22"` |
 | E2 | Vá lỗ hổng deps | ✅ | zod 3→4.6.7 (GHSA-mrhx-c7xc-m3w5); `npm audit` 0 lỗ hổng |
 | E3 | Lockfile pin | ✅ | `package-lock.json` |
-| E4 | SBOM (app + server) | 🟡 | Server: CycloneDX đầy đủ. App: deps native OSS liệt kê trong dossier 25 |
+| E4 | SBOM (app + server) | ✅ | Server: `license-server/sbom/license-server-sbom.cdx.json` (59). App: `sbom/app-sbom.cdx.json` (CycloneDX 1.5 — Lua 5.4.7, LPeg 1.1.0, minizip-ng 4.0.7, OpenCV 4.10.0, zlib) |
 
 ## F. Chuẩn bị triển khai (§5 — KHÔNG chạy production ở đây)
 

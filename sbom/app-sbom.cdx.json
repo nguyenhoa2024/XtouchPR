@@ -1,0 +1,91 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "timestamp": "2026-12-20T00:00:00Z",
+    "component": {
+      "type": "application",
+      "name": "XtouchPR",
+      "version": "1.0.0",
+      "description": "XtouchPR iOS app (com.xtouchpr.XXTExplorer). SBOM lists the bundled third-party OSS compiled into the native binary. Apple system frameworks (CryptoKit, CommonCrypto, Vision, UIKit, Foundation, libz) are platform-provided and not listed as bundled components."
+    }
+  },
+  "components": [
+    {
+      "type": "library",
+      "name": "lua",
+      "version": "5.4.7",
+      "description": "Lua scripting language runtime (compiled into the app). Source in Lua/ and extras/.",
+      "purl": "pkg:generic/lua@5.4.7",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "website", "url": "https://www.lua.org/" },
+        { "type": "distribution", "url": "https://www.lua.org/ftp/lua-5.4.7.tar.gz" }
+      ],
+      "copyright": "Copyright (C) 1994-2024 Lua.org, PUC-Rio"
+    },
+    {
+      "type": "library",
+      "name": "lpeg",
+      "version": "1.1.0",
+      "description": "LPeg parsing-expression grammars for Lua (embedded via re_embed.c; bundled because disk require is sandboxed). Source in Lua/lpeg/.",
+      "purl": "pkg:generic/lpeg@1.1.0",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "website", "url": "https://www.inf.puc-rio.br/~roberto/lpeg/" }
+      ],
+      "copyright": "Copyright (C) PUC-Rio"
+    },
+    {
+      "type": "library",
+      "name": "minizip-ng",
+      "version": "4.0.7",
+      "description": "ZIP container + WinZip AES-256 / password / deflate / CRC backend (iOS/ZipBackend.c). On iOS crypto is CommonCrypto (mz_crypt_apple.c); Linux test build uses OpenSSL. Source in third_party/minizip-ng/.",
+      "purl": "pkg:github/zlib-ng/minizip-ng@4.0.7",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "hashes": [
+        { "alg": "SHA-256", "content": "a87f1f734f97095fe1ef0018217c149d53d0f78438bcb77af38adc21dff2dfbc" }
+      ],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/zlib-ng/minizip-ng/archive/refs/tags/4.0.7.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/zlib-ng/minizip-ng" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (release 4.0.7)" },
+        { "name": "local_patch", "value": "ZipBackend.c closes the open reader entry before reader_close to avoid a last-entry SHA-context leak; verified ASan/UBSan clean" }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "opencv",
+      "version": "4.10.0",
+      "description": "OpenCV (core, imgproc, imgcodecs) for template matching / contour / Canny via iOS/CvBridge.mm. Built as an XCFramework during the macOS build; source archive pinned by SHA-256.",
+      "purl": "pkg:github/opencv/opencv@4.10.0",
+      "licenses": [{ "license": { "id": "Apache-2.0" } }],
+      "hashes": [
+        { "alg": "SHA-256", "content": "b2171af5be6b26f7a06b1229948bbb2bdaa74fcf5cd097e0af6378fce50a6eb9" }
+      ],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/opencv/opencv/archive/refs/tags/4.10.0.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/opencv/opencv" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (release 4.10.0), verified before extraction by scripts/opencv.sha256" },
+        { "name": "build_status", "value": "XCFramework build requires macOS/Xcode (not built in this Linux environment)" }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "zlib",
+      "version": "system",
+      "description": "Compression library used by minizip-ng. On iOS this is the platform-provided libz; not a bundled copy.",
+      "purl": "pkg:generic/zlib",
+      "licenses": [{ "license": { "id": "Zlib" } }],
+      "scope": "required",
+      "properties": [
+        { "name": "provenance", "value": "Apple platform libz (system), linked not bundled" }
+      ]
+    }
+  ]
+}
