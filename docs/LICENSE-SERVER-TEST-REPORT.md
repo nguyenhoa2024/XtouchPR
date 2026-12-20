@@ -11,10 +11,10 @@ Môi trường kiểm thử:
 
 | Bộ test | Số lượng | Kết quả |
 |---|---|---|
-| License Server — toàn bộ (`npm run test:all`) | 26 | 26 PASS, 0 FAIL |
+| License Server — toàn bộ (`npm run test:all`) | 28 | 28 PASS, 0 FAIL |
 | → Engine (pg-mem, nhanh) | 9 | PASS |
 | → HTTP full-stack (pg-mem, nhanh) | 7 | PASS |
-| → **PostgreSQL THẬT** (`postgres.test.ts`) | 10 | PASS |
+| → **PostgreSQL THẬT** (`postgres.test.ts`) | 12 | PASS |
 | `typecheck` (tsc --noEmit) | — | sạch |
 | `npm audit` | — | **0 vulnerabilities** |
 | iOS license-verifier (`tests/native`) | — | PASS (swiftparse OK) |
@@ -55,6 +55,8 @@ Chạy trên PostgreSQL 19.0 thật (embedded, userspace, không sudo). Số li�
 8. **Index query**: `EXPLAIN` xác nhận **`Index Scan using licenses_key_hash_key`** (không seq scan) khi tra license theo key_hash.
 9. **Backup/restore logic**: snapshot → TRUNCATE → restore round-trip **3006 licenses + 258 license_events** khớp 100% (không dùng pg_dump vì bundle embedded thiếu; dùng snapshot logic qua SQL thật).
 10. **Bền vững sau restart**: dừng rồi khởi động lại PostgreSQL → dữ liệu còn nguyên (persistence trên đĩa).
+11. **Kích hoạt trùng (idempotent)**: activate cùng key+device 2 lần → cả hai `valid`, chỉ 1 slot thiết bị; device KHÁC vẫn bị chặn `device_limit`.
+12. **Mất kết nối DB (resilience)**: dừng PostgreSQL giữa chừng → query + engine **reject có kiểm soát** (không sập tiến trình); khởi động lại → phục vụ bình thường. Vá kèm: pool `pg` thêm listener `'error'` để lỗi idle-client (DB restart) KHÔNG thành uncaught-exception làm sập server.
 
 > Lưu ý trung thực: `embedded-postgres` dùng PostgreSQL **19.0** (bản thật, nhánh mới). Production khuyến nghị PostgreSQL 16/17 LTS; SQL trong dự án giữ chuẩn, không dùng tính năng riêng của 19. `pg_dump`/`psql` không có trong bundle embedded nên backup round-trip được kiểm bằng snapshot SQL logic; script `deploy/backup.sh` dùng `pg_dump` thật trên server production (chưa chạy ở đây vì chưa có PostgreSQL hệ thống — xem §8).
 
@@ -97,6 +99,7 @@ Chụp bằng headless Chromium từ server chạy thật + dữ liệu mẫu (3
 - pg-mem parser vỡ vì dấu `;` trong comment inline của schema → splitter migrate strip comment inline. **Đã sửa**.
 - **Đua device-limit + transaction**: activate/deactivate chạy truy vấn trên pool thay vì connection của transaction → không cô lập + đua giới hạn thiết bị. **Đã sửa**: mọi truy vấn chạy trên connection tx + `SELECT … FOR UPDATE`. Kiểm trên PostgreSQL thật N=25 → đúng 1 thắng.
 - **Crash toàn tiến trình khi route lỗi**: truy vấn correlated subquery vỡ pg-mem + bất kỳ lỗi route nào biến thành unhandled rejection làm sập server. **Đã sửa**: (a) asyncRouter + middleware lỗi toàn cục (trả 500, không sập); (b) viết lại correlated subquery → LEFT JOIN derived table (chạy được cả pg-mem lẫn PostgreSQL thật).
+- **Pool `pg` thiếu listener `'error'`**: lỗi idle-client (DB restart/mất kết nối) thành uncaught-exception làm sập tiến trình. **Đã sửa**: thêm `pool.on('error', …)` log + cho pool tự phục hồi (phát hiện qua test §4 mục 12).
 - Codex audit: lọc trang reset nhầm về trang 1; ví dụ API thiếu `licenseId`/`expires`; backdrop dialog hardcode màu → token theme. **Đã sửa**.
 
 ## 9. Chưa kiểm thử / blocker (trung thực)

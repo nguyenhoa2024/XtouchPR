@@ -27,7 +27,7 @@ Checklist này tổng hợp mọi điều kiện trước khi gửi Apple. Khôn
 
 | # | Hạng mục | TT | Bằng chứng / ghi chú |
 |---|---|---|---|
-| B1 | Toàn bộ test | ✅ | **26/26 PASS** (`npm run test:all`) |
+| B1 | Toàn bộ test | ✅ | **28/28 PASS** (`npm run test:all`) |
 | B2 | Test PostgreSQL THẬT | ✅ | **10/10** trên PostgreSQL 19 thật (embedded userspace): migration, ràng buộc, transaction, đua device-limit N=25→đúng 1, pool, 200 verify/627ms, index scan, backup/restore 3006 license, persistence sau restart. Xem `docs/LICENSE-SERVER-TEST-REPORT.md` §4 |
 | B3 | typecheck | ✅ | `tsc --noEmit` sạch |
 | B4 | npm audit | ✅ | **0 vulnerabilities** (sau khi nâng zod 3→4.6.7) |
@@ -100,4 +100,4 @@ Checklist này tổng hợp mọi điều kiện trước khi gửi Apple. Khôn
 ## Tuyên bố trung thực
 - Không mục nào trình bày như "đã chạy trên thiết bị" khi thực tế là 0/24.
 - `pg-mem` KHÔNG dùng làm bằng chứng production; bằng chứng PostgreSQL là **PostgreSQL 19 thật**.
-- Mọi số liệu (N=25, 627ms, 3006 license, 26/26, 0 vulnerabilities) là số đo thực trong phiên này, tái lập bằng `cd license-server && npm run test:all`.
+- Mọi số liệu (N=25, 627ms, 3006 license, 28/28, 0 vulnerabilities) là số đo thực trong phiên này, tái lập bằng `cd license-server && npm run test:all`.

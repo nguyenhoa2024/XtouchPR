@@ -7,7 +7,7 @@
 | # | Điều kiện | Trạng thái | Bằng chứng / ghi chú |
 |---|---|---|---|
 | 1 | Toàn bộ source khả thi hoàn thành | DONE (khả thi) | API 123/123 khả thi; 17 giới hạn nền tảng (xem [10](10-PLATFORM-LIMITATIONS.md)) |
-| 2 | License Server hoàn chỉnh + test local | DONE (local) | `license-server/` **26/26 test** (16 pg-mem + **10 PostgreSQL 19 THẬT**), typecheck sạch, `npm audit` 0 lỗ hổng, boot OK; đua device-limit N=25→đúng 1, 200 verify đồng thời 627ms, index scan xác nhận, backup/restore 3006 license round-trip |
+| 2 | License Server hoàn chỉnh + test local | DONE (local) | `license-server/` **28/28 test** (16 pg-mem + **12 PostgreSQL 19 THẬT**), typecheck sạch, `npm audit` 0 lỗ hổng, boot OK; đua device-limit N=25→đúng 1, 200 verify đồng thời 627ms, index scan xác nhận, backup/restore 3006 license round-trip |
 | 3 | UI Admin hoàn chỉnh | DONE | SPA phục vụ mọi route; không icon/CDN; [UI-ROUTE-MAP](../UI-ROUTE-MAP.md) |
 | 4 | UI khách hàng hoàn chỉnh | DONE | Khu vực `/client/*`, chỉ dữ liệu của mình |
 | 5 | License Client tích hợp trong môi trường test | DONE (logic) | `LicenseVerifier` + test thuần; swiftparse OK; **iPhone thật chưa chạy** |
