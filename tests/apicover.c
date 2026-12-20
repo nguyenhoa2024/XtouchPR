@@ -105,6 +105,17 @@ int main(void){
         "assert(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')=='/stub/Documents/lua/x.lua', 'remap='..tostring(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')))\n"
         "assert(path.remap_legacy('/var/jb/var/mobile/Media/1ferver/a')=='/stub/Documents/a')\n"
         "assert(path.remap_legacy('/Documents/keep.lua')=='/Documents/keep.lua')\n"  /* không khớp -> nguyên path */
+        /* ---- PLATFORM-UNSUPPORTED: 54 API gốc gọi được + trả (nil, lỗi rõ 'PLATFORM-UNSUPPORTED'), không crash ---- */
+        "assert(type(app.install)=='function' and type(app.quit)=='function' and type(app.mem_read)=='function')\n"
+        "assert(type(device.udid)=='function' and type(device.set_volume)=='function' and type(device.turn_on_wifi)=='function')\n"
+        "assert(type(clear)=='table' and type(clear.caches)=='function' and type(clear.keychain)=='function')\n"
+        "assert(type(gps)=='table' and type(gps.fake)=='function' and type(gps.clear)=='function')\n"
+        "do local ok,e=app.install('x'); assert(ok==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        "do local ok,e=device.udid(); assert(ok==nil and type(e)=='string' and e:find('device.udid',1,true)) end\n"
+        "do local ok,e=clear.caches(); assert(ok==nil and type(e)=='string' and e:find('clear.caches',1,true)) end\n"
+        "do local ok,e=gps.fake(1,2); assert(ok==nil and type(e)=='string' and e:find('gps.fake',1,true)) end\n"
+        /* không ghi đè impl THẬT: device.name/model vẫn là hàm thật, không bị thay bằng unsupported */
+        "assert(type(device.name)=='function' and type(app.bundle_id)=='function')\n"
         /* ---- clipboard (host stub trong tiến trình) ---- */
         "clipboard.clear(); assert(clipboard.has_text()==false)\n"
         "assert(clipboard.set('xin chào'))\n"

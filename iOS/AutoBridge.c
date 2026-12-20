@@ -280,6 +280,37 @@ static int perm_err(lua_State *L, const char *what){
     return 2;
 }
 static int ok_true(lua_State *L){ lua_pushboolean(L,1); return 1; }
+/* PLATFORM-UNSUPPORTED: API gốc không khả thi trên iOS non-JB (điều khiển app khác / bật-tắt
+   radio / định danh riêng tư / xoá dữ liệu hệ thống / giả GPS). Gọi được, trả (nil, lỗi rõ);
+   KHÔNG crash, KHÔNG giả PASS. Tên đầy đủ nằm ở upvalue. */
+static int l_platform_unsupported(lua_State *L){
+    const char *name = lua_tostring(L, lua_upvalueindex(1));
+    lua_pushnil(L);
+    lua_pushfstring(L, "%s: iOS non-JB không hỗ trợ (PLATFORM-UNSUPPORTED)", name ? name : "API");
+    return 2;
+}
+/* Đặt mỗi tên trong `names` vào namespace global `ns` dưới dạng hàm PLATFORM-UNSUPPORTED.
+   CHỈ đặt tên CHƯA tồn tại (không ghi đè impl thật). Tạo namespace nếu chưa có. */
+static void reg_unsupported(lua_State *L, const char *ns, const char *const *names){
+    lua_getglobal(L, ns);
+    if(!lua_istable(L, -1)){
+        lua_pop(L, 1);
+        lua_newtable(L);
+        lua_pushvalue(L, -1);
+        lua_setglobal(L, ns);
+    }
+    for(int i=0; names[i]; i++){
+        lua_getfield(L, -1, names[i]);
+        int exists = !lua_isnil(L, -1);
+        lua_pop(L, 1);
+        if(!exists){
+            lua_pushfstring(L, "%s.%s", ns, names[i]);   /* upvalue = tên đầy đủ */
+            lua_pushcclosure(L, l_platform_unsupported, 1);
+            lua_setfield(L, -2, names[i]);
+        }
+    }
+    lua_pop(L, 1);
+}
 static int l_key_send_text(lua_State *L){ const char *s=luaL_checkstring(L,1);
     if(!moc_hid_send_text) return perm_err(L,"key.send_text");
     if(moc_hid_send_text(s)) return perm_err(L,"key.send_text");
@@ -4035,6 +4066,27 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pushcfunction(L,luaopen_lpeg); lua_setfield(L,-2,"lpeg");
     lua_pushcfunction(L,luaopen_re);   lua_setfield(L,-2,"re");
     lua_pop(L,2);
+
+    /* ---- 54 API gốc PLATFORM-UNSUPPORTED (iOS non-JB): gọi được + trả lỗi rõ, không crash,
+       không giả PASS. Giữ nguyên danh sách đối chiếu (docs/MISSING-FUNCTIONS.md §A). Chạy SAU
+       mọi reg/PRELUDE -> chỉ thêm tên chưa có, không ghi đè impl thật. ---- */
+    {
+        static const char *const app_unsup[] = {"all_procs","bundles","close","front_bid","front_pid",
+            "input_text","install","is_running","mem_base_address","mem_find","mem_read","mem_write",
+            "pid_for_bid","png_data_for_bid","quit","run","set_speed_add","uninstall", NULL};
+        static const char *const dev_unsup[] = {"assistive_touch_on","assistive_touch_off","is_orien_locked",
+            "is_screen_locked","is_vpn_on","lock_orien","lock_screen","reduce_motion_on","reduce_motion_off",
+            "serial_number","set_name","set_volume","turn_on_airplane","turn_off_airplane","turn_on_bluetooth",
+            "turn_off_bluetooth","turn_on_data","turn_off_data","turn_on_vpn","turn_off_vpn","turn_on_wifi",
+            "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac", NULL};
+        static const char *const clear_unsup[] = {"all_keychain","all_photos","app_data","caches","cookies",
+            "idfav","keychain","pasteboard", NULL};
+        static const char *const gps_unsup[] = {"clear","fake", NULL};
+        reg_unsupported(L,"app",app_unsup);
+        reg_unsupported(L,"device",dev_unsup);
+        reg_unsupported(L,"clear",clear_unsup);
+        reg_unsupported(L,"gps",gps_unsup);
+    }
 
     lua_sethook(L,hook,LUA_MASKCOUNT,2000);
     int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");
