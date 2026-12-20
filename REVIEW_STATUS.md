@@ -71,3 +71,14 @@ Chia nhỏ review theo module, dán code vào prompt (không cần codex mở fi
   - (GHI NHẬN, chưa vá vì rủi ro SDK): contacts `.limited` iOS18 — cần SDK iOS18 để phân biệt; để nguyên + ghi chú.
 - **RETEST sau vá**: strict engine compile `-Wall -Wextra -Werror` PASS; apicover -O1 + **ASan+UBSan 0 marker**; regression **22 PASS + ALL AUTOMATION TESTS PASSED** (exit 0).
 - **GIỚI HẠN TRUNG THỰC**: các vá Swift **chưa compile được** ở đây (iOS-only import; `swiftc -parse` Linux bỏ qua toàn bộ thân `#if os(iOS)`). Đã tự kiểm cân bằng `{}`/`()`/`#if`, 6 `@_cdecl` khớp 6 extern. device-tested vẫn **0/24**.
+
+## 2026-12-20 — vòng path/runtime + API private + perf GC (TEST, local only)
+Commits: ddf1203 (GC gen + API private READY-PENDING-PERMISSION), ccfcd79 (path docs+device facts),
+4aabc17 (i18n parity 300/300/300), d5f509f (LUA-MODULE-PATHS+FIRST-LAUNCH+phân loại 6-nhãn),
+b8b0f31 (path.* namespace + remap_legacy).
+- Tự kiểm (Claude): strict -Werror PASS; apicover ASan+UBSan 0 marker; regression exit 0 (mọi vòng).
+- Review chéo Codex (binding private API, inline method): **ĐANG CHỜ** — tiến trình codex chạy >8' chưa
+  trả output (buffered/treo); sẽ cập nhật khi có. Không chặn commit vì đã tự kiểm chặt + test khớp hợp đồng.
+- Phát hiện & vá thật: 6 chuỗi License thiếu ở vi/zh-Hans (zh-Hans fallback tiếng Việt) → bổ sung.
+- Xác nhận: 0 hardcode UUID/JB/absolute path; OCR=Vision (không tessdata); Lua=preload (không .lua rời);
+  AppIcon 13 PNG đủ. DEVICE-TEST vẫn = 0 (chưa build/cài iPhone).
