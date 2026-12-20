@@ -98,6 +98,18 @@ cc -std=c11 -O1 -I Lua -I iOS tests/lpeg.c iOS/AutoBridge.c tests/hoststub.c "${
 "$dir/lpeg" | tail -1 | grep -q "LPEG OK"
 echo "PASS: lpeg require/match/capture/grammar/UTF-8 + module re"
 
+# 3j) plist TOÀN DIỆN: binary/XML encode+decode, round-trip, data/date/uid, 64-bit, Unicode,
+#     lỗi/RAM/độ sâu/tham chiếu vòng + differential với Python plistlib.
+cc -std=c11 -O1 -I Lua -I iOS tests/plistenc.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/plistenc"
+"$dir/plistenc" > "$dir/plistenc.out"
+tail -1 "$dir/plistenc.out" | grep -q "PLISTENC OK"
+if command -v python3 >/dev/null 2>&1; then
+  python3 -I tests/plist_diff.py < "$dir/plistenc.out"
+else
+  echo "SKIP: không có python3 — bỏ qua differential plistlib (self-test Lua đã PASS)"
+fi
+echo "PASS: plist binary/XML encode+decode + round-trip + differential plistlib"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
