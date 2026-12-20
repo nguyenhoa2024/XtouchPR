@@ -103,6 +103,7 @@ final class AutomationHost: ObservableObject {
                     self.log.append("⛔︎ " + text)
                     self.lastError = text
                 }
+                if self.log.count > 1000 { self.log.removeFirst(self.log.count - 1000) }
                 self.running = false
                 self.publishEngineStatus(running: false, name: label ?? "", ok: ok, message: text, at: Date())
                 completion?(ok, text)
