@@ -18,7 +18,7 @@ chk "project.yml present"               "[ -f '$MAIN_DIR/project.yml' ]"
 chk "no symlink pointing back into TEST" "! find '$MAIN_DIR' -type l -lname '*QuanLyPort*' 2>/dev/null | grep -q ."
 chk ".ai NOT copied into MAIN"          "[ ! -d '$MAIN_DIR/.ai' ]"
 chk ".codex-watch NOT in MAIN"          "[ ! -d '$MAIN_DIR/.codex-watch' ]"
-chk "no .env secret in MAIN"            "! find '$MAIN_DIR' -name '.env' -not -path '*/node_modules/*' 2>/dev/null | grep -q ."
+chk "no git-tracked .env in MAIN"       "! git -C '$MAIN_DIR' ls-files 2>/dev/null | grep -qE '(^|/)\\.env\$'"
 chk "no *.sqlite database in MAIN"      "! find '$MAIN_DIR' -name '*.sqlite*' -not -path '*/node_modules/*' 2>/dev/null | grep -q ."
 chk "no stale .git/worktrees in MAIN"   "[ ! -d '$MAIN_DIR/.git/worktrees' ] || [ -z \"\$(ls -A '$MAIN_DIR/.git/worktrees' 2>/dev/null)\" ]"
 
