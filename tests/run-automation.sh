@@ -146,6 +146,12 @@ cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c t
 "$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
 echo "PASS: FTP THẬT round-trip (backend C + binding Lua ftp.upload/download qua mock RFC959)"
 
+# 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
+#     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.
+cc -std=c11 -O2 -I Lua tests/gcbench.c "${LUA[@]}" -lm -o "$dir/gcbench"
+"$dir/gcbench" 20000 3 | tail -1 | grep -q "GCBENCH OK"
+echo "PASS: GC benchmark Lua 5.4 (engine chọn Generational theo số đo)"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

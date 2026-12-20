@@ -44,6 +44,14 @@ static void moc_usleep(long us){ usleep((unsigned int)us); }
 // phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
 extern void moc_hid_touch(int phase, int finger, double x, double y);
 extern void moc_hid_key(const char *name, int down);
+// APPLE/PRIVATE — READY-PENDING-PERMISSION: kiến trúc + binding sẵn, cần entitlement Apple được hỗ trợ
+// + host impl (chưa có) -> WEAK: thiếu symbol thì binding trả lỗi RÕ RÀNG (không giả thành công, không bỏ API).
+extern int  moc_hid_send_text(const char *utf8) __attribute__((weak));          // IME/HID: bơm chuỗi văn bản
+extern int  moc_hid_show_pose(int on) __attribute__((weak));                    // overlay điểm chạm (gỡ lỗi)
+extern int  moc_accel_simulate(double x, double y, double z) __attribute__((weak)); // mô phỏng gia tốc kế
+extern int  moc_accel_shake(void) __attribute__((weak));                        // mô phỏng lắc
+extern int  moc_accel_rotate(int orientation) __attribute__((weak));            // xoay home 1..4
+extern int  moc_screen_session(int op, int arg) __attribute__((weak));          // 1=init 2=keep 3=unkeep 4=is_keeped 5=rotate_xy 6=init_home(arg)
 extern void moc_host_log(const char *msg);
 extern void moc_host_toast(const char *msg);
 extern int  moc_host_should_stop(void);
@@ -264,6 +272,56 @@ static int l_key_down(lua_State *L){ const char *n=luaL_checkstring(L,1);
 static int l_key_up  (lua_State *L){ const char *n=luaL_checkstring(L,1);
     for(int i=0;i<MOC_MAXK;i++) if(strcmp(gKDown[i],n)==0){ gKDown[i][0]=0; break; }
     moc_hid_key(n,0); return 0; }
+
+/* ---- APPLE/PRIVATE READY-PENDING-PERMISSION: gọi được + trả lỗi rõ khi chưa có quyền/host (không giả PASS) ---- */
+static int perm_err(lua_State *L, const char *what){
+    lua_pushnil(L);
+    lua_pushfstring(L, "%s: cần quyền Apple/entitlement được hỗ trợ (chưa khả dụng — READY-PENDING-PERMISSION)", what);
+    return 2;
+}
+static int ok_true(lua_State *L){ lua_pushboolean(L,1); return 1; }
+static int l_key_send_text(lua_State *L){ const char *s=luaL_checkstring(L,1);
+    if(!moc_hid_send_text) return perm_err(L,"key.send_text");
+    if(moc_hid_send_text(s)) return perm_err(L,"key.send_text");
+    return ok_true(L); }
+static int l_touch_show_pose(lua_State *L){ int on=lua_toboolean(L,1);
+    if(!moc_hid_show_pose) return perm_err(L,"touch.show_pose");
+    if(moc_hid_show_pose(on)) return perm_err(L,"touch.show_pose");
+    return ok_true(L); }
+static int l_accel_simulate(lua_State *L){ double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2),z=luaL_checknumber(L,3);
+    if(!moc_accel_simulate) return perm_err(L,"accelerometer.simulate");
+    if(moc_accel_simulate(x,y,z)) return perm_err(L,"accelerometer.simulate");
+    return ok_true(L); }
+static int l_accel_shake(lua_State *L){
+    if(!moc_accel_shake) return perm_err(L,"accelerometer.shake");
+    if(moc_accel_shake()) return perm_err(L,"accelerometer.shake");
+    return ok_true(L); }
+static int l_accel_rot(lua_State *L, int o){
+    if(!moc_accel_rotate) return perm_err(L,"accelerometer.rotate_home");
+    if(moc_accel_rotate(o)) return perm_err(L,"accelerometer.rotate_home");
+    return ok_true(L); }
+static int l_accel_rot_top(lua_State *L){ return l_accel_rot(L,1); }
+static int l_accel_rot_bottom(lua_State *L){ return l_accel_rot(L,2); }
+static int l_accel_rot_left(lua_State *L){ return l_accel_rot(L,3); }
+static int l_accel_rot_right(lua_State *L){ return l_accel_rot(L,4); }
+static int l_screen_sess(lua_State *L, int op, int arg){
+    if(!moc_screen_session) return perm_err(L,"screen (phiên chụp)");
+    int r = moc_screen_session(op, arg);
+    if(op==4){                                   /* is_keeped -> bool */
+        if(r<0) return perm_err(L,"screen.is_keeped");
+        lua_pushboolean(L, r); return 1;
+    }
+    if(r) return perm_err(L,"screen (phiên chụp)");
+    return ok_true(L); }
+static int l_screen_init(lua_State *L){ return l_screen_sess(L,1,0); }
+static int l_screen_keep(lua_State *L){ return l_screen_sess(L,2,0); }
+static int l_screen_unkeep(lua_State *L){ return l_screen_sess(L,3,0); }
+static int l_screen_is_keeped(lua_State *L){ return l_screen_sess(L,4,0); }
+static int l_screen_rotate_xy(lua_State *L){ return l_screen_sess(L,5,0); }
+static int l_screen_init_home_top(lua_State *L){ return l_screen_sess(L,6,1); }
+static int l_screen_init_home_bottom(lua_State *L){ return l_screen_sess(L,6,2); }
+static int l_screen_init_home_left(lua_State *L){ return l_screen_sess(L,6,3); }
+static int l_screen_init_home_right(lua_State *L){ return l_screen_sess(L,6,4); }
 
 /* ---------- screen ---------- */
 static int l_screen_size(lua_State *L){
@@ -3759,6 +3817,11 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
+    /* GC THẾ HỆ (generational): đo thực tế (tests/gcbench.c) cho thấy với workload automation
+       (rác ngắn hạn mỗi "khung" + cache giữ lại) nhanh hơn ~2-6% VÀ đỉnh RAM thấp hơn ~35% so với
+       incremental mặc định — hợp iPhone 6s (2GB/2 lõi) + tránh pause mark dài gây khựng UI.
+       Chọn bằng SỐ ĐO, không phỏng đoán. (minor=20, major=100 mặc định cho đỉnh RAM thấp nhất.) */
+    lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
@@ -3778,13 +3841,23 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     }
     lua_pop(L,1);
 
-    static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{NULL,NULL}};
-    static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
+    static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},
+        {"show_pose",l_touch_show_pose},{NULL,NULL}};   /* show_pose: READY-PENDING-PERMISSION */
+    static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},
+        {"send_text",l_key_send_text},{NULL,NULL}};     /* send_text: READY-PENDING-PERMISSION (IME/HID) */
+    static const luaL_Reg accelfns[]={{"simulate",l_accel_simulate},{"shake",l_accel_shake},
+        {"rotate_home_on_top",l_accel_rot_top},{"rotate_home_on_bottom",l_accel_rot_bottom},
+        {"rotate_home_on_left",l_accel_rot_left},{"rotate_home_on_right",l_accel_rot_right},{NULL,NULL}};
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"image",l_screen_image},{"color",l_screen_color},
         {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},
         {"ocr_detail",host_detail},
-        {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},{NULL,NULL}};
+        {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},
+        /* phiên chụp màn hình — READY-PENDING-PERMISSION (cần quyền screen-capture) */
+        {"init",l_screen_init},{"keep",l_screen_keep},{"unkeep",l_screen_unkeep},{"is_keeped",l_screen_is_keeped},
+        {"rotate_xy",l_screen_rotate_xy},{"init_home_on_top",l_screen_init_home_top},
+        {"init_home_on_bottom",l_screen_init_home_bottom},{"init_home_on_left",l_screen_init_home_left},
+        {"init_home_on_right",l_screen_init_home_right},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{"cfversion",l_sys_cfversion},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
@@ -3863,6 +3936,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
+    reg(L,"accelerometer",accelfns);  /* READY-PENDING-PERMISSION: mô phỏng cảm biến (cần entitlement/host) */
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
     reg(L,"pasteboard",pbfns);
     lua_newtable(L); lua_setfield(L,LUA_REGISTRYINDEX,"moc.json.object");

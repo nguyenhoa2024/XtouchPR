@@ -81,6 +81,20 @@ int main(void){
         "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
         "assert(utils.close_code_scanner()==false)\n"             /* không có host -> false */
+        /* ---- APPLE/PRIVATE READY-PENDING-PERMISSION: đăng ký tồn tại + trả lỗi rõ (weak NULL trên Linux) ---- */
+        "assert(type(key.send_text)=='function' and type(touch.show_pose)=='function')\n"
+        "assert(type(accelerometer)=='table' and type(accelerometer.simulate)=='function' and type(accelerometer.shake)=='function')\n"
+        "assert(type(accelerometer.rotate_home_on_top)=='function' and type(accelerometer.rotate_home_on_right)=='function')\n"
+        "assert(type(screen.init)=='function' and type(screen.keep)=='function' and type(screen.is_keeped)=='function')\n"
+        "assert(type(screen.rotate_xy)=='function' and type(screen.init_home_on_top)=='function')\n"
+        "do local ok,e=key.send_text('xin chào'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=touch.show_pose(true); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=accelerometer.simulate(0,0,9.8); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=accelerometer.shake(); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=accelerometer.rotate_home_on_left(); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=screen.is_keeped(); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=screen.init_home_on_bottom(); assert(ok==nil and type(e)=='string') end\n"
         /* ---- clipboard (host stub trong tiến trình) ---- */
         "clipboard.clear(); assert(clipboard.has_text()==false)\n"
         "assert(clipboard.set('xin chào'))\n"
