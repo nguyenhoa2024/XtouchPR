@@ -292,3 +292,11 @@
 "Ẩn tệp có dấu chấm" = "隐藏点文件";
 "Ẩn đuôi tệp đã biết" = "隐藏已知文件扩展名";
 "Ứng dụng" = "应用";
+
+/* License (补齐与 en.lproj 的 parity) */
+"Mã giấy phép không hợp lệ." = "许可证代码无效。";
+"Giấy phép đã hết hạn." = "许可证已过期。";
+"Giấy phép đã bị thu hồi." = "许可证已被吊销。";
+"Giấy phép đã bị khóa." = "许可证已被锁定。";
+"Đã đạt giới hạn thiết bị." = "已达到设备数量上限。";
+"Thiết bị chưa được kích hoạt." = "此设备尚未激活。";

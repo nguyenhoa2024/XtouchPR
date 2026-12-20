@@ -13,6 +13,18 @@ Static XcodeGen review. Device-tested=0. EV? for final bundle and linkage. No TI
 
 All 13 distinct PNG filenames match the icon catalog. No required first-party resource found outside target coverage. Resources is not recursively included. The widget manifest belongs only in the extension. The icon generator is tooling. PRELUDE in iOS/AutoBridge.c and HTML in iOS/WebControlPage.swift compile into code. No loose Lua, web, model or tessdata payload expected. Native tests have separate targets.
 
+## Re-verify 2026-12-20 (§7 directive)
+
+- AppIcon: 13 PNG trên đĩa, Contents.json khai 13 filename duy nhất, 0 thiếu (kiểm `for f in $(filenames) do [ -f $f ]`).
+- Localization: parity **300/300/300** key cho en/vi/zh-Hans sau khi bổ sung 6 chuỗi License
+  (trước đó vi/zh thiếu → zh-Hans sẽ hiện tiếng Việt fallback). Nay 0 gap.
+- OCR: dùng **Apple Vision** (`VNRecognizeTextRequest`) — KHÔNG đóng gói tessdata/
+  `*.traineddata`. File `eng.traineddata` chỉ nằm trong `.ai/mktouch` (của MKTouch, không commit).
+- Lua: engine nạp module qua `package.preload` (dựng sẵn) — KHÔNG có `.lua` rời cần
+  đóng gói; PRELUDE biên dịch vào code (`iOS/AutoBridge.c`). → 0 tài nguyên Lua thiếu.
+- LaunchScreen: `UILaunchScreen: {}` trong Info.plist (không cần storyboard file).
+- Kết luận: không thiếu tài nguyên first-party khi đóng gói ở trạng thái hiện tại. Device-tested=0.
+
 ## Dependencies
 
 - ZIPFoundation is pinned to e7048f0569f0ba37df26f8357f560b9d25e9a284 and declared on Moc. Verify SwiftPM resolution and any package resource bundles in the build log. Static linkage need not leave a framework directory.

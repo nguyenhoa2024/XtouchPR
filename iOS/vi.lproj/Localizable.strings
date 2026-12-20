@@ -292,3 +292,11 @@
 "Ẩn tệp có dấu chấm" = "Ẩn tệp có dấu chấm";
 "Ẩn đuôi tệp đã biết" = "Ẩn đuôi tệp đã biết";
 "Ứng dụng" = "Ứng dụng";
+
+/* License (bổ sung parity với en.lproj) */
+"Mã giấy phép không hợp lệ." = "Mã giấy phép không hợp lệ.";
+"Giấy phép đã hết hạn." = "Giấy phép đã hết hạn.";
+"Giấy phép đã bị thu hồi." = "Giấy phép đã bị thu hồi.";
+"Giấy phép đã bị khóa." = "Giấy phép đã bị khóa.";
+"Đã đạt giới hạn thiết bị." = "Đã đạt giới hạn thiết bị.";
+"Thiết bị chưa được kích hoạt." = "Thiết bị chưa được kích hoạt.";
