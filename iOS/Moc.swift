@@ -216,7 +216,7 @@ struct LicenseView: View {
                 if busy { ProgressView() }
             }
             .disabled(busy)
-            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt Mộc"))
+            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt XtouchPR"))
         }
     }
 
