@@ -61,12 +61,14 @@ struct LicenseView: View {
     #if targetEnvironment(simulator)
     let server = "http://127.0.0.1:8080"
     #else
-    let server = Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "https://license.example.invalid"
+    let server = (Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
     #endif
-    // Không cấu hình máy chủ license => mở khóa, dùng được ngay không cần mã (như yêu cầu).
+    // Không cấu hình máy chủ license (MocServerURL rỗng) => mở khóa, dùng được ngay
+    // không cần mã (như yêu cầu). KHÔNG dùng domain giả/placeholder làm sentinel.
     private var serverConfigured: Bool {
         guard let host = URL(string: server)?.host, !host.isEmpty else { return false }
-        return host != "license.example.invalid"
+        return true
     }
     @State private var logQuery = ""
     @State private var clearHistory = false
@@ -263,7 +265,7 @@ struct LicenseView: View {
             if activate { credentials.key = input.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
             guard let url = URL(string: server + (activate ? "/activate" : "/check")),
-                  url.host != "license.example.invalid" else {
+                  let host = url.host, !host.isEmpty else {
                 message = tr("Chưa cấu hình máy chủ."); return
             }
             #if !targetEnvironment(simulator)

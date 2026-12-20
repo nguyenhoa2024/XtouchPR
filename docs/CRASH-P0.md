@@ -5,7 +5,7 @@
 
 ## 1. Rà soát tĩnh đường khởi động (đã làm) — KHÔNG thấy crash trong code Swift
 - Entry: `MocApp` (`@main`) → `WindowGroup { LicenseView() }`. Không có AppDelegate/SceneDelegate.
-- `LicenseView.task`: nếu `MocServerURL` **chưa cấu hình** (mặc định `license.example.invalid`) → `openUnlocked()` (active=true), **không gọi mạng, không đụng Keychain** lúc mở ⇒ mất mạng/không license **không** gây crash.
+- `LicenseView.task`: nếu `MocServerURL` **chưa cấu hình** (chuỗi rỗng — không còn dùng domain giả làm sentinel) → `openUnlocked()` (active=true), **không gọi mạng, không đụng Keychain** lúc mở ⇒ mất mạng/không license **không** gây crash.
 - `Credentials.load()` (Keychain) chỉ chạy trong `submit()` — không nằm trên đường mở khi chưa cấu hình server.
 - Native engine / Lua / HID: **không** khởi tạo lúc launch. `AutomationHost.shared` chỉ tạo khi mở tab "Tự động hóa"; các `@_cdecl` host chỉ chạy khi engine chạy; `HID.c` nạp symbol bằng `dlsym` (thiếu symbol → no-op, không crash).
 - Không có `try!`, `fatalError`, `as!`, force-unwrap trên đường khởi động (chỉ 1 `Data(contentsOf:)` trong ImageLab, dùng `try`, không ở startup).

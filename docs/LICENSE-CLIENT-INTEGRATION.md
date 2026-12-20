@@ -6,7 +6,7 @@ Tài liệu chi tiết thay đổi do Codex ghi: [LICENSE-CLIENT-INTEGRATION-NOT
 
 ## 1. Cấu hình bắt buộc (phía chủ dự án)
 Đặt `MocServerURL` = `https://xtouchpr.purysever.com/api/v1/license` trong Info.plist (qua `project.yml`). Đây là bước cấu hình của chủ dự án; Claude/Codex **không** sửa Info.plist/Entitlements.
-- Nếu không cấu hình (hoặc `license.example.invalid`): app mở khóa dùng ngay, không cần mã (theo thiết kế hiện hành).
+- Nếu không cấu hình (`MocServerURL` rỗng): app mở khóa dùng ngay, không cần mã (theo thiết kế hiện hành). Không còn dùng domain giả làm cờ "chưa cấu hình".
 - Client POST tới `<MocServerURL>/activate` và `<MocServerURL>/check` → khớp `/api/v1/license/activate` và `/api/v1/license/check` (alias của verify).
 
 ## 2. Contract request/response
