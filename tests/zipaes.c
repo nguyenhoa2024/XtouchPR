@@ -48,18 +48,18 @@ static const char *BODY =
     /* ===== 3) Mật khẩu SAI → đọc LỖI gọn (CRC), không crash ===== */
     "local rw = assert(zip.open(D..'/aes.zip', zip.RDONLY, 'SAI-password'))\n"
     "assert(rw:count()==3, 'count vẫn đọc được từ central dir')\n"
-    "local ok = pcall(function() return rw:read(1) end)\n"
-    "assert(not ok, 'mật khẩu SAI phải khiến read lỗi (CRC/auth)')\n"
+    "local ok,err = pcall(function() return rw:read(1) end)\n"
+    "assert(not ok and tostring(err):find('zip:read giải nén thất bại',1,true), 'mật khẩu SAI phải khiến read lỗi (CRC/auth)')\n"
     "rw:close()\n"
     /* ===== 4) KHÔNG mật khẩu trên archive mã hoá → đọc LỖI ===== */
     "local rn = assert(zip.open(D..'/aes.zip', zip.RDONLY))\n"
-    "assert(not pcall(function() return rn:read(1) end), 'thiếu mật khẩu phải lỗi')\n"
+    "ok,err=pcall(function() return rn:read(1) end) assert(not ok and tostring(err):find('zip:read giải nén thất bại',1,true), 'thiếu mật khẩu phải lỗi')\n"
     "rn:close()\n"
     /* ===== 5) Archive TIÊU CHUẨN (không mã hoá) vẫn đọc/ghi bình thường ===== */
     "local s = assert(zip.open(D..'/std.zip', zip.CREATE | zip.EXCL))\n"       /* không mật khẩu */
     "assert(s:add('a.txt','hello')) assert(s:add('b/c.txt','world')) s:close()\n"
     "local s2 = assert(zip.open(D..'/std.zip'))\n"
-    "assert(s2:count()==2 and s2:read(1) and s2:read(2), 'std zip đọc')\n"
+    "assert(s2:count()==2 and s2:read(1)=='hello' and s2:read(2)=='world', 'std zip đọc')\n"
     "local ed=D..'/stdout' assert(s2:extract(ed)==2, 'extract std') s2:close()\n"
     "assert(file.read(ed..'/a.txt')=='hello', 'extract nội dung std')\n"
     /* ===== 6) Chống ZIP-SLIP (engine) trên backend THẬT ===== */
@@ -75,6 +75,11 @@ static const char *BODY =
     "local ae = D..'/aesout' assert(ax:extract(ae)==3, 'extract aes') ax:close()\n"
     "assert(file.read(ae..'/ascii.txt')=='plain ascii', 'extract aes nội dung')\n"
 
+    "assert(zip.open(D..'/std.zip',zip.CREATE | zip.EXCL)==nil)\n"
+    "local m=assert(zip.open(D..'/many.zip',zip.CREATE | zip.EXCL))\n"
+    "for i=1,33 do assert(m:add('f'..i,i==17 and '' or tostring(i))) end assert(m:close())\n"
+    "m=assert(zip.open(D..'/many.zip')) assert(m:count()==33)\n"
+    "for i=33,1,-1 do local v=i==17 and '' or tostring(i) assert(m:name(i)=='f'..i and m:size(i)==#v and m:read(i)==v) end assert(m:close())\n"
     "sys.log('ZIPAES OK')\n";
 
 int main(void){
