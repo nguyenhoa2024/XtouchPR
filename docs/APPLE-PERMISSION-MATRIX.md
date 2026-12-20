@@ -6,10 +6,11 @@
 | Nhóm API gốc | Quyền/Capability cần | Kiến trúc XtouchPR | Ghi chú |
 |---|---|---|---|
 | `touch.{down,move,up,tap,on,show_pose}`, `touch.swipe/drag` | HID / automation (private) | `iOS/HID.c` + `moc_hid_touch` (đã có, khoá) | iOS không cấp HID công khai cho App Store; mô hình sideload/JB |
-| `key.{down,up,press,send_text}` | HID / IME | `moc_hid_key` (đã có); send_text cần IME | send_text chưa dựng |
+| `key.{down,up,press,send_text}` | HID / IME | `moc_hid_key` (đã có); `key.send_text` binding đã dựng (weak `moc_hid_send_text`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host/IME → trả lỗi rõ, không giả PASS |
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail}`, `vocr.*` | Screen capture (ReplayKit/private) + Vision | host capture + Vision (đã có đường chạy) | cần quyền chụp màn hình |
-| `screen.{init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}` | Screen capture session | chưa dựng quản lý phiên | |
-| `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | chưa dựng | |
+| `screen.{init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}` | Screen capture session | binding đã dựng (weak `moc_screen_session`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
+| `touch.show_pose` | overlay (private) | binding đã dựng (weak `moc_hid_show_pose`, `ddf1203`) | READY-PENDING-PERMISSION |
+| `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | namespace + binding đã dựng (weak `moc_accel_*`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
 | `utils.add_contacts/remove_all_contacts` | Contacts (`NSContactsUsageDescription`) | ✅ đã dựng (C binding + Swift host, `3796fce`); device-tested=0 | permission runtime; usage-string đã thêm vào project.yml |
 | `utils.open/close_code_scanner` | Camera (`NSCameraUsageDescription`) | ✅ đã dựng (AVCapture host); device-tested=0 | usage-string mở rộng cho quét QR |
 | `utils.video_to_album` | Photos (`NSPhotoLibraryAddUsageDescription`) | ✅ đã dựng (PHPhotoLibrary host); device-tested=0 | usage-string đã có |

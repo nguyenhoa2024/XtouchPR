@@ -77,3 +77,38 @@ grep -rnE '1ferver|/var/mobile/Media' iOS/*.swift iOS/*.c                       
 ```
 
 → Không hardcode. DEVICE-TEST=0 (chưa cài XtouchPR lên 192.168.5.21; cần macOS/Xcode để build).
+
+## 8. Phân loại chức năng path/runtime (§5 — 6 nhãn)
+
+Nhãn: SOURCE-READY · TEST-PASS (Linux) · ENTITLEMENT-PENDING · SOURCE-INCOMPLETE ·
+PLATFORM-UNSUPPORTED · DEVICE-TEST-PENDING. **Không** báo FULL/100% khi chưa có
+bằng chứng DEVICE-TEST.
+
+| Hạng mục §4 | Phân loại | Bằng chứng / ghi chú |
+|---|---|---|
+| Bundle Resources (RO) | SOURCE-READY + DEVICE-TEST-PENDING | project.yml khai đủ (PACKAGE-CONTENT-MANIFEST); đọc trên máy chưa test |
+| Documents (RW) | SOURCE-READY, TEST-PASS | `file.*` PASS Linux; `app.data_path` ánh xạ thật cần DEVICE-TEST |
+| Scripts | SOURCE-READY, TEST-PASS | tạo/sửa qua Explorer + `file.*`; theo nhu cầu |
+| Lua modules | SOURCE-READY, TEST-PASS | preload (apicover cover); nạp .so/.lua đĩa = PLATFORM-UNSUPPORTED (chủ đích) |
+| Images | SOURCE-READY, DEVICE-TEST-PENDING | `image.*` thuật toán PASS Linux; `load_file` host Vision/ImageIO cần máy |
+| OCR models | PLATFORM (N/A tessdata) | dùng Apple Vision → KHÔNG cần model file; không thiếu tài nguyên |
+| Logs | SOURCE-READY, TEST-PASS | ghi `Documents`/Caches; Journal UI |
+| Configuration | SOURCE-READY | UserDefaults + Keychain + config file |
+| Caches | SOURCE-READY | `Library/Caches` (hệ thống có thể dọn) |
+| App Group | ENTITLEMENT-PENDING | cần `group.com.xtouchpr.*` (Widget chia sẻ) — chủ dự án xin |
+| Unicode filenames | SOURCE-READY, DEVICE-TEST-PENDING | UTF-8 nguyên trạng; NFC/NFD APFS cần xác nhận máy |
+| Tương thích script cũ | SOURCE-INCOMPLETE | thiết kế ánh xạ tiền tố 1ferver→data_path (LUA-MODULE-PATHS §3); chưa code |
+
+## 9. Quyền cần xin Apple (§3 — chủ dự án xử lý)
+
+Phần path/runtime KHÔNG cần entitlement, TRỪ:
+
+| Mục | Loại | Khai ở đâu | Trạng thái |
+|---|---|---|---|
+| App Group (Widget dùng chung container) | Capability + Entitlement + Provisioning | Apple Developer + Entitlements.plist (chủ dự án) | ENTITLEMENT-PENDING |
+| (Tham chiếu) usage-description đã khai Info.plist: Camera, Contacts, PhotoLibrary(+Add), LocalNetwork, ATS, BGTaskScheduler | Info.plist key | project.yml (đã có) | SOURCE-READY |
+
+Danh sách quyền ĐẦY ĐỦ cho toàn bộ chức năng (gồm API private HID/accelerometer/
+screen-session = PLATFORM/ENTITLEMENT-PENDING): xem `docs/APPLE-PERMISSION-MATRIX.md`,
+`docs/ENTITLEMENT-MATRIX.md`, `docs/APPLE-FINAL-PERMISSION-REQUEST.md`.
+**Claude KHÔNG sửa Entitlements.plist** — chủ dự án duyệt/xin Apple.
