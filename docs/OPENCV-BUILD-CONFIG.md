@@ -23,7 +23,7 @@ xcodegen generate --spec project.native.yml
 bash scripts/native-build.sh
 ```
 
-Mặc định clone tag 4.10.0 vào build/opencv-4.10.0. Có thể thay lệnh builder bằng `OPENCV_SRC="$PWD/opencv" bash scripts/build-opencv-xcframework.sh` nếu đã có source tương thích. Mỗi lần tạo thư mục build/cv.* mới và giữ framework cũ trong đó khi thay. Không đưa sản phẩm build vào Git. Kiểm giấy phép và thông báo bên thứ ba trước phân phối.
+Mặc định tải tarball 4.10.0, kiểm scripts/opencv.sha256 rồi giải nén vào build/opencv-4.10.0. Có thể thay lệnh builder bằng `OPENCV_SRC="$PWD/opencv" bash scripts/build-opencv-xcframework.sh` nếu đã có source tương thích. Mỗi lần tạo thư mục build/cv.* mới và giữ framework cũ trong đó khi thay. Không đưa sản phẩm build vào Git. Kiểm giấy phép và thông báo bên thứ ba trước phân phối.
 
 [Builder của OpenCV](https://github.com/opencv/opencv/blob/4.10.0/platforms/apple/build_xcframework.py) chuyển các cờ bổ sung cho [builder iOS](https://github.com/opencv/opencv/blob/4.10.0/platforms/ios/build_framework.py). Script chọn dynamic, iOS 15.0, iphoneos arm64 và iphonesimulator arm64,x86_64. Loại objc, world và từng module ngoài core, imgproc, imgcodecs bằng --without, gồm highgui, video và videoio. Đối chiếu dòng “To be built” trong log CMake cho từng kiến trúc. Thư viện codec phụ trợ có thể vẫn được dựng.
 

@@ -2,11 +2,16 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ $(uname -s) == Darwin ]] || { echo "Cần macOS và Xcode" >&2; exit 2; }
-for tool in cmake python3 xcodebuild git; do command -v "$tool" >/dev/null; done
+for tool in cmake python3 xcodebuild curl shasum tar; do command -v "$tool" >/dev/null; done
 mkdir -p build Frameworks
 src=${OPENCV_SRC:-build/opencv-4.10.0}
 if [[ ! -d "$src" && -z ${OPENCV_SRC:-} ]]; then
-  git clone --depth 1 --branch 4.10.0 https://github.com/opencv/opencv.git "$src"
+  tmp=$(mktemp -d build/source.XXXXXXXX)
+  curl -fLsS --retry 3 https://codeload.github.com/opencv/opencv/tar.gz/refs/tags/4.10.0 \
+    -o "$tmp/opencv-4.10.0.tar.gz"
+  (cd "$tmp" && shasum -a 256 -c ../../scripts/opencv.sha256 &&
+    tar -xzf opencv-4.10.0.tar.gz)
+  mv "$tmp/opencv-4.10.0" "$src"
 fi
 [[ -f "$src/platforms/apple/build_xcframework.py" ]] || { echo "Thiếu source OpenCV: $src" >&2; exit 2; }
 out=$(mktemp -d build/cv.XXXXXXXX)
