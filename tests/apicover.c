@@ -105,6 +105,10 @@ int main(void){
         "assert(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')=='/stub/Documents/lua/x.lua', 'remap='..tostring(path.remap_legacy('/var/mobile/Media/1ferver/lua/x.lua')))\n"
         "assert(path.remap_legacy('/var/jb/var/mobile/Media/1ferver/a')=='/stub/Documents/a')\n"
         "assert(path.remap_legacy('/Documents/keep.lua')=='/Documents/keep.lua')\n"  /* không khớp -> nguyên path */
+        "assert(path.remap_legacy('/var/mobile/Media/1ferver')=='/stub/Documents')\n"  /* exact dir -> data_path */
+        "do local r,e=path.remap_legacy('/var/mobile/Media/1ferver/../../etc/x'); assert(r==nil and type(e)=='string' and e:find('traversal',1,true)) end\n"  /* chặn .. */
+        "do local r,e=path.remap_legacy('/var/mobile/Media/1ferver/a/../b'); assert(r==nil and type(e)=='string') end\n"
+        "assert(path.remap_legacy('/var/mobile/Media/1ferverOther/x')=='/var/mobile/Media/1ferverOther/x')\n"  /* ranh giới tiền tố: không khớp nhầm */
         /* ---- PLATFORM-UNSUPPORTED: 54 API gốc gọi được + trả (nil, lỗi rõ 'PLATFORM-UNSUPPORTED'), không crash ---- */
         "assert(type(app.install)=='function' and type(app.quit)=='function' and type(app.mem_read)=='function')\n"
         "assert(type(device.udid)=='function' and type(device.set_volume)=='function' and type(device.turn_on_wifi)=='function')\n"

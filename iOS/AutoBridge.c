@@ -3691,10 +3691,18 @@ static const char *PRELUDE =
     chỉ nhận tiền tố 1ferver đã biết, ghép phần đuôi vào data_path. Không khớp -> trả nguyên path. */
  "function path.remap_legacy(p)\n"
  "  p = tostring(p or '')\n"
- "  local pres = {'/var/jb/var/mobile/Media/1ferver/', '/var/mobile/Media/1ferver/', '/var/mobile/Media/1ferver'}\n"
- "  local d = app.data_path(); if not d then return p end\n"
+ "  local d = app.data_path()\n"
+ "  if not d then return nil, 'remap_legacy: data_path không khả dụng' end\n"               /* fail-closed */
+ "  if p == '/var/mobile/Media/1ferver' or p == '/var/jb/var/mobile/Media/1ferver' then return d end\n"
+ "  local pres = {'/var/jb/var/mobile/Media/1ferver/', '/var/mobile/Media/1ferver/'}\n"     /* chỉ tiền tố có '/' -> đúng ranh giới thư mục */
  "  for _,pre in ipairs(pres) do\n"
- "    if p:sub(1, #pre) == pre then return path.join(d, p:sub(#pre + 1)) end\n"
+ "    if p:sub(1, #pre) == pre then\n"
+ "      local tail = p:sub(#pre + 1)\n"
+ "      if tail == '..' or tail:sub(1,3) == '../' or tail:find('/%.%./') or tail:sub(-3) == '/..' then\n"
+ "        return nil, 'remap_legacy: từ chối \"..\" (chống path traversal)'\n"               /* chống thoát sandbox */
+ "      end\n"
+ "      return path.join(d, tail)\n"
+ "    end\n"
  "  end\n"
  "  return p\n"
  "end\n";
