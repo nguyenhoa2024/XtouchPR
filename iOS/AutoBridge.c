@@ -168,6 +168,8 @@ extern int  moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
 #define MOC_ZIP_TRUNCATE 4
 #define MOC_ZIP_RDONLY   8
 extern int  moc_host_zip_open(const char *path, int flags, void **out_handle);
+/* open2: như open + mật khẩu (NULL=không) + aes (1=AES-256 WinZip, 0=ZipCrypto cổ điển khi có mật khẩu). */
+extern int  moc_host_zip_open2(const char *path, int flags, const char *password, int aes, void **out_handle);
 extern int  moc_host_zip_count(void *h, int *out_count);
 extern int  moc_host_zip_entry_name(void *h, int idx /*0-based*/, char *out, size_t cap);
 extern int  moc_host_zip_entry_size(void *h, int idx, long *out_size);
@@ -3366,12 +3368,15 @@ static int zip_mkparents(const char *fullpath){
 static int l_zip_open(lua_State *L){
     const char *path = luaL_checkstring(L,1);
     int flags = (int)luaL_optinteger(L,2, MOC_ZIP_RDONLY);
+    /* arg3: mật khẩu (tuỳ chọn). arg4: aes (mặc định true khi có mật khẩu → AES-256 WinZip). */
+    const char *password = luaL_optstring(L,3, NULL);
+    int aes = lua_isnoneornil(L,4) ? 1 : (lua_toboolean(L,4) ? 1 : 0);
     /* P2a: tạo userdata TRƯỚC khi gọi host → __gc sở hữu handle nếu Lua OOM longjmp */
     Zip *z = (Zip*)lua_newuserdatauv(L, sizeof(Zip), 0);
     z->h = NULL; z->closed = 0;
     luaL_setmetatable(L, ZIP_MT);
     void *h = NULL;
-    if(moc_host_zip_open(path, flags, &h) || !h){
+    if(moc_host_zip_open2(path, flags, (password && *password) ? password : NULL, aes, &h) || !h){
         lua_pushnil(L); lua_pushfstring(L, "zip.open: không mở được '%s'", path); return 2;
     }
     z->h = h;

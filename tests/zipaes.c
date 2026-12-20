@@ -1,0 +1,95 @@
+/* zipaes.c — Kiểm thử ZIP MẬT KHẨU / AES-256 THẬT qua backend minizip-ng (iOS/ZipBackend.c).
+ * Tự chứa host stub (KHÔNG dùng tests/hoststub.c, dùng ZipBackend.c cho moc_host_zip_*).
+ * Phủ: tạo/giải nén ZIP mật khẩu · AES · mật khẩu SAI · archive tiêu chuẩn · Unicode filename ·
+ * CRC (sai pw → lỗi) · chống ZIP-slip (engine) · entry lớn (RAM). An toàn: engine giữ zip-slip/bomb. */
+#ifndef _GNU_SOURCE
+#define _GNU_SOURCE
+#endif
+#include <stdio.h>
+#include <string.h>
+#include <stdlib.h>
+#include "Bridge.h"
+
+/* Các host stub cơ bản do file này cấp; phần còn lại (random/device/clip/dialog/http/cfversion...)
+ * lấy từ tests/hoststub.c (biên dịch với -DMOC_NO_HOSTSTUB_ZIP để BỎ zarc, dùng ZipBackend.c THẬT). */
+void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
+void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+void moc_host_log(const char*m){ printf("%s\n", m); }
+void moc_host_toast(const char*m){(void)m;}
+int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
+int  moc_host_should_stop(void){return 0;}
+int  moc_host_capture(int*w,int*h,unsigned char**r){(void)w;(void)h;(void)r;return 1;}
+int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;(void)o;(void)c;return 1;}
+int  moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
+int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
+/* moc_host_zip_* đến từ iOS/ZipBackend.c (minizip-ng THẬT). */
+
+static const char *BODY =
+    /* ===== 1) Tạo ZIP AES có mật khẩu (Unicode filename + entry lớn) ===== */
+    "local pw='Mật-khẩu#2024'\n"
+    "local z = assert(zip.open(D..'/aes.zip', zip.CREATE | zip.EXCL, pw))\n"   /* aes mặc định=true */
+    "assert(z:add('Mộc/tài liệu.txt', 'Xin chào — AES 🔐'))\n"
+    "local big = string.rep('ABCDabcd0123', 200000)\n"                          /* ~2.3 MiB */
+    "assert(z:add('data/big.bin', big))\n"
+    "assert(z:add('ascii.txt', 'plain ascii'))\n"
+    "z:close()\n"
+    /* ===== 2) Mở lại + mật khẩu ĐÚNG → đọc, kiểm Unicode + nội dung + entry lớn ===== */
+    "local r = assert(zip.open(D..'/aes.zip', zip.RDONLY, pw))\n"
+    "assert(r:count()==3, 'count='..r:count())\n"
+    "local byname={} for i=1,r:count() do byname[r:name(i)]=i end\n"
+    "assert(byname['Mộc/tài liệu.txt'], 'Unicode filename mất: '..table.concat((function() local t={} for i=1,r:count() do t[i]=r:name(i) end return t end)(),'|'))\n"
+    "assert(r:read(byname['Mộc/tài liệu.txt'])=='Xin chào — AES 🔐', 'nội dung Unicode sai')\n"
+    "assert(r:read(byname['data/big.bin'])==big, 'entry lớn (AES+deflate) round-trip sai')\n"
+    "assert(r:size(byname['data/big.bin'])==#big, 'size entry lớn sai')\n"
+    "assert(r:read(byname['ascii.txt'])=='plain ascii', 'ascii sai')\n"
+    "r:close()\n"
+    /* ===== 3) Mật khẩu SAI → đọc LỖI gọn (CRC), không crash ===== */
+    "local rw = assert(zip.open(D..'/aes.zip', zip.RDONLY, 'SAI-password'))\n"
+    "assert(rw:count()==3, 'count vẫn đọc được từ central dir')\n"
+    "local ok = pcall(function() return rw:read(1) end)\n"
+    "assert(not ok, 'mật khẩu SAI phải khiến read lỗi (CRC/auth)')\n"
+    "rw:close()\n"
+    /* ===== 4) KHÔNG mật khẩu trên archive mã hoá → đọc LỖI ===== */
+    "local rn = assert(zip.open(D..'/aes.zip', zip.RDONLY))\n"
+    "assert(not pcall(function() return rn:read(1) end), 'thiếu mật khẩu phải lỗi')\n"
+    "rn:close()\n"
+    /* ===== 5) Archive TIÊU CHUẨN (không mã hoá) vẫn đọc/ghi bình thường ===== */
+    "local s = assert(zip.open(D..'/std.zip', zip.CREATE | zip.EXCL))\n"       /* không mật khẩu */
+    "assert(s:add('a.txt','hello')) assert(s:add('b/c.txt','world')) s:close()\n"
+    "local s2 = assert(zip.open(D..'/std.zip'))\n"
+    "assert(s2:count()==2 and s2:read(1) and s2:read(2), 'std zip đọc')\n"
+    "local ed=D..'/stdout' assert(s2:extract(ed)==2, 'extract std') s2:close()\n"
+    "assert(file.read(ed..'/a.txt')=='hello', 'extract nội dung std')\n"
+    /* ===== 6) Chống ZIP-SLIP (engine) trên backend THẬT ===== */
+    "local ev = assert(zip.open(D..'/evil.zip', zip.CREATE | zip.EXCL))\n"
+    "assert(ev:add('../evil.txt','pwned')) ev:close()\n"
+    "local evr = assert(zip.open(D..'/evil.zip'))\n"
+    "local sok, serr = pcall(function() return evr:extract(D..'/evout') end)\n"
+    "assert(not sok and tostring(serr):find('zip%-slip'), 'zip-slip KHÔNG bị chặn: '..tostring(serr))\n"
+    "evr:close()\n"
+    "assert(not file.exists(D..'/evil.txt'), 'file thoát sandbox đã bị ghi!')\n"
+    /* ===== 7) AES + extract đúng (giải nén file mã hoá ra đĩa) ===== */
+    "local ax = assert(zip.open(D..'/aes.zip', zip.RDONLY, 'Mật-khẩu#2024'))\n"
+    "local ae = D..'/aesout' assert(ax:extract(ae)==3, 'extract aes') ax:close()\n"
+    "assert(file.read(ae..'/ascii.txt')=='plain ascii', 'extract aes nội dung')\n"
+
+    "sys.log('ZIPAES OK')\n";
+
+int main(void){
+    char tmpl[]="/tmp/moc-zipaes.XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if(!dir){ fprintf(stderr,"zipaes: mkdtemp\n"); return 2; }
+    char header[128]; snprintf(header,sizeof header,"local D = '%s'\n", dir);
+    size_t need=strlen(header)+strlen(BODY)+1;
+    char *script=(char*)malloc(need);
+    if(!script){ return 2; }
+    memcpy(script,header,strlen(header)); memcpy(script+strlen(header),BODY,strlen(BODY)+1);
+    char out[2048];
+    int rc = moc_auto_run(script, out, sizeof out);
+    free(script);
+    if(rc) fprintf(stderr,"zipaes LỖI: %s\n", out);
+    char cmd[256]; snprintf(cmd,sizeof cmd,"rm -rf '%s'", dir); if(system(cmd)){}
+    return rc?1:0;
+}

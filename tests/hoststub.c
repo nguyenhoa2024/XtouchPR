@@ -439,6 +439,7 @@ int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *
     *out=res; *out_count=len; return 0;
 }
 
+#ifndef MOC_NO_HOSTSTUB_ZIP   /* zipaes.c định nghĩa macro này để dùng backend minizip-ng THẬT */
 /* ============================================================================
  * zip host — BẢN THAM CHIẾU STORE-only (thuần C, không nén, không phụ thuộc ngoài).
  * CHỈ để kiểm thử LOGIC engine (object-model + chống zip-slip + ngân sách) trên Linux.
@@ -556,6 +557,13 @@ int moc_host_zip_open(const char *path, int flags, void **out){
     }
     *out = a; return 0;
 }
+/* open2: stub zarc KHÔNG hỗ trợ mã hoá → nếu có mật khẩu thì từ chối; ngược lại = open thường.
+ * (Bài test AES THẬT dùng backend minizip-ng trong tests/zipaes.c, không dùng zarc.) */
+int moc_host_zip_open2(const char *path, int flags, const char *password, int aes, void **out){
+    (void)aes;
+    if(password && *password) return 1;   /* zarc không mã hoá */
+    return moc_host_zip_open(path, flags, out);
+}
 int moc_host_zip_count(void *h, int *out){ ZArc *a=h; if(!a||!out) return 1; *out=a->n; return 0; }
 int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap){
     ZArc *a=h; if(!a||!out||idx<0||idx>=a->n) return 1;
@@ -581,4 +589,5 @@ int moc_host_zip_close(void *h, int discard){
     if(a->create && !discard) rc = zarc_write(a);
     zarc_free(a); return rc;
 }
+#endif /* MOC_NO_HOSTSTUB_ZIP */
 double moc_host_cfversion(void){ return 0.0; }

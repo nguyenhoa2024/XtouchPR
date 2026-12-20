@@ -127,6 +127,17 @@ cc -std=c11 -O1 -I Lua -I iOS tests/integchain.c iOS/AutoBridge.c tests/hoststub
 "$dir/integchain" | tail -1 | grep -q "INTEGCHAIN OK"
 echo "PASS: integration chain (file/json/plist/zip/crypto/base64/http/image/cv/timer/coroutine/lpeg)"
 
+# 3m) ZIP MẬT KHẨU / AES-256 THẬT qua backend minizip-ng 4.0.7 (iOS/ZipBackend.c).
+#     Trên Linux: crypto = OpenSSL (mz_crypt_openssl.c, KHÔNG dùng mz_crypt_apple.c);
+#     trên iOS: build dùng mz_crypt_apple.c (CommonCrypto). hoststub.c biên dịch với
+#     -DMOC_NO_HOSTSTUB_ZIP để BỎ zarc tham chiếu, nhường moc_host_zip_* cho backend THẬT.
+MZDIR=third_party/minizip-ng
+MZSRC="$MZDIR/mz_zip.c $MZDIR/mz_zip_rw.c $MZDIR/mz_strm.c $MZDIR/mz_strm_buf.c $MZDIR/mz_strm_mem.c $MZDIR/mz_strm_split.c $MZDIR/mz_strm_os_posix.c $MZDIR/mz_strm_zlib.c $MZDIR/mz_strm_wzaes.c $MZDIR/mz_strm_pkcrypt.c $MZDIR/mz_crypt.c $MZDIR/mz_crypt_openssl.c $MZDIR/mz_os.c $MZDIR/mz_os_posix.c"
+cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -DMOC_NO_HOSTSTUB_ZIP \
+   tests/zipaes.c iOS/AutoBridge.c iOS/ZipBackend.c tests/hoststub.c $MZSRC "${LUA[@]}" -lm -lz -lcrypto -o "$dir/zipaes"
+"$dir/zipaes" | tail -1 | grep -q "ZIPAES OK"
+echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/thiếu-pw/Unicode/CRC/zip-slip/entry-lớn)"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
