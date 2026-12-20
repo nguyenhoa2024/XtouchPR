@@ -1,8 +1,5 @@
 name: Verify Moc on iPhone Simulator
 on:
-  push:
-    branches: [build/moc-tipa]
-    paths: ['iOS/**', 'Lua/**', 'project.yml', '.github/workflows/verify-moc.yml']
   workflow_dispatch:
 permissions:
   contents: read
