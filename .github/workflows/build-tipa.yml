@@ -1,6 +1,8 @@
-name: Build Moc .tipa
+name: Build XtouchPR .tipa
 
 on:
+  # Manual-only: TIPA is built only when the project owner triggers it
+  # ("DUYỆT BUILD TIPA"). No automatic build on push.
   workflow_dispatch:
 
 permissions:
@@ -32,7 +34,15 @@ jobs:
           MOC_SERVER_URL: ${{ vars.MOC_SERVER_URL }}
         run: |
           set -eux
-          : "${MOC_SERVER_URL:=https://license.example.invalid}"
+          # Single official license domain. Default to it when the repo variable
+          # is unset; never fall back to a placeholder/fake domain. Reject any
+          # other value loudly instead of silently switching domains.
+          OFFICIAL_URL="https://xtouchpr.purysever.com/api/v1/license"
+          : "${MOC_SERVER_URL:=$OFFICIAL_URL}"
+          if [[ "$MOC_SERVER_URL" != "$OFFICIAL_URL" ]]; then
+            echo "ERROR: MOC_SERVER_URL must equal $OFFICIAL_URL" >&2
+            exit 1
+          fi
           xcodebuild \
             -project Moc.xcodeproj \
             -scheme Moc \
@@ -47,20 +57,37 @@ jobs:
             CODE_SIGN_IDENTITY="" \
             build
 
-      - name: Package Payload -> Moc.tipa
+      - name: Package Payload -> XtouchPR.tipa
         run: |
           set -eux
-          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name 'Moc.app' -type d | head -1)
+          APP=$(find build/dd/Build/Products/Release-iphoneos -maxdepth 1 -name 'XtouchPR.app' -type d | head -1)
           test -n "$APP"
           # Validate bundle structure before packaging.
           test -f "$APP/Info.plist"
-          test -x "$APP/Moc"
+          test -x "$APP/XtouchPR"
           # Sign the test executable with the entitlements declared at the repo root.
           # This is ad-hoc signing, not Apple approval or proof of entitlement enforcement.
           plutil -lint Entitlements.plist
-          ldid -SEntitlements.plist "$APP/Moc"
-          ldid -e "$APP/Moc" > build/embedded-entitlements.plist
+          ldid -SEntitlements.plist "$APP/XtouchPR"
+          ldid -e "$APP/XtouchPR" > build/embedded-entitlements.plist
           test -s build/embedded-entitlements.plist
+          # Ký (ad-hoc) MỌI extension nhúng (vd MocWidget.appex). Nếu chủ dự án đã thêm tệp
+          # entitlements riêng cho widget tại gốc repo (MocWidget.entitlements) thì nhúng theo tệp đó;
+          # nếu chưa, ký ad-hoc trơn. Thiếu bước này -> widget không ký -> không chạy trên máy bắt buộc chữ ký.
+          for APPEX in "$APP"/PlugIns/*.appex; do
+            test -d "$APPEX" || continue
+            EXE="$APPEX/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$APPEX/Info.plist")"
+            test -x "$EXE"
+            WENT="$(basename "${APPEX%.appex}").entitlements"
+            if [ -f "$WENT" ]; then
+              plutil -lint "$WENT"
+              ldid -S"$WENT" "$EXE"
+            else
+              ldid -S "$EXE"
+            fi
+            ldid -e "$EXE" > /dev/null   # xác minh ký được (không lỗi)
+            echo "Signed embedded extension: $EXE"
+          done
           python3 - <<'PY'
           import plistlib
           with open("Entitlements.plist", "rb") as f:
@@ -68,23 +95,24 @@ jobs:
           with open("build/embedded-entitlements.plist", "rb") as f:
               embedded = plistlib.load(f)
           assert embedded == requested, "Mach-O entitlements do not match Entitlements.plist"
-          print("Verified entitlements embedded in Moc executable")
+          print("Verified entitlements embedded in XtouchPR executable")
           PY
           VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
           echo "App version: $VERSION"
           test -s "$APP/vi.lproj/Localizable.strings"
           test -s "$APP/en.lproj/Localizable.strings"
+          test -s "$APP/zh-Hans.lproj/Localizable.strings"
           test -z "$(find "$APP" -name .ai -print)"
           mkdir -p payload/Payload
           cp -R "$APP" payload/Payload/
-          (cd payload && zip -qry ../Moc.tipa Payload)
-          unzip -tq Moc.tipa
-          unzip -l Moc.tipa | sed -n '1,12p'
-          SIZE=$(stat -f%z Moc.tipa)
-          SHA=$(shasum -a 256 Moc.tipa | awk '{print $1}')
+          (cd payload && zip -qry ../XtouchPR.tipa Payload)
+          unzip -tq XtouchPR.tipa
+          unzip -l XtouchPR.tipa | sed -n '1,12p'
+          SIZE=$(stat -f%z XtouchPR.tipa)
+          SHA=$(shasum -a 256 XtouchPR.tipa | awk '{print $1}')
           echo "size=$SIZE sha256=$SHA"
           {
-            echo "## Moc.tipa"
+            echo "## XtouchPR.tipa"
             echo "- version: $VERSION"
             echo "- size: $SIZE bytes"
             echo "- sha256: $SHA"
@@ -93,6 +121,6 @@ jobs:
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Moc-tipa
-          path: Moc.tipa
+          name: XtouchPR-tipa
+          path: XtouchPR.tipa
           if-no-files-found: error
