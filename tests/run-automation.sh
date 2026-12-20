@@ -138,6 +138,14 @@ cc -std=c11 -O1 -I Lua -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB 
 "$dir/zipaes" | tail -1 | grep -q "ZIPAES OK"
 echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/thiếu-pw/Unicode/CRC/zip-slip/entry-lớn)"
 
+# 3n) FTP THẬT (iOS/FtpBackend.c, BSD sockets, RFC959 passive): backend round-trip + binding Lua ftp.*,
+#     dùng FTP mock server trong cùng tiến trình (localhost). KHÔNG mạng ngoài.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c -lpthread -o "$dir/ftpapi"
+"$dir/ftpapi" | tail -1 | grep -q "FTPAPI OK"
+cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" -lpthread -lm -o "$dir/ftplua"
+"$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
+echo "PASS: FTP THẬT round-trip (backend C + binding Lua ftp.upload/download qua mock RFC959)"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

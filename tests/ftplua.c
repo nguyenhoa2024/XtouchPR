@@ -1,0 +1,67 @@
+/* ftplua.c — test TÍCH HỢP: ftp.upload/ftp.download qua ENGINE Lua (AutoBridge.c + FtpBackend.c)
+   với FTP mock server trong cùng tiến trình. Chứng minh binding Lua + backend chạy round-trip THẬT. */
+#define _POSIX_C_SOURCE 200809L
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <pthread.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include "Bridge.h"
+
+/* ---- mock FTP server (giống ftpapi.c, rút gọn) ---- */
+static unsigned char g_store[65536]; static size_t g_store_len=0; static int g_ctrl_listen=-1;
+static int read_line(int fd,char*b,size_t cap){ size_t n=0; while(n+1<cap){ char c; ssize_t r=recv(fd,&c,1,0); if(r<=0) return (int)n?(int)n:-1; b[n++]=c; if(c=='\n') break; } b[n]=0; return (int)n; }
+static void sends(int fd,const char*s){ (void)!write(fd,s,strlen(s)); }
+static int listen_any(int*port){ int fd=socket(AF_INET,SOCK_STREAM,0); if(fd<0) return -1; int one=1; setsockopt(fd,SOL_SOCKET,SO_REUSEADDR,&one,sizeof one);
+    struct sockaddr_in a; memset(&a,0,sizeof a); a.sin_family=AF_INET; a.sin_addr.s_addr=htonl(INADDR_LOOPBACK); a.sin_port=0;
+    if(bind(fd,(struct sockaddr*)&a,sizeof a)||listen(fd,4)){ close(fd); return -1; } socklen_t sl=sizeof a; getsockname(fd,(struct sockaddr*)&a,&sl); *port=ntohs(a.sin_port); return fd; }
+static void session(int ctrl){ sends(ctrl,"220 mock\r\n"); char line[1200]; int datafd=-1;
+    for(;;){ int n=read_line(ctrl,line,sizeof line); if(n<=0) break;
+        if(!strncmp(line,"USER",4)) sends(ctrl,"331 x\r\n");
+        else if(!strncmp(line,"PASS",4)) sends(ctrl,"230 x\r\n");
+        else if(!strncmp(line,"TYPE",4)) sends(ctrl,"200 x\r\n");
+        else if(!strncmp(line,"PASV",4)){ int dp=0,dl=listen_any(&dp); char m[128]; snprintf(m,sizeof m,"227 (127,0,0,1,%d,%d)\r\n",dp/256,dp%256); sends(ctrl,m); datafd=accept(dl,NULL,NULL); close(dl); }
+        else if(!strncmp(line,"STOR",4)){ sends(ctrl,"150 x\r\n"); g_store_len=0; ssize_t r; while(datafd>=0&&(r=recv(datafd,g_store+g_store_len,sizeof g_store-g_store_len,0))>0) g_store_len+=(size_t)r; if(datafd>=0){close(datafd);datafd=-1;} sends(ctrl,"226 x\r\n"); }
+        else if(!strncmp(line,"RETR",4)){ sends(ctrl,"150 x\r\n"); size_t o=0; while(datafd>=0&&o<g_store_len){ ssize_t w=send(datafd,g_store+o,g_store_len-o,0); if(w<=0)break; o+=(size_t)w; } if(datafd>=0){close(datafd);datafd=-1;} sends(ctrl,"226 x\r\n"); }
+        else if(!strncmp(line,"QUIT",4)){ sends(ctrl,"221 x\r\n"); break; }
+        else sends(ctrl,"502 x\r\n"); }
+    if(datafd>=0) close(datafd); close(ctrl); }
+static void* server_main(void*a){ (void)a; for(int s=0;s<2;s++){ int c=accept(g_ctrl_listen,NULL,NULL); if(c<0) break; session(c); } close(g_ctrl_listen); return NULL; }
+
+/* ---- host stub tối thiểu (bổ sung cho hoststub.c; script không gọi tới nên trả no-op/thất bại) ---- */
+void moc_hid_touch(int p,int f,double x,double y){ (void)p;(void)f;(void)x;(void)y; }
+void moc_hid_key(const char*n,int d){ (void)n;(void)d; }
+void moc_host_log(const char*m){ (void)m; }
+void moc_host_toast(const char*m){ (void)m; }
+int  moc_host_screen_size(double*w,double*h){ *w=1;*h=1; return 0; }
+int  moc_host_should_stop(void){ return 0; }
+int  moc_host_capture(int*w,int*h,unsigned char**r){ (void)w;(void)h;(void)r; return 1; }
+int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){ (void)b;(void)w;(void)h;(void)o;(void)c; return 1; }
+int  moc_host_decode(const char*p,size_t m,int*w,int*h,unsigned char**r){ (void)p;(void)m;(void)w;(void)h;(void)r; return 1; }
+int  moc_host_decode_data(const unsigned char*d,size_t l,size_t m,int*w,int*h,unsigned char**r){ (void)d;(void)l;(void)m;(void)w;(void)h;(void)r; return 1; }
+int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){ (void)w;(void)h;(void)rg;(void)o;(void)ol; if(e)*e=NULL; return 1; }
+int  moc_host_render_text(const char*u,double s,unsigned int c,int*w,int*h,unsigned char**r){ (void)u;(void)s;(void)c;(void)w;(void)h;(void)r; return 1; }
+
+int main(void){
+    int port=0; g_ctrl_listen=listen_any(&port); if(g_ctrl_listen<0){ fprintf(stderr,"listen fail\n"); return 2; }
+    pthread_t th; if(pthread_create(&th,NULL,server_main,NULL)){ fprintf(stderr,"thread fail\n"); return 2; }
+    char src[]="/tmp/moc-ftplua-src.XXXXXX"; int sf=mkstemp(src); (void)!write(sf,"hello-ftp-lua-\x01\x02",16); close(sf);
+    char dst[]="/tmp/moc-ftplua-dst.XXXXXX"; int df=mkstemp(dst); close(df); remove(dst);
+    char script[2048];
+    snprintf(script,sizeof script,
+        "assert(ftp.upload{host='127.0.0.1',port=%d,user='u',pass='p',remote='r.bin',['local']='%s'})\n"
+        "assert(ftp.download{host='127.0.0.1',port=%d,user='u',pass='p',remote='r.bin',['local']='%s'})\n"
+        "local a=file.read('%s'); local b=file.read('%s')\n"
+        "assert(a==b, 'nội dung không khớp')\n"
+        "sys.log('FTPLUA-OK')\n", port, src, port, dst, src, dst);
+    char out[1024];
+    int rc = moc_auto_run(script, out, sizeof out);
+    pthread_join(th,NULL);
+    remove(src); remove(dst);
+    if(rc!=0){ fprintf(stderr,"moc_auto_run rc=%d out=%s\n",rc,out); return 1; }
+    printf("FTPLUA OK\n");
+    return 0;
+}

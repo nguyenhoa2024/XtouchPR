@@ -91,6 +91,14 @@ extern int  moc_host_http(const char *method, const char *url, const char *heade
                           const void *body, size_t bodylen, double timeout_s,
                           long *status, char **resp_headers, char **resp_body,
                           size_t *resp_len, char **err);
+// ftp.* backend (iOS/FtpBackend.c, BSD sockets). WEAK: nếu build không link FtpBackend.c thì con trỏ = NULL
+// và ftp.download/upload trả lỗi gọn (không phá link các harness test không dùng ftp).
+extern int  moc_ftp_get(const char *host, int port, const char *user, const char *pass,
+                        const char *remote, const char *localpath, int timeout_ms,
+                        char *err, size_t errcap) __attribute__((weak));
+extern int  moc_ftp_put(const char *host, int port, const char *user, const char *pass,
+                        const char *remote, const char *localpath, int timeout_ms,
+                        char *err, size_t errcap) __attribute__((weak));
 // Hộp thoại (UIAlertController — API công khai). ĐỒNG BỘ (chặn luồng engine off-main, hiện UI trên main).
 // buttons: "Nhãn1\nNhãn2\n..."; *chosen: nút được chọn (1-based). Trả 0 nếu người dùng chọn/nhập; !=0 nếu dừng/lỗi.
 extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
@@ -1557,6 +1565,43 @@ static int l_http_download(lua_State *L){   /* download(url, path [,headers] [,t
     return http_core(L,"GET",url,NULL,0,hdr,to,path);
 }
 
+/* ftp.download / ftp.upload — truyền tệp FTP (passive, binary) qua FtpBackend.c.
+   Dạng bảng: {host,port,user,pass,remote,local|path,timeout(giây)}.
+   Dạng vị trí: (host, remote, local [,user [,pass [,port [,timeout]]]]). */
+static int l_ftp_xfer(lua_State *L, int upload){
+    const char *host=NULL,*user=NULL,*pass=NULL,*remote=NULL,*localp=NULL;
+    int port=0, timeout_ms=0;
+    if(lua_istable(L,1)){
+        lua_getfield(L,1,"host");   host=lua_tostring(L,-1);
+        lua_getfield(L,1,"port");   port=(int)lua_tointeger(L,-1);
+        lua_getfield(L,1,"user");   user=lua_tostring(L,-1);
+        lua_getfield(L,1,"pass");   pass=lua_tostring(L,-1);
+        lua_getfield(L,1,"remote"); remote=lua_tostring(L,-1);
+        lua_getfield(L,1,"local");  localp=lua_tostring(L,-1);
+        if(!localp){ lua_getfield(L,1,"path"); localp=lua_tostring(L,-1); }
+        lua_getfield(L,1,"timeout"); if(lua_isnumber(L,-1)) timeout_ms=(int)(lua_tonumber(L,-1)*1000.0);
+        /* các giá trị neo trên stack tới hết lời gọi (không pop) */
+    } else {
+        host=luaL_checkstring(L,1);
+        remote=luaL_checkstring(L,2);
+        localp=luaL_checkstring(L,3);
+        user=luaL_optstring(L,4,NULL);
+        pass=luaL_optstring(L,5,NULL);
+        port=(int)luaL_optinteger(L,6,0);
+        timeout_ms=(int)(luaL_optnumber(L,7,0)*1000.0);
+    }
+    if(!host || !remote || !localp){ lua_pushnil(L); lua_pushstring(L,"ftp: cần host, remote, local"); return 2; }
+    int (*fn)(const char*,int,const char*,const char*,const char*,const char*,int,char*,size_t)
+        = upload ? moc_ftp_put : moc_ftp_get;
+    if(!fn){ lua_pushnil(L); lua_pushstring(L,"ftp: backend không khả dụng trong bản build này"); return 2; }
+    char err[256]; err[0]=0;
+    int rc = fn(host, port, user, pass, remote, localp, timeout_ms, err, sizeof err);
+    if(rc){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"ftp: lỗi"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_ftp_download(lua_State *L){ return l_ftp_xfer(L,0); }
+static int l_ftp_upload(lua_State *L){ return l_ftp_xfer(L,1); }
+
 /* ---------- dialog (UIAlertController — API công khai, ĐỒNG BỘ) ---------- */
 static int dlg_box_gc(lua_State *L){
     char **b = (char**)lua_touserdata(L,1);
@@ -2817,9 +2862,50 @@ static const char *PRELUDE =
  "thread = {create=coroutine.create, resume=coroutine.resume, yield=coroutine.yield,\n"
  "  status=coroutine.status, wrap=coroutine.wrap, running=coroutine.running, isyieldable=coroutine.isyieldable}\n"
  "function thread.start(fn,...) local co=coroutine.create(fn) local ok,e=coroutine.resume(co,...) return co,ok,e end\n"
- /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) */
+ /* --- Bộ lập lịch HỢP TÁC (cooperative scheduler) cho thread.* còn thiếu của bản gốc ---
+    Một lua_State chạy tuần tự: KHÔNG có thread OS tiền trưng. Mô hình này là coroutine + timer +
+    event, bơm bằng thread.pump()/run_loop(). Trung thực: không giả preemption. Test được trên Linux. */
+ "thread._tasks={} thread._timers={} thread._events={} thread._nid=0 thread._cur=0\n"
+ "local function _moc_tid() thread._nid=thread._nid+1 return thread._nid end\n"
+ "function thread.current_id() return thread._cur end\n"
+ "function thread.dispatch(fn,...) assert(type(fn)=='function','thread.dispatch: cần hàm')\n"
+ "  local id=_moc_tid() local a=table.pack(...)\n"
+ "  thread._tasks[id]={co=coroutine.create(function() return fn(table.unpack(a,1,a.n)) end),wake=0}\n"
+ "  return id end\n"
+ "thread.run = thread.run or thread.dispatch\n"
+ "function thread.kill(id) local t=thread._tasks[id] if t then t.dead=true thread._tasks[id]=nil return true end return false end\n"
+ "function thread.wait(ms) ms=ms or 0\n"
+ "  if thread._cur~=0 and coroutine.isyieldable() then coroutine.yield({_moc_wait=sys.tick()+ms})\n"
+ "  else sys.msleep(ms) end end\n"
+ "function thread.timer_start(ms,fn,repeating) assert(type(fn)=='function','thread.timer_start: cần hàm') ms=ms or 0\n"
+ "  local id=_moc_tid() thread._timers[id]={due=sys.tick()+ms,interval=(repeating and ms or nil),fn=fn} return id end\n"
+ "function thread.timer_stop(id) local t=thread._timers[id] if t then t.dead=true thread._timers[id]=nil return true end return false end\n"
+ "function thread.register_event(name,fn) assert(type(fn)=='function','thread.register_event: cần hàm')\n"
+ "  local h=thread._events[name] if not h then h={} thread._events[name]=h end local id=_moc_tid() h[id]=fn return id end\n"
+ "function thread.unregister_event(name,id) local h=thread._events[name] if not h then return false end\n"
+ "  if id==nil then thread._events[name]=nil return true end if h[id] then h[id]=nil return true end return false end\n"
+ "function thread.emit(name,...) local h=thread._events[name] if not h then return 0 end\n"
+ "  local n=0 for _,fn in pairs(h) do fn(...) n=n+1 end return n end\n"
+ /* pump: chạy 1 lượt các timer đến hạn + coroutine sẵn sàng; trả số việc còn treo. */
+ "function thread.pump() local now=sys.tick()\n"
+ "  for id,t in pairs(thread._timers) do if not t.dead and now>=t.due then t.fn()\n"
+ "    if t.interval then t.due=now+t.interval else thread.timer_stop(id) end end end\n"
+ "  for id,t in pairs(thread._tasks) do if not t.dead and now>=(t.wake or 0) then\n"
+ "    local prev=thread._cur thread._cur=id local ok,y=coroutine.resume(t.co) thread._cur=prev\n"
+ "    if not ok then thread._tasks[id]=nil\n"
+ "    elseif coroutine.status(t.co)=='dead' then thread._tasks[id]=nil\n"
+ "    elseif type(y)=='table' and y._moc_wait then t.wake=y._moc_wait else t.wake=now end end end\n"
+ "  local p=0 for _ in pairs(thread._tasks) do p=p+1 end for _ in pairs(thread._timers) do p=p+1 end return p end\n"
+ /* run_loop(duration_ms): bơm tới khi hết việc hoặc hết thời lượng (timer lặp cần duration). sys.msleep tôn trọng cờ Dừng. */
+ "function thread.run_loop(duration_ms) local t0=sys.tick() duration_ms=duration_ms or 0\n"
+ "  while true do local p=thread.pump() if p==0 then break end\n"
+ "    if duration_ms>0 and (sys.tick()-t0)>=duration_ms then break end sys.msleep(1) end end\n"
+ /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) + bộ hẹn giờ qua scheduler */
  "timer = {tick=sys.tick, sleep=sys.msleep}\n"
  "function timer.elapsed(fn,...) local t0=sys.tick() fn(...) return sys.tick()-t0 end\n"
+ "function timer.after(ms,fn) return thread.timer_start(ms,fn,false) end\n"
+ "function timer.every(ms,fn) return thread.timer_start(ms,fn,true) end\n"
+ "function timer.cancel(id) return thread.timer_stop(id) end\n"
  /* plist: property list TOÀN DIỆN — XML + binary (bplist00), 2 chiều.
     encode(v[,fmt]): fmt=nil/'xml' -> XML; fmt='binary'/'bin' -> plist.encode_binary (bplist00).
       Kiểu: nil/bool/integer/real/string/table(array|dict khoá-chuỗi) + wrapper data/date/uid.
@@ -3283,6 +3369,45 @@ static const char *PRELUDE =
  "  if device.flash and not device.flash_on then function device.flash_on() return device.flash(true) end end\n"
  "  if device.flash and not device.flash_off then function device.flash_off() return device.flash(false) end end\n"
  "end\n"
+ /* sys.net_time — giờ mạng (UNIX giây, UTC) đọc header Date của một HTTPS host (dựa http đã có).
+    sys.parse_http_date: phân tích RFC1123 -> epoch UTC (thuần Lua, test được, không phụ thuộc timezone). */
+ "local _MON={Jan=1,Feb=2,Mar=3,Apr=4,May=5,Jun=6,Jul=7,Aug=8,Sep=9,Oct=10,Nov=11,Dec=12}\n"
+ "local function _moc_days_civil(y,m,d) if m<=2 then y=y-1 end local era=((y>=0) and y or (y-399))//400\n"
+ "  local yoe=y-era*400 local mp=(m>2) and (m-3) or (m+9) local doy=(153*mp+2)//5+d-1\n"
+ "  local doe=yoe*365+yoe//4-yoe//100+doy return era*146097+doe-719468 end\n"
+ "function sys.parse_http_date(s) if type(s)~='string' then return nil end\n"
+ "  local dd,mon,yy,hh,mm,ss=s:match('(%d%d?) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d)')\n"
+ "  if not dd then return nil end local m=_MON[mon] if not m then return nil end\n"
+ "  return _moc_days_civil(tonumber(yy),m,tonumber(dd))*86400+tonumber(hh)*3600+tonumber(mm)*60+tonumber(ss) end\n"
+ "function sys.net_time(url,timeout) url=url or 'https://www.apple.com'\n"
+ "  local body,status,headers=http.request({url=url,method='HEAD',timeout=timeout or 10})\n"
+ "  if body==nil then return nil, status or 'sys.net_time: http thất bại' end\n"
+ "  if type(headers)~='table' then return nil,'sys.net_time: không có headers' end\n"
+ "  local d=headers['date'] or headers['Date'] if not d then return nil,'sys.net_time: thiếu header Date' end\n"
+ "  local t=sys.parse_http_date(d) if not t then return nil,'sys.net_time: không phân tích được Date: '..tostring(d) end\n"
+ "  return t end\n"
+ /* cloud_ocr.ocr — OCR qua DỊCH VỤ NGOÀI, KIỂM SOÁT DỮ LIỆU: mặc định KHÔNG gửi gì (endpoint=nil);
+    phải cloud_ocr.configure(url[,headers]) mới gửi. Nhận chuỗi ảnh hoặc object ảnh (dùng :png()). */
+ "cloud_ocr = cloud_ocr or {}\n"
+ "function cloud_ocr.configure(url,headers) cloud_ocr.endpoint=url cloud_ocr.headers=headers return true end\n"
+ "function cloud_ocr.ocr(data,opts) local ep=(opts and opts.endpoint) or cloud_ocr.endpoint\n"
+ "  if not ep then return nil,'cloud_ocr.ocr: chưa cấu hình endpoint (kiểm soát dữ liệu: mặc định KHÔNG gửi ra ngoài)' end\n"
+ "  local body if type(data)=='string' then body=data\n"
+ "  elseif type(data)=='userdata' and type(data.png)=='function' then body=data:png()\n"
+ "  else return nil,'cloud_ocr.ocr: cần chuỗi ảnh hoặc object ảnh' end\n"
+ "  if not body then return nil,'cloud_ocr.ocr: không lấy được dữ liệu ảnh' end\n"
+ "  local resp,status=http.request({url=ep,method='POST',body=body,headers=(opts and opts.headers) or cloud_ocr.headers,timeout=(opts and opts.timeout) or 30})\n"
+ "  if resp==nil then return nil, status or 'cloud_ocr.ocr: http thất bại' end\n"
+ "  if type(status)=='number' and status>=400 then return nil,'cloud_ocr.ocr: HTTP '..status end\n"
+ "  return resp,status end\n"
+ /* vocr.report_error — ghi lỗi OCR vào LOG CỤC BỘ (kiểm soát dữ liệu: KHÔNG gửi cloud). Trả true. */
+ "if vocr then function vocr.report_error(info)\n"
+ "  local msg if type(info)=='string' then msg=info elseif info==nil then msg='(nil)' else msg=json.encode(info) end\n"
+ "  sys.log('vocr.report_error: '..msg) return true end end\n"
+ /* utils.launch_args / is_launch_via_app — đọc tham số khởi chạy do HOST đặt vào global
+    _MOC_LAUNCH_ARGS (bảng) / _MOC_LAUNCHED_VIA_APP (bool) trước khi chạy script; mặc định an toàn. */
+ "function utils.launch_args() local a=_MOC_LAUNCH_ARGS if type(a)=='table' then return a end return {} end\n"
+ "function utils.is_launch_via_app() return _MOC_LAUNCHED_VIA_APP==true end\n"
  /* lfs (LuaFileSystem) tối giản — ánh xạ file.* + sys.stat theo API CÔNG KHAI của lfs (không đoán) */
  "lfs = lfs or {}\n"
  "function lfs.mkdir(p) if file.mkdir(p) then return true end return nil,'mkdir failed' end\n"
@@ -3595,6 +3720,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
+    static const luaL_Reg ftpfns[]={{"download",l_ftp_download},{"upload",l_ftp_upload},{NULL,NULL}};
     static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
         {"confirm",l_dialog_confirm},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
@@ -3646,7 +3772,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_OBJECT"); lua_pop(L,2);
     lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
     lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
-    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
+    reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"ftp",ftpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
     reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
