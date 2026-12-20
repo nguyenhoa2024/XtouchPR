@@ -119,6 +119,12 @@ cc -std=c11 -O1 -I Lua -I iOS tests/strtableapi.c iOS/AutoBridge.c tests/hoststu
 "$dir/strtableapi" | tail -1 | grep -q "STRTABLE OK"
 echo "PASS: string.encode_uri_component/compare_version/random + table.deep_copy/deep_dump/load_string/show"
 
+# 3l) INTEGRATION chain: kiểm chuỗi liên-module (File→JSON→Plist→ZIP, Crypto→Base64→File,
+#     HTTP→JSON→Lua, Image→cv, Timer→Coroutine, LuaModule(lpeg/re)→require→runtime).
+cc -std=c11 -O1 -I Lua -I iOS tests/integchain.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/integchain"
+"$dir/integchain" | tail -1 | grep -q "INTEGCHAIN OK"
+echo "PASS: integration chain (file/json/plist/zip/crypto/base64/http/image/cv/timer/coroutine/lpeg)"
+
 # 4) Biên dịch chặt (-Wall -Wextra -Werror) cho engine.
 cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/AutoBridge.o"
 echo "PASS: strict compile (-Wall -Wextra -Werror)"

@@ -38,22 +38,43 @@ for m in re.finditer(r'function\s+([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)', ab):
 for m in re.finditer(r'\b([a-z][a-z0-9_]*)\.([a-z][a-z0-9_]*)\s*=', ab):
     impl.setdefault(m.group(1), set()).add(m.group(2))
 
+# Lua 5.4 built-in (string/table) — luôn có sẵn, KHÔNG phải gap
+LUA_BUILTIN = {
+    "string": {"byte","char","dump","find","format","gmatch","gsub","len","lower",
+               "match","rep","reverse","sub","upper","pack","unpack","packsize","gfind"},
+    "table": {"concat","insert","remove","sort","pack","unpack","move"},
+}
+# Tạo qua C lua_setfield (detector regex không thấy) — ĐÃ hiện thực
+KNOWN_IMPL = {
+    "json": {"null","array_mt"},
+}
+
 def is_impl(ns, fn):
     if fn in impl.get(ns, set()):
+        return True
+    if fn in LUA_BUILTIN.get(ns, set()):
+        return True
+    if fn in KNOWN_IMPL.get(ns, set()):
         return True
     # C function đăng ký chung — nếu tên có trong creg và namespace là một trong các bảng C
     if fn in creg:
         return True
     return False
 
-print("# DIFF: API gốc có call-site NHƯNG CHƯA hiện thực (ứng viên gap)")
+print("# DIFF: API gốc có call-site THỰC (>0) NHƯNG CHƯA hiện thực (loại Lua built-in + x0-noise)")
 any_missing = False
+total_impl = 0
+total_missing = 0
 for ns in sorted(calls):
-    missing = sorted(fn for fn in calls[ns] if not is_impl(ns, fn))
+    impl_fns = sorted(fn for fn in calls[ns] if is_impl(ns, fn) and calls[ns][fn] > 0)
+    missing = sorted(fn for fn in calls[ns] if not is_impl(ns, fn) and calls[ns][fn] > 0)
+    total_impl += len(impl_fns)
+    total_missing += len(missing)
     if missing:
         any_missing = True
-        print(f"\n## {ns}  (thiếu {len(missing)})")
+        print(f"\n## {ns}  (thiếu {len(missing)} / đã có {len(impl_fns)})")
         for fn in missing:
             print(f"  - {ns}.{fn}  (call-site x{calls[ns][fn]})")
+print(f"\n# TỔNG: API gốc có call-site thực ĐÃ hiện thực = {total_impl} · CÒN THIẾU = {total_missing}")
 if not any_missing:
-    print("  (không có — mọi ns.func gốc đều đã hiện thực hoặc là C-reg)")
+    print("  (không còn — mọi ns.func gốc có call-site thực đều đã hiện thực/built-in/C-reg)")
