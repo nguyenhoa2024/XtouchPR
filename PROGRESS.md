@@ -99,3 +99,9 @@ clang -std=c11 -g -O1 -fsanitize=address,undefined -fno-sanitize-recover=all -I 
 ASAN_OPTIONS=detect_leaks=1 python3 -I tests/codec.py /tmp/codec
 ASAN_OPTIONS=detect_leaks=1 python3 -I tests/json_mutations.py /tmp/codec
 ```
+
+## Đợt 11 — ĐÀO SÂU NAMESPACE (2026-12-20, Claude × Codex 50/50)
+Phương pháp "gap Binary Plist" mở rộng: tính-đầy-đủ + đúng-đắn + differential/property/fuzz; KHÔNG kiểm toán lại chức năng đã PASS.
+- **Claude — `plist` TOÀN DIỆN**: `plist.encode_binary` (bplist00 thuần Lua 5.4) + XML encode `<data>/<date>/uid` + **round-trip XML↔binary** + wrapper `data/date/uid` + `decode(s,{typed=true})` + phát hiện **tham chiếu vòng**. Kiểm 64-bit int / real / Unicode(UTF-16+surrogate) / data / date(năm nhuận) / uid / lỗi→nil / độ sâu 60↔200 / dict 500 khoá. `tests/plistenc.c` (nhóm 3j) + `tests/plist_diff.py` **đối chiếu Python plistlib (BIN+XML khớp)**. ASan/UBSan + strict `-Werror` sạch. Commit `a2919dc`.
+- **Codex — `json/base64/string/table` kiểm toán sâu + vá**: json `%.17g` + validate UTF-8 + từ chối lone-surrogate + int64 `strtoll` + `lua_checkstack` + khoá non-string→lỗi + `decode(s,true)` preserve; base64 `decode(s,true)` strict; sửa `string.trim/rtrim/split`; thêm `table.keys/values/size/is_empty/contains/merge/clone`. `tests/codec.{c,py}` + `json_mutations.py` differential vs Python (310 JSON + 257 base64 + 1000 fuzz + 2000 đột biến; lệch chủ đích 92 surrogate + 9 tràn). Commit `94e3f34`, merge `--no-ff`.
+- **Hợp nhất**: regression **14/14 PASS** (merged tree), ASan/UBSan sạch toàn bộ test namespace dữ liệu, strict `-Werror` sạch, Entitlements.plist KHÔNG chạm. Tỷ lệ: **§1 vẫn 85/107** (đầy-đủ-hoá/đúng-đắn-hoá/mở-rộng, không parity gốc mới); §10 regression 12→**14 nhóm**. device **0/24** → chưa READY.

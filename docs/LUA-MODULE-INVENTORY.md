@@ -17,6 +17,15 @@
 | **ML / OCR captcha (9)** | yolo_backend_common/coreml/onnx/profile_runtime/tracker.lua, paddleocr_onnx.lua, ddddocr.lua, captcha_recognizer.lua, dm.lua | onnxruntime, ffi | **Thay bằng Vision / ngoài phạm vi** | Pipeline ML-captcha nặng (onnx 20M); OCR cơ bản dùng Apple Vision `screen.ocr`. |
 | **Parser PEG (2)** | re.lua, relabel.lua | lpeg/lpeglabel(.so) | **lpeg+re: ĐÃ EXPOSE** (LPeg 1.1.0 MIT nhúng tĩnh, `require('lpeg')`/`require('re')`, test `tests/lpeg.c`). relabel/lpeglabel: chưa (xung đột ký hiệu — xem DEPENDENCY-SECURITY). | Người dùng viết parser PEG trong script được. |
 | **XML/YAML (6)** | slaxml.lua, slaxdom.lua, lyaml(4) | — / libyaml | **Không cần** | App dùng `json.*` native + `plist` host; không parse XML/YAML trong script. |
+
+### `plist` — TOÀN DIỆN (2026-12-20): XML + binary (bplist00), 2 chiều
+- `plist.encode(v[,fmt])`: `fmt`=nil/`'xml'` → XML; `'binary'`/`'bin'` → `plist.encode_binary` (bplist00, thuần Lua 5.4).
+- `plist.decode(s[,opts])`: tự nhận XML/bplist00. `opts.typed=true` → trả wrapper cho data/date/uid (round-trip); mặc định data→byte, date→ISO UTC, uid→số.
+- Wrapper: `plist.data(bytes)`, `plist.date(secs2001|ISO8601)`, `plist.uid(n)`; `plist.is_wrapped`, `plist.wrap_tag`.
+- `plist.read(path[,opts])`, `plist.write(path,v[,fmt])`.
+- Kiểu: nil/bool/int(1/2/4/8 byte, gồm 64-bit+âm)/real(double)/string(ASCII|UTF-16BE, surrogate đúng)/data/date/uid/array/dict(khoá chuỗi). Phát hiện **tham chiếu vòng**; giới hạn độ sâu.
+- **Đối chiếu Python `plistlib`**: output BIN + XML khớp 100% (`tests/plist_diff.py`). Test `tests/plistenc.c` nhóm 3j. ASan/UBSan sạch.
+- Giới hạn đã ghi: bảng Lua rỗng → dict rỗng (không phân biệt mảng rỗng); uid qua XML biểu diễn dạng dict `CF$UID` (binary mới là uid thật); không giải NSKeyedArchiver.
 | **Tiện ích pure-Lua (≈11)** | binaryheap.lua, timerwheel.lua, date.lua, serpent.lua, path(15), path.lua, XXTEnv.lua, CPDMsgCenter.lua, alerthelper.lua, showUI.lua | — | **Không ship (khả thi nếu cần)** | Thuần Lua, có thể nhúng nếu script người dùng cần; hiện API native đã đủ (timer native, json thay serpent, đường dẫn qua `file.*`). Không phải "thiếu" — không nằm trong bề mặt API cam kết. |
 | **posix (9)** | posix/* | — | **Một phần đã cấp** qua preload | Phần ánh xạ được năng lực thật đã cấp; phần còn lại không giả lập. |
 
