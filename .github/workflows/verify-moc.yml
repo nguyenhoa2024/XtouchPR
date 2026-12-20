@@ -1,5 +1,6 @@
 name: Verify Moc on iPhone Simulator
 on:
+  # Manual-only: no automatic simulator run on push. Owner triggers it.
   workflow_dispatch:
 permissions:
   contents: read
