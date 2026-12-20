@@ -37,6 +37,6 @@ if diff -q "$tmp_m" "$tmp_t" >/dev/null; then
   c_grn "No tracked-content differences (identical blobs & paths)."
 else
   # Report differing paths by comparing the blob-hash lines.
-  diff <(awk '{print $4" "$2}' "$tmp_m") <(awk '{print $4" "$2}' "$tmp_t") \
+  diff "$tmp_m" "$tmp_t" \
     | grep -E '^[<>]' | sed 's/^</MAIN only or differs:/; s/^>/TEST only or differs:/' | head -200
 fi

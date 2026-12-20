@@ -12,18 +12,20 @@
 | Cập nhật | **Chỉ** qua `update-main.sh` khi có lệnh **"UPDATE MAIN"** | Tự do commit local |
 | Git | Repo riêng, đầy đủ lịch sử local | Repo gốc (git root) |
 
-**Tách biệt tuyệt đối:** copy vật lý, **không symlink**. Sửa TEST **không** ảnh hưởng MAIN. MAIN và TEST là hai cây thư mục + hai `.git` độc lập.
+Hai cây source là bản sao vật lý riêng. MAIN có symlink nội bộ trong node_modules. Bản sao ban đầu còn chứa `.git/worktrees/` trỏ tới worktree Codex của TEST. Không dùng MAIN để quản lý worktree đó. Bộ lọc mới ngăn sao chép thêm nhưng giữ nguyên metadata cũ ở MAIN.
 
 ## 2. Những gì ĐƯỢC sao chép sang MAIN
 iOS source · Native Core (C) · Lua Engine + `Lua/` + `extras/` · thư viện/deps (gồm `license-server/node_modules`) · **License Server đầy đủ (36 file tracked)** · UI Admin + Client · `.git` + toàn bộ lịch sử local + git config · build scripts (`package.sh`, `.github/workflows/`) · test scripts (`tests/`) · `Entitlements.plist` **nguyên trạng** · `project.yml` · Info.plist (sinh từ project.yml) · tài liệu Apple (`docs/apple-submission/`, `docs/apple-final/`) · báo cáo kiểm thử · tài liệu API · cấu hình triển khai server (`license-server/deploy/`) · file ẩn cần thiết (`.gitignore`, `.gitattributes`, `.github/`).
 
-## 3. Những gì KHÔNG đồng bộ sang MAIN (và lý do)
+## 3. Bộ lọc của update-main.sh
+
+Các mục bị loại trừ vẫn được giữ nếu đã có trong MAIN. Bản sao ban đầu có `license-server/dist/`, nên mã build ở đó có thể cũ sau khi cập nhật.
 | Loại | Lý do |
 |---|---|
 | `.ai/` (209M) | Bản gốc có bản quyền + dữ liệu tạm; **không** phải source XtouchPR; theo chính sách không commit |
 | `.codex-watch/` | Log review Codex — chỉ thuộc TEST |
 | `output/`, `*.tipa` | Sản phẩm build |
-| `*.sqlite`, `license-server/.env`, `license-server/backups/` | Database / secrets / dữ liệu runtime — **tách khỏi source** |
+| `*.sqlite`, `*.sqlite-*`, `.env`, `*.pem`, `*.key`, `license-server/backups/` | Database / secrets / dữ liệu runtime — **tách khỏi source** |
 | `license-server/dist/` | Build output (tái tạo bằng `npm run build`) |
 
 > MAIN **không** chứa database/secrets production. Production chạy ở `/opt/xtouchpr-license` (xem §5), tách hẳn khỏi source.
@@ -36,9 +38,9 @@ iOS source · Native Core (C) · Lua Engine + `Lua/` + `extras/` · thư viện/
 | `verify-main.sh` | fsck, clean, license-server=36, Entitlements, không symlink về TEST, không có `.ai` | đọc |
 | `backup-main.sh` | tar.gz MAIN (kèm `.git`, bỏ node_modules) vào `…/XtouchPR-backups/`, giữ 10 bản | ghi (ngoài MAIN/TEST) |
 | `rollback-main.sh` | Khôi phục MAIN từ backup; cần `--confirm`; dời MAIN hiện tại sang `.failed.*` | ghi (có xác nhận) |
-| `update-main.sh` | **Promote TEST→MAIN**: cần `--confirm`; gate regression; backup trước; rsync excludes; verify sau | ghi (có xác nhận) |
+| `update-main.sh` | **Promote TEST→MAIN**: cần `--confirm`; regression trừ khi có `--skip-tests`; backup trước; rsync excludes; verify sau | ghi (có xác nhận) |
 
-**Không auto-sync theo lịch.** Không git hook tự động. MAIN chỉ đổi khi chạy `update-main.sh --confirm`.
+**Không auto-sync theo lịch.** Không git hook tự động. Có thể cập nhật hoặc khôi phục MAIN bằng hai lệnh có xác nhận ở trên.
 
 ## 5. License Server & production
 - Domain: https://xtouchpr.purysever.com/ · app bind `127.0.0.1:8600` · nginx public TLS.

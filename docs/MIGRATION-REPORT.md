@@ -49,8 +49,8 @@ Trạng thái MAIN trước copy: thư mục **rỗng** (tạo 2026-12-20, 0 d�
 `workspace-status.sh`, `workspace-diff.sh`, `verify-main.sh`, `backup-main.sh`, `rollback-main.sh`, `update-main.sh` — ở `scripts/workspace/`. Đã chạy thử: status/verify/backup/rollback(list) OK. `update-main.sh` **từ chối khi không có `--confirm`**.
 
 ## 9. Đồng bộ đường dẫn (§6 directive)
-- **Không** path TEST nào bị hardcode trong script/systemd/nginx/deploy/env → không cần đổi.
-- Path TEST chỉ xuất hiện trong **tài liệu** (`docs/LICENSE-SERVER-DEMO.md`, vài doc `apple-submission`) như "repo root dev". **Giữ nguyên** (đúng cho môi trường dev); không thay thế hàng loạt. MAIN là nguồn chuẩn để tạo bản phát hành — đã ghi rõ trong WORKSPACE-ARCHITECTURE.md.
+- `scripts/workspace/_common.sh` khai báo cố định đường dẫn TEST.
+- Path TEST cũng xuất hiện trong **tài liệu** (`docs/LICENSE-SERVER-DEMO.md`, vài doc `apple-submission`) như "repo root dev". **Giữ nguyên** (đúng cho môi trường dev); không thay thế hàng loạt. MAIN là nguồn chuẩn để tạo bản phát hành — đã ghi rõ trong WORKSPACE-ARCHITECTURE.md.
 - Không có git hook đang hoạt động.
 
 ## 10. Lỗi đã FIX trong đợt này
@@ -64,4 +64,4 @@ Trạng thái MAIN trước copy: thư mục **rỗng** (tạo 2026-12-20, 0 d�
 4. **Thiết bị thật iPhone** để test automation native — chưa có.
 
 ## 12. Ràng buộc đã tuân thủ
-Không xóa thư mục cũ · không symlink · không auto-sync · không sửa Entitlements.plist · không xuất TIPA · không đổi Bundle ID · không push/force-push · không upload License Server/secrets/DB · không đụng server khác · không restart production · review chéo Claude×Codex.
+Không xóa thư mục cũ · không có symlink từ MAIN về TEST · không auto-sync · không sửa Entitlements.plist · không xuất TIPA · không đổi Bundle ID · không push/force-push · không upload License Server/secrets/DB · không đụng server khác · không restart production · review chéo Claude×Codex.
