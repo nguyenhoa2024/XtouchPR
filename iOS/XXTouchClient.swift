@@ -66,6 +66,7 @@ final class XXTouchClient: ObservableObject {
         } else {
             let cfg = URLSessionConfiguration.ephemeral
             cfg.timeoutIntervalForRequest = 8
+            cfg.timeoutIntervalForResource = 30
             cfg.waitsForConnectivity = false
             self.session = URLSession(configuration: cfg)
         }
@@ -75,7 +76,11 @@ final class XXTouchClient: ObservableObject {
     static func normalize(host raw: String) -> (host: String, port: Int?)? {
         var s = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         if s.isEmpty { return nil }
-        if let r = s.range(of: "://") { s = String(s[r.upperBound...]) }
+        if let r = s.range(of: "://") {
+            // This client only speaks HTTP. Never silently downgrade HTTPS.
+            guard s[..<r.lowerBound].lowercased() == "http" else { return nil }
+            s = String(s[r.upperBound...])
+        }
         if let slash = s.firstIndex(of: "/") { s = String(s[..<slash]) }
         if s.isEmpty { return nil }
         guard !s.contains(where: { $0.isWhitespace || $0.isNewline || "@?#\\ ".contains($0) }) else { return nil }
