@@ -99,6 +99,22 @@ extern int  moc_ftp_get(const char *host, int port, const char *user, const char
 extern int  moc_ftp_put(const char *host, int port, const char *user, const char *pass,
                         const char *remote, const char *localpath, int timeout_ms,
                         char *err, size_t errcap) __attribute__((weak));
+// --- Tính năng host chỉ chạy trên iOS (API công khai + quyền người dùng). WEAK: non-iOS/harness
+// không có impl -> con trỏ NULL -> binding trả lỗi gọn (kiến trúc sẵn, device-tested=0, Swift chưa build macOS).
+// qr_encode: CoreImage CIQRCodeGenerator -> RGBA (không cần quyền).
+extern int  moc_host_qr_encode(const char *utf8, int scale, int *w, int *h, unsigned char **rgba) __attribute__((weak));
+// Contacts (NSContactsUsageDescription): thêm/ xoá-tất-cả liên hệ do script tạo.
+extern int  moc_host_contacts_add(const char *name, const char *phone, char *err, size_t errcap) __attribute__((weak));
+extern int  moc_host_contacts_remove_all(char *err, size_t errcap) __attribute__((weak));
+// Camera (NSCameraUsageDescription): quét mã QR/vạch -> chuỗi (đồng bộ, hiện UI scanner).
+extern int  moc_host_code_scanner(int open, char *out, size_t outcap, char *err, size_t errcap) __attribute__((weak));
+// Photos (NSPhotoLibraryAddUsageDescription): lưu video vào thư viện ảnh.
+extern int  moc_host_video_to_album(const char *path, char *err, size_t errcap) __attribute__((weak));
+// WebView (WKWebView): overlay web. op: 1=show(url/html -> trả id>=0, -1 lỗi), 2=eval(js->out), 3=frame, 4=hide, 5=show_again, 6=destroy.
+// op=2 ghi kết quả JS vào out[0..outcap); các op khác out có thể NULL. Trả 0 OK (hoặc id với op=1), !=0/-1 lỗi.
+extern int  moc_host_webview(int op, int id, const char *s, int is_html,
+                             double a, double b, double c, double d,
+                             char *out, size_t outcap, char *err, size_t errcap) __attribute__((weak));
 // Hộp thoại (UIAlertController — API công khai). ĐỒNG BỘ (chặn luồng engine off-main, hiện UI trên main).
 // buttons: "Nhãn1\nNhãn2\n..."; *chosen: nút được chọn (1-based). Trả 0 nếu người dùng chọn/nhập; !=0 nếu dừng/lỗi.
 extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
@@ -2596,6 +2612,86 @@ static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
 }
 static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop()) luaL_error(L,"Đã dừng"); }
 
+/* ---------- tính năng host iOS (qr/contacts/camera/photos/webview) — WEAK, degrade gọn ---------- */
+static int l_utils_qr_encode(lua_State *L){
+    const char *txt = luaL_checkstring(L,1);
+    lua_Integer scale = luaL_optinteger(L,2,6);
+    if(scale < 1 || scale > 64){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: scale phải 1..64"); return 2; }
+    if(!moc_host_qr_encode){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: không khả dụng (chỉ iOS/CoreImage)"); return 2; }
+    Img *im = (Img*)lua_newuserdatauv(L, sizeof(Img), 0);
+    im->w=0; im->h=0; im->rgba=NULL; im->accounted=0;
+    luaL_setmetatable(L, IMG_MT);
+    int w=0,h=0; unsigned char *rgba=NULL;
+    if(moc_host_qr_encode(txt,(int)scale,&w,&h,&rgba) || !rgba){ lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: tạo mã QR thất bại"); return 2; }
+    if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: kích thước không hợp lệ"); return 2; }
+    size_t n=(size_t)w*(size_t)h*4u;
+    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    return 1;
+}
+static int l_utils_add_contacts(lua_State *L){
+    const char *name = luaL_checkstring(L,1);
+    const char *phone = luaL_optstring(L,2,"");
+    if(!moc_host_contacts_add){ lua_pushnil(L); lua_pushstring(L,"utils.add_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_contacts_add(name,phone,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.add_contacts: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_utils_remove_all_contacts(lua_State *L){
+    if(!moc_host_contacts_remove_all){ lua_pushnil(L); lua_pushstring(L,"utils.remove_all_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_contacts_remove_all(err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.remove_all_contacts: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_utils_open_code_scanner(lua_State *L){
+    (void)L;
+    if(!moc_host_code_scanner){ lua_pushnil(L); lua_pushstring(L,"utils.open_code_scanner: không khả dụng (chỉ iOS, cần quyền Camera)"); return 2; }
+    char out[4096]; out[0]=0; char err[256]; err[0]=0;
+    if(moc_host_code_scanner(1,out,sizeof out,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.open_code_scanner: thất bại/hủy"); return 2; }
+    lua_pushstring(L,out); return 1;   /* chuỗi mã quét được */
+}
+static int l_utils_close_code_scanner(lua_State *L){
+    if(!moc_host_code_scanner){ lua_pushboolean(L,0); return 1; }
+    char err[256]; err[0]=0;
+    moc_host_code_scanner(0,NULL,0,err,sizeof err);   /* đóng; bỏ qua lỗi */
+    lua_pushboolean(L,1); return 1;
+}
+static int l_utils_video_to_album(lua_State *L){
+    const char *path = luaL_checkstring(L,1);
+    if(!moc_host_video_to_album){ lua_pushnil(L); lua_pushstring(L,"utils.video_to_album: không khả dụng (chỉ iOS, cần quyền Photos)"); return 2; }
+    char err[256]; err[0]=0;
+    if(moc_host_video_to_album(path,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.video_to_album: thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+/* webview.* — overlay WKWebView (host iOS). Trả id (show) / chuỗi (eval) / bool. */
+static int l_webview_show(lua_State *L){
+    const char *s = luaL_checkstring(L,1);
+    int is_html = lua_toboolean(L,2);
+    double x=luaL_optnumber(L,3,0), y=luaL_optnumber(L,4,0), w=luaL_optnumber(L,5,0), h=luaL_optnumber(L,6,0);
+    if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview.show: không khả dụng (chỉ iOS)"); return 2; }
+    char err[256]; err[0]=0;
+    int id = moc_host_webview(1,0,s,is_html,x,y,w,h,NULL,0,err,sizeof err);
+    if(id < 0){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview.show: thất bại"); return 2; }
+    lua_pushinteger(L,id); return 1;
+}
+static int l_webview_op(lua_State *L, int op){
+    int id = (int)luaL_checkinteger(L,1);
+    if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview: không khả dụng (chỉ iOS)"); return 2; }
+    char err[256]; err[0]=0;
+    double a=0,b=0,c=0,d=0; const char *s=NULL;
+    static char buf[65536];
+    if(op==2){ s = luaL_checkstring(L,2); buf[0]=0; }              /* eval(js) */
+    else if(op==3){ a=luaL_checknumber(L,2); b=luaL_checknumber(L,3); c=luaL_checknumber(L,4); d=luaL_checknumber(L,5); } /* frame */
+    int rc = moc_host_webview(op,id,s,0,a,b,c,d, op==2?buf:NULL, op==2?sizeof buf:0, err,sizeof err);
+    if(rc != 0){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview: thất bại"); return 2; }
+    if(op==2){ lua_pushstring(L, buf); return 1; }                 /* eval -> kết quả JS */
+    lua_pushboolean(L,1); return 1;
+}
+static int l_webview_eval(lua_State *L){ return l_webview_op(L,2); }
+static int l_webview_frame(lua_State *L){ return l_webview_op(L,3); }
+static int l_webview_hide(lua_State *L){ return l_webview_op(L,4); }
+static int l_webview_destroy(lua_State *L){ return l_webview_op(L,6); }
+
 #include "HostExtras.h"
 static const char *PRELUDE =
  "sys.mtime = sys.tick\n"
@@ -3699,7 +3795,14 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
         {"hex_encode",l_utils_hexenc},{"hex_decode",l_utils_hexdec},{"url_encode",l_utils_urlenc},{"url_decode",l_utils_urldec},
         {"md5",l_utils_md5},{"sha1",l_utils_sha1},{"sha256",l_utils_sha256},{"crc32",l_utils_crc32},
-        {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},{NULL,NULL}};
+        {"gen_uuid",l_utils_gen_uuid},{"random_bytes",l_utils_random_bytes},
+        /* tính năng host iOS (API công khai + quyền người dùng); non-iOS -> lỗi gọn */
+        {"qr_encode",l_utils_qr_encode},
+        {"add_contacts",l_utils_add_contacts},{"remove_all_contacts",l_utils_remove_all_contacts},
+        {"open_code_scanner",l_utils_open_code_scanner},{"close_code_scanner",l_utils_close_code_scanner},
+        {"video_to_album",l_utils_video_to_album},{NULL,NULL}};
+    static const luaL_Reg webviewfns[]={{"show",l_webview_show},{"eval",l_webview_eval},
+        {"frame",l_webview_frame},{"hide",l_webview_hide},{"destroy",l_webview_destroy},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
         {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
@@ -3775,6 +3878,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"ftp",ftpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
     reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
+    reg(L,"webview",webviewfns);  /* overlay WKWebView (host iOS; non-iOS -> lỗi gọn) */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
     reg(L,"zip",zipfns);
     lua_getglobal(L,"zip");

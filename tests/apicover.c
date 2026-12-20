@@ -71,6 +71,16 @@ int main(void){
         "assert(type(ftp.download)=='function' and type(ftp.upload)=='function')\n"
         "do local ok,e=ftp.download('127.0.0.1','r','/tmp/x'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=ftp.download({}); assert(ok==nil and type(e)=='string') end\n"   /* thiếu tham số -> nil,err */
+        /* ---- tính năng host iOS: đăng ký tồn tại + degrade gọn trên Linux (weak extern NULL) ---- */
+        "assert(type(utils.qr_encode)=='function' and type(utils.add_contacts)=='function')\n"
+        "assert(type(utils.open_code_scanner)=='function' and type(utils.video_to_album)=='function')\n"
+        "assert(type(webview.show)=='function' and type(webview.eval)=='function' and type(webview.destroy)=='function')\n"
+        "do local ok,e=utils.qr_encode('hi'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.add_contacts('Tên','0900'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
+        "assert(utils.close_code_scanner()==false)\n"             /* không có host -> false */
         /* ---- clipboard (host stub trong tiến trình) ---- */
         "clipboard.clear(); assert(clipboard.has_text()==false)\n"
         "assert(clipboard.set('xin chào'))\n"

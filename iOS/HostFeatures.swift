@@ -1,0 +1,285 @@
+// HostFeatures.swift — cài host iOS cho các API công khai (qr/contacts/camera/photos/webview).
+// Khớp extern WEAK trong iOS/AutoBridge.c. CHƯA kiểm thử trên macOS/thiết bị (device-tested=0);
+// binding C degrade gọn nếu symbol vắng. Mọi UIKit/WebKit chạy trên main thread (engine off-main).
+#if os(iOS)
+import Foundation
+import CoreImage
+import CoreGraphics
+import UIKit
+import Contacts
+import Photos
+import WebKit
+import AVFoundation
+import Darwin
+
+// RGBA8888 context (độc lập với ImageCodec.swift để tránh phụ thuộc private).
+private func hfRgbaContext(_ buf: UnsafeMutableRawPointer, _ w: Int, _ h: Int) -> CGContext? {
+    guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return nil }
+    return CGContext(data: buf, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                     space: space,
+                     bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue)
+}
+
+private func hfKeyWindow() -> UIWindow? {
+    return UIApplication.shared.connectedScenes
+        .compactMap { $0 as? UIWindowScene }
+        .flatMap { $0.windows }
+        .first { $0.isKeyWindow } ?? UIApplication.shared.windows.first
+}
+
+private func hfTopVC() -> UIViewController? {
+    var vc = hfKeyWindow()?.rootViewController
+    while let p = vc?.presentedViewController { vc = p }
+    return vc
+}
+
+// ---------- qr_encode (CoreImage CIQRCodeGenerator — không cần quyền) ----------
+@_cdecl("moc_host_qr_encode")
+func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
+                        _ wOut: UnsafeMutablePointer<Int32>?, _ hOut: UnsafeMutablePointer<Int32>?,
+                        _ rgbaOut: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    guard let utf8, let wOut, let hOut, let rgbaOut, scale >= 1, scale <= 64 else { return 1 }
+    let text = String(cString: utf8)
+    guard let data = text.data(using: .utf8),
+          let filter = CIFilter(name: "CIQRCodeGenerator") else { return 1 }
+    filter.setValue(data, forKey: "inputMessage")
+    filter.setValue("M", forKey: "inputCorrectionLevel")
+    guard let ci = filter.outputImage else { return 1 }
+    let s = CGFloat(scale)
+    let scaled = ci.transformed(by: CGAffineTransform(scaleX: s, y: s))
+    let ctx = CIContext(options: nil)
+    guard let cg = ctx.createCGImage(scaled, from: scaled.extent) else { return 1 }
+    let w = cg.width, h = cg.height
+    guard w > 0, h > 0, w <= 8192, h <= 8192 else { return 1 }
+    let count = w * 4 * h
+    guard let buf = malloc(count) else { return 1 }
+    memset(buf, 0, count)
+    guard let c = hfRgbaContext(buf, w, h) else { free(buf); return 1 }
+    c.draw(cg, in: CGRect(x: 0, y: 0, width: w, height: h))
+    wOut.pointee = Int32(w)
+    hOut.pointee = Int32(h)
+    rgbaOut.pointee = buf.assumingMemoryBound(to: UInt8.self)
+    return 0
+}
+
+// ---------- contacts (CNContactStore — NSContactsUsageDescription) ----------
+private func hfRequestContacts() -> Bool {
+    let store = CNContactStore()
+    let status = CNContactStore.authorizationStatus(for: .contacts)
+    if status == .authorized { return true }
+    if status == .denied || status == .restricted { return false }
+    let sem = DispatchSemaphore(value: 0)
+    var ok = false
+    store.requestAccess(for: .contacts) { granted, _ in ok = granted; sem.signal() }
+    sem.wait()
+    return ok
+}
+
+@_cdecl("moc_host_contacts_add")
+func moc_host_contacts_add(_ name: UnsafePointer<CChar>?, _ phone: UnsafePointer<CChar>?,
+                           _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard let name else { setErr("thiếu tên"); return 1 }
+    guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
+    let c = CNMutableContact()
+    c.givenName = String(cString: name)
+    if let phone {
+        let p = String(cString: phone)
+        if !p.isEmpty { c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(string: p))] }
+    }
+    let req = CNSaveRequest()
+    req.add(c, toContainerWithIdentifier: nil)
+    do { try CNContactStore().execute(req); return 0 }
+    catch { setErr("lưu liên hệ thất bại: \(error.localizedDescription)"); return 1 }
+}
+
+@_cdecl("moc_host_contacts_remove_all")
+func moc_host_contacts_remove_all(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
+    let store = CNContactStore()
+    let keys = [CNContactIdentifierKey as CNKeyDescriptor]
+    let req = CNContactFetchRequest(keysToFetch: keys)
+    let save = CNSaveRequest()
+    do {
+        try store.enumerateContacts(with: req) { contact, _ in
+            if let m = contact.mutableCopy() as? CNMutableContact { save.delete(m) }
+        }
+        try store.execute(save)
+        return 0
+    } catch { setErr("xoá liên hệ thất bại: \(error.localizedDescription)"); return 1 }
+}
+
+// ---------- photos (PHPhotoLibrary — NSPhotoLibraryAddUsageDescription) ----------
+@_cdecl("moc_host_video_to_album")
+func moc_host_video_to_album(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard let path else { setErr("thiếu đường dẫn"); return 1 }
+    let url = URL(fileURLWithPath: String(cString: path))
+    guard FileManager.default.fileExists(atPath: url.path) else { setErr("tệp video không tồn tại"); return 1 }
+    let sem = DispatchSemaphore(value: 0)
+    var granted = false
+    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+        granted = (status == .authorized || status == .limited); sem.signal()
+    }
+    sem.wait()
+    guard granted else { setErr("không có quyền Photos"); return 1 }
+    let done = DispatchSemaphore(value: 0)
+    var ok = false; var emsg = ""
+    PHPhotoLibrary.shared().performChanges({
+        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+    }, completionHandler: { success, error in
+        ok = success; if let error { emsg = error.localizedDescription }; done.signal()
+    })
+    done.wait()
+    if ok { return 0 }
+    setErr(emsg.isEmpty ? "lưu video thất bại" : emsg)
+    return 1
+}
+
+// ---------- camera code scanner (AVCapture — NSCameraUsageDescription) ----------
+private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    let session = AVCaptureSession()
+    var onResult: ((String?) -> Void)?
+    private var fired = false
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        guard let dev = AVCaptureDevice.default(for: .video),
+              let input = try? AVCaptureDeviceInput(device: dev), session.canAddInput(input) else {
+            finish(nil); return
+        }
+        session.addInput(input)
+        let out = AVCaptureMetadataOutput()
+        guard session.canAddOutput(out) else { finish(nil); return }
+        session.addOutput(out)
+        out.setMetadataObjectsDelegate(self, queue: .main)
+        out.metadataObjectTypes = [.qr, .ean13, .ean8, .code128, .code39, .code93, .pdf417, .aztec, .dataMatrix]
+        let preview = AVCaptureVideoPreviewLayer(session: session)
+        preview.frame = view.layer.bounds
+        preview.videoGravity = .resizeAspectFill
+        view.layer.addSublayer(preview)
+        let cancel = UIButton(type: .system)
+        cancel.setTitle("Hủy", for: .normal)
+        cancel.setTitleColor(.white, for: .normal)
+        cancel.frame = CGRect(x: 20, y: 50, width: 80, height: 40)
+        cancel.addTarget(self, action: #selector(cancelTap), for: .touchUpInside)
+        view.addSubview(cancel)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.session.startRunning() }
+    }
+    @objc private func cancelTap() { finish(nil) }
+    func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
+        guard let obj = objects.first as? AVMetadataMachineReadableCodeObject, let s = obj.stringValue else { return }
+        finish(s)
+    }
+    private func finish(_ s: String?) {
+        if fired { return }
+        fired = true
+        if session.isRunning { session.stopRunning() }
+        let cb = onResult
+        dismiss(animated: true) { cb?(s) }
+    }
+}
+private var hfScanner: HFScannerVC?
+
+@_cdecl("moc_host_code_scanner")
+func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _ outcap: Int,
+                           _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    if open == 0 {   // đóng scanner nếu đang mở
+        DispatchQueue.main.async { hfScanner?.dismiss(animated: true); hfScanner = nil }
+        return 0
+    }
+    // yêu cầu quyền camera
+    let camStatus = AVCaptureDevice.authorizationStatus(for: .video)
+    if camStatus == .denied || camStatus == .restricted { setErr("không có quyền Camera"); return 1 }
+    if camStatus == .notDetermined {
+        let s = DispatchSemaphore(value: 0); var ok = false
+        AVCaptureDevice.requestAccess(for: .video) { g in ok = g; s.signal() }
+        s.wait()
+        if !ok { setErr("người dùng từ chối Camera"); return 1 }
+    }
+    let sem = DispatchSemaphore(value: 0)
+    var result: String?
+    DispatchQueue.main.async {
+        guard let top = hfTopVC() else { sem.signal(); return }
+        let vc = HFScannerVC()
+        vc.modalPresentationStyle = .fullScreen
+        vc.onResult = { s in result = s; sem.signal() }
+        hfScanner = vc
+        top.present(vc, animated: true)
+    }
+    sem.wait()
+    hfScanner = nil
+    guard let r = result else { setErr("đã hủy hoặc không quét được"); return 1 }
+    if let out, outcap > 0 { strlcpy(out, r, outcap) }
+    return 0
+}
+
+// ---------- webview (WKWebView overlay) ----------
+private var hfWebviews: [Int32: WKWebView] = [:]
+private var hfWebviewNextId: Int32 = 1
+
+@_cdecl("moc_host_webview")
+func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ isHtml: Int32,
+                      _ a: Double, _ b: Double, _ c: Double, _ d: Double,
+                      _ out: UnsafeMutablePointer<CChar>?, _ outcap: Int,
+                      _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    switch op {
+    case 1: // show -> trả id
+        guard let s else { setErr("thiếu url/html"); return -1 }
+        let str = String(cString: s)
+        let html = isHtml != 0
+        let sem = DispatchSemaphore(value: 0)
+        var newId: Int32 = -1
+        DispatchQueue.main.async {
+            guard let win = hfKeyWindow() else { sem.signal(); return }
+            let frame = (a == 0 && b == 0 && c == 0 && d == 0)
+                ? win.bounds : CGRect(x: a, y: b, width: c, height: d)
+            let wv = WKWebView(frame: frame)
+            if html { wv.loadHTMLString(str, baseURL: nil) }
+            else if let u = URL(string: str) { wv.load(URLRequest(url: u)) }
+            win.addSubview(wv)
+            let newid = hfWebviewNextId; hfWebviewNextId += 1
+            hfWebviews[newid] = wv
+            newId = newid
+            sem.signal()
+        }
+        sem.wait()
+        if newId < 0 { setErr("không tạo được webview"); return -1 }
+        return newId
+    case 2: // eval(js) -> out
+        guard let s else { setErr("thiếu js"); return 1 }
+        let js = String(cString: s)
+        let sem = DispatchSemaphore(value: 0)
+        var resStr = ""; var failed = false
+        DispatchQueue.main.async {
+            guard let wv = hfWebviews[id] else { failed = true; sem.signal(); return }
+            wv.evaluateJavaScript(js) { value, error in
+                if let error { resStr = "error: \(error.localizedDescription)" }
+                else if let value { resStr = String(describing: value) }
+                sem.signal()
+            }
+        }
+        sem.wait()
+        if failed { setErr("webview id không tồn tại"); return 1 }
+        if let out, outcap > 0 { strlcpy(out, resStr, outcap) }
+        return 0
+    case 3: // frame
+        DispatchQueue.main.async { hfWebviews[id]?.frame = CGRect(x: a, y: b, width: c, height: d) }
+        return 0
+    case 4: // hide
+        DispatchQueue.main.async { hfWebviews[id]?.isHidden = true }
+        return 0
+    case 5: // show again
+        DispatchQueue.main.async { hfWebviews[id]?.isHidden = false }
+        return 0
+    case 6: // destroy
+        DispatchQueue.main.async { hfWebviews[id]?.removeFromSuperview(); hfWebviews[id] = nil }
+        return 0
+    default:
+        setErr("op không hợp lệ"); return 1
+    }
+}
+#endif
