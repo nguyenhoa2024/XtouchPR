@@ -84,3 +84,18 @@ làm mẫu số**. Đo theo mẫu số bản gốc ≥269: XtouchPR mới phủ 
 6. **image/color/dialog/http**: biến thể còn thiếu không cần quyền.
 
 > M "khả thi" sẽ giảm dần qua từng vòng. W/PP chờ chủ dự án + Apple. Không mục nào được tính READY tới khi test thiết bị.
+
+## Bổ sung ngày 2026-12-20 · I&U (đã viết, chưa thử iPhone)
+
+Số chỗ gọi theo kiểm toán tĩnh được cung cấp. Quy ước dưới đây của Moc, chưa xác nhận tương thích đầy đủ.
+
+- `screen.image()` (cả hai dạng có 12 chỗ gọi) trả userdata image độc lập của toàn khung RGBA hiện có. Nếu chưa có khung, engine yêu cầu host chụp. Gọi `screen.snapshot()` để làm mới. `screen.image(x1,y1,x2,y2)` nhận bốn tọa độ pixel nguyên từ 0, gồm cả hai đầu. Kích thước là `x2-x1+1` × `y2-y1+1`. Sai tham số, đảo góc, ngoài biên, không chụp được hoặc không cấp phát được đều gây lỗi Lua. Ảnh vượt 64 MiB trả `nil, err` theo giới hạn image. Phương thức pixel của ảnh tính từ 1.
+- `sys.cfversion()` (13 chỗ gọi) không cần tham số, trả số thực [kCFCoreFoundationVersionNumber](https://developer.apple.com/documentation/corefoundation/kcfcorefoundationversionnumber) qua Swift Double → C double → Lua number. Không có mã lỗi riêng. Stub Linux trả 0, không dùng giá trị này để suy ra phiên bản iOS.
+
+```lua
+local full = assert(screen.image())
+print(full:width(), full:height())
+local box = assert(screen.image(0, 0, 1, 1))
+print(box:pixel(1, 1))
+print(sys.cfversion())
+```

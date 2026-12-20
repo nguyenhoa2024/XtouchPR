@@ -2,7 +2,17 @@ import Foundation
 #if os(iOS)
 import CryptoKit
 import CommonCrypto
+import CoreFoundation
 #endif
+
+@_cdecl("moc_host_cfversion")
+func moc_host_cfversion() -> Double {
+    #if os(iOS)
+    return kCFCoreFoundationVersionNumber
+    #else
+    return 0
+    #endif
+}
 
 // op 0 generates a key, 1 seals, 2 opens. Output storage belongs to Lua.
 @_cdecl("moc_host_gcm")

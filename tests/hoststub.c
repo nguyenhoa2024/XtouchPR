@@ -581,3 +581,4 @@ int moc_host_zip_close(void *h, int discard){
     if(a->create && !discard) rc = zarc_write(a);
     zarc_free(a); return rc;
 }
+double moc_host_cfversion(void){ return 0.0; }

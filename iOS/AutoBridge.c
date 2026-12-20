@@ -359,6 +359,11 @@ static int l_sys_msleep(lua_State *L){
 }
 static int l_sys_log(lua_State *L){ moc_host_log(luaL_checkstring(L,1)); return 0; }
 static int l_sys_toast(lua_State *L){ moc_host_toast(luaL_checkstring(L,1)); return 0; }
+extern double moc_host_cfversion(void);
+static int l_sys_cfversion(lua_State *L){
+    lua_pushnumber(L,moc_host_cfversion());
+    return 1;
+}
 static int l_sys_tick(lua_State *L){           /* mốc thời gian đơn điệu, mili-giây */
     struct timespec ts;
 #if defined(CLOCK_MONOTONIC)
@@ -1700,6 +1705,30 @@ static int img_check_dims(lua_State *L, lua_Integer w, lua_Integer h){
         lua_pushnil(L); lua_pushstring(L,"image: ảnh vượt giới hạn 64 MiB"); return 1;
     }
     return 0;
+}
+static int l_screen_image(lua_State *L){
+    int argc = lua_gettop(L);
+    if(argc != 0 && argc != 4)
+        return luaL_error(L,"screen.image: cần 0 hoặc 4 tọa độ");
+    if(!ensure_frame())
+        return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
+    lua_Integer x1=0, y1=0, x2=gFW-1, y2=gFH-1;
+    if(argc){
+        x1=luaL_checkinteger(L,1); y1=luaL_checkinteger(L,2);
+        x2=luaL_checkinteger(L,3); y2=luaL_checkinteger(L,4);
+        if(x1<0 || y1<0 || x2<x1 || y2<y1 || x2>=gFW || y2>=gFH)
+            return luaL_error(L,"screen.image: vùng đảo hoặc ngoài màn hình");
+    }
+    int w=(int)(x2-x1+1), h=(int)(y2-y1+1);
+    if(img_check_dims(L,w,h)) return 2;
+    unsigned char *dst=img_create(L,w,h);
+    if(!dst) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+    size_t row=(size_t)w*4;
+    for(int y=0; y<h; ++y){
+        size_t offset=((size_t)(y1+y)*gFW+(size_t)x1)*4;
+        memcpy(dst+(size_t)y*row,gFrame+offset,row);
+    }
+    return 1;
 }
 static int l_image_new(lua_State *L){
     lua_Integer w = luaL_checkinteger(L,1);
@@ -3395,12 +3424,12 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
 
     static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{NULL,NULL}};
     static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{NULL,NULL}};
-    static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"color",l_screen_color},
+    static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"image",l_screen_image},{"color",l_screen_color},
         {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
         {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},
         {"ocr_detail",host_detail},
         {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},{NULL,NULL}};
-    static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},
+    static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{"cfversion",l_sys_cfversion},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
         {"language",l_sys_language},{"version",l_sys_version_app},{"xtversion",l_sys_version_app},{"osversion",l_sys_osversion},
