@@ -146,7 +146,7 @@ MAIN `878277e` là tổ tiên trực tiếp của TEST `c9b98c3`, sau **8 commit
 | Kiểm tra | Kết quả |
 |---|---|
 | `.env` giá trị thật trong history/remote | ✅ không |
-| `ADMIN_PASSWORD` thật (`ES1UNi…`) trong toàn history | ✅ **0 lần** |
+| `ADMIN_PASSWORD` production (giá trị trong MAIN `.env`) trong toàn history | ✅ **0 lần** |
 | `APP_SECRET` thật (MAIN `.env`) trong history | ✅ không |
 | `DATABASE_URL` kèm mật khẩu | ✅ không |
 | Cloudflare `cert.pem` / tunnel credentials JSON | ✅ không |
