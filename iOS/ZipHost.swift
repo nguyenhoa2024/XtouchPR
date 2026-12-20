@@ -1,3 +1,8 @@
+// ⚠️ ĐÃ THAY THẾ (V7, 2026-12-20): backend ZIP chính thức là iOS/ZipBackend.c (minizip-ng 4.0.7,
+//    AES-256 + mật khẩu). File này BỊ LOẠI khỏi build trong project.yml (excludes: ZipHost.swift)
+//    để tránh trùng ký hiệu moc_host_zip_*. Giữ lại để tham khảo; KHÔNG biên dịch. Nó cũng thiếu
+//    moc_host_zip_open2 mà engine hiện gọi, nên không còn dùng được làm backend.
+//
 // ZipHost.swift — host THẬT cho zip.* của engine (hợp đồng C trong AutoBridge.c).
 // Nhánh canImport(ZIPFoundation): dùng ZIPFoundation (deflate) — chỉ biên dịch khi có package (macOS+Xcode).
 // Nhánh #else: stub trả lỗi để engine luôn link; KHÔNG giả PASS.

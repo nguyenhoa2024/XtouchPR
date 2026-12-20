@@ -14,7 +14,10 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: iOS
-        excludes: ["Assets.xcassets", "*.lproj/**"]
+        # ZipHost.swift (ZIPFoundation, KHÔNG mã hoá) bị thay bằng iOS/ZipBackend.c (minizip-ng, AES-256).
+        # Loại khỏi build để tránh trùng ký hiệu moc_host_zip_* (ZipBackend.c là backend DUY NHẤT).
+        # ZIPFoundation vẫn giữ cho iOS/DocumentArchive.swift (tính năng khác).
+        excludes: ["Assets.xcassets", "*.lproj/**", "ZipHost.swift"]
       # Keep the common parent so XcodeGen groups localized tables by name.
       - path: iOS
         includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**"]
@@ -25,6 +28,11 @@ targets:
         # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) biên dịch tĩnh. Loại file phi-nguồn
         # trong lpeg/ khỏi bundle (re.lua đã nhúng qua re_embed.c; tài liệu/giấy phép không ship).
         excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md"]
+      - path: third_party/minizip-ng
+        # minizip-ng 4.0.7 (zlib license) — backend ZIP AES-256 cho iOS/ZipBackend.c.
+        # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
+        # Biên dịch với ZLIB_COMPAT + HAVE_ZLIB/HAVE_WZAES/HAVE_PKCRYPT (xem settings). Không ship doc/LICENSE.
+        excludes: ["mz_crypt_openssl.c", "LICENSE", "*.md"]
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -68,8 +76,10 @@ targets:
       CURRENT_PROJECT_VERSION: "1"
       CLANG_CXX_LANGUAGE_STANDARD: c++14
       CLANG_CXX_LIBRARY: libc++
-      OTHER_LDFLAGS: "$(inherited) -lc++"
-      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua"'
+      OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
+      # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
+      GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
