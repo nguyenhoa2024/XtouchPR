@@ -39,7 +39,7 @@
 | sys.rnd | 1 | I&T |
 | sys.clear_dir | 2 | I&T |
 | sys.lchown / sys.lchmod | 7/1 | I&T (luaposix) |
-| sys.cfversion / sys.version / sys.xtversion / sys.zeversion | 13/2/4/2 | I&U (chuỗi phiên bản; zeversion=EV? tên biến thể) |
+| sys.cfversion / sys.version / sys.xtversion / sys.zeversion | 13/2/4/2 | I&U (cfversion trả số CoreFoundation, các phiên bản khác dạng chuỗi; zeversion=EV? tên biến thể) |
 | sys.language | 7 | I&U |
 | sys.kill / sys.killall | 8/3 | PP (kết thúc tiến trình khác — sandbox) |
 | sys.MGCopyAnswer | 4 | PP (API riêng tư định danh) |
@@ -67,7 +67,7 @@ cvt_color(6) · from_image(3) · to_image(2) · bitwise_and(2) · bitwise_or(2) 
 | screen.is_colors | 3 | I&T |
 | screen.scale_factor | 2 | I&U |
 | screen.ocr / screen.ocr_text | 1/1 | I&U (Vision OCR) |
-| screen.image / screen.snapshot | 12/3 | **W** (chụp toàn màn hình — cần quyền) |
+| screen.image / screen.snapshot | 12/3 | I&U cho screen.image từ khung host, **W** cho chụp toàn màn hình |
 | screen.color | 1 | **W** (đọc pixel toàn màn hình) |
 
 ### device (7)

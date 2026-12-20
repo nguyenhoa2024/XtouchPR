@@ -23,6 +23,7 @@ int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,uns
 int main(void){
     char out[1024];
     const char *script =
+        "do local ok,e=pcall(screen.image); assert(not ok and e:find('screen.image',1,true)) end\n"
         /* ---- thread (coroutine hợp tác) ---- */
         "local co = thread.create(function(a) local b = thread.yield(a+1) return b*2 end)\n"
         "local ok1,v1 = thread.resume(co, 10); assert(ok1 and v1==11, 'yield='..tostring(v1))\n"

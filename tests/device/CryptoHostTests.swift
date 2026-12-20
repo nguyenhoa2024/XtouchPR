@@ -1,8 +1,13 @@
+import CoreFoundation
 import XCTest
 import CryptoKit
 @testable import XtouchPR
 
 final class CryptoHostTests: XCTestCase {
+    func testCFVersion() {
+        XCTAssertEqual(moc_host_cfversion(), kCFCoreFoundationVersionNumber)
+        XCTAssertGreaterThan(moc_host_cfversion(), 0)
+    }
     func testCBC() {
         let iv = [UInt8](repeating: 0, count: 16)
         for k in [16,24,32] {

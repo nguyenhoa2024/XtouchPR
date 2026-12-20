@@ -49,3 +49,28 @@
 > Kết luận: ~10 hàm "private theo bản gốc" THỰC RA có **API công khai thay thế** → sẽ chuyển sang hàng đợi A
 > (triển khai I&U). Phần còn lại không có đường công khai; XtouchPR **không vượt bảo mật** để làm. Quyền/entitlement
 > riêng tư thuộc chủ dự án + Apple (chưa kết luận được/không được cấp).
+
+## Bổ sung từ kiểm toán call-site ngày 2026-12-20
+
+18 tên dưới đây chỉ được phân loại. Phạm vi xét là ứng dụng iOS thông thường trong sandbox. PP chỉ phần chức năng đặc quyền hoặc liên ứng dụng. Tên gọi chưa đủ để xác nhận chữ ký, giao thức hay quyền Apple sẽ cấp. Phương án giới hạn không bảo đảm tương thích.
+
+| API | Lý do không triển khai | Phương án hợp lệ trong phạm vi hẹp |
+|---|---|---|
+| `sys.kill` | Sandbox ngăn chấm dứt tiến trình khác | Dừng script của Moc |
+| `sys.killall` | Không có quyền dừng hàng loạt tiến trình theo tên | Hủy nhóm tác vụ của Moc |
+| `sys.task` | Chạy tiến trình tùy ý ngoài phạm vi sandbox và dự án | Coroutine trong Lua |
+| `sys.nohup` | Không thể bảo đảm tiến trình độc lập sống sau khi app bị dừng | Lên lịch tác vụ nền do iOS điều phối |
+| `sys.signal` | Không điều khiển tiến trình app khác bằng tín hiệu | Cờ hủy tác vụ nội bộ |
+| `sys.port` | Chưa xác định loại cổng, không mở quyền truy cập cổng hệ thống | Chưa có đối ứng xác nhận |
+| `sys.socket` | Dự án loại trừ socket cấp thấp. iOS có API mạng công khai | URLSession cho HTTP(S) |
+| `app.quit` | PP, ép thoát app khác | Người dùng tự đóng app |
+| `app.run` | PP, khởi chạy tùy ý theo bundle ID | Mở URL được app đích hỗ trợ |
+| `app.is_running` | Sandbox hạn chế xem trạng thái chạy của app khác | Theo dõi scene của Moc |
+| `app.uninstall` | Xóa app khác vượt quyền app thường | Người dùng gỡ trong Cài đặt |
+| `app.all_procs` | Liệt kê toàn bộ tiến trình vượt phạm vi quan sát của app | Chỉ liệt kê tác vụ Moc quản lý |
+| `app.input_text` | PP, chèn văn bản vào app khác | Nhập vào ô của Moc hoặc người dùng tự dán |
+| `device.udid` | Privacy, định danh phần cứng bị hạn chế | identifierForVendor theo nhà cung cấp |
+| `device.serial_number` | Privacy, không có API công khai cho app thường đọc số sê-ri máy | UUID cục bộ cho bản cài đặt |
+| `device.lock_screen` | PP, app thường không có quyền ra lệnh khóa máy | Khóa nội dung riêng của Moc |
+| `touch.on` | PP/host, quan sát chạm toàn hệ thống vượt sandbox | UIKit nhận chạm trong view của Moc |
+| `device.front_orien` (3 chỗ gọi) | PP nếu cần hướng giao diện app khác đang ở trước | [UIWindowScene.interfaceOrientation](https://developer.apple.com/documentation/uikit/uiwindowscene/interfaceorientation) chỉ cho scene của mình. Hướng vật lý không xác nhận hướng app đích |
