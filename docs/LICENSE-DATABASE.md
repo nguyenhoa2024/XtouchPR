@@ -1,0 +1,44 @@
+# LICENSE-DATABASE
+
+PostgreSQL 14+ schema. Nguồn: `license-server/src/db/schema.sql` (DDL idempotent, `IF NOT EXISTS`). Migrate: `npm run migrate`. Seed: `npm run seed`.
+
+## Nguyên tắc riêng tư
+- **Không** lưu license key hay device id dạng thô — chỉ **SHA-256 digest**.
+- **Không** lưu IP thô — chỉ `ip_hash` (SHA-256) trong log.
+- **Không** lưu dữ liệu Lua, ảnh OCR, nội dung cá nhân.
+- `app_version` / `os_version` chỉ để hỗ trợ kỹ thuật, không bắt buộc.
+
+## Bảng
+### `products`
+`id, slug (unique), name, bundle_id, created_at`. Seed: `xtouchpr` / XtouchPR / `com.xtouchpr.XXTExplorer`.
+
+### `product_versions`
+`id, product_id→products, version, min_os, notes, released_at`, unique `(product_id, version)`.
+
+### `users`
+`id, email (unique), name, password_hash (scrypt), role {admin|client}, status {active|disabled}, created_at, updated_at`.
+
+### `licenses`
+`id, key_hash (unique, SHA-256), key_hint (6 ký tự cuối, chỉ để hiển thị), product_id, user_id, max_devices (≥1), expires_at (NULL = vĩnh viễn), status {active|locked|revoked}, note, created_at, updated_at`. Index: user, product, status.
+
+### `devices`
+`id, license_id→licenses (cascade), device_hash (SHA-256), app_version, os_version, status {active|revoked}, activated_at, last_verified_at`, unique `(license_id, device_hash)`.
+
+### `license_events` (append-only)
+`id, license_id, device_hash, action {activate|verify|refresh|deactivate|status}, result {ok|invalid|expired|revoked|locked|device_limit|device_unknown|not_found|error}, ip_hash, created_at`. Index: license, created_at.
+
+### `audit_log` (append-only)
+`id, actor_id→users, action, target, detail, ip_hash, created_at`. Mọi thao tác quản trị + login.
+
+### `sessions`
+`id (random), user_id→users (cascade), csrf_token, created_at, expires_at, last_seen`.
+
+### `signing_keys`
+`id, kid (unique), public_pem, private_pem (AES-256-GCM mã hóa khi APP_SECRET đặt), active, created_at`. Hỗ trợ **xoay khóa**: tạo khóa mới active, khóa cũ `active=false` (vẫn giữ để client đang cache còn xác minh được).
+
+## Giao dịch
+- `activate` và `deactivate` chạy trong transaction (`db.tx`) để kiểm tra giới hạn thiết bị và gắn/gỡ nguyên tử, tránh race vượt `max_devices`.
+- Xoay khóa ký chạy trong transaction (hạ khóa cũ + thêm khóa mới).
+
+## Sao lưu
+`pg_dump` logic, nén gzip, giữ 30 bản (xem [BACKUP-RESTORE](BACKUP-RESTORE.md)).
