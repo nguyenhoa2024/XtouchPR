@@ -4,14 +4,25 @@
 
 ## 1. Trạng thái trung thực
 - **Engine C (`iOS/AutoBridge.c`)**: namespace `cv.*` đã triển khai + **đã test logic trên Linux** (`tests/cvapi.c`, 13 nhóm assert) bằng bản THAM CHIẾU C ở `tests/hoststub.c`. Strict compile `-Wall -Wextra -Werror` PASS.
-- **Host OpenCV (`iOS/CvBridge.mm`)**: viết xong, guard `__has_include(<opencv2/opencv.hpp>)`. Nhánh **stub đã syntax-check C++** trên Linux; nhánh **OpenCV CHƯA biên dịch** (env Linux không có macOS/Xcode/`libopencv-dev`, không sudo).
-- **Oracle tham chiếu**: đã cài `opencv-python-headless` trong venv để đối chiếu ngữ nghĩa (BGR/Otsu/NCC/MORPH). KHÔNG dùng để biên dịch bridge.
-- **Device-tested = 0.** Chưa chạy OpenCV thật trên iPhone.
+- **Host OpenCV (`iOS/CvBridge.mm`)**: viết xong, guard `__has_include(<opencv2/opencv.hpp>)`.
+  **CẬP NHẬT 2026-12-20 — nhánh OpenCV ĐÃ biên dịch + TEST THẬT trên Linux**: lấy
+  OpenCV 4.5.4 (Ubuntu jammy) qua `apt-get download` + `dpkg -x` (KHÔNG sudo), biên dịch
+  `CvBridge.mm` như C++ (`g++ -x c++`), link `cvapi.c` + engine + `hoststub -DMOC_NO_HOSTSTUB_CV`
+  → chạy **cvt_color/threshold/in_range/bitwise/morphology/canny/match_template/min_max_loc/
+  absdiff/find_contours** = PASS (CVAPI OK). Binding nhánh thật khớp ref-C. Test tái lặp:
+  `tests/cv-real-opencv.sh` (block `3d-real` trong run-automation.sh; SKIP sạch nếu máy không có OpenCV).
+- **Device-tested = 0.** Logic đã chứng minh trên Linux với OpenCV THẬT; còn tạo
+  `opencv2.xcframework` (macOS/Xcode) + chạy trên iPhone.
 
 ## 2. Phiên bản & giấy phép
 - **OpenCV không phát hành sẵn `opencv2.xcframework`** — phải tự build bằng `platforms/apple/build_xcframework.py` (deployment target đặt lúc build; dùng **≥ 15.0** khớp XtouchPR). Nguồn: tài liệu OpenCV/Debian `platforms/apple/`.
 - Pin 4.10.0 theo [manifest và phân loại hàm](deep-audit/OPENCV-DEP.md).
-- **Giấy phép**: OpenCV **4.5.0 trở lên công bố Apache 2.0**; bản cũ hơn **BSD 3-Clause**. ⚠️ **CẦN XÁC MINH** trực tiếp file `LICENSE` của bản được build và kèm `NOTICE` khi phân phối. (Tìm kiếm web chưa xác nhận trực tiếp — không khẳng định.)
+- **Giấy phép** (ĐÃ XÁC MINH 2026-12-20 từ Debian copyright của `libopencv-core-dev` 4.5.4):
+  `License: Apache-2.0 AND BSD-3-Clause` (+ một số Expat) — nguyên văn: *"upstream relicensed
+  the whole project to Apache-2.0, but a large portion of the source tree remains to be licensed
+  under BSD-3-Clause"*. Cả hai đều **permissive**, phân phối được khi kèm NOTICE/attribution.
+  ⚠️ Khi build 4.10.0 để phân phối: xác minh lại `LICENSE`/`NOTICE` của CHÍNH bản 4.10.0
+  (posture dự kiến giống: Apache-2.0 + BSD-3-Clause).
 
 ## 3. Kiến trúc (giữ engine C testable)
 ```
