@@ -89,3 +89,15 @@ Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm 
 - ⛔ LS-POSTGRES-REAL: test local dùng pg-mem; cần xác minh trên PostgreSQL 14+ khi triển khai.
 - ⛔ LS-GOLIVE: DNS/TLS/public = chủ dự án duyệt.
 - ⬜ RE-AUDIT toàn app (26 hệ con §1/§5) + 17 API giới hạn: rà lại phương án thay thế hợp lệ (vòng tiếp theo).
+
+## Đợt 15 — FINAL INTEGRATION (2026-12-20)
+- ✅ LS-POSTGRES-REAL: PostgreSQL 19 thật (embedded, không sudo) — 10/10 test, số đo thực (N=25→1, 200 verify/627ms, index scan, backup/restore 3006). pg-mem KHÔNG là bằng chứng production.
+- ✅ LS-CONCURRENCY-FIX: tx + SELECT FOR UPDATE; asyncRouter + error middleware; LEFT JOIN portable.
+- ✅ LS-DEEP-TEST: rate-limit 71/80→429, session 401, RSS ổn định, healthz ~1400 rps @500.
+- ✅ LS-DEPS §7: Node 24 LTS (Node20 EOL), zod≥4.6.7, npm audit 0, SBOM 59.
+- ✅ LS-UI-SHOTS §2: 22 ảnh thực tế gửi chủ dự án.
+- ✅ LS-CLIENT-AUDIT §4: expires/expiresAt signed cross-check + UI fixes.
+- ✅ NATIVE-REAUDIT §6: AutoBridge/ZipBackend/HID/Bridge SẠCH (Claude); 6 fix host-layer Swift (Codex) + clipboard 256MiB cap (Claude).
+- ✅ PRE-APPLE-CHECKLIST §8: PRE-APPLE-FINAL-CHECKLIST.md (go/no-go matrix, blocker rõ).
+- ⛔ LS-GOLIVE / device 0/24 / macOS-Xcode / Apple entitlement: chờ môi trường + chủ dự án.
+- ⬜ (tùy chọn) ZipHost discard rollback; đo tải kéo dài nhiều giờ trên server production.
