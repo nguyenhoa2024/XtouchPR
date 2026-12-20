@@ -47,3 +47,9 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 - **Vòng 2**: Codex audit sâu 42 file Swift + CvBridge.mm → **13 bug thật** đã vá (xem PROGRESS.md), Claude review chéo từng diff trước merge (ZipHost/WebControl/CvBridge/XXTouchClient/WebControlPanel/PixelSelection). swiftparse PASS, regression PASS (gồm stress 3f + zipapi 3e), merge `--no-ff` sạch, 0 commit chạm Entitlements.plist. Claude bổ sung tests/stress.c (biên cv/zip/image/json/base64, sạch ASan/UBSan).
 
 - codex/groupB (2026-12-20) — Chờ Claude review json/base64/string/table, nhất là từ chối UTF-8 lỗi, khóa JSON không hợp lệ và strict Base64 tùy chọn. Không thay plist.
+
+## Đợt 17 — host features (2026-12-20)
+- **`3796fce`** (qr/contacts/camera/photos/webview):
+  - **Codex**: review single-shot **TIMEOUT/không ra output** (exit 143) — đúng giới hạn đã ghi (codex exec dừng sớm). KHÔNG dùng được vòng này.
+  - **Claude self-review** (thay thế): kiểm chữ ký C extern ↔ Swift `@_cdecl` **khớp 1-1** (webview 12 tham số; `size_t`↔`Int`; `unsigned char**`↔nested pointer; `int`↔`Int32`). Bộ nhớ: `qr_encode` nhánh lỗi **không rò** (userdata bị bỏ với rgba=NULL, accounted=0; nếu quá ngân sách thì `free(rgba)` trước khi báo lỗi). `l_webview_op` eval dùng `static char buf[65536]` — an toàn (engine đơn luồng; Swift luôn `strlcpy` kết thúc NUL khi rc=0; C cũng set `buf[0]=0`). Degrade (weak NULL) test ở apicover. **0 phát hiện** trong phạm vi tĩnh kiểm được.
+  - **CHƯA kiểm được**: build/parse Swift trên macOS; chạy thiết bị (device-tested=0). Ghi nhận là blocker nền tảng, KHÔNG phải PASS.
