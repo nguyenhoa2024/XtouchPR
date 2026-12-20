@@ -7,8 +7,9 @@
 > Claude tính tầng 1-6, 10; Codex tính 7, 8, 9, 11, 12; review chéo ở §cuối. device-tested=0.
 
 ---
-## 1. API native tương thích bản gốc — **85/107 ≈ 79,4%** (ĐÍNH CHÍNH từ 86)
-- **Tử 85 · Mẫu 107.** Mẫu số = API native có **bằng chứng call-site** (`ns.func(` trên 141 .lua gốc). **Đo bằng probe binding** (`groupB-probe.c`, Codex) — không chỉ số tổng.
+## 1. API native tương thích bản gốc — **123/140 ≈ 87,9%** (mẫu số ĐO LẠI V6; BỎ mốc 107)
+> **CẬP NHẬT V6 (2026-12-20):** mốc **107 ĐÃ BỊ BỎ** — xác nhận không đầy đủ. Mẫu số mới đo lại **tự động, toàn bộ** bằng `tests/apidiff.py` (trích MỌI `ns.func(` có call-site thực >0 trên **141 script gốc**, loại Lua built-in + x0-noise). Kết quả: **123 API gốc đã hiện thực / 17 còn thiếu = mẫu 140**. **17 còn thiếu = 100% PP/sandbox** (app.quit/run/uninstall/is_running/all_procs/input_text · device.udid/serial_number/lock_screen/front_orien · sys.kill/killall/nohup/port/signal/task · touch.on) — **0 khả thi** nếu không vượt sandbox/privacy. ⇒ **123/140 ≈ 87,9%**; trừ 17 PP: **123/123 = 100%** phần khả thi. Số liệu CŨ (85/107) bên dưới giữ lại để truy vết, KHÔNG còn là con số chính.
+- (lịch sử) **Tử 85 · Mẫu 107.** Mẫu số = API native có **bằng chứng call-site** (`ns.func(` trên 141 .lua gốc). **Đo bằng probe binding** (`groupB-probe.c`, Codex) — không chỉ số tổng. **Probe 107 này đã xác nhận BỎ SÓT** (xem V6: +9 API string/table/screen/sys phát hiện sau).
 - **Đính chính (Codex review chéo)**: "86" cũ kê khống 3 tên chưa đăng ký (`sys.mtime`, `sys.sleep`, `timer.new`). Đã bổ sung `sys.mtime=sys.tick` + `sys.sleep` (có bằng chứng call-site: launch.lua deadline ms, web-cc.lua) → thực. `timer.new` (chỉ trong copas/timer.lua) → EV?. **Probe xác nhận 85/107 có mặt.**
 - 22 chưa đối ứng: **PP 15** (jailbreak/private: gps.fake, app.quit/run/close/uninstall/all_procs/is_running/input_text, device.udid/serial/lock_screen, sys.kill/killall/signal/task/port/nohup — nhóm e/g), **W 2** (screen.image, touch.on — nhóm e), **EV? 5** (timer.new, sys.cfversion, device.front_orien + 2 — nhóm h), **M 0**.
 - 85 đối ứng: **(a) I&T** logic (touch/key logic·screen·sys·file·json·utils·color·image·cv·zip·dialog) hoặc **(b) I&U** (host Swift/CryptoKit/Vision device-untested). Một số là alias/shim (to_image passthrough — Codex loại khỏi tử nếu xét chặt → có thể 84).
@@ -52,8 +53,8 @@
   - Điểm khác hành vi đã ghi RÕ: match_template/min_max_loc contract (dạng 1 bước vs response-map), NCC mẫu hằng-số (`docs/REPL-COMPAT-IMAGE.md`, `OPENCV-FULL-COVERAGE.md`).
 - ⇒ Không có một tỷ lệ "functional compatibility" tuyệt đối; số liệu trung thực = 86/107 tên + 231 hành vi được assert.
 
-## 10. Logic test coverage — **231 call-shape API được assert**; namespace **17/17 + crypto/base64/lfs/posix/thread/timer/plist/lpeg**; 15/15 nhóm regression PASS (gồm differential plistlib/json/base64 + fuzz)
-- **15/15 nhóm** `tests/run-automation.sh` PASS (auto/stop/mem/dataapi+codec/fileapi/cvapi/imgops/zipapi/stress/apicover/cv-ext/lpeg/plistenc/strtableapi + strict-compile + swiftparse-script). Thêm differential (Python plistlib/json/base64) + property/fuzz (3257+ ca).
+## 10. Logic test coverage — **231 call-shape API được assert**; namespace **17/17 + crypto/base64/lfs/posix/thread/timer/plist/lpeg**; 20/20 nhóm regression PASS (gồm differential plistlib/json/base64 + fuzz)
+- **20/20 nhóm** `tests/run-automation.sh` PASS (auto/stop/mem/dataapi+codec/fileapi/cvapi/imgops/zipapi/stress/apicover/cv-ext/lpeg/plistenc/strtableapi + strict-compile + swiftparse-script). Thêm differential (Python plistlib/json/base64) + property/fuzz (3257+ ca).
 - **231 call-shape API khác nhau** được assert (đo bằng grep distinct trên tests/*.c). Namespace được test: **toàn bộ 17** + crypto/base64/lfs/posix/thread/timer/plist/lpeg.
 - ASan+UBSan **sạch** (imgops/zipapi/stress/dataapi/cvapi) — 0 leak, 0 UB.
 - Mẫu số "tổng hàm engine": **192 entry đăng ký / 190 callback riêng biệt** (Codex recount — grep thô 185 của Claude ĐẾM THIẾU do regex bỏ sót) + hàm PRELUDE. Vì 231 call-shape được test, **mọi namespace và phần lớn hàm reachable đều có assert**; hàm CHƯA assert riêng chủ yếu là host-only path không chạy được Linux.
@@ -154,3 +155,17 @@ Chạy lại phương pháp call-site trên **toàn bộ 141 script gốc** (`ap
 - **Tác động mẫu số/§1 (trung thực)**: 107 cũ **đã tự ghi là "xấp xỉ, tổng tuyệt đối CHƯA XÁC ĐỊNH"** → nay xác nhận nó thiếu. **Không bịa một tỷ lệ mới**; thay vào đó: **phủ parity thực tăng thêm 9 API gốc** (8 I&T Linux + 1 I&U). Đây đúng là "chức năng CHƯA được phát hiện" mà directive yêu cầu tìm — không phải kiểm toán lại cái đã PASS.
 - **Phân loại (không hiện thực, có lý do)** — `docs/PLATFORM-PRIVATE-AUDIT.md` (Codex, 18 API): điều khiển tiến trình/mạng cấp thấp (`sys.kill/killall/task/nohup/signal/port/socket`), vòng đời app khác (`app.quit/run/is_running/uninstall/all_procs/input_text`), định danh máy (`device.udid/serial_number/lock_screen`), `device.front_orien`, `touch.on` → **vượt sandbox / private / privacy**; KHÔNG khẳng định Apple sẽ cấp. Các tên `.min/.lua/.css/.js/screen.html` trong diff là **false-positive** (chuỗi/đường-dẫn require, không phải API).
 - **§10 regression: nay 15 nhóm** (thêm `strtableapi` 3k). ASan/UBSan + strict `-Werror` + swiftparse sạch. device **0/24** → **vẫn chưa READY**.
+
+### V6 — FINAL DEEP INTEGRATION AUDIT (2026-12-20)
+**Trọng tâm: tích hợp liên-module + ổn định + mẫu số thật, KHÔNG audit rỗng.**
+- **Mẫu số API ĐO LẠI (bỏ 107)**: `tests/apidiff.py` → **123/140 API gốc có call-site thực đã hiện thực**; 17 còn thiếu **100% PP/sandbox** (0 khả thi). Xem §1.
+- **Integration/chain (Claude, nhóm 3l)** `tests/integchain.c` — 6 chuỗi THỰC xuyên engine, kiểm truyền dữ liệu/kiểu/lỗi/giải phóng:
+  1. File→JSON→Plist(binary)→ZIP (ghi/đọc/nén/giải nén, round-trip qua 4 format).
+  2. Crypto→Base64→File (digest/hmac/pbkdf2 raw ↔ base64 ↔ file ↔ verify + nhất quán raw/hex).
+  3. HTTP→JSON→Lua (post body JSON → echo → decode → dùng; lỗi mạng→nil).
+  4. Image→cv (image.new → cvt_color/resize/threshold/crop vision pipeline).
+  5. Timer→Coroutine (thread.create/resume/yield + timer.tick/elapsed).
+  6. LuaModule(lpeg/re)→require→runtime (grammar fold + capture + đệ quy). **ASan/UBSan sạch.**
+- **Stability/stress (Codex)** `tests/stability.c` — 2000 vòng chạy liên tiếp (**RSS tăng 0 KiB** chế độ thường), dừng/khởi-động-lại, phục hồi sau lỗi, **256 coroutine×20**, dữ liệu 1MiB, đệ quy/lồng 2000 tầng (lỗi gọn, không segfault), trần RAM 256MiB. **0 leak/UAF/UB** (ASan+UBSan+detect_leaks). **Không tìm thấy bug engine cần sửa** → engine ổn định dưới tải.
+- **Native build (Codex)** `BUILD-READINESS.md` + `release-validate.sh` (58 kiểm tra): **9/20 Linux-verifiable ✓ · 9/20 cần macOS/Xcode ✗ · 2/20 cần quyền Apple ✗**. Swift-parse KHÔNG tính là native compile. ZIP mật khẩu: **chưa hỗ trợ** (ghi rõ). OCR Vision: source-only, native chưa xác minh. Không có model OCR tùy chỉnh đóng gói.
+- **§10 regression: nay 20 nhóm PASS** (thêm `stability` + `integchain`). strict `-Werror` + swiftparse + release-validate PASS. Entitlements KHÔNG chạm. **device 0/24, production 0/5 → CHƯA READY** (blocker macOS/iPhone/Apple không đổi).

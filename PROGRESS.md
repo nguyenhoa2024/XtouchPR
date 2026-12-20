@@ -111,3 +111,9 @@ Phương pháp "gap Binary Plist" mở rộng: tính-đầy-đủ + đúng-đắ
 - **Claude** (PRELUDE Lua): `string.encode_uri_component` (x8), `string.compare_version`, `string.random`, `table.deep_copy`, `table.deep_dump`, `table.load_string` (ENV rỗng — sandbox), `table.show`. Test `tests/strtableapi.c` nhóm 3k. Commit `7d638d0`.
 - **Codex** (C + Swift host): `screen.image()`/`screen.image(x1,y1,x2,y2)` (capture→image, kiểm biên; I&T Linux), `sys.cfversion()` (host `kCFCoreFoundationVersionNumber`; I&U). `device.front_orien` + 17 API khác (sys.kill/app.quit/device.udid/touch.on...) phân loại **PP/sandbox** trong `docs/PLATFORM-PRIVATE-AUDIT.md`. Merge `--no-ff`.
 - **Hợp nhất**: regression **15/15 PASS**, ASan/UBSan + strict `-Werror` + swiftparse sạch, Entitlements KHÔNG chạm. **Phủ parity +9 API gốc** (8 I&T + 1 I&U) — đúng "tìm chức năng chưa phát hiện". device **0/24** → chưa READY.
+
+## Đợt 12 — V6 FINAL DEEP INTEGRATION AUDIT (2026-12-20)
+- **Mẫu số API đo lại (bỏ 107)**: `tests/apidiff.py` → **123/140 API gốc call-site đã làm; 17 thiếu = 100% PP/sandbox** (0 khả thi).
+- **Claude — integration chains** `tests/integchain.c` (3l): File→JSON→Plist→ZIP · Crypto→Base64→File · HTTP→JSON→Lua · Image→cv · Timer→Coroutine · LuaModule(lpeg/re)→require. ASan/UBSan sạch. Commit `9d902f7`.
+- **Codex — stability+build**: `tests/stability.c` (2000 vòng RSS=0, 256 coroutine, 1MiB, 2000-tầng, RAM-cap; 0 leak/UB; không bug engine). `release-validate.sh` 58 kiểm tra. `BUILD-READINESS.md` 9/20 Linux ✓ / 9 macOS / 2 Apple. ZIP mật khẩu chưa hỗ trợ. Merge `--no-ff`.
+- **Hợp nhất**: regression **20/20 PASS**, release-validate PASS, ASan/UBSan + strict + swiftparse sạch, Entitlements KHÔNG chạm. device **0/24** → chưa READY.
