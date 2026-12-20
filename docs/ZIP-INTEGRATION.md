@@ -1,6 +1,6 @@
-# ZIP-INTEGRATION — zip.* (ZIPFoundation)
+# ZIP-INTEGRATION — zip.* (minizip-ng 4.0.7, AES-256)
 
-> Ngày 2026-12-19. Trạng thái: **SOURCE IMPLEMENTED — NATIVE BUILD PENDING**. Logic engine đã viết + test đầy đủ trên Linux (bản host tham chiếu STORE); host THẬT dùng ZIPFoundation (deflate) chỉ biên dịch trên macOS+Xcode. **device-tested = 0.**
+> Ngày 2026-12-20 (V7). Trạng thái: **SOURCE IMPLEMENTED + LINUX-TESTED — NATIVE BUILD PENDING**. Backend THẬT = minizip-ng 4.0.7 (`iOS/ZipBackend.c`), hỗ trợ **ZIP mật khẩu + AES-256 WinZip + deflate**. Kiểm thử đầy đủ trên Linux với CHÍNH backend minizip-ng (`tests/zipaes.c`, nhóm 3m) — không chỉ bản STORE tham chiếu. iOS dùng CommonCrypto (`mz_crypt_apple.c`); build cần macOS+Xcode. **device-tested = 0.** (ZIPFoundation/`ZipHost.swift` cũ đã nghỉ, loại khỏi build.)
 
 ## 1. Kiến trúc (an toàn nằm ở ENGINE, không ở host)
 Host **chỉ** là codec/container; **toàn bộ logic an toàn** (chống zip-slip, ngân sách chống zip-bomb, ghi file khi extract) nằm trong engine C `iOS/AutoBridge.c` → **kiểm thử được trên Linux** không cần ZIPFoundation.
@@ -8,15 +8,20 @@ Host **chỉ** là codec/container; **toàn bộ logic an toàn** (chống zip-s
 | Lớp | File | Vai trò |
 |---|---|---|
 | Engine (object-model Lua + an toàn) | `iOS/AutoBridge.c` (khối `zip.*`) | `zip.open`, metatable `moc.zip`, phương thức, chống zip-slip, ngân sách, ghi file |
-| Hợp đồng host (C extern) | `iOS/AutoBridge.c` (externs `moc_host_zip_*`) | 7 hàm: open/count/entry_name/entry_size/read/add/close |
-| Host THẬT (iOS) | `iOS/ZipHost.swift` | `#if canImport(ZIPFoundation)` → ZIPFoundation; `#else` stub trả lỗi |
-| Host tham chiếu (test Linux) | `tests/hoststub.c` | STORE-only thuần C (không nén, không phụ thuộc ngoài) |
-| Test | `tests/zipapi.c` | create/add/add_file/count/name/size/read/extract + **chặn zip-slip** + đóng an toàn |
+| Hợp đồng host (C extern) | `iOS/AutoBridge.c` (externs `moc_host_zip_*`) | 8 hàm: open/**open2**/count/entry_name/entry_size/read/add/close (open2 thêm mật khẩu+aes) |
+| **Host THẬT (iOS + Linux)** | `iOS/ZipBackend.c` → `third_party/minizip-ng/` | minizip-ng 4.0.7: AES-256 WinZip + mật khẩu + deflate + CRC + UTF-8. iOS=CommonCrypto, Linux test=OpenSSL. |
+| ~~Host cũ~~ | ~~`iOS/ZipHost.swift`~~ | **ĐÃ NGHỈ** (ZIPFoundation, không mã hoá) — loại khỏi build, giữ tham khảo |
+| Host tham chiếu (test cũ) | `tests/hoststub.c` | STORE-only thuần C cho nhóm zip không-mật-khẩu; `-DMOC_NO_HOSTSTUB_ZIP` tắt khi dùng backend THẬT |
+| Test | `tests/zipapi.c` (STORE object-model + zip-slip) · **`tests/zipaes.c`** (minizip-ng THẬT: mật khẩu/AES/sai-pw/Unicode/CRC/entry-lớn) |
 
 ## 2. API Lua (kiểu brimworks/lua-zip gốc: `zip.open(path, zip.CREATE | zip.EXCL)`)
 ```lua
-local a = zip.open(path [, flags])   -- flags: zip.CREATE|zip.EXCL|zip.TRUNCATE|zip.RDONLY (mặc định RDONLY)
+local a = zip.open(path [, flags [, password [, aes]]])
+                                     -- flags: zip.CREATE|zip.EXCL|zip.TRUNCATE|zip.RDONLY (mặc định RDONLY)
+                                     -- password: chuỗi (bỏ/nil = không mã hoá)
+                                     -- aes: bool, mặc định true khi có password → AES-256 WinZip; false = ZipCrypto cổ điển
                                      -- trả archive (userdata) hoặc nil,err
+                                     -- Đọc entry với sai/thiếu mật khẩu → a:read(i) báo lỗi (CRC/auth)
 a:count()            -- = a:num_entries(): số entry
 a:name(i)            -- tên entry thứ i (1-based)
 a:size(i)            -- kích thước giải nén (byte)

@@ -9,7 +9,16 @@ over 8 MiB before writing entry three. Earlier files remain. This exercises cumu
 budget logic without a compressed bomb.
 
 I&U on iOS. AutoBridge.c production limits are 64 MiB per entry, 256 MiB total and
-20,000 entries for extraction. ZipHost.swift uses ZIPFoundation, bounds chunks,
-compares actual length and checksum, and rejects embedded NUL before C name conversion.
-Native DEFLATE and malformed archives need XCTest. Password-protected archives M.
-The pinned integration exposes no ZIP password or encryption support.
+20,000 entries for extraction, enforced in the engine regardless of backend.
+
+V7 backend (minizip-ng 4.0.7, iOS/ZipBackend.c). Password + AES-256 WinZip + classic
+ZipCrypto + DEFLATE + CRC + UTF-8 now supported. tests/zipaes.c drives the REAL minizip-ng
+backend on Linux (OpenSSL crypto): create and extract password archives, Unicode entry
+name round trip, a ~2.3 MiB AES+deflate entry, wrong password -> CRC/auth error, missing
+password -> error, standard (unencrypted) archive read/write, engine zip-slip rejection,
+and extract to disk. PASS under ASan+UBSan and strict -Wall -Wextra -Werror. A reader
+entry-close leak in minizip (reader_close leaves an open entry's SHA) is worked around in
+ZipBackend.c. On iOS the same backend compiles against CommonCrypto (mz_crypt_apple.c);
+native DEFLATE on-device and malformed-archive fuzzing still need XCTest + device run
+(device-tested=0). ZipHost.swift (ZIPFoundation, no encryption) is retired, excluded from
+the build; ZIPFoundation remains only for DocumentArchive.swift.

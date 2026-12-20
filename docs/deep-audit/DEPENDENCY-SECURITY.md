@@ -35,8 +35,20 @@
 | Nguồn | https://github.com/weichsel/ZIPFoundation.git |
 | Pin | revision `e7048f0569f0ba37df26f8357f560b9d25e9a284` (tag 0.9.21) trong `project.yml` packages |
 | Giấy phép | MIT |
-| Dùng | ZIP archive/extract native (host `iOS/ZipHost.swift`); zip-slip đã chặn + test |
+| Dùng | **CHỈ** cho `iOS/DocumentArchive.swift` (nén/giải nén tài liệu trong UI). KHÔNG còn là backend `zip.*` của engine (đã chuyển sang minizip-ng). `iOS/ZipHost.swift` bị loại khỏi build. |
 | Lưu ý bảo mật | Chỉ thao tác file trong sandbox app; tên entry lọc NUL + traversal |
+
+### minizip-ng 4.0.7 — ✅ pin (backend ZIP chính của engine, V7)
+| Mục | Giá trị |
+|---|---|
+| Nguồn | https://github.com/zlib-ng/minizip-ng (tag 4.0.7) |
+| Pin | tarball SHA-256 `a87f1f734f97095fe1ef0018217c149d53d0f78438bcb77af38adc21dff2dfbc`; vendored `third_party/minizip-ng/` (15 .c + 13 .h + LICENSE + README.provenance.md) |
+| Giấy phép | **zlib** (permissive, OK App Store) |
+| Dùng | Backend `moc_host_zip_*` qua `iOS/ZipBackend.c`: ZIP **AES-256 WinZip** + mật khẩu + deflate + CRC + UTF-8 + zip64. Build không cần CMake. |
+| Nền mã hoá | iOS = CommonCrypto (`mz_crypt_apple.c`); Linux test = OpenSSL (`mz_crypt_openssl.c`, loại khỏi iOS). **Không tự viết thuật toán mã hoá.** |
+| Cờ build | `ZLIB_COMPAT HAVE_ZLIB HAVE_WZAES HAVE_PKCRYPT` (+`_GNU_SOURCE` trên Linux); link `-lz` (iOS thêm framework `Security`). |
+| Lưu ý bảo mật | An toàn zip-slip/zip-bomb/ghi-file ở ENGINE (`iOS/AutoBridge.c`): lọc `..`/`/`/`\`, trần 64 MiB/entry · 256 MiB/tổng · 20000 entry. Backend thêm trần 256 MiB/entry khi đọc. **Đã vá rò bộ nhớ:** `mz_zip_reader_close` không đóng entry đang mở → `ZipBackend.c` chủ động `mz_zip_reader_entry_close` (ASan/UBSan sạch). |
+| Kiểm thử | `tests/zipaes.c` (nhóm 3m): tạo/giải nén mật khẩu, AES, sai-pw→CRC lỗi, thiếu-pw→lỗi, archive tiêu chuẩn, Unicode, CRC, zip-slip, entry lớn. PASS + ASan/UBSan sạch + strict `-Werror`. |
 
 ### OpenCV (xcframework) — overlay native (M-host)
 | Mục | Giá trị |
