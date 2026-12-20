@@ -16,11 +16,10 @@
 | Xcode project/scheme/target | `Moc` / `MocWidget` (tên nội bộ, GIỮ) |
 | Repo | `nguyenhoa2024/XtouchPR` (PRIVATE), branch `build/moc-tipa` |
 
-## 2. HEAD các nguồn
-*(cập nhật sau khi đồng bộ cuối — xem mục cuối / git)*
-- **MAIN** `/home/hoanguyen/Documents/XtouchPR/`
-- **TEST** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/`
-- **GitHub** `origin/build/moc-tipa`
+## 2. HEAD các nguồn (2026-12-20, sau đồng bộ cuối)
+- **MAIN** `/home/hoanguyen/Documents/XtouchPR/` = **`dcdab2f`**
+- **TEST** `/home/hoanguyen/QuanLyPort/File deb/xxtouch/Moc/` = **`dcdab2f`** (MAIN = TEST)
+- **GitHub** `origin/build/moc-tipa`: lịch sử app-only riêng (không có license-server); **cây app-side KHỚP byte-for-byte với MAIN** (453/453, trừ 2 file workflow bị token chặn). Đã kiểm bằng clone độc lập + regression 21/21 PASS.
 
 ## 3. Tình trạng tổng
 | Hạng mục | Trạng thái |
