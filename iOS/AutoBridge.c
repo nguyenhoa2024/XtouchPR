@@ -2653,8 +2653,8 @@ static int l_utils_open_code_scanner(lua_State *L){
 static int l_utils_close_code_scanner(lua_State *L){
     if(!moc_host_code_scanner){ lua_pushboolean(L,0); return 1; }
     char err[256]; err[0]=0;
-    moc_host_code_scanner(0,NULL,0,err,sizeof err);   /* đóng; bỏ qua lỗi */
-    lua_pushboolean(L,1); return 1;
+    int rc = moc_host_code_scanner(0,NULL,0,err,sizeof err);   /* đóng */
+    lua_pushboolean(L, rc==0); return 1;   /* phản ánh kết quả host, không luôn true */
 }
 static int l_utils_video_to_album(lua_State *L){
     const char *path = luaL_checkstring(L,1);
@@ -2675,16 +2675,20 @@ static int l_webview_show(lua_State *L){
     lua_pushinteger(L,id); return 1;
 }
 static int l_webview_op(lua_State *L, int op){
-    int id = (int)luaL_checkinteger(L,1);
+    lua_Integer id64 = luaL_checkinteger(L,1);
+    if(id64 < 0 || id64 > INT_MAX){ lua_pushnil(L); lua_pushstring(L,"webview: id không hợp lệ"); return 2; }
+    int id = (int)id64;
     if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview: không khả dụng (chỉ iOS)"); return 2; }
     char err[256]; err[0]=0;
     double a=0,b=0,c=0,d=0; const char *s=NULL;
-    static char buf[65536];
-    if(op==2){ s = luaL_checkstring(L,2); buf[0]=0; }              /* eval(js) */
+    if(op==2){ s = luaL_checkstring(L,2); }                        /* eval(js) */
     else if(op==3){ a=luaL_checknumber(L,2); b=luaL_checknumber(L,3); c=luaL_checknumber(L,4); d=luaL_checknumber(L,5); } /* frame */
-    int rc = moc_host_webview(op,id,s,0,a,b,c,d, op==2?buf:NULL, op==2?sizeof buf:0, err,sizeof err);
-    if(rc != 0){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview: thất bại"); return 2; }
-    if(op==2){ lua_pushstring(L, buf); return 1; }                 /* eval -> kết quả JS */
+    /* buffer riêng cho mỗi lần eval (không dùng static chung) */
+    char *buf = NULL; size_t bufcap = 0;
+    if(op==2){ bufcap = 65536; buf = (char*)malloc(bufcap); if(!buf){ lua_pushnil(L); lua_pushstring(L,"webview.eval: hết bộ nhớ"); return 2; } buf[0]=0; }
+    int rc = moc_host_webview(op,id,s,0,a,b,c,d, buf, bufcap, err,sizeof err);
+    if(rc != 0){ free(buf); lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview: thất bại"); return 2; }
+    if(op==2){ lua_pushstring(L, buf); free(buf); return 1; }      /* eval -> kết quả JS */
     lua_pushboolean(L,1); return 1;
 }
 static int l_webview_eval(lua_State *L){ return l_webview_op(L,2); }

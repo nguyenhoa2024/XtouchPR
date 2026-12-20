@@ -33,6 +33,18 @@ private func hfTopVC() -> UIViewController? {
     return vc
 }
 
+// Các hàm host dưới đây CHẶN luồng gọi (semaphore chờ callback/main). Engine chạy off-main;
+// nếu lỡ gọi trên main thì main.async + sem.wait() sẽ DEADLOCK → từ chối sớm cho an toàn.
+private func hfOffMainOK() -> Bool { return !Thread.isMainThread }
+
+// strlcpy + báo cắt chuỗi: trả true nếu CẮT (không đủ chỗ).
+@discardableResult
+private func hfCopyOut(_ out: UnsafeMutablePointer<CChar>?, _ cap: Int, _ s: String) -> Bool {
+    guard let out, cap > 0 else { return false }
+    let n = strlcpy(out, s, cap)   // trả độ dài nguồn; >= cap nghĩa là bị cắt
+    return n >= cap
+}
+
 // ---------- qr_encode (CoreImage CIQRCodeGenerator — không cần quyền) ----------
 @_cdecl("moc_host_qr_encode")
 func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
@@ -79,6 +91,7 @@ private func hfRequestContacts() -> Bool {
 func moc_host_contacts_add(_ name: UnsafePointer<CChar>?, _ phone: UnsafePointer<CChar>?,
                            _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     guard let name else { setErr("thiếu tên"); return 1 }
     guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
     let c = CNMutableContact()
@@ -96,6 +109,7 @@ func moc_host_contacts_add(_ name: UnsafePointer<CChar>?, _ phone: UnsafePointer
 @_cdecl("moc_host_contacts_remove_all")
 func moc_host_contacts_remove_all(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
     let store = CNContactStore()
     let keys = [CNContactIdentifierKey as CNKeyDescriptor]
@@ -114,6 +128,7 @@ func moc_host_contacts_remove_all(_ err: UnsafeMutablePointer<CChar>?, _ errcap:
 @_cdecl("moc_host_video_to_album")
 func moc_host_video_to_album(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     guard let path else { setErr("thiếu đường dẫn"); return 1 }
     let url = URL(fileURLWithPath: String(cString: path))
     guard FileManager.default.fileExists(atPath: url.path) else { setErr("tệp video không tồn tại"); return 1 }
@@ -127,9 +142,13 @@ func moc_host_video_to_album(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutable
     let done = DispatchSemaphore(value: 0)
     var ok = false; var emsg = ""
     PHPhotoLibrary.shared().performChanges({
-        PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url)
+        if PHAssetChangeRequest.creationRequestForAssetFromVideo(atFileURL: url) == nil {
+            emsg = "không tạo được yêu cầu asset từ video (định dạng không hỗ trợ?)"
+        }
     }, completionHandler: { success, error in
-        ok = success; if let error { emsg = error.localizedDescription }; done.signal()
+        ok = success && emsg.isEmpty
+        if let error { emsg = error.localizedDescription }
+        done.signal()
     })
     done.wait()
     if ok { return 0 }
@@ -154,7 +173,9 @@ private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObject
         guard session.canAddOutput(out) else { finish(nil); return }
         session.addOutput(out)
         out.setMetadataObjectsDelegate(self, queue: .main)
-        out.metadataObjectTypes = [.qr, .ean13, .ean8, .code128, .code39, .code93, .pdf417, .aztec, .dataMatrix]
+        // Chỉ bật các loại mã THỰC SỰ được hỗ trợ (tránh NSException "unsupported type").
+        let want: [AVMetadataObject.ObjectType] = [.qr, .ean13, .ean8, .code128, .code39, .code93, .pdf417, .aztec, .dataMatrix]
+        out.metadataObjectTypes = want.filter { out.availableMetadataObjectTypes.contains($0) }
         let preview = AVCaptureVideoPreviewLayer(session: session)
         preview.frame = view.layer.bounds
         preview.videoGravity = .resizeAspectFill
@@ -175,7 +196,9 @@ private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObject
     private func finish(_ s: String?) {
         if fired { return }
         fired = true
-        if session.isRunning { session.stopRunning() }
+        // stop trên queue nền (start cũng nền) để không chặn/đua main.
+        let sess = session
+        DispatchQueue.global(qos: .userInitiated).async { if sess.isRunning { sess.stopRunning() } }
         let cb = onResult
         dismiss(animated: true) { cb?(s) }
     }
@@ -186,10 +209,11 @@ private var hfScanner: HFScannerVC?
 func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _ outcap: Int,
                            _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
-    if open == 0 {   // đóng scanner nếu đang mở
+    if open == 0 {   // đóng scanner nếu đang mở (fire-and-forget, không chặn)
         DispatchQueue.main.async { hfScanner?.dismiss(animated: true); hfScanner = nil }
         return 0
     }
+    guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     // yêu cầu quyền camera
     let camStatus = AVCaptureDevice.authorizationStatus(for: .video)
     if camStatus == .denied || camStatus == .restricted { setErr("không có quyền Camera"); return 1 }
@@ -212,7 +236,7 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
     sem.wait()
     hfScanner = nil
     guard let r = result else { setErr("đã hủy hoặc không quét được"); return 1 }
-    if let out, outcap > 0 { strlcpy(out, r, outcap) }
+    if hfCopyOut(out, outcap, r) { setErr("kết quả quét dài hơn bộ đệm"); return 1 }
     return 0
 }
 
@@ -228,9 +252,12 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     switch op {
     case 1: // show -> trả id
+        guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return -1 }
         guard let s else { setErr("thiếu url/html"); return -1 }
         let str = String(cString: s)
         let html = isHtml != 0
+        // URL phải hợp lệ khi KHÔNG phải HTML (tránh tạo view rỗng mà vẫn báo thành công).
+        if !html && URL(string: str) == nil { setErr("URL không hợp lệ"); return -1 }
         let sem = DispatchSemaphore(value: 0)
         var newId: Int32 = -1
         DispatchQueue.main.async {
@@ -250,21 +277,23 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         if newId < 0 { setErr("không tạo được webview"); return -1 }
         return newId
     case 2: // eval(js) -> out
+        guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
         guard let s else { setErr("thiếu js"); return 1 }
         let js = String(cString: s)
         let sem = DispatchSemaphore(value: 0)
-        var resStr = ""; var failed = false
+        var resStr = ""; var failed = false; var jsErr: String? = nil
         DispatchQueue.main.async {
             guard let wv = hfWebviews[id] else { failed = true; sem.signal(); return }
             wv.evaluateJavaScript(js) { value, error in
-                if let error { resStr = "error: \(error.localizedDescription)" }
+                if let error { jsErr = error.localizedDescription }
                 else if let value { resStr = String(describing: value) }
                 sem.signal()
             }
         }
         sem.wait()
         if failed { setErr("webview id không tồn tại"); return 1 }
-        if let out, outcap > 0 { strlcpy(out, resStr, outcap) }
+        if let jsErr { setErr("lỗi JavaScript: \(jsErr)"); return 1 }   // lỗi JS -> trả lỗi, không phải 0
+        if hfCopyOut(out, outcap, resStr) { setErr("kết quả eval dài hơn bộ đệm"); return 1 }
         return 0
     case 3: // frame
         DispatchQueue.main.async { hfWebviews[id]?.frame = CGRect(x: a, y: b, width: c, height: d) }
