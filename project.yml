@@ -100,6 +100,8 @@ targets:
       path: Generated/MocWidget-Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
+        # Phải trùng app (iOS: "CFBundleShortVersionString of an app extension must match its parent app").
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

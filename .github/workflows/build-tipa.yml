@@ -86,6 +86,10 @@ jobs:
               ldid -S "$EXE"
             fi
             ldid -e "$EXE" > /dev/null   # xác minh ký được (không lỗi)
+            # Version extension phải trùng app, nếu không iOS từ chối nạp extension.
+            AV=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+            XV=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APPEX/Info.plist")
+            if [ "$AV" != "$XV" ]; then echo "ERROR: $APPEX version $XV != app version $AV" >&2; exit 1; fi
             echo "Signed embedded extension: $EXE"
           done
           python3 - <<'PY'
