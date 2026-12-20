@@ -445,10 +445,10 @@ static int l_sys_utsname(lua_State *L){
     return 1;
 }
 /* sys.stat(path) → bảng theo luaposix (st_*). Dùng stat() (theo symlink). nil,err nếu lỗi. */
-static int l_sys_stat(lua_State *L){
+static int push_stat(lua_State *L, int follow){
     const char *path=luaL_checkstring(L,1);
     struct stat s;
-    if(stat(path,&s)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    if((follow ? stat(path,&s) : lstat(path,&s))!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     lua_newtable(L);
 #define SETI(k,v) do{ lua_pushinteger(L,(lua_Integer)(v)); lua_setfield(L,-2,k);}while(0)
     SETI("st_dev", s.st_dev);  SETI("st_ino", s.st_ino);   SETI("st_mode", s.st_mode);
@@ -465,6 +465,8 @@ static int l_sys_stat(lua_State *L){
     lua_pushstring(L,ty); lua_setfield(L,-2,"type");
     return 1;
 }
+static int l_sys_stat(lua_State *L){ return push_stat(L,1); }
+static int l_sys_lstat(lua_State *L){ return push_stat(L,0); }
 /* sys.statvfs(path) → bảng theo luaposix. nil,err nếu lỗi. */
 static int l_sys_statvfs(lua_State *L){
 #ifndef _WIN32
@@ -3251,8 +3253,8 @@ static const char *PRELUDE =
  "function lfs.currentdir() return sys.realpath('.') end\n"
  "function lfs.chdir(_) return nil,'lfs.chdir: không hỗ trợ (sandbox iOS)' end\n"
  "local function lfs_mode(ty) return ({regular='file',directory='directory',link='link',['character device']='char device',['block device']='block device',fifo='named pipe',socket='socket'})[ty] or 'other' end\n"
- "function lfs.attributes(p, req)\n"
- "  local s = sys.stat(p); if not s then return nil,'cannot obtain attributes' end\n"
+ "local function lfs_attributes(p, req, lookup)\n"
+ "  local s = lookup(p); if not s then return nil,'cannot obtain attributes' end\n"
  "  local a = {mode=lfs_mode(s.type), size=s.st_size, modification=s.st_mtime, access=s.st_atime, change=s.st_ctime,\n"
  "             permissions=s.st_mode, nlink=s.st_nlink, uid=s.st_uid, gid=s.st_gid, dev=s.st_dev, ino=s.st_ino,\n"
  "             rdev=s.st_rdev, blksize=s.st_blksize, blocks=s.st_blocks}\n"
@@ -3260,7 +3262,8 @@ static const char *PRELUDE =
  "  if type(req)=='table' then for k,v in pairs(a) do req[k]=v end return req end\n"
  "  return a\n"
  "end\n"
- "lfs.symlinkattributes = lfs.attributes\n"
+ "function lfs.attributes(p, req) return lfs_attributes(p, req, sys.stat) end\n"
+ "function lfs.symlinkattributes(p, req) return lfs_attributes(p, req, sys.lstat) end\n"
  "function lfs.dir(p)\n"
  "  local items = file.list(p) or {}\n"
  "  local seq = {'.', '..'}\n"
@@ -3290,7 +3293,7 @@ static const char *PRELUDE =
  "} end\n"
  "package.preload['posix.sys.stat'] = function() return {\n"
  "  stat = function(p) return sys.stat(p) end,\n"
- "  lstat = function(p) return sys.stat(p) end,\n"   /* xấp xỉ: engine chưa expose lstat riêng */
+ "  lstat = function(p) return sys.lstat(p) end,\n"
  "} end\n"
  "package.preload['posix.time'] = function() return {\n"
  "  time = function() return math.floor(sys.time()) end,\n"
@@ -3526,7 +3529,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
-        {"stat",l_sys_stat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
+        {"stat",l_sys_stat},{"lstat",l_sys_lstat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
 #endif
         {NULL,NULL}};
     static const luaL_Reg jsonfns[] ={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
