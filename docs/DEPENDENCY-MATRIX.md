@@ -2,6 +2,19 @@
 
 > 2026-12-19 · Hợp nhất phụ thuộc native + Lua + resource. Trạng thái: I&T=impl+test-logic-Linux, I&U=impl+chưa device, W=chờ entitlement, PP=platform/private, EV?=thiếu bằng chứng, M=thiếu-khả-thi. **device-tested=0.**
 
+## A0. Pin phiên bản & checksum (cập nhật 2026-12-20 — build reproducibility)
+| Dependency | Phiên bản cố định | Cơ chế pin | Nguồn official | Checksum |
+|---|---|---|---|---|
+| ZIPFoundation | commit `e7048f0569f0ba37df26f8357f560b9d25e9a284` | `project.yml` `packages.ZIPFoundation.revision` | github.com/weichsel/ZIPFoundation | pin bằng revision (không cần Package.resolved) |
+| OpenCV | `4.10.0` | `scripts/opencv.sha256` + script | codeload.github.com/opencv/opencv tag 4.10.0 | **SHA-256 `b2171af5…6eb9`** verify trước giải nén |
+| minizip-ng | `4.0.7` | vendored `third_party/minizip-ng/` | — (trong repo) | — |
+| Lua | `5.4.7` | vendored `Lua/` | — | — |
+| LPeg | `1.1.0` | vendored `Lua/lpeg/` | — | — |
+| Apple SDK (Vision/CryptoKit/Security/NaturalLanguage/WidgetKit/zlib/libc++) | theo Xcode runner `macos-15` | system | Apple | — |
+| XcodeGen / ldid | (chưa pin — `brew install`) | 🟡 reproducibility nit | Homebrew | — |
+
+> **Verify thực tế (2026-12-20):** ASan+UBSan sạch trên engine C (auto/stress/integchain/stability); ZIP AES minizip-ng test THẬT PASS; không dependency không khai báo; không path local trong build input. Xem `docs/GITHUB-BUILD-READINESS.md`.
+
 ## A. Phụ thuộc đã chủ động nhúng / viết (hợp lệ, cần cho phạm vi)
 | Dependency | Nguồn | Dùng cho | Khai báo build | Trạng thái | Giấy phép |
 |---|---|---|---|---|---|

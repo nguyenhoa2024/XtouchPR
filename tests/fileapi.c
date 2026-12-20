@@ -3,6 +3,8 @@
    Chạy từ gốc repo qua tests/run-automation.sh. */
 #define _DEFAULT_SOURCE 1
 #include <stdio.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include <string.h>
 #include <stdlib.h>
 #include "Bridge.h"
@@ -26,12 +28,21 @@ int main(int argc, char **argv){
     if(argc>1){ snprintf(base,sizeof base,"%s/fileapi_data",argv[1]); }
     else { char t[]="/tmp/moc-fileapi.XXXXXX"; if(!mkdtemp(t)){ perror("mkdtemp"); return 2; } snprintf(base,sizeof base,"%s",t); }
 
+    if(argc>1 && mkdir(base,0700)){ perror("mkdir"); return 2; }
+    char linkpath[1100];
+    snprintf(linkpath,sizeof linkpath,"%s/link",base);
+    if(symlink("a.txt",linkpath)){ perror("symlink"); return 2; }
     char script[20000];
     snprintf(script,sizeof script,
         "local d=[[%s]]\n"
         "assert(file.mkdir(d..'/sub/deep'))\n"           /* mkdir đệ quy */
         "assert(file.is_dir(d..'/sub/deep'))\n"
         "assert(file.write(d..'/a.txt','hello'))\n"
+        "local link=d..'/link'\n"
+        "assert(lfs.attributes(link,'mode')=='file')\n"
+        "assert(lfs.symlinkattributes(link,'mode')=='link','symlink mode')\n"
+        "assert(require('posix').lstat(link).type=='link')\n"
+        "assert(file.remove(link))\n"
         "assert(file.exists(d..'/a.txt'))\n"
         "assert(file.read(d..'/a.txt')=='hello')\n"
         "assert(file.append(d..'/a.txt',' world'))\n"
@@ -276,6 +287,7 @@ int main(int argc, char **argv){
 
     char out[1024];
     int rc = moc_auto_run(script, out, sizeof out);
+    unlink(linkpath);
     printf("rc=%d out=[%s]\nrecords:\n%s", rc, out, rec);
     int ok = (rc==0) && strstr(rec,"FILE OK");
     printf(ok ? "FILEAPI OK\n" : "FILEAPI FAIL\n");
