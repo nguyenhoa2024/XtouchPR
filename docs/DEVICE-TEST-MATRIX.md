@@ -1,5 +1,14 @@
 # DEVICE-TEST-MATRIX — trạng thái kiểm thử iPhone thật
 
+## Thiết bị tham chiếu (SSH read-only, chủ dự án cấp quyền)
+- Host: `192.168.5.21` (root key-auth OK; `mobile` bị từ chối).
+- Máy: **iPhone 6s (iPhone8,1)**, Apple A9, **2 lõi**, **RAM ~2GB** (2107621376 B).
+- iOS: **15.8.8** build **19H422**, Darwin 21.6.0, arm64. Lưu trữ 60Gi (~49Gi trống).
+- JB: rootless Dopamine (`/var/jb`), có TrollStore.app. **XtouchPR CHƯA cài.**
+- MKTouch tham chiếu: `XXTExplorer.app` tại `/var/containers/Bundle/Application/5AC33359-7E84-4589-8146-B3A42F327715/`.
+- Ràng buộc: KHÔNG sửa MKTouch, KHÔNG đổi/xóa dữ liệu máy, KHÔNG truy cập dữ liệu app khác, KHÔNG vượt sandbox.
+- → Thiết bị để **đối chiếu** (UI/path/lib). Chạy XtouchPR cần build TIPA (macOS/Xcode + "DUYỆT BUILD TIPA").
+
 > Workflow `build-tipa.yml` ĐÃ có bước `ldid -S`/`ldid -e` + kiểm khớp entitlements (nhúng đúng khi build).
 > Tập entitlements và việc xin Apple **do chủ dự án quản lý** (Claude không sửa `Entitlements.plist`).
 > Chưa có bản `.tipa` nào được CÀI + TEST trên iPhone thật ⇒ **mọi dòng vẫn = CHƯA TEST THIẾT BỊ (0)**.
@@ -29,6 +38,10 @@
 | Điều khiển XXTouch (LAN) | ✅ normalize | local network (công khai) | ❌ | kết nối máy chạy XXTouch thật |
 | Quản lý file / Script / UI / License | — | không/ sandbox | ❌ | thao tác tay trong app |
 | Ổn định 1h/6h/24h | — | — | ❌ | stability.lua (DURATION_MIN=60/360/1440), theo dõi RAM/heartbeat |
+| key.send_text (IME/HID) | ✅ binding (weak→lỗi rõ) | HID/IME (private) | ❌ | READY-PENDING-PERMISSION; gửi text → xem ô nhập |
+| touch.show_pose | ✅ binding | overlay (private) | ❌ | READY-PENDING-PERMISSION |
+| accelerometer.simulate/shake/rotate_home_on_* | ✅ binding (ns mới) | mô phỏng cảm biến (private) | ❌ | READY-PENDING-PERMISSION |
+| screen.init/keep/unkeep/is_keeped/rotate_xy/init_home_on_* | ✅ binding | phiên chụp (private) | ❌ | READY-PENDING-PERMISSION |
 
 ## Quy trình khi có .tipa ĐỦ entitlements
 1. (Tiền đề) Cập nhật workflow thêm bước `ldid -SEntitlements.plist` → build lại → tải artifact `Moc-tipa`.
