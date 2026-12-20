@@ -27,6 +27,17 @@ PARENT="$(dirname "$MAIN_DIR")"
 BASE="$(basename "$MAIN_DIR")"
 ASIDE="$MAIN_DIR.failed.$(date -u +%s)"
 
+# Validate the archive BEFORE touching MAIN, so a corrupt/wrong archive can
+# never leave MAIN missing. Checks: readable gzip+tar, single expected top dir,
+# no path-traversal entries.
+echo "[rollback-main] validating archive..."
+tar -tzf "$ARCHIVE" >/dev/null 2>&1 || { c_red "[rollback-main] archive is corrupt/unreadable: $ARCHIVE"; exit 1; }
+top="$(tar -tzf "$ARCHIVE" | sed 's#/.*##' | sort -u)"
+[ "$top" = "$BASE" ] || { c_red "[rollback-main] unexpected archive layout (top dir: '$top', expected '$BASE')"; exit 1; }
+if tar -tzf "$ARCHIVE" | grep -qE '(^|/)\.\.(/|$)|^/'; then
+  c_red "[rollback-main] archive contains absolute or traversal paths; refusing"; exit 1
+fi
+
 echo "[rollback-main] restoring from: $ARCHIVE"
 if [ -d "$MAIN_DIR" ]; then
   echo "[rollback-main] moving current MAIN aside -> $ASIDE"

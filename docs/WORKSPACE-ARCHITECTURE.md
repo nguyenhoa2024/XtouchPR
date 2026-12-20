@@ -12,14 +12,14 @@
 | Cập nhật | **Chỉ** qua `update-main.sh` khi có lệnh **"UPDATE MAIN"** | Tự do commit local |
 | Git | Repo riêng, đầy đủ lịch sử local | Repo gốc (git root) |
 
-Hai cây source là bản sao vật lý riêng. MAIN có symlink nội bộ trong node_modules. Bản sao ban đầu còn chứa `.git/worktrees/` trỏ tới worktree Codex của TEST. Không dùng MAIN để quản lý worktree đó. Bộ lọc mới ngăn sao chép thêm nhưng giữ nguyên metadata cũ ở MAIN.
+Hai cây source là bản sao vật lý riêng (hai `.git` độc lập). Không symlink nào từ MAIN trỏ về TEST; chỉ có symlink nội bộ tương đối trong `node_modules`. Sửa TEST **không** ảnh hưởng MAIN. (Dọn sau migration: đã gỡ `.git/worktrees/` cũ trỏ tới worktree Codex của TEST và `license-server/dist/` build output khỏi MAIN; nội dung tracked không đổi — tree hash giữ nguyên. `update-main.sh` loại trừ cả hai nên sẽ không tái sinh.)
 
 ## 2. Những gì ĐƯỢC sao chép sang MAIN
 iOS source · Native Core (C) · Lua Engine + `Lua/` + `extras/` · thư viện/deps (gồm `license-server/node_modules`) · **License Server đầy đủ (36 file tracked)** · UI Admin + Client · `.git` + toàn bộ lịch sử local + git config · build scripts (`package.sh`, `.github/workflows/`) · test scripts (`tests/`) · `Entitlements.plist` **nguyên trạng** · `project.yml` · Info.plist (sinh từ project.yml) · tài liệu Apple (`docs/apple-submission/`, `docs/apple-final/`) · báo cáo kiểm thử · tài liệu API · cấu hình triển khai server (`license-server/deploy/`) · file ẩn cần thiết (`.gitignore`, `.gitattributes`, `.github/`).
 
-## 3. Bộ lọc của update-main.sh
+## 3. Bộ lọc của update-main.sh (những gì KHÔNG đồng bộ)
 
-Các mục bị loại trừ vẫn được giữ nếu đã có trong MAIN. Bản sao ban đầu có `license-server/dist/`, nên mã build ở đó có thể cũ sau khi cập nhật.
+`rsync --delete` + các exclude dưới: mục bị loại trừ **không** được truyền sang và **không** bị xoá nếu đã có sẵn trong MAIN (rsync bảo vệ file khớp exclude khi không có `--delete-excluded`). `Entitlements.plist` được loại khỏi sync và bắt buộc giống hệt giữa TEST/MAIN trước khi sync (automation không bao giờ ghi nó).
 | Loại | Lý do |
 |---|---|
 | `.ai/` (209M) | Bản gốc có bản quyền + dữ liệu tạm; **không** phải source XtouchPR; theo chính sách không commit |

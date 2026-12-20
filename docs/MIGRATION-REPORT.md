@@ -56,6 +56,9 @@ Trạng thái MAIN trước copy: thư mục **rỗng** (tạo 2026-12-20, 0 d�
 ## 10. Lỗi đã FIX trong đợt này
 - Thương hiệu người dùng: tiêu đề màn hình License + chuỗi quyền riêng tư + `admin.html` gốc + chuẩn hoá tên sản phẩm License Server → **XtouchPR** (chi tiết: `docs/BRANDING-AUDIT.md`).
 - License Server UI (Codex): thông báo 404, tìm kiếm theo cột hiển thị, khoá phân trang khi tải, bảo vệ modal key một-lần, `renew` chỉ khi có hạn, chống tràn CSS.
+- **Review chéo Codex trên tooling** (đã áp + merge): mở rộng exclude secrets (`*.sqlite-*`, `.env`, `*.pem`, `*.key`, `/.git/worktrees/`); `backup-main.sh` `umask 077`; `update-main.sh` từ chối sync nếu MAIN không phải repo độc lập và fail-closed khi `Entitlements.plist` khác; `workspace-diff.sh` an toàn với path có dấu cách.
+- **Dọn MAIN sau review** (Claude): gỡ `.git/worktrees/` cũ (trỏ worktree Codex của TEST) + `license-server/dist/` (build output) khỏi MAIN — nội dung tracked **không đổi** (tree hash giữ `52468309…`), status vẫn clean.
+- **Gia cố tooling** (Claude): `rollback-main.sh` xác thực archive (gzip/tar đọc được, đúng top-dir, không path-traversal/absolute) **trước** khi dời MAIN; `verify-main.sh` thêm 4 check (không `.env`/`*.sqlite`/`.codex-watch`/`.git/worktrees` cũ) → **11/11 PASS**.
 
 ## 11. Hạng mục còn THIẾU / chờ chủ dự án
 1. **Triển khai production** (VPS + sudo + DNS/Cloudflare origin) — chưa thể làm từ máy dev. Máy này không phải origin.
