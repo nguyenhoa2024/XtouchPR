@@ -85,6 +85,8 @@ echo "PASS: zip open/add/add_file/count/name/size/read/extract + CHẶN zip-slip
 cc -std=c11 -O1 -I Lua -I iOS tests/stress.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/stress"
 "$dir/stress" | tail -1 | grep -q "STRESS OK"
 echo "PASS: stress biên cv/zip/image/json/base64 (không crash, lỗi gọn)"
+cc -std=c11 -O1 -I Lua -I iOS tests/stability.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/stability"
+"$dir/stability"
 
 # 3g) Coverage thread/timer/clipboard/pasteboard/dialog/plist/device (host stub cố định).
 cc -std=c11 -O1 -I Lua -I iOS tests/apicover.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/apicover"
