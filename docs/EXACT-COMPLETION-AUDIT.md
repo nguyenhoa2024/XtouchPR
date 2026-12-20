@@ -52,8 +52,8 @@
   - Điểm khác hành vi đã ghi RÕ: match_template/min_max_loc contract (dạng 1 bước vs response-map), NCC mẫu hằng-số (`docs/REPL-COMPAT-IMAGE.md`, `OPENCV-FULL-COVERAGE.md`).
 - ⇒ Không có một tỷ lệ "functional compatibility" tuyệt đối; số liệu trung thực = 86/107 tên + 231 hành vi được assert.
 
-## 10. Logic test coverage — **231 call-shape API được assert**; namespace **17/17 + crypto/base64/lfs/posix/thread/timer/plist/lpeg**; 14/14 nhóm regression PASS (gồm differential plistlib/json/base64 + fuzz)
-- **14/14 nhóm** `tests/run-automation.sh` PASS (auto/stop/mem/dataapi+codec/fileapi/cvapi/imgops/zipapi/stress/apicover/cv-ext/lpeg/plistenc + strict-compile + swiftparse-script). Thêm differential (Python plistlib/json/base64) + property/fuzz (3257+ ca).
+## 10. Logic test coverage — **231 call-shape API được assert**; namespace **17/17 + crypto/base64/lfs/posix/thread/timer/plist/lpeg**; 15/15 nhóm regression PASS (gồm differential plistlib/json/base64 + fuzz)
+- **15/15 nhóm** `tests/run-automation.sh` PASS (auto/stop/mem/dataapi+codec/fileapi/cvapi/imgops/zipapi/stress/apicover/cv-ext/lpeg/plistenc/strtableapi + strict-compile + swiftparse-script). Thêm differential (Python plistlib/json/base64) + property/fuzz (3257+ ca).
 - **231 call-shape API khác nhau** được assert (đo bằng grep distinct trên tests/*.c). Namespace được test: **toàn bộ 17** + crypto/base64/lfs/posix/thread/timer/plist/lpeg.
 - ASan+UBSan **sạch** (imgops/zipapi/stress/dataapi/cvapi) — 0 leak, 0 UB.
 - Mẫu số "tổng hàm engine": **192 entry đăng ký / 190 callback riêng biệt** (Codex recount — grep thô 185 của Claude ĐẾM THIẾU do regex bỏ sót) + hàm PRELUDE. Vì 231 call-shape được test, **mọi namespace và phần lớn hàm reachable đều có assert**; hàm CHƯA assert riêng chủ yếu là host-only path không chạy được Linux.
@@ -137,3 +137,20 @@ Trọng tâm: **tính đầy đủ + đúng đắn + differential/property/fuzz*
 - **json/base64/string/table — kiểm toán sâu + vá** (Codex): json dùng `%.17g` (round-trip double chính xác), validate UTF-8 encode+decode, từ chối lone-surrogate, số theo grammar JSON (int64 qua `strtoll` exact), `lua_checkstack` chống tràn, khoá non-string/number → **lỗi tường minh** (trước bỏ im lặng — thay đổi hành vi, hợp lý hơn); `json.decode(s,true)`/`base64.decode(s,true)` chế độ strict giữ tương thích mặc định; sửa `string.trim/rtrim/split` (chuỗi toàn-khoảng-trắng, UTF-8 không hợp lệ không mất byte); thêm tiện ích `table.keys/values/size/is_empty/contains/merge/clone` (**mở rộng Moc**, xử lý vòng). Differential vs Python `json`/`base64`: 310 JSON + 257 base64 + 1000 fuzz + 2000 đột biến, lệch **chủ đích** 92 lone-surrogate + 9 tràn double (Moc từ chối — đúng). ASan/UBSan + leak sạch.
 - **Tác động tỷ lệ (trung thực, mẫu số GIỮ NGUYÊN)**: **§1 API native vẫn 85/107** — vòng này KHÔNG thêm API gốc mới khớp tên+chữ ký; plist/json... đã nằm trong 85, công việc là **đầy đủ hoá + đúng đắn hoá + mở rộng tiện ích**, không phải parity gốc mới. Các hàm mới (`plist.encode_binary/data/date/uid`, `table.keys/...`) là **bổ sung hệ sinh thái**, không có mẫu số gốc để chia (giống cv/crypto mở rộng §2). **§8 source 126/126 khả thi** không đổi (củng cố, không thêm ID). **§10 test** tăng: xem dưới.
 - **§10 regression: nay 14 nhóm** (thêm `codec` trong 3b + `plistenc` 3j) — differential testing (Python plistlib/json/base64) + property/fuzz (3257+ ca) lần đầu đưa vào CI Linux. device **0/24**, production **0/5** → **vẫn chưa READY** (blocker macOS/iPhone/Apple không đổi).
+
+### Kiểm toán lại CALL-SITE toàn namespace — PHÁT HIỆN 9 API GỐC CHƯA HIỆN THỰC (2026-12-20, nửa sau đợt 11)
+Chạy lại phương pháp call-site trên **toàn bộ 141 script gốc** (`apidiff.py`: trích mọi `ns.func(` rồi diff với surface đã hiện thực) — KHÔNG giới hạn danh sách 107 cũ. **Phát hiện: danh sách probe 107 trước đây BỎ SÓT một số API gốc có bằng chứng call-site** (chủ yếu tiện ích string/table + screen.image). Đã hiện thực ngay:
+| API gốc | call-site | trạng thái | ghi chú |
+|---|---:|---|---|
+| `screen.image([x1,y1,x2,y2])` | 12 | **I&T Linux** | capture→image userdata, kiểm biên; Codex |
+| `string.encode_uri_component` | 8 | **I&T** | giống JS, %XX UTF-8; Claude |
+| `string.compare_version` | 1 | **I&T** | so theo nhóm SỐ; Claude |
+| `string.random` | 1 | **I&T** | chuỗi ngẫu nhiên từ charset; Claude |
+| `table.deep_copy` | 2 | **I&T** | sao chép sâu (vòng); Claude |
+| `table.deep_dump` | 3 | **I&T** | tuần-tự-hoá (Moc-semantics, round-trip); Claude |
+| `table.load_string` | 1 | **I&T** | nạp lại, ENV rỗng (sandbox); Claude |
+| `table.show` | 1 | **I&T** | dump có nhãn; Claude |
+| `sys.cfversion` | 13 | **I&U** | host `kCFCoreFoundationVersionNumber`; Codex |
+- **Tác động mẫu số/§1 (trung thực)**: 107 cũ **đã tự ghi là "xấp xỉ, tổng tuyệt đối CHƯA XÁC ĐỊNH"** → nay xác nhận nó thiếu. **Không bịa một tỷ lệ mới**; thay vào đó: **phủ parity thực tăng thêm 9 API gốc** (8 I&T Linux + 1 I&U). Đây đúng là "chức năng CHƯA được phát hiện" mà directive yêu cầu tìm — không phải kiểm toán lại cái đã PASS.
+- **Phân loại (không hiện thực, có lý do)** — `docs/PLATFORM-PRIVATE-AUDIT.md` (Codex, 18 API): điều khiển tiến trình/mạng cấp thấp (`sys.kill/killall/task/nohup/signal/port/socket`), vòng đời app khác (`app.quit/run/is_running/uninstall/all_procs/input_text`), định danh máy (`device.udid/serial_number/lock_screen`), `device.front_orien`, `touch.on` → **vượt sandbox / private / privacy**; KHÔNG khẳng định Apple sẽ cấp. Các tên `.min/.lua/.css/.js/screen.html` trong diff là **false-positive** (chuỗi/đường-dẫn require, không phải API).
+- **§10 regression: nay 15 nhóm** (thêm `strtableapi` 3k). ASan/UBSan + strict `-Werror` + swiftparse sạch. device **0/24** → **vẫn chưa READY**.
