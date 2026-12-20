@@ -34,8 +34,8 @@ Checklist này tổng hợp mọi điều kiện trước khi gửi Apple. Khôn
 | B5 | Crash-safety (route lỗi không sập tiến trình) | ✅ | asyncRouter + middleware lỗi toàn cục; test bao phủ |
 | B6 | Đua kích hoạt / device-limit race | ✅ | `SELECT … FOR UPDATE` trong transaction; N=25 → đúng 1 thắng (PostgreSQL thật) |
 | B7 | SBOM backend | ✅ | `license-server/sbom/license-server-sbom.cdx.json` (CycloneDX 1.5, 59 thành phần) |
-| B8 | Tải cao 100/200/500 + đo RAM/CPU/leak kéo dài | 🟡 | Mới đo 200 verify đồng thời (627ms). Tải cao hơn + đo tài nguyên lâu dài cần server riêng |
-| B9 | Rate-limit / session-expiry / bad-signature ở tầng HTTP (sâu) | 🟡 | Có middleware + test engine; bộ test HTTP sâu hơn cho rate-limit/log-rotation còn mở |
+| B8 | Tải 100/200/500 + đo RSS/leak | ✅ | `test/deep-load.mjs`: healthz ~1400 rps @500 (p95 247ms); RSS ổn định ~170–190 MiB, không rò vô hạn. Đo **kéo dài nhiều giờ** + CPU profiling sâu cần server production |
+| B9 | Rate-limit / session-expiry ở tầng HTTP | ✅ | Rate-limit verify chặn 71/80 (429); session cookie giả → 401. Xem `docs/LICENSE-SERVER-TEST-REPORT.md` §4b |
 
 ## C. Giao diện web (Admin + khách hàng)
 

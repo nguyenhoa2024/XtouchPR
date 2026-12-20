@@ -58,6 +58,22 @@ Chạy trên PostgreSQL 19.0 thật (embedded, userspace, không sudo). Số li�
 
 > Lưu ý trung thực: `embedded-postgres` dùng PostgreSQL **19.0** (bản thật, nhánh mới). Production khuyến nghị PostgreSQL 16/17 LTS; SQL trong dự án giữ chuẩn, không dùng tính năng riêng của 19. `pg_dump`/`psql` không có trong bundle embedded nên backup round-trip được kiểm bằng snapshot SQL logic; script `deploy/backup.sh` dùng `pg_dump` thật trên server production (chưa chạy ở đây vì chưa có PostgreSQL hệ thống — xem §8).
 
+## 4b. Tải HTTP / rate-limit / session (số liệu thực, `test/deep-load.mjs`)
+
+Boot server như **tiến trình riêng** rồi gọi qua HTTP thật; RSS đọc từ `/proc/<pid>/status` (của chính server). Lệnh: `node test/deep-load.mjs`. Số đo (2026-12-20):
+
+| Mục | Số liệu thực |
+|---|---|
+| Throughput `/healthz` @100 đồng thời | ~930 req/s · p50 61ms / p95 63ms / p99 63ms |
+| @200 đồng thời | ~1255 req/s · p50 84ms / p95 112ms |
+| @500 đồng thời | ~1400 req/s · p50 228ms / p95 247ms / p99 248ms |
+| **Rate-limit** `/verify` (60/60s) | gửi 80 → **71 bị chặn 429**, 9 qua → limiter hoạt động đúng thiết kế |
+| **Session** cookie giả/hết hạn | bị từ chối **401** (middleware kiểm `expires_at`) |
+| **RSS** boot / sau warm / cuối | ~142 → ~174 → ~192 MiB |
+| **Rò bộ nhớ**: 5×200 request lặp | RSS 177→185 MiB rồi ổn định — **không có xu hướng tăng vô hạn** (chỉ warmup heap/GC) |
+
+> Verify bị giới hạn 60/60s theo **thiết kế production** (chống brute-force). Throughput thô của tầng HTTP đo trên `/healthz` (route không giới hạn). Throughput engine-level không qua limiter: xem §4 mục 7 (200 verify / 627ms trên PostgreSQL thật). `device_unknown → valid:false` đã được bao phủ bởi test engine (§2 mục 2).
+
 ## 5. Tích hợp client iOS
 - `tests/native/XtouchPRTests.swift`: chữ ký đúng → chấp nhận; chữ ký giả → từ chối; không chữ ký → gate `valid+expires`; perpetual; ánh xạ reason; **kiểm tra chéo `expires` số với `expiresAt` đã ký** (chỉ `expiresAt` được ký — `expires` số bị sửa không thể kéo dài hiệu lực). (Thuần, không mạng/Keychain.)
 - `bash tests/swiftparse.sh`: ALL SWIFT PARSE OK (gồm `LicenseVerifier.swift`).
@@ -85,6 +101,6 @@ Chụp bằng headless Chromium từ server chạy thật + dữ liệu mẫu (3
 
 ## 9. Chưa kiểm thử / blocker (trung thực)
 - **PostgreSQL hệ thống (apt/systemd)**: máy này không có PostgreSQL server cài đặt và `sudo -n` cần mật khẩu → không dựng được dịch vụ hệ thống. Đã thay bằng PostgreSQL **thật** chạy userspace (embedded-postgres) cho mọi test §4. `deploy/backup.sh` (pg_dump) + `nginx`/`systemd` chỉ chạy được khi triển khai server thật (chờ chủ dự án duyệt).
-- **Tải 100/200/500 có đo RAM/CPU/memory-leak kéo dài**: mới đo 200 verify đồng thời (627 ms). Đo tải cao hơn + lâu hơn cần môi trường server riêng.
+- **Tải 100/200/500 + rate-limit + session + RSS/leak**: đã đo (xem §4b) — healthz ~1400 rps @500, rate-limit chặn 71/80, session từ chối cookie giả, RSS ổn định ~170–190 MiB. Đo tải **kéo dài nhiều giờ** + CPU profiling sâu vẫn cần môi trường server production riêng.
 - **Thiết bị iOS thật**: 0/24 — chưa chạy; cần build Xcode trên macOS (blocker môi trường). Không trình bày như đã PASS.
 - **Triển khai công khai + DNS/TLS**: chưa (chờ chủ dự án duyệt). Script deploy/nginx/systemd/backup/restore/rollback đã viết nhưng chưa chạy trên server thật.
