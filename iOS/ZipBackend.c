@@ -11,6 +11,7 @@
 #define _GNU_SOURCE
 #endif
 #include <stdlib.h>
+#include <limits.h>
 #include <string.h>
 #include <stdio.h>
 #include <stdint.h>
@@ -53,11 +54,15 @@ static int reader_enum(MzH *z){
         mz_zip_file *info=NULL;
         if(mz_zip_reader_entry_get_info(z->r,&info)!=MZ_OK || !info) return 1;
         if(z->n>=cap){
+            if(cap>INT_MAX/2 || (size_t)cap>SIZE_MAX/2/sizeof(char*) ||
+               (size_t)cap>SIZE_MAX/2/sizeof(long)) return 1;
             cap*=2;
             char **nn=(char**)realloc(z->names,(size_t)cap*sizeof(char*));
-            long  *ns=(long*)realloc(z->sizes,(size_t)cap*sizeof(long));
-            if(!nn||!ns){ free(nn?nn:z->names); free(ns?ns:z->sizes); z->names=nn?nn:NULL; z->sizes=ns?ns:NULL; return 1; }
-            z->names=nn; z->sizes=ns;
+            if(!nn) return 1;
+            z->names=nn; /* mzh_free_cache dọn cả hai mảng nếu bước sau thất bại */
+            long *ns=(long*)realloc(z->sizes,(size_t)cap*sizeof(long));
+            if(!ns) return 1;
+            z->sizes=ns;
         }
         const char *fn = info->filename ? info->filename : "";
         z->names[z->n] = strdup(fn);
