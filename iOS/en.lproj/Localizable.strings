@@ -292,3 +292,9 @@
 "Ẩn tệp có dấu chấm" = "Hide dotfiles";
 "Ẩn đuôi tệp đã biết" = "Hide known file extensions";
 "Ứng dụng" = "App";
+"Mã giấy phép không hợp lệ." = "Invalid license code.";
+"Giấy phép đã hết hạn." = "The license has expired.";
+"Giấy phép đã bị thu hồi." = "The license has been revoked.";
+"Giấy phép đã bị khóa." = "The license is locked.";
+"Đã đạt giới hạn thiết bị." = "Device limit reached.";
+"Thiết bị chưa được kích hoạt." = "This device has not been activated.";

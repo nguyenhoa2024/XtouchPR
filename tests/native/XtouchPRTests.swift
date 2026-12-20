@@ -1,3 +1,4 @@
+import CryptoKit
 import XCTest
 @testable import XtouchPR
 
@@ -115,3 +116,60 @@ final class OCRPerformanceTests: XCTestCase {
     }
 }
 #endif
+
+final class LicenseVerifierTests: XCTestCase {
+    private func check(_ fields: [String: Any], device: String = "abc",
+                       keys: LicenseVerifier.Keys = [:]) throws -> Double? {
+        let data = try JSONSerialization.data(withJSONObject: fields)
+        let reply = try JSONDecoder().decode(LicenseReply.self, from: data)
+        return LicenseVerifier.expiry(reply, device: device, keys: keys, now: 100)
+    }
+
+    func testSignedLicense() throws {
+        let signer = Curve25519.Signing.PrivateKey()
+        let pem = "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEA" +
+            signer.publicKey.rawRepresentation.base64EncodedString() + "\n-----END PUBLIC KEY-----"
+        let keys = ["one": try XCTUnwrap(LicenseKeys.parse(pem))]
+        let json = #"{"deviceHash":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","expiresAt":null,"issuedAt":"2026-01-01T00:00:00Z","licenseId":"a/\"b","valid":true}"#
+        let signature = try signer.signature(for: Data(json.utf8))
+        var fields: [String: Any] = [
+            "valid": true, "expires": 253402300799, "perpetual": true, "expiresAt": NSNull(),
+            "issuedAt": "2026-01-01T00:00:00Z", "licenseId": "a/\"b",
+            "kid": "one", "signature": signature.base64EncodedString()
+        ]
+        XCTAssertEqual(try check(fields, keys: keys), 253402300799)
+        XCTAssertEqual(try check(fields), 253402300799)
+        XCTAssertNil(try check(fields, device: "other", keys: keys))
+        fields["expiresAt"] = "2027-01-01T00:00:00Z"
+        XCTAssertNil(try check(fields, keys: keys))
+        fields["expiresAt"] = NSNull()
+        fields["signature"] = Data(repeating: 0, count: 64).base64EncodedString()
+        XCTAssertNil(try check(fields, keys: keys))
+    }
+
+    func testLegacyGate() throws {
+        XCTAssertEqual(try check(["valid": true, "expires": 101]), 101)
+        XCTAssertNil(try check(["valid": false, "expires": 101]))
+        XCTAssertNil(try check(["valid": true, "expires": 100]))
+        XCTAssertNil(try check(["valid": true, "perpetual": true]))
+    }
+
+    func testDenials() throws {
+        for (reason, message) in [
+            "invalid": "Mã giấy phép không hợp lệ.", "expired": "Giấy phép đã hết hạn.",
+            "revoked": "Giấy phép đã bị thu hồi.", "locked": "Giấy phép đã bị khóa.",
+            "device_limit": "Đã đạt giới hạn thiết bị."
+        ] {
+            XCTAssertEqual(LicenseVerifier.message(for: reason), message)
+            XCTAssertNil(try check(["valid": true, "expires": 101, "reason": reason]))
+        }
+    }
+
+    func testServerUnavailable() {
+        let now = Date(timeIntervalSince1970: 100)
+        for delta in [-1.0, 0, 1] {
+            XCTAssertEqual(LicensePolicy.preserveView(after: LicenseServiceError.unavailable,
+                activating: false, active: true, expiry: now.addingTimeInterval(delta), now: now), delta > 0)
+        }
+    }
+}

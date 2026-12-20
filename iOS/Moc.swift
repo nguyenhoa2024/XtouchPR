@@ -40,11 +40,6 @@ struct Credentials: Codable {
 }
 
 enum VaultError: Error { case failed }
-struct LicenseReply: Decodable {
-    let valid: Bool
-    let expires: Double?
-}
-
 @main
 struct MocApp: App {
     // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
@@ -267,10 +262,21 @@ struct LicenseView: View {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(credentials)
             let (data, response) = try await URLSession.shared.data(for: request)
-            guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw URLError(.badServerResponse) }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if (500...599).contains(status) { throw LicenseServiceError.unavailable }
+            guard status == 200 || status == 400 else { throw URLError(.badServerResponse) }
             let result = try JSONDecoder().decode(LicenseReply.self, from: data)
-            guard result.valid, let until = result.expires, until > Date().timeIntervalSince1970 else {
-                message = tr("Mã không hợp lệ, hết hạn, bị thu hồi hoặc đã gắn với thiết bị khác.")
+            guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
+                message = tr(LicenseVerifier.message(for: result.reason))
+                return
+            }
+            var keys: LicenseVerifier.Keys = [:]
+            if result.signature != nil, let kid = result.kid {
+                keys = await LicenseKeys.shared.lookup(kid, base: url.deletingLastPathComponent())
+            }
+            guard let until = LicenseVerifier.expiry(result, device: credentials.device,
+                                                     keys: keys, now: Date().timeIntervalSince1970) else {
+                message = tr(LicenseVerifier.message(for: nil))
                 return
             }
             if activate { try credentials.save(); input = "" }
