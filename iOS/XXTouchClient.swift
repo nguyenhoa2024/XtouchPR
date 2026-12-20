@@ -173,8 +173,7 @@ final class XXTouchClient: ObservableObject {
         do {
             let data = try await send("/api/script", method: "GET")
             guard isCurrent() else { return }
-            scripts = (try? JSONDecoder().decode([String].self, from: data)) ?? []
-            scripts.sort()
+            scripts = try JSONDecoder().decode([String].self, from: data).sorted()
         } catch {
             guard isCurrent() else { return }
             lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription

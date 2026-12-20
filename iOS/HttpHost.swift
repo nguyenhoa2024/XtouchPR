@@ -123,16 +123,14 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
     var stopped = false
     var timedOut = false
     while true {
-        let now = DispatchTime.now()
-        if now >= deadline { timedOut = true; task.cancel(); break }
-        let remNs = deadline.uptimeNanoseconds - now.uptimeNanoseconds
-        let sliceNs = min(UInt64(100_000_000), remNs)                 // 100ms hoặc thời gian còn lại
-        let waitUntil = DispatchTime(uptimeNanoseconds: now.uptimeNanoseconds + sliceNs)
+        // Even at the deadline, consume a completion already signalled on time.
+        let waitUntil = min(deadline, DispatchTime.now() + .milliseconds(100))
         if collector.sem.wait(timeout: waitUntil) == .success {
             // So mốc XONG (ghi trong delegate) với hạn — tránh báo timeout nhầm khi waiter bị trễ lịch.
             if let c = collector.completedAt, c > deadline { timedOut = true; task.cancel() }
             break
         }
+        if waitUntil == deadline { timedOut = true; task.cancel(); break }
         if moc_host_should_stop() != 0 {
             stopped = true; task.cancel(); break
         }

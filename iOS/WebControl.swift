@@ -595,13 +595,11 @@ struct HTTPResponse {
         case 409: reason = "Conflict"
         case 413: reason = "Payload Too Large"
         case 429: reason = "Too Many Requests"
+        case 503: reason = "Service Unavailable"
         default:  reason = "Internal Server Error"
         }
-        // Thoát message để nhúng vào JSON an toàn.
-        let safe = message.replacingOccurrences(of: "\\", with: "\\\\")
-            .replacingOccurrences(of: "\"", with: "\\\"")
-        return make(code, reason, contentType: "application/json; charset=utf-8",
-                    body: Data("{\"error\":\"\(safe)\"}".utf8))
+        let body = (try? JSONEncoder().encode(["error": message])) ?? Data("{}".utf8)
+        return make(code, reason, contentType: "application/json; charset=utf-8", body: body)
     }
 }
 

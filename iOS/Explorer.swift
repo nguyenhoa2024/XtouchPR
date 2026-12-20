@@ -367,6 +367,7 @@ struct FolderBrowser: View {
     let item: Entry
     let onPick: (URL) -> Void
     @State private var folders: [URL] = []
+    @State private var loadError: String?
 
     // Không cho chuyển một thư mục vào chính nó hoặc hậu duệ của nó.
     private func forbidden(_ dir: URL) -> Bool {
@@ -374,8 +375,16 @@ struct FolderBrowser: View {
     }
 
     private func load() {
-        let found = (try? FileManager.default.contentsOfDirectory(at: directory,
-            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])) ?? []
+        let found: [URL]
+        do {
+            found = try FileManager.default.contentsOfDirectory(at: directory,
+                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+            loadError = nil
+        } catch {
+            folders = []
+            loadError = error.localizedDescription
+            return
+        }
         folders = found.filter {
             let v = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
             return v?.isDirectory == true && v?.isSymbolicLink != true
@@ -386,6 +395,7 @@ struct FolderBrowser: View {
         List {
             Button(tr("Chuyển vào thư mục này")) { onPick(directory) }
                 .disabled(forbidden(directory) || directory == item.id.deletingLastPathComponent())
+            if let loadError { Text(verbatim: loadError).foregroundColor(.red) }
             ForEach(folders, id: \.self) { sub in
                 NavigationLink {
                     FolderBrowser(directory: sub, item: item, onPick: onPick)
