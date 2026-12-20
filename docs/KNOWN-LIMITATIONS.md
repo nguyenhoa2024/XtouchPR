@@ -24,7 +24,7 @@
 |---|---|---|
 | 9 | ~~3 privacy string còn tên cũ "Mộc"~~ | ✅ **ĐÃ SỬA 2026-12-19** → "XtouchPR" (project.yml) |
 | 10 | Chưa có **AppIcon/asset catalog** | build được nhưng icon trống |
-| 11 | Tên tệp xuất `Moc.tipa` ≠ `XtouchPR.tipa` | sửa bước đóng gói |
+| 11 | Tên tệp xuất TIPA | ✅ local workflow + package.sh xuất `XtouchPR.tipa` (XtouchPR.app). GitHub remote workflow còn tên `Moc` cũ → chủ dự án cập nhật (token không có scope workflow). |
 | 12 | `CFBundleDisplayName` widget = "XtouchPR" (trùng app) | cân nhắc tên riêng |
 | 13 | Cảnh báo pedantic `-Wsign-conversion/-Wconversion` ở AutoBridge.c (px/find_image/md5) | trong nhánh đã bounds-check; **không bug**; chuẩn `-Werror` dự án vẫn sạch |
 | 14 | Web Control **chưa có TLS** (HTTP LAN) | mật khẩu PBKDF2+token, nhưng kênh chưa mã hóa; chứng chỉ do chủ dự án cấp sau |

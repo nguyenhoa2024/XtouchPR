@@ -6,8 +6,11 @@ if [[ "${BUNDLE_ID-com.xtouchpr.XXTExplorer}" != com.xtouchpr.XXTExplorer ]]; th
   echo "XtouchPR requires BUNDLE_ID=com.xtouchpr.XXTExplorer" >&2
   exit 2
 fi
-: "${MOC_URL:?Cần MOC_URL dạng https://ten-mien}"
-[[ "$MOC_URL" == https://* && "$MOC_URL" != */ ]] || exit 2
+official_url="https://xtouchpr.purysever.com/api/v1/license"
+if [[ "${MOC_URL:-}" != "$official_url" ]]; then
+  echo "ERROR: MOC_URL must equal $official_url" >&2
+  exit 2
+fi
 xcodegen generate
 out=$(mktemp -d "$PWD/package.XXXXXX")
 xcodebuild -project Moc.xcodeproj -scheme Moc -configuration Release \

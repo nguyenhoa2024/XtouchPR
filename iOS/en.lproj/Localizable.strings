@@ -31,7 +31,7 @@
 "Chạy" = "Run";
 "Chạy Lua" = "Run Lua";
 "Chạy Lua sau OCR" = "Run Lua after OCR";
-"Chỉ hiển thị trên máy; Moc không lưu, không gửi đi." = "Shown on device only; XtouchPR does not store or send it.";
+"Chỉ hiển thị trên máy; XtouchPR không lưu, không gửi đi." = "Shown on device only; XtouchPR does not store or send it.";
 "Chọn mẫu thay cho mã hiện tại" = "Replace current code with a template";
 "Chọn thư mục đích" = "Choose destination folder";
 "Chọn tối đa 8 ảnh" = "Choose up to 8 photos";
@@ -97,7 +97,7 @@
 "Kiểu" = "Type";
 "Kiểu xuống dòng" = "Line endings";
 "Kích hoạt" = "Activate";
-"Kích hoạt Mộc" = "Activate XtouchPR";
+"Kích hoạt XtouchPR" = "Activate XtouchPR";
 "Kích hoạt trên thiết bị này" = "Activate on this device";
 "Kích thước của mục" = "Item size";
 "Kế tiếp: " = "Next: ";

@@ -61,12 +61,13 @@ struct LicenseView: View {
     #if targetEnvironment(simulator)
     let server = "http://127.0.0.1:8080"
     #else
-    let server = Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "https://license.example.invalid"
+    let server = (Bundle.main.object(forInfoDictionaryKey: "MocServerURL") as? String ?? "")
+        .trimmingCharacters(in: .whitespacesAndNewlines)
     #endif
-    // Không cấu hình máy chủ license => mở khóa, dùng được ngay không cần mã (như yêu cầu).
+    // Không cấu hình máy chủ license (MocServerURL rỗng) => mở khóa, dùng được ngay
+    // không cần mã (như yêu cầu). KHÔNG dùng domain giả/placeholder làm sentinel.
     private var serverConfigured: Bool {
-        guard let host = URL(string: server)?.host, !host.isEmpty else { return false }
-        return host != "license.example.invalid"
+        !server.isEmpty
     }
     @State private var logQuery = ""
     @State private var clearHistory = false
@@ -216,7 +217,7 @@ struct LicenseView: View {
                 if busy { ProgressView() }
             }
             .disabled(busy)
-            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt Mộc"))
+            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt XtouchPR"))
         }
     }
 
@@ -259,16 +260,18 @@ struct LicenseView: View {
             checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
         do {
+            #if !targetEnvironment(simulator)
+            guard server == "https://xtouchpr.purysever.com/api/v1/license" else {
+                message = tr("Chưa cấu hình máy chủ."); return
+            }
+            #endif
+            guard let url = URL(string: server + (activate ? "/activate" : "/check")),
+                  let host = url.host, !host.isEmpty else {
+                message = tr("Chưa cấu hình máy chủ."); return
+            }
             var credentials = try Credentials.load()
             if activate { credentials.key = input.trimmingCharacters(in: .whitespacesAndNewlines) }
             guard !credentials.key.isEmpty else { message = tr("Nhập mã để kích hoạt."); return }
-            guard let url = URL(string: server + (activate ? "/activate" : "/check")),
-                  url.host != "license.example.invalid" else {
-                message = tr("Chưa cấu hình máy chủ."); return
-            }
-            #if !targetEnvironment(simulator)
-            guard url.scheme?.lowercased() == "https" else { throw URLError(.unsupportedURL) }
-            #endif
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")

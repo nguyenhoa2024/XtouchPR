@@ -26,7 +26,7 @@
 | 9 | Entitlement HID (event-dispatch/service-protected) | ✅ khai (app) | — | chỉ dùng qua ldid+TrollStore |
 | 10 | **AppIcon / asset catalog** | ☐ **CHƯA** | 👤 chủ dự án | nếu không, icon trống |
 | 11 | Code signing: chọn đường (ldid TrollStore vs Apple) | ☐ quyết định | 👤 chủ dự án | HID chỉ sống qua ldid |
-| 12 | Tên tệp xuất `XtouchPR.tipa` (hiện `Moc.tipa`) | ☐ | 👤/sửa workflow | nhỏ |
+| 12 | Tên tệp xuất `XtouchPR.tipa` | ✅ (local) | 👤 cập nhật workflow GitHub (còn tên Moc) | nhỏ |
 | 13 | TEAM_ID + provisioning (nếu build .ipa) | ☐ | 👤 chủ dự án | không cần cho ldid |
 | 14 | Chạy build trên macOS/CI (`build-tipa.yml`) | ☐ | 👤 chủ dự án | Linux không build được |
 

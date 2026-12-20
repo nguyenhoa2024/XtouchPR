@@ -127,7 +127,7 @@ struct RemoteControl: View {
                 row("UDID", sys.udid)
                 row("Serial", sys.sn)
                 row("IP", sys.ip)
-                Text(tr("Chỉ hiển thị trên máy; Moc không lưu, không gửi đi."))
+                Text(tr("Chỉ hiển thị trên máy; XtouchPR không lưu, không gửi đi."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }

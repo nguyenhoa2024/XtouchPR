@@ -75,7 +75,7 @@ Bơm chạm/phím thật dùng IOKit HID (`iOS/HID.c`) và chụp toàn màn hì
 Trên Mac có Xcode, XcodeGen và hồ sơ ký đã cài cho thiết bị, thay ba giá trị bên dưới rồi chạy trong thư mục Moc.
 
 ```bash
-TEAM_ID=YOURTEAMID BUNDLE_ID=vn.example.mocdemo MOC_URL=https://license.example.com bash package.sh
+TEAM_ID=YOURTEAMID BUNDLE_ID=com.xtouchpr.XXTExplorer MOC_URL=https://xtouchpr.purysever.com/api/v1/license bash package.sh
 ```
 
-Script tạo thư mục package.* mới chứa Payload/Moc.app và Moc.ipa cho thiết bị được hồ sơ cấp phép. Địa chỉ HTTPS phải trỏ đến API Mộc thật. Bản này có mã định danh, chương trình và dịch vụ riêng. Không ghép các tệp nhị phân của XXTouch vào bản build. Script chỉ chạy trên macOS và chưa được kiểm thử với Xcode.
+Script tạo thư mục package.* mới chứa Payload/XtouchPR.app và XtouchPR.ipa cho thiết bị được hồ sơ cấp phép. Địa chỉ HTTPS phải trỏ đến API XtouchPR thật. Bản này có mã định danh, chương trình và dịch vụ riêng. Không ghép các tệp nhị phân của XXTouch vào bản build. Script chỉ chạy trên macOS và chưa được kiểm thử với Xcode.
