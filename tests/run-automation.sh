@@ -61,6 +61,9 @@ echo "PASS: trần RAM từ chối phình bộ nhớ, không crash"
 # 3b) Namespace dữ liệu thuần: json (encode/decode, unicode, lỗi, lồng sâu), base64, sys.rnd/time/clock.
 cc -std=c11 -O1 -I Lua -I iOS tests/dataapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/dataapi"
 "$dir/dataapi" | tail -1 | grep -q "DATAAPI OK"
+cc -std=c11 -O1 -I Lua -I iOS tests/codec.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/codec"
+python3 -I tests/codec.py "$dir/codec"
+python3 -I tests/json_mutations.py "$dir/codec"
 echo "PASS: json encode/decode + base64 + sys.rnd/time/clock"
 
 # 3c) Namespace file (POSIX stdio) + string helpers (PRELUDE), trong thư mục tạm của harness.

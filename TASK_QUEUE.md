@@ -67,3 +67,5 @@
 
 ## Điều kiện DỪNG
 Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm trọng tồn · hoặc BLOCKER thực sự (ghi nhận, làm tiếp phần khác).
+
+- codex/groupB (2026-12-20) — Đã vá codec và tiện ích string/table, chờ review Claude. Test và lệnh tái lập ở PROGRESS.md.

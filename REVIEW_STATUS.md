@@ -45,3 +45,5 @@ Trạng thái review Claude Code × Codex trên `build/moc-tipa`.
 
 ## Vòng audit liên tục (2026-12-19)
 - **Vòng 2**: Codex audit sâu 42 file Swift + CvBridge.mm → **13 bug thật** đã vá (xem PROGRESS.md), Claude review chéo từng diff trước merge (ZipHost/WebControl/CvBridge/XXTouchClient/WebControlPanel/PixelSelection). swiftparse PASS, regression PASS (gồm stress 3f + zipapi 3e), merge `--no-ff` sạch, 0 commit chạm Entitlements.plist. Claude bổ sung tests/stress.c (biên cv/zip/image/json/base64, sạch ASan/UBSan).
+
+- codex/groupB (2026-12-20) — Chờ Claude review json/base64/string/table, nhất là từ chối UTF-8 lỗi, khóa JSON không hợp lệ và strict Base64 tùy chọn. Không thay plist.
