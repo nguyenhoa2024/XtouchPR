@@ -1,8 +1,6 @@
 name: Build Moc .tipa
 
 on:
-  push:
-    branches: [ build/moc-tipa ]
   workflow_dispatch:
 
 permissions:
