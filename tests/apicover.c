@@ -44,6 +44,12 @@ int main(void){
         "assert(order[1]=='a1' and order[2]=='a2', 'order='..tostring(order[1])..','..tostring(order[2]))\n"
         "assert(hits>=2, 'timer hits='..hits)\n"                                 /* ít nhất vài lần lặp */
         "assert(thread.current_id()==0)\n"                                       /* ngoài task = main */
+        /* ---- thread lỗi: KHÔNG nuốt + KHÔNG abort scheduler; task tốt vẫn chạy (fix 2026-12-21) ---- */
+        "local good=false\n"
+        "thread.dispatch(function() error('loi thread co y') end)\n"              /* thread lỗi ngay */
+        "thread.dispatch(function() thread.wait(1) good=true end)\n"              /* thread tốt */
+        "thread.run_loop(30)\n"                                                   /* không throw ra ngoài */
+        "assert(good==true, 'thread tốt phải chạy xong dù thread khác lỗi')\n"
         /* ---- timer ---- */
         "local t0 = timer.tick(); assert(type(t0)=='number')\n"
         "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"

@@ -3096,7 +3096,7 @@ static const char *PRELUDE =
  "    if t.interval then t.due=now+t.interval else thread.timer_stop(id) end end end\n"
  "  for id,t in pairs(thread._tasks) do if not t.dead and now>=(t.wake or 0) then\n"
  "    local prev=thread._cur thread._cur=id local ok,y=coroutine.resume(t.co) thread._cur=prev\n"
- "    if not ok then thread._tasks[id]=nil\n"
+ "    if not ok then thread._tasks[id]=nil sys.log('thread['..tostring(id)..'] lỗi: '..tostring(y))\n"  /* nổi lỗi coroutine, KHÔNG nuốt (review Codex 2026-12-21) */
  "    elseif coroutine.status(t.co)=='dead' then thread._tasks[id]=nil\n"
  "    elseif type(y)=='table' and y._moc_wait then t.wake=y._moc_wait else t.wake=now end end end\n"
  "  local p=0 for _ in pairs(thread._tasks) do p=p+1 end for _ in pairs(thread._timers) do p=p+1 end return p end\n"
