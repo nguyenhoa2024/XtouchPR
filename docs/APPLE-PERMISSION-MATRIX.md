@@ -1,7 +1,68 @@
 # APPLE-PERMISSION-MATRIX — quyền/entitlement cần để đạt thêm parity
 
-> Ngày 2026-12-20. Việc xin/khai entitlement là của CHỦ DỰ ÁN. Claude KHÔNG sửa `Entitlements.plist`,
-> KHÔNG khẳng định Apple sẽ cấp. Bảng này chỉ nêu API nào cần quyền nào.
+> Ngày 2026-12-20 (cập nhật 2026-12-21: thêm **Permission Manager** + bảng 9 cột). Việc xin/khai
+> entitlement là của CHỦ DỰ ÁN. Claude KHÔNG sửa `Entitlements.plist`, KHÔNG khẳng định Apple sẽ cấp.
+> Bảng này chỉ nêu API nào cần quyền nào.
+
+---
+
+# PERMISSION MANAGER — module quản lý quyền thống nhất (2026-12-21)
+
+**Mục tiêu**: một chỗ duy nhất phân biệt & kiểm tra quyền, KHÔNG đọc `Entitlements.plist` trong source
+để "đoán" quyền. Kiểm tra quyền bằng **API uỷ quyền chính thức lúc chạy** (authorization-status) và với
+entitlement thì đọc **entitlement ĐÃ KÝ vào binary** qua `SecTaskCopyValueForEntitlement`, không đọc file plist.
+
+**Phân tầng khái niệm (module phân biệt rõ):**
+- **Entitlement ký vào app** — đọc runtime qua `SecTaskCopyValueForEntitlement(SecTaskCreateFromSelf…)`.
+- **Capability** (khai ở Developer portal + Provisioning Profile) — vd App Groups.
+- **Quyền người dùng** (user) — Camera/Photos/Contacts: `AVCaptureDevice`/`PHPhotoLibrary`/`CNContactStore` authorization-status + prompt.
+- **Info.plist usage description** — usage-string bắt buộc (có trong `project.yml`) nếu không sẽ CRASH khi xin quyền.
+- **Provisioning Profile** — capability phải khớp profile.
+- **API availability iOS 15–17** — có `@available` guard (vd `CN` `.limited` chỉ iOS 18+).
+
+**Kiến trúc file:**
+| Lớp | File | Vai trò |
+|---|---|---|
+| Lua API | PRELUDE trong `iOS/AutoBridge.c` | `permission.{status,kind,request,list}` |
+| Native binding C | `iOS/AutoBridge.c` | enum `MOC_PERM_*`, `PERM_CAPS[]`, `perm_query`, **`perm_gate`** (chặn sớm), `l_perm_*` |
+| Host externs (weak) | `moc_host_perm_status` / `moc_host_perm_request` | NULL trên Linux → trả lỗi gọn; nối thật trên iOS |
+| Swift host | `iOS/PermissionManager.swift` | `@_cdecl` 2 hàm; authorization-status API + `SecTaskCopyValueForEntitlement`; `DispatchSemaphore` cho request |
+| Stub Linux | `tests/hoststub.c` | giá trị tất định theo cap để test marshaling tầng C |
+
+**Luồng thực thi (đúng yêu cầu):** `Lua API → Native Binding → perm_gate/Permission Manager → moc_host_perm_* → API hệ thống (AVCapture/PH/CN/SecTask) → Native Result → Lua Result`.
+`perm_gate(L,cap,api)` được gọi **TRƯỚC** khi chạm host thật trong `utils.add_contacts` (contacts), `utils.remove_all_contacts` (contacts), `utils.open_code_scanner` (camera), `utils.video_to_album` (photos): nếu DENIED/RESTRICTED → trả `(nil, "<api>: quyền '<cap>' chưa được cấp (…)")`, **không crash, không thành công giả**.
+
+**Mã trạng thái** (`MOC_PERM_*`): `DENIED=0`, `GRANTED=1`, `NOT_DETERMINED=2`, `RESTRICTED=3`, `UNAVAILABLE=4`.
+**KHÔNG** có cơ chế tự nâng quyền / vượt bảo mật. Quyền đặc biệt (hid/screen_capture/accelerometer) không có cơ chế
+tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguyên trong bảng theo dõi (Tầng 3 bên dưới), KHÔNG xoá khỏi danh sách.
+
+**Cap `microphone` đã GỠ** (2026-12-21): không feature nào dùng mic và `project.yml` không khai `NSMicrophoneUsageDescription`
+→ giữ cap này sẽ gây crash tiềm ẩn khi `permission.request('microphone')`. Gỡ để manager trung thực (không khai quyền thừa).
+
+## Bảng 9 cột — API ↔ quyền (theo yêu cầu directive #5)
+
+| Tên API | Chức năng | Quyền cần thiết | Entitlement chính thức (nếu có) | File cấu hình | Native module | Trạng thái code | Trạng thái quyền | Trạng thái kiểm thử |
+|---|---|---|---|---|---|---|---|---|
+| `permission.status/kind/request/list` | Truy vấn/xin quyền thống nhất | (meta) | — | project.yml (usage-string) | AutoBridge.c + PermissionManager.swift | ✅ xong + ASan sạch | n/a | Linux-test PASS; device=0 |
+| `utils.add_contacts` | Thêm liên hệ | Contacts (user) | — (user-prompt) | `NSContactsUsageDescription` (project.yml) | CNContactStore (PermissionManager.swift) | ✅ xong (perm_gate) | runtime-prompt | gate Linux PASS; device=0 |
+| `utils.remove_all_contacts` | Xoá liên hệ | Contacts (user) | — | `NSContactsUsageDescription` | CNContactStore | ✅ xong (perm_gate) | runtime-prompt | gate Linux PASS; device=0 |
+| `utils.open/close_code_scanner` | Quét QR/vạch | Camera (user) | — | `NSCameraUsageDescription` | AVCaptureDevice | ✅ xong (perm_gate camera) | runtime-prompt | gate Linux PASS; device=0 |
+| `utils.video_to_album` | Lưu video vào album | Photos-add (user) | — | `NSPhotoLibraryAddUsageDescription` | PHPhotoLibrary | ✅ xong (perm_gate photos) | runtime-prompt | gate Linux PASS (denied→lỗi); device=0 |
+| `image.load_file` / dò ảnh mẫu | Đọc ảnh thư viện | Photos-read (user) | — | `NSPhotoLibraryUsageDescription` | PHPhotoLibrary/PhotosUI | ✅ binding xong | runtime-prompt | device=0 |
+| `utils.qr_encode` | Tạo ảnh QR | — (không cần) | — | — | CoreImage | ✅ xong | n/a | Linux-test PASS; device=0 |
+| `webview.show/eval/frame/hide/destroy` | Overlay web | — (không cần) | — | — | WKWebView | ✅ xong | n/a | degrade-test PASS; device=0 |
+| điều khiển XXTouch LAN (http/ftp tới thiết bị) | Mạng nội bộ | Local Network (user) | — | `NSLocalNetworkUsageDescription` | NSURLSession/socket | ✅ xong | dùng-mới-nhắc (iOS không có API đọc status) | Linux-test PASS; device=0 |
+| Scheduler nền | Tác vụ nền | Background (system) | `UIBackgroundModes`, `BGTaskSchedulerPermittedIdentifiers` | project.yml | BGTaskScheduler/UIApplication | ✅ code | cài-đặt-hệ-thống | device=0 |
+| Widget (`MocWidget`) chia sẻ dữ liệu | App↔Widget | App Group (capability) | `com.apple.security.application-groups` | project.yml + Entitlements.plist (chủ dự án) | App Group container | ✅ code widget | ENTITLEMENT-PENDING (portal+profile) | device=0 |
+| `touch.{tap,on,show_pose}` | Bơm chạm HID | HID (private entitlement) | `com.apple.private.hid.client.event-dispatch` + `…service-protected` (đã khai) | Entitlements.plist (chủ dự án) | HID.c + `moc_hid_*` (weak) | ✅ binding (khoá) | PENDING-PERMISSION (Apple/MDM/JB) | weak→lỗi rõ; device=0 |
+| `key.{down,up,press,send_text}` | Bơm phím/IME | HID (private) | 2 HID keys ở trên | Entitlements.plist | `moc_hid_key/send_text` (weak) | ✅ binding | PENDING-PERMISSION | weak→lỗi rõ; device=0 |
+| `accelerometer.{simulate,shake,rotate_home_on_*}` | Giả cảm biến | private/HID | **CHƯA có entitlement khai** | (chủ dự án quyết định) | `moc_accel_*` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức) | weak→lỗi rõ; device=0 |
+| `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail,init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}`, `vocr.*` | Chụp/đọc màn hình + OCR | Screen capture (ReplayKit/private) + Vision | **CHƯA có entitlement khai** (ReplayKit cần Broadcast Extension) | (chủ dự án quyết định) | host capture + Vision + `moc_screen_session` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức sandbox) | weak→lỗi rõ; device=0 |
+| 53 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
+
+> Chú giải trạng thái: `✅ xong` = native binding + host đủ, Linux-test PASS; `device=0` = CHƯA kiểm thử trên iPhone thật
+> (phân biệt SOURCE-READY ≠ DEVICE-TEST). `runtime-prompt` = quyền do người dùng cấp lúc chạy (có usage-string).
+> `ENTITLEMENT-PENDING`/`PENDING-PERMISSION` = cần chủ dự án khai capability/entitlement; code đã sẵn, trả lỗi gọn khi thiếu.
 
 | Nhóm API gốc | Quyền/Capability cần | Kiến trúc XtouchPR | Ghi chú |
 |---|---|---|---|

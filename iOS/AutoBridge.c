@@ -52,6 +52,12 @@ extern int  moc_accel_simulate(double x, double y, double z) __attribute__((weak
 extern int  moc_accel_shake(void) __attribute__((weak));                        // mô phỏng lắc
 extern int  moc_accel_rotate(int orientation) __attribute__((weak));            // xoay home 1..4
 extern int  moc_screen_session(int op, int arg) __attribute__((weak));          // 1=init 2=keep 3=unkeep 4=is_keeped 5=rotate_xy 6=init_home(arg)
+/* ---- Permission Manager (thống nhất) — host: iOS/PermissionManager.swift (weak -> NULL trên Linux).
+   Trả quyền RUNTIME: user-permission qua authorization-status API chính thức; entitlement qua
+   SecTaskCopyValueForEntitlement (đọc entitlement ĐÃ KÝ vào binary đang chạy, KHÔNG đọc
+   Entitlements.plist nguồn). Giá trị trả: enum MOC_PERM_* bên dưới; -1 nếu capability lạ. */
+extern int  moc_host_perm_status(const char *cap) __attribute__((weak));
+extern int  moc_host_perm_request(const char *cap) __attribute__((weak));       // chặn tới khi user trả lời; trả MOC_PERM_*
 extern void moc_host_log(const char *msg);
 extern void moc_host_toast(const char *msg);
 extern int  moc_host_should_stop(void);
@@ -286,6 +292,80 @@ static int host_err(lua_State *L, const char *what){
     lua_pushfstring(L, "%s: host trả lỗi khi thực thi", what);
     return 2;
 }
+/* ================= Permission Manager (thống nhất toàn app) =================
+   Phân biệt: entitlement (ký vào binary) · capability · quyền người dùng · usage-string ·
+   provisioning · API availability. KHÔNG tự nâng quyền, KHÔNG vượt bảo mật. Kiểm RUNTIME
+   (không đọc Entitlements.plist nguồn). Luồng: Lua -> binding -> perm_gate/perm_query ->
+   host (iOS: PermissionManager.swift) -> kết quả -> Lua. */
+enum { MOC_PERM_DENIED=0, MOC_PERM_GRANTED=1, MOC_PERM_NOT_DETERMINED=2, MOC_PERM_RESTRICTED=3, MOC_PERM_UNAVAILABLE=4 };
+typedef struct { const char *cap; const char *kind; } PermCap;
+/* kind: "user"=quyền người dùng (usage-string); "entitlement"=cần entitlement ký; "network"=Local
+   Network (iOS không có API đọc trạng thái, dùng-mới-nhắc); "system"=cài đặt hệ thống. */
+static const PermCap PERM_CAPS[] = {
+    {"camera","user"}, {"photos","user"}, {"photos_add","user"},
+    {"contacts","user"}, {"local_network","network"}, {"background_refresh","system"},
+    {"hid","entitlement"}, {"screen_capture","entitlement"}, {"accelerometer","entitlement"},
+    {"app_group","entitlement"}, {NULL,NULL}
+};
+static const char *perm_cap_kind(const char *cap){
+    for(int i=0; PERM_CAPS[i].cap; i++) if(strcmp(PERM_CAPS[i].cap,cap)==0) return PERM_CAPS[i].kind;
+    return NULL;
+}
+static const char *perm_status_name(int s){
+    switch(s){ case MOC_PERM_DENIED: return "denied"; case MOC_PERM_GRANTED: return "granted";
+        case MOC_PERM_NOT_DETERMINED: return "not_determined"; case MOC_PERM_RESTRICTED: return "restricted";
+        default: return "unavailable"; }
+}
+/* Trạng thái quyền của cap (runtime). Host vắng (Linux/non-iOS) -> UNAVAILABLE. cap lạ -> -1. */
+static int perm_query(const char *cap){
+    if(!perm_cap_kind(cap)) return -1;
+    if(!moc_host_perm_status) return MOC_PERM_UNAVAILABLE;
+    int s = moc_host_perm_status(cap);
+    if(s < 0 || s > MOC_PERM_UNAVAILABLE) return MOC_PERM_UNAVAILABLE;
+    return s;
+}
+/* Cổng quyền cho binding user-permission: CHẶN SỚM khi DENIED/RESTRICTED (lỗi rõ, không crash,
+   không giả PASS). GRANTED/NOT_DETERMINED/UNAVAILABLE -> cho qua (iOS tự nhắc khi dùng; hoặc để
+   binding tự xử host). Trả 0 = cho qua; !=0 = đã đẩy (nil,err). KHÔNG tự nâng quyền. */
+static int perm_gate(lua_State *L, const char *cap, const char *api){
+    int s = perm_query(cap);
+    if(s == MOC_PERM_DENIED || s == MOC_PERM_RESTRICTED){
+        lua_pushnil(L);
+        lua_pushfstring(L, "%s: quyền '%s' %s — chưa được cho phép (không tự nâng quyền)", api, cap, perm_status_name(s));
+        return 2;
+    }
+    return 0;
+}
+static int l_perm_status(lua_State *L){
+    const char *cap = luaL_checkstring(L,1);
+    int s = perm_query(cap);
+    if(s < 0){ lua_pushnil(L); lua_pushfstring(L,"permission.status: capability lạ '%s'",cap); return 2; }
+    lua_pushstring(L, perm_status_name(s)); return 1;
+}
+static int l_perm_kind(lua_State *L){
+    const char *cap = luaL_checkstring(L,1);
+    const char *k = perm_cap_kind(cap);
+    if(!k){ lua_pushnil(L); lua_pushfstring(L,"permission.kind: capability lạ '%s'",cap); return 2; }
+    lua_pushstring(L,k); return 1;
+}
+static int l_perm_request(lua_State *L){
+    const char *cap = luaL_checkstring(L,1);
+    if(!perm_cap_kind(cap)){ lua_pushnil(L); lua_pushfstring(L,"permission.request: capability lạ '%s'",cap); return 2; }
+    int s = moc_host_perm_request ? moc_host_perm_request(cap) : perm_query(cap);
+    if(s < 0 || s > MOC_PERM_UNAVAILABLE) s = MOC_PERM_UNAVAILABLE;
+    lua_pushstring(L, perm_status_name(s)); return 1;
+}
+static int l_perm_list(lua_State *L){
+    lua_newtable(L);
+    for(int i=0; PERM_CAPS[i].cap; i++){
+        lua_newtable(L);
+        lua_pushstring(L, PERM_CAPS[i].kind); lua_setfield(L,-2,"kind");
+        lua_pushstring(L, perm_status_name(perm_query(PERM_CAPS[i].cap))); lua_setfield(L,-2,"status");
+        lua_setfield(L, -2, PERM_CAPS[i].cap);
+    }
+    return 1;
+}
+
 /* PLATFORM-UNSUPPORTED: API gốc không khả thi trên iOS non-JB (điều khiển app khác / bật-tắt
    radio / định danh riêng tư / xoá dữ liệu hệ thống / giả GPS). Gọi được, trả (nil, lỗi rõ);
    KHÔNG crash, KHÔNG giả PASS. Tên đầy đủ nằm ở upvalue. */
@@ -2732,12 +2812,14 @@ static int l_utils_qr_encode(lua_State *L){
 static int l_utils_add_contacts(lua_State *L){
     const char *name = luaL_checkstring(L,1);
     const char *phone = luaL_optstring(L,2,"");
+    { int g = perm_gate(L,"contacts","utils.add_contacts"); if(g) return g; }   /* Permission Manager: chặn sớm nếu bị từ chối */
     if(!moc_host_contacts_add){ lua_pushnil(L); lua_pushstring(L,"utils.add_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
     char err[256]; err[0]=0;
     if(moc_host_contacts_add(name,phone,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.add_contacts: thất bại"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
 static int l_utils_remove_all_contacts(lua_State *L){
+    { int g = perm_gate(L,"contacts","utils.remove_all_contacts"); if(g) return g; }
     if(!moc_host_contacts_remove_all){ lua_pushnil(L); lua_pushstring(L,"utils.remove_all_contacts: không khả dụng (chỉ iOS, cần quyền Contacts)"); return 2; }
     char err[256]; err[0]=0;
     if(moc_host_contacts_remove_all(err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.remove_all_contacts: thất bại"); return 2; }
@@ -2745,6 +2827,7 @@ static int l_utils_remove_all_contacts(lua_State *L){
 }
 static int l_utils_open_code_scanner(lua_State *L){
     (void)L;
+    { int g = perm_gate(L,"camera","utils.open_code_scanner"); if(g) return g; }
     if(!moc_host_code_scanner){ lua_pushnil(L); lua_pushstring(L,"utils.open_code_scanner: không khả dụng (chỉ iOS, cần quyền Camera)"); return 2; }
     char out[4096]; out[0]=0; char err[256]; err[0]=0;
     if(moc_host_code_scanner(1,out,sizeof out,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.open_code_scanner: thất bại/hủy"); return 2; }
@@ -2758,6 +2841,7 @@ static int l_utils_close_code_scanner(lua_State *L){
 }
 static int l_utils_video_to_album(lua_State *L){
     const char *path = luaL_checkstring(L,1);
+    { int g = perm_gate(L,"photos","utils.video_to_album"); if(g) return g; }
     if(!moc_host_video_to_album){ lua_pushnil(L); lua_pushstring(L,"utils.video_to_album: không khả dụng (chỉ iOS, cần quyền Photos)"); return 2; }
     char err[256]; err[0]=0;
     if(moc_host_video_to_album(path,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.video_to_album: thất bại"); return 2; }
@@ -4027,6 +4111,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg zipfns[]={{"open",l_zip_open},{NULL,NULL}};   /* zip.open; hằng số CREATE/… set dưới */
     /* vocr.* — OCR trên object ảnh bất kỳ (host Vision). ocr_screen = alias screen.ocr (PRELUDE). */
     static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
+    static const luaL_Reg permfns[]={{"status",l_perm_status},{"kind",l_perm_kind},
+        {"request",l_perm_request},{"list",l_perm_list},{NULL,NULL}};   /* Permission Manager */
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"accelerometer",accelfns);  /* READY-PENDING-PERMISSION: mô phỏng cảm biến (cần entitlement/host) */
@@ -4050,6 +4136,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
     reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
     reg(L,"webview",webviewfns);  /* overlay WKWebView (host iOS; non-iOS -> lỗi gọn) */
+    reg(L,"permission",permfns);  /* Permission Manager: status/kind/request/list (runtime, không đọc plist nguồn) */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
     reg(L,"zip",zipfns);
     lua_getglobal(L,"zip");

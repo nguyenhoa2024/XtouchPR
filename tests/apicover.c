@@ -185,7 +185,22 @@ int main(void){
         "do local r,e=utils.remove_all_contacts(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "assert(utils.close_code_scanner()==false)\n"  /* host NULL -> false, không crash */
-        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        /* video_to_album: Permission Manager chặn SỚM vì stub đặt photos=denied (perm_gate) */
+        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('photos',1,true) and e:find('denied',1,true)) end\n"
+        /* ---- Permission Manager: status/kind/request/list (runtime; stub xác định) ---- */
+        "assert(type(permission)=='table' and type(permission.status)=='function')\n"
+        "assert(permission.status('camera')=='not_determined')\n"
+        "assert(permission.status('photos')=='denied')\n"
+        "assert(permission.status('photos_add')=='restricted')\n"
+        "assert(permission.status('background_refresh')=='granted')\n"
+        "assert(permission.status('hid')=='unavailable')\n"
+        "assert(permission.status('screen_capture')=='unavailable')\n"
+        "do local r,e=permission.status('khong_ton_tai'); assert(r==nil and type(e)=='string' and e:find('lạ',1,true)) end\n"
+        "assert(permission.kind('camera')=='user' and permission.kind('hid')=='entitlement')\n"
+        "assert(permission.kind('local_network')=='network' and permission.kind('background_refresh')=='system')\n"
+        "assert(permission.request('photos')=='denied')\n"                           /* request trả trạng thái, không tự nâng quyền */
+        "local pl=permission.list(); assert(type(pl)=='table' and pl.camera.kind=='user' and pl.camera.status=='not_determined')\n"
+        "assert(pl.hid.kind=='entitlement' and pl.hid.status=='unavailable')\n"
         /* ---- device (stub cố định) ---- */
         "assert(type(device.name())=='string' and #device.name()>0)\n"
         "assert(type(device.model())=='string')\n"

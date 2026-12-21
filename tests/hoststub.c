@@ -593,3 +593,22 @@ int moc_host_zip_close(void *h, int discard){
 }
 #endif /* MOC_NO_HOSTSTUB_ZIP */
 double moc_host_cfversion(void){ return 0.0; }
+
+/* ---- Permission Manager stub (Linux): trạng thái XÁC ĐỊNH theo cap để test logic C
+   (enum: 0=denied 1=granted 2=not_determined 3=restricted 4=unavailable; -1=cap lạ).
+   KHÔNG phản ánh thiết bị thật — chỉ kiểm mapping/gate/list trên Linux. ---- */
+int moc_host_perm_status(const char *cap){
+    if(!cap) return -1;
+    if(!strcmp(cap,"camera"))            return 2;  /* not_determined -> binding tự xử host */
+    if(!strcmp(cap,"contacts"))          return 2;
+    if(!strcmp(cap,"photos"))            return 0;  /* denied -> perm_gate CHẶN sớm */
+    if(!strcmp(cap,"photos_add"))        return 3;  /* restricted */
+    if(!strcmp(cap,"local_network"))     return 2;
+    if(!strcmp(cap,"background_refresh"))return 1;  /* granted */
+    if(!strcmp(cap,"hid"))               return 4;  /* unavailable (không entitlement trong test) */
+    if(!strcmp(cap,"screen_capture"))    return 4;
+    if(!strcmp(cap,"accelerometer"))     return 4;
+    if(!strcmp(cap,"app_group"))         return 4;
+    return -1;   /* cap lạ */
+}
+int moc_host_perm_request(const char *cap){ return moc_host_perm_status(cap); }
