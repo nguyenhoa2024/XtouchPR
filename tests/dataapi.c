@@ -53,6 +53,10 @@ int  moc_host_render_text(const char*utf8,double size,unsigned int rgb,int*w,int
 
 int main(void){
     char out[1024];
+    /* thư mục tạm cho test io/os (script đọc qua os.getenv) */
+    char iodir[] = "/tmp/moc-io-XXXXXX";
+    if(!mkdtemp(iodir)){ printf("DATAAPI FAIL mkdtemp\n"); return 1; }
+    setenv("MOC_IO_DIR", iodir, 1);
     const char *script =
         /* base64 vector RFC 4648 */
         "assert(utils.base64_encode('Man')=='TWFu')\n"
@@ -134,7 +138,8 @@ int main(void){
         /* sys.rnd biên */
         "for i=1,1000 do local r=sys.rnd(1,6) assert(r>=1 and r<=6) end\n"
         "local onlyn=sys.rnd(10) assert(onlyn>=1 and onlyn<=10)\n"
-        "local f=sys.rnd() assert(f>=0 and f<1)\n"
+        "local f=sys.rnd() assert(math.type(f)=='integer' and f>=0 and f<2^31)\n"   /* gốc: số nguyên */
+        "math.randomseed(sys.rnd())\n"
         /* sys.time / clock */
         "assert(sys.time()>1700000000)\n"
         "assert(type(sys.clock())=='number')\n"
@@ -172,6 +177,10 @@ int main(void){
         "assert(device.vibrate()==true and device.reset_idle(true)==true)\n"
         "local vn,ve=device.vibrate(-1) assert(vn==nil and type(ve)=='string')\n"
         "assert(device.type()=='iPhone14,2' and device.play_sound(1)==true)\n"
+        /* play_sound(tệp) gốc: Linux không có AVAudioPlayer -> nil, lý do (không giả true); stop_sound tương tự */
+        "do local ok,e=device.play_sound('/tmp/khong-co.mp3') assert(ok==nil and type(e)=='string')\n"
+        "  assert(not pcall(device.play_sound,'/tmp/a.mp3',5000) and not pcall(device.play_sound,'a\\0b'))\n"
+        "  local s,e2=device.stop_sound() assert(s==nil and type(e2)=='string') end\n"
         "assert(screen.scale_factor()==3.0)\n"
         "local slw,slh=screen.logical() assert(slw==390 and slh==844)\n"
         /* http (stub echo — kiểm marshaling method/body/headers/status) */
@@ -182,21 +191,31 @@ int main(void){
         "assert(ps==200 and pb=='POST|hello' and ph['X-A']=='1')\n"
         "local rb,rs=http.request({url='test://echo',method='PUT',body='xy'})\n"
         "assert(rs==200 and rb=='PUT|xy')\n"
-        /* biến thể method (PRELUDE wrapper trên http.request) */
+        /* dạng XtouchPR cũ (arg2 chuỗi/bảng) vẫn được nhận: body, status, headers */
         "local ub2,us2=http.put('test://echo','pq') assert(us2==200 and ub2=='PUT|pq')\n"
-        "local xb,xs=http.delete('test://echo') assert(xs==200 and xb=='DELETE|')\n"
-        "local hb,hs=http.head('test://echo') assert(hs==200 and hb=='HEAD|')\n"
+        "local xc,xh,xb=http.delete('test://echo') assert(xc==200 and type(xh)=='table' and xb=='DELETE|')\n"
+        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and hb=='HEAD|')\n"
+        /* CHỮ KÝ GỐC XXTouch: get(url[,timeout[,headers]]) / post|put(url[,timeout[,headers[,data]]]) -> code, headers, body */
+        "local oc,oh,ob=http.get('test://echo',15,{Accept='a/b'}) assert(oc==200 and oh['Accept']=='a/b' and ob=='GET|')\n"
+        "local oc2,oh2,ob2=http.get('test://echo') assert(oc2==200 and type(oh2)=='table' and ob2=='GET|')\n"
+        "local pc,phh,pbb=http.post('test://echo',10,{['X-A']='2'},'data=1') assert(pc==200 and phh['X-A']=='2' and pbb=='POST|data=1')\n"
+        "local pc2,_,pb2=http.post('test://echo',10) assert(pc2==200 and pb2=='POST|')\n"
+        "local qc,_,qb=http.put('test://echo',5,nil,'zz') assert(qc==200 and qb=='PUT|zz')\n"
+        "local dc,_,db2=http.delete('test://echo',5,{}) assert(dc==200 and db2=='DELETE|')\n"
+        "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and type(eh)=='table' and ebody=='' and type(emsg)=='string')\n"
+        "local pfc,_,_,pfm=http.post('test://fail',5,{},'x') assert(pfc==-1 and type(pfm)=='string')\n"
+        "assert(pcall(http.get,'test://echo',15,'khong-phai-bang')==false)\n"
         "local uf,ue2=http.put('test://fail','x') assert(uf==nil and type(ue2)=='string')\n"
         "local db=http.request({url='test://echo',body='z'})\n"   /* có body → mặc định POST */
         "assert(db=='POST|z')\n"
         "local eb=http.request({url='test://echo'})\n"            /* không body → mặc định GET */
         "assert(eb=='GET|')\n"
-        "local fb,fe=http.get('test://fail')\n"
-        "assert(fb==nil and type(fe)=='string')\n"
+        "local fb,fh,fbody,fe=http.get('test://fail')\n"
+        "assert(fb==-1 and fbody=='' and type(fe)=='string')\n"
         /* http.download: xem phần chạy riêng với thư mục mkdtemp ở dưới (process-unique) */
         "assert(pcall(http.download,'test://echo','a\\0b.bin')==false)\n"  /* NUL trong path → argerror */
-        "local ub,ue=http.get('test://nope')\n"
-        "assert(ub==nil and type(ue)=='string')\n"
+        "local ub,_,_,ue=http.get('test://nope')\n"
+        "assert(ub==-1 and type(ue)=='string')\n"
         "local mu,me=http.request({method='GET'})\n"              /* thiếu url */
         "assert(mu==nil and type(me)=='string')\n"
         /* header RẤT lớn (vượt buffer nội tuyến Lua) — regression cho P1a (dựng + parse) */
@@ -223,7 +242,7 @@ int main(void){
         "assert(app.bundle_path()=='/stub/XtouchPR.app' and app.data_path()=='/stub/Documents')\n"
         "assert(app.used_memory()==12345678.0 and app.is_front()==true)\n"
         "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name()=='XtouchPR')\n"
-        "assert(sys.language()=='vi' and sys.version()=='1.0' and sys.xtversion()=='1.0' and sys.osversion()=='17.0')\n"
+        "assert(sys.language()=='vi' and sys.version()=='17.0' and sys.xtversion()=='1.0' and sys.osversion()=='17.0')\n"
         "assert(app.can_open('https://x.com')==true)\n"
         "assert(app.can_open('weird://x')==false)\n"
         "assert(app.open_url('http://x.com')==true and app.open_url('weird://x')==false)\n"
@@ -305,8 +324,37 @@ int main(void){
         "assert(dialog.number('t','m',42)==42)\n"                 /* input trả '42' → 42 */
         "assert(dialog.number('t','m','')==nil)\n"                /* '' → tonumber nil */
         /* sys.alert/input_box/input_text (tên gốc → dialog) */
-        "assert(sys.alert('msg','title')==1)\n"                   /* stub chọn nút 1 */
-        "assert(sys.input_box('t','m','def')=='def' and sys.input_text==sys.input_box)\n"
+        "assert(sys.alert('msg','title')==0)\n"                                   /* gốc: chỉ số 0-based */
+        "assert(sys.alert('msg',0,'title','A','B')==0)\n"
+        /* tự đóng: stub hết giờ khi timeout ≤ 1,5 s; dài hơn -> chọn nút đầu */
+        "do local r,e=sys.alert('msg',1,'title','A','B') assert(r==nil and e=='timeout','sys.alert hết giờ') end\n"
+        "assert(sys.alert('msg',30,'title','A','B')==0)\n"
+        /* R11-09: nút rỗng/nil bị ẩn nhưng chỉ số giữ vị trí gốc (stub chọn nút hiển thị đầu tiên) */
+        "assert(sys.alert('msg',0,'title','','Cancel','Delete')==1, 'sys.alert giữ vị trí khi nút 0 rỗng')\n"
+        "assert(sys.alert('msg',0,'title',nil,nil,'Delete')==2, 'sys.alert nil ở giữa không cắt nút sau')\n"
+        "do local orig=dialog.alert local seen dialog.alert=function(t,m,l) seen=l return 1 end\n"
+        "  sys.alert('m',0,'t','',nil,'C') dialog.alert=orig assert(#seen==1 and seen[1]=='C', 'chỉ hiện nút khác rỗng') end\n"
+        /* R11-01/R11-10: nhãn nút có NUL bị từ chối; nhãn tạo động qua __index vẫn chép đúng */
+        "do local ok=pcall(dialog.prompt,'t','m','','',{'A\\0B','C'}) assert(not ok, 'prompt từ chối NUL') end\n"
+        "do local r,e=dialog.alert('t','m',{'A\\0B'}) assert(r==nil and e:find('NUL'), 'alert từ chối NUL') end\n"
+        "do local big=setmetatable({}, {__len=function() return 3 end, __index=function(_,i) return string.rep('x'..i, 4000) end})\n"
+        "  local text,i=dialog.prompt('t','m','','d',big) assert(text=='d' and i==3, 'prompt nhãn động') end\n"
+        "do local ok=pcall(dialog.prompt,'t','m','','',{1,2}) assert(not ok, 'prompt từ chối nhãn số') end\n"
+        "do local r,e=dialog.alert('t','m',{'x'},1) assert(r==nil and e=='timeout') end\n"
+        "assert(not pcall(dialog.alert,'t','m',{'x'},-1))\n"
+        "assert(not pcall(dialog.alert,'t','m',{'x'},0/0))\n"
+        "do local orig=dialog.alert dialog.alert=function() return nil,'boom' end\n"
+        "  local i,e=sys.alert('m') dialog.alert=orig assert(i==nil and e=='boom', 'sys.alert giữ lỗi') end\n"                   /* stub chọn nút 1 */
+        /* sys.input_box gốc: (title,msg,placeholder,default,b0,b1,b2,timeout) -> text, choice 0-based (stub chọn nút cuối) */
+        "do local t,c=sys.input_box('t','m','hint','def','','Cancel','Delete',0) assert(t=='def' and c==2, 'input_box gốc') end\n"
+        "do local t,c=sys.input_box('t','m','hint','def') assert(t=='def' and c==0, 'input_box mặc định OK') end\n"
+        "do local t,c=sys.input_box('t','m','hint','def','A','','C') assert(t=='def' and c==2, 'nút rỗng bị ẩn') end\n"
+        "do local t,e=sys.input_box('t','m','h','d','A','B','C',1) assert(t==nil and e=='timeout') end\n"
+        "do local t,i=dialog.prompt('t','m','h','x',{'a','b'}) assert(t=='x' and i==2) end\n"
+        "assert(not pcall(dialog.prompt,'t','m','h','x',{'a',''}))\n"
+        "assert(not pcall(dialog.prompt,'t','m','h','x',{'a'},-5))\n"
+        "assert(sys.input_text~=sys.input_box)\n"
+        "do local ok,e=sys.input_text('abc') assert(ok==nil and type(e)=='string') end\n"
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
@@ -349,8 +397,19 @@ int main(void){
         "assert(os.time()>0 and os.difftime(100,40)==60)\n"
         "assert(type(os.clock())=='number' and os.clock()>=0)\n"
         "assert(type(os.date('%Y'))=='string')\n"
-        "assert(os.execute==nil and os.exit==nil and os.remove==nil and os.rename==nil)\n"
-        "assert(os.getenv==nil and os.setlocale==nil and os.tmpname==nil)\n"
+        /* os/io/debug như gốc 5.3 trong phạm vi app: GỠ execute/tmpname/setlocale/io.popen; exit = kết thúc SCRIPT */
+        "assert(os.execute==nil and os.setlocale==nil and os.tmpname==nil and io.popen==nil)\n"
+        "assert(type(os.remove)=='function' and type(os.rename)=='function' and type(os.getenv)=='function' and type(os.exit)=='function')\n"
+        "do local d=os.getenv('MOC_IO_DIR') assert(d, 'MOC_IO_DIR') local p=d..'/io-a.txt'\n"
+        "  local f=assert(io.open(p,'w')) f:write('x1\\n','x2\\n') f:close()\n"
+        "  local n=0 for l in io.lines(p) do n=n+1 end assert(n==2, 'io.lines')\n"
+        "  local g=assert(io.open(p,'r')) assert(g:read('l')=='x1' and g:read('a')=='x2\\n') g:close()\n"
+        "  assert(os.rename(p, d..'/io-b.txt')) assert(io.open(p)==nil) assert(os.remove(d..'/io-b.txt'))\n"
+        "  assert(select('#', io.open(d..'/none/x.txt','r'))==3, 'io.open lỗi trả nil,msg,code') end\n"
+        "assert(type(debug)=='table' and type(debug.traceback)=='function' and type(debug.getinfo)=='function')\n"
+        "assert(debug.sethook==nil and debug.gethook==nil and debug.setlocal==nil and debug.getregistry==nil and debug.setupvalue==nil)\n"
+        "assert(debug.getinfo(1,'S').source ~= nil and debug.traceback('t'):find('t'))\n"
+        "do local ok,e=pcall(load, string.dump(function() end)) assert(not ok or e==nil, 'vẫn chặn bytecode') end\n"
         /* thread (hợp tác trên coroutine) + timer */
         "local tco=thread.create(function(a) local b=thread.yield(a+1) return b*2 end)\n"
         "local tk1,tv1=thread.resume(tco,10) assert(tk1 and tv1==11)\n"
@@ -444,6 +503,21 @@ int main(void){
     rmdir(dir);
 
     ok = ok && dok;
+    rmdir(iodir);
+    /* os.exit(): kết thúc SCRIPT bình thường (rc 0, không thông báo lỗi), mã sau không chạy; cả khi gọi trong thread task */
+    {
+        char eo[256]; rec[0]=0;
+        int e1 = moc_auto_run("sys.log('E1') os.exit(3) sys.log('KHONG')", eo, sizeof eo);
+        int g1 = (e1 == 0) && strstr(rec,"E1") && !strstr(rec,"KHONG") && eo[0]==0;
+        rec[0]=0;
+        int e2 = moc_auto_run("local ok = pcall(error, 'x') sys.log('E2') os.exit() error('khong toi')", eo, sizeof eo);
+        int g2 = (e2 == 0) && strstr(rec,"E2");
+        rec[0]=0;
+        int e3 = moc_auto_run("thread.dispatch(function() os.exit() end) thread.wait(1) sys.log('SAU')", eo, sizeof eo);
+        int g3 = (e3 == 0) && !strstr(rec,"lỗi");
+        printf("os.exit rc=%d/%d/%d out=[%s] rec=[%s]\n", e1, e2, e3, eo, rec);
+        ok = ok && g1 && g2 && g3;
+    }
     printf(ok ? "DATAAPI OK\n" : "DATAAPI FAIL\n");
     return ok ? 0 : 1;
 }

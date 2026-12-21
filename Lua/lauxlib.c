@@ -781,6 +781,9 @@ static int skipcomment (FILE *f, int *cp) {
 }
 
 
+/* XtouchPR: mở theo tên qua fd + fstat (Lua/lmochook.c). */
+extern FILE *moc_safe_fopen (const char *fname, const char *mode);
+
 LUALIB_API int luaL_loadfilex (lua_State *L, const char *filename,
                                              const char *mode) {
   LoadF lf;
@@ -788,13 +791,14 @@ LUALIB_API int luaL_loadfilex (lua_State *L, const char *filename,
   int c;
   int fnameindex = lua_gettop(L) + 1;  /* index of filename on the stack */
   if (filename == NULL) {
-    lua_pushliteral(L, "=stdin");
-    lf.f = stdin;
+    /* XtouchPR (review Codex R14-01): KHÔNG đọc stdin của tiến trình (có thể chặn vô hạn, nút Dừng vô hiệu). */
+    lua_pushliteral(L, "cannot read stdin: not supported");
+    return LUA_ERRFILE;
   }
   else {
     lua_pushfstring(L, "@%s", filename);
     errno = 0;
-    lf.f = fopen(filename, "r");
+    lf.f = moc_safe_fopen(filename, "r");
     if (lf.f == NULL) return errfile(L, "open", fnameindex);
   }
   lf.n = 0;
@@ -802,10 +806,16 @@ LUALIB_API int luaL_loadfilex (lua_State *L, const char *filename,
     lf.buff[lf.n++] = '\n';  /* add newline to correct line numbers */
   if (c == LUA_SIGNATURE[0]) {  /* binary file? */
     lf.n = 0;  /* remove possible newline */
+    /* XtouchPR: KHÔNG freopen theo tên (mở lại có thể trúng đối tượng khác — R14-05); POSIX "r" == "rb":
+    ** chỉ tua về đầu tệp. Engine ép mode 't' nên khúc nhị phân vẫn bị lua_load từ chối. */
     if (filename) {  /* "real" file? */
       errno = 0;
-      lf.f = freopen(filename, "rb", lf.f);  /* reopen in binary mode */
-      if (lf.f == NULL) return errfile(L, "reopen", fnameindex);
+      if (fseek(lf.f, 0, SEEK_SET) != 0) {  /* đóng tệp trước khi báo lỗi (freopen gốc tự đóng) — R15-01 */
+        int en = errno;
+        fclose(lf.f);
+        errno = en;
+        return errfile(L, "reopen", fnameindex);
+      }
       skipcomment(lf.f, &c);  /* re-read initial portion */
     }
   }

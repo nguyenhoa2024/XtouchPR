@@ -4,6 +4,25 @@
 > Đối chiếu TỪNG tên với engine (`iOS/AutoBridge.c`): `luaL_Reg` + `reg_unsupported` + alias PRELUDE;
 > phát hiện host bằng đồ thị gọi hàm bắc cầu tới `moc_host_*`/`moc_hid_*`/`moc_accel_*`/`moc_screen_session`.
 
+## ▶ SỐ HIỆN HÀNH — Vòng 5 / FINAL AUDIT (2026-12-21, 7 nhãn theo chỉ thị)
+Bảng đầy đủ từng API: **`docs/API-176-TABLE.md`**. Các mục "Tổng hợp/Theo namespace/Danh sách" bên dưới là
+**lịch sử 5 nhãn cũ** (giữ để đối chiếu), KHÔNG còn là số hiện hành.
+
+| Nhãn | Số | Ghi chú |
+|---|---:|---|
+| FULL | 43 | logic thuần, test thật Linux (file 14, thread 7, screen 7 thuật toán, plist/json, ftp, …) |
+| CODE-READY | 44 | host iOS công khai đã viết, CHƯA test iPhone (gồm `clear.all_photos`, `sys.alert`, `sys.input_box` mới) |
+| PARTIAL | 17 | lệch/hẹp hơn gốc, ghi rõ từng API (vd `touch.show_pose` chỉ trong app, `clear.*` phạm vi app) |
+| MISSING | 0 | không còn API khả thi chưa viết |
+| STUB | 7 | `accelerometer.*` ×6 (không có cơ chế công khai giả lập cảm biến) + `vocr.report_error` |
+| PENDING-PERMISSION | 19 | HID (touch/key) + chụp màn hình hệ thống (screen.*) |
+| PLATFORM-LIMIT | 46 | app control, radio, gps.fake, udid/serial, … |
+| **Tổng** | **176** | device-tested **0/176** |
+
+Tỷ lệ API (mẫu 176, không giảm mẫu số): đã viết code (FULL+CODE-READY+PENDING-PERMISSION+½PARTIAL) **65,1 %** ·
+chạy được không cần quyền riêng (FULL+CODE-READY+½PARTIAL) **54,3 %** · đã kiểm chứng thật trên Linux (FULL) **24,4 %** ·
+đã test iPhone **0 %**.
+
 ## Nhãn (KHÔNG đánh đồng 'gọi được' với 'hoạt động đầy đủ')
 - **FULL**: logic thuần C/Lua (di động), đã test logic trên Linux x86.
 - **PARTIAL**: code đầy đủ C+Swift/.mm, nhưng kết quả do host iOS tạo; Linux chỉ test marshaling/degrade qua stub; hành vi thật CHƯA kiểm. **Mọi extern của nhóm PARTIAL ĐỀU có impl Swift/.mm thật → thiếu device-test, KHÔNG thiếu logic.**

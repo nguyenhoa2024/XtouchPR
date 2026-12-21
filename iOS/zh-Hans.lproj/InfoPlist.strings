@@ -1,1 +1,2 @@
 "NSPhotoLibraryAddUsageDescription" = "保存时，XtouchPR 会将图片副本添加到您的照片图库。";
+"NSPhotoLibraryUsageDescription" = "XtouchPR 读取你选择的照片用于文字识别（OCR）和找图；当脚本调用 clear.all_photos 并经你确认后，XtouchPR 会从图库删除照片和视频。";

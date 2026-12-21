@@ -7,8 +7,8 @@ enum DocumentArchive {
     private static let fm = FileManager.default
 
     private static func check(_ name: String) throws {
-        guard !name.isEmpty, name != ".", name != "..", !name.contains("/"),
-              !name.contains("\\"), !name.contains(":"), !name.utf8.contains(0),
+        guard !name.isEmpty, !PathBytes.isDotOrDotDot(name), !PathBytes.hasSlash(name),
+              !name.utf8.contains(0x5C), !name.utf8.contains(0x3A), !name.utf8.contains(0),   // "\\" ":" theo byte (R39)
               name.utf8.count <= 255 else { throw CocoaError(.fileReadInvalidFileName) }
     }
 
@@ -67,7 +67,7 @@ enum DocumentArchive {
                 count += 1
                 guard count <= maxItems, entry.uncompressedSize <= UInt64(remaining) else { throw CocoaError(.fileReadTooLarge) }
                 guard entry.type == .directory || entry.type == .file else { throw CocoaError(.fileReadUnsupportedScheme) }
-                var parts = entry.path.components(separatedBy: "/")
+                var parts = PathBytes.split(entry.path, omittingEmpty: false)
                 if entry.type == .directory && parts.last == "" { parts.removeLast() }
                 guard !parts.isEmpty, parts.count <= 17 else { throw CocoaError(.fileReadInvalidFileName) }
                 var url = output

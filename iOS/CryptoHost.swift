@@ -49,6 +49,55 @@ func moc_host_gcm(_ op: Int32, _ key: UnsafePointer<UInt8>?, _ k: Int,
 }
 
 // CBC envelope = IV || ciphertext. Caller authenticates the envelope separately.
+/// string.aes128_encrypt/decrypt — AES-128 ECB + PKCS7 (CommonCrypto). key16: đúng 16 byte (C đã đệm/cắt).
+/// out phải >= n + 16 (mã hoá). Chế độ ECB khớp bản gốc: CHƯA XÁC MINH.
+@_cdecl("moc_host_aes128_ecb")
+func moc_host_aes128_ecb(_ encrypt: Int32, _ key16: UnsafePointer<UInt8>?, _ input: UnsafePointer<UInt8>?, _ n: Int,
+                         _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int,
+                         _ written: UnsafeMutablePointer<Int>?) -> Int32 {
+    #if os(iOS)
+    guard let key16, let output, let written, n >= 0, n <= 67_108_864, input != nil || n == 0 else { return 1 }
+    if encrypt == 0 && (n == 0 || n % 16 != 0) { return 1 }
+    guard capacity >= n + 16 else { return 1 }
+    var moved = 0
+    let empty: [UInt8] = [0]
+    let status = empty.withUnsafeBufferPointer { e -> CCCryptorStatus in
+        CCCrypt(CCOperation(encrypt != 0 ? kCCEncrypt : kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
+                CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode), key16, kCCKeySizeAES128, nil,
+                input.map(UnsafeRawPointer.init) ?? UnsafeRawPointer(e.baseAddress!), n, output, capacity, &moved)
+    }
+    guard status == kCCSuccess, moved <= capacity else { return 1 }
+    written.pointee = moved
+    return 0
+    #else
+    return 1
+    #endif
+}
+
+/// string.from_gbk — giải mã GBK/GB18030 -> UTF-8 (CoreFoundation). *out cấp bằng malloc (C giải phóng).
+@_cdecl("moc_host_from_gbk")
+func moc_host_from_gbk(_ input: UnsafePointer<UInt8>?, _ n: Int,
+                       _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                       _ outLen: UnsafeMutablePointer<Int>?) -> Int32 {
+    #if os(iOS)
+    guard let out, let outLen, n >= 0 else { return 1 }
+    let data = input.map { Data(bytes: $0, count: n) } ?? Data()
+    let cf = CFStringConvertEncodingToNSStringEncoding(CFStringEncoding(CFStringEncodings.GB_18030_2000.rawValue))
+    guard let text = String(data: data, encoding: String.Encoding(rawValue: cf)) else { return 1 }
+    let bytes = Array(text.utf8)
+    guard let buffer = malloc(bytes.count + 1)?.assumingMemoryBound(to: CChar.self) else { return 1 }
+    bytes.withUnsafeBufferPointer { src in
+        if let base = src.baseAddress { memcpy(buffer, base, bytes.count) }
+    }
+    buffer[bytes.count] = 0
+    out.pointee = buffer
+    outLen.pointee = bytes.count
+    return 0
+    #else
+    return 1
+    #endif
+}
+
 @_cdecl("moc_host_cbc")
 func moc_host_cbc(_ op: Int32, _ key: UnsafeRawPointer?, _ k: Int,
                   _ input: UnsafeRawPointer?, _ n: Int, _ iv: UnsafeRawPointer?, _ v: Int,

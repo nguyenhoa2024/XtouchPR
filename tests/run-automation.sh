@@ -7,7 +7,15 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-LUA=(Lua/*.c Lua/lpeg/*.c)   # core Lua 5.4 + LPeg 1.1.0 (MIT) biên dịch tĩnh
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
+# libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
+SQLITE_CC=(); SQLITE_SWIFT=()
+case "$(uname)" in
+  Darwin) SQLITE_CC=(-lsqlite3); SQLITE_SWIFT=(-lsqlite3) ;;
+  *) if [ "$(python3 -I -c 'import ctypes.util; print(ctypes.util.find_library("sqlite3") or "")' 2>/dev/null)" = libsqlite3.so.0 ]; then
+       SQLITE_CC=(-l:libsqlite3.so.0); SQLITE_SWIFT=(-Xlinker -l:libsqlite3.so.0)
+     fi ;;
+esac
 
 # 1) Engine + thuật toán ảnh (stub cấp khung ảnh tổng hợp).
 cc -std=c11 -O1 -I Lua -I iOS tests/auto.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/auto"
@@ -94,7 +102,7 @@ cc -std=c11 -O1 -I Lua -I iOS tests/stability.c iOS/AutoBridge.c tests/hoststub.
 
 # 3g) Coverage thread/timer/clipboard/pasteboard/dialog/plist/device (host stub cố định).
 cc -std=c11 -O1 -I Lua -I iOS tests/apicover.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/apicover"
-"$dir/apicover" | tail -1 | grep -q "APICOVER OK"
+"$dir/apicover" | tail -1 | grep -q "APICOVER LAUNCH OK"
 echo "PASS: coverage thread/timer/clipboard/pasteboard/dialog/plist/device"
 
 # 3h) cv mở rộng C THUẦN (V5): resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp/hough/match_template_map + crypto.hmac/random.
@@ -102,10 +110,49 @@ cc -std=c11 -O1 -I Lua -I iOS tests/imgops.c iOS/AutoBridge.c tests/hoststub.c "
 "$dir/imgops" | tail -1 | grep -q "IMGOPS OK"
 echo "PASS: cv mở rộng (resize/crop/flip/rotate/blur/gaussian/median/normalize/histogram/warp_affine/hough_lines/match_template_map) + crypto.hmac/random"
 
+# 3c2) Từ điển chữ ma trận điểm (matrix_dict + img:dm_find_str/dm_ocr + module dm = dm.lua gốc). Lõi C thuần
+#      iOS/MatrixDict.c (định dạng dòng suy từ client matrix_dict.js gốc) + binding/module qua engine THẬT.
+cc -std=c11 -O1 -Wall -Wextra -Werror -I iOS tests/matrixdict.c iOS/MatrixDict.c -o "$dir/matrixdict"
+"$dir/matrixdict" | tail -1 | grep -q "MATRIXDICT OK"
+#      mdwork: trần phép thử ghép (build hạ trần) + md_ocr song song 4 luồng trên 4 từ điển = tuần tự.
+cc -std=c11 -D_POSIX_C_SOURCE=200809L -O1 -Wall -Wextra -Werror -DMD_MAX_CHAIN_WORK=200 -pthread -I iOS tests/mdwork.c iOS/MatrixDict.c -o "$dir/mdwork"
+"$dir/mdwork" | tail -1 | grep -q "MDWORK OK"
+cc -std=c11 -O1 -I Lua -I iOS tests/mdlua.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/mdlua"
+"$dir/mdlua" | tail -1 | grep -q "MDLUA OK"
+echo "PASS: matrix_dict / dm (định dạng dòng, tìm chữ, ghép ký tự có quay lui, OCR nhiều dòng, lọc màu, dời toạ độ vùng, huỷ, trần bộ nhớ/phép thử, đa luồng)"
+
 # 3i) LPeg 1.1.0 (MIT) qua require('lpeg')/require('re'): pattern/capture/grammar/UTF-8/re/stress.
 cc -std=c11 -O1 -I Lua -I iOS tests/lpeg.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/lpeg"
 "$dir/lpeg" | tail -1 | grep -q "LPEG OK"
 echo "PASS: lpeg require/match/capture/grammar/UTF-8 + module re"
+# 3i2) LPegLabel 1.6.1 + relabel (bản gốc có bin/lib/lpeglabel.so + relabel.lua): nhãn lỗi, luật phục hồi, relabel,
+#      chạy CHUNG với lpeg trong cùng trạng thái; ký hiệu lpl_* không trùng LPeg (kiểm bằng nm).
+cc -std=c11 -O1 -I Lua -I iOS tests/lpeglabel.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/lpeglabel"
+"$dir/lpeglabel" | tail -1 | grep -q "LPEGLABEL OK"
+# R27-07: danh sách ký hiệu lấy bằng lệnh RIÊNG, kiểm mã thoát (nm lỗi -> FAIL, không lọt PASS); chỉ dùng `nm -g`
+# (cả GNU nm lẫn nm của macOS) rồi lọc mục đã định nghĩa bằng awk; Mach-O: bỏ "_" đầu tên. Kiểm hai cấu hình:
+# thường và -DLPEG_DEBUG (R27-06: lplprint.c định nghĩa print* trùng tên LPeg).
+nmdef() {
+  local raw
+  raw=$(nm -g "$@") || { echo "FAIL: nm lỗi trên $*" >&2; return 1; }
+  printf '%s\n' "$raw" | awk 'NF>=3 && $(NF-1)!="U" && $(NF-1)!="u" {print $NF}' \
+    | if [ "$(uname -s)" = Darwin ]; then sed 's/^_//'; else cat; fi | LC_ALL=C sort -u
+}
+for cfg in plain debug; do
+  flags=(); [ "$cfg" = debug ] && flags=(-DLPEG_DEBUG)
+  for f in Lua/lpeg/lp*.c; do cc -std=c11 -O1 ${flags[@]+"${flags[@]}"} -c -I Lua "$f" -o "$dir/nm_${cfg}_lpeg_$(basename "$f" .c).o"; done
+  for f in Lua/lpeglabel/lpl*.c; do cc -std=c11 -O1 ${flags[@]+"${flags[@]}"} -c -I Lua "$f" -o "$dir/nm_${cfg}_lpl_$(basename "$f" .c).o"; done
+  syA=$(nmdef "$dir"/nm_${cfg}_lpeg_*.o) || exit 1
+  syB=$(nmdef "$dir"/nm_${cfg}_lpl_*.o) || exit 1
+  grep -qx 'luaopen_lpeg' <<<"$syA" && grep -qx 'luaopen_lpeglabel' <<<"$syB" \
+    || { echo "FAIL: ($cfg) danh sách ký hiệu không có luaopen_lpeg/luaopen_lpeglabel — nm không đọc được?"; exit 1; }
+  [ "$(wc -l <<<"$syB")" -ge 10 ] || { echo "FAIL: ($cfg) danh sách ký hiệu LPegLabel quá ngắn"; exit 1; }
+  dup=$(LC_ALL=C comm -12 <(printf '%s\n' "$syA") <(printf '%s\n' "$syB"))
+  [ -z "$dup" ] || { echo "FAIL: ($cfg) ký hiệu trùng LPeg/LPegLabel: $dup"; exit 1; }
+  bad=$(printf '%s\n' "$syB" | grep -vx 'luaopen_lpeglabel' | grep -v '^lpl_' || true)
+  [ -z "$bad" ] || { echo "FAIL: ($cfg) ký hiệu LPegLabel chưa đổi tên: $bad"; exit 1; }
+done
+echo "PASS: lpeglabel 1.6.1 + relabel (nhãn lỗi/phục hồi/relabel, chung trạng thái với lpeg, không trùng ký hiệu — thường + LPEG_DEBUG)"
 
 # 3j) plist TOÀN DIỆN: binary/XML encode+decode, round-trip, data/date/uid, 64-bit, Unicode,
 #     lỗi/RAM/độ sâu/tham chiếu vòng + differential với Python plistlib.
@@ -148,7 +195,186 @@ cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c -lpt
 "$dir/ftpapi" | tail -1 | grep -q "FTPAPI OK"
 cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" -lpthread -lm -o "$dir/ftplua"
 "$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
-echo "PASS: FTP THẬT round-trip (backend C + binding Lua ftp.upload/download qua mock RFC959)"
+echo "PASS: FTP THẬT round-trip (backend C + binding Lua ftp.upload/download qua mock RFC959) + máy chủ sập giữa chừng không SIGPIPE"
+
+# 3n1) Trình gỡ lỗi từ xa /api/script/<p>/debug (FA25): LuaPanda 3.3.1 (Lua/luapanda, nhúng) + LuaSocket 3.1.0 lõi
+#      (third_party/luasocket, chờ theo lát + Dừng, không SIGPIPE toàn tiến trình) qua bộ chuyển đổi LuaPanda GIẢ (TCP cục bộ).
+#      LuaSocket dịch riêng (-D_DEFAULT_SOURCE cho glibc) thành tệp .o liên kết TRỰC TIẾP (AutoBridge tham chiếu weak — .a không được kéo).
+mkdir -p "$dir/luasocket"
+for f in third_party/luasocket/src/*.c; do
+  cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -I Lua -c "$f" -o "$dir/luasocket/$(basename "$f" .c).o"
+done
+cc -std=c11 -O1 -I Lua -I iOS tests/luadebug.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" Lua/luapanda/luapanda_embed.c "$dir"/luasocket/*.o -lm -lpthread -o "$dir/luadebug"
+"$dir/luadebug" | tail -1 | grep -q "LUADEBUG OK"
+echo "PASS: gỡ lỗi từ xa LuaPanda (điểm dừng/biến/chạy tiếp, Dừng tại điểm dừng & lúc chờ, hook nối chuỗi, hộp đen nội bộ, chỉ trong phiên gỡ lỗi)"
+
+# 3o) Entitlements ĐÃ KÝ đọc từ chữ ký code Mach-O (thay SecTask* — không thuộc SDK iOS công khai).
+cc -std=c11 -O1 -Wall -Wextra -Werror tests/entreader.c iOS/EntitlementReader.c -o "$dir/entreader"
+"$dir/entreader" | tail -1 | grep -q "ENTREADER OK"
+echo "PASS: EntitlementReader (thin/fat-arm64/không ký/không slot/cắt cụt/offset sai/cmdsize 0/bộ đệm thiếu/rác)"
+
+# 3p) Ngữ nghĩa GỐC screen/touch/key: chụp mới mỗi lần đọc + keep, screen.init xoay hệ toạ độ,
+#     find_color/is_colors đa điểm + % + vùng (-1,-1), touch(finger,x,y), HID thiếu -> nil,err.
+cc -std=c11 -O1 -I Lua -I iOS tests/screenorig.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/screenorig"
+"$dir/screenorig" | tail -1 | grep -q "SCREENORIG OK"
+echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color đa điểm/is_colors %/touch finger/HID lỗi rõ)"
+# 3q) Logic iOS/HID.c (nhánh iOS, header giả lập tests/fakeios + IOHID giả qua dlsym): tên phím gốc,
+#     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
+cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -o "$dir/hidlogic"
+"$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
+echo "PASS: HID.c logic (HOMEBUTTON/VOLUME*/#page:usage/send_text/touch chuẩn hoá)"
+# 3r) Theo dõi phím đang giữ theo DANH TÍNH (page,usage): tên tương đương 1 chỗ, tên dài chuẩn hoá (teardown nhả đúng),
+#     gửi lỗi -> nil,err; key.up lỗi giữ bản ghi để teardown nhả lại. Bộ phân giải/gửi phím giả lập.
+cc -std=c11 -O1 -I Lua -I iOS tests/keytrack.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/keytrack"
+"$dir/keytrack" | tail -1 | grep -q "KEYTRACK OK"
+echo "PASS: key.* theo dõi theo danh tính phím + báo lỗi gửi HID"
+# 3s) dialog() builder gốc (:config/:timeout/:title/:add_label/input/image/switch/picker/radio/checkbox/range/:show/:load)
+#     qua host form giả: spec JSON, kiểm kiểu giá trị trả về, lưu/đọc cấu hình uicfg. KHÔNG chứng minh UI SwiftUI.
+cc -std=c11 -O1 -I Lua -I iOS tests/dialogform.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/dialogform"
+mkdir -p "$dir/dlghome"
+"$dir/dialogform" "$dir/dlghome" | tail -1 | grep -q "DIALOGFORM OK"
+echo "PASS: dialog() builder gốc (13 method, cấu hình uicfg)"
+# 3t) WebPathPolicy (iOS/WebPathPolicy.swift — Foundation thuần) chạy THẬT bằng swiftc trên Linux: đường dẫn API
+#     Web Control tương thích 1ferver không thoát Documents (.., ., NUL, symlink ra ngoài). Không có swiftc -> SKIP rõ ràng.
+if command -v swiftc >/dev/null 2>&1; then
+  swiftc -O iOS/PathBytes.swift iOS/WebPathPolicy.swift tests/webpath/main.swift -o "$dir/webpath"
+  "$dir/webpath" "$dir" | tail -1 | grep -q "WEBPATH OK"
+  echo "PASS: WebPathPolicy (giới hạn đường dẫn API Web Control trong Documents)"
+else
+  echo "SKIP: WebPathPolicy (không có swiftc)"
+fi
+# 3v) ScriptSource (iOS/ScriptSource.swift — Foundation thuần) chạy THẬT bằng swiftc: nạp script dùng chung cho chạy tệp
+#     + Web Control (/launch_script_file, /check_syntax, /spawn): UTF-8 chặt, bytecode/byte 0, đọc có giới hạn, BOM/shebang.
+if command -v swiftc >/dev/null 2>&1; then
+  swiftc -O iOS/PathBytes.swift iOS/ScriptSource.swift tests/scriptsource/main.swift -o "$dir/scriptsource"
+  "$dir/scriptsource" "$dir" | tail -1 | grep -q "SCRIPTSOURCE OK"
+  echo "PASS: ScriptSource (nạp/chuẩn hoá script dùng chung, đọc có giới hạn)"
+else
+  echo "SKIP: ScriptSource (không có swiftc)"
+fi
+
+# 3u) Tạm dừng / tiếp tục script (moc_host_should_pause): engine chờ ở hook + sys.msleep, tiếp tục chạy đúng kết quả,
+#     Dừng thoát được khi đang tạm dừng, thời gian tạm dừng không tính vào sys.msleep (pthread, host GIẢ).
+cc -std=c11 -O1 -I Lua -I iOS tests/pausepoint.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/pausepoint"
+"$dir/pausepoint" | tail -1 | grep -q "PAUSEPOINT OK"
+echo "PASS: tạm dừng / tiếp tục / dừng khi tạm dừng (engine cục bộ)"
+
+# 3u1) Trang Web Control nhúng (iOS/WebControlPage.swift): JS THẬT chạy dưới gjs/SpiderMonkey với DOM + fetch GIẢ —
+#      cú pháp, đăng nhập theo vai trò, chọn/chạy script, nhật ký (văn bản), thoát ký tự HTML, 401 -> đăng xuất.
+if command -v gjs >/dev/null 2>&1; then
+  python3 -I tests/webpage/extract.py iOS/WebControlPage.swift "$dir/page.js"
+  gjs tests/webpage/harness.js "$dir/page.js" 2>&1 | tail -1 | grep -q "WEBPAGE OK"
+  echo "PASS: trang Web Control (JS thật + DOM giả: script_choose/log, luồng SSE qua fetch, thoát HTML, vai trò, 401)"
+else
+  echo "SKIP: trang Web Control (không có gjs)"
+fi
+
+# 3u1b) Trang Dựng từ điển chữ (iOS/WebMatrixDictPage.swift = matrix_dict.html gốc): JS THẬT dưới gjs (DOM/canvas/fetch GIẢ)
+#       + đối chiếu CHÉO với lõi C iOS/MatrixDict.c (dòng JS nhận/từ chối, chuẩn hoá, mẫu dựng từ ảnh tìm lại đúng vị trí).
+if command -v gjs >/dev/null 2>&1; then
+  python3 -I tests/webpage/extract.py iOS/WebMatrixDictPage.swift "$dir/mdpage.js"
+  gjs tests/webpage/mdharness.js "$dir/mdpage.js" iOS/WebMatrixDictPage.swift "$dir/mdfx.txt" "$dir/mdtplfx.txt" 2>&1 | tail -1 | grep -q "MDPAGE OK"
+  cc -std=c11 -D_POSIX_C_SOURCE=200809L -O1 -Wall -Wextra -Werror -I iOS tests/mdcross.c iOS/MatrixDict.c -o "$dir/mdcross"
+  "$dir/mdcross" "$dir/mdfx.txt" | tail -1 | grep -q "MDCROSS OK"
+  # R28-02: mã Lua do "Mã mẫu" sinh ra (chuỗi $lua:* + 6 mẫu mặc định với chữ khó) -> dịch bằng Lua 5.4 THẬT của dự án
+  cc -std=c11 -D_POSIX_C_SOURCE=200809L -O1 -Wall -Wextra -I Lua tests/mdtpl.c Lua/*.c -lm -o "$dir/mdtpl" 2>/dev/null
+  "$dir/mdtpl" "$dir/mdtplfx.txt" | tail -1 | grep -q "MDTPL OK"
+  echo "PASS: trang Dựng từ điển chữ (JS thật + DOM giả) + đối chiếu chéo với lõi C MatrixDict + mã mẫu dịch bằng Lua 5.4"
+else
+  echo "SKIP: trang Dựng từ điển chữ (không có gjs)"
+fi
+
+# 3u2) Luồng điều khiển (review Codex R13): os.exit/os.restart/Dừng không bị pcall/xpcall/coroutine/__close/task nuốt;
+#      stdin script = /dev/null (không chặn khi fd 0 là ống còn mở); FIFO//dev/stdin bị từ chối; setvbuf/seek luồng chuẩn.
+# LUA_USE_APICHECK: vi phạm hợp đồng stack của API Lua (vd. R16-01) thành assert thay vì hỏng bộ nhớ âm thầm.
+cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/ctlflow"
+"$dir/ctlflow" | tail -1 | grep -q "CTLFLOW OK"
+echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + luồng chuẩn được bảo vệ (engine cục bộ)"
+
+# 3x) FileDownload (tên an toàn/URL/không ghi đè) + DocumentTools (tìm/thay thường + regex) — Foundation thuần, swiftc THẬT.
+if command -v swiftc >/dev/null 2>&1; then
+  swiftc -O iOS/PathBytes.swift iOS/FileDownload.swift tests/filedownload/main.swift -o "$dir/filedownload"
+  "$dir/filedownload" | tail -1 | grep -q "FILEDOWNLOAD OK"
+  echo "PASS: FileDownload (URL http/https, tên tệp an toàn, đích không ghi đè)"
+  swiftc -O iOS/DocumentTools.swift tests/doctools/main.swift -o "$dir/doctools"
+  "$dir/doctools" | tail -1 | grep -q "DOCTOOLS OK"
+  echo "PASS: DocumentTools (tìm/thay thường + regex có ngân sách thời gian, mẫu thay có trần, preview không cắt cụt)"
+  swiftc -O iOS/LicensePolicy.swift tests/licensepolicy/main.swift -o "$dir/licensepolicy"
+  "$dir/licensepolicy" | tail -1 | grep -q "LICENSEPOLICY OK"
+  echo "PASS: LicensePolicy (gỡ gắn chỉ khi valid=true + reason=ok; giữ giao diện khi mất mạng)"
+  swiftc -O iOS/PathBytes.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/textdocument/main.swift -o "$dir/textdocument"
+  "$dir/textdocument" | tail -1 | grep -q "TEXTDOCUMENT OK"
+  swiftc -O iOS/PathBytes.swift iOS/OpenWith.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/openwith/main.swift -o "$dir/openwith"
+  "$dir/openwith" . | tail -1 | grep -q "OPENWITH OK"
+  echo "PASS: OpenWith (Mở bằng…: mặc định khớp rẽ nhánh cũ, đủ trình, khoá 3 ngôn ngữ)"
+  echo "PASS: TextDocument (lưu so-ghi trong cùng khoá ghi, bản xung đột không ghi đè, khoá tuần tự hoá bộ ghi)"
+  swiftc -O iOS/PathBytes.swift iOS/WebApiCompat.swift iOS/AnchoredFS.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/webapi/main.swift -o "$dir/webapi"
+  "$dir/webapi" | tail -1 | grep -q "WEBAPI OK"
+  swiftc -O iOS/PathBytes.swift iOS/LogStream.swift iOS/WebApiCompat.swift iOS/AnchoredFS.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/logstream/main.swift -o "$dir/logstream"
+  "$dir/logstream" | tail -1 | grep -q "LOGSTREAM OK"
+  echo "PASS: LogStream (/api/log/stream: con trỏ không trùng/không mất, clear/dropped, trần byte, SSE đúng đặc tả)"
+  swiftc -O iOS/PoseFeed.swift tests/posefeed/main.swift -o "$dir/posefeed"
+  "$dir/posefeed" | tail -1 | grep -q "POSEFEED OK"
+  echo "PASS: PoseFeed (touch.show_pose: gộp move, thứ tự down/up theo ngón, thế hệ chống drain cũ, tắt không xếp hàng)"
+  swiftc -O iOS/DialogWait.swift tests/dialogwait/main.swift -o "$dir/dialogwait"
+  "$dir/dialogwait" | tail -1 | grep -q "DIALOGWAIT OK"
+  echo "PASS: DialogWait (hạn tự đóng đúng lúc tới 86400 s, 0 = không tự đóng, dừng/hết hạn/hộp biến mất phân biệt)"
+  # Công cụ ảnh -> mã Lua: chuỗi sinh ra đúng, rồi CHẠY THẬT trong engine với khung hình giả (assert kết quả).
+  swiftc -O iOS/PickerCode.swift tests/pickercode/main.swift -o "$dir/pickercode"
+  mkdir -p "$dir/picker"
+  "$dir/pickercode" "$dir/picker" | tail -1 | grep -q "PICKERCODE OK"
+  cc -std=c11 -O1 -I Lua -I iOS tests/pickerrun.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/pickerrun"
+  "$dir/pickerrun" "$dir"/picker/*.lua | tail -1 | grep -q "PICKERRUN OK"
+  echo "PASS: PickerCode (touch.tap/get_color/is_colors/find_color[find_all]/ocr_text sinh từ điểm chọn, chạy được trong engine)"
+  # Gói .tep/.tar của /api/script/<p>/run|debug: đọc tar chặt + giải nén theo fd, rồi mã chạy gói CHẠY THẬT trong engine
+  # (require module cùng gói qua package.path, số dòng giữ nguyên, tên gói có " \ ' UTF-8; đối chứng thiếu tiền tố).
+  swiftc -O iOS/PathBytes.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift iOS/WebApiCompat.swift iOS/AnchoredFS.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/scriptpackage/main.swift -o "$dir/scriptpackage"
+  "$dir/scriptpackage" "$dir/scriptpackage-out" | tail -1 | grep -q "SCRIPTPACKAGE OK"
+  "$dir/pickerrun" "$dir"/scriptpackage-out/pkg/*.lua | tail -1 | grep -q "PICKERRUN OK"
+  echo "PASS: ScriptPackage (.tep/.tar: ustar/GNU/pax, từ chối ../symlink/cụt/sai tổng; xoá thư mục cũ không theo symlink; XPP 400; định dạng cổ điển; cổng launch.json; chạy trong engine)"
+  swiftc -O iOS/CanvasZoom.swift iOS/PixelSelection.swift tests/canvaszoom/main.swift -o "$dir/canvaszoom"
+  "$dir/canvaszoom" | tail -1 | grep -q "CANVASZOOM OK"
+  echo "PASS: CanvasZoom (phóng/kéo khung Công cụ ảnh: neo giữ điểm, ảnh phủ kín khung, chạm -> đúng pixel khi phóng)"
+  if [ ${#SQLITE_SWIFT[@]} -gt 0 ]; then
+    cc -std=c11 -O1 -I tests/sqlite -I iOS -c iOS/SQLiteBrowse.c -o "$dir/SQLiteBrowse.o"
+    swiftc -O -import-objc-header tests/sqlitebrowser/bridge.h -Xcc -I -Xcc iOS -Xcc -I -Xcc tests/sqlite \
+      iOS/SQLiteBrowser.swift tests/sqlitebrowser/main.swift "$dir/SQLiteBrowse.o" "${SQLITE_SWIFT[@]}" -o "$dir/sqlitebrowser"
+    "$dir/sqlitebrowser" "$dir/sqlsw" | tail -1 | grep -q "SQLITEBROWSER OK"
+    echo "PASS: SQLiteBrowser (Swift -> SQLiteBrowse.c -> libsqlite3 thật: bảng/cột/trang, kiểu ô, lỗi gọn, JSON lệch -> lỗi)"
+  else
+    echo "SKIP: SQLiteBrowser Swift (không tìm thấy libsqlite3 hệ thống)"
+  fi
+  echo "PASS: WebApiCompat (route REST /api/* gốc: query, lỗi {code,message}, đường dẫn trong gốc, liệt kê lstat, log, config, chép/chuyển, MD5)"
+else
+  echo "SKIP: FileDownload/DocumentTools/LicensePolicy/TextDocument/WebApiCompat/PoseFeed/PickerCode (không có swiftc)"
+fi
+
+# 3s) Trình xem SQLite chỉ đọc (iOS/SQLiteBrowse.c) với libsqlite3 thật: CSDL mẫu dựng bằng sqlite3 của Python.
+if [ ${#SQLITE_CC[@]} -gt 0 ]; then
+  cc -std=c11 -Wall -Wextra -Werror -O1 -I tests/sqlite -I iOS tests/sqlitebrowse.c iOS/SQLiteBrowse.c "${SQLITE_CC[@]}" -lpthread -o "$dir/sqlitebrowse"
+  python3 -I tests/sqlitebrowse.py "$dir/sqlitebrowse" "$dir/sqlt" | tail -1 | grep -q "SQLITEBROWSE OK"
+  echo "PASS: SQLiteBrowse (chỉ đọc, tên bảng có \", UTF-8 hỏng, phân trang + trần mềm, FIFO/tệp rác, WAL, dự phòng immutable, khung nhìn đệ quy)"
+else
+  echo "SKIP: SQLiteBrowse (không tìm thấy libsqlite3 hệ thống)"
+fi
+
+# 3v) Cấu hình phát hành (project.yml/Info.plist/workflow, Entitlements.plist không đổi) — chỉ đọc.
+if python3 -I -c 'import yaml' 2>/dev/null; then
+  bash tests/release-validate.sh > "$dir/release.log" 2>&1 || { cat "$dir/release.log"; exit 1; }
+  echo "PASS: release-validate ($(grep -c '^PASS' "$dir/release.log") kiểm cấu hình phát hành)"
+else
+  echo "SKIP: release-validate (thiếu PyYAML)"
+fi
+
+# 3w) Bản địa hoá: mọi khoá tr("...") literal trong iOS/*.swift có đủ ở vi/en/zh-Hans Localizable.strings.
+python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
+echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
+
+# 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
+python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
+#     Fixture âm (R24-02/03): mục lạ/sai khuôn/trùng tên ở bất kỳ nguồn nào phải làm credits_sync FAIL.
+python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"
+echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang web (+24 fixture âm)"
 
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
 #     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.

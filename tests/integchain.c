@@ -66,8 +66,8 @@ static const char *BODY =
     "assert(body:sub(1,5)=='POST|', 'c3 echo method: '..body:sub(1,8))\n"
     "local parsed = json.decode(body:sub(6))\n"
     "assert(parsed.cmd=='ping' and parsed.n==7 and parsed.tags[2]=='b', 'c3 http->json->lua')\n"
-    "local gbody, gstatus = http.get('test://echo') assert(gstatus==200 and gbody=='GET|', 'c3 get')\n"
-    "assert(http.get('test://fail')==nil, 'c3 lỗi mạng -> nil')\n"
+    "local gcode, gh, gbody = http.get('test://echo', 15, {}) assert(gcode==200 and gbody=='GET|', 'c3 get (chữ ký gốc)')\n"
+    "assert(http.get('test://fail', 15)==-1, 'c3 lỗi mạng -> -1 (như gốc)')\n"
 
     /* ===== CHAIN 4: Image -> cv (vision pipeline) ===== */
     "local function rgba(t) return string.char(table.unpack(t)) end\n"

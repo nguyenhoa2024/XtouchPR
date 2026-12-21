@@ -55,6 +55,9 @@ struct ScheduledTask: Codable, Identifiable, Equatable {
     var id = UUID()
     var name: String = ""
     var script: String = ""
+    /// Tác vụ trỏ tới TỆP script (đường dẫn tương đối trong Documents) thay cho mã inline; nil = dùng `script`.
+    /// Optional -> JSON cũ (không có khoá) vẫn đọc được.
+    var scriptFile: String? = nil
     var trigger = TaskTrigger()
     var enabled: Bool = true
     var createdAt = Date()
@@ -189,7 +192,7 @@ final class Scheduler: ObservableObject {
         let taskID = task.id
         publishStatus(now: now)
 
-        AutomationHost.shared.run(task.script, label: task.name) { [weak self] ok, message in
+        let done: (Bool, String) -> Void = { [weak self] ok, message in
             guard let self else { return }
             if let i = self.tasks.firstIndex(where: { $0.id == taskID }) {
                 var updated = self.tasks[i]
@@ -200,6 +203,17 @@ final class Scheduler: ObservableObject {
             self.appendHistory(RunRecord(taskName: task.name, at: Date(), ok: ok, message: message))
             self.publishStatus()
             completion(ok)
+        }
+        if let rel = task.scriptFile, !rel.isEmpty {
+            // Tệp nạp lúc CHẠY (bản mới nhất), cùng đường nạp với chạy tệp trong app (ScriptSource qua runFile).
+            guard let url = WebPathPolicy.resolve(rel, root: Explorer.home), !url.hasDirectoryPath,
+                  FileManager.default.fileExists(atPath: url.path) else {
+                done(false, String(format: tr("Không tìm thấy tệp script %@"), rel))
+                return
+            }
+            AutomationHost.shared.runFile(url, viaApp: false, completion: done)
+        } else {
+            AutomationHost.shared.run(task.script, label: task.name, completion: done)
         }
     }
 

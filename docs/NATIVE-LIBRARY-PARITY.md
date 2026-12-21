@@ -30,7 +30,7 @@
 | lyaml | — | **MISSING (SCOPE)** YAML |
 | slaxml / slaxdom | `plist` | **MISSING (SCOPE)** XML chung |
 | ddddocr / yolo_* / paddleocr_onnx / captcha_recognizer | Vision OCR | **MISSING (SCOPE)** ML/captcha |
-| dm.lua (大漠 compat: FindStr/Ocr/FindMatrix) | — | **MISSING (SCOPE)** |
+| dm.lua (大漠 compat: FindStr/Ocr/FindMatrix) + native `matrix_dict` | `require("dm")` (preload) + `matrix_dict.*` + `img:dm_find_str/dm_ocr` — lõi `iOS/MatrixDict.c` (FA17, `docs/MATRIX-DICT-DM.md`) | **PARTIAL**: định dạng dòng theo công cụ web gốc; ngữ nghĩa so khớp tự định nghĩa; test Linux + ASan; chưa test iPhone |
 | showUI / alerthelper / CPDMsgCenter | `dialog.*` | **PARTIAL** |
 
 ## Kết luận

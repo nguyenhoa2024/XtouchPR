@@ -199,3 +199,7 @@ private struct TapSurface: UIViewRepresentable {
         TapSurface(action: action)
     }
 }
+
+/// Giới hạn kích thước script/tài liệu văn bản (byte UTF-8) — bằng trần engine moc_auto_run/moc_run (262144).
+/// Tô màu cú pháp (LuaSyntax) vẫn giới hạn 32 KiB để giữ mượt khi gõ.
+let mocScriptLimit = 262_144

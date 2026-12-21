@@ -136,8 +136,8 @@ ok('utils.random_bytes', (function() local r = utils.random_bytes(8); return #r 
 ok('http.get là hàm', type(http.get) == 'function' and type(http.post) == 'function' and type(http.request) == 'function')
 local HTTP_LIVE_URL = nil  -- ví dụ 'https://httpbin.org/get' để thử mạng thật trên thiết bị
 if HTTP_LIVE_URL then
-  local body, status, headers = http.get(HTTP_LIVE_URL, { Accept = 'application/json' }, 15)
-  ok('http.get (mạng thật)', type(status) == 'number' and type(body) == 'string' and type(headers) == 'table')
+  local code, headers, body = http.get(HTTP_LIVE_URL, 15, { Accept = 'application/json' })  -- chữ ký gốc XXTouch
+  ok('http.get (mạng thật)', code == 200 and type(body) == 'string' and type(headers) == 'table')
 end
 
 -- dialog (kiểm kiểu API; đặt DIALOG_SHOW=true để hiện hộp thoại thật — sẽ CHẶN chờ thao tác)

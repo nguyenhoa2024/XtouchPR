@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 CXX=${CXX:-g++}; CC=${CC:-cc}
-LUA=(Lua/*.c Lua/lpeg/*.c)
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c)
 
 INC=""; LIBDIR=""; LIBS="-lopencv_imgproc -lopencv_core"
 if [ -n "${MOC_OPENCV_PREFIX:-}" ] && [ -d "$MOC_OPENCV_PREFIX/include/opencv4" ]; then

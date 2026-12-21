@@ -13,8 +13,8 @@
 | 5 | `bin/lib/openssl.so` | 2.4M | arm64 | OpenSSL binding cho Lua (TLS mạng) | OpenSSL | **Không cần** — TLS native CryptoKit/SecKey trong `WebControl.swift`/`WebTLS.swift` | Thay thế hợp lệ | Apache-2 |
 | 6 | `bin/lib/posix.so` | 160K | arm64 | luaposix (unistd/stat/time/stdlib/syslog) | POSIX | **Một phần** qua `package.preload` native (back bằng năng lực THẬT) | **I&T** (phần ánh xạ được) | MIT |
 | 7 | `bin/lib/zip.so` | 108K | arm64 | nén/giải nén cho Lua (`zip`) | libzip | `zip.*` native: engine C + `ZipHost.swift` (ZIPFoundation) | **I&T** source / **build pending** | ZIPFoundation = MIT |
-| 8 | `bin/lib/lpeg.so` | 88K | arm64 | LPeg (parsing) cho `re.lua` | Lua | **Không expose** (API automation không cần parser PEG) | Ngoài phạm vi | MIT |
-| 9 | `bin/lib/lpeglabel.so` | 88K | arm64 | LPegLabel cho `relabel.lua` | Lua | **Không expose** | Ngoài phạm vi | MIT |
+| 8 | `bin/lib/lpeg.so` | 88K | arm64 | LPeg (parsing) cho `re.lua` | Lua | **LPeg 1.1.0 nhúng tĩnh** (`Lua/lpeg/`, `require('lpeg')`/`require('re')` qua `package.preload`) | **I&T** (`tests/lpeg.c`) | MIT |
+| 9 | `bin/lib/lpeglabel.so` | 88K | arm64 | LPegLabel cho `relabel.lua` | Lua | **LPegLabel 1.6.1 nhúng tĩnh** (CÙNG phiên bản bản gốc; `Lua/lpeglabel/`, ký hiệu đổi tên `lpl_*` để cùng tồn tại với LPeg; `require('lpeglabel')`/`require('relabel')`) | **I&T** (`tests/lpeglabel.c`) | MIT |
 | 10 | `bin/lib/ev.so` | 88K | arm64 | libev event loop (copas/websocket async) | libev | **Không cần** — async qua GCD/`DispatchQueue` native | Thay thế | BSD |
 | 11 | `bin/libXUI.dylib` | 940K | arm64+arm64e | Bộ UI overlay (showUI/toast/pose) | UIKit, tweak | Thay bằng SwiftUI + `dialog.*` native | **W/thay thế** (overlay cần entitlement) | Bản quyền gốc → không dùng |
 | 12 | `bin/ReportCrashLicenseGuard.dylib` | 72K | arm64 | **License guard** | — | **TỪ CHỐI** nhân bản/bẻ khoá (biên bản từ chối) | KHÔNG áp dụng | Bản quyền gốc |
@@ -24,8 +24,9 @@
 
 ## Phân nhóm kết luận
 - **Đã viết lại native trong XtouchPR (4):** libxxtouch(→107 API), cv.so(→cv.*), zip.so(→zip.*), posix.so(→preload phần khả thi).
+- **Nhúng thư viện mã nguồn mở cùng loại (2):** lpeg.so → LPeg 1.1.0, lpeglabel.so → LPegLabel 1.6.1 (+ `re.lua`/`relabel.lua` nhúng).
 - **Thay bằng framework Apple hợp lệ (3):** tess_ocr→Vision, openssl→CryptoKit, ev→GCD.
-- **Loại theo phạm vi, khả thi-nhưng-không-cần (4):** onnxruntime, lpeg, lpeglabel, libXUI(overlay).
+- **Loại theo phạm vi, khả thi-nhưng-không-cần (2):** onnxruntime, libXUI(overlay).
 - **TỪ CHỐI / PP không áp dụng (3):** ReportCrashLicenseGuard (license), 1feaks (tweak inject), XXTExplorerRedirect (inject shim).
 
 **Không có native lib nào thuộc loại "thiếu khả thi" (M).** Mọi dependency hợp lệ cần cho phạm vi đã có đối ứng hoặc thay thế; xem `docs/DEPENDENCY-MATRIX.md`.

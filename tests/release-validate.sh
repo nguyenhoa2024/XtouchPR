@@ -16,9 +16,9 @@ for name,suffix in zip(["Moc","MocWidget","XtouchPRTests","XtouchPRUITests"],[""
     check(t["platform"]=="iOS" and t["deploymentTarget"]=="15.0" and t["settings"]["PRODUCT_BUNDLE_IDENTIFIER"]==base+suffix,name+" id & iOS")
 app=targets["Moc"]
 members={
-    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng"}),
+    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
-    "XtouchPRTests": ("bundle.unit-testing", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
+    "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
     "XtouchPRUITests": ("bundle.ui-testing", {"tests/native/XtouchPRUITests.swift"}),
 }
 for name,(kind,expected) in members.items():
@@ -34,13 +34,30 @@ for name,(kind,expected) in members.items():
     if name=="Moc":
         excludes={x["path"]:set(x.get("excludes",[])) for x in sources}
         check(excludes["iOS"]=={"Assets.xcassets","*.lproj/**","ZipHost.swift"} and
-              excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md"} and
+              excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md",
+                                 "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
+                                 "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]
         check("HAVE_WZAES" in s["GCC_PREPROCESSOR_DEFINITIONS"] and "ZLIB_COMPAT" in s["GCC_PREPROCESSOR_DEFINITIONS"]
               and "minizip-ng" in s["HEADER_SEARCH_PATHS"] and "-lz" in s["OTHER_LDFLAGS"],"minizip build flags")
 check({p.stem for p in P("Lua/lpeg").glob("*.c")}==
       set("lpcap lpcode lpcset lpprint lptree lpvm re_embed".split()),"static LPeg and embedded re")
+check({p.stem for p in P("Lua/lpeglabel").glob("*.c")}==
+      set("lplcap lplcode lplprint lpltree lplvm relabel_embed".split())
+      and '#include "lpl_rename.h"' in P("Lua/lpeglabel/lpltypes.h").read_text(),"static LPegLabel (lpl_* symbols) and embedded relabel")
+# Trình gỡ lỗi từ xa (FA25): LuaPanda nhúng (chỉ luapanda_embed.c được dịch) + LuaSocket lõi (đúng 13 tệp .c, không .lua),
+# bản vá Dừng/SIGPIPE có mặt; AutoBridge chỉ gắn socket.core/LuaPanda trong phiên gỡ lỗi.
+check({p.stem for p in P("Lua/luapanda").glob("*.c")}=={"luapanda_embed"}
+      and P("Lua/luapanda/LuaPanda.lua").is_file() and P("Lua/luapanda/LICENSE.txt").is_file(),"embedded LuaPanda")
+ls_src=P("third_party/luasocket/src")
+check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket options select tcp timeout udp usocket".split())
+      and not list(ls_src.glob("*.lua")) and P("third_party/luasocket/LICENSE").is_file()
+      and "moc_luasocket_stopping" in (ls_src/"usocket.c").read_text() and "signal(SIGPIPE, SIG_IGN);" not in (ls_src/"usocket.c").read_text()
+      and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")
+ab=P("iOS/AutoBridge.c").read_text()
+check('if(dbg) dbg_session_setup(L);' in ab and 'static int g_engine_busy' in ab and 'lua_setfield(L, -2, "socket.core")' in ab
+      and ab.count('"socket.core"')==1,"socket.core/LuaPanda only in debug sessions")
 check({"package":"ZIPFoundation"} in app["dependencies"] and
       all(P("iOS",f).is_file() for f in ("AutoBridge.c","CvBridge.mm","ZipHost.swift")),"engine and dependencies")
 check(P("iOS/ZipBackend.c").is_file() and P("third_party/minizip-ng/LICENSE").is_file() and

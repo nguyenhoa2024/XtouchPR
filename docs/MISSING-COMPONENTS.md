@@ -17,7 +17,7 @@
 | libxxtouch/cv/zip/posix | native lib | REPL | viết lại native |
 | tess_ocr+tessdata, onnxruntime, ML lua | OCR/ML | REPL(Vision)/OOS | Codex `OCR-MODEL-AUDIT.md` |
 | openssl/ev/socket stack | native/lua | REPL/OOS | CryptoKit/GCD; remote-control OOS |
-| lpeg/lpeglabel, re/relabel | parser | OOS | không cần |
+| lpeg/lpeglabel, re/relabel | parser | **CÓ** (LPeg 1.1.0 + LPegLabel 1.6.1 nhúng tĩnh, `require` qua preload) | — |
 | alien (FFI), objc | FFI | REFUSED | vượt sandbox |
 | http.lua / cloud-control | remote | REFUSED | thực thi mã từ xa |
 | 1feaks/redirect/licenseguard | inject/license | PP/REFUSED | không nhân bản |

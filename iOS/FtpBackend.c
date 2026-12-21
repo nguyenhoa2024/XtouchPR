@@ -14,6 +14,13 @@
 #include <arpa/inet.h>
 #include <netdb.h>
 
+/* Ghi vào socket mà đầu kia đã đóng: mặc định hệ điều hành gửi SIGPIPE -> app bị giết. Chặn THEO TỪNG lần ghi/socket
+   (không đổi cách xử lý tín hiệu của cả tiến trình): Linux -> cờ MSG_NOSIGNAL; Apple (không có cờ đó) -> SO_NOSIGPIPE
+   đặt trên socket ở set_timeout. Lần ghi khi ấy trả -1/EPIPE -> báo lỗi như mọi lỗi mạng khác. */
+#ifndef MSG_NOSIGNAL
+#define MSG_NOSIGNAL 0
+#endif
+
 static void set_err(char *err, size_t cap, const char *msg){
     if(err && cap){ snprintf(err, cap, "%s", msg); }
 }
@@ -25,6 +32,9 @@ static void set_timeout(int fd, int timeout_ms){
     tv.tv_usec = (timeout_ms % 1000) * 1000;
     setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
     setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+#ifdef SO_NOSIGPIPE
+    { int one = 1; setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &one, sizeof one); }
+#endif
 }
 
 /* Kết nối TCP tới host:port (IPv4). Trả fd hoặc -1. */
@@ -84,7 +94,7 @@ static int ftp_cmd(int fd, const char *cmd, char *reply, size_t rcap){
     if(len <= 0 || (size_t)len >= sizeof line) return -1;
     ssize_t off = 0;
     while(off < len){
-        ssize_t w = send(fd, line + off, (size_t)(len - off), 0);
+        ssize_t w = send(fd, line + off, (size_t)(len - off), MSG_NOSIGNAL);
         if(w <= 0) return -1;
         off += w;
     }
@@ -171,7 +181,7 @@ int moc_ftp_put(const char *host, int port, const char *user, const char *pass,
     while((rd = fread(bufr, 1, sizeof bufr, f)) > 0){
         size_t off = 0;
         while(off < rd){
-            ssize_t w = send(data, bufr + off, rd - off, 0);
+            ssize_t w = send(data, bufr + off, rd - off, MSG_NOSIGNAL);
             if(w <= 0){ ok = 0; break; }
             off += (size_t)w;
         }

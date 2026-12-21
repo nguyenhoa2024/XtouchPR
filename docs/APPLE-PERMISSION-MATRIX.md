@@ -63,7 +63,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `clear.cookies` | Xoá cookie (OWN_SCOPE app) | — (dữ liệu chính app) | — | — | `HTTPCookieStorage`+`WKWebsiteDataStore` (SystemClear.swift) | ✅ xong (own-scope) | n/a | Linux-test PASS; device=0 |
 | `clear.caches` | Xoá cache (OWN_SCOPE app) | — (thư mục Caches app) | — | — | `FileManager` Caches (SystemClear.swift) | ✅ xong (own-scope, KHÔNG đụng Documents) | n/a | Linux-test PASS; device=0 |
 | `clear.keychain` | Xoá keychain-item app (OWN_SCOPE) | — (keychain chính app) | — | — | `SecItemDelete` (SystemClear.swift) | ✅ xong (BẢO VỆ MocLicense/MocWebControl) | n/a | Linux-test PASS; device=0 |
-| `clear.all_photos` | Xoá toàn bộ ảnh | Photos full-access (user) | — (user-prompt) | `NSPhotoLibraryUsageDescription` | `PHAssetChangeRequest.deleteAssets` (chưa dựng) | ⬜ chưa dựng (phá dữ liệu + iOS buộc hỏi) | PENDING_ENTITLEMENT | — |
+| `clear.all_photos` | Xoá toàn bộ ảnh | Photos full-access (người dùng cấp) | — (không cần entitlement; hỏi quyền lúc chạy) | `NSPhotoLibraryUsageDescription` (đã ghi rõ việc xoá) | `PHAssetChangeRequest.deleteAssets` — `iOS/HostFeatures.swift` `moc_host_clear_all_photos` (gồm ảnh ẩn + burst; quyền "giới hạn" bị từ chối) | ✅ đã dựng 2026-12-21 | CODE-READY (khác gốc: iOS buộc hộp xác nhận, ảnh vào "Đã xoá gần đây") | device=0 |
 | 48 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
 
 > Chú giải trạng thái: `✅ xong` = native binding + host đủ, Linux-test PASS; `device=0` = CHƯA kiểm thử trên iPhone thật
@@ -76,7 +76,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `key.{down,up,press,send_text}` | HID / IME | `moc_hid_key` (đã có); `key.send_text` binding đã dựng (weak `moc_hid_send_text`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host/IME → trả lỗi rõ, không giả PASS |
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail}`, `vocr.*` | Screen capture (ReplayKit/private) + Vision | host capture + Vision (đã có đường chạy) | cần quyền chụp màn hình |
 | `screen.{init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}` | Screen capture session | binding đã dựng (weak `moc_screen_session`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
-| `touch.show_pose` | overlay (private) | binding đã dựng (weak `moc_hid_show_pose`, `ddf1203`) | READY-PENDING-PERMISSION |
+| `touch.show_pose` | overlay | 2026-12-21: lớp phủ `UIWindow` TRONG app (`iOS/TouchPose.swift` + `iOS/PoseFeed.swift`) vẽ điểm chạm script | PARTIAL — vẽ đè lên app khác (như gốc) không có API công khai |
 | `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | namespace + binding đã dựng (weak `moc_accel_*`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
 | `utils.add_contacts/remove_all_contacts` | Contacts (`NSContactsUsageDescription`) | ✅ đã dựng (C binding + Swift host, `3796fce`); device-tested=0 | permission runtime; usage-string đã thêm vào project.yml |
 | `utils.open/close_code_scanner` | Camera (`NSCameraUsageDescription`) | ✅ đã dựng (AVCapture host); device-tested=0 | usage-string mở rộng cho quét QR |
@@ -120,8 +120,13 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | Capability | Dùng cho | Cần | Trạng thái |
 |---|---|---|---|
 | App Groups (`group.com.xtouchpr.*`) | Widget ↔ app chia sẻ dữ liệu | bật App Groups trong Developer portal + Provisioning Profile + Entitlements.plist | ENTITLEMENT-PENDING; code widget đã có |
-| ReplayKit Broadcast Upload Extension | chụp màn hình chính chủ (screen.snapshot/ocr trên MÀN HÌNH APP) | thêm Broadcast Upload Extension target + entitlement | thiết kế; chưa dựng extension |
-→ **Chủ dự án**: App Group là quyền phổ biến, Apple thường cấp. ReplayKit broadcast chụp được màn hình app (không chụp app khác).
+| ReplayKit Broadcast Upload Extension | chụp **TOÀN màn hình thiết bị (mọi app)** khi người dùng tự bật phát sóng — nguồn khung cho screen.*/vocr.* | thêm target Broadcast Upload Extension (`RPBroadcastSampleHandler`) + App Group để chuyển khung về app; KHÔNG cần private entitlement | MISSING (khả thi, cần macOS/Xcode + iPhone); chưa dựng extension |
+→ **Chủ dự án**: App Group là quyền phổ biến, Apple thường cấp.
+→ **ĐÍNH CHÍNH 2026-12-21** (ghi cũ "ReplayKit chỉ chụp màn hình app" là SAI): broadcast **hệ thống** (người dùng chọn
+  extension trong Control Center hoặc `RPSystemBroadcastPickerView`) nhận khung hình của **toàn bộ màn hình, kể cả app khác**,
+  có chỉ báo ghi màn hình đỏ. Giới hạn thật: mỗi phiên phải do NGƯỜI DÙNG bấm bắt đầu (script không tự bật được), extension
+  bị giới hạn bộ nhớ (~50 MB), khung tới qua extension → cần App Group/IPC để engine đọc, iOS có thể dừng phát sóng bất kỳ lúc nào.
+  `RPScreenRecorder.startCapture` (in-app) mới là loại CHỈ chụp màn hình app.
 
 ## Tầng 3 — Private entitlement / HID (Apple KHÔNG cấp cho dev bên thứ ba qua Program chuẩn).
 | API | Năng lực | Tại sao hạn chế | Phân loại |
@@ -155,7 +160,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `clear.caches` | Xoá thư mục Caches **của chính app** | gốc xoá cache hệ thống |
 | `clear.app_data` | Xoá tmp/Caches **của chính app** (TRÁNH Documents = script người dùng) | gốc xoá dữ liệu APP KHÁC; nguy cơ phá dữ liệu người dùng → không auto-làm |
 | `clear.keychain`/`all_keychain` | `SecItemDelete` keychain items **của chính app** | gốc xoá keychain toàn hệ thống |
-| `clear.all_photos` | `PHAssetChangeRequest.deleteAssets` (cần quyền Photos full) | iOS BUỘC hỏi xác nhận; không im lặng như gốc; phá dữ liệu người dùng → không auto-làm |
+| `clear.all_photos` | `PHAssetChangeRequest.deleteAssets` (cần quyền Photos full) | **ĐÃ dựng 2026-12-21** (CODE-READY): iOS BUỘC hỏi xác nhận, không im lặng như gốc; trả `true, đã_xoá, bỏ_qua` |
 | `device.set_volume` | `MPVolumeView` slider | không ổn định, Apple không khuyến khích |
 | `device.udid`/`wifi_mac`/`serial_number` | `identifierForVendor`… | **GIÁ TRỊ KHÁC** UDID/MAC/serial thật → không phải cùng dữ liệu gốc |
 → Các API radio-toggle/lock/app-control/gps **không có** đường chính thức nào. Claude KHÔNG tự làm bản thu hẹp phá dữ liệu (`all_photos`, `app_data`) để tránh rủi ro; chờ chủ dự án quyết định.
@@ -194,10 +199,10 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 - **Chức năng hiện tại:** binding + host weak (`moc_screen_session`…) + Vision cho OCR; chưa host → lỗi gọn.
 - **Native module:** host capture + Vision; externs weak trong `AutoBridge.c`.
 - **Framework Apple:** ReplayKit (Broadcast Upload Extension) / screen-capture private; Vision (OCR, công khai).
-- **Entitlement:** **CHƯA khai** entitlement screen-capture. ReplayKit broadcast cần extension target + entitlement broadcast.
-- **Capability/Provisioning:** ReplayKit Broadcast cần thêm App Extension + profile; chụp màn hình APP (không chụp app khác trên iOS chuẩn).
-- **Điều kiện tích hợp sau khi cấp:** dựng Broadcast Upload Extension hoặc host capture hợp lệ → nối symbol weak.
-- **Giới hạn không giải bằng entitlement:** iOS chuẩn KHÔNG cho app bên thứ ba chụp màn hình APP KHÁC (chỉ màn hình chính chủ qua ReplayKit) — automation XXTouch gốc đọc màn hình toàn cục cần JB.
+- **Entitlement:** **CHƯA khai** entitlement screen-capture riêng. Broadcast Upload Extension KHÔNG cần private entitlement — cần target extension + App Group (Tầng 2).
+- **Capability/Provisioning:** thêm App Extension (Broadcast Upload) + profile cho extension + App Group chung với app.
+- **Điều kiện tích hợp:** dựng extension → ghi khung (BGRA, có trần kích thước) vào vùng App Group → host `moc_host_capture` đọc khung mới nhất → nối symbol weak. Chưa dựng (MISSING, khả thi; cần macOS/Xcode để build và iPhone để test).
+- **Giới hạn không giải bằng entitlement:** broadcast phải do NGƯỜI DÙNG bắt đầu mỗi phiên (có chỉ báo đỏ), không chạy âm thầm như gốc; không có API công khai cho app thường TỰ chụp màn hình app khác ngoài đường broadcast này. (Ghi cũ "chỉ chụp màn hình chính chủ" đã được đính chính ở Tầng 2.)
 - **Trạng thái kiểm thử:** SOURCE_READY (Vision OCR công khai dùng được khi có ảnh); device-tested=0.
 
 ### 3) Accelerometer — giả cảm biến — 6 API

@@ -1,0 +1,152 @@
+/* hidlogic.c — test LOGIC của iOS/HID.c trên Linux: biên dịch nhánh iOS với header giả lập
+ * (tests/fakeios/) và cung cấp hàm IOHID GIẢ (dlsym tìm thấy nhờ -rdynamic) ghi lại sự kiện.
+ * Kiểm: chuẩn hoá toạ độ chạm, tên phím gốc (HOMEBUTTON/VOLUMEUP/...), dạng số "#page:usage",
+ * key_known, send_text ASCII + Shift, từ chối ký tự ngoài bảng mà KHÔNG gõ dở.
+ * KHÔNG chứng minh hành vi trên iPhone (IOKit thật + entitlement) — chỉ logic ánh xạ. */
+#include <stdio.h>
+#include <stdint.h>
+#include <string.h>
+#include <stdlib.h>
+
+typedef const void *CFAllocatorRef;
+typedef const void *CFTypeRef;
+typedef int boolean_t;
+CFAllocatorRef kCFAllocatorDefault = 0;
+uint64_t mach_absolute_time(void){ return 1; }
+
+int moc_hid_available(void);
+int moc_hid_key_known(const char *name);
+int moc_hid_send_text(const char *utf8);
+void moc_hid_key(const char *name, int down);
+int moc_hid_key2(const char *name, int down);
+int moc_hid_key_resolve(const char *name, unsigned *page, unsigned *usage);
+int moc_hid_paste(int dry_run);
+int moc_hid_release_stuck(void);
+int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift);
+void moc_hid_touch(int phase, int finger, double px, double py);
+
+static char rec[16384];
+static void add(const char *s){ size_t l=strlen(rec); snprintf(rec+l, sizeof rec - l, "%s", s); }
+static int fails = 0;
+#define CHECK(c,m) do{ if(!(c)){ fprintf(stderr,"FAIL: %s\n",m); fails++; } }while(0)
+
+struct ev { char d[96]; };
+static struct ev pool[4096]; static int npool = 0;
+static void *mk(const char *s){ if(npool >= 4096) return NULL; snprintf(pool[npool].d, sizeof pool[npool].d, "%s", s); return &pool[npool++]; }
+void CFRelease(CFTypeRef p){ (void)p; }
+
+int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; }
+
+void *IOHIDEventSystemClientCreate(CFAllocatorRef a){ (void)a; static int c; return &c; }
+void *IOHIDEventCreateDigitizerEvent(CFAllocatorRef a, uint64_t t, uint32_t tt, uint32_t idx, uint32_t id,
+    uint32_t mask, uint32_t bm, double x, double y, double z, double p, double tw, boolean_t r, boolean_t to, uint32_t o){
+    (void)a;(void)t;(void)tt;(void)idx;(void)id;(void)bm;(void)z;(void)p;(void)tw;(void)r;(void)o;
+    char b[96]; snprintf(b,sizeof b,"D m%u %.3f,%.3f t%d", mask, x, y, to); return mk(b); }
+void *IOHIDEventCreateDigitizerFingerEvent(CFAllocatorRef a, uint64_t t, uint32_t idx, uint32_t id, uint32_t mask,
+    double x, double y, double z, double p, double tw, boolean_t r, boolean_t to, uint32_t o){
+    (void)a;(void)t;(void)id;(void)z;(void)p;(void)tw;(void)r;(void)o;
+    char b[96]; snprintf(b,sizeof b,"F%u m%u %.3f,%.3f t%d", idx, mask, x, y, to); return mk(b); }
+void IOHIDEventAppendEvent(void *parent, void *child, uint32_t o){ (void)parent;(void)o; add("+"); add(((struct ev*)child)->d); add("\n"); }
+void IOHIDEventSystemClientDispatchEvent(void *c, void *e){ (void)c; add("> "); add(((struct ev*)e)->d); add("\n"); }
+static int g_kb_fail = 0;   /* giả lập tạo sự kiện bàn phím thất bại */
+static int g_kb_fail_at = 0; /* >0: lần tạo sự kiện thứ N (đếm ngược) thất bại */
+static int g_kb_fail_more = 0; /* số lần thất bại LIÊN TIẾP thêm sau lần thứ N */
+void *IOHIDEventCreateKeyboardEvent(CFAllocatorRef a, uint64_t t, uint32_t page, uint32_t usage, boolean_t down, uint32_t o){
+    (void)a;(void)t;(void)o; if(g_kb_fail) return NULL;
+    if(g_kb_fail_more > 0 && g_kb_fail_at == 0){ g_kb_fail_more--; return NULL; }
+    if(g_kb_fail_at > 0 && --g_kb_fail_at == 0) return NULL;
+    char b[64]; snprintf(b,sizeof b,"K %X:%X %d", page, usage, down); return mk(b); }
+
+int main(void){
+    CHECK(moc_hid_available() == 1, "available");
+    CHECK(moc_hid_key_known("HOMEBUTTON") == 1 && moc_hid_key_known("homebutton") == 1, "HOMEBUTTON");
+    CHECK(moc_hid_key_known("VOLUMEUP") == 1 && moc_hid_key_known("VOLUMEDOWN") == 1, "VOLUME");
+    CHECK(moc_hid_key_known("#12:64") == 1, "numeric");
+    CHECK(moc_hid_key_known("#12:") == 0 && moc_hid_key_known("#70000:1") == 0 && moc_hid_key_known("#1:2x") == 0, "numeric bad");
+    CHECK(moc_hid_key_known("KHONGCO") == 0, "unknown");
+    /* Menu "Chèn phím (key.press)" của Studio (iOS/Studio.swift keyNames): mọi tên chèn ra phải là phím HID hợp lệ. */
+    {
+        static const char *const studio_keys[] = {"HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "POWER", "RETURN", "ESCAPE", "BACKSPACE", "TAB", "SPACE", "UP", "DOWN", "LEFT", "RIGHT", "PLAYPAUSE", "NEXT", "PREV", "SNAPSHOT", NULL};
+        int n = 0;
+        for(int i = 0; studio_keys[i]; i++){ CHECK(moc_hid_key_known(studio_keys[i]) == 1, studio_keys[i]); n++; }
+        CHECK(n == 19, "studio keyNames count");
+    }
+
+    rec[0]=0; moc_hid_key("HOMEBUTTON", 1); moc_hid_key("HOMEBUTTON", 0);
+    CHECK(strstr(rec,"> K C:40 1") && strstr(rec,"> K C:40 0"), "HOMEBUTTON = 0C:40");
+    rec[0]=0; moc_hid_key("#12:48", 1);
+    CHECK(strstr(rec,"> K C:30 1") != NULL, "#12:48 = POWER 0C:30");
+    rec[0]=0; moc_hid_key("A", 1);
+    CHECK(strstr(rec,"> K 7:4 1") != NULL, "A = 07:04");
+
+    rec[0]=0; CHECK(moc_hid_send_text("Ab1!\n") == 0, "send_text ok");
+    const char *want =
+        "> K 7:E1 1\n> K 7:4 1\n> K 7:4 0\n> K 7:E1 0\n"     /* 'A' = Shift + a */
+        "> K 7:5 1\n> K 7:5 0\n"                              /* 'b' */
+        "> K 7:1E 1\n> K 7:1E 0\n"                            /* '1' */
+        "> K 7:E1 1\n> K 7:1E 1\n> K 7:1E 0\n> K 7:E1 0\n"  /* '!' = Shift + 1 */
+        "> K 7:28 1\n> K 7:28 0\n";                           /* '\n' = Return */
+    CHECK(strcmp(rec, want) == 0, "send_text chuỗi sự kiện");
+    if(strcmp(rec, want)) fprintf(stderr, "got:\n%s", rec);
+
+    rec[0]=0; CHECK(moc_hid_send_text("ok\xC3\xA9") == 2 && rec[0] == 0, "ngoài ASCII -> 2, không gõ dở");
+    CHECK(moc_hid_send_text(NULL) == 1, "NULL -> 1");
+    /* giữ Shift qua key.down -> send_text từ chối (3), không đổi trạng thái; nhả rồi gõ lại được */
+    rec[0]=0; moc_hid_key("#7:225", 1);
+    CHECK(moc_hid_send_text("a") == 3 && strcmp(rec, "> K 7:E1 1\n") == 0, "giữ Shift -> 3, không gõ");
+    moc_hid_key("#7:225", 0);
+    rec[0]=0; CHECK(moc_hid_send_text("a") == 0 && strcmp(rec, "> K 7:4 1\n> K 7:4 0\n") == 0, "nhả Shift -> gõ bình thường");
+    /* tạo sự kiện Shift-down thất bại -> KHÔNG đánh dấu đang giữ (send_text vẫn chạy) */
+    g_kb_fail = 1; moc_hid_key("#7:225", 1); g_kb_fail = 0;
+    rec[0]=0; CHECK(moc_hid_send_text("b") == 0 && strcmp(rec, "> K 7:5 1\n> K 7:5 0\n") == 0, "Shift-down lỗi không bị coi là đang giữ");
+    /* moc_hid_key2 báo trạng thái gửi (engine dùng để KHÔNG ghi nhận phím khi gửi lỗi) */
+    g_kb_fail = 1; CHECK(moc_hid_key2("#7:4", 1) == 1, "tạo sự kiện lỗi -> 1"); g_kb_fail = 0;
+    CHECK(moc_hid_key2("BADNAME", 1) == 1, "tên lạ -> 1");
+    rec[0]=0; CHECK(moc_hid_key2("#7:4", 1) == 0 && moc_hid_key2("#7:4", 0) == 0 && strcmp(rec, "> K 7:4 1\n> K 7:4 0\n") == 0, "gửi được -> 0");
+    /* send_text: gửi lỗi giữa chừng -> 4, đã cố nhả các phím vừa nhấn (kể cả Shift) */
+    rec[0]=0; g_kb_fail_at = 2;   /* 'A': Shift down OK, chữ down LỖI -> nhả Shift */
+    CHECK(moc_hid_send_text("A") == 4 && strcmp(rec, "> K 7:E1 1\n> K 7:E1 0\n") == 0, "send_text chữ lỗi -> nhả Shift, 4");
+    rec[0]=0; g_kb_fail_at = 3;   /* 'A': chữ up lỗi lần 1 -> thử lại thành công -> nhả Shift; gõ xong = 0 */
+    CHECK(moc_hid_send_text("A") == 0 && strcmp(rec, "> K 7:E1 1\n> K 7:4 1\n> K 7:4 0\n> K 7:E1 0\n") == 0, "send_text up lỗi -> thử lại nhả");
+    g_kb_fail_at = 0;
+    /* dán Cmd+V: chuỗi sự kiện đúng; dry-run không gửi; giữ phím bổ trợ -> 3; lỗi -> 4 và luôn nhả Cmd */
+    rec[0]=0; CHECK(moc_hid_paste(1) == 0 && rec[0] == 0, "paste dry-run không gửi");
+    rec[0]=0; CHECK(moc_hid_paste(0) == 0 && strcmp(rec, "> K 7:E3 1\n> K 7:19 1\n> K 7:19 0\n> K 7:E3 0\n") == 0, "paste Cmd+V");
+    moc_hid_key("#7:225", 1);
+    rec[0]=0; CHECK(moc_hid_paste(0) == 3 && moc_hid_paste(1) == 3 && rec[0] == 0, "giữ Shift -> paste 3, không gửi");
+    moc_hid_key("#7:225", 0);
+    rec[0]=0; g_kb_fail_at = 2;   /* V down lỗi -> nhả Cmd */
+    CHECK(moc_hid_paste(0) == 4 && strcmp(rec, "> K 7:E3 1\n> K 7:E3 0\n") == 0, "paste V lỗi -> nhả Cmd, 4");
+    /* R6-05: V-up lỗi 2 lần liên tiếp -> 5 (V kẹt, ghi lại); Cmd vẫn nhả; lần gõ sau nhả V trước; release_stuck */
+    rec[0]=0; g_kb_fail_at = 3; g_kb_fail_more = 1;
+    CHECK(moc_hid_paste(0) == 5 && strcmp(rec, "> K 7:E3 1\n> K 7:19 1\n> K 7:E3 0\n") == 0, "V kẹt -> 5, Cmd đã nhả");
+    g_kb_fail_at = 0; g_kb_fail_more = 0;
+    rec[0]=0; CHECK(moc_hid_send_text("b") == 0 && strcmp(rec, "> K 7:19 0\n> K 7:5 1\n> K 7:5 0\n") == 0, "gõ sau: nhả V kẹt trước");
+    CHECK(moc_hid_release_stuck() == 0, "hết phím kẹt");
+    rec[0]=0; g_kb_fail_at = 2; g_kb_fail_more = 1;   /* 'a': down OK, up lỗi 2 lần -> kẹt */
+    CHECK(moc_hid_send_text("a") == 5, "send_text chữ kẹt -> 5");
+    g_kb_fail_at = 0; g_kb_fail_more = 0;
+    g_kb_fail = 1; CHECK(moc_hid_release_stuck() == 1 && moc_hid_paste(0) == 5, "vẫn kẹt -> không dán"); g_kb_fail = 0;
+    rec[0]=0; CHECK(moc_hid_release_stuck() == 0 && strcmp(rec, "> K 7:4 0\n") == 0, "nhả lại được");
+    { unsigned u = 0; int sh = 0; CHECK(moc_hid_ascii_usage('A', &u, &sh) == 1 && u == 4 && sh == 1 && moc_hid_ascii_usage('\n', &u, &sh) == 1 && u == 0x28, "ascii_usage"); }
+    rec[0]=0; g_kb_fail_at = 1;   /* Cmd down lỗi -> không gửi gì */
+    CHECK(moc_hid_paste(0) == 4 && rec[0] == 0, "paste Cmd lỗi -> 4, không gửi");
+    g_kb_fail_at = 0;
+    /* danh tính phím chuẩn: "a"/"A"/"#0007:4" cùng (7,4); tên lạ -> 0 */
+    { unsigned pg = 0, us = 0;
+      CHECK(moc_hid_key_resolve("a", &pg, &us) == 1 && pg == 7 && us == 4, "a -> 7:4");
+      CHECK(moc_hid_key_resolve("#0007:0004", &pg, &us) == 1 && pg == 7 && us == 4, "#0007:0004 -> 7:4");
+      CHECK(moc_hid_key_resolve("HOMEBUTTON", &pg, &us) == 1 && pg == 12 && us == 64, "HOMEBUTTON -> 12:64");
+      CHECK(moc_hid_key_resolve("BADNAME", &pg, &us) == 0 && moc_hid_key_resolve(NULL, &pg, &us) == 0, "tên lạ -> 0"); }
+
+    rec[0]=0; moc_hid_touch(0, 3, 375, 667);
+    CHECK(strstr(rec,"+F3 m3 0.500,0.500 t1") && strstr(rec,"> D m3 0.500,0.500 t1"), "touch down chuẩn hoá");
+    rec[0]=0; moc_hid_touch(1, 3, 750, 0);
+    CHECK(strstr(rec,"+F3 m4 1.000,0.000 t1") != NULL, "touch move mask Position");
+    rec[0]=0; moc_hid_touch(2, 3, 750, 0);
+    CHECK(strstr(rec,"+F3 m3 1.000,0.000 t0") != NULL, "touch up nhả");
+
+    if(fails){ fprintf(stderr,"HIDLOGIC FAIL (%d)\n", fails); return 1; }
+    puts("HIDLOGIC OK");
+    return 0;
+}

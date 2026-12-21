@@ -86,8 +86,16 @@ int main(void){
         "local st=cv.set_to(newimg(1,1,{9,9,9,9}),{1,2,3,4})\n"
         "local sa,sb,scc,sd=st:pixel(1,1); assert(sa==1 and sb==2 and scc==3 and sd==4,'set_to')\n"
 
+        /* cv.version: ref-C/stub -> nil, lý do (không giả "4.10.0"); cv-real-opencv.sh (OpenCV thật) -> "x.y.z" */
+        "do local v,e=cv.version() assert((v==nil and type(e)=='string') or (type(v)=='string' and v:match('^%d+%.%d+')),'cv.version trung thực') end\n"
         /* 11) get_structuring_element */
         "local se=cv.get_structuring_element('ellipse',5); assert(se.shape=='ellipse' and se.ksize==5,'se')\n"
+        /* kernel từ get_structuring_element dùng được cho morphology_ex (kiểu OpenCV) = dạng tham số rời */
+        "do local k=cv.get_structuring_element('rect',3)\n"
+        "  local a=cv.morphology_ex(cross3(),'erode',k) local b=cv.morphology_ex(cross3(),'erode',3,'rect')\n"
+        "  assert(a and b and a:pixel(2,2)==b:pixel(2,2) and a:pixel(1,1)==b:pixel(1,1),'kernel bảng')\n"
+        "  local c=cv.morphology_ex(cross3(),'dilate',k,2) assert(c and c:pixel(1,1)==255,'kernel + iterations')\n"
+        "  local e1,e2=cv.morphology_ex(cross3(),'erode',{ksize=4}) assert(e1==nil and type(e2)=='string','ksize chẵn bị từ chối') end\n"
 
         /* 12) put_text smoke (merge trả base, giữ kích thước) */
         "local base=newimg(20,20,(function() local t={} for i=1,20*20*4 do t[i]=0 end return t end)())\n"

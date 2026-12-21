@@ -3,6 +3,7 @@
    Mục đích: chứng minh API GỌI ĐƯỢC + marshaling đúng + regression. KHÔNG phải test thiết bị. */
 #define _DEFAULT_SOURCE 1
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
 #include "Bridge.h"
@@ -50,6 +51,25 @@ int main(void){
         "thread.dispatch(function() thread.wait(1) good=true end)\n"              /* thread tốt */
         "thread.run_loop(30)\n"                                                   /* không throw ra ngoài */
         "assert(good==true, 'thread tốt phải chạy xong dù thread khác lỗi')\n"
+        /* ---- như gốc: luồng chạy trong sys.msleep của luồng chính; task sys.msleep = nhường ---- */
+        "do local log={}\n"
+        "  local id=thread.dispatch(function() log[#log+1]='t1' sys.msleep(10) log[#log+1]='t2' end)\n"
+        "  sys.msleep(1) assert(log[1]=='t1' and log[2]==nil, 'task chạy trong msleep chính, rồi nhường')\n"
+        "  assert(thread.wait(id, 2)==true and log[2]=='t2', 'thread.wait(id) chờ task xong')\n"
+        "  local slow=thread.dispatch(function() sys.msleep(5000) end)\n"
+        "  assert(thread.wait(slow, 0.02)==false, 'hết hạn -> false') assert(thread.kill(slow))\n"
+        "  local n=0 local tid=thread.timer_start(1,function() n=n+1 sys.msleep(2) end,true)\n"
+        "  sys.msleep(15) thread.timer_stop(tid) assert(n>=2, 'timer chạy trong msleep, msleep trong callback không đệ quy: '..n)\n"
+        "  local gen=coroutine.wrap(function() sys.msleep(1) coroutine.yield('g') end)\n"
+        "  local inner=thread.dispatch(function() log.g=gen() end) thread.wait(inner, 1) assert(log.g=='g', 'coroutine người dùng lồng trong task') end\n"
+        /* ---- R2-03/04: timer một lần KHÔNG chạy lại khi callback ngủ/pump lồng; wait trong callback -> lỗi rõ ---- */
+        "do local c=0 timer.after(0,function() c=c+1 sys.msleep(1) thread.pump() end) thread.pump() thread.pump() assert(c==1,'one-shot chạy 1 lần: '..c)\n"
+        "  local tid=thread.dispatch(function() sys.msleep(10) end) local werr\n"
+        "  timer.after(0,function() local ok,e=pcall(thread.wait,tid,1) werr=e end) thread.pump()\n"
+        "  assert(type(werr)=='string' and werr:find('callback',1,true),'wait trong callback -> lỗi rõ') thread.kill(tid)\n"
+        "  local added=0 timer.after(0,function() for i=1,50 do timer.after(1000,function() end) end added=1 end) thread.pump()\n"
+        "  assert(added==1) for id in pairs(thread._timers) do thread.timer_stop(id) end\n"
+        "  assert(thread._pumping==false) end\n"
         /* ---- timer ---- */
         "local t0 = timer.tick(); assert(type(t0)=='number')\n"
         "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"
@@ -65,8 +85,8 @@ int main(void){
         "local cv2,ce2=cloud_ocr.ocr(12345); assert(cv2==nil and type(ce2)=='string')\n"  /* kiểu sai -> nil,err */
         "cloud_ocr.endpoint=nil\n"                                              /* reset trạng thái */
         /* ---- vocr.report_error: log cục bộ, trả true ---- */
-        "assert(vocr.report_error('loi test')==true)\n"
-        "assert(vocr.report_error({code=1})==true)\n"
+        "assert(vocr.report_error('loi test')==nil)\n"
+        "assert(vocr.report_error({code=1})==nil)\n"
         /* ---- utils.launch_args / is_launch_via_app (mặc định an toàn khi host chưa đặt) ---- */
         "assert(type(utils.launch_args())=='table' and #utils.launch_args()==0)\n"
         "assert(utils.is_launch_via_app()==false)\n"
@@ -99,8 +119,10 @@ int main(void){
         "do local ok,e=accelerometer.shake(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=accelerometer.rotate_home_on_left(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
-        "do local ok,e=screen.is_keeped(); assert(ok==nil and type(e)=='string') end\n"
-        "do local ok,e=screen.init_home_on_bottom(); assert(ok==nil and type(e)=='string') end\n"
+        "assert(screen.is_keeped()==false)\n"                                   /* keep thất bại -> không giữ */
+        "assert(screen.init_home_on_bottom()==true and screen.init(1)==true and screen.init(0)==true)\n"
+        "assert(not pcall(screen.init,4) and not pcall(screen.init,-1))\n"
+        "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
         /* ---- path.*: quản lý đường dẫn thống nhất (data_path='/stub/Documents' trong hoststub) ---- */
         "assert(type(path)=='table' and type(path.join)=='function' and type(path.remap_legacy)=='function')\n"
         "assert(path.join('/a','b','c')=='/a/b/c', 'join='..tostring(path.join('/a','b','c')))\n"
@@ -173,8 +195,10 @@ int main(void){
            tham số TRƯỚC khi gọi host. Xác nhận C-marshaling + guard cho 13 API trước đây chưa phủ. */
         "assert(type(webview)=='table' and type(webview.show)=='function' and type(webview.eval)=='function')\n"
         "do local r,e=webview.show('<b>hi</b>',true); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
-        "do local r,e=webview.eval(0,'1+1'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
-        "do local r,e=webview.eval(-1,'x'); assert(r==nil and type(e)=='string' and e:find('hợp lệ',1,true)) end\n"  /* validate id TRƯỚC host */
+        /* id chưa do script tạo -> lỗi rõ TRƯỚC host (một bảng id duy nhất, review Codex R3-06) */
+        "do local r,e=webview.eval(0,'1+1'); assert(r==nil and type(e)=='string' and e:find('không tồn tại',1,true)) end\n"
+        "do local r,e=webview.eval(-1,'x'); assert(r==nil and type(e)=='string' and e:find('không tồn tại',1,true)) end\n"
+        "do local r,e=webview.eval('1+1'); assert(r==nil and type(e)=='string' and e:find('chưa có',1,true)) end\n"
         "do local r,e=webview.frame(1,0,0,10,10); assert(r==nil and type(e)=='string') end\n"
         "do local r,e=webview.hide(5); assert(r==nil and type(e)=='string') end\n"
         "do local r,e=webview.destroy(5); assert(r==nil and type(e)=='string') end\n"
@@ -211,11 +235,165 @@ int main(void){
         "assert(clear.caches()==true)\n"
         "assert(clear.keychain()==true)\n"
         /* các clear còn lại VẪN PLATFORM-UNSUPPORTED (không tự làm bản phá dữ liệu) */
-        "do local r,e=clear.all_photos(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        /* all_photos: PhotoKit thật trên iOS; stub đặt photos=denied -> perm_gate CHẶN sớm (không còn UNSUPPORTED) */
+        "do local r,e=clear.all_photos(); assert(r==nil and type(e)=='string' and e:find('photos',1,true) and e:find('denied',1,true) and not e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
         "do local r,e=clear.app_data(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
         "do local r,e=clear.all_keychain(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        /* ---- hành vi GỐC mới (FINAL AUDIT 2026-12-21) ---- */
+        "do local d='/tmp/moc_apicover_ls' file.remove(d..'/a/b.txt') file.remove(d..'/top.txt')\n"
+        "  assert(file.mkdir(d..'/a')) assert(file.write(d..'/a/b.txt','x')) assert(file.write(d..'/top.txt','y'))\n"
+        "  assert(file.exists(d)=='directory' and file.exists(d..'/top.txt')=='file' and file.exists(d..'/khong')==false)\n"
+        "  local all=file.list(d,true) local set={} for _,v in ipairs(all) do set[v]=true end\n"
+        "  assert(set[d..'/a'] and set[d..'/a/b.txt'] and set[d..'/top.txt'] and #all==3, #all)\n"
+        "  local names=file.list(d) assert(#names==2)\n"
+        "  assert(file.list(d..'/top.txt',true)==nil)\n"
+        "  file.remove(d..'/a/b.txt') file.remove(d..'/top.txt') end\n"
+        "do local im=image.new(3,2) assert(im:width()==3 and im:height()==2) local r,g,b,a=im:pixel(1,1) assert(r==0 and g==0 and b==0 and a==0) end\n"
+        "assert(string.atrim(' a b\\tc ')=='abc' and ('abc'):md5()==utils.md5('abc') and string.to_hex('A')==utils.hex_encode('A'))\n"
+        "assert(string.from_hex(string.to_hex('xy'))=='xy' and string.base64_decode(string.base64_encode('hi'))=='hi' and string.sha1('a')==utils.sha1('a'))\n"
+        "assert(math.type(sys.mtime())=='integer' and sys.mtime()>1700000000000)\n"
+        "do local w,h=screen.size() assert(math.type(w)=='integer' and math.type(h)=='integer') end\n"
+        "do local r,e=clear.keychain('com.khac.app') assert(r==nil and e:find('PLATFORM-LIMIT',1,true)) end\n"
+        "do local r,e=app.data_path('com.khac.app') assert(r==nil and e:find('PLATFORM-LIMIT',1,true)) end\n"
+        "assert(type(app.data_path(app.bundle_id()))=='string' and type(app.data_path())=='string')\n"
+        "assert(clear.keychain(app.bundle_id())==true)\n"
+        "assert(device.front_orien()==0)\n"
+        /* require .lua người dùng (văn bản, cùng sandbox) + chặn bytecode + toán 5.3 + XXT_*_PATH */
+        "do local d='/tmp/moc_apicover_req' file.mkdir(d..'/pkg')\n"
+        "  assert(file.write(d..'/mymod.lua','local M={} function M.add(a,b) return a+b end return M'))\n"
+        "  assert(file.write(d..'/pkg/init.lua','return {name=...}'))\n"
+        "  assert(file.write(d..'/bad.lua','return ('))\n"
+        "  local old=package.path package.path=d..'/?.lua;'..d..'/?/init.lua'\n"
+        "  local m=require('mymod') assert(m.add(2,3)==5 and require('mymod')==m)\n"
+        "  assert(require('pkg').name=='pkg')\n"
+        "  assert(package.searchpath('mymod', package.path)==d..'/mymod.lua')\n"
+        "  assert(not pcall(require,'../etc/passwd') and not pcall(require,'/abs') and not pcall(require,'khong_co_mod'))\n"
+        "  assert(not pcall(require,'bad'))\n"
+        "  local bc=string.dump(function() return 1 end)\n"
+        "  local f,e=load(bc) assert(f==nil and e:find('binary',1,true))\n"
+        "  assert(file.write(d..'/bc.out',bc)) local g,e2=loadfile(d..'/bc.out') assert(g==nil and e2:find('binary',1,true))\n"
+        "  assert(not pcall(dofile,d..'/bc.out'))\n"
+        "  assert(load('return x','c','t',{x=7})()==7 and load('return 1+1')()==2)\n"
+        "  package.path=old\n"
+        "  for _,f in ipairs({'mymod.lua','pkg/init.lua','bad.lua','bc.out'}) do file.remove(d..'/'..f) end end\n"
+        "assert(math.pow(2,10)==1024 and math.ldexp(0.5,3)==4 and math.abs(math.log10(1000)-3)<1e-12)\n"
+        "do local m,e=math.frexp(8) assert(m==0.5 and e==4) m,e=math.frexp(-3) assert(m==-0.75 and e==2) assert(math.frexp(0)==0) end\n"
+        "do local m,e=math.frexp(0x1p1023) assert(m==0.5 and e==1024) assert(math.ldexp(0.5,1024)==0x1p1023) assert(math.ldexp(1,math.maxinteger)==math.huge) end\n"
+        /* require: false không được cache (như Lua chuẩn); preload tự ghi package.loaded được giữ */
+        "do local cnt=0 package.preload.f_mod=function() cnt=cnt+1 return false end\n"
+        "  assert(require('f_mod')==false and require('f_mod')==false and cnt==2, 'false không cache')\n"
+        "  package.preload.ex_mod=function(name) package.loaded[name]={value=42} end\n"
+        "  assert(require('ex_mod').value==42)\n"
+        "  package.preload.nil_mod=function() end assert(require('nil_mod')==true) end\n"
+        "assert(math.abs(math.cosh(0)-1)<1e-12 and math.sinh(0)==0 and math.tanh(100)==1.0 and unpack==table.unpack)\n"
+        "assert(XXT_HOME_PATH=='/stub/Documents' and XXT_SCRIPTS_PATH=='/stub/Documents/lua/scripts' and XXT_CONF_FILE_NAME=='/stub/Documents/1ferver.conf')\n"
+        "assert(package.path=='' or package.path:find('/stub/Documents/lua/scripts/?.lua',1,true)==1)\n"
         "sys.log('APICOVER OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
-    if(rc) fprintf(stderr,"apicover LỖI: %s\n", out);
-    return rc ? 1 : 0;
+    if(rc){ fprintf(stderr,"apicover LỖI: %s\n", out); return 1; }
+    /* moc_auto_run_ex: tham số khởi chạy do host truyền (JSON) + cờ chạy từ app; không rò sang lần chạy sau */
+    rc = moc_auto_run_ex("local a=utils.launch_args() assert(a.mode=='x' and a.n==3 and a.list[2]=='b', 'launch_args')\n"
+                         "assert(utils.is_launch_via_app()==true)", "{\"mode\":\"x\",\"n\":3,\"list\":[\"a\",\"b\"]}", 1, out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover launch_ex LỖI: %s\n", out); return 1; }
+    /* JSON tham số hỏng / không phải object|array / lồng quá sâu -> lỗi khởi chạy rõ ràng, script KHÔNG chạy (R4-08) */
+    rc = moc_auto_run_ex("error('không được chạy')", "{khong-phai-json", 0, out, sizeof out);
+    if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex JSON hỏng rc=%d out=%s\n", rc, out); return 1; }
+    rc = moc_auto_run_ex("error('không được chạy')", "\"chuoi\"", 0, out, sizeof out);
+    if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex scalar rc=%d out=%s\n", rc, out); return 1; }
+    { char deep[1200]; int i = 0; for(; i < 300; i++) deep[i] = '['; deep[i++] = '1'; for(int j = 0; j < 300; j++) deep[i++] = ']'; deep[i] = 0;
+      rc = moc_auto_run_ex("error('không được chạy')", deep, 0, out, sizeof out);
+      if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex sâu rc=%d out=%s\n", rc, out); return 1; } }
+    rc = moc_auto_run("assert(next(utils.launch_args())==nil and utils.is_launch_via_app()==false)", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover launch reset LỖI: %s\n", out); return 1; }
+    /* proc_*: giá trị cũ, hàng đợi FIFO, sống QUA lần chạy (kho trong tiến trình); print.out; deep_print; nLog */
+    rc = moc_auto_run(
+        "assert(proc_put('k','v1')=='' and proc_put('k','v2')=='v1' and proc_get('k')=='v2' and proc_get('khong')=='')\n"
+        "assert(proc_queue_push('q','a')==1 and proc_queue_push('q','b')==2 and proc_queue_size('q')==2)\n"
+        "assert(proc_queue_pop('q')=='a' and proc_queue_size('q')==1)\n"
+        "assert(not pcall(proc_put,'',1) and not pcall(proc_put,string.rep('k',257),1))\n"
+        "print('dòng 1', 2) print(nil) assert(print.out()=='dòng 1\\t2\\nnil\\n', print.out())\n"
+        "local s=table.deep_print({b={1,2},a='x'}) assert(s:find('a = \"x\"',1,true) and s:find('[1] = 1',1,true))\n"
+        "local cyc={} cyc.me=cyc assert(table.deep_print(cyc):find('<vòng>',1,true))\n"
+        "assert(nLog('a',1)==true)\n"
+        "local e1,m1=string.aes128_encrypt('x','k') assert(e1==nil and type(m1)=='string')\n"
+        "local g1,m2=string.from_gbk('\\xC4\\xE3') assert(g1==nil and type(m2)=='string')\n", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover proc/print LỖI: %s\n", out); return 1; }
+    rc = moc_auto_run("assert(proc_get('k')=='v2' and proc_queue_pop('q')=='b' and proc_queue_pop('q')=='')\n"
+                      "for i=1,5 do proc_queue_push('q2',i) end assert(proc_queue_clear('q2')==5 and proc_queue_size('q2')==0)\n"
+                      "assert(print.out()=='', 'bộ đệm print mới mỗi lần chạy')", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover proc persist LỖI: %s\n", out); return 1; }
+    rc = moc_auto_run("sys.log('before') os.restart() error('không tới đây')", out, sizeof out);
+    if(rc != 3 || strcmp(out,"restart")){ fprintf(stderr,"apicover os.restart rc=%d out=%s\n", rc, out); return 1; }
+    /* R3-08: launch args giữ null (json.null) -> mảng không bị cắt, {"v":null} khác khoá vắng */
+    rc = moc_auto_run_ex("local a=utils.launch_args() assert(#a==3 and a[1]==1 and a[2]==json.null and a[3]==json.null, 'null: '..#a)",
+                         "[1,null,null]", 0, out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover launch null LỖI: %s\n", out); return 1; }
+    /* R3-01 / R3-09 / R3-07: run_loop lồng trong callback -> lỗi (không treo); thread.wait từ coroutine lồng -> lỗi;
+       merge toạ độ cực trị -> không làm gì (không tràn số có dấu) */
+    rc = moc_auto_run(
+        "local r1 timer.after(0, function() local ok,e=pcall(thread.run_loop) r1 = (not ok) and tostring(e) end)\n"
+        "thread.dispatch(function() end) thread.run_loop() assert(r1 and r1:find('đang chạy',1,true), tostring(r1))\n"
+        "local target = thread.dispatch(function() sys.msleep(5) end) local r2\n"
+        "thread.dispatch(function() local co=coroutine.create(function() return thread.wait(target) end)\n"
+        "  local ok,e=coroutine.resume(co) r2 = (not ok) and tostring(e) end)\n"
+        "thread.run_loop() assert(r2 and r2:find('lồng',1,true), tostring(r2))\n"
+        "local a, b = image.new(3,3), image.new(3,3,string.rep('\\255\\0\\0\\255', 9))\n"
+        "assert(a:merge(b, math.mininteger, 1)==a and a:merge(b, math.maxinteger, 1)==a)\n"
+        "assert(image.merge(a, b, 1, math.mininteger)==a and image.merge(a, b, 1, math.maxinteger)==a)\n"
+        "assert(a:merge(b, -2, 1)==a and a:merge(b, 4, 1)==a)\n"
+        "local r,g = a:pixel(1,1) assert(r==0 and g==0, 'không vẽ gì')\n"
+        "assert(a:merge(b, 3, 3)==a) r = a:pixel(3,3) assert(r==255, 'góc chồng 1 điểm')\n", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover R3 LỖI: %s\n", out); return 1; }
+    /* R4-01: nhận diện restart KHÔNG gọi metamethod; bảng lỗi thường không giả được restart.
+       R13-02 (đổi ngữ nghĩa có chủ đích): pcall chỉ nhận false một lần — yêu cầu restart vẫn giữ, lần chạy kết thúc rc 3. */
+    rc = moc_auto_run("error(setmetatable({}, {__index=function() error('phụ') end}), 0)", out, sizeof out);
+    if(rc != 1){ fprintf(stderr,"apicover R4-01 metamethod rc=%d out=%s\n", rc, out); return 1; }
+    rc = moc_auto_run("error({_moc_restart=true}, 0)", out, sizeof out);
+    if(rc != 1){ fprintf(stderr,"apicover R4-01 giả restart rc=%d\n", rc); return 1; }
+    rc = moc_auto_run("local ok=pcall(os.restart) assert(ok==false)", out, sizeof out);
+    if(rc != 3 || strcmp(out, "restart")){ fprintf(stderr,"apicover R4-01 pcall restart rc=%d out=%s\n", rc, out); return 1; }
+    /* R4-05 / R4-10: ngân sách tổng 64 MiB; khoá chỉ có hàng đợi tự gỡ khi rỗng (không chiếm chỗ khoá) */
+    rc = moc_auto_run(
+        "local v=string.rep('x',1024*1024) local n=0\n"
+        "while true do local ok,e=pcall(proc_queue_push,'big',v) if not ok then assert(tostring(e):find('64 MiB',1,true), tostring(e)) break end n=n+1 assert(n<=64) end\n"
+        "assert(n>=60 and n<=64, 'n='..n) assert(proc_queue_clear('big')==n)\n"
+        "assert(proc_queue_push('big',v)==1 and proc_queue_pop('big')==v and proc_queue_size('big')==0)\n"
+        "for i=1,4100 do local k='tmp-'..i proc_queue_push(k,'x') proc_queue_clear(k) end\n"
+        "for i=1,4100 do local k='tmq-'..i proc_queue_push(k,'x') assert(proc_queue_pop(k)=='x') end\n"
+        "assert(proc_queue_push('new-key','x')==1 and proc_queue_clear('new-key')==1)\n"
+        "assert(not pcall(proc_put,'big2',string.rep('y',1024*1024+1)))\n", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover R4-05/10 LỖI: %s\n", out); return 1; }
+    /* R4-07: print.out() không vượt 1 MiB (kể cả MỘT dòng quá dài — giữ phần cuối); bỏ dòng cũ O(1) */
+    rc = moc_auto_run(
+        "print(string.rep('a',10)..string.rep('x',2*1024*1024)) local o=print.out() assert(#o==1048576 and o:sub(-1)=='\\n' and not o:find('a',1,true))\n"
+        "local t0=os.clock() for i=1,100000 do print('') end print(string.rep('z',1048575)) assert(#print.out()==1048576)\n"
+        "assert(os.clock()-t0 < 20, 'bỏ dòng cũ quá chậm')\n", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover R4-07 LỖI: %s\n", out); return 1; }
+    /* R5-08: os.restart() trong task của scheduler -> chuyển tiếp ra ngoài, host nhận rc 3 */
+    rc = moc_auto_run("thread.dispatch(function() os.restart() end) thread.run_loop() error('không tới đây')", out, sizeof out);
+    if(rc != 3){ fprintf(stderr,"apicover R5-08 rc=%d out=%s\n", rc, out); return 1; }
+    /* R5-01: phần tử RỖNG vẫn tính vào ngân sách (không phình RAM ngoài ngân sách); clear trả lại */
+    rc = moc_auto_run(
+        "local k, err = 0\n"
+        "while not err do k = k + 1 local key = 'empty-'..k\n"
+        "  for j = 1, 10000 do local ok, e = pcall(proc_queue_push, key, '') if not ok then err = tostring(e) break end end end\n"
+        "assert(err:find('64 MiB',1,true), err) assert(k < 200, 'phần tử rỗng không được tính: '..k)\n"
+        "for i = 1, k do proc_queue_clear('empty-'..i) end\n"
+        "assert(proc_queue_push('sau', string.rep('x', 1024*1024))==1 and proc_queue_clear('sau')==1, 'ngân sách đã trả lại')\n"
+        "proc_put('giữ', 'x') for i = 1, 1000 do proc_queue_push('giữ', '') end for i = 1, 1000 do proc_queue_pop('giữ') end\n"
+        "assert(proc_get('giữ')=='x' and proc_queue_size('giữ')==0)\n", out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover R5-01 LỖI: %s\n", out); return 1; }
+    /* R5-03 / R6-09: __gc lúc đóng gọi API trả bộ đệm native -> BỊ TỪ CHỐI (không rò, không crash).
+       Finalizer ghi kết quả ra tệp; harness đọc SAU khi script kết thúc (thiếu tệp = finalizer không chạy = FAIL). */
+    { char fin[] = "/tmp/moc-apicover-fin-XXXXXX"; int fd = mkstemp(fin); if(fd < 0){ perror("mkstemp"); return 1; } close(fd); remove(fin);
+      char code2[1024];
+      snprintf(code2, sizeof code2, "proc_put('lớn', string.rep('x', 4096))\n"
+               "_G.fin = setmetatable({}, {__gc=function() local ok, e = pcall(proc_get, 'lớn')\n"
+               "  file.write('%s', ok and 'THÀNH CÔNG' or ('TỪ CHỐI ' .. tostring(e))) end})", fin);
+      rc = moc_auto_run(code2, out, sizeof out);
+      char got[256] = {0}; FILE *f = fopen(fin, "rb"); if(f){ size_t r = fread(got, 1, sizeof got - 1, f); got[r] = 0; fclose(f); } remove(fin);
+      if(rc || strncmp(got, "TỪ CHỐI", strlen("TỪ CHỐI")) || !strstr(got, "kết thúc")){
+          fprintf(stderr,"apicover R5-03/R6-09 rc=%d finalizer=[%s]\n", rc, got); return 1; } }
+    puts("APICOVER LAUNCH OK");
+    return 0;
 }

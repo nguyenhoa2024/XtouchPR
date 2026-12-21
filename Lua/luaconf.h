@@ -83,6 +83,9 @@
 #if defined(LUA_USE_IOS)
 #define LUA_USE_POSIX
 #define LUA_USE_DLOPEN
+/* XtouchPR: iOS cấm tạo tiến trình — liolib không tham chiếu popen/pclose (engine cũng gỡ io.popen khỏi bảng). */
+#define l_popen(L,c,m)	((void)(c), (void)(m), luaL_error(L, "'popen' not supported"), (FILE*)0)
+#define l_pclose(L,file)	((void)(L), (void)(file), -1)
 #endif
 
 

@@ -50,11 +50,15 @@ func moc_host_clear_caches(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -
         scSetErr(err, errcap, "clear.caches: không tìm được thư mục Caches"); return 1
     }
     var lastErr: String? = nil
-    if let kids = try? fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) {
-        for u in kids {
-            do { try fm.removeItem(at: u) }
-            catch { lastErr = error.localizedDescription }   // tiếp tục xoá các mục còn lại
-        }
+    let kids: [URL]
+    do { kids = try fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) }
+    catch {
+        if !fm.fileExists(atPath: caches.path) { return 0 }  // chưa có Caches -> không có gì để xoá
+        scSetErr(err, errcap, "clear.caches: không liệt kê được Caches (\(error.localizedDescription))"); return 1
+    }
+    for u in kids {
+        do { try fm.removeItem(at: u) }
+        catch { lastErr = error.localizedDescription }   // tiếp tục xoá các mục còn lại
     }
     if let lastErr { scSetErr(err, errcap, "clear.caches: một số mục không xoá được (\(lastErr))"); return 1 }
     return 0
@@ -74,15 +78,22 @@ func moc_host_clear_keychain(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int)
     if st != errSecSuccess {
         scSetErr(err, errcap, "clear.keychain: không đọc được keychain (OSStatus \(st))"); return 1
     }
-    guard let items = out as? [[String: Any]] else { return 0 }
-    for it in items {
-        guard let svc = it[kSecAttrService as String] as? String else { continue }  // không rõ service -> bỏ qua (an toàn)
+    guard let items = out as? [[String: Any]] else {
+        scSetErr(err, errcap, "clear.keychain: dữ liệu keychain không đọc được"); return 1
+    }
+    var failed: [String] = []
+    for svc in Set(items.compactMap { $0[kSecAttrService as String] as? String }) {  // không rõ service -> bỏ qua (an toàn)
         if scProtectedServices.contains(svc) { continue }                            // BẢO VỆ license/web-control
         let del: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: svc
         ]
-        SecItemDelete(del as CFDictionary)                   // lỗi riêng lẻ -> bỏ qua, tiếp tục
+        let ds = SecItemDelete(del as CFDictionary)          // lỗi riêng lẻ -> ghi nhận, vẫn xoá tiếp
+        if ds != errSecSuccess && ds != errSecItemNotFound { failed.append("\(svc) (OSStatus \(ds))") }
+    }
+    if !failed.isEmpty {
+        scSetErr(err, errcap, "clear.keychain: không xoá được \(failed.count) service: " + failed.prefix(3).joined(separator: ", "))
+        return 1
     }
     return 0
 }

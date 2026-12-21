@@ -15,6 +15,17 @@
 
 ## Hồ sơ dependency hiện tại
 
+### LuaSocket 3.1.0 (lõi `socket.core`) + LuaPanda 3.3.1 — ✅ đạt checklist, NGOẠI LỆ có kiểm soát ở mục 4 (mạng)
+| Mục | Giá trị |
+|---|---|
+| Nguồn / SHA-256 | LuaSocket: lunarmodules `v3.1.0.tar.gz` `bf033aeb…cca6e`; LuaPanda: Tencent `Debugger/LuaPanda.lua` commit `e3ac3d33…` `9d1e49bb…f633` — chi tiết `third_party/luasocket/README.provenance.md`, `Lua/luapanda/README.provenance.md` |
+| Giấy phép | MIT (LuaSocket); BSD-3-Clause + JSON4Lua MIT (LuaPanda) |
+| Mục 4 (socket) | Bản chất là thư viện mạng — CHỈ gắn trong phiên gỡ lỗi từ xa đã xác thực (kết nối NGƯỢC tới IP người gọi, như bản gốc); phiên thường không có `socket.core` |
+| Sửa cục bộ | Dừng được ở mọi chờ/đọc/ghi, hạn chờ đơn điệu, không đổi SIGPIPE cả tiến trình, cấm nhánh `SOCKET_SELECT` (R33–R35) |
+| Tra CVE (2026-12-22) | Không thấy CVE cho LuaSocket hay LuaPanda. CVE-2023-32668 (LuaTeX bật socket mặc định) = mẫu XtouchPR đã tránh; CVE-2017-18265 (Prosody) không áp dụng |
+| Test | `tests/luadebug.c` D1–D16 (+ ASan/UBSan), `tests/ftpapi.c`, `release-validate` |
+| Review chéo | Codex R33–R36 |
+
 ### LPeg 1.1.0 — ✅ đạt toàn bộ checklist
 | Mục | Giá trị |
 |---|---|
@@ -28,6 +39,21 @@
 | Test | `tests/lpeg.c` (nhóm 3i) — pattern/capture/grammar/UTF-8/re/stress; ASan/UBSan sạch |
 | Review chéo | Claude tích hợp · Codex review (re_embed `sizeof` length đúng, preload đúng chỗ) |
 | Tích hợp | biên dịch tĩnh; `require('lpeg')`/`require('re')` qua `package.preload` (require sandbox, không nạp đĩa) |
+
+### LPegLabel 1.6.1 — ✅ đạt toàn bộ checklist (FA22, 2026-12-22)
+| Mục | Giá trị |
+|---|---|
+| Nguồn | https://github.com/sqmedeiros/lpeglabel/archive/refs/tags/v1.6.1-1.tar.gz (Sérgio Medeiros) |
+| SHA-256 | `8ae6b44b789d8c1dfbca1ca684308c47657fb0f5f4e7f6ee770147d27c25d1d7` |
+| Nguồn thứ 2 | luarocks.org `lpeglabel-1.6.1-1.rockspec` (manifest `sergio-medeiros`) **trùng byte** với `rockspecs/` trong tarball, trỏ đúng tag; luarocks không có src.rock riêng cho bản này |
+| Khớp bản gốc | binary gốc `bin/lib/lpeglabel.so` chứa chuỗi `LPegLabel 1.6.1` (đọc tĩnh) = `#define VERSION "1.6.1"` |
+| Giấy phép | MIT (Sérgio Medeiros; phần LPeg © Lua.org, PUC-Rio) — `Lua/lpeglabel/LICENSE` |
+| Pin | Nguồn vendored trong repo (`Lua/lpeglabel/`), không SPM/động |
+| Sửa cục bộ | DUY NHẤT: `lpltypes.h` thêm `#include "lpl_rename.h"` (đổi tên 12 ký hiệu trùng LPeg → `lpl_*`); `relabel_embed.c` sinh bằng `tests/gen_lua_embed.py` |
+| Quét | Không I/O/mạng/exec; includes: lua.h/lauxlib.h/assert.h/ctype.h/limits.h/string.h/stdio.h |
+| Sandbox | Máy khớp mẫu thuần trên chuỗi in-memory → không chạm sandbox |
+| Test | `tests/lpeglabel.c` (bước 3i2) + kiểm `nm` không trùng ký hiệu với LPeg; ASan/UBSan |
+| Tích hợp | biên dịch tĩnh; `require('lpeglabel')`/`require('relabel')` qua `package.preload` |
 
 ### ZIPFoundation 0.9.21 — ✅ pin
 | Mục | Giá trị |
@@ -59,5 +85,5 @@
 | Lưu ý | Phần cv.* C THUẦN (resize/warp/erode/dilate/hough…) KHÔNG cần OpenCV; chỉ morphology_ex/canny/match_template host dùng |
 
 ## Đánh giá chưa thêm (cân nhắc, CHƯA tích hợp)
-- **lpeglabel/relabel**: mở rộng LPeg (labeled failures). KHÔNG thêm: trùng ký hiệu `luaopen_lpeg`-họ với LPeg (xung đột link), và `re` đã phủ phần lớn nhu cầu PEG. Thêm sau nếu có nhu cầu thực + tách ký hiệu.
+- ~~lpeglabel/relabel~~: ĐÃ THÊM ở FA22 (xem hồ sơ LPegLabel 1.6.1 ở trên — trùng ký hiệu đã tách bằng `lpl_rename.h`).
 - socket/ssl/curl/http.lua: **từ chối** (iOS cấm raw socket / RCE) — xem FUNCTIONAL-GAPS.

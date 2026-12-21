@@ -11,6 +11,8 @@ static void add(const char *b){ strncat(rec, b, sizeof(rec)-strlen(rec)-1); }
 
 void moc_hid_touch(int phase,int finger,double x,double y){ char b[128]; snprintf(b,sizeof b,"T%d f%d %.0f,%.0f\n",phase,finger,x,y); add(b); }
 void moc_hid_key(const char *n,int d){ char b[128]; snprintf(b,sizeof b,"K %s %d\n",n,d); add(b); }
+/* touch.show_pose: engine báo cùng điểm chạm (pixel vật lý) cho overlay host */
+void moc_host_pose_touch(int phase,int finger,double x,double y){ char b[128]; snprintf(b,sizeof b,"P%d f%d %.0f,%.0f\n",phase,finger,x,y); add(b); }
 void moc_host_log(const char *m){ char b[512]; snprintf(b,sizeof b,"L %s\n",m); add(b); }
 void moc_host_toast(const char *m){ char b[512]; snprintf(b,sizeof b,"O %s\n",m); add(b); }
 int  moc_host_screen_size(double *w,double *h){ *w=8; *h=6; return 0; }
@@ -65,23 +67,30 @@ int main(void){
         "sys.log('ic '..tostring(screen.is_colors({{3,2,10,20,30}})))\n"
         "sys.log('icf '..tostring(screen.is_colors({{0,0,255,255,255}})))\n"
         "local ix,iy = screen.find_image('pat.png') sys.log('fi '..ix..','..iy)\n"
+        /* R2-02: tham số vùng sai -> lỗi TRƯỚC khi giải mã ảnh (ASan detect_leaks bắt rò nếu sai) */
+        "assert(not pcall(screen.find_image,'pat.png',100,'sai'))\n"
         "sys.log('ocr '..screen.ocr())\n"
         "do local im=screen.image(); sys.log('vocr '..vocr.ocr_image(im)) end\n"  /* OCR object ảnh */
         "assert(vocr.ocr_screen==screen.ocr)\n"                                    /* alias toàn màn hình */
         "assert(image.oper_merge==image.merge)\n"                                  /* tên gốc oper_merge */
         "do local mi=sys.memory_info() assert(type(mi)=='table' and mi.total and mi.available) end\n"
-        "assert(device.vibrator==device.vibrate and device.front_orien==device.orientation)\n"  /* alias tên gốc */
+        "assert(device.vibrator==device.vibrate and device.front_orien~=nil and math.type(device.front_orien())=='integer')\n"  /* alias tên gốc */
         "assert(type(device.flash_on)=='function' and type(device.flash_off)=='function')\n"
         "local wx,wy = screen.wait_color(10,20,30,0,1000) sys.log('wc '..tostring(wx)..','..tostring(wy))\n"
         "sys.log('wcn '..tostring(screen.wait_color(1,2,3,0,80)))\n"
-        "sys.log('tc '..tostring(screen.tap_color(10,20,30)))\n";
+        "sys.log('tc '..tostring(screen.tap_color(10,20,30)))\n"
+        "assert(device.lock_screen() == true, 'lock_screen')\n"
+        "touch.move(7, 333, 444)\n";   /* move ngón 7 KHÔNG down: HID vẫn nhận, overlay KHÔNG (R9-06) */   /* nhấn LOCK qua HID (stub ghi K LOCK 1/0) */
     int rc = moc_auto_run(script, out, sizeof out);
     printf("rc=%d out=[%s]\n--- records ---\n%s", rc, out, rec);
 
     int ok = (rc == 0)
         && strstr(rec,"T0 f1 100,200") && strstr(rec,"T2 f1 100,200")  /* tap */
+        && strstr(rec,"P0 f1 100,200") && strstr(rec,"P2 f1 100,200")  /* overlay show_pose nhận cùng điểm */
         && strstr(rec,"O hi")
         && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0")            /* key */
+        && strstr(rec,"K LOCK 1") && strstr(rec,"K LOCK 0")            /* device.lock_screen */
+        && strstr(rec,"T1 f7 333,444") && !strstr(rec,"P1 f7")        /* move không down: không vẽ điểm mồ côi */
         && strstr(rec,"L done\t42")                                    /* print */
         && strstr(rec,"L snap 8x6")                                    /* snapshot */
         && strstr(rec,"L px 10,20,30")                                 /* color */

@@ -29,6 +29,15 @@
 
 extern "C" {
 
+// Phiên bản OpenCV đã liên kết ("4.10.0"), hoặc NULL nếu bản build dùng stub (không có OpenCV).
+const char *moc_cv_version(void) {
+#if MOC_HAVE_OPENCV
+    return CV_VERSION;
+#else
+    return NULL;
+#endif
+}
+
 #if MOC_HAVE_OPENCV
 
 // Sao Mat CV_8UC4 (RGBA) → buffer malloc(w*h*4). Trả NULL nếu lỗi/kích thước sai.

@@ -6,6 +6,13 @@ struct EditorPanel: View {
     @State private var query = ""
     @State private var replacement = ""
     @State private var sensitive = false
+    @AppStorage("searchRegex") private var useRegex = false
+    // Kết quả tìm tính NGOÀI main (debounce 250 ms, regex có ngân sách thời gian — R8-02), gắn với ĐỦ khoá tìm
+    // (mã + chuỗi tìm + cờ). Khoá đổi -> kết quả cũ không hiển thị và không thay được (R9-02).
+    @State private var found = DocumentTools.SearchResult()
+    @State private var foundKey: SearchKey?
+    @State private var searching = false
+    @State private var replacing = false
     @State private var selected = 0
     @State private var numbered = true
     @State private var visible = false
@@ -13,7 +20,7 @@ struct EditorPanel: View {
     @State private var warning = ""
 
     private func apply(_ value: String?) {
-        guard let value, value.utf8.count <= 32768 else { warning = tr("Mã vượt 32 KiB"); return }
+        guard let value, value.utf8.count <= mocScriptLimit else { warning = tr("Mã vượt 256 KiB"); return }
         warning = ""
         guard !value.utf8.elementsEqual(script.utf8) else { return }
         previous = script
@@ -56,30 +63,97 @@ struct EditorPanel: View {
         Button(title) { apply(DocumentTools.transform(script, op, width: width)) }
     }
 
+    /// Khoá tìm so sánh theo BYTE UTF-8 (String == coi các dạng chuẩn tương đương là bằng nhau; chỉ số từ bản
+    /// lưu khác có thể lệch biên — R9-02). Dùng cho cả .task(id:) lẫn kiểm tra kết quả còn hợp lệ.
+    private struct SearchKey: Equatable {
+        let text: String, query: String, sensitive: Bool, regex: Bool
+        static func == (a: SearchKey, b: SearchKey) -> Bool {
+            a.sensitive == b.sensitive && a.regex == b.regex &&
+                a.query.utf8.elementsEqual(b.query.utf8) && a.text.utf8.elementsEqual(b.text.utf8)
+        }
+    }
+
+    private var key: SearchKey { SearchKey(text: script, query: query, sensitive: sensitive, regex: useRegex) }
+
+    /// Worker tách rời KHÔNG tự thừa hưởng huỷ của .task(id:) -> nối huỷ bằng withTaskCancellationHandler và đưa
+    /// Task.isCancelled của worker vào DocumentTools (R9-03). Chỉ tác vụ chưa bị huỷ mới ghi kết quả/trạng thái.
+    private func runSearch(_ key: SearchKey) async {
+        guard !key.query.isEmpty else {
+            searching = false
+            found = DocumentTools.SearchResult(); foundKey = key
+            return
+        }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard !Task.isCancelled else { return }
+        searching = true
+        let worker = Task.detached(priority: .userInitiated) { () -> DocumentTools.SearchResult in
+            DocumentTools.search(key.text, key.query, sensitive: key.sensitive, regex: key.regex,
+                                 cancelled: { Task.isCancelled })
+        }
+        let result = await withTaskCancellationHandler { await worker.value } onCancel: { worker.cancel() }
+        guard !Task.isCancelled else { return }
+        searching = false
+        found = result
+        foundKey = key
+    }
+
+    /// Thay ngoài main trên ĐÚNG khoá của kết quả đang hiển thị (mã + chuỗi tìm + cờ người dùng đã thấy);
+    /// chỉ áp nếu mã chưa đổi (so theo byte) trong lúc chờ.
+    private func replace(index: Int?, on shown: SearchKey) {
+        guard !replacing else { return }
+        let r = replacement
+        replacing = true
+        Task {
+            let result = await Task.detached(priority: .userInitiated) {
+                DocumentTools.replacing(shown.text, shown.query, with: r, sensitive: shown.sensitive,
+                                        index: index, regex: shown.regex)
+            }.value
+            replacing = false
+            guard script.utf8.elementsEqual(shown.text.utf8) else { warning = tr("Mã đã thay đổi trong lúc thay — hãy thử lại."); return }
+            switch result {
+            case .success(let text): apply(text)
+            case .failure(.tooLarge): warning = tr("Mã vượt 256 KiB")
+            case .failure(.timedOut): warning = tr("Biểu thức chạy quá lâu — đã dừng, không thay gì.")
+            case .failure(.badPattern): warning = tr("Biểu thức chính quy không hợp lệ")
+            }
+        }
+    }
+
     private var search: some View {
-        let hits = DocumentTools.matches(script, query, sensitive: sensitive)
-        let current = min(selected, max(0, hits.count - 1))
+        let live = key
+        let shown = foundKey.flatMap { $0 == live ? $0 : nil }   // kết quả chỉ dùng khi khoá KHỚP hiện tại
+        let current = shown != nil ? found : DocumentTools.SearchResult()
+        let hits = current.ranges
+        let index = min(selected, max(0, hits.count - 1))
         return Section(tr("Tìm và thay thế")) {
             TextField(tr("Tìm trong mã"), text: $query)
                 .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
             Toggle(tr("Phân biệt hoa thường"), isOn: $sensitive)
-            if !hits.isEmpty {
-                let hit = hits[current]
-                Stepper("\(current + 1) / \(hits.count)", value: $selected, in: 0...max(0, hits.count - 1))
-                (Text(String(script[..<hit.lowerBound].suffix(35))) +
-                 Text(String(script[hit])).bold().foregroundColor(.accentColor) +
-                 Text(String(script[hit.upperBound...].prefix(35))))
+            Toggle(tr("Biểu thức chính quy"), isOn: $useRegex)
+            if searching { ProgressView() }
+            if let shown, !hits.isEmpty {
+                let hit = hits[index]
+                let source = shown.text            // chỉ số thuộc ĐÚNG chuỗi đã tìm (không dùng lại trên `script`)
+                Stepper("\(index + 1) / \(hits.count)" + (current.truncated ? "+" : ""),
+                        value: $selected, in: 0...max(0, hits.count - 1))
+                (Text(String(source[..<hit.lowerBound].suffix(35))) +
+                 Text(String(source[hit])).bold().foregroundColor(.accentColor) +
+                 Text(String(source[hit.upperBound...].prefix(35))))
+                if current.truncated {
+                    Text(String(format: tr("Chỉ hiện %ld kết quả đầu; \"Thay tất cả\" vẫn thay mọi kết quả."),
+                                DocumentTools.matchLimit)).font(.caption).foregroundColor(.secondary)
+                }
                 TextField(tr("Thay bằng"), text: $replacement)
                     .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
-                Button(tr("Thay kết quả này")) {
-                    apply(DocumentTools.replace(script, query, with: replacement, sensitive: sensitive, index: current))
-                }
-                Button(tr("Thay tất cả")) {
-                    apply(DocumentTools.replace(script, query, with: replacement, sensitive: sensitive))
-                }
-            } else if !query.isEmpty { Text(tr("Không có kết quả")) }
+                Button(tr("Thay kết quả này")) { replace(index: index, on: shown) }.disabled(replacing || searching)
+                Button(tr("Thay tất cả")) { replace(index: nil, on: shown) }.disabled(replacing || searching)
+            } else if current.badPattern { Text(tr("Biểu thức chính quy không hợp lệ")).foregroundColor(.red) }
+            else if current.timedOut { Text(tr("Biểu thức chạy quá lâu — đã dừng tìm.")).foregroundColor(.orange) }
+            else if !query.isEmpty && !searching && shown != nil { Text(tr("Không có kết quả")) }
         }
+        .task(id: key) { await runSearch(key) }
         .onChange(of: query) { _ in selected = 0 }
         .onChange(of: sensitive) { _ in selected = 0 }
+        .onChange(of: useRegex) { _ in selected = 0 }
     }
 }

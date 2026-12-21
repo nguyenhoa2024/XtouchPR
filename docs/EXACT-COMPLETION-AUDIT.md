@@ -129,7 +129,7 @@
 ### Bổ sung vòng "DUYỆT LPEG" (2026-12-20, HEAD a66d9d8)
 - **LPeg 1.1.0 (MIT, PUC-Rio)** nhúng tĩnh → `require('lpeg')` + `require('re')` (qua `package.preload`, require vẫn sandbox — không nạp đĩa). Nguồn chính thức + SHA-256 khớp 2 nguồn (puc-rio + luarocks); quét không I/O/mạng/exec. Test `tests/lpeg.c` (nhóm 3i): pattern/capture/grammar/UTF-8(`utfR`)/re/stress/lỗi-gọn-MAXBACK. **I&T Linux, ASan/UBSan sạch.**
 - Tác động **§3 (module)**: nay **3 họ module có đối ứng chạy được** (lfs + posix-subset + **lpeg/re**) — mở rộng hệ sinh thái cho script người dùng tự viết parser PEG (đúng tiêu chí "rộng nhất", không chỉ script đóng gói). Gỡ lpeg/re khỏi nhóm "OOS".
-- **Dependency policy**: `docs/deep-audit/DEPENDENCY-SECURITY.md` (checklist 8 điều kiện + hồ sơ LPeg/ZIPFoundation/OpenCV). lpeglabel/relabel CHƯA thêm (xung đột ký hiệu — ghi rõ).
+- **Dependency policy**: `docs/deep-audit/DEPENDENCY-SECURITY.md` (checklist 8 điều kiện + hồ sơ LPeg/ZIPFoundation/OpenCV). lpeglabel/relabel: ĐÃ THÊM ở FA22 (2026-12-22, ký hiệu tách `lpl_*`) — ghi chú cũ: CHƯA thêm (xung đột ký hiệu — ghi rõ).
 - **Re-audit lại (sau LPeg)**: 22 API native vẫn **M=0** (PP15/W2/EV?5 — không cái nào khả thi mà không bịa chữ ký hoặc vượt sandbox; LPeg không mở khoá API thiết bị/riêng tư nào). 4 source vẫn 126/126 khả thi. 11 build vẫn chặn macOS/Xcode/Apple (LPeg thêm nguồn .c tĩnh, không thêm blocker). device **0/24**, production **0/5** → **chưa READY**.
 
 ### Bổ sung vòng "ĐÀO SÂU NAMESPACE" (2026-12-20, HEAD = merge codex/groupB vào plist toàn diện)

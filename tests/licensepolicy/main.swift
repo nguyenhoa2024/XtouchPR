@@ -1,0 +1,46 @@
+// tests/licensepolicy — LicensePolicy (iOS/LicensePolicy.swift) chạy THẬT trên Linux:
+// điều kiện chấp nhận gỡ gắn (R8-01) + giữ giao diện khi mất mạng.
+import Foundation
+
+var fails = 0
+func check(_ ok: Bool, _ msg: String) { if !ok { print("FAIL: \(msg)"); fails += 1 } }
+func body(_ s: String) -> Data { Data(s.utf8) }
+
+check(LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":true,"reason":"ok","expires":1}"#)), "thành công")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":false}"#)), "valid false, thiếu reason")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":false,"reason":"ok"}"#)), "valid false + ok")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":true}"#)), "thiếu reason")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":true,"reason":"not_found"}"#)), "not_found")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":"true","reason":"ok"}"#)), "valid kiểu chuỗi")
+// R9-01: số KHÔNG phải Bool JSON (NSNumber bắc cầu) — phải từ chối
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":1,"reason":"ok"}"#)), "valid = 1")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":1.0,"reason":"ok"}"#)), "valid = 1.0")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":0,"reason":"ok"}"#)), "valid = 0")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":null,"reason":"ok"}"#)), "valid = null")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":true,"reason":null}"#)), "reason = null")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body(#"{"valid":true,"reason":1}"#)), "reason số")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body("không phải JSON")), "body hỏng")
+check(!LicensePolicy.unbindAccepted(status: 200, body: body("[]")), "mảng")
+check(!LicensePolicy.unbindAccepted(status: 400, body: body(#"{"valid":true,"reason":"ok"}"#)), "HTTP 400")
+check(!LicensePolicy.unbindAccepted(status: 500, body: body(#"{"valid":true,"reason":"ok"}"#)), "HTTP 500")
+
+let now = Date(), later = now.addingTimeInterval(60)
+check(LicensePolicy.preserveView(after: URLError(.timedOut), activating: false, active: true, expiry: later, now: now), "mất mạng giữ")
+check(!LicensePolicy.preserveView(after: URLError(.badServerResponse), activating: false, active: true, expiry: later, now: now), "lỗi khác không giữ")
+check(!LicensePolicy.preserveView(after: URLError(.timedOut), activating: true, active: true, expiry: later, now: now), "kích hoạt không giữ")
+check(!LicensePolicy.preserveView(after: URLError(.timedOut), activating: false, active: true, expiry: now, now: now), "hết hạn không giữ")
+
+// dán mã
+check(LicensePolicy.pastedKey("  ABCD-1234\n") == "ABCD-1234", "dán: trim")
+check(LicensePolicy.pastedKey("") == nil && LicensePolicy.pastedKey(" \n ") == nil, "dán: rỗng")
+check(LicensePolicy.pastedKey("AB CD") == nil && LicensePolicy.pastedKey("AB\nCD") == nil && LicensePolicy.pastedKey("AB\u{0}CD") == nil, "dán: ký tự lạ bên trong")
+check(LicensePolicy.pastedKey(String(repeating: "A", count: 257)) == nil && LicensePolicy.pastedKey(String(repeating: "A", count: 256)) != nil, "dán: độ dài")
+// mã che + kế hoạch lưu khi gỡ gắn (R12-02/03)
+check(LicensePolicy.maskedKey("ABCD-1234-WXYZ") == "••••••••••WXYZ", "che mã: \(LicensePolicy.maskedKey("ABCD-1234-WXYZ"))")
+check(LicensePolicy.maskedKey("AB") == "••••" && LicensePolicy.maskedKey("") == "••••", "che mã ngắn")
+check(LicensePolicy.maskedKey(String(repeating: "K", count: 100)).count == 16, "che mã dài có trần")
+check(!LicensePolicy.maskedKey("SECRET-0001").contains("SECRET"), "không lộ phần đầu")
+check(LicensePolicy.unbindStorage(recoverySaved: true) == .movedToRecovery, "lưu được -> chuyển sang bản khôi phục")
+check(LicensePolicy.unbindStorage(recoverySaved: false) == .keptInMain, "không lưu được -> GIỮ mã chính")
+
+if fails == 0 { print("LICENSEPOLICY OK") } else { print("LICENSEPOLICY FAIL (\(fails))"); exit(1) }

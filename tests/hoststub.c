@@ -171,6 +171,23 @@ int moc_host_dialog_alert(const char *title, const char *message, const char *bu
     if(chosen) *chosen = 1;
     return 0;
 }
+/* Biến thể tự đóng: mô phỏng hết giờ khi timeout ≤ 1500 ms (trả 2), dài hơn -> chọn nút đầu. */
+int moc_host_dialog_alert_timeout(const char *title, const char *message, const char *buttons, int timeout_ms, int *chosen){
+    (void)title; (void)message; (void)buttons;
+    if(timeout_ms <= 1500) return 2;
+    if(chosen) *chosen = 1;
+    return 0;
+}
+/* dialog.prompt: trả default; chọn nút CUỐI (mô phỏng "xác nhận"); timeout ≤ 1500 ms -> hết giờ. */
+int moc_host_dialog_prompt(const char *title, const char *message, const char *placeholder, const char *def,
+                           const char *buttons, int timeout_ms, char **out, int *chosen){
+    (void)title; (void)message; (void)placeholder;
+    if(timeout_ms > 0 && timeout_ms <= 1500) return 2;
+    int n = 0; for(const char *p = buttons; p && *p; p++) if(*p == '\n') n++;
+    if(out) *out = strdup(def ? def : "");
+    if(chosen) *chosen = n > 0 ? n : 1;
+    return 0;
+}
 int moc_host_dialog_input(const char *title, const char *message, const char *def, char **out){
     (void)title; (void)message;
     if(out) *out = strdup(def ? def : "");

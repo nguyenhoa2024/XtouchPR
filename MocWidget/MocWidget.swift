@@ -56,17 +56,90 @@ struct MocWidgetView: View {
     let entry: MocEntry
 
     var body: some View {
-        if !entry.configured {
-            VStack(alignment: .leading, spacing: 4) {
-                Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
-                Text("Chưa cấu hình App Group").font(.caption2).foregroundStyle(.secondary)
-            }.padding()
+        // Chọn HỌ trước, rồi mới xét "chưa cấu hình": họ Lock Screen có chỗ rất hẹp (inline 1 dòng, circular
+        // một biểu tượng) -> trạng thái chưa cấu hình gọn riêng cho từng họ (review Codex R9-08).
+        if #available(iOSApplicationExtension 16.0, *) {
+            switch family {
+            case .accessoryCircular: if entry.configured { circular } else { unconfiguredCircular }
+            case .accessoryRectangular: if entry.configured { rectangular } else { unconfiguredRectangular }
+            case .accessoryInline: if entry.configured { inline } else { unconfiguredInline }
+            case .systemSmall: if entry.configured { small } else { unconfigured }
+            default: if entry.configured { medium } else { unconfigured }
+            }
+        } else if !entry.configured {
+            unconfigured
         } else {
             switch family {
             case .systemSmall: small
             default: medium
             }
         }
+    }
+
+    private var unconfigured: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
+            Text("Chưa cấu hình App Group").font(.caption2).foregroundStyle(.secondary)
+        }.padding()
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var unconfiguredCircular: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            Image(systemName: "exclamationmark.triangle").font(.title3)
+        }
+        .accessibilityLabel("XtouchPR: chưa cấu hình App Group")
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var unconfiguredRectangular: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
+            Text("Chưa cấu hình App Group").font(.caption2).lineLimit(2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var unconfiguredInline: some View {
+        Label("XtouchPR: chưa cấu hình", systemImage: "exclamationmark.triangle")
+    }
+
+    private var running: Bool { entry.status.engineRunning && isFresh }
+    private var isFresh: Bool {
+        entry.status.updatedAt != .distantPast && entry.date >= entry.status.updatedAt
+            && entry.date < entry.status.updatedAt.addingTimeInterval(MocEntry.maxAge)
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var circular: some View {
+        ZStack {
+            AccessoryWidgetBackground()
+            Image(systemName: running ? "play.circle.fill" : "wand.and.rays")
+                .font(.title3)
+        }
+        .accessibilityLabel(running ? "XtouchPR: đang chạy" : "XtouchPR: rảnh")
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Label("XtouchPR", systemImage: "wand.and.rays").font(.caption.bold())
+            engineLabel.font(.caption2)
+            if !entry.status.nextRunName.isEmpty {
+                Text(entry.status.nextRunName + nextAtSuffix).font(.caption2).lineLimit(1)
+            } else {
+                Text("Tác vụ bật: \(entry.status.scheduledEnabled)").font(.caption2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @available(iOSApplicationExtension 16.0, *)
+    private var inline: some View {
+        Label(running ? "XtouchPR đang chạy" : "XtouchPR rảnh",
+              systemImage: running ? "play.circle.fill" : "wand.and.rays")
     }
 
     @ViewBuilder private var engineLabel: some View {
@@ -145,12 +218,19 @@ extension View {
 @main
 struct MocWidget: Widget {
     private let kind = "MocWidget"
+    /// iOS 16+: thêm họ Lock Screen (accessory*); iOS 15: chỉ Home Screen.
+    private var families: [WidgetFamily] {
+        if #available(iOSApplicationExtension 16.0, *) {
+            return [.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline]
+        }
+        return [.systemSmall, .systemMedium]
+    }
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: MocProvider()) { entry in
             MocWidgetView(entry: entry).mocWidgetBackground()
         }
         .configurationDisplayName("XtouchPR")
         .description("Trạng thái engine, lịch chạy và kết quả gần nhất.")
-        .supportedFamilies([.systemSmall, .systemMedium])
+        .supportedFamilies(families)
     }
 }

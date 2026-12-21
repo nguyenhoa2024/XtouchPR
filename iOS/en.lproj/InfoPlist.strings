@@ -1,1 +1,2 @@
 "NSPhotoLibraryAddUsageDescription" = "XtouchPR adds a copy to your photo library when you choose to save it.";
+"NSPhotoLibraryUsageDescription" = "XtouchPR reads photos you choose for text recognition (OCR) and image matching; when a script calls clear.all_photos and you confirm, XtouchPR deletes photos and videos from your library.";

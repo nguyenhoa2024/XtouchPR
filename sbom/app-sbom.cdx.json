@@ -39,6 +39,20 @@
     },
     {
       "type": "library",
+      "name": "lpeglabel",
+      "version": "1.6.1",
+      "description": "LPegLabel PEG with labeled failures for Lua (fork of LPeg; global symbols renamed lpl_* to link alongside LPeg; relabel.lua embedded via relabel_embed.c). Same version as the original app's bin/lib/lpeglabel.so. Source in Lua/lpeglabel/.",
+      "purl": "pkg:github/sqmedeiros/lpeglabel@v1.6.1-1",
+      "hashes": [{ "alg": "SHA-256", "content": "8ae6b44b789d8c1dfbca1ca684308c47657fb0f5f4e7f6ee770147d27c25d1d7" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/sqmedeiros/lpeglabel" },
+        { "type": "distribution", "url": "https://github.com/sqmedeiros/lpeglabel/archive/refs/tags/v1.6.1-1.tar.gz" }
+      ],
+      "copyright": "Copyright (c) 2014-2022 Sérgio Medeiros; LPeg portions Copyright (C) Lua.org, PUC-Rio"
+    },
+    {
+      "type": "library",
       "name": "minizip-ng",
       "version": "4.0.7",
       "description": "ZIP container + WinZip AES-256 / password / deflate / CRC backend (iOS/ZipBackend.c). On iOS crypto is CommonCrypto (mz_crypt_apple.c); Linux test build uses OpenSSL. Source in third_party/minizip-ng/.",
@@ -55,6 +69,41 @@
         { "name": "sha256_scope", "value": "source tarball (release 4.0.7)" },
         { "name": "local_patch", "value": "ZipBackend.c closes the open reader entry before reader_close to avoid a last-entry SHA-context leak; verified ASan/UBSan clean" }
       ]
+    },
+    {
+      "type": "library",
+      "name": "luasocket",
+      "version": "3.1.0",
+      "description": "LuaSocket core (socket.core C module only: TCP/UDP/DNS/select). Loaded ONLY in remote-debug sessions (/api/script/<p>/debug) for LuaPanda. Source in third_party/luasocket/.",
+      "purl": "pkg:github/lunarmodules/luasocket@v3.1.0",
+      "hashes": [{ "alg": "SHA-256", "content": "bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/lunarmodules/luasocket" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "source tarball (tag v3.1.0)" },
+        { "name": "local_patch", "value": "usocket.c/timeout.c: blocking waits (poll/select/connect/socket.sleep) sliced <=100 ms and aborted on Stop; per-socket SO_NOSIGPIPE + MSG_NOSIGNAL instead of process-wide signal(SIGPIPE, SIG_IGN); moc_luasocket.h added" }
+      ],
+      "copyright": "Copyright (C) 2004-2022 Diego Nehab"
+    },
+    {
+      "type": "library",
+      "name": "luapanda",
+      "version": "3.3.1",
+      "description": "LuaPanda Lua-side debugger (Debugger/LuaPanda.lua, embedded via luapanda_embed.c). Loaded ONLY in remote-debug sessions; connects back to the caller's VS Code LuaPanda adapter (default port 8818). Contains JSON4Lua 1.0.0 (MIT, Craig Mason-Jones). Source in Lua/luapanda/.",
+      "purl": "pkg:github/Tencent/LuaPanda@e3ac3d3314f24cf939c36cac5b7dc1f2ed6ee129",
+      "hashes": [{ "alg": "SHA-256", "content": "9d1e49bbb039bae7fcb691fc018b80c7560a24d0c6bf1dc683981ef6914ff633" }],
+      "licenses": [{ "license": { "id": "BSD-3-Clause" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/Tencent/LuaPanda" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "upstream Debugger/LuaPanda.lua at commit e3ac3d33 before local patch (no v3.3.1 tag upstream)" },
+        { "name": "local_patch", "value": "connectTimeoutSec 0.005 -> 0.1 (real-device Wi-Fi, per upstream comment)" }
+      ],
+      "copyright": "Copyright (C) 2019 THL A29 Limited, a Tencent company; JSON4Lua Copyright (c) 2009 Craig Mason-Jones"
     },
     {
       "type": "library",
@@ -85,6 +134,23 @@
       "scope": "required",
       "properties": [
         { "name": "provenance", "value": "Apple platform libz (system), linked not bundled" }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "ZIPFoundation",
+      "version": "0.9.21",
+      "description": "Swift ZIP archive library (Swift Package Manager) used by iOS/DocumentArchive.swift and iOS/ZipHost.swift for document import/export.",
+      "purl": "pkg:swift/github.com/weichsel/ZIPFoundation@0.9.21",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "copyright": "Copyright (c) 2017-2026 Thomas Zoechling",
+      "scope": "required",
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/weichsel/ZIPFoundation.git" }
+      ],
+      "properties": [
+        { "name": "git_revision", "value": "e7048f0569f0ba37df26f8357f560b9d25e9a284" },
+        { "name": "provenance", "value": "SwiftPM package pinned by revision in project.yml (packages.ZIPFoundation)" }
       ]
     }
   ]

@@ -10,6 +10,7 @@ struct WebControlPanel: View {
     @ObservedObject private var server = WebControlServer.shared
     #endif
     @AppStorage("webPort") private var webPort = 46980
+    @AppStorage(WebControlServer.corsKey) private var allowCORS = false
     @State private var tlsPassword = ""
     @State private var adminPw = ""
     @State private var viewerPw = ""
@@ -100,6 +101,12 @@ struct WebControlPanel: View {
             }
             Stepper("\(tr("Cổng")): \(webPort)", value: $webPort, in: 1024...65535)
                 .disabled(server.running || server.starting)
+            // allow_cors của bản gốc: cho trang web ở nguồn khác gọi API (vẫn cần token đăng nhập). Mặc định TẮT.
+            Toggle(tr("Cho phép CORS (trang web khác gọi API)"), isOn: $allowCORS)
+            if allowCORS {
+                Text(tr("Chỉ bật khi dùng công cụ web tin cậy trong mạng nội bộ; mọi API vẫn yêu cầu đăng nhập."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if server.starting {
                 ProgressView(tr("Đang khởi động…"))
                 Button(tr("Huỷ")) { server.stop() }

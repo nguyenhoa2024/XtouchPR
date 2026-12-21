@@ -21,10 +21,10 @@ private func hfRgbaContext(_ buf: UnsafeMutableRawPointer, _ w: Int, _ h: Int) -
 }
 
 private func hfKeyWindow() -> UIWindow? {
-    return UIApplication.shared.connectedScenes
+    let windows = UIApplication.shared.connectedScenes
         .compactMap { $0 as? UIWindowScene }
         .flatMap { $0.windows }
-        .first { $0.isKeyWindow } ?? UIApplication.shared.windows.first
+    return windows.first { $0.isKeyWindow } ?? windows.first
 }
 
 private func hfTopVC() -> UIViewController? {
@@ -154,6 +154,49 @@ func moc_host_video_to_album(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutable
     if ok { return 0 }
     setErr(emsg.isEmpty ? "lưu video thất bại" : emsg)
     return 1
+}
+
+// ---------- clear.all_photos (PhotoKit — NSPhotoLibraryUsageDescription, quyền đọc-ghi) ----------
+// Xoá asset (ảnh + video) của thư viện, GỒM ảnh ẩn và mọi ảnh của chuỗi burst (mặc định PhotoKit bỏ hai loại này —
+// review Codex R10-01). Chỉ xoá asset cho phép xoá (canPerform(.delete)); số không xoá được trả riêng (*skipped) —
+// KHÔNG hứa xoá toàn bộ. iOS LUÔN hiện hộp xác nhận của hệ thống; người dùng từ chối -> lỗi. Asset đã xoá nằm trong
+// "Đã xoá gần đây" 30 ngày. Quyền "giới hạn" (.limited) chỉ thấy ảnh đã chọn -> từ chối.
+@_cdecl("moc_host_clear_all_photos")
+func moc_host_clear_all_photos(_ count: UnsafeMutablePointer<Int64>?, _ skipped: UnsafeMutablePointer<Int64>?,
+                               _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    count?.pointee = 0
+    skipped?.pointee = 0
+    guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
+    let sem = DispatchSemaphore(value: 0)
+    var status = PHAuthorizationStatus.notDetermined
+    PHPhotoLibrary.requestAuthorization(for: .readWrite) { s in status = s; sem.signal() }
+    sem.wait()
+    if status == .limited { setErr("chỉ có quyền Photos giới hạn — cần cho phép truy cập toàn bộ ảnh"); return 1 }
+    guard status == .authorized else { setErr("không có quyền Photos"); return 1 }
+    let options = PHFetchOptions()
+    options.includeHiddenAssets = true
+    options.includeAllBurstAssets = true
+    let fetched = PHAsset.fetchAssets(with: options)
+    var deletable: [PHAsset] = []
+    deletable.reserveCapacity(fetched.count)
+    fetched.enumerateObjects { asset, _, _ in if asset.canPerform(.delete) { deletable.append(asset) } }
+    let notDeletable = fetched.count - deletable.count
+    skipped?.pointee = Int64(notDeletable)
+    if deletable.isEmpty { return 0 }
+    let done = DispatchSemaphore(value: 0)
+    var ok = false; var emsg = ""
+    PHPhotoLibrary.shared().performChanges({
+        PHAssetChangeRequest.deleteAssets(deletable as NSArray)
+    }, completionHandler: { success, error in
+        ok = success
+        if let error { emsg = error.localizedDescription }
+        done.signal()
+    })
+    done.wait()
+    guard ok else { setErr(emsg.isEmpty ? "xoá ảnh thất bại hoặc người dùng từ chối" : emsg); return 1 }
+    count?.pointee = Int64(deletable.count)
+    return 0
 }
 
 // ---------- camera code scanner (AVCapture — NSCameraUsageDescription) ----------
@@ -295,17 +338,25 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         if let jsErr { setErr("lỗi JavaScript: \(jsErr)"); return 1 }   // lỗi JS -> trả lỗi, không phải 0
         if hfCopyOut(out, outcap, resStr) { setErr("kết quả eval dài hơn bộ đệm"); return 1 }
         return 0
-    case 3: // frame
-        DispatchQueue.main.async { hfWebviews[id]?.frame = CGRect(x: a, y: b, width: c, height: d) }
-        return 0
-    case 4: // hide
-        DispatchQueue.main.async { hfWebviews[id]?.isHidden = true }
-        return 0
-    case 5: // show again
-        DispatchQueue.main.async { hfWebviews[id]?.isHidden = false }
-        return 0
-    case 6: // destroy
-        DispatchQueue.main.async { hfWebviews[id]?.removeFromSuperview(); hfWebviews[id] = nil }
+    case 3, 4, 5, 6: // frame · hide · show again · destroy — ID không tồn tại => lỗi, không báo thành công giả
+        let apply: () -> Bool = {
+            guard let wv = hfWebviews[id] else { return false }
+            switch op {
+            case 3: wv.frame = CGRect(x: a, y: b, width: c, height: d)
+            case 4: wv.isHidden = true
+            case 5: wv.isHidden = false
+            default: wv.removeFromSuperview(); hfWebviews[id] = nil
+            }
+            return true
+        }
+        var found = false
+        if Thread.isMainThread { found = apply() }
+        else {
+            let sem = DispatchSemaphore(value: 0)
+            DispatchQueue.main.async { found = apply(); sem.signal() }
+            sem.wait()
+        }
+        if !found { setErr("webview id không tồn tại"); return 1 }
         return 0
     default:
         setErr("op không hợp lệ"); return 1

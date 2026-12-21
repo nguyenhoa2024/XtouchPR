@@ -1,0 +1,71 @@
+import Foundation
+
+/// Nạp + chuẩn hoá mã nguồn script Lua — dùng CHUNG cho chạy tệp (AutomationHost.runFile), Web Control tương thích
+/// 1ferver (/launch_script_file, /check_syntax, /spawn) để kiểm cú pháp và thực thi CÙNG một bản mã.
+/// Foundation thuần (không UIKit) — chạy THẬT bằng swiftc trên Linux: tests/scriptsource/main.swift.
+enum ScriptSourceError: Error, Equatable {
+    case tooLarge     // vượt trần (mocScriptLimit)
+    case unreadable   // không mở/đọc được tệp
+    case bytecode     // bắt đầu bằng ESC (bytecode Lua / mã hoá) — engine chỉ nhận mã nguồn ("t")
+    case notUTF8      // không phải UTF-8 hợp lệ (KHÔNG thay ký tự hỏng bằng U+FFFD)
+    case nul          // chứa byte 0 (engine dùng chuỗi C)
+}
+
+enum ScriptSource {
+    /// Bỏ BOM UTF-8; bỏ NỘI DUNG dòng shebang "#..." đầu mã nhưng GIỮ ký tự xuống dòng
+    /// (số dòng trong lỗi khớp tệp gốc, như luaL_loadfile; mã không dài thêm -> không vượt trần engine).
+    static func normalize(_ code: String) -> String {
+        var src = code
+        if src.hasPrefix("\u{FEFF}") { src.removeFirst() }
+        if src.hasPrefix("#") {
+            if let nl = src.unicodeScalars.firstIndex(where: { $0 == "\n" || $0 == "\r" }) { src = String(src[nl...]) }
+            else { src = "" }
+        }
+        return src
+    }
+
+    /// Giải mã CHẶT: trần kích thước, từ chối bytecode/byte 0/UTF-8 hỏng, rồi normalize.
+    static func decode(_ data: Data, limit: Int) -> Result<String, ScriptSourceError> {
+        guard data.count <= limit else { return .failure(.tooLarge) }
+        if data.first == 0x1B { return .failure(.bytecode) }
+        guard !data.contains(0) else { return .failure(.nul) }
+        guard let text = String(data: data, encoding: .utf8) else { return .failure(.notUTF8) }
+        return .success(normalize(text))
+    }
+
+    /// Đọc tệp CÓ GIỚI HẠN: kiểm kích thước trước, chỉ đọc tối đa limit+1 byte (không nạp cả tệp lớn vào bộ nhớ),
+    /// rồi decode. Gọi được ngoài main (không chạm UI).
+    static func load(_ url: URL, limit: Int) -> Result<String, ScriptSourceError> {
+        if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > limit {
+            return .failure(.tooLarge)
+        }
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return .failure(.unreadable) }
+        defer { try? handle.close() }
+        // read(upToCount:) trả nil ở EOF ngay (tệp rỗng) — KHÔNG phải lỗi; chỉ lỗi ném ra mới là unreadable.
+        let chunk: Data?
+        do { chunk = try handle.read(upToCount: limit + 1) } catch { return .failure(.unreadable) }
+        return decode(chunk ?? Data(), limit: limit)
+    }
+
+    /// Tệp .lua dưới `root` (đệ quy, bỏ tệp/thư mục ẩn, KHÔNG theo symlink), đường dẫn tương đối, sắp tự nhiên,
+    /// tối đa `limit` kết quả và duyệt tối đa `maxVisited` mục (cây rất lớn vẫn kết thúc nhanh) — chọn tệp cho tác vụ lịch.
+    static func luaFiles(root: URL, limit: Int = 500, maxVisited: Int = 20_000) -> [String] {
+        let rootPath = root.standardizedFileURL.resolvingSymlinksInPath().path
+        let keys: [URLResourceKey] = [.isRegularFileKey, .isSymbolicLinkKey]
+        guard let walker = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys,
+                                                          options: [.skipsHiddenFiles, .skipsPackageDescendants]) else { return [] }
+        var out: [String] = []
+        var visited = 0
+        for case let url as URL in walker {
+            visited += 1
+            guard out.count < limit, visited <= maxVisited else { break }
+            guard url.pathExtension.lowercased() == "lua",
+                  let v = try? url.resourceValues(forKeys: Set(keys)),
+                  v.isRegularFile == true, v.isSymbolicLink != true else { continue }
+            let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+            guard let rel = PathBytes.inside(path, rootPath) else { continue }
+            out.append(rel)
+        }
+        return out.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+    }
+}

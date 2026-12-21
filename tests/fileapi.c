@@ -246,7 +246,7 @@ int main(int argc, char **argv){
         "local un=sys.utsname() assert(type(un)=='table' and type(un.sysname)=='string' and #un.sysname>0 and type(un.machine)=='string')\n"
         /* file.exist/save alias + file.relative (thuần chuỗi) */
         "assert(file.save(d..'/sv.txt','S') and file.read(d..'/sv.txt')=='S')\n"
-        "assert(file.exist==file.exists and file.exist(d..'/sv.txt')==true and file.exist(d..'/khong-co-xxx')==false)\n"
+        "assert(file.exist==file.exists and file.exist(d..'/sv.txt')=='file' and file.exists(d)=='directory' and file.exist(d..'/khong-co-xxx')==false)\n"
         "assert(file.relative('/a/b','/a/b/c/d')=='c/d')\n"
         "assert(file.relative('/a/b/c','/a/x')=='../../x')\n"
         "assert(file.relative('/a','/a')=='.')\n"

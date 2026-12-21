@@ -1,5 +1,9 @@
 # MISSING-FUNCTIONS — tình trạng 176 API gốc (cập nhật 2026-12-21)
 
+> ▶ **SỐ HIỆN HÀNH (FINAL AUDIT, 7 nhãn):** FULL 43 · CODE-READY 44 · PARTIAL 17 · MISSING 0 · STUB 7 ·
+> PENDING-PERMISSION 19 · PLATFORM-LIMIT 46 — bảng từng API `docs/API-176-TABLE.md`; danh sách thiếu code / thiếu
+> quyền / thiếu môi trường: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` mục 3. Nội dung bên dưới là **lịch sử 5 nhãn cũ**.
+
 > Mẫu số 176 API native (ORIGINAL-FUNCTIONAL-INVENTORY.md).
 > **ĐÍNH CHÍNH 2026-12-21 (kiểm toán lại, có công cụ):** con số cũ "~104 FULL + 23 + 54 = 181"
 > SAI (≠176) VÀ đã GỘP nhầm hàm host-backed vào FULL. Kiểm toán đối chiếu TỪNG tên với engine

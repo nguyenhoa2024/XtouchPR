@@ -1,5 +1,7 @@
 /* ftpapi.c — test FtpBackend.c bằng FTP mock server tối giản TRONG CÙNG tiến trình (pthread).
-   Round-trip: moc_ftp_put rồi moc_ftp_get, so khớp nội dung. RFC959 passive, binary. localhost. */
+   Round-trip: moc_ftp_put rồi moc_ftp_get, so khớp nội dung. RFC959 passive, binary. localhost.
+   Phiên 3 (FA29): máy chủ RST kết nối dữ liệu giữa lúc tải lên 16 MiB -> moc_ftp_put phải TRẢ LỖI; tiến trình KHÔNG được
+   chết vì SIGPIPE (test không bỏ qua SIGPIPE toàn cục — máy chủ giả tự ghi bằng MSG_NOSIGNAL). */
 #define _POSIX_C_SOURCE 200809L
 #include <stdio.h>
 #include <stdlib.h>
@@ -9,6 +11,10 @@
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
+#include <signal.h>
+#include <poll.h>
+#include <errno.h>
+#include <sys/stat.h>
 #include "FtpBackend.h"
 
 static unsigned char g_store[65536];
@@ -19,7 +25,14 @@ static int read_line(int fd, char *buf, size_t cap){
     while(n+1<cap){ char c; ssize_t r=recv(fd,&c,1,0); if(r<=0) return (int)n?(int)n:-1; buf[n++]=c; if(c=='\n') break; }
     buf[n]=0; return (int)n;
 }
-static void sends(int fd, const char *s){ (void)!write(fd, s, strlen(s)); }
+static void sends(int fd, const char *s){ (void)!send(fd, s, strlen(s), MSG_NOSIGNAL); }
+static int g_abort_stor = 0;   /* phiên 3: STOR -> RST kết nối dữ liệu + điều khiển (máy chủ sập) */
+static int g_rst_reached = 0;  /* R33-11/R34-11: 2 = máy chủ nhận >= 64 KiB rồi mới RST (client đang gửi); 1 hết giờ, 3 EOF, 4 lỗi */
+static int write_all(int fd, const void *p, size_t n){
+    const char *c = (const char*)p;
+    while(n){ ssize_t w = write(fd, c, n); if(w < 0){ if(errno == EINTR) continue; return -1; } c += w; n -= (size_t)w; }
+    return 0;
+}
 
 /* Mở listener 127.0.0.1:0, trả fd + *port. */
 static int listen_any(int *port){
@@ -47,6 +60,33 @@ static void handle_session(int ctrl){
             sends(ctrl,msg);
             datafd=accept(dl,NULL,NULL); close(dl);   /* client kết nối ngay sau khi đọc 227 */
         }
+        else if(!strncmp(line,"STOR",4) && g_abort_stor){
+            /* Máy chủ sập giữa lúc nhận: RST CẢ kết nối dữ liệu lẫn điều khiển. Client: send dữ liệu -> ECONNRESET;
+               đọc trả lời điều khiển -> ECONNRESET (lỗi đã "tiêu"); gửi QUIT -> EPIPE = SIGPIPE nếu không chặn. */
+            sends(ctrl,"150 ok to send\r\n");
+            struct linger lg = { 1, 0 };
+            if(datafd>=0){
+                /* R34-11: chỉ ghi "đã tới" khi THẬT SỰ nhận >= 64 KiB dữ liệu tải lên (client đang gửi giữa chừng tệp 16 MiB);
+                   hết giờ / EOF / lỗi socket ghi riêng. */
+                static char sink[65536]; size_t got = 0; g_rst_reached = 1;   /* 1 = hết giờ */
+                while(got < sizeof sink){
+                    struct pollfd pf = { datafd, POLLIN, 0 };
+                    int pr = poll(&pf, 1, 2000);
+                    if(pr == 0) break;                                           /* hết giờ (giữ 1) */
+                    if(pr < 0){ if(errno == EINTR) continue; g_rst_reached = 4; break; }   /* R35-08: lỗi poll riêng */
+                    ssize_t n = recv(datafd, sink, sizeof sink - got, 0);
+                    if(n == 0){ g_rst_reached = 3; break; }                    /* EOF: client không gửi giữa chừng */
+                    if(n < 0){ if(errno == EINTR || errno == EAGAIN) continue; g_rst_reached = 4; break; }
+                    got += (size_t)n;
+                }
+                if(got >= sizeof sink) g_rst_reached = 2;               /* 2 = đã nhận >= 64 KiB, client đang gửi */
+                setsockopt(datafd, SOL_SOCKET, SO_LINGER, &lg, sizeof lg);
+                close(datafd); datafd=-1;
+            }
+            setsockopt(ctrl, SOL_SOCKET, SO_LINGER, &lg, sizeof lg);
+            close(ctrl);
+            return;
+        }
         else if(!strncmp(line,"STOR",4)){
             sends(ctrl,"150 ok to send\r\n");
             g_store_len=0; ssize_t r;
@@ -70,7 +110,8 @@ static void handle_session(int ctrl){
 static int g_ctrl_listen=-1;
 static void* server_main(void *arg){
     (void)arg;
-    for(int s=0;s<2;s++){                 /* 2 phiên: put rồi get */
+    for(int s=0;s<3;s++){                 /* 3 phiên: put, get, put bị máy chủ huỷ giữa chừng */
+        if(s==2) g_abort_stor=1;
         int c=accept(g_ctrl_listen,NULL,NULL); if(c<0) break; handle_session(c);
     }
     close(g_ctrl_listen);
@@ -86,8 +127,11 @@ int main(void){
     /* chuẩn bị tệp local nguồn */
     char src[]="/tmp/moc-ftp-src.XXXXXX"; int sf=mkstemp(src);
     const char *payload="XtouchPR FTP round-trip \x01\x02\x03 end";
-    (void)!write(sf,payload,strlen(payload)); close(sf);
-    char dst[]="/tmp/moc-ftp-dst.XXXXXX"; int df=mkstemp(dst); close(df); remove(dst);
+    if(sf < 0 || write_all(sf,payload,strlen(payload))){ fprintf(stderr,"tạo tệp nguồn lỗi\n"); return 1; }
+    close(sf);
+    char dst[]="/tmp/moc-ftp-dst.XXXXXX"; int df=mkstemp(dst);
+    if(df < 0){ fprintf(stderr,"mkstemp lỗi\n"); return 1; }
+    close(df); remove(dst);
 
     char err[256];
     int rc1=moc_ftp_put("127.0.0.1",ctrlport,"u","p","remote.bin",src,5000,err,sizeof err);
@@ -95,13 +139,27 @@ int main(void){
     int rc2=moc_ftp_get("127.0.0.1",ctrlport,"u","p","remote.bin",dst,5000,err,sizeof err);
     if(rc2){ fprintf(stderr,"GET fail: %s\n",err); return 1; }
 
+    /* phiên 3: tải lên 16 MiB, máy chủ RST giữa chừng -> lỗi (không SIGPIPE) */
+    struct sigaction sa; sigaction(SIGPIPE, NULL, &sa);
+    if(sa.sa_handler == SIG_IGN){ fprintf(stderr,"test sai: SIGPIPE đang bị bỏ qua — không kiểm được\n"); return 1; }
+    char big[]="/tmp/moc-ftp-big.XXXXXX"; int bf=mkstemp(big);
+    if(bf < 0){ fprintf(stderr,"mkstemp lỗi\n"); return 1; }
+    { static char blk[65536]; memset(blk,'x',sizeof blk);
+      for(int i=0;i<256;i++) if(write_all(bf,blk,sizeof blk)){ fprintf(stderr,"ghi tệp 16 MiB lỗi\n"); close(bf); remove(big); return 1; }
+      struct stat stb; if(fstat(bf,&stb) || stb.st_size != 16L*1024*1024){ fprintf(stderr,"tệp 16 MiB sai kích thước\n"); close(bf); remove(big); return 1; }
+      close(bf); }
+    int rc3=moc_ftp_put("127.0.0.1",ctrlport,"u","p","big.bin",big,5000,err,sizeof err);
+    remove(big);
+    if(rc3==0){ fprintf(stderr,"PUT bị huỷ lẽ ra lỗi nhưng báo thành công\n"); return 1; }
+
     pthread_join(th,NULL);
+    if(g_rst_reached != 2){ fprintf(stderr,"máy chủ chưa tới nhánh RST khi client đang gửi (g_rst_reached=%d) — test không chứng minh gì\n", g_rst_reached); return 1; }
 
     /* so khớp */
     FILE *f=fopen(dst,"rb"); if(!f){ fprintf(stderr,"open dst fail\n"); return 1; }
     char got[256]; size_t gl=fread(got,1,sizeof got,f); fclose(f);
     remove(src); remove(dst);
     if(gl!=strlen(payload) || memcmp(got,payload,gl)!=0){ fprintf(stderr,"MISMATCH len=%zu\n",gl); return 1; }
-    printf("FTPAPI OK (round-trip %zu bytes)\n", gl);
+    printf("FTPAPI OK (round-trip %zu bytes; huỷ giữa chừng -> lỗi \"%s\", không SIGPIPE)\n", gl, err);
     return 0;
 }

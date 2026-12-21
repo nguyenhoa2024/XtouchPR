@@ -10,6 +10,7 @@
 | minizip-ng | `4.0.7` | vendored `third_party/minizip-ng/` | — (trong repo) | — |
 | Lua | `5.4.7` | vendored `Lua/` | — | — |
 | LPeg | `1.1.0` | vendored `Lua/lpeg/` | — | — |
+| LPegLabel | `1.6.1` | vendored `Lua/lpeglabel/` (ký hiệu `lpl_*`) | — | — |
 | Apple SDK (Vision/CryptoKit/Security/NaturalLanguage/WidgetKit/zlib/libc++) | theo Xcode runner `macos-15` | system | Apple | — |
 | XcodeGen / ldid | (chưa pin — `brew install`) | 🟡 reproducibility nit | Homebrew | — |
 
@@ -35,7 +36,7 @@
 | ev.so (libev) | async kiểu Unix | GCD/DispatchQueue |
 | onnxruntime.so (20M) | ML-captcha ngoài phạm vi | Vision |
 | tess_ocr.so + tessdata (7.6M) | nặng, trùng Vision | Apple Vision OCR |
-| lpeg/lpeglabel.so | parser PEG không cần | — |
+| lpeg/lpeglabel.so | đã nhúng: LPeg 1.1.0 (`Lua/lpeg/`) + LPegLabel 1.6.1 (`Lua/lpeglabel/`) | — |
 | alien.lua (FFI) | vượt sandbox | TỪ CHỐI |
 | socket/ssl/websocket/mqtt/copas/cURL (Lua) | hạ tầng remote-control (RCE) | TỪ CHỐI / WebControl cục bộ |
 

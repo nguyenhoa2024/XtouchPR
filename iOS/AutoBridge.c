@@ -48,19 +48,43 @@ extern void moc_hid_key(const char *name, int down);
 // + host impl (chưa có) -> WEAK: thiếu symbol thì binding trả lỗi RÕ RÀNG (không giả thành công, không bỏ API).
 extern int  moc_hid_send_text(const char *utf8) __attribute__((weak));          // IME/HID: bơm chuỗi văn bản
 extern int  moc_hid_show_pose(int on) __attribute__((weak));                    // overlay điểm chạm (gỡ lỗi)
+extern void moc_host_pose_touch(int phase, int finger, double x, double y) __attribute__((weak)); // báo điểm chạm cho overlay
 extern int  moc_accel_simulate(double x, double y, double z) __attribute__((weak)); // mô phỏng gia tốc kế
 extern int  moc_accel_shake(void) __attribute__((weak));                        // mô phỏng lắc
 extern int  moc_accel_rotate(int orientation) __attribute__((weak));            // xoay home 1..4
-extern int  moc_screen_session(int op, int arg) __attribute__((weak));          // 1=init 2=keep 3=unkeep 4=is_keeped 5=rotate_xy 6=init_home(arg)
+/* HID.c (iOS): 1 nếu client HID resolve được (cần entitlement); tên phím có hỗ trợ không. Linux: NULL. */
+extern int  moc_hid_available(void) __attribute__((weak));
+extern int  moc_hid_key_known(const char *name) __attribute__((weak));
 /* ---- Permission Manager (thống nhất) — host: iOS/PermissionManager.swift (weak -> NULL trên Linux).
    Trả quyền RUNTIME: user-permission qua authorization-status API chính thức; entitlement qua
-   SecTaskCopyValueForEntitlement (đọc entitlement ĐÃ KÝ vào binary đang chạy, KHÔNG đọc
-   Entitlements.plist nguồn). Giá trị trả: enum MOC_PERM_* bên dưới; -1 nếu capability lạ. */
+   chữ ký code của binary đang chạy (iOS/EntitlementReader.c — entitlement ĐÃ KÝ, KHÔNG đọc
+   Entitlements.plist nguồn; SecTask* không thuộc SDK iOS công khai). Giá trị trả: enum MOC_PERM_* bên dưới; -1 nếu capability lạ. */
 extern int  moc_host_perm_status(const char *cap) __attribute__((weak));
 extern int  moc_host_perm_request(const char *cap) __attribute__((weak));       // chặn tới khi user trả lời; trả MOC_PERM_*
 extern void moc_host_log(const char *msg);
 extern void moc_host_toast(const char *msg);
 extern int  moc_host_should_stop(void);
+/* Dừng/exit/restart (R13-02): ctl_escalate bật hook mỗi lời gọi hàm; moc_lua_hook_rearm (Lua/lmochook.c) cho phép
+   hook chạy cả trong handler xpcall/__close khi lỗi ném từ hook — để pcall/coroutine không giữ script sống. */
+static void ctl_escalate(lua_State *L);
+extern void moc_lua_hook_rearm(lua_State *L);
+extern int moc_lua_hook_allow(lua_State *L, int on);
+/* Mở tệp theo tên qua fd + fstat (Lua/lmochook.c): từ chối FIFO/socket/thiết bị có thể chặn — dùng chung với io.*. */
+extern FILE *moc_safe_fopen(const char *fname, const char *mode);
+extern const char *moc_special_path(const char *path);
+/* Thông báo dựng XONG rồi mới rearm + ném: không cấp phát (không GC/finalizer) giữa rearm và longjmp.
+   Trong lúc dựng (hook đang tắt: allowhook = 0) CHẶN bước GC — một bước GC có thể gọi finalizer __gc viết bằng Lua,
+   và finalizer chạy khi hook tắt thì vòng lặp trong nó không Dừng được (review Codex R15 / R14-02). Trong GCTM lua_gc
+   trả -1 (GC đã bị chặn sẵn) -> không đụng; GC do script tự dừng (collectgarbage "stop") được giữ nguyên. */
+static int stop_error(lua_State *L){
+    ctl_escalate(L);
+    int gc_on = lua_gc(L, LUA_GCISRUNNING) == 1;
+    if(gc_on) lua_gc(L, LUA_GCSTOP);
+    luaL_where(L, 1); lua_pushliteral(L, "Đã dừng"); lua_concat(L, 2);
+    if(gc_on) lua_gc(L, LUA_GCRESTART);
+    moc_lua_hook_rearm(L);
+    return lua_error(L);
+}
 extern int  moc_host_screen_size(double *w, double *h);                 // 0 nếu OK
 // Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
@@ -113,6 +137,20 @@ extern int  moc_ftp_get(const char *host, int port, const char *user, const char
 extern int  moc_ftp_put(const char *host, int port, const char *user, const char *pass,
                         const char *remote, const char *localpath, int timeout_ms,
                         char *err, size_t errcap) __attribute__((weak));
+// matrix_dict / dm (iOS/MatrixDict.c, C thuần). WEAK: harness không link MatrixDict.c -> md_dict_new = NULL ->
+// matrix_dict.new/load_string báo lỗi gọn (mọi hàm khác chỉ gọi được khi đã có từ điển).
+#include "MatrixDict.h"
+extern md_dict *md_dict_new(void) __attribute__((weak));
+extern void md_dict_free(md_dict *d) __attribute__((weak));
+extern int md_dict_count(const md_dict *d) __attribute__((weak));
+extern int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) __attribute__((weak));
+extern int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) __attribute__((weak));
+extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h) __attribute__((weak));
+extern size_t md_dict_line(const md_dict *d, int i, char *buf, size_t cap) __attribute__((weak));
+extern int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int sim, const char *word, size_t wlen,
+                        md_box *boxes, int boxcap, int *nbox, md_cancel_fn cancel, void *ctx) __attribute__((weak));
+extern int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_box **out, int *nout,
+                  md_cancel_fn cancel, void *ctx) __attribute__((weak));
 // --- Tính năng host chỉ chạy trên iOS (API công khai + quyền người dùng). WEAK: non-iOS/harness
 // không có impl -> con trỏ NULL -> binding trả lỗi gọn (kiến trúc sẵn, device-tested=0, Swift chưa build macOS).
 // qr_encode: CoreImage CIQRCodeGenerator -> RGBA (không cần quyền).
@@ -130,6 +168,9 @@ extern int  moc_host_video_to_album(const char *path, char *err, size_t errcap) 
 extern int  moc_host_clear_cookies(char *err, size_t errcap) __attribute__((weak));
 extern int  moc_host_clear_caches(char *err, size_t errcap) __attribute__((weak));
 extern int  moc_host_clear_keychain(char *err, size_t errcap) __attribute__((weak));
+/* clear.all_photos: PhotoKit deleteAssets (quyền Photos đọc-ghi; iOS BUỘC hiện hộp xác nhận, ảnh vào "Đã xoá gần đây").
+   Trả 0 = OK, *count = số asset đã xoá, *skipped = số asset hệ thống không cho xoá; !=0 = lỗi (err). */
+extern int  moc_host_clear_all_photos(long long *count, long long *skipped, char *err, size_t errcap) __attribute__((weak));
 // WebView (WKWebView): overlay web. op: 1=show(url/html -> trả id>=0, -1 lỗi), 2=eval(js->out), 3=frame, 4=hide, 5=show_again, 6=destroy.
 // op=2 ghi kết quả JS vào out[0..outcap); các op khác out có thể NULL. Trả 0 OK (hoặc id với op=1), !=0/-1 lỗi.
 extern int  moc_host_webview(int op, int id, const char *s, int is_html,
@@ -138,6 +179,12 @@ extern int  moc_host_webview(int op, int id, const char *s, int is_html,
 // Hộp thoại (UIAlertController — API công khai). ĐỒNG BỘ (chặn luồng engine off-main, hiện UI trên main).
 // buttons: "Nhãn1\nNhãn2\n..."; *chosen: nút được chọn (1-based). Trả 0 nếu người dùng chọn/nhập; !=0 nếu dừng/lỗi.
 extern int  moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen);
+/* Biến thể có tự đóng: timeout_ms > 0. Trả 0 = chọn (chosen 1-based), 1 = huỷ/dừng/lỗi, 2 = hết giờ. */
+/* Hộp nhập có placeholder + nút tuỳ biến + tự đóng. *out: host malloc. Trả 0 = đã bấm nút (chosen 1-based),
+   1 = huỷ/dừng/lỗi, 2 = hết giờ. */
+extern int  moc_host_dialog_prompt(const char *title, const char *message, const char *placeholder, const char *def,
+                                   const char *buttons, int timeout_ms, char **out, int *chosen) __attribute__((weak));
+extern int  moc_host_dialog_alert_timeout(const char *title, const char *message, const char *buttons, int timeout_ms, int *chosen) __attribute__((weak));
 // *out: host malloc chuỗi UTF-8 (engine tự free) nếu người dùng bấm OK; trả 0 OK, 1 nếu huỷ/dừng/lỗi.
 extern int  moc_host_dialog_input(const char *title, const char *message, const char *def, char **out);
 // App (Bundle.main / UIApplication — API công khai). KHÔNG chạy/kill app khác (riêng tư trên iOS).
@@ -156,6 +203,10 @@ extern int  moc_host_meminfo(double *avail, double *total);
 // LPeg 1.1.0 (MIT, PUC-Rio) biên dịch tĩnh trong binary + re.lua nhúng (Lua/lpeg/). Nạp qua package.preload.
 extern int  luaopen_lpeg(lua_State *L);
 extern int  luaopen_re(lua_State *L);
+// LPegLabel 1.6.1 (MIT, = bin/lib/lpeglabel.so của bản gốc) + relabel.lua nhúng (Lua/lpeglabel/; ký hiệu đổi tên lpl_*
+// để liên kết cùng LPeg — xem Lua/lpeglabel/README.provenance.md). Nạp qua package.preload như lpeg/re.
+extern int  luaopen_lpeglabel(lua_State *L);
+extern int  luaopen_relabel(lua_State *L);
 // Giải mã ảnh từ BYTE trong bộ nhớ (PNG/JPEG…) → RGBA8888. Giống moc_host_decode nhưng nguồn là buffer.
 // max_bytes: trần byte RGBA được phép (0 = không giới hạn). *rgba host malloc, ENGINE tự free(). Trả 0 nếu OK.
 extern int  moc_host_decode_data(const unsigned char *data, size_t len, size_t max_bytes,
@@ -225,6 +276,10 @@ extern int  moc_host_zip_close(void *h, int discard);
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
+/* Kiểu ảnh Lua (userdata IMG_MT) — khai báo sớm để screen.find_image nhận object ảnh. */
+#define IMG_MT  "moc.image"
+typedef struct { int w, h; unsigned char *rgba; size_t accounted; } Img;
+static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
 #define IMG_RUN_BUDGET (128u*1024u*1024u)
 static size_t g_img_native_bytes = 0;
@@ -243,11 +298,46 @@ static void *mem_alloc(void *ud, void *p, size_t osize, size_t nsize){
 
 /* ---------- khung ảnh hiện tại (host cấp) ---------- */
 static unsigned char *gFrame; static int gFW, gFH;
+static int gClosing = 0;   /* đang lua_close (chạy __gc): từ chối tạo tài nguyên native mới (khung hình/chạm/phím/webview/bộ đệm) */
+/* Như bản gốc: mỗi lần đọc màu CHỤP MỚI; screen.keep() giữ khung tới screen.unkeep(). */
+static int gKeep = 0;
+/* screen.init(o): hệ toạ độ logic — 0 home dưới · 1 home phải · 2 home trái · 3 home trên.
+   Khung chụp được XOAY sẵn về hệ logic (mọi hàm screen.* nhất quán); touch.* ánh xạ logic -> vật lý. */
+static int gOrien = 0;
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
+/* logic (lx,ly) trong hướng o -> vật lý dọc (x,y); pw,ph = kích thước vật lý. */
+static void orien_to_phys(int o, double pw, double ph, double lx, double ly, double *x, double *y){
+    switch(o){
+    case 1:  *x = (pw-1) - ly; *y = lx; break;
+    case 2:  *x = ly; *y = (ph-1) - lx; break;
+    case 3:  *x = (pw-1) - lx; *y = (ph-1) - ly; break;
+    default: *x = lx; *y = ly; break;
+    }
+}
+/* vật lý dọc (x,y) -> logic trong hướng o. */
+static void phys_to_orien(int o, double pw, double ph, double x, double y, double *lx, double *ly){
+    switch(o){
+    case 1:  *lx = y; *ly = (pw-1) - x; break;
+    case 2:  *lx = (ph-1) - y; *ly = x; break;
+    case 3:  *lx = (pw-1) - x; *ly = (ph-1) - y; break;
+    default: *lx = x; *ly = y; break;
+    }
+}
 static int ensure_frame(void){
-    if(gFrame) return 1;
+    if(gClosing) return 0;                 /* __gc lúc đóng không được chụp khung mới (R5-02) */
+    if(gFrame && gKeep) return 1;
     int w = 0, h = 0; unsigned char *b = NULL;
     if(moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0){ if(b) free(b); return 0; }
+    if(gOrien){
+        int lw = (gOrien==1||gOrien==2) ? h : w, lh = (gOrien==1||gOrien==2) ? w : h;
+        unsigned char *r = malloc((size_t)w * (size_t)h * 4);
+        if(!r){ free(b); return 0; }
+        for(int ly=0; ly<lh; ly++) for(int lx=0; lx<lw; lx++){
+            double x, y; orien_to_phys(gOrien, w, h, lx, ly, &x, &y);
+            memcpy(r + ((size_t)ly*lw + lx)*4, b + ((size_t)(int)y*w + (int)x)*4, 4);
+        }
+        free(b); b = r; w = lw; h = lh;
+    }
     free_frame(); gFrame = b; gFW = w; gFH = h; return 1;
 }
 static inline void px(const unsigned char *buf, int w, int x, int y, int *r, int *g, int *b){
@@ -259,31 +349,140 @@ static inline int within(int r,int g,int b,int R,int G,int B,int tol){
 }
 
 /* ---------- theo dõi input đang giữ (để nhả khi script dừng/lỗi) ---------- */
-#define MOC_MAXF 16
+#define MOC_MAXF 32
 #define MOC_MAXK 16
 static int    gFDown[MOC_MAXF];
 static double gFX[MOC_MAXF], gFY[MOC_MAXF];
 static char   gKDown[MOC_MAXK][32];
-static void inputs_reset(void){ for(int i=0;i<MOC_MAXF;i++) gFDown[i]=0; for(int i=0;i<MOC_MAXK;i++) gKDown[i][0]=0; }
+static int    gLegacyF = 1;   /* ngón của dạng cũ touch.down(x,y) gần nhất */
+static void inputs_reset(void){ for(int i=0;i<MOC_MAXF;i++) gFDown[i]=0; for(int i=0;i<MOC_MAXK;i++) gKDown[i][0]=0; gKeep=0; gOrien=0; gLegacyF=1; }
+extern int moc_hid_release_stuck(void) __attribute__((weak));
+extern int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift) __attribute__((weak));
 static void release_inputs(void){
-    for(int f=0;f<MOC_MAXF;f++) if(gFDown[f]){ moc_hid_touch(2,f,gFX[f],gFY[f]); gFDown[f]=0; }
+    for(int f=0;f<MOC_MAXF;f++) if(gFDown[f]){
+        moc_hid_touch(2,f,gFX[f],gFY[f]); gFDown[f]=0;
+        if(moc_host_pose_touch) moc_host_pose_touch(2,f,gFX[f],gFY[f]);
+    }
     for(int i=0;i<MOC_MAXK;i++) if(gKDown[i][0]){ moc_hid_key(gKDown[i],0); gKDown[i][0]=0; }
+    if(moc_hid_release_stuck) (void)moc_hid_release_stuck();   /* phím tạm của send_text/paste chưa nhả được */
 }
-static int clampf(int f){ return (f<0)?0:(f>=MOC_MAXF?MOC_MAXF-1:f); }
-
-/* ---------- touch / key ---------- */
-static int l_touch_down(lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
-    gFDown[f]=1; gFX[f]=x; gFY[f]=y; moc_hid_touch(0,f,x,y); return 0; }
-static int l_touch_move(lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
-    gFX[f]=x; gFY[f]=y; moc_hid_touch(1,f,x,y); return 0; }
-static int l_touch_up  (lua_State *L){ int f=clampf((int)luaL_optinteger(L,3,1)); double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2);
-    gFDown[f]=0; moc_hid_touch(2,f,x,y); return 0; }
-static int l_key_down(lua_State *L){ const char *n=luaL_checkstring(L,1);
-    for(int i=0;i<MOC_MAXK;i++) if(!gKDown[i][0]){ snprintf(gKDown[i],sizeof gKDown[i],"%s",n); break; }
-    moc_hid_key(n,1); return 0; }
-static int l_key_up  (lua_State *L){ const char *n=luaL_checkstring(L,1);
-    for(int i=0;i<MOC_MAXK;i++) if(strcmp(gKDown[i],n)==0){ gKDown[i][0]=0; break; }
-    moc_hid_key(n,0); return 0; }
+/* Mã ngón 0..MOC_MAXF-1 (gốc dùng tới WHEEL_FINGER=29). Ngoài khoảng -> lỗi rõ (không gộp modulo -> không đụng ngón khác). */
+static int checkf(lua_State *L, int idx){
+    lua_Integer f = luaL_checkinteger(L, idx);
+    if(f < 0 || f >= MOC_MAXF) luaL_argerror(L, idx, "mã ngón phải trong 0..31");
+    return (int)f;
+}
+static int hid_unavailable(lua_State *L, const char *api){
+    if(moc_hid_available && !moc_hid_available()){
+        lua_pushnil(L);
+        lua_pushfstring(L, "%s: HID chưa khả dụng — cần entitlement Apple (READY-PENDING-PERMISSION), không giả thành công", api);
+        return 2;
+    }
+    return 0;
+}
+/* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
+static void touch_to_phys(double *x, double *y){
+    if(!gOrien) return;
+    double w=0, h=0;
+    if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
+    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = px; *y = py;
+}
+/* Chữ ký GỐC: touch.down(finger, x, y) · touch.move(finger, x, y) · touch.up(finger [, x, y]).
+   Tương thích cũ (Moc): touch.down(x, y) / move(x, y) / up(x, y) -> ngón 1. */
+static int touch_args(lua_State *L, int phase, int *f, double *x, double *y){
+    int n = lua_gettop(L);
+    if(n >= 3){ *f = checkf(L,1); *x = luaL_checknumber(L,2); *y = luaL_checknumber(L,3); }
+    else if(n == 1 && phase == 2){
+        *f = checkf(L,1);
+        if(!gFDown[*f]) return 1;                    /* ngón chưa chạm: không có gì để nhả */
+        *x = gFX[*f]; *y = gFY[*f]; return 2;        /* toạ độ đã ở hệ vật lý */
+    } else {
+        /* Dạng cũ (x, y): down chọn ngón RẢNH đầu tiên (không cướp ngón của touch.on / touch.down(finger,...));
+           move/up dùng lại ngón dạng cũ gần nhất. */
+        *x = luaL_checknumber(L,1); *y = luaL_checknumber(L,2);
+        if(phase == 0){
+            int pick = -1;
+            for(int i=1;i<MOC_MAXF;i++) if(!gFDown[i]){ pick = i; break; }
+            if(pick < 0) luaL_error(L, "touch: không còn ngón rảnh");
+            gLegacyF = pick;
+        }
+        *f = gLegacyF;
+    }
+    touch_to_phys(x, y);
+    return 0;
+}
+static int touch_phase(lua_State *L, int phase, const char *api){
+    if(gClosing && phase == 0){ lua_pushnil(L); lua_pushfstring(L, "%s: script đang kết thúc", api); return 2; }
+    { int e = hid_unavailable(L, api); if(e) return e; }
+    int f; double x, y;
+    int a = touch_args(L, phase, &f, &x, &y);
+    if(a == 1){ lua_pushboolean(L,1); return 1; }
+    if(phase == 0) gFDown[f] = 1;
+    if(phase == 2) gFDown[f] = 0;
+    gFX[f] = x; gFY[f] = y;
+    moc_hid_touch(phase, f, x, y);
+    /* touch.show_pose: overlay. move của ngón không giữ -> không vẽ (không để điểm mồ côi — R9-06). */
+    if(moc_host_pose_touch && (phase != 1 || gFDown[f])) moc_host_pose_touch(phase, f, x, y);
+    lua_pushboolean(L,1); return 1;
+}
+static int l_touch_down(lua_State *L){ return touch_phase(L, 0, "touch.down"); }
+static int l_touch_move(lua_State *L){ return touch_phase(L, 1, "touch.move"); }
+static int l_touch_up  (lua_State *L){ return touch_phase(L, 2, "touch.up"); }
+static int l_touch_isdown(lua_State *L){ lua_Integer f = luaL_checkinteger(L,1); lua_pushboolean(L, f>=0 && f<MOC_MAXF && gFDown[f]); return 1; }
+static int key_check(lua_State *L, const char *n, const char *api){
+    { int e = hid_unavailable(L, api); if(e) return e; }
+    int k = moc_hid_key_known ? moc_hid_key_known(n) : 1;
+    if(k < 0){ lua_pushnil(L); lua_pushfstring(L, "%s: không tạo được sự kiện phím (HID, READY-PENDING-PERMISSION)", api); return 2; }
+    if(k == 0){ lua_pushnil(L); lua_pushfstring(L, "%s: tên phím không hỗ trợ '%s'", api, n); return 2; }
+    return 0;
+}
+/* Tên phím (gốc: 'HOMEBUTTON','VOLUMEUP','VOLUMEDOWN','LOCK'... — 'HOME' tương đương) hoặc dạng số
+   gốc key.down(usage_page, usage) -> mã hoá "#page:usage" cho HID.c. */
+static const char *key_name(lua_State *L, char *buf, size_t cap){
+    if(lua_type(L,1) == LUA_TNUMBER){
+        lua_Integer pg = luaL_checkinteger(L,1), us = luaL_checkinteger(L,2);
+        if(pg < 0 || pg > 0xFFFF || us < 0 || us > 0xFFFF) luaL_error(L, "key: usage page/usage phải trong 0..0xFFFF");
+        snprintf(buf, cap, "#%u:%u", (unsigned)pg, (unsigned)us);
+        return buf;
+    }
+    return luaL_checkstring(L,1);
+}
+extern int moc_hid_key_resolve(const char *name, unsigned *page, unsigned *usage) __attribute__((weak));
+extern int moc_hid_key2(const char *name, int down) __attribute__((weak));
+/* Danh tính phím để theo dõi: "#page:usage" (HID phân giải) — "a"/"A"/(7,4)/"#0007:4" là CÙNG một phím.
+   Không có bộ phân giải (harness) -> dùng tên; tên không lưu trọn vào bộ đệm -> lỗi (không cắt cụt). */
+static int key_canon(lua_State *L, const char *n, char *out, size_t cap, const char *api){
+    unsigned pg = 0, us = 0;
+    if(moc_hid_key_resolve && moc_hid_key_resolve(n, &pg, &us)){ snprintf(out, cap, "#%u:%u", pg, us); return 0; }
+    if(strlen(n) >= cap){ lua_pushnil(L); lua_pushfstring(L, "%s: tên phím quá dài", api); return 2; }
+    snprintf(out, cap, "%s", n); return 0;
+}
+static int key_send(const char *n, int down){
+    if(moc_hid_key2) return moc_hid_key2(n, down);
+    moc_hid_key(n, down); return 0;
+}
+static int l_key_down(lua_State *L){ char nb[32], c[32];
+    if(gClosing){ lua_pushnil(L); lua_pushstring(L,"key.down: script đang kết thúc"); return 2; }
+    const char *n=key_name(L,nb,sizeof nb);
+    { int e = key_check(L, n, "key.down"); if(e) return e; }
+    { int e = key_canon(L, n, c, sizeof c, "key.down"); if(e) return e; }
+    /* Theo dõi MỖI phím (theo danh tính) một lần; hết chỗ -> từ chối TRƯỚC khi gửi. Gửi lỗi -> không ghi nhận. */
+    int slot = -1, have = 0;
+    for(int i=0;i<MOC_MAXK;i++){
+        if(gKDown[i][0] && strcmp(gKDown[i],c)==0){ have = 1; break; }
+        if(slot < 0 && !gKDown[i][0]) slot = i;
+    }
+    if(!have && slot < 0){ lua_pushnil(L); lua_pushfstring(L,"key.down: đang giữ tối đa %d phím — nhả bớt (key.up) trước", MOC_MAXK); return 2; }
+    if(key_send(c,1)){ lua_pushnil(L); lua_pushstring(L,"key.down: gửi sự kiện HID thất bại"); return 2; }
+    if(!have) snprintf(gKDown[slot],sizeof gKDown[slot],"%s",c);
+    lua_pushboolean(L,1); return 1; }
+static int l_key_up  (lua_State *L){ char nb[32], c[32]; const char *n=key_name(L,nb,sizeof nb);
+    { int e = key_check(L, n, "key.up"); if(e) return e; }
+    { int e = key_canon(L, n, c, sizeof c, "key.up"); if(e) return e; }
+    /* Gửi lỗi -> GIỮ bản ghi để teardown nhả lại; chỉ gỡ khi đã gửi được. */
+    if(key_send(c,0)){ lua_pushnil(L); lua_pushstring(L,"key.up: gửi sự kiện HID thất bại (sẽ nhả lại khi script kết thúc)"); return 2; }
+    for(int i=0;i<MOC_MAXK;i++) if(strcmp(gKDown[i],c)==0){ gKDown[i][0]=0; break; }
+    lua_pushboolean(L,1); return 1; }
 
 /* ---- APPLE/PRIVATE READY-PENDING-PERMISSION: gọi được + trả lỗi rõ khi chưa có quyền/host (không giả PASS) ---- */
 static int perm_err(lua_State *L, const char *what){
@@ -303,7 +502,8 @@ static int host_err(lua_State *L, const char *what){
    provisioning · API availability. KHÔNG tự nâng quyền, KHÔNG vượt bảo mật. Kiểm RUNTIME
    (không đọc Entitlements.plist nguồn). Luồng: Lua -> binding -> perm_gate/perm_query ->
    host (iOS: PermissionManager.swift) -> kết quả -> Lua. */
-enum { MOC_PERM_DENIED=0, MOC_PERM_GRANTED=1, MOC_PERM_NOT_DETERMINED=2, MOC_PERM_RESTRICTED=3, MOC_PERM_UNAVAILABLE=4 };
+/* LIMITED: người dùng chỉ cấp một phần (Photos chọn ảnh / Contacts iOS 18) — vẫn thao tác được trên phần đó. */
+enum { MOC_PERM_DENIED=0, MOC_PERM_GRANTED=1, MOC_PERM_NOT_DETERMINED=2, MOC_PERM_RESTRICTED=3, MOC_PERM_UNAVAILABLE=4, MOC_PERM_LIMITED=5 };
 typedef struct { const char *cap; const char *kind; } PermCap;
 /* kind: "user"=quyền người dùng (usage-string); "entitlement"=cần entitlement ký; "network"=Local
    Network (iOS không có API đọc trạng thái, dùng-mới-nhắc); "system"=cài đặt hệ thống. */
@@ -320,6 +520,7 @@ static const char *perm_cap_kind(const char *cap){
 static const char *perm_status_name(int s){
     switch(s){ case MOC_PERM_DENIED: return "denied"; case MOC_PERM_GRANTED: return "granted";
         case MOC_PERM_NOT_DETERMINED: return "not_determined"; case MOC_PERM_RESTRICTED: return "restricted";
+        case MOC_PERM_LIMITED: return "limited";
         default: return "unavailable"; }
 }
 /* Trạng thái quyền của cap (runtime). Host vắng (Linux/non-iOS) -> UNAVAILABLE. cap lạ -> -1. */
@@ -327,7 +528,7 @@ static int perm_query(const char *cap){
     if(!perm_cap_kind(cap)) return -1;
     if(!moc_host_perm_status) return MOC_PERM_UNAVAILABLE;
     int s = moc_host_perm_status(cap);
-    if(s < 0 || s > MOC_PERM_UNAVAILABLE) return MOC_PERM_UNAVAILABLE;
+    if(s < 0 || s > MOC_PERM_LIMITED) return MOC_PERM_UNAVAILABLE;
     return s;
 }
 /* Cổng quyền cho binding user-permission: CHẶN SỚM khi DENIED/RESTRICTED (lỗi rõ, không crash,
@@ -358,8 +559,16 @@ static int l_perm_request(lua_State *L){
     const char *cap = luaL_checkstring(L,1);
     if(!perm_cap_kind(cap)){ lua_pushnil(L); lua_pushfstring(L,"permission.request: capability lạ '%s'",cap); return 2; }
     int s = moc_host_perm_request ? moc_host_perm_request(cap) : perm_query(cap);
-    if(s < 0 || s > MOC_PERM_UNAVAILABLE) s = MOC_PERM_UNAVAILABLE;
+    if(s < 0 || s > MOC_PERM_LIMITED) s = MOC_PERM_UNAVAILABLE;
     lua_pushstring(L, perm_status_name(s)); return 1;
+}
+/* permission.is_granted(cap) -> boolean, status — tránh bẫy: chuỗi "denied" vẫn là truthy trong Lua. */
+static int l_perm_is_granted(lua_State *L){
+    const char *cap = luaL_checkstring(L,1);
+    int s = perm_query(cap);
+    if(s < 0){ lua_pushnil(L); lua_pushfstring(L,"permission.is_granted: capability lạ '%s'",cap); return 2; }
+    lua_pushboolean(L, s==MOC_PERM_GRANTED || s==MOC_PERM_LIMITED);
+    lua_pushstring(L, perm_status_name(s)); return 2;
 }
 static int l_perm_list(lua_State *L){
     lua_newtable(L);
@@ -406,7 +615,45 @@ static void reg_unsupported(lua_State *L, const char *ns, const char *const *nam
 static int l_key_send_text(lua_State *L){ size_t n; const char *s=luaL_checklstring(L,1,&n);
     if(strlen(s)!=n) return luaL_error(L,"key.send_text: chuỗi chứa NUL không hợp lệ");
     if(!moc_hid_send_text) return perm_err(L,"key.send_text");
-    if(moc_hid_send_text(s)) return host_err(L,"key.send_text");
+    /* Phím cần gõ đang được script GIỮ (key.down) -> từ chối TRƯỚC khi gửi: nhả của send_text sẽ nhả luôn phím
+       script đang giữ (R6-04). So theo danh tính "#7:usage" (key_canon). */
+    if(moc_hid_ascii_usage){
+        for(size_t k=0;k<n;k++){
+            unsigned us = 0; int sh = 0; char c[32];
+            if(!moc_hid_ascii_usage((unsigned char)s[k], &us, &sh)) continue;   /* ngoài bảng: HID trả 2 */
+            snprintf(c, sizeof c, "#7:%u", us);
+            for(int i=0;i<MOC_MAXK;i++) if(gKDown[i][0] && !strcmp(gKDown[i], c)){
+                lua_pushnil(L); lua_pushfstring(L,"key.send_text: phím %s đang được giữ (key.down) — nhả trước khi gõ", c); return 2; }
+        }
+    }
+    int rc = moc_hid_send_text(s);
+    if(rc == 1) return perm_err(L,"key.send_text (HID bàn phím)");
+    if(rc == 2){ lua_pushnil(L); lua_pushstring(L,"key.send_text: chỉ hỗ trợ ký tự ASCII in được (bố cục US) — không gõ gì"); return 2; }
+    if(rc == 3){ lua_pushnil(L); lua_pushstring(L,"key.send_text: đang giữ phím bổ trợ (Shift/Ctrl/Alt/Cmd qua key.down) — nhả trước khi gõ"); return 2; }
+    if(rc == 4){ lua_pushnil(L); lua_pushstring(L,"key.send_text: gửi sự kiện HID thất bại giữa chừng (đã nhả các phím vừa nhấn)"); return 2; }
+    if(rc == 5){ lua_pushnil(L); lua_pushstring(L,"key.send_text: gửi sự kiện HID thất bại — còn phím chưa nhả được (sẽ thử nhả lại khi script kết thúc)"); return 2; }
+    if(rc) return host_err(L,"key.send_text");
+    return ok_true(L); }
+/* key._paste([chỉ_kiểm]) — Cmd+V native (HID.c moc_hid_paste), dùng nội bộ cho sys.input_text chữ ngoài ASCII.
+   Không nhường lượt giữa down/up (task bị kill không thể làm kẹt Cmd/V); từ chối khi đang giữ phím bổ trợ
+   hoặc phím V (qua key.down) — không đổi trạng thái phím script đang giữ. */
+extern int moc_hid_paste(int dry_run) __attribute__((weak));
+static int l_key_paste(lua_State *L){
+    int dry = lua_toboolean(L,1), enter = lua_toboolean(L,2);   /* enter: kiểm thêm RETURN (#7:40) không bị giữ */
+    if(gClosing){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: script đang kết thúc"); return 2; }
+    { int e = hid_unavailable(L, "sys.input_text"); if(e) return e; }
+    if(!moc_hid_paste) return perm_err(L,"sys.input_text (dán Cmd+V)");
+    for(int i=0;i<MOC_MAXK;i++){
+        if(!strcmp(gKDown[i],"#7:25") || !strcmp(gKDown[i],"v") || !strcmp(gKDown[i],"V")){
+            lua_pushnil(L); lua_pushstring(L,"sys.input_text: đang giữ phím V (key.down) — nhả trước khi nhập"); return 2; }
+        if(enter && (!strcmp(gKDown[i],"#7:40") || !strcmp(gKDown[i],"RETURN") || !strcmp(gKDown[i],"ENTER"))){
+            lua_pushnil(L); lua_pushstring(L,"sys.input_text: đang giữ phím RETURN (key.down) — nhả trước khi nhập"); return 2; }
+    }
+    int rc = moc_hid_paste(dry);
+    if(rc == 3){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: đang giữ phím bổ trợ (Shift/Ctrl/Alt/Cmd qua key.down) — nhả trước khi nhập"); return 2; }
+    if(rc == 4){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: gửi Cmd+V thất bại (đã nhả các phím vừa nhấn)"); return 2; }
+    if(rc == 5){ lua_pushnil(L); lua_pushstring(L,"sys.input_text: gửi Cmd+V thất bại — còn phím chưa nhả được (sẽ thử nhả lại khi script kết thúc)"); return 2; }
+    if(rc) return perm_err(L,"sys.input_text (HID bàn phím)");
     return ok_true(L); }
 static int l_touch_show_pose(lua_State *L){ int on=lua_toboolean(L,1);
     if(!moc_hid_show_pose) return perm_err(L,"touch.show_pose");
@@ -428,29 +675,46 @@ static int l_accel_rot_top(lua_State *L){ return l_accel_rot(L,1); }
 static int l_accel_rot_bottom(lua_State *L){ return l_accel_rot(L,2); }
 static int l_accel_rot_left(lua_State *L){ return l_accel_rot(L,3); }
 static int l_accel_rot_right(lua_State *L){ return l_accel_rot(L,4); }
-static int l_screen_sess(lua_State *L, int op, int arg){
-    if(!moc_screen_session) return perm_err(L,"screen (phiên chụp)");
-    int r = moc_screen_session(op, arg);
-    if(op==4){                                   /* is_keeped -> bool */
-        if(r<0) return host_err(L,"screen.is_keeped");
-        lua_pushboolean(L, r); return 1;
-    }
-    if(r) return host_err(L,"screen (phiên chụp)");
-    return ok_true(L); }
-static int l_screen_init(lua_State *L){ return l_screen_sess(L,1,0); }
-static int l_screen_keep(lua_State *L){ return l_screen_sess(L,2,0); }
-static int l_screen_unkeep(lua_State *L){ return l_screen_sess(L,3,0); }
-static int l_screen_is_keeped(lua_State *L){ return l_screen_sess(L,4,0); }
-static int l_screen_rotate_xy(lua_State *L){ return l_screen_sess(L,5,0); }
-static int l_screen_init_home_top(lua_State *L){ return l_screen_sess(L,6,1); }
-static int l_screen_init_home_bottom(lua_State *L){ return l_screen_sess(L,6,2); }
-static int l_screen_init_home_left(lua_State *L){ return l_screen_sess(L,6,3); }
-static int l_screen_init_home_right(lua_State *L){ return l_screen_sess(L,6,4); }
+/* Phiên màn hình — logic C thuần (không cần quyền): hướng toạ độ + giữ khung. */
+static int set_orien(lua_State *L, lua_Integer o){
+    if(o < 0 || o > 3) return luaL_error(L, "screen.init: hướng phải là 0..3 (0 home dưới, 1 phải, 2 trái, 3 trên)");
+    if(gOrien != (int)o){ gOrien = (int)o; free_frame(); }   /* khung cũ đã xoay theo hướng khác */
+    return ok_true(L);
+}
+static int l_screen_init(lua_State *L){ return set_orien(L, luaL_optinteger(L,1,0)); }
+static int l_screen_init_home_bottom(lua_State *L){ return set_orien(L,0); }
+static int l_screen_init_home_right(lua_State *L){ return set_orien(L,1); }
+static int l_screen_init_home_left(lua_State *L){ return set_orien(L,2); }
+static int l_screen_init_home_top(lua_State *L){ return set_orien(L,3); }
+static int l_screen_keep(lua_State *L){
+    gKeep = 0;
+    if(!ensure_frame()){ lua_pushnil(L); lua_pushstring(L,"screen.keep: chụp màn hình chưa khả dụng (cần quyền)"); return 2; }
+    gKeep = 1; return ok_true(L);
+}
+static int l_screen_unkeep(lua_State *L){ gKeep = 0; free_frame(); return ok_true(L); }
+static int l_screen_is_keeped(lua_State *L){ lua_pushboolean(L, gKeep); return 1; }
+/* rotate_xy(x, y, o): toạ độ dọc (hướng 0) -> toạ độ trong hệ hướng o. */
+static int l_screen_rotate_xy(lua_State *L){
+    double x = luaL_checknumber(L,1), y = luaL_checknumber(L,2);
+    lua_Integer o = luaL_optinteger(L,3,gOrien);
+    if(o < 0 || o > 3) return luaL_error(L, "screen.rotate_xy: hướng phải là 0..3");
+    double w=0, h=0;
+    if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return luaL_error(L,"screen.rotate_xy: chưa đọc được kích thước màn hình");
+    double lx, ly; phys_to_orien((int)o, w, h, x, y, &lx, &ly);
+    lua_pushnumber(L,lx); lua_pushnumber(L,ly); return 2;
+}
 
 /* ---------- screen ---------- */
+/* Kích thước theo hệ toạ độ LOGIC hiện tại (screen.init 1/2 = ngang -> đổi rộng/cao), khớp khung
+   screen.image()/get_color. device.screen_size giữ kích thước vật lý. (Gốc: CHƯA XÁC MINH khi xoay.) */
+static int logical_size(double *w, double *h){
+    if(moc_host_screen_size(w,h)) return 1;
+    if(gOrien == 1 || gOrien == 2){ double t = *w; *w = *h; *h = t; }
+    return 0;
+}
 static int l_screen_size(lua_State *L){
-    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.size: chưa sẵn sàng");
-    lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
+    double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen.size: chưa sẵn sàng");
+    lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2;
 }
 static int l_screen_scale_factor(lua_State *L){   /* hệ số điểm ảnh (= device.screen_scale) */
     double v=0; if(moc_host_device_num("screen_scale",&v)){ lua_pushnil(L); return 1; }
@@ -482,72 +746,231 @@ static int l_screen_get_color(lua_State *L){
     lua_pushinteger(L,(lua_Integer)((r<<16)|(g<<8)|b)); return 1;
 }
 static int l_screen_width(lua_State *L){
-    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.width: chưa sẵn sàng");
+    double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen.width: chưa sẵn sàng");
     (void)h; lua_pushinteger(L,(lua_Integer)w); return 1;
 }
 static int l_screen_height(lua_State *L){
-    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.height: chưa sẵn sàng");
+    double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen.height: chưa sẵn sàng");
     (void)w; lua_pushinteger(L,(lua_Integer)h); return 1;
 }
-static int l_screen_find_color(lua_State *L){
-    int R=(int)luaL_checkinteger(L,1), G=(int)luaL_checkinteger(L,2), B=(int)luaL_checkinteger(L,3);
-    int tol=(int)luaL_optinteger(L,4,0);
-    if(!ensure_frame()) return luaL_error(L,"screen.find_color: chụp màn hình chưa khả dụng (cần quyền)");
-    unsigned long scan=0;
-    for(int y=0;y<gFH;y++) for(int x=0;x<gFW;x++){
-        if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()) return luaL_error(L,"Đã dừng");
-        int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
-        if(within(r,g,b,R,G,B,tol)){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
-    }
-    lua_pushnil(L); return 1;
+/* Độ tương đồng gốc 0..100 (100 = khớp tuyệt đối) -> dung sai mỗi kênh 0..255. */
+static int sim_to_tol(lua_Number sim){
+    if(!(sim >= 0)) sim = 0;
+    if(sim > 100) sim = 100;
+    return (int)((100.0 - sim) * 255.0 / 100.0 + 0.5);
 }
+/* Điểm màu: {x, y, 0xRRGGBB [, 0xRRGGBB độ lệch]} (gốc) hoặc {x, y, r, g, b} (dạng cũ Moc).
+   Ghi ra p[7] = x, y, R, G, B, tolR/G/B bổ sung (từ độ lệch gốc). */
+typedef struct { int x, y, r, g, b, fr, fg, fb; } ColorPt;
+static void read_pt(lua_State *L, int idx, ColorPt *p){
+    lua_Integer v[5] = {0,0,0,0,0};
+    int len = (int)luaL_len(L, idx);
+    for(int k=0; k<5 && k<len; k++){ lua_geti(L, idx, k+1); v[k] = lua_tointeger(L,-1); lua_pop(L,1); }
+    /* Chặn trước khi thu hẹp về int: toạ độ |v| <= 1e6 (phép trừ/cộng độ lệch không tràn), kênh 0..255. */
+    if(v[0] < -1000000 || v[0] > 1000000 || v[1] < -1000000 || v[1] > 1000000)
+        luaL_error(L, "screen: toạ độ điểm màu ngoài khoảng ±1000000");
+    p->x = (int)v[0]; p->y = (int)v[1]; p->fr = p->fg = p->fb = 0;
+    if(len >= 5){
+        for(int k=2;k<5;k++) if(v[k] < 0 || v[k] > 255) luaL_error(L, "screen: kênh màu r,g,b phải trong 0..255");
+        p->r = (int)v[2]; p->g = (int)v[3]; p->b = (int)v[4];
+    }
+    else {
+        p->r = (int)((v[2]>>16)&255); p->g = (int)((v[2]>>8)&255); p->b = (int)(v[2]&255);
+        if(len >= 4){ p->fr = (int)((v[3]>>16)&255); p->fg = (int)((v[3]>>8)&255); p->fb = (int)(v[3]&255); }
+    }
+}
+static int pt_match(const ColorPt *p, int x, int y, int tol){
+    if(x<0||y<0||x>=gFW||y>=gFH) return 0;
+    int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
+    int dr=r-p->r, dg=g-p->g, db=b-p->b; if(dr<0)dr=-dr; if(dg<0)dg=-dg; if(db<0)db=-db;
+    return dr <= (tol>p->fr?tol:p->fr) && dg <= (tol>p->fg?tol:p->fg) && db <= (tol>p->fb?tol:p->fb);
+}
+/* Đọc bảng điểm vào userdata (GC tự thu nếu lỗi giữa chừng). Trả số điểm. */
+static int read_pts(lua_State *L, int idx, ColorPt **out){
+    int n = (int)luaL_len(L, idx);
+    if(n <= 0) return 0;
+    if(n > 100000) luaL_error(L, "screen: bảng điểm quá lớn");
+    ColorPt *pts = lua_newuserdatauv(L, sizeof(ColorPt) * (size_t)n, 0);
+    for(int i=1; i<=n; i++){
+        lua_geti(L, idx, i);
+        if(!lua_istable(L,-1)) luaL_error(L, "screen: điểm thứ %d phải là bảng {x, y, màu}", i);
+        read_pt(L, lua_gettop(L), &pts[i-1]);
+        lua_pop(L,1);
+    }
+    *out = pts; return n;
+}
+/* Gốc: x, y = screen.find_color({{x,y,màu[,lệch]},...}, độ_tương_đồng[, trái, trên, phải, dưới])
+        x, y = screen.find_color(màu, độ_tương_đồng[, trái, trên, phải, dưới])  — không thấy: -1, -1.
+   Điểm đầu là gốc; các điểm sau tính theo độ lệch so với điểm đầu.
+   Đa kết quả (snippet gốc "results = screen.find_color(poscolors, 90[, rect])"):
+        results = screen.find_color({find_all = true, max_results = 1000, {x,y,màu}, ...}, 90[, trái, trên, phải, dưới])
+        -> bảng {{x, y}, ...} (rỗng nếu không thấy), tối đa max_results (mặc định 100, trần 100000).
+        Dạng phần tử {x, y} và mặc định max_results: CHƯA XÁC MINH trên máy gốc.
+   Dạng cũ Moc: screen.find_color(r, g, b[, tol]) -> x, y | nil. */
+static int l_screen_find_color(lua_State *L){
+    int nargs = lua_gettop(L);
+    if(lua_isnumber(L,1) && (nargs == 3 || nargs == 4)){
+        int R=(int)luaL_checkinteger(L,1), G=(int)luaL_checkinteger(L,2), B=(int)luaL_checkinteger(L,3);
+        int tol=(int)luaL_optinteger(L,4,0);
+        if(!ensure_frame()) return luaL_error(L,"screen.find_color: chụp màn hình chưa khả dụng (cần quyền)");
+        unsigned long scan=0;
+        for(int y=0;y<gFH;y++) for(int x=0;x<gFW;x++){
+            if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()) return stop_error(L);
+            int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
+            if(within(r,g,b,R,G,B,tol)){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
+        }
+        lua_pushnil(L); return 1;
+    }
+    lua_settop(L, 6);                                /* chỗ cho tham số tùy chọn trước userdata điểm */
+    ColorPt one, *pts = &one; int n = 1;
+    int find_all = 0; lua_Integer maxres = 100;
+    if(lua_istable(L,1)){
+        lua_getfield(L,1,"find_all"); find_all = lua_toboolean(L,-1); lua_pop(L,1);
+        if(find_all){
+            lua_getfield(L,1,"max_results");
+            if(!lua_isnil(L,-1)){
+                int isint = 0; maxres = lua_tointegerx(L,-1,&isint);
+                if(!isint || maxres < 1 || maxres > 100000) return luaL_error(L,"screen.find_color: max_results phải là số nguyên 1..100000");
+            }
+            lua_pop(L,1);
+        }
+        n = read_pts(L, 1, &pts);
+    }
+    else {
+        lua_Integer c = luaL_checkinteger(L,1);
+        one.x = one.y = 0; one.fr = one.fg = one.fb = 0;
+        one.r = (int)((c>>16)&255); one.g = (int)((c>>8)&255); one.b = (int)(c&255);
+    }
+    int tol = sim_to_tol(luaL_optnumber(L,2,100));
+    if(!ensure_frame()) return luaL_error(L,"screen.find_color: chụp màn hình chưa khả dụng (cần quyền)");
+    lua_Integer l = luaL_optinteger(L,3,0), t = luaL_optinteger(L,4,0);
+    lua_Integer r = luaL_optinteger(L,5,gFW-1), b = luaL_optinteger(L,6,gFH-1);
+    if(find_all) lua_createtable(L, 0, 0);          /* bảng kết quả (đỉnh stack) */
+    if(n <= 0){ if(find_all) return 1; lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2; }
+    if(l < 0) l = 0;
+    if(t < 0) t = 0;
+    if(r > gFW-1) r = gFW-1;
+    if(b > gFH-1) b = gFH-1;
+    int ax = pts[0].x, ay = pts[0].y;
+    unsigned long scan = 0;   /* đếm theo SỐ PHÉP SO ĐIỂM (không theo ô) để kiểm dừng đều đặn với mẫu lớn */
+    for(lua_Integer y=t; y<=b; y++) for(lua_Integer x=l; x<=r; x++){
+        int ok = 1;
+        for(int i=0; i<n && ok; i++){
+            if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()) return stop_error(L);
+            ok = pt_match(&pts[i], (int)x + (pts[i].x - ax), (int)y + (pts[i].y - ay), tol);
+        }
+        if(ok && find_all){
+            lua_Integer k = (lua_Integer)lua_rawlen(L,-1) + 1;
+            lua_createtable(L, 2, 0);
+            lua_pushinteger(L,x); lua_rawseti(L,-2,1); lua_pushinteger(L,y); lua_rawseti(L,-2,2);
+            lua_rawseti(L,-2,k);
+            if(k >= maxres) return 1;
+            continue;
+        }
+        if(ok){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
+    }
+    if(find_all) return 1;
+    lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2;
+}
+/* Gốc: screen.is_colors({{x,y,màu[,lệch]},...}, độ_tương_đồng=100) -> boolean.
+   Dạng cũ Moc: screen.is_colors({{x,y,r,g,b},...}, tol=0). Nhận dạng theo độ dài điểm đầu. */
 static int l_screen_is_colors(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE);
-    int tol=(int)luaL_optinteger(L,2,0);
+    lua_settop(L, 2);
+    ColorPt *pts = NULL;
+    int n = read_pts(L, 1, &pts);
+    int legacy = 0;
+    if(n > 0){ lua_geti(L,1,1); legacy = (int)luaL_len(L,-1) >= 5; lua_pop(L,1); }
+    int tol = legacy ? (int)luaL_optinteger(L,2,0) : sim_to_tol(luaL_optnumber(L,2,100));
     if(!ensure_frame()) return luaL_error(L,"screen.is_colors: chụp màn hình chưa khả dụng (cần quyền)");
-    int n=(int)luaL_len(L,1);
-    for(int i=1;i<=n;i++){
-        lua_geti(L,1,i);              /* {x,y,r,g,b} */
-        int v[5];
-        for(int k=0;k<5;k++){ lua_geti(L,-1,k+1); v[k]=(int)lua_tointeger(L,-1); lua_pop(L,1); }
-        lua_pop(L,1);
-        if(v[0]<0||v[1]<0||v[0]>=gFW||v[1]>=gFH){ lua_pushboolean(L,0); return 1; }
-        int r,g,b; px(gFrame,gFW,v[0],v[1],&r,&g,&b);
-        if(!within(r,g,b,v[2],v[3],v[4],tol)){ lua_pushboolean(L,0); return 1; }
-    }
+    for(int i=0;i<n;i++) if(!pt_match(&pts[i], pts[i].x, pts[i].y, tol)){ lua_pushboolean(L,0); return 1; }
     lua_pushboolean(L,1); return 1;
 }
+/* screen.find_image(ảnh|đường dẫn [, độ tương tự 0..100 [, left, top, right, bottom]]) -> x, y | -1, -1 (gốc).
+   arg1: object ảnh (image.*) hoặc đường dẫn tệp. arg2 <= 100: độ tương tự % (mặc định 100 = khớp tuyệt đối),
+   đổi sang dung sai mỗi kênh như find_color; arg2 > 100: dung sai kênh 0..255 kiểu XtouchPR cũ.
+   Điểm ảnh mẫu alpha = 0 được bỏ qua. Vùng tìm gồm cả biên (toạ độ logic theo screen.init). */
 static int l_screen_find_image(lua_State *L){
-    const char *path=luaL_checkstring(L,1);
-    int tol=(int)luaL_optinteger(L,2,0);
-    int pw=0,ph=0; unsigned char *pat=NULL;
-    /* Chặn ảnh mẫu theo MIN(trần 1 ảnh, ngân sách native còn lại); thu gom ảnh đã bỏ nếu còn lại thiếu. */
-    size_t pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
-    if(pat_rem < IMG_MAX_BYTES){
-        lua_gc(L, LUA_GCCOLLECT, 0);
-        pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
+    Img *obj = NULL; const char *path = NULL;
+    if(lua_type(L,1) == LUA_TUSERDATA){
+        obj = check_img(L,1);
+        if(!obj->rgba || obj->w <= 0 || obj->h <= 0) return luaL_argerror(L,1,"ảnh mẫu rỗng hoặc đã giải phóng");
+    } else path = luaL_checkstring(L,1);
+    lua_Number a2 = luaL_optnumber(L,2,100);
+    int tol = a2 > 100 ? (a2 > 255 ? 255 : (int)a2) : sim_to_tol(a2);
+    /* Đọc/kiểm MỌI tham số TRƯỚC khi giải mã ảnh (lỗi tham số không làm rò bộ đệm đã decode). */
+    lua_Integer l = luaL_optinteger(L,3,0), t = luaL_optinteger(L,4,0);
+    int has_r = !lua_isnoneornil(L,5), has_b = !lua_isnoneornil(L,6);
+    lua_Integer r = has_r ? luaL_checkinteger(L,5) : 0, b = has_b ? luaL_checkinteger(L,6) : 0;
+    int pw=0,ph=0; unsigned char *pat=NULL; int owned = 0;
+    if(obj){ pw = obj->w; ph = obj->h; pat = obj->rgba; }
+    else {
+        /* Chặn ảnh mẫu theo MIN(trần 1 ảnh, ngân sách native còn lại); thu gom ảnh đã bỏ nếu còn lại thiếu. */
+        size_t pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
+        if(pat_rem < IMG_MAX_BYTES){
+            lua_gc(L, LUA_GCCOLLECT, 0);
+            pat_rem = IMG_RUN_BUDGET > g_img_native_bytes ? IMG_RUN_BUDGET - g_img_native_bytes : 0;
+        }
+        size_t pat_lim = pat_rem < IMG_MAX_BYTES ? pat_rem : IMG_MAX_BYTES;
+        if(pat_lim == 0) pat_lim = 1;   /* >0 để host không coi là "không giới hạn" */
+        if(moc_host_decode(path,pat_lim,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu (hoặc vượt giới hạn)"); }
+        owned = 1;
     }
-    size_t pat_lim = pat_rem < IMG_MAX_BYTES ? pat_rem : IMG_MAX_BYTES;
-    if(pat_lim == 0) pat_lim = 1;   /* >0 để host không coi là "không giới hạn" */
-    if(moc_host_decode(path,pat_lim,&pw,&ph,&pat)||!pat||pw<=0||ph<=0){ if(pat)free(pat); return luaL_error(L,"screen.find_image: không đọc được ảnh mẫu (hoặc vượt giới hạn)"); }
-    if(!ensure_frame()){ free(pat); return luaL_error(L,"screen.find_image: chụp màn hình chưa khả dụng (cần quyền)"); }
+    if(!ensure_frame()){ if(owned) free(pat); return luaL_error(L,"screen.find_image: chụp màn hình chưa khả dụng (cần quyền)"); }
+    if(!has_r || r > gFW-1) r = gFW-1;
+    if(!has_b || b > gFH-1) b = gFH-1;
+    if(l < 0) l = 0;
+    if(t < 0) t = 0;
     int foundX=-1, foundY=-1; unsigned long scan=0;
-    for(int oy=0; oy+ph<=gFH && foundX<0; oy++){
-        for(int ox=0; ox+pw<=gFW; ox++){
+    /* Vùng rỗng / mẫu lớn hơn vùng -> không thấy. Biên tìm tính bằng PHÉP TRỪ (không tràn với l,t cực lớn). */
+    if(l > r || t > b || (lua_Integer)pw > r - l + 1 || (lua_Integer)ph > b - t + 1){
+        if(owned) free(pat);
+        lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2;
+    }
+    lua_Integer maxX = r - (pw - 1), maxY = b - (ph - 1);
+    for(lua_Integer oy=t; oy<=maxY && foundX<0; oy++){
+        for(lua_Integer ox=l; ox<=maxX; ox++){
             int ok=1;
             for(int yy=0; yy<ph && ok; yy++) for(int xx=0; xx<pw; xx++){
-                if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()){ free(pat); return luaL_error(L,"Đã dừng"); }
+                if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()){ if(owned) free(pat); return stop_error(L); }
                 const unsigned char *pp=pat+((size_t)yy*pw+xx)*4;
                 if(pp[3]==0) continue;                 /* điểm trong suốt: bỏ qua */
-                int r,g,b; px(gFrame,gFW,ox+xx,oy+yy,&r,&g,&b);
-                if(!within(r,g,b,pp[0],pp[1],pp[2],tol)){ ok=0; break; }
+                int cr,cg,cb; px(gFrame,gFW,(int)ox+xx,(int)oy+yy,&cr,&cg,&cb);
+                if(!within(cr,cg,cb,pp[0],pp[1],pp[2],tol)){ ok=0; break; }
             }
-            if(ok){ foundX=ox; foundY=oy; break; }
+            if(ok){ foundX=(int)ox; foundY=(int)oy; break; }
         }
     }
-    free(pat);
-    if(foundX<0){ lua_pushnil(L); return 1; }
+    if(owned) free(pat);
     lua_pushinteger(L,foundX); lua_pushinteger(L,foundY); return 2;
+}
+/* screen.ocr_text(left, top, right, bottom) | ({left, top, right, bottom}) | () -> chuỗi.
+   Snippet gốc: `text = screen.ocr_text(rect)` (rect = 4 số từ công cụ chọn vùng). Vùng gồm cả biên, toạ độ logic. */
+static int l_screen_ocr_text(lua_State *L){
+    lua_Integer v[4] = {0,0,-1,-1}; int have = 0;
+    if(lua_istable(L,1)){
+        for(int k=0;k<4;k++){ lua_geti(L,1,k+1); v[k] = luaL_checkinteger(L,-1); lua_pop(L,1); }
+        have = 1;
+    } else if(!lua_isnoneornil(L,1)){
+        for(int k=0;k<4;k++) v[k] = luaL_checkinteger(L,k+1);
+        have = 1;
+    }
+    if(!ensure_frame()) return luaL_error(L,"screen.ocr_text: chụp màn hình chưa khả dụng (cần quyền)");
+    if(!have){ v[2] = gFW-1; v[3] = gFH-1; }
+    if(v[0] < 0) v[0] = 0;
+    if(v[1] < 0) v[1] = 0;
+    if(v[2] > gFW-1) v[2] = gFW-1;
+    if(v[3] > gFH-1) v[3] = gFH-1;
+    if(v[2] < v[0] || v[3] < v[1]){ lua_pushnil(L); lua_pushstring(L,"screen.ocr_text: vùng rỗng"); return 2; }
+    int cw = (int)(v[2]-v[0]+1), ch = (int)(v[3]-v[1]+1);
+    unsigned char *buf = (unsigned char*)malloc((size_t)cw*(size_t)ch*4u);
+    if(!buf) return luaL_error(L,"screen.ocr_text: hết bộ nhớ");
+    for(int y=0;y<ch;y++) memcpy(buf+(size_t)y*cw*4, gFrame+(((size_t)(v[1]+y)*gFW)+(size_t)v[0])*4, (size_t)cw*4);
+    char out[16384]; out[0]=0;
+    int rc = moc_host_ocr(buf,cw,ch,out,sizeof out);
+    free(buf);
+    if(rc){ lua_pushnil(L); lua_pushstring(L,"screen.ocr_text: nhận dạng thất bại (cần quyền chụp / Vision)"); return 2; }
+    lua_pushstring(L,out); return 1;
 }
 static int l_screen_ocr(lua_State *L){
     if(!ensure_frame()) return luaL_error(L,"screen.ocr: chụp màn hình chưa khả dụng (cần quyền)");
@@ -556,17 +979,41 @@ static int l_screen_ocr(lua_State *L){
     lua_pushstring(L,out); return 1;
 }
 
+/* ---------- tạm dừng script (nút "Tạm dừng" / POST /api/script/pause) ----------
+   Host trả 1 khi người dùng tạm dừng. Engine CHỜ tại điểm kiểm (hook mỗi 2000 lệnh + từng bước sys.msleep) tới khi
+   tiếp tục hoặc Dừng. Không chờ khi đang lua_close (finalizer phải chạy hết). Thời gian tạm dừng không tính vào
+   sys.msleep. Phím/ngón đang giữ GIỮ NGUYÊN trong lúc tạm dừng (XtouchPR; hành vi gốc CHƯA XÁC MINH). */
+extern int moc_host_should_pause(void) __attribute__((weak));
+static void pause_point(lua_State *L){
+    if(!moc_host_should_pause || gClosing) return;
+    while(moc_host_should_pause()){
+        if(moc_host_should_stop()) stop_error(L);
+        moc_usleep(20000);
+    }
+}
+
 /* ---------- sys ---------- */
 static int l_sys_msleep(lua_State *L){
     long ms=(long)luaL_checkinteger(L,1), step;
     while(ms>0){
-        if(moc_host_should_stop()) return luaL_error(L,"Đã dừng");
+        if(moc_host_should_stop()) return stop_error(L);
+        pause_point(L);
         step = ms>20 ? 20 : ms; moc_usleep(step*1000); ms -= step;
     }
     return 0;
 }
 static int l_sys_log(lua_State *L){ moc_host_log(luaL_checkstring(L,1)); return 0; }
-static int l_sys_toast(lua_State *L){ moc_host_toast(luaL_checkstring(L,1)); return 0; }
+extern void moc_host_toast_orien(const char *msg, int orien) __attribute__((weak));
+/* sys.toast(text [, orien]) — orien gốc: 0 home dưới · 1 phải · 2 trái · 3 trên. */
+static int l_sys_toast(lua_State *L){
+    const char *msg = luaL_checkstring(L,1);
+    int orien = 0;
+    if(lua_istable(L,2)){ lua_getfield(L,2,"orien"); orien = (int)luaL_optinteger(L,-1,0); lua_pop(L,1); }
+    else orien = (int)luaL_optinteger(L,2,0);
+    if(orien<0 || orien>3) orien = 0;
+    if(moc_host_toast_orien) moc_host_toast_orien(msg,orien); else moc_host_toast(msg);
+    return 0;
+}
 extern double moc_host_cfversion(void);
 static int l_sys_cfversion(lua_State *L){
     lua_pushnumber(L,moc_host_cfversion());
@@ -602,9 +1049,308 @@ static unsigned long long rng_next(void){
     if(!g_rng){ g_rng = ((unsigned long long)time(NULL) << 16) ^ 0x9E3779B97F4A7C15ULL; if(!g_rng) g_rng = 88172645463325252ULL; }
     unsigned long long x = g_rng; x ^= x << 13; x ^= x >> 7; x ^= x << 17; g_rng = x; return x;
 }
+/* sys.mtime() — gốc: dấu thời gian hiện tại (mili-giây, epoch). sys.tick vẫn là đồng hồ đơn điệu. */
+/* ===== proc_* — kho chuỗi + hàng đợi DÙNG CHUNG trong tiến trình app (gốc: dùng chung giữa script/daemon/web UI).
+   Sống qua nhiều lần chạy script tới khi app thoát; KHÔNG ghi đĩa. Khoá mutex (Web Control có thể gọi từ luồng khác).
+   Giới hạn: khoá <= 256 byte, giá trị <= 1 MiB, <= 4096 khoá, <= 10000 phần tử mỗi hàng đợi, TỔNG <= 64 MiB.
+   Khoá chỉ có hàng đợi, khi hàng đợi rỗng (pop hết / clear) -> tự gỡ (không chiếm chỗ khoá). */
+#ifndef _WIN32
+#include <pthread.h>
+static pthread_mutex_t g_proc_mu = PTHREAD_MUTEX_INITIALIZER;
+#define PROC_LOCK()   pthread_mutex_lock(&g_proc_mu)
+#define PROC_UNLOCK() pthread_mutex_unlock(&g_proc_mu)
+#else
+#define PROC_LOCK()   ((void)0)
+#define PROC_UNLOCK() ((void)0)
+#endif
+#define PROC_MAX_KEYS 4096
+#define PROC_MAX_KEY  256
+#define PROC_MAX_VAL  (1024u*1024u)
+#define PROC_MAX_Q    10000
+#define PROC_MAX_BYTES (64u*1024u*1024u)   /* ngân sách TỔNG — RAM ngoài ngân sách Lua */
+/* Chi phí tính vào ngân sách: mỗi chuỗi = độ dài + 32 byte (đầu cấp phát/kết thúc NUL, kể cả chuỗi rỗng);
+   mỗi ô mảng hàng đợi = sizeof(ProcStr). Trả lại khi xoá/thay/nhả. */
+#define PROC_STR_COST(n) ((size_t)(n) + 32u)
+typedef struct { char *p; size_t n; } ProcStr;
+typedef struct { char key[PROC_MAX_KEY+1]; ProcStr val; int has_val; ProcStr *q; size_t qn, qcap, qhead; } ProcEnt;
+static ProcEnt *g_proc; static size_t g_proc_n; static size_t g_proc_bytes;
+/* Mọi truy cập ProcEnt* chỉ trong vùng khoá (realloc có thể dời mảng). */
+static ProcEnt *proc_find(const char *k, int create){
+    for(size_t i=0;i<g_proc_n;i++) if(strcmp(g_proc[i].key,k)==0) return &g_proc[i];
+    if(!create || g_proc_n >= PROC_MAX_KEYS) return NULL;
+    ProcEnt *np = (ProcEnt*)realloc(g_proc, (g_proc_n+1)*sizeof *np);
+    if(!np) return NULL;
+    g_proc = np; ProcEnt *e = &g_proc[g_proc_n++]; memset(e,0,sizeof *e);
+    snprintf(e->key,sizeof e->key,"%s",k); return e;
+}
+/* Hàng đợi rỗng -> trả mảng + ngân sách. Gọi trong vùng khoá. */
+static void proc_q_release(ProcEnt *e){
+    if(e->qn) return;
+    g_proc_bytes -= e->qcap * sizeof(ProcStr);
+    free(e->q); e->q = NULL; e->qcap = 0; e->qhead = 0;
+}
+/* Khoá không còn giá trị và hàng đợi rỗng -> gỡ hẳn (trả chỗ khoá + bộ nhớ hàng đợi). Gọi trong vùng khoá. */
+static void proc_gc_ent(ProcEnt *e){
+    if(e->has_val || e->qn) return;
+    proc_q_release(e);
+    size_t i = (size_t)(e - g_proc);
+    g_proc[i] = g_proc[--g_proc_n];
+}
+static const char *proc_key(lua_State *L){
+    size_t n; const char *k = luaL_checklstring(L,1,&n);
+    if(n==0 || n>PROC_MAX_KEY || memchr(k,0,n)) luaL_argerror(L,1,"khoá 1..256 byte, không chứa NUL");
+    return k;
+}
+static const char *proc_val(lua_State *L, int idx, size_t *n){
+    const char *v = luaL_optlstring(L,idx,"",n);
+    if(*n > PROC_MAX_VAL) luaL_argerror(L,idx,"giá trị vượt 1 MiB");
+    return v;
+}
+static char *dupmem(const char *v, size_t n){ char *p = (char*)malloc(n+1); if(p){ memcpy(p,v,n); p[n]=0; } return p; }
+/* Chủ sở hữu bộ đệm native trên stack Lua: nếu lua_pushlstring ném lỗi (hết bộ nhớ Lua) thì __gc vẫn free
+   (không rò). Tạo TRƯỚC khi nhận bộ đệm; dùng xong gán p=NULL. */
+#define OWNBOX_MT "moc.ownbox"
+typedef struct { void *p; } OwnBox;
+static int ownbox_gc(lua_State *L){ OwnBox *b = (OwnBox*)luaL_testudata(L,1,OWNBOX_MT); if(b && b->p){ free(b->p); b->p = NULL; } return 0; }
+static OwnBox *ownbox_new(lua_State *L){
+    /* Lua 5.4 không đăng ký finalizer mới khi đang đóng state -> không bảo đảm free: từ chối TRƯỚC khi nhận bộ đệm (R5-03). */
+    if(gClosing) luaL_error(L, "kết quả native không khả dụng khi script đang kết thúc");
+    OwnBox *b = (OwnBox*)lua_newuserdatauv(L, sizeof *b, 0); b->p = NULL;
+    if(luaL_newmetatable(L, OWNBOX_MT)){ lua_pushcfunction(L, ownbox_gc); lua_setfield(L,-2,"__gc"); }
+    lua_setmetatable(L,-2);
+    return b;
+}
+/* đẩy chuỗi từ bộ đệm do ob sở hữu rồi giải phóng; kết quả nằm trên đỉnh stack */
+static void ownbox_push(lua_State *L, OwnBox *ob, size_t n){
+    lua_pushlstring(L, (const char*)ob->p, n);
+    free(ob->p); ob->p = NULL;
+}
+/* proc_put(khoá, giá_trị) -> giá trị CŨ ('' nếu chưa có) — như showUI.lua gốc: ret = proc_put('UIWebView','') */
+static int l_proc_put(lua_State *L){
+    const char *k = proc_key(L); size_t n; const char *v = proc_val(L,2,&n);
+    OwnBox *ob = ownbox_new(L);
+    char *nv = dupmem(v,n); if(!nv) return luaL_error(L,"proc_put: hết bộ nhớ");
+    PROC_LOCK();
+    const char *why = NULL;
+    ProcEnt *e = proc_find(k,1);
+    if(!e) why = "vượt số khoá (4096) hoặc hết bộ nhớ";
+    else {
+        size_t oldc = e->has_val ? PROC_STR_COST(e->val.n) : 0, oldn = 0;
+        if(g_proc_bytes - oldc + PROC_STR_COST(n) > PROC_MAX_BYTES){ why = "vượt ngân sách kho 64 MiB"; proc_gc_ent(e); }
+        else {
+            ProcStr old = e->val; int had = e->has_val;
+            e->val.p = nv; e->val.n = n; e->has_val = 1; nv = NULL;
+            g_proc_bytes = g_proc_bytes - oldc + PROC_STR_COST(n);
+            if(had){ ob->p = old.p; oldn = old.n; } else oldn = 0;
+            n = had ? oldn : (size_t)-1;
+        }
+    }
+    PROC_UNLOCK();
+    if(why){ free(nv); return luaL_error(L,"proc_put: %s", why); }
+    if(n != (size_t)-1) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return 1;
+}
+static int l_proc_get(lua_State *L){            /* proc_get(khoá) -> giá trị | '' */
+    const char *k = proc_key(L);
+    OwnBox *ob = ownbox_new(L);
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    int had = e && e->has_val; size_t n = 0;
+    if(had){ n = e->val.n; ob->p = dupmem(e->val.p, n); }
+    PROC_UNLOCK();                              /* từ đây KHÔNG đụng e */
+    if(had && !ob->p) return luaL_error(L,"proc_get: hết bộ nhớ");
+    if(had) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return 1;
+}
+static int l_proc_queue_push(lua_State *L){     /* proc_queue_push(khoá, giá_trị) -> số phần tử */
+    const char *k = proc_key(L); size_t n; const char *v = proc_val(L,2,&n);
+    char *nv = dupmem(v,n); if(!nv) return luaL_error(L,"proc_queue_push: hết bộ nhớ");
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,1);
+    const char *why = NULL; size_t size = 0;
+    if(!e) why = "vượt số khoá (4096) hoặc hết bộ nhớ";
+    else if(e->qn >= PROC_MAX_Q) why = "hàng đợi đầy (10000)";
+    else {
+        if(e->qhead > 0 && e->qhead + e->qn == e->qcap){    /* dồn về đầu trước khi nới */
+            memmove(e->q, e->q + e->qhead, e->qn * sizeof *e->q); e->qhead = 0;
+        }
+        size_t nc = e->qcap, grow = 0;
+        if(e->qhead + e->qn == e->qcap){ nc = e->qcap ? e->qcap*2 : 8; if(nc > PROC_MAX_Q) nc = PROC_MAX_Q; grow = (nc - e->qcap) * sizeof(ProcStr); }
+        if(g_proc_bytes + PROC_STR_COST(n) + grow > PROC_MAX_BYTES) why = "vượt ngân sách kho 64 MiB";
+        else if(grow){
+            ProcStr *nq = (ProcStr*)realloc(e->q, nc * sizeof *nq);
+            if(!nq) why = "hết bộ nhớ"; else { e->q = nq; e->qcap = nc; g_proc_bytes += grow; }
+        }
+        if(!why){ e->q[e->qhead + e->qn].p = nv; e->q[e->qhead + e->qn].n = n; e->qn++; nv = NULL; g_proc_bytes += PROC_STR_COST(n); }
+    }
+    if(e){ size = e->qn; if(why) proc_gc_ent(e); }   /* khoá vừa tạo mà thêm lỗi -> gỡ lại */
+    PROC_UNLOCK();
+    if(why){ free(nv); return luaL_error(L,"proc_queue_push: %s", why); }
+    lua_pushinteger(L,(lua_Integer)size); return 1;
+}
+/* proc_queue_pop(khoá) -> phần tử ĐẦU | '' khi rỗng. Hết bộ nhớ Lua lúc trả -> phần tử đã lấy ra bị bỏ (không rò). */
+static int l_proc_queue_pop(lua_State *L){
+    const char *k = proc_key(L);
+    OwnBox *ob = ownbox_new(L);
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    size_t n = 0; int got = 0;
+    if(e && e->qn){
+        ProcStr it = e->q[e->qhead]; e->qhead++; e->qn--; got = 1;
+        ob->p = it.p; n = it.n; g_proc_bytes -= PROC_STR_COST(it.n);
+        if(!e->qn){ proc_q_release(e); proc_gc_ent(e); }   /* rỗng: trả mảng (kể cả khoá còn giá trị), gỡ khoá nếu hết */
+    }
+    PROC_UNLOCK();
+    if(got) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return 1;
+}
+static int l_proc_queue_clear(lua_State *L){    /* proc_queue_clear(khoá) -> số phần tử đã xoá */
+    const char *k = proc_key(L);
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0); size_t n = 0;
+    if(e){
+        for(size_t i=0;i<e->qn;i++){ g_proc_bytes -= PROC_STR_COST(e->q[e->qhead+i].n); free(e->q[e->qhead+i].p); }
+        n = e->qn; e->qn = 0; e->qhead = 0;
+        proc_q_release(e);                        /* trả bộ nhớ hàng đợi */
+        proc_gc_ent(e);                           /* không còn giá trị -> gỡ khoá */
+    }
+    PROC_UNLOCK();
+    lua_pushinteger(L,(lua_Integer)n); return 1;
+}
+static int l_proc_queue_size(lua_State *L){     /* proc_queue_size(khoá) -> số phần tử */
+    const char *k = proc_key(L);
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0); size_t n = e ? e->qn : 0;
+    PROC_UNLOCK();
+    lua_pushinteger(L,(lua_Integer)n); return 1;
+}
+
+/* string.aes128_encrypt/decrypt(dữ liệu, khoá) — AES-128 ECB + PKCS7, khoá = 16 byte đầu (thiếu thì đệm 0).
+   CHẾ ĐỘ/ĐỆM KHOÁ CHƯA XÁC MINH với bản gốc. Host CommonCrypto (iOS); nơi khác -> nil, lý do. */
+extern int moc_host_aes128_ecb(int encrypt, const unsigned char *key16, const unsigned char *in, size_t n,
+                               unsigned char *out, size_t cap, size_t *written) __attribute__((weak));
+static int aes128_str(lua_State *L, int enc){
+    size_t n, kn; const char *d = luaL_checklstring(L,1,&n); const char *k = luaL_checklstring(L,2,&kn);
+    if(n > 64u*1024u*1024u) return luaL_argerror(L,1,"dữ liệu vượt 64 MiB");
+    if(!moc_host_aes128_ecb){ lua_pushnil(L); lua_pushstring(L,"string.aes128: chỉ có trên iOS (CommonCrypto)"); return 2; }
+    unsigned char key[16] = {0}; memcpy(key, k, kn < 16 ? kn : 16);
+    OwnBox *ob = ownbox_new(L);
+    size_t cap = n + 32; unsigned char *out = (unsigned char*)malloc(cap);
+    if(!out) return luaL_error(L,"string.aes128: hết bộ nhớ");
+    ob->p = out;
+    size_t w = 0;
+    if(moc_host_aes128_ecb(enc, key, (const unsigned char*)d, n, out, cap, &w) || w > cap){
+        free(out); ob->p = NULL; lua_pushnil(L); lua_pushstring(L, enc ? "string.aes128_encrypt: thất bại" : "string.aes128_decrypt: sai khoá hoặc dữ liệu"); return 2; }
+    ownbox_push(L, ob, w); return 1;
+}
+static int l_str_aes128_encrypt(lua_State *L){ return aes128_str(L,1); }
+static int l_str_aes128_decrypt(lua_State *L){ return aes128_str(L,0); }
+/* string.from_gbk(chuỗi GBK/GB18030) -> UTF-8. Host CoreFoundation (iOS); nơi khác -> nil, lý do. */
+extern int moc_host_from_gbk(const unsigned char *in, size_t n, char **out, size_t *outn) __attribute__((weak));
+static int l_str_from_gbk(lua_State *L){
+    size_t n; const char *d = luaL_checklstring(L,1,&n);
+    if(n > 64u*1024u*1024u) return luaL_argerror(L,1,"dữ liệu vượt 64 MiB");
+    if(!moc_host_from_gbk){ lua_pushnil(L); lua_pushstring(L,"string.from_gbk: chỉ có trên iOS (CoreFoundation GB18030)"); return 2; }
+    OwnBox *ob = ownbox_new(L);
+    char *o = NULL; size_t on = 0;
+    if(moc_host_from_gbk((const unsigned char*)d, n, &o, &on) || !o){ free(o); lua_pushnil(L); lua_pushstring(L,"string.from_gbk: không phải GBK hợp lệ"); return 2; }
+    ob->p = o; ownbox_push(L, ob, on); return 1;
+}
+
+/* os.restart() — gốc: kết thúc script rồi host chạy lại. Ném SENTINEL riêng (registry, so bằng lua_rawequal):
+   bảng lỗi của script không thể giả yêu cầu restart, và việc nhận diện không gọi metamethod nào (review Codex R4-01). */
+static const char k_restart_key = 0;
+/* os.exit([code]) — gốc: kết thúc SCRIPT (không phải app). moc_auto_run coi là kết thúc bình thường (rc 0), không
+   thoát process host. Mã thoát bị bỏ qua. */
+static const char k_exit_key = 0;
+/* YÊU CẦU ĐIỀU KHIỂN của lần chạy (R13-02): 0 = không, 1 = exit, 2 = restart; yêu cầu ĐẦU TIÊN thắng.
+   pcall/xpcall/coroutine.resume/coroutine.wrap chỉ bắt được sentinel MỘT lần: từ lúc có yêu cầu (hoặc nút Dừng),
+   hook engine bật thêm LUA_MASKCALL trên luồng hiện tại + luồng chính và ném lại yêu cầu ở MỌI lời gọi hàm kế tiếp
+   (hook gọi trước thân hàm C như pcall -> lỗi rơi ra NGOÀI vùng bảo vệ mới) và sau mỗi MOC_HOOK_COUNT lệnh. Hệ quả:
+   mã sau lời gọi bị bắt không thể gọi thêm hàm nào (sys.log, thread.*, os.restart …); __close/handler xpcall cũng
+   không gọi được hàm. Kết quả cuối (rc) quyết định theo CỜ, không theo đối tượng lỗi còn lại. */
+#define MOC_HOOK_COUNT 2000
+static int g_ctl_req = 0;
+static void hook(lua_State *L, lua_Debug *ar);
+static void ctl_escalate(lua_State *L){
+    if(lua_gethook(L)) lua_sethook(L, hook, LUA_MASKCOUNT|LUA_MASKCALL, MOC_HOOK_COUNT);
+    if(!lua_checkstack(L, 1)) return;              /* không đủ stack: luồng chính tự nâng ở hook đếm lệnh kế tiếp */
+    lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD);
+    lua_State *M = lua_tothread(L,-1);
+    lua_pop(L,1);
+    if(M && M != L && lua_gethook(M)) lua_sethook(M, hook, LUA_MASKCOUNT|LUA_MASKCALL, MOC_HOOK_COUNT);
+}
+static int ctl_raise(lua_State *L){
+    lua_rawgetp(L, LUA_REGISTRYINDEX, g_ctl_req == 2 ? (const void*)&k_restart_key : (const void*)&k_exit_key);
+    moc_lua_hook_rearm(L);                         /* lấy sentinel không cấp phát; an toàn cả khi gọi ngoài hook */
+    return lua_error(L);
+}
+/* Có yêu cầu hủy đang chờ (Dừng / exit / restart)? -> ném ngay ở luồng hiện tại (sau khi nâng hook của nó). */
+static void ctl_check(lua_State *L){
+    if(moc_host_should_stop()) stop_error(L);
+    if(g_ctl_req){ ctl_escalate(L); ctl_raise(L); }
+}
+/* xpcall (R14-03): handler người dùng được bọc — khi đang hủy, trả NGUYÊN đối tượng lỗi, KHÔNG gọi handler người
+   dùng (không đệ quy handler → hook → lỗi → handler). Hook bỏ qua lời gọi chính ctl_msgh (xem hook). Không hủy:
+   gọi handler người dùng như xpcall gốc (lỗi trong handler -> Lua gọi lại ctl_msgh, khi đó trả nguyên). */
+static int ctl_msgh(lua_State *L){
+    if(g_ctl_req || moc_host_should_stop()) return 1;
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    lua_call(L, lua_gettop(L) - 1, 1);
+    return 1;
+}
+static int ctl_finishpcall(lua_State *L, int status, lua_KContext extra){
+    if(status != LUA_OK && status != LUA_YIELD){ lua_pushboolean(L, 0); lua_pushvalue(L, -2); return 2; }
+    return lua_gettop(L) - (int)extra;
+}
+static int l_xpcall_safe(lua_State *L){            /* = luaB_xpcall (lbaselib.c) với handler bọc ctl_msgh */
+    int n = lua_gettop(L);
+    luaL_checktype(L, 2, LUA_TFUNCTION);
+    lua_pushvalue(L, 2); lua_pushcclosure(L, ctl_msgh, 1); lua_replace(L, 2);
+    lua_pushboolean(L, 1);
+    lua_pushvalue(L, 1);
+    lua_rotate(L, 3, 2);
+    int status = lua_pcallk(L, n - 2, LUA_MULTRET, 2, 2, ctl_finishpcall);
+    return ctl_finishpcall(L, status, 2);
+}
+/* coroutine.resume / hàm do coroutine.wrap trả về (R14-04): khi trả về luồng gọi mà đang có yêu cầu hủy -> ném NGAY
+   ở luồng gọi (nâng hook của nó) — coroutine trung gian tạo trước khi hủy không chạy thêm lệnh nào. Kiểm nằm TRONG
+   Lua/lcorolib.c (con trỏ moc_co_resume_check, Lua/lmochook.c) nên độ sâu gọi giữ như Lua gốc: lỗi thường của
+   coroutine.wrap vẫn có tiền tố vị trí lời gọi (review Codex R15-02). */
+extern void (*moc_co_resume_check)(lua_State *L);
+/* auxresume chỉ chừa nres + 1 ô stack sau khi chuyển kết quả sang luồng gọi — không đủ để stop_error dựng thông báo
+   (review Codex R16-01: tràn stack API khi coroutine trả nhiều giá trị). Đang hủy thì các kết quả đó vô dụng: bỏ hết
+   (khung C của resume/wrap, an toàn) rồi mới ném. Cờ đọc MỘT lần để không lệch giữa kiểm và ném. */
+static void ctl_co_check(lua_State *L){
+    int stop = moc_host_should_stop();
+    if(!stop && !g_ctl_req) return;
+    lua_settop(L, 0);
+    if(stop) stop_error(L);
+    ctl_escalate(L); ctl_raise(L);
+}
+static int ctl_request(lua_State *L, int kind){
+    if(!g_ctl_req) g_ctl_req = kind;
+    ctl_escalate(L);
+    return ctl_raise(L);
+}
+static int l_os_restart(lua_State *L){ return ctl_request(L, 2); }
+static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
+static int l_os_is_restart(lua_State *L){       /* nội bộ thread pump: lỗi là sentinel điều khiển (restart/exit)? */
+    lua_rawgetp(L, LUA_REGISTRYINDEX, &k_restart_key);
+    int hit = !lua_isnil(L,-1) && lua_rawequal(L, 1, -1);
+    lua_rawgetp(L, LUA_REGISTRYINDEX, &k_exit_key);
+    hit = hit || (!lua_isnil(L,-1) && lua_rawequal(L, 1, -1));
+    lua_pushboolean(L, hit || g_ctl_req != 0);
+    return 1;
+}
+static int l_sys_mtime(lua_State *L){
+    struct timespec ts; clock_gettime(CLOCK_REALTIME, &ts);
+    lua_pushinteger(L, (lua_Integer)ts.tv_sec * 1000 + (lua_Integer)(ts.tv_nsec / 1000000)); return 1;
+}
 static int l_sys_rnd(lua_State *L){
     int top = lua_gettop(L);
-    if(top == 0){ lua_pushnumber(L, (double)(rng_next() >> 11) / 9007199254740992.0); return 1; }
+    if(top == 0){ lua_pushinteger(L, (lua_Integer)(rng_next() >> 33)); return 1; }   /* gốc: số nguyên 0..2^31-1 */
     lua_Integer a, b;
     if(top == 1){ a = 1; b = luaL_checkinteger(L,1); }
     else { a = luaL_checkinteger(L,1); b = luaL_checkinteger(L,2); }
@@ -1285,12 +2031,41 @@ static int l_utils_crc32(lua_State *L){
     lua_pushinteger(L,(lua_Integer)crc); return 1;
 }
 
+/* ---------- tệp đặc biệt (R13-01, R14-05) ----------
+   Đọc/ghi FIFO, socket, thiết bị ký tự (tty/pty, /dev/fd/0 khi stdin là terminal) có thể CHẶN vô hạn trong mã C —
+   hook đếm lệnh không chạy -> nút Dừng/Tạm dừng vô hiệu. MỌI chỗ mở theo tên (io.*, loadfile/dofile/require, file.*,
+   zip) dùng moc_safe_fopen (Lua/lmochook.c): open(O_NONBLOCK) + fstat trên CÙNG fd, chỉ nhận tệp thường, thư mục,
+   /dev/null, /dev/random, /dev/urandom — không có khe giữa kiểm và mở. special_path chỉ để báo lỗi RÕ trước. */
+static const char *special_path(const char *path){ return moc_special_path(path); }
+static int io_null_close(lua_State *L){       /* closef của stdin thay thế (giống io_fclose của liolib) */
+    luaL_Stream *p = (luaL_Stream*)luaL_checkudata(L, 1, LUA_FILEHANDLE);
+    errno = 0;
+    return luaL_fileresult(L, (fclose(p->f) == 0), NULL);
+}
+/* Bảng io ở đỉnh stack. stdin của SCRIPT = tệp /dev/null riêng (EOF ngay — như stdin của daemon/app iOS; io.read()
+   -> nil, KHÔNG chặn khi app chạy dưới debugger/terminal). Không mở được /dev/null -> tệp "đã đóng" (io.read ném lỗi).
+   stdin thật của tiến trình không còn tham chiếu nào trong state (debug.getregistry không mở). */
+static void io_harden(lua_State *L){
+    int io = lua_gettop(L);
+    luaL_Stream *p = (luaL_Stream*)lua_newuserdatauv(L, sizeof(luaL_Stream), 0);
+    p->closef = NULL; p->f = NULL;                 /* "đã đóng" cho tới khi mở xong: __gc an toàn mọi lúc */
+    luaL_setmetatable(L, LUA_FILEHANDLE);
+    p->f = fopen("/dev/null", "r");
+    if(p->f) p->closef = &io_null_close;
+    lua_pushvalue(L,-1); lua_setfield(L, io, "stdin");
+    lua_setfield(L, LUA_REGISTRYINDEX, "_IO_input"); /* = IO_INPUT của liolib.c: đầu vào mặc định io.read/io.lines() */
+    /* io.open/lines/input/output KHÔNG bọc (giữ vị trí lỗi gốc — R14-07): liolib.c tự mở qua moc_safe_fopen;
+       setvbuf/seek trên luồng chuẩn của tiến trình bị liolib.c từ chối (R13-04). */
+    lua_settop(L, io);
+}
+
 /* ---------- file (C thuần, POSIX stdio — test được trên Linux; trên iOS bị sandbox giới hạn) ----------
    Truy cập hệ tệp theo quyền của tiến trình/app. KHÔNG vượt sandbox iOS: chỉ thấy container của app.
    Hàm trả (nil, "lỗi") khi thất bại để script tự xử lý, không ném trừ khi sai kiểu tham số. */
 static int l_file_read(lua_State *L){
     const char *path=luaL_checkstring(L,1);
-    FILE *f=fopen(path,"rb");
+    { const char *why = special_path(path); if(why){ lua_pushnil(L); lua_pushstring(L,why); return 2; } }
+    FILE *f=moc_safe_fopen(path,"rb");
     if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     if(fseek(f,0,SEEK_END)!=0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"seek thất bại"); return 2; }
     long sz=ftell(f);
@@ -1306,14 +2081,18 @@ static int l_file_read(lua_State *L){
 }
 static int file_put(lua_State *L, const char *mode){
     const char *path=luaL_checkstring(L,1); size_t n; const char *data=luaL_checklstring(L,2,&n);
-    FILE *f=fopen(path,mode); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    { const char *why = special_path(path); if(why){ lua_pushnil(L); lua_pushstring(L,why); return 2; } }
+    FILE *f=moc_safe_fopen(path,mode); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     size_t wr=fwrite(data,1,n,f); int ok=(wr==n); int cerr=fclose(f);
     if(!ok||cerr){ lua_pushnil(L); lua_pushstring(L,"ghi thất bại"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
 static int l_file_write (lua_State *L){ return file_put(L,"wb"); }
 static int l_file_append(lua_State *L){ return file_put(L,"ab"); }
-static int l_file_exists(lua_State *L){ struct stat st; lua_pushboolean(L, stat(luaL_checkstring(L,1),&st)==0); return 1; }
+/* gốc: 'file' | 'directory' | false (vẫn truthy khi tồn tại). */
+static int l_file_exists(lua_State *L){ struct stat st;
+    if(stat(luaL_checkstring(L,1),&st)!=0){ lua_pushboolean(L,0); return 1; }
+    lua_pushstring(L, S_ISDIR(st.st_mode) ? "directory" : "file"); return 1; }
 static int l_file_is_dir(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, stat(p,&st)==0 && S_ISDIR(st.st_mode)); return 1; }
 static int l_file_is_link(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1); lua_pushboolean(L, lstat(p,&st)==0 && S_ISLNK(st.st_mode)); return 1; }
 static int l_file_mode(lua_State *L){ struct stat st; const char *p=luaL_checkstring(L,1);
@@ -1331,7 +2110,8 @@ static int l_file_touch(lua_State *L){ const char *p=luaL_checkstring(L,1);
     if(utime(p,NULL)==0){ lua_pushboolean(L,1); return 1; }
     if(errno!=ENOENT){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
 #endif
-    FILE *f=fopen(p,"ab"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    { const char *why = special_path(p); if(why){ lua_pushnil(L); lua_pushstring(L,why); return 2; } }
+    FILE *f=moc_safe_fopen(p,"ab"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     fclose(f); lua_pushboolean(L,1); return 1; }
 static int mkdir_one(const char *p){
 #ifdef _WIN32
@@ -1349,8 +2129,35 @@ static int l_file_mkdir(lua_State *L){ /* tạo đệ quy mọi cấp */
     if(mkdir_one(tmp)!=0 && errno!=EEXIST){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     lua_pushboolean(L,1); return 1;
 }
+#define FILE_LIST_MAX_DEPTH 32
+#define FILE_LIST_MAX_ITEMS 200000
+static int list_rec(lua_State *L, const char *dir, int depth, lua_Integer *n){
+    if(depth > FILE_LIST_MAX_DEPTH) return 0;
+    DIR *d = opendir(dir); if(!d) return 0;
+    struct dirent *e; int rc = 0;
+    while((e = readdir(d))){
+        if(!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
+        if(*n >= FILE_LIST_MAX_ITEMS){ rc = 1; break; }
+        size_t need = strlen(dir) + strlen(e->d_name) + 2;
+        char *p = malloc(need); if(!p){ rc = 1; break; }
+        snprintf(p, need, "%s%s%s", dir, (dir[0] && dir[strlen(dir)-1]=='/') ? "" : "/", e->d_name);
+        lua_pushstring(L, p); lua_seti(L, -2, ++*n);
+        struct stat st;
+        if(lstat(p,&st)==0 && S_ISDIR(st.st_mode)) rc = list_rec(L, p, depth+1, n);   /* lstat: không theo symlink */
+        free(p);
+        if(rc) break;
+    }
+    closedir(d); return rc;
+}
 static int l_file_list(lua_State *L){
     const char *path=luaL_checkstring(L,1);
+    if(lua_toboolean(L,2)){
+        struct stat st;
+        if(stat(path,&st)!=0 || !S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"file.list: không phải thư mục"); return 2; }
+        lua_newtable(L); lua_Integer n = 0;
+        if(list_rec(L, path, 0, &n)){ lua_pushnil(L); lua_pushstring(L,"file.list: vượt giới hạn mục/hết bộ nhớ"); return 2; }
+        return 1;
+    }
     DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     lua_newtable(L); lua_Integer i=0; struct dirent *e;
     while((e=readdir(d))){ if(strcmp(e->d_name,".")==0||strcmp(e->d_name,"..")==0) continue;
@@ -1383,6 +2190,7 @@ static int l_file_find(lua_State *L){
 static int copy_file_bytes(const char *src, const char *dst, const char **err){
     struct stat sst;
     if(stat(src,&sst)!=0){ *err=strerror(errno); return 1; }
+    { const char *why = special_path(src); if(why){ *err=why; return 1; } }
     char dir[4000];
     const char *slash=strrchr(dst,'/');
     if(slash){ size_t dl=(size_t)(slash-dst); if(dl>=sizeof dir){ *err="đường dẫn quá dài"; return 1; }
@@ -1395,7 +2203,7 @@ static int copy_file_bytes(const char *src, const char *dst, const char **err){
     if(fchmod(fd, sst.st_mode & 0777)!=0){ *err=strerror(errno); close(fd); remove(tmp); return 1; } /* giữ quyền nguồn */
     FILE *out=fdopen(fd,"wb");
     if(!out){ *err=strerror(errno); close(fd); remove(tmp); return 1; }
-    FILE *in=fopen(src,"rb");
+    FILE *in=moc_safe_fopen(src,"rb");
     if(!in){ *err=strerror(errno); fclose(out); remove(tmp); return 1; }
     char buf[65536]; size_t r; int bad=0;
     while((r=fread(buf,1,sizeof buf,in))>0){ if(fwrite(buf,1,r,out)!=r){ bad=1; break; } }
@@ -1459,7 +2267,7 @@ static int l_file_read_lines(lua_State *L){
     if(st.st_size > (off_t)128*1024*1024){ lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
     size_t sz=(size_t)(st.st_size>0?st.st_size:0);
     char *buf=(char*)lua_newuserdatauv(L, sz?sz:1, 0);  /* bộ nhớ Lua-managed (GC lo), không rò C */
-    FILE *f=fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    FILE *f=moc_safe_fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     size_t rd=fread(buf,1,sz,f);
     int grew=(getc(f)!=EOF);        /* còn byte sau sz -> tệp đã lớn hơn lúc stat (TOCTOU) */
     int ferr=ferror(f); fclose(f);  /* không lệnh Lua giữa fopen..fclose */
@@ -1603,7 +2411,19 @@ static int l_device_is_vpn_on(lua_State *L){
 /* clear.* OWN-SCOPE: xoa du lieu CHINH app (khong he thong/app khac nhu goc). Host Swift bao ve
    license (MocLicense) + web-control (MocWebControl) + khong dung Documents. Non-iOS (weak NULL)
    -> loi gon (khong gia PASS). Tra true neu OK, (nil,err) neu loi. */
+/* Gốc nhận bid của app BẤT KỲ; sandbox iOS chỉ cho thao tác CHÍNH XtouchPR. bid khác -> PLATFORM-LIMIT
+   (KHÔNG âm thầm áp lên chính app rồi báo thành công). */
+static int other_bid(lua_State *L, int idx, const char *api){
+    if(lua_type(L,idx) != LUA_TSTRING) return 0;
+    const char *bid = lua_tostring(L,idx);
+    char self[512]; self[0]=0;
+    if(moc_host_app_str("bundle_id", self, sizeof self) == 0 && strcmp(bid, self) == 0) return 0;
+    lua_pushnil(L);
+    lua_pushfstring(L, "%s: PLATFORM-LIMIT — sandbox iOS chỉ cho phép chính XtouchPR, không hỗ trợ bid '%s'", api, bid);
+    return 2;
+}
 static int clear_own(lua_State *L, int (*fn)(char*,size_t), const char *api){
+    { int e = other_bid(L, 1, api); if(e) return e; }
     if(!fn){ lua_pushnil(L); lua_pushfstring(L,"%s: chi iOS (own-scope du lieu app)",api); return 2; }
     char err[256]; err[0]=0;
     if(fn(err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:api); return 2; }
@@ -1612,6 +2432,17 @@ static int clear_own(lua_State *L, int (*fn)(char*,size_t), const char *api){
 static int l_clear_cookies(lua_State *L){ return clear_own(L, moc_host_clear_cookies, "clear.cookies"); }
 static int l_clear_caches(lua_State *L){ return clear_own(L, moc_host_clear_caches, "clear.caches"); }
 static int l_clear_keychain(lua_State *L){ return clear_own(L, moc_host_clear_keychain, "clear.keychain"); }
+/* gốc: clear.all_photos() xoá toàn bộ ảnh/video trong Photos. Bản này dùng API công khai PhotoKit:
+   cần quyền Photos ĐẦY ĐỦ; iOS luôn hỏi người dùng xác nhận (không xoá im lặng như bản JB); asset bị xoá
+   nằm trong "Đã xoá gần đây" 30 ngày. Gồm ảnh ẩn + mọi ảnh burst; asset không cho xoá được BỎ QUA và đếm riêng.
+   Trả true, số_đã_xoá, số_bỏ_qua | nil, err. */
+static int l_clear_all_photos(lua_State *L){
+    { int g = perm_gate(L,"photos","clear.all_photos"); if(g) return g; }
+    if(!moc_host_clear_all_photos){ lua_pushnil(L); lua_pushstring(L,"clear.all_photos: không khả dụng (chỉ iOS, cần quyền Photos)"); return 2; }
+    long long n = 0, skipped = 0; char err[256]; err[0]=0;
+    if(moc_host_clear_all_photos(&n,&skipped,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"clear.all_photos: thất bại"); return 2; }
+    lua_pushboolean(L,1); lua_pushinteger(L,(lua_Integer)n); lua_pushinteger(L,(lua_Integer)skipped); return 3;
+}
 /* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
 static int dev_action(lua_State *L, const char *key, double arg){
     char *err=NULL;
@@ -1623,11 +2454,42 @@ static int dev_action(lua_State *L, const char *key, double arg){
     lua_pushboolean(L,1); return 1;
 }
 static int l_device_set_brightness(lua_State *L){ double v=luaL_checknumber(L,1); if(v<0)v=0; if(v>1)v=1; return dev_action(L,"set_brightness",v); }
-static int l_device_flash(lua_State *L){ return dev_action(L,"flash", lua_toboolean(L,1)?1.0:0.0); }
+static int l_device_flash(lua_State *L){
+    { int g = perm_gate(L,"camera","device.flash"); if(g) return g; }   /* đèn pin dùng thiết bị camera */
+    return dev_action(L,"flash", lua_toboolean(L,1)?1.0:0.0);
+}
 static int l_device_vibrate(lua_State *L){ return dev_action(L,"vibrate", luaL_optnumber(L,1,0)); }
-static int l_device_reset_idle(lua_State *L){ return dev_action(L,"reset_idle", lua_toboolean(L,1)?1.0:0.0); }
+/* device.reset_idle() (gốc, không tham số) = đặt lại bộ đếm tự khóa (arg -1).
+   Mở rộng: device.reset_idle(true|false) = bật/tắt giữ màn hình sáng. */
+static int l_device_reset_idle(lua_State *L){
+    double a = lua_isnoneornil(L,1) ? -1.0 : (lua_toboolean(L,1)?1.0:0.0);
+    return dev_action(L,"reset_idle", a);
+}
 static int l_device_type(lua_State *L){ return dev_str(L,"type"); }                             /* loại thiết bị (idiom/dòng) */
-static int l_device_play_sound(lua_State *L){ return dev_action(L,"play_sound", luaL_optnumber(L,1,0)); } /* phát âm hệ thống */
+extern int moc_host_play_file(const char *path, int loops, char **err) __attribute__((weak));
+extern int moc_host_stop_sound(void) __attribute__((weak));
+/* device.play_sound(đường dẫn tệp âm thanh [, số lần lặp]) (gốc) | device.play_sound(mã âm hệ thống 1000..1999). */
+static int l_device_play_sound(lua_State *L){
+    if(lua_type(L,1) == LUA_TSTRING){
+        size_t n; const char *path = lua_tolstring(L,1,&n);
+        if(memchr(path,0,n)) return luaL_argerror(L,1,"đường dẫn chứa byte NUL");
+        lua_Integer loops = luaL_optinteger(L,2,0);
+        if(loops < -1 || loops > 1000) return luaL_argerror(L,2,"số lần lặp trong -1..1000 (-1 = lặp mãi tới stop_sound)");
+        if(!moc_host_play_file){ lua_pushnil(L); lua_pushstring(L,"device.play_sound: phát tệp chỉ có trên iOS (AVAudioPlayer)"); return 2; }
+        char *err = NULL;
+        if(moc_host_play_file(path, (int)loops, &err)){
+            lua_pushnil(L);
+            if(err){ lua_pushstring(L,err); free(err); } else lua_pushstring(L,"device.play_sound: không phát được tệp");
+            return 2;
+        }
+        lua_pushboolean(L,1); return 1;
+    }
+    return dev_action(L,"play_sound", luaL_optnumber(L,1,0));
+}
+static int l_device_stop_sound(lua_State *L){   /* device.stop_sound() — dừng âm đang phát từ play_sound(tệp) */
+    if(!moc_host_stop_sound){ lua_pushnil(L); lua_pushstring(L,"device.stop_sound: chỉ có trên iOS"); return 2; }
+    moc_host_stop_sound(); lua_pushboolean(L,1); return 1;
+}
 static int l_device_screen_size(lua_State *L){
     double w=0,h=0;
     if(moc_host_device_screen(&w,&h)){ lua_pushnil(L); return 1; }   /* w,h từ 1 snapshot */
@@ -1757,19 +2619,46 @@ static int http_core(lua_State *L, const char *method, const char *url,
     box->req_headers = box->headers = box->body = box->err = NULL;
     return 3;
 }
-static int l_http_get(lua_State *L){
-    const char *url = luaL_checkstring(L,1);
-    int hdr = lua_istable(L,2) ? 2 : 0;
-    double to = luaL_optnumber(L,3,0);
-    return http_core(L,"GET",url,NULL,0,hdr,to,NULL);
+/* Chữ ký GỐC XXTouch: http.get(url[, timeout[, headers]]) / http.head|delete(url[, timeout[, headers]])
+   / http.post|put(url[, timeout[, headers[, data]]]) -> code, headers(bảng), body.
+   Lỗi mạng -> -1, {}, "", thông điệp (call-site gốc so `c == -1`).
+   Dạng XtouchPR cũ vẫn nhận khi arg2 là bảng (get/head/delete: url, headers, timeout) hoặc chuỗi
+   (post/put: url, body, headers, timeout) -> body, status, headers | nil, err. */
+static int http_reorder(lua_State *L, int n){
+    if(n == 3){ lua_rotate(L, -3, -1); return 3; }          /* body,status,headers -> status,headers,body */
+    lua_pushinteger(L, -1); lua_newtable(L); lua_pushliteral(L, ""); lua_pushvalue(L, -4);
+    return 4;                                               /* -1, {}, "", err */
 }
-static int l_http_post(lua_State *L){
+static int http_orig_nobody(lua_State *L, const char *method){
     const char *url = luaL_checkstring(L,1);
-    size_t blen=0; const char *b = luaL_optlstring(L,2,"",&blen);
+    if(lua_istable(L,2)){                                    /* dạng XtouchPR cũ: (url, headers, timeout) */
+        double to = luaL_optnumber(L,3,0);
+        return http_core(L,method,url,NULL,0,2,to,NULL);
+    }
+    double to = luaL_optnumber(L,2,0);
     int hdr = lua_istable(L,3) ? 3 : 0;
-    double to = luaL_optnumber(L,4,0);
-    return http_core(L,"POST",url,b,blen,hdr,to,NULL);
+    if(!hdr && !lua_isnoneornil(L,3)) return luaL_typeerror(L,3,"table");
+    return http_reorder(L, http_core(L,method,url,NULL,0,hdr,to,NULL));
 }
+static int http_orig_body(lua_State *L, const char *method){
+    const char *url = luaL_checkstring(L,1);
+    if(lua_type(L,2) == LUA_TSTRING){                        /* dạng XtouchPR cũ: (url, body, headers, timeout) */
+        size_t blen=0; const char *b = lua_tolstring(L,2,&blen);
+        int hdr = lua_istable(L,3) ? 3 : 0;
+        double to = luaL_optnumber(L,4,0);
+        return http_core(L,method,url,b,blen,hdr,to,NULL);
+    }
+    double to = luaL_optnumber(L,2,0);
+    int hdr = lua_istable(L,3) ? 3 : 0;
+    if(!hdr && !lua_isnoneornil(L,3)) return luaL_typeerror(L,3,"table");
+    size_t blen=0; const char *b = luaL_optlstring(L,4,"",&blen);
+    return http_reorder(L, http_core(L,method,url,b,blen,hdr,to,NULL));
+}
+static int l_http_get(lua_State *L){ return http_orig_nobody(L,"GET"); }
+static int l_http_head(lua_State *L){ return http_orig_nobody(L,"HEAD"); }
+static int l_http_delete(lua_State *L){ return http_orig_nobody(L,"DELETE"); }
+static int l_http_post(lua_State *L){ return http_orig_body(L,"POST"); }
+static int l_http_put(lua_State *L){ return http_orig_body(L,"PUT"); }
 static int l_http_request(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE);
     lua_getfield(L,1,"url");                 /* giữ url trên stack suốt lời gọi (P2: không pop) */
@@ -1787,13 +2676,15 @@ static int l_http_request(lua_State *L){
     int hdr = lua_istable(L,-1) ? lua_gettop(L) : 0;
     return http_core(L, method, url, b, blen, hdr, to, NULL);
 }
-static int l_http_download(lua_State *L){   /* download(url, path [,headers] [,timeout]) → true,status | nil,err */
+static int l_http_download(lua_State *L){   /* download(url, path [,headers|timeout] [,timeout]) → true,status | nil,err */
     size_t ul, pl;
     const char *url  = luaL_checklstring(L,1,&ul);
     const char *path = luaL_checklstring(L,2,&pl);
     /* Giao diện C/rename kết thúc bằng NUL → từ chối byte NUL để không ghi nhầm đích (vd "a\0.bin" → "a"). */
     if(memchr(url,0,ul))  return luaL_argerror(L,1,"URL chứa byte NUL");
     if(memchr(path,0,pl)) return luaL_argerror(L,2,"đường dẫn chứa byte NUL");
+    if(lua_type(L,3) == LUA_TNUMBER)                      /* dạng gốc: (url, path, timeout, ...) */
+        return http_core(L,"GET",url,NULL,0,0,lua_tonumber(L,3),path);
     int hdr = lua_istable(L,3) ? 3 : 0;
     double to = luaL_optnumber(L,4,0);
     return http_core(L,"GET",url,NULL,0,hdr,to,path);
@@ -1845,6 +2736,11 @@ static int dlg_box_gc(lua_State *L){
 static int l_dialog_alert(lua_State *L){
     const char *title = luaL_optstring(L,1,"");
     const char *msg   = luaL_optstring(L,2,"");
+    /* arg4 (tuỳ chọn): tự đóng sau N giây (0 = không tự đóng) — dùng cho sys.alert(msg, giây, title, nút...) gốc.
+       Đọc TRƯỚC khi đẩy hộp buffer lên stack (hộp chiếm chỉ số 4 khi chỉ có 3 đối số). */
+    lua_Number tmo = luaL_optnumber(L,4,0);
+    if(!(tmo >= 0 && tmo <= 86400)) return luaL_argerror(L,4,"số giây tự đóng trong 0..86400");
+    lua_settop(L,4);                               /* hộp buffer luôn ở chỉ số 5, không lẫn với đối số */
     const char *buttons = "OK\n";
     /* Hộp SỞ HỮU buffer nút ngay từ đầu → longjmp của lua_geti/__index hay OOM không rò (P2b). */
     char **bbox = (char**)lua_newuserdatauv(L, sizeof(char*), 0);
@@ -1863,9 +2759,10 @@ static int l_dialog_alert(lua_State *L){
                 lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút phải là chuỗi"); return 2;
             }
             size_t vl; const char *v = lua_tolstring(L,-1,&vl);
-            if(vl==0 || memchr(v,'\n',vl)){        /* rỗng/có '\n' làm lệch chỉ số nút (P2c) */
+            /* rỗng/có '\n' làm lệch chỉ số nút (P2c); có NUL thì host (chuỗi C) cắt mất các nút sau (R11-10) */
+            if(vl==0 || memchr(v,'\n',vl) || memchr(v,'\0',vl)){
                 free(d.p); *bbox=NULL;
-                lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút rỗng hoặc chứa xuống dòng"); return 2;
+                lua_pushnil(L); lua_pushstring(L,"dialog.alert: nhãn nút rỗng hoặc chứa xuống dòng/NUL"); return 2;
             }
             /* Đồng bộ *bbox = d.p SAU MỖI dyn_add: realloc có thể dời con trỏ; nếu add sau
                thất bại, free(d.p) (buffer hiện tại hợp lệ) — không double-free địa chỉ cũ. */
@@ -1877,9 +2774,13 @@ static int l_dialog_alert(lua_State *L){
         }
         if(d.p && d.p[0]) buttons = d.p;           /* dùng trực tiếp buffer box sở hữu */
     }
-    int chosen = 0;
-    int rc = moc_host_dialog_alert(title,msg,buttons,&chosen);
+    int chosen = 0, rc;
+    if(tmo > 0 && moc_host_dialog_alert_timeout){
+        int ms = (int)(tmo * 1000.0); if(ms < 1) ms = 1;
+        rc = moc_host_dialog_alert_timeout(title,msg,buttons,ms,&chosen);
+    } else rc = moc_host_dialog_alert(title,msg,buttons,&chosen);
     free(*bbox); *bbox=NULL;                       /* giải phóng NGAY (không chờ __gc) */
+    if(rc == 2){ lua_pushnil(L); lua_pushliteral(L,"timeout"); return 2; }   /* hết giờ: KHÔNG giả là đã bấm nút nào */
     if(rc){ lua_pushnil(L); return 1; }
     lua_pushinteger(L, chosen);
     return 1;
@@ -1900,6 +2801,49 @@ static int l_dialog_input(lua_State *L){
     else lua_pushstring(L,"");
     return 1;
 }
+/* dialog.prompt(title, msg, placeholder, default, {nút...}, giây_tự_đóng) -> text, chỉ_số_nút (1-based)
+   | nil, 'timeout' | nil (huỷ/dừng). Nền cho sys.input_box dạng gốc. */
+static int l_dialog_prompt(lua_State *L){
+    const char *title = luaL_optstring(L,1,"");
+    const char *msg   = luaL_optstring(L,2,"");
+    const char *ph    = luaL_optstring(L,3,"");
+    const char *def   = luaL_optstring(L,4,"");
+    lua_Number tmo = luaL_optnumber(L,6,0);
+    if(!(tmo >= 0 && tmo <= 86400)) return luaL_argerror(L,6,"số giây tự đóng trong 0..86400");
+    if(!lua_isnoneornil(L,5)) luaL_checktype(L,5,LUA_TTABLE);
+    lua_settop(L,6);
+    luaL_Buffer b; luaL_buffinit(L,&b);          /* buffer do Lua quản lý: không rò khi lỗi giữa chừng */
+    lua_Integer n = lua_istable(L,5) ? luaL_len(L,5) : 0;
+    if(n > 16) return luaL_argerror(L,5,"tối đa 16 nút");
+    for(lua_Integer i=1;i<=n;i++){
+        lua_geti(L,5,i);
+        /* Kiểm kiểu TRƯỚC (không đổi số thành chuỗi) và giữ giá trị trên stack tới khi luaL_addvalue chép + lấy nó:
+           chuỗi tạm từ __index không còn được neo sau lua_pop, buffer lớn lên có thể kích GC (R11-01).
+           NUL bị từ chối vì host nhận chuỗi C — phần sau NUL sẽ mất (R11-10). */
+        if(lua_type(L,-1)!=LUA_TSTRING) return luaL_error(L,"dialog.prompt: nhãn nút phải là chuỗi khác rỗng, không xuống dòng/NUL");
+        size_t vl; const char *v = lua_tolstring(L,-1,&vl);
+        if(vl==0 || memchr(v,'\n',vl) || memchr(v,'\0',vl)) return luaL_error(L,"dialog.prompt: nhãn nút phải là chuỗi khác rỗng, không xuống dòng/NUL");
+        luaL_addvalue(&b); luaL_addchar(&b,'\n');
+    }
+    if(n == 0) luaL_addstring(&b,"OK\n");
+    luaL_pushresult(&b);                          /* chỉ số 7 */
+    const char *buttons = lua_tostring(L,7);
+    if(!moc_host_dialog_prompt){ lua_pushnil(L); lua_pushliteral(L,"dialog.prompt: không khả dụng (chỉ iOS)"); return 2; }
+    char **box = (char**)lua_newuserdatauv(L, sizeof(char*), 0);
+    *box = NULL;
+    lua_createtable(L,0,1);
+    lua_pushcfunction(L, dlg_box_gc);
+    lua_setfield(L,-2,"__gc");
+    lua_setmetatable(L,-2);
+    int ms = tmo > 0 ? (int)(tmo * 1000.0) : 0; if(tmo > 0 && ms < 1) ms = 1;
+    int chosen = 0;
+    int rc = moc_host_dialog_prompt(title,msg,ph,def,buttons,ms,box,&chosen);
+    if(rc == 2){ if(*box){ free(*box); *box=NULL; } lua_pushnil(L); lua_pushliteral(L,"timeout"); return 2; }
+    if(rc || chosen < 1 || chosen > (n ? n : 1)){ if(*box){ free(*box); *box=NULL; } lua_pushnil(L); return 1; }
+    if(*box){ lua_pushstring(L,*box); free(*box); *box=NULL; } else lua_pushliteral(L,"");
+    lua_pushinteger(L,chosen);
+    return 2;
+}
 static int l_dialog_confirm(lua_State *L){
     const char *title = luaL_optstring(L,1,"");
     const char *msg   = luaL_optstring(L,2,"");
@@ -1907,6 +2851,19 @@ static int l_dialog_confirm(lua_State *L){
     if(moc_host_dialog_alert(title,msg,"Huỷ\nOK\n",&chosen)){ lua_pushnil(L); return 1; }
     lua_pushboolean(L, chosen==2);   /* nút thứ 2 (OK) → true */
     return 1;
+}
+
+/* dialog() builder gốc (:add_* ... :show) -> host SwiftUI form. spec/kết quả là JSON (builder Lua trong PRELUDE).
+   *out: host malloc JSON {"confirmed":bool,"values":{...}}; trả 0 OK, khác 0 nếu không hiển thị được/đã dừng. */
+extern int moc_host_dialog_form(const char *spec_json, char **out) __attribute__((weak));
+static int l_dialog_form(lua_State *L){
+    size_t n; const char *spec = luaL_checklstring(L,1,&n);
+    if(n > 8u*1024u*1024u || memchr(spec,0,n)) return luaL_argerror(L,1,"spec JSON quá lớn hoặc chứa NUL");
+    if(!moc_host_dialog_form){ lua_pushnil(L); lua_pushstring(L,"dialog:show: chỉ có trên iOS (host SwiftUI)"); return 2; }
+    OwnBox *ob = ownbox_new(L);
+    char *o = NULL;
+    if(moc_host_dialog_form(spec, &o) || !o){ free(o); lua_pushnil(L); lua_pushstring(L,"dialog:show: không hiển thị được hoặc script đã dừng"); return 2; }
+    ob->p = o; ownbox_push(L, ob, strlen(o)); return 1;
 }
 
 /* ---------- app (Bundle.main / UIApplication — API công khai) ---------- */
@@ -1919,10 +2876,10 @@ static int l_app_bundle_id(lua_State *L){ return app_str(L,"bundle_id"); }
 static int l_app_version(lua_State *L){ return app_str(L,"version"); }
 static int l_app_build(lua_State *L){ return app_str(L,"build"); }
 static int l_app_name(lua_State *L){ return app_str(L,"name"); }
-static int l_app_bundle_path(lua_State *L){ return app_str(L,"bundle_path"); }  /* self, công khai */
-static int l_app_data_path(lua_State *L){ return app_str(L,"data_path"); }      /* self Documents, công khai */
+static int l_app_bundle_path(lua_State *L){ int e=other_bid(L,1,"app.bundle_path"); return e?e:app_str(L,"bundle_path"); }  /* self, công khai */
+static int l_app_data_path(lua_State *L){ int e=other_bid(L,1,"app.data_path"); return e?e:app_str(L,"data_path"); }        /* self Documents, công khai */
 static int l_app_bid(lua_State *L){ return app_str(L,"bundle_id"); }            /* alias bundle_id */
-static int l_app_localized_name(lua_State *L){ return app_str(L,"localized_name"); } /* tên hiển thị đã bản địa hoá */
+static int l_app_localized_name(lua_State *L){ int e=other_bid(L,1,"app.localized_name"); return e?e:app_str(L,"localized_name"); } /* tên hiển thị đã bản địa hoá */
 /* phiên bản/ngôn ngữ dùng chung ở sys.* (host trả qua app/device) */
 static int l_sys_language(lua_State *L){ return app_str(L,"language"); }        /* mã ngôn ngữ ưu tiên */
 static int l_sys_version_app(lua_State *L){ return app_str(L,"version"); }      /* phiên bản app (sys.version/xtversion) */
@@ -1932,7 +2889,7 @@ static int app_num(lua_State *L, const char *key){
     if(moc_host_app_num(key,&v)){ lua_pushnil(L); return 1; }
     lua_pushnumber(L,v); return 1;
 }
-static int l_app_used_memory(lua_State *L){ return app_num(L,"used_memory"); }   /* byte RSS tiến trình (task_info) */
+static int l_app_used_memory(lua_State *L){ int e=other_bid(L,1,"app.used_memory"); return e?e:app_num(L,"used_memory"); }   /* byte RSS tiến trình (task_info) */
 static int l_app_is_front(lua_State *L){                                        /* app đang foreground? */
     double v=0;
     if(moc_host_app_num("is_front",&v)){ lua_pushnil(L); return 1; }
@@ -1956,9 +2913,6 @@ static int l_app_can_open(lua_State *L){
 }
 
 /* ---------- image (RGBA8888 trong bộ nhớ; decode từ tệp qua host hook) ---------- */
-#define IMG_MT  "moc.image"
-typedef struct { int w, h; unsigned char *rgba; size_t accounted; } Img;
-static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
 static int img_gc(lua_State *L){
     Img *im = (Img*)luaL_checkudata(L,1,IMG_MT);
     if(im->rgba){ free(im->rgba); im->rgba=NULL; }
@@ -2016,6 +2970,13 @@ static int l_screen_image(lua_State *L){
 static int l_image_new(lua_State *L){
     lua_Integer w = luaL_checkinteger(L,1);
     lua_Integer h = luaL_checkinteger(L,2);
+    if(lua_isnoneornil(L,3)){                      /* gốc: image.new(w,h) = canvas trong suốt */
+        if(img_check_dims(L,w,h)) return 2;
+        unsigned char *b = img_create(L,(int)w,(int)h);
+        if(!b){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
+        memset(b, 0, (size_t)w * (size_t)h * 4u);
+        return 1;
+    }
     size_t dn; const char *data = luaL_checklstring(L,3,&dn);
     if(img_check_dims(L,w,h)) return 2;
     size_t n = (size_t)w * (size_t)h * 4u;
@@ -2210,26 +3171,494 @@ static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy){
     Img *base = check_img(L,ibase), *top = check_img(L,itop);
     if(!base->rgba || !top->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
     lua_Integer ox = luaL_optinteger(L,ix,1), oy = luaL_optinteger(L,iy,1);
+    /* Rời hẳn khung -> không làm gì; kiểm TRƯỚC mọi phép cộng/trừ toạ độ (không tràn số có dấu) và trước bản sao. */
+    if(ox > (lua_Integer)base->w || oy > (lua_Integer)base->h ||
+       ox < 1 - (lua_Integer)top->w || oy < 1 - (lua_Integer)top->h){ lua_settop(L, ibase); return 1; }
+    /* Tự vẽ lên chính nó (vùng chồng lấn): đọc từ BẢN SAO để không đọc điểm vừa ghi. */
+    unsigned char *tmp = NULL; const unsigned char *src = top->rgba;
+    if(base == top){
+        size_t n = (size_t)top->w*(size_t)top->h*4u;
+        tmp = (unsigned char*)malloc(n ? n : 1);
+        if(!tmp) return luaL_error(L,"image: hết bộ nhớ");
+        memcpy(tmp, top->rgba, n); src = tmp;
+    }
     for(int ty=0; ty<top->h; ty++){
         lua_Integer by = oy - 1 + ty;
         if(by < 0 || by >= base->h) continue;
         for(int tx=0; tx<top->w; tx++){
             lua_Integer bx = ox - 1 + tx;
             if(bx < 0 || bx >= base->w) continue;
-            const unsigned char *s = top->rgba + (((size_t)ty*top->w)+tx)*4;
+            const unsigned char *s = src + (((size_t)ty*top->w)+tx)*4;
             unsigned char *d = base->rgba + (((size_t)by*base->w)+bx)*4;
             unsigned int a = s[3];
             if(a==255){ d[0]=s[0]; d[1]=s[1]; d[2]=s[2]; d[3]=255; }
             else if(a!=0){
-                for(int c=0;c<3;c++) d[c]=(unsigned char)((s[c]*a + d[c]*(255-a) + 127)/255);
-                unsigned int na = a + d[3]*(255-a)/255; d[3]=(unsigned char)(na>255?255:na);
+                /* source-over cho RGBA KHÔNG nhân trước (straight alpha):
+                   A = sa*255 + da*(255-sa) (thang 255²); rgb = (s*sa*255 + d*da*(255-sa)) / A; alpha = A/255. */
+                unsigned int da = d[3];
+                unsigned long A = (unsigned long)a*255u + (unsigned long)da*(255u-a);
+                for(int c=0;c<3;c++){
+                    unsigned long num = (unsigned long)s[c]*a*255u + (unsigned long)d[c]*da*(255u-a);
+                    d[c] = (unsigned char)((num + A/2) / A);
+                }
+                d[3] = (unsigned char)((A + 127u) / 255u);
             }
         }
     }
+    free(tmp);
     lua_settop(L, ibase); return 1;   /* trả base */
 }
 static int l_img_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }    /* base:merge(top[,x,y]) */
 static int l_image_merge(lua_State *L){ return img_merge_core(L,1,2,3,4); }  /* image.merge(base,top[,x,y]) */
+
+/* ---- Phương thức object ảnh theo bản gốc XXTouch (toạ độ 0-based như screen.*) ----
+   Bằng chứng call-site gốc (1ferver/lua): img:png_data(), canvas:replace_color(0x00000000, 0xFFFFFFFF),
+   canvas:draw_image(img, {left=, top=}), img:destroy(), img:resize_copy(w,h), rect:binaryzation({{màu,lệch},...}).
+   Màu: <= 0xFFFFFF = RGB (alpha 255 khi ghi, bỏ qua alpha khi so); > 0xFFFFFF = 0xAARRGGBB (có alpha). */
+static Img* img_live(lua_State *L, int idx){
+    Img *im = check_img(L, idx);
+    if(!im->rgba) luaL_error(L, "image: ảnh đã giải phóng");
+    return im;
+}
+static void color_rgba(lua_Integer c, unsigned char o[4], int *has_alpha){
+    if(c < 0) c = 0;
+    o[0]=(unsigned char)((c>>16)&255); o[1]=(unsigned char)((c>>8)&255); o[2]=(unsigned char)(c&255);
+    int ha = c > 0xFFFFFF;
+    o[3] = ha ? (unsigned char)((c>>24)&255) : 255;
+    if(has_alpha) *has_alpha = ha;
+}
+static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB */
+    Img *im = img_live(L,1);
+    lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
+    if(x<0||y<0||x>=im->w||y>=im->h) return luaL_error(L,"image:get_color: toạ độ ngoài ảnh");
+    const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4;
+    lua_pushinteger(L,(lua_Integer)((p[0]<<16)|(p[1]<<8)|p[2])); return 1;
+}
+static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, màu) -> img */
+    Img *im = img_live(L,1);
+    lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4);
+    if(x<0||y<0||x>=im->w||y>=im->h) return luaL_error(L,"image:set_color: toạ độ ngoài ảnh");
+    color_rgba(c, im->rgba + (((size_t)y*im->w)+(size_t)x)*4, NULL);
+    lua_settop(L,1); return 1;
+}
+static int l_img_replace_color(lua_State *L){        /* img:replace_color(màu_cũ, màu_mới[, độ tương tự=100]) -> img */
+    Img *im = img_live(L,1);
+    unsigned char from[4], to[4]; int fa = 0;
+    color_rgba(luaL_checkinteger(L,2), from, &fa);
+    color_rgba(luaL_checkinteger(L,3), to, NULL);
+    int tol = sim_to_tol(luaL_optnumber(L,4,100));
+    size_t n = (size_t)im->w*(size_t)im->h;
+    for(size_t i=0;i<n;i++){
+        unsigned char *p = im->rgba + i*4;
+        if(!within(p[0],p[1],p[2],from[0],from[1],from[2],tol)) continue;
+        if(fa && abs((int)p[3]-(int)from[3]) > tol) continue;
+        p[0]=to[0]; p[1]=to[1]; p[2]=to[2]; p[3]=to[3];
+    }
+    lua_settop(L,1); return 1;
+}
+static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {left=,top=}] | [, left, top]) -> img (alpha-blend) */
+    img_live(L,1); img_live(L,2);
+    lua_Integer left = 0, top = 0;
+    if(lua_istable(L,3)){
+        lua_getfield(L,3,"left"); left = luaL_optinteger(L,-1,0); lua_pop(L,1);
+        lua_getfield(L,3,"top");  top  = luaL_optinteger(L,-1,0); lua_pop(L,1);
+    } else { left = luaL_optinteger(L,3,0); top = luaL_optinteger(L,4,0); }
+    if(left < -0x7FFFFFFF || left > 0x7FFFFFFF || top < -0x7FFFFFFF || top > 0x7FFFFFFF) return luaL_error(L,"image:draw_image: toạ độ quá lớn");
+    lua_settop(L,2);
+    lua_pushinteger(L,left+1); lua_pushinteger(L,top+1);   /* merge dùng 1-based */
+    return img_merge_core(L,1,2,3,4);
+}
+static int l_img_destroy(lua_State *L){              /* img:destroy() — giải phóng ngay */
+    Img *im = check_img(L,1);
+    if(im->rgba){ free(im->rgba); im->rgba=NULL; }
+    if(im->accounted){ g_img_native_bytes -= im->accounted; im->accounted=0; }
+    im->w = im->h = 0;
+    return 0;
+}
+/* Xoay tại chỗ: dir 1 = trái 90°, 2 = phải 90°, 3 = 180°. Trả img. */
+static int img_turn(lua_State *L, int dir){
+    Img *im = img_live(L,1);
+    int W=im->w, H=im->h; size_t n=(size_t)W*(size_t)H*4u;
+    unsigned char *d = (unsigned char*)malloc(n ? n : 1);
+    if(!d) return luaL_error(L,"image: hết bộ nhớ");
+    int NW = dir==3 ? W : H, NH = dir==3 ? H : W;
+    for(int y=0;y<H;y++) for(int x=0;x<W;x++){
+        int nx, ny;
+        if(dir==1){ nx = y; ny = W-1-x; }          /* trái (ngược chiều kim đồng hồ) */
+        else if(dir==2){ nx = H-1-y; ny = x; }     /* phải (cùng chiều kim đồng hồ) */
+        else { nx = W-1-x; ny = H-1-y; }
+        memcpy(d + (((size_t)ny*NW)+nx)*4, im->rgba + (((size_t)y*W)+x)*4, 4);
+    }
+    free(im->rgba); im->rgba = d; im->w = NW; im->h = NH;
+    lua_settop(L,1); return 1;
+}
+static int l_img_turn_left(lua_State *L){ return img_turn(L,1); }
+static int l_img_turn_right(lua_State *L){ return img_turn(L,2); }
+static int l_img_turn_upondown(lua_State *L){ return img_turn(L,3); }
+/* img:binaryzation({{màu, lệch}, ...} | "RRGGBB-LLLLLL,...") -> img: điểm khớp BẤT KỲ cặp màu/lệch
+   -> đen 0x000000, còn lại -> trắng 0xFFFFFF (chữ đen nền trắng cho OCR). CHIỀU ĐEN/TRẮNG CHƯA XÁC MINH với gốc.
+   R25-11: dạng bảng — màu/lệch là số nguyên 0..0xFFFFFF; dạng chuỗi — mỗi thành phần 1..6 chữ số hex (không dấu,
+   không "0x"), cặp cách nhau ',' '|' hoặc ' ' (cho phép lặp/thừa ở đầu-cuối). Sai -> lỗi, không cắt bớt âm thầm. */
+#define BIN_MAX 256
+static int bin_hex24(const char *s, const char **end){   /* 1..6 chữ số hex -> 0..0xFFFFFF; -1 = sai */
+    int v = 0, n = 0;
+    for(;; n++){
+        int c = (unsigned char)s[n], d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
+                                       : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if(d < 0) break;
+        if(n == 6) return -1;
+        v = v * 16 + d;
+    }
+    if(n == 0) return -1;
+    *end = s + n; return v;
+}
+static int l_img_binaryzation(lua_State *L){
+    Img *im = img_live(L,1);
+    int n = 0; unsigned char cs[BIN_MAX][3], os[BIN_MAX][3];
+    if(lua_istable(L,2)){
+        int len = (int)luaL_len(L,2);
+        if(len > BIN_MAX) return luaL_error(L,"image:binaryzation: tối đa %d cặp màu", BIN_MAX);
+        for(int i=1;i<=len;i++){
+            lua_geti(L,2,i);
+            if(!lua_istable(L,-1)) return luaL_error(L,"image:binaryzation: phần tử %d phải là {màu, lệch}", i);
+            lua_geti(L,-1,1); lua_Integer c = luaL_checkinteger(L,-1); lua_pop(L,1);
+            lua_geti(L,-1,2); lua_Integer o = luaL_optinteger(L,-1,0); lua_pop(L,1);
+            lua_pop(L,1);
+            if(c < 0 || c > 0xFFFFFF || o < 0 || o > 0xFFFFFF)
+                return luaL_error(L,"image:binaryzation: phần tử %d: màu/lệch phải trong 0..0xFFFFFF", i);
+            cs[n][0]=(c>>16)&255; cs[n][1]=(c>>8)&255; cs[n][2]=c&255;
+            os[n][0]=(o>>16)&255; os[n][1]=(o>>8)&255; os[n][2]=o&255; n++;
+        }
+    } else {
+        if(lua_type(L,2) != LUA_TSTRING) return luaL_typeerror(L,2,"table or string");
+        /* R26-11: ngữ pháp chặt — ws* CẶP ( (ws* [,|] ws* | ws+) CẶP )* ws* ; CẶP = HEX1..6 [ '-' HEX1..6 ].
+           Không chấp nhận phần rỗng (phân cách đầu/cuối/lặp) và ký tự NUL giữa chuỗi (trước đây cắt ngầm phần sau). */
+        size_t sl; const char *spec = lua_tolstring(L,2,&sl);
+        if(strlen(spec) != sl) return luaL_error(L,"image:binaryzation: chuỗi màu chứa ký tự NUL");
+        #define BIN_WS(ch) ((ch)==' ' || (ch)=='\t' || (ch)=='\r' || (ch)=='\n')
+        const char *p = spec;
+        while(BIN_WS(*p)) p++;
+        if(!*p) return luaL_error(L,"image:binaryzation: chuỗi màu rỗng");
+        for(;;){
+            if(n == BIN_MAX) return luaL_error(L,"image:binaryzation: tối đa %d cặp màu", BIN_MAX);
+            const char *e1; int c = bin_hex24(p,&e1);
+            if(c < 0) return luaL_error(L,"image:binaryzation: cặp màu %d phải dạng \"RRGGBB-LLLLLL\" (mỗi thành phần 1..6 chữ số hex)", n + 1);
+            int o = 0;
+            if(*e1=='-'){ const char *e2; o = bin_hex24(e1+1,&e2); if(o < 0) return luaL_error(L,"image:binaryzation: độ lệch cặp %d phải 1..6 chữ số hex", n + 1); e1 = e2; }
+            cs[n][0]=(c>>16)&255; cs[n][1]=(c>>8)&255; cs[n][2]=c&255;
+            os[n][0]=(o>>16)&255; os[n][1]=(o>>8)&255; os[n][2]=o&255; n++;
+            const char *q = e1; int ws = 0;
+            while(BIN_WS(*q)){ q++; ws = 1; }
+            if(!*q) break;                                    /* hết chuỗi (khoảng trắng cuối được bỏ) */
+            if(*q==',' || *q=='|'){
+                q++; while(BIN_WS(*q)) q++;
+                if(!*q || *q==',' || *q=='|') return luaL_error(L,"image:binaryzation: thiếu cặp màu sau dấu phân cách thứ %d", n);
+            } else if(!ws) return luaL_error(L,"image:binaryzation: ký tự lạ sau cặp màu %d", n);
+            p = q;
+        }
+        #undef BIN_WS
+    }
+    size_t np = (size_t)im->w*(size_t)im->h;
+    for(size_t i=0;i<np;i++){
+        unsigned char *p = im->rgba + i*4; int hit = 0;
+        for(int k=0;k<n && !hit;k++)
+            hit = abs(p[0]-cs[k][0])<=os[k][0] && abs(p[1]-cs[k][1])<=os[k][1] && abs(p[2]-cs[k][2])<=os[k][2];
+        unsigned char v = hit ? 0 : 255;
+        p[0]=p[1]=p[2]=v; p[3]=255;
+    }
+    lua_settop(L,1); return 1;
+}
+/* ---- matrix_dict (từ điển chữ ma trận điểm) + img:dm_find_str / img:dm_ocr — dùng bởi module `dm` (dm.lua gốc).
+   Lõi C thuần: iOS/MatrixDict.c (WEAK — harness không link thì matrix_dict.new báo lỗi gọn). Toạ độ 0-based như screen.*.
+   Điểm chữ = điểm TỐI (R+G+B < 384) — khớp img:binaryzation (màu khớp -> đen). Ngữ nghĩa độ giống: MatrixDict.h. */
+#define MDICT_MT "moc.matrix_dict"
+#define MDBUF_MT "moc.md_buf"
+typedef struct { md_dict *d; } MDictUD;
+typedef struct { void *p; } MDBuf;                 /* bộ đệm malloc do GC giải phóng (không rò khi lỗi Lua giữa chừng) */
+static int mdbuf_gc(lua_State *L){ MDBuf *b = (MDBuf*)luaL_checkudata(L,1,MDBUF_MT); free(b->p); b->p = NULL; return 0; }
+static MDBuf *mdbuf_push(lua_State *L){
+    MDBuf *b = (MDBuf*)lua_newuserdatauv(L, sizeof(MDBuf), 0); b->p = NULL; luaL_setmetatable(L, MDBUF_MT); return b;
+}
+static md_dict *check_mdict(lua_State *L, int idx){
+    MDictUD *u = (MDictUD*)luaL_checkudata(L, idx, MDICT_MT);
+    if(!u->d) luaL_error(L, "matrix_dict: từ điển đã giải phóng");
+    return u->d;
+}
+static MDictUD *mdict_push(lua_State *L){
+    if(!md_dict_new) { luaL_error(L, "matrix_dict: bản dựng không có lõi MatrixDict"); return NULL; }
+    MDictUD *u = (MDictUD*)lua_newuserdatauv(L, sizeof(MDictUD), 0);
+    u->d = NULL; luaL_setmetatable(L, MDICT_MT);
+    u->d = md_dict_new();
+    if(!u->d) luaL_error(L, "matrix_dict: hết bộ nhớ");
+    return u;
+}
+static int mdict_gc(lua_State *L){
+    MDictUD *u = (MDictUD*)luaL_checkudata(L,1,MDICT_MT);
+    if(u->d && md_dict_free) md_dict_free(u->d);
+    u->d = NULL; return 0;
+}
+static int mdict_tostring(lua_State *L){
+    MDictUD *u = (MDictUD*)luaL_checkudata(L,1,MDICT_MT);
+    lua_pushfstring(L, "matrix_dict (%d mẫu)", u->d ? md_dict_count(u->d) : 0); return 1;
+}
+static int l_mdict_new(lua_State *L){ mdict_push(L); return 1; }
+/* matrix_dict.load_string(văn bản nhiều dòng) -> dict | nil, lý do (dòng sai / vượt trần bộ nhớ từ điển / hết bộ nhớ
+   -> không nạp gì; lý do có "dòng N: ..."). */
+static int l_mdict_load_string(lua_State *L){
+    size_t n; const char *s = luaL_checklstring(L,1,&n);
+    MDictUD *u = mdict_push(L);
+    char err[200] = "";
+    int r = md_dict_load(u->d, s, n, err, sizeof err);
+    if(r < 0){ lua_pushnil(L); lua_pushfstring(L, "matrix_dict.load_string: %s", err[0] ? err : "hết bộ nhớ"); return 2; }
+    return 1;
+}
+/* dict:add_with_string(dòng) -> 1 | 0, lý do (như gốc: so `~= 1`) */
+static int l_mdict_add(lua_State *L){
+    md_dict *d = check_mdict(L,1);
+    size_t n; const char *s = luaL_checklstring(L,2,&n);
+    char err[200] = "";
+    int r = md_dict_add_line(d, s, n, err, sizeof err);
+    if(r == 1){ lua_pushinteger(L,1); return 1; }
+    lua_pushinteger(L,0); lua_pushstring(L, err); return 2;
+}
+static int l_mdict_count(lua_State *L){ lua_pushinteger(L, md_dict_count(check_mdict(L,1))); return 1; }
+/* dict:line(i) (1-based) -> dòng chuẩn hoá "BITS$chữ$trái.phải.điểm$cao.rộng" | nil */
+static int l_mdict_line(lua_State *L){
+    md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
+    if(i < 1 || i > md_dict_count(d)){ lua_pushnil(L); return 1; }
+    size_t need = md_dict_line(d, (int)i - 1, NULL, 0);
+    luaL_Buffer b; char *p = luaL_buffinitsize(L, &b, need + 1);
+    md_dict_line(d, (int)i - 1, p, need + 1);
+    luaL_pushresultsize(&b, need); return 1;
+}
+/* dict:word(i) (1-based) -> chữ, rộng, cao | nil */
+static int l_mdict_word(lua_State *L){
+    md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
+    size_t wl = 0; int w = 0, h = 0;
+    const char *s = (i >= 1 && i <= md_dict_count(d)) ? md_dict_glyph(d, (int)i - 1, &wl, &w, &h) : NULL;
+    if(!s){ lua_pushnil(L); return 1; }
+    lua_pushlstring(L, s, wl); lua_pushinteger(L, w); lua_pushinteger(L, h); return 3;
+}
+static int md_cancel_cb(void *ctx){ (void)ctx; return g_ctl_req || moc_host_should_stop(); }
+/* ảnh (stack idx) -> mặt nạ điểm chữ (W*H byte) trong bộ đệm GC (đặt ở đỉnh stack); pw, ph nhận cỡ ảnh lúc chép.
+   Cấp userdata (có thể chạy GC -> finalizer Lua -> img:destroy) XONG mới lấy lại ảnh bằng img_live; từ đó tới hết
+   vòng chép không gọi API Lua nào. Sau hàm này chỉ dùng mặt nạ (bản sao), không dùng lại con trỏ ảnh. */
+static unsigned char *img_fg_mask(lua_State *L, int idx, int *pw, int *ph){
+    MDBuf *b = mdbuf_push(L);
+    Img *im = img_live(L, idx);
+    size_t n = (size_t)im->w * (size_t)im->h;
+    b->p = malloc(n ? n : 1);
+    if(!b->p) { luaL_error(L, "dm: hết bộ nhớ"); return NULL; }
+    unsigned char *fg = (unsigned char*)b->p;
+    for(size_t i = 0; i < n; i++){ const unsigned char *p = im->rgba + i*4; fg[i] = (unsigned char)((int)p[0] + p[1] + p[2] < 384); }
+    *pw = im->w; *ph = im->h;
+    return fg;
+}
+static int md_sim_arg(lua_State *L, int idx){
+    lua_Number s = luaL_checknumber(L, idx);
+    if(s != s) return luaL_error(L, "dm: độ giống không hợp lệ");
+    if(s < 0) s = 0;
+    if(s > 100) s = 100;
+    return (int)s;
+}
+/* bảng ô kết quả. dict ở stack didx, lấy lại MỖI ô (các lệnh đẩy có thể chạy GC/finalizer); bx thuộc MDBuf trên stack. */
+static void md_push_boxes(lua_State *L, int didx, const md_box *bx, int n){
+    lua_createtable(L, n, 0);
+    for(int i = 0; i < n; i++){
+        lua_createtable(L, 0, 7);
+        lua_pushinteger(L, bx[i].x); lua_setfield(L, -2, "x");
+        lua_pushinteger(L, bx[i].y); lua_setfield(L, -2, "y");
+        lua_pushinteger(L, bx[i].w); lua_setfield(L, -2, "w");
+        lua_pushinteger(L, bx[i].h); lua_setfield(L, -2, "h");
+        lua_pushinteger(L, bx[i].sim); lua_setfield(L, -2, "sim");
+        lua_pushinteger(L, bx[i].line + 1); lua_setfield(L, -2, "line");
+        /* Lấy con trỏ chữ NGAY trước lua_pushlstring (hàm này chép rồi mới luaC_checkGC). Kể cả khi một cấp phát
+           khác chen giữa và chạy finalizer: từ điển được giữ trên ngăn xếp (didx), metatable khoá, không có phương
+           thức xoá/thay mẫu, chữ của mỗi mẫu là vùng nhớ riêng không đổi — con trỏ vẫn hợp lệ (R26/Codex R25-01). */
+        size_t wl = 0; const char *w = md_dict_glyph(check_mdict(L, didx), bx[i].glyph, &wl, NULL, NULL);
+        lua_pushlstring(L, w ? w : "", wl); lua_setfield(L, -2, "word");
+        lua_rawseti(L, -2, i + 1);
+    }
+}
+/* img:dm_find_str(dict, {sim = 0..100, find = {"chữ", ...} | "chữ"}) | img:dm_find_str(dict, sim, "chữ" | {...})
+   -> x, y, boxes (0-based; không thấy: -1, -1, {}). Thử các chữ THEO THỨ TỰ danh sách, trả chữ đầu tiên tìm thấy.
+   Mỗi chữ phải là CHUỖI Lua thật (số KHÔNG tự đổi), không rỗng, <= MD_MAX_WORD byte; danh sách <= MD_FIND_MAX_WORDS.
+   R25-01 — hai pha: (1) đọc tuỳ chọn + chép các chữ vào bảng thô (getfield/len/geti có thể chạy metamethod Lua);
+   (2) xong hết mới lấy con trỏ ảnh/từ điển. Metatable từ điển có __metatable -> Lua không lấy được __gc để giải phóng
+   sớm; dù vậy con trỏ từ điển vẫn được lấy lại sau mỗi lệnh có thể chạy finalizer. */
+#define MD_FIND_MAX_WORDS 65536
+static void md_word_arg(lua_State *L, int idx, lua_Integer k){
+    if(lua_type(L, idx) != LUA_TSTRING){
+        if(k) luaL_error(L, "img:dm_find_str: phần tử %d phải là chuỗi (nhận %s)", (int)k, luaL_typename(L, idx));
+        else  luaL_error(L, "img:dm_find_str: chữ cần tìm phải là chuỗi hoặc danh sách chuỗi (nhận %s)", luaL_typename(L, idx));
+    }
+    size_t wl; lua_tolstring(L, idx, &wl);
+    if(wl == 0){ if(k) luaL_error(L, "img:dm_find_str: phần tử %d rỗng", (int)k); else luaL_error(L, "img:dm_find_str: chữ cần tìm rỗng"); }
+    if(wl > MD_MAX_WORD){ if(k) luaL_error(L, "img:dm_find_str: phần tử %d dài quá %d byte", (int)k, MD_MAX_WORD);
+                          else luaL_error(L, "img:dm_find_str: chữ cần tìm dài quá %d byte", MD_MAX_WORD); }
+}
+static int l_img_dm_find_str(lua_State *L){
+    img_live(L,1); check_mdict(L,2);                 /* kiểm kiểu sớm; KHÔNG giữ con trỏ qua pha 1 */
+    lua_settop(L,4);
+    int sim = 100;
+    if(lua_istable(L,3)){
+        lua_getfield(L,3,"sim"); if(!lua_isnil(L,-1)) sim = md_sim_arg(L, lua_gettop(L)); lua_pop(L,1);
+        lua_getfield(L,3,"find");
+    } else { sim = md_sim_arg(L,3); lua_pushvalue(L,4); }
+    int wi = lua_gettop(L);                          /* 5: chữ hoặc danh sách chữ */
+    lua_createtable(L, 4, 0); int words = wi + 1;    /* 6: bảng thô các chữ đã kiểm */
+    lua_Integer nw = 0;
+    if(lua_istable(L,wi)){
+        lua_Integer len = luaL_len(L,wi);
+        if(len < 1) return luaL_error(L, "img:dm_find_str: danh sách chữ rỗng");
+        if(len > MD_FIND_MAX_WORDS) return luaL_error(L, "img:dm_find_str: danh sách quá %d chữ", MD_FIND_MAX_WORDS);
+        for(lua_Integer k = 1; k <= len; k++){
+            lua_geti(L, wi, k);
+            md_word_arg(L, lua_gettop(L), k);
+            lua_rawseti(L, words, ++nw);
+        }
+    } else {
+        md_word_arg(L, wi, 0);
+        lua_pushvalue(L, wi); lua_rawseti(L, words, ++nw);
+    }
+    /* pha 2: từ đây chỉ đọc bảng thô (rawgeti, không metamethod) + cấp phát userdata (có thể chạy finalizer) */
+    int W = 0, H = 0;
+    unsigned char *fg = img_fg_mask(L, 1, &W, &H);
+    MDBuf *bb = mdbuf_push(L);
+    bb->p = malloc(MD_MAX_WORD * sizeof(md_box));    /* chữ <= MD_MAX_WORD byte -> <= MD_MAX_WORD ô */
+    if(!bb->p) return luaL_error(L, "dm: hết bộ nhớ");
+    for(lua_Integer k = 1; k <= nw; k++){
+        lua_rawgeti(L, words, k);
+        size_t wl; const char *w = lua_tolstring(L, -1, &wl);   /* chuỗi thật (đã kiểm) -> không đổi kiểu, không cấp phát */
+        int nb = 0;
+        int r = md_find_word(check_mdict(L,2), fg, W, H, sim, w, wl, (md_box*)bb->p, MD_MAX_WORD, &nb, md_cancel_cb, NULL);
+        lua_pop(L,1);                                /* w còn sống: bảng thô giữ chuỗi */
+        if(r == MD_CANCELLED) return stop_error(L);
+        if(r == MD_NOMEM) return luaL_error(L, "dm: hết bộ nhớ");
+        if(r == MD_TOOMANY) return luaL_error(L, "dm: tìm ghép chữ %d vượt ngân sách phép thử (thu hẹp vùng hoặc tăng độ giống)", (int)k);
+        if(r == MD_FOUND && nb > 0){
+            const md_box *bx = (const md_box*)bb->p;
+            lua_pushinteger(L, bx[0].x); lua_pushinteger(L, bx[0].y); md_push_boxes(L, 2, bx, nb);
+            return 3;
+        }
+    }
+    lua_pushinteger(L,-1); lua_pushinteger(L,-1); lua_newtable(L); return 3;
+}
+/* img:dm_ocr(dict, sim) -> chữ (các dòng nối bằng "\n"), boxes (theo dòng rồi x; mỗi ô có line 1-based) */
+static int l_img_dm_ocr(lua_State *L){
+    img_live(L,1); check_mdict(L,2);
+    int sim = lua_isnoneornil(L,3) ? 100 : md_sim_arg(L,3);   /* chỉ đọc số: không chạy Lua */
+    lua_settop(L,3);
+    int W = 0, H = 0;
+    unsigned char *fg = img_fg_mask(L, 1, &W, &H);
+    MDBuf *ob = mdbuf_push(L);
+    md_box *out = NULL; int n = 0;
+    int r = md_ocr(check_mdict(L,2), fg, W, H, sim, &out, &n, md_cancel_cb, NULL);
+    ob->p = out;
+    if(r == MD_CANCELLED) return stop_error(L);
+    if(r == MD_NOMEM) return luaL_error(L, "dm: hết bộ nhớ");
+    if(r == MD_TOOMANY) return luaL_error(L, "dm: quá nhiều vị trí khớp (hạ vùng hoặc tăng độ giống)");
+    luaL_Buffer b; luaL_buffinit(L, &b);
+    for(int i = 0; i < n; i++){
+        if(i > 0 && out[i].line != out[i-1].line) luaL_addchar(&b, '\n');
+        size_t wl = 0; const char *w = md_dict_glyph(check_mdict(L,2), out[i].glyph, &wl, NULL, NULL);
+        /* luaL_addlstring CÓ THỂ cấp phát (nới bộ đệm -> GC/finalizer) TRƯỚC khi chép. An toàn vì: từ điển giữ ở ngăn
+           xếp (chỉ số 2), metatable khoá, không phương thức nào xoá/thay mẫu, chữ mỗi mẫu cấp riêng và bất biến
+           (add_with_string chỉ nối thêm) — con trỏ w không bị giải phóng giữa chừng. */
+        if(w) luaL_addlstring(&b, w, wl);
+    }
+    luaL_pushresult(&b);
+    md_push_boxes(L, 2, out, n);
+    return 2;
+}
+/* img:resize_copy(w, h) -> ảnh mới (nội suy song tuyến) */
+static int l_img_resize_copy(lua_State *L){
+    Img *im = img_live(L,1);
+    lua_Integer nw = luaL_checkinteger(L,2), nh = luaL_checkinteger(L,3);
+    if(img_check_dims(L,nw,nh)) return 2;
+    unsigned char *d = img_create(L,(int)nw,(int)nh);
+    if(!d){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
+    im = check_img(L,1);   /* img_create có thể chạy GC — im vẫn sống (ở stack) */
+    double sx = (double)im->w / (double)nw, sy = (double)im->h / (double)nh;
+    for(lua_Integer y=0;y<nh;y++){
+        double fy = ((double)y + 0.5) * sy - 0.5; if(fy < 0) fy = 0;
+        int y0 = (int)fy; if(y0 > im->h-1) y0 = im->h-1;
+        int y1 = y0+1 < im->h ? y0+1 : y0; double wy = fy - y0; if(wy > 1) wy = 1;
+        for(lua_Integer x=0;x<nw;x++){
+            double fx = ((double)x + 0.5) * sx - 0.5; if(fx < 0) fx = 0;
+            int x0 = (int)fx; if(x0 > im->w-1) x0 = im->w-1;
+            int x1 = x0+1 < im->w ? x0+1 : x0; double wx = fx - x0; if(wx > 1) wx = 1;
+            const unsigned char *a = im->rgba + (((size_t)y0*im->w)+x0)*4, *b = im->rgba + (((size_t)y0*im->w)+x1)*4;
+            const unsigned char *c = im->rgba + (((size_t)y1*im->w)+x0)*4, *e = im->rgba + (((size_t)y1*im->w)+x1)*4;
+            unsigned char *o = d + (((size_t)y*nw)+x)*4;
+            for(int k=0;k<4;k++){
+                double v = (a[k]*(1-wx) + b[k]*wx)*(1-wy) + (c[k]*(1-wx) + e[k]*wx)*wy;
+                o[k] = (unsigned char)(v + 0.5);
+            }
+        }
+    }
+    return 1;
+}
+/* img:save_to_png_file(path) -> true | nil, err */
+static int l_img_save_png_file(lua_State *L){
+    img_live(L,1);
+    size_t pl; const char *path = luaL_checklstring(L,2,&pl);
+    if(memchr(path,0,pl)) return luaL_argerror(L,2,"đường dẫn chứa byte NUL");
+    lua_settop(L,2);
+    lua_pushcfunction(L,l_img_png); lua_pushvalue(L,1); lua_call(L,1,2);
+    if(lua_isnil(L,-2)) return 2;
+    lua_pop(L,1);
+    size_t n; const char *data = lua_tolstring(L,-1,&n); const char *err = NULL;
+    if(write_file_atomic(path, data, n, &err)){ lua_pushnil(L); lua_pushstring(L, err?err:"image:save_to_png_file: ghi tệp thất bại"); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+/* img:find_color / img:is_colors — cùng ngữ nghĩa screen.* (gốc) nhưng trên ảnh. */
+static int img_pt_match(const Img *im, const ColorPt *p, int x, int y, int tol){
+    if(x<0||y<0||x>=im->w||y>=im->h) return 0;
+    const unsigned char *q = im->rgba + (((size_t)y*im->w)+x)*4;
+    int dr=q[0]-p->r, dg=q[1]-p->g, db=q[2]-p->b; if(dr<0)dr=-dr; if(dg<0)dg=-dg; if(db<0)db=-db;
+    return dr <= (tol>p->fr?tol:p->fr) && dg <= (tol>p->fg?tol:p->fg) && db <= (tol>p->fb?tol:p->fb);
+}
+static int l_img_find_color(lua_State *L){           /* img:find_color(điểm|màu, sim[, l,t,r,b]) -> x,y | -1,-1 */
+    img_live(L,1);
+    lua_settop(L,7);
+    ColorPt one, *pts = &one; int n = 1;
+    if(lua_istable(L,2)) n = read_pts(L, 2, &pts);
+    else {
+        lua_Integer c = luaL_checkinteger(L,2);
+        one.x = one.y = 0; one.fr = one.fg = one.fb = 0;
+        one.r = (int)((c>>16)&255); one.g = (int)((c>>8)&255); one.b = (int)(c&255);
+    }
+    Img *im = check_img(L,1);
+    int tol = sim_to_tol(luaL_optnumber(L,3,100));
+    if(n <= 0){ lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2; }
+    lua_Integer l = luaL_optinteger(L,4,0), t = luaL_optinteger(L,5,0);
+    lua_Integer r = luaL_optinteger(L,6,im->w-1), b = luaL_optinteger(L,7,im->h-1);
+    if(l < 0) l = 0;
+    if(t < 0) t = 0;
+    if(r > im->w-1) r = im->w-1;
+    if(b > im->h-1) b = im->h-1;
+    int ax = pts[0].x, ay = pts[0].y; unsigned long scan = 0;
+    for(lua_Integer y=t; y<=b; y++) for(lua_Integer x=l; x<=r; x++){
+        int ok = 1;
+        for(int i=0; i<n && ok; i++){
+            if(((scan++)&0x3FFFF)==0 && moc_host_should_stop()) return stop_error(L);
+            ok = img_pt_match(im, &pts[i], (int)x + (pts[i].x - ax), (int)y + (pts[i].y - ay), tol);
+        }
+        if(ok){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
+    }
+    lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2;
+}
+static int l_img_is_colors(lua_State *L){            /* img:is_colors({{x,y,màu[,lệch]},...}, sim=100) -> bool */
+    img_live(L,1);
+    luaL_checktype(L,2,LUA_TTABLE);
+    lua_settop(L,3);
+    ColorPt *pts = NULL; int n = read_pts(L, 2, &pts);
+    Img *im = check_img(L,1);
+    int tol = sim_to_tol(luaL_optnumber(L,3,100));
+    for(int i=0;i<n;i++) if(!img_pt_match(im, &pts[i], pts[i].x, pts[i].y, tol)){ lua_pushboolean(L,0); return 1; }
+    lua_pushboolean(L,1); return 1;
+}
 
 /* ================= cv.* (OpenCV qua host, ảnh thao tác trên userdata RGBA) =================
    LƯU Ý TRUNG THỰC: đây là ADAPTATION trên Img (RGBA) — KHÔNG tuyên bố trùng khít chữ ký mat
@@ -2312,10 +3741,24 @@ static int l_cv_bitwise_and(lua_State *L){ return cv_bitwise_impl(L,"and",1); }
 static int l_cv_bitwise_or (lua_State *L){ return cv_bitwise_impl(L,"or", 1); }
 static int l_cv_bitwise_xor(lua_State *L){ return cv_bitwise_impl(L,"xor",1); }
 static int l_cv_bitwise_not(lua_State *L){ return cv_bitwise_impl(L,"not",0); }
-static int l_cv_morphology(lua_State *L){  /* cv.morphology_ex(img, op, ksize=3, shape="rect", iterations=1) → img */
+/* cv.morphology_ex(img, op, ksize=3, shape="rect", iterations=1) → img
+   cv.morphology_ex(img, op, kernel, iterations=1) — kernel = bảng từ cv.get_structuring_element (kiểu OpenCV). */
+static int l_cv_morphology(lua_State *L){
     Img *im = check_img(L,1); const char *op = luaL_checkstring(L,2);
-    int ksize = (int)luaL_optinteger(L,3,3); const char *shape = luaL_optstring(L,4,"rect");
-    int iter = (int)luaL_optinteger(L,5,1);
+    lua_Integer k64 = 3, it64 = 1; const char *shape = "rect";
+    if(lua_istable(L,3)){
+        lua_settop(L,5);
+        it64 = luaL_optinteger(L,4,1);
+        lua_getfield(L,3,"ksize"); k64 = luaL_optinteger(L,-1,3);                 /* idx 6 */
+        lua_getfield(L,3,"shape"); shape = luaL_optstring(L,-1,"rect");          /* idx 7, neo tới hết hàm */
+    } else {
+        k64 = luaL_optinteger(L,3,3); shape = luaL_optstring(L,4,"rect");
+        it64 = luaL_optinteger(L,5,1);
+    }
+    /* Kiểm khoảng trên lua_Integer ĐẦY ĐỦ trước khi thu hẹp về int. */
+    if(k64<1 || k64>99 || (k64%2)==0){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: ksize phải lẻ trong [1,99]"); return 2; }
+    if(it64<1 || it64>50){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: iterations trong [1,50]"); return 2; }
+    int ksize = (int)k64, iter = (int)it64;
     if(!im->rgba) return cv_freed_err(L);
     if(ksize<1 || ksize>99 || (ksize%2)==0){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: ksize phải lẻ trong [1,99]"); return 2; }
     if(iter<1 || iter>50){ lua_pushnil(L); lua_pushstring(L,"cv.morphology_ex: iterations trong [1,50]"); return 2; }
@@ -2394,6 +3837,13 @@ static int l_cv_get_structuring_element(lua_State *L){ /* cv.get_structuring_ele
     lua_pushstring(L,shape); lua_setfield(L,-2,"shape");
     lua_pushinteger(L,ksize); lua_setfield(L,-2,"ksize");
     return 1;
+}
+extern const char *moc_cv_version(void) __attribute__((weak));
+/* cv.version() -> "4.10.0" (OpenCV thật) | nil, lý do (bản build stub / Linux: tham chiếu C). Báo trung thực backend. */
+static int l_cv_version(lua_State *L){
+    const char *v = moc_cv_version ? moc_cv_version() : NULL;
+    if(v){ lua_pushstring(L, v); return 1; }
+    lua_pushnil(L); lua_pushstring(L, "cv: bản build không liên kết OpenCV (stub hoặc tham chiếu C)"); return 2;
 }
 static int l_cv_from_image(lua_State *L){  /* cv.from_image(img) → BẢN SAO (shim: XtouchPR dùng Img làm "mat") */
     Img *im = check_img(L,1);
@@ -2832,7 +4282,20 @@ static int l_utils_gen_uuid(lua_State *L){   /* UUID v4 (RFC 4122) dạng chuỗ
 static void reg(lua_State *L, const char *ns, const luaL_Reg *fns){
     lua_newtable(L); luaL_setfuncs(L,fns,0); lua_setglobal(L,ns);
 }
-static void hook(lua_State *L, lua_Debug *ar){ (void)ar; if(moc_host_should_stop()) luaL_error(L,"Đã dừng"); }
+/* Hook engine: đếm lệnh (MOC_HOOK_COUNT) — và thêm mỗi lời gọi hàm sau khi Dừng/exit/restart (ctl_escalate):
+   pcall/coroutine không giữ được script sống quá lời gọi hàm kế tiếp (R13-02). */
+static void hook(lua_State *L, lua_Debug *ar){
+    if(ar->event == LUA_HOOKCALL && (g_ctl_req || moc_host_should_stop())){
+        /* handler bọc của xpcall: để nó chạy (trả nguyên lỗi) thay vì ném trước thân — chặn đệ quy (R14-03) */
+        if(lua_getinfo(L, "f", ar)){
+            int msgh = lua_tocfunction(L, -1) == ctl_msgh;
+            lua_pop(L, 1);
+            if(msgh) return;
+        }
+    }
+    ctl_check(L);
+    pause_point(L);
+}
 
 /* ---------- tính năng host iOS (qr/contacts/camera/photos/webview) — WEAK, degrade gọn ---------- */
 static int l_utils_qr_encode(lua_State *L){
@@ -2889,15 +4352,27 @@ static int l_utils_video_to_album(lua_State *L){
     if(moc_host_video_to_album(path,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.video_to_album: thất bại"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
-/* webview.* — overlay WKWebView (host iOS). Trả id (show) / chuỗi (eval) / bool. */
+/* webview.* — overlay WKWebView (host iOS). Trả id (show) / chuỗi (eval) / bool.
+   Sở hữu theo LẦN CHẠY: webview do script tạo bị huỷ khi script kết thúc (ok/lỗi/dừng) — không để overlay mồ côi
+   tích tụ qua các lần chạy (review Codex R3-05). Tối đa MOC_MAXWV webview sống cùng lúc. */
+#define MOC_MAXWV 64
+static int gWv[MOC_MAXWV]; static int gWvN = 0;
+static void wv_forget(int id){ for(int i=0;i<gWvN;i++) if(gWv[i]==id){ gWv[i]=gWv[--gWvN]; return; } }
+static void wv_teardown(void){
+    if(moc_host_webview){ char e[64]; for(int i=0;i<gWvN;i++){ e[0]=0; moc_host_webview(6,gWv[i],NULL,0,0,0,0,0,NULL,0,e,sizeof e); } }
+    gWvN = 0;
+}
 static int l_webview_show(lua_State *L){
     const char *s = luaL_checkstring(L,1);
     int is_html = lua_toboolean(L,2);
     double x=luaL_optnumber(L,3,0), y=luaL_optnumber(L,4,0), w=luaL_optnumber(L,5,0), h=luaL_optnumber(L,6,0);
     if(!moc_host_webview){ lua_pushnil(L); lua_pushstring(L,"webview.show: không khả dụng (chỉ iOS)"); return 2; }
     char err[256]; err[0]=0;
+    if(gClosing){ lua_pushnil(L); lua_pushstring(L,"webview.show: script đang kết thúc"); return 2; }
+    if(gWvN >= MOC_MAXWV){ lua_pushnil(L); lua_pushfstring(L,"webview.show: tối đa %d webview cùng lúc — destroy bớt", MOC_MAXWV); return 2; }
     int id = moc_host_webview(1,0,s,is_html,x,y,w,h,NULL,0,err,sizeof err);
     if(id < 0){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview.show: thất bại"); return 2; }
+    gWv[gWvN++] = id;
     lua_pushinteger(L,id); return 1;
 }
 static int l_webview_op(lua_State *L, int op){
@@ -2915,43 +4390,173 @@ static int l_webview_op(lua_State *L, int op){
     int rc = moc_host_webview(op,id,s,0,a,b,c,d, buf, bufcap, err,sizeof err);
     if(rc != 0){ free(buf); lua_pushnil(L); lua_pushstring(L, err[0]?err:"webview: thất bại"); return 2; }
     if(op==2){ lua_pushstring(L, buf); free(buf); return 1; }      /* eval -> kết quả JS */
+    if(op==6) wv_forget(id);
     lua_pushboolean(L,1); return 1;
 }
 static int l_webview_eval(lua_State *L){ return l_webview_op(L,2); }
 static int l_webview_frame(lua_State *L){ return l_webview_op(L,3); }
 static int l_webview_hide(lua_State *L){ return l_webview_op(L,4); }
 static int l_webview_destroy(lua_State *L){ return l_webview_op(L,6); }
+static int l_webview_reveal(lua_State *L){ return l_webview_op(L,5); }   /* hiện lại sau hide (dùng nội bộ cho dạng bảng gốc) */
 
 #include "HostExtras.h"
 static const char *PRELUDE =
- "sys.mtime = sys.tick\n"
- "function sys.sleep(s)\n"
+ "sys.mtime = sys.mtime or sys.tick\n"
+ /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
+ "unpack = unpack or table.unpack\n"
+ /* Chỉ nạp mã VĂN BẢN: bytecode Lua không được kiểm chứng (có thể làm sập VM) — load/loadfile/dofile ép mode 't'. */
+ "do local _load, _loadfile = load, loadfile\n"
+ "  function load(chunk, name, mode, ...) if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
+ "  if _loadfile then\n"
+ "    function loadfile(fn, mode, ...) if select('#',...)>0 then return _loadfile(fn, 't', ...) end return _loadfile(fn, 't') end\n"
+ "    function dofile(fn) local f, e = loadfile(fn) if not f then error(e, 2) end return f() end\n"
+ "  end\n"
+ "end\n" "function sys.sleep(s)\n"
  "  assert(type(s)=='number' and s>=0 and s<=math.maxinteger/1000, 'invalid seconds')\n"
  "  return sys.msleep(math.ceil(s*1000.0))\n"
  "end\n"
- "function touch.tap(x,y,ms) touch.down(x,y) sys.msleep(ms or 30) touch.up(x,y) end\n"
- "function touch.swipe(x1,y1,x2,y2,ms,steps) ms=ms or 300 steps=steps or 20\n"
- "  touch.down(x1,y1)\n"
- "  for i=1,steps do local t=i/steps touch.move(x1+(x2-x1)*t, y1+(y2-y1)*t) sys.msleep(ms//steps) end\n"
- "  touch.up(x2,y2) end\n"
- "touch.drag = touch.swipe\n"
- "function key.press(name,ms) key.down(name) sys.msleep(ms or 30) key.up(name) end\n"
+  /* touch.on(x, y) -> object chạm (snippet gốc: touch.on(x0, y0):move(x1, y1):off()).
+    Tự cấp ngón rảnh 1..28; :move nội suy theo step_len (px, mặc định 10) / step_delay (ms, mặc định 5);
+    :press(ms) giữ tại chỗ; :msleep(ms); :off([x, y]) nhả. Mặc định bước/độ trễ = của XtouchPR (gốc CHƯA XÁC MINH).
+    HID lỗi: touch.on trả nil, err; method raise lỗi (không giả thành công). */
+ "do local TMT = {} TMT.__index = TMT local busy = {} local isdown = touch._down touch._down = nil\n"
+ "  function touch.on(x, y)\n"
+ "    local f for i=1,28 do if not busy[i] and not isdown(i) then f=i break end end\n"
+ "    if not f then return nil, 'touch.on: hết ngón rảnh (tối đa 28 object chạm cùng lúc)' end\n"
+ "    local ok, e = touch.down(f, x, y) if not ok then return nil, e end\n"
+ "    busy[f] = true return setmetatable({_f=f, _x=x, _y=y, _sl=10, _sd=5}, TMT) end\n"
+ "  local function live(self) if self._off then error('touch object: đã off', 3) end end\n"
+ "  function TMT:step_len(n) n = tonumber(n) if not n or n < 0 then error('step_len: số >= 0', 2) end self._sl = n return self end\n"
+ "  function TMT:step_delay(ms) ms = tonumber(ms) if not ms or ms < 0 then error('step_delay: số >= 0', 2) end self._sd = ms return self end\n"
+ "  function TMT:msleep(ms) sys.msleep(math.tointeger(ms) or math.floor(tonumber(ms) or 0)) return self end\n"
+ "  function TMT:move(x, y) live(self)\n"
+ "    local dx, dy = x - self._x, y - self._y local dist = math.sqrt(dx*dx + dy*dy)\n"
+ "    local steps = (self._sl > 0 and dist > 0) and math.max(1, math.ceil(dist / self._sl)) or 1\n"
+ "    for i = 1, steps do\n"
+ "      local ok, e = touch.move(self._f, self._x + dx*i/steps, self._y + dy*i/steps) if not ok then error(e, 2) end\n"
+ "      if self._sd > 0 and i < steps then sys.msleep(math.floor(self._sd)) end end\n"
+ "    self._x, self._y = x, y return self end\n"
+ "  function TMT:press(ms) live(self) local ok, e = touch.move(self._f, self._x, self._y) if not ok then error(e, 2) end\n"
+ "    if ms then sys.msleep(math.floor(tonumber(ms) or 0)) end return self end\n"
+ "  function TMT:off(x, y) live(self) if x and y then self:move(x, y) end\n"
+ "    local ok, e = touch.up(self._f, self._x, self._y) busy[self._f] = nil self._off = true\n"
+ "    if not ok then error(e, 2) end return self end\n"
+ /* touch.tap / touch.swipe giữ NGÓN RIÊNG suốt cử chỉ (down/move/up cùng một ngón) — scheduler chạy cử chỉ khác
+    trong sys.msleep không làm lệch ngón (review Codex R3-02). Ngón rảnh 1..31 theo trạng thái HID đang giữ. */
+ "  local function freef() for i=1,31 do if not busy[i] and not isdown(i) then return i end end end\n"
+ "  function touch.tap(x,y,ms) local f = freef() if not f then return nil, 'touch.tap: không còn ngón rảnh' end\n"
+ "    local ok,e=touch.down(f,x,y) if not ok then return nil,e end\n"
+ "    sys.msleep(ms or 30) return touch.up(f,x,y) end\n"
+ "  function touch.swipe(x1,y1,x2,y2,ms,steps) ms=math.floor(tonumber(ms) or 300) steps=math.max(1, math.floor(tonumber(steps) or 20))\n"
+ "    local f = freef() if not f then return nil, 'touch.swipe: không còn ngón rảnh' end\n"
+ "    local ok,e=touch.down(f,x1,y1) if not ok then return nil,e end\n"
+ "    for i=1,steps do local t=i/steps ok,e=touch.move(f, x1+(x2-x1)*t, y1+(y2-y1)*t) if not ok then touch.up(f,x1,y1) return nil,e end sys.msleep(ms//steps) end\n"
+ "    return touch.up(f,x2,y2) end\n"
+ "  touch.drag = touch.swipe\n"
+ "end\n" "function key.press(a,b,c)\n"   /* gốc: key.press(tên[,ms]) hoặc key.press(page, usage[,ms]) */
+ "  if type(a)=='number' then local ok,e=key.down(a,b) if not ok then return nil,e end\n"
+ "    sys.msleep(c or 30) return key.up(a,b) end\n"
+ "  local ok,e=key.down(a) if not ok then return nil,e end\n"
+ "  sys.msleep(b or 30) return key.up(a) end\n"
  "function screen.wait_color(r,g,b,tol,timeout) tol=tol or 0 timeout=timeout or 5000\n"
  "  local t0=sys.tick()\n"
- "  while true do screen.snapshot() local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
+ "  while true do local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
+ /* webview dạng bảng GỐC (showUI.lua): webview.show{html|url, x, y, width, height (PIXEL), alpha, id, ...} — tạo mới
+    khi có html/url (thay webview cùng id), chỉ khung -> đổi khung / ẩn khi width|height|alpha = 0; webview.destroy()/hide()/eval(js)
+    không id = id mặc định 0. Toạ độ pixel -> point (chia screen.scale_factor). corner_radius/animation_duration/rotate: CHƯA hỗ trợ (bỏ qua).
+    Dạng XtouchPR cũ (show(nội_dung, is_html, x, y, w, h) -> id host; eval/frame/hide/destroy(id_host, ...)) giữ nguyên. */
+ "do local _show, _eval, _frame, _hide, _destroy, _reveal = webview.show, webview.eval, webview.frame, webview.hide, webview.destroy, webview._reveal\n"
+ /* MỘT bảng id duy nhất cho cả 2 dạng (review Codex R3-06): id -> {id=id host, hidden}. Dạng cũ show() trả id host
+    nếu chưa ai dùng, trùng id dạng bảng -> id rảnh kế tiếp (id là handle mờ). destroy/hide/eval/frame đều tra bảng này. */
+ "  local views = {} webview._reveal = nil\n"
+ "  local function sc() local s = screen.scale_factor and screen.scale_factor() return (type(s)=='number' and s>0) and s or 1 end\n"
+ "  local function nokey(id) return nil, 'webview: id không tồn tại: ' .. tostring(id) end\n"
+ "  function webview.show(a, ...)\n"
+ "    if type(a) ~= 'table' then local hid, e = _show(a, ...) if not hid then return nil, e end\n"
+ "      local k = hid while views[k] ~= nil do k = k + 1 end views[k] = {id=hid, hidden=false} return k end\n"
+ "    local key = a.id or 0 local k = sc()\n"
+ "    local x, y, w, h = (tonumber(a.x) or 0)/k, (tonumber(a.y) or 0)/k, (tonumber(a.width) or 0)/k, (tonumber(a.height) or 0)/k\n"
+ "    local invisible = w <= 0 or h <= 0 or (a.alpha ~= nil and tonumber(a.alpha) ~= nil and tonumber(a.alpha) <= 0)\n"
+ "    local content, is_html = a.html, true\n"
+ "    if content == nil and a.url ~= nil then content, is_html = a.url, false end\n"
+ "    local v = views[key]\n"
+ "    if content ~= nil then\n"
+ "      if v then _destroy(v.id) views[key] = nil end\n"
+ "      local id, e = _show(tostring(content), is_html, x, y, w > 0 and w or 1, h > 0 and h or 1) if not id then return nil, e end\n"
+ "      views[key] = {id=id, hidden=false} if invisible then _hide(id) views[key].hidden = true end\n"
+ "      return true end\n"
+ "    if not v then return true end\n"
+ "    if invisible then if not v.hidden then local ok, e = _hide(v.id) if not ok then return nil, e end v.hidden = true end return true end\n"
+ "    local ok, e = _frame(v.id, x, y, w, h) if not ok then return nil, e end\n"
+ "    if v.hidden then ok, e = _reveal(v.id) if not ok then return nil, e end v.hidden = false end\n"
+ "    return true end\n"
+ "  function webview.destroy(id) local key = id == nil and 0 or id local v = views[key]\n"
+ "    if not v then if id == nil then return true end return nokey(id) end\n"
+ "    views[key] = nil return _destroy(v.id) end\n"
+ "  function webview.hide(id) local key = id == nil and 0 or id local v = views[key]\n"
+ "    if not v then if id == nil then return true end return nokey(id) end\n"
+ "    local ok, e = _hide(v.id) if ok then v.hidden = true end return ok, e end\n"
+ "  function webview.frame(id, x, y, w, h) local v = views[id] if not v then return nokey(id) end return _frame(v.id, x, y, w, h) end\n"
+ "  function webview.eval(a, b)\n"
+ "    local id, js if type(a) == 'string' then js, id = a, b else id, js = a, b end\n"
+ "    local v = views[id == nil and 0 or id]\n"
+ "    if not v then if id == nil then return nil, 'webview.eval: chưa có webview' end return nokey(id) end\n"
+ "    return _eval(v.id, js) end\n"
+ "end\n"
  "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
- "  if x then touch.tap(x,y) return true,x,y end return false end\n"
+ "  if x then local ok,e=touch.tap(x,y) if not ok then return nil,e end return true,x,y end return false end\n"
  "screen.get_color_rgb = screen.color\n"   /* alias tên gốc: trả r,g,b (0..255) */
  /* clear.pasteboard: tương đương CHÍNH THỨC của bản gốc (xoá pasteboard chung), hợp sandbox iOS,
     dùng UIPasteboard.general.items=[] qua clipboard.clear. KHÔNG phải PLATFORM-UNSUPPORTED. */
  "clear = clear or {}\n"
  "clear.pasteboard = clipboard.clear\n"
- /* http: biến thể method dựa http.request (giữ host hook URLSession). KHÔNG làm http.lua (chạy mã tải về = rủi ro bảo mật). */
- "function http.put(url,body,headers,timeout) return http.request({url=url,method='PUT',body=body,headers=headers,timeout=timeout}) end\n"
- "function http.delete(url,headers,timeout) return http.request({url=url,method='DELETE',headers=headers,timeout=timeout}) end\n"
- "function http.head(url,headers,timeout) return http.request({url=url,method='HEAD',headers=headers,timeout=timeout}) end\n"
- "print = function(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log(table.concat(t,'\\t')) end\n"
+ /* http.get/post/put/delete/head: C (chữ ký gốc, xem http_orig_*). KHÔNG làm http.lua (chạy mã tải về = rủi ro bảo mật). */
+ /* ftp dạng URL GỐC (sz.lua): ftp.download("ftp://[user[:pass]@]host[:port]/path", local[, timeout])
+    · ftp.upload(local, "ftp://[user[:pass]@]host[:port]/dir"[, timeout]) -> ghép tên tệp vào thư mục.
+    Dạng bảng / vị trí XtouchPR giữ nguyên. Trả true | nil, err. */
+ "do local _dl, _ul = ftp.download, ftp.upload\n"
+ "  local function dec(s) return s and (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h,16)) end)) end\n"
+ "  local function parse(u)\n"
+ "    local rest = u:match('^[Ff][Tt][Pp]://(.*)$') if not rest then return nil end\n"
+ "    local user, pass\n"
+ "    local auth, tail = rest:match('^([^@/]*)@(.*)$')\n"
+ "    if auth then rest = tail user, pass = auth:match('^([^:]*):?(.*)$') if pass == '' then pass = nil end end\n"
+ "    local hp, path = rest:match('^([^/]*)(/.*)$') if not hp then hp, path = rest, '/' end\n"
+ "    local host, port = hp:match('^(.-):(%d+)$') if not host then host = hp end\n"
+ "    if host == '' then return nil end\n"
+ "    return {host=host, port=tonumber(port), user=dec(user), pass=dec(pass), path=dec(path)} end\n"
+ "  function ftp.download(a, b, c, ...)\n"
+ "    if type(a)=='string' and a:match('^[Ff][Tt][Pp]://') then\n"
+ "      local p = parse(a) if not p or p.path=='/' or p.path:sub(-1)=='/' then return nil, 'ftp.download: URL ftp:// không hợp lệ (thiếu host/tệp)' end\n"
+ "      if type(b)~='string' or b=='' then return nil, 'ftp.download: thiếu đường dẫn tệp cục bộ' end\n"
+ "      return _dl({host=p.host, port=p.port, user=p.user, pass=p.pass, remote=p.path, ['local']=b, timeout=tonumber(c)}) end\n"
+ "    return _dl(a, b, c, ...) end\n"
+ "  function ftp.upload(a, b, c, ...)\n"
+ "    if type(b)=='string' and b:match('^[Ff][Tt][Pp]://') then\n"
+ "      local p = parse(b) if not p then return nil, 'ftp.upload: URL ftp:// không hợp lệ' end\n"
+ "      if type(a)~='string' or a=='' then return nil, 'ftp.upload: thiếu tệp cục bộ' end\n"
+ "      local dir = p.path if dir:sub(-1)~='/' then dir = dir..'/' end\n"
+ "      local name = a:match('([^/]+)$') if not name then return nil, 'ftp.upload: tên tệp cục bộ không hợp lệ' end\n"
+ "      return _ul({host=p.host, port=p.port, user=p.user, pass=p.pass, remote=dir..name, ['local']=a, timeout=tonumber(c)}) end\n"
+ "    return _ul(a, b, c, ...) end\n"
+ "end\n"
+
+ /* print GỐC: ghi log + gom vào bộ đệm; print.out() trả toàn bộ nội dung đã print trong lần chạy (gốc: trả kết quả cho OpenAPI).
+    Bộ đệm chặn 1 MiB (giữ phần CUỐI). */
+    /* FIFO chỉ số đầu/cuối (bỏ dòng cũ O(1), không table.remove dịch mảng); một dòng > 1 MiB giữ 1 MiB CUỐI. */
+ "do local buf, head, tail, size, CAP = {}, 1, 0, 0, 1048576\n"
+ "  local function emit(...) local n=select('#',...) local t={...} for i=1,n do t[i]=tostring(t[i]) end\n"
+ "    local s=table.concat(t,'\\t',1,n) sys.log(s) local line=s..'\\n'\n"
+ "    if #line>CAP then line=line:sub(-CAP) end\n"
+ "    tail=tail+1 buf[tail]=line size=size+#line\n"
+ "    while size>CAP do size=size-#buf[head] buf[head]=nil head=head+1 end end\n"
+ "  print = setmetatable({out=function() return table.concat(buf,'',head,tail) end},\n"
+ "    {__call=function(_, ...) return emit(...) end})\n"
+ "end\n"
+ /* nLog gốc gửi log tới máy chủ NLog trong LAN; XtouchPR ghi log cục bộ (không gửi mạng). */
+ "function nLog(...) local t={...} for i=1,select('#',...) do t[i]=tostring(t[i]) end sys.log('[nLog] '..table.concat(t,' ')) return true end\n"
+ /* os.restart(): C (l_os_restart) — sentinel riêng trong registry. */
  "function table.keys(t) local a={} for k in next,t do a[#a+1]=k end return a end\n"
  "function table.values(t) local a={} for _,v in next,t do a[#a+1]=v end return a end\n"
  "function table.size(t) local n=0 for _ in next,t do n=n+1 end return n end\n"
@@ -2975,6 +4580,14 @@ static const char *PRELUDE =
  "  end\n"
  "  return out end\n"
  "function string.trim(s) return s:sub(s:find('%S') or 1,s:match('^.*()%S') or 0) end\n"
+ /* string.* gốc XXTouch (alias sang utils.*): atrim = bỏ MỌI khoảng trắng */
+ "function string.atrim(s) return (s:gsub('%s','')) end\n"
+ "function string.to_hex(s) return utils.hex_encode(s) end\n"
+ "function string.from_hex(s) return utils.hex_decode(s) end\n"
+ "function string.md5(s) return utils.md5(s) end\n"
+ "function string.sha1(s) return utils.sha1(s) end\n"
+ "function string.base64_encode(s) return utils.base64_encode(s) end\n"
+ "function string.base64_decode(s) return utils.base64_decode(s) end\n"
  "function string.ltrim(s) return (s:gsub('^%s*','')) end\n"
  "function string.rtrim(s) return s:sub(1,s:match('^.*()%S') or 0) end\n"
  "function string.starts_with(s,p) return s:sub(1,#p)==p end\n"
@@ -3052,6 +4665,21 @@ static const char *PRELUDE =
  "    return r end\n"
  "  return cp(t)\n"
  "end\n"
+ /* table.deep_print(t): in bảng lồng nhau ra log (qua print) và trả chuỗi đã in. Bảng lặp vòng -> '<vòng>'. */
+ "function table.deep_print(t)\n"
+ "  local seen, out = {}, {}\n"
+ "  local function key(k) if type(k)=='string' and k:match('^[%a_][%w_]*$') then return k end return '['..(type(k)=='string' and string.format('%q',k) or tostring(k))..']' end\n"
+ "  local function walk(x, d)\n"
+ "    if type(x) ~= 'table' then return type(x)=='string' and string.format('%q', x) or tostring(x) end\n"
+ "    if seen[x] then return '<vòng>' end seen[x] = true\n"
+ "    local keys = {} for k in pairs(x) do keys[#keys+1] = k end\n"
+ "    table.sort(keys, function(a,b) local ta,tb=type(a),type(b) if ta~=tb then return ta<tb end if ta=='number' or ta=='string' then return a<b end return tostring(a)<tostring(b) end)\n"
+ "    local pad, lines = string.rep('  ', d+1), {}\n"
+ "    for _,k in ipairs(keys) do lines[#lines+1] = pad..key(k)..' = '..walk(x[k], d+1)..',' end\n"
+ "    seen[x] = nil\n"
+ "    if #lines == 0 then return '{}' end\n"
+ "    return '{\\n'..table.concat(lines,'\\n')..'\\n'..string.rep('  ', d)..'}' end\n"
+ "  local s = walk(t, 0) print(s) return s end\n"
  /* table.deep_dump: tuần tự hoá bảng -> chuỗi Lua 'return {...}' (đọc lại bằng table.load_string).
     compact=true -> 1 dòng. Semantics Moc (KHÔNG khẳng định byte-parity bản gốc); bảo đảm round-trip. */
  "function table.deep_dump(t, compact)\n"
@@ -3195,7 +4823,9 @@ static const char *PRELUDE =
  /* --- Bộ lập lịch HỢP TÁC (cooperative scheduler) cho thread.* còn thiếu của bản gốc ---
     Một lua_State chạy tuần tự: KHÔNG có thread OS tiền trưng. Mô hình này là coroutine + timer +
     event, bơm bằng thread.pump()/run_loop(). Trung thực: không giả preemption. Test được trên Linux. */
- "thread._tasks={} thread._timers={} thread._events={} thread._nid=0 thread._cur=0\n"
+ "thread._tasks={} thread._timers={} thread._events={} thread._nid=0 thread._cur=0 thread._pumping=false\n"
+ /* os.restart() trong task: chuyển tiếp sentinel ra ngoài (pump bỏ cờ rồi ném lại) -> host chạy lại cả script (R5-08) */
+ "local _isrestart = os._is_restart os._is_restart = nil\n"
  "local function _moc_tid() thread._nid=thread._nid+1 return thread._nid end\n"
  "function thread.current_id() return thread._cur end\n"
  "function thread.dispatch(fn,...) assert(type(fn)=='function','thread.dispatch: cần hàm')\n"
@@ -3217,19 +4847,64 @@ static const char *PRELUDE =
  "function thread.emit(name,...) local h=thread._events[name] if not h then return 0 end\n"
  "  local n=0 for _,fn in pairs(h) do fn(...) n=n+1 end return n end\n"
  /* pump: chạy 1 lượt các timer đến hạn + coroutine sẵn sàng; trả số việc còn treo. */
- "function thread.pump() local now=sys.tick()\n"
- "  for id,t in pairs(thread._timers) do if not t.dead and now>=t.due then t.fn()\n"
- "    if t.interval then t.due=now+t.interval else thread.timer_stop(id) end end end\n"
- "  for id,t in pairs(thread._tasks) do if not t.dead and now>=(t.wake or 0) then\n"
- "    local prev=thread._cur thread._cur=id local ok,y=coroutine.resume(t.co) thread._cur=prev\n"
- "    if not ok then thread._tasks[id]=nil sys.log('thread['..tostring(id)..'] lỗi: '..tostring(y))\n"  /* nổi lỗi coroutine, KHÔNG nuốt (review Codex 2026-12-21) */
- "    elseif coroutine.status(t.co)=='dead' then thread._tasks[id]=nil\n"
- "    elseif type(y)=='table' and y._moc_wait then t.wake=y._moc_wait else t.wake=now end end end\n"
- "  local p=0 for _ in pairs(thread._tasks) do p=p+1 end for _ in pairs(thread._timers) do p=p+1 end return p end\n"
+ /* Chống chạy lồng: pump đang chạy (callback timer gọi sys.msleep/thread.pump) -> pump lồng KHÔNG làm gì.
+    Timer một lần bị gỡ TRƯỚC khi gọi; timer lặp dời hạn TRƯỚC khi gọi. Duyệt trên ẢNH CHỤP id (callback có thể thêm/xoá). */
+ "local function _moc_pending() local p=0 for _ in pairs(thread._tasks) do p=p+1 end for _ in pairs(thread._timers) do p=p+1 end return p end\n"
+ "function thread.pump()\n"
+ "  if thread._pumping then return _moc_pending() end\n"
+ "  thread._pumping=true\n"
+ "  local ok,err=pcall(function() local now=sys.tick() local due={}\n"
+ "    for id,t in pairs(thread._timers) do if not t.dead and now>=t.due then due[#due+1]=id end end\n"
+ "    table.sort(due)\n"
+ "    for _,id in ipairs(due) do local t=thread._timers[id]\n"
+ "      if t and not t.dead then if t.interval then t.due=now+t.interval else thread._timers[id]=nil t.dead=true end t.fn() end end\n"
+ "    local ready={} for id,t in pairs(thread._tasks) do if not t.dead and now>=(t.wake or 0) then ready[#ready+1]=id end end\n"
+ "    table.sort(ready)\n"
+ "    for _,id in ipairs(ready) do local t=thread._tasks[id]\n"
+ "      if t and not t.dead then\n"
+ "        local prev=thread._cur thread._cur=id local ok2,y=coroutine.resume(t.co) thread._cur=prev\n"
+ "        if not ok2 then thread._tasks[id]=nil if _isrestart(y) then error(y, 0) end sys.log('thread['..tostring(id)..'] lỗi: '..tostring(y))\n"  /* nổi lỗi coroutine, KHÔNG nuốt (review Codex 2026-12-21) */
+ "        elseif coroutine.status(t.co)=='dead' then thread._tasks[id]=nil\n"
+ "        elseif type(y)=='table' and y._moc_wait then t.wake=y._moc_wait else t.wake=now end end end end)\n"
+ "  thread._pumping=false\n"
+ "  if not ok then error(err,0) end\n"
+ "  return _moc_pending() end\n"
  /* run_loop(duration_ms): bơm tới khi hết việc hoặc hết thời lượng (timer lặp cần duration). sys.msleep tôn trọng cờ Dừng. */
  "function thread.run_loop(duration_ms) local t0=sys.tick() duration_ms=duration_ms or 0\n"
+ "  if thread._pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong callback timer/sự kiện -> treo)', 2) end\n"
  "  while true do local p=thread.pump() if p==0 then break end\n"
  "    if duration_ms>0 and (sys.tick()-t0)>=duration_ms then break end sys.msleep(1) end end\n"
+ /* Như bản gốc: "luồng" (coroutine) được LẬP LỊCH TRONG sys.msleep — luồng chính ngủ thì bơm task/timer tới hạn;
+    task gọi sys.msleep thì nhường (yield) cho scheduler. Không có task/timer -> ngủ thường (hành vi cũ).
+    Callback timer gọi sys.msleep -> ngủ thường (cờ pumping chặn đệ quy). Coroutine riêng của người dùng
+    lồng trong task -> ngủ thường (không yield nhầm về bộ resume của người dùng). */
+ "do local raw = sys.msleep\n"
+ "  local function idle() return next(thread._tasks) == nil and next(thread._timers) == nil end\n"
+ "  function sys.msleep(ms)\n"
+ "    local cur = thread._cur\n"
+ "    if cur ~= 0 then local t = thread._tasks[cur]\n"
+ "      if t and t.co == coroutine.running() then coroutine.yield({_moc_wait = sys.tick() + (tonumber(ms) or 0)}) return end\n"
+ "      return raw(ms) end\n"
+ "    if thread._pumping or idle() then return raw(ms) end\n"
+ "    local deadline = sys.tick() + (tonumber(ms) or 0)\n"
+ "    while true do thread.pump()\n"
+ "      local left = math.floor(deadline - sys.tick()) if left <= 0 then break end\n"
+ "      if idle() then raw(left) break end\n"
+ "      raw(left < 5 and left or 5) end end\n"
+ /* thread.wait(id[, timeout_giây]) — chờ task kết thúc (true) hoặc hết hạn (false). Không phải id task đang chạy
+    và không có timeout -> giữ nghĩa cũ XtouchPR: ngủ ms. (Đơn vị timeout gốc CHƯA XÁC MINH.) */
+ "  local _wait_ms = thread.wait\n"
+ "  function thread.wait(id, timeout)\n"
+ "    if thread._tasks[id] == nil and timeout == nil then return _wait_ms(id) end\n"
+ "    local t0 = sys.tick() local lim = timeout and tonumber(timeout) * 1000\n"
+ "    while thread._tasks[id] ~= nil do\n"
+ "      if id == thread._cur then error('thread.wait: task không thể chờ chính nó', 2) end\n"
+ "      if thread._cur ~= 0 then local me = thread._tasks[thread._cur] if not me or me.co ~= coroutine.running() then error('thread.wait: không chờ task được từ coroutine lồng trong task (không nhường được -> treo)', 2) end end\n"
+ "      if thread._cur == 0 and thread._pumping then error('thread.wait: không chờ task được trong callback timer/sự kiện (task không chạy được -> treo)', 2) end\n"
+ "      if lim and sys.tick() - t0 >= lim then return false end\n"
+ "      if thread._cur == 0 then thread.pump() raw(1) else sys.msleep(1) end end\n"
+ "    return true end\n"
+ "end\n"
  /* timer: tiện ích thời gian (đồng bộ, dựa sys.tick/msleep) + bộ hẹn giờ qua scheduler */
  "timer = {tick=sys.tick, sleep=sys.msleep}\n"
  "function timer.elapsed(fn,...) local t0=sys.tick() fn(...) return sys.tick()-t0 end\n"
@@ -3625,9 +5300,49 @@ static const char *PRELUDE =
  "file.appends = file.append\n"
  "sys.mkdir_p = file.mkdir\n"
  /* sys.alert/input_box/input_text: tên gốc ánh xạ sang dialog (host) */
- "function sys.alert(msg, title) return dialog.alert(title or '', msg or '') end\n"
- "function sys.input_box(title, msg, default) return dialog.input(title or '', msg or '', default or '') end\n"
- "sys.input_text = sys.input_box\n"
+ /* gốc: sys.alert(msg[, timeout[, title[, b0[, b1[, b2]]]]]) -> chỉ số nút 0-based. Cũ: sys.alert(msg, title).
+    timeout > 0: tự đóng sau timeout giây (call-site gốc: sys.alert(msg, 30, title, ...); 0 = không tự đóng).
+    Hết giờ -> nil, 'timeout' (giá trị trả gốc khi hết giờ CHƯA XÁC MINH; không giả là đã bấm nút 0). */
+/* Nút rỗng/nil bị ẩn nhưng chỉ số trả về giữ VỊ TRÍ gốc (button0 = 0, button1 = 1, ...) — duyệt theo select('#')
+    thay ipairs để nil ở giữa không cắt các nút sau (R11-09). Hành vi nút thưa trên máy gốc: CHƯA XÁC MINH. */
+ "function sys.alert(msg, a2, a3, ...)\n"
+ "  local title, labels, map = a3, {}, {}\n"
+ "  if type(a2)=='string' and a3==nil then title=a2 else\n"
+ "    for k=1, select('#', ...) do local b = select(k, ...) if type(b)=='string' and b~='' then labels[#labels+1]=b map[#labels]=k-1 end end\n"
+ "  end\n"
+ "  if #labels==0 then labels={'OK'} map={0} end\n"
+ "  local tmo = (type(a2)=='number' and a2 > 0) and a2 or nil\n"
+ "  local i,e=dialog.alert(title or '', tostring(msg or ''), labels, tmo) if i==nil then return nil,e end return map[i] end\n"
+ /* gốc (call-site xxt-after-uninstall.lua): text, choice = sys.input_box(title, msg, placeholder, default,
+    b0, b1, b2, timeout) — choice 0-based theo vị trí b0..b2 (nút rỗng bị ẩn). Suy từ call-site, CHƯA đối chiếu
+    runtime gốc. Thay cho dạng cũ XtouchPR sys.input_box(title, msg, default) (arg3 nay là placeholder). */
+ "function sys.input_box(title, msg, placeholder, default, b0, b1, b2, timeout)\n"
+ "  local labels, map = {}, {}\n"
+ "  for i, b in ipairs({b0 or '', b1 or '', b2 or ''}) do if type(b)=='string' and b~='' then labels[#labels+1]=b map[#labels]=i-1 end end\n"
+ "  if #labels==0 then labels={'OK'} map={0} end\n"
+ "  local tmo = (type(timeout)=='number' and timeout > 0) and timeout or nil\n"
+ "  local text, i = dialog.prompt(tostring(title or ''), tostring(msg or ''), tostring(placeholder or ''), tostring(default or ''), labels, tmo)\n"
+ "  if text == nil then return nil, i end\n"
+ "  return text, map[i] end\n"
+ /* gốc: sys.input_text(text[, enter]) = nhập chữ vào ô đang focus, không phải hộp thoại. Snippet gốc mô tả
+    "使用剪贴板粘贴输入文字" (dán qua clipboard). XtouchPR: ASCII -> gõ phím HID (không đụng clipboard);
+    có ký tự ngoài ASCII (tiếng Việt/Trung...) -> như gốc: clipboard.set(text) rồi Cmd+V qua HID bàn phím
+    (Left GUI 0x07:0xE3 + 'v' 0x07:0x19). Cần HID (READY-PENDING-PERMISSION); dán bằng Cmd+V CHƯA test iPhone thật. */
+ "do local paste = key._paste key._paste = nil\n"
+ "  function sys.input_text(s, enter) s = tostring(s)\n"
+ "    if s:find('\\0', 1, true) then return nil, 'sys.input_text: chuỗi chứa byte 0' end\n"
+ "    if not s:find('[\\128-\\255]') then return key.send_text(enter and (s .. '\\n') or s) end\n"   /* ASCII: 1 lần gọi, kiểm trước cả RETURN */
+ "    if not utf8.len(s) then return nil, 'sys.input_text: không phải UTF-8 hợp lệ' end\n"
+ "    local ok, e = paste(true, enter) if not ok then return nil, e end\n"           /* kiểm TRƯỚC khi đổi clipboard */
+ "    local okc, ec = clipboard.set(s) if not okc then return nil, ec or 'sys.input_text: không ghi được clipboard' end\n"
+ "    ok, e = paste(false)\n"
+ "    if ok and enter then return key.send_text('\\n') end\n"            /* RETURN không nhường lượt, kiểm phím bổ trợ */
+ "    return ok, e end\n"
+ "end\n"
+ "app.input_text = key.send_text\n"
+ /* device.lock_screen(): như bấm nút nguồn — nhấn LOCK (Consumer 0x0C:0x30) qua HID. Cần quyền HID
+    (READY-PENDING-PERMISSION); không có HID -> nil, lỗi rõ (không giả khoá). */
+ "function device.lock_screen() local ok, e = key.press('LOCK') if not ok then return nil, e end return true end\n"
  /* cv.put_text(img, text, x, y[, size=17[, rgb=0]]) → img: vẽ chữ bằng new_text_image rồi merge tại (x,y). */
  "function cv.put_text(img, text, x, y, size, rgb)\n"
  "  local t = image.new_text_image(tostring(text), size or 17, rgb or 0)\n"
@@ -3684,8 +5399,7 @@ static const char *PRELUDE =
  "base64.decode = utils.base64_decode\n"
  /* sys.zeversion — chuỗi phiên bản (adaptation = sys.xtversion; chữ ký gốc chưa đủ bằng chứng) */
  "if not sys.zeversion then sys.zeversion = sys.xtversion end\n"
- /* screen.ocr_text — tên gốc tham chiếu (= screen.ocr, OCR vùng/toàn màn hình; cần quyền chụp màn hình) */
- "if screen and screen.ocr and not screen.ocr_text then screen.ocr_text = screen.ocr end\n"
+
  /* vocr.ocr_screen — tên gốc: OCR toàn màn hình = screen.ocr (cần quyền chụp). vocr.ocr_image/ocr_obj là native. */
  "if vocr and screen and screen.ocr and not vocr.ocr_screen then vocr.ocr_screen = screen.ocr end\n"
  /* image.oper_merge — tên gốc: ghép alpha-blend top lên base (= image.merge). */
@@ -3695,7 +5409,8 @@ static const char *PRELUDE =
  /* device: alias tên gốc XXTouch cho các hàm đã có (cùng năng lực, khác tên). */
  "if device then\n"
  "  device.vibrator = device.vibrator or device.vibrate\n"               /* vibrator = vibrate */
- "  device.front_orien = device.front_orien or device.orientation\n"     /* front_orien = orientation */
+ "  local _ORI={portrait=0,landscape_left=1,landscape_right=2,portrait_upside_down=3}\n"   /* landscape_left = home bên phải */
+ "  function device.front_orien() local o=device.orientation and device.orientation() return _ORI[o] or 0 end\n"
  "  if device.flash and not device.flash_on then function device.flash_on() return device.flash(true) end end\n"
  "  if device.flash and not device.flash_off then function device.flash_off() return device.flash(false) end end\n"
  "end\n"
@@ -3709,7 +5424,7 @@ static const char *PRELUDE =
  "  local dd,mon,yy,hh,mm,ss=s:match('(%d%d?) (%a%a%a) (%d%d%d%d) (%d%d):(%d%d):(%d%d)')\n"
  "  if not dd then return nil end local m=_MON[mon] if not m then return nil end\n"
  "  return _moc_days_civil(tonumber(yy),m,tonumber(dd))*86400+tonumber(hh)*3600+tonumber(mm)*60+tonumber(ss) end\n"
- "function sys.net_time(url,timeout) url=url or 'https://www.apple.com'\n"
+ "function sys.net_time(url,timeout) if type(url)=='number' then timeout=url url=nil end url=url or 'https://www.apple.com'\n"
  "  local body,status,headers=http.request({url=url,method='HEAD',timeout=timeout or 10})\n"
  "  if body==nil then return nil, status or 'sys.net_time: http thất bại' end\n"
  "  if type(headers)~='table' then return nil,'sys.net_time: không có headers' end\n"
@@ -3730,10 +5445,93 @@ static const char *PRELUDE =
  "  if resp==nil then return nil, status or 'cloud_ocr.ocr: http thất bại' end\n"
  "  if type(status)=='number' and status>=400 then return nil,'cloud_ocr.ocr: HTTP '..status end\n"
  "  return resp,status end\n"
- /* vocr.report_error — ghi lỗi OCR vào LOG CỤC BỘ (kiểm soát dữ liệu: KHÔNG gửi cloud). Trả true. */
+ /* vocr.report_error — gốc gửi báo lỗi tới dịch vụ VOCR; XtouchPR KHÔNG có dịch vụ đó (kiểm soát dữ liệu):
+    chỉ ghi LOG CỤC BỘ và trả nil,lý do — không báo "đã gửi" giả. */
  "if vocr then function vocr.report_error(info)\n"
  "  local msg if type(info)=='string' then msg=info elseif info==nil then msg='(nil)' else msg=json.encode(info) end\n"
- "  sys.log('vocr.report_error: '..msg) return true end end\n"
+ "  sys.log('vocr.report_error: '..msg) return nil,'vocr.report_error: không có dịch vụ VOCR — chỉ ghi log cục bộ' end end\n"
+ /* dialog() — builder GỐC (tên method từ codemirror lua.js của bản gốc): :config :timeout :title :add_label :add_input
+    :add_image :add_switch :add_picker :add_radio :add_checkbox :add_range :show :load. Mọi :add_* / :config / :timeout / :title
+    trả chính object (gọi chuỗi). :show() -> xác_nhận (bool), bảng giá trị {tiêu_đề = giá_trị}; :load() -> bảng giá trị đã lưu
+    (không hiện UI). :config(tên) lưu giá trị đã xác nhận vào XXT_HOME_PATH/uicfg/<tên>.json (gốc: 1ferver/uicfg).
+    THỨ TỰ THAM SỐ :add_* và ngữ nghĩa hết giờ (trả false + giá trị hiện tại): CHƯA XÁC MINH với bản gốc. */
+ "do local form = dialog._form dialog._form = nil\n"
+ "  local DM = {} DM.__index = DM\n"
+ "  local function str(v) if v == nil then return '' end return tostring(v) end\n"
+ "  local function opts(t, api) if type(t) ~= 'table' then error(api .. ': danh sách lựa chọn phải là bảng', 3) end\n"
+ "    local o = {} for i, v in ipairs(t) do o[i] = tostring(v) end if #o == 0 then error(api .. ': cần ít nhất 1 lựa chọn', 3) end return o end\n"
+ "  local function has(o, v) for _, x in ipairs(o) do if x == v then return true end end return false end\n"
+ "  local function finite(x) return type(x) == 'number' and x == x and x ~= math.huge and x ~= -math.huge end\n"
+ "  local function add(self, it) if #self._items >= 200 then error('dialog: tối đa 200 mục', 3) end\n"
+ "    if it.type ~= 'label' and it.type ~= 'image' then for _, o in ipairs(self._items) do\n"
+ "      if o.title == it.title and o.type ~= 'label' and o.type ~= 'image' then error('dialog: trùng tiêu đề mục \"' .. it.title .. '\" (tiêu đề là khoá giá trị)', 3) end end end\n"
+ "    self._items[#self._items + 1] = it return self end\n"
+ "  local function valued(it) return it.type ~= 'label' and it.type ~= 'image' end\n"
+ "  local function valid(it, v)\n"
+ "    if it.type == 'input' then return type(v) == 'string'\n"
+ "    elseif it.type == 'switch' then return type(v) == 'boolean'\n"
+ "    elseif it.type == 'picker' or it.type == 'radio' then return type(v) == 'string' and has(it.options, v)\n"
+ "    elseif it.type == 'range' then return finite(v) and v >= it.min and v <= it.max\n"
+ "    elseif it.type == 'checkbox' then if type(v) ~= 'table' then return false end\n"
+ "      for _, x in pairs(v) do if type(x) ~= 'string' or not has(it.options, x) then return false end end return true end\n"
+ "    return false end\n"
+ "  local function norm(it, v) if it.type == 'range' and math.type(v) == 'float' and v == math.floor(v) and math.abs(v) < 2^53 then return math.tointeger(v) end\n"
+ "    if it.type == 'checkbox' then local c = {} for _, x in ipairs(v) do c[#c + 1] = x end return c end return v end\n"
+ "  local function cfgfile(self) if not self._cfg then return nil end return tostring(XXT_HOME_PATH) .. '/uicfg/' .. self._cfg .. '.json' end\n"
+ "  local function stored(self) local p = cfgfile(self) if not p or not file.exists(p) then return {} end\n"
+ "    local s = file.read(p) if type(s) ~= 'string' then return {} end local ok, t = pcall(json.decode, s) return (ok and type(t) == 'table') and t or {} end\n"
+ "  local function current(self) local st, v = stored(self), {}\n"
+ "    for _, it in ipairs(self._items) do if valued(it) then local s, x = st[it.title], it.default\n"
+ "      if valid(it, s) then x = s end v[it.title] = norm(it, x) end end return v end\n"
+ "  function DM:config(name) name = str(name) if name == '' or #name > 128 or name:find('/', 1, true) or name:find('\\\\', 1, true) or name:find('\\0', 1, true) or name:find('..', 1, true) then error('dialog:config: tên cấu hình không hợp lệ', 2) end self._cfg = name return self end\n"
+ "  function DM:timeout(sec) sec = tonumber(sec) if not finite(sec) or sec < 0 then error('dialog:timeout: số giây hữu hạn >= 0', 2) end self._timeout = sec return self end\n"
+ "  function DM:title(t) self._title = str(t) return self end\n"
+ "  function DM:add_label(t) return add(self, {type = 'label', text = str(t)}) end\n"
+ "  function DM:add_input(t, d) return add(self, {type = 'input', title = str(t), default = str(d)}) end\n"
+ "  function DM:add_image(img) local ok, png = pcall(function() return img:png_data() end)\n"
+ "    if not ok or type(png) ~= 'string' then error('dialog:add_image: cần object ảnh', 2) end\n"
+ "    if #png > 4 * 1024 * 1024 then error('dialog:add_image: ảnh PNG vượt 4 MiB', 2) end\n"
+ "    return add(self, {type = 'image', png = utils.base64_encode(png)}) end\n"
+ "  function DM:add_switch(t, d) return add(self, {type = 'switch', title = str(t), default = d and true or false}) end\n"
+ "  function DM:add_picker(t, o, d) o = opts(o, 'dialog:add_picker') d = d ~= nil and tostring(d) or o[1] if not has(o, d) then d = o[1] end\n"
+ "    return add(self, {type = 'picker', title = str(t), options = o, default = d}) end\n"
+ "  function DM:add_radio(t, o, d) o = opts(o, 'dialog:add_radio') d = d ~= nil and tostring(d) or o[1] if not has(o, d) then d = o[1] end\n"
+ "    return add(self, {type = 'radio', title = str(t), options = o, default = d}) end\n"
+ "  function DM:add_checkbox(t, o, d) o = opts(o, 'dialog:add_checkbox') local sel = {}\n"
+ "    if type(d) == 'table' then for _, v in ipairs(d) do if has(o, tostring(v)) then sel[#sel + 1] = tostring(v) end end\n"
+ "    elseif d ~= nil and has(o, tostring(d)) then sel[1] = tostring(d) end\n"
+ "    return add(self, {type = 'checkbox', title = str(t), options = o, default = sel}) end\n"
+ "  function DM:add_range(t, r, d) if type(r) ~= 'table' then error('dialog:add_range: cần {min, max[, bước]}', 2) end\n"
+ "    local lo, hi, st = tonumber(r[1]), tonumber(r[2]), tonumber(r[3] or 1)\n"
+ /* hữu hạn, lo <= hi (lo == hi: giá trị cố định), bước > 0, không lớn hơn khoảng, <= 1e6 nấc (R6-03).
+    Khoảng tính MỘT lần bằng số thực (không tràn số nguyên Lua), phải hữu hạn — cùng quy tắc với MocFormItem (R7-02). */
+ "    local span = (finite(lo) and finite(hi)) and ((hi + 0.0) - (lo + 0.0)) or nil\n"
+ "    if not (span and finite(span) and finite(st)) or lo > hi or span < 0 or st <= 0 or (span > 0 and (st > span or span / st > 1e6)) then\n"
+ "      error('dialog:add_range: khoảng/bước không hợp lệ (hữu hạn, min <= max, 0 < bước <= max-min, <= 1e6 nấc)', 2) end\n"
+ "    d = tonumber(d) if not finite(d) then d = lo end if d < lo then d = lo elseif d > hi then d = hi end\n"
+ "    return add(self, {type = 'range', title = str(t), min = lo, max = hi, step = st, default = d}) end\n"
+ "  function DM:load() return current(self) end\n"
+ "  function DM:show()\n"
+ "    local vals, items = current(self), {}\n"
+ "    for i, it in ipairs(self._items) do local c = {} for k, x in pairs(it) do c[k] = x end\n"
+ "      if valued(it) then c.default = vals[it.title] end\n"
+ "      if (it.type == 'checkbox') and #c.default == 0 then c.default = json.EMPTY_ARRAY end items[i] = c end\n"
+ "    if #items == 0 then items = json.EMPTY_ARRAY end\n"
+ "    local r, e = form(json.encode({title = self._title, timeout = self._timeout, items = items})) if not r then return nil, e end\n"
+ "    local ok, res = pcall(json.decode, r) if not ok or type(res) ~= 'table' then return nil, 'dialog:show: kết quả host không hợp lệ' end\n"
+ "    local got, out = type(res.values) == 'table' and res.values or {}, {}\n"
+ "    for _, it in ipairs(self._items) do if valued(it) then local x, y = got[it.title], vals[it.title]\n"
+ "      if valid(it, x) then y = x end out[it.title] = norm(it, y) end end\n"
+ "    local confirmed = res.confirmed == true\n"
+ /* lưu cấu hình: ghi tệp tạm rồi đổi tên (thay nguyên tử); lỗi -> giá trị trả thứ 3 = thông báo (R6-07) */
+ "    if confirmed and self._cfg then local dir = tostring(XXT_HOME_PATH) .. '/uicfg' local p = cfgfile(self)\n"
+ "      local ok1, e1 = file.mkdir(dir) local ok2, e2, ok3, e3\n"
+ "      if ok1 then ok2, e2 = file.write(p .. '.tmp', json.encode(out)) end\n"
+ "      if ok2 then ok3, e3 = file.move(p .. '.tmp', p) end\n"
+ "      if not ok3 then return confirmed, out, 'dialog:show: không lưu được cấu hình: ' .. tostring(e3 or e2 or e1) end end\n"
+ "    return confirmed, out end\n"
+ "  setmetatable(dialog, {__call = function() return setmetatable({_items = {}, _title = '', _timeout = 0}, DM) end})\n"
+ "end\n"
  /* utils.launch_args / is_launch_via_app — đọc tham số khởi chạy do HOST đặt vào global
     _MOC_LAUNCH_ARGS (bảng) / _MOC_LAUNCHED_VIA_APP (bool) trước khi chạy script; mặc định an toàn. */
  "function utils.launch_args() local a=_MOC_LAUNCH_ARGS if type(a)=='table' then return a end return {} end\n"
@@ -3764,17 +5562,166 @@ static const char *PRELUDE =
  "  local i=0\n"
  "  return function() i=i+1; return seq[i] end\n"
  "end\n"
- /* require/package SANDBOXED: CHỈ tra package.preload (bảng nội bộ) — KHÔNG nạp file/.so từ đĩa.
-    An toàn (không thực thi mã ngoài như http.lua); cho phép `require 'lfs'` / `require 'posix.*'`. */
- "package = { preload = {}, loaded = {} }\n"
+ /* Biến đường dẫn GỐC XXTouch (XXT_*_PATH) theo bố cục 1ferver, gốc = thư mục dữ liệu app (Documents).
+    Biến không có nghĩa trên iOS non-JB (trình cài IPA) = nil. */
+ "do local home = app and app.data_path and app.data_path()\n"
+ "  local bundle = app and app.bundle_path and app.bundle_path()\n"
+ "  if home then\n"
+ "    XXT_HOME_PATH = home  XXT_BIN_PATH = home..'/bin'  XXT_LUA_PATH = home..'/lua'\n"
+ "    XXT_SCRIPTS_PATH = home..'/lua/scripts'  XXT_RES_PATH = home..'/res'  XXT_LOG_PATH = home..'/log'\n"
+ "    XXT_CACHES_PATH = home..'/caches'  XXT_LIB_PATH = home..'/lib'  XXT_MODELS_PATH = home..'/models'\n"
+ "    XXT_TESSDATA_PATH = home..'/tessdata'  XXT_SNIPPETS_PATH = home..'/snippets'  XXT_WEB_PATH = home..'/web'\n"
+ "    XXT_DAEMONS_PATH = home..'/daemons'  XXT_UISERVICES_PATH = home..'/uiservices'  XXT_CERT_PATH = home..'/cert'\n"
+ "    XXT_CONF_FILE_NAME = home..'/1ferver.conf'\n"
+ "    for _,d in ipairs({XXT_SCRIPTS_PATH, XXT_RES_PATH, XXT_LOG_PATH, XXT_CACHES_PATH}) do file.mkdir(d) end\n"
+ "  end\n"
+ "  XXT_EXE_PATH = bundle  XXT_SYSTEM_PATH = bundle  XXT_EXPLORER_APP_PATH = bundle\n"
+ "  XXT_IS_TROLLSTORE_EDITION = false\n"
+ "end\n"
+ /* require: package.preload (module nội bộ) -> .lua NGƯỜI DÙNG theo package.path (thư mục dữ liệu app).
+    Chỉ nạp VĂN BẢN Lua (load mode 't', cùng sandbox) — KHÔNG nạp .so/bytecode; chặn '..' và đường dẫn tuyệt đối. */
+ "package = { preload = {}, loaded = {}, config = '/\\n;\\n?\\n!\\n-\\n' }\n"
+ /* như Lua 5.3/5.4 chuẩn: require('string'|'table'|'math'|'coroutine'|'io'|'os'|'utf8'|'debug'|'_G'|'package') trả thư viện
+    đã mở (LuaPanda và nhiều module thuần Lua gọi require('math') …) — trước đây báo "module không có". */
+ "do local L = package.loaded for _, k in ipairs({'string','table','math','coroutine','io','os','utf8','debug'}) do L[k] = _G[k] end L._G = _G L.package = package end\n"
+ "package.path = XXT_HOME_PATH and (XXT_SCRIPTS_PATH..'/?.lua;'..XXT_SCRIPTS_PATH..'/?/init.lua;'..XXT_LUA_PATH..'/?.lua;'..XXT_LUA_PATH..'/?/init.lua') or ''\n"
+ "function package.searchpath(name, path)\n"
+ "  if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, 'tên module không hợp lệ' end\n"
+ "  local n = name:gsub('%.', '/') local tried = {}\n"
+ "  for tpl in (path or package.path):gmatch('[^;]+') do\n"
+ "    local p = tpl:gsub('%?', function() return n end)\n"
+ "    if file.exists(p)=='file' then return p end tried[#tried+1] = p end\n"
+ "  return nil, 'không thấy: '..table.concat(tried, ', ') end\n"
+ "local function _req_done(name, m) if m ~= nil then package.loaded[name] = m end\n"
+ "  if package.loaded[name] == nil then package.loaded[name] = true end return package.loaded[name] end\n"
  "function require(name)\n"
- "  if package.loaded[name] ~= nil then return package.loaded[name] end\n"
+ "  if package.loaded[name] then return package.loaded[name] end\n"
  "  local ld = package.preload[name]\n"
- "  if not ld then error(\"module '\"..tostring(name)..\"' không có (chỉ hỗ trợ module nội bộ an toàn)\") end\n"
- "  local m = ld(name); if m == nil then m = true end\n"
- "  package.loaded[name] = m; return m\n"
+ "  if ld then return _req_done(name, ld(name, ':preload:')) end\n"
+ "  local p, why = package.searchpath(name)\n"
+ "  if not p then error(\"module '\"..tostring(name)..\"' không có (module nội bộ hoặc .lua người dùng) — \"..tostring(why), 2) end\n"
+ "  local src, e = file.read(p) if not src then error(\"module '\"..name..\"': không đọc được \"..p..': '..tostring(e), 2) end\n"
+ "  local f, ce = load(src, '@'..p, 't') if not f then error(ce, 2) end\n"
+ "  return _req_done(name, f(name, p))\n"
  "end\n"
  /* lfs qua require */
+ /* module dm (= dm.lua gốc: SetPath/SetDict/LoadDict/UseDict/FindStr/FindMatrix/Ocr + tên camelCase/snake_case)
+    và matrix_dict.load_file (đọc qua file.read -> cùng chính sách đường dẫn). Mã tự viết; lõi: iOS/MatrixDict.c. */
+ "package.preload['dm'] = function()\n"
+ "  local dicts, root, used = {}, XXT_RES_PATH or '', 0\n"
+ "  local function bad(i, fn, what) error(('bad argument #%d to `%s` (%s)'):format(i, fn, what), 3) end\n"
+ "  local function num(v, i, fn) if type(v) ~= 'number' then bad(i, fn, 'number expected, got ' .. type(v)) end return v end\n"
+ "  local function int(v, i, fn) if math.type(v) ~= 'integer' then bad(i, fn, 'integer expected, got ' .. type(v)) end return v end\n"
+ "  local function str(v, i, fn) if type(v) ~= 'string' then bad(i, fn, 'string expected, got ' .. type(v)) end return v end\n"
+ "  local function rect(fn, x1, y1, x2, y2)\n"
+ "    x1, y1 = math.floor(num(x1, 1, fn)), math.floor(num(y1, 2, fn))\n"
+ "    x2, y2 = math.floor(num(x2, 3, fn)), math.floor(num(y2, 4, fn))\n"
+ "    if x2 < x1 or y2 < y1 then error(('bad argument rect(%d, %d, %d, %d) to `%s`'):format(x1, y1, x2, y2, fn), 3) end\n"
+ "    if x1 == 0 and y1 == 0 and x2 == 0 and y2 == 0 then return screen.image(), 0, 0 end   -- 4 số 0 = toàn màn hình\n"
+ "    return screen.image(x1, y1, x2, y2), x1, y1\n"
+ "  end\n"
+ "  -- 'RRGGBB-LLLLLL,...' ('|' = ','): mỗi phần đúng 1 cặp, mỗi thành phần 1..6 chữ số hex (cho phép khoảng trắng quanh),\n"
+ "  -- phần rỗng (',,' / ',' đầu-cuối) = lỗi như gốc (#oc == 2). Chuẩn hoá MỘT lần thành {{màu, lệch}, ...} (như gốc).\n"
+ "  local function colors(v, i, fn)\n"
+ "    str(v, i, fn)\n"
+ "    local t = {}\n"
+ "    for part in (v:gsub('|', ',') .. ','):gmatch('([^,]*),') do\n"
+ "      local c, o = part:match('^%s*(%x+)%s*%-%s*(%x+)%s*$')\n"
+ "      if not c or #c > 6 or #o > 6 then bad(i, fn, '\"RRGGBB-LLLLLL,...\" expected, got `' .. v .. '`') end\n"
+ "      t[#t + 1] = { tonumber(c, 16), tonumber(o, 16) }\n"
+ "    end\n"
+ "    return t\n"
+ "  end\n"
+ "  local function sim100(v, i, fn)\n"
+ "    local s = math.floor(num(v, i, fn) * 100)\n"
+ "    if s > 100 then s = 100 elseif s < 0 then s = 0 end\n"
+ "    return s\n"
+ "  end\n"
+ "  local function shift(boxes, dx, dy) for _, b in ipairs(boxes) do b.x = b.x + dx; b.y = b.y + dy end return boxes end\n"
+ "  local function current(fn)\n"
+ "    local d = dicts[used]\n"
+ "    if not d then error(('`%s`: chưa nạp từ điển số %d'):format(fn, used), 3) end\n"
+ "    return d\n"
+ "  end\n"
+ "  local function set_path(p)\n"
+ "    str(p, 1, 'SetPath')\n"
+ "    local kind, e = file.exists(p)\n"
+ "    if kind ~= 'directory' then error(('`SetPath`: `%s` không phải thư mục%s'):format(p, e and (' (' .. tostring(e) .. ')') or ''), 2) end\n"
+ "    root = p\n"
+ "  end\n"
+ "  local function set_dict(i, name)\n"
+ "    int(i, 1, 'SetDict'); str(name, 2, 'SetDict')\n"
+ "    local p = root .. '/' .. name\n"
+ "    if file.exists(p) ~= 'file' then error(('`SetDict`: `%s` không phải tệp'):format(p), 2) end\n"
+ "    local d, e = matrix_dict.load_file(p)\n"
+ "    if not d then error('`SetDict`: ' .. tostring(e), 2) end\n"
+ "    dicts[i] = d\n"
+ "  end\n"
+ "  local function load_dict(i, text)\n"
+ "    int(i, 1, 'LoadDict'); str(text, 2, 'LoadDict')\n"
+ "    local d, e = matrix_dict.load_string(text)\n"
+ "    if not d then error('`LoadDict`: ' .. tostring(e), 2) end\n"
+ "    dicts[i] = d\n"
+ "  end\n"
+ "  local function use_dict(i) used = int(i, 1, 'UseDict') end\n"
+ "  local function find_str(x1, y1, x2, y2, find, cs, sim)\n"
+ "    local img, ox, oy = rect('FindStr', x1, y1, x2, y2)\n"
+ "    local words = {}\n"
+ "    for w in str(find, 5, 'FindStr'):gmatch('[^|]+') do words[#words + 1] = w end\n"
+ "    if #words == 0 then bad(5, 'FindStr', 'chuỗi cần tìm rỗng') end\n"
+ "    local ct = colors(cs, 6, 'FindStr')\n"
+ "    local s = sim100(sim, 7, 'FindStr')\n"
+ "    local d = current('FindStr')\n"
+ "    img:binaryzation(ct)\n"
+ "    local x, y, boxes = img:dm_find_str(d, { sim = s, find = words })\n"
+ "    if x ~= -1 then return true, ox + x, oy + y, shift(boxes, ox, oy) end\n"
+ "    return false, -1, -1, {}\n"
+ "  end\n"
+ "  local function ocr(x1, y1, x2, y2, cs, sim)\n"
+ "    local img, ox, oy = rect('Ocr', x1, y1, x2, y2)\n"
+ "    local ct = colors(cs, 5, 'Ocr')\n"
+ "    local s = sim100(sim, 6, 'Ocr')\n"
+ "    local d = current('Ocr')\n"
+ "    img:binaryzation(ct)\n"
+ "    local text, boxes = img:dm_ocr(d, s)\n"
+ "    return text, shift(boxes, ox, oy)\n"
+ "  end\n"
+ "  local function find_matrix(x1, y1, x2, y2, list, cs, sim)\n"
+ "    local img, ox, oy = rect('FindMatrix', x1, y1, x2, y2)\n"
+ "    local d, words, idx = matrix_dict.new(), {}, 0\n"
+ "    for line in str(list, 5, 'FindMatrix'):gmatch('[^\\n]+') do\n"
+ "      idx = idx + 1\n"
+ "      if line:match('%S') then\n"
+ "        local ok, why = d:add_with_string(line)\n"
+ "        if ok ~= 1 then error(('bad argument #5[%d] to `FindMatrix` (%s: `%s`)'):format(idx, tostring(why), line), 2) end\n"
+ "        words[#words + 1] = (d:word(d:count()))\n"
+ "      end\n"
+ "    end\n"
+ "    if #words == 0 then bad(5, 'FindMatrix', 'danh sách ma trận rỗng') end\n"
+ "    local ct = colors(cs, 6, 'FindMatrix')\n"
+ "    local s = sim100(sim, 7, 'FindMatrix')\n"
+ "    img:binaryzation(ct)\n"
+ "    for _, w in ipairs(words) do\n"
+ "      local x, y, boxes = img:dm_find_str(d, s, w)\n"
+ "      if x ~= -1 then return true, ox + x, oy + y, w, shift(boxes, ox, oy) end\n"
+ "    end\n"
+ "    return false, -1, -1, '', {}\n"
+ "  end\n"
+ "  return {\n"
+ "    SetPath = set_path, SetDict = set_dict, LoadDict = load_dict, UseDict = use_dict,\n"
+ "    FindStr = find_str, FindMatrix = find_matrix, Ocr = ocr,\n"
+ "    setPath = set_path, setDict = set_dict, loadDict = load_dict, useDict = use_dict,\n"
+ "    findStr = find_str, findMatrix = find_matrix, ocr = ocr,\n"
+ "    set_path = set_path, set_dict = set_dict, load_dict = load_dict, use_dict = use_dict,\n"
+ "    find_str = find_str, find_matrix = find_matrix,\n"
+ "  }\n"
+ "end\n"
+ "function matrix_dict.load_file(p)\n"
+ "  if type(p) ~= 'string' then error('bad argument #1 to `matrix_dict.load_file` (string expected)', 2) end\n"
+ "  local s, e = file.read(p)\n"
+ "  if not s then return nil, 'matrix_dict.load_file: ' .. tostring(e) end\n"
+ "  return matrix_dict.load_string(s)\n"
+ "end\n"
  "package.preload['lfs'] = function() return lfs end\n"
  /* posix.* (luaposix) — chỉ các hàm ánh xạ được năng lực THẬT; hàm không back được thì KHÔNG cấp (require module đó sẽ lỗi rõ ràng). */
  "package.preload['posix.unistd'] = function() return {\n"
@@ -3972,7 +5919,8 @@ static int l_zip_add_file(lua_State *L){
     const char *name = luaL_checkstring(L,2);
     const char *src  = luaL_checkstring(L,3);
     if(!*name || name[0]=='/' || strchr(name,'\\')) return luaL_error(L,"zip:add_file tên không hợp lệ");
-    FILE *f = fopen(src,"rb"); if(!f) return luaL_error(L,"zip:add_file mở nguồn thất bại: %s", strerror(errno));
+    { const char *why = special_path(src); if(why) return luaL_error(L,"zip:add_file: %s", why); }
+    FILE *f = moc_safe_fopen(src,"rb"); if(!f) return luaL_error(L,"zip:add_file mở nguồn thất bại: %s", strerror(errno));
     if(fseek(f,0,SEEK_END)!=0){ fclose(f); return luaL_error(L,"zip:add_file seek thất bại"); }
     long sz = ftell(f);
     if(sz<0 || (size_t)sz>ZIP_MAX_ENTRY_BYTES){ fclose(f); return luaL_error(L,"zip:add_file file quá lớn"); }
@@ -4005,7 +5953,7 @@ static int l_zip_extract(lua_State *L){
         unsigned char *buf=NULL; size_t len=0;
         if(moc_host_zip_read(z->h,i,&buf,&len) || (!buf && len)){ if(buf) free(buf); return luaL_error(L,"zip:extract giải nén thất bại"); }
         if(zip_mkparents(full)!=0){ free(buf); return luaL_error(L,"zip:extract tạo thư mục thất bại"); }
-        FILE *f = fopen(full,"wb");
+        FILE *f = moc_safe_fopen(full,"wb");
         if(!f){ free(buf); return luaL_error(L,"zip:extract mở file thất bại: %s", strerror(errno)); }
         size_t wr = (len && buf)? fwrite(buf,1,len,f) : 0;
         int cerr = fclose(f); free(buf);
@@ -4029,8 +5977,313 @@ static int zip_gc(lua_State *L){
 // Không giới hạn tổng số lệnh Lua (bot vòng lặp dài là bình thường). Chỉ có:
 //  - trần RAM mem_alloc (chống tràn),
 //  - hook mỗi 2000 lệnh để kiểm tra nút Dừng.
+/* Hàm toán Lua 5.3 (LUA_COMPAT_MATHLIB) bị bỏ ở 5.4 — runtime gốc XXTouch là 5.3. Dùng libm (chính xác biên). */
+static int l_m_pow(lua_State *L){ lua_pushnumber(L, pow(luaL_checknumber(L,1), luaL_checknumber(L,2))); return 1; }
+static int l_m_cosh(lua_State *L){ lua_pushnumber(L, cosh(luaL_checknumber(L,1))); return 1; }
+static int l_m_sinh(lua_State *L){ lua_pushnumber(L, sinh(luaL_checknumber(L,1))); return 1; }
+static int l_m_tanh(lua_State *L){ lua_pushnumber(L, tanh(luaL_checknumber(L,1))); return 1; }
+static int l_m_log10(lua_State *L){ lua_pushnumber(L, log10(luaL_checknumber(L,1))); return 1; }
+static int l_m_frexp(lua_State *L){ int e; lua_pushnumber(L, frexp(luaL_checknumber(L,1), &e)); lua_pushinteger(L, e); return 2; }
+static int l_m_ldexp(lua_State *L){
+    lua_Number m = luaL_checknumber(L,1); lua_Integer e = luaL_checkinteger(L,2);
+    if(e > 100000) e = 100000;
+    if(e < -100000) e = -100000;    /* ngoài khoảng này kết quả đã bão hoà (inf/0) */
+    lua_pushnumber(L, ldexp(m, (int)e)); return 1;
+}
+/* ---------- Gỡ lỗi từ xa /api/script/<p>/debug (như bản gốc: LuaPanda 3.3.1 + LuaSocket socket.core) ----------
+   CHỈ phiên gỡ lỗi (moc_auto_run_debug) mới có package.preload['socket.core'/'LuaPanda'] và debug.getlocal/setlocal/
+   getupvalue/setupvalue/sethook; phiên thường giữ debug TỐI THIỂU (traceback/getinfo) như trước. Bất biến engine:
+   - sethook NỐI CHUỖI (dbg_hook): hook engine (Dừng/Tạm dừng/exit/restart) vẫn chạy mỗi MOC_HOOK_COUNT lệnh trên mọi luồng
+     và ở mỗi lời gọi khi đang dừng; hook người dùng gọi SAU và KHÔNG gọi khi đang Dừng/exit/restart. Đếm lệnh người dùng
+     ('count') làm tròn LÊN bội MOC_HOOK_COUNT (2000). Hook theo TỪNG luồng như ldblib (luồng mới không thừa hook người dùng).
+   - Khung/hàm NỘI BỘ engine (hàm C, mã PRELUDE) là hộp đen: getlocal/getupvalue không thấy gì, setlocal/setupvalue báo lỗi —
+     không lộ/không sửa hàm nội bộ ẩn trong upvalue (key._paste, dialog._form, os._is_restart ...).
+   - LuaSocket vendored chờ mạng theo lát <= 100 ms và thôi chờ khi Dừng (third_party/luasocket/README.provenance.md).
+   Ký hiệu WEAK: bản build không liên kết LuaSocket/LuaPanda (vd. test cũ) -> moc_auto_run_debug báo lỗi rõ, không crash. */
+extern int luaopen_socket_core(lua_State *L) __attribute__((weak));
+extern int luaopen_LuaPanda(lua_State *L) __attribute__((weak));
+extern void moc_luasocket_set_stop(int (*f)(void)) __attribute__((weak));
+/* Cấu hình phiên gỡ lỗi của MỘT lần chạy (truyền tham số, không biến toàn cục — review Codex R33-05). */
+typedef struct { const char *host; int port; const char *chunk; } DbgCfg;
+static const char k_dbghook_key = 0;          /* registry: bảng khoá yếu luồng -> DbgHook (userdata, uservalue 1 = hàm) */
+typedef struct { int mask; int count; int left; } DbgHook;
+
+static int dbg_stopping(void){ return g_ctl_req || moc_host_should_stop(); }
+static int dbg_engine_mask(void){ return LUA_MASKCOUNT | (dbg_stopping() ? LUA_MASKCALL : 0); }
+/* ar đã có "S": hàm C hoặc mã PRELUDE (chunk chuỗi = chính PRELUDE) = nội bộ engine. */
+static int dbg_internal(const lua_Debug *ar){
+    if(ar->what && strcmp(ar->what, "C") == 0) return 1;
+    return ar->source && strncmp(ar->source, PRELUDE, 64) == 0;
+}
+static int dbg_internal_fn(lua_State *L, int idx){
+    lua_Debug ar;
+    lua_pushvalue(L, idx);
+    lua_getinfo(L, ">S", &ar);
+    return dbg_internal(&ar);
+}
+static lua_State *dbg_thread(lua_State *L, int *arg){
+    if(lua_isthread(L, 1)){ *arg = 1; return lua_tothread(L, 1); }
+    *arg = 0; return L;
+}
+static void dbg_checkstack(lua_State *L, lua_State *L1, int n){
+    if(L != L1 && !lua_checkstack(L1, n)) luaL_error(L, "stack overflow");
+}
+/* debug.getlocal([thread,] f|level, n) — như ldblib; khung/hàm nội bộ -> nil. */
+static int dbg_getlocal(lua_State *L){
+    int arg; lua_State *L1 = dbg_thread(L, &arg);
+    int nvar = (int)luaL_checkinteger(L, arg + 2);
+    lua_Debug ar;
+    if(lua_isfunction(L, arg + 1)){
+        if(dbg_internal_fn(L, arg + 1)){ luaL_pushfail(L); return 1; }
+        lua_pushvalue(L, arg + 1);
+        lua_pushstring(L, lua_getlocal(L, NULL, nvar));
+        return 1;
+    }
+    int level = (int)luaL_checkinteger(L, arg + 1);
+    if(!lua_getstack(L1, level, &ar)) return luaL_argerror(L, arg + 1, "level out of range");
+    lua_getinfo(L1, "S", &ar);
+    if(dbg_internal(&ar)){ luaL_pushfail(L); return 1; }
+    dbg_checkstack(L, L1, 1);
+    const char *name = lua_getlocal(L1, &ar, nvar);
+    if(name){ lua_xmove(L1, L, 1); lua_pushstring(L, name); lua_rotate(L, -2, 1); return 2; }
+    luaL_pushfail(L); return 1;
+}
+/* debug.setlocal([thread,] level, n, v) — như ldblib; khung nội bộ -> lỗi. */
+static int dbg_setlocal(lua_State *L){
+    int arg; lua_State *L1 = dbg_thread(L, &arg);
+    lua_Debug ar;
+    int level = (int)luaL_checkinteger(L, arg + 1);
+    int nvar = (int)luaL_checkinteger(L, arg + 2);
+    if(!lua_getstack(L1, level, &ar)) return luaL_argerror(L, arg + 1, "level out of range");
+    luaL_checkany(L, arg + 3);
+    lua_getinfo(L1, "S", &ar);
+    if(dbg_internal(&ar)) return luaL_error(L, "debug.setlocal: khung nội bộ engine (hàm C/PRELUDE) — không đổi được");
+    lua_settop(L, arg + 3);
+    dbg_checkstack(L, L1, 1);
+    lua_xmove(L, L1, 1);
+    const char *name = lua_setlocal(L1, &ar, nvar);
+    if(name == NULL) lua_pop(L1, 1);
+    lua_pushstring(L, name);
+    return 1;
+}
+/* debug.getupvalue(f, n) / debug.setupvalue(f, n, v) — chỉ hàm Lua của người dùng; hàm nội bộ: get -> không có, set -> lỗi. */
+static int dbg_getupvalue(lua_State *L){
+    int n = (int)luaL_checkinteger(L, 2);
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    if(dbg_internal_fn(L, 1)) return 0;
+    const char *name = lua_getupvalue(L, 1, n);
+    if(name == NULL) return 0;
+    lua_pushstring(L, name); lua_insert(L, -2);
+    return 2;
+}
+static int dbg_setupvalue(lua_State *L){
+    luaL_checkany(L, 3);
+    int n = (int)luaL_checkinteger(L, 2);
+    luaL_checktype(L, 1, LUA_TFUNCTION);
+    if(dbg_internal_fn(L, 1)) return luaL_error(L, "debug.setupvalue: hàm nội bộ engine (C/PRELUDE) — không đổi được");
+    lua_settop(L, 3);
+    const char *name = lua_setupvalue(L, 1, n);
+    if(name == NULL) return 0;
+    lua_pushstring(L, name);
+    return 1;
+}
+/* Luồng đang chạy HÀM HOOK NGƯỜI DÙNG (ngăn xếp LIFO: hook của luồng A resume luồng B có hook riêng). Lúc đó Lua
+   bị bật lại phát hook (moc_lua_hook_allow) để hook ENGINE vẫn chạy trong hàm hook người dùng (R33-01); sự kiện lồng
+   trên luồng đang bận chỉ chạy phần engine — không gọi lồng hook người dùng (như Lua gốc). Engine chạy một script tại
+   một thời điểm (engine_enter) nên ngăn xếp tĩnh là đủ. */
+#define DBG_BUSY_MAX 64
+static lua_State *g_dbg_busy[DBG_BUSY_MAX]; static int g_dbg_busy_n = 0;
+static int dbg_busy(lua_State *L){
+    for(int i = g_dbg_busy_n - 1; i >= 0; i--) if(g_dbg_busy[i] == L) return 1;
+    return 0;
+}
+static void dbg_hook(lua_State *L, lua_Debug *ar){
+    static const char *const names[] = {"call", "return", "line", "count", "tail call"};
+    int ev = ar->event;
+    if(ev == LUA_HOOKCOUNT || ((ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) && dbg_stopping())){
+        hook(L, ar);                               /* engine trước: Dừng/exit/restart ném lỗi tại đây, Tạm dừng chờ tại đây */
+        if(dbg_stopping()) return;                 /* (handler xpcall được bỏ qua) — không gọi hook người dùng khi đang dừng */
+    }
+    else if(dbg_stopping()) return;
+    if(dbg_busy(L) || g_dbg_busy_n >= DBG_BUSY_MAX) return;   /* đang trong hook người dùng của luồng này: chỉ phần engine */
+    if(!lua_checkstack(L, 5)) return;
+    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dbghook_key) != LUA_TTABLE){ lua_pop(L, 1); return; }
+    lua_pushthread(L);
+    if(lua_rawget(L, -2) != LUA_TUSERDATA){ lua_pop(L, 2); return; }
+    DbgHook *h = (DbgHook*)lua_touserdata(L, -1);
+    int bit = (ev == LUA_HOOKCALL || ev == LUA_HOOKTAILCALL) ? LUA_MASKCALL : ev == LUA_HOOKRET ? LUA_MASKRET
+            : ev == LUA_HOOKLINE ? LUA_MASKLINE : LUA_MASKCOUNT;
+    if(!(h->mask & bit)){ lua_pop(L, 2); return; }
+    if(bit == LUA_MASKCOUNT){
+        h->left -= MOC_HOOK_COUNT;
+        if(h->left > 0){ lua_pop(L, 2); return; }
+        h->left = h->count;
+    }
+    lua_remove(L, -2);                             /* [ud] — giữ userdata trên stack suốt lời gọi (neo hàm) */
+    lua_getiuservalue(L, -1, 1);                   /* [ud, f] */
+    if(!lua_isfunction(L, -1)){ lua_pop(L, 2); return; }
+    lua_pushstring(L, names[ev]);
+    if(ar->currentline >= 0) lua_pushinteger(L, ar->currentline); else lua_pushnil(L);
+    g_dbg_busy[g_dbg_busy_n++] = L;
+    int oldah = moc_lua_hook_allow(L, 1);          /* hook engine chạy được TRONG hàm hook người dùng (R33-01) */
+    int st = lua_pcall(L, 2, 0, 0);
+    g_dbg_busy_n--;
+    if(st != LUA_OK){                              /* lỗi (kể cả Dừng/exit/restart từ hook engine lồng): ném lại nguyên đối tượng */
+        lua_remove(L, -2);
+        moc_lua_hook_rearm(L);
+        lua_error(L);
+    }
+    moc_lua_hook_allow(L, oldah);
+    lua_pop(L, 1);
+    /* hook người dùng có thể chạy lâu / gọi debug.sethook (đặt lại bộ đếm lệnh): kiểm Dừng/Tạm dừng ngay (R33-02) */
+    ctl_check(L);
+    pause_point(L);
+}
+/* debug.sethook([thread,] f, mask [, count]) / debug.sethook([thread]) — hook người dùng nối sau hook engine. */
+static int dbg_sethook(lua_State *L){
+    int arg; lua_State *L1 = dbg_thread(L, &arg);
+    int mask = 0, count = 0;
+    if(!lua_isnoneornil(L, arg + 1)){
+        const char *smask = luaL_checkstring(L, arg + 2);
+        luaL_checktype(L, arg + 1, LUA_TFUNCTION);
+        lua_Integer c = luaL_optinteger(L, arg + 3, 0);
+        if(c < 0) c = 0;
+        if(c > INT_MAX) c = INT_MAX;
+        count = (int)c;
+        if(strchr(smask, 'c')) mask |= LUA_MASKCALL;
+        if(strchr(smask, 'r')) mask |= LUA_MASKRET;
+        if(strchr(smask, 'l')) mask |= LUA_MASKLINE;
+        if(count > 0) mask |= LUA_MASKCOUNT;
+    }
+    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dbghook_key) != LUA_TTABLE) return luaL_error(L, "debug.sethook: chỉ có trong phiên gỡ lỗi");
+    dbg_checkstack(L, L1, 1);                      /* R33-06: pushthread đẩy lên stack của L1 */
+    lua_pushthread(L1); lua_xmove(L1, L, 1);
+    if(mask == 0){
+        lua_pushnil(L); lua_rawset(L, -3); lua_pop(L, 1);
+        lua_sethook(L1, hook, dbg_engine_mask(), MOC_HOOK_COUNT);
+    } else {
+        DbgHook *h = (DbgHook*)lua_newuserdatauv(L, sizeof *h, 1);
+        h->mask = mask; h->count = count; h->left = count;
+        lua_pushvalue(L, arg + 1); lua_setiuservalue(L, -2, 1);
+        lua_rawset(L, -3); lua_pop(L, 1);
+        lua_sethook(L1, dbg_hook, mask | dbg_engine_mask(), MOC_HOOK_COUNT);
+    }
+    /* lua_sethook đặt lại bộ đếm lệnh của L1: gọi sethook liên tục có thể không bao giờ tới mốc đếm của engine — kiểm
+       Dừng/Tạm dừng tại chỗ (R33-02). */
+    ctl_check(L);
+    pause_point(L);
+    return 0;
+}
+/* socket.core trong phiên gỡ lỗi: MỌI hàm module/phương thức (tcp/udp …) bọc qua dbg_sock_call — LuaSocket thôi chờ khi Dừng
+   (lát <= 100 ms) rồi lời gọi NÉM "Đã dừng" ngay (như sys.msleep), không để script chạy tiếp với kết quả "closed".
+   __gc/__tostring (trong metatable, không phải __index) KHÔNG bọc. */
+static int dbg_sock_call(lua_State *L){
+    int n = lua_gettop(L);
+    lua_pushvalue(L, lua_upvalueindex(1));
+    lua_insert(L, 1);
+    int st = lua_pcall(L, n, LUA_MULTRET, 0);     /* bắt cả lỗi LuaSocket ném khi bị Dừng (vd. select failed) */
+    if(moc_host_should_stop()) return stop_error(L);
+    if(st != LUA_OK) return lua_error(L);         /* lỗi thường: ném lại nguyên đối tượng lỗi */
+    return lua_gettop(L);
+}
+static void dbg_sock_wrap(lua_State *L, int idx){
+    idx = lua_absindex(L, idx);
+    if(!lua_istable(L, idx)) return;
+    lua_pushnil(L);
+    while(lua_next(L, idx)){
+        if(lua_tocfunction(L, -1) && lua_tocfunction(L, -1) != dbg_sock_call){
+            lua_pushvalue(L, -2); lua_pushvalue(L, -2);
+            lua_pushcclosure(L, dbg_sock_call, 1);
+            lua_rawset(L, idx);                    /* ghi đè khoá ĐÃ CÓ khi duyệt: hợp lệ với lua_next */
+        }
+        lua_pop(L, 1);
+    }
+}
+static int dbg_open_socket(lua_State *L){
+    static const char *const cls[] = {"tcp{master}", "tcp{client}", "tcp{server}", "udp{connected}", "udp{unconnected}", NULL};
+    lua_pushcfunction(L, luaopen_socket_core);
+    lua_call(L, 0, 1);
+    dbg_sock_wrap(L, -1);
+    lua_getfield(L, -1, "dns"); dbg_sock_wrap(L, -1); lua_pop(L, 1);
+    for(int i = 0; cls[i]; i++){
+        if(luaL_getmetatable(L, cls[i]) == LUA_TTABLE){ lua_getfield(L, -1, "__index"); dbg_sock_wrap(L, -1); lua_pop(L, 1); }
+        lua_pop(L, 1);
+    }
+    return 1;
+}
+/* Gắn phần gỡ lỗi vào lua_State của phiên gỡ lỗi (gọi sau PRELUDE, trước khi chạy script). */
+static void dbg_session_setup(lua_State *L){
+    static const luaL_Reg dbgfns[] = {{"getlocal", dbg_getlocal}, {"setlocal", dbg_setlocal},
+        {"getupvalue", dbg_getupvalue}, {"setupvalue", dbg_setupvalue}, {"sethook", dbg_sethook}, {NULL, NULL}};
+    lua_getglobal(L, "debug");
+    luaL_setfuncs(L, dbgfns, 0);
+    lua_pop(L, 1);
+    lua_newtable(L);
+    lua_createtable(L, 0, 1); lua_pushliteral(L, "k"); lua_setfield(L, -2, "__mode"); lua_setmetatable(L, -2);
+    lua_rawsetp(L, LUA_REGISTRYINDEX, &k_dbghook_key);
+    lua_getglobal(L, "package");
+    lua_pushliteral(L, ""); lua_setfield(L, -2, "cpath");      /* LuaPanda nối cpath khi thử thư viện C: không có trình nạp C */
+    lua_getfield(L, -1, "preload");
+    lua_pushcfunction(L, dbg_open_socket);     lua_setfield(L, -2, "socket.core");
+    lua_pushcfunction(L, luaopen_LuaPanda);    lua_setfield(L, -2, "LuaPanda");
+    lua_pop(L, 2);
+    moc_luasocket_set_stop(moc_host_should_stop);
+}
+/* Mã khởi động như bản gốc: require("LuaPanda").start(ip, port) rồi chạy script (LuaPanda không kết nối được -> vẫn chạy). */
+static const char DBG_BOOT[] = "local h, p = ...; require('LuaPanda').start(h, p)";
+
+static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity);
+/* HỢP ĐỒNG ở biên C (review Codex R33-05): engine chạy MỘT script tại một thời điểm trong tiến trình (trạng thái C toàn cục:
+   cờ Dừng/exit, chạm/phím đang giữ, ngân sách ảnh, hook gỡ lỗi …). Lời gọi chồng lấn bị TỪ CHỐI (rc 1) thay vì dùng chung
+   trạng thái; cấu hình khởi chạy/gỡ lỗi truyền theo tham số cho đúng lần chạy. Host (AutomationHost) vốn tuần tự hoá. */
+static int g_engine_busy = 0;
+static int engine_enter(char *out, size_t capacity){
+    if(__atomic_exchange_n(&g_engine_busy, 1, __ATOMIC_ACQ_REL)){
+        snprintf(out, capacity, "engine đang chạy script khác (một lần chạy tại một thời điểm)");
+        return 0;
+    }
+    return 1;
+}
+static void engine_leave(void){ __atomic_store_n(&g_engine_busy, 0, __ATOMIC_RELEASE); }
+/* Chạy script kèm tham số khởi chạy (utils.launch_args / utils.is_launch_via_app như bản gốc).
+   launch_json: JSON object/array hoặc NULL; via_app: 1 = người dùng bấm chạy trong app. */
+int moc_auto_run_ex(const char *code, const char *launch_json, int via_app, char *out, size_t capacity){
+    if(!code || !out || !capacity) return 1;
+    out[0] = 0;
+    if(!engine_enter(out, capacity)) return 1;
+    int rc = auto_run_impl(code, launch_json, via_app ? 1 : 0, NULL, out, capacity);
+    engine_leave();
+    return rc;
+}
+/* Phiên gỡ lỗi (/api/script/<p>/debug): như moc_auto_run_ex + LuaPanda kết nối tới host:port. chunkname "@<đường dẫn>"
+   để LuaPanda khớp điểm dừng theo tên tệp (NULL/không bắt đầu '@' -> "MocAuto"). host: địa chỉ dạng chữ; port 1..65535. */
+int moc_auto_run_debug(const char *code, const char *launch_json, int via_app, const char *chunkname,
+                       const char *host, int port, char *out, size_t capacity){
+    if(!code || !out || !capacity) return 1;
+    out[0] = 0;
+    if(!luaopen_socket_core || !luaopen_LuaPanda || !moc_luasocket_set_stop){
+        snprintf(out, capacity, "debug: bản build không có LuaSocket/LuaPanda"); return 1;
+    }
+    if(!host || !host[0] || strlen(host) > 255 || port < 1 || port > 65535){
+        snprintf(out, capacity, "debug: địa chỉ trình gỡ lỗi không hợp lệ"); return 1;
+    }
+    if(chunkname && (chunkname[0] != '@' || strlen(chunkname) > 4096)) chunkname = NULL;
+    if(!engine_enter(out, capacity)) return 1;
+    DbgCfg cfg = { host, port, chunkname };
+    int rc = auto_run_impl(code, launch_json, via_app ? 1 : 0, &cfg, out, capacity);
+    moc_luasocket_set_stop(NULL);                 /* hết phiên: LuaSocket không còn ai dùng — bỏ móc Dừng */
+    engine_leave();
+    return rc;
+}
 int moc_auto_run(const char *code, char *out, size_t capacity){
     if(!code || !out || !capacity) return 1;
+    out[0] = 0;
+    if(!engine_enter(out, capacity)) return 1;
+    int rc = auto_run_impl(code, NULL, 0, NULL, out, capacity);
+    engine_leave();
+    return rc;
+}
+static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
     out[0]=0;
     if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
     Mem mem = {0, (size_t)256*1024*1024};
@@ -4042,34 +6295,66 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
        Chọn bằng SỐ ĐO, không phỏng đoán. (minor=20, major=100 mặc định cho đỉnh RAM thấp nhất.) */
     lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
+    g_ctl_req = 0;
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
     luaL_requiref(L,"utf8",luaopen_utf8,1);     lua_pop(L,1);
     /* math + coroutine: THUẦN VM/libm, không syscall -> an toàn mở đầy đủ trong sandbox. */
-    luaL_requiref(L,"math",luaopen_math,1);     lua_pop(L,1);
-    luaL_requiref(L,"coroutine",luaopen_coroutine,1); lua_pop(L,1);
-    /* os: mở bản chuẩn rồi GỠ các hàm nguy hiểm/không hợp sandbox automation.
-       GIỮ: time/date/clock/difftime (thuần libc, chỉ đọc giờ).
-       GỠ: execute/exit (chạy shell / thoát process host), remove/rename (ghi FS ngoài sandbox — đã có namespace file),
-           tmpname (tạo tên tạm toàn cục), getenv (rò môi trường), setlocale (đổi locale toàn app). */
+    luaL_requiref(L,"math",luaopen_math,1);
+    {   static const luaL_Reg mathcompat[]={{"pow",l_m_pow},{"cosh",l_m_cosh},{"sinh",l_m_sinh},{"tanh",l_m_tanh},
+            {"log10",l_m_log10},{"frexp",l_m_frexp},{"ldexp",l_m_ldexp},{NULL,NULL}};
+        luaL_setfuncs(L, mathcompat, 0); }
+    lua_pop(L,1);
+    luaL_requiref(L,"coroutine",luaopen_coroutine,1);
+    /* R14-04/R15-02: kiểm yêu cầu hủy NGAY khi resume/hàm wrap trả về luồng gọi (móc trong Lua/lcorolib.c). */
+    moc_co_resume_check = ctl_co_check;
+    lua_pop(L,1);
+    /* R14-03: xpcall không gọi handler người dùng khi đang hủy (không đệ quy handler). */
+    lua_pushcfunction(L, l_xpcall_safe); lua_setglobal(L, "xpcall");
+    /* io (như gốc Lua 5.3: script gốc dùng io.open/io.lines/io.write nhiều). Quyền truy cập tệp = sandbox kernel iOS,
+       NGANG namespace file.* sẵn có (không mở rộng phạm vi). GỠ io.popen (fork/exec bị cấm trên iOS). */
+    luaL_requiref(L,"io",luaopen_io,1);
+    lua_pushnil(L); lua_setfield(L,-2,"popen");
+    io_harden(L);                                  /* stdin=/dev/null, chặn FIFO/thiết bị, setvbuf/seek luồng chuẩn */
+    lua_pop(L,1);
+    /* debug TỐI THIỂU: traceback/getinfo (xpcall, log lỗi). KHÔNG sethook/gethook/setlocal/setupvalue/setmetatable/
+       getregistry — hook đếm lệnh của engine phục vụ nút Dừng/Tạm dừng, ghi đè sẽ phá cơ chế dừng. */
+    luaL_requiref(L,"debug",luaopen_debug,0);         /* bản đầy đủ chỉ nằm trên stack, KHÔNG gán toàn cục */
+    lua_createtable(L,0,2);
+    lua_getfield(L,-2,"traceback"); lua_setfield(L,-2,"traceback");
+    lua_getfield(L,-2,"getinfo");   lua_setfield(L,-2,"getinfo");
+    lua_setglobal(L,"debug");
+    lua_pop(L,1);
+    luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+    lua_getglobal(L,"debug"); lua_setfield(L,-2,"debug");                 /* require('debug') -> bản tối thiểu */
+    lua_pop(L,1);
+    /* os: mở bản chuẩn (như gốc) rồi GỠ phần không hợp app iOS.
+       GIỮ: time/date/clock/difftime, remove/rename (ngang file.remove/file.rename), getenv (biến môi trường app).
+       THAY: exit -> kết thúc SCRIPT sạch (không thoát app).
+       GỠ: execute (iOS cấm tạo tiến trình), tmpname (tmpnam không an toàn), setlocale (đổi locale cả app). */
     luaL_requiref(L,"os",luaopen_os,1);
     {
-        static const char *os_drop[]={"execute","exit","remove","rename","tmpname","getenv","setlocale",NULL};
+        static const char *os_drop[]={"execute","tmpname","setlocale",NULL};
         for(int i=0; os_drop[i]; i++){ lua_pushnil(L); lua_setfield(L,-2,os_drop[i]); }
+        lua_pushcfunction(L, l_os_exit); lua_setfield(L,-2,"exit");
+        lua_newtable(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_exit_key);      /* sentinel exit riêng của lần chạy */
+        lua_pushcfunction(L, l_os_restart); lua_setfield(L,-2,"restart");
+        lua_pushcfunction(L, l_os_is_restart); lua_setfield(L,-2,"_is_restart");
+        lua_newtable(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_restart_key);   /* sentinel riêng của lần chạy */
     }
     lua_pop(L,1);
 
-    static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},
+    static const luaL_Reg touchfns[]={{"down",l_touch_down},{"move",l_touch_move},{"up",l_touch_up},{"_down",l_touch_isdown},
         {"show_pose",l_touch_show_pose},{NULL,NULL}};   /* show_pose: READY-PENDING-PERMISSION */
-    static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},
+    static const luaL_Reg keyfns[]  ={{"down",l_key_down},{"up",l_key_up},{"_paste",l_key_paste},
         {"send_text",l_key_send_text},{NULL,NULL}};     /* send_text: READY-PENDING-PERMISSION (IME/HID) */
     static const luaL_Reg accelfns[]={{"simulate",l_accel_simulate},{"shake",l_accel_shake},
         {"rotate_home_on_top",l_accel_rot_top},{"rotate_home_on_bottom",l_accel_rot_bottom},
         {"rotate_home_on_left",l_accel_rot_left},{"rotate_home_on_right",l_accel_rot_right},{NULL,NULL}};
     static const luaL_Reg screenfns[]={{"size",l_screen_size},{"snapshot",l_screen_snapshot},{"image",l_screen_image},{"color",l_screen_color},
         {"get_color",l_screen_get_color},{"width",l_screen_width},{"height",l_screen_height},
-        {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},
+        {"find_color",l_screen_find_color},{"is_colors",l_screen_is_colors},{"find_image",l_screen_find_image},{"ocr",l_screen_ocr},{"ocr_text",l_screen_ocr_text},
         {"ocr_detail",host_detail},
         {"scale_factor",l_screen_scale_factor},{"logical",l_screen_logical},
         /* phiên chụp màn hình — READY-PENDING-PERMISSION (cần quyền screen-capture) */
@@ -4080,7 +6365,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{"cfversion",l_sys_cfversion},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
-        {"language",l_sys_language},{"version",l_sys_version_app},{"xtversion",l_sys_version_app},{"osversion",l_sys_osversion},
+        {"language",l_sys_language},{"version",l_sys_osversion},{"xtversion",l_sys_version_app},{"mtime",l_sys_mtime},{"osversion",l_sys_osversion},
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
@@ -4098,7 +6383,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"open_code_scanner",l_utils_open_code_scanner},{"close_code_scanner",l_utils_close_code_scanner},
         {"video_to_album",l_utils_video_to_album},{NULL,NULL}};
     static const luaL_Reg webviewfns[]={{"show",l_webview_show},{"eval",l_webview_eval},
-        {"frame",l_webview_frame},{"hide",l_webview_hide},{"destroy",l_webview_destroy},{NULL,NULL}};
+        {"frame",l_webview_frame},{"hide",l_webview_hide},{"destroy",l_webview_destroy},
+        {"_reveal",l_webview_reveal},{NULL,NULL}};
     static const luaL_Reg filefns[] ={{"read",l_file_read},{"write",l_file_write},{"append",l_file_append},
         {"exists",l_file_exists},{"is_dir",l_file_is_dir},{"is_link",l_file_is_link},{"size",l_file_size},
         {"mode",l_file_mode},{"mtime",l_file_mtime},{"remove",l_file_remove},
@@ -4116,12 +6402,13 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
         {"volume",l_device_volume},{"ifaddrs",l_device_ifaddrs},{"is_vpn_on",l_device_is_vpn_on},
         {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},
-        {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
+        {"type",l_device_type},{"play_sound",l_device_play_sound},{"stop_sound",l_device_stop_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
+        {"put",l_http_put},{"delete",l_http_delete},{"head",l_http_head},
         {"request",l_http_request},{"download",l_http_download},{NULL,NULL}};
     static const luaL_Reg ftpfns[]={{"download",l_ftp_download},{"upload",l_ftp_upload},{NULL,NULL}};
-    static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},
-        {"confirm",l_dialog_confirm},{NULL,NULL}};
+    static const luaL_Reg dialogfns[]={{"alert",l_dialog_alert},{"input",l_dialog_input},{"prompt",l_dialog_prompt},
+        {"confirm",l_dialog_confirm},{"_form",l_dialog_form},{NULL,NULL}};
     static const luaL_Reg appfns[]={{"bundle_id",l_app_bundle_id},{"version",l_app_version},
         {"build",l_app_build},{"name",l_app_name},{"bundle_path",l_app_bundle_path},{"data_path",l_app_data_path},
         {"open_url",l_app_open_url},{"can_open",l_app_can_open},
@@ -4140,7 +6427,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"morphology_ex",l_cv_morphology},{"canny",l_cv_canny},{"match_template",l_cv_match_template},
         {"min_max_loc",l_cv_min_max_loc},{"rectangle",l_cv_rectangle},{"set_to",l_cv_set_to},
         {"get_structuring_element",l_cv_get_structuring_element},
-        {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},
+        {"from_image",l_cv_from_image},{"to_image",l_cv_to_image},{"version",l_cv_version},
         {"absdiff",l_cv_absdiff},{"find_contours",l_cv_find_contours},
         {"contour_area",l_cv_contour_area},{"bounding_rect",l_cv_bounding_rect},
         /* cv mở rộng C thuần (V5) */
@@ -4154,9 +6441,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     /* vocr.* — OCR trên object ảnh bất kỳ (host Vision). ocr_screen = alias screen.ocr (PRELUDE). */
     static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
     static const luaL_Reg permfns[]={{"status",l_perm_status},{"kind",l_perm_kind},
-        {"request",l_perm_request},{"list",l_perm_list},{NULL,NULL}};   /* Permission Manager */
+        {"request",l_perm_request},{"list",l_perm_list},{"is_granted",l_perm_is_granted},{NULL,NULL}};   /* Permission Manager */
     static const luaL_Reg clearfns[]={{"cookies",l_clear_cookies},{"caches",l_clear_caches},
-        {"keychain",l_clear_keychain},{NULL,NULL}};   /* clear.* OWN-SCOPE (dữ liệu chính app) */
+        {"keychain",l_clear_keychain},{"all_photos",l_clear_all_photos},{NULL,NULL}};   /* clear.* OWN-SCOPE (dữ liệu chính app) */
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"accelerometer",accelfns);  /* READY-PENDING-PERMISSION: mô phỏng cảm biến (cần entitlement/host) */
@@ -4194,12 +6481,36 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     /* Metatable ảnh: __gc free rgba; __index = các phương thức img:size/pixel/crop/compare. */
     static const luaL_Reg imgmethods[]={{"size",l_img_size},{"width",l_img_width},{"height",l_img_height},
         {"pixel",l_img_pixel},{"set_pixel",l_img_set_pixel},{"crop",l_img_crop},{"copy",l_img_copy},
-        {"merge",l_img_merge},{"compare",l_img_compare},{"png",l_img_png},{NULL,NULL}};
+        {"merge",l_img_merge},{"compare",l_img_compare},{"png",l_img_png},
+        /* phương thức object ảnh gốc XXTouch */
+        {"png_data",l_img_png},{"save_to_png_file",l_img_save_png_file},{"get_color",l_img_get_color},
+        {"set_color",l_img_set_color},{"replace_color",l_img_replace_color},{"draw_image",l_img_draw_image},
+        {"destroy",l_img_destroy},{"turn_left",l_img_turn_left},{"turn_right",l_img_turn_right},
+        {"turn_upondown",l_img_turn_upondown},{"binaryzation",l_img_binaryzation},{"resize_copy",l_img_resize_copy},
+        {"find_color",l_img_find_color},{"is_colors",l_img_is_colors},
+        /* từ điển chữ ma trận điểm (module dm gốc) */
+        {"dm_find_str",l_img_dm_find_str},{"dm_ocr",l_img_dm_ocr},{NULL,NULL}};
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
     lua_pushstring(L, "moc.image"); lua_setfield(L,-2,"__name");
     lua_pop(L,1);
+
+    /* matrix_dict: module + metatable từ điển + bộ đệm GC (module dm gốc; lõi iOS/MatrixDict.c). */
+    static const luaL_Reg mdictfns[]={{"new",l_mdict_new},{"load_string",l_mdict_load_string},{NULL,NULL}};
+    static const luaL_Reg mdictmethods[]={{"add_with_string",l_mdict_add},{"count",l_mdict_count},
+        {"line",l_mdict_line},{"word",l_mdict_word},{NULL,NULL}};
+    luaL_newmetatable(L, MDICT_MT);
+    lua_pushcfunction(L, mdict_gc); lua_setfield(L,-2,"__gc");
+    lua_pushcfunction(L, l_mdict_count); lua_setfield(L,-2,"__len");
+    lua_pushcfunction(L, mdict_tostring); lua_setfield(L,-2,"__tostring");
+    lua_newtable(L); luaL_setfuncs(L, mdictmethods, 0); lua_setfield(L,-2,"__index");
+    /* R25-01: getmetatable(dict) không lộ __gc (gọi tay = giải phóng khi C còn giữ con trỏ); setmetatable bị chặn */
+    lua_pushstring(L, "matrix_dict"); lua_setfield(L,-2,"__metatable");
+    lua_pop(L,1);
+    luaL_newmetatable(L, MDBUF_MT); lua_pushcfunction(L, mdbuf_gc); lua_setfield(L,-2,"__gc");
+    lua_pushboolean(L, 0); lua_setfield(L,-2,"__metatable"); lua_pop(L,1);
+    reg(L,"matrix_dict",mdictfns);
 
     /* Metatable zip: __gc đóng/huỷ archive; __index = phương thức arc:count/name/size/read/add/extract/close. */
     static const luaL_Reg zipmethods[]={
@@ -4214,6 +6525,31 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_pop(L,1);
 
     if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */
+    lua_pushboolean(L, via_app); lua_setglobal(L, "_MOC_LAUNCHED_VIA_APP");
+    /* Host ĐÃ truyền tham số mà giải mã hỏng (không phải object/array, lồng > 200) -> lỗi khởi chạy rõ ràng,
+       KHÔNG chạy script với bảng rỗng (review Codex R4-08). */
+    int launch_bad = 0;
+    if(launch_json && launch_json[0]){
+        launch_bad = 1;
+        lua_getglobal(L, "json");
+        if(lua_istable(L,-1)){
+            /* giữ null (json.null) -> mảng không bị cắt, {"k":null} khác khoá vắng (review Codex R3-08) */
+            lua_getfield(L,-1,"decode"); lua_pushstring(L, launch_json); lua_pushboolean(L, 1);
+            if(lua_pcall(L,2,1,0) == LUA_OK && lua_istable(L,-1)){ lua_setglobal(L, "_MOC_LAUNCH_ARGS"); launch_bad = 0; }
+            else lua_pop(L,1);
+        }
+        lua_pop(L,1);
+    }
+    {   static const luaL_Reg procfns[]={{"proc_put",l_proc_put},{"proc_get",l_proc_get},{"proc_queue_push",l_proc_queue_push},
+            {"proc_queue_pop",l_proc_queue_pop},{"proc_queue_clear",l_proc_queue_clear},{"proc_queue_size",l_proc_queue_size},{NULL,NULL}};
+        for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
+        lua_getglobal(L,"string");
+        lua_pushcfunction(L,l_str_aes128_encrypt); lua_setfield(L,-2,"aes128_encrypt");
+        lua_pushcfunction(L,l_str_aes128_decrypt); lua_setfield(L,-2,"aes128_decrypt");
+        lua_pushcfunction(L,l_str_from_gbk);       lua_setfield(L,-2,"from_gbk");
+        lua_pop(L,1);
+    }
     lua_getglobal(L,"crypto");
     lua_pushcfunction(L,host_keygen); lua_setfield(L,-2,"keygen");
     lua_pushcfunction(L,host_encrypt); lua_setfield(L,-2,"encrypt");
@@ -4228,26 +6564,30 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     lua_getglobal(L,"package"); lua_getfield(L,-1,"preload");
     lua_pushcfunction(L,luaopen_lpeg); lua_setfield(L,-2,"lpeg");
     lua_pushcfunction(L,luaopen_re);   lua_setfield(L,-2,"re");
+    lua_pushcfunction(L,luaopen_lpeglabel); lua_setfield(L,-2,"lpeglabel");   /* PEG có nhãn lỗi (bản gốc có .so) */
+    lua_pushcfunction(L,luaopen_relabel);   lua_setfield(L,-2,"relabel");     /* relabel.lua nhúng */
     lua_pop(L,2);
+    if(dbg) dbg_session_setup(L);     /* CHỈ phiên gỡ lỗi: LuaPanda/socket.core + debug mở rộng (xem dbg_*) */
 
     /* ---- 54 API gốc PLATFORM-UNSUPPORTED (iOS non-JB): gọi được + trả lỗi rõ, không crash,
        không giả PASS. Giữ nguyên danh sách đối chiếu (docs/MISSING-FUNCTIONS.md §A). Chạy SAU
        mọi reg/PRELUDE -> chỉ thêm tên chưa có, không ghi đè impl thật. ---- */
     {
         static const char *const app_unsup[] = {"all_procs","bundles","close","front_bid","front_pid",
-            "input_text","install","is_running","mem_base_address","mem_find","mem_read","mem_write",
+            "install","is_running","mem_base_address","mem_find","mem_read","mem_write",
             "pid_for_bid","png_data_for_bid","quit","run","set_speed_add","uninstall", NULL};
         /* 'is_vpn_on' ĐÃ GỠ: có cách CÔNG KHAI (getifaddrs dò giao diện tunnel) -> l_device_is_vpn_on. */
         static const char *const dev_unsup[] = {"assistive_touch_on","assistive_touch_off","is_orien_locked",
-            "is_screen_locked","lock_orien","lock_screen","reduce_motion_on","reduce_motion_off",
+            "is_screen_locked","lock_orien","reduce_motion_on","reduce_motion_off",
             "serial_number","set_name","set_volume","turn_on_airplane","turn_off_airplane","turn_on_bluetooth",
             "turn_off_bluetooth","turn_on_data","turn_off_data","turn_on_vpn","turn_off_vpn","turn_on_wifi",
             "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac", NULL};
         /* 'pasteboard' ĐÃ GỠ khỏi danh sách: có tương đương CHÍNH THỨC (UIPasteboard.general.items=[])
            -> triển khai thật = alias clipboard.clear trong PRELUDE (review 2026-12-21). */
         /* cookies/caches/keychain ĐÃ GỠ -> clearfns OWN-SCOPE (bảo vệ license/config). Còn lại vẫn unsup:
-           all_keychain/all_photos/app_data (phạm vi hệ thống hoặc phá dữ liệu người dùng), idfav. */
-        static const char *const clear_unsup[] = {"all_keychain","all_photos","app_data",
+           all_keychain/app_data (phạm vi hệ thống/app khác), idfav. */
+        /* all_photos ĐÃ GỠ: triển khai qua PhotoKit (iOS buộc xác nhận) — l_clear_all_photos. */
+        static const char *const clear_unsup[] = {"all_keychain","app_data",
             "idfav", NULL};
         static const char *const gps_unsup[] = {"clear","fake", NULL};
         reg_unsupported(L,"app",app_unsup);
@@ -4256,12 +6596,34 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         reg_unsupported(L,"gps",gps_unsup);
     }
 
-    lua_sethook(L,hook,LUA_MASKCOUNT,2000);
-    int err = luaL_loadbufferx(L,code,strlen(code),"MocAuto","t");
-    if(!err) err = lua_pcall(L,0,0,0);
-    if(err){ const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
+    lua_sethook(L,hook,LUA_MASKCOUNT,MOC_HOOK_COUNT);
+    int err;
+    if(launch_bad){ lua_pushliteral(L,"launch_args: JSON tham số khởi chạy không hợp lệ (cần object/array, lồng <= 200)"); err = LUA_ERRRUN; }
+    else {
+        err = luaL_loadbufferx(L,code,strlen(code),dbg && dbg->chunk ? dbg->chunk : "MocAuto","t");
+        if(!err && dbg){
+            err = luaL_loadbufferx(L, DBG_BOOT, sizeof DBG_BOOT - 1, "=debug", "t");
+            if(!err){ lua_pushstring(L, dbg->host); lua_pushinteger(L, dbg->port); err = lua_pcall(L, 2, 0, 0); }
+            if(err) lua_remove(L, -2);              /* bỏ chunk script, giữ thông báo lỗi */
+        }
+        if(!err) err = lua_pcall(L,0,0,0);
+    }
+    /* Kết quả theo CỜ yêu cầu (R13-02): đã yêu cầu restart -> rc 3 kể cả khi script bắt sentinel rồi kết thúc
+       bình thường; đã yêu cầu exit -> kết thúc bình thường (rc 0, không thông báo lỗi) dù lỗi cuối là gì. */
+    int restart = (g_ctl_req == 2);
+    if(g_ctl_req == 1 && err){ lua_pop(L,1); err = 0; }
+    if(restart) snprintf(out,capacity,"restart");                  /* os.restart(): host chạy lại script */
+    else if(err){ const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
     release_inputs();   /* nhả mọi chạm/phím còn giữ khi dừng/lỗi */
+    wv_teardown();      /* huỷ webview script đã tạo (không để overlay mồ côi) */
     free_frame();
+    /* lua_close chạy __gc còn treo: cấm tạo tài nguyên mới (webview/chạm/phím) trong lúc đóng, rồi dọn lần nữa
+       sau khi đóng — kho theo dõi là biến C, độc lập lua_State (review Codex R4-04). */
+    gClosing = 1;
     lua_close(L);
-    return err ? 1 : 0;
+    release_inputs();
+    wv_teardown();
+    free_frame(); gKeep = 0;
+    gClosing = 0;
+    return restart ? 3 : (err ? 1 : 0);
 }

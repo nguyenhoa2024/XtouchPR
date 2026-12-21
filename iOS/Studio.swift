@@ -39,11 +39,14 @@ struct Studio: View {
     @AppStorage("correction") private var correction = false
     @FocusState private var editingCode: Bool
     @AppStorage("indent") private var indent = 4
+    /// Chế độ chỉ đọc của trình soạn thảo (tuỳ chọn "Read Only" bản gốc): xem/chọn/chép, không sửa.
+    @AppStorage("editorReadOnly") private var readOnly = false
     @State private var preview = false
     @State private var highlightedScript = AttributedString()
     @State private var loaded = false
     @State private var script = ""
     @State private var saved = ""
+    @State private var saving = false
     @State private var photos: [PickedPhoto] = []
     @Environment(\.scenePhase) private var phase
     @AppStorage("pasteDetect") private var pasteDetect = false
@@ -55,6 +58,10 @@ struct Studio: View {
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
     private var dirty: Bool { loaded && !saved.utf8.elementsEqual(script.utf8) }
+
+    /// Tên phím engine nhận (bảng HID.c, bỏ bí danh trùng nghĩa) — phát phím thật cần quyền HID (PENDING-PERMISSION).
+    static let keyNames = ["HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "POWER", "RETURN", "ESCAPE",
+                           "BACKSPACE", "TAB", "SPACE", "UP", "DOWN", "LEFT", "RIGHT", "PLAYPAUSE", "NEXT", "PREV", "SNAPSHOT"]
 
     var body: some View {
         Form {
@@ -85,12 +92,31 @@ struct Studio: View {
                     Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
                     Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
                 }
-                TextEditor(text: $script).modifier(CodeAppearance())
-                    .accessibilityLabel(tr("Script Lua"))
-                    .focused($editingCode)
-                    .mocAutocorrectionDisabled(!correction)
-                    .textInputAutocapitalization(capitalize ? .sentences : .never)
+                Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+                if readOnly {
+                    ScrollView {
+                        Text(verbatim: script.isEmpty ? " " : script).modifier(CodeAppearance())
+                            .textSelection(.enabled)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
                     .frame(minHeight: 120)
+                    .accessibilityLabel(tr("Script Lua"))
+                } else {
+                    TextEditor(text: $script).modifier(CodeAppearance())
+                        .accessibilityLabel(tr("Script Lua"))
+                        .focused($editingCode)
+                        .mocAutocorrectionDisabled(!correction)
+                        .textInputAutocapitalization(capitalize ? .sentences : .never)
+                        .frame(minHeight: 120)
+                }
+                // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
+                Menu(tr("Chèn phím (key.press)")) {
+                    ForEach(Self.keyNames, id: \.self) { name in
+                        Button(name) {
+                            script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n"
+                        }
+                    }
+                }.disabled(readOnly)
                 NavigationLink(tr("Công cụ soạn thảo")) {
                     EditorPanel(script: $script, width: indent)
                 }
@@ -100,7 +126,7 @@ struct Studio: View {
                 }
                 Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
                 if preview {
-                    if script.utf8.count <= 32768 {
+                    if script.utf8.count <= mocScriptLimit {
                         Text(highlightedScript)
                             .modifier(CodeAppearance())
                             .textSelection(.enabled)
@@ -111,18 +137,24 @@ struct Studio: View {
                                 highlightedScript = highlight(parts)
                             }
                             .onDisappear { highlightedScript = AttributedString() }
-                    } else { Text(tr("Mã vượt 32 KiB")) }
+                    } else { Text(tr("Mã vượt 256 KiB")) }
                 }
                 Button(tr("Thụt lề dòng mới")) { appendLine() }
                 if let file {
                     Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
-                        do {
-                            guard script.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
-                            try TextDocument.save(script, to: file, original: saved)
-                            saved = script
-                            journal.record(tr("Đã lưu script"))
-                        } catch { output = error.localizedDescription }
-                    }.disabled(!dirty)
+                        guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
+                        // Lưu ngoài main (R10-02); chụp bản đang lưu — người dùng gõ tiếp vẫn còn "chưa lưu".
+                        let text = script, original = saved
+                        saving = true
+                        Task {
+                            do {
+                                try await TextDocument.saveInBackground(text, to: file, original: original)
+                                saved = text
+                                journal.record(tr("Đã lưu script"))
+                            } catch { output = error.localizedDescription }
+                            saving = false
+                        }
+                    }.disabled(!dirty || saving)
                 }
                 Button(tr("Chạy Lua")) { Task { await process(nil) } }
             }
@@ -170,7 +202,7 @@ struct Studio: View {
 
     private func appendLine() {
         let suffix = "\n" + SourceOutline.indent(after: script, width: indent, soft: softTabs, automatic: autoIndent)
-        guard script.utf8.count + suffix.utf8.count <= 32768 else { output = tr("Mã vượt 32 KiB"); return }
+        guard script.utf8.count + suffix.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
         script += suffix
     }
 

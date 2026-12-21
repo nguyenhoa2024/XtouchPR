@@ -25,9 +25,15 @@ targets:
       - path: iOS/Assets.xcassets
         buildPhase: resources
       - path: Lua
-        # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) biên dịch tĩnh. Loại file phi-nguồn
-        # trong lpeg/ khỏi bundle (re.lua đã nhúng qua re_embed.c; tài liệu/giấy phép không ship).
-        excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md"]
+        # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) + LPegLabel 1.6.1 (Lua/lpeglabel/*.c, ký hiệu lpl_*) biên dịch tĩnh.
+        # LuaPanda 3.3.1 (Lua/luapanda) chỉ dịch luapanda_embed.c (LuaPanda.lua nhúng byte; trình gỡ lỗi /api/script/<p>/debug).
+        # Loại file phi-nguồn khỏi bundle (re.lua/relabel.lua/LuaPanda.lua đã nhúng qua *_embed.c; tài liệu/giấy phép không ship).
+        excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md",
+                   "lpeglabel/*.lua", "lpeglabel/HISTORY", "lpeglabel/LICENSE", "lpeglabel/*.md",
+                   "luapanda/*.lua", "luapanda/LICENSE.txt", "luapanda/*.md"]
+      - path: third_party/luasocket/src
+        # LuaSocket 3.1.0 lõi socket.core (MIT) — CHỈ cho phiên gỡ lỗi từ xa (LuaPanda); vá Dừng-được + SIGPIPE theo socket
+        # (third_party/luasocket/README.provenance.md). Toàn bộ là .c/.h, không tệp phi-nguồn.
       - path: third_party/minizip-ng
         # minizip-ng 4.0.7 (zlib license) — backend ZIP AES-256 cho iOS/ZipBackend.c.
         # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
@@ -42,6 +48,7 @@ targets:
       - sdk: CryptoKit.framework
       - sdk: NaturalLanguage.framework
       - sdk: Security.framework
+      - sdk: libsqlite3.tbd         # SQLite hệ thống iOS cho trình xem CSDL chỉ đọc (iOS/SQLiteBrowse.c)
       - target: MocWidget           # app nhúng widget extension
     info:
       path: Generated/Info.plist
@@ -53,8 +60,8 @@ targets:
         NSCameraUsageDescription: "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu."
         NSContactsUsageDescription: "XtouchPR thêm hoặc xoá liên hệ khi script của bạn yêu cầu."
         NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh/video vào album khi bạn chọn lưu."
-        NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu."
-        NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa."
+        NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu; khi script gọi clear.all_photos và bạn xác nhận, XtouchPR xoá ảnh/video khỏi thư viện."
+        NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa, và tới máy tính đang gỡ lỗi script (VS Code/LuaPanda) khi bạn bắt đầu gỡ lỗi."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
@@ -63,6 +70,24 @@ targets:
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
+        # Như bản gốc (UIFileSharingEnabled=true): Documents hiện trong Finder/Tệp; nhận "Mở bằng XtouchPR".
+        # Khoá Info.plist công khai — KHÔNG phải entitlement. Mở tệp = iOS chép vào Documents/Inbox (không sửa tại chỗ).
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: false
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: "Lua script"
+            LSHandlerRank: Owner
+            LSItemContentTypes: [com.xtouchpr.lua]
+          - CFBundleTypeName: "All documents"
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.item]
+        UTExportedTypeDeclarations:
+          - UTTypeIdentifier: com.xtouchpr.lua
+            UTTypeDescription: "Lua script"
+            UTTypeConformsTo: [public.source-code, public.plain-text]
+            UTTypeTagSpecification:
+              public.filename-extension: [lua]
+              public.mime-type: [text/x-lua]
     settings:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       PRODUCT_NAME: XtouchPR          # executable + bundle = XtouchPR.app/XtouchPR (target/scheme vẫn tên Moc)

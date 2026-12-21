@@ -916,7 +916,10 @@ static void GCTM (lua_State *L) {
     lu_byte oldah = L->allowhook;
     int oldgcstp  = g->gcstp;
     g->gcstp |= GCSTPGC;  /* avoid GC steps */
-    L->allowhook = 0;  /* stop debug hooks during GC metamethod */
+    /* XtouchPR (review Codex R14-02): finalizer VIẾT BẰNG LUA chạy CÓ hook (giữ trạng thái hiện tại) để nút Dừng/
+    ** os.exit/os.restart cắt được vòng lặp vô hạn trong __gc (lỗi -> cảnh báo "__gc", GC tiếp tục). Finalizer C
+    ** (giải phóng tài nguyên native của engine) vẫn chạy KHÔNG hook như Lua gốc — không bị chặn trước thân hàm. */
+    L->allowhook = ttisLclosure(tm) ? oldah : 0;
     setobj2s(L, L->top.p++, tm);  /* push finalizer... */
     setobj2s(L, L->top.p++, &v);  /* ... and its argument */
     L->ci->callstatus |= CIST_FIN;  /* will run a finalizer */

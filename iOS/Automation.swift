@@ -24,15 +24,31 @@ func mocUTF8Prefix(_ value: String, capacity: Int) -> [UInt8] {
     return bytes
 }
 
+/// Kết quả tiếp nhận một lần chạy (R8-10): rõ ràng thay cho quy ước nil/chuỗi.
+enum Admission: Equatable {
+    case accepted              // engine đã bắt đầu chạy (gọi trên main)
+    case rejected(String)      // từ chối + lý do (completion cũng nhận (false, lý do))
+    case deferred              // gọi NGOÀI main: đã chuyển sang main, CHƯA biết kết quả — theo dõi qua completion
+    var refusal: String? { if case .rejected(let reason) = self { return reason }; return nil }
+}
+
 final class AutomationHost: ObservableObject {
     static let shared = AutomationHost()
 
     @Published private(set) var log: [String] = []
+    /// Con trỏ cho luồng nhật ký (`GET /api/log/stream`, iOS/LogStream.swift) — chỉ đọc/ghi trên main.
+    /// `logTotal`: số dòng đã thêm từ lần xoá gần nhất (kể cả dòng đã bị đẩy khỏi bộ đệm 1000 dòng);
+    /// `logEra`: tăng mỗi lần xoá nhật ký.
+    private(set) var logTotal = 0
+    private(set) var logEra = 0
     @Published private(set) var running = false
     @Published private(set) var lastError: String?
+    /// Script đang tạm dừng (engine chờ ở điểm kiểm — xem pause_point trong AutoBridge.c).
+    @Published private(set) var paused = false
 
     private let lock = NSLock()
     private var _stop = false
+    private var _pause = false
     private let queue = DispatchQueue(label: "vn.moc.automation")
 
     // Bộ đệm log có trần + gộp flush: script log dồn dập không làm phình bộ nhớ / treo main.
@@ -42,6 +58,32 @@ final class AutomationHost: ObservableObject {
 
     var stopRequested: Bool { lock.lock(); defer { lock.unlock() }; return _stop }
     func requestStop() { lock.lock(); _stop = true; lock.unlock() }
+
+    var pauseRequested: Bool { lock.lock(); defer { lock.unlock() }; return _pause }
+    /// Tạm dừng / tiếp tục script đang chạy. Chỉ bật được khi engine đang chạy; Dừng vẫn có hiệu lực khi tạm dừng.
+    /// Trả false nếu không áp dụng (không có script đang chạy, hoặc đã ở trạng thái yêu cầu).
+    /// Gọi ngoài main: chuyển sang main (async) và trả false — nơi cần kết quả phải gọi trên main.
+    @discardableResult
+    func setPaused(_ on: Bool) -> Bool {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.setPaused(on) }
+            return false
+        }
+        guard running || !on else { return false }
+        lock.lock()
+        let changed = _pause != on
+        _pause = on
+        lock.unlock()
+        guard changed else { return false }
+        paused = on
+        appendLog(on ? "❚❚ " + tr("Tạm dừng") : "▶︎ " + tr("Tiếp tục"))
+        return true
+    }
+
+    private func clearPause() {
+        lock.lock(); _pause = false; lock.unlock()
+        paused = false
+    }
 
     func appendLog(_ s: String) {
         logLock.lock()
@@ -58,7 +100,13 @@ final class AutomationHost: ObservableObject {
         let batch = pending; pending.removeAll(); flushScheduled = false
         logLock.unlock()
         guard !batch.isEmpty else { return }
-        log.append(contentsOf: batch)
+        pushLines(batch)
+    }
+
+    /// Thêm dòng vào nhật ký hiển thị (main): giữ trần 1000 dòng + đếm cho luồng nhật ký.
+    private func pushLines(_ lines: [String]) {
+        log.append(contentsOf: lines)
+        logTotal += lines.count
         if log.count > 1000 { log.removeFirst(log.count - 1000) }
     }
 
@@ -66,49 +114,169 @@ final class AutomationHost: ObservableObject {
         guard Thread.isMainThread else { DispatchQueue.main.async { self.clear() }; return }
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
         log = []; lastError = nil
+        logTotal = 0; logEra += 1
     }
 
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
-    func run(_ code: String, label: String? = nil, completion: ((Bool, String) -> Void)? = nil) {
+    // viaApp: người dùng bấm chạy trong app (utils.is_launch_via_app); launchArgs: JSON object/array (utils.launch_args).
+    // Trả về Admission: .accepted / .rejected(lý do) khi gọi trên main; .deferred khi gọi ngoài main.
+    @discardableResult
+    func run(_ code: String, label: String? = nil, viaApp: Bool = false, launchArgs: String? = nil,
+             debug: DebugTarget? = nil, completion: ((Bool, String) -> Void)? = nil) -> Admission {
+        start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: false, completion: completion)
+    }
+
+    /// Phiên gỡ lỗi từ xa (/api/script/<p>/debug, như bản gốc): LuaPanda trong engine kết nối NGƯỢC tới host:port (máy chạy
+    /// VS Code + LuaPanda). chunk = "@<đường dẫn script>" để LuaPanda khớp điểm dừng theo tên tệp. os.restart giữ phiên gỡ lỗi.
+    struct DebugTarget: Equatable {
+        let host: String
+        let port: Int
+        let chunk: String
+    }
+
+    /// restarting = true: lần chạy lại do os.restart — engine vẫn "đang chạy" suốt khoảng chờ (không script khác chen vào),
+    /// và cờ Dừng được kiểm + GIỮ trong cùng vùng khoá (Dừng bấm trong lúc chờ không bị mất). Completion gọi đúng một lần.
+    @discardableResult
+    private func start(_ code: String, label: String?, viaApp: Bool, launchArgs: String?, debug: DebugTarget? = nil, restarting: Bool,
+                       completion: ((Bool, String) -> Void)?) -> Admission {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.run(code, label: label, completion: completion) }
-            return
+            DispatchQueue.main.async { self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: restarting, completion: completion) }
+            return .deferred
         }
-        guard !running else { completion?(false, tr("Engine đang bận")); return }
+        guard !running || restarting else { completion?(false, tr("Engine đang bận")); return .rejected(tr("Engine đang bận")) }
         guard !code.utf8.contains(0) else {
             let error = tr("Không hỗ trợ byte 0")
+            if restarting { running = false; clearPause() }      // không kẹt trạng thái "đang chạy"
             lastError = error
             appendLog("⛔︎ " + error)
             publishEngineStatus(running: false, name: label ?? "", ok: false, message: error, at: Date())
             completion?(false, error)
-            return
+            return .rejected(error)
         }
-        lock.lock(); _stop = false; lock.unlock()
+        lock.lock()
+        if restarting && _stop {
+            _pause = false
+            lock.unlock()
+            running = false
+            paused = false
+            appendLog("■ " + tr("Đã dừng"))
+            publishEngineStatus(running: false, name: label ?? "", ok: true, message: tr("Đã dừng"), at: Date())
+            completion?(true, tr("Đã dừng"))
+            return .rejected(tr("Đã dừng"))
+        }
+        if !restarting { _stop = false; _pause = false }
+        lock.unlock()
+        if !restarting { paused = false }
         running = true
         lastError = nil
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
         queue.async {
             var buffer = [CChar](repeating: 0, count: 4096)
-            let rc = buffer.withUnsafeMutableBufferPointer { moc_auto_run(code, $0.baseAddress, $0.count) }
+            let rc = buffer.withUnsafeMutableBufferPointer { out -> Int32 in
+                if let debug {
+                    let args = launchArgs.flatMap { $0.utf8.contains(0) ? nil : $0 }
+                    if let args {
+                        return moc_auto_run_debug(code, args, viaApp ? 1 : 0, debug.chunk, debug.host, Int32(debug.port), out.baseAddress, out.count)
+                    }
+                    return moc_auto_run_debug(code, nil, viaApp ? 1 : 0, debug.chunk, debug.host, Int32(debug.port), out.baseAddress, out.count)
+                }
+                if let launchArgs, !launchArgs.utf8.contains(0) {
+                    return moc_auto_run_ex(code, launchArgs, viaApp ? 1 : 0, out.baseAddress, out.count)
+                }
+                return moc_auto_run_ex(code, nil, viaApp ? 1 : 0, out.baseAddress, out.count)
+            }
             let msg = String(cString: buffer)
             DispatchQueue.main.async {
+                // touch.show_pose: xoá mọi điểm còn vẽ khi lần chạy kết thúc (ok/lỗi/dừng/restart) — giữ trạng thái
+                // bật/tắt. Chạy SAU các sự kiện nhả ngón của engine (đã xếp hàng main trước) (review Codex R9-06).
+                #if os(iOS)
+                MocPose.shared.clear()
+                #endif
+                // os.restart(): rc 3 -> chạy lại CHÍNH script này (giữ nguồn/tham số), trừ khi người dùng đã bấm Dừng.
+                if rc == 3 {
+                    // running GIỮ true trong 0.3 s chờ; start(restarting:) tự kiểm cờ Dừng (kể cả Dừng bấm lúc chờ).
+                    self.appendLog("↻ os.restart")
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                        self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: true, completion: completion)
+                    }
+                    return
+                }
                 let ok = (rc == 0)
                 let text: String
                 if ok {
                     text = tr("Xong")
-                    self.log.append("✓ " + text)
+                    self.pushLines(["✓ " + text])
                 } else {
                     text = msg.isEmpty ? tr("Lỗi không rõ") : msg
-                    self.log.append("⛔︎ " + text)
+                    self.pushLines(["⛔︎ " + text])
                     self.lastError = text
                 }
-                if self.log.count > 1000 { self.log.removeFirst(self.log.count - 1000) }
                 self.running = false
+                self.clearPause()
+                // script_end_hint của bản gốc: thông báo nổi khi script kết thúc (chỉ trong cửa sổ app).
+                if UserDefaults.standard.bool(forKey: "scriptEndHint") {
+                    #if os(iOS)
+                    MocToast.show(ok ? tr("Script đã kết thúc") : tr("Script dừng do lỗi"), orien: 0)
+                    #endif
+                }
                 self.publishEngineStatus(running: false, name: label ?? "", ok: ok, message: text, at: Date())
                 completion?(ok, text)
             }
         }
+        return .accepted
+    }
+
+    // ===== Script đã chọn (như "chọn script" của XXTExplorer gốc) =====
+    // Lưu đường dẫn TƯƠNG ĐỐI so với Documents (UserDefaults "selectedScript") để sống sót khi đổi container.
+    static let selectedScriptKey = "selectedScript"
+
+    /// Script đã chọn: chỉ tệp THƯỜNG còn nằm trong Documents sau khi phân giải symlink (R11-02) — kiểm lại mỗi lần dùng.
+    var selectedScriptURL: URL? {
+        WebApiCompat.selectedScript(UserDefaults.standard.string(forKey: Self.selectedScriptKey), root: Explorer.home)
+    }
+
+    func selectScript(_ url: URL?) {
+        guard let url else { UserDefaults.standard.removeObject(forKey: Self.selectedScriptKey); return }
+        let home = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
+        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        guard let rel = PathBytes.inside(path, home) else { return }       // chỉ nhận tệp trong Documents
+        UserDefaults.standard.set(rel, forKey: Self.selectedScriptKey)
+    }
+
+    /// Lý do từ chối nạp script (ScriptSource) — chuỗi hiển thị cho người dùng/Web Control.
+    static func message(_ error: ScriptSourceError, name: String) -> String {
+        switch error {
+        case .tooLarge: return tr("Mã vượt 256 KiB") + " · " + name
+        case .unreadable: return String(format: tr("Không đọc được script %@"), name)
+        case .bytecode: return String(format: tr("Script %@ là bytecode/mã hoá — chỉ chạy được mã nguồn Lua"), name)
+        case .notUTF8: return String(format: tr("Script %@ không phải văn bản UTF-8"), name)
+        case .nul: return tr("Không hỗ trợ byte 0") + " · " + name
+        }
+    }
+
+    /// Chạy một tệp script Lua (văn bản UTF-8, <= mocScriptLimit) bằng engine automation.
+    /// Nạp qua ScriptSource.load (đọc có giới hạn, UTF-8 chặt, bỏ BOM + nội dung dòng shebang, giữ số dòng).
+    /// Trả về như run(): .accepted / .rejected(lý do) trên main, .deferred ngoài main.
+    @discardableResult
+    func runFile(_ url: URL, viaApp: Bool = true, completion: ((Bool, String) -> Void)? = nil) -> Admission {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { self.runFile(url, viaApp: viaApp, completion: completion) }
+            return .deferred
+        }
+        switch ScriptSource.load(url, limit: mocScriptLimit) {
+        case .failure(let error): return .rejected(reject(AutomationHost.message(error, name: url.lastPathComponent), completion))
+        case .success(let code): return run(code, label: url.lastPathComponent, viaApp: viaApp, completion: completion)
+        }
+    }
+
+    /// Ghi lỗi tiếp nhận (không chạy) + gọi completion; trả chính lý do.
+    @discardableResult
+    func reject(_ message: String, _ completion: ((Bool, String) -> Void)? = nil) -> String {
+        lastError = message
+        appendLog("⛔︎ " + message)
+        completion?(false, message)
+        return message
     }
 
     // Ghi ảnh chụp trạng thái engine vào kho dùng chung (cho widget). Chỉ cập nhật phần engine.
@@ -131,11 +299,76 @@ final class AutomationHost: ObservableObject {
 @_cdecl("moc_host_should_stop")
 func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested ? 1 : 0 }
 
+@_cdecl("moc_host_should_pause")
+func moc_host_should_pause() -> Int32 { AutomationHost.shared.pauseRequested ? 1 : 0 }
+
 @_cdecl("moc_host_log")
 func moc_host_log(_ m: UnsafePointer<CChar>?) { if let m { AutomationHost.shared.appendLog(String(cString: m)) } }
 
 @_cdecl("moc_host_toast")
-func moc_host_toast(_ m: UnsafePointer<CChar>?) { if let m { AutomationHost.shared.appendLog("🔔 " + String(cString: m)) } }
+func moc_host_toast(_ m: UnsafePointer<CChar>?) { moc_host_toast_orien(m, 0) }
+
+// orien theo quy ước gốc: 0 home dưới · 1 home phải · 2 home trái · 3 home trên.
+// Chỉ hiện được trong cửa sổ của chính app (app nền/app khác: iOS non-JB không cho phủ) → vẫn ghi log.
+@_cdecl("moc_host_toast_orien")
+func moc_host_toast_orien(_ m: UnsafePointer<CChar>?, _ orien: Int32) {
+    guard let m else { return }
+    let text = String(cString: m)
+    AutomationHost.shared.appendLog("🔔 " + text)
+    #if os(iOS)
+    MocToast.show(text, orien: Int(orien))
+    #endif
+}
+
+#if os(iOS)
+enum MocToast {
+    private static weak var current: UIView?
+
+    private static func angle(_ orien: Int) -> CGFloat {
+        switch orien { case 1: return .pi / 2; case 2: return -.pi / 2; case 3: return .pi; default: return 0 }
+    }
+    private static func angle(_ io: UIInterfaceOrientation) -> CGFloat {
+        switch io { case .landscapeRight: return angle(1); case .landscapeLeft: return angle(2)
+        case .portraitUpsideDown: return angle(3); default: return 0 }
+    }
+
+    static func show(_ text: String, orien: Int) {
+        DispatchQueue.main.async {
+            current?.removeFromSuperview(); current = nil
+            guard !text.isEmpty else { return }
+            let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
+                  let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return }
+            let theta = angle(orien) - angle(scene.interfaceOrientation)
+            let dx = -sin(theta).rounded(), dy = cos(theta).rounded()
+            let b = window.bounds
+            let sideways = dx != 0
+            let maxW = max(80, (sideways ? b.height : b.width) - 48)
+            let label = UILabel()
+            label.text = text; label.numberOfLines = 0; label.textAlignment = .center
+            label.textColor = .white; label.font = .systemFont(ofSize: 15, weight: .medium)
+            let fit = label.sizeThatFits(CGSize(width: maxW - 24, height: .greatestFiniteMagnitude))
+            let box = UIView(frame: CGRect(x: 0, y: 0, width: min(maxW, ceil(fit.width) + 24),
+                                           height: min(sideways ? b.width : b.height, ceil(fit.height) + 16) ))
+            box.backgroundColor = UIColor.black.withAlphaComponent(0.78)
+            box.layer.cornerRadius = 10; box.clipsToBounds = true
+            box.isUserInteractionEnabled = false; box.accessibilityLabel = text
+            label.frame = box.bounds.insetBy(dx: 12, dy: 8); box.addSubview(label)
+            let half = box.bounds.height / 2
+            box.center = CGPoint(x: b.midX + dx * (b.width / 2 - 40 - half),
+                                 y: b.midY + dy * (b.height / 2 - 80 - half))
+            box.transform = CGAffineTransform(rotationAngle: theta)
+            box.alpha = 0
+            window.addSubview(box); current = box
+            UIView.animate(withDuration: 0.2) { box.alpha = 1 }
+            let hold = min(6.0, 1.8 + Double(text.count) * 0.04)
+            UIView.animate(withDuration: 0.3, delay: hold, options: [.beginFromCurrentState], animations: { box.alpha = 0 }) { _ in
+                box.removeFromSuperview()
+            }
+        }
+    }
+}
+#endif
 
 @_cdecl("moc_host_screen_size")
 func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
@@ -167,15 +400,27 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         guard let window = scene?.windows.first(where: { $0.isKeyWindow }) ?? scene?.windows.first else { return }
         // Chụp trong hệ toạ độ pixel thiết bị (nativeBounds) để KHỚP với chuẩn hoá HID của moc_hid_touch,
         // nhờ đó toạ độ từ screen.find_color dùng trực tiếp cho touch.tap được (nhất quán mọi hướng màn hình).
-        let nb = UIScreen.main.nativeBounds
+        let screen = window.screen
+        let nb = screen.nativeBounds
         let pw = Int(nb.width), ph = Int(nb.height)
-        let bw = window.bounds.width, bh = window.bounds.height
-        guard pw > 0, ph > 0, pw <= Int32.max, ph <= Int32.max, pw <= Int.max / 4 / ph, bw > 0, bh > 0, let buf = calloc(pw * ph, 4) else { return }
+        let fixed = screen.fixedCoordinateSpace
+        let fw = fixed.bounds.width, fh = fixed.bounds.height
+        guard pw > 0, ph > 0, pw <= Int32.max, ph <= Int32.max, pw <= Int.max / 4 / ph, fw > 0, fh > 0,
+              window.bounds.width > 0, window.bounds.height > 0, let buf = calloc(pw * ph, 4) else { return }
         let cs = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(data: buf, width: pw, height: ph, bitsPerComponent: 8,
                                   bytesPerRow: pw * 4, space: cs,
                                   bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { free(buf); return }
-        ctx.scaleBy(x: CGFloat(pw) / bw, y: CGFloat(ph) / bh)
+        // CGBitmapContext có gốc DƯỚI-trái, layer UIKit vẽ theo gốc TRÊN-trái -> lật trục Y để hàng 0 của buffer là
+        // mép TRÊN (như ImageCodec.swift). Sau đó map toạ độ cửa sổ -> hệ CỐ ĐỊNH dọc (fixedCoordinateSpace) rồi
+        // nhân tỉ lệ pixel: đúng ở MỌI hướng xoay (cửa sổ ngang không bị kéo méo vào khung dọc nativeBounds).
+        ctx.translateBy(x: 0, y: CGFloat(ph))
+        ctx.scaleBy(x: 1, y: -1)
+        ctx.scaleBy(x: CGFloat(pw) / fw, y: CGFloat(ph) / fh)
+        let o = window.convert(CGPoint.zero, to: fixed)
+        let ex = window.convert(CGPoint(x: 1, y: 0), to: fixed)
+        let ey = window.convert(CGPoint(x: 0, y: 1), to: fixed)
+        ctx.concatenate(CGAffineTransform(a: ex.x - o.x, b: ex.y - o.y, c: ey.x - o.x, d: ey.y - o.y, tx: o.x, ty: o.y))
         window.layer.render(in: ctx)
         w?.pointee = Int32(pw); h?.pointee = Int32(ph)
         out.pointee = buf.assumingMemoryBound(to: UInt8.self)
@@ -225,9 +470,20 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     }
     guard (1...8).contains(orientation),
           let exif = CGImagePropertyOrientation(rawValue: UInt32(orientation)) else { return 1 }
-    let handler = VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:])
-    do { try handler.perform([req]) } catch { return 1 }
-    let obs = (req.results as? [VNRecognizedTextObservation]) ?? []
+    func recognize(_ request: VNRecognizeTextRequest) -> [VNRecognizedTextObservation]? {
+        let handler = VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:])
+        do { try handler.perform([request]) } catch { return nil }
+        return (request.results as? [VNRecognizedTextObservation]) ?? []
+    }
+    // Vision có thể từ chối tổ hợp ngôn ngữ đã đặt (khác nhau theo phiên bản iOS) -> thử lại với ngôn ngữ MẶC ĐỊNH
+    // thay vì làm screen.ocr hỏng hoàn toàn.
+    var found = recognize(req)
+    if found == nil, !req.recognitionLanguages.isEmpty {
+        let plain = VNRecognizeTextRequest()
+        plain.recognitionLevel = .accurate
+        found = recognize(plain)
+    }
+    guard let obs = found else { return 1 }
     if detail {
         let width = CGFloat(orientation >= 5 ? h : w)
         let height = CGFloat(orientation >= 5 ? w : h)

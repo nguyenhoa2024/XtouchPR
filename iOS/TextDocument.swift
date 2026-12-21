@@ -4,17 +4,55 @@ enum TextDocument {
     static let types: Set<String> = ["txt", "lua", "json", "xml", "strings", "snippet"]
     static func accepts(_ url: URL) -> Bool { types.contains(url.pathExtension.lowercased()) }
 
+    /// Lưu có kiểm xung đột: so nội dung đĩa với bản đã mở VÀ ghi trong CÙNG một vùng khoá (FileWriteGate) —
+    /// không còn khe giữa "so" và "ghi" cho bộ ghi khác trong app (Web Control) chen vào (review Codex R9-05).
+    /// Đĩa đã khác bản mở -> KHÔNG ghi đè; lưu bản của người dùng ra tệp "<tên> (xung đột).<đuôi>" cạnh đó
+    /// (không ghi đè) để không mất chỉnh sửa, rồi báo lỗi .conflict.
     static func save(_ text: String, to url: URL, original: String) throws {
-        guard text.utf8.count <= 32768 else { throw CocoaError(.fileWriteOutOfSpace) }
-        let current = try DocumentTools.preview(url)
-        guard current.utf8.elementsEqual(original.utf8) else { throw CocoaError(.fileWriteFileExists) }
-        try Data(text.utf8).write(to: url, options: .atomic)
+        guard text.utf8.count <= mocScriptLimit else { throw CocoaError(.fileWriteOutOfSpace) }
+        try FileWriteGate.perform(url) { target in
+            let current = try DocumentTools.preview(target)
+            guard current.utf8.elementsEqual(original.utf8) else {
+                throw SaveConflict(copy: try? conflictCopy(text, beside: target))
+            }
+            try Data(text.utf8).write(to: target, options: .atomic)
+        }
+    }
+
+    /// Lưu NGOÀI main (review Codex R10-02): khoá ghi + NSFileCoordinator có thể chờ bộ ghi khác/nhà cung cấp tệp —
+    /// không được chặn giao diện. Gọi từ UI: chụp sẵn văn bản + bản gốc, chờ kết quả rồi cập nhật trạng thái trên main.
+    static func saveInBackground(_ text: String, to url: URL, original: String) async throws {
+        try await Task.detached(priority: .userInitiated) {
+            try save(text, to: url, original: original)
+        }.value
+    }
+
+    struct SaveConflict: LocalizedError {
+        let copy: URL?
+        var errorDescription: String? {
+            guard let copy else { return tr("Tệp đã bị thay đổi ở nơi khác — chưa lưu.") }
+            return String(format: tr("Tệp đã bị thay đổi ở nơi khác — bản của bạn được lưu thành %@."), copy.lastPathComponent)
+        }
+    }
+
+    /// Ghi bản xung đột cạnh tệp gốc, tên duy nhất, KHÔNG ghi đè tệp nào.
+    static func conflictCopy(_ text: String, beside url: URL) throws -> URL {
+        let ext = url.pathExtension
+        let base = url.deletingPathExtension().lastPathComponent + " " + tr("(xung đột)")
+        let dir = url.deletingLastPathComponent()
+        for n in 1...100 {
+            let name = (n == 1 ? base : "\(base) \(n)") + (ext.isEmpty ? "" : "." + ext)
+            let target = dir.appendingPathComponent(name)
+            do { try Data(text.utf8).write(to: target, options: .withoutOverwriting); return target }
+            catch CocoaError.fileWriteFileExists { continue }
+        }
+        throw CocoaError(.fileWriteFileExists)
     }
 
     static func snippet(_ name: String, source: String, in directory: URL) throws -> URL {
         let base = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !base.isEmpty, !base.hasPrefix("."), !base.contains("/"), !base.utf8.contains(0),
-              !source.isEmpty, source.utf8.count <= 32768 else { throw CocoaError(.fileWriteInvalidFileName) }
+        guard !base.isEmpty, !PathBytes.hidden(base), !PathBytes.hasSlash(base), !base.utf8.contains(0),
+              !source.isEmpty, source.utf8.count <= mocScriptLimit else { throw CocoaError(.fileWriteInvalidFileName) }
         let url = directory.appendingPathComponent(base).appendingPathExtension("snippet")
         try Data(source.utf8).write(to: url, options: .withoutOverwriting)
         return url
@@ -35,7 +73,7 @@ enum TextDocument {
     }
 
     static func fields(_ text: String) throws -> [Field] {
-        guard text.utf8.count <= 32768 else { throw CocoaError(.fileReadTooLarge) }
+        guard text.utf8.count <= mocScriptLimit else { throw CocoaError(.fileReadTooLarge) }
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
         var result = [Field]()
         func visit(_ node: Any, _ path: String, depth: Int) throws {
@@ -56,5 +94,42 @@ enum TextDocument {
         }
         try visit(object, "$", depth: 0)
         return result
+    }
+}
+
+/// Khoá ghi chung cho các bộ ghi tệp ĐI QUA nó (Studio, DocumentView, Web Control /write_file và /api/*):
+/// "đọc-so-ghi" của một bộ ghi không xen với bộ ghi khác (R9-05). Trên iOS thêm NSFileCoordinator để phối hợp
+/// với bộ ghi NGOÀI app tôn trọng điều phối tệp (Files/File Provider). Bộ ghi không điều phối thì không chặn được —
+/// khi đó kiểm nội dung + bản xung đột (TextDocument.save) là lớp bảo vệ còn lại.
+enum FileWriteGate {
+    /// Đệ quy: thao tác nhiều bước (exclusive) có thể gọi perform bên trong mà không tự khoá chết.
+    private static let lock = NSRecursiveLock()
+
+    /// Kiểm-rồi-làm nhiều tệp (Web Control: chép/chuyển/xoá/ghi — R11-03) giữ CÙNG khoá với các thao tác khác
+    /// ĐI QUA FileWriteGate (lưu của Studio/DocumentView, ghi/chép/chuyển/xoá của Web Control). KHÔNG bao trùm mọi bộ
+    /// ghi trong app: thao tác của trình quản lý tệp (Explorer), `file.*`/`io` của script Lua, giải nén ZIP và tiến
+    /// trình ngoài (app Tệp) không lấy khoá này. Thao tác tệp REST của Web Control (ghi/xoá/chép/chuyển) chạy THEO FILE
+    /// DESCRIPTOR từ thư mục gốc (`AnchoredFS`, FA9: openat/mkdirat/renameat/linkat/unlinkat + O_NOFOLLOW) — các bộ ghi
+    /// ngoài khoá có tráo thư mục thành symlink giữa chừng cũng chỉ làm thao tác thất bại, không ra ngoài gốc.
+    static func exclusive<T>(_ body: () throws -> T) rethrows -> T {
+        lock.lock(); defer { lock.unlock() }
+        return try body()
+    }
+
+    static func perform<T>(_ url: URL, _ body: (URL) throws -> T) throws -> T {
+        lock.lock(); defer { lock.unlock() }
+        #if canImport(Darwin)
+        var coordinationError: NSError?
+        var outcome: Result<T, Error>?
+        NSFileCoordinator(filePresenter: nil).coordinate(writingItemAt: url, options: .forReplacing,
+                                                         error: &coordinationError) { target in
+            outcome = Result { try body(target) }
+        }
+        if let coordinationError { throw coordinationError }
+        guard let outcome else { throw CocoaError(.fileWriteUnknown) }
+        return try outcome.get()
+        #else
+        return try body(url)
+        #endif
     }
 }

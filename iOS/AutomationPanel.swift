@@ -14,11 +14,24 @@ struct AutomationPanel: View {
     sys.log('OCR: '..screen.ocr())
     sys.toast('XtouchPR automation')
     """
+    @AppStorage(AutomationHost.selectedScriptKey) private var selectedScript = ""
     @State private var tapX = ""
     @State private var tapY = ""
 
     var body: some View {
         List {
+            Section(tr("Script đã chọn")) {
+                if let url = host.selectedScriptURL {
+                    Label(url.lastPathComponent, systemImage: "checkmark.circle.fill")
+                    Button { host.runFile(url) } label: {
+                        Label(tr("Chạy script đã chọn"), systemImage: "play.fill")
+                    }.buttonStyle(.borderedProminent).disabled(host.running)
+                } else {
+                    Text(tr("Chưa chọn script — giữ một tệp .lua trong Tệp rồi chọn \"Chọn làm script chạy\"."))
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .id(selectedScript)
             Section(tr("Script tự động")) {
                 TextEditor(text: $script)
                     .accessibilityLabel(tr("Script tự động"))
@@ -27,13 +40,17 @@ struct AutomationPanel: View {
                     .font(.system(.body, design: .monospaced))
                     .mocAutocorrectionDisabled()
                 HStack {
-                    Button { host.run(script) } label: {
+                    Button { host.run(script, viaApp: true) } label: {
                         Label(tr("Chạy"), systemImage: "play.fill")
                     }.buttonStyle(.borderedProminent).disabled(host.running)
                     Button { host.requestStop() } label: {
                         Label(tr("Dừng"), systemImage: "stop.fill")
                     }.buttonStyle(.bordered).tint(.red).disabled(!host.running)
-                    if host.running { Spacer(); ProgressView() }
+                    Button { host.setPaused(!host.paused) } label: {
+                        Label(host.paused ? tr("Tiếp tục") : tr("Tạm dừng"),
+                              systemImage: host.paused ? "playpause.fill" : "pause.fill")
+                    }.buttonStyle(.bordered).disabled(!host.running)
+                    if host.running && !host.paused { Spacer(); ProgressView() }
                 }
             }
 
@@ -48,7 +65,7 @@ struct AutomationPanel: View {
                     TextField("X", text: $tapX).keyboardType(.numbersAndPunctuation)
                     TextField("Y", text: $tapY).keyboardType(.numbersAndPunctuation)
                     Button(tr("Chạm")) {
-                        if let x = Double(tapX), let y = Double(tapY) { host.run("touch.tap(\(x), \(y))") }
+                        if let x = Double(tapX), let y = Double(tapY) { host.run("touch.tap(\(x), \(y))", viaApp: true) }
                     }.buttonStyle(.bordered).disabled(host.running || Double(tapX) == nil || Double(tapY) == nil)
                 }
             }

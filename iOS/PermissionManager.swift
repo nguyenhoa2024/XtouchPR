@@ -2,7 +2,7 @@
 //
 // Nguyên tắc (theo chỉ thị chủ dự án):
 //  - KHÔNG kiểm tra quyền bằng cách đọc Entitlements.plist nguồn. Entitlement được đọc RUNTIME
-//    từ binary ĐÃ KÝ qua SecTaskCopyValueForEntitlement; quyền người dùng qua authorization-status
+//    từ chữ ký code của binary ĐÃ KÝ (EntitlementReader.c); quyền người dùng qua authorization-status
 //    API chính thức của Apple; khả năng hệ thống qua API hệ thống.
 //  - KHÔNG tự nâng quyền, KHÔNG vượt cơ chế bảo mật. Chỉ phản ánh trạng thái thật + xin quyền hợp lệ.
 //  - Phân biệt: entitlement (ký) · capability · quyền người dùng · usage-string · provisioning ·
@@ -19,6 +19,7 @@ import AVFoundation
 import Photos
 import Contacts
 import UIKit
+import SwiftUI
 
 // Khớp enum trong AutoBridge.c
 private let PERM_DENIED: Int32 = 0
@@ -26,18 +27,29 @@ private let PERM_GRANTED: Int32 = 1
 private let PERM_NOT_DETERMINED: Int32 = 2
 private let PERM_RESTRICTED: Int32 = 3
 private let PERM_UNAVAILABLE: Int32 = 4
+private let PERM_LIMITED: Int32 = 5        // cấp một phần (Photos chọn ảnh / Contacts iOS 18)
 private let PERM_UNKNOWN_CAP: Int32 = -1
 
-private enum PermCap: String {
+private enum PermCap: String, CaseIterable {
     case camera, photos, photos_add, contacts
     case local_network, background_refresh
     case hid, screen_capture, accelerometer, app_group
 }
 
-/// Đọc entitlement ĐÃ KÝ vào binary đang chạy (KHÔNG đọc tệp .plist nguồn).
+/// Entitlements ĐÃ KÝ trong chính tệp thực thi đang chạy (KHÔNG đọc tệp .plist nguồn).
+/// SecTaskCopyValueForEntitlement không thuộc SDK iOS công khai → đọc chữ ký code qua
+/// moc_read_signed_entitlements (iOS/EntitlementReader.c, chỉ đọc tệp, không private API).
+private let signedEntitlements: [String: Any] = {
+    guard let exe = Bundle.main.executablePath else { return [:] }
+    var buf = [CChar](repeating: 0, count: 1 << 20)
+    let n = moc_read_signed_entitlements(exe, &buf, buf.count)
+    guard n > 0 else { return [:] }
+    let data = buf.withUnsafeBytes { Data($0.prefix(Int(n))) }
+    return (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] ?? [:]
+}()
+
 private func signedEntitlementPresent(_ key: String) -> Bool {
-    guard let task = SecTaskCreateFromSelf(nil) else { return false }
-    guard let value = SecTaskCopyValueForEntitlement(task, key as CFString, nil) else { return false }
+    guard let value = signedEntitlements[key] else { return false }
     if let b = value as? Bool { return b }          // boolean entitlement: tôn trọng giá trị
     return true                                     // string/array present -> coi là có
 }
@@ -54,7 +66,8 @@ private func mapAV(_ s: AVAuthorizationStatus) -> Int32 {
 
 private func mapPhotos(_ s: PHAuthorizationStatus) -> Int32 {
     switch s {
-    case .authorized, .limited: return PERM_GRANTED   // 'limited' coi như đủ dùng
+    case .authorized: return PERM_GRANTED
+    case .limited: return PERM_LIMITED
     case .denied: return PERM_DENIED
     case .notDetermined: return PERM_NOT_DETERMINED
     case .restricted: return PERM_RESTRICTED
@@ -69,8 +82,8 @@ private func mapContacts(_ s: CNAuthorizationStatus) -> Int32 {
     case .notDetermined: return PERM_NOT_DETERMINED
     case .restricted: return PERM_RESTRICTED
     default:
-        // iOS 18 thêm .limited; coi như đủ dùng. @unknown fallback.
-        if #available(iOS 18.0, *), s == .limited { return PERM_GRANTED }
+        // iOS 18 thêm .limited (chỉ một phần danh bạ). @unknown fallback.
+        if #available(iOS 18.0, *), s == .limited { return PERM_LIMITED }
         return PERM_UNAVAILABLE
     }
 }
@@ -156,5 +169,110 @@ public func moc_host_perm_status(_ cap: UnsafePointer<CChar>?) -> Int32 {
 public func moc_host_perm_request(_ cap: UnsafePointer<CChar>?) -> Int32 {
     guard let cap = cap, let c = PermCap(rawValue: String(cString: cap)) else { return PERM_UNKNOWN_CAP }
     return requestFor(c)
+}
+
+// ---------- Màn hình "Quyền truy cập": trạng thái RUNTIME thật + xin quyền người dùng hợp lệ ----------
+private func permTitle(_ c: PermCap) -> String {
+    switch c {
+    case .camera: return tr("Camera")
+    case .photos: return tr("Thư viện ảnh (đọc/ghi)")
+    case .photos_add: return tr("Thư viện ảnh (chỉ thêm)")
+    case .contacts: return tr("Danh bạ")
+    case .local_network: return tr("Mạng cục bộ")
+    case .background_refresh: return tr("Làm mới nền")
+    case .hid: return tr("Chạm/phím (HID)")
+    case .screen_capture: return tr("Chụp toàn màn hình")
+    case .accelerometer: return tr("Mô phỏng cảm biến")
+    case .app_group: return tr("App Group (Widget)")
+    }
+}
+
+private func permKindTitle(_ c: PermCap) -> String {
+    switch c {
+    case .camera, .photos, .photos_add, .contacts: return tr("Quyền người dùng")
+    case .local_network: return tr("Quyền mạng — iOS hỏi khi kết nối lần đầu")
+    case .background_refresh: return tr("Cài đặt hệ thống")
+    case .hid, .screen_capture, .accelerometer, .app_group: return tr("Entitlement — Apple cấp khi ký")
+    }
+}
+
+private func permStatusTitle(_ c: PermCap, _ s: Int32) -> String {
+    if c == .local_network { return tr("iOS không cho đọc") }
+    switch s {
+    case PERM_GRANTED: return tr("Đã cấp")
+    case PERM_LIMITED: return tr("Cấp một phần")
+    case PERM_DENIED: return tr("Bị từ chối")
+    case PERM_RESTRICTED: return tr("Bị hạn chế")
+    case PERM_NOT_DETERMINED: return tr("Chưa hỏi")
+    default: return tr("Không khả dụng")
+    }
+}
+
+private func permStatusColor(_ s: Int32) -> Color {
+    switch s {
+    case PERM_GRANTED: return .green
+    case PERM_LIMITED: return .orange
+    case PERM_DENIED, PERM_RESTRICTED: return .red
+    default: return .secondary
+    }
+}
+
+struct PermissionsView: View {
+    private struct Row: Identifiable {
+        let cap: PermCap
+        let status: Int32
+        var id: String { cap.rawValue }
+    }
+    @Environment(\.scenePhase) private var phase
+    @State private var rows: [Row] = []
+    @State private var requesting: String?
+
+    var body: some View {
+        List {
+            Section(footer: Text(tr("Quyền người dùng xin trực tiếp tại đây. Entitlement do Apple cấp và ký vào ứng dụng — không xin được lúc chạy; XtouchPR không tự nâng quyền."))) {
+                ForEach(rows) { r in
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(permTitle(r.cap))
+                            Text(permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
+                        }
+                        Spacer()
+                        if requesting == r.id {
+                            ProgressView()
+                        } else if r.status == PERM_NOT_DETERMINED && ([.camera, .photos, .photos_add, .contacts] as [PermCap]).contains(r.cap) {
+                            Button(tr("Xin quyền")) { request(r.cap) }
+                                .buttonStyle(.borderless)
+                                .disabled(requesting != nil)
+                        }
+                        Text(permStatusTitle(r.cap, r.status))
+                            .font(.callout)
+                            .foregroundColor(permStatusColor(r.status))
+                    }
+                }
+            }
+            Section {
+                Button(tr("Mở Cài đặt iOS")) {
+                    if let u = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(u) }
+                }
+                Button(tr("Làm mới")) { reload() }
+            }
+        }
+        .navigationTitle(tr("Quyền truy cập"))
+        .onAppear { reload() }
+        .onChange(of: phase) { p in if p == .active { reload() } }   // quay lại từ Cài đặt iOS
+    }
+
+    private func reload() {
+        rows = PermCap.allCases.map { Row(cap: $0, status: statusFor($0)) }
+    }
+
+    // requestFor chặn bằng semaphore tới khi người dùng trả lời → chạy luồng nền, main vẫn rảnh để hiện hộp thoại.
+    private func request(_ cap: PermCap) {
+        requesting = cap.rawValue
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = requestFor(cap)
+            DispatchQueue.main.async { requesting = nil; reload() }
+        }
+    }
 }
 #endif

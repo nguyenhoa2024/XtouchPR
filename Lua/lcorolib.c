@@ -18,6 +18,14 @@
 #include "lualib.h"
 
 
+/* XtouchPR: kiểm yêu cầu hủy (Dừng / os.exit / os.restart) ngay khi một coroutine trả quyền về luồng gọi — đặt bởi
+   engine (iOS/AutoBridge.c), NULL = hành vi Lua gốc. Hàm có thể ném lỗi (không trả về). Gọi TẠI ĐÂY (không bọc
+   coroutine.resume/wrap bằng hàm C khác) để luaL_where(L, 1) của auxwrap vẫn chỉ đúng lời gọi Lua. Định nghĩa ở
+   Lua/lmochook.c. (review Codex R14-04, R15-02) */
+extern void (*moc_co_resume_check) (lua_State *L);
+#define moc_co_check(L)  { if (moc_co_resume_check) moc_co_resume_check(L); }
+
+
 static lua_State *getco (lua_State *L) {
   lua_State *co = lua_tothread(L, 1);
   luaL_argexpected(L, co, 1, "thread");
@@ -57,6 +65,7 @@ static int luaB_coresume (lua_State *L) {
   lua_State *co = getco(L);
   int r;
   r = auxresume(L, co, lua_gettop(L) - 1);
+  moc_co_check(L);  /* XtouchPR */
   if (l_unlikely(r < 0)) {
     lua_pushboolean(L, 0);
     lua_insert(L, -2);
@@ -86,8 +95,10 @@ static int luaB_auxwrap (lua_State *L) {
       lua_insert(L, -2);
       lua_concat(L, 2);
     }
+    moc_co_check(L);  /* XtouchPR: đang hủy -> ném yêu cầu hủy thay cho lỗi của coroutine */
     return lua_error(L);  /* propagate error */
   }
+  moc_co_check(L);  /* XtouchPR */
   return r;
 }
 

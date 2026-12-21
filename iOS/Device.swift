@@ -149,6 +149,19 @@ func moc_host_device_num(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
 }
 
 #if os(iOS)
+private var deviceKeepAwake = false   // chỉ truy cập trên main thread
+
+/// Tuỳ chọn "Giữ màn hình sáng" (no_idle/Insomnia của bản gốc) — chỉ hiệu lực khi app foreground (iOS non-JB).
+enum MocIdle {
+    static let key = "noIdle"
+    static var preferred: Bool { UserDefaults.standard.bool(forKey: key) }
+    /// Áp trạng thái hiệu lực = tuỳ chọn người dùng HOẶC script (device.reset_idle/keep awake). Gọi trên main.
+    static func apply() {
+        guard Thread.isMainThread else { DispatchQueue.main.async { apply() }; return }
+        UIApplication.shared.isIdleTimerDisabled = preferred || deviceKeepAwake
+    }
+}
+
 private func deviceActionError(_ key: String, _ arg: Double) -> String? {
     switch key {
     case "set_brightness":
@@ -191,13 +204,67 @@ private func deviceActionError(_ key: String, _ arg: Double) -> String? {
         AudioServicesPlaySystemSound(kSystemSoundID_Vibrate)
         #endif
     case "reset_idle":
-        UIApplication.shared.isIdleTimerDisabled = arg != 0
+        if arg < 0 {
+            // Đặt lại bộ đếm tự khóa: bật rồi trả isIdleTimerDisabled (iOS khởi động lại bộ đếm). Chỉ hiệu lực khi app foreground.
+            if !deviceKeepAwake && !MocIdle.preferred {
+                UIApplication.shared.isIdleTimerDisabled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { MocIdle.apply() }
+            }
+        } else {
+            deviceKeepAwake = arg != 0
+            MocIdle.apply()
+        }
     default:
         return "hành động không hỗ trợ"
     }
     return nil
 }
 #endif
+
+#if os(iOS)
+private var devicePlayer: AVAudioPlayer?   // chỉ truy cập trên main thread
+#endif
+
+/// device.play_sound(path[, loops]) — phát tệp âm thanh (AVAudioPlayer, mix cùng âm khác). loops: 0 = 1 lần, -1 = lặp mãi.
+@_cdecl("moc_host_play_file")
+func moc_host_play_file(_ path: UnsafePointer<CChar>?, _ loops: Int32,
+                        _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    #if os(iOS)
+    guard let path else { err?.pointee = strdup("thiếu đường dẫn"); return 1 }
+    let url = URL(fileURLWithPath: String(cString: path))
+    var failure: String?
+    let work: () -> Void = {
+        guard FileManager.default.isReadableFile(atPath: url.path) else { failure = "không đọc được tệp âm thanh"; return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.numberOfLoops = Int(loops)
+            guard player.prepareToPlay(), player.play() else { failure = "không phát được tệp âm thanh"; return }
+            devicePlayer?.stop()
+            devicePlayer = player
+        } catch {
+            failure = "không phát được tệp âm thanh: \(error.localizedDescription)"
+        }
+    }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    guard let message = failure else { return 0 }
+    err?.pointee = strdup(message)
+    return 1
+    #else
+    err?.pointee = strdup("chỉ hỗ trợ iOS")
+    return 1
+    #endif
+}
+
+@_cdecl("moc_host_stop_sound")
+func moc_host_stop_sound() -> Int32 {
+    #if os(iOS)
+    let work: () -> Void = { devicePlayer?.stop(); devicePlayer = nil }
+    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    #endif
+    return 0
+}
 
 @_cdecl("moc_host_device_action")
 func moc_host_device_action(_ key: UnsafePointer<CChar>?, _ arg: Double,

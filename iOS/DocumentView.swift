@@ -24,6 +24,7 @@ struct DocumentView: View {
     let url: URL
     @State private var content = ""
     @State private var original: String?
+    @State private var saving = false
     @State private var error = ""
     @State private var fields = [TextDocument.Field]()
     @State private var filter = ""
@@ -40,13 +41,19 @@ struct DocumentView: View {
                     .modifier(CodeAppearance())
                     .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
                 Button(tr("Lưu thay đổi")) {
-                    do {
-                        try TextDocument.save(content, to: url, original: original)
-                        self.original = content
-                        error = ""
-                    } catch { self.error = error.localizedDescription }
-                }.disabled(!dirty || content.utf8.count > 32768)
-                if content.utf8.count > 32768 { Text(tr("Mã vượt 32 KiB")) }
+                    // Lưu ngoài main (R10-02); chụp bản đang lưu.
+                    let text = content
+                    saving = true
+                    Task {
+                        do {
+                            try await TextDocument.saveInBackground(text, to: url, original: original)
+                            self.original = text
+                            error = ""
+                        } catch { self.error = error.localizedDescription }
+                        saving = false
+                    }
+                }.disabled(!dirty || saving || content.utf8.count > mocScriptLimit)
+                if content.utf8.count > mocScriptLimit { Text(tr("Mã vượt 256 KiB")) }
                 NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: $content, width: indent) }
                 if url.pathExtension.lowercased() == "json" {
                     Button(tr("Đọc cấu trúc JSON")) {
@@ -97,7 +104,7 @@ struct SnippetLibrary: View {
                         name = ""
                         reload()
                     } catch { self.error = error.localizedDescription }
-                }.disabled(name.isEmpty || source.isEmpty || source.utf8.count > 32768)
+                }.disabled(name.isEmpty || source.isEmpty || source.utf8.count > mocScriptLimit)
             }
             if !error.isEmpty { Text(error).foregroundColor(.red) }
             Section(tr("Chèn vào cuối mã")) {
@@ -106,7 +113,7 @@ struct SnippetLibrary: View {
                         do {
                             let snippet = try DocumentTools.preview(url)
                             let result = source + (source.isEmpty || source.hasSuffix("\n") ? "" : "\n") + snippet
-                            guard result.utf8.count <= 32768 else { error = tr("Mã vượt 32 KiB"); return }
+                            guard result.utf8.count <= mocScriptLimit else { error = tr("Mã vượt 256 KiB"); return }
                             source = result
                             dismiss()
                         } catch { self.error = error.localizedDescription }

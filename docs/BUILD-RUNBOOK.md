@@ -52,6 +52,11 @@ re_embed.c, require bị sandbox). Kiểm sau khi `xcodegen generate`:
 `grep -c lpeg Moc.xcodeproj/project.pbxproj` phải > 0 (6 .c + re_embed.c trong Sources).
 Provenance/checksum: `docs/deep-audit/DEPENDENCY-SECURITY.md` + `Lua/lpeg/README.provenance.md`.
 
+LPegLabel 1.6.1 (MIT) nằm trong `Lua/lpeglabel/*.c` + `relabel_embed.c` (cùng cơ chế: nguồn `- path: Lua`, excludes
+`lpeglabel/*.lua|HISTORY|LICENSE|*.md`). Ký hiệu C đã đổi tên `lpl_*` (`lpl_rename.h`) nên liên kết cùng LPeg không trùng.
+Sau `xcodegen generate`: `grep -c lpl Moc.xcodeproj/project.pbxproj` phải > 0 (5 .c + relabel_embed.c trong Sources).
+Provenance: `Lua/lpeglabel/README.provenance.md`.
+
 ## Bản phát triển ký trên máy thật
 
 Cần tài khoản Developer, profile hợp lệ cho từng target và thiết bị đã pair,

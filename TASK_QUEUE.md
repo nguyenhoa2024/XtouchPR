@@ -1,6 +1,6 @@
 # TASK_QUEUE — XtouchPR (chế độ thực thi liên tục)
 
-> Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).
+> Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⏭ gộp vào mục khác · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).
 > Mẫu số parity = **107 API native có bằng chứng call-site (16 namespace)** — xem `docs/PARITY-AUDIT.md`. "269" là SAI (không dùng). Cập nhật PROGRESS.md sau mỗi module.
 
 ## Phân công song song CLAUDE × CODEX (worktree riêng)
@@ -14,23 +14,23 @@
 - ✅ A3 sys POSIX (free_disk_space/getpid/getppid/realpath/utsname)
 - ✅ A4 http put/delete/head + screen.get_color_rgb (af18adc, Codex 0 finding)
 - ✅ A4b thread (hợp tác/coroutine) + timer (tick/sleep/elapsed) — f8139e9 [Claude]
-- ⬜ A5 string extras (pure Lua, testable): reverse/upper/lower có sẵn → thêm explode/count/capitalize/title/starts/ends đã có; rà tên gốc
-- ⬜ A6 json variants (encode pretty / null handling) nếu khớp gốc
-- ⬜ A7 screen host metrics (scale_factor/logical/rotate_xy) — cần host hook (I&U)
-- ⬜ A8 image variants (png/load_data/new_text_image/width/height) — cần host decode/encode (I&U)
+- ⏭ A5 string extras (pure Lua, testable): reverse/upper/lower có sẵn → thêm explode/count/capitalize/title/starts/ends đã có; rà tên gốc — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
+- ⏭ A6 json variants (encode pretty / null handling) nếu khớp gốc — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
+- ⏭ A7 screen host metrics (scale_factor/logical/rotate_xy) — cần host hook (I&U) — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
+- ⏭ A8 image variants (png/load_data/new_text_image/width/height) — cần host decode/encode (I&U) — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
 - ✅ A9 device reads+actions (brightness/orientation/vendor_id/set_brightness/flash/vibrate/reset_idle) — C 09cc969/ff5f9d1 + host Swift [Codex] (I&U)
 - ✅ A10 app used_memory/is_front + bundle_path/data_path (C f51fa67 + host Swift) [Claude+Codex] (I&U)
-- ⬜ A11 dialog variants (I&U)
+- ⏭ A11 dialog variants (I&U) — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
 - ✅ A12 plist encode/decode/read/write — 17615e5 + **fff472c** [Claude]. Decode nay hỗ trợ CẢ XML LẪN binary plist (bplist00, thuần Lua 5.4, kiểm biên, test+ASan). Còn lại: encode vẫn chỉ XML (không encode data/date), uid→số thô.
-- ⬜ A13 touch/key phần state không cần HID (nếu có) — phần lớn chờ quyền
+- ⏭ A13 touch/key phần state không cần HID (nếu có) — phần lớn chờ quyền — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
 - ❌ http.lua (chạy code tải về) — KHÔNG làm: rủi ro bảo mật (chạy mã từ xa)
 
 ## B. Nhóm Platform/Private (~30) — rà soát + phương án thay thế
 - ✅ B1 docs/PLATFORM-PRIVATE-AUDIT.md — ~10/30 có API công khai thay thế → chuyển sang hàng đợi A (I&U)
 
 ## C. Chức năng chờ quyền — hoàn thiện phần source độc lập
-- ⬜ C1 touch/key: interface + xử lý thiếu quyền (đã có host hook) — rà soát hoàn thiện
-- ⬜ C2 screen chụp toàn màn hình: interface rõ, degrade an toàn (source giữ)
+- ⏭ C1 touch/key: interface + xử lý thiếu quyền (đã có host hook) — rà soát hoàn thiện — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
+- ⏭ C2 screen chụp toàn màn hình: interface rõ, degrade an toàn (source giữ) — ⏭ gộp vào FINAL AUDIT 2026-12-21: trạng thái từng API ở `docs/API-PARITY-MATRIX.md` (176 API, MISSING 0)
 
 ## D. Hạng mục ứng dụng lớn  [Codex/nhóm B]
 - ✅ D1 AppIcon chính thức (tự thiết kế PIL, 18 slot, Assets.xcassets) — 96bc0d9, merge 2dfd932 [Codex]
@@ -104,12 +104,62 @@ Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm 
 
 ## Z. COMPLETE ALL FEASIBLE (2026-12-20) — 21 SCOPE + APPLE-public
 - ✅ Z1 thread.* scheduler hợp tác (current_id/dispatch/kill/register_event/unregister_event/timer_start/timer_stop/wait + pump/run_loop/emit) + timer.after/every/cancel — [Claude] prelude, apicover PASS, strict -Werror OK
-- 🔄 Z2 utils.qr_encode — vendored qrcodegen (MIT) C + bridge → image [Claude]
-- 🔄 Z3 sys.net_time — parse HTTP Date header [Claude]
-- 🔄 Z4 cloud_ocr.ocr (opt-in, endpoint cấu hình, data-control) + vocr.report_error (local log) [Claude]
-- 🔄 Z5 utils.launch_args / is_launch_via_app — host extern + prelude [Claude]
-- 🔄 Z6 ftp.download/upload — iOS/FtpBackend.c BSD sockets + in-proc mock test [Claude; Codex exec kết thúc sau 1 bước → Claude làm]
-- ⬜ Z7 webview.* — C bridge + Swift WKWebView (UNTESTED-device) [Claude]
-- ⬜ Z8 utils Contacts/Camera/Photos — host Swift + Info.plist usage strings (CÔNG KHAI, chỉ cần user-permission, KHÔNG Entitlements) [Claude]
-- ⬜ Z9 APPLE-FINAL-PERMISSION-REQUEST.md + cập nhật toàn bộ hồ sơ Apple VI/EN
+- ✅ Z2 utils.qr_encode — vendored qrcodegen (MIT) C + bridge → image [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z3 sys.net_time — parse HTTP Date header [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z4 cloud_ocr.ocr (opt-in, endpoint cấu hình, data-control) + vocr.report_error (local log) [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z5 utils.launch_args / is_launch_via_app — host extern + prelude [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z6 ftp.download/upload — iOS/FtpBackend.c BSD sockets + in-proc mock test [Claude; Codex exec kết thúc sau 1 bước → Claude làm] — rà lại 2026-12-21: CÓ (`iOS/FtpBackend.c`, test `tests/ftpapi.c` + `tests/ftplua.c`, ASan)
+- ✅ Z7 webview.* — C bridge + Swift WKWebView (UNTESTED-device) [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z8 utils Contacts/Camera/Photos — host Swift + Info.plist usage strings (CÔNG KHAI, chỉ cần user-permission, KHÔNG Entitlements) [Claude] — rà lại 2026-12-21: CÓ trong mã + test `tests/apicover.c` (Linux); phần host iOS chưa chạy trên iPhone
+- ✅ Z9 APPLE-FINAL-PERMISSION-REQUEST.md + cập nhật toàn bộ hồ sơ Apple VI/EN — rà lại 2026-12-21: CÓ `docs/APPLE-FINAL-PERMISSION-REQUEST.md` + `docs/apple-submission/` (không khẳng định Apple cấp quyền)
 > Ghi chú Codex: trong môi trường này `codex exec` thường kết thúc sau 1 lần gọi tool (reasoning effort none) → không hoàn thành triển khai đa-file; Codex dùng cho REVIEW một-phát (đã bắt được lỗi atomicity thật ở lô trước). Claude đảm nhận triển khai, Codex review chéo.
+
+## FA. FINAL AUDIT XtouchPR vs MKTouch (2026-12-21, TEST, chưa commit) — chi tiết: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md`
+- ✅ FA1 Engine: io/debug/os.exit, Dừng không bị nuốt, stdin/FIFO, coroutine hook (R13→R17) [Claude; Codex review]
+- ✅ FA2 Web Control: 13 route REST + luồng nhật ký SSE + trang: nhật ký trực tiếp, quản lý script đủ như script_choose (thư mục con) + soạn (lưu/kiểm cú pháp/chạy) [Claude; Codex R14→R17]
+- ✅ FA3 Trình xem SQLite chỉ đọc (C + Swift + SwiftUI; đếm có chặn, huỷ, bất biến) [Claude; Codex R16→R17]
+- ✅ FA4 Mở bằng…, zoom canvas Công cụ ảnh (+ `@GestureState`), sửa release-validate [Claude]
+- ✅ FA5 Codex R18 xác minh vá R17 (12 FIXED, 3 PARTIAL → vá) + vá R18 (6 MAJOR + 4 MINOR) [Codex review; Claude vá]
+- ✅ FA6 script_edit như CodeMirror gốc: tô màu Lua, số dòng, không ngắt dòng, khớp ngoặc, vạch dòng, chỗ trùng, Tab/Enter/tự lùi — tự viết, đo trên WebKitGTK [Claude]
+- ✅ FA11 Codex R19 (9 FIXED, 1 PARTIAL R18-02) + vá R19 (3 MAJOR + 5 MINOR) [Codex review; Claude vá]
+- ✅ FA12 Codex R20 (7 FIXED + R18-02, 1 PARTIAL R19-04) + vá R20 (3 MAJOR + 7 MINOR) + 2 lỗi tự đo trên WebKit [Codex review; Claude vá]
+- ✅ FA13 Codex R21 (10/10 FIXED + R19-04) + vá R21 (2 MAJOR + 5 MINOR) [Codex review; Claude vá]
+- ✅ FA14 Codex R22 (6 FIXED, 1 PARTIAL) + vá R22 (3 MINOR) [Codex review; Claude vá]
+- ✅ FA7a `user_conf` gốc: route `/get_user_conf`·`/set_user_conf` + mục Tuỳ chọn trên trang + công tắc điểm chạm trong app (4/12 khoá; 8 khoá JB/dịch vụ nền = PL) — trang `user_conf` MISSING → P [Claude]
+- ✅ FA15 Codex R23 (R22 3/3 FIXED; FA7a 2 MAJOR + 3 MINOR) + vá R23 [Codex review; Claude vá]
+- ✅ FA7b trang `about` gốc → mục Giới thiệu + `tests/credits_sync.py` [Claude]
+- ✅ FA16 Codex R24 xác minh vá R23 + review FA7b [Codex] — 4 FIXED + 1 PARTIAL; R24-01 MAJOR + R24-02/03 MINOR đã vá [Claude], kiểm âm 18/18
+- ✅ FA17 `dm.lua` + native `matrix_dict` gốc → `iOS/MatrixDict.c` + binding + `require("dm")` (test lõi + engine, kiểm âm 35/35) [Claude]
+- ✅ FA17b trang web Bitmap Font Builder (`matrix_dict.html` gốc) — `/matrix_dict` PARTIAL (luồng dựng đủ; mẫu sinh mã, ảnh bit PNG, kính lúp, vùng tìm → FA17c) [Claude] — mdharness + mdcross + WebKit thật, kiểm âm 47/47
+- ✅ FA18 Codex R25 review FA17 + xác minh vá R24 [Codex] — R24 2 FIXED + 1 PARTIAL; FA17 1 CRITICAL + 7 MAJOR + 4 MINOR → đã vá 12/12 [Claude], kiểm âm 40/41 (+1 không tất định)
+- ✅ FA19 Codex R26 xác minh vá R25 + review FA17b (trang `/matrix_dict`) [Codex] — R25 12 FIXED + 1 PARTIAL; FA17b 6 MAJOR + 5 MINOR → đã vá 11/11 [Claude], kiểm âm 43/44 (+1 tương đương)
+- ✅ FA20 Codex R27 xác minh vá R26 + review FA9 (AnchoredFS) + lpeglabel [Codex] — R26 9 FIXED + 2 PARTIAL; 2 MAJOR + 6 MINOR → đã vá 8/8 [Claude]
+- ✅ FA17c trang `/matrix_dict`: mã mẫu 6 ô (biến như gốc, thay một lượt), vùng tìm `$metaRect`, ảnh bit PNG (tải / lưu `res/`) + `$imgFileBaseName`, kính lúp [Claude] — kiểm âm 33/33
+- ✅ FA23 Codex R28 xác minh vá R27 (8/8 FIXED) + review FA17c [Codex] — 4 MAJOR + 7 MINOR → đã vá 11/11 [Claude] + kiểm mới `tests/mdtpl.c` (mã mẫu → Lua 5.4 thật)
+- ✅ FA17d trang `/matrix_dict`: phóng bánh xe/véo quanh điểm (như gốc ×1,1/×0,9, 0,1–20×), ô toạ độ vùng tìm, huỷ kéo trả vùng cũ [Claude] — kiểm âm 19/20 (1 tương đương); còn thiếu so với gốc: menu chuột phải dạng menu (chức năng đã có bằng nút/ô), kéo thả sắp xếp dải màu
+- ✅ FA24 Codex R29 xác minh vá R28 (10 FIXED + 1 PARTIAL) + review FA17d (4 MAJOR + 6 MINOR) → Claude vá 10/10, kiểm âm 41/42 (1 tương đương)
+- ✅ FA26 Codex R30 xác minh vá R29 (9 FIXED + 1 PARTIAL) + 2 MAJOR + 4 MINOR → Claude vá 6/6
+- ✅ FA27 Codex R31 xác minh vá R30 (5 FIXED + 1 PARTIAL) + 0 MAJOR + 5 MINOR → Claude vá 5/5, kiểm âm 6/6
+- ✅ FA28 Codex R32 xác minh vá R31 [Codex] — R31-01…05 + R30-05 FIXED; 0 MAJOR + 2 MINOR (test) → Claude vá 2/2, kiểm âm R32 6/6 (harness cũ 4/6)
+- ✅ FA29 FTP không chết vì SIGPIPE khi máy chủ sập giữa lúc gửi (`SO_NOSIGPIPE`/`MSG_NOSIGNAL`) [Claude] — `tests/ftpapi.c` phiên 3 (mã cũ RC=141 3/3)
+- ✅ FA30 Codex R33 review FA25 + FA29 + vá R32 + `require` [Codex] — R32 FIXED; 5 MAJOR + 6 MINOR → Claude vá 11/11, kiểm âm 12/12
+- ✅ FA32 Codex R34 xác minh R33 (8 FIXED + 3 PARTIAL) + review FA31 (5 MAJOR + 6 MINOR) → Claude vá 11/11, kiểm âm ScriptPackage 15/15 + LuaSocket 3/3 (+1 tổ hợp, 2 tương đương)
+- ✅ FA33 Codex R35 xác minh vá R34 (13 FIXED + 1 ACCEPTED-DEVIATION) + 3 MAJOR + 5 MINOR → Claude vá 8/8, kiểm âm 10/10
+- ✅ FA34 Codex R36 xác minh vá R35 (6 FIXED + 2 PARTIAL) + 2 MAJOR + 1 MINOR → Claude vá 3/3, kiểm âm 6/6
+- ✅ FA35 tra CVE LuaSocket 3.1.0 / LuaPanda 3.3.1 (tìm kiếm công khai: không có CVE; CVE-2023-32668 LuaTeX = mẫu đã tránh) [Claude]
+- ✅ FA36 Codex R37 xác minh vá R36 (R36-02/03 FIXED, R36-01 PARTIAL) + 1 MAJOR + 1 MINOR → Claude vá 2/2 + parse không chép (107 → 48 MB)
+- ✅ FA37 Codex R38 xác minh vá R37 (FIXED) + 1 MAJOR (ẞ/ß) → Claude vá 1/1, kiểm âm 1/1
+- ✅ FA39 Codex R39 xác minh vá R38 (R38-01/R36-01/R35-03 FIXED) + 1 MINOR (R39-01) → Claude vá + mở rộng cùng lớp lỗi: 1 MAJOR R39-02 (đường dẫn theo Character → ghi ra ngoài gốc qua symlink) vá ở 13 tệp, `iOS/PathBytes.swift`, kiểm âm 19/19
+- ✅ FA40 Codex R40 xác minh vá R39 (R39-01 FIXED, R39-02 PARTIAL) + 3 LOW → Claude vá 3/3 + so thành phần tương đương chính tắc (APFS), kiểm âm 9/10 (+1 tương đương đã bỏ)
+- ✅ FA41 Codex R41 xác minh vá R40 (4/4 FIXED) + 1 LOW (đuôi tên NFC/NFD) → Claude vá 1/1, kiểm âm 4/4
+- ✅ FA42 Codex R42 xác minh vá R41 (FIXED) + quét cuối PathBytes/12 tệp gọi: không lỗi mới — vòng R39–R42 sạch; regression r42 54 PASS
+- ⏭ FA38 XPP/XUI (3a #6) — ĐÃ tra giao diện tĩnh: gói thư mục `<tên>.xpp/` + `Info.lua` (bảng: `Executable`, `MainInterfaceFile` .xui, `BundleName`, `BundleDisplayName`, yêu cầu phiên bản iOS/XXT), chạy bằng `os.restart(<bundle>)`, trong script có `xpp.bundle_path()`; XUI là bộ khung form ~25 loại ô. API `xpp.*` đầy đủ KHÔNG đọc được tĩnh → chưa làm (không tự đặt chữ ký) [Claude]
+- ✅ FA25 Debugger từ xa `/api/script/<p>/debug` (3a #8): LuaPanda 3.3.1 (BSD-3) + LuaSocket 3.1.0 (MIT) nhúng từ upstream (không lấy từ bản gốc), `socket.core` CHỈ nạp trong phiên gỡ lỗi; cổng 8818 | query/tiêu đề/`spawn_args`/`.vscode/launch.json` — xem `docs/DEBUGGER.md`; review R33–R36, `tests/luadebug.c` D1–D16. Chưa thử với VS Code thật trên iPhone [Claude]
+  - ✅ FA25 ĐÃ LÀM (mức P, CODE-READY — chưa thử VS Code thật/iPhone) [Claude]: `third_party/luasocket/` (3.1.0, vá dừng + SIGPIPE từng socket), `Lua/luapanda/` (3.3.1 upstream, chỉ đổi `connectTimeoutSec`), `moc_auto_run_debug` (`iOS/AutoBridge.c`), route `/api/script/<p>/debug` + `WebApiCompat.debugPort`, `docs/DEBUGGER.md`; test `tests/luadebug.c` D1–D9. Còn: `.tep/.tar` (giải nén + `launch.json`), `.xpp/.xxt` chạy thường
+  - ✅ FA31 gói `.tep/.tar` cho `/run` + `/debug` (`iOS/ScriptPackage.swift`, `tests/scriptpackage/main.swift` + chạy thật trong engine) [Claude] — còn `.xpp/.xxt` (phụ thuộc XPP 3a #6)
+- ✅ FA7 trang web gốc: `user_conf` một phần (FA7a, 4/12 khoá; 8 = PL), `about` (FA7b), `matrix_dict` một phần (FA17b); `cc`, `update`, `upgrade` = PL/OOS
+- ⬜ FA8 Explorer: tạo symlink (đổi chính sách ẩn symlink), kéo thả (cần Xcode/iPhone để kiểm)
+- ✅ FA9 REST I/O theo fd (`iOS/AnchoredFS.swift`: openat/fstatat/renameat/linkat/unlinkat + O_NOFOLLOW) — 3a #14 [Claude] — khe kiểm-rồi-làm tất định (hook) + đua 4000 vòng; mã cũ thoát gốc 3/3, treo FIFO; kiểm âm 12/14 (+2 tương đương)
+- ✅ FA21 Đăng nhập trang Web Control: hẹn 15 s khi máy không trả lời + sessionStorage bị chặn không báo nhầm "Lỗi mạng" [Claude] — kiểm âm 4/4
+- ✅ FA22 lpeglabel 1.6.1 + relabel (bản gốc có `bin/lib/lpeglabel.so` + `relabel.lua`) — 3a #13 [Claude] — `Lua/lpeglabel/` (ký hiệu `lpl_*`), `tests/lpeglabel.c` + kiểm `nm`, SBOM/ghi công; Native Libraries 57,1 % → 64,3 %
+- ⛔ FA10 iPad split view, XUI/XPP, editor UITextView, debugger, dịch vụ mạng — cần Xcode/iPhone hoặc khối lượng lớn (3a)

@@ -42,7 +42,7 @@ int moc_run(const char *code, const char *input, char *out, size_t capacity) {
     lua_pop(L,1);
     luaL_requiref(L,"utf8",luaopen_utf8,1);
     lua_pop(L,1);
-    if(strlen(input)>65536 || strlen(code)>32768){
+    if(strlen(input)>65536 || strlen(code)>262144){
         snprintf(out,capacity,"Dữ liệu quá dài"); lua_close(L); return 1;
     }
     lua_pushstring(L,input);
@@ -67,7 +67,7 @@ int moc_run(const char *code, const char *input, char *out, size_t capacity) {
 int moc_check_syntax(const char *code, char *out, size_t capacity) {
     if (!code || !out || !capacity) return 1;
     out[0] = 0;
-    if (strlen(code) > 32768) return 1;
+    if (strlen(code) > 262144) return 1;
     Budget budget = {0, 0};
     lua_State *L = lua_newstate(limited, &budget);
     if (!L) return 1;

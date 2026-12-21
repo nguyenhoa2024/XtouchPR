@@ -58,6 +58,7 @@ struct SchedulerPanel: View {
                     var live = scheduler.tasks[i]
                     live.name = saved.name
                     live.script = saved.script
+                    live.scriptFile = saved.scriptFile
                     live.trigger = saved.trigger
                     live.enabled = saved.enabled
                     scheduler.tasks[i] = live
@@ -165,6 +166,8 @@ struct TaskEditor: View {
     @State private var hour: Int
     @State private var minute: Int
     @State private var kind: TaskTrigger.Kind
+    @State private var useFile: Bool
+    @State private var files: [String] = []
 
     init(task: ScheduledTask, onSave: @escaping (ScheduledTask) -> Void) {
         _task = State(initialValue: task)
@@ -173,6 +176,12 @@ struct TaskEditor: View {
         _hour = State(initialValue: min(23, max(0, task.trigger.hour)))
         _minute = State(initialValue: min(59, max(0, task.trigger.minute)))
         _kind = State(initialValue: task.trigger.kind)
+        _useFile = State(initialValue: !(task.scriptFile ?? "").isEmpty)
+    }
+
+    private var canSave: Bool {
+        useFile ? !(task.scriptFile ?? "").isEmpty
+                : !task.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
@@ -200,23 +209,49 @@ struct TaskEditor: View {
                         }
                     }
                 }
-                Section(tr("Script Lua")) {
-                    TextEditor(text: $task.script)
-                        .accessibilityLabel(tr("Script Lua"))
-                        .textInputAutocapitalization(.never)
-                        .frame(minHeight: 160)
-                        .font(.system(.body, design: .monospaced))
-                        .mocAutocorrectionDisabled()
+                Section(tr("Nguồn script")) {
+                    Picker(tr("Nguồn script"), selection: $useFile) {
+                        Text(tr("Mã trong tác vụ")).tag(false)
+                        Text(tr("Tệp .lua")).tag(true)
+                    }.pickerStyle(.segmented)
+                    if useFile {
+                        Picker(tr("Tệp"), selection: Binding(get: { task.scriptFile ?? "" },
+                                                             set: { task.scriptFile = $0.isEmpty ? nil : $0 })) {
+                            Text(tr("Chọn tệp")).tag("")
+                            if let current = task.scriptFile, !current.isEmpty, !files.contains(current) {
+                                Text(current).tag(current)       // tệp đã lưu nhưng không còn trong danh sách
+                            }
+                            ForEach(files, id: \.self) { Text($0).tag($0) }
+                        }
+                        Text(tr("Tệp được đọc lại mỗi lần chạy (dùng bản mới nhất)."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                if !useFile {
+                    Section(tr("Script Lua")) {
+                        TextEditor(text: $task.script)
+                            .accessibilityLabel(tr("Script Lua"))
+                            .textInputAutocapitalization(.never)
+                            .frame(minHeight: 160)
+                            .font(.system(.body, design: .monospaced))
+                            .mocAutocorrectionDisabled()
+                    }
                 }
             }
             .navigationTitle(task.name.isEmpty ? tr("Tác vụ mới") : task.name)
+            // Duyệt Documents NGOÀI main (cây lớn không làm đứng editor — R8-11); huỷ theo vòng đời view.
+            .task {
+                let root = Explorer.home
+                let found = await Task.detached(priority: .userInitiated) { ScriptSource.luaFiles(root: root) }.value
+                if !Task.isCancelled { files = found }
+            }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("Hủy")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button(tr("Lưu")) { save() }
-                        .disabled(task.script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .disabled(!canSave)
                 }
             }
         }
@@ -231,6 +266,7 @@ struct TaskEditor: View {
         t.trigger.hour = hour
         t.trigger.minute = minute
         if t.name.trimmingCharacters(in: .whitespaces).isEmpty { t.name = tr("Tác vụ") }
+        if !useFile { t.scriptFile = nil }
         onSave(t)
         dismiss()
     }
