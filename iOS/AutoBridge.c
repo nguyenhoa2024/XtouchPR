@@ -2841,7 +2841,7 @@ static int l_utils_close_code_scanner(lua_State *L){
 }
 static int l_utils_video_to_album(lua_State *L){
     const char *path = luaL_checkstring(L,1);
-    { int g = perm_gate(L,"photos","utils.video_to_album"); if(g) return g; }
+    { int g = perm_gate(L,"photos_add","utils.video_to_album"); if(g) return g; }  /* chỉ THÊM vào album -> addOnly, không xin readWrite thừa */
     if(!moc_host_video_to_album){ lua_pushnil(L); lua_pushstring(L,"utils.video_to_album: không khả dụng (chỉ iOS, cần quyền Photos)"); return 2; }
     char err[256]; err[0]=0;
     if(moc_host_video_to_album(path,err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:"utils.video_to_album: thất bại"); return 2; }

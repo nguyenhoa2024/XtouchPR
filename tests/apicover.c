@@ -185,8 +185,8 @@ int main(void){
         "do local r,e=utils.remove_all_contacts(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "assert(utils.close_code_scanner()==false)\n"  /* host NULL -> false, không crash */
-        /* video_to_album: Permission Manager chặn SỚM vì stub đặt photos=denied (perm_gate) */
-        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('photos',1,true) and e:find('denied',1,true)) end\n"
+        /* video_to_album: chỉ THÊM album -> gate 'photos_add'; stub đặt photos_add=restricted -> perm_gate chặn SỚM */
+        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('photos_add',1,true) and e:find('restricted',1,true)) end\n"
         /* ---- Permission Manager: status/kind/request/list (runtime; stub xác định) ---- */
         "assert(type(permission)=='table' and type(permission.status)=='function')\n"
         "assert(permission.status('camera')=='not_determined')\n"

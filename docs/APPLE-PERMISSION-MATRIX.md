@@ -47,8 +47,9 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `utils.add_contacts` | Thêm liên hệ | Contacts (user) | — (user-prompt) | `NSContactsUsageDescription` (project.yml) | CNContactStore (PermissionManager.swift) | ✅ xong (perm_gate) | runtime-prompt | gate Linux PASS; device=0 |
 | `utils.remove_all_contacts` | Xoá liên hệ | Contacts (user) | — | `NSContactsUsageDescription` | CNContactStore | ✅ xong (perm_gate) | runtime-prompt | gate Linux PASS; device=0 |
 | `utils.open/close_code_scanner` | Quét QR/vạch | Camera (user) | — | `NSCameraUsageDescription` | AVCaptureDevice | ✅ xong (perm_gate camera) | runtime-prompt | gate Linux PASS; device=0 |
-| `utils.video_to_album` | Lưu video vào album | Photos-add (user) | — | `NSPhotoLibraryAddUsageDescription` | PHPhotoLibrary | ✅ xong (perm_gate photos) | runtime-prompt | gate Linux PASS (denied→lỗi); device=0 |
-| `image.load_file` / dò ảnh mẫu | Đọc ảnh thư viện | Photos-read (user) | — | `NSPhotoLibraryUsageDescription` | PHPhotoLibrary/PhotosUI | ✅ binding xong | runtime-prompt | device=0 |
+| `utils.video_to_album` | Lưu video vào album (chỉ THÊM) | Photos-add (user, addOnly) | — | `NSPhotoLibraryAddUsageDescription` | PHPhotoLibrary (.addOnly) | ✅ xong (perm_gate photos_add) | runtime-prompt | gate Linux PASS (restricted→lỗi); device=0 |
+| `image.load_file` / dò ảnh mẫu | Decode ảnh từ ĐƯỜNG DẪN sandbox (KHÔNG đọc Photos library) | — (không cần quyền; chỉ filesystem app) | — | — | `moc_host_decode` | ✅ xong | n/a | Linux-test PASS; device=0 |
+| (dự trù) đọc Photos library | Chưa có API nào đọc thư viện ảnh | Photos-read (user) nếu thêm sau | — | `NSPhotoLibraryUsageDescription` (đã khai sẵn trong project.yml) | PHPhotoLibrary (chưa dựng) | ⬜ chưa có binding | — | — |
 | `utils.qr_encode` | Tạo ảnh QR | — (không cần) | — | — | CoreImage | ✅ xong | n/a | Linux-test PASS; device=0 |
 | `webview.show/eval/frame/hide/destroy` | Overlay web | — (không cần) | — | — | WKWebView | ✅ xong | n/a | degrade-test PASS; device=0 |
 | điều khiển XXTouch LAN (http/ftp tới thiết bị) | Mạng nội bộ | Local Network (user) | — | `NSLocalNetworkUsageDescription` | NSURLSession/socket | ✅ xong | dùng-mới-nhắc (iOS không có API đọc status) | Linux-test PASS; device=0 |
