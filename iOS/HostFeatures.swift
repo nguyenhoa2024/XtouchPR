@@ -98,7 +98,7 @@ func moc_host_contacts_add(_ name: UnsafePointer<CChar>?, _ phone: UnsafePointer
     c.givenName = String(cString: name)
     if let phone {
         let p = String(cString: phone)
-        if !p.isEmpty { c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(string: p))] }
+        if !p.isEmpty { c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: p))] }
     }
     let req = CNSaveRequest()
     req.add(c, toContainerWithIdentifier: nil)

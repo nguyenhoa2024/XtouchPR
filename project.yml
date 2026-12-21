@@ -100,6 +100,8 @@ targets:
       path: Generated/MocWidget-Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
+        # Phải trùng app (iOS: "CFBundleShortVersionString of an app extension must match its parent app").
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
@@ -109,7 +111,7 @@ targets:
       CURRENT_PROJECT_VERSION: "1"
       # CODE_SIGN_ENTITLEMENTS: CHỦ DỰ ÁN thêm sau khi tạo App Group (không đặt ở đây).
   XtouchPRTests:
-    type: bundle.unit-testing
+    type: bundle.unit-test
     platform: iOS
     deploymentTarget: "15.0"
     sources: [tests/native/XtouchPRTests.swift, tests/device/CryptoHostTests.swift]
