@@ -1570,6 +1570,30 @@ static int l_device_ifaddrs(lua_State *L){
 #endif
     return 1;
 }
+/* device.is_vpn_on() -> boolean. API CHINH THUC (public): do giao dien mang qua getifaddrs
+   (nhu device.ifaddrs). Tra true neu ton tai giao dien tunnel VPN co dia chi IPv4/IPv6 dang UP
+   voi ten bat dau: utun / ipsec / ppp / tap / tun. Heuristic dua-giao-dien (khong entitlement,
+   khong bypass). Ghi chu: iOS co the co utun he thong ke ca khi KHONG bat VPN nguoi dung
+   (co the duong tinh gia); day la cach cong khai gan nhat, KHONG doc trang thai VPN rieng tu. */
+static int l_device_is_vpn_on(lua_State *L){
+    int on = 0;
+#ifndef _WIN32
+    struct ifaddrs *ifa=NULL;
+    if(getifaddrs(&ifa)==0 && ifa){
+        for(struct ifaddrs *p=ifa; p; p=p->ifa_next){
+            if(!p->ifa_addr || !p->ifa_name) continue;
+            int fam = p->ifa_addr->sa_family;
+            if(fam!=AF_INET && fam!=AF_INET6) continue;       /* chỉ tính giao diện có địa chỉ IP */
+            if(!(p->ifa_flags & IFF_UP)) continue;            /* phải đang UP */
+            const char *n = p->ifa_name;
+            if(strncmp(n,"utun",4)==0 || strncmp(n,"ipsec",5)==0 || strncmp(n,"ppp",3)==0 ||
+               strncmp(n,"tap",3)==0 || strncmp(n,"tun",3)==0){ on = 1; break; }
+        }
+        freeifaddrs(ifa);
+    }
+#endif
+    lua_pushboolean(L, on); return 1;
+}
 /* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
 static int dev_action(lua_State *L, const char *key, double arg){
     char *err=NULL;
@@ -4072,7 +4096,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         {"idiom",l_device_idiom},{"battery_level",l_device_battery_level},
         {"screen_scale",l_device_screen_scale},{"screen_size",l_device_screen_size},
         {"brightness",l_device_brightness},{"orientation",l_device_orientation},{"vendor_id",l_device_vendor_id},
-        {"volume",l_device_volume},{"ifaddrs",l_device_ifaddrs},
+        {"volume",l_device_volume},{"ifaddrs",l_device_ifaddrs},{"is_vpn_on",l_device_is_vpn_on},
         {"set_brightness",l_device_set_brightness},{"flash",l_device_flash},{"vibrate",l_device_vibrate},{"reset_idle",l_device_reset_idle},
         {"type",l_device_type},{"play_sound",l_device_play_sound},{NULL,NULL}};
     static const luaL_Reg httpfns[]={{"get",l_http_get},{"post",l_http_post},
@@ -4192,8 +4216,9 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
         static const char *const app_unsup[] = {"all_procs","bundles","close","front_bid","front_pid",
             "input_text","install","is_running","mem_base_address","mem_find","mem_read","mem_write",
             "pid_for_bid","png_data_for_bid","quit","run","set_speed_add","uninstall", NULL};
+        /* 'is_vpn_on' ĐÃ GỠ: có cách CÔNG KHAI (getifaddrs dò giao diện tunnel) -> l_device_is_vpn_on. */
         static const char *const dev_unsup[] = {"assistive_touch_on","assistive_touch_off","is_orien_locked",
-            "is_screen_locked","is_vpn_on","lock_orien","lock_screen","reduce_motion_on","reduce_motion_off",
+            "is_screen_locked","lock_orien","lock_screen","reduce_motion_on","reduce_motion_off",
             "serial_number","set_name","set_volume","turn_on_airplane","turn_off_airplane","turn_on_bluetooth",
             "turn_off_bluetooth","turn_on_data","turn_off_data","turn_on_vpn","turn_off_vpn","turn_on_wifi",
             "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac", NULL};

@@ -4,37 +4,39 @@
 > **ĐÍNH CHÍNH 2026-12-21 (kiểm toán lại, có công cụ):** con số cũ "~104 FULL + 23 + 54 = 181"
 > SAI (≠176) VÀ đã GỘP nhầm hàm host-backed vào FULL. Kiểm toán đối chiếu TỪNG tên với engine
 > (`docs/API-176-AUDIT.md`, tái lập được) cho số đúng:
-> - **FULL** (38): logic thuần C/Lua (di động), Linux-tested. Gồm file(14), thread(8), ftp(2),
+> - **FULL** (39): logic thuần C/Lua (di động), Linux-tested. Gồm file(14), thread(8), ftp(2),
 >   json(2), plist(2), image thuần(3: is/new/oper_merge), sys thuần(3: free_disk_space/mtime/rnd),
->   utils(2), device.ifaddrs, vocr.report_error.
+>   utils(2), device.ifaddrs, device.is_vpn_on (getifaddrs, vòng 3), vocr.report_error.
 > - **PARTIAL** (57): code đầy đủ C+Swift/.mm NHƯNG kết quả do host iOS tạo; Linux chỉ test marshaling/degrade
 >   qua stub; hành vi thật CHƯA kiểm. **Mọi extern của nhóm này ĐỀU có impl Swift/.mm thật → thiếu device-test,
 >   KHÔNG thiếu logic** (kiểm 2026-12-21). Gồm http(6), webview(5), device host(12), app(5), sys host(11),
 >   utils host(6), image codec(3), pasteboard(2), screen(size/ocr_text), vocr OCR(3), cloud_ocr(1), **clear.pasteboard(1)**.
 > - **READY-PENDING-PERMISSION** (28): chờ entitlement — touch(3), key(4), accelerometer(6),
 >   screen chụp/phiên(15). (Số cũ 23 thiếu touch.tap/key.down/key.up/key.press.)
-> - **PLATFORM-UNSUPPORTED** (53): iOS non-JB cấm → gọi được + lỗi 'PLATFORM-UNSUPPORTED' (app×18, device×26, clear×7, gps×2).
+> - **PLATFORM-UNSUPPORTED** (52): iOS non-JB cấm → gọi được + lỗi 'PLATFORM-UNSUPPORTED' (app×18, device×25, clear×7, gps×2).
 >   `clear.pasteboard` ĐÃ chuyển sang PARTIAL (có tương đương chính thức `UIPasteboard.general.items=[]`).
+>   `device.is_vpn_on` ĐÃ chuyển sang FULL vòng 3 (getifaddrs, API công khai).
 > - **Đã test iPhone thật: 0/176.** Cả nhóm FULL mới chạy Linux x86, chưa chạy arm64 iOS (chưa build TIPA).
 > Quyền Apple: xem docs/APPLE-PERMISSION-MATRIX.md (chủ dự án xử lý; Claude KHÔNG sửa Entitlements.plist).
 
-## A. PLATFORM-LIMIT / PP — 53 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
+## A. PLATFORM-LIMIT / PP — 52 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
 **app (18)** — điều khiển/đọc app KHÁC (sandbox cấm):
 all_procs, bundles, close, front_bid, front_pid, input_text, install, is_running,
 mem_base_address, mem_find, mem_read, mem_write, pid_for_bid, png_data_for_bid, quit, run,
 set_speed_add, uninstall.
 
-**device (26)** — bật/tắt radio, khoá, định danh riêng tư:
-assistive_touch_on/off, is_orien_locked, is_screen_locked, is_vpn_on, lock_orien, lock_screen,
+**device (25)** — bật/tắt radio, khoá, định danh riêng tư:
+assistive_touch_on/off, is_orien_locked, is_screen_locked, lock_orien, lock_screen,
 reduce_motion_on/off, serial_number, set_name, set_volume, turn_on/off_airplane, turn_on/off_bluetooth,
 turn_on/off_data, turn_on/off_vpn, turn_on/off_wifi, udid, unlock_orien, unlock_screen, wifi_mac.
+(`device.is_vpn_on` ĐÃ gỡ khỏi đây → triển khai thật bằng getifaddrs, API công khai. Vòng 3.)
 
 **clear (7)** — xoá dữ liệu hệ thống/app khác: all_keychain, all_photos, app_data, caches, cookies, idfav, keychain.
 (`clear.pasteboard` ĐÃ gỡ khỏi đây → triển khai thật = alias `clipboard.clear`, official UIPasteboard.)
 
 **gps (2)** — giả toạ độ: clear, fake.
 
-> Kết luận: 53 API này KHÔNG phải nợ kỹ thuật của XtouchPR — iOS không cấp cơ chế công khai. Ghi nhận là giới hạn nền tảng.
+> Kết luận: 52 API này KHÔNG phải nợ kỹ thuật của XtouchPR — iOS không cấp cơ chế công khai. Ghi nhận là giới hạn nền tảng.
 
 ## B. APPLE — 23 (cần entitlement/permission hoặc HID/automation)
 **touch (2)**: on, show_pose — ghi/replay cử chỉ + overlay debug (cần HID).

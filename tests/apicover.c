@@ -204,6 +204,8 @@ int main(void){
         /* ---- device (stub cố định) ---- */
         "assert(type(device.name())=='string' and #device.name()>0)\n"
         "assert(type(device.model())=='string')\n"
+        /* is_vpn_on: API CÔNG KHAI (getifaddrs) -> boolean, KHÔNG còn PLATFORM-UNSUPPORTED (không ném lỗi) */
+        "assert(type(device.is_vpn_on)=='function' and type(device.is_vpn_on())=='boolean')\n"
         "sys.log('APICOVER OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc) fprintf(stderr,"apicover LỖI: %s\n", out);

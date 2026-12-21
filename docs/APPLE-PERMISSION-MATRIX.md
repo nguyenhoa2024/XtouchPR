@@ -59,7 +59,8 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `key.{down,up,press,send_text}` | Bơm phím/IME | HID (private) | 2 HID keys ở trên | Entitlements.plist | `moc_hid_key/send_text` (weak) | ✅ binding | PENDING-PERMISSION | weak→lỗi rõ; device=0 |
 | `accelerometer.{simulate,shake,rotate_home_on_*}` | Giả cảm biến | private/HID | **CHƯA có entitlement khai** | (chủ dự án quyết định) | `moc_accel_*` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức) | weak→lỗi rõ; device=0 |
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail,init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}`, `vocr.*` | Chụp/đọc màn hình + OCR | Screen capture (ReplayKit/private) + Vision | **CHƯA có entitlement khai** (ReplayKit cần Broadcast Extension) | (chủ dự án quyết định) | host capture + Vision + `moc_screen_session` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức sandbox) | weak→lỗi rõ; device=0 |
-| 53 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
+| `device.is_vpn_on` | Kiểm tra VPN bật/tắt | — (API công khai `getifaddrs`) | — | — | `l_device_is_vpn_on` (C thuần) | ✅ xong (vòng 3) | n/a | Linux-test PASS; device=0 |
+| 52 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
 
 > Chú giải trạng thái: `✅ xong` = native binding + host đủ, Linux-test PASS; `device=0` = CHƯA kiểm thử trên iPhone thật
 > (phân biệt SOURCE-READY ≠ DEVICE-TEST). `runtime-prompt` = quyền do người dùng cấp lúc chạy (có usage-string).
@@ -132,14 +133,28 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 > ⚠️ Ký ad-hoc TrollStore/ldid với plist **KHÔNG** = Apple cấp quyền, cũng không chứng minh quyền được thực thi. Chỉ Apple (hoặc MDM/Enterprise/JB phù hợp) mới kích hoạt các private entitlement này.
 
 ## Tầng 4 — Unsandbox / điều khiển liên-tiến-trình / định danh riêng tư (iOS tiêu chuẩn KHÔNG có).
-54 API — **PLATFORM-UNSUPPORTED** (gọi được, trả lỗi 'PLATFORM-UNSUPPORTED'):
+52 API — **PLATFORM-UNSUPPORTED** (gọi được, trả lỗi 'PLATFORM-UNSUPPORTED'):
 | Nhóm | API (số lượng) | Cần (môi trường) |
 |---|---|---|
 | Điều khiển/đọc app khác | app.all_procs/bundles/close/front_bid/front_pid/input_text/install/is_running/pid_for_bid/png_data_for_bid/quit/run/set_speed_add/uninstall (18, gồm mem_base_address/mem_find/mem_read/mem_write) | unsandbox + task_for_pid (JB/private) |
-| Bật-tắt radio / khoá / định danh | device: turn_on/off_{airplane,bluetooth,data,vpn,wifi}, lock/unlock_{orien,screen}, assistive_touch_*, reduce_motion_*, set_name/set_volume, is_*_locked/is_vpn_on, serial_number/udid/wifi_mac (26) | private framework / unsandbox (JB) |
-| Xoá dữ liệu hệ thống/app khác | clear.all_keychain/all_photos/app_data/caches/cookies/idfav/keychain/pasteboard (8) | unsandbox (JB) |
+| Bật-tắt radio / khoá / định danh | device: turn_on/off_{airplane,bluetooth,data,vpn,wifi}, lock/unlock_{orien,screen}, assistive_touch_*, reduce_motion_*, set_name/set_volume, is_*_locked, serial_number/udid/wifi_mac (25) | private framework / unsandbox (JB) |
+| Xoá dữ liệu hệ thống/app khác | clear.all_keychain/all_photos/app_data/caches/cookies/idfav/keychain (7) | unsandbox (JB) cho phạm vi hệ thống |
 | Giả GPS | gps.clear/gps.fake (2) | location spoofing (JB/MDM giả lập) |
 → **Chủ dự án**: Apple KHÔNG cung cấp các năng lực này cho app bên thứ ba trên iOS tiêu chuẩn (đòi hỏi jailbreak/private framework/unsandbox). Ghi nhận là **giới hạn nền tảng**, không phải nợ kỹ thuật XtouchPR. Giữ trong danh sách đối chiếu + trả lỗi rõ để script cũ không crash.
+
+**Đã chuyển RA khỏi Tầng 4 (vòng 3, 2026-12-21):** `device.is_vpn_on` → **FULL** (getifaddrs, API công khai; xem bảng 9 cột).
+
+**Tái kiểm từng API Tầng 4 — có đường chính thức nhưng PHẠM VI/HÀNH VI KHÁC gốc (chủ dự án quyết định có làm bản thu hẹp không):**
+| API gốc | Đường chính thức (nếu làm) | Vì sao KHÔNG "chuẩn như gốc" |
+|---|---|---|
+| `clear.cookies` | `HTTPCookieStorage`/`WKWebsiteDataStore` xoá cookie **của chính app** | gốc xoá cookie HỆ THỐNG, không chỉ app này |
+| `clear.caches` | Xoá thư mục Caches **của chính app** | gốc xoá cache hệ thống |
+| `clear.app_data` | Xoá tmp/Caches **của chính app** (TRÁNH Documents = script người dùng) | gốc xoá dữ liệu APP KHÁC; nguy cơ phá dữ liệu người dùng → không auto-làm |
+| `clear.keychain`/`all_keychain` | `SecItemDelete` keychain items **của chính app** | gốc xoá keychain toàn hệ thống |
+| `clear.all_photos` | `PHAssetChangeRequest.deleteAssets` (cần quyền Photos full) | iOS BUỘC hỏi xác nhận; không im lặng như gốc; phá dữ liệu người dùng → không auto-làm |
+| `device.set_volume` | `MPVolumeView` slider | không ổn định, Apple không khuyến khích |
+| `device.udid`/`wifi_mac`/`serial_number` | `identifierForVendor`… | **GIÁ TRỊ KHÁC** UDID/MAC/serial thật → không phải cùng dữ liệu gốc |
+→ Các API radio-toggle/lock/app-control/gps **không có** đường chính thức nào. Claude KHÔNG tự làm bản thu hẹp phá dữ liệu (`all_photos`, `app_data`) để tránh rủi ro; chờ chủ dự án quyết định.
 
 ## Tóm tắt hành động cho chủ dự án
 1. Tầng 1: đã xong — chỉ kiểm thử trên máy.
