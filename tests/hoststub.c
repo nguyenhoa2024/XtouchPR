@@ -612,3 +612,9 @@ int moc_host_perm_status(const char *cap){
     return -1;   /* cap lạ */
 }
 int moc_host_perm_request(const char *cap){ return moc_host_perm_status(cap); }
+
+/* ---- clear.* OWN-SCOPE: stub Linux chỉ xác nhận marshaling + đường thành công (trả 0).
+   KHÔNG mô phỏng xoá keychain/cookie/cache thật — hành vi thật chỉ trên iPhone. ---- */
+int moc_host_clear_cookies(char *err, size_t cap){ (void)err; (void)cap; return 0; }
+int moc_host_clear_caches(char *err, size_t cap){ (void)err; (void)cap; return 0; }
+int moc_host_clear_keychain(char *err, size_t cap){ (void)err; (void)cap; return 0; }

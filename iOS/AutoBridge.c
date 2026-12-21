@@ -124,6 +124,12 @@ extern int  moc_host_contacts_remove_all(char *err, size_t errcap) __attribute__
 extern int  moc_host_code_scanner(int open, char *out, size_t outcap, char *err, size_t errcap) __attribute__((weak));
 // Photos (NSPhotoLibraryAddUsageDescription): lưu video vào thư viện ảnh.
 extern int  moc_host_video_to_album(const char *path, char *err, size_t errcap) __attribute__((weak));
+// clear.* OWN-SCOPE (chỉ dữ liệu của CHÍNH app XtouchPR; KHÔNG hệ thống/app khác). Trả 0 OK, !=0 lỗi (ghi err).
+// Host Swift BẢO VỆ license (keychain service 'MocLicense'), web-control ('MocWebControl'),
+// và KHÔNG đụng Documents (script/cấu hình người dùng) — chỉ xoá cache/cookie/keychain-item không-bảo-vệ.
+extern int  moc_host_clear_cookies(char *err, size_t errcap) __attribute__((weak));
+extern int  moc_host_clear_caches(char *err, size_t errcap) __attribute__((weak));
+extern int  moc_host_clear_keychain(char *err, size_t errcap) __attribute__((weak));
 // WebView (WKWebView): overlay web. op: 1=show(url/html -> trả id>=0, -1 lỗi), 2=eval(js->out), 3=frame, 4=hide, 5=show_again, 6=destroy.
 // op=2 ghi kết quả JS vào out[0..outcap); các op khác out có thể NULL. Trả 0 OK (hoặc id với op=1), !=0/-1 lỗi.
 extern int  moc_host_webview(int op, int id, const char *s, int is_html,
@@ -1594,6 +1600,18 @@ static int l_device_is_vpn_on(lua_State *L){
 #endif
     lua_pushboolean(L, on); return 1;
 }
+/* clear.* OWN-SCOPE: xoa du lieu CHINH app (khong he thong/app khac nhu goc). Host Swift bao ve
+   license (MocLicense) + web-control (MocWebControl) + khong dung Documents. Non-iOS (weak NULL)
+   -> loi gon (khong gia PASS). Tra true neu OK, (nil,err) neu loi. */
+static int clear_own(lua_State *L, int (*fn)(char*,size_t), const char *api){
+    if(!fn){ lua_pushnil(L); lua_pushfstring(L,"%s: chi iOS (own-scope du lieu app)",api); return 2; }
+    char err[256]; err[0]=0;
+    if(fn(err,sizeof err)){ lua_pushnil(L); lua_pushstring(L, err[0]?err:api); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
+static int l_clear_cookies(lua_State *L){ return clear_own(L, moc_host_clear_cookies, "clear.cookies"); }
+static int l_clear_caches(lua_State *L){ return clear_own(L, moc_host_clear_caches, "clear.caches"); }
+static int l_clear_keychain(lua_State *L){ return clear_own(L, moc_host_clear_keychain, "clear.keychain"); }
 /* hành động công khai: trả true nếu OK, nil,err nếu lỗi/không được phép */
 static int dev_action(lua_State *L, const char *key, double arg){
     char *err=NULL;
@@ -4137,6 +4155,8 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     static const luaL_Reg vocrfns[]={{"ocr_image",host_vocr_image},{"ocr_obj",host_vocr_obj},{NULL,NULL}};
     static const luaL_Reg permfns[]={{"status",l_perm_status},{"kind",l_perm_kind},
         {"request",l_perm_request},{"list",l_perm_list},{NULL,NULL}};   /* Permission Manager */
+    static const luaL_Reg clearfns[]={{"cookies",l_clear_cookies},{"caches",l_clear_caches},
+        {"keychain",l_clear_keychain},{NULL,NULL}};   /* clear.* OWN-SCOPE (dữ liệu chính app) */
     g_img_native_bytes = 0;   /* reset ngân sách bộ nhớ ảnh cho lần chạy này */
     reg(L,"touch",touchfns); reg(L,"key",keyfns); reg(L,"screen",screenfns); reg(L,"sys",sysfns);
     reg(L,"accelerometer",accelfns);  /* READY-PENDING-PERMISSION: mô phỏng cảm biến (cần entitlement/host) */
@@ -4161,6 +4181,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
     reg(L,"webview",webviewfns);  /* overlay WKWebView (host iOS; non-iOS -> lỗi gọn) */
     reg(L,"permission",permfns);  /* Permission Manager: status/kind/request/list (runtime, không đọc plist nguồn) */
+    reg(L,"clear",clearfns);      /* clear.cookies/caches/keychain OWN-SCOPE (bảo vệ license/config/script); phần còn lại reg_unsupported + PRELUDE */
     /* zip.* + hằng số cờ mở (bitmask, kiểu brimworks/lua-zip gốc) */
     reg(L,"zip",zipfns);
     lua_getglobal(L,"zip");
@@ -4224,8 +4245,10 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
             "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac", NULL};
         /* 'pasteboard' ĐÃ GỠ khỏi danh sách: có tương đương CHÍNH THỨC (UIPasteboard.general.items=[])
            -> triển khai thật = alias clipboard.clear trong PRELUDE (review 2026-12-21). */
-        static const char *const clear_unsup[] = {"all_keychain","all_photos","app_data","caches","cookies",
-            "idfav","keychain", NULL};
+        /* cookies/caches/keychain ĐÃ GỠ -> clearfns OWN-SCOPE (bảo vệ license/config). Còn lại vẫn unsup:
+           all_keychain/all_photos/app_data (phạm vi hệ thống hoặc phá dữ liệu người dùng), idfav. */
+        static const char *const clear_unsup[] = {"all_keychain","all_photos","app_data",
+            "idfav", NULL};
         static const char *const gps_unsup[] = {"clear","fake", NULL};
         reg_unsupported(L,"app",app_unsup);
         reg_unsupported(L,"device",dev_unsup);

@@ -60,7 +60,11 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `accelerometer.{simulate,shake,rotate_home_on_*}` | Giả cảm biến | private/HID | **CHƯA có entitlement khai** | (chủ dự án quyết định) | `moc_accel_*` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức) | weak→lỗi rõ; device=0 |
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail,init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}`, `vocr.*` | Chụp/đọc màn hình + OCR | Screen capture (ReplayKit/private) + Vision | **CHƯA có entitlement khai** (ReplayKit cần Broadcast Extension) | (chủ dự án quyết định) | host capture + Vision + `moc_screen_session` (weak) | ✅ binding | PENDING-PERMISSION (không có cơ chế chính thức sandbox) | weak→lỗi rõ; device=0 |
 | `device.is_vpn_on` | Kiểm tra VPN bật/tắt | — (API công khai `getifaddrs`) | — | — | `l_device_is_vpn_on` (C thuần) | ✅ xong (vòng 3) | n/a | Linux-test PASS; device=0 |
-| 52 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
+| `clear.cookies` | Xoá cookie (OWN_SCOPE app) | — (dữ liệu chính app) | — | — | `HTTPCookieStorage`+`WKWebsiteDataStore` (SystemClear.swift) | ✅ xong (own-scope) | n/a | Linux-test PASS; device=0 |
+| `clear.caches` | Xoá cache (OWN_SCOPE app) | — (thư mục Caches app) | — | — | `FileManager` Caches (SystemClear.swift) | ✅ xong (own-scope, KHÔNG đụng Documents) | n/a | Linux-test PASS; device=0 |
+| `clear.keychain` | Xoá keychain-item app (OWN_SCOPE) | — (keychain chính app) | — | — | `SecItemDelete` (SystemClear.swift) | ✅ xong (BẢO VỆ MocLicense/MocWebControl) | n/a | Linux-test PASS; device=0 |
+| `clear.all_photos` | Xoá toàn bộ ảnh | Photos full-access (user) | — (user-prompt) | `NSPhotoLibraryUsageDescription` | `PHAssetChangeRequest.deleteAssets` (chưa dựng) | ⬜ chưa dựng (phá dữ liệu + iOS buộc hỏi) | PENDING_ENTITLEMENT | — |
+| 48 API Tầng 4 (app.* điều khiển app khác, device radio/định danh, clear.* hệ thống, gps.fake) | Unsandbox/private | KHÔNG khả dụng iOS tiêu chuẩn | — (không entitlement công khai) | — | trả `PLATFORM-UNSUPPORTED` | ✅ gọi được + lỗi rõ | PLATFORM-UNSUPPORTED | callable; device=0 |
 
 > Chú giải trạng thái: `✅ xong` = native binding + host đủ, Linux-test PASS; `device=0` = CHƯA kiểm thử trên iPhone thật
 > (phân biệt SOURCE-READY ≠ DEVICE-TEST). `runtime-prompt` = quyền do người dùng cấp lúc chạy (có usage-string).
@@ -163,3 +167,82 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 4. Tầng 4: ghi nhận giới hạn nền tảng; chỉ khả dụng nếu môi trường JB/unsandbox.
 
 > Claude tiếp tục FIX các hạng mục KHÁC (không phụ thuộc quyền) song song — không dừng dự án để chờ Apple.
+
+---
+
+# HỒ SƠ XIN QUYỀN APPLE — DANH SÁCH GỬI TRỰC TIẾP (2026-12-21)
+> Dành cho **chủ dự án** gửi Apple. Mỗi dòng = 1 nhóm API phụ thuộc quyền, đủ 10 trường:
+> Tên API Lua · Chức năng gốc · Chức năng hiện tại · Native module · Framework Apple · Entitlement ·
+> Capability/Provisioning · Điều kiện tích hợp sau khi được cấp · Giới hạn không giải bằng entitlement · Trạng thái kiểm thử.
+> **Không có entitlement ≠ UNSUPPORTED.** Code đã sẵn (weak host); cấp quyền xong là tích hợp được ngay.
+
+### 1) HID — bơm chạm/phím (lõi automation) — 7 API
+- **API Lua:** `touch.tap/on/show_pose`, `key.down/up/press/send_text`
+- **Chức năng gốc:** bơm sự kiện chạm & phím toàn hệ thống (automation).
+- **Chức năng hiện tại:** binding C + đường host weak (`moc_hid_touch/key/send_text/show_pose`); chưa host → trả lỗi `perm_err` gọn.
+- **Native module:** `iOS/HID.c` + externs weak trong `AutoBridge.c`.
+- **Framework Apple:** IOKit HID / HID event system (private).
+- **Entitlement:** `com.apple.private.hid.client.event-dispatch`, `com.apple.private.hid.client.service-protected` (ĐÃ khai trong `./Entitlements.plist`).
+- **Capability/Provisioning:** không qua Developer portal chuẩn; cần profile/kênh đặc biệt (MDM/Enterprise) hoặc ký private entitlement.
+- **Điều kiện tích hợp sau khi cấp:** cung cấp host HID hợp lệ → symbol weak resolve → chạy ngay, không đổi API Lua.
+- **Giới hạn không giải bằng entitlement:** nếu Apple từ chối private HID cho App Store chuẩn thì chỉ khả dụng qua MDM/Enterprise/sideload.
+- **Trạng thái kiểm thử:** SOURCE_READY; device-tested=0.
+
+### 2) Screen capture + Vision OCR — 15 API
+- **API Lua:** `screen.snapshot/image/color/get_color/get_color_rgb/find_color/find_image/is_colors/ocr/ocr_detail/init/keep/unkeep/is_keeped/rotate_xy/init_home_on_*`, `vocr.*`
+- **Chức năng gốc:** chụp toàn màn hình + dò màu/ảnh + OCR.
+- **Chức năng hiện tại:** binding + host weak (`moc_screen_session`…) + Vision cho OCR; chưa host → lỗi gọn.
+- **Native module:** host capture + Vision; externs weak trong `AutoBridge.c`.
+- **Framework Apple:** ReplayKit (Broadcast Upload Extension) / screen-capture private; Vision (OCR, công khai).
+- **Entitlement:** **CHƯA khai** entitlement screen-capture. ReplayKit broadcast cần extension target + entitlement broadcast.
+- **Capability/Provisioning:** ReplayKit Broadcast cần thêm App Extension + profile; chụp màn hình APP (không chụp app khác trên iOS chuẩn).
+- **Điều kiện tích hợp sau khi cấp:** dựng Broadcast Upload Extension hoặc host capture hợp lệ → nối symbol weak.
+- **Giới hạn không giải bằng entitlement:** iOS chuẩn KHÔNG cho app bên thứ ba chụp màn hình APP KHÁC (chỉ màn hình chính chủ qua ReplayKit) — automation XXTouch gốc đọc màn hình toàn cục cần JB.
+- **Trạng thái kiểm thử:** SOURCE_READY (Vision OCR công khai dùng được khi có ảnh); device-tested=0.
+
+### 3) Accelerometer — giả cảm biến — 6 API
+- **API Lua:** `accelerometer.simulate/shake/rotate_home_on_{top,bottom,left,right}`
+- **Chức năng gốc:** bơm giá trị cảm biến giả.
+- **Chức năng hiện tại:** namespace + host weak (`moc_accel_*`); chưa host → lỗi gọn.
+- **Native module:** externs weak `AutoBridge.c`.
+- **Framework Apple:** không có API công khai để BƠM giá trị CoreMotion.
+- **Entitlement:** **CHƯA có** entitlement tương ứng (không tồn tại cơ chế công khai).
+- **Capability/Provisioning:** không có.
+- **Điều kiện tích hợp sau khi cấp:** chỉ khả dụng nếu môi trường JB/private cung cấp cơ chế bơm cảm biến.
+- **Giới hạn không giải bằng entitlement:** Apple KHÔNG cung cấp cơ chế giả cảm biến cho app bên thứ ba → entitlement không giải được; cần JB.
+- **Trạng thái kiểm thử:** SOURCE_READY; device-tested=0.
+
+### 4) App Group — Widget chia sẻ dữ liệu — (hạ tầng, không thuộc 176)
+- **API Lua:** (không trực tiếp) — phục vụ `MocWidget`.
+- **Chức năng hiện tại:** target widget đã có; cần App Group container.
+- **Native module:** App Group shared container.
+- **Framework Apple:** WidgetKit + App Groups.
+- **Entitlement:** `com.apple.security.application-groups` (`group.com.xtouchpr.*`).
+- **Capability/Provisioning:** bật App Groups trong Developer portal + Provisioning Profile khớp.
+- **Điều kiện tích hợp sau khi cấp:** đọc entitlement runtime (`permission.status('app_group')`) → ghi/đọc container chung.
+- **Giới hạn không giải bằng entitlement:** không — đây là capability phổ biến Apple thường cấp.
+- **Trạng thái kiểm thử:** SOURCE_READY; device-tested=0.
+
+### 5) Quyền người dùng (usage-string, Apple KHÔNG cần duyệt đặc biệt) — đã tích hợp
+- **API Lua + quyền:** `utils.open/close_code_scanner` (Camera), `utils.add_contacts/remove_all_contacts` (Contacts), `utils.video_to_album` (Photos-add), điều khiển LAN (Local Network).
+- **Framework Apple:** AVFoundation / Contacts / Photos / Network.
+- **Entitlement:** không (chỉ usage-string + prompt người dùng).
+- **Điều kiện:** đã có usage-string trong `project.yml`; người dùng đồng ý lúc chạy; Permission Manager `perm_gate` chặn sớm khi bị từ chối.
+- **Giới hạn:** không (Apple hỗ trợ chính thức).
+- **Trạng thái kiểm thử:** SOURCE_READY (gate test Linux PASS); device-tested=0.
+
+### 6) clear.all_photos — xoá toàn bộ ảnh (PENDING_ENTITLEMENT)
+- **API Lua:** `clear.all_photos`
+- **Chức năng gốc:** xoá sạch ảnh (im lặng, JB).
+- **Chức năng hiện tại:** CHƯA dựng (có cơ chế chính thức nhưng phá dữ liệu).
+- **Native module:** (dự kiến) `PHAssetChangeRequest.deleteAssets`.
+- **Framework Apple:** Photos.
+- **Entitlement:** không (quyền Photos full-access + usage-string `NSPhotoLibraryUsageDescription`).
+- **Điều kiện tích hợp sau khi cấp:** chủ dự án duyệt → dựng host; iOS BUỘC hiện hộp xác nhận trước khi xoá.
+- **Giới hạn không giải bằng entitlement:** iOS luôn hỏi xác nhận (không im lặng như gốc); phá dữ liệu người dùng.
+- **Trạng thái kiểm thử:** chưa dựng.
+
+> **KHÔNG thể giải bằng bất kỳ entitlement nào (giới hạn nền tảng, 48 API):** `app.*` điều khiển/đọc app khác
+> + đọc/ghi bộ nhớ tiến trình khác, `device` bật-tắt radio/khoá máy/`set_name`/`serial_number`/`udid`/`wifi_mac`,
+> `clear.all_keychain/app_data/idfav`, `gps.fake/clear`. Các năng lực này cần unsandbox/JB; Apple không
+> cấp cho app bên thứ ba qua bất kỳ entitlement công khai nào. Giữ callable + lỗi rõ.

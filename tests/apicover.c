@@ -124,7 +124,7 @@ int main(void){
         "assert(type(gps)=='table' and type(gps.fake)=='function' and type(gps.clear)=='function')\n"
         "do local ok,e=app.install('x'); assert(ok==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
         "do local ok,e=device.udid(); assert(ok==nil and type(e)=='string' and e:find('device.udid',1,true)) end\n"
-        "do local ok,e=clear.caches(); assert(ok==nil and type(e)=='string' and e:find('clear.caches',1,true)) end\n"
+        "do local ok,e=clear.app_data(); assert(ok==nil and type(e)=='string' and e:find('clear.app_data',1,true)) end\n"
         "do local ok,e=gps.fake(1,2); assert(ok==nil and type(e)=='string' and e:find('gps.fake',1,true)) end\n"
         /* không ghi đè impl THẬT: device.name/model vẫn là hàm thật, không bị thay bằng unsupported */
         "assert(type(device.name)=='function' and type(app.bundle_id)=='function')\n"
@@ -206,6 +206,14 @@ int main(void){
         "assert(type(device.model())=='string')\n"
         /* is_vpn_on: API CÔNG KHAI (getifaddrs) -> boolean, KHÔNG còn PLATFORM-UNSUPPORTED (không ném lỗi) */
         "assert(type(device.is_vpn_on)=='function' and type(device.is_vpn_on())=='boolean')\n"
+        /* ---- clear.* OWN-SCOPE (stub trả 0 = thành công); bảo vệ license/config ở host Swift ---- */
+        "assert(clear.cookies()==true)\n"
+        "assert(clear.caches()==true)\n"
+        "assert(clear.keychain()==true)\n"
+        /* các clear còn lại VẪN PLATFORM-UNSUPPORTED (không tự làm bản phá dữ liệu) */
+        "do local r,e=clear.all_photos(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        "do local r,e=clear.app_data(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        "do local r,e=clear.all_keychain(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
         "sys.log('APICOVER OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc) fprintf(stderr,"apicover LỖI: %s\n", out);

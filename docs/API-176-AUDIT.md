@@ -12,12 +12,18 @@
 - **Đã test iPhone thật: 0/176** (chưa build TIPA; FULL mới chạy Linux x86).
 
 ## Tổng hợp
+> **5 nhãn (theo chỉ thị 2026-12-21):** FULL = triển khai thật + kiểm chứng (Linux). PENDING_DEVICE_TEST
+> (= PARTIAL cũ) = code đủ C+Swift/.mm, host-backed, CHƯA test iPhone. PENDING_ENTITLEMENT (= READY-PENDING-PERMISSION)
+> = có cơ chế Apple hỗ trợ, chờ cấp quyền. OWN_SCOPE = chạy thật nhưng phạm vi CHỈ dữ liệu app này (khác gốc system-wide).
+> UNSUPPORTED = không có cơ chế hợp lệ iOS. **Không đánh đồng thiếu entitlement với UNSUPPORTED.**
+
 | Nhãn | Số |
 |---|---:|
 | FULL | 39 |
-| PARTIAL | 57 |
-| READY-PENDING-PERMISSION | 28 |
-| PLATFORM-UNSUPPORTED | 52 |
+| PENDING_DEVICE_TEST (PARTIAL) | 57 |
+| PENDING_ENTITLEMENT | 29 |
+| OWN_SCOPE | 3 |
+| UNSUPPORTED | 48 |
 | **TỔNG** | **176** |
 | *Đã test iPhone thật* | **0** |
 
@@ -38,8 +44,21 @@
 > phải hệ thống/app khác), `clear.all_photos` (PHAsset delete — cần quyền Photos + iOS buộc hỏi, không
 > im lặng như gốc), `device.set_volume` (MPVolumeView — không ổn định). `device.udid/wifi_mac/serial_number`
 > có thay thế (`identifierForVendor`…) nhưng **GIÁ TRỊ KHÁC gốc** nên KHÔNG coi là tương đương.
+>
+> **Thay đổi vòng 4 (2026-12-21):** triển khai THẬT 3 API OWN_SCOPE (xóa dữ liệu CHÍNH app XtouchPR,
+> BẢO VỆ license `MocLicense`/web-control `MocWebControl`, KHÔNG đụng Documents): `clear.cookies`
+> (HTTPCookieStorage + WKWebsiteDataStore), `clear.caches` (xóa thư mục Caches app), `clear.keychain`
+> (SecItemDelete generic-password TRỪ service bảo vệ). Host `iOS/SystemClear.swift`. UNSUPPORTED 52→48,
+> OWN_SCOPE 0→3. `clear.all_photos` chuyển UNSUPPORTED → **PENDING_ENTITLEMENT** (có cơ chế chính thức
+> `PHAssetChangeRequest.deleteAssets` cần quyền Photos full; iOS buộc hỏi xác nhận; phá dữ liệu người
+> dùng nên KHÔNG auto-làm, chờ chủ dự án). PENDING 28→29.
+> **Phân loại 52 API Nhóm 4 theo 5 nhãn:** FULL 1 (is_vpn_on, đã ra khỏi 52) · OWN_SCOPE 3 (clear.cookies/
+> caches/keychain) · PENDING_ENTITLEMENT 1 (clear.all_photos) · UNSUPPORTED 48 (app×18, device×25,
+> clear×3 = all_keychain/app_data/idfav, gps×2).
 
 ## Theo namespace
+> Cột PENDING-PERM = PENDING_ENTITLEMENT; PARTIAL = PENDING_DEVICE_TEST. OWN_SCOPE (3 API của `clear`)
+> ghi trong UNSUPPORTED cũ nhưng là nhãn riêng — xem hàng `clear` + danh sách OWN_SCOPE bên dưới.
 | ns | tổng | FULL | PARTIAL | PENDING-PERM | UNSUPPORTED |
 |---|---:|---:|---:|---:|---:|
 | touch | 3 | 0 | 0 | 3 | 0 |
@@ -48,7 +67,7 @@
 | screen | 17 | 0 | 2 | 15 | 0 |
 | device | 39 | 2 | 12 | 0 | 25 |
 | app | 23 | 0 | 5 | 0 | 18 |
-| clear | 8 | 0 | 1 | 0 | 7 |
+| clear | 8 | 0 | 1 | 1 | 3 | <!-- +OWN_SCOPE 3 (cookies/caches/keychain); PARTIAL 1=pasteboard; PENDING 1=all_photos; UNSUPPORTED 3=all_keychain/app_data/idfav -->
 | gps | 2 | 0 | 0 | 0 | 2 |
 | sys | 14 | 3 | 11 | 0 | 0 |
 | file | 14 | 14 | 0 | 0 | 0 |
@@ -70,11 +89,14 @@
 ## Danh sách PARTIAL (57)
 `app.bundle_path`, `app.data_path`, `app.localized_name`, `app.open_url`, `app.used_memory`, `clear.pasteboard`, `cloud_ocr.ocr`, `device.battery_level`, `device.battery_state`, `device.brightness`, `device.flash_off`, `device.flash_on`, `device.front_orien`, `device.name`, `device.play_sound`, `device.reset_idle`, `device.set_brightness`, `device.type`, `device.vibrator`, `http.delete`, `http.download`, `http.get`, `http.head`, `http.post`, `http.put`, `image.load_data`, `image.load_file`, `image.new_text_image`, `pasteboard.read`, `pasteboard.write`, `screen.ocr_text`, `screen.size`, `sys.alert`, `sys.available_memory`, `sys.input_box`, `sys.input_text`, `sys.log`, `sys.memory_info`, `sys.msleep`, `sys.net_time`, `sys.toast`, `sys.version`, `sys.xtversion`, `utils.add_contacts`, `utils.close_code_scanner`, `utils.open_code_scanner`, `utils.qr_encode`, `utils.remove_all_contacts`, `utils.video_to_album`, `vocr.ocr_image`, `vocr.ocr_obj`, `vocr.ocr_screen`, `webview.destroy`, `webview.eval`, `webview.frame`, `webview.hide`, `webview.show`
 
-## Danh sách READY-PENDING-PERMISSION (28)
-`accelerometer.rotate_home_on_bottom`, `accelerometer.rotate_home_on_left`, `accelerometer.rotate_home_on_right`, `accelerometer.rotate_home_on_top`, `accelerometer.shake`, `accelerometer.simulate`, `key.down`, `key.press`, `key.send_text`, `key.up`, `screen.find_color`, `screen.find_image`, `screen.get_color`, `screen.get_color_rgb`, `screen.image`, `screen.init`, `screen.init_home_on_bottom`, `screen.init_home_on_left`, `screen.init_home_on_right`, `screen.init_home_on_top`, `screen.is_colors`, `screen.is_keeped`, `screen.keep`, `screen.rotate_xy`, `screen.unkeep`, `touch.on`, `touch.show_pose`, `touch.tap`
+## Danh sách OWN_SCOPE (3) — chạy THẬT, phạm vi CHỈ dữ liệu app này (bảo vệ license/config, KHÔNG như gốc system-wide)
+`clear.caches`, `clear.cookies`, `clear.keychain`  (host `iOS/SystemClear.swift`; device-tested=0)
 
-## Danh sách PLATFORM-UNSUPPORTED (52)
-`app.all_procs`, `app.bundles`, `app.close`, `app.front_bid`, `app.front_pid`, `app.input_text`, `app.install`, `app.is_running`, `app.mem_base_address`, `app.mem_find`, `app.mem_read`, `app.mem_write`, `app.pid_for_bid`, `app.png_data_for_bid`, `app.quit`, `app.run`, `app.set_speed_add`, `app.uninstall`, `clear.all_keychain`, `clear.all_photos`, `clear.app_data`, `clear.caches`, `clear.cookies`, `clear.idfav`, `clear.keychain`, `device.assistive_touch_off`, `device.assistive_touch_on`, `device.is_orien_locked`, `device.is_screen_locked`, `device.lock_orien`, `device.lock_screen`, `device.reduce_motion_off`, `device.reduce_motion_on`, `device.serial_number`, `device.set_name`, `device.set_volume`, `device.turn_off_airplane`, `device.turn_off_bluetooth`, `device.turn_off_data`, `device.turn_off_vpn`, `device.turn_off_wifi`, `device.turn_on_airplane`, `device.turn_on_bluetooth`, `device.turn_on_data`, `device.turn_on_vpn`, `device.turn_on_wifi`, `device.udid`, `device.unlock_orien`, `device.unlock_screen`, `device.wifi_mac`, `gps.clear`, `gps.fake`
+## Danh sách PENDING_ENTITLEMENT / READY-PENDING-PERMISSION (29)
+`accelerometer.rotate_home_on_bottom`, `accelerometer.rotate_home_on_left`, `accelerometer.rotate_home_on_right`, `accelerometer.rotate_home_on_top`, `accelerometer.shake`, `accelerometer.simulate`, `clear.all_photos`, `key.down`, `key.press`, `key.send_text`, `key.up`, `screen.find_color`, `screen.find_image`, `screen.get_color`, `screen.get_color_rgb`, `screen.image`, `screen.init`, `screen.init_home_on_bottom`, `screen.init_home_on_left`, `screen.init_home_on_right`, `screen.init_home_on_top`, `screen.is_colors`, `screen.is_keeped`, `screen.keep`, `screen.rotate_xy`, `screen.unkeep`, `touch.on`, `touch.show_pose`, `touch.tap`
+
+## Danh sách PLATFORM-UNSUPPORTED (48)
+`app.all_procs`, `app.bundles`, `app.close`, `app.front_bid`, `app.front_pid`, `app.input_text`, `app.install`, `app.is_running`, `app.mem_base_address`, `app.mem_find`, `app.mem_read`, `app.mem_write`, `app.pid_for_bid`, `app.png_data_for_bid`, `app.quit`, `app.run`, `app.set_speed_add`, `app.uninstall`, `clear.all_keychain`, `clear.app_data`, `clear.idfav`, `device.assistive_touch_off`, `device.assistive_touch_on`, `device.is_orien_locked`, `device.is_screen_locked`, `device.lock_orien`, `device.lock_screen`, `device.reduce_motion_off`, `device.reduce_motion_on`, `device.serial_number`, `device.set_name`, `device.set_volume`, `device.turn_off_airplane`, `device.turn_off_bluetooth`, `device.turn_off_data`, `device.turn_off_vpn`, `device.turn_off_wifi`, `device.turn_on_airplane`, `device.turn_on_bluetooth`, `device.turn_on_data`, `device.turn_on_vpn`, `device.turn_on_wifi`, `device.udid`, `device.unlock_orien`, `device.unlock_screen`, `device.wifi_mac`, `gps.clear`, `gps.fake`
 
 ## Giải pháp chính thức tương đương cho PLATFORM-UNSUPPORTED (rà 2026-12-21)
 - `clear.pasteboard` → **ĐÃ triển khai** (official, xoá pasteboard chung).
