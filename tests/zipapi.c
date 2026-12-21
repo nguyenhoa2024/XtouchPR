@@ -58,6 +58,20 @@ static const char *BODY =
     "assert(not ok, 'zip-slip KHÔNG bị chặn!')\n"
     "assert(tostring(err):find('zip%-slip'), 'lỗi không phải zip-slip: '..tostring(err))\n"
     "d:close()\n"
+    /* 4b) phòng thủ 2 TẦNG: ADD chặn absolute '/'+backslash '\\'; EXTRACT (zip_safe_join) chặn '..' */
+    /* tầng ADD: absolute + backslash bị từ chối NGAY khi thêm */
+    "do local zf3=dir..'/slipadd.zip' local w=assert(zip.open(zf3,zip.CREATE))\n"
+    "  assert(w:add('../ok_tai_add','x'))\n"                                  /* '..' tương đối: add CHO PHÉP (extract chặn) */
+    "  assert(not pcall(function() w:add('/etc/evil','x') end),'absolute phải bị chặn ở add')\n"
+    "  assert(not pcall(function() w:add('a\\\\..\\\\evil','x') end),'backslash phải bị chặn ở add')\n"
+    "  w:close() file.remove(zf3) end\n"
+    /* tầng EXTRACT: '..' GIỮA path (add cho phép) phải bị zip_safe_join chặn khi giải nén */
+    "do local zf3=dir..'/slipext.zip' local w=assert(zip.open(zf3,zip.CREATE))\n"
+    "  assert(w:add('a/../../evil','x')) w:close()\n"
+    "  local r=assert(zip.open(zf3))\n"
+    "  local ok2,e2=pcall(function() r:extract(dir..'/slipout') end)\n"
+    "  r:close() file.remove(zf3)\n"
+    "  assert(not ok2 and tostring(e2):find('zip%-slip'),'..giữa path không bị chặn khi extract: '..tostring(e2)) end\n"
     /* 5) đóng 2 lần an toàn + thao tác sau close phải lỗi */
     "local e = assert(zip.open(zf)); e:close()\n"
     "assert(not pcall(function() return e:count() end), 'dùng sau close phải lỗi')\n"
