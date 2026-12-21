@@ -1944,9 +1944,13 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     size_t limit = remaining < IMG_MAX_BYTES ? remaining : IMG_MAX_BYTES;
     int w=0, h=0; unsigned char *rgba = NULL;
     if(moc_host_decode_data(data,len,limit,&w,&h,&rgba) || !rgba){
+        if(rgba) free(rgba);   /* phòng host trả lỗi NHƯNG vẫn cấp buffer -> không rò (review chéo 2026-12-21) */
         lua_pushnil(L); lua_pushstring(L,"image: không giải mã được dữ liệu (hoặc vượt giới hạn)"); return 2;
     }
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
+    if((double)w * (double)h * 4.0 > (double)IMG_MAX_BYTES){   /* chặn overflow size_t + ép cap 64 MiB/ảnh kể cả khi host bỏ qua limit */
+        free(rgba); lua_pushnil(L); lua_pushstring(L,"image: ảnh vượt giới hạn 64 MiB"); return 2;
+    }
     size_t n = (size_t)w * (size_t)h * 4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
     im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
@@ -2813,6 +2817,10 @@ static const char *PRELUDE =
  "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
  "  if x then touch.tap(x,y) return true,x,y end return false end\n"
  "screen.get_color_rgb = screen.color\n"   /* alias tên gốc: trả r,g,b (0..255) */
+ /* clear.pasteboard: tương đương CHÍNH THỨC của bản gốc (xoá pasteboard chung), hợp sandbox iOS,
+    dùng UIPasteboard.general.items=[] qua clipboard.clear. KHÔNG phải PLATFORM-UNSUPPORTED. */
+ "clear = clear or {}\n"
+ "clear.pasteboard = clipboard.clear\n"
  /* http: biến thể method dựa http.request (giữ host hook URLSession). KHÔNG làm http.lua (chạy mã tải về = rủi ro bảo mật). */
  "function http.put(url,body,headers,timeout) return http.request({url=url,method='PUT',body=body,headers=headers,timeout=timeout}) end\n"
  "function http.delete(url,headers,timeout) return http.request({url=url,method='DELETE',headers=headers,timeout=timeout}) end\n"
@@ -4102,8 +4110,10 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
             "serial_number","set_name","set_volume","turn_on_airplane","turn_off_airplane","turn_on_bluetooth",
             "turn_off_bluetooth","turn_on_data","turn_off_data","turn_on_vpn","turn_off_vpn","turn_on_wifi",
             "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac", NULL};
+        /* 'pasteboard' ĐÃ GỠ khỏi danh sách: có tương đương CHÍNH THỨC (UIPasteboard.general.items=[])
+           -> triển khai thật = alias clipboard.clear trong PRELUDE (review 2026-12-21). */
         static const char *const clear_unsup[] = {"all_keychain","all_photos","app_data","caches","cookies",
-            "idfav","keychain","pasteboard", NULL};
+            "idfav","keychain", NULL};
         static const char *const gps_unsup[] = {"clear","fake", NULL};
         reg_unsupported(L,"app",app_unsup);
         reg_unsupported(L,"device",dev_unsup);
