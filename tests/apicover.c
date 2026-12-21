@@ -158,6 +158,24 @@ int main(void){
         /* bplist UTF-16 cặp surrogate (ký tự ngoài BMP, emoji U+1F600) → UTF-8 4 byte đúng */
         "local emo = plist.decode(utils.hex_decode('62706c6973743030d101025165640041d83dde000042080b0d0000000000000101000000000000000300000000000000000000000000000016')).e\n"
         "assert(emo == 'A'..utf8.char(0x1F600)..'B','bplist surrogate pair (emoji): '..tostring(emo))\n"
+        /* ---- PARTIAL host-backed: nhánh degrade Linux (weak extern NULL) + validate input ----
+           Trên Linux host weak = NULL -> binding phải trả (nil,lỗi) gọn, KHÔNG crash, và validate
+           tham số TRƯỚC khi gọi host. Xác nhận C-marshaling + guard cho 13 API trước đây chưa phủ. */
+        "assert(type(webview)=='table' and type(webview.show)=='function' and type(webview.eval)=='function')\n"
+        "do local r,e=webview.show('<b>hi</b>',true); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=webview.eval(0,'1+1'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=webview.eval(-1,'x'); assert(r==nil and type(e)=='string' and e:find('hợp lệ',1,true)) end\n"  /* validate id TRƯỚC host */
+        "do local r,e=webview.frame(1,0,0,10,10); assert(r==nil and type(e)=='string') end\n"
+        "do local r,e=webview.hide(5); assert(r==nil and type(e)=='string') end\n"
+        "do local r,e=webview.destroy(5); assert(r==nil and type(e)=='string') end\n"
+        "do local r,e=utils.qr_encode('abc',0); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"  /* validate scale TRƯỚC host */
+        "do local r,e=utils.qr_encode('abc',100); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"
+        "do local r,e=utils.qr_encode('abc',4); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* scale hợp lệ -> host NULL */
+        "do local r,e=utils.add_contacts('Tên','0900'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=utils.remove_all_contacts(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "assert(utils.close_code_scanner()==false)\n"  /* host NULL -> false, không crash */
+        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         /* ---- device (stub cố định) ---- */
         "assert(type(device.name())=='string' and #device.name()>0)\n"
         "assert(type(device.model())=='string')\n"

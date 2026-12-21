@@ -18,8 +18,9 @@ LUA=(Lua/*.c Lua/lpeg/*.c)
 INC=""; LIBDIR=""; LIBS="-lopencv_imgproc -lopencv_core"
 if [ -n "${MOC_OPENCV_PREFIX:-}" ] && [ -d "$MOC_OPENCV_PREFIX/include/opencv4" ]; then
   INC="-I$MOC_OPENCV_PREFIX/include/opencv4"
-  LIBDIR=$(dirname "$(ls "$MOC_OPENCV_PREFIX"/lib/*/libopencv_core.so 2>/dev/null | head -1)" 2>/dev/null || true)
-  [ -z "$LIBDIR" ] && LIBDIR="$MOC_OPENCV_PREFIX/lib"
+  # Tìm libopencv_core.so ở cả lib/ (build from-source) lẫn lib/<triplet>/ (gói apt).
+  CORE=$(ls "$MOC_OPENCV_PREFIX"/lib/libopencv_core.so "$MOC_OPENCV_PREFIX"/lib/*/libopencv_core.so 2>/dev/null | head -1 || true)
+  if [ -n "$CORE" ]; then LIBDIR=$(dirname "$CORE"); else LIBDIR="$MOC_OPENCV_PREFIX/lib"; fi
 elif command -v pkg-config >/dev/null 2>&1 && pkg-config --exists opencv4 2>/dev/null; then
   INC=$(pkg-config --cflags opencv4)
   LIBS=$(pkg-config --libs opencv4)

@@ -13,14 +13,17 @@
   `tests/cv-real-opencv.sh` (block `3d-real` trong run-automation.sh; SKIP sạch nếu máy không có OpenCV).
 - **Device-tested = 0.** Logic đã chứng minh trên Linux với OpenCV THẬT; còn tạo
   `opencv2.xcframework` (macOS/Xcode) + chạy trên iPhone.
-- **⚠️ CHÊNH PHIÊN BẢN (kiểm toán 2026-12-21):** test Linux dùng **OpenCV 4.5.4** (apt jammy),
-  nhưng iOS pin **OpenCV 4.10.0** (`scripts/build-opencv-xcframework.sh`). Test Linux CHỨNG MINH
-  logic binding với 4.5.4, KHÔNG phải 4.10.0. Đánh giá compat 13 hàm host-cv đang dùng
-  (`cvtColor, threshold, inRange, bitwise_and/or/xor/not, morphologyEx, Canny, matchTemplate,
-  minMaxLoc, absdiff, findContours`): tất cả là API **core/imgproc nền tảng, chữ ký ỔN ĐỊNH**
-  suốt 4.0→4.10 (không nằm trong các module thay đổi như dnn/features2d; changelog 4.6–4.10 không
-  đổi chữ ký các hàm này). Do đó compat 4.5.4↔4.10.0 cho 13 hàm = cao. **Xác minh cuối CHỈ chắc
-  khi build `opencv2.xcframework` 4.10.0 thật trên macOS** (bước đang chờ). Không kết luận PASS 4.10.0 từ 4.5.4.
+- **✅ ĐỒNG BỘ 4.10.0 — ĐÃ XÁC MINH THẬT (2026-12-21):** đã **build OpenCV 4.10.0 từ source**
+  trên Linux (tarball upstream khớp SHA-256 `scripts/opencv.sha256`; cmake `BUILD_LIST=core,imgproc`,
+  KHÔNG sudo), rồi chạy `tests/cv-real-opencv.sh` với `MOC_OPENCV_PREFIX` trỏ vào bản 4.10.0:
+  `CvBridge.mm` nhánh OpenCV thật **compile + chạy = CVAPI OK trên ĐÚNG OpenCV 4.10.0** (phiên bản
+  iOS pin), không chỉ 4.5.4. 13 hàm host-cv (`cvtColor, threshold, inRange, bitwise_and/or/xor/not,
+  morphologyEx, Canny, matchTemplate, minMaxLoc, absdiff, findContours`) khớp hành vi ref-C trên cả
+  4.5.4 VÀ 4.10.0 → chữ ký/hành vi ổn định qua 2 phiên bản.
+- **Còn lại CHỈ là bước macOS:** tạo `opencv2.xcframework` 4.10.0 (iphoneos/simulator) + chạy trên iPhone
+  (device-tested=0). Logic binding đã chốt trên 4.10.0; biên dịch xcframework không đổi logic C/C++ này.
+- *Lưu ý:* `tests/cv-real-opencv.sh` đã vá phát hiện thư viện khi prefix KHÔNG có thư mục con triplet
+  (build from-source): trước đây `dirname ""` ra `.` làm `-L` sai; nay dò `lib/` lẫn `lib/<triplet>/`.
 
 ## 2. Phiên bản & giấy phép
 - **OpenCV không phát hành sẵn `opencv2.xcframework`** — phải tự build bằng `platforms/apple/build_xcframework.py` (deployment target đặt lúc build; dùng **≥ 15.0** khớp XtouchPR). Nguồn: tài liệu OpenCV/Debian `platforms/apple/`.
