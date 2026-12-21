@@ -32,7 +32,7 @@
 | **Native Libraries** | 14 binary | | tương đương 7 + một phần 4 (FA22: + lpeglabel 1.6.1) | ncnn, onnxruntime, 1feaks (từ chối tái tạo) | **64,3 %** (= (7 + 4×0,5)/14) | logic Linux |
 | OpenCV 4.10.0 (`cv.*` 36) | cv.so | CvBridge.mm | build mặc định 23/36 (C thuần) | 13 hàm cần build OpenCV thật | mặc định **63,9 %** · bản OpenCV 36/36 (chưa build) | hàm tham chiếu trong hoststub ≠ OpenCV |
 | **Permission Integration** | (JB không cần) | PermissionManager + Lua `permission.*` + màn Quyền | 5/5 lớp code (Lua, host, Info.plist, chặn native, UI) | quyền Apple thật: HID, chụp màn hình hệ thống, App Group | code **100 %** · quyền được cấp **0** | apicover Linux |
-| **Source** (đủ để build trong repo) | — | | mọi nguồn + deps ghim | thay đổi vòng này CHƯA commit/push (chờ lệnh) | local đủ; GitHub thiếu phần vòng này | — |
+| **Source** (đủ để build trong repo) | — | | mọi nguồn + deps ghim | đã commit LOCAL `f3012db` (nhánh `build/moc-tipa`, 199 tệp); CHƯA push (§7) | local đủ; GitHub thiếu phần vòng này | regression r42 54 PASS |
 | **GitHub build readiness** | — | 3 workflow `workflow_dispatch` | cấu hình đủ | token thiếu `workflow` scope (đã ghi trước); chưa chạy build thật | cấu hình đủ · build thật **0 lần** | — |
 | **Test iPhone thật** | — | | — | toàn bộ | **0 %** | — |
 
@@ -166,7 +166,7 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
   `opencv2.xcframework` 4.10.0; build TIPA (chỉ khi có lệnh **DUYỆT BUILD TIPA**).
 - **iPhone thật:** device-test 0 cho mọi host (PhotoKit, UIAlertController, Vision OCR, HID, Web Control trên iOS, widget…).
 - **Mạng:** đối chiếu CVE Lua 5.4.7 / minizip-ng 4.0.7 / OpenCV 4.10.0 / LPegLabel 1.6.1 (lpeglabel đã tải + nhúng — FA22) / LuaSocket 3.1.0 / LuaPanda 3.3.1 (đã tải + nhúng — FA25; ĐÃ tra CVE 2026-12-22 bằng tìm kiếm công khai: không thấy CVE cho hai thư viện — CVE-2023-32668 LuaTeX bật socket mặc định là mẫu XtouchPR tránh: `socket.core` chỉ trong phiên gỡ lỗi; xem `docs/deep-audit/DEPENDENCY-SECURITY.md`).
-- **Lệnh chủ dự án:** commit/push GitHub, UPDATE MAIN, build TIPA — chưa làm (đúng §7).
+- **Lệnh chủ dự án:** push GitHub, UPDATE MAIN, build TIPA — chưa làm (đúng §7). Commit LOCAL đã làm (`f3012db`).
 
 ## 4. Thay đổi KHÔNG tương thích ngược với bản XtouchPR trước
 - `sys.input_box(title, msg, placeholder, default, b0, b1, b2, timeout)` theo call-site gốc — đối số 3 nay là placeholder.
