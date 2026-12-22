@@ -33,7 +33,7 @@ enum SystemHost {
         case "sys_pid": return ["pid": Int(moc_sys_pid(bid, (try? app(bid))??.bundle))]
         case "sys_run":
             let rc = moc_sys_open_app(bid)
-            return ["code": rc == 2 && (try? app(bid)) ?? nil == nil ? 4 : Int(rc)]
+            return ["code": rc == 2 && (try? app(bid)) ?? nil == nil ? 7 : Int(rc)]
         case "sys_quit":
             guard moc_sys_quit(bid) == 0 else { throw refused("app.quit") }
             return [:]
@@ -81,7 +81,9 @@ enum SystemHost {
         case "sys_name":
             guard moc_sys_set_name(spec["name"] as? String ?? "") == 0 else { throw refused("device.set_name") }
             return [:]
-        default: throw NetFailure("lệnh không hợp lệ")
+        default:
+            guard let r = try CompatSystem.run(kind, spec) else { throw NetFailure("lệnh không hợp lệ") }
+            return r
         }
     }
 

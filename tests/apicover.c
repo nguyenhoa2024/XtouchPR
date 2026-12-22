@@ -102,7 +102,7 @@ int main(void){
         "assert(type(webview.show)=='function' and type(webview.eval)=='function' and type(webview.destroy)=='function')\n"
         "do local ok,e=utils.qr_encode('hi'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=utils.add_contacts('Tên','0900'); assert(ok==false and type(e)=='string') end\n"
-        "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==false and type(e)=='string') end\n"
         "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
         "assert(utils.close_code_scanner()==false)\n"             /* không có host -> false */
@@ -155,10 +155,10 @@ int main(void){
         "assert(type(device.udid)=='function' and type(device.set_volume)=='function' and type(device.turn_on_wifi)=='function')\n"
         "assert(type(clear)=='table' and type(clear.caches)=='function' and type(clear.keychain)=='function')\n"
         "assert(type(gps)=='table' and type(gps.fake)=='function' and type(gps.clear)=='function')\n"
-        "do local ok,e=app.install('x'); assert(ok==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        "do local ok,e=app.install('x'); assert(ok==false and e=='/x: No such file or directory') end\n"
         "do local ok,e=device.udid(); assert(ok==nil and type(e)=='string' and e:find('device.udid',1,true)) end\n"
         "do local ok,e=pcall(clear.app_data); assert(not ok and e:find('clear.app_data',1,true)) end\n"
-        "do local ok,e=gps.fake(1,2); assert(ok==nil and type(e)=='string' and e:find('gps.fake',1,true)) end\n"
+        "do local ok,e=pcall(gps.fake,1,2); assert(ok==false and e=='gps.fake has been removed for policy reasons') end\n"
         /* không ghi đè impl THẬT: device.name/model vẫn là hàm thật, không bị thay bằng unsupported */
         "assert(type(device.name)=='function' and type(app.bundle_id)=='function')\n"
         /* ---- clipboard (host stub trong tiến trình) ---- */
@@ -221,7 +221,7 @@ int main(void){
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "assert(utils.close_code_scanner()==false)\n"  /* host NULL -> false, không crash */
         /* video_to_album: chỉ THÊM album -> gate 'photos_add'; stub đặt photos_add=restricted -> perm_gate chặn SỚM */
-        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==nil and type(e)=='string' and e:find('photos_add',1,true) and e:find('restricted',1,true)) end\n"
+        "do local r,e=utils.video_to_album('/tmp/x.mp4'); assert(r==false and type(e)=='string' and e:find('photos_add',1,true) and e:find('restricted',1,true)) end\n"
         /* ---- Permission Manager: status/kind/request/list (runtime; stub xác định) ---- */
         "assert(type(permission)=='table' and type(permission.status)=='function')\n"
         "assert(permission.status('camera')=='not_determined')\n"
@@ -314,7 +314,7 @@ int main(void){
     { char deep[1300]; int i = 0; for(; i < 600; i++) deep[i] = '['; deep[i++] = '1'; for(int j = 0; j < 600; j++) deep[i++] = ']'; deep[i] = 0;
       rc = moc_auto_run_ex("error('không được chạy')", deep, 0, out, sizeof out);
       if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex sâu rc=%d out=%s\n", rc, out); return 1; } }
-    rc = moc_auto_run("assert(next(utils.launch_args())==nil and utils.is_launch_via_app()==false)", out, sizeof out);
+    rc = moc_auto_run("local a=utils.launch_args() assert(a.type=='spawn' and a.path=='' and a.spawn_args=='' and next(a.envp)==nil and utils.is_launch_via_app()==false)", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover launch reset LỖI: %s\n", out); return 1; }
     /* proc_*: giá trị cũ, hàng đợi FIFO, sống QUA lần chạy (kho trong tiến trình); print.out; deep_print; nLog */
     rc = moc_auto_run(
