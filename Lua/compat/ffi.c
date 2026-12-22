@@ -18,6 +18,7 @@ extern int luaopen_spawn_posix(lua_State *L) __attribute__((weak));
 extern int moc_jscore_open(lua_State *L);
 extern void moc_apple_open(lua_State *L) __attribute__((weak));
 extern void moc_apple_leave(void) __attribute__((weak));
+extern void moc_apple_end(void) __attribute__((weak));
 extern int moc_load_compat_ffi_alien(lua_State *L), moc_load_compat_ffi_objc(lua_State *L), moc_load_compat_ffi_spawn(lua_State *L);
 void moc_compat_ffi(lua_State *L);
 void moc_compat_ffi_leave(lua_State *L);
@@ -88,4 +89,5 @@ void moc_compat_ffi_leave(lua_State *L) {
   if (moc_apple_leave) moc_apple_leave();
   moc_lock_leave(L);
   if (moc_apple_leave) moc_apple_leave();                                /* what a last callback registered */
+  if (moc_apple_end) moc_apple_end();
 }

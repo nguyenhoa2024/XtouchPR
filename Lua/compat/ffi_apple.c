@@ -452,6 +452,7 @@ static const struct { const char *name; lua_Integer value; } NUMBERS[] = {
   {"QOS_CLASS_USER_INTERACTIVE", 33}, {"QOS_CLASS_USER_INITIATED", 25}, {"QOS_CLASS_DEFAULT", 21}, {"QOS_CLASS_UTILITY", 17}, {"QOS_CLASS_BACKGROUND", 9}, {"QOS_CLASS_UNSPECIFIED", 0},
   {"DISPATCH_PROC_EXIT", 0x80000000}, {"DISPATCH_PROC_FORK", 0x40000000}, {"DISPATCH_PROC_EXEC", 0x20000000}, {"DISPATCH_PROC_SIGNAL", 0x08000000}};
 
+static void *run_pool;
 /* Globals of this file and of ffi_system.c -> the table on top of the stack; natives of ffi_objc.lua -> the one below it. */
 void moc_apple_open(lua_State *L);
 void moc_apple_open(lua_State *L) {
@@ -469,9 +470,10 @@ void moc_apple_open(lua_State *L) {
     {"DISPATCH_SOURCE_TYPE_VNODE", (void *)DISPATCH_SOURCE_TYPE_VNODE},
 #endif
     {"DISPATCH_SOURCE_TYPE_READ", (void *)DISPATCH_SOURCE_TYPE_READ}, {"DISPATCH_SOURCE_TYPE_SIGNAL", (void *)DISPATCH_SOURCE_TYPE_SIGNAL}, {"DISPATCH_SOURCE_TYPE_TIMER", (void *)DISPATCH_SOURCE_TYPE_TIMER},
-    {"DISPATCH_SOURCE_TYPE_WRITE", (void *)DISPATCH_SOURCE_TYPE_WRITE}, {"DISPATCH_TARGET_QUEUE_DEFAULT", NULL}};
+    {"DISPATCH_SOURCE_TYPE_WRITE", (void *)DISPATCH_SOURCE_TYPE_WRITE}, {"DISPATCH_TARGET_QUEUE_DEFAULT", NULL}, {"__NSConcreteStackBlock", (void *)_NSConcreteStackBlock}};
   for (size_t i = 0; i < sizeof pointers / sizeof *pointers; i++) { lua_pushlightuserdata(L, pointers[i].value); lua_setfield(L, -2, pointers[i].name); }
   moc_lock_job = later_run;
+  run_pool = objc_autoreleasePoolPush();                                 /* objects that the script's messages leave behind go when it ends; one left by a run that failed early goes with the thread's outer pool */
 }
 void moc_apple_leave(void);
 void moc_apple_leave(void) {                                             /* before moc_lock_leave: the script lock is still held */
@@ -479,6 +481,8 @@ void moc_apple_leave(void) {                                             /* befo
   moc_system_leave();
   later_drop();
 }
+void moc_apple_end(void);
+void moc_apple_end(void) { void *pool = run_pool; run_pool = NULL; if (pool) objc_autoreleasePoolPop(pool); }      /* after moc_lock_leave, on the script's thread */
 #else
 typedef int moc_no_dispatch;
 #endif
