@@ -7,6 +7,10 @@
 #include "lauxlib.h"
 /* 0 = loaded, otherwise the message is on the top of the stack. `P` is at index `p`. */
 int moc_compat_open(lua_State *L, int p);
+/* Compiles the parts ahead of the first run. */
+void moc_compat_warm(lua_State *L);
 /* After the script: stop whatever a part left running (threads, observers, sockets). */
 void moc_compat_leave(lua_State *L);
+/* As luaL_loadbufferx(L, source, size, name, "t") for Lua source inside the program; compiled once per process (chunk.c). */
+int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);
 #endif

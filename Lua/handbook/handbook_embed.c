@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load. KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char MOC_HANDBOOK_LUA[] = {
   45,45,32,72,195,160,109,32,99,195,179,32,116,114,111,110,103,32,104,97,
   110,100,98,111,111,107,32,99,195,180,110,103,32,107,104,97,105,32,40,104,
@@ -6586,5 +6587,5 @@ static const unsigned char MOC_HANDBOOK_LUA[] = {
   32,98,121,32,116,104,105,115,32,97,112,112,10,101,110,100,10,
 };
 int moc_load_handbook(lua_State *L){
-  return luaL_loadbufferx(L,(const char*)MOC_HANDBOOK_LUA,sizeof(MOC_HANDBOOK_LUA),"=handbook.lua","t");
+  return moc_chunk_load(L,(const char*)MOC_HANDBOOK_LUA,sizeof(MOC_HANDBOOK_LUA),"=handbook.lua");
 }

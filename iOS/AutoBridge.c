@@ -5568,6 +5568,7 @@ static const char *SHARED_LUA =
  "    local ok, r = call(fn) if not ok then return nil, tostring(r) end\n"
  "    if r == nil then return '' end return tostring(r) end end\n";
 
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c: parsed once per process */
 static const char *PRELUDE =
  "sys.mtime = sys.mtime or sys.tick\n"
  /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
@@ -7091,6 +7092,16 @@ static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_res
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/compat.c */
 extern void moc_compat_leave(lua_State *L);
+extern void moc_compat_warm(lua_State *L);
+/* Compiles the engine's own Lua ahead of the first script (chunk.c keeps it). Any thread; nothing of it runs. */
+void moc_auto_warm(void){
+    lua_State *L = luaL_newstate(); if(!L) return;
+    moc_chunk_load(L,SHARED_LUA,strlen(SHARED_LUA),SHARED_LUA); lua_settop(L,0);
+    moc_chunk_load(L,PRELUDE,strlen(PRELUDE),"=xtouchpr"); lua_settop(L,0);
+    moc_load_handbook(L); lua_settop(L,0); moc_load_xui(L); lua_settop(L,0);
+    moc_compat_warm(L);
+    lua_close(L);
+}
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"elapsed",l_hb_elapsed},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
@@ -7360,7 +7371,7 @@ static int proc_api_body(lua_State *L){
     lua_pushlightuserdata(L,a); lua_pushcclosure(L, l_proc_reply, 1); lua_setglobal(L,"_reply");
     tl_xui_end = mono_now() + PROC_API_SECONDS;
     lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);
-    if(luaL_dostring(L,SHARED_LUA) || luaL_loadbuffer(L,PROC_API_LUA,strlen(PROC_API_LUA),"=proc-api")) return lua_error(L);
+    if(moc_chunk_load(L,SHARED_LUA,strlen(SHARED_LUA),SHARED_LUA) || lua_pcall(L,0,LUA_MULTRET,0) || moc_chunk_load(L,PROC_API_LUA,strlen(PROC_API_LUA),"=proc-api")) return lua_error(L);
     lua_pushstring(L,a->kind); lua_pushstring(L,a->op); lua_pushlstring(L,a->body,a->n);
     lua_call(L,3,2);
     a->status = (int)lua_tointeger(L,-2);
@@ -7624,7 +7635,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
             {"proc_queue_pop_value",l_proc_queue_pop_value},{"proc_take",l_proc_take},{"_proc_dict_call",l_proc_dict_call},{NULL,NULL}};
         for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
     }
-    if(luaL_dostring(L,SHARED_LUA) || luaL_loadbuffer(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    if(moc_chunk_load(L,SHARED_LUA,strlen(SHARED_LUA),SHARED_LUA) || lua_pcall(L,0,LUA_MULTRET,0) || moc_chunk_load(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */

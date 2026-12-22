@@ -32,4 +32,5 @@ int moc_compat_open(lua_State *L, int p) {
     }
     return 0;
 }
+void moc_compat_warm(lua_State *L) { for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++) { PARTS[i].load(L); lua_settop(L, 0); } }
 void moc_compat_leave(lua_State *L) { (void)L; }

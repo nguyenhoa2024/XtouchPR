@@ -570,7 +570,8 @@ static void ext_natives(lua_State *L){
     lua_setfield(L,-2,"hashes");
     lua_pushvalue(L,-1); lua_rawsetp(L, LUA_REGISTRYINDEX, &key);
 }
-static void ext_load(lua_State *L, const MocLuaModule *m){ if(luaL_loadbufferx(L, (const char*)m->data, m->size, m->chunk, "t")) lua_error(L); }
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
+static void ext_load(lua_State *L, const MocLuaModule *m){ if(moc_chunk_load(L, (const char*)m->data, m->size, m->chunk)) lua_error(L); }
 static int ext_own(lua_State *L){                                          /* module tự viết: hàm(tên, bảng nội bộ) */
     const MocLuaModule *m = lua_touserdata(L, lua_upvalueindex(1));
     lua_settop(L,1); ext_load(L, m); lua_pushvalue(L,1); ext_natives(L); lua_call(L,2,1); return 1;
