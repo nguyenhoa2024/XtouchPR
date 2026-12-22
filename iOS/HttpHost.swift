@@ -52,6 +52,7 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate, @unchecked 
     var offset: Int64 = -1
     let connected = DispatchSemaphore(value: 0)
     var rangeError = false
+    var refused = 0                           // mã HTTP báo lỗi khi tải ra tệp: không nhận nội dung
     var expected: Int64 = -1
     var received: Int64 = 0
 
@@ -79,6 +80,13 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate, @unchecked 
         connected.signal()
         if offset >= 0 {
             var total = response.expectedContentLength
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if status >= 400, status != 416 {                        // báo mã cho bên nhận, không mở tệp đích; 416 = Range không đáp ứng được
+                refused = status
+                _ = notify?(context, 1, nil, -1, Int64(status), 0, 0)
+                completionHandler(.cancel)
+                return
+            }
             if offset > 0 || (response as? HTTPURLResponse)?.statusCode == 206 {
                 guard let http = response as? HTTPURLResponse,
                       let size = httpRangeSize(http, offset: offset) else {
@@ -89,7 +97,7 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate, @unchecked 
                 total = size
                 expected = size - offset
             }
-            let failed = notify?(context, 1, nil, total, 0, 0, 0) != 0
+            let failed = notify?(context, 1, nil, total, Int64(status), 0, 0) != 0
             completionHandler(failed ? .cancel : .allow)
             return
         }
@@ -102,7 +110,7 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate, @unchecked 
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-        guard !rangeError else { return }
+        guard !rangeError, refused == 0 else { return }
         if offset >= 0 {
             if expected >= 0 && Int64(data.count) > expected - received {
                 rangeError = true
@@ -251,6 +259,10 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
     }
     if timedOut {
         errOut?.pointee = cdup("http: hết thời gian chờ (\(Int(total))s)")
+        return 1
+    }
+    if collector.refused != 0 {
+        errOut?.pointee = cdup("http: máy chủ trả mã \(collector.refused)")
         return 1
     }
     if collector.rangeError || (collector.failure == nil && collector.expected >= 0 && collector.received != collector.expected) {

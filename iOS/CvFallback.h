@@ -90,44 +90,44 @@ int moc_host_cv_absdiff(const unsigned char *a, const unsigned char *b, int w, i
     *out=o; return 0;
 }
 
-/* Co/giãn: mỗi hàng của hạt nhân là một đoạn liền [from[k], to[k]] quanh tâm. Ngoài ảnh không tính, như viền mặc định của OpenCV. */
-static int cvf_morph(const unsigned char *src, int w, int h, const int *from, const int *to, int k, int grow, unsigned char *dst, unsigned char *tmp){
-    size_t row=(size_t)w*4u; int r=k/2, first=1, rect=1;
-    for(int i=0;i<k;i++) if(from[i]!=-r || to[i]!=r) rect=0;
-    if(rect){                                                                /* chữ nhật: tách hàng rồi cột */
-        for(int y=0;y<h;y++) for(int x=0;x<w;x++) for(int c=0;c<4;c++){
-            const unsigned char *p=src+(size_t)y*row+c; int a=x-r<0?0:x-r, b=x+r>=w?w-1:x+r, v=p[4*a]; for(int t=a+1;t<=b;t++){ int q=p[4*t]; v=grow?(q>v?q:v):(q<v?q:v); }
-            tmp[(size_t)y*row+4*(size_t)x+(size_t)c]=(unsigned char)v;
+static void cvf_pick(unsigned char *__restrict d, const unsigned char *__restrict a, const unsigned char *__restrict b, size_t n, int grow){
+    if(grow) for(size_t i=0;i<n;i++) d[i]=a[i]>b[i]?a[i]:b[i];
+    else for(size_t i=0;i<n;i++) d[i]=a[i]<b[i]?a[i]:b[i];
+}
+static void cvf_fold(unsigned char *__restrict d, const unsigned char *__restrict a, size_t n, int grow){
+    if(grow) for(size_t i=0;i<n;i++) d[i]=a[i]>d[i]?a[i]:d[i];
+    else for(size_t i=0;i<n;i++) d[i]=a[i]<d[i]?a[i]:d[i];
+}
+/* Co/giãn với hạt nhân đối xứng: hàng i rộng ±half[i] quanh tâm (âm = hàng trống). Ngoài ảnh không tính, như viền mặc định của OpenCV. 1 = bị Dừng.
+   Mỗi hàng ảnh dựng bảng cực trị cho đoạn dài 1, 2, 4… điểm; cửa sổ rộng bao nhiêu cũng chỉ là hai đoạn chồng nhau. buf: 9 hàng dài w+2r. */
+static int cvf_morph(const unsigned char *src, int w, int h, const int *half, int k, int grow, unsigned char *dst, unsigned char *buf){
+    size_t row=(size_t)w*4u; int r=k/2, n=w+2*r; size_t wide=(size_t)n*4u; unsigned char *win=buf+8*wide;
+    memset(dst,grow?0:255,row*(size_t)h);
+    for(int y=0;y<h;y++){
+        if(!(y&7) && cvf_stop()) return 1;
+        memset(buf,grow?0:255,wide); memcpy(buf+4*(size_t)r,src+(size_t)y*row,row);
+        for(int j=1;(1<<j)<=k;j++) cvf_pick(buf+(size_t)j*wide,buf+(size_t)(j-1)*wide,buf+(size_t)(j-1)*wide+4*(size_t)(1<<(j-1)),4*(size_t)(n-(1<<j)+1),grow);
+        for(int i=0,last=-1;i<=r;i++){
+            int f=half[i], j=0; if(f<0) continue;
+            while((2<<j)<=2*f+1) j++;
+            if(f!=last) cvf_pick(win,buf+(size_t)j*wide+4*(size_t)(r-f),buf+(size_t)j*wide+4*(size_t)(r+f+1-(1<<j)),row,grow);
+            last=f;
+            for(int side=0;side<(i==r?1:2);side++){ int to=side?y-(r-i):y+(r-i); if(to<0 || to>=h) continue; cvf_fold(dst+(size_t)to*row,win,row,grow); }
         }
-        for(int y=0;y<h;y++){
-            int a=y-r<0?0:y-r, b=y+r>=h?h-1:y+r; unsigned char *d=dst+(size_t)y*row; memcpy(d,tmp+(size_t)a*row,row);
-            for(int t=a+1;t<=b;t++){ const unsigned char *q=tmp+(size_t)t*row; for(size_t i=0;i<row;i++) if(grow?q[i]>d[i]:q[i]<d[i]) d[i]=q[i]; }
-        }
-        return 0;
     }
-    for(int i=0;i<k;i++){
-        if(from[i]>to[i]) continue;
-        int dy=i-r; first=0;
-        for(int y=0;y<h;y++){
-            unsigned char *d=dst+(size_t)y*row; if(i==0 || dy==-r) memset(d,grow?0:255,row);
-            if(y+dy<0 || y+dy>=h) continue;
-            const unsigned char *s=src+(size_t)(y+dy)*row;
-            for(int x=0;x<w;x++){ int a=x+from[i], b=x+to[i]; if(a<0) a=0; if(b>=w) b=w-1; for(int t=a;t<=b;t++) for(int c=0;c<4;c++){ unsigned char q=s[4*t+c], *e=d+4*x+c; if(grow?q>*e:q<*e) *e=q; } }
-        }
-    }
-    return first;
+    return 0;
 }
 int moc_host_cv_morphology(const unsigned char *rgba, int w, int h, const char *op, int k, const char *shape, int times, unsigned char **out){
-    static const char *const OP[]={"erode","dilate","open","close","gradient","tophat","blackhat"}; int o=-1, r=k/2, from[99], to[99];
+    static const char *const OP[]={"erode","dilate","open","close","gradient","tophat","blackhat"}; int o=-1, r=k/2, half[99], halt=0;
     if(CVF_BAD(rgba,w,h) || !op || !out || k<1 || k>99 || !(k&1)) return 1;
     for(int i=0;i<7;i++) if(!strcmp(op,OP[i])) o=i;
     if(!shape) shape="rect";
     int sh=!strcmp(shape,"rect")?0:!strcmp(shape,"cross")?1:!strcmp(shape,"ellipse")?2:-1; if(o<0 || sh<0) return 1;
-    for(int i=0;i<k;i++){ int dy=i-r, dx=sh==0?r:sh==1?(dy==0?r:0):r?(int)lrint(r*sqrt((r*r-dy*dy)*(1.0/((double)r*r)))):0; from[i]=-dx; to[i]=dx; }
+    for(int i=0;i<k;i++){ int dy=i-r; half[i]=sh==0?r:sh==1?(dy==0?r:0):r?(int)lrint(r*sqrt((r*r-dy*dy)*(1.0/((double)r*r)))):0; }
     if(times<1) times=1;
-    size_t n=(size_t)w*(size_t)h*4u; unsigned char *a=(unsigned char*)malloc(n), *b=(unsigned char*)malloc(n), *t=(unsigned char*)malloc(n), *keep=o==4?(unsigned char*)malloc(n):NULL;
-    if(!a || !b || !t || (o==4 && !keep)){ free(a); free(b); free(t); free(keep); return 1; }
-#define CVF_PASS(grow) for(int i=0;i<times;i++){ cvf_morph(a,w,h,from,to,k,grow,b,t); unsigned char *z=a; a=b; b=z; }
+    size_t n=(size_t)w*(size_t)h*4u; unsigned char *a=(unsigned char*)malloc(n), *b=(unsigned char*)malloc(n), *keep=o==4?(unsigned char*)malloc(n):NULL, *buf=(unsigned char*)malloc(36u*(size_t)(w+2*r));
+    if(!a || !b || !buf || (o==4 && !keep)){ free(a); free(b); free(keep); free(buf); return 1; }
+#define CVF_PASS(grow) for(int i=0;i<times && !halt;i++){ halt=cvf_morph(a,w,h,half,k,grow,b,buf); unsigned char *z=a; a=b; b=z; }
     memcpy(a,rgba,n);
     if(o==0 || o==2 || o==5) CVF_PASS(0) else CVF_PASS(1)
     if(o==2 || o==5) CVF_PASS(1)
@@ -136,7 +136,8 @@ int moc_host_cv_morphology(const unsigned char *rgba, int w, int h, const char *
 #undef CVF_PASS
     if(o==5) for(size_t i=0;i<n;i++) a[i]=(unsigned char)(rgba[i]>a[i]?rgba[i]-a[i]:0);
     if(o==6) for(size_t i=0;i<n;i++) a[i]=(unsigned char)(a[i]>rgba[i]?a[i]-rgba[i]:0);
-    free(b); free(t); free(keep); *out=a; return 0;
+    free(b); free(keep); free(buf); if(halt){ free(a); return 1; }
+    *out=a; return 0;
 }
 
 int moc_host_cv_canny(const unsigned char *rgba, int w, int h, double lo, double hi, int aperture, unsigned char **out){

@@ -59,6 +59,8 @@ struct Studio: View {
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
     private var dirty: Bool { loaded && !EditorCore.same(saved, script) }
+    private var draft: DraftStore.Draft? { dirty ? .init(text: script, original: saved) : nil }
+    private func keep() { if loaded, let file { DraftStore.shared.checkpoint(file, draft) } }
     /// Chưa nạp xong (hoặc nạp lỗi) cũng khoá: gõ vào khung không gắn với tệp nào sẽ mất mà không có cảnh báo.
     private var locked: Bool { readOnly || !loaded }
     /// Dùng cho mọi công cụ sửa mã: khi khoá thì xem/tìm được nhưng không đổi.
@@ -107,15 +109,13 @@ struct Studio: View {
         }
         .disabled(working || !verified)
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
-        .onDisappear { if let file { if loaded { DraftStore.shared.leave(file, dirty ? .init(text: script, original: saved) : nil) } else { DraftStore.shared.release(file) } } }
+        .onDisappear { if loaded, let file { DraftStore.shared.leave(file, draft) } }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
-        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active, loaded, let file { DraftStore.shared.checkpoint(file, dirty ? .init(text: script, original: saved) : nil) } }
+        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active { keep() } }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
             refreshPasteOffer()
-            guard !loaded else { return }
-            if let file, let d = DraftStore.shared.begin(file) { script = d.text; saved = d.original; loaded = true; output = tr("Đã khôi phục thay đổi chưa lưu."); return }
-            if file == nil { script = scratch; saved = script; loaded = true }
+            if file == nil, !loaded { script = scratch; saved = script; loaded = true }
         }
         .task(id: attempt) { await load() }
         .onChange(of: Data(script.utf8)) { _ in
@@ -160,7 +160,7 @@ struct Studio: View {
         Button(tr("Kiểm tra cú pháp")) {
             let source = script
             Task { let e = await Task.detached { LuaRunner.syntaxError(source) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
-        }
+        }.disabled(!loaded)
     }
     @ViewBuilder private var previewRows: some View {
         Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
@@ -186,18 +186,20 @@ struct Studio: View {
                 guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
                 // Lưu ngoài main (R10-02); chụp bản đang lưu — người dùng gõ tiếp vẫn còn "chưa lưu".
                 let text = script, original = saved
+                keep()                                                                  // ứng dụng bị tắt giữa lúc lưu vẫn còn đúng bản này
                 saving = true
                 Task {
                     do {
                         try await TextDocument.saveInBackground(text, to: file, original: original)
                         saved = text
+                        keep()                                                          // gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu
                         journal.record(tr("Đã lưu script"))
                     } catch { output = error.localizedDescription }
                     saving = false
                 }
             }.disabled(!dirty || saving)
         }
-        Button(tr("Chạy Lua")) { Task { await process(nil) } }
+        Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
         engineRows
     }
     /// "Test" của bản gốc: chạy bằng engine tự động hóa (touch/screen/…). Tệp: lưu trước rồi chạy chính tệp đó; bản nháp: chạy nội dung đang soạn.
@@ -214,26 +216,31 @@ struct Studio: View {
         guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
         guard let file else { engine.run(script, label: tr("Script Lua"), viaApp: true) { ok, why in if !ok { output = why } }; return }
         let text = script, original = saved
+        keep()
         saving = true
         Task {
             defer { saving = false }
             do {
-                if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; journal.record(tr("Đã lưu script")) }
+                if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; keep(); journal.record(tr("Đã lưu script")) }
                 engine.runFile(file) { ok, why in if !ok { output = why } }
             } catch { output = error.localizedDescription }
         }
     }
 
-    /// Đọc tệp ngoài main; khung soạn thảo khoá cho tới khi có nội dung. Lỗi thì hiện lý do và nút thử lại.
+    /// Đọc bản nháp (được ưu tiên) hoặc tệp ngoài main; khung soạn thảo khoá cho tới khi có nội dung. Lỗi thì hiện lý do và nút thử lại.
     private func load() async {
         guard let file, !loaded else { return }
         loadError = nil
-        let result = await Task.detached(priority: .userInitiated) { Result { try DocumentTools.preview(file) } }.value
-        guard !Task.isCancelled, !loaded else { return }
-        switch result {
-        case .success(let text): script = text; saved = text; loaded = true
-        case .failure(let e): loadError = e.localizedDescription
-        }
+        let claim = UUID()
+        do {
+            let got = try await OffMain.run { () -> (draft: DraftStore.Draft?, text: String) in
+                if let d = DraftStore.shared.begin(file, by: claim) { return (d, d.text) }
+                return (nil, try DocumentTools.preview(file))
+            }
+            script = got.text; saved = got.draft?.original ?? got.text; loaded = true
+            if got.draft != nil { output = tr("Đã khôi phục thay đổi chưa lưu.") }
+        } catch is CancellationError { DraftStore.shared.release(file, by: claim) }
+        catch { loadError = error.localizedDescription }
     }
 
     private func appendLine() {
@@ -268,6 +275,7 @@ struct Studio: View {
     @MainActor private func process(_ item: PickedPhoto?) async {
         guard verified, !working, !journal.running else { output = tr("Đang có tác vụ khác."); return }
         guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
+        guard item != nil || loaded else { return }
         journal.running = true
         journal.record(item == nil ? tr("Bắt đầu Lua") : tr("Bắt đầu OCR"))
         defer { journal.running = false }
@@ -275,15 +283,15 @@ struct Studio: View {
         defer { working = false; photos = [] }
         output = ""
         if let item {
-            input = ""
             do {
                 guard let data = try await item.loadData() else {
                     output = tr("Không thể mở ảnh."); return
                 }
-                input = try await Task.detached { try Reader.recognize(data) }.value
-                journal.record(input.isEmpty ? tr("Không tìm thấy chữ") : tr("Đã đọc ảnh"))
-                guard !input.isEmpty else { output = tr("Không tìm thấy chữ."); return }
-                guard autoRun else { output = input; return }
+                let text = try await Task.detached { try Reader.recognize(data) }.value
+                journal.record(text.isEmpty ? tr("Không tìm thấy chữ") : tr("Đã đọc ảnh"))
+                guard !text.isEmpty else { output = tr("Không tìm thấy chữ."); return }        // giữ nguyên chữ đang có trong ô nhập
+                input = text
+                guard autoRun, loaded else { output = text; return }
             } catch { journal.record(tr("Lỗi OCR")); output = tr("Không đọc được ảnh. Hãy thử ảnh khác."); return }
         }
         let code = script, source = input

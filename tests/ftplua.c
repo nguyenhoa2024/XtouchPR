@@ -32,6 +32,7 @@ static void session(int ctrl){ sends(ctrl,"220 mock\r\n"); char line[1200]; int 
         else if(!strncmp(line,"SIZE",4)){ char reply[64]; snprintf(reply,sizeof reply,"213 %zu\r\n",g_store_len); sends(ctrl,reply); }
         else if(!strncmp(line,"REST",4)){ start=strtoul(line+5,NULL,10); sends(ctrl,"350 ok\r\n"); }
         else if(!strncmp(line,"STOR",4)){ grab(g_last_stor,sizeof g_last_stor,line); sends(ctrl,"150 x\r\n"); g_store_len=start; ssize_t r; while(datafd>=0&&(r=recv(datafd,g_store+g_store_len,sizeof g_store-g_store_len,0))>0) g_store_len+=(size_t)r; if(datafd>=0){close(datafd);datafd=-1;} sends(ctrl,"226 x\r\n"); }
+        else if(!strncmp(line,"RETR",4) && strstr(line,"hong")){ sends(ctrl,"150 x\r\n"); if(datafd>=0){ sends(datafd,"ab"); close(datafd); datafd=-1; } sends(ctrl,"426 x\r\n"); }
         else if(!strncmp(line,"RETR",4)){ grab(g_last_retr,sizeof g_last_retr,line); sends(ctrl,"150 x\r\n"); size_t o=start; while(datafd>=0&&o<g_store_len){ ssize_t w=send(datafd,g_store+o,g_store_len-o,0); if(w<=0)break; o+=(size_t)w; } if(datafd>=0){close(datafd);datafd=-1;} sends(ctrl,"226 x\r\n"); }
         else if(!strncmp(line,"LIST",4)){ sends(ctrl,"150 x\r\n"); if(datafd>=0){ sends(datafd,"drwx demo\r\n"); close(datafd); datafd=-1; } sends(ctrl,"226 x\r\n"); }
         else if(!strncmp(line,"CWD up",6)) sends(ctrl,"250 x\r\n");
@@ -41,7 +42,7 @@ static void session(int ctrl){ sends(ctrl,"220 mock\r\n"); char line[1200]; int 
         else sends(ctrl,"502 x\r\n"); }
     if(datafd>=0) close(datafd);
     close(ctrl); }
-static void* server_main(void*a){ (void)a; for(int s=0;s<13;s++){ int c=accept(g_ctrl_listen,NULL,NULL); if(c<0) break; session(c); } close(g_ctrl_listen); return NULL; }
+static void* server_main(void*a){ (void)a; for(int s=0;s<14;s++){ int c=accept(g_ctrl_listen,NULL,NULL); if(c<0) break; session(c); } close(g_ctrl_listen); return NULL; }
 
 /* ---- host stub tối thiểu (bổ sung cho hoststub.c; script không gọi tới nên trả no-op/thất bại) ---- */
 void moc_hid_touch(int p,int f,double x,double y){ (void)p;(void)f;(void)x;(void)y; }
@@ -80,6 +81,7 @@ int main(void){
         "ok,i=ftp.download('ftp://ua:p%%40ss@127.0.0.1:%d/up/dir/x.bin', '%s', 5,true) assert(ok and i.start_pos==8 and i.size_download==8)\n"
         "assert(file.read('%s')==a, 'URL round-trip')\n"
         "assert(ftp.download('ftp:///x', '/tmp/q')==false and ftp.download('ftp://h/', '/tmp/q')==false)\n"
+        "ok,i=ftp.download(u:gsub('x%%.bin','hong'),dst) assert(ok==false and type(i)=='string' and file.read(dst)==a, 'tải hỏng không được đè tệp đang có')\n"
         /* ftp.cmd(URL, lệnh, hạn kết nối): lệnh chạy TRƯỚC khi vào thư mục của URL, sau đó vẫn lấy dữ liệu của URL */
         "local u = 'ftp://ua:p%%40ss@127.0.0.1:%d/'\n"
         "assert(ftp.cmd(u, 'MKD demo', 5) == 'drwx demo\\r\\n')\n"

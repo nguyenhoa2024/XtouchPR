@@ -49,7 +49,7 @@ struct DocumentView: View {
             if !error.isEmpty { Text(error).foregroundColor(.red) }
             if restored {
                 Text(tr("Đã khôi phục thay đổi chưa lưu.")).foregroundColor(.orange)
-                Button(tr("Bỏ bản nháp và mở lại tệp"), role: .destructive) { confirmReopen = true }
+                Button(tr("Bỏ bản nháp và mở lại tệp"), role: .destructive) { confirmReopen = true }.disabled(saving)
                     .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $confirmReopen, titleVisibility: .visible) {
                         Button(tr("Bỏ thay đổi"), role: .destructive) { reopen() }
                         Button(tr("Hủy"), role: .cancel) {}
@@ -68,7 +68,7 @@ struct DocumentView: View {
         }
         .navigationTitle(url.lastPathComponent)
         .modifier(UnsavedNavigation(dirty: dirty, file: url))
-        .onChange(of: content) { _ in edits += 1 }
+        .onChange(of: TextDocument.Bytes(content)) { _ in edits += 1 }
         .task(id: round) { await load() }
         // Bản nháp trên đĩa: sau khi ngừng gõ một lát, khi rời ứng dụng, và khi khung biến mất.
         .task(id: edits) {
@@ -85,20 +85,21 @@ struct DocumentView: View {
     private func load() async {
         guard original == nil else { return }
         error = ""
-        let file = url
+        let file = url, claim = UUID()
         do {
             let got = try await OffMain.run { () -> (draft: DraftStore.Draft?, text: String) in
-                if let d = DraftStore.shared.begin(file) { return (d, d.text) }
+                if let d = DraftStore.shared.begin(file, by: claim) { return (d, d.text) }
                 return (nil, try DocumentTools.preview(file))
             }
             content = got.text
             original = got.draft?.original ?? got.text
             restored = got.draft != nil
-        } catch is CancellationError { DraftStore.shared.release(file) }
+        } catch is CancellationError { DraftStore.shared.release(file, by: claim) }
         catch { self.error = error.localizedDescription }
     }
 
     private func reopen() {
+        guard !saving else { return }                                                   // lần lưu dở sẽ ghi bản nháp vào chính tệp sắp mở lại
         DraftStore.shared.discard(url)
         restored = false; original = nil; content = ""
         round += 1
@@ -107,6 +108,7 @@ struct DocumentView: View {
     private func save(_ original: String) {
         // Lưu ngoài main (R10-02); chụp bản đang lưu.
         let text = content
+        keep()                                                                          // ứng dụng bị tắt giữa lúc lưu vẫn còn đúng bản này
         saving = true
         Task {
             do {

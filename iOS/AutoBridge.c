@@ -3119,6 +3119,7 @@ static int http_headers(lua_State *L,int hdr_idx,HttpBox *box){
 
     return 0;
 }
+#include "FreshFile.h"
 typedef int (*HttpNotify)(void *,int,const void *,int64_t,int64_t,int64_t,int64_t);
 extern int moc_host_http_job(const char *,const char *,const char *,const void *,size_t,double,
     long *,char **,char **,size_t *,char **,void *,HttpNotify,int64_t);
@@ -3132,6 +3133,8 @@ typedef struct {
     long status;
     double begin,interval,next,timeout;
     FILE *file;
+    FreshFile fresh;                                                        /* tải mới: ghi vào đây, xong mới thay tệp đích */
+    char note[48];
     const char *failure;
 } HttpJob;
 static void http_destroy(NetJob *base){
@@ -3145,7 +3148,7 @@ static int http_chunk(HttpJob *j){
     j->interrupted=net_event(&j->base,j->total,j->start,j->count,http_speed(j));
     return j->interrupted;
 }
-/* 0 kiểm tra dừng, 1 mở tệp sau khi xác nhận Range, 2 ghi, 3 tiến độ. */
+/* 0 kiểm tra dừng, 1 mở tệp sau khi xác nhận Range (a = tổng byte, b = mã HTTP), 2 ghi, 3 tiến độ. */
 static int http_notify(void *ctx,int op,const void *bytes,int64_t a,int64_t b,int64_t c,int64_t d){
     HttpJob *j=ctx;
     if(net_cancelled(&j->base)) return 1;
@@ -3159,7 +3162,9 @@ static int http_notify(void *ctx,int op,const void *bytes,int64_t a,int64_t b,in
         }
     }else if(op==1){
         if(j->file){ j->failure="http: phản hồi lặp"; return 1; }
+        if(b && (b<200 || b>=300)){ snprintf(j->note,sizeof j->note,"http: máy chủ trả mã %d",(int)b); j->failure=j->note; return 1; }
         j->total=a;
+        if(!j->resume){ if(!(j->file=fresh_open(&j->fresh,j->path))) j->failure="http: không mở được tệp đích"; return !j->file; }
         j->file=moc_safe_fopen(j->path,j->start?"r+b":"wb");
         if(!j->file || (j->start && (fseeko(j->file,0,SEEK_END) || ftello(j->file)!=j->start))){
             j->failure="http: không mở được tệp hoặc kích thước đã thay đổi"; return 1;
@@ -3197,6 +3202,8 @@ static void http_worker(NetJob *base){
     if(j->file){
         if(!j->rc && !j->failure && !j->interrupted && j->report && j->count%j->chunk) http_chunk(j);
         if(fclose(j->file)) j->failure="http: đóng tệp thất bại";
+        int keep=!j->failure && (!j->rc || (j->interrupted && !net_cancelled(base)));                           /* hàm gọi lại bảo ngừng: giữ phần đã tải ở đích để lần sau tải tiếp */
+        if(fresh_done(&j->fresh,keep)) j->failure="http: không thay được tệp đích";
         if(j->interrupted) j->rc=0;
         if(j->total<0) j->total=j->start+j->count;
     }else if(!j->rc && !j->failure && j->path && !j->stream && !net_cancelled(base)){

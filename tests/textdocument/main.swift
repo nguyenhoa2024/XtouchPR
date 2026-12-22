@@ -90,12 +90,13 @@ Task.detached {
     halted.signal()
 }
 halted.wait(); check(stopped == 2, "đọc cấu trúc và lọc dừng khi bị huỷ")
-var savedURLs: [URL] = [], folders: [URL] = []
-TextDocument.didSave = { savedURLs.append($0) }
+var savedURLs: [URL] = [], savedTexts: [String] = [], folders: [URL] = []
+check(TextDocument.Bytes("\u{E9}") != TextDocument.Bytes("e\u{301}") && TextDocument.Bytes("a") == TextDocument.Bytes("a"), "Bytes so từng byte")
+TextDocument.didSave = { savedURLs.append($0); savedTexts.append($1) }
 let ear = NotificationCenter.default.addObserver(forName: FolderEvents.changed, object: nil, queue: nil) { if let u = $0.object as? URL { folders.append(u) } }
 RunLoop.main.run(until: Date().addingTimeInterval(0.05)); folders = []
 try! Data("1".utf8).write(to: file); try! TextDocument.save("2", to: file, original: "1"); try? TextDocument.save("3", to: file, original: "khác")
 RunLoop.main.run(until: Date().addingTimeInterval(0.05)); NotificationCenter.default.removeObserver(ear)
-check(savedURLs == [file] && folders.count == 2 && folders.allSatisfy { $0.standardizedFileURL.path == dir.standardizedFileURL.path }, "báo tệp đã lưu một lần, báo thư mục cả khi sinh bản xung đột: \(savedURLs) \(folders)")
+check(savedURLs == [file] && savedTexts == ["2"] && folders.count == 2 && folders.allSatisfy { $0.standardizedFileURL.path == dir.standardizedFileURL.path }, "báo tệp đã lưu một lần, báo thư mục cả khi sinh bản xung đột: \(savedURLs) \(folders)")
 
 if fails == 0 { print("TEXTDOCUMENT OK") } else { print("TEXTDOCUMENT FAIL (\(fails))"); exit(1) }

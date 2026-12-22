@@ -94,7 +94,7 @@ struct MocApp: App {
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
     init() {
         CrashMarkers.install(); BackgroundScheduler.shared.register()
-        TextDocument.didSave = { DraftStore.shared.saved($0) }
+        TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
         DraftStore.shared.onTrouble = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
         Task.detached(priority: .utility) { _ = DraftStore.shared.holds(AppScope.documents) }        // đọc danh mục bản nháp trước khi có màn hình nào cần
     }

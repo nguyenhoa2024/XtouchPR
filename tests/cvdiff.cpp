@@ -78,7 +78,7 @@ int main(){
         a=fb_in_range(A.data(),w,h,lo,hi,&p); b=moc_host_cv_in_range(A.data(),w,h,lo,hi,&q); same(std::string("in_range")+tag,a,p,b,q,n,0);
         for(const char *o : {"and","or","xor","not","x"}){ a=fb_bitwise(o,A.data(),B.data(),w,h,&p); b=moc_host_cv_bitwise(o,A.data(),B.data(),w,h,&q); same(std::string("bitwise ")+o+tag,a,p,b,q,n,0); }
         a=fb_absdiff(A.data(),B.data(),w,h,&p); b=moc_host_cv_absdiff(A.data(),B.data(),w,h,&q); same(std::string("absdiff")+tag,a,p,b,q,n,0);
-        for(const char *o : {"erode","dilate","open","close","gradient","tophat","blackhat","x"}) for(const char *s : {"rect","ellipse","cross","x"}) for(int k : {1,3,5,9}) for(int t : {1,2}){
+        for(const char *o : {"erode","dilate","open","close","gradient","tophat","blackhat","x"}) for(const char *s : {"rect","ellipse","cross","x"}) for(int k : {1,3,5,9,31,99}) for(int t : {1,2}){
             a=fb_morphology(A.data(),w,h,o,k,s,t,&p); b=moc_host_cv_morphology(A.data(),w,h,o,k,s,t,&q); same(std::string("morphology ")+o+" "+s+" "+std::to_string(k)+"x"+std::to_string(t)+tag,a,p,b,q,n,0); }
         for(int ap : {3,5,7}) for(int t=0;t<3;t++){ double l=t==0?100:t==1?30:700, u=t==0?200:t==1?90:1500; if(ap==7){ l*=20; u*=20; }
             a=fb_canny(A.data(),w,h,l,u,ap,&p); b=moc_host_cv_canny(A.data(),w,h,l,u,ap,&q); same(std::string("canny ")+std::to_string(ap)+" "+std::to_string(l)+tag,a,p,b,q,n,0); }

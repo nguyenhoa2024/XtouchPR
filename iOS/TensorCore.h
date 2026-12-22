@@ -59,6 +59,14 @@ static void tsr_save(unsigned char *p, int type, double v){
     default: { uint32_t x=(uint32_t)tsr_clip(v,0,4294967295.0); memcpy(p,&x,4); break; }
     }
 }
+static int tsr_long(int type){ return type==TS_I64 || type==TS_U64; }       /* double không giữ đủ 64 bit: các phép so sánh, cộng trừ nhân đi đường số nguyên */
+static int64_t tsr_loadi(const unsigned char *p, int type){ if(tsr_long(type)){ int64_t v; memcpy(&v,p,8); return v; } return (int64_t)tsr_load(p,type); }       /* kiểu nguyên; uint64 giữ nguyên bit */
+/* Chép một phần tử, đổi kiểu khi cần. int64 <-> uint64 kẹp trong khoảng mà không qua double. */
+static void tsr_move(unsigned char *d, int to, const unsigned char *s, int from){
+    if(to==from){ memcpy(d,s,(size_t)TSR_SIZE[to]); return; }
+    if(tsr_long(to) && tsr_long(from)){ int64_t v; memcpy(&v,s,8); if(v<0) v=to==TS_U64?0:INT64_MAX; memcpy(d,&v,8); return; }
+    tsr_save(d,to,tsr_load(s,from));
+}
 static int tsr_float(int type){ return type==TS_F32 || type==TS_F16 || type==TS_F64 || type==TS_BF16; }
 static int tsr_type(lua_State *L, int idx, int def){
     if(def>=0 && lua_isnoneornil(L,idx)) return def;
@@ -86,8 +94,14 @@ static Tsr *tsr_blank(lua_State *L, int type, int rank, const int64_t *n, int or
     int64_t s=1; for(int i=rank-1;i>=0;i--){ t->n[i]=n[i]; t->st[i]=s; s*=n[i]; }
     return t;
 }
+/* Số phần tử. Chiều 0 tính như 1 khi kiểm trần: bước nhảy của các chiều còn lại vẫn phải nhân được mà không tràn. */
+static int64_t tsr_total(lua_State *L, int rank, const int64_t *n){
+    int64_t c=1; int empty=0; if(rank<0 || rank>TSR_DIMS) luaL_error(L,"tensor tối đa %d chiều",TSR_DIMS);
+    for(int i=0;i<rank;i++){ if(n[i]<0) luaL_error(L,"kích thước âm"); if(!n[i]){ empty=1; continue; } if(c>(int64_t)TSR_BUDGET/n[i]) luaL_error(L,"tensor quá lớn"); c*=n[i]; }
+    return empty?0:c;
+}
 static Tsr *tsr_push(lua_State *L, int type, int rank, const int64_t *n, int ort){                  /* tensor mới, toàn 0, ở đỉnh stack */
-    int64_t c=1; for(int i=0;i<rank && i<TSR_DIMS;i++){ if(n[i]<0) luaL_error(L,"kích thước âm"); if(n[i] && c>(int64_t)TSR_BUDGET/n[i]) luaL_error(L,"tensor quá lớn"); c*=n[i]; }
+    int64_t c=tsr_total(L,rank,n);
     size_t bytes=(size_t)c*(size_t)TSR_SIZE[type];
     if(bytes>TSR_BUDGET) luaL_error(L,"tensor quá lớn (%d MiB, tối đa %d MiB)",(int)(bytes>>20),(int)(TSR_BUDGET>>20));
     if(engine_closing(L)) luaL_error(L,"script đang kết thúc");
@@ -121,6 +135,12 @@ static double *tsr_read(lua_State *L, const Tsr *t){                        /* m
         if(s==TS_F32 && it.step==4){ const float *f=(const float*)(const void*)it.p; for(int64_t k=0;k<it.n;k++) *o++=(double)f[k]; }
         else for(int64_t k=0;k<it.n;k++) *o++=tsr_load(it.p+k*it.step,s);
     }
+    return v;
+}
+static uint64_t tsr_key(int64_t v, int type){ return type==TS_I64?(uint64_t)v^(1ull<<63):type==TS_U64?(uint64_t)v:0; }                                        /* khoá phụ khi hai double bằng nhau */
+static int64_t *tsr_readi(lua_State *L, const Tsr *t){
+    int64_t *v=(int64_t*)lua_newuserdatauv(L,sizeof *v*(size_t)(tsr_count(t)+1),0), *o=v;
+    for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ if(!(it.left&1023) && stop_now()) stop_error(L); for(int64_t k=0;k<it.n;k++) *o++=tsr_loadi(it.p+k*it.step,t->type); }
     return v;
 }
 static void tsr_write(Tsr *t, const double *v){ unsigned char *p=tsr_data(t); int64_t n=tsr_count(t); int z=TSR_SIZE[t->type]; if(t->type==TS_F32){ float *f=(float*)(void*)p; for(int64_t i=0;i<n;i++) f[i]=(float)v[i]; } else for(int64_t i=0;i<n;i++) tsr_save(p+i*z,t->type,v[i]); }   /* t liền mạch */
@@ -197,19 +217,21 @@ static int tl_set(lua_State *L){ Tsr *t=tsr_check(L,1); unsigned char *p=tsr_cel
 static int tl_cast(lua_State *L){ lua_settop(L,3);                                           /* bản sao liền mạch, đổi kiểu và loại nếu cần */
     Tsr *t=tsr_check(L,1); int ty=tsr_type(L,2,t->type), ort=lua_isnoneornil(L,3)?t->ort:lua_toboolean(L,3); Tsr *o=tsr_push(L,ty,t->rank,t->n,ort);
     if(ty==t->type) tsr_pack(t,tsr_data(o));
-    else { unsigned char *d=tsr_data(o); int z=TSR_SIZE[ty]; for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ if(!(it.left&1023) && stop_now()) return stop_error(L); for(int64_t k=0;k<it.n;k++,d+=z) tsr_save(d,ty,tsr_load(it.p+k*it.step,t->type)); } }
+    else { unsigned char *d=tsr_data(o); int z=TSR_SIZE[ty]; for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ if(!(it.left&1023) && stop_now()) return stop_error(L); for(int64_t k=0;k<it.n;k++,d+=z) tsr_move(d,ty,it.p+k*it.step,t->type); } }
     return 1;
 }
 static int tl_copy_into(lua_State *L){                                      /* (đích, nguồn): chép đè, hai bên cùng số phần tử; đích có thể là view */
     Tsr *d=tsr_check(L,1), *s=tsr_check(L,2); if(tsr_count(d)!=tsr_count(s)) return luaL_error(L,"số phần tử khác nhau");
-    const double *v=tsr_read(L,s); for(TsrIt it=tsr_it(d);it.left;tsr_next(&it)) for(int64_t k=0;k<it.n;k++) tsr_save((unsigned char*)(uintptr_t)(it.p+k*it.step),d->type,*v++);
+    size_t w=(size_t)TSR_SIZE[s->type]; unsigned char *b=(unsigned char*)lua_newuserdatauv(L,w*(size_t)tsr_count(s)+1,0); tsr_pack(s,b);         /* qua bộ đệm vì hai bên có thể chung vùng nhớ */
+    for(TsrIt it=tsr_it(d);it.left;tsr_next(&it)) for(int64_t k=0;k<it.n;k++,b+=w) tsr_move((unsigned char*)(uintptr_t)(it.p+k*it.step),d->type,b,s->type);
     return 0;
 }
 
 /* ---------- hình dạng ---------- */
 static int tl_reshape(lua_State *L){
-    Tsr *t=tsr_check(L,1); int64_t n[TSR_DIMS], c=tsr_count(t), k=1; int r=tsr_shape(L,2,n), free_at=-1;
-    for(int i=0;i<r;i++){ if(n[i]==-1 && free_at<0) free_at=i; else if(n[i]<0 || (n[i] && k>(int64_t)TSR_BUDGET*8/n[i])) return luaL_error(L,"shape không hợp lệ"); else k*=n[i]; }
+    Tsr *t=tsr_check(L,1); int64_t n[TSR_DIMS], c=tsr_count(t); int r=tsr_shape(L,2,n), free_at=-1;
+    for(int i=0;i<r;i++) if(n[i]==-1 && free_at<0){ free_at=i; n[i]=1; }
+    int64_t k=tsr_total(L,r,n);
     if(free_at>=0){ if(k==0 || c%k) return luaL_error(L,"không suy được chiều -1"); n[free_at]=c/k; k=c; }
     if(k!=c) return luaL_error(L,"reshape: %I phần tử không vừa shape %I",(LUAI_UACINT)c,(LUAI_UACINT)k);
     if(!tsr_contig(t)) return luaL_error(L,"tensor không liền mạch — gọi clone() trước");
@@ -255,8 +277,12 @@ static int tl_select(lua_State *L){
     Tsr *v=tsr_view(L,t,r,n,s,t->off+p*t->st[d]), *o=tsr_push(L,t->type,r,n,t->ort); tsr_pack(v,tsr_data(o)); return 1;
 }
 static int tl_index(lua_State *L){ lua_settop(L,3);                                          /* (tensor, trục, bảng hoặc tensor chỉ số một chiều): chọn các lát theo thứ tự */
-    Tsr *t=tsr_check(L,1), *ix=tsr_test(L,3); int d=tsr_dim(L,2,t->rank,0); int64_t m; const double *iv=NULL;
-    if(ix){ ix=tsr_check(L,3); m=tsr_count(ix); iv=tsr_read(L,ix); } else { luaL_checktype(L,3,LUA_TTABLE); m=luaL_len(L,3); }
+    Tsr *t=tsr_check(L,1), *ix=tsr_test(L,3); int d=tsr_dim(L,2,t->rank,0); int64_t m; const int64_t *iv=NULL;
+    if(ix){
+        ix=tsr_check(L,3); m=tsr_count(ix);
+        if(tsr_float(ix->type)){ const double *f=tsr_read(L,ix); for(int64_t k=0;k<m;k++) if(!(fabs(f[k])<9007199254740992.0) || f[k]!=trunc(f[k])) return luaL_error(L,"chỉ số phải là số nguyên"); }
+        iv=tsr_readi(L,ix); if(ix->type==TS_U64) for(int64_t k=0;k<m;k++) if(iv[k]<0) return luaL_error(L,"chỉ số ngoài phạm vi");
+    } else { luaL_checktype(L,3,LUA_TTABLE); m=luaL_len(L,3); }
     int64_t n[TSR_DIMS], outer=1, inner=1; memcpy(n,t->n,sizeof n); n[d]=m; for(int i=0;i<d;i++) outer*=n[i];
     for(int i=d+1;i<t->rank;i++) inner*=n[i];
     Tsr *o=tsr_push(L,t->type,t->rank,n,t->ort), *src=t; int z=TSR_SIZE[t->type];
@@ -277,9 +303,11 @@ static int tsr_wider(int a, int b){                                         /* k
 }
 static int tl_concat(lua_State *L){ lua_settop(L,3);                                         /* (danh sách, trục, stack?) */
     luaL_checktype(L,1,LUA_TTABLE); int stack=lua_toboolean(L,3); lua_Integer m=luaL_len(L,1); if(m<1 || m>65536) return luaL_error(L,"cần 1..65536 tensor");
-    int64_t n[TSR_DIMS], total=0, outer=1, inner=1; int type=0, rank=0, d=0, ort=0;
+    int64_t n[TSR_DIMS], total=0, outer=1, inner=1; int type=0, rank=0, d=0, ort=0; lua_createtable(L,(int)m,0);
+    for(lua_Integer i=1;i<=m;i++){ lua_geti(L,1,i); lua_rawseti(L,-2,i); }   /* danh sách của người gọi chỉ đọc MỘT lần (metamethod có thể trả thứ khác ở lần sau) */
+    lua_replace(L,1);
     for(lua_Integer i=1;i<=m;i++){
-        lua_geti(L,1,i); Tsr *t=tsr_check(L,lua_gettop(L));
+        lua_rawgeti(L,1,i); Tsr *t=tsr_check(L,lua_gettop(L));
         if(i==1){ type=t->type; rank=t->rank; ort=t->ort; memcpy(n,t->n,sizeof n); if(stack && rank==TSR_DIMS) return luaL_error(L,"tensor tối đa %d chiều",TSR_DIMS); d=tsr_dim(L,2,rank+stack,0); }
         else { type=tsr_wider(type,t->type); if(t->rank!=rank) return luaL_error(L,"các tensor phải cùng số chiều"); }
         for(int k=0;k<rank;k++) if((stack || k!=d) && t->n[k]!=n[k]) return luaL_error(L,"kích thước chiều %d không khớp",k+1);
@@ -290,7 +318,7 @@ static int tl_concat(lua_State *L){ lua_settop(L,3);                            
     for(int k=d+1;k<rank;k++) inner*=n[k];
     Tsr *o=tsr_push(L,type,rank,n,ort); int z=TSR_SIZE[type]; int64_t at=0; int base=lua_gettop(L);
     for(lua_Integer i=1;i<=m;i++){
-        TSR_TICK(L,i,63); lua_pushcfunction(L,tl_cast); lua_geti(L,1,i); lua_pushstring(L,TSR_NAME[type]); lua_call(L,2,1); Tsr *t=tsr_check(L,lua_gettop(L));
+        TSR_TICK(L,i,63); lua_pushcfunction(L,tl_cast); lua_rawgeti(L,1,i); lua_pushstring(L,TSR_NAME[type]); lua_call(L,2,1); Tsr *t=tsr_check(L,lua_gettop(L));
         int64_t w=stack?1:t->n[d]; for(int64_t a=0;a<outer;a++) memcpy(tsr_data(o)+(a*total+at)*inner*z,tsr_data(t)+a*w*inner*z,(size_t)(w*inner*z));
         at+=w; tsr_drop(t); lua_settop(L,base);
     }
@@ -322,37 +350,43 @@ static int tsr_result(const TsrArg *a, const TsrArg *b, int divide){
     if(divide || (a->scalar && !a->whole) || (b->scalar && !b->whole)) return TS_F32;
     return t==TS_BOOL ? TS_I32 : t;
 }
+static const int64_t *tsr_whole(lua_State *L, const TsrArg *a, int idx, int64_t *one){ if(a->t) return tsr_readi(L,a->t); *one=lua_tointeger(L,idx); return one; }                         /* giá trị nguyên của một đối số */
 static int tl_binary(lua_State *L){ lua_settop(L,3);                                         /* (phép, a, b) */
     static const char *const OPS[]={"add","sub","mul","div",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); TsrArg a[2]; a[0]=tsr_arg(L,2); a[1]=tsr_arg(L,3);
     int64_t n[TSR_DIMS], p[2]={0,0}, i[TSR_DIMS]={0}; int r=tsr_spread(L,a,2,n); Tsr *o=tsr_push(L,tsr_result(a,a+1,op==3),r,n,a[0].t?a[0].t->ort:a[1].t?a[1].t->ort:0);
+    const int64_t *e[2]={NULL,NULL}; int64_t whole[2]={0,0}; int at=lua_gettop(L); if(tsr_long(o->type)) for(int k=0;k<2;k++) e[k]=tsr_whole(L,a+k,2+k,whole+k);
     int64_t c=tsr_count(o), w=n[r-1], s0=a[0].st[r-1], s1=a[1].st[r-1]; unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type];
     for(int64_t left=c?c/w:0;left>0;left--){
         TSR_TICK(L,left,1023); const double *x=a[0].v+p[0], *y=a[1].v+p[1];
+        if(e[0]) for(int64_t k=0;k<w;k++,d+=z){ uint64_t u=(uint64_t)e[0][p[0]+k*s0], v=(uint64_t)e[1][p[1]+k*s1], q=op==0?u+v:op==1?u-v:u*v; memcpy(d,&q,8); }                  /* tràn thì quấn vòng như int64 của ONNX */
+        else
         for(int64_t k=0;k<w;k++,d+=z){ double u=x[k*s0], v=y[k*s1]; tsr_save(d,o->type,op==0?u+v:op==1?u-v:op==2?u*v:u/v); }
         for(int q=r-2;q>=0;q--){ p[0]+=a[0].st[q]; p[1]+=a[1].st[q]; if(++i[q]<n[q]) break; p[0]-=a[0].st[q]*n[q]; p[1]-=a[1].st[q]*n[q]; i[q]=0; }
     }
-    return 1;
+    lua_settop(L,at); return 1;
 }
 static int tl_where(lua_State *L){ lua_settop(L,3);
     TsrArg a[3]; for(int k=0;k<3;k++) a[k]=tsr_arg(L,k+1);
     int64_t n[TSR_DIMS], p[3]={0,0,0}, i[TSR_DIMS]={0}; int r=tsr_spread(L,a,3,n), ort=0; for(int k=0;k<3;k++) if(a[k].t) ort|=a[k].t->ort;
-    Tsr *o=tsr_push(L,tsr_result(a+1,a+2,0),r,n,ort); int64_t c=tsr_count(o), w=n[r-1]; unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type];
+    Tsr *o=tsr_push(L,tsr_result(a+1,a+2,0),r,n,ort); int64_t c=tsr_count(o), w=n[r-1]; unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type], at=lua_gettop(L);
+    const int64_t *e[3]={NULL,NULL,NULL}; int64_t whole[3]={0,0,0}; if(tsr_long(o->type)) for(int k=1;k<3;k++) e[k]=tsr_whole(L,a+k,k+1,whole+k);
     for(int64_t left=c?c/w:0;left>0;left--){
         TSR_TICK(L,left,1023);
-        for(int64_t k=0;k<w;k++,d+=z){ int s=a[0].v[p[0]+k*a[0].st[r-1]]!=0?1:2; tsr_save(d,o->type,a[s].v[p[s]+k*a[s].st[r-1]]); }
+        for(int64_t k=0;k<w;k++,d+=z){ int s=a[0].v[p[0]+k*a[0].st[r-1]]!=0?1:2; if(e[s]) memcpy(d,e[s]+p[s]+k*a[s].st[r-1],8); else tsr_save(d,o->type,a[s].v[p[s]+k*a[s].st[r-1]]); }
         for(int q=r-2;q>=0;q--){ for(int k=0;k<3;k++) p[k]+=a[k].st[q]; if(++i[q]<n[q]) break; for(int k=0;k<3;k++) p[k]-=a[k].st[q]*n[q]; i[q]=0; }
     }
-    return 1;
+    lua_settop(L,at); return 1;
 }
 static int tl_unary(lua_State *L){ lua_settop(L,4);                                          /* (phép, tensor[, lo, hi]) */
     static const char *const OPS[]={"clamp","sigmoid","exp",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_check(L,2);
     double lo=luaL_optnumber(L,3,-HUGE_VAL), hi=luaL_optnumber(L,4,HUGE_VAL); if(op==0 && lo>hi) return luaL_error(L,"clamp: min lớn hơn max");
     Tsr *o=tsr_push(L,op==0 || tsr_float(t->type)?t->type:TS_F32,t->rank,t->n,t->ort); unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type];
-    for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ TSR_TICK(L,it.left,1023); for(int64_t k=0;k<it.n;k++,d+=z){ double v=tsr_load(it.p+k*it.step,t->type); tsr_save(d,o->type,op==0?(v<lo?lo:v>hi?hi:v):op==1?1/(1+exp(-v)):exp(v)); } }
+    for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ TSR_TICK(L,it.left,1023); for(int64_t k=0;k<it.n;k++,d+=z){ double v=tsr_load(it.p+k*it.step,t->type); if(op==0 && v>=lo && v<=hi){ memcpy(d,it.p+k*it.step,(size_t)z); continue; }
+        tsr_save(d,o->type,op==0?(v<lo?lo:v>hi?hi:v):op==1?1/(1+exp(-v)):exp(v)); } }
     return 1;
 }
 static int tl_matmul(lua_State *L){                                         /* hạng 1 hoặc 2 mỗi bên */
-    Tsr *a=tsr_check(L,1), *b=tsr_check(L,2); if(a->rank>2 || b->rank>2) return luaL_error(L,"matmul: chỉ nhận tensor 1 hoặc 2 chiều");
+    Tsr *a=tsr_check(L,1), *b=tsr_check(L,2); if(a->rank<1 || b->rank<1 || a->rank>2 || b->rank>2) return luaL_error(L,"matmul: chỉ nhận tensor 1 hoặc 2 chiều");
     int64_t m=a->rank==2?a->n[0]:1, k=a->n[a->rank-1], q=b->rank==2?b->n[1]:1, n[2]; int r=0; if(b->n[0]!=k) return luaL_error(L,"matmul: %I cột nhân %I hàng",(LUAI_UACINT)k,(LUAI_UACINT)b->n[0]);
     if(a->rank==2) n[r++]=m;
     if(b->rank==2) n[r++]=q;
@@ -371,24 +405,33 @@ static int tl_dot(lua_State *L){
 }
 typedef struct { int64_t outer, len, inner; } TsrLane;                      /* tách shape quanh một trục */
 static TsrLane tsr_lane(const Tsr *t, int d){ TsrLane l={1,t->n[d],1}; for(int i=0;i<d;i++) l.outer*=t->n[i]; for(int i=d+1;i<t->rank;i++) l.inner*=t->n[i]; return l; }
-static int tl_reduce(lua_State *L){ lua_settop(L,3);                                         /* (phép, tensor[, trục]): không trục -> một số; có trục -> tensor bỏ trục đó. argmax đếm từ 1 */
-    static const char *const OPS[]={"sum","mean","max","min","argmax",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_check(L,2); int all=lua_isnoneornil(L,3), d=all?0:tsr_dim(L,3,t->rank,-1);
-    const double *v=tsr_read(L,t); TsrLane l=all?(TsrLane){1,tsr_count(t),1}:tsr_lane(t,d); if(l.len==0 && op>=2) return luaL_error(L,"tensor rỗng");
+static int tl_reduce(lua_State *L){ lua_settop(L,3);                        /* (phép, tensor[, trục]): không trục -> một số; có trục -> tensor bỏ trục đó. argmax đếm từ 1 */
+    static const char *const OPS[]={"sum","mean","max","min","argmax",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_check(L,2); int all=lua_isnoneornil(L,3), d=all?0:tsr_dim(L,3,t->rank,-1), big=tsr_long(t->type);
+    const double *v=tsr_read(L,t); const int64_t *w=big?tsr_readi(L,t):NULL; TsrLane l=all?(TsrLane){1,tsr_count(t),1}:tsr_lane(t,d); if(l.len==0 && op>=2) return luaL_error(L,"tensor rỗng");
     Tsr *o=NULL; int64_t n[TSR_DIMS]; int r=0;
     if(!all){ for(int i=0;i<t->rank;i++) if(i!=d) n[r++]=t->n[i]; if(!r) n[r++]=1; o=tsr_push(L,op==4?(t->ort?TS_I64:TS_I32):op==1 && !tsr_float(t->type)?TS_F32:t->type,r,n,t->ort); }
+    if(l.len==0){                                                            /* tổng của dãy rỗng = 0 (tensor mới đã toàn 0), trung bình = nan */
+        if(all){ if(op==0 && !tsr_float(t->type)) lua_pushinteger(L,0); else lua_pushnumber(L,op==0?0:NAN); return 1; }
+        if(op==1) for(int64_t i=0,c=tsr_count(o);i<c;i++) tsr_save(tsr_data(o)+i*TSR_SIZE[o->type],o->type,NAN);
+        return 1;
+    }
     for(int64_t a=0;a<l.outer;a++) for(int64_t b=0;b<l.inner;b++){
-        TSR_TICK(L,b,4095); const double *p=v+a*l.len*l.inner+b; double s=op<2?0:p[0]; int64_t at=0;
-        for(int64_t k=op<2?0:1;k<l.len;k++){ double x=p[k*l.inner]; if(op<2) s+=x; else if(op==3?x<s:x>s){ s=x; at=k; } }
+        TSR_TICK(L,b,4095); int64_t base=a*l.len*l.inner+b, at=0; const double *p=v+base; const int64_t *q=big?w+base:NULL; double s=op<2?0:p[0]; uint64_t sum=0;
+        for(int64_t k=0;k<l.len;k++){
+            double x=p[k*l.inner]; if(op<2){ s+=x; if(big) sum+=(uint64_t)q[k*l.inner]; continue; }
+            int more=x!=s?x>s:big?tsr_key(q[k*l.inner],t->type)>tsr_key(q[at*l.inner],t->type):0, less=x!=s?x<s:big?tsr_key(q[k*l.inner],t->type)<tsr_key(q[at*l.inner],t->type):0;
+            if(op==3?less:more){ s=x; at=k; }
+        }
         if(op==1) s/=(double)l.len;
-        if(op==4) s=(double)(at+1);
-        if(all){ if(op==4 || (op!=1 && !tsr_float(t->type))) lua_pushinteger(L,(lua_Integer)s); else lua_pushnumber(L,s); return 1; }
-        tsr_save(tsr_data(o)+(a*l.inner+b)*TSR_SIZE[o->type],o->type,s);
+        int64_t exact=op==0?(int64_t)sum:big && op<4?q[at*l.inner]:at+1;      /* giá trị nguyên đúng 64 bit */
+        if(all){ if(op==4 || (big && op!=1)) lua_pushinteger(L,exact); else if(op!=1 && !tsr_float(t->type)) lua_pushinteger(L,(lua_Integer)s); else lua_pushnumber(L,s); return 1; }
+        unsigned char *out=tsr_data(o)+(a*l.inner+b)*TSR_SIZE[o->type]; if(op==4) tsr_save(out,o->type,(double)(at+1)); else if(big && op!=1) memcpy(out,&exact,8); else tsr_save(out,o->type,s);
     }
     return 1;
 }
 static int tl_soft(lua_State *L){ lua_settop(L,3);                                           /* softmax hoặc chuẩn hoá L2 theo trục (mặc định trục cuối) */
     static const char *const OPS[]={"softmax","normalize",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_check(L,2); if(!t->rank) return luaL_error(L,"tensor không có chiều");
-    int d=tsr_dim(L,3,t->rank,t->rank-1); double *v=tsr_read(L,t); TsrLane l=tsr_lane(t,d);
+    int d=tsr_dim(L,3,t->rank,t->rank-1); double *v=tsr_read(L,t); TsrLane l=tsr_lane(t,d); if(!tsr_count(t)){ tsr_push(L,tsr_float(t->type)?t->type:TS_F32,t->rank,t->n,t->ort); return 1; }
     for(int64_t a=0;a<l.outer;a++) for(int64_t b=0;b<l.inner;b++){
         TSR_TICK(L,b,1023); double *p=v+a*l.len*l.inner+b, s=0, m=-HUGE_VAL;
         if(op==0){ for(int64_t k=0;k<l.len;k++) if(p[k*l.inner]>m) m=p[k*l.inner]; for(int64_t k=0;k<l.len;k++) s+=p[k*l.inner]=exp(p[k*l.inner]-m); }
@@ -397,21 +440,23 @@ static int tl_soft(lua_State *L){ lua_settop(L,3);                              
     }
     tsr_write(tsr_push(L,tsr_float(t->type)?t->type:TS_F32,t->rank,t->n,t->ort),v); return 1;
 }
-typedef struct { double v; int64_t i; } TsrRank;
-static int tsr_up(const void *a, const void *b){ const TsrRank *x=(const TsrRank*)a, *y=(const TsrRank*)b; int nx=isnan(x->v), ny=isnan(y->v); if(nx||ny) return nx!=ny?nx-ny:(x->i>y->i)-(x->i<y->i); return x->v!=y->v?(x->v<y->v?-1:1):(x->i>y->i)-(x->i<y->i); }
-static int tsr_down(const void *a, const void *b){ const TsrRank *x=(const TsrRank*)a, *y=(const TsrRank*)b; int nx=isnan(x->v), ny=isnan(y->v); if(nx||ny) return nx!=ny?nx-ny:(x->i>y->i)-(x->i<y->i); return x->v!=y->v?(x->v>y->v?-1:1):(x->i>y->i)-(x->i<y->i); }
+typedef struct { double v; int64_t i; uint64_t k; } TsrRank;              /* k: khoá đủ 64 bit khi hai double bằng nhau */
+static int tsr_up(const void *a, const void *b){ const TsrRank *x=(const TsrRank*)a, *y=(const TsrRank*)b; int nx=isnan(x->v), ny=isnan(y->v); if(nx||ny) return nx!=ny?nx-ny:(x->i>y->i)-(x->i<y->i); return x->v!=y->v?(x->v<y->v?-1:1):x->k!=y->k?(x->k<y->k?-1:1):(x->i>y->i)-(x->i<y->i); }
+static int tsr_down(const void *a, const void *b){ const TsrRank *x=(const TsrRank*)a, *y=(const TsrRank*)b; int nx=isnan(x->v), ny=isnan(y->v); if(nx||ny) return nx!=ny?nx-ny:(x->i>y->i)-(x->i<y->i); return x->v!=y->v?(x->v>y->v?-1:1):x->k!=y->k?(x->k>y->k?-1:1):(x->i>y->i)-(x->i<y->i); }
 static int tl_sort(lua_State *L){ lua_settop(L,4);                                           /* (tensor, trục, giảm dần?, k) -> giá trị, chỉ số (đếm từ 1); giá trị bằng nhau giữ thứ tự */
     Tsr *t=tsr_check(L,1); if(!t->rank) return luaL_error(L,"tensor không có chiều");
     int d=tsr_dim(L,2,t->rank,t->rank-1), down=lua_toboolean(L,3); const double *v=tsr_read(L,t); TsrLane l=tsr_lane(t,d); lua_Integer k=luaL_optinteger(L,4,l.len); if(k<0) return luaL_error(L,"k phải >= 0");
     if(k>l.len) k=l.len;
     int64_t n[TSR_DIMS]; memcpy(n,t->n,sizeof n); n[d]=k; Tsr *o=tsr_push(L,t->type,t->rank,n,t->ort), *ix=tsr_push(L,t->ort?TS_I64:TS_I32,t->rank,n,t->ort);
-    TsrRank *q=(TsrRank*)lua_newuserdatauv(L,sizeof *q*(size_t)(l.len>0?l.len:1),0); int z=TSR_SIZE[o->type], y=TSR_SIZE[ix->type];
+    if(!tsr_count(o)) return 2;
+    int z=TSR_SIZE[o->type], y=TSR_SIZE[ix->type], big=tsr_long(t->type); unsigned char *raw=(unsigned char*)lua_newuserdatauv(L,(size_t)tsr_count(t)*(size_t)z,0); tsr_pack(t,raw);
+    TsrRank *q=(TsrRank*)lua_newuserdatauv(L,sizeof *q*(size_t)l.len,0);
     for(int64_t a=0;a<l.outer;a++) for(int64_t b=0;b<l.inner;b++){
-        TSR_TICK(L,b,255); const double *p=v+a*l.len*l.inner+b; for(int64_t i=0;i<l.len;i++){ q[i].v=p[i*l.inner]; q[i].i=i; }
+        TSR_TICK(L,b,255); int64_t base=a*l.len*l.inner+b; for(int64_t i=0;i<l.len;i++){ q[i].v=v[base+i*l.inner]; q[i].i=i; q[i].k=big?tsr_key(tsr_loadi(raw+(base+i*l.inner)*z,t->type),t->type):0; }
         qsort(q,(size_t)l.len,sizeof *q,down?tsr_down:tsr_up);
-        for(int64_t i=0;i<k;i++){ int64_t at=(a*k+i)*l.inner+b; tsr_save(tsr_data(o)+at*z,o->type,q[i].v); tsr_save(tsr_data(ix)+at*y,ix->type,(double)(q[i].i+1)); }
+        for(int64_t i=0;i<k;i++){ int64_t at=(a*k+i)*l.inner+b; memcpy(tsr_data(o)+at*z,raw+(base+q[i].i*l.inner)*z,(size_t)z); tsr_save(tsr_data(ix)+at*y,ix->type,(double)(q[i].i+1)); }
     }
-    lua_pop(L,1); return 2;
+    lua_pop(L,2); return 2;
 }
 
 /* ---------- khung và NMS ---------- */
@@ -423,7 +468,7 @@ static int tl_nms(lua_State *L){ lua_settop(L,6);                               
     int64_t n=b->n[0], w=b->n[1], m=0; if(tsr_count(s)!=n) return luaL_error(L,"scores phải có %I phần tử",(LUAI_UACINT)n);
     const double *bv=tsr_read(L,b), *sv=tsr_read(L,s), *cv=NULL; if(!lua_isnoneornil(L,3)){ Tsr *c=tsr_check(L,3); if(tsr_count(c)!=n) return luaL_error(L,"class_ids phải có %I phần tử",(LUAI_UACINT)n); cv=tsr_read(L,c); }
     double iou=luaL_optnumber(L,4,0.45), low=luaL_optnumber(L,5,-HUGE_VAL); lua_Integer top=luaL_optinteger(L,6,0);
-    TsrRank *q=(TsrRank*)lua_newuserdatauv(L,sizeof *q*(size_t)(n>0?n:1),0); for(int64_t i=0;i<n;i++) if(sv[i]>=low){ q[m].v=sv[i]; q[m++].i=i; }
+    TsrRank *q=(TsrRank*)lua_newuserdatauv(L,sizeof *q*(size_t)(n>0?n:1),0); for(int64_t i=0;i<n;i++) if(sv[i]>=low){ q[m].v=sv[i]; q[m].k=0; q[m++].i=i; }
     qsort(q,(size_t)m,sizeof *q,tsr_down); int64_t *keep=(int64_t*)lua_newuserdatauv(L,sizeof *keep*(size_t)(m>0?m:1),0), k=0;
     for(int64_t i=0;i<m && (top<=0 || k<top);i++){
         TSR_TICK(L,i,63); int64_t a=q[i].i; int ok=1;

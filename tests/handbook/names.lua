@@ -60,3 +60,4 @@ for _, g in ipairs(groups) do for _, n in ipairs(T[g]) do
   sys.log(('HB\t%s\t%s\t%s'):format(g, n, state))
 end end OBJ.touch:off()
 sys.log(('HB-TOTAL\t%d\t%d\t%d\t%d'):format(total, real, off, none))
+file.remove(vocab)

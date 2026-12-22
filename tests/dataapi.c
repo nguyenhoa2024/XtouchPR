@@ -508,7 +508,13 @@ int main(void){
         "assert(not pcall(http.download,'test://echo',p,10,false,function() error('stop') end,1))\n"
         "local dd,de=http.download('test://fail','%s/f.bin') assert(dd==false and type(de)=='string')\n"
         "assert(file.exists('%s/f.bin')==false)\n"
-        "sys.log('DL OK')\n", dir, dir, dir, dir, dir);
+        "file.write(p,'giữ nguyên') local x,xe=http.download('test://404',p) assert(x==false and xe:find('404') and file.read(p)=='giữ nguyên')\n"             /* trang lỗi không đè tệp đang có */
+        "x,xe=http.download('test://404',p,nil,true) assert(x==false and file.read(p)=='giữ nguyên')\n"
+        "x,xe=http.download('test://broken',p) assert(x==false and xe:find('mất kết nối') and file.read(p)=='giữ nguyên')\n"
+        "local l='%s/lk.bin' assert(file.link(p,l,true)) assert(http.download('test://echo',l) and file.read(p)=='GET|') assert(file.remove(l) and file.exists(p))\n"      /* đích là liên kết: thay tệp thật */
+        "x,xe=http.download('test://echo','%s') assert(x==false and type(xe)=='string')\n"
+        "for _,n in ipairs(file.list('%s')) do assert(not n:find('moctmp'),n) end\n"
+        "sys.log('DL OK')\n", dir, dir, dir, dir, dir, dir, dir, dir);
     rec[0]=0;
     int drc = moc_auto_run(dl, dout, sizeof dout);
     printf("download rc=%d out=[%s] rec=[%s]\n", drc, dout, rec);

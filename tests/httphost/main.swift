@@ -16,7 +16,7 @@ final class Fixture: URLProtocol {
         if partial { precondition(range == "bytes=2-") }
         var headers = ["Content-Length": "3"]
         if partial { headers["Content-Range"] = url.path == "/bad" ? "bytes 1-3/4" : "bytes 2-4/5" }
-        let response = HTTPURLResponse(url: url, statusCode: partial ? 206 : 200, httpVersion: nil, headerFields: headers)!
+        let response = HTTPURLResponse(url: url, statusCode: url.path == "/missing" ? 404 : partial ? 206 : 200, httpVersion: nil, headerFields: headers)!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         if url.path == "/slow" { Thread.sleep(forTimeInterval: 0.35) }
         client?.urlProtocol(self, didLoad: Data("abc".utf8))
@@ -28,6 +28,7 @@ final class State {
     var total: Int64 = -1
     var progress: [Int64] = []
     var cancel = false
+    var status: Int64 = -1
 }
 func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, String?) {
     let config = URLSessionConfiguration.ephemeral
@@ -36,10 +37,10 @@ func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, St
     state.cancel = cancel
     var error: UnsafeMutablePointer<CChar>?
     let result = runHttp("GET", "https://fixture.invalid/" + path, nil, nil, 0, 0.2, nil, nil, nil, nil, &error,
-                         Unmanaged.passUnretained(state).toOpaque(), { ctx, op, ptr, a, _, c, _ in
+                         Unmanaged.passUnretained(state).toOpaque(), { ctx, op, ptr, a, b, c, _ in
         let state = Unmanaged<State>.fromOpaque(ctx!).takeUnretainedValue()
         switch op {
-        case 1: state.total = a
+        case 1: state.total = a; state.status = b; return b >= 400 ? 1 : 0
         case 2: state.bytes.append(ptr!.assumingMemoryBound(to: UInt8.self), count: Int(a))
         case 3: state.progress.append(c)
         default: return state.cancel ? 1 : 0
@@ -56,6 +57,11 @@ for path in ["bad", "ignore"] {
     let (state, error) = test(path, 2)
     precondition(state.bytes.isEmpty && error == "Requested range was not delivered by the server")
 }
+for start in [Int64(0), 2] {                 // trang báo lỗi: bên nhận được mã HTTP, không nhận nội dung
+    let (state, error) = test("missing", start)
+    precondition(state.status == 404 && state.bytes.isEmpty && error != nil)
+}
+precondition(test("progress", 0).0.status == 200)
 precondition(test("timeout", 0).1?.contains("hết thời gian") == true)
 precondition(test("timeout", 0, true).1?.contains("đã dừng") == true)
 precondition(test("progress", -1).0.progress.last == 3)

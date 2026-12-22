@@ -75,6 +75,18 @@ final class XuiPage: ObservableObject {
     @Published private var values: [String: [String: XuiValue]] = [:]
     @Published private var locals: [Int: XuiValue] = [:]               // ô không gắn defaults/key: chỉ giữ khi trang còn mở
     private var writing = 0
+    private var checks: [String: Int] = [:]
+
+    /// Kiểm nội dung chạy ngoài main nên có thể xong lệch thứ tự: chỉ lượt gửi mới nhất của một khoá được lưu hay báo lỗi.
+    @MainActor func submit(_ c: XuiCell, _ s: String, refused: () -> Void = {}) async -> Bool {
+        let id = c.slot.map { $0.defaults + "\u{0}" + $0.key } ?? "#\(c.id)", turn = (checks[id] ?? 0) + 1
+        checks[id] = turn
+        let p = await Task.detached(priority: .userInitiated) { XuiRules.problem(c, s) }.value
+        guard checks[id] == turn else { return false }
+        if let p { note = p; refused(); return false }
+        set(c, .string(s))
+        return true
+    }
 
     init(bundle: URL, file: String) { self.bundle = bundle; self.file = file }
 
@@ -822,10 +834,7 @@ private struct XuiTextField: View {
     }
     private func save(_ s: String) {
         let cell = cell, page = page
-        Task {
-            let p = await Task.detached(priority: .userInitiated) { XuiRules.problem(cell, s) }.value
-            if let p { page.note = p; if text == s { text = stored; base = stored } } else { page.set(cell, .string(s)) }
-        }
+        Task { _ = await page.submit(cell, s) { if text == s { text = stored; base = stored } } }
     }
 }
 
@@ -866,9 +875,7 @@ private struct XuiTextArea: View {
         let cell = cell, page = page, value = text, moved = stored != base
         base = text
         Task {
-            if let p = await Task.detached(priority: .userInitiated, operation: { XuiRules.problem(cell, value) }).value { page.note = p; return }
-            page.set(cell, .string(value))
-            if moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) }
+            if await page.submit(cell, value), moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) }
         }
     }
 }

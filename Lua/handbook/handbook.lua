@@ -488,7 +488,7 @@ end)
 
 -- ---------- thread / timer ----------
 -- "Luồng" là coroutine chạy xen kẽ trên MỘT lua_State: đổi lượt ở sys.msleep, thread.wait và các hàm chờ mạng/hộp thoại. Sự kiện và hẹn giờ cũng chạy như tác vụ.
--- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ hay sự kiện đang đăng ký (hẹn giờ không giữ script sống).
+-- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
   local raw, now, YIELD = sys.msleep, P.elapsed, {}
   local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 0, 0, nil, false
@@ -496,7 +496,10 @@ do
   local function need(fn, what) if type(fn) ~= 'function' then error(what .. ': cần hàm', 3) end end
   local function ids(t) local l = {} for id in next, t do l[#l + 1] = id end table.sort(l) return l end
   local function spawn(fn, onerr, ...) local id = newid() tasks[id] = { co = coroutine.create(fn), wake = 0, onerr = onerr, args = table.pack(...) } return id end
-  local function close(t) if coroutine.status(t.co) == 'suspended' then coroutine.close(t.co) end end                    -- chạy __close: yêu cầu mạng dở dang được huỷ
+  local function close(t)                                                              -- chạy __close của tác vụ bị huỷ hoặc chết vì lỗi: yêu cầu mạng dở dang được huỷ, ngón được nhả
+    local st = coroutine.status(t.co) if st ~= 'suspended' and st ~= 'dead' then return end
+    local ok, e = coroutine.close(t.co) if not ok and P.is_ctl(e) then error(e, 0) end                                         -- os.exit()/Dừng xảy ra trong __close vẫn phải thoát
+  end
   local function step(id, t)
     local args = t.args t.args = nil
     local old, old_me = cur, me cur, me = id, t
@@ -505,7 +508,7 @@ do
     cur, me = old, old_me
     if tasks[id] ~= t then close(t) if not ok and P.is_ctl(y) then error(y, 0) end return end                               -- đã bị thread.kill trong lúc chạy
     if not ok then
-      tasks[id] = nil if P.is_ctl(y) then error(y, 0) end
+      tasks[id] = nil close(t) if P.is_ctl(y) then error(y, 0) end
       if t.onerr then spawn(t.onerr, nil, y) else error(y, 0) end                                                              -- tài liệu: không có hàm xử lý lỗi thì ném lỗi
     elseif coroutine.status(t.co) == 'dead' then tasks[id] = nil
     else t.wake = y == YIELD and wake or now() end
@@ -591,7 +594,8 @@ do
   end
   timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
     after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
-  P.finish(function() while next(tasks) or next(events) do pump() pause(20) end end)
+  local function once() for _, t in next, timers do if not t.every then return true end end end
+  P.finish(function() while next(tasks) or next(events) or once() do pump() pause(20) end end)
 end
 
 -- ---------- touch ----------
@@ -638,9 +642,10 @@ do
   end
   -- Giữ MỘT ngón riêng suốt cử chỉ: tác vụ khác chạm trong lúc chờ cũng không lấy nhầm ngón.
   local function gesture(fn, x, y, body)
-    local f = free() local ok, e = down(f, num(x, fn), num(y, fn)) if not ok then return nil, e end
-    taken[f] = true local done, err = pcall(body, f) taken[f] = nil
-    if not done then up(f) error(err, 0) end return err
+    x, y = num(x, fn), num(y, fn) local f = free() local ok, e = down(f, x, y) if not ok then return nil, e end
+    taken[f] = true local done
+    local guard <close> = setmetatable({}, { __close = function() taken[f] = nil if not done then up(f) end end })                                        -- lỗi, Dừng hay thread.kill giữa chừng đều nhả ngón
+    local good, why = body(f) done = good return good, why
   end
   function touch.tap(x, y, ms, after)
     local ok, e = gesture('touch.tap', x, y, function(f) sys.msleep(ms == nil and 30 or ms) return up(f, x, y) end)
@@ -1032,7 +1037,9 @@ local function openstep_write(v)
     if plist.wrap_tag(x) == 'data' then out[#out + 1] = '<' .. utils.hex_encode(x.val) .. '>' return end                              -- UNVERIFIED: ngày và UID không có trong OpenStep, ghi thành chuỗi
     if plist.is_wrapped(x) then return put(tostring(x.val), ind, depth) end
     local pad2 = ind .. '    '
-    if #x > 0 or (next(x) == nil and getmetatable(x) == plist.array_mt) then out[#out + 1] = '(\n' for i, e in ipairs(x) do out[#out + 1] = pad2 put(e, pad2, depth + 1) out[#out + 1] = ',\n' end out[#out + 1] = ind .. ')' return end
+    local n, m = 0, 0 for k in next, x do if math.type(k) == 'integer' then n = n + 1 elseif type(k) == 'string' then m = m + 1 else error('khoá phải là chuỗi', 0) end end
+    if n > 0 and m > 0 then error('bảng trộn mảng và từ điển', 0) end for i = 1, n do if x[i] == nil then error('mảng thưa', 0) end end                                    -- từ chối như bản XML và nhị phân, không bỏ sót mục nào
+    if n > 0 or (next(x) == nil and getmetatable(x) == plist.array_mt) then out[#out + 1] = '(\n' for i, e in ipairs(x) do out[#out + 1] = pad2 put(e, pad2, depth + 1) out[#out + 1] = ',\n' end out[#out + 1] = ind .. ')' return end
     local ks, by = {}, {} for k, e in pairs(x) do k = tostring(k) ks[#ks + 1] = k by[k] = e end table.sort(ks)
     out[#out + 1] = '{\n' for _, k in ipairs(ks) do out[#out + 1] = pad2 .. text(k) .. ' = ' put(by[k], pad2, depth + 1) out[#out + 1] = ';\n' end out[#out + 1] = ind .. '}'
   end

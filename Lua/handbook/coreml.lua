@@ -14,7 +14,7 @@ local function split(s) local out = {} for _, c in utf8.codes(s, true) do out[#o
 
 local function shape_of(t) local _, _, s = N.info(t) return s end
 local function is_tensor(v) return N.kind(v) ~= nil end
-local function infer(v) local s = {} while type(v) == 'table' do s[#s + 1] = #v v = v[1] end return s end
+local function infer(v) local s = {} while type(v) == 'table' do if #s == 8 then fail('bảng lồng quá 8 tầng') end s[#s + 1] = #v v = v[1] end return s end                              -- chặn cả bảng chứa chính nó
 local function tensor_from(data, shape, dtype, ort)
   if type(data) == 'table' then shape = shape or infer(data) elseif shape == nil then shape = { 1 } end
   return N.from(data, shape, dtype, ort)
@@ -476,13 +476,26 @@ local function pretoken(s, clip)
   end
   return out
 end
-local function merge(parts, rank)                                                              -- ghép dần cặp có hạng nhỏ nhất
-  while #parts > 1 do
-    local best, bp for i = 1, #parts - 1 do local r = rank[parts[i] .. ' ' .. parts[i + 1]] if r and (not best or r < best) then best, bp = r, i end end
-    if not best then break end
-    local a, b, out, i = parts[bp], parts[bp + 1], {}, 1 while i <= #parts do if parts[i] == a and parts[i + 1] == b then out[#out + 1] = a .. b i = i + 2 else out[#out + 1] = parts[i] i = i + 1 end end parts = out
+-- Ghép dần cặp có `value` lớn nhất, bằng nhau thì bên trái trước. Hàng đợi ưu tiên + danh sách liên kết: chuỗi dài lặp lại vẫn O(n log n).
+local function merge(ch, value)
+  local n, nxt, prv, heap, h = #ch, {}, {}, {}, 0 for i = 1, n do nxt[i], prv[i] = i + 1, i - 1 end
+  local function before(a, b) return a[1] > b[1] or a[1] == b[1] and a[2] < b[2] end
+  local function push(i)
+    local j = nxt[i] if i < 1 or j > n then return end local v = value(ch[i], ch[j]) if not v then return end
+    h = h + 1 local e, k = { v, i, j, #ch[i], #ch[j] }, h while k > 1 and before(e, heap[k // 2]) do heap[k] = heap[k // 2] k = k // 2 end heap[k] = e
   end
-  return parts
+  local function pop()
+    local top, e = heap[1], heap[h] heap[h] = nil h = h - 1 if h == 0 then return top end
+    local k = 1 while 2 * k <= h do local c = 2 * k if c < h and before(heap[c + 1], heap[c]) then c = c + 1 end if not before(heap[c], e) then break end heap[k] = heap[c] k = c end heap[k] = e return top
+  end
+  for i = 1, n - 1 do push(i) end
+  while h > 0 do
+    local e = pop() local i, j = e[2], e[3]
+    if ch[i] and ch[j] and nxt[i] == j and #ch[i] == e[4] and #ch[j] == e[5] then                  -- mục cũ của một nửa đã ghép thì bỏ
+      ch[i], ch[j] = ch[i] .. ch[j], false nxt[i] = nxt[j] if nxt[i] <= n then prv[nxt[i]] = i end push(prv[i]) push(i)
+    end
+  end
+  local out, i = {}, 1 while i <= n do out[#out + 1] = ch[i] i = nxt[i] end return out
 end
 local function bpe(t, s, clip)
   local out = {}
@@ -490,7 +503,7 @@ local function bpe(t, s, clip)
     local hit = t.cache[w]
     if not hit then
       local parts = {} for i = 1, #w do parts[i] = BYTE[w:byte(i)] end if clip then parts[#parts] = parts[#parts] .. '</w>' end
-      hit = {} for i, p in ipairs(merge(parts, t.rank)) do local id = t.ids[p] or t.unk if not id then fail('từ điển thiếu mục "%s"', p) end hit[i] = id end
+      hit = {} for i, p in ipairs(merge(parts, function(a, b) local r = t.rank[a .. ' ' .. b] return r and -r end)) do local id = t.ids[p] or t.unk if not id then fail('từ điển thiếu mục "%s"', p) end hit[i] = id end
       if t.cached < 20000 then t.cache[w] = hit t.cached = t.cached + 1 end
     end
     for _, id in ipairs(hit) do out[#out + 1] = id end
@@ -527,7 +540,7 @@ function ENC.spm(t, s)
   local ch = {} for i, c in ipairs(codes((s:gsub(' ', '\u{2581}')))) do ch[i] = utf8.char(c) end local n, out = #ch, {}
   local function unknown(p) local b = {} for i = 1, #p do local id = t.ids[('<0x%02X>'):format(p:byte(i))] if not id then return { t.unk } end b[i] = id end return b end                       -- có mục byte (kiểu LLaMA) thì tách theo byte
   if t.mode == 2 then                                                                          -- BPE: ghép cặp có điểm cao nhất
-    while true do local best, at for i = 1, #ch - 1 do local id = t.ids[ch[i] .. ch[i + 1]] if id and (not best or t.score[id] > best) then best, at = t.score[id], i end end if not at then break end ch[at] = ch[at] .. table.remove(ch, at + 1) end
+    ch = merge(ch, function(a, b) local id = t.ids[a .. b] return id and t.score[id] end)
     for _, p in ipairs(ch) do local id = t.ids[p] for _, x in ipairs(id and { id } or unknown(p)) do out[#out + 1] = x end end return out
   end
   local score, from, id_at = { [0] = 0 }, {}, {}                                                 -- unigram: đường đi có tổng điểm lớn nhất (Viterbi)
@@ -560,7 +573,7 @@ local function new_tokenizer(o)
     local spm, bp = kind == 'spm', kind == 'bpe' or kind == 'clip'
     t.unk = special(o.unk_token or spm and '<unk>' or bp and '<|endoftext|>' or nil, o.unk_token) or special('[UNK]') or special('<unk>') or t.unk
     t.bos = special(o.bos_token or spm and '<s>' or bp and '<|startoftext|>' or nil, o.bos_token) or bp and special('<|endoftext|>') or nil t.eos = special(o.eos_token or spm and '</s>' or bp and '<|endoftext|>' or nil, o.eos_token)
-    t.pad = special(o.pad_token or spm and '<pad>' or nil, o.pad_token) or special('[PAD]') or special('<pad>') or 0
+    t.pad = special(o.pad_token or spm and '<pad>' or nil, o.pad_token) or special('[PAD]') or special('<pad>') if not t.pad then t.pad, t.pad_guess = 0, true end                   -- từ điển không khai mục đệm: vẫn đệm bằng 0, nhưng 0 là mục thật khi giải mã
     t.add_bos, t.add_eos = o.add_bos == true, o.add_eos == true if t.add_bos and not t.bos then fail('từ điển không có bos_token') end if t.add_eos and not t.eos then fail('từ điển không có eos_token') end
     if bp then
       t.rank = {} local n = 0 for line in (read(o.merges_path, 'merges_path') .. '\n'):gmatch('(.-)\r?\n') do local a, b = line:match('^(%S+) (%S+)$') if a and not line:find('^#version') then local k = a .. ' ' .. b if not t.rank[k] then t.rank[k] = n end n = n + 1 end end
@@ -576,7 +589,14 @@ local function encode(t, text, pair, o)
   local a, b = ids(text), pair and ids(pair) local max = integer(o.max_length or t.length, 'max_length')
   local cut = pad_mode(o, 'truncation', 'longest_first', 'do_not_truncate', { longest_first = 1, do_not_truncate = 1, only_first = 1, only_second = 1 })
   local extra = (t.add_bos and 1 or 0) + (t.add_eos and 1 or 0) + (b and t.add_eos and 1 or 0) if max < extra then fail('max_length quá nhỏ') end
-  if cut ~= 'do_not_truncate' then while #a + (b and #b or 0) + extra > max do if b and (cut == 'only_second' or (cut == 'longest_first' and #b >= #a and #b > 0)) and #b > 0 then b[#b] = nil elseif #a > 0 and cut ~= 'only_second' then a[#a] = nil elseif b and #b > 0 then b[#b] = nil else break end end end
+  if cut ~= 'do_not_truncate' then
+    if cut == 'only_second' and not b then fail('truncation = "only_second" cần pair_text') end
+    local over = #a + (b and #b or 0) + extra - max
+    while over > 0 do
+      if b and #b > 0 and (cut == 'only_second' or cut == 'longest_first' and #b >= #a) then b[#b] = nil elseif #a > 0 and cut ~= 'only_second' then a[#a] = nil
+      else fail('truncation = "%s": cắt hết chuỗi được phép vẫn dài hơn max_length', cut) end over = over - 1
+    end
+  end
   local r = { input_ids = {}, token_type_ids = {}, special_tokens_mask = {}, attention_mask = {} } local n = 0
   local function add(id, ty, sp) n = n + 1 r.input_ids[n], r.token_type_ids[n], r.special_tokens_mask[n], r.attention_mask[n] = id, ty, sp, 1 end
   if t.add_bos then add(t.bos, 0, 1) end for _, id in ipairs(a) do add(id, 0, 0) end if t.add_eos then add(t.eos, 0, 1) end
@@ -607,8 +627,8 @@ end)
 local function id_rows(v) if type(v) == 'table' then if type(v[1]) == 'table' then return v end return { v }, true end if type(v) ~= 'userdata' then fail('ids phải là mảng hoặc tensor') end
   local s, f = v:shape(), v:to_table() if #s == 1 then return { f }, true end if #s ~= 2 then fail('ids phải có 1 hoặc 2 chiều') end local out = {} for i = 1, s[1] do out[i] = table.move(f, (i - 1) * s[2] + 1, i * s[2], 1, {}) end return out, s[1] == 1 end
 local function decode(t, ids)
-  local out, skip, kind = {}, { [t.pad or -1] = true, [t.bos or -1] = true, [t.eos or -1] = true }, t.mode_name
-  for _, v in ipairs(ids) do local id = math.tointeger(tonumber(v)) if not id then fail('id phải là số nguyên') end local p = not skip[id] and t.pieces[id] if p then out[#out + 1] = p end end
+  local out, skip, kind, n = {}, { [t.bos or -1] = true, [t.eos or -1] = true }, t.mode_name, #ids if not t.pad_guess then skip[t.pad] = true else while n > 0 and ids[n] == t.pad do n = n - 1 end end                 -- không khai mục đệm: chỉ bỏ dãy đệm ở cuối
+  for i = 1, n do local id = math.tointeger(tonumber(ids[i])) if not id then fail('id phải là số nguyên') end local p = not skip[id] and t.pieces[id] if p then out[#out + 1] = p end end
   if kind == 'wordpiece' then local s = '' for _, p in ipairs(out) do if p:sub(1, 2) == '##' then s = s .. p:sub(3) elseif s == '' then s = p else local a, b = utf8.codepoint(s, utf8.offset(s, -1)), utf8.codepoint(p, 1) s = s .. ((cjk(a) and cjk(b)) and '' or ' ') .. p end end return s end
   if kind == 'bpe' or kind == 'clip' then local s = table.concat(out):gsub('</w>', ' '):gsub(utf8.charpattern, function(c) return UNBYTE[c] end) return kind == 'clip' and s:gsub(' $', '') or s end
   if kind == 'spm' then local s = table.concat(out):gsub('<0x(%x%x)>', function(h) return string.char(tonumber(h, 16)) end):gsub('\u{2581}', ' ') return (s:gsub('^ ', '')) end
@@ -675,7 +695,7 @@ end
 local function run(self, items, o, single)
   local s = live(self) local mode = arrays(o, s.vision and 'table' or 'MLMultiArray')
   local job, e = N.predict(s.model, items, o.uses_cpu_only and not s.cpu or false) if not job then fail('%s', tostring(e)) end
-  if o.async then s.job, s.mode, s.single = job, mode, single return true end
+  if o.async then s.job, s.mode, s.single, s.ready = job, mode, single, nil return true end
   local list = wait(job) if single then return shape_result(s, list[1], mode) end local out = {} for i, x in ipairs(list) do out[i] = shape_result(s, x, mode) end return out
 end
 Request.predict = safe(function(self, inputs, o) return run(self, { gather_inputs(live(self), inputs) }, options(o, 3), true) end) Request.run = Request.predict

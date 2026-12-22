@@ -13,6 +13,7 @@ final class Box: @unchecked Sendable { private let l = NSLock(); private var a: 
 func open(_ root: URL = home, memory: Int = 1 << 20, disk: Int = 8 << 20, one: Int = 4 << 20, _ said: Box? = nil) -> DraftStore {
     let s = DraftStore(root: root, folder: folder, memoryLimit: memory, diskLimit: disk, maxDraft: one); if let said { s.onTrouble = { said.add($0) } }; return s
 }
+func big(_ i: Int, _ n: Int = 1000) -> DraftStore.Draft { .init(text: String(repeating: "\(i % 10)", count: n), original: "g") }
 func files() -> [String] { ((try? fm.contentsOfDirectory(atPath: folder.path)) ?? []).filter { $0.hasSuffix(".draft") } }
 
 // trong một lần chạy
@@ -30,14 +31,14 @@ for i in 0 ..< 60 { store.leave(u("n/\(i)"), d1) }
 check(store.holds(u("n")) && store.holds(u("n/0")) && !store.holds(u("n/60")) && !store.holds(u("m")) && store.holds(home), "xoá thư mục có nháp phải được hỏi")
 check(store.names(in: home) == ["n"] && store.names(in: u("n")) == Set((0 ..< 60).map(String.init)) && store.names(in: u("n/0")).isEmpty && store.names(in: u("m")).isEmpty, "mục con nào có nháp")
 check((0 ..< 60).allSatisfy { store.begin(u("n/\($0)")) == d1 } && !store.holds(u("n")), "không âm thầm bỏ nháp nào")
-store.saved(u("n/1")); store.flush()
+store.saved(u("n/1"), as: d1.text); store.flush()
 check(fm.fileExists(atPath: folder.path) && !files().isEmpty, "bản trên đĩa được giữ khi khung đang mở")
 for i in 0 ..< 60 { store.leave(u("n/\(i)"), nil) }; store.leave(u("e/x.lua"), nil); store.flush(); check(files().isEmpty, "đã lưu hết thì không còn tệp nào: \(files())")
 
 // ứng dụng bị tắt khi khung soạn còn mở
 fresh("b"); var s = open(); s.checkpoint(u("x/a.lua"), d1); s.leave(u("b.txt"), d2); s.flush()
 s = open(); check(s.holds(u("x")) && s.begin(u("x/a.lua")) == d1 && s.begin(u("b.txt")) == d2, "nháp còn nguyên ở lần chạy sau")
-s = open(); check(s.begin(u("x/a.lua")) == d1, "đã nhận mà chưa ghi lại: tắt lần nữa vẫn còn"); s.saved(u("x/a.lua")); s.flush()
+s = open(); check(s.begin(u("x/a.lua")) == d1, "đã nhận mà chưa ghi lại: tắt lần nữa vẫn còn"); s.saved(u("x/a.lua"), as: d1.text); s.flush()
 s = open(); check(s.begin(u("x/a.lua")) == nil && s.begin(u("b.txt")) == d2, "lưu tệp xong thì nháp mất hẳn")
 // iOS đổi đường dẫn container khi cập nhật; "/private/var" và "/var" là một
 let moved = URL(fileURLWithPath: "/private/r2/Documents", isDirectory: true)
@@ -45,15 +46,25 @@ s = open(moved); check(s.begin(URL(fileURLWithPath: "/r2/Documents/b.txt")) == d
 // đổi tên khi nội dung chỉ còn trên đĩa
 s = open(); s.moved(from: u("b.txt"), to: u("c/đổi.txt")); s.flush(); s = open(); check(s.begin(u("b.txt")) == nil && s.begin(u("c/đổi.txt")) == d2, "đổi tên ghi được xuống đĩa")
 // khung đóng khi đang tải, hoặc khung khác chưa hề nhận nháp: không được xoá
-s = open(); s.leave(u("c/đổi.txt"), nil); s.flush(); check(s.begin(u("c/đổi.txt")) == d2, "khung chưa nhận nháp thì không xoá được nó")
-s.release(u("c/đổi.txt")); s.leave(u("c/đổi.txt"), nil); s.flush(); check(s.begin(u("c/đổi.txt")) == d2, "trả lại khi đóng giữa lúc tải")
+s = open(); s.leave(u("c/đổi.txt"), nil); s.flush(); let hold = UUID(); check(s.begin(u("c/đổi.txt"), by: hold) == d2, "khung chưa nhận nháp thì không xoá được nó")
+s.release(u("c/đổi.txt"), by: UUID()); check(s.begin(u("c/đổi.txt")) == nil, "khung khác không trả hộ được")
+s.release(u("c/đổi.txt"), by: hold); s.leave(u("c/đổi.txt"), nil); s.flush(); check(s.begin(u("c/đổi.txt")) == d2, "trả lại khi đóng giữa lúc tải")
 s.leave(u("c/đổi.txt"), nil); s.flush(); check(files().isEmpty, "khung đã nhận thì xoá được")
 s.checkpoint(u("k"), d1); s.checkpoint(u("k"), .init(text: "mới", original: "cũ")); s.checkpoint(u("k"), .init(text: "mới nhất", original: "cũ")); s.flush()
 check(files().count == 1 && open().begin(u("k"))?.text == "mới nhất", "nhiều lần ghi liền nhau: bản cuối thắng")
 
+// lưu B trong khi người dùng đã gõ tới C: bản C còn nguyên (cả khi nó chỉ còn trên đĩa); lưu đúng bản nháp thì quên
+fresh("g"); s = open(memory: 0); let lateB = DraftStore.Draft(text: "B", original: "A"), lateC = DraftStore.Draft(text: "C", original: "A")
+s.checkpoint(u("k"), lateB); s.checkpoint(u("k"), lateC); s.saved(u("k"), as: "B"); s.flush(); check(open().begin(u("k")) == lateC, "bản gõ tiếp trong lúc lưu không bị xoá")
+check(s.usage.memory == 0, "bản C chỉ còn trên đĩa"); s.saved(u("k"), as: "B"); s.flush(); check(files().count == 1, "so với bản trên đĩa trước khi xoá"); s.saved(u("k"), as: "C"); s.flush(); check(files().isEmpty, "lưu đúng bản nháp thì quên")
+// chỉ khác cách viết Unicode vẫn là bản mới
+s.checkpoint(u("k"), .init(text: "\u{E9}", original: "")); s.flush(); s.checkpoint(u("k"), .init(text: "e\u{301}", original: "")); s.flush(); check(open().begin(u("k"))?.text.utf8.count == 3, "NFC -> NFD phải được ghi lại"); s.leave(u("k"), nil)
+// trả lại khi bản nháp còn chờ ghi đĩa: lần mở sau vẫn nhận được
+for i in 0 ..< 200 { let p = u("w/\(i)"), c = UUID(); s.leave(p, big(i, 20_000)); let got = s.begin(p, by: c); s.release(p, by: c); if got == nil || !s.holds(p) { check(false, "bản chờ ghi bị kẹt: \(i)"); break } }
+s.flush(); check((0 ..< 200).allSatisfy { s.begin(u("w/\($0)")) == big($0, 20_000) }, "nhận lại đủ sau khi trả"); for i in 0 ..< 200 { s.leave(u("w/\(i)"), nil) }; s.flush()
+
 // trần bộ nhớ và đĩa
 fresh("c"); let said = Box(); s = open(memory: 3000, disk: 10_000, one: 5000, said)
-func big(_ i: Int, _ n: Int = 1000) -> DraftStore.Draft { .init(text: String(repeating: "\(i % 10)", count: n), original: "g") }
 for i in 0 ..< 8 { s.leave(u("m\(i)"), big(i)); s.flush(); usleep(2000) }
 check(s.usage.memory <= 3000 && s.usage.disk == 8 * 1001 && said.all.isEmpty, "bộ nhớ có trần, đĩa giữ đủ: \(s.usage)")
 check((0 ..< 8).allSatisfy { s.begin(u("m\($0)")) == big($0) }, "nạp lại từ đĩa khi cần"); for i in 0 ..< 8 { s.leave(u("m\(i)"), big(i)); s.flush(); usleep(2000) }
@@ -80,7 +91,7 @@ if getuid() != 0 {
 let none = DraftStore(root: home, folder: nil); none.leave(u("a"), d1); check(none.begin(u("a")) == d1, "không có thư mục nháp: vẫn giữ trong bộ nhớ")
 // nhiều luồng
 fresh("f"); let many = open()
-DispatchQueue.concurrentPerform(iterations: 200) { i in let p = u("t/\(i % 20)"); many.checkpoint(p, big(i)); _ = many.holds(u("t")); if i % 7 == 0 { many.saved(p) }; many.leave(p, big(i)); _ = many.begin(p); many.release(p) }
+DispatchQueue.concurrentPerform(iterations: 200) { i in let p = u("t/\(i % 20)"); many.checkpoint(p, big(i)); _ = many.holds(u("t")); if i % 7 == 0 { many.saved(p, as: big(i).text) }; many.leave(p, big(i)); let c = UUID(); _ = many.begin(p, by: c); many.release(p, by: c) }
 for i in 0 ..< 20 { many.leave(u("t/\(i)"), big(i)) }; many.flush(); let again = open()
 check((0 ..< 20).allSatisfy { again.begin(u("t/\($0)")) == big($0) } && files().count == 20, "gọi từ nhiều luồng: \(files().count)")
 if fails == 0 { print("DRAFTS OK") } else { print("DRAFTS FAIL (\(fails))"); exit(1) }

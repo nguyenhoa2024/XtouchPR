@@ -234,8 +234,13 @@ int main(int argc, char **argv){
     if(strcmp(net_last,"vpn_disconnect {}")){ fails++; printf("FAIL network: %s\n", net_last); }
     OK("local ok, e = utils.add_contacts{{firstName = 'lỗi'}} assert(ok == false and e == 'đầy') ok, e = utils.remove_all_contacts() assert(ok == false and e == 'từ chối') assert(utils.add_contacts('Tên', '0900') == true and utils.add_contacts{} == false and not pcall(utils.add_contacts, {5}))");
 #endif
-    for(int i=0;i<files;i++){ int before = fails; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }
+    for(int i=0;i<files;i++){ int before = fails; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(strstr(argv[i+2],"regress56.lua") && !strstr(logs,"HẸN GIỜ xong")){ fails++; printf("FAIL: hẹn giờ một lần bị bỏ khi script kết thúc\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }
 #ifdef HB_ORT
+    for(int i=0;i<24;i++){                                                   /* Dừng giữa lúc luồng làm việc đang MỞ phiên: môi trường ORT không được trả dưới chân nó */
+        pthread_t st; int wait_ms = 2 + i; g_stop = 0; pthread_create(&st,NULL,stopper,&wait_ms);
+        run(__LINE__, "local o = require('onnxruntime') assert(o.configure({ log_severity_level = 4 })) while true do local s = o.session(file.currentdir() .. '/onnx/add.onnx') if s then s:close() end end", 1, NULL); pthread_join(st,NULL); g_stop = 0;
+        OK("assert(require('onnxruntime').configure({ log_severity_level = 3 })) assert(#require('onnxruntime').providers() > 0)");
+    }
     {   /* Dừng giữa lúc mô hình đang chạy vòng lặp gần như vô hạn: phải thoát ngay, luồng làm việc tự kết thúc */
         pthread_t st; int wait_ms = 150; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC,&a); g_stop = 0; pthread_create(&st,NULL,stopper,&wait_ms);
         run(__LINE__, "local o = require('onnxruntime') local s = assert(o.session(file.currentdir() .. '/onnx/slow.onnx')) s:run({ o.tensor('float32', { 64 }, 1) }) sys.log('sót')", 1, NULL); pthread_join(st,NULL); g_stop = 0; clock_gettime(CLOCK_MONOTONIC,&b);
@@ -244,6 +249,14 @@ int main(int argc, char **argv){
     }
 #endif
 #ifndef HB_ORT
+    {   /* phép ảnh nặng: Dừng phải có tác dụng ngay giữa hàm C, không đợi xong ảnh */
+        static const char *const HEAVY[]={"cv.morphology_ex(im, 'gradient', 99, 'ellipse', 50)","cv.morphology_ex(im, 'open', 99, 'rect', 50)","cv.canny(im, 10, 20)","cv.find_contours(im)","im:cv_find_image(im:crop(0, 0, 300, 300), 99)"};
+        for(size_t i=0;i<sizeof HEAVY/sizeof *HEAVY;i++){
+            pthread_t st; int wait_ms = 400; struct timespec a, b; char src[600]; snprintf(src,sizeof src,"local im = image.new(1600, 1200) local n = 0 while true do for i = 1, 40 do im:set_color((n * 7919) %% 1600, (n * 104729) %% 1200, n * 2654435761 & 0xFFFFFF) n = n + 1 end %s end",HEAVY[i]);
+            g_stop = 0; clock_gettime(CLOCK_MONOTONIC,&a); pthread_create(&st,NULL,stopper,&wait_ms); run(__LINE__, src, 1, "dừng"); pthread_join(st,NULL); g_stop = 0; clock_gettime(CLOCK_MONOTONIC,&b);
+            double sec = (double)(b.tv_sec-a.tv_sec)+(double)(b.tv_nsec-a.tv_nsec)/1e9; if(sec > 2.4){ fails++; printf("FAIL: %s — Dừng sau %.1f giây\n", HEAVY[i], sec); }
+        }
+    }
     /* kết thúc script: chạy nốt tác vụ + sự kiện; lỗi trong tác vụ cuối làm script lỗi; os.exit trong tác vụ; sự kiện còn đăng ký thì chờ tới khi bấm Dừng */
     logn = 0; OK("thread.dispatch(function() sys.msleep(20) thread.dispatch(function() sys.msleep(5) sys.log('NOT 2') end) sys.log('NOT 1') end) sys.log('CHINH')"); if(!strstr(logs,"CHINH\nNOT 1\nNOT 2\n")){ fails++; printf("FAIL chạy nốt tác vụ: %s\n", logs); }
     run(__LINE__, "thread.dispatch(function() sys.msleep(5) error('loi cuoi') end)", 1, "loi cuoi");

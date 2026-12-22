@@ -23,10 +23,10 @@ enum TextDocument {
             }
             try Data(text.utf8).write(to: target, options: .atomic)
         }
-        didSave?(url)
+        didSave?(url, text)
     }
-    /// Gọi sau mỗi lần lưu thành công (MocApp nối với DraftStore: bản nháp cũ của tệp không còn giá trị).
-    static var didSave: ((URL) -> Void)?
+    /// Gọi sau mỗi lần lưu thành công, kèm nội dung đã ghi (MocApp nối với DraftStore: bản nháp trùng nội dung đó không còn giá trị).
+    static var didSave: ((URL, String) -> Void)?
 
     /// Hai văn bản trùng nhau từng byte. So độ dài trước rồi so khối nhớ: gọi được mỗi lần gõ với văn bản vài MiB.
     static func same(_ a: String, _ b: String) -> Bool {
@@ -35,6 +35,13 @@ enum TextDocument {
             b.utf8.withContiguousStorageIfAvailable { y in x.isEmpty || memcmp(x.baseAddress!, y.baseAddress!, x.count) == 0 }
         }
         return fast.flatMap { $0 } ?? a.utf8.elementsEqual(b.utf8)
+    }
+
+    /// Văn bản so từng byte, cho `onChange`: `String ==` bỏ qua thay đổi chỉ khác cách viết Unicode (NFC/NFD).
+    struct Bytes: Equatable {
+        let text: String
+        init(_ text: String) { self.text = text }
+        static func == (a: Bytes, b: Bytes) -> Bool { TextDocument.same(a.text, b.text) }
     }
 
     /// Lưu NGOÀI main (review Codex R10-02): khoá ghi + NSFileCoordinator có thể chờ bộ ghi khác/nhà cung cấp tệp —

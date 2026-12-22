@@ -96,6 +96,9 @@ sys.log(t:decode(ids), t:vocab_size())
 - `metadata()` dùng khoá `description`, `version`, `author`, `license`, `creator_defined`.
 - Phép có trục bỏ hẳn trục đó; `softmax`, `normalize`, `sort`, `topk` mặc định trục cuối.
 - `encode` không có `output = "table"` trả tensor `[1, độ dài]`.
+- `truncation = "only_first"` / `"only_second"` chỉ cắt đúng chuỗi đó; cắt hết mà vẫn dài hơn `max_length` thì trả `nil, lý do`.
+- Từ điển không khai mục đệm (`[PAD]`, `<pad>` hoặc `pad_token`): vẫn đệm bằng 0, và `decode` chỉ bỏ dãy 0 ở cuối vì 0 có thể là một mục thật.
+- Số học, sắp xếp, `max`/`min`/`sum`/`topk` trên `int64`, `uint64` giữ đủ 64 bit; cộng, trừ, nhân tràn thì quấn vòng.
 - `nms`: ngưỡng IoU mặc định 0,45; `scores` dạng `[N, C]` thì xét theo từng lớp. `decode_yolo`: ngưỡng điểm 0,25.
 - `class_id`, `labels` đếm từ 1 (dùng thẳng làm chỉ số bảng tên). Tên tuỳ chọn của `decode_*`: `num_classes`, `layout`, `box_format`, `has_objectness`, `apply_sigmoid`, `names`, `meta`.
 - `scale_boxes`, `scale_points` đưa từ toạ độ mô hình về ảnh gốc.

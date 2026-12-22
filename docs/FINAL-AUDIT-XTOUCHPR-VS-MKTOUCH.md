@@ -252,7 +252,7 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
 
 - **Đợt FD** (theo handbook công khai):
   - `json.decode` giữ `null` thành `json.null`; `json.encode` trả `nil, lỗi` thay vì ném; bảng rỗng thành `{}`.
-  - Script còn sống tới khi mọi `thread.dispatch`, `timer`, sự kiện đã đăng ký kết thúc; lỗi không bắt trong tác vụ làm script lỗi.
+  - Script còn sống tới khi mọi `thread.dispatch`, hẹn giờ một lần (`timer.after`), sự kiện đã đăng ký kết thúc; hẹn giờ lặp (`timer.every`) không giữ script; lỗi không bắt trong tác vụ làm script lỗi.
   - `sys.alert` hết giờ trả `3`; dung lượng `device.*`/`sys.*` tính bằng MB; `device.front_orien` trả `4` khi không biết hướng.
   - `string.random`, `string.starts_with`, `string.ends_with`, `string.to_hex` nhận đối số như tài liệu; `string.from_hex` trả `nil` khi sai.
   - Nhật ký: `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng, không còn tệp `.1`.

@@ -2,6 +2,7 @@
    Dùng chung iOS (BSD sockets) + Linux. Không thư viện ngoài. An toàn bộ nhớ + đóng fd mọi nhánh. */
 #define _POSIX_C_SOURCE 200809L
 #include "FtpBackend.h"
+#include "FreshFile.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -232,6 +233,7 @@ int moc_ftp_transfer(MocFtp *t, const char *host, int port, const char *user, co
     int ctrl=-1, data=-1, rc=1;
     char reply[1024], cmd[1100], *buf=NULL;
     FILE *f=NULL;
+    FreshFile fresh={0};
     struct stat st;
     size_t chunk=t->chunk ? t->chunk : 65536;
     t->total=-1; t->start=t->count=0; t->speed=0;
@@ -276,7 +278,7 @@ int moc_ftp_transfer(MocFtp *t, const char *host, int port, const char *user, co
     if(c!=150 && c!=125) FAIL("ftp: máy chủ từ chối truyền tệp");
     deadline=0;
     if(!t->upload){
-        f=fopen(path,t->resume?"ab":"wb");
+        f=t->resume?fopen(path,"ab"):fresh_open(&fresh,path);
         if(!f || fstat(fileno(f),&st) || st.st_size!=t->start) FAIL("ftp: không mở được tệp đích");
     }
     double began=seconds();
@@ -299,7 +301,7 @@ int moc_ftp_transfer(MocFtp *t, const char *host, int port, const char *user, co
         double dt=seconds()-began;
         t->speed=dt>0?t->count/dt:0;
         if(t->progress && t->progress(t->ctx,t->total,t->start,t->count,t->speed)){
-            rc=cancelled()?1:0;
+            rc=cancelled()?1:0;                                              /* hàm gọi lại bảo ngừng: giữ phần đã tải */
             goto done;
         }
         if(off<chunk) break;
@@ -312,6 +314,7 @@ int moc_ftp_transfer(MocFtp *t, const char *host, int port, const char *user, co
     rc=0;
 done:
     if(f && fclose(f)){ set_err(err,cap,"ftp: lỗi đóng tệp"); rc=1; }
+    if(fresh_done(&fresh,!rc)){ set_err(err,cap,"ftp: không thay được tệp đích"); rc=1; }
     if(data>=0) close(data);
     if(ctrl>=0) close(ctrl);
     free(buf);

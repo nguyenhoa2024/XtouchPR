@@ -8,7 +8,10 @@ final class DraftStore {
     struct Draft: Equatable {
         let text: String, original: String
         var bytes: Int { text.utf8.count + original.utf8.count }
+        /// Từng byte: `String ==` coi hai cách viết Unicode của cùng một chữ là một.
+        static func == (a: Draft, b: Draft) -> Bool { DraftStore.same(a.text, b.text) && DraftStore.same(a.original, b.original) }
     }
+    private static func same(_ a: String, _ b: String) -> Bool { a.utf8.count == b.utf8.count && a.utf8.elementsEqual(b.utf8) }
     static let shared = DraftStore(root: AppScope.documents, folder: AppScope.support?.appendingPathComponent("Drafts", isDirectory: true))
 
     /// Câu báo cho người dùng khi không giữ được một bản nháp. Gọi ở luồng bất kỳ.
@@ -23,6 +26,7 @@ final class DraftStore {
         var failed = false           // ghi đĩa lỗi: chỉ còn trong bộ nhớ
         var mine = true              // do khung soạn của lần chạy này ghi hoặc đã nhận lại
         var out = false              // đang ở trong một khung soạn
+        var claim: UUID?             // khung vừa nhận qua `begin` mà chưa ghi lại lần nào
         var turn = 0                 // đổi mỗi lần nội dung/khoá đổi: lần ghi đĩa cũ bị bỏ
     }
 
@@ -41,29 +45,30 @@ final class DraftStore {
     // MARK: - khung soạn
 
     /// Khung soạn vừa mở tệp: nhận lại bản nháp (nếu có), chỉ một khung nhận được. Bản trên đĩa được giữ tới khi khung đó lưu, bỏ hoặc ghi bản mới.
-    func begin(_ url: URL) -> Draft? {
+    /// Đọc đĩa: gọi ngoài main. `by`: mã của khung, để `release` chỉ trả lại đúng bản khung đó đã nhận.
+    func begin(_ url: URL, by claim: UUID = UUID()) -> Draft? {
         let k = key(url)
         lock.lock()
         load()
         dropped.remove(k)
         guard let name = file(k), let m = metas[name], !m.out else { lock.unlock(); return nil }
-        metas[name]?.out = true
+        metas[name]?.out = true; metas[name]?.claim = claim
         if m.saved { metas[name]?.draft = nil }
         lock.unlock()
-        if let d = m.draft { claim(name); return d }
-        do { let d = try read(name).draft; claim(name); return d }
+        if let d = m.draft { own(name); return d }
+        do { let d = try read(name).draft; own(name); return d }
         catch {
-            lock.lock(); metas[name]?.out = false; lock.unlock()                 // để nguyên trên đĩa, lần mở sau thử lại
+            lock.lock(); metas[name]?.out = false; metas[name]?.claim = nil; lock.unlock()                 // để nguyên trên đĩa, lần mở sau thử lại
             trouble(String(format: tr("Không đọc được bản nháp của “%@”: %@"), Self.leaf(k), error.localizedDescription))
             return nil
         }
     }
-    private func claim(_ name: String) { lock.lock(); metas[name]?.mine = true; lock.unlock() }
+    private func own(_ name: String) { lock.lock(); metas[name]?.mine = true; lock.unlock() }
 
-    /// Khung soạn biến mất trước khi kịp nhận nội dung từ `begin`: trả lại nguyên trạng.
-    func release(_ url: URL) {
+    /// Khung soạn biến mất trước khi kịp nhận nội dung từ `begin`: trả lại nguyên trạng, kể cả khi bản nháp còn đang chờ ghi đĩa.
+    func release(_ url: URL, by claim: UUID) {
         lock.lock(); defer { lock.unlock() }
-        if let name = file(key(url)), metas[name]?.saved == true { metas[name]?.out = false; metas[name]?.mine = false }
+        if let name = file(key(url)), metas[name]?.claim == claim { metas[name]?.out = false; metas[name]?.mine = false; metas[name]?.claim = nil }
     }
 
     /// Khung soạn biến mất. `draft` nil = không còn gì chưa lưu.
@@ -87,17 +92,29 @@ final class DraftStore {
             return
         }
         let name = known ?? UUID().uuidString + Self.ext
-        if let m = metas[name], m.saved, m.draft == draft { metas[name]?.out = out; lock.unlock(); return }        // không đổi từ lần ghi trước
+        if let m = metas[name], m.saved, m.draft == draft { metas[name]?.out = out; metas[name]?.claim = nil; lock.unlock(); return }        // không đổi từ lần ghi trước
         metas[name] = Meta(key: k, bytes: draft.bytes, date: Date(), draft: draft, out: out, turn: (metas[name]?.turn ?? 0) + 1)
         store(name)
         lock.unlock()
     }
 
-    /// Tệp vừa được lưu: bản nháp cũ không còn giá trị.
-    func saved(_ url: URL) {
-        lock.lock(); defer { lock.unlock() }
-        load()
-        if let name = file(key(url)) { forget(name) }
+    /// Tệp vừa được lưu với nội dung `text`: quên bản nháp trùng nội dung đó. Bản khác (người dùng gõ tiếp trong lúc lưu) được giữ nguyên.
+    /// Có thể đọc đĩa: gọi ngoài main.
+    func saved(_ url: URL, as text: String) {
+        let k = key(url)
+        while true {
+            lock.lock()
+            load()
+            guard let name = file(k), let m = metas[name] else { lock.unlock(); return }
+            if let d = m.draft { if Self.same(d.text, text) { forget(name) }; lock.unlock(); return }
+            lock.unlock()
+            let d = try? read(name).draft                                    // chỉ còn trên đĩa
+            lock.lock()
+            let current = metas[name].map { $0.turn == m.turn && $0.draft == nil } ?? false
+            if current, d.map({ Self.same($0.text, text) }) ?? true { forget(name) }
+            lock.unlock()
+            if current { return }                                            // có lần ghi mới chen vào: xét lại
+        }
     }
 
     /// Người dùng bỏ thay đổi, hoặc tệp/thư mục chứa nó đã bị xoá.

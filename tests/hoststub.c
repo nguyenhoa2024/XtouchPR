@@ -186,9 +186,11 @@ __attribute__((weak)) int moc_host_http_job(const char *method,const char *url,c
         *err=strdup("Requested range was not delivered by the server");
         return 1;
     }
+    if(!strcmp(url,"test://404")) return notify(ctx,1,NULL,-1,404,0,0) ? (*err=strdup("http: đã huỷ"), 1) : notify(ctx,2,"<html>",6,0,0,0);
+    if(!strcmp(url,"test://broken")){ if(!notify(ctx,1,NULL,9,200,0,0)) notify(ctx,2,"abc",3,0,0,0); *err=strdup("http: mất kết nối"); return 1; }
     if(moc_host_http(method,url,headers,body,len,timeout,status,rh,rb,out,err)) return 1;
     if(start<0) return notify(ctx,3,NULL,len,len,*out,*out);
-    return notify(ctx,1,NULL,*out,0,0,0) || notify(ctx,2,*rb,*out,0,0,0);
+    return notify(ctx,1,NULL,*out,200,0,0) || notify(ctx,2,*rb,*out,0,0,0);
 }
 
 

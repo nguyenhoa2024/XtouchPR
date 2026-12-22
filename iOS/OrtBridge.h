@@ -12,7 +12,7 @@
 static const OrtApi *g_ort;
 static OrtEnv *g_ort_env;
 static int g_ort_pools;                                                     /* môi trường có hồ luồng dùng chung */
-static atomic_int g_ort_live;                                               /* số phiên còn sống, kể cả đang do luồng làm việc giữ */
+static atomic_int g_ort_live;                                               /* số OrtSess còn sống, tính từ lúc tạo việc mở phiên trên luồng Lua: luồng làm việc không bao giờ thấy g_ort_env bị trả */
 static const int ORT_TYPE[TS_NTYPES] = {ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32,ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
     ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8,ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT64,ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16};
 static int ort_type(int onnx){ for(int i=0;i<TS_NTYPES;i++) if(ORT_TYPE[i]==onnx) return i; return -1; }
@@ -30,6 +30,8 @@ static void ort_drop_info(void *p){ g_ort->ReleaseTypeInfo((OrtTypeInfo*)p); }
 static void ort_drop_shape(void *p){ g_ort->ReleaseTensorTypeAndShapeInfo((OrtTensorTypeAndShapeInfo*)p); }
 static void ort_drop_options(void *p){ g_ort->ReleaseSessionOptions((OrtSessionOptions*)p); }
 static void ort_drop_meta(void *p){ g_ort->ReleaseModelMetadata((OrtModelMetadata*)p); }
+typedef struct { char **p; int n; } OrtList;
+static void ort_drop_list(void *p){ OrtList *l=(OrtList*)p; if(l->p){ OrtStatus *s=g_ort->ReleaseAvailableProviders(l->p,l->n); if(s) g_ort->ReleaseStatus(s); } free(l); }
 static void ort_ok(lua_State *L, OrtStatus *s){ if(!s) return; lua_pushstring(L,g_ort->GetErrorMessage(s)); g_ort->ReleaseStatus(s); lua_error(L); }
 static char *ort_text(OrtStatus *s){ if(!s) return NULL; char *t=strdup(g_ort->GetErrorMessage(s)); g_ort->ReleaseStatus(s); return t?t:strdup("lỗi"); }
 static OrtAllocator *ort_alloc(lua_State *L){ OrtAllocator *a=NULL; ort_ok(L,g_ort->GetAllocatorWithDefaultOptions(&a)); return a; }
@@ -57,7 +59,7 @@ static int l_ort_configure(lua_State *L){                                   /* (
     g_ort->ReleaseEnv(g_ort_env); g_ort_env=NULL; ort_open_env(L,level,id,pools,a,b); lua_pushboolean(L,1); return 1;
 }
 static int l_ort_version(lua_State *L){ lua_pushstring(L,OrtGetApiBase()->GetVersionString()); return 1; }
-static int l_ort_providers(lua_State *L){ ort_ready(L); char **p=NULL; int n=0; ort_ok(L,g_ort->GetAvailableProviders(&p,&n)); lua_createtable(L,n,0); for(int i=0;i<n;i++){ lua_pushstring(L,p[i]); lua_rawseti(L,-2,i+1); } OrtStatus *s=g_ort->ReleaseAvailableProviders(p,n); if(s) g_ort->ReleaseStatus(s); return 1; }
+static int l_ort_providers(lua_State *L){ ort_ready(L); OrtBox *b=ort_box(L,ort_drop_list); OrtList *l=(OrtList*)calloc(1,sizeof *l); if(!l) return luaL_error(L,"hết bộ nhớ"); b->p=l; ort_ok(L,g_ort->GetAvailableProviders(&l->p,&l->n)); lua_createtable(L,l->n,0); for(int i=0;i<l->n;i++){ lua_pushstring(L,l->p[i]); lua_rawseti(L,-2,i+1); } return 1; }
 
 /* ---------- giá trị ---------- */
 /* Lua -> OrtValue (hộp ở đỉnh stack). Nhận tensor, hoặc bảng {kind="string",shape,data} · {kind="sequence",…} · {kind="map",keys,values} · {kind="sparse",type,shape,values,indices}. */
@@ -150,7 +152,7 @@ static void ort_info(lua_State *L, const OrtTypeInfo *t, int depth){
 }
 typedef struct { atomic_int refs; OrtSession *s; } OrtSess;
 typedef struct { atomic_int refs; OrtRunOptions *o; } OrtRun;
-static void ort_sess_drop(OrtSess *p){ if(p && atomic_fetch_sub(&p->refs,1)==1){ if(p->s){ g_ort->ReleaseSession(p->s); atomic_fetch_sub(&g_ort_live,1); } free(p); } }
+static void ort_sess_drop(OrtSess *p){ if(p && atomic_fetch_sub(&p->refs,1)==1){ if(p->s) g_ort->ReleaseSession(p->s); free(p); atomic_fetch_sub(&g_ort_live,1); } }
 static void ort_run_drop(OrtRun *p){ if(p && atomic_fetch_sub(&p->refs,1)==1){ if(p->o) g_ort->ReleaseRunOptions(p->o); free(p); } }
 static int ort_sess_gc(lua_State *L){ OrtSess **p=(OrtSess**)luaL_checkudata(L,1,"moc.ort.session"); OrtSess *s=*p; *p=NULL; ort_sess_drop(s); return 0; }
 static int ort_run_gc(lua_State *L){ OrtRun **p=(OrtRun**)luaL_checkudata(L,1,"moc.ort.run"); OrtRun *s=*p; *p=NULL; ort_run_drop(s); return 0; }
@@ -166,15 +168,16 @@ static int l_ort_features(lua_State *L){                                    /* (
     }
     return 1;
 }
+typedef struct { OrtAllocator *al; char **k; int64_t n; } OrtKeys;
+static void ort_drop_keys(void *p){ OrtKeys *q=(OrtKeys*)p; if(q->k){ for(int64_t i=0;i<q->n;i++) q->al->Free(q->al,q->k[i]); q->al->Free(q->al,q->k); } free(q); }
 static int l_ort_metadata(lua_State *L){
     OrtSession *s=ort_sess(L,1)->s; OrtAllocator *al=ort_alloc(L); OrtBox *b=ort_box(L,ort_drop_meta); OrtModelMetadata *m=NULL; ort_ok(L,g_ort->SessionGetModelMetadata(s,&m)); b->p=m; lua_newtable(L); int at=lua_gettop(L); char *c;
 #define ORT_META(f,k) c=NULL; ort_ok(L,g_ort->f(m,al,&c)); ort_push_string(L,al,c); lua_setfield(L,at,k);
     ORT_META(ModelMetadataGetProducerName,"producer_name") ORT_META(ModelMetadataGetGraphName,"graph_name") ORT_META(ModelMetadataGetDomain,"domain") ORT_META(ModelMetadataGetDescription,"description") ORT_META(ModelMetadataGetGraphDescription,"graph_description")
 #undef ORT_META
-    int64_t v=0, n=0; ort_ok(L,g_ort->ModelMetadataGetVersion(m,&v)); lua_pushinteger(L,v); lua_setfield(L,at,"version"); lua_newtable(L); char **k=NULL; ort_ok(L,g_ort->ModelMetadataGetCustomMetadataMapKeys(m,al,&k,&n));
-    for(int64_t i=0;i<n;i++){ char *x=NULL; OrtStatus *e=g_ort->ModelMetadataLookupCustomMetadataMap(m,al,k[i],&x); if(e) g_ort->ReleaseStatus(e); lua_pushstring(L,x?x:""); lua_setfield(L,-2,k[i]); if(x) al->Free(al,x); al->Free(al,k[i]); }
-    if(k) al->Free(al,k);
-    lua_setfield(L,at,"custom"); return 1;
+    int64_t v=0, n=0; ort_ok(L,g_ort->ModelMetadataGetVersion(m,&v)); lua_pushinteger(L,v); lua_setfield(L,at,"version"); lua_newtable(L); int c0=lua_gettop(L); OrtBox *kb=ort_box(L,ort_drop_keys); OrtKeys *q=(OrtKeys*)calloc(1,sizeof *q); if(!q) return luaL_error(L,"hết bộ nhớ"); q->al=al; kb->p=q; ort_ok(L,g_ort->ModelMetadataGetCustomMetadataMapKeys(m,al,&q->k,&n)); q->n=n;
+    for(int64_t i=0;i<n;i++){ char *x=NULL; OrtStatus *e=g_ort->ModelMetadataLookupCustomMetadataMap(m,al,q->k[i],&x); if(e) g_ort->ReleaseStatus(e); ort_push_string(L,al,x); lua_setfield(L,c0,q->k[i]); }
+    lua_settop(L,c0); lua_setfield(L,at,"custom"); return 1;
 }
 static int l_ort_memory(lua_State *L){                                      /* (phiên, 0 vào · 1 ra) -> mảng mô tả vùng nhớ, theo thứ tự đầu vào/ra */
 #if ORT_API_VERSION >= 23
@@ -218,8 +221,7 @@ static void ort_job_abort(NetJob *base){ OrtJob *j=(OrtJob*)base; if(j->op==2 &&
 static void ort_job_work(NetJob *base){
     OrtJob *j=(OrtJob*)base; if(net_cancelled(base)) return;
     if(j->op==1){
-        OrtSession *s=NULL; atomic_fetch_add(&g_ort_live,1); j->err=ort_text(j->bytes?g_ort->CreateSessionFromArray(g_ort_env,j->bytes,j->nbytes,j->opt,&s):g_ort->CreateSession(g_ort_env,j->path,j->opt,&s));
-        if(s) j->sess->s=s; else atomic_fetch_sub(&g_ort_live,1);
+        j->err=ort_text(j->bytes?g_ort->CreateSessionFromArray(g_ort_env,j->bytes,j->nbytes,j->opt,&j->sess->s):g_ort->CreateSession(g_ort_env,j->path,j->opt,&j->sess->s));
     } else j->err=ort_text(g_ort->Run(j->sess->s,j->run->o,(const char*const*)j->names,(const OrtValue*const*)j->in,(size_t)j->nin,(const char*const*)(j->names+j->nin),(size_t)j->nout,j->out));
 }
 static OrtJob *ort_job(lua_State *L, int op){ OrtJob *j=(OrtJob*)net_new(L,sizeof *j); j->base.destroy=ort_job_destroy; j->base.abort=ort_job_abort; j->op=op; return j; }
@@ -250,7 +252,7 @@ static int l_ort_open(lua_State *L){                                        /* (
         lua_pop(L,1); }
     lua_pop(L,1);                                                            /* CPU luôn có sẵn ở cuối danh sách */
     OrtJob *j=ort_job(L,1); j->opt=o; b->p=NULL; if(!(j->sess=(OrtSess*)calloc(1,sizeof *j->sess))) return luaL_error(L,"hết bộ nhớ");
-    atomic_init(&j->sess->refs,1);
+    atomic_init(&j->sess->refs,1); atomic_fetch_add(&g_ort_live,1);
     if(lua_isstring(L,2)){ size_t n; const char *d=lua_tolstring(L,2,&n); if(!(j->bytes=malloc(n?n:1))) return luaL_error(L,"hết bộ nhớ"); memcpy(j->bytes,d,n); j->nbytes=n; } else j->path=ml_dup(L,luaL_checkstring(L,1));
     return net_start(L,&j->base,ort_job_work);
 }

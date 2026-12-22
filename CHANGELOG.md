@@ -6,7 +6,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ### Thay đổi hành vi (script cũ có thể bị ảnh hưởng)
 - API theo đúng handbook công khai của XXTouch: `json.*` như LuaCJSON (`null` → `json.null`, lỗi trả `nil, lý do`), `sys.alert` hết giờ trả `3`, dung lượng tính bằng MB, `string.*` nhận đủ đối số. Danh sách đầy đủ: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` mục 4.
-- Script chỉ kết thúc khi mọi tác vụ và sự kiện đã đăng ký kết thúc; lỗi trong tác vụ làm script lỗi.
+- Script chỉ kết thúc khi mọi tác vụ, hẹn giờ một lần (`timer.after`) và sự kiện đã đăng ký kết thúc; lỗi trong tác vụ làm script lỗi.
+- `http.download`: máy chủ trả mã lỗi (404, 500…) thì trả `false, lý do`, không ghi trang lỗi vào tệp. `http.download`, `ftp.download` không bật tải tiếp chỉ thay tệp đích khi tải xong.
 - Nhật ký `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng.
 
 ### Mới
@@ -24,6 +25,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Dừng bấm trong lúc đang nạp script nay huỷ đúng lần chạy đó.
 - Mã giấy phép mới bị từ chối không còn làm mất giấy phép đang dùng.
 - Kết nối TouchElf không được trả lại: sau 48 lần nối mọi dịch vụ mạng đều từ chối.
+- Gõ tiếp trong lúc đang lưu rồi ứng dụng bị tắt: phần gõ sau không còn mất.
+- Chọn ảnh lỗi hoặc không có chữ trong Lua Studio không còn xoá chữ đang có trong ô nhập.
+- Tác vụ bị `thread.kill` giữa `touch.tap`/`touch.swipe` nay nhả ngón; tác vụ chết vì lỗi nay chạy `<close>` trước hàm xử lý lỗi.
+- `cv.morphology_ex` với nhân lớn: ảnh 1920×1080, nhân 99 từ khoảng 60 giây còn dưới 1 giây (đo trên máy tính); bấm Dừng có tác dụng ngay.
 - Trình soạn mã: mỗi phím 0,26 ms với tệp 2,3 triệu ký tự (trước đây tính lại cả tệp).
 
 ## [chưa phát hành] — 2026-12-22 (đợt FB)
