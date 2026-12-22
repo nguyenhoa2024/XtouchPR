@@ -50,4 +50,35 @@
 4. Chạy `stability.lua` với DURATION_MIN tăng dần; kiểm không treo/không rò rỉ RAM/không crash.
 5. Ghi kết quả thật (chạy được / lỗi source / iOS từ chối quyền) vào bảng này + `FEATURE-PARITY-AUDIT.md`. Không báo PASS khi chưa chạy.
 
+## Quy trình cho đợt FB (2026-12-22) — chuẩn bị sẵn, CHƯA chạy trên máy nào
+
+Mỗi dòng ghi rõ phần nào đã chứng minh được trên Linux và vì sao phần còn lại cần Xcode hoặc iPhone/iPad.
+
+### Bước 0 — build bằng Xcode (cần macOS)
+1. `xcodegen` rồi mở scheme `Moc`, chọn máy thật hoặc Simulator, Build. Linux chỉ kiểm kiểu với SDK giả (`tests/typecheck/run.sh`): bắt được sai kiểu, sai cô lập actor và
+   API không có ở iOS 15 mà SDK giả khai báo; KHÔNG bắt được chữ ký UIKit/SwiftUI khai sai trong SDK giả, lỗi liên kết, lỗi biên dịch Objective-C++ hay tài nguyên.
+2. Chạy scheme `NativeTests`. Ghi số lỗi/cảnh báo thật vào bảng.
+3. `plutil -lint Entitlements.plist` phải đạt trước khi ký.
+
+### Bước 1 — trên máy
+| Mã | Chức năng | Đã chứng minh trên Linux | Vì sao cần máy | Các bước | Kết quả phải thấy |
+|---|---|---|---|---|---|
+| FB-01 | iPad hai cột | tính bề rộng cột, giữ bản nháp, hỏi khi còn thay đổi (`tests/splitlayout`) | SwiftUI/UIKit không chạy trên Linux | iPad ngang: mở `.lua`, sửa, chạm tệp khác; xoay dọc; Split View ½ và ⅓; kéo cửa sổ Stage Manager | danh sách bên trái, tệp bên phải; được hỏi trước khi bỏ thay đổi; khi về một cột vẫn đúng tệp và nội dung đang sửa |
+| FB-02 | Liên kết tượng trưng | tạo/chuyển/chép/xoá thật trên đĩa, không ra ngoài gốc (`tests/fileops`) | APFS và giao diện | Tệp → giữ vào mục → Tạo liên kết; mở liên kết; chuyển thư mục đích; xoá liên kết | mở đúng đích; sau khi chuyển vẫn đúng; xoá liên kết không xoá đích |
+| FB-03 | Kéo thả | gói dữ liệu kéo, chuyển/chép không ghi đè (`tests/fileops`) | `UIDragInteraction` | iPad: kéo tệp vào thư mục, vào thanh đường dẫn; kéo từ ứng dụng Tệp vào XtouchPR và ngược lại; iPhone: giữ rồi kéo trong danh sách | tệp nằm đúng chỗ; trùng tên thì hỏi; không mất tệp nguồn |
+| FB-04 | Trình soạn mã | quy tắc thụt lề, ngoặc, chú thích, tô màu theo UTF-16 (`tests/editorcore`) | TextKit, bàn phím, IME | gõ tiếng Việt Telex và tiếng Trung Pinyin giữa dòng mã; Enter sau `then`; gõ `(` `"`; Hoàn tác nhiều lần; tệp 5 000 dòng; bàn phím rời: Tab, ⌘S, ⌘/ ; toàn màn hình | không nhân đôi hay mất ký tự khi đang ghép chữ; hoàn tác về đúng từng bước; cuộn và gõ không giật |
+| FB-05 | Một dòng rất dài | phần tính của ứng dụng ≈ 1,1 ms mỗi phím với dòng 256 KiB (Linux) | chi phí dàn chữ của TextKit | mở tệp có một dòng 256 KiB, gõ ở giữa dòng | gõ được; ghi độ trễ đo bằng Instruments |
+| FB-06 | Giao diện XUI | mô hình 22 loại ô, quy tắc giá trị khớp `xui.setup` trên 2 400 ô ngẫu nhiên (`tests/xui`) | SwiftUI Form | tạo gói `.xpp` có `.xui` mẫu trong `docs/XPP-XUI-SPEC.md`; mở; đổi từng ô; khởi động lại ứng dụng; chạy script đọc `xui.get` | giá trị giữ nguyên, script đọc đúng; ô sai quy tắc báo lỗi, không lưu |
+| FB-07 | Cài và chạy gói | cài `.xpa` tất cả hoặc không gì, chạy gói với engine thật | trình mở tệp của iOS | gửi `.xpa` qua AirDrop → Mở bằng XtouchPR; chạy; chạy script gọi `os.restart(xpp.bundle_path())` | cài đúng một gói, chạy đúng `Executable`; cài lại thay bản cũ |
+| FB-08 | Snippet có bộ chọn | định dạng và mã sinh ra (`tests/xui`) | Công cụ ảnh chế độ chọn | đặt `.snippet` vào `snippets/`; trong trình soạn bấm nút chèn; chọn điểm/màu/vùng trên ảnh | mã chèn đúng vị trí con trỏ, đúng toạ độ đã chọn |
+| FB-09 | WebDAV | RFC 4918 lớp 1+2 với `http.client` và `curl` (`tests/webdav`) | `NWListener`, quyền Mạng cục bộ | bật trong Cài đặt → Dịch vụ mạng; nối từ Finder, Windows Explorer; chép tệp 200 MB; đổi tên; xoá | thao tác đúng; tắt dịch vụ thì ngắt; ứng dụng vào nền thì báo rõ |
+| FB-10 | Tìm thiết bị UDP | trả lời đúng gói tin, đúng nơi (`tests/lansocket`, socket thật) | nghe broadcast cần entitlement multicast | hai máy cùng Wi-Fi: trang `/cc` → Quét | thiếu quyền: màn hình Quyền ghi rõ "Multicast"; thêm bằng IP vẫn dùng được |
+| FB-11 | Trang cc / update / upgrade / matrix_dict | WebKitGTK 5 cỡ màn hình, kéo thả, menu, phản hồi lỗi (`tests/webpage/webkit.py`) | Safari khác WebKitGTK ở chạm giữ, bàn phím, tệp | Safari trên iPhone và iPad, Chrome trên PC: chạm giữ mở menu, kéo tay nắm sắp xếp, gửi gói 100 MB, huỷ giữa chừng | không chọn nhầm chữ khi giữ; menu không bị che; danh sách đúng sau khi huỷ |
+| FB-12 | `/api/proc-*` | thao tác, byte bất kỳ, đồng thời với script (`tests/procapi.c`, TSan) | máy chủ iOS | chạy script vòng lặp `proc_get`; từ PC gọi `curl` đặt giá trị | script nhận đúng giá trị |
+| FB-13 | Ghi toàn màn hình | khung hình qua hai tiến trình, đổi màu (`tests/frameshare.c`) | ReplayKit, App Group, provisioning | build `project.broadcast.yml` sau khi có App Group; bấm ghi; sang ứng dụng khác; chạy script `screen.get_color` ở cả hai hướng màn hình; dừng ghi | màu đúng với ảnh chụp tay; sau khi dừng thì script nhận lỗi rõ ràng, không nhận khung cũ |
+| FB-14 | Màn hình Quyền | đọc entitlement đã ký (`tests/entreader.c`) | chữ ký thật | mở màn hình Quyền trên bản ký thường và bản TrollStore | mỗi quyền hiện đúng "có trong chữ ký" / "không có", lần gọi thiếu quyền báo lỗi, không treo |
+| FB-15 | Phạm vi dữ liệu khi bỏ container | `tests/appscope` | bản ký có `no-container` | chỉ trên máy thử nghiệm: tạo dữ liệu ở ứng dụng khác, chạy `clear.caches`, `clear.keychain` | dữ liệu ứng dụng khác còn nguyên. KHÔNG thử trên máy có dữ liệu thật |
+
+Ghi kết quả bằng: ngày, máy, iOS, cách ký, đạt/không đạt, ảnh hoặc log. Chưa có dòng nào được đánh dấu đạt.
+
 **Tổng đã test iPhone thật: 0 / (tất cả) — chờ .tipa có entitlements.**

@@ -2,6 +2,34 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — 2026-12-22 (đợt FB)
+
+### Thay đổi hành vi (script cũ có thể bị ảnh hưởng)
+- `proc_queue_push` trả `0` thay vì ném lỗi khi không thêm được; `proc_queue_clear` trả bảng các phần tử đã xoá. Theo tài liệu công khai — `docs/PROC-API.md`.
+- `proc_queue_push` với giá trị quá 1 MiB trả `0` thay vì ném lỗi. `/spawn` không chạy script nếu không đặt được `spawn_args`.
+- `string.compare_version` so theo đoạn số như tài liệu (`1.10` > `1.2`; dừng ở ký tự lạ).
+- Trình quản lý tệp hiện cả liên kết tượng trưng. Liên kết chỉ mở được khi đích nằm trong thư mục của ứng dụng.
+- `clear.caches`/`clear.keychain`: khi ứng dụng được ký không có container, chỉ đụng thư mục con và nhóm keychain của chính ứng dụng; Documents cũng nằm trong thư mục con `XtouchPR`.
+
+### Mới
+- **Gói XPP và giao diện XUI**: `xpp.*` (3 hàm), `xui.*` (9 hàm), 22 loại ô, `.snippet`, cài `.xpa`, chạy gói qua Web Control. `docs/XPP-XUI-SPEC.md` liệt kê từng hàm và các điểm tài liệu không nói rõ (UNVERIFIED).
+- **iPad**: danh sách bên trái, tệp mở bên phải; hỏi khi còn thay đổi chưa lưu.
+- **Quản lý tệp**: tạo liên kết trong thư mục ứng dụng, kéo thả để chuyển, nhận tệp kéo từ ứng dụng khác.
+- **Trình soạn mã** dựng trên UITextView: số dòng, tô màu, thụt lề, đóng ngoặc, thao tác dòng, hàng phím phụ, toàn màn hình, chèn từ snippet.
+- **Dịch vụ mạng** (Cài đặt → Dịch vụ mạng): tìm thiết bị, WebDAV, cổng nhật ký, TouchElf.
+- **Trang web**: `cc` (điều khiển nhiều máy), `update`, `upgrade` (gửi gói; iOS không cho tự cài); `matrix_dict` có menu chuột phải/chạm giữ và kéo sắp xếp dải màu; bốn trang dùng chung giao diện.
+- **Web Control**: các route `/api/proc-value/*`, `/api/proc-queue/*`, `/api/proc-dict/run` như bản gốc (`docs/PROC-API.md`).
+- **API**: `proc_take`, `proc_dict_run`, `proc_queue_*` còn thiếu, `bit32`, `os.restart(đường dẫn)`.
+- **Ghi toàn màn hình qua ReplayKit** (tuỳ chọn, `project.broadcast.yml`, cần App Group): `screen.*` đọc được ứng dụng khác khi người dùng bấm ghi.
+- **Kiểm kiểu toàn bộ mã Swift trên Linux** bằng SDK giả (`tests/typecheck/`). Đã bắt được các lỗi sẽ làm build Xcode hỏng: gọi thành phần main-actor từ luồng mạng (Web Control, dịch vụ mạng), `if` trong thanh công cụ trên iOS 15.
+
+### Sửa lỗi có từ trước
+- `string.rep`, `gsub`, `table.concat`… dọn rác trước khi báo hết bộ nhớ (`Lua/lauxlib.c`): script dùng được gần hết trần 256 MiB, trước đây có thể lỗi ở ~200 MiB.
+- Bộ đệm base64/hex/URL/JSON không còn bị rò khi script chạm trần bộ nhớ.
+- Ngân sách 64 MiB của kho `proc_*` tính gộp chuỗi và phần mảng nở ra; hàng đợi gần đầy vẫn thêm được khi có `max_size`.
+- `proc_queue_clear` hết bộ nhớ giữa chừng thì trả lại nguyên hàng đợi.
+- `POST /proc_put` lấy giá trị cũ và đặt giá trị mới trong một lần giữ khoá.
+
 ## [chưa phát hành] — 2026-12-21 (FINAL AUDIT, chưa commit)
 
 ### Engine (`iOS/AutoBridge.c`, `Lua/`)

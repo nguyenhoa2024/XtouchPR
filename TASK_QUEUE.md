@@ -1,5 +1,19 @@
 # TASK_QUEUE — XtouchPR (chế độ thực thi liên tục)
 
+## Đợt FB (2026-12-22) — hoàn thiện phần code không cần quyền Apple [Claude viết, Codex review]
+- ✅ FB1 Quản lý tệp: `iOS/FileOps.swift` + `iOS/Explorer.swift` (liên kết trong thư mục chính, chuyển/chép nhiều mục, kéo thả) — `tests/fileops`
+- ✅ FB2 iPad nhiều cột: `iOS/SplitLayout.swift`, `iOS/AdaptiveShell.swift` — `tests/splitlayout`
+- ✅ FB3 Trình soạn mã UITextView: `iOS/EditorCore.swift`, `iOS/CodeEditor.swift` — `tests/editorcore`
+- ✅ FB4 Dịch vụ mạng: `iOS/HttpWire.swift`, `WebDav.swift`, `NetCore.swift`, `LanSocket.swift`, `NetServices.swift` — `tests/webdav`, `netcore`, `lansocket`
+- ✅ FB5 Trang `cc`, `update`, `upgrade`: `iOS/WebCentralPage.swift`, `WebUpgradePage.swift`, `UpdatePackage.swift` — `tests/webpage/webkit.py`, `tests/updatepackage`
+- ✅ FB6 `matrix_dict`: menu chuột phải/chạm giữ, kéo sắp xếp dải màu và mẫu — `tests/webpage/webkit.py`, `mdharness.js`
+- ✅ FB7 Giao diện chung bốn trang web (`iOS/WebTheme.swift`), đo ở 5 cỡ màn hình trên WebKitGTK
+- ✅ FB8 XPP/XUI/snippet theo tài liệu công khai: `Lua/xui/xui.lua`, `iOS/XuiModel.swift`, `XuiForm.swift`, `XppPackage.swift`, `SnippetSpec.swift`, `SnippetView.swift` — `tests/xuiapi.c`, `tests/xui`; bảng hàm `docs/XPP-XUI-SPEC.md`
+- ✅ FB9 Quyền: `iOS/PermissionManager.swift`, `iOS/ScreenBroadcast.swift`, `MocBroadcast/` + bốn bảng cấu hình ở `docs/APPLE-PERMISSION-MATRIX.md` (quyền thật: chờ Apple)
+- ✅ FB10 Kiểm kiểu với SDK giả (`tests/typecheck`), ASan/UBSan/LSan, TSan, regression, Codex R43–R46, báo cáo
+- ✅ FB11 `/api/proc-value|proc-queue|proc-dict` + `docs/PROC-API.md` — `tests/procapi.c`
+- ⛔ FB12 Build Xcode, chạy trên iPhone/iPad: cần macOS và lệnh duyệt; quy trình ở `docs/DEVICE-TEST-MATRIX.md` (FB-01…FB-15)
+
 > Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⏭ gộp vào mục khác · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).
 > Mẫu số parity = **107 API native có bằng chứng call-site (16 namespace)** — xem `docs/PARITY-AUDIT.md`. "269" là SAI (không dùng). Cập nhật PROGRESS.md sau mỗi module.
 

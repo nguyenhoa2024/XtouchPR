@@ -31,13 +31,15 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 
 | Tham chiếu (MKTouch) | XtouchPR | Chức năng | Q | TT |
 |---|---|---|---|---|
-| `.app/1ferver/lua/` (thư viện + script hệ thống) | thư viện qua `package.preload` (built-in trong binary) + `Documents/lua/` (người dùng) | nạp module Lua | R (bundle) / RW (Documents) | TEST-PASS (preload+file.*, Linux) · nạp `.lua` đĩa = PLATFORM-UNSUPPORTED (chủ đích) |
+| `.app/1ferver/lua/` (thư viện + script hệ thống) | thư viện qua `package.preload` (built-in trong binary) + `Documents/lua/`, `Documents/lua/scripts/` (người dùng) | nạp module Lua | R (bundle) / RW (Documents) | TEST-PASS (Linux): preload + `.lua` người dùng theo `package.path` (§6) · nạp module `.so` = PLATFORM-UNSUPPORTED |
 | `.app/1ferver/bin/` (Lua daemon: `touchelf-httpd`, `open-http-router`, `launch`) | Web Control **native** (`WebControlServer` trong `iOS/WebControl.swift` + `iOS/WebControlPage.swift`) | máy chủ điều khiển | — | SOURCE-READY (thay kiến trúc, không dùng Lua daemon) |
 | `.app/1ferver/bundles/` (gói mở rộng động) | KHÔNG nạp bundle động | mở rộng runtime | — | PLATFORM-UNSUPPORTED (sandbox cấm nạp mã ngoài) |
 | `.app/1ferver/models/` (ddddocr/paddleocr ONNX) | — (dùng Apple Vision) | OCR | — | N/A — Vision không cần model file |
-| `.app/1ferver/snippets/` (đoạn mã mẫu) | loại file `snippet` trong editor; mẫu ở `Documents/` | đoạn mã | RW (Documents) | SOURCE-READY |
+| `.app/1ferver/snippets/` (đoạn mã mẫu) | `Documents/snippets/*.snippet` (`iOS/SnippetSpec.swift`) — không chép mẫu của bản gốc | đoạn mã + hộp chọn tham số | RW (Documents) | TEST-PASS (`tests/xui`, `tests/xuiapi.c`) |
+| `1ferver/uicfg/` (giá trị giao diện) | `Documents/uicfg/<phân vùng>.plist` (`xui.*`, `iOS/XuiModel.swift`); `sys.input_box`/form cũ: `Documents/uicfg/<tên>.json` | cấu hình script | RW (Documents) | TEST-PASS (`tests/xuiapi.c`, `tests/xui`) |
+| `1ferver/lua/scripts/<gói>.xpp/` | `Documents/lua/scripts/<gói>.xpp/` (thư mục, hiện như một tệp); `.xpa` = ZIP, dựng ở thư mục tạm cạnh đích rồi đổi tên | gói script | RW (Documents) | TEST-PASS (`tests/xui`, `tests/scriptpackage`) |
 | `.app/1ferver/tessdata/` (tesseract) | — (Apple Vision) | OCR | — | N/A — không cần tessdata |
-| `.app/1ferver/web/` (codemirror/mui UI) | HTML nhúng trong `WebControlPage.swift` | giao diện web control | R (code) | SOURCE-READY (không thư mục web rời) |
+| `.app/1ferver/web/` (codemirror/mui UI) | HTML nhúng trong `WebControlPage`, `WebMatrixDictPage`, `WebCentralPage`, `WebUpgradePage` (+ `WebTheme`) | giao diện web control | R (code) | TEST-PASS trên WebKitGTK (`tests/webpage/webkit.py`); Safari iOS chưa thử |
 
 ### 2b. Thư mục sandbox (iOS cấp tự động) + đường dẫn cụ thể trong source
 
@@ -48,17 +50,33 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | (TLS máy chủ) | `Documents/webcontrol.p12` (`WebTLS.swift:20`) | identity HTTPS Web Control | RW | SOURCE-READY |
 | (trạng thái lịch) | `Library/Application Support/Moc/` (`Scheduler.swift:146`, fallback `NSHomeDirectory()/Library/Application Support`) | Scheduler lưu lịch | RW | SOURCE-READY |
 | (log crash) | `Library/Caches/fatal.bin` (`CrashMarkers.swift:15`, `O_NOFOLLOW` 0600) | dấu hiệu crash | RW | SOURCE-READY |
-| `/tmp` | `tmp/<UUID>/` (`DocumentArchive.swift:18`, `temporaryDirectory`) | staging giải/nén ZIP | RW | TEST-PASS (zip, Linux) |
+| `/tmp` | `tmp/<UUID>/` (`DocumentArchive.swift:20`), `tmp/dl-<UUID>` (`FileDownload.swift`) | staging giải/nén ZIP, tải về | RW | TEST-PASS (zip, Linux) |
+| (gói cập nhật) | `Documents/updates/` (`iOS/UpdatePackage.swift`) | trang `/upgrade` nhận `.tipa/.ipa/.deb/.xpa`; ứng dụng không tự cài | RW | TEST-PASS (`tests/updatepackage`) |
+| (chuyển tệp nhiều máy) | `Documents/caches/cc-<thời điểm>/` (`WebCentralPage.swift`) | tệp chờ gửi của trang `/cc`; trang xoá khi gửi xong | RW | TEST-PASS (WebKitGTK) |
 | (cấu hình) | `Library/Preferences` (UserDefaults `@AppStorage`) + Keychain | theme/license/config | RW | SOURCE-READY |
-| — | App Group `group.com.xtouchpr.*` container | Widget chia sẻ dữ liệu | RW | ENTITLEMENT-PENDING (chủ dự án xin) |
+| — | App Group `group.com.xtouchpr.XXTExplorer` container: `UserDefaults(suiteName:)` (widget), `screen-frame.bin` (khung hình từ phần mở rộng ghi màn hình, `Shared/FrameShare.c`) | chia sẻ giữa app và phần mở rộng | RW | ENTITLEMENT-PENDING (chủ dự án xin); `FrameShare` TEST-PASS với hai tiến trình trên Linux |
+
+### 2b1. Khi ký bằng entitlement bỏ container (`no-container`)
+
+`Entitlements.plist` do chủ dự án đang sửa có `com.apple.private.security.no-container`. Khi đó `Documents`, `Library/Caches` và Keychain
+không còn riêng cho ứng dụng mà là chỗ dùng chung của hệ thống. `iOS/AppScope.swift` nhận ra trường hợp này (thư mục nhà không có dạng
+`…/Containers/Data/Application/<UUID>`) và chuyển mọi dữ liệu vào thư mục con riêng:
+
+| Dữ liệu | Có container | Không container |
+|---|---|---|
+| Thư mục chính, `app.data_path()`, `webcontrol.p12` | `<Data>/Documents/` | `/var/mobile/Documents/XtouchPR/` |
+| Caches, dấu hiệu crash, `clear.caches` | `<Data>/Library/Caches/` | `/var/mobile/Library/Caches/XtouchPR/` |
+| `clear.keychain` | mục có nhóm truy cập = `application-identifier` đã ký | như bên trái; không đọc được định danh → không xoá mục nào |
+
+Xoá luôn đi từ thư mục nhà xuống bằng `openat(O_NOFOLLOW)`; gặp liên kết ở giữa đường thì từ chối. Test: `tests/appscope`. Chưa thử trên máy thật.
 
 ### 2c. Quyền đọc/ghi/thực thi
 
 - **R (đọc)** và **W (ghi)**: iOS cấp **tự động** cho `Documents/`, `Library/`,
   `Library/Caches/`, `tmp/`; **R** cho bundle `.app`. KHÔNG cần entitlement.
-- **X (thực thi)**: iOS áp **W^X** — KHÔNG cho thực thi mã nạp từ `Documents`
-  (không `dlopen` .so, không nạp `.lua` đĩa). Đây là lý do engine chỉ dùng
-  `package.preload` (built-in) — xem LUA-MODULE-PATHS.md. Không đường dẫn runtime
+- **X (thực thi)**: iOS áp **W^X** — KHÔNG cho thực thi mã máy nạp từ `Documents`
+  (không `dlopen` .so). `.lua` là dữ liệu do trình thông dịch đọc nên nạp được
+  (§6) — xem LUA-MODULE-PATHS.md. Không đường dẫn runtime
   nào cần quyền đặc biệt; chỉ các API **ngoài sandbox** (Tầng 4, APPLE-PERMISSION-MATRIX)
   mới đụng đường dẫn hệ thống → PLATFORM-UNSUPPORTED.
 
@@ -86,12 +104,13 @@ hóa → tên Unicode được giữ. (SOURCE-READY; cần DEVICE-TEST để xá
 
 ## 6. Mô hình nạp module (require) — bảo mật
 
-`require`/`package` bị **SANDBOX**: chỉ tra `package.preload` nội bộ, KHÔNG nạp
-`.lua`/`.so` từ đĩa (`iOS/AutoBridge.c` ~dòng 3595). Lý do: không thực thi mã
-ngoài ngoài tầm kiểm soát. Hệ quả cho path:
+`require` tra `package.preload` nội bộ trước, rồi `.lua` văn bản của người dùng theo
+`package.path` = `lua/scripts/?.lua; lua/scripts/?/init.lua; lua/?.lua; lua/?/init.lua`
+(PRELUDE trong `iOS/AutoBridge.c`); chạy từ gói thì thêm thư mục gói ở đầu. Bytecode và
+module C (`.so`) KHÔNG nạp. Hệ quả cho path:
 - Module dựng sẵn (`lfs`, `posix.*` các hàm back được) nạp qua preload — không phụ
   thuộc đường dẫn đĩa.
-- Script người dùng vẫn đọc/ghi file bằng `file.*` theo đường dẫn tuyệt đối trong
+- Script người dùng đọc/ghi file bằng `file.*` theo đường dẫn tuyệt đối trong
   sandbox (OS iOS tự giới hạn vào container app).
 - Xem LUA-MODULE-PATHS.md cho cơ chế tương thích đường dẫn script cũ.
 
@@ -100,7 +119,7 @@ ngoài ngoài tầm kiểm soát. Hệ quả cho path:
 ```
 grep -rnE '/var/mobile/Containers|Bundle/Application/[0-9A-F-]{36}|/var/jb|/Applications/' iOS/*.swift   # 0 kết quả
 grep -rnE '"/var/|"/Applications|/Containers/' iOS/*.c iOS/*.h | grep -vE 'test|tmp'                      # 0 kết quả
-grep -rnE '1ferver|/var/mobile/Media' iOS/*.swift iOS/*.c                                                  # 0 kết quả
+grep -rnE '1ferver|/var/mobile/Media' iOS/*.swift iOS/*.c   # chỉ chú thích và hàm đổi tiền tố đường dẫn cũ (AutoBridge.c, mục path.*)
 ```
 
 → Không hardcode. DEVICE-TEST=0 (chưa cài XtouchPR lên 192.168.5.21; cần macOS/Xcode để build).
@@ -116,15 +135,17 @@ bằng chứng DEVICE-TEST.
 | Bundle Resources (RO) | SOURCE-READY + DEVICE-TEST-PENDING | project.yml khai đủ (PACKAGE-CONTENT-MANIFEST); đọc trên máy chưa test |
 | Documents (RW) | SOURCE-READY, TEST-PASS | `file.*` PASS Linux; `app.data_path` ánh xạ thật cần DEVICE-TEST |
 | Scripts | SOURCE-READY, TEST-PASS | tạo/sửa qua Explorer + `file.*`; theo nhu cầu |
-| Lua modules | SOURCE-READY, TEST-PASS | preload (apicover cover); nạp .so/.lua đĩa = PLATFORM-UNSUPPORTED (chủ đích) |
+| Lua modules | SOURCE-READY, TEST-PASS | preload + `.lua` người dùng theo `package.path`; module `.so` = PLATFORM-UNSUPPORTED |
 | Images | SOURCE-READY, DEVICE-TEST-PENDING | `image.*` thuật toán PASS Linux; `load_file` host Vision/ImageIO cần máy |
 | OCR models | PLATFORM (N/A tessdata) | dùng Apple Vision → KHÔNG cần model file; không thiếu tài nguyên |
 | Logs | SOURCE-READY, TEST-PASS | ghi `Documents`/Caches; Journal UI |
 | Configuration | SOURCE-READY | UserDefaults + Keychain + config file |
 | Caches | SOURCE-READY | `Library/Caches` (hệ thống có thể dọn) |
-| App Group | ENTITLEMENT-PENDING | cần `group.com.xtouchpr.*` (Widget chia sẻ) — chủ dự án xin |
+| App Group | ENTITLEMENT-PENDING | cần `group.com.xtouchpr.XXTExplorer` (widget + ghi toàn màn hình qua ReplayKit) — chủ dự án xin |
+| Liên kết tượng trưng trong thư mục chính | TEST-PASS, DEVICE-TEST-PENDING | tạo/chuyển/chép/xoá chính liên kết; chỉ mở khi đích nằm trong thư mục chính (`iOS/FileOps.swift`, `tests/fileops`) |
+| XPP / XUI / snippet / updates | TEST-PASS, DEVICE-TEST-PENDING | bảng 2a, 2b |
 | Unicode filenames | SOURCE-READY, DEVICE-TEST-PENDING | UTF-8 nguyên trạng; NFC/NFD APFS cần xác nhận máy |
-| Tương thích script cũ | SOURCE-INCOMPLETE | thiết kế ánh xạ tiền tố 1ferver→data_path (LUA-MODULE-PATHS §3); chưa code |
+| Tương thích script cũ | SOURCE-READY một phần, TEST-PASS | 19/20 biến `XXT_*_PATH` + `path.*`; đường dẫn tuyệt đối `/var/mobile/Media/1ferver/…` viết cứng: script phải gọi `path.remap_legacy(p)`, các hàm `io`/`file` không tự đổi |
 
 ## 9. Quyền cần xin Apple (§3 — chủ dự án xử lý)
 

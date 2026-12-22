@@ -1,7 +1,81 @@
 # APPLE-PERMISSION-MATRIX — quyền/entitlement cần để đạt thêm parity
 
-> Ngày 2026-12-20 (cập nhật 2026-12-21: thêm **Permission Manager** + bảng 9 cột). Việc xin/khai
-> entitlement là của CHỦ DỰ ÁN. Claude KHÔNG sửa `Entitlements.plist`, KHÔNG khẳng định Apple sẽ cấp.
+> Cập nhật 2026-12-22: thêm mục **0** (tóm tắt đang có hiệu lực) — đọc mục này trước. Các phần sau giữ làm lịch sử và chi tiết từng API; chỗ nào khác mục 0 thì mục 0 đúng.
+> Việc xin/khai entitlement là của CHỦ DỰ ÁN. Claude KHÔNG sửa `Entitlements.plist`, KHÔNG khẳng định Apple sẽ cấp.
+
+## 0. Tóm tắt có hiệu lực (2026-12-22)
+
+### 0.1. Chức năng cần quyền: Apple có đường chính thức không?
+
+| Chức năng | API/Capability chính thức của Apple | XtouchPR đã có gì | Còn cần gì | Khi thiếu quyền |
+|---|---|---|---|---|
+| Chạm/phím vào ứng dụng khác (`touch.*`, `key.*`) | **Không có.** iOS không có API công khai để ứng dụng bấm hộ ứng dụng khác. XCUITest chỉ chạy từ Xcode; AssistiveTouch/Switch Control là của hệ thống. Khoá `com.apple.private.hid.*` là entitlement riêng của Apple, không có mẫu đơn xin công khai | `iOS/HID.c`, theo dõi phím đang giữ, `permission.status("hid")` đọc chữ ký thật của binary | Entitlement riêng do Apple cấp bằng thoả thuận trực tiếp, hoặc cách cài cho phép entitlement tuỳ ý | `nil, "…chưa có quyền HID"`; không crash, không báo thành công |
+| Chụp toàn màn hình (`screen.*`, `vocr.*` khi ứng dụng khác ở trước) | **Có: ReplayKit Broadcast Upload Extension** (người dùng tự bấm ghi, iOS luôn hiện dấu đang ghi) | `MocBroadcast/`, `Shared/FrameShare.c`, `iOS/ScreenBroadcast.swift`, `project.broadcast.yml` (không nằm trong bản build mặc định) | App Group cho hai App ID + provisioning profile + thử trên máy | Chỉ chụp được cửa sổ của chính XtouchPR |
+| Widget đọc trạng thái | **Có: App Groups** (bật trong tài khoản nhà phát triển, không cần duyệt riêng) | `MocWidget`, `Shared/MocShared.swift` | App Group trong entitlements của ứng dụng và widget | Widget hiện "chưa cấu hình" |
+| Tìm thiết bị bằng gói quảng bá UDP | **Có: Multicast Networking** (`com.apple.developer.networking.multicast`, xin bằng mẫu đơn của Apple) | `iOS/LanSocket.swift`, `iOS/NetServices.swift`; quét từng địa chỉ chạy không cần quyền | Apple duyệt đơn | Vẫn tìm được bằng quét từng địa chỉ; `permission.status("multicast")` = `unavailable` |
+| Giả lập cảm biến (`accelerometer.*`) | **Không có** | Ràng buộc Lua + lỗi rõ | — | `nil, lỗi` |
+| Điều khiển ứng dụng khác, sóng, định danh máy (47 API) | **Không có** | Gọi được, trả `PLATFORM-UNSUPPORTED` | — | `nil, lỗi` |
+| Camera, Ảnh, Danh bạ, Mạng nội bộ | **Có**, người dùng đồng ý lúc chạy | Xong, có chuỗi giải thích và kiểm lúc chạy | Chỉ thử trên máy | Lỗi nêu tên quyền bị từ chối |
+| Chạy nền theo lịch | **Có**: BGTaskScheduler | Xong | Thử trên máy; iOS tự quyết định thời điểm | Chỉ chạy lịch khi đang mở |
+
+### 0.2. Cấu hình theo từng nơi
+
+**Info.plist** — sinh từ `project.yml` → `targets.Moc.info.properties`; đã khai đủ, không cần Apple duyệt.
+
+| Khoá | Dùng cho |
+|---|---|
+| `NSCameraUsageDescription` | quét mã, đèn pin |
+| `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` | đọc/lưu/xoá ảnh |
+| `NSContactsUsageDescription` | thêm/xoá liên hệ |
+| `NSLocalNetworkUsageDescription` | Web Control, tìm thiết bị, WebDAV, nhật ký, gỡ lỗi |
+| `NSAppTransportSecurity.NSAllowsLocalNetworking` | http trong mạng nội bộ |
+| `UIBackgroundModes` (fetch, processing), `BGTaskSchedulerPermittedIdentifiers` | lịch chạy nền |
+| `UIFileSharingEnabled`, `CFBundleDocumentTypes`, `UTExportedTypeDeclarations` | Tệp, "Mở bằng", kéo thả, gói `.xpp/.xpa/.xui` |
+| (MocBroadcast) `NSExtension` với `com.apple.broadcast-services-upload` | ghi toàn màn hình — trong `project.broadcast.yml` |
+
+**Entitlements.plist** — chủ dự án sửa; Claude chỉ đọc.
+
+| Khoá | Cần cho | Nguồn cấp |
+|---|---|---|
+| `com.apple.security.application-groups` = `group.com.xtouchpr.XXTExplorer` | widget, ghi toàn màn hình (cả ba target) | App Groups trong tài khoản nhà phát triển. **Hiện chưa có trong tệp** |
+| `com.apple.developer.networking.multicast` | nhận gói quảng bá UDP | mẫu đơn Multicast Networking Entitlement. Có trong tệp hiện tại, chỉ có hiệu lực khi profile cũng có |
+| `com.apple.private.hid.client.event-dispatch`, `…service-protected` | chạm/phím | entitlement riêng, không xin được qua cổng nhà phát triển |
+
+**Provisioning Profile** — tạo ở trang tài khoản nhà phát triển, ngoài repo. Cần một profile cho mỗi App ID:
+`com.xtouchpr.XXTExplorer`, `….widget`, `….broadcast` (chỉ khi dùng `project.broadcast.yml`). Mọi khoá trong entitlements **phải** nằm trong profile; thừa một khoá là
+Xcode từ chối ký và iOS từ chối cài.
+
+**Signing & Capabilities** (Xcode) — `DEVELOPMENT_TEAM` và chứng chỉ chưa đặt trong `project.yml`; thêm capability **App Groups** cho các target ở trên và
+**Multicast Networking** cho ứng dụng sau khi Apple duyệt. Không có capability nào trong Xcode cho HID.
+
+### 0.3. Tình trạng `Entitlements.plist` hiện tại (đọc 2026-12-22, chưa commit, chủ dự án sửa)
+
+Tệp có 378 khoá, phần lớn là `com.apple.private.*` của hệ thống. Ba điều cần chủ dự án biết:
+
+1. **Tệp đang không đọc được.** Dòng 4 là chữ thường nằm ngoài thẻ XML, nên `plutil -lint` trong cả hai workflow sẽ dừng build. Sửa bằng cách bọc dòng đó trong `<!-- … -->`.
+2. **Có `no-container`, `no-sandbox` và `platform-application`.** Hai khoá sau từng bị bỏ vì ứng dụng không mở được (`docs/CRASH-P0.md`). Với `no-container`, Documents/Caches/Keychain là chỗ
+   dùng chung của hệ thống: `clear.caches` và `clear.keychain` trước đây có thể xoá dữ liệu của ứng dụng khác. Nay `iOS/AppScope.swift` giữ mọi thao tác trong thư mục con `XtouchPR` và chỉ xoá
+   mục Keychain thuộc nhóm của chính ứng dụng.
+3. **Ký bằng tài khoản nhà phát triển thường sẽ không được**, vì profile thường không chứa các khoá riêng này. Nếu Apple đã cấp thật, profile Apple gửi phải chứa đúng các khoá đó; tôi không kiểm được
+   điều này từ mã nguồn.
+
+### 0.4. Kiểm tra quyền lúc chạy
+
+`iOS/PermissionManager.swift` (màn "Quyền truy cập" và `permission.*` trong Lua) hỏi API uỷ quyền của iOS và đọc entitlement **đã ký trong binary** (`iOS/EntitlementReader.c`), không đọc tệp nguồn.
+
+```lua
+if permission.status("screen_capture") ~= "granted" then
+  sys.toast("Hãy bấm nút ghi màn hình trong Cài đặt → Quyền truy cập")
+end
+```
+
+`screen_capture`: `granted` khi phiên ghi đang chạy · `not_determined` khi đủ điều kiện nhưng người dùng chưa bấm · `unavailable` khi bản build không có phần mở rộng hoặc thiếu App Group.
+
+---
+
+# Chi tiết và lịch sử
+
+> Ngày 2026-12-20 (cập nhật 2026-12-21: thêm **Permission Manager** + bảng 9 cột).
 > Bảng này chỉ nêu API nào cần quyền nào.
 
 ---

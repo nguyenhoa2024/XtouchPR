@@ -19,12 +19,12 @@ gốc) + **LuaSocket 3.1.0** lõi (MIT), lấy từ upstream (xem `Lua/luapanda/
 | Máy gỡ lỗi | **IP của máy gọi** (đầu nối TCP của yêu cầu; IPv6 ánh xạ IPv4 → IPv4) — như bản gốc |
 | Cổng | `8818`; query `debug_port`, nếu vắng thì `debugPort` (giá trị có mặt đầu tiên — như `a or b` của Lua); nếu không hợp lệ thì tiêu đề `debug_port` \| `debugPort` \| `debug-port`; cuối cùng `spawn_args` (tiêu đề, JSON object) `debug_port` \| `debugPort` hợp lệ thì **ghi đè**. Hợp lệ = số như `tonumber` (thập phân/hex/mũ, khoảng trắng hai đầu; boolean không phải số), `0 < p ≤ 65535`, lấy phần nguyên (`WebApiCompat.debugPort`) |
 | Thành công | `204 No Content`; thông báo nổi "Gỡ lỗi: máy …, cổng …\nScript: …" (bản gốc: toast "Debug host/port/script") |
-| Lỗi | `404 …: operation failed: invalid path` (không có/là thư mục) · `400 …: unsupported script format .xpp/.xxt` · `400` lý do nạp script (quá 256 KiB, bytecode, không UTF-8, byte 0) · `400` lỗi cú pháp · `400 …: cannot determine debugger address` · `400 Engine đang bận` |
+| Lỗi | `404 …: operation failed: invalid path` (không có/là thư mục) · `400 …: unsupported script format .xxt` · `400` lý do nạp script (quá 256 KiB, bytecode, không UTF-8, byte 0) · `400` lỗi cú pháp · `400 …: cannot determine debugger address` · `400 Engine đang bận` |
 
 Gói `.tep`/`.tar` (FA31, `iOS/ScriptPackage.swift`, dùng chung với `/run`) — như gốc: giải nén vào `<tên gói bỏ đuôi>/` cạnh
 gói (mục cũ cùng tên bị xoá trước; `.tar` bị xoá sau khi giải nén), cổng đọc ở `.vscode/launch.json`
-`configurations[1].connectionPort or .port` thay 8818 (query/tiêu đề/`spawn_args` vẫn đè), `.config` `type: "xpp"` → 400
-(XPP chưa hỗ trợ), có `main.lua` → gỡ lỗi nó với `package.path` thêm `<thư mục gói>/?.lua` (cùng dòng 1 — số dòng/điểm dừng
+`configurations[1].connectionPort or .port` thay 8818 (query/tiêu đề/`spawn_args` vẫn đè), `.config` `type: "xpp"` → giải nén thành
+`<tên>.xpp` (thay bản cũ) rồi gỡ lỗi `Executable` của gói (xem dưới), có `main.lua` → gỡ lỗi nó với `package.path` thêm `<thư mục gói>/?.lua` (cùng dòng 1 — số dòng/điểm dừng
 khớp tệp), không có → định dạng cổ điển (chép tệp không ẩn vào thư mục chính, ghi đè; chạy `lua/scripts/main.lua` — như gốc,
 gói cổ điển chỉ cập nhật tệp phụ vẫn chạy `main.lua` đã cài trước). Tệp chạy được đọc theo fd ngay trong khoá ghi lúc giải
 nén (không tra lại đường dẫn — R34-02); `.config`/`launch.json` lấy từ nội dung gói đã kiểm, mục sau đè mục trước như tar.
@@ -35,7 +35,7 @@ chỉ khoảng trắng ASCII; ngoài hex nguyên, mọi dạng qua `strtod` như
 Khác gốc có chủ ý: symlink/hardlink/thiết bị trong gói bị bỏ, đường dẫn `..`/không UTF-8 → từ chối cả gói, mọi ghi/xoá theo fd
 (không đi theo symlink sẵn có), `.tar` chỉ xoá khi thành công, `launch.json` có chú thích bị bỏ qua (JSON chặt như gốc);
 gói không có tệp nào → `400 package is empty` (gốc chạy `main.lua` cũ); gói cổ điển có tệp nằm trong chính thư mục giải nén
-→ `400 … conflicts with extraction directory` TRƯỚC khi ghi/xoá (gốc chép rồi xoá mất ngay); gói XPP và `.config` > 1 MiB →
+→ `400 … conflicts with extraction directory` TRƯỚC khi ghi/xoá (gốc chép rồi xoá mất ngay); `.config` > 1 MiB →
 400 TRƯỚC khi xoá thư mục cũ (gốc xoá rồi mới đọc cấu hình); header GNU/pax treo ở cuối gói → gói cụt. Kiểm bố cục trước khi
 đụng đĩa (R35): tệp và thư mục cùng chỗ (`main.lua` rồi `main.lua/`, `a` rồi `a/b`…) → `400 … a file and a directory`
 (gốc giải nén hỏng giữa chừng sau khi đã xoá bản cũ); tệp trùng chỗ → mục sau đè, thư mục lặp lại → được; gói cổ điển chứa
@@ -43,7 +43,9 @@ CHÍNH đường dẫn gói → `400 … would overwrite itself`; hai tên chỉ
 cùng chữ khác dạng chuẩn hoá Unicode, hoặc tên dành riêng viết khác (`MAIN.LUA`, `.CONFIG`, `.VSCode/`) → 400 (thận trọng: ổ
 không phân biệt hoa/thường/chuẩn hoá gộp làm một — gốc trên ổ phân biệt sẽ tạo hai tệp); quá 50 000 thành phần đường dẫn khác
 nhau → `400 package has too many paths` (chặn gói phình bộ nhớ khi kiểm — R36-03). Tệp chạy không có/không phải tệp thường → 404; có nhưng không đọc được (quyền, hết fd, I/O) → 400.
-Gói `.xpp`/`.xxt`: gốc chạy thường không gỡ lỗi — XtouchPR chưa chạy được hai loại này nên trả `400 unsupported script format`.
+Gói `.xpp` (thư mục có `Info.lua`): `/debug` gỡ lỗi `Executable` với ngữ cảnh gói (`xpp.bundle_path()`, `package.path` và thư mục làm việc =
+gói); chunkname là đường dẫn thật của tệp trong gói nên điểm dừng khớp. KHÁC gốc: gốc chỉ chạy thường. Gói chỉ có `MainInterfaceFile` →
+mở giao diện cấu hình trên máy, 204. `.xxt` (mã đã mã hoá, định dạng riêng của bản gốc) → `400 unsupported script format .xxt`.
 Thông báo lỗi thư mục của bản gốc (`path is directory: POST "…"`) chứa đường dẫn tuyệt đối — XtouchPR dùng
 `invalid path` như `/run` (không lộ đường dẫn container).
 
@@ -121,7 +123,7 @@ debug.sethook()                                       -- gỡ; Dừng vẫn ho�
   `a or b`, spawn_args ghi đè, boolean, giá trị hỏng, như tonumber — hex thực định trị dài + mũ bù trừ như `strtod`, R34-07) + `isDebugRoute` (`/api/script/debug` là script tên debug).
 - `tests/scriptpackage/main.swift`: đọc tar (ustar/prefix, GNU `L`, pax `x` path/size, `g`, base-256, tổng có dấu, cụt, sai
   tổng, `..`, tên > 255 byte, sâu > 64, > 10 000 mục, siêu dữ liệu treo cuối gói, trần 2^40 Int64), giải nén thật (xoá thư mục
-  cũ, đích symlink ra ngoài không bị đụng, đích là tệp → lỗi, XPP (thư mục cũ giữ nguyên), `.config` quá lớn, mục sau đè, cổ
+  cũ, đích symlink ra ngoài không bị đụng, đích là tệp → lỗi, XPP (thay `<tên>.xpp`, gói thiếu `Info.lua` → lỗi và giữ bản cũ), `.config` quá lớn, mục sau đè, cổ
   điển, cổ điển chỉ cập nhật tệp phụ, cổ điển trùng thư mục giải nén, gói rỗng, tệp chạy là symlink, nội dung chụp trong khoá,
   đọc tối đa giới hạn + 1, tệp chạy thiếu/thư mục/không quyền đọc, tệp/thư mục chồng nhau (5 dạng), tệp trùng chỗ, cổ điển
   ghi đè chính gói `.tep`/`.tar`, tên chỉ khác hoa/thường, gói là symlink), `launch.json` (`a or b`, null, chú thích), rồi mã chạy gói CHẠY THẬT trong
@@ -133,7 +135,7 @@ debug.sethook()                                       -- gỡ; Dừng vẫn ho�
 - Chưa chạy trên iPhone: route Swift (`WebControl.swift`, `NWConnection.endpoint`) chỉ kiểm cú pháp trên Linux; iOS sẽ hỏi
   quyền **Mạng cục bộ** lần đầu (`NSLocalNetworkUsageDescription` — Info.plist, không phải entitlement).
 - App phải ở tiền cảnh (iOS treo mạng của app nền).
-- Không gỡ lỗi/chạy gói `.xpp` và `.xxt` (XtouchPR chưa chạy các định dạng này); gói `.tep/.tar` loại XPP cũng vậy.
+- Không gỡ lỗi/chạy `.xxt` (định dạng mã hoá riêng của bản gốc).
 - `count` của hook người dùng chính xác tới bội 2000 lệnh.
 - Hàm hook người dùng chạy với hook engine BẬT (để Dừng cắt được) — sự kiện dòng/gọi bên trong chính hàm hook không tới hook
   người dùng (như Lua gốc) nhưng vẫn tốn một lần vào/ra hook C mỗi sự kiện: LuaPanda chế độ Lua thuần chậm thêm một chút.
