@@ -478,6 +478,11 @@ static void *resizebox (lua_State *L, int idx, size_t newsize) {
   lua_Alloc allocf = lua_getallocf(L, &ud);
   UBox *box = (UBox *)lua_touserdata(L, idx);
   void *temp = allocf(ud, box->box, box->bsize, newsize);
+  if (l_unlikely(temp == NULL && newsize > 0)) {  /* XtouchPR: bộ cấp phát có trần. luaM_* tự dọn rác rồi thử lại, allocf gọi thẳng thì không */
+    lua_gc(L, LUA_GCCOLLECT, 0);
+    box = (UBox *)lua_touserdata(L, idx);
+    temp = allocf(ud, box->box, box->bsize, newsize);
+  }
   if (l_unlikely(temp == NULL && newsize > 0)) {  /* allocation error? */
     lua_pushliteral(L, "not enough memory");
     lua_error(L);  /* raise a memory error */

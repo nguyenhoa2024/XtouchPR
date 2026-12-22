@@ -23,6 +23,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <sys/statvfs.h>
 #include <sys/utsname.h>
 #include <limits.h>
+#include <strings.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <utime.h>
@@ -511,7 +512,7 @@ static const PermCap PERM_CAPS[] = {
     {"camera","user"}, {"photos","user"}, {"photos_add","user"},
     {"contacts","user"}, {"local_network","network"}, {"background_refresh","system"},
     {"hid","entitlement"}, {"screen_capture","entitlement"}, {"accelerometer","entitlement"},
-    {"app_group","entitlement"}, {NULL,NULL}
+    {"app_group","entitlement"}, {"multicast","entitlement"}, {NULL,NULL}
 };
 static const char *perm_cap_kind(const char *cap){
     for(int i=0; PERM_CAPS[i].cap; i++) if(strcmp(PERM_CAPS[i].cap,cap)==0) return PERM_CAPS[i].kind;
@@ -1056,8 +1057,19 @@ static unsigned long long rng_next(void){
    Khoá chỉ có hàng đợi, khi hàng đợi rỗng (pop hết / clear) -> tự gỡ (không chiếm chỗ khoá). */
 #ifndef _WIN32
 #include <pthread.h>
-static pthread_mutex_t g_proc_mu = PTHREAD_MUTEX_INITIALIZER;
-#define PROC_LOCK()   pthread_mutex_lock(&g_proc_mu)
+#include <fcntl.h>
+#include <stdatomic.h>
+/* Khoá ĐỆ QUY: proc_dict_run giữ khoá suốt giao dịch và gọi lại các hàm proc_* trên cùng luồng. */
+static pthread_mutex_t g_proc_mu;
+static pthread_once_t g_proc_once = PTHREAD_ONCE_INIT;
+static void proc_mu_init(void){
+    pthread_mutexattr_t a;
+    pthread_mutexattr_init(&a);
+    pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&g_proc_mu, &a);
+    pthread_mutexattr_destroy(&a);
+}
+#define PROC_LOCK()   (pthread_once(&g_proc_once, proc_mu_init), pthread_mutex_lock(&g_proc_mu))
 #define PROC_UNLOCK() pthread_mutex_unlock(&g_proc_mu)
 #else
 #define PROC_LOCK()   ((void)0)
@@ -1072,7 +1084,7 @@ static pthread_mutex_t g_proc_mu = PTHREAD_MUTEX_INITIALIZER;
    mỗi ô mảng hàng đợi = sizeof(ProcStr). Trả lại khi xoá/thay/nhả. */
 #define PROC_STR_COST(n) ((size_t)(n) + 32u)
 typedef struct { char *p; size_t n; } ProcStr;
-typedef struct { char key[PROC_MAX_KEY+1]; ProcStr val; int has_val; ProcStr *q; size_t qn, qcap, qhead; } ProcEnt;
+typedef struct { char key[PROC_MAX_KEY+1]; ProcStr val; int has_val; ProcStr *q; size_t qn, qcap, qhead; unsigned pins; } ProcEnt;   /* pins: đang có proc_queue_clear dựng kết quả — không gỡ khoá */
 static ProcEnt *g_proc; static size_t g_proc_n; static size_t g_proc_bytes;
 /* Mọi truy cập ProcEnt* chỉ trong vùng khoá (realloc có thể dời mảng). */
 static ProcEnt *proc_find(const char *k, int create){
@@ -1091,7 +1103,7 @@ static void proc_q_release(ProcEnt *e){
 }
 /* Khoá không còn giá trị và hàng đợi rỗng -> gỡ hẳn (trả chỗ khoá + bộ nhớ hàng đợi). Gọi trong vùng khoá. */
 static void proc_gc_ent(ProcEnt *e){
-    if(e->has_val || e->qn) return;
+    if(e->has_val || e->qn || e->pins) return;
     proc_q_release(e);
     size_t i = (size_t)(e - g_proc);
     g_proc[i] = g_proc[--g_proc_n];
@@ -1110,11 +1122,15 @@ static char *dupmem(const char *v, size_t n){ char *p = (char*)malloc(n+1); if(p
 /* Chủ sở hữu bộ đệm native trên stack Lua: nếu lua_pushlstring ném lỗi (hết bộ nhớ Lua) thì __gc vẫn free
    (không rò). Tạo TRƯỚC khi nhận bộ đệm; dùng xong gán p=NULL. */
 #define OWNBOX_MT "moc.ownbox"
+/* gClosing là của ENGINE. lua_State riêng (bộ dựng XUI, /api/proc-*) chạy ở luồng khác cùng lúc: đánh dấu bằng extraspace để không đọc nhầm trạng thái đang đóng của script. */
+static const char solo_tag = 0;
+static void mark_solo(lua_State *L, int solo){ *(const void**)lua_getextraspace(L) = solo ? (const void*)&solo_tag : NULL; }
+static int engine_closing(lua_State *L){ return *(const void**)lua_getextraspace(L) != (const void*)&solo_tag && gClosing; }
 typedef struct { void *p; } OwnBox;
 static int ownbox_gc(lua_State *L){ OwnBox *b = (OwnBox*)luaL_testudata(L,1,OWNBOX_MT); if(b && b->p){ free(b->p); b->p = NULL; } return 0; }
 static OwnBox *ownbox_new(lua_State *L){
     /* Lua 5.4 không đăng ký finalizer mới khi đang đóng state -> không bảo đảm free: từ chối TRƯỚC khi nhận bộ đệm (R5-03). */
-    if(gClosing) luaL_error(L, "kết quả native không khả dụng khi script đang kết thúc");
+    if(engine_closing(L)) luaL_error(L, "kết quả native không khả dụng khi script đang kết thúc");
     OwnBox *b = (OwnBox*)lua_newuserdatauv(L, sizeof *b, 0); b->p = NULL;
     if(luaL_newmetatable(L, OWNBOX_MT)){ lua_pushcfunction(L, ownbox_gc); lua_setfield(L,-2,"__gc"); }
     lua_setmetatable(L,-2);
@@ -1124,6 +1140,36 @@ static OwnBox *ownbox_new(lua_State *L){
 static void ownbox_push(lua_State *L, OwnBox *ob, size_t n){
     lua_pushlstring(L, (const char*)ob->p, n);
     free(ob->p); ob->p = NULL;
+}
+/* Host đặt một mục vào từ điển tiến trình (vd. "spawn_args" của POST /spawn — tài liệu gốc: script đọc bằng proc_get/proc_take).
+   0 = OK; khác 0 = khoá/giá trị không hợp lệ hoặc vượt ngân sách. An toàn khi gọi từ luồng bất kỳ. */
+int moc_proc_set(const char *key, const char *value){ return moc_proc_exchange(key, value, NULL, NULL); }
+/* Đặt và lấy giá trị CŨ trong cùng một lần giữ khoá. *old: NULL khi chưa có giá trị; nơi gọi free(). */
+int moc_proc_exchange(const char *key, const char *value, char **oldv, size_t *oldn){
+    if(oldv) *oldv = NULL;
+    if(oldn) *oldn = 0;
+    if(!key || !*key || !value || strlen(key) > PROC_MAX_KEY) return 1;
+    size_t n = strlen(value);
+    if(n > PROC_MAX_VAL) return 1;
+    char *nv = dupmem(value, n);
+    if(!nv) return 1;
+    int rc = 1;
+    char *old = NULL;
+    PROC_LOCK();
+    ProcEnt *e = proc_find(key, 1);
+    if(e){
+        size_t oldc = e->has_val ? PROC_STR_COST(e->val.n) : 0;
+        if(g_proc_bytes - oldc + PROC_STR_COST(n) <= PROC_MAX_BYTES){
+            if(e->has_val){ old = e->val.p; if(oldn) *oldn = e->val.n; }
+            e->val.p = nv; e->val.n = n; e->has_val = 1;
+            g_proc_bytes = g_proc_bytes - oldc + PROC_STR_COST(n);
+            nv = NULL; rc = 0;
+        } else proc_gc_ent(e);
+    }
+    PROC_UNLOCK();
+    if(oldv) *oldv = old; else free(old);
+    free(nv);
+    return rc;
 }
 /* proc_put(khoá, giá_trị) -> giá trị CŨ ('' nếu chưa có) — như showUI.lua gốc: ret = proc_put('UIWebView','') */
 static int l_proc_put(lua_State *L){
@@ -1162,67 +1208,268 @@ static int l_proc_get(lua_State *L){            /* proc_get(khoá) -> giá trị
     if(had) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
     return 1;
 }
-static int l_proc_queue_push(lua_State *L){     /* proc_queue_push(khoá, giá_trị) -> số phần tử */
-    const char *k = proc_key(L); size_t n; const char *v = proc_val(L,2,&n);
-    char *nv = dupmem(v,n); if(!nv) return luaL_error(L,"proc_queue_push: hết bộ nhớ");
+/* ----- Hàng đợi: ngữ nghĩa theo handbook công khai (docs/handbook/proc/proc_queue_*, đọc 2026-12-22): trả KÍCH THƯỚC sau khi thêm,
+   0 = không thêm được; chuỗi rỗng không thêm được; đầy 10000 -> bỏ phần tử ở ĐẦU ĐỐI DIỆN (thêm cuối: bỏ phần tử đầu) rồi thêm; pop khi rỗng -> "". */
+/* Bỏ phần tử ở một đầu (hàng đợi khác rỗng), trả ngân sách. Gọi trong vùng khoá. */
+static ProcStr pq_take(ProcEnt *e, int back){
+    ProcStr it = back ? e->q[e->qhead + e->qn - 1] : e->q[e->qhead];
+    if(!back) e->qhead++;
+    e->qn--;
+    g_proc_bytes -= PROC_STR_COST(it.n);
+    return it;
+}
+/* Sức chứa mảng cần có để thêm một phần tử (không đổi khi còn chỗ hoặc chỉ cần dồn lại). */
+static size_t pq_need(const ProcEnt *e){
+    if(e->qn < e->qcap) return e->qcap;
+    size_t nc = e->qcap ? e->qcap*2 : 8;
+    return nc > PROC_MAX_Q ? PROC_MAX_Q : nc;
+}
+/* Bảo đảm còn một ô trống ở đầu/cuối, sức chứa mới `nc` (đã tính vào ngân sách ở nơi gọi). 0 = được. Gọi trong vùng khoá. */
+static int pq_room(ProcEnt *e, int front, size_t nc){
+    if(front ? e->qhead > 0 : e->qhead + e->qn < e->qcap) return 0;
+    if(nc <= e->qn) return 1;
+    if(nc != e->qcap){
+        ProcStr *nq = (ProcStr*)realloc(e->q, nc * sizeof *nq);
+        if(!nq) return 1;
+        g_proc_bytes += (nc - e->qcap) * sizeof(ProcStr);
+        e->q = nq; e->qcap = nc;
+    }
+    size_t head = front ? nc - e->qn : 0;                                  /* thêm đầu: dồn dữ liệu về cuối mảng */
+    memmove(e->q + head, e->q + e->qhead, e->qn * sizeof *e->q);
+    e->qhead = head;
+    return 0;
+}
+/* Thêm; nhận quyền sở hữu nv. Trả kích thước mới, 0 = thất bại (nv đã giải phóng). Kiểm TỔNG chi phí (chuỗi + mảng nở ra − phần tử bị bỏ) trước khi đụng vào hàng đợi. */
+static size_t pq_push(const char *k, char *nv, size_t n, int front, size_t max){
+    size_t size = 0;
+    if(!nv || !n){ free(nv); return 0; }
     PROC_LOCK();
     ProcEnt *e = proc_find(k,1);
-    const char *why = NULL; size_t size = 0;
-    if(!e) why = "vượt số khoá (4096) hoặc hết bộ nhớ";
-    else if(e->qn >= PROC_MAX_Q) why = "hàng đợi đầy (10000)";
-    else {
-        if(e->qhead > 0 && e->qhead + e->qn == e->qcap){    /* dồn về đầu trước khi nới */
-            memmove(e->q, e->q + e->qhead, e->qn * sizeof *e->q); e->qhead = 0;
+    if(e){
+        size_t drop = e->qn >= max ? e->qn - max + 1 : 0, freed = 0, nc = drop ? e->qcap : pq_need(e);
+        for(size_t i=0;i<drop;i++) freed += PROC_STR_COST(e->q[front ? e->qhead + e->qn - 1 - i : e->qhead + i].n);
+        if(g_proc_bytes - freed + PROC_STR_COST(n) + (nc - e->qcap) * sizeof(ProcStr) <= PROC_MAX_BYTES){
+            while(drop--) free(pq_take(e, front).p);
+            if(pq_room(e, front, nc) == 0){
+                if(front) e->qhead--;
+                e->q[front ? e->qhead : e->qhead + e->qn] = (ProcStr){nv, n};
+                e->qn++; nv = NULL; g_proc_bytes += PROC_STR_COST(n);
+                size = e->qn;
+            }
         }
-        size_t nc = e->qcap, grow = 0;
-        if(e->qhead + e->qn == e->qcap){ nc = e->qcap ? e->qcap*2 : 8; if(nc > PROC_MAX_Q) nc = PROC_MAX_Q; grow = (nc - e->qcap) * sizeof(ProcStr); }
-        if(g_proc_bytes + PROC_STR_COST(n) + grow > PROC_MAX_BYTES) why = "vượt ngân sách kho 64 MiB";
-        else if(grow){
-            ProcStr *nq = (ProcStr*)realloc(e->q, nc * sizeof *nq);
-            if(!nq) why = "hết bộ nhớ"; else { e->q = nq; e->qcap = nc; g_proc_bytes += grow; }
-        }
-        if(!why){ e->q[e->qhead + e->qn].p = nv; e->q[e->qhead + e->qn].n = n; e->qn++; nv = NULL; g_proc_bytes += PROC_STR_COST(n); }
+        if(!size) proc_gc_ent(e);                                          /* khoá vừa tạo mà không thêm được -> gỡ lại */
     }
-    if(e){ size = e->qn; if(why) proc_gc_ent(e); }   /* khoá vừa tạo mà thêm lỗi -> gỡ lại */
     PROC_UNLOCK();
-    if(why){ free(nv); return luaL_error(L,"proc_queue_push: %s", why); }
-    lua_pushinteger(L,(lua_Integer)size); return 1;
+    free(nv);
+    return size;
 }
-/* proc_queue_pop(khoá) -> phần tử ĐẦU | '' khi rỗng. Hết bộ nhớ Lua lúc trả -> phần tử đã lấy ra bị bỏ (không rò). */
-static int l_proc_queue_pop(lua_State *L){
-    const char *k = proc_key(L);
-    OwnBox *ob = ownbox_new(L);
+/* proc_queue_clear, bước 1: tách cả mảng ra, khoá được GHIM và ngân sách VẪN tính phần đã tách, nên bước hoàn trả không thể thiếu chỗ. Gọi trong vùng khoá. */
+static ProcStr *pq_detach(ProcEnt *e, size_t *head, size_t *n, size_t *cap){
+    ProcStr *v = e->q;
+    *head = e->qhead; *n = e->qn; *cap = e->qcap;
+    e->q = NULL; e->qn = e->qcap = e->qhead = 0; e->pins++;
+    return v;
+}
+/* Bước 2 khi thành công: trả ngân sách, bỏ ghim. bytes = chi phí của các chuỗi đã tách. */
+static void pq_release(const char *k, size_t cap, size_t bytes){
+    PROC_LOCK();
+    g_proc_bytes -= bytes + cap * sizeof(ProcStr);
+    ProcEnt *e = proc_find(k,0);
+    if(e){ e->pins--; proc_gc_ent(e); }
+    PROC_UNLOCK();
+}
+/* Bước 2 khi thất bại: đặt lại TRƯỚC các phần tử luồng khác vừa thêm, trong một lần giữ khoá, không cấp phát gì: `spare` (đủ n + PROC_MAX_Q ô) đã giữ sẵn trước khi tách.
+   Quá PROC_MAX_Q phần tử thì bỏ ở đầu, đúng như khi các lần thêm đó gặp hàng đợi đầy. Nhận quyền sở hữu v và spare. */
+static void pq_restore(const char *k, ProcStr *v, size_t head, size_t n, size_t cap, ProcStr *spare){
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);                                           /* đã ghim: luôn còn */
+    e->pins--;
+    if(e->qn){
+        size_t all = n + e->qn, cut = all > PROC_MAX_Q ? all - PROC_MAX_Q : 0;
+        memcpy(spare, v + head, n * sizeof *v); memcpy(spare + n, e->q + e->qhead, e->qn * sizeof *v);
+        for(size_t i=0;i<cut;i++){ g_proc_bytes -= PROC_STR_COST(spare[i].n); free(spare[i].p); }
+        g_proc_bytes += all * sizeof *v; g_proc_bytes -= (cap + e->qcap) * sizeof *v;
+        free(v); free(e->q);
+        ProcStr *fit = (ProcStr*)realloc(spare, all * sizeof *v);          /* thu nhỏ; không được thì vẫn dùng bản to */
+        e->q = fit ? fit : spare; e->qhead = cut; e->qn = all - cut; e->qcap = all;
+    } else {
+        g_proc_bytes -= e->qcap * sizeof *v; free(e->q); free(spare);
+        e->q = v; e->qhead = head; e->qn = n; e->qcap = cap;
+    }
+    PROC_UNLOCK();
+}
+/* Lấy một phần tử ở đầu/cuối. 1 = có (it do nơi gọi giải phóng). */
+static int pq_pop(const char *k, int back, ProcStr *it){
+    int got = 0;
     PROC_LOCK();
     ProcEnt *e = proc_find(k,0);
-    size_t n = 0; int got = 0;
     if(e && e->qn){
-        ProcStr it = e->q[e->qhead]; e->qhead++; e->qn--; got = 1;
-        ob->p = it.p; n = it.n; g_proc_bytes -= PROC_STR_COST(it.n);
-        if(!e->qn){ proc_q_release(e); proc_gc_ent(e); }   /* rỗng: trả mảng (kể cả khoá còn giá trị), gỡ khoá nếu hết */
+        *it = pq_take(e, back); got = 1;
+        if(!e->qn){ proc_q_release(e); proc_gc_ent(e); }                   /* rỗng: trả mảng (kể cả khoá còn giá trị), gỡ khoá nếu hết */
     }
     PROC_UNLOCK();
-    if(got) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return got;
+}
+static int pq_push_lua(lua_State *L, int front){
+    const char *k = proc_key(L); size_t n; const char *v = luaL_optlstring(L,2,"",&n);
+    lua_Integer max = luaL_optinteger(L,3,PROC_MAX_Q);                         /* tham số thứ ba max_size: thấy ở module-proc-operations.lua của gốc */
+    if(max < 1) luaL_argerror(L,3,"max_size phải ≥ 1");
+    lua_pushinteger(L, n > PROC_MAX_VAL ? 0 : (lua_Integer)pq_push(k, dupmem(v,n), n, front, max > PROC_MAX_Q ? PROC_MAX_Q : (size_t)max)); return 1;
+}
+static int l_proc_queue_push(lua_State *L){ return pq_push_lua(L,0); }          /* = proc_queue_push_back */
+static int l_proc_queue_push_front(lua_State *L){ return pq_push_lua(L,1); }
+/* Hết bộ nhớ Lua lúc trả -> phần tử đã lấy ra bị bỏ (không rò). */
+static int pq_pop_lua(lua_State *L, int back){
+    const char *k = proc_key(L);
+    OwnBox *ob = ownbox_new(L);
+    ProcStr it;
+    if(pq_pop(k, back, &it)){ ob->p = it.p; ownbox_push(L, ob, it.n); } else lua_pushliteral(L,"");
     return 1;
 }
-static int l_proc_queue_clear(lua_State *L){    /* proc_queue_clear(khoá) -> số phần tử đã xoá */
+static int l_proc_queue_pop(lua_State *L){ return pq_pop_lua(L,0); }             /* = proc_queue_pop_front */
+static int l_proc_queue_pop_back(lua_State *L){ return pq_pop_lua(L,1); }
+/* proc_queue_read(khoá) -> bảng mọi giá trị (không lấy ra); proc_queue_clear(khoá) -> bảng mọi giá trị rồi xoá hàng đợi.
+   Dựng bảng Lua có thể kích hoạt GC -> finalizer của script gọi lại proc_* trên CÙNG hàng đợi: không giữ con trỏ ProcEnt qua lời gọi Lua. Trong khoá chỉ chép
+   (read) hoặc tách cả mảng ra (clear); bảng dựng sau khi đã nhả khoá, không dựng được thì trả lại nguyên vẹn (pq_restore). */
+#define QBOX_MT "moc.procqueue"
+typedef struct { ProcStr *v, *spare; size_t head, n, cap, bytes; } QBox;                       /* v[head .. head+n) còn thuộc QBox */
+static int qbox_gc(lua_State *L){
+    QBox *b = (QBox*)luaL_testudata(L,1,QBOX_MT);
+    if(b){ free(b->spare); b->spare = NULL; }
+    if(b && b->v){ for(size_t i=0;i<b->n;i++) free(b->v[b->head+i].p); free(b->v); b->v = NULL; b->n = 0; }
+    return 0;
+}
+static int qbox_table(lua_State *L){                                       /* (QBox) -> bảng */
+    QBox *b = (QBox*)lua_touserdata(L,1);
+    lua_createtable(L, (int)b->n, 0);
+    for(size_t i=0;i<b->n;i++){ lua_pushlstring(L, b->v[b->head+i].p, b->v[b->head+i].n); lua_rawseti(L,-2,(lua_Integer)i+1); }
+    return 1;
+}
+static int pq_table_lua(lua_State *L, int clear){
     const char *k = proc_key(L);
+    if(engine_closing(L)) return luaL_error(L, "kết quả native không khả dụng khi script đang kết thúc");
+    QBox *b = (QBox*)lua_newuserdatauv(L, sizeof *b, 0); memset(b,0,sizeof *b);
+    if(luaL_newmetatable(L, QBOX_MT)){ lua_pushcfunction(L, qbox_gc); lua_setfield(L,-2,"__gc"); }
+    lua_setmetatable(L,-2);
+    int box = lua_gettop(L), oom = 0;
+    if(clear && !(b->spare = (ProcStr*)malloc(2*PROC_MAX_Q * sizeof *b->spare))) return luaL_error(L, "proc_queue_clear: hết bộ nhớ");     /* chỗ để trả lại, giữ TRƯỚC khi tách */
     PROC_LOCK();
-    ProcEnt *e = proc_find(k,0); size_t n = 0;
-    if(e){
-        for(size_t i=0;i<e->qn;i++){ g_proc_bytes -= PROC_STR_COST(e->q[e->qhead+i].n); free(e->q[e->qhead+i].p); }
-        n = e->qn; e->qn = 0; e->qhead = 0;
-        proc_q_release(e);                        /* trả bộ nhớ hàng đợi */
-        proc_gc_ent(e);                           /* không còn giá trị -> gỡ khoá */
+    ProcEnt *e = proc_find(k,0);
+    if(e && e->qn){
+        if(clear){
+            b->v = pq_detach(e, &b->head, &b->n, &b->cap);
+            for(size_t i=0;i<b->n;i++) b->bytes += PROC_STR_COST(b->v[b->head+i].n);
+        } else if((b->v = (ProcStr*)calloc(e->qn, sizeof *b->v)) != NULL){
+            for(size_t i=0;i<e->qn;i++){
+                ProcStr *it = &e->q[e->qhead+i]; char *p = dupmem(it->p, it->n);
+                if(!p){ oom = 1; break; }
+                b->v[b->n++] = (ProcStr){p, it->n};
+            }
+        } else oom = 1;
     }
     PROC_UNLOCK();
-    lua_pushinteger(L,(lua_Integer)n); return 1;
+    if(oom) return luaL_error(L, "proc_queue_read: hết bộ nhớ");
+    lua_pushcfunction(L, qbox_table); lua_pushvalue(L, box);
+    int rc = lua_pcall(L,1,1,0);
+    if(clear && b->v){
+        if(rc){ pq_restore(k, b->v, b->head, b->n, b->cap, b->spare); b->v = b->spare = NULL; b->n = 0; }
+        else pq_release(k, b->cap, b->bytes);
+    }
+    lua_pushcfunction(L, qbox_gc); lua_pushvalue(L, box); lua_call(L,1,0);  /* nhả ngay, không chờ GC */
+    return rc ? lua_error(L) : 1;
 }
+static int l_proc_queue_read(lua_State *L){ return pq_table_lua(L,0); }
+static int l_proc_queue_clear(lua_State *L){ return pq_table_lua(L,1); }
 static int l_proc_queue_size(lua_State *L){     /* proc_queue_size(khoá) -> số phần tử */
     const char *k = proc_key(L);
     PROC_LOCK();
     ProcEnt *e = proc_find(k,0); size_t n = e ? e->qn : 0;
     PROC_UNLOCK();
     lua_pushinteger(L,(lua_Integer)n); return 1;
+}
+/* proc_queue_count_value(khoá, giá_trị) -> số phần tử bằng; proc_queue_pop_value(khoá, giá_trị) -> bỏ mọi phần tử bằng, trả số đã bỏ */
+static int pq_value(lua_State *L, int remove){
+    const char *k = proc_key(L); size_t n; const char *v = luaL_checklstring(L,2,&n);
+    size_t hit = 0;
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    if(e && e->qn){
+        size_t w = 0;
+        for(size_t i=0;i<e->qn;i++){
+            ProcStr it = e->q[e->qhead+i];
+            int same = it.n == n && memcmp(it.p, v, n) == 0;
+            if(same){ hit++; if(remove){ g_proc_bytes -= PROC_STR_COST(it.n); free(it.p); continue; } }
+            if(remove) e->q[e->qhead + w++] = it;
+        }
+        if(remove){ e->qn = w; if(!w){ proc_q_release(e); proc_gc_ent(e); } }
+    }
+    PROC_UNLOCK();
+    lua_pushinteger(L,(lua_Integer)hit); return 1;
+}
+static int l_proc_queue_count_value(lua_State *L){ return pq_value(L,0); }
+static int l_proc_queue_pop_value(lua_State *L){ return pq_value(L,1); }
+/* proc_take(khoá) -> giá trị rồi xoá khoá. Tài liệu OpenAPI/Control/spawn nhắc tới (đọc spawn_args), không có trang riêng trong
+   handbook; ngữ nghĩa "lấy ra" theo cách dùng ở đó: take rồi put lại để giữ. */
+static int l_proc_take(lua_State *L){
+    const char *k = proc_key(L);
+    OwnBox *ob = ownbox_new(L);
+    size_t n = 0; int had = 0;
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    if(e && e->has_val){
+        had = 1; n = e->val.n; ob->p = e->val.p;
+        g_proc_bytes -= PROC_STR_COST(n);
+        e->val = (ProcStr){NULL,0}; e->has_val = 0;
+        proc_gc_ent(e);
+    }
+    PROC_UNLOCK();
+    if(had) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return 1;
+}
+/* proc_dict_run: chạy hàm đã nạp (môi trường hạn chế, dựng trong PRELUDE) khi GIỮ khoá kho — luồng khác/Web Control chờ tới khi xong.
+   Trần số lệnh để mã lỗi không giữ khoá mãi (tài liệu: tối đa 1 000 000 dòng; ở đây đếm lệnh VM). -> ok, kết quả | lỗi */
+#define PROC_DICT_STEPS 20000000
+static int g_ctl_req;
+static long g_dict_left = 0;                       /* >0: đang trong giao dịch, số lệnh còn lại; chỉ luồng engine đụng tới */
+static int l_proc_dict_call(lua_State *L){
+    luaL_checktype(L,1,LUA_TFUNCTION);
+    if(g_dict_left) return luaL_error(L, "proc_dict_run: không gọi lồng nhau");
+    lua_settop(L,1);
+    lua_Hook h = lua_gethook(L); int mask = lua_gethookmask(L), count = lua_gethookcount(L);
+    PROC_LOCK();
+    g_dict_left = PROC_DICT_STEPS;
+    int rc = lua_pcall(L,0,1,0);
+    int over = g_dict_left < 0;
+    g_dict_left = 0;
+    PROC_UNLOCK();
+    if(over && h && !moc_host_should_stop() && !g_ctl_req) lua_sethook(L, h, mask, count);
+    if(rc && (moc_host_should_stop())) return lua_error(L);     /* Dừng: không biến thành kết quả */
+    lua_pushboolean(L, rc == 0 && !over);
+    lua_insert(L,-2);
+    if(over){ lua_pop(L,1); lua_pushliteral(L,"proc_dict_run: vượt giới hạn số lệnh"); }
+    return 2;
+}
+
+/* ----- Cho Web Control (/proc_*): gọi từ luồng bất kỳ. Chuỗi trả về do nơi gọi free(). ----- */
+char *moc_proc_get_copy(const char *key, size_t *n){
+    if(!key || !*key || strlen(key) > PROC_MAX_KEY) return NULL;
+    char *out = NULL;
+    PROC_LOCK();
+    ProcEnt *e = proc_find(key,0);
+    if(e && e->has_val && e->val.n){ out = dupmem(e->val.p, e->val.n); if(n) *n = e->val.n; }
+    PROC_UNLOCK();
+    return out;
+}
+size_t moc_proc_queue_push(const char *key, const char *value){
+    if(!key || !*key || strlen(key) > PROC_MAX_KEY || !value) return 0;
+    size_t n = strlen(value);
+    return n > PROC_MAX_VAL ? 0 : pq_push(key, dupmem(value,n), n, 0, PROC_MAX_Q);
+}
+char *moc_proc_queue_pop(const char *key, size_t *n){
+    ProcStr it;
+    if(!key || !*key || strlen(key) > PROC_MAX_KEY || !pq_pop(key, 0, &it)) return NULL;
+    if(n) *n = it.n;
+    return it.p;
 }
 
 /* string.aes128_encrypt/decrypt(dữ liệu, khoá) — AES-128 ECB + PKCS7, khoá = 16 byte đầu (thiếu thì đệm 0).
@@ -1334,7 +1581,38 @@ static int ctl_request(lua_State *L, int kind){
     ctl_escalate(L);
     return ctl_raise(L);
 }
-static int l_os_restart(lua_State *L){ return ctl_request(L, 2); }
+/* os.restart([đường dẫn]) — không tham số: chạy lại chính script. Có đường dẫn (tệp .lua hoặc gói .xpp): kết thúc script này rồi host chạy
+   mục đó. Dạng có tham số + trả `nil/false, lỗi` khi không bắt đầu được: thấy trong open-http-router.lua của gốc
+   (`local ok, err = os.restart(path)`); không có trang tài liệu -> chi tiết khác là UNVERIFIED. */
+extern int moc_host_program_check(const char *path, char *err, size_t cap) __attribute__((weak));   /* 0 = chạy được */
+static char g_restart_target[PATH_MAX];            /* chỉ luồng engine đọc/ghi; host lấy ngay sau khi moc_auto_run* trả về (cùng luồng) */
+int moc_auto_restart_target(char *out, size_t cap){
+    if(!g_restart_target[0]) return 1;
+    int n = snprintf(out, cap, "%s", g_restart_target);
+    g_restart_target[0] = 0;
+    return n < 0 || (size_t)n >= cap;
+}
+static int l_os_restart(lua_State *L){
+    if(g_ctl_req || lua_isnoneornil(L,1)) return ctl_request(L, 2);
+    size_t n; const char *path = luaL_checklstring(L,1,&n);
+    char full[PATH_MAX]; struct stat st; const char *why = NULL;
+    if(memchr(path,0,n) || !realpath(path, full) || stat(full,&st)) why = "không có tệp";
+    else {
+        const char *dot = strrchr(full,'.');
+        if(dot && !strcasecmp(dot,".xpp")){
+            char info[PATH_MAX+16]; struct stat is; snprintf(info, sizeof info, "%s/Info.lua", full);
+            if(!S_ISDIR(st.st_mode) || stat(info,&is) || !S_ISREG(is.st_mode)) why = "gói XPP thiếu Info.lua";
+        }
+        else if(!dot || strcasecmp(dot,".lua")) why = "chỉ chạy được .lua hoặc gói .xpp";
+        else if(!S_ISREG(st.st_mode)) why = "không phải tệp";
+    }
+    /* Kiểm đúng như lúc chạy (Info.lua, yêu cầu gói, tệp chạy, mã nguồn) TRƯỚC khi kết thúc script này. */
+    char detail[1024]; detail[0] = 0;
+    if(!why && moc_host_program_check && moc_host_program_check(full, detail, sizeof detail)) why = detail[0] ? detail : "không chạy được";
+    if(why){ lua_pushboolean(L,0); lua_pushfstring(L,"os.restart: %s: %s", why, path); return 2; }
+    snprintf(g_restart_target, sizeof g_restart_target, "%s", full);
+    return ctl_request(L, 2);
+}
 static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
 static int l_os_is_restart(lua_State *L){       /* nội bộ thread pump: lỗi là sentinel điều khiển (restart/exit)? */
     lua_rawgetp(L, LUA_REGISTRYINDEX, &k_restart_key);
@@ -1523,6 +1801,15 @@ static void cbuf_putc(CBuf *b, char c){ if(cbuf_reserve(b,1)) b->data[b->len++] 
 static void cbuf_put (CBuf *b, const char *s, size_t n){ if(n && cbuf_reserve(b,n)){ memcpy(b->data + b->len, s, n); b->len += n; } }
 static void cbuf_puts(CBuf *b, const char *s){ cbuf_put(b, s, strlen(s)); }
 
+static int cbuf_push_body(lua_State *L){ CBuf *b = (CBuf*)lua_touserdata(L,1); lua_pushlstring(L, b->data ? b->data : "", b->len); return 1; }
+/* Trả bộ đệm thành chuỗi Lua rồi giải phóng, kể cả khi Lua hết bộ nhớ (lỗi được ném lại SAU khi đã free). */
+static int cbuf_push(lua_State *L, CBuf *b){
+    lua_pushcfunction(L, cbuf_push_body); lua_pushlightuserdata(L, b);
+    int rc = lua_pcall(L,1,1,0);
+    cbuf_free(b);
+    return rc ? lua_error(L) : 1;
+}
+
 /* ---------- utils: base64 (RFC 4648) ---------- */
 static const char B64E[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 static int b64v(int c){
@@ -1541,7 +1828,7 @@ static int l_utils_b64enc(lua_State *L){
     if(n-i==1){ unsigned v=s[i]<<16; cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,'='); cbuf_putc(&b,'='); }
     else if(n-i==2){ unsigned v=(s[i]<<16)|(s[i+1]<<8); cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,B64E[(v>>6)&63]); cbuf_putc(&b,'='); }
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_encode: hết bộ nhớ/quá lớn"); }
-    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 }
 static int l_utils_b64dec(lua_State *L){
     size_t n; const char *s=luaL_checklstring(L,1,&n);
@@ -1560,7 +1847,7 @@ static int l_utils_b64dec(lua_State *L){
         if(bits>=8){ bits-=8; cbuf_putc(&b,(char)((acc>>bits)&0xFFu)); acc &= bits? (1u<<bits)-1u : 0u; } }  /* bỏ bit đã tiêu thụ → acc không tích luỹ vô hạn */
     if(strict && (pad>2 || (digits+pad)%4 || acc)) goto invalid;
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_decode: hết bộ nhớ/quá lớn"); }
-    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 invalid:
     cbuf_free(&b);
     lua_pushnil(L);
@@ -1704,17 +1991,29 @@ static int json_enc(lua_State *L, int idx, CBuf *b, int depth, int pretty){
         default: return 0; /* function/userdata/thread */
     }
 }
+/* Toàn bộ việc mã hoá chạy trong lời gọi có bảo vệ: hết bộ nhớ Lua giữa chừng không bỏ rơi bộ đệm. */
+typedef struct { CBuf b; int pretty, ok; } JsonW;
+static int json_enc_body(lua_State *L){
+    JsonW *w = (JsonW*)lua_touserdata(L,1);
+    if(!json_enc(L,2,&w->b,0,w->pretty) || w->b.oom) return 0;
+    lua_pushlstring(L, w->b.data ? w->b.data : "", w->b.len);
+    w->ok = 1; return 1;
+}
 static int l_json_encode(lua_State *L){
     luaL_checkany(L,1);
     int pretty=0;   /* arg 2: true -> 2 khoảng trắng; số -> số khoảng trắng (trần 8); mặc định nén */
     if(lua_isboolean(L,2)) pretty = lua_toboolean(L,2) ? 2 : 0;
     else if(lua_isnumber(L,2)){ lua_Integer p=lua_tointeger(L,2); if(p<0)p=0; if(p>8)p=8; pretty=(int)p; }
-    CBuf b; cbuf_init(&b);
-    int ok = json_enc(L,1,&b,0,pretty);
-    if(!ok || b.oom){ cbuf_free(&b); return luaL_error(L,"json.encode: không mã hoá được (UTF-8/kiểu lạ/quá sâu/NaN/quá lớn)"); }
-    lua_pushlstring(L, b.data?b.data:"", b.len); cbuf_free(&b); return 1;
+    JsonW w = { .pretty = pretty }; cbuf_init(&w.b);
+    lua_pushcfunction(L, json_enc_body); lua_pushlightuserdata(L, &w); lua_pushvalue(L,1);
+    int rc = lua_pcall(L,2,1,0);
+    cbuf_free(&w.b);
+    if(rc) return lua_error(L);
+    if(!w.ok) return luaL_error(L,"json.encode: không mã hoá được (UTF-8/kiểu lạ/quá sâu/NaN/quá lớn)");
+    return 1;
 }
-typedef struct { const char *p, *end; int depth, preserve; } JsonR;
+/* scratch: bộ đệm dùng chung cho mọi chuỗi của một lần đọc, giải phóng ở json_decode_text. top: số phần tử của mảng ngoài cùng, -1 = không phải mảng. */
+typedef struct { const char *p, *end; int depth, preserve, ok; CBuf scratch; lua_Integer top; } JsonR;
 static int jhex(int c){ if(c>='0'&&c<='9')return c-'0'; if(c>='a'&&c<='f')return c-'a'+10; if(c>='A'&&c<='F')return c-'A'+10; return -1; }
 static int jutf8(unsigned cp, char *o){
     if(cp<0x80){ o[0]=(char)cp; return 1; }
@@ -1725,33 +2024,33 @@ static int jutf8(unsigned cp, char *o){
 static void json_skip_ws(JsonR *r){ while(r->p<r->end){ char c=*r->p; if(c==' '||c=='\t'||c=='\n'||c=='\r') r->p++; else break; } }
 static int json_parse_val(lua_State *L, JsonR *r);
 static int json_parse_string(lua_State *L, JsonR *r){ /* *r->p == '"' */
-    r->p++; CBuf b; cbuf_init(&b);
+    r->p++; CBuf *b = &r->scratch; b->len = 0; b->oom = 0;
     while(r->p<r->end){ unsigned char c=(unsigned char)*r->p++;
-        if(c=='"'){ if(b.oom){ cbuf_free(&b); return 0; } lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1; }
+        if(c=='"'){ if(b->oom) return 0; lua_pushlstring(L,b->data?b->data:"",b->len); return 1; }
         if(c=='\\'){
-            if(r->p>=r->end){ cbuf_free(&b); return 0; }
+            if(r->p>=r->end)return 0;
             char e=*r->p++;
             switch(e){
-                case '"': cbuf_putc(&b,'"'); break;  case '\\': cbuf_putc(&b,'\\'); break; case '/': cbuf_putc(&b,'/'); break;
-                case 'b': cbuf_putc(&b,'\b'); break; case 'f': cbuf_putc(&b,'\f'); break;  case 'n': cbuf_putc(&b,'\n'); break;
-                case 'r': cbuf_putc(&b,'\r'); break; case 't': cbuf_putc(&b,'\t'); break;
+                case '"': cbuf_putc(b,'"'); break;  case '\\': cbuf_putc(b,'\\'); break; case '/': cbuf_putc(b,'/'); break;
+                case 'b': cbuf_putc(b,'\b'); break; case 'f': cbuf_putc(b,'\f'); break;  case 'n': cbuf_putc(b,'\n'); break;
+                case 'r': cbuf_putc(b,'\r'); break; case 't': cbuf_putc(b,'\t'); break;
                 case 'u': {
-                    if(r->end - r->p < 4){ cbuf_free(&b); return 0; }
-                    unsigned cp=0; for(int i=0;i<4;i++){ int h=jhex((unsigned char)r->p[i]); if(h<0){ cbuf_free(&b); return 0; } cp=(cp<<4)|h; }
+                    if(r->end - r->p < 4)return 0;
+                    unsigned cp=0; for(int i=0;i<4;i++){ int h=jhex((unsigned char)r->p[i]); if(h<0)return 0; cp=(cp<<4)|h; }
                     r->p+=4;
                     if(cp>=0xD800 && cp<=0xDBFF && r->end-r->p>=6 && r->p[0]=='\\' && r->p[1]=='u'){
                         unsigned lo=0; int ok=1; for(int i=0;i<4;i++){ int h=jhex((unsigned char)r->p[2+i]); if(h<0){ ok=0; break; } lo=(lo<<4)|h; }
                         if(ok && lo>=0xDC00 && lo<=0xDFFF){ r->p+=6; cp=0x10000 + ((cp-0xD800)<<10) + (lo-0xDC00); }
                     }
-                    if(cp>=0xD800 && cp<=0xDFFF){ cbuf_free(&b); return 0; }
-                    char u[4]; int ul=jutf8(cp,u); cbuf_put(&b,u,(size_t)ul); break;
+                    if(cp>=0xD800 && cp<=0xDFFF)return 0;
+                    char u[4]; int ul=jutf8(cp,u); cbuf_put(b,u,(size_t)ul); break;
                 }
-                default: cbuf_free(&b); return 0;
+                default: return 0;
             }
-        } else if(c < 0x20){ cbuf_free(&b); return 0; } /* ký tự điều khiển chưa escape */
-        else cbuf_putc(&b,(char)c);
+        } else if(c < 0x20)return 0; /* ký tự điều khiển chưa escape */
+        else cbuf_putc(b,(char)c);
     }
-    cbuf_free(&b); return 0; /* chuỗi chưa đóng */
+    return 0; /* chuỗi chưa đóng */
 }
 static int json_parse_val(lua_State *L, JsonR *r){
     if(r->depth > MOC_JSON_MAXDEPTH || !lua_checkstack(L,6)) return 0;
@@ -1768,7 +2067,7 @@ static int json_parse_val(lua_State *L, JsonR *r){
             lua_setmetatable(L,-2);
         }
         json_skip_ws(r);
-        if(r->p<r->end && *r->p==(isobj?'}':']')){ r->p++; r->depth--; return 1; }
+        if(r->p<r->end && *r->p==(isobj?'}':']')){ r->p++; r->depth--; if(!isobj && !r->depth) r->top = 0; return 1; }
         lua_Integer ai=1;
         for(;;){
             json_skip_ws(r);
@@ -1788,7 +2087,7 @@ static int json_parse_val(lua_State *L, JsonR *r){
             if(r->p>=r->end){ lua_pop(L,1); return 0; }
             char d=*r->p++;
             if(d==',') continue;
-            if(d==(isobj?'}':']')){ r->depth--; return 1; }
+            if(d==(isobj?'}':']')){ r->depth--; if(!isobj && !r->depth) r->top = ai - 1; return 1; }
             lua_pop(L,1); return 0;
         }
     }
@@ -1830,13 +2129,27 @@ static int json_parse_val(lua_State *L, JsonR *r){
     lua_pushnumber(L,d);
     return 1;
 }
-static int l_json_decode(lua_State *L){
-    size_t n; const char *s=luaL_checklstring(L,1,&n);
-    JsonR r = { s, s+n, 0, lua_isboolean(L,2) && lua_toboolean(L,2) };
-    if(!json_utf8(s,n) || !json_parse_val(L,&r)){ lua_pushnil(L); lua_pushstring(L,"json.decode: JSON không hợp lệ"); return 2; }
+static int json_dec_body(lua_State *L){ JsonR *r = (JsonR*)lua_touserdata(L,1); return r->ok = json_parse_val(L,r); }
+/* Đẩy giá trị (hoặc nil, lỗi) như json.decode. s phải còn trên stack hoặc là bộ nhớ C. top (tuỳ chọn): số phần tử của mảng ngoài cùng kể cả null, -1 = không phải mảng. */
+static int json_decode_text(lua_State *L, const char *s, size_t n, int preserve, lua_Integer *top){
+    JsonR r = { .p = s, .end = s+n, .preserve = preserve, .top = -1 };
+    cbuf_init(&r.scratch);
+    if(json_utf8(s,n)){
+        lua_pushcfunction(L, json_dec_body); lua_pushlightuserdata(L, &r);
+        int rc = lua_pcall(L,1,1,0);
+        cbuf_free(&r.scratch);
+        if(rc) return lua_error(L);
+        if(!r.ok) lua_pop(L,1);
+    }
+    if(!r.ok){ lua_pushnil(L); lua_pushstring(L,"json.decode: JSON không hợp lệ"); return 2; }
     json_skip_ws(&r);
     if(r.p != r.end){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"json.decode: dư ký tự sau JSON"); return 2; }
+    if(top) *top = r.top;
     return 1;
+}
+static int l_json_decode(lua_State *L){
+    size_t n; const char *s=luaL_checklstring(L,1,&n);
+    return json_decode_text(L, s, n, lua_isboolean(L,2) && lua_toboolean(L,2), NULL);
 }
 
 /* ---------- utils: hex + url (C thuần, test được) ---------- */
@@ -1846,7 +2159,7 @@ static int l_utils_hexenc(lua_State *L){
     CBuf b; cbuf_init(&b);
     for(size_t i=0;i<n;i++){ cbuf_putc(&b,H[s[i]>>4]); cbuf_putc(&b,H[s[i]&0xF]); }
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.hex_encode: quá lớn"); }
-    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 }
 static int l_utils_hexdec(lua_State *L){
     size_t n; const char *s=luaL_checklstring(L,1,&n);
@@ -1859,7 +2172,7 @@ static int l_utils_hexdec(lua_State *L){
     }
     if(hi>=0){ cbuf_free(&b); return luaL_error(L,"utils.hex_decode: số ký tự hex lẻ"); }
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.hex_decode: quá lớn"); }
-    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 }
 static int url_unreserved(int c){ return (c>='A'&&c<='Z')||(c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='-'||c=='_'||c=='.'||c=='~'; }
 static int l_utils_urlenc(lua_State *L){
@@ -1870,7 +2183,7 @@ static int l_utils_urlenc(lua_State *L){
         if(url_unreserved(c)) cbuf_putc(&b,(char)c);
         else { cbuf_putc(&b,'%'); cbuf_putc(&b,H[c>>4]); cbuf_putc(&b,H[c&0xF]); } }
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.url_encode: quá lớn"); }
-    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 }
 static int l_utils_urldec(lua_State *L){
     size_t n; const char *s=luaL_checklstring(L,1,&n);
@@ -1884,7 +2197,7 @@ static int l_utils_urldec(lua_State *L){
             cbuf_putc(&b,(char)((h1<<4)|h2)); i+=2;
         } else cbuf_putc(&b,(char)c); }
     if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.url_decode: quá lớn"); }
-    lua_pushlstring(L,b.data?b.data:"",b.len); cbuf_free(&b); return 1;
+    return cbuf_push(L, &b);
 }
 
 /* ---------- utils.md5 (RFC 1321, C thuần — test theo vector chuẩn) ---------- */
@@ -4294,6 +4607,15 @@ static void hook(lua_State *L, lua_Debug *ar){
         }
     }
     ctl_check(L);
+    if(g_dict_left){                               /* proc_dict_run: đếm lệnh, không tạm dừng khi đang giữ khoá kho */
+        if(ar->event == LUA_HOOKCOUNT && g_dict_left > 0 && (g_dict_left -= MOC_HOOK_COUNT) == 0){
+            g_dict_left = -1;
+            /* như ctl_escalate: thêm móc ở MỖI lời gọi -> lỗi ném ngoài pcall mà mã dùng để nuốt lỗi */
+            if(lua_gethook(L)) lua_sethook(L, hook, LUA_MASKCOUNT|LUA_MASKCALL, MOC_HOOK_COUNT);
+        }
+        if(g_dict_left < 0) luaL_error(L, "proc_dict_run: vượt giới hạn số lệnh");
+        return;
+    }
     pause_point(L);
 }
 
@@ -4400,6 +4722,407 @@ static int l_webview_destroy(lua_State *L){ return l_webview_op(L,6); }
 static int l_webview_reveal(lua_State *L){ return l_webview_op(L,5); }   /* hiện lại sau hide (dùng nội bộ cho dạng bảng gốc) */
 
 #include "HostExtras.h"
+/* plist.* + string.compare_version tách khỏi PRELUDE: engine và bộ dựng XUI (moc_xui_document) cùng nạp. Chạy TRƯỚC PRELUDE. */
+static const char *SHARED_LUA =
+ /* plist: property list TOÀN DIỆN — XML + binary (bplist00), 2 chiều.
+    encode(v[,fmt]): fmt=nil/'xml' -> XML; fmt='binary'/'bin' -> plist.encode_binary (bplist00).
+      Kiểu: nil/bool/integer/real/string/table(array|dict khoá-chuỗi) + wrapper data/date/uid.
+    decode(s[,opts]): tự nhận XML hay bplist00. opts.typed=true -> trả wrapper cho data/date/uid
+      (để round-trip); mặc định data->byte, date->chuỗi ISO UTC, uid->số.
+    Wrapper: plist.data(bytes), plist.date(secs2001|ISO), plist.uid(n); plist.is_wrapped/wrap_tag.
+    Round-trip: decode(x,{typed=true}) rồi encode(...,'binary'|'xml') bảo toàn kiểu/giá trị.
+    read(path[,opts]) / write(path,v[,fmt]). Khoá dict phải là chuỗi; phát hiện tham chiếu vòng. */
+ "plist = plist or {}\n"
+ "do\n"
+ /* ---- wrapper kiểu dữ liệu: data/date/uid (để encode phát ra <data>/<date>/uid + round-trip) ---- */
+ "  local PLMT = {}\n"
+ "  local function mkwrap(tag, val) return setmetatable({tag=tag, val=val}, PLMT) end\n"
+ "  function plist.data(s) if type(s) ~= 'string' then error('plist.data: cần chuỗi byte') end return mkwrap('data', s) end\n"
+ "  function plist.date(x)\n"
+ "    local t = type(x)\n"
+ "    if t ~= 'number' and t ~= 'string' then error('plist.date: cần số (giây từ 2001 UTC) hoặc chuỗi ISO 8601') end\n"
+ "    return mkwrap('date', x) end\n"
+ "  function plist.uid(n) local i = math.tointeger(n) if not i or i < 0 then error('plist.uid: cần số nguyên không âm') end return mkwrap('uid', i) end\n"
+ "  function plist.is_wrapped(v) return getmetatable(v) == PLMT end\n"
+ "  function plist.wrap_tag(v) if getmetatable(v) == PLMT then return v.tag end return nil end\n"
+ "  plist._PLMT = PLMT\n"
+ /* Mảng RỖNG không phân biệt được với từ điển rỗng trong Lua: đọc typed gắn metatable này, encode phát ra <array>. */
+ "  local ARR = {__name = 'plist.array'}\n"
+ "  plist.array_mt = ARR\n"
+ "  local function isarr(t, n, cnt) local m = getmetatable(t) return cnt == n and (n > 0 or m == ARR or (m ~= nil and json and m == json.array_mt)) end\n"
+ /* days_from_civil (Howard Hinnant) + ISO 8601 UTC -> giây kể từ 2001-01-01 (thuần số nguyên, không lệ thuộc timezone) */
+ "  local function days_from_civil(y, m, d)\n"
+ "    if m <= 2 then y = y - 1 end\n"
+ "    local era = ((y >= 0) and y or (y - 399)) // 400\n"
+ "    local yoe = y - era * 400\n"
+ "    local mp = (m > 2) and (m - 3) or (m + 9)\n"
+ "    local doy = (153 * mp + 2) // 5 + d - 1\n"
+ "    local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy\n"
+ "    return era * 146097 + doe - 719468\n"
+ "  end\n"
+ "  local function iso_to_secs2001(str)\n"
+ "    local Y, Mo, D, H, Mi, S = str:match('^(%d%d%d%d)-(%d%d)-(%d%d)[T ](%d%d):(%d%d):(%d%d)')\n"
+ "    if not Y then return nil end\n"
+ "    local days = days_from_civil(tonumber(Y), tonumber(Mo), tonumber(D))\n"
+ "    return days * 86400 + tonumber(H) * 3600 + tonumber(Mi) * 60 + tonumber(S) - 978307200\n"
+ "  end\n"
+ "  local function wtag(v) if getmetatable(v) == PLMT then return v.tag end return nil end\n"
+ "  local function xesc(s) return (s:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')) end\n"
+ "  local function xunesc(s)\n"
+ "    s = s:gsub('&lt;','<'):gsub('&gt;','>'):gsub('&quot;','\\34'):gsub('&#39;','\\39'):gsub('&apos;','\\39')\n"
+ "    return (s:gsub('&amp;','&'))\n"
+ "  end\n"
+ "  local function enc(v, out, depth, seen)\n"
+ "    if depth > 64 then error('plist: lồng quá sâu') end\n"
+ "    local wt = wtag(v)\n"
+ "    if wt == 'data' then out[#out+1] = '<data>'..utils.base64_encode(v.val)..'</data>' return\n"
+ "    elseif wt == 'date' then local d = v.val if type(d) == 'number' then d = os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(d + 978307200)) end out[#out+1] = '<date>'..xesc(d)..'</date>' return\n"
+ "    elseif wt == 'uid' then out[#out+1] = '<dict><key>CF$UID</key><integer>'..tostring(v.val)..'</integer></dict>' return end\n"
+ "    local t = type(v)\n"
+ "    if t == 'boolean' then out[#out+1] = v and '<true/>' or '<false/>'\n"
+ "    elseif t == 'number' then\n"
+ "      if math.type(v) == 'integer' then out[#out+1] = '<integer>'..tostring(v)..'</integer>'\n"
+ "      else out[#out+1] = '<real>'..string.format('%.17g', v)..'</real>' end\n"
+ "    elseif t == 'string' then out[#out+1] = '<string>'..xesc(v)..'</string>'\n"
+ "    elseif t == 'table' then\n"
+ "      if seen[v] then error('plist: tham chiếu vòng') end\n"
+ "      seen[v] = true\n"
+ "      local n = #v\n"
+ "      local cnt = 0\n"
+ "      for _ in pairs(v) do cnt = cnt + 1 end\n"
+ "      if isarr(v, n, cnt) then\n"
+ "        out[#out+1] = '<array>'\n"
+ "        for i = 1, n do enc(v[i], out, depth+1, seen) end\n"
+ "        out[#out+1] = '</array>'\n"
+ "      else\n"
+ "        out[#out+1] = '<dict>'\n"
+ "        local keys = {}\n"
+ "        for k in pairs(v) do\n"
+ "          if type(k) ~= 'string' then error('plist: khoá dict phải là chuỗi') end\n"
+ "          keys[#keys+1] = k\n"
+ "        end\n"
+ "        table.sort(keys)\n"
+ "        for _, k in ipairs(keys) do\n"
+ "          out[#out+1] = '<key>'..xesc(k)..'</key>'\n"
+ "          enc(v[k], out, depth+1, seen)\n"
+ "        end\n"
+ "        out[#out+1] = '</dict>'\n"
+ "      end\n"
+ "      seen[v] = nil\n"
+ "    else error('plist: không hỗ trợ kiểu '..t) end\n"
+ "  end\n"
+ "  function plist.encode(v, fmt)\n"
+ "    if fmt == 'binary' or fmt == 'bin' then\n"
+ "      local ok, res = pcall(plist.encode_binary, v)\n"
+ "      if not ok then return nil, res end\n"
+ "      return res\n"
+ "    end\n"
+ "    local out = {'<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>', '<plist version=\\\"1.0\\\">'}\n"
+ "    local ok, err = pcall(enc, v, out, 0, {})\n"
+ "    if not ok then return nil, err end\n"
+ "    out[#out+1] = '</plist>'\n"
+ "    return table.concat(out, '\\n')\n"
+ "  end\n"
+ /* plist.encode_binary — sinh bplist00 THUẦN Lua 5.4 (string.pack/utf8). Hỗ trợ
+    nil/bool/int(1/2/4/8B)/real(double)/string(ASCII|UTF-16BE)/data/date/uid/array/dict.
+    Phát hiện tham chiếu vòng (stack). Round-trip với plist.decode(...,{typed=true}). */
+ "  function plist.encode_binary(v)\n"
+ "    local objs, stack = {}, {}\n"
+ "    local function emit(desc) objs[#objs+1] = desc return #objs - 1 end\n"
+ "    local function byteWidth(maxval) local w = 1 while w < 8 and (1 << (w*8)) <= maxval do w = w + 1 end return w end\n"
+ "    local add\n"
+ "    add = function(x, depth)\n"
+ "      if depth > 100 then error('plist bin encode: lồng quá sâu') end\n"
+ "      local w = wtag(x)\n"
+ "      if w == 'data' then return emit({k='data', s=x.val})\n"
+ "      elseif w == 'uid' then return emit({k='uid', n=x.val})\n"
+ "      elseif w == 'date' then local secs = x.val\n"
+ "        if type(secs) == 'string' then secs = iso_to_secs2001(secs) if not secs then error('plist bin encode: date ISO sai') end end\n"
+ "        return emit({k='date', d=secs}) end\n"
+ "      local t = type(x)\n"
+ "      if x == nil then return emit({k='null'})\n"
+ "      elseif t == 'boolean' then return emit({k='bool', b=x})\n"
+ "      elseif t == 'number' then if math.type(x) == 'integer' then return emit({k='int', n=x}) else return emit({k='real', d=x}) end\n"
+ "      elseif t == 'string' then return emit({k='str', s=x})\n"
+ "      elseif t == 'table' then\n"
+ "        if stack[x] then error('plist bin encode: tham chiếu vòng') end\n"
+ "        stack[x] = true\n"
+ "        local n = #x local cnt = 0 for _ in pairs(x) do cnt = cnt + 1 end\n"
+ "        local idx = #objs objs[idx+1] = false\n"
+ "        if isarr(x, n, cnt) then\n"
+ "          local refs = {} for i = 1, n do refs[i] = add(x[i], depth+1) end\n"
+ "          objs[idx+1] = {k='array', refs=refs}\n"
+ "        else\n"
+ "          local keys = {}\n"
+ "          for k in pairs(x) do if type(k) ~= 'string' then error('plist bin encode: khoá dict phải là chuỗi') end keys[#keys+1] = k end\n"
+ "          table.sort(keys)\n"
+ "          local kref, vref = {}, {}\n"
+ "          for _, k in ipairs(keys) do kref[#kref+1] = add(k, depth+1) vref[#vref+1] = add(x[k], depth+1) end\n"
+ "          objs[idx+1] = {k='dict', kref=kref, vref=vref}\n"
+ "        end\n"
+ "        stack[x] = nil\n"
+ "        return idx\n"
+ "      else error('plist bin encode: không hỗ trợ kiểu '..t) end\n"
+ "    end\n"
+ "    local top = add(v, 0)\n"
+ "    local numObjects = #objs\n"
+ "    local refSize = byteWidth(numObjects - 1 > 0 and numObjects - 1 or 0)\n"
+ "    local function packInt(n)\n"
+ "      if n >= 0 and n < 0x100 then return string.char(0x10)..string.pack('>I1', n)\n"
+ "      elseif n >= 0 and n < 0x10000 then return string.char(0x11)..string.pack('>I2', n)\n"
+ "      elseif n >= 0 and n < 0x100000000 then return string.char(0x12)..string.pack('>I4', n)\n"
+ "      else return string.char(0x13)..string.pack('>i8', n) end\n"
+ "    end\n"
+ "    local function sizeField(hi, count)\n"
+ "      if count < 15 then return string.char(hi | count) else return string.char(hi | 0x0F)..packInt(count) end\n"
+ "    end\n"
+ "    local parts = {}\n"
+ "    for i = 1, numObjects do\n"
+ "      local o = objs[i] local s\n"
+ "      if o.k == 'null' then s = string.char(0x00)\n"
+ "      elseif o.k == 'bool' then s = string.char(o.b and 0x09 or 0x08)\n"
+ "      elseif o.k == 'int' then s = packInt(o.n)\n"
+ "      elseif o.k == 'real' then s = string.char(0x23)..string.pack('>d', o.d)\n"
+ "      elseif o.k == 'date' then s = string.char(0x33)..string.pack('>d', o.d + 0.0)\n"
+ "      elseif o.k == 'data' then s = sizeField(0x40, #o.s)..o.s\n"
+ "      elseif o.k == 'uid' then local n = o.n local w = (n < 0x100) and 1 or ((n < 0x10000) and 2 or ((n < 0x100000000) and 4 or 8))\n"
+ "        s = string.char(0x80 | (w-1))..string.pack('>I'..w, n)\n"
+ "      elseif o.k == 'str' then\n"
+ "        local ascii = true for j = 1, #o.s do if o.s:byte(j) >= 128 then ascii = false break end end\n"
+ "        if ascii then s = sizeField(0x50, #o.s)..o.s\n"
+ "        else local units = {}\n"
+ "          for _, cp in utf8.codes(o.s) do\n"
+ "            if cp <= 0xFFFF then units[#units+1] = string.pack('>I2', cp)\n"
+ "            else local c2 = cp - 0x10000 units[#units+1] = string.pack('>I2', 0xD800 + (c2 >> 10))..string.pack('>I2', 0xDC00 + (c2 & 0x3FF)) end\n"
+ "          end\n"
+ "          local u16 = table.concat(units) s = sizeField(0x60, #u16 // 2)..u16\n"
+ "        end\n"
+ "      elseif o.k == 'array' then local b = {} for _, r in ipairs(o.refs) do b[#b+1] = string.pack('>I'..refSize, r) end s = sizeField(0xA0, #o.refs)..table.concat(b)\n"
+ "      elseif o.k == 'dict' then local b = {}\n"
+ "        for _, r in ipairs(o.kref) do b[#b+1] = string.pack('>I'..refSize, r) end\n"
+ "        for _, r in ipairs(o.vref) do b[#b+1] = string.pack('>I'..refSize, r) end\n"
+ "        s = sizeField(0xD0, #o.kref)..table.concat(b)\n"
+ "      else error('plist bin encode: kiểu đối tượng lạ') end\n"
+ "      parts[i] = s\n"
+ "    end\n"
+ "    local header = 'bplist00'\n"
+ "    local offsets, pos = {}, #header\n"
+ "    for i = 1, numObjects do offsets[i] = pos pos = pos + #parts[i] end\n"
+ "    local tableOff = pos\n"
+ "    local offSize = byteWidth(tableOff)\n"
+ "    local offtab = {} for i = 1, numObjects do offtab[i] = string.pack('>I'..offSize, offsets[i]) end\n"
+ "    local trailer = string.char(0,0,0,0,0,0)..string.pack('>I1', offSize)..string.pack('>I1', refSize)\n"
+ "      ..string.pack('>I8', numObjects)..string.pack('>I8', top)..string.pack('>I8', tableOff)\n"
+ "    return header..table.concat(parts)..table.concat(offtab)..trailer\n"
+ "  end\n"
+ /* plist.decode_binary — giải mã binary plist (bplist00) THUẦN Lua 5.4 (string.unpack/utf8).
+    Hỗ trợ null/bool/int/real/date(→ISO UTC)/data(→byte)/ASCII+UTF-16 string/array/dict/uid(→số).
+    Kiểm biên chặt mọi lần đọc (chống overread). Giới hạn: uid trả số thô; không giải NSKeyedArchiver. */
+ "  function plist.decode_binary(s, typed)\n"
+ "    local n = #s\n"
+ "    if n < 40 or s:sub(1,8) ~= 'bplist00' then return nil, 'plist: không phải bplist00' end\n"
+ "    local function rd(pos, sz)\n"
+ "      if sz < 1 or sz > 8 or pos < 1 or pos+sz-1 > n then error('plist bin: đọc ngoài biên') end\n"
+ "      local v = 0; for i=0,sz-1 do v = v*256 + s:byte(pos+i) end; return v\n"
+ "    end\n"
+ "    local function u8(pos) if pos < 1 or pos > n then error('plist bin: byte ngoài biên') end return s:byte(pos) end\n"
+ "    local offSize, refSize = u8(n-25), u8(n-24)\n"
+ "    if offSize < 1 or offSize > 8 or refSize < 1 or refSize > 8 then return nil, 'plist bin: trailer sai' end\n"
+ "    local numObj, topIdx, tableOff = rd(n-23,8), rd(n-15,8), rd(n-7,8)\n"
+ "    if numObj < 1 or numObj > 1000000 then return nil, 'plist bin: numObjects bất thường' end\n"
+ "    local function objOff(i) if i < 0 or i >= numObj then error('plist bin: chỉ số đối tượng ngoài biên') end return rd(tableOff + i*offSize + 1, offSize) end\n"
+ "    local function sized(pos) local info = u8(pos) % 16; pos = pos + 1\n"
+ "      if info == 15 then local m = u8(pos); if m // 16 ~= 1 then error('plist bin: length marker sai') end\n"
+ "        local isz = 1 << (m % 16); pos = pos + 1; local cnt = rd(pos, isz); return cnt, pos + isz end\n"
+ "      return info, pos end\n"
+ /* UTF-16BE → UTF-8; cặp surrogate hợp lệ mới ghép, surrogate lẻ/thiếu → U+FFFD (không ghi byte rác). */
+ "    local function utf16be(pos, units) local buf = {} local i = 0\n"
+ "      while i < units do local hi = rd(pos+i*2,2); i = i + 1\n"
+ "        if hi >= 0xD800 and hi <= 0xDBFF then\n"
+ "          if i < units then local lo = rd(pos+i*2,2)\n"
+ "            if lo >= 0xDC00 and lo <= 0xDFFF then i = i + 1\n"
+ "              buf[#buf+1] = utf8.char(0x10000 + (hi-0xD800)*0x400 + (lo-0xDC00))\n"
+ "            else buf[#buf+1] = utf8.char(0xFFFD) end\n"
+ "          else buf[#buf+1] = utf8.char(0xFFFD) end\n"
+ "        elseif hi >= 0xDC00 and hi <= 0xDFFF then buf[#buf+1] = utf8.char(0xFFFD)\n"
+ "        else buf[#buf+1] = utf8.char(hi) end end\n"
+ "      return table.concat(buf) end\n"
+ "    local parse\n"
+ "    parse = function(idx, depth)\n"
+ "      if depth > 64 then error('plist bin: lồng quá sâu') end\n"
+ "      local pos = objOff(idx) + 1\n"
+ "      local m = u8(pos); local hi = m // 16; local lo = m % 16\n"
+ "      if hi == 0 then if lo == 0 then return nil elseif lo == 8 then return false elseif lo == 9 then return true else error('plist bin: marker 0x0'..lo) end\n"
+ "      elseif hi == 1 then local sz = 1 << lo; if sz == 8 then return (string.unpack('>i8', s, pos+1)) else return rd(pos+1, sz) end\n"
+ "      elseif hi == 2 then if lo == 2 then return (string.unpack('>f', s, pos+1)) elseif lo == 3 then return (string.unpack('>d', s, pos+1)) else error('plist bin: real size') end\n"
+ "      elseif hi == 3 then if lo ~= 3 then error('plist bin: date marker sai') end local secs = string.unpack('>d', s, pos+1); if typed then return plist.date(secs) end return os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(secs + 978307200))\n"
+ "      elseif hi == 4 then local c,p = sized(pos); if p+c-1 > n then error('plist bin: data ngoài biên') end local b = s:sub(p, p+c-1) if typed then return plist.data(b) end return b\n"
+ "      elseif hi == 5 then local c,p = sized(pos); if p+c-1 > n then error('plist bin: ascii ngoài biên') end return s:sub(p, p+c-1)\n"
+ "      elseif hi == 6 then local c,p = sized(pos); return utf16be(p, c)\n"
+ "      elseif hi == 8 then local u = rd(pos+1, lo+1) if typed then return plist.uid(u) end return u\n"
+ "      elseif hi == 10 then local c,p = sized(pos); local a = {} for i=0,c-1 do a[i+1] = parse(rd(p+i*refSize, refSize), depth+1) end return typed and setmetatable(a, ARR) or a\n"
+ "      elseif hi == 13 then local c,p = sized(pos); local d = {} for i=0,c-1 do\n"
+ "          local k = parse(rd(p+i*refSize, refSize), depth+1); if type(k) ~= 'string' then k = tostring(k) end\n"
+ "          d[k] = parse(rd(p+(c+i)*refSize, refSize), depth+1) end return d\n"
+ "      else error('plist bin: kiểu 0x'..string.format('%x', hi)..' không hỗ trợ') end\n"
+ "    end\n"
+ "    local ok, res = pcall(parse, topIdx, 0)\n"
+ "    if not ok then return nil, tostring(res) end\n"
+ "    return res\n"
+ "  end\n"
+ "  function plist.decode(xml, opts)\n"
+ "    local typed = opts and opts.typed\n"
+ "    if type(xml) == 'string' and xml:sub(1,8) == 'bplist00' then return plist.decode_binary(xml, typed) end\n"
+ "    if type(xml) ~= 'string' then return nil, 'plist.decode: cần chuỗi' end\n"
+ "    local pos, len = 1, #xml\n"
+ "    local function skipws() local _, e = xml:find('^[ \\t\\r\\n]*', pos) if e and e >= pos then pos = e + 1 end end\n"
+ "    local function nexttag()\n"
+ "      skipws()\n"
+ "      while pos <= len do\n"
+ "        local two = xml:sub(pos, pos+1)\n"
+ "        if two == '<?' then local e = xml:find('?>', pos, true) if not e then return nil end pos = e + 2 skipws()\n"
+ "        elseif xml:sub(pos, pos+3) == '<!--' then local e = xml:find('-->', pos, true) if not e then return nil end pos = e + 3 skipws()\n"
+ "        elseif two == '<!' then local e = xml:find('>', pos, true) if not e then return nil end pos = e + 1 skipws()\n"
+ "        else break end\n"
+ "      end\n"
+ "      if pos > len or xml:sub(pos, pos) ~= '<' then return nil end\n"
+ "      local isclose = xml:sub(pos+1, pos+1) == '/'\n"
+ "      local st = isclose and pos + 2 or pos + 1\n"
+ "      local e = xml:find('>', st, true)\n"
+ "      if not e then return nil end\n"
+ "      local inner = xml:sub(st, e - 1)\n"
+ "      local selfc = inner:sub(-1) == '/'\n"
+ "      if selfc then inner = inner:sub(1, -2) end\n"
+ "      local name = inner:match('^[ \\t\\r\\n]*([%a][%w_:]*)')\n"
+ "      pos = e + 1\n"
+ "      return name, selfc, isclose\n"
+ "    end\n"
+ "    local function readtext(tag)\n"
+ "      local close = '</' .. tag .. '>'\n"
+ "      local e = xml:find(close, pos, true)\n"
+ "      if not e then error('plist: thiếu ' .. close) end\n"
+ "      local txt = xml:sub(pos, e - 1)\n"
+ "      pos = e + #close\n"
+ "      return txt\n"
+ "    end\n"
+ "    local parse, parsev\n"
+ "    parsev = function(tag, selfc, depth)\n"
+ "      if depth > 64 then error('plist: lồng quá sâu') end\n"
+ "      if selfc then\n"
+ "        if tag == 'true' then return true elseif tag == 'false' then return false\n"
+ "        elseif tag == 'string' then return '' elseif tag == 'array' then return typed and setmetatable({}, ARR) or {}\n"
+ "        elseif tag == 'dict' then return {} elseif tag == 'data' then return ''\n"
+ "        elseif tag == 'integer' then return 0 elseif tag == 'real' then return 0.0\n"
+ "        else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '/>') end\n"
+ "      end\n"
+ "      return parse(tag, depth)\n"
+ "    end\n"
+ "    parse = function(tag, depth)\n"
+ "      if tag == 'string' then return xunesc(readtext('string'))\n"
+ "      elseif tag == 'integer' then local raw = readtext('integer') local num = tonumber(raw) if not num then error('plist: integer sai: '..raw) end return math.tointeger(num) or num\n"
+ "      elseif tag == 'real' then local raw = readtext('real') local num = tonumber(raw) if not num then error('plist: real sai: '..raw) end return num + 0.0\n"
+ "      elseif tag == 'date' then local d = xunesc(readtext('date')) if typed then return plist.date(d) end return d\n"
+ "      elseif tag == 'data' then local raw = readtext('data'):gsub('[ \\t\\r\\n]', '') local dec = utils.base64_decode(raw) or '' if typed then return plist.data(dec) end return dec\n"
+ "      elseif tag == 'true' then readtext('true') return true\n"
+ "      elseif tag == 'false' then readtext('false') return false\n"
+ "      elseif tag == 'dict' then\n"
+ "        local d = {}\n"
+ "        while true do\n"
+ "          local nm, sc, close = nexttag()\n"
+ "          if not nm then error('plist: dict chưa đóng') end\n"
+ "          if close then break end\n"
+ "          if nm ~= 'key' then error('plist: chờ <key>, gặp <' .. nm .. '>') end\n"
+ "          local key = xunesc(readtext('key'))\n"
+ "          local vnm, vsc, vclose = nexttag()\n"
+ "          if not vnm or vclose then error('plist: thiếu giá trị cho khoá ' .. key) end\n"
+ "          d[key] = parsev(vnm, vsc, depth + 1)\n"
+ "        end\n"
+ "        return d\n"
+ "      elseif tag == 'array' then\n"
+ "        local a = {}\n"
+ "        while true do\n"
+ "          local nm, sc, close = nexttag()\n"
+ "          if not nm then error('plist: array chưa đóng') end\n"
+ "          if close then break end\n"
+ "          a[#a+1] = parsev(nm, sc, depth + 1)\n"
+ "        end\n"
+ "        return typed and setmetatable(a, ARR) or a\n"
+ "      else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '>') end\n"
+ "    end\n"
+ "    local nm, selfc = nexttag()\n"
+ "    while nm and nm ~= 'plist' do nm, selfc = nexttag() end\n"
+ "    if nm ~= 'plist' then return nil, 'plist.decode: thiếu <plist>' end\n"
+ "    if selfc then return nil, 'plist.decode: <plist> rỗng' end\n"
+ "    local vnm, vsc, vclose = nexttag()\n"
+ "    if not vnm or vclose then return nil, 'plist.decode: không có phần tử gốc' end\n"
+ "    local ok, val = pcall(parsev, vnm, vsc, 0)\n"
+ "    if not ok then return nil, val end\n"
+ "    return val\n"
+ "  end\n"
+ "  function plist.read(path, opts)\n"
+ "    local s = file.read(path)\n"
+ "    if not s then return nil, 'plist.read: không đọc được ' .. tostring(path) end\n"
+ "    return plist.decode(s, opts)\n"
+ "  end\n"
+ "  function plist.write(path, v, fmt)\n"
+ "    local s, err = plist.encode(v, fmt)\n"
+ "    if not s then return nil, err end\n"
+ "    local ok, werr = file.write(path, s)\n"
+ "    if not ok then return nil, werr or 'plist.write: ghi lỗi' end\n"
+ "    return true\n"
+ "  end\n"
+ "end\n"
+ /* compare_version (handbook ext-string/string.compare_version): đoạn SỐ cách nhau bởi '.', '-' hoặc dấu cách (nhiều dấu liền = một);
+    dừng ở ký tự lạ đầu tiên; rỗng = 0; đoạn thiếu = 0; trả -1/0/1. */
+ "function string.compare_version(a, b)\n"
+ "  local function parts(v) local t={} for n in tostring(v or ''):match('^[%d%.%- ]*'):gmatch('%d+') do t[#t+1]=tonumber(n) end return t end\n"
+ "  local pa, pb = parts(a), parts(b)\n"
+ "  local m = math.max(#pa, #pb)\n"
+ "  for i=1,m do local x=pa[i] or 0 local y=pb[i] or 0 if x~=y then return (x<y) and -1 or 1 end end\n"
+ "  return 0\n"
+ "end\n"
+ /* bit32 (thư viện chuẩn Lua 5.2, còn trong môi trường gốc 5.3): số 32 bit không dấu. */
+ "bit32 = bit32 or (function()\n"
+ "  local M = 0xffffffff\n"
+ "  local function u(x) local i = math.tointeger(x) if not i then x = tonumber(x) i = x and math.tointeger(math.floor(x + 0.5)) end\n"
+ "    if not i then error('bit32: cần số', 3) end return i & M end\n"
+ "  local function int(x) return math.tointeger(x) or math.tointeger(tonumber(x)) or error('bit32: cần số nguyên', 4) end\n"
+ "  local function field(f, w) f = int(f) w = w == nil and 1 or int(w) if f < 0 or w < 1 or f > 31 or w > 32 or f + w > 32 then error('bit32: ngoài 32 bit', 3) end return f, (1 << w) - 1 end\n"
+ "  local function shl(x, n) x = u(x) n = math.tointeger(n) or error('bit32: cần số nguyên', 3) if n <= -32 or n >= 32 then return 0 end\n"
+ "    if n >= 0 then return (x << n) & M end return x >> -n end\n"
+ "  local function rol(x, n) x = u(x) n = (math.tointeger(n) or error('bit32: cần số nguyên', 3)) % 32 return ((x << n) | (x >> (32 - n))) & M end\n"
+ "  local b = {}\n"
+ "  function b.band(...) local r = M for i = 1, select('#', ...) do r = r & u((select(i, ...))) end return r end\n"
+ "  function b.bor(...) local r = 0 for i = 1, select('#', ...) do r = r | u((select(i, ...))) end return r end\n"
+ "  function b.bxor(...) local r = 0 for i = 1, select('#', ...) do r = r ~ u((select(i, ...))) end return r end\n"
+ "  function b.btest(...) return b.band(...) ~= 0 end\n"
+ "  function b.bnot(x) return ~u(x) & M end\n"
+ "  function b.lshift(x, n) return shl(x, n) end\n"
+ "  function b.rshift(x, n) return shl(x, -(math.tointeger(n) or error('bit32: cần số nguyên', 2))) end\n"
+ "  function b.arshift(x, n) x = u(x) n = math.tointeger(n) or error('bit32: cần số nguyên', 2)\n"
+ "    if n < 0 or x < 0x80000000 then return shl(x, -n) end if n >= 32 then return M end return (x >> n) | (~(M >> n) & M) end\n"
+ "  function b.lrotate(x, n) return rol(x, n) end\n"
+ "  function b.rrotate(x, n) return rol(x, -(math.tointeger(n) or error('bit32: cần số nguyên', 2))) end\n"
+ "  function b.extract(x, f, w) x = u(x) local m f, m = field(f, w) return (x >> f) & m end\n"
+ "  function b.replace(x, v, f, w) x = u(x) v = u(v) local m f, m = field(f, w) return (x & ~(m << f) & M) | ((v & m) << f) end\n"
+ "  return b end)()\n"
+ /* proc_dict_run (handbook proc/proc_dict_run): chạy đoạn mã như MỘT giao dịch trên kho proc_* — luồng khác không chen vào được.
+    Trả chuỗi kết quả ('' nếu mã trả nil) | nil, lỗi. Môi trường chỉ có các hàm liệt kê trong tài liệu. */
+ "if _proc_dict_call then local call, L = _proc_dict_call, load _proc_dict_call = nil\n"
+ "  function proc_dict_run(code)\n"
+ "    if type(code) ~= 'string' then error('proc_dict_run: cần chuỗi mã Lua', 2) end\n"
+ "    local env = {}\n"
+ "    for _, k in ipairs{'assert','error','getmetatable','ipairs','next','pairs','pcall','rawequal','rawget','rawlen','rawset','select','setmetatable',\n"
+ "      'tonumber','tostring','type','xpcall','_VERSION','proc_put','proc_get','proc_take','proc_queue_push','proc_queue_pop','proc_queue_push_back',\n"
+ "      'proc_queue_push_front','proc_queue_pop_front','proc_queue_pop_back','proc_queue_pop_value','proc_queue_count_value','proc_queue_clear',\n"
+ "      'proc_queue_read','proc_queue_size'} do env[k] = _G[k] end\n"
+ "    for _, k in ipairs{'table','string','math','utf8','bit32','json'} do local t = {} for n, v in pairs(_G[k] or {}) do t[n] = v end env[k] = setmetatable(t, getmetatable(_G[k])) end\n"
+ "    env.os = {time = os.time, clock = os.clock} env.sys = {mtime = sys.mtime} env.utils = {gen_uuid = utils.gen_uuid}\n"
+ "    env._G = env\n"
+ "    local fn, err = L(code, '=proc_dict_run', 't', env) if not fn then return nil, err end\n"
+ "    local ok, r = call(fn) if not ok then return nil, tostring(r) end\n"
+ "    if r == nil then return '' end return tostring(r) end end\n";
+
 static const char *PRELUDE =
  "sys.mtime = sys.mtime or sys.tick\n"
  /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
@@ -4637,14 +5360,6 @@ static const char *PRELUDE =
  /* encode_uri_component: giống JS encodeURIComponent — giữ A-Za-z0-9 và -_.!~*'() ; còn lại %XX (UTF-8 byte, hoa). */
  "function string.encode_uri_component(s)\n"
  "  return (tostring(s):gsub(\"[^%w%-_%.!~%*'%(%)]\", function(c) return string.format('%%%02X', string.byte(c)) end))\n"
- "end\n"
- /* compare_version: so sánh chuỗi phiên bản theo các nhóm SỐ (vd '1.3.8-2025...'); trả -1/0/1. */
- "function string.compare_version(a, b)\n"
- "  local function parts(v) local t={} for n in tostring(v):gmatch('%d+') do t[#t+1]=tonumber(n) end return t end\n"
- "  local pa, pb = parts(a), parts(b)\n"
- "  local m = math.max(#pa, #pb)\n"
- "  for i=1,m do local x=pa[i] or 0 local y=pb[i] or 0 if x~=y then return (x<y) and -1 or 1 end end\n"
- "  return 0\n"
  "end\n"
  /* random: chuỗi ngẫu nhiên gồm n ký tự lấy từ charset (mặc định [A-Za-z0-9]); n<0 -> ''. */
  "function string.random(charset, n)\n"
@@ -4911,350 +5626,6 @@ static const char *PRELUDE =
  "function timer.after(ms,fn) return thread.timer_start(ms,fn,false) end\n"
  "function timer.every(ms,fn) return thread.timer_start(ms,fn,true) end\n"
  "function timer.cancel(id) return thread.timer_stop(id) end\n"
- /* plist: property list TOÀN DIỆN — XML + binary (bplist00), 2 chiều.
-    encode(v[,fmt]): fmt=nil/'xml' -> XML; fmt='binary'/'bin' -> plist.encode_binary (bplist00).
-      Kiểu: nil/bool/integer/real/string/table(array|dict khoá-chuỗi) + wrapper data/date/uid.
-    decode(s[,opts]): tự nhận XML hay bplist00. opts.typed=true -> trả wrapper cho data/date/uid
-      (để round-trip); mặc định data->byte, date->chuỗi ISO UTC, uid->số.
-    Wrapper: plist.data(bytes), plist.date(secs2001|ISO), plist.uid(n); plist.is_wrapped/wrap_tag.
-    Round-trip: decode(x,{typed=true}) rồi encode(...,'binary'|'xml') bảo toàn kiểu/giá trị.
-    read(path[,opts]) / write(path,v[,fmt]). Khoá dict phải là chuỗi; phát hiện tham chiếu vòng. */
- "plist = plist or {}\n"
- "do\n"
- /* ---- wrapper kiểu dữ liệu: data/date/uid (để encode phát ra <data>/<date>/uid + round-trip) ---- */
- "  local PLMT = {}\n"
- "  local function mkwrap(tag, val) return setmetatable({tag=tag, val=val}, PLMT) end\n"
- "  function plist.data(s) if type(s) ~= 'string' then error('plist.data: cần chuỗi byte') end return mkwrap('data', s) end\n"
- "  function plist.date(x)\n"
- "    local t = type(x)\n"
- "    if t ~= 'number' and t ~= 'string' then error('plist.date: cần số (giây từ 2001 UTC) hoặc chuỗi ISO 8601') end\n"
- "    return mkwrap('date', x) end\n"
- "  function plist.uid(n) local i = math.tointeger(n) if not i or i < 0 then error('plist.uid: cần số nguyên không âm') end return mkwrap('uid', i) end\n"
- "  function plist.is_wrapped(v) return getmetatable(v) == PLMT end\n"
- "  function plist.wrap_tag(v) if getmetatable(v) == PLMT then return v.tag end return nil end\n"
- "  plist._PLMT = PLMT\n"
- /* days_from_civil (Howard Hinnant) + ISO 8601 UTC -> giây kể từ 2001-01-01 (thuần số nguyên, không lệ thuộc timezone) */
- "  local function days_from_civil(y, m, d)\n"
- "    if m <= 2 then y = y - 1 end\n"
- "    local era = ((y >= 0) and y or (y - 399)) // 400\n"
- "    local yoe = y - era * 400\n"
- "    local mp = (m > 2) and (m - 3) or (m + 9)\n"
- "    local doy = (153 * mp + 2) // 5 + d - 1\n"
- "    local doe = yoe * 365 + yoe // 4 - yoe // 100 + doy\n"
- "    return era * 146097 + doe - 719468\n"
- "  end\n"
- "  local function iso_to_secs2001(str)\n"
- "    local Y, Mo, D, H, Mi, S = str:match('^(%d%d%d%d)-(%d%d)-(%d%d)[T ](%d%d):(%d%d):(%d%d)')\n"
- "    if not Y then return nil end\n"
- "    local days = days_from_civil(tonumber(Y), tonumber(Mo), tonumber(D))\n"
- "    return days * 86400 + tonumber(H) * 3600 + tonumber(Mi) * 60 + tonumber(S) - 978307200\n"
- "  end\n"
- "  local function wtag(v) if getmetatable(v) == PLMT then return v.tag end return nil end\n"
- "  local function xesc(s) return (s:gsub('&','&amp;'):gsub('<','&lt;'):gsub('>','&gt;')) end\n"
- "  local function xunesc(s)\n"
- "    s = s:gsub('&lt;','<'):gsub('&gt;','>'):gsub('&quot;','\\34'):gsub('&#39;','\\39'):gsub('&apos;','\\39')\n"
- "    return (s:gsub('&amp;','&'))\n"
- "  end\n"
- "  local function enc(v, out, depth, seen)\n"
- "    if depth > 64 then error('plist: lồng quá sâu') end\n"
- "    local wt = wtag(v)\n"
- "    if wt == 'data' then out[#out+1] = '<data>'..utils.base64_encode(v.val)..'</data>' return\n"
- "    elseif wt == 'date' then local d = v.val if type(d) == 'number' then d = os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(d + 978307200)) end out[#out+1] = '<date>'..xesc(d)..'</date>' return\n"
- "    elseif wt == 'uid' then out[#out+1] = '<dict><key>CF$UID</key><integer>'..tostring(v.val)..'</integer></dict>' return end\n"
- "    local t = type(v)\n"
- "    if t == 'boolean' then out[#out+1] = v and '<true/>' or '<false/>'\n"
- "    elseif t == 'number' then\n"
- "      if math.type(v) == 'integer' then out[#out+1] = '<integer>'..tostring(v)..'</integer>'\n"
- "      else out[#out+1] = '<real>'..string.format('%.17g', v)..'</real>' end\n"
- "    elseif t == 'string' then out[#out+1] = '<string>'..xesc(v)..'</string>'\n"
- "    elseif t == 'table' then\n"
- "      if seen[v] then error('plist: tham chiếu vòng') end\n"
- "      seen[v] = true\n"
- "      local n = #v\n"
- "      local cnt = 0\n"
- "      for _ in pairs(v) do cnt = cnt + 1 end\n"
- "      if n > 0 and cnt == n then\n"
- "        out[#out+1] = '<array>'\n"
- "        for i = 1, n do enc(v[i], out, depth+1, seen) end\n"
- "        out[#out+1] = '</array>'\n"
- "      else\n"
- "        out[#out+1] = '<dict>'\n"
- "        local keys = {}\n"
- "        for k in pairs(v) do\n"
- "          if type(k) ~= 'string' then error('plist: khoá dict phải là chuỗi') end\n"
- "          keys[#keys+1] = k\n"
- "        end\n"
- "        table.sort(keys)\n"
- "        for _, k in ipairs(keys) do\n"
- "          out[#out+1] = '<key>'..xesc(k)..'</key>'\n"
- "          enc(v[k], out, depth+1, seen)\n"
- "        end\n"
- "        out[#out+1] = '</dict>'\n"
- "      end\n"
- "      seen[v] = nil\n"
- "    else error('plist: không hỗ trợ kiểu '..t) end\n"
- "  end\n"
- "  function plist.encode(v, fmt)\n"
- "    if fmt == 'binary' or fmt == 'bin' then\n"
- "      local ok, res = pcall(plist.encode_binary, v)\n"
- "      if not ok then return nil, res end\n"
- "      return res\n"
- "    end\n"
- "    local out = {'<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>', '<plist version=\\\"1.0\\\">'}\n"
- "    local ok, err = pcall(enc, v, out, 0, {})\n"
- "    if not ok then return nil, err end\n"
- "    out[#out+1] = '</plist>'\n"
- "    return table.concat(out, '\\n')\n"
- "  end\n"
- /* plist.encode_binary — sinh bplist00 THUẦN Lua 5.4 (string.pack/utf8). Hỗ trợ
-    nil/bool/int(1/2/4/8B)/real(double)/string(ASCII|UTF-16BE)/data/date/uid/array/dict.
-    Phát hiện tham chiếu vòng (stack). Round-trip với plist.decode(...,{typed=true}). */
- "  function plist.encode_binary(v)\n"
- "    local objs, stack = {}, {}\n"
- "    local function emit(desc) objs[#objs+1] = desc return #objs - 1 end\n"
- "    local function byteWidth(maxval) local w = 1 while w < 8 and (1 << (w*8)) <= maxval do w = w + 1 end return w end\n"
- "    local add\n"
- "    add = function(x, depth)\n"
- "      if depth > 100 then error('plist bin encode: lồng quá sâu') end\n"
- "      local w = wtag(x)\n"
- "      if w == 'data' then return emit({k='data', s=x.val})\n"
- "      elseif w == 'uid' then return emit({k='uid', n=x.val})\n"
- "      elseif w == 'date' then local secs = x.val\n"
- "        if type(secs) == 'string' then secs = iso_to_secs2001(secs) if not secs then error('plist bin encode: date ISO sai') end end\n"
- "        return emit({k='date', d=secs}) end\n"
- "      local t = type(x)\n"
- "      if x == nil then return emit({k='null'})\n"
- "      elseif t == 'boolean' then return emit({k='bool', b=x})\n"
- "      elseif t == 'number' then if math.type(x) == 'integer' then return emit({k='int', n=x}) else return emit({k='real', d=x}) end\n"
- "      elseif t == 'string' then return emit({k='str', s=x})\n"
- "      elseif t == 'table' then\n"
- "        if stack[x] then error('plist bin encode: tham chiếu vòng') end\n"
- "        stack[x] = true\n"
- "        local n = #x local cnt = 0 for _ in pairs(x) do cnt = cnt + 1 end\n"
- "        local idx = #objs objs[idx+1] = false\n"
- "        if n > 0 and cnt == n then\n"
- "          local refs = {} for i = 1, n do refs[i] = add(x[i], depth+1) end\n"
- "          objs[idx+1] = {k='array', refs=refs}\n"
- "        else\n"
- "          local keys = {}\n"
- "          for k in pairs(x) do if type(k) ~= 'string' then error('plist bin encode: khoá dict phải là chuỗi') end keys[#keys+1] = k end\n"
- "          table.sort(keys)\n"
- "          local kref, vref = {}, {}\n"
- "          for _, k in ipairs(keys) do kref[#kref+1] = add(k, depth+1) vref[#vref+1] = add(x[k], depth+1) end\n"
- "          objs[idx+1] = {k='dict', kref=kref, vref=vref}\n"
- "        end\n"
- "        stack[x] = nil\n"
- "        return idx\n"
- "      else error('plist bin encode: không hỗ trợ kiểu '..t) end\n"
- "    end\n"
- "    local top = add(v, 0)\n"
- "    local numObjects = #objs\n"
- "    local refSize = byteWidth(numObjects - 1 > 0 and numObjects - 1 or 0)\n"
- "    local function packInt(n)\n"
- "      if n >= 0 and n < 0x100 then return string.char(0x10)..string.pack('>I1', n)\n"
- "      elseif n >= 0 and n < 0x10000 then return string.char(0x11)..string.pack('>I2', n)\n"
- "      elseif n >= 0 and n < 0x100000000 then return string.char(0x12)..string.pack('>I4', n)\n"
- "      else return string.char(0x13)..string.pack('>i8', n) end\n"
- "    end\n"
- "    local function sizeField(hi, count)\n"
- "      if count < 15 then return string.char(hi | count) else return string.char(hi | 0x0F)..packInt(count) end\n"
- "    end\n"
- "    local parts = {}\n"
- "    for i = 1, numObjects do\n"
- "      local o = objs[i] local s\n"
- "      if o.k == 'null' then s = string.char(0x00)\n"
- "      elseif o.k == 'bool' then s = string.char(o.b and 0x09 or 0x08)\n"
- "      elseif o.k == 'int' then s = packInt(o.n)\n"
- "      elseif o.k == 'real' then s = string.char(0x23)..string.pack('>d', o.d)\n"
- "      elseif o.k == 'date' then s = string.char(0x33)..string.pack('>d', o.d + 0.0)\n"
- "      elseif o.k == 'data' then s = sizeField(0x40, #o.s)..o.s\n"
- "      elseif o.k == 'uid' then local n = o.n local w = (n < 0x100) and 1 or ((n < 0x10000) and 2 or ((n < 0x100000000) and 4 or 8))\n"
- "        s = string.char(0x80 | (w-1))..string.pack('>I'..w, n)\n"
- "      elseif o.k == 'str' then\n"
- "        local ascii = true for j = 1, #o.s do if o.s:byte(j) >= 128 then ascii = false break end end\n"
- "        if ascii then s = sizeField(0x50, #o.s)..o.s\n"
- "        else local units = {}\n"
- "          for _, cp in utf8.codes(o.s) do\n"
- "            if cp <= 0xFFFF then units[#units+1] = string.pack('>I2', cp)\n"
- "            else local c2 = cp - 0x10000 units[#units+1] = string.pack('>I2', 0xD800 + (c2 >> 10))..string.pack('>I2', 0xDC00 + (c2 & 0x3FF)) end\n"
- "          end\n"
- "          local u16 = table.concat(units) s = sizeField(0x60, #u16 // 2)..u16\n"
- "        end\n"
- "      elseif o.k == 'array' then local b = {} for _, r in ipairs(o.refs) do b[#b+1] = string.pack('>I'..refSize, r) end s = sizeField(0xA0, #o.refs)..table.concat(b)\n"
- "      elseif o.k == 'dict' then local b = {}\n"
- "        for _, r in ipairs(o.kref) do b[#b+1] = string.pack('>I'..refSize, r) end\n"
- "        for _, r in ipairs(o.vref) do b[#b+1] = string.pack('>I'..refSize, r) end\n"
- "        s = sizeField(0xD0, #o.kref)..table.concat(b)\n"
- "      else error('plist bin encode: kiểu đối tượng lạ') end\n"
- "      parts[i] = s\n"
- "    end\n"
- "    local header = 'bplist00'\n"
- "    local offsets, pos = {}, #header\n"
- "    for i = 1, numObjects do offsets[i] = pos pos = pos + #parts[i] end\n"
- "    local tableOff = pos\n"
- "    local offSize = byteWidth(tableOff)\n"
- "    local offtab = {} for i = 1, numObjects do offtab[i] = string.pack('>I'..offSize, offsets[i]) end\n"
- "    local trailer = string.char(0,0,0,0,0,0)..string.pack('>I1', offSize)..string.pack('>I1', refSize)\n"
- "      ..string.pack('>I8', numObjects)..string.pack('>I8', top)..string.pack('>I8', tableOff)\n"
- "    return header..table.concat(parts)..table.concat(offtab)..trailer\n"
- "  end\n"
- /* plist.decode_binary — giải mã binary plist (bplist00) THUẦN Lua 5.4 (string.unpack/utf8).
-    Hỗ trợ null/bool/int/real/date(→ISO UTC)/data(→byte)/ASCII+UTF-16 string/array/dict/uid(→số).
-    Kiểm biên chặt mọi lần đọc (chống overread). Giới hạn: uid trả số thô; không giải NSKeyedArchiver. */
- "  function plist.decode_binary(s, typed)\n"
- "    local n = #s\n"
- "    if n < 40 or s:sub(1,8) ~= 'bplist00' then return nil, 'plist: không phải bplist00' end\n"
- "    local function rd(pos, sz)\n"
- "      if sz < 1 or sz > 8 or pos < 1 or pos+sz-1 > n then error('plist bin: đọc ngoài biên') end\n"
- "      local v = 0; for i=0,sz-1 do v = v*256 + s:byte(pos+i) end; return v\n"
- "    end\n"
- "    local function u8(pos) if pos < 1 or pos > n then error('plist bin: byte ngoài biên') end return s:byte(pos) end\n"
- "    local offSize, refSize = u8(n-25), u8(n-24)\n"
- "    if offSize < 1 or offSize > 8 or refSize < 1 or refSize > 8 then return nil, 'plist bin: trailer sai' end\n"
- "    local numObj, topIdx, tableOff = rd(n-23,8), rd(n-15,8), rd(n-7,8)\n"
- "    if numObj < 1 or numObj > 1000000 then return nil, 'plist bin: numObjects bất thường' end\n"
- "    local function objOff(i) if i < 0 or i >= numObj then error('plist bin: chỉ số đối tượng ngoài biên') end return rd(tableOff + i*offSize + 1, offSize) end\n"
- "    local function sized(pos) local info = u8(pos) % 16; pos = pos + 1\n"
- "      if info == 15 then local m = u8(pos); if m // 16 ~= 1 then error('plist bin: length marker sai') end\n"
- "        local isz = 1 << (m % 16); pos = pos + 1; local cnt = rd(pos, isz); return cnt, pos + isz end\n"
- "      return info, pos end\n"
- /* UTF-16BE → UTF-8; cặp surrogate hợp lệ mới ghép, surrogate lẻ/thiếu → U+FFFD (không ghi byte rác). */
- "    local function utf16be(pos, units) local buf = {} local i = 0\n"
- "      while i < units do local hi = rd(pos+i*2,2); i = i + 1\n"
- "        if hi >= 0xD800 and hi <= 0xDBFF then\n"
- "          if i < units then local lo = rd(pos+i*2,2)\n"
- "            if lo >= 0xDC00 and lo <= 0xDFFF then i = i + 1\n"
- "              buf[#buf+1] = utf8.char(0x10000 + (hi-0xD800)*0x400 + (lo-0xDC00))\n"
- "            else buf[#buf+1] = utf8.char(0xFFFD) end\n"
- "          else buf[#buf+1] = utf8.char(0xFFFD) end\n"
- "        elseif hi >= 0xDC00 and hi <= 0xDFFF then buf[#buf+1] = utf8.char(0xFFFD)\n"
- "        else buf[#buf+1] = utf8.char(hi) end end\n"
- "      return table.concat(buf) end\n"
- "    local parse\n"
- "    parse = function(idx, depth)\n"
- "      if depth > 64 then error('plist bin: lồng quá sâu') end\n"
- "      local pos = objOff(idx) + 1\n"
- "      local m = u8(pos); local hi = m // 16; local lo = m % 16\n"
- "      if hi == 0 then if lo == 0 then return nil elseif lo == 8 then return false elseif lo == 9 then return true else error('plist bin: marker 0x0'..lo) end\n"
- "      elseif hi == 1 then local sz = 1 << lo; if sz == 8 then return (string.unpack('>i8', s, pos+1)) else return rd(pos+1, sz) end\n"
- "      elseif hi == 2 then if lo == 2 then return (string.unpack('>f', s, pos+1)) elseif lo == 3 then return (string.unpack('>d', s, pos+1)) else error('plist bin: real size') end\n"
- "      elseif hi == 3 then if lo ~= 3 then error('plist bin: date marker sai') end local secs = string.unpack('>d', s, pos+1); if typed then return plist.date(secs) end return os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(secs + 978307200))\n"
- "      elseif hi == 4 then local c,p = sized(pos); if p+c-1 > n then error('plist bin: data ngoài biên') end local b = s:sub(p, p+c-1) if typed then return plist.data(b) end return b\n"
- "      elseif hi == 5 then local c,p = sized(pos); if p+c-1 > n then error('plist bin: ascii ngoài biên') end return s:sub(p, p+c-1)\n"
- "      elseif hi == 6 then local c,p = sized(pos); return utf16be(p, c)\n"
- "      elseif hi == 8 then local u = rd(pos+1, lo+1) if typed then return plist.uid(u) end return u\n"
- "      elseif hi == 10 then local c,p = sized(pos); local a = {} for i=0,c-1 do a[i+1] = parse(rd(p+i*refSize, refSize), depth+1) end return a\n"
- "      elseif hi == 13 then local c,p = sized(pos); local d = {} for i=0,c-1 do\n"
- "          local k = parse(rd(p+i*refSize, refSize), depth+1); if type(k) ~= 'string' then k = tostring(k) end\n"
- "          d[k] = parse(rd(p+(c+i)*refSize, refSize), depth+1) end return d\n"
- "      else error('plist bin: kiểu 0x'..string.format('%x', hi)..' không hỗ trợ') end\n"
- "    end\n"
- "    local ok, res = pcall(parse, topIdx, 0)\n"
- "    if not ok then return nil, tostring(res) end\n"
- "    return res\n"
- "  end\n"
- "  function plist.decode(xml, opts)\n"
- "    local typed = opts and opts.typed\n"
- "    if type(xml) == 'string' and xml:sub(1,8) == 'bplist00' then return plist.decode_binary(xml, typed) end\n"
- "    if type(xml) ~= 'string' then return nil, 'plist.decode: cần chuỗi' end\n"
- "    local pos, len = 1, #xml\n"
- "    local function skipws() local _, e = xml:find('^[ \\t\\r\\n]*', pos) if e and e >= pos then pos = e + 1 end end\n"
- "    local function nexttag()\n"
- "      skipws()\n"
- "      while pos <= len do\n"
- "        local two = xml:sub(pos, pos+1)\n"
- "        if two == '<?' then local e = xml:find('?>', pos, true) if not e then return nil end pos = e + 2 skipws()\n"
- "        elseif xml:sub(pos, pos+3) == '<!--' then local e = xml:find('-->', pos, true) if not e then return nil end pos = e + 3 skipws()\n"
- "        elseif two == '<!' then local e = xml:find('>', pos, true) if not e then return nil end pos = e + 1 skipws()\n"
- "        else break end\n"
- "      end\n"
- "      if pos > len or xml:sub(pos, pos) ~= '<' then return nil end\n"
- "      local isclose = xml:sub(pos+1, pos+1) == '/'\n"
- "      local st = isclose and pos + 2 or pos + 1\n"
- "      local e = xml:find('>', st, true)\n"
- "      if not e then return nil end\n"
- "      local inner = xml:sub(st, e - 1)\n"
- "      local selfc = inner:sub(-1) == '/'\n"
- "      if selfc then inner = inner:sub(1, -2) end\n"
- "      local name = inner:match('^[ \\t\\r\\n]*([%a][%w_:]*)')\n"
- "      pos = e + 1\n"
- "      return name, selfc, isclose\n"
- "    end\n"
- "    local function readtext(tag)\n"
- "      local close = '</' .. tag .. '>'\n"
- "      local e = xml:find(close, pos, true)\n"
- "      if not e then error('plist: thiếu ' .. close) end\n"
- "      local txt = xml:sub(pos, e - 1)\n"
- "      pos = e + #close\n"
- "      return txt\n"
- "    end\n"
- "    local parse, parsev\n"
- "    parsev = function(tag, selfc, depth)\n"
- "      if depth > 64 then error('plist: lồng quá sâu') end\n"
- "      if selfc then\n"
- "        if tag == 'true' then return true elseif tag == 'false' then return false\n"
- "        elseif tag == 'string' then return '' elseif tag == 'array' then return {}\n"
- "        elseif tag == 'dict' then return {} elseif tag == 'data' then return ''\n"
- "        elseif tag == 'integer' then return 0 elseif tag == 'real' then return 0.0\n"
- "        else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '/>') end\n"
- "      end\n"
- "      return parse(tag, depth)\n"
- "    end\n"
- "    parse = function(tag, depth)\n"
- "      if tag == 'string' then return xunesc(readtext('string'))\n"
- "      elseif tag == 'integer' then local raw = readtext('integer') local num = tonumber(raw) if not num then error('plist: integer sai: '..raw) end return math.tointeger(num) or num\n"
- "      elseif tag == 'real' then local raw = readtext('real') local num = tonumber(raw) if not num then error('plist: real sai: '..raw) end return num + 0.0\n"
- "      elseif tag == 'date' then local d = xunesc(readtext('date')) if typed then return plist.date(d) end return d\n"
- "      elseif tag == 'data' then local raw = readtext('data'):gsub('[ \\t\\r\\n]', '') local dec = utils.base64_decode(raw) or '' if typed then return plist.data(dec) end return dec\n"
- "      elseif tag == 'true' then readtext('true') return true\n"
- "      elseif tag == 'false' then readtext('false') return false\n"
- "      elseif tag == 'dict' then\n"
- "        local d = {}\n"
- "        while true do\n"
- "          local nm, sc, close = nexttag()\n"
- "          if not nm then error('plist: dict chưa đóng') end\n"
- "          if close then break end\n"
- "          if nm ~= 'key' then error('plist: chờ <key>, gặp <' .. nm .. '>') end\n"
- "          local key = xunesc(readtext('key'))\n"
- "          local vnm, vsc, vclose = nexttag()\n"
- "          if not vnm or vclose then error('plist: thiếu giá trị cho khoá ' .. key) end\n"
- "          d[key] = parsev(vnm, vsc, depth + 1)\n"
- "        end\n"
- "        return d\n"
- "      elseif tag == 'array' then\n"
- "        local a = {}\n"
- "        while true do\n"
- "          local nm, sc, close = nexttag()\n"
- "          if not nm then error('plist: array chưa đóng') end\n"
- "          if close then break end\n"
- "          a[#a+1] = parsev(nm, sc, depth + 1)\n"
- "        end\n"
- "        return a\n"
- "      else error('plist: thẻ không hỗ trợ <' .. tostring(tag) .. '>') end\n"
- "    end\n"
- "    local nm, selfc = nexttag()\n"
- "    while nm and nm ~= 'plist' do nm, selfc = nexttag() end\n"
- "    if nm ~= 'plist' then return nil, 'plist.decode: thiếu <plist>' end\n"
- "    if selfc then return nil, 'plist.decode: <plist> rỗng' end\n"
- "    local vnm, vsc, vclose = nexttag()\n"
- "    if not vnm or vclose then return nil, 'plist.decode: không có phần tử gốc' end\n"
- "    local ok, val = pcall(parsev, vnm, vsc, 0)\n"
- "    if not ok then return nil, val end\n"
- "    return val\n"
- "  end\n"
- "  function plist.read(path, opts)\n"
- "    local s = file.read(path)\n"
- "    if not s then return nil, 'plist.read: không đọc được ' .. tostring(path) end\n"
- "    return plist.decode(s, opts)\n"
- "  end\n"
- "  function plist.write(path, v, fmt)\n"
- "    local s, err = plist.encode(v, fmt)\n"
- "    if not s then return nil, err end\n"
- "    local ok, werr = file.write(path, s)\n"
- "    if not ok then return nil, werr or 'plist.write: ghi lỗi' end\n"
- "    return true\n"
- "  end\n"
- "end\n"
  /* file bổ sung (thuần) */
  "file.exist = file.exists\n"                                  /* alias */
  "function file.save(path, data) return file.write(path, data) end\n"  /* alias ghi */
@@ -6013,7 +6384,7 @@ static int dbg_engine_mask(void){ return LUA_MASKCOUNT | (dbg_stopping() ? LUA_M
 /* ar đã có "S": hàm C hoặc mã PRELUDE (chunk chuỗi = chính PRELUDE) = nội bộ engine. */
 static int dbg_internal(const lua_Debug *ar){
     if(ar->what && strcmp(ar->what, "C") == 0) return 1;
-    return ar->source && strncmp(ar->source, PRELUDE, 64) == 0;
+    return ar->source && (strncmp(ar->source, PRELUDE, 64) == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0);
 }
 static int dbg_internal_fn(lua_State *L, int idx){
     lua_Debug ar;
@@ -6283,12 +6654,424 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     engine_leave();
     return rc;
 }
+/* json.null / EMPTY_ARRAY / EMPTY_OBJECT / array_mt. Gọi sau khi có global `json` (engine và bộ dựng XUI). */
+static void json_sentinels(lua_State *L){
+    lua_newtable(L); lua_setfield(L,LUA_REGISTRYINDEX,"moc.json.object");
+    /* json.null: sentinel (bảng rỗng duy nhất) — encode ra "null"; lưu registry để json_enc so sánh.
+       decode GIỮ null→nil (không đổi hành vi cũ); decode(s,true) giữ json.null. */
+    lua_newtable(L);                                    /* sentinel */
+    lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"null");
+    lua_pop(L,2);                                       /* json table + sentinel */
+    /* json.EMPTY_ARRAY / EMPTY_OBJECT (sentinel) + array_mt (metatable ép mảng) — tên gốc XXTouch */
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_ARR_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_ARRAY"); lua_pop(L,2);
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_OBJ_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_OBJECT"); lua_pop(L,2);
+    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
+    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
+}
+
+/* ===================== xpp.* / xui.* (gói XPP + giao diện cấu hình XUI) =====================
+   Mã Lua: Lua/xui/xui.lua (nhúng ở Lua/xui/xui_embed.c), theo tài liệu công khai — docs/XPP-XUI-SPEC.md. Nạp ở engine (script gọi
+   xui.get/set/show…) và ở moc_xui_document (ứng dụng dựng giao diện khi không có script chạy; lua_State riêng, chạy song song engine được:
+   không dùng biến toàn cục của engine ngoài khoá kho cấu hình). */
+extern int moc_load_xui(lua_State *L);                                                /* đẩy hàm nạp module (chưa gọi) */
+/* op: "show" <tệp> · "dismiss" · "reload" · "changed" <phân vùng> · "error" <thông báo>. Không chặn. */
+extern void moc_host_xui(const char *op, const char *arg, const char *bundle) __attribute__((weak));
+static pthread_mutex_t g_xui_mu;
+static pthread_once_t g_xui_once = PTHREAD_ONCE_INIT;
+static void xui_mu_init(void){                     /* đệ quy: script ghi đè hàm chuẩn rồi gọi lại xui.* bên trong cũng không tự khoá chết */
+    pthread_mutexattr_t a; pthread_mutexattr_init(&a); pthread_mutexattr_settype(&a, PTHREAD_MUTEX_RECURSIVE);
+    pthread_mutex_init(&g_xui_mu, &a); pthread_mutexattr_destroy(&a);
+}
+void moc_xui_lock(void){ pthread_once(&g_xui_once, xui_mu_init); pthread_mutex_lock(&g_xui_mu); }
+void moc_xui_unlock(void){ pthread_mutex_unlock(&g_xui_mu); }
+
+/* Ngữ cảnh của LẦN CHẠY KẾ TIẾP (host đặt ngay trước khi gọi moc_auto_run*): tệp script và thư mục gói XPP. Engine lấy rồi xoá. */
+static pthread_mutex_t g_ctx_mu = PTHREAD_MUTEX_INITIALIZER;
+static char *g_ctx_script, *g_ctx_bundle;
+void moc_auto_set_context(const char *script, const char *bundle){
+    char *s = script && *script ? dupmem(script, strlen(script)) : NULL, *b = bundle && *bundle ? dupmem(bundle, strlen(bundle)) : NULL;
+    pthread_mutex_lock(&g_ctx_mu);
+    char *os = g_ctx_script, *ob = g_ctx_bundle;
+    g_ctx_script = s; g_ctx_bundle = b;
+    pthread_mutex_unlock(&g_ctx_mu);
+    free(os); free(ob);
+}
+
+#define XUI_FILE_MAX (4u*1024u*1024u)
+/* Đọc tệp thường ≤ 4 MiB vào bộ đệm malloc (free()). NULL = không có / không mở được / quá lớn. Không gọi Lua. */
+static char *xui_slurp(const char *path, size_t *n){
+    FILE *f = moc_safe_fopen(path,"rb");
+    if(!f) return NULL;
+    struct stat st; char *buf = NULL; *n = 0;
+    if(!fstat(fileno(f),&st) && S_ISREG(st.st_mode) && st.st_size <= (off_t)XUI_FILE_MAX && (buf = (char*)malloc((size_t)st.st_size + 1)) != NULL){
+        *n = fread(buf,1,(size_t)st.st_size,f);
+        if(ferror(f)){ free(buf); buf = NULL; }
+    }
+    fclose(f);
+    return buf;
+}
+/* Tạo thư mục cha, ghi tệp tạm cạnh đó rồi rename (người đọc không bao giờ thấy tệp dở). 0 = xong. */
+static int xui_store(const char *path, const char *data, size_t n){
+    char tmp[4300];
+    static atomic_uint serial;
+    if(n > XUI_FILE_MAX) return 1;                                                    /* cùng trần với lúc đọc: không ghi thứ sau này không đọc lại được */
+    int m = snprintf(tmp, sizeof tmp, "%s.moc-%d-%u.tmp", path, (int)getpid(), atomic_fetch_add(&serial, 1u));
+    if(m < 0 || (size_t)m >= sizeof tmp || zip_mkparents(path)) return 1;
+    int fd = open(tmp, O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_CLOEXEC, 0644);
+    FILE *f = fd >= 0 ? fdopen(fd,"wb") : NULL;
+    if(!f){ if(fd >= 0){ close(fd); remove(tmp); } return 1; }
+    int ok = fwrite(data,1,n,f) == n;
+    if(fclose(f)) ok = 0;
+    if(!ok || rename(tmp, path)){ remove(tmp); return 1; }
+    return 0;
+}
+static int l_xui_read(lua_State *L){              /* read(path) -> chuỗi | nil */
+    const char *path = luaL_checkstring(L,1);
+    OwnBox *ob = (OwnBox*)lua_newuserdatauv(L, sizeof *ob, 0); ob->p = NULL;           /* chủ sở hữu có TRƯỚC khi mở tệp */
+    if(luaL_newmetatable(L, OWNBOX_MT)){ lua_pushcfunction(L, ownbox_gc); lua_setfield(L,-2,"__gc"); }
+    lua_setmetatable(L,-2);
+    size_t n = 0; ob->p = xui_slurp(path,&n);
+    if(!ob->p) return 0;
+    ownbox_push(L, ob, n);
+    return 1;
+}
+static int l_xui_write(lua_State *L){             /* write(path, data) -> boolean */
+    size_t n; const char *path = luaL_checkstring(L,1), *data = luaL_checklstring(L,2,&n);
+    lua_pushboolean(L, xui_store(path,data,n) == 0); return 1;
+}
+/* swap(path, cũ, mới) -> true | false (nội dung đã khác `cũ`, đọc lại rồi thử tiếp) | nil (lỗi ghi).
+   cũ: chuỗi · nil = phải chưa có tệp · false = không cần so. mới: chuỗi · nil = xoá tệp. Khoá kho chỉ giữ trong C, KHÔNG bao giờ qua mã Lua (hook tạm dừng, metamethod). */
+static int l_xui_swap(lua_State *L){
+    const char *path = luaL_checkstring(L,1);
+    size_t on = 0, nn = 0; const char *old = lua_type(L,2) == LUA_TSTRING ? lua_tolstring(L,2,&on) : NULL, *new_ = lua_type(L,3) == LUA_TSTRING ? lua_tolstring(L,3,&nn) : NULL;
+    int any = lua_type(L,2) == LUA_TBOOLEAN, same = 1, rc = 0;
+    moc_xui_lock();
+    if(!any){
+        size_t cn = 0; char *cur = xui_slurp(path,&cn); struct stat st;
+        same = old ? cur && cn == on && !memcmp(cur,old,on) : !cur && lstat(path,&st) != 0;
+        free(cur);
+    }
+    if(same) rc = new_ ? xui_store(path,new_,nn) : remove(path) != 0;
+    moc_xui_unlock();
+    if(same && rc) return 0;
+    lua_pushboolean(L,same); return 1;
+}
+static int l_xui_isfile(lua_State *L){ struct stat st; lua_pushboolean(L, stat(luaL_checkstring(L,1),&st) == 0 && S_ISREG(st.st_mode)); return 1; }
+static int l_xui_host(lua_State *L){
+    const char *op = luaL_checkstring(L,1), *arg = luaL_optstring(L,2,"");
+    if(moc_host_xui) moc_host_xui(op, arg, lua_tostring(L, lua_upvalueindex(1)));
+    else { char line[600]; snprintf(line, sizeof line, "[xui] %s %s", op, arg); moc_host_log(line); }
+    return 0;
+}
+static int l_xui_screen_size(lua_State *L){       /* bộ dựng độc lập: kích thước vật lý (screen.init là trạng thái của script đang chạy) */
+    double w=0,h=0; if(moc_host_screen_size(&w,&h)) return luaL_error(L,"screen.size: chưa sẵn sàng");
+    lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2;
+}
+/* Dựng bảng P rồi nạp module. Trên stack khi xong (0): xpp, xui, nội bộ. */
+static int xui_load(lua_State *L, const char *bundle, const char *script, const char *home, const char *langs, int with_host){
+    static const luaL_Reg fns[]={{"read",l_xui_read},{"swap",l_xui_swap},{"isfile",l_xui_isfile},{NULL,NULL}};
+    static const luaL_Reg api[]={{"open_url",l_app_open_url},{"screen_size",l_screen_size},{"sys_version",l_sys_osversion},
+        {"sys_xtversion",l_sys_version_app},{"device_type",l_device_type},{"device_name",l_device_name},{NULL,NULL}};
+    if(moc_load_xui(L)) return 1;
+    lua_newtable(L);
+    luaL_setfuncs(L, fns, 0);
+    lua_newtable(L); luaL_setfuncs(L, api, 0);
+    if(!with_host){ lua_pushcfunction(L, l_xui_screen_size); lua_setfield(L,-2,"screen_size"); }
+    lua_setfield(L,-2,"api");
+    lua_pushcfunction(L, luaopen_os); lua_call(L,0,1);                               /* chỉ 4 hàm thời gian cho Info.lua (không exit/remove/execute) */
+    lua_newtable(L);
+    static const char *const clk[]={"time","clock","date","difftime"};
+    for(size_t i=0;i<sizeof clk/sizeof *clk;i++){ lua_getfield(L,-2,clk[i]); lua_setfield(L,-2,clk[i]); }
+    lua_setfield(L,-3,"clock"); lua_pop(L,1);
+    lua_getglobal(L,"plist"); lua_setfield(L,-2,"plist");
+    lua_getglobal(L,"json"); lua_setfield(L,-2,"json");
+    if(bundle){ lua_pushstring(L,bundle); lua_setfield(L,-2,"bundle"); }
+    if(script){ lua_pushstring(L,script); lua_setfield(L,-2,"script"); }
+    if(home){ lua_pushstring(L,home); lua_setfield(L,-2,"home"); }
+    lua_pushstring(L, langs ? langs : ""); lua_setfield(L,-2,"langs");
+    if(with_host){ lua_pushstring(L, bundle ? bundle : ""); lua_pushcclosure(L, l_xui_host, 1); lua_setfield(L,-2,"host"); }
+    return lua_pcall(L,1,3,0);
+}
+/* Engine: lấy ngữ cảnh lần chạy, đăng ký global xpp/xui; gói XPP -> package.path + thư mục làm việc = gói (g_run_cwd giữ để trả lại). */
+static int g_run_cwd = -1;
+static int xui_open(lua_State *L){
+    pthread_mutex_lock(&g_ctx_mu);
+    char *script = g_ctx_script, *bundle = g_ctx_bundle;
+    g_ctx_script = g_ctx_bundle = NULL;
+    pthread_mutex_unlock(&g_ctx_mu);
+    char lang[256]; lang[0] = 0;
+    if(moc_host_app_str("languages", lang, sizeof lang) || !lang[0]) if(moc_host_app_str("language", lang, sizeof lang)) lang[0] = 0;
+    lua_getglobal(L,"XXT_HOME_PATH");
+    const char *home = lua_tostring(L,-1);                                             /* còn trên stack tới khi nạp xong */
+    int rc = xui_load(L, bundle, script, home, lang, 1);
+    if(!rc){
+        lua_pop(L,1);                                                                  /* bảng nội bộ: không lộ cho script */
+        lua_setglobal(L,"xui"); lua_setglobal(L,"xpp");
+        lua_pop(L,1);
+        if(bundle){
+            lua_getglobal(L,"package"); lua_getfield(L,-1,"path");
+            const char *old = lua_tostring(L,-1);
+            if(!strpbrk(bundle,";?")){ lua_pushfstring(L,"%s/?.lua;%s/?/init.lua;%s", bundle, bundle, old ? old : ""); lua_setfield(L,-3,"path"); }
+            lua_pop(L,2);
+            /* Tài liệu XPP: script tới tài nguyên gói bằng đường dẫn tương đối. Thư mục làm việc là của CẢ tiến trình; ứng dụng không dùng
+               đường dẫn tương đối ở chỗ khác. Trả lại khi script kết thúc. */
+            g_run_cwd = open(".", O_RDONLY|O_DIRECTORY|O_CLOEXEC);
+            if(g_run_cwd < 0 || chdir(bundle)){                                        /* không nhớ được chỗ cũ hoặc không vào được gói: không chạy ở thư mục sai */
+                if(g_run_cwd >= 0) close(g_run_cwd);
+                g_run_cwd = -1; rc = 1;
+                lua_pushfstring(L, "không vào được thư mục gói: %s", strerror(errno));
+            }
+        }
+    }
+    free(script); free(bundle);
+    return rc;
+}
+static void xui_leave(void){ if(g_run_cwd >= 0){ if(fchdir(g_run_cwd)){ /* thư mục cũ đã mất */ } close(g_run_cwd); g_run_cwd = -1; } }
+
+/* Bộ dựng độc lập: hạn thời gian + bộ nhớ cho mã .xui/Info.lua. Hạn nằm ở biến riêng của luồng (mỗi lần dựng chạy trọn trên một luồng) nên đặt/đọc không cấp phát. */
+static _Thread_local double tl_xui_end;
+static double mono_now(void){ struct timespec now; clock_gettime(CLOCK_MONOTONIC,&now); return (double)now.tv_sec + now.tv_nsec/1e9; }
+static void xui_deadline(lua_State *L, lua_Debug *ar){
+    (void)ar;
+    if(mono_now() > tl_xui_end){
+        lua_sethook(L, xui_deadline, LUA_MASKCOUNT|LUA_MASKCALL, 1000);                /* pcall trong tệp không nuốt được mãi */
+        luaL_error(L, "chạy quá lâu");
+    }
+}
+/* Trình xử lý lỗi của các lần chạy có bảo vệ: đổi lỗi thành CHUỖI ngay trong vùng bảo vệ (đổi số -> chuỗi có cấp phát). */
+static int solo_msgh(lua_State *L){ if(lua_type(L,1) != LUA_TSTRING) luaL_tolstring(L,1,NULL); return 1; }
+/* Thông báo lỗi sau lua_pcall mà không cấp phát. */
+static const char *solo_error(lua_State *L){ return lua_type(L,-1) == LUA_TSTRING ? lua_tostring(L,-1) : "thiếu bộ nhớ"; }
+typedef struct { const char *fn, *bundle, *file, *args, *home, *langs; char *result; } XuiEval;
+/* Toàn bộ công việc trong MỘT lời gọi có bảo vệ: hết bộ nhớ ở bất kỳ bước nào cũng thành lỗi, không gọi panic làm chết ứng dụng. */
+static int xui_eval_body(lua_State *L){
+    XuiEval *ev = (XuiEval*)lua_touserdata(L,1);
+    luaL_requiref(L,"_G",luaopen_base,1); luaL_requiref(L,"string",luaopen_string,1); luaL_requiref(L,"table",luaopen_table,1);
+    luaL_requiref(L,"math",luaopen_math,1); luaL_requiref(L,"utf8",luaopen_utf8,1);
+    lua_settop(L,1);
+    static const luaL_Reg jsonfns[]={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}};
+    lua_newtable(L); luaL_setfuncs(L, jsonfns, 0); lua_setglobal(L,"json");
+    json_sentinels(L);
+    static const luaL_Reg filefns[]={{"read",l_xui_read},{"write",l_xui_write},{NULL,NULL}};     /* plist.read/write dùng */
+    lua_newtable(L); luaL_setfuncs(L, filefns, 0); lua_setglobal(L,"file");
+    static const luaL_Reg utilfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},{NULL,NULL}};   /* plist <data> */
+    lua_newtable(L); luaL_setfuncs(L, utilfns, 0); lua_setglobal(L,"utils");
+    tl_xui_end = mono_now() + 5;
+    if(luaL_dostring(L,SHARED_LUA) || xui_load(L, ev->bundle, ev->bundle ? NULL : ev->file, ev->home, ev->langs, 0)) return lua_error(L);
+    /* stack: … xpp xui nội_bộ */
+    lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);
+    lua_getfield(L,-1, ev->fn);
+    lua_pushstring(L, ev->file ? ev->file : "");
+    if(ev->args){
+        lua_Integer count = -1;
+        if(json_decode_text(L, ev->args, strlen(ev->args), 0, &count) != 1 || count < 0) return luaL_error(L,"tham số không phải mảng JSON");
+        lua_pushinteger(L, count); lua_setfield(L,-2,"n");                             /* null -> nil: số tham số lấy từ đây, không từ # */
+    }
+    lua_call(L, ev->args ? 2 : 1, 2);
+    if(lua_isnil(L,-2)) return lua_error(L);                                          /* nil, lỗi */
+    lua_pop(L,1);
+    lua_pushcfunction(L, l_json_encode); lua_insert(L,-2);
+    lua_call(L,1,1);
+    size_t n; const char *s = lua_tolstring(L,-1,&n);
+    if(!s || !(ev->result = dupmem(s,n))) return luaL_error(L,"không mã hoá được JSON");
+    return 0;
+}
+/* fn: "document" | "info" | "snippet" | "generate" (args = mảng JSON). Ngoài gói (bundle NULL) chỉ dùng cho .snippet: file là đường dẫn tệp. */
+static char *xui_eval(const char *fn, const char *bundle, const char *file, const char *args, const char *home, const char *langs, char *err, size_t cap){
+    if(err && cap) err[0] = 0;
+    int snippet = !strcmp(fn,"snippet") || !strcmp(fn,"generate");
+    if(bundle && !*bundle) bundle = NULL;
+    if(!bundle && !snippet){ if(err) snprintf(err,cap,"thiếu thư mục gói"); return NULL; }
+    if(args && strlen(args) > XUI_FILE_MAX){ if(err) snprintf(err,cap,"tham số quá lớn"); return NULL; }
+    Mem mem = {0, (size_t)64*1024*1024};
+    lua_State *L = lua_newstate(mem_alloc, &mem);
+    if(!L){ if(err) snprintf(err,cap,"thiếu bộ nhớ"); return NULL; }
+    mark_solo(L, 1);
+    XuiEval ev = { fn, bundle, file, args, home, langs, NULL };
+    lua_pushcfunction(L, solo_msgh); lua_pushcfunction(L, xui_eval_body); lua_pushlightuserdata(L, &ev);
+    if(lua_pcall(L,1,0,1)){ if(err) snprintf(err,cap,"%s", solo_error(L)); free(ev.result); ev.result = NULL; }
+    /* Tệp có thể để lại __gc lặp mãi: đóng state vẫn có hạn (lgc.c cho hook chạy trong finalizer). */
+    tl_xui_end = mono_now() + 0.5; lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);
+    lua_close(L);
+    return ev.result;
+}
+/* Tài liệu .xui đã kiểm + bản địa hoá, dạng JSON (free()). NULL + err khi lỗi. An toàn từ luồng nền bất kỳ, kể cả khi script đang chạy. */
+char *moc_xui_document(const char *bundle, const char *file, const char *home, const char *langs, char *err, size_t cap){
+    return xui_eval("document", bundle, file, NULL, home, langs, err, cap);
+}
+/* Info.lua của gói, dạng JSON (free()). */
+char *moc_xpp_info(const char *bundle, char *err, size_t cap){ return xui_eval("info", bundle, NULL, NULL, NULL, NULL, err, cap); }
+/* .snippet: mô tả hàng đợi bộ chọn; và chạy generator với kết quả đã chọn (mảng JSON) -> {"value": …}. Mã người dùng: hạn 5 s, 64 MiB. */
+char *moc_snippet_info(const char *bundle, const char *file, const char *home, const char *langs, char *err, size_t cap){
+    return xui_eval("snippet", bundle, file, NULL, home, langs, err, cap);
+}
+char *moc_snippet_run(const char *bundle, const char *file, const char *args_json, const char *home, const char *langs, char *err, size_t cap){
+    return xui_eval("generate", bundle, file, args_json ? args_json : "[]", home, langs, err, cap);
+}
+
+/* ===================== /api/proc-value/<op> · /api/proc-queue/<op> · /api/proc-dict/run (Web Control) =====================
+   Giao diện như module-proc-operations.lua của bản gốc (đọc tĩnh, mã tự viết): thân JSON {key, value, key_encoding, value_encoding, max_size}, encoding "base64" cho byte
+   bất kỳ. Chạy trong lua_State riêng nên an toàn từ luồng mạng khi script đang chạy; kho proc_* dùng chung, có khoá. */
+static const char *PROC_API_LUA =
+ "local kind, op, body = ...\n"
+ "local done = 'operation completed'\n"
+ "if kind == 'dict' then\n"
+ "  if op ~= 'run' then return 400, 'operation not found.' end\n"
+ "  local r, err = proc_dict_run(body)\n"
+ "  if not r then err = tostring(err) if not utf8.len(err) then err = err:gsub('[\\128-\\255]', '?') end\n"
+ "    return 200, json.encode{code = 1, message = 'operation failed', ok = false, error = err} end\n"
+ "  return 200, json.encode{code = 0, message = done, ok = true, result = utils.base64_encode(r), result_encoding = 'base64'}\n"
+ "end\n"
+ "local OPS = {value = {put = true, get = true}, queue = {['push-back'] = proc_queue_push_back, ['push-front'] = proc_queue_push_front, push = proc_queue_push_back,\n"
+ "  ['pop-front'] = proc_queue_pop_front, ['pop-back'] = proc_queue_pop_back, pop = proc_queue_pop_back, ['count-value'] = proc_queue_count_value,\n"
+ "  ['pop-value'] = proc_queue_pop_value, clear = proc_queue_clear, read = proc_queue_read}}\n"
+ "local b = json.decode(body, true)\n"
+ "if type(b) ~= 'table' or type(b.key) ~= 'string' then return 400, 'argument error.' end\n"
+ "local f = OPS[kind] and OPS[kind][op]\n"
+ "if not f then return 400, 'operation not found.' end\n"
+ "local function dec(s, enc) if enc ~= 'base64' then return s end return (utils.base64_decode(s, true)) end\n"
+ "local key = dec(b.key, b.key_encoding)\n"
+ "if not key or key == '' or #key > 256 or key:find('\\0', 1, true) then return 400, '`key` is invalid' end\n"
+ "local value\n"
+ "if op == 'put' or op:find('^push') or op:find('value$') then\n"
+ "  if type(b.value) ~= 'string' then return 400, 'argument error.' end\n"
+ "  value = dec(b.value, b.value_encoding)\n"
+ "  if not value then return 400, '`value` is invalid' end\n"
+ "end\n"
+ "local max = 10000\n"
+ "if b.max_size ~= nil then max = math.type(b.max_size) and math.tointeger(b.max_size) if not max or max < 1 then return 400, 'argument error.' end end\n"
+ "local function reply(o) o.code = 0 o.message = done o.key = b.key o.key_encoding = b.key_encoding == 'base64' and 'base64' or nil return json.encode(o) end\n"
+ /* Giá trị trong kho là byte bất kỳ: có byte không phải UTF-8 mà bên gọi không xin base64 -> vẫn trả đủ, dạng base64 kèm value_encoding (không mất dữ liệu, không lỗi). */
+ "local function values(list, make)\n"
+ "  local b64 = b.value_encoding == 'base64'\n"
+ "  for _, v in ipairs(list) do if b64 then break end b64 = not utf8.len(v) end\n"
+ "  if b64 then for i, v in ipairs(list) do list[i] = utils.base64_encode(v) end end\n"
+ "  local o = make(list) o.value_encoding = b64 and 'base64' or nil return reply(o)\n"
+ "end\n"
+ /* Mọi thao tác đổi kho: dựng VÀ cấp phát xong câu trả lời (_reply) rồi mới đổi, trong cùng một lần giữ khoá -> không có chỗ nào đổi rồi mà lại báo lỗi. */
+ "_proc_locked(function()\n"
+ "  if op == 'put' then _reply(values({proc_get(key), value}, function(l) return {old_value = l[1], value = l[2]} end)) proc_put(key, value)\n"
+ "  elseif op == 'get' then _reply(values({proc_get(key)}, function(l) return {value = l[1]} end))\n"
+ "  elseif op:find('^push') then\n"
+ "    _reply(reply{size = math.min(proc_queue_size(key) + 1, max, 10000)})\n"
+ "    if f(key, value, max) == 0 then _reply(reply{size = 0}) end\n"
+ "  elseif op == 'count-value' then _reply(reply{size = f(key, value)})\n"
+ "  elseif op == 'pop-value' then _reply(reply{size = proc_queue_count_value(key, value)}) f(key, value)\n"
+ "  elseif op == 'read' or op == 'clear' then\n"
+ "    _reply(values(proc_queue_read(key), function(l) return {values = setmetatable(l, json.array_mt)} end)) if op == 'clear' then _proc_queue_drop(key) end\n"
+ "  else local back = op ~= 'pop-front' _reply(values({_proc_queue_peek(key, back)}, function(l) return {value = l[1]} end)) _proc_queue_drop(key, back) end end)\n"
+ "return 200\n";
+static _Thread_local long tl_dict_left;
+static void dict_solo_hook(lua_State *L, lua_Debug *ar){
+    (void)ar;
+    if((tl_dict_left -= 1000) < 0){ lua_sethook(L, dict_solo_hook, LUA_MASKCOUNT|LUA_MASKCALL, 1000); luaL_error(L, "proc_dict_run: vượt giới hạn số lệnh"); }
+}
+static int l_proc_dict_solo(lua_State *L){                                            /* _proc_dict_call cho lua_State riêng (không đụng hook/biến của engine) */
+    luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1);
+    PROC_LOCK();
+    tl_dict_left = PROC_DICT_STEPS;
+    lua_sethook(L, dict_solo_hook, LUA_MASKCOUNT, 1000);
+    int rc = lua_pcall(L,0,1,0);
+    int over = tl_dict_left < 0;
+    lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);                                 /* về lại hạn giờ chung của lần gọi: __tostring/__gc còn sót cũng bị cắt */
+    PROC_UNLOCK();
+    lua_pushboolean(L, rc == 0 && !over); lua_insert(L,-2);
+    if(over){ lua_pop(L,1); lua_pushliteral(L,"proc_dict_run: vượt giới hạn số lệnh"); }
+    return 2;
+}
+static int l_proc_locked(lua_State *L){                                               /* _proc_locked(hàm) -> kết quả của hàm, giữ khoá kho suốt lúc chạy; lỗi ném lại sau khi nhả */
+    lua_settop(L,1);
+    PROC_LOCK();
+    int rc = lua_pcall(L,0,1,0);
+    PROC_UNLOCK();
+    return rc ? lua_error(L) : 1;
+}
+static int l_proc_queue_drop(lua_State *L){                                           /* _proc_queue_drop(khoá): xoá cả hàng đợi · (khoá, true|false): bỏ một phần tử ở cuối|đầu. Không cấp phát */
+    const char *k = proc_key(L); int one = !lua_isnoneornil(L,2), back = lua_toboolean(L,2);
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    if(e){
+        while(e->qn){ free(pq_take(e,back).p); if(one) break; }
+        proc_q_release(e); proc_gc_ent(e);
+    }
+    PROC_UNLOCK();
+    return 0;
+}
+static int l_proc_queue_peek(lua_State *L){                                           /* _proc_queue_peek(khoá, ở_cuối) -> phần tử, không lấy ra; '' khi rỗng */
+    const char *k = proc_key(L); int back = lua_toboolean(L,2);
+    OwnBox *ob = ownbox_new(L); size_t n = 0; int had = 0;
+    PROC_LOCK();
+    ProcEnt *e = proc_find(k,0);
+    if(e && e->qn){ ProcStr *it = &e->q[back ? e->qhead + e->qn - 1 : e->qhead]; had = 1; n = it->n; ob->p = dupmem(it->p, n); }
+    PROC_UNLOCK();
+    if(had && !ob->p) return luaL_error(L,"hết bộ nhớ");
+    if(had) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    return 1;
+}
+#define PROC_API_SECONDS 5
+typedef struct { const char *kind, *op, *body; size_t n; int status; char *result; } ProcApi;
+static int l_proc_reply(lua_State *L){                                                /* _reply(văn bản): cấp phát sẵn phản hồi 200 */
+    ProcApi *a = (ProcApi*)lua_touserdata(L, lua_upvalueindex(1)); size_t n; const char *t = luaL_checklstring(L,1,&n);
+    char *p = dupmem(t,n);
+    if(!p) return luaL_error(L,"hết bộ nhớ");
+    free(a->result); a->result = p; return 0;
+}
+static int proc_api_body(lua_State *L){
+    ProcApi *a = (ProcApi*)lua_touserdata(L,1);
+    luaL_requiref(L,"_G",luaopen_base,1); luaL_requiref(L,"string",luaopen_string,1); luaL_requiref(L,"table",luaopen_table,1);
+    luaL_requiref(L,"math",luaopen_math,1); luaL_requiref(L,"utf8",luaopen_utf8,1);
+    lua_settop(L,1);
+    static const luaL_Reg jsonfns[]={{"encode",l_json_encode},{"decode",l_json_decode},{NULL,NULL}}, sysfns[]={{"mtime",l_sys_mtime},{NULL,NULL}},
+        utilfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},{"gen_uuid",l_utils_gen_uuid},{NULL,NULL}},
+        procfns[]={{"proc_put",l_proc_put},{"proc_get",l_proc_get},{"proc_take",l_proc_take},{"proc_queue_push",l_proc_queue_push},{"proc_queue_pop",l_proc_queue_pop},
+            {"proc_queue_push_back",l_proc_queue_push},{"proc_queue_push_front",l_proc_queue_push_front},{"proc_queue_pop_front",l_proc_queue_pop},{"proc_queue_pop_back",l_proc_queue_pop_back},
+            {"proc_queue_read",l_proc_queue_read},{"proc_queue_clear",l_proc_queue_clear},{"proc_queue_size",l_proc_queue_size},{"proc_queue_count_value",l_proc_queue_count_value},
+            {"proc_queue_pop_value",l_proc_queue_pop_value},{"_proc_dict_call",l_proc_dict_solo},{"_proc_locked",l_proc_locked},{"_proc_queue_drop",l_proc_queue_drop},{"_proc_queue_peek",l_proc_queue_peek},{NULL,NULL}};
+    lua_newtable(L); luaL_setfuncs(L, jsonfns, 0); lua_setglobal(L,"json"); json_sentinels(L);
+    lua_newtable(L); luaL_setfuncs(L, utilfns, 0); lua_setglobal(L,"utils");
+    lua_newtable(L); luaL_setfuncs(L, sysfns, 0); lua_setglobal(L,"sys");
+    lua_newtable(L); lua_pushcfunction(L, luaopen_os); lua_call(L,0,1);
+    lua_getfield(L,-1,"time"); lua_setfield(L,-3,"time"); lua_getfield(L,-1,"clock"); lua_setfield(L,-3,"clock"); lua_pop(L,1); lua_setglobal(L,"os");
+    lua_pushglobaltable(L); luaL_setfuncs(L, procfns, 0); lua_pop(L,1);
+    lua_pushlightuserdata(L,a); lua_pushcclosure(L, l_proc_reply, 1); lua_setglobal(L,"_reply");
+    tl_xui_end = mono_now() + PROC_API_SECONDS;
+    lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);
+    if(luaL_dostring(L,SHARED_LUA) || luaL_loadbuffer(L,PROC_API_LUA,strlen(PROC_API_LUA),"=proc-api")) return lua_error(L);
+    lua_pushstring(L,a->kind); lua_pushstring(L,a->op); lua_pushlstring(L,a->body,a->n);
+    lua_call(L,3,2);
+    a->status = (int)lua_tointeger(L,-2);
+    if(a->status == 200 && a->result && lua_isnil(L,-1)) return 0;                    /* đã có sẵn từ _reply */
+    size_t n; const char *t = lua_tolstring(L,-1,&n);
+    if(!t || !(a->result = dupmem(t,n))) return luaL_error(L,"hết bộ nhớ");
+    return 0;
+}
+/* kind "value" | "queue" | "dict". Trả văn bản (free()): *status 200 -> JSON; khác -> lý do ngắn. NULL = hết bộ nhớ. */
+char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n, int *status){
+    Mem mem = {0, (size_t)160*1024*1024};
+    lua_State *L = lua_newstate(mem_alloc, &mem);
+    *status = 500;
+    if(!L) return NULL;
+    mark_solo(L, 1);
+    ProcApi a = { kind, op, body ? body : "", body ? n : 0, 500, NULL };
+    lua_pushcfunction(L, solo_msgh); lua_pushcfunction(L, proc_api_body); lua_pushlightuserdata(L, &a);
+    if(lua_pcall(L,1,0,1)){ const char *m = solo_error(L); free(a.result); a.result = dupmem(m, strlen(m)); a.status = 400; }
+    tl_xui_end = mono_now() + 0.5; lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);  /* __gc lặp mãi trong mã proc-dict: đóng state vẫn có hạn */
+    lua_close(L);
+    *status = a.status;
+    return a.result;
+}
+
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
+    g_restart_target[0] = 0;
     out[0]=0;
     if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
+    mark_solo(L, 0);
     /* GC THẾ HỆ (generational): đo thực tế (tests/gcbench.c) cho thấy với workload automation
        (rác ngắn hạn mỗi "khung" + cache giữ lại) nhanh hơn ~2-6% VÀ đỉnh RAM thấp hơn ~35% so với
        incremental mặc định — hợp iPhone 6s (2GB/2 lõi) + tránh pause mark dài gây khựng UI.
@@ -6449,20 +7232,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     reg(L,"accelerometer",accelfns);  /* READY-PENDING-PERMISSION: mô phỏng cảm biến (cần entitlement/host) */
     reg(L,"json",jsonfns); reg(L,"utils",utilsfns); reg(L,"file",filefns); reg(L,"clipboard",clipfns);
     reg(L,"pasteboard",pbfns);
-    lua_newtable(L); lua_setfield(L,LUA_REGISTRYINDEX,"moc.json.object");
-    /* json.null: sentinel (bảng rỗng duy nhất) — encode ra "null"; lưu registry để json_enc so sánh.
-       decode GIỮ null→nil (không đổi hành vi cũ); decode(s,true) giữ json.null. */
-    lua_newtable(L);                                    /* sentinel */
-    lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_NULL_KEY);
-    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"null");
-    lua_pop(L,2);                                       /* json table + sentinel */
-    /* json.EMPTY_ARRAY / EMPTY_OBJECT (sentinel) + array_mt (metatable ép mảng) — tên gốc XXTouch */
-    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_ARR_KEY);
-    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_ARRAY"); lua_pop(L,2);
-    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_EMPTY_OBJ_KEY);
-    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"EMPTY_OBJECT"); lua_pop(L,2);
-    lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L, LUA_REGISTRYINDEX, JSON_ARRAY_MT_KEY);
-    lua_getglobal(L,"json"); lua_pushvalue(L,-2); lua_setfield(L,-2,"array_mt"); lua_pop(L,2);
+    json_sentinels(L);
     reg(L,"device",devicefns); reg(L,"http",httpfns); reg(L,"ftp",ftpfns); reg(L,"dialog",dialogfns); reg(L,"app",appfns);
     reg(L,"image",imagefns); reg(L,"color",colorfns); reg(L,"cv",cvfns);
     reg(L,"vocr",vocrfns);   /* OCR object ảnh (ocr_screen alias gắn trong PRELUDE) */
@@ -6524,7 +7294,16 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_pushstring(L, "moc.zip"); lua_setfield(L,-2,"__name");
     lua_pop(L,1);
 
-    if(luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    /* proc_* đăng ký TRƯỚC PRELUDE: proc_dict_run (PRELUDE) giữ _proc_dict_call làm upvalue rồi gỡ khỏi global. */
+    {   static const luaL_Reg procfns[]={{"proc_put",l_proc_put},{"proc_get",l_proc_get},{"proc_queue_push",l_proc_queue_push},
+            {"proc_queue_pop",l_proc_queue_pop},{"proc_queue_clear",l_proc_queue_clear},{"proc_queue_size",l_proc_queue_size},
+            {"proc_queue_push_back",l_proc_queue_push},{"proc_queue_push_front",l_proc_queue_push_front},{"proc_queue_pop_front",l_proc_queue_pop},
+            {"proc_queue_pop_back",l_proc_queue_pop_back},{"proc_queue_read",l_proc_queue_read},{"proc_queue_count_value",l_proc_queue_count_value},
+            {"proc_queue_pop_value",l_proc_queue_pop_value},{"proc_take",l_proc_take},{"_proc_dict_call",l_proc_dict_call},{NULL,NULL}};
+        for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
+    }
+    if(luaL_dostring(L,SHARED_LUA) || luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */
     lua_pushboolean(L, via_app); lua_setglobal(L, "_MOC_LAUNCHED_VIA_APP");
     /* Host ĐÃ truyền tham số mà giải mã hỏng (không phải object/array, lồng > 200) -> lỗi khởi chạy rõ ràng,
@@ -6541,9 +7320,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         }
         lua_pop(L,1);
     }
-    {   static const luaL_Reg procfns[]={{"proc_put",l_proc_put},{"proc_get",l_proc_get},{"proc_queue_push",l_proc_queue_push},
-            {"proc_queue_pop",l_proc_queue_pop},{"proc_queue_clear",l_proc_queue_clear},{"proc_queue_size",l_proc_queue_size},{NULL,NULL}};
-        for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
+    {
         lua_getglobal(L,"string");
         lua_pushcfunction(L,l_str_aes128_encrypt); lua_setfield(L,-2,"aes128_encrypt");
         lua_pushcfunction(L,l_str_aes128_decrypt); lua_setfield(L,-2,"aes128_decrypt");
@@ -6625,5 +7402,6 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     wv_teardown();
     free_frame(); gKeep = 0;
     gClosing = 0;
+    xui_leave();        /* trả thư mục làm việc (gói XPP) */
     return restart ? 3 : (err ? 1 : 0);
 }

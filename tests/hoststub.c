@@ -203,7 +203,8 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"build")) v="1";
     else if(!strcmp(key,"name")) v="XtouchPR";
     else if(!strcmp(key,"bundle_path")) v="/stub/XtouchPR.app";
-    else if(!strcmp(key,"data_path")) v="/stub/Documents";
+    else if(!strcmp(key,"data_path")){ v=getenv("MOC_STUB_DATA"); if(!v) v="/stub/Documents"; }     /* test cần thư mục thật: đặt biến */
+    else if(!strcmp(key,"languages")) v=getenv("MOC_STUB_LANGS");
     else if(!strcmp(key,"localized_name")) v="XtouchPR";
     else if(!strcmp(key,"language")) v="vi";
     if(!v) return 1;

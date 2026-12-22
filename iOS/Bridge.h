@@ -1,3 +1,4 @@
+#include "../Shared/FrameShare.h"
 #include <stddef.h>
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
@@ -9,6 +10,35 @@ int moc_auto_run_ex(const char *code, const char *launch_json, int via_app, char
 // LuaPanda/VS Code); chunkname "@<đường dẫn script>" để khớp điểm dừng. Xem docs/DEBUGGER.md.
 int moc_auto_run_debug(const char *code, const char *launch_json, int via_app, const char *chunkname,
                        const char *host, int port, char *out, size_t capacity);
+// /api/proc-value|proc-queue|proc-dict (docs/PROC-API.md). Trả văn bản (free()): *status 200 -> JSON; khác -> lý do ngắn. Luồng bất kỳ.
+char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n, int *status);
+// Gói XPP / giao diện XUI (docs/XPP-XUI-SPEC.md). set_context: tệp script + thư mục gói của LẦN CHẠY KẾ TIẾP (NULL = không có).
+void moc_auto_set_context(const char *script, const char *bundle);
+// rc 3 do os.restart(<đường dẫn>): 0 + đường dẫn cần chạy; khác 0 = chạy lại chính script. Gọi ngay sau moc_auto_run*, cùng luồng.
+int moc_auto_restart_target(char *out, size_t cap);
+// JSON (free()) của tài liệu .xui / Info.lua trong gói; NULL + err khi lỗi. Gọi được từ luồng nền, cả khi script đang chạy.
+char *moc_xui_document(const char *bundle, const char *file, const char *home, const char *langs, char *err, size_t cap);
+char *moc_xpp_info(const char *bundle, char *err, size_t cap);
+// .snippet (bundle NULL/"" = tệp ngoài gói, file là đường dẫn đầy đủ).
+char *moc_snippet_info(const char *bundle, const char *file, const char *home, const char *langs, char *err, size_t cap);
+char *moc_snippet_run(const char *bundle, const char *file, const char *args_json, const char *home, const char *langs, char *err, size_t cap);
+// Khoá chung cho đọc-sửa-ghi uicfg/<phân vùng>.plist (engine và giao diện Swift). Không đệ quy.
+void moc_xui_lock(void);
+void moc_xui_unlock(void);
+// Host đặt một mục của từ điển tiến trình (proc_get/proc_take trong script), vd. "spawn_args". 0 = OK.
+int moc_proc_set(const char *key, const char *value);
+int moc_proc_exchange(const char *key, const char *value, char **old, size_t *old_n);   /* như trên, *old = giá trị cũ (free()) hoặc NULL */
+// Đọc tệp ZIP qua backend minizip-ng (iOS/ZipBackend.c). 0 = OK; buf của _read: free(). close(h, 1) = bỏ handle.
+int moc_host_zip_open2(const char *path, int flags, const char *password, int aes, void **out_handle);
+int moc_host_zip_count(void *h, int *out_count);
+int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap);
+int moc_host_zip_entry_size(void *h, int idx, long *out_size);
+int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen);
+int moc_host_zip_close(void *h, int discard);
+// Kho proc_* cho route /proc_* của Web Control. Chuỗi trả về: free(); NULL = không có. push trả kích thước (0 = thất bại).
+char *moc_proc_get_copy(const char *key, size_t *n);
+size_t moc_proc_queue_push(const char *key, const char *value);
+char *moc_proc_queue_pop(const char *key, size_t *n);
 /* Entitlements đã ký trong chữ ký code của Mach-O (iOS/EntitlementReader.c). */
 long moc_read_signed_entitlements(const char *path, char *out, size_t cap);
 // Phiên bản OpenCV liên kết trong bản build (CvBridge.mm), NULL nếu là bản stub.

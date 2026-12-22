@@ -123,6 +123,18 @@ int main(void){
         "assert(screen.init_home_on_bottom()==true and screen.init(1)==true and screen.init(0)==true)\n"
         "assert(not pcall(screen.init,4) and not pcall(screen.init,-1))\n"
         "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
+        /* ---- finalizer gọi lại proc_* trên cùng hàng đợi trong lúc dựng bảng (R43-01) ---- */
+        "do for r=1,20 do for i=1,300 do proc_queue_push('gcq', ('x'):rep(50)..i) end\n"
+        "  for i=1,200 do setmetatable({}, {__gc=function() proc_queue_clear('gcq') proc_queue_push('gcq','moi') end}) end\n"
+        "  local t = proc_queue_read('gcq') for _,v in ipairs(t) do assert(type(v)=='string' and #v>0) end\n"
+        "  for i=1,200 do setmetatable({}, {__gc=function() proc_queue_pop('gcq') end}) end\n"
+        "  t = proc_queue_clear('gcq') for _,v in ipairs(t) do assert(type(v)=='string' and #v>0) end end collectgarbage() proc_queue_clear('gcq') end\n"
+        /* ---- bit32: vị trí/bề rộng kiểm trước khi đổi sang 32 bit (R43-18) ---- */
+        "for _,a in ipairs{{1,4294967296},{1,-1},{1,32},{1,31,2},{1,0,33},{1,0,0},{1,0,4294967297}} do assert(not pcall(bit32.extract, table.unpack(a)), a[2]) end\n"
+        "assert(bit32.extract(0xF0,4,4)==15 and bit32.extract(0x80000000,31)==1 and bit32.extract(5,0,32)==5 and not pcall(bit32.replace,1,1,4294967296))\n"
+        /* ---- plist: mảng rỗng giữ loại khi đọc typed (R43-10) ---- */
+        "do local s=plist.encode({a=setmetatable({},plist.array_mt),b={}}) assert(s:find('<array>',1,true) and s:find('<dict>',5,true)) for _,f in ipairs{'xml','binary'} do\n"
+        "  local t=plist.decode(plist.encode(plist.decode(s,{typed=true}),f),{typed=true}) assert(getmetatable(t.a)==plist.array_mt and getmetatable(t.b)==nil and getmetatable(plist.decode(s).a)==nil, f) end end\n"
         /* ---- path.*: quản lý đường dẫn thống nhất (data_path='/stub/Documents' trong hoststub) ---- */
         "assert(type(path)=='table' and type(path.join)=='function' and type(path.remap_legacy)=='function')\n"
         "assert(path.join('/a','b','c')=='/a/b/c', 'join='..tostring(path.join('/a','b','c')))\n"
@@ -319,7 +331,7 @@ int main(void){
         "local g1,m2=string.from_gbk('\\xC4\\xE3') assert(g1==nil and type(m2)=='string')\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover proc/print LỖI: %s\n", out); return 1; }
     rc = moc_auto_run("assert(proc_get('k')=='v2' and proc_queue_pop('q')=='b' and proc_queue_pop('q')=='')\n"
-                      "for i=1,5 do proc_queue_push('q2',i) end assert(proc_queue_clear('q2')==5 and proc_queue_size('q2')==0)\n"
+                      "for i=1,5 do proc_queue_push('q2',i) end local c=proc_queue_clear('q2') assert(#c==5 and c[1]=='1' and c[5]=='5' and proc_queue_size('q2')==0)\n"
                       "assert(print.out()=='', 'bộ đệm print mới mỗi lần chạy')", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover proc persist LỖI: %s\n", out); return 1; }
     rc = moc_auto_run("sys.log('before') os.restart() error('không tới đây')", out, sizeof out);
@@ -355,12 +367,12 @@ int main(void){
     /* R4-05 / R4-10: ngân sách tổng 64 MiB; khoá chỉ có hàng đợi tự gỡ khi rỗng (không chiếm chỗ khoá) */
     rc = moc_auto_run(
         "local v=string.rep('x',1024*1024) local n=0\n"
-        "while true do local ok,e=pcall(proc_queue_push,'big',v) if not ok then assert(tostring(e):find('64 MiB',1,true), tostring(e)) break end n=n+1 assert(n<=64) end\n"
-        "assert(n>=60 and n<=64, 'n='..n) assert(proc_queue_clear('big')==n)\n"
+        "while proc_queue_push('big',v)>0 do n=n+1 assert(n<=64) end\n"
+        "assert(n>=60 and n<=64, 'n='..n) assert(proc_queue_size('big')==n) while proc_queue_pop('big')~='' do n=n-1 end assert(n==0)\n"
         "assert(proc_queue_push('big',v)==1 and proc_queue_pop('big')==v and proc_queue_size('big')==0)\n"
         "for i=1,4100 do local k='tmp-'..i proc_queue_push(k,'x') proc_queue_clear(k) end\n"
         "for i=1,4100 do local k='tmq-'..i proc_queue_push(k,'x') assert(proc_queue_pop(k)=='x') end\n"
-        "assert(proc_queue_push('new-key','x')==1 and proc_queue_clear('new-key')==1)\n"
+        "assert(proc_queue_push('new-key','x')==1 and #proc_queue_clear('new-key')==1)\n"
         "assert(not pcall(proc_put,'big2',string.rep('y',1024*1024+1)))\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover R4-05/10 LỖI: %s\n", out); return 1; }
     /* R4-07: print.out() không vượt 1 MiB (kể cả MỘT dòng quá dài — giữ phần cuối); bỏ dòng cũ O(1) */
@@ -374,13 +386,13 @@ int main(void){
     if(rc != 3){ fprintf(stderr,"apicover R5-08 rc=%d out=%s\n", rc, out); return 1; }
     /* R5-01: phần tử RỖNG vẫn tính vào ngân sách (không phình RAM ngoài ngân sách); clear trả lại */
     rc = moc_auto_run(
-        "local k, err = 0\n"
-        "while not err do k = k + 1 local key = 'empty-'..k\n"
-        "  for j = 1, 10000 do local ok, e = pcall(proc_queue_push, key, '') if not ok then err = tostring(e) break end end end\n"
-        "assert(err:find('64 MiB',1,true), err) assert(k < 200, 'phần tử rỗng không được tính: '..k)\n"
+        "local k, full = 0\n"
+        "while not full do k = k + 1 local key = 'empty-'..k\n"
+        "  for j = 1, 10000 do if proc_queue_push(key, '.') == 0 then full = true break end end end\n"
+        "assert(k > 50 and k < 200, 'phần tử nhỏ không được tính: '..k)\n"
         "for i = 1, k do proc_queue_clear('empty-'..i) end\n"
-        "assert(proc_queue_push('sau', string.rep('x', 1024*1024))==1 and proc_queue_clear('sau')==1, 'ngân sách đã trả lại')\n"
-        "proc_put('giữ', 'x') for i = 1, 1000 do proc_queue_push('giữ', '') end for i = 1, 1000 do proc_queue_pop('giữ') end\n"
+        "assert(proc_queue_push('sau', string.rep('x', 1024*1024))==1 and #proc_queue_clear('sau')==1, 'ngân sách đã trả lại')\n"
+        "proc_put('giữ', 'x') for i = 1, 1000 do proc_queue_push('giữ', '.') end for i = 1, 1000 do proc_queue_pop('giữ') end\n"
         "assert(proc_get('giữ')=='x' and proc_queue_size('giữ')==0)\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover R5-01 LỖI: %s\n", out); return 1; }
     /* R5-03 / R6-09: __gc lúc đóng gọi API trả bộ đệm native -> BỊ TỪ CHỐI (không rò, không crash).
@@ -394,6 +406,47 @@ int main(void){
       char got[256] = {0}; FILE *f = fopen(fin, "rb"); if(f){ size_t r = fread(got, 1, sizeof got - 1, f); got[r] = 0; fclose(f); } remove(fin);
       if(rc || strncmp(got, "TỪ CHỐI", strlen("TỪ CHỐI")) || !strstr(got, "kết thúc")){
           fprintf(stderr,"apicover R5-03/R6-09 rc=%d finalizer=[%s]\n", rc, got); return 1; } }
+    /* FB4: 14 hàm proc_* + proc_take theo handbook công khai (docs/handbook/proc/…): đầy -> bỏ cũ nhất, chuỗi rỗng không thêm được,
+       clear/read trả bảng, hai đầu, đếm/bỏ theo giá trị, giao dịch proc_dict_run (môi trường hạn chế, trần lệnh, Dừng vẫn cắt). */
+    rc = moc_auto_run(
+        "local Q='hai đầu' assert(proc_queue_push_front(Q,'b')==1 and proc_queue_push_front(Q,'a')==2 and proc_queue_push_back(Q,'c')==3 and proc_queue_push(Q,'')==0)\n"
+        "assert(table.concat(proc_queue_read(Q))=='abc' and proc_queue_size(Q)==3 and proc_queue_pop_back(Q)=='c' and proc_queue_pop_front(Q)=='a' and proc_queue_pop(Q)=='b')\n"
+        "assert(proc_queue_pop_back(Q)=='' and #proc_queue_read(Q)==0 and #proc_queue_clear(Q)==0 and proc_queue_size(Q)==0)\n"
+        "for i=1,10005 do local n=proc_queue_push(Q,i) assert(n==math.min(i,10000)) end assert(proc_queue_pop(Q)=='6' and proc_queue_pop_back(Q)=='10005')\n"
+        "proc_queue_push(Q,'x') proc_queue_push(Q,'y') for i=1,3 do proc_queue_push_front(Q,'đầu') end assert(proc_queue_size(Q)==10000)\n"
+        "assert(proc_queue_count_value(Q,'đầu')==3 and proc_queue_pop_value(Q,'đầu')==3 and proc_queue_count_value(Q,'đầu')==0 and proc_queue_size(Q)==9997 and proc_queue_pop(Q)=='7')\n"
+        "proc_queue_clear(Q) for i=1,20 do proc_queue_push(Q, i%2==0 and 'chẵn' or 'lẻ') end assert(proc_queue_pop_value(Q,'lẻ')==10 and table.concat(proc_queue_clear(Q)):find('lẻ')==nil)\n"
+        "assert(proc_queue_pop_value('không có','x')==0 and proc_queue_count_value('không có','x')==0)\n"
+        /* ngẫu nhiên đối chiếu với mô hình bảng Lua */
+        "local m, K = {}, 'mô hình' math.randomseed(7) for i=1,20000 do local r=math.random(6)\n"
+        "  if r==1 then m[#m+1]=''..i assert(proc_queue_push_back(K,i)==#m) elseif r==2 then table.insert(m,1,''..i) assert(proc_queue_push_front(K,i)==#m)\n"
+        "  elseif r==3 then assert(proc_queue_pop_front(K)==(table.remove(m,1) or '')) elseif r==4 then assert(proc_queue_pop_back(K)==(table.remove(m) or ''))\n"
+        "  elseif r==5 and i%50==0 then assert(table.concat(proc_queue_read(K),',')==table.concat(m,',')) elseif i%977==0 then assert(#proc_queue_clear(K)==#m) m={} end end\n"
+        "proc_put('t','1') assert(proc_take('t')=='1' and proc_take('t')=='' and proc_get('t')=='')\n"
+        /* giao dịch */
+        "proc_put('đếm','41') local r,e=proc_dict_run([[local n=tonumber(proc_get('đếm'))+1 proc_put('đếm',n) return n]]) assert(r=='42' and e==nil and proc_get('đếm')=='42')\n"
+        "assert(proc_dict_run('return nil')=='' and proc_dict_run('')=='' and proc_dict_run('return true')=='true')\n"
+        "r,e=proc_dict_run('error(\"hỏng\")') assert(r==nil and e:find('hỏng',1,true)) r,e=proc_dict_run('return (') assert(r==nil and type(e)=='string')\n"
+        "r,e=proc_dict_run('return tostring(require)..tostring(io)..tostring(os.execute)..tostring(sys.log)..type(bit32.band)..type(json.encode)..type(utils.gen_uuid)')\n"
+        "assert(r=='nilnilnilnilfunctionfunctionfunction', tostring(r)..tostring(e))\n"
+        "string.x=nil proc_dict_run('string.rò=1 rò=1') assert(string['rò']==nil and _G['rò']==nil)\n"
+        "r,e=proc_dict_run('while true do end') assert(r==nil and e:find('giới hạn',1,true), tostring(e))\n"
+        "r,e=proc_dict_run('while true do pcall(function() while true do end end) end') assert(r==nil and e:find('giới hạn',1,true), tostring(e))\n"
+        "assert(proc_put('sau','x')=='' and proc_take('sau')=='x' and _proc_dict_call==nil)\n"
+        /* bit32 + compare_version theo ví dụ trong tài liệu */
+        "assert(bit32.band(0xff,0x0f)==15 and bit32.band()==0xffffffff and bit32.bor(1,2,4)==7 and bit32.bxor(3,1)==2 and bit32.bnot(0)==0xffffffff and bit32.bnot(-1)==0)\n"
+        "assert(bit32.lshift(1,31)==0x80000000 and bit32.lshift(1,32)==0 and bit32.rshift(0x80000000,31)==1 and bit32.lshift(8,-3)==1 and bit32.arshift(0x80000000,31)==0xffffffff and bit32.arshift(-1,40)==0xffffffff)\n"
+        "assert(bit32.lrotate(0x80000001,1)==3 and bit32.rrotate(1,1)==0x80000000 and bit32.lrotate(5,0)==5 and bit32.extract(0xabcd,4,8)==0xbc and bit32.replace(0,0xf,4,4)==0xf0 and bit32.btest(1,2)==false)\n"
+        "assert(not pcall(bit32.extract,1,30,5) and not pcall(bit32.band,'x'))\n"
+        "local v=string.compare_version assert(v('','')==0 and v('1','')==1 and v('1.0','1')==0 and v('1.10.1','1.10')==1 and v('1..2','1-2')==0 and v('1 2','1.3')==-1 and v('1.2x9','1.2')==0)\n",
+        out, sizeof out);
+    if(rc){ fprintf(stderr,"apicover FB4 proc LỖI: %s\n", out); return 1; }
+    { size_t n = 0; char *g;
+      if(moc_proc_set("web","giá trị") || !(g = moc_proc_get_copy("web",&n)) || strcmp(g,"giá trị") || n != strlen(g)){ fprintf(stderr,"apicover moc_proc_set/get\n"); return 1; } free(g);
+      if(moc_proc_set("web","") || moc_proc_get_copy("web",&n) || moc_proc_get_copy("",&n) || !moc_proc_set("","x")){ fprintf(stderr,"apicover moc_proc rỗng\n"); return 1; }
+      if(moc_proc_queue_push("wq","1") != 1 || moc_proc_queue_push("wq","") != 0 || moc_proc_queue_push("wq","2") != 2 || !(g = moc_proc_queue_pop("wq",&n)) || strcmp(g,"1")){ fprintf(stderr,"apicover moc_proc_queue\n"); return 1; } free(g);
+      rc = moc_auto_run("assert(proc_queue_pop('wq')=='2')", out, sizeof out);
+      if(rc){ fprintf(stderr,"apicover hàng đợi chung với script: %s\n", out); return 1; } }
     puts("APICOVER LAUNCH OK");
     return 0;
 }
