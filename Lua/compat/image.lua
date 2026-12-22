@@ -1,2 +1,87 @@
--- Images, screen, OCR, models. See compat.h.
+-- Images, screen, OCR, models. See compat.h. Behaviour marked "observed" was seen on the original engine; the rest follows the public handbook or, where that is silent, the name.
 local P, N = ...
+local image, screen, IM, type, mtype, select, error = image, screen, P.image, type, math.type, select, error
+local is, cv, vision = image.is, cv, N.vision
+
+local function kind(n, i, ...) if n < i then return 'no value' end local v = (select(i, ...)) local t = type(v) return t == 'number' and mtype(v) or t end
+local function bad(i, arg, fn, want, got) error(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(i, arg and '(' .. arg .. ')' or '', fn, want, got), 3) end
+local function alias(t, from, ...) for _, k in ipairs { ... } do t[k] = t[from] end end
+
+-- ---------- image.* ----------
+function image.type(v) if not is(v) then return nil end return N.is_destroyed(v) and 'destroyed image' or 'image' end
+image.is_two_color_in_offset, image.load_pixels_data, image.load_matrix = N.two_color, N.load_pixels, N.load_matrix
+for _, k in ipairs { 'load_cgimage', 'load_uiimage', 'release_cgimage', 'release_uiimage' } do image[k] = N[k] end
+
+-- ---------- img:* ----------
+IM.is_destroyed, IM.to_matrix, IM.new_cgimage, IM.new_uiimage = N.is_destroyed, N.to_matrix, N.new_cgimage, N.new_uiimage
+alias(IM, 'turn_upondown', 'turn_upsidedown') alias(IM, 'binaryzation', 'binarization') alias(IM, 'get_color', 'color_of_point') alias(IM, 'is_colors', 'is_color')
+function IM.binarize(self, ...) if select('#', ...) == 0 then bad(1, nil, 'binarize', 'table', 'no value') end return self:binaryzation((...)) end
+alias(IM, 'cv_binaryzation', 'cv_binarization', 'cv_binarize')
+function IM.cv_binaryzation_copy(self, ...) local c, e = self:copy() if not c then return nil, e end return c:cv_binaryzation(...) end
+alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
+-- Shrinking averages, enlarging interpolates near the pixel borders: cv_resize gave exactly these pixels in the original. Its resize goes through Core Graphics and differs by a few levels.
+local resized, take = N.resize, P.img_take
+function IM.cv_resize_copy(self, w, h) return resized(self, w, h, 'cv_resize') end
+function IM.resize_copy(self, w, h) return resized(self, w, h, 'resize') end
+function IM.cv_resize(self, w, h) local n, e = resized(self, w, h, 'cv_resize') if not n then return nil, e end return take(self, n) end
+function IM.resize(self, w, h) local n, e = resized(self, w, h, 'resize') if not n then return nil, e end return take(self, n) end
+IM.save_to_album_safe = IM.save_to_album
+
+-- OCR: Apple Vision answers for every engine name; tesseract and Paddle models are not part of the app.
+local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
+local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, bin) end end
+IM.apple_ocr, IM.tess_ocr, IM.paddle_ocr = engine('apple'), engine('tesseract'), engine('paddle')
+do                                                                                              -- the model names of the other engines are no Vision languages
+  local ocr = IM.ocr_text
+  function IM.ocr_text(self, o, bin)
+    if type(o) == 'string' then o = LANG[o] or o elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang = LANG[o.lang] o = t end
+    return ocr(self, o, bin)
+  end
+end
+
+-- Vision requests (iOS/CompatImage.swift): (kind, image, options, second image) -> result table | nil, reason
+local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
+function IM.qr_scan(self) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
+-- -> list of { {x=, y=} * 4 clockwise from the top left, confidence = }, the same list
+function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self, type(options) == 'table' and options or nil) if not r then return nil, e end return r.list, r.list end
+-- -> x, y: how far the content of `other` is moved against this image
+function IM.apple_register_translation(self, other) if not is(other) then bad(1, nil, 'apple_register_translation', 'image_object', type(other) == 'nil' and 'no value' or type(other)) end
+  local r, e = ask('translation', self, nil, other) if not r then return nil, e end return r.x, r.y end
+
+do
+  local find = IM.find_image
+  function IM.find_image(self, small, ...)
+    if type(small) == 'string' then small = not small:find('%z') and image.load_file(small) or image.load_data(small) end
+    if not is(small) then bad(1, 'image', ':find_image', 'string.image', small == nil and 'no value' or type(small)) end
+    return find(self, small, ...)
+  end
+end
+
+-- ---------- screen.* ----------
+screen.ORIENTATION_HOME_ON_BOTTOM, screen.ORIENTATION_HOME_ON_RIGHT, screen.ORIENTATION_HOME_ON_LEFT, screen.ORIENTATION_HOME_ON_TOP = 0, 1, 2, 3
+alias(screen, 'is_keeped', 'is_kept') alias(screen, 'is_colors', 'is_color') alias(screen, 'orientation', 'current_init_orien')
+screen.capture2, screen.capture3 = screen.image, screen.image                                   -- other ways to take the same picture
+function screen.is_window_surface_fallback() return false end
+function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
+do
+  local find, unrotate = screen.find_image, screen.unrotate_xy
+  function screen.find_image(...) if type((...)) ~= 'string' and not is((...)) then bad(1, 'image', 'screen.find_image', 'string.image', kind(select('#', ...), 1, ...)) end return find(...) end
+  function screen.unrotate_xy(...)
+    local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
+    return unrotate(...)
+  end
+end
+-- Lists of points for is_colors/find_color, checked once. A list with a mistake ends the result; its position is the second value.
+function screen.compile(groups)
+  if type(groups) ~= 'table' then error("bad argument #1 to 'screen.compile' (table as {{{x:integer, y:integer, color:integer[, color_sim:integer]}, ...}, ...} or table as {{{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...}, ...} expected)", 2) end
+  local out = {}
+  for i, points in ipairs(groups) do
+    local copy = {} if type(points) ~= 'table' or #points == 0 then return out, i end
+    for k, p in ipairs(points) do
+      local c = type(p) == 'table' and p[3] if not c or type(p[1]) ~= 'number' or type(p[2]) ~= 'number' or type(type(c) == 'table' and c[1] or c) ~= 'number' then return out, i end
+      copy[k] = { p[1], p[2], type(c) == 'table' and { c[1], c[2] } or c, p[4] }
+    end
+    out[i] = copy
+  end
+  return out
+end

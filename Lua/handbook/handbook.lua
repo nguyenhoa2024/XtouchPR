@@ -1243,7 +1243,7 @@ function screen.find_image(pattern, ...)
   if y == nil then return x end
   return x, y
 end
-im('jpeg_data', function(self, q) q = q == nil and 1.0 or tonumber(q) if not q or q < 0 or q > 1 then error('jpeg_data: chất lượng 0.0..1.0', 2) end return P.img_jpeg(self, q) end)
+im('jpeg_data', function(self, q) if q == nil then q = 1.0 elseif not tonumber(q) then error(("bad argument #1 to 'jpeg_data' (number expected, got %s)"):format(type(q)), 2) end return P.img_jpeg(self, math.max(0.0, math.min(1.0, tonumber(q)))) end)
 im('save_to_jpeg_file', function(self, p, q) local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return true end return false, 'không ghi được tệp' end)
 im('save_to_album', P.img_album)
 im('qr_decode', P.img_qr)
@@ -1273,14 +1273,14 @@ im('ocr_text', function(self, options, bin)
     if P.vision then return nil, rows end
     local success, text = pcall(vocr.ocr_image, one)
     if not success then return nil, text end
-    return only and keep(text, only .. '\n') or text, {}
+    text = only and keep(text, only .. '\n') or text return text, { text = text }
   end
   if only then                                                              -- Vision takes no character list: filter the result, drop rows left empty
     local left = {} for _, row in ipairs(rows) do row.text = keep(row.text, only) if row.text ~= '' then left[#left + 1] = row end end rows = left
   end
   local lines = {}
   for i, row in ipairs(rows) do lines[i] = row.text end
-  return table.concat(lines, '\n'), rows
+  rows.text = table.concat(lines, '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
 end)
 function screen.ocr_text(l, t, r, b, options, bin)
   if type(l) == 'table' then options, bin, l, t, r, b = t, r, table.unpack(l) end
@@ -1298,7 +1298,7 @@ function screen.ocr_text(l, t, r, b, options, bin)
   if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
   return text, rows
 end
-im('cv_binaryzation', function(self, th) if th ~= nil then th = tonumber(th) if not th or not (th >= 0 and th <= 255) then error('cv_binaryzation: ngưỡng 0..255', 2) end end return P.img_binary(self, th or -1) end)
+im('cv_binaryzation', P.img_binary)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)
 im('cv_find_image', function(self, small)
   if image.is(small) and P.img_flat(small) then                                                         -- mẫu một màu: tương quan không phân biệt được gì (OpenCV cho mọi chỗ 100%), so bằng sai khác màu

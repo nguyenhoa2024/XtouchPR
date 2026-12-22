@@ -5,7 +5,7 @@ local dir = file.currentdir() .. '/r59/' assert(file.mkdir_p(dir))
 
 -- huỷ ảnh trong __gc qua một coroutine
 for _ = 1, 6 do local a = image.new(1600, 1600) do local t = setmetatable({}, { __gc = function() coroutine.resume(coroutine.create(function() a:destroy() end)) end }) end assert(a:resize_copy(2, 2)) local b = cv.resize(a, 3, 3) assert(b) end collectgarbage() collectgarbage()
-local d = image.new(4, 4) d:destroy() eq(select(1, d:size()), 0, 'gọi thường thì giải phóng ngay')
+local d = image.new(4, 4) d:destroy() eq(pcall(d.size, d), false, 'gọi thường thì giải phóng ngay') eq(d:is_destroyed(), true)
 
 -- tải vào liên kết mà đích chưa có: tạo đích, liên kết còn nguyên
 assert(file.link('that', dir .. 'lk', true)) assert(file.link('lk', dir .. 'lk2', true)) assert(http.download('test://echo', dir .. 'lk2')) eq(file.read(dir .. 'that'), 'GET|') eq(lfs.symlinkattributes(dir .. 'lk2', 'mode'), 'link') eq(lfs.symlinkattributes(dir .. 'lk', 'mode'), 'link')
@@ -21,7 +21,7 @@ local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu',
 
 -- images loaded from bytes or the clipboard behave like new ones; a failed write changes nothing. get_color is premultiplied as documented, pixel is straight.
 local raw = image.new(2, 1, string.char(128, 0, 0, 128, 9, 9, 9, 255)) local function paste(im) local v = image.new(2, 1, ('\0'):rep(8)) v:draw_image(im) return ('%06x %d'):format(v:get_color(0, 0)) end
-assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local r, _, _, a = got:pixel(1, 1) assert(math.abs(r - 128) <= 1 and a == 128, r) got:set_pixel(1, 1, 128, 0, 0, 128) r, _, _, a = got:pixel(1, 1) eq(r, 128) eq(a, 128) eq((got:get_color(0, 0)), 0x400000) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x80800000) eq(paste(got), paste(raw))
+assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local r, _, _, a = got:pixel(1, 1) assert(math.abs(r - 128) <= 1 and a == 128, r) got:set_pixel(1, 1, 128, 0, 0, 128) r, _, _, a = got:pixel(1, 1) eq(r, 128) eq(a, 128) eq((got:get_color(0, 0)), 0x400000) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x400000, 128) eq(paste(got), paste(raw))
 eq(pcall(raw.set_pixel, raw, 1, 1, 12, 34, 'hỏng'), false) eq((raw:pixel(1, 1)), 128, 'không ghi dở')
 eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20)), 0, 'đúng bằng ngưỡng vẫn nhận') eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20.01)), -1)
 

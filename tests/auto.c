@@ -54,18 +54,17 @@ int main(void){
         "assert(r==10 and g==20 and b==30 and a==255)\n"
         "assert(part:set_pixel(2,2,0,0,0) and screen.get_color(3,2)==0x0A141E)\n"
         "assert(screen.image(7,5,7,5):width()==1)\n"
-        "for _,v in ipairs{{0},{-1,0,0,0},{0,-1,0,0},{1,0,0,0},{0,1,0,0},"
-        "{0,0,8,5},{0,0,7,6},{0,0,math.maxinteger,1},{0,0,1,1.5}} do "
-        "assert(not pcall(screen.image,table.unpack(v))) end end\n"
+        "for _,v in ipairs{{8,6},{2,6,1,-5,0,9},{8,6,0,0,8,6},{8,2,0,0,math.maxinteger,1},{3,3,5,4,3,2},{1,1,9,9,20,20}} do "      /* clamped and put in order, as in the original */
+        "local w,h=screen.image(table.unpack(v,3)):size() assert(w==v[1] and h==v[2],w..'x'..h) end assert(not pcall(screen.image,0,0,1,1.5)) end\n"
         "local w,h = screen.snapshot() sys.log('snap '..w..'x'..h)\n"
         "local r,g,b = screen.color(3,2) sys.log('px '..r..','..g..','..b)\n"
         "do local r2,g2,b2=screen.get_color_rgb(3,2) assert(r2==r and g2==g and b2==b) end\n"  /* alias = screen.color */
         "assert(screen.get_color(3,2)==0x0A141E)\n"
         "assert(screen.width()==8 and screen.height()==6)\n"
         "do local cr,cg,cb=color.explode(screen.get_color(3,2)) assert(cr==10 and cg==20 and cb==30) end\n"
-        "local fx,fy = screen.find_color(10,20,30) sys.log('fc '..fx..','..fy)\n"
-        "sys.log('ic '..tostring(screen.is_colors({{3,2,10,20,30}})))\n"
-        "sys.log('icf '..tostring(screen.is_colors({{0,0,255,255,255}})))\n"
+        "local fx,fy = screen.find_color(0x0a141e) sys.log('fc '..fx..','..fy)\n"
+        "sys.log('ic '..tostring(screen.is_colors({{3,2,0x0a141e}})))\n"
+        "sys.log('icf '..tostring(screen.is_colors({{0,0,0xffffff}})))\n"
         "local ix,iy = screen.find_image('pat.png') sys.log('fi '..ix..','..iy)\n"
         /* R2-02: tham số vùng sai -> lỗi TRƯỚC khi giải mã ảnh (ASan detect_leaks bắt rò nếu sai) */
         "assert(not pcall(screen.find_image,'pat.png',100,'sai'))\n"
