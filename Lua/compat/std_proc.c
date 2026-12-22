@@ -307,7 +307,7 @@ static void deliver(lua_State *L, int s) {                    /* the Lua handler
         lua_pushinteger(L, s); int old = moc_lua_hook_allow(L, 1), r = lua_pcall(L, 1, 0, 0);
         if (r && !lua_isstring(L, -1)) { sig_busy = 0; lua_error(L); }         /* os.exit / restart inside the handler; a requested Stop is raised again by the engine's hook */
         moc_lua_hook_allow(L, old);
-        if (r) fprintf(stderr, "error in signal handler %d: %s\n", s, lua_tostring(L, -1));
+        if (r && !stopping()) fprintf(stderr, "error in signal handler %d: %s\n", s, lua_tostring(L, -1));
     } else if (lua_isnil(L, -1) && !sig_harmless(s)) { sig_busy = 0; moc_lua_hook_allow(L, 1); end_script(L); }
     lua_settop(L, top);
 }

@@ -198,6 +198,44 @@ do
   function T.__gc(t) if t.started and not t.how then pcall(N.kill_group, t.id, 9, true) end end
 end
 
+-- ---------- minirsa: RSA with PKCS#1 v1.5 padding ----------
+-- (data, key) with the key as PEM or DER, PKCS#1 or PKCS#8/SPKI. The argument order in the original could not be compared.
+do
+  local M, OID = {}, { md5 = '3020300c06082a864886f70d020505000410', sha1 = '3021300906052b0e03021a05000414', sha256 = '3031300d060960864801650304020105000420', sha512 = '3051300d060960864801650304020305000440' }
+  local function item(s, i)                                              -- one DER element: tag, content, next position
+    local tag, n = s:byte(i, i + 1) if not n then error('truncated', 0) end i = i + 2
+    if n > 127 then local k = n - 128 if k < 1 or k > 4 or #s < i + k - 1 then error('length', 0) end n = string.unpack('>I' .. k, s, i) i = i + k end
+    if #s < i + n - 1 then error('truncated', 0) end return tag, s:sub(i, i + n - 1), i + n
+  end
+  local function seq(s) local t, v = item(s, 1) if t ~= 0x30 then error('sequence', 0) end local o, i = {}, 1 while i <= #v do local g, c g, c, i = item(v, i) o[#o + 1] = { g, c } end return o end
+  local function read(key, private)
+    local body = key:match('%-%-%-%-%-BEGIN [%w ]+%-%-%-%-%-(.-)%-%-%-%-%-END') if body then if body:find('Proc-Type', 1, true) then error('encrypted key', 0) end key = utils.base64_decode((body:gsub('%s', ''))) end
+    local t = seq(key)
+    if t[1][1] == 0x30 and t[2] and t[2][1] == 3 then t = seq(t[2][2]:sub(2)) elseif t[2] and t[2][1] == 0x30 and t[3] then t = seq(t[3][2]) end      -- SPKI, PKCS#8
+    if #t >= 6 then return { n = t[2][2], e = t[3][2], d = t[4][2] } end
+    if private or #t < 2 or t[1][1] ~= 2 then error(private and 'not a private key' or 'not a key', 0) end return { n = t[1][2], e = t[2][2] }
+  end
+  local function key_of(fn, key, private) local ok, k = pcall(read, check(2, 'key', 'minirsa.' .. fn, 'string', key), private) if not ok then return nil, 'invalid key: ' .. tostring(k) end k.n = k.n:gsub('^%z+', '') return k end
+  local function pad(kind, data, size)
+    if #data > size - 11 then return nil, 'data too large for key size' end
+    local fill = kind == 1 and ('\255'):rep(size - 3 - #data) or (utils.random_bytes(size - 3 - #data):gsub('%z', '\1')) return '\0' .. string.char(kind) .. fill .. '\0' .. data
+  end
+  local function unpad(kind, s) local v = kind == 1 and s:match('^%z\1\255\255\255\255\255\255\255\255\255*%z(.*)$') or kind == 2 and #s > 10 and s:match('^%z\2[^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z]*%z(.*)$') if not v then return nil, 'padding check failed' end return v end
+  local function crypt(fn, private, kind, open) return function(data, key)
+    data = check(1, 'data', 'minirsa.' .. fn, 'string', data) local k, e = key_of(fn, key, private) if not k then return nil, e end
+    if not open then data, e = pad(kind, data, #k.n) if not data then return nil, e end elseif #data ~= #k.n then return nil, 'data length does not match the key' end
+    local r, why = N.rsa_power(data, private and k.d or k.e, k.n) if not r or not open then return r, why end return unpad(kind, r)
+  end end
+  M.public_encrypt, M.private_decrypt = crypt('public_encrypt', false, 2), crypt('private_decrypt', true, 2, true)
+  M.private_encrypt, M.public_decrypt = crypt('private_encrypt', true, 1), crypt('public_decrypt', false, 1, true)
+  local function info(data, hash) hash = tostring(hash or 'sha256'):lower():gsub('%-', '') if not OID[hash] then error('minirsa: unknown digest ' .. hash, 3) end return utils.hex_decode(OID[hash]) .. utils.hex_decode(utils[hash](data)) end
+  function M.private_sign(data, key, hash) return M.private_encrypt(info(check(1, 'data', 'minirsa.private_sign', 'string', data), hash), key) end      -- hash: "sha256" (default), "sha1", "sha512", "md5"
+  function M.public_verify(data, signature, key, hash)
+    local want = info(check(1, 'data', 'minirsa.public_verify', 'string', data), hash) local have, e = M.public_decrypt(check(2, 'signature', 'minirsa.public_verify', 'string', signature), key) if not have then return false, e end return have == want
+  end
+  X.minirsa = M
+end
+
 -- ---------- sys.killall_except_self(signal, name, …) ----------
 function X.killall_except_self(...)
   local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) local n = select('#', ...)

@@ -19,5 +19,6 @@ pid_t moc_std_waitpid(lua_State *L, pid_t pid, int *status, int options);
 void moc_std_wait_fd(lua_State *L, int fd, short events);
 void moc_std_posix(lua_State *L);                            /* std_posix.c: luaopen_posix_* functions into the table on the top of the stack */
 void moc_std_libs(lua_State *L);                             /* std_libs.c: cjson, lfs, bit32, zlib, lzma */
+void moc_std_rsa(lua_State *L);                              /* std_rsa.c */
 void moc_std_proc(lua_State *L);                             /* std_proc.c: processes, signals, popen */
 #endif

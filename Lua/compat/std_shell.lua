@@ -81,7 +81,7 @@ local function parse(src)
     elseif w == '{' then i = i + 1 node.kind, node.body = 'group', list({ ['}'] = 1 }) want('}')
     elseif w == 'if' then
       i = i + 1 node.kind, node.arms = 'if', {}
-      repeat local c = list({ ['then'] = 1 }) want('then') node.arms[#node.arms + 1] = { c, list({ ['elif'] = 1, ['else'] = 1, ['fi'] = 1 }) } local x = word() i = i + 1 if x == 'else' then node.other = list({ ['fi'] = 1 }) want('fi') x = 'fi' end until x ~= 'elif'
+      repeat local c = list({ ['then'] = 1 }) want('then') node.arms[#node.arms + 1] = { c, list({ ['elif'] = 1, ['else'] = 1, ['fi'] = 1 }) } local x = word() if x ~= 'elif' and x ~= 'else' and x ~= 'fi' then fail(t[i]) end i = i + 1 if x == 'else' then node.other = list({ ['fi'] = 1 }) want('fi') x = 'fi' end until x ~= 'elif'
     elseif w == 'while' or w == 'until' then i = i + 1 node.kind, node.neg = 'while', w == 'until' node.cond = list({ ['do'] = 1 }) want('do') node.body = list({ done = 1 }) want('done')
     elseif w == 'for' then
       i = i + 1 node.kind, node.name = 'for', word() if not node.name then fail(t[i]) end i = i + 1 skip()
@@ -129,17 +129,28 @@ local function arith(st, s)
   local f = load('return ' .. s, '=expr', 't', {}) local ok, v = pcall(f or error) if not ok then error({ shell = 'syntax error in expression' }, 0) end
   if v == true then return '1' elseif not v then return '0' end return tostring(math.tointeger(v) or v)
 end
-local function to_pattern(s) return '^' .. s:gsub('[%^%$%(%)%%%.%+%-]', '%%%0'):gsub('%*', '.*'):gsub('%?', '.'):gsub('%[!', '[^') .. '$' end
+local function to_pattern(s)                                             -- shell pattern -> Lua pattern; \x is a literal x, "[" without "]" too
+  local out, i = {}, 1
+  while i <= #s do
+    local c = s:sub(i, i) local set, after = s:match('^%[(!?%]?[^%]]*)%]()', i)
+    if c == '\\' then out[#out + 1] = s:sub(i + 1, i + 1):gsub('%W', '%%%0') i = i + 2
+    elseif c == '*' then out[#out + 1] = '.*' i = i + 1 elseif c == '?' then out[#out + 1] = '.' i = i + 1
+    elseif set and set ~= '' and set ~= '!' then out[#out + 1] = '[' .. set:gsub('^!', '^'):gsub('[%%%]]', '%%%0') .. ']' i = after
+    else out[#out + 1] = c:gsub('%W', '%%%0') i = i + 1 end
+  end
+  return '^' .. table.concat(out) .. '$'
+end
+local function wildcard(s) return s:find('[%*%?]') or s:find('%[[^%]]+%]') end
 local function glob(st, w)                                               -- w: list of {char text, special}
   local pat = '' for _, p in ipairs(w) do pat = pat .. (p[2] and p[1] or p[1]:gsub('[%*%?%[\\]', '\\%0')) end
   local parts_, found = {}, { pat:sub(1, 1) == '/' and '/' or '' } for c in pat:gmatch('[^/]+') do parts_[#parts_ + 1] = c end
   for k, c in ipairs(parts_) do
-    local nxt, plain = {}, not c:gsub('\\.', ''):find('[%*%?%[]') local name = c:gsub('\\(.)', '%1')
+    local nxt, plain = {}, not wildcard((c:gsub('\\.', ''))) local name = c:gsub('\\(.)', '%1')
     for _, dir in ipairs(found) do
       local base = dir == '' and '' or dir:sub(-1) == '/' and dir or dir .. '/'
       if plain then if sattr(base .. name, 'mode') then nxt[#nxt + 1] = base .. name end
       else
-        local m, l = to_pattern((c:gsub('\\(.)', '%1'))), {}
+        local m, l = to_pattern(c), {}
         local ok, it, obj = pcall(lfs.dir, base == '' and '.' or base)
         if ok then for f in it, obj do if f ~= '.' and f ~= '..' and (f:sub(1, 1) ~= '.' or c:sub(1, 1) == '.') and f:match(m) then l[#l + 1] = f end end end
         table.sort(l) for _, f in ipairs(l) do if k == #parts_ or attr(base .. f, 'mode') == 'directory' then nxt[#nxt + 1] = base .. f end end
@@ -176,7 +187,7 @@ local function expand(st, w, single)                                     -- one 
   if any then out[#out + 1] = cur end
   local res = {}
   for _, c in ipairs(out) do
-    local s, wild = '', false for _, x in ipairs(c) do s = s .. x[1] if x[2] and x[1]:find('[%*%?%[]') then wild = true end end
+    local s, wild = '', false for _, x in ipairs(c) do s = s .. x[1] if x[2] and wildcard(x[1]) then wild = true end end
     local g = wild and not single and glob(st, c) if g then for _, f in ipairs(g) do res[#res + 1] = f end else res[#res + 1] = s end
   end
   if single then return table.concat(res, ' ') end return res

@@ -38,5 +38,11 @@ local lo for i in unix.getifaddrs() do if i.addr == '127.0.0.1' then lo = i end 
 for name, fam in unix.getifaddrs('name', 'family') do assert(type(name) == 'string') end assert(not pcall(unix.getifaddrs, 'xyz'))
 assert(#unix.arc4random_buf(20) == 20 and unix.arc4random() < 1 << 32 and unix.arc4random_uniform(10) < 10 and unix.bitand(6, 3) == 2 and unix.bitor(6, 3) == 7 and unix.xor(6, 3) == 5 and unix.compl(0) == -1)
 -- không có: nêu tên; số mô tả tệp và byte 0 bị từ chối
-for _, n in ipairs {'fork', 'execve', 'kill', 'setuid', 'setenv', 'open', 'waitpid'} do local ok, e = pcall(unix[n], 1) assert(not ok and e:find('unix.' .. n .. ': chưa hỗ trợ trong XtouchPR', 1, true)) end
+do
+  local fd = assert(unix.open(f 'moi', 'w+')) assert(unix.write(fd, 'abc') == 3 and unix.lseek(fd, 0, unix.SEEK_SET) == 0 and unix.read(fd, 9) == 'abc' and unix.fsync(fd) == true and unix.close(fd) == true) triple(false, unix.EBADF, unix.close(fd)) triple(true, unix.ENOENT, unix.open(f 'k/k'))
+  local r, w = unix.pipe() local kid = unix.fork() if kid == 0 then unix.write(w, 'con') unix._exit(4) end assert(unix.read(r, 9) == 'con') local p, why, st = unix.waitpid(kid) assert(p == kid and why == 'exited' and st == 4) unix.close(r) unix.close(w)
+  kid = unix.fork() if kid == 0 then unix.execlp('sh', 'sh', '-c', 'exit 6') end assert(select(3, unix.waitpid(kid)) == 6) assert(unix.setenv('EXT_NEW', 'v') and unix.getenv('EXT_NEW') == 'v' and unix.unsetenv('EXT_NEW') and unix.getenv('EXT_NEW') == nil)
+  local cur, max = unix.getrlimit('nofile') assert(cur and max and unix.getrlimit(unix.RLIMIT_NOFILE) == cur) assert(unix.getpwuid(0, 'name') == 'root' and unix.getpwnam('root').uid == 0) assert(select(2, unix.getpwnam('khong_co_ai')) == 'no such user' and unix.WNOHANG and unix.SIGTERM and unix.getpgid(0) == unix.getpgrp())
+end
+for _, n in ipairs {'chroot', 'setsid', 'socket', 'regcomp', 'sigaction', 'opendir'} do local ok, e = pcall(unix[n], 1) assert(not ok and e:find('unix.' .. n .. ': chưa hỗ trợ trong XtouchPR', 1, true)) end
 assert(not pcall(unix.stat, 3) and not pcall(unix.truncate, 5, 0) and not pcall(unix.unlink, 'a\0b') and unix.khong_co_ham_nay == nil)

@@ -189,11 +189,12 @@ package.loaded.bit32 = bit32
 -- ---------- processes: os.execute, os.run, io.popen, dpopen ----------
 local shell = N.find_shell()
 SHELL_EXE_PATH, ROOT_USR_BIN_PATH, JB_ROOT_DIR, XXT_INTER_NAME, XXT_PKG_TYPE = shell or '/bin/sh', '/usr/bin', '/', '1ferver', P.trollstore and 'trollstore' or 'app'
+local function sh() if not os.getenv('MOC_NO_SHELL') then return shell end end     -- the variable forces the built-in shell (tests)
 local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
 local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end
 local function status(how, code) return how == 'exit' and code == 0, how, code end
 local function run(cmd, input, limit)                                    -- -> ok, how, code, stdout, stderr
-  if not shell then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
+  local shell = sh() if not shell then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
   local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe()
   if not (ir and r and er) then return false, 'exit', 127, '', 'cannot create pipes' end
   local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
@@ -205,7 +206,7 @@ end
 function os.execute(...)
   local cmd = check(1, 'command', 'os.execute', 'opt.string', ...)
   if cmd == nil then return true end                                     -- a shell is available: the system's or the built-in one
-  if not shell then local ok, how, code = run(cmd) return ok, how, code end
+  local shell = sh() if not shell then local ok, how, code = run(cmd) return ok, how, code end
   local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return false, 'exit', 127 end
   return status(N.wait(pid))
 end
@@ -214,7 +215,7 @@ function os.run(...) local cmd = check(1, nil, nil, 'string', ...) local limit =
 function io.popen(...)
   local cmd, mode = check(1, nil, nil, 'string', ...), check(2, nil, nil, 'opt.string', select(2, ...)) or 'r'
   if mode ~= 'r' and mode ~= 'w' then error("bad argument #2 to 'popen' (invalid mode)", 2) end
-  if not shell then
+  local shell = sh() if not shell then
     if mode == 'w' then return N.popen_temp(function(text) local code = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end) end
     local code, out = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end, out)
   end
@@ -285,7 +286,7 @@ function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad arg
 
 -- ---------- modules read on first use ----------
 local extra
-local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = function() return shell end, own_shell = own_shell }) return extra end
+local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
 for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa' } do package.preload[n] = function() return more()[n] end end
 package.preload.zlib = N.zlib
 do
