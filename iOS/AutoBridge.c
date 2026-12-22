@@ -1637,8 +1637,8 @@ static int l_sys_rnd(lua_State *L){
     if(top == 1){ a = 1; b = luaL_checkinteger(L,1); }
     else { a = luaL_checkinteger(L,1); b = luaL_checkinteger(L,2); }
     if(b < a){ lua_Integer t = a; a = b; b = t; }
-    unsigned long long range = (unsigned long long)(b - a) + 1ULL;
-    lua_pushinteger(L, a + (lua_Integer)(rng_next() % range)); return 1;
+    unsigned long long range = (unsigned long long)b - (unsigned long long)a + 1ULL, r = rng_next();        /* 0 = trọn dải 64 bit */
+    lua_pushinteger(L, (lua_Integer)((unsigned long long)a + (range ? r % range : r))); return 1;
 }
 static int l_sys_available_memory(lua_State *L){
     double avail=0, total=0;
@@ -4401,17 +4401,19 @@ static int l_cv_find_contours(lua_State *L){ /* cv.find_contours(img[, mode="ext
     free(flat);
     return 1;
 }
-/* Đọc contour (bảng {{x,y},...}) tại idx → cấp phát mảng cặp (x,y), trả số điểm (*np). NULL nếu rỗng. */
+/* Điểm thứ i của contour {{x,y},...}; phần tử không phải {số, số} -> lỗi (đọc thô một giá trị không phải bảng làm sập tiến trình). */
+static void cv_contour_point(lua_State *L, int idx, int i, double *x, double *y){
+    lua_rawgeti(L, idx, i); if(!lua_istable(L,-1)) luaL_error(L,"điểm %d của contour phải là {x, y}", i);
+    int a, b; lua_rawgeti(L,-1,1); *x = lua_tonumberx(L,-1,&a); lua_rawgeti(L,-2,2); *y = lua_tonumberx(L,-1,&b); lua_pop(L,3);
+    if(!a || !b || !(fabs(*x) < 1e15) || !(fabs(*y) < 1e15)) luaL_error(L,"điểm %d của contour phải là {x, y}", i);
+}
 static double cv_contour_area_shoelace(lua_State *L, int idx){
     luaL_checktype(L, idx, LUA_TTABLE);
     int n = (int)lua_rawlen(L, idx);
     if(n < 3) return 0.0;
     double area = 0.0; double x0=0,y0=0,xp=0,yp=0;
     for(int i=1; i<=n; i++){
-        lua_rawgeti(L, idx, i);                        /* điểm i */
-        lua_rawgeti(L, -1, 1); double x = lua_tonumber(L,-1); lua_pop(L,1);
-        lua_rawgeti(L, -1, 2); double y = lua_tonumber(L,-1); lua_pop(L,1);
-        lua_pop(L,1);
+        double x, y; cv_contour_point(L, idx, i, &x, &y);
         if(i==1){ x0=x; y0=y; xp=x; yp=y; continue; }
         area += (xp*y - x*yp);
         xp=x; yp=y;
@@ -4428,10 +4430,7 @@ static int l_cv_bounding_rect(lua_State *L){ /* cv.bounding_rect(contour) → {x
     if(n < 1){ lua_pushnil(L); lua_pushstring(L,"cv.bounding_rect: contour rỗng"); return 2; }
     double minx=1e18, miny=1e18, maxx=-1e18, maxy=-1e18;
     for(int i=1;i<=n;i++){
-        lua_rawgeti(L,1,i);
-        lua_rawgeti(L,-1,1); double x=lua_tonumber(L,-1); lua_pop(L,1);
-        lua_rawgeti(L,-1,2); double y=lua_tonumber(L,-1); lua_pop(L,1);
-        lua_pop(L,1);
+        double x, y; cv_contour_point(L,1,i,&x,&y);
         if(x<minx){ minx=x; }
         if(x>maxx){ maxx=x; }
         if(y<miny){ miny=y; }

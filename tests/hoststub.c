@@ -296,7 +296,7 @@ static int zarc_push(ZArc *a, const char *name, const unsigned char *data, size_
 static int zarc_load(ZArc *a, const char *path){
     FILE *f = fopen(path,"rb"); if(!f) return 1;
     if(fseek(f,0,SEEK_END)!=0){ fclose(f); return 1; }
-    long fsz = ftell(f); if(fsz<0){ fclose(f); return 1; } rewind(f);
+    long fsz = ftell(f); if(fsz<0 || fsz>(1L<<30)){ fclose(f); return 1; } rewind(f);
     unsigned char *buf = malloc(fsz?(size_t)fsz:1); if(!buf){ fclose(f); return 1; }
     size_t rd = fread(buf,1,(size_t)fsz,f); fclose(f);
     if(rd!=(size_t)fsz){ free(buf); return 1; }

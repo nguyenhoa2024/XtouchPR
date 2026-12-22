@@ -134,6 +134,7 @@ LUALIB_API void luaL_traceback (lua_State *L, lua_State *L1,
   luaL_Buffer b;
   lua_Debug ar;
   int last = lastlevel(L1);
+  if (level < 0 || level > 1000000) level = 1000000;  /* XtouchPR: script-supplied level, avoid int overflow below; no such level either way */
   int limit2show = (last - level > LEVELS1 + LEVELS2) ? LEVELS1 : -1;
   luaL_buffinit(L, &b);
   if (msg) {

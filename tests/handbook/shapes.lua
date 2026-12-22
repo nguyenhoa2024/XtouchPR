@@ -14,3 +14,7 @@ local small = image.new(20, 20) for y = 0, 19 do for x = 0, 19 do small:set_colo
 -- hạt nhân rất lớn, bước rất nhỏ: xong nhanh hoặc báo lỗi, không treo
 local t0 = sys.mtime() local big = image.new(300, 500) big:set_color(150, 250, 0xFFFFFF) assert(cv.blur(big, 1 << 40):get_color(0, 0) == 0 and cv.dilate(big, 99):get_color(101, 201) == 0xFFFFFF and cv.dilate(big, 99):get_color(100, 200) == 0 and cv.erode(big, 99):get_color(150, 250) == 0)
 local n, e = cv.hough_lines(big, 1, 1e-9, 1e-9) assert(n == nil and type(e) == 'string') assert(#cv.hough_circles(big, 900000000, 900000001, 1) == 0) local m = cv.match_template_map(big, cv.crop(big, 101, 201, 100, 100)) assert(m:get_color(100, 200) & 255 == 255 and m:get_color(0, 0) & 255 == 128, 'khớp hẳn = 255, vùng phẳng = 128') assert(sys.mtime() - t0 < 5000, 'quá chậm: ' .. sys.mtime() - t0)
+-- từng làm sập tiến trình (tìm ra bằng tests/fuzz.lua)
+for _, bad in ipairs { { 5 }, { { 1 } }, { { 1, 'x' } }, { {}, {}, {} }, { { 0 / 0, 1 }, { 1, 1 }, { 2, 2 } } } do assert(not pcall(cv.bounding_rect, bad)) assert(#bad < 3 or not pcall(cv.contour_area, bad)) end
+for _ = 1, 50 do assert(math.type(sys.rnd(math.mininteger, math.maxinteger)) == 'integer') local v = sys.rnd(math.maxinteger - 1, math.maxinteger) assert(v >= math.maxinteger - 1) v = sys.rnd(math.mininteger, math.mininteger + 1) assert(v <= math.mininteger + 1) end
+assert(debug.traceback('x', math.mininteger):sub(1, 1) == 'x' and debug.traceback('x', math.maxinteger):sub(1, 1) == 'x') assert(not pcall(timer.elapsed, 5))

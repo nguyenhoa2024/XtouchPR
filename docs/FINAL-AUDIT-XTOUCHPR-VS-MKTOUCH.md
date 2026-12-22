@@ -163,7 +163,7 @@ STUB 7: `accelerometer.*` ×6 (không có cơ chế công khai giả lập cảm
 PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial…) + 37 mục UI/Web (root dir, deb/ipa, respring…).
 
 ### 3d2. Giới hạn kỹ thuật đã biết (không phải thiếu chức năng, ghi để không báo PASS giả)
-- Lua 5.4.7 trong `Lua/` đã vá tại `lgc.c` (GCTM), `liolib.c` (mở tệp, setvbuf/seek), `lauxlib.c` (`luaL_loadfilex`, `resizebox`),
+- Lua 5.4.7 trong `Lua/` đã vá tại `lgc.c` (GCTM), `liolib.c` (mở tệp, setvbuf/seek), `lauxlib.c` (`luaL_loadfilex`, `resizebox`, `luaL_traceback`),
   `luaconf.h` (popen) + tệp mới `lmochook.c` — nâng cấp Lua sau này PHẢI áp lại (mỗi chỗ có chú thích "XtouchPR").
 - Một lệnh C dài đơn lẻ (vd. `string.rep` cực lớn, `table.sort` mảng khổng lồ) không bị hook cắt giữa chừng — giới hạn
   bởi trần bộ nhớ của lần chạy; Dừng có hiệu lực ngay khi lệnh đó trả về.

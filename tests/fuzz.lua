@@ -1,0 +1,30 @@
+-- Gọi ngẫu nhiên mọi hàm của engine với đối số bất kỳ (tests/fuzz.c đặt FUZZ_SEED, FUZZ_N, FUZZ_SET; dịch với ASan/UBSan). Lỗi Lua là bình thường; sập, tràn số, treo mới là hỏng.
+-- Không gọi các hàm chờ theo thời gian script yêu cầu và hàm kết thúc script.
+local seed = tonumber(FUZZ_SEED) or 1 math.randomseed(seed)
+local R = math.random
+local img = function() local w, h = R(1, 40), R(1, 40) local v = image.new(w, h) for i = 1, 60 do v:set_color(R(0, w - 1), R(0, h - 1), R(0, 0xFFFFFF)) end return v end
+local ort = require('onnxruntime')
+local function shape() local s = {} for i = 1, R(1, 4) do s[i] = R(0, 5) end return s end
+local function tens() if R(2) == 1 then return coreml.tensor { shape = shape(), data_type = ({ 'int32', 'float32', 'float16', 'double' })[R(4)] } end local s = shape() return ort.tensor(({ 'int64', 'float32', 'uint8', 'bool', 'uint64', 'int16', 'bfloat16' })[R(7)], s, R(-3, 300)) end
+local mats = { function() return coreml.tensor_from_table({ { 1, 2, 9, 8 }, { 0, 0, 5, 5 }, { 3, 3, 3, 3 } }) end, function() return coreml.tensor_from_table({ .5, .9, .1 }) end, function() local v = {} for i = 1, 144 do v[i] = R() end return coreml.tensor_from_table(v, { shape = { 1, 12, 12 } }) end }
+local keep = {}
+local function val(d)
+  local k = R(22)
+  if k <= 3 then return R(-3, 12) elseif k == 4 then return R() * 20 - 5 elseif k == 5 then return ({ 0 / 0, math.huge, -math.huge, math.maxinteger, math.mininteger, 1 << 31, -1 << 31, 1e300, 65536, 2147483647 })[R(10)] elseif k == 6 then return ('x'):rep(R(0, 20)) elseif k == 7 then return ({ 'float32', 'int32', 'nchw', 'nhwc', 'rgb', 'gray', 'letterbox', 'binary', 'external', 'rect', 'dilate', 'table', 'MLMultiArray', '', '\0\255', '{"a":1}', 'bilinear' })[R(17)]
+  elseif k == 8 then return R(2) == 1 elseif k == 9 then return nil elseif k <= 12 then return img() elseif k <= 15 then return tens() elseif k == 16 then return mats[R(#mats)]() elseif k == 17 and #keep > 0 then return keep[R(#keep)]
+  elseif (d or 0) < 2 then local t = {} for i = 1, R(0, 5) do t[i] = val((d or 0) + 1) end if R(3) == 1 then t[({ 'shape', 'width', 'height', 'layout', 'meta', 'scale', 'crop', 'points', 'num_classes', 'threshold', 'strides', 'x', 'y', 'box', 'top_k', 'charset', 'data_type', 'resize_mode', 'scale_x', 'src_width', 'detector', 'score_threshold', 'bits' })[R(23)]] = val((d or 0) + 1) end return t end return R(0, 9)
+end
+local skip = { ['sys.msleep'] = 1, ['sys.sleep'] = 1, ['os.exit'] = 1, ['os.restart'] = 1, ['io.lines'] = 1, ['sys.reboot'] = 1, ['io.read'] = 1, ['thread.wait'] = 1, ['timer.sleep'] = 1, ['key.press'] = 1, ['touch.tap'] = 1, ['touch.swipe'] = 1, ['touch.drag'] = 1, ['screen.wait_color'] = 1, ['thread.register_event'] = 1, ['timer.start'] = 1, ['sys.alert'] = 1, ['sys.input_box'] = 1, ['coroutine.yield'] = 1, ['coroutine.wrap'] = 1, ['coroutine.create'] = 1, ['thread.create'] = 1, ['io.write'] = 1, ['io.output'] = 1, ['io.input'] = 1, ['io.close'] = 1, ['debug.sethook'] = 1, ['os.sleep'] = 1, ['sys.pause'] = 1, ['os.time'] = nil }
+local list = {} local function add(ns, name) local t = _G[ns] if type(t) ~= 'table' then return end for k, f in pairs(t) do local n = name .. '.' .. tostring(k) if type(f) == 'function' and not skip[n] then list[#list + 1] = { n, f } end end end
+if FUZZ_SET == 1 then -- ảnh, tensor, dữ liệu
+coreml.is_tensor() for _, n in ipairs { 'coreml', 'cv', 'image', 'json', 'string', 'table', 'utf8', 'color', 'crypto', 'base64', 'plist', 'bit32', 'matrix_dict', 'path', 'utils', 'math' } do add(n, n) end for k, f in pairs(ort) do if type(f) == 'function' then list[#list + 1] = { 'ort.' .. k, f } end end
+else -- hệ thống, tệp, mạng (host mẫu)
+coreml.is_tensor() for _, n in ipairs { 'file', 'lfs', 'io', 'os', 'screen', 'touch', 'key', 'proc', 'xpp', 'xui', 'zip', 'device', 'app', 'sys', 'pasteboard', 'clipboard', 'thread', 'timer', 'vpnconf', 'webview', 'gps', 'clear', 'permission', 'http', 'ftp', 'dialog', 'vocr', 'accelerometer', 'debug', 'package', 'coroutine', 'plist', 'json' } do add(n, n) end for k, f in pairs(_G) do if type(f) == 'function' and (k:find('^proc_') or k == 'rootfs' or k == 'jbroot' or k == 'nLog') then list[#list + 1] = { k, f } end end for _, k in ipairs { 'image', 'string', 'table' } do add(k, k) end for k, f in pairs(ort) do if type(f) == 'function' then list[#list + 1] = { 'ort.' .. k, f } end end
+end
+local mt = coreml.tensor { shape = { 1 } } for _, k in ipairs { 'reshape', 'transpose', 'squeeze', 'unsqueeze', 'flatten', 'slice', 'select', 'gather', 'take', 'dot', 'add', 'sub', 'mul', 'div', 'clamp', 'sigmoid', 'exp', 'matmul', 'sum', 'mean', 'max', 'min', 'argmax', 'softmax', 'normalize', 'topk', 'sort', 'to_table', 'clone', 'astype', 'l2_norm', 'scale', 'to_cv_mat', 'clip_boxes', 'reshape_keypoints', 'scale_points' } do list[#list + 1] = { 'T.' .. k, function(t, ...) local x = tens() return x[k] and x[k](x, t, ...) end } end
+local im = image.new(1, 1) local names = {} for _, k in ipairs { 'cv_find_shapes', 'cv_to_shapes', 'cv_detect_templates', 'cv_compare_image', 'cv_find_image', 'cv_resize', 'cv_binaryzation', 'crop', 'resize_copy', 'rotate', 'find_color', 'is_colors', 'find_image', 'get_color', 'set_color', 'copy', 'size', 'png_data', 'jpeg_data', 'binaryzation', 'merge', 'turn_left' } do if im[k] then list[#list + 1] = { 'I.' .. k, function(...) local x = img() return x[k](x, ...) end } end end
+table.sort(list, function(a, b) return a[1] < b[1] end)
+for i = 1, tonumber(FUZZ_N) or 6000 do local f = list[R(#list)] local a, n = {}, R(0, 6) for k = 1, n do a[k] = val() end if FUZZ_TRACE then sys.log("> " .. f[1]) end
+  local c0 = os.clock() local r = table.pack(pcall(f[2], table.unpack(a, 1, n))) local c = os.clock() - c0 if c > 10 then error(('CHẬM %s %.1f s'):format(f[1], c)) end
+  if r[1] and type(r[2]) == 'userdata' then keep[#keep % 30 + 1] = r[2] end if not r[1] and type(r[2]) == 'string' and r[2]:find('%.lua:') and r[2]:find('attempt to') and not r[2]:find('from_iterators') then error('thiếu kiểm đối số: ' .. f[1] .. ': ' .. r[2], 0) end end
+sys.log(#list, 'hàm')

@@ -589,7 +589,7 @@ do
     local t0 = now() ms = tonumber(ms) or 0 if ms <= 0 then ms = math.huge end
     while true do pump() if pending() == 0 then return end local left = ms - (now() - t0) if left <= 0 then return end pause(math.min(left, 20)) end
   end
-  timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
+  timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
     after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
   P.finish(function() while next(tasks) or next(events) do pump() pause(20) end end)
 end
@@ -1303,6 +1303,7 @@ local function edges_of(self, o)
 end
 im('cv_to_shapes', function(self, o) local e, err = edges_of(self, o) if not e then return nil, err end local s, why = shapes_of(e, o) if not s then return nil, why end if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s end)
 im('cv_compare_image', function(self, other, o)
+  if not image.is(other) then error('cv_compare_image: đối số 1 phải là ảnh', 2) end
   local w, h = self:size() local w2, h2 = other:size() if w ~= w2 or h ~= h2 then return nil, 'cv_compare_image: hai ảnh phải cùng kích thước' end
   local d, err = cv.absdiff(self, other) if not d then return nil, err end
   local m = d:copy() m:cv_binaryzation(16)                                                          -- UNVERIFIED: ngưỡng khác biệt không có trong tài liệu
@@ -1310,7 +1311,8 @@ im('cv_compare_image', function(self, other, o)
   if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s
 end)
 im('cv_find_shapes', function(self, shapes, o)
-  if type(shapes) ~= 'table' then error('cv_find_shapes: cần tập hình', 2) end
+  if type(shapes) ~= 'table' then error('cv_find_shapes: cần tập hình', 2) end if o ~= nil and type(o) ~= 'table' then error('cv_find_shapes: đối số 2 phải là bảng tuỳ chọn', 2) end
+  for i, p in ipairs(shapes) do if type(p) ~= 'table' then error(('cv_find_shapes: hình %d phải là mảng đỉnh'):format(i), 2) end for k, q in ipairs(p) do if type(q) ~= 'table' or type(q.x) ~= 'number' or type(q.y) ~= 'number' then error(('cv_find_shapes: đỉnh %d của hình %d phải có x, y'):format(k, i), 2) end end end
   local found, err = self:cv_to_shapes(o and { closed = o.closed, blur_size = o.blur_size, canny_threshold1 = o.canny_threshold1, canny_threshold2 = o.canny_threshold2, approx_epsilon = o.approx_epsilon }) if not found then return nil, err end
   local lo, hi, lim = opt(o, 'min_area', -1), opt(o, 'max_area', -1), opt(o, 'diff_threshold', 0.001)
   -- Khác biệt hình dạng: 7 bất biến Hu của đa giác, so theo cv::matchShapes.
