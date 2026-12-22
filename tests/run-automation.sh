@@ -387,7 +387,7 @@ python3 -I tests/gen_lua_embed.py Lua/xui/xui.lua MOC_XUI_LUA moc_load_xui "tự
 echo "PASS: xpp.*/xui.*/.snippet trong engine (gói thật, uicfg, bộ dựng .xui, os.restart có đường dẫn)"
 
 # 3y1) Hàm trong handbook công khai (Lua/handbook/handbook.lua + l_hb_* của engine): chuỗi, đường dẫn, plist 3 dạng, ngày giờ, TOTP, ảnh, hộp thoại, register_atexit.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
 mkdir -p "$dir/hb"
 bash tests/compat_embed.sh check
 "$dir/handbook" "$dir/hb" tests/handbook/*.lua tests/compat/*.lua | tail -1 | grep -q "HANDBOOK OK"

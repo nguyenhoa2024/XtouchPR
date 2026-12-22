@@ -128,7 +128,7 @@ end
 -- Pictures: a name without a leading slash is taken from the res folder.
 -- `alpha` (0 = none): pixels of this color in the picture are not compared.
 local function find_picture(name, degree, l, t, r, b, alpha)
-  local pic = image.load_file(resource(name)) if not pic then return -1, -1 end
+  degree = math.max(0, math.min(100, degree)) local pic = image.load_file(resource(name)) if not pic then return -1, -1 end
   local options = degree
   if alpha and alpha ~= 0 then
     local w, h = pic:size() local mask = image.new(w, h)
@@ -492,7 +492,7 @@ local function lines(...)                                                    -- 
     text, rows = part:ocr_text(options) pic:destroy() if part ~= pic then part:destroy() end l, t = 0, 0
   else text, rows = screen.ocr_text(floor(l), floor(t), floor(r), floor(b), options) end
   if not text then return nil, rows end if not yes(want) and want ~= true then return text end
-  local info = {} for i, row in ipairs(rows or {}) do info[i] = { x = (row.x or 0) - l, y = (row.y or 0) - t, w = row.w or row.width or 0, h = row.h or row.height or 0, c = tostring(row.confidence or row.c or ''), char = row.text } end return { text = text, info = info }
+  local info = {} for i, row in ipairs(rows or {}) do info[i] = { x = (row.x or 0) - l, y = (row.y or 0) - t, w = row.w or row.width or 0, h = row.h or row.height or 0, c = ('%.2f'):format((tonumber(row.confidence) or 0) * 100), char = row.text } end return { text = text, info = info }
 end
 I.ocrText, I.localOcrText = lines, lines
 local function no_cloud() return nil, 'the cloud recognition of TouchSprite is not available; use cloud_ocr or ocrText' end
