@@ -72,9 +72,15 @@ function resp(status, body, isJSON) {
            json: () => isJSON ? Promise.resolve(JSON.parse(body)) : Promise.reject(new Error("not json")),
            text: () => Promise.resolve(body) };
 }
+let openAsked = 0;
 globalThis.fetch = (url, opt) => {
   const method = (opt && opt.method) || "GET";
   const auth = opt && opt.headers && opt.headers["Authorization"];
+  // The page first asks to be let in without a password (local network). Refused unless a scenario allows it.
+  if (method === "POST" && url === "/api/login" && opt.body === '{"password":""}') {
+    openAsked++;
+    return Promise.resolve(routes["OPEN"] ? routes["OPEN"]() : resp(401, "{}", true));
+  }
   calls.push({ url, method, auth, body: opt && opt.body, accept: opt && opt.headers && opt.headers["Accept"], signal: opt && opt.signal,
                inm: opt && opt.headers && opt.headers["If-None-Match"] });
   const key = method + " " + url.split("?")[0];
@@ -2324,4 +2330,20 @@ steps([
     const n = confirms.length; confirmAnswers = [false]; el("editSave").click(); check(confirms.length === n + 1 && !calls.some(c => c.method === "PUT"), "và hỏi trước khi ghi đè");
     confirmAnswers = [true]; el("logoutBtn").click(); check(!leaving(), "bỏ");
   },
+  // local network without a password: an expired session is renewed once, a session refused at once is not renewed in circles; signing out stays signed out
+  () => {
+    check(openAsked > 0 && !loggedIn(), "asked when the page opened"); openAsked = 0; el("logoutBtn").click(); check(openAsked === 0, "signing out does not sign in again");
+    routes["POST /api/login"] = () => resp(200, JSON.stringify({ token: "OLD", role: "admin" }), true); routes["GET /api/status"] = () => resp(200, "{}", true);
+    el("pw").value = "mk"; el("loginBtn").click();
+  },
+  () => {
+    check(loggedIn(), "signed in"); const real = Date.now, later = real.call(Date) + 60000; Date.now = () => later;
+    routes["OPEN"] = () => resp(200, JSON.stringify({ token: "LAN", role: "admin" }), true); routes["GET /api/script/a.lua"] = () => resp(401, "{}", true);
+    el("scriptSel").value = "a.lua"; el("scriptOpen").click();
+  },
+  () => {
+    check(loggedIn() && openAsked === 1, "renewed without a password: " + openAsked);
+    el("scriptSel").value = "a.lua"; el("scriptOpen").click();
+  },
+  () => { check(!loggedIn() && openAsked === 1, "refused again at once: asks for the password, no loop: " + openAsked); },
 ]);

@@ -1616,8 +1616,11 @@ enum WebControlPage {
   $("logAuto").addEventListener("change", toggleAutoLog);
 
   // In the local network the device may let the page in without a password (setting of the app).
+  var lastOpen = 0;
   function openLogin(message) {
     showLoggedOut(message);
+    if (Date.now() - lastOpen < 5000) { return; }          // let in and refused again at once: ask for the password instead of going round in circles
+    lastOpen = Date.now();
     var g = gen, attempt = ++loginSeq;
     fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "" }) })
       .then(function (r) { return r.ok ? r.json() : null; })

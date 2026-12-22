@@ -1,0 +1,99 @@
+# console.py <iOS/WebConsolePage.swift> [folder for pictures]: the web console in WebKitGTK against a pretended device. Checks every page for script errors and overflow,
+# and that buttons, rows and touches send the commands of the original (path + JSON body). Needs DISPLAY.
+import http.server, json, os, struct, sys, threading, zlib
+import gi
+gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.0")
+from gi.repository import GLib, Gtk, WebKit2
+
+src = open(sys.argv[1], encoding="utf-8").read(); shots = sys.argv[2] if len(sys.argv) > 2 else ""
+html = src[src.index('#"""') + 4:src.rindex('"""#')].lstrip("\n").replace("<script>", "<script>window.__err=[];addEventListener('error',function(e){__err.push(String(e.message))});addEventListener('unhandledrejection',function(e){__err.push('promise '+e.reason)});"
+    "window.__say='';window.confirm=function(t){__say=t;return true};window.prompt=function(t){__say=t;return window.__answer||null};</script>\n<script>", 1)
+def png(w, h):
+    raw = b"".join(b"\0" + bytes((20, 60, 120)) * w for _ in range(h)); c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
+    return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b"")
+FULL, SMALL, WIDE = png(750, 1334), png(300, 534), png(450, 800)
+f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, change=t)
+DATA = {"/file_list": [f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")], "/get_selected_script_file": {"filename": "/lua/scripts/main.lua"},
+    "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path="")],
+    "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up=0, click_volume_down=1, hold_volume_up=2, hold_volume_down=2),
+    "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
+seen, state, gate = [], {"running": False}, {"open": True}
+class Device(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def out(self, b, t="application/json", c=200):
+        self.send_response(c); self.send_header("Content-Type", t); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+    def do_GET(self):
+        p = self.path.split("?")[0]
+        if p.endswith(".html"): return self.out(html.encode(), "text/html; charset=utf-8")
+        if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
+        if p == "/snapshot": return self.out(FULL if "png" in self.path else WIDE if "0.6&t" in self.path.split("zoom=")[-1] else SMALL, "image/png")
+        if p == "/app_icon": return self.out(SMALL, "image/png")
+        if p == "/api/status": return self.out(json.dumps(dict(running=state["running"], paused=False)).encode())
+        if p == "/api/log/stream": return self.out("data: <i>one</i>\n\ndata: ⛔︎ two\n\n".encode(), "text/event-stream")
+        if p == "/read_file": return self.out(b"print(1)\nprint(2)\n", "text/plain")
+        self.out(b"{}", c=404)
+    def do_POST(self):
+        b = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace"); p = self.path.split("?")[0]
+        if p == "/api/login": return self.out(b'{"token":"T","role":"admin"}') if gate["open"] or json.loads(b)["password"] == "pw" else self.out(b"{}", c=401)
+        if self.headers.get("Authorization") != "Bearer T": return self.out(b"{}", c=401)
+        seen.append((self.path, b))
+        if p == "/launch_script_file": state["running"] = True
+        if p == "/stop_script": state["running"] = False
+        self.out(json.dumps(dict(code=0, message="ok", data=DATA.get(p))).encode())
+    do_PUT = do_POST
+srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Device); threading.Thread(target=srv.serve_forever, daemon=True).start()
+BASE = "http://127.0.0.1:%d" % srv.server_port; bad = 0
+def check(ok, what):
+    global bad
+    if not ok: bad += 1; print("FAIL:", what)
+Gtk.init(None); loop = GLib.MainLoop()
+class View:
+    def __init__(self, w, h):
+        self.v = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral()); self.win = Gtk.OffscreenWindow(); self.win.set_default_size(w, h); self.win.add(self.v); self.win.show_all()
+    def load(self, path, rest=0.7): self.v.load_uri(BASE + path); self.wait(rest)
+    def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()
+    def js(self, code):
+        out = {}
+        def done(v, r):
+            try: out["v"] = v.run_javascript_finish(r).get_js_value().to_string()
+            except Exception as e: out["v"] = json.dumps({"__error": str(e)})
+            loop.quit()
+        self.v.run_javascript("(function(){try{return JSON.stringify((function(){%s})())}catch(e){return JSON.stringify({__error:String(e)})}})()" % code, None, done); loop.run()
+        return json.loads(out["v"]) if out["v"] not in ("undefined", "null") else None
+    def shot(self, name):
+        if not shots: return
+        def done(v, r): v.get_snapshot_finish(r).write_to_png(os.path.join(shots, name + ".png")); loop.quit()
+        self.v.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, done); loop.run()
+CLICK = "var t=%s;[].slice.call(document.querySelectorAll('button')).filter(function(b){return b.offsetWidth&&(b.textContent===t||b.getAttribute('aria-label')===t)})[0].click();return 1;"
+def sent(path): return [json.loads(b) if b.startswith("{") else b for p, b in seen if p.split("?")[0] == path]
+PAGES = ["script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"]
+for name, w, h in [("phone", 390, 800), ("small", 320, 560), ("pc", 1280, 800)]:
+    v = View(w, h)
+    for p in PAGES:
+        v.load("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
+        r = v.js("var o=[];document.querySelectorAll('header *,main *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect();if(q.width&&q.right>innerWidth+1)o.push(e.tagName+'.'+e.className)});"
+                 "return {err:__err,over:o.slice(0,4),sw:document.documentElement.scrollWidth,on:document.querySelectorAll('nav a.on').length,main:document.getElementById('main').children.length};")
+        check(r.get("err") == [] and not r.get("over") and r.get("sw", 9e9) <= w and r.get("on") == 1 and r.get("main"), "%s @ %s: %s" % (p, name, r)); v.shot(p + "_" + name)
+v = View(1280, 800); v.load("/script_choose.html"); lang = v.js("localStorage.moc_lang='en';return 1;"); seen.clear()
+v.load("/script_choose.html"); check([b for b in sent("/file_list")] == [{"directory": "/lua/scripts"}], "list request %s" % sent("/file_list"))
+check(v.js("return [].map.call(document.querySelectorAll('.row .n'),function(e){return e.textContent});")[:2] == ["demo.xpp", "lib"] , "folders first")
+check(v.js("return document.querySelectorAll('.row.sel').length;") == 1, "chosen script is marked")
+v.js(CLICK % "'Run'"); v.wait(0.6); check(len(sent("/launch_script_file")) == 1, "run"); check(v.js("return document.getElementById('state').className;") == "chip on" and v.js("return document.getElementById('run').disabled;"), "running is shown")
+v.js(CLICK % "'Stop'"); v.wait(0.5); check(len(sent("/stop_script")) == 1, "stop")
+v.js("var r=[].filter.call(document.querySelectorAll('.row'),function(e){return /demo\\.xpp/.test(e.textContent)})[0].querySelector('input');r.checked=true;r.dispatchEvent(new Event('change'));return 1;"); v.wait(0.3); check(sent("/select_script_file") == [{"filename": "demo.xpp"}], "select %s" % sent("/select_script_file"))
+v.js("window.__answer='b.txt';" + CLICK % "'Actions a b.txt'"); v.js(CLICK % "'Rename'"); v.wait(0.3); check(sent("/rename_file") == [{"filename": "/lua/scripts/a b.txt", "newfilename": "/lua/scripts/b.txt"}], "rename %s" % sent("/rename_file"))
+v.js(CLICK % "'Actions lib'"); v.js(CLICK % "'Delete'"); v.wait(0.3); check(sent("/rmdir") == [{"directory": "/lua/scripts/lib"}], "delete folder")
+v.load("/screen.html", 1.0)
+v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); v.wait(0.4)
+t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
+v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
+v.load("/script_edit.html?file=/lua/scripts/main.lua"); check(v.js("return document.querySelector('textarea').value;") == "print(1)\nprint(2)\n", "file is shown")
+v.js("var a=document.querySelector('textarea');a.value='print(\"ă\")';a.dispatchEvent(new Event('input'));" + CLICK % "'Save'"); v.wait(0.3); import base64
+check(sent("/write_file") and base64.b64decode(sent("/write_file")[-1]["data"]).decode() == 'print("ă")', "save as UTF-8 %s" % sent("/write_file"))
+v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
+v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0, "device name is text")
+v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
+v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 1, "system applications are hidden first"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
+v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
+gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
+print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)
