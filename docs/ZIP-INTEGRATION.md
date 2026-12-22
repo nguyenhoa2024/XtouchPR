@@ -10,7 +10,7 @@ Host **chỉ** là codec/container; **toàn bộ logic an toàn** (chống zip-s
 | Engine (object-model Lua + an toàn) | `iOS/AutoBridge.c` (khối `zip.*`) | `zip.open`, metatable `moc.zip`, phương thức, chống zip-slip, ngân sách, ghi file |
 | Hợp đồng host (C extern) | `iOS/AutoBridge.c` (externs `moc_host_zip_*`) | 8 hàm: open/**open2**/count/entry_name/entry_size/read/add/close (open2 thêm mật khẩu+aes) |
 | **Host THẬT (iOS + Linux)** | `iOS/ZipBackend.c` → `third_party/minizip-ng/` | minizip-ng 4.0.7: AES-256 WinZip + mật khẩu + deflate + CRC + UTF-8. iOS=CommonCrypto, Linux test=OpenSSL. |
-| ~~Host cũ~~ | ~~`iOS/ZipHost.swift`~~ | **ĐÃ NGHỈ** (ZIPFoundation, không mã hoá) — loại khỏi build, giữ tham khảo |
+| ~~Host cũ~~ | ~~`iOS/ZipHost.swift`~~ | **ĐÃ NGHỈ** (ZIPFoundation, không mã hoá) — đã xoá cùng gói ZIPFoundation 2026-12-22; trình quản lý tệp dùng `iOS/ZipFiles.swift` trên cùng backend |
 | Host tham chiếu (test cũ) | `tests/hoststub.c` | STORE-only thuần C cho nhóm zip không-mật-khẩu; `-DMOC_NO_HOSTSTUB_ZIP` tắt khi dùng backend THẬT |
 | Test | `tests/zipapi.c` (STORE object-model + zip-slip) · **`tests/zipaes.c`** (minizip-ng THẬT: mật khẩu/AES/sai-pw/Unicode/CRC/entry-lớn) |
 
@@ -49,6 +49,6 @@ Hằng số: `zip.CREATE=1 · zip.EXCL=2 · zip.TRUNCATE=4 · zip.RDONLY=8` (bit
 Kết quả: **ZIPAPI OK**, sạch dưới **ASan+UBSan** (không rò rỉ/UB).
 
 ## 5. Còn lại (cần macOS — NATIVE BUILD PENDING)
-- Biên dịch nhánh `canImport(ZIPFoundation)` của `ZipHost.swift` với package ZIPFoundation (đã khai trong `project.yml`).
+- Biên dịch `iOS/ZipBackend.c` + `third_party/minizip-ng` (CommonCrypto) trong target Moc.
 - Kiểm với **deflate thật** + file lớn + archive do công cụ khác tạo, trên iPhone (Instruments: rò rỉ/RAM).
 - **KHÔNG tuyên bố PASS native** cho đến khi compile + test thiết bị. Host tham chiếu STORE chỉ chứng minh LOGIC engine.

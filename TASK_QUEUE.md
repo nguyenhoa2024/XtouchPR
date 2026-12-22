@@ -12,6 +12,11 @@
 - ✅ FB9 Quyền: `iOS/PermissionManager.swift`, `iOS/ScreenBroadcast.swift`, `MocBroadcast/` + bốn bảng cấu hình ở `docs/APPLE-PERMISSION-MATRIX.md` (quyền thật: chờ Apple)
 - ✅ FB10 Kiểm kiểu với SDK giả (`tests/typecheck`), ASan/UBSan/LSan, TSan, regression, Codex R43–R46, báo cáo
 - ✅ FB11 `/api/proc-value|proc-queue|proc-dict` + `docs/PROC-API.md` — `tests/procapi.c`
+- ✅ FC1 Chuyển/chép/nén nhiều mục, trình mở mặc định theo đuôi, quét QR, gợi ý liên kết: `iOS/Explorer.swift`, `iOS/OpenWith.swift` — `tests/openwith`, `tests/fileops`
+- ✅ FC2 ZIP mọi loại tệp, có mật khẩu, theo file descriptor; bỏ ZIPFoundation: `iOS/ZipFiles.swift`, `iOS/ArchivePanel.swift`, `iOS/ZipBackend.c` — `tests/zipfiles`
+- ✅ FC3 Trình xem plist/JSON, nhật ký, HTML: `iOS/ObjectTree.swift`, `ObjectViewer.swift`, `LogViewer.swift`, `HtmlViewer.swift` — `tests/objecttree`
+- ✅ FC4 Tệp nhật ký script và lỗi: `iOS/ScriptLog.swift` — `tests/scriptlog`
+- ✅ FC5 Giao diện màu + `.tmTheme`, ngôn ngữ trong ứng dụng, chạy bằng engine từ trình soạn, văn bản tới 2 MiB: `iOS/CodeTheme.swift`, `Localization.swift`, `Studio.swift`, `TextDocument.swift` — `tests/codetheme`, `tests/doctools`
 - ⛔ FB12 Build Xcode, chạy trên iPhone/iPad: cần macOS và lệnh duyệt; quy trình ở `docs/DEVICE-TEST-MATRIX.md` (FB-01…FB-15)
 
 > Hàng đợi công việc khả thi. Trạng thái: ⬜ chưa làm · 🔄 đang làm · ✅ xong (test+Codex hội tụ) · ⏭ gộp vào mục khác · ⛔ BLOCKER (ghi lý do, bỏ qua, làm tiếp).

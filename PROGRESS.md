@@ -2,7 +2,13 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (FINAL AUDIT XtouchPR vs MKTouch, 2026-12-21)
+## Vị trí hiện tại (đợt FB + FC, 2026-12-22)
+- Workspace TEST, nhánh `build/moc-tipa`, chỉ commit trên máy. Báo cáo: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md`; từng mục: `docs/UI-FEATURE-MATRIX.md`; review: `REVIEW_STATUS.md` (R43–R55).
+- Xong ở mức mã nguồn: iPad hai cột, liên kết + kéo thả, trình soạn UITextView, dịch vụ mạng, XPP/XUI/snippet, trang cc/update/upgrade, menu và kéo sắp xếp `matrix_dict`, `/api/proc-*`, ZIP mọi loại tệp, trình xem plist/JSON/nhật ký/HTML, tệp nhật ký, giao diện màu, ngôn ngữ trong ứng dụng, ReplayKit tuỳ chọn.
+- Còn lại phụ thuộc bên ngoài: build Xcode, chạy trên iPhone/iPad (`docs/DEVICE-TEST-MATRIX.md` FB-01…FB-15), App Group và multicast từ Apple, địa chỉ/văn bản của chủ dự án (7 mục), `Entitlements.plist` dòng 4 cần sửa.
+- Chạy lại: `bash tests/run-automation.sh` (cần swiftc, gjs, WebKit2GTK, DISPLAY).
+
+## Vị trí trước (FINAL AUDIT XtouchPR vs MKTouch, 2026-12-21)
 - Workspace TEST, nhánh `build/moc-tipa` HEAD `04fee22` + thay đổi CHƯA commit. Báo cáo: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md`.
 - 2026-12-22 (5): Codex R33 (5 MAJOR + 6 MINOR, gỡ lỗi từ xa) → vá 11/11, `tests/luadebug.c` D10–D15, kiểm âm 12/12. FA31 gói `.tep/.tar` cho `/run` + `/debug`. Codex R34 (R33: 8 FIXED + 3 PARTIAL; FA31: 5 MAJOR + 6 MINOR) → vá 11/11, kiểm âm ScriptPackage 15/15 + LuaSocket 3/3 (+1 tổ hợp, 2 tương đương). Regression r37 **54 PASS** + ASan/UBSan r37 **34 PASS**. Codex R35 (13 FIXED + 1 ACCEPTED-DEVIATION; 3 MAJOR + 5 MINOR) → vá 8/8, kiểm âm 10/10. Codex R36 (6 FIXED + 2 PARTIAL; 2 MAJOR + 1 MINOR) → vá 3/3, kiểm âm 6/6 (kiểm bố cục: 763 MB → 47 MB). Tra CVE LuaSocket/LuaPanda: không có. Codex R37 (R36-01 PARTIAL; 1 MAJOR + 1 MINOR) → vá 2/2 + parse không chép (107 → 48 MB). ASan/UBSan r38 **34 PASS**. Codex R38 (R37 FIXED; 1 MAJOR ẞ/ß) → vá 1/1. Regression r39 **54 PASS**. Codex R39 (R38 FIXED; 1 MINOR tệp ẩn) → Claude mở rộng cùng lớp lỗi, tìm thêm 1 MAJOR bảo mật (đường dẫn theo Character → ghi xuyên symlink ra ngoài gốc, PoC thật) → vá 13 tệp + `iOS/PathBytes.swift`, kiểm âm 19/19. Regression r40 **54 PASS**. Codex R40 (R39-01 FIXED, R39-02 PARTIAL; 3 LOW) → vá 3/3 + so thành phần tương đương chính tắc, kiểm âm 9/10 (+1 tương đương). Regression r41 **54 PASS**. Codex R41 (4/4 FIXED; 1 LOW đuôi tên) → vá 1/1, kiểm âm 4/4. Regression r42 **54 PASS**. Codex R42: R41-01 FIXED, không lỗi mới → vòng R39–R42 sạch.
 - 2026-12-22 (4): Codex R32 → R31 FIXED hết, 2 MINOR test đã vá (kiểm âm 6/6). FA25 gỡ lỗi từ xa (LuaPanda + LuaSocket nhúng, chỉ trong phiên gỡ lỗi) + `require` thư viện chuẩn + FA29 FTP không SIGPIPE — `tests/luadebug.c` D1–D9. Web Control 37,3 % → 38,1 %, UI TIPA 59,3 % → 59,6 %. Đang: Codex R33.

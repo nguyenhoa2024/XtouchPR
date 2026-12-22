@@ -18,7 +18,7 @@ trình đặc biệt, không entitlement:
 
 Swift lấy từ `FileManager` chuẩn (`.documentDirectory`, `Bundle.main`) — không
 UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo.swift`,
-`iOS/DocumentArchive.swift` (grep xác nhận 0 UUID/absolute hardcode).
+`iOS/AppScope.swift` (grep xác nhận 0 UUID/absolute hardcode).
 
 ## 2. Bảng đối chiếu thư mục
 
@@ -50,8 +50,10 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | (TLS máy chủ) | `Documents/webcontrol.p12` (`WebTLS.swift:20`) | identity HTTPS Web Control | RW | SOURCE-READY |
 | (trạng thái lịch) | `Library/Application Support/Moc/` (`Scheduler.swift:146`, fallback `NSHomeDirectory()/Library/Application Support`) | Scheduler lưu lịch | RW | SOURCE-READY |
 | (log crash) | `Library/Caches/fatal.bin` (`CrashMarkers.swift:15`, `O_NOFOLLOW` 0600) | dấu hiệu crash | RW | SOURCE-READY |
-| `/tmp` | `tmp/<UUID>/` (`DocumentArchive.swift:20`), `tmp/dl-<UUID>` (`FileDownload.swift`) | staging giải/nén ZIP, tải về | RW | TEST-PASS (zip, Linux) |
+| `/tmp` | `tmp/dl-<UUID>` (`FileDownload.swift`); ZIP dựng ở `.zip-<UUID>` cạnh đích rồi đổi tên (`ZipFiles.swift`) | tải về, nén/giải nén | RW | TEST-PASS (`tests/zipfiles`, `tests/filedownload`) |
 | (gói cập nhật) | `Documents/updates/` (`iOS/UpdatePackage.swift`) | trang `/upgrade` nhận `.tipa/.ipa/.deb/.xpa`; ứng dụng không tự cài | RW | TEST-PASS (`tests/updatepackage`) |
+| `1ferver/log/` | `Documents/log/script.log`, `error.log` (+ `.1` khi quá 1 MiB) (`iOS/ScriptLog.swift`) | nhật ký script | RW | TEST-PASS (`tests/scriptlog`) |
+| (giao diện màu) | `Documents/themes/*.tmTheme` (`iOS/CodeTheme.swift`) | màu của trình soạn | R | TEST-PASS (`tests/codetheme`) |
 | (chuyển tệp nhiều máy) | `Documents/caches/cc-<thời điểm>/` (`WebCentralPage.swift`) | tệp chờ gửi của trang `/cc`; trang xoá khi gửi xong | RW | TEST-PASS (WebKitGTK) |
 | (cấu hình) | `Library/Preferences` (UserDefaults `@AppStorage`) + Keychain | theme/license/config | RW | SOURCE-READY |
 | — | App Group `group.com.xtouchpr.XXTExplorer` container: `UserDefaults(suiteName:)` (widget), `screen-frame.bin` (khung hình từ phần mở rộng ghi màn hình, `Shared/FrameShare.c`) | chia sẻ giữa app và phần mở rộng | RW | ENTITLEMENT-PENDING (chủ dự án xin); `FrameShare` TEST-PASS với hai tiến trình trên Linux |

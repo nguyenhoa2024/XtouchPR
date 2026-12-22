@@ -23,7 +23,7 @@
 - **Engine automation** (`iOS/AutoBridge.c`): Lua 5.3 sandbox trên queue nền; `require`/`package.preload` **chỉ nội bộ** (không nạp file/.so); `os.*` lọc an toàn.
 - **API nhóm thuần-tính-toán**: `file.*`, `sys.*` (phần không-quyền), `utils.*` (md5/sha1/sha256/base64/hex), `crypto.digest`, `base64.*`, `string/table/math` mở rộng, `json`, `image.*` (RGBA, budget RAM), `lfs.*`, `posix.*` (unistd/sys.stat/time/stdlib/syslog ánh xạ POSIX C).
 - **`cv.*` (OpenCV) phía engine**: 20 hàm (cvt_color/threshold/in_range/bitwise*/morphology/canny/match_template/min_max_loc/rectangle/set_to/get_structuring_element/put_text/from_image/to_image/absdiff/find_contours/contour_area/bounding_rect). Logic đối chiếu oracle opencv-python; pattern ownership P2a chống rò rỉ khi Lua OOM longjmp. **Lưu ý: chỉ reference-C trong `tests/hoststub.c` được chạy; nhánh OpenCV THẬT (`CvBridge.mm`) CHƯA biên dịch.**
-- **`zip.*`** (`iOS/AutoBridge.c` + `iOS/ZipHost.swift`): object-model (open/add/add_file/read/extract/close) + chống zip-slip + ngân sách zip-bomb; host STORE ref test sạch (host deflate ZIPFoundation chờ macOS — xem bảng §3).
+- **`zip.*`** (`iOS/AutoBridge.c` + `iOS/ZipBackend.c`): object-model (open/add/add_file/read/extract/close) + chống zip-slip + ngân sách zip-bomb; host STORE ref test sạch (host deflate ZIPFoundation chờ macOS — xem bảng §3).
 - **Client điều khiển XXTouch thật** (`iOS/XXTouchClient.swift`, `RemoteControl.swift`): clamp port, chống race refresh, `import Combine` (ObservableObject) — swiftparse OK; chưa compile/device.
 - **PrivacyInfo.xcprivacy** (app + widget): khai đúng Required Reason API theo hành vi thật.
 
@@ -32,7 +32,7 @@
 |--:|---|---|---|
 | 1 | Biên dịch nhánh OpenCV thật của `CvBridge.mm` | macOS + Xcode + `opencv2.xcframework` (dựng bằng `scripts/build-opencv-xcframework.sh`) | **BUILD?** — chưa compile; chỉ reference-C được test |
 | 2 | Build `.app` → `XtouchPR.tipa` (xcodegen, ký `ldid`) | macOS + Xcode + `ldid` | **BUILD?** — chờ lệnh **DUYỆT BUILD TIPA** |
-| 3 | Biên dịch host `zip.*` thật (deflate) | macOS (ZIPFoundation) | **SOURCE IMPLEMENTED — NATIVE BUILD PENDING**: object-model + chống zip-slip/zip-bomb + extract đã viết & test (host STORE ref, ZIPAPI OK, ASan/UBSan sạch); chỉ nhánh ZIPFoundation chờ compile. `docs/ZIP-INTEGRATION.md` |
+| 3 | Biên dịch host `zip.*` thật (deflate) | macOS (minizip-ng trong repo) | **SOURCE IMPLEMENTED — NATIVE BUILD PENDING**: object-model + chống zip-slip/zip-bomb + extract đã viết & test (host STORE ref, ZIPAPI OK, ASan/UBSan sạch); chỉ nhánh ZIPFoundation chờ compile. `docs/ZIP-INTEGRATION.md` |
 | 4 | Toàn bộ kiểm thử thiết bị (leak/RAM/perf Instruments) | **iPhone thật** | **device-tested = 0** cho MỌI hạng mục |
 | 5 | `touch.*` / `key.*` (bơm HID) | entitlement `com.apple.private.hid.client.event-dispatch` + `...service-protected` | **W** — Apple cấp |
 | 6 | `screen.image/snapshot/color` (chụp toàn màn hình) | entitlement chụp màn hình (tên chính thức **chưa xác minh**) | **W** — Apple cấp |

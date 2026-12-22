@@ -20,6 +20,12 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **Trang web**: `cc` (điều khiển nhiều máy), `update`, `upgrade` (gửi gói; iOS không cho tự cài); `matrix_dict` có menu chuột phải/chạm giữ và kéo sắp xếp dải màu; bốn trang dùng chung giao diện.
 - **Web Control**: các route `/api/proc-value/*`, `/api/proc-queue/*`, `/api/proc-dict/run` như bản gốc (`docs/PROC-API.md`).
 - **API**: `proc_take`, `proc_dict_run`, `proc_queue_*` còn thiếu, `bit32`, `os.restart(đường dẫn)`.
+- **ZIP**: xem nội dung, giải nén từng mục hay tất cả, mọi loại tệp (trước chỉ PNG và văn bản, 256 mục), nén có mật khẩu AES-256, đọc được tên GBK/CP437.
+- **Trình xem**: plist/JSON dạng cây, nhật ký, trang HTML có JavaScript; "Luôn mở .xyz bằng…" nhớ trình theo đuôi.
+- **Nhật ký ra tệp**: `log/script.log` và `log/error.log`, tự xoay vòng.
+- **Trình soạn**: 9 bộ màu, dùng được tệp `.tmTheme` đặt trong `themes/`; nút chạy bằng engine ngay trong trình soạn; văn bản thường mở được tới 2 MiB.
+- **Cài đặt**: chọn ngôn ngữ trong ứng dụng, tự chọn script vừa chạy, gợi ý tải liên kết trong bộ nhớ tạm, điền mã giấy phép bằng QR.
+- **Bỏ gói ZIPFoundation**: bản build không còn tải gì qua mạng.
 - **Ghi toàn màn hình qua ReplayKit** (tuỳ chọn, `project.broadcast.yml`, cần App Group): `screen.*` đọc được ứng dụng khác khi người dùng bấm ghi.
 - **Kiểm kiểu toàn bộ mã Swift trên Linux** bằng SDK giả (`tests/typecheck/`). Đã bắt được các lỗi sẽ làm build Xcode hỏng: gọi thành phần main-actor từ luồng mạng (Web Control, dịch vụ mạng), `if` trong thanh công cụ trên iOS 15.
 

@@ -55,14 +55,8 @@
 | Test | `tests/lpeglabel.c` (bước 3i2) + kiểm `nm` không trùng ký hiệu với LPeg; ASan/UBSan |
 | Tích hợp | biên dịch tĩnh; `require('lpeglabel')`/`require('relabel')` qua `package.preload` |
 
-### ZIPFoundation 0.9.21 — ✅ pin
-| Mục | Giá trị |
-|---|---|
-| Nguồn | https://github.com/weichsel/ZIPFoundation.git |
-| Pin | revision `e7048f0569f0ba37df26f8357f560b9d25e9a284` (tag 0.9.21) trong `project.yml` packages |
-| Giấy phép | MIT |
-| Dùng | **CHỈ** cho `iOS/DocumentArchive.swift` (nén/giải nén tài liệu trong UI). KHÔNG còn là backend `zip.*` của engine (đã chuyển sang minizip-ng). `iOS/ZipHost.swift` bị loại khỏi build. |
-| Lưu ý bảo mật | Chỉ thao tác file trong sandbox app; tên entry lọc NUL + traversal |
+### ZIPFoundation 0.9.21 — đã bỏ (2026-12-22)
+Trình quản lý tệp nay nén/giải nén bằng minizip-ng như engine (`iOS/ZipFiles.swift`). Bản build không còn tải gói nào qua mạng.
 
 ### minizip-ng 4.0.7 — ✅ pin (backend ZIP chính của engine, V7)
 | Mục | Giá trị |

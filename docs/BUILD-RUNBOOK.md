@@ -17,7 +17,6 @@ python3 -m venv build/validate
 source build/validate/bin/activate
 python3 -m pip install PyYAML
 bash tests/release-validate.sh
-git ls-remote --tags https://github.com/weichsel/ZIPFoundation.git refs/tags/0.9.21 | grep '^e7048f0569f0ba37df26f8357f560b9d25e9a284'
 bash scripts/build-opencv-xcframework.sh 2>&1 | tee build/opencv.log
 bash scripts/native-build.sh 2>&1 | tee build/native.log
 xcodebuild -project Moc.xcodeproj -list

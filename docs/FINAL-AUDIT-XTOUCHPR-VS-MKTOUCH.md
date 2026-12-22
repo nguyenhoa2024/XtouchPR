@@ -1,10 +1,11 @@
 # FINAL AUDIT — XtouchPR so với MKTouch (XXTExplorer 1.3.8) bản gốc
 
-> Ngày 2026-12-21 · nhánh `build/moc-tipa`, HEAD `04fee22` + thay đổi CHƯA COMMIT trong workspace TEST.
-> Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc) và máy 192.168.5.21 (chỉ đọc, không sửa).
-> Kiểm toán độc lập 2 bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R23, read-only).
+> Ngày 2026-12-22 · nhánh `build/moc-tipa` trong workspace TEST (chỉ commit trên máy, chưa push).
+> Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy 192.168.5.21 (chỉ đọc, không sửa).
+> Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R55, chỉ đọc).
 > **Chưa build bằng Xcode lần nào · chưa cài lên iPhone (device-tested = 0).** Mọi % dưới đây là mức MÃ NGUỒN;
-> mẫu số giữ nguyên theo bản gốc, KHÔNG bỏ mục PLATFORM-LIMIT/OOS khỏi mẫu số.
+> mẫu số giữ nguyên theo bản gốc, KHÔNG bỏ mục giới hạn iOS hay ngoài phạm vi khỏi mẫu số.
+> Từng mục giao diện và Web Control (trạng thái, tệp, kiểm thử, phần còn lại): `docs/UI-FEATURE-MATRIX.md`.
 
 ## 1. Bảng hoàn thành
 
@@ -12,18 +13,18 @@
 
 | Hạng mục | Bản gốc (mẫu) | XtouchPR | Đã hoàn thành | Còn thiếu | Tỷ lệ % | Trạng thái kiểm thử |
 |---|---:|---|---|---|---:|---|
-| **UI TIPA** (A–G, J, K) | 188 mục | SwiftUI | CÓ 98 · PARTIAL 28 | MISSING 23 · chờ quyền 2 · PLATFORM-LIMIT 32 · OOS 5 | **59,6 %** (chỉ CÓ: 52,1 %) | swiftparse toàn bộ; logic Foundation có test Swift thật; UI chưa chạy |
-| A. Khung app | 6 | | 2 · P 1 | iPad split, màn Điều khoản | 41,7 % | parse |
-| B. File Manager | 36 | | 26 · P 5 | symlink (cần đổi chính sách ẩn symlink), kéo thả | 79,2 % | FileDownload + OpenWith test thật; menu "Mở bằng…" mới chỉ parse |
-| C. Trình xem tệp | 16 | | 4 · P 7 | XUI, XPP | 46,9 % | Trình xem SQLite: lõi C + lớp Swift test thật (libsqlite3 thật, ASan/UBSan, huỷ Task thật); màn hình SwiftUI mới chỉ parse |
-| D. Trình soạn thảo | 30 | | 18 · P 7 | ngoặc tự động, chính tả, word wrap, toàn màn hình… (5) | 71,7 % | DocumentTools/TextDocument test thật; chế độ Chỉ đọc mới chỉ parse |
-| E. Script Manager | 16 | | 9 · P 2 | debugger = P (FA25 + FA31: gỡ lỗi `.lua` và gói `.tep/.tar` từ xa qua LuaPanda; thiếu `.xpp/.xxt`, chưa thử VS Code thật trên iPhone) | 62,5 % | engine test Linux; `tests/luadebug.c` (LuaPanda thật + adapter giả) |
-| F. Picker / Công cụ ảnh | 15 | | 12 | — (còn lại là PL/chờ quyền) | 80,0 % | PickerCode + chạy mã sinh ra trong engine; 19 tên phím chèn được kiểm bằng `moc_hid_key_known`; CanvasZoom test thật (zoom tính 1 mục, dù gốc có phóng/khoá/đặt lại) |
-| G. Cài đặt | 53 | | 18 · P 2 | 12 (cổng/WebDAV/liên kết chủ dự án…) | 35,8 % | parse |
-| J. Widget | 5 | | 3 · P 1 | — | 70,0 % | parse |
-| K. License Client | 11 | | 6 · P 3 | — | 68,2 % | LicensePolicy test thật |
-| **Web Control** (I) | 59 (41 route + 18 trang) | | CÓ 20 · P 5 | MISSING 3 · chờ quyền 16 · PL 11 · OOS 4 | **38,1 %** | WebApiCompat + LogStream test thật; JS trang chạy dưới gjs + DOM giả; khung soạn dựng thật bằng WebKitGTK (cùng họ engine Safari) để đo căn lớp phủ + phím/hoàn tác; server chưa chạy trên iOS. Vòng này: trang `log` P → CÓ (luồng `/api/log/stream`); `script_choose` P → CÓ (thư mục con, chọn, chạy, tạo tệp/thư mục, đổi tên, xoá, tải lên — trừ mã hoá = OOS, chọn gói `.xpp` = chờ XPP 3a #6); **`script_edit` P → CÓ** (như cấu hình CodeMirror gốc: tô màu Lua, số dòng, không ngắt dòng, khớp ngoặc, vạch dòng hiện tại, tô chỗ trùng từ, tab 4, Tab/Shift-Tab, Enter thụt dòng, tự lùi end/else/until/}, Ctrl-S, hoàn tác của trình duyệt; khác gốc: theme theo hệ thống thay base16-dark, ô gỡ lỗi riêng thay bằng nhật ký trực tiếp cùng trang). Route luồng không nằm trong 41 route của `open-http-router.lua` nên mẫu số giữ 59. **Trang `user_conf` MISSING → P** (FA7a): mục Tuỳ chọn + `/get_user_conf`·`/set_user_conf` (2 route dựng sẵn của daemon, KHÔNG thuộc 41 route của router — mẫu số không đổi); 4/12 khoá làm được, 8 khoá cần jailbreak/dịch vụ nền nên P chứ không CÓ. **Trang `about` MISSING → CÓ** (FA7b: mục Giới thiệu). **Trang `matrix_dict` MISSING → P** (FA17b: trang riêng `/matrix_dict` — luồng dựng từ điển đủ; FA17c/d bổ sung mã mẫu, ảnh bit PNG, kính lúp, vùng thứ hai, phóng bánh xe/véo; còn thiếu menu chuột phải dạng menu (chức năng đã có bằng nút/ô), kéo thả sắp xếp dải màu, chọn thư mục máy tính; chụp màn hình chính máy = chờ quyền — vẫn P). **Route `/api/script/<p>/debug` MISSING → P** (FA25, `docs/DEBUGGER.md`): POST, cổng như gốc (`debug_port`/`debugPort` ở query, tiêu đề, `spawn_args`; mặc định 8818), máy gỡ lỗi = IP người gọi, thông báo nổi, 204; chạy script `.lua` dưới LuaPanda 3.3.1 qua LuaSocket 3.1.0 nhúng (chỉ trong phiên gỡ lỗi). FA31: gói `.tep/.tar` (giải nén + `main.lua` + `package.path` + cổng `.vscode/launch.json`, định dạng cổ điển) chạy/gỡ lỗi được như gốc — dùng chung cho `/api/script/<p>/run`. Vẫn P vì: `.xpp/.xxt` (gốc chạy thường không gỡ lỗi) và gói loại XPP → 400; chưa thử với VS Code thật. MISSING còn lại 3 = trang `cc`, `update`, `upgrade` |
-| **UI + Web** | 247 | | 118 · P 33 | 26 · 18 · 43 · 9 | **54,5 %** | — |
+| **UI TIPA** (A–G, J, K) | 188 mục | SwiftUI + UIKit | CÓ 136 · PARTIAL 10 | MISSING 7 (đều cần thông tin của chủ dự án) · chờ quyền 1 · PLATFORM-LIMIT 29 · OOS 5 | **75,0 %** (chỉ CÓ: 72,3 %) | logic Foundation có test Swift thật; toàn bộ Swift kiểm kiểu với SDK giả; UI chưa chạy |
+| A. Khung app | 6 | | 3 · P 1 | văn bản Điều khoản (chủ dự án); 9 ngôn ngữ của bản gốc | 58,3 % | `tests/splitlayout` |
+| B. File Manager | 36 | | 32 · P 1 | tự nhận mã giấy phép trong bộ nhớ tạm | 90,3 % | `tests/fileops`, `tests/zipfiles`, `tests/openwith` |
+| C. Trình xem tệp | 16 | | 13 | 3 loại iOS không cho (mobileconfig, cài gói, tệp thực thi) | 81,3 % | `tests/zipfiles`, `objecttree`, `scriptlog`, `sqlitebrowser`, `xui` |
+| D. Trình soạn thảo | 30 | | 30 | không còn mục thiếu ở mức mã nguồn; gõ thật và IME chưa thử trên máy | 30/30 mục có mã, 0/30 đã chạy trên máy | `tests/editorcore`, `codetheme`, `doctools` |
+| E. Script Manager | 16 | | 10 · P 1 | gỡ lỗi chưa thử với VS Code thật | 65,6 % | engine test Linux; `tests/luadebug.c`, `tests/scriptlog` |
+| F. Picker / Công cụ ảnh | 15 | | 13 · P 2 | chọn ứng dụng: iOS không cho liệt kê | 93,3 % | `tests/pickercode`, `pickerrun.c`, `canvaszoom`, `xui` |
+| G. Cài đặt | 53 | | 24 · P 3 | 6 mục cần địa chỉ/văn bản của chủ dự án; 19 mục cần jailbreak | 48,1 % | `tests/netcore`, `lansocket`, `webdav` |
+| J. Widget | 5 | | 4 | mở khi máy khoá cần API riêng | 80,0 % | kiểm kiểu |
+| K. License Client | 11 | | 7 · P 2 | ngày kích hoạt, số lượt gỡ còn lại: máy chủ chưa trả | 72,7 % | LicensePolicy test thật |
+| **Web Control** (I) | 59 (41 route + 18 trang) | | CÓ 24 · P 7 | MISSING 0 · chờ quyền 16 · PL 8 · OOS 4 | **46,6 %** | WebApiCompat, LogStream, ProcApi test thật; JS trang chạy dưới gjs và WebKitGTK ở 5 cỡ màn hình; máy chủ chưa chạy trên iOS |
+| **UI + Web** | 247 | | 160 · P 17 | 7 · 17 · 37 · 9 | **68,2 %** | — |
 | Scheduler (mở rộng riêng) | 8 | | 7 | trạng thái lên widget (App Group) | 87,5 % | parse |
 | **API (176)** | 176 | engine C + host | FULL 43 · CODE-READY 44 · PARTIAL 17 · PENDING-PERMISSION 19 | MISSING 0 · STUB 7 · PLATFORM-LIMIT 46 | đã viết code **65,1 %** · chạy được không cần quyền riêng **54,3 %** · kiểm chứng thật **24,4 %** | 43 FULL chạy Linux; 0 trên iPhone |
 | **Lua Engine** | Lua 5.3.1 + 10 thư viện chuẩn | Lua 5.4.7 | base, string, table, utf8, coroutine, math (+compat 5.3), io (bỏ popen; stdin script = /dev/null; từ chối FIFO/thiết bị; không đổi bộ đệm stdout/stderr) = 7 · os, package, debug một phần | os.execute/tmpname/setlocale; nạp module C; debug đầy đủ ở lần chạy thường (cố ý, bảo vệ nút Dừng — riêng phiên gỡ lỗi FA25 có `debug.getlocal/setlocal/getupvalue/setupvalue/sethook` bọc kiểm soát); `require('string'|'table'|…)` nay trả thư viện chuẩn (trước: lỗi) | **85,0 %** (8,5/10) | dataapi/auto/stress… Linux + ASan/UBSan |
@@ -32,13 +33,33 @@
 | **Native Libraries** | 14 binary | | tương đương 7 + một phần 4 (FA22: + lpeglabel 1.6.1) | ncnn, onnxruntime, 1feaks (từ chối tái tạo) | **64,3 %** (= (7 + 4×0,5)/14) | logic Linux |
 | OpenCV 4.10.0 (`cv.*` 36) | cv.so | CvBridge.mm | build mặc định 23/36 (C thuần) | 13 hàm cần build OpenCV thật | mặc định **63,9 %** · bản OpenCV 36/36 (chưa build) | hàm tham chiếu trong hoststub ≠ OpenCV |
 | **Permission Integration** | (JB không cần) | PermissionManager + Lua `permission.*` + màn Quyền | 5/5 lớp code (Lua, host, Info.plist, chặn native, UI) | quyền Apple thật: HID, chụp màn hình hệ thống, App Group | code **100 %** · quyền được cấp **0** | apicover Linux |
-| **Source** (đủ để build trong repo) | — | | mọi nguồn + deps ghim | đã commit LOCAL `f3012db` (nhánh `build/moc-tipa`, 199 tệp); CHƯA push (§7) | local đủ; GitHub thiếu phần vòng này | regression r42 54 PASS |
+| **Source** (đủ để build trong repo) | — | | mọi nguồn nằm trong repo, build không tải gói nào qua mạng (đã bỏ ZIPFoundation) | đã commit trên máy; CHƯA push (chờ duyệt) | trên máy đủ; GitHub thiếu các đợt FA–FC | xem cuối mục 2 |
 | **GitHub build readiness** | — | 3 workflow `workflow_dispatch` | cấu hình đủ | token thiếu `workflow` scope (đã ghi trước); chưa chạy build thật | cấu hình đủ · build thật **0 lần** | — |
 | **Test iPhone thật** | — | | — | toàn bộ | **0 %** | — |
 
-> Tham khảo (KHÔNG phải số chính): nếu bỏ PLATFORM-LIMIT + OOS khỏi mẫu, UI TIPA = 112/151 = 74,2 %.
+> Tham khảo (KHÔNG phải số chính): nếu bỏ PLATFORM-LIMIT + OOS khỏi mẫu, UI TIPA = 141/154 = 91,6 %. Trước đợt FB/FC số chính là 59,6 % (UI), 38,1 % (Web), 54,5 % (cả hai).
 
-## 2. Thay đổi vòng này (2026-12-21) — đã test
+## 2. Thay đổi — đã test
+
+### 2.0. Đợt FB và FC (2026-12-22)
+
+| Nhóm | Thay đổi | Tệp chính | Bằng chứng trên Linux |
+|---|---|---|---|
+| iPad | Danh sách bên trái, tệp mở bên phải; hỏi khi còn thay đổi chưa lưu; bản nháp sống qua lần đổi bố cục | `iOS/SplitLayout.swift`, `AdaptiveShell.swift` | `tests/splitlayout` |
+| Quản lý tệp | Liên kết trong thư mục ứng dụng, kéo thả, chuyển/chép/nén/xoá nhiều mục, trình mở mặc định theo đuôi, quét QR, gợi ý liên kết từ bộ nhớ tạm | `iOS/FileOps.swift`, `Explorer.swift`, `OpenWith.swift` | `tests/fileops`, `tests/openwith` |
+| ZIP | Mọi loại tệp, xem nội dung, giải nén từng mục, mật khẩu AES-256, tên GBK/CP437, đọc/ghi theo file descriptor; dùng chung minizip-ng với engine | `iOS/ZipFiles.swift`, `ArchivePanel.swift`, `ZipBackend.c` | `tests/zipfiles` (ZIP do Python tạo và Python đọc lại; ASan) |
+| Trình soạn | UITextView: số dòng, tô màu, thụt lề, ngoặc, IME, toàn màn hình, 9 bộ màu + `.tmTheme`, chạy bằng engine ngay trong trình soạn | `iOS/EditorCore.swift`, `CodeEditor.swift`, `CodeTheme.swift`, `Studio.swift` | `tests/editorcore` (đối chiếu ngẫu nhiên với `LuaSyntax`), `tests/codetheme` (độ tương phản WCAG) |
+| Trình xem | plist/JSON dạng cây, nhật ký, trang HTML có JavaScript | `iOS/ObjectTree.swift`, `LogViewer.swift`, `HtmlViewer.swift` | `tests/objecttree`, `tests/scriptlog` |
+| Nhật ký script | `log/script.log`, `log/error.log`, xoay vòng 1 MiB, lọc lỗi, tìm | `iOS/ScriptLog.swift` | `tests/scriptlog` |
+| XPP / XUI / snippet | `xpp.*` 3 hàm, `xui.*` 9 hàm, 22 loại ô, 9 bộ chọn, cài `.xpa` trọn vẹn hoặc không gì | `Lua/xui/xui.lua`, `iOS/XuiModel.swift`, `XuiForm.swift`, `XppPackage.swift`, `SnippetSpec.swift` | `tests/xuiapi.c`, `tests/xui` (2 400 ô ngẫu nhiên so với `xui.setup`); bảng hàm `docs/XPP-XUI-SPEC.md` |
+| Dịch vụ mạng | WebDAV lớp 1+2, tìm thiết bị UDP, cổng nhật ký, TouchElf | `iOS/WebDav.swift`, `LanSocket.swift`, `NetCore.swift`, `NetServices.swift` | `tests/webdav` (http.client + curl), `tests/lansocket` (socket thật), `tests/netcore` |
+| Trang web | `cc`, `update`, `upgrade`; `matrix_dict` có menu chuột phải/chạm giữ và kéo sắp xếp; giao diện chung | `iOS/WebCentralPage.swift`, `WebUpgradePage.swift`, `WebMatrixDictPage.swift`, `WebTheme.swift` | `tests/webpage/webkit.py` (WebKitGTK, phản hồi trễ/lỗi/sai khuôn) |
+| Web API | `/api/proc-value`, `/api/proc-queue`, `/api/proc-dict/run` | `iOS/AutoBridge.c`, `iOS/WebControl.swift` | `tests/procapi.c` (ép lỗi ở từng lần cấp phát: không có thao tác nào đổi kho rồi báo lỗi) |
+| Engine | `bit32`, `proc_take`, `proc_dict_run`, `os.restart(đường dẫn)`; hết rò bộ đệm khi cạn bộ nhớ; `string.rep`/`gsub` dọn rác trước khi báo hết bộ nhớ | `iOS/AutoBridge.c`, `Lua/lauxlib.c`, `Lua/lmochook.c` | `tests/procapi.c`, `tests/apicover.c` |
+| Quyền | Ghi toàn màn hình qua ReplayKit (tuỳ chọn), kiểm quyền multicast, phạm vi dữ liệu khi ký không container; thông báo quyền đủ ba ngôn ngữ | `MocBroadcast/`, `Shared/FrameShare.c`, `iOS/ScreenBroadcast.swift`, `AppScope.swift` | `tests/frameshare.c` (hai tiến trình), `tests/appscope`; ReplayKit và App Group **chưa chạy** |
+| Kiểm kiểu | Toàn bộ Swift biên dịch kiểm kiểu với SDK giả, hai mức cô lập actor; bắt được lỗi sẽ làm hỏng build Xcode | `tests/typecheck/` | **không thay cho build Xcode** |
+
+### 2.1. Vòng 2026-12-21
 
 | Nhóm | Thay đổi | Bằng chứng |
 |---|---|---|
@@ -84,28 +105,33 @@
 | Gói `.tep/.tar` (FA31 = nhánh gói của `/api/script/<p>/run` và `/debug` gốc) | `iOS/ScriptPackage.swift` (mới): đọc tar CHẶT tự viết (POSIX ustar + prefix, GNU tên dài `L`, pax `x` path/size, bỏ `g`; size bát phân/base-256; tổng kiểm tra không dấu/có dấu; trần 32 MiB, 10 000 mục, sâu 64, tên ≤ 255 byte; `..`/không UTF-8 → từ chối cả gói; symlink/hardlink/thiết bị/FIFO → bỏ; `.DS_Store`/`._*` → bỏ như gốc), giải nén theo fd (AnchoredFS) vào `<tên bỏ đuôi>/` cạnh gói sau khi XOÁ mục cũ (symlink: xoá chính liên kết; tệp thường → lỗi), `.tar` xoá sau khi thành công; `.config` type xpp → 400; `main.lua` → chạy với `package.path` thêm thư mục gói (cùng dòng 1); không có → định dạng cổ điển (chép đè tệp không ẩn vào thư mục chính, chạy `lua/scripts/main.lua`); `/debug` lấy cổng `.vscode/launch.json` thay 8818 (`WebApiCompat.debugPort(fallback:)`). Route `/api/script/debug` (script tên "debug") không còn bị coi là route gỡ lỗi (`isDebugRoute`, như mẫu gốc `.+`). Sau R34: gói rỗng → 400; tệp chạy đọc theo fd trong khoá ghi; bố cục cổ điển trùng thư mục giải nén → 400 trước khi ghi/xoá; XPP/`.config` > 1 MiB → 400 trước khi xoá thư mục cũ; header tar treo cuối gói → hỏng | `tests/scriptpackage/main.swift` (≈ 85 lời kiểm: tar biến thể/hỏng/không an toàn, giải nén thật, đích symlink ra ngoài không bị đụng, XPP, cổ điển, launch.json) + mã chạy gói CHẠY THẬT trong engine qua `tests/pickerrun.c` (require cùng gói, số dòng, tên gói có `" \\ '` UTF-8; đối chứng thiếu tiền tố FAIL); `isDebugRoute` kiểm âm 3/3; ScriptPackage kiểm âm R34 15/15 |
 | Trang Dựng từ điển chữ (R32) | Test chặt hơn: lần kéo được bắt con trỏ — xem trước trước khi nhả; huỷ lấy màu bằng di chuột không nút kiểm ngay (không đợi nhả) + đối chứng dương lấy màu thật | `tests/webpage/mdharness.js`; đột biến R32 6/6 bị bắt (harness cũ chỉ 4/6) |
 
-Regression `bash tests/run-automation.sh` (lần r42, 2026-12-22, sau vá R41 — bản cuối vòng R39–R42): **54 PASS, rc 0** (r40/r41 sau vá R39/R40, r39 sau vá R38, r37 sau vá R34 cũng 54; r34 52 PASS; thêm sau đó: bước `tests/luadebug.c` D1–D16, bước ScriptPackage + chạy gói thật trong engine; thêm trước đó `tests/credits_sync.py` + 24 fixture âm `tests/credits_neg.py`, bước `matrix_dict`/`dm` + `tests/mdwork.c`, bước trang Dựng từ điển chữ `mdharness` + `mdcross` + `mdtpl` (mã mẫu → Lua 5.4 thật), bước lpeglabel + kiểm ký hiệu `nm` hai cấu hình) · `swiftparse` toàn bộ OK · L10N 3 ngôn ngữ OK ·
-strict compile `-Wall -Wextra -Werror` OK · ASan/UBSan/LSan (lần r38, sau vá R36 — mã C không đổi từ đó) **34 PASS · 0 FAIL** (r37 cũng 34; r34: 33; thêm `tests/luadebug.c` D1–D16 với LuaSocket/LuaPanda nhúng; gồm `tests/ctlflow.c`, `tests/matrixdict.c`, `tests/mdwork.c`, `tests/mdlua.c`, `tests/mdcross.c`, `tests/lpeglabel.c`, `tests/mdtpl.c`) + ThreadSanitizer `tests/mdwork.c` sạch.
+### 2.2. Kết quả kiểm thử cuối (2026-12-22, trên Ubuntu)
+
+| Phép thử | Kết quả |
+|---|---|
+| `bash tests/run-automation.sh` (lần r55, bản sao sạch của cây làm việc) | **65 bước PASS, 0 FAIL, 1 SKIP** (đối chiếu OpenCV thật: máy không có thư viện) |
+| ASan + UBSan + LeakSanitizer trên mọi bộ kiểm C | 36/36 sạch |
+| ThreadSanitizer (`mdwork`, `xuiapi`, `procapi`) | sạch; `procapi` quét lỗi cấp phát thưa hơn dưới TSan (quét đủ từng lần mất quá 15 phút) |
+| `tests/zipfiles` với AddressSanitizer | sạch |
+| Kiểm kiểu toàn bộ Swift với SDK giả, hai mức cô lập actor | đạt — **không phải build Xcode** |
+| WebKitGTK: 4 trang × 5 cỡ màn hình | đạt — **không phải Safari iOS** |
+| Bản dịch vi/en/zh-Hans | đủ khoá |
+| `tests/release-validate.sh` | đạt trên bản sao dùng `Entitlements.plist` đã commit; trong thư mục làm việc báo "Entitlements unchanged" vì chủ dự án đang sửa tệp đó |
+| Xcode, iPhone, iPad | **chưa chạy lần nào** |
 
 ## 3. Danh sách còn thiếu
 
-### 3a. Thiếu CODE — khả thi, không cần quyền Apple
-| # | Chức năng | Tệp liên quan | Hiện tại | Còn thiếu | Cần |
-|---|---|---|---|---|---|
-| 1 | iPad split view | `iOS/Compat.swift` (`.stack`) | 1 cột | bố cục 2 cột | Xcode để kiểm |
-| 2 | Tạo symbolic link | `iOS/Explorer.swift` | không có | tạo link trong Documents (đích trong Documents) | Xcode |
-| 3 | ~~Open With~~ | — | ĐÃ LÀM vòng này (mục 2) | — | — |
-| 4 | Kéo thả mục | `iOS/Explorer.swift` | không có | onDrag/onDrop | Xcode, iPhone |
-| 5 | ~~Trình xem SQLite~~ | — | ĐÃ LÀM vòng này (mục 2) — màn hình chờ chạy thử bằng Xcode/iPhone | — | — |
-| 6 | XUI (.xui) / XPP (gói) | mới | không có; `.xpp`/gói `.tep` loại XPP → 400 | dựng form từ .xui (XUI gốc ~25 loại ô), chạy XPP. Đã tra giao diện tĩnh (2026-12-22): gói thư mục `<tên>.xpp/` + `Info.lua` (bảng: `Executable`, `MainInterfaceFile`, `BundleName`, `BundleDisplayName`, yêu cầu phiên bản), chạy bằng `os.restart(<bundle>)`, script có `xpp.bundle_path()` — các API `xpp.*` khác KHÔNG đọc được tĩnh (nằm trong daemon không có trong payload) → không tự đặt chữ ký | Xcode, lớn; cần đặc tả `xpp.*` |
-| 7 | Editor nâng cao | `iOS/EditorPanel.swift`, Studio | `TextEditor` + chế độ Chỉ đọc | ngoặc tự động, chính tả, word wrap, thụt dòng gói, toàn màn hình → cần `UITextView` | Xcode, lớn |
-| 8 | ~~Debugger + `/api/script/<p>/debug`~~ | `iOS/WebControl.swift`, `iOS/AutoBridge.c`, `third_party/luasocket/`, `Lua/luapanda/` | **ĐÃ LÀM (FA25) — P**: gỡ lỗi `.lua` từ xa (VS Code + LuaPanda): điểm dừng, xem/sửa biến, bước; nút Dừng vẫn cắt được kể cả khi đang chờ socket (`docs/DEBUGGER.md`) | `.xpp/.xxt` chạy thường (phụ thuộc #6 XPP / `.xxt` = OOS); thử VS Code thật — `.tep/.tar` ĐÃ LÀM (FA31) | iPhone + máy tính có VS Code |
-| 9 | ~~Zoom canvas~~ | — | ĐÃ LÀM vòng này (mục 2) — chờ kiểm cử chỉ trên iPhone | — | — |
-| 10 | Cài đặt mạng: cổng UDP discovery, file transfer, log, WebDAV, touchelf_httpd | mới | không có | dịch vụ mạng tương ứng | Xcode, iPhone |
-| 11 | 3 trang web gốc (cc, update, upgrade) + `user_conf` một phần + `matrix_dict` một phần (FA17b + FA17c + FA17d: còn menu chuột phải dạng menu — chức năng đã có bằng nút/ô —, kéo thả sắp xếp dải màu; `about` đã có: FA7b) | `iOS/WebControlPage.swift` | 1 trang nhúng: trạng thái, chạy mã, nhật ký trực tiếp, quản lý script đủ như script_choose + khung soạn như script_edit (CodeMirror: tô màu, số dòng, khớp ngoặc, thụt dòng…) — ĐÃ LÀM vòng này | các trang tương ứng; mã hoá `.xxt` = OOS | — |
-| 12 | ~~Widget chạm → chạy script~~ | — | ĐÍNH CHÍNH: widget gốc (`PlugIns/XXTWidgetExtension.appex`, phân tích tĩnh) chỉ là biểu tượng mở app (`launchXXTExplorerIfNecessary`, `HomeScreenView`/`LockScreenCircularView`/`XXTIcon`) — không có thao tác chạy script; widget XtouchPR chạm = mở app (đã tương đương) | — | — |
-| 13 | ~~lpeglabel~~ | `Lua/lpeglabel/` | **ĐÃ LÀM (FA22)**: LPegLabel 1.6.1 (CÙNG phiên bản `bin/lib/lpeglabel.so` gốc) + `relabel.lua` nhúng, `require('lpeglabel')`/`require('relabel')`; 12 ký hiệu trùng LPeg đổi tên `lpl_*` (một dòng include trong `lpltypes.h`); nguồn: tag GitHub `v1.6.1-1` (SHA-256 trong `README.provenance.md`), rockspec luarocks trùng byte | `tests/lpeglabel.c` (nhãn lỗi, phục hồi, vị từ, relabel `%{l}`/`p^l`/calcline/lỗi cú pháp, chung trạng thái với lpeg/re, stress, trần backtrack) + kiểm `nm` không trùng ký hiệu; SBOM + ghi công 3 nơi |
-| 14 | ~~Ghi I/O theo file descriptor~~ | `iOS/AnchoredFS.swift` (mới), `iOS/WebApiCompat.swift` | **ĐÃ LÀM (FA9)**: mọi thao tác REST sửa tệp (`PUT /api/file` tệp/thư mục, `DELETE`, `copy`/`move`, `PUT`/`DELETE /api/script/<p>`) đi theo fd mở từ gốc một lần: `openat(O_DIRECTORY\|O_NOFOLLOW)` từng thành phần, `fstatat(AT_SYMLINK_NOFOLLOW)`, ghi tệp tạm `O_EXCL\|O_NOFOLLOW` rồi `renameat` (tạo-mới: `linkat`), xoá đệ quy `unlinkat` theo fd, chép bằng `openat`+`fstat` (chỉ tệp thường/thư mục/symlink, sâu ≤ 256, lỗi giữa chừng → dọn), chuyển tệp bằng `linkat`+`unlinkat` (không ghi đè), chuyển thư mục giữ chỗ bằng `mkdirat` rồi `renameat` | test: symlink ở thành phần giữa (kể cả tráo vào ĐÚNG sau bước kiểm bằng hook `testAfterCheck` — tất định cho delete/put/mkdir/copy/move) không bao giờ đưa thao tác ra ngoài gốc; đua tráo 4000 vòng; mã cũ: ghi f0..f4 ra ngoài + xoá `keep.txt` ngoài gốc (3/3 lần), chép FIFO treo vô hạn. Đột biến 12/14 (2 tương đương: `fstat` sau `openat` vẫn chặn; tên tạm UUID) |
+### 3a. Phần mã còn làm được, không cần quyền Apple
+| # | Chức năng | Hiện tại | Còn thiếu | Vì sao chưa làm |
+|---|---|---|---|---|
+| 1 | Ngôn ngữ | vi, en, zh-Hans | 9 ngôn ngữ còn lại của bản gốc (~690 câu mỗi thứ tiếng) | cần người bản ngữ kiểm; không dịch máy rồi báo xong |
+| 2 | OpenCV | 23/36 hàm bằng C thuần | 13 hàm cần thư viện OpenCV thật | build `opencv2.xcframework` cần macOS |
+| 3 | XUI | 22 loại ô, 13/19 màu trang | 6 màu trang và 4 màu ô | SwiftUI iOS 15 không có chỗ áp dụng |
+| 4 | Gỡ lỗi từ xa | giao thức LuaPanda chạy với adapter giả | thử với tiện ích VS Code thật | cần iPhone và máy tính cùng mạng |
+| 5 | `matrix_dict` | đủ luồng dựng từ điển | mở cả một thư mục trên máy tính | trình duyệt Safari không hỗ trợ |
+
+Các mục trước đây trong danh sách này (iPad hai cột, liên kết, kéo thả, XUI/XPP, trình soạn nâng cao, dịch vụ mạng, ba trang web, menu và kéo sắp xếp ở `matrix_dict`,
+SQLite, "Mở bằng…", phóng ảnh, lpeglabel, thao tác tệp theo file descriptor) đã xong.
 
 ### 3b. Cần thông tin/quyết định của chủ dự án (không phải thiếu code thuần)
 Official site, Điều khoản/bản quyền, email phản hồi, nhóm cộng đồng, kiểm tra cập nhật, tài liệu online (cần URL/văn bản);
@@ -114,13 +140,13 @@ số lượt gắn còn lại khi gỡ gắn (cần License Server trả — kh�
 ### 3c. Chờ quyền Apple (PENDING-PERMISSION — code đã dựng)
 HID: `touch.tap/on/down/move/up`, `key.down/up/press/send_text`, `device.lock_screen` (phím LOCK), 13 route touch/key
 Web Control. Chụp màn hình hệ thống: `screen.*` (9 API), `/api/screen/snapshot`, trang screen/picker.
-**Đính chính:** ReplayKit **Broadcast Upload Extension** chụp được TOÀN màn hình (mọi app) khi người dùng tự bật phát
+**Ghi toàn màn hình qua ReplayKit** đã có mã (`project.broadcast.yml`), chờ App Group và Xcode. Broadcast Upload Extension chụp được TOÀN màn hình (mọi app) khi người dùng tự bật phát
 sóng, KHÔNG cần private entitlement — cần target extension + App Group (Tầng 2) và IPC chuyển khung. Mỗi phiên do người
-dùng bắt đầu, không âm thầm như gốc. Chưa dựng (cần App Group + Xcode + iPhone). Chi tiết: `docs/APPLE-PERMISSION-MATRIX.md`.
+dùng bắt đầu, không âm thầm như gốc. Bốn nơi cấu hình (Info.plist, Entitlements.plist, Provisioning Profile, Signing & Capabilities): `docs/APPLE-PERMISSION-MATRIX.md` mục 0.
 
 ### 3d. STUB / PLATFORM-LIMIT (giữ trong mẫu số)
 STUB 7: `accelerometer.*` ×6 (không có cơ chế công khai giả lập cảm biến), `vocr.report_error` (không có dịch vụ VOCR).
-PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial…) + 43 mục UI/Web (root dir, deb/ipa, respring…).
+PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial…) + 37 mục UI/Web (root dir, deb/ipa, respring…).
 
 ### 3d2. Giới hạn kỹ thuật đã biết (không phải thiếu chức năng, ghi để không báo PASS giả)
 - Lua 5.4.7 trong `Lua/` đã vá tại `lgc.c` (GCTM), `liolib.c` (mở tệp, setvbuf/seek), `lauxlib.c` (`luaL_loadfilex`, `resizebox`),
@@ -157,16 +183,17 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
   thật, chưa chạy trên iPhone (quyền Mạng cục bộ iOS sẽ hỏi lần đầu). LuaPanda chạy chế độ Lua thuần (không có thư viện C
   `libpdebug`) nên script chậm hơn nhiều khi gỡ lỗi. Máy gỡ lỗi luôn là IP người gọi route (như gốc) — gọi qua proxy/NAT thì
   LuaPanda kết nối sai máy. Đếm `count` của `debug.sethook` người dùng làm tròn lên bội 2000 lệnh (`MOC_HOOK_COUNT`, không chính
-  xác từng lệnh). Dừng khi đang chờ socket có độ trễ ≤ 100 ms (một lát chờ). `.lua` + gói `.tep/.tar` (FA31); `.xpp/.xxt` → 400.
+  xác từng lệnh). Dừng khi đang chờ socket có độ trễ ≤ 100 ms (một lát chờ). `.lua`, gói `.tep/.tar` và `.xpp`; `.xxt` (đã mã hoá) → 400.
 - Chặn bước GC trong `stop_error` (R15) xác lập bằng lập luận mã: khe "bước GC chạy đúng lúc dựng thông báo Dừng"
   không tái hiện xác định được — bỏ phần chặn thì `tests/ctlflow.c` vẫn qua (đã thử), nên KHÔNG tính là có test phân biệt.
 
 ### 3e. Thiếu MÔI TRƯỜNG (tách khỏi thiếu code)
-- **macOS/Xcode:** Swift chưa từng type-check/link (Linux chỉ `swiftc -parse` + test Foundation thuần); build
+- **macOS/Xcode:** chưa biên dịch với SDK thật và chưa link lần nào. Trên Linux: kiểm kiểu với SDK giả (`tests/typecheck`) và chạy thật phần Foundation; build
   `opencv2.xcframework` 4.10.0; build TIPA (chỉ khi có lệnh **DUYỆT BUILD TIPA**).
 - **iPhone thật:** device-test 0 cho mọi host (PhotoKit, UIAlertController, Vision OCR, HID, Web Control trên iOS, widget…).
 - **Mạng:** đối chiếu CVE Lua 5.4.7 / minizip-ng 4.0.7 / OpenCV 4.10.0 / LPegLabel 1.6.1 (lpeglabel đã tải + nhúng — FA22) / LuaSocket 3.1.0 / LuaPanda 3.3.1 (đã tải + nhúng — FA25; ĐÃ tra CVE 2026-12-22 bằng tìm kiếm công khai: không thấy CVE cho hai thư viện — CVE-2023-32668 LuaTeX bật socket mặc định là mẫu XtouchPR tránh: `socket.core` chỉ trong phiên gỡ lỗi; xem `docs/deep-audit/DEPENDENCY-SECURITY.md`).
-- **Lệnh chủ dự án:** push GitHub, UPDATE MAIN, build TIPA — chưa làm (đúng §7). Commit LOCAL đã làm (`f3012db`).
+- **Lệnh chủ dự án:** push GitHub, UPDATE MAIN, build TIPA — chưa làm. Commit trên máy đã làm.
+- **`Entitlements.plist`:** chủ dự án đang sửa, chưa commit; dòng 4 nằm ngoài thẻ XML nên tệp chưa đọc được và `plutil -lint` trong workflow sẽ dừng build.
 
 ## 4. Thay đổi KHÔNG tương thích ngược với bản XtouchPR trước
 - `sys.input_box(title, msg, placeholder, default, b0, b1, b2, timeout)` theo call-site gốc — đối số 3 nay là placeholder.
@@ -200,7 +227,11 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
 - `require('string')`, `require('table')`… (thư viện chuẩn) nay thành công; trước báo lỗi "module không có".
 - `POST /api/script/<p>/run` và `/debug` với gói `.tep/.tar`: trước 400 `unsupported script format`, nay giải nén như gốc —
   **mục cùng tên `<gói bỏ đuôi>` cạnh gói bị XOÁ rồi tạo lại**, `.tar` bị xoá sau khi giải nén; định dạng cổ điển (không có
-  `main.lua`) **chép đè** tệp vào thư mục chính. `.xpp/.xxt` vẫn 400.
+  `main.lua`) **chép đè** tệp vào thư mục chính. `.xpp` chạy được; `.xxt` vẫn 400.
+- `proc_queue_push` trả `0` thay vì ném lỗi khi không thêm được; `proc_queue_clear` trả bảng. `POST /spawn` không chạy script nếu không đặt được `spawn_args`.
+- `/api/proc-*`: giá trị có byte không phải UTF-8 được trả dạng base64 kèm `value_encoding`.
+- Ký bằng entitlement bỏ container: thư mục chính chuyển vào thư mục con `XtouchPR` (`docs/IOS-PATH-MATRIX.md` §2b1).
+- Trình quản lý tệp giữ tệp ẩn của người dùng khi nén/giải nén (trước: chỉ nhận PNG và văn bản, tối đa 256 mục).
 - `GET/PUT/DELETE /api/script/debug` (script tên "debug" ở gốc thư mục script): trước bị coi là route gỡ lỗi (405/501), nay
   là thao tác tệp như gốc.
 - Gỡ gắn license không còn hướng dẫn "tự lưu mã" — mã giữ trong Keychain riêng tới khi người dùng xoá.
@@ -249,3 +280,13 @@ runtime) · stdin của script gốc (giả định /dev/null như tiến trình
 | R40 | Xác minh R39 + review: 3 LOW — route mẫu so theo Character; `inside()` với dir kết thúc "/"; Explorer so không nhất quán | đã vá 3/3 + so thành phần tương đương chính tắc (APFS) — kiểm âm 9/10 (+1 tương đương đã bỏ). R41: 4/4 FIXED |
 | R41 | Xác minh R40 (4/4 FIXED) + review: 1 LOW — đuôi tên không phải ASCII khác dạng chuẩn hoá bị nối thêm | đã vá 1/1 (`PathBytes.hasExtension`) — kiểm âm 4/4. R42: FIXED |
 | R42 | Xác minh R41 (FIXED) + quét cuối `PathBytes` và 12 tệp gọi | không lỗi mới — vòng R39–R42 sạch |
+| R43 | Đợt FB: 8 + 18 + 22 mục (mạng, giao diện, XUI/engine) | vá 46, từ chối 2 có lý do (chi tiết các vòng từ đây: `REVIEW_STATUS.md`) |
+| R44 | Xác minh R43 (còn 9) + trang web (18) | vá 27/27 |
+| R45 | Xác minh R44 (còn 8, phần tệp sạch) + `/api/proc-*`, chạy gói (17) | vá 24, từ chối 1 (`json.decode` với số nguyên ngoài 64 bit, như `tonumber` của Lua) |
+| R46 | Xác minh R45: 10 | vá 10/10 |
+| R47 | Xác minh R46: 6 | vá 6/6; thêm phép thử ép lỗi ở từng lần cấp phát |
+| R48 | Xác minh R47 (5) + nhóm FC (21) | vá 26/26 |
+| R49 | Xác minh R48: 12 | vá 12/12 |
+| R50 | Xác minh R49 + trình xem HTML, quét QR | 8 mục, vá 8/8 |
+| R51 | Xác minh R50 | 4 mục, vá 4/4 |
+| R52–R55 | Vòng đời trình quét mã, test ở biên | 14 mục: vá 10, từ chối 1 có lý do (mục đó lặp ở cả bốn lượt) |

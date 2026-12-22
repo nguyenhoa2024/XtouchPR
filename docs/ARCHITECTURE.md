@@ -51,7 +51,7 @@ flowchart TB
 ```mermaid
 flowchart LR
   Moc[Moc.app] -->|nhúng| MW[MocWidget.appex]
-  Moc -->|SPM static| ZF[ZIPFoundation]
+  Moc -->|C tĩnh| MZ[minizip-ng]
   Moc -->|link tĩnh| ENGINE[Lua+AutoBridge+Bridge]
   Moc -->|Shared| SHARED[MocShared]
   MW -->|Shared| SHARED
