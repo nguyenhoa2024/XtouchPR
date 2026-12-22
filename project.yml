@@ -4,6 +4,10 @@ options:
   knownRegions: [vi, en, zh-Hans, base]
 # Không dùng gói Swift Package nào: mọi thư viện nằm sẵn trong repo (Lua, third_party), build không cần tải mạng.
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
+# Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
+settings:
+  APP_VERSION: "0.3"
+  APP_BUILD: "1"
 targets:
   Moc:
     type: application
@@ -56,7 +60,8 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleShortVersionString: "$(APP_VERSION)"
+        CFBundleVersion: "$(APP_BUILD)"
         CFBundleLocalizations: [vi, en, zh-Hans]
         MocServerURL: "$(MOC_SERVER_URL)"
         NSCameraUsageDescription: "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu."
@@ -166,7 +171,8 @@ targets:
         CFBundleDisplayName: "XtouchPR"
         CFBundleLocalizations: [vi, en, zh-Hans]
         # Phải trùng app (iOS: "CFBundleShortVersionString of an app extension must match its parent app").
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleShortVersionString: "$(APP_VERSION)"
+        CFBundleVersion: "$(APP_BUILD)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:

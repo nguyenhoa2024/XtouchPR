@@ -27,7 +27,8 @@ targets:
       path: Generated/MocBroadcast-Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
-        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleShortVersionString: "$(APP_VERSION)"
+        CFBundleVersion: "$(APP_BUILD)"
         NSExtension:
           NSExtensionPointIdentifier: com.apple.broadcast-services-upload
           NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SampleHandler"
