@@ -5,6 +5,7 @@ import UIKit
 enum SystemControl {
     struct App: Identifiable, Equatable {
         let id: String, name: String, version: String, type: String, bundle: String, data: String
+        let groups: [String: String]
     }
     static func apps() -> [App]? {
         autoreleasepool {
@@ -12,8 +13,10 @@ enum SystemControl {
             defer { free(raw) }
             return String(cString: raw).split(separator: "\n").compactMap { line in
                 let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
-                guard f.count == 6, !f[0].isEmpty else { return nil }
-                return App(id: f[0], name: f[1].isEmpty ? f[0] : f[1], version: f[2], type: f[3], bundle: f[4], data: f[5])
+                guard f.count == 7, !f[0].isEmpty else { return nil }
+                var groups: [String: String] = [:]
+                for g in f[6].split(separator: ";") { let p = g.split(separator: "=", maxSplits: 1); if p.count == 2 { groups[String(p[0])] = String(p[1]) } }
+                return App(id: f[0], name: f[1].isEmpty ? f[0] : f[1], version: f[2], type: f[3], bundle: f[4], data: f[5], groups: groups)
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         }
     }

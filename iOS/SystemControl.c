@@ -1,13 +1,26 @@
-/* SystemControl.c: installed applications, SpringBoard restart, device restart. System services are looked up at run time and answer only when the entitlements signed into
-   the app allow it (Entitlements.plist: no-sandbox, com.apple.frontboard.shutdown, com.apple.springboard.launchapplications). Nothing is patched and no other process is touched. */
+/* SystemControl.c: other applications, the whole screen, SpringBoard and device restart, system dialogs. System services are looked up at run time and answer only when the entitlements signed into
+   the app allow it (Entitlements.plist: no-sandbox, com.apple.frontboard.shutdown, com.apple.springboard.launchapplications, com.apple.QuartzCore.global-capture…). Nothing is patched.
+   Core Foundation objects are used as Objective-C objects, so this file needs no framework header and can be type-checked with plain Darwin headers. */
 #include "SystemControl.h"
 #if defined(__APPLE__)
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <dlfcn.h>
+#include <errno.h>
+#include <pthread.h>
+#include <signal.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
+#include <sys/sysctl.h>
+#include <unistd.h>
+
+#define SBS "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
+extern int proc_pidpath(int pid, void *buffer, uint32_t size);                       /* libSystem; libproc.h is not in the iOS SDK */
+extern int proc_pid_rusage(int pid, int flavor, void *buffer);
+static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
 
 typedef struct { char *s; size_t n, cap; int failed; } Text;
 static void put(Text *t, const char *s, size_t n){
@@ -28,6 +41,16 @@ static void field(Text *t, id string){
     for(; s && *s; s++) put(t, *s == '\t' || *s == '\n' || *s == '\r' ? " " : s, 1);
 }
 
+static const char *utf8(id string){ return answers(string,"UTF8String") ? ((const char*(*)(id,SEL))objc_msgSend)(string, sel_registerName("UTF8String")) : NULL; }
+static id text(const char *s){ return s ? ((id(*)(id,SEL,const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), s) : NULL; }
+static id number(long long v){ return ((id(*)(id,SEL,long long))objc_msgSend)((id)objc_getClass("NSNumber"), sel_registerName("numberWithLongLong:"), v); }
+static id dictionary(void){ return ask((id)objc_getClass("NSMutableDictionary"), "dictionary"); }
+static void set(id d, const char *key, id value){ id k = text(key); if(d && k && value) ((void(*)(id,SEL,id,id))objc_msgSend)(d, sel_registerName("setObject:forKey:"), value, k); }
+static id value_for(id d, id key){ return answers(d,"objectForKey:") && key ? ((id(*)(id,SEL,id))objc_msgSend)(d, sel_registerName("objectForKey:"), key) : NULL; }
+static unsigned long count_of(id o){ return answers(o,"count") ? ((unsigned long(*)(id,SEL))objc_msgSend)(o, sel_registerName("count")) : 0; }
+static id at(id list, unsigned long i){ return ((id(*)(id,SEL,unsigned long))objc_msgSend)(list, sel_registerName("objectAtIndex:"), i); }
+static void drop(id o){ if(o) ((void(*)(id,SEL))objc_msgSend)(o, sel_registerName("release")); }
+
 char *moc_sys_apps(void){
     static const char *const fields[] = {"applicationIdentifier","localizedName","shortVersionString","applicationType"};
     dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
@@ -39,18 +62,200 @@ char *moc_sys_apps(void){
         id app = ((id(*)(id,SEL,unsigned long))objc_msgSend)(list, sel_registerName("objectAtIndex:"), i);
         for(size_t k = 0; k < sizeof fields / sizeof *fields; k++){ field(&t, ask(app, fields[k])); put(&t,"\t",1); }
         field(&t, ask(ask(app,"bundleURL"),"path")); put(&t,"\t",1);
-        field(&t, ask(ask(app,"dataContainerURL"),"path")); put(&t,"\n",1);
+        field(&t, ask(ask(app,"dataContainerURL"),"path")); put(&t,"\t",1);
+        id groups = ask(app,"groupContainerURLs"), keys = ask(groups,"allKeys");
+        for(unsigned long k = 0; k < count_of(keys); k++){ field(&t, at(keys,k)); put(&t,"=",1); field(&t, ask(value_for(groups, at(keys,k)),"path")); put(&t,";",1); }
+        put(&t,"\n",1);
     }
     if(t.failed){ free(t.s); return NULL; }
     return t.s;
 }
 
 int moc_sys_open_app(const char *bundle){
+    int (*launch)(id, signed char) = (int(*)(id,signed char))sym(SBS,"SBSLaunchApplicationWithIdentifier");
+    if(launch && launch(text(bundle), 0) == 0) return 0;                          /* works while this app is in the background too */
     id space = shared("LSApplicationWorkspace","defaultWorkspace");
     if(!answers(space,"openApplicationWithBundleID:")) return 1;
-    id name = ((id(*)(id,SEL,const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), bundle);
-    return name && ((signed char(*)(id,SEL,id))objc_msgSend)(space, sel_registerName("openApplicationWithBundleID:"), name) ? 0 : 2;
+    return ((signed char(*)(id,SEL,id))objc_msgSend)(space, sel_registerName("openApplicationWithBundleID:"), text(bundle)) ? 0 : 2;
 }
+
+int moc_sys_open_url(const char *address){
+    id url = text(address) ? ((id(*)(id,SEL,id))objc_msgSend)((id)objc_getClass("NSURL"), sel_registerName("URLWithString:"), text(address)) : NULL;
+    id space = shared("LSApplicationWorkspace","defaultWorkspace");
+    if(!url) return 2;
+    static const char *const ways[] = {"openSensitiveURL:withOptions:","openURL:withOptions:"};
+    for(int i = 0; i < 2; i++) if(answers(space,ways[i]) && ((signed char(*)(id,SEL,id,id))objc_msgSend)(space, sel_registerName(ways[i]), url, NULL)) return 0;
+    return answers(space,ways[1]) ? 2 : 1;
+}
+
+int moc_sys_uninstall(const char *bundle){
+    id space = shared("LSApplicationWorkspace","defaultWorkspace");
+    if(!answers(space,"uninstallApplication:withOptions:")) return 1;
+    return ((signed char(*)(id,SEL,id,id))objc_msgSend)(space, sel_registerName("uninstallApplication:withOptions:"), text(bundle), NULL) ? 0 : 2;
+}
+
+char *moc_sys_front(void){
+    id (*front)(void) = (id(*)(void))sym(SBS,"SBSCopyFrontmostApplicationDisplayIdentifier");
+    unsigned (*port)(void) = (unsigned(*)(void))sym(SBS,"SBSSpringBoardServerPort");
+    if(!front || !port || !port()) return NULL;
+    id name = front(); const char *s = utf8(name);
+    char *out = strdup(s && *s ? s : "com.apple.springboard");
+    drop(name);
+    return out;
+}
+
+int moc_sys_pid(const char *bundle, const char *path){
+    signed char (*find)(id, int *) = (signed char(*)(id,int*))sym(SBS,"SBSProcessIDForDisplayIdentifier");
+    int pid = 0;
+    if(find && find(text(bundle), &pid) && pid > 0) return pid;
+    size_t n = path ? strlen(path) : 0;
+    if(!n) return 0;
+    int *all = NULL, count = moc_sys_pids(&all), found = 0;
+    char exe[4096];
+    for(int i = 0; i < count && !found; i++){
+        if(proc_pidpath(all[i], exe, sizeof exe) <= 0) continue;
+        const char *p = strncmp(exe,"/private/",9) == 0 && strncmp(path,"/private/",9) ? exe + 8 : exe;
+        if(!strncmp(p,path,n) && p[n] == '/' && !strchr(p + n + 1,'/')) found = all[i];           /* the executable itself, not an extension inside */
+    }
+    free(all);
+    return found;
+}
+
+int moc_sys_pids(int **out){
+    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}; size_t size = 0;
+    *out = NULL;
+    if(sysctl(mib, 4, NULL, &size, NULL, 0) || !size) return 0;
+    size += size / 4;
+    struct kinfo_proc *list = malloc(size);
+    if(!list || sysctl(mib, 4, list, &size, NULL, 0)){ free(list); return 0; }
+    int n = (int)(size / sizeof *list), *pids = malloc((size_t)(n ? n : 1) * sizeof *pids);
+    if(pids) for(int i = 0; i < n; i++) pids[i] = list[i].kp_proc.p_pid;
+    free(list); *out = pids;
+    return pids ? n : 0;
+}
+
+char *moc_sys_procs(void){
+    int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}; size_t size = 0;
+    if(sysctl(mib, 4, NULL, &size, NULL, 0) || !size) return NULL;
+    size += size / 4;
+    struct kinfo_proc *list = malloc(size);
+    if(!list || sysctl(mib, 4, list, &size, NULL, 0)){ free(list); return NULL; }
+    Text t = {0}; put(&t,"",0);
+    char exe[4096], id_[16];
+    for(size_t i = 0; i < size / sizeof *list; i++){
+        int pid = list[i].kp_proc.p_pid; if(pid <= 0) continue;
+        const char *name = list[i].kp_proc.p_comm, *slash;                       /* p_comm holds 16 characters: the path has the full name */
+        if(proc_pidpath(pid, exe, sizeof exe) > 0 && (slash = strrchr(exe,'/'))) name = slash + 1;
+        put(&t, id_, (size_t)snprintf(id_, sizeof id_, "%d\t", pid)); put(&t, name, strlen(name)); put(&t,"\n",1);
+    }
+    free(list);
+    if(t.failed){ free(t.s); return NULL; }
+    return t.s;
+}
+
+int moc_sys_kill(int pid, int sig){ return pid > 1 && kill(pid, sig) == 0 ? 0 : pid > 1 ? errno : EINVAL; }
+
+double moc_sys_memory(int pid){
+    struct rusage_info_v0 r;
+    return pid > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V0, &r) == 0 ? (double)r.ri_phys_footprint : -1;
+}
+
+int moc_sys_locked(void){
+    unsigned (*port)(void) = (unsigned(*)(void))sym(SBS,"SBSSpringBoardServerPort");
+    void *(*status)(unsigned, signed char *, signed char *) = (void*(*)(unsigned,signed char*,signed char*))sym(SBS,"SBGetScreenLockStatus");
+    signed char locked = 0, passcode = 0; unsigned p = port ? port() : 0;
+    if(!p || !status) return -1;
+    status(p, &locked, &passcode);
+    return locked != 0;
+}
+int moc_sys_wake(void){ void (*wake)(void) = (void(*)(void))sym(SBS,"SBSUndimScreen"); if(!wake) return 1; wake(); return 0; }
+
+char *moc_sys_answer(const char *question){
+    id (*copy)(id) = (id(*)(id))sym("/usr/lib/libMobileGestalt.dylib","MGCopyAnswer");
+    id a = copy ? copy(text(question)) : NULL;
+    if(!a) return NULL;
+    const char *s = utf8(answers(a,"UTF8String") ? a : ask(a, answers(a,"stringValue") ? "stringValue" : "description"));
+    char *out = s ? strdup(s) : NULL;
+    drop(a);
+    return out;
+}
+
+/* The composited display, in portrait pixels, RGBA. One surface is reused: a script may take ten pictures a second. */
+int moc_sys_screen(int w, int h, unsigned char **out){
+    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+    static void *surface; static int sw, sh;
+    static const char IOS_[] = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
+    int (*render)(unsigned, id, void *, int, int) = (int(*)(unsigned,id,void*,int,int))sym("/System/Library/Frameworks/QuartzCore.framework/QuartzCore","CARenderServerRenderDisplay");
+    void *(*create)(id) = (void*(*)(id))sym(IOS_,"IOSurfaceCreate");
+    int (*lock)(void*,uint32_t,uint32_t*) = (int(*)(void*,uint32_t,uint32_t*))sym(IOS_,"IOSurfaceLock"), (*unlock)(void*,uint32_t,uint32_t*) = (int(*)(void*,uint32_t,uint32_t*))sym(IOS_,"IOSurfaceUnlock");
+    void *(*base)(void*) = (void*(*)(void*))sym(IOS_,"IOSurfaceGetBaseAddress"); size_t (*stride)(void*) = (size_t(*)(void*))sym(IOS_,"IOSurfaceGetBytesPerRow");
+    *out = NULL;
+    if(!render || !create || !lock || !unlock || !base || !stride || w <= 0 || h <= 0 || w > 8192 || h > 8192) return 1;
+    unsigned char *px = malloc((size_t)w * (size_t)h * 4);
+    if(!px) return 3;
+    int rc = 2;
+    pthread_mutex_lock(&mu);
+    if(surface && (sw != w || sh != h)){ drop((id)surface); surface = NULL; }
+    if(!surface){
+        id d = dictionary();
+        set(d,"IOSurfaceWidth",number(w)); set(d,"IOSurfaceHeight",number(h)); set(d,"IOSurfaceBytesPerElement",number(4)); set(d,"IOSurfacePixelFormat",number(0x42475241));      /* 'BGRA' */
+        surface = create(d); sw = w; sh = h;
+    }
+    if(surface){
+        render(0, text("LCD"), surface, 0, 0);
+        if(lock(surface, 1, NULL) == 0){
+            const unsigned char *src = base(surface); size_t row = stride(surface); unsigned seen = 0;
+            for(int y = 0; src && y < h; y++){
+                const unsigned char *a = src + (size_t)y * row; unsigned char *b = px + (size_t)y * (size_t)w * 4;
+                for(int x = 0; x < w; x++, a += 4, b += 4){ b[0] = a[2]; b[1] = a[1]; b[2] = a[0]; b[3] = 255; seen |= a[0] | a[1] | a[2] | a[3]; }
+            }
+            unlock(surface, 1, NULL);
+            rc = seen ? 0 : 2;                                                     /* nothing was drawn: capture is not allowed */
+        }
+    }
+    pthread_mutex_unlock(&mu);
+    if(rc){ free(px); return rc; }
+    *out = px;
+    return 0;
+}
+
+/* System dialog above any application. `spec`: title, message, up to three button titles and two field titles, '\n' never inside. Returns the button (0…2), -1 closed or timed out, -2 not available. */
+int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers_[2]){
+    void *(*create)(void*, double, unsigned long, int*, id) = (void*(*)(void*,double,unsigned long,int*,id))sym(NULL,"CFUserNotificationCreate");
+    int (*receive)(void*, double, unsigned long*) = (int(*)(void*,double,unsigned long*))sym(NULL,"CFUserNotificationReceiveResponse");
+    int (*cancel)(void*) = (int(*)(void*))sym(NULL,"CFUserNotificationCancel");
+    id (*typed)(void*, id, long) = (id(*)(void*,id,long))sym(NULL,"CFUserNotificationGetResponseValue");
+    static const char *const keys[] = {"DefaultButtonTitle","AlternateButtonTitle","OtherButtonTitle"};
+    if(!create || !receive || !cancel) return -2;
+    id d = dictionary(); set(d,"AlertHeader",text(title)); set(d,"AlertMessage",text(message));
+    for(int i = 0; i < nbuttons && i < 3; i++) set(d, keys[i], text(buttons[i]));
+    if(nfields > 0){
+        id list = ask((id)objc_getClass("NSMutableArray"),"array");
+        for(int i = 0; i < nfields && i < 2; i++) ((void(*)(id,SEL,id))objc_msgSend)(list, sel_registerName("addObject:"), text(fields[i]));
+        set(d,"TextFieldTitles",list);
+    }
+    int error = 0; void *n = create(NULL, 0, 3, &error, d);                         /* 3: plain level, no icon */
+    if(!n || error){ drop((id)n); return -2; }
+    unsigned long flags = 3; double waited = 0; int got = -1;
+    for(;;){
+        if(receive(n, 0.1, &flags) == 0){ got = (int)(flags & 3); if(got == 3) got = -1; break; }
+        waited += 0.1;
+        if((timeout > 0 && waited >= timeout) || (stop && stop(ctx))){ cancel(n); break; }
+    }
+    for(int i = 0; i < 2 && answers_; i++){ const char *s = got >= 0 && typed && i < nfields ? utf8(typed(n, text("TextFieldValues"), i)) : NULL; answers_[i] = s ? strdup(s) : NULL; }
+    drop((id)n);
+    return got;
+}
+
+static int terminate(const char *bundle, const char *why){
+    id service = NULL;
+    dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY);
+    service = shared("FBSSystemService","sharedService");
+    if(!answers(service,"terminateApplication:forReason:andReport:withDescription:")) return 1;
+    ((void(*)(id,SEL,id,long long,signed char,id))objc_msgSend)(service, sel_registerName("terminateApplication:forReason:andReport:withDescription:"), text(bundle), 1LL, 0, text(why));
+    return 0;
+}
+int moc_sys_quit(const char *bundle){ return terminate(bundle, "quit by script"); }
 
 static id system_service(void){
     dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY);

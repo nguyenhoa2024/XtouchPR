@@ -5920,7 +5920,8 @@ static const char *PRELUDE =
  "function require(name)\n"
  "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
  "  local ld = package.preload[name]\n"
- "  if ld then return _req_done(name, ld(name, ':preload:')) end\n"
+ "  if ld then local ok, m = pcall(ld, name, ':preload:')\n"
+ "    if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m) end\n"
  "  local p, why = package.searchpath(name)\n"
  "  if not p then error(\"module '\"..tostring(name)..\"' không có (module nội bộ hoặc .lua người dùng) — \"..tostring(why), 2) end\n"
  "  local src, e = file.read(p) if not src then error(\"module '\"..name..\"': không đọc được \"..p..': '..tostring(e), 2) end\n"
@@ -6347,10 +6348,10 @@ typedef struct { int mask; int count; int left; } DbgHook;
 
 static int dbg_stopping(void){ return g_ctl_req || stop_now(); }
 static int dbg_engine_mask(void){ return LUA_MASKCOUNT | (dbg_stopping() ? LUA_MASKCALL : 0); }
-/* ar đã có "S": hàm C hoặc mã PRELUDE (chunk chuỗi = chính PRELUDE) = nội bộ engine. */
+/* `ar` already has "S": a C function or PRELUDE code (chunk "=xtouchpr") is internal to the engine. */
 static int dbg_internal(const lua_Debug *ar){
     if(ar->what && strcmp(ar->what, "C") == 0) return 1;
-    return ar->source && (strncmp(ar->source, PRELUDE, 64) == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0 || strcmp(ar->source, "=handbook.lua") == 0 || strcmp(ar->source, "=coreml.lua") == 0 || strncmp(ar->source, "=ext/", 5) == 0);
+    return ar->source && (strcmp(ar->source, "=xtouchpr") == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0 || strcmp(ar->source, "=handbook.lua") == 0 || strcmp(ar->source, "=coreml.lua") == 0 || strncmp(ar->source, "=ext/", 5) == 0);
 }
 static int dbg_internal_fn(lua_State *L, int idx){
     lua_Debug ar;
@@ -7071,7 +7072,7 @@ static int l_coreml_load(lua_State *L){                                 /* (thư
 }
 /* ---------- Thư viện nguồn mở của handbook: phần engine cho Lua/extlibs/extlibs.c mượn ---------- */
 static int ext_check(lua_State *L){ ctl_check(L); return 0; }
-static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("script_sockets", v, sizeof v) && v[0] == '1'; }   /* mặc định tắt */
+static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("script_sockets", v, sizeof v) && v[0] == '1'; }   /* on unless turned off in Settings */
 static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{"urlenc",l_utils_urlenc},{"urldec",l_utils_urldec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
@@ -7092,11 +7093,13 @@ static int handbook_open(lua_State *L){                                 /* 0 = O
 
 /* Engine: lấy ngữ cảnh lần chạy, đăng ký global xpp/xui; gói XPP -> package.path + thư mục làm việc = gói (g_run_cwd giữ để trả lại). */
 static int g_run_cwd = -1;
+static const char k_chunk = 0;                 /* registry: chunk name of the script, "@<path>" */
 static int xui_open(lua_State *L){
     pthread_mutex_lock(&g_ctx_mu);
     char *script = g_ctx_script, *bundle = g_ctx_bundle;
     g_ctx_script = g_ctx_bundle = NULL;
     pthread_mutex_unlock(&g_ctx_mu);
+    if(script){ lua_pushfstring(L, "@%s", script); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_chunk); }
     char lang[256]; lang[0] = 0;
     if(moc_host_app_str("languages", lang, sizeof lang) || !lang[0]) if(moc_host_app_str("language", lang, sizeof lang)) lang[0] = 0;
     lua_getglobal(L,"XXT_HOME_PATH");
@@ -7604,7 +7607,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
             {"proc_queue_pop_value",l_proc_queue_pop_value},{"proc_take",l_proc_take},{"_proc_dict_call",l_proc_dict_call},{NULL,NULL}};
         for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
     }
-    if(luaL_dostring(L,SHARED_LUA) || luaL_dostring(L,PRELUDE)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    if(luaL_dostring(L,SHARED_LUA) || luaL_loadbuffer(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */
@@ -7695,9 +7698,12 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     } else lua_pop(L,1);
     lua_sethook(L,hook,LUA_MASKCOUNT,MOC_HOOK_COUNT);
     int err;
+    char chunk[4100] = "MocAuto";
+    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_chunk) == LUA_TSTRING && lua_rawlen(L,-1) < sizeof chunk) snprintf(chunk, sizeof chunk, "%s", lua_tostring(L,-1));      /* "@<path of the script>" */
+    lua_pop(L,1);
     if(launch_bad){ lua_pushliteral(L,"launch_args: JSON tham số khởi chạy không hợp lệ (cần object/array, lồng <= 500)"); err = LUA_ERRRUN; }
     else {
-        err = luaL_loadbufferx(L,code,strlen(code),dbg && dbg->chunk ? dbg->chunk : "MocAuto","t");
+        err = luaL_loadbufferx(L,code,strlen(code),dbg && dbg->chunk ? dbg->chunk : chunk,"t");
         if(!err && dbg){
             err = luaL_loadbufferx(L, DBG_BOOT, sizeof DBG_BOOT - 1, "=debug", "t");
             if(!err){ lua_pushstring(L, dbg->host); lua_pushinteger(L, dbg->port); err = lua_pcall(L, 2, 0, 0); }

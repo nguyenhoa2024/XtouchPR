@@ -93,6 +93,18 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
 }
 
 #if os(iOS)
+/// A window of this app is visible only while the app is in front: bring it there, return what goes back to the application that was in front.
+private func comeForward(_ stop: () -> Bool) -> () -> Void {
+    func active() -> Bool { DispatchQueue.main.sync { UIApplication.shared.applicationState == .active } }
+    guard !active(), let own = Bundle.main.bundleIdentifier else { return {} }
+    var before = ""
+    if let p = moc_sys_front() { before = String(cString: p); free(p) }
+    guard moc_sys_open_app(own) == 0 else { return {} }
+    for _ in 0 ..< 50 where !active() { if stop() { break }; usleep(100_000) }
+    usleep(300_000)
+    return { if !before.isEmpty, before != "com.apple.springboard", before != own { _ = moc_sys_open_app(before) } }
+}
+
 /// UIAlertController: tối đa hai ô nhập, nút tuỳ biến, tự đóng.
 private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
     let title = spec["title"] as? String ?? tr("Thông báo của script"), message = spec["message"] as? String ?? ""
@@ -100,6 +112,13 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
     var labels = (spec["buttons"] as? [Any] ?? []).map { "\($0)" }.filter { !$0.isEmpty }
     if labels.isEmpty { labels = ["OK"] }
     let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
+    // Another application is in front: a system alert covers it. It has room for three buttons and cannot show given text in a field.
+    if labels.count <= 3, fields.allSatisfy({ ($0["text"] as? String ?? "").isEmpty }), !DispatchQueue.main.sync(execute: { UIApplication.shared.applicationState == .active }),
+       let got = SystemAlert.show(title: title, message: message, buttons: labels, fields: fields.map { ($0["hint"] as? String ?? "", "") }, seconds: seconds, stop: stop) {
+        if got.button == 0 { return seconds > 0 && !stop() ? ["timed_out": true, "button": 0, "texts": got.texts] : nil }
+        return ["timed_out": false, "button": got.button, "texts": got.texts]
+    }
+    let back = comeForward(stop); defer { back() }
     let sem = DispatchSemaphore(value: 0), presence = DialogPresence()
     var picked = 0, typed: [String] = []
     weak var shown: UIAlertController?

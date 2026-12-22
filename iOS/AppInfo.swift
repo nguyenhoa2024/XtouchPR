@@ -35,7 +35,7 @@ private func appInfoString(_ key: String) -> String? {
     switch key {
     case "trollstore":                                   // TrollStore đặt tệp đánh dấu cạnh gói ứng dụng do nó cài; chỉ đọc
         return FileManager.default.fileExists(atPath: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("_TrollStore").path) ? "1" : "0"
-    case "script_sockets": return UserDefaults.standard.bool(forKey: "scriptSockets") ? "1" : "0"     // Cài đặt > Tự động hóa; mặc định tắt
+    case "script_sockets": return UserDefaults.standard.object(forKey: "scriptSockets") as? Bool ?? true ? "1" : "0"     // Settings > Automation; on by default, as the original
     case "bundle_id": return Bundle.main.bundleIdentifier
     case "version":   return info?["CFBundleShortVersionString"] as? String
     case "build":     return info?["CFBundleVersion"] as? String
@@ -127,6 +127,9 @@ func moc_host_app_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)
     guard let urlC, let u = URL(string: String(cString: urlC)) else { return 1 }
     guard !Thread.isMainThread else { return 1 }
+    // iOS ignores `open` of an application that is not in front, and system addresses such as "prefs:": the system service takes both.
+    let front = DispatchQueue.main.sync { UIApplication.shared.applicationState == .active }
+    if !front || ["prefs", "app-prefs"].contains(u.scheme?.lowercased() ?? "") { if moc_sys_open_url(u.absoluteString) == 0 { return 0 } }
     let sem = DispatchSemaphore(value: 0)
     let state = OpenState()
     var ok = false

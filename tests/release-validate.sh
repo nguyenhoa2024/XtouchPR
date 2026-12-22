@@ -75,11 +75,11 @@ check('if(dbg) dbg_session_setup(L);' in ab and 'static int g_engine_busy' in ab
 # Cổng socket cho script thường: khoá host đọc UserDefaults "scriptSockets" (mặc định tắt, không bật được từ web), engine kiểm trước khi mở socket.core và nạp module Lua.
 ex=P("Lua/extlibs/extlibs.c").read_text()
 gate=ex[ex.index("static int ext_socket_core("):]
-check('case "script_sockets": return UserDefaults.standard.bool(forKey: "scriptSockets") ? "1" : "0"' in P("iOS/AppInfo.swift").read_text()
+check('case "script_sockets": return UserDefaults.standard.object(forKey: "scriptSockets") as? Bool ?? true ? "1" : "0"' in P("iOS/AppInfo.swift").read_text()
       and 'moc_host_app_str("script_sockets"' in ab and gate.index("if(!H->sockets_on()) return luaL_error")<gate.index("H->open_socket(L)")
       and "if(!pure && !url && !H->sockets_on()) return luaL_error" in ex and ex.count("luaopen_socket_core(")==1
-      and '@AppStorage("scriptSockets") private var scriptSockets = false' in P("iOS/Explorer.swift").read_text()
-      and not any("scriptSockets" in p.read_text() for p in P("iOS").glob("Web*.swift")),"script sockets gated by a setting that is off by default")
+      and '@AppStorage("scriptSockets") private var scriptSockets = true' in P("iOS/Explorer.swift").read_text()
+      and not any("scriptSockets" in p.read_text() for p in P("iOS").glob("Web*.swift")),"script sockets follow one setting, on by default as the original, never changed over the network")
 check("packages" not in spec and not any("package" in d for t in targets.values() for d in t.get("dependencies",[])) and
       not any(l.startswith("import ZIPFoundation") for p in P("iOS").glob("*.swift") for l in p.read_text().splitlines()) and
       all(P("iOS",f).is_file() for f in ("AutoBridge.c","CvBridge.mm","ZipFiles.swift")),"engine sources, no network package")

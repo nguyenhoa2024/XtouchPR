@@ -23,7 +23,7 @@ private final class NetWait<T> {
         return value
     }
 }
-private struct NetFailure: LocalizedError { let message: String; init(_ m: String) { message = m }; var errorDescription: String? { message } }
+struct NetFailure: LocalizedError { let message: String; init(_ m: String) { message = m }; var errorDescription: String? { message } }
 
 /// Hợp đồng như moc_host_dialog (iOS/AutoBridge.c): 0 = có kết quả JSON {"ok":bool, "error"?, …} ở *out.
 @_cdecl("moc_host_network")
@@ -47,7 +47,7 @@ func moc_host_network(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCh
         case "vpn_connect": try VpnStore.connect(true, stop); reply = [:]
         case "vpn_disconnect": try VpnStore.connect(false, stop); reply = [:]
         case "vpn_status": reply = (try VpnStore.status(stop)).map { ["state": $0] } ?? [:]
-        default: throw NetFailure("lệnh không hợp lệ")
+        case let kind: reply = try SystemHost.run(kind, spec)
         }
         reply["ok"] = true
     } catch { reply = ["ok": false, "error": error.localizedDescription] }

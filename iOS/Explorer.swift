@@ -30,7 +30,7 @@ struct Preferences: View {
     @AppStorage("noIdle") private var noIdle = false
     @AppStorage("scriptEndHint") private var endHint = false
     @AppStorage("showTouchPose") private var showPose = false
-    @AppStorage("scriptSockets") private var scriptSockets = false
+    @AppStorage("scriptSockets") private var scriptSockets = true
     @AppStorage("selectLaunched") private var selectLaunched = false
     @State private var language = AppLanguage.current
     private func matches(_ labels: [String]) -> Bool {
@@ -113,7 +113,7 @@ struct Preferences: View {
                             dots = Sample.hideDots; ext = Sample.hideExtension
                             album = Sample.album; showHome = false; hideSubtitle = false
                             size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
-                            noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = false
+                            noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = true
                             language = .system; AppLanguage.system.apply()
                             for key in [OpenWith.savedKey, ScriptLog.enabledKey] { UserDefaults.standard.removeObject(forKey: key) }
                             #if os(iOS)

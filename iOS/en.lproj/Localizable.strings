@@ -896,3 +896,4 @@
 "Đã sao chép địa chỉ." = "Address copied.";
 "Đã sao chép." = "Copied.";
 "Đã xoá bộ nhớ đệm." = "Cache cleared.";
+"Không giữ được script chạy ở nền: " = "The script cannot be kept running in the background: ";

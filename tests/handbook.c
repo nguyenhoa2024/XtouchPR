@@ -51,6 +51,21 @@ int moc_host_qr_encode(const char *t,int scale,int *w,int *h,unsigned char **out
 static char net_last[1024];
 int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int (*cancelled)(void*)){
     (void)ctx; (void)cancelled; snprintf(net_last,sizeof net_last,"%s %s",kind,spec);
+    /* other applications: "com.tencent.mqq" runs as 501, "com.idle" is installed only; everything is refused while the environment variable is set */
+    if(!strncmp(kind,"sys_",4)){
+        int mqq = strstr(spec,"com.tencent.mqq") != NULL, idle = strstr(spec,"com.idle") != NULL; const char *r = "{\"ok\":true}";
+        if(getenv("SYS_REFUSED")) r = "{\"ok\":false,\"error\":\"refused\"}";
+        else if(!strcmp(kind,"sys_apps")) r = "{\"ok\":true,\"list\":[\"com.tencent.mqq\",\"com.idle\",\"com.apple.springboard\"]}";
+        else if(!strcmp(kind,"sys_front")) r = "{\"ok\":true,\"bid\":\"com.tencent.mqq\"}";
+        else if(!strcmp(kind,"sys_pid")) r = mqq ? "{\"ok\":true,\"pid\":501}" : "{\"ok\":true,\"pid\":0}";
+        else if(!strcmp(kind,"sys_run")) r = mqq || idle ? "{\"ok\":true,\"code\":0}" : "{\"ok\":true,\"code\":4}";
+        else if(!strcmp(kind,"sys_app")) r = mqq ? "{\"ok\":true,\"name\":\"QQ\",\"bundle\":\"/b/QQ.app\",\"data\":\"/d/qq\",\"groups\":{\"group.qq\":\"/g/qq\"}}" : "{\"ok\":true}";
+        else if(!strcmp(kind,"sys_procs")) r = "{\"ok\":true,\"list\":[{\"pid\":501,\"name\":\"QQ\"},{\"pid\":60,\"name\":\"SpringBoard\"}]}";
+        else if(!strcmp(kind,"sys_memory")) r = strstr(spec,"501") ? "{\"ok\":true,\"bytes\":104857600}" : "{\"ok\":true}";
+        else if(!strcmp(kind,"sys_locked")) r = "{\"ok\":true,\"locked\":false}";
+        else if(!strcmp(kind,"sys_answer")) r = strstr(spec,"SerialNumber") ? "{\"ok\":true,\"value\":\"F17\"}" : "{\"ok\":true}";
+        *out = strdup(r); return 0;
+    }
     *out = strdup(strstr(spec,"sai") ? "{\"ok\":false,\"error\":\"từ chối\"}" : !strcmp(kind,"vpn_status") ? "{\"ok\":true,\"state\":\"disconnecting\"}" : !strcmp(kind,"vpn_list") ? "{\"ok\":true,\"list\":[{\"dispName\":\"A\",\"VPNID\":\"1\"}]}"
         : !strcmp(kind,"vpn_selected") ? "{\"ok\":true}" : !strcmp(kind,"wifi_info") ? "{\"ok\":true,\"SSID\":\"nhà\"}" : "{\"ok\":true}"); return 0;
 }
@@ -163,7 +178,7 @@ int main(int argc, char **argv){
     OK("assert(http.table_to_form_urlencoded{num = 1, str = '你好', arr = {12, 34, '好'}} == 'arr%5B0%5D=12&arr%5B1%5D=34&arr%5B2%5D=%E5%A5%BD&num=1&str=%E4%BD%A0%E5%A5%BD') assert(http.table_to_form_urlencoded{a = {b = {c = 1}}} == 'a%5Bb%5D%5Bc%5D=1') assert(jbroot('/x') == '/x' and rootfs('/x') == '/x')\n"
        "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(not pcall(screen.unrotate_xy, 1, 2, 4))\n"
        "local t = get_elapsed_ms() sys.msleep(30) t = get_elapsed_ms() - t assert(t >= 30 and t < 5000, t)\n"
-       "for _, n in ipairs{'app.lsof', 'device.serial_number', 'sys.killall', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
+       "for _, n in ipairs{'app.lsof', 'device.set_name', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
     /* bộ nhớ tạm */
     OK("local c = pasteboard.clear() assert(#c == 1 and c[1].type == 'public.utf8-plain-text' and c[1].data == 'xin\\0chào') assert(pasteboard.write_items({['public.png'] = '\\0\\255'}, {local_only = true, expiration_date = 5})) assert(not pasteboard.write_items({{}}) and not pasteboard.write_items({{a = 5}}))");
     if(!strstr(pb_last,"\"AP8=\"") || !strstr(pb_last,"\"local_only\":true") || !strstr(pb_last,"\"items\":[{")){ fails++; printf("FAIL pasteboard: %s\n", pb_last); }

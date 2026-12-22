@@ -60,8 +60,6 @@ for o = 0, 3 do local a, b = screen.rotate_xy(100, 200, o) eq(math.type(a), 'int
 -- download into a read-only file: refused, content kept (no bypassing permissions by replacing the file)
 local ro = dir .. 'chidoc' file.write(ro, 'giữ') assert(sys.lchmod(ro, 256)) eq((http.download('test://echo', ro)), false) eq(file.read(ro), 'giữ') assert(sys.lchmod(ro, 420)) assert(http.download('test://echo', ro)) eq(file.read(ro), 'GET|')
 
--- app.*, device.*: what can be known about XtouchPR itself; for other apps it says it does not know
-local me = app.bid() eq(app.front_bid(), me) eq(app.front_pid(), sys.getpid()) eq(app.is_running(me), true) eq(app.pid_for_bid(me), sys.getpid())
-for _, name in ipairs { 'is_running', 'pid_for_bid', 'png_data_for_bid' } do local a, e = app[name]('com.tencent.mqq') eq(a, nil, name) assert(e:find('PLATFORM-UNSUPPORTED', 1, true), name) eq(pcall(app[name]), false, name) end
-local front = app.is_front app.is_front = function() return false end local a, e = app.front_bid() eq(a, nil) assert(e:find('PLATFORM-UNSUPPORTED', 1, true)) app.is_front = front
+-- app.*, device.*: XtouchPR itself is known without asking the system; other applications: tests/handbook/system.lua
+local me = app.bid() eq(app.is_running(me), true) eq(app.pid_for_bid(me), sys.getpid()) for _, name in ipairs { 'is_running', 'pid_for_bid', 'png_data_for_bid' } do eq(pcall(app[name]), false, name) end
 eq(device.is_screen_locked(), false) assert(device.turn_on_vpn() == true and device.turn_off_vpn() == true)

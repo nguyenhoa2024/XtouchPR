@@ -722,8 +722,7 @@ do
   function sys.available_memory() local n = avail() if not n then return nil, 'sys.available_memory: không đọc được' end return n / MB end
   function sys.total_memory() local n = total() if not n then return nil, 'sys.total_memory: không đọc được' end return n / MB end
   function sys.memory_info() local a, t = sys.available_memory(), sys.total_memory() return { available = a, total = t, used = a and t and t - a or nil } end   -- UNVERIFIED: tên các trường (tài liệu không ghi)
-  function app.used_memory(who)                                                                        -- MB; chỉ biết tiến trình của chính XtouchPR
-    if math.type(who) == 'integer' then if who ~= sys.getpid() then return nil, 'PLATFORM-UNSUPPORTED: iOS không cho đọc bộ nhớ của tiến trình khác' end who = nil end
+  function app.used_memory(who)                                                                        -- MB; other processes: see below
     local n, e = used(who) if not n then return nil, e end return n / MB
   end
   local rnd = sys.rnd function sys.rnd(...) if select('#', ...) == 0 then return P.random32() end return rnd(...) end
@@ -1658,18 +1657,81 @@ do
   }
 end
 
--- ---------- app / device: what iOS tells about THIS app ----------
--- Other apps: nil + reason, never a guess.
+-- ---------- app / device / sys: other applications and the whole device (iOS/SystemHost.swift) ----------
+-- Works with the entitlements a TrollStore installation keeps. Without them this app is still known; for everything else: nil + reason, never a guess.
 do
-  local function other(fn) return nil, 'PLATFORM-UNSUPPORTED: ' .. fn .. ': iOS chỉ cho biết về chính XtouchPR' end
-  local function mine(bid, fn) return str(bid, 1, fn) == app.bid() end
-  function app.front_bid() if app.is_front() then return app.bid() end return other('app.front_bid') end
-  function app.front_pid() if app.is_front() then return sys.getpid() end return other('app.front_pid') end
-  function app.is_running(bid) if mine(bid, 'app.is_running') then return true end return other('app.is_running') end
-  function app.pid_for_bid(bid) if mine(bid, 'app.pid_for_bid') then return sys.getpid() end return other('app.pid_for_bid') end
+  local function call(kind_, spec) local t, e = ask(kind_, spec or json.EMPTY_OBJECT, true) if not t then return nil, e end if not t.ok then return nil, t.error or 'iOS từ chối' end return t end
+  local own_path, own_data, own_name, own_memory = app.bundle_path, app.data_path, app.localized_name, app.used_memory
+  local function bid_of(v, fn) return str(v, 1, fn) end
+  local function info(bid) return call('sys_app', { bid = bid }) end
+  function app.bundles() local t, e = call('sys_apps') if not t then return nil, e end return t.list end
+  function app.front_bid() local t, e = call('sys_front') if t then return t.bid end if app.is_front() then return app.bid() end return nil, e end
+  function app.pid_for_bid(bid)
+    bid = bid_of(bid, 'app.pid_for_bid') if bid == app.bid() then return sys.getpid() end
+    local t, e = call('sys_pid', { bid = bid }) if not t then return nil, e end return math.tointeger(t.pid) or 0
+  end
+  function app.is_running(bid) local pid, e = app.pid_for_bid(bid_of(bid, 'app.is_running')) if not pid then return nil, e end return pid ~= 0 end
+  function app.front_pid() local bid, e = app.front_bid() if not bid then return nil, e end if bid == 'com.apple.springboard' then return 0 end return app.pid_for_bid(bid) end
+  function app.run(bid) local t, e = call('sys_run', { bid = bid_of(bid, 'app.run') }) if not t then return -1, e end return math.tointeger(t.code) or -1 end      -- 0 = started
+  local function kill(pid, signal) local t, e = call('sys_kill', { pid = pid, signal = signal }) if t then return true end return false, e end
+  function app.close(who)                                                                              -- not running: nothing to do, as documented
+    local pid = math.type(who) == 'integer' and who or nil
+    if not pid then local e pid, e = app.pid_for_bid(bid_of(who, 'app.close')) if not pid then return false, e end end
+    if pid == 0 then return true end return kill(pid, 9)
+  end
+  function app.quit(bid)
+    bid = bid_of(bid, 'app.quit') local list = { bid }
+    if bid == '*' then local all, e = app.bundles() if not all then return false, e end list = all end
+    local ok, why = true
+    for _, b in ipairs(list) do if b ~= app.bid() and (bid ~= '*' or app.pid_for_bid(b) ~= 0) and b ~= 'com.apple.springboard' then
+      local t, e = call('sys_quit', { bid = b }) if not t then ok, why = app.close(b) if not ok then why = e end end
+    end end
+    return ok, why
+  end
+  function app.all_procs()
+    local t, e = call('sys_procs') if not t then return nil, e end
+    for _, p in ipairs(t.list) do p.pid = math.tointeger(p.pid) or p.pid end return t.list
+  end
+  function app.bundle_path(bid) if bid == nil or bid == app.bid() then return own_path() end local t, e = info(bid_of(bid, 'app.bundle_path')) if not t then return nil, e end return t.bundle ~= '' and t.bundle or nil end
+  function app.data_path(bid) if bid == nil or bid == app.bid() then return own_data() end local t, e = info(bid_of(bid, 'app.data_path')) if not t then return nil, e end return t.data ~= '' and t.data or nil end
+  function app.localized_name(bid) if bid == nil or bid == app.bid() then return own_name() end local t, e = info(bid_of(bid, 'app.localized_name')) if not t then return nil, e end return t.name end
+  function app.group_info(bid) local t, e = info(bid_of(bid, 'app.group_info')) if not t then return nil, e end return t.groups or {} end
+  function app.used_memory(who)                                                                        -- MB
+    local pid = who if pid == nil or pid == app.bid() or pid == sys.getpid() then return own_memory() end
+    if math.type(pid) ~= 'integer' then local e pid, e = app.pid_for_bid(bid_of(pid, 'app.used_memory')) if not pid then return nil, e end end
+    if pid == 0 then return nil end local t, e = call('sys_memory', { pid = pid }) if not t then return nil, e end return t.bytes and t.bytes / (1024 * 1024) end
+  function app.uninstall(bid)
+    bid = bid_of(bid, 'app.uninstall') if bid == app.bid() then return false, 'app.uninstall: không gỡ chính XtouchPR' end
+    local t, e = call('sys_uninstall', { bid = bid }) if t then return true end return false, e
+  end
+  function sys.kill(pid, signal) return kill(int(pid, 1, 'sys.kill'), int(signal, 2, 'sys.kill')) end
+  function sys.killall(signal, ...)
+    signal = int(signal, 1, 'sys.killall') local want = {} for i = 1, select('#', ...) do want[str((select(i, ...)), i + 1, 'sys.killall')] = true end
+    local all, e = app.all_procs() if not all then return false, e end
+    local ok, why = true for _, p in ipairs(all) do if want[p.name] and p.pid ~= sys.getpid() then local done, err = kill(p.pid, signal) if not done then ok, why = false, err end end end
+    return ok, why
+  end
+  function sys.mgcopyanswer(key_)
+    local t, e = call('sys_answer', { key = str(key_, 1, 'sys.mgcopyanswer') }) if not t then return nil, e end return t.value
+  end
+  local function answer(fn, key_) return function() local v, e = sys.mgcopyanswer(key_) if v then return v end return nil, fn .. ': ' .. (e or 'hệ thống không trả lời') end end
+  device.udid, device.serial_number, device.wifi_mac = answer('device.udid', 'UniqueDeviceID'), answer('device.serial_number', 'SerialNumber'), answer('device.wifi_mac', 'WifiAddress')
+  function clear.app_data(bid) local t, e = call('sys_clear', { bid = bid_of(bid, 'clear.app_data') }) if t then return true end return false, e end
+  -- Lock state from SpringBoard; without it protected data tells the same for a device with a passcode, a few seconds late.
+  function device.is_screen_locked()
+    local t = call('sys_locked') if t then return t.locked end
+    local v = P.device_num('protected_data') if v == nil then return nil, 'device.is_screen_locked: không đọc được' end return v == 0
+  end
+  function device.unlock_screen()                                                                      -- a device without a passcode: wake it, then the home button
+    for _ = 1, 3 do
+      if device.is_screen_locked() == false then return true end
+      call('sys_wake') sys.msleep(300) local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end sys.msleep(700)
+    end
+    if device.is_screen_locked() == false then return true end return false, 'device.unlock_screen: máy có mật mã hoặc không mở được'
+  end
   function app.png_data_for_bid(bid)                                                                   -- Xcode puts the icon in the bundle root, its name is in Info.plist; re-encoded as a standard PNG
-    if not mine(bid, 'app.png_data_for_bid') then return other('app.png_data_for_bid') end
-    local dir = app.bundle_path() local info = dir and plist.read(dir .. '/Info.plist') or {}
+    local dir, why = app.bundle_path(bid_of(bid, 'app.png_data_for_bid')) if not dir then return nil, why end
+    local info = plist.read(dir .. '/Info.plist') or {}
     for _, group in ipairs { 'CFBundleIcons', 'CFBundleIcons~ipad' } do
       local names_ = type(info[group]) == 'table' and type(info[group].CFBundlePrimaryIcon) == 'table' and info[group].CFBundlePrimaryIcon.CFBundleIconFiles or {}
       for i = #names_, 1, -1 do for _, tail in ipairs { '@3x.png', '@2x.png', '.png', '@2x~ipad.png', '~ipad.png', '' } do
@@ -1679,7 +1741,5 @@ do
     end
     return nil, 'app.png_data_for_bid: gói ứng dụng không có biểu tượng'
   end
-  -- Protected data closes only when a passcode is set and the device has been locked for a few seconds.
-  function device.is_screen_locked() local v = P.device_num('protected_data') if v == nil then return nil, 'device.is_screen_locked: không đọc được' end return v == 0 end
   function device.turn_on_vpn() return vpnconf.connect() end function device.turn_off_vpn() return vpnconf.disconnect() end      -- VPN created by this app
 end

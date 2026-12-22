@@ -1,0 +1,140 @@
+import Foundation
+import UIKit
+import AVFoundation
+
+/// Commands about other applications and the whole device, called by scripts through `moc_host_network` ("sys_…"). Each needs entitlements that a TrollStore
+/// installation keeps; without them it answers with the reason.
+enum SystemHost {
+    private static func refused(_ what: String) -> NetFailure { NetFailure(what + ": hệ thống từ chối (cần cài bằng TrollStore để giữ đủ quyền)") }
+    private static let cache = NSCache<NSString, NSArray>()
+    private static var listed = 0.0
+
+    /// The list changes rarely and takes some 100 ms: kept for 3 seconds, so a loop over all applications stays fast.
+    private static func apps() throws -> [SystemControl.App] {
+        let now = ProcessInfo.processInfo.systemUptime
+        if now - listed < 3, let a = cache.object(forKey: "apps") as? [SystemControl.App] { return a }
+        guard let a = SystemControl.apps() else { throw refused("danh sách ứng dụng") }
+        cache.setObject(a as NSArray, forKey: "apps"); listed = now
+        return a
+    }
+    private static func app(_ id: String) throws -> SystemControl.App? { try apps().first { $0.id == id } }
+
+    static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] {
+        let bid = spec["bid"] as? String ?? ""
+        func text(_ p: UnsafeMutablePointer<CChar>?) -> String? { guard let p else { return nil }; defer { free(p) }; return String(cString: p) }
+        switch kind {
+        case "sys_apps": return ["list": try apps().map(\.id)]
+        case "sys_app":
+            guard let a = try app(bid) else { return [:] }
+            return ["name": a.name, "version": a.version, "type": a.type, "bundle": a.bundle, "data": a.data, "groups": a.groups]
+        case "sys_front":
+            guard let id = text(moc_sys_front()) else { throw refused("ứng dụng đang ở trước") }
+            return ["bid": id]
+        case "sys_pid": return ["pid": Int(moc_sys_pid(bid, (try? app(bid))??.bundle))]
+        case "sys_run":
+            let rc = moc_sys_open_app(bid)
+            return ["code": rc == 2 && (try? app(bid)) ?? nil == nil ? 4 : Int(rc)]
+        case "sys_quit":
+            guard moc_sys_quit(bid) == 0 else { throw refused("app.quit") }
+            return [:]
+        case "sys_url":
+            guard let url = spec["url"] as? String else { throw NetFailure("thiếu địa chỉ") }
+            guard moc_sys_open_url(url) == 0 else { throw refused("app.open_url") }
+            return [:]
+        case "sys_uninstall":
+            guard moc_sys_uninstall(bid) == 0 else { throw refused("app.uninstall") }
+            return [:]
+        case "sys_procs":
+            guard let raw = text(moc_sys_procs()) else { throw refused("app.all_procs") }
+            return ["list": raw.split(separator: "\n").compactMap { l -> [String: Any]? in
+                let f = l.split(separator: "\t", maxSplits: 1); return f.count == 2 ? Int(f[0]).map { ["pid": $0, "name": String(f[1])] } : nil
+            }]
+        case "sys_kill":
+            let rc = moc_sys_kill(Int32(truncatingIfNeeded: (spec["pid"] as? NSNumber)?.int64Value ?? 0), Int32(truncatingIfNeeded: (spec["signal"] as? NSNumber)?.int64Value ?? 9))
+            guard rc == 0 else { throw NetFailure(String(cString: strerror(rc))) }
+            return [:]
+        case "sys_memory":
+            let n = moc_sys_memory(Int32(truncatingIfNeeded: (spec["pid"] as? NSNumber)?.int64Value ?? 0))
+            return n < 0 ? [:] : ["bytes": n]
+        case "sys_locked":
+            let v = moc_sys_locked()
+            guard v >= 0 else { throw refused("device.is_screen_locked") }
+            return ["locked": v == 1]
+        case "sys_wake": _ = moc_sys_wake(); return [:]
+        case "sys_answer": return text(moc_sys_answer(spec["key"] as? String ?? "")).map { ["value": $0] } ?? [:]
+        case "sys_clear": try clearData(bid); return [:]
+        default: throw NetFailure("lệnh không hợp lệ")
+        }
+    }
+
+    /// clear.app_data: empties the data folder of one other application. Walks by descriptor and never follows a link out of it.
+    private static func clearData(_ bid: String) throws {
+        guard bid != Bundle.main.bundleIdentifier else { throw NetFailure("clear.app_data: không dùng cho chính XtouchPR") }
+        guard let a = try app(bid), !a.data.isEmpty else { throw NetFailure("clear.app_data: không có ứng dụng \(bid) hoặc nó không có dữ liệu") }
+        let home = URL(fileURLWithPath: a.data, isDirectory: true)
+        guard AppScope.contained(home: home.path) else { throw NetFailure("clear.app_data: thư mục dữ liệu không nằm trong vùng của ứng dụng") }
+        var failed: [String] = []
+        for d in ["Documents", "Library", "tmp"] { failed += AppScope.empty(home.appendingPathComponent(d, isDirectory: true), home: home) }
+        for d in ["Library/Caches", "Library/Preferences"] { try? FileManager.default.createDirectory(at: home.appendingPathComponent(d), withIntermediateDirectories: true) }
+        if let first = failed.first { throw NetFailure("clear.app_data: \(failed.count) mục không xoá được (\(first))") }
+    }
+}
+
+/// Keeps the engine running after the user or the script opens another application: iOS suspends a background application unless it plays audio, so silence is played
+/// while a script runs. Mixes with other audio, stops with the script. Main thread only.
+final class BackgroundKeeper {
+    static let shared = BackgroundKeeper()
+    private var player: AVAudioPlayer?
+    private var watching = false
+    private var wanted = false
+
+    /// One second of silence, 8 kHz mono 16 bit.
+    private static let silence: Data = {
+        let n: UInt32 = 16000
+        var d = Data("RIFF".utf8)
+        func put<T: FixedWidthInteger>(_ v: T) { withUnsafeBytes(of: v.littleEndian) { d.append(contentsOf: $0) } }
+        put(UInt32(36) + n); d.append(Data("WAVEfmt ".utf8)); put(UInt32(16)); put(UInt16(1)); put(UInt16(1)); put(UInt32(8000)); put(UInt32(16000)); put(UInt16(2)); put(UInt16(16))
+        d.append(Data("data".utf8)); put(n); d.append(Data(count: Int(n)))
+        return d
+    }()
+
+    func begin() { wanted = true; watch(); play() }
+    func end() { wanted = false; player?.stop(); player = nil }
+
+    private func play() {
+        guard wanted else { return }
+        do {
+            try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
+            try AVAudioSession.sharedInstance().setActive(true)
+            if player == nil { player = try AVAudioPlayer(data: Self.silence); player?.numberOfLoops = -1; player?.volume = 0 }
+            player?.play()
+        } catch { AutomationHost.shared.appendLog("⚠︎ " + tr("Không giữ được script chạy ở nền: ") + error.localizedDescription) }
+    }
+    /// A call or another player interrupts the silence: start it again.
+    private func watch() {
+        guard !watching else { return }
+        watching = true
+        for name in [AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification, UIApplication.didEnterBackgroundNotification] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                if note.name == AVAudioSession.mediaServicesWereResetNotification { BackgroundKeeper.shared.player = nil }
+                BackgroundKeeper.shared.play()
+            }
+        }
+    }
+}
+
+/// Dialog of a script while another application is in front: a system alert instead of a window of this app.
+enum SystemAlert {
+    /// nil = the system shows none.
+    static func show(title: String, message: String, buttons: [String], fields: [(title: String, value: String)], seconds: Double, stop: @escaping () -> Bool) -> (button: Int, texts: [String])? {
+        final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
+        let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
+        let b = buttons.prefix(3).map { strdup($0) }, f = fields.prefix(2).map { strdup($0.title) }
+        defer { (b + f).forEach { free($0) } }
+        var typed: [UnsafeMutablePointer<CChar>?] = [nil, nil]
+        let bp = b.map { UnsafePointer<CChar>($0) }, fp = f.map { UnsafePointer<CChar>($0) }
+        let got = moc_sys_alert(title, message, bp, Int32(bp.count), fp, Int32(fp.count), seconds, { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque(), &typed)
+        let texts = typed.map { p -> String in guard let p else { return "" }; defer { free(p) }; return String(cString: p) }
+        return got == -2 ? nil : (Int(got) + 1, Array(texts.prefix(fields.count)))
+    }
+}

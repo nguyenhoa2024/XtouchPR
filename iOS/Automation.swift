@@ -78,6 +78,7 @@ final class AutomationHost: ObservableObject {
     private func release() {
         gate.leave()
         running = false
+        BackgroundKeeper.shared.end()
         paused = false
     }
 
@@ -172,6 +173,7 @@ final class AutomationHost: ObservableObject {
         }
         if held == .none { paused = false }
         running = true
+        BackgroundKeeper.shared.begin()
         lastError = nil
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
@@ -508,6 +510,8 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         out.pointee = frame
         return 0
     }
+    // The composited display: the same picture the user sees, also while another application is in front.
+    if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), out) == 0 { w?.pointee = Int32(nw); h?.pointee = Int32(nh); return 0 }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes
