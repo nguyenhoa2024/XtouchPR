@@ -772,7 +772,7 @@ struct CodeEditorBox: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("Thu nhỏ")) { place = full.selection; expanded = false } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Thu nhỏ")) { place = full.selection; expanded = false }.barItem() }
                 }
             }
         }
@@ -840,7 +840,7 @@ private struct FunctionJump: View {
             }
             .searchable(text: $query, prompt: tr("Tìm tên hàm"))
             .navigationTitle(tr("Danh sách hàm Lua"))
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() }.barItem() } }
             .task {
                 let text = source
                 symbols = await Task.detached(priority: .userInitiated) { SourceOutline.functions(text) }.value

@@ -57,6 +57,15 @@ void *IOHIDEventCreateKeyboardEvent(CFAllocatorRef a, uint64_t t, uint32_t page,
     if(g_kb_fail_at > 0 && --g_kb_fail_at == 0) return NULL;
     char b[64]; snprintf(b,sizeof b,"K %X:%X %d", page, usage, down); return mk(b); }
 
+/* volume watcher: a fake keyboard event is {type, page, usage, down} */
+const void *kCFRunLoopDefaultMode = "mode"; void *CFRunLoopGetMain(void){ return (void*)1; }
+static void (*seen_cb)(void*,void*,void*,void*); static int scheduled; static char volume[64];
+void IOHIDEventSystemClientRegisterEventCallback(void *c, void (*cb)(void*,void*,void*,void*), void *t, void *r){ (void)c;(void)t;(void)r; seen_cb = cb; }
+void IOHIDEventSystemClientScheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled += loop == (void*)1 && mode == kCFRunLoopDefaultMode; }
+uint32_t IOHIDEventGetType(void *e){ return (uint32_t)((int*)e)[0]; }
+long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (field & 0xffff)]; }
+int moc_hid_watch_volume(void (*changed)(int usage, int down));
+static void on_volume(int usage, int down){ size_t l = strlen(volume); snprintf(volume + l, sizeof volume - l, "%X%c", usage, down ? '+' : '-'); }
 int main(void){
     CHECK(moc_hid_available() == 1, "available");
     CHECK(moc_hid_key_known("HOMEBUTTON") == 1 && moc_hid_key_known("homebutton") == 1, "HOMEBUTTON");
@@ -153,6 +162,14 @@ int main(void){
     rec[0]=0; moc_hid_touch(2, 3, 750, 0);
     CHECK(strstr(rec,"+F3 m3 1.000,0.000 t0") != NULL, "touch up nhả");
 
+    CHECK(moc_hid_watch_volume(on_volume) == 0 && scheduled == 1 && seen_cb, "volume watcher starts once on the main run loop");
+    if(seen_cb){
+        int ev[][4] = {{3,0x0C,0xE9,1},{3,0x0C,0xE9,0},{3,0x0C,0xEA,1},{3,0x07,0xE9,1},{3,0x0C,0x40,1},{11,0x0C,0xE9,1}};
+        for(size_t i = 0; i < sizeof ev / sizeof *ev; i++) seen_cb(0,0,0,ev[i]);
+        CHECK(!strcmp(volume,"E9+E9-EA+"), "only the two volume buttons are reported");
+        CHECK(moc_hid_watch_volume(0) == 0, "stop"); seen_cb(0,0,0,ev[0]); CHECK(!strcmp(volume,"E9+E9-EA+"), "silent after stop");
+        CHECK(moc_hid_watch_volume(on_volume) == 0 && scheduled == 1, "start again reuses the client");
+    }
     if(fails){ fprintf(stderr,"HIDLOGIC FAIL (%d)\n", fails); return 1; }
     puts("HIDLOGIC OK");
     return 0;

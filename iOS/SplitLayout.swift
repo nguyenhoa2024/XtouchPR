@@ -105,34 +105,31 @@ struct DetailState: Equatable {
 
 /// Mục chức năng của ứng dụng — cùng thứ tự ở thanh tab (iPhone), cột trái (iPad) và menu Web Control (PC).
 enum AppSection: Int, CaseIterable, Identifiable {
-    case files, studio, journal, remote, automation, schedule, settings, more
-    /// iPad sidebar. iPhone: tabs files, studio, automation, settings, more; the other three are inside "More".
-    static let allCases: [AppSection] = [.files, .studio, .journal, .remote, .automation, .schedule, .settings]
+    case files, studio, journal, remote, automation, schedule, settings
+    /// iPhone: two tabs as the original, `files` and `settings` ("More"), which leads to the others. iPad: all of them in the sidebar.
     var id: Int { rawValue }
     /// Khoá bản địa hoá của tên mục.
     var titleKey: String {
         switch self {
-        case .files: return "Tệp"
+        case .files: return "Script của tôi"
         case .studio: return "Lua và OCR"
         case .journal: return "Nhật ký"
         case .remote: return "Điều khiển"
         case .automation: return "Tự động hóa"
         case .schedule: return "Lập lịch"
-        case .settings: return "Cài đặt"
-        case .more: return "Khác"
+        case .settings: return "Khác"
         }
     }
     /// Tên SF Symbol (có từ iOS 15).
     var symbol: String {
         switch self {
-        case .files: return "folder"
+        case .files: return "house.fill"
         case .studio: return "text.viewfinder"
         case .journal: return "list.bullet.rectangle"
         case .remote: return "antenna.radiowaves.left.and.right"
         case .automation: return "wand.and.rays"
         case .schedule: return "calendar.badge.clock"
-        case .settings: return "gearshape"
-        case .more: return "ellipsis.circle"
+        case .settings: return "star.circle.fill"
         }
     }
 }

@@ -6,3 +6,8 @@ typedef const void *CFTypeRef;
 extern CFAllocatorRef kCFAllocatorDefault;
 void CFRelease(CFTypeRef);
 typedef int boolean_t;
+typedef long CFIndex;
+typedef const void *CFStringRef;
+typedef void *CFRunLoopRef;
+extern CFStringRef kCFRunLoopDefaultMode;
+CFRunLoopRef CFRunLoopGetMain(void);

@@ -1,0 +1,210 @@
+import SwiftUI
+import UIKit
+import Darwin
+
+/// Hardware identifier such as "iPhone8,1".
+enum DeviceModel {
+    static let identifier: String = {
+        var system = utsname()
+        uname(&system)
+        return withUnsafeBytes(of: system.machine) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+    }()
+}
+
+/// "More" tab with the groups of the original in the same order: remote, service, licence, settings, system, log, tools of this app, help.
+struct MoreScreen: View {
+    let studio: () -> AnyView
+    let journal: () -> AnyView
+    let license: () -> AnyView
+    @ObservedObject private var server = WebControlServer.shared
+    @AppStorage("webPort") private var webPort = 46980
+    @State private var openServer = false
+    @State private var asked: Job?
+    @State private var note = ""
+
+    var body: some View {
+        List {
+            remote
+            Section(tr("Dịch vụ")) {
+                Button { restart() } label: { MoreRow(title: tr("Khởi động lại dịch vụ"), symbol: "arrow.clockwise") }
+            }
+            Section(tr("Giấy phép")) {
+                NavigationLink { license() } label: { MoreRow(title: tr("Giấy phép & thiết bị"), symbol: "doc.text") }
+            }
+            settings
+            system
+            logs
+            if !DeviceClass.isPad { tools }
+            help
+        }
+        .listStyle(.grouped)
+        .navigationTitle(tr("Khác"))
+        .background(link)
+        .confirmationDialog(asked?.question ?? "", isPresented: Binding(get: { asked != nil }, set: { if !$0 { asked = nil } }), titleVisibility: .visible, presenting: asked) { job in
+            Button(job.title, role: .destructive) { perform(job) }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
+    }
+
+    /// The password page, opened when the switch cannot turn on by itself.
+    private var link: some View { Color.clear.pushDestination(isPresented: $openServer) { WebControlPanel() } }
+
+    private var remote: some View {
+        Section {
+            Toggle(isOn: Binding(get: { server.running || server.starting }, set: { $0 ? turnOn() : server.stop() })) { MoreRow(title: tr("Truy cập từ xa"), symbol: "wifi") }
+                .frame(minHeight: 48)
+            if server.running {
+                ForEach(addresses, id: \.self) { a in
+                    Button { UIPasteboard.general.string = a; note = tr("Đã sao chép địa chỉ.") } label: {
+                        HStack { Text(verbatim: a).font(.system(size: 15, design: .monospaced)).foregroundColor(.primary).lineLimit(1).minimumScaleFactor(0.7); Spacer(); Image(systemName: "doc.on.doc").foregroundColor(AppTheme.icon) }
+                            .frame(minHeight: 32).contentShape(Rectangle())
+                    }
+                    .accessibilityHint(tr("Sao chép"))
+                }
+            }
+            if let e = server.lastError { Text(e).font(.footnote).foregroundColor(.red) }
+            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }
+        } header: { Text(tr("Từ xa")) } footer: {
+            Text(tr("Bật công tắc để:\n- Mở trang điều khiển và WebDAV trên máy tính.\n- Gửi tệp vào thiết bị qua Wi-Fi."))
+        }
+    }
+
+    private var settings: some View {
+        Section(tr("Cài đặt")) {
+            NavigationLink { ShortcutScreen() } label: { MoreRow(title: tr("Phím tắt"), symbol: "switch.2") }
+            NavigationLink { SchedulerPanel() } label: { MoreRow(title: tr("Script tự chạy"), symbol: "calendar.badge.clock") }
+            NavigationLink { Form { Preferences() }.navigationTitle(tr("Tuỳ chọn")) } label: { MoreRow(title: tr("Tuỳ chọn"), symbol: "person.crop.circle.badge.checkmark") }
+        }
+    }
+
+    private var system: some View {
+        Section(tr("Hệ thống")) {
+            NavigationLink { AppListScreen() } label: { MoreRow(title: tr("Danh sách ứng dụng"), symbol: "list.bullet.rectangle.portrait") }
+            entry(.caches, "paintbrush")
+            entry(.all, "trash.slash")
+            entry(.respring, "arrow.triangle.2.circlepath")
+            entry(.reboot, "power")
+        }
+    }
+
+    private enum Job {
+        case caches, all, respring, reboot
+        var title: String {
+            switch self {
+            case .caches: return tr("Xoá bộ nhớ đệm")
+            case .all: return tr("Dọn toàn bộ")
+            case .respring: return tr("Khởi động lại SpringBoard")
+            case .reboot: return tr("Khởi động lại thiết bị")
+            }
+        }
+        var question: String {
+            switch self {
+            case .caches: return tr("Xoá bộ nhớ đệm của XtouchPR? Script, cấu hình và giấy phép được giữ nguyên.")
+            case .all: return tr("Dọn bộ nhớ đệm, cookie, bộ nhớ tạm và nhật ký của XtouchPR? Script, cấu hình, giấy phép và dữ liệu của ứng dụng khác được giữ nguyên.")
+            case .respring: return tr("Khởi động lại SpringBoard? Script đang chạy sẽ dừng, các ứng dụng đang mở sẽ đóng.")
+            case .reboot: return tr("Khởi động lại thiết bị? Script đang chạy sẽ dừng.")
+            }
+        }
+    }
+    private func entry(_ job: Job, _ symbol: String) -> some View {
+        Button { asked = job } label: { MoreRow(title: job.title, symbol: symbol) }
+    }
+    private func perform(_ job: Job) {
+        note = ""
+        switch job {
+        case .caches: clean(everything: false)
+        case .all: clean(everything: true)
+        case .respring: note = SystemControl.reason(moc_sys_respring())
+        case .reboot: note = SystemControl.reason(moc_sys_reboot())
+        }
+    }
+
+    private var logs: some View {
+        Section(tr("Nhật ký")) {
+            NavigationLink { log(ScriptLog.main, tr("Nhật ký script")) } label: { MoreRow(title: tr("Nhật ký script"), symbol: "text.badge.checkmark") }
+            NavigationLink { log(ScriptLog.errors, tr("Nhật ký lỗi")) } label: { MoreRow(title: tr("Nhật ký lỗi"), symbol: "exclamationmark.triangle") }
+        }
+    }
+    @ViewBuilder private func log(_ name: String, _ title: String) -> some View {
+        let url = AppScope.documents.appendingPathComponent(ScriptLog.folder).appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: url.path) { LogViewer(url: url).navigationTitle(title) }
+        else { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary).padding().navigationTitle(title) }
+    }
+
+    private var tools: some View {
+        Section(tr("Công cụ XtouchPR")) {
+            NavigationLink { studio() } label: { MoreRow(title: tr("Lua và OCR"), symbol: "text.viewfinder") }
+            NavigationLink { AutomationPanel() } label: { MoreRow(title: tr("Tự động hóa"), symbol: "wand.and.rays") }
+            NavigationLink { RemoteControl() } label: { MoreRow(title: tr("Điều khiển máy khác"), symbol: "antenna.radiowaves.left.and.right") }
+            NavigationLink { journal() } label: { MoreRow(title: tr("Lịch sử thao tác"), symbol: "clock") }
+        }
+    }
+
+    private var help: some View {
+        Section(tr("Trợ giúp")) {
+            NavigationLink { WebControlPanel() } label: { MoreRow(title: tr("Mật khẩu và máy chủ"), symbol: "lock") }
+            NavigationLink { NetServicesPanel() } label: { MoreRow(title: tr("Dịch vụ mạng"), symbol: "network") }
+            NavigationLink { PermissionsView() } label: { MoreRow(title: tr("Quyền truy cập"), symbol: "lock.shield") }
+            NavigationLink { AboutScreen() } label: { MoreRow(title: tr("Giới thiệu XtouchPR"), symbol: "at") }
+        }
+    }
+
+    /// Needs an admin password, and with HTTPS the certificate password: those are typed on the server page.
+    private func turnOn() {
+        note = ""
+        Task {
+            let ready = await Task.detached { WebAuth.hasPassword(role: .admin) }.value
+            guard ready, !server.useTLS, let port = UInt16(exactly: webPort), port >= 1024 else { openServer = true; return }
+            server.start(port: port)
+        }
+    }
+
+    private func restart() {
+        server.suspend(); server.resume()
+        NetServices.shared.reload()
+        note = tr("Đã khởi động lại dịch vụ.")
+    }
+
+    private func clean(everything: Bool) {
+        Task {
+            var failure = await Task.detached { () -> String in
+                var buf = [CChar](repeating: 0, count: 512)
+                if moc_host_clear_caches(&buf, buf.count) != 0 { return String(cString: buf) }
+                return everything && moc_host_clear_cookies(&buf, buf.count) != 0 ? String(cString: buf) : ""
+            }.value
+            if everything {
+                UIPasteboard.general.items = []
+                let left = await ScriptLog.shared.clear().failed.first?.reason ?? ""
+                if failure.isEmpty { failure = left }
+            }
+            note = failure.isEmpty ? (everything ? tr("Đã dọn xong.") : tr("Đã xoá bộ nhớ đệm.")) : failure
+        }
+    }
+
+    private var addresses: [String] {
+        let scheme = server.useTLS ? "https" : "http"
+        var out: [String] = []
+        if let ip = WebControlPanel.wifiIPv4() { out.append("\(scheme)://\(ip):\(server.port)/") }
+        var name = [CChar](repeating: 0, count: 256)
+        if gethostname(&name, name.count - 1) == 0 {
+            let host = String(cString: name)
+            if !host.isEmpty, host != "localhost" { out.append("\(scheme)://\(host.contains(".") ? host : host + ".local"):\(server.port)/") }
+        }
+        return out
+    }
+}
+
+/// Name, version and the licences of bundled libraries.
+private struct AboutScreen: View {
+    var body: some View {
+        Form {
+            Section {
+                valueRow(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "XtouchPR")
+                valueRow(tr("Phiên bản"), value: AppDetails.version())
+                valueRow(tr("Thư mục chính"), value: AppScope.documents.path)
+            } footer: { Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị.")) }
+            Section { NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() } }
+        }
+        .navigationTitle(tr("Giới thiệu XtouchPR"))
+    }
+}

@@ -273,7 +273,7 @@ struct FilesTab<ListContent: View, Document: View>: View {
                         .environment(\.reportDocumentDirty, report)
                         .toolbar {
                             ToolbarItem(placement: .navigationBarLeading) {
-                                Button(tr("Đóng")) { router.close() }
+                                Button(tr("Đóng")) { router.close() }.barItem()
                             }
                         }
                 } else {

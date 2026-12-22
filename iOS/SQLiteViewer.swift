@@ -47,7 +47,7 @@ struct SQLiteViewer: View {
         }
         .navigationTitle(url.lastPathComponent)
         .toolbar {
-            Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }
+            Button { reload += 1 } label: { Image(systemName: "arrow.clockwise") }.barItem()
                 .accessibilityLabel(tr("Làm mới")).disabled(loading)
         }
         .task(id: reload) { await load() }
@@ -335,9 +335,9 @@ private struct SQLiteCellDetail: View {
             .navigationTitle("\(column) · #\(row)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() }.barItem() }
                 ToolbarItem(placement: .primaryAction) {
-                    Button(tr("Sao chép")) { if let copyable { UIPasteboard.general.string = copyable } }
+                    Button(tr("Sao chép")) { if let copyable { UIPasteboard.general.string = copyable } }.barItem()
                         .disabled(copyable == nil)
                 }
             }

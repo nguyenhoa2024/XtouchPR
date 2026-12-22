@@ -94,6 +94,7 @@ struct MocApp: App {
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
     init() {
         CrashMarkers.install(); BackgroundScheduler.shared.register()
+        AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
         DraftStore.shared.onTrouble = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
         Task.detached(priority: .utility) {
@@ -137,7 +138,6 @@ struct LicenseView: View {
     @State private var clearHistory = false
     @State private var explorerID = UUID()
     @State private var input = ""
-    @State private var showKey = false
     @State private var message = tr("Nhập mã để kích hoạt.")
     @State private var activationError = ""      // mã MỚI không dùng được trong khi giấy phép cũ vẫn chạy
     @State private var recoveryError = ""
@@ -162,21 +162,20 @@ struct LicenseView: View {
             if active {
                 AdaptiveShell(selection: $section) {
                     FilesTab(router: detail, listID: explorerID) {
-                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.home, expiry: expiry,
+                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
                                  verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
                     } document: { item in
                         FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
                                    url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
                     }.modifier(ShellTab(section: .files))
-                    NavStack {
-                        Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork)
-                    }.modifier(ShellTab(section: .studio))
-                    if DeviceClass.isPad { NavStack { journalScreen }.modifier(ShellTab(section: .journal)) }
-                    if DeviceClass.isPad { NavStack { RemoteControl() }.modifier(ShellTab(section: .remote)) }
-                    NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
-                    if DeviceClass.isPad { NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule)) }
-                    settings.modifier(ShellTab(section: .settings))
-                    if !DeviceClass.isPad { NavStack { moreScreen }.modifier(ShellTab(section: .more)) }
+                    if DeviceClass.isPad {
+                        NavStack { studio }.modifier(ShellTab(section: .studio))
+                        NavStack { journalScreen }.modifier(ShellTab(section: .journal))
+                        NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
+                        NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
+                        NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
+                    }
+                    NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(journalScreen) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
                 }
                 .disabled(awaitingNetwork || busy)
                 .safeAreaInset(edge: .top) {
@@ -188,7 +187,7 @@ struct LicenseView: View {
                         }.padding().background(.regularMaterial)
                     }
                 }
-            } else { settings }
+            } else { NavStack { licensePage } }
         }
         .environmentObject(journal)
         .environmentObject(detail)
@@ -197,6 +196,7 @@ struct LicenseView: View {
             #if os(iOS)
             MocIdle.apply()
             NetServices.shared.attach()      // chạy/dừng theo máy chủ Web Control
+            VolumeKeys.shared.apply()
             if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }   // show_user_touch_pose
             #endif
             if !serverConfigured { openUnlocked() }
@@ -271,96 +271,49 @@ struct LicenseView: View {
         .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
     }
 
-    /// iPhone shows at most 5 tabs; the system "More" list would stack two navigation bars.
-    private var moreScreen: some View {
-        List {
-            NavigationLink { SchedulerPanel() } label: { Label(tr(AppSection.schedule.titleKey), systemImage: AppSection.schedule.symbol) }
-            NavigationLink { RemoteControl() } label: { Label(tr(AppSection.remote.titleKey), systemImage: AppSection.remote.symbol) }
-            NavigationLink { journalScreen } label: { Label(tr(AppSection.journal.titleKey), systemImage: AppSection.journal.symbol) }
-        }.navigationTitle(tr(AppSection.more.titleKey))
-    }
+    private var studio: some View { Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork) }
 
-    private var settings: some View {
-        NavStack {
-            Form {
-                if active { Preferences() }
-                if active {
-                    Section(tr("Điều khiển")) {
-                        NavigationLink { WebControlPanel() } label: {
-                            Label(tr("Web Control"), systemImage: "network")
-                        }
-                        #if os(iOS)
-                        NavigationLink { NetServicesPanel() } label: {
-                            Label(tr("Dịch vụ mạng"), systemImage: "antenna.radiowaves.left.and.right")
-                        }
-                        #endif
-                    }
-                }
-                Section(tr("Thông tin")) {
-                    valueRow(tr("Ứng dụng"), value: Bundle.main.object(forInfoDictionaryKey: "CFBundleDisplayName") as? String ?? "XtouchPR")
-                    valueRow(tr("Phiên bản"), value: AppDetails.version())
-                    NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() }
-                    #if os(iOS)
-                    NavigationLink { PermissionsView() } label: {
-                        Label(tr("Quyền truy cập"), systemImage: "lock.shield")
-                    }
-                    #endif
-                    Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị."))
-                }
-                Section(tr("Trạng thái giấy phép")) {
-                    Label(message, systemImage: active ? "checkmark.seal.fill" : "key")
-                        .foregroundColor(active ? .green : .primary)
-                    if serverConfigured { Button(tr("Kiểm tra lại")) { Task { await submit(false) } } }
-                }
-                if active && serverConfigured && !awaitingNetwork {
-                    Section {
-                        Button(tr("Gỡ gắn thiết bị này"), role: .destructive) { confirmUnbind = true }
-                    } footer: {
-                        Text(tr("Trả lượt gắn của mã giấy phép cho thiết bị khác. Ứng dụng sẽ khoá tới khi kích hoạt lại; mã được giữ trong Keychain của máy này để bạn sao chép khi cần."))
-                    }
-                    .confirmationDialog(tr("Gỡ gắn thiết bị này?"), isPresented: $confirmUnbind, titleVisibility: .visible) {
-                        Button(tr("Gỡ gắn"), role: .destructive) { Task { await unbind() } }
-                        Button(tr("Hủy"), role: .cancel) {}
-                    }
-                }
-                if let rk = recoveryKey {
-                    Section {
-                        valueRow(tr("Mã"), value: LicensePolicy.maskedKey(rk))
-                        if serverConfigured { Button(tr("Điền vào ô kích hoạt")) { input = rk } }
-                        #if os(iOS)
-                        Button(tr("Sao chép mã")) {
-                            // Chỉ trên máy này (không đồng bộ Universal Clipboard), tự hết hạn sau 2 phút.
-                            UIPasteboard.general.setItems([["public.utf8-plain-text": rk]],
-                                                          options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
-                            message = tr("Đã sao chép mã (tự xoá khỏi bộ nhớ tạm sau 2 phút).")
-                        }
-                        #endif
-                        Button(tr("Xoá bản lưu"), role: .destructive) { confirmForget = true }
-                        if !recoveryError.isEmpty { Text(recoveryError).foregroundColor(.red) }
-                    } header: { Text(tr("Mã đã gỡ gắn")) } footer: {
-                        Text(tr("Chỉ lưu trong Keychain của máy này — không nằm trong Tệp hay Web Control."))
-                    }
-                    .confirmationDialog(tr("Xoá bản lưu mã giấy phép?"), isPresented: $confirmForget, titleVisibility: .visible) {
-                        Button(tr("Xóa"), role: .destructive) { forgetRecovery() }
-                        Button(tr("Hủy"), role: .cancel) {}
-                    }
-                }
-                if serverConfigured { activation }
-                if busy { ProgressView() }
+    /// "License & Device": also the first screen while the app is not activated.
+    private var licensePage: some View {
+        List {
+            if serverConfigured { newLicense }
+            Section(tr("Giấy phép hiện tại")) {
+                valueRow(tr("Trạng thái")) { Text(active ? tr("Đã kích hoạt") : tr("Chưa kích hoạt")).foregroundColor(active ? AppTheme.chosen : .secondary) }
+                if active && serverConfigured { valueRow(tr("Hết hạn"), value: expiry.formatted(date: .numeric, time: .shortened)) }
+                Text(message).font(.subheadline).foregroundColor(.secondary)
+                if serverConfigured { Button(tr("Kiểm tra lại")) { Task { await submit(false) } } }
+                if active && serverConfigured && !awaitingNetwork { Button(tr("Gỡ gắn thiết bị này"), role: .destructive) { confirmUnbind = true } }
             }
-            .disabled(busy)
-            .navigationTitle(active ? tr("Cài đặt") : tr("Kích hoạt XtouchPR"))
+            if let rk = recoveryKey { recovery(rk) }
+            Section(tr("Thiết bị")) {
+                valueRow(tr("Phiên bản"), value: AppDetails.version())
+                valueRow(tr("Phiên bản iOS"), value: UIDevice.current.systemVersion)
+                valueRow(tr("Kiểu máy"), value: DeviceModel.identifier)
+                valueRow(tr("Tên máy"), value: UIDevice.current.name)
+            }
+        }
+        .listStyle(.grouped)
+        .disabled(busy)
+        .overlay { if busy { ProgressView().padding(20).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12)) } }
+        .navigationTitle(tr("Giấy phép & thiết bị"))
+        .confirmationDialog(tr("Gỡ gắn thiết bị này?"), isPresented: $confirmUnbind, titleVisibility: .visible) {
+            Button(tr("Gỡ gắn"), role: .destructive) { Task { await unbind() } }
+            Button(tr("Hủy"), role: .cancel) {}
+        } message: { Text(tr("Trả lượt gắn của mã giấy phép cho thiết bị khác. Ứng dụng sẽ khoá tới khi kích hoạt lại; mã được giữ trong Keychain của máy này để bạn sao chép khi cần.")) }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                if serverConfigured { Button(tr("Kích hoạt")) { Task { await submit(true) } }.barItem().disabled(input.isEmpty || busy) }
+            }
         }
     }
 
-    /// Không cấu hình máy chủ thì không có gì để kích hoạt: cả mục này không hiện.
-    private var activation: some View {
-        Section(tr("Kích hoạt trên thiết bị này")) {
-            Group {
-                if showKey { TextField(tr("Mã giấy phép"), text: $input) } else { SecureField(tr("Mã giấy phép"), text: $input) }
-            }
-            .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
-            Toggle(tr("Hiện mã"), isOn: $showKey)
+    private var newLicense: some View {
+        Section {
+            TextField("XTPR-XXXX-XXXX-XXXX-XXXX", text: $input)
+                .font(.system(.body, design: .monospaced)).multilineTextAlignment(.center)
+                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+                .submitLabel(.done).onSubmit { if !input.isEmpty { Task { await submit(true) } } }
+                .frame(minHeight: 44).accessibilityLabel(tr("Mã giấy phép"))
             #if os(iOS)
             // Tự điền từ bộ nhớ tạm (bản gốc: autofill trường license). Chỉ đọc khi người dùng bấm.
             Button(tr("Dán mã từ bộ nhớ tạm")) {
@@ -376,9 +329,32 @@ struct LicenseView: View {
                 }
             }
             #endif
-            Button(tr("Kích hoạt")) { Task { await submit(true) } }
-                .disabled(input.isEmpty)
             if !activationError.isEmpty { Text(activationError).foregroundColor(.red) }
+        } header: { Text(tr("Giấy phép mới")) } footer: {
+            Text(tr("Nhập mã rồi bấm “Kích hoạt” để gắn giấy phép với thiết bị này. Mã không có chữ I, O và số 0, 1; chữ thường và dấu cách được tự sửa."))
+        }
+    }
+
+    private func recovery(_ rk: String) -> some View {
+        Section {
+            valueRow(tr("Mã"), value: LicensePolicy.maskedKey(rk))
+            if serverConfigured { Button(tr("Điền vào ô kích hoạt")) { input = rk } }
+            #if os(iOS)
+            Button(tr("Sao chép mã")) {
+                // Chỉ trên máy này (không đồng bộ Universal Clipboard), tự hết hạn sau 2 phút.
+                UIPasteboard.general.setItems([["public.utf8-plain-text": rk]],
+                                              options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(120)])
+                message = tr("Đã sao chép mã (tự xoá khỏi bộ nhớ tạm sau 2 phút).")
+            }
+            #endif
+            Button(tr("Xoá bản lưu"), role: .destructive) { confirmForget = true }
+                .confirmationDialog(tr("Xoá bản lưu mã giấy phép?"), isPresented: $confirmForget, titleVisibility: .visible) {
+                    Button(tr("Xóa"), role: .destructive) { forgetRecovery() }
+                    Button(tr("Hủy"), role: .cancel) {}
+                }
+            if !recoveryError.isEmpty { Text(recoveryError).foregroundColor(.red) }
+        } header: { Text(tr("Mã đã gỡ gắn")) } footer: {
+            Text(tr("Chỉ lưu trong Keychain của máy này — không nằm trong Tệp hay Web Control."))
         }
     }
 

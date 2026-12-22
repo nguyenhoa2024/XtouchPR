@@ -264,10 +264,10 @@ private struct MocFormView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Huỷ")) { model.finish?(false) }
+                    Button(tr("Huỷ")) { model.finish?(false) }.barItem()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("OK") { model.finish?(true) }
+                    Button("OK") { model.finish?(true) }.barItem()
                 }
             }
         }

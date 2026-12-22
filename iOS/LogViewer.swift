@@ -40,7 +40,7 @@ struct LogViewer: View {
             }
         }
         .navigationTitle(url.lastPathComponent)
-        .toolbar { Button { round += 1 } label: { Image(systemName: "arrow.clockwise") }.accessibilityLabel(tr("Tải lại")) }
+        .toolbar { Button { round += 1 } label: { Image(systemName: "arrow.clockwise") }.barItem().accessibilityLabel(tr("Tải lại")) }
     }
 
     private func load() async {

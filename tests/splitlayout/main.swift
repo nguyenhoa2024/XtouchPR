@@ -50,5 +50,5 @@ check(s.loses(u("z.lua")) && s.loses(URL(fileURLWithPath: "/r")) && !s.loses(u("
 var clean = s; clean.report(dirty: false, token: clean.item!.token); check(!clean.loses(u("z.lua")), "đã lưu thì không cảnh báo")
 check(s.removed(u("z.lua")) && s.item == nil && !s.dirty, "xoá tệp đang mở báo mất chỉnh sửa")
 check(!s.removed(u("z.lua")) && s.request(.close), "không còn gì")
-check(Set(AppSection.allCases.map(\.titleKey)).count == 7 && AppSection.allCases.first == .files && AppSection.allCases.last == .settings, "mục chức năng")
+check(Set(AppSection.allCases.map(\.titleKey)).count == 7 && AppSection.allCases.first == .files && AppSection.allCases.last == .settings && AppSection.files.titleKey == "Script của tôi" && AppSection.settings.titleKey == "Khác", "mục chức năng")
 if fails == 0 { print("SPLITLAYOUT OK") } else { print("SPLITLAYOUT FAIL (\(fails))"); exit(1) }

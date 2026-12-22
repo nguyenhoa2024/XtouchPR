@@ -54,7 +54,7 @@ for f, t in swift.items():
     for n in set(re.findall(r"(?<![\w.\"])((?:moc|md)_\w+)\s*\(", code)) | set(re.findall(r'@_silgen_name\("(\w+)"\)', code)):
         if n in declared or n in needed: needed.setdefault(n, set()).add(f)
 system = {s[1:] if s.startswith("_") else s for s in re.findall(r"[\w$]+", open(tbd, encoding="utf-8").read())}
-apple = re.compile(r"^(CF|kCF|Sec|kSec|IO[A-Z]|sqlite3_|(lib)?iconv|(deflate|inflate|crc32|adler32|compress|uncompress|zlib|zError)|__objc|objc_|OBJC_|___?CFConstant)")
+apple = re.compile(r"^(CF|kCF|Sec|kSec|IO[A-Z]|sqlite3_|(lib)?iconv|(deflate|inflate|crc32|adler32|compress|uncompress|zlib|zError)|__objc|objc_|class_|object_|sel_|OBJC_|___?CFConstant)")
 missing = {k: v for k, v in needed.items() if k not in defined and k not in cdecl and k not in system and not apple.match(k)}
 shutil.rmtree(out)
 for k in sorted(missing): print("UNDEFINED", k, "<-", ", ".join(sorted(missing[k])))

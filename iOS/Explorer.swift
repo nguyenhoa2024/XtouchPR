@@ -168,6 +168,8 @@ struct FileViewer: View {
 struct Explorer: View {
     /// Thư mục chính: Documents của ứng dụng; bản ký không có container -> thư mục con riêng (AppScope).
     nonisolated static let home: URL = AppScope.documents
+    /// Where the app opens, as the original: scripts live here.
+    nonisolated static let scripts: URL = home.appendingPathComponent("lua/scripts", isDirectory: true)
     let goHome: () -> Void
     let directory: URL
     let expiry: Date
@@ -210,6 +212,12 @@ struct Explorer: View {
     @State private var urlPrompt = false
     @State private var urlText = ""
     @State private var downloading = false
+    @ObservedObject private var clipboard = FileClipboard.shared
+    @State private var revealed: URL?            // row whose actions are open (info button)
+    @State private var adding = false            // sheet of the "new" button
+    @State private var makingItem = false        // kinds of new item
+    @State private var showJournal = false
+    @State private var sharedFiles: SharedFiles?
     @State private var selecting = false          // chọn nhiều (như "%lu Selected" của bản gốc)
     @State private var picked = Set<URL>()
     @State private var pickedFiles: [URL: FileOps.FileID] = [:]        // mục nào trên đĩa lúc được chọn
@@ -247,6 +255,8 @@ struct Explorer: View {
     private var dirComps: [String] { Self.folderComps(directory) ?? [".."] }
     /// Thành phần của CHÍNH mục (không theo liên kết ở tên cuối).
     private func comps(_ item: Entry) -> [String] { dirComps + [item.name] }
+    /// The same for an item that may come from another folder (clipboard).
+    private func origin(_ item: Entry) -> [String] { (Self.folderComps(item.id.deletingLastPathComponent()) ?? [".."]) + [item.name] }
     /// Nhiều mục của thư mục đang xem: phân giải thư mục MỘT lần (mỗi lần là vài lệnh gọi hệ tệp).
     private func comps(_ items: [Entry]) -> [[String]] { let dir = dirComps; return items.map { dir + [$0.name] } }
     private static func url(_ comps: [String]) -> URL {
@@ -411,7 +421,8 @@ struct Explorer: View {
         guard let dir = Self.folderComps(destination) else { error = FileOps.Failure.outside.errorDescription ?? ""; return }
         switch p.mode {
         case .move, .copy:
-            let list = comps(p.items)
+            let list = p.items.map(origin)
+            if p.id == clipboard.held?.id, p.mode == .move { clipboard.held = nil }
             transfer(list, into: dir, copy: p.mode == .copy, expect: Dictionary(zip(list, p.items.map(\.file)), uniquingKeysWith: { a, _ in a }))
         case .link: if let one = p.items.first { createLink(one, in: destination) }
         }
@@ -454,7 +465,7 @@ struct Explorer: View {
 
     /// Tạo liên kết tới `item` trong `destination`, tên trống gần nhất với tên mục.
     private func createLink(_ item: Entry, in destination: URL) {
-        let source = comps(item), name = item.name, root = Explorer.home
+        let source = origin(item), name = item.name, root = Explorer.home
         mutate {
             guard let dir = Self.folderComps(destination) else { throw FileOps.Failure.outside }
             try FileOps.createLink(root: root, in: dir, name: FileOps.freeName(root: root, in: dir, name), to: source)
@@ -557,41 +568,85 @@ struct Explorer: View {
         }
     }
 
-    /// Thanh đường dẫn: vị trí hiện tại + nơi thả để đưa mục LÊN thư mục cha; khi đang chọn nhiều có thêm các thư mục con.
-    /// Nằm ngoài List nên nhận thả ổn định cả trên iOS 15 (hàng của List ở iOS 15 có thể không nhận).
-    private var pathBar: some View {
-        let parts = shownComps
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
-                Button(action: goHome) { crumb(tr("Thư mục chính"), "house", []) }
-                    .buttonStyle(.plain).disabled(parts.isEmpty)
-                ForEach(parts.indices, id: \.self) { i in
-                    Image(systemName: "chevron.right").font(.caption2).foregroundColor(.secondary)
-                    crumb(parts[i], "folder", Array(parts[0 ... i]))
-                }
-                if selecting {
-                    ForEach(model.shown.folders) { sub in crumb(sub.name, "arrow.down.right", sub.place ?? parts + [sub.name]) }
-                    if model.shown.moreFolders > 0 {
-                        Button { placing = Placement(mode: .move, items: chosen) } label: {
-                            Text(String(format: tr("%ld thư mục khác…"), model.shown.moreFolders)).font(.caption).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
-                        }
-                        .disabled(picked.isEmpty)
-                    }
-                }
+    /// Four actions, as the original: scan, new, sort, clipboard; while selecting: share, compress, delete, clipboard.
+    private var actionBar: some View {
+        HStack(spacing: 0) {
+            if selecting {
+                tool("square.and.arrow.up", tr("Chia sẻ"), off: picked.isEmpty) { shareChosen() }
+                Menu {
+                    Button { archive(chosen) } label: { Label(tr("Nén thành ZIP"), systemImage: "doc.zipper") }
+                    Button { locking = Placement(mode: .copy, items: chosen) } label: { Label(tr("Nén có mật khẩu…"), systemImage: "lock.doc") }
+                } label: { toolIcon("archivebox") }.accessibilityLabel(tr("Nén thành ZIP")).disabled(picked.isEmpty)
+                tool("trash", tr("Xóa"), off: picked.isEmpty, action: askRemovePicked)
+                copyMenu
+            } else {
+                tool("qrcode.viewfinder", tr("Quét mã QR")) { scan() }
+                tool("doc.badge.plus", tr("Tạo mới"), off: blocked) { adding = true }
+                sortMenu
+                pasteMenu
             }
-            .padding(.horizontal, 12)
         }
-        .background(.bar)
+        .frame(height: 50).background(Color(uiColor: .systemBackground))
+    }
+    private func toolIcon(_ symbol: String) -> some View {
+        Image(systemName: symbol).font(.system(size: 21)).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+    }
+    private func tool(_ symbol: String, _ title: String, off: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) { toolIcon(symbol) }.accessibilityLabel(title).disabled(off)
+    }
+    private var sortMenu: some View {
+        Menu {
+            Picker(tr("Sắp xếp"), selection: $sort) { ForEach(Sample.fields.indices, id: \.self) { Text(tr(Sample.fields[$0])).tag($0) } }
+            Picker(tr("Thứ tự"), selection: $desc) { Text(tr(Sample.orders[0])).tag(false); Text(tr(Sample.orders[1])).tag(true) }
+        } label: { toolIcon("arrow.up.arrow.down") }
+        .accessibilityLabel(tr("Sắp xếp"))
+    }
+    /// Files put aside to be pasted in another folder.
+    private var pasteMenu: some View {
+        Menu {
+            if let held = clipboard.held {
+                Text(String(format: tr("%ld mục đang chờ dán"), held.items.count))
+                Button { place(held, in: directory) } label: { Label(held.mode == .move ? tr("Chuyển tới đây") : tr("Dán bản sao"), systemImage: "doc.on.clipboard") }
+                if held.items.count == 1 { Button { place(Placement(mode: .link, items: held.items), in: directory) } label: { Label(tr("Tạo liên kết tại đây"), systemImage: "link") } }
+                Button(role: .destructive) { clipboard.held = nil } label: { Label(tr("Bỏ các mục đang chờ"), systemImage: "xmark") }
+            }
+        } label: { toolIcon("doc.on.clipboard") }
+        .accessibilityLabel(tr("Dán")).disabled(clipboard.held == nil || blocked)
+    }
+    private var copyMenu: some View {
+        Menu {
+            Button { hold(.copy, chosen) } label: { Label(tr("Sao chép"), systemImage: "doc.on.doc") }
+            Button { hold(.move, chosen) } label: { Label(tr("Cắt"), systemImage: "scissors") }
+            Button { placing = Placement(mode: .move, items: chosen) } label: { Label(tr("Di chuyển…"), systemImage: "folder") }
+            Button { placing = Placement(mode: .copy, items: chosen) } label: { Label(tr("Sao chép tới…"), systemImage: "folder.badge.plus") }
+        } label: { toolIcon("doc.on.clipboard") }
+        .accessibilityLabel(tr("Thao tác")).disabled(picked.isEmpty)
+    }
+    private func hold(_ mode: Placement.Mode, _ items: [Entry]) {
+        clipboard.held = Placement(mode: mode, items: items)
+        picked.removeAll(); selecting = false
+    }
+    private func shareChosen() {
+        let files = chosen.filter { !$0.folder }.compactMap(\.target)
+        if files.isEmpty { error = tr("Chỉ chia sẻ được tệp, không chia sẻ được thư mục.") } else { sharedFiles = SharedFiles(urls: files) }
     }
 
-    private func crumb(_ title: String, _ symbol: String, _ dir: [String]) -> some View {
-        let key = "/" + dir.joined(separator: "/")
-        return Label(title, systemImage: symbol).font(.caption).lineLimit(1)
-            .padding(.horizontal, 8).padding(.vertical, 5)
-            .background(Capsule().fill(hover == key ? Color.accentColor.opacity(0.28) : Color.secondary.opacity(0.12)))
-            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())        // vùng chạm/thả cao hơn viên nhãn
-            .onDrop(of: Self.dropTypes, isTargeted: hovering(key)) { accept($0, into: dir) }
+    /// "~/lua/scripts": tap to go to a parent folder, drop items here to move them one level up.
+    private var pathBar: some View {
+        let parts = shownComps
+        return Menu {
+            Button { jump([]) } label: { Label(tr("Thư mục chính"), systemImage: "house") }.disabled(parts.isEmpty)
+            ForEach(parts.indices.dropLast(), id: \.self) { i in Button { jump(Array(parts[0 ... i])) } label: { Label(parts[i], systemImage: "folder") } }
+            if parts != ["lua", "scripts"] { Button(action: goHome) { Label(tr("Script của tôi"), systemImage: "doc.text") } }
+        } label: {
+            Text(verbatim: "~/" + parts.joined(separator: "/")).font(.system(size: 14).italic()).foregroundColor(.primary).lineLimit(1).truncationMode(.head)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading).padding(.horizontal, 12).contentShape(Rectangle())
+        }
+        .background(hover == "/.." ? AppTheme.page : AppTheme.strip)
+        .onDrop(of: Self.dropTypes, isTargeted: hovering("/..")) { parts.isEmpty ? false : accept($0, into: Array(parts.dropLast())) }
+        .accessibilityHint(tr("Mở thư mục cha"))
     }
+    private func jump(_ parts: [String]) { browsing = Self.url(parts) }
 
     private func subtitle(_ item: Entry) -> String {
         switch item.link {
@@ -602,55 +657,95 @@ struct Explorer: View {
         case nil: break
         }
         if item.package { return tr("Gói script XPP") }
-        return item.folder ? tr("Thư mục")
-            : String(format: tr("%@ · %ld byte"), item.id.pathExtension.uppercased(), item.size ?? 0)
+        return (item.modified ?? item.created).map(Self.stamp.string(from:)) ?? tr("Thư mục")
     }
+    private static let stamp: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .medium; return f }()
 
+    /// One row: badge, name, date, info button; the script that runs is green with a bar on the left.
     private func label(_ item: Entry) -> some View {
-        Label {
-            VStack(alignment: .leading) {
+        let on = item.isSelected(selectedScript)
+        return HStack(spacing: 14) {
+            badge(item).overlay(alignment: .bottomTrailing) { mark(item, on) }
+            VStack(alignment: .leading, spacing: 4) {
                 Text(ext && (!item.folder || item.package) ? item.id.deletingPathExtension().lastPathComponent : item.name)
-                    .foregroundColor(item.target == nil ? .secondary : .primary)
+                    .foregroundColor(on ? AppTheme.chosen : item.target == nil ? .secondary : .primary).lineLimit(1).truncationMode(.middle)
                 if !hideSubtitle || item.link != nil {
-                    Text(subtitle(item)).font(.caption).foregroundColor(.secondary).lineLimit(1)
+                    Text(subtitle(item)).font(.system(size: 13)).foregroundColor(on ? AppTheme.chosen : .secondary).lineLimit(1)
                 }
             }
-        } icon: {
-            Image(systemName: item.isSelected(selectedScript) ? "checkmark.circle.fill" : Self.symbol(item))
-                .overlay(alignment: .bottomTrailing) {
-                    if item.link != nil {
-                        Image(systemName: item.target == nil ? "exclamationmark.circle.fill" : "arrow.up.right.circle.fill")
-                            .font(.caption2).foregroundColor(item.target == nil ? .red : .accentColor).offset(x: 4, y: 3)
-                    }
-                }
+            Spacer(minLength: 0)
+        }
+        .padding(.leading, 18).frame(maxWidth: .infinity, minHeight: 68, alignment: .leading)
+        .overlay(alignment: .leading) { if on { Rectangle().fill(AppTheme.chosen).frame(width: 4) } }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(on ? [.isSelected] : [])
+    }
+    @ViewBuilder private func badge(_ item: Entry) -> some View {
+        if item.folder && !item.package { Image(systemName: "folder.fill").font(.system(size: 33)).foregroundColor(AppTheme.brand).frame(width: 42, height: 44) }
+        else { FileBadge(ext: (item.name as NSString).pathExtension) }
+    }
+    @ViewBuilder private func mark(_ item: Entry, _ on: Bool) -> some View {
+        if on { Image(systemName: "checkmark.circle.fill").font(.system(size: 17)).foregroundColor(AppTheme.chosen).background(Circle().fill(Color(uiColor: .systemBackground))).offset(x: 4, y: 2) }
+        else if item.link != nil {
+            Image(systemName: item.target == nil ? "exclamationmark.circle.fill" : "arrow.up.right.circle.fill")
+                .font(.caption).foregroundColor(item.target == nil ? .red : AppTheme.brand).offset(x: 4, y: 2)
         }
     }
 
-    /// Hàng mở được: thư mục -> đẩy màn hình; tệp -> cột nội dung (iPad) hoặc đẩy màn hình (iPhone); liên kết -> mở ĐÍCH.
+    private struct RowAction: Identifiable { let id: String, title: String, color: Color, run: () -> Void }
+    /// Run, Edit, Details: right swipe or the info button, as the original.
+    private func actions(_ item: Entry) -> [RowAction] {
+        var out: [RowAction] = []
+        if let target = item.target {
+            let lua = !item.folder && PathBytes.hasExtension(target.lastPathComponent, "lua")
+            if lua || item.package { out.append(RowAction(id: "play.fill", title: tr("Chạy"), color: AppTheme.go) { if item.package { openPackage(target, run: true) } else { runScript(target) } }) }
+            if item.package { out.append(RowAction(id: "slider.horizontal.3", title: tr("Cấu hình"), color: AppTheme.edit) { openPackage(target) }) }
+            else if !item.folder { out.append(RowAction(id: "square.and.pencil", title: tr("Sửa"), color: AppTheme.edit) { openFile(target) }) }
+        }
+        out.append(RowAction(id: "info.circle.fill", title: tr("Chi tiết"), color: AppTheme.slate) { details = item })
+        return out
+    }
+    private func openFile(_ url: URL) { if let openInDetail { openInDetail(url, nil) } else { opened = url } }
+
+    /// Tap: a script becomes the one that runs, a folder opens, any other file opens in its viewer.
+    private func activate(_ item: Entry) {
+        guard let target = item.target else { error = item.name + ": " + subtitle(item); return }
+        let name = target.lastPathComponent
+        if item.package || (!item.folder && PathBytes.hasExtension(name, "lua")) {
+            guard allowed else { return }
+            AutomationHost.shared.selectScript(target); selectedScript = relativePath(target)
+        } else if item.folder { browsing = target }
+        else if PathBytes.hasExtension(name, "xpa") { installPackage(target) }
+        else if SnippetSpec.isSnippet(target), shownComps.starts(with: ["lua", "scripts"]) { openSnippet(item, target) }
+        else { openFile(target) }
+    }
+
+    /// While selecting, the row must not be a button: the list handles the tap itself.
     @ViewBuilder private func opener(_ item: Entry) -> some View {
-        if item.package, let target = item.target {
-            Button { openPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
-        } else if let target = item.target, !item.folder, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
-            Button { installPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
-        } else if let target = item.target, !item.folder, SnippetSpec.isSnippet(target), shownComps.starts(with: ["lua", "scripts"]) {
-            Button { openSnippet(item, target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
-        } else if let target = item.target {
-            if !item.folder, let openInDetail {
-                Button { openInDetail(target, nil) } label: {
-                    label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        if selecting { label(item) } else {
+            let open = revealed == item.id, list = open ? actions(item) : []
+            HStack(spacing: 0) {
+                Button { if revealed != nil { withAnimation { revealed = nil } } else { activate(item) } } label: { label(item) }.buttonStyle(.plain)
+                Button { withAnimation(.easeOut(duration: 0.22)) { revealed = open ? nil : item.id } } label: {
+                    Image(systemName: "info.circle").font(.system(size: 22)).foregroundColor(AppTheme.brand).frame(width: 56, height: 68).contentShape(Rectangle())
                 }
-                .foregroundColor(.primary)
-                .listRowBackground(router.state.item?.url.standardizedFileURL.path == target.standardizedFileURL.path
-                                   ? Color.accentColor.opacity(0.14) : nil)
-            } else {
-                NavigationLink {
-                    if item.folder { AnyView(Explorer(goHome: goHome, directory: target, expiry: expiry,
-                                                      verified: verified, awaitingNetwork: awaitingNetwork)) }
-                    else { editor(target) }
-                } label: { label(item) }
+                .buttonStyle(.borderless).accessibilityLabel(tr("Thao tác") + ", " + item.name)
             }
-        } else {
-            Button { error = item.name + ": " + subtitle(item) } label: { label(item) }
+            .background(Color(uiColor: .systemBackground))
+            .offset(x: CGFloat(list.count) * 76)
+            .background(alignment: .leading) {
+                HStack(spacing: 0) {
+                    ForEach(list) { a in
+                        Button { revealed = nil; a.run() } label: {
+                            VStack(spacing: 5) { Image(systemName: a.id).font(.system(size: 19)); Text(a.title).font(.system(size: 12)) }
+                                .foregroundColor(.white).frame(width: 76).frame(maxHeight: .infinity).background(a.color)
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            }
+            .clipped()
         }
     }
 
@@ -666,7 +761,13 @@ struct Explorer: View {
     }
 
     private func menu(_ item: Entry) -> some View {
-        opener(item).contextMenu {
+        opener(item)
+        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+        .overlay(alignment: .bottom) { Rectangle().fill(AppTheme.line).frame(height: 0.5) }
+        .listRowBackground(isOpen(item) ? AppTheme.page.opacity(0.5) : Color(uiColor: .systemBackground))
+        .swipeActions(edge: .leading, allowsFullSwipe: false) { ForEach(actions(item)) { a in Button(action: a.run) { Label(a.title, systemImage: a.id) }.tint(a.color) } }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button { removal = item } label: { Label(tr("Xóa"), systemImage: "trash") }.tint(AppTheme.danger) }
+        .contextMenu {
             Button(tr("Chi tiết mục")) { details = item }
             if item.link == nil {
                 Button(tr("Nén thành ZIP")) { archive([item]) }
@@ -674,6 +775,8 @@ struct Explorer: View {
             }
             Button(tr("Đổi tên")) { ask(item.folder, item) }
             Group {                                          // ViewBuilder của SDK cũ nhận tối đa 10 mục một khối
+                Button { hold(.copy, [item]) } label: { Label(tr("Sao chép"), systemImage: "doc.on.doc") }
+                Button { hold(.move, [item]) } label: { Label(tr("Cắt"), systemImage: "scissors") }
                 Button(tr("Di chuyển…")) { placing = Placement(mode: .move, items: [item]) }
                 Button(tr("Sao chép tới…")) { placing = Placement(mode: .copy, items: [item]) }
                 if item.link == nil {
@@ -720,6 +823,12 @@ struct Explorer: View {
             }
             Button(tr("Xóa"), role: .destructive) { removal = item }
         }
+    }
+
+    /// iPad: this file is the one open in the content column.
+    private func isOpen(_ item: Entry) -> Bool {
+        guard openInDetail != nil, let shown = router.state.item?.url, let target = item.target else { return false }
+        return shown.standardizedFileURL.path == target.standardizedFileURL.path
     }
 
     /// "Luôn mở .xyz bằng…" (Allow Open Method của bản gốc): nhớ trình cho mọi tệp cùng đuôi.
@@ -786,17 +895,6 @@ struct Explorer: View {
 
     /// Các mục đang chọn, theo thứ tự đang hiện. Chỉ tính khi cần dùng.
     private var chosen: [Entry] { model.shown.entries.filter { picked.contains($0.id) } }
-
-    /// Thao tác với các mục đang chọn.
-    private var batchMenu: some View {
-        Menu {
-            Button { placing = Placement(mode: .move, items: chosen) } label: { Label(tr("Di chuyển…"), systemImage: "folder") }
-            Button { placing = Placement(mode: .copy, items: chosen) } label: { Label(tr("Sao chép tới…"), systemImage: "doc.on.doc") }
-            Button { archive(chosen) } label: { Label(tr("Nén thành ZIP"), systemImage: "doc.zipper") }
-            Button { locking = Placement(mode: .copy, items: chosen) } label: { Label(tr("Nén có mật khẩu…"), systemImage: "lock.doc") }
-        } label: { Label(tr("Thao tác"), systemImage: "ellipsis.circle") }
-        .disabled(picked.isEmpty)
-    }
 
     /// Hỏi trước khi xoá nhóm: nói rõ nếu trong đó có thay đổi chưa lưu.
     private func askRemovePicked() {
@@ -882,19 +980,6 @@ struct Explorer: View {
         #endif
     }
 
-    private static func symbol(_ item: Entry) -> String {
-        if item.package || (!item.folder && PathBytes.hasExtension(item.name, "xpa")) { return "shippingbox.fill" }
-        if item.folder { return "folder.fill" }
-        guard let type = UTType(filenameExtension: item.id.pathExtension) else { return "doc" }
-        if type.conforms(to: .image) { return "photo" }
-        if type.conforms(to: .movie) || type.conforms(to: .video) { return "film" }
-        if type.conforms(to: .audio) { return "music.note" }
-        if type.conforms(to: .pdf) { return "doc.richtext" }
-        if type.conforms(to: .archive) { return "doc.zipper" }
-        if type.conforms(to: .html) { return "globe" }
-        return "doc.text"
-    }
-
     /// Trình mặc định theo đuôi, hoặc trình người dùng đã chọn cho đuôi đó.
     private func editor(_ url: URL) -> some View { viewer(OpenWith.viewer(for: url), url) }
 
@@ -906,9 +991,11 @@ struct Explorer: View {
         let _ = viewerRevision                                   // "Always open .xyz with…" changed: NavigationLink destinations are built eagerly, redraw
         return List(selection: $picked) {
             if showHome {
-                Button(action: goHome) {
-                    Label(tr("Thư mục chính"), systemImage: "house")
-                }.disabled(directory == Self.home && query.isEmpty)
+                Button { jump([]) } label: {
+                    HStack(spacing: 14) { Image(systemName: "house.fill").font(.system(size: 28)).foregroundColor(AppTheme.brand).frame(width: 42, height: 44); Text(tr("Thư mục chính")); Spacer() }
+                        .padding(.leading, 18).frame(minHeight: 60).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain).listRowInsets(EdgeInsets()).disabled(shownComps.isEmpty)
             }
             if !model.failure.isEmpty {
                 Button { refresh() } label: { Label(model.failure, systemImage: "exclamationmark.triangle").foregroundColor(.red) }
@@ -924,6 +1011,12 @@ struct Explorer: View {
             } else if model.shown.entries.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
             ForEach(model.shown.entries) { item in row(item) }
         }
+        .listStyle(.plain)
+    }
+
+    private var title: String {
+        if selecting { return String(format: tr("Đã chọn %ld"), picked.count) }
+        return directory == Self.scripts ? tr("Script của tôi") : directory == Self.home ? tr("Thư mục chính") : directory.lastPathComponent
     }
 
     /// Error of the last operation: pinned below the path bar, visible at any scroll position.
@@ -975,13 +1068,12 @@ struct Explorer: View {
             ImageLab(directory: directory)
         }
         .onDrop(of: Self.dropTypes, isTargeted: nil) { accept($0, into: dirComps) }
-        .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { pathBar; errorBar } }
+        .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { actionBar; pathBar; errorBar } }
         .onChange(of: error) { if !$0.isEmpty { Self.announce($0) } }
         .disabled(blocked)
         .overlay { busyMark }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
-        .navigationTitle(selecting ? String(format: tr("Đã chọn %ld"), picked.count)
-                         : (directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent))
+        .navigationTitle(title)
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .onAppear(perform: appeared)
         .onDisappear { onScreen = false; model.cancel() }
@@ -992,42 +1084,44 @@ struct Explorer: View {
         }
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
-                Button(selecting ? tr("Xong") : tr("Chọn")) {
-                    selecting.toggle()
-                    picked.removeAll()
-                }
-                .disabled(model.total == 0 && !selecting)
-            }
-            ToolbarItemGroup(placement: .bottomBar) {
                 if selecting {
                     // `picked` luôn là tập con của các mục đang hiện (xem onChange của model.stamp) nên chỉ cần so số lượng.
                     let all = !picked.isEmpty && picked.count >= model.shown.ids.count
-                    Button(all ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả")) { picked = all ? [] : model.shown.ids }
-                    Spacer()
-                    batchMenu
-                    Spacer()
-                    Button(role: .destructive, action: askRemovePicked) {
-                        Label(tr("Xóa"), systemImage: "trash")
-                    }
-                    .disabled(picked.isEmpty)
+                    Button(all ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả")) { picked = all ? [] : model.shown.ids }.barItem()
                 }
             }
             ToolbarItem(placement: .navigationBarTrailing) {
-                Menu {
-                    if allowAlbum { Button(tr("Công cụ ảnh")) { photoTools = true } }
-                    Button(tr("Script Lua mới")) { ask(false) }
-                    Button(tr("Văn bản mới")) { ask(false, suffix: "txt") }
-                    Button(tr("Tệp JSON mới")) { ask(false, suffix: "json") }
-                    Button(tr("Tệp trống (tên tuỳ ý)")) { ask(false, suffix: "") }
-                    Button(tr("Thư mục mới")) { ask(true) }
-                    Button(tr("Nhập tệp từ ứng dụng Tệp")) { importing = true }
-                    Button(tr("Tải tệp từ URL")) { urlPrompt = true }
-                    Button(tr("Quét mã QR")) { scan() }
-                } label: { Image(systemName: "plus") }
-                .accessibilityLabel(tr("Tạo mới"))
-                .disabled(blocked)
+                Button(selecting ? tr("Xong") : tr("Sửa")) {
+                    revealed = nil
+                    selecting.toggle()
+                    picked.removeAll()
+                }
+                .barItem().disabled(model.total == 0 && !selecting)
             }
         }
+    }
+
+    /// "New" button: the four entries of the original, then downloading from an address.
+    private var withAdding: some View {
+        screen
+        .confirmationDialog(tr("Tạo mới"), isPresented: $adding, titleVisibility: .hidden) {
+            Button(tr("Mục mới…")) { DispatchQueue.main.async { makingItem = true } }
+            if allowAlbum { Button(tr("Thư viện ảnh")) { photoTools = true } }
+            Button(tr("Xem lịch sử")) { showJournal = true }
+            Button(tr("Duyệt…")) { importing = true }
+            Button(tr("Tải tệp từ URL")) { urlPrompt = true }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
+        .confirmationDialog(tr("Mục mới"), isPresented: $makingItem, titleVisibility: .visible) {
+            Button(tr("Script Lua mới")) { ask(false) }
+            Button(tr("Văn bản mới")) { ask(false, suffix: "txt") }
+            Button(tr("Tệp JSON mới")) { ask(false, suffix: "json") }
+            Button(tr("Tệp trống (tên tuỳ ý)")) { ask(false, suffix: "") }
+            Button(tr("Thư mục mới")) { ask(true) }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
+        .sheet(isPresented: $showJournal) { JournalSheet(lines: journal.lines) }
+        .sheet(item: $sharedFiles) { ActivitySheet(items: $0.urls) }
     }
 
     /// True while `item` is set; dismissing clears it.
@@ -1060,7 +1154,7 @@ struct Explorer: View {
 
     // `body` is built in four steps: Xcode gives up type-checking one long modifier chain ("unable to type-check this expression in reasonable time").
     private var withPrompts: some View {
-        screen
+        withAdding
         .sheet(item: $sharedFile) { ActivitySheet(item: $0.target ?? $0.id) }
         // "Mở bằng…": trình người dùng chọn, trong sheet riêng; còn thay đổi chưa lưu thì hỏi trước khi đóng.
         .sheet(item: $openWith, onDismiss: refresh) { target in
@@ -1104,14 +1198,14 @@ struct Explorer: View {
         .sheet(item: $details) { item in
             NavStack {
                 ItemDetails(item: item)
-                    .toolbar { Button(tr("Đóng")) { details = nil } }
+                    .toolbar { Button(tr("Đóng")) { details = nil }.barItem() }
             }
         }
         .sheet(item: $snippet) { item in
             if let url = item.target { SnippetScreen(source: .init(bundle: nil, file: url.path)) { saveSnippet(url, $0) } }
         }
         .sheet(item: $aboutPackage) { item in
-            NavStack { PackageDetails(url: item.target ?? item.id).toolbar { Button(tr("Đóng")) { aboutPackage = nil } } }
+            NavStack { PackageDetails(url: item.target ?? item.id).toolbar { Button(tr("Đóng")) { aboutPackage = nil }.barItem() } }
         }
     }
 
@@ -1214,8 +1308,8 @@ private struct ZipPasswordSheet: View {
             }
             .navigationTitle(tr("Nén có mật khẩu…"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button(tr("Nén")) { dismiss(); done(first) }.disabled(first.isEmpty || first != second) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { dismiss() }.barItem() }
+                ToolbarItem(placement: .confirmationAction) { Button(tr("Nén")) { dismiss(); done(first) }.barItem().disabled(first.isEmpty || first != second) }
             }
         }
     }
@@ -1229,7 +1323,7 @@ struct MovePicker: View {
         NavStack {
             FolderBrowser(directory: Explorer.home, placement: placement, onPick: onPick)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: onCancel) }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: onCancel).barItem() }
                 }
         }
     }
@@ -1299,7 +1393,7 @@ private struct OpenWithSheet<Content: View>: View {
             content()
                 .environment(\.reportDocumentDirty, report)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { if dirty { confirm = true } else { close() } } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { if dirty { confirm = true } else { close() } }.barItem() }
                 }
         }
         .navigationViewStyle(.stack)
@@ -1368,14 +1462,38 @@ private extension View {
                         .navigationTitle(title)
                         .toolbar {
                             ToolbarItem(placement: .cancellationAction) {
-                                Button(tr("Hủy")) { presented.wrappedValue = false }
+                                Button(tr("Hủy")) { presented.wrappedValue = false }.barItem()
                             }
                             ToolbarItem(placement: .confirmationAction) {
-                                Button(tr("Lưu")) { presented.wrappedValue = false; save() }
+                                Button(tr("Lưu")) { presented.wrappedValue = false; save() }.barItem()
                             }
                         }
                 }
             }
+        }
+    }
+}
+
+/// Files copied or cut in one folder, waiting to be pasted in another.
+@MainActor final class FileClipboard: ObservableObject {
+    static let shared = FileClipboard()
+    @Published var held: Placement?
+}
+
+private struct SharedFiles: Identifiable { let id = UUID(); let urls: [URL] }
+
+/// Recent app events, newest last.
+private struct JournalSheet: View {
+    let lines: [String]
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavStack {
+            List {
+                if lines.isEmpty { Text(tr("Chưa có")).foregroundColor(.secondary) }
+                ForEach(lines.indices, id: \.self) { Text(lines[$0]) }
+            }
+            .navigationTitle(tr("Lịch sử"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() }.barItem() } }
         }
     }
 }

@@ -297,6 +297,12 @@ final class XuiPage: ObservableObject {
 extension XuiTheme {
     func tint(_ keys: String...) -> Color? { color(keys).map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b, opacity: $0.a) } }
     func ui(_ keys: String...) -> UIColor? { color(keys).map { UIColor(red: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) } }
+    /// Text and buttons in the bar: `navigationTitleColor`; otherwise white, or black on a light `navigationBarColor`.
+    var barText: UIColor {
+        if let c = ui("navigationTitleColor") { return c }
+        guard let b = color("navigationBarColor") else { return .white }
+        return 0.299 * b.r + 0.587 * b.g + 0.114 * b.b > 0.62 ? .black : .white
+    }
 }
 
 /// Màn hình gốc (có thanh điều hướng + nút Đóng).
@@ -306,8 +312,7 @@ struct XuiScreen: View {
     let close: () -> Void
     var body: some View {
         NavStack {
-            XuiPageView(bundle: bundle, file: file)
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng"), action: close) } }
+            XuiPageView(bundle: bundle, file: file, close: close)
         }
     }
 }
@@ -316,8 +321,10 @@ struct XuiPageView: View {
     let inherited: XuiTheme
     @StateObject private var page: XuiPage
 
-    init(bundle: URL, file: String, theme: XuiTheme = XuiTheme()) {
-        inherited = theme
+    let close: (() -> Void)?
+
+    init(bundle: URL, file: String, theme: XuiTheme = XuiTheme(), close: (() -> Void)? = nil) {
+        inherited = theme; self.close = close
         _page = StateObject(wrappedValue: XuiPage(bundle: bundle, file: file))
     }
     private var theme: XuiTheme { page.document.map { inherited.merged($0.theme) } ?? inherited }
@@ -328,9 +335,11 @@ struct XuiPageView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 // `if` phải nằm TRONG ToolbarItem: điều kiện ở mức toolbar chỉ có từ iOS 16.
-                ToolbarItem(placement: .principal) { Text(page.document?.title ?? "").font(.headline).foregroundColor(theme.tint("navigationTitleColor")) }
+                ToolbarItem(placement: .principal) { Text(page.document?.title ?? "").font(.headline).foregroundColor(Color(uiColor: theme.barText)) }
+                ToolbarItem(placement: .cancellationAction) { if let close { Button(tr("Đóng"), action: close).foregroundColor(Color(uiColor: theme.barText)) } }
             }
             .modifier(XuiChrome(theme: theme))
+            .background(XuiBarTint(color: theme.barText).frame(width: 0, height: 0))
             .tint(theme.tint("tintColor"))
             .onAppear { if page.document == nil { page.load() } else { page.refresh() } }
             .onReceive(NotificationCenter.default.publisher(for: .xuiChanged)) { _ in page.refresh() }
@@ -401,6 +410,18 @@ private struct XuiChrome: ViewModifier {
         if let p = theme.backgroundImage, let i = UIImage(contentsOfFile: p) { Image(uiImage: i).resizable().scaledToFill().ignoresSafeArea() }
         else if let c = theme.tint("backgroundColor") { c.ignoresSafeArea() }
     }
+}
+
+/// Back button of the bar this page sits in.
+private struct XuiBarTint: UIViewControllerRepresentable {
+    let color: UIColor
+    final class Probe: UIViewController {
+        var color = UIColor.white
+        override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); apply() }
+        func apply() { navigationController?.navigationBar.tintColor = color }
+    }
+    func makeUIViewController(context: Context) -> Probe { let p = Probe(); p.view.isUserInteractionEnabled = false; return p }
+    func updateUIViewController(_ p: Probe, context: Context) { p.color = color; p.apply() }
 }
 
 /// iOS 15: `List` is an opaque UITableView and SwiftUI cannot colour the bar. An empty controller inside the page finds its page and uses public API;
@@ -750,7 +771,7 @@ private struct XuiOptionRow: View {
         else if cell.flag("popoverMode") {
             Button { open = true } label: { label }.buttonStyle(.plain)
                 .popover(isPresented: $open) {
-                    NavStack { XuiOptionList(page: page, cell: cell, theme: theme).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false } } } }
+                    NavStack { XuiOptionList(page: page, cell: cell, theme: theme).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false }.barItem() } } }
                         .frame(minWidth: 320, minHeight: 360)
                 }
         } else { XuiNav(theme: theme) { XuiOptionList(page: page, cell: cell, theme: theme) } title: { label } }
@@ -839,7 +860,7 @@ private struct XuiListEditor: View {
             .listRowBackground(theme.tint("cellBackgroundColor")).listRowSeparatorTint(theme.tint("separatorColor"))
         }
         .disabled(cell.readonly)
-        .toolbar { EditButton() }
+        .toolbar { EditButton().barItem() }
         .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
         .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {

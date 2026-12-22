@@ -1,0 +1,163 @@
+import SwiftUI
+import UIKit
+
+/// Installed applications, SpringBoard and device restart (iOS/SystemControl.c), with the reason when iOS refuses.
+enum SystemControl {
+    struct App: Identifiable, Equatable {
+        let id: String, name: String, version: String, type: String, bundle: String, data: String
+    }
+    static func apps() -> [App]? {
+        autoreleasepool {
+            guard let raw = moc_sys_apps() else { return nil }
+            defer { free(raw) }
+            return String(cString: raw).split(separator: "\n").compactMap { line in
+                let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                guard f.count == 6, !f[0].isEmpty else { return nil }
+                return App(id: f[0], name: f[1].isEmpty ? f[0] : f[1], version: f[2], type: f[3], bundle: f[4], data: f[5])
+            }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        }
+    }
+    static func reason(_ code: Int32) -> String {
+        code == 0 ? "" : code == 1 ? tr("Phiên bản iOS này không có lệnh đó.") : tr("Hệ thống từ chối. Hãy cài bằng TrollStore để giữ đủ quyền.")
+    }
+}
+
+/// "Application List": user applications first, search, copy the identifier, open.
+struct AppListScreen: View {
+    @State private var apps: [SystemControl.App]?
+    @State private var failed = false
+    @State private var query = ""
+    @State private var system = false
+    @State private var note = ""
+
+    private var shown: [SystemControl.App] {
+        (apps ?? []).filter { (system || $0.type == "User") && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)) }
+    }
+    var body: some View {
+        List {
+            Toggle(tr("Hiện ứng dụng hệ thống"), isOn: $system)
+            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }
+            if failed { Text(tr("Không đọc được danh sách. Hãy cài bằng TrollStore để giữ đủ quyền.")).foregroundColor(.red) }
+            else if apps == nil { ProgressView() }
+            else if shown.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
+            ForEach(shown) { app in row(app) }
+        }
+        .listStyle(.plain)
+        .searchable(text: $query, prompt: tr("Tìm theo tên hoặc mã ứng dụng"))
+        .navigationTitle(tr("Danh sách ứng dụng"))
+        .task {
+            guard apps == nil else { return }
+            let got = await Task.detached(priority: .userInitiated) { SystemControl.apps() }.value
+            apps = got ?? []; failed = got == nil
+        }
+    }
+    private func row(_ app: SystemControl.App) -> some View {
+        Menu {
+            Button { copy(app.id) } label: { Label(tr("Sao chép mã ứng dụng"), systemImage: "doc.on.doc") }
+            if !app.bundle.isEmpty { Button { copy(app.bundle) } label: { Label(tr("Sao chép đường dẫn ứng dụng"), systemImage: "folder") } }
+            if !app.data.isEmpty { Button { copy(app.data) } label: { Label(tr("Sao chép đường dẫn dữ liệu"), systemImage: "externaldrive") } }
+            Button { note = SystemControl.reason(moc_sys_open_app(app.id)) } label: { Label(tr("Mở ứng dụng"), systemImage: "arrow.up.forward.app") }
+        } label: {
+            VStack(alignment: .leading, spacing: 3) {
+                HStack { Text(verbatim: app.name).foregroundColor(.primary); Spacer(); Text(verbatim: app.version).font(.footnote).foregroundColor(.secondary) }
+                Text(verbatim: app.id).font(.system(size: 13, design: .monospaced)).foregroundColor(AppTheme.brand).lineLimit(1).truncationMode(.middle)
+            }
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+    }
+    private func copy(_ text: String) { UIPasteboard.general.string = text; note = tr("Đã sao chép.") }
+}
+
+/// Volume buttons start, stop or offer the selected script while the app is open.
+@MainActor final class VolumeKeys: ObservableObject {
+    static let shared = VolumeKeys()
+    enum Action: Int, CaseIterable, Identifiable {
+        case menu = 0, toggle = 1, none = 2
+        var id: Int { rawValue }
+        var title: String { self == .menu ? tr("Mở menu") : self == .toggle ? tr("Chạy hoặc dừng script") : tr("Không làm gì") }
+    }
+    static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"
+    @Published private(set) var problem = ""
+    private var gesture = VolumeGesture()
+
+    /// Follows the switch in Settings. Default on, as the original.
+    func apply() {
+        let on = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
+        guard on else { _ = moc_hid_watch_volume(nil); problem = ""; return }
+        let code = moc_hid_watch_volume { usage, down in Task { @MainActor in VolumeKeys.shared.changed(Int(usage), down != 0) } }
+        problem = code == 0 ? "" : tr("Hệ thống không cho đọc phím âm lượng. Hãy cài bằng TrollStore để giữ đủ quyền.")
+    }
+
+    private func changed(_ button: Int, _ down: Bool) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if let kind = gesture.change(button, down: down, at: now) { act(button, kind) }
+        guard down else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + VolumeGesture.holdTime) {
+            if let kind = self.gesture.tick(button, at: ProcessInfo.processInfo.systemUptime) { self.act(button, kind) }
+        }
+    }
+
+    private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
+        guard UIApplication.shared.applicationState == .active else { return }
+        let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
+        let fallback = kind == .press ? Action.menu : Action.none
+        switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
+        case .menu: menu()
+        case .toggle: toggle()
+        case .none: break
+        }
+    }
+
+    private func toggle() {
+        let host = AutomationHost.shared
+        if host.running { host.requestStop(); return }
+        guard let url = host.selectedScriptURL else { AppNotices.shared.fail(tr("Chưa chọn script. Chạm vào một script trong “Script của tôi” để chọn.")); return }
+        host.runFile(url) { ok, message in if !ok { AppNotices.shared.fail(message) } }
+    }
+
+    private func menu() {
+        guard let top = topViewController(), !(top is UIAlertController) else { return }
+        let host = AutomationHost.shared, name = host.selectedScriptURL?.lastPathComponent ?? tr("Chưa chọn script")
+        let box = UIAlertController(title: "XtouchPR", message: name, preferredStyle: .alert)
+        if host.running || host.selectedScriptURL != nil { box.addAction(UIAlertAction(title: host.running ? tr("Dừng script") : tr("Chạy script"), style: .default) { _ in self.toggle() }) }
+        box.addAction(UIAlertAction(title: tr("Hủy"), style: .cancel))
+        top.present(box, animated: true)
+    }
+}
+
+/// "Shortcut Config".
+struct ShortcutScreen: View {
+    @ObservedObject private var keys = VolumeKeys.shared
+    @AppStorage(VolumeKeys.enabledKey) private var enabled = true
+    @AppStorage(VolumeKeys.pressUp) private var pressUp = VolumeKeys.Action.menu.rawValue
+    @AppStorage(VolumeKeys.pressDown) private var pressDown = VolumeKeys.Action.menu.rawValue
+    @AppStorage(VolumeKeys.holdUp) private var holdUp = VolumeKeys.Action.none.rawValue
+    @AppStorage(VolumeKeys.holdDown) private var holdDown = VolumeKeys.Action.none.rawValue
+
+    var body: some View {
+        List {
+            Section {
+                Toggle(isOn: $enabled) { MoreRow(title: tr("Bật phím tắt"), symbol: "switch.2") }.frame(minHeight: 48)
+                if !keys.problem.isEmpty { Text(keys.problem).font(.footnote).foregroundColor(.red) }
+            } footer: { Text(tr("Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình.")) }
+            Section(tr("Phím âm lượng")) {
+                choice(tr("Nhấn “Âm lượng +”"), $pressUp)
+                choice(tr("Nhấn “Âm lượng −”"), $pressDown)
+                choice(tr("Nhấn giữ “Âm lượng +”"), $holdUp)
+                choice(tr("Nhấn giữ “Âm lượng −”"), $holdDown)
+            }
+            .disabled(!enabled)
+        }
+        .listStyle(.grouped)
+        .navigationTitle(tr("Phím tắt"))
+        .onChange(of: enabled) { _ in keys.apply() }
+    }
+    private func choice(_ title: String, _ value: Binding<Int>) -> some View {
+        HStack {                                                        // the menu style hides the title of a picker on iOS 15
+            Text(title)
+            Spacer()
+            Picker(title, selection: value) { ForEach(VolumeKeys.Action.allCases) { Text($0.title).tag($0.rawValue) } }.pickerStyle(.menu).labelsHidden()
+        }
+        .frame(minHeight: 44)
+    }
+}

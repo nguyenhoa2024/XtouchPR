@@ -1,4 +1,5 @@
 #include "Bridge.h"
+#include "SystemControl.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -302,6 +303,37 @@ int moc_hid_key2(const char *name, int down) {
 }
 
 void moc_hid_key(const char *name, int down) { (void)moc_hid_key2(name, down); }
+
+/* Volume buttons: events of the consumer page, read with com.apple.private.hid.client.event-monitor. A client of its own: `gClient` only sends. */
+typedef void (*fn_event_cb)(void *target, void *refcon, void *service, IOHIDEventRef event);
+typedef void (*fn_register)(IOHIDEventSystemClientRef, fn_event_cb, void *target, void *refcon);
+typedef void (*fn_schedule)(IOHIDEventSystemClientRef, CFRunLoopRef, CFStringRef);
+typedef uint32_t (*fn_event_type)(IOHIDEventRef);
+typedef CFIndex (*fn_event_value)(IOHIDEventRef, uint32_t);
+enum { kEventKeyboard = 3, kKeyboardPage = 3 << 16, kKeyboardUsage = 3 << 16 | 1, kKeyboardDown = 3 << 16 | 2 };
+static void (*volume_changed)(int usage, int down);
+static fn_event_type p_type;
+static fn_event_value p_value;
+static void volume_event(void *target, void *refcon, void *service, IOHIDEventRef e) {
+    (void)target; (void)refcon; (void)service;
+    if (!volume_changed || p_type(e) != kEventKeyboard || p_value(e, kKeyboardPage) != 0x0C) return;
+    int usage = (int)p_value(e, kKeyboardUsage);
+    if (usage == 0xE9 || usage == 0xEA) volume_changed(usage, p_value(e, kKeyboardDown) != 0);
+}
+int moc_hid_watch_volume(void (*changed)(int usage, int down)) {
+    static IOHIDEventSystemClientRef watcher;
+    volume_changed = changed;
+    if (!changed || watcher) return 0;
+    fn_client_create make = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
+    fn_register reg = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback");
+    fn_schedule sched = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop");
+    p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
+    p_value = (fn_event_value)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
+    if (!make || !reg || !sched || !p_type || !p_value || !(watcher = make(kCFAllocatorDefault))) { volume_changed = 0; return 1; }
+    sched(watcher, CFRunLoopGetMain(), kCFRunLoopDefaultMode);
+    reg(watcher, volume_event, 0, 0);
+    return 0;
+}
 
 #else
 // Không phải iOS: để stub test (tests/auto.c) cung cấp moc_hid_*.

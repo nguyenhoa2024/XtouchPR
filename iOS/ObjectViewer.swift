@@ -98,6 +98,6 @@ private struct ObjectValueView: View {
             Text(verbatim: node.text).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
         }
         .navigationTitle(title)
-        .toolbar { Button(tr("Sao chép")) { UIPasteboard.general.string = node.text } }
+        .toolbar { Button(tr("Sao chép")) { UIPasteboard.general.string = node.text }.barItem() }
     }
 }

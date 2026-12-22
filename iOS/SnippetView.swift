@@ -35,9 +35,9 @@ struct SnippetScreen: View {
             .navigationTitle(spec.map { $0.pickers.count > 1 ? "\($0.name) (\(min(values.count + 1, $0.pickers.count))/\($0.pickers.count))" : $0.name } ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { run += 1; dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { run += 1; dismiss() }.barItem() }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    if !values.isEmpty && !busy { Button(tr("Quay lại")) { failure = nil; values.removeLast() } }
+                    if !values.isEmpty && !busy { Button(tr("Quay lại")) { failure = nil; values.removeLast() }.barItem() }
                 }
             }
         }
@@ -238,7 +238,7 @@ struct SnippetMenu: View {
                         switch got { case .success(let list): files = list; case .failure(let e): problem = e.localizedDescription }
                     }
                     .navigationTitle("Snippet").navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = false } } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = false }.barItem() } }
                 }
                 .sheet(isPresented: Binding(get: { running != nil }, set: { if !$0 { running = nil } })) {
                     if let f = running { SnippetScreen(source: .init(bundle: nil, file: f.path)) { v in open = false; if let v { insert(v.output) } } }

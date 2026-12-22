@@ -397,6 +397,8 @@ public struct AccessibilityChildBehavior { public static let ignore = Self(), co
 public struct AccessibilityActionKind: Equatable { public static let `default` = Self() }
 public struct KeyEquivalent: ExpressibleByExtendedGraphemeClusterLiteral { public init(extendedGraphemeClusterLiteral c: Character) {} }
 public struct EventModifiers: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = Self(rawValue: 1), shift = Self(rawValue: 2), option = Self(rawValue: 4), control = Self(rawValue: 8) }
+public struct Path: Shape { public init() {}; public mutating func move(to: CGPoint) {}; public mutating func addLine(to: CGPoint) {}; public mutating func addQuadCurve(to: CGPoint, control: CGPoint) {}; public mutating func closeSubpath() {}; public func path(in r: CGRect) -> Path { self } }
+extension Animation { public static func easeOut(duration: Double) -> Animation { fatalError() } }
 public struct Animation: Equatable { public static let `default` = Self(); public static func easeInOut(duration: Double) -> Self { .default }; public static var easeInOut: Self { .default } }
 public func withAnimation<R>(_ a: Animation? = .default, _ b: () throws -> R) rethrows -> R { try b() }
 public struct SafeAreaRegions: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let all = Self(rawValue: 3), container = Self(rawValue: 1), keyboard = Self(rawValue: 2) }

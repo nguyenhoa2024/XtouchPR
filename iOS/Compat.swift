@@ -8,9 +8,9 @@ struct NavStack<Content: View>: View {
 
     var body: some View {
         if #available(iOS 16, *) {
-            NavigationStack { content() }
+            NavigationStack { content().navigationBarTitleDisplayMode(.inline) }
         } else {
-            NavigationView { content() }.navigationViewStyle(.stack)
+            NavigationView { content().navigationBarTitleDisplayMode(.inline) }.navigationViewStyle(.stack)
         }
     }
 }
@@ -55,10 +55,12 @@ extension View {
 }
 
 struct ActivitySheet: UIViewControllerRepresentable {
-    let item: Any
+    let items: [Any]
+    init(item: Any) { items = [item] }
+    init(items: [Any]) { self.items = items }
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: [item], applicationActivities: nil)
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
     }
 
     func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}

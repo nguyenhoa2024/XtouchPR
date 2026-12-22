@@ -16,7 +16,7 @@ struct UnsavedNavigation: ViewModifier {
                 // iOS 15: ToolbarContentBuilder chưa hỗ trợ `if` (chỉ từ iOS 16) → đặt điều kiện
                 // bên trong ToolbarItem (ViewBuilder). Không dirty → item rỗng, nút Back hệ thống vẫn hiện.
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if dirty && report == nil { Button(tr("Quay lại")) { confirm = true } }
+                    if dirty && report == nil { Button(tr("Quay lại")) { confirm = true }.barItem() }
                 }
             }
             .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $confirm, titleVisibility: .visible) {

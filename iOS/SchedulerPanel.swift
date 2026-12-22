@@ -40,7 +40,7 @@ struct SchedulerPanel: View {
         .onChange(of: scheduler.earliestDeadline()) { _ in submitBackground() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
-                Button { showAdd = true } label: { Image(systemName: "plus") }
+                Button { showAdd = true } label: { Image(systemName: "plus") }.barItem()
                     .accessibilityLabel(tr("Tác vụ mới"))
                     .disabled(scheduler.isLoading || scheduler.tasksUnreadable)
             }
@@ -276,10 +276,10 @@ struct TaskEditor: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Hủy")) { if changed { asking = true } else { dismiss() } }
+                    Button(tr("Hủy")) { if changed { asking = true } else { dismiss() } }.barItem()
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Lưu")) { check() }
+                    Button(tr("Lưu")) { check() }.barItem()
                         .disabled(!canSave)
                 }
             }

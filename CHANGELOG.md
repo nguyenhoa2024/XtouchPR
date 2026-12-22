@@ -18,6 +18,11 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `sys.reboot` trả `nil` và lý do iOS không cho.
 
 ### Mới
+- **Giao diện theo bố cục bản gốc**: mở ứng dụng vào thẳng "Script của tôi" (`lua/scripts`); iPhone còn 2 tab (Script của tôi, Khác); thanh 4 nút quét/tạo/sắp xếp/dán; chạm để chọn script, vuốt hoặc nút ⓘ để Chạy, Sửa,
+  Chi tiết, Xoá; tab Khác đủ các nhóm của bản gốc. Màu mới, có chế độ tối, chữ trắng trên nền màu đạt độ tương phản 4,5:1. Biểu tượng tệp tự vẽ.
+- **Danh sách ứng dụng, khởi động lại SpringBoard, khởi động lại thiết bị, phím âm lượng** (`iOS/SystemControl.c`, `iOS/HID.c`): cần cài giữ đủ quyền (TrollStore). Phím âm lượng chỉ có tác dụng khi ứng dụng đang mở. Chưa thử trên máy.
+- Sao chép, cắt ở thư mục này rồi dán ở thư mục khác.
+- Màn Giấy phép & thiết bị; mã gõ chữ thường, có dấu cách hoặc sai kiểu gạch ngang được tự sửa.
 - **CoreML**: `coreml.*` đủ các hàm của tài liệu — mô hình, tensor, tiền xử lý ảnh, YOLO/DB/CTC, tách từ WordPiece/BPE/SentencePiece (`docs/COREML.md`).
 - **ONNX Runtime** (tuỳ chọn, `project.onnx.yml`): `onnxruntime.session` và IOBinding (`docs/ONNXRUNTIME.md`).
 - **`cv.*` chạy ở mọi bản dựng**: 13 hàm trước đây cần OpenCV nay có bản C thuần cho cùng kết quả; `image:cv_detect_templates` tìm được mẫu bị xoay, co giãn, nghiêng.

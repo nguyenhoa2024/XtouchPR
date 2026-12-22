@@ -1,6 +1,7 @@
 #include "../Shared/FrameShare.h"
 #include <stddef.h>
 #include <stdint.h>
+#include "SystemControl.h"
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
 int moc_check_syntax(const char *code, char *out, size_t capacity);
