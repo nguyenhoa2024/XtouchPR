@@ -38,7 +38,7 @@ do local a = utils.launch_args() eq(a.type, 'spawn') eq(a.path, '') eq(a.spawn_a
 eq(XXT_PKG_TYPE, 'trollstore') eq(XXT_INTER_NAME, '1ferver') eq(JB_ROOT_DIR, '/') eq(ROOT_USR_BIN_PATH, '/usr/bin') eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/')
 for _, n in ipairs { 'answer_call', 'reject_call' } do eq(select('#', _G[n]()), 0) end eq(get_call_address(), '') eq(utils.video_to_album('/none.mp4'), false)
 -- badge, switches, waiting operations
-eq(app.set_badge(qq, 7), true) eq(_test_badge(), '7') eq(app.set_badge(qq, '0'), true) eq(_test_badge(), '') eq(app.set_badge(none, '1'), false)
+eq(select('#', app.set_badge(qq, 7)), 0) eq(_test_badge(), '7') app.set_badge(qq, '0') eq(_test_badge(), '') eq(app.set_badge(none, '1'), false)
 for _, n in ipairs { 'mute', 'reduce_motion_slide' } do local is = 'is_' .. n .. '_on' eq(device[is](), false) eq(device[n .. '_on'](), true) eq(device[is](), true) eq(device[n .. '_off'](), true) eq(device[is](), false) end
 eq(device.lock_orien(), true) eq(device.is_orien_locked(), true) eq(device.unlock_orien(), true) eq(device.is_orien_locked(), false) eq(device.auto_brightness_on(), false) eq(device.is_auto_brightness_on(), false) eq(type(select(2, device.auto_brightness_on())), 'string')
 eq(device.is_airplane_on(), false) eq(device.is_bluetooth_on(), true) eq(device.airplane_mode_on, device.turn_on_airplane) eq(device.wifi_off, device.turn_off_wifi) eq(device.vpn_on, device.turn_on_vpn) eq(device.reset_resolution(), false) eq(device.change_resolution(750, 1334), false)

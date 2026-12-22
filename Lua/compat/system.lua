@@ -30,7 +30,7 @@ end
 local function ask(kind, spec)
   local req = json.encode(spec or json.EMPTY_OBJECT) if not req then return nil, kind .. ': bad arguments' end
   local job <close>, why = P.dialog(kind, req, true) if not job then return nil, why end
-  while not job:done() do msleep(2) end
+  local wait = job.wait if not (wait and wait(job, 20)) then while not job:done() do msleep(5) end end
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, kind .. ': no answer' end
   if not t.ok then return nil, t.error or kind .. ': refused' end t.ok = nil return t
@@ -106,8 +106,8 @@ do
   function app.plugin_info(...) return list(info(text('app.plugin_info', 1, nil, ...), 'plugins') or {}) end
   function app.notification_permissions(...) local bid = text('app.notification_permissions', 1, nil, ...) return N.notifications and N.notifications(bid) or nil end
   function app.now_playing_bid() return N.playing and N.playing() or '' end
-  function app.set_badge(...)                                                                          -- '' or '0' takes the badge away
-    local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge and N.badge(bid, value == '0' and '' or value) then return true end return false, missing('app.set_badge')
+  function app.set_badge(...)                                                                          -- '' or '0' takes the badge away; SpringBoard does not say whether it obeyed: nothing is returned, as in the original
+    local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge and N.badge(bid, value == '0' and '' or value) then return end return false, missing('app.set_badge')
   end
   if N.procs then function app.all_procs() local t = N.procs() if t then return t end return old.all_procs() end end
   function app.lsof(...)
@@ -191,7 +191,8 @@ do
   -- With the system's Wi-Fi service there is no question to the user; without it iOS asks.
   local function join(fn) return function(...)
     local ssid, password, ms = join_args(fn, text(fn, 1, 'SSID non-empty', ...), ...) if not ms then return false, fn .. TIME end if not N.wifi_start then return old.join_wifi(ssid, password, ms) end
-    local ok, e = begin(fn, ms, ssid, password) if ok then ok, e = finish() end if ok then return true end return false, e
+    local ok, e = begin(fn, ms, ssid, password) if ok then ok, e = finish() end if ok then return true end
+    if e:find('not available', 1, true) or e:find('no access', 1, true) or e:find('scan refused', 1, true) then return old.join_wifi(ssid, password, ms) end return false, e
   end end
   device.join_wifi_safe, device.join_wifi_unsafe = join('device.join_wifi_safe'), join('device.join_wifi_unsafe') device.join_wifi = device.join_wifi_safe
   function device.disconnect_wifi() local ok = N.wifi_leave and N.wifi_leave() if ok then return true end return false, missing('device.disconnect_wifi') end
@@ -226,12 +227,12 @@ do
     for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return true end key.press('ESCAPE') msleep(400) end
     if N.alert_shown() == false then return true end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'
   end
-  function sys.hide_keyboard() local ok, e = key.press(0x0C, 0x1AE) if ok then return true end return false, e end                -- the key "show or hide the keyboard on the screen"
+  function sys.hide_keyboard() local ok, e = key.press(0x0C, 0x1AE) if not ok then return false, e end end                         -- the key "show or hide the keyboard on the screen"
 end
 
 -- ---------- clear ----------
 do
-  function clear.memory() collectgarbage() collectgarbage() if N.relief then N.relief() end return true end                       -- memory of XtouchPR only: iOS does not let one application empty another
+  function clear.memory() collectgarbage() collectgarbage() if N.relief then N.relief() end end                                   -- memory of XtouchPR only: iOS does not let one application empty another
   -- Assumed layout of the text: a Lua table. The advertising identifier can be made new; the identifiers per vendor stay with the applications, and old values cannot be written back.
   function clear.idfav(...)
     local want = ... if want ~= nil and type(want) ~= 'string' then bad('clear.idfav', 1, 'new_idfavs', 'opt.string', ...) end
