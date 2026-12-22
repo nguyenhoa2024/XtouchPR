@@ -816,3 +816,5 @@
 "Cổng phải là số từ 1024 đến 65535." = "The port must be a number from 1024 to 65535.";
 "Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại." = "The screen stays on while the server is running. The server pauses when you leave the app and starts again when you return.";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang." = "The home folder is now “%@”. Files from the earlier version are untouched in “%@”; use “Import from Files” to bring them over.";
+"Hiện mã" = "Show key";
+"Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1." = "The key was typed incorrectly. Keys look like XTPR-XXXX-XXXX-XXXX-XXXX, without the letters I and O or the digits 0 and 1.";

@@ -818,3 +818,5 @@
 "Cổng phải là số từ 1024 đến 65535." = "Cổng phải là số từ 1024 đến 65535.";
 "Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại." = "Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại.";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang." = "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang.";
+"Hiện mã" = "Hiện mã";
+"Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1." = "Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.";

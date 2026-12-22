@@ -137,6 +137,7 @@ struct LicenseView: View {
     @State private var clearHistory = false
     @State private var explorerID = UUID()
     @State private var input = ""
+    @State private var showKey = false
     @State private var message = tr("Nhập mã để kích hoạt.")
     @State private var activationError = ""      // mã MỚI không dùng được trong khi giấy phép cũ vẫn chạy
     @State private var recoveryError = ""
@@ -355,8 +356,11 @@ struct LicenseView: View {
     /// Không cấu hình máy chủ thì không có gì để kích hoạt: cả mục này không hiện.
     private var activation: some View {
         Section(tr("Kích hoạt trên thiết bị này")) {
-            SecureField(tr("Mã giấy phép"), text: $input)
-                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+            Group {
+                if showKey { TextField(tr("Mã giấy phép"), text: $input) } else { SecureField(tr("Mã giấy phép"), text: $input) }
+            }
+            .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+            Toggle(tr("Hiện mã"), isOn: $showKey)
             #if os(iOS)
             // Tự điền từ bộ nhớ tạm (bản gốc: autofill trường license). Chỉ đọc khi người dùng bấm.
             Button(tr("Dán mã từ bộ nhớ tạm")) {
@@ -499,7 +503,7 @@ struct LicenseView: View {
                   let host = url.host, !host.isEmpty else {
                 refuse(tr("Chưa cấu hình máy chủ.")); return
             }
-            let entered = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            let entered = LicensePolicy.normalized(input)
             let credentials = try await Task.detached { () -> Credentials in
                 var c = try Credentials.load()
                 if activate { c.key = entered }
@@ -516,7 +520,8 @@ struct LicenseView: View {
             guard status == 200 || status == 400 else { throw URLError(.badServerResponse) }
             let result = try JSONDecoder().decode(LicenseReply.self, from: data)
             guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
-                refuse(tr(LicenseVerifier.message(for: result.reason)))
+                let malformed = activate && ["invalid", "not_found"].contains(result.reason ?? "") && !LicensePolicy.looksIssued(entered)
+                refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseVerifier.message(for: result.reason)))
                 return
             }
             var keys: LicenseVerifier.Keys = [:]

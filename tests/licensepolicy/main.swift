@@ -56,4 +56,14 @@ check(none.after(.refused, activating: true, now: now) == none && none.after(.un
 check(live.after(.refused, activating: true, now: year) == none && live.after(.unreachable, activating: false, now: later) == none && live.after(.verified(now), activating: false, now: now) == none, "hết hạn thì không giữ")
 check(LicenseSession.unlocked.usable && LicenseSession.unlocked.expiry == .distantFuture && !none.usable, "không cấu hình máy chủ")
 
+// typed and pasted keys: the server compares character by character
+let issued = "XTPR-7K9F-ABCD-N2B5-M8QZ"
+for typed in [issued, "xtpr-7k9f-abcd-n2b5-m8qz", " XTPR-7K9F-ABCD-N2B5-M8QZ\n", "XTPR 7K9F ABCD N2B5 M8QZ", "XTPR7K9FABCDN2B5M8QZ", "xtpr\u{2013}7k9f\u{2014}abcd\u{2011}n2b5\u{2212}m8qz",
+              "XTPR-7K9F-\nABCD-N2B5-M8QZ", "XTPR-7K9F-ABCD-N2B5-M8QZ\u{200B}", "XTPR--7K9F-ABCD-N2B5-M8QZ"] {
+    check(LicensePolicy.normalized(typed) == issued, "typed key \(typed.debugDescription)"); check(LicensePolicy.pastedKey(typed) == issued, "pasted key \(typed.debugDescription)")
+}
+for other in ["aB3_x-Yz9kLmNoPqRsTuVwXy", "XTPR-7K9F-ABCD-N2B5", "N-B5M8", "ABCD-7K9F-ABCD-N2B5-M8QZ", "XTPR-7K9F-ABCD-N2B5-M8Q\u{00C9}"] { check(LicensePolicy.normalized("  " + other + "\n") == other, "other text kept: " + other) }
+check(LicensePolicy.normalized(" \n") == "" && LicensePolicy.pastedKey("two words") == nil && LicensePolicy.pastedKey("") == nil, "empty and foreign text")
+check(LicensePolicy.looksIssued(issued) && !LicensePolicy.looksIssued("XTPR-7K9F-ABCD-N2B5-M8Q0") && !LicensePolicy.looksIssued("XTPR-7K9I-ABCD-N2B5-M8QZ") && !LicensePolicy.looksIssued("N-B5M8") && !LicensePolicy.looksIssued(""), "form of an issued key")
+
 if fails == 0 { print("LICENSEPOLICY OK") } else { print("LICENSEPOLICY FAIL (\(fails))"); exit(1) }

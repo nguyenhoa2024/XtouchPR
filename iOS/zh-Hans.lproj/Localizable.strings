@@ -818,3 +818,5 @@
 "Cổng phải là số từ 1024 đến 65535." = "端口必须是 1024 到 65535 之间的数字。";
 "Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại." = "服务器运行时屏幕保持常亮。离开应用时服务器会暂停，返回后自动恢复。";
 "Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang." = "主目录现为“%@”。旧版本的文件仍原样保留在“%@”；可用“从‘文件’导入”移入。";
+"Hiện mã" = "显示许可证代码";
+"Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1." = "许可证代码输入有误。格式为 XTPR-XXXX-XXXX-XXXX-XXXX，不含字母 I、O 和数字 0、1。";
