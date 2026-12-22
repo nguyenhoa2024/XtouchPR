@@ -562,3 +562,5 @@ extension MutableCollection { public mutating func move(fromOffsets: IndexSet, t
 // AttributedString + thuộc tính SwiftUI
 public struct _AttrStub {}
 extension AttributedString { public var foregroundColor: Color? { get { nil } set {} }; public var font: Font? { get { nil } set {} }; public var backgroundColor: Color? { get { nil } set {} } }
+public struct EquatableView<Content: Equatable & View>: View { public var content: Content; public init(content: Content) { self.content = content }; public var body: Never { fatalError() } }
+extension View where Self: Equatable { nonisolated public func equatable() -> EquatableView<Self> { EquatableView(content: self) } }

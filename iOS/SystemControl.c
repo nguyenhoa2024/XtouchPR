@@ -180,6 +180,12 @@ char *moc_sys_answer(const char *question){
     return out;
 }
 
+/* One row BGRA -> RGBA, opaque; whole words, so that the compiler makes it a vector loop. Returns the OR of all pixels. */
+static uint32_t bgra_row(const uint32_t *restrict a, uint32_t *restrict b, int w){
+    uint32_t seen = 0;
+    for(int x = 0; x < w; x++){ uint32_t p = a[x]; seen |= p; b[x] = 0xFF000000u | (p & 0xFF00u) | (p >> 16 & 0xFFu) | (p & 0xFFu) << 16; }
+    return seen;
+}
 /* The composited display, in portrait pixels, RGBA. One surface is reused: a script may take ten pictures a second. */
 int moc_sys_screen(int w, int h, unsigned char **out){
     static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -204,11 +210,8 @@ int moc_sys_screen(int w, int h, unsigned char **out){
     if(surface){
         render(0, text("LCD"), surface, 0, 0);
         if(lock(surface, 1, NULL) == 0){
-            const unsigned char *src = base(surface); size_t row = stride(surface); unsigned seen = 0;
-            for(int y = 0; src && y < h; y++){
-                const unsigned char *a = src + (size_t)y * row; unsigned char *b = px + (size_t)y * (size_t)w * 4;
-                for(int x = 0; x < w; x++, a += 4, b += 4){ b[0] = a[2]; b[1] = a[1]; b[2] = a[0]; b[3] = 255; seen |= a[0] | a[1] | a[2] | a[3]; }
-            }
+            const unsigned char *src = base(surface); size_t row = stride(surface); uint32_t seen = 0;
+            for(int y = 0; src && y < h; y++) seen |= bgra_row((const uint32_t *)(const void *)(src + (size_t)y * row), (uint32_t *)(void *)(px + (size_t)y * (size_t)w * 4), w);
             unlock(surface, 1, NULL);
             rc = seen ? 0 : 2;                                                     /* nothing was drawn: capture is not allowed */
         }

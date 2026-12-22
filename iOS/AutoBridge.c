@@ -3034,12 +3034,13 @@ static int net_ack(lua_State *L){
     pthread_mutex_unlock(&j->lock);
     return 0;
 }
+static int net_wait(lua_State *L);
 static NetJob *net_new(lua_State *L,size_t bytes){
     if(engine_closing(L)) luaL_error(L,"script đang kết thúc");
     NetJob **p=lua_newuserdatauv(L,sizeof *p,0);
     *p=NULL;
     if(luaL_newmetatable(L,"moc.net")){
-        static const luaL_Reg methods[]={{"done",net_done},{"cancel",net_cancel},{"ack",net_ack},{"event",net_poll},
+        static const luaL_Reg methods[]={{"done",net_done},{"wait",net_wait},{"cancel",net_cancel},{"ack",net_ack},{"event",net_poll},
             {"__gc",net_gc},{"__close",net_gc},{NULL,NULL}};
         luaL_setfuncs(L,methods,0);
         lua_pushvalue(L,-1); lua_setfield(L,-2,"__index");
@@ -3057,9 +3058,21 @@ static NetJob *net_new(lua_State *L,size_t bytes){
 static void *net_run(void *p){
     NetJob *j=p;
     j->work(j);
+    pthread_mutex_lock(&j->lock);
     atomic_store(&j->finished,1);
+    pthread_cond_broadcast(&j->wake);
+    pthread_mutex_unlock(&j->lock);
     net_release(j);
     return NULL;
+}
+/* job:wait(ms) -> finished. Blocks this thread for a moment instead of sleeping a fixed step: most system calls answer within a millisecond. For jobs without ack/event. */
+static int net_wait(lua_State *L){
+    NetJob *j = net_check(L,1); lua_Number ms = luaL_checknumber(L,2); luaL_argcheck(L, ms >= 0 && ms <= 100, 2, "0..100");
+    struct timespec t; clock_gettime(CLOCK_REALTIME,&t); t.tv_nsec += (long)(ms*1e6); while(t.tv_nsec >= 1000000000L){ t.tv_nsec -= 1000000000L; t.tv_sec++; }
+    pthread_mutex_lock(&j->lock);
+    while(!net_finished(j) && pthread_cond_timedwait(&j->wake,&j->lock,&t) == 0){}
+    pthread_mutex_unlock(&j->lock);
+    lua_pushboolean(L,net_finished(j)); return 1;
 }
 static int net_start(lua_State *L,NetJob *j,void (*work)(NetJob *)){
     pthread_t t;
