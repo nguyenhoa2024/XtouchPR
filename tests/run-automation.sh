@@ -422,7 +422,8 @@ fi
 # 3y1c) Gọi ngẫu nhiên mọi hàm của engine với đối số bất kỳ, dưới ASan/UBSan: không sập, không tràn số, không treo.
 cc -std=c11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/fuzz.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/fuzz"
 mkdir -p "$dir/fz"; (cd "$dir/fz"; "$dir/fuzz" "$OLDPWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK")
-echo "PASS: fuzz 12 000 lời gọi hàm engine (ASan/UBSan)"
+(cd "$dir/fz"; "$dir/fuzz" "$OLDPWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK")
+echo "PASS: fuzz 12 000 lời gọi hàm engine + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
 
 # 3y2) /api/proc-value|proc-queue|proc-dict: thao tác, base64/byte bất kỳ, lỗi, trần lệnh, đồng thời với script đang chạy.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/procapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/procapi" 2>/dev/null
