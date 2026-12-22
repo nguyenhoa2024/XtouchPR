@@ -16,7 +16,8 @@ for name,suffix in zip(["Moc","MocWidget","XtouchPRTests","XtouchPRUITests"],[""
     check(t["platform"]=="iOS" and t["deploymentTarget"]=="15.0" and t["settings"]["PRODUCT_BUNDLE_IDENTIFIER"]==base+suffix,name+" id & iOS")
 app=targets["Moc"]
 members={
-    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn"}),
+    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn",
+        "third_party/mbedtls/library","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/lua-zlib","third_party/libzip","third_party/lua-zip","third_party/lua-archive"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
     "XtouchPRUITests": ("bundle.ui-testing", {"tests/native/XtouchPRUITests.swift"}),
@@ -28,7 +29,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/lua-zlib","third_party/libzip","third_party/lua-zip","third_party/lua-archive") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans"],"Widget localizations")
@@ -61,7 +62,7 @@ check({p.stem for p in P("Lua/xui").glob("*.c")}=={"xui_embed"} and P("Lua/xui/x
       and {p.stem for p in P("Lua/handbook").glob("*.c")}=={"handbook_embed","coreml_embed"} and P("Lua/handbook/handbook.lua").is_file() and P("Lua/handbook/coreml.lua").is_file()
       and {p.name for p in P("Shared").glob("*.[ch]")}=={"FrameShare.c","FrameShare.h"},"embedded XUI builder and FrameShare")
 ls_src=P("third_party/luasocket/src")
-check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket mime moc_resolve options select tcp timeout udp usocket".split())
+check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket mime moc_resolve options select serial tcp timeout udp unix unixdgram unixstream usocket".split())
       and not list(ls_src.glob("*.lua")) and P("third_party/luasocket/LICENSE").is_file()
       and "moc_luasocket_stopping" in (ls_src/"usocket.c").read_text() and "signal(SIGPIPE, SIG_IGN);" not in (ls_src/"usocket.c").read_text()
       and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text() and "#define getaddrinfo moc_getaddrinfo" in (ls_src/"inet.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")

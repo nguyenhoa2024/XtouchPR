@@ -40,7 +40,7 @@ func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, St
                          Unmanaged.passUnretained(state).toOpaque(), { ctx, op, ptr, a, b, c, _ in
         let state = Unmanaged<State>.fromOpaque(ctx!).takeUnretainedValue()
         switch op {
-        case 1: state.total = a; state.status = b; return b >= 400 ? 1 : 0
+        case 1: state.total = a; state.status = b; return b >= 400 && a < 0 ? 1 : 0
         case 2: state.bytes.append(ptr!.assumingMemoryBound(to: UInt8.self), count: Int(a))
         case 3: state.progress.append(c)
         default: return state.cancel ? 1 : 0
@@ -57,12 +57,13 @@ for path in ["bad", "ignore"] {
     let (state, error) = test(path, 2)
     precondition(state.bytes.isEmpty && error == "Requested range was not delivered by the server")
 }
-for start in [Int64(0), 2] {                 // trang báo lỗi: bên nhận được mã HTTP, không nhận nội dung
-    let (state, error) = test("missing", start)
-    precondition(state.status == 404 && state.bytes.isEmpty && error != nil)
+do {                                         // an error page is delivered as any answer, as in the original; it is never appended to a partial file
+    let (whole, none) = test("missing", 0), (part, error) = test("missing", 2)
+    precondition(whole.status == 404 && whole.bytes == Data("abc".utf8) && none == nil)
+    precondition(part.status == 404 && part.bytes.isEmpty && error != nil)
 }
 precondition(test("progress", 0).0.status == 200)
-precondition(test("timeout", 0).1?.contains("hết thời gian") == true)
+precondition(test("timeout", 0).1?.contains("[-1001]") == true)
 precondition(test("timeout", 0, true).1?.contains("đã dừng") == true)
 precondition(test("progress", -1).0.progress.last == 3)
 print("HTTPHOST OK")

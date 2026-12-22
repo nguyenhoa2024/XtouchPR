@@ -569,6 +569,9 @@ python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
 echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
+# Network part of Lua/compat with real servers on the loopback address (needs swiftc, openssl).
+bash tests/compat-net.sh "$dir/compat-net" | tail -1 | grep -qE "COMPAT-NET OK|^SKIP"
+echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
 python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
 #     Fixture âm (R24-02/03): mục lạ/sai khuôn/trùng tên ở bất kỳ nguồn nào phải làm credits_sync FAIL.
 python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"

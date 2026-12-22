@@ -3218,7 +3218,7 @@ static int http_notify(void *ctx,int op,const void *bytes,int64_t a,int64_t b,in
         }
     }else if(op==1){
         if(j->file){ j->failure="http: phản hồi lặp"; return 1; }
-        if(b && (b<200 || b>=300)){ snprintf(j->note,sizeof j->note,"http: máy chủ trả mã %d",(int)b); j->failure=j->note; return 1; }
+        if(b && (b<200 || b>=300) && j->start>0){ snprintf(j->note,sizeof j->note,"http: máy chủ trả mã %d",(int)b); j->failure=j->note; return 1; }
         j->total=a;
         if(!j->resume){ if(!(j->file=fresh_open(&j->fresh,j->path))) j->failure="http: không mở được tệp đích"; return !j->file; }
         j->file=moc_safe_fopen(j->path,j->start?"r+b":"wb");

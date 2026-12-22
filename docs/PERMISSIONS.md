@@ -28,7 +28,7 @@
 - **Điều kiện:** chạy trên ảnh do phần chụp (mục 3) cấp. Bản thân OCR không bị giới hạn quyền.
 
 ## 5. Không cần entitlement đặc biệt (chỉ cần chuỗi mục đích trong Info.plist — quyền CÔNG KHAI)
-- **Mạng nội bộ** (tab Điều khiển → XXTouch qua HTTP LAN): `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking`. iOS sẽ hỏi người dùng 1 lần. KHÔNG cần Apple duyệt.
+- **Mạng nội bộ** (tab Điều khiển → XXTouch qua HTTP LAN): `NSLocalNetworkUsageDescription` + ATS `NSAllowsArbitraryLoads`. iOS sẽ hỏi người dùng 1 lần. KHÔNG cần Apple duyệt.
 - **Thư viện ảnh** (OCR/ImageLab nhập ảnh): `NSPhotoLibraryUsageDescription` (đọc) + `NSPhotoLibraryAddUsageDescription` (lưu). Quyền người dùng, không cần Apple duyệt.
 
 ## 6. Không cần quyền gì
@@ -41,7 +41,7 @@
     `BGTaskSchedulerPermittedIdentifiers` trong Info.plist. **Chủ dự án** bật sau; hiện tác vụ tới hạn chạy BÙ khi mở lại app.
     iOS vẫn giới hạn thời điểm/thời lượng nền — không đảm bảo chạy đúng giây khi máy khóa.
 - **Web Control** — máy chủ HTTP nhúng trong LAN:
-  - **Mạng nội bộ:** `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` (ĐÃ có trong Info.plist). iOS hỏi 1 lần.
+  - **Mạng nội bộ:** `NSLocalNetworkUsageDescription` + ATS `NSAllowsArbitraryLoads` (ĐÃ có trong Info.plist). iOS hỏi 1 lần.
   - **Mật khẩu:** băm PBKDF2-HMAC-SHA256 (CommonCrypto) lưu Keychain (`kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). KHÔNG cần quyền đặc biệt.
   - **TLS/HTTPS (NỢ KỸ THUẬT):** hiện truyền tải HTTP thường — CHỈ dùng LAN tin cậy. Muốn TLS cần `sec_identity`
     (chứng chỉ) **chủ dự án** cấp; chưa triển khai. iOS treo socket khi app vào nền (server chỉ phục vụ khi app mở).

@@ -57,6 +57,22 @@ targets:
       - path: third_party/lua-spawn
         # lua-spawn (MIT): require('spawn'), require('spawn.posix').
         excludes: ["LICENSE", "*.md"]
+      # Modules of Lua/compat/net.lua. The Lua files of copas, binaryheap, timerwheel, date, lua-websockets are embedded (Lua/compat/net_modules_embed.c) and not listed here.
+      - path: third_party/mbedtls/library      # TLS 1.2/1.3 for require('ssl')
+      - path: third_party/luasec
+        excludes: ["*.lua", "LICENSE", "*.md"]
+      - path: third_party/libyaml
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lyaml
+        excludes: ["lyaml/**", "LICENSE", "*.md"]
+      - path: third_party/lua-zlib
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/libzip
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lua-zip
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lua-archive          # opens the system's libarchive at run time
+        excludes: ["LICENSE", "*.md"]
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -82,8 +98,9 @@ targets:
         NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu; khi script gọi clear.all_photos và bạn xác nhận, XtouchPR xoá ảnh/video khỏi thư viện."
         NSLocationWhenInUseUsageDescription: "XtouchPR đọc tên mạng Wi-Fi đang nối khi script của bạn yêu cầu; iOS đòi quyền Vị trí cho việc này."
         NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa, tới máy tính đang gỡ lỗi script (VS Code/LuaPanda) khi bạn bắt đầu gỡ lỗi, và để máy khác trong mạng tìm thấy, mở tệp (WebDAV) hoặc xem nhật ký khi bạn bật các dịch vụ đó."
+        # Scripts call plain http:// addresses, as in the original. iOS ignores this key when NSAllowsLocalNetworking is also present.
         NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
+          NSAllowsArbitraryLoads: true
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
         UIBackgroundModes: [audio, fetch, processing]          # audio: a running script plays silence so that it keeps running when it opens another application
         BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
@@ -156,7 +173,7 @@ targets:
       OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
       # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
       GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
-      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/libffi/include"'
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/libffi/include" "$(SRCROOT)/third_party/mbedtls/include"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.

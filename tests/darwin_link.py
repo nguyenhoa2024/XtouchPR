@@ -12,11 +12,12 @@ nm = shutil.which("llvm-nm") or shutil.which("nm")
 if not (os.path.isfile(inc + "/TargetConditionals.h") and os.path.isfile(tbd) and shutil.which("clang") and nm):
     print("DARWIN LINK SKIPPED (MOC_DARWIN_INCLUDE, MOC_DARWIN_TBD or clang missing)"); sys.exit(0)
 res = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
-files = [f for p in ("iOS/*.c", "Lua/*.c", "Lua/*/*.c", "Shared/*.c", "third_party/luasocket/src/*.c", "third_party/lsqlite3/*.c", "third_party/lua-iconv/*.c", "third_party/minizip-ng/*.c", "third_party/libffi/src/*.c", "third_party/alien/*.c", "third_party/lua-spawn/*.c", "Lua/compat/*.m")
+files = [f for p in ("iOS/*.c", "Lua/*.c", "Lua/*/*.c", "Shared/*.c", "third_party/luasocket/src/*.c", "third_party/lsqlite3/*.c", "third_party/lua-iconv/*.c", "third_party/minizip-ng/*.c", "third_party/libffi/src/*.c", "third_party/alien/*.c", "third_party/lua-spawn/*.c", "Lua/compat/*.m",
+         *("third_party/%s/*.c" % d for d in ("luasec", "libyaml", "lyaml", "lua-zlib", "libzip", "lua-zip", "lua-archive", "mbedtls/library")))
          for f in sorted(glob.glob(p)) if not f.endswith(("mz_crypt_openssl.c",))]
 out = tempfile.mkdtemp()
 flags = ["-target", "arm64-apple-ios15.0", "-nostdinc", "-isystem", res + "/include", "-isystem", inc, "-std=gnu11", "-Os", "-w", "-DNDEBUG", "-DZLIB_COMPAT=1", "-DHAVE_ZLIB=1", "-DHAVE_WZAES=1",
-         "-DHAVE_PKCRYPT=1", "-ILua", "-IiOS", "-IShared", "-Ithird_party/minizip-ng", "-Ithird_party/libffi/include", "-Itests/sqlite"]
+         "-DHAVE_PKCRYPT=1", "-ILua", "-IiOS", "-IShared", "-Ithird_party/minizip-ng", "-Ithird_party/libffi/include", "-Ithird_party/mbedtls/include", "-Itests/sqlite"]
 def build(i):
     o = f"{out}/{i}.o"; extra = ["-Itests/fakeios"] if files[i] == "iOS/HID.c" else ["-fobjc-arc", "-fobjc-exceptions"] if files[i].endswith(".m") else []
     r = subprocess.run(["clang", *flags, *extra, "-c", files[i], "-o", o], capture_output=True, text=True)

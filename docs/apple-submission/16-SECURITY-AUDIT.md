@@ -26,7 +26,7 @@
 ## 5. Mạng
 - **Remote Control client (XXTouch LAN)**: chỉ HTTP (XXTouch Classic :46952); **từ chối hạ cấp HTTPS→HTTP** (vá V7) + timeout request 8s/resource 30s; không `waitsForConnectivity`.
 - **Web Control server**: `NWListener` TLS (Security/CommonCrypto) cổng 46980, epoch-guard chống callback kết nối cũ.
-- `NSAppTransportSecurity`: chỉ `NSAllowsLocalNetworking` (không mở ATS toàn cục).
+- `NSAppTransportSecurity`: `NSAllowsArbitraryLoads` (từ 2026-12-23): script gọi được địa chỉ `http://` bất kỳ như bản gốc. Máy chủ giấy phép vẫn dùng HTTPS.
 - **KHÔNG** gửi dữ liệu người dùng ra ngoài; không tích hợp license/đăng ký thiết bị.
 
 ## 6. Mã hoá

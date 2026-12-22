@@ -22,7 +22,7 @@
 | Thư viện ảnh (đọc) | OCR / dò mẫu trên ảnh đã chọn | `ImageLab.swift`, `Studio.swift` | `NSPhotoLibraryUsageDescription` |
 | Thư viện ảnh (thêm) | Lưu ảnh kết quả | `ImageLab.swift` | `NSPhotoLibraryAddUsageDescription` |
 | Camera | Đèn pin qua script | `Device.swift` | `NSCameraUsageDescription` |
-| Local Network | Điều khiển XXTouch LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | `NSLocalNetworkUsageDescription` + `NSAllowsLocalNetworking` |
+| Local Network | Điều khiển XXTouch LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | `NSLocalNetworkUsageDescription` + `NSAllowsArbitraryLoads` |
 Mỗi mục: user từ chối → báo lỗi gọn; không crash.
 
 ## 4. API công khai (không cần entitlement)

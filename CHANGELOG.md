@@ -11,6 +11,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **Tự vào Home sau respring** (Tuỳ chọn, mặc định tắt): tiến trình phụ `iOS/RespringWatch.c` chờ SpringBoard khởi động lại rồi bật màn hình và bấm Home. Máy có mật mã chỉ được bật màn hình. Chưa thử trên máy.
 - `sys.toast` khi ứng dụng khác ở trước: vẽ bằng lớp riêng (`iOS/Overlay.swift`). Chưa thử trên máy.
 
+### Đổi hành vi theo kết quả đo ở bản gốc
+- `http.download`: máy chủ trả mã lỗi (404, 500…) vẫn trả `true, thông tin` và lưu trang đó vào tệp đích, như bản gốc (trước đây trả `false`). Tải tiếp phần còn lại của tệp dở thì vẫn không ghép trang lỗi vào tệp.
+- `http.*` lỗi kết nối trả `-1, "", lý do`.
+
 ### Nhanh hơn
 - Mã Lua của engine chỉ biên dịch một lần cho mỗi lần mở ứng dụng và được làm sẵn lúc mở (`Lua/compat/chunk.c`): khởi động script 9,3 → 2,1 ms trên PC.
 - Chụp màn hình đổi màu theo khối, kích thước màn hình đọc một lần, lệnh hệ thống không còn chờ cố định 10 ms, nhật ký vẽ tối đa 10 lần mỗi giây, danh sách script chỉ dựng lại dòng thay đổi. Chưa đo lại trên máy.

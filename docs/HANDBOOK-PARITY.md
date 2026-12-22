@@ -396,7 +396,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`http.delete`](https://xxtouch.app/docs/handbook/http/http.delete) | ĐÃ LÀM |  |
-| [`http.download`](https://xxtouch.app/docs/handbook/http/http.download) | ĐÃ LÀM | Mã HTTP ngoài 2xx trả `false, lý do`; tệp đích giữ nguyên tới khi tải xong (trừ khi tải tiếp). UNVERIFIED: bản gốc xử lý trang lỗi ra sao |
+| [`http.download`](https://xxtouch.app/docs/handbook/http/http.download) | ĐÃ LÀM | Trang lỗi (404, 500…) vẫn được lưu và trả `true` như bản gốc; tệp đích giữ nguyên tới khi tải xong (trừ khi tải tiếp). UNVERIFIED: bản gốc xử lý trang lỗi ra sao |
 | [`http.get`](https://xxtouch.app/docs/handbook/http/http.get) | ĐÃ LÀM |  |
 | [`http.head`](https://xxtouch.app/docs/handbook/http/http.head) | ĐÃ LÀM |  |
 | [`http.post`](https://xxtouch.app/docs/handbook/http/http.post) | ĐÃ LÀM |  |

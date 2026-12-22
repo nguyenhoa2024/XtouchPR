@@ -12,7 +12,7 @@
 | `NSPhotoLibraryUsageDescription` | **[USER]** | Đọc ảnh để OCR/dò mẫu | `ImageLab.swift`, `Studio.swift` | Moc | `project.yml`→Info.plist ✓ | User cấp trong Settings | Không đọc ảnh; báo lỗi gọn |
 | `NSPhotoLibraryAddUsageDescription` | **[USER]** | Lưu ảnh vào album | `ImageLab.swift` | Moc | `project.yml` ✓ | User cấp | Không lưu; báo lỗi |
 | `NSCameraUsageDescription` | **[USER]** | Đèn pin (torch) | `Device.swift` | Moc | `project.yml` ✓ | User cấp | Torch no-op |
-| `NSLocalNetworkUsageDescription` + `NSAllowsLocalNetworking` | **[USER]** | Điều khiển XXTouch LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | Moc | `project.yml` ✓ | User cấp Local Network | Không kết nối LAN; báo lỗi |
+| `NSLocalNetworkUsageDescription` + `NSAllowsArbitraryLoads` | **[USER]** | Điều khiển XXTouch LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | Moc | `project.yml` ✓ | User cấp Local Network | Không kết nối LAN; báo lỗi |
 | `UIBackgroundModes [fetch,processing]` + `BGTaskSchedulerPermittedIdentifiers` | **[PUB]** (Info.plist) | Scheduler chạy nền | `Scheduler.swift`, `BackgroundScheduler.swift` | Moc | `project.yml` ✓ | Không entitlement; hệ thống lập lịch | Task chỉ chạy foreground |
 | Chụp màn hình **app khác** | **[NONE]** | (hoãn) | `Automation.swift` (source giữ) | Moc | — (entitlement đã gỡ ở P0) | Không có đường chính thức | Trả lỗi; không crash |
 

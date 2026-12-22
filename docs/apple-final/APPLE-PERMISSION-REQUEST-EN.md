@@ -22,7 +22,7 @@
 | Photo library (read) | OCR / template matching on chosen images | `ImageLab.swift`, `Studio.swift` | `NSPhotoLibraryUsageDescription` |
 | Photo library (add) | Save result images | `ImageLab.swift` | `NSPhotoLibraryAddUsageDescription` |
 | Camera | Torch via script | `Device.swift` | `NSCameraUsageDescription` |
-| Local Network | Control XXTouch over LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | `NSLocalNetworkUsageDescription` + `NSAllowsLocalNetworking` |
+| Local Network | Control XXTouch over LAN + Web Control | `XXTouchClient.swift`, `WebControl.swift`, `HttpHost.swift` | `NSLocalNetworkUsageDescription` + `NSAllowsArbitraryLoads` |
 Each: if the user declines, the feature reports a clean error; no crash.
 
 ## 4. Public APIs (no entitlement)

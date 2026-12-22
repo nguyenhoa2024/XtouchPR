@@ -804,7 +804,7 @@ do
     local sep = not base:find('?', 1, true) and '?' or (base:match('[?&]$') and '' or '&')
     return base .. sep .. q .. frag
   end
-  local function payload(o)
+  local function payload(o, name)
     if o.multipart then
       local boundary, parts = 'Moc-' .. utils.gen_uuid(), {}
       for k, v in pairs(o.multipart) do
@@ -820,15 +820,16 @@ do
     elseif o.json ~= nil then
       local text, e = json.encode(o.json) if not text then return nil, e end return text, 'application/json'
     elseif o.upload_file then
-      return file.read(o.upload_file)
+      local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
+      return data, 'application/octet-stream'
     end
     return ''
   end
-  local function send(method, o, has_body, raw)
+  local function prepare(method, o, has_body, raw)                                                -- url, headers, body
     local url = with_query(str(o.url, 1, 'http'), o.params)
     local headers, body, mime = {}, nil, nil
     if has_body then
-      body, mime = payload(o)
+      body, mime = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     for k,v in pairs(o.headers or {}) do
@@ -836,8 +837,13 @@ do
       elseif not o.multipart then headers[k], mime = v, nil end
     end
     if mime then headers['Content-Type'] = mime end
+    return raw and url or P.escape_url(url), headers, body
+  end
+  P.http_prepare = prepare
+  local function send(method, o, has_body, raw)
+    local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
     local progress = o.progress
-    local job <close>, err = P.http(method, raw and url or P.escape_url(url), headers, body, o.timeout or 10,
+    local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
       method ~= 'HEAD' and o.download_file or nil, progress and (o.progress_interval_ms or 0) or nil)
     if not job then return nil, err end
     while not job:done() do
@@ -853,9 +859,31 @@ do
     end
     return P.http_result(job)
   end
-  for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE'} do
-    local has_body = method ~= 'GET' and method ~= 'HEAD'
-    http[method:lower()] = function(url, timeout, headers, data, raw)
+  local ESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['/'] = '\\/', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t', ['\b'] = '\\b', ['\f'] = '\\f' }
+  local function quoted(v) return '"' .. tostring(v):gsub('[%c"\\/]', function(c) return ESC[c] or ('\\u%04x'):format(c:byte()) end) .. '"' end
+  function P.header_json(h)                                                                       -- the layout of NSJSONSerialization: scripts search this text
+    local out = {} for k, v in pairs(h) do out[#out+1] = '  ' .. quoted(k) .. ' : ' .. quoted(v) end
+    return '{\n' .. table.concat(out, ',\n') .. '\n}'
+  end
+  function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
+  end
+  local function limited(v, name)                                                                 -- argument 2: seconds
+    if v == nil or tonumber(v) then return tonumber(v) end
+    error(("bad argument #2(timeout) to 'http.%s' (opt.number expected, got %s)"):format(name, type(v)), 3)
+  end
+  function P.http_call(method, url, timeout, headers, data, raw)
+    local name = method:lower() if method:find('[^%w_-]') or method == '' then error('http: bad method', 3) end
+    local call = P.http_method[method:upper()] and http[name] or P.make_http(method:upper()) return call(url, timeout, headers, data, raw)
+  end
+  P.http_method = {}
+  function P.make_http(method)
+    local has_body, name = method ~= 'GET' and method ~= 'HEAD', method:lower()
+    return function(url, timeout, headers, data, raw)
+      if type(url) == 'userdata' and P.http_session then return P.http_session(method, url, timeout, headers, data, raw) end
+      if type(url) ~= 'string' and type(url) ~= 'table' then error(("bad argument #1(session) to 'http.%s' (http_session_object expected, got %s)"):format(name, type(url)), 2) end
+      if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
@@ -864,27 +892,25 @@ do
           return send(method, {url=url, headers=headers, data=timeout, timeout=data or 30}, true, true)
         end
         if not has_body then raw = data end
-        o = {url=url, timeout=timeout, headers=headers, data=data}
+        o = {url=url, timeout=limited(timeout, name), headers=headers, data=data}
       end
+      if o.timeout and tonumber(o.timeout) and tonumber(o.timeout) <= 0 then return -1, nil, nil end
       local body, code, h = send(method, o, has_body, raw)
       if not body then
-        if method == 'HEAD' then return -1, nil, code end
-        return -1, nil, nil, code
+        if tostring(code):find('hết thời gian chờ', 1, true) then return -1, nil, nil end
+        return -1, '', P.url_error(code, o.url)
       end
-      local text = next(h) and json.encode(h) or '{}'
-      if method == 'HEAD' then return code, text end
-      return code, text, body
+      return code, P.header_json(h), method == 'HEAD' and '' or body
     end
   end
+  for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE','PATCH','OPTIONS','TRACE','MKCOL','COPY','MOVE','LOCK','UNLOCK','PROPFIND','PROPPATCH'} do
+    P.http_method[method] = true http[method:lower()] = P.make_http(method)
+  end
   function httpGet(url, timeout)
-    local _, _, body, err = http.get(url, timeout)
-    if body then return body end
-    return nil, err
+    local code, _, body = http.get(url, timeout) return code == -1 and '' or body
   end
   function httpPost(url, data, timeout)
-    local _, _, body, err = http.post(url, timeout, nil, data)
-    if body then return body end
-    return nil, err
+    local code, _, body = http.post(url, timeout, nil, data) return code == -1 and '' or body
   end
 end
 function http.download(url, path, timeout, resume, callback, chunk)
@@ -906,15 +932,19 @@ function http.download(url, path, timeout, resume, callback, chunk)
     sys.msleep(4)
   end
   local total, start, count, speed = P.http_result(job)
-  if not total then return false, start end
+  if not total then                                                                               -- the wording of the original (libcurl)
+    local no = tostring(start):match('%[(%-%d+)%]$') local t = { ['-1004'] = "Couldn't connect to server", ['-1003'] = "Couldn't resolve host name", ['-1001'] = 'Timeout was reached', ['-1005'] = 'Transferred a partial file', ['-1002'] = 'Unsupported protocol' }
+    return false, t[no] or start
+  end
   return true, info(total, start, count, speed)
 end
 
 add(http, 'table_to_form_urlencoded', function(t)
-  if type(t) ~= 'table' then error('http.table_to_form_urlencoded: cần bảng', 2) end
-  local enc, out = string.encode_uri_component, {}
+  if type(t) ~= 'table' then return nil end
+  local out = {}
+  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
   local function put(key, v, depth)
-    if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(tostring(v)) return end
+    if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(v) return end
     if depth > 32 then error('http.table_to_form_urlencoded: lồng quá sâu', 3) end
     -- Integer keys 1..n are renumbered from 0 as in the docs (holes keep their index); every other key is sent too.
     local nums, ks, by = {}, {}, {} for k, x in pairs(v) do if math.type(k) == 'integer' and k >= 1 then nums[#nums + 1] = k else k = tostring(k) ks[#ks + 1] = k by[k] = x end end
