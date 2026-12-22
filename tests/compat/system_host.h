@@ -1,0 +1,44 @@
+/* Plays iOS/CompatSystem.c for tests/compat/system*.lua: QQ (com.tencent.mqq, pid 501) is in front, com.idle is installed only. For other scripts the table stays empty, as outside iOS. */
+#include "lauxlib.h"
+static int system_natives;
+static int sn_switch[8], sn_wifi_left; static char sn_wifi_error[64], sn_badge[64], sn_setting[64], sn_profile[64];
+static int sn_is(lua_State *L, const char *b){ return !strcmp(luaL_checkstring(L,1), b); }
+static int sn_mt(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); return 0; }
+static int sn_front(lua_State *L){ lua_pushliteral(L,"com.tencent.mqq"); return 1; }
+static int sn_pid(lua_State *L){ lua_pushinteger(L, sn_is(L,"com.tencent.mqq") ? 501 : sn_is(L,"com.apple.springboard") ? 60 : 0); return 1; }
+static int sn_app(lua_State *L){
+    const char *w = luaL_checkstring(L,2); if(!sn_is(L,"com.tencent.mqq") && !sn_is(L,"com.idle")) return 0;
+    if(!strcmp(w,"plugins")){ if(luaL_dostring(L,"return {{bid='com.tencent.mqq.share', bundle_path='/b/QQ.app/PlugIns/s.appex', data_path='/d/s'}}")) return lua_error(L); return 1; }
+    if(!strcmp(w,"entitlements")){ if(luaL_dostring(L,"return {['application-identifier']='T.com.tencent.mqq'}")) return lua_error(L); return 1; }
+    lua_pushstring(L, !strcmp(w,"idfv") ? "308AD529-0000-0000-0000-000000000000" : !strcmp(w,"team") ? "TEAM123456" : !strcmp(w,"type") ? "User" : !strcmp(w,"version") ? "2.10" : "/b/QQ.app"); return 1;
+}
+static int sn_process(lua_State *L){ lua_newtable(L); if(luaL_checkinteger(L,1) == 501){ lua_pushliteral(L,"com.tencent.mqq"); lua_setfield(L,-2,"SBApplicationStateDisplayIDKey"); lua_pushinteger(L,8); lua_setfield(L,-2,"SBApplicationStateKey"); } return 1; }
+static int sn_state(lua_State *L){ lua_pushinteger(L, luaL_checkinteger(L,1) == 501 ? 8 : 0); return 1; }
+static int sn_playing(lua_State *L){ lua_pushliteral(L,""); return 1; }
+static int sn_badge_(lua_State *L){ if(!sn_is(L,"com.tencent.mqq")) return 0; snprintf(sn_badge,sizeof sn_badge,"%s",luaL_checkstring(L,2)); lua_pushboolean(L,1); return 1; }
+static int sn_badge_seen(lua_State *L){ lua_pushstring(L,sn_badge); return 1; }
+static int sn_switch_(lua_State *L){
+    static const char *const names[] = {"wifi","airplane","data","assistive","motion","slide","mute","rotation"}; const char *n = luaL_checkstring(L,1);
+    for(int i=0;i<8;i++) if(!strcmp(n,names[i])){ if(!lua_isnoneornil(L,2)) sn_switch[i] = lua_toboolean(L,2); lua_pushboolean(L,sn_switch[i]); return 1; }
+    return 0;                                                                     /* auto_brightness, location: not available */
+}
+static int sn_gestalt(lua_State *L){
+    if(sn_is(L,"ProductType")) lua_pushliteral(L,"iPhone8,1"); else if(sn_is(L,"UniqueChipID")) lua_pushinteger(L,(lua_Integer)1 << 50); else if(sn_is(L,"main-screen-scale")) lua_pushnumber(L,2); else if(sn_is(L,"SerialNumber")) lua_pushliteral(L,"F17"); else return 0;
+    return 1;
+}
+static int sn_setting_(lua_State *L){ snprintf(sn_setting,sizeof sn_setting,"%s=%s",luaL_checkstring(L,1),luaL_checkstring(L,2)); lua_pushboolean(L,1); return 1; }
+static int sn_wifi_start(lua_State *L){ if(sn_wifi_left > 0){ lua_pushboolean(L,0); return 1; } const char *s = luaL_optstring(L,2,NULL); sn_wifi_left = 3; snprintf(sn_wifi_error,sizeof sn_wifi_error,"%s", s && strcmp(s,"home") ? "Wi-Fi: network not found" : ""); lua_pushboolean(L,1); return 1; }
+static int sn_wifi_state(lua_State *L){ int busy = sn_wifi_left > 0 && --sn_wifi_left > 0; lua_pushboolean(L,busy); lua_pushboolean(L,0); lua_pushstring(L, busy ? "" : sn_wifi_error); return 3; }
+static int sn_wifi_list(lua_State *L){ if(luaL_dostring(L,"return {{SSID='home', channel=36}}")) return lua_error(L); return 1; }
+static int sn_lsof(lua_State *L){ if(luaL_dostring(L,"return {openfiles={{fd=3,path='/f'}}, opensockets={}}")) return lua_error(L); (void)luaL_checkinteger; return 1; }
+static int sn_profiles(lua_State *L){ lua_newtable(L); if(*sn_profile){ lua_pushstring(L,sn_profile); lua_rawseti(L,-2,1); } return 1; }
+static int sn_profile_(lua_State *L){ if(!*sn_profile || !sn_is(L,sn_profile)) return 0; lua_newtable(L); lua_pushstring(L,sn_profile); lua_setfield(L,-2,"identifier"); return 1; }
+static int sn_profile_add(lua_State *L){ (void)luaL_checkstring(L,1); snprintf(sn_profile,sizeof sn_profile,"test.profile"); lua_pushstring(L,sn_profile); return 1; }
+static int sn_profile_remove(lua_State *L){ if(*sn_profile && sn_is(L,sn_profile)) *sn_profile = 0; lua_pushboolean(L,1); return 1; }
+static int sn_macs(lua_State *L){ lua_newtable(L); lua_pushliteral(L,"00:00:00:00:00:01"); lua_setfield(L,-2,"lo"); return 1; }
+void moc_compat_system_host(lua_State *L){
+    static const luaL_Reg fns[] = {{"array_metatable",sn_mt},{"front",sn_front},{"pid",sn_pid},{"app",sn_app},{"process",sn_process},{"state",sn_state},{"playing",sn_playing},{"badge",sn_badge_},{"switch",sn_switch_},{"gestalt",sn_gestalt},{"global_setting",sn_setting_},
+        {"wifi_start",sn_wifi_start},{"wifi_state",sn_wifi_state},{"wifi_list",sn_wifi_list},{"lsof",sn_lsof},{"profiles",sn_profiles},{"profile",sn_profile_},{"profile_add",sn_profile_add},{"profile_remove",sn_profile_remove},{"macs",sn_macs},{NULL,NULL}};
+    if(!system_natives) return;
+    luaL_setfuncs(L,fns,0); lua_pushcfunction(L,sn_badge_seen); lua_setglobal(L,"_test_badge");
+}

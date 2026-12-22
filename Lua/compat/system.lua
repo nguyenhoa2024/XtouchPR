@@ -1,2 +1,328 @@
 -- Applications, device settings, profiles, notifications, albums, contacts. See compat.h.
+-- N holds the natives of iOS/CompatSystem.c and is empty elsewhere: every function falls back to the handbook's version or answers with the reason.
+-- Argument errors are worded as in the original (observed 2026-12-23, version 1.3.8-20260402100402). Names marked "assumed" were not observed.
 local P, N = ...
+local json, msleep = json, sys.msleep
+local function add(t, k, v) if t[k] == nil then t[k] = v end end
+if N.array_metatable then N.array_metatable(json.array_mt) end
+local function list(t) return setmetatable(t, json.array_mt) end
+
+-- ---------- arguments ----------
+-- Level 3 is the caller of the public function: the helpers below reach `bad` by a tail call, so they must be called by the public function itself. `label` is the parameter name some of the original's messages contain; those functions take no number for a string.
+local function bad(fn, i, label, want, ...)
+  error(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(i, label and '(' .. label .. ')' or '', fn, want, select('#', ...) < i and 'no value' or type((select(i, ...)))), 3)
+end
+local function text(fn, i, label, ...)
+  local v = select(i, ...) if type(v) == 'string' then return v end
+  if type(v) == 'number' and not label then return tostring(v) end return bad(fn, i, label, 'string', ...)
+end
+local function number(fn, i, label, ...)
+  local v = select(i, ...) if type(v) == 'number' then return v end
+  local n = not label and type(v) == 'string' and tonumber(v) if n then return n end return bad(fn, i, label, 'number', ...)
+end
+local function id_or_pid(fn, ...)
+  local v = ... if type(v) == 'string' then return v end
+  if type(v) == 'number' then local n = math.tointeger(v) if n then return n end error("bad argument #1 to '?' (number has no integer representation)", 3) end
+  return bad(fn, 1, 'bid_or_pid', 'string.number', ...)
+end
+
+-- ---------- host calls that take long or need the main thread ----------
+local function ask(kind, spec)
+  local req = json.encode(spec or json.EMPTY_OBJECT) if not req then return nil, kind .. ': bad arguments' end
+  local job <close>, why = P.dialog(kind, req, true) if not job then return nil, why end
+  while not job:done() do msleep(2) end
+  local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
+  local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, kind .. ': no answer' end
+  if not t.ok then return nil, t.error or kind .. ': refused' end t.ok = nil return t
+end
+local function missing(fn) return fn .. ': chỉ có trên iOS, hoặc hệ thống từ chối' end
+local function removed(fn) return function() error(fn .. ' has been removed for policy reasons', 2) end end
+
+-- ---------- app ----------
+do
+  local old = {} for k, v in pairs(app) do old[k] = v end
+  local function info(bid, what) if N.app then return N.app(bid, what) end end
+  local function known(bid) if N.app then return N.app(bid, 'bundle') ~= nil end return old.bundle_path(bid) ~= nil end
+  if N.front then
+    function app.front_bid() local b = N.front() if b then return b end return old.front_bid() end
+    function app.pid_for_bid(...) local bid = text('app.pid_for_bid', 1, 'bundle_id', ...) if bid == old.bid() then return sys.getpid() end return N.pid(bid) end
+    function app.is_running(...) local bid = text('app.is_running', 1, 'bundle_id', ...) return bid == old.bid() or N.pid(bid) ~= 0 end
+    function app.front_pid() local bid = app.front_bid() if not bid or bid == 'com.apple.springboard' then return 0 end return app.pid_for_bid(bid) end
+  else
+    function app.pid_for_bid(...) return old.pid_for_bid(text('app.pid_for_bid', 1, 'bundle_id', ...)) end
+    function app.is_running(...) return old.is_running(text('app.is_running', 1, 'bundle_id', ...)) end
+  end
+  function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end return old.bundle_path(text('app.bundle_path', 1, 'bundle_id', ...)) end      -- without an argument: this app, an extension
+  function app.data_path(...) if select('#', ...) == 0 then return old.data_path() end return old.data_path(text('app.data_path', 1, 'bundle_id', ...)) end
+  function app.localized_name(...)
+    if select('#', ...) == 0 then return old.localized_name() end
+    local n, e = old.localized_name(text('app.localized_name', 1, nil, ...)) if n then return n end return nil, e or "Failed to get App's localized name"
+  end
+  function app.group_info(...) return old.group_info(text('app.group_info', 1, nil, ...)) end
+  function app.png_data_for_bid(...) return old.png_data_for_bid(text('app.png_data_for_bid', 1, nil, ...)) end
+  function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: nil, as documented
+  function app.close(...) return old.close(id_or_pid('app.close', ...)) end
+  app.kill = app.close
+  function app.open_url(...) return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end
+  local function start(bid)
+    local code, e = old.run(bid) if code == 0 then return 0 end
+    if code == 7 then return 7, 'application not found' end return code, e or 'launch failed'
+  end
+  function app.run(...) return start(text('app.run', 1, 'bundle_id', ...)) end
+  function app.launch(...) return start(text('app.launch', 1, nil, ...)) end
+  local function bid_of(v) if type(v) == 'number' then return app.bid_for_pid(v) end return v end
+  function app.uninstall(...) local bid = bid_of(id_or_pid('app.uninstall', ...)) if not known(bid) then return false, 'Invalid bundle identifier' end return old.uninstall(bid) end
+  function app.reinstall(...)                                                                          -- the original's way (keeping data) is not documented and cannot be done safely here
+    local bid = bid_of(id_or_pid('app.reinstall', ...)) if not known(bid) then return false, 'Invalid bundle identifier' end return false, 'app.reinstall: không hỗ trợ; hãy dùng app.install với gói IPA'
+  end
+  -- The version inside the package, to skip what is not newer. nil, reason = no application package.
+  local function package_info(path)
+    local z, e = zip.open(path) if not z then return nil, tostring(e) end
+    for i = 1, z:count() do local n = z:name(i) if n and n:match('^Payload/[^/]+%.app/Info%.plist$') then
+      local raw, why = z:read(n) z:close() local t = raw and plist.load(raw) if type(t) ~= 'table' then return nil, tostring(why or 'Info.plist') end return t
+    end end
+    z:close() return nil, 'no Payload/*.app/Info.plist'
+  end
+  local function newer(a, b)
+    a, b = tostring(a or ''):gmatch('%d+'), tostring(b or ''):gmatch('%d+')
+    while true do local x, y = a(), b() if not x and not y then return false end x, y = tonumber(x) or 0, tonumber(y) or 0 if x ~= y then return x > y end end
+  end
+  function app.install(...)
+    local path = text('app.install', 1, 'path', ...) local force = select(2, ...)
+    if not file.exists(path) then return false, ('/%s: No such file or directory'):format(path) end
+    local ok, t, e = pcall(package_info, path) if not ok or not t then return false, path .. ': ' .. tostring(ok and e or t) end
+    if force ~= true and N.app then local have = N.app(tostring(t.CFBundleIdentifier), 'version') if have and not newer(t.CFBundleShortVersionString or t.CFBundleVersion, have) then return false, ('%s %s is already installed'):format(t.CFBundleIdentifier, have) end end
+    local done, why = ask('sys_install', { path = path }) if done then return true end return false, why
+  end
+
+  function app.bid_for_pid(...) local pid = math.tointeger(number('app.bid_for_pid', 1, 'pid', ...)) or -1 return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end
+  function app.bids_for_pid(...) local pid = math.tointeger(number('app.bids_for_pid', 1, nil, ...)) or -1 return N.bids and N.bids(pid) or {} end
+  function app.info_for_pid(...) local pid = math.tointeger(number('app.info_for_pid', 1, nil, ...)) or -1 return N.process and N.process(pid) or {} end
+  function app.state_for_pid(...) local pid = math.tointeger(number('app.state_for_pid', 1, nil, ...)) or -1 return N.state and N.state(pid) or 0 end
+  for name, w in pairs { entitlements = { 'entitlements', "Failed to get App's entitlements" }, idfv = { 'idfv', "Failed to get App's IDFV" }, team_id = { 'team', "Failed to get App's team ID" }, type = { 'type', "Failed to get App's type" } } do
+    local fn = 'app.' .. name
+    app[name] = function(...) local v = info(text(fn, 1, nil, ...), w[1]) if v == nil then return nil, w[2] end return v end
+  end
+  function app.plugin_info(...) return list(info(text('app.plugin_info', 1, nil, ...), 'plugins') or {}) end
+  function app.notification_permissions(...) local bid = text('app.notification_permissions', 1, nil, ...) return N.notifications and N.notifications(bid) or nil end
+  function app.now_playing_bid() return N.playing and N.playing() or '' end
+  function app.set_badge(...)                                                                          -- '' or '0' takes the badge away
+    local bid, value = text('app.set_badge', 1, nil, ...), text('app.set_badge', 2, nil, ...) if N.badge and N.badge(bid, value == '0' and '' or value) then return true end return false, missing('app.set_badge')
+  end
+  if N.procs then function app.all_procs() local t = N.procs() if t then return t end return old.all_procs() end end
+  function app.lsof(...)
+    local who = ... if type(who) == 'string' and not tonumber(who) then who = app.pid_for_bid(who) or 0 else who = number('app.lsof', 1, nil, ...) end
+    local pid = math.tointeger(who) or 0 if pid <= 0 then return nil, 'Invalid process id: ' .. pid end
+    local t = N.lsof and N.lsof(pid) if not t then return nil, missing('app.lsof') end
+    list(t.openfiles) list(t.opensockets) return t
+  end
+  -- The original needs another package for this and shows the banner as `bid`. Here it is a notification of XtouchPR; the application's name is put in front of the title.
+  function app.pop_banner(...)
+    local bid, title, body = text('app.pop_banner', 1, nil, ...), text('app.pop_banner', 2, nil, ...), text('app.pop_banner', 3, nil, ...)
+    local name = bid ~= old.bid() and known(bid) and app.localized_name(bid) if name and name ~= title then title = name .. ': ' .. title end
+    local ok, e = ask('sys_banner', { title = title, body = body }) if ok then return true end return false, e
+  end
+  -- Commands the original itself no longer has.
+  for _, n in ipairs { 'inject', 'mem_base_address', 'mem_find', 'mem_read', 'mem_write', 'set_speed_add', 'set_orien', 'shake', 'views_info' } do app[n] = removed('app.' .. n) end
+  function app.eval(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'function' then bad('app.eval', 1, 'callinfo', 'table.function', ...) end error('app.eval has been removed for policy reasons', 2) end
+  function app.set_tcc(...) text('app.set_tcc', 1, nil, ...) return false, 'app.set_tcc: XtouchPR không đổi quyền riêng tư của ứng dụng; hãy đổi trong Cài đặt' end
+  gps = gps or {} gps.fake, gps.clear = removed('gps.fake'), removed('gps.clear')
+  add(_G, 'fakeGPS', gps.fake)
+end
+
+-- ---------- device ----------
+do
+  local old = {} for k, v in pairs(device) do old[k] = v end
+  for short, long in pairs { airplane_mode = 'airplane', bluetooth = 'bluetooth', data = 'data', wifi = 'wifi', vpn = 'vpn' } do device[short .. '_on'], device[short .. '_off'] = old['turn_on_' .. long], old['turn_off_' .. long] end
+  -- Another application or the user may change these at any time: always read.
+  local function state(fn, name) return function()
+    if N.switch then local v = N.switch(name) if v == nil then return false, missing(fn) end return v end
+    local t, e = ask('sys_switch', { name = name, value = -1 }) if not t then return false, e end return t.on == true
+  end end
+  for fn, name in pairs { is_airplane_on = 'airplane', is_data_on = 'data', is_wifi_on = 'wifi', is_assistive_touch_on = 'assistive', is_reduce_motion_on = 'motion', is_reduce_motion_slide_on = 'slide', is_auto_brightness_on = 'auto_brightness', is_mute_on = 'mute', is_orien_locked = 'rotation' } do device[fn] = state('device.' .. fn, name) end
+  function device.is_bluetooth_on() local t, e = ask('sys_switch', { name = 'bluetooth', value = -1 }) if not t then return false, e end return t.on == true end
+  local function put(fn, name, on) return function()
+    local v if N.switch then v = N.switch(name, on) end if v == nil then return false, missing(fn) end
+    if v ~= on then return false, fn .. ': hệ thống không đổi trạng thái' end return true
+  end end
+  for fn, name in pairs { reduce_motion_slide = 'slide', auto_brightness = 'auto_brightness', mute = 'mute' } do device[fn .. '_on'], device[fn .. '_off'] = put('device.' .. fn .. '_on', name, true), put('device.' .. fn .. '_off', name, false) end
+  device.lock_orien, device.unlock_orien = put('device.lock_orien', 'rotation', true), put('device.unlock_orien', 'rotation', false)
+  function device.is_vpn_on() local on, what = old.is_vpn_on() if on then return true, what end return false, '' end
+  function device.front_orien() if N.front_orien then local v = N.front_orien() if v then return v end end return old.front_orien() end
+  function device.ifaddrs()
+    local t = old.ifaddrs() local mac = N.macs and N.macs() or {}
+    for _, i in ipairs(t or {}) do i.name, i.ip, i.mac = i[1], i[2], mac[i[1]] end return t
+  end
+  -- Home: the names the original has besides key.press('HOMEBUTTON').
+  function device.home_tap() local ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
+  function device.home_double_tap() local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end msleep(120) ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
+
+  function device.set_brightness(...) return old.set_brightness(number('setBacklightLevel', 1, nil, ...)) end
+  function device.set_volume(...) return old.set_volume(number('setVolumeLevel', 1, nil, ...)) end
+  function device.set_name(...) return old.set_name(text('device.set_name', 1, nil, ...)) end
+  function device.set_autolock_time(...) if (...) == nil then return end return old.set_autolock_time(number('device.set_autolock_time', 1, nil, ...)) end
+  function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end return old.play_sound(...) end      -- a number is a system sound, an extension
+  function device.forget_wifi(...) return old.forget_wifi(text('device.forget_wifi', 1, nil, ...)) end
+  -- Another resolution needs a file of the system and a restart of the display service, both for the administrator only.
+  function device.change_resolution(...)
+    for i, n in ipairs { 'width', 'height' } do local v = select(i, ...) if math.type(v) ~= 'integer' then bad('device.change_resolution', i, n, 'integer', ...) end end
+    return false, 'device.change_resolution: cần quyền quản trị của hệ thống'
+  end
+  function device.reset_resolution() return false, 'device.reset_resolution: cần quyền quản trị của hệ thống' end
+
+  -- ---- Wi-Fi: start, then ask; the other names wait for the end ----
+  local function join_args(fn, ssid, _, password, ms)
+    if ssid == '' then error(("bad argument #1(SSID non-empty) to '%s'"):format(fn), 3) end
+    ms = ms == nil and 10000 or tonumber(ms) or 0
+    return ssid, password ~= nil and tostring(password) or '', ms > 0 and ms <= 600000 and ms or nil
+  end
+  local TIME = ': thời gian chờ phải trong 1..600000 mili-giây'
+  function device.wifi_operation_info() if not N.wifi_state then return { associating = false, operating = false, operationError = '' } end local busy, joining, e = N.wifi_state() return { associating = joining, operating = busy, operationError = e } end
+  function device.list_scanned_wifi() return list(N.wifi_list and N.wifi_list() or {}) end
+  local function begin(fn, ms, ssid, password)
+    if not N.wifi_start then return false, missing(fn) end
+    if not N.wifi_start(ms / 1000, ssid, password) then return false, fn .. ': một thao tác Wi-Fi khác đang chạy' end return true
+  end
+  local function finish() while true do local busy, _, e = N.wifi_state() if not busy then if e ~= '' then return false, e end return true end msleep(50) end end
+  function device.start_scan_wifi(ms) return begin('device.start_scan_wifi', tonumber(ms) or 10000) end
+  function device.start_join_wifi(...) local ssid, password, ms = join_args('device.start_join_wifi', text('device.start_join_wifi', 1, nil, ...), ...) if not ms then return false, 'device.start_join_wifi' .. TIME end return begin('device.start_join_wifi', ms, ssid, password) end
+  local function scan(ms) local ok, e = begin('device.scan_wifi', tonumber(ms) or 10000) if ok then ok, e = finish() end if not ok then return nil, e end return device.list_scanned_wifi() end      -- assumed: the list, as device.list_scanned_wifi
+  device.scan_wifi, device.scan_wifi_safe, device.scan_wifi_unsafe = scan, scan, scan
+  -- With the system's Wi-Fi service there is no question to the user; without it iOS asks.
+  local function join(fn) return function(...)
+    local ssid, password, ms = join_args(fn, text(fn, 1, 'SSID non-empty', ...), ...) if not ms then return false, fn .. TIME end if not N.wifi_start then return old.join_wifi(ssid, password, ms) end
+    local ok, e = begin(fn, ms, ssid, password) if ok then ok, e = finish() end if ok then return true end return false, e
+  end end
+  device.join_wifi_safe, device.join_wifi_unsafe = join('device.join_wifi_safe'), join('device.join_wifi_unsafe') device.join_wifi = device.join_wifi_safe
+  function device.disconnect_wifi() local ok = N.wifi_leave and N.wifi_leave() if ok then return true end return false, missing('device.disconnect_wifi') end
+  if N.wifi_now then function device.wifi_info() local t = N.wifi_now() if t then return t end return old.wifi_info() end end
+end
+
+-- ---------- sys ----------
+do
+  local old = {} for k, v in pairs(sys) do old[k] = v end
+  local function answer(...) local k = text('sys.MGCopyAnswer', 1, nil, ...) if N.gestalt then return N.gestalt(k) end return (old.mgcopyanswer(k)) end
+  sys.mgcopyanswer, sys.MGCopyAnswer = answer, answer
+  function sys.time() return sys.mtime() / 1000 end
+  add(sys, 'time_of_day', function() local ms = sys.mtime() local s, us = ms // 1000, ms % 1000 * 1000 return { s, us, sec = s, usec = us } end)
+  add(sys, 'port', function() return 46952 end)
+  function sys.memory_info() local t = old.memory_info() for k, v in pairs(N.memory and N.memory() or {}) do t[k] = v end return t end
+  function sys.free_disk_space(...)
+    local d = ... if d ~= nil and type(d) ~= 'string' and type(d) ~= 'number' then bad('sys.free_disk_space', 1, 'root_dir', 'opt.string', ...) end
+    if d == nil then return old.free_disk_space() end return old.free_disk_space(tostring(d)) or 0.0
+  end
+  function sys.halt() if N.halt and N.halt() then return true end return false, missing('sys.halt') end
+  function sys.set_location_services(on) if type(on) ~= 'boolean' then bad('sys.set_location_services', 1, nil, 'boolean', on) end local v if N.switch then v = N.switch('location', on) end return v == on end
+  -- iOS keeps the first in its privacy database, which XtouchPR does not touch, and has no interface for the second. Documented: nil = cannot be read, false = not applied.
+  for _, n in ipairs { 'user_tracking', 'personalized_advertising' } do
+    sys[n] = function() return nil, 'sys.' .. n .. ': iOS không cho đọc' end sys['set_' .. n] = function() return false, 'sys.set_' .. n .. ': iOS không cho đổi; hãy đổi trong Cài đặt' end
+  end
+  -- Used by the system after its next restart. Assumed: the original answers nothing here.
+  local function global(fn, key_) return function(...) local v = text(fn, 1, nil, ...) if v ~= '' and N.global_setting and N.global_setting(key_, v) then return true end return false, missing(fn) end end
+  sys.set_language, sys.set_locale = global('sys.set_language', 'AppleLanguages'), global('sys.set_locale', 'AppleLocale')
+  -- The Escape key of a keyboard chooses "Cancel" in a system alert. Nothing is sent when none is shown.
+  function sys.dismiss_alerts()
+    if not N.alert_shown then return false, missing('sys.dismiss_alerts') end
+    for _ = 1, 5 do local shown = N.alert_shown() if shown == nil then return false, missing('sys.dismiss_alerts') end if not shown then return true end key.press('ESCAPE') msleep(400) end
+    if N.alert_shown() == false then return true end return false, 'sys.dismiss_alerts: hộp thoại vẫn còn'
+  end
+  function sys.hide_keyboard() local ok, e = key.press(0x0C, 0x1AE) if ok then return true end return false, e end                -- the key "show or hide the keyboard on the screen"
+end
+
+-- ---------- clear ----------
+do
+  function clear.memory() collectgarbage() collectgarbage() if N.relief then N.relief() end return true end                       -- memory of XtouchPR only: iOS does not let one application empty another
+  -- Assumed layout of the text: a Lua table. The advertising identifier can be made new; the identifiers per vendor stay with the applications, and old values cannot be written back.
+  function clear.idfav(...)
+    local want = ... if want ~= nil and type(want) ~= 'string' then bad('clear.idfav', 1, 'new_idfavs', 'opt.string', ...) end
+    if not N.idfa then return nil, missing('clear.idfav') end
+    local function read() local t = { idfa = N.idfa(), idfv = {} } for _, b in ipairs(app.bundles() or {}) do if app.type(b) == 'User' then t.idfv[b] = app.idfv(b) end end return table.deep_dump(t) end
+    if want == 'read' then return read() end
+    if want then return nil, 'clear.idfav: không ghi lại được mã cũ (cần quyền quản trị)' end
+    local _, done = N.idfa(true) return nil, done and 'clear.idfav: đã tạo mới IDFA; IDFV cần quyền quản trị nên không đổi' or missing('clear.idfav')
+  end
+end
+
+-- ---------- pasteboard, utils ----------
+do
+  local function items(op) local raw, e = P.pasteboard(op, '') if not raw then return nil, e end return json.decode(raw) or {} end
+  function pasteboard.types() local t, e = items('types') if not t then return nil, e end return list(t) end
+  function pasteboard.dump() local t, e = items('dump') if not t then return nil, e end for _, i in ipairs(t) do i.data = utils.base64_decode(i.data or '') end return list(t) end
+
+  local add_contacts, args, to_album = utils.add_contacts, utils.launch_args, utils.video_to_album
+  function utils.add_contacts(...) local v = ... if type(v) ~= 'table' and type(v) ~= 'string' then bad('utils.add_contacts', 1, 'contacts', 'table', ...) end return add_contacts(...) end
+  -- Assumed: the "_start" names do the same work in the background; the text is the list as JSON.
+  function utils.add_contacts_start(...)
+    local t = json.decode(text('utils.add_contacts_start', 1, nil, ...)) if type(t) ~= 'table' then return false, 'utils.add_contacts_start: cần JSON danh sách liên hệ' end
+    thread.dispatch(function() add_contacts(t) end) return true
+  end
+  utils.clear_contacts = utils.remove_all_contacts
+  function utils.clear_contacts_start() thread.dispatch(utils.remove_all_contacts) return true end
+  function utils.video_to_album(...) local path = text('utils.video_to_album', 1, 'path', ...) local ok, e = to_album(path) if ok then return true end return false, e end
+  function utils.launch_args() local t = args() if next(t) == nil then return { envp = {}, path = '', spawn_args = '', type = 'spawn' } end return t end
+  -- The address the Internet sees: asked from public services when the script calls it. '' = none answered.
+  function utils.net_ip()
+    for _, url in ipairs { 'https://api.ipify.org', 'https://checkip.amazonaws.com', 'https://icanhazip.com' } do
+      local code, _, body = http.get(url, 5) local ip = code == 200 and type(body) == 'string' and body:match('^%s*([%x%.:]+)%s*$') if ip then return ip end
+    end
+    return '', 'utils.net_ip: không có mạng'
+  end
+end
+
+-- ---------- profile: configuration profiles ----------
+do
+  local M = {} profile = M package.loaded.profile = M
+  -- list([flags]): identifiers (assumed: the original's list was empty when it was observed)
+  function M.list(...) local v = ... if v ~= nil then v = math.tointeger(number('profile.list', 1, nil, ...)) end if not N.profiles then return list({}), missing('profile.list') end return list(N.profiles(v) or {}) end
+  M.filter = M.list
+  function M.fetch(...) local id = text('profile.fetch', 1, nil, ...) if N.profile then return N.profile(id) end return nil end
+  local function put(fn, queued) return function(...)
+    local path = text(fn, 1, nil, ...) local data = file.exists(path) == 'file' and file.read(path)
+    if not data then return nil, ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('[^/]*$')) end
+    if not N.profile_add then return nil, missing(fn) end return N.profile_add(data, queued)
+  end end
+  M.install, M.import = put('profile.install', false), put('profile.import', true)                     -- import: waits in Settings until the user accepts it (assumed)
+  function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
+  function M.clear() for _, id in ipairs(M.list()) do M.remove(id) end end
+  package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.9'
+  local status, select_, delete, create = vpnconf.status, vpnconf.select, vpnconf.delete, vpnconf.create
+  function vpnconf.create(t) if type(t) == 'table' and (type(t.server) ~= 'string' or t.server == '') then return false, 'vpnconf.create: thiếu server' end return create(t) end
+  local TEXT = { invalid = 'Invalid', disconnected = 'Not Connected', connecting = 'Connecting', connected = 'Connected', reasserting = 'Reconnecting', disconnecting = 'Disconnecting' }
+  function vpnconf.status() local t, e = status() if t then t.text = TEXT[t.state] or t.text end return t, e end
+  function vpnconf.select(...) return select_(text('vpnconf.select', 1, nil, ...)) end
+  function vpnconf.delete(...) return delete(text('vpnconf.delete', 1, nil, ...)) end
+end
+
+-- ---------- accelerometer ----------
+do
+  local simulate = accelerometer.simulate
+  function accelerometer.simulate(...) for i, n in ipairs { 'x', 'y', 'z' } do number('accelerometer.simulate', i, n, ...) end return simulate(...) end
+end
+
+-- ---------- global names ----------
+do
+  local G = {}
+  local function call(op) return function() local t = ask('sys_call', { op = op }) return t end end
+  local answer, reject, look = call(1), call(2), call(0)
+  function G.answer_call() answer() end function G.reject_call() reject() end                          -- no call: nothing happens, nothing is returned
+  function G.get_call_address() local t = look() return t and t.who or '' end
+  function G.imageOperMerge(...) local v = ... if type(v) ~= 'table' then bad('?', 1, nil, 'table', ...) end return image.oper_merge(...) end
+  -- The original returns nothing for these; a reason is added when they fail.
+  function G.saveImageToAlbum(...)
+    local path = text('?', 1, nil, ...) local pic, e = image.load_file(path) if not pic then return nil, e end
+    local ok, why = pic:save_to_album() pic:destroy() if not ok then return nil, why end
+  end
+  function G.saveVideoToAlbum(...) local ok, e = utils.video_to_album(text('?', 1, nil, ...)) if not ok then return nil, e end end
+  function G.clearAllPhotos() return clear.all_photos() end G.DelAllPhoto = G.clearAllPhotos
+  function G.addContactToAB(...) local v = ... if type(v) ~= 'table' then bad('?', 1, nil, 'table', ...) end if v[1] == nil then v = next(v) ~= nil and { v } or v end if v[1] ~= nil then utils.add_contacts(v) end end
+  function G.removeAllContactsFromAB() return utils.remove_all_contacts() end
+  -- Assumed, as TouchSprite documents them: a message on the screen, with a vibration or a sound.
+  function G.notifyMessage(...) sys.toast(text('?', 1, nil, ...)) end
+  function G.notifyVibrate(...) local v = ... if v ~= nil then sys.toast(text('?', 1, nil, ...)) end device.vibrator() end
+  function G.notifyVoice(...) local s, path = text('?', 1, nil, ...), (select(3, ...)) sys.toast(s) if type(path) == 'string' then device.play_sound(path) end end
+  function G.playAudio(path, ...) if path ~= nil then return device.play_sound(path, ...) end end      -- assumed: TouchSprite's playAudio(path)
+  function G.XXTHomeDirectory() return (XXT_HOME_PATH or '') .. '/' end
+  G.XXT_INTER_NAME, G.XXT_PKG_TYPE, G.JB_ROOT_DIR, G.ROOT_USR_BIN_PATH, G.SHELL_EXE_PATH = '1ferver', 'trollstore', '/', '/usr/bin', '/bin/sh'
+  G.XXT_ADD1S_PATH, G.XXT_IPA_INSTALLER_PATH = (XXT_SYSTEM_PATH or '') .. '/bin/add1s', (XXT_SYSTEM_PATH or '') .. '/bin/1nstaller'       -- helper programs of the original: the names exist, the files do not
+  for k, v in pairs(G) do add(_G, k, v) end
+end
