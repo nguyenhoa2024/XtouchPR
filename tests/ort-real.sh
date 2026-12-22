@@ -8,6 +8,6 @@ if [ -z "$P" ] || [ ! -f "$P/include/onnxruntime_c_api.h" ]; then echo "ORT-REAL
 d=$(mktemp -d); trap 'rm -rf "$d"' EXIT
 mkdir -p "$d/run/onnx"; python3 -I tests/ort/models.py "$d/run/onnx"
 SO=$(ls "$P"/lib/libonnxruntime.so* | head -1)
-${CC:-cc} -std=c11 -O1 -g -Wall -Wextra ${SAN:-} -I Lua -I iOS -I "$P/include" -DHB_ORT tests/handbook.c iOS/AutoBridge.c tests/hoststub.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/extlibs/*.c "$SO" -lm -lpthread -o "$d/ort" 2>"$d/cc.log" || { grep -E "error|undefined" "$d/cc.log" | head; exit 1; }
+${CC:-cc} -std=c11 -O1 -g -Wall -Wextra ${SAN:-} -I Lua -I iOS -I "$P/include" -DHB_ORT tests/handbook.c iOS/AutoBridge.c tests/hoststub.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c "$SO" -lm -lpthread -o "$d/ort" 2>"$d/cc.log" || { grep -E "error|undefined" "$d/cc.log" | head; exit 1; }
 LD_LIBRARY_PATH="$P/lib" ${RUN:-} "$d/ort" "$d/run" tests/ort/*.lua | tail -${N:-12} | tee "$d/log"
 grep -q "HANDBOOK OK" "$d/log"; echo "ORT-REAL OK (phiên ONNX Runtime $(cat "$P/VERSION_NUMBER" 2>/dev/null))"

@@ -7076,6 +7076,8 @@ static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("scrip
 static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{"urlenc",l_utils_urlenc},{"urldec",l_utils_urldec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
+extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/compat.c */
+extern void moc_compat_leave(lua_State *L);
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"elapsed",l_hb_elapsed},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
@@ -7088,7 +7090,9 @@ static int handbook_open(lua_State *L){                                 /* 0 = O
 #endif
     luaL_getmetatable(L, IMG_MT); lua_getfield(L,-1,"__index"); lua_setfield(L,-3,"image"); lua_pop(L,1);
     { char t[8] = ""; lua_pushboolean(L, !moc_host_app_str("trollstore", t, sizeof t) && t[0] == '1'); lua_setfield(L,-2,"trollstore"); }
-    return lua_pcall(L,1,0,0);
+    lua_pushvalue(L,-1); lua_insert(L,-3);                              /* keep the natives for Lua/compat */
+    if(lua_pcall(L,1,0,0) || moc_compat_open(L,-1)) return 1;
+    lua_pop(L,1); return 0;
 }
 
 /* Engine: lấy ngữ cảnh lần chạy, đăng ký global xpp/xui; gói XPP -> package.path + thư mục làm việc = gói (g_run_cwd giữ để trả lại). */
@@ -7722,6 +7726,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         if(luaL_getmetafield(L,-1,"__tostring") != LUA_TNIL){ lua_pop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,-2); lua_pcall(L,1,1,0); }   /* đối tượng lỗi (vd. lcurl) */
         const char *m = lua_tostring(L,-1); snprintf(out,capacity,"%s", m ? m : "lỗi không rõ"); }
     atexit_run(L);      /* register_atexit */
+    moc_compat_leave(L);
     release_inputs();   /* nhả mọi chạm/phím còn giữ khi dừng/lỗi */
     release_outputs();
     wv_teardown();      /* huỷ webview script đã tạo (không để overlay mồ côi) */

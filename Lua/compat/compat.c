@@ -1,0 +1,35 @@
+/* Loads the parts of Lua/compat in order. */
+#include "compat.h"
+extern void moc_compat_std(lua_State *L);   /* strings, JSON, files, processes, debug, POSIX: adds natives to the table on the top of the stack */
+extern int moc_load_compat_std(lua_State *L);
+extern void moc_compat_net(lua_State *L);   /* HTTP, TLS, sockets, archives, event loop and the open source modules around them: adds natives to the table on the top of the stack */
+extern int moc_load_compat_net(lua_State *L);
+extern void moc_compat_ffi(lua_State *L);   /* ffi, alien, Objective-C runtime, dispatch, run loop, HID events: adds natives to the table on the top of the stack */
+extern int moc_load_compat_ffi(lua_State *L);
+extern void moc_compat_image(lua_State *L);   /* images, screen, OCR, models: adds natives to the table on the top of the stack */
+extern int moc_load_compat_image(lua_State *L);
+extern void moc_compat_system(lua_State *L);   /* applications, device settings, profiles, notifications, albums, contacts: adds natives to the table on the top of the stack */
+extern int moc_load_compat_system(lua_State *L);
+extern void moc_compat_input(lua_State *L);   /* touch, keys, on-screen elements, dialogs, web view: adds natives to the table on the top of the stack */
+extern int moc_load_compat_input(lua_State *L);
+extern void moc_compat_ts(lua_State *L);   /* TouchSprite style global names, pos, color: adds natives to the table on the top of the stack */
+extern int moc_load_compat_ts(lua_State *L);
+static const struct { const char *name; void (*natives)(lua_State *); int (*load)(lua_State *); } PARTS[] = {
+    {"std", moc_compat_std, moc_load_compat_std},
+    {"net", moc_compat_net, moc_load_compat_net},
+    {"ffi", moc_compat_ffi, moc_load_compat_ffi},
+    {"image", moc_compat_image, moc_load_compat_image},
+    {"system", moc_compat_system, moc_load_compat_system},
+    {"input", moc_compat_input, moc_load_compat_input},
+    {"ts", moc_compat_ts, moc_load_compat_ts},
+};
+int moc_compat_open(lua_State *L, int p) {
+    p = lua_absindex(L, p);
+    for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++) {
+        if (PARTS[i].load(L)) return 1;
+        lua_pushvalue(L, p); lua_newtable(L); PARTS[i].natives(L);
+        if (lua_pcall(L, 2, 0, 0)) return 1;
+    }
+    return 0;
+}
+void moc_compat_leave(lua_State *L) { (void)L; }

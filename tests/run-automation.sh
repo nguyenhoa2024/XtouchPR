@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/extlibs/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
 # libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
 SQLITE_CC=(); SQLITE_SWIFT=()
 case "$(uname)" in
@@ -389,7 +389,8 @@ echo "PASS: xpp.*/xui.*/.snippet trong engine (gói thật, uicfg, bộ dựng .
 # 3y1) Hàm trong handbook công khai (Lua/handbook/handbook.lua + l_hb_* của engine): chuỗi, đường dẫn, plist 3 dạng, ngày giờ, TOTP, ảnh, hộp thoại, register_atexit.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
 mkdir -p "$dir/hb"
-"$dir/handbook" "$dir/hb" tests/handbook/*.lua | tail -1 | grep -q "HANDBOOK OK"
+bash tests/compat_embed.sh check
+"$dir/handbook" "$dir/hb" tests/handbook/*.lua tests/compat/*.lua | tail -1 | grep -q "HANDBOOK OK"
 python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load | cmp -s - Lua/handbook/handbook_embed.c \
   || { echo "FAIL: Lua/handbook/handbook_embed.c không khớp Lua/handbook/handbook.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
 python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_load_coreml "tự viết theo handbook công khai, docs/COREML.md" load | cmp -s - Lua/handbook/coreml_embed.c \
