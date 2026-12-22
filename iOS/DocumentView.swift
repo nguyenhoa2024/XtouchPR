@@ -2,19 +2,25 @@ import SwiftUI
 
 struct UnsavedNavigation: ViewModifier {
     let dirty: Bool
+    /// Tệp đang soạn: bấm "Bỏ thay đổi" thì quên cả bản nháp.
+    var file: URL? = nil
     @Environment(\.dismiss) private var dismiss
+    /// Cột nội dung iPad: khung chứa tự hỏi trước khi đóng/đổi tệp -> chỉ báo trạng thái, không thêm nút Quay lại.
+    @Environment(\.reportDocumentDirty) private var report
     @State private var confirm = false
     func body(content: Content) -> some View {
-        content.navigationBarBackButtonHidden(dirty)
+        content.navigationBarBackButtonHidden(dirty && report == nil)
+            .onAppear { report?(dirty) }
+            .onChange(of: dirty) { report?($0) }
             .toolbar {
                 // iOS 15: ToolbarContentBuilder chưa hỗ trợ `if` (chỉ từ iOS 16) → đặt điều kiện
                 // bên trong ToolbarItem (ViewBuilder). Không dirty → item rỗng, nút Back hệ thống vẫn hiện.
                 ToolbarItem(placement: .navigationBarLeading) {
-                    if dirty { Button(tr("Quay lại")) { confirm = true } }
+                    if dirty && report == nil { Button(tr("Quay lại")) { confirm = true } }
                 }
             }
             .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $confirm, titleVisibility: .visible) {
-                Button(tr("Bỏ thay đổi"), role: .destructive) { dismiss() }
+                Button(tr("Bỏ thay đổi"), role: .destructive) { if let file { DraftStore.shared.discard(file) }; dismiss() }
                 Button(tr("Hủy"), role: .cancel) {}
             }
     }
@@ -29,6 +35,7 @@ struct DocumentView: View {
     @State private var fields = [TextDocument.Field]()
     @State private var filter = ""
     @AppStorage("indent") private var indent = 4
+    @AppStorage("editorReadOnly") private var readOnly = false
 
     private var dirty: Bool { original.map { !content.utf8.elementsEqual($0.utf8) } ?? false }
 
@@ -36,10 +43,9 @@ struct DocumentView: View {
         Form {
             if !error.isEmpty { Text(error).foregroundColor(.red) }
             if let original {
-                TextEditor(text: $content).frame(minHeight: 260)
-                    .accessibilityLabel(Text(verbatim: url.lastPathComponent))
-                    .modifier(CodeAppearance())
-                    .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
+                CodeEditorBox(text: $content, title: url.lastPathComponent, lua: ["lua", "snippet"].contains(url.pathExtension.lowercased()),
+                              readOnly: readOnly, minHeight: DeviceClass.isPad ? 480 : 320)
+                Toggle(tr("Chỉ đọc"), isOn: $readOnly)
                 Button(tr("Lưu thay đổi")) {
                     // Lưu ngoài main (R10-02); chụp bản đang lưu.
                     let text = content
@@ -54,7 +60,7 @@ struct DocumentView: View {
                     }
                 }.disabled(!dirty || saving || content.utf8.count > mocScriptLimit)
                 if content.utf8.count > mocScriptLimit { Text(tr("Mã vượt 256 KiB")) }
-                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: $content, width: indent) }
+                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: Binding(get: { content }, set: { if !readOnly { content = $0 } }), width: indent) }
                 if url.pathExtension.lowercased() == "json" {
                     Button(tr("Đọc cấu trúc JSON")) {
                         do { fields = try TextDocument.fields(content); error = "" }
@@ -77,10 +83,12 @@ struct DocumentView: View {
             }
         }
         .navigationTitle(url.lastPathComponent)
-        .modifier(UnsavedNavigation(dirty: dirty))
+        .modifier(UnsavedNavigation(dirty: dirty, file: url))
         .onChange(of: content) { _ in fields = []; filter = "" }
+        .onDisappear { DraftStore.shared.leave(url, dirty ? original.map { .init(text: content, original: $0) } : nil) }
         .onAppear {
             guard original == nil else { return }
+            if let d = DraftStore.shared.begin(url) { content = d.text; original = d.original; error = tr("Đã khôi phục thay đổi chưa lưu."); return }
             do { content = try DocumentTools.preview(url); original = content }
             catch { self.error = error.localizedDescription }
         }

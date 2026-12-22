@@ -1,7 +1,7 @@
 import Foundation
 
 enum TextDocument {
-    static let types: Set<String> = ["txt", "lua", "json", "xml", "strings", "snippet"]
+    static let types: Set<String> = ["txt", "lua", "json", "xml", "strings", "snippet", "xui"]
     static func accepts(_ url: URL) -> Bool { types.contains(url.pathExtension.lowercased()) }
 
     /// Lưu có kiểm xung đột: so nội dung đĩa với bản đã mở VÀ ghi trong CÙNG một vùng khoá (FileWriteGate) —

@@ -121,9 +121,17 @@ final class AutomationHost: ObservableObject {
     // viaApp: người dùng bấm chạy trong app (utils.is_launch_via_app); launchArgs: JSON object/array (utils.launch_args).
     // Trả về Admission: .accepted / .rejected(lý do) khi gọi trên main; .deferred khi gọi ngoài main.
     @discardableResult
+    /// prepare: chạy trên luồng engine sau khi đã nhận lần chạy và trước script; trả lý do -> không chạy script, kết thúc với lỗi đó. Việc có thể phải chờ khoá
+    /// (vd. kho proc_*) đặt ở đây thay vì trên main. Không gọi lại khi os.restart.
     func run(_ code: String, label: String? = nil, viaApp: Bool = false, launchArgs: String? = nil,
-             debug: DebugTarget? = nil, completion: ((Bool, String) -> Void)? = nil) -> Admission {
-        start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: false, completion: completion)
+             debug: DebugTarget? = nil, context: ScriptContext? = nil, prepare: (() -> String?)? = nil, completion: ((Bool, String) -> Void)? = nil) -> Admission {
+        start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, prepare: prepare, restarting: false, completion: completion)
+    }
+
+    /// Script đang chạy là tệp nào, trong gói XPP nào — cho xpp.bundle_path()/xpp.info()/xui.* và đường dẫn tương đối của gói.
+    struct ScriptContext: Equatable {
+        var script: String?
+        var bundle: String?
     }
 
     /// Phiên gỡ lỗi từ xa (/api/script/<p>/debug, như bản gốc): LuaPanda trong engine kết nối NGƯỢC tới host:port (máy chạy
@@ -137,10 +145,11 @@ final class AutomationHost: ObservableObject {
     /// restarting = true: lần chạy lại do os.restart — engine vẫn "đang chạy" suốt khoảng chờ (không script khác chen vào),
     /// và cờ Dừng được kiểm + GIỮ trong cùng vùng khoá (Dừng bấm trong lúc chờ không bị mất). Completion gọi đúng một lần.
     @discardableResult
-    private func start(_ code: String, label: String?, viaApp: Bool, launchArgs: String?, debug: DebugTarget? = nil, restarting: Bool,
+    private func start(_ code: String, label: String?, viaApp: Bool, launchArgs: String?, debug: DebugTarget? = nil, context: ScriptContext? = nil,
+                       prepare: (() -> String?)? = nil, restarting: Bool,
                        completion: ((Bool, String) -> Void)?) -> Admission {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: restarting, completion: completion) }
+            DispatchQueue.main.async { self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, prepare: prepare, restarting: restarting, completion: completion) }
             return .deferred
         }
         guard !running || restarting else { completion?(false, tr("Engine đang bận")); return .rejected(tr("Engine đang bận")) }
@@ -172,7 +181,17 @@ final class AutomationHost: ObservableObject {
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
         queue.async {
+            if let why = prepare?() {
+                DispatchQueue.main.async {
+                    self.running = false
+                    self.clearPause()
+                    self.publishEngineStatus(running: false, name: label ?? "", ok: false, message: why, at: Date())
+                    self.reject(why, completion)
+                }
+                return
+            }
             var buffer = [CChar](repeating: 0, count: 4096)
+            moc_auto_set_context(context?.script, context?.bundle)
             let rc = buffer.withUnsafeMutableBufferPointer { out -> Int32 in
                 if let debug {
                     let args = launchArgs.flatMap { $0.utf8.contains(0) ? nil : $0 }
@@ -187,6 +206,16 @@ final class AutomationHost: ObservableObject {
                 return moc_auto_run_ex(code, nil, viaApp ? 1 : 0, out.baseAddress, out.count)
             }
             let msg = String(cString: buffer)
+            // os.restart(<đường dẫn>): mục cần chạy tiếp. Đọc gói (Info.lua có thể chạy tới 5 s) ngay trên luồng engine, không phải main.
+            var next: (name: String, program: Result<Program, XppPackage.Failure>)?
+            if rc == 3 {
+                var path = [CChar](repeating: 0, count: 4096)
+                if moc_auto_restart_target(&path, path.count) == 0 {
+                    let url = URL(fileURLWithPath: String(cString: path))
+                    next = (url.lastPathComponent, self.program(url))
+                }
+            }
+            let target = next
             DispatchQueue.main.async {
                 // touch.show_pose: xoá mọi điểm còn vẽ khi lần chạy kết thúc (ok/lỗi/dừng/restart) — giữ trạng thái
                 // bật/tắt. Chạy SAU các sự kiện nhả ngón của engine (đã xếp hàng main trước) (review Codex R9-06).
@@ -198,7 +227,19 @@ final class AutomationHost: ObservableObject {
                     // running GIỮ true trong 0.3 s chờ; start(restarting:) tự kiểm cờ Dừng (kể cả Dừng bấm lúc chờ).
                     self.appendLog("↻ os.restart")
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
-                        self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, restarting: true, completion: completion)
+                        guard let next = target else {
+                            self.start(code, label: label, viaApp: viaApp, launchArgs: launchArgs, debug: debug, context: context, restarting: true, completion: completion)
+                            return
+                        }
+                        switch next.program {
+                        case .success(let p):
+                            self.start(p.code, label: p.label, viaApp: viaApp, launchArgs: launchArgs, context: p.context, restarting: true, completion: completion)
+                        case .failure(let e):
+                            self.running = false
+                            self.clearPause()
+                            self.publishEngineStatus(running: false, name: next.name, ok: false, message: e.message, at: Date())
+                            self.reject(e.message, completion)
+                        }
                     }
                     return
                 }
@@ -255,18 +296,46 @@ final class AutomationHost: ObservableObject {
         }
     }
 
-    /// Chạy một tệp script Lua (văn bản UTF-8, <= mocScriptLimit) bằng engine automation.
+    /// Chạy một tệp script Lua (văn bản UTF-8, <= mocScriptLimit) hoặc một gói .xpp bằng engine automation. `bundle`: tệp .lua này thuộc gói đó.
     /// Nạp qua ScriptSource.load (đọc có giới hạn, UTF-8 chặt, bỏ BOM + nội dung dòng shebang, giữ số dòng).
-    /// Trả về như run(): .accepted / .rejected(lý do) trên main, .deferred ngoài main.
+    /// Trả về như run(): .accepted / .rejected(lý do) trên main; .deferred ngoài main và với gói .xpp (kết quả qua completion).
     @discardableResult
-    func runFile(_ url: URL, viaApp: Bool = true, completion: ((Bool, String) -> Void)? = nil) -> Admission {
+    func runFile(_ url: URL, bundle: URL? = nil, viaApp: Bool = true, completion: ((Bool, String) -> Void)? = nil) -> Admission {
         guard Thread.isMainThread else {
-            DispatchQueue.main.async { self.runFile(url, viaApp: viaApp, completion: completion) }
+            DispatchQueue.main.async { self.runFile(url, bundle: bundle, viaApp: viaApp, completion: completion) }
             return .deferred
         }
-        switch ScriptSource.load(url, limit: mocScriptLimit) {
-        case .failure(let error): return .rejected(reject(AutomationHost.message(error, name: url.lastPathComponent), completion))
-        case .success(let code): return run(code, label: url.lastPathComponent, viaApp: viaApp, completion: completion)
+        func admit(_ p: Result<Program, XppPackage.Failure>) -> Admission {
+            switch p {
+            case .failure(let error): return .rejected(reject(error.message, completion))
+            case .success(let p): return run(p.code, label: p.label, viaApp: viaApp, context: p.context, completion: completion)
+            }
+        }
+        guard XppPackage.isBundle(url) else { return admit(program(url, bundle: bundle)) }
+        // Gói: Info.lua là mã Lua (tới 5 s) -> đọc ở luồng nền, nhận lần chạy trên main.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = self.program(url, bundle: bundle)
+            DispatchQueue.main.async { _ = admit(p) }
+        }
+        return .deferred
+    }
+
+    /// Mã + ngữ cảnh để chạy một mục: tệp .lua, hoặc gói .xpp (Info.lua → kiểm yêu cầu → Executable). Đọc đĩa; gọi được từ mọi luồng.
+    struct Program { let code: String, label: String, context: ScriptContext, file: URL }
+    func program(_ url: URL, bundle owner: URL? = nil) -> Result<Program, XppPackage.Failure> {
+        var file = url, bundle = owner?.path
+        if XppPackage.isBundle(url) {
+            do {
+                let info = try XppPackage.info(url)
+                let unmet = XppPackage.unmet(info, .current)
+                guard unmet.isEmpty else { return .failure(.init(message: unmet.joined(separator: "\n"))) }
+                file = try XppPackage.executable(url, info)
+                bundle = url.path
+            } catch { return .failure(.init(message: error.localizedDescription)) }
+        }
+        switch ScriptSource.load(file, limit: mocScriptLimit) {
+        case .failure(let error): return .failure(.init(message: AutomationHost.message(error, name: file.lastPathComponent)))
+        case .success(let code): return .success(Program(code: code, label: url.lastPathComponent, context: ScriptContext(script: file.path, bundle: bundle), file: file))
         }
     }
 
@@ -295,6 +364,20 @@ final class AutomationHost: ObservableObject {
 }
 
 // ===== Hàm host để C (AutoBridge.c) gọi ngược =====
+
+/// os.restart(<đường dẫn>): kiểm đúng như lúc chạy (Info.lua, yêu cầu gói, Executable, mã nguồn, cú pháp). 0 = chạy được. Gọi trên luồng engine.
+@_cdecl("moc_host_program_check")
+func moc_host_program_check(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutablePointer<CChar>?, _ cap: Int) -> Int32 {
+    guard let path else { return 1 }
+    let why: String?
+    switch AutomationHost.shared.program(URL(fileURLWithPath: String(cString: path))) {
+    case .success(let p): why = LuaRunner.syntaxError(p.code)
+    case .failure(let e): why = e.message
+    }
+    guard let why else { return 0 }
+    if let err, cap > 1 { let b = mocUTF8Prefix(why, capacity: cap); for (i, c) in b.enumerated() { err[i] = CChar(bitPattern: c) }; err[b.count] = 0 }
+    return 1
+}
 
 @_cdecl("moc_host_should_stop")
 func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested ? 1 : 0 }
@@ -393,6 +476,13 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
                       _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
     #if os(iOS)
     guard let out else { return 1 }
+    // Người dùng đang bật ghi toàn màn hình (ReplayKit + App Group): dùng khung đó, đúng cả khi ứng dụng khác ở trước.
+    var nw = 0.0, nh = 0.0
+    if moc_host_screen_size(&nw, &nh) == 0, let frame = ScreenBroadcast.frame(width: Int(nw), height: Int(nh)) {
+        w?.pointee = Int32(nw); h?.pointee = Int32(nh)
+        out.pointee = frame
+        return 0
+    }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes

@@ -23,7 +23,7 @@ private func dlgCdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
 }
 
 #if os(iOS)
-private func topViewController() -> UIViewController? {
+func topViewController() -> UIViewController? {
     let scenes = UIApplication.shared.connectedScenes
     let scene = (scenes.first { $0.activationState == .foregroundActive } as? UIWindowScene)
         ?? (scenes.first as? UIWindowScene)

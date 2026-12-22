@@ -1075,7 +1075,7 @@ steps([
   () => {
     // ---- Thư mục con (script_choose gốc: duyệt thư mục, tạo/xoá thư mục) — FS giả cho GET/PUT/DELETE /api/file ----
     fsDirs = {
-      "lua/scripts": [["a.lua", "file"], ["sub", "dir"], [".hid", "dir"], ["n.txt", "file"], [".x.lua", "file"]],
+      "lua/scripts": [["a.lua", "file"], ["sub", "dir"], ["Gói.xpp", "dir"], [".hid", "dir"], ["n.txt", "file"], [".x.lua", "file"]],
       "lua/scripts/sub": [["s.lua", "file"], ["deep", "dir"]],
       "lua/scripts/sub/deep": [],
     };
@@ -1088,10 +1088,16 @@ steps([
     el("scriptReload").click();
   },
   () => {
-    check(el("scriptSel").children.map(o => o.textContent).join() === "📁 sub/,a.lua",
+    check(el("scriptSel").children.map(o => o.textContent).join() === "📁 sub/,📦 Gói.xpp,a.lua",
           "thư mục trước; ẩn tên chấm + tệp không phải script: " + el("scriptSel").children.map(o => o.textContent).join());
     check(el("scriptDir").textContent === "lua/scripts" && el("scriptUp").disabled === true, "ở gốc: không Lên");
     check(el("scriptCur").textContent === "sub/s.lua", "script đang chọn hiện đường dẫn tương đối");
+    calls.length = 0;
+    el("scriptSel").value = "Gói.xpp";
+    el("scriptPick").click();
+  },
+  () => {
+    check(calls.some(c => c.method === "PUT" && c.url === "/api/script/selected" && c.body === "Gói.xpp") && el("scriptMsg").className !== "err", "gói XPP chọn được như script: " + el("scriptMsg").textContent);
     calls.length = 0;
     el("scriptSel").value = "sub";
     el("scriptPick").click();

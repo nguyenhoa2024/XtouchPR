@@ -13,6 +13,8 @@ enum MocShared {
     // Đổi tại một chỗ nếu bundle id đổi. Phải khớp giá trị App Group chủ dự án khai trong Entitlements.
     static let appGroup = "group.com.xtouchpr.XXTExplorer"
     static let statusKey = "moc.status.v1"
+    /// Khung hình màn hình do phần mở rộng ghi (MocBroadcast) đặt trong App Group — Shared/FrameShare.h.
+    static let frameFile = "screen-frame.bin"
 
     // App Group CHỈ thực sự dùng được khi có quyền `com.apple.security.application-groups`.
     // UserDefaults(suiteName:) có thể trả non-nil DÙ thiếu quyền, nên kiểm bằng containerURL (nil nếu

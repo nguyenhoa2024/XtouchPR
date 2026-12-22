@@ -11,7 +11,7 @@ enum WebMatrixDictPage {
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Dựng từ điển chữ</title>
 <style>
   :root { color-scheme: light dark; }
@@ -41,11 +41,21 @@ enum WebMatrixDictPage {
   td, th { padding: 4px 6px; border-bottom: 1px solid rgba(128,128,128,.25); text-align: left; }
   tbody tr { cursor: pointer; } tr.on { background: rgba(10,132,255,.18); }
   #line { width: 100%; }
+  /* Danh sách dải màu: mỗi dòng của ô văn bản là một hàng — kéo ⠿ để sắp xếp, chuột phải / chạm giữ để mở menu. */
+  #rangeList { list-style: none; margin: 6px 0; padding: 0; border-radius: 9px; }
+  #rangeList li { display: flex; align-items: center; gap: 8px; padding: 2px 6px; border-bottom: 1px solid rgba(128,128,128,.2); }
+  #rangeList li.off { opacity: .5; } #rangeList li.bad .mono { color: #ff453a; }
+  #rangeList .sw { width: 22px; height: 22px; border-radius: 6px; border: 1px solid rgba(128,128,128,.6); flex: none; }
+  #rangeList .mono { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #list td:first-child { width: 2.2em; }
+/*THEME*/
 </style>
+<!--UI-->
 </head>
 <body>
+<!--NAV-->
 <h1>Dựng từ điển chữ (matrix_dict)</h1>
-<p class="muted"><a href="/">← Web Control</a> · Tạo dòng từ điển cho <span class="mono">require("dm")</span> /
+<p class="muted">Tạo dòng từ điển cho <span class="mono">require("dm")</span> /
 <span class="mono">matrix_dict</span> từ ảnh: chọn màu chữ, khoanh vùng, đặt chữ, xuất tệp. Ảnh chỉ xử lý trong trình duyệt.</p>
 
 <section id="srcBox">
@@ -85,12 +95,14 @@ enum WebMatrixDictPage {
     <button class="secondary" id="metaApply">Đặt vùng tìm</button>
     <button class="secondary" id="metaAll">Vùng tìm = cả ảnh</button>
     <button class="secondary" id="metaClear">Bỏ vùng tìm</button>
+    <button class="secondary" id="metaMenu" aria-haspopup="menu" aria-label="Thao tác vùng tìm">⋯</button>
   </div>
   <div class="row">
     <label>Dung sai mặc định <input type="text" id="tol" value="101010" maxlength="6" size="7" class="mono"></label>
     <button class="secondary" id="undo" disabled>Hoàn tác màu</button>
   </div>
   <textarea id="ranges" class="mono" placeholder="Mỗi dòng một dải màu RRGGBB-TTTTTT (màu gốc - dung sai từng kênh). Dòng bắt đầu bằng # là tạm tắt."></textarea>
+  <ul id="rangeList" aria-label="Dải màu"></ul>
   <p id="rangeMsg" class="muted"></p>
   <div class="row">
     <label>x <input type="number" id="sx" min="0" style="width:6em"></label>
@@ -98,6 +110,7 @@ enum WebMatrixDictPage {
     <label>rộng <input type="number" id="sw" min="1" style="width:6em"></label>
     <label>cao <input type="number" id="sh" min="1" style="width:6em"></label>
     <button class="secondary" id="selApply">Đặt vùng</button>
+    <button class="secondary" id="selMenu" aria-haspopup="menu" aria-label="Thao tác vùng chọn">⋯</button>
   </div>
   <div class="row">
     <label>Nền <select id="bg"><option value="auto">Tự nhận</option><option value="black">Đen (chữ = điểm khớp màu)</option><option value="white">Trắng (chữ = điểm không khớp)</option></select></label>
@@ -134,7 +147,8 @@ enum WebMatrixDictPage {
 
 <section id="listBox">
   <h2>4. Danh sách (<span id="count">0</span>)</h2>
-  <table><thead><tr><th>#</th><th>Chữ</th><th>Cỡ</th><th></th></tr></thead><tbody id="list"></tbody></table>
+  <p class="muted">Kéo ⠿ để sắp xếp. Chuột phải (hoặc chạm giữ) một mục để mở menu.</p>
+  <table><thead><tr><th><span aria-hidden="true">⠿</span></th><th>#</th><th>Chữ</th><th>Cỡ</th><th></th></tr></thead><tbody id="list"></tbody></table>
   <div class="row">
     <button class="secondary" id="clear">Xoá hết</button>
     <button class="secondary" id="dl">Tải tệp .txt</button>
@@ -631,6 +645,7 @@ enum WebMatrixDictPage {
     applied = text;
     $("undo").disabled = hist.length === 0;
     lsSet("moc_md_ranges", text);
+    renderRanges();
     var pr = parseRanges(text);
     if (pr.bad.length) {
       setMsg("rangeMsg", "Sai định dạng (bỏ qua): " + pr.bad.slice(0, 3).join(", ") + (pr.bad.length > 3 ? "…" : ""), "err");
@@ -805,16 +820,121 @@ enum WebMatrixDictPage {
     list.forEach(function (it, i) {
       var tr = document.createElement("tr"), cells = [String(i + 1), it.word, it.w + "×" + it.h], td, del;
       if (i === cur) { tr.className = "on"; }
+      td = document.createElement("td"); td.appendChild(gripEl("Sắp xếp mục " + (i + 1))); tr.appendChild(td);
       cells.forEach(function (t, k) { td = document.createElement("td"); td.textContent = t; if (k === 1) { td.className = "mono"; } tr.appendChild(td); });
       td = document.createElement("td");
-      del = document.createElement("button"); del.className = "secondary"; del.textContent = "Xoá";
-      del.addEventListener("click", function (ev) { ev.stopPropagation(); removeAt(i); });
+      del = document.createElement("button"); del.className = "secondary"; del.textContent = "⋯"; del.setAttribute("aria-haspopup", "menu");
+      del.setAttribute("aria-label", "Thao tác mục " + (i + 1));
+      del.addEventListener("click", function (ev) { ev.stopPropagation(); openMenu(del, listMenu(i)); });
       td.appendChild(del); tr.appendChild(td);
       tr.addEventListener("click", function () { pickItem(i); });
       tb.appendChild(tr);
     });
     $("count").textContent = String(list.length);
     persistList();
+  }
+  // ---- menu ngữ cảnh + sắp xếp (window.MocUI — iOS/WebTheme.swift) ----
+  var UI = window.MocUI || null;
+  function gripEl(label) { return UI ? UI.grip(label) : document.createElement("span"); }
+  function openMenu(btn, items) { if (UI) { var r = btn.getBoundingClientRect(); UI.show(r.left, r.bottom + 4, items, btn, window.matchMedia && window.matchMedia("(pointer: coarse)").matches); } }
+  // Đổi chỗ mục trong danh sách: mục đang sửa vẫn là mục đó.
+  function moveInList(from, to) {
+    if (from === to || from < 0 || to < 0 || from >= list.length || to >= list.length) { return; }
+    var c = cur >= 0 ? list[cur] : null;
+    list.splice(to, 0, list.splice(from, 1)[0]);
+    cur = c ? list.indexOf(c) : -1;
+    renderList();
+    setMsg("listMsg", "Đã chuyển mục " + (from + 1) + " → " + (to + 1));
+  }
+  function listMenu(i) {
+    var n = list.length, it = list[i];
+    return [{ label: "Sửa mục " + (i + 1), run: function () { pickItem(i); } },
+            { label: "Sao chép dòng", run: function () { copyText(it.line, "listMsg"); } },
+            { label: "Tải PNG", run: function () { pickItem(i); pngDownload(); } }, null,
+            { label: "Lên đầu", disabled: i === 0, run: function () { moveInList(i, 0); return 0; } },
+            { label: "Lên", disabled: i === 0, run: function () { moveInList(i, i - 1); return i - 1; } },
+            { label: "Xuống", disabled: i === n - 1, run: function () { moveInList(i, i + 1); return i + 1; } },
+            { label: "Xuống cuối", disabled: i === n - 1, run: function () { moveInList(i, n - 1); return n - 1; } }, null,
+            { label: "Xoá", danger: true, run: function () { removeAt(i); setMsg("listMsg", "Đã xoá mục " + (i + 1)); } }];
+  }
+  // Dải màu: ô văn bản là nguồn DUY NHẤT; danh sách dưới ô chỉ là cách nhìn/sửa từng dòng không trống.
+  function rangeLines(text) { return String(text).split(/\r?\n/).map(function (s) { return s.trim(); }).filter(function (s) { return s; }); }
+  function setRangeLines(lines, msg) {
+    clearTimeout(rangeTimer);
+    $("ranges").value = lines.join("\n");
+    recompute();                                        // ghi lịch sử hoàn tác + tính lại
+    if (msg && !parseRanges($("ranges").value).bad.length) { setMsg("rangeMsg", msg, "ok"); }
+  }
+  function moveRange(from, to) {
+    var l = rangeLines($("ranges").value);
+    if (from === to || from < 0 || to < 0 || from >= l.length || to >= l.length) { return; }
+    l.splice(to, 0, l.splice(from, 1)[0]);
+    setRangeLines(l, "Đã chuyển dải " + (from + 1) + " → " + (to + 1));
+  }
+  function rangeMenu(i) {
+    var l = rangeLines($("ranges").value), t = l[i], off = t.charAt(0) === "#", n = l.length;
+    function put(v) { l[i] = v; }
+    return [{ label: "Đang dùng", checked: !off, run: function () { put(off ? t.replace(/^#\s*/, "") : "#" + t); setRangeLines(l.filter(function (s) { return s; }), off ? "Đã bật dải " + (i + 1) : "Đã tạm tắt dải " + (i + 1)); } },
+            { label: "Sửa…", run: function () {
+              var v = window.prompt("Dải màu RRGGBB-TTTTTT", t);
+              if (v === null) { return; }
+              v = v.trim();
+              if (!v || parseRanges(v.replace(/^#\s*/, "")).bad.length) { setMsg("rangeMsg", "Sai định dạng RRGGBB-TTTTTT — chưa đổi", "err"); return; }
+              put(v); setRangeLines(l, "Đã sửa dải " + (i + 1));
+            } },
+            { label: "Nhân đôi", run: function () { l.splice(i + 1, 0, t); setRangeLines(l, "Đã nhân đôi dải " + (i + 1)); } },
+            { label: "Sao chép", run: function () { copyText(t.replace(/^#\s*/, ""), "rangeMsg"); } }, null,
+            { label: "Lên đầu", disabled: i === 0, run: function () { moveRange(i, 0); return 0; } },
+            { label: "Lên", disabled: i === 0, run: function () { moveRange(i, i - 1); return i - 1; } },
+            { label: "Xuống", disabled: i === n - 1, run: function () { moveRange(i, i + 1); return i + 1; } },
+            { label: "Xuống cuối", disabled: i === n - 1, run: function () { moveRange(i, n - 1); return n - 1; } }, null,
+            { label: "Xoá", danger: true, run: function () { l.splice(i, 1); setRangeLines(l, "Đã xoá dải " + (i + 1)); } }];
+  }
+  function renderRanges() {
+    var ul = $("rangeList"), l = rangeLines($("ranges").value);
+    while (ul.firstChild) { ul.removeChild(ul.firstChild); }
+    if (l.length > 500) { return; }                      // danh sách rất dài: chỉ sửa bằng ô văn bản
+    l.forEach(function (t, i) {
+      var li = document.createElement("li"), off = t.charAt(0) === "#", p = parseRanges(off ? t.slice(1) : t), sw = document.createElement("span"), tx = document.createElement("span"), more = document.createElement("button");
+      li.className = (off ? "off" : "") + (p.bad.length ? " bad" : "");
+      sw.className = "sw"; if (p.ranges.length) { sw.style.background = "#" + p.ranges[0].text.slice(0, 6); }
+      tx.className = "mono"; tx.textContent = t;
+      more.className = "secondary"; more.textContent = "⋯"; more.setAttribute("aria-haspopup", "menu"); more.setAttribute("aria-label", "Thao tác dải " + (i + 1));
+      more.addEventListener("click", function () { openMenu(more, rangeMenu(i)); });
+      li.appendChild(gripEl("Sắp xếp dải " + (i + 1))); li.appendChild(sw); li.appendChild(tx); li.appendChild(more);
+      ul.appendChild(li);
+    });
+  }
+  function coord(r) { return r.x + ", " + r.y + ", " + (r.x + r.w) + ", " + (r.y + r.h); }     // trái, trên, phải, dưới như $shiftRect/$metaRect
+  // Menu của vùng chọn / vùng tìm; `at` = điểm ảnh dưới con trỏ (menu mở trên ảnh).
+  function selItems(at) {
+    var a = [], none = !sel, noImg = !img;
+    if (at) { a.push({ label: "Lấy màu tại " + at.x + ", " + at.y, run: function () { addColor(at); } }, null); }
+    a.push({ label: "Sao chép toạ độ vùng chọn", disabled: none, run: function () { copyText(coord(sel), "selMsg"); } },
+           { label: "Chọn cả ảnh", disabled: noImg, run: function () { setSel({ x: 0, y: 0, w: img.w, h: img.h }); } },
+           { label: "Cắt sát", disabled: none, run: fit }, { label: "Tách ký tự vào danh sách", disabled: none, run: doSplit },
+           { label: "Dùng làm vùng tìm", disabled: none, run: function () { setMeta({ x: sel.x, y: sel.y, w: sel.w, h: sel.h }); } }, null,
+           { label: "Bỏ vùng chọn", danger: true, disabled: none, run: function () { sel = null; showSel(); setMsg("selMsg", "Đã bỏ vùng chọn"); } });
+    return a;
+  }
+  function metaItems() {
+    var none = !meta;
+    return [{ label: "Sao chép toạ độ vùng tìm", disabled: none, run: function () { copyText(coord(meta), "selMsg"); } },
+            { label: "Vùng tìm = cả ảnh", disabled: !img, run: function () { setMeta({ x: 0, y: 0, w: img.w, h: img.h }); } },
+            { label: "Vùng tìm = vùng chọn", disabled: !sel, run: function () { setMeta({ x: sel.x, y: sel.y, w: sel.w, h: sel.h }); } }, null,
+            { label: "Bỏ vùng tìm", danger: true, disabled: none, run: function () { meta = null; showMeta(); } }];
+  }
+  function rowIndex(box, n) { while (n && n.parentNode !== box) { n = n.parentNode; } return n ? Array.prototype.indexOf.call(box.children, n) : -1; }
+  function attachUI() {
+    if (!UI) { return; }
+    UI.menu($("rangeList"), function (e) { var i = rowIndex($("rangeList"), e.target); return i < 0 ? null : { items: rangeMenu(i), from: $("rangeList").children[i].lastChild }; });
+    UI.menu($("list"), function (e) { var i = rowIndex($("list"), e.target); return i < 0 ? null : { items: listMenu(i), from: $("list").children[i].lastChild.firstChild }; });
+    // Trên ảnh: chuột phải hoặc chạm giữ (đứng yên) -> bỏ lần kéo vừa bắt đầu rồi mở menu.
+    UI.menu($("cv"), function (e) { return img ? { items: selItems(imgPt(e)), from: $("selMenu") } : null; }, endGesture);
+    UI.sortable($("rangeList"), { move: moveRange });
+    UI.sortable($("list"), { move: moveInList });
+    $("selMenu").addEventListener("click", function () { openMenu($("selMenu"), selItems(null)); });
+    $("metaMenu").addEventListener("click", function () { openMenu($("metaMenu"), metaItems()); });
   }
   function allText() { return list.map(function (it) { return it.line; }).join("\n") + (list.length ? "\n" : ""); }
   // Nhập (R26-02/03/06): kiểm TẤT CẢ dòng trước (như md_dict_load: một dòng sai -> không nhập gì) với CÙNG trần của
@@ -1276,6 +1396,7 @@ enum WebMatrixDictPage {
   if (savedTol && /^[0-9A-Fa-f]{6}$/.test(savedTol)) { $("tol").value = savedTol; }
   $("tol").addEventListener("change", function () { lsSet("moc_md_tol", $("tol").value.trim()); });
   $("ranges").value = lsGet("moc_md_ranges") || "";
+  attachUI();
   recompute();
   // R26-04: mục hợp lệ đều được khôi phục (kể cả cùng hình) — chỉ bỏ mục HỎNG và phần vượt trần matrix_dict.
   var stored = null, dropped = 0, over = 0, rc = 0, stale = lsGet("moc_md_stale") === "1";
@@ -1298,7 +1419,7 @@ enum WebMatrixDictPage {
   window.MocMD = { parseRange: parseRange, parseRanges: parseRanges, mask: mask, cut: cut, trim: trim, split: split,
                    edgeWhite: edgeWhite, content: content, bits: bits, ones: ones, makeLine: makeLine, parse: parse,
                    normLine: normLine, normBits: normBits, utf8len: utf8len, parseHead: parseHead, gridOf: gridOf, rotatePx: rotatePx, setImage: setImage,
-                   putToDevice: putToDevice, applyTpl: applyTpl, expandTpl: expandTpl, luaQ: luaQ, luaLong: luaLong, lazy: lazy, rectVars: rectVars, loadTpls: loadTpls, tplStore: tplStore,
+                   putToDevice: putToDevice, moveInList: moveInList, moveRange: moveRange, rangeMenu: rangeMenu, listMenu: listMenu, selItems: selItems, metaItems: metaItems, applyTpl: applyTpl, expandTpl: expandTpl, luaQ: luaQ, luaLong: luaLong, lazy: lazy, rectVars: rectVars, loadTpls: loadTpls, tplStore: tplStore,
                    tplVars: function () { return tplVars(); },
                    state: function () { return { img: img, sel: sel, grid: grid, list: list, cur: cur, msk: msk, meta: meta, tplCur: tplCur, tpls: tpls, scale: scale, pinch: pinch, drag: drag, touches: touches }; } };
 })();

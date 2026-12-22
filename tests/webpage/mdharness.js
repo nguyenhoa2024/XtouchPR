@@ -30,6 +30,7 @@ function mkEl(tag, id) {
     removeChild(c) { const i = this.children.indexOf(c); if (i >= 0) { this.children.splice(i, 1); } return c; },
     get firstChild() { return this.children[0] || null; },
     click() { if (this.listeners.click) { this.listeners.click({ stopPropagation() {}, preventDefault() {} }); } },
+    setAttribute(k, v) { this[k] = v; }, focus() {},
     select() {}, setPointerCapture(id) { captured[id] = this; },
     getBoundingClientRect() { return this.rect || { left: 0, top: 0, width: 0, height: 0 }; },
   };
@@ -411,7 +412,7 @@ steps([
     // sửa mục 4 thành GIỐNG HỆT mục 3 -> từ chối (trước: hai bản trùng, mở lại trang thì mục sau biến mất)
     el("word").value = "A"; el("add").click();
     check(MD.state().list[3].word === "Ā" && el("glyphMsg").textContent === "Giống hệt mục 3 — không cập nhật", "sửa thành giống hệt mục khác -> từ chối");
-    el("list").children[3].children[3].children[0].click();
+    MD.listMenu(3).filter(m => m && m.label === "Xoá")[0].run();
     check(MD.state().list.length === 3 && MD.state().cur === -1, "xoá mục cùng hình vừa thêm");
   },
   () => {
@@ -458,15 +459,15 @@ steps([
     check(MD.state().cur === -1 && el("add").textContent === "Thêm vào danh sách" && el("list").children[2].className !== "on", "vùng mới -> bỏ chọn mục");
     el("list").children[2].listeners.click();
     // xoá mục 1 khi đang chọn mục 3 -> chỉ số đang chọn lùi 1
-    el("list").children[0].children[3].children[0].click();
+    MD.listMenu(0).filter(m => m && m.label === "Xoá")[0].run();
     check(MD.state().list.length === 4 && MD.state().cur === 1 && el("add").textContent === "Cập nhật mục 2", "xoá mục trước mục đang chọn");
-    el("list").children[1].children[3].children[0].click();
+    MD.listMenu(1).filter(m => m && m.label === "Xoá")[0].run();
     check(MD.state().cur === -1 && el("add").textContent === "Thêm vào danh sách", "xoá chính mục đang chọn -> bỏ chọn");
     // chữ chứa HTML: hiện nguyên văn (textContent), không innerHTML
     el("sx").value = "26"; el("sy").value = "5"; el("sw").value = "3"; el("sh").value = "3"; el("selApply").click();
     el("word").value = "<img src=x onerror=alert(1)>"; el("add").click();
     const rows = el("list").children;
-    check(rows[rows.length - 1].children[1].textContent === "<img src=x onerror=alert(1)>", "chữ HTML hiện nguyên văn");
+    check(rows[rows.length - 1].children[2].textContent === "<img src=x onerror=alert(1)>", "chữ HTML hiện nguyên văn");
     check(!/innerHTML/.test(src), "mã trang không dùng innerHTML");
     el("word").value = ""; el("word").listeners.input();
     check(el("glyphMsg").textContent === "Thiếu chữ" && el("glyphMsg").className === "err" && el("line").value === "", "chữ rỗng -> lỗi, không có dòng");

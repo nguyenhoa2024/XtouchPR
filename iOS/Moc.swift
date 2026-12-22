@@ -151,19 +151,24 @@ struct LicenseView: View {
     @Environment(\.scenePhase) private var phase
 
     @StateObject private var journal = Journal()
+    @StateObject private var detail = DetailRouter()
+    @State private var section = AppSection.files
     @AppStorage("theme") private var theme = 0
 
     var body: some View {
         Group {
             if active {
-                TabView {
-                    NavStack {
+                AdaptiveShell(selection: $section) {
+                    FilesTab(router: detail, listID: explorerID) {
                         Explorer(goHome: { explorerID = UUID() }, directory: Explorer.home, expiry: expiry,
                                  verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
-                    }.id(explorerID).tabItem { Label(tr("Tệp"), systemImage: "folder") }
+                    } document: { item in
+                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.defaultViewer(item.url),
+                                   url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
+                    }.modifier(ShellTab(section: .files))
                     NavStack {
                         Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork)
-                    }.tabItem { Label(tr("Lua và OCR"), systemImage: "text.viewfinder") }
+                    }.modifier(ShellTab(section: .studio))
                     NavStack {
                         List {
                             Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
@@ -186,17 +191,17 @@ struct LicenseView: View {
                                 }
                         }.navigationTitle(tr("Nhật ký"))
                         .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
-                    }.tabItem { Label(tr("Nhật ký"), systemImage: "list.bullet.rectangle") }
+                    }.modifier(ShellTab(section: .journal))
                     NavStack {
                         RemoteControl()
-                    }.tabItem { Label(tr("Điều khiển"), systemImage: "antenna.radiowaves.left.and.right") }
+                    }.modifier(ShellTab(section: .remote))
                     NavStack {
                         AutomationPanel()
-                    }.tabItem { Label(tr("Tự động hóa"), systemImage: "wand.and.rays") }
+                    }.modifier(ShellTab(section: .automation))
                     NavStack {
                         SchedulerPanel()
-                    }.tabItem { Label(tr("Lập lịch"), systemImage: "calendar.badge.clock") }
-                    settings.tabItem { Label(tr("Cài đặt"), systemImage: "gearshape") }
+                    }.modifier(ShellTab(section: .schedule))
+                    settings.modifier(ShellTab(section: .settings))
                 }
                 .disabled(awaitingNetwork || busy)
                 .safeAreaInset(edge: .top) {
@@ -211,10 +216,12 @@ struct LicenseView: View {
             } else { settings }
         }
         .environmentObject(journal)
+        .environmentObject(detail)
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .task {
             #if os(iOS)
             MocIdle.apply()
+            NetServices.shared.attach()      // chạy/dừng theo máy chủ Web Control
             if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }   // show_user_touch_pose
             #endif
             recoveryKey = RecoveryKey.load()
@@ -274,6 +281,11 @@ struct LicenseView: View {
                         NavigationLink { WebControlPanel() } label: {
                             Label(tr("Web Control"), systemImage: "network")
                         }
+                        #if os(iOS)
+                        NavigationLink { NetServicesPanel() } label: {
+                            Label(tr("Dịch vụ mạng"), systemImage: "antenna.radiowaves.left.and.right")
+                        }
+                        #endif
                     }
                 }
                 Section(tr("Thông tin")) {

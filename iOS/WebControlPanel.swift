@@ -155,9 +155,17 @@ struct WebControlPanel: View {
         hasViewer = WebAuth.hasPassword(role: .viewer)
     }
 
-    // Địa chỉ IPv4 LAN (ưu tiên Wi-Fi en0) để hiển thị URL. Chỉ đọc, không gửi đi đâu.
-    static func wifiIPv4() -> String? {
-        var address: String?
+    nonisolated static func wifiIPv4() -> String? { interface(wifiOnly: false)?.ip }
+    /// Địa chỉ + mặt nạ mạng của Wi-Fi (en0) — quét thiết bị trong LAN.
+    nonisolated static func wifiInterface() -> (ip: String, mask: String)? { interface(wifiOnly: true) }
+
+    // Địa chỉ IPv4 LAN (ưu tiên Wi-Fi en0). Chỉ đọc, không gửi đi đâu.
+    private nonisolated static func interface(wifiOnly: Bool) -> (ip: String, mask: String)? {
+        var address: (ip: String, mask: String)?
+        func text(_ a: UnsafeMutablePointer<sockaddr>?) -> String? {
+            guard let a, a.pointee.sa_family == UInt8(AF_INET) else { return nil }
+            return a.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { LanAddress.string(UInt32(bigEndian: $0.pointee.sin_addr.s_addr)) }
+        }
         var ifaddr: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&ifaddr) == 0, let first = ifaddr else { return nil }
         defer { freeifaddrs(ifaddr) }
@@ -168,14 +176,10 @@ struct WebControlPanel: View {
             if let addr, let interfaceName = cur.pointee.ifa_name, (flags & (IFF_UP | IFF_RUNNING)) == (IFF_UP | IFF_RUNNING),
                (flags & IFF_LOOPBACK) == 0, addr.pointee.sa_family == UInt8(AF_INET) {
                 let name = String(cString: interfaceName)
-                if name == "en0" || address == nil {
-                    var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                    if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count),
-                                   nil, 0, NI_NUMERICHOST) == 0 {
-                        let ip = String(cString: host)
-                        if name == "en0" { return ip }   // ưu tiên Wi-Fi, trả ngay
-                        address = ip
-                    }
+                if name == "en0" || (address == nil && !wifiOnly), let ip = text(addr) {
+                    let found = (ip: ip, mask: text(cur.pointee.ifa_netmask) ?? "255.255.255.0")
+                    if name == "en0" { return found }   // ưu tiên Wi-Fi, trả ngay
+                    address = found
                 }
             }
             ptr = cur.pointee.ifa_next

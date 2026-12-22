@@ -1,0 +1,31 @@
+#!/bin/bash
+# Kiểm KIỂU mã Swift của ứng dụng (kể cả SwiftUI/UIKit) trên Linux bằng SDK GIẢ chỉ có chữ ký (tests/typecheck/stubs, viết tay theo tài liệu công khai).
+#   [SDK=xcode16] bash tests/typecheck/run.sh [thư mục tạm]
+# Bắt được: sai tên/kiểu/đối số giữa các tệp của dự án, thiếu import, thiếu case, biểu thức SwiftUI hỏng. KHÔNG thay cho build Xcode: chữ ký giả có thể
+# lệch SDK thật; không kiểm @objc/#selector, @MainActor, available, liên kết, tài nguyên.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+out=${1:-$(mktemp -d "${TMPDIR:-/tmp}/moc-typecheck.XXXXXXXX")}
+mkdir -p "$out/mod" "$out/app" "$out/widget" "$out/broadcast" "$out/stubs"
+cp tests/typecheck/stubs/*.swift "$out/stubs/"
+# SDK=xcode16: từ Xcode 16 cả giao thức View/ViewModifier/App/…Representable là @MainActor (trước đó chỉ `body`) — kiểm cả hai.
+if [ "${SDK:-}" = xcode16 ]; then
+  sed -i -E 's/^public protocol (View|ViewModifier|App|Scene|UIViewRepresentable|UIViewControllerRepresentable|ButtonStyle)\b/@MainActor @preconcurrency public protocol \1/' "$out/stubs/SwiftUI.swift"
+  sed -i -E 's/^(open class UIResponder|open class UIScene|public final class UIScreen|public final class UIDevice|open class UIGestureRecognizer)\b/@MainActor @preconcurrency \1/' "$out/stubs/UIKit.swift"
+fi
+build() { swiftc -emit-module -parse-as-library -suppress-warnings -module-name "$1" -I "$out/mod" -emit-module-path "$out/mod/$1.swiftmodule" "$2"; }
+for m in Combine UIKit SwiftUI WidgetKit ZIPFoundation CommonCrypto; do build $m "$out/stubs/$m.swift"; done
+for m in Security ImageIO CoreGraphics Photos Vision PhotosUI CryptoKit AVFoundation WebKit UniformTypeIdentifiers Network Contacts SafariServices QuickLook NaturalLanguage MessageUI MapKit \
+         CoreImage CoreFoundation BackgroundTasks AudioToolbox ReplayKit CoreMedia CoreVideo; do
+  echo "@_exported import UIKit" > "$out/shell.swift"; build $m "$out/shell.swift"
+done
+python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast
+echo "== ứng dụng"
+swiftc -typecheck -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS "$out"/app/*.swift 2>"$out/app.log" || true
+echo "== widget"
+swiftc -typecheck -wmo -swift-version 5 -module-name MocWidget -parse-as-library -I "$out/mod" "$out"/widget/*.swift 2>"$out/widget.log" || true
+echo "== phần mở rộng ghi màn hình"
+swiftc -typecheck -wmo -swift-version 5 -module-name MocBroadcast -parse-as-library -I "$out/mod" -import-objc-header MocBroadcast/Bridge.h "$out"/broadcast/*.swift 2>"$out/broadcast.log" || true
+errors=$(cat "$out/app.log" "$out/widget.log" "$out/broadcast.log" | grep -cE '^/.*: error:' || true)
+grep -hE '^/.*: error:' "$out/app.log" "$out/widget.log" "$out/broadcast.log" | sed "s|$out/||" | head -${MAX:-60} || true
+if [ "$errors" -eq 0 ]; then echo "TYPECHECK OK (SDK giả${SDK:+, kiểu $SDK} — không phải build Xcode)"; else echo "TYPECHECK: $errors lỗi"; exit 1; fi

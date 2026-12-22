@@ -329,7 +329,7 @@ do {
           && (c["show_user_touch_pose"] as? Bool) == false && (c["no_nosim_alert"] as? Bool) == false, "user_conf: giá trị đọc từ kho")
     let un = c["unsupported"] as? [String] ?? []
     check(un == ["script_on_daemon", "use_classic_control_alert", "no_nosim_alert", "no_nosim_statusbar", "no_low_power_alert",
-                 "no_need_pushid_alert", "touchelf_httpd", "launch_daemons"], "user_conf: 8 khoá không làm được, đúng thứ tự: \(un)")
+                 "no_need_pushid_alert", "launch_daemons"], "user_conf: 7 khoá không làm được, đúng thứ tự: \(un)")
     check(JSONSerialization.isValidJSONObject(["code": 0, "message": "", "data": c]), "user_conf: JSON hoá được")
     for bad in ["", "[]", "null", #"{"no_idle":1}"#, #"{"no_idle":"true"}"#, #"{"no_idle":true,"x":0}"#, "{"] {
         check(WebApiCompat.parseUserConf(Data(bad.utf8)) == nil, "set_user_conf: thân không hợp lệ bị từ chối: \(bad)")
@@ -346,9 +346,15 @@ do {
 
 // R23-05: bảng vai trò route tương thích (danh sách ĐỘC LẬP) + so vai trò — viewer KHÔNG ghi được.
 do {
-    let viewerOK = ["/check_syntax", "/deviceinfo", "/file_list", "/get_selected_script_file", "/get_user_conf", "/read_file"]
-    let adminOnly = ["/launch_script_file", "/mkdir", "/recycle", "/remove_file", "/rename_file", "/rmdir",
-                     "/select_script_file", "/set_user_conf", "/spawn", "/write_file"]
+    let viewerOK = ["/check_syntax", "/device_front_orien", "/deviceinfo", "/file_list", "/get_selected_script_file", "/get_user_conf", "/is_running",
+                    "/proc_get", "/read_file"]
+    let adminOnly = ["/image_to_album", "/launch_script_file", "/mkdir", "/pause_script", "/proc_put", "/proc_queue_clear", "/proc_queue_pop",
+                     "/proc_queue_push", "/recycle", "/remove_file", "/rename_file", "/resume_script", "/rmdir", "/select_script_file", "/set_brightness",
+                     "/set_user_conf", "/spawn", "/stop_script", "/write_file"]
+    for (s, want) in [("{\"level\":0.5}", 0.5), ("{\"level\":1}", 1), ("{\"level\":0}", 0)] as [(String, Double)] { check(WebApiCompat.level(Data(s.utf8)) == want, "level \(s)") }
+    for s in ["", "{}", "{\"level\":1.1}", "{\"level\":-0.1}", "{\"level\":\"0.5\"}", "{\"level\":true}"] { check(WebApiCompat.level(Data(s.utf8)) == nil, "level sai \(s)") }
+    check(WebApiCompat.spawnArgs("{\"a\":1}") == "{\"a\":1}" && WebApiCompat.spawnArgs("[1]") == "[1]" && WebApiCompat.spawnArgs("3") == nil && WebApiCompat.spawnArgs("") == nil
+          && WebApiCompat.spawnArgs("{\"a\":\"" + String(repeating: "x", count: 17_000) + "\"}") == nil, "spawn_args")
     let t = WebApiCompat.compatRoutes
     check(t.filter { $0.value == .viewer }.keys.sorted() == viewerOK, "route viewer: \(t.filter { $0.value == .viewer }.keys.sorted())")
     check(t.filter { $0.value == .admin }.keys.sorted() == adminOnly, "route admin: \(t.filter { $0.value == .admin }.keys.sorted())")
@@ -661,6 +667,10 @@ do {
     check(dp(["debug_port": "1e400"]) == 8818, "debug: 1e400 = inf -> không hợp lệ")
     check(WebApiCompat.normalizeDebugPort(NSNumber(value: 0.25)) == nil && WebApiCompat.normalizeDebugPort(NSNumber(value: 8080.9)) == 8080,
           "debug: số JSON lẻ")
+    let pr = { (u: String) in WebApiCompat.procRoute(u).map { "\($0.kind) \($0.op) \($0.role)" } }
+    check(pr("/api/proc-value/get") == "value get viewer" && pr("/api/proc-value/put") == "value put admin" && pr("/api/proc-queue/read") == "queue read viewer"
+          && pr("/api/proc-queue/pop-front") == "queue pop-front admin" && pr("/api/proc-dict/run") == "dict run admin" && pr("/api/proc-queue/get") == "queue get admin"
+          && pr("/api/proc-value") == nil && pr("/api/proc-other/get") == nil && pr("/api/procvalue/get") == nil, "route /api/proc-*")
     check(WebApiCompat.isDebugRoute("/api/script/main.lua/debug") && WebApiCompat.isDebugRoute("/api/script/a/b.lua/debug")
           && WebApiCompat.isDebugRoute("/api/script/x/debug"), "debug: route /api/script/<p>/debug")
     check(!WebApiCompat.isDebugRoute("/api/script/debug") && !WebApiCompat.isDebugRoute("/api/script//debug"),

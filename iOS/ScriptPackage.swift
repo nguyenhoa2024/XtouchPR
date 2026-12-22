@@ -9,7 +9,8 @@ import Glibc
 /// (open-http-router.lua, đọc tĩnh `tar_extract`, `read_project_config`, nhánh `.tep/.tar` của hai route; mã tự viết):
 /// - giải nén vào `<thư mục chứa gói>/<tên gói bỏ đuôi>/`; mục cũ cùng tên bị XOÁ trước (như gốc); bỏ mục có tên cuối
 ///   `.DS_Store` hoặc bắt đầu `._`; gói `.tar` bị xoá sau khi giải nén, `.tep` giữ lại;
-/// - `.config` (JSON object) có `type == "xpp"` -> gói XPP: CHƯA hỗ trợ (FINAL-AUDIT 3a #6) -> lỗi, gói `.tar` giữ lại;
+/// - `.config` (JSON object) có `type == "xpp"` -> gói XPP: giải nén thành `<tên>.xpp` (thay bản cũ), `Info.lua`/`.xui` được thêm `_config`/`_DEBUG` và
+///   tên gói thêm "-debug" như gốc (`debugging`); người gọi chạy Executable hoặc mở giao diện cấu hình (`Prepared.bundle`);
 /// - có `main.lua` ở gốc gói -> chạy nó, `package.path` thêm `<thư mục gói>/?.lua` ở ĐẦU (gốc còn thêm `?.xxt` mã hoá và
 ///   `package.cpath` `?.so` — XtouchPR không nạp hai loại đó);
 /// - không có `main.lua` -> "định dạng xxt cổ điển": chép mọi tệp không ẩn của gói vào thư mục chính (XXT_HOME_PATH =
@@ -55,6 +56,8 @@ enum ScriptPackage {
         /// Nội dung tệp chạy, đọc theo fd (O_NOFOLLOW, tệp thường) NGAY trong prepare — cùng khoá ghi, không tra lại đường
         /// dẫn (R34-02). Tối đa `mainLimit + 1` byte (để ScriptSource.decode báo "quá dài").
         let source: MainFile
+        /// Gói XPP đã giải nén (thành phần tương đối Documents); khi có, `main`/`source` không dùng.
+        var bundle: [String]? = nil
     }
 
     static let maxArchiveBytes = 32 << 20
@@ -359,20 +362,26 @@ enum ScriptPackage {
         let root: AnchoredFS.Dir
         do { root = try AnchoredFS.openRoot(home) } catch { throw Failure(message: "\(error)") }
         let (adir, aname) = try wrap { try AnchoredFS.parent(root, archive, create: false) }
-        let entries = try parse(try readRegular(adir, aname, limit: maxArchiveBytes))
+        var entries = try parse(try readRegular(adir, aname, limit: maxArchiveBytes))
         guard entries.contains(where: { !$0.isDir }) else { throw Failure(message: "package is empty") }   // R34-01
         try validateLayout(entries)                                                                            // R35-01/03
 
-        let dest = Array(archive.dropLast()) + [baseName]
+        var dest = Array(archive.dropLast()) + [baseName], isBundle = false
         // Mọi kiểm tra TRƯỚC khi xoá/ghi bất cứ gì (R34-03/R34-04):
         if let cfg = member(entries, [".config"]) {
             guard cfg.count <= maxSideFile else { throw Failure(message: ".config too large") }
-            if isXPP(cfg) { throw Failure(message: "XPP package is not supported") }
+            if isXPP(cfg) {
+                guard member(entries, ["Info.lua"]) != nil else { throw Failure(message: "XPP package has no Info.lua") }
+                isBundle = true
+                dest = Array(archive.dropLast()) + [baseName + ".xpp"]
+                guard AnchoredFS.valid(baseName + ".xpp"), (baseName + ".xpp").utf8.count <= 255 else { throw Failure(message: "invalid package name") }
+                entries = try debugging(entries, config: cfg)
+            }
         }
         let port = member(entries, [".vscode", "launch.json"]).flatMap { $0.count <= maxSideFile ? launchPort($0) : nil }
         let packaged = member(entries, ["main.lua"]) != nil
         let classic = entries.filter { !$0.isDir && !$0.path.contains(where: PathBytes.hidden) }   // byte "." (R39-01)
-        if !packaged {
+        if !packaged && !isBundle {
             // gói cổ điển: tệp chép vào thư mục chính rồi thư mục giải nén bị xoá -> tệp nằm TRONG thư mục giải nén (hoặc
             // trùng chính nó) sẽ mất ngay. Gốc vẫn làm vậy; XtouchPR từ chối trước khi đụng tệp nào.
             // So sánh theo foldKey (R35-03/R36-01). Tệp trùng CHÍNH gói (R35-02) -> gói tự ghi đè lên mình (.tep) / tạo lại .tar.
@@ -406,6 +415,7 @@ enum ScriptPackage {
         }
         if ext == "tar" { _ = unlinkat(adir.fd, aname, 0) }                     // như gốc: bỏ .tar sau khi giải nén
 
+        if isBundle { return Prepared(main: dest, packageDir: dest, launchPort: port, source: .notFile, bundle: dest) }
         if packaged {
             return Prepared(main: dest + ["main.lua"], packageDir: dest, launchPort: port,
                             source: readMain(base, ["main.lua"], limit: mainLimit))
@@ -464,5 +474,43 @@ enum ScriptPackage {
         guard let dir = packageDir else { return source }
         guard !dir.contains(";"), !dir.contains("?") else { return nil }
         return "package.path=" + luaQuote(dir + "/?.lua") + "..\";\"..package.path;" + source
+    }
+
+    // MARK: - gói gỡ lỗi (.tep/.tar có .config type "xpp")
+
+    /// Như gốc (open-http-router.lua): `_config` = nội dung `.config`, `_DEBUG` = true có sẵn trong Info.lua và mọi `.xui`; tên gói thêm "-debug".
+    /// Giữ nguyên số dòng của tệp gốc (phần thêm nằm trên dòng đầu).
+    /// `.config` được chép vào từng tệp .xui: kiểm TỔNG dung lượng sau khi chép trước khi dựng (gói 32 MiB có thể phình thành hàng GiB).
+    static func debugging(_ entries: [Entry], config: Data, limit: Int = 2 * maxArchiveBytes) throws -> [Entry] {
+        let head = Data(("_config=" + lua((try? JSONSerialization.jsonObject(with: config, options: [.fragmentsAllowed])) ?? [String: Any]()) + ";_DEBUG=true;").utf8)
+        let copies = entries.reduce(1) { $0 + (!$1.isDir && $1.path.last.map { PathBytes.hasExtension($0, "xui") } == true ? 1 : 0) }
+        let open = "local i=(function() ", tail = "\nend)();if type(i)=='table' then if type(i.BundleDisplayName)=='string' then i.BundleDisplayName=i.BundleDisplayName..'-debug' end "
+            + "if type(i.BundleName)=='string' then i.BundleName=i.BundleName..'-debug' end end return i\n"
+        let size = entries.reduce(open.utf8.count + tail.utf8.count) { $0 + $1.data.count }
+        guard size <= limit, copies <= (limit - size) / head.count else { throw Failure(message: "package is too large after adding .config") }
+        return entries.map { e in
+            guard !e.isDir, let last = e.path.last, e.data.first != 0x1B else { return e }
+            let body = e.data.starts(with: [0xEF, 0xBB, 0xBF]) ? e.data.dropFirst(3) : e.data[...]
+            if e.path.count == 1, PathBytes.equal(last, "Info.lua") {
+                return Entry(path: e.path, isDir: false, data: head + Data(open.utf8) + body + Data(tail.utf8))
+            }
+            guard PathBytes.hasExtension(last, "xui") else { return e }
+            return Entry(path: e.path, isDir: false, data: head + body)
+        }
+    }
+
+    /// Giá trị JSON -> biểu thức Lua trên MỘT dòng.
+    static func lua(_ v: Any, depth: Int = 0) -> String {
+        if depth > 64 { return "nil" }
+        switch v {
+        case let s as String: return luaQuote(s)
+        case let a as [Any]: return "{" + a.map { lua($0, depth: depth + 1) }.joined(separator: ",") + "}"
+        case let d as [String: Any]: return "{" + d.keys.sorted().map { "[" + lua($0) + "]=" + lua(d[$0]!, depth: depth + 1) }.joined(separator: ",") + "}"
+        case let n as NSNumber:
+            if String(cString: n.objCType) == "c" { return n.boolValue ? "true" : "false" }
+            if let i = Int(exactly: n.doubleValue), abs(i) < 1 << 53 { return String(i) }
+            return n.doubleValue.isFinite ? String(format: "%.17g", n.doubleValue) : "nil"
+        default: return "nil"
+        }
     }
 }

@@ -44,6 +44,15 @@ enum WebApiCompat {
         PathBytes.dropPrefix(uri, "/api/file/")?.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
     }
 
+    /// `/api/proc-value/<op>` · `/api/proc-queue/<op>` · `/api/proc-dict/run` -> (loại, thao tác). Chỉ đọc = viewer. nil = không phải các route này.
+    static func procRoute(_ uri: String) -> (kind: String, op: String, role: WebRole)? {
+        for kind in ["value", "queue", "dict"] {
+            guard let op = PathBytes.dropPrefix(uri, "/api/proc-\(kind)/") else { continue }
+            return (kind, op, (kind == "value" && op == "get") || (kind == "queue" && op == "read") ? .viewer : .admin)
+        }
+        return nil
+    }
+
     /// `/api/script/<p>/run` -> `/api/script/<p>` (đưa cho `scriptPath`); nil nếu không phải route chạy.
     static func runRoute(_ uri: String) -> String? { PathBytes.dropSuffix(uri, "/run") }
 
@@ -273,7 +282,21 @@ enum WebApiCompat {
         "/write_file": .admin, "/remove_file": .admin, "/rename_file": .admin, "/mkdir": .admin, "/rmdir": .admin,
         "/select_script_file": .admin, "/launch_script_file": .admin, "/spawn": .admin, "/recycle": .admin,
         "/get_user_conf": .viewer, "/set_user_conf": .admin,
+        // Theo tài liệu OpenAPI công khai (Status, Control, Config, System — đọc 2026-12-22).
+        "/is_running": .viewer, "/device_front_orien": .viewer, "/stop_script": .admin, "/pause_script": .admin, "/resume_script": .admin,
+        "/proc_get": .viewer, "/proc_put": .admin, "/proc_queue_push": .admin, "/proc_queue_pop": .admin, "/proc_queue_clear": .admin,
+        "/set_brightness": .admin, "/image_to_album": .admin,
     ]
+    /// Mã lỗi của các route POST gốc (tài liệu OpenAPI/FileSystem, Status, Control).
+    enum Code {
+        static let ok = 0, failed = 1, syntax = 2, running = 3, missing = 4, badArgument = 8, exists = 11
+    }
+    /// "level" 0.0…1.0 của /set_brightness; nil = sai tham số (-> 8).
+    static func level(_ body: Data) -> Double? {
+        struct Level: Decodable { let level: Double }                       // JSONDecoder phân biệt số với true/false (NSNumber thì không)
+        guard let v = (try? JSONDecoder().decode(Level.self, from: body))?.level, v >= 0, v <= 1 else { return nil }
+        return v
+    }
     /// Phiên có vai trò `have` được dùng route cần `need` không (admin > viewer).
     static func roleAllows(_ have: WebRole, _ need: WebRole) -> Bool { need == .viewer || have == .admin }
 
@@ -287,7 +310,8 @@ enum WebApiCompat {
     /// Khoá làm được trên iOS không jailbreak -> khoá UserDefaults của XtouchPR. Còn lại cần tiêm plugin (jailbreak), dịch vụ
     /// nền hoặc dịch vụ mạng chưa có -> luôn false; yêu cầu bật bị từ chối (không giả vờ đã áp dụng).
     static let userConfStore: [String: String] = ["no_idle": "noIdle", "script_end_hint": "scriptEndHint",
-                                                  "allow_cors": "webAllowCORS", "show_user_touch_pose": "showTouchPose"]
+                                                  "allow_cors": "webAllowCORS", "show_user_touch_pose": "showTouchPose",
+                                                  "touchelf_httpd": "netTouchElf"]
     static func userConf(read: (String) -> Bool) -> [String: Any] {
         var out: [String: Any] = [:]
         for k in userConfKeys { out[k] = userConfStore[k].map(read) ?? false }
@@ -306,6 +330,13 @@ enum WebApiCompat {
             if let store = userConfStore[k] { write(store, v) } else if v { rejected.append(k) }
         }
         return rejected
+    }
+
+    /// Tiêu đề spawn_args: JSON object/array, một dòng, ≤ 16 KiB, không NUL -> chuỗi JSON dùng làm tham số chạy; nil = không hợp lệ.
+    static func spawnArgs(_ header: String) -> String? {
+        guard header.utf8.count <= 16 * 1024, !header.utf8.contains(0), let v = try? JSONSerialization.jsonObject(with: Data(header.utf8)),
+              v is [Any] || v is [String: Any] else { return nil }
+        return header
     }
 
     /// POST /api/file/move|copy: thân {"from","to"} (tương đối Documents, đã trim). Lỗi -> "argument error." như gốc.
@@ -670,12 +701,12 @@ enum WebApiCompat {
     /// Thư mục script `lua/scripts` trong `root`; nil nếu nó (hoặc cha) là symlink trỏ ra ngoài `root` (R11-02).
     static func scriptsRoot(_ root: URL) -> URL? { WebPathPolicy.resolve("lua/scripts", root: root) }
 
-    /// Script đã chọn (đường dẫn tương đối Documents lưu trong cài đặt) -> tệp THƯỜNG trong `root`, hoặc nil khi
-    /// không còn tồn tại / là thư mục / phân giải ra ngoài `root` (R11-02).
+    /// Script đã chọn (đường dẫn tương đối Documents lưu trong cài đặt) -> tệp THƯỜNG hoặc gói `.xpp` trong `root`, hoặc nil khi
+    /// không còn tồn tại / là thư mục khác / phân giải ra ngoài `root` (R11-02).
     static func selectedScript(_ rel: String?, root: URL) -> URL? {
         guard let rel, !rel.isEmpty, !PathBytes.isAbsolute(rel), let url = WebPathPolicy.resolve(rel, root: root) else { return nil }
-        let isFile = (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile
-        return isFile == true ? url : nil
+        let v = try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+        return v?.isRegularFile == true || (v?.isDirectory == true && PathBytes.hasExtension(url.lastPathComponent, "xpp")) ? url : nil
     }
 
     /// POST /api/file/move|copy. Thành công -> (rel nguồn, rel đích) để cập nhật script đã chọn.

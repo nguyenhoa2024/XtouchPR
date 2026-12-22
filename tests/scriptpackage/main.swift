@@ -247,8 +247,19 @@ do {
           "đích là tệp thường: lỗi, tệp giữ nguyên")
 
     w("lua/scripts/x.tar", tar([file("main.lua", "x"), file(".config", #"{"type":"xpp"}"#)]))
-    check(throwsMsg { _ = try prep("lua/scripts/x.tar") }?.contains("XPP") == true && exists("lua/scripts/x.tar"),
-          "gói XPP -> lỗi, .tar giữ lại")
+    check(throwsMsg { _ = try prep("lua/scripts/x.tar") }?.contains("Info.lua") == true && exists("lua/scripts/x.tar"),
+          "gói XPP thiếu Info.lua -> lỗi, .tar giữ lại")
+    // gói XPP: giải nén thành <tên>.xpp, thay bản cũ; Info.lua/.xui có _config + _DEBUG trên dòng đầu
+    w("lua/scripts/dbg.xpp/cu.txt", Data("cũ".utf8)); w("lua/scripts/dbg/keep.txt", Data("k".utf8))
+    w("lua/scripts/dbg.tar", tar([file(".config", #"{"type":"xpp","n":1.5,"ok":true,"l":[1,"a\"\\\né"],"o":{"k":null}}"#), file("Info.lua", "\u{FEFF}return { BundleName = 'A' } -- chú thích"),
+                                  file("ui/a.xui", "return {}"), file("b.lua", "return 1"), file("c.xui", "\u{1B}Lua")]))
+    if let x = try? prep("lua/scripts/dbg.tar") {
+        check(x.bundle == ["lua", "scripts", "dbg.xpp"] && !exists("lua/scripts/dbg.tar") && !exists("lua/scripts/dbg.xpp/cu.txt") && r("lua/scripts/dbg/keep.txt") == "k", "gói XPP: \(x)")
+        let head = #"_config={["l"]={1,"a\"\\\né"},["n"]=1.5,["o"]={["k"]=nil},["ok"]=true,["type"]="xpp"};_DEBUG=true;"#
+        check(r("lua/scripts/dbg.xpp/ui/a.xui") == head + "return {}", ".xui: \(r("lua/scripts/dbg.xpp/ui/a.xui") ?? "nil")")
+        check(r("lua/scripts/dbg.xpp/Info.lua")?.hasPrefix(head + "local i=(function() return { BundleName = 'A' } -- chú thích\nend)();") == true, "Info.lua: \(r("lua/scripts/dbg.xpp/Info.lua") ?? "nil")")
+        check(r("lua/scripts/dbg.xpp/b.lua") == "return 1" && r("lua/scripts/dbg.xpp/c.xui") == "\u{1B}Lua", "tệp khác giữ nguyên")
+    } else { check(false, "gói XPP phải giải nén được") }
     w("lua/scripts/y.tep", tar([file("main.lua", "x"), file(".config", #"{"type":"app"}"#)]))
     check((try? prep("lua/scripts/y.tep"))?.packageDir == ["lua", "scripts", "y"], ".config type khác xpp -> gói thường")
 
@@ -334,14 +345,14 @@ do {
 
     // R34-04: .config đọc từ nội dung gói — XPP quá lớn / mục sau đè / bị thư mục thay; XPP bị từ chối TRƯỚC khi xoá thư mục cũ
     w("lua/scripts/x/keep.txt", Data("k".utf8))
-    check(throwsMsg { _ = try prep("lua/scripts/x.tar") }?.contains("XPP") == true && r("lua/scripts/x/keep.txt") == "k",
+    check(throwsMsg { _ = try prep("lua/scripts/x.tar") }?.contains("Info.lua") == true && r("lua/scripts/x/keep.txt") == "k",
           "gói XPP: thư mục cũ KHÔNG bị xoá")
     let hugeCfg = #"{"type":"xpp","pad":""# + String(repeating: " ", count: ScriptPackage.maxSideFile) + #""}"#
     w("lua/scripts/hx.tar", tar([file("main.lua", "x"), file(".config", hugeCfg)]))
     check(throwsMsg { _ = try prep("lua/scripts/hx.tar") }?.contains(".config too large") == true && exists("lua/scripts/hx.tar")
           && !exists("lua/scripts/hx"), ".config quá lớn -> từ chối (không lọt qua kiểm XPP)")
     w("lua/scripts/ox.tep", tar([file("main.lua", "x"), file(".config", #"{"type":"app"}"#), file(".config", #"{"type":"xpp"}"#)]))
-    check(throwsMsg { _ = try prep("lua/scripts/ox.tep") }?.contains("XPP") == true, ".config mục SAU đè mục trước (như tar)")
+    check(throwsMsg { _ = try prep("lua/scripts/ox.tep") }?.contains("Info.lua") == true, ".config mục SAU đè mục trước (như tar)")
     check(ScriptPackage.member([.init(path: [".config"], isDir: false, data: Data("a".utf8)), .init(path: [".config"], isDir: true, data: Data())],
                                [".config"]) == nil
           && ScriptPackage.member([.init(path: [".vscode", "launch.json"], isDir: false, data: Data("a".utf8)),

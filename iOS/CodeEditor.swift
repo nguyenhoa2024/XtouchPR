@@ -1,0 +1,765 @@
+import SwiftUI
+import UIKit
+
+/// Trình soạn thảo mã dựng trên UITextView (TextKit 1 tường minh -> hành vi giống nhau từ iOS 15): số dòng, tô màu Lua, ngoặc và
+/// thụt dòng tự động, thụt treo cho dòng gói, tắt tự xuống dòng (cuộn ngang), ký tự ẩn, kiểm chính tả, hàng phím phụ, phím tắt
+/// bàn phím rời, toàn màn hình. MỌI quy tắc sửa văn bản ở iOS/EditorCore.swift (thuần, test trên Linux); tệp này chỉ nối vào UIKit.
+/// Chưa build Xcode / chưa chạy trên thiết bị: cần kiểm theo docs/DEVICE-TEST-MATRIX.md (mục Trình soạn thảo).
+struct CodeEditorConfig: Equatable {
+    var fontIndex = 0
+    var size = 16
+    var palette = 0
+    var options = EditorCore.Options()
+    var lineNumbers = true
+    var wraps = true
+    var hanging = true
+    var invisibles = false
+    var spellCheck = false
+    var correction = false
+    var capitalize = false
+    var readOnly = false
+    var keyRow = true
+    /// Tô màu + ngoặc/thụt dòng theo cú pháp Lua (tệp văn bản thường: false).
+    var lua = true
+
+    var font: UIFont {
+        let points = CGFloat(min(40, max(8, size)))
+        switch fontIndex {
+        case 1: return UIFont(name: "Menlo-Regular", size: points) ?? .monospacedSystemFont(ofSize: points, weight: .regular)
+        case 2: return UIFont(name: "CourierNewPSMT", size: points) ?? .monospacedSystemFont(ofSize: points, weight: .regular)
+        default: return .monospacedSystemFont(ofSize: points, weight: .regular)
+        }
+    }
+}
+
+enum CodePalette {
+    /// [từ khoá, chuỗi, chú thích, số] — cùng bộ màu với phần xem trước trong Studio.
+    static func colors(_ palette: Int) -> [UIColor] {
+        switch palette {
+        case 1: return [.systemIndigo, .systemTeal, .secondaryLabel, UIColor.systemBlue]
+        case 2: return [.systemBrown, .systemOrange, .secondaryLabel, .systemRed]
+        default: return [.systemPurple, .systemRed, .systemGreen, .systemBlue]
+        }
+    }
+    static func color(_ kind: LuaSyntax.Kind, _ set: [UIColor]) -> UIColor {
+        switch kind {
+        case .keyword: return set[0]
+        case .literal: return set[1]
+        case .comment: return set[2]
+        case .number: return set[3]
+        case .plain: return .label
+        }
+    }
+}
+
+// MARK: - UIKit
+
+/// Vẽ thêm ký tự ẩn (dấu cách ·, Tab →, xuống dòng ¬) phía sau chữ.
+private final class CodeLayoutManager: NSLayoutManager {
+    var showsInvisibles = false
+    var markFont = UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+
+    override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
+        super.drawGlyphs(forGlyphRange: glyphs, at: origin)
+        guard showsInvisibles, let storage = textStorage else { return }
+        let text = storage.string as NSString
+        let chars = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+        let attributes: [NSAttributedString.Key: Any] = [.font: markFont, .foregroundColor: UIColor.tertiaryLabel]
+        for i in chars.location ..< min(NSMaxRange(chars), text.length) {
+            let mark: String
+            switch text.character(at: i) {
+            case 32: mark = "·"
+            case 9: mark = "→"
+            case 10: mark = "¬"
+            default: continue
+            }
+            let g = glyphIndexForCharacter(at: i)
+            guard g < numberOfGlyphs else { continue }
+            let line = lineFragmentRect(forGlyphAt: g, effectiveRange: nil), at = location(forGlyphAt: g)
+            let height = (mark as NSString).size(withAttributes: attributes).height
+            (mark as NSString).draw(at: CGPoint(x: origin.x + line.minX + at.x, y: origin.y + line.minY + (line.height - height) / 2),
+                                    withAttributes: attributes)
+        }
+    }
+}
+
+final class CodeTextView: UITextView {
+    /// Bề rộng nội dung khi tắt tự xuống dòng; 0 = theo khung nhìn.
+    var naturalWidth: CGFloat = 0 { didSet { if naturalWidth != oldValue { contentSize = super.contentSize } } }
+    var run: ((EditorCommand) -> Void)?
+
+    override var contentSize: CGSize {
+        get { super.contentSize }
+        set { super.contentSize = CGSize(width: max(newValue.width, naturalWidth), height: newValue.height) }
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        guard isEditable else { return super.keyCommands }
+        func key(_ input: String, _ flags: UIKeyModifierFlags, _ action: Selector, _ title: String, priority: Bool = false) -> UIKeyCommand {
+            let c = UIKeyCommand(input: input, modifierFlags: flags, action: action)
+            c.discoverabilityTitle = title
+            c.wantsPriorityOverSystemBehavior = priority
+            return c
+        }
+        return (super.keyCommands ?? []) + [
+            key("/", .command, #selector(keyComment), tr("Bật hoặc tắt chú thích")),
+            key("]", .command, #selector(keyRight), tr("Tăng thụt lề")),
+            key("[", .command, #selector(keyLeft), tr("Giảm thụt lề")),
+            key("\t", .shift, #selector(keyLeft), tr("Giảm thụt lề"), priority: true),
+            key(UIKeyCommand.inputUpArrow, .alternate, #selector(keyUp), tr("Chuyển dòng lên"), priority: true),
+            key(UIKeyCommand.inputDownArrow, .alternate, #selector(keyDown), tr("Chuyển dòng xuống"), priority: true),
+            key("d", [.command, .shift], #selector(keyDuplicate), tr("Nhân đôi dòng")),
+            key("k", [.command, .shift], #selector(keyDelete), tr("Xoá dòng")),
+        ]
+    }
+
+    @objc private func keyComment() { run?(.comment) }
+    @objc private func keyRight() { run?(.right) }
+    @objc private func keyLeft() { run?(.left) }
+    @objc private func keyUp() { run?(.moveUp) }
+    @objc private func keyDown() { run?(.moveDown) }
+    @objc private func keyDuplicate() { run?(.duplicate) }
+    @objc private func keyDelete() { run?(.deleteLine) }
+}
+
+enum EditorCommand: Equatable {
+    case comment, left, right, moveUp, moveDown, duplicate, deleteLine, undo, redo, hideKeyboard
+    case insert(String)
+    case paste(String)            // chèn nguyên văn, thay vùng chọn (không tự đóng ngoặc)
+    case goTo(line: Int)          // 1…
+}
+
+/// Cột số dòng: chỉ vẽ các dòng đang thấy.
+private final class GutterView: UIView {
+    weak var editor: CodeEditorView?
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        contentMode = .redraw
+        backgroundColor = .secondarySystemBackground
+        isAccessibilityElement = false
+    }
+    required init?(coder: NSCoder) { nil }
+    override func draw(_ rect: CGRect) {
+        UIColor.secondarySystemBackground.setFill()
+        UIRectFill(rect)
+        editor?.drawNumbers(in: bounds)
+    }
+}
+
+/// Cờ huỷ của một lần tách token. Đối tượng riêng (không phải chính DispatchWorkItem) để việc bị huỷ/lỗi thời không tự giữ mình và ảnh chụp cả văn bản.
+private final class ScanTicket {
+    private let lock = NSLock()
+    private var off = false
+    func cancel() { lock.lock(); off = true; lock.unlock() }
+    var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return off }
+}
+
+final class CodeEditorView: UIView, UITextViewDelegate {
+    let textView: CodeTextView
+    private let storage: NSTextStorage
+    private let manager: CodeLayoutManager
+    private let gutter = GutterView()
+
+    /// Người dùng (hoặc lệnh) đổi văn bản.
+    var onChange: ((String) -> Void)?
+    var onSelect: ((_ line: Int, _ column: Int) -> Void)?
+    var onBegin: (() -> Void)?
+
+    private(set) var config = CodeEditorConfig()
+    private var configured = false
+    private var applying = false
+    private var units: [UInt16] = []
+    private var starts = [0]
+    private var tokens: [LuaScan.Token] = []
+    private var version = 0, scanned = -1
+    private var painted = NSRange(location: 0, length: 0)
+    private var pair: (Int, Int)?
+    private var scan: ScanTicket?
+    private var seeded = false                    // đã nạp nội dung đầu tiên / người dùng đã sửa -> mọi lần thay sau đều hoàn tác được
+    private var paragraphs: [Int: NSParagraphStyle] = [:]
+    private var charWidth: CGFloat = 8
+    private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
+
+    override init(frame: CGRect) {
+        storage = NSTextStorage()
+        manager = CodeLayoutManager()
+        let container = NSTextContainer(size: CGSize(width: 0, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        manager.allowsNonContiguousLayout = true
+        manager.addTextContainer(container)
+        storage.addLayoutManager(manager)
+        textView = CodeTextView(frame: .zero, textContainer: container)
+        super.init(frame: frame)
+        gutter.editor = self
+        textView.delegate = self
+        textView.run = { [weak self] in self?.perform($0) }
+        textView.alwaysBounceVertical = true
+        textView.smartQuotesType = .no
+        textView.smartDashesType = .no
+        textView.smartInsertDeleteType = .no
+        textView.textContainerInset = UIEdgeInsets(top: 8, left: 4, bottom: 8, right: 4)
+        addSubview(textView)
+        addSubview(gutter)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    // MARK: bố cục
+
+    private var gutterWidth: CGFloat {
+        guard config.lineNumbers else { return 0 }
+        let digits = max(2, String(starts.count).count)
+        return CGFloat(digits) * numberFont.pointSize * 0.62 + 14
+    }
+    private var numberFont: UIFont { .monospacedDigitSystemFont(ofSize: max(9, CGFloat(config.size) * 0.72), weight: .regular) }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        let w = gutterWidth
+        gutter.isHidden = w == 0
+        gutter.frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
+        textView.frame = CGRect(x: w, y: 0, width: max(0, bounds.width - w), height: bounds.height)
+        gutter.setNeedsDisplay()
+        paintVisible()
+    }
+
+    fileprivate func drawNumbers(in area: CGRect) {
+        let visible = visibleCharacters()
+        let current = EditorCore.line(starts, at: textView.selectedRange.location)
+        let top = textView.textContainerInset.top - textView.contentOffset.y
+        var line = EditorCore.line(starts, at: visible.location)
+        let style = NSMutableParagraphStyle()
+        style.alignment = .right
+        while line < starts.count {
+            let p = starts[line]
+            if p > NSMaxRange(visible) { break }
+            var rect: CGRect
+            if p < storage.length {
+                rect = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: p), effectiveRange: nil)
+            } else {
+                rect = manager.extraLineFragmentRect                       // dòng trống cuối văn bản
+                if rect.isEmpty { rect = CGRect(x: 0, y: 0, width: 0, height: config.font.lineHeight) }
+            }
+            let y = rect.minY + top + (config.font.lineHeight - numberFont.lineHeight) / 2
+            if y > area.maxY { break }
+            (String(line + 1) as NSString).draw(in: CGRect(x: 0, y: y, width: area.width - 6, height: numberFont.lineHeight + 2), withAttributes: [
+                .font: numberFont, .paragraphStyle: style,
+                .foregroundColor: line == current ? UIColor.label : UIColor.tertiaryLabel,
+            ])
+            line += 1
+        }
+    }
+
+    private func visibleCharacters() -> NSRange {
+        let inset = textView.textContainerInset
+        let rect = CGRect(x: max(0, textView.contentOffset.x - inset.left), y: textView.contentOffset.y - inset.top, width: textView.bounds.width, height: textView.bounds.height)
+        let glyphs = manager.glyphRange(forBoundingRect: rect, in: textView.textContainer)
+        return manager.characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
+    }
+
+    // MARK: cấu hình
+
+    func configure(_ next: CodeEditorConfig) {
+        guard next != config || !configured else { return }
+        let first = !configured, old = config
+        config = next
+        configured = true
+        textView.isEditable = !next.readOnly
+        textView.isSelectable = true
+        textView.autocorrectionType = next.correction ? .yes : .no
+        textView.spellCheckingType = next.spellCheck ? .yes : .no
+        textView.autocapitalizationType = next.capitalize ? .sentences : .none
+        textView.keyboardType = .default                 // không ép ASCII: chuỗi/chú thích cần bàn phím tiếng Việt, Trung…
+        if first || old.keyRow != next.keyRow || old.readOnly != next.readOnly {
+            textView.inputAccessoryView = next.keyRow && !next.readOnly ? KeyRow(options: next.options) { [weak self] in self?.perform($0) } : nil
+            textView.reloadInputViews()
+        }
+        manager.showsInvisibles = next.invisibles
+        manager.markFont = next.font
+        charWidth = ("0" as NSString).size(withAttributes: [.font: next.font]).width
+        paragraphs.removeAll()
+        applyWrapping()
+        textView.typingAttributes = base(columns: 0)
+        restyle(NSRange(location: 0, length: storage.length))
+        painted = NSRange(location: 0, length: 0)
+        manager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
+        setNeedsLayout()
+        scheduleScan(delay: 0)
+    }
+
+    private func applyWrapping() {
+        let container = textView.textContainer
+        container.widthTracksTextView = config.wraps
+        container.lineBreakMode = .byWordWrapping
+        if config.wraps {
+            textView.naturalWidth = 0
+            container.size = CGSize(width: max(0, textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right),
+                                    height: .greatestFiniteMagnitude)
+        } else { updateNaturalWidth() }
+        textView.showsHorizontalScrollIndicator = !config.wraps
+        textView.alwaysBounceHorizontal = !config.wraps
+    }
+
+    private func updateNaturalWidth() {
+        guard !config.wraps else { return }
+        let columns = EditorCore.longestLine(units, width: config.options.columns)
+        let inner = CGFloat(columns + 4) * charWidth + 2 * textView.textContainer.lineFragmentPadding
+        let shown = max(inner, textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right)
+        if textView.textContainer.size.width != shown {
+            textView.textContainer.size = CGSize(width: shown, height: .greatestFiniteMagnitude)
+        }
+        textView.naturalWidth = inner + textView.textContainerInset.left + textView.textContainerInset.right
+    }
+
+    private func paragraph(_ columns: Int) -> NSParagraphStyle {
+        if let p = paragraphs[columns] { return p }
+        let p = NSMutableParagraphStyle()
+        p.tabStops = []
+        p.defaultTabInterval = charWidth * CGFloat(config.options.columns)
+        if config.hanging && config.wraps { p.headIndent = min(CGFloat(columns + 2) * charWidth, max(0, textView.bounds.width * 0.5)) }
+        paragraphs[columns] = p
+        return p
+    }
+
+    private func base(columns: Int) -> [NSAttributedString.Key: Any] {
+        [.font: config.font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph(columns)]
+    }
+
+    /// Đặt lại phông/thụt treo/màu nền chữ cho các dòng giao với `range`.
+    private func restyle(_ range: NSRange) {
+        guard storage.length > 0 else { return }
+        let s = storage.string as NSString
+        var p = EditorCore.lineStart(s, range.location)
+        storage.beginEditing()
+        while p < s.length {
+            let n = max(p + 1, EditorCore.nextLine(s, p))
+            let columns = config.hanging && config.wraps ? EditorCore.columns(EditorCore.leading(s, p), width: config.options.columns) : 0
+            storage.setAttributes(base(columns: columns), range: NSRange(location: p, length: n - p))
+            p = n
+            if p > NSMaxRange(range) { break }
+        }
+        storage.endEditing()
+        pair = nil
+    }
+
+    // MARK: văn bản
+
+    /// Văn bản từ bên ngoài (tải tệp, hoàn tác của công cụ, chèn mẫu…): chỉ thay phần khác nhau để giữ vị trí cuộn và hoàn tác.
+    func setText(_ text: String) {
+        guard let edit = EditorCore.difference(storage.string, text) else { return }
+        if textView.markedTextRange != nil { textView.unmarkText() }          // bộ gõ đang ghép: chốt phần đang gõ rồi mới áp thay đổi từ ngoài
+        if !seeded && storage.length == 0 {
+            seeded = true
+            applying = true
+            textView.text = text
+            applying = false
+            textView.undoManager?.removeAllActions()
+            refresh(NSRange(location: 0, length: storage.length))
+        } else { apply(edit, notify: false) }
+    }
+
+    private func apply(_ edit: EditorCore.Edit, notify: Bool = true) {
+        applying = true
+        let count = edit.text.utf16.count
+        if edit.range.length > 0 || count > 0,
+           let a = textView.position(from: textView.beginningOfDocument, offset: edit.range.location),
+           let b = textView.position(from: a, offset: edit.range.length), let range = textView.textRange(from: a, to: b) {
+            textView.replace(range, withText: edit.text)                  // qua UITextInput -> hoàn tác được
+        }
+        if NSMaxRange(edit.select) <= storage.length { textView.selectedRange = edit.select }
+        applying = false
+        seeded = true
+        refresh(NSRange(location: edit.range.location, length: count))
+        if notify { onChange?(storage.string) }
+        reportSelection()
+    }
+
+    /// Văn bản vừa đổi quanh `range`: tính lại dòng, thụt treo, bề rộng, hẹn tách token.
+    private func refresh(_ known: NSRange?) {
+        let before = units
+        units = Array(storage.string.utf16)
+        let range = known ?? EditorCore.changed(before, units)
+        starts = EditorCore.lineStarts(units)
+        version += 1
+        if textView.markedTextRange == nil { restyle(range) }
+        updateNaturalWidth()
+        painted = NSRange(location: 0, length: 0)
+        if gutter.frame.width != gutterWidth { setNeedsLayout() }
+        gutter.setNeedsDisplay()
+        scheduleScan(delay: 0.06)
+    }
+
+    private func scheduleScan(delay: Double) {
+        scan?.cancel()
+        guard config.lua else { tokens = []; scanned = version; return }
+        let mine = version, input = units, ticket = ScanTicket()
+        scan = ticket
+        Self.scanQueue.asyncAfter(deadline: .now() + delay) { [weak self] in
+            guard !ticket.isCancelled else { return }
+            let found = LuaScan.tokens(input, cancelled: { ticket.isCancelled })
+            DispatchQueue.main.async {
+                guard let self, self.version == mine, !ticket.isCancelled else { return }
+                self.tokens = found
+                self.scanned = mine
+                self.painted = NSRange(location: 0, length: 0)
+                self.paintVisible()
+                self.markPair()
+            }
+        }
+    }
+
+    /// Tô màu phần đang thấy (thêm lề) — không tô cả tệp 256 KiB sau mỗi phím.
+    private func paintVisible() {
+        guard config.lua, scanned == version, storage.length > 0, textView.markedTextRange == nil else { return }
+        let seen = visibleCharacters()
+        if painted.length > 0, painted.location <= seen.location, NSMaxRange(painted) >= NSMaxRange(seen) { return }
+        let a = max(0, seen.location - 2000), b = min(storage.length, NSMaxRange(seen) + 2000)
+        let area = NSRange(location: a, length: b - a), set = CodePalette.colors(config.palette)
+        storage.beginEditing()
+        storage.addAttribute(.foregroundColor, value: UIColor.label, range: area)
+        for t in LuaScan.slice(tokens, in: area) {
+            let r = NSIntersectionRange(t.range, area)
+            if r.length > 0 { storage.addAttribute(.foregroundColor, value: CodePalette.color(t.kind, set), range: r) }
+        }
+        storage.endEditing()
+        painted = area
+    }
+
+    private func markPair() {
+        if let p = pair {
+            for i in [p.0, p.1] where i < storage.length { storage.removeAttribute(.backgroundColor, range: NSRange(location: i, length: 1)) }
+            pair = nil
+        }
+        guard config.lua, scanned == version, textView.isFirstResponder, textView.selectedRange.length == 0,
+              textView.markedTextRange == nil,
+              let p = EditorCore.bracketPair(units, tokens: tokens, caret: textView.selectedRange.location) else { return }
+        for i in [p.0, p.1] { storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.35), range: NSRange(location: i, length: 1)) }
+        pair = p
+    }
+
+    private func reportSelection() {
+        let p = textView.selectedRange.location, line = EditorCore.line(starts, at: p)
+        onSelect?(line + 1, p - starts[line] + 1)
+    }
+
+    // MARK: lệnh
+
+    func perform(_ command: EditorCommand) {
+        let s = storage.string as NSString, sel = textView.selectedRange, o = config.options
+        switch command {
+        case .undo: textView.undoManager?.undo(); return
+        case .redo: textView.undoManager?.redo(); return
+        case .hideKeyboard: textView.resignFirstResponder(); return
+        case .goTo(let line):
+            let i = min(max(1, line), starts.count) - 1
+            textView.selectedRange = NSRange(location: starts[i], length: 0)
+            textView.scrollRangeToVisible(NSRange(location: starts[i], length: 0))
+            textView.becomeFirstResponder()
+            return
+        default: break
+        }
+        guard !config.readOnly, textView.markedTextRange == nil else { return }
+        switch command {
+        case .comment: apply(EditorCore.comment(s, sel))
+        case .left: apply(EditorCore.shift(s, sel, o, right: false))
+        case .right: apply(EditorCore.shift(s, sel, o, right: true))
+        case .moveUp: if let e = EditorCore.moveLines(s, sel, up: true) { apply(e) }
+        case .moveDown: if let e = EditorCore.moveLines(s, sel, up: false) { apply(e) }
+        case .duplicate: apply(EditorCore.duplicate(s, sel))
+        case .deleteLine: apply(EditorCore.deleteLines(s, sel))
+        case .paste(let t):
+            apply(EditorCore.Edit(range: sel, text: t, select: NSRange(location: sel.location + t.utf16.count, length: 0)))
+        case .insert(let t):
+            apply(EditorCore.type(t, in: s, at: sel, o)
+                  ?? EditorCore.Edit(range: sel, text: t, select: NSRange(location: sel.location + t.utf16.count, length: 0)))
+        default: break
+        }
+    }
+
+    // MARK: UITextViewDelegate
+
+    func textView(_ view: UITextView, shouldChangeTextIn range: NSRange, replacementText text: String) -> Bool {
+        if applying { return true }
+        guard !config.readOnly else { return false }
+        guard view.markedTextRange == nil else { return true }                   // bộ gõ đang ghép chữ: không can thiệp
+        let s = storage.string as NSString, sel = view.selectedRange
+        let edit: EditorCore.Edit?
+        if text.isEmpty {
+            edit = sel.length == 0 && range.length == 1 && range.location == sel.location - 1 ? EditorCore.backspace(s, sel, config.options) : nil
+        } else {
+            edit = range == sel ? EditorCore.type(text, in: s, at: sel, config.options) : nil
+        }
+        guard let edit else { return true }
+        apply(edit)
+        return false
+    }
+
+    func textViewDidChange(_ view: UITextView) {
+        guard !applying else { return }
+        seeded = true
+        refresh(nil)                                                  // dán nhiều dòng, hoàn tác: định dạng lại đúng đoạn đã đổi
+        onChange?(storage.string)
+        reportSelection()
+    }
+
+    func textViewDidChangeSelection(_ view: UITextView) {
+        guard !applying else { return }
+        gutter.setNeedsDisplay()
+        markPair()
+        reportSelection()
+    }
+
+    func textViewDidBeginEditing(_ view: UITextView) { onBegin?(); markPair() }
+    func textViewDidEndEditing(_ view: UITextView) { markPair() }
+
+    func scrollViewDidScroll(_ scroll: UIScrollView) {
+        gutter.setNeedsDisplay()
+        paintVisible()
+    }
+}
+
+/// Hàng phím phụ trên bàn phím ảo: ký tự hay dùng trong Lua, Tab, hoàn tác/làm lại, ẩn bàn phím.
+private final class KeyRow: UIInputView {
+    private let send: (EditorCommand) -> Void
+
+    init(options: EditorCore.Options, send: @escaping (EditorCommand) -> Void) {
+        self.send = send
+        super.init(frame: CGRect(x: 0, y: 0, width: 320, height: 44), inputViewStyle: .keyboard)
+        autoresizingMask = .flexibleWidth
+        let scroll = UIScrollView(frame: bounds)
+        scroll.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        scroll.showsHorizontalScrollIndicator = false
+        addSubview(scroll)
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.spacing = 6
+        row.translatesAutoresizingMaskIntoConstraints = false
+        scroll.addSubview(row)
+        NSLayoutConstraint.activate([
+            row.leadingAnchor.constraint(equalTo: scroll.contentLayoutGuide.leadingAnchor, constant: 8),
+            row.trailingAnchor.constraint(equalTo: scroll.contentLayoutGuide.trailingAnchor, constant: -8),
+            row.topAnchor.constraint(equalTo: scroll.contentLayoutGuide.topAnchor),
+            row.bottomAnchor.constraint(equalTo: scroll.contentLayoutGuide.bottomAnchor),
+            row.heightAnchor.constraint(equalTo: scroll.frameLayoutGuide.heightAnchor),
+        ])
+        row.addArrangedSubview(key(symbol: "keyboard.chevron.compact.down", tr("Ẩn bàn phím"), .hideKeyboard))
+        row.addArrangedSubview(key(symbol: "arrow.uturn.backward", tr("Hoàn tác"), .undo))
+        row.addArrangedSubview(key(symbol: "arrow.uturn.forward", tr("Làm lại"), .redo))
+        row.addArrangedSubview(key(title: "Tab", "Tab", .insert("\t")))
+        for t in ["(", ")", "\"", "'", "{", "}", "[", "]", "=", ".", ",", ":", "_", "#", "<", ">", "+", "-", "*", "/", "%", "~"] {
+            row.addArrangedSubview(key(title: t, t, .insert(t)))
+        }
+        row.addArrangedSubview(key(title: "--", tr("Bật hoặc tắt chú thích"), .comment))
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func key(title: String? = nil, symbol: String? = nil, _ label: String, _ command: EditorCommand) -> UIButton {
+        let button = UIButton(type: .system)
+        if let title { button.setTitle(title, for: .normal) }
+        if let symbol { button.setImage(UIImage(systemName: symbol), for: .normal) }
+        button.titleLabel?.font = .monospacedSystemFont(ofSize: 17, weight: .medium)
+        button.accessibilityLabel = label
+        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
+        button.addAction(UIAction { [weak self] _ in self?.send(command) }, for: .touchUpInside)
+        return button
+    }
+}
+
+// MARK: - SwiftUI
+
+/// Vị trí con trỏ — đối tượng riêng để gõ phím chỉ dựng lại nhãn vị trí, không dựng lại khung soạn thảo/biểu mẫu.
+final class CaretModel: ObservableObject {
+    @Published fileprivate(set) var line = 1
+    @Published fileprivate(set) var column = 1
+}
+
+/// Cầu nối nút/menu SwiftUI -> khung soạn thảo đang hiện.
+final class CodeEditorProxy {
+    fileprivate weak var view: CodeEditorView?
+    let caret = CaretModel()
+    func run(_ command: EditorCommand) { view?.perform(command) }
+    /// Vùng đang chọn — mang theo khi chuyển giữa khung nhỏ và toàn màn hình.
+    var selection: NSRange? {
+        get { view?.textView.selectedRange }
+        set {
+            guard let v = view?.textView, let r = newValue, NSMaxRange(r) <= v.textStorage.length else { return }
+            v.selectedRange = r
+            v.scrollRangeToVisible(r)
+        }
+    }
+}
+
+struct CodeEditor: UIViewRepresentable {
+    @Binding var text: String
+    let config: CodeEditorConfig
+    let proxy: CodeEditorProxy
+    var label = ""
+    var onBegin: (() -> Void)? = nil
+
+    func makeUIView(context: Context) -> CodeEditorView {
+        let view = CodeEditorView(frame: .zero)
+        view.configure(config)
+        view.setText(text)
+        view.textView.accessibilityLabel = label
+        connect(view)
+        return view
+    }
+
+    func updateUIView(_ view: CodeEditorView, context: Context) {
+        connect(view)
+        view.configure(config)
+        view.setText(text)
+    }
+
+    private func connect(_ view: CodeEditorView) {
+        proxy.view = view
+        let text = $text, caret = proxy.caret
+        view.onChange = { text.wrappedValue = $0 }
+        view.onBegin = onBegin
+        view.onSelect = { line, column in
+            // Không phát trong lúc SwiftUI đang cập nhật khung nhìn.
+            DispatchQueue.main.async {
+                if caret.line != line { caret.line = line }
+                if caret.column != column { caret.column = column }
+            }
+        }
+    }
+}
+
+/// Khung soạn thảo + thanh lệnh + toàn màn hình, đọc mọi tuỳ chọn trong Cài đặt. Dùng ở Studio và DocumentView.
+struct CodeEditorBox: View {
+    @Binding var text: String
+    var title: String
+    var lua = true
+    var readOnly = false
+    var minHeight: CGFloat = 260
+
+    @AppStorage("codeFont") private var font = 0
+    @AppStorage("size") private var size = 16
+    @AppStorage("palette") private var palette = 0
+    @AppStorage("indent") private var indent = 4
+    @AppStorage("softTabs") private var softTabs = true
+    @AppStorage("autoIndent") private var autoIndent = false
+    @AppStorage("autoBrackets") private var autoBrackets = false
+    @AppStorage("capitalize") private var capitalize = false
+    @AppStorage("correction") private var correction = false
+    @AppStorage("spellCheck") private var spellCheck = false
+    @AppStorage("lineNumbers") private var lineNumbers = true
+    @AppStorage("wordWrap") private var wordWrap = true
+    @AppStorage("hangingIndent") private var hangingIndent = true
+    @AppStorage("invisibles") private var invisibles = false
+    @AppStorage("keyRow") private var keyRow = true
+    @AppStorage("autoFullscreen") private var autoFullscreen = false
+    @State private var inline = CodeEditorProxy()
+    @State private var full = CodeEditorProxy()
+    @State private var expanded = false
+    @State private var picking = false            // danh sách hàm: mỗi khung một trạng thái, không tranh nhau hiện
+    @State private var pickingFull = false
+    @State private var place: NSRange?
+
+    private var config: CodeEditorConfig {
+        CodeEditorConfig(fontIndex: font, size: size, palette: palette,
+                         options: EditorCore.Options(width: indent, soft: softTabs, autoIndent: autoIndent && lua, autoBrackets: autoBrackets),
+                         lineNumbers: lineNumbers, wraps: wordWrap, hanging: hangingIndent, invisibles: invisibles,
+                         spellCheck: spellCheck, correction: correction, capitalize: capitalize, readOnly: readOnly, keyRow: keyRow, lua: lua)
+    }
+
+    var body: some View {
+        VStack(spacing: 6) {
+            bar(inline, picking: $picking, expand: { place = inline.selection; expanded = true })
+            CodeEditor(text: $text, config: config, proxy: inline, label: title) {
+                if autoFullscreen && !DeviceClass.isPad { place = inline.selection; expanded = true }
+            }
+            .frame(minHeight: minHeight)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+        }
+        .fullScreenCover(isPresented: $expanded, onDismiss: { inline.selection = place }) {
+            NavStack {
+                VStack(spacing: 0) {
+                    bar(full, picking: $pickingFull, expand: nil).padding(.horizontal, 10).padding(.vertical, 6)
+                    CodeEditor(text: $text, config: config, proxy: full, label: title)
+                        .ignoresSafeArea(edges: .bottom)
+                        .onAppear { DispatchQueue.main.async { full.selection = place } }
+                }
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Thu nhỏ")) { place = full.selection; expanded = false } }
+                }
+            }
+        }
+    }
+
+    private func bar(_ proxy: CodeEditorProxy, picking: Binding<Bool>, expand: (() -> Void)?) -> some View {
+        HStack(spacing: 14) {
+            CaretLabel(caret: proxy.caret)
+            Spacer()
+            if lua {
+                Button { picking.wrappedValue = true } label: { Image(systemName: "function") }.accessibilityLabel(tr("Danh sách hàm Lua"))
+                    .sheet(isPresented: picking) {
+                        FunctionJump(source: text) { line in picking.wrappedValue = false; proxy.run(.goTo(line: line)) }
+                    }
+            }
+            if !readOnly {
+                SnippetMenu { proxy.run(.paste($0)) }
+                Menu {
+                    Button(tr("Bật hoặc tắt chú thích")) { proxy.run(.comment) }
+                    Button(tr("Tăng thụt lề")) { proxy.run(.right) }
+                    Button(tr("Giảm thụt lề")) { proxy.run(.left) }
+                    Button(tr("Chuyển dòng lên")) { proxy.run(.moveUp) }
+                    Button(tr("Chuyển dòng xuống")) { proxy.run(.moveDown) }
+                    Button(tr("Nhân đôi dòng")) { proxy.run(.duplicate) }
+                    Button(tr("Xoá dòng"), role: .destructive) { proxy.run(.deleteLine) }
+                } label: { Image(systemName: "text.line.first.and.arrowtriangle.forward").accessibilityLabel(tr("Thao tác dòng")) }
+                Button { proxy.run(.undo) } label: { Image(systemName: "arrow.uturn.backward") }.accessibilityLabel(tr("Hoàn tác"))
+                Button { proxy.run(.redo) } label: { Image(systemName: "arrow.uturn.forward") }.accessibilityLabel(tr("Làm lại"))
+            }
+            if let expand {
+                Button(action: expand) { Image(systemName: "arrow.up.left.and.arrow.down.right") }.accessibilityLabel(tr("Toàn màn hình"))
+            }
+        }
+        .buttonStyle(.borderless)
+        .font(.body)
+    }
+}
+
+/// Riêng khung nhỏ này quan sát vị trí con trỏ — gõ phím không dựng lại cả biểu mẫu.
+private struct CaretLabel: View {
+    @ObservedObject var caret: CaretModel
+    var body: some View {
+        Text(String(format: tr("Dòng %ld · Cột %ld"), caret.line, caret.column))
+            .font(.caption.monospacedDigit()).foregroundColor(.secondary)
+    }
+}
+
+/// Danh sách hàm trong script; chọn -> nhảy tới dòng. Quét ngoài main (tệp tới 256 KiB).
+private struct FunctionJump: View {
+    let source: String
+    let pick: (Int) -> Void
+    @State private var symbols = [SourceOutline]()
+    @State private var ready = false
+    @State private var query = ""
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavStack {
+            List {
+                let found = symbols.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                if !ready { ProgressView() } else if found.isEmpty { Text(tr("Không có kết quả")) }
+                ForEach(found) { f in
+                    Button { pick(f.line) } label: { valueRow(f.name, value: String(f.line)) }.foregroundColor(.primary)
+                }
+            }
+            .searchable(text: $query, prompt: tr("Tìm tên hàm"))
+            .navigationTitle(tr("Danh sách hàm Lua"))
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() } } }
+            .task {
+                let text = source
+                symbols = await Task.detached(priority: .userInitiated) { SourceOutline.functions(text) }.value
+                ready = true
+            }
+        }
+    }
+}

@@ -19,8 +19,7 @@ enum WebTLS {
     private static func checked<T>(_ value: Any, as type: T.Type) -> T? { value as? T }
 
     static func loadIdentity(password: String) throws -> SecIdentity {
-        guard let documents = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first,
-              let data = try? Data(contentsOf: documents.appendingPathComponent("webcontrol.p12")) else {
+        guard let data = try? Data(contentsOf: AppScope.documents.appendingPathComponent("webcontrol.p12")) else {
             throw ImportError.missing
         }
         let options = [kSecImportExportPassphrase as String: password]

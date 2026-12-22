@@ -1,0 +1,41 @@
+# TUỲ CHỌN, KHÔNG dùng cho bản build mặc định: thêm phần mở rộng ghi toàn màn hình (ReplayKit Broadcast Upload Extension).
+#   xcodegen --spec project.broadcast.yml
+# Chủ dự án cần làm TRƯỚC khi dùng (Claude không sửa Entitlements.plist):
+#   1. Apple Developer → Identifiers: App ID `com.xtouchpr.XXTExplorer` và `com.xtouchpr.XXTExplorer.broadcast` bật App Groups, nhóm `group.com.xtouchpr.XXTExplorer`;
+#   2. thêm `com.apple.security.application-groups` vào entitlements của CẢ hai target; đặt CODE_SIGN_ENTITLEMENTS của MocBroadcast bên dưới;
+#   3. tạo provisioning profile cho cả hai App ID. Xem docs/APPLE-PERMISSION-MATRIX.md, mục "Cấu hình theo từng nơi".
+# Không có App Group: phần mở rộng tự dừng ngay với thông báo lỗi; ứng dụng vẫn chạy như bản thường.
+include: [project.yml]
+targets:
+  Moc:
+    dependencies:
+      - target: MocBroadcast
+  MocBroadcast:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: MocBroadcast
+      - path: Shared
+      - path: Resources/Widget/PrivacyInfo.xcprivacy
+        buildPhase: resources
+    dependencies:
+      - sdk: ReplayKit.framework
+      - sdk: CoreMedia.framework
+      - sdk: CoreVideo.framework
+    info:
+      path: Generated/MocBroadcast-Info.plist
+      properties:
+        CFBundleDisplayName: "XtouchPR"
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.broadcast-services-upload
+          NSExtensionPrincipalClass: "$(PRODUCT_MODULE_NAME).SampleHandler"
+          RPBroadcastProcessMode: RPBroadcastProcessModeSampleBuffer
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer.broadcast
+      SWIFT_VERSION: "5.0"
+      SWIFT_OBJC_BRIDGING_HEADER: MocBroadcast/Bridge.h
+      MARKETING_VERSION: "0.3"
+      CURRENT_PROJECT_VERSION: "1"
+      # CODE_SIGN_ENTITLEMENTS: CHỦ DỰ ÁN thêm sau khi tạo App Group (không đặt ở đây).

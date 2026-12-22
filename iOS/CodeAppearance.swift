@@ -18,6 +18,23 @@ struct CodeSettings: View {
     @AppStorage("softTabs") private var softTabs = true
     @AppStorage("capitalize") private var capitalize = false
     @AppStorage("correction") private var correction = false
+    @AppStorage("autoBrackets") private var autoBrackets = false
+    @AppStorage("spellCheck") private var spellCheck = false
+    @AppStorage("lineNumbers") private var lineNumbers = true
+    @AppStorage("wordWrap") private var wordWrap = true
+    @AppStorage("hangingIndent") private var hangingIndent = true
+    @AppStorage("invisibles") private var invisibles = false
+    @AppStorage("keyRow") private var keyRow = true
+    @AppStorage("autoFullscreen") private var autoFullscreen = false
+
+    /// Mọi khoá của trình soạn thảo (khôi phục mặc định = xoá khoá).
+    static let keys = ["codeFont", "palette", "autoIndent", "softTabs", "capitalize", "correction", "autoBrackets", "spellCheck",
+                       "lineNumbers", "wordWrap", "hangingIndent", "invisibles", "keyRow", "autoFullscreen", "editorReadOnly"]
+    /// Tên hiển thị các mục (ô tìm trong Cài đặt).
+    static var labels: [String] {
+        [tr("Số dòng"), tr("Tự xuống dòng"), tr("Thụt các dòng bị gói"), tr("Tự chèn ngoặc và dấu nháy"), tr("Kiểm tra chính tả"),
+         tr("Hiện khoảng trắng và dấu xuống dòng"), tr("Hàng phím phụ trên bàn phím"), tr("Tự mở toàn màn hình khi sửa")]
+    }
 
     var body: some View {
         Picker(tr("Phông chữ"), selection: $font) {
@@ -30,14 +47,27 @@ struct CodeSettings: View {
             Text(tr("Biển")).tag(1)
             Text(tr("Mùa thu")).tag(2)
         }
-        Toggle(tr("Thụt lề theo dòng trước"), isOn: $autoIndent)
-        Toggle(tr("Dùng khoảng trắng thay cho Tab"), isOn: $softTabs)
-        Toggle(tr("Viết hoa đầu câu trong mã"), isOn: $capitalize)
-        Toggle(tr("Tự sửa trong mã"), isOn: $correction)
+        // Hai nhóm: ViewBuilder của SDK cũ nhận tối đa 10 mục một khối.
+        Group {
+            Toggle(tr("Thụt lề theo dòng trước"), isOn: $autoIndent)
+            Toggle(tr("Dùng khoảng trắng thay cho Tab"), isOn: $softTabs)
+            Toggle(tr("Tự chèn ngoặc và dấu nháy"), isOn: $autoBrackets)
+            Toggle(tr("Số dòng"), isOn: $lineNumbers)
+            Toggle(tr("Tự xuống dòng"), isOn: $wordWrap)
+            Toggle(tr("Thụt các dòng bị gói"), isOn: $hangingIndent).disabled(!wordWrap)
+        }
+        Group {
+            Toggle(tr("Hiện khoảng trắng và dấu xuống dòng"), isOn: $invisibles)
+            Toggle(tr("Viết hoa đầu câu trong mã"), isOn: $capitalize)
+            Toggle(tr("Tự sửa trong mã"), isOn: $correction)
+            Toggle(tr("Kiểm tra chính tả"), isOn: $spellCheck)
+            Toggle(tr("Hàng phím phụ trên bàn phím"), isOn: $keyRow)
+            if !DeviceClass.isPad { Toggle(tr("Tự mở toàn màn hình khi sửa"), isOn: $autoFullscreen) }
+        }
     }
 
     static func reset() {
-        for key in ["codeFont", "palette", "autoIndent", "softTabs", "capitalize", "correction"] {
+        for key in keys {
             UserDefaults.standard.removeObject(forKey: key)
         }
     }

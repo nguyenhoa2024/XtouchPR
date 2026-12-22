@@ -45,9 +45,10 @@ private func appInfoString(_ key: String) -> String? {
         }
         return nil
     case "language": return Locale.preferredLanguages.first
+    case "languages": return Locale.preferredLanguages.prefix(8).joined(separator: ",")     // thứ tự ưu tiên cho .lproj của gói XPP
     case "bundle_path": return Bundle.main.bundlePath
     case "data_path":
-        return FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first?.path
+        return AppScope.documents.path
     default: return nil
     }
 }

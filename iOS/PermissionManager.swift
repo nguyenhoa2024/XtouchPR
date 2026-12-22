@@ -33,7 +33,7 @@ private let PERM_UNKNOWN_CAP: Int32 = -1
 private enum PermCap: String, CaseIterable {
     case camera, photos, photos_add, contacts
     case local_network, background_refresh
-    case hid, screen_capture, accelerometer, app_group
+    case hid, screen_capture, accelerometer, app_group, multicast
 }
 
 /// Entitlements ĐÃ KÝ trong chính tệp thực thi đang chạy (KHÔNG đọc tệp .plist nguồn).
@@ -47,6 +47,9 @@ private let signedEntitlements: [String: Any] = {
     let data = buf.withUnsafeBytes { Data($0.prefix(Int(n))) }
     return (try? PropertyListSerialization.propertyList(from: data, options: [], format: nil)) as? [String: Any] ?? [:]
 }()
+
+/// Giá trị entitlement đã ký trong binary đang chạy (nil = không có).
+func mocSignedEntitlement(_ key: String) -> Any? { signedEntitlements[key] }
 
 private func signedEntitlementPresent(_ key: String) -> Bool {
     guard let value = signedEntitlements[key] else { return false }
@@ -116,9 +119,18 @@ private func statusFor(_ cap: PermCap) -> Int32 {
     case .app_group:
         return signedEntitlementPresent("com.apple.security.application-groups")
             ? PERM_GRANTED : PERM_UNAVAILABLE
-    case .screen_capture, .accelerometer:
-        // Chưa có entitlement công khai được định nghĩa cho các năng lực này -> UNAVAILABLE (trung thực).
-        // Khi chủ dự án xác định entitlement chính thức, bổ sung signedEntitlementPresent(<key>) tại đây.
+    case .multicast:
+        // Nhận/gửi UDP broadcast + multicast (Apple duyệt theo đơn). Thiếu: chỉ quét từng địa chỉ.
+        return signedEntitlementPresent("com.apple.developer.networking.multicast") ? PERM_GRANTED : PERM_UNAVAILABLE
+    case .screen_capture:
+        // Đường chính thức: ReplayKit Broadcast (người dùng tự bấm bắt đầu). Cần phần mở rộng trong gói + App Group.
+        switch ScreenBroadcast.state {
+        case .live: return PERM_GRANTED
+        case .idle: return PERM_NOT_DETERMINED
+        case .notBuilt, .noAppGroup: return PERM_UNAVAILABLE
+        }
+    case .accelerometer:
+        // Không có cơ chế công khai -> UNAVAILABLE.
         return PERM_UNAVAILABLE
     }
 }
@@ -184,6 +196,7 @@ private func permTitle(_ c: PermCap) -> String {
     case .screen_capture: return tr("Chụp toàn màn hình")
     case .accelerometer: return tr("Mô phỏng cảm biến")
     case .app_group: return tr("App Group (Widget)")
+    case .multicast: return tr("Tìm thiết bị bằng broadcast")
     }
 }
 
@@ -192,7 +205,13 @@ private func permKindTitle(_ c: PermCap) -> String {
     case .camera, .photos, .photos_add, .contacts: return tr("Quyền người dùng")
     case .local_network: return tr("Quyền mạng — iOS hỏi khi kết nối lần đầu")
     case .background_refresh: return tr("Cài đặt hệ thống")
-    case .hid, .screen_capture, .accelerometer, .app_group: return tr("Entitlement — Apple cấp khi ký")
+    case .screen_capture:
+        switch ScreenBroadcast.state {
+        case .live, .idle: return tr("Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi")
+        case .noAppGroup: return tr("Cần App Group cho ứng dụng và phần mở rộng ghi")
+        case .notBuilt: return tr("Bản build này không có phần mở rộng ghi màn hình")
+        }
+    case .hid, .accelerometer, .app_group, .multicast: return tr("Entitlement — Apple cấp khi ký")
     }
 }
 
@@ -237,6 +256,7 @@ struct PermissionsView: View {
                             Text(permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
+                        if r.cap == .screen_capture, r.status == PERM_NOT_DETERMINED || r.status == PERM_GRANTED { BroadcastButton().frame(width: 44, height: 44) }
                         if requesting == r.id {
                             ProgressView()
                         } else if r.status == PERM_NOT_DETERMINED && ([.camera, .photos, .photos_add, .contacts] as [PermCap]).contains(r.cap) {

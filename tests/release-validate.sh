@@ -36,7 +36,8 @@ for name,(kind,expected) in members.items():
         check(excludes["iOS"]=={"Assets.xcassets","*.lproj/**","ZipHost.swift"} and
               excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md",
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
-                                 "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md"} and
+                                 "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
+                                 "xui/*.lua"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]
         check("HAVE_WZAES" in s["GCC_PREPROCESSOR_DEFINITIONS"] and "ZLIB_COMPAT" in s["GCC_PREPROCESSOR_DEFINITIONS"]
@@ -50,6 +51,9 @@ check({p.stem for p in P("Lua/lpeglabel").glob("*.c")}==
 # bản vá Dừng/SIGPIPE có mặt; AutoBridge chỉ gắn socket.core/LuaPanda trong phiên gỡ lỗi.
 check({p.stem for p in P("Lua/luapanda").glob("*.c")}=={"luapanda_embed"}
       and P("Lua/luapanda/LuaPanda.lua").is_file() and P("Lua/luapanda/LICENSE.txt").is_file(),"embedded LuaPanda")
+# Bộ dựng xpp.*/xui.* tự viết: chỉ xui_embed.c được dịch, xui.lua không vào gói; FrameShare dùng chung app <-> phần mở rộng ghi màn hình.
+check({p.stem for p in P("Lua/xui").glob("*.c")}=={"xui_embed"} and P("Lua/xui/xui.lua").is_file()
+      and {p.name for p in P("Shared").glob("*.[ch]")}=={"FrameShare.c","FrameShare.h"},"embedded XUI builder and FrameShare")
 ls_src=P("third_party/luasocket/src")
 check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket options select tcp timeout udp usocket".split())
       and not list(ls_src.glob("*.lua")) and P("third_party/luasocket/LICENSE").is_file()
@@ -107,5 +111,9 @@ check(app["info"]["path"]=="Generated/Info.plist" and app["settings"]["ASSETCATA
 check(app["settings"]["SWIFT_OBJC_BRIDGING_HEADER"]=="iOS/Bridge.h" and P("iOS/Bridge.h").is_file() and app["settings"]["CLANG_ENABLE_MODULES"],"Swift bridge")
 overlay=yaml.safe_load(P("project.native.yml").read_text())
 check(overlay["include"]==["project.yml"] and dict(framework="Frameworks/opencv2.xcframework",link=True,embed=True,codeSign=True) in overlay["targets"]["Moc"]["dependencies"],"dynamic overlay spec")
+# project.broadcast.yml là lớp phủ TUỲ CHỌN (cần App Group trong hồ sơ ký): bản dựng mặc định không được kéo theo nó.
+bc=yaml.safe_load(P("project.broadcast.yml").read_text())
+check(bc["include"]==["project.yml"] and "MocBroadcast" not in targets and
+      bc["targets"]["MocBroadcast"]["type"]=="app-extension" and P("MocBroadcast/SampleHandler.swift").is_file(),"optional broadcast overlay spec")
 check(set(spec["schemes"]["NativeTests"]["test"]["targets"])=={"XtouchPRTests","XtouchPRUITests"},"NativeTests")
 PY

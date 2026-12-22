@@ -14,7 +14,7 @@ private func fatalMarker(_ number: Int32) {
 enum CrashMarkers {
     static func install() {
         guard markerFD == -1,
-              let url = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+              let url = AppScope.caches else { return }
         markerFD = open(url.appendingPathComponent("fatal.bin").path,
                         O_WRONLY | O_APPEND | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0o600)
         guard markerFD >= 0 else { return }

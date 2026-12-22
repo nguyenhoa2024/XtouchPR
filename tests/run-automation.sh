@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
 # libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
 SQLITE_CC=(); SQLITE_SWIFT=()
 case "$(uname)" in
@@ -331,7 +331,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/PathBytes.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift iOS/WebApiCompat.swift iOS/AnchoredFS.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/scriptpackage/main.swift -o "$dir/scriptpackage"
   "$dir/scriptpackage" "$dir/scriptpackage-out" | tail -1 | grep -q "SCRIPTPACKAGE OK"
   "$dir/pickerrun" "$dir"/scriptpackage-out/pkg/*.lua | tail -1 | grep -q "PICKERRUN OK"
-  echo "PASS: ScriptPackage (.tep/.tar: ustar/GNU/pax, từ chối ../symlink/cụt/sai tổng; xoá thư mục cũ không theo symlink; XPP 400; định dạng cổ điển; cổng launch.json; chạy trong engine)"
+  echo "PASS: ScriptPackage (.tep/.tar: ustar/GNU/pax, từ chối ../symlink/cụt/sai tổng; xoá thư mục cũ không theo symlink; gói XPP -> <tên>.xpp; định dạng cổ điển; cổng launch.json; chạy trong engine)"
   swiftc -O iOS/CanvasZoom.swift iOS/PixelSelection.swift tests/canvaszoom/main.swift -o "$dir/canvaszoom"
   "$dir/canvaszoom" | tail -1 | grep -q "CANVASZOOM OK"
   echo "PASS: CanvasZoom (phóng/kéo khung Công cụ ảnh: neo giữ điểm, ảnh phủ kín khung, chạm -> đúng pixel khi phóng)"
@@ -356,6 +356,81 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   echo "PASS: SQLiteBrowse (chỉ đọc, tên bảng có \", UTF-8 hỏng, phân trang + trần mềm, FIFO/tệp rác, WAL, dự phòng immutable, khung nhìn đệ quy)"
 else
   echo "SKIP: SQLiteBrowse (không tìm thấy libsqlite3 hệ thống)"
+fi
+
+# 3y) xpp.* / xui.* / .snippet trong engine: gói XPP thật trên đĩa, kho uicfg, bộ dựng .xui độc lập, os.restart(<đường dẫn>), hạn giờ/bộ nhớ, khoá không rò khi Dừng.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/xuiapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/xuiapi" 2>/dev/null
+mkdir -p "$dir/xpp"
+"$dir/xuiapi" "$dir/xpp" | tail -1 | grep -q "XUIAPI OK"
+python3 -I tests/gen_lua_embed.py Lua/xui/xui.lua MOC_XUI_LUA moc_load_xui "tự viết theo tài liệu công khai, docs/XPP-XUI-SPEC.md" load | cmp -s - Lua/xui/xui_embed.c \
+  || { echo "FAIL: Lua/xui/xui_embed.c không khớp Lua/xui/xui.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
+echo "PASS: xpp.*/xui.*/.snippet trong engine (gói thật, uicfg, bộ dựng .xui, os.restart có đường dẫn)"
+
+# 3y2) /api/proc-value|proc-queue|proc-dict: thao tác, base64/byte bất kỳ, lỗi, trần lệnh, đồng thời với script đang chạy.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/procapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/procapi" 2>/dev/null
+"$dir/procapi" | tail -1 | grep -q "PROCAPI OK"
+echo "PASS: /api/proc-* (thao tác kho dùng chung qua web, song song với script)"
+
+# 3y1) Khung hình dùng chung với phần mở rộng ghi màn hình (Shared/FrameShare.c): hai tiến trình thật, chuyển màu 420/BGRA, tệp hỏng. KHÔNG chứng minh ReplayKit.
+cc -std=c11 -O1 -Wall -Wextra -Werror -I Shared tests/frameshare.c Shared/FrameShare.c -o "$dir/frameshare"
+mkdir -p "$dir/fs"; "$dir/frameshare" "$dir/fs" | tail -1 | grep -q "FRAMESHARE OK"
+echo "PASS: FrameShare (khung màn hình app <-> phần mở rộng: không lẫn khung, bên ghi chết giữa chừng, tệp hỏng)"
+
+# 3z) Phần Swift thuần của tệp/mạng/soạn thảo/XPP/cập nhật (Foundation + POSIX, chạy THẬT).
+if command -v swiftc >/dev/null 2>&1; then
+  BASE=(iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/FileOps.swift iOS/Localization.swift)
+  WEB=("${BASE[@]}" iOS/DocumentTools.swift iOS/TextDocument.swift iOS/HttpWire.swift)
+  swiftc -O "${BASE[@]}" tests/fileops/main.swift -o "$dir/fileops"
+  "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
+  echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
+  "$dir/appscope" | tail -1 | grep -q "APPSCOPE OK"
+  echo "PASS: AppScope (không container: chỉ đụng thư mục/nhóm keychain của chính ứng dụng)"
+  swiftc -O iOS/PathBytes.swift iOS/SplitLayout.swift tests/splitlayout/main.swift -o "$dir/splitlayout"
+  "$dir/splitlayout" | tail -1 | grep -q "SPLITLAYOUT OK"
+  echo "PASS: SplitLayout (chia cột iPad, tệp đang mở, hỏi khi còn thay đổi chưa lưu)"
+  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift tests/editorcore/main.swift -o "$dir/editorcore"
+  "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
+  echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
+  swiftc -O "${WEB[@]}" iOS/WebDav.swift tests/webdav/main.swift -o "$dir/webdav"
+  "$dir/webdav" unit | tail -1 | grep -q "WEBDAV OK"
+  python3 -I tests/webdav/client.py "$dir/webdav" | tail -1 | grep -q "WEBDAV CLIENT OK"
+  echo "PASS: WebDAV (RFC 4918 lớp 1+2 với http.client + curl: khoá, chép/chuyển, thân chunked/lớn, song song, không thoát gốc)"
+  swiftc -O "${WEB[@]}" iOS/NetCore.swift tests/netcore/main.swift -o "$dir/netcore"
+  "$dir/netcore" | tail -1 | grep -q "NETCORE OK"
+  swiftc -O "${WEB[@]}" iOS/NetCore.swift iOS/LanSocket.swift tests/lansocket/main.swift -o "$dir/lansocket"
+  "$dir/lansocket" | tail -1 | grep -q "LANSOCKET OK"
+  echo "PASS: dịch vụ mạng (tìm thiết bị UDP, cổng nhật ký, điều khiển tập trung, giới hạn thử mật khẩu) với socket thật"
+  mkdir -p "$dir/mz" "$dir/upd" "$dir/xuiw" "$dir/xo"
+  MZF=(-std=c11 -O1 -I iOS -I "$MZDIR" -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT)
+  for f in $MZSRC iOS/ZipBackend.c; do cc "${MZF[@]}" -c "$f" -o "$dir/mz/$(basename "$f" .c).o"; done
+  python3 -I tests/updatepackage/fixtures.py "$dir/upd"
+  swiftc -O -import-objc-header tests/updatepackage/bridge.h iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/UpdatePackage.swift tests/updatepackage/main.swift \
+    "$dir"/mz/*.o -lz -lcrypto -o "$dir/updatepackage"
+  "$dir/updatepackage" "$dir/upd" | tail -1 | grep -q "UPDATEPACKAGE OK"
+  echo "PASS: UpdatePackage (trang upgrade: nhận dạng .tipa/.ipa/.deb/.xpa, phiên bản, gói cụt/khác ứng dụng)"
+  for f in iOS/AutoBridge.c tests/hoststub.c tests/xui/host.c "${LUA[@]}"; do cc -std=c11 -O1 -DMOC_NO_HOSTSTUB_ZIP -I Lua -I iOS -c "$f" -o "$dir/xo/$(tr / _ <<<"$f").o" 2>/dev/null; done
+  swiftc -O -import-objc-header tests/xui/bridge.h iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/UpdatePackage.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift \
+    iOS/WebApiCompat.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/XuiModel.swift iOS/XppPackage.swift iOS/PickerCode.swift iOS/SnippetSpec.swift \
+    tests/xui/main.swift "$dir"/xo/*.o "$dir"/mz/*.o -lm -lz -lcrypto -o "$dir/xui"
+  python3 -I tests/xui/fixtures.py "$dir/xuiw"
+  "$dir/xui" "$dir/xuiw" | tail -1 | grep -q "XUI OK"
+  echo "PASS: XUI/XPP phía Swift với engine thật (kho dùng chung khoá, quy tắc ô khớp xui.setup trên 2400 ô ngẫu nhiên, yêu cầu gói, cài .xpa, .snippet)"
+  # Mọi mã Swift (kể cả SwiftUI/UIKit) kiểm KIỂU với SDK giả — KHÔNG thay cho build Xcode (tests/typecheck/run.sh).
+  bash tests/typecheck/run.sh "$dir/tc" | tail -1 | grep -q "TYPECHECK OK"
+  SDK=xcode16 bash tests/typecheck/run.sh "$dir/tc16" | tail -1 | grep -q "TYPECHECK OK"
+  echo "PASS: kiểm kiểu toàn bộ Swift với SDK giả, hai mức cô lập actor (KHÔNG phải build Xcode)"
+  # Bốn trang web dựng thật bằng WebKitGTK (cùng họ engine với Safari) ở 5 cỡ màn hình.
+  if [ -n "${DISPLAY:-}" ] && python3 -I -c 'import gi; gi.require_version("WebKit2","4.0"); from gi.repository import WebKit2' 2>/dev/null; then
+    swiftc -O iOS/WebTheme.swift iOS/WebControlPage.swift iOS/WebMatrixDictPage.swift iOS/WebCentralPage.swift iOS/WebUpgradePage.swift tests/webpage/dump/main.swift -o "$dir/dump"
+    mkdir -p "$dir/pages" "$dir/shots"; "$dir/dump" "$dir/pages"
+    python3 -I tests/webpage/webkit.py "$dir/pages" "$dir/shots" 2>/dev/null | tail -1 | grep -q "WEBKIT OK"
+    echo "PASS: trang web trong WebKitGTK (control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
+  else
+    echo "SKIP: trang web trong WebKitGTK (không có DISPLAY hoặc WebKit2 4.0)"
+  fi
+else
+  echo "SKIP: FileOps/SplitLayout/EditorCore/WebDAV/mạng/UpdatePackage/XUI/kiểm kiểu (không có swiftc)"
 fi
 
 # 3v) Cấu hình phát hành (project.yml/Info.plist/workflow, Entitlements.plist không đổi) — chỉ đọc.

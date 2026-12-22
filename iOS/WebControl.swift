@@ -6,6 +6,7 @@ import Combine
 import Network
 import Security
 import CommonCrypto
+import Photos
 import UIKit
 #endif
 
@@ -49,6 +50,8 @@ final class WebControlServer: ObservableObject {
     private var epoch = 0
     private var connections: [NWConnection] = []   // kết nối đã nhận, để huỷ khi stop
     private var cleanupTimer: DispatchSourceTimer?
+    /// Danh tính TLS của phiên đang chạy (WebDAV dùng chung); nil khi chạy HTTP hoặc đã dừng.
+    private(set) var tlsIdentity: sec_identity_t?
 
     // Phiên: token -> (vai trò, hạn). Bảo vệ bằng lock.
     private var sessions: [String: (role: WebRole, expiry: Date)] = [:]
@@ -99,6 +102,7 @@ final class WebControlServer: ObservableObject {
                 let params = NWParameters(tls: opts, tcp: NWProtocolTCP.Options())
                 DispatchQueue.main.async {
                     guard self.isCurrent(gen) else { return }
+                    self.tlsIdentity = identity
                     self.listen(on: nwPort, params: params, gen: gen)
                 }
             } catch {
@@ -149,8 +153,12 @@ final class WebControlServer: ObservableObject {
         connections.removeAll()
         sessions.removeAll()
         streams.removeAll()   // nhịp kế tiếp của mỗi luồng thấy epoch đổi -> tự huỷ timer
+        uploads.removeAll()   // giải phóng -> xoá tệp tạm (AnchoredFS.Upload.deinit)
+        touchElf.removeAll()
+        longReplies.removeAll()
         lock.unlock()
         cleanupTimer?.cancel(); cleanupTimer = nil
+        tlsIdentity = nil
         listener?.cancel()
         listener = nil
         for c in conns { c.cancel() }
@@ -169,7 +177,7 @@ final class WebControlServer: ObservableObject {
         return true
     }
     private func untrack(_ conn: NWConnection) {
-        lock.lock(); connections.removeAll { $0 === conn }; lock.unlock()
+        lock.lock(); connections.removeAll { $0 === conn }; touchElf[ObjectIdentifier(conn)] = nil; longReplies.remove(ObjectIdentifier(conn)); lock.unlock()
     }
 
     // Dọn phiên hết hạn định kỳ dù không có request mới (P2b).
@@ -215,7 +223,7 @@ final class WebControlServer: ObservableObject {
         // Một request mỗi kết nối, kể cả khi bên kia không gửi đủ body.
         // Luồng nhật ký (GET /api/log/stream) được miễn — có vòng đời riêng (LogStream.maxLifetime).
         queue.asyncAfter(deadline: .now() + 30) { [weak self, weak conn] in
-            if let conn, let self, !self.isStreaming(conn) { self.finish(conn) }
+            if let conn, let self, !self.isStreaming(conn), !self.isUploading(conn) { self.finish(conn) }
         }
         conn.start(queue: queue)
         receive(conn, buffer: Data(), gen: gen)
@@ -228,6 +236,11 @@ final class WebControlServer: ObservableObject {
             var buf = buffer
             if let data, !data.isEmpty { buf.append(data) }
             if error != nil { self.finish(conn); return }
+            // PUT thân lớn: nhận theo luồng ngay khi có đủ tiêu đề (không gom vào bộ nhớ).
+            if buf.starts(with: Data("PUT ".utf8)) || buf.starts(with: Data("POST /image_to_album".utf8)), case .head(let head, let at) = HttpHead.parse(buf), Self.uploadTarget(head) != nil {
+                self.beginUpload(conn, head, rest: Data(buf.dropFirst(at)), gen: gen)
+                return
+            }
             // Giới hạn tổng: 16KB header + 256KB body.
             if buf.count > (16 * 1024 + 256 * 1024) {
                 self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn")))
@@ -245,16 +258,27 @@ final class WebControlServer: ObservableObject {
     // MARK: - Định tuyến
 
     private func route(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+        if touchElfTrust(conn) != nil, touchElfHandshake(conn, req.path) { return }
         switch (req.method, req.path) {
         case ("OPTIONS", _):
             // Preflight CORS: chỉ khi người dùng bật allow_cors; tiêu đề Allow-* do HTTPResponse thêm.
             respond(conn, WebControlServer.allowCORS ? HTTPResponse.noContent
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
         case ("GET", "/"), ("GET", "/index.html"):
-            respond(conn, HTTPResponse.html(WebControlPage.html))
+            respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/#panel")))
         case ("GET", "/matrix_dict"), ("GET", "/matrix_dict.html"):
             // Trang dựng từ điển chữ (= matrix_dict.html gốc): tĩnh, xử lý ảnh trong trình duyệt; lưu qua PUT /api/file (admin).
-            respond(conn, HTTPResponse.html(WebMatrixDictPage.html))
+            respond(conn, HTTPResponse.html(WebTheme.page(WebMatrixDictPage.html, active: "/matrix_dict")))
+        case ("GET", "/cc"), ("GET", "/cc.html"):
+            // Điều khiển tập trung trong LAN (= cc.html gốc): trang tĩnh, mọi API cần admin.
+            respond(conn, HTTPResponse.html(WebTheme.page(WebCentralPage.html, active: "/cc")))
+        case ("GET", "/upgrade"), ("GET", "/upgrade.html"), ("GET", "/update"), ("GET", "/update.html"):
+            // Cập nhật ứng dụng (= upgrade.html / update.html gốc): nhận + kiểm gói; iOS không cho ứng dụng tự cài.
+            respond(conn, HTTPResponse.html(WebTheme.page(WebUpgradePage.html, active: "/upgrade")))
+        case (_, let p) where CentralRoutes.all.contains(p):
+            requireRole(conn, req, gen: gen, min: .admin) { _ in self.handleCentral(p, conn, req, gen: gen) }
+        case (_, let p) where UpdatePackage.routes.contains(p):
+            requireRole(conn, req, gen: gen, min: .admin) { _ in self.handleUpdate(p, conn, req, gen: gen) }
         case ("POST", "/api/login"):
             handleLogin(conn, req, gen: gen)
         case ("POST", "/api/logout"):
@@ -290,6 +314,9 @@ final class WebControlServer: ObservableObject {
                     self.respond(conn, HTTPResponse.noContent)
                 }
             }
+        case ("GET", "/download_file"), ("GET", "/read_file"):
+            // Dạng luồng trong tài liệu OpenAPI: thân thô; không có -> 400 {code 4} (/download_file) hoặc 404/415 (/read_file).
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in self.handleRawRead(conn, req, gen: gen) }
         case ("GET", "/api/pasteboard/read"):
             requireRole(conn, req, gen: gen, min: .admin) { _ in self.handlePasteboardRead(conn, gen: gen) }
         case ("POST", "/api/pasteboard/write"):
@@ -304,6 +331,19 @@ final class WebControlServer: ObservableObject {
             }
             requireRole(conn, req, gen: gen, min: req.method == "GET" ? .viewer : .admin) { _ in
                 self.handleApi(p, conn, req, gen: gen)
+            }
+        case (_, let p) where WebApiCompat.procRoute(p) != nil:
+            // /api/proc-value|proc-queue|proc-dict (gốc: chỉ POST): kho proc_* dùng chung với script — docs/PROC-API.md.
+            guard req.method == "POST", let r = WebApiCompat.procRoute(p) else { respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(p, req.method))); return }
+            requireRole(conn, req, gen: gen, min: r.role) { _ in
+                WebApiCompat.fileQueue.async {          // có thể chờ một giao dịch proc_dict_run đang giữ khoá -> không chờ trên hàng đợi mạng
+                    guard self.isCurrent(gen) else { self.finish(conn); return }
+                    var status: Int32 = 500
+                    let raw = req.body.withUnsafeBytes { moc_proc_api(r.kind, r.op, $0.baseAddress?.assumingMemoryBound(to: CChar.self), $0.count, &status) }
+                    defer { free(raw) }
+                    let text = raw.map { String(cString: $0) } ?? "out of memory"
+                    self.respond(conn, status == 200 ? HTTPResponse.json(text) : HTTPResponse.apiError(Int(status), p + ": operation failed: " + text))
+                }
             }
         case (_, let p) where WebApiCompat.isPatternRoute(p):
             // Route MẪU gốc (_http_uri_router_match_table): /api/script/<p>/run, /api/script/<p>/debug,
@@ -380,6 +420,11 @@ final class WebControlServer: ObservableObject {
 
     // So token thời gian hằng, kiểm hạn, kiểm vai trò tối thiểu. Gọi `ok(role)` nếu hợp lệ.
     private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
+        if let trusted = touchElfTrust(conn) {
+            guard trusted else { respond(conn, HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép."))); return }
+            ok(.admin)
+            return
+        }
         guard let token = bearer(req) else {
             respond(conn, HTTPResponse.status(401, tr("Cần đăng nhập"))); return
         }
@@ -495,6 +540,281 @@ final class WebControlServer: ObservableObject {
     }
 
     private var streams: [ObjectIdentifier: LogStreamSession] = [:]   // bảo vệ bằng lock
+
+    // MARK: - Tải lên theo luồng (PUT thân lớn ghi thẳng vào tệp)
+
+    static let uploadLimit: Int64 = 1 << 30
+    private var uploads: [ObjectIdentifier: UploadStream] = [:]       // bảo vệ bằng lock
+
+    private func isUploading(_ conn: NWConnection) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        return uploads[ObjectIdentifier(conn)] != nil || longReplies.contains(ObjectIdentifier(conn))
+    }
+
+    /// Route nhận thân theo luồng: đích (tương đối Documents), tạo thư mục cha?, chỉ tạo mới? nil = đi đường thường.
+    /// `PUT /write_file?filename=` theo tài liệu OpenAPI (thân thô, thành công 204, sai đường dẫn 400/404).
+    private enum UploadUse { case file, update, photo }
+    private static func uploadTarget(_ head: HttpHead) -> (path: String?, parents: Bool, createOnly: Bool, use: UploadUse)? {
+        // Ảnh thường vượt trần thân 256 KiB: nhận vào tệp tạm rồi đưa vào album.
+        if head.method == "POST", HttpHead.path(of: head.target) == "/image_to_album" { return ("caches/upload-" + UUID().uuidString, true, true, .photo) }
+        guard head.method == "PUT" else { return nil }
+        let q = head.target.firstIndex(of: "?").map { WebApiCompat.parseQuery(String(head.target[head.target.index(after: $0)...])) } ?? [:]
+        let createOnly = head.headers["if-none-match"]?.trimmingCharacters(in: .whitespaces) == "*"
+        switch HttpHead.path(of: head.target) {
+        case "/write_file": return (q["filename"], false, createOnly, .file)
+        case "/api/update/package": return (UpdatePackage.storedPath(q["name"]), true, false, .update)
+        default: return nil
+        }
+    }
+
+    /// Bắt đầu nhận: xác thực admin TRƯỚC khi mở tệp. `rest`: phần thân đã tới cùng tiêu đề.
+    private func beginUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
+        let req = HTTPRequest(method: head.method, path: HttpHead.path(of: head.target), headers: head.headers, body: Data())
+        requireRole(conn, req, gen: gen, min: .admin) { _ in
+            guard let target = Self.uploadTarget(head), let raw = target.path, let url = Self.compatPath(raw),
+                  let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.isEmpty, !comps.contains(where: WebDav.isPrivate) else {
+                self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return
+            }
+            do {
+                let limit = target.use == .photo ? 64 << 20 : Self.uploadLimit
+                let s = try UploadStream(root: Explorer.home, comps: comps, head: head, limit: limit, createParents: target.parents, createOnly: target.createOnly)
+                self.lock.lock(); self.uploads[ObjectIdentifier(conn)] = s; self.lock.unlock()
+                if head.headers["expect"]?.lowercased() == "100-continue", rest.isEmpty {
+                    conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                }
+                self.feedUpload(conn, s, rest, use: target.use, comps: comps, gen: gen, last: Date())
+            } catch let e as UploadStream.Refused { self.respond(conn, HTTPResponse.apiError(e.status, e.message)) }
+            catch { self.respond(conn, HTTPResponse.apiError(500, "\(error)")) }
+        }
+    }
+
+    private func handleRawRead(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+        let q = req.query, download = req.path == "/download_file"
+        func missing(_ dir: Bool) {
+            if download { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.missing, "message": tr("Tệp không tồn tại")])) }
+            else { respond(conn, HTTPResponse.failure(dir ? 415 : 404, ["message": dir ? "File is a directory" : "File not found"])) }
+        }
+        guard let url = Self.compatPath(q["filename"]), let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.contains(where: WebDav.isPrivate) else { missing(false); return }
+        WebApiCompat.readQueue.async {
+            guard self.isCurrent(gen) else { self.finish(conn); return }
+            var isDir: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { missing(false); return }
+            guard !isDir.boolValue, let root = try? AnchoredFS.openRoot(Explorer.home), let f = try? AnchoredFS.openRegular(root: root, comps) else { missing(isDir.boolValue); return }
+            let size = Int64(f.st.st_size), name = comps.last ?? "file"
+            var extra = ["Content-Length": String(size)]
+            if download { extra["Content-Disposition"] = "attachment; filename*=UTF-8''" + HttpWire.percentEncode(name) }
+            if q["md5"] == "1", let all = WebApiCompat.readRegular(url, limit: Self.hashReadLimit) { extra["Content-MD5"] = WebApiCompat.contentMD5(all) }
+            let head = WebApiCompat.responseHead(200, "OK", contentType: HttpWire.contentType(name), bodyCount: nil, extra: extra, cors: Self.allowCORS)
+            let file = WebDav.File(fd: f.fd, offset: 0, length: size)
+            // Gửi từng mảnh 256 KiB; đọc đĩa trên readQueue, chỉ đọc mảnh sau khi mảnh trước đã đi.
+            func pump(_ d: Data) {
+                conn.send(content: d, completion: .contentProcessed { e in
+                    guard e == nil, file.left > 0 else { self.finish(conn); return }
+                    WebApiCompat.readQueue.async { if let next = file.next() { pump(next) } else { self.finish(conn) } }
+                })
+            }
+            self.markStreaming(conn)
+            pump(Data(head.utf8))
+        }
+    }
+
+    /// Phản hồi dài: miễn mốc 30 s của `accept` (gỡ khi `finish`).
+    private var longReplies: Set<ObjectIdentifier> = []
+    private func markStreaming(_ conn: NWConnection) { lock.lock(); longReplies.insert(ObjectIdentifier(conn)); lock.unlock() }
+
+    private func endUpload(_ conn: NWConnection) { lock.lock(); uploads[ObjectIdentifier(conn)] = nil; lock.unlock() }
+
+    /// Ghi đĩa trên hàng đợi tệp (không chặn hàng đợi mạng); chỉ đọc tiếp khi đã ghi xong mảnh trước.
+    private func feedUpload(_ conn: NWConnection, _ s: UploadStream, _ data: Data, use: UploadUse, comps: [String], gen: Int, last: Date) {
+        WebApiCompat.fileQueue.async {
+            let step = s.receive(data)
+            // Xem gói NGAY trong khối này của hàng đợi tệp (nối tiếp): không lần ghi/xoá nào khác chen vào giữa "ghi xong" và "đọc", nên kết luận luôn nói về đúng gói vừa gửi.
+            var verdict: [String: Any]?
+            if case .done = step, use == .update { verdict = Self.inspectUpdate(comps) }
+            let package = verdict
+            self.queue.async {
+                switch step {
+                case .done:
+                    self.markStreaming(conn)                                       // miễn mốc 30 s tới khi trả lời xong (gói lớn phải xem; ảnh còn chờ người dùng cho quyền)
+                    self.endUpload(conn)
+                    switch use {
+                    case .file: self.respond(conn, HTTPResponse.noContent)
+                    case .update: self.compatReply(conn, 0, tr("Đã nhận gói. Cần cài bằng tay trên thiết bị."), data: ["package": package ?? [:], "guide": UpdatePackage.guide])
+                    case .photo: self.finishPhoto(conn, comps)
+                    }
+                case .failed(let code, let why):
+                    self.markStreaming(conn)
+                    self.endUpload(conn)
+                    self.respond(conn, HTTPResponse.apiError(code, why))
+                case .more:
+                    guard self.isCurrent(gen) else { s.cancel(); self.endUpload(conn); self.finish(conn); return }
+                    let watchdog = DispatchWorkItem { conn.cancel() }           // 60 s không có byte nào -> đóng
+                    self.queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+                    conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { [weak self] more, _, complete, error in
+                        watchdog.cancel()
+                        guard let self else { s.cancel(); return }
+                        if let more, !more.isEmpty { self.feedUpload(conn, s, more, use: use, comps: comps, gen: gen, last: Date()); return }
+                        if complete || error != nil {
+                            WebApiCompat.fileQueue.async { s.cancel() }
+                            self.endUpload(conn)
+                            self.finish(conn)
+                        } else { self.feedUpload(conn, s, Data(), use: use, comps: comps, gen: gen, last: last) }
+                    }
+                }
+            }
+        }
+    }
+
+    // MARK: - Trang cập nhật
+
+    private func finishPhoto(_ conn: NWConnection, _ comps: [String]) {
+        let url = Explorer.home.appendingPathComponent(comps.joined(separator: "/"))
+        WebApiCompat.readQueue.async {
+            let image = UIImage(contentsOfFile: url.path)
+            guard let image, image.cgImage != nil else {
+                try? FileManager.default.removeItem(at: url)
+                self.compatReply(conn, WebApiCompat.Code.failed, tr("Không phải ảnh hợp lệ")); return
+            }
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
+                guard status == .authorized || status == .limited else {
+                    try? FileManager.default.removeItem(at: url)
+                    self.compatReply(conn, WebApiCompat.Code.failed, tr("Không có quyền thêm ảnh.")); return
+                }
+                PHPhotoLibrary.shared().performChanges({ PHAssetChangeRequest.creationRequestForAssetFromImage(atFileURL: url) }) { ok, error in
+                    try? FileManager.default.removeItem(at: url)
+                    self.compatReply(conn, ok ? 0 : WebApiCompat.Code.failed, ok ? tr("Thành công") : (error?.localizedDescription ?? tr("Thất bại")))
+                }
+            }
+        }
+    }
+
+    private static func inspectUpdate(_ comps: [String]) -> [String: Any] {
+        let path = Explorer.home.appendingPathComponent(comps.joined(separator: "/")).path, info = Bundle.main.infoDictionary ?? [:]
+        let size = ((try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? NSNumber)?.int64Value ?? 0
+        let handle = FileHandle(forReadingAtPath: path)
+        let head = (try? handle?.read(upToCount: 8)) ?? nil
+        try? handle?.seek(toOffset: UInt64(max(0, size - Int64(UpdatePackage.tailLength))))
+        let tail = (try? handle?.read(upToCount: UpdatePackage.tailLength)) ?? nil
+        try? handle?.close()
+        let name = comps.last ?? ""
+        let found = UpdatePackage.inspect(name: name, size: size, head: head ?? Data(), tail: tail ?? Data(), currentIdentifier: Bundle.main.bundleIdentifier ?? "",
+                                          currentVersion: info["CFBundleShortVersionString"] as? String ?? "", currentBuild: info["CFBundleVersion"] as? String ?? "",
+                                          open: { UpdatePackage.openZip(path) })
+        return UpdatePackage.json(found, file: name)
+    }
+
+    private func handleUpdate(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+        switch (req.method, route) {
+        case ("GET", "/api/update"):
+            WebApiCompat.fileQueue.async {
+                let dir = Explorer.home.appendingPathComponent(UpdatePackage.folder), info = Bundle.main.infoDictionary ?? [:]
+                // Mới nhất trước; quá trần thì báo số gói còn lại thay vì âm thầm bỏ.
+                let all = UpdatePackage.newestFirst((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
+                let names = all.prefix(100)
+                self.compatReply(conn, 0, tr("Thành công"), data: [
+                    "name": info["CFBundleDisplayName"] as? String ?? "XtouchPR", "identifier": Bundle.main.bundleIdentifier ?? "",
+                    "version": info["CFBundleShortVersionString"] as? String ?? "", "build": info["CFBundleVersion"] as? String ?? "",
+                    "guide": UpdatePackage.guide, "packages": names.map { Self.inspectUpdate([UpdatePackage.folder, $0]) }, "more": all.count - names.count,
+                ])
+            }
+        case ("DELETE", "/api/update/package"):
+            let path = UpdatePackage.storedPath(req.query["name"])
+            WebApiCompat.fileQueue.async {
+                guard let path, let comps = AnchoredFS.components(path) else { self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return }
+                do { try FileWriteGate.exclusive { try FileOps.remove(root: Explorer.home, comps) }; self.respond(conn, HTTPResponse.noContent) }
+                catch { self.respond(conn, HTTPResponse.apiError(404, "invalid path")) }
+            }
+        case ("POST", "/update_deb"), ("POST", "/install_deb"):
+            // Route cài .deb của bản gốc (daemon root). iOS không jailbreak: không làm được -> báo lỗi rõ, chỉ sang trang nhận .tipa.
+            compatReply(conn, WebApiCompat.Code.failed, tr("Không cài được .deb trên iOS không jailbreak. Dùng trang /upgrade để gửi gói .tipa/.ipa."))
+        default: respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(route, req.method)))
+        }
+    }
+
+    // MARK: - Điều khiển tập trung (trang /cc)
+
+    private static let central = CentralControl()
+    private static let centralQueue = DispatchQueue(label: "vn.moc.central", attributes: .concurrent)
+
+    private func handleCentral(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+        func ok(_ data: Any) { compatReply(conn, 0, tr("Thành công"), data: data) }
+        let cc = Self.central
+        switch (req.method, route) {
+        case ("GET", "/api/cc/devices"): ok(cc.snapshot())
+        case ("POST", "/api/cc/devices"):
+            guard let text = req.jsonBody?["address"] as? String,
+                  let d = CentralControl.manual(text, native: req.jsonBody?["native"] as? Bool ?? true, defaultPort: NetServices.ports.web), cc.add(d) else {
+                compatReply(conn, WebApiCompat.Code.badArgument, tr("Địa chỉ phải là IPv4 trong mạng nội bộ, vd. 192.168.1.20 hoặc 192.168.1.20:46980")); return
+            }
+            ok(cc.snapshot())
+        case ("DELETE", "/api/cc/devices"):
+            if let id = req.query["id"] { cc.remove(id) }
+            ok(cc.snapshot())
+        case ("POST", "/api/cc/scan"):
+            Self.centralQueue.async {
+                guard let (ip, mask) = WebControlPanel.wifiInterface() else { self.compatReply(conn, 1, tr("Thiết bị chưa nối Wi-Fi")); return }
+                for d in LanSocket.scan(ip: ip, mask: mask, port: NetServices.ports.udp) { cc.add(d) }
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                ok(cc.snapshot())
+            }
+        case ("POST", "/api/cc/run"):
+            Self.centralQueue.async {
+                let parsed = CentralRequest.parse(req.body) { path, limit in
+                    Self.compatPath(path).flatMap { WebApiCompat.readRegular($0, limit: limit) }
+                }
+                switch parsed {
+                case .failure(let e): self.compatReply(conn, WebApiCompat.Code.badArgument, e.message)
+                case .success(let r):
+                    cc.run(r.action, on: r.devices, password: r.password, send: { d, call, done in
+                        Self.centralQueue.async {
+                            // Thiết bị bật HTTPS dùng chứng chỉ tự ký: chưa có cách xác thực đáng tin -> không gửi mật khẩu đi.
+                            done(d.tls ? .init(status: 501, body: Data(("{\"message\":\"" + tr("Thiết bị bật HTTPS: chưa hỗ trợ điều khiển tập trung") + "\"}").utf8))
+                                       : LanSocket.http(ip: d.ip, port: d.port, call))
+                        }
+                    }, done: { results in
+                        ok(["results": results.mapValues { ["ok": $0.ok, "text": $0.text] }, "devices": cc.snapshot()])
+                    })
+                }
+            }
+        default: respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(route, req.method)))
+        }
+    }
+
+    // MARK: - TouchElf (cổng 8000, NetServices)
+
+    /// Kết nối tới từ cổng TouchElf -> true nếu người dùng đã cho phép máy đó trên thiết bị. Bảo vệ bằng lock.
+    private var touchElf: [ObjectIdentifier: Bool] = [:]
+
+    /// Phục vụ một kết nối nhận ở cổng TouchElf bằng CÙNG bộ route. Máy được cho phép -> quyền admin không cần token (giao thức TouchElf
+    /// không có đăng nhập); máy chưa được phép -> 403 cho mọi route trừ ba route bắt tay.
+    func adoptTouchElf(_ conn: NWConnection, trusted: Bool) {
+        let gen = currentEpoch()
+        guard running, track(conn, gen: gen) else { conn.cancel(); return }
+        lock.lock(); touchElf[ObjectIdentifier(conn)] = trusted; lock.unlock()
+        queue.asyncAfter(deadline: .now() + 30) { [weak self, weak conn] in
+            if let conn, let self, !self.isUploading(conn) { self.finish(conn) }
+        }
+        conn.start(queue: queue)
+        receive(conn, buffer: Data(), gen: gen)
+    }
+
+    private func touchElfTrust(_ conn: NWConnection) -> Bool? {
+        lock.lock(); defer { lock.unlock() }
+        return touchElf[ObjectIdentifier(conn)]
+    }
+
+    /// Ba route bắt tay của dịch vụ TouchElf gốc. false = không phải route bắt tay.
+    private func touchElfHandshake(_ conn: NWConnection, _ path: String) -> Bool {
+        switch path {
+        case "/api/app/register": respond(conn, HTTPResponse.noContent)
+        case "/": respond(conn, HTTPResponse.html(""))
+        case "/ui":
+            let host = WebControlPanel.wifiIPv4() ?? "127.0.0.1"
+            respond(conn, HTTPResponse.redirect("\(useTLS ? "https" : "http")://\(host):\(port)/"))
+        default: return false
+        }
+        return true
+    }
 
     private func isStreaming(_ conn: NWConnection) -> Bool {
         lock.lock(); defer { lock.unlock() }
@@ -644,11 +964,15 @@ enum WebAuth {
 
     static func hasPassword(role: WebRole) -> Bool { load(role) != nil }
 
+    /// Tăng mỗi lần đổi/xoá mật khẩu — nơi nhớ kết quả xác thực (NetServices) bỏ bản nhớ cũ.
+    private(set) static var generation = 0
+
     static func setPassword(_ password: String, role: WebRole) -> Bool {
         guard !password.isEmpty, let salt = randomBytes(16),
               let hash = pbkdf2(password: password, salt: salt, rounds: rounds) else { return false }
         let rec = Record(salt: salt, hash: hash, rounds: rounds)
         guard let data = try? JSONEncoder().encode(rec) else { return false }
+        generation &+= 1
         let attrs = [kSecValueData as String: data]
         var status = SecItemUpdate(query(role) as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
@@ -661,6 +985,7 @@ enum WebAuth {
     }
 
     static func clearPassword(role: WebRole) {
+        generation &+= 1
         SecItemDelete(query(role) as CFDictionary)
     }
 
@@ -891,7 +1216,7 @@ extension WebControlServer {
             let candidates = [WebApiCompat.path("lua/scripts/" + name, root: root, allowRoot: false),
                               WebApiCompat.path(name, root: root, allowRoot: false)].compactMap { $0 }
             guard !name.isEmpty,
-                  let url = candidates.first(where: { fm.fileExists(atPath: $0.path, isDirectory: &isDir) && !isDir.boolValue }) else {
+                  let url = candidates.first(where: { fm.fileExists(atPath: $0.path, isDirectory: &isDir) && (!isDir.boolValue || XppPackage.isBundle($0)) }) else {
                 respond(conn, HTTPResponse.apiError(404, "\(route): operation failed: script `\(name)` not found")); return
             }
             DispatchQueue.main.async {
@@ -904,16 +1229,15 @@ extension WebControlServer {
             guard let url = AutomationHost.shared.selectedScriptURL else {
                 respond(conn, HTTPResponse.apiError(404, route + ": operation failed: configuration error")); return
             }
-            let code: String
-            switch ScriptSource.load(url, limit: mocScriptLimit) {
-            case .failure(let error):
-                respond(conn, HTTPResponse.apiError(400, AutomationHost.message(error, name: url.lastPathComponent))); return
-            case .success(let src): code = src
+            let p: AutomationHost.Program
+            switch AutomationHost.shared.program(url) {
+            case .failure(let error): respond(conn, HTTPResponse.apiError(400, error.message)); return
+            case .success(let got): p = got
             }
-            if let err = LuaRunner.syntaxError(code) { respond(conn, HTTPResponse.apiError(400, err)); return }
+            if let err = LuaRunner.syntaxError(p.code) { respond(conn, HTTPResponse.apiError(400, err)); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false).refusal {
+                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context).refusal {
                     self.respond(conn, HTTPResponse.apiError(409, refused)); return
                 }
                 self.respond(conn, HTTPResponse.noContent)
@@ -1011,6 +1335,11 @@ extension WebControlServer {
                 }
             } catch { self.respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: \(error)")); return }
             let homePath = home.standardizedFileURL.resolvingSymlinksInPath().path
+            if let bundle = prepared.bundle {
+                let folder = URL(fileURLWithPath: homePath + "/" + bundle.joined(separator: "/"), isDirectory: true)
+                self.launch(conn, uri: uri, url: folder, debug: debugHost.map { ($0, WebApiCompat.debugPort(query: query, headers: headers, fallback: prepared.launchPort ?? 8818)) }, gen: gen)
+                return
+            }
             let mainURL = URL(fileURLWithPath: homePath + "/" + prepared.main.joined(separator: "/"))
             // Nội dung tệp chạy đã đọc theo fd TRONG khoá ghi (R34-02) — không tra lại đường dẫn. Không có/không phải tệp
             // thường -> 404; có nhưng đọc lỗi -> 400 như ScriptSource.load (R35-05).
@@ -1041,7 +1370,7 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let target = debugHost.map { AutomationHost.DebugTarget(host: $0, port: port, chunk: "@" + mainURL.path) }
-                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false, debug: target).refusal {
+                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false, debug: target, context: .init(script: mainURL.path)).refusal {
                     self.respond(conn, HTTPResponse.apiError(400, refused)); return
                 }
                 #if os(iOS)
@@ -1052,6 +1381,37 @@ extension WebControlServer {
                 #endif
                 self.respond(conn, HTTPResponse.noContent)
             }
+        }
+    }
+
+    /// Chạy hoặc gỡ lỗi một tệp .lua / gói .xpp. Gói chỉ có giao diện (không Executable): mở giao diện cấu hình trên máy rồi 204, như gốc với gói gỡ lỗi.
+    private func launch(_ conn: NWConnection, uri: String, url: URL, debug: (host: String, port: Int)?, gen: Int) {
+        if XppPackage.isBundle(url), let info = try? XppPackage.info(url), info.executable.isEmpty, !info.interface.isEmpty {
+            DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                #if os(iOS)
+                XuiPresenter.shared.show(bundle: url, file: info.interface)
+                #endif
+                self.respond(conn, HTTPResponse.noContent)
+            }
+            return
+        }
+        let p: AutomationHost.Program
+        switch AutomationHost.shared.program(url) {
+        case .failure(let error): respond(conn, HTTPResponse.apiError(400, error.message)); return
+        case .success(let got): p = got
+        }
+        if let err = LuaRunner.syntaxError(p.code) { respond(conn, HTTPResponse.apiError(400, err)); return }
+        DispatchQueue.main.async {
+            guard self.isCurrent(gen) else { self.finish(conn); return }
+            let target = debug.map { AutomationHost.DebugTarget(host: $0.host, port: $0.port, chunk: "@" + p.file.path) }
+            if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, debug: target, context: p.context).refusal {
+                self.respond(conn, HTTPResponse.apiError(400, refused)); return
+            }
+            #if os(iOS)
+            if let target { MocToast.show(String(format: tr("Gỡ lỗi: máy %@, cổng %d\nScript: %@"), target.host, target.port, p.label), orien: 0) }
+            #endif
+            self.respond(conn, HTTPResponse.noContent)
         }
     }
 
@@ -1096,37 +1456,20 @@ extension WebControlServer {
                 respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
             }
             var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else {
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue || XppPackage.isBundle(url) else {
                 respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
             }
-            // Gốc: .xpp/.xxt chỉ chạy thường (không gỡ lỗi) — XtouchPR không chạy được hai loại này -> 400.
-            // .tep/.tar: giải nén + main.lua + cổng .vscode/launch.json như gốc (ScriptPackage).
+            // .xxt (mã đã mã hoá) -> 400. .xpp: gỡ lỗi Executable (gốc chỉ chạy thường). .tep/.tar: giải nén + main.lua + cổng
+            // .vscode/launch.json như gốc (ScriptPackage).
             let ext = url.pathExtension.lowercased()
-            guard !["xpp", "xxt"].contains(ext) else {
+            guard ext != "xxt" else {
                 respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: unsupported script format ." + ext)); return
             }
             guard let host = WebControlServer.peerHost(conn) else {
                 respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: cannot determine debugger address")); return
             }
             if ScriptPackage.isPackage(ext: ext) { runPackage(conn, req, uri: uri, url: url, debugHost: host, gen: gen); return }
-            let port = WebApiCompat.debugPort(query: req.query, headers: req.headers)
-            let code: String
-            switch ScriptSource.load(url, limit: mocScriptLimit) {
-            case .failure(let error): respond(conn, HTTPResponse.apiError(400, AutomationHost.message(error, name: url.lastPathComponent))); return
-            case .success(let src): code = src
-            }
-            if let err = LuaRunner.syntaxError(code) { respond(conn, HTTPResponse.apiError(400, err)); return }
-            DispatchQueue.main.async {
-                guard self.isCurrent(gen) else { self.finish(conn); return }
-                let target = AutomationHost.DebugTarget(host: host, port: port, chunk: "@" + url.path)
-                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false, debug: target).refusal {
-                    self.respond(conn, HTTPResponse.apiError(400, refused)); return
-                }
-                #if os(iOS)
-                MocToast.show(String(format: tr("Gỡ lỗi: máy %@, cổng %d\nScript: %@"), host, port, url.lastPathComponent), orien: 0)
-                #endif
-                self.respond(conn, HTTPResponse.noContent)
-            }
+            launch(conn, uri: uri, url: url, debug: (host, WebApiCompat.debugPort(query: req.query, headers: req.headers)), gen: gen)
             return
         }
         if let runBase = WebApiCompat.runRoute(uri) {
@@ -1136,28 +1479,16 @@ extension WebControlServer {
                 respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
             }
             var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else {
+            guard fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue || XppPackage.isBundle(url) else {
                 respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
             }
-            // Gốc còn chạy gói .xpp và .xxt mã hoá — XtouchPR chưa chạy được (400). .tep/.tar: như gốc (ScriptPackage).
+            // .xxt mã hoá: không chạy được (400). Gói .xpp chạy Executable (gốc trả 404 cho thư mục .xpp ở route này). .tep/.tar: như gốc.
             let ext = url.pathExtension.lowercased()
-            guard !["xpp", "xxt"].contains(ext) else {
+            guard ext != "xxt" else {
                 respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: unsupported script format ." + ext)); return
             }
             if ScriptPackage.isPackage(ext: ext) { runPackage(conn, req, uri: uri, url: url, debugHost: nil, gen: gen); return }
-            let code: String
-            switch ScriptSource.load(url, limit: mocScriptLimit) {
-            case .failure(let error): respond(conn, HTTPResponse.apiError(400, AutomationHost.message(error, name: url.lastPathComponent))); return
-            case .success(let src): code = src
-            }
-            if let err = LuaRunner.syntaxError(code) { respond(conn, HTTPResponse.apiError(400, err)); return }
-            DispatchQueue.main.async {
-                guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false).refusal {
-                    self.respond(conn, HTTPResponse.apiError(400, refused)); return
-                }
-                self.respond(conn, HTTPResponse.noContent)
-            }
+            launch(conn, uri: uri, url: url, debug: nil, gen: gen)
             return
         }
         // /api/script/<p>: GET đọc, PUT ghi (thân thô), DELETE xoá — tệp trong thư mục script (thư mục này phải nằm
@@ -1222,7 +1553,7 @@ extension WebControlServer {
 
     /// GET /api/app/state (gốc): {app{version,license,pkgtype}, script{select,running,paused}, system{...}}.
     /// sn/ndid/udid: iOS không cho app đọc -> "" (PLATFORM-LIMIT, không bịa). license: hạn dùng hoặc "已过期" như gốc.
-    private func respondAppState(_ conn: NWConnection) {
+    @MainActor private func respondAppState(_ conn: NWConnection) {
         let host = AutomationHost.shared
         let dev = UIDevice.current
         let info = Bundle.main.infoDictionary ?? [:]
@@ -1286,6 +1617,7 @@ extension WebControlServer {
                 let rejected = WebApiCompat.applyUserConf(want) { d.set($1, forKey: $0) }
                 MocIdle.apply()                                   // no_idle có hiệu lực ngay (khi app ở foreground)
                 if let pose = want["show_user_touch_pose"] { _ = moc_hid_show_pose(pose ? 1 : 0) }
+                if want["touchelf_httpd"] != nil { NetServices.shared.reload() }
                 if rejected.isEmpty { self.compatReply(conn, 0, done, data: 0, cors: corsNow) }
                 else {
                     self.compatReply(conn, 0, String(format: tr("Không áp dụng được trên iOS không jailbreak: %@"),
@@ -1313,7 +1645,7 @@ extension WebControlServer {
                 compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
             }
             guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else {
-                compatReply(conn, 1, tr("Không đọc được tệp")); return
+                compatReply(conn, WebApiCompat.Code.missing, tr("Không đọc được tệp")); return
             }
             compatReply(conn, 0, done, data: data.base64EncodedString())
         case "/write_file":
@@ -1437,16 +1769,15 @@ extension WebControlServer {
             guard let url = AutomationHost.shared.selectedScriptURL else {
                 compatReply(conn, 1, tr("Chưa chọn script")); return
             }
-            let name = url.lastPathComponent
-            let code: String
-            switch ScriptSource.load(url, limit: mocScriptLimit) {
-            case .failure(let error): compatReply(conn, 1, AutomationHost.message(error, name: name)); return
-            case .success(let src): code = src
+            let p: AutomationHost.Program
+            switch AutomationHost.shared.program(url) {
+            case .failure(let error): compatReply(conn, 1, error.message); return
+            case .success(let got): p = got
             }
-            if let err = LuaRunner.syntaxError(code) { compatReply(conn, 2, tr("Lỗi cú pháp"), detail: err); return }
+            if let err = LuaRunner.syntaxError(p.code) { compatReply(conn, 2, tr("Lỗi cú pháp"), detail: err); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(code, label: name, viaApp: false).refusal {
+                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context).refusal {
                     self.compatReply(conn, 1, refused); return
                 }
                 self.compatReply(conn, 0, tr("Đã chạy"))
@@ -1458,20 +1789,108 @@ extension WebControlServer {
             case .success(let src): code = src
             }
             guard !code.isEmpty else { compatReply(conn, 1, tr("Tham số không hợp lệ")); return }
+            // Tiêu đề spawn_args (JSON một dòng — tài liệu OpenAPI/Control/spawn): script đọc bằng proc_get('spawn_args') hoặc utils.launch_args().
+            let spawnArgs = req.headers["spawn_args"].flatMap { WebApiCompat.spawnArgs($0) }
+            if req.headers["spawn_args"] != nil && spawnArgs == nil { compatReply(conn, 1, tr("args phải là object/array JSON")); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(code, label: tr("Web Control"), viaApp: false).refusal {
-                    self.compatReply(conn, 1, refused); return
+                if AutomationHost.shared.running { self.compatReply(conn, 3, tr("Engine đang bận")); return }     // 3: đã có script đang chạy (tài liệu)
+                // Đặt khoá spawn_args trên luồng engine, sau khi lần chạy đã được nhận và trước khi script chạy: không chờ khoá kho trên main, không ghi đè khoá của script
+                // khác, và không đặt được thì không chạy.
+                let publish: () -> String? = {
+                    let why = moc_proc_set("spawn_args", spawnArgs ?? "") == 0 ? nil : tr("Kho proc_* đã đầy — không đặt được spawn_args")
+                    self.compatReply(conn, why == nil ? 0 : 1, why ?? tr("Đã chạy"))
+                    return why
                 }
-                self.compatReply(conn, 0, tr("Đã chạy"))
+                if let refused = AutomationHost.shared.run(code, label: tr("Web Control"), viaApp: false, launchArgs: spawnArgs, prepare: publish).refusal {
+                    self.compatReply(conn, 1, refused)
+                }
             }
-        case "/recycle":
+        case "/is_running":
+            DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                let on = AutomationHost.shared.running
+                self.compatReply(conn, on ? WebApiCompat.Code.running : WebApiCompat.Code.ok, on ? tr("Engine đang bận") : done)
+            }
+        case "/pause_script", "/resume_script":
+            // Gọi lại không có tác dụng thêm (tài liệu). Không có script đang chạy -> 1 (không báo thành công giả).
+            let on = route == "/pause_script"
+            DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                let host = AutomationHost.shared
+                guard host.running else { self.compatReply(conn, WebApiCompat.Code.failed, tr("Không có script đang chạy")); return }
+                if host.paused != on { _ = host.setPaused(on) }
+                self.compatReply(conn, 0, done)
+            }
+        case "/device_front_orien":
+            // Chỉ biết hướng của CHÍNH XtouchPR (ứng dụng khác ở foreground: iOS không cho đọc).
+            DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                let n: Int
+                switch scene?.interfaceOrientation {
+                case .portrait?: n = 0
+                case .landscapeRight?: n = 1
+                case .landscapeLeft?: n = 2
+                case .portraitUpsideDown?: n = 3
+                default: n = 4
+                }
+                self.compatReply(conn, 0, done, data: ["orien": n])
+            }
+        case "/proc_get", "/proc_put", "/proc_queue_push", "/proc_queue_pop", "/proc_queue_clear":
+            // Khoá có thể bị một giao dịch proc_dict_run giữ -> không chờ trên hàng đợi mạng.
+            WebApiCompat.fileQueue.async { self.respond(conn, HTTPResponse.json(WebControlServer.procReply(route, body))) }
+        case "/set_brightness":
+            guard let level = WebApiCompat.level(req.body) else { compatReply(conn, WebApiCompat.Code.badArgument, tr("Tham số không hợp lệ")); return }
+            DispatchQueue.main.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                UIScreen.main.brightness = CGFloat(level)
+                self.compatReply(conn, 0, done)
+            }
+        case "/stop_script", "/recycle":
             DispatchQueue.main.async {
                 if self.isCurrent(gen) { AutomationHost.shared.requestStop() }
                 self.compatReply(conn, 0, done)
             }
         default:
             respond(conn, HTTPResponse.status(404, tr("Không tìm thấy")))
+        }
+    }
+}
+
+extension WebControlServer {
+    /// Phản hồi các route /proc_* đúng khoá trong tài liệu OpenAPI/Control/proc_*.
+    static func procReply(_ route: String, _ body: [String: Any]) -> String {
+        func text(_ o: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
+        func take(_ p: UnsafeMutablePointer<CChar>?, _ n: Int) -> String? {
+            guard let p else { return nil }
+            defer { free(p) }
+            return String(decoding: UnsafeRawBufferPointer(start: p, count: n), as: UTF8.self)
+        }
+        let bad = text(["code": WebApiCompat.Code.failed, "message": tr("Thất bại")]), done = tr("Thành công")
+        guard let key = body["key"] as? String, !key.isEmpty, !key.utf8.contains(0) else { return bad }
+        let value = (body["value"] as? String) ?? (body["value"] as? NSNumber)?.stringValue
+        var n = 0
+        switch route {
+        case "/proc_get":
+            guard let v = take(moc_proc_get_copy(key, &n), n) else { return bad }          // không có giá trị -> code 1 (tài liệu)
+            return text(["code": 0, "key": key, "value": v])
+        case "/proc_put":
+            guard let value, !value.utf8.contains(0) else { return bad }
+            var previous: UnsafeMutablePointer<CChar>?                                          // lấy giá trị cũ và đặt giá trị mới trong một lần giữ khoá
+            guard moc_proc_exchange(key, value, &previous, &n) == 0 else { return bad }
+            let old = take(previous, n) ?? ""
+            return text(["code": 0, "message": done, "key": key, "old_value": old, "value": value])
+        case "/proc_queue_push":
+            guard let value, !value.utf8.contains(0) else { return bad }
+            let size = moc_proc_queue_push(key, value)
+            return size == 0 ? bad : text(["code": 0, "message": done, "size": size])
+        case "/proc_queue_pop":
+            return text(["code": 0, "message": done, "key": key, "value": take(moc_proc_queue_pop(key, &n), n) ?? ""])
+        default:                                                                                // /proc_queue_clear
+            var all: [String] = []
+            while all.count < 10_000, let v = take(moc_proc_queue_pop(key, &n), n) { all.append(v) }
+            return text(["code": 0, "message": done, "key": key, "values": all])
         }
     }
 }
@@ -1547,6 +1966,10 @@ struct HTTPResponse {
         return HTTPResponse(bytes: data)
     }
 
+    /// 302 tới địa chỉ khác (chỉ địa chỉ do ứng dụng tự dựng).
+    static func redirect(_ to: String) -> HTTPResponse {
+        make(302, "Found", contentType: "text/html; charset=utf-8", body: Data(), extra: ["Location": to])
+    }
     static func html(_ s: String) -> HTTPResponse {
         make(200, "OK", contentType: "text/html; charset=utf-8", body: Data(s.utf8))
     }
@@ -1567,7 +1990,10 @@ struct HTTPResponse {
         case 405: return "Method Not Allowed"
         case 409: return "Conflict"
         case 412: return "Precondition Failed"
+        case 411: return "Length Required"
         case 413: return "Payload Too Large"
+        case 415: return "Unsupported Media Type"
+        case 507: return "Insufficient Storage"
         case 429: return "Too Many Requests"
         case 501: return "Not Implemented"
         case 503: return "Service Unavailable"
@@ -1577,6 +2003,10 @@ struct HTTPResponse {
     static func status(_ code: Int, _ message: String) -> HTTPResponse {
         let body = (try? JSONEncoder().encode(["error": message])) ?? Data("{}".utf8)
         return make(code, reason(code), contentType: "application/json; charset=utf-8", body: body)
+    }
+    /// Lỗi với thân JSON cho trước (dạng của /read_file, /download_file).
+    static func failure(_ code: Int, _ body: [String: Any]) -> HTTPResponse {
+        make(code, reason(code), contentType: "application/json; charset=utf-8", body: (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8))
     }
     /// Lỗi theo giao thức /api/* gốc: HTTP status + {"code": status, "message": "..."}.
     static func apiError(_ code: Int, _ message: String) -> HTTPResponse {

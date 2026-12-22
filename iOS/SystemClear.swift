@@ -45,22 +45,11 @@ func moc_host_clear_cookies(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) 
 // ---------- clear.caches: xoá nội dung thư mục Caches của CHÍNH app (KHÔNG đụng Documents) ----------
 @_cdecl("moc_host_clear_caches")
 func moc_host_clear_caches(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
-    let fm = FileManager.default
-    guard let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else {
+    guard let caches = AppScope.caches else {          // không container: chỉ thư mục con của ứng dụng, KHÔNG phải Caches chung của hệ thống
         scSetErr(err, errcap, "clear.caches: không tìm được thư mục Caches"); return 1
     }
-    var lastErr: String? = nil
-    let kids: [URL]
-    do { kids = try fm.contentsOfDirectory(at: caches, includingPropertiesForKeys: nil) }
-    catch {
-        if !fm.fileExists(atPath: caches.path) { return 0 }  // chưa có Caches -> không có gì để xoá
-        scSetErr(err, errcap, "clear.caches: không liệt kê được Caches (\(error.localizedDescription))"); return 1
-    }
-    for u in kids {
-        do { try fm.removeItem(at: u) }
-        catch { lastErr = error.localizedDescription }   // tiếp tục xoá các mục còn lại
-    }
-    if let lastErr { scSetErr(err, errcap, "clear.caches: một số mục không xoá được (\(lastErr))"); return 1 }
+    let failed = AppScope.empty(caches, home: URL(fileURLWithPath: NSHomeDirectory(), isDirectory: true))                  // theo bộ mô tả tệp, không đi theo liên kết
+    if let first = failed.first { scSetErr(err, errcap, "clear.caches: \(failed.count) mục không xoá được (\(first))"); return 1 }
     return 0
 }
 
@@ -81,12 +70,17 @@ func moc_host_clear_keychain(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int)
     guard let items = out as? [[String: Any]] else {
         scSetErr(err, errcap, "clear.keychain: dữ liệu keychain không đọc được"); return 1
     }
+    // Bản ký có nhiều keychain-access-groups thấy cả mục của hệ thống/ứng dụng khác: chỉ xoá mục thuộc nhóm của CHÍNH ứng dụng.
+    let own = mocSignedEntitlement("application-identifier") as? String
+    guard let own, !own.isEmpty else { scSetErr(err, errcap, "clear.keychain: không xác định được nhóm keychain của ứng dụng"); return 1 }
+    let mine = items.filter { AppScope.ownsKeychainItem(group: $0[kSecAttrAccessGroup as String] as? String, identifier: own) }
     var failed: [String] = []
-    for svc in Set(items.compactMap { $0[kSecAttrService as String] as? String }) {  // không rõ service -> bỏ qua (an toàn)
+    for svc in Set(mine.compactMap { $0[kSecAttrService as String] as? String }) {  // không rõ service -> bỏ qua (an toàn)
         if scProtectedServices.contains(svc) { continue }                            // BẢO VỆ license/web-control
         let del: [String: Any] = [
             kSecClass as String: kSecClassGenericPassword,
-            kSecAttrService as String: svc
+            kSecAttrService as String: svc,
+            kSecAttrAccessGroup as String: own
         ]
         let ds = SecItemDelete(del as CFDictionary)          // lỗi riêng lẻ -> ghi nhận, vẫn xoá tiếp
         if ds != errSecSuccess && ds != errSecItemNotFound { failed.append("\(svc) (OSStatus \(ds))") }

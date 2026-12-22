@@ -27,15 +27,17 @@ struct ImageLab: View {
     @AppStorage("album") private var album = Sample.album
     var file: URL? = nil
     let directory: URL
+    /// Chế độ bộ chọn của .snippet: ẩn công cụ sửa ảnh, thêm nút trả giá trị.
+    var chooser: (picker: SnippetPicker, done: (XuiValue) -> Void)? = nil
 
     private var item: PickedPhoto? { selection.indices.contains(index) ? selection[index] : nil }
 
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
-                if file == nil && album {
-                    PhotoButton(selection: $selection, limit: 8) {
-                        Label(tr("Chọn tối đa 8 ảnh"), systemImage: "photo.on.rectangle")
+                if file == nil && (album || chooser != nil) {
+                    PhotoButton(selection: $selection, limit: chooser == nil ? 8 : 1) {
+                        Label(chooser == nil ? tr("Chọn tối đa 8 ảnh") : tr("Chọn ảnh trong thư viện"), systemImage: "photo.on.rectangle")
                     }
                     if selection.count > 1 {
                         Stepper("\(index+1) / \(selection.count)", value: $index, in: 0...(selection.count-1))
@@ -47,7 +49,7 @@ struct ImageLab: View {
                     canvas(image)
                     zoomControls
                     Text("\(image.width) × \(image.height)").font(.caption.monospacedDigit())
-                    actions(image)
+                    if let chooser { choice(chooser.picker, chooser.done) } else { actions(image) }
                 }
                 if !message.isEmpty { Text(verbatim: message).textSelection(.enabled) }
             }.padding().disabled(busy)
@@ -247,6 +249,21 @@ struct ImageLab: View {
     }
 
     private func clearSelection() { first = nil; last = nil }
+
+    @ViewBuilder private func choice(_ p: SnippetPicker, _ done: @escaping (XuiValue) -> Void) -> some View {
+        Text(p.kind == .rect ? tr("Chạm hai góc của vùng cần chọn.") : tr("Chạm vào ảnh để chọn điểm.")).font(.caption)
+        HStack {
+            if p.kind == .poscolors {
+                Button(tr("Thêm điểm") + " (\(picked.count))") {
+                    guard let last = lastPoint else { return }
+                    if let list = PickerCode.adding(last, to: picked) { picked = list } else { message = tr("Danh sách đa điểm đã đầy.") }
+                }.disabled(lastPoint == nil)
+                Button(tr("Xoá điểm")) { picked = [] }.disabled(picked.isEmpty)
+            }
+            let value = p.value(points: picked, last: lastPoint, rect: pickedRect)
+            Button(tr("Dùng giá trị này")) { if let value { done(value) } }.disabled(value == nil)
+        }.buttonStyle(.bordered)
+    }
 
     @ViewBuilder private func actions(_ picture: CGImage) -> some View {
         Text(tr("Chạm để xem màu, chạm điểm thứ hai để chọn vùng cắt.")).font(.caption)

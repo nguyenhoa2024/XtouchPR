@@ -8,7 +8,7 @@ enum WebControlPage {
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Web Control</title>
 <style>
   :root { color-scheme: light dark; }
@@ -59,12 +59,14 @@ enum WebControlPage {
   .hw { background: rgba(255,214,10,.38); border-radius: 2px; }
   .hk { color: #c25ee8; } .hs { color: #e8890c; } .hc { color: #8e8e93; } .hn { color: #1e9bd7; }
   .hm { background: rgba(10,132,255,.35); border-radius: 2px; } .hb { background: rgba(255,69,58,.45); border-radius: 2px; }
+/*THEME*/
 </style>
+<!--UI-->
 </head>
-<body>
+<body class="cols">
+<!--NAV-->
 <h1>XtouchPR • Web Control</h1>
 <p class="muted">Kết nối trong mạng nội bộ. Truyền tải HTTP thường — chỉ dùng trên mạng tin cậy.</p>
-<p class="muted">Công cụ: <a href="/matrix_dict">Dựng từ điển chữ (matrix_dict)</a></p>
 
 <section id="loginBox">
   <h2>Đăng nhập</h2>
@@ -77,7 +79,7 @@ enum WebControlPage {
   </div>
 </section>
 
-<section id="panel" class="hidden">
+<section id="panel" class="hidden half">
   <div class="row" style="justify-content: space-between">
     <h2 style="margin:0">Trạng thái</h2>
     <div class="row">
@@ -94,7 +96,7 @@ enum WebControlPage {
   </div>
 </section>
 
-<section id="runBox" class="hidden">
+<section id="runBox" class="hidden half">
   <h2>Chạy script Lua</h2>
   <textarea aria-label="Script Lua" id="script" placeholder="sys.log('xin chào từ web')"></textarea>
   <div class="row" style="margin-top:8px">
@@ -151,7 +153,7 @@ enum WebControlPage {
   </div>
 </section>
 
-<section id="confBox" class="hidden">
+<section id="confBox" class="hidden half">
   <h2>Tuỳ chọn</h2>
   <p class="muted">Như trang user_conf gốc. Mục bị mờ cần jailbreak (tiêm plugin) hoặc dịch vụ nền — không áp dụng trên iOS thường; chỉ quản trị viên được đổi.</p>
   <div id="confList">
@@ -172,7 +174,7 @@ enum WebControlPage {
   <span role="status" id="confMsg" class="muted"></span>
 </section>
 
-<section id="logBox" class="hidden">
+<section id="logBox" class="hidden half">
   <h2>Nhật ký engine</h2>
   <div class="row">
     <button class="secondary" id="logReload">Làm mới</button>
@@ -462,7 +464,7 @@ enum WebControlPage {
       arr.forEach(function (it) {
         if (!it || typeof it.name !== "string" || !it.name || it.name.charAt(0) === "." || /[\/\\]/.test(it.name)) { return; }
         var bad = EDGE_WS.test(it.name);
-        if (it.type === "dir") { dirs.push({ name: it.name, dir: true, bad: bad }); }
+        if (it.type === "dir") { dirs.push({ name: it.name, dir: true, pack: /.\.xpp$/i.test(it.name), bad: bad }); }     // pack: gói XPP — mở như thư mục, chọn/chạy như script
         else if (SCRIPT_EXT.test(it.name)) { files.push({ name: it.name, dir: false, bad: bad }); }
       });
       return dirs.concat(files);     // giữ thứ tự máy chủ (đã sắp theo tên), thư mục trước
@@ -498,7 +500,7 @@ enum WebControlPage {
       items.forEach(function (it) {
         entries[it.name] = it;
         var o = document.createElement("option");
-        o.value = it.name; o.textContent = (it.dir ? "📁 " + it.name + "/" : it.name) + (it.bad ? "  ⚠ khoảng trắng đầu/cuối" : "");
+        o.value = it.name; o.textContent = (it.pack ? "📦 " + it.name : it.dir ? "📁 " + it.name + "/" : it.name) + (it.bad ? "  ⚠ khoảng trắng đầu/cuối" : "");
         if (it.name === want) { o.selected = true; sel.value = it.name; }
         sel.appendChild(o);
       });
@@ -518,7 +520,7 @@ enum WebControlPage {
     var it = entries[n];
     if (!it) { return null; }
     if (it.bad) { setMsg("scriptMsg", "Tên \u201c" + n + "\u201d có khoảng trắng ở đầu/cuối — API web không trỏ đúng mục này", "err"); return null; }
-    return { name: n, dir: it.dir, path: inDir(cwd, n) };
+    return { name: n, dir: it.dir, pack: it.pack, path: inDir(cwd, n) };
   }
   function openSelected() {
     var p = picked();
@@ -535,7 +537,7 @@ enum WebControlPage {
   function pickScript() {
     var p = picked();
     if (!p) { return; }
-    if (p.dir) { setMsg("scriptMsg", "Hãy chọn một tệp script (không phải thư mục)", "err"); return; }
+    if (p.dir && !p.pack) { setMsg("scriptMsg", "Hãy chọn một tệp script (không phải thư mục)", "err"); return; }
     api("/api/script/selected", { method: "PUT", headers: { "Content-Type": "text/plain; charset=utf-8" }, body: p.path })
       .then(outcome)
       .then(report("scriptMsg", "Đã chọn", "err", function () { loadScripts(true); }))

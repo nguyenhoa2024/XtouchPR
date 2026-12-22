@@ -35,9 +35,6 @@ struct Studio: View {
     @AppStorage("palette") private var palette = 0
     @AppStorage("autoIndent") private var autoIndent = false
     @AppStorage("softTabs") private var softTabs = true
-    @AppStorage("capitalize") private var capitalize = false
-    @AppStorage("correction") private var correction = false
-    @FocusState private var editingCode: Bool
     @AppStorage("indent") private var indent = 4
     /// Chế độ chỉ đọc của trình soạn thảo (tuỳ chọn "Read Only" bản gốc): xem/chọn/chép, không sửa.
     @AppStorage("editorReadOnly") private var readOnly = false
@@ -58,6 +55,10 @@ struct Studio: View {
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
     private var dirty: Bool { loaded && !saved.utf8.elementsEqual(script.utf8) }
+    /// Chưa nạp xong (hoặc nạp lỗi) cũng khoá: gõ vào khung không gắn với tệp nào sẽ mất mà không có cảnh báo.
+    private var locked: Bool { readOnly || !loaded }
+    /// Dùng cho mọi công cụ sửa mã: khi khoá thì xem/tìm được nhưng không đổi.
+    private var editable: Binding<String> { Binding(get: { script }, set: { if !locked { script = $0 } }) }
 
     /// Tên phím engine nhận (bảng HID.c, bỏ bí danh trùng nghĩa) — phát phím thật cần quyền HID (PENDING-PERMISSION).
     static let keyNames = ["HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "POWER", "RETURN", "ESCAPE",
@@ -84,79 +85,10 @@ struct Studio: View {
                     .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
             }
             Section(tr("2 · Lua")) {
-                NavigationLink(tr("Đoạn mã mẫu")) {
-                    SnippetLibrary(source: $script, directory: file?.deletingLastPathComponent() ?? Explorer.home)
-                }
-                Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
-                    Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
-                    Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
-                    Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
-                }
-                Toggle(tr("Chỉ đọc"), isOn: $readOnly)
-                if readOnly {
-                    ScrollView {
-                        Text(verbatim: script.isEmpty ? " " : script).modifier(CodeAppearance())
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                    .frame(minHeight: 120)
-                    .accessibilityLabel(tr("Script Lua"))
-                } else {
-                    TextEditor(text: $script).modifier(CodeAppearance())
-                        .accessibilityLabel(tr("Script Lua"))
-                        .focused($editingCode)
-                        .mocAutocorrectionDisabled(!correction)
-                        .textInputAutocapitalization(capitalize ? .sentences : .never)
-                        .frame(minHeight: 120)
-                }
-                // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
-                Menu(tr("Chèn phím (key.press)")) {
-                    ForEach(Self.keyNames, id: \.self) { name in
-                        Button(name) {
-                            script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n"
-                        }
-                    }
-                }.disabled(readOnly)
-                NavigationLink(tr("Công cụ soạn thảo")) {
-                    EditorPanel(script: $script, width: indent)
-                }
-                NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
-                Button(tr("Kiểm tra cú pháp")) {
-                    output = LuaRunner.syntaxError(script) ?? tr("Cú pháp hợp lệ")
-                }
-                Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
-                if preview {
-                    if script.utf8.count <= mocScriptLimit {
-                        Text(highlightedScript)
-                            .modifier(CodeAppearance())
-                            .textSelection(.enabled)
-                            .id(palette)
-                            .task(id: Data(script.utf8)) { [source = script] in
-                                guard let parts = try? await LuaSyntax.previewParts(source),
-                                      !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
-                                highlightedScript = highlight(parts)
-                            }
-                            .onDisappear { highlightedScript = AttributedString() }
-                    } else { Text(tr("Mã vượt 256 KiB")) }
-                }
-                Button(tr("Thụt lề dòng mới")) { appendLine() }
-                if let file {
-                    Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
-                        guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
-                        // Lưu ngoài main (R10-02); chụp bản đang lưu — người dùng gõ tiếp vẫn còn "chưa lưu".
-                        let text = script, original = saved
-                        saving = true
-                        Task {
-                            do {
-                                try await TextDocument.saveInBackground(text, to: file, original: original)
-                                saved = text
-                                journal.record(tr("Đã lưu script"))
-                            } catch { output = error.localizedDescription }
-                            saving = false
-                        }
-                    }.disabled(!dirty || saving)
-                }
-                Button(tr("Chạy Lua")) { Task { await process(nil) } }
+                editorRows
+                toolRows
+                previewRows
+                saveRows
             }
             Section(tr("3 · Kết quả")) {
                 if working { ProgressView() }
@@ -169,22 +101,15 @@ struct Studio: View {
             }
         }
         .disabled(working || !verified)
-        .toolbar {
-            ToolbarItemGroup(placement: .keyboard) {
-                if editingCode {
-                    Button(tr("Thụt lề dòng mới")) { appendLine() }
-                    Spacer()
-                    Button(tr("Ẩn bàn phím")) { editingCode = false }
-                }
-            }
-        }
-        .modifier(UnsavedNavigation(dirty: file != nil && dirty))
+        .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
+        .onDisappear { if let file { DraftStore.shared.leave(file, dirty ? .init(text: script, original: saved) : nil) } }
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { _ in refreshPasteOffer() }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
             refreshPasteOffer()
             guard !loaded else { return }
+            if let file, let d = DraftStore.shared.begin(file) { script = d.text; saved = d.original; loaded = true; output = tr("Đã khôi phục thay đổi chưa lưu."); return }
             do {
                 if let file { script = try DocumentTools.preview(file) }
                 else { script = scratch }
@@ -198,6 +123,75 @@ struct Studio: View {
         .onChange(of: photos.first) { value in
             if let value { Task { await process(value) } }
         }
+    }
+
+    // Tách khối: ViewBuilder của SDK cũ nhận tối đa 10 mục, và biểu thức lớn làm trình biên dịch quá thời gian.
+    @ViewBuilder private var editorRows: some View {
+        NavigationLink(tr("Đoạn mã mẫu")) {
+            SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home)
+        }
+        Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
+            Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
+            Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
+            Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
+        }.disabled(locked)
+        Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+        CodeEditorBox(text: $script, title: file?.lastPathComponent ?? tr("Script Lua"), readOnly: locked,
+                      minHeight: DeviceClass.isPad ? 420 : 260)
+        // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
+        Menu(tr("Chèn phím (key.press)")) {
+            ForEach(Self.keyNames, id: \.self) { name in
+                Button(name) {
+                    script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n"
+                }
+            }
+        }.disabled(locked)
+    }
+    @ViewBuilder private var toolRows: some View {
+        NavigationLink(tr("Công cụ soạn thảo")) {
+            EditorPanel(script: editable, width: indent)
+        }
+        NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
+        Button(tr("Kiểm tra cú pháp")) {
+            output = LuaRunner.syntaxError(script) ?? tr("Cú pháp hợp lệ")
+        }
+    }
+    @ViewBuilder private var previewRows: some View {
+        Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
+        if preview {
+            if script.utf8.count <= mocScriptLimit {
+                Text(highlightedScript)
+                    .modifier(CodeAppearance())
+                    .textSelection(.enabled)
+                    .id(palette)
+                    .task(id: Data(script.utf8)) { [source = script] in
+                        guard let parts = try? await LuaSyntax.previewParts(source),
+                              !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
+                        highlightedScript = highlight(parts)
+                    }
+                    .onDisappear { highlightedScript = AttributedString() }
+            } else { Text(tr("Mã vượt 256 KiB")) }
+        }
+    }
+    @ViewBuilder private var saveRows: some View {
+        Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
+        if let file {
+            Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
+                guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
+                // Lưu ngoài main (R10-02); chụp bản đang lưu — người dùng gõ tiếp vẫn còn "chưa lưu".
+                let text = script, original = saved
+                saving = true
+                Task {
+                    do {
+                        try await TextDocument.saveInBackground(text, to: file, original: original)
+                        saved = text
+                        journal.record(tr("Đã lưu script"))
+                    } catch { output = error.localizedDescription }
+                    saving = false
+                }
+            }.disabled(!dirty || saving)
+        }
+        Button(tr("Chạy Lua")) { Task { await process(nil) } }
     }
 
     private func appendLine() {

@@ -32,7 +32,7 @@ enum AnchoredFS {
 
     // MARK: - nền
 
-    private static func fail(_ what: String, _ e: Int32 = errno) -> Failure { Failure(errno: e, what: what) }
+    fileprivate static func fail(_ what: String, _ e: Int32 = errno) -> Failure { Failure(errno: e, what: what) }
 
     /// Thành phần hợp lệ: không rỗng, không ".", "..", không chứa byte "/" hay NUL. Kiểm theo BYTE (`PathBytes`, R39):
     /// "a/\u{301}b" là MỘT Character chứa "/" — `contains("/")` không thấy nhưng kernel vẫn tách tại đó.
@@ -56,6 +56,7 @@ enum AnchoredFS {
 
     /// Mở thư mục con `name` của `dir` KHÔNG theo symlink.
     static func openDir(_ dir: Dir, _ name: String) throws -> Dir {
+        guard valid(name) else { throw Failure(errno: EINVAL, what: "tên không hợp lệ") }        // ".." không bao giờ đi lên khỏi gốc
         let fd = openat(dir.fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
         guard fd >= 0 else { throw fail("mở thư mục \(name)") }
         return Dir(fd)
@@ -65,6 +66,7 @@ enum AnchoredFS {
     static func walk(_ root: Dir, _ comps: ArraySlice<String>, create: Bool) throws -> Dir {
         var cur = root
         for c in comps {
+            guard valid(c) else { throw Failure(errno: EINVAL, what: "đường dẫn không hợp lệ") }
             if create && mkdirat(cur.fd, c, 0o755) != 0 && errno != EEXIST { throw fail("tạo thư mục \(c)") }
             cur = try openDir(cur, c)
         }
@@ -73,6 +75,7 @@ enum AnchoredFS {
 
     /// lstat một mục trong thư mục (không theo symlink). nil = không có.
     static func statAt(_ dir: Dir, _ name: String) throws -> stat? {
+        guard valid(name) else { throw Failure(errno: EINVAL, what: "tên không hợp lệ") }
         var st = stat()
         if fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 { return st }
         if errno == ENOENT { return nil }
@@ -98,10 +101,11 @@ enum AnchoredFS {
     /// (thư mục cha đã mở, tên cuối) của `comps` (không rỗng).
     static func parent(_ root: Dir, _ comps: [String], create: Bool) throws -> (Dir, String) {
         guard let last = comps.last else { throw Failure(errno: EINVAL, what: "đường dẫn là chính gốc") }
+        guard comps.allSatisfy(valid) else { throw Failure(errno: EINVAL, what: "đường dẫn không hợp lệ") }
         return (try walk(root, comps.dropLast(), create: create), last)
     }
 
-    private static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
+    fileprivate static func writeAll(_ fd: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw -> Bool in
             guard var p = raw.baseAddress else { return true }
             var left = raw.count
@@ -114,7 +118,7 @@ enum AnchoredFS {
         }
     }
 
-    private static func tempName() -> String { ".moc-" + UUID().uuidString + ".tmp" }
+    fileprivate static func tempName() -> String { ".moc-" + UUID().uuidString + ".tmp" }
 
     // MARK: - ghi
 
@@ -142,6 +146,74 @@ enum AnchoredFS {
             return
         }
         if renameat(dir.fd, tmp, dir.fd, name) != 0 { let e2 = errno; unlinkat(dir.fd, tmp, 0); throw fail("đặt tên tệp", e2) }
+    }
+
+    /// Ghi tệp theo LUỒNG (tải lên lớn): dữ liệu vào tệp tạm cùng thư mục đích, `finish()` mới đặt tên thật (renameat — nguyên
+    /// tử); huỷ/giải phóng khi chưa xong -> xoá tệp tạm, đích cũ còn nguyên.
+    final class Upload {
+        private let dir: Dir, name: String, tmp: String
+        private var fd: Int32
+        private(set) var written: Int64 = 0
+
+        fileprivate init(dir: Dir, name: String) throws {
+            self.dir = dir
+            self.name = name
+            tmp = AnchoredFS.tempName()
+            fd = openat(dir.fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            guard fd >= 0 else { throw AnchoredFS.fail("tạo tệp tạm") }
+        }
+
+        func write(_ data: Data) throws {
+            guard fd >= 0 else { throw Failure(errno: EBADF, what: "đã đóng") }
+            guard AnchoredFS.writeAll(fd, data) else { let e = errno; cancel(); throw AnchoredFS.fail("ghi tệp", e) }
+            written += Int64(data.count)
+        }
+
+        /// Đặt tên thật. createOnly: đích vừa xuất hiện -> EEXIST.
+        func finish(createOnly: Bool = false) throws {
+            guard fd >= 0 else { throw Failure(errno: EBADF, what: "đã đóng") }
+            close(fd)
+            fd = -1
+            if createOnly {
+                if linkat(dir.fd, tmp, dir.fd, name, 0) != 0 {
+                    let e = errno
+                    unlinkat(dir.fd, tmp, 0)
+                    throw e == EEXIST ? Failure(errno: EEXIST, what: "file exists") : AnchoredFS.fail("đặt tên tệp", e)
+                }
+                unlinkat(dir.fd, tmp, 0)
+                return
+            }
+            if renameat(dir.fd, tmp, dir.fd, name) != 0 { let e = errno; unlinkat(dir.fd, tmp, 0); throw AnchoredFS.fail("đặt tên tệp", e) }
+        }
+
+        func cancel() {
+            guard fd >= 0 else { return }
+            close(fd)
+            fd = -1
+            unlinkat(dir.fd, tmp, 0)
+        }
+
+        deinit { cancel() }
+    }
+
+    /// Mở một lần tải lên vào `comps`. Đích là thư mục/symlink -> lỗi; thư mục cha phải có sẵn trừ khi createParents.
+    static func upload(root: Dir, _ comps: [String], createParents: Bool = false) throws -> Upload {
+        let (dir, name) = try parent(root, comps, create: createParents)
+        if let st = try statAt(dir, name) {
+            if isDir(st) { throw Failure(errno: EISDIR, what: "path is directory") }
+            if isLink(st) { throw Failure(errno: ELOOP, what: "path is symlink") }
+        }
+        return try Upload(dir: dir, name: name)
+    }
+
+    /// Mở tệp thường để đọc (không theo symlink, không chặn ở FIFO). Trả (fd, thông tin); nơi gọi đóng fd.
+    static func openRegular(root: Dir, _ comps: [String]) throws -> (fd: Int32, st: stat) {
+        let (dir, name) = try parent(root, comps, create: false)
+        let fd = openat(dir.fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw fail("mở \(name)") }
+        var st = stat()
+        guard fstat(fd, &st) == 0, isReg(st) else { close(fd); throw Failure(errno: EINVAL, what: "không phải tệp thường") }
+        return (fd, st)
     }
 
     /// mkdir -p `comps` (thành phần có sẵn phải là thư mục thật, không phải symlink).
