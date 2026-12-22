@@ -26,6 +26,22 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Mã giấy phép mới bị từ chối không còn làm mất giấy phép đang dùng.
 - Kết nối TouchElf không được trả lại: sau 48 lần nối mọi dịch vụ mạng đều từ chối.
 - Gõ tiếp trong lúc đang lưu rồi ứng dụng bị tắt: phần gõ sau không còn mất.
+- Trình quản lý tệp: tệp hoặc thư mục đã bị thay bằng thứ khác trong lúc hộp hỏi đang mở thì không bị xoá, đổi tên, di chuyển nhầm; cài `.xpa` hỏi về mọi gói sẽ bị thay; thư mục tên `.xpa` mở được.
+- Lịch: sửa giờ chạy hoặc bật lại tác vụ không còn làm nó chạy ngay; vặn lùi đồng hồ máy không còn làm tác vụ đứng chờ.
+- Hộp thoại có hạn giờ: bấm Huỷ sát giờ không còn bị tính là xác nhận.
+- Nhật ký có trần dung lượng: script ghi hàng nghìn dòng rất dài không còn làm hết bộ nhớ.
+- Trang Web Control: hết phiên giữa lúc đang sửa script thì nội dung được giữ và mở lại sau khi đăng nhập; rời trang khi chưa lưu có cảnh báo. Trang cập nhật báo khi gói cần iOS mới hơn máy.
+- `image:cv_find_image` với mẫu một màu trả đúng vị trí; `image:cv_compare_image` thấy cả khác biệt một điểm.
+- `sqlite3`: `db:rows(sql, {bảng})` gán đủ tham số; `db:exec` nhiều câu lệnh trả đúng tên cột. `lcurl`: bỏ tuỳ chọn phương thức có tác dụng, đọc đúng kích thước đã khai.
+- Web Control nhận thân `Transfer-Encoding: chunked` (trước đây `PUT /api/file` kiểu này làm tệp thành 0 byte); tệp và từ điển lớn hơn 256 KiB lưu được; tải tệp chậm quá 30 giây không còn bị cắt. WebDAV tôn trọng `If-Match`, `If-None-Match` lúc ghi, xoá, chép, chuyển.
+- Ảnh bán trong suốt: PNG, JPEG, album và bộ nhớ tạm ra đúng màu; `set_color`/`get_color` nhất quán giữa ảnh nạp từ tệp và ảnh tạo mới.
+- `zip`: tên dài hơn 1024 byte đọc được; Dừng có tác dụng giữa lúc giải nén.
+- `file.remove("liên_kết/.")` không còn xoá nội dung thư mục mà liên kết trỏ tới; đường dẫn kết thúc bằng `.` hoặc `..` bị từ chối.
+- Dừng trong lúc iOS đang hỏi quyền: không còn xoá danh bạ hay ảnh sau khi người dùng cấp quyền. Dừng trước khi script kịp chạy thì script không chạy.
+- Đèn pin, âm thanh, sự kiện cuộc gọi mà script bật luôn được tắt khi script xong, kể cả `device.flash(true)`.
+- `plist.*`: tệp XML bị cắt cụt, đóng sai thẻ hoặc `<data>` hỏng trả `nil` thay vì dữ liệu thiếu; đọc được `&#65;`, CDATA, BOM; chuỗi không ghi được vào XML trả `nil`.
+- Điều khiển tập trung: máy đích trả lời đăng nhập mà không có phiên không còn báo "Thành công"; hai lần gửi tệp cùng lúc không xoá bản tạm của nhau; mở Web Control của máy dùng HTTPS đúng địa chỉ.
+- Widget không còn chuyển sang "Dữ liệu cũ" khi ứng dụng vẫn đang mở.
 - Chọn ảnh lỗi hoặc không có chữ trong Lua Studio không còn xoá chữ đang có trong ô nhập.
 - Tác vụ bị `thread.kill` giữa `touch.tap`/`touch.swipe` nay nhả ngón; tác vụ chết vì lỗi nay chạy `<close>` trước hàm xử lý lỗi.
 - `cv.morphology_ex` với nhân lớn: ảnh 1920×1080, nhân 99 từ khoảng 60 giây còn dưới 1 giây (đo trên máy tính); bấm Dừng có tác dụng ngay.

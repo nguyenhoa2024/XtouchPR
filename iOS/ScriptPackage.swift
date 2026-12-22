@@ -508,7 +508,7 @@ enum ScriptPackage {
         case let d as [String: Any]: return "{" + d.keys.sorted().map { "[" + lua($0) + "]=" + lua(d[$0]!, depth: depth + 1) }.joined(separator: ",") + "}"
         case let n as NSNumber:
             if String(cString: n.objCType) == "c" { return n.boolValue ? "true" : "false" }
-            if let i = Int(exactly: n.doubleValue), abs(i) < 1 << 53 { return String(i) }
+            if let i = Int(exactly: n.doubleValue), i.magnitude < 1 << 53 { return String(i) }
             return n.doubleValue.isFinite ? String(format: "%.17g", n.doubleValue) : "nil"
         default: return "nil"
         }

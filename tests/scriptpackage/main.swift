@@ -260,6 +260,8 @@ do {
         check(r("lua/scripts/dbg.xpp/Info.lua")?.hasPrefix(head + "local i=(function() return { BundleName = 'A' } -- chú thích\nend)();") == true, "Info.lua: \(r("lua/scripts/dbg.xpp/Info.lua") ?? "nil")")
         check(r("lua/scripts/dbg.xpp/b.lua") == "return 1" && r("lua/scripts/dbg.xpp/c.xui") == "\u{1B}Lua", "tệp khác giữ nguyên")
     } else { check(false, "gói XPP phải giải nén được") }
+    w("lua/scripts/min.tar", tar([file(".config", #"{"type":"xpp","n":-9223372036854775808,"m":9007199254740991}"#), file("Info.lua", "return { BundleName = 'A' }")]))
+    check((try? prep("lua/scripts/min.tar")) != nil, "số nhỏ nhất của Int không làm sập")
     w("lua/scripts/y.tep", tar([file("main.lua", "x"), file(".config", #"{"type":"app"}"#)]))
     check((try? prep("lua/scripts/y.tep"))?.packageDir == ["lua", "scripts", "y"], ".config type khác xpp -> gói thường")
 

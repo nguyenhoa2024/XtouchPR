@@ -3,12 +3,13 @@ import Foundation
 var fails = 0
 func check(_ ok: Bool, _ msg: String, line: Int = #line) { if !ok { print("FAIL [\(line)]: \(msg)"); fails += 1 } }
 let dir = CommandLine.arguments[1]
-func look(_ n: String) -> UpdatePackage.Info {
+func look(_ n: String, ios: String = "") -> UpdatePackage.Info {
     let path = dir + "/" + n, data = (try? Data(contentsOf: URL(fileURLWithPath: path))) ?? Data()
-    return UpdatePackage.inspect(name: n, size: Int64(data.count), head: data.prefix(8), tail: data.suffix(UpdatePackage.tailLength), currentIdentifier: "com.xtouchpr.XXTExplorer", currentVersion: "0.3", currentBuild: "1", open: { ZipReader.open(path) })
+    return UpdatePackage.inspect(name: n, size: Int64(data.count), head: data.prefix(8), tail: data.suffix(UpdatePackage.tailLength), currentIdentifier: "com.xtouchpr.XXTExplorer", currentVersion: "0.3", currentBuild: "1", system: ios, open: { ZipReader.open(path) })
 }
 let new = look("moi.tipa")
 check(new.kind == .tipa && new.problem == nil && new.order == 1 && new.version == "0.4" && new.build == "2" && new.name == "XtouchPR" && new.minimumOS == "15.0" && new.size > 5000, "bản mới: \(new)")
+check(look("moi.tipa", ios: "14.8.1").order == nil && look("moi.tipa", ios: "14.8.1").problem?.contains("15.0") == true && look("moi.tipa", ios: "15.0.0").order == 1 && look("moi.tipa", ios: "17.2.0").problem == nil, "iOS tối thiểu của gói")
 check(look("cu.ipa").order == -1 && look("cung.ipa").order == 0 && look("build.ipa").order == 1 && look("cu.ipa").kind == .ipa, "cũ / cùng / build mới hơn")
 check(look("khac.ipa").problem?.contains("com.khac.app") == true && look("khac.ipa").order == nil, "ứng dụng khác")
 for n in ["thieu.ipa", "hai.ipa", "hong.ipa", "trong.ipa", "cut.ipa", "rac.ipa", "rong.ipa"] { check(look(n).problem != nil && look(n).order == nil, "gói hỏng \(n): \(look(n))") }

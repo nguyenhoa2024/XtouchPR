@@ -57,8 +57,9 @@ struct SnippetScreen: View {
     }
 
     private func load() async {
-        let source = source
+        let source = source, mine = run
         let got = await Task.detached { Result { try SnippetSpec.load(source, home: Explorer.home, languages: Self.languages) } }.value
+        guard mine == run, !Task.isCancelled else { return }                  // đã Hủy hoặc đóng trong lúc đọc: không chạy gì nữa
         switch got {
         case .success(let s): spec = s; if s.pickers.isEmpty { finish() }
         case .failure(let e): failure = e.localizedDescription

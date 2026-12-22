@@ -51,7 +51,7 @@ final class AutomationHost: ObservableObject {
 
     // Bộ đệm log có trần + gộp flush: script log dồn dập không làm phình bộ nhớ / treo main.
     private let logLock = NSLock()
-    private var pending: [String] = []
+    private var pending = LogBuffer(maxLines: 2000), shown = LogBuffer(maxLines: 1000)      // pending: dưới logLock; shown: main, `log` là bản để hiện
     private var flushScheduled = false
 
     var stopRequested: Bool { gate.stopRequested }
@@ -83,8 +83,7 @@ final class AutomationHost: ObservableObject {
 
     func appendLog(_ s: String) {
         logLock.lock()
-        pending.append(s)
-        if pending.count > 2000 { pending.removeFirst(pending.count - 2000) }
+        pending.append([s])
         let schedule = !flushScheduled
         if schedule { flushScheduled = true }
         logLock.unlock()
@@ -93,7 +92,7 @@ final class AutomationHost: ObservableObject {
 
     private func flushLog() {
         logLock.lock()
-        let batch = pending; pending.removeAll(); flushScheduled = false
+        let batch = pending.lines; pending.removeAll(); flushScheduled = false
         logLock.unlock()
         guard !batch.isEmpty else { return }
         pushLines(batch)
@@ -106,15 +105,15 @@ final class AutomationHost: ObservableObject {
             let bad = lines.filter { $0.hasPrefix("⛔︎") }
             if !bad.isEmpty { ScriptLog.shared.append(bad, to: ScriptLog.errors) }
         }
-        log.append(contentsOf: lines)
+        shown.append(lines)
         logTotal += lines.count
-        if log.count > 1000 { log.removeFirst(log.count - 1000) }
+        log = shown.lines
     }
 
     func clear() {
         guard Thread.isMainThread else { DispatchQueue.main.async { self.clear() }; return }
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
-        log = []; lastError = nil
+        shown.removeAll(); log = []; lastError = nil
         logTotal = 0; logEra += 1
     }
 
@@ -408,7 +407,7 @@ func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested ? 1 :
 func moc_host_should_pause() -> Int32 { AutomationHost.shared.pauseRequested ? 1 : 0 }
 
 @_cdecl("moc_host_log")
-func moc_host_log(_ m: UnsafePointer<CChar>?) { if let m { AutomationHost.shared.appendLog(String(cString: m)) } }
+func moc_host_log(_ m: UnsafePointer<CChar>?) { if let m { AutomationHost.shared.appendLog(LogBuffer.line(m)) } }
 
 @_cdecl("moc_host_toast")
 func moc_host_toast(_ m: UnsafePointer<CChar>?) { moc_host_toast_orien(m, 0) }
@@ -418,7 +417,7 @@ func moc_host_toast(_ m: UnsafePointer<CChar>?) { moc_host_toast_orien(m, 0) }
 @_cdecl("moc_host_toast_orien")
 func moc_host_toast_orien(_ m: UnsafePointer<CChar>?, _ orien: Int32) {
     guard let m else { return }
-    let text = String(cString: m)
+    let text = LogBuffer.line(m, limit: 4096)
     if !text.isEmpty { AutomationHost.shared.appendLog("🔔 " + text) }             // rỗng = ẩn thông báo đang hiện
     #if os(iOS)
     MocToast.show(text, orien: Int(orien))

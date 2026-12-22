@@ -63,6 +63,19 @@ s.checkpoint(u("k"), .init(text: "\u{E9}", original: "")); s.flush(); s.checkpoi
 for i in 0 ..< 200 { let p = u("w/\(i)"), c = UUID(); s.leave(p, big(i, 20_000)); let got = s.begin(p, by: c); s.release(p, by: c); if got == nil || !s.holds(p) { check(false, "bản chờ ghi bị kẹt: \(i)"); break } }
 s.flush(); check((0 ..< 200).allSatisfy { s.begin(u("w/\($0)")) == big($0, 20_000) }, "nhận lại đủ sau khi trả"); for i in 0 ..< 200 { s.leave(u("w/\(i)"), nil) }; s.flush()
 
+// khung biến mất trước khi lưu xong: bản gõ thêm vẫn nhận lại được; khung khác đã nhận thì không giành lại
+s.checkpoint(u("k"), lateB); var left = s.leave(u("k"), lateC); s.saved(u("k"), as: "B"); s.settle(u("k"), .init(text: "C", original: "B"), left: left); s.flush(); check(s.holds(u("k")), "nháp không bị giữ bởi khung đã mất")
+check(s.begin(u("k")) == .init(text: "C", original: "B"), "nhận lại bản gõ thêm"); s.settle(u("k"), lateB, left: left); s.flush(); check(!s.holds(u("k")) && open().begin(u("k"))?.text == "C", "khung mới đang giữ thì không ghi đè"); s.leave(u("k"), nil); s.flush()
+// khung khác đã nhận, sửa rồi để lại bản mới hơn (kể cả sau khi bản cũ bị quên): lần lưu muộn của khung cũ không được đụng tới
+left = s.leave(u("k"), lateB); check(s.begin(u("k")) == lateB, "khung hai nhận"); s.leave(u("k"), lateC); s.settle(u("k"), nil, left: left); s.flush(); check(s.begin(u("k")) == lateC, "bản của khung hai còn nguyên")
+left = s.leave(u("k"), lateB); s.discard(u("k")); _ = s.begin(u("k")); s.leave(u("k"), lateC); s.settle(u("k"), nil, left: left); check(s.begin(u("k")) == lateC, "bản đời sau không trùng mã"); s.leave(u("k"), nil)
+left = s.leave(u("k"), nil); s.settle(u("k"), .init(text: "A", original: "B"), left: left); check(s.begin(u("k"))?.text == "A", "gõ về nội dung cũ trong lúc lưu rồi rời đi: vẫn giữ"); s.leave(u("k"), nil); s.flush()
+// khung khác nhận rồi bỏ hết thay đổi; hoặc tệp được đổi tên: lần lưu muộn không dựng lại bản nháp ở tên cũ
+left = s.leave(u("k"), lateC); _ = s.begin(u("k")); s.leave(u("k"), nil); s.settle(u("k"), .init(text: "C", original: "B"), left: left); s.flush(); check(s.begin(u("k")) == nil, "bản đã được khung khác kết thúc")
+left = s.leave(u("k"), lateC); s.moved(from: u("k"), to: u("k2")); s.settle(u("k"), .init(text: "C", original: "B"), left: left); s.flush(); check(!s.holds(u("k")) && s.begin(u("k2")) == lateC, "đi theo tên mới, không có bản thứ hai"); s.leave(u("k2"), nil); s.flush()
+// bản mới quá lớn khi rời khung: bản giữ được gần nhất vẫn mở lại được
+let small = Box(); s = open(one: 5000, small); s.checkpoint(u("k"), lateB); s.leave(u("k"), big(1, 6000)); s.flush(); check(s.begin(u("k")) == lateB && small.all.count == 1, "bản quá lớn không khoá bản cũ"); s.leave(u("k"), nil); s.flush()
+
 // trần bộ nhớ và đĩa
 fresh("c"); let said = Box(); s = open(memory: 3000, disk: 10_000, one: 5000, said)
 for i in 0 ..< 8 { s.leave(u("m\(i)"), big(i)); s.flush(); usleep(2000) }

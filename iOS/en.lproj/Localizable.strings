@@ -789,3 +789,8 @@
 "Đã lưu “%@” vào Tệp." = "Saved “%@” to Files.";
 "Đã nhận %ld mục, %ld mục lỗi: %@" = "%ld items received, %ld failed: %@";
 "Ảnh %ld × %ld quá lớn để mở trên máy này." = "The %ld × %ld image is too large to open on this device.";
+"Tham số chạy quá dài" = "Run arguments are too long";
+"“%@” đã bị thay bằng mục khác — hãy tải lại danh sách rồi thử lại." = "“%@” was replaced by another item. Reload the list and try again.";
+"Gói cần iOS %@ trở lên, máy đang chạy iOS %@." = "The package needs iOS %@ or later; this device runs iOS %@.";
+"… (đã cắt, dài %ld byte)" = "… (truncated, %ld bytes)";
+"Yêu cầu không hợp lệ" = "Invalid request";

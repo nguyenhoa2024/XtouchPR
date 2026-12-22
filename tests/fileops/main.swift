@@ -146,5 +146,17 @@ drop.failed("b.txt", "hết chỗ"); check(drop.message == String(format: tr("Đ
 var none = DropReport(); none.failed(nil, "hỏng"); check(none.message == "hỏng", "chỉ một mục và nó lỗi"); for i in 0 ..< 5 { none.failed("n\(i)", "x") }
 check(none.message?.contains("6") == true && none.message?.hasSuffix("n1: x…") == true && none.failures.count == 6, "mọi mục lỗi: \(none.message ?? "")")
 
+// mục người dùng đã chọn bị thay bằng mục khác cùng tên: không xoá, không đổi tên, không chuyển nhầm (thử bằng tệp trong thư mục tạm của chính test)
+func idOf(_ p: String) -> FileOps.FileID { var st = stat(); lstat(root.appendingPathComponent(p).path, &st); return .init(st) }
+func failsChanged(_ f: () throws -> Void) -> Bool { do { try f(); return false } catch let e as FileOps.Failure { if case .changed = e { return true }; return false } catch { return false } }
+for n in ["chon", "dich"] { try! fm.createDirectory(at: root.appendingPathComponent(n), withIntermediateDirectories: true) }
+w("chon/f", "cũ"); let chosen = idOf("chon/f"); try! fm.moveItem(at: root.appendingPathComponent("chon/f"), to: root.appendingPathComponent("chon/goc")); w("chon/f", "mới")
+check(failsChanged { try FileOps.remove(root: root, ["chon", "f"], expect: chosen) } && failsChanged { try FileOps.rename(root: root, ["chon", "f"], to: "g", expect: chosen) } && r("chon/f") == "mới", "tệp cùng tên nhưng khác tệp")
+w("dich/x", ""); let sent = FileOps.transfer(root: root, items: [["chon", "f"], ["chon", "goc"]], into: ["dich"], copy: false, expect: [["chon", "f"]: chosen, ["chon", "goc"]: chosen])
+check(sent.done.count == 1 && sent.failed.count == 1 && r("dich/goc") == "cũ" && r("chon/f") == "mới", "chuyển nhóm: chỉ mục đúng mới đi")
+check((try? FileOps.rename(root: root, ["chon", "f"], to: "g", expect: idOf("chon/f"))) != nil && r("chon/g") == "mới", "đúng mục thì đổi tên được"); w("chon/h", "")
+do { try FileOps.rename(root: root, ["chon", "g"], to: "h"); check(false, "không đè") } catch let e as FileOps.Failure { check(e == .exists("h"), "đổi tên không ghi đè") } catch { check(false, "\(error)") }
+check((try? FileOps.remove(root: root, ["chon", "g"], expect: idOf("chon/g"))) != nil && !there("chon/g"), "đúng mục thì xoá được")
+
 try? fm.removeItem(at: base)
 if fails == 0 { print("FILEOPS OK") } else { print("FILEOPS FAIL (\(fails))"); exit(1) }

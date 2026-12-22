@@ -47,9 +47,9 @@ int moc_host_clip_has_url(void){ return g_clip_url != NULL; }
 
 /* clipboard ảnh: lưu RGBA + w,h trong tiến trình (round-trip set→has→get). */
 static unsigned char *g_clip_img = NULL; static int g_clip_iw=0, g_clip_ih=0;
-int moc_host_clip_get_image(int *w, int *h, unsigned char **rgba){
+int moc_host_clip_get_image(int *w, int *h, unsigned char **rgba, size_t limit){
     if(!g_clip_img || g_clip_iw<=0 || g_clip_ih<=0) return 1;
-    size_t n = (size_t)g_clip_iw*(size_t)g_clip_ih*4u;
+    size_t n = (size_t)g_clip_iw*(size_t)g_clip_ih*4u; if(n>limit) return 2;
     unsigned char *dup = malloc(n); if(!dup) return 1;
     memcpy(dup, g_clip_img, n);
     *w=g_clip_iw; *h=g_clip_ih; *rgba=dup; return 0;   /* engine tự free */
@@ -112,7 +112,7 @@ int moc_host_device_screen(double *w, double *h){
     return 0;
 }
 /* hành động: mô phỏng marshaling + đường lỗi (err = host malloc, engine tự free). */
-int moc_host_device_action(const char *key, double arg, char **err){
+__attribute__((weak)) int moc_host_device_action(const char *key, double arg, char **err){
     if(!key){ if(err) *err=strdup("key rỗng"); return 1; }
     if(!strcmp(key,"vibrate") && arg<0){ if(err) *err=strdup("mô phỏng rung lỗi"); return 1; }
     if(!strcmp(key,"set_brightness") && (arg<0.0 || arg>1.0)){ if(err) *err=strdup("độ sáng ngoài [0,1]"); return 1; }

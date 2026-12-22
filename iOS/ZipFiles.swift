@@ -92,8 +92,19 @@ enum ZipFiles {
     /// Các mục cần giải nén khi chọn `ids` (chọn thư mục = mọi thứ bên trong). nil = tất cả.
     static func chosen(_ items: [Item], _ ids: Set<Int>?) -> [Item] {
         guard let ids else { return items }
-        let dirs = Set(items.filter { ids.contains($0.id) && $0.isDir }.map(\.path))
-        return items.filter { it in ids.contains(it.id) || (!dirs.isEmpty && (1 ..< max(1, it.path.count)).contains { dirs.contains(Array(it.path[..<$0])) }) }
+        final class Node { var next: [[UInt8]: Node] = [:], all = false }          // cây các thư mục được chọn: mỗi mục dừng ở thành phần đầu tiên không khớp
+        let top = Node()
+        for it in items where it.isDir && ids.contains(it.id) {
+            var at = top
+            for c in it.path.lazy.map({ Array($0.utf8) }) { let n = at.next[c] ?? Node(); at.next[c] = n; at = n }                  // so theo byte như tên trong ZIP
+            at.all = true
+        }
+        func inside(_ path: [String]) -> Bool {
+            var at = top
+            for c in path.dropLast() { guard let n = at.next[Array(c.utf8)] else { return false }; if n.all { return true }; at = n }
+            return false
+        }
+        return items.filter { ids.contains($0.id) || inside($0.path) }
     }
 
     /// Giải nén vào thư mục MỚI tên `folder` (trùng thì thêm số) trong `dir`. Trả tên thư mục đã tạo. `tick` nhận số mục đã xong, trả false = dừng.

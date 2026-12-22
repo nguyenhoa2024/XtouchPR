@@ -102,9 +102,15 @@ static int inet_global_getnameinfo(lua_State *L) {
 
     lua_newtable(L);
     for (i = 1, iter = resolved; iter; i++, iter = iter->ai_next) {
-        getnameinfo(iter->ai_addr, (socklen_t) iter->ai_addrlen,
+        ret = getnameinfo(iter->ai_addr, (socklen_t) iter->ai_addrlen,
             hbuf, host? (socklen_t) sizeof(hbuf): 0,
             sbuf, serv? (socklen_t) sizeof(sbuf): 0, 0);
+        if (ret != 0) {                 /* MOC: bản gốc bỏ qua lỗi rồi đọc bộ đệm chưa ghi */
+            freeaddrinfo(resolved);
+            lua_pushnil(L);
+            lua_pushstring(L, socket_gaistrerror(ret));
+            return 2;
+        }
         if (host) {
             lua_pushnumber(L, i);
             lua_pushstring(L, hbuf);

@@ -48,6 +48,7 @@ struct Studio: View {
     @State private var script = ""
     @State private var saved = ""
     @State private var saving = false
+    @State private var left: Int?                // khung đã biến mất: mã bản nháp để lại
     @State private var photos: [PickedPhoto] = []
     @Environment(\.scenePhase) private var phase
     @AppStorage("pasteDetect") private var pasteDetect = false
@@ -61,6 +62,8 @@ struct Studio: View {
     private var dirty: Bool { loaded && !EditorCore.same(saved, script) }
     private var draft: DraftStore.Draft? { dirty ? .init(text: script, original: saved) : nil }
     private func keep() { if loaded, let file { DraftStore.shared.checkpoint(file, draft) } }
+    /// Vừa lưu xong. Gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu.
+    private func settle() { if let left, let file { DraftStore.shared.settle(file, draft, left: left) } else { keep() } }
     /// Chưa nạp xong (hoặc nạp lỗi) cũng khoá: gõ vào khung không gắn với tệp nào sẽ mất mà không có cảnh báo.
     private var locked: Bool { readOnly || !loaded }
     /// Dùng cho mọi công cụ sửa mã: khi khoá thì xem/tìm được nhưng không đổi.
@@ -109,11 +112,12 @@ struct Studio: View {
         }
         .disabled(working || !verified)
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
-        .onDisappear { if loaded, let file { DraftStore.shared.leave(file, draft) } }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
+        .onDisappear { left = loaded ? file.map { DraftStore.shared.leave($0, draft) } ?? 0 : 0 }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
         .onChange(of: phase) { p in refreshPasteOffer(); if p != .active { keep() } }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
+            left = nil
             refreshPasteOffer()
             if file == nil, !loaded { script = scratch; saved = script; loaded = true }
         }
@@ -192,7 +196,7 @@ struct Studio: View {
                     do {
                         try await TextDocument.saveInBackground(text, to: file, original: original)
                         saved = text
-                        keep()                                                          // gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu
+                        settle()
                         journal.record(tr("Đã lưu script"))
                     } catch { output = error.localizedDescription }
                     saving = false
@@ -221,7 +225,7 @@ struct Studio: View {
         Task {
             defer { saving = false }
             do {
-                if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; keep(); journal.record(tr("Đã lưu script")) }
+                if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; settle(); journal.record(tr("Đã lưu script")) }
                 engine.runFile(file) { ok, why in if !ok { output = why } }
             } catch { output = error.localizedDescription }
         }

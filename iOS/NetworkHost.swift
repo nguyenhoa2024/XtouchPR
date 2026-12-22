@@ -12,11 +12,13 @@ import UIKit
 /// Chờ một việc bất đồng bộ của hệ thống trên luồng riêng; script dừng hoặc hết giờ thì thôi chờ (kết quả đến muộn bị bỏ).
 private final class NetWait<T> {
     private let sem = DispatchSemaphore(value: 0), lock = NSLock()
-    private var value: T?
+    private var value: T?, left = false
+    /// Nơi gọi đã thôi chờ (Dừng hoặc hết giờ): việc còn hẹn phía sau không được gây tác dụng nữa.
+    var abandoned: Bool { lock.lock(); defer { lock.unlock() }; return left }
     func finish(_ v: T) { lock.lock(); if value == nil { value = v }; lock.unlock(); sem.signal() }
     func wait(seconds: Double, stop: () -> Bool) -> T? {
         let end = DispatchTime.now() + seconds
-        while sem.wait(timeout: .now() + 0.05) == .timedOut { if stop() || DispatchTime.now() >= end { return nil } }
+        while sem.wait(timeout: .now() + 0.05) == .timedOut { if stop() || DispatchTime.now() >= end { lock.lock(); defer { lock.unlock() }; left = value == nil; return value } }
         lock.lock(); defer { lock.unlock() }
         return value
     }
@@ -130,6 +132,7 @@ private func setVolume(_ value: Float, _ stop: () -> Bool) throws {
         let v = MPVolumeView(frame: CGRect(x: -200, y: -200, width: 120, height: 40))
         window.addSubview(v)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {                    // thanh trượt nhận giá trị hiện hành sau một nhịp
+            guard !w.abandoned else { v.removeFromSuperview(); return }              // đã Dừng: không đổi âm lượng nữa
             let slider = v.subviews.compactMap { $0 as? UISlider }.first
             slider?.value = min(1, max(0, value))
             slider?.sendActions(for: .valueChanged)
@@ -150,11 +153,10 @@ private enum VpnStore {
         return q
     }
     private static func put(_ account: String, _ data: Data, _ service: String = service) throws {
-        SecItemDelete(query(account, service) as CFDictionary)
-        var q = query(account, service)
-        q[kSecValueData as String] = data
-        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        let status = SecItemAdd(q as CFDictionary, nil)
+        // Sửa tại chỗ khi đã có: xoá rồi thêm sẽ đổi tham chiếu bền mà cấu hình VPN đang lưu trong iOS trỏ tới, và mất bí mật nếu thêm hỏng.
+        let fields: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+        var status = SecItemUpdate(query(account, service) as CFDictionary, fields as CFDictionary)
+        if status == errSecItemNotFound { status = SecItemAdd(query(account, service).merging(fields) { $1 } as CFDictionary, nil) }
         guard status == errSecSuccess else { throw NetFailure("Keychain từ chối lưu (mã \(status))") }
     }
     /// Tham chiếu bền của một bí mật: NEVPNProtocol chỉ nhận tham chiếu Keychain, không nhận mật khẩu thô.
@@ -245,19 +247,20 @@ private enum VpnStore {
         m.protocolConfiguration = try make(p, references: true)
         m.localizedDescription = p.name.isEmpty ? "XtouchPR" : p.name
         m.isEnabled = true
-        m.saveToPreferences { w.finish($0) }                                           // lần đầu iOS hỏi người dùng cho thêm cấu hình VPN
+        m.saveToPreferences { e in                                                     // lần đầu iOS hỏi người dùng cho thêm cấu hình VPN
+            if e == nil { UserDefaults.standard.set(p.id, forKey: chosen) }            // ghi ở đây: người dùng có thể đồng ý sau khi script đã dừng
+            w.finish(e)
+        }
         guard let r = w.wait(seconds: 120, stop: stop) else { throw NetFailure("iOS không trả lời") }
         if let r { throw r }
-        UserDefaults.standard.set(p.id, forKey: chosen)
     }
     static func delete(_ key: String, _ stop: () -> Bool) throws {
         let p = try find(key)
         if UserDefaults.standard.string(forKey: chosen) == p.id {
             let m = try load(stop), w = NetWait<Error?>()
-            m.removeFromPreferences { w.finish($0) }
+            m.removeFromPreferences { e in if e == nil { UserDefaults.standard.removeObject(forKey: chosen) }; w.finish(e) }
             guard let r = w.wait(seconds: 30, stop: stop) else { throw NetFailure("iOS không trả lời") }
             if let r { throw r }
-            UserDefaults.standard.removeObject(forKey: chosen)
         }
         for k in ["password", "secret"] { SecItemDelete(query(p.id + "." + k, service + ".secret") as CFDictionary) }
         let status = SecItemDelete(query(p.id) as CFDictionary)

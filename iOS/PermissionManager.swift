@@ -117,8 +117,8 @@ private func statusFor(_ cap: PermCap) -> Int32 {
              || signedEntitlementPresent("com.apple.private.hid.client.service-protected"))
             ? PERM_GRANTED : PERM_UNAVAILABLE
     case .app_group:
-        return signedEntitlementPresent("com.apple.security.application-groups")
-            ? PERM_GRANTED : PERM_UNAVAILABLE
+        // Có khoá trong chữ ký chưa đủ: phải là đúng nhóm mà widget và phần mở rộng ghi màn hình dùng.
+        return MocShared.appGroupAvailable ? PERM_GRANTED : PERM_UNAVAILABLE
     case .multicast:
         // Nhận/gửi UDP broadcast + multicast (Apple duyệt theo đơn). Thiếu: chỉ quét từng địa chỉ.
         return signedEntitlementPresent("com.apple.developer.networking.multicast") ? PERM_GRANTED : PERM_UNAVAILABLE
@@ -135,33 +135,25 @@ private func statusFor(_ cap: PermCap) -> Int32 {
     }
 }
 
-/// Xin quyền (chỉ user-permission). Chặn tới khi người dùng trả lời; trả trạng thái SAU khi xin.
+/// Xin quyền (chỉ user-permission). Chặn tới khi người dùng trả lời hoặc `stopped`; trả trạng thái lúc đó.
 /// KHÔNG tự nâng quyền: chỉ hiện prompt hệ thống hợp lệ. Cap khác -> trả trạng thái hiện tại.
-private func requestFor(_ cap: PermCap) -> Int32 {
+private func requestFor(_ cap: PermCap, stopped: () -> Bool) -> Int32 {
     switch cap {
     case .camera:
         if AVCaptureDevice.authorizationStatus(for: .video) != .notDetermined { return statusFor(cap) }
-        let sem = DispatchSemaphore(value: 0)
-        AVCaptureDevice.requestAccess(for: .video) { _ in sem.signal() }
-        sem.wait()
+        let _: Void? = StopWait.value(stopped: stopped) { done in AVCaptureDevice.requestAccess(for: .video) { _ in done(()) } }
         return statusFor(cap)
     case .contacts:
         if CNContactStore.authorizationStatus(for: .contacts) != .notDetermined { return statusFor(cap) }
-        let sem = DispatchSemaphore(value: 0)
-        CNContactStore().requestAccess(for: .contacts) { _, _ in sem.signal() }
-        sem.wait()
+        let _: Void? = StopWait.value(stopped: stopped) { done in CNContactStore().requestAccess(for: .contacts) { _, _ in done(()) } }
         return statusFor(cap)
     case .photos:
         if PHPhotoLibrary.authorizationStatus(for: .readWrite) != .notDetermined { return statusFor(cap) }
-        let sem = DispatchSemaphore(value: 0)
-        PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in sem.signal() }
-        sem.wait()
+        let _: Void? = StopWait.value(stopped: stopped) { done in PHPhotoLibrary.requestAuthorization(for: .readWrite) { _ in done(()) } }
         return statusFor(cap)
     case .photos_add:
         if PHPhotoLibrary.authorizationStatus(for: .addOnly) != .notDetermined { return statusFor(cap) }
-        let sem = DispatchSemaphore(value: 0)
-        PHPhotoLibrary.requestAuthorization(for: .addOnly) { _ in sem.signal() }
-        sem.wait()
+        let _: Void? = StopWait.value(stopped: stopped) { done in PHPhotoLibrary.requestAuthorization(for: .addOnly) { _ in done(()) } }
         return statusFor(cap)
     default:
         // local_network: kích hoạt bằng chính kết nối (không có API xin riêng).
@@ -180,7 +172,7 @@ public func moc_host_perm_status(_ cap: UnsafePointer<CChar>?) -> Int32 {
 @_cdecl("moc_host_perm_request")
 public func moc_host_perm_request(_ cap: UnsafePointer<CChar>?) -> Int32 {
     guard let cap = cap, let c = PermCap(rawValue: String(cString: cap)) else { return PERM_UNKNOWN_CAP }
-    return requestFor(c)
+    return requestFor(c, stopped: { moc_host_should_stop() != 0 })
 }
 
 // ---------- Màn hình "Quyền truy cập": trạng thái RUNTIME thật + xin quyền người dùng hợp lệ ----------
@@ -290,7 +282,7 @@ struct PermissionsView: View {
     private func request(_ cap: PermCap) {
         requesting = cap.rawValue
         DispatchQueue.global(qos: .userInitiated).async {
-            _ = requestFor(cap)
+            _ = requestFor(cap, stopped: { false })
             DispatchQueue.main.async { requesting = nil; reload() }
         }
     }

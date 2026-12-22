@@ -458,7 +458,7 @@ enum EditorCore {
         let b = block(s, sel), text = s.substring(with: b), nl = newline(s, near: b.location)
         let shift = b.length + nl.utf16.count
         return Edit(range: NSRange(location: NSMaxRange(b), length: 0), text: nl + text,
-                    select: NSRange(location: sel.location + shift, length: min(sel.length, max(0, NSMaxRange(b) - sel.location))))
+                    select: NSRange(location: sel.location + shift, length: sel.length))               // dấu xuống dòng cuối khối nay nằm sau bản mới: vùng chọn giữ nguyên độ dài
     }
 
     /// Xoá trọn các dòng được chọn.

@@ -8,11 +8,12 @@ import Vision
 // Phần iOS của Lua/handbook/handbook.lua: bộ nhớ tạm nhiều kiểu, JPEG, lưu ảnh vào album, đọc mã QR trong ảnh. API công khai; hợp đồng C ở iOS/AutoBridge.c.
 
 private func hbError(_ m: String, _ err: UnsafeMutablePointer<CChar>?, _ cap: Int) { if let err, cap > 0 { strlcpy(err, m, cap) } }
+/// `rgba`: màu đã nhân alpha (img_multiplied trong AutoBridge.c).
 private func hbImage(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?) -> CGImage? {
     guard let rgba, w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
           let provider = CGDataProvider(data: Data(bytes: rgba, count: Int(w) * Int(h) * 4) as CFData) else { return nil }
     return CGImage(width: Int(w), height: Int(h), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Int(w) * 4, space: space,
-                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.last.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
 private func hbJPEG(_ image: CGImage, _ quality: Double) -> Data? {
     let data = NSMutableData()
@@ -34,11 +35,8 @@ func moc_host_encode_jpeg(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?,
 func moc_host_image_to_album(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     guard !Thread.isMainThread else { hbError("không được gọi trên main thread", err, errcap); return 1 }
     guard let image = hbImage(w, h, rgba) else { hbError("ảnh không hợp lệ", err, errcap); return 1 }
-    let asked = DispatchSemaphore(value: 0)
-    var granted = false
-    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in granted = status == .authorized || status == .limited; asked.signal() }
-    asked.wait()
-    guard granted else { hbError("không có quyền Ảnh", err, errcap); return 1 }
+    guard let status: PHAuthorizationStatus = StopWait.value({ done in PHPhotoLibrary.requestAuthorization(for: .addOnly) { done($0) } }) else { hbError("đã dừng", err, errcap); return 1 }
+    guard status == .authorized || status == .limited else { hbError("không có quyền Ảnh", err, errcap); return 1 }
     let done = DispatchSemaphore(value: 0)
     var problem: String?
     PHPhotoLibrary.shared().performChanges({ PHAssetChangeRequest.creationRequestForAsset(from: UIImage(cgImage: image)) }, completionHandler: { ok, error in

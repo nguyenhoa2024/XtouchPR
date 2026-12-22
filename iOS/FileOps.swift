@@ -12,13 +12,14 @@ import Glibc
 /// trong gốc và chỉ được mở khi đích phân giải ra trong gốc — không dùng liên kết để ra khỏi vùng ứng dụng.
 enum FileOps {
     enum Failure: LocalizedError, Equatable {
-        case outside, exists(String), missing(String), intoSelf, badName, cycle, sameFolder, broken, system(String)
+        case outside, exists(String), missing(String), changed(String), intoSelf, badName, cycle, sameFolder, broken, system(String)
 
         var errorDescription: String? {
             switch self {
             case .outside: return tr("Đích nằm ngoài thư mục của ứng dụng.")
             case .exists(let n): return String(format: tr("Đã có mục tên %@ ở đích."), n)
             case .missing(let n): return String(format: tr("Không còn mục %@."), n)
+            case .changed(let n): return String(format: tr("“%@” đã bị thay bằng mục khác — hãy tải lại danh sách rồi thử lại."), n)
             case .intoSelf: return tr("Không thể đưa thư mục vào chính nó.")
             case .badName: return tr("Tên không hợp lệ.")
             case .cycle: return tr("Liên kết tới thư mục chứa nó sẽ tạo vòng lặp.")
@@ -28,6 +29,21 @@ enum FileOps {
             }
         }
     }
+
+    /// Danh tính của một mục trên đĩa. Đường dẫn giống nhau chưa chắc là cùng một mục: giữa lúc hiện hộp hỏi và lúc người dùng xác nhận, tệp hoặc thư mục cha có thể
+    /// đã bị script, Web Control thay bằng thứ khác.
+    struct FileID: Hashable {
+        let device: UInt64, inode: UInt64, born: Int64
+        init(_ st: stat) {
+            device = UInt64(truncatingIfNeeded: st.st_dev); inode = UInt64(truncatingIfNeeded: st.st_ino)
+            #if canImport(Darwin)
+            born = Int64(st.st_birthtimespec.tv_sec) &* 1_000_000_000 &+ Int64(st.st_birthtimespec.tv_nsec)
+            #else
+            born = 0
+            #endif
+        }
+    }
+    private static func verify(_ st: stat, _ expect: FileID?, _ name: String) throws { if let expect, FileID(st) != expect { throw Failure.changed(name) } }
 
     /// Trạng thái đích của một liên kết.
     enum LinkState: Equatable {
@@ -128,11 +144,12 @@ enum FileOps {
         }
     }
 
-    /// Xoá một mục (thư mục: đệ quy). Liên kết: xoá CHÍNH liên kết, không bao giờ đụng tới đích.
-    static func remove(root: URL, _ item: [String]) throws {
+    /// Xoá một mục (thư mục: đệ quy). Liên kết: xoá CHÍNH liên kết, không bao giờ đụng tới đích. `expect`: mục người dùng đã chọn; đã khác thì không xoá.
+    static func remove(root: URL, _ item: [String], expect: FileID? = nil) throws {
         do {
             let r = try AnchoredFS.openRoot(root)
             let (d, n) = try AnchoredFS.parent(r, item, create: false)
+            if expect != nil { guard let st = try AnchoredFS.statAt(d, n) else { throw Failure.missing(n) }; try verify(st, expect, n) }
             try AnchoredFS.removeAt(d, n)
         } catch let e as AnchoredFS.Failure { throw e.errno == ENOENT ? Failure.missing(item.last ?? "") : Failure.system(e.description) }
     }
@@ -161,19 +178,23 @@ enum FileOps {
     }
 
     /// Chuyển MỘT mục vào thư mục `dir`, không ghi đè. Liên kết tương đối trong mục được viết lại để vẫn trỏ đúng đích.
+    /// Đổi tên tại chỗ, không ghi đè. Liên kết: đổi tên chính liên kết.
+    static func rename(root: URL, _ item: [String], to name: String, expect: FileID? = nil) throws { _ = try relocate(root: root, item, into: Array(item.dropLast()), as: name, expect: expect) }
+
     static func move(root: URL, _ item: [String], into dir: [String], as newName: String? = nil) throws {
         let held = try relativeLinks(root: root, item)
         let to = try relocate(root: root, item, into: dir, as: newName)
         try repair(root: root, held, moved: [(item, to)])
     }
 
-    private static func relocate(root: URL, _ item: [String], into dir: [String], as newName: String?) throws -> [String] {
+    private static func relocate(root: URL, _ item: [String], into dir: [String], as newName: String?, expect: FileID? = nil) throws -> [String] {
         guard let name = newName ?? item.last, AnchoredFS.valid(name) else { throw Failure.badName }
         let to = dir + [name]
         if within(dir, item) { throw Failure.intoSelf }
         do {
             let r = try AnchoredFS.openRoot(root)
-            guard try AnchoredFS.lstat(r, item) != nil else { throw Failure.missing(item.last ?? "") }
+            guard let st = try AnchoredFS.lstat(r, item) else { throw Failure.missing(item.last ?? "") }
+            try verify(st, expect, item.last ?? "")
             if try AnchoredFS.lstat(r, to) != nil { throw Failure.exists(name) }
             _ = try AnchoredFS.walk(r, dir[...], create: false)     // thư mục đích phải có sẵn (không tự tạo khi kéo thả)
             try AnchoredFS.move(root: r, from: item, to: to)
@@ -241,12 +262,13 @@ enum FileOps {
 
     /// Chép MỘT mục vào `dir`; trùng tên -> "<tên> 2", "<tên> 3"… (như nhân bản). Trả tên đã dùng.
     @discardableResult
-    static func copy(root: URL, _ item: [String], into dir: [String]) throws -> String {
+    static func copy(root: URL, _ item: [String], into dir: [String], expect: FileID? = nil) throws -> String {
         guard let name = item.last else { throw Failure.badName }
         if within(dir, item) { throw Failure.intoSelf }
         do {
             let r = try AnchoredFS.openRoot(root)
-            guard try AnchoredFS.lstat(r, item) != nil else { throw Failure.missing(name) }
+            guard let st = try AnchoredFS.lstat(r, item) else { throw Failure.missing(name) }
+            try verify(st, expect, name)
             let d = try AnchoredFS.walk(r, dir[...], create: false)
             for n in 1 ... 1000 {
                 let candidate = numbered(name, n)
@@ -322,7 +344,8 @@ enum FileOps {
     }
 
     /// Chuyển/chép nhiều mục: từng mục độc lập (một mục lỗi không chặn mục khác) — kết quả nêu rõ mục nào lỗi vì sao.
-    static func transfer(root: URL, items: [[String]], into dir: [String], copy isCopy: Bool) -> Outcome {
+    /// `expect`: danh tính của mục lúc người dùng chọn (kéo thả từ ngoài thì không có).
+    static func transfer(root: URL, items: [[String]], into dir: [String], copy isCopy: Bool, expect: [[String]: FileID] = [:]) -> Outcome {
         var out = Outcome()
         let list = Array(topMost(items).prefix(maxItems))
         // Ghi lại mọi liên kết TRƯỚC khi chuyển mục đầu tiên: liên kết và đích của nó có thể cùng nằm trong lượt này, thứ tự nào cũng phải đúng.
@@ -331,10 +354,10 @@ enum FileOps {
         for (i, item) in list.enumerated() {
             do {
                 if let e = blocked[i] { throw e }
-                if isCopy { out.done.append((item, dir + [try copy(root: root, item, into: dir)])) }
+                if isCopy { out.done.append((item, dir + [try copy(root: root, item, into: dir, expect: expect[item])])) }
                 else {
                     if Array(item.dropLast()) == dir { throw Failure.sameFolder }
-                    out.done.append((item, try relocate(root: root, item, into: dir, as: nil)))
+                    out.done.append((item, try relocate(root: root, item, into: dir, as: nil, expect: expect[item])))
                 }
             } catch { out.failed.append((item, (error as? Failure)?.errorDescription ?? "\(error)")) }
         }

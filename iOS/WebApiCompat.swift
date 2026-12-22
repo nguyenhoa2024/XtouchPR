@@ -172,7 +172,7 @@ enum WebApiCompat {
     }
 
     /// GET /api/script: tên *.lua | *.xxt | *.xpp trong thư mục script (KHÔNG đệ quy, như gốc), bỏ tệp ẩn; theo tên.
-    static func scriptNames(in dir: URL, limit: Int = 5000) -> [String] {
+    static func scriptNames(in dir: URL, limit: Int = maxListing) -> [String] {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return [] }
         let exts: Set<String> = ["lua", "xxt", "xpp"]
         return names.filter { name in
@@ -226,7 +226,8 @@ enum WebApiCompat {
     /// Tên được sắp TRƯỚC khi cắt ở `limit` (kết quả tất định, không phụ thuộc thứ tự đọc thư mục).
     /// scriptsOnly (`&scripts` — trang Web Control duyệt lua/scripts): chỉ thư mục + tệp .lua/.xxt/.xpp, bỏ tên bắt đầu
     /// bằng "." — lọc TRƯỚC khi cắt, nên tệp ẩn/tài nguyên khác không đẩy script hợp lệ ra khỏi danh sách (R18-08).
-    static func listing(_ dir: URL, limit: Int = 5000, scriptsOnly: Bool = false) -> [[String: Any]]? {
+    static let maxListing = 5000
+    static func listing(_ dir: URL, limit: Int = maxListing, scriptsOnly: Bool = false) -> [[String: Any]]? {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
         let exts: Set<String> = ["lua", "xxt", "xpp"]
         var out: [[String: Any]] = []
@@ -333,8 +334,9 @@ enum WebApiCompat {
     }
 
     /// Tiêu đề spawn_args: JSON object/array, một dòng, ≤ 16 KiB, không NUL -> chuỗi JSON dùng làm tham số chạy; nil = không hợp lệ.
+    static let maxSpawnArgs = 16 * 1024
     static func spawnArgs(_ header: String) -> String? {
-        guard header.utf8.count <= 16 * 1024, !header.utf8.contains(0), let v = try? JSONSerialization.jsonObject(with: Data(header.utf8)),
+        guard header.utf8.count <= maxSpawnArgs, !header.utf8.contains(0), let v = try? JSONSerialization.jsonObject(with: Data(header.utf8)),
               v is [Any] || v is [String: Any] else { return nil }
         return header
     }

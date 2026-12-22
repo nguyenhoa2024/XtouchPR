@@ -72,7 +72,7 @@ enum UpdatePackage {
 
     /// `head`/`tail`: vài byte đầu và `tailLength` byte cuối tệp. `open`: mở ZIP; nil = không phải ZIP đọc được.
     static func inspect(name: String, size: Int64, head: Data, tail: Data, currentIdentifier: String, currentVersion: String, currentBuild: String,
-                        open: () -> Zip?) -> Info {
+                        system: String = "", open: () -> Zip?) -> Info {
         var info = Info()
         info.size = size
         if head.starts(with: Data("!<arch>\n".utf8)) {
@@ -109,6 +109,9 @@ enum UpdatePackage {
         }
         guard info.identifier == currentIdentifier else {
             info.problem = String(format: tr("Gói là ứng dụng khác (%@)."), info.identifier); return info
+        }
+        if !info.minimumOS.isEmpty, !system.isEmpty, compare(info.minimumOS, system) > 0 {
+            info.problem = String(format: tr("Gói cần iOS %@ trở lên, máy đang chạy iOS %@."), info.minimumOS, system); return info
         }
         let v = compare(info.version, currentVersion)
         info.order = v != 0 ? v : compare(info.build, currentBuild)

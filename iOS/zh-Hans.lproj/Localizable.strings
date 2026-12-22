@@ -791,3 +791,8 @@
 "Đã lưu “%@” vào Tệp." = "已将“%@”保存到“文件”。";
 "Đã nhận %ld mục, %ld mục lỗi: %@" = "已接收 %ld 项，%ld 项失败：%@";
 "Ảnh %ld × %ld quá lớn để mở trên máy này." = "%ld × %ld 的图片过大，无法在此设备上打开。";
+"Tham số chạy quá dài" = "运行参数过长";
+"“%@” đã bị thay bằng mục khác — hãy tải lại danh sách rồi thử lại." = "“%@”已被其他项目替换，请刷新列表后重试。";
+"Gói cần iOS %@ trở lên, máy đang chạy iOS %@." = "安装包需要 iOS %@ 或更高版本，本机为 iOS %@。";
+"… (đã cắt, dài %ld byte)" = "…（已截断，共 %ld 字节）";
+"Yêu cầu không hợp lệ" = "请求无效";

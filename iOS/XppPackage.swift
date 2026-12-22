@@ -144,15 +144,23 @@ enum XppPackage {
         return out
     }
 
-    enum Clash: Equatable { case fail, replace }
+    /// Trùng tên gói đang có: báo lỗi, thay hết, hoặc chỉ thay các gói người dùng đã đồng ý.
+    enum Clash: Equatable { case fail, replace, only([Existing]) }
+    /// Gói đang có ở đích, kèm danh tính trên đĩa: đồng ý thay gói A không phải là đồng ý thay thứ khác vừa được đặt vào tên A.
+    struct Existing: Equatable { let name: String, file: FileOps.FileID }
     /// Cài các gói trong `.xpa` vào thư mục `dir` (thành phần tương đối `root`). Dựng trong thư mục tạm cạnh đích, kiểm `Info.lua`, rồi đổi tên — hỏng giữa
-    /// chừng không để lại gói dở và không mất gói cũ; nhiều gói thì được cả hoặc không gói nào. `fault`: chèn lỗi trong test. Trùng tên: `.fail` -> lỗi `exists`; `.replace` -> thay. Trả tên các gói đã cài.
+    /// chừng không để lại gói dở và không mất gói cũ; nhiều gói thì được cả hoặc không gói nào. `fault`: chèn lỗi trong test. Trùng tên ngoài phạm vi `clash` cho phép -> lỗi `Exists` nêu MỌI gói trùng. Trả tên các gói đã cài.
     static func install(_ zip: UpdatePackage.Zip, root: URL, into dir: [String], clash: Clash, fault: ((String) throws -> Void)? = nil) throws -> [String] {
         guard !zip.entries.contains(where: { $0.name.isEmpty }) else { throw Failure(message: tr("Gói chứa tên tệp không đọc được.")) }
         let names = packages(zip)
         guard !names.isEmpty else { throw Failure(message: tr("Không thấy gói .xpp trong tệp .xpa.")) }
         let base = try AnchoredFS.openRoot(root)
-        if clash == .fail, let hit = try names.first(where: { try AnchoredFS.exists(base, dir + [$0]) }) { throw Exists(name: hit) }
+        if clash != .replace {
+            var agreed: [Existing] = []
+            if case .only(let list) = clash { agreed = list }
+            let hits = try names.compactMap { n in try AnchoredFS.lstat(base, dir + [n]).map { Existing(name: n, file: .init($0)) } }
+            if hits.contains(where: { h in !agreed.contains { PathBytes.equal($0.name, h.name) && $0.file == h.file } }) { throw Exists(found: hits) }
+        }
         let stage = ".xpa-" + UUID().uuidString
         // Ba ngăn riêng: tên gói trong tệp .xpa (vd. "new-A.xpp") không bao giờ trùng chỗ cất bản cũ / bản phải rút lại.
         let incoming = dir + [stage, "in"], backup = dir + [stage, "old"], undone = dir + [stage, "undo"]
@@ -205,6 +213,6 @@ enum XppPackage {
         }
         return names
     }
-    struct Exists: LocalizedError { let name: String; var errorDescription: String? { String(format: tr("Đã có gói %@."), name) } }
+    struct Exists: LocalizedError { let found: [Existing]; var names: [String] { found.map(\.name) }; var errorDescription: String? { String(format: tr("Đã có gói %@."), names.joined(separator: ", ")) } }
     private static func zip2<A, B>(_ a: [A], _ b: [B]) -> Zip2Sequence<[A], [B]> { Swift.zip(a, b) }
 }

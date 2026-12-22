@@ -243,7 +243,7 @@ enum WebControlPage {
     return fetch(url, o).then(function (r) {
       if (g !== gen) { throw STALE; }
       if (r.status === 401) { expired(); throw STALE; }
-      return { status: r.status, ok: r.ok, body: r.body,
+      return { status: r.status, ok: r.ok, body: r.body, header: function (n) { return r.headers && r.headers.get ? r.headers.get(n) : null; },
                json: function () { return r.json().then(same, sameErr); },
                text: function () { return r.text().then(same, sameErr); } };
     }, sameErr);
@@ -280,6 +280,7 @@ enum WebControlPage {
     $("runBox").classList.toggle("hidden", !admin);
     $("confBox").classList.remove("hidden"); confReset();
     refresh(); loadScripts(false); loadLog(); loadConf(); loadAbout();
+    restoreKept();
   }
   function showLoggedOut(msg) {
     gen++; resetButtons();
@@ -297,7 +298,34 @@ enum WebControlPage {
     $("loginBox").classList.remove("hidden");
     setMsg("loginMsg", msg || "", msg ? "err" : "muted");
   }
-  function expired() { showLoggedOut("Phiên đã hết hạn, hãy đăng nhập lại."); }
+  // Hết phiên giữa lúc đang sửa: giữ nội dung trong trang, đăng nhập lại (quản trị) thì mở lại đúng chỗ.
+  var kept = null;
+  function expired() {
+    if (dirty()) { kept = { name: editing.name, base: editing.base, text: $("editText").value }; }
+    showLoggedOut("Phiên đã hết hạn, hãy đăng nhập lại." + (kept ? " Nội dung chưa lưu của " + kept.name + " vẫn được giữ trong trang này." : ""));
+  }
+  function restoreKept() {
+    var k = kept, seq;
+    if (!k || role !== "admin") { return; }
+    kept = null; seq = ++editSeq;
+    $("editBox").classList.remove("hidden"); $("editName").textContent = k.name;
+    $("editText").value = k.text; $("editText").readOnly = false;
+    // Chưa so xong với tệp trên máy thì chưa cho lưu: máy khác có thể đã sửa nó trong lúc phiên hết hạn.
+    var mine = editing = { name: k.name, base: k.base, checking: true }; queueHi();
+    setMsg("editMsg", "Đã khôi phục nội dung chưa lưu — đang so với tệp trên máy…");
+    function settle(flag, text, cls) {
+      if (seq !== editSeq || editing !== mine) { return; }
+      mine.checking = false; if (flag) { mine[flag] = true; }
+      setMsg("editMsg", "Đã khôi phục nội dung chưa lưu" + text, cls);
+    }
+    api(scriptUrl(k.name)).then(function (r) {
+      if (r.status === 404) { settle("gone", " — tệp trên máy đã bị xoá, Lưu sẽ tạo lại", "err"); return null; }
+      if (!r.ok) { throw new Error("HTTP " + r.status); }
+      return r.text().then(function (t) {
+        if (t.replace(/\r\n?/g, "\n") === k.base) { settle("", "", "ok"); } else { settle("external", " — tệp trên máy đã bị thay trong lúc đó", "err"); }
+      });
+    }).catch(function (e) { if (e !== STALE) { settle("external", " — không so được với tệp trên máy, Lưu sẽ hỏi trước khi ghi đè", "err"); } });
+  }
 
   // ---- Tuỳ chọn (user_conf gốc): POST /get_user_conf; đổi một ô -> POST /set_user_conf với ĐỦ 12 khoá như client gốc,
   // rồi đọc lại giá trị THẬT (khoá không làm được trở về tắt).
@@ -456,12 +484,16 @@ enum WebControlPage {
   var EDGE_WS = /^[\s\u0085]|[\s\u0085]$/;
   // Mục của một thư mục script (GET /api/file?path= — thư mục trả mảng {name, type}): thư mục con + tệp .lua/.xxt/.xpp,
   // bỏ tên bắt đầu bằng "." (như GET /api/script).
+  var listCut = "";                            // thư mục có nhiều mục hơn số máy trả: số mục đang hiện
   function listDir(dir) {
+    var cut = "";
     return api("/api/file?path=" + encodeURIComponent(scriptsPath(dir)) + "&scripts").then(function (r) {
       if (!r.ok) { throw new Error("HTTP " + r.status); }
+      cut = r.header("X-List-Truncated") || "";
       return r.json();
     }).then(function (arr) {
       if (!Array.isArray(arr)) { throw new Error("dữ liệu không hợp lệ"); }
+      listCut = cut;
       var dirs = [], files = [];
       arr.forEach(function (it) {
         if (!it || typeof it.name !== "string" || !it.name || it.name.charAt(0) === "." || /[\/\\]/.test(it.name)) { return; }
@@ -508,6 +540,7 @@ enum WebControlPage {
       });
       $("scriptCur").textContent = selected || "—";
       if (!items.length) { setMsg("scriptMsg", dir ? "Thư mục trống" : "Thư mục lua/scripts trống"); }
+      else if (listCut) { setMsg("scriptMsg", "Thư mục có hơn " + listCut + " mục — chỉ hiện " + listCut + " mục đầu theo tên", "err muted"); }
       else if (quiet !== true) { setMsg("scriptMsg", ""); }
     }).catch(function (e) {
       if (e === STALE || g !== gen || dir !== cwd || me !== listSeq) { return; }
@@ -709,6 +742,7 @@ enum WebControlPage {
   }
   // Tệp trên máy bị thay sau khi mở (tải lên đè khi đang có thay đổi chưa lưu): hỏi trước khi ghi đè (R17-05).
   function confirmExternal() {
+    if (editing.checking) { setMsg("editMsg", "Đang so với tệp trên máy — thử lại sau giây lát", "err"); return false; }
     if (editing.gone) {
       return window.confirm("Tệp " + editing.name + " đã bị xoá. Lưu sẽ TẠO LẠI tệp với nội dung đang soạn — tiếp tục?");
     }
@@ -1378,7 +1412,7 @@ enum WebControlPage {
     if (logTimer) { clearInterval(logTimer); logTimer = null; }
     if (streamRetry) { clearTimeout(streamRetry); streamRetry = null; }
     if (stream) {
-      var s = stream; stream = null;
+      var s = stream; stream = null; clearTimeout(s.dog);
       try { s.ctl.abort(); } catch (e) {}
       try { if (s.reader) { s.reader.cancel().catch(function () {}); } } catch (e2) {}
     }
@@ -1397,7 +1431,7 @@ enum WebControlPage {
     if (typeof AbortController === "undefined" || typeof TextDecoder === "undefined") { startPolling(""); return; }
     var g = gen, src = logSrc, s = { ctl: new AbortController(), reader: null };
     function current() { return stream === s && g === gen && src === logSrc; }
-    function abandon() { if (stream === s) { stream = null; } try { s.ctl.abort(); } catch (e) {} }
+    function abandon() { clearTimeout(s.dog); if (stream === s) { stream = null; } try { s.ctl.abort(); } catch (e) {} }
     stream = s;
     setMsg("logMsg", "Đang kết nối…", "muted");
     api("/api/log/stream?last=500", { signal: s.ctl.signal, headers: { "Accept": "text/event-stream" } })
@@ -1421,9 +1455,13 @@ enum WebControlPage {
           capLines();
           dirty = true;
         });
+        // Máy gửi nhịp mỗi 15 giây. 50 giây không có byte nào: mạng đã đứt mà trình duyệt chưa biết (đổi Wi-Fi) -> nối lại.
+        function beat() { clearTimeout(s.dog); s.dog = setTimeout(function () { if (current()) { lost("quiet"); } }, 50000); }
+        beat();
         function pump() {
           return s.reader.read().then(function (x) {
             if (!current()) { throw STALE; }
+            beat();
             dirty = false;
             if (x.done) { parser.end(); if (dirty) { setLogText(); } throw "done"; }
             parser.push(x.value);
@@ -1433,7 +1471,8 @@ enum WebControlPage {
         }
         return pump();
       })
-      .catch(function (e) {
+      .catch(lost);
+    function lost(e) {
         if (e === STALE || !current()) { return; }
         abandon();
         if (!$("logAuto").checked) { return; }
@@ -1444,7 +1483,7 @@ enum WebControlPage {
           streamRetry = null;
           if (g === gen && src === logSrc && $("logAuto").checked) { startStream(); }
         }, again ? 1000 : 2000);
-      });
+    }
   }
   function toggleAutoLog() {
     if ($("logAuto").checked) { startStream(); } else { stopLive(); setMsg("logMsg", ""); }
@@ -1505,7 +1544,9 @@ enum WebControlPage {
 
   // Đăng xuất NGAY trên trang (thế hệ mới), rồi báo máy chủ bằng token cũ — không chờ phản hồi.
   function logout() {
+    if (dirty() && !window.confirm("Đăng xuất và bỏ thay đổi chưa lưu của " + editing.name + "?")) { return; }
     var h = authHeaders();
+    if (role === "admin") { kept = null; }              // viewer đăng xuất để quản trị vào lại: nội dung đang giữ vẫn còn
     showLoggedOut("");
     fetch("/api/logout", { method: "POST", headers: h }).catch(function () {});
   }
@@ -1517,6 +1558,7 @@ enum WebControlPage {
   $("stopBtn").addEventListener("click", stopEngine);
   $("pauseBtn").addEventListener("click", togglePause);
   $("logoutBtn").addEventListener("click", logout);
+  window.addEventListener("beforeunload", function (e) { if (dirty() || kept) { e.preventDefault(); e.returnValue = ""; } });      // sang trang khác hoặc đóng thẻ khi chưa lưu
   $("scriptReload").addEventListener("click", function () { loadScripts(false); });
   $("scriptPick").addEventListener("click", pickScript);
   $("scriptRun").addEventListener("click", runSelected);

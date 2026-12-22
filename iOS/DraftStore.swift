@@ -35,6 +35,10 @@ final class DraftStore {
     private var metas: [String: Meta] = [:]          // tên tệp -> bản nháp
     /// Người dùng đã chọn bỏ -> lần "khung biến mất" kế tiếp không được lưu lại.
     private var dropped = Set<String>()
+    private var turns = 0                            // tăng dần, không dùng lại
+    /// Mã của thao tác gần nhất lên mỗi tệp (nhận, ghi, bỏ, đổi tên): lần lưu muộn của một khung đã đóng chỉ có hiệu lực khi chưa ai làm gì sau nó.
+    private var last: [String: Int] = [:]
+    @discardableResult private func touch(_ key: String) -> Int { turns += 1; last[key] = turns; return turns }
     private var loaded = false
 
     init(root: URL, folder: URL?, memoryLimit: Int = 2 << 20, diskLimit: Int = 48 << 20, maxDraft: Int = 16 << 20) {
@@ -50,7 +54,7 @@ final class DraftStore {
         let k = key(url)
         lock.lock()
         load()
-        dropped.remove(k)
+        dropped.remove(k); touch(k)
         guard let name = file(k), let m = metas[name], !m.out else { lock.unlock(); return nil }
         metas[name]?.out = true; metas[name]?.claim = claim
         if m.saved { metas[name]?.draft = nil }
@@ -71,31 +75,38 @@ final class DraftStore {
         if let name = file(key(url)), metas[name]?.claim == claim { metas[name]?.out = false; metas[name]?.mine = false; metas[name]?.claim = nil }
     }
 
-    /// Khung soạn biến mất. `draft` nil = không còn gì chưa lưu.
-    func leave(_ url: URL, _ draft: Draft?) { put(url, draft, out: false) }
+    /// Khung soạn biến mất. `draft` nil = không còn gì chưa lưu. Trả mã lần rời đi, cho `settle`.
+    @discardableResult func leave(_ url: URL, _ draft: Draft?) -> Int { put(url, draft, out: false) }
     /// Khung soạn vẫn mở: ghi phòng khi ứng dụng bị tắt.
     func checkpoint(_ url: URL, _ draft: Draft?) { put(url, draft, out: true) }
 
-    private func put(_ url: URL, _ draft: Draft?, out: Bool) {
+    /// Lần lưu của một khung ĐÃ biến mất giờ mới xong: ghi lại nháp theo bản vừa lưu. Chỉ khi từ lúc khung đó rời đi (`left`) chưa ai nhận, ghi, bỏ hay đổi tên.
+    func settle(_ url: URL, _ draft: Draft?, left: Int) { put(url, draft, out: false, after: left) }
+
+    @discardableResult private func put(_ url: URL, _ draft: Draft?, out: Bool, after: Int? = nil) -> Int {
         let k = key(url)
         lock.lock()
         load()
         let known = file(k)
+        if let after, last[k] != after { lock.unlock(); return 0 }
+        let turn = touch(k)
         guard let draft, !dropped.contains(k) else {
             // Bản nháp của lần chạy trước mà chưa khung nào nhận (đọc lỗi, khung đóng khi đang tải) không phải của khung này: không xoá.
             if let known, metas[known]?.mine == true { forget(known) }
-            lock.unlock(); return
+            lock.unlock(); return turn
         }
         guard draft.bytes <= maxDraft else {
+            if !out, let known { metas[known]?.out = false; metas[known]?.claim = nil }        // bản giữ được gần nhất vẫn còn cho lần mở sau
             lock.unlock()
             trouble(String(format: tr("Bản nháp của “%@” quá lớn nên không giữ được — hãy lưu tệp."), Self.leaf(k)))
-            return
+            return turn
         }
         let name = known ?? UUID().uuidString + Self.ext
-        if let m = metas[name], m.saved, m.draft == draft { metas[name]?.out = out; metas[name]?.claim = nil; lock.unlock(); return }        // không đổi từ lần ghi trước
-        metas[name] = Meta(key: k, bytes: draft.bytes, date: Date(), draft: draft, out: out, turn: (metas[name]?.turn ?? 0) + 1)
+        if let m = metas[name], m.saved, m.draft == draft { metas[name]?.out = out; metas[name]?.claim = nil; lock.unlock(); return turn }        // không đổi từ lần ghi trước
+        metas[name] = Meta(key: k, bytes: draft.bytes, date: Date(), draft: draft, out: out, turn: turn)
         store(name)
         lock.unlock()
+        return turn
     }
 
     /// Tệp vừa được lưu với nội dung `text`: quên bản nháp trùng nội dung đó. Bản khác (người dùng gõ tiếp trong lúc lưu) được giữ nguyên.
@@ -122,8 +133,8 @@ final class DraftStore {
         let k = key(url)
         lock.lock(); defer { lock.unlock() }
         load()
-        for (name, m) in metas where Self.under(m.key, k) { forget(name) }
-        dropped.insert(k)
+        for (name, m) in metas where Self.under(m.key, k) { touch(m.key); forget(name) }
+        dropped.insert(k); touch(k)
     }
 
     /// Xoá `url` có làm mất bản nháp nào không (chính nó hoặc tệp nằm trong nó). Bản đang mở trong khung soạn thì khung đó tự hỏi.
@@ -150,11 +161,12 @@ final class DraftStore {
         let o = key(old), n = key(new)
         lock.lock(); defer { lock.unlock() }
         load()
+        touch(o); touch(n)
         for (name, m) in metas where Self.under(m.key, o) {
             let k = m.key == o ? n : n + "/" + (PathBytes.inside(m.key, o) ?? "")
             if let other = file(k), other != name { forget(other) }
             metas[name]?.key = k
-            metas[name]?.turn += 1
+            touch(m.key); metas[name]?.turn = touch(k)
             store(name)
         }
     }

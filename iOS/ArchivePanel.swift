@@ -110,11 +110,11 @@ struct ArchivePanel: View {
         let folderURL = url.deletingLastPathComponent()
         guard let source, let items, let dir = Explorer.folderComps(folderURL) else { return }
         let flag = StopFlag(), ids = picked.isEmpty ? nil : picked, secret = password, folder = url.deletingPathExtension().lastPathComponent
-        total = ZipFiles.chosen(items, ids).count
-        let step = max(1, total / 100)
-        failure = ""; note = ""; done = 0; busy = true; stop = flag
+        failure = ""; note = ""; done = 0; total = 0; busy = true; stop = flag
         Task {
             defer { busy = false }
+            let count = await Task.detached(priority: .userInitiated) { ZipFiles.chosen(items, ids).count }.value, step = max(1, count / 100)
+            total = count
             do {
                 let made = try await Task.detached(priority: .userInitiated) {
                     let zip = try source.zip(password: secret)

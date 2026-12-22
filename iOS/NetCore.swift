@@ -312,7 +312,7 @@ final class CentralControl {
     func snapshot() -> [[String: Any]] {
         lock.lock(); defer { lock.unlock() }
         return devices.values.sorted { ($0.name.lowercased(), $0.ip, $0.port) < ($1.name.lowercased(), $1.ip, $1.port) }.map { d in
-            ["id": d.id, "ip": d.ip, "port": d.port, "name": d.name, "model": d.model, "version": d.version, "system": d.system, "login": d.needsLogin,
+            ["id": d.id, "ip": d.ip, "port": d.port, "name": d.name, "model": d.model, "version": d.version, "system": d.system, "login": d.needsLogin, "tls": d.tls,
              "state": states[d.id]?.text ?? "", "ok": states[d.id]?.ok ?? true]
         }
     }
@@ -399,7 +399,8 @@ final class CentralControl {
             let body = (try? JSONSerialization.data(withJSONObject: ["password": password])) ?? Data()
             send(d, Call(method: "POST", path: "/api/login", headers: ["Content-Type": "application/json"], body: body)) { [self] r in
                 guard let r, r.status == 200, let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any], let t = o["token"] as? String else {
-                    finish(d, Self.read(.stop, r)); return
+                    let why = Self.read(.stop, r)                       // 204 hay {"code":0} mà không có token vẫn là chưa đăng nhập: lệnh chưa được gửi
+                    finish(d, why.ok ? Outcome(ok: false, text: tr("Thất bại") + ": /api/login") : why); return
                 }
                 lock.lock(); tokens[d.id] = t; lock.unlock()
                 attempt(d, t, retry: false)
@@ -423,6 +424,7 @@ struct CentralRequest {
     var password: String
     var action: CentralControl.Action
     static let maxFile = 32 * 1024 * 1024
+    static let maxArgs = 16 * 1024                     // trần tiêu đề spawn_args của máy nhận (WebApiCompat.maxSpawnArgs)
 
     struct Bad: Error, Equatable { let message: String }
 
@@ -450,6 +452,7 @@ struct CentralRequest {
                 }
                 // tiêu đề HTTP chỉ nên chứa ASCII: ký tự khác -> \uXXXX (vẫn là JSON hợp lệ, một dòng)
                 args = String(decoding: d, as: UTF8.self).utf16.map { $0 < 0x80 ? String(UnicodeScalar(UInt8($0))) : String(format: "\\u%04x", $0) }.joined()
+                guard args!.utf8.count <= maxArgs else { return .failure(Bad(message: tr("Tham số chạy quá dài"))) }
             }
             action = .spawn(script: code, args: args)
         case "file":

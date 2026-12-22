@@ -75,16 +75,13 @@ func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
 }
 
 // ---------- contacts (CNContactStore — NSContactsUsageDescription) ----------
-private func hfRequestContacts() -> Bool {
-    let store = CNContactStore()
-    let status = CNContactStore.authorizationStatus(for: .contacts)
-    if status == .authorized { return true }
-    if status == .denied || status == .restricted { return false }
-    let sem = DispatchSemaphore(value: 0)
-    var ok = false
-    store.requestAccess(for: .contacts) { granted, _ in ok = granted; sem.signal() }
-    sem.wait()
-    return ok
+/// nil = dùng được; ngược lại là lý do.
+private func hfContactsProblem() -> String? {
+    let store = CNContactStore(), status = CNContactStore.authorizationStatus(for: .contacts)
+    if status == .denied || status == .restricted { return "không có quyền Contacts" }
+    guard status == .notDetermined else { return nil }
+    guard let ok: Bool = StopWait.value({ done in store.requestAccess(for: .contacts) { granted, _ in done(granted) } }) else { return "đã dừng" }
+    return ok ? nil : "không có quyền Contacts"
 }
 
 private struct ContactSpec: Decodable { let family, given: String, phones, emails: [String] }
@@ -95,7 +92,7 @@ func moc_host_contacts_add(_ list: UnsafePointer<CChar>?, _ err: UnsafeMutablePo
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     guard let list, let all = try? JSONDecoder().decode([ContactSpec].self, from: Data(String(cString: list).utf8)) else { setErr("danh sách liên hệ không hợp lệ"); return 1 }
-    guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
+    if let why = hfContactsProblem() { setErr(why); return 1 }
     let store = CNContactStore()
     var done = 0
     while done < all.count {
@@ -118,15 +115,18 @@ func moc_host_contacts_add(_ list: UnsafePointer<CChar>?, _ err: UnsafeMutablePo
 func moc_host_contacts_remove_all(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
-    guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
+    if let why = hfContactsProblem() { setErr(why); return 1 }
     let store = CNContactStore()
     let keys = [CNContactIdentifierKey as CNKeyDescriptor]
     let req = CNContactFetchRequest(keysToFetch: keys)
     let save = CNSaveRequest()
     do {
-        try store.enumerateContacts(with: req) { contact, _ in
+        var stopped = false
+        try store.enumerateContacts(with: req) { contact, stop in
+            if moc_host_should_stop() != 0 { stopped = true; stop.pointee = true; return }
             if let m = contact.mutableCopy() as? CNMutableContact { save.delete(m) }
         }
+        guard !stopped, moc_host_should_stop() == 0 else { setErr("đã dừng — chưa xoá liên hệ nào"); return 1 }
         try store.execute(save)
         return 0
     } catch { setErr("xoá liên hệ thất bại: \(error.localizedDescription)"); return 1 }
@@ -140,13 +140,8 @@ func moc_host_video_to_album(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutable
     guard let path else { setErr("thiếu đường dẫn"); return 1 }
     let url = URL(fileURLWithPath: String(cString: path))
     guard FileManager.default.fileExists(atPath: url.path) else { setErr("tệp video không tồn tại"); return 1 }
-    let sem = DispatchSemaphore(value: 0)
-    var granted = false
-    PHPhotoLibrary.requestAuthorization(for: .addOnly) { status in
-        granted = (status == .authorized || status == .limited); sem.signal()
-    }
-    sem.wait()
-    guard granted else { setErr("không có quyền Photos"); return 1 }
+    guard let status: PHAuthorizationStatus = StopWait.value({ done in PHPhotoLibrary.requestAuthorization(for: .addOnly) { done($0) } }) else { setErr("đã dừng"); return 1 }
+    guard status == .authorized || status == .limited else { setErr("không có quyền Photos"); return 1 }
     let done = DispatchSemaphore(value: 0)
     var ok = false; var emsg = ""
     PHPhotoLibrary.shared().performChanges({
@@ -176,10 +171,7 @@ func moc_host_clear_all_photos(_ count: UnsafeMutablePointer<Int64>?, _ skipped:
     count?.pointee = 0
     skipped?.pointee = 0
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
-    let sem = DispatchSemaphore(value: 0)
-    var status = PHAuthorizationStatus.notDetermined
-    PHPhotoLibrary.requestAuthorization(for: .readWrite) { s in status = s; sem.signal() }
-    sem.wait()
+    guard let status: PHAuthorizationStatus = StopWait.value({ done in PHPhotoLibrary.requestAuthorization(for: .readWrite) { done($0) } }) else { setErr("đã dừng"); return 1 }
     if status == .limited { setErr("chỉ có quyền Photos giới hạn — cần cho phép truy cập toàn bộ ảnh"); return 1 }
     guard status == .authorized else { setErr("không có quyền Photos"); return 1 }
     let options = PHFetchOptions()
@@ -189,7 +181,12 @@ func moc_host_clear_all_photos(_ count: UnsafeMutablePointer<Int64>?, _ skipped:
     let fetched = PHAsset.fetchAssets(with: .image, options: options)
     var deletable: [PHAsset] = []
     deletable.reserveCapacity(fetched.count)
-    fetched.enumerateObjects { asset, _, _ in if asset.canPerform(.delete) { deletable.append(asset) } }
+    var stopped = false
+    fetched.enumerateObjects { asset, _, stop in
+        if moc_host_should_stop() != 0 { stopped = true; stop.pointee = true; return }
+        if asset.canPerform(.delete) { deletable.append(asset) }
+    }
+    guard !stopped, moc_host_should_stop() == 0 else { setErr("đã dừng — chưa xoá ảnh nào"); return 1 }
     let notDeletable = fetched.count - deletable.count
     skipped?.pointee = Int64(notDeletable)
     if deletable.isEmpty { return 0 }
@@ -353,9 +350,7 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
     let camStatus = AVCaptureDevice.authorizationStatus(for: .video)
     if camStatus == .denied || camStatus == .restricted { setErr("không có quyền Camera"); return 1 }
     if camStatus == .notDetermined {
-        let s = DispatchSemaphore(value: 0); var ok = false
-        AVCaptureDevice.requestAccess(for: .video) { g in ok = g; s.signal() }
-        s.wait()
+        guard let ok: Bool = StopWait.value({ done in AVCaptureDevice.requestAccess(for: .video) { done($0) } }) else { setErr("đã dừng"); return 1 }
         if !ok { setErr("người dùng từ chối Camera"); return 1 }
     }
     let sem = DispatchSemaphore(value: 0)

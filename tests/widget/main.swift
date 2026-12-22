@@ -12,5 +12,10 @@ let all = EngineState.allCases
 check(Set(all.map(\.text)).count == all.count && all.allSatisfy { !$0.symbol.isEmpty && $0.spoken == "XtouchPR: " + $0.text && $0.short.hasPrefix("XtouchPR: ") }, "chữ riêng")
 let idle = EngineState.idle
 for x in [EngineState.unconfigured, .unknown, .stale] { check(x.symbol != idle.symbol && x.symbol != EngineState.running.symbol && !x.short.contains(idle.text), "\(x) khác rảnh/đang chạy") }
+// ứng dụng cho widget đọc lại khi nội dung đổi, hoặc trước khi bản widget đang giữ hết hạn
+var o = MocStatus(), n = MocStatus(); o.updatedAt = now.addingTimeInterval(-15); n.updatedAt = now
+func reload(_ ago: TimeInterval) -> Bool { MocStatus.needsReload(old: o, new: n, last: now.addingTimeInterval(-ago)) }
+check(!reload(0) && !reload(599) && reload(600) && reload(1e9) && reload(-60) && MocStatus.refreshEvery < EngineState.maxAge, "đọc lại trước hạn, không gọi liên tục, đồng hồ lùi")
+n.engineRunning = true; check(reload(0), "nội dung đổi thì đọc lại ngay")
 print(fails == 0 ? "WIDGET OK" : "WIDGET FAIL \(fails)")
 exit(fails == 0 ? 0 : 1)

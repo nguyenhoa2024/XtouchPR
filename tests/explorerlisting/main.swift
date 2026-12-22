@@ -46,7 +46,7 @@ let kindDown = sort(list, 3, true)
 check(Array(kindDown.suffix(4)) == Array(kind.prefix(4)), "thư mục sau, vẫn theo tên: \(kindDown)")
 let files = list.filter { !$0.folder && $0.link == nil }
 check(sort(files, 4) == ["a10.lua", "a9.lua"] && sort(files, 4, true) == ["a9.lua", "a10.lua"], "theo kích thước")
-func made(_ n: String, _ t: Double?) -> Entry { Entry(id: path(n), name: n, link: nil, folder: false, size: nil, created: t.map(Date.init(timeIntervalSince1970:)), modified: t.map(Date.init(timeIntervalSince1970:)), target: path(n), place: [n]) }
+func made(_ n: String, _ t: Double?) -> Entry { Entry(id: path(n), name: n, file: .init(stat()), link: nil, folder: false, size: nil, created: t.map(Date.init(timeIntervalSince1970:)), modified: t.map(Date.init(timeIntervalSince1970:)), target: path(n), place: [n]) }
 let dated = [made("c", 5), made("b", 9), made("a", 5), made("d", nil)]
 check(sort(dated, 0) == ["d", "a", "c", "b"] && sort(dated, 1, true) == ["b", "a", "c", "d"], "theo ngày, không có ngày đứng đầu khi tăng dần")
 check(sort(dated.reversed(), 0) == sort(dated, 0), "thứ tự không phụ thuộc thứ tự đọc thư mục")
@@ -54,7 +54,7 @@ check(sort(dated.reversed(), 0) == sort(dated, 0), "thứ tự không phụ thu�
 // lọc
 let some = try! ExplorerListing.shown(try! ExplorerListing.sorted(snap.entries, .init(field: 2, descending: false)), hideDots: false, query: "LUA")
 check(names(some.entries) == ["a9.lua", "a10.lua", "lua", "nối.lua"] && some.ids == Set(some.entries.map(\.id)) && names(some.folders) == ["lua"], "lọc không phân biệt hoa thường, giữ thứ tự: \(names(some.entries))")
-let many = (0 ..< 100).map { Entry(id: path("d\($0)"), name: "d\($0)", link: nil, folder: true, size: nil, created: nil, modified: nil, target: path("d\($0)"), place: ["d\($0)"]) }
+let many = (0 ..< 100).map { Entry(id: path("d\($0)"), name: "d\($0)", file: .init(stat()), link: nil, folder: true, size: nil, created: nil, modified: nil, target: path("d\($0)"), place: ["d\($0)"]) }
 let bar = try! ExplorerListing.shown(many, hideDots: true, query: "")
 check(bar.folders.count == ExplorerListing.maxFolders && bar.moreFolders == 100 - ExplorerListing.maxFolders && bar.entries.count == 100, "thanh đường dẫn có trần")
 

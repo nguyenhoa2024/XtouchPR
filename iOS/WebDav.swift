@@ -194,6 +194,16 @@ final class WebDav {
         #endif
         return String(format: "\"%llx-%llx-%llx\"", UInt64(st.st_ino), UInt64(bitPattern: Int64(st.st_size)), UInt64(bitPattern: Int64(m.tv_sec)) &* 1_000_000_000 &+ UInt64(m.tv_nsec))
     }
+    /// If-Match / If-None-Match (RFC 7232) cho thao tác ghi, trên trạng thái hiện tại của tài nguyên; sai -> 412. Gọi trong FileWriteGate.
+    private static func precondition(_ headers: [String: String], _ st: stat?) throws {
+        func lists(_ value: String) -> Bool {
+            guard let st else { return false }
+            let tag = etag(st)
+            return value.trimmingCharacters(in: .whitespaces) == "*" || value.split(separator: ",").contains { $0.trimmingCharacters(in: .whitespaces) == tag }
+        }
+        if let m = headers["if-match"], !lists(m) { throw Fail(status: 412) }
+        if let m = headers["if-none-match"], lists(m) { throw Fail(status: 412) }
+    }
     private static func mtime(_ st: stat) -> Int {
         #if canImport(Darwin)
         return Int(st.st_mtimespec.tv_sec)
@@ -274,7 +284,9 @@ final class WebDav {
     final class Put {
         fileprivate let upload: AnchoredFS.Upload
         fileprivate let existed: Bool
-        fileprivate init(_ u: AnchoredFS.Upload, existed: Bool) { upload = u; self.existed = existed }
+        /// Điều kiện của yêu cầu, xét LẠI lúc đặt tên thật: thân có thể tới rất chậm, máy khác đã ghi xong trước.
+        fileprivate let comps: [String], headers: [String: String]
+        fileprivate init(_ u: AnchoredFS.Upload, existed: Bool, comps: [String], headers: [String: String]) { upload = u; self.existed = existed; self.comps = comps; self.headers = headers }
         func write(_ d: Data) throws { try upload.write(d) }
         func cancel() { upload.cancel() }
     }
@@ -290,11 +302,8 @@ final class WebDav {
             try guardWrite(c, q)
             guard let parent = try AnchoredFS.lstat(r, Array(c.dropLast())), AnchoredFS.isDir(parent) else { throw Fail(status: 409) }
             let old = try AnchoredFS.lstat(r, c)
-            if let m = q.headers["if-none-match"], m == "*", old != nil { throw Fail(status: 412) }
-            if let m = q.headers["if-match"] {
-                guard let old, m == "*" || m.contains(Self.etag(old)) else { throw Fail(status: 412) }
-            }
-            return .success(Put(try AnchoredFS.upload(root: r, c), existed: old != nil))
+            try Self.precondition(q.headers, old)
+            return .success(Put(try AnchoredFS.upload(root: r, c), existed: old != nil, comps: c, headers: q.headers))
         } catch { return .failure(DavError(status: Self.status(error))) }
     }
 
@@ -302,7 +311,10 @@ final class WebDav {
 
     func finishPut(_ p: Put) -> Response {
         do {
-            try FileWriteGate.exclusive { try p.upload.finish() }
+            try FileWriteGate.exclusive {
+                try Self.precondition(p.headers, try AnchoredFS.lstat(try open(), p.comps))
+                try p.upload.finish(createOnly: p.headers["if-none-match"]?.trimmingCharacters(in: .whitespaces) == "*")
+            }
             return Response(status: p.existed ? 204 : 201)
         } catch { return Self.failure(Self.status(error)) }
     }
@@ -330,6 +342,7 @@ final class WebDav {
         guard try AnchoredFS.lstat(r, c) != nil else { throw Fail(status: 404) }
         try guardWrite(c, tree: true, q)
         try FileWriteGate.exclusive {
+            try Self.precondition(q.headers, try AnchoredFS.lstat(r, c))
             let (d, n) = try AnchoredFS.parent(r, c, create: false)
             try AnchoredFS.removeAt(d, n)
         }
@@ -364,6 +377,7 @@ final class WebDav {
         if exists, q.headers["overwrite"]?.uppercased() == "F" { throw Fail(status: 412) }
         let shallow = copy && AnchoredFS.isDir(src) && depth == "0"
         try FileWriteGate.exclusive {
+            try Self.precondition(q.headers, try AnchoredFS.lstat(r, from))                    // If-Match nói về tài nguyên trong yêu cầu (nguồn)
             // Ghi đè: cất đích cũ sang tên tạm cùng thư mục; thao tác xong mới xoá, lỗi thì trả lại.
             let (d, n) = try AnchoredFS.parent(r, to, create: false)
             let spare = ".moc-" + UUID().uuidString + ".tmp"

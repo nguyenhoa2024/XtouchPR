@@ -9,6 +9,8 @@ import Glibc
 struct Entry: Identifiable, Equatable {
     let id: URL
     let name: String
+    /// Mục nào trên đĩa (không theo liên kết): thao tác xoá/đổi tên/chuyển kiểm lại trước khi làm.
+    let file: FileOps.FileID
     /// Trạng thái đích nếu mục là liên kết tượng trưng; nil = tệp/thư mục thường.
     let link: FileOps.LinkState?
     let folder: Bool
@@ -86,7 +88,7 @@ enum ExplorerListing {
                     target = rel.isEmpty ? root : root.appendingPathComponent(rel.joined(separator: "/"), isDirectory: isDir)
                 }
             }
-            out.append(Entry(id: url, name: name, link: link, folder: folder, size: folder ? nil : Int(st.st_size), created: when.created,
+            out.append(Entry(id: url, name: name, file: .init(st), link: link, folder: folder, size: folder ? nil : Int(st.st_size), created: when.created,
                              modified: when.modified, target: target, place: place))
         }
         return Snapshot(dir: dir, entries: out, unreadable: unreadable)
@@ -125,6 +127,7 @@ enum ExplorerListing {
     struct Shown: Equatable {
         var entries: [Entry] = []
         var ids = Set<URL>()
+        var files: [URL: FileOps.FileID] = [:]
         /// Các thư mục mở được, tối đa `maxFolders` — nơi thả ở thanh đường dẫn khi chọn nhiều.
         var folders: [Entry] = []
         var moreFolders = 0
@@ -138,7 +141,7 @@ enum ExplorerListing {
             if i & 255 == 0 { try Task.checkCancellation() }
             guard !hideDots || !PathBytes.hidden(e.name), query.isEmpty || e.name.localizedCaseInsensitiveContains(query) else { continue }
             out.entries.append(e)
-            out.ids.insert(e.id)
+            out.ids.insert(e.id); out.files[e.id] = e.file
             if e.folder && e.target != nil { if out.folders.count < maxFolders { out.folders.append(e) } else { out.moreFolders += 1 } }
         }
         return out

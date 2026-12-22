@@ -1953,10 +1953,15 @@ static int moc_exec_body(lua_State *L) {        /* (args, nil, hàm, userdata, b
         lua_createtable(L, columns, 0);
         lua_pushvalue(L, -1);
         lua_replace(L, 5);
-        for (n = 0; n < columns;) {
-            lua_pushstring(L, names[n++]);
-            lua_rawseti(L, -2, n);
-        }
+    }
+    /* MOC: nhiều câu lệnh trong một lần exec có số cột và tên cột khác nhau: cập nhật mỗi hàng, xoá phần dư của câu trước (vẫn dùng lại hai bảng) */
+    for (n = (int)lua_rawlen(L, -1); n > columns; n--) {
+        lua_pushnil(L); lua_rawseti(L, -2, n);
+        lua_pushnil(L); lua_rawseti(L, -3, n);
+    }
+    for (n = 0; n < columns;) {
+        lua_pushstring(L, names[n++]);
+        lua_rawseti(L, -2, n);
     }
 
     /* call lua function */
@@ -2170,7 +2175,7 @@ static int db_do_rows(lua_State *L, int(*f)(lua_State *)) {
 
         if (nargs == 1 && lua_istable(L, 2)) {
             int result;
-            if ((result = dbvm_bind_table_fields (L, 2, nargs, svm->vm)) != SQLITE_OK) {
+            if ((result = dbvm_bind_table_fields (L, 2, sqlite3_bind_parameter_count(svm->vm), svm->vm)   /* MOC: bản gốc truyền nargs = 1, các tham số sau thành NULL */) != SQLITE_OK) {
                 lua_pushstring(L, sqlite3_errstr(result));
                 cleanupvm(L, svm);
                 lua_error(L);

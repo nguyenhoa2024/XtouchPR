@@ -45,21 +45,23 @@ void moc_ml_emit(void *sink, int item, const MocFeature *f, const int64_t *strid
         for(it.left=c/it.n;it.left;tsr_next(&it)) for(int64_t q=0;q<it.n;q++,d+=z) memcpy(d,it.p+q*it.step,z);
     } else if(f->kind==MOC_ML_IMAGE){
         if(f->width<1 || f->height<1 || (uint64_t)f->width*(uint64_t)f->height*4>IMG_MAX_BYTES){ j->oom=1; return; }
-        size_t n=(size_t)f->width*(size_t)f->height*4; unsigned char *d=(unsigned char*)malloc(n); o->f.data=d; if(!d){ j->oom=1; return; } memcpy(d,f->data,n);
+        size_t n=(size_t)f->width*(size_t)f->height*4; if(j->bytes+n>TSR_BUDGET){ j->oom=1; return; }                                            /* ngân sách chung với tensor: cả batch nằm trong bộ nhớ tới khi Lua nhận */
+        j->bytes+=n; unsigned char *d=(unsigned char*)malloc(n); o->f.data=d; if(!d){ j->oom=1; return; } memcpy(d,f->data,n);
     }
 }
 static MlJob *ml_job(lua_State *L, int op){ MlJob *j=(MlJob*)net_new(L,sizeof *j); j->base.destroy=ml_destroy; j->op=op; return j; }
 static char *ml_dup(lua_State *L, const char *s){ char *d=strdup(s); if(!d) luaL_error(L,"hết bộ nhớ"); return d; }
+static char *ml_text(lua_State *L, int idx){ size_t n; const char *s=luaL_checklstring(L,idx,&n); if(memchr(s,0,n)) luaL_error(L,"chuỗi có byte NUL không truyền cho CoreML được"); return ml_dup(L,s); }
 static int ml_missing(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"CoreML chỉ có trên iOS"); return 2; }
-static int l_ml_compile(lua_State *L){ if(!moc_host_ml_compile) return ml_missing(L); const char *p=luaL_checkstring(L,1); MlJob *j=ml_job(L,1); j->path=ml_dup(L,p); return net_start(L,&j->base,ml_worker); }
+static int l_ml_compile(lua_State *L){ if(!moc_host_ml_compile) return ml_missing(L); MlJob *j=ml_job(L,1); j->path=ml_text(L,1); return net_start(L,&j->base,ml_worker); }
 static int l_ml_open(lua_State *L){                                         /* (đường dẫn, đơn vị tính, vision?, kiểu cắt ảnh) */
     if(!moc_host_ml_open) return ml_missing(L);
-    const char *p=luaL_checkstring(L,1), *u=luaL_checkstring(L,2); int v=lua_toboolean(L,3), c=(int)luaL_optinteger(L,4,-1); MlJob *j=ml_job(L,2); j->path=ml_dup(L,p); j->units=ml_dup(L,u); j->vision=v; j->crop=c; return net_start(L,&j->base,ml_worker);
+    int v=lua_toboolean(L,3), c=(int)luaL_optinteger(L,4,-1); MlJob *j=ml_job(L,2); j->path=ml_text(L,1); j->units=ml_text(L,2); j->vision=v; j->crop=c; return net_start(L,&j->base,ml_worker);
 }
 static MlModel *ml_model(lua_State *L, int idx){ MlModel *m=(MlModel*)luaL_checkudata(L,idx,ML_MT); if(!m->id) luaL_error(L,"mô hình đã đóng"); return m; }
 static int ml_gc(lua_State *L){ MlModel *m=(MlModel*)luaL_checkudata(L,1,ML_MT); if(m->id && moc_host_ml_close) moc_host_ml_close(m->id); m->id=0; return 0; }
 static void ml_input(lua_State *L, MlJob *j, int at){                       /* {tên, giá trị[, "dictionary"]} ở đỉnh */
-    MocFeature *f=&j->in[at]; lua_rawgeti(L,-1,1); f->name=ml_dup(L,luaL_checkstring(L,-1)); lua_rawgeti(L,-2,2); int v=lua_gettop(L);
+    MocFeature *f=&j->in[at]; lua_rawgeti(L,-1,1); f->name=ml_text(L,-1); lua_rawgeti(L,-2,2); int v=lua_gettop(L);
     if(tsr_test(L,v)){
         Tsr *t=tsr_check(L,v); static const int OK[]={TS_I32,TS_F32,TS_F16,TS_F64}; int ty=TS_F32; for(int i=0;i<4;i++) if(t->type==OK[i]) ty=t->type;
         if(!tsr_float(t->type)) ty=TS_I32;                          /* MLMultiArray chỉ có 4 kiểu */
@@ -75,7 +77,7 @@ static void ml_input(lua_State *L, MlJob *j, int at){                       /* {
     } else if(lua_type(L,v)==LUA_TBOOLEAN){ f->kind=MOC_ML_INT; f->integer=lua_toboolean(L,v); f->number=(double)f->integer; }
     else if(lua_isinteger(L,v)){ f->kind=MOC_ML_INT; f->integer=lua_tointeger(L,v); f->number=(double)f->integer; }
     else if(lua_type(L,v)==LUA_TNUMBER){ f->kind=MOC_ML_DOUBLE; f->number=lua_tonumber(L,v); }
-    else if(lua_type(L,v)==LUA_TSTRING){ lua_rawgeti(L,v-2,3); f->kind=lua_toboolean(L,-1)?MOC_ML_DICT:MOC_ML_STRING; f->text=ml_dup(L,lua_tostring(L,v)); lua_pop(L,1); }
+    else if(lua_type(L,v)==LUA_TSTRING){ lua_rawgeti(L,v-2,3); f->kind=lua_toboolean(L,-1)?MOC_ML_DICT:MOC_ML_STRING; f->text=ml_text(L,v); lua_pop(L,1); }
     else luaL_error(L,"đầu vào '%s': kiểu %s không hỗ trợ",f->name,luaL_typename(L,v));
     lua_pop(L,2);
 }

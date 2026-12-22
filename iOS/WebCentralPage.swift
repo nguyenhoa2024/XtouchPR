@@ -160,7 +160,7 @@ enum WebCentralPage {
     function one(a, extra) { return function () { act(a, [d.id], extra); }; }
     return [{ label: "Trạng thái", run: one("state") }, { label: "Chạy script đang soạn", run: function () { runScript([d.id]); } },
             { label: "Dừng", run: one("stop") }, { label: "Nhật ký", run: one("log") }, null,
-            { label: "Mở Web Control của máy", disabled: !d.login, run: function () { window.open("http://" + d.ip + ":" + d.port + "/", "_blank", "noopener"); } },
+            { label: "Mở Web Control của máy", disabled: !d.login, run: function () { window.open((d.tls === true ? "https://" : "http://") + d.ip + ":" + d.port + "/", "_blank", "noopener"); } },
             { label: "Bỏ khỏi danh sách", danger: true, run: function () { list(api("DELETE", "/api/cc/devices?id=" + encodeURIComponent(d.id)), "scanMsg", function () { msg("scanMsg", "Đã bỏ " + (d.name || d.ip)); }); } }];
   }
 
@@ -197,14 +197,14 @@ enum WebCentralPage {
   // Gửi tệp: tải lên máy này (caches/) rồi máy này chuyển tới các máy đã chọn; xong xoá bản tạm.
   function send() {
     // Chụp mọi tham số lúc bấm Gửi: sửa ô đích/mật khẩu trong lúc tải lên không đổi lần gửi đang chạy.
-    var t = ids(), f = file, to = $("to").value.trim() || "lua/scripts", pw = $("pw").value, dir = "caches/cc-" + Date.now(), path = dir + "/" + (f ? f.name.replace(/[\/\\\u0000]/g, "_") : "");
+    var t = ids(), f = file, to = $("to").value.trim() || "lua/scripts", pw = $("pw").value, dir = "caches/cc-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12), made = false, path = dir + "/" + (f ? f.name.replace(/[\/\\\u0000]/g, "_") : "");
     if (!f || busy) { return; }
     if (!t.length) { msg("fileMsg", "Chưa chọn máy nào", "err"); return; }
     lock(true); msg("fileMsg", "Đang tải lên máy này…");
-    api("PUT", "/api/file?directory&path=" + encodeURIComponent(dir)).then(function () { return api("PUT", "/write_file?filename=" + encodeURIComponent(path), f, true); }).then(function () {
+    api("PUT", "/api/file?directory&path=" + encodeURIComponent(dir)).then(function () { made = true; return api("PUT", "/write_file?filename=" + encodeURIComponent(path), f, true); }).then(function () {
       lock(false);
       return act("file", t, { source: path, to: to }, "fileMsg", pw);
-    }).catch(function (e) { lock(false); msg("fileMsg", e.message, "err"); }).then(function () { return api("DELETE", "/api/file?path=" + encodeURIComponent(dir)); }).catch(function () { /* bản tạm: dọn không được thì thôi */ });
+    }).catch(function (e) { lock(false); msg("fileMsg", e.message, "err"); }).then(function () { return made ? api("DELETE", "/api/file?path=" + encodeURIComponent(dir)) : null; }).catch(function () { /* bản tạm: dọn không được thì thôi */ });
   }
 
   $("scan").addEventListener("click", function () {

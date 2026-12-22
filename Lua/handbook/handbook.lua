@@ -98,7 +98,7 @@ function string.to_hex(s, before, after)
   before, after = str(before, 2, 'string.to_hex'), str(after, 3, 'string.to_hex')
   return (s:gsub('..', function(h) return before .. h .. after end))
 end
-function string.from_hex(s) local ok, v = pcall(utils.hex_decode, str(s, 1, 'string.from_hex')) return ok and v or nil end
+function string.from_hex(s) if type(s) ~= 'string' then return nil end local ok, v = pcall(utils.hex_decode, s) return ok and v or nil end
 -- Mỗi "ký tự" là một khối width byte của bể (chữ Hán UTF-8: 3); phần lẻ cuối bể bị bỏ.
 function string.random(pool, n, width)
   pool = pool == nil and 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' or str(pool, 1, 'string.random')
@@ -176,7 +176,7 @@ function table.load_string(s)
     local sign, i = s:match('^(%-?)%s*()', pos)
     if s:match('^0/0', i) then pos = i + 3 return 0 / 0 end
     if s:match('^math%.mininteger', i) then pos = i + 15 return math.mininteger end
-    local lit, e = s:match('^(0[xX][%x%.]+[pP]?[%+%-]?%d*)()', i) if not lit then lit, e = s:match('^(%d*%.?%d*[eE][%+%-]?%d+)()', i) end if not lit then lit, e = s:match('^(%d*%.?%d*)()', i) end
+    local lit, e = s:match('^(0[xX][%x%.]+[pP]?[%+%-]?%d*)()', i) if not lit then e = s:match('^%d*()', i) e = s:match('^%.%d*()', e) or e e = s:match('^[eE][%+%-]?%d+()', e) or e lit = s:sub(i, e - 1) end                  -- từng phần một lượt: dãy chữ số dài không thử lại
     local n = tonumber(lit) if not n or s:match('^[%w_%.]', e) then fail('số sai') end
     pos = e if sign == '-' then return -n end return n
   end
@@ -349,6 +349,7 @@ function file.copy(src, dst, mode) return transfer('file.copy', src, dst, mode, 
 function file.move(src, dst, mode) return transfer('file.move', src, dst, mode, true) end
 function file.remove(p)
   p = str(p, 1, 'file.remove'):gsub('(.)/+$', '%1') if p == '' or p == '/' then return false, 'đường dẫn không hợp lệ' end
+  local last = p:match('[^/]*$') if last == '.' or last == '..' then return false, 'không xoá đường dẫn kết thúc bằng "' .. last .. '"' end                      -- như rm: "liên_kết/." trỏ vào chính thư mục đích
   if not kind(p) then return P.unlink(p) end
   local ok, e = pcall(fs.remove, p) if ok then return true end return false, tostring(e)
 end
@@ -538,7 +539,7 @@ do
     if due > 0 then raw(math.max(due, 0.2)) end
   end
   function sys.msleep(ms)
-    local n = tonumber(ms) if not n then return raw(ms) end
+    local n = tonumber(ms) if not n then return raw(ms) end if n ~= n then n = 0 end
     if cur ~= 0 then
       if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now() + n) return end
       return raw(n)                                                                    -- coroutine riêng của script lồng trong tác vụ: không nhường nhầm cho nó
@@ -583,7 +584,7 @@ do
   end
   -- Phần mở rộng của XtouchPR
   function thread.emit(name, ...) local ev = events[name] if not ev then return 0 end local n = 0 for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] if h then h.fn(...) n = n + 1 end end return n end
-  function thread.timer_start(ms, fn, every) need(fn, 'thread.timer_start') ms = tonumber(ms) or 0 local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn } return id end
+  function thread.timer_start(ms, fn, every) need(fn, 'thread.timer_start') ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn } return id end
   function thread.timer_stop(id) if not timers[id] then return false end timers[id] = nil return true end
   local function pending() return #ids(tasks) + #ids(timers) end
   function thread.pump() pump() return pending() end
@@ -742,8 +743,8 @@ do
   function device.front_orien() local v = P.device_num('interface_orientation') return v and math.tointeger(v) or 4 end                          -- hướng giao diện, không phải hướng cầm máy
   local vpn = device.is_vpn_on function device.is_vpn_on() if vpn() then return true, 'Connected' end return false end                        -- UNVERIFIED: chữ mô tả; iOS chỉ cho thấy đường hầm đang hoạt động
   local flash = device.flash
-  function device.flash_on() local ok, e = flash(true) if ok then P.torch(true) return true end return false, e end
-  function device.flash_off() local ok, e = flash(false) P.torch(false) if ok then return true end return false, e end
+  function device.flash_on() local ok, e = flash(true) if ok then return true end return false, e end
+  function device.flash_off() local ok, e = flash(false) if ok then return true end return false, e end
 end
 IS_TROLLSTORE_EDITION = P.trollstore == true XXT_IS_TROLLSTORE_EDITION = IS_TROLLSTORE_EDITION
 
@@ -1038,10 +1039,10 @@ local function openstep_write(v)
     if plist.is_wrapped(x) then return put(tostring(x.val), ind, depth) end
     local pad2 = ind .. '    '
     local n, m = 0, 0 for k in next, x do if math.type(k) == 'integer' then n = n + 1 elseif type(k) == 'string' then m = m + 1 else error('khoá phải là chuỗi', 0) end end
-    if n > 0 and m > 0 then error('bảng trộn mảng và từ điển', 0) end for i = 1, n do if x[i] == nil then error('mảng thưa', 0) end end                                    -- từ chối như bản XML và nhị phân, không bỏ sót mục nào
-    if n > 0 or (next(x) == nil and getmetatable(x) == plist.array_mt) then out[#out + 1] = '(\n' for i, e in ipairs(x) do out[#out + 1] = pad2 put(e, pad2, depth + 1) out[#out + 1] = ',\n' end out[#out + 1] = ind .. ')' return end
-    local ks, by = {}, {} for k, e in pairs(x) do k = tostring(k) ks[#ks + 1] = k by[k] = e end table.sort(ks)
-    out[#out + 1] = '{\n' for _, k in ipairs(ks) do out[#out + 1] = pad2 .. text(k) .. ' = ' put(by[k], pad2, depth + 1) out[#out + 1] = ';\n' end out[#out + 1] = ind .. '}'
+    if n > 0 and m > 0 then error('bảng trộn mảng và từ điển', 0) end for i = 1, n do if rawget(x, i) == nil then error('mảng thưa', 0) end end                                    -- từ chối như bản XML và nhị phân, không bỏ sót mục nào
+    if n > 0 or (next(x) == nil and getmetatable(x) == plist.array_mt) then out[#out + 1] = '(\n' for i = 1, n do out[#out + 1] = pad2 put(rawget(x, i), pad2, depth + 1) out[#out + 1] = ',\n' end out[#out + 1] = ind .. ')' return end
+    local ks = {} for k in next, x do ks[#ks + 1] = k end table.sort(ks)
+    out[#out + 1] = '{\n' for _, k in ipairs(ks) do out[#out + 1] = pad2 .. text(k) .. ' = ' put(rawget(x, k), pad2, depth + 1) out[#out + 1] = ';\n' end out[#out + 1] = ind .. '}'
   end
   put(v, '', 1) return table.concat(out) .. '\n'
 end
@@ -1054,7 +1055,7 @@ local function plain(v)
 end
 local function plist_read(s, typed)
   if type(s) ~= 'string' then return nil end
-  local ok, v if known(s) then ok, v = pcall(plist.decode, s, { typed = true }) else ok, v = pcall(openstep_read, string.strip_utf8_bom(s)) end
+  local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) end
   if not ok then return nil end if typed then return v end return plain(v)
 end
 local function plist_format(f, fn) f = f == nil and 'xml' or type(f) == 'string' and f:lower() if f ~= 'xml' and f ~= 'binary' and f ~= 'openstep' then error(fn .. ': định dạng phải là "XML", "binary" hoặc "openstep"', 3) end return f end
@@ -1270,9 +1271,13 @@ function screen.ocr_text(l, t, r, b, options, bin)
   if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
   return text, rows
 end
-im('cv_binaryzation', function(self, th) if th ~= nil then th = tonumber(th) if not th or th < 0 or th > 255 then error('cv_binaryzation: ngưỡng 0..255', 2) end end return P.img_binary(self, th or -1) end)
+im('cv_binaryzation', function(self, th) if th ~= nil then th = tonumber(th) if not th or not (th >= 0 and th <= 255) then error('cv_binaryzation: ngưỡng 0..255', 2) end end return P.img_binary(self, th or -1) end)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)
-im('cv_find_image', function(self, small) local x, y, s = cv.match_template(self, small) if not x then return nil, y end return x - 1, y - 1, s and math.max(0, s) * 100 end)      -- cv.* đếm từ 1, tài liệu dùng toạ độ từ 0
+im('cv_find_image', function(self, small)
+  if image.is(small) and P.img_flat(small) then                                                         -- mẫu một màu: tương quan không phân biệt được gì (OpenCV cho mọi chỗ 100%), so bằng sai khác màu
+    local w, h = small:size() local x, y, s = cv.match_template(self, small, 'sqdiff') if not x then return nil, y end return x - 1, y - 1, math.max(0, 1 - math.sqrt(math.max(0, s) / (3 * w * h)) / 255) * 100
+  end
+  local x, y, s = cv.match_template(self, small) if not x then return nil, y end return x - 1, y - 1, s and math.max(0, s) * 100 end)      -- cv.* đếm từ 1, tài liệu dùng toạ độ từ 0
 -- Rút gọn đường gấp khúc (Douglas–Peucker); sai số = phần trăm chu vi, như approx_epsilon của tài liệu.
 local function simplify(pts, percentage)
   local n = #pts if n < 4 then return pts end
@@ -1289,16 +1294,16 @@ local function simplify(pts, percentage)
   local out = {} for i = 1, n do if keep[i] then out[#out + 1] = pts[i] end end return out
 end
 local function area(p) local a = 0 for i = 1, #p do local b = p[i % #p + 1] a = a + p[i].x * b.y - b.x * p[i].y end return math.abs(a) / 2 end
-local function opt(o, k, d) local v = type(o) == 'table' and o[k] if v == nil or v == false then return d end v = tonumber(v) if not v then error('tuỳ chọn ' .. k .. ' phải là số', 3) end return v end
+local function opt(o, k, d) local v = type(o) == 'table' and o[k] if v == nil or v == false then return d end v = tonumber(v) if not v or v ~= v then error('tuỳ chọn ' .. k .. ' phải là số', 3) end return v end
 local function outline(self, shapes)                                                                -- ảnh minh hoạ: nền đen, đường viền trắng
   local w, h = self:size() local v = image.new(w, h) for y = 0, 0 do end
   for _, s in ipairs(shapes) do for i = 1, #s do local a, b = s[i], s[i % #s + 1] local n = math.max(math.abs(a.x - b.x), math.abs(a.y - b.y), 1)
     for t = 0, n do local x, y = math.floor(a.x + (b.x - a.x) * t / n + 0.5), math.floor(a.y + (b.y - a.y) * t / n + 0.5) if x >= 0 and y >= 0 and x < w and y < h then v:set_color(x, y, 0xFFFFFF) end end end end
   return v
 end
-local function shapes_of(edges, o) local list, err = cv.find_contours(edges, 'external', 'simple') if not list then return nil, err end
+local function shapes_of(edges, o, thin) local list, err = cv.find_contours(edges, 'external', 'simple') if not list then return nil, err end
   local out, e = {}, opt(o, 'approx_epsilon', 2)
-  for _, c in ipairs(list) do local pts = {} for i, p in ipairs(c) do pts[i] = { x = p[1] - 1, y = p[2] - 1 } end pts = simplify(pts, e) if #pts >= 3 then out[#out + 1] = pts end end
+  for _, c in ipairs(list) do local pts = {} for i, p in ipairs(c) do pts[i] = { x = p[1] - 1, y = p[2] - 1 } end pts = simplify(pts, e) if #pts >= 3 or thin then out[#out + 1] = pts end end                     -- thin: giữ cả vùng một điểm hoặc một đường thẳng
   return out
 end
 local function edges_of(self, o)
@@ -1314,12 +1319,12 @@ im('cv_compare_image', function(self, other, o)
   local w, h = self:size() local w2, h2 = other:size() if w ~= w2 or h ~= h2 then return nil, 'cv_compare_image: hai ảnh phải cùng kích thước' end
   local d, err = cv.absdiff(self, other) if not d then return nil, err end
   local m = d:copy() m:cv_binaryzation(16)                                                          -- UNVERIFIED: ngưỡng khác biệt không có trong tài liệu
-  local s, why = shapes_of(m, o) if not s then return nil, why end
+  local s, why = shapes_of(m, o, true) if not s then return nil, why end
   if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s
 end)
 im('cv_find_shapes', function(self, shapes, o)
   if type(shapes) ~= 'table' then error('cv_find_shapes: cần tập hình', 2) end if o ~= nil and type(o) ~= 'table' then error('cv_find_shapes: đối số 2 phải là bảng tuỳ chọn', 2) end
-  for i, p in ipairs(shapes) do if type(p) ~= 'table' then error(('cv_find_shapes: hình %d phải là mảng đỉnh'):format(i), 2) end for k, q in ipairs(p) do if type(q) ~= 'table' or type(q.x) ~= 'number' or type(q.y) ~= 'number' then error(('cv_find_shapes: đỉnh %d của hình %d phải có x, y'):format(k, i), 2) end end end
+  for i, p in ipairs(shapes) do if type(p) ~= 'table' then error(('cv_find_shapes: hình %d phải là mảng đỉnh'):format(i), 2) end for k, q in ipairs(p) do if type(q) ~= 'table' or type(q.x) ~= 'number' or type(q.y) ~= 'number' or q.x - q.x ~= 0 or q.y - q.y ~= 0 then error(('cv_find_shapes: đỉnh %d của hình %d phải có x, y'):format(k, i), 2) end end end
   local found, err = self:cv_to_shapes(o and { closed = o.closed, blur_size = o.blur_size, canny_threshold1 = o.canny_threshold1, canny_threshold2 = o.canny_threshold2, approx_epsilon = o.approx_epsilon }) if not found then return nil, err end
   local lo, hi, lim = opt(o, 'min_area', -1), opt(o, 'max_area', -1), opt(o, 'diff_threshold', 0.001)
   -- Khác biệt hình dạng: 7 bất biến Hu của đa giác, so theo cv::matchShapes.

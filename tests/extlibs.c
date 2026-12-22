@@ -13,6 +13,7 @@
 #include <dlfcn.h>
 #include <netdb.h>
 #include <signal.h>
+#include <sys/resource.h>
 #include <pthread.h>
 #include <stdint.h>
 #include <stdatomic.h>
@@ -212,6 +213,12 @@ int main(int argc, char **argv){
     stop_case(__LINE__,"socket.sleep","local s = require('socket') sys.log('ARM') s.sleep(30) sys.log('KHONG')");
     stop_case(__LINE__,"socket udp receive","local s = require('socket') local u = s.udp() u:setsockname('127.0.0.1', 0) sys.log('ARM') u:receive() sys.log('KHONG')");
     stop_case(__LINE__,"socket.dns.toip treo","local s = require('socket') sys.log('ARM') s.dns.toip('treo.test') sys.log('KHONG')");
+    {   /* hết fd: không tạo được ống báo thì trả lỗi ngay, không rơi về lời gọi DNS chặn */
+        struct rlimit r, low; getrlimit(RLIMIT_NOFILE,&r); low = r; low.rlim_cur = 96; setrlimit(RLIMIT_NOFILE,&low);
+        run(__LINE__, "local s = require('socket') local p = file.currentdir() .. '/fd' file.write(p, 'x') local t = {} while true do local f = io.open(p) if not f then break end t[#t + 1] = f end local t0 = sys.tick()\n"
+            "for _, q in ipairs { 'toip', 'getaddrinfo', 'getnameinfo' } do local a, e = s.dns[q]('treo.test') assert(a == nil and type(e) == 'string', q) end assert(sys.tick() - t0 < 1000) for _, f in ipairs(t) do f:close() end", 0, NULL);
+        setrlimit(RLIMIT_NOFILE,&r);
+    }
     stop_case(__LINE__,"socket connect ten mien treo","local s = require('socket') sys.log('ARM') s.connect('treo.test', 80) sys.log('KHONG')");
     stop_case(__LINE__,"socket.http.request","local h = require('socket.http') sys.log('ARM') h.request('http://127.0.0.1:' .. os.getenv('HTTP_PORT') .. '/cham') sys.log('KHONG')");
     stop_case(__LINE__,"lcurl perform","local c = require('lcurl.safe') sys.log('ARM') c.easy{url = 'http://127.0.0.1:' .. os.getenv('HTTP_PORT') .. '/cham'}:perform() sys.log('KHONG')");

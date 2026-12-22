@@ -744,4 +744,18 @@ do {   // nối route -> scriptPath: tên kết thúc bằng Prepend + "/run" v�
     try? fm.removeItem(at: rs)
 }
 
+// yêu cầu HTTP: thân chunked đọc đủ; mô tả thân sai thì từ chối chứ không coi là rỗng
+do {
+    func parse(_ s: String) -> String {
+        switch HTTPRequest.parse(Data(s.utf8)) { case .more: return "…"; case .bad(let c): return "\(c)"; case .done(let r): return r.method + " " + r.path + "?" + r.rawQuery + " " + String(decoding: r.body, as: UTF8.self) }
+    }
+    let put = "PUT /api/file?path=x HTTP/1.1\r\nHost: a\r\n"
+    check(parse(put + "Transfer-Encoding: chunked\r\n\r\n3\r\nNEW\r\n0\r\n\r\n") == "PUT /api/file?path=x NEW", "chunked")
+    check(parse(put + "Transfer-Encoding: chunked\r\n\r\n3\r\nNE") == "…" && parse(put + "Content-Length: 5\r\n\r\nabc") == "…" && parse("GET / HT") == "…", "chưa đủ")
+    check(parse(put + "Content-Length: 3\r\n\r\nabcd") == "PUT /api/file?path=x abc" && parse("GET /a?b=c HTTP/1.1\r\n\r\n") == "GET /a?b=c ", "thường")
+    check(parse(put + "Content-Length: -1\r\n\r\n") == "400" && parse(put + "Content-Length: ba\r\n\r\n") == "400" && parse(put + "Transfer-Encoding: gzip\r\n\r\n") == "501" && parse(put + "Transfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\nabc") == "400"
+          && parse(put + "Transfer-Encoding: chunked\r\n\r\nzz\r\n") == "400" && parse(put + "Content-Length: 262145\r\n\r\n") == "413" && parse("\r\n\r\n") == "400", "sai thì từ chối")
+}
+check(WebApiCompat.maxListing == 5000, "trần danh sách")
+
 if fails == 0 { print("WEBAPI OK") } else { print("WEBAPI FAIL (\(fails))"); exit(1) }

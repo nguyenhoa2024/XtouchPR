@@ -145,6 +145,22 @@ for step in [1, 2, 7, 4096] {
 }
 check(talk(Data("PUT /x HTTP/1.1\r\n\(cred)Content-Length: 50\r\n\r\nngắn".utf8), step: 9) == "…" && !fm.fileExists(atPath: tmp.appendingPathComponent("x").path), "đứt giữa chừng không để lại tệp")
 check(try! fm.contentsOfDirectory(atPath: tmp.path) == ["bé.txt"], "không còn tệp tạm: \(try! fm.contentsOfDirectory(atPath: tmp.path))")
+do {      // điều kiện xét lại lúc ghi xong: hai máy cùng "chỉ tạo mới", máy gửi chậm không được đè; If-Match cũ không được xoá/đè/chuyển bản mới
+    func session() -> DavSession { DavSession(dav: dav, authenticate: auth()) }
+    func text(_ o: [DavSession.Output]) -> String { o.map { if case .data(let d) = $0 { return String(decoding: d, as: UTF8.self) }; return "" }.joined() }
+    let slow = session(); _ = slow.receive(Data("PUT /moi HTTP/1.1\r\n\(cred)If-None-Match: *\r\nContent-Length: 1\r\n\r\n".utf8))
+    check(talk(Data("PUT /moi HTTP/1.1\r\n\(cred)If-None-Match: *\r\nContent-Length: 1\r\n\r\nB".utf8), step: 99).hasPrefix("HTTP/1.1 201"), "máy nhanh tạo được")
+    check(text(slow.receive(Data("A".utf8))).hasPrefix("HTTP/1.1 412") && (try? String(contentsOf: tmp.appendingPathComponent("moi"), encoding: .utf8)) == "B", "máy chậm: 412, nội dung còn nguyên")
+    let tag = dav.handle(.init(method: "HEAD", target: "/moi", headers: [:]), writable: true).headers.first { $0.0 == "ETag" }?.1 ?? ""
+    let late = session(); _ = late.receive(Data("PUT /moi HTTP/1.1\r\n\(cred)If-Match: \(tag)\r\nContent-Length: 1\r\n\r\n".utf8))
+    try! Data("CC".utf8).write(to: tmp.appendingPathComponent("moi"))
+    check(!tag.isEmpty && text(late.receive(Data("D".utf8))).hasPrefix("HTTP/1.1 412"), "If-Match đổi trong lúc gửi")
+    for (m, extra) in [("DELETE", [:]), ("MOVE", ["destination": "/di"]), ("COPY", ["destination": "/di"])] as [(String, [String: String])] {
+        check(dav.handle(.init(method: m, target: "/moi", headers: extra.merging(["if-match": tag]) { $1 }), writable: true).status == 412, "\(m) với ETag cũ")
+    }
+    let now = dav.handle(.init(method: "HEAD", target: "/moi", headers: [:]), writable: true).headers.first { $0.0 == "ETag" }?.1 ?? ""
+    check(dav.handle(.init(method: "DELETE", target: "/moi", headers: ["if-match": "\"x\", \(now)"]), writable: true).status == 204, "ETag đúng thì xoá")
+}
 check(talk(Data("PUT /x HTTP/1.1\r\n\(cred)Content-Length: 1001\r\n\r\n".utf8), step: 9).hasPrefix("HTTP/1.1 413"), "quá trần tải lên")
 check(talk(Data("PUT /x HTTP/1.1\r\n\(cred)\r\n".utf8), step: 9).hasPrefix("HTTP/1.1 411") && talk(Data("GET / HTTP/1.1\r\n\r\n".utf8), step: 9).contains("WWW-Authenticate: Basic"), "411 / 401")
 let gone = talk(Data("HEAD /khong HTTP/1.1\r\n\(cred)\r\n".utf8), step: 9)

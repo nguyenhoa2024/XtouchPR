@@ -55,3 +55,16 @@ t = {} e = curl.easy{url = ftpb:gsub('//', '//u:p@') .. '/thu%20muc/tep.txt', wr
 -- tác vụ khác vẫn chạy trong lúc chờ mạng; nhiều lượt song song
 local ticks, done = 0, 0 for i = 1, 4 do thread.dispatch(function() local a, x = safe.easy{url = base .. '/cham', timeout_ms = 400, writefunction = function() end}:perform() assert(a == nil and x:no() == 28) done = done + 1 end) end
 thread.dispatch(function() while done < 4 do ticks = ticks + 1 sys.msleep(10) end end) t0 = sys.tick() while done < 4 do sys.msleep(10) end assert(ticks > 10 and sys.tick() - t0 < 1500, ticks)
+
+-- bỏ tuỳ chọn phương thức, form đã giải phóng, đọc tệp hỏng, đọc đúng kích thước khai, POSTFIELDSIZE
+do
+  local C, S = require('lcurl'), require('lcurl.safe')
+  local e = C.easy() for _, k in ipairs { { 'postfields', 'a', 'post' }, { 'nobody', true, 'nobody' }, { 'upload', true, 'upload' }, { 'httpget', true, 'httpget' } } do e:reset() e['setopt_' .. k[1]](e, k[2]) e['unsetopt_' .. k[3]](e) assert(e._how == nil, k[3]) end e:close()
+  assert(C.OPT_POSTFIELDSIZE == 60 and C.OPT_POSTFIELDSIZE_LARGE == 30120) e = S.easy() assert(e:setopt(60, 2) == e and e:setopt_postfieldsize_large(2) == e) e:close()
+  local f = C.form():add_content('x', 'abc') assert(#f:get() > 0) f:free() assert(not pcall(f.get, f) and not pcall(function() C.easy():setopt_httppost(f) end))
+  f = C.form() f:add_file('x', '.') local ok, why = pcall(f.get, f) assert(not ok and tostring(why):find('26'), tostring(why))
+  local p = file.currentdir() .. '/dong.txt' file.write(p, 'abcdef') local h = io.open(p, 'rb') local body = C.form():add_stream('x', 2, h):get() assert(body:find('\r\n\r\nab\r\n', 1, true) and h:seek() == 2) h:close() file.remove(p)
+end
+
+-- ngữ cảnh của READFUNCTION là false vẫn phải được truyền
+do local n, x, k local e = require('lcurl').easy() e:setopt_url(base .. '/m') e:setopt_post(1) e:setopt_postfieldsize(3) e:setopt_readfunction(function(...) n = select('#', ...) x, k = ... error('DUNG') end, false) assert(not pcall(e.perform, e)) assert(n == 2 and x == false and k == 3, tostring(n)) e:close() end

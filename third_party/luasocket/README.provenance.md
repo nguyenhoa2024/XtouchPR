@@ -34,7 +34,8 @@ tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên up
    Engine còn bọc mọi hàm/phương thức `socket.core` (`dbg_sock_call`, `iOS/AutoBridge.c`) để lời gọi bị Dừng ném
    "Đã dừng" NGAY (như `sys.msleep`).
    - `inet.c` + `usocket.c`: `getaddrinfo`/`getnameinfo`/`gethostby*` đi qua `moc_resolve.c` — tên miền phân giải ở một luồng riêng, nơi gọi chờ theo lát
-     <= 100 ms; Dừng -> bỏ mặc luồng đó (nó tự giải phóng khi hệ điều hành trả lời) và báo `EAI_AGAIN`. Địa chỉ dạng số hoặc không có móc Dừng: gọi thẳng.
+     <= 100 ms; Dừng -> bỏ mặc luồng đó (nó tự giải phóng khi hệ điều hành trả lời) và báo `EAI_AGAIN`. Địa chỉ dạng số hoặc không có móc Dừng: gọi thẳng. Hết fd/bộ nhớ/luồng:
+     báo `EAI_AGAIN` ngay, không quay về lời gọi chặn. `socket.dns.getnameinfo` trả `nil, lỗi` khi tra ngược hỏng (bản gốc đọc bộ đệm chưa ghi).
 2. **Không đổi tín hiệu cả tiến trình** — bỏ `signal(SIGPIPE, SIG_IGN)` trong `socket_open`; thay bằng `SO_NOSIGPIPE` trên
    từng socket tạo/nhận (Apple) + cờ `MSG_NOSIGNAL` ở `send`/`sendto` (Linux).
 

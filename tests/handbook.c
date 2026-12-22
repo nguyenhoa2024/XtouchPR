@@ -62,6 +62,13 @@ static void run(int line, const char *code, int want_rc, const char *want){
     if(rc != want_rc || (want && !strstr(out,want))){ fails++; printf("FAIL %d: rc=%d %s\n", line, rc, out); }
 }
 #define OK(code) run(__LINE__, code, 0, NULL)
+/* âm thanh, đèn, nguồn sự kiện: đếm bật/tắt để kiểm engine trả lại đúng trạng thái khi script xong */
+static int out_torch, out_sound, out_events, torch_stuck;
+int moc_host_device_action(const char *key, double arg, char **err){ if(strcmp(key,"flash")) return 0; if(torch_stuck && !arg){ torch_stuck--; if(err) *err = strdup("đèn bận"); return 1; } out_torch = arg != 0; return 0; }
+int moc_host_play_file(const char *path, int loops, char **err){ (void)path; (void)loops; (void)err; out_sound = 1; return 0; }
+int moc_host_stop_sound(void){ out_sound = 0; return 0; }
+int moc_host_event_source(const char *name){ out_events = name != NULL; return 0; }
+static void quiet(int line){ if(out_torch || out_sound || out_events){ fails++; printf("FAIL %d: còn bật sau khi script xong: đèn %d, âm thanh %d, sự kiện %d\n", line, out_torch, out_sound, out_events); out_torch = out_sound = out_events = 0; } }
 static void *stopper(void *a){ usleep(*(int*)a * 1000); g_stop = 1; return NULL; }
 static void *pauser(void *a){ (void)a; usleep(100000); g_pause = 1; usleep(600000); g_pause = 0; return NULL; }
 int main(int argc, char **argv){
@@ -249,6 +256,18 @@ int main(int argc, char **argv){
     }
 #endif
 #ifndef HB_ORT
+    {   /* mọi thứ script bật đều tắt khi xong, kể cả khi bật trong __gc lúc đóng máy ảo hoặc khi lần tắt đầu bị từ chối */
+        OK("assert(device.flash(true))"); quiet(__LINE__); OK("assert(device.flash_on()) assert(device.play_sound('/a.mp3', -1)) assert(thread.unregister_event('x') == false)"); quiet(__LINE__);
+        torch_stuck = 1; OK("assert(device.flash_on()) assert(device.flash_off() == false)"); quiet(__LINE__);
+        OK("x = setmetatable({}, { __gc = function() device.play_sound('/a.mp3', -1) end }) y = setmetatable({}, { __gc = function() device.flash_on() end }) z = setmetatable({}, { __gc = function() thread.register_event('xxtouch.call_callback', function() end) end })"); quiet(__LINE__);
+        logn = 0; logs[0] = 0; g_stop = 1; run(__LINE__, "sys.log('da chay')", 1, "Đã dừng"); g_stop = 0; if(strstr(logs,"da chay")){ fails++; printf("FAIL: Dừng trước khi chạy mà script vẫn chạy\n"); }
+    }
+    {   /* ảnh bán trong suốt lên bộ nhớ tạm: host nhận màu đã nhân alpha; ngân sách ảnh kiểm trước khi host cấp phát */
+        extern int moc_host_clip_get_image(int *, int *, unsigned char **, size_t); int w = 0, h = 0; unsigned char *px = NULL;
+        OK("assert(clipboard.set_image(image.new(2, 1, string.char(255, 0, 0, 128, 10, 20, 30, 255))))");
+        if(moc_host_clip_get_image(&w,&h,&px,64) || w != 2 || memcmp(px,(unsigned char[]){128,0,0,128,10,20,30,255},8)){ fails++; printf("FAIL: màu gửi lên bộ nhớ tạm\n"); } free(px); px = NULL;
+        OK("assert(clipboard.set_image(image.new(4096, 4000))) collectgarbage() local a, c = image.new(4096, 4000), image.new(4096, 4000) assert(a and c) local b, e = clipboard.get_image() assert(b == nil and e:find('ngân sách'))");
+    }
     {   /* phép ảnh nặng: Dừng phải có tác dụng ngay giữa hàm C, không đợi xong ảnh */
         static const char *const HEAVY[]={"cv.morphology_ex(im, 'gradient', 99, 'ellipse', 50)","cv.morphology_ex(im, 'open', 99, 'rect', 50)","cv.canny(im, 10, 20)","cv.find_contours(im)","im:cv_find_image(im:crop(0, 0, 300, 300), 99)"};
         for(size_t i=0;i<sizeof HEAVY/sizeof *HEAVY;i++){

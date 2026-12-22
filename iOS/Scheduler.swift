@@ -11,67 +11,6 @@ import Combine
 // (chủ dự án cấp — xem docs/PERMISSIONS.md). Vì vậy tác vụ tới hạn khi app bị treo sẽ
 // chạy bù vào lần mở app kế tiếp, không chạy đúng giây khi máy khóa.
 
-// Kiểu kích hoạt. Dùng struct (không phải enum associated-value) để Codable bền ở chế độ Swift 5.0.
-struct TaskTrigger: Codable, Equatable {
-    enum Kind: Int, Codable { case interval = 0, daily = 1 }
-    var kind: Kind = .interval
-    var intervalSeconds: Int = 3600     // dùng khi kind == .interval (tối thiểu 10s)
-    var hour: Int = 9                   // dùng khi kind == .daily (0..23)
-    var minute: Int = 0                 // dùng khi kind == .daily (0..59)
-
-    // Hạn chạy KẾ TIẾP dựa trên mốc cơ sở `base` = lần chạy gần nhất (hoặc lúc tạo nếu chưa chạy).
-    // Trả về đúng MỘT hạn (không nhảy qua chu kỳ lỡ): tới hạn thì chạy một lần, sau đó base=now
-    // nên lần sau tính lại từ now (không dồn chạy liên tục). Giá trị có thể nằm trong QUÁ KHỨ => quá hạn.
-    // Dùng CHUNG cho cả quyết định chạy (dispatch) lẫn hiển thị, nên widget/UI luôn nhất quán.
-    func deadline(base: Date, calendar: Calendar = .current) -> Date {
-        switch kind {
-        case .interval:
-            return base.addingTimeInterval(TimeInterval(max(10, intervalSeconds)))
-        case .daily:
-            var comp = DateComponents()
-            comp.hour = min(23, max(0, hour))
-            comp.minute = min(59, max(0, minute))
-            comp.second = 0
-            // Lần xuất hiện đầu tiên của giờ:phút SAU mốc base (hôm nay nếu base trước giờ đó, nếu không thì hôm sau).
-            return calendar.nextDate(after: base, matching: comp, matchingPolicy: .nextTime, repeatedTimePolicy: .first)
-                ?? base.addingTimeInterval(86400)
-        }
-    }
-
-    var summary: String {
-        switch kind {
-        case .interval:
-            let s = max(10, intervalSeconds)
-            if s % 3600 == 0 { return String(format: tr("Mỗi %d giờ"), s / 3600) }
-            if s % 60 == 0 { return String(format: tr("Mỗi %d phút"), s / 60) }
-            return String(format: tr("Mỗi %d giây"), s)
-        case .daily:
-            return String(format: tr("Hằng ngày %02d:%02d"), min(23, max(0, hour)), min(59, max(0, minute)))
-        }
-    }
-}
-
-struct ScheduledTask: Codable, Identifiable, Equatable {
-    var id = UUID()
-    var name: String = ""
-    var script: String = ""
-    /// Tác vụ trỏ tới TỆP script (đường dẫn tương đối trong Documents) thay cho mã inline; nil = dùng `script`.
-    /// Optional -> JSON cũ (không có khoá) vẫn đọc được.
-    var scriptFile: String? = nil
-    var trigger = TaskTrigger()
-    var enabled: Bool = true
-    var createdAt = Date()
-    var lastRunAt: Date? = nil
-    var lastOK: Bool? = nil
-    var lastMessage: String = ""
-
-    // Hạn chạy kế tiếp (có thể quá hạn). Mốc cơ sở = lần chạy gần nhất, hoặc lúc tạo nếu chưa chạy.
-    var deadline: Date {
-        trigger.deadline(base: lastRunAt ?? createdAt)
-    }
-    var isOverdue: Bool { enabled && deadline <= Date() }
-}
-
 struct RunRecord: Codable, Identifiable, Equatable {
     var id = UUID()
     var taskName: String
@@ -180,6 +119,7 @@ final class Scheduler: ObservableObject {
     }
 
     private func runDue(now: Date, completion: @escaping (Bool) -> Void) {
+        for i in tasks.indices { var t = tasks[i]; if t.followClock(now: now) { tasks[i] = t } }        // chỉ ghi khi đồng hồ vừa bị vặn lùi
         guard !AutomationHost.shared.running, let idx = dueTaskIndex(now: now) else {
             publishStatus(now: now)
             completion(false)
@@ -187,7 +127,7 @@ final class Scheduler: ObservableObject {
         }
 
         // Đánh dấu đã chạy NGAY (trước khi dispatch) để tick kế tiếp không chạy trùng.
-        tasks[idx].lastRunAt = now
+        tasks[idx].ran(at: now)
         let task = tasks[idx]
         let taskID = task.id
         publishStatus(now: now)

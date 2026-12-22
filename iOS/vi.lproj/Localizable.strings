@@ -791,3 +791,8 @@
 "Đã lưu “%@” vào Tệp." = "Đã lưu “%@” vào Tệp.";
 "Đã nhận %ld mục, %ld mục lỗi: %@" = "Đã nhận %ld mục, %ld mục lỗi: %@";
 "Ảnh %ld × %ld quá lớn để mở trên máy này." = "Ảnh %ld × %ld quá lớn để mở trên máy này.";
+"Tham số chạy quá dài" = "Tham số chạy quá dài";
+"“%@” đã bị thay bằng mục khác — hãy tải lại danh sách rồi thử lại." = "“%@” đã bị thay bằng mục khác — hãy tải lại danh sách rồi thử lại.";
+"Gói cần iOS %@ trở lên, máy đang chạy iOS %@." = "Gói cần iOS %@ trở lên, máy đang chạy iOS %@.";
+"… (đã cắt, dài %ld byte)" = "… (đã cắt, dài %ld byte)";
+"Yêu cầu không hợp lệ" = "Yêu cầu không hợp lệ";

@@ -701,7 +701,7 @@ private struct XuiListEditor: View {
                     }
                 }
                 .onAppear { check.run(cell, draft) }
-                .onChange(of: draft) { check.run(cell, $0) }
+                .onChange(of: TextDocument.Bytes(draft)) { check.run(cell, $0.text) }
             }
         }
     }
@@ -808,7 +808,7 @@ private struct XuiTextField: View {
         }
         .disabled(cell.readonly)
         .onAppear { text = stored; base = stored }
-        .onChange(of: stored) { v in if !focused || text == base { text = v; base = v } }
+        .onChange(of: TextDocument.Bytes(stored)) { v in if !focused || TextDocument.same(text, base) { text = v.text; base = v.text } }
         .onChange(of: focused) { on in if on { base = stored; text = stored } else { commit() } }
         .onDisappear(perform: commit)
     }
@@ -830,11 +830,11 @@ private struct XuiTextField: View {
     /// Không sửa gì -> nhận giá trị mới nhất (script có thể vừa đổi), không ghi ngược giá trị cũ.
     private func commit() {
         guard !asks else { return }
-        if text == base { text = stored; base = stored } else { base = text; save(text) }
+        if TextDocument.same(text, base) { text = stored; base = stored } else { base = text; save(text) }
     }
     private func save(_ s: String) {
         let cell = cell, page = page
-        Task { _ = await page.submit(cell, s) { if text == s { text = stored; base = stored } } }
+        Task { _ = await page.submit(cell, s) { if TextDocument.same(text, s) { text = stored; base = stored } } }
     }
 }
 
@@ -865,14 +865,14 @@ private struct XuiTextArea: View {
             }
             .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
             .onAppear { if !ready { text = stored; base = stored; ready = true } }
-            .onChange(of: text) { if ready { check.run(cell, $0) } }
-            .onChange(of: stored) { v in if text == base { text = v; base = v } }
+            .onChange(of: TextDocument.Bytes(text)) { if ready { check.run(cell, $0.text) } }
+            .onChange(of: TextDocument.Bytes(stored)) { v in if TextDocument.same(text, base) { text = v.text; base = v.text } }
             .onDisappear(perform: commit)
     }
     /// Rời màn hình: chỉ ghi khi người dùng đã sửa. Giá trị vừa bị nơi khác đổi thì giữ bản người dùng sửa và nói rõ.
     private func commit() {
-        guard ready, !cell.readonly, text != base else { return }
-        let cell = cell, page = page, value = text, moved = stored != base
+        guard ready, !cell.readonly, !TextDocument.same(text, base) else { return }
+        let cell = cell, page = page, value = text, moved = !TextDocument.same(stored, base)
         base = text
         Task {
             if await page.submit(cell, value), moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) }

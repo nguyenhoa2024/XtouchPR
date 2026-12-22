@@ -649,20 +649,21 @@ function M.is_text_tokenizer(v) return type(v) == 'table' and getmetatable(v) ==
 local function wait(job, e) if not job then fail('%s', tostring(e)) end while not job:done() do msleep(4) end local r, why = N.result(job) if r == nil then fail('%s', tostring(why)) end return r end
 M.compile_model = safe(function(path) if type(path) ~= 'string' then fail('đường dẫn mô hình phải là chuỗi') end local ok, r = pcall(wait, N.compile(path)) if not ok then fail('%s', tostring(r)) end return r end)
 local UNITS = { all = 1, cpu_only = 1, cpu = 1, cpu_and_gpu = 1, gpu = 1, cpu_and_neural_engine = 1, ane = 1, neural_engine = 1 }
+local CROPS = { [0] = 1, [1] = 1, [2] = 1, [0x101] = 1, [0x102] = 1 }                          -- VNImageCropAndScaleOption: giữa, vừa khung, lấp đầy; 0x101, 0x102 = kèm xoay 90° ngược chiều (iOS 17)
 local Request, Vision, state = {}, {}, setmetatable({}, { __mode = 'k' }) Request.__index, Vision.__index = Request, Vision
 local function names_of(f) local n = {} for k in pairs(f) do n[#n + 1] = k end table.sort(n) return n end
 local function open(a, vision)
   local o = type(a) == 'table' and a or { compiled_model_path = a } local path = o.compiled_model_path if type(path) ~= 'string' then fail('thiếu compiled_model_path') end
   local units = o.uses_cpu_only and 'cpu_only' or o.compute_units or 'all' units = type(units) == 'string' and units:lower() or units if not UNITS[units] then fail('compute_units không hợp lệ: %s', tostring(units)) end
-  local crop = o.image_crop_and_scale_option and integer(o.image_crop_and_scale_option, 'image_crop_and_scale_option') or 2                                              -- UNVERIFIED: mặc định 2 = co giãn cả ảnh, để khung trả về khớp ảnh vào
+  local crop = o.image_crop_and_scale_option and integer(o.image_crop_and_scale_option, 'image_crop_and_scale_option') or 2 if not CROPS[crop] then fail('image_crop_and_scale_option không hợp lệ: %d', crop) end                                              -- UNVERIFIED: mặc định 2 = co giãn cả ảnh, để khung trả về khớp ảnh vào
   local m = wait(N.open(path, units, vision, crop)) local text, e = N.model_info(m) if not text then fail('%s', tostring(e)) end local info = json.decode(text)
-  local r = setmetatable({}, vision and Vision or Request) state[r] = { model = m, info = info, units = units, cpu = o.uses_cpu_only and true or false, crop = crop, vision = vision, inputs = names_of(info.inputs), outputs = names_of(info.outputs) } return r
+  local r = setmetatable({}, vision and Vision or Request) state[r] = { model = m, info = info, units = units, cpu = units == 'cpu_only' or units == 'cpu', crop = crop, vision = vision, inputs = names_of(info.inputs), outputs = names_of(info.outputs) } return r
 end
 local function live(r) local s = state[r] if not s then fail('không phải đối tượng suy luận') end if not s.model then fail('đối tượng suy luận đã đóng') end return s end
 local function solid(name, t) for _, n in ipairs(shape_of(t)) do if n == 0 then fail('đầu vào "%s": tensor rỗng', name) end end return t end
 local function feature(name, d, v)                                                             -- giá trị Lua -> {tên, giá trị[, là từ điển]}. Kiểm loại ở đây: ngoại lệ Objective-C trong CoreML làm sập ứng dụng
   if type(v) == 'table' then
-    if d.type == 'dictionary' then local items, key = {}, 'string' for k, x in pairs(v) do if type(k) == 'number' then key = 'int64' end items[#items + 1] = { k, tonumber(x) or fail('đầu vào "%s": giá trị từ điển phải là số', name) } end return { name, json.encode { key = key, items = items }, true } end
+    if d.type == 'dictionary' then local items, key = {}, nil for k, x in pairs(v) do local kind = type(k) == 'string' and k or math.tointeger(k) if not kind or key and key ~= type(kind) then fail('đầu vào "%s": khoá từ điển phải toàn chuỗi hoặc toàn số nguyên', name) end key = type(kind) items[#items + 1] = { kind, tonumber(x) or fail('đầu vào "%s": giá trị từ điển phải là số', name) } end return { name, json.encode { key = key == 'number' and 'int64' or 'string', items = items }, true } end
     if d.type ~= 'multi_array' then fail('đầu vào "%s" cần %s, nhận bảng', name, d.type) end
     local s = d.shape if s and #s > 0 then local n, c = 1, 0 for _, x in ipairs(s) do n = n * x end local function count(q) for _, x in ipairs(q) do if type(x) == 'table' then count(x) else c = c + 1 end end end count(v) if n ~= c then s = nil end end
     return { name, solid(name, tensor_from(v, s and #s > 0 and s or nil, d.data_type, false)) }

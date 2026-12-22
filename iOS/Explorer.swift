@@ -212,6 +212,7 @@ struct Explorer: View {
     @State private var downloading = false
     @State private var selecting = false          // chọn nhiều (như "%lu Selected" của bản gốc)
     @State private var picked = Set<URL>()
+    @State private var pickedFiles: [URL: FileOps.FileID] = [:]        // mục nào trên đĩa lúc được chọn
     @State private var confirmBatch = false
     @State private var batchLoses = false        // trong nhóm sắp xoá có thay đổi chưa lưu
     @State private var working = false           // đang ghi/xoá/đổi tên ngoài main
@@ -298,9 +299,13 @@ struct Explorer: View {
         } then: { (saved: URL) in journal.record(String(format: tr("Đã lưu %@"), saved.lastPathComponent)) }
     }
 
-    struct XpaClash { let file: URL, name: String }
+    struct XpaClash {
+        let file: URL, found: [XppPackage.Existing]
+        var names: [String] { found.map(\.name) }
+        var title: String { String(format: tr("Đã có gói %@. Thay bằng gói mới?"), names.prefix(6).joined(separator: ", ") + (names.count > 6 ? "… (\(names.count))" : "")) }
+    }
     /// Cài gói `.xpa` vào thư mục đang xem; trùng tên -> hỏi trước khi thay.
-    private func installPackage(_ file: URL, replace: Bool = false) {
+    private func installPackage(_ file: URL, replacing: [XppPackage.Existing] = []) {
         guard !blocked, allowed else { return }
         archiving = true
         let dir = dirComps
@@ -309,12 +314,12 @@ struct Explorer: View {
             let done = await Task.detached(priority: .userInitiated) {
                 Result { () throws -> [String] in
                     guard let zip = ZipReader.open(file.path) else { throw XppPackage.Failure(message: tr("Không mở được tệp .xpa (hỏng hoặc không phải ZIP).")) }
-                    return try FileWriteGate.exclusive { try XppPackage.install(zip, root: Explorer.home, into: dir, clash: replace ? .replace : .fail) }
+                    return try FileWriteGate.exclusive { try XppPackage.install(zip, root: Explorer.home, into: dir, clash: .only(replacing)) }
                 }
             }.value
             switch done {
             case .success(let names): journal.record(String(format: tr("Đã cài gói %@"), names.joined(separator: ", "))); refresh()
-            case .failure(let e as XppPackage.Exists): xpaClash = XpaClash(file: file, name: e.name)
+            case .failure(let e as XppPackage.Exists): xpaClash = XpaClash(file: file, found: e.found)
             case .failure(let e): error = e.localizedDescription
             }
         }
@@ -346,8 +351,8 @@ struct Explorer: View {
         if !folder && !suffix.isEmpty && !PathBytes.hasExtension(value, suffix) { value += "." + suffix }
         let url = directory.appendingPathComponent(value, isDirectory: folder), isFolder = folder
         if let old = editing {
-            let source = old.id, rel = comps(old).joined(separator: "/")
-            mutate { try FileManager.default.moveItem(at: source, to: url) } then: { _ in      // liên kết: đổi tên chính liên kết
+            let source = old.id, at = comps(old), rel = at.joined(separator: "/"), root = Explorer.home, file = old.file
+            mutate { try FileOps.rename(root: root, at, to: value, expect: file) } then: { _ in      // liên kết: đổi tên chính liên kết
                 followSelection(fromRel: rel, to: url)
                 router.moved(from: source, to: url)
                 journal.record(tr("Đã đổi tên"))
@@ -375,8 +380,8 @@ struct Explorer: View {
     }
 
     private func remove(_ item: Entry) {
-        let target = comps(item), url = item.id, root = Explorer.home
-        mutate { try FileOps.remove(root: root, target) } then: { _ in            // liên kết: chỉ xoá liên kết
+        let target = comps(item), url = item.id, root = Explorer.home, file = item.file
+        mutate { try FileOps.remove(root: root, target, expect: file) } then: { _ in            // liên kết: chỉ xoá liên kết
             followSelection(fromRel: target.joined(separator: "/"), to: nil)
             router.removed(url)
             journal.record(tr("Đã xóa mục"))
@@ -389,8 +394,9 @@ struct Explorer: View {
         guard allowed else { return }
         guard let dir = Self.folderComps(destination) else { error = FileOps.Failure.outside.errorDescription ?? ""; return }
         switch p.mode {
-        case .move: transfer(comps(p.items), into: dir)
-        case .copy: transfer(comps(p.items), into: dir, copy: true)
+        case .move, .copy:
+            let list = comps(p.items)
+            transfer(list, into: dir, copy: p.mode == .copy, expect: Dictionary(zip(list, p.items.map(\.file)), uniquingKeysWith: { a, _ in a }))
         case .link: if let one = p.items.first { createLink(one, in: destination) }
         }
     }
@@ -402,19 +408,19 @@ struct Explorer: View {
 
     /// Chuyển nhiều mục (kéo thả / "Di chuyển…") ngoài main, trong cùng khoá ghi với Web Control. Từng mục độc lập; script đã
     /// chọn và tệp đang mở ở cột nội dung đi theo.
-    private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false) {
+    private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false, expect: [[String]: FileOps.FileID] = [:]) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         working = true
         Task {
             defer { working = false }
-            let out = await carry(items, into: dir, copy: copy)
+            let out = await carry(items, into: dir, copy: copy, expect: expect)
             error = out.failed.first?.reason ?? ""
             picked.removeAll()
             refresh()
         }
     }
 
-    private func carry(_ items: [[String]], into dir: [String], copy: Bool) async -> FileOps.Outcome {
+    private func carry(_ items: [[String]], into dir: [String], copy: Bool, expect: [[String]: FileOps.FileID] = [:]) async -> FileOps.Outcome {
         if let why = FileOps.refusal(items: items, into: dir, copy: copy) {
             var none = FileOps.Outcome()
             if why != .sameFolder { none.failed.append(([], why.errorDescription ?? "")) }
@@ -422,7 +428,7 @@ struct Explorer: View {
         }
         let root = Explorer.home
         let out = await Task.detached(priority: .userInitiated) {
-            FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy) }
+            FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy, expect: expect) }
         }.value
         for d in out.done where !copy {
             followSelection(fromRel: d.from.joined(separator: "/"), to: Self.url(d.to))
@@ -610,7 +616,7 @@ struct Explorer: View {
     @ViewBuilder private func opener(_ item: Entry) -> some View {
         if item.package, let target = item.target {
             Button { openPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
-        } else if let target = item.target, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
+        } else if let target = item.target, !item.folder, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
             Button { installPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
         } else if let target = item.target, !item.folder, SnippetSpec.isSnippet(target), shownComps.starts(with: ["lua", "scripts"]) {
             Button { openSnippet(item, target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
@@ -791,6 +797,7 @@ struct Explorer: View {
         let scope = picked.intersection(model.shown.ids)     // chỉ xoá mục đang hiển thị (đúng như đã xác nhận)
         guard !scope.isEmpty else { return }
         let dir = dirComps, root = Explorer.home, total = scope.count, step = max(1, total / 100)
+        let expect = scope.reduce(into: [String: FileOps.FileID]()) { $0[$1.lastPathComponent] = pickedFiles[$1] ?? model.shown.files[$1] }
         working = true
         progress = (0, total)
         Task {
@@ -798,7 +805,7 @@ struct Explorer: View {
             let out = await Task.detached(priority: .userInitiated) {
                 FileOps.removeEach(scope.map { dir + [$0.lastPathComponent] }, tick: { n in
                     if n % step == 0 { DispatchQueue.main.async { if progress != nil { progress = (n, total) } } }
-                }) { item in try FileWriteGate.exclusive { try FileOps.remove(root: root, item) } }     // liên kết: chỉ xoá liên kết
+                }) { item in try FileWriteGate.exclusive { try FileOps.remove(root: root, item, expect: item.last.flatMap { expect[$0] }) } }     // liên kết: chỉ xoá liên kết
             }.value
             for item in out.removed { followSelection(fromRel: item.joined(separator: "/"), to: nil) }
             router.removed(out.removed.compactMap(\.last), in: directory)
@@ -864,7 +871,7 @@ struct Explorer: View {
     }
 
     private static func symbol(_ item: Entry) -> String {
-        if item.package || PathBytes.hasExtension(item.name, "xpa") { return "shippingbox.fill" }
+        if item.package || (!item.folder && PathBytes.hasExtension(item.name, "xpa")) { return "shippingbox.fill" }
         if item.folder { return "folder.fill" }
         guard let type = UTType(filenameExtension: item.id.pathExtension) else { return "doc" }
         if type.conforms(to: .image) { return "photo" }
@@ -1007,7 +1014,9 @@ struct Explorer: View {
             Button(String(format: tr("Xóa %@"), item.name), role: .destructive) { remove(item) }
         }
         // Chọn nhiều CHỈ trong các mục đang hiển thị: đổi bộ lọc/danh sách -> bỏ chọn mục bị ẩn (R8-07).
-        .onChange(of: model.stamp) { _ in if !picked.isEmpty { picked.formIntersection(model.shown.ids) } }
+        // Tệp đã chọn bị thay bằng tệp khác cùng tên thì cũng bỏ chọn.
+        .onChange(of: model.stamp) { _ in if !picked.isEmpty { picked = picked.filter { model.shown.files[$0] != nil && model.shown.files[$0] == pickedFiles[$0] } } }
+        .onChange(of: picked) { now in pickedFiles = now.reduce(into: [:]) { $0[$1] = pickedFiles[$1] ?? model.shown.files[$1] } }
         .confirmationDialog(String(format: tr("Xóa %ld mục đã chọn (gồm cả nội dung thư mục)?"), picked.count)
                                 + (batchLoses ? "\n" + tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : ""),
                             isPresented: $confirmBatch, titleVisibility: .visible) {
@@ -1035,9 +1044,9 @@ struct Explorer: View {
         .sheet(item: $aboutPackage) { item in
             NavStack { PackageDetails(url: item.target ?? item.id).toolbar { Button(tr("Đóng")) { aboutPackage = nil } } }
         }
-        .confirmationDialog(xpaClash.map { String(format: tr("Đã có gói %@. Thay bằng gói mới?"), $0.name) } ?? "", isPresented: Binding(
+        .confirmationDialog(xpaClash?.title ?? "", isPresented: Binding(
             get: { xpaClash != nil }, set: { if !$0 { xpaClash = nil } }), titleVisibility: .visible, presenting: xpaClash) { c in
-            Button(tr("Thay gói cũ"), role: .destructive) { installPackage(c.file, replace: true) }
+            Button(tr("Thay gói cũ"), role: .destructive) { installPackage(c.file, replacing: c.found) }
             Button(tr("Hủy"), role: .cancel) {}
         }
         .sheet(item: $placing) { p in

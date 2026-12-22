@@ -63,8 +63,7 @@ struct SchedulerPanel: View {
                     live.name = saved.name
                     live.script = saved.script
                     live.scriptFile = saved.scriptFile
-                    live.trigger = saved.trigger
-                    live.enabled = saved.enabled
+                    live.reschedule(saved.trigger, enabled: saved.enabled)
                     scheduler.tasks[i] = live
                 }
                 scheduler.publishStatus()
@@ -101,7 +100,7 @@ struct SchedulerPanel: View {
                 get: { scheduler.tasks.first { $0.id == task.id }?.enabled ?? false },
                 set: { v in
                     if let i = scheduler.tasks.firstIndex(where: { $0.id == task.id }) {
-                        scheduler.tasks[i].enabled = v; scheduler.publishStatus()
+                        scheduler.tasks[i].reschedule(scheduler.tasks[i].trigger, enabled: v); scheduler.publishStatus()
                     }
                 })).labelsHidden().accessibilityLabel(Text(task.name))
         }

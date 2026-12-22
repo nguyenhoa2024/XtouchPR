@@ -551,7 +551,27 @@
      int n;
  
      int top = lua_gettop(L);
-@@ -1798,7 +1972,24 @@
+@@ -1779,10 +1953,15 @@
+         lua_createtable(L, columns, 0);
+         lua_pushvalue(L, -1);
+         lua_replace(L, 5);
+-        for (n = 0; n < columns;) {
+-            lua_pushstring(L, names[n++]);
+-            lua_rawseti(L, -2, n);
+-        }
++    }
++    /* MOC: nhiều câu lệnh trong một lần exec có số cột và tên cột khác nhau: cập nhật mỗi hàng, xoá phần dư của câu trước (vẫn dùng lại hai bảng) */
++    for (n = (int)lua_rawlen(L, -1); n > columns; n--) {
++        lua_pushnil(L); lua_rawseti(L, -2, n);
++        lua_pushnil(L); lua_rawseti(L, -3, n);
++    }
++    for (n = 0; n < columns;) {
++        lua_pushstring(L, names[n++]);
++        lua_rawseti(L, -2, n);
+     }
+ 
+     /* call lua function */
+@@ -1798,7 +1977,24 @@
      }
  
      lua_settop(L, top);
@@ -577,7 +597,7 @@
  }
  
  static int db_exec(lua_State *L) {
-@@ -1818,12 +2009,16 @@
+@@ -1818,12 +2014,16 @@
          lua_pushnil(L);     /* column names not known at this point */
          lua_newtable(L);    /* column values table */
  
@@ -594,7 +614,7 @@
  
      lua_pushinteger(L, result);
      return 1;
-@@ -1896,12 +2091,16 @@
+@@ -1896,12 +2096,16 @@
  
      if (svm->temp) {
          /* finalize and check for errors */
@@ -611,7 +631,16 @@
      }
  
      if (result != SQLITE_OK) {
-@@ -2024,6 +2223,7 @@
+@@ -1971,7 +2175,7 @@
+ 
+         if (nargs == 1 && lua_istable(L, 2)) {
+             int result;
+-            if ((result = dbvm_bind_table_fields (L, 2, nargs, svm->vm)) != SQLITE_OK) {
++            if ((result = dbvm_bind_table_fields (L, 2, sqlite3_bind_parameter_count(svm->vm), svm->vm)   /* MOC: bản gốc truyền nargs = 1, các tham số sau thành NULL */) != SQLITE_OK) {
+                 lua_pushstring(L, sqlite3_errstr(result));
+                 cleanupvm(L, svm);
+                 lua_error(L);
+@@ -2024,6 +2228,7 @@
  
  static int db_close(lua_State *L) {
      sdb *db = lsqlite_checkdb(L, 1);
@@ -619,7 +648,7 @@
      lua_pushinteger(L, cleanupdb(L, db));
      return 1;
  }
-@@ -2032,6 +2232,7 @@
+@@ -2032,6 +2237,7 @@
      sdb *db = lsqlite_checkdb(L, 1);
      /* cleanup temporary only tables? */
      int temp = lua_toboolean(L, 2);
@@ -627,7 +656,7 @@
  
      /* free associated virtual machines */
      lua_pushlightuserdata(L, db);
-@@ -2044,7 +2245,9 @@
+@@ -2044,7 +2250,9 @@
  
          if ((!temp || svm->temp) && svm->vm)
          {
@@ -637,7 +666,7 @@
              svm->vm = NULL;
          }
  
-@@ -2091,10 +2294,12 @@
+@@ -2091,10 +2299,12 @@
  
  #ifndef _WIN32
  static int lsqlite_temp_directory(lua_State *L) {
@@ -653,7 +682,7 @@
          if (sqlite3_temp_directory) {
              sqlite3_free((char*)sqlite3_temp_directory);
          }
-@@ -2105,7 +2310,7 @@
+@@ -2105,7 +2315,7 @@
              sqlite3_temp_directory = NULL;
          }
      }
@@ -662,7 +691,7 @@
      return 1;
  }
  #endif
-@@ -2124,6 +2329,7 @@
+@@ -2124,6 +2334,7 @@
  
      if (SQLITE3_OPEN(filename, &db->db, flags) == SQLITE_OK) {
          /* database handle already in the stack - return it */
@@ -670,7 +699,7 @@
          return 1;
      }
  
-@@ -2155,21 +2361,10 @@
+@@ -2155,21 +2366,10 @@
  This is possible with lightuserdata, however. See: db_get_ptr().
  */
  static int lsqlite_open_ptr(lua_State *L) {

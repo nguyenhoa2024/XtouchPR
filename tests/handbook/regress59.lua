@@ -1,0 +1,29 @@
+-- Hồi quy các lỗi review chéo đợt 59 tìm ra. Mọi tệp nằm trong thư mục con r59 của thư mục tạm mà tests/handbook.c đứng.
+local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
+local function refuse(what, ...) local a, e = ... if a ~= nil or type(e) ~= 'string' then error(what .. ': phải trả nil + lý do, nhận ' .. tostring(a), 2) end return e end
+local dir = file.currentdir() .. '/r59/' assert(file.mkdir_p(dir))
+
+-- huỷ ảnh trong __gc qua một coroutine
+for _ = 1, 6 do local a = image.new(1600, 1600) do local t = setmetatable({}, { __gc = function() coroutine.resume(coroutine.create(function() a:destroy() end)) end }) end assert(a:resize_copy(2, 2)) local b = cv.resize(a, 3, 3) assert(b) end collectgarbage() collectgarbage()
+local d = image.new(4, 4) d:destroy() eq(select(1, d:size()), 0, 'gọi thường thì giải phóng ngay')
+
+-- tải vào liên kết mà đích chưa có: tạo đích, liên kết còn nguyên
+assert(file.link('that', dir .. 'lk', true)) assert(file.link('lk', dir .. 'lk2', true)) assert(http.download('test://echo', dir .. 'lk2')) eq(file.read(dir .. 'that'), 'GET|') eq(lfs.symlinkattributes(dir .. 'lk2', 'mode'), 'link') eq(lfs.symlinkattributes(dir .. 'lk', 'mode'), 'link')
+assert(file.link('vong', dir .. 'vong', true)) eq((http.download('test://echo', dir .. 'vong')), false)
+
+-- plist: không đụng biến toàn cục của script; khoá rỗng; ký hiệu ký tự sai; thẻ đóng sai; <? ?> giữa chữ
+_ = 44 eq(plist.load('<?xml version="1.0"?><!-- a --><plist><dict><key/><string>v</string><key /><string>w</string></dict></plist>')[''], 'w') eq(_, 44, 'biến toàn cục _')
+local function one(s) local t = plist.load('<plist><array><string>' .. s .. '</string></array></plist>') return t and t[1] end
+eq(one('a<?p x?>b'), 'ab') eq(one('&#x000041;&#0000066;'), 'AB') eq(one('A & B'), 'A & B') for _, s in ipairs { '&#x10000000000000041;', '&#1;', '&#0;', '&#xFFFE;', '&#xD800;', '&#x110000;', '&unknown;', '&#99999999999999999999;' } do eq(one(s), nil, s) end eq(plist.load('<plist><array></array x></plist>'), nil) assert(plist.load('<plist><array></array ></plist >'))
+
+-- kẹp: biên nguyên và biên thực lẫn nhau
+local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu', o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 1, b + 0.0)) eq(o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 0.0, b + 1):get(1), b + 1)
+
+-- ảnh: đọc/ghi màu trên ảnh giữ màu đã nhân alpha (nạp từ byte) giống ảnh tạo mới; ghi hỏng giữa chừng không đổi gì
+local raw = image.new(2, 1, string.char(128, 0, 0, 128, 9, 9, 9, 255)) local function paste(im) local v = image.new(2, 1, ('\0'):rep(8)) v:draw_image(im) return ('%06x %d'):format(v:get_color(0, 0)) end
+assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local c, a = got:get_color(0, 0) assert(math.abs((c >> 16) - 128) <= 1 and a == 128, ('%x %d'):format(c, a)) got:set_pixel(1, 1, 128, 0, 0, 128) c, a = got:get_color(0, 0) eq(c, 0x800000) eq(a, 128) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x80800000) eq(paste(got), paste(raw))
+eq(pcall(raw.set_pixel, raw, 1, 1, 12, 34, 'hỏng'), false) eq(select(1, raw:get_color(0, 0)), 0x800000, 'không ghi dở')
+eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20)), 0, 'đúng bằng ngưỡng vẫn nhận') eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20.01)), -1)
+
+-- zip: đường dẫn có NUL, tên rất dài
+eq(pcall(zip.open, dir .. 'z.zip\0.bak', zip.CREATE), false) eq(file.exists(dir .. 'z.zip'), false) local long = ('đ/'):rep(350) .. 'x' local z = assert(zip.open(dir .. 'z.zip', zip.CREATE)) assert(z:add(long, 'a')) z:close() z = assert(zip.open(dir .. 'z.zip', zip.RDONLY)) eq(z:name(1), long) eq(pcall(z.extract, z, dir .. 'ra\0x'), false) z:close()

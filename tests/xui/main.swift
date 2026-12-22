@@ -190,9 +190,12 @@ check((try? Data(contentsOf: dir.appendingPathComponent("Gói A.xpp/res/x.bin"))
 put("home/lua/scripts/Gói A.xpp/cu.txt", "cũ")
 if case .failure(let e) = install("ok.xpa") { check(e is XppPackage.Exists && text("lua/scripts/Gói A.xpp/cu.txt") == "cũ", "trùng tên: \(e)") } else { check(false, "phải báo trùng") }
 check((try? install("badinfo.xpa", .replace).get()) == nil && text("lua/scripts/Gói A.xpp/cu.txt") == "cũ", "Info.lua hỏng: giữ bản cũ")
+func present(_ n: String) -> XppPackage.Existing { var st = stat(); lstat(dir.appendingPathComponent(n).path, &st); return .init(name: n, file: .init(st)) }
+check((try? install("ok.xpa", .only([.init(name: "khác.xpp", file: present("Gói A.xpp").file)])).get()) == nil && text("lua/scripts/Gói A.xpp/cu.txt") == "cũ", "chỉ thay gói đã đồng ý")
 check((try? install("ok.xpa", .replace).get()) != nil && text("lua/scripts/Gói A.xpp/cu.txt") == nil && text("lua/scripts/Gói A.xpp/main.lua") == "return 2", "thay bản cũ")
 check((try? install("two.xpa").get())?.sorted() == ["A.xpp", "B.xpp"], "nhiều gói")
 put("home/lua/scripts/A.xpp/cu.txt", "A cũ"); put("home/lua/scripts/B.xpp/cu.txt", "B cũ")
+if case .failure(let e as XppPackage.Exists) = install("two.xpa", .only([present("A.xpp")])) { check(e.names.sorted() == ["A.xpp", "B.xpp"] && text("lua/scripts/A.xpp/cu.txt") == "A cũ", "nêu đủ gói trùng: \(e.names)") } else { check(false, "đồng ý thay A không phải là đồng ý thay B") }
 struct Boom: Error {}
 for stop in ["A.xpp", "B.xpp"] {
     check((try? XppPackage.install(zip("two.xpa"), root: home, into: ["lua", "scripts"], clash: .replace, fault: { if $0 == stop { throw Boom() } })) == nil, "lỗi giữa chừng ở \(stop)")
@@ -207,6 +210,11 @@ for n in ["noinfo.xpa", "none.xpa", "evil.xpa", "case.xpa", "overlap.xpa"] { che
 check(((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).sorted() == ["A.xpp", "B.xpp", "Gói A.xpp"], "không để lại thư mục tạm: \((try? fm.contentsOfDirectory(atPath: dir.path)) ?? [])")
 check(!fm.fileExists(atPath: home.appendingPathComponent("lua/thoat.txt").path) && !fm.fileExists(atPath: home.appendingPathComponent("thoat.txt").path), "không thoát gói")
 
+do {      // gói đã hỏi bị thay bằng thứ khác cùng tên trong lúc hộp hỏi đang mở
+    let seen = present("A.xpp"); try! fm.moveItem(at: dir.appendingPathComponent("A.xpp"), to: dir.appendingPathComponent("A-cu.xpp")); put("home/lua/scripts/A.xpp/moi.txt", "mới")
+    if case .failure(let e as XppPackage.Exists) = install("two.xpa", .only([seen, present("B.xpp")])) { check(e.found.contains(present("A.xpp")) && text("lua/scripts/A.xpp/moi.txt") == "mới", "phải hỏi lại") } else { check(false, "thay nhầm gói mới") }
+    check((try? install("two.xpa", .only([present("A.xpp"), present("B.xpp")])).get()) != nil && text("lua/scripts/A.xpp/moi.txt") == nil, "đúng gói đã hỏi thì thay")
+}
 // ---- gói gỡ lỗi: Info.lua đã thêm _config chạy được thật ----
 let entries = [ScriptPackage.Entry(path: ["Info.lua"], isDir: false, data: Data("return { BundleName = 'D', BundleDisplayName = _config.ten, Executable = _DEBUG and 'd.lua' or 'r.lua' } -- cuối".utf8)),
                ScriptPackage.Entry(path: ["m.xui"], isDir: false, data: Data("return { title = _config.ten .. #_config.l }".utf8))]

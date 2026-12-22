@@ -449,7 +449,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`json.decode`](https://xxtouch.app/docs/handbook/json/json.decode) | ĐÃ LÀM | Như LuaCJSON, độ sâu tối đa 500; `json.decode(s, false)` đổi null thành nil (phần mở rộng) |
-| [`json.encode`](https://xxtouch.app/docs/handbook/json/json.encode) | ĐÃ LÀM | Như LuaCJSON; khác: dấu / không thoát thành \/, số thực ghi đủ để đọc lại đúng, độ sâu tối đa 500 |
+| [`json.encode`](https://xxtouch.app/docs/handbook/json/json.encode) | ĐÃ LÀM | Như LuaCJSON: không kiểm UTF-8; khoá số 1 và khoá chuỗi "1" trong cùng một bảng thành hai mục trùng tên |
 | [`json.null`](https://xxtouch.app/docs/handbook/json/json.null) | ĐÃ LÀM |  |
 
 ### Phím (`key`)

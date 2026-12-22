@@ -29,6 +29,8 @@ Toàn bộ thay đổi nằm trong `moc.patch` (`diff -u` với bản gốc). `t
    chạy -> lỗi rõ thay vì dùng bộ nhớ đã giải phóng.
 4. `sqlite3.open_ptr` chỉ nhận con trỏ của CSDL đang mở và trả đúng đối tượng đó (một trạng thái Lua). `temp_directory` chép giá trị cũ TRƯỚC khi giải
    phóng. `close` khi còn backup: vẫn trả `BUSY` nhưng dùng `sqlite3_close_v2` để không rò. Trần một chuỗi/BLOB 128 MiB. `lversion()` = "0.9.6".
+5. **Hai lỗi của bản gốc** — `db:rows/nrows/urows(sql, {bảng})` chỉ gán tham số đầu, các tham số sau thành NULL; `db:exec` nhiều câu lệnh trả cho
+   callback tên cột và giá trị thừa của câu trước.
 
 ## Tích hợp
 - `Lua/extlibs/extlibs.c` tham chiếu `luaopen_lsqlite3`/`moc_lsqlite_set_host` dạng **weak**; bản dựng không liên kết -> `require` báo lỗi rõ.

@@ -76,10 +76,10 @@ enum PasteboardRead {
             case .failure(.unreadable): box.put(.failure(.failed(tr("Không đọc được tệp"))))
             }
         }
-        let end = Date().addingTimeInterval(timeout)
+        let end = DispatchTime.now() + timeout                          // đồng hồ đơn điệu: chỉnh giờ máy không kéo dài hay cắt ngắn lần chờ
         while box.ready.wait(timeout: .now() + 0.1) == .timedOut {
             let halt = stopped()
-            guard halt || Date() > end else { continue }
+            guard halt || DispatchTime.now() > end else { continue }
             progress.cancel()
             if case .success(let b)? = box.take() { free(b.base) }
             return .failure(halt ? .stopped : .failed(tr("Hết thời gian chờ")))
@@ -203,15 +203,13 @@ func moc_host_clip_has_url() -> Int32 {
 }
 
 #if os(iOS)
-// Trần RGBA đã giải mã cho ảnh clipboard: 256 MiB (đủ cho ảnh ~8192×8192).
-// Chặn cấp phát khổng lồ từ ảnh dựng méo trước khi gọi malloc, thay vì dựa vào
-// malloc thất bại ở kích thước tới 16 GiB.
-private let clipImageMaxBytes = 256 * 1024 * 1024
-private func clipImageSize(_ width: Int, _ height: Int) -> Int? {
+// Trần RGBA đã giải mã cho ảnh clipboard: do engine đưa xuống (ngân sách ảnh còn lại), kiểm TRƯỚC khi cấp phát và vẽ.
+private let clipImageMaxBytes = 128 * 1024 * 1024
+private func clipImageSize(_ width: Int, _ height: Int, limit: Int = clipImageMaxBytes) -> Int? {
     guard width > 0, height > 0, width <= 65536, height <= 65536,
           width <= Int.max / 4 / height else { return nil }
     let n = width * 4 * height
-    guard n <= clipImageMaxBytes else { return nil }
+    guard n <= limit else { return nil }
     return n
 }
 
@@ -227,7 +225,7 @@ private func clipContext(_ data: UnsafeMutableRawPointer?, _ width: Int, _ heigh
 
 @_cdecl("moc_host_clip_get_image")
 func moc_host_clip_get_image(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
-                             _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+                             _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, _ limit: Int) -> Int32 {
     #if os(iOS)
     guard let w, let h, let rgba else { return 1 }
     var image: CGImage?
@@ -235,7 +233,8 @@ func moc_host_clip_get_image(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutab
     if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
     guard let cg = image else { return 1 }
     let width = cg.width, height = cg.height
-    guard let n = clipImageSize(width, height), let buf = malloc(n) else { return 1 }
+    guard let n = clipImageSize(width, height, limit: limit) else { return 2 }
+    guard let buf = malloc(n) else { return 1 }
     memset(buf, 0, n)
     guard let context = clipContext(buf, width, height) else {
         free(buf)

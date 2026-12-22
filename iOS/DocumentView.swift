@@ -36,6 +36,7 @@ struct DocumentView: View {
     @State private var error = ""
     @State private var round = 0                 // tăng để đọc lại tệp
     @State private var edits = 0                 // tăng mỗi lần nội dung đổi
+    @State private var left: Int?                // khung đã biến mất: mã bản nháp để lại
     @Environment(\.scenePhase) private var phase
     @AppStorage("indent") private var indent = 4
     @AppStorage("editorReadOnly") private var readOnly = false
@@ -76,7 +77,8 @@ struct DocumentView: View {
             keep()
         }
         .onChange(of: phase) { if $0 != .active { keep() } }
-        .onDisappear { if original != nil { DraftStore.shared.leave(url, draft) } }        // chưa nạp xong thì không có gì để ghi hay xoá
+        .onAppear { left = nil }
+        .onDisappear { left = original == nil ? 0 : DraftStore.shared.leave(url, draft) }        // chưa nạp xong thì không có gì để ghi hay xoá
     }
 
     private func keep() { if original != nil { DraftStore.shared.checkpoint(url, draft) } }
@@ -115,7 +117,7 @@ struct DocumentView: View {
                 try await TextDocument.saveInBackground(text, to: url, original: original)
                 self.original = text
                 error = ""; restored = false
-                keep()                                                                  // gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu
+                if let left { DraftStore.shared.settle(url, draft, left: left) } else { keep() }        // gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu
             } catch { self.error = error.localizedDescription }
             saving = false
         }

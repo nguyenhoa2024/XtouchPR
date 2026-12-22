@@ -90,6 +90,7 @@ eq(op("‹  a\n\n    b›") { EditorCore.comment($0, $1) }, "‹  -- a\n\n  --  
 eq(op("‹  -- a\n\n  --   b›") { EditorCore.comment($0, $1) }, "‹  a\n\n    b›", "bỏ chú thích")
 eq(op("ab|c") { EditorCore.comment($0, $1) }, "-- ab|c", "chú thích một dòng"); eq(op("--ab|c") { EditorCore.comment($0, $1) }, "ab|c", "bỏ -- không dấu cách")
 eq(op("a\r\nb|\r\nc") { EditorCore.duplicate($0, $1) }, "a\r\nb\r\nb|\r\nc", "nhân đôi CRLF")
+eq(op("‹a\n\n›b") { EditorCore.duplicate($0, $1) }, "a\n\n‹a\n\n›b", "nhân đôi lần hai vẫn đủ khối"); eq(op("‹a\n›") { EditorCore.duplicate($0, $1) }, "a\n‹a\n›", "nhân đôi khối cuối tệp")
 eq(op("a\nb|\nc") { EditorCore.deleteLines($0, $1) }, "a\n|c", "xoá dòng"); eq(op("a\nb|") { EditorCore.deleteLines($0, $1) }, "|a", "xoá dòng cuối")
 eq(op("a\r\nb|") { EditorCore.deleteLines($0, $1) }, "|a", "xoá dòng cuối CRLF"); eq(op("x|") { EditorCore.deleteLines($0, $1) }, "|", "xoá dòng duy nhất")
 eq(op("a\nb|b\nc") { EditorCore.moveLines($0, $1, up: true) }, "b|b\na\nc", "lên"); eq(op("a\nb|b\nc") { EditorCore.moveLines($0, $1, up: false) }, "a\nc\nb|b", "xuống")

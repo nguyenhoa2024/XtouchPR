@@ -360,7 +360,7 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
 
     // TRẠNG THÁI CHỈ đọc/ghi trên main. Engine chỉ đọc kết quả qua main.sync sau khi xong.
     let sem = DispatchSemaphore(value: 0)
-    var result: (Bool, [String: Any])?
+    var result: (Bool, [String: Any])?, expired = false               // expired: chốt cùng lúc với result, lý do kết thúc đầu tiên thắng
     var model: MocFormModel?
     var host: UIViewController?
     var presented = false, finishing = false, signaled = false
@@ -373,10 +373,11 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
         }
     }
     // Mọi đường kết thúc (OK/Huỷ/hết giờ/Dừng) đi qua đây đúng MỘT lần, trên main.
-    func finish(_ confirmed: Bool) {
+    func finish(_ confirmed: Bool, timeout: Bool = false) {
         guard !finishing else { return }
         finishing = true
         let late = DispatchTime.now() >= deadline                     // xác nhận sau hạn giờ = hết giờ (R6-08)
+        expired = timeout || (confirmed && late)                      // bấm Huỷ sát giờ rồi mới hết hạn trong lúc đóng: vẫn là huỷ
         if let m = model { result = (confirmed && !late, m.values()); m.finish = nil }   // gỡ vòng tham chiếu
         guard let h = host else { signalOnce(); return }
         if presented { dismissThenSignal(h, animated: true) }
@@ -398,7 +399,7 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
         }
     }
     // Chờ: thăm cờ Dừng mỗi <= 50 ms, không quá hạn giờ thật.
-    var stopped = false, timedOut = false
+    var stopped = false
     while true {
         let now = DispatchTime.now()
         let step: DispatchTime = deadline > now ? Swift.min(now + 0.05, deadline) : now + 0.05
@@ -406,16 +407,15 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
         let ending = stop()
         if ending || DispatchTime.now() >= deadline {
             stopped = ending
-            timedOut = !ending
-            DispatchQueue.main.async { finish(false) }
+            DispatchQueue.main.async { finish(false, timeout: !ending) }
             // Chờ đóng xong. UIKit không gọi completion trong 5 s (hiếm) -> báo LỖI (không trả kết quả khi form có thể
             // còn trên màn hình, không main.sync vào main đang kẹt); cổng modal giữ tới khi form thật sự đóng (R7-01).
             if sem.wait(timeout: .now() + 5) == .timedOut { return nil }
             break
         }
     }
-    var final: (Bool, [String: Any])?
-    DispatchQueue.main.sync { final = result }       // đọc kết quả trên main (không đua dữ liệu)
+    var final: (Bool, [String: Any])?, timedOut = false
+    DispatchQueue.main.sync { final = result; timedOut = expired }       // đọc kết quả trên main (không đua dữ liệu)
     guard !stopped, let r = final else { return nil }
     return ["confirmed": r.0, "values": r.1, "timed_out": timedOut]                   // set_timeout(giây, true): engine tính hết giờ là xác nhận
 }

@@ -63,3 +63,12 @@ do
 end
 sqlite3.temp_directory(dir)                                              -- engine trả về mặc định khi script kết thúc (harness kiểm)
 for i = 1, 300 do local d = sqlite3.open_memory() local s = d:prepare('SELECT 1') s:step() end collectgarbage()
+
+-- hai lỗi của lsqlite3 bản gốc (README.provenance.md mục 5)
+do
+  local db = require('sqlite3').open_memory() assert(db:exec('CREATE TABLE t(a, b, c)') == 0)
+  for _ in db:rows('INSERT INTO t VALUES(:a, :b, :c)', { a = 1, b = 'hai', c = 3.5 }) do end for r in db:nrows('SELECT * FROM t WHERE a = :a AND b = :b', { a = 1, b = 'hai' }) do assert(r.a == 1 and r.b == 'hai' and r.c == 3.5) end
+  for a, b, c in db:urows('SELECT ?, ?, ?', { 7, 8, 9 }) do assert(a == 7 and b == 8 and c == 9) end
+  local seen, v0, n0 = {}, nil, nil assert(db:exec('SELECT 1 AS a, 2 AS b, 9 AS z; SELECT 3 AS c; SELECT 4 AS d, NULL AS e', function(_, n, v, k) v0, n0 = v0 or v, n0 or k assert(v0 == v and n0 == k) seen[#seen + 1] = n .. ':' .. table.concat(k, ',') .. ':' .. tostring(v[1]) .. ',' .. tostring(v[2]) .. ',' .. tostring(v[3]) .. ',' .. tostring(k[2]) return 0 end) == 0)
+  assert(table.concat(seen, ' ') == '3:a,b,z:1,2,9,b 1:c:3,nil,nil,nil 2:d,e:4,nil,nil,e', table.concat(seen, ' ')) db:close()
+end

@@ -251,9 +251,10 @@ final class WebControlServer: ObservableObject {
                 self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn")))
                 return
             }
-            if let req = HTTPRequest.parse(buf) {
-                self.route(conn, req, gen: gen)
-                return
+            switch HTTPRequest.parse(buf) {
+            case .done(let req): self.route(conn, req, gen: gen); return
+            case .bad(let code): self.respond(conn, HTTPResponse.status(code, code == 413 ? tr("Yêu cầu quá lớn") : tr("Yêu cầu không hợp lệ"))); return
+            case .more: break
             }
             if isComplete { self.finish(conn); return }   // đóng mà chưa đủ request hợp lệ
             self.receive(conn, buffer: buf, gen: gen)   // đọc tiếp
@@ -558,7 +559,7 @@ final class WebControlServer: ObservableObject {
 
     /// Route nhận thân theo luồng: đích (tương đối Documents), tạo thư mục cha?, chỉ tạo mới? nil = đi đường thường.
     /// `PUT /write_file?filename=` theo tài liệu OpenAPI (thân thô, thành công 204, sai đường dẫn 400/404).
-    private enum UploadUse { case file, update, photo }
+    private enum UploadUse { case file, api, update, photo }
     private static func uploadTarget(_ head: HttpHead) -> (path: String?, parents: Bool, createOnly: Bool, use: UploadUse)? {
         // Ảnh thường vượt trần thân 256 KiB: nhận vào tệp tạm rồi đưa vào album.
         if head.method == "POST", HttpHead.path(of: head.target) == "/image_to_album" { return ("caches/upload-" + UUID().uuidString, true, true, .photo) }
@@ -567,6 +568,10 @@ final class WebControlServer: ObservableObject {
         let createOnly = head.headers["if-none-match"]?.trimmingCharacters(in: .whitespaces) == "*"
         switch HttpHead.path(of: head.target) {
         case "/write_file": return (q["filename"], false, createOnly, .file)
+        case "/api/file":
+            // Thân nhỏ đi đường thường (thông báo lỗi như gốc). Lớn hơn trần bộ nhớ hoặc chunked: ghi theo luồng, cùng quy tắc đường dẫn.
+            guard q["directory"] == nil, head.headers["transfer-encoding"] != nil || (head.headers["content-length"].flatMap { Int64($0) } ?? 0) > HTTPRequest.bodyLimit else { return nil }
+            return (q["path"], true, createOnly, .api)
         case "/api/update/package": return (UpdatePackage.storedPath(q["name"]), true, false, .update)
         default: return nil
         }
@@ -576,9 +581,13 @@ final class WebControlServer: ObservableObject {
     private func beginUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
         let req = HTTPRequest(method: head.method, path: HttpHead.path(of: head.target), headers: head.headers, body: Data())
         requireRole(conn, req, gen: gen, min: .admin) { _ in
-            guard let target = Self.uploadTarget(head), let raw = target.path, let url = Self.compatPath(raw),
+            guard let target = Self.uploadTarget(head), let raw = target.path,
+                  let url = target.use == .api ? WebApiCompat.path(raw, root: Explorer.home, allowRoot: false) : Self.compatPath(raw),
                   let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.isEmpty, !comps.contains(where: WebDav.isPrivate) else {
                 self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return
+            }
+            if target.use == .api, let r = try? AnchoredFS.openRoot(Explorer.home), let st = (try? AnchoredFS.lstat(r, comps)) ?? nil, AnchoredFS.isDir(st) {
+                self.respond(conn, HTTPResponse.apiError(404, "path is directory")); return
             }
             do {
                 let limit = target.use == .photo ? 64 << 20 : Self.uploadLimit
@@ -610,17 +619,23 @@ final class WebControlServer: ObservableObject {
             if download { extra["Content-Disposition"] = "attachment; filename*=UTF-8''" + HttpWire.percentEncode(name) }
             if q["md5"] == "1", let all = WebApiCompat.readRegular(url, limit: Self.hashReadLimit) { extra["Content-MD5"] = WebApiCompat.contentMD5(all) }
             let head = WebApiCompat.responseHead(200, "OK", contentType: HttpWire.contentType(name), bodyCount: nil, extra: extra, cors: Self.allowCORS)
-            let file = WebDav.File(fd: f.fd, offset: 0, length: size)
-            // Gửi từng mảnh 256 KiB; đọc đĩa trên readQueue, chỉ đọc mảnh sau khi mảnh trước đã đi.
-            func pump(_ d: Data) {
-                conn.send(content: d, completion: .contentProcessed { e in
-                    guard e == nil, file.left > 0 else { self.finish(conn); return }
-                    WebApiCompat.readQueue.async { if let next = file.next() { pump(next) } else { self.finish(conn) } }
-                })
-            }
-            self.markStreaming(conn)
-            pump(Data(head.utf8))
+            self.send(conn, head: head, file: WebDav.File(fd: f.fd, offset: 0, length: size))
         }
+    }
+
+    /// Gửi tệp từng mảnh 256 KiB; đọc đĩa trên readQueue, chỉ đọc mảnh sau khi mảnh trước đã đi. Mạng chậm bao lâu cũng được, miễn còn tiến triển.
+    private func send(_ conn: NWConnection, head: String, file: WebDav.File) {
+        func pump(_ d: Data) {
+            let watchdog = DispatchWorkItem { conn.cancel() }                   // một mảnh không đi được trong 60 s: máy khách đã mất
+            queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+            conn.send(content: d, completion: .contentProcessed { e in
+                watchdog.cancel()
+                guard e == nil, file.left > 0 else { self.finish(conn); return }
+                WebApiCompat.readQueue.async { if let next = file.next() { pump(next) } else { self.finish(conn) } }
+            })
+        }
+        markStreaming(conn)
+        pump(Data(head.utf8))
     }
 
     /// Phản hồi dài: miễn mốc 30 s của `accept` (gỡ khi `finish`).
@@ -643,7 +658,7 @@ final class WebControlServer: ObservableObject {
                     self.markStreaming(conn)                                       // miễn mốc 30 s tới khi trả lời xong (gói lớn phải xem; ảnh còn chờ người dùng cho quyền)
                     self.endUpload(conn)
                     switch use {
-                    case .file: self.respond(conn, HTTPResponse.noContent)
+                    case .file, .api: self.respond(conn, HTTPResponse.noContent)
                     case .update: self.compatReply(conn, 0, tr("Đã nhận gói. Cần cài bằng tay trên thiết bị."), data: ["package": package ?? [:], "guide": UpdatePackage.guide])
                     case .photo: self.finishPhoto(conn, comps)
                     }
@@ -702,9 +717,10 @@ final class WebControlServer: ObservableObject {
         let tail = (try? handle?.read(upToCount: UpdatePackage.tailLength)) ?? nil
         try? handle?.close()
         let name = comps.last ?? ""
+        let os = ProcessInfo.processInfo.operatingSystemVersion
         let found = UpdatePackage.inspect(name: name, size: size, head: head ?? Data(), tail: tail ?? Data(), currentIdentifier: Bundle.main.bundleIdentifier ?? "",
                                           currentVersion: info["CFBundleShortVersionString"] as? String ?? "", currentBuild: info["CFBundleVersion"] as? String ?? "",
-                                          open: { UpdatePackage.openZip(path) })
+                                          system: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)", open: { UpdatePackage.openZip(path) })
         return UpdatePackage.json(found, file: name)
     }
 
@@ -952,7 +968,20 @@ final class WebControlServer: ObservableObject {
     }
 
     private func respond(_ conn: NWConnection, _ resp: HTTPResponse) {
-        conn.send(content: resp.bytes, completion: .contentProcessed { [weak self] _ in self?.finish(conn) })
+        let step = 256 * 1024, all = resp.bytes
+        guard all.count > step else { conn.send(content: all, completion: .contentProcessed { [weak self] _ in self?.finish(conn) }); return }
+        // Phản hồi lớn (danh sách, nhật ký, script): từng mảnh, hạn tính theo tiến triển thay vì 30 s cho cả yêu cầu.
+        markStreaming(conn)
+        func pump(_ from: Int) {
+            let end = min(all.count, from + step), watchdog = DispatchWorkItem { conn.cancel() }
+            queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+            conn.send(content: all.subdata(in: all.startIndex + from ..< all.startIndex + end), completion: .contentProcessed { [weak self] e in
+                watchdog.cancel()
+                guard e == nil, end < all.count else { self?.finish(conn); return }
+                pump(end)
+            })
+        }
+        pump(0)
     }
 
     // Đóng + gỡ theo dõi một kết nối (an toàn gọi nhiều lần).
@@ -1251,10 +1280,14 @@ extension WebControlServer {
             }
         case ("PUT", "/api/script/selected"):
             // gốc: thân = tên tương đối thư mục script; không có -> thử như đường dẫn (ở đây: tương đối Documents).
-            let name = String(decoding: req.body, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+            // Tên có dấu cách ở đầu/cuối: nếu đúng là một script trong danh sách thì là chính nó, không cắt thành tên của tệp khác.
+            var exact = String(decoding: req.body, as: UTF8.self)
+            let name = exact.trimmingCharacters(in: .whitespacesAndNewlines)
+            while let c = exact.utf8.last, c == 10 || c == 13 { exact = String(decoding: exact.utf8.dropLast(), as: UTF8.self) }
             let fm = FileManager.default
             var isDir: ObjCBool = false
-            let candidates = [WebApiCompat.path("lua/scripts/" + name, root: root, allowRoot: false),
+            let spaced = exact.utf8.count == name.utf8.count ? nil : WebApiCompat.scriptsRoot(root).flatMap { d in WebApiCompat.scriptNames(in: d).contains { PathBytes.equal($0, exact) } ? d.appendingPathComponent(exact) : nil }
+            let candidates = [spaced, WebApiCompat.path("lua/scripts/" + name, root: root, allowRoot: false),
                               WebApiCompat.path(name, root: root, allowRoot: false)].compactMap { $0 }
             guard !name.isEmpty,
                   let url = candidates.first(where: { fm.fileExists(atPath: $0.path, isDirectory: &isDir) && (!isDir.boolValue || XppPackage.isBundle($0)) }) else {
@@ -1309,19 +1342,23 @@ extension WebControlServer {
             }
             var isDir: ObjCBool = false
             if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue {
-                let list = WebApiCompat.listing(url, scriptsOnly: q["scripts"] != nil) ?? []
-                let data = (try? JSONSerialization.data(withJSONObject: list)) ?? Data("[]".utf8)
-                respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8")); return
+                let list = WebApiCompat.listing(url, limit: WebApiCompat.maxListing + 1, scriptsOnly: q["scripts"] != nil) ?? [], more = list.count > WebApiCompat.maxListing
+                let data = (try? JSONSerialization.data(withJSONObject: Array(list.prefix(WebApiCompat.maxListing)))) ?? Data("[]".utf8)
+                // Mảng như gốc; danh sách bị cắt thì nói bằng tiêu đề (mở rộng của XtouchPR).
+                respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8", extra: more ? ["X-List-Truncated": String(WebApiCompat.maxListing)] : [:])); return
             }
             let wantMD5 = q["md5"] != nil, rawPath = q["path"] ?? ""
             WebApiCompat.readQueue.async {     // đọc + Content-MD5 ngoài hàng đợi mạng (R12-04)
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 // Chỉ tệp thường (open O_NONBLOCK + fstat cùng fd): FIFO/thiết bị không chặn hàng đợi đọc.
-                guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else {
+                guard let comps = WebApiCompat.anchored(url, root: root), let top = try? AnchoredFS.openRoot(root), let f = try? AnchoredFS.openRegular(root: top, comps) else {
                     self.respond(conn, HTTPResponse.apiError(404, "\(route): GET can not open file \"\(rawPath)\"")); return
                 }
-                let extra = wantMD5 ? ["Content-MD5": WebApiCompat.contentMD5(data)] : [:]
-                self.respond(conn, HTTPResponse.data(data, contentType: "application/octet-stream", extra: extra))
+                let size = Int64(f.st.st_size)
+                var extra = ["Content-Length": String(size)]
+                if wantMD5, let all = WebApiCompat.readRegular(url, limit: Self.hashReadLimit) { extra["Content-MD5"] = WebApiCompat.contentMD5(all) }
+                self.send(conn, head: WebApiCompat.responseHead(200, "OK", contentType: "application/octet-stream", bodyCount: nil, extra: extra, cors: Self.allowCORS),
+                          file: WebDav.File(fd: f.fd, offset: 0, length: size))
             }
         case ("PUT", "/api/file"):
             let raw = q["path"], body = req.body, directory = q["directory"] != nil
@@ -1936,63 +1973,7 @@ extension WebControlServer {
     }
 }
 
-// MARK: - HTTP tối giản (không keep-alive)
-
-struct HTTPRequest {
-    let method: String
-    let path: String
-    let headers: [String: String]   // khoá viết thường
-    let body: Data
-    var rawQuery = ""               // phần sau "?" (route /api/* gốc dùng ?path=, ?last=, ?md5, ?directory)
-    var query: [String: String] { WebApiCompat.parseQuery(rawQuery) }
-
-    var jsonBody: [String: Any]? {
-        guard !body.isEmpty,
-              let obj = try? JSONSerialization.jsonObject(with: body) as? [String: Any] else { return nil }
-        return obj
-    }
-
-    // Trả về nil nếu CHƯA đủ dữ liệu (header chưa trọn, hoặc body chưa đủ Content-Length).
-    static func parse(_ data: Data) -> HTTPRequest? {
-        // Tách header/body bằng CRLFCRLF.
-        let sep = Data([13, 10, 13, 10])
-        guard let range = data.range(of: sep) else { return nil }
-        let headerData = data.subdata(in: data.startIndex..<range.lowerBound)
-        guard let headerText = String(data: headerData, encoding: .utf8) else { return nil }
-        var lines = headerText.components(separatedBy: "\r\n")
-        guard let requestLine = lines.first else { return nil }
-        let reqParts = requestLine.split(separator: " ")
-        guard reqParts.count >= 2 else { return nil }
-        let method = String(reqParts[0])
-        // Bỏ query string khỏi path.
-        var path = String(reqParts[1])
-        var rawQuery = ""
-        if let q = path.firstIndex(of: "?") {
-            rawQuery = String(path[path.index(after: q)...])
-            path = String(path[path.startIndex..<q])
-        }
-
-        lines.removeFirst()
-        var headers: [String: String] = [:]
-        for line in lines where !line.isEmpty {
-            if let c = line.firstIndex(of: ":") {
-                let k = line[line.startIndex..<c].trimmingCharacters(in: .whitespaces).lowercased()
-                let v = line[line.index(after: c)...].trimmingCharacters(in: .whitespaces)
-                headers[k] = v
-            }
-        }
-        let bodyStart = range.upperBound
-        let available = data.subdata(in: bodyStart..<data.endIndex)
-        let contentLength = headers["content-length"].flatMap { Int($0) } ?? 0
-        if contentLength > 0 {
-            guard available.count >= contentLength else { return nil }   // body chưa đủ -> đọc tiếp
-            return HTTPRequest(method: method, path: path, headers: headers,
-                               body: available.subdata(in: available.startIndex..<available.index(available.startIndex, offsetBy: contentLength)),
-                               rawQuery: rawQuery)
-        }
-        return HTTPRequest(method: method, path: path, headers: headers, body: Data(), rawQuery: rawQuery)
-    }
-}
+// MARK: - Phản hồi HTTP
 
 struct HTTPResponse {
     let bytes: Data

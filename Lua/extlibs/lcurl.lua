@@ -20,7 +20,7 @@ HTTPPROXYTUNNEL=61 HTTP_CONTENT_DECODING=158 HTTP_TRANSFER_DECODING=157 HTTP_VER
 IPRESOLVE=113 ISSUERCERT=10170 ISSUERCERT_BLOB=40295 KEEP_SENDING_ON_ERROR=245 KEYPASSWD=10026 KRBLEVEL=10063 LOCALPORT=139 LOCALPORTRANGE=140 LOGIN_OPTIONS=10224
 LOW_SPEED_LIMIT=19 LOW_SPEED_TIME=20 MAIL_AUTH=10217 MAIL_FROM=10186 MAIL_RCPT=10187 MAIL_RCPT_ALLLOWFAILS=290 MAXAGE_CONN=288 MAXCONNECTS=71 MAXFILESIZE=114
 MAXFILESIZE_LARGE=30117 MAXREDIRS=68 MAX_RECV_SPEED_LARGE=30146 MAX_SEND_SPEED_LARGE=30145 MIMEPOST=10269 NETRC=51 NETRC_FILE=10118 NEW_DIRECTORY_PERMS=160
-NEW_FILE_PERMS=159 NOBODY=44 NOPROGRESS=43 NOPROXY=10177 NOSIGNAL=99 PASSWORD=10174 PATH_AS_IS=234 PINNEDPUBLICKEY=10230 PIPEWAIT=237 PORT=3 POST=47 POSTFIELDS=10015
+NEW_FILE_PERMS=159 NOBODY=44 NOPROGRESS=43 NOPROXY=10177 NOSIGNAL=99 PASSWORD=10174 PATH_AS_IS=234 PINNEDPUBLICKEY=10230 PIPEWAIT=237 PORT=3 POST=47 POSTFIELDS=10015 POSTFIELDSIZE=60 POSTFIELDSIZE_LARGE=30120
 POSTQUOTE=10039 POSTREDIR=161 PREQUOTE=10093 PRE_PROXY=10262 PROGRESSFUNCTION=20056 PROTOCOLS=181 PROXY=10004 PROXYAUTH=111 PROXYHEADER=10228 PROXYPASSWORD=10176
 PROXYPORT=59 PROXYTYPE=101 PROXYUSERNAME=10175 PROXYUSERPWD=10006 PROXY_CAINFO=10246 PROXY_CAPATH=10247 PROXY_CRLFILE=10260 PROXY_ISSUERCERT=10296
 PROXY_ISSUERCERT_BLOB=40297 PROXY_KEYPASSWD=10258 PROXY_PINNEDPUBLICKEY=10263 PROXY_SERVICE_NAME=10235 PROXY_SSLCERT=10254 PROXY_SSLCERTTYPE=10255
@@ -131,10 +131,12 @@ function Form:free() self._closed = true for i = #self, 1, -1 do self[i] = nil e
 Form.__tostring = function() return 'LcURL HTTPPost' end
 local LIMIT = 64 << 20
 -- -> dữ liệu | nil, lỗi (đối tượng hoặc thứ callback trả)
-local function drain(cb, ctx, want)
+local function drain(cb, ctx, want, has)                               -- has: đã khai ngữ cảnh (giá trị có thể là false/nil)
+  if has == nil then has = ctx ~= nil end
   local t, n = {}, 0
   while not want or n < want do
-    local r = ctx ~= nil and table.pack(cb(ctx, 16384)) or table.pack(cb(16384))
+    local ask = want and math.min(16384, want - n) or 16384                                    -- biết kích thước: không đọc lấn sang dữ liệu phía sau của tệp
+    local r = has and table.pack(cb(ctx, ask)) or table.pack(cb(ask))
     local s = r[1]
     if s == nil then if r.n > 1 then return nil, r[2] end break end
     if type(s) ~= 'string' then return nil, new_error(CAT.EASY, 42) end
@@ -148,10 +150,11 @@ local function drain(cb, ctx, want)
 end
 local function quoted(s) return (s:gsub('[\\"]', '\\%0'):gsub('[\r\n]', ' ')) end
 local function form_body(self)
+  if self._closed then return nil, new_error(CAT.EASY, 43, 'form đã giải phóng') end
   local b, t = ('-'):rep(24) .. X.hexenc(X.random(8)), {}
   for _, p in ipairs(self) do
     local data, e = p.data
-    if p.path then local f = io.open(p.path, 'rb') if not f then return nil, new_error(CAT.EASY, 26, p.path) end data = f:read('a') f:close() end
+    if p.path then local f = io.open(p.path, 'rb') if not f then return nil, new_error(CAT.EASY, 26, p.path) end local why data, why = f:read('a') f:close() if not data then return nil, new_error(CAT.EASY, 26, p.path .. ': ' .. tostring(why)) end end
     if p.reader then data, e = drain(p.reader, p.ctx, p.size) if not data then return nil, e end end
     local ct = p.type or p.file and (EXT[(p.file:match('%.(%w+)$') or ''):lower()] or 'application/octet-stream')
     t[#t + 1] = ('--%s\r\nContent-Disposition: form-data; name="%s"%s\r\n%s'):format(b, quoted(p.name), p.file and '; filename="' .. quoted(p.file) .. '"' or '', ct and 'Content-Type: ' .. ct .. '\r\n' or '')
@@ -205,7 +208,7 @@ function OPTS.POSTFIELDS(self, v, n)
 end
 function OPTS.POSTFIELDSIZE(self, v) v = long(v) self.POSTFIELDSIZE = v >= 0 and v or nil end
 OPTS.POSTFIELDSIZE_LARGE = OPTS.POSTFIELDSIZE
-function OPTS.HTTPPOST(self, v) if v == null then self._form = nil return end if getmetatable(v) ~= Form then bad(2, 'LcURL HTTPPost expected', 3) end self._form, self.POSTFIELDS, self._how = v, nil, 'POST' end
+function OPTS.HTTPPOST(self, v) if v == null then self._form = nil return end if getmetatable(v) ~= Form or v._closed then bad(2, 'LcURL HTTPPost expected', 3) end self._form, self.POSTFIELDS, self._how = v, nil, 'POST' end
 function OPTS.INFILESIZE(self, v) v = long(v) self.INFILESIZE = v >= 0 and v or nil end
 OPTS.INFILESIZE_LARGE = OPTS.INFILESIZE
 for _, n in ipairs {'HEADER', 'FAILONERROR'} do OPTS[n] = function(self, v) self[n] = long(v) ~= 0 end end
@@ -266,6 +269,7 @@ for name in pairs(OPT) do
   M_['unsetopt_' .. name:lower()] = function(self)
     alive(self) if not OPTS[name] then return fail(self, 48, name .. ': chưa hỗ trợ trong XtouchPR') end
     self[name:gsub('_MS$', ''):gsub('_LARGE$', '')], self['_' .. name] = nil, nil
+    local how = ({ POST = 'POST', UPLOAD = 'PUT', PUT = 'PUT', NOBODY = 'HEAD', HTTPGET = 'GET' })[name] if how and self._how == how then self._how = nil end          -- bỏ tuỳ chọn phương thức = đặt nó về false
     if name == 'HTTPPOST' then self._form = nil elseif name == 'ACCEPT_ENCODING' then self._encoding = nil elseif name == 'NOPROGRESS' then self._progress_on = nil end
     return self
   end
@@ -372,7 +376,7 @@ local function http(self, u)
       if self.POSTFIELDSIZE then if self.POSTFIELDSIZE > #body then return fail(self, 43, 'POSTFIELDSIZE lớn hơn dữ liệu') end body = body:sub(1, self.POSTFIELDSIZE) end
     elseif self._READFUNCTION then
       local cb, e = self._READFUNCTION
-      body, e = drain(cb.f, cb.has and cb.ctx or nil, how == 'PUT' and self.INFILESIZE or nil)
+      body, e = drain(cb.f, cb.ctx, how == 'PUT' and self.INFILESIZE or how == 'POST' and self.POSTFIELDSIZE or nil, cb.has)
       if not body then return callback_error(self, e, getmetatable(e) ~= Err) end
       if how == 'POST' then ct = 'application/x-www-form-urlencoded' end
     elseif how == 'PUT' then return fail(self, 26, 'UPLOAD cần READFUNCTION')

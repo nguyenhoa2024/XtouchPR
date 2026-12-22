@@ -31,17 +31,17 @@ enum MocShared {
     }
 
     static func saveStatus(_ status: MocStatus) {
-        // Bỏ qua updatedAt khi so sánh: chỉ reload widget khi nội dung HIỂN THỊ đổi (tránh spam reload).
-        var changed = true
-        let old = loadStatus()
-        var a = status; a.updatedAt = old.updatedAt
-        if a == old { changed = false }
+        let old = loadStatus(), last = UserDefaults.standard.double(forKey: reloadKey)
         guard let data = try? JSONEncoder().encode(status) else { return }
         defaults.set(data, forKey: statusKey)
         #if canImport(WidgetKit)
-        if changed { WidgetCenter.shared.reloadAllTimelines() }
+        guard MocStatus.needsReload(old: old, new: status, last: Date(timeIntervalSince1970: last)) else { return }
+        UserDefaults.standard.set(status.updatedAt.timeIntervalSince1970, forKey: reloadKey)
+        WidgetCenter.shared.reloadAllTimelines()
         #endif
     }
+
+    private static let reloadKey = "moc.status.reloaded"
 
     static func loadStatus() -> MocStatus {
         guard let data = defaults.data(forKey: statusKey),
@@ -50,22 +50,4 @@ enum MocShared {
         }
         return status
     }
-}
-
-// Ảnh chụp trạng thái cho widget đọc. App chính ghi mỗi khi engine/lịch/web đổi trạng thái.
-struct MocStatus: Codable, Equatable {
-    var engineRunning: Bool = false
-    var lastRunName: String = ""
-    var lastRunOK: Bool = true
-    var lastRunMessage: String = ""
-    var lastRunAt: Date? = nil
-
-    var scheduledEnabled: Int = 0          // số tác vụ lịch đang bật
-    var nextRunName: String = ""           // tên tác vụ sắp chạy gần nhất
-    var nextRunAt: Date? = nil
-
-    var webControlRunning: Bool = false
-    var webControlPort: Int = 0
-
-    var updatedAt: Date = Date()
 }

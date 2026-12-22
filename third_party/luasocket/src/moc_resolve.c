@@ -77,8 +77,8 @@ static Job *job_new(int op, const char *host, const char *serv) {
     if ((host && !(j->host = strdup(host))) || (serv && !(j->serv = strdup(serv)))) { job_drop(j); return NULL; }
     return j;
 }
-/* 1 = có kết quả trong j; 0 = Dừng hoặc không tạo được luồng (*started = 0). */
-static int job_wait(Job *j, int *started) {
+/* 1 = có kết quả trong j; 0 = Dừng hoặc không tạo được luồng. */
+static int job_wait(Job *j) {
     pthread_attr_t attr;
     pthread_t th;
     int ok, done = 0;
@@ -89,7 +89,6 @@ static int job_wait(Job *j, int *started) {
         ok = !pthread_create(&th, &attr, job_run, j);
         pthread_attr_destroy(&attr);
     }
-    *started = ok;
     if (!ok) { j->refs = 1; return 0; }
     moc_luasocket_wait_enter();
     while (!done && !moc_luasocket_stopping()) {
@@ -107,37 +106,38 @@ static int numeric(const char *host) {
 }
 int moc_getaddrinfo(const char *host, const char *serv, const struct addrinfo *hints, struct addrinfo **res) {
     Job *j;
-    int rc, started;
+    int rc;
     *res = NULL;
-    if (!moc_luasocket_should_stop || numeric(host) || !(j = job_new(OP_ADDRINFO, host, serv)))
-        return getaddrinfo(host, serv, hints, res);
+    if (!moc_luasocket_should_stop || numeric(host)) return getaddrinfo(host, serv, hints, res);
+    if (!(j = job_new(OP_ADDRINFO, host, serv))) return EAI_AGAIN;             /* hết fd/bộ nhớ: không quay về lời gọi chặn, Dừng sẽ mất tác dụng */
     if (hints) { j->hints = *hints; j->has_hints = 1; }
-    if (job_wait(j, &started)) { rc = j->rc; *res = j->res; j->res = NULL; }
-    else rc = started ? EAI_AGAIN : getaddrinfo(host, serv, hints, res);
+    if (job_wait(j)) { rc = j->rc; *res = j->res; j->res = NULL; }
+    else rc = EAI_AGAIN;
     job_drop(j);
     return rc;
 }
 int moc_getnameinfo(const struct sockaddr *sa, socklen_t salen, char *host, socklen_t hostlen, char *serv, socklen_t servlen, int flags) {
     Job *j;
-    int rc, started;
-    if (!moc_luasocket_should_stop || (flags & NI_NUMERICHOST) || !hostlen || salen > sizeof j->sa || !(j = job_new(OP_NAMEINFO, NULL, NULL)))
+    int rc;
+    if (!moc_luasocket_should_stop || (flags & NI_NUMERICHOST) || !hostlen || salen > sizeof j->sa)
         return getnameinfo(sa, salen, host, hostlen, serv, servlen, flags);
+    if (!(j = job_new(OP_NAMEINFO, NULL, NULL))) return EAI_AGAIN;
     memcpy(&j->sa, sa, salen);
     j->salen = salen; j->flags = flags;
     j->hostcap = hostlen < sizeof j->hbuf ? hostlen : sizeof j->hbuf;
     j->servcap = servlen < sizeof j->sbuf ? servlen : sizeof j->sbuf;
-    if (job_wait(j, &started)) {
+    if (job_wait(j)) {
         rc = j->rc;
         if (!rc) { memcpy(host, j->hbuf, j->hostcap); if (serv && servlen) memcpy(serv, j->sbuf, j->servcap); }
-    } else rc = started ? EAI_AGAIN : getnameinfo(sa, salen, host, hostlen, serv, servlen, flags);
+    } else rc = EAI_AGAIN;
     job_drop(j);
     return rc;
 }
 static struct hostent *host_result(Job *j) {
     struct hostent *h = NULL;
-    int started;
     h_errno = TRY_AGAIN;
-    if (job_wait(j, &started)) {
+    if (!j) return NULL;
+    if (job_wait(j)) {
         h = (struct hostent *) j->hostent; j->hostent = NULL;
         h_errno = h ? 0 : j->herr ? j->herr : NO_RECOVERY;
         free(last_host); last_host = h;
@@ -146,13 +146,13 @@ static struct hostent *host_result(Job *j) {
     return h;
 }
 struct hostent *moc_gethostbyname(const char *name) {
-    Job *j;
-    if (!moc_luasocket_should_stop || numeric(name) || !(j = job_new(OP_BYNAME, name, NULL))) return gethostbyname(name);
-    return host_result(j);
+    if (!moc_luasocket_should_stop || numeric(name)) return gethostbyname(name);
+    return host_result(job_new(OP_BYNAME, name, NULL));
 }
 struct hostent *moc_gethostbyaddr(const char *addr, socklen_t len) {
     Job *j;
-    if (!moc_luasocket_should_stop || len > sizeof j->sa || !(j = job_new(OP_BYADDR, NULL, NULL))) return gethostbyaddr(addr, len, AF_INET);
+    if (!moc_luasocket_should_stop || len > sizeof j->sa) return gethostbyaddr(addr, len, AF_INET);
+    if (!(j = job_new(OP_BYADDR, NULL, NULL))) return host_result(NULL);
     memcpy(&j->sa, addr, len);
     j->salen = len;
     return host_result(j);

@@ -58,6 +58,7 @@ function flushRaf() { rafs.splice(0).forEach(f => f()); }
 const winListeners = {};
 // ResizeObserver giả: giữ callback + phần tử được theo dõi (R21-04)
 let roCb = null;
+const leaving = () => { const e = { stop: false, preventDefault() { this.stop = true; } }; winListeners.beforeunload(e); return e.stop; };
 let confDev = null, confPend = [], UNS = [];
 const roTargets = [];
 globalThis.ResizeObserver = class { constructor(cb) { roCb = cb; } observe(t) { roTargets.push(t && t.id); } };
@@ -207,6 +208,7 @@ let dB, dL, dSnap, fs4, n0;
 function deferred() { let res; const p = new Promise(r => { res = r; }); return { p, res }; }
 const loggedIn = () => !el("panel").classList.contains("hidden") && el("loginBox").classList.contains("hidden");
 let d1, d2;
+let heldGet;
 let setMsgSpy = "", listNow = [], putBody, newBody, moveBodies = [], upA, dO, dU, dK, fsDirs, mkUrl, delUrl, dF;
 let aBody, dW, dK2, rejW, dL2;
 let dR1, dR2, dC;
@@ -380,6 +382,7 @@ steps([
   },
   () => {
     check(logShown() === "n1", "luồng mới nhận dữ liệu");
+    check(liveTimeouts().length === 1 && liveTimeouts()[0].ms === 50000, "canh nhịp: đúng một hẹn, đặt lại sau mỗi lần nhận");
     // Làm mới khi đang có luồng = mở lại luồng (không trộn ảnh chụp với luồng)
     const getsBefore = calls.filter(c => c.url.indexOf("/api/system/log") === 0).length;
     fs3 = fakeStream();
@@ -2255,5 +2258,70 @@ steps([
   () => {
     check(loggedIn(), "getItem/setItem ném: vẫn đăng nhập trong trang");
     Object.defineProperty(globalThis, "sessionStorage", { configurable: true, writable: true, value: globalThis.__ssObj });
+  },
+  // ---- hết phiên hoặc rời trang giữa lúc đang sửa ----
+  () => {
+    routes["POST /api/login"] = () => resp(200, JSON.stringify({ token: "KD", role: "admin" }), true);
+    delete routes["GET /api/file"]; routes["GET /api/script"] = () => resp(200, '["a.lua"]', true);
+    el("logoutBtn").click(); el("pw").value = "mk"; el("loginBtn").click();
+  },
+  () => {
+    routes["GET /api/script/a.lua"] = () => resp(200, "old", false);
+    el("scriptSel").value = "a.lua"; el("scriptOpen").click();
+  },
+  () => {
+    check(el("editText").value === "old", "mở để sửa");
+    check(!leaving(), "chưa sửa gì: rời trang không hỏi");
+    el("editText").value = "đang sửa";
+    check(leaving(), "chưa lưu: rời trang phải hỏi");
+    routes["PUT /api/script/a.lua"] = () => resp(401, '{"error":"unauthorized"}', true);
+    el("editSave").click();
+  },
+  () => {
+    check(!loggedIn() && el("editBox").classList.contains("hidden") && /a\.lua/.test(el("loginMsg").textContent) && leaving(), "hết phiên: báo nội dung còn giữ");
+    routes["GET /api/script/a.lua"] = () => resp(200, "bản khác trên máy", false);
+    routes["PUT /api/script/a.lua"] = () => resp(204, "", false);
+    el("pw").value = "mk"; el("loginBtn").click();
+  },
+  () => {
+    check(loggedIn() && el("editText").value === "đang sửa" && el("editName").textContent === "a.lua" && el("editText").readOnly === false, "đăng nhập lại: nội dung trở lại");
+    check(/bị thay/.test(el("editMsg").textContent), "báo tệp trên máy đã đổi: " + el("editMsg").textContent);
+    const n = confirms.length; confirmAnswers = [true]; el("editSave").click();
+    check(confirms.length === n + 1 && /thay/.test(confirms[n]), "lưu đè phải hỏi");
+  },
+  () => {
+    check(el("editMsg").textContent === "Đã lưu" && !leaving(), "lưu xong");
+    el("editText").value = "sửa nữa"; confirmAnswers = [false]; el("logoutBtn").click();
+    check(loggedIn() && el("editText").value === "sửa nữa", "đăng xuất khi chưa lưu: Huỷ giữ nguyên");
+    confirmAnswers = [true]; el("logoutBtn").click(); check(!loggedIn() && !leaving(), "đồng ý thì bỏ");
+  },
+  // hết phiên lần nữa: vào bằng viewer rồi đăng xuất vẫn giữ nội dung; quản trị vào lại, chưa so xong thì chưa lưu được
+  () => {
+    routes["POST /api/login"] = () => resp(200, JSON.stringify({ token: "K2", role: "admin" }), true);
+    routes["GET /api/script/a.lua"] = () => resp(200, "old", false);
+    el("pw").value = "mk"; el("loginBtn").click();
+  },
+  () => { el("scriptSel").value = "a.lua"; el("scriptOpen").click(); },
+  () => {
+    el("editText").value = "bản dở"; routes["PUT /api/script/a.lua"] = () => resp(401, "{}", true); el("editSave").click();
+  },
+  () => {
+    check(!loggedIn() && leaving(), "hết phiên lần hai");
+    routes["POST /api/login"] = () => resp(200, JSON.stringify({ token: "V2", role: "viewer" }), true); el("pw").value = "xem"; el("loginBtn").click();
+  },
+  () => {
+    check(loggedIn() && el("editBox").classList.contains("hidden"), "viewer không thấy nội dung đang giữ"); el("logoutBtn").click(); check(leaving(), "viewer đăng xuất: nội dung còn giữ");
+    heldGet = deferred(); routes["GET /api/script/a.lua"] = () => heldGet.p; routes["PUT /api/script/a.lua"] = () => resp(204, "", false);
+    routes["POST /api/login"] = () => resp(200, JSON.stringify({ token: "K3", role: "admin" }), true); el("pw").value = "mk"; el("loginBtn").click();
+  },
+  () => {
+    calls.length = 0; el("editSave").click();
+    check(el("editText").value === "bản dở" && !calls.some(c => c.method === "PUT") && /Đang so/.test(el("editMsg").textContent), "chưa so xong: chưa lưu");
+    heldGet.rej ? heldGet.rej(new Error("mạng")) : heldGet.res(resp(500, "", false));
+  },
+  () => {
+    check(/không so được/.test(el("editMsg").textContent), "không so được thì nói rõ: " + el("editMsg").textContent);
+    const n = confirms.length; confirmAnswers = [false]; el("editSave").click(); check(confirms.length === n + 1 && !calls.some(c => c.method === "PUT"), "và hỏi trước khi ghi đè");
+    confirmAnswers = [true]; el("logoutBtn").click(); check(!leaving(), "bỏ");
   },
 ]);

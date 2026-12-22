@@ -319,7 +319,7 @@ static int tl_concat(lua_State *L){ lua_settop(L,3);                            
     Tsr *o=tsr_push(L,type,rank,n,ort); int z=TSR_SIZE[type]; int64_t at=0; int base=lua_gettop(L);
     for(lua_Integer i=1;i<=m;i++){
         TSR_TICK(L,i,63); lua_pushcfunction(L,tl_cast); lua_rawgeti(L,1,i); lua_pushstring(L,TSR_NAME[type]); lua_call(L,2,1); Tsr *t=tsr_check(L,lua_gettop(L));
-        int64_t w=stack?1:t->n[d]; for(int64_t a=0;a<outer;a++) memcpy(tsr_data(o)+(a*total+at)*inner*z,tsr_data(t)+a*w*inner*z,(size_t)(w*inner*z));
+        int64_t w=stack?1:t->n[d]; if(w>0 && inner>0) for(int64_t a=0;a<outer;a++){ TSR_TICK(L,a,65535); memcpy(tsr_data(o)+(a*total+at)*inner*z,tsr_data(t)+a*w*inner*z,(size_t)(w*inner*z)); }
         at+=w; tsr_drop(t); lua_settop(L,base);
     }
     return 1;
@@ -379,8 +379,17 @@ static int tl_where(lua_State *L){ lua_settop(L,3);
 }
 static int tl_unary(lua_State *L){ lua_settop(L,4);                                          /* (phép, tensor[, lo, hi]) */
     static const char *const OPS[]={"clamp","sigmoid","exp",NULL}; int op=luaL_checkoption(L,1,NULL,OPS); Tsr *t=tsr_check(L,2);
-    double lo=luaL_optnumber(L,3,-HUGE_VAL), hi=luaL_optnumber(L,4,HUGE_VAL); if(op==0 && lo>hi) return luaL_error(L,"clamp: min lớn hơn max");
+    double lo=luaL_optnumber(L,3,-HUGE_VAL), hi=luaL_optnumber(L,4,HUGE_VAL); if(op==0 && (isnan(lo) || isnan(hi) || (!lua_isnoneornil(L,3) && !lua_isnoneornil(L,4) && !lua_compare(L,3,4,LUA_OPLE)))) return luaL_error(L,"clamp: min lớn hơn max");                /* so như Lua: số nguyên với số thực vẫn chính xác */
     Tsr *o=tsr_push(L,op==0 || tsr_float(t->type)?t->type:TS_F32,t->rank,t->n,t->ort); unsigned char *d=tsr_data(o); int z=TSR_SIZE[o->type];
+    if(op==0 && tsr_long(t->type)){                                          /* so đủ 64 bit. Biên thực làm tròn vào trong khoảng; biên âm với uint64 là 0 */
+        int u=t->type==TS_U64, has[2]; lua_Integer e[2]={0,0};
+        for(int k=0;k<2;k++){ has[k]=!lua_isnoneornil(L,3+k); if(!has[k]) continue; if(lua_isinteger(L,3+k)){ e[k]=lua_tointeger(L,3+k); if(u && e[k]<0) e[k]=0; } else { unsigned char b[8]; tsr_save(b,t->type,k?floor(hi):ceil(lo)); memcpy(&e[k],b,8); } }
+        for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ TSR_TICK(L,it.left,1023); for(int64_t k=0;k<it.n;k++,d+=z){
+            int64_t v=tsr_loadi(it.p+k*it.step,t->type); if(has[0] && tsr_key(v,t->type)<tsr_key(e[0],t->type)) v=e[0];
+            if(has[1] && tsr_key(v,t->type)>tsr_key(e[1],t->type)) v=e[1];
+            memcpy(d,&v,8); } }
+        return 1;
+    }
     for(TsrIt it=tsr_it(t);it.left;tsr_next(&it)){ TSR_TICK(L,it.left,1023); for(int64_t k=0;k<it.n;k++,d+=z){ double v=tsr_load(it.p+k*it.step,t->type); if(op==0 && v>=lo && v<=hi){ memcpy(d,it.p+k*it.step,(size_t)z); continue; }
         tsr_save(d,o->type,op==0?(v<lo?lo:v>hi?hi:v):op==1?1/(1+exp(-v)):exp(v)); } }
     return 1;

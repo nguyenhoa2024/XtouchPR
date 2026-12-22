@@ -40,6 +40,8 @@ check(ZipReader.open(work.appendingPathComponent("gbk.zip").path)!.entries.map(\
 check(there("d/tot/rỗng") && !there("d/tot/__MACOSX") && there("d/tot/.DS_Store") && there("d/tot/ảnh/._hình"), "thư mục rỗng, tệp phụ macOS")
 let many = try! ZipFiles.list(zip("nhieuthumuc.zip")), t1 = ProcessInfo.processInfo.systemUptime
 check(ZipFiles.chosen(many, Set(many.filter(\.isDir).map(\.id))).count == 18000 && ProcessInfo.processInfo.systemUptime - t1 < 2, "chọn 9000 thư mục: \(ProcessInfo.processInfo.systemUptime - t1) s")
+do { let twin = [ZipFiles.Item(id: 0, path: ["\u{E9}"], isDir: true, size: 0), ZipFiles.Item(id: 1, path: ["e\u{301}", "x"], isDir: false, size: 1), ZipFiles.Item(id: 2, path: ["\u{E9}", "a", "b"], isDir: false, size: 1)]
+    check(ZipFiles.chosen(twin, [0]).map(\.id) == [0, 2] && ZipFiles.chosen(twin, []).isEmpty && ZipFiles.chosen(twin, nil).count == 3, "chọn theo byte của tên") }
 // tên bị thay bằng tệp khác sau khi mở: vẫn là tệp đã xem; ghi đè tại chỗ: báo phải mở lại
 try! fm.copyItem(at: work.appendingPathComponent("tot.zip"), to: root.appendingPathComponent("d/doi.zip"))
 let held = try! ZipFiles.Source(root: root, ["d", "doi.zip"])

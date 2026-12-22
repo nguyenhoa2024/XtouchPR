@@ -127,11 +127,21 @@ check(run(.log(lines: 5), ["n"])["n"]?.text == "a\nb" && run(.file(name: "lua/sc
 cc.add(.init(id: "n2", ip: "10.0.0.17", port: 46980, name: "n2", needsLogin: true))
 check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu"), "thiếu/sai mật khẩu")
 check(run(.stop, ["o"])["o"] == .init(ok: false, text: "HTTP 500"), "HTTP 500 không báo thành công")
+cc.add(.init(id: "n3", ip: "10.0.0.18", port: 46980, name: "n3", needsLogin: true, tls: true)); var paths: [String] = []
+for (status, body) in [(204, ""), (200, #"{"code":0}"#), (200, "x")] {                    // đăng nhập không có token: chưa gửi lệnh nào, không được báo thành công
+    let sem = DispatchSemaphore(value: 0); var got: CentralControl.Outcome?
+    cc.run(.stop, on: ["n3"], password: "pw", send: { _, c, done in paths.append(c.path); done(.init(status: status, body: Data(body.utf8))) }, done: { got = $0["n3"]; sem.signal() }); sem.wait()
+    check(got?.ok == false && got?.text.isEmpty == false, "đăng nhập không token: \(status) \(String(describing: got))")
+}
+check(paths == ["/api/login", "/api/login", "/api/login"] && cc.snapshot().first { $0["id"] as? String == "n3" }?["tls"] as? Bool == true, "trang web biết máy dùng HTTPS: \(paths)"); cc.remove("n3")
 for i in 0 ..< 60 { cc.add(.init(id: "k\(i)", ip: "10.0.1.\(i + 1)", port: 46952, name: "k\(i)")) }
 check(run(.spawn(script: Data("x".utf8), args: nil), (0 ..< 60).map { "k\($0)" }).values.filter(\.ok).count == 60, "60 thiết bị")
 let snap = cc.snapshot(); check(snap.first { $0["id"] as? String == "o" }?["state"] as? String == "HTTP 500" && snap.count == 64, "bảng thiết bị"); cc.remove("o"); check(cc.snapshot().count == 63, "bỏ thiết bị")
 check(CentralControl.manual("10.0.0.5", native: true, defaultPort: 46980)?.port == 46980 && CentralControl.manual("10.0.0.5", native: false, defaultPort: 1)?.port == 46952 && CentralControl.manual(" 10.0.0.5:99 ", native: false, defaultPort: 1)?.port == 99
       && CentralControl.manual("8.8.8.8", native: false, defaultPort: 1) == nil && CentralControl.manual("10.0.0.5:x", native: false, defaultPort: 1) == nil && CentralControl.manual("10.0.0.5:1:2", native: false, defaultPort: 1) == nil, "nhập tay")
+for n in [1300, 1500] { let b = try! JSONSerialization.data(withJSONObject: ["devices": ["a"], "action": "spawn", "script": "x", "args": [String(repeating: "😀", count: n)]] as [String: Any])      // giới hạn tính sau khi đổi sang \uXXXX
+    switch CentralRequest.parse(b, read: { _, _ in nil }) { case .success(let q): if case .spawn(_, let a) = q.action { check(n == 1300 && WebApiCompat.spawnArgs(a!) != nil, "máy nhận phải nhận được") }; case .failure(let e): check(n == 1500 && e.message.contains("dài"), "quá dài báo ở máy gửi: \(e.message)") } }
+check(CentralRequest.maxArgs == WebApiCompat.maxSpawnArgs, "hai đầu cùng một trần")
 // --- yêu cầu trang /cc
 func rq(_ s: String) -> String {
     switch CentralRequest.parse(Data(s.utf8), read: { p, n in p == "a.lua" ? Data("return 1".utf8) : p == "to" && n > 1_000_000 ? Data(count: 9) : nil }) {
