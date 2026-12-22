@@ -4,7 +4,7 @@ cd "$(dirname "$0")/.." || exit 1
 command -v swiftc >/dev/null || { echo "SKIP: compat-net needs swiftc"; exit 0; }
 python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load | cmp -s - Lua/handbook/handbook_embed.c && bash tests/compat_embed.sh check || { echo "FAIL: an embedded copy is older than its Lua file"; exit 1; }
 D=${1:-$(mktemp -d)}; shift; mkdir -p "$D/o" "$D/tmp"; D=$(cd "$D" && pwd); T=tests/compat_net
-for f in iOS/AutoBridge.c iOS/FtpBackend.c iOS/MatrixDict.c tests/hoststub.c $T/host.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/{luasocket/src,libyaml,lyaml,lua-zlib,luasec,mbedtls/library}/*.c; do
+for f in iOS/AutoBridge.c iOS/FtpBackend.c iOS/MatrixDict.c tests/hoststub.c $T/host.c Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c third_party/{luasocket/src,libyaml,lyaml,lua-zlib,luasec,mbedtls/library,libzip,lua-zip,lua-archive}/*.c; do
   o="$D/o/$(tr / _ <<<"$f").o"; [ "$o" -nt "$f" ] || cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -I Lua -I iOS -I third_party/mbedtls/include -c "$f" -o "$o" 2>"$D/cc.log" || { head -5 "$D/cc.log"; exit 1; }
 done
 [ "$D/run" -nt iOS/CompatNet.swift ] && [ "$D/run" -nt iOS/HttpHost.swift ] && [ -z "$(find "$D/o" -newer "$D/run" -name '*.o')" ] || \

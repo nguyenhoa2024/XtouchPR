@@ -4,7 +4,7 @@ local preload = package.preload
 N.preload(preload)
 -- coxpcall only matters before Lua 5.2; there and later it hands out the built-in functions.
 preload.coxpcall = preload.coxpcall or function() return { pcall = pcall, xpcall = xpcall, running = coroutine.running } end
-for _, k in ipairs { 'yaml', 'zlib' } do preload[k] = preload[k] or function() return N.open(k) end end
+for _, k in ipairs { 'yaml', 'zlib', 'zip', 'archive' } do preload[k] = preload[k] or function() return N.open(k) end end
 for _, k in ipairs { 'socket.unix', 'socket.serial' } do preload[k] = preload[k] or function() require 'socket.core' return N.open(k) end end      -- socket.core honours the switch in Settings
 if N.open('ssl.core', true) then                                                                    -- replaces the "no TLS" entries of Lua/extlibs
   for _, k in ipairs { 'ssl.core', 'ssl.context', 'ssl.x509', 'ssl.config' } do preload[k] = function() require 'socket.core' return N.open(k) end end

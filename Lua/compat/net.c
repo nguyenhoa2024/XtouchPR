@@ -18,6 +18,8 @@ extern int luaopen_zlib(lua_State *L) __attribute__((weak));
 extern int luaopen_socket_unix(lua_State *L) __attribute__((weak));
 extern int luaopen_socket_serial(lua_State *L) __attribute__((weak));
 extern int luaopen_ssl_core(lua_State *L) __attribute__((weak));
+extern int luaopen_brimworks_zip(lua_State *L) __attribute__((weak));
+extern int luaopen_archive(lua_State *L) __attribute__((weak));
 extern int luaopen_ssl_context(lua_State *L) __attribute__((weak));
 extern int luaopen_ssl_x509(lua_State *L) __attribute__((weak));
 extern int luaopen_ssl_config(lua_State *L) __attribute__((weak));
@@ -42,7 +44,7 @@ static int l_preload(lua_State *L) {
 /* open(name): opens a C library. */
 static int l_open(lua_State *L) {
     const struct { const char *name; lua_CFunction open; } LIB[] = {{"yaml", luaopen_yaml}, {"zlib", luaopen_zlib}, {"socket.unix", luaopen_socket_unix}, {"socket.serial", luaopen_socket_serial},
-        {"ssl.core", luaopen_ssl_core}, {"ssl.context", luaopen_ssl_context}, {"ssl.x509", luaopen_ssl_x509}, {"ssl.config", luaopen_ssl_config}};
+        {"zip", luaopen_brimworks_zip}, {"archive", luaopen_archive}, {"ssl.core", luaopen_ssl_core}, {"ssl.context", luaopen_ssl_context}, {"ssl.x509", luaopen_ssl_x509}, {"ssl.config", luaopen_ssl_config}};
     const char *name = luaL_checkstring(L, 1);
     if (lua_toboolean(L, 2)) { int has = 0; for (size_t i = 0; i < sizeof LIB / sizeof *LIB; i++) has |= !strcmp(LIB[i].name, name) && LIB[i].open; lua_pushboolean(L, has); return 1; }      /* only ask */
     for (size_t i = 0; i < sizeof LIB / sizeof *LIB; i++) if (!strcmp(LIB[i].name, name) && LIB[i].open) { lua_pushcfunction(L, LIB[i].open); lua_pushvalue(L, 1); lua_call(L, 1, 1); return 1; }
