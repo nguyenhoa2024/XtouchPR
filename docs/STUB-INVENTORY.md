@@ -11,11 +11,9 @@ Các tên dưới tồn tại để script gốc `require` không lỗi, nhưng 
 - `lpeg.ptree/pcode` — chỉ có khi LPeg bật debug; không đảm bảo.
 Chi tiết: NATIVE-LUA-MATRIX.md.
 
-## 2. CV-stub (mặc định build)
-`iOS/CvBridge.mm`: khi KHÔNG nhúng `opencv2.xcframework` (build mặc định, `project.yml`), các hàm `cv.*`
-dựa OpenCV (`#if MOC_HAVE_OPENCV`) trả **thất bại gọn** (stub) thay vì kết quả OpenCV thật. 17 hàm cv mở
-rộng C-thuần (resize/crop/flip/rotate/blur/…) VẪN chạy thật không cần OpenCV. Full-CV cần build với
-`project.native.yml` → **UNTESTED trên thiết bị**. KHÔNG tuyên bố cv tương đương OpenCV gốc 100%.
+## 2. `cv.*` ở bản dựng mặc định
+Không còn stub (2026-12-22). `iOS/CvBridge.mm` không có OpenCV thì dùng `iOS/CvFallback.h`: C thuần, cùng công thức, `tests/cvdiff.cpp`
+so 11 416 phép với OpenCV thật không khác điểm nào. **Chưa chạy trên thiết bị.**
 
 ## 3. Host-gated (stub trên Linux test, thật trên iOS — CHƯA device-test)
 Trên Linux các hàm sau dùng hoststub (giá trị tổng hợp), hành vi THẬT chỉ có trên iOS và **chưa chạy thiết bị**:
