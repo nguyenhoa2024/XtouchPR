@@ -181,13 +181,23 @@ private func value(_ f: MocFeature, _ name: String, _ description: MLFeatureDesc
     }
 }
 
+/// JSONSerialization ném ngoại lệ Objective-C (Swift không bắt được, ứng dụng sập) khi gặp NaN hoặc vô cực; mô hình trả NaN là chuyện thường: thay bằng null, lớp Lua đổi lại thành nan.
+private func finite(_ o: Any) -> Any {
+    switch o {
+    case let a as [Any]: return a.map(finite)
+    case let d as [String: Any]: return d.mapValues(finite)
+    case let n as NSNumber: return n.doubleValue.isFinite ? n : NSNull()
+    default: return o
+    }
+}
+
 private struct Emitter {
     let sink: UnsafeMutableRawPointer, item: Int32
     func send(_ name: String, _ f: MocFeature, _ strides: UnsafePointer<Int64>? = nil) {
         name.withCString { n in var g = f; g.name = n; moc_ml_emit(sink, item, &g, strides) }
     }
     func text(_ name: String, _ kind: Int, _ s: String) { s.withCString { p in var f = MocFeature(); f.kind = Int32(kind); f.text = p; send(name, f) } }
-    func json(_ name: String, _ kind: Int, _ o: Any) throws { text(name, kind, String(decoding: try JSONSerialization.data(withJSONObject: o), as: UTF8.self)) }
+    func json(_ name: String, _ kind: Int, _ o: Any) throws { text(name, kind, String(decoding: try JSONSerialization.data(withJSONObject: finite(o)), as: UTF8.self)) }
     func image(_ name: String, _ buffer: CVPixelBuffer) throws {
         let w = CVPixelBufferGetWidth(buffer), h = CVPixelBufferGetHeight(buffer)
         guard w > 0, h > 0, w <= 32768, h <= 32768, w * h <= 16 << 20, let space = CGColorSpace(name: CGColorSpace.sRGB), let p = malloc(w * h * 4) else { throw ModelFailure("đầu ra \"\(name)\": ảnh quá lớn") }

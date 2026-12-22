@@ -639,17 +639,21 @@ local function open(a, vision)
   local r = setmetatable({}, vision and Vision or Request) state[r] = { model = m, info = info, units = units, cpu = o.uses_cpu_only and true or false, crop = crop, vision = vision, inputs = names_of(info.inputs), outputs = names_of(info.outputs) } return r
 end
 local function live(r) local s = state[r] if not s then fail('không phải đối tượng suy luận') end if not s.model then fail('đối tượng suy luận đã đóng') end return s end
-local function feature(name, d, v)                                                             -- giá trị Lua -> {tên, giá trị[, là từ điển]}
+local function solid(name, t) for _, n in ipairs(shape_of(t)) do if n == 0 then fail('đầu vào "%s": tensor rỗng', name) end end return t end
+local function feature(name, d, v)                                                             -- giá trị Lua -> {tên, giá trị[, là từ điển]}. Kiểm loại ở đây: ngoại lệ Objective-C trong CoreML làm sập ứng dụng
   if type(v) == 'table' then
     if d.type == 'dictionary' then local items, key = {}, 'string' for k, x in pairs(v) do if type(k) == 'number' then key = 'int64' end items[#items + 1] = { k, tonumber(x) or fail('đầu vào "%s": giá trị từ điển phải là số', name) } end return { name, json.encode { key = key, items = items }, true } end
     if d.type ~= 'multi_array' then fail('đầu vào "%s" cần %s, nhận bảng', name, d.type) end
     local s = d.shape if s and #s > 0 then local n, c = 1, 0 for _, x in ipairs(s) do n = n * x end local function count(q) for _, x in ipairs(q) do if type(x) == 'table' then count(x) else c = c + 1 end end end count(v) if n ~= c then s = nil end end
-    return { name, tensor_from(v, s and #s > 0 and s or nil, d.data_type, false) }
+    return { name, solid(name, tensor_from(v, s and #s > 0 and s or nil, d.data_type, false)) }
   end
   if d.type == 'multi_array' and type(v) == 'number' then return { name, N.from(v, d.shape and #d.shape > 0 and d.shape or { 1 }, d.data_type, false) } end
   if d.type == 'multi_array' and is_tensor(v) and d.data_type and N.info(v) ~= d.data_type then v = N.cast(v, d.data_type) end                                               -- CoreML đòi đúng kiểu phần tử
   if d.type == 'image' and not is_image(v) then fail('đầu vào "%s" phải là ảnh', name) end
-  if type(v) ~= 'number' and type(v) ~= 'string' and type(v) ~= 'boolean' and not is_tensor(v) and not is_image(v) then fail('đầu vào "%s": kiểu %s không hỗ trợ', name, type(v)) end
+  local want = d.type if want == 'multi_array' then if not is_tensor(v) then fail('đầu vào "%s" cần tensor, nhận %s', name, type(v)) end solid(name, v)
+  elseif want == 'string' then if type(v) ~= 'string' then fail('đầu vào "%s" cần chuỗi, nhận %s', name, type(v)) end
+  elseif want == 'int64' or want == 'double' then if type(v) == 'boolean' then v = v and 1 or 0 elseif type(v) ~= 'number' then fail('đầu vào "%s" cần số, nhận %s', name, type(v)) end
+  elseif want ~= 'image' then fail('đầu vào "%s": kiểu %s không hỗ trợ', name, tostring(want)) end
   if d.type == 'double' and math.type(v) == 'integer' then v = v + 0.0 elseif d.type == 'int64' and math.type(v) == 'float' then v = math.tointeger(v) or fail('đầu vào "%s" phải là số nguyên', name) end
   return { name, v }
 end
@@ -663,7 +667,7 @@ local function arrays(o, d) local v = o.multi_array_output if v == nil then retu
 local function shape_result(s, item, mode)
   local by, names, records = {}, {}, nil
   for _, x in ipairs(item) do
-    local name, kind, v = x[1], x[2], x[3] if kind == 'records' then records = json.decode(v) elseif kind == 'dictionary' then local t = {} local q = json.decode(v) for _, p in ipairs(q.items) do t[p[1]] = p[2] end v = t elseif kind == 'multi_array' and mode == 'table' then v = N.table(v) end
+    local name, kind, v = x[1], x[2], x[3] if kind == 'records' then records = json.decode(v) elseif kind == 'dictionary' then local t = {} local q = json.decode(v) for _, p in ipairs(q.items) do local n = p[2] if n == json.null then n = 0 / 0 end t[p[1]] = n end v = t elseif kind == 'multi_array' and mode == 'table' then v = N.table(v) end
     if kind ~= 'records' then by[name] = v names[#names + 1] = name end
   end
   if records then return records end table.sort(names) local out = {} for i, n in ipairs(names) do out[i] = by[n] end for n, v in pairs(by) do out[n] = v end return out

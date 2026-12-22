@@ -632,7 +632,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
                     "normalized": normalized, "x": Int(pixels.minX), "y": Int(pixels.minY),
                     "w": Int(pixels.width), "h": Int(pixels.height)]
         }
-        guard let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }
+        guard JSONSerialization.isValidJSONObject(rows), let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }
         json.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
             if let base = bytes.baseAddress { memcpy(out, base, bytes.count) }
         }

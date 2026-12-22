@@ -27,6 +27,7 @@ int moc_host_ml_predict(int64_t m, int cpu, int items, const int *counts, const 
             if(m==2){ char b[200]; snprintf(b,sizeof b,"[{\"x\":1,\"y\":2,\"w\":%d,\"h\":%d,\"confidence\":87.5,\"name\":\"mèo\"}]",f->width,f->height); o.name=""; o.kind=MOC_ML_RECORDS; o.text=b; moc_ml_emit(sink,i,&o,NULL); }
             else { o.name="same"; o.kind=MOC_ML_IMAGE; o.width=f->width; o.height=f->height; o.data=f->data; moc_ml_emit(sink,i,&o,NULL); }
         } else if(f->kind==MOC_ML_DICT){ o.name="prob"; o.kind=MOC_ML_DICT; o.text=f->text; moc_ml_emit(sink,i,&o,NULL); }
+        else if(f->kind==MOC_ML_STRING && !strcmp(f->text,"nan")){ o.name="prob"; o.kind=MOC_ML_DICT; o.text="{\"key\":\"string\",\"items\":[[\"a\",null],[\"b\",1]]}"; moc_ml_emit(sink,i,&o,NULL); }
         else if(f->kind==MOC_ML_STRING){ o.name="echo"; o.kind=MOC_ML_STRING; o.text=f->text; moc_ml_emit(sink,i,&o,NULL); }
         else { o.name=f->kind==MOC_ML_INT?"int":"real"; o.kind=f->kind; o.integer=f->integer; o.number=f->number; moc_ml_emit(sink,i,&o,NULL); }
     }
