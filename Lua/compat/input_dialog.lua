@@ -1,0 +1,158 @@
+-- Builder dialogs and alerts that do not wait, of input.lua: loaded by the first dialog() or async_alert.new().
+local P, N, S = ...
+local error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type = error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type
+local fmt, floor, ceil, max, min = string.format, math.floor, math.ceil, math.max, math.min
+local bad, cbad, got, plain, finite, num, text, ask, sleep = S.bad, S.cbad, S.got, S.plain, S.finite, S.num, S.text, S.ask, S.sleep
+
+do
+  local D = {}
+  D.__index = D
+  local function valued(it) return it.default ~= nil end
+  local function add(self, it, extra)
+    self._items[#self._items + 1] = it local item = { _cell = it } if extra then return self, item, { _cell = { type = 'label', text = it.title } } end return self, item
+  end
+  local function field(self, n, label, fn)                                                   -- label of an item with a value: the key of its value, used once
+    label = type(label) == 'string' and label or type(label) == 'number' and tostring(label) or bad(2, '1(label)', fn, 'string', got(n, 1, label))
+    if self._fields[label] then error(fmt("bad argument #1(label) to %s , field '%s' ocuppied, you need to select another field name", fn, label), 3) end
+    self._fields[label] = true return label
+  end
+  local function settings(n, i, v, kinds, fn)                                                -- (default value | { default =, … }) -> default, table
+    if v == nil then return nil, {} end if type(v) == 'table' then return v.default, v end
+    for k in kinds:gmatch('%a+') do if type(v) == k then return v, {} end end
+    bad(2, i .. '(settings)', fn, 'opt.' .. kinds .. '.table', got(n, i, v))
+  end
+  local function choices(n, v, fn)
+    if type(v) ~= 'table' then bad(2, '2(options)', fn, 'table', got(n, 2, v)) end if #v == 0 then bad(2, '2(options)', fn, 'count >= 1', 'count == 0') end
+    local o = {} for _, x in ipairs(v) do if type(x) == 'string' then o[#o + 1] = x end end if #o == 0 then bad(2, '2(options)', fn, 'string_count >= 1', 'string_count == 0') end return o
+  end
+  local function listed(o, v) for _, x in ipairs(o) do if x == v then return true end end return false end
+  local function callback(t) for _, k in ipairs { 'callback', 'action', 'on_change', 'on_click' } do if type(t[k]) == 'function' then return t[k] end end end      -- ASSUMPTION: the original's name for it is not known
+
+  function D:add_label(...) local n, s = select('#', ...), ... return add(self, { type = 'label', text = text(n, 1, 'label', ':add_label', s) }) end
+  function D:add_group(...) local n, s = select('#', ...), ... return add(self, { type = 'group', text = s == nil and ' ' or text(n, 1, 'label', ':add_group', s) }) end
+  function D:add_input(...)
+    local n, label, v = select('#', ...), ... label = field(self, n, label, ':add_input') local value, t = settings(n, 2, v, 'string.number', ':add_input')
+    return add(self, { type = 'input', title = label, default = value == nil and '' or tostring(value), placeholder = tostring(t.placeholder or label), keyboard = t.keyboard, secure = t.isSecure == true or nil, call = callback(t) })
+  end
+  function D:add_switch(...) local n, label, v = select('#', ...), ... label = field(self, n, label, ':add_switch') local value, t = settings(n, 2, v, 'boolean', ':add_switch') return add(self, { type = 'switch', title = label, default = value == true, call = callback(t) }) end
+  local function one(kind, fn, extra) return function(self, ...)
+    local n, label, o, v = select('#', ...), ... label = field(self, n, label, fn) o = choices(n, o, fn) local value, t = settings(n, 3, v, 'string.number', fn)
+    return add(self, { type = kind, title = label, options = o, default = value == nil and o[1] or tostring(value), call = callback(t) }, extra)
+  end end
+  D.add_picker, D.add_radio = one('picker', ':add_picker'), one('radio', ':add_radio', true)
+  function D:add_checkbox(...)
+    local n, label, o, v = select('#', ...), ... label = field(self, n, label, ':add_checkbox') o = choices(n, o, ':add_checkbox')
+    if type(v) == 'table' and v[1] == nil and v.default ~= nil then v = v.default end if v ~= nil and type(v) ~= 'table' then v = { tostring(v) } end
+    local list = {} for _, x in ipairs(v or {}) do list[#list + 1] = tostring(x) end return add(self, { type = 'checkbox', title = label, options = o, default = list }, true)
+  end
+  function D:add_range(...)
+    local n, label, r, v = select('#', ...), ... label = field(self, n, label, ':add_range') if type(r) ~= 'table' then bad(1, '2(options)', ':add_range', 'table', got(n, 2, r)) end
+    local lo, hi, step = num(r[1]), num(r[2]), r[3] == nil and 1 or num(r[3]) if not (lo and hi and step) then bad(1, '2(options)', ':add_range', 'table as {min, max[, step]}', table.deep_dump(r):gsub('^return ', '')) end
+    local value, t = settings(n, 3, v, 'number', ':add_range') return add(self, { type = 'range', title = label, min = lo, max = hi, step = step, default = num(value) or lo, call = callback(t) }, true)
+  end
+  function D:add_image(...)
+    local n, img = select('#', ...), ... if type(img) ~= 'table' and type(img) ~= 'string' and type(img) ~= 'userdata' then bad(1, '1(image)', ':add_image', 'table.string.userdata', got(n, 1, img)) end
+    local ok, png = pcall(function() if type(img) == 'string' then img = assert(image.load_file(img)) end return img:png_data() end)
+    if not ok or type(png) ~= 'string' then error('bad argument #1(image) to :add_image', 2) end if #png > 4 * 1024 * 1024 then error('dialog:add_image: ảnh PNG vượt 4 MiB', 2) end
+    return add(self, { type = 'image', png = utils.base64_encode(png) })
+  end
+  -- Value: "" until the user chooses, then Unix seconds, or text when `format` (Unicode date pattern) is given.
+  function D:add_datetime(...) local n, label, v = select('#', ...), ... label = field(self, n, label, ':add_datetime') if v ~= nil and type(v) ~= 'table' then bad(1, '2(settings)', ':add_datetime', 'opt.table', got(n, 2, v)) end
+    v = v or {} return add(self, { type = 'datetime', title = label, default = v.default or '', mode = v.mode or 'datetime', format = v.format, call = callback(v) }) end
+  function D:add_button(...)
+    local n, label, v = select('#', ...), ... label = text(n, 1, 'label', ':add_button', label)
+    if v ~= nil and type(v) ~= 'table' and type(v) ~= 'function' then bad(1, '2(settings)', ':add_button', 'opt.table.function', got(n, 2, v)) end
+    return add(self, { type = 'button', text = label, call = type(v) == 'function' and v or v and callback(v) or nil })
+  end
+
+  local function setter(fn, name, key) return function(self, ...) local n, v = select('#', ...), ... self[key] = text(n, 1, name, fn, v) return self end end
+  D.set_title, D.set_close_title, D.set_submit_title, D.set_config = setter(':set_title', 'title', '_title'), setter(':set_close_title', 'close_title', '_close'), setter(':set_submit_title', 'submit_title', '_submit'), setter(':set_config', 'config_name', '_config')
+  D.title, D.close_title, D.submit_title, D.config = D.set_title, D.set_close_title, D.set_submit_title, D.set_config
+  function D:set_timeout(...) local n, s, submit = select('#', ...), ... local v = num(s) if not v or type(s) == 'string' then bad(1, '1(timeout_s)', ':set_timeout', 'number', got(n, 1, s)) end self._timeout, self._submits = v, submit == true return self end
+  D.timeout = D.set_timeout
+  local function box(self, f) if f.width and f.width > 0 and f.height and f.height > 0 then self._frame = f end return self end
+  function D:set_frame(x, y, w, h) return box(self, { x = num(x) or 0, y = num(y) or 0, width = num(w), height = num(h), radius = 0 }) end
+  function D:set_size(w, h) return box(self, { width = num(w), height = num(h), radius = 10 }) end
+  D.size = D.set_size
+  function D:set_corner_radius(r) r = num(r) if r and r >= 0 then self._radius = r end return self end
+
+  -- Saved values: uicfg/<name>.xcfg.
+  local function file_of(self, ext) local s = self._config if not s or s == '' or #s > 128 or s:find('[/\\%z]') or s:find('..', 1, true) then return nil end return tostring(XXT_HOME_PATH) .. '/uicfg/' .. s .. (ext or '.xcfg') end
+  local function saved(self)
+    local p = file_of(self) if p and not file.exists(p) then p = file_of(self, '.json') end if not p or not file.exists(p) then return {} end      -- .json: earlier versions of XtouchPR
+    local s = file.reads(p) if type(s) ~= 'string' then return {} end local t = json.decode(s, false) return type(t) == 'table' and t or {}
+  end
+  local function fits(it, v)
+    local k, t = it.type, type(v)
+    if k == 'switch' then return t == 'boolean' elseif k == 'picker' or k == 'radio' then return t == 'string' and (listed(it.options, v) or v == it.default) elseif k == 'range' then return finite(v) and v >= min(it.min, it.max) and v <= max(it.min, it.max)
+    elseif k == 'datetime' then return t == 'string' or t == 'number'
+    elseif k == 'checkbox' then if t ~= 'table' then return false end for _, x in pairs(v) do if type(x) ~= 'string' then return false end end return true end
+    return t == 'string'
+  end
+  local function tidy(it, v) if it.type == 'checkbox' then local c = {} for i, x in ipairs(v) do c[i] = x end return c end if type(v) == 'number' then return math.tointeger(v) or v end return v end
+  local function values(self) local s, out = saved(self), {} for _, it in ipairs(self._items) do if valued(it) then local v = s[it.title] if not fits(it, v) then v = it.default end out[it.title] = tidy(it, v) end end return out end
+  function D:load() return false, values(self) end
+  local function rows(self, now)
+    local out = setmetatable({}, json.array_mt)
+    for i, it in ipairs(self._items) do local c = {} for k, v in pairs(it) do if type(v) ~= 'function' then c[k] = v end end if valued(it) then c.default = now[it.title] end if it.type == 'checkbox' then c.default = setmetatable(tidy(it, c.default), json.array_mt) end out[i] = c end
+    return out
+  end
+  local serial = 0
+  function D:show()
+    local now = values(self) serial = serial + 1 local name = fmt('xtouchpr.dialog.%d.%d', os.time(), serial)
+    local f = self._engine == 'webview' and self._frame or nil                              -- documented: position and corners only count for this engine
+    self._shown = name local guard <close> = setmetatable({}, { __close = function() self._shown = nil proc_queue_clear(name) end })
+    -- While it is on the screen: a button was tapped or a value changed.
+    local function listen()
+      local s = proc_queue_pop(name) if not s or s == '' then return end local m = json.decode(s, false) local it = type(m) == 'table' and self._items[m.item] if not it then return end
+      if m.value ~= nil and valued(it) and fits(it, m.value) then now[it.title] = tidy(it, m.value) end if it.call then it.call(m.value, self) end
+    end
+    local res, e = ask('form', { id = name, title = self._title, close_title = self._close, submit_title = self._submit, theme = self._theme, timeout = max(0, self._timeout), items = rows(self, now), frame = f and { x = f.x, y = f.y, width = f.width, height = f.height, radius = self._radius or f.radius } }, false, listen)
+    if not res then return nil, e end
+    local out = {} for _, it in ipairs(self._items) do if valued(it) then local v = type(res.values) == 'table' and res.values[it.title] if v == nil or not fits(it, v) then v = now[it.title] end out[it.title] = tidy(it, v) end end
+    local submitted = res.confirmed == true or res.timed_out == true and self._submits
+    if submitted and self._config then
+      local p = file_of(self) if not p then return true, out, 'dialog:show: tên cấu hình không dùng làm tên tệp được, không lưu' end
+      local ok, why = file.mkdir_p(tostring(XXT_HOME_PATH) .. '/uicfg') local s if ok then s, why = json.encode(out) end
+      if s then ok, why = file.writes(p .. '.tmp', s) if ok then ok, why = os.rename(p .. '.tmp', p) end if ok then return true, out end end
+      return true, out, 'dialog:show: không lưu được cấu hình: ' .. tostring(why)
+    end
+    return submitted, out
+  end
+  -- From another task or a button of the dialog.
+  function D:dismiss() if self._shown then ask('form_close', { id = self._shown }) end end
+  function D:reload() if self._shown then ask('form_update', { id = self._shown, title = self._title, close_title = self._close, submit_title = self._submit, items = rows(self, values(self)) }) end end
+  function S.new_dialog()
+    local theme = {} for k, v in pairs(type(dialog.theme) == 'table' and dialog.theme or {}) do theme[k] = v end
+    local function str(k) return type(dialog[k]) == 'string' and dialog[k] or S.dialog_defaults[k] end
+    return setmetatable({ _items = {}, _fields = {}, _title = str('title'), _close = str('close_title'), _submit = str('submit_title'), _engine = dialog.engine, _theme = theme, _timeout = 0, _submits = false }, D)
+  end
+  function S.show_dialog(t) if getmetatable(t) == D then return (t:show()) == true end return false end
+end
+
+-- ---------- alerts that do not wait ----------
+do
+  local A = { __name = 'async_alert{object}' } local M = {} A.__index = M
+  function M.dismiss(a) local s = N.inside(a) if s.state == 'pending' then s.state, s.button, s.texts = 'dismissed', 3.0, {} if s.job then s.job:cancel() s.job = nil end end end
+  local function look(s)
+    if s.state ~= 'pending' or not s.job or not s.job:done() then return end
+    local raw = P.dialog_result(s.job) s.job = nil local t = raw and json.decode(raw, false)
+    if type(t) ~= 'table' then s.state, s.button, s.texts = 'dismissed', 3.0, {} return end
+    s.state, s.button, s.texts = 'done', t.timed_out and 3.0 or (s.map[t.button] or 3) + 0.0, t.texts or {}
+  end
+  function M.results(a) local s = N.inside(a) look(s) if s.state == 'pending' then return nil end return s.button, s.texts end      -- number of the button (3: closed), texts of the fields
+  function A.__tostring(a) local s = N.inside(a) look(s) return 'async_alert (' .. s.state .. ')' end
+  function A.__gc(a) M.dismiss(a) end
+  -- ASSUMPTION: (message, seconds, title, button 0, 1, 2) as sys.alert, or a table with these names; the original accepted every argument it was given.
+  local function new(message, timeout, title, b0, b1, b2)
+    local t = type(message) == 'table' and message or { message = message, timeout = timeout, title = title, buttons = { b0, b1, b2 } }
+    local labels, map, fields = setmetatable({}, json.array_mt), {}, setmetatable({}, json.array_mt)
+    for i = 1, 3 do local b = type(t.buttons) == 'table' and t.buttons[i] if (type(b) == 'string' or type(b) == 'number') and b ~= '' then labels[#labels + 1] = tostring(b):gsub('[\n%z]', ' ') map[#labels] = i - 1 end end
+    if #labels == 0 then labels[1], map[1] = 'OK', 0 end
+    for i = 1, 2 do local f = type(t.fields) == 'table' and t.fields[i] if f then fields[i] = { hint = type(f) == 'table' and tostring(f.hint or '') or tostring(f), text = type(f) == 'table' and tostring(f.text or '') or '' } end end
+    local s = { state = 'pending', map = map } s.job = P.dialog('alert', json.encode { title = t.title ~= nil and tostring(t.title) or nil, message = t.message ~= nil and tostring(t.message) or '', buttons = labels, fields = fields, timeout = max(0, num(t.timeout) or 0) })
+    if not s.job then s.state, s.button, s.texts = 'dismissed', 3.0, {} end
+    return N.object(A, s)
+  end
+  S.new_alert = new
+end

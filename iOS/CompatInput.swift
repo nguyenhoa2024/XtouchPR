@@ -15,11 +15,11 @@ enum InputHost {
             let json: String? = autoreleasepool {
                 let p = moc_input_elements(Int32(number("pid") ?? 0), number("x") ?? -1, number("y") ?? -1, scale, Int32(number("depth") ?? 0), Int32(number("max") ?? 1000),
                                            { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque())
-                guard let p else { return nil }
-                defer { free(p) }
-                return String(cString: p)
+                guard let answer = p else { return nil }
+                defer { free(answer) }
+                return String(cString: answer)
             }
-            guard let json, let list = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [Any] else { throw NetFailure("ui_element: ứng dụng không trả lời") }
+            guard let text = json, let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [Any] else { throw NetFailure("ui_element: ứng dụng không trả lời") }
             return ["list": list]
         case "input_elements_end": moc_input_elements_end(); return [:]
         default: throw NetFailure("\(kind)?")
@@ -32,7 +32,7 @@ final class OverlayWindow: UIWindow {
     /// Fixed before the window is shown for the first time.
     var passThrough = false
     /// Context the system draws above other applications while this application is behind them.
-    fileprivate var hosted: UInt32 = 0
+    fileprivate var hosted: UInt32 = 0, hostedLevel: CGFloat = 0
     /// UIKit delivered a touch itself: no need to imitate it.
     fileprivate var lastTouch: TimeInterval = 0
 
@@ -83,9 +83,10 @@ enum ScriptOverlay {
         CATransaction.flush()                                              // the context exists once the window was committed
         let context = moc_input_window_context(Unmanaged.passUnretained(w).toOpaque())
         guard context != 0 else { return false }
+        if w.hosted == context, w.hostedLevel == w.windowLevel.rawValue { return true }
         if w.hosted != 0 { _ = moc_input_context_hide(w.hosted) }
         guard moc_input_context_show(context, Double(w.windowLevel.rawValue)) == 0 else { w.hosted = 0; return false }
-        w.hosted = context
+        w.hosted = context; w.hostedLevel = w.windowLevel.rawValue
         if !w.passThrough { OverlayTouch.start() }
         return true
     }

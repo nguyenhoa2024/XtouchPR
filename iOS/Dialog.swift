@@ -178,7 +178,7 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
         ScriptForms.shown[id] = (form, { end(false) })
         visible = ScriptOverlay.show(window)
         if typing { window.makeKeyAndVisible() }
-        if !visible { ScriptForms.shown[id] = nil; ScriptOverlay.close(window) }
+        if !visible { form.finish = nil; ScriptForms.shown[id] = nil; ScriptOverlay.close(window) }
     }
     DispatchQueue.main.sync(execute: open)
     if !visible {                                                          // the system does not draw above the application in front: bring this one there

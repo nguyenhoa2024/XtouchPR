@@ -165,7 +165,14 @@ static int n_device_close(lua_State *L){ device_close(luaL_checkudata(L,1,DEVICE
 static int n_object(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_newuserdatauv(L,0,1); lua_pushvalue(L,1); lua_setmetatable(L,-2); lua_pushvalue(L,2); lua_setiuservalue(L,-2,1); return 1; }
 static int n_inside(lua_State *L){ luaL_checktype(L,1,LUA_TUSERDATA); lua_getiuservalue(L,1,1); return 1; }
 
-static const luaL_Reg FNS[] = {{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"points",n_points},{"hand",n_hand},{"accuracy",n_accuracy},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
+/* Parts compiled on first use: called with (P, N, S). */
+extern int moc_load_compat_input_devices(lua_State *L), moc_load_compat_input_dialog(lua_State *L), moc_load_compat_input_elements(lua_State *L);
+static int run_part(lua_State *L, int (*load)(lua_State *)){ if(load(L)) return lua_error(L); lua_insert(L,1); lua_call(L, lua_gettop(L) - 1, 0); return 0; }
+static int n_devices(lua_State *L){ return run_part(L, moc_load_compat_input_devices); }
+static int n_dialog(lua_State *L){ return run_part(L, moc_load_compat_input_dialog); }
+static int n_elements(lua_State *L){ return run_part(L, moc_load_compat_input_elements); }
+
+static const luaL_Reg FNS[] = {{"devices",n_devices},{"dialog",n_dialog},{"elements",n_elements},{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"points",n_points},{"hand",n_hand},{"accuracy",n_accuracy},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
     {"flash",n_flash},{"device_open",n_device_open},{"device_report",n_device_report},{"device_close",n_device_close},{"object",n_object},{"inside",n_inside},{NULL,NULL}};
 void moc_compat_input(lua_State *L){
     if(luaL_newmetatable(L, DEVICE)){ lua_pushcfunction(L, n_device_close); lua_setfield(L,-2,"__gc"); }

@@ -76,7 +76,7 @@ do local s = hid_stop_record() local t = s:match('^RA%(0,touch%.on,1,100,8,0,0%)
 hid_start_record() touch.on(1, 100, 8) sys.msleep(30) touch.off(1) do local s = hid_stop_record() assert(s:find('touch.on(1,100,8,0,0)\nsys.msleep(3', 1, true), s) assert(load(s)) end
 do
   local seen = {} local id = thread.register_event('xxtouch.hid_event', function(v) seen[#seen + 1] = json.decode(v) end) touch.on(100, 100):off() key.press('homebutton') sys.msleep(80) thread.unregister_event('xxtouch.hid_event', id)
-  eq(#seen, 4) eq(seen[1].event_type, 'touch') eq(seen[1].event_name, 'touch.on') eq(seen[1].x, 100) eq(seen[1].finger_id, 1) eq(seen[1].simulated, true) eq(seen[2].event_name, 'touch.off') eq(seen[3].event_name, 'key.down') eq(seen[3].key_name, 'HOMEBUTTON') eq(seen[4].code, 64) eq(seen[4].page, 12) assert(math.abs(seen[1].time - os.time()) < 5)
+  eq(#seen, 4) eq(seen[1].event_type, 'touch') eq(seen[1].event_name, 'touch.on') eq(seen[1].x, 100) eq(seen[1].finger_id, 1) eq(seen[1].simulated, true) eq(seen[2].event_name, 'touch.off') eq(seen[3].event_name, 'key.down') eq(seen[3].key_name, 'HOMEBUTTON') eq(seen[4].code, 64) eq(seen[4].page, 12) assert(math.abs(seen[1].time - os.time()) < 5) touch.tap(1, 1) sys.msleep(20) eq(#seen, 4, 'no callback left')
 end
 thread.dispatch(function() sys.msleep(30) touch.tap(9, 9) key.input_text('300,700') sys.msleep(30) key.input_text('10,20') key.input_text('30,40') end) do local x, y = catchTouchPoint() eq(x, 300) eq(y, 700) local l = catchTouchPoint(2) eq(#l, 2) eq(l[2].x, 30) end
 

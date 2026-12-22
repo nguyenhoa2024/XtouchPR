@@ -481,7 +481,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         DispatchQueue.main.async {
             guard let win = ScriptOverlay.open(level: 1100), let parent = win.rootViewController?.view else { sem.signal(); return }
             let frame = CGRect(x: a, y: b, width: c, height: d)
-            win.frame = frame
+            win.frame = frame; win.alpha = 0                                // the first layout says how it appears
             let setup = WKWebViewConfiguration()
             moc_input_web_prepare(Unmanaged.passUnretained(setup).toOpaque())
             let wv = WKWebView(frame: CGRect(origin: .zero, size: frame.size), configuration: setup)
@@ -541,6 +541,12 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
                 setErr("webview: dữ liệu không hợp lệ"); return 1
             }
         }
+        var problem = "webview id không tồn tại"
+        func put(_ w: OverlayWindow) -> Bool {
+            if ScriptOverlay.show(w) { return true }
+            problem = "webview: hệ thống không vẽ cửa sổ này lên trên ứng dụng khác"
+            return false
+        }
         let apply: () -> Bool = {
             guard let wv = hfWebviews[id], let win = hfWindows[id] else { return false }
             defer { WebStop.refresh() }
@@ -548,15 +554,14 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             case 3:
                 let rect = CGRect(x: a, y: b, width: c, height: d)
                 guard let p = layout else {
-                    win.frame = rect
+                    win.frame = rect; win.alpha = 1
                     wv.transform = .identity
                     wv.frame = CGRect(origin: .zero, size: rect.size)
-                    ScriptOverlay.show(win)
-                    return true
+                    return put(win)
                 }
                 if let html = p.html { wv.loadHTMLString(html, baseURL: hfBase()) }
                 else if let url = p.url, let u = URL(string: url) { wv.load(URLRequest(url: u)) }
-                if p.is_secure == true, moc_input_layer_private(Unmanaged.passUnretained(win.layer).toOpaque(), 1) != 0 { setErr("webview: iOS này không giấu được cửa sổ khỏi ảnh chụp màn hình"); return true }
+                if p.is_secure == true, moc_input_layer_private(Unmanaged.passUnretained(win.layer).toOpaque(), 1) != 0 { problem = "webview: iOS này không giấu được cửa sổ khỏi ảnh chụp màn hình"; return false }
                 wv.isOpaque = p.opaque
                 wv.backgroundColor = p.opaque ? .white : .clear
                 wv.scrollView.backgroundColor = wv.backgroundColor
@@ -565,7 +570,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
                 wv.clipsToBounds = true
                 wv.layer.zPosition = p.level                              // PageDialogs looks at it
                 win.windowLevel = UIWindow.Level(rawValue: CGFloat(p.level))
-                ScriptOverlay.show(win)
+                guard put(win) else { return false }
                 UIView.animate(withDuration: p.animation_duration, delay: 0,
                                options: [.beginFromCurrentState, .allowUserInteraction], animations: {
                     let sideways = p.rotate == 90 || p.rotate == 270
@@ -593,7 +598,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             DispatchQueue.main.async { found = apply(); sem.signal() }
             sem.wait()
         }
-        if !found { setErr("webview id không tồn tại"); return 1 }
+        if !found { setErr(problem); return 1 }
         return 0
     default:
         setErr("op không hợp lệ"); return 1
