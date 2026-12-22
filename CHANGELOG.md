@@ -2,6 +2,30 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — 2026-12-22 (đợt FD)
+
+### Thay đổi hành vi (script cũ có thể bị ảnh hưởng)
+- API theo đúng handbook công khai của XXTouch: `json.*` như LuaCJSON (`null` → `json.null`, lỗi trả `nil, lý do`), `sys.alert` hết giờ trả `3`, dung lượng tính bằng MB, `string.*` nhận đủ đối số. Danh sách đầy đủ: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` mục 4.
+- Script chỉ kết thúc khi mọi tác vụ và sự kiện đã đăng ký kết thúc; lỗi trong tác vụ làm script lỗi.
+- Nhật ký `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng.
+
+### Mới
+- **CoreML**: `coreml.*` đủ các hàm của tài liệu — mô hình, tensor, tiền xử lý ảnh, YOLO/DB/CTC, tách từ WordPiece/BPE/SentencePiece (`docs/COREML.md`).
+- **ONNX Runtime** (tuỳ chọn, `project.onnx.yml`): `onnxruntime.session` và IOBinding (`docs/ONNXRUNTIME.md`).
+- **`cv.*` chạy ở mọi bản dựng**: 13 hàm trước đây cần OpenCV nay có bản C thuần cho cùng kết quả; `image:cv_detect_templates` tìm được mẫu bị xoay, co giãn, nghiêng.
+- **Thư viện đi kèm**: `sqlite3`, `iconv`, `socket`/`mime`/`ltn12`, `openssl`, `lcurl`, `unix`, `cjson` (`docs/EXTLIBS.md`). LuaSocket cần bật trong Cài đặt → Tự động hóa.
+- **Thiết bị**: vào/gỡ Wi-Fi, thông tin Wi-Fi, VPN IKEv2/IPSec, âm lượng, sự kiện cuộc gọi, danh bạ nhiều mục.
+- **Bản nháp** của tệp đang sửa sống qua lần ứng dụng bị tắt; tệp nhận từ ứng dụng khác chép ở nền, có tiến độ.
+- **Nút Dừng nổi** khi webview của script che màn hình.
+- Màn khởi động; widget có ba ngôn ngữ.
+
+### Sửa lỗi
+- Mở thư mục, tài liệu, ảnh, JSON lớn, nén, kiểm giấy phép, khoá mật khẩu, phát âm thanh, nạp script: không còn chặn giao diện.
+- Dừng bấm trong lúc đang nạp script nay huỷ đúng lần chạy đó.
+- Mã giấy phép mới bị từ chối không còn làm mất giấy phép đang dùng.
+- Kết nối TouchElf không được trả lại: sau 48 lần nối mọi dịch vụ mạng đều từ chối.
+- Trình soạn mã: mỗi phím 0,26 ms với tệp 2,3 triệu ký tự (trước đây tính lại cả tệp).
+
 ## [chưa phát hành] — 2026-12-22 (đợt FB)
 
 ### Thay đổi hành vi (script cũ có thể bị ảnh hưởng)

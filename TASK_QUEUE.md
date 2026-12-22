@@ -182,3 +182,16 @@ Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm 
 - ✅ FA21 Đăng nhập trang Web Control: hẹn 15 s khi máy không trả lời + sessionStorage bị chặn không báo nhầm "Lỗi mạng" [Claude] — kiểm âm 4/4
 - ✅ FA22 lpeglabel 1.6.1 + relabel (bản gốc có `bin/lib/lpeglabel.so` + `relabel.lua`) — 3a #13 [Claude] — `Lua/lpeglabel/` (ký hiệu `lpl_*`), `tests/lpeglabel.c` + kiểm `nm`, SBOM/ghi công; Native Libraries 57,1 % → 64,3 %
 - ⛔ FA10 iPad split view, XUI/XPP, editor UITextView, debugger, dịch vụ mạng — cần Xcode/iPhone hoặc khối lượng lớn (3a)
+
+## FD. KHỚP HANDBOOK + HOÀN THIỆN GIAO DIỆN (2026-12-22, TEST) — chi tiết: `docs/HANDBOOK-PARITY.md`, `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md` mục 2.00
+| Mã | Việc | Người làm | Trạng thái | Bằng chứng |
+|---|---|---|---|---|
+| FD1 | Đọc 463 trang handbook, kiểm từng hàm | Codex (kiểm), Claude (sửa) | ✅ | `tests/handbook.c`, 689 tên trong `tests/handbook/names.lua` |
+| FD2 | Màu/ảnh, HTTP/FTP/webview | Codex | ✅ | `tests/httphost`, `tests/screenorig.c` |
+| FD3 | Tác vụ, JSON, hộp thoại, tệp, plist, Wi-Fi/VPN, sự kiện cuộc gọi | Claude | ✅ | `tests/handbook/*.lua` |
+| FD4 | `coreml.*`, `onnxruntime` | Claude | ✅ mã · chưa chạy trên máy | `tests/handbook/{coreml,coremlmodel,tokenizer}.lua`, `tests/ort-real.sh` |
+| FD5 | `cv.*` không cần OpenCV, tìm mẫu xoay | Claude | ✅ | `tests/cvdiff.cpp`, `tests/handbook/{shapes,features}.lua` |
+| FD6 | sqlite3, iconv, LuaSocket, openssl, lcurl, unix | Claude (agent) | ✅ | `tests/extlibs.c` |
+| FD7 | Giao diện: 90 lỗi từ 3 lượt kiểm của Codex | Codex (kiểm), Claude (sửa) | ✅ mã · chưa chạy trên máy | 8 bộ test mới, kiểm kiểu hai biến thể |
+| FD8 | Màn khởi động, hướng màn hình, widget ba ngôn ngữ | Claude | ✅ mã | `tests/release-validate.sh` |
+| FD9 | Codex review chéo toàn bộ đợt FD | Codex | ⏳ | `REVIEW_STATUS.md` |

@@ -13,6 +13,10 @@
 | Chụp toàn màn hình (`screen.*`, `vocr.*` khi ứng dụng khác ở trước) | **Có: ReplayKit Broadcast Upload Extension** (người dùng tự bấm ghi, iOS luôn hiện dấu đang ghi) | `MocBroadcast/`, `Shared/FrameShare.c`, `iOS/ScreenBroadcast.swift`, `project.broadcast.yml` (không nằm trong bản build mặc định) | App Group cho hai App ID + provisioning profile + thử trên máy | Chỉ chụp được cửa sổ của chính XtouchPR |
 | Widget đọc trạng thái | **Có: App Groups** (bật trong tài khoản nhà phát triển, không cần duyệt riêng) | `MocWidget`, `Shared/MocShared.swift` | App Group trong entitlements của ứng dụng và widget | Widget hiện "chưa cấu hình" |
 | Tìm thiết bị bằng gói quảng bá UDP | **Có: Multicast Networking** (`com.apple.developer.networking.multicast`, xin bằng mẫu đơn của Apple) | `iOS/LanSocket.swift`, `iOS/NetServices.swift`; quét từng địa chỉ chạy không cần quyền | Apple duyệt đơn | Vẫn tìm được bằng quét từng địa chỉ; `permission.status("multicast")` = `unavailable` |
+| Vào/gỡ Wi-Fi (`device.join_wifi`, `forget_wifi`) | **Có: Hotspot Configuration** (`com.apple.developer.networking.HotspotConfiguration`, bật trong App ID, không cần duyệt riêng) | `iOS/NetworkHost.swift`; iOS luôn hỏi người dùng | Bật capability, profile mới | `nil` + lỗi của iOS |
+| Tên Wi-Fi đang nối (`device.wifi_info`) | **Có: Access WiFi Information** (`com.apple.developer.networking.wifi-info`) và quyền Vị trí | `iOS/NetworkHost.swift` | Bật capability, profile mới | `nil` + lý do |
+| VPN riêng của ứng dụng (`vpnconf.*`) | **Có: Personal VPN** (`com.apple.developer.networking.vpn.api` = `allow-vpn`) | `iOS/NetworkHost.swift` (IKEv2, IPSec) | Bật capability, profile mới | `nil` + lỗi của iOS |
+| Mô hình CoreML, `coreml.*` | **Có**: CoreML, Vision, không cần quyền | Xong | Thử trên máy | — |
 | Giả lập cảm biến (`accelerometer.*`) | **Không có** | Ràng buộc Lua + lỗi rõ | — | `nil, lỗi` |
 | Điều khiển ứng dụng khác, sóng, định danh máy (47 API) | **Không có** | Gọi được, trả `PLATFORM-UNSUPPORTED` | — | `nil, lỗi` |
 | Camera, Ảnh, Danh bạ, Mạng nội bộ | **Có**, người dùng đồng ý lúc chạy | Xong, có chuỗi giải thích và kiểm lúc chạy | Chỉ thử trên máy | Lỗi nêu tên quyền bị từ chối |
@@ -27,6 +31,7 @@
 | `NSCameraUsageDescription` | quét mã, đèn pin |
 | `NSPhotoLibraryUsageDescription`, `NSPhotoLibraryAddUsageDescription` | đọc/lưu/xoá ảnh |
 | `NSContactsUsageDescription` | thêm/xoá liên hệ |
+| `NSLocationWhenInUseUsageDescription` | `device.wifi_info` (iOS chỉ cho biết tên Wi-Fi khi có quyền Vị trí) |
 | `NSLocalNetworkUsageDescription` | Web Control, tìm thiết bị, WebDAV, nhật ký, gỡ lỗi |
 | `NSAppTransportSecurity.NSAllowsLocalNetworking` | http trong mạng nội bộ |
 | `UIBackgroundModes` (fetch, processing), `BGTaskSchedulerPermittedIdentifiers` | lịch chạy nền |
@@ -39,14 +44,17 @@
 |---|---|---|
 | `com.apple.security.application-groups` = `group.com.xtouchpr.XXTExplorer` | widget, ghi toàn màn hình (cả ba target) | App Groups trong tài khoản nhà phát triển. **Hiện chưa có trong tệp** |
 | `com.apple.developer.networking.multicast` | nhận gói quảng bá UDP | mẫu đơn Multicast Networking Entitlement. Có trong tệp hiện tại, chỉ có hiệu lực khi profile cũng có |
+| `com.apple.developer.networking.HotspotConfiguration` | `device.join_wifi`, `forget_wifi` | capability Hotspot Configuration trong App ID |
+| `com.apple.developer.networking.wifi-info` | `device.wifi_info` | capability Access WiFi Information trong App ID |
+| `com.apple.developer.networking.vpn.api` = `allow-vpn` | `vpnconf.*` | capability Personal VPN trong App ID |
 | `com.apple.private.hid.client.event-dispatch`, `…service-protected` | chạm/phím | entitlement riêng, không xin được qua cổng nhà phát triển |
 
 **Provisioning Profile** — tạo ở trang tài khoản nhà phát triển, ngoài repo. Cần một profile cho mỗi App ID:
 `com.xtouchpr.XXTExplorer`, `….widget`, `….broadcast` (chỉ khi dùng `project.broadcast.yml`). Mọi khoá trong entitlements **phải** nằm trong profile; thừa một khoá là
 Xcode từ chối ký và iOS từ chối cài.
 
-**Signing & Capabilities** (Xcode) — `DEVELOPMENT_TEAM` và chứng chỉ chưa đặt trong `project.yml`; thêm capability **App Groups** cho các target ở trên và
-**Multicast Networking** cho ứng dụng sau khi Apple duyệt. Không có capability nào trong Xcode cho HID.
+**Signing & Capabilities** (Xcode) — `DEVELOPMENT_TEAM` và chứng chỉ chưa đặt trong `project.yml`; thêm capability **App Groups** cho các target ở trên,
+**Hotspot Configuration**, **Access WiFi Information**, **Personal VPN** cho ứng dụng (bật ngay được) và **Multicast Networking** sau khi Apple duyệt. Không có capability nào trong Xcode cho HID.
 
 ### 0.3. Tình trạng `Entitlements.plist` hiện tại (đọc 2026-12-22, chưa commit, chủ dự án sửa)
 

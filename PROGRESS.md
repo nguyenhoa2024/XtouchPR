@@ -2,7 +2,13 @@
 
 > Cập nhật liên tục. Nếu phiên gián đoạn, đọc file này + TASK_QUEUE.md để tiếp đúng chỗ.
 
-## Vị trí hiện tại (đợt FB + FC, 2026-12-22)
+## Vị trí hiện tại (đợt FD, 2026-12-22)
+- Workspace TEST, nhánh `build/moc-tipa`, chỉ commit trên máy; chưa push, chưa UPDATE MAIN, chưa build TIPA.
+- Xong ở mức mã: khớp handbook công khai (`docs/HANDBOOK-PARITY.md`: 689 tên, 503 chạy đủ, 0 chưa làm), CoreML, ONNX Runtime (tuỳ chọn), `cv.*` không cần OpenCV, 6 nhóm thư viện Lua, 90 lỗi giao diện.
+- Còn lại: vòng review chéo của Codex (FD9), rồi phần cần Xcode và máy thật (`docs/DEVICE-TEST-MATRIX.md` FB-01…FD-14).
+- Test có thư viện thật: `MOC_OPENCV_PREFIX=<gói OpenCV>` và `MOC_ORT_PREFIX=<onnxruntime-linux-x64>` trước `bash tests/run-automation.sh`; không đặt thì SKIP.
+
+## Vị trí trước (đợt FB + FC, 2026-12-22)
 - Workspace TEST, nhánh `build/moc-tipa`, chỉ commit trên máy. Báo cáo: `docs/FINAL-AUDIT-XTOUCHPR-VS-MKTOUCH.md`; từng mục: `docs/UI-FEATURE-MATRIX.md`; review: `REVIEW_STATUS.md` (R43–R55).
 - Xong ở mức mã nguồn: iPad hai cột, liên kết + kéo thả, trình soạn UITextView, dịch vụ mạng, XPP/XUI/snippet, trang cc/update/upgrade, menu và kéo sắp xếp `matrix_dict`, `/api/proc-*`, ZIP mọi loại tệp, trình xem plist/JSON/nhật ký/HTML, tệp nhật ký, giao diện màu, ngôn ngữ trong ứng dụng, ReplayKit tuỳ chọn.
 - Còn lại phụ thuộc bên ngoài: build Xcode, chạy trên iPhone/iPad (`docs/DEVICE-TEST-MATRIX.md` FB-01…FB-15), App Group và multicast từ Apple, địa chỉ/văn bản của chủ dự án (7 mục), `Entitlements.plist` dòng 4 cần sửa.

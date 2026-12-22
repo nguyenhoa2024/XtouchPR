@@ -52,7 +52,7 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | (log crash) | `Library/Caches/fatal.bin` (`CrashMarkers.swift:15`, `O_NOFOLLOW` 0600) | dấu hiệu crash | RW | SOURCE-READY |
 | `/tmp` | `tmp/dl-<UUID>` (`FileDownload.swift`); ZIP dựng ở `.zip-<UUID>` cạnh đích rồi đổi tên (`ZipFiles.swift`) | tải về, nén/giải nén | RW | TEST-PASS (`tests/zipfiles`, `tests/filedownload`) |
 | (gói cập nhật) | `Documents/updates/` (`iOS/UpdatePackage.swift`) | trang `/upgrade` nhận `.tipa/.ipa/.deb/.xpa`; ứng dụng không tự cài | RW | TEST-PASS (`tests/updatepackage`) |
-| `1ferver/log/` | `Documents/log/script.log`, `error.log` (+ `.1` khi quá 1 MiB) (`iOS/ScriptLog.swift`) | nhật ký script | RW | TEST-PASS (`tests/scriptlog`) |
+| `1ferver/log/` | `Documents/log/sys.log` (tối đa 4000 dòng), `error.log` (`iOS/ScriptLog.swift`) | nhật ký script | RW | TEST-PASS (`tests/scriptlog`) |
 | (giao diện màu) | `Documents/themes/*.tmTheme` (`iOS/CodeTheme.swift`) | màu của trình soạn | R | TEST-PASS (`tests/codetheme`) |
 | (chuyển tệp nhiều máy) | `Documents/caches/cc-<thời điểm>/` (`WebCentralPage.swift`) | tệp chờ gửi của trang `/cc`; trang xoá khi gửi xong | RW | TEST-PASS (WebKitGTK) |
 | (cấu hình) | `Library/Preferences` (UserDefaults `@AppStorage`) + Keychain | theme/license/config | RW | SOURCE-READY |

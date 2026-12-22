@@ -2,7 +2,7 @@
 
 > Ngày 2026-12-22 · nhánh `build/moc-tipa` trong workspace TEST (chỉ commit trên máy, chưa push).
 > Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy 192.168.5.21 (chỉ đọc, không sửa).
-> Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R55, chỉ đọc).
+> Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R55; đợt FD còn viết mã phần màu/ảnh, HTTP/FTP/webview).
 > **Chưa build bằng Xcode lần nào · chưa cài lên iPhone (device-tested = 0).** Mọi % dưới đây là mức MÃ NGUỒN;
 > mẫu số giữ nguyên theo bản gốc, KHÔNG bỏ mục giới hạn iOS hay ngoài phạm vi khỏi mẫu số.
 > Từng mục giao diện và Web Control (trạng thái, tệp, kiểm thử, phần còn lại): `docs/UI-FEATURE-MATRIX.md`.
@@ -27,11 +27,12 @@
 | **UI + Web** | 247 | | 160 · P 17 | 7 · 17 · 37 · 9 | **68,2 %** | — |
 | Scheduler (mở rộng riêng) | 8 | | 7 | trạng thái lên widget (App Group) | 87,5 % | parse |
 | **API (176)** | 176 | engine C + host | FULL 43 · CODE-READY 44 · PARTIAL 17 · PENDING-PERMISSION 19 | MISSING 0 · STUB 7 · PLATFORM-LIMIT 46 | đã viết code **65,1 %** · chạy được không cần quyền riêng **54,3 %** · kiểm chứng thật **24,4 %** | 43 FULL chạy Linux; 0 trên iPhone |
+| **API theo handbook công khai** | 689 tên (463 trang) | `Lua/handbook/`, engine C, host Swift | ĐÃ LÀM 503 · MỘT PHẦN 22 · cần quyền Apple 25 · cần bản dựng có ONNX Runtime 39 | iOS không cho 100 · chưa làm 0 | đã viết mã **85,5 %** · chạy đủ ở bản dựng mặc định **73,0 %** | `tests/handbook/*.lua` chạy trong engine thật trên Linux; 0 trên iPhone. Từng tên: `docs/HANDBOOK-PARITY.md` |
 | **Lua Engine** | Lua 5.3.1 + 10 thư viện chuẩn | Lua 5.4.7 | base, string, table, utf8, coroutine, math (+compat 5.3), io (bỏ popen; stdin script = /dev/null; từ chối FIFO/thiết bị; không đổi bộ đệm stdout/stderr) = 7 · os, package, debug một phần | os.execute/tmpname/setlocale; nạp module C; debug đầy đủ ở lần chạy thường (cố ý, bảo vệ nút Dừng — riêng phiên gỡ lỗi FA25 có `debug.getlocal/setlocal/getupvalue/setupvalue/sethook` bọc kiểm soát); `require('string'|'table'|…)` nay trả thư viện chuẩn (trước: lỗi) | **85,0 %** (8,5/10) | dataapi/auto/stress… Linux + ASan/UBSan |
 | **Native Engine + bindings** | libxxtouch.so | AutoBridge.c, 93 extern host | 90/93 có hiện thực iOS | `moc_accel_simulate/shake/rotate` (không có cơ chế công khai) | **96,8 %** | Linux qua stub; chưa link iOS |
 | **Tương thích đường dẫn** | 20 biến `XXT_*_PATH` + 16 thư mục 1ferver | PRELUDE + `path.*` | 19/20 biến; bố cục `lua/scripts`, `res`, `log`, `caches`… | `XXT_IPA_INSTALLER_PATH` (không cài IPA được); `cc` | biến **95 %** · thư mục có nội dung tương đương **50 %** | Linux |
-| **Native Libraries** | 14 binary | | tương đương 7 + một phần 4 (FA22: + lpeglabel 1.6.1) | ncnn, onnxruntime, 1feaks (từ chối tái tạo) | **64,3 %** (= (7 + 4×0,5)/14) | logic Linux |
-| OpenCV 4.10.0 (`cv.*` 36) | cv.so | CvBridge.mm | build mặc định 23/36 (C thuần) | 13 hàm cần build OpenCV thật | mặc định **63,9 %** · bản OpenCV 36/36 (chưa build) | hàm tham chiếu trong hoststub ≠ OpenCV |
+| **Native Libraries** | 14 binary | | tương đương 7 + một phần 5 (thêm ONNX Runtime: mã xong, chưa kèm trong bản mặc định) | ncnn, 1feaks (từ chối tái tạo) | **67,9 %** (= (7 + 5×0,5)/14) | logic Linux; ONNX Runtime 1.32.0 thật |
+| OpenCV (`cv.*` 36) | cv.so | `iOS/CvBridge.mm`, `iOS/CvFallback.h` | bản dựng mặc định 36/36 bằng C thuần | — (bản dựng có OpenCV 4.10.0 là tuỳ chọn) | **100 %** mã | `tests/cvdiff.cpp`: 11 416 phép so với OpenCV 4.5.4 thật, không khác điểm nào |
 | **Permission Integration** | (JB không cần) | PermissionManager + Lua `permission.*` + màn Quyền | 5/5 lớp code (Lua, host, Info.plist, chặn native, UI) | quyền Apple thật: HID, chụp màn hình hệ thống, App Group | code **100 %** · quyền được cấp **0** | apicover Linux |
 | **Source** (đủ để build trong repo) | — | | mọi nguồn nằm trong repo, build không tải gói nào qua mạng (đã bỏ ZIPFoundation) | đã commit trên máy; CHƯA push (chờ duyệt) | trên máy đủ; GitHub thiếu các đợt FA–FC | xem cuối mục 2 |
 | **GitHub build readiness** | — | 3 workflow `workflow_dispatch` | cấu hình đủ | token thiếu `workflow` scope (đã ghi trước); chưa chạy build thật | cấu hình đủ · build thật **0 lần** | — |
@@ -40,6 +41,19 @@
 > Tham khảo (KHÔNG phải số chính): nếu bỏ PLATFORM-LIMIT + OOS khỏi mẫu, UI TIPA = 141/154 = 91,6 %. Trước đợt FB/FC số chính là 59,6 % (UI), 38,1 % (Web), 54,5 % (cả hai).
 
 ## 2. Thay đổi — đã test
+
+### 2.00. Đợt FD (2026-12-22): khớp handbook công khai, sửa giao diện
+
+| Nhóm | Thay đổi | Tệp chính | Bằng chứng trên Linux |
+|---|---|---|---|
+| API theo tài liệu | Đọc 463 trang handbook, đối chiếu từng hàm: chữ ký, đơn vị, giá trị trả, lỗi. JSON như LuaCJSON, tác vụ/sự kiện, HTTP/FTP/webview có tiến độ và dừng được, màu/ảnh, hộp thoại, tệp, plist, QR, mã một lần | `Lua/handbook/handbook.lua`, `iOS/AutoBridge.c`, `iOS/*Host.swift` | `tests/handbook.c` + 14 tệp Lua, ASan/UBSan sạch |
+| `coreml.*` | Biên dịch, mở, suy luận mô hình; tensor; tiền xử lý ảnh; giải mã YOLO/DB/CTC; 7 kiểu tách từ | `Lua/handbook/coreml.lua`, `iOS/TensorCore.h`, `ModelBridge.h`, `CoreMLHost.swift` | `tests/handbook/{coreml,coremlmodel,tokenizer}.lua`; phần CoreML chỉ kiểm kiểu |
+| `onnxruntime` | Phiên suy luận, IOBinding, chuỗi/sequence/map/sparse | `iOS/OrtBridge.h`, `project.onnx.yml` | suy luận **thật** với ONNX Runtime 1.32.0 (`tests/ort-real.sh`) |
+| `cv.*` | Trước đây 13 hàm chỉ trả lỗi ở bản dựng mặc định; nay chạy bằng C thuần. Thêm tìm mẫu xoay/co giãn | `iOS/CvFallback.h`, `ShapeCore.h`, `FeatureCore.h` | `tests/cvdiff.cpp`, `tests/handbook/{shapes,features}.lua` |
+| Thư viện Lua đi kèm | sqlite3, iconv, LuaSocket (có công tắc, mặc định tắt), openssl, lcurl, unix | `Lua/extlibs/`, `third_party/` | `tests/extlibs.c`, vectơ NIST/RFC, 21 ca bấm Dừng; `docs/EXTLIBS.md` |
+| Wi-Fi, VPN, âm lượng, cuộc gọi | `device.join_wifi…`, `vpnconf.*`, `device.set_volume`, sự kiện cuộc gọi | `iOS/NetworkHost.swift`, `CallEvents.swift` | host giả + kiểm kiểu |
+| Giao diện | 90 lỗi: chặn luồng chính, mất dữ liệu nháp, kết quả về muộn, nút chết, vùng chạm nhỏ, thông báo sai, widget ba ngôn ngữ | `Explorer*.swift`, `DraftStore.swift`, `RunGate.swift`, `NetServices.swift`, `RemoteControl.swift`, `XuiForm.swift`, `MocWidget/` | `tests/{drafts,explorerlisting,incoming,labimage,rungate,xxtclient,widget,autosample}` |
+| Màn khởi động, xoay | Ảnh và màu khởi động, ba hướng trên iPhone, bốn trên iPad | `project.yml`, `iOS/Assets.xcassets` | `tests/release-validate.sh` |
 
 ### 2.0. Đợt FB và FC (2026-12-22)
 
@@ -50,7 +64,7 @@
 | ZIP | Mọi loại tệp, xem nội dung, giải nén từng mục, mật khẩu AES-256, tên GBK/CP437, đọc/ghi theo file descriptor; dùng chung minizip-ng với engine | `iOS/ZipFiles.swift`, `ArchivePanel.swift`, `ZipBackend.c` | `tests/zipfiles` (ZIP do Python tạo và Python đọc lại; ASan) |
 | Trình soạn | UITextView: số dòng, tô màu, thụt lề, ngoặc, IME, toàn màn hình, 9 bộ màu + `.tmTheme`, chạy bằng engine ngay trong trình soạn | `iOS/EditorCore.swift`, `CodeEditor.swift`, `CodeTheme.swift`, `Studio.swift` | `tests/editorcore` (đối chiếu ngẫu nhiên với `LuaSyntax`), `tests/codetheme` (độ tương phản WCAG) |
 | Trình xem | plist/JSON dạng cây, nhật ký, trang HTML có JavaScript | `iOS/ObjectTree.swift`, `LogViewer.swift`, `HtmlViewer.swift` | `tests/objecttree`, `tests/scriptlog` |
-| Nhật ký script | `log/script.log`, `log/error.log`, xoay vòng 1 MiB, lọc lỗi, tìm | `iOS/ScriptLog.swift` | `tests/scriptlog` |
+| Nhật ký script | `log/sys.log` (tối đa 4000 dòng như tài liệu), `log/error.log`, lọc lỗi, tìm | `iOS/ScriptLog.swift` | `tests/scriptlog` |
 | XPP / XUI / snippet | `xpp.*` 3 hàm, `xui.*` 9 hàm, 22 loại ô, 9 bộ chọn, cài `.xpa` trọn vẹn hoặc không gì | `Lua/xui/xui.lua`, `iOS/XuiModel.swift`, `XuiForm.swift`, `XppPackage.swift`, `SnippetSpec.swift` | `tests/xuiapi.c`, `tests/xui` (2 400 ô ngẫu nhiên so với `xui.setup`); bảng hàm `docs/XPP-XUI-SPEC.md` |
 | Dịch vụ mạng | WebDAV lớp 1+2, tìm thiết bị UDP, cổng nhật ký, TouchElf | `iOS/WebDav.swift`, `LanSocket.swift`, `NetCore.swift`, `NetServices.swift` | `tests/webdav` (http.client + curl), `tests/lansocket` (socket thật), `tests/netcore` |
 | Trang web | `cc`, `update`, `upgrade`; `matrix_dict` có menu chuột phải/chạm giữ và kéo sắp xếp; giao diện chung | `iOS/WebCentralPage.swift`, `WebUpgradePage.swift`, `WebMatrixDictPage.swift`, `WebTheme.swift` | `tests/webpage/webkit.py` (WebKitGTK, phản hồi trễ/lỗi/sai khuôn) |
@@ -125,7 +139,7 @@
 | # | Chức năng | Hiện tại | Còn thiếu | Vì sao chưa làm |
 |---|---|---|---|---|
 | 1 | Ngôn ngữ | vi, en, zh-Hans | 9 ngôn ngữ còn lại của bản gốc (~690 câu mỗi thứ tiếng) | cần người bản ngữ kiểm; không dịch máy rồi báo xong |
-| 2 | OpenCV | 23/36 hàm bằng C thuần | 13 hàm cần thư viện OpenCV thật | build `opencv2.xcframework` cần macOS |
+| 2 | ONNX Runtime | mã xong, chạy thật trên Linux | nhúng `onnxruntime.xcframework` vào bản dựng (`docs/ONNXRUNTIME.md`) | chủ dự án quyết định: ứng dụng nặng thêm 10–20 MB |
 | 3 | XUI | 22 loại ô, 13/19 màu trang | 6 màu trang và 4 màu ô | SwiftUI iOS 15 không có chỗ áp dụng |
 | 4 | Gỡ lỗi từ xa | giao thức LuaPanda chạy với adapter giả | thử với tiện ích VS Code thật | cần iPhone và máy tính cùng mạng |
 | 5 | `matrix_dict` | đủ luồng dựng từ điển | mở cả một thư mục trên máy tính | trình duyệt Safari không hỗ trợ |
@@ -235,6 +249,14 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
 - `GET/PUT/DELETE /api/script/debug` (script tên "debug" ở gốc thư mục script): trước bị coi là route gỡ lỗi (405/501), nay
   là thao tác tệp như gốc.
 - Gỡ gắn license không còn hướng dẫn "tự lưu mã" — mã giữ trong Keychain riêng tới khi người dùng xoá.
+
+- **Đợt FD** (theo handbook công khai):
+  - `json.decode` giữ `null` thành `json.null`; `json.encode` trả `nil, lỗi` thay vì ném; bảng rỗng thành `{}`.
+  - Script còn sống tới khi mọi `thread.dispatch`, `timer`, sự kiện đã đăng ký kết thúc; lỗi không bắt trong tác vụ làm script lỗi.
+  - `sys.alert` hết giờ trả `3`; dung lượng `device.*`/`sys.*` tính bằng MB; `device.front_orien` trả `4` khi không biết hướng.
+  - `string.random`, `string.starts_with`, `string.ends_with`, `string.to_hex` nhận đối số như tài liệu; `string.from_hex` trả `nil` khi sai.
+  - Nhật ký: `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng, không còn tệp `.1`.
+  - `proc_put(khoá, "")` xoá khoá; cấu hình hộp thoại lưu ở `uicfg/<tên>.xcfg` (vẫn đọc tệp `.json` cũ).
 
 ## 5. Ngữ nghĩa CHƯA XÁC MINH với runtime gốc (không tự nhận là khớp)
 `sys.alert` giá trị trả khi hết giờ (`nil,'timeout'`) · `sys.input_box` suy từ 1 call-site · hành vi nút thưa của

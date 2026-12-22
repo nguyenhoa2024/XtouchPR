@@ -83,6 +83,20 @@ Mỗi dòng ghi rõ phần nào đã chứng minh được trên Linux và vì s
 | FC-03 | Trình soạn: giao diện màu, chạy bằng engine | độ tương phản, đọc `.tmTheme` | UIKit | đổi 9 bộ màu ở chế độ sáng và tối; chép một `.tmTheme` vào `themes/`; bấm Chạy bằng engine với script lỗi | màu đổi ngay; con trỏ và vùng chọn nhìn rõ; lỗi hiện dưới trình soạn |
 | FC-04 | Chuyển/chép/nén nhiều mục, trình mở mặc định | `tests/fileops`, `tests/openwith` | SwiftUI | chọn 10 mục, sao chép sang thư mục khác, nén; đặt "Luôn mở .json bằng…" rồi mở lại ứng dụng | đủ 10 mục, không ghi đè; trình đã nhớ |
 | FC-05 | Quét QR, gợi ý liên kết, ngôn ngữ | ghi khoá cài đặt (`tests/openwith`) | camera, bộ nhớ tạm, khởi động lại ứng dụng | quét QR chứa địa chỉ tệp; chép liên kết trong Safari rồi quay lại; đổi sang English và mở lại | hỏi tải tệp; từ chối quyền camera, bấm Hủy, xoay máy, khoá máy lúc đang quét đều quay lại được và quét lại được; iOS chỉ hỏi quyền dán khi bấm nút; giao diện tiếng Anh, cả hộp thoại quyền |
+| FD-01 | Màn khởi động, xoay | tệp ảnh, khoá Info.plist (`release-validate.sh`) | iOS vẽ màn khởi động | mở lạnh ở chế độ sáng và tối, iPhone SE và iPad; xoay | không chớp trắng/đen, logo ở giữa; iPhone 3 hướng, iPad 4 hướng |
+| FD-02 | Bản nháp | `tests/drafts` | iOS tắt ứng dụng ở nền | sửa tệp, không lưu, vuốt tắt ứng dụng, mở lại tệp | hiện “Đã khôi phục thay đổi chưa lưu”, nội dung đủ |
+| FD-03 | Nhận tệp | `tests/incoming` | AirDrop, iCloud | gửi tệp 500 MB qua AirDrop, mở tệp iCloud chưa tải | có tiến độ, giao diện không khựng, danh sách tự làm mới |
+| FD-04 | Thư mục 10 000 mục | đọc ≈ 50 ms, sắp ≈ 380 ms ngoài luồng chính (Linux) | SwiftUI so danh sách trên luồng chính | mở, cuộn, lọc trên iPhone 6s hoặc máy 2 GB | cuộn không giật; ghi số khung hình bằng Instruments |
+| FD-05 | Hộp thoại script | `tests/dialogform.c`, `tests/handbook` | UIKit | `sys.alert`, `sys.input_box`, `dialog():show()`, `dialog.engine = "webview"`; bấm Dừng khi đang hiện | trả đúng lựa chọn; Dừng thì hộp đóng ngay |
+| FD-06 | Webview của script | kiểm kiểu | WKWebView | webview phủ kín màn hình; trang chạy vòng lặp JavaScript vô hạn; `webview.eval` | nút Dừng nổi luôn bấm được; `eval` quá hạn trả lỗi |
+| FD-07 | Wi-Fi, VPN | host giả (`tests/handbook/device.lua`) | NetworkExtension cần capability | `device.join_wifi`, `wifi_info`, `forget_wifi`; `vpnconf.create/connect/status` — có và không có capability | có quyền: đúng; thiếu quyền: `nil` + lỗi của iOS, không treo |
+| FD-08 | Âm lượng, sự kiện cuộc gọi | kiểm kiểu | MPVolumeView, CallKit | `device.set_volume(30)`; đăng ký `xxtouch.call_callback` rồi gọi tới máy | âm lượng đổi; script nhận sự kiện |
+| FD-09 | CoreML | hợp đồng với host giả, tensor và hậu xử lý thật | CoreML, Neural Engine | `coreml.compile_model` một `.mlpackage` YOLO11; `new_vision_request`, `new_model_request`; `compute_units` từng giá trị; `image_crop_and_scale_option` 0, 1, 2 | khung đúng chỗ ở cả ba kiểu (kiểu 0 và 1 đang UNVERIFIED); Dừng được khi đang chạy |
+| FD-10 | ONNX Runtime | suy luận thật trên Linux | thư viện iOS | dựng `project.onnx.yml`; chạy một mô hình với `{"coreml","cpu"}` | kết quả khớp bản Linux; ghi dung lượng ứng dụng tăng |
+| FD-11 | Thư viện đi kèm | `tests/extlibs.c` | CommonCrypto, URLSession, iconv của iOS | chạy `tests/extlibs/*.lua` (đổi địa chỉ), bật/tắt công tắc LuaSocket; `iconv.new("utf-8","gbk")` | kết quả như trên Linux; tắt công tắc thì báo tên mục cài đặt |
+| FD-12 | `cv.*` không OpenCV | so với OpenCV thật từng byte | tốc độ CPU của máy | `cv.match_template` mẫu 100×100 trên khung toàn màn hình; `image:cv_detect_templates` | đúng vị trí; ghi thời gian (máy bàn: 0,3 s và 0,2 s) |
+| FD-13 | Widget | `tests/widget` | WidgetKit | thêm ba cỡ widget khi chưa có App Group, khi script đang chạy, khi ngôn ngữ là zh-Hans | đúng trạng thái, đúng ngôn ngữ của iOS |
+| FD-14 | Giấy phép | `tests/licensepolicy` | Keychain, máy chủ thật | đang có giấy phép: nhập mã sai; gỡ gắn; mất mạng khi kiểm tra | mã sai không khoá ứng dụng; gỡ gắn xong thì khoá ngay |
 
 Ghi kết quả bằng: ngày, máy, iOS, cách ký, đạt/không đạt, ảnh hoặc log. Chưa có dòng nào được đánh dấu đạt.
 
