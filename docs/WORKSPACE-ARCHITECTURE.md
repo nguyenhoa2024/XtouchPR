@@ -19,6 +19,12 @@ iOS source · Native Core (C) · Lua Engine + `Lua/` + `extras/` · thư viện/
 
 ## 3. Bộ lọc của update-main.sh (những gì KHÔNG đồng bộ)
 
+> **Từ 2026-12-22**: `update-main.sh` không dùng `rsync --delete` nữa mà fast-forward bằng Git, nên không xoá tệp nào ngoài kho. `license-server/` không còn trong Git của TEST và chỉ nằm ở
+> MAIN (dịch vụ `xtouchpr-license` chạy thẳng từ đó); script so mã băm trước và sau, lệch là dừng. Bảng dưới là các mục không bao giờ được đưa sang.
+>
+> **Sự cố 2026-12-22**: `tests/appscope` xoá `~/Documents/XtouchPR` vì tin rằng `setenv("HOME")` trong chương trình đổi được thư mục nhà. MAIN được dựng lại từ bản sao lưu 2026-12-20 14:31, đúng commit
+> `8c31d2b` như trước khi mất. Bài kiểm nay chạy với thư mục nhà giả và từ chối chạy khi Documents là thư mục thật.
+
 `rsync --delete` + các exclude dưới: mục bị loại trừ **không** được truyền sang và **không** bị xoá nếu đã có sẵn trong MAIN (rsync bảo vệ file khớp exclude khi không có `--delete-excluded`). `Entitlements.plist` được loại khỏi sync và bắt buộc giống hệt giữa TEST/MAIN trước khi sync (automation không bao giờ ghi nó).
 | Loại | Lý do |
 |---|---|

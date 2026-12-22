@@ -27,7 +27,7 @@ SYNC_EXCLUDES=(
   --exclude='/license-server/dist/'
 )
 
-LS_EXPECTED=36   # license-server tracked files expected (loss guard)
+LS_EXPECTED=36   # license-server source files expected in MAIN (loss guard); not tracked by git since 2026-12-20
 
 c_red()   { printf '\033[31m%s\033[0m\n' "$*"; }
 c_grn()   { printf '\033[32m%s\033[0m\n' "$*"; }
@@ -38,4 +38,7 @@ git_tree()  { git -C "$1" rev-parse HEAD^{tree} 2>/dev/null || echo "(no git)"; 
 git_dirty() { git -C "$1" status --porcelain 2>/dev/null | wc -l | tr -d ' '; }
 tracked()   { git -C "$1" ls-files 2>/dev/null | wc -l | tr -d ' '; }
 ls_tracked(){ git -C "$1" ls-files license-server 2>/dev/null | wc -l | tr -d ' '; }
+# License server source on disk: the live service runs from MAIN/license-server, so an update must leave it byte-identical.
+ls_files()  { ( cd "$1/license-server" 2>/dev/null && find . \( -name node_modules -o -name dist -o -name backups \) -prune -o -type f ! -name .env -print | wc -l | tr -d ' ' ) || echo 0; }
+ls_hash()   { ( cd "$1/license-server" 2>/dev/null && find . -name node_modules -prune -o -type f -print0 | sort -z | xargs -0 sha256sum | sha256sum | cut -d' ' -f1 ) || echo none; }
 dir_size()  { du -sh "$1" 2>/dev/null | cut -f1; }

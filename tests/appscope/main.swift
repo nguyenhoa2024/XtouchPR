@@ -49,9 +49,12 @@ check(!AppScope.hasFiles(spare) && !AppScope.hasFiles(base.appendingPathComponen
 try! Data("x".utf8).write(to: spare.appendingPathComponent("lua/scripts/a.lua")); check(AppScope.hasFiles(spare), "a script is")
 check(AppScope.real(URL(string: "file:///private/var/mobile/Media/1ferver/res/a%20b.html")!, home: spare).path == spare.path + "/res/a b.html" && AppScope.real(URL(fileURLWithPath: "/etc/hosts"), home: spare).path == "/etc/hosts", "file URL with the original path")
 try! fm.removeItem(at: base)
-setenv("HOME", NSTemporaryDirectory() + "appscope-\(getpid())", 1)
+// The checks below create and delete folders in "Documents". Foundation reads HOME once, before setenv() can change it, so the caller must set it: see
+// tests/run-automation.sh. A real Documents folder is refused before anything is touched.
+let scratch = URL(fileURLWithPath: NSTemporaryDirectory()).resolvingSymlinksInPath().path
+guard PathBytes.inside(AppScope.container.resolvingSymlinksInPath().path, scratch) != nil else { print("APPSCOPE: refused, not a scratch home: \(AppScope.container.path)"); exit(1) }
 check(AppScope.documents.lastPathComponent == "XtouchPR" && FileManager.default.fileExists(atPath: AppScope.documents.path) && AppScope.caches?.lastPathComponent == "XtouchPR", "tạo thư mục riêng: \(AppScope.documents.path)")
 for d in AppScope.layout { check(fm.fileExists(atPath: AppScope.documents.appendingPathComponent(d).path), "layout: " + d) }
 check(AppScope.container == AppScope.documents && AppScope.inbox?.lastPathComponent == "Inbox", "container is the home folder here")
-try? FileManager.default.removeItem(atPath: AppScope.documents.deletingLastPathComponent().path + "/XtouchPR")
+try? fm.removeItem(at: AppScope.container)
 print(failed == 0 ? "APPSCOPE OK" : "APPSCOPE: \(failed) lỗi"); exit(failed == 0 ? 0 : 1)

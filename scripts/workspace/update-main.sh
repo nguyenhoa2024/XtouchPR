@@ -41,16 +41,15 @@ if [ "$(git_dirty "$TEST_DIR")" != "0" ]; then
   git -C "$TEST_DIR" status --short | head; exit 1
 fi
 
-# 2. Loss guard: license-server must be fully present in TEST.
-tls="$(ls_tracked "$TEST_DIR")"
-[ "$tls" = "$LS_EXPECTED" ] || { c_red "TEST license-server has $tls tracked files (expected $LS_EXPECTED). Aborting to avoid data loss."; exit 1; }
+# 2. Loss guard: the license server lives only in MAIN and the live service runs from it.
+n="$(ls_files "$MAIN_DIR")"
+[ "$n" -ge "$LS_EXPECTED" ] && [ -f "$MAIN_DIR/license-server/.env" ] || { c_red "MAIN/license-server is incomplete ($n files, expected at least $LS_EXPECTED, and .env). Aborting."; exit 1; }
+LS_BEFORE="$(ls_hash "$MAIN_DIR")"
 
 # 3. Regression gate.
 if [ "$SKIP_TESTS" = "0" ]; then
   echo "--- regression: native automation ---"
   ( cd "$TEST_DIR" && bash tests/run-automation.sh ) || { c_red "native regression FAILED — not updating MAIN."; exit 1; }
-  echo "--- regression: license-server (incl. real PostgreSQL) ---"
-  ( cd "$TEST_DIR/license-server" && npm run build && npm run test:all ) || { c_red "license-server tests FAILED — not updating MAIN."; exit 1; }
 else
   c_ylw "Skipping regression (--skip-tests)."
 fi
@@ -64,15 +63,14 @@ else
   exit 1
 fi
 
-cmp -s "$TEST_DIR/Entitlements.plist" "$MAIN_DIR/Entitlements.plist" || {
-  c_red "Entitlements.plist missing or different. Refusing sync."
-  exit 1
-}
-
-# 5. Sync (excludes keep DB/secrets/runtime/.ai/.codex-watch out). --delete so
-#    MAIN mirrors TEST's promoted state; excluded paths in MAIN are preserved.
-echo "--- syncing TEST -> MAIN ---"
-rsync -a --delete --exclude=/Entitlements.plist "${SYNC_EXCLUDES[@]}" "$TEST_DIR/" "$MAIN_DIR/"
+# 5. Fast-forward MAIN to TEST's commit. Git never deletes untracked or ignored files, so license-server, .env and databases stay as they are;
+#    a MAIN that has its own commits or edits is refused instead of being overwritten.
+echo "--- fast-forward TEST -> MAIN ---"
+[ "$(git_dirty "$MAIN_DIR")" = "0" ] || { c_red "MAIN has uncommitted changes. Refusing."; git -C "$MAIN_DIR" status --short | head; exit 1; }
+[ -z "$(git -C "$TEST_DIR" ls-files license-server)" ] || { c_red "TEST tracks license-server files. Refusing."; exit 1; }
+git -C "$MAIN_DIR" fetch -q "$TEST_DIR" "$(git -C "$TEST_DIR" branch --show-current)"
+git -C "$MAIN_DIR" merge -q --ff-only FETCH_HEAD || { c_red "MAIN cannot be fast-forwarded. Refusing."; exit 1; }
+[ "$(ls_hash "$MAIN_DIR")" = "$LS_BEFORE" ] || { c_red "license-server changed during the update. Restore it from the backup."; exit 1; }
 
 # 6. Verify.
 echo "--- verifying MAIN ---"
