@@ -2,6 +2,19 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — 2026-12-23
+
+### Mới
+- **Bảng điều khiển web** theo đúng các địa chỉ của bản gốc (`script_choose.html`, `script_edit.html`, `screen.html`, `log.html`, `applist.html`, `xxtouch_service.html`, `xxtouch_auth.html`, `picker.html`,
+  `action_conf.html`, `startup_conf.html`, `user_conf.html`, `about.html`): một bố cục, một menu, dùng được trên điện thoại. Bảng cũ ở `/panel.html`.
+- **Không cần mật khẩu trong mạng nội bộ** (mặc định bật, tắt ở Khác → Mật khẩu và máy chủ). Máy ngoài mạng nội bộ, trang web khác và tên miền lạ vẫn bị hỏi mật khẩu.
+- **Tự vào Home sau respring** (Tuỳ chọn, mặc định tắt): tiến trình phụ `iOS/RespringWatch.c` chờ SpringBoard khởi động lại rồi bật màn hình và bấm Home. Máy có mật mã chỉ được bật màn hình. Chưa thử trên máy.
+- `sys.toast` khi ứng dụng khác ở trước: vẽ bằng lớp riêng (`iOS/Overlay.swift`). Chưa thử trên máy.
+
+### Nhanh hơn
+- Mã Lua của engine chỉ biên dịch một lần cho mỗi lần mở ứng dụng và được làm sẵn lúc mở (`Lua/compat/chunk.c`): khởi động script 9,3 → 2,1 ms trên PC.
+- Chụp màn hình đổi màu theo khối, kích thước màn hình đọc một lần, lệnh hệ thống không còn chờ cố định 10 ms, nhật ký vẽ tối đa 10 lần mỗi giây, danh sách script chỉ dựng lại dòng thay đổi. Chưa đo lại trên máy.
+
 ## [chưa phát hành] — 2026-12-22 (đợt FD)
 
 ### Thay đổi hành vi (script cũ có thể bị ảnh hưởng)

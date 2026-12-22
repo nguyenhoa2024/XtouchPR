@@ -1,6 +1,8 @@
 # DEVICE-TEST-MATRIX — XtouchPR
 
-> Trạng thái kiểm thử THẬT trên thiết bị iPhone/iPad. **Hiện tại: thiết bị đã test = 0.**
+> Trạng thái kiểm thử THẬT trên thiết bị iPhone/iPad. **Hiện tại: 1 thiết bị** — iPhone 6s, iOS 15.8.8, cài bằng TrollStore.
+> Bản 0.6 (build 4), 2026-12-23, `tests/device/api_check.lua`: **42/43 đạt**; không đạt: `sys.toast` khi ứng dụng khác ở trước. Đã xem trên máy: mở ứng dụng vào danh sách script, chạy script, kích hoạt giấy phép,
+> thư mục chính `/var/mobile/Media/1ferver`, truy cập từ xa hiện địa chỉ và mở được từ máy tính. Những gì thêm sau bản 0.6 chưa chạy trên máy nào. Bảng dưới là trạng thái trước 0.6, mục nào không nêu ở trên thì vẫn CHƯA.
 > Môi trường phát triển là Linux (không Xcode, không mô phỏng, không thiết bị) → chỉ xác minh được:
 >  - **C-REG**: regression engine C (`bash tests/run-automation.sh`, biên dịch strict `-Werror`, chạy logic Lua thật).
 >  - **PARSE**: `bash tests/swiftparse.sh` (`swiftc -parse`, chỉ cú pháp; KHÔNG type-check liên file, KHÔNG build Mach-O).
