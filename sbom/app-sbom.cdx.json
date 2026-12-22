@@ -124,6 +124,69 @@
     },
     {
       "type": "library",
+      "name": "libffi",
+      "version": "3.5.2",
+      "description": "libffi: calls C functions and makes C callbacks at run time for the ffi and alien modules of scripts. arm64 part only. Source in third_party/libffi/.",
+      "purl": "pkg:github/libffi/libffi@v3.5.2",
+      "hashes": [{ "alg": "SHA-256", "content": "f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/libffi/libffi/releases/download/v3.5.2/libffi-3.5.2.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/libffi/libffi" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "release tarball libffi-3.5.2.tar.gz" },
+        { "name": "local_patch", "value": "configuration files written by hand; sysv_arm64.c generated from sysv.S; file names" }
+      ],
+      "copyright": "Copyright (c) 1996-2025 Anthony Green, Red Hat, Inc and others"
+    },
+    {
+      "type": "library",
+      "name": "cffi-lua",
+      "version": "0.2.4",
+      "description": "cffi-lua: the ffi module of scripts. Commit 2621884230c9072ad77f7379609b74c9d6dbeb86. Source in third_party/cffi-lua/.",
+      "purl": "pkg:github/q66/cffi-lua@2621884230c9072ad77f7379609b74c9d6dbeb86",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/q66/cffi-lua" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "third_party/cffi-lua/README.provenance.md: calls and callbacks from several threads, protected callbacks, large returned structures, no global operator new" }
+      ],
+      "copyright": "Copyright (c) 2020-2025 q66"
+    },
+    {
+      "type": "library",
+      "name": "alien",
+      "version": "0.7.1",
+      "description": "alien: require('alien') for scripts. Commit d19b4022188a961af2e6931f748f71fcb36426d7. Source in third_party/alien/ and Lua/compat/ffi_alien.lua.",
+      "purl": "pkg:github/mascarenhas/alien@d19b4022188a961af2e6931f748f71fcb36426d7",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/mascarenhas/alien" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "third_party/alien/README.provenance.md: Lua 5.4, callbacks without writable code, protected callbacks, 64-bit integers" }
+      ],
+      "copyright": "Copyright (c) 2008-2012 Fabio Mascarenhas"
+    },
+    {
+      "type": "library",
+      "name": "lua-spawn",
+      "version": "b2f1629",
+      "description": "lua-spawn: require('spawn') and require('spawn.posix') for scripts. Source in third_party/lua-spawn/ and Lua/compat/ffi_spawn.lua.",
+      "purl": "pkg:github/daurnimator/lua-spawn@b2f1629754a3e78edab1f69c71e7d7334cbe4e92",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/daurnimator/lua-spawn" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "compat-5.3 not needed; waiting goes through the engine" }
+      ],
+      "copyright": "Copyright (c) 2015-2018 Daurnimator"
+    },
+    {
+      "type": "library",
       "name": "luapanda",
       "version": "3.3.1",
       "description": "LuaPanda Lua-side debugger (Debugger/LuaPanda.lua, embedded via luapanda_embed.c). Loaded ONLY in remote-debug sessions; connects back to the caller's VS Code LuaPanda adapter (default port 8818). Contains JSON4Lua 1.0.0 (MIT, Craig Mason-Jones). Source in Lua/luapanda/.",

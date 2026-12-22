@@ -9,14 +9,14 @@ H=${MOC_DARWIN_INCLUDE:-}
 command -v clang > /dev/null || { echo "DARWIN HEADERS SKIPPED (no clang)"; exit 0; }
 R=$(clang -print-resource-dir) || exit 1
 ok=0 bad=0 skipped=""
-for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c; do
+for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c third_party/alien/*.c; do
   case "$f" in
     iOS/HID.c|iOS/CompatTouchWatch.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
     */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)
   esac
   for mode in -DNDEBUG -DDEBUG=1; do                       # Release, and Debug as Xcode defines it
   if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types $mode \
-      -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I tests/sqlite "$f" 2>&1); then ok=$((ok+1))
+      -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I third_party/libffi/include -I tests/sqlite "$f" 2>&1); then ok=$((ok+1))
   else bad=$((bad+1)); echo "$mode"; echo "$out" | grep -E "error" | head -5; fi
   done
 done

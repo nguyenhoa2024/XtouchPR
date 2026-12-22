@@ -16,7 +16,7 @@ for name,suffix in zip(["Moc","MocWidget","XtouchPRTests","XtouchPRUITests"],[""
     check(t["platform"]=="iOS" and t["deploymentTarget"]=="15.0" and t["settings"]["PRODUCT_BUNDLE_IDENTIFIER"]==base+suffix,name+" id & iOS")
 app=targets["Moc"]
 members={
-    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv"}),
+    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
     "XtouchPRUITests": ("bundle.ui-testing", {"tests/native/XtouchPRUITests.swift"}),
@@ -28,7 +28,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","MocWidget") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans"],"Widget localizations")
@@ -41,11 +41,12 @@ for name,(kind,expected) in members.items():
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
                                  "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
                                  "xui/*.lua","handbook/*.lua","compat/*.lua","extlibs/*.lua"} and
+              excludes["third_party/libffi"]=={"LICENSE","*.md","*.py","src/*.S"} and all(excludes["third_party/"+n]=={"LICENSE","*.md"} for n in ("cffi-lua","alien","lua-spawn")) and
               excludes["third_party/lsqlite3"]=={"LICENSE","*.md","*.patch"} and excludes["third_party/lua-iconv"]=={"LICENSE","*.md"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]
         check("HAVE_WZAES" in s["GCC_PREPROCESSOR_DEFINITIONS"] and "ZLIB_COMPAT" in s["GCC_PREPROCESSOR_DEFINITIONS"]
-              and "minizip-ng" in s["HEADER_SEARCH_PATHS"] and "-lz" in s["OTHER_LDFLAGS"],"minizip build flags")
+              and "minizip-ng" in s["HEADER_SEARCH_PATHS"] and "libffi/include" in s["HEADER_SEARCH_PATHS"] and "-lz" in s["OTHER_LDFLAGS"],"minizip build flags")
 check({p.stem for p in P("Lua/lpeg").glob("*.c")}==
       set("lpcap lpcode lpcset lpprint lptree lpvm re_embed".split()),"static LPeg and embedded re")
 check({p.stem for p in P("Lua/lpeglabel").glob("*.c")}==

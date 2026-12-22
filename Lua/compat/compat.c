@@ -40,5 +40,6 @@ void moc_compat_warm(lua_State *L) {
     for (size_t i = 0; i < sizeof LATE / sizeof *LATE; i++) { LATE[i](L); lua_settop(L, 0); }
 }
 extern void moc_compat_ts_leave(lua_State *L);
-static void (*const LEAVE[])(lua_State *) = {moc_compat_ts_leave};
+extern void moc_compat_ffi_leave(lua_State *L);                           /* last: ends every callback thread of the script */
+static void (*const LEAVE[])(lua_State *) = {moc_compat_ts_leave, moc_compat_ffi_leave};
 void moc_compat_leave(lua_State *L) { for (size_t i = 0; i < sizeof LEAVE / sizeof *LEAVE; i++) LEAVE[i](L); }

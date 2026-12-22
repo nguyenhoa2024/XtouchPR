@@ -45,6 +45,18 @@ targets:
         # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
         # Biên dịch với ZLIB_COMPAT + HAVE_ZLIB/HAVE_WZAES/HAVE_PKCRYPT (xem settings). Không ship doc/LICENSE.
         excludes: ["mz_crypt_openssl.c", "LICENSE", "*.md"]
+      - path: third_party/libffi
+        # libffi 3.5.2 (MIT), arm64 only: C calls and callbacks for `ffi` and `alien`. The assembly is compiled from sysv_arm64.c (generated from the .S by gen_asm.py).
+        excludes: ["LICENSE", "*.md", "*.py", "src/*.S"]
+      - path: third_party/cffi-lua
+        # cffi-lua (MIT): the `ffi` global of scripts.
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/alien
+        # alien 0.7.1 (MIT): require('alien'); its Lua part is Lua/compat/ffi_alien.lua.
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lua-spawn
+        # lua-spawn (MIT): require('spawn'), require('spawn.posix').
+        excludes: ["LICENSE", "*.md"]
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -144,7 +156,7 @@ targets:
       OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
       # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
       GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
-      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng"'
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/libffi/include"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
