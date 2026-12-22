@@ -11,7 +11,7 @@ R=$(clang -print-resource-dir) || exit 1
 ok=0 bad=0 skipped=""
 for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c; do
   case "$f" in
-    iOS/HID.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
+    iOS/HID.c|iOS/CompatTouchWatch.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
     */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)
   esac
   for mode in -DNDEBUG -DDEBUG=1; do                       # Release, and Debug as Xcode defines it

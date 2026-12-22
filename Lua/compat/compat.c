@@ -32,5 +32,13 @@ int moc_compat_open(lua_State *L, int p) {
     }
     return 0;
 }
-void moc_compat_warm(lua_State *L) { for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++) { PARTS[i].load(L); lua_settop(L, 0); } }
-void moc_compat_leave(lua_State *L) { (void)L; }
+/* Sources compiled ahead of the first run, besides the parts themselves. */
+extern int moc_load_compat_ts_body(lua_State *L);
+static int (*const LATE[])(lua_State *) = {moc_load_compat_ts_body};
+void moc_compat_warm(lua_State *L) {
+    for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++) { PARTS[i].load(L); lua_settop(L, 0); }
+    for (size_t i = 0; i < sizeof LATE / sizeof *LATE; i++) { LATE[i](L); lua_settop(L, 0); }
+}
+extern void moc_compat_ts_leave(lua_State *L);
+static void (*const LEAVE[])(lua_State *) = {moc_compat_ts_leave};
+void moc_compat_leave(lua_State *L) { for (size_t i = 0; i < sizeof LEAVE / sizeof *LEAVE; i++) LEAVE[i](L); }
