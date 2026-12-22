@@ -85,7 +85,7 @@ function M.magnitude(x, y) return K.arith('magnitude', M_(x, 1, 'magnitude'), M_
 function M.phase(x, y, degrees) return K.arith('phase', M_(x, 1, 'phase'), M_(y, 2, 'phase'), degrees and 180 / pi or 1) end
 function M.cart_to_polar(x, y, degrees) x, y = M_(x, 1, 'cart_to_polar'), M_(y, 2, 'cart_to_polar') return K.arith('magnitude', x, y), K.arith('phase', x, y, degrees and 180 / pi or 1) end
 function M.polar_to_cart(m, a, degrees) m, a = M_(m, 1, 'polar_to_cart'), M_(a, 2, 'polar_to_cart') local k = degrees and pi / 180 or 1 return K.arith('cos', m, a, k), K.arith('sin', m, a, k) end
-function M.set_to(v, value, mask) return (edit(v, 1, 'set_to', function(m) K.fill(m, type(value) == 'number' and value or color(value, 2, 'set_to'), mask and M_(mask, 3, 'set_to')) end)) end
+function M.set_to(v, value, mask) return (edit(v, 1, 'set_to', function(m) K.fill(m, shade(m, value, 2, 'set_to'), mask and M_(mask, 3, 'set_to')) end)) end
 function M.copy_to(src, a, b)                                                                   -- (src, mask[, dst]) or (src, dst[, mask])
   src = M_(src, 1, 'copy_to') local dst, mask = b, a local _, _, n = K.info(src) if a ~= nil and (b == nil or (select(3, K.info(M_(b, 3, 'copy_to')))) == 1) and select(3, K.info(M_(a, 2, 'copy_to'))) == n and n > 1 then dst, mask = a, b end
   if mask == nil then return K.convert(src) end mask = M_(mask, 2, 'copy_to') local on = K.arith('ne', gray(mask), 0) local kept = K.arith('add', src, 0, nil, nil, nil, on) if dst == nil then return kept end

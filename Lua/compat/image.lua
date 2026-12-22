@@ -61,11 +61,28 @@ end
 local module
 local function mats() if not module then module = N.load_cv { cv = cv, is = is, take = take, image = image } end return module end
 package.preload['image.cv'] = mats
+local models
+for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo_backend_common' } do
+  package.preload[name] = function(...)
+    local path = name ~= 'image.tess_ocr' and package.searchpath and package.searchpath(name, package.path) or nil      -- a file the user put on the search path wins, as in the original
+    if path then local f, e = loadfile(path) if not f then error(e, 0) end return f(name, path) end
+    if not models then models = N.load_models { image = image, is = is, cv = mats } end return models[name]
+  end
+end
 function IM.cv_to_mat(self) return mats().from_image(self) end
 IM.cv_find_image_old = IM.cv_find_image
+-- The second argument, checked with the original's words. cv_find_shapes also takes a picture: its shapes are the ones to look for.
+for name, want in pairs { compare_image = 'image_object', find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table', find_shapes = 'image_object' } do
+  local f = IM['cv_' .. name]
+  IM['cv_' .. name] = function(self, other, ...)
+    if name == 'find_shapes' and is(other) then other = other:cv_to_shapes(...) elseif not (is(other) or want == 'table' and type(other) == 'table' or name == 'find_shapes' and type(other) == 'table') then
+      error(("bad argument #2 to 'image.cv.%s' (%s expected, got %s)"):format(name, want, other == nil and 'no value' or type(other)), 2) end
+    return f(self, other, ...)
+  end
+end
 -- (polygon[, options]) -> the places where this shape is found, best first: cv_find_shapes for a single shape
 function IM.cv_find_polygon(self, polygon, options)
-  if type(polygon) ~= 'table' then error(("bad argument #1 to 'cv_find_polygon' (table expected, got %s)"):format(polygon == nil and 'no value' or type(polygon)), 2) end
+  if type(polygon) ~= 'table' then error(("bad argument #2 to 'image.cv.find_polygon' (table expected, got %s)"):format(polygon == nil and 'no value' or type(polygon)), 2) end
   local found, picture = self:cv_find_shapes({ polygon }, options) if not found then return nil, picture end local list = found[1] table.sort(list, function(a, b) return a.diff_score < b.diff_score end) return list, picture
 end
 

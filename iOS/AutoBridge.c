@@ -3980,7 +3980,7 @@ static int img_tostring(lua_State *L){ Img *im=check_img(L,1); if(im->rgba) lua_
 /* ---- matrix_dict (từ điển chữ ma trận điểm) + img:dm_find_str / img:dm_ocr — dùng bởi module `dm` (dm.lua gốc).
    Lõi C thuần: iOS/MatrixDict.c (WEAK — harness không link thì matrix_dict.new báo lỗi gọn). Toạ độ 0-based như screen.*.
    Ảnh nhị phân giữ cực tính của điểm chữ, ảnh thường dùng chữ tối. Ngữ nghĩa độ giống: MatrixDict.h. */
-#define MDICT_MT "moc.matrix_dict"
+#define MDICT_MT "matrix_dict_object"
 #define MDBUF_MT "moc.md_buf"
 typedef struct { md_dict *d; } MDictUD;
 typedef struct { void *p; } MDBuf;                 /* bộ đệm malloc do GC giải phóng (không rò khi lỗi Lua giữa chừng) */
