@@ -15,6 +15,8 @@
 #include "lplvm.h"
 #include "lplprint.h"
 
+#undef DEBUG  /* XtouchPR: Xcode defines it in Debug builds; the trace code below does not compile */
+
 
 /* initial size for call/backtrack stack */
 #if !defined(INITBACK)

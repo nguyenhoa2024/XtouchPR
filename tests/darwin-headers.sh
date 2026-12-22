@@ -14,9 +14,11 @@ for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsq
     iOS/HID.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
     */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)
   esac
-  if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types \
+  for mode in -DNDEBUG -DDEBUG=1; do                       # Release, and Debug as Xcode defines it
+  if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types $mode \
       -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I tests/sqlite "$f" 2>&1); then ok=$((ok+1))
-  else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
+  else bad=$((bad+1)); echo "$mode"; echo "$out" | grep -E "error" | head -5; fi
+  done
 done
 echo "skipped (need Apple frameworks):$skipped"
-[ $bad = 0 ] && echo "DARWIN HEADERS OK ($ok files)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) files)"; exit 1; }
+[ $bad = 0 ] && echo "DARWIN HEADERS OK ($((ok/2)) files, Release and Debug)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) compilations)"; exit 1; }
