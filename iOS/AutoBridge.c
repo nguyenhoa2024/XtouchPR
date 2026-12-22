@@ -61,9 +61,6 @@ extern int  moc_hid_type(const char *utf8, int shift_ms) __attribute__((weak));
 extern int  moc_hid_send_text(const char *utf8) __attribute__((weak));          // IME/HID: bơm chuỗi văn bản
 extern int  moc_hid_show_pose(int on) __attribute__((weak));                    // overlay điểm chạm (gỡ lỗi)
 extern void moc_host_pose_touch(int phase, int finger, double x, double y) __attribute__((weak)); // báo điểm chạm cho overlay
-extern int  moc_accel_simulate(double x, double y, double z) __attribute__((weak)); // mô phỏng gia tốc kế
-extern int  moc_accel_shake(void) __attribute__((weak));                        // mô phỏng lắc
-extern int  moc_accel_rotate(int orientation) __attribute__((weak));            // xoay home 1..4
 /* HID.c (iOS): 1 nếu client HID resolve được (cần entitlement); tên phím có hỗ trợ không. Linux: NULL. */
 extern int  moc_hid_available(void) __attribute__((weak));
 extern int  moc_hid_key_known(const char *name) __attribute__((weak));
@@ -300,8 +297,8 @@ static size_t g_img_native_bytes = 0;
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
-/* Chỉ test định nghĩa: trả khác 0 -> lần cấp phát này thất bại (tests/procapi.c thử lỗi ở TỪNG lần cấp phát). App không định nghĩa. */
-extern int moc_test_alloc_fails(void) __attribute__((weak));
+/* Set only by tests/procapi.c: non-zero makes this allocation fail. A variable, not a weak function: Apple's linker rejects a weak function nobody defines. */
+int (*moc_test_alloc_fails)(void);
 static void *mem_alloc(void *ud, void *p, size_t osize, size_t nsize){
     Mem *m = ud;
     if(!p) osize = 0;
@@ -686,18 +683,10 @@ static int l_touch_show_pose(lua_State *L){ int on=lua_toboolean(L,1);
     if(!moc_hid_show_pose) return perm_err(L,"touch.show_pose");
     if(moc_hid_show_pose(on)) return host_err(L,"touch.show_pose");
     return ok_true(L); }
-static int l_accel_simulate(lua_State *L){ double x=luaL_checknumber(L,1),y=luaL_checknumber(L,2),z=luaL_checknumber(L,3);
-    if(!moc_accel_simulate) return perm_err(L,"accelerometer.simulate");
-    if(moc_accel_simulate(x,y,z)) return host_err(L,"accelerometer.simulate");
-    return ok_true(L); }
-static int l_accel_shake(lua_State *L){
-    if(!moc_accel_shake) return perm_err(L,"accelerometer.shake");
-    if(moc_accel_shake()) return host_err(L,"accelerometer.shake");
-    return ok_true(L); }
-static int l_accel_rot(lua_State *L, int o){
-    if(!moc_accel_rotate) return perm_err(L,"accelerometer.rotate_home");
-    if(moc_accel_rotate(o)) return host_err(L,"accelerometer.rotate_home");
-    return ok_true(L); }
+/* iOS has no way to feed fake sensor values, so there is no host function to call: arguments are checked, then nil and the reason. */
+static int l_accel_simulate(lua_State *L){ luaL_checknumber(L,1); luaL_checknumber(L,2); luaL_checknumber(L,3); return perm_err(L,"accelerometer.simulate"); }
+static int l_accel_shake(lua_State *L){ return perm_err(L,"accelerometer.shake"); }
+static int l_accel_rot(lua_State *L, int o){ (void)o; return perm_err(L,"accelerometer.rotate_home"); }
 static int l_accel_rot_top(lua_State *L){ return l_accel_rot(L,1); }
 static int l_accel_rot_bottom(lua_State *L){ return l_accel_rot(L,2); }
 static int l_accel_rot_left(lua_State *L){ return l_accel_rot(L,3); }

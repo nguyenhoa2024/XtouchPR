@@ -23,7 +23,8 @@ int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,uns
 static int fails;
 /* Từ lần cấp phát thứ g_fail_at của luồng này trở đi, mọi lần cấp phát (Lua và native) đều thất bại; 0 = tắt. */
 static _Thread_local long g_fail_at, g_allocs;
-int moc_test_alloc_fails(void){ return g_fail_at && ++g_allocs >= g_fail_at; }
+static int alloc_fails(void){ return g_fail_at && ++g_allocs >= g_fail_at; }
+extern int (*moc_test_alloc_fails)(void);
 /* want: các đoạn phải có trong câu trả lời, cách nhau bằng '|'; "!x" = không được có x. */
 static void ask(int line, const char *kind, const char *op, const char *body, int code, const char *want){
     int st = 0; char *r = moc_proc_api(kind, op, body, strlen(body), &st), buf[1024], *save = NULL; int bad = st != code || !r;
@@ -82,6 +83,7 @@ static void nhung_loi(int line, const char *kind, const char *op, const char *bo
 static void lua(int line, const char *code){ char out[2048]; if(moc_auto_run(code, out, sizeof out)){ fails++; printf("FAIL %d: %s\n", line, out); } }
 #define LUA(code) lua(__LINE__, code)
 int main(void){
+    moc_test_alloc_fails = alloc_fails;
     char out[1024];
     alarm(900);                                                                                /* treo (vd. vòng lặp trong __gc) -> tiến trình bị giết, không chờ mãi */
     /* ngân sách 64 MiB tính GỘP chuỗi + mảng nở ra: đúng lúc mảng 4096 ô phải nhân đôi thì không còn đủ cho cả hai */

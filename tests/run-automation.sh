@@ -95,6 +95,7 @@ python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch gi�
 echo "PASS: chữ ký hàm host Swift <-> C"
 # Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
 bash tests/darwin-headers.sh
+python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
 
 # 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
 bash tests/ort-real.sh | tail -1

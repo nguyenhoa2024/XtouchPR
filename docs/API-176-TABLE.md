@@ -46,12 +46,12 @@
 
 | API | Nhãn | XtouchPR hiện làm gì | Còn thiếu | Loại chặn |
 |---|---|---|---|---|
-| `accelerometer.rotate_home_on_bottom` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
-| `accelerometer.rotate_home_on_left` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
-| `accelerometer.rotate_home_on_right` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
-| `accelerometer.rotate_home_on_top` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
-| `accelerometer.shake` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
-| `accelerometer.simulate` | STUB | đăng ký hàm; host moc_accel_* KHÔNG có (weak NULL) → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.rotate_home_on_bottom` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.rotate_home_on_left` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.rotate_home_on_right` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.rotate_home_on_top` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.shake` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
+| `accelerometer.simulate` | STUB | đăng ký hàm; iOS không có cách bơm giá trị cảm biến, không có hàm host → nil, lỗi READY-PENDING-PERMISSION | Không có cơ chế công khai/được biết để giả lập cảm biến toàn hệ thống | PLATFORM-LIMIT |
 | `app.all_procs` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.bundle_path` | PARTIAL | đúng cho CHÍNH XtouchPR; bid app khác → nil + PLATFORM-LIMIT | Thông tin app khác — sandbox cấm | PLATFORM-LIMIT |
 | `app.bundles` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |

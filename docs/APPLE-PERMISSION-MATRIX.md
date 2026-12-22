@@ -159,7 +159,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 | `screen.{snapshot,image,color,get_color,find_*,ocr,ocr_detail}`, `vocr.*` | Screen capture (ReplayKit/private) + Vision | host capture + Vision (đã có đường chạy) | cần quyền chụp màn hình |
 | `screen.{init,keep,unkeep,is_keeped,rotate_xy,init_home_on_*}` | Screen capture session | binding đã dựng (weak `moc_screen_session`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
 | `touch.show_pose` | overlay | 2026-12-21: lớp phủ `UIWindow` TRONG app (`iOS/TouchPose.swift` + `iOS/PoseFeed.swift`) vẽ điểm chạm script | PARTIAL — vẽ đè lên app khác (như gốc) không có API công khai |
-| `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | namespace + binding đã dựng (weak `moc_accel_*`, `ddf1203`) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
+| `accelerometer.{simulate,shake,rotate_home_on_*}` | mô phỏng cảm biến (private/HID) | namespace + binding đã dựng, trả `nil, lý do` (hàm host `moc_accel_*` đã bỏ 2026-12-22: không ai viết thân, trình ghép nối của Apple từ chối) | READY-PENDING-PERMISSION: chưa host → lỗi rõ |
 | `utils.add_contacts/remove_all_contacts` | Contacts (`NSContactsUsageDescription`) | ✅ đã dựng (C binding + Swift host, `3796fce`); device-tested=0 | permission runtime; usage-string đã thêm vào project.yml |
 | `utils.open/close_code_scanner` | Camera (`NSCameraUsageDescription`) | ✅ đã dựng (AVCapture host); device-tested=0 | usage-string mở rộng cho quét QR |
 | `utils.video_to_album` | Photos (`NSPhotoLibraryAddUsageDescription`) | ✅ đã dựng (PHPhotoLibrary host); device-tested=0 | usage-string đã có |
@@ -290,7 +290,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 ### 3) Accelerometer — giả cảm biến — 6 API
 - **API Lua:** `accelerometer.simulate/shake/rotate_home_on_{top,bottom,left,right}`
 - **Chức năng gốc:** bơm giá trị cảm biến giả.
-- **Chức năng hiện tại:** namespace + host weak (`moc_accel_*`); chưa host → lỗi gọn.
+- **Chức năng hiện tại:** namespace, trả `nil, lý do`; chưa host → lỗi gọn.
 - **Native module:** externs weak `AutoBridge.c`.
 - **Framework Apple:** không có API công khai để BƠM giá trị CoreMotion.
 - **Entitlement:** **CHƯA có** entitlement tương ứng (không tồn tại cơ chế công khai).
