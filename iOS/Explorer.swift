@@ -1030,7 +1030,36 @@ struct Explorer: View {
         }
     }
 
-    var body: some View {
+    /// True while `item` is set; dismissing clears it.
+    private func shown<T>(_ item: Binding<T?>) -> Binding<Bool> {
+        Binding(get: { item.wrappedValue != nil }, set: { if !$0 { item.wrappedValue = nil } })
+    }
+    private var suffixTitle: String {
+        guard let c = suffixChange else { return "" }
+        return String(format: tr("Đổi đuôi .%@ thành .%@?"), c.old, c.new)
+    }
+    private var removalTitle: String {
+        if let item = removal, router.loses(item.id) { return tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") }
+        return tr("Xóa cả nội dung bên trong?")
+    }
+    private var batchTitle: String {
+        let question = String(format: tr("Xóa %ld mục đã chọn (gồm cả nội dung thư mục)?"), picked.count)
+        return batchLoses ? question + "\n" + tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : question
+    }
+    private func keepShownPicks() {
+        guard !picked.isEmpty else { return }
+        let files = model.shown.files
+        picked = picked.filter { id in files[id] != nil && files[id] == pickedFiles[id] }
+    }
+    private func rememberPicks(_ now: Set<URL>) {
+        let files = model.shown.files
+        var next: [URL: FileOps.FileID] = [:]
+        for id in now { next[id] = pickedFiles[id] ?? files[id] }
+        pickedFiles = next
+    }
+
+    // `body` is built in four steps: Xcode gives up type-checking one long modifier chain ("unable to type-check this expression in reasonable time").
+    private var withPrompts: some View {
         screen
         .sheet(item: $sharedFile) { ActivitySheet(item: $0.target ?? $0.id) }
         // "Mở bằng…": trình người dùng chọn, trong sheet riêng; còn thay đổi chưa lưu thì hỏi trước khi đóng.
@@ -1038,25 +1067,24 @@ struct Explorer: View {
             OpenWithSheet(file: target.url, close: { openWith = nil }) { viewer(target.viewer, target.url) }
         }
         .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, save: saveName)
-        .confirmationDialog(suffixChange.map { String(format: tr("Đổi đuôi .%@ thành .%@?"), $0.old, $0.new) } ?? "", isPresented: Binding(
-            get: { suffixChange != nil }, set: { if !$0 { suffixChange = nil } }), titleVisibility: .visible, presenting: suffixChange) { c in
+        .confirmationDialog(suffixTitle, isPresented: shown($suffixChange), titleVisibility: .visible, presenting: suffixChange) { c in
             Button(String(format: tr("Dùng .%@"), c.new)) { commitName(c.changed, c.old) }
             Button(String(format: tr("Giữ .%@"), c.old)) { commitName(c.kept, c.old) }
             Button(tr("Hủy"), role: .cancel) {}
         }
         .namePrompt(tr("Tải tệp từ URL"), presented: $urlPrompt, name: $urlText, field: "https://", save: download)
-        .confirmationDialog(removal.map { router.loses($0.id) } == true ? tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : tr("Xóa cả nội dung bên trong?"), isPresented: Binding(
-            get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible,
-            presenting: removal) { item in
+        .confirmationDialog(removalTitle, isPresented: shown($removal), titleVisibility: .visible, presenting: removal) { item in
             Button(String(format: tr("Xóa %@"), item.name), role: .destructive) { remove(item) }
         }
+    }
+
+    private var withSelection: some View {
+        withPrompts
         // Chọn nhiều CHỈ trong các mục đang hiển thị: đổi bộ lọc/danh sách -> bỏ chọn mục bị ẩn (R8-07).
         // Tệp đã chọn bị thay bằng tệp khác cùng tên thì cũng bỏ chọn.
-        .onChange(of: model.stamp) { _ in if !picked.isEmpty { picked = picked.filter { model.shown.files[$0] != nil && model.shown.files[$0] == pickedFiles[$0] } } }
-        .onChange(of: picked) { now in pickedFiles = now.reduce(into: [:]) { $0[$1] = pickedFiles[$1] ?? model.shown.files[$1] } }
-        .confirmationDialog(String(format: tr("Xóa %ld mục đã chọn (gồm cả nội dung thư mục)?"), picked.count)
-                                + (batchLoses ? "\n" + tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : ""),
-                            isPresented: $confirmBatch, titleVisibility: .visible) {
+        .onChange(of: model.stamp) { _ in keepShownPicks() }
+        .onChange(of: picked) { rememberPicks($0) }
+        .confirmationDialog(batchTitle, isPresented: $confirmBatch, titleVisibility: .visible) {
             Button(tr("Xóa"), role: .destructive) { removePicked() }
             Button(tr("Hủy"), role: .cancel) {}
         }
@@ -1069,6 +1097,10 @@ struct Explorer: View {
         .onChange(of: awaitingNetwork) { offline in
             if offline { placing = nil; details = nil }
         }
+    }
+
+    private var withSheets: some View {
+        withSelection
         .sheet(item: $details) { item in
             NavStack {
                 ItemDetails(item: item)
@@ -1081,8 +1113,11 @@ struct Explorer: View {
         .sheet(item: $aboutPackage) { item in
             NavStack { PackageDetails(url: item.target ?? item.id).toolbar { Button(tr("Đóng")) { aboutPackage = nil } } }
         }
-        .confirmationDialog(xpaClash?.title ?? "", isPresented: Binding(
-            get: { xpaClash != nil }, set: { if !$0 { xpaClash = nil } }), titleVisibility: .visible, presenting: xpaClash) { c in
+    }
+
+    var body: some View {
+        withSheets
+        .confirmationDialog(xpaClash?.title ?? "", isPresented: shown($xpaClash), titleVisibility: .visible, presenting: xpaClash) { c in
             Button(tr("Thay gói cũ"), role: .destructive) { installPackage(c.file, replacing: c.found) }
             Button(tr("Hủy"), role: .cancel) {}
         }
@@ -1093,7 +1128,7 @@ struct Explorer: View {
         .sheet(item: $locking) { p in
             ZipPasswordSheet { archive(p.items, password: $0) }
         }
-        .confirmationDialog(scanned ?? "", isPresented: Binding(get: { scanned != nil }, set: { if !$0 { scanned = nil } }), titleVisibility: .visible, presenting: scanned) { text in
+        .confirmationDialog(scanned ?? "", isPresented: shown($scanned), titleVisibility: .visible, presenting: scanned) { text in
             #if os(iOS)
             Button(tr("Sao chép")) { UIPasteboard.general.string = text }
             #endif

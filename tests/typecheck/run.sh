@@ -21,11 +21,16 @@ for m in Security ImageIO CoreGraphics Photos Vision PhotosUI CryptoKit AVFounda
 done
 python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast
 echo "== ứng dụng"
-swiftc -typecheck -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS "$out"/app/*.swift 2>"$out/app.log" || true
+swiftc -typecheck -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || true
 echo "== widget"
 swiftc -typecheck -wmo -swift-version 5 -module-name MocWidget -parse-as-library -I "$out/mod" "$out"/widget/*.swift 2>"$out/widget.log" || true
 echo "== phần mở rộng ghi màn hình"
 swiftc -typecheck -wmo -swift-version 5 -module-name MocBroadcast -parse-as-library -I "$out/mod" -import-objc-header MocBroadcast/Bridge.h "$out"/broadcast/*.swift 2>"$out/broadcast.log" || true
+# Xcode refuses an expression that is too heavy to type-check ("unable to type-check this expression in reasonable time"). The fake SDK has far fewer overloads and
+# still accepts it, but the body stands out: Explorer.body took 586 ms with everything else below 125. Relative to its neighbours, so machine load does not matter.
+grep -E '^[0-9.]+ms' "$out/app.log" | sort -rn | awk -F'\t' '!seen[$2]++' > "$out/slow.txt" || true
+heavy=$(awk -F'ms' 'NR==1{top=$1} NR==6{if (top > 3 * $1) print "yes"}' "$out/slow.txt")
+if [ -n "$heavy" ]; then echo "TYPECHECK: too heavy for Xcode, split it: $(head -1 "$out/slow.txt" | sed "s|$out/app/||")"; exit 1; fi
 errors=$(cat "$out/app.log" "$out/widget.log" "$out/broadcast.log" | grep -cE '^/.*: error:' || true)
 grep -hE '^/.*: error:' "$out/app.log" "$out/widget.log" "$out/broadcast.log" | sed "s|$out/||" | head -${MAX:-60} || true
 if [ "$errors" -eq 0 ]; then echo "TYPECHECK OK (SDK giả${SDK:+, kiểu $SDK} — không phải build Xcode)"; else echo "TYPECHECK: $errors lỗi"; exit 1; fi
