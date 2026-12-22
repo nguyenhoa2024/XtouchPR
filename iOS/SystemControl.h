@@ -1,6 +1,7 @@
 /* System entries of the "More" screen (iOS/SystemControl.c). Call moc_sys_apps off the main thread, inside an autorelease pool. */
 #ifndef MOC_SYSTEM_CONTROL_H
 #define MOC_SYSTEM_CONTROL_H
+#include <stddef.h>
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */

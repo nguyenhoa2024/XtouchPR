@@ -60,13 +60,19 @@ func moc_host_qr_decode(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?, _
     return 0
 }
 
-/// "clear": JSON [{type, data(base64)}] rồi xoá; "write": {items: [{kiểu: base64}], local_only, expiration}. iOS 16 trở lên có thể hỏi quyền dán khi đọc.
+/// "types": JSON list of types; "dump": like "clear" without clearing; "clear": JSON [{type, data(base64)}] rồi xoá; "write": {items: [{kiểu: base64}], local_only, expiration}. iOS 16 trở lên có thể hỏi quyền dán khi đọc.
 @_cdecl("moc_host_pasteboard_items")
 func moc_host_pasteboard_items(_ op: UnsafePointer<CChar>?, _ payload: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     guard !Thread.isMainThread, let op, let payload else { hbError("không được gọi trên main thread", err, errcap); return 1 }
     let name = String(cString: op), body = Data(String(cString: payload).utf8)
     // Đổi ảnh/base64/JSON chạy trên luồng engine; main chỉ đọc và ghi UIPasteboard.
-    if name == "clear" {
+    if name == "types" {
+        let types = DispatchQueue.main.sync { UIPasteboard.general.types }
+        guard let json = try? JSONSerialization.data(withJSONObject: types) else { hbError("dữ liệu không hợp lệ", err, errcap); return 1 }
+        out?.pointee = strdup(String(decoding: json, as: UTF8.self))
+        return 0
+    }
+    if name == "clear" || name == "dump" {
         let items = DispatchQueue.main.sync { UIPasteboard.general.items }
         let limit = PasteboardRead.limit / 2, big = "dữ liệu bảng tạm quá lớn (tối đa 16 MiB) — chưa xoá"          // kết quả là JSON base64: tốn gấp nhiều lần
         var list: [[String: String]] = [], total = 0
@@ -87,7 +93,7 @@ func moc_host_pasteboard_items(_ op: UnsafePointer<CChar>?, _ payload: UnsafePoi
             list.append(["type": type, "data": data.base64EncodedString()])
         }
         guard let json = try? JSONSerialization.data(withJSONObject: list) else { hbError("dữ liệu không hợp lệ", err, errcap); return 1 }
-        DispatchQueue.main.sync { UIPasteboard.general.items = [] }
+        if name == "clear" { DispatchQueue.main.sync { UIPasteboard.general.items = [] } }
         out?.pointee = strdup(String(decoding: json, as: UTF8.self))
         return 0
     }

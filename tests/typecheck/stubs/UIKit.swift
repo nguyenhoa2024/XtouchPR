@@ -533,3 +533,20 @@ public final class VNClassificationObservation: VNObservation { public var ident
 public final class VNRecognizedObjectObservation: VNDetectedObjectObservation { public var labels: [VNClassificationObservation] { [] } }
 public final class VNCoreMLFeatureValueObservation: VNObservation { public var featureValue: MLFeatureValue { MLFeatureValue() }; public var featureName: String { "" } }
 public final class VNPixelBufferObservation: VNObservation { public var pixelBuffer: CVPixelBuffer { fatalError() }; public var featureName: String? { nil } }
+
+// MARK: UserNotifications
+public struct UNAuthorizationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), alert = Self(rawValue: 4) }
+public struct UNNotificationPresentationOptions: OptionSet, Sendable { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let badge = Self(rawValue: 1), sound = Self(rawValue: 2), list = Self(rawValue: 8), banner = Self(rawValue: 16) }
+open class UNNotificationTrigger: NSObject { override init() {} }
+open class UNNotificationContent: NSObject {}
+open class UNMutableNotificationContent: UNNotificationContent { public override init() {}; open var title = "", subtitle = "", body = "" }
+open class UNNotificationRequest: NSObject { public convenience init(identifier: String, content: UNNotificationContent, trigger: UNNotificationTrigger?) { self.init() } }
+open class UNNotification: NSObject {}
+public protocol UNUserNotificationCenterDelegate: NSObjectProtocol { func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) }
+open class UNUserNotificationCenter: NSObject {
+    override init() {}
+    open class func current() -> UNUserNotificationCenter { fatalError() }
+    weak open var delegate: UNUserNotificationCenterDelegate?
+    open func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping @Sendable (Bool, Error?) -> Void) {}
+    open func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)? = nil) {}
+}
