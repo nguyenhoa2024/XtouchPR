@@ -47,6 +47,7 @@ func moc_host_network(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCh
         case "vpn_connect": try VpnStore.connect(true, stop); reply = [:]
         case "vpn_disconnect": try VpnStore.connect(false, stop); reply = [:]
         case "vpn_status": reply = (try VpnStore.status(stop)).map { ["state": $0] } ?? [:]
+        case let kind where kind.hasPrefix("input_"): reply = try InputHost.run(kind, spec, stop)
         case let kind: reply = try SystemHost.run(kind, spec)
         }
         reply["ok"] = true

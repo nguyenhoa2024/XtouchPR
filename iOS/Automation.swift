@@ -55,7 +55,12 @@ final class AutomationHost: ObservableObject {
     private var flushScheduled = false
 
     var stopRequested: Bool { gate.stopRequested }
-    func requestStop() { gate.requestStop() }
+    func requestStop() {
+        gate.requestStop()
+        #if os(iOS)
+        moc_input_ui_end()                                   // dialogs and pages of the script leave at once, even while it is still busy
+        #endif
+    }
     /// Chụp TRƯỚC khi tự nạp mã, rồi đưa cho run(since:): Dừng bấm trong lúc nạp huỷ lần chạy đó.
     var stopTicket: Int { gate.ticket }
 

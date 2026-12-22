@@ -7612,8 +7612,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
     }
     if(luaL_dostring(L,SHARED_LUA) || luaL_loadbuffer(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
-    if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */
     lua_pushboolean(L, via_app); lua_setglobal(L, "_MOC_LAUNCHED_VIA_APP");
     /* Host ĐÃ truyền tham số mà giải mã hỏng (không phải object/array, lồng > 500) -> lỗi khởi chạy rõ ràng,
@@ -7674,12 +7674,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
             "turn_off_bluetooth","turn_on_data","turn_off_data","turn_on_wifi",
             "turn_off_wifi","udid","unlock_orien","unlock_screen","wifi_mac",
             "set_autolock_time", NULL};
-        /* Có trong handbook, iOS không cho ứng dụng thường làm: điều khiển ứng dụng khác, VPN, tay cầm/chuột/bàn phím ảo, quyền hệ thống. */
+        /* Có trong handbook, iOS không cho ứng dụng thường làm: điều khiển ứng dụng khác, quyền hệ thống. */
         static const char *const sys_unsup[] = {"reboot","kill","killall","mgcopyanswer","personalized_advertising","set_location_services","set_personalized_advertising","set_user_tracking","task","user_tracking", NULL};
-        static const char *const key_unsup[] = {"connect_global_keyboard","connect_keyboard","disconnect_global_keyboard","get_global_keyboard","input_text", NULL};
-        static const char *const ui_unsup[] = {"clear_text","click","decrease","find","find_all","increase","input_text","list_text_elements","scroll","set_checked","set_text","set_value","snapshot",
-            "text_element_at_position","toggle", NULL};
-        static const char *const one_unsup[] = {"connect", NULL};
         /* 'pasteboard' ĐÃ GỠ khỏi danh sách: có tương đương CHÍNH THỨC (UIPasteboard.general.items=[])
            -> triển khai thật = alias clipboard.clear trong PRELUDE (review 2026-12-21). */
         /* cookies/caches/keychain ĐÃ GỠ -> clearfns OWN-SCOPE (bảo vệ license/config). Còn lại vẫn unsup:
@@ -7692,8 +7688,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         reg_unsupported(L,"device",dev_unsup);
         reg_unsupported(L,"clear",clear_unsup);
         reg_unsupported(L,"gps",gps_unsup);
-        reg_unsupported(L,"sys",sys_unsup); reg_unsupported(L,"key",key_unsup); reg_unsupported(L,"ui_element",ui_unsup);
-        reg_unsupported(L,"gamepad",one_unsup); reg_unsupported(L,"mouse",one_unsup);
+        reg_unsupported(L,"sys",sys_unsup);
     }
 
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_sealed) == LUA_TFUNCTION){

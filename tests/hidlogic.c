@@ -24,6 +24,7 @@ int moc_hid_paste(int dry_run);
 int moc_hid_release_stuck(void);
 int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift);
 void moc_hid_touch(int phase, int finger, double px, double py);
+void moc_hid_hand(int open); void moc_hid_release_touches(void); int moc_hid_is_ours(uint64_t stamp); int moc_hid_unicode(const char *utf8);
 
 static char rec[16384];
 static void add(const char *s){ size_t l=strlen(rec); snprintf(rec+l, sizeof rec - l, "%s", s); }
@@ -56,6 +57,9 @@ void *IOHIDEventCreateKeyboardEvent(CFAllocatorRef a, uint64_t t, uint32_t page,
     if(g_kb_fail_more > 0 && g_kb_fail_at == 0){ g_kb_fail_more--; return NULL; }
     if(g_kb_fail_at > 0 && --g_kb_fail_at == 0) return NULL;
     char b[64]; snprintf(b,sizeof b,"K %X:%X %d", page, usage, down); return mk(b); }
+
+void *IOHIDEventCreateUnicodeEvent(CFAllocatorRef a, uint64_t t, const uint8_t *b, uint32_t n, uint32_t encoding, uint32_t o){
+    (void)a;(void)t;(void)o; char s[96]; int l = snprintf(s, sizeof s, "U%u", encoding); for(uint32_t i = 0; i < n && l < 90; i++) l += snprintf(s + l, sizeof s - (size_t)l, " %02X", b[i]); return mk(s); }
 
 /* touch sender: two services, the second is the touch screen with registry id 0x1000004A2 */
 static const int64_t registry[2] = {77, 0x1000004A2LL}; static const void *service_list[2] = {&registry[0], &registry[1]};
@@ -173,6 +177,18 @@ int main(void){
     CHECK(strstr(rec,"+F3 m4 1.000,0.000 t1") != NULL, "touch move mask Position");
     rec[0]=0; moc_hid_touch(2, 3, 750, 0);
     CHECK(strstr(rec,"+F3 m3 1.000,0.000 t0") != NULL, "touch up nhả");
+
+    /* several fingers: each event names every finger that is down; a hand sends its changes together; the end of a script lifts what is left */
+    rec[0]=0; moc_hid_touch(0, 1, 75, 667); moc_hid_touch(0, 2, 375, 667);
+    CHECK(!strcmp(rec, "+F1 m3 0.100,0.500 t1\n> D m3 0.100,0.500 t1\n+F2 m3 0.500,0.500 t1\n+F1 m4 0.100,0.500 t1\n> D m3 0.500,0.500 t1\n"), "second finger, first repeated");
+    rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 150, 667); moc_hid_touch(1, 2, 300, 667); CHECK(!rec[0], "a hand waits"); moc_hid_hand(0);
+    CHECK(!strcmp(rec, "+F1 m4 0.200,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.200,0.500 t1\n"), "a hand is one event");
+    rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 75, 667); moc_hid_touch(2, 1, 75, 667); moc_hid_hand(0);
+    CHECK(!strcmp(rec, "+F1 m4 0.100,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.100,0.500 t1\n+F1 m3 0.100,0.500 t0\n+F2 m4 0.400,0.500 t1\n> D m3 0.100,0.500 t1\n"), "two changes of one finger are two events");
+    rec[0]=0; moc_hid_release_touches(); CHECK(!strcmp(rec, "+F2 m3 0.400,0.500 t0\n> D m3 0.400,0.500 t0\n"), "left fingers are lifted"); rec[0]=0; moc_hid_release_touches(); CHECK(!rec[0], "nothing left");
+    CHECK(moc_hid_is_ours(1) && !moc_hid_is_ours(2), "own events are known by their time stamp");
+    rec[0]=0; CHECK(moc_hid_unicode("a\xE4\xBD\xA0\xF0\x9F\x99\x82") == 0 && !strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n"), "text as UTF-16"); if(strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n")) fprintf(stderr, "%s", rec);
+    CHECK(moc_hid_unicode("\xFF") == 2 && moc_hid_unicode("\xE4z") == 2, "not UTF-8");
 
     CHECK(moc_hid_watch_volume(on_volume) == 0 && scheduled == 1 && seen_cb, "volume watcher starts once on the main run loop");
     if(seen_cb){

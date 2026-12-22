@@ -22,8 +22,8 @@ local w, h = screen.size() eq(screen.init(1), 0) local w1, h1 = screen.size() eq
 -- key.press: when the task is killed or the time has the wrong type, the key is still released / never pressed
 do
   local down, up, log = key.down, key.up, {} key.down = function(k) log[#log + 1] = '+' .. k return true end key.up = function(k) log[#log + 1] = '-' .. k return true end
-  local t = thread.dispatch(function() key.press('A', 5000) end) sys.msleep(30) eq(table.concat(log), '+A') thread.kill(t) eq(table.concat(log), '+A-A', 'kill') bad('ms sai', 'key.press', key.press, 'B', 'x') eq(#log, 2)
-  eq(key.press('C', 1), true) eq(table.concat(log, '', 3), '+C-C') key.down, key.up = down, up
+  local t = thread.dispatch(function() key.press('A', 5000) end) sys.msleep(30) eq(table.concat(log), '+7') thread.kill(t) eq(table.concat(log), '+7-7', 'kill') bad('ms sai', 'key.press', key.press, 'B', 'x') eq(#log, 2)
+  assert(key.press('C', 1)) eq(table.concat(log, '', 3), '+7-7') key.down, key.up = down, up
 end
 
 -- files: mkdir_p over a regular file, a path with a NUL byte, sys.chown

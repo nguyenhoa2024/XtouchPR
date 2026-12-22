@@ -32,4 +32,8 @@ int moc_compat_open(lua_State *L, int p) {
     }
     return 0;
 }
-void moc_compat_leave(lua_State *L) { (void)L; }
+extern void moc_compat_input_leave(void);
+void moc_compat_leave(lua_State *L) {
+    (void)L;
+    moc_compat_input_leave();
+}

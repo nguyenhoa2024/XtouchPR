@@ -10,8 +10,7 @@
 #include <pthread.h>
 #include "Bridge.h"
 #include "mlhost.h"
-void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
-void moc_hid_key(const char*n,int d){(void)n;(void)d;}
+#include "inputhost.h"
 static char logs[65536]; static size_t logn;
 void moc_host_log(const char*m){ size_t n = strlen(m); if(logn + n + 2 < sizeof logs){ memcpy(logs+logn,m,n); logn += n; logs[logn++] = '\n'; logs[logn] = 0; } }
 void moc_host_toast(const char*m){(void)m;}
@@ -65,8 +64,20 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         else if(!strcmp(kind,"sys_locked")) r = "{\"ok\":true,\"locked\":false}";
         else if(!strcmp(kind,"sys_switch")) r = "{\"ok\":true,\"on\":true}";
         else if(!strcmp(kind,"sys_wifi")) r = "{\"ok\":true,\"SSID\":\"home\",\"channel\":36,\"hidden\":false}";
+        else if(!strcmp(kind,"sys_answer") && strstr(spec,"hid reports")){ char *s = malloc(9000); snprintf(s, 9000, "{\"ok\":true,\"value\":\"%d %s\"}", input_devices, input_reports); *input_reports = 0; *out = s; return 0; }
         else if(!strcmp(kind,"sys_answer")) r = strstr(spec,"SerialNumber") ? "{\"ok\":true,\"value\":\"F17\"}" : "{\"ok\":true}";
         *out = strdup(r); return 0;
+    }
+    if(!strcmp(kind,"input_elements")){                                      /* a page with a title, a text field, a switch that is on, a slider at half, two equal buttons and one below the screen */
+        static const char LIST[] = "{\"text\":\"Title\",\"x\":10,\"y\":40,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":70},\"traits\":65600,\"traitsDescription\":[\"StaticText\",\"Header\"],\"isVisible\":true,\"bundleId\":\"com.a\"},"
+            "{\"text\":\"Search\",\"x\":10,\"y\":140,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":170},\"traits\":262144,\"traitsDescription\":[\"TextEntry\"],\"hasTextEntry\":true,\"isVisible\":true},"
+            "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true},"
+            "{\"text\":\"Volume\",\"value\":\"50%%\",\"x\":0,\"y\":340,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":380},\"traits\":4096,\"traitsDescription\":[\"Adjustable\"],\"isVisible\":true},"
+            "{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true,\"children\":[{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":50,\"height\":80,\"centerPoint\":{\"x\":25,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"]}]},"
+            "{\"text\":\"Below\",\"x\":0,\"y\":2440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":2480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":false}";
+        char *s = malloc(sizeof LIST + 64); if(strstr(spec,"\"pid\":1,") || strstr(spec,"\"pid\":1}")) strcpy(s, "{\"ok\":false,\"error\":\"none\"}"); else snprintf(s, sizeof LIST + 64, strstr(spec,"\"x\":") ? "{\"ok\":true,\"list\":[{\"text\":\"Wi-Fi\",\"value\":\"1\"}]}" : "{\"ok\":true,\"list\":[%s]}", LIST);
+        for(char *p = s; (p = strstr(p, "%%")); p++) memmove(p, p + 1, strlen(p));
+        *out = s; return 0;
     }
     *out = strdup(strstr(spec,"sai") ? "{\"ok\":false,\"error\":\"từ chối\"}" : !strcmp(kind,"vpn_status") ? "{\"ok\":true,\"state\":\"disconnecting\"}" : !strcmp(kind,"vpn_list") ? "{\"ok\":true,\"list\":[{\"dispName\":\"A\",\"VPNID\":\"1\"}]}"
         : !strcmp(kind,"vpn_selected") ? "{\"ok\":true}" : !strcmp(kind,"wifi_info") ? "{\"ok\":true,\"SSID\":\"nhà\"}" : "{\"ok\":true}"); return 0;
@@ -86,7 +97,7 @@ int moc_host_device_action(const char *key, double arg, char **err){ if(strcmp(k
 int moc_host_play_file(const char *path, int loops, char **err){ (void)path; (void)loops; (void)err; out_sound = 1; return 0; }
 int moc_host_stop_sound(void){ out_sound = 0; return 0; }
 int moc_host_event_source(const char *name){ out_events = name != NULL; return 0; }
-static void quiet(int line){ if(out_torch || out_sound || out_events){ fails++; printf("FAIL %d: còn bật sau khi script xong: đèn %d, âm thanh %d, sự kiện %d\n", line, out_torch, out_sound, out_events); out_torch = out_sound = out_events = 0; } }
+static void quiet(int line){ if(input_devices || input_seen){ fails++; printf("FAIL %d: input still watched (%d) or virtual devices open (%d) after the script\n", line, input_seen != NULL, input_devices); input_devices = 0; input_seen = NULL; } if(out_torch || out_sound || out_events){ fails++; printf("FAIL %d: còn bật sau khi script xong: đèn %d, âm thanh %d, sự kiện %d\n", line, out_torch, out_sound, out_events); out_torch = out_sound = out_events = 0; } }
 static void *stopper(void *a){ usleep(*(int*)a * 1000); g_stop = 1; return NULL; }
 static void *pauser(void *a){ (void)a; usleep(100000); g_pause = 1; usleep(600000); g_pause = 0; return NULL; }
 int main(int argc, char **argv){
@@ -180,7 +191,7 @@ int main(int argc, char **argv){
     OK("assert(http.table_to_form_urlencoded{num = 1, str = '你好', arr = {12, 34, '好'}} == 'arr%5B0%5D=12&arr%5B1%5D=34&arr%5B2%5D=%E5%A5%BD&num=1&str=%E4%BD%A0%E5%A5%BD') assert(http.table_to_form_urlencoded{a = {b = {c = 1}}} == 'a%5Bb%5D%5Bc%5D=1') assert(jbroot('/x') == '/x' and rootfs('/x') == '/x')\n"
        "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(not pcall(screen.unrotate_xy, 1, 2, 4))\n"
        "local t = get_elapsed_ms() sys.msleep(30) t = get_elapsed_ms() - t assert(t >= 30 and t < 5000, t)\n"
-       "for _, n in ipairs{'app.lsof', 'device.lock_orien', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
+       "for _, n in ipairs{'app.lsof', 'device.lock_orien'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
     /* bộ nhớ tạm */
     OK("local c = pasteboard.clear() assert(#c == 1 and c[1].type == 'public.utf8-plain-text' and c[1].data == 'xin\\0chào') assert(pasteboard.write_items({['public.png'] = '\\0\\255'}, {local_only = true, expiration_date = 5})) assert(not pasteboard.write_items({{}}) and not pasteboard.write_items({{a = 5}}))");
     if(!strstr(pb_last,"\"AP8=\"") || !strstr(pb_last,"\"local_only\":true") || !strstr(pb_last,"\"items\":[{")){ fails++; printf("FAIL pasteboard: %s\n", pb_last); }
@@ -233,7 +244,7 @@ int main(int argc, char **argv){
        "local r = im:copy() assert(r:cv_resize(20, 15) == r) local w, h = r:size() assert(w == 20 and h == 15 and im:find_image(s) == 28)\n"
        "local n, e = im:save_to_album() assert(n == nil and type(e) == 'string') assert(not pcall(im.cv_detect_templates, im))");
     /* hộp thoại */
-    OK("local d = dialog() assert(d:set_title('T') == d and d:set_config('cfg') == d and d:set_timeout(3, true) == d and d:set_frame(0, 0, 600, 800) == d and d:set_size(600, 800) == d and d:set_corner_radius(50) == d) assert(d._submit == true and d._timeout == 3 and d._title == 'T') assert(not pcall(d.set_frame, d, 1, 2, 3))");
+    OK("local d = dialog() assert(d:set_title('T') == d and d:set_config('cfg') == d and d:set_timeout(3, true) == d and d:set_frame(0, 0, 600, 800) == d and d:set_size(600, 800) == d and d:set_corner_radius(50) == d) assert(d._submits == true and d._timeout == 3 and d._title == 'T' and d:set_frame(1, 2, 3) == d)");
     /* register_atexit: xong bình thường, lỗi, os.exit, đổi tên trùng, bỏ đăng ký, Dừng, callback lặp mãi */
     logn = 0; OK("assert(register_atexit('a', function() sys.log('cu') end) == nil) local old = register_atexit('a', function() sys.log('moi') end) assert(type(old) == 'function') register_atexit('b', function() sys.log('b') end) register_atexit('b', nil) setmetatable({}, {__gc = function() sys.log('gc') end}) sys.log('het')");
     if(!strstr(logs,"het\nmoi\n") || strstr(logs,"cu\n") || strstr(logs,"b\n") || (strstr(logs,"gc") && strstr(logs,"gc") < strstr(logs,"moi"))){ fails++; printf("FAIL atexit: %s\n", logs); }

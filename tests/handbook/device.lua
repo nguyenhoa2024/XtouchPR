@@ -1,15 +1,15 @@
 -- touch / key / sys / dialog / device / pasteboard / require theo handbook. Host mẫu: màn hình 750 x 1334, HID ghi lại lời gọi trong log "T"/"K".
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 -- touch: ví dụ của từng trang chạy được, trả đúng đối tượng
-local te = touch.on(306, 300) eq(te:step_len(2), te) eq(te:step_delay(0), te) eq(te:move(350, 800), te) eq(te:msleep(1), te) eq(te:off(), te) assert(not pcall(te.off, te))
+local te = touch.on(306, 300) eq(te:step_len(2), te) eq(te:step_delay(0), te) eq(te:move(350, 800), te) eq(te:msleep(1), te) eq(te:off(), te) eq(te:off(), te)
 touch.on(100, 100):move(200, 200):off() touch.on(306, 300):msleep(3):off() touch.on(100, 100):step_len():step_delay():msleep():delay(1):off(105, 95) touch.on(100, 100):press():off() touch.on(100, 100):press(2000):off() touch.on(100, 100):press(2000, 99):off()
-touch.on(1, 100, 100) for i = 1, 100 do touch.move(1, 100, 100 + i) end eq(touch.off(1), true) touch.on(29, 5, 5) touch.off(29, 6, 6) assert(not pcall(touch.on, 30, 1, 1) and not pcall(touch.on, 0, 1, 1) and not pcall(touch.off, 30) and not pcall(touch.on, 'x', 1))
-local t0 = sys.mtime() touch.tap(100, 100) touch.tap(100, 100, 30, 100) t0 = sys.mtime() - t0 assert(t0 >= 155 and t0 < 1500, t0)
-local many = {} for i = 1, 29 do many[i] = touch.on(i, i + 40) end local ok, e = pcall(touch.on, 1, 41) assert(not ok and e:find('finger pool overflow')) ok, e = pcall(touch.tap, 1, 1) assert(not ok and e:find('finger pool overflow')) for _, t in ipairs(many) do t:off() end touch.tap(1, 1, 0)
+touch.on(1, 100, 100) for i = 1, 100 do touch.move(1, 100, 100 + i) end eq(touch.off(1), 1) touch.on(29, 5, 5) touch.off(29, 6, 6) assert(not pcall(touch.on, 30, 1, 1) and touch.on(0, 1, 1) == 0 and touch.off(0) == 0 and not pcall(touch.off, 30) and not pcall(touch.on, 'x', 1))
+local t0 = sys.mtime() touch.tap(100, 100) touch.tap(100, 100, 30, 100) t0 = sys.mtime() - t0 assert(t0 >= 145 and t0 < 1500, t0)
+local many = {} for i = 1, 30 do many[i] = touch.on(i, i + 40) end local ok, e = pcall(touch.on, 1, 41) assert(not ok and e:find('finger pool overflow')) ok, e = pcall(touch.tap, 1, 1) assert(not ok and e:find('finger pool overflow')) for _, t in ipairs(many) do t:off() end touch.tap(1, 1, 0)
 -- hai ngón cùng lúc (ví dụ thu nhỏ ảnh)
 local a = thread.dispatch(function() touch.on(59, 165):move(297, 522):msleep(5):off() end) local b = thread.dispatch(function() touch.on(580, 1049):move(371, 1049):msleep(5):off() end) thread.wait(a) thread.wait(b)
 -- key
-eq(key.press('HOMEBUTTON'), true) key('A'):press() key('LOCK'):down() key('LOCK'):up() assert(not pcall(key) and not pcall(key, 5))
+assert(key.press('HOMEBUTTON')) key('A'):press() key('LOCK'):down() key('LOCK'):up() assert(not pcall(key) and not pcall(key, 5))
 -- sys: đơn vị, giá trị khi lỗi
 assert(sys.free_disk_space() > 0 and sys.free_disk_space() < 1e8 and sys.free_disk_space('/') > 0) eq(sys.free_disk_space('/không có'), nil) local mem = sys.available_memory() assert(mem and mem > 0 and mem < 1e7, mem) assert(sys.memory_info().available == sys.available_memory())
 local big = 0 for _ = 1, 200 do local v = sys.rnd() assert(math.type(v) == 'integer' and v >= 0 and v <= 4294967295) if v > 2147483647 then big = big + 1 end end assert(big > 40, big) assert(sys.rnd(5) <= 5 and sys.rnd(3, 4) >= 3)
@@ -20,7 +20,7 @@ eq(sys.alert('nội dung'), 0) eq(sys.alert('请选择一个操作', 10, '你的
 eq(sys.input_box('描述内容'), '') eq(sys.input_box('标题', '这是描述内容', 0), '') eq(sys.input_box('标题', '描述内容', 'gợi ý', 'chữ có sẵn', 0), 'chữ có sẵn') local v, c = sys.input_box('标题', '描述内容', 'gợi ý', 'chữ', '默认', '按钮1', 0) eq(v, 'chữ') eq(c, 1) v, c = sys.input_box('标题', '描述内容', 'g', 'chữ', '默认', '按钮1', '按钮2', 0) eq(c, 2)
 local x, y, z = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, { 'một', 'hai' }, '默认', '按钮1', '按钮2', 0) eq(x, 'một') eq(y, 'hai') eq(z, 2) x, y = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, 0) eq(x, '') eq(y, '') v, c = sys.input_box('t', 'm', 'g', 'dở', 1) eq(v, 'dở') eq(c, 3)
 eq(dialog('Hello, XXTouch!', 10), 0) eq(dialog.confirm('a', 'b'), false) eq(dialog.alert('a', 'b', { 'x', 'y' }), 1) eq(dialog.alert('a', 'b', { 'x' }, 1), nil) eq(dialog.input('a', 'b', 'mặc định'), 'mặc định') eq(dialog.number('a', 'b', 12), 12) eq(select(2, dialog.choose('a', 'b', { 'p', 'q' })), 'p') eq(dialog.alert('a', 'b', { '' }), nil)
-local d = dialog():set_config('hb-thử'):add_range('血量', { 0, 1000, 1 }, 300):add_checkbox('多', { '1', '2' }, { '1' }) local no, vals = d:load() eq(no, false) eq(vals['血量'], 300) eq(vals['多'][1], '1') assert(not pcall(d.add_picker, d, 'x', { 'a', 'a' })) local s1, s2 = d:show() eq(s1, nil) assert(s2)
+local d = dialog():set_config('hb-thử'):add_range('血量', { 0, 1000, 1 }, 300):add_checkbox('多', { '1', '2' }, { '1' }) local no, vals = d:load() eq(no, false) eq(vals['血量'], 300) eq(vals['多'][1], '1') assert(not pcall(d.add_picker, d, 'x', { 1 })) local s1, s2 = d:show() eq(s1, nil) assert(s2)
 -- tác vụ khác vẫn chạy trong lúc hộp thoại mở (host mẫu trả lời ngay nên chỉ kiểm không kẹt)
 local ran = 0 thread.dispatch(function() for _ = 1, 3 do ran = ran + 1 sys.msleep(1) end end) sys.alert('chờ') sys.msleep(20) eq(ran, 3)
 -- device

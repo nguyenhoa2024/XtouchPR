@@ -207,12 +207,12 @@ int main(void){
         "assert(type(webview)=='table' and type(webview.show)=='function' and type(webview.eval)=='function')\n"
         "do local r,e=webview.show('<b>hi</b>',true); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         /* id chưa do script tạo -> lỗi rõ TRƯỚC host (một bảng id duy nhất, review Codex R3-06) */
-        "do local r,e=webview.eval(0,'1+1'); assert(r==nil and type(e)=='string' and e:find('không tồn tại',1,true)) end\n"
-        "do local r,e=webview.eval(-1,'x'); assert(r==nil and type(e)=='string' and e:find('không tồn tại',1,true)) end\n"
-        "do local r,e=webview.eval('1+1'); assert(r==nil and type(e)=='string' and e:find('chưa có',1,true)) end\n"
-        "do local r,e=webview.frame(1,0,0,10,10); assert(r==nil and type(e)=='string') end\n"
-        "do local r,e=webview.hide(5); assert(r==nil and type(e)=='string') end\n"
-        "do local r,e=webview.destroy(5); assert(r==nil and type(e)=='string') end\n"
+        "do local r,e=webview.eval('1+1',0); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=webview.eval('x',-1); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=webview.eval('1+1'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r=webview.frame(1); assert(r.width==0 and r.level==0) end\n"
+        "assert(webview.hide(5))\n"
+        "assert(webview.destroy(5))\n"
         "do local r,e=utils.qr_encode('abc',0); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"  /* validate scale TRƯỚC host */
         "do local r,e=utils.qr_encode('abc',100); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"
         "do local r,e=utils.qr_encode('abc',4); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* scale hợp lệ -> host NULL */
