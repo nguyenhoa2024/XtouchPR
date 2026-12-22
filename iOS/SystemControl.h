@@ -1,6 +1,7 @@
 /* System entries of the "More" screen (iOS/SystemControl.c). Call moc_sys_apps off the main thread, inside an autorelease pool. */
 #ifndef MOC_SYSTEM_CONTROL_H
 #define MOC_SYSTEM_CONTROL_H
+#include <stddef.h>
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */
@@ -26,6 +27,8 @@ int moc_sys_kill(int pid, int sig);
 double moc_sys_memory(int pid);
 /* 1 locked, 0 not, -1 unknown. */
 int moc_sys_locked(void);
+/* 1 = the lock screen asks for a passcode, or it is not known. */
+int moc_sys_passcode(void);
 int moc_sys_wake(void);
 char *moc_sys_answer(const char *question);
 /* Whole display in portrait pixels, RGBA, whatever application is in front. 0 = OK, *out from malloc. */

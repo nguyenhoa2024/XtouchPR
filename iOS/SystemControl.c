@@ -160,14 +160,17 @@ double moc_sys_memory(int pid){
     return pid > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V0, &r) == 0 ? (double)r.ri_phys_footprint : -1;
 }
 
-int moc_sys_locked(void){
+static int lock_state(int *has_passcode){
     unsigned (*port)(void) = (unsigned(*)(void))sym(SBS,"SBSSpringBoardServerPort");
     void *(*status)(unsigned, signed char *, signed char *) = (void*(*)(unsigned,signed char*,signed char*))sym(SBS,"SBGetScreenLockStatus");
     signed char locked = 0, passcode = 0; unsigned p = port ? port() : 0;
     if(!p || !status) return -1;
     status(p, &locked, &passcode);
+    if(has_passcode) *has_passcode = passcode != 0;
     return locked != 0;
 }
+int moc_sys_locked(void){ return lock_state(NULL); }
+int moc_sys_passcode(void){ int has = 1; return lock_state(&has) >= 0 ? has : 1; }
 int moc_sys_wake(void){ void (*wake)(void) = (void(*)(void))sym(SBS,"SBSUndimScreen"); if(!wake) return 1; wake(); return 0; }
 
 char *moc_sys_answer(const char *question){

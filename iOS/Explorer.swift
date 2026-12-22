@@ -33,6 +33,11 @@ struct Preferences: View {
     @AppStorage("scriptSockets") private var scriptSockets = true
     @AppStorage("selectLaunched") private var selectLaunched = false
     @State private var language = AppLanguage.current
+    @AppStorage(RespringWatch.key) private var homeAfterRespring = false
+    @State private var respringNote = ""
+    private func applyRespringWatch() {
+        Task { respringNote = await Task.detached { RespringWatch.apply() }.value ?? "" }
+    }
     private func matches(_ labels: [String]) -> Bool {
         filter.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(filter) }
     }
@@ -97,6 +102,12 @@ struct Preferences: View {
                 Text(tr("Khi bật, script mở được kết nối TCP/UDP trực tiếp tới máy bất kỳ. Chỉ bật cho script bạn tin tưởng."))
             }
         }
+        if matches([tr("Tự vào Home sau respring"), "respring"]) {
+            Section {
+                Toggle(tr("Tự vào Home sau respring"), isOn: $homeAfterRespring).onChange(of: homeAfterRespring) { _ in applyRespringWatch() }
+                if !respringNote.isEmpty { Text(respringNote).font(.footnote).foregroundColor(.red) }
+            } footer: { Text(tr("Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.")) }
+        }
         if matches([tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name)) {
             Section {
                 Picker(tr("Ngôn ngữ"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.name).tag($0) } }
@@ -115,6 +126,7 @@ struct Preferences: View {
                             size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
                             noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = true
                             language = .system; AppLanguage.system.apply()
+                            homeAfterRespring = false                               // onChange ends the helper
                             for key in [OpenWith.savedKey, ScriptLog.enabledKey] { UserDefaults.standard.removeObject(forKey: key) }
                             #if os(iOS)
                             MocIdle.apply()
