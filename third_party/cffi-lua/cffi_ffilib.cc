@@ -152,13 +152,13 @@ struct cdata_meta {
                     buf, sizeof(buf), *static_cast<unsigned long long *>(val)
                 );
                 std::memcpy(&buf[written], "ULL", 4);
-                written += 4;
+                written += 3; /* XtouchPR: not the zero byte */
             } else {
                 written = util::write_i(
                     buf, sizeof(buf), *static_cast<long long *>(val)
                 );
                 std::memcpy(&buf[written], "LL", 3);
-                written += 3;
+                written += 2;
             }
             lua_pushlstring(L, buf, written);
             return 1;

@@ -34,7 +34,7 @@ int moc_kept_run(MocKeptCall *c, int wait_ms);
 void moc_run_waiting(lua_State *L, void (*fn)(void *), void *arg);       /* foreign code that can block in this thread's run loop; ends at Stop */
 void moc_push_registration(lua_State *L, void (*cancel)(void *), void *arg);      /* cancel(arg) runs when the script ends */
 void moc_cancel_registration(void *arg);
-extern const luaL_Reg MOC_SYSTEM_FNS[];                                  /* ffi_system.c */
+extern const luaL_Reg MOC_OBJECT_FNS[], MOC_SYSTEM_FNS[];                                  /* ffi_system.c */
 void moc_system_leave(void);
 #endif
 #endif

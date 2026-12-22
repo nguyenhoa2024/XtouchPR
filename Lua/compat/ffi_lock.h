@@ -35,7 +35,7 @@ void moc_lock_jobs(int n);                                               /* how 
 void moc_lock_reset(void);                                               /* a new script starts */
 int moc_lock_on_main(void);
 int moc_lock_ending(void);                                               /* the script is over, its callbacks are being waited for */
-extern volatile int moc_lock_wanted;                                     /* cheap test before moc_lock_tick */
+extern int moc_lock_wanted;                                              /* cheap test before moc_lock_tick: __atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED) */
 #ifdef __cplusplus
 }
 #endif

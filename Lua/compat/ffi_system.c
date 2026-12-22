@@ -590,6 +590,18 @@ void moc_system_leave(void) { if (last) { objc_release(last); last = NULL; } }
 void moc_system_leave(void) {}
 #endif
 
+/* For ffi_objc.lua: object(value) -> object the caller does not own; value(object) -> value. */
+static int l_object(lua_State *L) {
+  Ref o = moc_to_object(L, 1);
+#if defined(__APPLE__)
+  if (o) objc_autorelease((id)(uintptr_t)o);
+#endif
+  moc_ptr_push(L, o);
+  return 1;
+}
+static int l_value(lua_State *L) { moc_push_object(L, moc_ptr_arg(L, 1)); return 1; }
+const luaL_Reg MOC_OBJECT_FNS[] = {{"object", l_object}, {"value", l_value}, {NULL, NULL}};
+
 const luaL_Reg MOC_SYSTEM_FNS[] = {
   {"Block_release", l_block_release}, {"release_fixed_block", l_block_release}, {"new_fixed_block_8", l_block_8}, {"new_fixed_block_x", l_block_x}, {"new_fixed_block_x_stret", l_block_x_stret},
   {"new_block_to_wrap_funcptr", l_block_wrap}, {"sign_block_invoke", l_block_sign}, {"sign_block_copy_helper", l_block_sign}, {"sign_block_dispose_helper", l_block_sign},

@@ -452,9 +452,10 @@ static const struct { const char *name; lua_Integer value; } NUMBERS[] = {
   {"QOS_CLASS_USER_INTERACTIVE", 33}, {"QOS_CLASS_USER_INITIATED", 25}, {"QOS_CLASS_DEFAULT", 21}, {"QOS_CLASS_UTILITY", 17}, {"QOS_CLASS_BACKGROUND", 9}, {"QOS_CLASS_UNSPECIFIED", 0},
   {"DISPATCH_PROC_EXIT", 0x80000000}, {"DISPATCH_PROC_FORK", 0x40000000}, {"DISPATCH_PROC_EXEC", 0x20000000}, {"DISPATCH_PROC_SIGNAL", 0x08000000}};
 
-/* Globals of this file and of ffi_system.c -> the table on top of the stack. */
+/* Globals of this file and of ffi_system.c -> the table on top of the stack; natives of ffi_objc.lua -> the one below it. */
 void moc_apple_open(lua_State *L);
 void moc_apple_open(lua_State *L) {
+  lua_pushvalue(L, -2); luaL_setfuncs(L, MOC_OBJECT_FNS, 0); lua_pop(L, 1);
   luaL_setfuncs(L, FNS, 0);
   luaL_setfuncs(L, MOC_SYSTEM_FNS, 0);
   for (size_t i = 0; i < sizeof NUMBERS / sizeof *NUMBERS; i++) { lua_pushinteger(L, NUMBERS[i].value); lua_setfield(L, -2, NUMBERS[i].name); }

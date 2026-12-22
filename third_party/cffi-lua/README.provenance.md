@@ -12,5 +12,6 @@
 2. The script lock (`Lua/compat/ffi_lock.h`) is given away during a foreign call. Callbacks run in protected mode: on the coroutine that made the call, or on a new one when another thread calls. An error on the
    same thread is raised when the foreign function returns, not thrown through its frames. An Objective-C exception becomes a Lua error.
 3. A callback owns its type, survives the collection of the cdata it was made with and of the coroutine that made it, and does nothing once its script is over.
-4. A Lua function given directly as an argument (or returned by a callback) becomes a callback; upstream crashed. One callback per function and type.
-5. `callback[<not a string>]` is a Lua error; no global `operator new`/`delete`; byte order without a build system.
+4. A Lua function given directly as an argument (or returned by a callback) becomes a callback; upstream crashed. One callback per function and type. A callback cast to
+   another function type keeps its address (upstream passed NULL).
+5. `callback[<not a string>]` is a Lua error; no global `operator new`/`delete`; byte order without a build system; `tostring` of a 64-bit integer ends without a zero byte.

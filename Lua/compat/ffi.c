@@ -1,5 +1,5 @@
-/* Natives of ffi.lua: pointers, own memory, entry points of the vendored modules. The rest: ffi_lock.c (threads), ffi_apple.c (run loop, dispatch), ffi_system.c (Objective-C, HID, notifications).
-   See compat.h. */
+/* Natives of ffi.lua: pointers, own memory, entry points of the vendored modules. The rest: ffi_lock.c (threads), ffi_apple.c (run loop, dispatch), ffi_system.c (Objective-C, HID, notifications),
+   ffi_jscore.c (JavaScriptCore). See compat.h. */
 #include "compat.h"
 #include "ffi_lock.h"
 #include <errno.h>
@@ -15,6 +15,7 @@ extern void moc_lua_poll(lua_State *L);
 extern int luaopen_cffi(lua_State *L) __attribute__((weak));
 extern int luaopen_alien_c(lua_State *L) __attribute__((weak));
 extern int luaopen_spawn_posix(lua_State *L) __attribute__((weak));
+extern int moc_jscore_open(lua_State *L);
 extern void moc_apple_open(lua_State *L) __attribute__((weak));
 extern void moc_apple_leave(void) __attribute__((weak));
 extern int moc_load_compat_ffi_alien(lua_State *L), moc_load_compat_ffi_objc(lua_State *L), moc_load_compat_ffi_spawn(lua_State *L);
@@ -71,7 +72,7 @@ static int l_load_objc(lua_State *L) { return chunk(L, moc_load_compat_ffi_objc)
 static int l_load_spawn(lua_State *L) { return chunk(L, moc_load_compat_ffi_spawn); }
 
 void moc_compat_ffi(lua_State *L) {
-  static const luaL_Reg fns[] = {{"waitpid", l_waitpid}, {"load_alien", l_load_alien}, {"load_objc", l_load_objc}, {"load_spawn", l_load_spawn}, {NULL, NULL}};
+  static const luaL_Reg fns[] = {{"waitpid", l_waitpid}, {"load_alien", l_load_alien}, {"load_objc", l_load_objc}, {"load_spawn", l_load_spawn}, {"jscore", moc_jscore_open}, {NULL, NULL}};
   moc_lock_reset();
   lua_pushglobaltable(L);
   luaL_setfuncs(L, GLOBALS, 0);

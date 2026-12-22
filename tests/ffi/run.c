@@ -34,7 +34,7 @@ static void *script(void *p) {
     int rc = moc_auto_run(code, out, sizeof out);
     clock_gettime(CLOCK_MONOTONIC, &b);
     double ms = (double)(b.tv_sec - a.tv_sec) * 1e3 + (double)(b.tv_nsec - a.tv_nsec) / 1e6;
-    g_stop = 0; stop_ms = 0;
+    g_stop = 0;
     int again = moc_auto_run("local s = 0 for i = 1, 100000 do s = s + i end sys.msleep(120)", out + 2048, 2048);      /* late callbacks of the first script must not reach the second */
     printf("rc=%d again=%d %s\n", rc, again, out);
     if (getenv("RUN_MS")) printf("ms=%.0f\n", ms);

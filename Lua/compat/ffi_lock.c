@@ -2,6 +2,7 @@
 #include "ffi_lock.h"
 #include <errno.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
@@ -22,18 +23,20 @@ static int on_main(void) { return 0; }
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
-static int on, over, held, closing, active, waiting, jobs;                     /* all below: guarded by mu, or by holding the script lock */
+static atomic_int on, closing;
+static int over, held, active, waiting, jobs;                                 /* all below: guarded by mu, or by holding the script lock */
 static unsigned long turns;
-static unsigned generation = 1;
-static pthread_t owner, script;
+static atomic_uint generation = 1;
+static pthread_t script;
 static lua_State *M, *S;                                                 /* main coroutine; service coroutine, only used for short protected calls */
 static _Thread_local lua_State *calling;                                 /* coroutine whose foreign call this thread is executing */
+static _Thread_local int mine;                                           /* this thread holds the script lock */
 static _Thread_local int failed;                                         /* a callback inside that call left an error */
 static const char k_alive = 0, k_error = 0, k_service = 0;
-volatile int moc_lock_wanted;
+int moc_lock_wanted;
 int (*moc_lock_job)(lua_State *L);
 
-static void refresh(void) { moc_lock_wanted = waiting > 0 || closing || jobs > 0; }
+static void refresh(void) { __atomic_store_n(&moc_lock_wanted, waiting > 0 || closing || jobs > 0, __ATOMIC_RELAXED); }
 void moc_lock_jobs(int n) { pthread_mutex_lock(&mu); jobs = n; refresh(); pthread_mutex_unlock(&mu); }
 static void nap(int ms) {
   struct timespec t;
@@ -53,18 +56,18 @@ static int take(int ms, int callback) {
   }
   waiting--; refresh();
   if (held || (callback && closing)) return 0;
-  held = 1; owner = pthread_self(); turns++;
+  held = mine = 1; turns++;
   return 1;
 }
 static void give(void) {
   pthread_mutex_lock(&mu);
-  held = 0;
+  held = mine = 0;
   if (waiting || closing) pthread_cond_broadcast(&cv);
   pthread_mutex_unlock(&mu);
 }
 static void take_back(void) { pthread_mutex_lock(&mu); take(-1, 0); pthread_mutex_unlock(&mu); }
 
-int moc_lock_owned(void) { return on && held && pthread_equal(owner, pthread_self()); }
+int moc_lock_owned(void) { return mine; }
 lua_State *moc_lock_main(void) { return M; }
 unsigned moc_script_generation(void) { return generation; }
 int moc_lock_ending(void) { return closing; }
@@ -77,14 +80,14 @@ void moc_lock_start(lua_State *L) {
   lua_pushboolean(L, 0); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_error);    /* the key exists from now on: storing an error needs no memory */
   calling = NULL; failed = 0;
   pthread_mutex_lock(&mu);
-  on = held = 1; closing = active = waiting = jobs = 0; owner = script = pthread_self(); refresh();
+  on = held = mine = 1; closing = active = waiting = jobs = 0; script = pthread_self(); refresh();
   pthread_mutex_unlock(&mu);
 }
 void moc_lock_leave(lua_State *L) {
   (void)L;
   if (on) {
     pthread_mutex_lock(&mu);
-    closing = 1; held = 0; refresh(); pthread_cond_broadcast(&cv);
+    closing = 1; held = mine = 0; refresh(); pthread_cond_broadcast(&cv);
     while (active > 0) nap(100);
     generation++; on = held = closing = jobs = 0; refresh();
     pthread_mutex_unlock(&mu);
@@ -155,7 +158,7 @@ static int enter(unsigned g, int same, int ms) {
 }
 static void leave(void) {
   pthread_mutex_lock(&mu);
-  active--; held = 0; pthread_cond_broadcast(&cv);
+  active--; held = mine = 0; pthread_cond_broadcast(&cv);
   pthread_mutex_unlock(&mu);
 }
 
@@ -223,7 +226,7 @@ void moc_lock_tick(lua_State *L) {
   pthread_mutex_lock(&mu);
   if (waiting) {
     unsigned long t = turns;
-    held = 0; pthread_cond_broadcast(&cv);
+    held = mine = 0; pthread_cond_broadcast(&cv);
     while (waiting && turns == t) nap(5);
     take(-1, 0);
   }

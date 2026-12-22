@@ -206,6 +206,7 @@ struct closure_data {
      * created with may be collected) and the script it belongs to */
     ast::c_type decl{ast::C_BUILTIN_VOID, 0};
     unsigned script = 0;
+    void *code = nullptr; /* what C calls */
 
     ~closure_data() {
         if (!closure) {

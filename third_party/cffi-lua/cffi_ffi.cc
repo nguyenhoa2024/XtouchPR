@@ -337,6 +337,9 @@ static void make_cdata_func(
         if (cd) {
             /* copying existing callback reference */
             fud.as<fdata>().cd = cd;
+            /* XtouchPR: upstream left the pointer empty, so a callback cast to
+             * another function type reached C as NULL */
+            std::memcpy(&fud.as<fdata>().sym, &cd->code, sizeof(void *));
             return;
         }
         cd = util::pun<closure_data *>(new unsigned char[
@@ -349,6 +352,7 @@ static void make_cdata_func(
             ffi_closure_alloc(sizeof(ffi_closure), &symp)
         );
         std::memcpy(&fud.as<fdata>().sym, &symp, sizeof(void *));
+        cd->code = symp;
         if (!cd->closure) {
             destroy_closure(L, cd);
             func->serialize(L);

@@ -42,5 +42,6 @@ eq(T.sum_var(3, ffi.new('int', 4), ffi.new('int', 5), ffi.new('int', 6)), 15, 'v
 -- argument errors are Lua errors
 eq(pcall(T.same_thread, 'x', 1), false, 'string for a function') eq(pcall(ffi.string), false, 'ffi.string()') eq(pcall(function() return cb[{}] end), false, 'index with a table')
 eq(select(2, pcall(ffi.cdef, 'int x y;')):match('expected') ~= nil, true, 'cdef error text')
+ffi.cdef 'typedef void (*any_t)(void); int call_kept(int v); void keep(cb_t f);' local other = ffi.cast('cb_t', ffi.cast('any_t', ffi.cast('cb_t', function(i) return i * 3 end))) T.keep(other) eq(T.call_kept(5), 15, 'cast to another type and back')
 cb:free() eq(pcall(cb, 1), false, 'freed')
 print('threads.lua OK')

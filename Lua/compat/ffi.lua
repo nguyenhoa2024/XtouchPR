@@ -8,7 +8,7 @@ if N.ffi then
   local function fill() setmetatable(t, nil) for k, v in next, open() do t[k] = v end return t end
   setmetatable(t, { __index = function(_, k) return fill()[k] end, __newindex = function(_, k, v) fill()[k] = v end, __pairs = function() return next, fill() end })
   ffi, loaded.ffi = t, t
-  preload.objc = function() local m = N.load_objc()(t) loaded.objc = m return m end
+  preload.objc = N.object and function() return N.load_objc()(t, N) end
 end
 if N.alien then
   preload.alien_c = N.alien
