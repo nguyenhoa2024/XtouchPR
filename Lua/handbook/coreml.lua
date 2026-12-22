@@ -846,13 +846,23 @@ local function onnx()
   function Session:register_custom_op_library() return nil, no_ops end
   function Session:close() local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end return true end
 
+  -- Giá trị có đúng loại mô hình khai không: ORT không kiểm hết, vài phép đọc thẳng vùng nhớ của giá trị sai loại hoặc rỗng.
+  local function fits(v, x, name)
+    local k = x.onnx_type if is(v, Opt) then v = v._v end if k == 'optional' then return fits(v, x.element, name) end
+    if k == 'tensor' then
+      if not is_tensor(v) and not is(v, Str) then fail('đầu vào "%s" cần tensor %s', name, x.data_type) end local ty, n if is(v, Str) then ty, n = 'string', #v._d else ty, n = N.info(v) end
+      if ty ~= x.data_type then fail('đầu vào "%s" cần tensor %s, nhận %s', name, x.data_type, ty) end if x.has_shape and #x.shape == 0 and n ~= 1 then fail('đầu vào "%s" là một số (shape {}), nhận %d phần tử', name, n) end
+    elseif k == 'sequence' then if not is(v, Seq) then fail('đầu vào "%s" cần onnxruntime.sequence', name) end for i, e in ipairs(v._d) do fits(e, x.element, name .. '[' .. i .. ']') end
+    elseif k == 'map' then if not is(v, Map) or v._k ~= x.key_type or v._v ~= x.value.data_type then fail('đầu vào "%s" cần onnxruntime.map("%s", "%s")', name, x.key_type, x.value.data_type) end
+    elseif k == 'sparse_tensor' then if not is(v, Sparse) or v._t ~= x.data_type then fail('đầu vào "%s" cần sparse tensor %s', name, x.data_type) end end
+  end
   local function feed(s, inputs)
     if type(inputs) ~= 'table' then fail('inputs phải là bảng') end local list, names = {}, {} for _, k in ipairs { 'input', 'overridable_initializer' } do for _, x in ipairs(s[k]) do names[#names + 1] = x end end
     for k in pairs(inputs) do if math.type(k) == 'integer' and (k < 1 or k > #names) or type(k) == 'string' and not (s.input[k] or s.overridable_initializer[k]) then fail('mô hình không có đầu vào %s', tostring(k)) end end
     for i, x in ipairs(names) do
       local v = inputs[x.name] if v == nil then v = inputs[i] end
       if v == nil or is(v, Opt) and v._v == nil then if i <= #s.input and x.onnx_type ~= 'optional' then fail('thiếu đầu vào "%s"', x.name) end
-      else v = value(v) if N.kind(v) == 0 then v = N.cast(v, nil, true) end list[#list + 1] = { x.name, raw(v, x.name) } end
+      else v = value(v) if N.kind(v) == 0 then v = N.cast(v, nil, true) end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
     end return list
   end
   local function go(s, inputs, names, ro)

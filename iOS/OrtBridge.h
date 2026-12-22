@@ -131,7 +131,13 @@ static void ort_info(lua_State *L, const OrtTypeInfo *t, int depth){
         ONNXTensorElementDataType e; size_t r=0; ort_ok(L,g_ort->GetTensorElementType(i,&e)); ort_ok(L,g_ort->GetDimensionsCount(i,&r)); int ty=ort_type(e); lua_pushstring(L,e==ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING?"string":ty>=0?TSR_NAME[ty]:"unknown"); lua_pushvalue(L,-1); lua_setfield(L,at,"data_type"); lua_setfield(L,at,"type");
         int64_t *n=(int64_t*)lua_newuserdatauv(L,sizeof *n*(r+1),0); const char **s=(const char**)lua_newuserdatauv(L,sizeof *s*(r+1),0); ort_ok(L,g_ort->GetDimensions(i,n,r)); ort_ok(L,g_ort->GetSymbolicDimensions(i,s,r));
         lua_createtable(L,(int)r,0); lua_createtable(L,(int)r,0); for(size_t q=0;q<r;q++){ lua_pushinteger(L,n[q]); lua_rawseti(L,-3,(lua_Integer)q+1); lua_pushstring(L,s[q]?s[q]:""); lua_rawseti(L,-2,(lua_Integer)q+1); }
-        lua_setfield(L,at,"symbolic_shape"); lua_setfield(L,at,"shape"); lua_pushboolean(L,1); lua_setfield(L,at,"has_shape");
+        lua_setfield(L,at,"symbolic_shape"); lua_setfield(L,at,"shape");
+#if ORT_API_VERSION >= 24
+        lua_pushboolean(L,g_ort->TensorTypeAndShape_HasShape(i));
+#else
+        lua_pushboolean(L,r>0);                                              /* bản cũ không phân biệt được vô hướng với "không khai shape" */
+#endif
+        lua_setfield(L,at,"has_shape");
     } else if(k==ONNX_TYPE_MAP){
         const OrtMapTypeInfo *m=NULL; ort_ok(L,g_ort->CastTypeInfoToMapTypeInfo(t,&m)); ONNXTensorElementDataType e; if(!m) return; ort_ok(L,g_ort->GetMapKeyType(m,&e)); int ty=ort_type(e); lua_pushstring(L,e==ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING?"string":ty>=0?TSR_NAME[ty]:"unknown"); lua_setfield(L,at,"key_type");
         OrtBox *b=ort_box(L,ort_drop_info); OrtTypeInfo *x=NULL; ort_ok(L,g_ort->GetMapValueType(m,&x)); b->p=x; ort_info(L,x,depth+1); lua_setfield(L,at,"value");
