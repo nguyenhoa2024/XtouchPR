@@ -39,9 +39,8 @@ static const char *key_label(unsigned page, unsigned usage){
 enum { RECORD_LIMIT = 16 * 1024 * 1024 };
 static pthread_mutex_t g_lock = PTHREAD_MUTEX_INITIALIZER;                                      /* everything below: written by the watching thread, read by the script */
 static struct { char *s; size_t n, cap; } g_record;
-static int g_recording, g_table, g_feeding, g_points;
+static int g_recording, g_table, g_feeding;
 static double g_first, g_last;
-static struct { double x, y; } g_tapped[64]; static int g_ntapped;
 static double clock_ms(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec * 1000 + (double)t.tv_nsec / 1e6; }
 static void write_line(const char *s){
     size_t n = strlen(s);
@@ -68,7 +67,6 @@ static void event_seen(const MocInputEvent *e){
         else snprintf(line, sizeof line, "%s\n", call);
         write_line(line); g_last = now;
     }
-    if(g_points && e->touch && e->phase == 0 && !e->simulated && g_ntapped < (int)(sizeof g_tapped / sizeof *g_tapped)){ g_tapped[g_ntapped].x = e->x; g_tapped[g_ntapped].y = e->y; g_ntapped++; }
     int feed = g_feeding; pthread_mutex_unlock(&g_lock);
     if(!feed || !moc_proc_queue_push) return;
     struct timeval t; gettimeofday(&t, NULL); double when = (double)t.tv_sec + (double)t.tv_usec / 1e6;
@@ -79,7 +77,7 @@ static void event_seen(const MocInputEvent *e){
     moc_proc_queue_push("xxtouch.hid_event", line);
 }
 static int watch(int *what, int on){                                                            /* 0 = done */
-    pthread_mutex_lock(&g_lock); int before = g_recording || g_feeding || g_points; *what = on; int after = g_recording || g_feeding || g_points; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); int before = g_recording || g_feeding; *what = on; int after = g_recording || g_feeding; pthread_mutex_unlock(&g_lock);
     if(!moc_input_watch) { if(on){ *what = 0; return 1; } return 0; }
     if(before == after) return 0;
     if(!moc_input_watch(MOC_WATCH_SCRIPT, after ? event_seen : NULL)) return 0;
@@ -96,14 +94,6 @@ static int n_recorded(lua_State *L){
     (void)watch(&g_recording, 0);
     pthread_mutex_lock(&g_lock); char *s = g_record.s; size_t n = g_record.n; g_record.s = NULL; g_record.n = g_record.cap = 0; pthread_mutex_unlock(&g_lock);
     lua_pushlstring(L, s ? s : "", s ? n : 0); free(s); return 1;
-}
-static int n_points(lua_State *L){                                                              /* true = start, false = stop, nothing = the next touched point or nil */
-    if(!lua_isnoneornil(L,1)){ pthread_mutex_lock(&g_lock); g_ntapped = 0; pthread_mutex_unlock(&g_lock); if(watch(&g_points, lua_toboolean(L,1))) return unavailable(L, "catchTouchPoint"); lua_pushboolean(L,1); return 1; }
-    pthread_mutex_lock(&g_lock); int some = g_ntapped > 0; double x = 0, y = 0;
-    if(some){ x = g_tapped[0].x; y = g_tapped[0].y; memmove(g_tapped, g_tapped + 1, (size_t)--g_ntapped * sizeof *g_tapped); }
-    pthread_mutex_unlock(&g_lock);
-    if(!some) return 0;
-    lua_pushinteger(L, lround(x)); lua_pushinteger(L, lround(y)); return 2;
 }
 
 /* ---------- touch and key details ---------- */
@@ -172,7 +162,7 @@ static int n_devices(lua_State *L){ return run_part(L, moc_load_compat_input_dev
 static int n_dialog(lua_State *L){ return run_part(L, moc_load_compat_input_dialog); }
 static int n_elements(lua_State *L){ return run_part(L, moc_load_compat_input_elements); }
 
-static const luaL_Reg FNS[] = {{"devices",n_devices},{"dialog",n_dialog},{"elements",n_elements},{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"points",n_points},{"hand",n_hand},{"accuracy",n_accuracy},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
+static const luaL_Reg FNS[] = {{"devices",n_devices},{"dialog",n_dialog},{"elements",n_elements},{"feed",n_feed},{"record",n_record},{"recording",n_recording},{"recorded",n_recorded},{"hand",n_hand},{"accuracy",n_accuracy},{"key",n_key},{"ascii",n_ascii},{"unicode",n_unicode},
     {"flash",n_flash},{"device_open",n_device_open},{"device_report",n_device_report},{"device_close",n_device_close},{"object",n_object},{"inside",n_inside},{NULL,NULL}};
 void moc_compat_input(lua_State *L){
     if(luaL_newmetatable(L, DEVICE)){ lua_pushcfunction(L, n_device_close); lua_setfield(L,-2,"__gc"); }
@@ -181,7 +171,7 @@ void moc_compat_input(lua_State *L){
 }
 /* End of the script, before anything else is torn down. */
 void moc_compat_input_leave(void){
-    pthread_mutex_lock(&g_lock); int on = g_recording || g_feeding || g_points; g_recording = g_feeding = g_points = 0; pthread_mutex_unlock(&g_lock);
+    pthread_mutex_lock(&g_lock); int on = g_recording || g_feeding; g_recording = g_feeding = 0; pthread_mutex_unlock(&g_lock);
     if(on && moc_input_watch) moc_input_watch(MOC_WATCH_SCRIPT, NULL);
     free(g_record.s); memset(&g_record, 0, sizeof g_record);
     while(g_devices) device_close(g_devices);

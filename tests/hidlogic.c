@@ -185,7 +185,7 @@ int main(void){
     CHECK(!strcmp(rec, "+F1 m4 0.200,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.200,0.500 t1\n"), "a hand is one event");
     rec[0]=0; moc_hid_hand(1); moc_hid_touch(1, 1, 75, 667); moc_hid_touch(2, 1, 75, 667); moc_hid_hand(0);
     CHECK(!strcmp(rec, "+F1 m4 0.100,0.500 t1\n+F2 m4 0.400,0.500 t1\n> D m4 0.100,0.500 t1\n+F1 m3 0.100,0.500 t0\n+F2 m4 0.400,0.500 t1\n> D m3 0.100,0.500 t1\n"), "two changes of one finger are two events");
-    rec[0]=0; moc_hid_release_touches(); CHECK(!strcmp(rec, "+F2 m3 0.400,0.500 t0\n> D m3 0.400,0.500 t0\n"), "left fingers are lifted"); rec[0]=0; moc_hid_release_touches(); CHECK(!rec[0], "nothing left");
+    rec[0]=0; moc_hid_release_touches(); CHECK(!strcmp(rec, "+F2 m3 0.400,0.500 t0\n> D m3 0.400,0.500 t0\n"), "left fingers are lifted"); rec[0]=0; moc_hid_release_touches(); moc_hid_touch(2, 2, 300, 667); CHECK(!rec[0], "nothing left, a second lift is not sent");
     CHECK(moc_hid_is_ours(1) && !moc_hid_is_ours(2), "own events are known by their time stamp");
     rec[0]=0; CHECK(moc_hid_unicode("a\xE4\xBD\xA0\xF0\x9F\x99\x82") == 0 && !strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n"), "text as UTF-16"); if(strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n")) fprintf(stderr, "%s", rec);
     CHECK(moc_hid_unicode("\xFF") == 2 && moc_hid_unicode("\xE4z") == 2, "not UTF-8");

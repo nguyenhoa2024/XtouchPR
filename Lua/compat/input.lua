@@ -282,14 +282,6 @@ do
   function hid_start_record(form) local ok, e = N.record(form ~= nil) if not ok then return false, e end return true end      -- with any argument: one "RA(milliseconds,function,…)" line per event instead of Lua statements
   function hid_recording() return N.recording() end
   function hid_stop_record() return N.recorded() end
-  -- () -> x, y of the next point the user touches; (n) -> list of n points. Touches of the script do not count.
-  function catchTouchPoint(count)
-    local want = count == nil and 1 or num(count) if not want then cbad(1, 'catchTouchPoint', 'number', type(count)) end
-    local ok, e = N.points(true) if not ok then return nil, e end
-    local guard <close> = setmetatable({}, { __close = function() N.points(false) end })
-    local list = {} while #list < want do local x, y = N.points() if x then x, y = screen.rotate_xy(x, y) list[#list + 1] = { x = x, y = y } else sleep(15) end end
-    if count == nil then return list[1].x, list[1].y end return list
-  end
 end
 
 -- ---------- web view ----------
@@ -314,7 +306,7 @@ do
     local n, o = select('#', ...), ...
     if type(o) ~= 'table' then
       if type(o) == 'string' then                                                            -- older form of XtouchPR: (html or address, is html, x, y, width, height) in points
-        local id, e = show(...) if not id then return nil, e end local _, _, x, y, w, h = ... if not w or not h or w == 0 or h == 0 then w, h = screen.size() local k = screen.scale_factor() or 1 w, h = w / k, h / k end frame(id, x or 0, y or 0, w, h) local k = id while views[k] do k = k + 1 end views[k] = { id = id, ignores_hit = false, level = 0 } return k
+        local id, e = show(...) if not id then return nil, e end local _, _, x, y, w, h = ... if not w or not h or w == 0 or h == 0 then w, h = screen.size() local k = screen.scale_factor() or 1 w, h = w / k, h / k end frame(id, x or 0, y or 0, w, h) local k = id while views[k] do k = k + 1 end views[k] = { id = id, ignores_hit = false, level = 1100 } return k
       end
       bad(1, '1(config)', 'webview.show', 'table', got(n, 1, o))
     end
@@ -332,7 +324,7 @@ do
     if n >= 5 and views[id] then return frame(views[id].id, select(2, ...)) end               -- moves the view: extension of XtouchPR
     local v = views[id] local none = { x = 0, y = 0, width = 0, height = 0, level = 0 } if not v then return none end
     local s, e = frame(v.id) if not s then return nil, e end s = json.decode(s, false)
-    return { x = s.x, y = s.y, width = s.width, height = s.height, level = v.level ~= 0 and v.level or s.level }
+    return { x = s.x, y = s.y, width = s.width, height = s.height, level = v.level }
   end
   function webview.rect() return { x = 0, y = 0, width = 0, height = 0, level = 0 } end      -- the original answers zeros with and without a visible view
   function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then return hide(v.id) end return true end

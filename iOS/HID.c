@@ -160,10 +160,12 @@ static void flush_hand(void) { if (gHandN) send_hand(gHand, gHandN); gHandN = 0;
 void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure) {
     FingerChange c = {phase, finger, px, py, pressure};
     pthread_mutex_lock(&gTouchLock);
+    int waiting = 0;
+    for (int i = 0; i < gHandN; i++) waiting |= gHand[i].finger == finger;
+    if (phase == 2 && finger >= 0 && finger < 32 && !gHeld[finger].on && !waiting) { pthread_mutex_unlock(&gTouchLock); return; }      // lifted already
     if (!gHandOpen) send_hand(&c, 1);
     else {
-        int again = gHandN == 32;
-        for (int i = 0; i < gHandN; i++) again |= gHand[i].finger == finger;       // one change of a finger per event
+        int again = gHandN == 32 || waiting;                                       // one change of a finger per event
         if (again) flush_hand();
         gHand[gHandN++] = c;
     }

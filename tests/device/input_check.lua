@@ -18,6 +18,7 @@ check('frame in points', function() local f = webview.frame() return f.width == 
 check('eval answers', function() return webview.eval('1+1') == '2' and webview.eval('true') == '1' and webview.eval('null') == '' and webview.eval('foo.bar'):find('Error Domain=WKErrorDomain', 1, true) ~= nil, webview.eval('foo.bar') end)
 check('touch.tap reaches the page', function() heard() touch.tap(W // 2, H // 2) sys.msleep(300) local s = heard() return s:find('touchstart') and s:find('touchend'), s end)
 check('two fingers', function() heard() local a, b = touch.on(100, H // 2), touch.on(300, H // 2 + 100) a:move(160, H // 2) b:off() a:off() sys.msleep(300) local s = heard() return select(2, s:gsub('touchstart', '')) == 2 and select(2, s:gsub('touchend', '')) == 2, s end)
+check('time of a default move of 500 pixels', function() local t = sys.mtime() touch.on(100, H // 2):move(600, H // 2):off() t = sys.mtime() - t return t >= 60 and t <= 250 and t .. ' ms, original 114', t end)
 webview.destroy()
 
 -- above another application

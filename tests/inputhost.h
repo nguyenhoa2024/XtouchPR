@@ -14,8 +14,7 @@ int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift){ uint32_t 
 int moc_hid_key2(const char *name, int down){ MocInputEvent e = {.phase = down ? 0 : 2, .simulated = 1}; if(!moc_hid_key_resolve(name, &e.page, &e.usage)) return 1; if(input_seen) input_seen(&e); return 0; }
 void moc_hid_key(const char *name, int down){ (void)moc_hid_key2(name, down); }
 void moc_hid_hand(int open){ input_hand = open; }
-/* A user's finger at (x, y), as text typed by an input method "x,y"; other text is swallowed. */
-int moc_hid_unicode(const char *s){ double x, y; if(!strcmp(s,"refused")) return 1; if(sscanf(s, "%lf,%lf", &x, &y) == 2){ MocInputEvent e = {.touch = 1, .x = x, .y = y, .finger = 1}; if(input_seen) input_seen(&e); } return 0; }
+int moc_hid_unicode(const char *s){ return !strcmp(s,"refused"); }
 void *moc_input_device_open(const MocInputProperty *p, int n, const unsigned char *descriptor, size_t length, char *err, size_t cap){
     (void)descriptor; if(input_refuse || length < 40){ snprintf(err, cap, "refused"); return NULL; }
     for(int i = 0; i < n; i++) if(!strcmp(p[i].key,"Product") && p[i].text && !strcmp(p[i].text,"refused")){ snprintf(err, cap, "refused"); return NULL; }
