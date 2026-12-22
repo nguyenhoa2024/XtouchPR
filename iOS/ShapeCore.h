@@ -219,4 +219,45 @@ static inline int shp_canny(const unsigned char *g, int w, int h, double lo, dou
 end:
     free(dx); free(dy); free(st); free(a); return rc;
 }
+/* Biến đổi Fourier nhanh cơ số 2, tại chỗ; re/im xen kẽ. tw: n/2 hệ số quay đã tính sẵn, dir = -1 thuận, 1 ngược (chưa chia n). */
+static inline void shp_twiddle(double *tw, int n){ for(int k=0;k<n/2;k++){ double a=2*3.14159265358979323846*k/n; tw[2*k]=cos(a); tw[2*k+1]=sin(a); } }
+static inline void shp_fft(double *v, int n, const double *tw, int dir){
+    for(int i=1,j=0;i<n;i++){ int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j){ double a=v[2*i], b=v[2*i+1]; v[2*i]=v[2*j]; v[2*i+1]=v[2*j+1]; v[2*j]=a; v[2*j+1]=b; } }
+    for(int len=2;len<=n;len<<=1){
+        int half=len/2, step=n/len;
+        for(int i=0;i<n;i+=len){
+            double *a=v+2*i, *b=a+len;
+            for(int k=0;k<half;k++){ double cr=tw[2*k*step], ci=dir*tw[2*k*step+1], x=b[2*k]*cr-b[2*k+1]*ci, y=b[2*k]*ci+b[2*k+1]*cr; b[2*k]=a[2*k]-x; b[2*k+1]=a[2*k+1]-y; a[2*k]+=x; a[2*k+1]+=y; }
+        }
+    }
+}
+/* rows: số hàng có dữ liệu (thuận: các hàng sau toàn 0) hoặc cần dùng (ngược). col: đệm 8 cột. */
+static inline void shp_fft2(double *v, int w, int h, const double *tw, const double *th, int rows, int dir, double *col){
+    if(dir<0) for(int y=0;y<rows;y++) shp_fft(v+2*(size_t)y*(size_t)w,w,tw,dir);
+    for(int x=0;x<w;x+=8){
+        for(int y=0;y<h;y++){ const double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ col[2*(c*h+y)]=r[2*c]; col[2*(c*h+y)+1]=r[2*c+1]; } }
+        for(int c=0;c<8;c++) shp_fft(col+2*(size_t)c*(size_t)h,h,th,dir);
+        for(int y=0;y<h;y++){ double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ r[2*c]=col[2*(c*h+y)]; r[2*c+1]=col[2*(c*h+y)+1]; } }
+    }
+    if(dir>0) for(int y=0;y<rows;y++) shp_fft(v+2*(size_t)y*(size_t)w,w,tw,dir);
+}
+
+/* Tương quan chéo của hai mặt phẳng số thực: out[(ih-th+1)*(iw-tw+1)] = tổng img*tpl. FFT theo khối; hai khối ngang đi chung một biến đổi phức. Mã trả về như trên. */
+static inline int shp_correlate(const float *img, int iw, int ih, const float *tpl, int tw, int th, int (*stop)(void), float *out){
+    int ow=iw-tw+1, oh=ih-th+1, fw=256, fh=256; while(fw<2*tw && fw<iw) fw*=2; while(fh<2*th && fh<ih) fh*=2; while(fw<tw) fw*=2; while(fh<th) fh*=2;
+    size_t fn=(size_t)fw*(size_t)fh; double *f=(double*)malloc(sizeof(double)*(fn*4+16*(size_t)fh+(size_t)fw+(size_t)fh)); if(!f) return 1;
+    double *a=f+2*fn, *col=a+2*fn, *wx=col+16*(size_t)fh, *wy=wx+fw; shp_twiddle(wx,fw); shp_twiddle(wy,fh); int bw=fw-tw+1, bh=fh-th+1, rc=0;
+    memset(f,0,sizeof(double)*fn*2); for(int y=0;y<th;y++) for(int x=0;x<tw;x++) f[2*((size_t)y*(size_t)fw+(size_t)x)]=tpl[(size_t)y*(size_t)tw+(size_t)x];
+    shp_fft2(f,fw,fh,wx,wy,th,-1,col);
+    for(int oy=0;oy<oh && !rc;oy+=bh) for(int ox=0;ox<ow;ox+=2*bw){
+        if(stop && stop()){ rc=2; break; }
+        int rows=ih-oy<fh?ih-oy:fh, need=oh-oy<bh?oh-oy:bh; memset(a,0,sizeof(double)*fn*2);
+        for(int k=0;k<2;k++){ int left=ox+k*bw, cols=iw-left<fw?iw-left:fw; for(int y=0;y<rows && cols>0;y++){ const float *p=img+(size_t)(oy+y)*(size_t)iw+left; double *d=a+2*(size_t)y*(size_t)fw+k; for(int x=0;x<cols;x++) d[2*x]=p[x]; } }
+        shp_fft2(a,fw,fh,wx,wy,rows,-1,col);
+        for(size_t i=0;i<fn;i++){ double r=a[2*i]*f[2*i]+a[2*i+1]*f[2*i+1], m=a[2*i+1]*f[2*i]-a[2*i]*f[2*i+1]; a[2*i]=r; a[2*i+1]=m; }
+        shp_fft2(a,fw,fh,wx,wy,need,1,col);
+        for(int k=0;k<2;k++){ int left=ox+k*bw; for(int y=0;y<need;y++) for(int x=0;x<bw && left+x<ow;x++) out[(size_t)(oy+y)*(size_t)ow+(size_t)(left+x)]=(float)(a[2*((size_t)y*(size_t)fw+(size_t)x)+(size_t)k]/(double)fn); }
+    }
+    free(f); return rc;
+}
 #endif

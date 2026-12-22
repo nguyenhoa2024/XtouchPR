@@ -160,29 +160,6 @@ int moc_host_cv_min_max_loc(const unsigned char *rgba, int w, int h, double *min
     return 0;
 }
 
-/* Biến đổi Fourier nhanh cơ số 2, tại chỗ; re/im xen kẽ. tw: n/2 hệ số quay đã tính sẵn, dir = -1 thuận, 1 ngược (chưa chia n). */
-static void cvf_twiddle(double *tw, int n){ for(int k=0;k<n/2;k++){ double a=2*3.14159265358979323846*k/n; tw[2*k]=cos(a); tw[2*k+1]=sin(a); } }
-static void cvf_fft(double *v, int n, const double *tw, int dir){
-    for(int i=1,j=0;i<n;i++){ int bit=n>>1; for(;j&bit;bit>>=1) j^=bit; j^=bit; if(i<j){ double a=v[2*i], b=v[2*i+1]; v[2*i]=v[2*j]; v[2*i+1]=v[2*j+1]; v[2*j]=a; v[2*j+1]=b; } }
-    for(int len=2;len<=n;len<<=1){
-        int half=len/2, step=n/len;
-        for(int i=0;i<n;i+=len){
-            double *a=v+2*i, *b=a+len;
-            for(int k=0;k<half;k++){ double cr=tw[2*k*step], ci=dir*tw[2*k*step+1], x=b[2*k]*cr-b[2*k+1]*ci, y=b[2*k]*ci+b[2*k+1]*cr; b[2*k]=a[2*k]-x; b[2*k+1]=a[2*k+1]-y; a[2*k]+=x; a[2*k+1]+=y; }
-        }
-    }
-}
-/* rows: số hàng có dữ liệu (thuận: các hàng sau toàn 0) hoặc cần dùng (ngược). col: đệm 8 cột. */
-static void cvf_fft2(double *v, int w, int h, const double *tw, const double *th, int rows, int dir, double *col){
-    if(dir<0) for(int y=0;y<rows;y++) cvf_fft(v+2*(size_t)y*(size_t)w,w,tw,dir);
-    for(int x=0;x<w;x+=8){
-        for(int y=0;y<h;y++){ const double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ col[2*(c*h+y)]=r[2*c]; col[2*(c*h+y)+1]=r[2*c+1]; } }
-        for(int c=0;c<8;c++) cvf_fft(col+2*(size_t)c*(size_t)h,h,th,dir);
-        for(int y=0;y<h;y++){ double *r=v+2*((size_t)y*(size_t)w+(size_t)x); for(int c=0;c<8;c++){ r[2*c]=col[2*(c*h+y)]; r[2*c+1]=col[2*(c*h+y)+1]; } }
-    }
-    if(dir>0) for(int y=0;y<rows;y++) cvf_fft(v+2*(size_t)y*(size_t)w,w,tw,dir);
-}
-
 /* Tương quan chéo của 3 kênh màu, cộng lại: out[(ih-th+1)*(iw-tw+1)]. Mẫu nhỏ tính thẳng, mẫu lớn dùng FFT theo khối. */
 static int cvf_correlate(const unsigned char *img, int iw, int ih, const unsigned char *tpl, int tw, int th, double *out){
     int ow=iw-tw+1, oh=ih-th+1;
@@ -200,11 +177,11 @@ static int cvf_correlate(const unsigned char *img, int iw, int ih, const unsigne
     }
     int fw=256, fh=256; while(fw<2*tw && fw<iw) fw*=2; while(fh<2*th && fh<ih) fh*=2; while(fw<tw) fw*=2; while(fh<th) fh*=2;
     size_t fn=(size_t)fw*(size_t)fh; double *f=(double*)malloc(sizeof(double)*(fn*2*4+16*(size_t)fh+(size_t)fw+(size_t)fh)); if(!f) return 1;
-    double *a=f+4*fn, *acc=a+2*fn, *col=acc+2*fn, *wx=col+16*(size_t)fh, *wy=wx+fw; cvf_twiddle(wx,fw); cvf_twiddle(wy,fh);
+    double *a=f+4*fn, *acc=a+2*fn, *col=acc+2*fn, *wx=col+16*(size_t)fh, *wy=wx+fw; shp_twiddle(wx,fw); shp_twiddle(wy,fh);
     /* Kênh 0 và 1 đi chung một biến đổi phức: phần thực của tương quan (a+bi) với (c+di) đúng bằng a*c + b*d. */
     memset(f,0,sizeof(double)*fn*4);
     for(int y=0;y<th;y++) for(int x=0;x<tw;x++){ const unsigned char *p=tpl+4*((size_t)y*(size_t)tw+(size_t)x); size_t k=2*((size_t)y*(size_t)fw+(size_t)x); f[k]=p[0]; f[k+1]=p[1]; f[2*fn+k]=p[2]; }
-    cvf_fft2(f,fw,fh,wx,wy,th,-1,col); cvf_fft2(f+2*fn,fw,fh,wx,wy,th,-1,col);
+    shp_fft2(f,fw,fh,wx,wy,th,-1,col); shp_fft2(f+2*fn,fw,fh,wx,wy,th,-1,col);
     int bw=fw-tw+1, bh=fh-th+1, rc=0;                                        /* số vị trí hợp lệ của mỗi khối */
     for(int oy=0;oy<oh && !rc;oy+=bh) for(int ox=0;ox<ow;ox+=bw){
         if(cvf_stop()){ rc=1; break; }
@@ -212,10 +189,10 @@ static int cvf_correlate(const unsigned char *img, int iw, int ih, const unsigne
         for(int c=0;c<2;c++){
             memset(a,0,sizeof(double)*fn*2);
             for(int y=0;y<rows;y++){ const unsigned char *p=img+4*((size_t)(oy+y)*(size_t)iw+(size_t)ox); double *d=a+2*(size_t)y*(size_t)fw; for(int x=0;x<cols;x++,p+=4){ if(c) d[2*x]=p[2]; else { d[2*x]=p[0]; d[2*x+1]=p[1]; } } }
-            cvf_fft2(a,fw,fh,wx,wy,rows,-1,col); const double *t=f+2*fn*(size_t)c;
+            shp_fft2(a,fw,fh,wx,wy,rows,-1,col); const double *t=f+2*fn*(size_t)c;
             for(size_t i=0;i<fn;i++){ acc[2*i]+=a[2*i]*t[2*i]+a[2*i+1]*t[2*i+1]; acc[2*i+1]+=a[2*i+1]*t[2*i]-a[2*i]*t[2*i+1]; }
         }
-        cvf_fft2(acc,fw,fh,wx,wy,need,1,col);
+        shp_fft2(acc,fw,fh,wx,wy,need,1,col);
         for(int y=0;y<need;y++) for(int x=0;x<bw && ox+x<ow;x++) out[(size_t)(oy+y)*(size_t)ow+(size_t)(ox+x)]=rint(acc[2*((size_t)y*(size_t)fw+(size_t)x)]/(double)fn);   /* tổng các tích số nguyên */
     }
     free(f); return rc;
