@@ -97,15 +97,19 @@ int main(int argc, char **argv){
     char pre[1024]; snprintf(pre,sizeof pre,"%s",argv[1]); setenv("HB_DIR",pre,1);
     { char home[1100]; snprintf(home,sizeof home,"%s/home",argv[1]); mkdir(home,0755); setenv("MOC_STUB_DATA",home,1); }
 #ifndef HB_ORT                                                              /* tests/ort-real.sh: chỉ chạy các tệp được đưa vào */
-    /* HTTP */
+    /* HTTP. Results as the original engine 1.3.8 gave them (2026-12-23), where they differ from the handbook: a failure is -1, "", text; head has a third value "";
+       httpGet/httpPost give "" on failure; a missing upload_file is an argument error. */
     OK("local u='test://echo' local f='test://fail'\n"
        "for _,v in ipairs{'get','post','put','delete','head'} do local fn=http[v] local r=table.pack(fn{url=u,headers={Cookie='a=b'}})\n"
-       "assert(r.n==(v=='head' and 2 or 3) and r[1]==200 and json.decode(r[2]).Cookie=='a=b')\n"
-       "local c,h,b,e=fn{url=f} assert(c==-1 and h==nil and (v=='head' and type(b)=='string' or b==nil and type(e)=='string')) end\n"
+       "assert(r.n==3 and r[1]==200 and (v~='head' or r[3]=='') and json.decode(r[2]).Cookie=='a=b')\n"
+       "local c,h,b,e=fn{url=f} assert(c==-1 and h=='' and type(b)=='string' and b~='' and e==nil) end\n"
+       "for _,v in ipairs{'patch','options','trace','mkcol','copy','move','lock','unlock','propfind','proppatch'} do assert(select(3,http[v](u,5,{A='1'},'BODY'))==v:upper()..'|BODY') end\n"
+       "assert(http.get(u,0)==-1 and select('#',http.get(u,-1))==3 and select(2,http.get(u,0))==nil)\n"
+       "for _,c in ipairs{{nil,nil,'bad argument #1(session) to \\'http.get\\' (http_session_object expected, got nil)'},{u,'x','bad argument #2(timeout) to \\'http.get\\' (opt.number expected, got string)'},{{},nil,'bad argument #1 to field \\'get\\' (field `url` must be a string)'}} do local ok,e=pcall(http.get,c[1],c[2]) assert(not ok and e:find(c[3],1,true),e) end\n"
        "assert(select('#',httpGet(u,3))==1 and httpGet(u,3)=='GET|' and httpPost(u,'text',3)=='POST|text')\n"
-       "for _,r in ipairs{{httpGet(f,1)},{httpPost(f,'',1)}} do assert(r[1]==nil and type(r[2])=='string') end");
+       "for _,r in ipairs{{httpGet(f,1)},{httpPost(f,'',1)}} do assert(r[1]=='' and r[2]==nil) end");
     OK("local u='test://inspect/你好 %20?x=1&y=%xx#z' local c,h,b=http.get{url=u,params={a='1&2'}}\n"
-       "assert(h=='{}' and b=='10|test://inspect/%E4%BD%A0%E5%A5%BD%20%20?x=1&y=%25xx&a=1%262#z',b)\n"
+       "assert(next(json.decode(h))==nil and b=='10|test://inspect/%E4%BD%A0%E5%A5%BD%20%20?x=1&y=%25xx&a=1%262#z',b)\n"
        "assert(select(3,http.get(u,1.5,nil,true))=='1.5|'..u and select(3,http.post(u,2,nil,'',true))=='2|'..u)");
     OK("local u='test://echo' local p=file.currentdir()..'/upload' assert(file.write(p,'ab\\0c'))\n"
        "for _,v in ipairs{'delete','post','put'} do local fn=http[v] local prefix=v:upper()..'|' local c,h,b=fn(u,10,nil,{a='1&2'})\n"
@@ -113,7 +117,7 @@ int main(int argc, char **argv){
        "local o={url=u,multipart={key='value'},data='hello',json={n=4},upload_file=p} c,h,b=fn(o)\n"
        "local boundary=json.decode(h)['Content-Type']:match('boundary=(.+)') assert(boundary and b==prefix..'--'..boundary..'\\r\\nContent-Disposition: form-data; name=\"key\"\\r\\n\\r\\nvalue\\r\\n--'..boundary..'--\\r\\n')\n"
        "o.multipart=nil assert(select(3,fn(o))==prefix..'hello') o.data=nil c,h,b=fn(o) assert(json.decode(h)['Content-Type']=='application/json' and b==prefix..'{\"n\":4}')\n"
-       "o.json=nil assert(select(3,fn(o))==prefix..'ab\\0c') o.upload_file=p..'.missing' assert(fn(o)==-1) end\n"
+       "o.json=nil assert(select(3,fn(o))==prefix..'ab\\0c') o.upload_file=p..'.missing' local ok,e=pcall(fn,o) assert(not ok and e:find('field `upload_file` must be a valid file path',1,true)) end\n"
        "local c,h,b=http.get{url=u,download_file=p} assert(b==p and file.read(p)=='GET|')");
     OK("local co=coroutine.running() local calls=0 local function progress(t) calls=calls+1 assert(coroutine.running()==co)\n"
        "for _,k in ipairs{'sent','received','expected_to_send','expected_to_receive'} do assert(type(t['count_of_bytes_'..k])=='number') end end\n"

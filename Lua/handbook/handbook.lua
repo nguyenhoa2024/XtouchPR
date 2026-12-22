@@ -804,7 +804,7 @@ do
     local sep = not base:find('?', 1, true) and '?' or (base:match('[?&]$') and '' or '&')
     return base .. sep .. q .. frag
   end
-  local function payload(o)
+  local function payload(o, name)
     if o.multipart then
       local boundary, parts = 'Moc-' .. utils.gen_uuid(), {}
       for k, v in pairs(o.multipart) do
@@ -820,7 +820,8 @@ do
     elseif o.json ~= nil then
       local text, e = json.encode(o.json) if not text then return nil, e end return text, 'application/json'
     elseif o.upload_file then
-      return file.read(o.upload_file)
+      local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
+      return data, 'application/octet-stream'
     end
     return ''
   end
@@ -828,7 +829,7 @@ do
     local url = with_query(str(o.url, 1, 'http'), o.params)
     local headers, body, mime = {}, nil, nil
     if has_body then
-      body, mime = payload(o)
+      body, mime = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     for k,v in pairs(o.headers or {}) do
@@ -853,9 +854,27 @@ do
     end
     return P.http_result(job)
   end
-  for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE'} do
-    local has_body = method ~= 'GET' and method ~= 'HEAD'
-    http[method:lower()] = function(url, timeout, headers, data, raw)
+  local ESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['/'] = '\\/', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t', ['\b'] = '\\b', ['\f'] = '\\f' }
+  local function quoted(v) return '"' .. tostring(v):gsub('[%c"\\/]', function(c) return ESC[c] or ('\\u%04x'):format(c:byte()) end) .. '"' end
+  function P.header_json(h)                                                                       -- the layout of NSJSONSerialization: scripts search this text
+    local out = {} for k, v in pairs(h) do out[#out+1] = '  ' .. quoted(k) .. ' : ' .. quoted(v) end
+    return '{\n' .. table.concat(out, ',\n') .. '\n}'
+  end
+  local function limited(v, name)                                                                 -- argument 2: seconds
+    if v == nil or tonumber(v) then return tonumber(v) end
+    error(("bad argument #2(timeout) to 'http.%s' (opt.number expected, got %s)"):format(name, type(v)), 3)
+  end
+  function P.http_call(method, url, timeout, headers, data, raw)
+    local name = method:lower() if method:find('[^%w_-]') or method == '' then error('http: bad method', 3) end
+    return http[name] and P.http_method[method:upper()] and http[name](url, timeout, headers, data, raw) or P.make_http(method:upper())(url, timeout, headers, data, raw)
+  end
+  P.http_method = {}
+  function P.make_http(method)
+    local has_body, name = method ~= 'GET' and method ~= 'HEAD', method:lower()
+    return function(url, timeout, headers, data, raw)
+      if type(url) == 'userdata' and P.http_session then return P.http_session(method, url, timeout, headers, data, raw) end
+      if type(url) ~= 'string' and type(url) ~= 'table' then error(("bad argument #1(session) to 'http.%s' (http_session_object expected, got %s)"):format(name, type(url)), 2) end
+      if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
@@ -864,27 +883,25 @@ do
           return send(method, {url=url, headers=headers, data=timeout, timeout=data or 30}, true, true)
         end
         if not has_body then raw = data end
-        o = {url=url, timeout=timeout, headers=headers, data=data}
+        o = {url=url, timeout=limited(timeout, name), headers=headers, data=data}
       end
+      if o.timeout and tonumber(o.timeout) and tonumber(o.timeout) <= 0 then return -1, nil, nil end
       local body, code, h = send(method, o, has_body, raw)
       if not body then
-        if method == 'HEAD' then return -1, nil, code end
-        return -1, nil, nil, code
+        if tostring(code):find('hết thời gian chờ', 1, true) then return -1, nil, nil end
+        return -1, '', code
       end
-      local text = next(h) and json.encode(h) or '{}'
-      if method == 'HEAD' then return code, text end
-      return code, text, body
+      return code, P.header_json(h), method == 'HEAD' and '' or body
     end
   end
+  for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE','PATCH','OPTIONS','TRACE','MKCOL','COPY','MOVE','LOCK','UNLOCK','PROPFIND','PROPPATCH'} do
+    P.http_method[method] = true http[method:lower()] = P.make_http(method)
+  end
   function httpGet(url, timeout)
-    local _, _, body, err = http.get(url, timeout)
-    if body then return body end
-    return nil, err
+    local code, _, body = http.get(url, timeout) return code == -1 and '' or body
   end
   function httpPost(url, data, timeout)
-    local _, _, body, err = http.post(url, timeout, nil, data)
-    if body then return body end
-    return nil, err
+    local code, _, body = http.post(url, timeout, nil, data) return code == -1 and '' or body
   end
 end
 function http.download(url, path, timeout, resume, callback, chunk)
