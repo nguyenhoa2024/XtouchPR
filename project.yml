@@ -45,6 +45,22 @@ targets:
         # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
         # Biên dịch với ZLIB_COMPAT + HAVE_ZLIB/HAVE_WZAES/HAVE_PKCRYPT (xem settings). Không ship doc/LICENSE.
         excludes: ["mz_crypt_openssl.c", "LICENSE", "*.md"]
+      # Modules of Lua/compat/net.lua. The Lua files of copas, binaryheap, timerwheel, date, lua-websockets are embedded (Lua/compat/net_modules_embed.c) and not listed here.
+      - path: third_party/mbedtls/library      # TLS 1.2/1.3 for require('ssl')
+      - path: third_party/luasec
+        excludes: ["*.lua", "LICENSE", "*.md"]
+      - path: third_party/libyaml
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lyaml
+        excludes: ["lyaml/**", "LICENSE", "*.md"]
+      - path: third_party/lua-zlib
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/libzip
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lua-zip
+        excludes: ["LICENSE", "*.md"]
+      - path: third_party/lua-archive          # opens the system's libarchive at run time
+        excludes: ["LICENSE", "*.md"]
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -144,7 +160,7 @@ targets:
       OTHER_LDFLAGS: "$(inherited) -lc++ -lz"
       # minizip-ng: dùng zlib hệ thống (ZLIB_COMPAT), bật deflate + AES WinZip + ZipCrypto.
       GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
-      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng"'
+      HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/mbedtls/include"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
