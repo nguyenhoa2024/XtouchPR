@@ -905,3 +905,5 @@
 "Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu." = "Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu.";
 "Không đóng chính XtouchPR." = "Không đóng chính XtouchPR.";
 "Thao tác thành công" = "Thao tác thành công";
+"Tự vào Home sau respring" = "Tự vào Home sau respring";
+"Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.";

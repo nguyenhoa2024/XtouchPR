@@ -905,3 +905,5 @@
 "Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu." = "同一 Wi-Fi 中的任何电脑都可以控制本设备。使用陌生网络时请关闭。局域网以外的设备仍需密码。";
 "Không đóng chính XtouchPR." = "不能关闭 XtouchPR 自身。";
 "Thao tác thành công" = "操作成功";
+"Tự vào Home sau respring" = "注销后自动进入主屏幕";
+"Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "每次 SpringBoard 重启后自动点亮屏幕并进入主屏幕。设有密码的设备只会点亮屏幕。关机后需打开一次 XtouchPR 才会再次生效。";

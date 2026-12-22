@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/xui/xui.lua MOC_XUI_LUA moc_load_xui "tự viết theo tài liệu công khai, docs/XPP-XUI-SPEC.md" load. KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char MOC_XUI_LUA[] = {
   45,45,32,120,117,105,46,108,117,97,32,226,128,148,32,109,111,100,117,108,
   101,32,96,120,112,112,96,32,40,51,32,104,195,160,109,41,32,118,195,160,
@@ -1333,5 +1334,5 @@ static const unsigned char MOC_XUI_LUA[] = {
   105,44,32,73,10,
 };
 int moc_load_xui(lua_State *L){
-  return luaL_loadbufferx(L,(const char*)MOC_XUI_LUA,sizeof(MOC_XUI_LUA),"=xui.lua","t");
+  return moc_chunk_load(L,(const char*)MOC_XUI_LUA,sizeof(MOC_XUI_LUA),"=xui.lua");
 }

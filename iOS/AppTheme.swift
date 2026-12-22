@@ -10,16 +10,17 @@ enum AppTheme {
     static let barUI = pair(0x1467C8, 0x10294A)
     static let brandUI = pair(0x1467C8, 0x5AA9FF)
     static let brand = Color(uiColor: brandUI)
-    static let go = Color(uiColor: pair(0x0B8058, 0x0B8058))           // run, on tiles with white text
+    private static let goUI = pair(0x0B8058, 0x0B8058), slateUI = pair(0x566579, 0x4A586B)
+    static let go = Color(uiColor: goUI)           // run, on tiles with white text
     static let danger = Color(uiColor: pair(0xD13229, 0xC2352C))
-    static let slate = Color(uiColor: pair(0x566579, 0x4A586B))
+    static let slate = Color(uiColor: slateUI)
     static let edit = Color(uiColor: pair(0x1467C8, 0x1C62B5))
     static let chosen = Color(uiColor: pair(0x0B8058, 0x3DD6A0))       // the script that runs, as text
     static let icon = Color(uiColor: pair(0x44566C, 0xA9B8CC))
     static let line = Color(uiColor: pair(0xDDE2E9, 0x2C333D))
     static let strip = Color(uiColor: pair(0xF4F7FB, 0x171B21))
-    static let page = Color(uiColor: pair(0xD3E4F7, 0x2B3D55))
-    static let fold = Color(uiColor: pair(0xA9C8EC, 0x46607F))
+    static let pageUI = pair(0xD3E4F7, 0x2B3D55), foldUI = pair(0xA9C8EC, 0x46607F)
+    static let page = Color(uiColor: pageUI)
 
     /// Navigation bar and tab bar of the whole app. Called once before the first screen exists.
     @MainActor static func install() {
@@ -45,15 +46,15 @@ enum AppTheme {
     }
 
     /// Colour of the label band on a file badge.
-    static func band(_ ext: String) -> Color {
+    static func bandUI(_ ext: String) -> UIColor {
         switch ext {
-        case "lua", "xxt": return Color(uiColor: pair(0x1467C8, 0x1C62B5))
-        case "xpp", "xpa", "xui", "snippet": return go
-        case "json", "plist", "db", "sqlite", "sql": return Color(uiColor: pair(0x6B46C1, 0x6B46C1))
-        case "png", "jpg", "jpeg", "gif", "heic", "bmp", "webp", "mp4", "mov", "mp3", "m4a", "wav": return Color(uiColor: pair(0xB4480F, 0xB4480F))
-        case "zip", "tar", "gz", "7z", "tep", "deb", "ipa", "tipa": return Color(uiColor: pair(0x7A5B12, 0x7A5B12))
-        case "txt", "md", "log": return Color(uiColor: pair(0x2F3B4A, 0x3A4759))
-        default: return slate
+        case "lua", "xxt": return pair(0x1467C8, 0x1C62B5)
+        case "xpp", "xpa", "xui", "snippet": return goUI
+        case "json", "plist", "db", "sqlite", "sql": return pair(0x6B46C1, 0x6B46C1)
+        case "png", "jpg", "jpeg", "gif", "heic", "bmp", "webp", "mp4", "mov", "mp3", "m4a", "wav": return pair(0xB4480F, 0xB4480F)
+        case "zip", "tar", "gz", "7z", "tep", "deb", "ipa", "tipa": return pair(0x7A5B12, 0x7A5B12)
+        case "txt", "md", "log": return pair(0x2F3B4A, 0x3A4759)
+        default: return slateUI
         }
     }
 }
@@ -67,50 +68,43 @@ extension View {
     func barItem() -> some View { modifier(BarItem()) }
 }
 
-/// Sheet of paper with a folded corner and the file type on a coloured band. Drawn here, no image files.
+/// Sheet of paper with a folded corner and the file type on a coloured band. Drawn once per type and appearance, then reused: a long list shows the same few pictures.
 struct FileBadge: View {
     let ext: String
+    @Environment(\.colorScheme) private var scheme
+    var body: some View { Image(uiImage: FileBadgeImage.make(ext, dark: scheme == .dark)).frame(width: 42, height: 44).accessibilityHidden(true) }
+}
+@MainActor private enum FileBadgeImage {
+    private static var made: [String: UIImage] = [:]
 
-    private struct Page: Shape {
-        func path(in r: CGRect) -> Path {
-            let cut = r.width * 0.34, k: CGFloat = 3
-            var p = Path()
-            p.move(to: CGPoint(x: r.minX + k, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX - cut, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + cut))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - k))
-            p.addQuadCurve(to: CGPoint(x: r.maxX - k, y: r.maxY), control: CGPoint(x: r.maxX, y: r.maxY))
-            p.addLine(to: CGPoint(x: r.minX + k, y: r.maxY))
-            p.addQuadCurve(to: CGPoint(x: r.minX, y: r.maxY - k), control: CGPoint(x: r.minX, y: r.maxY))
-            p.addLine(to: CGPoint(x: r.minX, y: r.minY + k))
-            p.addQuadCurve(to: CGPoint(x: r.minX + k, y: r.minY), control: CGPoint(x: r.minX, y: r.minY))
-            p.closeSubpath()
-            return p
-        }
+    static func make(_ ext: String, dark: Bool) -> UIImage {
+        let name = ext.isEmpty ? "—" : String(ext.uppercased().prefix(4)), key = (dark ? "d" : "l") + name + "/" + ext.lowercased()
+        if let image = made[key] { return image }
+        let traits = UITraitCollection(userInterfaceStyle: dark ? .dark : .light)
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 42, height: 44)).image { _ in draw(name, ext.lowercased(), traits) }
+        if made.count > 200 { made.removeAll() }
+        made[key] = image
+        return image
     }
-    private struct Corner: Shape {
-        func path(in r: CGRect) -> Path {
-            let cut = r.width * 0.34
-            var p = Path()
-            p.move(to: CGPoint(x: r.maxX - cut, y: r.minY))
-            p.addLine(to: CGPoint(x: r.maxX - cut, y: r.minY + cut))
-            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + cut))
-            p.closeSubpath()
-            return p
-        }
-    }
-
-    var body: some View {
-        let name = ext.isEmpty ? "—" : String(ext.uppercased().prefix(4))
-        ZStack {
-            Page().fill(AppTheme.page).frame(width: 30, height: 38)
-            Corner().fill(AppTheme.fold).frame(width: 30, height: 38)
-            Text(verbatim: name).font(.system(size: name.count > 3 ? 11 : 13, weight: .bold)).foregroundColor(.white)
-                .frame(width: 40, height: 18).background(RoundedRectangle(cornerRadius: 3).fill(AppTheme.band(ext.lowercased())))
-                .offset(y: 7)
-        }
-        .frame(width: 42, height: 44)
-        .accessibilityHidden(true)
+    private static func draw(_ name: String, _ ext: String, _ traits: UITraitCollection) {
+        let sheet = CGRect(x: 6, y: 3, width: 30, height: 38), cut: CGFloat = 10, r: CGFloat = 3
+        // The upper right corner is folded over.
+        let page = UIBezierPath()
+        page.move(to: CGPoint(x: sheet.minX + r, y: sheet.minY)); page.addLine(to: CGPoint(x: sheet.maxX - cut, y: sheet.minY)); page.addLine(to: CGPoint(x: sheet.maxX, y: sheet.minY + cut))
+        page.addLine(to: CGPoint(x: sheet.maxX, y: sheet.maxY - r)); page.addQuadCurve(to: CGPoint(x: sheet.maxX - r, y: sheet.maxY), controlPoint: CGPoint(x: sheet.maxX, y: sheet.maxY))
+        page.addLine(to: CGPoint(x: sheet.minX + r, y: sheet.maxY)); page.addQuadCurve(to: CGPoint(x: sheet.minX, y: sheet.maxY - r), controlPoint: CGPoint(x: sheet.minX, y: sheet.maxY))
+        page.addLine(to: CGPoint(x: sheet.minX, y: sheet.minY + r)); page.addQuadCurve(to: CGPoint(x: sheet.minX + r, y: sheet.minY), controlPoint: CGPoint(x: sheet.minX, y: sheet.minY))
+        page.close()
+        AppTheme.pageUI.resolvedColor(with: traits).setFill(); page.fill()
+        let fold = UIBezierPath()
+        fold.move(to: CGPoint(x: sheet.maxX - cut, y: sheet.minY)); fold.addLine(to: CGPoint(x: sheet.maxX - cut, y: sheet.minY + cut)); fold.addLine(to: CGPoint(x: sheet.maxX, y: sheet.minY + cut))
+        fold.close()
+        AppTheme.foldUI.resolvedColor(with: traits).setFill(); fold.fill()
+        let band = CGRect(x: 1, y: 20, width: 40, height: 18)
+        AppTheme.bandUI(ext).resolvedColor(with: traits).setFill(); UIBezierPath(roundedRect: band, cornerRadius: 3).fill()
+        let font = UIFont.systemFont(ofSize: name.count > 3 ? 11 : 13, weight: .bold)
+        let text = NSAttributedString(string: name, attributes: [.font: font, .foregroundColor: UIColor.white]), size = text.size()
+        text.draw(at: CGPoint(x: band.midX - size.width / 2, y: band.midY - size.height / 2))
     }
 }
 

@@ -1437,7 +1437,7 @@ end
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  while not job:done() do sys.msleep(10) end
+  if not job:wait(20) then repeat sys.msleep(10) until job:done() end
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
   return t

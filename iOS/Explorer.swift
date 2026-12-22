@@ -33,6 +33,11 @@ struct Preferences: View {
     @AppStorage("scriptSockets") private var scriptSockets = true
     @AppStorage("selectLaunched") private var selectLaunched = false
     @State private var language = AppLanguage.current
+    @AppStorage(RespringWatch.key) private var homeAfterRespring = false
+    @State private var respringNote = ""
+    private func applyRespringWatch() {
+        Task { respringNote = await Task.detached { RespringWatch.apply() }.value ?? "" }
+    }
     private func matches(_ labels: [String]) -> Bool {
         filter.isEmpty || labels.contains { $0.localizedCaseInsensitiveContains(filter) }
     }
@@ -97,6 +102,12 @@ struct Preferences: View {
                 Text(tr("Khi bật, script mở được kết nối TCP/UDP trực tiếp tới máy bất kỳ. Chỉ bật cho script bạn tin tưởng."))
             }
         }
+        if matches([tr("Tự vào Home sau respring"), "respring"]) {
+            Section {
+                Toggle(tr("Tự vào Home sau respring"), isOn: $homeAfterRespring).onChange(of: homeAfterRespring) { _ in applyRespringWatch() }
+                if !respringNote.isEmpty { Text(respringNote).font(.footnote).foregroundColor(.red) }
+            } footer: { Text(tr("Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.")) }
+        }
         if matches([tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name)) {
             Section {
                 Picker(tr("Ngôn ngữ"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.name).tag($0) } }
@@ -115,6 +126,7 @@ struct Preferences: View {
                             size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
                             noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = true
                             language = .system; AppLanguage.system.apply()
+                            homeAfterRespring = false                               // onChange ends the helper
                             for key in [OpenWith.savedKey, ScriptLog.enabledKey] { UserDefaults.standard.removeObject(forKey: key) }
                             #if os(iOS)
                             MocIdle.apply()
@@ -751,7 +763,12 @@ struct Explorer: View {
         }
     }
 
-    @ViewBuilder private func row(_ item: Entry) -> some View {
+    /// Everything outside `item` that changes how its row looks or acts.
+    private func look(_ item: Entry) -> ExplorerRow.Look {
+        ExplorerRow.Look(directory: directory, chosen: item.isSelected(selectedScript), revealed: revealed == item.id, selecting: selecting, open: isOpen(item), allowed: allowed,
+                         hover: hover != nil && hover == item.place.map { "/" + $0.joined(separator: "/") }, short: ext, plain: hideSubtitle, viewers: viewerRevision)
+    }
+    @ViewBuilder fileprivate func row(_ item: Entry) -> some View {
         if item.folder, !item.package, let dir = item.place {
             let key = "/" + dir.joined(separator: "/")
             menu(item).onDrag { dragProvider(item) }
@@ -769,62 +786,63 @@ struct Explorer: View {
         .listRowBackground(isOpen(item) ? AppTheme.page.opacity(0.5) : Color(uiColor: .systemBackground))
         .swipeActions(edge: .leading, allowsFullSwipe: false) { ForEach(actions(item)) { a in Button(action: a.run) { Label(a.title, systemImage: a.id) }.tint(a.color) } }
         .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button { removal = item } label: { Label(tr("Xóa"), systemImage: "trash") }.tint(AppTheme.danger) }
-        .contextMenu {
-            Button(tr("Chi tiết mục")) { details = item }
-            if item.link == nil {
-                Button(tr("Nén thành ZIP")) { archive([item]) }
-                Button(tr("Nén có mật khẩu…")) { locking = Placement(mode: .copy, items: [item]) }
-            }
-            Button(tr("Đổi tên")) { ask(item.folder, item) }
-            Group {                                          // ViewBuilder của SDK cũ nhận tối đa 10 mục một khối
-                Button { hold(.copy, [item]) } label: { Label(tr("Sao chép"), systemImage: "doc.on.doc") }
-                Button { hold(.move, [item]) } label: { Label(tr("Cắt"), systemImage: "scissors") }
-                Button(tr("Di chuyển…")) { placing = Placement(mode: .move, items: [item]) }
-                Button(tr("Sao chép tới…")) { placing = Placement(mode: .copy, items: [item]) }
-                if item.link == nil {
-                    Button { placing = Placement(mode: .link, items: [item]) } label: { Label(tr("Tạo liên kết…"), systemImage: "link") }
-                }
-            }
-            if item.package, let target = item.target {
-                Button { browsing = target } label: { Label(tr("Xem nội dung gói"), systemImage: "shippingbox") }
-                Button { aboutPackage = item } label: { Label(tr("Thông tin gói"), systemImage: "info.circle") }
-            }
-            if !item.folder, let target = item.target, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
-                Button { installPackage(target) } label: { Label(tr("Cài gói vào thư mục này"), systemImage: "square.and.arrow.down") }
-            }
-            if let target = item.target, item.package || (!item.folder && target.pathExtension.lowercased() == "lua") {
-                Button { if item.package { openPackage(target, run: true) } else { runScript(target) } } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
-                    // Not disabled by AutomationHost.running: the menu is built when the row is drawn and would keep the old state; runFile reports when busy.
-                if item.isSelected(selectedScript) {
-                    Button { AutomationHost.shared.selectScript(nil); selectedScript = "" } label: {
-                        Label(tr("Bỏ chọn script"), systemImage: "checkmark.circle")
-                    }
-                } else {
-                    Button { AutomationHost.shared.selectScript(target); selectedScript = relativePath(target) } label: {
-                        Label(tr("Chọn làm script chạy"), systemImage: "checkmark.circle.fill")
-                    }
-                }
-            }
-            if !item.folder, let target = item.target {
-                Menu(tr("Mở bằng…")) {
-                    ForEach(OpenWith.choices(for: target)) { v in
-                        Button(v == OpenWith.viewer(for: target) ? tr(v.titleKey) + " · " + tr("mặc định") : tr(v.titleKey)) {
-                            if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, viewer: v) }
-                        }
-                    }
-                    if !target.pathExtension.isEmpty { defaultViewerMenu(target.pathExtension.lowercased()) }
-                }
-                Button(tr("Nhân bản")) { duplicate(item) }
-                if #available(iOS 16, *) {
-                    ShareLink(item: target)
-                } else {
-                    Button { sharedFile = item } label: {
-                        Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")
-                    }
-                }
-            }
-            Button(tr("Xóa"), role: .destructive) { removal = item }
+        .contextMenu { ExplorerRowMenu(list: self, item: item) }
+    }
+    @ViewBuilder fileprivate func menuItems(_ item: Entry) -> some View {
+        Button(tr("Chi tiết mục")) { details = item }
+        if item.link == nil {
+            Button(tr("Nén thành ZIP")) { archive([item]) }
+            Button(tr("Nén có mật khẩu…")) { locking = Placement(mode: .copy, items: [item]) }
         }
+        Button(tr("Đổi tên")) { ask(item.folder, item) }
+        Group {                                          // ViewBuilder của SDK cũ nhận tối đa 10 mục một khối
+            Button { hold(.copy, [item]) } label: { Label(tr("Sao chép"), systemImage: "doc.on.doc") }
+            Button { hold(.move, [item]) } label: { Label(tr("Cắt"), systemImage: "scissors") }
+            Button(tr("Di chuyển…")) { placing = Placement(mode: .move, items: [item]) }
+            Button(tr("Sao chép tới…")) { placing = Placement(mode: .copy, items: [item]) }
+            if item.link == nil {
+                Button { placing = Placement(mode: .link, items: [item]) } label: { Label(tr("Tạo liên kết…"), systemImage: "link") }
+            }
+        }
+        if item.package, let target = item.target {
+            Button { browsing = target } label: { Label(tr("Xem nội dung gói"), systemImage: "shippingbox") }
+            Button { aboutPackage = item } label: { Label(tr("Thông tin gói"), systemImage: "info.circle") }
+        }
+        if !item.folder, let target = item.target, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
+            Button { installPackage(target) } label: { Label(tr("Cài gói vào thư mục này"), systemImage: "square.and.arrow.down") }
+        }
+        if let target = item.target, item.package || (!item.folder && target.pathExtension.lowercased() == "lua") {
+            Button { if item.package { openPackage(target, run: true) } else { runScript(target) } } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
+                // Not disabled by AutomationHost.running: the menu is built when the row is drawn and would keep the old state; runFile reports when busy.
+            if item.isSelected(selectedScript) {
+                Button { AutomationHost.shared.selectScript(nil); selectedScript = "" } label: {
+                    Label(tr("Bỏ chọn script"), systemImage: "checkmark.circle")
+                }
+            } else {
+                Button { AutomationHost.shared.selectScript(target); selectedScript = relativePath(target) } label: {
+                    Label(tr("Chọn làm script chạy"), systemImage: "checkmark.circle.fill")
+                }
+            }
+        }
+        if !item.folder, let target = item.target {
+            Menu(tr("Mở bằng…")) {
+                ForEach(OpenWith.choices(for: target)) { v in
+                    Button(v == OpenWith.viewer(for: target) ? tr(v.titleKey) + " · " + tr("mặc định") : tr(v.titleKey)) {
+                        if let openInDetail { openInDetail(target, v) } else { openWith = OpenWithTarget(url: target, viewer: v) }
+                    }
+                }
+                if !target.pathExtension.isEmpty { defaultViewerMenu(target.pathExtension.lowercased()) }
+            }
+            Button(tr("Nhân bản")) { duplicate(item) }
+            if #available(iOS 16, *) {
+                ShareLink(item: target)
+            } else {
+                Button { sharedFile = item } label: {
+                    Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up")
+                }
+            }
+        }
+        Button(tr("Xóa"), role: .destructive) { removal = item }
     }
 
     /// iPad: this file is the one open in the content column.
@@ -1011,7 +1029,9 @@ struct Explorer: View {
             if !model.ready {
                 if model.failure.isEmpty { HStack { Spacer(); ProgressView().accessibilityLabel(tr("Đang tải danh sách")); Spacer() } }
             } else if model.shown.entries.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
-            ForEach(model.shown.entries) { item in row(item) }
+            ForEach(model.shown.entries) { item in
+                ExplorerRow(list: self, item: item, look: look(item)).equatable()
+            }
         }
         .listStyle(.plain)
     }
@@ -1239,6 +1259,22 @@ struct Explorer: View {
 }
 
 /// Thông tin một gói XPP (Info.lua, PackageControl, yêu cầu không đạt).
+/// One row of the list. Compared by what it shows: typing, choosing or opening the actions of one row must not build all the others again.
+private struct ExplorerRow: View, Equatable {
+    struct Look: Equatable { let directory: URL, chosen, revealed, selecting, open, allowed, hover, short, plain: Bool, viewers: Int }
+    let list: Explorer
+    let item: Entry
+    let look: Look
+    nonisolated static func == (a: ExplorerRow, b: ExplorerRow) -> Bool { a.look == b.look && a.item == b.item }
+    var body: some View { list.row(item) }
+}
+/// Built when the menu opens, not with every row.
+private struct ExplorerRowMenu: View {
+    let list: Explorer
+    let item: Entry
+    var body: some View { list.menuItems(item) }
+}
+
 private struct PackageDetails: View {
     let url: URL
     @State private var info: XppInfo?

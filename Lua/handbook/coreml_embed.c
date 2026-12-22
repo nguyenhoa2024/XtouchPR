@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_load_coreml "tự viết theo handbook công khai, docs/COREML.md" load. KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char MOC_COREML_LUA[] = {
   45,45,32,99,111,114,101,109,108,46,42,32,118,195,160,32,112,104,225,186,
   167,110,32,116,101,110,115,111,114,32,99,225,187,167,97,32,111,110,110,120,
@@ -5227,5 +5228,5 @@ static const unsigned char MOC_COREML_LUA[] = {
   110,32,79,10,101,110,100,10,114,101,116,117,114,110,32,111,110,110,120,10,
 };
 int moc_load_coreml(lua_State *L){
-  return luaL_loadbufferx(L,(const char*)MOC_COREML_LUA,sizeof(MOC_COREML_LUA),"=coreml.lua","t");
+  return moc_chunk_load(L,(const char*)MOC_COREML_LUA,sizeof(MOC_COREML_LUA),"=coreml.lua");
 }

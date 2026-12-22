@@ -2,11 +2,14 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "SystemControl.h"
+#include "RespringWatch.h"
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
 int moc_check_syntax(const char *code, char *out, size_t capacity);
 int moc_auto_run(const char *code, char *out, size_t capacity);
 // Như moc_auto_run + tham số khởi chạy (JSON, có thể NULL) và cờ "chạy từ app" cho utils.launch_args/is_launch_via_app.
+/* Prepares the engine, so that the first script starts as fast as the later ones. Off the main thread. */
+void moc_auto_warm(void);
 int moc_auto_run_ex(const char *code, const char *launch_json, int via_app, char *out, size_t capacity);
 // Phiên gỡ lỗi từ xa (/api/script/<p>/debug): như moc_auto_run_ex + LuaPanda kết nối ngược tới host:port (trình gỡ lỗi
 // LuaPanda/VS Code); chunkname "@<đường dẫn script>" để khớp điểm dừng. Xem docs/DEBUGGER.md.

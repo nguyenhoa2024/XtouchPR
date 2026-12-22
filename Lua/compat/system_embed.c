@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/compat/system.lua MOC_COMPAT_SYSTEM moc_load_compat_system "Lua/compat" load. KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char MOC_COMPAT_SYSTEM[] = {
   45,45,32,65,112,112,108,105,99,97,116,105,111,110,115,44,32,100,101,118,
   105,99,101,32,115,101,116,116,105,110,103,115,44,32,112,114,111,102,105,108,
@@ -11,5 +12,5 @@ static const unsigned char MOC_COMPAT_SYSTEM[] = {
   78,32,61,32,46,46,46,10,
 };
 int moc_load_compat_system(lua_State *L){
-  return luaL_loadbufferx(L,(const char*)MOC_COMPAT_SYSTEM,sizeof(MOC_COMPAT_SYSTEM),"=system.lua","t");
+  return moc_chunk_load(L,(const char*)MOC_COMPAT_SYSTEM,sizeof(MOC_COMPAT_SYSTEM),"=system.lua");
 }

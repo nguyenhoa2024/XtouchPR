@@ -52,7 +52,7 @@ final class AutomationHost: ObservableObject {
     // Bộ đệm log có trần + gộp flush: script log dồn dập không làm phình bộ nhớ / treo main.
     private let logLock = NSLock()
     private var pending = LogBuffer(maxLines: 2000), shown = LogBuffer(maxLines: 1000)      // pending: dưới logLock; shown: main, `log` là bản để hiện
-    private var flushScheduled = false
+    private var flushScheduled = false, waiting = 0, lastFlush = 0.0         // under logLock
 
     var stopRequested: Bool { gate.stopRequested }
     func requestStop() { gate.requestStop() }
@@ -87,13 +87,18 @@ final class AutomationHost: ObservableObject {
         pending.append([s])
         let schedule = !flushScheduled
         if schedule { flushScheduled = true }
+        waiting = schedule ? 1 : waiting + 1
+        let full = waiting == 1500                                  // before the buffer drops lines
+        // A script that logs in a loop must not redraw the log on every turn of the main loop: at most ten times a second.
+        let wait = schedule ? max(0, lastFlush + 0.1 - ProcessInfo.processInfo.systemUptime) : 0
         logLock.unlock()
-        if schedule { DispatchQueue.main.async { [weak self] in self?.flushLog() } }
+        if schedule { DispatchQueue.main.asyncAfter(deadline: .now() + wait) { [weak self] in self?.flushLog() } }
+        if full { DispatchQueue.main.async { [weak self] in self?.flushLog() } }
     }
 
     private func flushLog() {
         logLock.lock()
-        let batch = pending.lines; pending.removeAll(); flushScheduled = false
+        let batch = pending.lines; pending.removeAll(); flushScheduled = false; lastFlush = ProcessInfo.processInfo.systemUptime
         logLock.unlock()
         guard !batch.isEmpty else { return }
         pushLines(batch)
@@ -238,6 +243,7 @@ final class AutomationHost: ObservableObject {
                     }
                     return
                 }
+                self.flushLog()                                     // what the script printed comes before its result
                 let ok = (rc == 0)
                 let text: String
                 if ok {
@@ -483,17 +489,36 @@ enum MocToast {
 }
 #endif
 
+#if os(iOS)
+/// Pixels of the display in portrait; zero until the first reader has asked UIKit.
+private enum NativeScreen {
+    private static let lock = NSLock()
+    private static var value = CGSize.zero
+    static var size: CGSize {
+        get { lock.lock(); defer { lock.unlock() }; return value }
+        set { lock.lock(); value = newValue; lock.unlock() }
+    }
+}
+#endif
+
 @_cdecl("moc_host_screen_size")
 func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
     #if os(iOS)
-    var rc: Int32 = 1
-    let work: () -> Void = {
-        let screen = UIScreen.main
-        let b = screen.fixedCoordinateSpace.bounds
-        w?.pointee = Double((b.width * screen.scale).rounded()); h?.pointee = Double((b.height * screen.scale).rounded()); rc = 0
+    // Asked for by every touch and every picture: read once, the display does not change while the app runs. Not a lazy global: its first use would hold
+    // a lock while waiting for the main thread.
+    var size = NativeScreen.size
+    if size.width <= 0 {
+        let work: () -> Void = {
+            let screen = UIScreen.main
+            let b = screen.fixedCoordinateSpace.bounds
+            size = CGSize(width: (b.width * screen.scale).rounded(), height: (b.height * screen.scale).rounded())
+        }
+        if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+        guard size.width > 0, size.height > 0 else { return 1 }
+        NativeScreen.size = size
     }
-    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
-    return rc
+    w?.pointee = Double(size.width); h?.pointee = Double(size.height)
+    return 0
     #else
     return 1
     #endif

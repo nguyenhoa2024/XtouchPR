@@ -545,7 +545,8 @@ if command -v swiftc >/dev/null 2>&1; then
     swiftc -O iOS/WebTheme.swift iOS/WebControlPage.swift iOS/WebMatrixDictPage.swift iOS/WebCentralPage.swift iOS/WebUpgradePage.swift tests/webpage/dump/main.swift -o "$dir/dump"
     mkdir -p "$dir/pages" "$dir/shots"; "$dir/dump" "$dir/pages"
     python3 -I tests/webpage/webkit.py "$dir/pages" "$dir/shots" 2>/dev/null | tail -1 | grep -q "WEBKIT OK"
-    echo "PASS: trang web trong WebKitGTK (control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
+    python3 -I tests/webpage/console.py iOS/WebConsolePage.swift 2>/dev/null | tail -1 | grep -q "CONSOLE OK"
+    echo "PASS: trang web trong WebKitGTK (console 12 pages x 3 sizes; control/matrix_dict/cc/upgrade × 5 cỡ: không tràn, menu, kéo thả, tương tác)"
   else
     echo "SKIP: trang web trong WebKitGTK (không có DISPLAY hoặc WebKit2 4.0)"
   fi

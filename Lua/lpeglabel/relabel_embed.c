@@ -2,6 +2,7 @@
    Sinh lại: python3 -I tests/gen_lua_embed.py Lua/lpeglabel/relabel.lua RELABEL_LUA luaopen_relabel "LPegLabel 1.6.1, MIT". KHÔNG sửa tay. */
 #include "lua.h"
 #include "lauxlib.h"
+extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c */
 static const unsigned char RELABEL_LUA[] = {
   45,45,32,36,73,100,58,32,114,101,46,108,117,97,32,36,10,10,45,45,
   32,105,109,112,111,114,116,101,100,32,102,117,110,99,116,105,111,110,115,32,
@@ -505,7 +506,7 @@ static const unsigned char RELABEL_LUA[] = {
   114,110,32,114,101,10,
 };
 int luaopen_relabel(lua_State *L){
-  if(luaL_loadbuffer(L,(const char*)RELABEL_LUA,sizeof(RELABEL_LUA),"@relabel.lua")) return lua_error(L);
+  if(moc_chunk_load(L,(const char*)RELABEL_LUA,sizeof(RELABEL_LUA),"@relabel.lua")) return lua_error(L);
   lua_call(L,0,1);
   return 1;
 }

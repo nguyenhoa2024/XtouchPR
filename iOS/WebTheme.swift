@@ -5,35 +5,69 @@ import Foundation
 /// và kéo sắp xếp. Tự viết, không tải tài nguyên ngoài. Trang gốc đặt ba dấu chỗ: /*THEME*/ (cuối <style>), <!--NAV-->, <!--UI-->.
 enum WebTheme {
     struct Link { let href: String, title: String, icon: String }
-    static let links: [Link] = [
-        Link(href: "/#panel", title: "Trạng thái", icon: "●"), Link(href: "/#runBox", title: "Chạy script", icon: "▶"),
-        Link(href: "/#scriptBox", title: "Script", icon: "▤"), Link(href: "/#confBox", title: "Tuỳ chọn", icon: "⚙"),
-        Link(href: "/#logBox", title: "Nhật ký", icon: "≡"), Link(href: "/cc", title: "Điều khiển tập trung", icon: "▦"),
-        Link(href: "/matrix_dict", title: "Từ điển chữ", icon: "字"), Link(href: "/upgrade", title: "Cập nhật", icon: "⇪"),
-        Link(href: "/#aboutBox", title: "Giới thiệu", icon: "ⓘ"),
+    /// The menu of the console (iOS/WebConsolePage.swift), for the pages that are written apart from it. `icon`: path in a 24 x 24 box.
+    static let groups: [(title: String, links: [Link])] = [
+        ("Điều khiển", [
+            Link(href: "/script_choose.html", title: "Script", icon: "M6 3h8l4 4v14H6zM14 3v4h4"),
+            Link(href: "/script_edit.html", title: "Trình soạn", icon: "M4 20h4L19 9l-4-4L4 16z"),
+            Link(href: "/screen.html", title: "Màn hình trực tiếp", icon: "M7 2h10v20H7zM11 19h2"),
+            Link(href: "/log.html", title: "Nhật ký", icon: "M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"),
+        ]),
+        ("Thiết bị", [
+            Link(href: "/applist.html", title: "Ứng dụng", icon: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"),
+            Link(href: "/xxtouch_service.html", title: "Thiết bị &amp; dịch vụ", icon: "M12 3v8M6.5 7a8 8 0 1 0 11 0"),
+            Link(href: "/xxtouch_auth.html", title: "Giấy phép", icon: "M14 10a4 4 0 1 0-3 3l2 2h2v2h2v2h3v-3l-6-6z"),
+        ]),
+        ("Công cụ", [
+            Link(href: "/panel.html", title: "Soạn mã có màu", icon: "M4 20h4L19 9l-4-4L4 16z"),
+            Link(href: "/picker.html", title: "Lấy màu", icon: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"),
+            Link(href: "/matrix_dict", title: "Từ điển chữ", icon: "M5 5h14M12 5v14M8 19h8"),
+            Link(href: "/cc", title: "Điều khiển nhiều máy", icon: "M3 5h12v9H3zM15 9h6v11h-6zM6 18h6"),
+        ]),
+        ("Cài đặt", [
+            Link(href: "/action_conf.html", title: "Phím âm lượng", icon: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"),
+            Link(href: "/startup_conf.html", title: "Script khởi động", icon: "M12 2c4 3 5 7 5 11l2 3-4 1-3 4-3-4-4-1 2-3c0-4 1-8 5-11z"),
+            Link(href: "/user_conf.html", title: "Tuỳ chọn", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"),
+            Link(href: "/upgrade", title: "Cập nhật", icon: "M12 16V4M7 9l5-5 5 5M4 20h16"),
+            Link(href: "/about.html", title: "Giới thiệu", icon: "M12 11v6M12 7v.1M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z"),
+        ]),
     ]
 
     static func nav(active: String) -> String {
-        "<nav class=\"moc\" aria-label=\"Điều hướng\"><strong>XtouchPR</strong>" + links.map { l in
-            "<a href=\"\(l.href)\"\(l.href == active ? " aria-current=\"page\"" : "")><span aria-hidden=\"true\">\(l.icon)</span>\(l.title)</a>"
+        "<nav class=\"moc\" aria-label=\"Điều hướng\"><strong>XtouchPR</strong>" + groups.map { g in
+            "<h4>\(g.title)</h4>" + g.links.map { l in
+                "<a href=\"\(l.href)\"\(l.href == active ? " aria-current=\"page\"" : "")><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"\(l.icon)\"/></svg>\(l.title)</a>"
+            }.joined()
         }.joined() + "</nav>"
     }
+    /// The device may let the local network in without a password: sign in before the script of the page looks for its session.
+    private static let enter = """
+    <script>
+    (function () { try {
+      if (sessionStorage.getItem("moc_token")) { return; }
+      var r = new XMLHttpRequest(); r.open("POST", "/api/login", false); r.setRequestHeader("Content-Type", "application/json"); r.send('{"password":""}');
+      var j = r.status === 200 ? JSON.parse(r.responseText) : null;
+      if (j && j.token) { sessionStorage.setItem("moc_token", j.token); sessionStorage.setItem("moc_role", j.role || ""); }
+    } catch (e) {} })();
+    </script>
+
+    """
 
     /// Trang hoàn chỉnh từ khuôn của trang.
     static func page(_ html: String, active: String) -> String {
         html.replacingOccurrences(of: "/*THEME*/", with: css).replacingOccurrences(of: "<!--NAV-->", with: nav(active: active))
-            .replacingOccurrences(of: "<!--UI-->", with: "<script>\n" + ui + "</script>")
+            .replacingOccurrences(of: "<!--UI-->", with: (active == "/panel.html" ? "" : enter) + "<script>\n" + ui + "</script>")
     }
 
     static let css = #"""
   /* ===== Giao diện chung ===== */
-  :root { --tint: #0a84ff; --line: rgba(128,128,128,.3); --fill: rgba(128,128,128,.14); --side: rgba(128,128,128,.08);
-    --card: rgba(128,128,128,.05); --err: #ff453a; --ok: #30d158; }
-  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 64px; }
-  body { font-family: -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; line-height: 1.45;
+  :root { --tint: #1467c8; --line: #e1e6ed; --fill: #f0f3f7; --side: #fff; --card: #fff; --page: #f4f6f9; --text: #182230; --mute: #66758a; --head: #0f2f57; --on: #e8f1fc; --err: #cf3028; --ok: #0b8058; }
+  @media (prefers-color-scheme: dark) { :root { --tint: #5aa9ff; --line: #273241; --fill: #202a37; --side: #161d27; --card: #161d27; --page: #0e131a; --text: #e6ecf4; --mute: #93a3b8; --head: #0b1d35; --on: #19304d; --err: #ff6b62; --ok: #2fbf8b; } }
+  html { -webkit-text-size-adjust: 100%; scroll-padding-top: 64px; background: var(--page); }
+  body { font: 14px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--page); color: var(--text);
     padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
   section { background: var(--card); border-color: var(--line); } h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  button, input, select, textarea { border-radius: 9px; }
+  button, input, select, textarea { border-radius: 8px; font-size: 14px; } h1 { font-size: 1.15rem; } button { background: var(--tint); }
   button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
   button.danger { background: var(--err); color: #fff; }
   a { color: var(--tint); }
@@ -41,13 +75,14 @@ enum WebTheme {
   @media (max-width: 899px) { body { max-width: none; } body > *:not(nav):not(.mocmenu) { max-width: 760px; margin-left: auto; margin-right: auto; } }
   nav.moc { display: flex; align-items: center; gap: 4px; position: sticky; top: 0; z-index: 20; margin: -16px -16px 12px; padding: 8px 12px;
     padding-top: max(8px, env(safe-area-inset-top)); overflow-x: auto; -webkit-overflow-scrolling: touch; scrollbar-width: none;
-    background: Canvas; border-bottom: 1px solid var(--line); }
+    background: var(--card); border-bottom: 1px solid var(--line); }
+  nav.moc h4 { display: none; }
   nav.moc::-webkit-scrollbar { display: none; }
   nav.moc strong { display: none; }
-  nav.moc a { flex: none; display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 9px; color: inherit;
-    text-decoration: none; white-space: nowrap; font-size: .95rem; }
-  nav.moc a span { width: 1.1em; text-align: center; opacity: .75; }
-  nav.moc a[aria-current] { background: rgba(10,132,255,.16); color: var(--tint); font-weight: 600; }
+  nav.moc a { flex: none; display: inline-flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: inherit;
+    text-decoration: none; white-space: nowrap; }
+  nav.moc a svg { width: 18px; height: 18px; flex: none; stroke: var(--mute); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  nav.moc a[aria-current] { background: var(--on); color: var(--tint); font-weight: 600; } nav.moc a[aria-current] svg { stroke: var(--tint); }
   @media (hover: hover) { nav.moc a:hover { background: var(--fill); } button:not(:disabled):hover { filter: brightness(1.08); } }
   /* Ngón tay: vùng chạm ≥ 44 điểm như iOS; ô nhập ≥ 16px để Safari không tự phóng to. */
   @media (pointer: coarse) { button, select, input:not([type=checkbox]):not([type=radio]) { min-height: 44px; } input, select, textarea { font-size: max(16px, 1rem); }
@@ -57,9 +92,9 @@ enum WebTheme {
   @media (min-width: 900px) {
     body { max-width: none; margin: 0; padding: 20px 28px 28px 260px; }
     nav.moc { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 2px;
-      margin: 0; padding: 16px 10px; overflow-y: auto; background: var(--side); border-bottom: 0; border-right: 1px solid var(--line); }
-    nav.moc strong { display: block; padding: 4px 12px 12px; font-size: 1.05rem; }
-    nav.moc a { padding: 10px 12px; }
+      margin: 0; padding: 0 8px 12px; overflow-y: auto; background: var(--side); border-bottom: 0; border-right: 1px solid var(--line); }
+    nav.moc strong { display: block; margin: 0 -8px 4px; padding: 14px 18px; font-size: 16px; background: var(--head); color: #fff; }
+    nav.moc h4 { display: block; margin: 12px 10px 4px; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--mute); }
     body > *:not(nav):not(.mocmenu) { max-width: 1240px; }
   }
   @media (min-width: 1280px) {
@@ -69,7 +104,7 @@ enum WebTheme {
   }
   /* Menu ngữ cảnh: con trỏ -> hộp nhỏ cạnh chuột; ngón tay trên màn hẹp -> tấm dưới đáy. */
   .mocmenu { position: fixed; z-index: 100; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); max-height: calc(100vh - 16px); overflow: auto;
-    background: Canvas; color: CanvasText; border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: 0 10px 34px rgba(0,0,0,.35);
+    background: var(--card); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 5px; box-shadow: 0 10px 34px rgba(0,0,0,.35);
     -webkit-user-select: none; user-select: none; }
   .mocmenu button { display: flex; width: 100%; gap: 10px; align-items: center; text-align: left; background: transparent; color: inherit; padding: 8px 10px; border-radius: 8px; min-height: 36px; }
   .mocmenu button:focus, .mocmenu button:not(:disabled):hover { background: var(--fill); outline: 0; filter: none; }

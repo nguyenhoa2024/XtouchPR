@@ -903,3 +903,5 @@
 "Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu." = "Every computer in the same Wi-Fi can control this device. Turn this off in a network you do not trust. Devices outside the local network still need the password.";
 "Không đóng chính XtouchPR." = "XtouchPR cannot close itself.";
 "Thao tác thành công" = "Operation succeeded";
+"Tự vào Home sau respring" = "Go to the home screen after a respring";
+"Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "Each time SpringBoard restarts, the display turns on and the home screen opens. With a passcode, only the display turns on. After a power-off, open XtouchPR once to start this again.";

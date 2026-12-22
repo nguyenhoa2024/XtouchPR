@@ -321,7 +321,7 @@ final class WebControlServer: ObservableObject {
                 }
             }
         case ("GET", "/panel.html"):
-            respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/#panel")))
+            respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/panel.html")))
         case ("GET", "/matrix_dict"), ("GET", "/matrix_dict.html"):
             // Trang dựng từ điển chữ (= matrix_dict.html gốc): tĩnh, xử lý ảnh trong trình duyệt; lưu qua PUT /api/file (admin).
             respond(conn, HTTPResponse.html(WebTheme.page(WebMatrixDictPage.html, active: "/matrix_dict")))
