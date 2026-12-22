@@ -216,6 +216,14 @@ enum AnchoredFS {
         return (fd, st)
     }
 
+    /// Tạo tệp MỚI (O_EXCL, không theo liên kết) để đọc/ghi; nơi gọi đóng fd.
+    static func createNew(root: Dir, _ comps: [String]) throws -> Int32 {
+        let (dir, name) = try parent(root, comps, create: false)
+        let fd = openat(dir.fd, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { throw fail("tạo \(name)") }
+        return fd
+    }
+
     /// mkdir -p `comps` (thành phần có sẵn phải là thư mục thật, không phải symlink).
     static func makeDirs(root: Dir, _ comps: [String]) throws {
         _ = try walk(root, comps[...], create: true)

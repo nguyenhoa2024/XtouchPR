@@ -88,6 +88,14 @@ for (size, ok) in [(100_000, true), (mocScriptLimit, true), (mocScriptLimit + 1,
     if ok { check(got?.utf8.count == size, "preview \(size) đọc đủ: \(got?.utf8.count ?? -1)") }
     else { check(got == nil, "preview \(size) phải bị từ chối") }
 }
+// văn bản không phải mã chạy bằng engine: trần 2 MiB, không cắt cụt; thay thế dùng trần của tệp
+for (name, size, ok) in [("a.txt", mocScriptLimit + 1, true), ("b.json", TextDocument.textLimit, true), ("c.txt", TextDocument.textLimit + 1, false), ("d.snippet", mocScriptLimit + 1, false), ("e.xui", mocScriptLimit + 1, false)] {
+    let f = tmpDir.appendingPathComponent(name)
+    try! Data(repeating: 0x61, count: size).write(to: f)
+    check(((try? DocumentTools.preview(f))?.utf8.count == size) == ok, "trần của \(name) \(size)")
+}
+let roomy = String(repeating: "a", count: mocScriptLimit + 5)
+check((try? DocumentTools.replacing(roomy, "a", with: "b", sensitive: true, cap: TextDocument.textLimit).get())?.utf8.count == roomy.utf8.count && (try? DocumentTools.replacing(roomy, "a", with: "b", sensitive: true).get()) == nil, "thay thế theo trần của tệp")
 try? FileManager.default.removeItem(at: tmpDir)
 
 // R9-04: mẫu thay phân tích MỘT lần; nhóm không tồn tại bị bỏ ngay khi phân tích -> không nhân công việc

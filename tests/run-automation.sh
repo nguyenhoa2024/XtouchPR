@@ -296,7 +296,7 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/PathBytes.swift iOS/FileDownload.swift tests/filedownload/main.swift -o "$dir/filedownload"
   "$dir/filedownload" | tail -1 | grep -q "FILEDOWNLOAD OK"
   echo "PASS: FileDownload (URL http/https, tên tệp an toàn, đích không ghi đè)"
-  swiftc -O iOS/DocumentTools.swift tests/doctools/main.swift -o "$dir/doctools"
+  swiftc -O iOS/PathBytes.swift iOS/DocumentTools.swift iOS/TextDocument.swift iOS/Localization.swift tests/doctools/main.swift -o "$dir/doctools"
   "$dir/doctools" | tail -1 | grep -q "DOCTOOLS OK"
   echo "PASS: DocumentTools (tìm/thay thường + regex có ngân sách thời gian, mẫu thay có trần, preview không cắt cụt)"
   swiftc -O iOS/LicensePolicy.swift tests/licensepolicy/main.swift -o "$dir/licensepolicy"
@@ -409,6 +409,19 @@ if command -v swiftc >/dev/null 2>&1; then
     "$dir"/mz/*.o -lz -lcrypto -o "$dir/updatepackage"
   "$dir/updatepackage" "$dir/upd" | tail -1 | grep -q "UPDATEPACKAGE OK"
   echo "PASS: UpdatePackage (trang upgrade: nhận dạng .tipa/.ipa/.deb/.xpa, phiên bản, gói cụt/khác ứng dụng)"
+  mkdir -p "$dir/zf"
+  python3 -I tests/zipfiles/fixtures.py "$dir/zf" >/dev/null
+  swiftc -O -import-objc-header tests/zipfiles/bridge.h "${WEB[@]}" iOS/UpdatePackage.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift iOS/WebApiCompat.swift iOS/WebPathPolicy.swift iOS/ZipFiles.swift \
+    tests/zipfiles/main.swift "$dir"/mz/*.o -lz -lcrypto -o "$dir/zipfiles"
+  "$dir/zipfiles" "$dir/zf" tests/zipfiles/fixtures.py | tail -1 | grep -q "ZIPFILES OK"
+  echo "PASS: ZipFiles (xem/nén/giải nén mọi loại tệp, mật khẩu AES, không thoát gốc, huỷ, ZIP cụt; đối chiếu bằng zipfile của Python)"
+  swiftc -O iOS/PathBytes.swift iOS/Localization.swift iOS/ObjectTree.swift tests/objecttree/main.swift -o "$dir/objecttree"
+  "$dir/objecttree" | tail -1 | grep -q "OBJECTTREE OK"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/ScriptLog.swift tests/scriptlog/main.swift -o "$dir/scriptlog"
+  "$dir/scriptlog" | tail -1 | grep -q "SCRIPTLOG OK"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/CodeTheme.swift tests/codetheme/main.swift -o "$dir/codetheme"
+  "$dir/codetheme" . | tail -1 | grep -q "CODETHEME OK"
+  echo "PASS: trình xem plist/JSON, tệp nhật ký script (xoay vòng, không ghi xuyên liên kết), giao diện màu .tmTheme (độ tương phản, bộ chọn scope)"
   for f in iOS/AutoBridge.c tests/hoststub.c tests/xui/host.c "${LUA[@]}"; do cc -std=c11 -O1 -DMOC_NO_HOSTSTUB_ZIP -I Lua -I iOS -c "$f" -o "$dir/xo/$(tr / _ <<<"$f").o" 2>/dev/null; done
   swiftc -O -import-objc-header tests/xui/bridge.h iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/UpdatePackage.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift \
     iOS/WebApiCompat.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/XuiModel.swift iOS/XppPackage.swift iOS/PickerCode.swift iOS/SnippetSpec.swift \

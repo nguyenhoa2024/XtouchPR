@@ -21,11 +21,11 @@ def check(ok, msg):
 DEV = [{"id": "A", "ip": "192.168.1.5", "port": 46980, "name": "iPhone phòng khách", "model": "iPhone", "version": "0.3", "system": "15.8", "login": True, "state": "", "ok": True},
        {"id": "B", "ip": "192.168.1.6", "port": 46952, "name": "Máy gốc", "model": "iPhone8,1", "version": "1.3.8", "system": "13.5", "login": False, "state": "", "ok": True}]
 # Kịch bản mạng cho một đường dẫn: danh sách (trễ giây, mã HTTP, thân | None = trả lời thường), dùng lần lượt.
-plan = {}
+plan, trace = {}, []                         # trace: [khoá, mã, lúc nhận, lúc trả lời]
 def scripted(h, key):
     q = plan.get(key)
     if not q: return False
-    delay, code, data = q.pop(0); time.sleep(delay)
+    delay, code, data = q.pop(0); n = len(trace); trace.append([key, code, time.monotonic(), None]); time.sleep(delay); trace[n][3] = time.monotonic()
     if code is None: return False
     try: h.send(code, data)
     except OSError: pass
@@ -66,7 +66,7 @@ class H(http.server.BaseHTTPRequestHandler):
         b = self.body(); calls.append(("PUT", self.path, b[:64], dict(self.headers)))
         if scripted(self, "PUT " + self.path.split("?")[0]): return
         if self.path.startswith("/api/update/package"):
-            uploads["a"] = {"file": "moi.tipa", "version": "0.4", "build": "2", "size": len(b), "problem": "", "order": 1}
+            uploads["a"] = {"file": "moi.tipa", "kind": "tipa", "name": "X", "identifier": "com.x", "minimumOS": "15.0", "version": "0.4", "build": "2", "size": len(b), "problem": "", "order": 1}
             return self.ok({"package": uploads["a"], "guide": "Hướng dẫn cài tay"})
         self.send(204)
     def do_DELETE(self):
@@ -248,11 +248,11 @@ calls.clear(); check(v.js(pickf % "new File(['x'],'b.lua')") == [True, True] and
 # ---- upgrade: danh sách về trễ, mất kết nối, phản hồi lỗi
 uploads.clear(); plan["GET /api/update"] = [(1.0, 200, {"code": 0, "data": {"name": "X", "identifier": "c", "version": "0.3", "build": "1", "guide": "", "packages": []}})]
 v = View(820, 1180); v.load("/upgrade")
-PKG = {"file": "moi.tipa", "version": "0.4", "build": "2", "size": 6, "problem": "", "order": 1}
+PKG = {"file": "moi.tipa", "kind": "tipa", "name": "X", "identifier": "com.x", "minimumOS": "15.0", "version": "0.4", "build": "2", "size": 6, "problem": "", "order": 1}
 dropu = "var f=new File(['PK..'],'%s'); var e=new DragEvent('drop',{bubbles:true,cancelable:true}); Object.defineProperty(e,'dataTransfer',{value:{files:[f]}}); document.getElementById('drop').dispatchEvent(e); return document.getElementById('msg').textContent;"
 v.js(dropu % "moi.tipa"); v.wait(0.35); one = v.js("return document.querySelectorAll('#list li').length;"); v.wait(1.0)
 check(one == 1 and v.js("return document.querySelectorAll('#list li').length;") == 1, "upgrade: danh sách cũ về trễ không xoá gói vừa nhận")
-for bad in ({"code": 0}, {"code": 0, "data": {}}, {"code": 0, "data": {"package": 5}}, {"code": 0, "data": {"package": {"file": "x"}}}, {"code": 0, "data": {"package": dict(PKG, size=-1)}}, {"code": 0, "data": {"package": dict(PKG, order=7)}}, {"code": 0, "data": {"package": dict(PKG, order=None)}},
+for bad in ({"code": 0}, {"code": 0, "data": {}}, {"code": 0, "data": {"package": 5}}, {"code": 0, "data": {"package": {"file": "x"}}}, {"code": 0, "data": {"package": dict(PKG, size=-1)}}, {"code": 0, "data": {"package": dict(PKG, order=7)}}, {"code": 0, "data": {"package": dict(PKG, order=None)}}, {"code": 0, "data": {"package": dict(PKG, size=1.5)}}, {"code": 0, "data": {"package": dict(PKG, size=9007199254740992)}}, {"code": 0, "data": {"package": dict(PKG, problem="hỏng")}}, {"code": 0, "data": {"package": {k: v for k, v in PKG.items() if k != "minimumOS"}}},
             {"code": 0, "data": {"package": dict(PKG, problem=1)}}, "x"):
     plan["PUT /api/update/package"] = [(0, 200, bad)]; v.js(dropu % "moi.tipa"); v.wait(0.35)
     check(v.js("return [document.getElementById('msg').className, document.getElementById('choose').disabled, document.getElementById('progBox').className.indexOf('hidden')>=0];") == ["err", False, True], "upgrade: phản hồi sai khuôn %s" % bad)
@@ -271,8 +271,9 @@ for how, code in (("DELETE", 401), ("DELETE", 403), ("PUT", 401), ("PUT", 403), 
     else: plan["GET /api/update"] = [(0, code, {"error": "x"})]; v.js("document.querySelector('#list button').click(); return 1;")
     v.wait(0.4); check(v.js(OFF) == [True, 0, True], "upgrade: mất quyền ở %s %d khoá trang: %s" % (how, code, v.js(OFF))); v.clean("upgrade mất quyền"); v.close()
 # lần đọc CŨ trả 401 sau khi lần đọc mới đã bắt đầu, lần mới trả 200 về sau cùng: vẫn phải khoá
-uploads.clear(); plan["GET /api/update"] = [(0.5, 401, {"error": "x"}), (0.9, None, None)]; v = View(820, 1180); v.load("/upgrade", 0.05); v.js(dropu % "moi.tipa"); v.wait(1.5)
-check(sum(1 for c in calls if c[1] == "/api/update") >= 2 and v.js(OFF) == [True, 0, True], "upgrade: 401 của lần đọc cũ vẫn khoá trang: %s" % v.js(OFF)); v.clean("upgrade 401 trễ"); v.close()
+uploads.clear(); trace.clear(); plan["GET /api/update"] = [(0.8, 401, {"error": "x"}), (1.2, None, None)]; v = View(820, 1180); v.load("/upgrade", 0.05); v.js(dropu % "moi.tipa"); v.wait(2.0)
+check([t[1] for t in trace] == [401, None] and trace[1][2] < trace[0][3] < trace[1][3], "upgrade: lần đọc mới bắt đầu trước khi lần cũ trả 401 và xong sau nó: %s" % trace)
+check(v.js(OFF) == [True, 0, True], "upgrade: 401 của lần đọc cũ vẫn khoá trang: %s" % v.js(OFF)); v.clean("upgrade 401 trễ"); v.close()
 plan.clear(); uploads.clear()
 
 # ---- trang upgrade

@@ -10,6 +10,7 @@ int moc_host_device_str(const char *key, char *out, size_t cap);
 int moc_host_screen_size(double *w, double *h);
 void moc_xui_unlock(void);
 int moc_host_zip_open2(const char *path, int flags, const char *password, int encryption, void **out);
+int moc_host_zip_open_fd(int fd, int writing, const char *password, int aes, void **out_handle);
 int moc_host_zip_count(void *h, int *out);
 int moc_host_zip_entry_name(void *h, int i, char *out, size_t cap);
 int moc_host_zip_entry_size(void *h, int i, size_t *out);

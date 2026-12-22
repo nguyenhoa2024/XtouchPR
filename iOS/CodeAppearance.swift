@@ -14,6 +14,8 @@ struct CodeAppearance: ViewModifier {
 struct CodeSettings: View {
     @AppStorage("codeFont") private var font = 0
     @AppStorage("palette") private var palette = 0
+    @AppStorage("codeTheme") private var theme = ""
+    @State private var files: [CodeTheme] = []
     @AppStorage("autoIndent") private var autoIndent = false
     @AppStorage("softTabs") private var softTabs = true
     @AppStorage("capitalize") private var capitalize = false
@@ -28,11 +30,11 @@ struct CodeSettings: View {
     @AppStorage("autoFullscreen") private var autoFullscreen = false
 
     /// Mọi khoá của trình soạn thảo (khôi phục mặc định = xoá khoá).
-    static let keys = ["codeFont", "palette", "autoIndent", "softTabs", "capitalize", "correction", "autoBrackets", "spellCheck",
+    static let keys = ["codeFont", "palette", "codeTheme", "autoIndent", "softTabs", "capitalize", "correction", "autoBrackets", "spellCheck",
                        "lineNumbers", "wordWrap", "hangingIndent", "invisibles", "keyRow", "autoFullscreen", "editorReadOnly"]
     /// Tên hiển thị các mục (ô tìm trong Cài đặt).
     static var labels: [String] {
-        [tr("Số dòng"), tr("Tự xuống dòng"), tr("Thụt các dòng bị gói"), tr("Tự chèn ngoặc và dấu nháy"), tr("Kiểm tra chính tả"),
+        [tr("Giao diện màu của trình soạn"), tr("Số dòng"), tr("Tự xuống dòng"), tr("Thụt các dòng bị gói"), tr("Tự chèn ngoặc và dấu nháy"), tr("Kiểm tra chính tả"),
          tr("Hiện khoảng trắng và dấu xuống dòng"), tr("Hàng phím phụ trên bàn phím"), tr("Tự mở toàn màn hình khi sửa")]
     }
 
@@ -47,6 +49,16 @@ struct CodeSettings: View {
             Text(tr("Biển")).tag(1)
             Text(tr("Mùa thu")).tag(2)
         }
+        .disabled(!theme.isEmpty)
+        // Bộ có sẵn + tệp .tmTheme trong thư mục themes/.
+        Picker(tr("Giao diện màu của trình soạn"), selection: $theme) {
+            Text(tr("Theo hệ thống")).tag("")
+            ForEach(CodeTheme.builtin) { Text(tr($0.name)).tag($0.id) }
+            ForEach(files) { Text(verbatim: $0.name).tag($0.id) }
+            if theme.hasPrefix("file:"), !files.contains(where: { $0.id == theme }) { Text(verbatim: String(theme.dropFirst(5)) + " — " + tr("không đọc được")).tag(theme) }
+        }
+        .task { let home = Explorer.home; files = await Task.detached { CodeTheme.files(home: home) }.value }
+        Text(tr("Thêm giao diện màu: chép tệp .tmTheme vào thư mục themes.")).font(.caption).foregroundColor(.secondary)
         // Hai nhóm: ViewBuilder của SDK cũ nhận tối đa 10 mục một khối.
         Group {
             Toggle(tr("Thụt lề theo dòng trước"), isOn: $autoIndent)

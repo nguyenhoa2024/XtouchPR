@@ -105,6 +105,11 @@ final class AutomationHost: ObservableObject {
 
     /// Thêm dòng vào nhật ký hiển thị (main): giữ trần 1000 dòng + đếm cho luồng nhật ký.
     private func pushLines(_ lines: [String]) {
+        if ScriptLog.enabled {
+            ScriptLog.shared.append(lines)
+            let bad = lines.filter { $0.hasPrefix("⛔︎") }
+            if !bad.isEmpty { ScriptLog.shared.append(bad, to: ScriptLog.errors) }
+        }
         log.append(contentsOf: lines)
         logTotal += lines.count
         if log.count > 1000 { log.removeFirst(log.count - 1000) }
@@ -323,7 +328,7 @@ final class AutomationHost: ObservableObject {
     /// Mã + ngữ cảnh để chạy một mục: tệp .lua, hoặc gói .xpp (Info.lua → kiểm yêu cầu → Executable). Đọc đĩa; gọi được từ mọi luồng.
     struct Program { let code: String, label: String, context: ScriptContext, file: URL }
     func program(_ url: URL, bundle owner: URL? = nil) -> Result<Program, XppPackage.Failure> {
-        var file = url, bundle = owner?.path
+        var file = url, bundle = (owner ?? XppPackage.owner(of: url, root: Explorer.home))?.path
         if XppPackage.isBundle(url) {
             do {
                 let info = try XppPackage.info(url)

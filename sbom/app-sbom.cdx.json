@@ -135,23 +135,6 @@
       "properties": [
         { "name": "provenance", "value": "Apple platform libz (system), linked not bundled" }
       ]
-    },
-    {
-      "type": "library",
-      "name": "ZIPFoundation",
-      "version": "0.9.21",
-      "description": "Swift ZIP archive library (Swift Package Manager) used by iOS/DocumentArchive.swift and iOS/ZipHost.swift for document import/export.",
-      "purl": "pkg:swift/github.com/weichsel/ZIPFoundation@0.9.21",
-      "licenses": [{ "license": { "id": "MIT" } }],
-      "copyright": "Copyright (c) 2017-2026 Thomas Zoechling",
-      "scope": "required",
-      "externalReferences": [
-        { "type": "vcs", "url": "https://github.com/weichsel/ZIPFoundation.git" }
-      ],
-      "properties": [
-        { "name": "git_revision", "value": "e7048f0569f0ba37df26f8357f560b9d25e9a284" },
-        { "name": "provenance", "value": "SwiftPM package pinned by revision in project.yml (packages.ZIPFoundation)" }
-      ]
     }
   ]
 }

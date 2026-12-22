@@ -30,10 +30,13 @@ int moc_proc_set(const char *key, const char *value);
 int moc_proc_exchange(const char *key, const char *value, char **old, size_t *old_n);   /* như trên, *old = giá trị cũ (free()) hoặc NULL */
 // Đọc tệp ZIP qua backend minizip-ng (iOS/ZipBackend.c). 0 = OK; buf của _read: free(). close(h, 1) = bỏ handle.
 int moc_host_zip_open2(const char *path, int flags, const char *password, int aes, void **out_handle);
+/* Như open2 trên fd đã mở; luôn nhận quyền sở hữu fd. */
+int moc_host_zip_open_fd(int fd, int writing, const char *password, int aes, void **out_handle);
 int moc_host_zip_count(void *h, int *out_count);
 int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap);
 int moc_host_zip_entry_size(void *h, int idx, long *out_size);
 int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen);
+int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len);
 int moc_host_zip_close(void *h, int discard);
 // Kho proc_* cho route /proc_* của Web Control. Chuỗi trả về: free(); NULL = không có. push trả kích thước (0 = thất bại).
 char *moc_proc_get_copy(const char *key, size_t *n);

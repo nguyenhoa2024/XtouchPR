@@ -89,6 +89,7 @@ struct AutomationPanel: View {
                     Button(tr("Xóa nhật ký"), role: .destructive) { host.clear() }
                 }
             }
+            Section(tr("Tệp nhật ký")) { ScriptLogRows() }
         }
         .navigationTitle(tr("Tự động hóa"))
     }

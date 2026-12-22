@@ -139,19 +139,40 @@ enum ZipReader {
         deinit { moc_host_zip_close(h, 1) }
     }
 
-    static func open(_ path: String, maxEntries: Int = 50_000) -> UpdatePackage.Zip? {
+    static func open(_ path: String, password: String? = nil) -> UpdatePackage.Zip? {
         var raw: UnsafeMutableRawPointer?
-        guard moc_host_zip_open2(path, 8 /* RDONLY */, nil, 0, &raw) == 0, let raw else { return nil }
+        guard moc_host_zip_open2(path, 8 /* RDONLY */, password, 0, &raw) == 0, let raw else { return nil }
+        return wrap(raw)
+    }
+    /// Đọc từ fd đã mở; fd được đóng khi Zip bị bỏ (kể cả khi lỗi).
+    /// legacyNames: tên không phải UTF-8 (ZIP tạo trên Windows cũ) đọc theo GB18030 rồi CP437; mặc định coi là không đọc được.
+    static func open(fd: Int32, password: String? = nil, legacyNames: Bool = false) -> UpdatePackage.Zip? {
+        var raw: UnsafeMutableRawPointer?
+        guard moc_host_zip_open_fd(fd, 0, password, 0, &raw) == 0, let raw else { return nil }
+        return wrap(raw, legacyNames)
+    }
+
+    static func name(_ bytes: [UInt8], legacy: Bool) -> String? {
+        if let s = String(validatingUTF8: bytes.map { CChar(bitPattern: $0) } + [0]) { return s }
+        guard legacy else { return nil }
+        for cf: UInt in [0x0632 /* GB18030 */, 0x0400 /* DOS Latin US (CP437) */] {
+            if let s = String(data: Data(bytes), encoding: String.Encoding(rawValue: 0x8000_0000 | cf)), !s.isEmpty, !s.contains("\u{FFFD}") { return s }
+        }
+        return nil
+    }
+
+    private static func wrap(_ raw: UnsafeMutableRawPointer, _ legacy: Bool = false) -> UpdatePackage.Zip? {
         let box = Box(raw)
         var n: Int32 = 0
-        guard moc_host_zip_count(raw, &n) == 0, n >= 0, Int(n) <= maxEntries else { return nil }
+        guard moc_host_zip_count(raw, &n) == 0, n >= 0 else { return nil }
         var list: [(name: String, size: Int)] = []
         var buf = [CChar](repeating: 0, count: 4096)
         for i in 0 ..< n {
             var size = 0
-            // Tên quá dài/không đọc được: giữ chỗ (chỉ số phải khớp) nhưng không bao giờ trùng tên cần tìm.
+            // Tên quá dài hoặc có NUL: giữ chỗ bằng chuỗi rỗng (chỉ số phải khớp). Nơi giải nén coi tên rỗng là lỗi, không bỏ qua.
             let ok = moc_host_zip_entry_name(raw, i, &buf, buf.count) == 0 && moc_host_zip_entry_size(raw, i, &size) == 0
-            list.append(ok ? (String(cString: buf), size) : ("", 0))
+            let text = ok ? name(buf.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, legacy: legacy) : nil
+            list.append(text.map { ($0, size) } ?? ("", 0))
         }
         return UpdatePackage.Zip(entries: list, read: { i in
             var out: UnsafeMutablePointer<UInt8>?, len = 0

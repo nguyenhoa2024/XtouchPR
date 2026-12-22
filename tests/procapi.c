@@ -21,6 +21,9 @@ int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,siz
 int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
 
 static int fails;
+/* Từ lần cấp phát thứ g_fail_at của luồng này trở đi, mọi lần cấp phát (Lua và native) đều thất bại; 0 = tắt. */
+static _Thread_local long g_fail_at, g_allocs;
+int moc_test_alloc_fails(void){ return g_fail_at && ++g_allocs >= g_fail_at; }
 /* want: các đoạn phải có trong câu trả lời, cách nhau bằng '|'; "!x" = không được có x. */
 static void ask(int line, const char *kind, const char *op, const char *body, int code, const char *want){
     int st = 0; char *r = moc_proc_api(kind, op, body, strlen(body), &st), buf[1024], *save = NULL; int bad = st != code || !r;
@@ -49,11 +52,38 @@ static void *swapper(void *arg){
     }
     return NULL;
 }
+#if defined(__SANITIZE_THREAD__)                                                    /* TSan tìm tranh chấp giữa luồng: quét thưa là đủ. Quét từng lần cấp phát ở bản thường và ASan */
+#define BUOC 97
+#else
+#define BUOC 1
+#endif
+/* Kho của khoá "loi" thành chuỗi "giá trị|phần tử,phần tử,"; lấy hết phần tử ra. */
+static void kho(char *out, size_t cap){
+    size_t n; char *p = moc_proc_get_copy("loi",&n); int m = snprintf(out,cap,"%s|",p ? p : ""); free(p);
+    while((p = moc_proc_queue_pop("loi",&n)) != NULL){ m += snprintf(out+m,cap-(size_t)m,"%s,",p); free(p); }
+}
+/* Cho `op` thất bại ở TỪNG lần cấp phát (Lua và native): trả 200 thì kho phải đúng `after`, trả lỗi thì kho phải đúng `before`, so nguyên văn. */
+static void nhung_loi(int line, const char *kind, const char *op, const char *body, const char *cu, int day, const char *before, const char *after){       /* day: số phần tử "z" thêm sau a, b */
+    char now[2048]; int st, ok = 0, bad = 0; long total = 1L << 40;
+    for(long at = total; at && !bad; at = at > total ? 1 : at == total + 1 ? 0 : at + BUOC > total + 1 ? total + 1 : at + BUOC){                 /* lượt đầu: không lỗi, chỉ đếm; rồi 1…total+1 */
+        kho(now,sizeof now); moc_proc_set("loi",cu); moc_proc_queue_push("loi","a"); moc_proc_queue_push("loi","b"); for(int i=0;i<day;i++) moc_proc_queue_push("loi","z");
+        int dem = at == 1L << 40;
+        g_allocs = 0; g_fail_at = at; char *r = moc_proc_api(kind, op, body, strlen(body), &st); g_fail_at = 0;
+        if(dem) total = g_allocs;
+        kho(now,sizeof now);
+        if(strcmp(now, st == 200 ? after : before) || (st == 200 && !r)){ bad = 1; printf("FAIL %d: %s/%s hỏng ở lần cấp phát %ld/%ld -> %d nhưng kho: %s\n", line, kind, op, at, total, st, now); }
+        ok += st == 200; free(r);
+        if(dem) at = total + 2;
+        else if(at == total + 1) break;
+    }
+    g_allocs = 0;
+    if(bad || ok < 2 || total < 100){ __atomic_add_fetch(&fails,1,__ATOMIC_SEQ_CST); printf("FAIL %d: %s/%s: %d lần thành công, %ld lần cấp phát\n", line, kind, op, ok, total); }
+}
 static void lua(int line, const char *code){ char out[2048]; if(moc_auto_run(code, out, sizeof out)){ fails++; printf("FAIL %d: %s\n", line, out); } }
 #define LUA(code) lua(__LINE__, code)
 int main(void){
     char out[1024];
-    alarm(300);                                                                                /* treo (vd. vòng lặp trong __gc) -> tiến trình bị giết, không chờ mãi */
+    alarm(900);                                                                                /* treo (vd. vòng lặp trong __gc) -> tiến trình bị giết, không chờ mãi */
     /* ngân sách 64 MiB tính GỘP chuỗi + mảng nở ra: đúng lúc mảng 4096 ô phải nhân đôi thì không còn đủ cho cả hai */
     LUA("local v = ('x'):rep(16351 - 32) for i = 1, 4096 do assert(proc_queue_push('ns', v) == i) end assert(proc_queue_push('ns', v) == 0, 'vượt ngân sách') assert(proc_queue_size('ns') == 4096) "
         "assert(proc_queue_push('ns', v, 4096) == 4096) assert(#proc_queue_clear('ns') == 4096)");
@@ -112,6 +142,14 @@ int main(void){
     ASK("queue","push","{\"key\":\"q\",\"value\":\"x\",\"max_size\":0}",400,"argument error"); ASK("queue","push","{\"key\":\"q\",\"value\":\"x\",\"max_size\":1.5}",400,"argument error"); ASK("queue","push","{\"key\":\"q\",\"value\":\"x\",\"max_size\":\"3\"}",400,"argument error"); ASK("queue","push","{\"key\":\"q\",\"value\":\"x\",\"max_size\":1e30}",400,"argument error"); ASK("queue","push","{\"key\":\"q\",\"value\":\"x\",\"max_size\":null}",400,"argument error"); ASK("value","get","{\"key\":null}",400,"argument error"); ASK("value","get","null",400,"argument error");
     ASK("queue","push","{\"key\":\"m3\",\"value\":\"/w==\",\"value_encoding\":\"base64\"}",200,"\"size\":1"); ASK("queue","push","{\"key\":\"m3\",\"value\":\"c\"}",200,"\"size\":2"); ASK("queue","pop-back","{\"key\":\"m3\"}",200,"\"value\":\"c\"|!encoding"); ASK("queue","pop","{\"key\":\"m3\"}",200,"\"value\":\"/w==\"|base64"); ASK("queue","read","{\"key\":\"m3\"}",200,"\"values\":[]");
     ASK("queue","push","{\"key\":\"m2\",\"value\":\"x\",\"max_size\":20000}",200,"\"size\":1"); ASK("queue","push","{\"key\":\"m2\",\"value\":\"x\",\"max_size\":1.0}",200,"\"size\":1"); ASK("queue","push","{\"key\":\"q\",\"value\":\"\"}",200,"\"size\":0");
+    /* lỗi cấp phát ở BẤT KỲ chỗ nào: không có thao tác nào đổi kho rồi mà báo lỗi, hoặc báo xong mà chưa đổi */
+    const char *K = "{\"key\":\"loi\"}", *V = "{\"key\":\"loi\",\"value\":\"a\"}"; char cu[128], nguyen[160], b1[160];     /* giá trị cũ dài hơn 40 byte: không nằm sẵn trong bảng chuỗi ngắn của Lua */
+    memset(cu,'c',100); cu[100] = 0; snprintf(nguyen,sizeof nguyen,"%s|a,b,",cu);
+#define SAU(ds) (snprintf(b1,sizeof b1,"%s|" ds,cu), b1)
+    nhung_loi(__LINE__, "value","put", "{\"key\":\"loi\",\"value\":\"mới\"}", cu, 0, nguyen, "mới|a,b,"); nhung_loi(__LINE__, "queue","push", V, cu, 0, nguyen, SAU("a,b,a,")); nhung_loi(__LINE__, "queue","push-front", V, cu, 0, nguyen, SAU("a,a,b,"));
+    nhung_loi(__LINE__, "queue","pop-front", K, cu, 0, nguyen, SAU("b,")); nhung_loi(__LINE__, "queue","pop", K, cu, 0, nguyen, SAU("a,")); nhung_loi(__LINE__, "queue","pop-value", V, cu, 0, nguyen, SAU("b,")); nhung_loi(__LINE__, "queue","clear", K, cu, 0, nguyen, SAU(""));
+    char day8[200], day9[200]; snprintf(day8,sizeof day8,"%s|a,b,z,z,z,z,z,z,",cu); snprintf(day9,sizeof day9,"%sa,",day8);                       /* 8 phần tử = mảng vừa đầy: lần thêm này phải nở mảng */
+    nhung_loi(__LINE__, "queue","push", V, cu, 6, day8, day9); snprintf(day9,sizeof day9,"%s|a,a,b,z,z,z,z,z,z,",cu); nhung_loi(__LINE__, "queue","push-front", V, cu, 6, day8, day9);
     int g1 = 1, g2 = 2001; pthread_t a, b; pthread_create(&a,NULL,swapper,&g1); pthread_create(&b,NULL,swapper,&g2); pthread_join(a,NULL); pthread_join(b,NULL);
     size_t cn = 0; char *cuoi = moc_proc_get_copy("doi",&cn); if(cuoi) seen[atoi(cuoi)]++; free(cuoi);
     for(int i=0;i<=4000;i++) if(seen[i] != 1){ fails++; printf("FAIL proc_exchange: giá trị %d được trả %d lần\n", i, seen[i]); break; }

@@ -16,8 +16,12 @@
 #include <stdio.h>
 #include <stdint.h>
 #include <time.h>
+#include <errno.h>
+#include <unistd.h>
+#include <sys/stat.h>
 #include "mz.h"
 #include "mz_strm.h"
+#include "mz_strm_buf.h"
 #include "mz_zip.h"
 #include "mz_zip_rw.h"
 
@@ -25,6 +29,8 @@
 #define MOC_ZIP_EXCL     2
 #define MOC_ZIP_TRUNCATE 4
 #define MOC_ZIP_RDONLY   8
+#define MZB_MAX_COUNT 50000                  /* trần số mục và tổng độ dài tên: chặn thư mục trung tâm khổng lồ trước khi cấp phát */
+#define MZB_MAX_NAMES (16u*1024u*1024u)
 #define MZB_MAX_ENTRY (256u*1024u*1024u)   /* trần 1 entry khi đọc (phòng vệ tầng backend) */
 
 typedef struct {
@@ -36,15 +42,55 @@ typedef struct {
     int    n;
     char  *password;
     int    aes;
+    int    at;       /* mục vừa đọc xong (con trỏ thư mục trung tâm đang đứng ở đó), -1 = chưa biết */
+    void  *fds, *buf;  /* luồng theo file descriptor (moc_host_zip_open_fd) + bộ đệm của nó; NULL khi mở theo đường dẫn */
 } MzH;
+
+/* Luồng minizip trên một fd đã mở sẵn: nơi gọi mở tệp an toàn (openat, không theo liên kết) và đọc đúng tệp đó, không mở lại theo đường dẫn. */
+typedef struct { mz_stream stream; int fd; int64_t pos; int32_t err; } FdStream;
+static int32_t fds_is_open(void *s){ return ((FdStream*)s)->fd >= 0 ? MZ_OK : MZ_OPEN_ERROR; }
+static int32_t fds_open(void *s, const char *path, int32_t mode){ (void)path; (void)mode; return fds_is_open(s); }
+static int32_t fds_read(void *v, void *buf, int32_t size){
+    FdStream *s = (FdStream*)v; int32_t got = 0;
+    while(got < size){
+        ssize_t n = pread(s->fd, (char*)buf + got, (size_t)(size - got), (off_t)s->pos);
+        if(n < 0){ if(errno == EINTR) continue; s->err = errno; return MZ_READ_ERROR; }
+        if(!n) break;
+        got += (int32_t)n; s->pos += n;
+    }
+    return got;
+}
+static int32_t fds_write(void *v, const void *buf, int32_t size){
+    FdStream *s = (FdStream*)v; int32_t done = 0;
+    while(done < size){
+        ssize_t n = pwrite(s->fd, (const char*)buf + done, (size_t)(size - done), (off_t)s->pos);
+        if(n <= 0){ if(n < 0 && errno == EINTR) continue; s->err = errno ? errno : EIO; return MZ_WRITE_ERROR; }
+        done += (int32_t)n; s->pos += n;
+    }
+    return done;
+}
+static int64_t fds_tell(void *v){ return ((FdStream*)v)->pos; }
+static int32_t fds_seek(void *v, int64_t offset, int32_t origin){
+    FdStream *s = (FdStream*)v; int64_t base = 0; struct stat st;
+    if(origin == MZ_SEEK_CUR) base = s->pos;
+    else if(origin == MZ_SEEK_END){ if(fstat(s->fd,&st)) return MZ_SEEK_ERROR; base = (int64_t)st.st_size; }
+    else if(origin != MZ_SEEK_SET) return MZ_SEEK_ERROR;
+    if(base + offset < 0) return MZ_SEEK_ERROR;
+    s->pos = base + offset; return MZ_OK;
+}
+static int32_t fds_close(void *v){ (void)v; return MZ_OK; }
+static int32_t fds_error(void *v){ return ((FdStream*)v)->err; }
+static void fds_free(void **v){ if(v && *v){ FdStream *s = (FdStream*)*v; if(s->fd >= 0) close(s->fd); free(s); *v = NULL; } }
+static mz_stream_vtbl fds_vtbl = { fds_open, fds_is_open, fds_read, fds_write, fds_tell, fds_seek, fds_close, fds_error, NULL, fds_free, NULL, NULL };
 
 static void mzh_free_cache(MzH *z){
     if(z->names){ for(int i=0;i<z->n;i++) free(z->names[i]); free(z->names); z->names=NULL; }
     free(z->sizes); z->sizes=NULL; z->n=0;
 }
 
+int moc_host_zip_close(void *h, int discard);
 static int reader_enum(MzH *z){
-    int cap=16;
+    int cap=16; size_t names=0;
     z->names=(char**)malloc((size_t)cap*sizeof(char*));
     z->sizes=(long*)malloc((size_t)cap*sizeof(long));
     z->n=0;
@@ -65,8 +111,10 @@ static int reader_enum(MzH *z){
             z->sizes=ns;
         }
         const char *fn = info->filename ? info->filename : "";
-        z->names[z->n] = strdup(fn);
-        if(!z->names[z->n]) return 1;
+        size_t len = strlen(fn);
+        if(z->n >= MZB_MAX_COUNT || (names += len + 1) > MZB_MAX_NAMES) return 1;
+        z->names[z->n] = NULL;
+        if(len == info->filename_size && !(z->names[z->n] = strdup(fn))) return 1;      /* tên có NUL ở giữa: để NULL -> hỏi tên báo lỗi, không cắt cụt */
         z->sizes[z->n] = (long)info->uncompressed_size;
         z->n++;
         rc = mz_zip_reader_goto_next_entry(z->r);
@@ -96,9 +144,41 @@ int moc_host_zip_open2(const char *path, int flags, const char *password, int ae
         if(!z->r){ free(z->password); free(z); return 1; }
         if(z->password) mz_zip_reader_set_password(z->r, z->password);
         if(mz_zip_reader_open_file(z->r, path)!=MZ_OK){ mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
+        z->at = -1;
         if(reader_enum(z)!=0){ mzh_free_cache(z); mz_zip_reader_close(z->r); mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
     }
     *out=z;
+    return 0;
+}
+
+/* Như open2 nhưng trên fd đã mở (O_RDONLY để đọc, O_RDWR trên tệp mới rỗng để ghi). LUÔN nhận quyền sở hữu fd, kể cả khi lỗi. */
+int moc_host_zip_open_fd(int fd, int writing, const char *password, int aes, void **out){
+    if(out) *out = NULL;
+    FdStream *s = fd >= 0 ? (FdStream*)calloc(1,sizeof *s) : NULL;
+    MzH *z = (MzH*)calloc(1,sizeof *z);
+    if(!s || !z || !out){ if(fd >= 0) close(fd); free(s); free(z); return 1; }
+    s->stream.vtbl = &fds_vtbl; s->fd = fd;
+    z->fds = s; z->at = -1; z->writing = writing;
+    int ok = (z->buf = mz_stream_buffered_create()) != NULL && mz_stream_set_base(z->buf, z->fds) == MZ_OK;
+    if(ok && password && *password){ ok = (z->password = strdup(password)) != NULL; z->aes = aes ? 1 : 0; }
+    ok = ok && mz_stream_open(z->buf, "fd", writing ? MZ_OPEN_MODE_READWRITE|MZ_OPEN_MODE_CREATE : MZ_OPEN_MODE_READ) == MZ_OK;
+    if(ok && writing){
+        ok = (z->w = mz_zip_writer_create()) != NULL;
+        if(ok){
+            if(z->password) mz_zip_writer_set_password(z->w, z->password);
+            mz_zip_writer_set_aes(z->w, (uint8_t)z->aes);
+            mz_zip_writer_set_compress_method(z->w, MZ_COMPRESS_METHOD_DEFLATE);
+            ok = mz_zip_writer_open(z->w, z->buf, 0) == MZ_OK;
+        }
+    } else if(ok){
+        ok = (z->r = mz_zip_reader_create()) != NULL;
+        if(ok){
+            if(z->password) mz_zip_reader_set_password(z->r, z->password);
+            ok = mz_zip_reader_open(z->r, z->buf) == MZ_OK && reader_enum(z) == 0;
+        }
+    }
+    if(!ok){ (void)moc_host_zip_close(z, 1); return 1; }
+    *out = z;
     return 0;
 }
 
@@ -111,7 +191,8 @@ int moc_host_zip_count(void *h, int *out){
 }
 int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap){
     MzH *z=(MzH*)h; if(!z||z->writing||idx<0||idx>=z->n||!out||!cap) return 1;
-    const char *nm=z->names[idx]?z->names[idx]:""; size_t n=strlen(nm);
+    const char *nm=z->names[idx]; if(!nm) return 1;
+    size_t n=strlen(nm);
     if(n>=cap) return 1;
     memcpy(out,nm,n+1);
     return 0;
@@ -122,18 +203,24 @@ int moc_host_zip_entry_size(void *h, int idx, long *out){
 int moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *outlen){
     MzH *z=(MzH*)h; if(!z||z->writing||idx<0||idx>=z->n||!out||!outlen) return 1;
     *out=NULL; *outlen=0;
-    int rc = mz_zip_reader_goto_first_entry(z->r);
-    for(int i=0;i<idx && rc==MZ_OK;i++) rc=mz_zip_reader_goto_next_entry(z->r);
+    /* Đọc lần lượt: đi tiếp từ mục đang đứng thay vì đếm lại từ đầu (giải nén n mục là O(n), không phải O(n²)). */
+    int at = z->at, rc = MZ_OK;
+    z->at = -1;                                              /* lỗi giữa chừng -> lần sau đi lại từ đầu */
+    if(at<0 || at>idx){ rc = mz_zip_reader_goto_first_entry(z->r); at = 0; }
+    for(;at<idx && rc==MZ_OK;at++) rc=mz_zip_reader_goto_next_entry(z->r);
     if(rc!=MZ_OK) return 1;
     int32_t len = mz_zip_reader_entry_save_buffer_length(z->r);
     if(len<0 || (size_t)len > MZB_MAX_ENTRY) return 1;
     unsigned char *buf=(unsigned char*)malloc(len?(size_t)len:1);
     if(!buf) return 1;
     if(mz_zip_reader_entry_save_buffer(z->r, buf, len)!=MZ_OK){ free(buf); return 1; } /* mật khẩu sai/CRC → fail */
+    z->at = idx;
     *out=buf; *outlen=(size_t)len; return 0;
 }
 int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len){
     MzH *z=(MzH*)h; if(!z||!z->writing||!name) return 1;
+    if(!data){ if(len) return 1; data=(const unsigned char*)""; }             /* thư mục / tệp rỗng: minizip-ng đòi con trỏ khác NULL */
+    if(len>MZB_MAX_ENTRY) return 1;
     mz_zip_file fi; memset(&fi,0,sizeof fi);
     fi.filename=name;
     fi.flag=MZ_ZIP_FLAG_UTF8;
@@ -152,6 +239,12 @@ int moc_host_zip_close(void *h, int discard){
          * (vd. khi read lỗi do sai mật khẩu) sẽ rò. Chủ động đóng entry trước. */
         mz_zip_reader_entry_close(z->r);
         mz_zip_reader_close(z->r); mz_zip_reader_delete(&z->r); } }
+    if(z->buf){                                                                    /* đẩy nốt bộ đệm ghi rồi mới đóng fd; lỗi ghi ở đây cũng là ghi ZIP thất bại */
+        if(mz_stream_close(z->buf) != MZ_OK && z->writing) rc = 1;
+        if(z->writing && z->fds && fds_error(z->fds)) rc = 1;
+        mz_stream_buffered_delete(&z->buf);
+    }
+    fds_free(&z->fds);
     mzh_free_cache(z);
     free(z->password);
     free(z);

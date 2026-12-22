@@ -28,12 +28,14 @@
 
 #include "lua.h"
 #include "lstate.h"
+#include "lgc.h"
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
 #endif
 
 void moc_lua_hook_rearm (lua_State *L);
+void moc_lua_emergency_gc (lua_State *L);
 int moc_lua_hook_allow (lua_State *L, int on);
 FILE *moc_safe_fopen (const char *fname, const char *mode);
 
@@ -52,6 +54,13 @@ int moc_lua_hook_allow (lua_State *L, int on) {
   int old = L->allowhook;
   L->allowhook = on ? 1 : 0;
   return old;
+}
+
+/* 5) moc_lua_emergency_gc — dọn rác KHẨN CẤP như luaM_malloc_ khi bộ cấp phát từ chối: không chạy finalizer (người dùng không chen được vào giữa một lần đọc tệp),
+**    không làm gì khi đang ở trong GC hoặc state chưa dựng xong. Cho bộ đệm luaL_Buffer (lauxlib.c resizebox), vốn gọi thẳng bộ cấp phát. */
+void moc_lua_emergency_gc (lua_State *L) {
+  global_State *g = G(L);
+  if (completestate(g) && !g->gcstopem) luaC_fullgc(L, 1);
 }
 
 /* Thiết bị ký tự được phép: trả lời ngay mỗi lần đọc VÀ có giới hạn tự nhiên cho read('a')/read('l'). */

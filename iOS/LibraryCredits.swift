@@ -4,7 +4,6 @@ struct LibraryCredits: View {
     var body: some View {
         List {
             Section("Lua 5.4.7") { Text(verbatim: Self.lua).textSelection(.enabled) }
-            Section("ZIPFoundation 0.9.21") { Text(verbatim: Self.zip).textSelection(.enabled) }
             Section("LPeg 1.1.0") { Text(verbatim: Self.lpeg).textSelection(.enabled) }
             Section("LPegLabel 1.6.1") { Text(verbatim: Self.lpeglabel).textSelection(.enabled) }
             Section("minizip-ng 4.0.7") { Text(verbatim: Self.minizip).textSelection(.enabled) }
@@ -37,30 +36,6 @@ IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
 CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
 TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
 SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-"""
-
-    private static let zip = """
-MIT License
-
-Copyright (c) 2017-2026 Thomas Zoechling (https://www.peakstep.com)
-
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
-
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
 """
 
     private static let lpeg = """

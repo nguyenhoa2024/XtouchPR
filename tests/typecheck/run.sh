@@ -14,7 +14,7 @@ if [ "${SDK:-}" = xcode16 ]; then
   sed -i -E 's/^(open class UIResponder|open class UIScene|public final class UIScreen|public final class UIDevice|open class UIGestureRecognizer)\b/@MainActor @preconcurrency \1/' "$out/stubs/UIKit.swift"
 fi
 build() { swiftc -emit-module -parse-as-library -suppress-warnings -module-name "$1" -I "$out/mod" -emit-module-path "$out/mod/$1.swiftmodule" "$2"; }
-for m in Combine UIKit SwiftUI WidgetKit ZIPFoundation CommonCrypto; do build $m "$out/stubs/$m.swift"; done
+for m in Combine UIKit SwiftUI WidgetKit CommonCrypto; do build $m "$out/stubs/$m.swift"; done
 for m in Security ImageIO CoreGraphics Photos Vision PhotosUI CryptoKit AVFoundation WebKit UniformTypeIdentifiers Network Contacts SafariServices QuickLook NaturalLanguage MessageUI MapKit \
          CoreImage CoreFoundation BackgroundTasks AudioToolbox ReplayKit CoreMedia CoreVideo; do
   echo "@_exported import UIKit" > "$out/shell.swift"; build $m "$out/shell.swift"

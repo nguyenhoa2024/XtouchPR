@@ -13,18 +13,29 @@ let cases: [(String, OpenWith.Viewer)] = [
     ("t.txt", .text), ("j.json", .text), ("x.xml", .text), ("s.strings", .text), ("n.snippet", .text),
     ("i.jpg", .quickLook), ("v.mp4", .quickLook), ("b.bin", .quickLook), ("noext", .quickLook), (".lua", .quickLook),
     ("d.db", .sqlite), ("x.SQLITE", .sqlite), ("y.sqlite3", .sqlite), ("d.db-wal", .quickLook), ("d.sqlite-shm", .quickLook),
+    ("i.plist", .object), ("a.LOG", .log), ("r.md", .text), ("c.yml", .text), ("t.tmTheme", .text), ("w.html", .web), ("w.HTM", .web), ("b.csv", .quickLook),
 ]
 for (name, want) in cases {
     // Rẽ nhánh CŨ của Explorer.editor (giữ ở đây làm chuẩn đối chiếu) + nhánh SQLite mới (db/sqlite/sqlite3 như gốc)
     let url = u(name), e = url.pathExtension.lowercased()
     let old: OpenWith.Viewer = e == "lua" ? .studio : e == "png" ? .image : e == "zip" ? .archive
-        : ["db", "sqlite", "sqlite3"].contains(e) ? .sqlite : TextDocument.accepts(url) ? .text : .quickLook
+        : ["db", "sqlite", "sqlite3"].contains(e) ? .sqlite : e == "plist" ? .object : e == "log" ? .log : ["html", "htm"].contains(e) ? .web
+        : TextDocument.accepts(url) || OpenWith.textual.contains(e) ? .text : .quickLook
     check(OpenWith.defaultViewer(url) == want, "mặc định \(name) = \(want)")
     check(OpenWith.defaultViewer(url) == old, "khớp rẽ nhánh cũ \(name)")
-    let c = OpenWith.choices(for: url)
+    let c = OpenWith.choices(for: url, saved: [:])
     check(c.first == want, "mặc định đứng đầu \(name)")
     check(c.count == OpenWith.Viewer.allCases.count && Set(c).count == c.count, "đủ trình, không trùng \(name)")
 }
+// "Luôn mở .xyz bằng…": theo đuôi, không phân biệt hoa/thường; giá trị lạ (bản cũ/mới hơn) -> mặc định
+check(OpenWith.viewer(for: u("A.LUA"), saved: ["lua": "text"]) == .text && OpenWith.viewer(for: u("a.txt"), saved: ["lua": "text"]) == .text && OpenWith.viewer(for: u("a.png"), saved: ["lua": "text"]) == .image, "trình đã nhớ theo đuôi")
+check(OpenWith.viewer(for: u("a.lua"), saved: ["lua": "khong-co"]) == .studio && OpenWith.choices(for: u("a.lua"), saved: ["lua": "log"]).first == .log && OpenWith.choices(for: u("a.lua"), saved: ["lua": "log"]).count == OpenWith.Viewer.allCases.count, "giá trị lạ, thứ tự menu")
+UserDefaults.standard.removeObject(forKey: OpenWith.savedKey)
+OpenWith.remember(.object, for: "JSON"); check(OpenWith.viewer(for: u("x.json")) == .object && OpenWith.saved == ["json": "object"], "nhớ")
+OpenWith.remember(nil, for: "json"); check(OpenWith.viewer(for: u("x.json")) == .text && UserDefaults.standard.object(forKey: OpenWith.savedKey) == nil, "quên")
+// ngôn ngữ giao diện
+let store = UserDefaults(suiteName: "moc-openwith-test")!; AppLanguage.zh.apply(store); check(store.stringArray(forKey: "AppleLanguages") == ["zh-Hans"] && store.string(forKey: AppLanguage.chosenKey) == "zh-Hans", "đặt ngôn ngữ")
+AppLanguage.system.apply(store); check(store.string(forKey: AppLanguage.chosenKey) == nil, "về hệ thống"); check(Set(AppLanguage.allCases.map(\.rawValue)) == ["system", "vi", "en", "zh-Hans"], "đủ ngôn ngữ có bản dịch")
 let a = OpenWithTarget(url: u("a.lua"), viewer: .studio), b = OpenWithTarget(url: u("a.lua"), viewer: .text)
 check(a.id != b.id, "cùng tệp khác trình = mục khác")
 

@@ -58,9 +58,9 @@ struct DocumentView: View {
                         } catch { self.error = error.localizedDescription }
                         saving = false
                     }
-                }.disabled(!dirty || saving || content.utf8.count > mocScriptLimit)
-                if content.utf8.count > mocScriptLimit { Text(tr("Mã vượt 256 KiB")) }
-                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: Binding(get: { content }, set: { if !readOnly { content = $0 } }), width: indent) }
+                }.disabled(!dirty || saving || content.utf8.count > TextDocument.limit(url))
+                if content.utf8.count > TextDocument.limit(url) { Text(TextDocument.tooLarge(TextDocument.limit(url))) }
+                NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: Binding(get: { content }, set: { if !readOnly { content = $0 } }), width: indent, limit: TextDocument.limit(url)) }
                 if url.pathExtension.lowercased() == "json" {
                     Button(tr("Đọc cấu trúc JSON")) {
                         do { fields = try TextDocument.fields(content); error = "" }

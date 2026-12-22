@@ -223,6 +223,16 @@ do {
     check(try XppPackage.document(dbg, "m.xui", home: home, languages: []).title == "Tên \"\\ 😀2", ".xui gỡ lỗi")
 } catch { check(false, "\(error)") }
 
+// ---- script nằm trong gói ----
+do {
+    let owned = home.appendingPathComponent("lua/scripts/A.xpp"), inner = owned.appendingPathComponent("lib/x.lua")
+    put("home/lua/scripts/A.xpp/lib/x.lua", "return 1"); put("home/lua/scripts/gia.xpp/x.lua", "return 1"); put("home/lua/scripts/ngoai.lua", "return 1")
+    check(XppPackage.owner(of: inner, root: home)?.standardizedFileURL.path == owned.standardizedFileURL.path, "tệp sâu trong gói: \(String(describing: XppPackage.owner(of: inner, root: home)))")
+    check(XppPackage.owner(of: home.appendingPathComponent("lua/scripts/gia.xpp/x.lua"), root: home) == nil, "thư mục .xpp thiếu Info.lua không phải gói")
+    check(XppPackage.owner(of: home.appendingPathComponent("lua/scripts/ngoai.lua"), root: home) == nil && XppPackage.owner(of: URL(fileURLWithPath: "/etc/x.lua"), root: home) == nil && XppPackage.owner(of: owned, root: home) == nil, "ngoài gói / ngoài gốc / chính gói")
+    try? fm.removeItem(at: home.appendingPathComponent("lua/scripts/gia.xpp")); try? fm.removeItem(at: home.appendingPathComponent("lua/scripts/ngoai.lua"))
+}
+
 // ---- .snippet ----
 put("home/snippets/mau.snippet", """
 return { name = 'Màu', description = 'x', arguments = { { type = 'poscolors', title = 'T', subtitle = 'S' }, { type = 'rect' }, { type = 'loc', default = { latitude = 1, longitude = 2.5 } } },

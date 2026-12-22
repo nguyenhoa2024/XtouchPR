@@ -66,10 +66,10 @@ enum WebUpgradePage {
     return p.order === 1 ? { t: "Mới hơn bản đang chạy — sẵn sàng cài bằng tay", c: "ok" }
          : p.order === 0 ? { t: "Cùng phiên bản đang chạy", c: "muted" } : { t: "Cũ hơn bản đang chạy", c: "err" };
   }
-  // Kiểm ĐỦ khuôn của một gói trước khi vẽ: tên, dung lượng, phiên bản là chuỗi; lỗi là chuỗi; không lỗi thì thứ tự phiên bản phải là -1, 0 hoặc 1.
+  // Kiểm ĐỦ khuôn của một gói trước khi vẽ: tên, dung lượng, phiên bản là chuỗi; lỗi là chuỗi; có lỗi thì không có thứ tự phiên bản (null), không lỗi thì là -1, 0 hoặc 1.
   function valid(p) {
-    return !!p && typeof p === "object" && ["file", "version", "build", "problem"].every(function (k) { return typeof p[k] === "string"; }) && p.file !== "" &&
-      typeof p.size === "number" && p.size >= 0 && isFinite(p.size) && (p.problem !== "" || p.order === -1 || p.order === 0 || p.order === 1);
+    return !!p && typeof p === "object" && ["file", "kind", "name", "identifier", "version", "build", "minimumOS", "problem"].every(function (k) { return typeof p[k] === "string"; }) && p.file !== "" &&
+      Number.isSafeInteger(p.size) && p.size >= 0 && (p.problem !== "" ? p.order === null : p.order === -1 || p.order === 0 || p.order === 1);
   }
   function denied() { admin = false; seq++; render([]); $("needLogin").classList.remove("hidden"); $("choose").disabled = true; }
   function render(list) {

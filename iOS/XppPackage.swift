@@ -56,6 +56,19 @@ enum XppPackage {
         return PathBytes.hasExtension(url.lastPathComponent, "xpp") && FileManager.default.fileExists(atPath: url.path, isDirectory: &dir) && dir.boolValue
     }
 
+    /// Gói `.xpp` gần nhất chứa tệp `url` (trong `root`): script chạy riêng lẻ từ bên trong gói vẫn có `xpp.bundle_path()` và thư mục làm việc là gói. nil = không nằm trong gói.
+    static func owner(of url: URL, root: URL) -> URL? {
+        guard let rel = PathBytes.inside(url.standardizedFileURL.path, root.standardizedFileURL.path) else { return nil }
+        var parts = PathBytes.split(rel)
+        while parts.count > 1 {
+            parts.removeLast()
+            guard let last = parts.last, PathBytes.hasExtension(last, "xpp") else { continue }
+            let dir = root.appendingPathComponent(parts.joined(separator: "/"), isDirectory: true)
+            if isBundle(dir), FileManager.default.fileExists(atPath: dir.appendingPathComponent("Info.lua").path) { return dir }
+        }
+        return nil
+    }
+
     static func info(_ bundle: URL) throws -> XppInfo {
         var err = [CChar](repeating: 0, count: 1024)
         guard let p = moc_xpp_info(bundle.path, &err, err.count) else { throw Failure(message: String(cString: err)) }
@@ -135,6 +148,7 @@ enum XppPackage {
     /// Cài các gói trong `.xpa` vào thư mục `dir` (thành phần tương đối `root`). Dựng trong thư mục tạm cạnh đích, kiểm `Info.lua`, rồi đổi tên — hỏng giữa
     /// chừng không để lại gói dở và không mất gói cũ; nhiều gói thì được cả hoặc không gói nào. `fault`: chèn lỗi trong test. Trùng tên: `.fail` -> lỗi `exists`; `.replace` -> thay. Trả tên các gói đã cài.
     static func install(_ zip: UpdatePackage.Zip, root: URL, into dir: [String], clash: Clash, fault: ((String) throws -> Void)? = nil) throws -> [String] {
+        guard !zip.entries.contains(where: { $0.name.isEmpty }) else { throw Failure(message: tr("Gói chứa tên tệp không đọc được.")) }
         let names = packages(zip)
         guard !names.isEmpty else { throw Failure(message: tr("Không thấy gói .xpp trong tệp .xpa.")) }
         let base = try AnchoredFS.openRoot(root)

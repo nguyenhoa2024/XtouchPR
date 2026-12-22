@@ -31,8 +31,10 @@ struct Studio: View {
     let verified: Bool
     var file: URL? = nil
     @EnvironmentObject var journal: Journal
+    @ObservedObject private var engine = AutomationHost.shared
     @AppStorage("album") private var album = Sample.album
     @AppStorage("palette") private var palette = 0
+    @AppStorage("codeTheme") private var codeTheme = ""
     @AppStorage("autoIndent") private var autoIndent = false
     @AppStorage("softTabs") private var softTabs = true
     @AppStorage("indent") private var indent = 4
@@ -163,7 +165,7 @@ struct Studio: View {
                 Text(highlightedScript)
                     .modifier(CodeAppearance())
                     .textSelection(.enabled)
-                    .id(palette)
+                    .id(codeTheme + String(palette))
                     .task(id: Data(script.utf8)) { [source = script] in
                         guard let parts = try? await LuaSyntax.previewParts(source),
                               !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
@@ -192,6 +194,30 @@ struct Studio: View {
             }.disabled(!dirty || saving)
         }
         Button(tr("Chạy Lua")) { Task { await process(nil) } }
+        engineRows
+    }
+    /// "Test" của bản gốc: chạy bằng engine tự động hóa (touch/screen/…). Tệp: lưu trước rồi chạy chính tệp đó; bản nháp: chạy nội dung đang soạn.
+    @ViewBuilder private var engineRows: some View {
+        if engine.running {
+            Button(tr("Dừng script"), role: .destructive) { engine.requestStop() }
+        } else {
+            Button { runEngine() } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
+                .disabled(saving || script.isEmpty || !verified || (file != nil && !loaded))
+        }
+        ForEach(Array(engine.log.suffix(5).enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.caption.monospaced()).lineLimit(3) }
+    }
+    private func runEngine() {
+        guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
+        guard let file else { engine.run(script, label: tr("Script Lua"), viaApp: true) { ok, why in if !ok { output = why } }; return }
+        let text = script, original = saved
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; journal.record(tr("Đã lưu script")) }
+                engine.runFile(file) { ok, why in if !ok { output = why } }
+            } catch { output = error.localizedDescription }
+        }
     }
 
     private func appendLine() {
@@ -202,12 +228,8 @@ struct Studio: View {
 
     private func highlight(_ parts: [LuaSyntax.Part]) -> AttributedString {
         var result = AttributedString()
-        let colors: [Color]
-        switch palette {
-        case 1: colors = [.indigo, .teal, .secondary, .cyan]
-        case 2: colors = [.brown, .orange, .secondary, .red]
-        default: colors = [.purple, .red, .green, .blue]
-        }
+        let set = CodeColors(CodeEditorConfig(palette: palette, theme: CodeTheme.named(codeTheme, home: Explorer.home)))
+        let colors = set.kinds.map { Color(uiColor: $0) }
         for part in parts {
             var span = AttributedString(part.text)
             switch part.kind {
@@ -215,8 +237,9 @@ struct Studio: View {
             case .literal: span.foregroundColor = colors[1]
             case .comment: span.foregroundColor = colors[2]
             case .number: span.foregroundColor = colors[3]
-            case .plain: break
+            case .plain: if !codeTheme.isEmpty { span.foregroundColor = Color(uiColor: set.text) }
             }
+            if !codeTheme.isEmpty { span.backgroundColor = Color(uiColor: set.back) }
             result.append(span)
         }
         return result

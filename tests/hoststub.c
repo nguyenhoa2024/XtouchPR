@@ -463,7 +463,7 @@ int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *
 /* ============================================================================
  * zip host — BẢN THAM CHIẾU STORE-only (thuần C, không nén, không phụ thuộc ngoài).
  * CHỈ để kiểm thử LOGIC engine (object-model + chống zip-slip + ngân sách) trên Linux.
- * Trên iOS host THẬT = ZIPFoundation (deflate) ở iOS/ZipHost.swift. Giá trị cờ khớp AutoBridge.c.
+ * Trên iOS host THẬT = minizip-ng ở iOS/ZipBackend.c. Giá trị cờ khớp AutoBridge.c.
  * ========================================================================== */
 #define MOC_ZIP_CREATE   1
 #define MOC_ZIP_EXCL     2

@@ -17,7 +17,7 @@ def convert(s):
 def put(src, dst):
     with open(src, encoding="utf-8") as f: s = f.read()
     with open(dst, "w", encoding="utf-8") as f: f.write(convert(s))
-SKIP = {"ZipHost.swift"}                       # loại khỏi target trong project.yml
+SKIP = set()                                    # tệp loại khỏi target trong project.yml
 for n in sorted(os.listdir(ios)):
     if n.endswith(".swift") and n not in SKIP: put(os.path.join(ios, n), os.path.join(out, "app", n))
 for n in sorted(os.listdir(shared)):

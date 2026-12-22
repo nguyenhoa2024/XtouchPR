@@ -33,7 +33,7 @@ for name,(kind,expected) in members.items():
         check({"target":"Moc"} in t["dependencies"],name+" app dependency")
     if name=="Moc":
         excludes={x["path"]:set(x.get("excludes",[])) for x in sources}
-        check(excludes["iOS"]=={"Assets.xcassets","*.lproj/**","ZipHost.swift"} and
+        check(excludes["iOS"]=={"Assets.xcassets","*.lproj/**"} and
               excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md",
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
                                  "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
@@ -62,8 +62,9 @@ check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except i
 ab=P("iOS/AutoBridge.c").read_text()
 check('if(dbg) dbg_session_setup(L);' in ab and 'static int g_engine_busy' in ab and 'lua_setfield(L, -2, "socket.core")' in ab
       and ab.count('"socket.core"')==1,"socket.core/LuaPanda only in debug sessions")
-check({"package":"ZIPFoundation"} in app["dependencies"] and
-      all(P("iOS",f).is_file() for f in ("AutoBridge.c","CvBridge.mm","ZipHost.swift")),"engine and dependencies")
+check("packages" not in spec and not any("package" in d for t in targets.values() for d in t.get("dependencies",[])) and
+      not any(l.startswith("import ZIPFoundation") for p in P("iOS").glob("*.swift") for l in p.read_text().splitlines()) and
+      all(P("iOS",f).is_file() for f in ("AutoBridge.c","CvBridge.mm","ZipFiles.swift")),"engine sources, no network package")
 check(P("iOS/ZipBackend.c").is_file() and P("third_party/minizip-ng/LICENSE").is_file() and
       all(P("third_party/minizip-ng",f).is_file() for f in
           ("mz_zip.c","mz_zip_rw.c","mz_strm_wzaes.c","mz_crypt.c","mz_crypt_apple.c")),"minizip-ng zip backend")
@@ -75,6 +76,11 @@ info=app["info"]["properties"]
 for key in ["Camera","PhotoLibrary","PhotoLibraryAdd","LocalNetwork"]:
     k="NS"+key+"UsageDescription"
     check(info.get(k,"").strip(),k)
+import re as _re
+for lang in ("vi","en","zh-Hans"):
+    have=dict(_re.findall(r'^"((?:[^"\\]|\\.)+)" = "((?:[^"\\]|\\.)*)";$',P("iOS/"+lang+".lproj/InfoPlist.strings").read_text(encoding="utf-8"),_re.M))
+    need=[k for k in info if k.endswith("UsageDescription")]
+    check(all(have.get(k,"").strip() for k in need) and (lang!="vi" or all(have[k]==info[k].replace('"','\\"') for k in need)),lang+" permission texts")
 check(targets["MocWidget"]["info"]["properties"]["NSExtension"]["NSExtensionPointIdentifier"]=="com.apple.widgetkit-extension" and {"target":"MocWidget"} in app["dependencies"],"Widget")
 for name,privacy in [("Moc","Resources/PrivacyInfo.xcprivacy"),("MocWidget","Resources/Widget/PrivacyInfo.xcprivacy")]:
     paths=set()
@@ -106,7 +112,6 @@ for row in images:
     check(data[:8]==b"\x89PNG\r\n\x1a\n" and struct.unpack(">II",data[16:24])==(size*scale,)*2,row["filename"])
 check(slots=={(i,n,s) for i,ns,ss in [("iphone",[20,29,40,60],[2,3]),("ipad",[20,29,40,76],[1,2]),("ipad",[83.5],[2]),("ios-marketing",[1024],[1])] for n in ns for s in ss},"18 icon slots")
 check(not subprocess.check_output(["git","status","--porcelain","--untracked-files=all","--",":(glob)**/Entitlements.plist"]),"Entitlements unchanged")
-check(spec["packages"]["ZIPFoundation"]==dict(url="https://github.com/weichsel/ZIPFoundation.git",revision="e7048f0569f0ba37df26f8357f560b9d25e9a284"),"ZIPFoundation 0.9.21")
 check(app["info"]["path"]=="Generated/Info.plist" and app["settings"]["ASSETCATALOG_COMPILER_APPICON_NAME"]=="AppIcon","Info source and catalog")
 check(app["settings"]["SWIFT_OBJC_BRIDGING_HEADER"]=="iOS/Bridge.h" and P("iOS/Bridge.h").is_file() and app["settings"]["CLANG_ENABLE_MODULES"],"Swift bridge")
 overlay=yaml.safe_load(P("project.native.yml").read_text())

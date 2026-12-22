@@ -138,12 +138,12 @@ enum DocumentTools {
     }
 
     /// Thay một kết quả (index) hoặc TẤT CẢ. Thay tất cả xử lý MỌI kết quả (không cắt ở matchLimit — R8-03);
-    /// regex hết ngân sách thời gian -> .timedOut (không thay một phần); kết quả > 256 KiB -> .tooLarge.
+    /// regex hết ngân sách thời gian -> .timedOut (không thay một phần); kết quả > `cap` (mặc định 256 KiB) -> .tooLarge.
     /// regex = true: `replacement` là mẫu thay ($0, $1…, "\\" thoát), phân tích MỘT lần. Ngân sách `budget`
     /// (giây) tính CHUNG cho tìm + dựng chuỗi thay; `cancelled()` được kiểm định kỳ (R9-04).
     static func replacing(_ text: String, _ query: String, with replacement: String, sensitive: Bool,
                           index: Int? = nil, regex useRegex: Bool = false,
-                          budget: TimeInterval = regexBudget,
+                          budget: TimeInterval = regexBudget, cap: Int = mocScriptLimit,
                           cancelled: () -> Bool = { false }) -> Result<String, ReplaceFailure> {
         guard replacement.utf8.count <= templateLimit else { return .failure(.tooLarge) }
         let deadline = Date().addingTimeInterval(budget)
@@ -163,7 +163,7 @@ enum DocumentTools {
         for (n, hit) in found.hits.enumerated() where index == nil || index == n {
             if tick() { return .failure(.timedOut) }
             let prefix = text[start..<hit.range.lowerBound]
-            let room = mocScriptLimit - output.utf8.count - prefix.utf8.count
+            let room = cap - output.utf8.count - prefix.utf8.count
             guard room >= 0 else { return .failure(.tooLarge) }
             let value: String
             if let match = hit.match {
@@ -180,7 +180,7 @@ enum DocumentTools {
             start = hit.range.upperBound
         }
         output += text[start...]
-        return output.utf8.count <= mocScriptLimit ? .success(output) : .failure(.tooLarge)
+        return output.utf8.count <= cap ? .success(output) : .failure(.tooLarge)
     }
 
     /// Tương thích chữ ký cũ: nil khi thất bại (mọi lý do).
@@ -247,7 +247,7 @@ extension DocumentTools {
         defer { try? file.close() }
         // Đọc tối đa trần + 1 byte: tệp lớn hơn trần bị TỪ CHỐI, không bao giờ bị cắt cụt (mở/nhập/lưu đều dùng hàm này —
         // cắt cụt sẽ khiến TextDocument.save ghi đè tệp gốc bằng bản thiếu).
-        let cap = mocScriptLimit
+        let cap = TextDocument.limit(url)
         var data = Data()
         while data.count <= cap {
             guard let chunk = try file.read(upToCount: cap + 1 - data.count), !chunk.isEmpty else { break }

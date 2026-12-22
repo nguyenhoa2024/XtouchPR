@@ -137,11 +137,11 @@ final class XuiPage: ObservableObject {
             UIApplication.shared.open(u) { ok in if !ok { self.note = String(format: tr("Không mở được %@."), s) } }
         case .script(let s): launch(s)
         case .scan:
-            DispatchQueue.global(qos: .userInitiated).async {
-                var out = [CChar](repeating: 0, count: 8192), err = [CChar](repeating: 0, count: 256)
-                let ok = moc_host_code_scanner(1, &out, out.count, &err, err.count) == 0
-                let text = String(cString: ok ? out : err)
-                DispatchQueue.main.async { if ok { self.set(c, .string(text)) } else { self.note = text } }
+            mocScanCode { got in
+                switch got {
+                case .success(let text): self.set(c, .string(text))
+                case .failure(let e): self.note = e.message
+                }
             }
         case .mail(let m): XuiMail.compose(m, bundle: bundle) { self.note = $0 }
         case .command: note = tr("iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).")
@@ -460,7 +460,7 @@ private struct XuiLink: View {
         case .interface(let f): NavigationLink { XuiPageView(bundle: page.bundle, file: f, theme: theme) } label: { title }
         case .file(let f):
             if let u = XppPackage.file(page.bundle, f) {
-                NavigationLink { FileViewer(viewer: OpenWith.defaultViewer(u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.eligibleUntil > Date()) } label: { title }
+                NavigationLink { FileViewer(viewer: OpenWith.viewer(for: u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.eligibleUntil > Date()) } label: { title }
             } else { Button { page.note = String(format: tr("Gói thiếu tệp %@."), f) } label: { title } }
         case .web(let u):
             Button { web = true } label: { HStack { title; Spacer(); Image(systemName: "safari").foregroundColor(.secondary) }.contentShape(Rectangle()) }

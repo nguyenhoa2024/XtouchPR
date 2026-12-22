@@ -4,3 +4,24 @@ import Foundation
 func tr(_ key: String, bundle: Bundle = .main) -> String {
     bundle.localizedString(forKey: key, value: key, table: nil)
 }
+
+/// Ngôn ngữ giao diện chọn trong ứng dụng (Interface Language của bản gốc). Ghi `AppleLanguages` của riêng ứng dụng: iOS đọc khoá này lúc khởi động nên cần mở lại.
+enum AppLanguage: String, CaseIterable, Identifiable {
+    case system, vi, en, zh = "zh-Hans"
+    var id: String { rawValue }
+    /// Tên hiện bằng chính ngôn ngữ đó.
+    var name: String {
+        switch self {
+        case .system: return tr("Theo hệ thống")
+        case .vi: return "Tiếng Việt"
+        case .en: return "English"
+        case .zh: return "简体中文"
+        }
+    }
+    static let key = "AppleLanguages", chosenKey = "interfaceLanguage"
+    static var current: AppLanguage { UserDefaults.standard.string(forKey: chosenKey).flatMap(AppLanguage.init(rawValue:)) ?? .system }
+    func apply(_ store: UserDefaults = .standard) {
+        if self == .system { store.removeObject(forKey: Self.key); store.removeObject(forKey: Self.chosenKey) }
+        else { store.set([rawValue], forKey: Self.key); store.set(rawValue, forKey: Self.chosenKey) }
+    }
+}

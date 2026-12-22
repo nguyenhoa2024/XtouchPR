@@ -196,7 +196,6 @@ enum WebControlPage {
     <li>minizip-ng 4.0.7 — Zlib</li>
     <li>LuaSocket 3.1.0 — MIT</li>
     <li>LuaPanda 3.3.1 — BSD-3-Clause</li>
-    <li>ZIPFoundation 0.9.21 — MIT</li>
     <li>OpenCV 4.10.0 — Apache-2.0 (chỉ trong bản dựng có nhúng OpenCV)</li>
   </ul>
   <p class="muted">Toàn văn giấy phép: trong ứng dụng, Cài đặt → Giấy phép thư viện.</p>

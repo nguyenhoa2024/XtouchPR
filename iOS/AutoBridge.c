@@ -255,7 +255,7 @@ extern int  moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
                                       const char *mode, const char *method,
                                       int **out, int *out_count);
 
-/* ---------- zip host contract (iOS: Swift ZIPFoundation; test: STORE ref) ----------
+/* ---------- zip host contract (iOS: ZipBackend.c + minizip-ng; test: STORE ref) ----------
  * Host CHỈ làm codec/container; toàn bộ logic AN TOÀN (chống zip-slip, ngân sách,
  * ghi file khi extract) nằm trong engine C bên dưới → kiểm thử được trên Linux.
  * Mọi hàm trả 0 = OK, !=0 = lỗi. flags: bitmask MOC_ZIP_* .                        */
@@ -287,10 +287,13 @@ static size_t g_img_native_bytes = 0;
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
+/* Chỉ test định nghĩa: trả khác 0 -> lần cấp phát này thất bại (tests/procapi.c thử lỗi ở TỪNG lần cấp phát). App không định nghĩa. */
+extern int moc_test_alloc_fails(void) __attribute__((weak));
 static void *mem_alloc(void *ud, void *p, size_t osize, size_t nsize){
     Mem *m = ud;
     if(!p) osize = 0;
     if(nsize == 0){ free(p); m->used -= osize; return NULL; }
+    if(nsize > osize && moc_test_alloc_fails && moc_test_alloc_fails()) return NULL;
     if(nsize > osize && (nsize - osize) > (m->cap - m->used)) return NULL; /* vượt trần -> Lua báo lỗi mềm */
     void *q = realloc(p, nsize);
     if(q) m->used = m->used - osize + nsize;
@@ -1085,12 +1088,16 @@ static void proc_mu_init(void){
 #define PROC_STR_COST(n) ((size_t)(n) + 32u)
 typedef struct { char *p; size_t n; } ProcStr;
 typedef struct { char key[PROC_MAX_KEY+1]; ProcStr val; int has_val; ProcStr *q; size_t qn, qcap, qhead; unsigned pins; } ProcEnt;   /* pins: đang có proc_queue_clear dựng kết quả — không gỡ khoá */
+/* Cấp phát native của kho: qua hàm này để test ép lỗi được ở từng lần (moc_test_alloc_fails). */
+static void *proc_realloc(void *p, size_t n){ return moc_test_alloc_fails && moc_test_alloc_fails() ? NULL : realloc(p, n); }
+/* Luồng này vừa đổi kho? /api/proc-*: từ lúc đổi trở đi kết quả là "xong", kể cả khi hạn giờ của lời gọi tới ngay sau đó. */
+static _Thread_local int tl_proc_changed;
 static ProcEnt *g_proc; static size_t g_proc_n; static size_t g_proc_bytes;
 /* Mọi truy cập ProcEnt* chỉ trong vùng khoá (realloc có thể dời mảng). */
 static ProcEnt *proc_find(const char *k, int create){
     for(size_t i=0;i<g_proc_n;i++) if(strcmp(g_proc[i].key,k)==0) return &g_proc[i];
     if(!create || g_proc_n >= PROC_MAX_KEYS) return NULL;
-    ProcEnt *np = (ProcEnt*)realloc(g_proc, (g_proc_n+1)*sizeof *np);
+    ProcEnt *np = (ProcEnt*)proc_realloc(g_proc, (g_proc_n+1)*sizeof *np);
     if(!np) return NULL;
     g_proc = np; ProcEnt *e = &g_proc[g_proc_n++]; memset(e,0,sizeof *e);
     snprintf(e->key,sizeof e->key,"%s",k); return e;
@@ -1118,7 +1125,7 @@ static const char *proc_val(lua_State *L, int idx, size_t *n){
     if(*n > PROC_MAX_VAL) luaL_argerror(L,idx,"giá trị vượt 1 MiB");
     return v;
 }
-static char *dupmem(const char *v, size_t n){ char *p = (char*)malloc(n+1); if(p){ memcpy(p,v,n); p[n]=0; } return p; }
+static char *dupmem(const char *v, size_t n){ char *p = moc_test_alloc_fails && moc_test_alloc_fails() ? NULL : (char*)malloc(n+1); if(p){ memcpy(p,v,n); p[n]=0; } return p; }
 /* Chủ sở hữu bộ đệm native trên stack Lua: nếu lua_pushlstring ném lỗi (hết bộ nhớ Lua) thì __gc vẫn free
    (không rò). Tạo TRƯỚC khi nhận bộ đệm; dùng xong gán p=NULL. */
 #define OWNBOX_MT "moc.ownbox"
@@ -1144,56 +1151,40 @@ static void ownbox_push(lua_State *L, OwnBox *ob, size_t n){
 /* Host đặt một mục vào từ điển tiến trình (vd. "spawn_args" của POST /spawn — tài liệu gốc: script đọc bằng proc_get/proc_take).
    0 = OK; khác 0 = khoá/giá trị không hợp lệ hoặc vượt ngân sách. An toàn khi gọi từ luồng bất kỳ. */
 int moc_proc_set(const char *key, const char *value){ return moc_proc_exchange(key, value, NULL, NULL); }
-/* Đặt và lấy giá trị CŨ trong cùng một lần giữ khoá. *old: NULL khi chưa có giá trị; nơi gọi free(). */
-int moc_proc_exchange(const char *key, const char *value, char **oldv, size_t *oldn){
-    if(oldv) *oldv = NULL;
+/* Đặt giá trị (n byte bất kỳ) và lấy giá trị cũ trong cùng một lần giữ khoá. 0 = OK; *why (tuỳ chọn) = lý do khi lỗi, kho không đổi. *oldv: NULL khi chưa có giá trị, nơi gọi free(). */
+static int proc_store(const char *key, const char *value, size_t n, char **oldv, size_t *oldn, const char **why){
+    const char *bad = "hết bộ nhớ"; char *old = NULL, *nv = dupmem(value, n);
     if(oldn) *oldn = 0;
-    if(!key || !*key || !value || strlen(key) > PROC_MAX_KEY) return 1;
-    size_t n = strlen(value);
-    if(n > PROC_MAX_VAL) return 1;
-    char *nv = dupmem(value, n);
-    if(!nv) return 1;
-    int rc = 1;
-    char *old = NULL;
     PROC_LOCK();
-    ProcEnt *e = proc_find(key, 1);
+    ProcEnt *e = nv ? proc_find(key, 1) : NULL;
+    if(nv && !e) bad = "vượt số khoá (4096) hoặc hết bộ nhớ";
     if(e){
         size_t oldc = e->has_val ? PROC_STR_COST(e->val.n) : 0;
         if(g_proc_bytes - oldc + PROC_STR_COST(n) <= PROC_MAX_BYTES){
             if(e->has_val){ old = e->val.p; if(oldn) *oldn = e->val.n; }
-            e->val.p = nv; e->val.n = n; e->has_val = 1;
+            e->val.p = nv; e->val.n = n; e->has_val = 1; nv = NULL; bad = NULL; tl_proc_changed = 1;
             g_proc_bytes = g_proc_bytes - oldc + PROC_STR_COST(n);
-            nv = NULL; rc = 0;
-        } else proc_gc_ent(e);
+        } else { bad = "vượt ngân sách kho 64 MiB"; proc_gc_ent(e); }
     }
     PROC_UNLOCK();
     if(oldv) *oldv = old; else free(old);
     free(nv);
-    return rc;
+    if(why) *why = bad;
+    return bad != NULL;
+}
+int moc_proc_exchange(const char *key, const char *value, char **oldv, size_t *oldn){
+    if(oldv) *oldv = NULL;
+    if(oldn) *oldn = 0;
+    if(!key || !*key || !value || strlen(key) > PROC_MAX_KEY || strlen(value) > PROC_MAX_VAL) return 1;
+    return proc_store(key, value, strlen(value), oldv, oldn, NULL);
 }
 /* proc_put(khoá, giá_trị) -> giá trị CŨ ('' nếu chưa có) — như showUI.lua gốc: ret = proc_put('UIWebView','') */
 static int l_proc_put(lua_State *L){
-    const char *k = proc_key(L); size_t n; const char *v = proc_val(L,2,&n);
+    const char *k = proc_key(L), *why; size_t n, oldn; const char *v = proc_val(L,2,&n); char *old;
     OwnBox *ob = ownbox_new(L);
-    char *nv = dupmem(v,n); if(!nv) return luaL_error(L,"proc_put: hết bộ nhớ");
-    PROC_LOCK();
-    const char *why = NULL;
-    ProcEnt *e = proc_find(k,1);
-    if(!e) why = "vượt số khoá (4096) hoặc hết bộ nhớ";
-    else {
-        size_t oldc = e->has_val ? PROC_STR_COST(e->val.n) : 0, oldn = 0;
-        if(g_proc_bytes - oldc + PROC_STR_COST(n) > PROC_MAX_BYTES){ why = "vượt ngân sách kho 64 MiB"; proc_gc_ent(e); }
-        else {
-            ProcStr old = e->val; int had = e->has_val;
-            e->val.p = nv; e->val.n = n; e->has_val = 1; nv = NULL;
-            g_proc_bytes = g_proc_bytes - oldc + PROC_STR_COST(n);
-            if(had){ ob->p = old.p; oldn = old.n; } else oldn = 0;
-            n = had ? oldn : (size_t)-1;
-        }
-    }
-    PROC_UNLOCK();
-    if(why){ free(nv); return luaL_error(L,"proc_put: %s", why); }
-    if(n != (size_t)-1) ownbox_push(L, ob, n); else lua_pushliteral(L,"");
+    if(proc_store(k, v, n, &old, &oldn, &why)) return luaL_error(L,"proc_put: %s", why);
+    ob->p = old;
+    if(old) ownbox_push(L, ob, oldn); else lua_pushliteral(L,"");
     return 1;
 }
 static int l_proc_get(lua_State *L){            /* proc_get(khoá) -> giá trị | '' */
@@ -1229,7 +1220,7 @@ static int pq_room(ProcEnt *e, int front, size_t nc){
     if(front ? e->qhead > 0 : e->qhead + e->qn < e->qcap) return 0;
     if(nc <= e->qn) return 1;
     if(nc != e->qcap){
-        ProcStr *nq = (ProcStr*)realloc(e->q, nc * sizeof *nq);
+        ProcStr *nq = (ProcStr*)proc_realloc(e->q, nc * sizeof *nq);
         if(!nq) return 1;
         g_proc_bytes += (nc - e->qcap) * sizeof(ProcStr);
         e->q = nq; e->qcap = nc;
@@ -1254,7 +1245,7 @@ static size_t pq_push(const char *k, char *nv, size_t n, int front, size_t max){
                 if(front) e->qhead--;
                 e->q[front ? e->qhead : e->qhead + e->qn] = (ProcStr){nv, n};
                 e->qn++; nv = NULL; g_proc_bytes += PROC_STR_COST(n);
-                size = e->qn;
+                size = e->qn; tl_proc_changed = 1;
             }
         }
         if(!size) proc_gc_ent(e);                                          /* khoá vừa tạo mà không thêm được -> gỡ lại */
@@ -1288,10 +1279,11 @@ static void pq_restore(const char *k, ProcStr *v, size_t head, size_t n, size_t 
         size_t all = n + e->qn, cut = all > PROC_MAX_Q ? all - PROC_MAX_Q : 0;
         memcpy(spare, v + head, n * sizeof *v); memcpy(spare + n, e->q + e->qhead, e->qn * sizeof *v);
         for(size_t i=0;i<cut;i++){ g_proc_bytes -= PROC_STR_COST(spare[i].n); free(spare[i].p); }
-        g_proc_bytes += all * sizeof *v; g_proc_bytes -= (cap + e->qcap) * sizeof *v;
+        g_proc_bytes -= (cap + e->qcap) * sizeof *v;
         free(v); free(e->q);
-        ProcStr *fit = (ProcStr*)realloc(spare, all * sizeof *v);          /* thu nhỏ; không được thì vẫn dùng bản to */
-        e->q = fit ? fit : spare; e->qhead = cut; e->qn = all - cut; e->qcap = all;
+        ProcStr *fit = (ProcStr*)proc_realloc(spare, all * sizeof *v);          /* thu nhỏ; không được thì dùng bản to và tính đúng chỗ nó chiếm */
+        e->q = fit ? fit : spare; e->qhead = cut; e->qn = all - cut; e->qcap = fit ? all : 2*PROC_MAX_Q;
+        g_proc_bytes += e->qcap * sizeof *v;
     } else {
         g_proc_bytes -= e->qcap * sizeof *v; free(e->q); free(spare);
         e->q = v; e->qhead = head; e->qn = n; e->qcap = cap;
@@ -1352,14 +1344,14 @@ static int pq_table_lua(lua_State *L, int clear){
     if(luaL_newmetatable(L, QBOX_MT)){ lua_pushcfunction(L, qbox_gc); lua_setfield(L,-2,"__gc"); }
     lua_setmetatable(L,-2);
     int box = lua_gettop(L), oom = 0;
-    if(clear && !(b->spare = (ProcStr*)malloc(2*PROC_MAX_Q * sizeof *b->spare))) return luaL_error(L, "proc_queue_clear: hết bộ nhớ");     /* chỗ để trả lại, giữ TRƯỚC khi tách */
+    if(clear && !(b->spare = (ProcStr*)proc_realloc(NULL, 2*PROC_MAX_Q * sizeof *b->spare))) return luaL_error(L, "proc_queue_clear: hết bộ nhớ");     /* chỗ để trả lại, giữ TRƯỚC khi tách */
     PROC_LOCK();
     ProcEnt *e = proc_find(k,0);
     if(e && e->qn){
         if(clear){
             b->v = pq_detach(e, &b->head, &b->n, &b->cap);
             for(size_t i=0;i<b->n;i++) b->bytes += PROC_STR_COST(b->v[b->head+i].n);
-        } else if((b->v = (ProcStr*)calloc(e->qn, sizeof *b->v)) != NULL){
+        } else if((b->v = (ProcStr*)proc_realloc(NULL, e->qn * sizeof *b->v)) != NULL){
             for(size_t i=0;i<e->qn;i++){
                 ProcStr *it = &e->q[e->qhead+i]; char *p = dupmem(it->p, it->n);
                 if(!p){ oom = 1; break; }
@@ -1398,7 +1390,7 @@ static int pq_value(lua_State *L, int remove){
         for(size_t i=0;i<e->qn;i++){
             ProcStr it = e->q[e->qhead+i];
             int same = it.n == n && memcmp(it.p, v, n) == 0;
-            if(same){ hit++; if(remove){ g_proc_bytes -= PROC_STR_COST(it.n); free(it.p); continue; } }
+            if(same){ hit++; if(remove){ tl_proc_changed = 1; g_proc_bytes -= PROC_STR_COST(it.n); free(it.p); continue; } }
             if(remove) e->q[e->qhead + w++] = it;
         }
         if(remove){ e->qn = w; if(!w){ proc_q_release(e); proc_gc_ent(e); } }
@@ -6174,7 +6166,7 @@ static const char *PRELUDE =
  "  return p\n"
  "end\n";
 
-/* ===================== zip.* (object-model; host = codec ZIPFoundation/STORE ref) =====================
+/* ===================== zip.* (object-model; host = minizip-ng/STORE ref) =====================
  * An toàn nằm Ở ENGINE (test được trên Linux): chống zip-slip, ngân sách chống zip-bomb, ghi file.
  * Host chỉ mở/đếm/đọc tên-kích thước/đọc byte/thêm/đóng. */
 #define ZIP_MT "moc.zip"
@@ -6953,7 +6945,7 @@ static const char *PROC_API_LUA =
  "end\n"
  /* Mọi thao tác đổi kho: dựng VÀ cấp phát xong câu trả lời (_reply) rồi mới đổi, trong cùng một lần giữ khoá -> không có chỗ nào đổi rồi mà lại báo lỗi. */
  "_proc_locked(function()\n"
- "  if op == 'put' then _reply(values({proc_get(key), value}, function(l) return {old_value = l[1], value = l[2]} end)) proc_put(key, value)\n"
+ "  if op == 'put' then _reply(values({proc_get(key), value}, function(l) return {old_value = l[1], value = l[2]} end)) _proc_set(key, value)\n"
  "  elseif op == 'get' then _reply(values({proc_get(key)}, function(l) return {value = l[1]} end))\n"
  "  elseif op:find('^push') then\n"
  "    _reply(reply{size = math.min(proc_queue_size(key) + 1, max, 10000)})\n"
@@ -6994,11 +6986,15 @@ static int l_proc_queue_drop(lua_State *L){                                     
     PROC_LOCK();
     ProcEnt *e = proc_find(k,0);
     if(e){
-        while(e->qn){ free(pq_take(e,back).p); if(one) break; }
+        while(e->qn){ free(pq_take(e,back).p); tl_proc_changed = 1; if(one) break; }
         proc_q_release(e); proc_gc_ent(e);
     }
     PROC_UNLOCK();
     return 0;
+}
+static int l_proc_set(lua_State *L){                                                  /* _proc_set(khoá, giá trị): như proc_put nhưng không trả giá trị cũ -> sau khi đổi kho không còn gì có thể lỗi */
+    const char *k = proc_key(L), *why; size_t n; const char *v = proc_val(L,2,&n);
+    return proc_store(k, v, n, NULL, NULL, &why) ? luaL_error(L,"proc_put: %s", why) : 0;
 }
 static int l_proc_queue_peek(lua_State *L){                                           /* _proc_queue_peek(khoá, ở_cuối) -> phần tử, không lấy ra; '' khi rỗng */
     const char *k = proc_key(L); int back = lua_toboolean(L,2);
@@ -7029,7 +7025,7 @@ static int proc_api_body(lua_State *L){
         procfns[]={{"proc_put",l_proc_put},{"proc_get",l_proc_get},{"proc_take",l_proc_take},{"proc_queue_push",l_proc_queue_push},{"proc_queue_pop",l_proc_queue_pop},
             {"proc_queue_push_back",l_proc_queue_push},{"proc_queue_push_front",l_proc_queue_push_front},{"proc_queue_pop_front",l_proc_queue_pop},{"proc_queue_pop_back",l_proc_queue_pop_back},
             {"proc_queue_read",l_proc_queue_read},{"proc_queue_clear",l_proc_queue_clear},{"proc_queue_size",l_proc_queue_size},{"proc_queue_count_value",l_proc_queue_count_value},
-            {"proc_queue_pop_value",l_proc_queue_pop_value},{"_proc_dict_call",l_proc_dict_solo},{"_proc_locked",l_proc_locked},{"_proc_queue_drop",l_proc_queue_drop},{"_proc_queue_peek",l_proc_queue_peek},{NULL,NULL}};
+            {"proc_queue_pop_value",l_proc_queue_pop_value},{"_proc_dict_call",l_proc_dict_solo},{"_proc_locked",l_proc_locked},{"_proc_queue_drop",l_proc_queue_drop},{"_proc_queue_peek",l_proc_queue_peek},{"_proc_set",l_proc_set},{NULL,NULL}};
     lua_newtable(L); luaL_setfuncs(L, jsonfns, 0); lua_setglobal(L,"json"); json_sentinels(L);
     lua_newtable(L); luaL_setfuncs(L, utilfns, 0); lua_setglobal(L,"utils");
     lua_newtable(L); luaL_setfuncs(L, sysfns, 0); lua_setglobal(L,"sys");
@@ -7057,7 +7053,11 @@ char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n,
     mark_solo(L, 1);
     ProcApi a = { kind, op, body ? body : "", body ? n : 0, 500, NULL };
     lua_pushcfunction(L, solo_msgh); lua_pushcfunction(L, proc_api_body); lua_pushlightuserdata(L, &a);
-    if(lua_pcall(L,1,0,1)){ const char *m = solo_error(L); free(a.result); a.result = dupmem(m, strlen(m)); a.status = 400; }
+    tl_proc_changed = 0;
+    if(lua_pcall(L,1,0,1)){
+        if(tl_proc_changed && a.result && strcmp(a.kind,"dict")) a.status = 200;       /* kho đã đổi, phản hồi đã có: hạn giờ tới ngay sau đó không biến thành báo lỗi */
+        else { const char *m = solo_error(L); free(a.result); a.result = dupmem(m, strlen(m)); a.status = 400; }
+    }
     tl_xui_end = mono_now() + 0.5; lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);  /* __gc lặp mãi trong mã proc-dict: đóng state vẫn có hạn */
     lua_close(L);
     *status = a.status;

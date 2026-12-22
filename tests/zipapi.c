@@ -1,6 +1,6 @@
 /* Kiểm namespace zip.* (object-model) trong AutoBridge.c, dùng host tham chiếu STORE ở hoststub.c.
    Kiểm MARSHALING Lua↔C + LOGIC an toàn tầng C: tạo/đọc/đọc-byte/extract/add_file + CHẶN zip-slip.
-   Trên iOS host THẬT = ZIPFoundation (deflate) ở iOS/ZipHost.swift — KHÔNG test ở đây (cần macOS).
+   Trên iOS host THẬT = minizip-ng ở iOS/ZipBackend.c — kiểm ở tests/zipaes.c và tests/zipfiles.
    Link cùng tests/hoststub.c. Chạy qua run-automation.sh. */
 #define _DEFAULT_SOURCE 1
 #include <stdio.h>

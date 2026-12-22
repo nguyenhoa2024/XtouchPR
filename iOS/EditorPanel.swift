@@ -3,6 +3,7 @@ import SwiftUI
 struct EditorPanel: View {
     @Binding var script: String
     let width: Int
+    var limit = mocScriptLimit
     @State private var query = ""
     @State private var replacement = ""
     @State private var sensitive = false
@@ -20,7 +21,7 @@ struct EditorPanel: View {
     @State private var warning = ""
 
     private func apply(_ value: String?) {
-        guard let value, value.utf8.count <= mocScriptLimit else { warning = tr("Mã vượt 256 KiB"); return }
+        guard let value, value.utf8.count <= limit else { warning = TextDocument.tooLarge(limit); return }
         warning = ""
         guard !value.utf8.elementsEqual(script.utf8) else { return }
         previous = script
@@ -52,8 +53,10 @@ struct EditorPanel: View {
             Section(tr("Xem trước")) {
                 Toggle(tr("Số dòng"), isOn: $numbered)
                 Toggle(tr("Hiện khoảng trắng và dấu xuống dòng"), isOn: $visible)
-                Text(verbatim: DocumentTools.display(script, numbered: numbered, visible: visible))
-                    .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                if script.utf8.count <= mocScriptLimit {
+                    Text(verbatim: DocumentTools.display(script, numbered: numbered, visible: visible))
+                        .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                } else { Text(tr("Tệp lớn — xem trong trình soạn thảo.")).foregroundColor(.secondary) }
             }
         }
         .navigationTitle(tr("Công cụ soạn thảo"))
@@ -101,18 +104,18 @@ struct EditorPanel: View {
     /// chỉ áp nếu mã chưa đổi (so theo byte) trong lúc chờ.
     private func replace(index: Int?, on shown: SearchKey) {
         guard !replacing else { return }
-        let r = replacement
+        let r = replacement, cap = limit
         replacing = true
         Task {
             let result = await Task.detached(priority: .userInitiated) {
                 DocumentTools.replacing(shown.text, shown.query, with: r, sensitive: shown.sensitive,
-                                        index: index, regex: shown.regex)
+                                        index: index, regex: shown.regex, cap: cap)
             }.value
             replacing = false
             guard script.utf8.elementsEqual(shown.text.utf8) else { warning = tr("Mã đã thay đổi trong lúc thay — hãy thử lại."); return }
             switch result {
             case .success(let text): apply(text)
-            case .failure(.tooLarge): warning = tr("Mã vượt 256 KiB")
+            case .failure(.tooLarge): warning = TextDocument.tooLarge(limit)
             case .failure(.timedOut): warning = tr("Biểu thức chạy quá lâu — đã dừng, không thay gì.")
             case .failure(.badPattern): warning = tr("Biểu thức chính quy không hợp lệ")
             }

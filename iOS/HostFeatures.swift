@@ -200,60 +200,135 @@ func moc_host_clear_all_photos(_ count: UnsafeMutablePointer<Int64>?, _ skipped:
 }
 
 // ---------- camera code scanner (AVCapture — NSCameraUsageDescription) ----------
+/// Trình quét mã. Luồng gọi (engine, giao diện) đang CHỜ kết quả nên mọi đường kết thúc đều dẫn tới `onResult` đúng một lần, và chỉ sau khi màn quét đã rời khỏi cửa sổ (nơi gọi
+/// hiện được màn tiếp theo). Mọi biến chỉ đụng tới trên main; bật/tắt camera tuần tự trên `work`.
 private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
+    private static let work = DispatchQueue(label: "vn.moc.scanner", qos: .userInitiated)
     let session = AVCaptureSession()
     var onResult: ((String?) -> Void)?
-    private var fired = false
+    var onGone: (() -> Void)?
+    private var broken = false, left = false
+    /// nil = đang quét; .some(kết quả) = đã xong, đang chờ đóng màn.
+    private var outcome: String??
+    private var tries = 0
+    private(set) var stuck = false
+    private var failure: NSObjectProtocol?
+    private var preview: AVCaptureVideoPreviewLayer?
+
+    override func viewDidLayoutSubviews() {                 // xoay máy / đổi cỡ cửa sổ iPad
+        super.viewDidLayoutSubviews()
+        preview?.frame = view.layer.bounds
+    }
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .black
-        guard let dev = AVCaptureDevice.default(for: .video),
-              let input = try? AVCaptureDeviceInput(device: dev), session.canAddInput(input) else {
-            finish(nil); return
+        let cancel = UIButton(type: .system)
+        cancel.setTitle(tr("Hủy"), for: .normal)
+        cancel.setTitleColor(.white, for: .normal)
+        cancel.frame = CGRect(x: 20, y: 50, width: 80, height: 40)
+        cancel.addTarget(self, action: #selector(stop), for: .touchUpInside)
+        view.addSubview(cancel)
+        guard prepare() else { broken = true; return }     // không dùng được camera: đóng khi đã hiện xong (viewDidAppear), lúc này màn chưa gắn vào cửa sổ
+        // Tên thông báo viết bằng chuỗi: hằng Swift của nó đổi tên giữa các bản SDK, giá trị thì không.
+        failure = NotificationCenter.default.addObserver(forName: Notification.Name("AVCaptureSessionRuntimeErrorNotification"), object: session, queue: .main) { [weak self] _ in self?.finish(nil) }
+        let s = session
+        Self.work.async { [weak self] in
+            s.startRunning()
+            if !s.isRunning { DispatchQueue.main.async { self?.finish(nil) } }
         }
+    }
+    deinit { if let failure { NotificationCenter.default.removeObserver(failure) } }
+
+    private func prepare() -> Bool {
+        guard let dev = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: dev), session.canAddInput(input) else { return false }
         session.addInput(input)
         let out = AVCaptureMetadataOutput()
-        guard session.canAddOutput(out) else { finish(nil); return }
+        guard session.canAddOutput(out) else { return false }
         session.addOutput(out)
         out.setMetadataObjectsDelegate(self, queue: .main)
         // Chỉ bật các loại mã THỰC SỰ được hỗ trợ (tránh NSException "unsupported type").
         let want: [AVMetadataObject.ObjectType] = [.qr, .ean13, .ean8, .code128, .code39, .code93, .pdf417, .aztec, .dataMatrix]
         out.metadataObjectTypes = want.filter { out.availableMetadataObjectTypes.contains($0) }
-        let preview = AVCaptureVideoPreviewLayer(session: session)
-        preview.frame = view.layer.bounds
-        preview.videoGravity = .resizeAspectFill
-        view.layer.addSublayer(preview)
-        let cancel = UIButton(type: .system)
-        cancel.setTitle("Hủy", for: .normal)
-        cancel.setTitleColor(.white, for: .normal)
-        cancel.frame = CGRect(x: 20, y: 50, width: 80, height: 40)
-        cancel.addTarget(self, action: #selector(cancelTap), for: .touchUpInside)
-        view.addSubview(cancel)
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in self?.session.startRunning() }
+        guard !out.metadataObjectTypes.isEmpty else { return false }
+        let layer = AVCaptureVideoPreviewLayer(session: session)
+        layer.frame = view.layer.bounds
+        layer.videoGravity = .resizeAspectFill
+        view.layer.insertSublayer(layer, at: 0)
+        preview = layer
+        return true
     }
-    @objc private func cancelTap() { finish(nil) }
+
+    /// Nút Hủy và lệnh đóng từ script. Bấm lại khi lần đóng trước bị từ chối: thử đóng tiếp.
+    @objc func stop() { if outcome == nil { finish(nil) } else { tries = 0; close() } }
     func metadataOutput(_ output: AVCaptureMetadataOutput, didOutput objects: [AVMetadataObject], from connection: AVCaptureConnection) {
         guard let obj = objects.first as? AVMetadataMachineReadableCodeObject, let s = obj.stringValue else { return }
         finish(s)
     }
+
+    /// Ghi kết quả (lần đầu thắng), tắt camera, rồi đóng màn.
     private func finish(_ s: String?) {
-        if fired { return }
-        fired = true
-        // stop trên queue nền (start cũng nền) để không chặn/đua main.
+        guard outcome == nil else { return }
+        outcome = .some(s)
         let sess = session
-        DispatchQueue.global(qos: .userInitiated).async { if sess.isRunning { sess.stopRunning() } }
-        let cb = onResult
-        dismiss(animated: true) { cb?(s) }
+        Self.work.async { sess.stopRunning() }                  // sau lần bật đã xếp trước đó
+        close()
+    }
+    private func close() {
+        guard outcome != nil, !left, !isBeingPresented, !isBeingDismissed else { return }                  // đang chuyển màn: viewDidAppear / viewDidDisappear làm tiếp
+        guard let host = presentingViewController else { gone(); return }
+        // Không đóng được sau 10 giây, kể cả khi đóng từ màn đã mở nó (không đóng rộng hơn: sẽ mất màn của người dùng): trả LỖI (không trả kết quả như thể đã xong) để luồng đang chờ chạy tiếp. Nút Hủy còn thử đóng lại được.
+        guard tries < 10 else { stuck = true; outcome = .some(nil); answer(); return }
+        tries += 1
+        if tries > 5 { host.dismiss(animated: false) } else { dismiss(animated: true) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.close() }
+    }
+    private func answer() {
+        guard let done = outcome, let cb = onResult else { return }
+        onResult = nil
+        DispatchQueue.main.async { cb(done) }                   // sau khi lượt chuyển màn này kết thúc
+    }
+    /// Đã rời khỏi cửa sổ hẳn.
+    private func gone() {
+        guard !left else { return }
+        left = true
+        finish(nil)
+        onGone?()
+        answer()
+    }
+    /// Gọi ngay sau `present`. UIKit từ chối hiện, bỏ dở lúc đang hiện, hoặc gỡ cả chồng màn khi trình quét đang bị che thì không có viewDidDisappear nào: tự kiểm mỗi giây.
+    func watch() {
+        guard !left else { return }
+        if presentingViewController == nil, !isBeingPresented, !isBeingDismissed { gone(); return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.watch() }
+    }
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        if broken && outcome == nil { finish(nil) } else { close() }
+    }
+    /// Màn đã rời đi (tự đóng hoặc bị đóng từ bên ngoài). Chỉ bị màn khác che tạm thời thì tiếp tục quét.
+    override func viewDidDisappear(_ animated: Bool) {
+        super.viewDidDisappear(animated)
+        if isBeingDismissed || presentingViewController == nil { gone() }
     }
 }
 private var hfScanner: HFScannerVC?
+
+/// Quét một mã bằng camera từ giao diện (cùng trình quét với utils.open_code_scanner). Gọi trên main; kết quả trả trên main.
+func mocScanCode(_ done: @escaping (Result<String, XppPackage.Failure>) -> Void) {
+    DispatchQueue.global(qos: .userInitiated).async {
+        var out = [CChar](repeating: 0, count: 8192), err = [CChar](repeating: 0, count: 256)
+        let ok = moc_host_code_scanner(1, &out, out.count, &err, err.count) == 0
+        let text = String(cString: ok ? out : err)
+        DispatchQueue.main.async { done(ok ? .success(text) : .failure(.init(message: text))) }
+    }
+}
 
 @_cdecl("moc_host_code_scanner")
 func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _ outcap: Int,
                            _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     if open == 0 {   // đóng scanner nếu đang mở (fire-and-forget, không chặn)
-        DispatchQueue.main.async { hfScanner?.dismiss(animated: true); hfScanner = nil }
+        DispatchQueue.main.async { hfScanner?.stop() }
         return 0
     }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
@@ -267,18 +342,25 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
         if !ok { setErr("người dùng từ chối Camera"); return 1 }
     }
     let sem = DispatchSemaphore(value: 0)
-    var result: String?
-    DispatchQueue.main.async {
-        guard let top = hfTopVC() else { sem.signal(); return }
+    var result: String?, refused: String?
+    DispatchQueue.main.async {                    // hfScanner chỉ đụng tới trên main
+        guard hfScanner == nil else { refused = "trình quét đang mở"; sem.signal(); return }
+        guard let top = hfTopVC() else { refused = "không có màn hình để hiện trình quét"; sem.signal(); return }
         let vc = HFScannerVC()
         vc.modalPresentationStyle = .fullScreen
-        vc.onResult = { s in result = s; sem.signal() }
+        vc.onResult = { [weak vc] s in                                     // đường DUY NHẤT báo luồng đang chờ
+            result = s
+            if vc?.stuck == true { refused = "không đóng được trình quét" }
+            sem.signal()
+        }
+        vc.onGone = { [weak vc] in if hfScanner === vc { hfScanner = nil } }
         hfScanner = vc
         top.present(vc, animated: true)
+        if vc.presentingViewController == nil { refused = "không mở được trình quét" }      // iOS từ chối hiện (đang đóng/mở một màn khác)
+        vc.watch()
     }
     sem.wait()
-    hfScanner = nil
-    guard let r = result else { setErr("đã hủy hoặc không quét được"); return 1 }
+    guard let r = result else { setErr(refused ?? "đã hủy hoặc không quét được"); return 1 }
     if hfCopyOut(out, outcap, r) { setErr("kết quả quét dài hơn bộ đệm"); return 1 }
     return 0
 }

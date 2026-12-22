@@ -4,12 +4,17 @@ enum TextDocument {
     static let types: Set<String> = ["txt", "lua", "json", "xml", "strings", "snippet", "xui"]
     static func accepts(_ url: URL) -> Bool { types.contains(url.pathExtension.lowercased()) }
 
+    /// Trần đọc/ghi: mã chạy bằng engine 256 KiB (trần của engine), văn bản khác 2 MiB.
+    static let textLimit = 2 << 20
+    static func limit(_ url: URL) -> Int { ["lua", "snippet", "xui"].contains(url.pathExtension.lowercased()) ? mocScriptLimit : textLimit }
+    static func tooLarge(_ limit: Int) -> String { limit == mocScriptLimit ? tr("Mã vượt 256 KiB") : tr("Tệp vượt 2 MiB") }
+
     /// Lưu có kiểm xung đột: so nội dung đĩa với bản đã mở VÀ ghi trong CÙNG một vùng khoá (FileWriteGate) —
     /// không còn khe giữa "so" và "ghi" cho bộ ghi khác trong app (Web Control) chen vào (review Codex R9-05).
     /// Đĩa đã khác bản mở -> KHÔNG ghi đè; lưu bản của người dùng ra tệp "<tên> (xung đột).<đuôi>" cạnh đó
     /// (không ghi đè) để không mất chỉnh sửa, rồi báo lỗi .conflict.
     static func save(_ text: String, to url: URL, original: String) throws {
-        guard text.utf8.count <= mocScriptLimit else { throw CocoaError(.fileWriteOutOfSpace) }
+        guard text.utf8.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }
         try FileWriteGate.perform(url) { target in
             let current = try DocumentTools.preview(target)
             guard current.utf8.elementsEqual(original.utf8) else {

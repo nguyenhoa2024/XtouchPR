@@ -1,2 +1,5 @@
-"NSPhotoLibraryAddUsageDescription" = "保存时，XtouchPR 会将图片副本添加到您的照片图库。";
+"NSPhotoLibraryAddUsageDescription" = "保存时，XtouchPR 会将图片或视频副本添加到你的照片图库。";
 "NSPhotoLibraryUsageDescription" = "XtouchPR 读取你选择的照片用于文字识别（OCR）和找图；当脚本调用 clear.all_photos 并经你确认后，XtouchPR 会从图库删除照片和视频。";
+"NSCameraUsageDescription" = "XtouchPR 使用相机扫描二维码和条形码，并在脚本请求时打开闪光灯。";
+"NSContactsUsageDescription" = "当你的脚本请求时，XtouchPR 会添加或删除联系人。";
+"NSLocalNetworkUsageDescription" = "XtouchPR 会连接本地网络中的 XXTouch 以远程控制脚本；在你开始调试时连接正在调试脚本的电脑（VS Code/LuaPanda）；并在你开启相应服务时，允许其他设备发现本机、打开文件（WebDAV）或查看日志。";

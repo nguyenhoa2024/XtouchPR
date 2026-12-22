@@ -9,6 +9,8 @@ struct CodeEditorConfig: Equatable {
     var fontIndex = 0
     var size = 16
     var palette = 0
+    /// Giao diện màu đầy đủ; nil = bảng màu cơ bản theo sáng/tối của hệ thống.
+    var theme: CodeTheme?
     var options = EditorCore.Options()
     var lineNumbers = true
     var wraps = true
@@ -32,6 +34,38 @@ struct CodeEditorConfig: Equatable {
     }
 }
 
+extension CodeTheme.RGBA {
+    var ui: UIColor { UIColor(red: r, green: g, blue: b, alpha: a) }
+}
+
+/// Màu cụ thể để vẽ: theo giao diện màu đã chọn hoặc bảng màu cơ bản.
+struct CodeColors {
+    let text, back, gutter, number, currentNumber, invisible: UIColor
+    /// [từ khoá, chuỗi, chú thích, số]
+    let kinds: [UIColor]
+    let caret: UIColor?
+    let style: UIUserInterfaceStyle
+
+    init(_ config: CodeEditorConfig) {
+        guard let t = config.theme else {
+            text = .label; back = .systemBackground; gutter = .secondarySystemBackground; number = .tertiaryLabel; currentNumber = .label; invisible = .tertiaryLabel
+            kinds = CodePalette.colors(config.palette); caret = nil; style = .unspecified
+            return
+        }
+        text = t.text.ui; back = t.background.ui; gutter = t.gutter.ui; number = t.number.ui; currentNumber = t.currentNumber.ui; invisible = t.invisible.ui
+        kinds = [t.keyword.ui, t.literal.ui, t.comment.ui, t.numeric.ui]; caret = t.caret.ui; style = t.dark ? .dark : .light
+    }
+    func color(_ kind: LuaSyntax.Kind) -> UIColor {
+        switch kind {
+        case .keyword: return kinds[0]
+        case .literal: return kinds[1]
+        case .comment: return kinds[2]
+        case .number: return kinds[3]
+        case .plain: return text
+        }
+    }
+}
+
 enum CodePalette {
     /// [từ khoá, chuỗi, chú thích, số] — cùng bộ màu với phần xem trước trong Studio.
     static func colors(_ palette: Int) -> [UIColor] {
@@ -39,15 +73,6 @@ enum CodePalette {
         case 1: return [.systemIndigo, .systemTeal, .secondaryLabel, UIColor.systemBlue]
         case 2: return [.systemBrown, .systemOrange, .secondaryLabel, .systemRed]
         default: return [.systemPurple, .systemRed, .systemGreen, .systemBlue]
-        }
-    }
-    static func color(_ kind: LuaSyntax.Kind, _ set: [UIColor]) -> UIColor {
-        switch kind {
-        case .keyword: return set[0]
-        case .literal: return set[1]
-        case .comment: return set[2]
-        case .number: return set[3]
-        case .plain: return .label
         }
     }
 }
@@ -58,13 +83,14 @@ enum CodePalette {
 private final class CodeLayoutManager: NSLayoutManager {
     var showsInvisibles = false
     var markFont = UIFont.monospacedSystemFont(ofSize: 14, weight: .regular)
+    var markColor = UIColor.tertiaryLabel
 
     override func drawGlyphs(forGlyphRange glyphs: NSRange, at origin: CGPoint) {
         super.drawGlyphs(forGlyphRange: glyphs, at: origin)
         guard showsInvisibles, let storage = textStorage else { return }
         let text = storage.string as NSString
         let chars = characterRange(forGlyphRange: glyphs, actualGlyphRange: nil)
-        let attributes: [NSAttributedString.Key: Any] = [.font: markFont, .foregroundColor: UIColor.tertiaryLabel]
+        let attributes: [NSAttributedString.Key: Any] = [.font: markFont, .foregroundColor: markColor]
         for i in chars.location ..< min(NSMaxRange(chars), text.length) {
             let mark: String
             switch text.character(at: i) {
@@ -136,12 +162,11 @@ private final class GutterView: UIView {
         super.init(frame: frame)
         isOpaque = true
         contentMode = .redraw
-        backgroundColor = .secondarySystemBackground
         isAccessibilityElement = false
     }
     required init?(coder: NSCoder) { nil }
     override func draw(_ rect: CGRect) {
-        UIColor.secondarySystemBackground.setFill()
+        (editor?.colors.gutter ?? .secondarySystemBackground).setFill()
         UIRectFill(rect)
         editor?.drawNumbers(in: bounds)
     }
@@ -167,6 +192,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
     var onBegin: (() -> Void)?
 
     private(set) var config = CodeEditorConfig()
+    fileprivate private(set) var colors = CodeColors(CodeEditorConfig())
     private var configured = false
     private var applying = false
     private var units: [UInt16] = []
@@ -245,7 +271,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
             if y > area.maxY { break }
             (String(line + 1) as NSString).draw(in: CGRect(x: 0, y: y, width: area.width - 6, height: numberFont.lineHeight + 2), withAttributes: [
                 .font: numberFont, .paragraphStyle: style,
-                .foregroundColor: line == current ? UIColor.label : UIColor.tertiaryLabel,
+                .foregroundColor: line == current ? colors.currentNumber : colors.number,
             ])
             line += 1
         }
@@ -265,6 +291,14 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         let first = !configured, old = config
         config = next
         configured = true
+        if first || old.theme != next.theme || old.palette != next.palette {
+            colors = CodeColors(next)
+            overrideUserInterfaceStyle = colors.style                  // con trỏ, vùng chọn, bàn phím hợp với nền tối/sáng của giao diện màu
+            textView.backgroundColor = colors.back
+            backgroundColor = colors.back
+            textView.tintColor = colors.caret
+            manager.markColor = colors.invisible
+        }
         textView.isEditable = !next.readOnly
         textView.isSelectable = true
         textView.autocorrectionType = next.correction ? .yes : .no
@@ -323,7 +357,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
     }
 
     private func base(columns: Int) -> [NSAttributedString.Key: Any] {
-        [.font: config.font, .foregroundColor: UIColor.label, .paragraphStyle: paragraph(columns)]
+        [.font: config.font, .foregroundColor: colors.text, .paragraphStyle: paragraph(columns)]
     }
 
     /// Đặt lại phông/thụt treo/màu nền chữ cho các dòng giao với `range`.
@@ -415,12 +449,12 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         let seen = visibleCharacters()
         if painted.length > 0, painted.location <= seen.location, NSMaxRange(painted) >= NSMaxRange(seen) { return }
         let a = max(0, seen.location - 2000), b = min(storage.length, NSMaxRange(seen) + 2000)
-        let area = NSRange(location: a, length: b - a), set = CodePalette.colors(config.palette)
+        let area = NSRange(location: a, length: b - a)
         storage.beginEditing()
-        storage.addAttribute(.foregroundColor, value: UIColor.label, range: area)
+        storage.addAttribute(.foregroundColor, value: colors.text, range: area)
         for t in LuaScan.slice(tokens, in: area) {
             let r = NSIntersectionRange(t.range, area)
-            if r.length > 0 { storage.addAttribute(.foregroundColor, value: CodePalette.color(t.kind, set), range: r) }
+            if r.length > 0 { storage.addAttribute(.foregroundColor, value: colors.color(t.kind), range: r) }
         }
         storage.endEditing()
         painted = area
@@ -639,6 +673,7 @@ struct CodeEditorBox: View {
     @AppStorage("codeFont") private var font = 0
     @AppStorage("size") private var size = 16
     @AppStorage("palette") private var palette = 0
+    @AppStorage("codeTheme") private var theme = ""
     @AppStorage("indent") private var indent = 4
     @AppStorage("softTabs") private var softTabs = true
     @AppStorage("autoIndent") private var autoIndent = false
@@ -660,7 +695,7 @@ struct CodeEditorBox: View {
     @State private var place: NSRange?
 
     private var config: CodeEditorConfig {
-        CodeEditorConfig(fontIndex: font, size: size, palette: palette,
+        CodeEditorConfig(fontIndex: font, size: size, palette: palette, theme: CodeTheme.named(theme, home: Explorer.home),
                          options: EditorCore.Options(width: indent, soft: softTabs, autoIndent: autoIndent && lua, autoBrackets: autoBrackets),
                          lineNumbers: lineNumbers, wraps: wordWrap, hanging: hangingIndent, invisibles: invisibles,
                          spellCheck: spellCheck, correction: correction, capitalize: capitalize, readOnly: readOnly, keyRow: keyRow, lua: lua)

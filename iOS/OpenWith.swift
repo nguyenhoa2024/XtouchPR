@@ -5,7 +5,7 @@ import Foundation
 /// ZIP hỏng) — chọn sai trình không ghi gì vào tệp. Logic thuần Foundation (test Linux: tests/openwith).
 enum OpenWith {
     enum Viewer: String, CaseIterable, Identifiable {
-        case studio, text, image, archive, sqlite, quickLook
+        case studio, text, image, archive, sqlite, object, log, web, quickLook
         var id: String { rawValue }
 
         /// Khoá bản địa hoá (tr) của tên trình.
@@ -16,6 +16,9 @@ enum OpenWith {
             case .image: return "Công cụ ảnh"
             case .archive: return "Trình xem ZIP"
             case .sqlite: return "Trình xem SQLite"
+            case .object: return "Trình xem plist/JSON"
+            case .log: return "Trình xem nhật ký"
+            case .web: return "Trình xem trang web"
             case .quickLook: return "Xem nhanh"
             }
         }
@@ -23,20 +26,40 @@ enum OpenWith {
 
     /// Trình mặc định theo đuôi — PHẢI khớp thứ tự rẽ nhánh cũ của Explorer.editor (lua → Studio, png → Công cụ ảnh,
     /// zip → ZIP, đuôi văn bản → Trình soạn thảo, còn lại → Xem nhanh); thêm db/sqlite/sqlite3 → Trình xem SQLite
-    /// (đúng bộ đuôi "Database Viewer" của XXTExplorer gốc).
+    /// (đúng bộ đuôi "Database Viewer" của XXTExplorer gốc), plist → cây giá trị, log → nhật ký, mã/cấu hình thông dụng → Trình soạn thảo.
     static func defaultViewer(_ url: URL) -> Viewer {
-        switch url.pathExtension.lowercased() {
+        let ext = url.pathExtension.lowercased()
+        switch ext {
         case "lua": return .studio
         case "png": return .image
         case "zip": return .archive
         case "db", "sqlite", "sqlite3": return .sqlite
-        default: return TextDocument.accepts(url) ? .text : .quickLook
+        case "plist": return .object
+        case "log": return .log
+        case "html", "htm": return .web
+        default: return TextDocument.accepts(url) || textual.contains(ext) ? .text : .quickLook
         }
+    }
+    /// Văn bản mở bằng Trình soạn thảo ngoài bộ `TextDocument.types`. (csv/svg/rtf vẫn Xem nhanh: ở đó hiện đúng dạng bảng/ảnh.)
+    static let textual: Set<String> = ["md", "markdown", "ini", "conf", "cfg", "yml", "yaml", "toml", "js", "css", "py", "sh", "c", "h", "m", "mm", "cpp", "swift", "tmtheme"]
+
+    /// Trình người dùng chọn làm mặc định cho từng đuôi ("Luôn mở .xyz bằng…"): đuôi thường -> rawValue. Khoá UserDefaults.
+    static let savedKey = "openWithDefaults"
+    static func viewer(for url: URL, saved: [String: String]) -> Viewer {
+        saved[url.pathExtension.lowercased()].flatMap(Viewer.init(rawValue:)) ?? defaultViewer(url)
+    }
+    static func viewer(for url: URL) -> Viewer { viewer(for: url, saved: saved) }
+    static var saved: [String: String] { UserDefaults.standard.dictionary(forKey: savedKey) as? [String: String] ?? [:] }
+    /// nil = về mặc định của ứng dụng.
+    static func remember(_ viewer: Viewer?, for ext: String) {
+        var all = saved
+        all[ext.lowercased()] = viewer?.rawValue
+        if all.isEmpty { UserDefaults.standard.removeObject(forKey: savedKey) } else { UserDefaults.standard.set(all, forKey: savedKey) }
     }
 
     /// Danh sách cho menu "Mở bằng…": trình mặc định đứng đầu, sau đó các trình còn lại theo thứ tự cố định, không trùng.
-    static func choices(for url: URL) -> [Viewer] {
-        let first = defaultViewer(url)
+    static func choices(for url: URL, saved: [String: String] = saved) -> [Viewer] {
+        let first = viewer(for: url, saved: saved)
         return [first] + Viewer.allCases.filter { $0 != first }
     }
 }

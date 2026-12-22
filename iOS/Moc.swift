@@ -163,7 +163,7 @@ struct LicenseView: View {
                         Explorer(goHome: { explorerID = UUID() }, directory: Explorer.home, expiry: expiry,
                                  verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
                     } document: { item in
-                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.defaultViewer(item.url),
+                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
                                    url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
                     }.modifier(ShellTab(section: .files))
                     NavStack {
@@ -344,6 +344,14 @@ struct LicenseView: View {
                     Button(tr("Dán mã từ bộ nhớ tạm")) {
                         if let key = UIPasteboard.general.string.flatMap(LicensePolicy.pastedKey) { input = key }
                         else { message = tr("Bộ nhớ tạm không chứa mã giấy phép hợp lệ.") }
+                    }
+                    Button(tr("Quét mã QR")) {
+                        mocScanCode { got in
+                            switch got {
+                            case .success(let text): if let key = LicensePolicy.pastedKey(text) { input = key } else { message = tr("Mã QR không chứa mã giấy phép hợp lệ.") }
+                            case .failure(let e): message = e.message
+                            }
+                        }
                     }
                     #endif
                     Button(tr("Kích hoạt")) { Task { await submit(true) } }
