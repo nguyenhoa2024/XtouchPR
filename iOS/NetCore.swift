@@ -480,3 +480,39 @@ struct CentralRequest {
         return .success(CentralRequest(devices: ids, password: o["password"] as? String ?? "", action: action))
     }
 }
+
+/// Who may use the control pages without a password: another device in the local network, and only for requests its user really made.
+/// A web site open in a browser of that network can send requests here too; two checks keep it out. Pure, test: tests/netcore.
+enum LocalTrust {
+    static let key = "webOpenLan"
+    /// Private and link-local addresses, IPv4 and IPv6, and this device itself.
+    static func peer(_ address: String) -> Bool {
+        let a = address.split(separator: "%", maxSplits: 1).first.map(String.init)?.lowercased() ?? ""
+        let v4 = a.hasPrefix("::ffff:") ? String(a.dropFirst(7)) : a
+        let p = v4.split(separator: ".", omittingEmptySubsequences: false).map { UInt8($0) }
+        if p.count == 4, let a0 = p[0], let a1 = p[1], p[2] != nil, p[3] != nil {
+            return a0 == 10 || a0 == 127 || (a0 == 192 && a1 == 168) || (a0 == 172 && (16 ... 31).contains(a1)) || (a0 == 169 && a1 == 254)
+        }
+        guard a.contains(":") else { return false }
+        if a == "::1" { return true }
+        guard let first = UInt16(a.prefix { $0 != ":" }, radix: 16) else { return false }
+        return first & 0xFFC0 == 0xFE80 || first & 0xFE00 == 0xFC00
+    }
+    /// The address typed in the browser must be a number or a ".local" name: a foreign name that was pointed at this device (DNS rebinding) is refused.
+    static func host(_ header: String?) -> Bool {
+        guard var h = header?.lowercased(), !h.isEmpty else { return false }
+        if h.hasPrefix("[") { guard let end = h.firstIndex(of: "]") else { return false }; return peer(String(h[h.index(after: h.startIndex) ..< end])) }
+        if let colon = h.lastIndex(of: ":") { h = String(h[..<colon]) }
+        return h == "localhost" || h.hasSuffix(".local") || peer(h)
+    }
+    /// Browsers name the page that sends a request: it must be one of ours. Tools send no Origin.
+    static func origin(_ origin: String?, host: String?) -> Bool {
+        guard let origin = origin?.lowercased() else { return true }
+        guard let host = host?.lowercased() else { return false }
+        return origin == "http://" + host || origin == "https://" + host
+    }
+    static func allows(peer address: String?, headers: [String: String]) -> Bool {
+        guard let address, peer(address), host(headers["host"]) else { return false }
+        return origin(headers["origin"], host: headers["host"])
+    }
+}

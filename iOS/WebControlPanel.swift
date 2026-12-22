@@ -12,6 +12,7 @@ struct WebControlPanel: View {
     #endif
     @AppStorage("webPort") private var webPort = 46980
     @AppStorage(WebControlServer.corsKey) private var allowCORS = false
+    @AppStorage(LocalTrust.key) private var openLan = true
     @State private var tlsPassword = ""
     @State private var adminPw = ""
     @State private var viewerPw = ""
@@ -29,6 +30,9 @@ struct WebControlPanel: View {
             }
 
             #if os(iOS)
+            Section { Toggle(tr("Không cần mật khẩu trong mạng nội bộ"), isOn: $openLan) } footer: {
+                Text(tr("Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu."))
+            }
             passwordSection
             serverSection
             if let err = server.lastError {
@@ -127,8 +131,8 @@ struct WebControlPanel: View {
                     server.start(port: port, tlsPassword: tlsPassword)
                     tlsPassword = ""
                 }
-                    .disabled(!hasAdmin)
-                if known && !hasAdmin {
+                    .disabled(!hasAdmin && !openLan)
+                if known && !hasAdmin && !openLan {
                     Text(tr("Đặt mật khẩu admin trước khi bật.")).font(.footnote).foregroundStyle(.secondary)
                 }
             }

@@ -899,3 +899,7 @@
 "Không giữ được script chạy ở nền: " = "The script cannot be kept running in the background: ";
 "Mật khẩu đăng nhập" = "Sign-in password";
 "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "This password is shown only now. Change it in “Password and server”.";
+"Không cần mật khẩu trong mạng nội bộ" = "No password in the local network";
+"Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu." = "Every computer in the same Wi-Fi can control this device. Turn this off in a network you do not trust. Devices outside the local network still need the password.";
+"Không đóng chính XtouchPR." = "XtouchPR cannot close itself.";
+"Thao tác thành công" = "Operation succeeded";

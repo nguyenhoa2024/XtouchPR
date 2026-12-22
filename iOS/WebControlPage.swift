@@ -302,7 +302,7 @@ enum WebControlPage {
   var kept = null;
   function expired() {
     if (dirty()) { kept = { name: editing.name, base: editing.base, text: $("editText").value }; }
-    showLoggedOut("Phiên đã hết hạn, hãy đăng nhập lại." + (kept ? " Nội dung chưa lưu của " + kept.name + " vẫn được giữ trong trang này." : ""));
+    openLogin("Phiên đã hết hạn, hãy đăng nhập lại." + (kept ? " Nội dung chưa lưu của " + kept.name + " vẫn được giữ trong trang này." : ""));
   }
   function restoreKept() {
     var k = kept, seq;
@@ -1615,7 +1615,22 @@ enum WebControlPage {
   $("logClear").addEventListener("click", clearLog);
   $("logAuto").addEventListener("change", toggleAutoLog);
 
-  if (token) { showLoggedIn(); } else { showLoggedOut(""); }
+  // In the local network the device may let the page in without a password (setting of the app).
+  function openLogin(message) {
+    showLoggedOut(message);
+    var g = gen, attempt = ++loginSeq;
+    fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ password: "" }) })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) {
+        if (!j || !j.token || token || g !== gen || attempt !== loginSeq) { return; }
+        token = j.token; role = j.role || "";
+        if (ss(function (s) { s.setItem("moc_token", token); s.setItem("moc_role", role); return true; }) !== true) {
+          ss(function (s) { s.removeItem("moc_token"); s.removeItem("moc_role"); });
+        }
+        setMsg("loginMsg", ""); showLoggedIn();
+      }).catch(function () {});
+  }
+  if (token) { showLoggedIn(); } else { openLogin(""); }
 })();
 </script>
 </body>

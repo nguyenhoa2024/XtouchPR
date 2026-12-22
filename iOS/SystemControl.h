@@ -10,6 +10,9 @@ int moc_sys_uninstall(const char *bundle);
 int moc_sys_quit(const char *bundle);
 int moc_sys_respring(void);
 int moc_sys_reboot(void);
+int moc_sys_halt(void);
+/* PNG of the home screen icon; NULL = unknown. Caller frees. */
+unsigned char *moc_sys_icon(const char *bundle, size_t *size);
 /* Frontmost application, "com.apple.springboard" on the home screen; NULL = unknown. Caller frees. */
 char *moc_sys_front(void);
 /* 0 = not running. `path`: bundle folder, used when SpringBoard does not know the identifier. */
@@ -34,8 +37,13 @@ int moc_sys_switch(const char *name, int value);
 char *moc_sys_wifi_info(void);
 int moc_sys_autolock(int seconds);
 int moc_sys_set_name(const char *name);
-/* `window`: UIWindow. 0 = shown above every application. */
-int moc_sys_host_window(void *window, double level);
+/* `layer`: CALayer in screen points. 0 = shown above every application, otherwise the step that failed. */
+int moc_sys_host_layer(void *layer, double level);
 /* iOS/HID.c. Calls `changed` on the main thread for every press (1) and release (0) of volume up (0xE9) and down (0xEA) while the app runs; NULL stops. 0 = watching, 1 = not available. */
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
+/* iOS/HID.c: touches in pixels (phase 0 down, 1 move, 2 up), named keys. */
+int moc_hid_available(void);
+void moc_hid_touch(int phase, int finger, double x, double y);
+int moc_hid_key_known(const char *name);
+int moc_hid_key2(const char *name, int down);
 #endif

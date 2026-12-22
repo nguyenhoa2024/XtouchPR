@@ -243,7 +243,7 @@ struct LicenseView: View {
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
-        .onChange(of: checkTick) { _ in reconcileScheduler() }
+        .onChange(of: checkTick) { _ in reconcileScheduler(); if active && !awaitingNetwork { WebConsoleApi.startupIfNeeded() } }
     }
 
     /// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.

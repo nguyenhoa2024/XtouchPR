@@ -111,7 +111,7 @@ final class WebControlServer: ObservableObject {
         let tls = useTLS
         queue.async { [weak self] in                       // Keychain + tệp .p12: không đọc trên main
             guard let self, self.isCurrent(gen) else { return }
-            guard WebAuth.hasPassword(role: .admin) else {
+            guard Self.openLan || WebAuth.hasPassword(role: .admin) else {
                 DispatchQueue.main.async {
                     guard self.isCurrent(gen) else { return }
                     self.starting = false
@@ -295,7 +295,32 @@ final class WebControlServer: ObservableObject {
             // Preflight CORS: chỉ khi người dùng bật allow_cors; tiêu đề Allow-* do HTTPResponse thêm.
             respond(conn, WebControlServer.allowCORS ? HTTPResponse.noContent
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
-        case ("GET", "/"), ("GET", "/index.html"):
+        case ("GET", "/"), ("GET", "/index.html"): respond(conn, HTTPResponse.redirect("/script_choose.html"))
+        case ("GET", let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case ("GET", "/snapshot"):
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in
+                WebControlServer.screenQueue.async {
+                    guard self.isCurrent(gen) else { self.finish(conn); return }
+                    guard let shot = WebConsoleApi.snapshot(req.query) else { self.respond(conn, HTTPResponse.apiError(500, "screen not available")); return }
+                    self.respond(conn, HTTPResponse.data(shot.data, type: shot.type))
+                }
+            }
+        case ("GET", "/app_icon"):
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in
+                WebApiCompat.readQueue.async {
+                    guard let png = WebConsoleApi.icon(req.query["bid"] ?? "") else { self.respond(conn, HTTPResponse.status(404, tr("Không tìm thấy"))); return }
+                    self.respond(conn, HTTPResponse.data(png, type: "image/png"))
+                }
+            }
+        case ("POST", let p) where WebConsoleApi.routes[p] != nil:
+            requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
+                (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.fileQueue).async {
+                    guard self.isCurrent(gen) else { self.finish(conn); return }
+                    let r = WebConsoleApi.run(p, req.jsonBody ?? [:])
+                    self.compatReply(conn, r.code, r.message, data: r.data)
+                }
+            }
+        case ("GET", "/panel.html"):
             respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/#panel")))
         case ("GET", "/matrix_dict"), ("GET", "/matrix_dict.html"):
             // Trang dựng từ điển chữ (= matrix_dict.html gốc): tĩnh, xử lý ảnh trong trình duyệt; lưu qua PUT /api/file (admin).
@@ -404,13 +429,18 @@ final class WebControlServer: ObservableObject {
             respond(conn, HTTPResponse.status(429, tr("Thử lại sau ít phút.")))
             return
         }
-        guard let body = req.jsonBody,
-              let password = body["password"] as? String, !password.isEmpty else {
+        guard let body = req.jsonBody, let password = body["password"] as? String else {
             respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu")))
             return
         }
         var role: WebRole? = nil
-        if WebAuth.verify(password: password, role: .admin) { role = .admin }
+        if password.isEmpty {
+            // The page asks this way when it opens. The JSON type makes a foreign page ask for permission first, which is never given.
+            guard trustsLocal(conn, req), req.headers["content-type"]?.lowercased().hasPrefix("application/json") == true else {
+                respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu"))); return
+            }
+            role = .admin
+        } else if WebAuth.verify(password: password, role: .admin) { role = .admin }
         else if WebAuth.hasPassword(role: .viewer), WebAuth.verify(password: password, role: .viewer) { role = .viewer }
 
         guard let role else {
@@ -442,6 +472,10 @@ final class WebControlServer: ObservableObject {
         respond(conn, HTTPResponse.json("{\"token\":\"\(token)\",\"role\":\"\(role.rawValue)\"}"))
     }
 
+    /// Setting "no password in the local network": on unless turned off. Only the app changes it, never a request.
+    static var openLan: Bool { UserDefaults.standard.object(forKey: LocalTrust.key) as? Bool ?? true }
+    private func trustsLocal(_ conn: NWConnection, _ req: HTTPRequest) -> Bool { Self.openLan && LocalTrust.allows(peer: Self.peerHost(conn), headers: req.headers) }
+
     private func bearer(_ req: HTTPRequest) -> String? {
         guard let h = req.headers["authorization"] else { return nil }
         let parts = h.split(separator: " ", maxSplits: 1)
@@ -457,6 +491,7 @@ final class WebControlServer: ObservableObject {
             return
         }
         guard let token = bearer(req) else {
+            if trustsLocal(conn, req) { ok(.admin); return }                       // tools of the local network, as with the original
             respond(conn, HTTPResponse.status(401, tr("Cần đăng nhập"))); return
         }
         lock.lock()
@@ -1150,6 +1185,8 @@ extension WebControlServer {
 
     /// allow_cors (cài đặt gốc): thêm tiêu đề CORS + trả lời preflight OPTIONS. Mặc định tắt.
     static let corsKey = "webAllowCORS"
+    /// Pictures of the live screen, and touches in the order they were made.
+    static let screenQueue = DispatchQueue(label: "vn.moc.webcontrol.screen", qos: .userInitiated), touchQueue = DispatchQueue(label: "vn.moc.webcontrol.touch", qos: .userInteractive)
     static var allowCORS: Bool { UserDefaults.standard.bool(forKey: corsKey) }
 
     static let compatRoutes: [String: WebRole] = WebApiCompat.compatRoutes
@@ -2021,6 +2058,9 @@ struct HTTPResponse {
     }
     static func html(_ s: String) -> HTTPResponse {
         make(200, "OK", contentType: "text/html; charset=utf-8", body: Data(s.utf8))
+    }
+    static func data(_ body: Data, type: String) -> HTTPResponse {
+        make(200, "OK", contentType: type, body: body)
     }
     static func json(_ s: String, cors: Bool? = nil) -> HTTPResponse {
         make(200, "OK", contentType: "application/json; charset=utf-8", body: Data(s.utf8), cors: cors)

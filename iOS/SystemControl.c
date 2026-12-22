@@ -352,15 +352,24 @@ int moc_sys_set_name(const char *name){
     return rc ? 2 : 0;
 }
 
-/* A window of this process drawn by SpringBoard above every application (com.apple.springboard.accessibility-window-hosting). */
-int moc_sys_host_window(void *window, double level){
-    static id controller;
+/* A layer of this process drawn by SpringBoard above every application (com.apple.springboard.accessibility-window-hosting). It has its own render context: the windows of an
+   application in the background are not drawn. */
+int moc_sys_host_layer(void *layer, double level){
+    static id controller, context;
     dlopen(SBS, RTLD_LAZY);
     if(!controller){ Class c = objc_getClass("SBSAccessibilityWindowHostingController"); controller = c ? ask(ask((id)c,"alloc"),"init") : NULL; }
-    if(!answers(controller,"registerWindowWithContextID:atLevel:") || !answers((id)window,"_contextId")) return 1;
-    unsigned context = ((unsigned(*)(id,SEL))objc_msgSend)((id)window, sel_registerName("_contextId"));
-    if(!context) return 2;
-    ((void(*)(id,SEL,unsigned,double))objc_msgSend)(controller, sel_registerName("registerWindowWithContextID:atLevel:"), context, level);
+    if(!answers(controller,"registerWindowWithContextID:atLevel:")) return 1;
+    if(!context){
+        Class c = objc_getClass("CAContext");
+        if(!c || !answers((id)c,"remoteContextWithOptions:")) return 2;
+        context = ((id(*)(id,SEL,id))objc_msgSend)((id)c, sel_registerName("remoteContextWithOptions:"), dictionary());
+        if(!answers(context,"setLayer:") || !answers(context,"contextId")){ context = NULL; return 3; }
+        context = ask(context,"retain");
+    }
+    ((void(*)(id,SEL,id))objc_msgSend)(context, sel_registerName("setLayer:"), (id)layer);
+    unsigned number_ = ((unsigned(*)(id,SEL))objc_msgSend)(context, sel_registerName("contextId"));
+    if(!number_) return 4;
+    ((void(*)(id,SEL,unsigned,double))objc_msgSend)(controller, sel_registerName("registerWindowWithContextID:atLevel:"), number_, level);
     return 0;
 }
 
@@ -374,6 +383,23 @@ int moc_sys_respring(void){
     if(!set) return 2;
     ((void(*)(id,SEL,id,id))objc_msgSend)(service, sel_registerName("sendActions:withResult:"), set, NULL);
     return 0;
+}
+
+unsigned char *moc_sys_icon(const char *bundle, size_t *size){
+    id (*icon)(id) = (id(*)(id))sym(SBS,"SBSCopyIconImagePNGDataForDisplayIdentifier");
+    id data = icon ? icon(text(bundle)) : NULL; unsigned char *out = NULL;
+    *size = answers(data,"length") ? ((unsigned long(*)(id,SEL))objc_msgSend)(data, sel_registerName("length")) : 0;
+    const void *bytes = *size && answers(data,"bytes") ? ((const void*(*)(id,SEL))objc_msgSend)(data, sel_registerName("bytes")) : NULL;
+    if(bytes && (out = malloc(*size))) memcpy(out, bytes, *size);
+    drop(data);
+    return out;
+}
+
+int moc_sys_halt(void){
+    id service = system_service();
+    if(answers(service,"shutdown")){ ((void(*)(id,SEL))objc_msgSend)(service, sel_registerName("shutdown")); return 0; }
+    if(answers(service,"shutdownAndReboot:")){ ((void(*)(id,SEL,signed char))objc_msgSend)(service, sel_registerName("shutdownAndReboot:"), 0); return 0; }
+    return 1;
 }
 
 int moc_sys_reboot(void){

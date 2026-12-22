@@ -901,3 +901,7 @@
 "Không giữ được script chạy ở nền: " = "无法让脚本在后台继续运行：";
 "Mật khẩu đăng nhập" = "登录密码";
 "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "此密码仅显示这一次。可在“密码与服务器”中更改。";
+"Không cần mật khẩu trong mạng nội bộ" = "局域网内无需密码";
+"Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu." = "同一 Wi-Fi 中的任何电脑都可以控制本设备。使用陌生网络时请关闭。局域网以外的设备仍需密码。";
+"Không đóng chính XtouchPR." = "不能关闭 XtouchPR 自身。";
+"Thao tác thành công" = "操作成功";

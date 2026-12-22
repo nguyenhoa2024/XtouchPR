@@ -158,14 +158,14 @@ struct MoreScreen: View {
         }
     }
 
-    /// One tap turns it on, as the original. The pages run scripts on this device, so there is always a password: the first time one is made and shown under the address.
+    /// One tap turns it on, as the original. With "no password in the local network" turned off, the first time a password is made and shown under the address.
     /// HTTPS needs the certificate password, which is typed on the server page.
     private func turnOn() {
         note = ""; fresh = ""
         guard !server.useTLS else { openServer = true; return }
         let port = UInt16(exactly: webPort).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980
         Task {
-            if !(await Task.detached { WebAuth.hasPassword(role: .admin) }.value) {
+            if !WebControlServer.openLan, !(await Task.detached { WebAuth.hasPassword(role: .admin) }.value) {
                 let letters = Array("abcdefghjkmnpqrstuvwxyz23456789")
                 let made = (0 ..< 10).map { _ in String(letters[Int.random(in: 0 ..< letters.count)]) }.joined()
                 guard await WebAuth.perform({ WebAuth.setPassword(made, role: .admin) }) == errSecSuccess else { openServer = true; return }
