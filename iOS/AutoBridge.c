@@ -43,7 +43,8 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
-static void moc_usleep(long us){ usleep((unsigned int)us); }
+extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
+static void moc_usleep(long us){ if(!moc_lock_sleep(us)) usleep((unsigned int)us); }
 #endif
 
 // Engine tự động hóa của Moc. KHÔNG dùng chung với sandbox văn bản (moc_run).
@@ -990,12 +991,15 @@ static void pause_point(lua_State *L){
 }
 
 /* ---------- sys ---------- */
+extern volatile int moc_lock_wanted;      /* Lua/compat/ffi_lock.h: another thread waits for its turn, or this callback outlived its script */
+extern void moc_lock_tick(lua_State *L);
 static int l_sys_msleep(lua_State *L){
     double ms = luaL_checknumber(L,1);                                  /* số thực: 0.1 ms vẫn được ngủ */
     while(ms>0){
         if(stop_now()) return stop_error(L);
         pause_point(L);
         double step = ms>20 ? 20 : ms; moc_usleep((long)ceil(step*1000)); ms -= step;
+        if(moc_lock_wanted) moc_lock_tick(L);
     }
     return 0;
 }
@@ -4924,6 +4928,7 @@ static void hook(lua_State *L, lua_Debug *ar){
         if(g_dict_left < 0) luaL_error(L, "proc_dict_run: vượt giới hạn số lệnh");
         return;
     }
+    if(moc_lock_wanted) moc_lock_tick(L);
     pause_point(L);
 }
 

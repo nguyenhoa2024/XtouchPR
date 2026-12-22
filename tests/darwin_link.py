@@ -12,13 +12,13 @@ nm = shutil.which("llvm-nm") or shutil.which("nm")
 if not (os.path.isfile(inc + "/TargetConditionals.h") and os.path.isfile(tbd) and shutil.which("clang") and nm):
     print("DARWIN LINK SKIPPED (MOC_DARWIN_INCLUDE, MOC_DARWIN_TBD or clang missing)"); sys.exit(0)
 res = subprocess.run(["clang", "-print-resource-dir"], capture_output=True, text=True).stdout.strip()
-files = [f for p in ("iOS/*.c", "Lua/*.c", "Lua/*/*.c", "Shared/*.c", "third_party/luasocket/src/*.c", "third_party/lsqlite3/*.c", "third_party/lua-iconv/*.c", "third_party/minizip-ng/*.c")
+files = [f for p in ("iOS/*.c", "Lua/*.c", "Lua/*/*.c", "Shared/*.c", "third_party/luasocket/src/*.c", "third_party/lsqlite3/*.c", "third_party/lua-iconv/*.c", "third_party/minizip-ng/*.c", "third_party/libffi/src/*.c", "third_party/alien/*.c", "third_party/lua-spawn/*.c", "Lua/compat/*.m")
          for f in sorted(glob.glob(p)) if not f.endswith(("mz_crypt_openssl.c",))]
 out = tempfile.mkdtemp()
 flags = ["-target", "arm64-apple-ios15.0", "-nostdinc", "-isystem", res + "/include", "-isystem", inc, "-std=gnu11", "-Os", "-w", "-DNDEBUG", "-DZLIB_COMPAT=1", "-DHAVE_ZLIB=1", "-DHAVE_WZAES=1",
-         "-DHAVE_PKCRYPT=1", "-ILua", "-IiOS", "-IShared", "-Ithird_party/minizip-ng", "-Itests/sqlite"]
+         "-DHAVE_PKCRYPT=1", "-ILua", "-IiOS", "-IShared", "-Ithird_party/minizip-ng", "-Ithird_party/libffi/include", "-Itests/sqlite"]
 def build(i):
-    o = f"{out}/{i}.o"; extra = ["-Itests/fakeios"] if files[i] == "iOS/HID.c" else []
+    o = f"{out}/{i}.o"; extra = ["-Itests/fakeios"] if files[i] == "iOS/HID.c" else ["-fobjc-arc", "-fobjc-exceptions"] if files[i].endswith(".m") else []
     r = subprocess.run(["clang", *flags, *extra, "-c", files[i], "-o", o], capture_output=True, text=True)
     return files[i], o if r.returncode == 0 else None, r.stderr
 defined, needed, skipped, twice = {}, {}, [], []
@@ -44,6 +44,7 @@ if subprocess.run([os.environ.get("CXX", "g++"), "-std=c++14", "-w", "-x", "c++"
     before = set(needed); read(o, "iOS/CvBridge.mm", False)
     for k in set(needed) - before:
         if not k.startswith("moc_"): del needed[k]
+for f in glob.glob("third_party/cffi-lua/*.cc"): defined.update((n, f) for n in re.findall(r'extern "C"[^;{]*?\b(\w+)\(', open(f, encoding="utf-8").read()))      # C++: compiled by tests/ffi-darwin.sh
 swift = {f: open(f, encoding="utf-8").read() for f in glob.glob("iOS/*.swift") + glob.glob("Shared/*.swift")}
 twice += [(n, defined[n], "Swift") for t in swift.values() for n in re.findall(r'@_cdecl\("(\w+)"\)', t) if n in defined]
 cdecl = {n for t in swift.values() for n in re.findall(r'@_cdecl\("(\w+)"\)', t)}
@@ -54,7 +55,7 @@ for f, t in swift.items():
     for n in set(re.findall(r"(?<![\w.\"])((?:moc|md)_\w+)\s*\(", code)) | set(re.findall(r'@_silgen_name\("(\w+)"\)', code)):
         if n in declared or n in needed: needed.setdefault(n, set()).add(f)
 system = {s[1:] if s.startswith("_") else s for s in re.findall(r"[\w$]+", open(tbd, encoding="utf-8").read())}
-apple = re.compile(r"^(CF|kCF|Sec|kSec|IO[A-Z]|sqlite3_|(lib)?iconv|(deflate|inflate|crc32|adler32|compress|uncompress|zlib|zError)|__objc|objc_|class_|object_|sel_|OBJC_|___?CFConstant)")
+apple = re.compile(r"^(CF|kCF|Sec|kSec|IO[A-Z]|sqlite3_|(lib)?iconv|(deflate|inflate|crc32|adler32|compress|uncompress|zlib|zError)|__objc|objc_|class_|object_|sel_|OBJC_|NSLog$|___?CFConstant)")
 missing = {k: v for k, v in needed.items() if k not in defined and k not in cdecl and k not in system and not apple.match(k)}
 shutil.rmtree(out)
 for k in sorted(missing): print("UNDEFINED", k, "<-", ", ".join(sorted(missing[k])))

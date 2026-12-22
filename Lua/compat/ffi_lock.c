@@ -1,0 +1,239 @@
+/* See ffi_lock.h. */
+#include "ffi_lock.h"
+#include <errno.h>
+#include <pthread.h>
+#include <string.h>
+#include <time.h>
+#include <unistd.h>
+
+extern int moc_host_should_stop(void);
+extern void moc_host_log(const char *msg);
+extern void moc_lua_hook_rearm(lua_State *L);                            /* Lua/lmochook.c */
+#if defined(__APPLE__)
+extern void *CFRunLoopGetCurrent(void);
+extern void CFRunLoopStop(void *loop);
+static int on_main(void) { return pthread_main_np(); }
+#elif defined(__linux__)
+#include <sys/syscall.h>
+static int on_main(void) { return getpid() == (pid_t)syscall(SYS_gettid); }
+#else
+static int on_main(void) { return 0; }
+#endif
+
+static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t cv = PTHREAD_COND_INITIALIZER;
+static int on, over, held, closing, active, waiting, jobs;                     /* all below: guarded by mu, or by holding the script lock */
+static unsigned long turns;
+static unsigned generation = 1;
+static pthread_t owner, script;
+static lua_State *M, *S;                                                 /* main coroutine; service coroutine, only used for short protected calls */
+static _Thread_local lua_State *calling;                                 /* coroutine whose foreign call this thread is executing */
+static _Thread_local int failed;                                         /* a callback inside that call left an error */
+static const char k_alive = 0, k_error = 0, k_service = 0;
+volatile int moc_lock_wanted;
+int (*moc_lock_job)(lua_State *L);
+
+static void refresh(void) { moc_lock_wanted = waiting > 0 || closing || jobs > 0; }
+void moc_lock_jobs(int n) { pthread_mutex_lock(&mu); jobs = n; refresh(); pthread_mutex_unlock(&mu); }
+static void nap(int ms) {
+  struct timespec t;
+  clock_gettime(CLOCK_REALTIME, &t);
+  t.tv_nsec += (long)ms * 1000000L; t.tv_sec += t.tv_nsec / 1000000000L; t.tv_nsec %= 1000000000L;
+  pthread_cond_timedwait(&cv, &mu, &t);
+}
+static double seconds(void) { struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
+/* mu is locked. A callback gives up when the script ends. */
+static int take(int ms, int callback) {
+  double end = seconds() + ms / 1000.0;
+  waiting++; refresh();
+  while (held && !(callback && closing)) {
+    double left = ms < 0 ? 1 : end - seconds();
+    if (left <= 0) break;
+    nap(left > 0.1 ? 100 : (int)(left * 1000) + 1);
+  }
+  waiting--; refresh();
+  if (held || (callback && closing)) return 0;
+  held = 1; owner = pthread_self(); turns++;
+  return 1;
+}
+static void give(void) {
+  pthread_mutex_lock(&mu);
+  held = 0;
+  if (waiting || closing) pthread_cond_broadcast(&cv);
+  pthread_mutex_unlock(&mu);
+}
+static void take_back(void) { pthread_mutex_lock(&mu); take(-1, 0); pthread_mutex_unlock(&mu); }
+
+int moc_lock_owned(void) { return on && held && pthread_equal(owner, pthread_self()); }
+lua_State *moc_lock_main(void) { return M; }
+unsigned moc_script_generation(void) { return generation; }
+int moc_lock_ending(void) { return closing; }
+
+void moc_lock_start(lua_State *L) {
+  if (on || over) return;
+  lua_rawgeti(L, LUA_REGISTRYINDEX, LUA_RIDX_MAINTHREAD); M = lua_tothread(L, -1); lua_pop(L, 1);
+  S = lua_newthread(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_service);
+  lua_newtable(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_alive);
+  lua_pushboolean(L, 0); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_error);    /* the key exists from now on: storing an error needs no memory */
+  calling = NULL; failed = 0;
+  pthread_mutex_lock(&mu);
+  on = held = 1; closing = active = waiting = jobs = 0; owner = script = pthread_self(); refresh();
+  pthread_mutex_unlock(&mu);
+}
+void moc_lock_leave(lua_State *L) {
+  (void)L;
+  if (on) {
+    pthread_mutex_lock(&mu);
+    closing = 1; held = 0; refresh(); pthread_cond_broadcast(&cv);
+    while (active > 0) nap(100);
+    generation++; on = held = closing = jobs = 0; refresh();
+    pthread_mutex_unlock(&mu);
+  }
+  over = 1; M = S = NULL; moc_lock_job = NULL;
+}
+void moc_lock_reset(void) { over = 0; }                                  /* a new script starts */
+
+void moc_foreign_begin(lua_State *L, MocForeign *f) {
+  moc_lock_start(L);
+  f->on = on; f->prev = calling;
+  if (!f->on) return;
+  calling = L;
+  give();
+}
+void moc_foreign_end(lua_State *L, MocForeign *f) {
+  if (!f->on) return;
+  int e = errno;
+  take_back();
+  calling = f->prev; errno = e;
+  if (failed) {
+    failed = 0;
+    luaL_checkstack(L, 2, NULL);
+    lua_rawgetp(L, LUA_REGISTRYINDEX, &k_error);
+    lua_pushboolean(L, 0); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_error);
+    lua_error(L);
+  }
+}
+/* An Objective-C exception must not cross Lua's frames: it becomes a Lua error here. */
+extern int moc_objc_try(void (*fn)(void *), void *arg, void **exception) __attribute__((weak));      /* ffi_objc.m */
+extern int moc_objc_raise(lua_State *L, void *exception) __attribute__((weak));                      /* ffi_apple.c */
+void moc_unlocked(lua_State *L, void (*fn)(void *), void *arg) {
+  MocForeign f;
+  void *exception = NULL;
+  int thrown = 0;
+  moc_foreign_begin(L, &f);
+  if (moc_objc_try) thrown = moc_objc_try(fn, arg, &exception); else fn(arg);
+  moc_foreign_end(L, &f);
+  if (thrown && moc_objc_raise) moc_objc_raise(L, exception);
+}
+
+static int thread_new(lua_State *L) {
+  lua_State *co = lua_newthread(L);
+  if (M) lua_sethook(co, lua_gethook(M), lua_gethookmask(M), lua_gethookcount(M));
+  lua_rawgetp(L, LUA_REGISTRYINDEX, &k_alive);
+  lua_pushvalue(L, -2); lua_pushboolean(L, 1); lua_rawset(L, -3);
+  lua_pop(L, 1);
+  return 1;
+}
+static int thread_drop(lua_State *L) {                                   /* (coroutine) */
+  lua_rawgetp(L, LUA_REGISTRYINDEX, &k_alive);
+  lua_pushvalue(L, 1); lua_pushnil(L); lua_rawset(L, -3);
+  return 0;
+}
+static void report(lua_State *L) {                                       /* error at the top of L; keeps it */
+  const char *m = lua_type(L, -1) == LUA_TSTRING ? lua_tostring(L, -1) : NULL;
+  if (m && !closing && !moc_host_should_stop()) moc_host_log(m);
+}
+static int enter(unsigned g, int same, int ms) {
+  pthread_mutex_lock(&mu);
+  int ok = on && g == generation && !(closing && !same);
+  if (ok) {
+    active++;
+    if (!take(ms, !same)) { active--; pthread_cond_broadcast(&cv); ok = closing ? 0 : -1; }
+  }
+  pthread_mutex_unlock(&mu);
+  return ok;
+}
+static void leave(void) {
+  pthread_mutex_lock(&mu);
+  active--; held = 0; pthread_cond_broadcast(&cv);
+  pthread_mutex_unlock(&mu);
+}
+
+int moc_callback(unsigned g, lua_CFunction run, void *arg, int mode, int ms) {
+  lua_State *from = calling, *L = from;
+  int same = from != NULL && mode == MOC_CB_CALLER, ok;
+  if (from && failed) return 0;                                          /* the foreign function is finishing after an error */
+  if ((ok = enter(g, from != NULL, ms)) <= 0) return ok;
+  ok = 0;
+  calling = NULL;
+  if (!same) {
+    L = NULL;
+    lua_pushcfunction(S, thread_new);
+    if (lua_pcall(S, 0, 1, 0) == LUA_OK) L = lua_tothread(S, -1);
+    lua_pop(S, 1);
+  }
+  if (L && lua_checkstack(L, 8)) {
+    lua_pushcfunction(L, run); lua_pushlightuserdata(L, arg);
+    ok = lua_pcall(L, 1, 0, 0) == LUA_OK;
+    if (!ok && same) {
+      lua_rawsetp(L, LUA_REGISTRYINDEX, &k_error); failed = 1;
+#if defined(__APPLE__)
+      CFRunLoopStop(CFRunLoopGetCurrent());                              /* the script may be waiting in a run loop: let it return and see the error */
+#endif
+    } else if (!ok) { report(L); lua_pop(L, 1); }
+  }
+  if (!same && L) {
+    lua_pushcfunction(S, thread_drop); lua_pushthread(L); lua_xmove(L, S, 1);
+    if (lua_pcall(S, 1, 0, 0) != LUA_OK) lua_pop(S, 1);
+  }
+  calling = from;
+  leave();
+  return ok;
+}
+int moc_callback_thread(unsigned g, lua_State *co, int nargs, int ms) {
+  lua_State *from = calling;
+  int n = 0, rc = enter(g, from != NULL, ms);
+  if (rc <= 0) return rc;
+  calling = NULL;
+  rc = LUA_ERRRUN;
+  if (lua_status(co) == LUA_OK && lua_gettop(co) > nargs && lua_checkstack(co, 4)) {     /* otherwise the script resumed or closed it itself */
+    rc = lua_resume(co, NULL, nargs, &n);
+    if (rc == LUA_OK || rc == LUA_YIELD) lua_pop(co, n); else report(co);
+  }
+  calling = from;
+  leave();
+  return rc == LUA_OK || rc == LUA_YIELD;
+}
+
+int moc_callback_on(unsigned g, lua_State *L, int nargs, int nresults, int ms) {
+  lua_State *from = calling;
+  int rc = enter(g, from != NULL, ms);
+  if (rc <= 0) return rc;
+  calling = NULL;
+  rc = lua_pcall(L, nargs, nresults, 0);
+  calling = from;
+  leave();
+  return rc == LUA_OK;
+}
+
+void moc_lock_tick(lua_State *L) {
+  if (!moc_lock_owned()) return;
+  if (moc_lock_job && pthread_equal(script, pthread_self())) moc_lock_job(L);
+  int gone = 0;
+  pthread_mutex_lock(&mu);
+  if (waiting) {
+    unsigned long t = turns;
+    held = 0; pthread_cond_broadcast(&cv);
+    while (waiting && turns == t) nap(5);
+    take(-1, 0);
+  }
+  gone = closing && !pthread_equal(script, pthread_self());
+  pthread_mutex_unlock(&mu);
+  if (gone) { moc_lua_hook_rearm(L); luaL_error(L, "script ended"); }
+}
+int moc_lock_sleep(long us) {
+  if (!moc_lock_owned()) return 0;
+  give(); usleep((useconds_t)us); take_back();
+  return 1;
+}
+int moc_lock_on_main(void) { return on_main(); }
