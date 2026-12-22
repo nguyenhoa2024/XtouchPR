@@ -66,6 +66,16 @@ enum PathBytes {
         return String(decoding: path.utf8.dropFirst(offset), as: UTF8.self)
     }
 
+    /// What follows the home folder in an absolute path: "" for the folder itself, nil = elsewhere. The home folder is also reached through the original
+    /// location, which scripts, .xui files and computer tools hard-code (same rule as moc_path_map in Lua/lmochook.c).
+    static func underHome(_ path: String, _ home: String) -> String? {
+        for d in [home, "/private" + home, "/var/mobile/Media/1ferver", "/private/var/mobile/Media/1ferver", "/var/jb/var/mobile/Media/1ferver"] {
+            if equal(path, d) { return "" }
+            if let rest = inside(path, d) { return rest }
+        }
+        return nil
+    }
+
     /// So sánh từng byte (không gộp các dạng Unicode tương đương như `==` của `String`).
     static func equal(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
 
@@ -80,4 +90,9 @@ enum PathBytes {
 
     /// Bắt đầu bằng byte "/" (đường dẫn tuyệt đối).
     static func isAbsolute(_ s: String) -> Bool { s.utf8.first == slash }
+
+    /// Never listed or served over the network: the app's temporary files and the Web Control certificate (it holds the private key).
+    static func isPrivate(_ name: String) -> Bool {
+        (hasPrefix(name, ".moc-") && hasSuffix(name, ".tmp")) || hasPrefix(name, ".import-") || name.lowercased() == "webcontrol.p12"
+    }
 }

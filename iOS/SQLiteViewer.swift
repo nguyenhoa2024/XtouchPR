@@ -15,6 +15,8 @@ struct SQLiteViewer: View {
     /// Danh sách tên đã hiện; số dòng đang được đếm (có chặn) ở lượt thứ hai.
     @State private var counting = false
     @State private var reload = 0
+    @State private var named = -1                               // the `reload` round whose table names are loaded
+    @State private var tallied = -1                             // the `reload` round whose rows are counted
 
     var body: some View {
         List {
@@ -66,26 +68,30 @@ struct SQLiteViewer: View {
 
     /// Lượt 1: chỉ tên bảng (nhanh, hiện ngay). Lượt 2: đếm có chặn (≤ 100 000/bảng, chung ngân sách + hạn 4 s) —
     /// CSDL lớn không làm màn hình trống tới khi đếm xong (review Codex R16-05).
+    /// Back from a table: `.task` runs again but the list, scroll position and counts are kept; only an interrupted count resumes.
     private func load() async {
-        loading = true
-        counting = false
-        failure = nil
-        let path = url.path
-        do {
-            let names = try await SQLiteBrowser.run { try SQLiteBrowser.tables(path, counts: false, cancel: $0) }
-            guard !Task.isCancelled else { return }
-            tables = names.tables
-            immutable = names.immutable
-        } catch {
-            guard !Task.isCancelled, !SQLiteBrowser.isCancellation(error) else { return }
-            tables = []
-            immutable = false
-            failure = SQLiteBrowser.message(error)
+        let path = url.path, round = reload
+        if named != round {
+            loading = true
+            counting = false
+            failure = nil
+            do {
+                let names = try await SQLiteBrowser.run { try SQLiteBrowser.tables(path, counts: false, cancel: $0) }
+                guard !Task.isCancelled else { return }
+                tables = names.tables
+                immutable = names.immutable
+                named = round
+            } catch {
+                guard !Task.isCancelled, !SQLiteBrowser.isCancellation(error) else { return }
+                tables = []
+                immutable = false
+                failure = SQLiteBrowser.message(error)
+                loading = false
+                return
+            }
             loading = false
-            return
         }
-        loading = false
-        guard !tables.isEmpty else { return }
+        guard !tables.isEmpty, tallied != round else { return }
         counting = true
         let counted = try? await SQLiteBrowser.run { try SQLiteBrowser.tables(path, counts: true, cancel: $0) }
         guard !Task.isCancelled else { return }
@@ -93,6 +99,7 @@ struct SQLiteViewer: View {
             tables = SQLiteBrowser.merged(tables, with: counted.tables)
             immutable = immutable || counted.immutable
         }
+        tallied = round
         counting = false
     }
 }

@@ -11,10 +11,11 @@ import Glibc
 /// vào giữa lúc kiểm và lúc làm) làm thao tác thất bại thay vì đi ra ngoài gốc. Thành phần cuối không bao giờ bị đi
 /// theo: xoá/chuyển/chép một symlink là thao tác trên CHÍNH liên kết. Chỉ Foundation + POSIX (test thật trên Linux).
 enum AnchoredFS {
-    struct Failure: Error, Equatable, CustomStringConvertible {
+    struct Failure: LocalizedError, Equatable, CustomStringConvertible {
         let errno: Int32
         let what: String
         var description: String { errno == 0 ? what : "\(what): \(String(cString: strerror(errno)))" }
+        var errorDescription: String? { description }
     }
 
     /// fd thư mục, tự đóng.
@@ -320,6 +321,7 @@ enum AnchoredFS {
     private static func copyAt(_ sd: Dir, _ sn: String, _ dd: Dir, _ dn: String, depth: Int, path: [String],
                                later: inout [(path: [String], mode: mode_t)]) throws {
         guard depth < maxDepth else { throw Failure(errno: ELOOP, what: "cây thư mục quá sâu") }
+        if Task.isCancelled { throw Failure(errno: ECANCELED, what: dn) }                     // Cancel pressed: the partial copy is cleaned up like any other failure
         guard let st = try statAt(sd, sn) else { throw Failure(errno: ENOENT, what: "không có \(sn)") }
         let mode = mode_t(UInt32(st.st_mode) & 0o777)
         if isDir(st) {
@@ -357,6 +359,7 @@ enum AnchoredFS {
         defer { close(ofd) }
         var chunk = [UInt8](repeating: 0, count: 1 << 16)
         while true {
+            if Task.isCancelled { throw Failure(errno: ECANCELED, what: dn) }
             let n = chunk.withUnsafeMutableBytes { read(ifd, $0.baseAddress, $0.count) }
             if n < 0 { if errno == EINTR { continue }; throw fail("đọc \(sn)") }
             if n == 0 { break }

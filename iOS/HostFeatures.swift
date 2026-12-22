@@ -213,7 +213,8 @@ private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObject
     let session = AVCaptureSession()
     var onResult: ((String?) -> Void)?
     var onGone: (() -> Void)?
-    private var broken = false, left = false
+    fileprivate private(set) var broken = false
+    private var left = false
     /// nil = đang quét; .some(kết quả) = đã xong, đang chờ đóng màn.
     private var outcome: String??
     private var tries = 0
@@ -331,8 +332,8 @@ private var hfScanner: HFScannerVC?
 func mocScanCode(_ done: @escaping (Result<String, XppPackage.Failure>) -> Void) {
     DispatchQueue.global(qos: .userInitiated).async {
         var out = [CChar](repeating: 0, count: 8192), err = [CChar](repeating: 0, count: 256)
-        let ok = moc_host_code_scanner(1, &out, out.count, &err, err.count) == 0
-        let text = String(cString: ok ? out : err)
+        let rc = codeScanner(&out, out.count, &err, err.count, stopped: { false }), ok = rc == 0          // started from the app: the script Stop flag is irrelevant
+        let text = rc == 2 ? "" : String(cString: ok ? out : err)                                       // cancelled by the user is not an error: empty reason
         DispatchQueue.main.async { done(ok ? .success(text) : .failure(.init(message: text))) }
     }
 }
@@ -345,35 +346,40 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
         DispatchQueue.main.async { hfScanner?.stop() }
         return 0
     }
+    return codeScanner(out, outcap, err, errcap, stopped: { moc_host_should_stop() != 0 })
+}
+
+private func codeScanner(_ out: UnsafeMutablePointer<CChar>?, _ outcap: Int, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int, stopped: () -> Bool) -> Int32 {
+    func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
     // yêu cầu quyền camera
     let camStatus = AVCaptureDevice.authorizationStatus(for: .video)
-    if camStatus == .denied || camStatus == .restricted { setErr("không có quyền Camera"); return 1 }
+    if camStatus == .denied || camStatus == .restricted { setErr(tr("Không có quyền dùng camera.")); return 1 }
     if camStatus == .notDetermined {
-        guard let ok: Bool = StopWait.value({ done in AVCaptureDevice.requestAccess(for: .video) { done($0) } }) else { setErr("đã dừng"); return 1 }
-        if !ok { setErr("người dùng từ chối Camera"); return 1 }
+        guard let ok: Bool = StopWait.value(stopped: stopped, { done in AVCaptureDevice.requestAccess(for: .video) { done($0) } }) else { setErr("đã dừng"); return 1 }
+        if !ok { setErr(tr("Không có quyền dùng camera.")); return 1 }
     }
     let sem = DispatchSemaphore(value: 0)
     var result: String?, refused: String?
     DispatchQueue.main.async {                    // hfScanner chỉ đụng tới trên main
-        guard hfScanner == nil else { refused = "trình quét đang mở"; sem.signal(); return }
-        guard let top = hfTopVC() else { refused = "không có màn hình để hiện trình quét"; sem.signal(); return }
+        guard hfScanner == nil else { refused = tr("Trình quét đang mở."); sem.signal(); return }
+        guard let top = hfTopVC() else { refused = tr("Không mở được trình quét — hãy thử lại."); sem.signal(); return }
         let vc = HFScannerVC()
         vc.modalPresentationStyle = .fullScreen
         vc.onResult = { [weak vc] s in                                     // đường DUY NHẤT báo luồng đang chờ
             result = s
-            if vc?.stuck == true { refused = "không đóng được trình quét" }
+            if vc?.stuck == true { refused = tr("Không đóng được trình quét.") } else if s == nil, vc?.broken == true { refused = tr("Không mở được camera.") }
             sem.signal()
         }
         vc.onGone = { [weak vc] in if hfScanner === vc { hfScanner = nil } }
         hfScanner = vc
         top.present(vc, animated: true)
-        if vc.presentingViewController == nil { refused = "không mở được trình quét" }      // iOS từ chối hiện (đang đóng/mở một màn khác)
+        if vc.presentingViewController == nil { refused = tr("Không mở được trình quét — hãy thử lại.") }      // iOS refused to present (another transition in progress)
         vc.watch()
     }
     sem.wait()
-    guard let r = result else { setErr(refused ?? "đã hủy hoặc không quét được"); return 1 }
-    if hfCopyOut(out, outcap, r) { setErr("kết quả quét dài hơn bộ đệm"); return 1 }
+    guard let r = result else { setErr(refused ?? tr("Đã huỷ.")); return refused == nil ? 2 : 1 }
+    if hfCopyOut(out, outcap, r) { setErr(tr("Mã vừa quét quá dài.")); return 1 }
     return 0
 }
 
@@ -435,6 +441,7 @@ private final class WebReply {
     func get() -> (text: String, error: String?)? { lock.lock(); defer { lock.unlock() }; return value }
 }
 private var hfWebviews: [Int32: WKWebView] = [:]
+private var hfDialogs: [Int32: PageDialogs] = [:]            // WKWebView keeps uiDelegate weakly
 private var hfWebviewNextId: Int32 = 1
 
 @_cdecl("moc_host_webview")
@@ -459,7 +466,12 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
                 ? win.bounds : CGRect(x: a, y: b, width: c, height: d)
             let wv = WKWebView(frame: frame)
             if html { wv.loadHTMLString(str, baseURL: nil) }
-            else if let u = URL(string: str) { wv.load(URLRequest(url: u)) }
+            else if let u = URL(string: str) {
+                if u.isFileURL {                                        // a plain request may not read files outside the bundle
+                    let f = AppScope.real(u)
+                    wv.loadFileURL(f, allowingReadAccessTo: f.deletingLastPathComponent())
+                } else { wv.load(URLRequest(url: u)) }
+            }
             win.addSubview(wv)
             let newid = hfWebviewNextId; hfWebviewNextId += 1
             hfWebviews[newid] = wv
@@ -467,6 +479,9 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             drag.pan.isEnabled = false
             wv.addGestureRecognizer(drag.pan)
             hfDrag[newid] = drag
+            let dialogs = PageDialogs()
+            wv.uiDelegate = dialogs
+            hfDialogs[newid] = dialogs
             newId = newid
             WebStop.refresh()
             sem.signal()
@@ -546,7 +561,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
                 let values = ["x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "level": wv.layer.zPosition]
                 guard let data = try? JSONEncoder().encode(values) else { return false }
                 return !hfCopyOut(out, outcap, String(decoding: data, as: UTF8.self))
-            default: wv.removeFromSuperview(); hfWebviews[id] = nil; hfDrag[id] = nil
+            default: hfDialogs[id]?.close(); hfDialogs[id] = nil; wv.removeFromSuperview(); hfWebviews[id] = nil; hfDrag[id] = nil
             }
             return true
         }

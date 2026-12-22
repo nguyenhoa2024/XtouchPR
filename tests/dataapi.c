@@ -248,6 +248,10 @@ int main(void){
         "assert(app.name()=='XtouchPR' and app.version()=='1.0' and app.build()=='1')\n"
         "assert(app.bundle_path()=='/stub/XtouchPR.app' and app.data_path()=='/stub/Documents')\n"
         "assert(math.abs(app.used_memory()*1048576-12345678)<1 and app.is_front()==true)\n"
+        /* app.png_data_for_bid: icon name from Info.plist, @3x first, re-encoded as PNG */
+        "do local bp,dir=app.bundle_path,file.currentdir()..'/moc-icon-test' assert(file.mkdir_p(dir)) app.bundle_path=function() return dir end\n"
+        "assert(select(2,app.png_data_for_bid(app.bid())):find('biểu tượng')) plist.write(dir..'/Info.plist',{CFBundleIcons={CFBundlePrimaryIcon={CFBundleIconFiles={'A20','A60'}}}})\n"
+        "file.writes(dir..'/A60@2x.png','I2x2') file.writes(dir..'/A20@3x.png','hong') local png=app.png_data_for_bid(app.bid()) assert(type(png)=='string' and png:sub(1,3)=='PNG',tostring(png)) app.bundle_path=bp assert(file.remove(dir)) end\n"
         "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name()=='XtouchPR')\n"
         "assert(sys.language()=='vi' and sys.version()=='17.0' and sys.xtversion()=='1.0' and sys.osversion()=='17.0')\n"
         "assert(app.can_open('https://x.com')==true)\n"
@@ -299,7 +303,7 @@ int main(void){
         "base:merge(topO,5,5) assert(select(1,base:pixel(2,2))==200)\n"  /* ngoài biên → bỏ qua, không crash */
         /* image.load_data (giải mã từ byte qua host-stub) + img:png (mã hoá qua host-stub) */
         "local ld=image.load_data('I2x2rest') local lw,lh=ld:size() assert(lw==2 and lh==2)\n"
-        "assert(select(1,ld:pixel(1,1))==10)\n"
+        "local pr,pg,pb,pa=ld:pixel(1,1) assert(pr==64 and pg==128 and pb==191 and pa==40, pr)\n"                                   /* the host returns premultiplied colour (10,20,30,40); scripts see the straight colour */
         "assert(select(1,image.load_data('xxxx'))==nil)\n"       /* dữ liệu sai → nil,err */
         "assert(select(1,image.load_data(''))==nil)\n"           /* rỗng → nil,err */
         "local pb=ld:png() assert(type(pb)=='string' and #pb==4+2*2*4 and pb:sub(1,3)=='PNG')\n"

@@ -4,6 +4,20 @@ import Foundation
 /// quét mạng con, máy được tin cậy, cổng nhật ký, việc gửi tới thiết bị. Không socket — test trên Linux (tests/netcore); lớp
 /// Network.framework ở iOS/NetServices.swift.
 
+/// What the Web Control server does when the app state or the licence changes.
+/// - Control Centre, system alerts, incoming calls (`.inactive`): the app still runs, keep going.
+/// - Background: iOS closes every socket, suspend and remember. Same when the licence cannot be re-checked offline.
+/// - No licence: stop.
+enum ServeStep: Equatable {
+    case resume, keep, suspend, stop
+    enum Phase { case active, inactive, background }
+    static func next(_ phase: Phase, licensed: Bool, checking: Bool, offline: Bool) -> ServeStep {
+        if !licensed { return .stop }
+        if phase == .background || offline { return .suspend }
+        return phase == .active && !checking ? .resume : .keep
+    }
+}
+
 /// Cổng các dịch vụ. `udp_port` 46953 + khuôn gói: tài liệu công khai OpenAPI/Control/udp_scan. Tên khoá port/udp_port/webdav_port/
 /// log_port: chuỗi tĩnh của bản gốc; cổng MẶC ĐỊNH của webdav/log ở bản gốc CHƯA XÁC MINH -> dùng số riêng của XtouchPR.
 struct NetPorts: Equatable {

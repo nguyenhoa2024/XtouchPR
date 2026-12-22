@@ -217,6 +217,10 @@ struct Explorer: View {
     @State private var batchLoses = false        // trong nhóm sắp xoá có thay đổi chưa lưu
     @State private var working = false           // đang ghi/xoá/đổi tên ngoài main
     @State private var progress: (done: Int, total: Int)?
+    @State private var job: Task<Void, Never>?   // the task blocking the screen, so Cancel can stop it
+    @State private var amount = ""               // downloaded amount
+    @State private var suffixChange: SuffixChange?
+    @AppStorage(OpenWith.revisionKey) private var viewerRevision = 0
     @State private var error = ""
     @State private var locking: Placement?       // các mục chờ đặt mật khẩu ZIP
     @State private var scanned: String?          // nội dung mã vừa quét, không phải địa chỉ web
@@ -233,6 +237,10 @@ struct Explorer: View {
     private var display: ExplorerModel.Display { .init(order: .init(field: sort, descending: desc), hideDots: dots, query: query) }
     private var allowed: Bool { verified && !awaitingNetwork && Date() < expiry }
     private var blocked: Bool { archiving || downloading || working }
+    private struct SuffixChange { let old: String, new: String, changed: String, kept: String }
+
+    /// Runs a screen-blocking task; Cancel cancels exactly this task.
+    private func start(_ work: @escaping @MainActor () async -> Void) { job = Task { @MainActor in await work(); job = nil } }
 
     /// Thành phần tương đối Documents của thư mục đang xem ([] = CHÍNH Documents). Thư mục không còn nằm trong Documents (vd. vừa bị thay bằng liên kết ra ngoài)
     /// -> [".."]: AnchoredFS/FileOps từ chối thành phần này nên mọi thao tác dừng lại, thay vì nhầm sang mục cùng tên ở Documents.
@@ -309,18 +317,19 @@ struct Explorer: View {
         guard !blocked, allowed else { return }
         archiving = true
         let dir = dirComps
-        Task {
+        start {
             defer { archiving = false }
-            let done = await Task.detached(priority: .userInitiated) {
-                Result { () throws -> [String] in
+            let done: Result<[String], Error>
+            do {
+                done = .success(try await OffMain.complete {
                     guard let zip = ZipReader.open(file.path) else { throw XppPackage.Failure(message: tr("Không mở được tệp .xpa (hỏng hoặc không phải ZIP).")) }
                     return try FileWriteGate.exclusive { try XppPackage.install(zip, root: Explorer.home, into: dir, clash: .only(replacing)) }
-                }
-            }.value
+                })
+            } catch { done = .failure(error) }
             switch done {
             case .success(let names): journal.record(String(format: tr("Đã cài gói %@"), names.joined(separator: ", "))); refresh()
             case .failure(let e as XppPackage.Exists): xpaClash = XpaClash(file: file, found: e.found)
-            case .failure(let e): error = e.localizedDescription
+            case .failure(let e): error = Task.isCancelled ? "" : e.localizedDescription
             }
         }
     }
@@ -332,13 +341,13 @@ struct Explorer: View {
     private func mutate<T>(_ work: @escaping @Sendable () throws -> T, then: @escaping (T) -> Void) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         working = true
-        Task {
+        start {
             defer { working = false; progress = nil }
             do {
-                let made = try await OffMain.run { try FileWriteGate.exclusive(work) }
+                let made = try await OffMain.complete { try FileWriteGate.exclusive(work) }
                 error = ""
                 then(made)
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = Task.isCancelled ? "" : error.localizedDescription }
             refresh()
         }
     }
@@ -348,7 +357,14 @@ struct Explorer: View {
         guard !value.isEmpty, !PathBytes.isDotOrDotDot(value), !PathBytes.hasSlash(value), !value.utf8.contains(0),
               !(dots && PathBytes.hidden(value)) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
         let suffix = editing?.id.pathExtension ?? newSuffix
-        if !folder && !suffix.isEmpty && !PathBytes.hasExtension(value, suffix) { value += "." + suffix }
+        if folder { commitName(value, suffix); return }
+        if editing == nil { if !suffix.isEmpty && !PathBytes.hasExtension(value, suffix) { value += "." + suffix }; commitName(value, suffix); return }
+        switch FileOps.newName(value, keeping: suffix) {
+        case .ready(let n): commitName(n, suffix)
+        case .asks(let changed, let kept, let ext): DispatchQueue.main.async { suffixChange = SuffixChange(old: suffix, new: ext, changed: changed, kept: kept) }      // after the name prompt is fully closed
+        }
+    }
+    private func commitName(_ value: String, _ suffix: String) {
         let url = directory.appendingPathComponent(value, isDirectory: folder), isFolder = folder
         if let old = editing {
             let source = old.id, at = comps(old), rel = at.joined(separator: "/"), root = Explorer.home, file = old.file
@@ -411,10 +427,10 @@ struct Explorer: View {
     private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false, expect: [[String]: FileOps.FileID] = [:]) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         working = true
-        Task {
+        start {
             defer { working = false }
             let out = await carry(items, into: dir, copy: copy, expect: expect)
-            error = out.failed.first?.reason ?? ""
+            error = Task.isCancelled ? tr("Đã huỷ.") : out.failed.first?.reason ?? ""
             picked.removeAll()
             refresh()
         }
@@ -427,9 +443,7 @@ struct Explorer: View {
             return none
         }
         let root = Explorer.home
-        let out = await Task.detached(priority: .userInitiated) {
-            FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy, expect: expect) }
-        }.value
+        let out = (try? await OffMain.complete { FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy, expect: expect) } }) ?? FileOps.Outcome()
         for d in out.done where !copy {
             followSelection(fromRel: d.from.joined(separator: "/"), to: Self.url(d.to))
             router.moved(from: Self.url(d.from), to: Self.url(d.to))
@@ -675,7 +689,7 @@ struct Explorer: View {
             }
             if let target = item.target, item.package || (!item.folder && target.pathExtension.lowercased() == "lua") {
                 Button { if item.package { openPackage(target, run: true) } else { runScript(target) } } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
-                    .disabled(AutomationHost.shared.running)
+                    // Not disabled by AutomationHost.running: the menu is built when the row is drawn and would keep the old state; runFile reports when busy.
                 if item.isSelected(selectedScript) {
                     Button { AutomationHost.shared.selectScript(nil); selectedScript = "" } label: {
                         Label(tr("Bỏ chọn script"), systemImage: "checkmark.circle")
@@ -724,17 +738,17 @@ struct Explorer: View {
         archiving = true
         let dir = dirComps, list = comps(items)
         let name = items.count == 1 ? first.name : (directory == Self.home ? tr("Tệp nén") : directory.lastPathComponent)
-        Task {
+        start {
             defer { archiving = false }
             do {
-                let made = try await Task.detached(priority: .userInitiated) {
-                    try FileWriteGate.exclusive { try ZipFiles.compress(root: Explorer.home, items: list, into: dir, name: name, password: password) }
-                }.value
+                let made = try await OffMain.complete {
+                    try FileWriteGate.exclusive { try ZipFiles.compress(root: Explorer.home, items: list, into: dir, name: name, password: password) { _ in !Task.isCancelled } }
+                }
                 journal.record(tr("Đã nén ZIP"))
                 error = made.skipped > 0 ? String(format: tr("Đã tạo %@; bỏ qua %ld liên kết (liên kết không được nén)."), made.name, made.skipped) : ""
                 picked.removeAll(); selecting = false
                 refresh()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = Task.isCancelled ? "" : error.localizedDescription }
         }
     }
 
@@ -743,7 +757,7 @@ struct Explorer: View {
         #if os(iOS)
         mocScanCode { got in
             switch got {
-            case .failure(let e): error = e.message
+            case .failure(let e): if !e.message.isEmpty { error = e.message }
             case .success(let text): if FileDownload.validURL(text) != nil { urlText = text; urlPrompt = true } else { scanned = text }
             }
         }
@@ -800,13 +814,13 @@ struct Explorer: View {
         let expect = scope.reduce(into: [String: FileOps.FileID]()) { $0[$1.lastPathComponent] = pickedFiles[$1] ?? model.shown.files[$1] }
         working = true
         progress = (0, total)
-        Task {
+        start {
             defer { working = false; progress = nil }
-            let out = await Task.detached(priority: .userInitiated) {
+            let out = (try? await OffMain.complete {
                 FileOps.removeEach(scope.map { dir + [$0.lastPathComponent] }, tick: { n in
                     if n % step == 0 { DispatchQueue.main.async { if progress != nil { progress = (n, total) } } }
                 }) { item in try FileWriteGate.exclusive { try FileOps.remove(root: root, item, expect: item.last.flatMap { expect[$0] }) } }     // liên kết: chỉ xoá liên kết
-            }.value
+            }) ?? FileOps.Removal()
             for item in out.removed { followSelection(fromRel: item.joined(separator: "/"), to: nil) }
             router.removed(out.removed.compactMap(\.last), in: directory)
             if !out.removed.isEmpty { journal.record(String(format: tr("Đã xóa %ld mục"), out.removed.count)) }
@@ -817,33 +831,27 @@ struct Explorer: View {
         }
     }
 
-    /// Nhập một tệp từ ứng dụng Tệp NGOÀI main (R8-06): giữ quyền security-scoped suốt thao tác; văn bản qua
-    /// DocumentTools.preview (UTF-8, trần TextDocument.limit, không cắt cụt); ZIP/tệp khác chép theo khối có trần (copyBounded).
+    /// Imports one file from the Files app OFF main (R8-06): keeps the security scope for the whole operation, byte-exact copy with a size limit, same as drag and drop.
+    /// Files that are not UTF-8 or too large to edit are still imported; the viewer explains.
     private func importFile(_ url: URL) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         downloading = true
         let target = directory.appendingPathComponent(url.lastPathComponent)
-        Task {
+        start {
             defer { downloading = false }
             do {
-                try await Task.detached(priority: .userInitiated) {
+                try await OffMain.complete {
                     let scoped = url.startAccessingSecurityScopedResource()
                     defer { if scoped { url.stopAccessingSecurityScopedResource() } }
                     let info = try url.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey])
                     guard info.isRegularFile == true, info.isSymbolicLink != true else {
                         throw CocoaError(.fileReadUnsupportedScheme)
                     }
-                    let zip = url.pathExtension.lowercased() == "zip"
-                    if zip || !TextDocument.accepts(url) {
-                        try FileDownload.copyBounded(from: url, to: target, limit: FileDownload.limit)
-                    } else {
-                        let data = Data(try DocumentTools.preview(url).utf8)
-                        try data.write(to: target, options: .withoutOverwriting)
-                    }
-                }.value
+                    try FileDownload.copyBounded(from: url, to: target, limit: FileDownload.limit)
+                }
                 journal.record(tr("Đã nhập tệp"))
                 refresh()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = Task.isCancelled ? "" : error.localizedDescription }
         }
     }
 
@@ -854,10 +862,14 @@ struct Explorer: View {
         #if canImport(Darwin)
         downloading = true
         let dir = directory
-        Task {
-            defer { downloading = false }
+        start {
+            defer { downloading = false; amount = "" }
             do {
-                let saved = try await FileDownload.fetch(url, into: dir)
+                let saved = try await FileDownload.fetch(url, into: dir) { got, all in
+                    let size = { ByteCountFormatter.string(fromByteCount: $0, countStyle: .file) }
+                    let text = all > 0 ? size(Int64(got)) + " / " + size(all) : size(Int64(got))
+                    DispatchQueue.main.async { if downloading { amount = text } }
+                }
                 urlText = ""
                 journal.record(String(format: tr("Đã tải %@"), saved.lastPathComponent))
                 refresh()
@@ -865,7 +877,7 @@ struct Explorer: View {
                 self.error = tr("Tệp vượt 200 MiB.")
             } catch FileDownload.Failure.badStatus(let code) {
                 self.error = String(format: tr("Máy chủ trả mã HTTP %ld."), code)
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = Task.isCancelled ? "" : error.localizedDescription }
         }
         #endif
     }
@@ -891,16 +903,12 @@ struct Explorer: View {
     }
 
     private var list: some View {
-        List(selection: $picked) {
+        let _ = viewerRevision                                   // "Always open .xyz with…" changed: NavigationLink destinations are built eagerly, redraw
+        return List(selection: $picked) {
             if showHome {
                 Button(action: goHome) {
                     Label(tr("Thư mục chính"), systemImage: "house")
                 }.disabled(directory == Self.home && query.isEmpty)
-            }
-            if !error.isEmpty {
-                Button { error = "" } label: {
-                    Label(error, systemImage: "xmark.circle").foregroundColor(.red)
-                }.accessibilityHint(tr("Đóng"))
             }
             if !model.failure.isEmpty {
                 Button { refresh() } label: { Label(model.failure, systemImage: "exclamationmark.triangle").foregroundColor(.red) }
@@ -918,14 +926,36 @@ struct Explorer: View {
         }
     }
 
+    /// Error of the last operation: pinned below the path bar, visible at any scroll position.
+    @ViewBuilder private var errorBar: some View {
+        if !error.isEmpty {
+            Button { error = "" } label: {
+                HStack(alignment: .firstTextBaseline) {
+                    Label(error, systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(.red).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                }
+                .padding(.horizontal, 12).frame(minHeight: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain).background(.bar).accessibilityHint(tr("Đóng"))
+        }
+    }
+
     @ViewBuilder private var busyMark: some View {
         if blocked {
             VStack(spacing: 8) {
                 ProgressView()
                 if let progress { Text(String(format: tr("Đang xoá %ld / %ld…"), progress.done, progress.total)).font(.footnote.monospacedDigit()) }
+                if !amount.isEmpty { Text(amount).font(.footnote.monospacedDigit()) }
+                if let job { Button(tr("Hủy"), role: .cancel) { job.cancel() }.buttonStyle(.bordered) }
             }
             .padding(16).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12))
         }
+    }
+
+    private static func announce(_ text: String) {
+        #if os(iOS)
+        UIAccessibility.post(notification: .announcement, argument: text)
+        #endif
     }
 
     private func appeared() { onScreen = true; model.display(display); refresh(); refreshOffer() }
@@ -945,7 +975,8 @@ struct Explorer: View {
             ImageLab(directory: directory)
         }
         .onDrop(of: Self.dropTypes, isTargeted: nil) { accept($0, into: dirComps) }
-        .safeAreaInset(edge: .top, spacing: 0) { pathBar }
+        .safeAreaInset(edge: .top, spacing: 0) { VStack(spacing: 0) { pathBar; errorBar } }
+        .onChange(of: error) { if !$0.isEmpty { Self.announce($0) } }
         .disabled(blocked)
         .overlay { busyMark }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
@@ -1007,6 +1038,12 @@ struct Explorer: View {
             OpenWithSheet(file: target.url, close: { openWith = nil }) { viewer(target.viewer, target.url) }
         }
         .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, save: saveName)
+        .confirmationDialog(suffixChange.map { String(format: tr("Đổi đuôi .%@ thành .%@?"), $0.old, $0.new) } ?? "", isPresented: Binding(
+            get: { suffixChange != nil }, set: { if !$0 { suffixChange = nil } }), titleVisibility: .visible, presenting: suffixChange) { c in
+            Button(String(format: tr("Dùng .%@"), c.new)) { commitName(c.changed, c.old) }
+            Button(String(format: tr("Giữ .%@"), c.old)) { commitName(c.kept, c.old) }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
         .namePrompt(tr("Tải tệp từ URL"), presented: $urlPrompt, name: $urlText, field: "https://", save: download)
         .confirmationDialog(removal.map { router.loses($0.id) } == true ? tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : tr("Xóa cả nội dung bên trong?"), isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible,

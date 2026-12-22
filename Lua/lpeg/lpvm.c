@@ -224,6 +224,8 @@ static Capture *findopen (Capture *cap, Index_t currindex) {
 }
 
 
+extern void moc_lua_poll (lua_State *L);  /* XtouchPR */
+
 /*
 ** Opcode interpreter
 */
@@ -237,8 +239,10 @@ const char *match (lua_State *L, const char *o, const char *s, const char *e,
   int ndyncap = 0;  /* number of dynamic captures (in Lua stack) */
   const Instruction *p = op;  /* current instruction */
   stack->p = &giveup; stack->s = s; stack->caplevel = 0; stack++;
+  unsigned int steps = 0;  /* XtouchPR: lets Stop interrupt a backtracking grammar (Lua/lmochook.c) */
   lua_pushlightuserdata(L, stackbase);
   for (;;) {
+    if ((++steps & 0xFFFFu) == 0) moc_lua_poll(L);
 #if defined(DEBUG)
       printf("-------------------------------------\n");
       printcaplist(capture, capture + captop);

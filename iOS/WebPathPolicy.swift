@@ -6,7 +6,7 @@ enum WebPathPolicy {
     /// URL trong `root`, hoặc nil nếu có "..", ".", NUL, hoặc symlink (ở thư mục cha hay chính nó) trỏ ra ngoài gốc.
     static func resolve(_ raw: String?, root rootURL: URL) -> URL? {
         guard let raw, !raw.utf8.contains(0) else { return nil }
-        let parts = PathBytes.split(raw)                  // theo byte như kernel (R39: "/" gộp cụm grapheme)
+        let parts = PathBytes.split(PathBytes.underHome(raw, rootURL.path) ?? raw)                  // split by byte, as the kernel does (R39: "/" may join a grapheme cluster)
         guard !parts.contains(where: PathBytes.isDotOrDotDot) else { return nil }
         let root = rootURL.standardizedFileURL.resolvingSymlinksInPath()
         if parts.isEmpty { return root }                 // "" hoặc "/" = chính thư mục gốc

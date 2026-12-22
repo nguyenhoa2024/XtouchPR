@@ -9,7 +9,7 @@ struct SourceOutline: Identifiable {
         var code = ""
         for part in LuaSyntax.parts(source) {
             if part.kind == .comment || part.kind == .literal {
-                for character in part.text { code.append(character.isNewline ? "\n" : " ") }
+                for character in part.text { code.append(character.endsLine ? "\n" : " ") }
             } else { code += part.text }
         }
         let pattern = #"\bfunction\s+([a-zA-Z_][a-zA-Z0-9_.:]*)\s*\(|\b([a-zA-Z_][a-zA-Z0-9_.]*)\s*=\s*function\s*\("#
@@ -19,7 +19,7 @@ struct SourceOutline: Identifiable {
         for match in regex.matches(in: code, range: NSRange(code.startIndex..., in: code)) {
             guard let range = Range(match.range, in: code),
                   let name = Range(match.range(at: 1), in: code) ?? Range(match.range(at: 2), in: code) else { continue }
-            line += code[start..<range.lowerBound].filter { $0.isNewline }.count
+            line += code[start..<range.lowerBound].filter { $0.endsLine }.count
             start = range.lowerBound
             result.append(Self(id: result.count, line: line, name: String(code[name])))
         }

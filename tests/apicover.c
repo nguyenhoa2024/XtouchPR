@@ -119,7 +119,7 @@ int main(void){
         "do local ok,e=accelerometer.rotate_home_on_left(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
         "assert(screen.is_keeped()==false)\n"                                   /* keep thất bại -> không giữ */
-        "assert(screen.init_home_on_bottom()==true and screen.init(1)==0 and screen.init(0)==1)\n"
+        "assert(screen.init_home_on_right()==0 and screen.init_home_on_bottom()==1 and screen.init(1)==0 and screen.init(0)==1)\n"
         "assert(not pcall(screen.init,4) and not pcall(screen.init,-1))\n"
         "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
         /* ---- finalizer gọi lại proc_* trên cùng hàng đợi trong lúc dựng bảng (R43-01) ---- */
@@ -394,16 +394,16 @@ int main(void){
         "proc_put('giữ', 'x') for i = 1, 1000 do proc_queue_push('giữ', '.') end for i = 1, 1000 do proc_queue_pop('giữ') end\n"
         "assert(proc_get('giữ')=='x' and proc_queue_size('giữ')==0)\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover R5-01 LỖI: %s\n", out); return 1; }
-    /* R5-03 / R6-09: __gc lúc đóng gọi API trả bộ đệm native -> BỊ TỪ CHỐI (không rò, không crash).
+    /* R5-03 / R6-09 / R61A-05: final __gc calling APIs with native buffers WORKS and does not leak (freed after lua_close; checked by LeakSanitizer).
        Finalizer ghi kết quả ra tệp; harness đọc SAU khi script kết thúc (thiếu tệp = finalizer không chạy = FAIL). */
     { char fin[] = "/tmp/moc-apicover-fin-XXXXXX"; int fd = mkstemp(fin); if(fd < 0){ perror("mkstemp"); return 1; } close(fd); remove(fin);
       char code2[1024];
       snprintf(code2, sizeof code2, "proc_put('lớn', string.rep('x', 4096))\n"
-               "_G.fin = setmetatable({}, {__gc=function() local ok, e = pcall(proc_get, 'lớn')\n"
-               "  file.write('%s', ok and 'THÀNH CÔNG' or ('TỪ CHỐI ' .. tostring(e))) end})", fin);
+               "_G.fin = setmetatable({}, {__gc=function() local ok, e = pcall(function() proc_put('lớn', proc_get('lớn') .. '!') return #proc_get('lớn') end)\n"
+               "  file.write('%s', ok and 'THÀNH CÔNG ' .. e or ('HỎNG ' .. tostring(e))) end})", fin);
       rc = moc_auto_run(code2, out, sizeof out);
       char got[256] = {0}; FILE *f = fopen(fin, "rb"); if(f){ size_t r = fread(got, 1, sizeof got - 1, f); got[r] = 0; fclose(f); } remove(fin);
-      if(rc || strncmp(got, "TỪ CHỐI", strlen("TỪ CHỐI")) || !strstr(got, "kết thúc")){
+      if(rc || strcmp(got, "THÀNH CÔNG 4097")){
           fprintf(stderr,"apicover R5-03/R6-09 rc=%d finalizer=[%s]\n", rc, got); return 1; } }
     /* FB4: 14 hàm proc_* + proc_take theo handbook công khai (docs/handbook/proc/…): đầy -> bỏ cũ nhất, chuỗi rỗng không thêm được,
        clear/read trả bảng, hai đầu, đếm/bỏ theo giá trị, giao dịch proc_dict_run (môi trường hạn chế, trần lệnh, Dừng vẫn cắt). */

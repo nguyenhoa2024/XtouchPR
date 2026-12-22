@@ -26,7 +26,7 @@ Kiểm trên Linux: kiểm kiểu; `tests/splitlayout`.
 
 | Chức năng | Trạng thái | Tệp | Còn lại / ghi chú |
 |---|---|---|---|
-| Khung tab và điều hướng | CÓ | `iOS/Moc.swift` |  |
+| Khung tab và điều hướng | CÓ | `iOS/Moc.swift`, `iOS/SplitLayout.swift` | iPhone 5 tab, mục còn lại trong tab Khác: FD-22 |
 | Hai cột trên iPad | CÓ | `iOS/SplitLayout.swift`, `iOS/AdaptiveShell.swift` | chạy trên iPad: FB-01 |
 | Màn đồng ý Điều khoản lần đầu | THIẾU | — | cần văn bản của chủ dự án |
 | Đa ngôn ngữ | MỘT PHẦN | `iOS/*.lproj`, `iOS/Localization.swift` | có 3 ngôn ngữ (vi, en, zh-Hans), bản gốc 12; chọn được trong ứng dụng |
@@ -95,7 +95,7 @@ Kiểm trên Linux: `tests/zipfiles`, `tests/objecttree`, `tests/scriptlog`, `te
 | Tệp thực thi | GIỚI HẠN iOS | — |  |
 | Snippet + bộ chọn | CÓ | `iOS/SnippetSpec.swift`, `iOS/SnippetView.swift` | FB-08 |
 | Nhật ký | CÓ | `iOS/LogViewer.swift` |  |
-| XUI | CÓ | `iOS/XuiModel.swift`, `iOS/XuiForm.swift`, `Lua/xui/xui.lua` | 6 khoá màu trang và 4 khoá màu ô chưa áp dụng (`docs/XPP-XUI-SPEC.md` §4); FB-06 |
+| XUI | CÓ | `iOS/XuiModel.swift`, `iOS/XuiForm.swift`, `Lua/xui/xui.lua` | mọi khoá màu đã áp dụng, ba nhóm UNVERIFIED về ý nghĩa (`docs/XPP-XUI-SPEC.md` §4); FB-06 |
 | Gói XPP/XPA | CÓ | `iOS/XppPackage.swift` | `.xxt`/`.xuic` đã mã hoá không mở được; FB-07 |
 | Xem nhanh | CÓ | `iOS/QuickLookPreview.swift` |  |
 

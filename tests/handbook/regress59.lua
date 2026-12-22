@@ -19,10 +19,10 @@ eq(one('a<?p x?>b'), 'ab') eq(one('&#x000041;&#0000066;'), 'AB') eq(one('A & B')
 -- kẹp: biên nguyên và biên thực lẫn nhau
 local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu', o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 1, b + 0.0)) eq(o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 0.0, b + 1):get(1), b + 1)
 
--- ảnh: đọc/ghi màu trên ảnh giữ màu đã nhân alpha (nạp từ byte) giống ảnh tạo mới; ghi hỏng giữa chừng không đổi gì
+-- images loaded from bytes or the clipboard behave like new ones; a failed write changes nothing. get_color is premultiplied as documented, pixel is straight.
 local raw = image.new(2, 1, string.char(128, 0, 0, 128, 9, 9, 9, 255)) local function paste(im) local v = image.new(2, 1, ('\0'):rep(8)) v:draw_image(im) return ('%06x %d'):format(v:get_color(0, 0)) end
-assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local c, a = got:get_color(0, 0) assert(math.abs((c >> 16) - 128) <= 1 and a == 128, ('%x %d'):format(c, a)) got:set_pixel(1, 1, 128, 0, 0, 128) c, a = got:get_color(0, 0) eq(c, 0x800000) eq(a, 128) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x80800000) eq(paste(got), paste(raw))
-eq(pcall(raw.set_pixel, raw, 1, 1, 12, 34, 'hỏng'), false) eq(select(1, raw:get_color(0, 0)), 0x800000, 'không ghi dở')
+assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local r, _, _, a = got:pixel(1, 1) assert(math.abs(r - 128) <= 1 and a == 128, r) got:set_pixel(1, 1, 128, 0, 0, 128) r, _, _, a = got:pixel(1, 1) eq(r, 128) eq(a, 128) eq((got:get_color(0, 0)), 0x400000) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x80800000) eq(paste(got), paste(raw))
+eq(pcall(raw.set_pixel, raw, 1, 1, 12, 34, 'hỏng'), false) eq((raw:pixel(1, 1)), 128, 'không ghi dở')
 eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20)), 0, 'đúng bằng ngưỡng vẫn nhận') eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20.01)), -1)
 
 -- zip: đường dẫn có NUL, tên rất dài

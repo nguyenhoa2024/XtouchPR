@@ -648,6 +648,20 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     #endif
 }
 
+/// image.vision_supported_recognition_languages(): JSON array of the language codes Vision accepts on this device.
+@_cdecl("moc_host_ocr_languages")
+func moc_host_ocr_languages(_ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    #if os(iOS)
+    let request = VNRecognizeTextRequest()
+    request.recognitionLevel = .accurate
+    guard let out, let list = try? request.supportedRecognitionLanguages(), let data = try? JSONEncoder().encode(list), let copy = strdup(String(decoding: data, as: UTF8.self)) else { return 1 }
+    out.pointee = copy                                                  // freed by the engine
+    return 0
+    #else
+    return 1
+    #endif
+}
+
 // Giải mã ảnh (png/jpg...) -> RGBA8888 STRAIGHT alpha (không premultiplied), malloc (engine tự free()).
 // maxBytes: trần byte RGBA; kiểm kích thước TRƯỚC khi cấp phát/vẽ (tránh dựng bitmap khổng lồ). 0 = không giới hạn.
 // Alpha: trả về STRAIGHT (khớp image.new nhận RGBA thẳng) — un-premultiply sau khi CoreGraphics vẽ premultiplied.

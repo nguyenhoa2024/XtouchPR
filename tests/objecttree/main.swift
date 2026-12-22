@@ -52,7 +52,7 @@ check(ObjectTree.bounded(list(ObjectTree.maxNodes)) && !ObjectTree.bounded(list(
 func nested(_ n: Int) -> Data { Data((String(repeating: "[", count: n) + String(repeating: "]", count: n)).utf8) }
 check(ObjectTree.bounded(nested(ObjectTree.maxDepth)) && !ObjectTree.bounded(nested(ObjectTree.maxDepth + 1)), "đúng ở biên độ sâu JSON")
 func objects(_ n: Int) -> Data { var d = try! PropertyListSerialization.data(fromPropertyList: ["a": 1], format: .binary, options: 0); d.replaceSubrange((d.count - 24) ..< (d.count - 16), with: withUnsafeBytes(of: UInt64(n).bigEndian) { Array($0) }); return d }
-check(ObjectTree.bounded(objects(ObjectTree.maxNodes)) && !ObjectTree.bounded(objects(ObjectTree.maxNodes + 1)), "đúng ở biên số đối tượng plist nhị phân")
+check(ObjectTree.bounded(objects(2 * ObjectTree.maxNodes + 1)) && !ObjectTree.bounded(objects(2 * ObjectTree.maxNodes + 2)), "đúng ở biên số đối tượng plist nhị phân")
 func levels(_ n: Int) -> Data { Data(("<plist>" + String(repeating: "<array>", count: n - 1) + String(repeating: "</array>", count: n - 1) + "</plist>").utf8) }
 check(ObjectTree.bounded(levels(ObjectTree.maxDepth + 8)) && !ObjectTree.bounded(levels(ObjectTree.maxDepth + 9)), "đúng ở biên độ sâu XML")
 // đúng ở biên: vỏ <plist> và <key> không tính, thẻ khác bắt đầu bằng "key" thì tính
@@ -68,4 +68,9 @@ var nest = "1"; for i in 0 ..< 12 { nest = "{\"\(String(repeating: "\(i % 10)", 
 check(json(nest)!.search("0").hits.allSatisfy { $0.path.count <= 400 } && json(nest)!.search("0").hits.contains { $0.path.hasPrefix("…") }, "nhiều khoá dài lồng nhau")
 check(why(Data(("[" + String(repeating: "0,", count: ObjectTree.maxNodes) + "0]").utf8)) == .tooLarge, "quá nhiều mục")
 check(why(Data((String(repeating: "[", count: 300) + String(repeating: "]", count: 300)).utf8)) != nil, "quá sâu")
+// binary: dictionary keys are objects in the file but not nodes (R60B-13)
+let wide = try! PropertyListSerialization.data(fromPropertyList: Dictionary(uniqueKeysWithValues: (0 ..< 110_000).map { ("k\($0)", "v\($0)") }), format: .binary, options: 0)
+check((try? ObjectTree.parse(wide))?.children.count == 110_000, "plist nhị phân 110 000 khoá")
+let over = try! PropertyListSerialization.data(fromPropertyList: (0 ... 2 * ObjectTree.maxNodes + 1).map { "v\($0)" }, format: .binary, options: 0)
+check(!ObjectTree.bounded(over), "nhị phân chắc chắn vượt trần thì từ chối trước khi dựng")
 if fails == 0 { print("OBJECTTREE OK") } else { print("OBJECTTREE: \(fails) lỗi"); exit(1) }

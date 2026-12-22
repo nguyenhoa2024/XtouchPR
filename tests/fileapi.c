@@ -261,7 +261,7 @@ int main(int argc, char **argv){
         "assert(file.writes==file.write and file.reads==file.read and file.appends==file.append)\n"
         "assert(file.writes(d..'/al.txt','A') and file.reads(d..'/al.txt')=='A')\n"
         "assert(file.appends(d..'/al.txt','B') and file.reads(d..'/al.txt')=='AB')\n"
-        "assert(sys.mkdir_p==file.mkdir and sys.mkdir_p(d..'/mp/x/y'))\n"
+        "assert(sys.mkdir_p(d..'/mp/x/y') and file.attrs(d..'/mp/x','permissions')=='rwxrwxrwx' and not sys.mkdir_p(d..'/al.txt'))\n"
         "assert(file.is_dir(d..'/mp/x/y'))\n"
         /* file.find (glob) trong thư mục con riêng để đếm xác định */
         "assert(file.mkdir(d..'/fd'))\n"

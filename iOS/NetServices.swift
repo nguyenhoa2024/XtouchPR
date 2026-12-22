@@ -463,7 +463,7 @@ struct NetServicesPanel: View {
     }
 
     @ViewBuilder private func port(_ title: String, _ value: Binding<Int>, _ s: NetServices.Service, _ on: Bool) -> some View {
-        Stepper(title + ": " + String(value.wrappedValue), value: value, in: 1024 ... 65535).disabled(!on)
+        PortField(title: title, value: value).disabled(!on)
         if on { state(s) }
     }
 }

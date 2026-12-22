@@ -160,6 +160,7 @@ enum WebApiCompat {
     static func path(_ raw: String?, root: URL, allowRoot: Bool) -> URL? {
         let untrimmed = raw ?? ""
         let trimmed = untrimmed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !PathBytes.split(trimmed).contains(where: PathBytes.isPrivate) else { return nil }
         if trimmed != untrimmed {
             guard let exact = WebPathPolicy.resolve(untrimmed, root: root) else { return nil }
             var st = stat()
@@ -231,7 +232,7 @@ enum WebApiCompat {
         guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
         let exts: Set<String> = ["lua", "xxt", "xpp"]
         var out: [[String: Any]] = []
-        for name in names.sorted() where !PathBytes.isDotOrDotDot(name) {
+        for name in names.sorted() where !PathBytes.isDotOrDotDot(name) && !PathBytes.isPrivate(name) {
             if scriptsOnly && PathBytes.hidden(name) { continue }
             guard var info = attributes(dir.appendingPathComponent(name)) else { continue }
             let isDir = (info["mode"] as? String) == "directory"

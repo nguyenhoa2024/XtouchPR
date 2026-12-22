@@ -93,6 +93,8 @@ echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
 # Chữ ký @_cdecl phía Swift so với extern phía C: trình liên kết không kiểm, lệch là đọc sai thanh ghi khi chạy trên máy.
 python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch giữa Swift và C"; exit 1; }
 echo "PASS: chữ ký hàm host Swift <-> C"
+# Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
+bash tests/darwin-headers.sh
 
 # 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
 bash tests/ort-real.sh | tail -1
@@ -200,7 +202,7 @@ echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/th
 
 # 3n) FTP THẬT (iOS/FtpBackend.c, BSD sockets, RFC959 passive): backend round-trip + binding Lua ftp.*,
 #     dùng FTP mock server trong cùng tiến trình (localhost). KHÔNG mạng ngoài.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c -lpthread -o "$dir/ftpapi"
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c "${LUA[@]}" -lpthread -lm -o "$dir/ftpapi"
 "$dir/ftpapi" | tail -1 | grep -q "FTPAPI OK"
 cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" -lpthread -lm -o "$dir/ftplua"
 "$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
@@ -344,6 +346,9 @@ if command -v swiftc >/dev/null 2>&1; then
   "$dir/scriptpackage" "$dir/scriptpackage-out" | tail -1 | grep -q "SCRIPTPACKAGE OK"
   "$dir/pickerrun" "$dir"/scriptpackage-out/pkg/*.lua | tail -1 | grep -q "PICKERRUN OK"
   echo "PASS: ScriptPackage (.tep/.tar: ustar/GNU/pax, từ chối ../symlink/cụt/sai tổng; xoá thư mục cũ không theo symlink; gói XPP -> <tên>.xpp; định dạng cổ điển; cổng launch.json; chạy trong engine)"
+  swiftc -O iOS/JournalExport.swift iOS/Localization.swift iOS/PathBytes.swift tests/journal/main.swift -o "$dir/journal"
+  "$dir/journal" iOS | tail -1 | grep -q "JOURNAL OK"
+  echo "PASS: nhật ký chia sẻ (đủ mọi sự kiện, thay tên tệp bằng …, bỏ dòng lạ)"
   swiftc -O iOS/CanvasZoom.swift iOS/PixelSelection.swift tests/canvaszoom/main.swift -o "$dir/canvaszoom"
   "$dir/canvaszoom" | tail -1 | grep -q "CANVASZOOM OK"
   echo "PASS: CanvasZoom (phóng/kéo khung Công cụ ảnh: neo giữ điểm, ảnh phủ kín khung, chạm -> đúng pixel khi phóng)"
@@ -439,7 +444,7 @@ echo "PASS: FrameShare (khung màn hình app <-> phần mở rộng: không lẫ
 if command -v swiftc >/dev/null 2>&1; then
   BASE=(iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/FileOps.swift iOS/Localization.swift)
   WEB=("${BASE[@]}" iOS/DocumentTools.swift iOS/TextDocument.swift iOS/HttpWire.swift)
-  swiftc -O "${BASE[@]}" tests/fileops/main.swift -o "$dir/fileops"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift tests/fileops/main.swift -o "$dir/fileops"
   "$dir/fileops" "$dir" | tail -1 | grep -q "FILEOPS OK"
   echo "PASS: FileOps (liên kết trong thư mục app, chuyển/chép không ghi đè, không thoát gốc, dữ liệu kéo thả)"
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
@@ -462,9 +467,14 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
   "$dir/labimage" | tail -1 | grep -q "LABIMAGE OK"
   echo "PASS: nhận tệp từ ứng dụng khác (không ghi đè, không để tệp dở) + trần ảnh, phép xoay, bản tệp tạm"
-  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift tests/editorcore/main.swift -o "$dir/editorcore"
+  swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift iOS/SourceOutline.swift iOS/DocumentTools.swift iOS/PathBytes.swift iOS/Localization.swift iOS/TextDocument.swift tests/editorcore/main.swift -o "$dir/editorcore"
   "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
+  # Real editor view (cut from iOS/CodeEditor.swift) on a behavioural UIKit mock: UITextView callback order, bracket highlight, hanging indent.
+  python3 -I tests/codeeditor/cut.py iOS/CodeEditor.swift "$dir/CodeEditorCut.swift"
+  swiftc -O "$dir/CodeEditorCut.swift" iOS/CodeTheme.swift iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/Localization.swift iOS/EditorCore.swift iOS/LuaSyntax.swift tests/codeeditor/UIKitMock.swift tests/codeeditor/main.swift -o "$dir/codeeditor" 2>/dev/null
+  "$dir/codeeditor" | tail -1 | grep -q "CODEEDITOR OK"
+  echo "PASS: CodeEditorView (logic thật + UIKit GIẢ: không ghi ngoài biên khi xoá cuối tệp, tô đúng cặp ngoặc sau 400 lượt sửa ngẫu nhiên, thụt treo từ lần mở đầu) — chưa phải kiểm trên máy"
   swiftc -O "${WEB[@]}" iOS/WebDav.swift tests/webdav/main.swift -o "$dir/webdav"
   "$dir/webdav" unit | tail -1 | grep -q "WEBDAV OK"
   python3 -I tests/webdav/client.py "$dir/webdav" | tail -1 | grep -q "WEBDAV CLIENT OK"

@@ -264,5 +264,46 @@ do {
     for bad in ["", "../x", "a/b", ".an", "mau.snippet", "x.SNIPPET"] { check((try? SnippetSpec.save(.string("x"), output: bad, beside: lib[0])) == nil, "output xấu \(bad)") }
 } catch { check(false, "\(error)") }
 
+// ---- round 60 regressions ----
+do {
+    // characters XML cannot hold (GS1): both sides can save them, other keys survive
+    let gs = "0104\u{1D}17"
+    check(store.update("gs", ["a": .int(1)]) && store.update("gs", ["k": .string(gs)]) && store.read("gs") == ["a": .int(1), "k": .string(gs)], "Swift ghi ký tự điều khiển")
+    check(run("assert(xui.get('gs', 'k') == '0104\\x1D17' and xui.set('gs', 'm', '\\x01') and xui.get('gs', 'a') == 1) assert(xui.write('gs2', { v = '\\x1D' }) and xui.get('gs2', 'v') == '\\x1D')") == nil, "Lua đọc và ghi ký tự điều khiển")
+    check(store.read("gs")["m"] == .string("\u{01}") && store.read("gs")["k"] == .string(gs) && store.update("gs", ["m": nil, "k": .string("x")]) && (text("uicfg/gs.plist") ?? "").hasPrefix("<?xml"), "hết ký tự lạ thì về XML")
+
+    put("Dot60.xpp/Info.lua", "return { BundleIdentifier = 'com.d60', BundleVersion = '1', BundleName = 'D', Executable = 'm.lua', MainInterfaceFile = 'm.xui' }")
+    put("Dot60.xpp/m.lua", "return 1"); put("Dot60.xpp/vi.lproj/rieng.html", "vi"); put("Dot60.xpp/en.lproj/rieng.html", "en"); put("Dot60.xpp/en.lproj/anh.html", "en")
+    put("Dot60.xpp/m.xui", """
+    return { title = 'T', defaults = 'com.d60', items = {
+      { cell = 'Slider', key = 's', min = -math.huge, max = math.huge, default = 1 }, { cell = 'EditText', key = 't', maxLength = '3', default = 'abc' },
+      { cell = 'DateTime', key = 'd', mode = 'interval', format = 'HH:mm', default = 90 },
+      { cell = 'Radio', key = 'r', options = { { title = 'A', value = { 1, 2 } }, { title = 'B', value = { 3 } }, { title = 'C', value = 3 } }, default = { 1, 2 } },
+      { cell = 'Checkbox', key = 'c', options = { { title = 'A', value = { a = 1 } }, { title = 'B', value = 2 } }, default = {} },
+      { cell = 'File', key = 'f', url = 'rieng.html' } } }
+    """)
+    let pack = root.appendingPathComponent("Dot60.xpp"), d = try XppPackage.document(pack, "m.xui", home: home, languages: ["vi-VN"])
+    let cells = Dictionary(uniqueKeysWithValues: d.sections.flatMap(\.cells).compactMap { c in c.raw["key"]?.string.map { ($0, c) } })
+    check(cells["s"]?.number("max", 0) == 1e15 && cells["s"]?.number("min", 0) == -1e15 && cells["t"]?.count("maxLength") == 3, "vô cực và chuỗi số")
+    check(XuiRules.formatter(cells["d"]!) == nil && XuiRules.coerce(cells["d"]!, .int(90)) == .int(90), "khoảng thời gian bỏ qua format")
+    check(XuiRules.coerce(cells["r"]!, value("[1,2]")) == value("[1,2]") && XuiRules.coerce(cells["r"]!, value("[3]")) == value("[3]") && XuiRules.coerce(cells["r"]!, value("3")) == .int(3) && XuiRules.coerce(cells["r"]!, value("[9]")) == nil, "Radio có giá trị là bảng")
+    check(cells["f"]?["urlFull"]?.string.map { $0.hasSuffix("/vi.lproj/rieng.html") } == true, "url theo ngôn ngữ: \(String(describing: cells["f"]?["urlFull"]))")
+    check(run("""
+    xui.setup('m.xui') local c = xui.read('com.d60') assert(c.r[1] == 1 and c.r[2] == 2 and c.d == 90 and c.s == 1 and c.t == 'abc')
+    assert(xui.set('com.d60', 'c', { { a = 1 }, { a = 2 }, 2, { a = 1 } })) xui.setup('m.xui') c = xui.read('com.d60') assert(#c.c == 2 and c.c[1].a == 1 and c.c[2] == 2)
+    """, bundle: pack) == nil, "xui.setup với giá trị là bảng")
+    put("Dot60.xpp/nan.xui", "return { title = 'T', items = { { cell = 'Slider', min = 0/0 } } }")
+    check((try? XppPackage.document(pack, "nan.xui", home: home, languages: [])) == nil, "NaN phải báo lỗi")
+    // localized files: vi first, then en
+    check(XppPackage.file(pack, "rieng.html", languages: ["vi-VN"])?.path.hasSuffix("vi.lproj/rieng.html") == true && XppPackage.file(pack, "anh.html", languages: ["vi-VN"])?.path.hasSuffix("en.lproj/anh.html") == true
+          && XppPackage.file(pack, "m.lua", languages: [])?.lastPathComponent == "m.lua" && XppPackage.file(pack, "../Dot60.xpp/m.lua", languages: ["vi"]) == nil && XppPackage.file(pack, "khong", languages: ["vi"]) == nil, "tệp trong gói theo ngôn ngữ")
+} catch { check(false, "\(error)") }
+// text written to files / inserted into code: enough digits, tables as JSON
+check(XuiValue.double(10.776889).output == "10.776889" && XuiValue.double(1234567.5).output == "1234567.5" && XuiValue.double(3).output == "3" && XuiValue.string("a/b").output == "a/b", "output đơn")
+check(value("{\"b\":[1,2.5],\"a\":\"x/y\"}").output == "{\"a\":\"x/y\",\"b\":[1,2.5]}", "output bảng: \(value("{\"b\":[1,2.5],\"a\":\"x/y\"}").output)")
+// addresses with unescaped characters
+check(XuiRules.web("https://a.com/文档?q=ế#x")?.absoluteString == "https://a.com/%E6%96%87%E6%A1%A3?q=%E1%BA%BF#x" && XuiRules.web("https://a.com/%20b")?.absoluteString == "https://a.com/%20b" && XuiRules.web("trang.html") == nil, "địa chỉ Unicode: \(String(describing: XuiRules.web("https://a.com/文档?q=ế#x")))")
+check(value("\"inf\"").number == nil && value("\"1e999\"").number == nil && value("\" 2.5 \"").number == 2.5, "chuỗi số vô hạn")
+
 print(failed == 0 ? "XUI OK" : "XUI: \(failed) lỗi")
 exit(failed == 0 ? 0 : 1)

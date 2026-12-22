@@ -221,7 +221,8 @@ static void ort_job_abort(NetJob *base){ OrtJob *j=(OrtJob*)base; if(j->op==2 &&
 static void ort_job_work(NetJob *base){
     OrtJob *j=(OrtJob*)base; if(net_cancelled(base)) return;
     if(j->op==1){
-        j->err=ort_text(j->bytes?g_ort->CreateSessionFromArray(g_ort_env,j->bytes,j->nbytes,j->opt,&j->sess->s):g_ort->CreateSession(g_ort_env,j->path,j->opt,&j->sess->s));
+        char pm[MOC_PATH_MAX];
+        j->err=ort_text(j->bytes?g_ort->CreateSessionFromArray(g_ort_env,j->bytes,j->nbytes,j->opt,&j->sess->s):g_ort->CreateSession(g_ort_env,moc_path_map(j->path,pm),j->opt,&j->sess->s));
     } else j->err=ort_text(g_ort->Run(j->sess->s,j->run->o,(const char*const*)j->names,(const OrtValue*const*)j->in,(size_t)j->nin,(const char*const*)(j->names+j->nin),(size_t)j->nout,j->out));
 }
 static OrtJob *ort_job(lua_State *L, int op){ OrtJob *j=(OrtJob*)net_new(L,sizeof *j); j->base.destroy=ort_job_destroy; j->base.abort=ort_job_abort; j->op=op; return j; }

@@ -84,12 +84,16 @@ Chunk Lua trả một bảng. Hàm gọi được bên trong đúng danh sách t
 thuần của Lua. Không có `os`, `io`, `require`, `load`. Hạn 5 giây, 64 MiB. Lỗi hiện ngay trong trang.
 
 Khoá gốc: `title`, `header`, `subheader`, `defaults`, `items`, `theme`, `stringsTable` — **XONG**. Chuỗi bản địa hoá:
-`<ngôn ngữ>.lproj/<stringsTable>.strings` dạng văn bản hoặc plist.
+`<ngôn ngữ>.lproj/<stringsTable>.strings` dạng văn bản (UTF-8 hoặc UTF-16, chú thích `/* */` và `//`, khoá không cần nháy) hoặc plist.
+Mục hỏng bị bỏ qua, các mục sau vẫn đọc. `min`, `max`, `step`, `height` nhận `math.huge` (hiểu là 1e15); NaN báo lỗi.
+Tệp của ô `Link` và `File` tìm như `xpp.resource_path`: bản chung trước, rồi `<ngôn ngữ>.lproj/`.
 
-Theme: `style`, `backgroundImage` và 19 khoá màu; ô đè lên trang, trang con thừa hưởng trang cha. `backgroundColor`,
-`backgroundImage`, `navigationBarColor` cần iOS 16 trở lên. **Chưa áp dụng** (đọc được, SwiftUI không có chỗ tương ứng):
-`selectedColor`, `highlightedColor`, `disclosureIndicatorColor`, `dangerColor`, `warningColor`, `successColor`, và của riêng ô: `offTintColor`,
-`thumbTintColor`, `thumbColor`, `caretColor`.
+Cấu hình lưu ở `uicfg/<defaults>.plist` dạng XML; có ký tự XML không ghi được (ví dụ mã GS1) thì tệp đó chuyển sang plist nhị phân, `xui.*` đọc cả hai.
+
+Theme: `style`, `backgroundImage`, mọi khoá màu ở trang Theme và bảng màu riêng của từng ô — **XONG (UI)**. Ô đè lên trang, trang con `.xui` thừa hưởng trang cha,
+trang con khác (danh sách chọn, danh sách sửa được, ô nhiều dòng) dùng theme của ô. iOS 15: nền trang và màu thanh điều hướng đặt qua UIKit. UNVERIFIED vì tài liệu chỉ ghi tên màu:
+`highlightedColor` (không có thì `selectedColor`) là nền dòng lúc đang nhấn; `selectedColor` còn là màu dấu chọn; `dangerColor`, `warningColor`, `successColor` là màu chữ báo khi kiểm nội dung nhập.
+Dòng dẫn tới trang con giữ màu nhấn của hệ thống.
 
 | Ô | Giá trị lưu | Trạng thái | Ghi chú |
 |---|---|---|---|
@@ -99,13 +103,13 @@ Theme: `style`, `backgroundImage` và 19 khoá màu; ô đè lên trang, trang c
 | `Button` | kết quả hành động vào `key` | **XONG (UI)** | `Reload` `LaunchScript` `OpenURL` `ScanQRCode` `SendMail` `Null`; `RunCommand` → GIỚI HẠN (iOS không cho chạy lệnh). Gốc của đường dẫn `LaunchScript`: UNVERIFIED → tìm trong gói, rồi `lua/scripts`, rồi Documents |
 | `TextField` | chuỗi | **XONG (UI)** | có `prompt`/`message` → hộp nhập; `validationRegex` khớp ở bất kỳ vị trí nào — UNVERIFIED |
 | `Textarea` | chuỗi | **XONG (UI)** | |
-| `Radio` | giá trị đơn | **XONG (UI)** | tài liệu ghi cả giá trị đơn lẫn mảng — UNVERIFIED; mảng một phần tử vẫn đọc được |
+| `Radio` | giá trị đơn | **XONG (UI)** | tài liệu ghi cả giá trị đơn lẫn mảng — UNVERIFIED; mảng một phần tử vẫn đọc được. `value` của lựa chọn được phép là bảng (so theo nội dung) |
 | `Checkbox`, `MultipleOption` | mảng theo thứ tự trong `options` | **XONG (UI)** | thứ tự: UNVERIFIED |
 | `OrderedOption` | mảng theo thứ tự chọn, kéo để đổi | **XONG (UI)** | thứ tự: UNVERIFIED |
 | `Segment`, `Option` | giá trị của lựa chọn | **XONG (UI)** | `shortTitle`, `icon`, `popoverMode`, `footerText` |
 | `EditableList` | mảng chuỗi | **XONG (UI)** | `maxCount`, `validationRegex`, `itemFooterText` |
 | `Slider`, `Stepper` | số | **XONG (UI)** | số nguyên khi giá trị nguyên — kiểu số UNVERIFIED |
-| `DateTime` | dấu thời gian Unix, giây (chế độ `interval`), hoặc chuỗi theo `format` (TR35) | **XONG (UI)** | `minuteInterval` phải là ước của 60 (giới hạn UIKit) |
+| `DateTime` | dấu thời gian Unix, giây (chế độ `interval`), hoặc chuỗi theo `format` (TR35) | **XONG (UI)** | `interval` bỏ qua `format`, luôn lưu số giây. `minuteInterval` phải là ước của 60 (giới hạn UIKit) |
 | `TitleValue` | kết quả `.snippet` | **XONG (UI)** | vuốt trái xoá giá trị đã lưu |
 | `StaticText`, `Image`, `AnimatedImage`, `About` | — | **XONG (UI)** | ảnh http(s) theo ATS; `About` đọc cả `icon` và `imagePath` (tài liệu mâu thuẫn) |
 | `File` | đường dẫn tuyệt đối | **XONG (UI)** | chỉ trong Documents; đường dẫn đổi khi iOS cấp lại container |
@@ -113,7 +117,7 @@ Theme: `style`, `backgroundImage` và 19 khoá màu; ô đè lên trang, trang c
 
 ## 5. `.snippet`
 
-Khoá: `name`, `description`, `arguments`, `generator`, `output` — **XONG**. Ba nơi dùng: ô `TitleValue`; nút ★ của trình soạn mã
+Khoá: `name`, `description`, `arguments`, `generator`, `output` — **XONG**. Kết quả là số được ghi đủ chữ số, là bảng thì ghi thành JSON. Ba nơi dùng: ô `TitleValue`; nút ★ của trình soạn mã
 (tệp trong `snippets/`); chạm tệp trong `lua/scripts` khi có `output` (ghi kết quả cạnh nó).
 
 | Bộ chọn | Truyền cho `generator` | Trạng thái |

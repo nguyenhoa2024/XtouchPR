@@ -1,8 +1,24 @@
 import Foundation
 
+extension Character {
+    /// Line break by the editor's rule (EditorCore.lineStarts) so line numbers agree everywhere. Form feed (0x0C) and vertical tab (0x0B) do not count.
+    var endsLine: Bool { isNewline && self != "\u{0B}" && self != "\u{0C}" }
+}
+
 enum DocumentTools {
     static func lines(_ text: String) -> [String] {
-        text.split(omittingEmptySubsequences: false, whereSeparator: { $0.isNewline }).map(String.init)
+        text.split(omittingEmptySubsequences: false, whereSeparator: { $0.endsLine }).map(String.init)
+    }
+
+    /// Converts only CRLF, CR, LF. U+2028, U+0085… are content (valid inside JSON strings) and stay.
+    private static func endings(_ text: String, _ end: String) -> String {
+        var out = "", start = text.startIndex
+        for i in text.indices where text[i] == "\n" || text[i] == "\r" || text[i] == "\r\n" {
+            out += text[start..<i]
+            out += end
+            start = text.index(after: i)
+        }
+        return out + text[start...]
     }
 
     /// Biểu thức chính quy (ICU, như NSRegularExpression); nil nếu mẫu không hợp lệ.
@@ -193,13 +209,13 @@ enum DocumentTools {
 
     static func transform(_ text: String, _ operation: Operation, width: Int) -> String {
         let pad = String(repeating: " ", count: max(1, min(8, width)))
-        let rows = lines(text)
         switch operation {
-        case .lf: return rows.joined(separator: "\n")
-        case .crlf: return rows.joined(separator: "\r\n")
-        case .cr: return rows.joined(separator: "\r")
+        case .lf: return endings(text, "\n")
+        case .crlf: return endings(text, "\r\n")
+        case .cr: return endings(text, "\r")
         default: break
         }
+        let rows = lines(text)
         let uncomment = rows.allSatisfy { $0.isEmpty || $0.hasPrefix("--") }
         var result = "", start = text.startIndex
         func append(_ line: Substring) {
@@ -215,7 +231,7 @@ enum DocumentTools {
             default: break
             }
         }
-        for i in text.indices where text[i].isNewline {
+        for i in text.indices where text[i].endsLine {
             append(text[start..<i])
             result.append(text[i])
             start = text.index(after: i)
@@ -239,7 +255,7 @@ enum DocumentTools {
     struct Stats: Equatable { let lines, characters, words: Int }
     static func stats(_ text: String) -> Stats {
         var rows = 1, count = 0, words = 0, inWord = false
-        for c in text { count += 1; if c.isNewline { rows += 1 }; if c.isWhitespace { inWord = false } else if !inWord { inWord = true; words += 1 } }
+        for c in text { count += 1; if c.endsLine { rows += 1 }; if c.isWhitespace { inWord = false } else if !inWord { inWord = true; words += 1 } }
         return Stats(lines: rows, characters: count, words: words)
     }
 

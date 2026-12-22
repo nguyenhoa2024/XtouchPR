@@ -5,10 +5,10 @@ Nguồn: https://xxtouch.app/docs/handbook/ (463 trang, đọc ngày 2026-12-22)
 | Trạng thái | Số tên | Nghĩa |
 |---|---:|---|
 | ĐÃ LÀM | 503 (73,0 %) | Đúng chữ ký, đơn vị, giá trị trả trong tài liệu; ví dụ của trang chạy được trong test Linux hoặc bằng host mẫu |
-| MỘT PHẦN | 22 | Có mã thật, phạm vi hẹp hơn bản gốc vì hộp cát iOS hoặc thiếu thư viện |
-| CẦN QUYỀN APPLE | 25 | Có mã thật, chạy khi hồ sơ ký có quyền tương ứng; thiếu quyền thì báo lỗi rõ |
+| MỘT PHẦN | 28 | Có mã thật, phạm vi hẹp hơn bản gốc vì hộp cát iOS hoặc thiếu thư viện |
+| CẦN QUYỀN APPLE | 27 | Có mã thật, chạy khi hồ sơ ký có quyền tương ứng; thiếu quyền thì báo lỗi rõ |
 | CẦN THƯ VIỆN | 39 | Mã xong, suy luận thật đạt trên Linux; bản dựng mặc định không kèm ONNX Runtime nên trả `nil` + lý do ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
-| iOS KHÔNG CHO | 100 | Có tên, trả `nil` + lý do `PLATFORM-UNSUPPORTED`; không giả thành công |
+| iOS KHÔNG CHO | 92 | Có tên, trả `nil` + lý do `PLATFORM-UNSUPPORTED`; không giả thành công |
 | CHƯA LÀM | 0 | Chưa có mã |
 
 Kiểm trên Linux **không** thay cho kiểm trên iPhone: phần gọi UIKit, Vision, PhotoKit, HID, NetworkExtension chưa chạy trên máy thật (DEVICE-TEST = 0).
@@ -26,17 +26,17 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`app.bundles`](https://xxtouch.app/docs/handbook/app/app.bundles) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.close`](https://xxtouch.app/docs/handbook/app/app.close) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.data_path`](https://xxtouch.app/docs/handbook/app/app.data_path) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
-| [`app.front_bid`](https://xxtouch.app/docs/handbook/app/app.front_bid) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
-| [`app.front_pid`](https://xxtouch.app/docs/handbook/app/app.front_pid) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.front_bid`](https://xxtouch.app/docs/handbook/app/app.front_bid) | MỘT PHẦN | Trả đúng khi XtouchPR đang ở phía trước; ứng dụng khác ở phía trước thì trả nil + lý do |
+| [`app.front_pid`](https://xxtouch.app/docs/handbook/app/app.front_pid) | MỘT PHẦN | Trả đúng khi XtouchPR đang ở phía trước; ứng dụng khác ở phía trước thì trả nil + lý do |
 | [`app.group_info`](https://xxtouch.app/docs/handbook/app/app.group_info) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.install`](https://xxtouch.app/docs/handbook/app/app.install) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
-| [`app.is_running`](https://xxtouch.app/docs/handbook/app/app.is_running) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.is_running`](https://xxtouch.app/docs/handbook/app/app.is_running) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.localized_name`](https://xxtouch.app/docs/handbook/app/app.localized_name) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.lsof`](https://xxtouch.app/docs/handbook/app/app.lsof) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.open_url`](https://xxtouch.app/docs/handbook/app/app.open_url) | ĐÃ LÀM |  |
-| [`app.pid_for_bid`](https://xxtouch.app/docs/handbook/app/app.pid_for_bid) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.pid_for_bid`](https://xxtouch.app/docs/handbook/app/app.pid_for_bid) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.plugin_info`](https://xxtouch.app/docs/handbook/app/app.plugin_info) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
-| [`app.png_data_for_bid`](https://xxtouch.app/docs/handbook/app/app.png_data_for_bid) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.png_data_for_bid`](https://xxtouch.app/docs/handbook/app/app.png_data_for_bid) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.pop_banner`](https://xxtouch.app/docs/handbook/app/app.pop_banner) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.quit`](https://xxtouch.app/docs/handbook/app/app.quit) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.run`](https://xxtouch.app/docs/handbook/app/app.run) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
@@ -216,7 +216,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`device.front_orien`](https://xxtouch.app/docs/handbook/device/device.front_orien) | MỘT PHẦN | Hướng giao diện của XtouchPR, không phải của ứng dụng khác |
 | [`device.ifaddrs`](https://xxtouch.app/docs/handbook/device/device.ifaddrs) | ĐÃ LÀM | Chỉ địa chỉ IPv4: ví dụ lấy IP Wi-Fi của tài liệu hỏng nếu trả cả IPv6 |
 | [`device.is_orien_locked`](https://xxtouch.app/docs/handbook/device/device.is_orien_locked) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
-| [`device.is_screen_locked`](https://xxtouch.app/docs/handbook/device/device.is_screen_locked) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
+| [`device.is_screen_locked`](https://xxtouch.app/docs/handbook/device/device.is_screen_locked) | MỘT PHẦN | Theo vùng dữ liệu được bảo vệ: chỉ biết khi máy có mật mã, chậm vài giây sau khi khoá |
 | [`device.is_vpn_on`](https://xxtouch.app/docs/handbook/device/device.is_vpn_on) | MỘT PHẦN | Suy từ giao diện đường hầm đang hoạt động; trạng thái đang kết nối chỉ biết với VPN do XtouchPR tạo. UNVERIFIED: chữ mô tả |
 | [`device.join_wifi`](https://xxtouch.app/docs/handbook/device/device.join_wifi) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Hotspot Configuration trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS |
 | [`device.lock_orien`](https://xxtouch.app/docs/handbook/device/device.lock_orien) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
@@ -234,12 +234,12 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`device.turn_off_airplane`](https://xxtouch.app/docs/handbook/device/device.turn_off_airplane) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_off_bluetooth`](https://xxtouch.app/docs/handbook/device/device.turn_off_bluetooth) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_off_data`](https://xxtouch.app/docs/handbook/device/device.turn_off_data) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
-| [`device.turn_off_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_off_vpn) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
+| [`device.turn_off_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_off_vpn) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, như `vpnconf.connect`, `vpnconf.disconnect` |
 | [`device.turn_off_wifi`](https://xxtouch.app/docs/handbook/device/device.turn_off_wifi) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_airplane`](https://xxtouch.app/docs/handbook/device/device.turn_on_airplane) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_bluetooth`](https://xxtouch.app/docs/handbook/device/device.turn_on_bluetooth) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_data`](https://xxtouch.app/docs/handbook/device/device.turn_on_data) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
-| [`device.turn_on_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_on_vpn) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
+| [`device.turn_on_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_on_vpn) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, như `vpnconf.connect`, `vpnconf.disconnect` |
 | [`device.turn_on_wifi`](https://xxtouch.app/docs/handbook/device/device.turn_on_wifi) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.type`](https://xxtouch.app/docs/handbook/device/device.type) | ĐÃ LÀM |  |
 | [`device.udid`](https://xxtouch.app/docs/handbook/device/device.udid) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
@@ -307,7 +307,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
-| [`table.deep_copy`](https://xxtouch.app/docs/handbook/ext-table/table.deep_copy) | ĐÃ LÀM |  |
+| [`table.deep_copy`](https://xxtouch.app/docs/handbook/ext-table/table.deep_copy) | ĐÃ LÀM | Bản sao dùng chung metatable với bảng gốc, trừ `__gc` và `__mode`. UNVERIFIED: tài liệu không nói về metatable |
 | [`table.deep_dump`](https://xxtouch.app/docs/handbook/ext-table/table.deep_dump) | ĐÃ LÀM |  |
 | [`table.load_string`](https://xxtouch.app/docs/handbook/ext-table/table.load_string) | ĐÃ LÀM |  |
 
@@ -428,14 +428,14 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`image:destroy`](https://xxtouch.app/docs/handbook/image/imagem_destroy) | ĐÃ LÀM |  |
 | [`image:draw_image`](https://xxtouch.app/docs/handbook/image/imagem_draw_image) | ĐÃ LÀM |  |
 | [`image:find_color`](https://xxtouch.app/docs/handbook/image/imagem_find_color) | ĐÃ LÀM |  |
-| [`image:find_image`](https://xxtouch.app/docs/handbook/image/imagem_find_image) | ĐÃ LÀM |  |
-| [`image:get_color`](https://xxtouch.app/docs/handbook/image/imagem_get_color) | ĐÃ LÀM |  |
+| [`image:find_image`](https://xxtouch.app/docs/handbook/image/imagem_find_image) | ĐÃ LÀM | UNVERIFIED: công thức độ tin cậy; tài liệu chỉ ghi dùng module image.cv nên lấy TM_CCOEFF_NORMED của OpenCV. `find_all`: các vị trí chồng nhau quá nửa mẫu gộp thành một, tối đa 1000 kết quả |
+| [`image:get_color`](https://xxtouch.app/docs/handbook/image/imagem_get_color) | ĐÃ LÀM | Điểm bán trong suốt: màu đã nhân alpha như tài liệu; `img:pixel` (mở rộng) trả màu gốc |
 | [`image:is_colors`](https://xxtouch.app/docs/handbook/image/imagem_is_colors) | ĐÃ LÀM |  |
 | [`image:jpeg_data`](https://xxtouch.app/docs/handbook/image/imagem_jpeg_data) | ĐÃ LÀM |  |
-| [`image:ocr_text`](https://xxtouch.app/docs/handbook/image/imagem_ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng) |
+| [`image:ocr_text`](https://xxtouch.app/docs/handbook/image/imagem_ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng); `white_list` lọc trên kết quả nhận dạng |
 | [`image:png_data`](https://xxtouch.app/docs/handbook/image/imagem_png_data) | ĐÃ LÀM |  |
 | [`image:qr_decode`](https://xxtouch.app/docs/handbook/image/imagem_qr_decode) | ĐÃ LÀM |  |
-| [`image:replace_color`](https://xxtouch.app/docs/handbook/image/imagem_replace_color) | ĐÃ LÀM |  |
+| [`image:replace_color`](https://xxtouch.app/docs/handbook/image/imagem_replace_color) | ĐÃ LÀM | Màu cũ `0x00000000` cũng là số 0 (màu đen): ảnh có điểm trong suốt thì đổi các điểm đó, ảnh đặc thì đổi màu đen |
 | [`image:save_to_album`](https://xxtouch.app/docs/handbook/image/imagem_save_to_album) | ĐÃ LÀM |  |
 | [`image:save_to_jpeg_file`](https://xxtouch.app/docs/handbook/image/imagem_save_to_jpeg_file) | ĐÃ LÀM |  |
 | [`image:save_to_png_file`](https://xxtouch.app/docs/handbook/image/imagem_save_to_png_file) | ĐÃ LÀM |  |
@@ -725,17 +725,17 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`screen.find_color`](https://xxtouch.app/docs/handbook/screen/screen.find_color-co) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
-| [`screen.find_image`](https://xxtouch.app/docs/handbook/screen/screen.find_image) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
+| [`screen.find_image`](https://xxtouch.app/docs/handbook/screen/screen.find_image) | MỘT PHẦN | UNVERIFIED: công thức độ tin cậy; tài liệu chỉ ghi dùng module image.cv nên lấy TM_CCOEFF_NORMED của OpenCV. `find_all`: các vị trí chồng nhau quá nửa mẫu gộp thành một, tối đa 1000 kết quả. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.get_color`](https://xxtouch.app/docs/handbook/screen/screen.get_color) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.get_color_rgb`](https://xxtouch.app/docs/handbook/screen/screen.get_color_rgb) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.image`](https://xxtouch.app/docs/handbook/screen/screen.image) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.init`](https://xxtouch.app/docs/handbook/screen/screen.init) | ĐÃ LÀM |  |
 | [`screen.is_colors`](https://xxtouch.app/docs/handbook/screen/screen.is_colors) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.keep`](https://xxtouch.app/docs/handbook/screen/screen.keep) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
-| [`screen.ocr_text`](https://xxtouch.app/docs/handbook/screen/screen.ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng). Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
+| [`screen.ocr_text`](https://xxtouch.app/docs/handbook/screen/screen.ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng); `white_list` lọc trên kết quả nhận dạng. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.rotate_xy`](https://xxtouch.app/docs/handbook/screen/screen.rotate_xy) | ĐÃ LÀM |  |
 | [`screen.scale_factor`](https://xxtouch.app/docs/handbook/screen/screen.scale_factor) | ĐÃ LÀM |  |
-| [`screen.size`](https://xxtouch.app/docs/handbook/screen/screen.size) | ĐÃ LÀM |  |
+| [`screen.size`](https://xxtouch.app/docs/handbook/screen/screen.size) | ĐÃ LÀM | Kích thước vật lý, không đổi theo `screen.init`; `screen.width()`, `screen.height()` (mở rộng) theo hướng đang đặt |
 | [`screen.unkeep`](https://xxtouch.app/docs/handbook/screen/screen.unkeep) | ĐÃ LÀM |  |
 | [`screen.unrotate_xy`](https://xxtouch.app/docs/handbook/screen/screen.unrotate_xy) | ĐÃ LÀM |  |
 
@@ -744,7 +744,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`os.date`](https://xxtouch.app/docs/handbook/supplement/os.date) | ĐÃ LÀM |  |
-| [`os.execute`](https://xxtouch.app/docs/handbook/supplement/os.execute) | iOS KHÔNG CHO | iOS không có shell; bản TrollStore của XXTouch cũng không có |
+| [`os.execute`](https://xxtouch.app/docs/handbook/supplement/os.execute) | iOS KHÔNG CHO | iOS không có shell. Không có tên này (gọi là lỗi), như bản TrollStore của XXTouch |
 
 ### Hệ thống (`sys`)
 

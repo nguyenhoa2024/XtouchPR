@@ -429,7 +429,12 @@ static void put_cell(Buf *b, sqlite3_stmt *st, int i){
     switch(sqlite3_column_type(st, i)){
     case SQLITE_NULL: b_cstr(b, "null"); break;
     case SQLITE_INTEGER: b_fmt(b, "[\"i\",\"%lld\"]", (long long)sqlite3_column_int64(st, i)); break;
-    case SQLITE_FLOAT: b_fmt(b, "[\"r\",\"%.17g\"]", sqlite3_column_double(st, i)); break;
+    case SQLITE_FLOAT: {                                                     /* shortest form that reads back exactly: 19.99, not 19.989999999999998 */
+        double v = sqlite3_column_double(st, i); char t[40]; int d = 15;
+        do snprintf(t, sizeof t, "%.*g", d, v); while(strtod(t, NULL) != v && ++d <= 17);
+        if(!t[strcspn(t, ".eni")]) strcat(t, ".0");                             /* as SQLite: whole reals keep ".0" */
+        b_fmt(b, "[\"r\",\"%s\"]", t); break;
+    }
     case SQLITE_BLOB: {
         const unsigned char *p = sqlite3_column_blob(st, i);
         int n = sqlite3_column_bytes(st, i);

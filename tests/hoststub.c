@@ -103,9 +103,11 @@ int moc_host_device_num(const char *key, double *out){
     else if(!strcmp(key,"logical_w")) *out = 390.0;
     else if(!strcmp(key,"logical_h")) *out = 844.0;
     else if(!strcmp(key,"volume")) *out = 0.6;
+    else if(!strcmp(key,"protected_data")) *out = getenv("MOC_STUB_LOCKED") ? 0.0 : 1.0;
     else return 1;
     return 0;
 }
+int moc_host_ocr_languages(char **out){ *out = strdup("[\"en-US\",\"zh-Hans\"]"); return *out ? 0 : 1; }
 int moc_host_device_screen(double *w, double *h){
     if(!w || !h) return 1;
     *w = 390.0; *h = 844.0;

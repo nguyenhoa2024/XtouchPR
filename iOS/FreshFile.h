@@ -6,6 +6,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <sys/stat.h>
+#include "mocpath.h"
 typedef struct { char *real, *temp; } FreshFile;
 static int fresh_done(FreshFile *x, int keep){                              /* gọi sau fclose; keep = thay đích, không thì bỏ bản tạm. 0 = xong */
     int bad = 0; if(x->temp && !(keep && !(bad = rename(x->temp,x->real)))) remove(x->temp);
@@ -24,8 +25,9 @@ static const char *fresh_follow(const char *path, char *buf, size_t cap){
     return NULL;
 }
 static FILE *fresh_open(FreshFile *x, const char *path){                    /* NULL = không mở được, hoặc đích có sẵn mà không phải tệp thường. Giữ quyền của tệp đang có */
+    char pm[MOC_PATH_MAX]; path = moc_path_map(path,pm);                     /* access() below has no wrapper */
     struct stat st; FILE *f = NULL; mode_t mode = 0644; x->real = x->temp = NULL;
-    if(!stat(path,&st)){ if(!S_ISREG(st.st_mode)) return NULL; mode = st.st_mode & 07777; x->real = realpath(path,NULL); }
+    if(!stat(path,&st)){ if(!S_ISREG(st.st_mode) || access(path,W_OK)) return NULL; mode = st.st_mode & 07777; x->real = realpath(path,NULL); }
     char target[4096];
     if(!x->real){                                                            /* đích chưa có: thư mục cha phải có */
         if(!(path = fresh_follow(path,target,sizeof target))) return NULL;

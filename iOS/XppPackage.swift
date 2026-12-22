@@ -84,7 +84,19 @@ enum XppPackage {
     }
 
     /// Đường dẫn trong gói -> URL tệp thường nằm trong gói (sau khi theo liên kết); nil = không có / ra ngoài gói.
-    static func file(_ bundle: URL, _ rel: String) -> URL? {
+    /// Same lookup as `resource` in xui.lua: the shared copy first, then `<language>.lproj/` in the device's order.
+    static func file(_ bundle: URL, _ rel: String, languages: [String] = Array(Locale.preferredLanguages.prefix(8))) -> URL? {
+        if let u = plain(bundle, rel) { return u }
+        var tried = Set<String>()
+        for l in languages {
+            var parts = l.split(separator: "-").map(String.init), forms = [l, l.replacingOccurrences(of: "-", with: "_")]
+            while parts.count > 1 { parts.removeLast(); forms.append(parts.joined(separator: "-")) }
+            for f in forms where tried.insert(f).inserted { if let u = plain(bundle, f + ".lproj/" + rel) { return u } }
+        }
+        for f in ["en", "Base"] where tried.insert(f).inserted { if let u = plain(bundle, f + ".lproj/" + rel) { return u } }
+        return nil
+    }
+    private static func plain(_ bundle: URL, _ rel: String) -> URL? {
         let comps = PathBytes.split(rel).filter { !PathBytes.equal($0, ".") }
         guard !comps.isEmpty, !PathBytes.hasPrefix(rel, "/"), !rel.utf8.contains(0), !comps.contains(where: { PathBytes.equal($0, "..") }) else { return nil }
         let base = bundle.resolvingSymlinksInPath().path

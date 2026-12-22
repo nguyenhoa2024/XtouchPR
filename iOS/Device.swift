@@ -71,6 +71,7 @@ private func deviceNumberValue(_ key: String) -> Double? {
         let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
     case "brightness": return Double(UIScreen.main.brightness)
+    case "protected_data": return UIApplication.shared.isProtectedDataAvailable ? 1 : 0           // 0 = locked (with a passcode)
     case "volume": return Double(AVAudioSession.sharedInstance().outputVolume)
     case "logical_w": return Double(UIScreen.main.bounds.size.width)
     case "logical_h": return Double(UIScreen.main.bounds.size.height)
@@ -180,10 +181,10 @@ private var deviceKeepAwake = false   // chỉ truy cập trên main thread
 enum MocIdle {
     static let key = "noIdle"
     static var preferred: Bool { UserDefaults.standard.bool(forKey: key) }
-    /// Áp trạng thái hiệu lực = tuỳ chọn người dùng HOẶC script (device.reset_idle/keep awake). Gọi trên main.
+    /// Effective state = user setting OR script (device.reset_idle/keep awake) OR Web Control running. Call on main.
     static func apply() {
         guard Thread.isMainThread else { DispatchQueue.main.async { apply() }; return }
-        UIApplication.shared.isIdleTimerDisabled = preferred || deviceKeepAwake
+        UIApplication.shared.isIdleTimerDisabled = preferred || deviceKeepAwake || WebControlServer.shared.running
     }
 }
 

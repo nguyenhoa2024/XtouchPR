@@ -23,6 +23,8 @@
 #include <ifaddrs.h>
 #include <pwd.h>
 #include <grp.h>
+#include "mocpath.h"      /* after every system header */
+#undef chdir                 /* only H->chdir is called here; AutoBridge.c maps the path */
 
 /* WEAK: bản dựng (hoặc test) không liên kết thư viện đó -> require báo lỗi rõ. */
 extern int luaopen_lsqlite3(lua_State *L) __attribute__((weak));
@@ -330,6 +332,8 @@ static int ures(lua_State *L, int rc){ if(rc) return uerr(L, errno, 0); lua_push
 static const char *upath(lua_State *L, int i){
     size_t n; const char *p = luaL_checklstring(L,i,&n);
     if(strlen(p) != n) luaL_argerror(L, i, "đường dẫn chứa byte 0");
+    char b[MOC_PATH_MAX]; const char *m = moc_path_map(p,b);                 /* also for access() and truncate(), which have no wrapper */
+    if(m != p){ lua_pushstring(L,m); lua_replace(L,i); p = lua_tostring(L,i); }
     return p;
 }
 /* Đường dẫn hoặc tệp của io.open. Số mô tả tệp: không nhận (đó có thể là tệp/ổ cắm của chính ứng dụng). */
@@ -599,12 +603,18 @@ static int ext_mime_core(lua_State *L){
     if(!luaopen_mime_core) return luaL_error(L, "require('mime.core'): bản dựng này không có LuaSocket");
     return luaopen_mime_core(L);
 }
+static int ext_sqlite_open(lua_State *L){                                /* maps hard-coded original paths; lsqlite3 itself is untouched */
+    char b[MOC_PATH_MAX]; int n = lua_gettop(L);
+    if(lua_type(L,1) == LUA_TSTRING){ const char *p = moc_path_map(lua_tostring(L,1), b); if(p == b){ lua_pushstring(L,p); lua_replace(L,1); } }
+    lua_pushvalue(L, lua_upvalueindex(1)); lua_insert(L,1); lua_call(L, n, LUA_MULTRET); return lua_gettop(L);
+}
 static int ext_sqlite(lua_State *L){
     static const char key = 0;
     if(!luaopen_lsqlite3 || !moc_lsqlite_set_host) return luaL_error(L, "require('sqlite3'): bản dựng này không có lsqlite3");
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &key) == LUA_TTABLE) return 1;    /* 'sqlite3' và 'lsqlite3' là một bảng */
     moc_lsqlite_set_host(H->stopping, H->check);
     lua_pushcfunction(L, luaopen_lsqlite3); lua_call(L,0,1);
+    lua_getfield(L,-1,"open"); lua_pushcclosure(L, ext_sqlite_open, 1); lua_setfield(L,-2,"open");
     lua_pushvalue(L,-1); lua_rawsetp(L, LUA_REGISTRYINDEX, &key); return 1;
 }
 static int ext_no_tls(lua_State *L){ return luaL_error(L, "require('%s'): LuaSec (TLS cho LuaSocket) chưa có trong XtouchPR — dùng http.get/http.post hoặc lcurl cho https", luaL_optstring(L,1,"ssl")); }

@@ -10,4 +10,10 @@ enum OffMain {
         try Task.checkCancellation()
         return value
     }
+
+    /// Like `run`, but finished work always returns its result even if just cancelled: for operations that already changed files, the caller must know.
+    static func complete<T>(priority: TaskPriority = .userInitiated, _ work: @escaping @Sendable () throws -> T) async throws -> T {
+        let worker = Task.detached(priority: priority) { try work() }
+        return try await withTaskCancellationHandler { try await worker.value } onCancel: { worker.cancel() }
+    }
 }

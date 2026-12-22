@@ -301,11 +301,21 @@ enum FileOps {
     static func removeEach(_ items: [[String]], tick: (Int) -> Void = { _ in }, remove: ([String]) throws -> Void) -> Removal {
         var out = Removal()
         for (n, item) in items.enumerated() {
+            if Task.isCancelled { break }
             do { try remove(item); out.removed.append(item) }
             catch { out.failed.append((item, (error as? Failure)?.errorDescription ?? error.localizedDescription)) }
             tick(n + 1)
         }
         return out
+    }
+
+    /// Name typed when renaming a file with extension `old`: no extension keeps the old one; a different extension asks, never silently appends ("note.lua.txt").
+    enum NewName: Equatable { case ready(String), asks(changed: String, kept: String, ext: String) }
+    static func newName(_ typed: String, keeping old: String) -> NewName {
+        if old.isEmpty || PathBytes.hasExtension(typed, old) { return .ready(typed) }
+        let ext = (typed as NSString).pathExtension, kept = typed + "." + old
+        guard (1 ... 16).contains(ext.utf8.count), ext.utf8.allSatisfy({ ($0 | 0x20 >= 0x61 && $0 | 0x20 <= 0x7A) || ($0 >= 0x30 && $0 <= 0x39) || $0 == 0x5F || $0 == 0x2D }) else { return .ready(kept) }
+        return .asks(changed: typed, kept: kept, ext: ext)
     }
 
     /// Tên cho bản nhân đôi: "a.lua" -> "a copy.lua", "a copy 2.lua"…; nil nếu không còn tên trống.
@@ -352,6 +362,7 @@ enum FileOps {
         var held: [Held] = [], blocked: [Int: Error] = [:]
         if !isCopy { for (i, item) in list.enumerated() { do { held += try relativeLinks(root: root, item) } catch { blocked[i] = error } } }
         for (i, item) in list.enumerated() {
+            if Task.isCancelled { break }                                       // Cancel pressed: finished items stay, their links are still repaired below
             do {
                 if let e = blocked[i] { throw e }
                 if isCopy { out.done.append((item, dir + [try copy(root: root, item, into: dir, expect: expect[item])])) }

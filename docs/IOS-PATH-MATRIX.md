@@ -3,8 +3,8 @@
 > Trạng thái: SOURCE-READY. Thiết bị tham chiếu iPhone 6s (iPhone8,1), iOS 15.8.8
 > (build 19H422), arm64, RAM ~2GB, 2 lõi. XtouchPR **chưa cài** trên thiết bị →
 > cột "đường dẫn thực tế trên máy" là mô hình SANDBOX iOS chuẩn, chưa DEVICE-TEST.
-> Không hardcode UUID container, không đường dẫn JB (`/var/jb`), không đường dẫn
-> Ubuntu, không đường dẫn app khác. Xác nhận bằng grep (xem §Kiểm chứng).
+> Không hardcode UUID container, không đường dẫn Ubuntu. Đường dẫn tuyệt đối duy nhất trong mã
+> là thư mục chính của bản gốc `/var/mobile/Media/1ferver` (§2b1). Xác nhận bằng grep (xem §Kiểm chứng).
 
 ## 1. Nguồn đường dẫn (không hardcode)
 
@@ -14,11 +14,11 @@ trình đặc biệt, không entitlement:
 | Lua API | Host key | Ý nghĩa | Ghi? |
 |---|---|---|---|
 | `app.bundle_path()` | `bundle_path` | `.../XtouchPR.app` (bundle) | CHỈ ĐỌC |
-| `app.data_path()` | `data_path` | container `Documents/` của app | ĐỌC/GHI |
+| `app.data_path()` | `data_path` | thư mục chính: `/var/mobile/Media/1ferver` khi ghi được, ngược lại `Documents/` của app (§2b1) | ĐỌC/GHI |
 
 Swift lấy từ `FileManager` chuẩn (`.documentDirectory`, `Bundle.main`) — không
 UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo.swift`,
-`iOS/AppScope.swift` (grep xác nhận 0 UUID/absolute hardcode).
+`iOS/AppScope.swift`. Trong các bảng dưới, `Documents/…` nghĩa là "trong thư mục chính".
 
 ## 2. Bảng đối chiếu thư mục
 
@@ -46,8 +46,8 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | Tham chiếu (MKTouch, JB) | XtouchPR (iOS non-JB) | Chức năng / nguồn source | Q | TT |
 |---|---|---|---|---|
 | `/var/containers/Bundle/Application/<UUID>/XXTExplorer.app` | `<Bundle>/XtouchPR.app` = `app.bundle_path()` (`iOS/AppInfo.swift:48`) | tài nguyên RO, `*.lproj` (`JournalExport.swift:10`) | R | SOURCE-READY · DEVICE-TEST-PENDING |
-| `/var/mobile/Media/1ferver/` (dữ liệu người dùng) | `<Data>/Documents/` = `app.data_path()` (`AppInfo.swift:50`, `Explorer.swift:96`) | `file.*`, scripts, images, logs | RW | TEST-PASS (file.*, Linux) · DEVICE-TEST-PENDING (ánh xạ container) |
-| (TLS máy chủ) | `Documents/webcontrol.p12` (`WebTLS.swift:20`) | identity HTTPS Web Control | RW | SOURCE-READY |
+| `/var/mobile/Media/1ferver/` (dữ liệu người dùng) | đúng `/var/mobile/Media/1ferver/` khi ghi được, ngược lại `<Data>/Documents/`; `app.data_path()` = `AppScope.documents` (`iOS/AppScope.swift`) | `file.*`, scripts, images, logs | RW | dẫn đường dẫn cũ: `tests/handbook/origpath.lua` (Linux) · quyền ghi thật: DEVICE-TEST-PENDING (FD-18, FD-19) |
+| (TLS máy chủ) | `<thư mục chính>/webcontrol.p12` (`WebTLS.swift:20`) | identity HTTPS Web Control | RW | SOURCE-READY |
 | (trạng thái lịch) | `Library/Application Support/Moc/` (`Scheduler.swift:146`, fallback `NSHomeDirectory()/Library/Application Support`) | Scheduler lưu lịch | RW | SOURCE-READY |
 | (log crash) | `Library/Caches/fatal.bin` (`CrashMarkers.swift:15`, `O_NOFOLLOW` 0600) | dấu hiệu crash | RW | SOURCE-READY |
 | `/tmp` | `tmp/dl-<UUID>` (`FileDownload.swift`); ZIP dựng ở `.zip-<UUID>` cạnh đích rồi đổi tên (`ZipFiles.swift`) | tải về, nén/giải nén | RW | TEST-PASS (`tests/zipfiles`, `tests/filedownload`) |
@@ -58,7 +58,25 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | (cấu hình) | `Library/Preferences` (UserDefaults `@AppStorage`) + Keychain | theme/license/config | RW | SOURCE-READY |
 | — | App Group `group.com.xtouchpr.XXTExplorer` container: `UserDefaults(suiteName:)` (widget), `screen-frame.bin` (khung hình từ phần mở rộng ghi màn hình, `Shared/FrameShare.c`) | chia sẻ giữa app và phần mở rộng | RW | ENTITLEMENT-PENDING (chủ dự án xin); `FrameShare` TEST-PASS với hai tiến trình trên Linux |
 
-### 2b1. Khi ký bằng entitlement bỏ container (`no-container`)
+### 2b1. Thư mục chính: đúng đường dẫn bản gốc
+
+Lúc khởi động, `AppScope.documents` thử tạo `/var/mobile/Media/1ferver` rồi tạo và xoá một tệp thăm dò trong đó. Kết quả quyết định thư mục chính cho cả lần chạy:
+
+| Hệ thống trả lời | Thư mục chính (`app.data_path()`, `XXT_HOME_PATH`) | Script ghi cứng `/var/mobile/Media/1ferver/…` |
+|---|---|---|
+| Ghi được | `/var/mobile/Media/1ferver` | dùng thẳng, không đổi gì |
+| Từ chối, có container | `<Data>/Documents` | engine dẫn về `<Data>/Documents/…` |
+| Từ chối, không container | `/var/mobile/Documents/XtouchPR` | engine dẫn về đó |
+
+- **Dẫn đường dẫn** (`Lua/mocpath.h`, `moc_path_map` trong `Lua/lmochook.c`): nhận ba tiền tố `/var/mobile/Media/1ferver`, `/private/var/mobile/Media/1ferver`, `/var/jb/var/mobile/Media/1ferver`, đúng ranh giới
+  thư mục (`1ferverX` không khớp). Áp dụng cho `io`, `os`, `dofile`/`loadfile`/`require`, `file.*`, `lfs`, `sys.*`, `plist`, `json`, `zip`, `http.download`, ảnh, âm thanh, `sqlite3`, mô hình CoreML/ONNX. Khi thư mục
+  chính đã là đường dẫn gốc thì chỉ dạng `/var/jb/var/…` còn được dẫn. Chỉ có tác dụng trong script; không mở thêm quyền nào.
+- **Quyền ghi** ngoài container do chữ ký quyết định. Chủ dự án cho biết đã được Apple cấp; tệp `.mobileprovision` chưa được xem nên ở đây chưa xác nhận được.
+- **Ứng dụng Tệp và Finder không hiện thư mục này**: `UIFileSharingEnabled` chỉ mở `Documents` của container. Dùng trình quản lý tệp trong ứng dụng, Web Control hoặc WebDAV.
+- **Dùng chung với bản gốc** nếu máy có cài XXTouch: hai ứng dụng thấy và sửa cùng script, cấu hình, nhật ký.
+- **Không tự chuyển dữ liệu**: đổi cách ký làm thư mục chính đổi chỗ thì tệp cũ nằm lại chỗ cũ. Gỡ ứng dụng không xoá `/var/mobile/Media/1ferver`.
+
+### 2b2. Khi ký bằng entitlement bỏ container (`no-container`)
 
 `Entitlements.plist` do chủ dự án đang sửa có `com.apple.private.security.no-container`. Khi đó `Documents`, `Library/Caches` và Keychain
 không còn riêng cho ứng dụng mà là chỗ dùng chung của hệ thống. `iOS/AppScope.swift` nhận ra trường hợp này (thư mục nhà không có dạng
@@ -66,7 +84,7 @@ không còn riêng cho ứng dụng mà là chỗ dùng chung của hệ thống
 
 | Dữ liệu | Có container | Không container |
 |---|---|---|
-| Thư mục chính, `app.data_path()`, `webcontrol.p12` | `<Data>/Documents/` | `/var/mobile/Documents/XtouchPR/` |
+| Thư mục chính, `app.data_path()`, `webcontrol.p12` (khi không ghi được đường dẫn gốc, §2b1) | `<Data>/Documents/` | `/var/mobile/Documents/XtouchPR/` |
 | Caches, dấu hiệu crash, `clear.caches` | `<Data>/Library/Caches/` | `/var/mobile/Library/Caches/XtouchPR/` |
 | `clear.keychain` | mục có nhóm truy cập = `application-identifier` đã ký | như bên trái; không đọc được định danh → không xoá mục nào |
 
@@ -97,6 +115,7 @@ Xoá luôn đi từ thư mục nhà xuống bằng `openat(O_NOFOLLOW)`; gặp l
 `Documents/` và `Library/` (trừ Caches) được iOS giữ qua các lần cập nhật IPA/TIPA.
 Mọi dữ liệu người dùng (scripts, config, logs, lua lib ghi được) nằm trong
 `app.data_path()` → an toàn. Tài nguyên RO luôn lấy từ bundle mới → tự cập nhật.
+`/var/mobile/Media/1ferver` nằm ngoài container nên không bị đụng tới khi cập nhật hay gỡ ứng dụng.
 
 ## 5. Unicode / tên file tiếng Việt, tiếng Trung
 
@@ -112,8 +131,8 @@ hóa → tên Unicode được giữ. (SOURCE-READY; cần DEVICE-TEST để xá
 module C (`.so`) KHÔNG nạp. Hệ quả cho path:
 - Module dựng sẵn (`lfs`, `posix.*` các hàm back được) nạp qua preload — không phụ
   thuộc đường dẫn đĩa.
-- Script người dùng đọc/ghi file bằng `file.*` theo đường dẫn tuyệt đối trong
-  sandbox (OS iOS tự giới hạn vào container app).
+- Script người dùng đọc/ghi file bằng `file.*` theo đường dẫn tuyệt đối; hệ thống quyết định
+  chỗ nào được phép. Đường dẫn của bản gốc được dẫn về thư mục chính (§2b1).
 - Xem LUA-MODULE-PATHS.md cho cơ chế tương thích đường dẫn script cũ.
 
 ## 7. Kiểm chứng (đã chạy, Linux)
@@ -121,10 +140,10 @@ module C (`.so`) KHÔNG nạp. Hệ quả cho path:
 ```
 grep -rnE '/var/mobile/Containers|Bundle/Application/[0-9A-F-]{36}|/var/jb|/Applications/' iOS/*.swift   # 0 kết quả
 grep -rnE '"/var/|"/Applications|/Containers/' iOS/*.c iOS/*.h | grep -vE 'test|tmp'                      # 0 kết quả
-grep -rnE '1ferver|/var/mobile/Media' iOS/*.swift iOS/*.c   # chỉ chú thích và hàm đổi tiền tố đường dẫn cũ (AutoBridge.c, mục path.*)
+grep -rnE '/var/mobile/Media' iOS/*.swift iOS/*.c iOS/*.h Lua/*.c Lua/*.h   # chỉ chú thích, AppScope.original, moc_path_map (Lua/lmochook.c), path.remap_legacy (AutoBridge.c)
 ```
 
-→ Không hardcode. DEVICE-TEST=0 (chưa cài XtouchPR lên 192.168.5.21; cần macOS/Xcode để build).
+→ Chỉ một thư mục viết cứng, đúng chủ ý. DEVICE-TEST=0 (chưa cài XtouchPR lên 192.168.5.21; cần macOS/Xcode để build).
 
 ## 8. Phân loại chức năng path/runtime (§5 — 6 nhãn)
 
@@ -147,7 +166,7 @@ bằng chứng DEVICE-TEST.
 | Liên kết tượng trưng trong thư mục chính | TEST-PASS, DEVICE-TEST-PENDING | tạo/chuyển/chép/xoá chính liên kết; chỉ mở khi đích nằm trong thư mục chính (`iOS/FileOps.swift`, `tests/fileops`) |
 | XPP / XUI / snippet / updates | TEST-PASS, DEVICE-TEST-PENDING | bảng 2a, 2b |
 | Unicode filenames | SOURCE-READY, DEVICE-TEST-PENDING | UTF-8 nguyên trạng; NFC/NFD APFS cần xác nhận máy |
-| Tương thích script cũ | SOURCE-READY một phần, TEST-PASS | 19/20 biến `XXT_*_PATH` + `path.*`; đường dẫn tuyệt đối `/var/mobile/Media/1ferver/…` viết cứng: script phải gọi `path.remap_legacy(p)`, các hàm `io`/`file` không tự đổi |
+| Tương thích script cũ | SOURCE-READY, DEVICE-TEST-PENDING | 19/20 biến `XXT_*_PATH` + `path.*`; đường dẫn `/var/mobile/Media/1ferver/…` viết cứng dùng được ngay (§2b1, `tests/handbook/origpath.lua`), không cần `path.remap_legacy(p)` |
 
 ## 9. Quyền cần xin Apple (§3 — chủ dự án xử lý)
 
@@ -155,6 +174,7 @@ Phần path/runtime KHÔNG cần entitlement, TRỪ:
 
 | Mục | Loại | Khai ở đâu | Trạng thái |
 |---|---|---|---|
+| Ghi vào `/var/mobile/Media/1ferver` (ngoài container) | Entitlement + Provisioning | Entitlements.plist (chủ dự án) | chủ dự án cho biết đã được cấp; chưa xem profile, chưa thử trên máy. Không có quyền thì tự dùng Documents |
 | App Group (Widget dùng chung container) | Capability + Entitlement + Provisioning | Apple Developer + Entitlements.plist (chủ dự án) | ENTITLEMENT-PENDING |
 | (Tham chiếu) usage-description đã khai Info.plist: Camera, Contacts, PhotoLibrary(+Add), LocalNetwork, ATS, BGTaskScheduler | Info.plist key | project.yml (đã có) | SOURCE-READY |
 

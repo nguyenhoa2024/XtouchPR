@@ -20,11 +20,16 @@ extension Notification.Name {
 final class XuiPresenter {
     static let shared = XuiPresenter()
     private weak var host: UIHostingController<AnyView>?
+    private var turn = 0                                        // latest show/dismiss command; retries of an older one are dropped
 
-    func show(bundle: URL, file: String) {
+    func show(bundle: URL, file: String) { turn += 1; open(bundle: bundle, file: file, turn: turn, tries: 0) }
+    private func open(bundle: URL, file: String, turn mine: Int, tries: Int) {
+        guard mine == turn else { return }
         let root = AnyView(XuiScreen(bundle: bundle, file: file) { [weak self] in self?.dismiss() }.id(UUID()))
         if let host, host.presentingViewController != nil, !host.isBeingDismissed { host.rootView = root; return }
-        guard let top = topViewController(), top.viewIfLoaded?.window != nil, !top.isBeingDismissed else {
+        guard let top = topViewController(), top.viewIfLoaded?.window != nil, !top.isBeingDismissed, !top.isBeingPresented else {
+            // The previous page (or another box) is still closing: wait for it, 3 seconds at most.
+            if tries < 15 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { self.open(bundle: bundle, file: file, turn: mine, tries: tries + 1) }; return }
             AutomationHost.shared.appendLog("⛔︎ xui.show: " + tr("Ứng dụng chưa sẵn sàng để mở giao diện")); return
         }
         let vc = UIHostingController(rootView: root)
@@ -32,7 +37,12 @@ final class XuiPresenter {
         host = vc
         top.present(vc, animated: true)
     }
-    func dismiss() { host?.dismiss(animated: true); host = nil }
+    /// Closes the page AND its children (file picker, Safari…): dismiss on the page itself would only close the child.
+    func dismiss() {
+        turn += 1
+        host?.presentingViewController?.dismiss(animated: true)
+        host = nil
+    }
 
     /// Lỗi của xui.*: "hiện trong ứng dụng" — nhật ký + hộp báo khi hiện được.
     func fail(_ message: String) {
@@ -78,15 +88,38 @@ final class XuiPage: ObservableObject {
     private var checks: [String: Int] = [:]
 
     /// Kiểm nội dung chạy ngoài main nên có thể xong lệch thứ tự: chỉ lượt gửi mới nhất của một khoá được lưu hay báo lỗi.
-    @MainActor func submit(_ c: XuiCell, _ s: String, refused: () -> Void = {}) async -> Bool {
-        let id = c.slot.map { $0.defaults + "\u{0}" + $0.key } ?? "#\(c.id)", turn = (checks[id] ?? 0) + 1
+    @MainActor func submit(_ c: XuiCell, _ s: String, quiet: Bool = false, refused: () -> Void = {}) async -> Bool {
+        let id = Self.id(c), turn = (checks[id] ?? 0) + 1
         checks[id] = turn
         let p = await Task.detached(priority: .userInitiated) { XuiRules.problem(c, s) }.value
         guard checks[id] == turn else { return false }
-        if let p { note = p; refused(); return false }
+        if let p { if !quiet { note = p }; refused(); return false }
         set(c, .string(s))
         return true
     }
+    /// Like `submit` for callers that cannot await; `settle` knows to wait.
+    @MainActor func send(_ c: XuiCell, _ s: String, quiet: Bool = false, saved: @escaping () -> Void = {}, refused: @escaping () -> Void = {}) {
+        checking += 1
+        Task { @MainActor in
+            defer { checking -= 1 }
+            if await submit(c, s, quiet: quiet, refused: refused) { saved() }
+        }
+    }
+    private var checking = 0
+    /// Cell identity: its storage key if any (cells may share one), otherwise its index.
+    static func id(_ c: XuiCell) -> String { c.slot.map { $0.defaults + "\u{0}" + $0.key } ?? "#\(c.id)" }
+    /// Cell being edited: call to save the current text now.
+    var editing: (() -> Void)?
+    /// Text rejected when leaving a Textarea: kept so reopening the cell continues the edit.
+    var rejected: [String: String] = [:]
+    /// Ends editing and waits for pending checks and writes (3 seconds at most): a button that runs a script must see the values on screen.
+    @MainActor private func settle() async {
+        editing?()
+        UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        for _ in 0 ..< 150 where checking > 0 || writing > 0 { try? await Task.sleep(nanoseconds: 20_000_000) }
+    }
+    /// Document load count: pictures re-read their file after xui.reload().
+    @Published private(set) var generation = 0
 
     init(bundle: URL, file: String) { self.bundle = bundle; self.file = file }
 
@@ -100,7 +133,7 @@ final class XuiPage: ObservableObject {
             if case .success(let d) = made { for p in Self.partitions(d) { read[p] = store.read(p) } }
             DispatchQueue.main.async {
                 switch made {
-                case .success(let d): self.document = d; self.failure = nil; self.values = read; self.locals = [:]      // chỉ số ô có thể đã đổi chủ
+                case .success(let d): self.document = d; self.failure = nil; self.values = read; self.locals = [:]; self.generation += 1      // cell indexes may belong to other cells now
                 case .failure(let e): self.document = nil; self.failure = e.localizedDescription
                 }
             }
@@ -141,18 +174,21 @@ final class XuiPage: ObservableObject {
 
     func perform(_ c: XuiCell) {
         guard !c.readonly else { return }
+        Task { @MainActor in await settle(); act(c) }
+    }
+    @MainActor private func act(_ c: XuiCell) {
         switch XuiRules.action(c) {
         case .reload: NotificationCenter.default.post(name: .xuiReload, object: nil)
         case .null: set(c, nil)
         case .open(let s):
-            guard let u = URL(string: s) else { note = tr("URL không hợp lệ (cần http/https)."); return }
+            guard let u = XuiRules.web(s) else { note = tr("URL không hợp lệ (cần http/https)."); return }
             UIApplication.shared.open(u) { ok in if !ok { self.note = String(format: tr("Không mở được %@."), s) } }
         case .script(let s): launch(s)
         case .scan:
             mocScanCode { got in
                 switch got {
                 case .success(let text): self.set(c, .string(text))
-                case .failure(let e): self.note = e.message
+                case .failure(let e): if !e.message.isEmpty { self.note = e.message }
                 }
             }
         case .mail(let m): Task { @MainActor in XuiMail.compose(m, bundle: bundle) { self.note = $0 } }
@@ -174,7 +210,7 @@ final class XuiPage: ObservableObject {
         if url == nil {
             inside = false
             url = WebApiCompat.selectedScript("lua/scripts/" + path, root: Explorer.home)
-            if url == nil, let rel = PathBytes.inside(path, Explorer.home.path) { url = WebApiCompat.selectedScript(rel, root: Explorer.home) }
+            if url == nil, let rel = PathBytes.underHome(path, Explorer.home.path) { url = WebApiCompat.selectedScript(rel, root: Explorer.home) }
         }
         guard let url else { note = String(format: tr("Không thấy script %@."), path); return }
         AutomationHost.shared.runFile(url, bundle: inside ? bundle : nil) { ok, message in if !ok { self.note = message } }
@@ -260,6 +296,7 @@ final class XuiPage: ObservableObject {
 
 extension XuiTheme {
     func tint(_ keys: String...) -> Color? { color(keys).map { Color(.sRGB, red: $0.r, green: $0.g, blue: $0.b, opacity: $0.a) } }
+    func ui(_ keys: String...) -> UIColor? { color(keys).map { UIColor(red: $0.r, green: $0.g, blue: $0.b, alpha: $0.a) } }
 }
 
 /// Màn hình gốc (có thanh điều hướng + nút Đóng).
@@ -346,7 +383,7 @@ struct XuiPageView: View {
     }
 }
 
-/// Nền trang và thanh điều hướng (iOS 16 mới cho đổi bằng SwiftUI; iOS 15 giữ màu hệ thống).
+/// Page background and navigation bar. SwiftUI on iOS 16+, UIKit on iOS 15 (XuiLegacyChrome).
 private struct XuiChrome: ViewModifier {
     let theme: XuiTheme
     @ViewBuilder func body(content: Content) -> some View {
@@ -356,6 +393,8 @@ private struct XuiChrome: ViewModifier {
                 .background { background }
                 .toolbarBackground(theme.tint("navigationBarColor") ?? .clear, for: .navigationBar)
                 .toolbarBackground(theme.tint("navigationBarColor") == nil ? .automatic : .visible, for: .navigationBar)
+        } else if theme.tint("backgroundColor", "navigationBarColor") != nil || theme.backgroundImage != nil {
+            content.background { background }.background(XuiLegacyChrome(bar: theme.ui("navigationBarColor"), clear: theme.tint("backgroundColor") != nil || theme.backgroundImage != nil).frame(width: 0, height: 0))
         } else { content }
     }
     @ViewBuilder private var background: some View {
@@ -364,7 +403,123 @@ private struct XuiChrome: ViewModifier {
     }
 }
 
+/// iOS 15: `List` is an opaque UITableView and SwiftUI cannot colour the bar. An empty controller inside the page finds its page and uses public API;
+/// system colours if not found.
+private struct XuiLegacyChrome: UIViewControllerRepresentable {
+    let bar: UIColor?
+    let clear: Bool
+    final class Probe: UIViewController {
+        var bar: UIColor?, clear = false
+        override func viewWillAppear(_ animated: Bool) { super.viewWillAppear(animated); apply() }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); apply() }
+        func apply() {
+            guard let page = parent else { return }
+            if let bar, page.navigationItem.standardAppearance?.backgroundColor != bar {
+                let a = UINavigationBarAppearance()
+                a.configureWithOpaqueBackground()
+                a.backgroundColor = bar
+                page.navigationItem.standardAppearance = a; page.navigationItem.scrollEdgeAppearance = a; page.navigationItem.compactAppearance = a
+            }
+            if clear, let list = table(page.view, 0) { list.backgroundView = nil; list.backgroundColor = .clear }
+        }
+        private func table(_ v: UIView, _ depth: Int) -> UITableView? {
+            if let t = v as? UITableView { return t }
+            guard depth < 12 else { return nil }
+            for s in v.subviews { if let t = table(s, depth + 1) { return t } }
+            return nil
+        }
+    }
+    func makeUIViewController(context: Context) -> Probe { let p = Probe(); p.view.isUserInteractionEnabled = false; return p }
+    func updateUIViewController(_ p: Probe, context: Context) { p.bar = bar; p.clear = clear; p.apply() }
+}
+
 // MARK: - các ô
+
+/// Row that opens a subpage. SwiftUI only draws the system arrow: with `disclosureIndicatorColor` the real link is hidden and the arrow drawn; VoiceOver still reads the real link.
+private struct XuiNav<Page: View, Title: View>: View {
+    let theme: XuiTheme
+    @ViewBuilder let page: () -> Page
+    @ViewBuilder let title: () -> Title
+    var body: some View {
+        if let c = theme.tint("disclosureIndicatorColor") {
+            ZStack {
+                NavigationLink(destination: page) { EmptyView() }.opacity(0)
+                HStack(spacing: 8) { title().frame(maxWidth: .infinity, alignment: .leading); Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundColor(c) }
+            }.accessibilityRepresentation { NavigationLink(destination: page, label: title) }
+        } else { NavigationLink(destination: page, label: title) }
+    }
+}
+
+/// Colour while pressed: `highlightedColor`, else `selectedColor`. UNVERIFIED: the docs only name them.
+private struct XuiPress: ViewModifier {
+    let theme: XuiTheme
+    private struct Style: ButtonStyle {
+        let color: Color
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.contentShape(Rectangle()).background((configuration.isPressed ? color : .clear).padding(.horizontal, -20).padding(.vertical, -11))
+        }
+    }
+    @ViewBuilder func body(content: Content) -> some View {
+        if let c = theme.tint("highlightedColor", "selectedColor") { content.buttonStyle(Style(color: c)) } else { content }
+    }
+}
+
+/// UISwitch: SwiftUI cannot colour the off state and the knob.
+private struct XuiSwitch: UIViewRepresentable {
+    let on: Bool
+    let theme: XuiTheme
+    let label: String
+    let changed: (Bool) -> Void
+    final class Knob: UISwitch { override func layoutSubviews() { super.layoutSubviews(); layer.cornerRadius = bounds.height / 2 } }
+    final class Coordinator: NSObject {
+        var changed: (Bool) -> Void = { _ in }
+        @objc func flip(_ s: UISwitch) { changed(s.isOn) }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> Knob {
+        let v = Knob()
+        v.addTarget(context.coordinator, action: #selector(Coordinator.flip(_:)), for: .valueChanged)
+        v.setContentHuggingPriority(.required, for: .horizontal); v.setContentHuggingPriority(.required, for: .vertical)
+        return v
+    }
+    func updateUIView(_ v: Knob, context: Context) {
+        context.coordinator.changed = changed
+        v.onTintColor = theme.ui("onTintColor", "tintColor"); v.thumbTintColor = theme.ui("thumbTintColor"); v.backgroundColor = theme.ui("offTintColor")
+        v.isEnabled = context.environment.isEnabled
+        v.accessibilityLabel = label
+        if v.isOn != on { v.setOn(on, animated: true) }
+    }
+}
+
+/// UISlider: SwiftUI cannot colour the knob.
+private struct XuiTrack: UIViewRepresentable {
+    let value: Double
+    let range: ClosedRange<Double>
+    let theme: XuiTheme
+    let label: String
+    let moved: (Double) -> Void
+    let ended: () -> Void
+    final class Coordinator: NSObject {
+        var moved: (Double) -> Void = { _ in }, ended: () -> Void = {}
+        @objc func move(_ s: UISlider) { moved(Double(s.value)); if !s.isTracking { ended() } }         // VoiceOver changes the value without a drag
+        @objc func end(_ s: UISlider) { ended() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator() }
+    func makeUIView(context: Context) -> UISlider {
+        let v = UISlider()
+        v.addTarget(context.coordinator, action: #selector(Coordinator.move(_:)), for: .valueChanged)
+        v.addTarget(context.coordinator, action: #selector(Coordinator.end(_:)), for: [.touchUpInside, .touchUpOutside, .touchCancel])
+        return v
+    }
+    func updateUIView(_ v: UISlider, context: Context) {
+        context.coordinator.moved = moved; context.coordinator.ended = ended
+        v.minimumValue = Float(range.lowerBound); v.maximumValue = Float(range.upperBound)
+        v.minimumTrackTintColor = theme.ui("tintColor"); v.thumbTintColor = theme.ui("thumbColor")
+        v.isEnabled = context.environment.isEnabled
+        v.accessibilityLabel = label
+        if !v.isTracking { v.value = Float(value) }
+    }
+}
 
 private struct XuiIcon: View {
     let path: String?
@@ -405,14 +560,18 @@ private struct XuiRow: View {
         case .Group?: EmptyView()
         case .Link?: XuiLink(page: page, cell: cell, theme: theme)
         case .Switch?:
-            Toggle(isOn: Binding(get: { XuiRules.isOn(cell, page.value(cell)) }, set: { page.set(cell, XuiRules.switched(cell, on: $0)) })) { XuiTitle(cell: cell, theme: theme) }
-                .tint(theme.tint("onTintColor", "tintColor")).disabled(cell.readonly)
+            if theme.tint("offTintColor", "thumbTintColor") != nil {
+                HStack { XuiTitle(cell: cell, theme: theme); Spacer(minLength: 12); XuiSwitch(on: XuiRules.isOn(cell, page.value(cell)), theme: theme, label: cell.label) { page.set(cell, XuiRules.switched(cell, on: $0)) }.fixedSize() }.disabled(cell.readonly)
+            } else {
+                Toggle(isOn: Binding(get: { XuiRules.isOn(cell, page.value(cell)) }, set: { page.set(cell, XuiRules.switched(cell, on: $0)) })) { XuiTitle(cell: cell, theme: theme) }
+                    .tint(theme.tint("onTintColor", "tintColor")).disabled(cell.readonly)
+            }
         case .Button?:
             let a = xuiAlignment(cell.text("alignment"))
             Button { page.perform(cell) } label: {
                 HStack(spacing: 12) { XuiIcon(path: cell.icon); Text(cell.label).multilineTextAlignment(a.text) }.frame(maxWidth: .infinity, alignment: a.frame)
             }
-            .foregroundColor(theme.tint("labelColor", "tintColor") ?? .accentColor).disabled(cell.readonly)
+            .modifier(XuiPress(theme: theme)).foregroundColor(theme.tint("labelColor", "tintColor") ?? .accentColor).disabled(cell.readonly)
         case .TextField?: XuiTextField(page: page, cell: cell, theme: theme)
         case .Radio?: XuiTags(page: page, cell: cell, theme: theme, chosen: page.value(cell).map { [$0] } ?? []) { page.set(cell, $0.value) }
         case .Checkbox?: XuiTags(page: page, cell: cell, theme: theme, chosen: stored, pick: toggle)
@@ -422,7 +581,7 @@ private struct XuiRow: View {
             }.pickerStyle(.segmented).labelsHidden().disabled(cell.readonly)
         case .Option?, .MultipleOption?, .OrderedOption?: XuiOptionRow(page: page, cell: cell, theme: theme)
         case .EditableList?:
-            NavigationLink { XuiListEditor(page: page, cell: cell) } label: { summary(String(stored.count)) }
+            XuiNav(theme: theme) { XuiListEditor(page: page, cell: cell, theme: theme) } title: { summary(String(stored.count)) }
         case .Slider?: XuiSlider(page: page, cell: cell, theme: theme)
         case .Stepper?: stepper
         case .DateTime?: XuiDateRow(page: page, cell: cell)
@@ -432,8 +591,8 @@ private struct XuiRow: View {
             let text = Text(cell.label).multilineTextAlignment(a.text).foregroundColor(theme.tint("labelColor") ?? .secondary).frame(maxWidth: .infinity, alignment: a.frame)
             if cell.flag("selectable") { text.textSelection(.enabled) } else { text }
         case .Textarea?:
-            NavigationLink { XuiTextArea(page: page, cell: cell, theme: theme) } label: { summary(page.value(cell)?.text ?? "") }
-        case .Image?, .AnimatedImage?: XuiPicture(path: cell["pathFull"]?.string, source: cell.text("path"), height: cell.height.map { CGFloat($0) })
+            XuiNav(theme: theme) { XuiTextArea(page: page, cell: cell, theme: theme) } title: { summary(page.value(cell)?.text ?? "") }
+        case .Image?, .AnimatedImage?: XuiPicture(path: cell["pathFull"]?.string, source: cell.text("path"), version: page.generation, height: cell.height.map { CGFloat($0) })
         case .File?: XuiFileRow(page: page, cell: cell, theme: theme)
         case .About?: about
         case nil:
@@ -527,13 +686,13 @@ private struct XuiLink: View {
         let title = XuiTitle(cell: cell, theme: theme)
         switch XuiRules.target(cell.text("url")) {
         case _ where cell.readonly: title                               // tài liệu: ô chỉ đọc không mở trang con
-        case .interface(let f): NavigationLink { XuiPageView(bundle: page.bundle, file: f, theme: theme) } label: { title }
+        case .interface(let f): XuiNav(theme: theme) { XuiPageView(bundle: page.bundle, file: f, theme: theme) } title: { title }
         case .file(let f):
-            if let u = XppPackage.file(page.bundle, f) {
-                NavigationLink { FileViewer(viewer: OpenWith.viewer(for: u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.eligibleUntil > Date()) } label: { title }
+            if let u = cell["urlFull"]?.string.map({ URL(fileURLWithPath: $0) }) ?? XppPackage.file(page.bundle, f) {
+                XuiNav(theme: theme) { FileViewer(viewer: OpenWith.viewer(for: u), url: u, expiry: Scheduler.shared.eligibleUntil, verified: Scheduler.shared.eligibleUntil > Date()) } title: { title }
             } else { Button { page.note = String(format: tr("Gói thiếu tệp %@."), f) } label: { title } }
         case .web(let u):
-            Button { web = true } label: { HStack { title; Spacer(); Image(systemName: "safari").foregroundColor(.secondary) }.contentShape(Rectangle()) }
+            Button { web = true } label: { HStack { title; Spacer(); Image(systemName: "safari").foregroundColor(theme.tint("disclosureIndicatorColor") ?? .secondary) }.contentShape(Rectangle()) }
                 .buttonStyle(.plain).sheet(isPresented: $web) { XuiSafari(url: u).ignoresSafeArea() }
         case .bad: Button { page.note = String(format: tr("Liên kết không hợp lệ: %@"), cell.text("url")) } label: { title }
         }
@@ -560,7 +719,7 @@ private struct XuiTags: View {
                 Button { pick(o) } label: {
                     Text(o.title).font(.subheadline).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 34).padding(.horizontal, 6)
                         .foregroundColor(on ? theme.tint("tagSelectedTextColor") ?? .white : theme.tint("tagTextColor") ?? .primary)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? theme.tint("tagSelectedBackgroundColor", "tintColor") ?? .accentColor : theme.tint("tagBackgroundColor") ?? Color.secondary.opacity(0.14)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? theme.tint("tagSelectedBackgroundColor", "selectedColor", "tintColor") ?? .accentColor : theme.tint("tagBackgroundColor") ?? Color.secondary.opacity(0.14)))
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }
@@ -591,10 +750,10 @@ private struct XuiOptionRow: View {
         else if cell.flag("popoverMode") {
             Button { open = true } label: { label }.buttonStyle(.plain)
                 .popover(isPresented: $open) {
-                    NavStack { XuiOptionList(page: page, cell: cell).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false } } } }
+                    NavStack { XuiOptionList(page: page, cell: cell, theme: theme).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false } } } }
                         .frame(minWidth: 320, minHeight: 360)
                 }
-        } else { NavigationLink { XuiOptionList(page: page, cell: cell) } label: { label } }
+        } else { XuiNav(theme: theme) { XuiOptionList(page: page, cell: cell, theme: theme) } title: { label } }
     }
 }
 
@@ -602,6 +761,7 @@ private struct XuiOptionRow: View {
 private struct XuiOptionList: View {
     @ObservedObject var page: XuiPage
     let cell: XuiCell
+    let theme: XuiTheme                                                 // documented: subpages that are not .xui use the cell's theme
     @Environment(\.dismiss) private var dismiss
     private var ordered: Bool { cell.kind == .OrderedOption }
     private var chosen: [XuiValue] { cell.kind == .Option ? page.value(cell).map { [$0] } ?? [] : page.value(cell)?.array ?? [] }
@@ -626,18 +786,21 @@ private struct XuiOptionList: View {
         }
         .environment(\.editMode, .constant(ordered ? .active : .inactive))
         .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+        .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
     }
-    @ViewBuilder private var footer: some View { if !cell.text("footerText").isEmpty { Text(cell.text("footerText")) } }
+    @ViewBuilder private var footer: some View { if !cell.text("footerText").isEmpty { Text(cell.text("footerText")).foregroundColor(theme.tint("footerTextColor")) } }
 
     private func row(_ o: XuiOption) -> some View {
         Button { pick(o) } label: {
             HStack(spacing: 12) {
                 XuiIcon(path: o.icon)
-                Text(o.title).foregroundColor(.primary)
+                Text(o.title).foregroundColor(theme.tint("labelColor") ?? .primary)
                 Spacer()
-                if chosen.contains(o.value) { Image(systemName: "checkmark").foregroundColor(.accentColor) }
+                if chosen.contains(o.value) { Image(systemName: "checkmark").foregroundColor(theme.tint("selectedColor", "tintColor") ?? .accentColor) }
             }.contentShape(Rectangle())
-        }.buttonStyle(.borderless)
+        }
+        .buttonStyle(.borderless).modifier(XuiPress(theme: theme)).listRowBackground(theme.tint("cellBackgroundColor")).listRowSeparatorTint(theme.tint("separatorColor"))
+        .accessibilityAddTraits(chosen.contains(o.value) ? .isSelected : [])
     }
     private func pick(_ o: XuiOption) {
         if cell.kind == .Option { page.set(cell, o.value); dismiss(); return }
@@ -652,6 +815,7 @@ private struct XuiOptionList: View {
 private struct XuiListEditor: View {
     @ObservedObject var page: XuiPage
     let cell: XuiCell
+    let theme: XuiTheme
     @State private var editing: Int?                                    // -1 = thêm mới
     @State private var before: [String] = []                            // danh sách lúc mở hộp sửa: script có thể đổi trong lúc đó
     @State private var draft = ""
@@ -663,26 +827,33 @@ private struct XuiListEditor: View {
         List {
             Section {
                 ForEach(Array(items.enumerated()), id: \.offset) { i, s in
-                    Button { draft = s; before = items; editing = i } label: { Text(s).foregroundColor(.primary).frame(maxWidth: .infinity, alignment: .leading) }
+                    Button { draft = s; before = items; editing = i } label: { Text(s).foregroundColor(theme.tint("textColor", "labelColor") ?? .primary).frame(maxWidth: .infinity, alignment: .leading) }
+                        .modifier(XuiPress(theme: theme))
                 }
                 .onDelete { at in var v = items; v.remove(atOffsets: at); save(v) }
                 .onMove { from, to in var v = items; v.move(fromOffsets: from, toOffset: to); save(v) }
                 if items.count < (cell.count("maxCount") ?? .max) {
                     Button { draft = ""; before = items; editing = -1 } label: { Label(tr("Thêm mục"), systemImage: "plus") }
                 }
-            } footer: { if !cell.text("footerText").isEmpty { Text(cell.text("footerText")) } }
+            } footer: { if !cell.text("footerText").isEmpty { Text(cell.text("footerText")).foregroundColor(theme.tint("footerTextColor")) } }
+            .listRowBackground(theme.tint("cellBackgroundColor")).listRowSeparatorTint(theme.tint("separatorColor"))
         }
         .disabled(cell.readonly)
         .toolbar { EditButton() }
         .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+        .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             NavStack {
                 Form {
-                    Section { TextField(tr("Nội dung"), text: $draft).textInputAutocapitalization(.never).mocAutocorrectionDisabled() } footer: {
+                    Section {
+                        TextField(tr("Nội dung"), text: $draft, prompt: xuiPrompt(tr("Nội dung"), theme)).textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+                            .foregroundColor(theme.tint("textColor") ?? .primary).tint(theme.tint("caretColor", "tintColor"))
+                    } footer: {
                         VStack(alignment: .leading, spacing: 6) {
                             if !cell.text("itemFooterText").isEmpty { Text(cell.text("itemFooterText")) }
-                            if let p = check.problem, !draft.isEmpty { Text(p).foregroundColor(.red) }
-                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(.orange) }
+                            if let p = check.problem, !draft.isEmpty { Text(p).foregroundColor(theme.tint("dangerColor") ?? .red) }
+                            else if check.passed(draft), !cell.text("validationRegex").isEmpty { Label(tr("Hợp lệ"), systemImage: "checkmark.circle").foregroundColor(theme.tint("successColor") ?? .green) }
+                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(theme.tint("warningColor") ?? .orange) }
                         }
                     }
                 }
@@ -714,14 +885,17 @@ private struct XuiSlider: View {
     @State private var drag: Double?                                    // đang kéo: chưa ghi kho
     var body: some View {
         let r = XuiRules.range(cell), now = drag ?? page.value(cell)?.number ?? r.lowerBound
+        let span = r.lowerBound < r.upperBound ? r : r.lowerBound...(r.lowerBound + 1), shown = min(max(now, r.lowerBound), r.upperBound)
         HStack {
-            Slider(value: Binding(get: { min(max(now, r.lowerBound), r.upperBound) }, set: { drag = XuiRules.snap(cell, $0).number ?? $0 }),
-                   in: r.lowerBound < r.upperBound ? r : r.lowerBound...(r.lowerBound + 1)) { moving in
-                if !moving, let d = drag { page.set(cell, XuiRules.snap(cell, d)); drag = nil }
-            }.tint(theme.tint("tintColor"))
+            if theme.tint("thumbColor") != nil {
+                XuiTrack(value: shown, range: span, theme: theme, label: cell.label, moved: { drag = XuiRules.snap(cell, min(max($0, r.lowerBound), r.upperBound)).number ?? $0 }, ended: finish)
+            } else {
+                Slider(value: Binding(get: { shown }, set: { drag = XuiRules.snap(cell, $0).number ?? $0 }), in: span) { if !$0 { finish() } }.tint(theme.tint("tintColor"))
+            }
             if cell.flag("showValue") { Text(XuiValue.format(now)).monospacedDigit().frame(minWidth: 44, alignment: .trailing) }
         }.disabled(cell.readonly || r.lowerBound >= r.upperBound)
     }
+    private func finish() { if let d = drag { page.set(cell, XuiRules.snap(cell, d)); drag = nil } }
 }
 
 /// UIDatePicker: DatePicker của SwiftUI không có bước phút và chế độ khoảng thời gian.
@@ -781,6 +955,9 @@ private func xuiKeyboard(_ s: String) -> UIKeyboardType {
     }
 }
 
+/// Placeholder in `placeholderColor`; system colour when unset.
+private func xuiPrompt(_ s: String, _ theme: XuiTheme) -> Text? { theme.tint("placeholderColor").map { Text(s).foregroundColor($0) } }
+
 private struct XuiTextField: View {
     @ObservedObject var page: XuiPage
     let cell: XuiCell
@@ -801,7 +978,8 @@ private struct XuiTextField: View {
                         .frame(maxWidth: .infinity, alignment: xuiAlignment(cell.text("alignment")).frame).contentShape(Rectangle())
                 }.buttonStyle(.plain)
             } else {
-                field($text).focused($focused).multilineTextAlignment(xuiAlignment(cell.text("alignment")).text).foregroundColor(theme.tint("textColor") ?? .primary)
+                field($text).focused($focused).toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }        // the number pad has no Return key
+                    .multilineTextAlignment(xuiAlignment(cell.text("alignment")).text).foregroundColor(theme.tint("textColor") ?? .primary)
                     .onSubmit(commit)
                 if clears { Button { text = ""; commit() } label: { Image(systemName: "xmark.circle.fill").foregroundColor(.secondary) }.buttonStyle(.borderless).accessibilityLabel(tr("Xóa")) }
             }
@@ -809,7 +987,13 @@ private struct XuiTextField: View {
         .disabled(cell.readonly)
         .onAppear { text = stored; base = stored }
         .onChange(of: TextDocument.Bytes(stored)) { v in if !focused || TextDocument.same(text, base) { text = v.text; base = v.text } }
-        .onChange(of: focused) { on in if on { base = stored; text = stored } else { commit() } }
+        .onChange(of: focused) { on in if on { base = stored; text = stored; page.editing = commit } else { page.editing = nil; commit() } }
+        // Pause while typing: save if valid so scripts started elsewhere see it. Invalid text stays silent until editing ends.
+        .task(id: TextDocument.Bytes(text)) {
+            guard focused, !asks, !TextDocument.same(text, base), (try? await Task.sleep(nanoseconds: 600_000_000)) != nil, focused else { return }
+            let s = text
+            page.send(cell, s, quiet: true, saved: { base = s })
+        }
         .onDisappear(perform: commit)
     }
 
@@ -824,8 +1008,9 @@ private struct XuiTextField: View {
     }
     @ViewBuilder private func field(_ s: Binding<String>) -> some View {
         Group {
-            if cell.flag("isSecure") { SecureField(cell.text("placeholder"), text: s) } else { TextField(cell.text("placeholder"), text: s) }
-        }.keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+            let hint = cell.text("placeholder"), prompt = xuiPrompt(hint, theme)
+            if cell.flag("isSecure") { SecureField(hint, text: s, prompt: prompt) } else { TextField(hint, text: s, prompt: prompt) }
+        }.tint(theme.tint("caretColor", "tintColor")).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(.never).mocAutocorrectionDisabled()
     }
     /// Không sửa gì -> nhận giá trị mới nhất (script có thể vừa đổi), không ghi ngược giá trị cũ.
     private func commit() {
@@ -834,7 +1019,7 @@ private struct XuiTextField: View {
     }
     private func save(_ s: String) {
         let cell = cell, page = page
-        Task { _ = await page.submit(cell, s) { if TextDocument.same(text, s) { text = stored; base = stored } } }
+        page.send(cell, s, refused: { if TextDocument.same(text, s) { text = stored; base = stored } })
     }
 }
 
@@ -858,13 +1043,14 @@ private struct XuiTextArea: View {
     var body: some View {
         TextEditor(text: $text).padding(.horizontal, 8).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(capital)
             .mocAutocorrectionDisabled(cell.text("autoCorrection").lowercased() == "no").foregroundColor(theme.tint("textColor") ?? .primary)
+            .tint(theme.tint("caretColor", "tintColor")).modifier(XuiChrome(theme: theme))
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
-                if let p = check.problem { Text(p).font(.footnote).foregroundColor(.red).padding(8) }
-                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(.orange).padding(8) }
+                if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }
+                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(theme.tint("warningColor") ?? .orange).padding(8) }
             }
             .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
-            .onAppear { if !ready { text = stored; base = stored; ready = true } }
+            .onAppear { if !ready { base = stored; text = page.rejected[XuiPage.id(cell)] ?? stored; ready = true; if !TextDocument.same(text, base) { check.run(cell, text) } } }
             .onChange(of: TextDocument.Bytes(text)) { if ready { check.run(cell, $0.text) } }
             .onChange(of: TextDocument.Bytes(stored)) { v in if TextDocument.same(text, base) { text = v.text; base = v.text } }
             .onDisappear(perform: commit)
@@ -874,9 +1060,9 @@ private struct XuiTextArea: View {
         guard ready, !cell.readonly, !TextDocument.same(text, base) else { return }
         let cell = cell, page = page, value = text, moved = !TextDocument.same(stored, base)
         base = text
-        Task {
-            if await page.submit(cell, value), moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) }
-        }
+        page.rejected[XuiPage.id(cell)] = nil
+        page.send(cell, value, saved: { if moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) } },
+                  refused: { page.rejected[XuiPage.id(cell)] = value; page.note = (page.note.map { $0 + "\n" } ?? "") + tr("Chưa lưu. Nội dung vừa gõ vẫn còn: mở lại ô này để sửa.") })
     }
 }
 
@@ -884,7 +1070,9 @@ private struct XuiTextArea: View {
 private struct XuiPicture: View {
     let path: String?
     let source: String
+    let version: Int                                                    // bumped on every reload: a file with the same name may have changed
     let height: CGFloat?
+    private struct Key: Equatable { let source: String, version: Int }
     private enum Content { case still(UIImage), moving(Data) }
     @State private var content: Content?
     @State private var failed = false
@@ -899,7 +1087,7 @@ private struct XuiPicture: View {
             }
         }
         .frame(maxWidth: .infinity).frame(height: height ?? 160)
-        .task(id: source) { await load() }
+        .task(id: Key(source: source, version: version)) { await load() }
     }
     private static let web = BoundedHTTP(.default)
     private func load() async {
@@ -913,13 +1101,13 @@ private struct XuiPicture: View {
                     return try Data(contentsOf: u, options: .mappedIfSafe)
                 }.value
             } else if case .web(let u) = XuiRules.target(source) {
-                let reply = try await Self.web.load(URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20), limit: 32 << 20)
+                let reply = try await Self.web.load(URLRequest(url: u, cachePolicy: version > 1 ? .reloadRevalidatingCacheData : .returnCacheDataElseLoad, timeoutInterval: 20), limit: 32 << 20)
                 guard reply.status == 200 else { throw CocoaError(.fileReadUnknown) }
                 raw = reply.body
-            } else { failed = true; return }
+            } else { content = nil; failed = true; return }
             let made = try await Task.detached(priority: .userInitiated) { try XuiPicture.decode(raw, side: side) }.value
-            if !Task.isCancelled { content = made }
-        } catch { if !(error is CancellationError), !Task.isCancelled { failed = true } }
+            if !Task.isCancelled { content = made; failed = false }
+        } catch { if !(error is CancellationError), !Task.isCancelled { content = nil; failed = true } }
     }
     /// Ảnh tĩnh: giải mã thẳng ở cỡ màn hình. Ảnh động: chỉ phát khi mỗi khung vừa phải (≤ 4 triệu điểm), quá thì hiện khung đầu.
     nonisolated private static func decode(_ d: Data, side: CGFloat) throws -> Content {
@@ -965,8 +1153,8 @@ private struct XuiFileRow: View {
         Button { picking = true } label: {
             VStack(alignment: .leading, spacing: 4) {
                 if !cell.label.isEmpty { XuiTitle(cell: cell, theme: theme) }
-                Text(path.isEmpty ? tr("Chưa chọn") : (path as NSString).lastPathComponent).foregroundColor(theme.tint("valueColor") ?? .secondary).lineLimit(1)
-                if !cell.text("footerText").isEmpty { Text(cell.text("footerText")).font(.caption).foregroundColor(.secondary) }
+                Text(path.isEmpty ? tr("Chưa chọn") : (path as NSString).lastPathComponent).foregroundColor(theme.tint("labelColor") ?? .secondary).lineLimit(1)
+                if !cell.text("footerText").isEmpty { Text(cell.text("footerText")).font(.caption).foregroundColor(theme.tint("valueColor") ?? .secondary) }
             }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(cell.readonly).modifier(XuiClear(page: page, cell: cell))

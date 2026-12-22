@@ -757,5 +757,14 @@ do {
           && parse(put + "Transfer-Encoding: chunked\r\n\r\nzz\r\n") == "400" && parse(put + "Content-Length: 262145\r\n\r\n") == "413" && parse("\r\n\r\n") == "400", "sai thì từ chối")
 }
 check(WebApiCompat.maxListing == 5000, "trần danh sách")
+// the TLS certificate and temporary files are neither listed nor reachable, whatever the route or spelling
+do {
+    let box = root.appendingPathComponent("private-names"); try! FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)
+    for n in ["webcontrol.p12", ".moc-1.tmp", ".import-1", "a.lua"] { try! Data("x".utf8).write(to: box.appendingPathComponent(n)) }
+    check(WebApiCompat.listing(box)!.map { $0["name"] as? String ?? "" } == ["a.lua"], "private names are not listed")
+    for p in ["webcontrol.p12", "/webcontrol.p12", "//WebControl.P12", " webcontrol.p12 ", "webcontrol.p12/x", ".moc-1.tmp"] { check(WebApiCompat.path(p, root: box, allowRoot: true) == nil, "private path " + p) }
+    check(WebApiCompat.path("a.lua", root: box, allowRoot: false) != nil, "ordinary file still reachable")
+    try? FileManager.default.removeItem(at: box)
+}
 
 if fails == 0 { print("WEBAPI OK") } else { print("WEBAPI FAIL (\(fails))"); exit(1) }

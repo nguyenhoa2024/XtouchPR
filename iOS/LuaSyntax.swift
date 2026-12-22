@@ -11,11 +11,14 @@ enum LuaSyntax {
         "then", "true", "until", "while"
     ]
 
+    /// Preview limit: SwiftUI Text is very slow with tens of thousands of coloured runs.
+    static let previewLimit = 32768
+
     // SwiftUI cancels the previous task on edits and when the preview disappears.
     static func previewParts(_ source: String) async throws -> [Part] {
         try await Task.sleep(nanoseconds: 250_000_000)
         try Task.checkCancellation()
-        guard source.utf8.count <= 32768 else { return [] }
+        guard source.utf8.count <= previewLimit else { return [] }
         let tokens = parts(source)
         try Task.checkCancellation()
         return tokens

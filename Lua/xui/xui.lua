@@ -137,6 +137,13 @@ local function read_part(d)
   local ok, t = pcall(decode, s)
   return ok and type(t) == 'table' and t or nil
 end
+-- Strings XML cannot hold (GS1 codes, odd pasted text): store as binary plist, readable by scripts and UI. One such key must not block the others.
+local function pack(t)
+  local ok, s = pcall(encode, t)
+  if ok and type(s) == 'string' then return s end
+  ok, s = pcall(P.plist.encode_binary, t)
+  return ok and type(s) == 'string' and s or nil
+end
 -- Đọc–sửa–ghi KHÔNG giữ khoá trong lúc chạy Lua: chụp nguyên văn, sửa bản giải mã CÓ KIỂU (ngày, dữ liệu, mảng rỗng giữ nguyên loại), rồi thay tệp chỉ khi nội dung
 -- vẫn là bản đã chụp. f(bảng) sửa tại chỗ, trả false nếu không cần ghi. Tệp có mà không đọc/giải mã được -> false, KHÔNG ghi đè. Trả: xong?, có ghi?
 local function edit(d, f)
@@ -151,8 +158,8 @@ local function edit(d, f)
     elseif P.isfile(p) then return false
     else t = {} end
     if f(t) == false then return true, false end
-    local ok, s = pcall(encode, t)
-    if not ok or type(s) ~= 'string' then return false end
+    local s = pack(t)
+    if not s then return false end
     local done = P.swap(p, raw, s)
     if done then return true, true elseif done == nil then return false end
   end
@@ -193,8 +200,8 @@ function xui.write(d, t)
   if type(t) ~= 'table' then error('xui.write: cần bảng khoá/giá trị', 2) end
   if not p then return false end
   for k in next, t do if type(k) ~= 'string' then return false end end
-  local f, good, s = path_of(p), pcall(encode, t)
-  local ok = f ~= nil and good and type(s) == 'string' and P.swap(f, false, s) == true
+  local f, s = path_of(p), pack(t)
+  local ok = f ~= nil and s ~= nil and P.swap(f, false, s) == true
   if ok then changed(p) end
   return ok
 end
@@ -210,6 +217,21 @@ function xui.clear(d)
 end
 
 -- ---------- tài liệu .xui ----------
+-- UTF-16 with BOM -> UTF-8 (older Xcode .strings). Other strings unchanged.
+local function from_utf16(s)
+  local mark = s:sub(1, 2) == '\255\254' and '<I2' or s:sub(1, 2) == '\254\255' and '>I2'
+  if not mark then return s end
+  local out, i, n = {}, 3, #s - #s % 2
+  while i < n do
+    local c = mark:unpack(s, i) i = i + 2
+    if c >= 0xD800 and c < 0xDC00 and i < n then
+      local d = mark:unpack(s, i)
+      if d >= 0xDC00 and d < 0xE000 then c = 0x10000 + (c - 0xD800) * 0x400 + d - 0xDC00 i = i + 2 end
+    end
+    out[#out + 1] = utf8.char(c >= 0xD800 and c < 0xE000 and 0xFFFD or c)
+  end
+  return table.concat(out)
+end
 -- Bảng chuỗi bản địa hoá: <ngôn ngữ>.lproj/<tên>.strings — dạng văn bản "khoá" = "giá trị"; hoặc plist.
 local function strings_table(name)
   local out, bad = {}, name:find('[/%z]')
@@ -222,8 +244,16 @@ local function strings_table(name)
         local ok, t = pcall(decode, s)
         if ok and type(t) == 'table' then return t end
       else
-        s = s:gsub('^\239\187\191', ''):gsub('/%*.-%*/', '')
+        s = from_utf16(s):gsub('^\239\187\191', '')
         local i = 1
+        local function skip(at)                                       -- whitespace and comments, only outside strings
+          while true do
+            at = s:match('^%s*()', at)
+            if s:sub(at, at + 1) == '//' then at = s:match('^[^\r\n]*()', at)
+            elseif s:sub(at, at + 1) == '/*' then local _, z = s:find('*/', at + 2, true) if not z then return #s + 1 end at = z + 1
+            else return at end
+          end
+        end
         local function str(at)
           if s:sub(at, at) ~= '"' then return nil end
           local b, j = {}, at + 1
@@ -236,15 +266,18 @@ local function strings_table(name)
             else b[#b + 1] = c j = j + 1 end
           end
         end
+        local function token(at)                                      -- "string" or bare key
+          if s:sub(at, at) == '"' then return str(at) end
+          local w, z = s:match('^([%w_%.%-$/:]+)()', at) return w, z
+        end
         while true do
-          i = s:find('"', i, true)
-          if not i then break end
-          local k, a = str(i)
-          if not k then break end
-          local q = s:match('^%s*=%s*()"', a)
+          i = skip(i)
+          if i > #s then break end
+          local k, a = token(i)
+          local q = k and s:match('^=()', skip(a))
           local v, e
-          if q then v, e = str(q) end
-          if v then out[k] = v i = e else i = a end
+          if q then v, e = token(skip(q)) end
+          if v then out[k] = v i = s:match('^;?()', skip(e)) else i = s:match('^[^\r\n;]*()', i) + 1 end                  -- broken entry: skip to ; or end of line, later entries still load
         end
         return out
       end
@@ -316,6 +349,12 @@ function I.document(file)
       local v = cell[k]
       if type(v) == 'string' and not v:match('^%a[%w+.-]*://') then cell[k .. 'Full'] = resource(v) end
     end
+    for _, k in ipairs { 'min', 'max', 'step', 'height' } do                            -- .xui may use math.huge; JSON has no infinity
+      local v = cell[k]
+      if v ~= v then return nil, ('%s: items[%d].%s không phải số'):format(rel, i, k) end
+      if v == math.huge then cell[k] = 1e15 elseif v == -math.huge then cell[k] = -1e15 end
+    end
+    if type(cell.url) == 'string' and not cell.url:match('^%a[%w+.-]*://') then cell.urlFull = resource(cell.url) end          -- like images: may be localized
     items[#items + 1] = cell
   end
   if not items[1] or items[1].cell ~= 'Group' then table.insert(items, 1, { cell = 'Group', label = '' }) end  -- tài liệu Group: tự thêm ở đầu
@@ -366,9 +405,18 @@ function I.generate(file, args)
 end
 
 -- ---------- xui.setup: sinh cấu hình mặc định + sửa giá trị sai kiểu theo ô ----------
-local function same(a, b) return a == b and math.type(a) ~= nil == (math.type(b) ~= nil) end
-local function option_value(cell, v)
-  for _, o in ipairs(cell.options) do if same(o.value, v) then return o.value end end
+local function same(a, b, depth)                                      -- same as XuiValue ==: 3 == 3.0, tables compare by content
+  if type(a) == 'table' and type(b) == 'table' then
+    if a == b then return true end
+    if (depth or 0) > 32 then return false end
+    for k, v in next, a do if not same(v, b[k], (depth or 0) + 1) then return false end end
+    for k in next, b do if a[k] == nil then return false end end
+    return true
+  end
+  return a == b and math.type(a) ~= nil == (math.type(b) ~= nil)
+end
+local function option_value(cell, v)                                  -- -> value, index
+  for i, o in ipairs(cell.options) do if same(o.value, v) then return o.value, i end end
   return nil
 end
 local function to_number(v) if type(v) == 'number' then return v end if type(v) == 'string' then return tonumber(v) end return nil end
@@ -401,19 +449,20 @@ local function coerce(cell, v)
     if not v or v ~= v then return nil end
     return math.min(math.max(v, lo), math.max(lo, hi))
   elseif k == 'DateTime' then
-    if type(cell.format) == 'string' and cell.format ~= '' then return type(v) == 'string' and v or nil end
+    if type(cell.format) == 'string' and cell.format ~= '' and not (type(cell.mode) == 'string' and cell.mode:lower() == 'interval') then return type(v) == 'string' and v or nil end
     v = to_number(v)
     return v and math.tointeger(math.floor(v)) or nil
-  elseif k == 'Segment' or k == 'Option' then return option_value(cell, v)
+  elseif k == 'Segment' or k == 'Option' then return (option_value(cell, v))
   elseif k == 'Radio' then
-    if type(v) == 'table' then v = v[1] end                          -- bảng một phần tử cũng nhận (tài liệu ghi cả hai dạng)
-    return option_value(cell, v)
+    local whole = option_value(cell, v)
+    if whole ~= nil or type(v) ~= 'table' then return whole end
+    return (option_value(cell, v[1]))                                -- a one-element table is accepted too (docs show both forms)
   elseif k == 'Checkbox' or k == 'MultipleOption' or k == 'OrderedOption' then
     if type(v) ~= 'table' then v = { v } end
     local out, seen, max = {}, {}, count(cell.maxCount, math.huge)
     for _, x in ipairs(v) do
-      local o = option_value(cell, x)
-      if o ~= nil and not seen[o] and #out < max then seen[o] = true out[#out + 1] = o end
+      local o, at = option_value(cell, x)
+      if o ~= nil and not seen[at] and #out < max then seen[at] = true out[#out + 1] = o end
     end
     if #out < count(cell.minCount, 0) then return nil end
     return setmetatable(out, P.plist.array_mt)
@@ -452,7 +501,7 @@ function xui.setup(file)
         local ok = old == new
         if not ok and type(old) == 'table' and type(new) == 'table' then
           ok = #old == #new and is_list(old) and (#new > 0 or getmetatable(old) == getmetatable(new))
-          for i = 1, #new do if old[i] ~= new[i] then ok = false end end
+          for i = 1, #new do if not same(old[i], new[i]) then ok = false end end
         end
         if not ok then t[cell.key] = new dirty = true end
       end

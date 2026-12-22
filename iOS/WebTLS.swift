@@ -9,7 +9,7 @@ enum WebTLS {
         var errorDescription: String? {
             switch self {
             case .missing:
-                return tr("Chưa có chứng chỉ TLS hoặc không đọc được Documents/webcontrol.p12.")
+                return tr("Chưa có chứng chỉ TLS hoặc không đọc được webcontrol.p12 trong thư mục chính.")
             case .invalid:
                 return tr("Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12.")
             }

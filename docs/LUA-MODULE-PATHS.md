@@ -35,16 +35,9 @@ bộ trong tiến trình). **KHÔNG** nạp `.lua`/`.so` từ đĩa.
 ## 3. Tương thích đường dẫn script cũ (XXTouch)
 
 Script XXTouch cũ hay dùng đường dẫn tuyệt đối kiểu `/var/mobile/Media/1ferver/...`.
-Trên iOS non-JB các đường dẫn đó KHÔNG tồn tại trong sandbox.
-
-**Thiết kế tương thích (chưa triển khai — SOURCE-INCOMPLETE, khả thi):**
-- Thêm lớp chuẩn hóa trong PRELUDE: nếu path bắt đầu bằng tiền tố XXTouch đã biết
-  (`/var/mobile/Media/1ferver/`, `/var/mobile/Library/...`), ánh xạ phần ĐUÔI vào
-  `app.data_path()` tương ứng (vd `.../1ferver/lua/x.lua` → `<Documents>/lua/x.lua`).
-- Ràng buộc: CHỈ ánh xạ vào trong `data_path`; KHÔNG bao giờ cho thoát sandbox; path
-  không map được → trả lỗi rõ, không im lặng.
-- Trạng thái: thiết kế xong, chưa code. Ưu tiên thấp (script mới nên dùng path tương
-  đối). Không chặn build.
+Đã làm (2026-12-22): thư mục chính là đúng đường dẫn đó khi hệ thống cho ghi; khi không,
+engine dẫn mọi đường dẫn ấy về thư mục chính. Quy tắc và giới hạn: `IOS-PATH-MATRIX.md` §2b1.
+Test: `tests/handbook/origpath.lua`. Trên máy thật chưa thử.
 
 ## 4. Phân loại
 
@@ -54,5 +47,5 @@ Trên iOS non-JB các đường dẫn đó KHÔNG tồn tại trong sandbox.
 | dofile/loadfile sandbox | SOURCE-READY, Linux TEST-PASS |
 | đăng ký native module | SOURCE-READY, Linux TEST-PASS (176-API cover) |
 | nạp .lua/.so từ đĩa | PLATFORM-UNSUPPORTED (chủ đích bảo mật) |
-| ánh xạ path script cũ | SOURCE-INCOMPLETE (thiết kế xong, chưa code) |
+| ánh xạ path script cũ | SOURCE-READY, test Linux (`tests/handbook/origpath.lua`); DEVICE-TEST-PENDING |
 | image/resource load trên máy | DEVICE-TEST-PENDING |

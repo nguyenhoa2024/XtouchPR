@@ -244,9 +244,10 @@ enum EditorCore {
     /// Số ngoặc mở `open` trừ ngoặc đóng `close` ngoài chuỗi/chú thích trên một dòng.
     private static func balance(_ line: String, _ open: UInt16, _ close: UInt16) -> Int {
         let u = Array(line.utf16), skip = LuaScan.tokens(u).filter { $0.kind == .comment || $0.kind == .literal }
-        var n = 0
+        var n = 0, k = 0                                                       // tokens are sorted: walk in parallel, a 2 MiB line is scanned once
         for (i, c) in u.enumerated() where c == open || c == close {
-            if skip.contains(where: { NSLocationInRange(i, $0.range) }) { continue }
+            while k < skip.count && NSMaxRange(skip[k].range) <= i { k += 1 }
+            if k < skip.count && skip[k].range.location <= i { continue }
             n += c == open ? 1 : -1
         }
         return n
@@ -367,7 +368,9 @@ enum EditorCore {
         let p = sel.location, prev = s.character(at: p - 1)
         if o.autoBrackets, p < s.length {
             let next = s.character(at: p)
-            if pairs[prev] == next || (quotes.contains(prev) && prev == next) {
+            // Two adjacent quotes are an empty pair only when the one before the caret OPENS a string: not in "\"|" or "a"|"b".
+            let opening = { () -> Bool in let start = lineStart(s, p - 1); return !inText(s.substring(with: NSRange(location: start, length: p - 1 - start))) }
+            if pairs[prev] == next || (quotes.contains(prev) && prev == next && opening()) {
                 return Edit(range: NSRange(location: p - 1, length: 2), text: "", select: NSRange(location: p - 1, length: 0))
             }
         }

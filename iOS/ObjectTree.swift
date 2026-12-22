@@ -45,7 +45,7 @@ struct ObjectTree: Identifiable, Equatable {
             // Phần cuối 32 byte: số đối tượng ở byte 8…15 (số nguyên 64 bit, byte cao trước).
             guard data.count >= 40 else { return true }
             let n = data.suffix(24).prefix(8).reduce(UInt64(0)) { $0 << 8 | UInt64($1) }
-            return n <= UInt64(maxNodes)
+            return n <= UInt64(2 * maxNodes + 1)                               // dictionary keys are objects too but not nodes of the tree
         }
         // UTF-16 (có BOM, hoặc byte 0 xen giữa): đổi sang UTF-8 rồi mới đếm, cùng nội dung mà Foundation sẽ đọc.
         let head = Array(data.prefix(2))

@@ -5,8 +5,8 @@ HTTP mặc định không mã hoá mật khẩu hay token. Chỉ dùng trong LAN
 ## Chủ dự án chuẩn bị
 
 1. Xuất một danh tính máy chủ TLS vào PKCS#12 có mật khẩu mạnh, gồm chứng chỉ máy chủ, khoá riêng tương ứng và các chứng chỉ trung gian cần thiết. Dùng chứng chỉ còn hạn, được máy khách tin cậy. Muốn dùng URL IP trên bảng điều khiển, cần IP đó trong SAN kiểu IP. Nếu SAN là tên DNS, dùng tên đó trỏ tới thiết bị.
-2. Đặt tệp tại `Documents/webcontrol.p12` trong container dữ liệu của app đã ký. Với bản phát triển có quyền truy cập container, có thể dùng Xcode Devices and Simulators để tải container, thêm tệp vào `AppData/Documents/` rồi khôi phục container khi app đã đóng. Sao lưu trước vì thao tác này thay cả container. Chưa có trình chọn tệp trong app. Không giả định Files truy cập được thư mục này.
-3. Bảo vệ cả tệp, bản sao lưu và mật khẩu. Không commit chúng. Tệp nằm lại trong Documents và có thể được sao lưu hoặc đọc bởi mã có quyền truy cập thư mục này. Chỉ chạy script tin cậy.
+2. Đặt tệp tên `webcontrol.p12` trong thư mục chính của ứng dụng: `/var/mobile/Media/1ferver/` khi ghi được ở đó, nếu không thì Documents (`docs/IOS-PATH-MATRIX.md` §2b1). Cách đơn giản nhất: trong Trình quản lý tệp của ứng dụng, dùng mục nhập tệp ở thư mục chính. Web Control không cho tải tệp này lên hay xuống.
+3. Bảo vệ cả tệp, bản sao lưu và mật khẩu. Không commit chúng. Tệp nằm lại trong thư mục chính và có thể được sao lưu hoặc đọc bởi mã có quyền truy cập thư mục này. Chỉ chạy script tin cậy.
 4. Đặt mật khẩu admin, bật **HTTPS (TLS)**, nhập mật khẩu tệp rồi bật máy chủ. Chỉ lựa chọn HTTPS được lưu vào UserDefaults. App xoá nội dung ô mật khẩu khi bắt đầu và yêu cầu nhập lại mỗi lần bật. Dừng máy chủ trước khi thay tệp hoặc đổi giao thức.
 
 ## Cơ chế và giới hạn

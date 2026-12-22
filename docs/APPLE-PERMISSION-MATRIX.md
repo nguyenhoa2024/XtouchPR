@@ -62,7 +62,7 @@ Tệp có 378 khoá, phần lớn là `com.apple.private.*` của hệ thống. 
 
 1. **Tệp đang không đọc được.** Dòng 4 là chữ thường nằm ngoài thẻ XML, nên `plutil -lint` trong cả hai workflow sẽ dừng build. Sửa bằng cách bọc dòng đó trong `<!-- … -->`.
 2. **Có `no-container`, `no-sandbox` và `platform-application`.** Hai khoá sau từng bị bỏ vì ứng dụng không mở được (`docs/CRASH-P0.md`). Với `no-container`, Documents/Caches/Keychain là chỗ
-   dùng chung của hệ thống: `clear.caches` và `clear.keychain` trước đây có thể xoá dữ liệu của ứng dụng khác. Nay `iOS/AppScope.swift` giữ mọi thao tác trong thư mục con `XtouchPR` và chỉ xoá
+   dùng chung của hệ thống: `clear.caches` và `clear.keychain` trước đây có thể xoá dữ liệu của ứng dụng khác. Nay `iOS/AppScope.swift` giữ mọi thao tác xoá trong thư mục con `XtouchPR` (thư mục chính là `/var/mobile/Media/1ferver` khi ghi được, `docs/IOS-PATH-MATRIX.md` §2b1) và chỉ xoá
    mục Keychain thuộc nhóm của chính ứng dụng.
 3. **Ký bằng tài khoản nhà phát triển thường sẽ không được**, vì profile thường không chứa các khoá riêng này. Nếu Apple đã cấp thật, profile Apple gửi phải chứa đúng các khoá đó; tôi không kiểm được
    điều này từ mã nguồn.
@@ -227,7 +227,7 @@ tích hợp chính thức → trả `UNAVAILABLE`/entitlement-check, giữ nguy�
 52 API — **PLATFORM-UNSUPPORTED** (gọi được, trả lỗi 'PLATFORM-UNSUPPORTED'):
 | Nhóm | API (số lượng) | Cần (môi trường) |
 |---|---|---|
-| Điều khiển/đọc app khác | app.all_procs/bundles/close/front_bid/front_pid/input_text/install/is_running/pid_for_bid/png_data_for_bid/quit/run/set_speed_add/uninstall (18, gồm mem_base_address/mem_find/mem_read/mem_write) | unsandbox + task_for_pid (JB/private) |
+| Điều khiển/đọc app khác | app.all_procs/bundles/close/input_text/install/quit/run/set_speed_add/uninstall (13, gồm mem_base_address/mem_find/mem_read/mem_write) | unsandbox + task_for_pid (JB/private) |
 | Bật-tắt radio / khoá / định danh | device: turn_on/off_{airplane,bluetooth,data,vpn,wifi}, lock/unlock_{orien,screen}, assistive_touch_*, reduce_motion_*, set_name/set_volume, is_*_locked, serial_number/udid/wifi_mac (25) | private framework / unsandbox (JB) |
 | Xoá dữ liệu hệ thống/app khác | clear.all_keychain/all_photos/app_data/caches/cookies/idfav/keychain (7) | unsandbox (JB) cho phạm vi hệ thống |
 | Giả GPS | gps.clear/gps.fake (2) | location spoofing (JB/MDM giả lập) |

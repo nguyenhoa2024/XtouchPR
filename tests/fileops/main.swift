@@ -158,5 +158,21 @@ check((try? FileOps.rename(root: root, ["chon", "f"], to: "g", expect: idOf("cho
 do { try FileOps.rename(root: root, ["chon", "g"], to: "h"); check(false, "không đè") } catch let e as FileOps.Failure { check(e == .exists("h"), "đổi tên không ghi đè") } catch { check(false, "\(error)") }
 check((try? FileOps.remove(root: root, ["chon", "g"], expect: idOf("chon/g"))) != nil && !there("chon/g"), "đúng mục thì xoá được")
 
+// rename: a different extension asks, none keeps the old one (R61B-03)
+check(FileOps.newName("ghi chú", keeping: "txt") == .ready("ghi chú.txt") && FileOps.newName("a.TXT", keeping: "txt") == .ready("a.TXT") && FileOps.newName("x", keeping: "") == .ready("x"), "giữ đuôi")
+check(FileOps.newName("note.lua", keeping: "txt") == .asks(changed: "note.lua", kept: "note.lua.txt", ext: "lua") && FileOps.newName("goi.xpa", keeping: "zip") == .asks(changed: "goi.xpa", kept: "goi.xpa.zip", ext: "xpa"), "đổi đuôi thì hỏi")
+check(FileOps.newName("báo cáo v1. phần 2", keeping: "txt") == .ready("báo cáo v1. phần 2.txt") && FileOps.newName("a.đuôi", keeping: "txt") == .ready("a.đuôi.txt"), "không phải đuôi tệp")
+// Cancel during a large copy: stops, cleans the partial item, finished items stay (R61B-02)
+do {
+    for d in ["to/1", "to/2", "nhan"] { try! fm.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) }
+    for d in ["1", "2"] { for i in 0 ..< 40 { try! Data(count: 1 << 20).write(to: root.appendingPathComponent("to/\(d)/f\(i)")) } }
+    let gate = DispatchSemaphore(value: 0); var got: FileOps.Outcome?
+    let job = Task.detached { try? await OffMain.complete { FileOps.transfer(root: root, items: [["to", "1"], ["to", "2"]], into: ["nhan"], copy: true) } }
+    Task.detached { while !there("nhan/1") { try? await Task.sleep(nanoseconds: 1_000_000) }; job.cancel(); got = await job.value; gate.signal() }
+    gate.wait()
+    let left = (try? fm.contentsOfDirectory(atPath: root.appendingPathComponent("nhan").path)) ?? []
+    check(got.map { $0.done.count < 2 && $0.done.count == left.count } == true, "huỷ: xong \(got?.done.count ?? -1), còn lại \(left)")
+}
+
 try? fm.removeItem(at: base)
 if fails == 0 { print("FILEOPS OK") } else { print("FILEOPS FAIL (\(fails))"); exit(1) }

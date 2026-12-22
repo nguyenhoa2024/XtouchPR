@@ -66,7 +66,7 @@ struct SnippetSpec {
             throw XppPackage.Failure(message: String(format: tr("Tên tệp output không hợp lệ: %@"), output))
         }
         let dir = try AnchoredFS.openRoot(file.deletingLastPathComponent())
-        try AnchoredFS.writeFile(root: dir, [output], data: Data((v?.text ?? "").utf8), createParents: false)
+        try AnchoredFS.writeFile(root: dir, [output], data: Data((v?.output ?? "").utf8), createParents: false)
         return file.deletingLastPathComponent().appendingPathComponent(output)
     }
 

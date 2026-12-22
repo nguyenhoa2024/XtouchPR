@@ -83,8 +83,7 @@ final class WebDav {
 
     /// Không liệt kê/không cho truy cập: tệp tạm của ứng dụng, chứng chỉ TLS của Web Control.
     static func isPrivate(_ name: String) -> Bool {
-        (PathBytes.hasPrefix(name, ".moc-") && PathBytes.hasSuffix(name, ".tmp")) || PathBytes.hasPrefix(name, ".import-")
-            || name.lowercased() == "webcontrol.p12"
+        PathBytes.isPrivate(name)
     }
 
     private func comps(_ target: String) throws -> [String] {

@@ -105,7 +105,9 @@ struct DetailState: Equatable {
 
 /// Mục chức năng của ứng dụng — cùng thứ tự ở thanh tab (iPhone), cột trái (iPad) và menu Web Control (PC).
 enum AppSection: Int, CaseIterable, Identifiable {
-    case files, studio, journal, remote, automation, schedule, settings
+    case files, studio, journal, remote, automation, schedule, settings, more
+    /// iPad sidebar. iPhone: tabs files, studio, automation, settings, more; the other three are inside "More".
+    static let allCases: [AppSection] = [.files, .studio, .journal, .remote, .automation, .schedule, .settings]
     var id: Int { rawValue }
     /// Khoá bản địa hoá của tên mục.
     var titleKey: String {
@@ -117,6 +119,7 @@ enum AppSection: Int, CaseIterable, Identifiable {
         case .automation: return "Tự động hóa"
         case .schedule: return "Lập lịch"
         case .settings: return "Cài đặt"
+        case .more: return "Khác"
         }
     }
     /// Tên SF Symbol (có từ iOS 15).
@@ -129,6 +132,7 @@ enum AppSection: Int, CaseIterable, Identifiable {
         case .automation: return "wand.and.rays"
         case .schedule: return "calendar.badge.clock"
         case .settings: return "gearshape"
+        case .more: return "ellipsis.circle"
         }
     }
 }

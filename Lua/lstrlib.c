@@ -366,7 +366,11 @@ typedef struct MatchState {
     const char *init;
     ptrdiff_t len;
   } capture[LUA_MAXCAPTURES];
+  unsigned int steps;  /* XtouchPR: match steps, lets Stop interrupt a backtracking pattern (lmochook.c) */
 } MatchState;
+
+extern void moc_lua_poll (lua_State *L);  /* XtouchPR */
+#define moc_tick(ms)  { if ((++(ms)->steps & 0xFFFFu) == 0) moc_lua_poll((ms)->L); }
 
 
 /* recursive function */
@@ -469,6 +473,7 @@ static int matchbracketclass (int c, const char *p, const char *ec) {
 
 static int singlematch (MatchState *ms, const char *s, const char *p,
                         const char *ep) {
+  moc_tick(ms)
   if (s >= ms->src_end)
     return 0;
   else {
@@ -493,6 +498,7 @@ static const char *matchbalance (MatchState *ms, const char *s,
     int e = *(p+1);
     int cont = 1;
     while (++s < ms->src_end) {
+      moc_tick(ms)
       if (*s == e) {
         if (--cont == 0) return s+1;
       }
@@ -670,12 +676,13 @@ static const char *match (MatchState *ms, const char *s, const char *p) {
 
 
 
-static const char *lmemfind (const char *s1, size_t l1,
+static const char *lmemfind (lua_State *L, const char *s1, size_t l1,
                                const char *s2, size_t l2) {
   if (l2 == 0) return s1;  /* empty strings are everywhere */
   else if (l2 > l1) return NULL;  /* avoids a negative 'l1' */
   else {
     const char *init;  /* to search for a '*s2' inside 's1' */
+    size_t work = 0;  /* XtouchPR: bytes compared, as moc_tick */
     l2--;  /* 1st char will be checked by 'memchr' */
     l1 = l1-l2;  /* 's2' cannot be found after that */
     while (l1 > 0 && (init = (const char *)memchr(s1, *s2, l1)) != NULL) {
@@ -685,6 +692,7 @@ static const char *lmemfind (const char *s1, size_t l1,
       else {  /* correct 'l1' and 's1' to try again */
         l1 -= init-s1;
         s1 = init;
+        if ((work += l2 + 1) >> 24) { work = 0; moc_lua_poll(L); }
       }
     }
     return NULL;  /* not found */
@@ -761,6 +769,7 @@ static void prepstate (MatchState *ms, lua_State *L,
   ms->src_init = s;
   ms->src_end = s + ls;
   ms->p_end = p + lp;
+  ms->steps = 0;
 }
 
 
@@ -782,7 +791,7 @@ static int str_find_aux (lua_State *L, int find) {
   /* explicit request or no special characters? */
   if (find && (lua_toboolean(L, 4) || nospecials(p, lp))) {
     /* do a plain search */
-    const char *s2 = lmemfind(s + init, ls - init, p, lp);
+    const char *s2 = lmemfind(L, s + init, ls - init, p, lp);
     if (s2) {
       lua_pushinteger(L, (s2 - s) + 1);
       lua_pushinteger(L, (s2 - s) + lp);

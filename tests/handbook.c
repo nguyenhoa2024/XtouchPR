@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <pthread.h>
 #include "Bridge.h"
@@ -77,6 +78,7 @@ int main(int argc, char **argv){
     for(int i=0;i<files;i++){ FILE *f = fopen(argv[i+2],"rb"); if(!f) return 2; size_t n = fread(lua[i],1,sizeof lua[i] - 1,f); fclose(f); if(!n || n == sizeof lua[i] - 1) return 2; }
     if(chdir(argv[1])) return 2;
     char pre[1024]; snprintf(pre,sizeof pre,"%s",argv[1]); setenv("HB_DIR",pre,1);
+    { char home[1100]; snprintf(home,sizeof home,"%s/home",argv[1]); mkdir(home,0755); setenv("MOC_STUB_DATA",home,1); }
 #ifndef HB_ORT                                                              /* tests/ort-real.sh: chỉ chạy các tệp được đưa vào */
     /* HTTP */
     OK("local u='test://echo' local f='test://fail'\n"
@@ -173,9 +175,9 @@ int main(int argc, char **argv){
         "assert(#a:find_color({find_all=true,max_results=1000,{0,0,0}})==1000)\n"
         "local b=image.new(3,1):set_color(0,0,0x090909):set_color(2,0,0)\n"
         "local p=image.new(1,1):set_color(0,0,0)\n"
-        "assert(b:find_image(p)==1 and b:find_image(p,95,0,0,0,0)==0)\n"
+        "assert(b:find_image(p)==1 and b:find_image(p,95,0,0,0,0)==1 and b:crop(0,0,0,0):find_image(p)==0)\n"
         "local hits=b:find_image(p,{find_all=true,confidence_threshold=100,downscale=0.5})\n"
-        "assert(#hits==1 and hits[1].x==2 and hits[1].y==0 and hits[1].confidence==100)\n"
+        "assert(#hits==2 and hits[1].x==1 and hits[2].x==2 and hits[1].y==0 and hits[1].confidence==100)\n"
         "local m=image.new(2,1):set_color(0,0,0xffffff)\n"
         "local t=b:crop(0,0,1,0):set_color(1,0,0xffffff)\n"
         "assert(#b:find_image(t,{find_all=true})==0 and b:find_image(t,{mask=m,confidence_threshold=100})==0)\n"
@@ -188,7 +190,7 @@ int main(int argc, char **argv){
         "c:draw_image(p,{background={{0xfe0000,0x010000}}})\n"
         "assert(select(2,c:get_color(0,0))==0)\n"
         "c:draw_image(p,{alpha=128})\n"
-        "local rgb,alpha=c:get_color(0,0) assert(rgb==0xff0000 and alpha==128)\n"
+        "local rgb,alpha=c:get_color(0,0) assert(rgb==0x800000 and alpha==128) local r,_,_,o=c:pixel(1,1) assert(r==255 and o==128)\n"
         "local shape={{x=0,y=0},{x=8,y=0},{x=8,y=8},{x=0,y=8}}\n"
         "cv.canny=function(im) return im end\n"
         "cv.find_contours=function() return {{{1,1},{9,1},{9,9},{1,9}}} end\n"
@@ -224,6 +226,25 @@ int main(int argc, char **argv){
     int ms = 200; pthread_t th; logn = 0; g_stop = 0; pthread_create(&th,NULL,stopper,&ms);
     run(__LINE__, "register_atexit('x', function() sys.msleep(200) for i = 1, 10 do sys.log('sau dung ' .. i) end end) while true do sys.msleep(10) end", 1, NULL); pthread_join(th,NULL); g_stop = 0;
     if(!strstr(logs,"sau dung 10")){ fails++; printf("FAIL atexit khi Dừng: %s\n", logs); }
+    /* backtracking match, find and LPeg run inside one C call: Stop must still cut them (R61A-03) */
+    static const char *const LONG[] = {
+        "local s = ('<div class=\"x\"><a>'):rep(8000) return s:match('<div.-class=\"item\".-<a.-href=\"(.-)\".-<span>(.-)</span>')",
+        "return (' '):rep(400000):match('^%s*(.-)%s*x$')",
+        "return ('a'):rep(3000000):find(('a'):rep(1500000) .. 'b', 1, true)",
+        "return (('('):rep(400000)):gsub('%b()', '')",
+        "local l = require('lpeg') local V, P = l.V, l.P return l.match(P{ 'a' * V(1) * 'b' + 'a' * V(1) * 'c' + 'a' } * 'x', ('a'):rep(60) .. 'd')",
+        "local l = require('lpeglabel') local V, P = l.V, l.P return l.match(P{ 'a' * V(1) * 'b' + 'a' * V(1) * 'c' + 'a' } * 'x', ('a'):rep(60) .. 'd')" };
+    for(size_t k=0;k<sizeof LONG/sizeof *LONG;k++){
+        g_stop = 0; pthread_create(&th,NULL,stopper,&ms); time_t t0 = time(NULL); run(__LINE__, LONG[k], 1, NULL); pthread_join(th,NULL); g_stop = 0;
+        if(time(NULL) - t0 > 4){ fails++; printf("FAIL Dừng khi khớp mẫu %zu: %ld s\n", k, (long)(time(NULL) - t0)); }
+    }
+    /* terminate-callback page: __gc may toast then sys.msleep(500), also after Stop; an endless loop in __gc is cut after the grace period */
+    for(int k=0;k<2;k++){
+        logn = 0; logs[0] = 0; g_stop = 0; pthread_create(&th,NULL,stopper,&ms); time_t t0 = time(NULL);
+        run(__LINE__, k ? "g = setmetatable({}, {__gc = function() sys.log('gc dau') while true do sys.msleep(5) end end}) while true do sys.msleep(10) end"
+                        : "g = setmetatable({}, {__gc = function() sys.log('gc dau') sys.msleep(500) sys.log('gc xong') end}) while true do sys.msleep(10) end", 1, NULL); pthread_join(th,NULL); g_stop = 0;
+        if(!strstr(logs,"gc dau") || !k != !!strstr(logs,"gc xong") || time(NULL) - t0 > 6){ fails++; printf("FAIL __gc khi Dung (%d, %ld s): %s\n", k, (long)(time(NULL) - t0), logs); }
+    }
     logn = 0; struct timespec a, b; clock_gettime(CLOCK_MONOTONIC,&a); OK("register_atexit('lap', function() while true do pcall(function() while true do end end) end end)"); clock_gettime(CLOCK_MONOTONIC,&b);
     if(b.tv_sec - a.tv_sec > 6 || b.tv_sec - a.tv_sec < 2){ fails++; printf("FAIL: callback lặp mãi không bị cắt đúng hạn (%ld s)\n", (long)(b.tv_sec - a.tv_sec)); }
     /* thời gian tạm dừng không tính */
@@ -231,7 +252,7 @@ int main(int argc, char **argv){
     /* ngoài iOS: hàm cần DateFormatter/PhotoKit/FTP trả nil, lý do — không ném lỗi */
     OK("local a, e = utils.date_from_format('yyyy', '2024') assert(a == nil and type(e) == 'string') a, e = sys.ctlbyname('hw.machine') assert(a == nil and type(e) == 'string') for _, u in ipairs{'http://x', 'ftp://', 'ftp://h/\\r\\n'} do a, e = ftp.cmd(u, 'NOOP') assert(a == nil and type(e) == 'string') end assert(ftp.cmd('ftp://h/', 'A\\r\\nB') == nil)");
     OK("local q = utils.qr_encode('https://www.xxtouch.app') local w, h = q:size() assert(w == 320 and h == 320) local c, a = q:get_color(5, 5) assert(c == 0 and a == 255) c, a = q:get_color(160, 160) assert(a == 0) c, a = q:get_color(104, 5) assert(a == 255) c, a = q:get_color(107, 5) assert(a == 0)\n"
-       "q = utils.qr_encode('x', {size = 210, fill_color = 0xff409bff, shadow_color = 0x80308bef}) c, a = q:get_color(0, 0) assert(c == 0x409bff and a == 255) c, a = q:get_color(71, 30) assert(c == 0x308bef and a == 0x80, ('%x %x'):format(c, a)) c, a = q:get_color(73, 30) assert(a == 0) c, a = q:get_color(30, 71) assert(a == 0x80)\n"
+       "q = utils.qr_encode('x', {size = 210, fill_color = 0xff409bff, shadow_color = 0x80308bef}) c, a = q:get_color(0, 0) assert(c == 0x409bff and a == 255) c, a = q:get_color(71, 30) assert(c == 0x184678 and a == 0x80, ('%x %x'):format(c, a)) assert(select(3, q:pixel(72, 31)) == 0xef) c, a = q:get_color(73, 30) assert(a == 0) c, a = q:get_color(30, 71) assert(a == 0x80)\n"
        "assert(utils.qr_encode('hỏng') == nil and not pcall(utils.qr_encode, 'x', {size = 5}) and not pcall(utils.qr_encode, 'x', 'y'))\n"
        "assert(utils.add_contacts{{firstName = '小', lastName = '明', phoneNumbers = {'13800001111', 13800002222}, emails = {'a@b.c'}}, {firstName = '小', lastName = '红'}} == true)");
     if(!strstr(contacts,"\"family\":\"小\"") || !strstr(contacts,"\"given\":\"明\"") || !strstr(contacts,"[\"13800001111\",\"13800002222\"]") || !strstr(contacts,"\"emails\":[]")){ fails++; printf("FAIL contacts: %s\n", contacts); }
@@ -284,6 +305,7 @@ int main(int argc, char **argv){
 #endif
     for(int i=0;i<400 && atomic_load(&ml_running);i++) usleep(5000);
     if(atomic_load(&ml_opened)!=atomic_load(&ml_closed)){ fails++; printf("FAIL mô hình: mở %d, đóng %d\n", atomic_load(&ml_opened), atomic_load(&ml_closed)); }
+    { FILE *f = fopen("r61/gc","rb"); char g[32] = ""; if(f){ size_t n = fread(g,1,sizeof g - 1,f); g[n] = 0; fclose(f); if(strcmp(g,"1false")){ fails++; printf("FAIL __gc cuối regress61: %s\n", g); } } }      /* files readable, new images refused */
     if(fails){ printf("HANDBOOK: %d lỗi\n", fails); return 1; }
     printf("HANDBOOK OK\n"); return 0;
 }

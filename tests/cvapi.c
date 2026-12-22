@@ -47,8 +47,8 @@ int main(void){
         "assert(m,'in_range nil'); assert(m:pixel(1,1)==255,'inr p1'); assert(m:pixel(2,1)==0,'inr p2')\n"
 
         /* 4) bitwise */
-        "local A=newimg(1,1,{0xF0,0x0F,0xFF,0x00}); local B=newimg(1,1,{0x0F,0xFF,0x0F,0xFF})\n"
-        "local x; x=cv.bitwise_and(A,B); local a,b,c,d=x:pixel(1,1); assert(a==0x00 and b==0x0F and c==0x0F and d==0x00,'and')\n"
+        "local A=newimg(1,1,{0xF0,0x0F,0xFF,0xFF}); local B=newimg(1,1,{0x0F,0xFF,0x0F,0xFF})\n"      /* bitwise operations only touch the colour channels, opacity comes from the first image */
+        "local x; x=cv.bitwise_and(A,B); local a,b,c,d=x:pixel(1,1); assert(a==0x00 and b==0x0F and c==0x0F and d==0xFF,'and')\n"
         "x=cv.bitwise_or(A,B); a,b,c,d=x:pixel(1,1); assert(a==0xFF and b==0xFF and c==0xFF and d==0xFF,'or')\n"
         "x=cv.bitwise_xor(A,B); a,b,c,d=x:pixel(1,1); assert(a==0xFF and b==0xF0 and c==0xF0 and d==0xFF,'xor')\n"
         "x=cv.bitwise_not(A); a,b,c,d=x:pixel(1,1); assert(a==0x0F and b==0xF0 and c==0x00 and d==0xFF,'not')\n"
@@ -107,8 +107,8 @@ int main(void){
         "assert(cv.to_image(orig):pixel(1,1)==7,'to_image')\n"
 
         /* 14) absdiff */
-        "local ad=cv.absdiff(newimg(1,1,{10,20,30,40}), newimg(1,1,{40,20,10,0}))\n"
-        "local da,db,dc,dd=ad:pixel(1,1); assert(da==30 and db==0 and dc==20 and dd==40,'absdiff')\n"
+        "local ad=cv.absdiff(newimg(1,1,{10,20,30,255}), newimg(1,1,{40,20,10,255}))\n"
+        "local da,db,dc,dd=ad:pixel(1,1); assert(da==30 and db==0 and dc==20 and dd==255,'absdiff')\n"
 
         /* 15) find_contours + bounding_rect + contour_area: khối trắng 2x2 tại (2,2) trong ảnh 5x5 đen */
         "local function blk()\n"

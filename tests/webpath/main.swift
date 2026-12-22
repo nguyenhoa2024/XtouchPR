@@ -30,6 +30,11 @@ check(WebPathPolicy.resolve("link", root: root) == nil, "symlink thư mục ra n
 check(WebPathPolicy.resolve("link/secret.txt", root: root) == nil, "đi qua symlink ra ngoài")
 check(WebPathPolicy.resolve("lua/scripts/f", root: root) == nil, "symlink tệp ra ngoài")
 check(WebPathPolicy.resolve("//lua//scripts///a.lua", root: root)?.path == rootPath + "/lua/scripts/a.lua", "nhiều '/'")
+// absolute paths of the home folder, real or original, mean the same item; look-alikes stay relative and ".." is still refused
+for p in [rootPath, "/var/mobile/Media/1ferver", "/private/var/mobile/Media/1ferver", "/var/jb/var/mobile/Media/1ferver"] {
+    check(WebPathPolicy.resolve(p + "/lua/scripts/a.lua", root: root)?.path == rootPath + "/lua/scripts/a.lua" && WebPathPolicy.resolve(p, root: root)?.path == rootPath, "absolute: " + p)
+    check(WebPathPolicy.resolve(p + "/../x", root: root) == nil && WebPathPolicy.resolve(p + "/link/secret.txt", root: root) == nil && WebPathPolicy.resolve(p + "X/a", root: root)?.path == rootPath + p + "X/a", "absolute, outside: " + p)
+}
 check(WebPathPolicy.relative(root.appendingPathComponent("lua/scripts/a.lua"), root: root) == "lua/scripts/a.lua", "relative")
 check(WebPathPolicy.relative(outside, root: root).hasPrefix("/"), "relative ngoài gốc -> tuyệt đối")
 

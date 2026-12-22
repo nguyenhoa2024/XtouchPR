@@ -4,6 +4,13 @@ let mocScriptLimit = 262_144
 var fails = 0
 func check(_ ok: Bool, _ msg: String, line: Int = #line) { if !ok { print("FAIL [\(line)]: \(msg)"); fails += 1 } }
 
+// --- server versus app state (R61B-01)
+do {
+    func step(_ p: ServeStep.Phase, _ licensed: Bool = true, checking: Bool = false, offline: Bool = false) -> ServeStep { ServeStep.next(p, licensed: licensed, checking: checking, offline: offline) }
+    check(step(.inactive) == .keep && step(.inactive, checking: true) == .keep, "kéo Trung tâm điều khiển không dừng máy chủ")
+    check(step(.background) == .suspend && step(.active, checking: true) == .keep && step(.active) == .resume, "vào nền rồi quay lại: tạm dừng, chờ xác minh, bật lại")
+    check(step(.active, offline: true) == .suspend && step(.active, false) == .stop && step(.background, false) == .stop && step(.inactive, false) == .stop, "mất mạng / hết giấy phép")
+}
 // --- cổng
 check(NetPorts().problem() == nil && NetPorts(web: 5000, udp: 5000, webdav: 5001, log: 5002).problem() == nil, "cổng hợp lệ (udp được trùng)")
 check(NetPorts(web: 5000, udp: 1, webdav: 5001, log: 5002).problem() == .range("udp_port") && NetPorts(web: 5000, udp: 6000, webdav: 5000, log: 5002).problem() == .clash

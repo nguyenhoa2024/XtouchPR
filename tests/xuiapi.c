@@ -124,6 +124,10 @@ int main(int argc, char **argv){
     put("Demo.xpp/vi.lproj/Localizable.strings", "/* chú thích \"x\" = \"y\"; */\n\"app.title\" = \"Tiêu đề\";\n\"grp\"=\"Nhóm \\\"A\\\"\\n\\U00e9\";\n\"red\" = \"đỏ\";\nhỏng \"Enable\" ; \"Enable\" = \"Bật\";\n");
     put("Demo.xpp/en.lproj/Localizable.strings", "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>app.title</key><string>Title</string></dict></plist>");
 
+    /* a package below the original home folder, opened before any script has run */
+    put("home/lua/scripts/O.xpp/Info.lua", "return { BundleIdentifier = 'com.o', BundleName = 'O' }");
+    { char *j = moc_xpp_info("/var/mobile/Media/1ferver/lua/scripts/O.xpp", err, sizeof err); CHECK(j && strstr(j,"com.o"), "original path before any script: %s", err); free(j); }
+
     /* ---- ngoài gói ---- */
     CHECK(run_in("/x/y.lua", NULL,
       "assert(next(xpp.info()) == nil) assert(xpp.bundle_path() == '/x/y.lua') assert(xpp.resource_path('a') == nil)\n"
@@ -168,6 +172,27 @@ int main(int argc, char **argv){
     CHECK(getcwd(cwd1,sizeof cwd1) && !strcmp(cwd0,cwd1), "thư mục làm việc phải trả lại: %s", cwd1);
     CHECK(run_in(NULL, NULL, "assert(next(xpp.info()) == nil and xpp.bundle_path() == '' and not pcall(require, 'helper'))", out, sizeof out) == 0, "ngữ cảnh chỉ dùng một lần: %s", out);
     CHECK(run_in(NULL, pack, "error('x')", out, sizeof out) != 0 && getcwd(cwd1,sizeof cwd1) && !strcmp(cwd0,cwd1), "lỗi vẫn trả thư mục");
+
+    /* ---- .strings: comments inside and outside strings, bare keys, broken lines, UTF-16 ---- */
+    put("Demo.xpp/chu.xui", "return { title = 'T', stringsTable = 'Chu', items = { { cell = 'StaticText', label = 'A' }, { cell = 'StaticText', label = 'B' }, { cell = 'StaticText', label = 'C' }, { cell = 'StaticText', label = 'D' } } }");
+    for(int k=0;k<3;k++){
+        static const char body[] = "// \"A\" = \"cũ\"; don't\nA = \"//không phải chú thích\"; /* \"B\" = \"cũ\"; */ \"B\" = \"image/*\";\nhỏng hỏng = ;\n\"C\" /* giữa */ = /* x */ \"ệ😀\";\n\"D\" = tran.gia-tri;\n\"T\" = \"*/\";";
+        char path[PATH_MAX+64]; snprintf(path,sizeof path,"%s/vi.lproj/Chu.strings",pack); FILE *f = fopen(path,"wb"); if(!f) return 2;
+        if(!k) fputs(body,f);
+        else {                                                                             /* UTF-16, both byte orders */
+            fputs(k == 1 ? "\xFF\xFE" : "\xFE\xFF",f);
+            for(const unsigned char *p=(const unsigned char*)body;*p;){
+                unsigned c = *p, n = c < 0x80 ? 0 : c < 0xE0 ? 1 : c < 0xF0 ? 2 : 3; if(n) c &= 0x3F >> n;
+                p++; while(n--) c = c << 6 | (*p++ & 0x3F);
+                unsigned u[2] = { c, 0 }; int m = 1; if(c > 0xFFFF){ c -= 0x10000; u[0] = 0xD800 + (c >> 10); u[1] = 0xDC00 + (c & 0x3FF); m = 2; }
+                for(int i=0;i<m;i++){ int hi = (int)(u[i] >> 8), lo = (int)(u[i] & 255); fputc(k == 1 ? lo : hi,f); fputc(k == 1 ? hi : lo,f); }
+            }
+        }
+        fclose(f);
+        char *j = moc_xui_document(pack, "chu.xui", home, "vi-VN", err, sizeof err);
+        CHECK(j && strstr(j,"\"//không phải chú thích\"") && strstr(j,"\"image/*\"") && strstr(j,"\"ệ😀\"") && strstr(j,"\"tran.gia-tri\"") && strstr(j,"\"*/\"") && !strstr(j,"cũ"), ".strings kiểu %d: %s", k, j ? j : err);
+        free(j);
+    }
 
     /* ---- os.restart(đường dẫn) ---- */
     char target[PATH_MAX], code[PATH_MAX*2];

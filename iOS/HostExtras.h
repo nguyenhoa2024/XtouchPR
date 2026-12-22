@@ -123,8 +123,8 @@ static int host_vocr_image(lua_State *L){
     Img *im = check_img(L,1);
     if(!im->rgba || im->w<=0 || im->h<=0) return luaL_error(L,"vocr.ocr_image: ảnh rỗng");
     char out[16384]; out[0]=0;
-    if(moc_host_ocr(im->rgba, im->w, im->h, out, sizeof out))
-        return luaL_error(L,"vocr.ocr_image: nhận dạng thất bại");
+    unsigned char *tmp; const unsigned char *px=img_multiplied(L,im,&tmp); int rc=moc_host_ocr(px, im->w, im->h, out, sizeof out); free(tmp);
+    if(rc) return luaL_error(L,"vocr.ocr_image: nhận dạng thất bại");
     lua_pushstring(L,out);
     return 1;
 }
@@ -136,9 +136,10 @@ static int host_vocr_obj(lua_State *L){
     size_t cap=1024*1024;
     char *buf=lua_newuserdatauv(L,cap,0);
     const char *lang=lua_type(L,3)==LUA_TSTRING?lua_tostring(L,3):NULL;
-    (void)lang;
-    if(!im->rgba || moc_host_ocr_detail(im->rgba,im->w,im->h,(int)o,buf,cap,lang))
-        return luaL_error(L,"vocr.ocr_obj: Vision failed or result exceeds 1 MiB");
+    (void)lang; (void)o;
+    if(!im->rgba) return luaL_error(L,"vocr.ocr_obj: ảnh rỗng");
+    unsigned char *tmp; const unsigned char *px=img_multiplied(L,im,&tmp); int rc=moc_host_ocr_detail(px,im->w,im->h,(int)o,buf,cap,lang); (void)px; free(tmp);
+    if(rc) return luaL_error(L,"vocr.ocr_obj: Vision failed or result exceeds 1 MiB");
     lua_pushstring(L,buf);
     /* đẩy chuỗi JSON lên đáy stack rồi decode -> bảng (giống screen.ocr_detail) */
     lua_replace(L,1);

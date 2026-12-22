@@ -194,4 +194,5 @@ Hết A–E khả thi · Codex audit · regression PASS · không lỗi nghiêm 
 | FD6 | sqlite3, iconv, LuaSocket, openssl, lcurl, unix | Claude (agent) | ✅ | `tests/extlibs.c` |
 | FD7 | Giao diện: 90 lỗi từ 3 lượt kiểm của Codex | Codex (kiểm), Claude (sửa) | ✅ mã · chưa chạy trên máy | 8 bộ test mới, kiểm kiểu hai biến thể |
 | FD8 | Màn khởi động, hướng màn hình, widget ba ngôn ngữ | Claude | ✅ mã | `tests/release-validate.sh` |
-| FD9 | Codex review chéo toàn bộ đợt FD | Codex | ⏳ | `REVIEW_STATUS.md` |
+| FD9 | Review chéo toàn bộ đợt FD | Codex (R56–R59), Claude độc lập (R60–R61) | R56–R59 xong; R60, R61 đã vá hết, chờ Codex xác minh | `REVIEW_STATUS.md` |
+| FD10 | Đường dẫn đúng bản gốc `/var/mobile/Media/1ferver` | Claude | mã xong, có test Linux; quyền ghi thật chờ máy đã ký (FD-18, FD-19) | `iOS/AppScope.swift`, `Lua/mocpath.h`, `docs/IOS-PATH-MATRIX.md` §2b1 |

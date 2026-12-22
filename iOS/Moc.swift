@@ -96,6 +96,10 @@ struct MocApp: App {
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
         DraftStore.shared.onTrouble = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
+        Task.detached(priority: .utility) {
+            let home = AppScope.documents, old = AppScope.container
+            if home != old, AppScope.hasFiles(old) { await AppNotices.shared.homeMoved(from: old, to: home) }
+        }
         Task.detached(priority: .utility) { _ = DraftStore.shared.holds(AppScope.documents) }        // đọc danh mục bản nháp trước khi có màn hình nào cần
     }
     var body: some Scene {
@@ -166,39 +170,12 @@ struct LicenseView: View {
                     NavStack {
                         Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork)
                     }.modifier(ShellTab(section: .studio))
-                    NavStack {
-                        List {
-                            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
-                            let matches = DocumentTools.history(journal.lines, matching: logQuery)
-                            if matches.isEmpty {
-                                Text(logQuery.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
-                            }
-                            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
-                            let export = JournalExport.text(journal.lines)
-                            if !export.isEmpty {
-                                ShareTextButton(item: export) {
-                                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
-                                }
-                            }
-                            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
-                                .disabled(journal.lines.isEmpty)
-                                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
-                                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; logQuery = "" }
-                                    Button(tr("Hủy"), role: .cancel) {}
-                                }
-                        }.navigationTitle(tr("Nhật ký"))
-                        .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
-                    }.modifier(ShellTab(section: .journal))
-                    NavStack {
-                        RemoteControl()
-                    }.modifier(ShellTab(section: .remote))
-                    NavStack {
-                        AutomationPanel()
-                    }.modifier(ShellTab(section: .automation))
-                    NavStack {
-                        SchedulerPanel()
-                    }.modifier(ShellTab(section: .schedule))
+                    if DeviceClass.isPad { NavStack { journalScreen }.modifier(ShellTab(section: .journal)) }
+                    if DeviceClass.isPad { NavStack { RemoteControl() }.modifier(ShellTab(section: .remote)) }
+                    NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
+                    if DeviceClass.isPad { NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule)) }
                     settings.modifier(ShellTab(section: .settings))
+                    if !DeviceClass.isPad { NavStack { moreScreen }.modifier(ShellTab(section: .more)) }
                 }
                 .disabled(awaitingNetwork || busy)
                 .safeAreaInset(edge: .top) {
@@ -266,6 +243,40 @@ struct LicenseView: View {
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
         .onChange(of: checkTick) { _ in reconcileScheduler() }
+    }
+
+    /// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.
+    private var journalScreen: some View {
+        List {
+            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
+            let matches = DocumentTools.history(journal.lines, matching: logQuery)
+            if matches.isEmpty {
+                Text(logQuery.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+            }
+            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
+            let export = JournalExport.text(journal.lines)
+            if !export.isEmpty {
+                ShareTextButton(item: export) {
+                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
+                }
+            }
+            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
+                .disabled(journal.lines.isEmpty)
+                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
+                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; logQuery = "" }
+                    Button(tr("Hủy"), role: .cancel) {}
+                }
+        }.navigationTitle(tr("Nhật ký"))
+        .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
+    }
+
+    /// iPhone shows at most 5 tabs; the system "More" list would stack two navigation bars.
+    private var moreScreen: some View {
+        List {
+            NavigationLink { SchedulerPanel() } label: { Label(tr(AppSection.schedule.titleKey), systemImage: AppSection.schedule.symbol) }
+            NavigationLink { RemoteControl() } label: { Label(tr(AppSection.remote.titleKey), systemImage: AppSection.remote.symbol) }
+            NavigationLink { journalScreen } label: { Label(tr(AppSection.journal.titleKey), systemImage: AppSection.journal.symbol) }
+        }.navigationTitle(tr(AppSection.more.titleKey))
     }
 
     private var settings: some View {
@@ -356,7 +367,7 @@ struct LicenseView: View {
                 mocScanCode { got in
                     switch got {
                     case .success(let text): if let key = LicensePolicy.pastedKey(text) { input = key; activationError = "" } else { activationError = tr("Mã QR không chứa mã giấy phép hợp lệ.") }
-                    case .failure(let e): activationError = e.message
+                    case .failure(let e): if !e.message.isEmpty { activationError = e.message }
                     }
                 }
             }
@@ -375,17 +386,18 @@ struct LicenseView: View {
         }
     }
 
-    // Bật/tắt scheduler dựa trên trạng thái đã xác minh VÀ app đang foreground.
-    // Khi không còn hợp lệ/foreground: dừng cả Web Control (không phục vụ khi chưa xác minh/ở nền).
+    // Scheduler runs only when verified AND in the foreground. Web Control follows its own rule (ServeStep, tests/netcore).
     @MainActor private func reconcileScheduler() {
-        if phase == .active && active && !busy && !awaitingNetwork {
-            Scheduler.shared.start()
-        } else {
-            Scheduler.shared.stop()
-            #if os(iOS)
-            WebControlServer.shared.stop()
-            #endif
+        if phase == .active && active && !busy && !awaitingNetwork { Scheduler.shared.start() } else { Scheduler.shared.stop() }
+        #if os(iOS)
+        let now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
+        switch ServeStep.next(now, licensed: active, checking: busy, offline: awaitingNetwork) {
+        case .resume: WebControlServer.shared.resume()
+        case .keep: break
+        case .suspend: WebControlServer.shared.suspend()
+        case .stop: WebControlServer.shared.stop()
         }
+        #endif
     }
 
     @MainActor private func openUnlocked() {

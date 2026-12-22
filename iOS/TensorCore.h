@@ -527,7 +527,7 @@ static int tl_candidates(lua_State *L){ lua_settop(L,2);
 static void tsr_triple(lua_State *L, int idx, const char *key, double def, double *o){ lua_getfield(L,idx,key); for(int c=0;c<3;c++){ if(lua_istable(L,-1)){ lua_geti(L,-1,c+1); if(lua_isnil(L,-1)){ lua_pop(L,1); lua_geti(L,-1,1); } o[c]=luaL_optnumber(L,-1,def); lua_pop(L,1); } else o[c]=luaL_optnumber(L,-1,def); } lua_pop(L,1); }
 static void tsr_rgba(const Img *im, int alpha, int64_t x, int64_t y, double *o){                    /* alpha: 0 bỏ qua, 1 nền trắng, 2 nền đen, 3 nhân sẵn */
     const unsigned char *p=im->rgba+4*((size_t)y*(size_t)im->w+(size_t)x); double a=p[3]/255.0;
-    for(int c=0;c<3;c++){ double v=p[c]; if(im->premul && p[3] && p[3]<255) v=fmin(255,v*255/p[3]); if(alpha==1) v=v*a+255*(1-a); else if(alpha) v*=a; o[c]=v; }
+    for(int c=0;c<3;c++){ double v=p[c]; if(alpha==1) v=v*a+255*(1-a); else if(alpha) v*=a; o[c]=v; }
 }
 static int tl_from_image(lua_State *L){ lua_settop(L,4);
     /* (ảnh, {cx,cy,cw,ch vùng cắt; rw,rh cỡ sau co giãn; ox,oy vị trí đặt; w,h đích; nearest, alpha, chw, bgr, gray; pad, scale, mean, std}, kiểu, ort) -> [C,H,W] hoặc [H,W,C] */

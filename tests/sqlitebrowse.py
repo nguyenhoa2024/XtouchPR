@@ -69,6 +69,9 @@ con.execute("INSERT INTO t1 VALUES (4, CAST(x'61ff62c3' AS TEXT), 1e300, NULL, '
 con.execute('INSERT INTO "we""ird name" VALUES (\'ok\')')
 con.executemany("INSERT INTO big VALUES (?)", [(i,) for i in range(1200)])
 con.execute("INSERT INTO seqd(v) VALUES (1)")
+REALS = [19.99, 0.1, 4.35, 20.0, -0.0, 1e300, 1/3, 123456789.123456789, 5e-324, 1e15, 1e22, float("inf")]
+con.execute("CREATE TABLE reals(r REAL)")
+con.executemany("INSERT INTO reals VALUES (?)", [(x,) for x in REALS])
 con.commit()
 con.close()
 
@@ -119,8 +122,13 @@ if page:
           "văn bản dài bị cắt ≤ 2000 byte, không vỡ ký tự, có cờ cắt")
     check(r[2][3] == ["b", "40", bytes(range(16)).hex()] and r[2][4] == ["i", "-9223372036854775808"], "blob dài: số byte + 16 byte hex; int64 nhỏ nhất")
     check(r[3][1] == ["t", "a\ufffdb\ufffd"], "UTF-8 hỏng -> U+FFFD, JSON vẫn hợp lệ")
-    check(float(r[3][2][1]) == 1e300, "real %.17g giữ giá trị")
+    check(float(r[3][2][1]) == 1e300, "real giữ giá trị")
     check(page["immutable"] == 0, "trang: immutable = 0")
+
+# reals: shortest form that reads back, always looks real (R60B-07)
+page, err, _ = call("rows", db, "reals", 0, 50)
+got = [x[0][1] for x in page["rows"]]
+check(got[:4] == ["19.99", "0.1", "4.35", "20.0"] and all(float(a) == b for a, b in zip(got, REALS)) and all(any(c in a for c in ".en") for a in got), "số thực: " + str(got))
 
 # phân trang
 page, err, _ = call("rows", db, "big", 0, 500)

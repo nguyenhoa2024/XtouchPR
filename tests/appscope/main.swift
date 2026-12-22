@@ -26,7 +26,32 @@ try! fm.createSymbolicLink(atPath: tmp.appendingPathComponent("Lib").path, withD
 check(!AppScope.empty(tmp.appendingPathComponent("Lib/XtouchPR"), home: tmp).isEmpty && fm.fileExists(atPath: tmp.appendingPathComponent("khac/XtouchPR/giu").path), "thư mục cha là liên kết: từ chối")
 check(!AppScope.empty(tmp.appendingPathComponent("khac"), home: tmp.appendingPathComponent("Caches")).isEmpty && fm.fileExists(atPath: tmp.appendingPathComponent("khac/XtouchPR/giu").path), "ngoài thư mục nhà: từ chối")
 check(AppScope.empty(tmp.appendingPathComponent("chua-co"), home: tmp).isEmpty, "chưa có thư mục"); try? fm.removeItem(at: tmp)
+// home folder: the original location unless the system refuses it
+let base = fm.temporaryDirectory.appendingPathComponent("appscope-h-\(getpid())").resolvingSymlinksInPath(), spare = base.appendingPathComponent("Documents", isDirectory: true)
+try! fm.createDirectory(at: spare, withIntermediateDirectories: true)
+let place = base.appendingPathComponent("Media/1ferver").path
+check(AppScope.original == "/var/mobile/Media/1ferver", "exact original location")
+check(AppScope.probe(place) == ENOENT && AppScope.home(original: place, fallback: spare) == spare, "parent folder missing: fallback")
+try! fm.createDirectory(at: base.appendingPathComponent("Media"), withIntermediateDirectories: true)
+check(AppScope.probe(place) == 0 && AppScope.home(original: place, fallback: spare).path == place, "created and used")
+check(AppScope.probe(place) == 0 && (try! fm.contentsOfDirectory(atPath: place)).isEmpty, "existing folder; no probe file left")
+if geteuid() != 0 {
+    chmod(place, 0o555); check(AppScope.probe(place) == EACCES && AppScope.home(original: place, fallback: spare) == spare, "read-only folder: fallback"); chmod(place, 0o755)
+}
+try! Data().write(to: base.appendingPathComponent("file")); check(AppScope.refused(AppScope.probe(base.appendingPathComponent("file").path)), "a file with that name")
+try! fm.createSymbolicLink(atPath: base.appendingPathComponent("dangling").path, withDestinationPath: "nowhere"); check(AppScope.refused(AppScope.probe(base.appendingPathComponent("dangling").path)), "dangling link")
+for e in [EPERM, EACCES, EROFS, ENOENT, ENOTDIR, ELOOP] { check(AppScope.home(original: place, fallback: spare, probe: { _ in e }) == spare, "errno \(e): refused") }
+for e in [0, ENOSPC, EDQUOT, EMFILE, ENFILE, EINTR, EIO, ENOMEM] { check(AppScope.home(original: place, fallback: spare, probe: { _ in e }).path == place, "errno \(e): the home folder must not move") }
+// files of an earlier version
+for d in AppScope.layout + ["Inbox", "log"] { try! fm.createDirectory(at: spare.appendingPathComponent(d), withIntermediateDirectories: true) }
+for n in ["Inbox/a.lua", "log/sys.log", "caches/x", "lua/.hidden"] { try! Data("x".utf8).write(to: spare.appendingPathComponent(n)) }
+check(!AppScope.hasFiles(spare) && !AppScope.hasFiles(base.appendingPathComponent("none")), "empty layout, logs and caches are not the user's files")
+try! Data("x".utf8).write(to: spare.appendingPathComponent("lua/scripts/a.lua")); check(AppScope.hasFiles(spare), "a script is")
+check(AppScope.real(URL(string: "file:///private/var/mobile/Media/1ferver/res/a%20b.html")!, home: spare).path == spare.path + "/res/a b.html" && AppScope.real(URL(fileURLWithPath: "/etc/hosts"), home: spare).path == "/etc/hosts", "file URL with the original path")
+try! fm.removeItem(at: base)
 setenv("HOME", NSTemporaryDirectory() + "appscope-\(getpid())", 1)
 check(AppScope.documents.lastPathComponent == "XtouchPR" && FileManager.default.fileExists(atPath: AppScope.documents.path) && AppScope.caches?.lastPathComponent == "XtouchPR", "tạo thư mục riêng: \(AppScope.documents.path)")
+for d in AppScope.layout { check(fm.fileExists(atPath: AppScope.documents.appendingPathComponent(d).path), "layout: " + d) }
+check(AppScope.container == AppScope.documents && AppScope.inbox?.lastPathComponent == "Inbox", "container is the home folder here")
 try? FileManager.default.removeItem(atPath: AppScope.documents.deletingLastPathComponent().path + "/XtouchPR")
 print(failed == 0 ? "APPSCOPE OK" : "APPSCOPE: \(failed) lỗi"); exit(failed == 0 ? 0 : 1)

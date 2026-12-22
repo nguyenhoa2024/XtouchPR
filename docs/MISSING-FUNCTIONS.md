@@ -25,16 +25,18 @@
 > - **Đã test iPhone thật: 0/176.** Cả nhóm FULL mới chạy Linux x86, chưa chạy arm64 iOS (chưa build TIPA).
 > Quyền Apple: xem docs/APPLE-PERMISSION-MATRIX.md (chủ dự án xử lý; Claude KHÔNG sửa Entitlements.plist).
 
-## A. PLATFORM-LIMIT / PP — 48 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
-**app (18)** — điều khiển/đọc app KHÁC (sandbox cấm):
-all_procs, bundles, close, front_bid, front_pid, input_text, install, is_running,
-mem_base_address, mem_find, mem_read, mem_write, pid_for_bid, png_data_for_bid, quit, run,
+## A. PLATFORM-LIMIT / PP — 40 (iOS cấm / định danh riêng tư, KHÔNG app nào làm được)
+**app (13)** — điều khiển/đọc app KHÁC (sandbox cấm):
+all_procs, bundles, close, input_text, install,
+mem_base_address, mem_find, mem_read, mem_write, quit, run,
 set_speed_add, uninstall.
+(`front_bid`, `front_pid`, `is_running`, `pid_for_bid`, `png_data_for_bid` trả lời được cho chính XtouchPR → PARTIAL, 2026-12-22.)
 
-**device (25)** — bật/tắt radio, khoá, định danh riêng tư:
-assistive_touch_on/off, is_orien_locked, is_screen_locked, lock_orien, lock_screen,
+**device (22)** — bật/tắt radio, khoá, định danh riêng tư:
+assistive_touch_on/off, is_orien_locked, lock_orien, lock_screen,
 reduce_motion_on/off, serial_number, set_name, set_volume, turn_on/off_airplane, turn_on/off_bluetooth,
-turn_on/off_data, turn_on/off_vpn, turn_on/off_wifi, udid, unlock_orien, unlock_screen, wifi_mac.
+turn_on/off_data, turn_on/off_wifi, udid, unlock_orien, unlock_screen, wifi_mac.
+(`is_screen_locked` → PARTIAL theo `isProtectedDataAvailable`; `turn_on/off_vpn` → VPN do XtouchPR tạo, cần Personal VPN. 2026-12-22.)
 (`device.is_vpn_on` ĐÃ gỡ khỏi đây → triển khai thật bằng getifaddrs, API công khai. Vòng 3.)
 
 **clear (3)** — xoá dữ liệu hệ thống/app khác (phạm vi gốc không khả thi): all_keychain, app_data, idfav.

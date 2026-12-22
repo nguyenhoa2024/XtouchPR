@@ -22,8 +22,8 @@ static void ml_destroy(NetJob *base){
 }
 static void ml_worker(NetJob *base){
     MlJob *j=(MlJob*)base; if(net_cancelled(base)) return;
-    if(j->op==1){ if(moc_host_ml_compile(j->path,&j->text,&j->err) && !j->err) j->err=strdup("không biên dịch được mô hình"); }
-    else if(j->op==2) j->model=moc_host_ml_open(j->path,j->units,j->vision,j->crop,&j->err);
+    if(j->op==1){ char pm[MOC_PATH_MAX]; if(moc_host_ml_compile(moc_path_map(j->path,pm),&j->text,&j->err) && !j->err) j->err=strdup("không biên dịch được mô hình"); }
+    else if(j->op==2){ char pm[MOC_PATH_MAX]; j->model=moc_host_ml_open(moc_path_map(j->path,pm),j->units,j->vision,j->crop,&j->err); }
     else if(moc_host_ml_predict(j->model,j->cpu,j->items,j->counts,j->lists,j,&j->err) && !j->err) j->err=strdup("suy luận thất bại");
     if(j->oom && !j->err) j->err=strdup("hết bộ nhớ cho kết quả");
 }
@@ -72,7 +72,6 @@ static void ml_input(lua_State *L, MlJob *j, int at){                       /* {
     } else if(luaL_testudata(L,v,IMG_MT)){
         Img *im=check_img(L,v); if(!im->rgba) luaL_error(L,"ảnh đã giải phóng"); size_t n=(size_t)im->w*(size_t)im->h*4; if(j->bytes+n>TSR_BUDGET) luaL_error(L,"dữ liệu vào quá lớn"); j->bytes+=n;
         unsigned char *d=(unsigned char*)malloc(n); f->data=d; if(!d) luaL_error(L,"hết bộ nhớ"); memcpy(d,im->rgba,n);
-        if(im->premul) for(size_t i=0;i<n;i+=4){ unsigned a=d[i+3]; if(a && a<255) for(int c=0;c<3;c++){ unsigned q=(d[i+c]*255u+a/2)/a; d[i+c]=(unsigned char)(q>255?255:q); } }
         f->kind=MOC_ML_IMAGE; f->width=im->w; f->height=im->h;
     } else if(lua_type(L,v)==LUA_TBOOLEAN){ f->kind=MOC_ML_INT; f->integer=lua_toboolean(L,v); f->number=(double)f->integer; }
     else if(lua_isinteger(L,v)){ f->kind=MOC_ML_INT; f->integer=lua_tointeger(L,v); f->number=(double)f->integer; }
@@ -106,7 +105,7 @@ static int l_ml_result(lua_State *L){                                       /* j
     for(int i=0;i<j->nout;i++){
         MocFeature *f=&j->out[i].f; lua_rawgeti(L,-1,j->out[i].item+1); lua_createtable(L,3,0); lua_pushstring(L,f->name); lua_rawseti(L,-2,1); lua_pushstring(L,KIND[f->kind>0 && f->kind<=MOC_ML_RECORDS?f->kind:0]); lua_rawseti(L,-2,2);
         if(f->kind==MOC_ML_TENSOR){ Tsr *t=tsr_push(L,f->type,f->rank,f->shape,0); memcpy(tsr_data(t),f->data,(size_t)f->count*(size_t)TSR_SIZE[f->type]); free((void*)(uintptr_t)f->data); f->data=NULL; f->kind=0; }
-        else if(f->kind==MOC_ML_IMAGE){ unsigned char *d=img_create(L,f->width,f->height); if(!d) return luaL_error(L,"hết ngân sách bộ nhớ ảnh"); memcpy(d,f->data,(size_t)f->width*(size_t)f->height*4); }
+        else if(f->kind==MOC_ML_IMAGE){ unsigned char *d=img_create(L,f->width,f->height); if(!d) return luaL_error(L,"hết ngân sách bộ nhớ ảnh"); memcpy(d,f->data,(size_t)f->width*(size_t)f->height*4); px_unmultiply(d,f->width,f->height); }
         else if(f->kind==MOC_ML_INT) lua_pushinteger(L,f->integer);
         else if(f->kind==MOC_ML_DOUBLE) lua_pushnumber(L,f->number);
         else if(f->text) lua_pushstring(L,f->text); else lua_pushnil(L);

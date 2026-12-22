@@ -2,7 +2,7 @@
 
 > Ngày 2026-12-22 · nhánh `build/moc-tipa` trong workspace TEST (chỉ commit trên máy, chưa push).
 > Bản gốc dùng để đối chiếu: `Payload/XXTExplorer.app` (phân tích tĩnh, chỉ đọc), tài liệu công khai xxtouch.app, và máy 192.168.5.21 (chỉ đọc, không sửa).
-> Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R55; đợt FD còn viết mã phần màu/ảnh, HTTP/FTP/webview).
+> Kiểm toán hai bên: Claude (tài liệu này + mã sửa) và Codex (review chéo R9 → R59; R60–R61 do phiên Claude độc lập đọc vì Codex hết hạn mức; đợt FD còn viết mã phần màu/ảnh, HTTP/FTP/webview).
 > **Chưa build bằng Xcode lần nào · chưa cài lên iPhone (device-tested = 0).** Mọi % dưới đây là mức MÃ NGUỒN;
 > mẫu số giữ nguyên theo bản gốc, KHÔNG bỏ mục giới hạn iOS hay ngoài phạm vi khỏi mẫu số.
 > Từng mục giao diện và Web Control (trạng thái, tệp, kiểm thử, phần còn lại): `docs/UI-FEATURE-MATRIX.md`.
@@ -27,12 +27,12 @@
 | **UI + Web** | 247 | | 160 · P 17 | 7 · 17 · 37 · 9 | **68,2 %** | — |
 | Scheduler (mở rộng riêng) | 8 | | 7 | trạng thái lên widget (App Group) | 87,5 % | parse |
 | **API (176)** | 176 | engine C + host | FULL 43 · CODE-READY 44 · PARTIAL 17 · PENDING-PERMISSION 19 | MISSING 0 · STUB 7 · PLATFORM-LIMIT 46 | đã viết code **65,1 %** · chạy được không cần quyền riêng **54,3 %** · kiểm chứng thật **24,4 %** | 43 FULL chạy Linux; 0 trên iPhone |
-| **API theo handbook công khai** | 689 tên (463 trang) | `Lua/handbook/`, engine C, host Swift | ĐÃ LÀM 503 · MỘT PHẦN 22 · cần quyền Apple 25 · cần bản dựng có ONNX Runtime 39 | iOS không cho 100 · chưa làm 0 | đã viết mã **85,5 %** · chạy đủ ở bản dựng mặc định **73,0 %** | `tests/handbook/*.lua` chạy trong engine thật trên Linux; 0 trên iPhone. Từng tên: `docs/HANDBOOK-PARITY.md` |
+| **API theo handbook công khai** | 689 tên (463 trang) | `Lua/handbook/`, engine C, host Swift | ĐÃ LÀM 503 · MỘT PHẦN 28 · cần quyền Apple 27 · cần bản dựng có ONNX Runtime 39 | iOS không cho 92 · chưa làm 0 | đã viết mã **86,6 %** · chạy đủ ở bản dựng mặc định **73,0 %** | `tests/handbook/*.lua` chạy trong engine thật trên Linux; 0 trên iPhone. Từng tên: `docs/HANDBOOK-PARITY.md` |
 | **Lua Engine** | Lua 5.3.1 + 10 thư viện chuẩn | Lua 5.4.7 | base, string, table, utf8, coroutine, math (+compat 5.3), io (bỏ popen; stdin script = /dev/null; từ chối FIFO/thiết bị; không đổi bộ đệm stdout/stderr) = 7 · os, package, debug một phần | os.execute/tmpname/setlocale; nạp module C; debug đầy đủ ở lần chạy thường (cố ý, bảo vệ nút Dừng — riêng phiên gỡ lỗi FA25 có `debug.getlocal/setlocal/getupvalue/setupvalue/sethook` bọc kiểm soát); `require('string'|'table'|…)` nay trả thư viện chuẩn (trước: lỗi) | **85,0 %** (8,5/10) | dataapi/auto/stress… Linux + ASan/UBSan |
 | **Native Engine + bindings** | libxxtouch.so | AutoBridge.c, 93 extern host | 90/93 có hiện thực iOS | `moc_accel_simulate/shake/rotate` (không có cơ chế công khai) | **96,8 %** | Linux qua stub; chưa link iOS |
-| **Tương thích đường dẫn** | 20 biến `XXT_*_PATH` + 16 thư mục 1ferver | PRELUDE + `path.*` | 19/20 biến; bố cục `lua/scripts`, `res`, `log`, `caches`… | `XXT_IPA_INSTALLER_PATH` (không cài IPA được); `cc` | biến **95 %** · thư mục có nội dung tương đương **50 %** | Linux |
+| **Tương thích đường dẫn** | 20 biến `XXT_*_PATH` + 16 thư mục 1ferver | PRELUDE + `path.*`, `iOS/AppScope.swift`, `Lua/mocpath.h` | 19/20 biến; bố cục `lua/scripts`, `res`, `log`, `caches`…; thư mục chính đúng `/var/mobile/Media/1ferver` khi ghi được, đường dẫn viết cứng được dẫn về khi không | `XXT_IPA_INSTALLER_PATH` (không cài IPA được); `cc` | biến **95 %** · thư mục có nội dung tương đương **50 %** | Linux |
 | **Native Libraries** | 14 binary | | tương đương 7 + một phần 5 (thêm ONNX Runtime: mã xong, chưa kèm trong bản mặc định) | ncnn, 1feaks (từ chối tái tạo) | **67,9 %** (= (7 + 5×0,5)/14) | logic Linux; ONNX Runtime 1.32.0 thật |
-| OpenCV (`cv.*` 36) | cv.so | `iOS/CvBridge.mm`, `iOS/CvFallback.h` | bản dựng mặc định 36/36 bằng C thuần | — (bản dựng có OpenCV 4.10.0 là tuỳ chọn) | **100 %** mã | `tests/cvdiff.cpp`: 11 416 phép so với OpenCV 4.5.4 thật, không khác điểm nào |
+| OpenCV (`cv.*` 36) | cv.so | `iOS/CvBridge.mm`, `iOS/CvFallback.h` | bản dựng mặc định 36/36 bằng C thuần | — (bản dựng có OpenCV 4.10.0 là tuỳ chọn) | **100 %** mã | `tests/cvdiff.cpp`: 15 512 phép so với OpenCV 4.5.4 thật, không khác điểm nào |
 | **Permission Integration** | (JB không cần) | PermissionManager + Lua `permission.*` + màn Quyền | 5/5 lớp code (Lua, host, Info.plist, chặn native, UI) | quyền Apple thật: HID, chụp màn hình hệ thống, App Group | code **100 %** · quyền được cấp **0** | apicover Linux |
 | **Source** (đủ để build trong repo) | — | | mọi nguồn nằm trong repo, build không tải gói nào qua mạng (đã bỏ ZIPFoundation) | đã commit trên máy; CHƯA push (chờ duyệt) | trên máy đủ; GitHub thiếu các đợt FA–FC | xem cuối mục 2 |
 | **GitHub build readiness** | — | 3 workflow `workflow_dispatch` | cấu hình đủ | token thiếu `workflow` scope (đã ghi trước); chưa chạy build thật | cấu hình đủ · build thật **0 lần** | — |
@@ -46,13 +46,15 @@
 
 | Nhóm | Thay đổi | Tệp chính | Bằng chứng trên Linux |
 |---|---|---|---|
-| API theo tài liệu | Đọc 463 trang handbook, đối chiếu từng hàm: chữ ký, đơn vị, giá trị trả, lỗi. JSON như LuaCJSON, tác vụ/sự kiện, HTTP/FTP/webview có tiến độ và dừng được, màu/ảnh, hộp thoại, tệp, plist, QR, mã một lần | `Lua/handbook/handbook.lua`, `iOS/AutoBridge.c`, `iOS/*Host.swift` | `tests/handbook.c` + 14 tệp Lua, ASan/UBSan sạch |
+| API theo tài liệu | Đọc 463 trang handbook, đối chiếu từng hàm: chữ ký, đơn vị, giá trị trả, lỗi. JSON như LuaCJSON, tác vụ/sự kiện, HTTP/FTP/webview có tiến độ và dừng được, màu/ảnh, hộp thoại, tệp, plist, QR, mã một lần | `Lua/handbook/handbook.lua`, `iOS/AutoBridge.c`, `iOS/*Host.swift` | `tests/handbook.c` + 19 tệp Lua |
 | `coreml.*` | Biên dịch, mở, suy luận mô hình; tensor; tiền xử lý ảnh; giải mã YOLO/DB/CTC; 7 kiểu tách từ | `Lua/handbook/coreml.lua`, `iOS/TensorCore.h`, `ModelBridge.h`, `CoreMLHost.swift` | `tests/handbook/{coreml,coremlmodel,tokenizer}.lua`; phần CoreML chỉ kiểm kiểu |
 | `onnxruntime` | Phiên suy luận, IOBinding, chuỗi/sequence/map/sparse | `iOS/OrtBridge.h`, `project.onnx.yml` | suy luận **thật** với ONNX Runtime 1.32.0 (`tests/ort-real.sh`) |
 | `cv.*` | Trước đây 13 hàm chỉ trả lỗi ở bản dựng mặc định; nay chạy bằng C thuần. Thêm tìm mẫu xoay/co giãn | `iOS/CvFallback.h`, `ShapeCore.h`, `FeatureCore.h` | `tests/cvdiff.cpp`, `tests/handbook/{shapes,features}.lua` |
 | Thư viện Lua đi kèm | sqlite3, iconv, LuaSocket (có công tắc, mặc định tắt), openssl, lcurl, unix | `Lua/extlibs/`, `third_party/` | `tests/extlibs.c`, vectơ NIST/RFC, 21 ca bấm Dừng; `docs/EXTLIBS.md` |
 | Wi-Fi, VPN, âm lượng, cuộc gọi | `device.join_wifi…`, `vpnconf.*`, `device.set_volume`, sự kiện cuộc gọi | `iOS/NetworkHost.swift`, `CallEvents.swift` | host giả + kiểm kiểu |
 | Giao diện | 90 lỗi: chặn luồng chính, mất dữ liệu nháp, kết quả về muộn, nút chết, vùng chạm nhỏ, thông báo sai, widget ba ngôn ngữ | `Explorer*.swift`, `DraftStore.swift`, `RunGate.swift`, `NetServices.swift`, `RemoteControl.swift`, `XuiForm.swift`, `MocWidget/` | `tests/{drafts,explorerlisting,incoming,labimage,rungate,xxtclient,widget,autosample}` |
+| Đường dẫn bản gốc | Thư mục chính `/var/mobile/Media/1ferver` khi hệ thống cho ghi; khi không, engine dẫn đường dẫn viết cứng về Documents | `iOS/AppScope.swift`, `Lua/mocpath.h`, `Lua/lmochook.c` | `tests/handbook/origpath.lua`; quyền ghi thật chỉ biết trên máy đã ký |
+| Vòng R61 | 44 lỗi: Dừng trong so mẫu, màu bán trong suốt, `find_image`, Web Control khi vào nền, tab Khác, Hủy thao tác tệp, hẹn giờ | `iOS/FindImage.h`, `iOS/AutoBridge.c`, `iOS/WebControl.swift`, `iOS/Explorer.swift`, `iOS/SchedulerPanel.swift` | `tests/handbook/{regress61,findimage}.lua`, `tests/{netcore,fileops,journal}` |
 | Màn khởi động, xoay | Ảnh và màu khởi động, ba hướng trên iPhone, bốn trên iPad | `project.yml`, `iOS/Assets.xcassets` | `tests/release-validate.sh` |
 
 ### 2.0. Đợt FB và FC (2026-12-22)
@@ -123,14 +125,14 @@
 
 | Phép thử | Kết quả |
 |---|---|
-| `bash tests/run-automation.sh` (lần r55, bản sao sạch của cây làm việc) | **65 bước PASS, 0 FAIL, 1 SKIP** (đối chiếu OpenCV thật: máy không có thư viện) |
-| ASan + UBSan + LeakSanitizer trên mọi bộ kiểm C | 36/36 sạch |
-| ThreadSanitizer (`mdwork`, `xuiapi`, `procapi`) | sạch; `procapi` quét lỗi cấp phát thưa hơn dưới TSan (quét đủ từng lần mất quá 15 phút) |
-| `tests/zipfiles` với AddressSanitizer | sạch |
-| Kiểm kiểu toàn bộ Swift với SDK giả, hai mức cô lập actor | đạt — **không phải build Xcode** |
-| WebKitGTK: 4 trang × 5 cỡ màn hình | đạt — **không phải Safari iOS** |
-| Bản dịch vi/en/zh-Hans | đủ khoá |
-| `tests/release-validate.sh` | đạt trên bản sao dùng `Entitlements.plist` đã commit; trong thư mục làm việc báo "Entitlements unchanged" vì chủ dự án đang sửa tệp đó |
+| `bash tests/run-automation.sh` (lần r74, bản sao sạch của cây làm việc, có OpenCV và ONNX Runtime thật) | `r74: 86 PASS, rc 0` |
+| ASan, UBSan, LeakSanitizer trên mọi bộ kiểm C; ThreadSanitizer trên các bộ nhiều luồng (lượt 9) | `lượt 9: 41 sạch, 0 hỏng, thêm bộ thư viện đi kèm dưới ASan/UBSan sạch` |
+| Lần gần nhất trước đó (r71 và lượt 7, chưa có bản vá R61 và phần đường dẫn gốc) | r71: 85 PASS, rc 0. Lượt 7: 40 sạch, 1 hỏng do ngưỡng thời gian của `handbook` dưới TSan, không có cảnh báo tranh chấp |
+| Kiểm kiểu toàn bộ Swift với SDK giả, hai mức cô lập actor | nằm trong r74 — **không phải build Xcode** |
+| 88 tệp C biên dịch thử cho arm64 iOS với header Darwin thật (`tests/darwin-headers.sh`) | đạt; `iOS/HID.c` và `mz_crypt_apple.c` cần framework của Apple nên chưa kiểm được — **không phải build Xcode** |
+| WebKitGTK: 4 trang × 5 cỡ màn hình | nằm trong r74 — **không phải Safari iOS** |
+| Bản dịch vi/en/zh-Hans | nằm trong r74 |
+| `tests/release-validate.sh` | nằm trong r74, trên bản sao dùng `Entitlements.plist` đã commit; trong thư mục làm việc báo "Entitlements unchanged" vì chủ dự án đang sửa tệp đó |
 | Xcode, iPhone, iPad | **chưa chạy lần nào** |
 
 ## 3. Danh sách còn thiếu
@@ -140,9 +142,8 @@
 |---|---|---|---|---|
 | 1 | Ngôn ngữ | vi, en, zh-Hans | 9 ngôn ngữ còn lại của bản gốc (~690 câu mỗi thứ tiếng) | cần người bản ngữ kiểm; không dịch máy rồi báo xong |
 | 2 | ONNX Runtime | mã xong, chạy thật trên Linux | nhúng `onnxruntime.xcframework` vào bản dựng (`docs/ONNXRUNTIME.md`) | chủ dự án quyết định: ứng dụng nặng thêm 10–20 MB |
-| 3 | XUI | 22 loại ô, 13/19 màu trang | 6 màu trang và 4 màu ô | SwiftUI iOS 15 không có chỗ áp dụng |
-| 4 | Gỡ lỗi từ xa | giao thức LuaPanda chạy với adapter giả | thử với tiện ích VS Code thật | cần iPhone và máy tính cùng mạng |
-| 5 | `matrix_dict` | đủ luồng dựng từ điển | mở cả một thư mục trên máy tính | trình duyệt Safari không hỗ trợ |
+| 3 | Gỡ lỗi từ xa | giao thức LuaPanda chạy với adapter giả | thử với tiện ích VS Code thật | cần iPhone và máy tính cùng mạng |
+| 4 | `matrix_dict` | đủ luồng dựng từ điển | mở cả một thư mục trên máy tính | trình duyệt Safari không hỗ trợ |
 
 Các mục trước đây trong danh sách này (iPad hai cột, liên kết, kéo thả, XUI/XPP, trình soạn nâng cao, dịch vụ mạng, ba trang web, menu và kéo sắp xếp ở `matrix_dict`,
 SQLite, "Mở bằng…", phóng ảnh, lpeglabel, thao tác tệp theo file descriptor) đã xong.
@@ -163,10 +164,10 @@ STUB 7: `accelerometer.*` ×6 (không có cơ chế công khai giả lập cảm
 PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial…) + 37 mục UI/Web (root dir, deb/ipa, respring…).
 
 ### 3d2. Giới hạn kỹ thuật đã biết (không phải thiếu chức năng, ghi để không báo PASS giả)
-- Lua 5.4.7 trong `Lua/` đã vá tại `lgc.c` (GCTM), `liolib.c` (mở tệp, setvbuf/seek), `lauxlib.c` (`luaL_loadfilex`, `resizebox`, `luaL_traceback`),
+- Lua 5.4.7 trong `Lua/` đã vá tại `lgc.c` (GCTM), `lstrlib.c`, `lpeg/lpvm.c`, `lpeglabel/lplvm.c` (nghe Dừng khi so mẫu), `loslib.c` (đường dẫn gốc), `liolib.c` (mở tệp, setvbuf/seek), `lauxlib.c` (`luaL_loadfilex`, `resizebox`, `luaL_traceback`),
   `luaconf.h` (popen) + tệp mới `lmochook.c` — nâng cấp Lua sau này PHẢI áp lại (mỗi chỗ có chú thích "XtouchPR").
 - Một lệnh C dài đơn lẻ (vd. `string.rep` cực lớn, `table.sort` mảng khổng lồ) không bị hook cắt giữa chừng — giới hạn
-  bởi trần bộ nhớ của lần chạy; Dừng có hiệu lực ngay khi lệnh đó trả về.
+  bởi trần bộ nhớ của lần chạy; Dừng có hiệu lực ngay khi lệnh đó trả về. Từ R61, `string.find/match/gsub` và LPeg thì cắt được.
 - Chưa đo stack thật của luồng GCD trên iPhone (512 KiB) — chỉ đo trên Linux.
 - `/dev/random`, `/dev/urandom` vẫn mở được (script dùng để lấy byte ngẫu nhiên): `read("a")` trên chúng không bao giờ
   gặp EOF — dừng ở lỗi thiếu bộ nhớ khi chạm trần 256 MiB của lần chạy (hữu hạn, ~1 s), Dừng không cắt giữa lệnh đó.
@@ -244,7 +245,7 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
   `main.lua`) **chép đè** tệp vào thư mục chính. `.xpp` chạy được; `.xxt` vẫn 400.
 - `proc_queue_push` trả `0` thay vì ném lỗi khi không thêm được; `proc_queue_clear` trả bảng. `POST /spawn` không chạy script nếu không đặt được `spawn_args`.
 - `/api/proc-*`: giá trị có byte không phải UTF-8 được trả dạng base64 kèm `value_encoding`.
-- Ký bằng entitlement bỏ container: thư mục chính chuyển vào thư mục con `XtouchPR` (`docs/IOS-PATH-MATRIX.md` §2b1).
+- Thư mục chính là `/var/mobile/Media/1ferver` khi hệ thống cho ghi (`docs/IOS-PATH-MATRIX.md` §2b1); không thì Documents, và khi ký bỏ container là thư mục con `XtouchPR` (§2b2). Dữ liệu cũ không tự chuyển.
 - Trình quản lý tệp giữ tệp ẩn của người dùng khi nén/giải nén (trước: chỉ nhận PNG và văn bản, tối đa 256 mục).
 - `GET/PUT/DELETE /api/script/debug` (script tên "debug" ở gốc thư mục script): trước bị coi là route gỡ lỗi (405/501), nay
   là thao tác tệp như gốc.
@@ -256,6 +257,7 @@ PLATFORM-LIMIT 46 API (điều khiển app khác, radio, gps.fake, udid/serial�
   - `sys.alert` hết giờ trả `3`; dung lượng `device.*`/`sys.*` tính bằng MB; `device.front_orien` trả `4` khi không biết hướng.
   - `string.random`, `string.starts_with`, `string.ends_with`, `string.to_hex` nhận đối số như tài liệu; `string.from_hex` trả `nil` khi sai.
   - Nhật ký: `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng, không còn tệp `.1`.
+  - `find_image` tính độ tin cậy theo `TM_CCOEFF_NORMED`; `screen.size` là kích thước vật lý; `get_color` trả màu đã nhân alpha; `lfs.rmdir`, `lfs.mkdir`, `lfs.dir` như LuaFileSystem; `sys.reboot` báo không được phép.
   - `proc_put(khoá, "")` xoá khoá; cấu hình hộp thoại lưu ở `uicfg/<tên>.xcfg` (vẫn đọc tệp `.json` cũ).
 
 ## 5. Ngữ nghĩa CHƯA XÁC MINH với runtime gốc (không tự nhận là khớp)

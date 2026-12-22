@@ -64,6 +64,7 @@ enum FileDownload {
         defer { if !closed { try? output.close() } }
         var total = 0
         while let chunk = try input.read(upToCount: 1 << 20), !chunk.isEmpty {
+            try Task.checkCancellation()                                       // Cancel pressed
             total += chunk.count
             guard total <= limit else { throw CocoaError(.fileReadTooLarge) }
             try output.write(contentsOf: chunk)
@@ -78,7 +79,7 @@ enum FileDownload {
     /// Tải tới tệp tạm (đếm TỪNG byte, vượt trần -> huỷ ngay — R8-09; ghi theo khối 64 KiB), rồi chuyển vào `dir` với
     /// tên không trùng. Mọi lỗi (kể cả chuẩn bị tệp tạm) -> huỷ tác vụ mạng + xoá tệp tạm (R8-08).
     @available(iOS 15, macOS 12, *)
-    static func fetch(_ url: URL, into dir: URL) async throws -> URL {
+    static func fetch(_ url: URL, into dir: URL, progress: @escaping @Sendable (_ received: Int, _ expected: Int64) -> Void = { _, _ in }) async throws -> URL {
         let (bytes, response) = try await URLSession.shared.bytes(from: url)
         let fm = FileManager.default
         let tmp = fm.temporaryDirectory.appendingPathComponent("dl-" + UUID().uuidString)
@@ -95,7 +96,7 @@ enum FileDownload {
             defer { if !closed { try? handle.close() } }
             var buffer = Data()
             buffer.reserveCapacity(65_536)
-            var total = 0
+            var total = 0, told = 0
             for try await byte in bytes {
                 total += 1
                 if total > limit { throw Failure.tooLarge }
@@ -103,6 +104,7 @@ enum FileDownload {
                 if buffer.count >= 65_536 {
                     try handle.write(contentsOf: buffer)
                     buffer.removeAll(keepingCapacity: true)
+                    if total - told >= 1 << 19 { told = total; progress(total, response.expectedContentLength) }
                 }
             }
             try handle.write(contentsOf: buffer)

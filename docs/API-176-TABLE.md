@@ -57,19 +57,19 @@
 | `app.bundles` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.close` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.data_path` | PARTIAL | đúng cho CHÍNH XtouchPR; bid app khác → nil + PLATFORM-LIMIT | Thông tin app khác — sandbox cấm | PLATFORM-LIMIT |
-| `app.front_bid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
-| `app.front_pid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
+| `app.front_bid` | PARTIAL | đúng khi XtouchPR ở phía trước; không thì nil + lý do | iOS không cho biết ứng dụng khác | PARTIAL |
+| `app.front_pid` | PARTIAL | đúng khi XtouchPR ở phía trước; không thì nil + lý do | iOS không cho biết ứng dụng khác | PARTIAL |
 | `app.input_text` | PENDING-PERMISSION | alias key.send_text | HID thật | Cần quyền Apple (HID) |
 | `app.install` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
-| `app.is_running` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
+| `app.is_running` | PARTIAL | chỉ cho chính XtouchPR; ứng dụng khác trả nil, 'PLATFORM-UNSUPPORTED' | iOS không cho biết ứng dụng khác | PARTIAL |
 | `app.localized_name` | PARTIAL | đúng cho CHÍNH XtouchPR; bid app khác → nil + PLATFORM-LIMIT | Thông tin app khác — sandbox cấm | PLATFORM-LIMIT |
 | `app.mem_base_address` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.mem_find` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.mem_read` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.mem_write` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.open_url` | CODE-READY | UIApplication.open | Chạy thật trên iPhone | Cần test iPhone |
-| `app.pid_for_bid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
-| `app.png_data_for_bid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
+| `app.pid_for_bid` | PARTIAL | chỉ cho chính XtouchPR; ứng dụng khác trả nil, 'PLATFORM-UNSUPPORTED' | iOS không cho biết ứng dụng khác | PARTIAL |
+| `app.png_data_for_bid` | PARTIAL | chỉ cho chính XtouchPR; ứng dụng khác trả nil, 'PLATFORM-UNSUPPORTED' | iOS không cho biết ứng dụng khác | PARTIAL |
 | `app.quit` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.run` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
 | `app.set_speed_add` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' | Không có API công khai (tiến trình/bộ nhớ/cài gỡ app khác) | PLATFORM-LIMIT |
@@ -94,7 +94,7 @@
 | `device.front_orien` | PARTIAL | UIDeviceOrientation → 0..3 (chỉ khi app ở trước) | Hướng app đang trước khi XtouchPR ở nền; ánh xạ CHƯA XÁC MINH | PLATFORM-LIMIT |
 | `device.ifaddrs` | FULL | getifaddrs (POSIX), test Linux | — | — |
 | `device.is_orien_locked` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
-| `device.is_screen_locked` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
+| `device.is_screen_locked` | PARTIAL | theo `isProtectedDataAvailable` | chỉ biết khi máy có mật mã, chậm vài giây | PARTIAL |
 | `device.is_vpn_on` | FULL | getifaddrs: utun/ipsec/ppp đang UP (heuristic) | Có thể dương tính giả với utun hệ thống | — |
 | `device.lock_orien` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.lock_screen` | PENDING-PERMISSION | key.press('LOCK') qua HID (PRELUDE), test K LOCK 1/0 | HID thật | Cần quyền Apple (HID) |
@@ -110,12 +110,12 @@
 | `device.turn_off_airplane` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_off_bluetooth` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_off_data` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
-| `device.turn_off_vpn` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
+| `device.turn_off_vpn` | PENDING-PERMISSION | như `vpnconf.connect`/`disconnect` | cần capability Personal VPN; chỉ VPN do XtouchPR tạo | PENDING-PERMISSION |
 | `device.turn_off_wifi` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_airplane` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_bluetooth` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_data` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
-| `device.turn_on_vpn` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
+| `device.turn_on_vpn` | PENDING-PERMISSION | như `vpnconf.connect`/`disconnect` | cần capability Personal VPN; chỉ VPN do XtouchPR tạo | PENDING-PERMISSION |
 | `device.turn_on_wifi` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.type` | CODE-READY | API công khai UIDevice/UIScreen/AudioServices; reset_idle = MocIdle (giữ màn sáng khi app mở) | Chạy thật trên iPhone | Cần test iPhone |
 | `device.udid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
@@ -178,7 +178,7 @@
 | `screen.keep` | PENDING-PERMISSION | đóng băng/nhả khung chụp (ensure_frame/gKeep), test với khung stub | Khung chụp hiện chỉ là cửa sổ app; chụp app khác cần quyền | Cần quyền Apple (chụp màn hình hệ thống) |
 | `screen.ocr_text` | PENDING-PERMISSION | thuật toán đủ dạng gốc (đa điểm, độ tương tự %, vùng, -1,-1), test với khung stub; host chụp = cửa sổ app (đã sửa lật trục Y + hướng xoay) | Chụp màn hình app khác | Cần quyền Apple (chụp màn hình hệ thống) |
 | `screen.rotate_xy` | FULL | logic C thuần: hướng toạ độ + phép xoay (AutoBridge.c, test screenorig/apicover) | — | — |
-| `screen.size` | CODE-READY | nativeBounds (pixel) theo hướng screen.init, số nguyên | Chạy thật trên iPhone | Cần test iPhone |
+| `screen.size` | CODE-READY | nativeBounds (pixel), không đổi theo `screen.init` như tài liệu, số nguyên | Chạy thật trên iPhone | Cần test iPhone |
 | `screen.unkeep` | PENDING-PERMISSION | đóng băng/nhả khung chụp (ensure_frame/gKeep), test với khung stub | Khung chụp hiện chỉ là cửa sổ app; chụp app khác cần quyền | Cần quyền Apple (chụp màn hình hệ thống) |
 | `sys.alert` | CODE-READY | (msg, giây_tự_đóng, title, b0, b1, b2) theo call-site gốc → chỉ số nút 0-based; hết giờ → nil,'timeout' (UIAlertController) | Chạy thật trên iPhone; giá trị trả khi hết giờ CHƯA XÁC MINH | Cần test iPhone |
 | `sys.available_memory` | CODE-READY | host iOS (task_info/host_statistics, nhật ký app, phiên bản app/iOS) | Chạy thật trên iPhone | Cần test iPhone |

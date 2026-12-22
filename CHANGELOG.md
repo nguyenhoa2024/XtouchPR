@@ -9,6 +9,13 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Script chỉ kết thúc khi mọi tác vụ, hẹn giờ một lần (`timer.after`) và sự kiện đã đăng ký kết thúc; lỗi trong tác vụ làm script lỗi.
 - `http.download`: máy chủ trả mã lỗi (404, 500…) thì trả `false, lý do`, không ghi trang lỗi vào tệp. `http.download`, `ftp.download` không bật tải tiếp chỉ thay tệp đích khi tải xong.
 - Nhật ký `log/script.log` đổi thành `log/sys.log`, tối đa 4000 dòng.
+- Hàm nghe sự kiện trả `true` thì ngừng nghe; `find_image` với vùng `0, 0, 0, 0` tìm cả ảnh; `replace_color(0x00000000, …)` trên ảnh có nền trong suốt chỉ đổi nền; `file.copy`/`file.move` chế độ `"mo"` ghi đè được tệp lên tệp. Tất cả theo handbook.
+- `file.set_line`, `file.insert_line` với nội dung `nil` báo lỗi thay vì ghi chữ "nil". `thread.wait` gọi trong hàm gọi lại của `gsub`, `table.sort`… báo lỗi thay vì treo.
+- **Thư mục chính là `/var/mobile/Media/1ferver`** như bản gốc khi hệ thống cho phép ghi ở đó; nếu không thì vẫn là Documents của ứng dụng. Dữ liệu cũ trong Documents không tự chuyển sang; ứng dụng báo một lần nơi đang để và cách đưa sang. Máy có cài bản gốc thì hai ứng dụng dùng chung thư mục này. Chi tiết: `docs/IOS-PATH-MATRIX.md` §2b1.
+- `find_image`: độ tin cậy là tương quan chuẩn hoá (`TM_CCOEFF_NORMED`) nên con số khác trước, ngưỡng đặt sẵn trong script cần xem lại; `find_all` trả mỗi chỗ khớp một kết quả.
+- `screen.size` trả kích thước vật lý, không đổi theo `screen.init`. `get_color` trên điểm bán trong suốt trả màu đã nhân alpha như tài liệu; `img:pixel` trả màu gốc.
+- `lfs.rmdir` chỉ xoá thư mục rỗng, `lfs.mkdir` chỉ tạo một cấp, `lfs.dir` ném lỗi khi không đọc được thư mục, như LuaFileSystem. `json.decode(nil)` trả `nil, lý do` thay vì ném.
+- `sys.reboot` trả `nil` và lý do iOS không cho.
 
 ### Mới
 - **CoreML**: `coreml.*` đủ các hàm của tài liệu — mô hình, tensor, tiền xử lý ảnh, YOLO/DB/CTC, tách từ WordPiece/BPE/SentencePiece (`docs/COREML.md`).
@@ -16,11 +23,18 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **`cv.*` chạy ở mọi bản dựng**: 13 hàm trước đây cần OpenCV nay có bản C thuần cho cùng kết quả; `image:cv_detect_templates` tìm được mẫu bị xoay, co giãn, nghiêng.
 - **Thư viện đi kèm**: `sqlite3`, `iconv`, `socket`/`mime`/`ltn12`, `openssl`, `lcurl`, `unix`, `cjson` (`docs/EXTLIBS.md`). LuaSocket cần bật trong Cài đặt → Tự động hóa.
 - **Thiết bị**: vào/gỡ Wi-Fi, thông tin Wi-Fi, VPN IKEv2/IPSec, âm lượng, sự kiện cuộc gọi, danh bạ nhiều mục.
+- `app.front_bid`, `front_pid`, `is_running`, `pid_for_bid`, `png_data_for_bid` trả lời được cho chính XtouchPR; `device.is_screen_locked` (máy có mật mã); `device.turn_on_vpn`, `turn_off_vpn` với VPN do XtouchPR tạo.
 - **Bản nháp** của tệp đang sửa sống qua lần ứng dụng bị tắt; tệp nhận từ ứng dụng khác chép ở nền, có tiến độ.
 - **Nút Dừng nổi** khi webview của script che màn hình.
+- Script ghi cứng đường dẫn `/var/mobile/Media/1ferver/…` (kể cả `/private/var/…`, `/var/jb/var/…`) chạy được không phải sửa, dù thư mục chính nằm ở đâu.
+- `image.vision_supported_recognition_languages`.
+- iPhone có tab **Khác** gom Nhật ký và các mục còn lại, thay cho danh sách "More" của hệ thống. Nút Hủy cho việc chép, nén, tải trong trình quản lý tệp.
 - Màn khởi động; widget có ba ngôn ngữ.
 
 ### Sửa lỗi
+- Web Control: các đường dẫn cũ (`/read_file`, `/rename_file`, `/api/file`…) không còn liệt kê, đọc hay đổi tên được `webcontrol.p12` (tệp chứa khoá riêng).
+- Dựng bằng SDK của Apple: `lchmod` bị header Darwin ẩn trong ba tệp C. `tests/darwin-headers.sh` kiểm mọi tệp C với header Darwin thật.
+- Đĩa đầy hoặc hết bộ mô tả tệp lúc mở ứng dụng không còn làm thư mục chính đổi sang nơi khác.
 - Mở thư mục, tài liệu, ảnh, JSON lớn, nén, kiểm giấy phép, khoá mật khẩu, phát âm thanh, nạp script: không còn chặn giao diện.
 - Dừng bấm trong lúc đang nạp script nay huỷ đúng lần chạy đó.
 - Mã giấy phép mới bị từ chối không còn làm mất giấy phép đang dùng.
@@ -34,9 +48,23 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `image:cv_find_image` với mẫu một màu trả đúng vị trí; `image:cv_compare_image` thấy cả khác biệt một điểm.
 - `sqlite3`: `db:rows(sql, {bảng})` gán đủ tham số; `db:exec` nhiều câu lệnh trả đúng tên cột. `lcurl`: bỏ tuỳ chọn phương thức có tác dụng, đọc đúng kích thước đã khai.
 - Web Control nhận thân `Transfer-Encoding: chunked` (trước đây `PUT /api/file` kiểu này làm tệp thành 0 byte); tệp và từ điển lớn hơn 256 KiB lưu được; tải tệp chậm quá 30 giây không còn bị cắt. WebDAV tôn trọng `If-Match`, `If-None-Match` lúc ghi, xoá, chép, chuyển.
-- Ảnh bán trong suốt: PNG, JPEG, album và bộ nhớ tạm ra đúng màu; `set_color`/`get_color` nhất quán giữa ảnh nạp từ tệp và ảnh tạo mới.
+- Ảnh bán trong suốt: PNG, JPEG, album và bộ nhớ tạm ra đúng màu; mọi hàm đọc, ghi, so màu và `cv.*` dùng cùng một màu với `get_color`, dù ảnh nạp từ tệp hay tạo mới.
 - `zip`: tên dài hơn 1024 byte đọc được; Dừng có tác dụng giữa lúc giải nén.
 - `file.remove("liên_kết/.")` không còn xoá nội dung thư mục mà liên kết trỏ tới; đường dẫn kết thúc bằng `.` hoặc `..` bị từ chối.
+- Trình soạn thảo: xoá dấu đóng ngoặc cuối tệp không còn nguy cơ sập; vệt vàng của cặp ngoặc không sót lại; thụt treo có tác dụng ngay khi mở tệp; dòng dài hàng trăm KB không còn khựng khi gõ dấu đóng.
+- Đổi kiểu xuống dòng không còn làm hỏng chuỗi JSON có U+2028; số dòng ở danh sách hàm khớp với trình soạn thảo.
+- Trình xem plist/JSON và SQLite giữ chữ tìm và vị trí cuộn khi quay lại; số thực của SQLite hiện `19.99` thay vì `19.989999999999998`; trình xem HTML có `alert`, `confirm`, `prompt` và mở được liên kết `target="_blank"`.
+- Giao diện XUI: đủ mọi khoá màu của tài liệu (mũi tên, màu nhấn, màu chọn, núm công tắc và thanh trượt, con trỏ, chữ gợi ý, màu lỗi/cảnh báo/hợp lệ); trang con theo màu của ô; nền trang và thanh điều hướng đổi màu được cả trên iOS 15.
+- Giao diện XUI: chữ có ký tự điều khiển (mã vạch GS1) lưu được; lựa chọn có giá trị là bảng; `max = math.huge`; tệp `.strings` có `//`, UTF-16; ô không lưu được giữ lại nội dung vừa gõ.
+- `table.deep_copy(_ENV)` ở đầu module giữ `print`, `dialog`, `key`, `coreml` gọi được; `require` trả lại mọi hàm của bảy module như tài liệu cam kết.
+- `sys.lchmod_r(thư_mục, "0644")` tới được các tệp bên trong. `http.table_to_form_urlencoded` không bỏ sót trường của mảng có chỗ trống. `ocr_text` tôn trọng `white_list`. `__gc` cuối script chạy hết cả khi bấm Dừng (tối đa 3 giây).
+- Dừng, Tạm dừng và hạn giờ có tác dụng cả khi script đang so mẫu rất lâu (`string.find`, `string.gsub`, LPeg).
+- Web Control: ứng dụng vào nền thì ngừng, quay lại thì tự chạy tiếp với cùng cổng và phiên đăng nhập; trung tâm điều khiển hay cuộc gọi đến không còn làm nó ngừng; màn hình được giữ sáng khi máy chủ đang chạy.
+- `find_image` trên khung 1170×2532: từ 20 giây còn 0,9 giây (đo trên máy tính); `downscale` không còn bỏ sót vị trí.
+- Ảnh: thu phóng và xoay không làm tối mép trong suốt; phép `cv.*` giữ độ trong suốt; số quá lớn hoặc NaN báo lỗi thay vì treo.
+- Đổi tên tệp sang đuôi khác thì hỏi, không tự nối đuôi cũ. Lỗi của thao tác tệp ghim dưới thanh đường dẫn. Hủy giữa lúc chép dọn phần dở, giữ phần đã xong.
+- Tác vụ hẹn giờ: lỗi cú pháp báo ngay lúc lưu; vuốt xuống không còn làm mất script đang soạn. Lua Studio tự lưu bản nháp.
+- Bản chia sẻ của nhật ký có đủ các sự kiện của ứng dụng và che tên tệp.
 - Dừng trong lúc iOS đang hỏi quyền: không còn xoá danh bạ hay ảnh sau khi người dùng cấp quyền. Dừng trước khi script kịp chạy thì script không chạy.
 - Đèn pin, âm thanh, sự kiện cuộc gọi mà script bật luôn được tắt khi script xong, kể cả `device.flash(true)`.
 - `plist.*`: tệp XML bị cắt cụt, đóng sai thẻ hoặc `<data>` hỏng trả `nil` thay vì dữ liệu thiếu; đọc được `&#65;`, CDATA, BOM; chuỗi không ghi được vào XML trả `nil`.

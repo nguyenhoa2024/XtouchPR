@@ -22,6 +22,13 @@ import SwiftUI
         guard kind == .done else { return }
         Task { try? await Task.sleep(nanoseconds: 4_000_000_000); dismiss(id) }
     }
+    /// Said once: the home folder moved to the original location and the files of an earlier version are still in the old one. Nothing is moved or deleted.
+    func homeMoved(from old: URL, to new: URL) {
+        let key = "homeMovedShown"
+        guard !UserDefaults.standard.bool(forKey: key) else { return }
+        UserDefaults.standard.set(true, forKey: key)
+        fail(String(format: tr("Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang."), new.path, old.path))
+    }
     func fail(_ text: String) { finish(UUID(), .failed, text) }
     func dismiss(_ id: UUID) { items.removeAll { $0.id == id } }
 
@@ -31,7 +38,7 @@ import SwiftUI
         let scoped = url.startAccessingSecurityScopedResource(), name = url.lastPathComponent, home = Explorer.home
         let id = begin(String(format: tr("Đang nhận “%@”…"), name))
         Task {
-            let got = await Task.detached(priority: .userInitiated) { Result { try IncomingDocument.store(url, into: home) } }.value
+            let got = await Task.detached(priority: .userInitiated) { Result { try IncomingDocument.store(url, into: home, inbox: AppScope.inbox) } }.value
             if scoped { url.stopAccessingSecurityScopedResource() }
             switch got {
             case .success(let saved):

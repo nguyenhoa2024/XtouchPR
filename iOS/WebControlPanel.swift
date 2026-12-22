@@ -93,13 +93,12 @@ struct WebControlPanel: View {
             }))
             .disabled(server.running || server.starting)
             if server.useTLS && !server.running && !server.starting {
-                Text(tr("Đặt chứng chỉ và khoá riêng trong Documents/webcontrol.p12. Nhập mật khẩu tệp mỗi lần bật HTTPS."))
+                Text(tr("Đặt chứng chỉ và khoá riêng vào tệp webcontrol.p12 trong thư mục chính. Nhập mật khẩu tệp mỗi lần bật HTTPS."))
                     .font(.footnote)
                 SecureField(tr("Mật khẩu webcontrol.p12"), text: $tlsPassword)
                     .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             }
-            Stepper(tr("Cổng") + ": " + String(webPort), value: $webPort, in: 1024...65535)
-                .disabled(server.running || server.starting)
+            PortField(title: tr("Cổng"), value: $webPort).disabled(server.running || server.starting)
             // allow_cors của bản gốc: cho trang web ở nguồn khác gọi API (vẫn cần token đăng nhập). Mặc định TẮT.
             Toggle(tr("Cho phép CORS (trang web khác gọi API)"), isOn: $allowCORS)
             if allowCORS {
@@ -115,6 +114,8 @@ struct WebControlPanel: View {
                     valueRow(tr("Địa chỉ"), value: url)
                 }
                 valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
+                Text(tr("Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại."))
+                    .font(.footnote).foregroundStyle(.secondary)
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.stop() }
             } else {
                 Button(tr("Bật máy chủ")) {
@@ -199,4 +200,30 @@ struct WebControlPanel: View {
         return address
     }
     #endif
+}
+
+/// Port field: type the number or use −/+. Values outside 1024…65535 are rejected, the old one stays.
+struct PortField: View {
+    let title: String
+    @Binding var value: Int
+    @State private var text = ""
+    @FocusState private var focused: Bool
+    private static let range = 1024 ... 65535
+    private var typed: Int? { Int(text).flatMap { Self.range.contains($0) ? $0 : nil } }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack {
+                Text(title)
+                TextField("1024–65535", text: $text).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(title)
+                    .toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }       // the number pad has no Return key
+                Stepper(title, value: $value, in: Self.range).labelsHidden()
+            }
+            if focused, typed == nil { Text(tr("Cổng phải là số từ 1024 đến 65535.")).font(.footnote).foregroundColor(.red) }
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: text) { _ in if focused, let n = typed, n != value { value = n } }
+        .onChange(of: value) { n in if !focused || typed != n { text = String(n) } }
+        .onChange(of: focused) { on in if !on { text = String(value) } }
+    }
 }

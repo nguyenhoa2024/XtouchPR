@@ -21,6 +21,7 @@
 
 #include <errno.h>
 #include <fcntl.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -29,6 +30,7 @@
 #include "lua.h"
 #include "lstate.h"
 #include "lgc.h"
+#include "mocpath.h"
 
 #ifndef O_CLOEXEC
 #define O_CLOEXEC 0
@@ -38,6 +40,7 @@ void moc_lua_hook_rearm (lua_State *L);
 void moc_lua_emergency_gc (lua_State *L);
 int moc_lua_hook_allow (lua_State *L, int on);
 FILE *moc_safe_fopen (const char *fname, const char *mode);
+void moc_lua_poll (lua_State *L);
 
 /* 3) Móc kiểm hủy sau resume (Lua/lcorolib.c). NULL = Lua gốc; engine (iOS/AutoBridge.c) đặt khi mở thư viện. */
 void (*moc_co_resume_check) (lua_State *L) = NULL;
@@ -61,6 +64,86 @@ int moc_lua_hook_allow (lua_State *L, int on) {
 void moc_lua_emergency_gc (lua_State *L) {
   global_State *g = G(L);
   if (completestate(g) && !g->gcstopem) luaC_fullgc(L, 1);
+}
+
+/* 6) moc_lua_poll: C code that runs for a long time inside ONE call (backtracking match, find, LPeg) executes no VM instruction, so the count hook never fires and
+**    Stop, Pause and deadlines do nothing. Those loops call this every 65,536 steps; it invokes the current hook as one count event. The hook may raise. */
+void moc_lua_poll (lua_State *L) {
+  lua_Hook h = L->hook;
+  if (h && (L->hookmask & LUA_MASKCOUNT) && L->allowhook && lua_checkstack(L, LUA_MINSTACK)) {
+    lua_Debug ar;
+    memset(&ar, 0, sizeof ar);
+    ar.event = LUA_HOOKCOUNT;
+    ar.currentline = -1;
+    ar.i_ci = L->ci;
+    h(L, &ar);
+  }
+}
+
+/* 7) moc_path_map / moc_path_home: see mocpath.h. Every thread that maps paths has called moc_path_home first (or was started by one that has), so the lock there also orders its reads. */
+static char path_home[MOC_PATH_MAX];
+static pthread_mutex_t path_mu = PTHREAD_MUTEX_INITIALIZER;
+void moc_path_home (const char *home) {
+  size_t n = home ? strlen(home) : 0;
+  while (n > 1 && home[n - 1] == '/') n--;
+  if (n >= sizeof path_home || home == NULL || home[0] != '/') n = 0;
+  pthread_mutex_lock(&path_mu);
+  if (strlen(path_home) != n || (n && memcmp(path_home, home, n) != 0)) {
+    if (n) memcpy(path_home, home, n);
+    path_home[n] = '\0';
+  }
+  pthread_mutex_unlock(&path_mu);
+}
+/* Next component of s and its length (0 = end). Repeated slashes and "." mean nothing, as in the kernel. */
+static const char *path_comp (const char *s, size_t *n) {
+  for (;;) {
+    while (*s == '/') s++;
+    *n = strcspn(s, "/");
+    if (*n != 1 || *s != '.') return s;
+    s++;
+  }
+}
+static int comp_is (const char *s, size_t n, const char *w) { return strlen(w) == n && memcmp(s, w, n) == 0; }
+/* What follows [/private]/var[/jb/var]/mobile/Media/1ferver in p ("" or "/..."); NULL = another folder. */
+static const char *past_original (const char *p, int *jb) {
+  static const char *const want[] = {"var", "mobile", "Media", "1ferver"};
+  size_t n, k;
+  int i;
+  const char *s = path_comp(p, &n), *t;
+  *jb = 0;
+  if (comp_is(s, n, "private")) s = path_comp(s + n, &n);
+  if (comp_is(s, n, "var")) {
+    t = path_comp(s + n, &k);
+    if (comp_is(t, k, "jb")) { s = path_comp(t + k, &n); *jb = 1; }
+  }
+  for (i = 0; ; i++) {
+    if (!comp_is(s, n, want[i])) return NULL;
+    if (i == 3) return s + n;
+    s = path_comp(s + n, &n);
+  }
+}
+/* Does ".." lead above the folder s starts in? */
+static int climbs (const char *s) {
+  size_t n;
+  long depth = 0;
+  for (s = path_comp(s, &n); n; s = path_comp(s + n, &n)) {
+    if (!comp_is(s, n, "..")) depth++;
+    else if (--depth < 0) return 1;
+  }
+  return 0;
+}
+const char *moc_path_map (const char *p, char *buf) {
+  const char *rest;
+  size_t h, r;
+  int jb;
+  if (p == NULL || p[0] != '/' || path_home[0] == '\0') return p;
+  rest = past_original(p, &jb);
+  if (rest == NULL || climbs(rest)) return p;  /* 1ferver/../x is a path outside the folder: leave it alone */
+  if (!jb && strcmp(path_home, "/var/mobile/Media/1ferver") == 0) return p;  /* already using the original location */
+  h = strlen(path_home); r = strlen(rest);
+  if (h + r >= MOC_PATH_MAX) return p;
+  memcpy(buf, path_home, h); memcpy(buf + h, rest, r + 1);
+  return buf;
 }
 
 /* Thiết bị ký tự được phép: trả lời ngay mỗi lần đọc VÀ có giới hạn tự nhiên cho read('a')/read('l'). */

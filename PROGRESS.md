@@ -4,8 +4,10 @@
 
 ## Vị trí hiện tại (đợt FD, 2026-12-22)
 - Workspace TEST, nhánh `build/moc-tipa`, chỉ commit trên máy; chưa push, chưa UPDATE MAIN, chưa build TIPA.
-- Xong ở mức mã: khớp handbook công khai (`docs/HANDBOOK-PARITY.md`: 689 tên, 503 chạy đủ, 0 chưa làm), CoreML, ONNX Runtime (tuỳ chọn), `cv.*` không cần OpenCV, 6 nhóm thư viện Lua, 90 lỗi giao diện.
-- Còn lại: vòng review chéo của Codex (FD9), rồi phần cần Xcode và máy thật (`docs/DEVICE-TEST-MATRIX.md` FB-01…FD-14).
+- Xong ở mức mã: khớp handbook công khai (`docs/HANDBOOK-PARITY.md`: 689 tên, 503 chạy đủ, 28 một phần, 27 cần quyền Apple, 0 chưa làm), CoreML, ONNX Runtime (tuỳ chọn), `cv.*` không cần OpenCV, 6 nhóm thư viện Lua, mọi khoá màu XUI. Review chéo tới R61.
+- Đường dẫn bản gốc: thư mục chính là `/var/mobile/Media/1ferver` khi hệ thống cho ghi, không thì Documents và engine dẫn đường dẫn viết cứng về đó (`docs/IOS-PATH-MATRIX.md` §2b1). Chưa thử trên máy.
+- R61: 44 lỗi đã vá (engine 14, giao diện 15, ảnh/`cv.*` 15). Kiểm lại sau vá: regression `r74: 86 PASS, rc 0`, sanitizer `lượt 9: 41 sạch, 0 hỏng, thêm bộ thư viện đi kèm dưới ASan/UBSan sạch`.
+- Còn lại: Codex xác minh R60 và R61 khi có lại hạn mức, rồi phần cần Xcode và máy thật (`docs/DEVICE-TEST-MATRIX.md` FB-01…FD-23). Chủ dự án: sửa dòng 4 của `Entitlements.plist`, gửi `.mobileprovision`.
 - Test có thư viện thật: `MOC_OPENCV_PREFIX=<gói OpenCV>` và `MOC_ORT_PREFIX=<onnxruntime-linux-x64>` trước `bash tests/run-automation.sh`; không đặt thì SKIP.
 
 ## Vị trí trước (đợt FB + FC, 2026-12-22)

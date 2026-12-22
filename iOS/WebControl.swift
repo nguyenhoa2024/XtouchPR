@@ -67,17 +67,40 @@ final class WebControlServer: ObservableObject {
 
     private init() {}
 
+    /// Server suspended because the app went to the background (iOS closes sockets) or the licence cannot be re-checked: enough to restart as before, logged-in browsers
+    /// stay logged in. Memory only.
+    private struct Parked { let port: UInt16, identity: sec_identity_t?, sessions: [String: (role: WebRole, expiry: Date)] }
+    private var parked: Parked?
+
     // MARK: - Vòng đời
 
     func setUseTLS(_ enabled: Bool) {
         guard !running, !starting, listener == nil else { return }
+        parked = nil
         useTLS = enabled
         UserDefaults.standard.set(enabled, forKey: "webUseTLS")
         lastError = nil
     }
 
-    func start(port: UInt16, tlsPassword: String = "") {
+    func start(port: UInt16, tlsPassword: String = "") { stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
+
+    /// Suspend and remember for `resume`. HTTPS still loading the .p12 has nothing to remember: stop.
+    func suspend() {
+        guard listener != nil || starting else { return }
+        guard !useTLS || tlsIdentity != nil else { stop(); return }
+        lock.lock(); let keep = sessions; lock.unlock()
+        let p = Parked(port: port, identity: tlsIdentity, sessions: keep)
         stop()
+        parked = p
+    }
+    func resume() {
+        guard let p = parked, listener == nil, !starting else { return }
+        parked = nil
+        lock.lock(); sessions = p.sessions.filter { $0.value.expiry > Date() }; lock.unlock()
+        serve(port: p.port) { if let i = p.identity { return i }; throw CocoaError(.fileReadUnknown) }
+    }
+
+    private func serve(port: UInt16, identity: @escaping () throws -> sec_identity_t) {
         guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
             lastError = tr("Cổng không hợp lệ."); return
         }
@@ -101,7 +124,7 @@ final class WebControlServer: ObservableObject {
                 return
             }
             do {
-                let identity = try WebTLS.localIdentity(password: tlsPassword)
+                let identity = try identity()
                 let opts = NWProtocolTLS.Options()
                 sec_protocol_options_set_local_identity(opts.securityProtocolOptions, identity)
                 let params = NWParameters(tls: opts, tcp: NWProtocolTCP.Options())
@@ -133,7 +156,7 @@ final class WebControlServer: ObservableObject {
                 switch state {
                 case .ready:
                     self.starting = false
-                    self.running = true; self.lastError = nil; self.publishStatus()
+                    self.running = true; self.lastError = nil; self.publishStatus(); self.publishSessionCount(gen: gen)
                 case .failed(let err):
                     self.lastError = err.localizedDescription; self.stop()
                 case .cancelled:
@@ -150,6 +173,7 @@ final class WebControlServer: ObservableObject {
     }
 
     func stop() {
+        parked = nil
         starting = false
         // Tăng epoch để vô hiệu mọi callback đang chờ; huỷ listener VÀ mọi kết nối đã nhận (P1).
         lock.lock()
@@ -214,6 +238,7 @@ final class WebControlServer: ObservableObject {
     }
 
     private func publishStatus() {
+        MocIdle.apply()                                    // a locked device kills the server: keep the screen on while serving
         var s = MocShared.loadStatus()
         s.webControlRunning = running
         s.webControlPort = running ? Int(port) : 0
@@ -1146,7 +1171,10 @@ extension WebControlServer {
     private static let compatReadLimit = 8 * 1024 * 1024
 
     /// Đường dẫn tương đối (gốc "lua/scripts/a.lua") -> URL trong Documents (iOS/WebPathPolicy.swift, test Linux).
-    static func compatPath(_ raw: String?) -> URL? { WebPathPolicy.resolve(raw, root: Explorer.home) }
+    static func compatPath(_ raw: String?) -> URL? {
+        guard !PathBytes.split(raw ?? "").contains(where: PathBytes.isPrivate) else { return nil }
+        return WebPathPolicy.resolve(raw, root: Explorer.home)
+    }
 
     private static func relative(_ url: URL) -> String { WebPathPolicy.relative(url, root: Explorer.home) }
 
@@ -1281,9 +1309,8 @@ extension WebControlServer {
         case ("PUT", "/api/script/selected"):
             // gốc: thân = tên tương đối thư mục script; không có -> thử như đường dẫn (ở đây: tương đối Documents).
             // Tên có dấu cách ở đầu/cuối: nếu đúng là một script trong danh sách thì là chính nó, không cắt thành tên của tệp khác.
-            var exact = String(decoding: req.body, as: UTF8.self)
+            let exact = String(decoding: req.body[..<(req.body.lastIndex { $0 != 10 && $0 != 13 }.map { $0 + 1 } ?? req.body.startIndex)], as: UTF8.self)
             let name = exact.trimmingCharacters(in: .whitespacesAndNewlines)
-            while let c = exact.utf8.last, c == 10 || c == 13 { exact = String(decoding: exact.utf8.dropLast(), as: UTF8.self) }
             let fm = FileManager.default
             var isDir: ObjCBool = false
             let spaced = exact.utf8.count == name.utf8.count ? nil : WebApiCompat.scriptsRoot(root).flatMap { d in WebApiCompat.scriptNames(in: d).contains { PathBytes.equal($0, exact) } ? d.appendingPathComponent(exact) : nil }
@@ -1710,7 +1737,7 @@ extension WebControlServer {
             guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: []) else {
                 compatReply(conn, 1, tr("Không đọc được thư mục")); return
             }
-            let list: [[String: Any]] = items.prefix(5000).map { (u: URL) -> [String: Any] in
+            let list: [[String: Any]] = items.filter { !PathBytes.isPrivate($0.lastPathComponent) }.prefix(5000).map { (u: URL) -> [String: Any] in
                 let v = try? u.resourceValues(forKeys: Set(keys))
                 return ["name": u.lastPathComponent,
                         "mode": (v?.isDirectory ?? false) ? "directory" : "file",

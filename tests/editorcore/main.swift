@@ -1,5 +1,6 @@
 // tests/editorcore — EditorCore + LuaScan (iOS/EditorCore.swift) chạy THẬT trên Linux: quy tắc gõ của khung UITextView.
 import Foundation
+let mocScriptLimit = 262_144   // as iOS/Compat.swift
 var fails = 0
 func check(_ ok: Bool, _ msg: String, line: Int = #line) { if !ok { print("FAIL [\(line)]: \(msg)"); fails += 1 } }
 typealias O = EditorCore.Options
@@ -76,6 +77,24 @@ eq(back("f(|)", br), "f|", "xoá cặp rỗng"); eq(back("x = \"|\"", br), "x = 
 eq(back("f(|x)", br), nil, "không phải cặp rỗng"); eq(back("        |x", ind), "    |x", "lùi một mức")
 eq(back("      |x", ind), "    |x", "lùi về mốc"); eq(back("a   |", ind), nil, "sau chữ"); eq(back("|a", ind), nil, "đầu văn bản")
 eq(back("    |", plain), nil, "không tự thụt -> hệ thống")
+// adjacent quotes where the one before the caret does not open (R60B-09)
+eq(back("x = \"\\\"|\"", br), nil, "nháy thoát rồi nháy đóng"); eq(back("f(\"a\"|\"b\")", br), nil, "nháy đóng rồi nháy mở"); eq(back("-- '|'", br), nil, "trong chú thích")
+eq(back("a\nx = '|'", br), "a\nx = |", "cặp nháy ở dòng sau")
+// long line: stepping over a closer must be linear and skip brackets inside strings/comments (R60B-03)
+eq(key("}", "t = {[\"}\"] = '{', {|}} -- }", br), "t = {[\"}\"] = '{', {}|} -- }", "bỏ ngoặc trong chuỗi")
+do {
+    let row = "{\"a\":[1,2,{\"b\":\"}\"}],\"c\":\"x\"},", line = "[" + String(repeating: row, count: 40_000) + "{}]", t0 = Date()
+    let ns = line as NSString, at = NSRange(location: ns.length - 2, length: 0)
+    let e = EditorCore.type("}", in: ns, at: at, br)
+    eq(e?.text, "", "bước qua } ở dòng 1,3 MB"); if Date().timeIntervalSince(t0) > 3 { print("FAIL: dòng dài mất \(Date().timeIntervalSince(t0)) s"); fails += 1 }
+}
+// function list counts lines like the editor (R60B-12)
+do {
+    let src = "-- a\u{0C}b\nlocal x = 1\u{0B}\r\n\rfunction f() end\n--[[ \u{2028} \u{0C} ]] g = function() end"
+    let starts = EditorCore.lineStarts(Array(src.utf16)), ns = src as NSString
+    for o in SourceOutline.functions(src) { check(o.line == EditorCore.line(starts, at: ns.range(of: o.name + (o.name == "f" ? "()" : " =")).location) + 1, "dòng của hàm \(o.name): \(o.line)") }
+    check(SourceOutline.functions(src).map(\.name) == ["f", "g"], "tên hàm")
+}
 // --- Tab
 eq(key("\t", "|x", plain), "    |x", "Tab 4"); eq(key("\t", "ab|", plain), "ab  |", "Tab tới mốc")
 eq(key("\t", "ab|", O(width: 4, soft: false)), "ab\t|", "Tab thật")

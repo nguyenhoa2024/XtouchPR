@@ -8,13 +8,13 @@
 
 1. **Một nguồn sự thật**: mọi đường dẫn gốc đến từ host iOS qua `FileManager`
    (Swift) và lộ cho Lua qua `app.bundle_path()` / `app.data_path()`. Không tầng
-   nào tự dựng UUID hay đường dẫn tuyệt đối.
+   nào tự dựng UUID hay đường dẫn tuyệt đối, trừ thư mục chính của bản gốc trong `iOS/AppScope.swift`.
 2. **RO vs RW tách bạch**: tài nguyên đóng gói đọc từ `bundle_path`; mọi ghi vào
-   `data_path` (Documents) hoặc Library/Caches/tmp. Xem IOS-PATH-MATRIX.md §3.
+   `data_path` (thư mục chính) hoặc Library/Caches/tmp. Xem IOS-PATH-MATRIX.md §3.
 3. **Tự khởi tạo**: thư mục con của app (`scripts/`, `lua/`, `images/`, `logs/`,
    `config/`) được tạo khi mở app lần đầu nếu chưa có (FIRST-LAUNCH-CHECKLIST.md).
 4. **Không phụ thuộc JB**: không `/var/jb`, không `/Applications`, không container
-   app khác. Chạy được trên iOS 15–17 non-JB.
+   app khác (`/var/mobile/Media/1ferver` là ngoại lệ có chủ ý). Chạy được trên iOS 15–17 non-JB.
 
 ## Thành phần và đường dẫn dùng
 
@@ -42,5 +42,5 @@
   logs/tmp dựng trên `app.data_path()`) — thuần Lua, Linux-test được. Chưa thêm để
   tránh mở rộng bề mặt chưa cần; `app.bundle_path()`+`app.data_path()` đã đủ dựng
   đường dẫn.
-- [ ] Cơ chế tương thích đường dẫn script cũ `/var/mobile/Media/1ferver/...` →
-  ánh xạ phần đuôi vào `data_path` (KHÔNG vượt sandbox). Thiết kế ở LUA-MODULE-PATHS.md.
+- [x] Đường dẫn script cũ `/var/mobile/Media/1ferver/...`: thư mục chính là đúng chỗ đó khi ghi được, ngược lại engine
+  tự dẫn về thư mục chính (`docs/IOS-PATH-MATRIX.md` §2b1).

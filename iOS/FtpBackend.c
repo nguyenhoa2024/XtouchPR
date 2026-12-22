@@ -2,7 +2,6 @@
    Dùng chung iOS (BSD sockets) + Linux. Không thư viện ngoài. An toàn bộ nhớ + đóng fd mọi nhánh. */
 #define _POSIX_C_SOURCE 200809L
 #include "FtpBackend.h"
-#include "FreshFile.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -18,6 +17,7 @@
 #include <sys/stat.h>
 #include <poll.h>
 #include <fcntl.h>
+#include "FreshFile.h"         /* after every system header (Lua/mocpath.h) */
 
 /* Mỗi phiên chạy trên một luồng, không giữ con trỏ sau khi trả kết quả. */
 static _Thread_local MocFtp *active;

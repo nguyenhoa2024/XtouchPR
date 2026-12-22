@@ -186,15 +186,38 @@ struct TaskEditor: View {
     @State private var kind: TaskTrigger.Kind
     @State private var useFile: Bool
     @State private var files: [String] = []
+    @State private var asking = false                 // "Discard changes?"
+    @State private var fault: String?                 // syntax error waiting for the user's decision
+    private let first: ScheduledTask
 
     init(task: ScheduledTask, onSave: @escaping (ScheduledTask) -> Void) {
         _task = State(initialValue: task)
+        first = task
         self.onSave = onSave
         _intervalMinutes = State(initialValue: min(1440, max(1, task.trigger.intervalSeconds / 60)))
         _hour = State(initialValue: min(23, max(0, task.trigger.hour)))
         _minute = State(initialValue: min(59, max(0, task.trigger.minute)))
         _kind = State(initialValue: task.trigger.kind)
         _useFile = State(initialValue: !(task.scriptFile ?? "").isEmpty)
+    }
+
+    /// The task as it would be saved now.
+    private var made: ScheduledTask {
+        var t = task
+        t.trigger.kind = kind
+        if intervalMinutes != min(1440, max(1, task.trigger.intervalSeconds / 60)) { t.trigger.intervalSeconds = intervalMinutes * 60 }
+        t.trigger.hour = hour
+        t.trigger.minute = minute
+        if !useFile { t.scriptFile = nil }
+        return t
+    }
+    private var changed: Bool {
+        let t = made
+        return t.name != first.name || !EditorCore.same(t.script, first.script) || t.scriptFile != first.scriptFile || t.trigger != first.trigger
+    }
+    private var time: Binding<Date> {
+        Binding(get: { Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date() },
+                set: { let c = Calendar.current.dateComponents([.hour, .minute], from: $0); hour = c.hour ?? hour; minute = c.minute ?? minute })
     }
 
     private var canSave: Bool {
@@ -217,14 +240,7 @@ struct TaskEditor: View {
                         Stepper(String(format: tr("Mỗi %d phút"), intervalMinutes),
                                 value: $intervalMinutes, in: 1...1440)
                     } else {
-                        HStack {
-                            Picker(tr("Giờ"), selection: $hour) {
-                                ForEach(0..<24, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-                            }
-                            Picker(tr("Phút"), selection: $minute) {
-                                ForEach(0..<60, id: \.self) { Text(String(format: "%02d", $0)).tag($0) }
-                            }
-                        }
+                        DatePicker(tr("Giờ chạy"), selection: time, displayedComponents: .hourAndMinute)
                     }
                 }
                 Section(tr("Nguồn script")) {
@@ -247,12 +263,7 @@ struct TaskEditor: View {
                 }
                 if !useFile {
                     Section(tr("Script Lua")) {
-                        TextEditor(text: $task.script)
-                            .accessibilityLabel(tr("Script Lua"))
-                            .textInputAutocapitalization(.never)
-                            .frame(minHeight: 160)
-                            .font(.system(.body, design: .monospaced))
-                            .mocAutocorrectionDisabled()
+                        CodeEditorBox(text: $task.script, title: tr("Script Lua"), minHeight: 200)          // same editor as Studio: no smart quotes, colours, full screen
                     }
                 }
             }
@@ -265,26 +276,37 @@ struct TaskEditor: View {
             }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Hủy")) { dismiss() }
+                    Button(tr("Hủy")) { if changed { asking = true } else { dismiss() } }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("Lưu")) { save() }
+                    Button(tr("Lưu")) { check() }
                         .disabled(!canSave)
                 }
             }
+            .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $asking, titleVisibility: .visible) {
+                Button(tr("Bỏ thay đổi"), role: .destructive) { dismiss() }
+                Button(tr("Tiếp tục sửa"), role: .cancel) {}
+            }
+            .alert(tr("Script có lỗi cú pháp"), isPresented: Binding(get: { fault != nil }, set: { if !$0 { fault = nil } })) {
+                Button(tr("Vẫn lưu"), role: .destructive) { save() }
+                Button(tr("Tiếp tục sửa"), role: .cancel) {}
+            } message: { Text(fault ?? "") }
         }
+        .interactiveDismissDisabled(changed)                      // swiping down (often meant to hide the keyboard) must not lose the script
     }
 
-    private func save() {
-        var t = task
-        t.trigger.kind = kind
-        if intervalMinutes != min(1440, max(1, task.trigger.intervalSeconds / 60)) {
-            t.trigger.intervalSeconds = intervalMinutes * 60
+    /// A syntax error in a scheduled task would only show at run time: report on save.
+    private func check() {
+        guard !useFile else { save(); return }
+        let source = task.script
+        Task {
+            let e = await Task.detached(priority: .userInitiated) { LuaRunner.syntaxError(source) }.value
+            if let e { fault = e } else { save() }
         }
-        t.trigger.hour = hour
-        t.trigger.minute = minute
+    }
+    private func save() {
+        var t = made
         if t.name.trimmingCharacters(in: .whitespaces).isEmpty { t.name = tr("Tác vụ") }
-        if !useFile { t.scriptFile = nil }
         onSave(t)
         dismiss()
     }

@@ -17,6 +17,10 @@ _ = put(a, "2"); check(try! IncomingDocument.store(a, into: home).lastPathCompon
 let i = put(home.appendingPathComponent("Inbox/a.lua"), "3")
 check(try! IncomingDocument.store(i, into: home).lastPathComponent == "a 3.lua" && text("a 3.lua") == "3" && !fm.fileExists(atPath: i.path), "tệp trong Inbox được chuyển")
 check(try! IncomingDocument.store(put(other.appendingPathComponent("không đuôi"), "4"), into: home).lastPathComponent == "không đuôi" && (try! IncomingDocument.store(other.appendingPathComponent("không đuôi"), into: home).lastPathComponent) == "không đuôi 2", "tên không đuôi")
+// the home folder is elsewhere: files in the Inbox of Documents are still moved, not left behind
+let away = top.appendingPathComponent("1ferver", isDirectory: true); try! fm.createDirectory(at: away, withIntermediateDirectories: true)
+let j = put(home.appendingPathComponent("Inbox/j.lua"), "7")
+check(try! IncomingDocument.store(j, into: away, inbox: home.appendingPathComponent("Inbox")).path == away.path + "/j.lua" && !fm.fileExists(atPath: j.path) && fm.fileExists(atPath: away.path + "/j.lua"), "Inbox outside the home folder")
 try! fm.createSymbolicLink(atPath: home.appendingPathComponent("l.txt").path, withDestinationPath: "hỏng")
 check(try! IncomingDocument.store(put(other.appendingPathComponent("l.txt"), "5"), into: home).lastPathComponent == "l 2.txt" && (try? fm.destinationOfSymbolicLink(atPath: home.appendingPathComponent("l.txt").path)) == "hỏng", "liên kết hỏng trùng tên không bị đè")
 try! fm.createDirectory(at: other.appendingPathComponent("gói.xpp/sub"), withIntermediateDirectories: true); _ = put(other.appendingPathComponent("gói.xpp/sub/m.lua"), "6")

@@ -41,7 +41,7 @@ Lua cv.*  →  iOS/AutoBridge.c (l_cv_*)  →  extern moc_host_cv_*  →  iOS/Cv
                  │ marshal Img(RGBA8888) ↔ buffer        │ OpenCV (host)
                  └ draw-ops thuần C: rectangle/set_to/get_structuring_element/put_text(PRELUDE)
 ```
-- **2026-12-22:** bản dựng không có OpenCV không còn trả lỗi: `iOS/CvFallback.h` (C thuần) làm đủ 13 hàm theo đúng công thức của OpenCV. `tests/cvdiff.cpp` so 11 416 phép với OpenCV 4.5.4 thật trên ảnh ngẫu nhiên: trùng từng byte và từng đỉnh đường viền (`hsv2rgb` cho phép lệch 1). So mẫu dùng FFT theo khối: khung 750×1334 với mẫu 100×100 mất khoảng 0,3 s trên máy bàn.
+- **2026-12-22:** bản dựng không có OpenCV không còn trả lỗi: `iOS/CvFallback.h` (C thuần) làm đủ 13 hàm theo đúng công thức của OpenCV. `tests/cvdiff.cpp` so 15 512 phép với OpenCV 4.5.4 thật trên ảnh ngẫu nhiên: trùng từng byte và từng đỉnh đường viền (`hsv2rgb` cho phép lệch 1). So mẫu dùng FFT theo khối: khung 750×1334 với mẫu 100×100 mất khoảng 0,3 s trên máy bàn.
 - Engine chỉ truyền RGBA8888 (`Img`) + tham số.
 - `cv.*` là **ADAPTATION trên ảnh RGBA**, KHÔNG tuyên bố trùng khít chữ ký "mat" của bản gốc (chưa đủ bằng chứng chữ ký gốc — xem `docs/API-EVIDENCE.md`).
 

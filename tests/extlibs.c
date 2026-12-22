@@ -184,7 +184,7 @@ int main(int argc, char **argv){
     for(int i=0;i<files;i++){ FILE *f = fopen(argv[i+2],"rb"); if(!f) return 2; size_t n = fread(lua[i],1,sizeof lua[i] - 1,f); fclose(f); if(!n || n == sizeof lua[i] - 1) return 2; }
     signal(SIGPIPE,SIG_DFL);
     if(chdir(argv[1])) return 2;
-    setenv("EXT_DIR",argv[1],1); setenv("EXT_VAR","gia tri",1);
+    setenv("MOC_STUB_DATA",argv[1],1); setenv("EXT_DIR",argv[1],1); setenv("EXT_VAR","gia tri",1);
     char p[16]; serve(http_main,&http_port); serve(mute_main,&mute_port); serve(ftp_main,&ftp_port);
     snprintf(p,sizeof p,"%d",http_port); setenv("HTTP_PORT",p,1); snprintf(p,sizeof p,"%d",mute_port); setenv("MUTE_PORT",p,1); snprintf(p,sizeof p,"%d",ftp_port); setenv("FTP_PORT",p,1);
     mode_t m0 = umask(022); umask(m0); char cwd0[4096], cwd1[4096]; if(!getcwd(cwd0,sizeof cwd0)) return 2;

@@ -99,7 +99,7 @@
 | image.new(w,h,rgba) | w,h số nguyên>0; rgba chuỗi dài đúng w*h*4 | ảnh hoặc `nil,err` | sai độ dài/kích thước → nil,err | MOC |
 | image.load_file(path) | đường dẫn | ảnh hoặc `nil,err` | decode lỗi → nil,err | ≈ image |
 | img:size() | — | w,h | — | MOC |
-| img:pixel(x,y) | 1-based | r,g,b,a (0..255) hoặc nil nếu ngoài biên | — | ≈ color |
+| img:pixel(x,y) | 1-based | r,g,b,a (0..255, màu gốc như `get_color`) hoặc nil nếu ngoài biên | — | ≈ color |
 | img:crop(x,y,w,h) | 1-based top-left | ảnh mới hoặc `nil,err` | ngoài biên → nil,err | image |
 | img:compare(other [,tol]) / image.compare(a,b [,tol]) | tol dung sai mỗi kênh (mặc định 0) | tỉ lệ khớp 0..1, hoặc `nil,err` nếu khác kích thước | — | ≈ image |
 

@@ -203,11 +203,12 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private var tokens: [LuaScan.Token] = []
     private var version = 0, scanned = -1
     private var painted = NSRange(location: 0, length: 0)
-    private var pair: (Int, Int)?
+    private var pair: [Int] = []                  // highlighted brackets; shifted with every edit so the right ones are cleared
     private var scan: ScanTicket?
     private var seeded = false                    // đã nạp nội dung đầu tiên / người dùng đã sửa -> mọi lần thay sau đều hoàn tác được
     private var paragraphs: [Int: NSParagraphStyle] = [:]
     private var charWidth: CGFloat = 8
+    private var measured: CGFloat = 0             // width the hanging indents were computed for
     private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
 
     override init(frame: CGRect) {
@@ -250,6 +251,14 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         gutter.isHidden = w == 0
         gutter.frame = CGRect(x: 0, y: 0, width: w, height: bounds.height)
         textView.frame = CGRect(x: w, y: 0, width: max(0, bounds.width - w), height: bounds.height)
+        if textView.bounds.width != measured, textView.markedTextRange == nil {          // first layout, rotation, split view: hanging indents may change
+            measured = textView.bounds.width
+            if config.hanging, config.wraps, paragraphs.contains(where: { $0.value.headIndent != headIndent($0.key) }) {
+                paragraphs.removeAll()
+                restyle(NSRange(location: 0, length: storage.length))
+                painted = NSRange(location: 0, length: 0)
+            }
+        }
         gutter.setNeedsDisplay()
         paintVisible()
     }
@@ -351,12 +360,18 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         textView.naturalWidth = inner + textView.textContainerInset.left + textView.textContainerInset.right
     }
 
+    /// Hanging indent is at most half the view; no limit before the first layout.
+    private func headIndent(_ columns: Int) -> CGFloat {
+        let want = CGFloat(columns + 2) * charWidth
+        return measured > 0 ? min(want, measured * 0.5) : want
+    }
+
     private func paragraph(_ columns: Int) -> NSParagraphStyle {
         if let p = paragraphs[columns] { return p }
         let p = NSMutableParagraphStyle()
         p.tabStops = []
         p.defaultTabInterval = charWidth * CGFloat(config.options.columns)
-        if config.hanging && config.wraps { p.headIndent = min(CGFloat(columns + 2) * charWidth, max(0, textView.bounds.width * 0.5)) }
+        if config.hanging && config.wraps { p.headIndent = headIndent(columns) }
         paragraphs[columns] = p
         return p
     }
@@ -379,7 +394,6 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             if p > NSMaxRange(range) { break }
         }
         storage.endEditing()
-        pair = nil
     }
 
     // MARK: văn bản
@@ -424,7 +438,11 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     }
 
     func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
-        if mask.contains(.editedCharacters) { pending.add(range, delta: delta); sent = nil }
+        guard mask.contains(.editedCharacters) else { return }
+        pending.add(range, delta: delta)
+        sent = nil
+        let end = NSMaxRange(range) - delta                                    // end of the replaced range; brackets inside it are gone with their attributes
+        pair = pair.compactMap { $0 < range.location ? $0 : ($0 >= end ? $0 + delta : nil) }
     }
 
     /// Văn bản vừa đổi quanh `range`: tính lại dòng, thụt treo, bề rộng, hẹn tách token.
@@ -469,7 +487,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
 
     /// Tô màu phần đang thấy (thêm lề) — không tô cả tệp 256 KiB sau mỗi phím.
     private func paintVisible() {
-        guard config.lua, scanned == version, storage.length > 0, textView.markedTextRange == nil else { return }
+        guard config.lua, scanned == version, pending.isEmpty, storage.length > 0, textView.markedTextRange == nil else { return }
         let seen = visibleCharacters()
         if painted.length > 0, painted.location <= seen.location, NSMaxRange(painted) >= NSMaxRange(seen) { return }
         let a = max(0, seen.location - 2000), b = min(storage.length, NSMaxRange(seen) + 2000)
@@ -485,15 +503,17 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     }
 
     private func markPair() {
-        if let p = pair {
-            for i in [p.0, p.1] where i < storage.length { storage.removeAttribute(.backgroundColor, range: NSRange(location: i, length: 1)) }
-            pair = nil
-        }
+        // UITextView reports the selection change BEFORE the text change: tokens and positions still belong to the old text and would write out of bounds. Wait for textViewDidChange.
+        guard pending.isEmpty else { return }
+        for i in pair where i < storage.length { storage.removeAttribute(.backgroundColor, range: NSRange(location: i, length: 1)) }
+        pair = []
         guard config.lua, scanned == version, textView.isFirstResponder, textView.selectedRange.length == 0,
               textView.markedTextRange == nil,
               let p = EditorCore.bracketPair(units, tokens: tokens, caret: textView.selectedRange.location) else { return }
-        for i in [p.0, p.1] { storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.35), range: NSRange(location: i, length: 1)) }
-        pair = p
+        for i in [p.0, p.1] where i < storage.length {
+            storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.35), range: NSRange(location: i, length: 1))
+            pair.append(i)
+        }
     }
 
     private func reportSelection() {
@@ -654,6 +674,7 @@ struct CodeEditor: UIViewRepresentable {
     let config: CodeEditorConfig
     let proxy: CodeEditorProxy
     var label = ""
+    var paused = false                            // another editor is editing the same text: take the text only when shown again
     var onBegin: (() -> Void)? = nil
 
     func makeUIView(context: Context) -> CodeEditorView {
@@ -668,7 +689,7 @@ struct CodeEditor: UIViewRepresentable {
     func updateUIView(_ view: CodeEditorView, context: Context) {
         connect(view)
         view.configure(config)
-        view.setText(text)
+        if !paused { view.setText(text) }
     }
 
     private func connect(_ view: CodeEditorView) {
@@ -729,7 +750,7 @@ struct CodeEditorBox: View {
     var body: some View {
         VStack(spacing: 6) {
             bar(inline, picking: $picking, expand: { place = inline.selection; expanded = true })
-            CodeEditor(text: $text, config: config, proxy: inline, label: title) {
+            CodeEditor(text: $text, config: config, proxy: inline, label: title, paused: expanded) {
                 if autoFullscreen && !DeviceClass.isPad { place = inline.selection; expanded = true }
             }
             .frame(minHeight: minHeight)

@@ -169,7 +169,7 @@ int main(void){
         "  assert(not pcall(screen.find_image,p,100,'x')) end\n"
         /* R2-06: draw_image straight-alpha lên nền trong suốt giữ màu; R2-07: tự vẽ chồng lấn đúng */
         "do local dst=image.new(1,1) local src=image.new(1,1) src:set_color(0,0,0x80FF0000)\n"
-        "  dst:draw_image(src) assert(dst:get_color(0,0)==0xFF0000, string.format('%06X',dst:get_color(0,0)))\n"
+        "  dst:draw_image(src) assert(dst:get_color(0,0)==0x800000 and dst:pixel(1,1)==255, string.format('%06X',dst:get_color(0,0)))\n"
         "  assert(select(4,dst:pixel(1,1))==128)\n"
         "  local op=image.new(1,1) op:set_color(0,0,0x0000FF) op:draw_image(src)\n"
         "  local r,g,b,a=op:pixel(1,1) assert(a==255 and r==128 and b==127, r..','..b)\n"
@@ -288,13 +288,13 @@ int main(void){
         /* hướng: home phải (1) — khung xoay 4x6, (lx,ly)=(1,4) <=> vật lý (x,y)=(6-1-4,1)=(1,1) */
         "assert(screen.init(1)==0)\n"
         "local w=0 do local im=screen.image() w=im:width() assert(im:width()==4 and im:height()==6) end\n"
-        "do local sw,sh=screen.size() assert(sw==4 and sh==6 and screen.width()==4 and screen.height()==6, 'size theo hướng logic')\n"
-        "  assert(screen.get_color(sw-1,sh-1)~=nil) end\n"
+        "do local sw,sh=screen.size() assert(sw==6 and sh==4 and screen.width()==4 and screen.height()==6, 'size: vật lý như tài liệu; width/height (mở rộng): theo hướng logic')\n"
+        "  assert(screen.get_color(screen.width()-1,screen.height()-1)~=nil) end\n"
         "assert(screen.get_color(1,1)==0x112233 and screen.get_color(1,0)==0x445566, string.format('%06X',screen.get_color(1,1)))\n"   /* vật lý (4,1) */
         "x,y=screen.find_color(0x0000FF,100) assert(x==3 and y==4, x..','..y)\n"                    /* vật lý (1,3) */
         "assert(touch.down(1,3,4)==true and touch.up(1)==true)\n"                                  /* -> vật lý 1,3 */
         "local rx,ry=screen.rotate_xy(1,3,1) assert(rx==3 and ry==4)\n"
-        "assert(screen.init_home_on_bottom()==true)\n"
+        "assert(screen.init_home_on_bottom()==1)\n"
         "do local sw,sh=screen.size() assert(sw==6 and sh==4) end\n"
         "assert(screen.get_color(4,1)==0x112233)\n"
         /* key: phím lạ -> nil,err (không gửi sự kiện) */

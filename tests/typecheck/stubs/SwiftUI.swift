@@ -249,11 +249,11 @@ extension Label where T == Text, I == Image { public init<S: StringProtocol>(_ t
 public struct Toggle<L: View>: _Leaf { public init(isOn: Binding<Bool>, @ViewBuilder label: () -> L) {} }
 extension Toggle where L == Text { public init<S: StringProtocol>(_ t: S, isOn: Binding<Bool>) {}; @_disfavoredOverload public init(_ t: LocalizedStringKey, isOn: Binding<Bool>) {} }
 public struct TextField<L: View>: _Leaf {}
-extension TextField where L == Text { public init<S: StringProtocol>(_ t: S, text: Binding<String>) {}; @_disfavoredOverload public init(_ t: LocalizedStringKey, text: Binding<String>) {}
+extension TextField where L == Text { public init<S: StringProtocol>(_ t: S, text: Binding<String>) {}; public init<S: StringProtocol>(_ t: S, text: Binding<String>, prompt: Text?) {}; @_disfavoredOverload public init(_ t: LocalizedStringKey, text: Binding<String>) {}
     public init<S: StringProtocol, F: ParseableFormatStyle>(_ t: S, value: Binding<F.FormatInput>, format: F, prompt: Text? = nil) where F.FormatOutput == String {}
     public init<S: StringProtocol, F: ParseableFormatStyle>(_ t: S, value: Binding<F.FormatInput?>, format: F, prompt: Text? = nil) where F.FormatOutput == String {} }
 public struct SecureField<L: View>: _Leaf {}
-extension SecureField where L == Text { public init<S: StringProtocol>(_ t: S, text: Binding<String>) {} }
+extension SecureField where L == Text { public init<S: StringProtocol>(_ t: S, text: Binding<String>) {}; public init<S: StringProtocol>(_ t: S, text: Binding<String>, prompt: Text?) {} }
 public struct TextEditor: _Leaf { public init(text: Binding<String>) {} }
 public struct Slider<L: View, V: View>: _Leaf {}
 extension Slider where L == EmptyView, V == EmptyView {
@@ -537,6 +537,7 @@ extension View {
     public func accessibilityHidden(_ h: Bool) -> some View { self }
     public func accessibilityAddTraits(_ t: AccessibilityTraits) -> some View { self }
     public func accessibilityIdentifier(_ s: String) -> some View { self }
+    public func accessibilityRepresentation<V: View>(@ViewBuilder representation: () -> V) -> some View { self }
     public func accessibilityElement(children: AccessibilityChildBehavior = .ignore) -> some View { self }
     public func accessibilityAction(_ k: AccessibilityActionKind = .default, _ h: @escaping () -> Void) -> some View { self }
     public func accessibilityAction<S: StringProtocol>(named: S, _ h: @escaping () -> Void) -> some View { self }

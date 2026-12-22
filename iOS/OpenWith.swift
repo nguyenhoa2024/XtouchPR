@@ -45,6 +45,8 @@ enum OpenWith {
 
     /// Trình người dùng chọn làm mặc định cho từng đuôi ("Luôn mở .xyz bằng…"): đuôi thường -> rawValue. Khoá UserDefaults.
     static let savedKey = "openWithDefaults"
+    /// Bumped on every change: visible screens read it (@AppStorage) and redraw with the new viewer.
+    static let revisionKey = "openWithRevision"
     static func viewer(for url: URL, saved: [String: String]) -> Viewer {
         saved[url.pathExtension.lowercased()].flatMap(Viewer.init(rawValue:)) ?? defaultViewer(url)
     }
@@ -55,6 +57,7 @@ enum OpenWith {
         var all = saved
         all[ext.lowercased()] = viewer?.rawValue
         if all.isEmpty { UserDefaults.standard.removeObject(forKey: savedKey) } else { UserDefaults.standard.set(all, forKey: savedKey) }
+        UserDefaults.standard.set(UserDefaults.standard.integer(forKey: revisionKey) &+ 1, forKey: revisionKey)
     }
 
     /// Danh sách cho menu "Mở bằng…": trình mặc định đứng đầu, sau đó các trình còn lại theo thứ tự cố định, không trùng.

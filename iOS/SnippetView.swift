@@ -241,7 +241,7 @@ struct SnippetMenu: View {
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = false } } }
                 }
                 .sheet(isPresented: Binding(get: { running != nil }, set: { if !$0 { running = nil } })) {
-                    if let f = running { SnippetScreen(source: .init(bundle: nil, file: f.path)) { v in open = false; if let v { insert(v.text) } } }
+                    if let f = running { SnippetScreen(source: .init(bundle: nil, file: f.path)) { v in open = false; if let v { insert(v.output) } } }
                 }
             }
     }

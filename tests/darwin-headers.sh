@@ -1,0 +1,22 @@
+#!/bin/bash
+# Type-checks the app's C files with clang for arm64 iOS against real Darwin C headers: catches declarations Apple hides or lacks, which a Linux build cannot see.
+# Not an Xcode build. Usage: MOC_DARWIN_INCLUDE=<folder with TargetConditionals.h> bash tests/darwin-headers.sh
+# The headers are not part of this repository. Source used: PyPI package ziglang 0.17.1, folder ziglang/lib/libc/include/any-darwin-any.
+# Files that need Apple frameworks (CoreFoundation, CommonCrypto) are listed as skipped, never as passed.
+cd "$(dirname "$0")/.." || exit 1
+H=${MOC_DARWIN_INCLUDE:-}
+[ -f "$H/TargetConditionals.h" ] || { echo "DARWIN HEADERS SKIPPED (MOC_DARWIN_INCLUDE not set)"; exit 0; }
+command -v clang > /dev/null || { echo "DARWIN HEADERS SKIPPED (no clang)"; exit 0; }
+R=$(clang -print-resource-dir) || exit 1
+ok=0 bad=0 skipped=""
+for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c; do
+  case "$f" in
+    iOS/HID.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
+    */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)
+  esac
+  if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types \
+      -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I tests/sqlite "$f" 2>&1); then ok=$((ok+1))
+  else bad=$((bad+1)); echo "$out" | grep -E "error" | head -5; fi
+done
+echo "skipped (need Apple frameworks):$skipped"
+[ $bad = 0 ] && echo "DARWIN HEADERS OK ($ok files)" || { echo "DARWIN HEADERS FAILED ($bad of $((ok+bad)) files)"; exit 1; }

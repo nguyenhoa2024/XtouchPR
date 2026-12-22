@@ -5,6 +5,7 @@ import UIKit
 struct ObjectViewer: View {
     let url: URL
     @State private var tree: ObjectTree?
+    @State private var shown: URL?
     @State private var failure = ""
 
     var body: some View {
@@ -15,14 +16,18 @@ struct ObjectViewer: View {
         }
         .navigationTitle(url.lastPathComponent)
         .task(id: url) {
+            guard shown != url else { return }                    // back from a child: keep the tree, the query and the scroll position
             tree = nil; failure = ""
             let target = url
             do {
                 let got = try await Task.detached { () -> ObjectTree in
-                    guard let data = WebApiCompat.readRegular(target, limit: ObjectTree.maxBytes) else { throw ObjectTree.Failure.tooLarge }
+                    guard let data = WebApiCompat.readRegular(target, limit: ObjectTree.maxBytes) else {
+                        if access(target.path, R_OK) != 0 { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+                        throw ObjectTree.Failure.tooLarge
+                    }
                     return try ObjectTree.parse(data)
                 }.value
-                if !Task.isCancelled { tree = got }
+                if !Task.isCancelled { tree = got; shown = target }
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }

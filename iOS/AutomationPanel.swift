@@ -23,12 +23,7 @@ struct AutomationPanel: View {
             }
             .id(selectedScript)
             Section(tr("Script tự động")) {
-                TextEditor(text: $script)
-                    .accessibilityLabel(tr("Script tự động"))
-                    .textInputAutocapitalization(.never)
-                    .frame(minHeight: 150)
-                    .font(.system(.body, design: .monospaced))
-                    .mocAutocorrectionDisabled()
+                CodeEditorBox(text: $script, title: tr("Script tự động"), minHeight: 200)
                 HStack {
                     Button { host.run(script, viaApp: true) } label: {
                         Label(tr("Chạy"), systemImage: "play.fill")

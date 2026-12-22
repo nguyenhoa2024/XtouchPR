@@ -13,7 +13,7 @@ Chi tiết: NATIVE-LUA-MATRIX.md.
 
 ## 2. `cv.*` ở bản dựng mặc định
 Không còn stub (2026-12-22). `iOS/CvBridge.mm` không có OpenCV thì dùng `iOS/CvFallback.h`: C thuần, cùng công thức, `tests/cvdiff.cpp`
-so 11 416 phép với OpenCV thật không khác điểm nào. **Chưa chạy trên thiết bị.**
+so 15 512 phép với OpenCV thật không khác điểm nào. **Chưa chạy trên thiết bị.**
 
 ## 3. Host-gated (stub trên Linux test, thật trên iOS — CHƯA device-test)
 Trên Linux các hàm sau dùng hoststub (giá trị tổng hợp), hành vi THẬT chỉ có trên iOS và **chưa chạy thiết bị**:

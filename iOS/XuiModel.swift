@@ -71,7 +71,7 @@ enum XuiValue: Codable, Equatable {
         switch self {
         case .int(let i): return Double(i)
         case .double(let d): return d.isNaN ? nil : d
-        case .string(let s): return Double(s.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isNaN ? nil : $0 }
+        case .string(let s): return Double(s.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isFinite ? $0 : nil }
         default: return nil
         }
     }
@@ -102,6 +102,17 @@ enum XuiValue: Codable, Equatable {
         default: return nil
         }
     }
+    /// Text to WRITE to a file or insert into code: enough digits to read back, tables as JSON. (`text` is for display.)
+    var output: String {
+        switch self {
+        case .double(let d): return Int(exactly: d).map(String.init) ?? "\(d)"
+        case .array, .dict:
+            let enc = JSONEncoder()
+            enc.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
+            return (try? enc.encode(self)).map { String(decoding: $0, as: UTF8.self) } ?? text
+        default: return text
+        }
+    }
     /// Dạng chữ để hiển thị.
     var text: String {
         switch self {
@@ -115,7 +126,7 @@ enum XuiValue: Codable, Equatable {
         case .dict(let d): return d.keys.sorted().joined(separator: ", ")
         }
     }
-    static func format(_ d: Double) -> String { Int(exactly: d).map(String.init) ?? String(format: "%.6g", d) }
+    static func format(_ d: Double) -> String { Int(exactly: d).map(String.init) ?? String(format: "%.10g", d) }
 }
 
 /// Màu và kiểu của tài liệu; ô/tài liệu con đè lên cha.
@@ -180,7 +191,8 @@ struct XuiCell: Identifiable {
     func text(_ k: String) -> String { raw[k]?.text ?? "" }
     func flag(_ k: String, _ fallback: Bool = false) -> Bool { raw[k]?.bool ?? fallback }
     func number(_ k: String, _ fallback: Double) -> Double { raw[k]?.number ?? fallback }
-    func count(_ k: String) -> Int? { raw[k]?.int.flatMap { $0 >= 0 ? $0 : nil } }
+    /// Non-negative integer; numeric strings too, as `count` in xui.lua.
+    func count(_ k: String) -> Int? { (raw[k]?.int ?? raw[k]?.string.flatMap { _ in raw[k]?.number }.flatMap { Int(exactly: $0) }).flatMap { $0 >= 0 ? $0 : nil } }
     var label: String { text("label") }
     var readonly: Bool { flag("readonly") }
     var icon: String? { raw["iconFull"]?.string }
@@ -238,10 +250,10 @@ enum XuiRules {
             if case .string = v { return Int(exactly: x).map { .int($0) } ?? .double(x) }
             return x == n ? v : (Int(exactly: x).map { .int($0) } ?? .double(x))
         case .DateTime?:
-            if !c.text("format").isEmpty { return v.string != nil ? v : nil }
+            if !c.text("format").isEmpty, mode(c) != .interval { return v.string != nil ? v : nil }
             return v.number.flatMap { Int(exactly: $0.rounded(.down)) }.map { .int($0) }
         case .Segment?, .Option?: return option(v)
-        case .Radio?: return option(v.array?.first ?? v)
+        case .Radio?: return option(v) ?? v.array?.first.flatMap(option)              // the value itself may be a table
         case .Checkbox?, .MultipleOption?, .OrderedOption?:
             var out: [XuiValue] = []
             let max = c.count("maxCount") ?? .max
@@ -344,7 +356,7 @@ enum XuiRules {
     static func mode(_ c: XuiCell) -> DateMode { DateMode(rawValue: c.text("mode").lowercased()) ?? .datetime }
     static func formatter(_ c: XuiCell) -> DateFormatter? {
         let f = c.text("format")
-        guard !f.isEmpty else { return nil }
+        guard !f.isEmpty, mode(c) != .interval else { return nil }          // intervals are always stored in seconds
         let d = DateFormatter()
         d.locale = Locale(identifier: "en_US_POSIX"); d.dateFormat = f
         return d
@@ -364,8 +376,16 @@ enum XuiRules {
 
     // Liên kết & hành động
     enum Target: Equatable { case interface(String), file(String), web(URL), bad }
+    /// `URL(string:)` before iOS 17 returns nil for unescaped text ("https://…/文档"): escape and retry.
+    static func web(_ s: String) -> URL? {
+        if let u = URL(string: s), u.scheme != nil { return u }
+        guard s.range(of: "^[A-Za-z][A-Za-z0-9+.-]*:", options: .regularExpression) != nil else { return nil }
+        var keep = CharacterSet.urlQueryAllowed
+        keep.insert(charactersIn: "#%")
+        return s.addingPercentEncoding(withAllowedCharacters: keep).flatMap { URL(string: $0) }
+    }
     static func target(_ url: String) -> Target {
-        if let u = URL(string: url), let s = u.scheme?.lowercased(), s == "http" || s == "https" { return u.host?.isEmpty == false ? .web(u) : .bad }
+        if let u = web(url), let s = u.scheme?.lowercased(), s == "http" || s == "https" { return u.host?.isEmpty == false ? .web(u) : .bad }
         guard !url.isEmpty, !url.utf8.contains(0), !PathBytes.hasPrefix(url, "/"), !PathBytes.split(url).contains(where: { PathBytes.equal($0, "..") }) else { return .bad }
         return PathBytes.hasExtension(url, "xui") || PathBytes.hasExtension(url, "xuic") ? .interface(url) : .file(url)
     }
@@ -406,6 +426,16 @@ struct XuiStore {
         !d.isEmpty && d.utf8.count <= 200 && !PathBytes.hidden(d) && !d.utf8.contains { $0 == PathBytes.slash || $0 < 32 }
     }
     private func file(_ d: String) -> URL? { XuiStore.valid(d) ? root.appendingPathComponent("uicfg/" + d + ".plist", isDirectory: false) : nil }
+    /// XML 1.0 cannot hold control characters (GS1 codes, odd pasted text): store binary then, scripts and UI read both.
+    static func xmlSafe(_ s: String) -> Bool { s.unicodeScalars.allSatisfy { ($0.value >= 32 && $0.value & 0xFFFE != 0xFFFE) || $0.value == 9 || $0.value == 10 || $0.value == 13 } }
+    static func xmlSafe(_ v: XuiValue) -> Bool {
+        switch v {
+        case .string(let s): return xmlSafe(s)
+        case .array(let a): return a.allSatisfy(xmlSafe)
+        case .dict(let d): return d.allSatisfy { xmlSafe($0.key) && xmlSafe($0.value) }
+        default: return true
+        }
+    }
     private func locked<T>(_ work: () -> T) -> T { moc_xui_lock(); defer { moc_xui_unlock() }; return work() }
 
     /// nil = tệp có mà không mở được / quá lớn / không giải mã được (không được ghi đè); [:] = chưa có.
@@ -425,7 +455,7 @@ struct XuiStore {
             guard var all = load(d) else { return false }
             for (k, v) in change { all[k] = v }
             let enc = PropertyListEncoder()
-            enc.outputFormat = .xml
+            enc.outputFormat = all.values.allSatisfy(XuiStore.xmlSafe) && all.keys.allSatisfy(XuiStore.xmlSafe) ? .xml : .binary       // as `pack` in xui.lua
             guard let data = try? enc.encode(XuiValue.dict(all)), data.count <= XuiStore.maxFile,
                   (try? FileManager.default.createDirectory(at: f.deletingLastPathComponent(), withIntermediateDirectories: true)) != nil else { return false }
             return (try? data.write(to: f, options: .atomic)) != nil

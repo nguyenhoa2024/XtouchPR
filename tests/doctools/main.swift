@@ -139,6 +139,11 @@ check(plainCancel.timedOut && plainCancel.hits.count < 100_000, "tìm thường 
 check(DocumentTools.replacing("a", "a", with: String(repeating: "x", count: DocumentTools.templateLimit + 1),
                               sensitive: true, regex: true) == .failure(.tooLarge), "mẫu quá dài")
 
+// only CRLF, CR, LF are converted (R60B-10)
+let mixedEnds = "a\r\nb\rc\n\u{2028}d\u{2029}\u{85}\u{0B}\u{0C}e"
+check(DocumentTools.transform(mixedEnds, .lf, width: 4) == "a\nb\nc\n\u{2028}d\u{2029}\u{85}\u{0B}\u{0C}e" && DocumentTools.transform("a\n\r\n", .crlf, width: 4) == "a\r\n\r\n" && DocumentTools.transform("a\r\nb", .cr, width: 4) == "a\rb", "kiểu xuống dòng")
+check(DocumentTools.lines("a\u{0C}b\nc").count == 2 && DocumentTools.stats("a\u{0C}b\nc").lines == 2 && DocumentTools.transform("a\u{0C}b", .right, width: 2) == "  a\u{0C}b", "sang trang không phải xuống dòng")
+
 // xem trước phần đầu tệp
 let exDir = FileManager.default.temporaryDirectory.appendingPathComponent("excerpt-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: exDir, withIntermediateDirectories: true)
 func excerpt(_ d: Data, _ n: Int) -> DocumentTools.Excerpt? { let u = exDir.appendingPathComponent("a.txt"); try! d.write(to: u); return try? DocumentTools.excerpt(u, limit: n) }

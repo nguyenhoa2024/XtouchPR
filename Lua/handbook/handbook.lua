@@ -288,6 +288,7 @@ add(file, 'mkdir_p', function(p, uid, gid, mode)                                
   if not m or m < 0 or m > 4095 then return false, 'quyền không hợp lệ' end
   return P.mkdir_p(p, m)
 end)
+function sys.mkdir_p(p) return file.mkdir_p(p) end                                                  -- 0777 as documented; an existing regular file is an error
 
 -- Sao chép, di chuyển, xoá cả cây. Liên kết được chép thành liên kết, không đi theo; đích là ĐÚNG đường dẫn cuối, không phải "thư mục chứa".
 local link_info, fs = lfs.symlinkattributes, {}
@@ -340,7 +341,10 @@ local function transfer(fn, src, dst, mode, move)
     if mode == '' then stop('đích đã tồn tại: ' .. dst) end
     if inside(a, b) or inside(b, a) then stop('nguồn và đích trùng hoặc chứa nhau') end
     if mode == 'o' then return fs.replace(src, dst, move) end
-    if from ~= 'directory' or not file.is_dir(dst) then stop('chế độ merge chỉ dùng cho thư mục') end
+    if from ~= 'directory' or not file.is_dir(dst) then
+      if mode == 'om' and from ~= 'directory' and kind(dst) ~= 'directory' then return fs.replace(src, dst, move) end                       -- file over file replaces it, like `mv -f` / `cp -f`
+      stop(mode == 'om' and 'không gộp được tệp với thư mục' or 'chế độ merge chỉ dùng cho thư mục')
+    end
     fs.merge(src, dst, mode == 'om', move)
   end)
   if ok then return true end return false, tostring(e)
@@ -395,12 +399,16 @@ local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối s
 function file.get_lines(p) local l, e = lines_of(str(p, 1, 'file.get_lines')) if not l then return nil, e end return l end
 function file.line_count(p) local l, e = lines_of(str(p, 1, 'file.line_count')) if not l then return nil, e end return #l end
 function file.get_line(p, n) local l, e = lines_of(str(p, 1, 'file.get_line')) if not l then return nil, e end return l[line_no(n, #l, 'file.get_line')] or '' end
-function file.set_line(p, n, text) return lines_edit(p, 'file.set_line', function(l, sep)
+local function line_text(v, i, fn) if type(v) == 'boolean' then return tostring(v) end return str(v, i, fn) end                                 -- nil is a script error: never write the text "nil"
+function file.set_line(p, n, text) text = line_text(text, 3, 'file.set_line') return lines_edit(p, 'file.set_line', function(l, sep)
   n = line_no(n, #l, 'file.set_line') if n < 1 then return 'không có dòng đó' end
-  if n > #l then return insert(l, sep, n, { tostring(text) }) end l[n] = tostring(text) end) end
-function file.insert_line(p, n, text) if text == nil then n, text = 0, n end return lines_edit(p, 'file.insert_line', function(l, sep)
-  n = line_no(n, #l, 'file.insert_line') if n < 1 then return 'không có dòng đó' end return insert(l, sep, n, { tostring(text) }) end) end
-function file.insert_lines(p, n, t) if t == nil then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines') return lines_edit(p, 'file.insert_lines', function(l, sep)
+  if n > #l then return insert(l, sep, n, { text }) end l[n] = text end) end
+function file.insert_line(p, n, ...)                                       -- legacy form (path, text) appends; (path, n, nil) is a script error, not the legacy form
+  local text if select('#', ...) == 0 then n, text = 0, line_text(n, 2, 'file.insert_line') else text = line_text((...), 3, 'file.insert_line') end
+  return lines_edit(p, 'file.insert_line', function(l, sep)
+    n = line_no(n, #l, 'file.insert_line') if n < 1 then return 'không có dòng đó' end return insert(l, sep, n, { text }) end)
+end
+function file.insert_lines(p, n, ...) local t = ... if select('#', ...) == 0 then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines') return lines_edit(p, 'file.insert_lines', function(l, sep)
   n = line_no(n, #l, 'file.insert_lines') if n < 1 then return 'không có dòng đó' end if #t > 0 then return insert(l, sep, n, t) end end) end
 function file.remove_line(p, n) return lines_edit(p, 'file.remove_line', function(l, sep)
   n = line_no(n, #l, 'file.remove_line') if not l[n] then return 'không có dòng đó' end
@@ -511,7 +519,8 @@ do
     if not ok then
       tasks[id] = nil close(t) if P.is_ctl(y) then error(y, 0) end
       if t.onerr then spawn(t.onerr, nil, y) else error(y, 0) end                                                              -- tài liệu: không có hàm xử lý lỗi thì ném lỗi
-    elseif coroutine.status(t.co) == 'dead' then tasks[id] = nil
+    elseif coroutine.status(t.co) == 'dead' then
+      tasks[id] = nil if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
     else t.wake = y == YIELD and wake or now() end
   end
   local function round()
@@ -522,7 +531,7 @@ do
     for name, ev in next, events do
       if ev.busy then for _, id in ipairs(ev.busy) do if tasks[id] then goto continue end end ev.busy = nil end               -- xong giá trị trước mới lấy giá trị sau: giữ đúng thứ tự
       if next(ev.list) and proc_queue_size(name) > 0 then
-        local v = proc_queue_pop_front(name) ev.busy = {} for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] ev.busy[#ev.busy + 1] = spawn(h.fn, h.onerr, v) end end
+        local v = proc_queue_pop_front(name) ev.busy = {} for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] local n = spawn(h.fn, h.onerr, v) tasks[n].event, tasks[n].handler = name, id ev.busy[#ev.busy + 1] = n end end
       ::continue::
     end
     for _, id in ipairs(ids(tasks)) do local t = tasks[id] if t and t0 >= t.wake then step(id, t) end end
@@ -564,6 +573,7 @@ do
     if tasks[id] == nil then return true end
     if id == cur then error('thread.wait: tác vụ không thể chờ chính nó', 2) end
     if cur ~= 0 and me.co ~= coroutine.running() then error('thread.wait: không chờ được từ coroutine lồng trong tác vụ', 2) end
+    if cur ~= 0 and not coroutine.isyieldable() then error('thread.wait: attempt to yield across a C-call boundary', 2) end           -- inside gsub/table.sort callbacks we cannot yield, waiting would hang
     while tasks[id] do
       local left = limit - (now() - t0) if left <= 0 then return false end
       if cur ~= 0 then sys.msleep(1) else pump() if tasks[id] then pause(math.min(left, 20)) end end
@@ -583,7 +593,11 @@ do
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
   end
   -- Phần mở rộng của XtouchPR
-  function thread.emit(name, ...) local ev = events[name] if not ev then return 0 end local n = 0 for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] if h then h.fn(...) n = n + 1 end end return n end
+  function thread.emit(name, ...)
+    local ev = events[name] if not ev then return 0 end local n = 0
+    for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] if h then n = n + 1 if h.fn(...) == true then thread.unregister_event(name, id) end end end
+    return n
+  end
   function thread.timer_start(ms, fn, every) need(fn, 'thread.timer_start') ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn } return id end
   function thread.timer_stop(id) if not timers[id] then return false end timers[id] = nil return true end
   local function pending() return #ids(tasks) + #ids(timers) end
@@ -728,13 +742,20 @@ do
     error(fn .. ': quyền phải là số, "0755" hoặc "rwxr-xr-x"', 3)
   end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
-  local function each(p, fn) local ok, e = fn(p) if not ok then return nil, ('%s: %s'):format(p, tostring(e)) end if kind(p) == 'directory' then for _, n in ipairs(names(p)) do ok, e = each(p .. '/' .. n, fn) if not ok then return nil, e end end end return true end
+  -- Children first: "0644" drops the x bit of the folder. `open` temporarily lets the owner in.
+  local function each(p, fn, open)
+    if kind(p) == 'directory' then
+      if open then local a = link_info(p) if a and a.permissions & 448 ~= 448 then sys.lchmod(p, a.permissions | 448) end end
+      for _, n in ipairs(names(p)) do local ok, e = each(p .. '/' .. n, fn, open) if not ok then return nil, e end end
+    end
+    local ok, e = fn(p) if not ok then return nil, ('%s: %s'):format(p, tostring(e)) end return true
+  end
   local function chmod(p, m) if kind(p) == 'link' then return true end return sys.lchmod(p, m) end
-  local function tree(fn, p, act) p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end local ok, a, b = pcall(each, p, act) if not ok then return false, tostring(a) end if not a then return false, b end return true end
-  function sys.lchmod_r(p, mode) local m = mode_of(mode, 'sys.lchmod_r') return tree('sys.lchmod_r', p, function(x) return chmod(x, m) end) end
+  local function tree(fn, p, act, open) p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end local ok, a, b = pcall(each, p, act, open) if not ok then return false, tostring(a) end if not a then return false, b end return true end
+  function sys.lchmod_r(p, mode) local m = mode_of(mode, 'sys.lchmod_r') return tree('sys.lchmod_r', p, function(x) return chmod(x, m) end, true) end
   function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, function(x) return sys.lchown(x, uid, gid) end) end
   function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') local m = mode_of(mode, 'sys.lchownmod_r')
-    return tree('sys.lchownmod_r', p, function(x) local ok, e = sys.lchown(x, uid, gid) if not ok then return nil, e end return chmod(x, m) end) end
+    return tree('sys.lchownmod_r', p, function(x) local ok, e = sys.lchown(x, uid, gid) if not ok then return nil, e end return chmod(x, m) end, true) end
   sys.chmod = sys.chmod or function(p, mode) return tree('sys.chmod', p, function() return sys.lchmod(p, mode_of(mode, 'sys.chmod')) end) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
@@ -896,9 +917,10 @@ add(http, 'table_to_form_urlencoded', function(t)
   local function put(key, v, depth)
     if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(tostring(v)) return end
     if depth > 32 then error('http.table_to_form_urlencoded: lồng quá sâu', 3) end
-    if #v > 0 then for i, x in ipairs(v) do put(('%s[%d]'):format(key, i - 1), x, depth + 1) end return end              -- mảng đánh số từ 0 như ví dụ của tài liệu
-    local ks = {} for k in pairs(v) do ks[#ks + 1] = tostring(k) end table.sort(ks)
-    local by = {} for k, x in pairs(v) do by[tostring(k)] = x end
+    -- Integer keys 1..n are renumbered from 0 as in the docs (holes keep their index); every other key is sent too.
+    local nums, ks, by = {}, {}, {} for k, x in pairs(v) do if math.type(k) == 'integer' and k >= 1 then nums[#nums + 1] = k else k = tostring(k) ks[#ks + 1] = k by[k] = x end end
+    table.sort(nums) table.sort(ks)
+    for _, i in ipairs(nums) do put(('%s[%d]'):format(key, i - 1), v[i], depth + 1) end
     for _, k in ipairs(ks) do put(('%s[%s]'):format(key, k), by[k], depth + 1) end
   end
   local ks, by = {}, {} for k, v in pairs(t) do k = tostring(k) ks[#ks + 1] = k by[k] = v end table.sort(ks)                 -- thứ tự khoá cố định (tài liệu không quy định)
@@ -1227,14 +1249,17 @@ im('save_to_jpeg_file', function(self, p, q) local d, err = self:jpeg_data(q) if
 im('save_to_album', P.img_album)
 im('qr_decode', P.img_qr)
 local loggedOCR = false
+function image.vision_supported_recognition_languages() local s = P.ocr_languages() if not s then return nil, 'image.vision_supported_recognition_languages: chỉ có trên iOS (Vision)' end return json.decode(s) end
+local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
-  local lang = options
+  local lang, only = options
   if type(options) == 'table' then
     if not loggedOCR and (options.engine == 'paddle' or options.engine == 'tesseract') then
       sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
       loggedOCR = true
     end
-    lang = options.lang
+    lang = options.lang only = options.white_list
+    if only ~= nil then only = str(only, 2, 'ocr_text') if not utf8.len(only) then error('ocr_text: white_list không phải UTF-8 hợp lệ', 2) end if only == '' then only = nil end end
   end
   if type(lang) == 'table' then lang = table.concat(lang, ',') end
   local one = self
@@ -1249,7 +1274,10 @@ im('ocr_text', function(self, options, bin)
     if P.vision then return nil, rows end
     local success, text = pcall(vocr.ocr_image, one)
     if not success then return nil, text end
-    return text, {}
+    return only and keep(text, only .. '\n') or text, {}
+  end
+  if only then                                                              -- Vision takes no character list: filter the result, drop rows left empty
+    local left = {} for _, row in ipairs(rows) do row.text = keep(row.text, only) if row.text ~= '' then left[#left + 1] = row end end rows = left
   end
   local lines = {}
   for i, row in ipairs(rows) do lines[i] = row.text end
@@ -1261,7 +1289,7 @@ function screen.ocr_text(l, t, r, b, options, bin)
   if l == nil or (l == 0 and t == 0 and r == 0 and b == 0) then
     frame, l, t = screen.image(), 0, 0
   else
-    local w, h = screen.size()
+    local w, h = P.view_size()
     l, t, r, b = math.max(0, l), math.max(0, t), math.min(w - 1, r), math.min(h - 1, b)
     if r < l or b < t then return nil, 'screen.ocr_text: vùng rỗng' end
     frame = screen.image(l, t, r, b)
@@ -1296,7 +1324,7 @@ end
 local function area(p) local a = 0 for i = 1, #p do local b = p[i % #p + 1] a = a + p[i].x * b.y - b.x * p[i].y end return math.abs(a) / 2 end
 local function opt(o, k, d) local v = type(o) == 'table' and o[k] if v == nil or v == false then return d end v = tonumber(v) if not v or v ~= v then error('tuỳ chọn ' .. k .. ' phải là số', 3) end return v end
 local function outline(self, shapes)                                                                -- ảnh minh hoạ: nền đen, đường viền trắng
-  local w, h = self:size() local v = image.new(w, h) for y = 0, 0 do end
+  local w, h = self:size() local v, err = image.new(w, h) if not v then return nil, err end v:replace_color(0, 0xFF000000)                 -- opaque background so the white outline is visible on a light dialog
   for _, s in ipairs(shapes) do for i = 1, #s do local a, b = s[i], s[i % #s + 1] local n = math.max(math.abs(a.x - b.x), math.abs(a.y - b.y), 1)
     for t = 0, n do local x, y = math.floor(a.x + (b.x - a.x) * t / n + 0.5), math.floor(a.y + (b.y - a.y) * t / n + 0.5) if x >= 0 and y >= 0 and x < w and y < h then v:set_color(x, y, 0xFFFFFF) end end end end
   return v
@@ -1317,8 +1345,7 @@ im('cv_to_shapes', function(self, o) local e, err = edges_of(self, o) if not e t
 im('cv_compare_image', function(self, other, o)
   if not image.is(other) then error('cv_compare_image: đối số 1 phải là ảnh', 2) end
   local w, h = self:size() local w2, h2 = other:size() if w ~= w2 or h ~= h2 then return nil, 'cv_compare_image: hai ảnh phải cùng kích thước' end
-  local d, err = cv.absdiff(self, other) if not d then return nil, err end
-  local m = d:copy() m:cv_binaryzation(16)                                                          -- UNVERIFIED: ngưỡng khác biệt không có trong tài liệu
+  local m = P.img_differ(self, other, 16)                                                            -- UNVERIFIED: threshold is not documented; compared per channel so single-channel differences count
   local s, why = shapes_of(m, o, true) if not s then return nil, why end
   if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s
 end)
@@ -1402,7 +1429,7 @@ do
     make = r setmetatable(t, nil)
   end
   local module = coreml
-  setmetatable(module, { __index = function(t, k) ready(t) return rawget(t, k) end, __pairs = function(t) ready(t) return next, t, nil end })
+  setmetatable(module, { __index = function(_, k) ready(module) return rawget(module, k) end, __pairs = function() ready(module) return next, module, nil end })      -- copies made by table.deep_copy(_ENV) keep this metatable and still load through the original table
   package.preload['onnxruntime'] = function() ready(module) ort = make() return ort end
 end
 
@@ -1445,6 +1472,7 @@ end
 function dialog.number(title, message, default) local s = dialog.input(title, message, default ~= nil and tostring(default) or '') if s == nil then return nil end return tonumber(s) end
 -- Nút 0 mặc định "OK" (chuỗi rỗng = ẩn khi còn nút khác); nút 1, 2 chỉ hiện khi có nhãn. Số trả về giữ đúng vị trí.
 local function three(b0, b1, b2)
+  local function label(b) return type(b) == 'number' and tostring(b) or b end b0, b1, b2 = label(b0), label(b1), label(b2)
   local function has(b) return type(b) == 'string' and b ~= '' end
   if not has(b0) then b0 = b0 == '' and (has(b1) or has(b2)) and '' or 'OK' end
   local labels, map = {}, {} for i, b in ipairs { b0, type(b1) == 'string' and b1 or '', type(b2) == 'string' and b2 or '' } do if b ~= '' then labels[#labels + 1] = b:gsub('[\n%z]', ' ') map[#labels] = i - 1 end end
@@ -1568,7 +1596,8 @@ end
 -- ---------- require ----------
 -- Như tài liệu "bảo vệ script": trước khi nạp module, trả các hàm chuẩn về trạng thái ban đầu và đặt been_require = true.
 do
-  local saved = {} for _, n in ipairs { 'os', 'io', 'string', 'device', 'http', 'file', 'table' } do local t = {} for k, v in pairs(_G[n]) do if type(v) == 'function' then t[k] = v end end saved[n] = { _G[n], t } end
+  local saved = {}
+  P.sealed(function() for _, n in ipairs { 'os', 'io', 'string', 'device', 'http', 'file', 'table' } do local t = {} for k, v in pairs(_G[n]) do if type(v) == 'function' then t[k] = v end end saved[n] = { _G[n], t } end end)      -- snapshot right before the script runs, when every function exists
   package._before(function() for n, e in next, saved do for k, v in next, e[2] do rawset(e[1], k, v) end rawset(_G, n, e[1]) end been_require = true end)
   package._before = nil
   package.loaded.json, package.loaded.plist = json, plist
@@ -1627,4 +1656,30 @@ do
     status = function() local t, e = call('vpn_status') if not t then return nil, e end if not t.state then return nil end
       return { text = TEXT[t.state] or t.state, connected = t.state == 'connected', disconnected = t.state ~= 'connected', state = t.state } end,
   }
+end
+
+-- ---------- app / device: what iOS tells about THIS app ----------
+-- Other apps: nil + reason, never a guess.
+do
+  local function other(fn) return nil, 'PLATFORM-UNSUPPORTED: ' .. fn .. ': iOS chỉ cho biết về chính XtouchPR' end
+  local function mine(bid, fn) return str(bid, 1, fn) == app.bid() end
+  function app.front_bid() if app.is_front() then return app.bid() end return other('app.front_bid') end
+  function app.front_pid() if app.is_front() then return sys.getpid() end return other('app.front_pid') end
+  function app.is_running(bid) if mine(bid, 'app.is_running') then return true end return other('app.is_running') end
+  function app.pid_for_bid(bid) if mine(bid, 'app.pid_for_bid') then return sys.getpid() end return other('app.pid_for_bid') end
+  function app.png_data_for_bid(bid)                                                                   -- Xcode puts the icon in the bundle root, its name is in Info.plist; re-encoded as a standard PNG
+    if not mine(bid, 'app.png_data_for_bid') then return other('app.png_data_for_bid') end
+    local dir = app.bundle_path() local info = dir and plist.read(dir .. '/Info.plist') or {}
+    for _, group in ipairs { 'CFBundleIcons', 'CFBundleIcons~ipad' } do
+      local names_ = type(info[group]) == 'table' and type(info[group].CFBundlePrimaryIcon) == 'table' and info[group].CFBundlePrimaryIcon.CFBundleIconFiles or {}
+      for i = #names_, 1, -1 do for _, tail in ipairs { '@3x.png', '@2x.png', '.png', '@2x~ipad.png', '~ipad.png', '' } do
+        local raw = file.read(dir .. '/' .. tostring(names_[i]) .. tail) local pic = raw and image.load_data(raw)
+        if pic then local data, e = pic:png_data() pic:destroy() return data, e end
+      end end
+    end
+    return nil, 'app.png_data_for_bid: gói ứng dụng không có biểu tượng'
+  end
+  -- Protected data closes only when a passcode is set and the device has been locked for a few seconds.
+  function device.is_screen_locked() local v = P.device_num('protected_data') if v == nil then return nil, 'device.is_screen_locked: không đọc được' end return v == 0 end
+  function device.turn_on_vpn() return vpnconf.connect() end function device.turn_off_vpn() return vpnconf.disconnect() end      -- VPN created by this app
 end

@@ -49,6 +49,7 @@ struct Studio: View {
     @State private var saved = ""
     @State private var saving = false
     @State private var left: Int?                // khung đã biến mất: mã bản nháp để lại
+    @State private var edits = 0
     @State private var photos: [PickedPhoto] = []
     @Environment(\.scenePhase) private var phase
     @AppStorage("pasteDetect") private var pasteDetect = false
@@ -123,7 +124,13 @@ struct Studio: View {
         }
         .task(id: attempt) { await load() }
         .onChange(of: Data(script.utf8)) { _ in
+            edits += 1
             if file == nil { scratch = script }
+        }
+        // As DocumentView: save a draft shortly after typing stops, it survives a crash.
+        .task(id: edits) {
+            guard edits > 0, (try? await Task.sleep(nanoseconds: 2_000_000_000)) != nil else { return }
+            keep()
         }
         .onChange(of: photos.first) { value in
             if let value { Task { await process(value) } }
@@ -169,7 +176,7 @@ struct Studio: View {
     @ViewBuilder private var previewRows: some View {
         Toggle(tr("Xem trước cú pháp Lua"), isOn: $preview)
         if preview {
-            if script.utf8.count <= mocScriptLimit {
+            if script.utf8.count <= LuaSyntax.previewLimit {
                 Text(highlightedScript)
                     .modifier(CodeAppearance())
                     .textSelection(.enabled)
@@ -180,7 +187,7 @@ struct Studio: View {
                         highlightedScript = highlight(parts)
                     }
                     .onDisappear { highlightedScript = AttributedString() }
-            } else { Text(tr("Mã vượt 256 KiB")) }
+            } else { Text(tr("Mã vượt 32 KiB — xem màu ngay trong khung soạn thảo.")).foregroundColor(.secondary) }
         }
     }
     @ViewBuilder private var saveRows: some View {
