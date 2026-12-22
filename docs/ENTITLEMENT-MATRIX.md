@@ -23,7 +23,7 @@
 ## 3. Entitlement CẦN nhưng CHƯA có (việc của CHỦ DỰ ÁN)
 | Key | Target cần | Vì sao | Trạng thái |
 |---|---|---|---|
-| `com.apple.security.application-groups` = `[group.com.xtouchpr.XXTExplorer]` | **Moc + MocWidget** (cả hai) | Widget đọc `MocStatus` qua App Group | ❌ chưa có → `MocShared` lùi `.standard`, widget hiện "chưa cấu hình" (không crash) |
+| `com.apple.security.application-groups` = `[group.com.xtouchpr.XXTExplorer]` | **Moc + MocWidget** (cả hai) | Widget đọc `MocStatus` qua App Group | 🟠 **ĐÃ KHAI BÁO 2026-12-22 · CHƯA XÁC MINH** (`Entitlements.plist`, `MocWidget.entitlements`). Chữ ký không có quyền này thì `MocShared` lùi `.standard`, widget hiện "chưa cấu hình" (không crash) |
 | `platform-application` / `no-sandbox` / `QuartzCore.secure-mode` | Moc | Chụp toàn màn hình app khác | ⛔ HOÃN (từng gây crash) |
 
 - **Keychain:** `WebControl`/`WebAuth` dùng Keychain mục MẶC ĐỊNH của app → **không cần**
