@@ -241,5 +241,7 @@ static int l_touch_next(lua_State *L){
 }
 void moc_compat_ts_leave(lua_State *L){ (void)L; if(moc_touch_watch) moc_touch_watch(0); }
 
-static const luaL_Reg FNS[] = {{"objects", l_objects}, {"similarity", l_similarity}, {"touch_watch", l_touch_watch}, {"touch_next", l_touch_next}, {NULL, NULL}};
+extern int moc_load_compat_ts_body(lua_State *L);
+static int l_body(lua_State *L){ if(moc_load_compat_ts_body(L)) return lua_error(L); return 1; }
+static const luaL_Reg FNS[] = {{"body", l_body}, {"objects", l_objects}, {"similarity", l_similarity}, {"touch_watch", l_touch_watch}, {"touch_next", l_touch_next}, {NULL, NULL}};
 void moc_compat_ts(lua_State *L) { luaL_setfuncs(L, FNS, 0); }

@@ -36,10 +36,10 @@ function screen.get_color(p, q) return (frame:get_color(p, q)) & 0xffffff end fu
 function screen.image(l, t, r, d) if l then note('image', l, t, r, d) return frame:crop(l, t, r, d) end return frame:copy() end
 record(screen, 'init') init(1) init('0', 2) init('com.app', 0) rotateScreen(90) rotateScreen(-90) rotateScreen(180) rotateScreen(0) rotateScreen(3) eq(told(), 'init 1; init 2; init 0; init 1; init 2; init 3; init 0; init 3')
 assert(not pcall(init) and not pcall(init, 'a'))
-setScreenScale(true, 375, 667) eq(getColor(250, 300), 0xff0000) eq(getColor(10, 15), 0x00ff00) touchDown(10, 20) touchUp(10, 20) assert(told():match('^on %d+ 20 40; off %d+ 20 40$'))
+setScreenScale(true, 375, 667) eq(getColor(250, 300), 0xff0000) eq(getColor(10, 15), 0x00ff00) assert(isColor(250, 300, 0xff0000) and multiColor({ { 10, 15, 0x00ff00 } }) and pos.new(250, 300, 0xff0000) + 100 == 100) touchDown(10, 20) touchUp(10, 20) assert(told():match('^on %d+ 20 40; off %d+ 20 40$'))
 eq(table.concat({ findColorInRegionFuzzy(0xff0000, 100, 200, 200, 300, 400) }, ','), '250,300') setScreenScale(false) eq(getColor(500, 600), 0xff0000) eq(getColor(-1, 600), 0)
 assert(not pcall(setScreenScale, true, 0, 5) and not pcall(setScreenScale, 5) and getColor(500, 600) == 0xff0000)
-assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) assert(told():match('^on %d+ 20 30; off')) assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
+keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) assert(told():match('^on %d+ 20 30; off')) assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
 assert(isColor(500, 600, 0xff0000) and not kept and multiColor({ { 500, 600, 0xff0000 } }) and not kept and keeps == 3)      -- several pixels: one picture, given back afterwards
 keepScreen(true) multiColor({ { 500, 600, 0xff0000 } }) assert(kept) keepScreen(false)
 -- every point inside the region, also when only one place is left
@@ -64,7 +64,7 @@ eq(select('#', inputText('Welcome.#ENTER#')), 0) inputText('a\nb') inputText('x'
 pressHomeKey(0) pressHomeKey(1) pressHomeKey() eq(told(), 'down HOMEBUTTON; up HOMEBUTTON; press HOMEBUTTON') doublePressHomeKey() eq(told(), 'press HOMEBUTTON 60; press HOMEBUTTON 60')
 sys.alert = function(...) note('alert', ...) return 1 end sys.input_box = function(t, m, h, d, k) if type(h) == 'table' then return h[1] .. '!', h[2] .. '?', 0 end return h .. '.' .. k, 0 end
 eq(dialogRet('t', 'A', 'B', 0, 30), 1) eq(told(), 'alert t 30  A B ') eq(dialogInput('t', 'name', 'ok'), 'name.ok') eq(table.concat({ dialogInput('t', 'a#b') }, ','), 'a!,b?')
-copyText('hi') eq(clipText(), 'hi') writePasteboard(12) eq(readPasteboard(), '12') clearPasteboard() eq(readPasteboard(), '')
+dialog('m', { timeout = 3, title = 'T', button = 'B' }) dialog('m', 4) eq(told(), 'alert m 3 T B; alert m 4') copyText('hi') eq(clipText(), 'hi') writePasteboard(12) eq(readPasteboard(), '12') clearPasteboard() eq(readPasteboard(), '')
 
 -- applications
 app.run = function(q) return q == 'a' and 0 or 7 end app.is_running = function(q) return q == 'a' end app.front_bid = function() return 'a' end record(app, 'close', true) record(app, 'quit', true) record(app, 'install', true) record(app, 'open_url', true)

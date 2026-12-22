@@ -1576,6 +1576,7 @@ do
   function DM:set_size(w, h) w, h = nums('set_size', w, h) if w <= 0 or h <= 0 then error('dialog:set_size: rộng và cao phải > 0', 2) end self._frame = { width = w, height = h, radius = 10 } return self end
   function DM:set_corner_radius(n) n = nums('set_corner_radius', n) if n < 0 then error('dialog:set_corner_radius: phải >= 0', 2) end self._radius = n return self end
   setmetatable(dialog, { __call = function(_, message, timeout)
+    if message ~= nil and type(timeout) == 'table' then return sys.alert(message, timeout.timeout or 0, timeout.title, timeout.button) end      -- TouchSprite: dialog(text, { timeout =, title =, button = })
     if message ~= nil then return sys.alert(message, timeout) end                                  -- dialog('chữ', giây): hiện thông báo
     return setmetatable({ _items = {}, _title = '', _timeout = 0 }, DM)
   end })
