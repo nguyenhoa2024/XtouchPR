@@ -130,7 +130,7 @@ int main(void){
     ASK("queue","clear","{\"key\":\"q\"}",200,"\"values\":[]"); ASK("queue","push","{\"key\":\"q\",\"value\":\"x\"}",200,"\"size\":1"); ASK("queue","pop-value","{\"key\":\"q\",\"value\":\"x\"}",200,"\"size\":1|!\"value\"");
     ASK("dict","run","proc_put('k','v') return proc_get('k') .. #proc_queue_read('q')",200,"\"ok\":true|\"result\":\"djA=\"|\"result_encoding\":\"base64\"");
     ASK("dict","run","return nil",200,"\"result\":\"\""); ASK("dict","run","error('hỏng')",200,"\"code\":1|\"ok\":false|hỏng"); ASK("dict","run","cú pháp",200,"\"ok\":false");
-    ASK("dict","run","return tostring(io) .. tostring(require) .. tostring(load) .. tostring(os.exit) .. type(bit32.band) .. type(utils.gen_uuid()) .. type(sys.mtime())",200,"bmlsbmlsbmlsbmlsZnVuY3Rpb25zdHJpbmdudW1iZXI=");
+    ASK("dict","run","return tostring(io) .. tostring(require) .. tostring(dofile) .. tostring(os.exit) .. type(bit32.band) .. type(utils.gen_uuid()) .. type(sys.mtime())",200,"bmlsbmlsbmlsbmlsZnVuY3Rpb25zdHJpbmdudW1iZXI=");
     ASK("dict","run","error('\\xff\\xfe hỏng')",200,"\"ok\":false|?? h???ng");                     /* lỗi có byte lạ vẫn là phản hồi JSON của giao dịch */
     time_t g = time(NULL); ASK("dict","run","GIU = setmetatable({}, {__gc = function() while true do end end}) return 1",200,"\"result\":\"MQ==\"");
     ASK("dict","run","for i = 1, 50 do setmetatable({}, {__gc = function() while true do end end}) end return ('x'):rep(3000000):sub(1, 1)",200,"\"code\"");

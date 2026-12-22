@@ -1,0 +1,13 @@
+# TUỲ CHỌN, KHÔNG dùng cho bản dựng mặc định: thêm ONNX Runtime để onnxruntime.session() chạy được (ứng dụng nặng thêm khoảng 10–20 MB).
+#   xcodegen --spec project.onnx.yml
+# Trước đó đặt Frameworks/onnxruntime.xcframework (thư viện tĩnh, giấy phép MIT) lấy từ pod chính thức onnxruntime-c. Xem docs/ONNXRUNTIME.md.
+# iOS/OrtBridge.h tự nhận ra header <onnxruntime/onnxruntime_c_api.h>; không có framework thì module trả nil + lý do.
+include: [project.yml]
+targets:
+  Moc:
+    dependencies:
+      - framework: Frameworks/onnxruntime.xcframework
+        embed: false
+        link: true
+      - sdk: libc++.tbd
+      - sdk: CoreML.framework

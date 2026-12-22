@@ -1,18 +1,18 @@
 //  CvBridge.mm — hiện thực host OpenCV cho namespace cv.* (gọi từ iOS/AutoBridge.c).
 //
-//  TRẠNG THÁI TRUNG THỰC:
-//   - Cần `opencv2.xcframework` (tự build bằng platforms/apple/build_xcframework.py, iOS ≥ 15) do
-//     CHỦ DỰ ÁN thả vào + khai báo trong project.yml (xem docs/OPENCV-INTEGRATION.md).
-//   - Guard `__has_include(<opencv2/opencv.hpp>)`: CÓ OpenCV → bản thật; KHÔNG → stub trả lỗi
-//     (cv.* trả nil,err "capability_unavailable"), app vẫn build/chạy bình thường.
+//  Hai bản, chọn lúc biên dịch bằng __has_include(<opencv2/opencv.hpp>):
+//   - CÓ OpenCV (opencv2.xcframework, docs/OPENCV-INTEGRATION.md): gọi OpenCV thật.
+//   - KHÔNG có (mặc định): iOS/CvFallback.h, C thuần, cùng kết quả; tests/cvdiff.cpp so từng hàm với OpenCV thật.
 //   - Hợp đồng (khớp extern trong AutoBridge.c): trả 0 nếu OK + *out = buffer RGBA8888 (w*h*4) do
 //     malloc() (ENGINE tự free()); trả !=0 nếu lỗi (KHÔNG cấp *out). Ảnh vào là RGBA8888 (w*h*4).
-//   - CHƯA biên dịch/CHƯA test trên env hiện tại (Linux, không macOS/Xcode/OpenCV). Kiểm thử thiết bị:
-//     docs/apple-submission/09-DEVICE-TEST-PLAN.md §3 (so khớp oracle opencv-python).
+//   - Cả hai bản đã biên dịch và chạy trên Linux; chưa biên dịch bằng Xcode. Kiểm trên máy: docs/apple-submission/09-DEVICE-TEST-PLAN.md §3.
 //
 //  LƯU Ý CHỮ KÝ: cv.* của XtouchPR là ADAPTATION thao tác trên ảnh RGBA (Img), KHÔNG tuyên bố trùng
 //  khít chữ ký "mat" của bản gốc (chưa đủ bằng chứng). Chữ ký chính thức: docs/OPENCV-INTEGRATION.md.
 
+// Nạp trước khối extern "C": <math.h> của libc++ có template, không nằm trong extern "C" được.
+#include <math.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -29,7 +29,7 @@
 
 extern "C" {
 
-// Phiên bản OpenCV đã liên kết ("4.10.0"), hoặc NULL nếu bản build dùng stub (không có OpenCV).
+// Phiên bản OpenCV đã liên kết ("4.10.0"), hoặc NULL nếu bản dựng không có OpenCV.
 const char *moc_cv_version(void) {
 #if MOC_HAVE_OPENCV
     return CV_VERSION;
@@ -287,29 +287,8 @@ int moc_host_cv_find_contours(const unsigned char *rgba, int w, int h,
     } catch (...) { return 1; }
 }
 
-#else  // ====== Không có OpenCV: stub trả lỗi (cv.* → nil,"thất bại") ======
-
-int moc_host_cv_cvt_color(const unsigned char *a, int w, int h, const char *m, unsigned char **o) {
-    (void)a;(void)w;(void)h;(void)m;(void)o; return 1; }
-int moc_host_cv_threshold(const unsigned char *a, int w, int h, double t, double mv, const char *ty, unsigned char **o, double *u) {
-    (void)a;(void)w;(void)h;(void)t;(void)mv;(void)ty;(void)o;(void)u; return 1; }
-int moc_host_cv_in_range(const unsigned char *a, int w, int h, const unsigned char *lo, const unsigned char *hi, unsigned char **o) {
-    (void)a;(void)w;(void)h;(void)lo;(void)hi;(void)o; return 1; }
-int moc_host_cv_bitwise(const char *op, const unsigned char *a, const unsigned char *b, int w, int h, unsigned char **o) {
-    (void)op;(void)a;(void)b;(void)w;(void)h;(void)o; return 1; }
-int moc_host_cv_morphology(const unsigned char *a, int w, int h, const char *op, int k, const char *s, int it, unsigned char **o) {
-    (void)a;(void)w;(void)h;(void)op;(void)k;(void)s;(void)it;(void)o; return 1; }
-int moc_host_cv_canny(const unsigned char *a, int w, int h, double lo, double hi, int ap, unsigned char **o) {
-    (void)a;(void)w;(void)h;(void)lo;(void)hi;(void)ap;(void)o; return 1; }
-int moc_host_cv_match_template(const unsigned char *a, int iw, int ih, const unsigned char *t, int tw, int th, const char *m, double *s, int *x, int *y) {
-    (void)a;(void)iw;(void)ih;(void)t;(void)tw;(void)th;(void)m;(void)s;(void)x;(void)y; return 1; }
-int moc_host_cv_min_max_loc(const unsigned char *a, int w, int h, double *n, int *nx, int *ny, double *mx, int *xx, int *xy) {
-    (void)a;(void)w;(void)h;(void)n;(void)nx;(void)ny;(void)mx;(void)xx;(void)xy; return 1; }
-int moc_host_cv_absdiff(const unsigned char *a, const unsigned char *b, int w, int h, unsigned char **o) {
-    (void)a;(void)b;(void)w;(void)h;(void)o; return 1; }
-int moc_host_cv_find_contours(const unsigned char *a, int w, int h, const char *md, const char *me, int **o, int *c) {
-    (void)a;(void)w;(void)h;(void)md;(void)me;(void)o;(void)c; return 1; }
-
+#else  // Không có OpenCV: bản C thuần cùng công thức
+#include "CvFallback.h"
 #endif
 
 } // extern "C"

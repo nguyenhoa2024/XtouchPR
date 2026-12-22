@@ -35,6 +35,7 @@ int moc_luasocket_stopping(void) {
 }
 void moc_luasocket_set_stop(int (*f)(void)) {
     moc_luasocket_should_stop = f;
+    if (!f) moc_resolve_reset();
 }
 int moc_luasocket_waiting = 0;
 void moc_luasocket_wait_enter(void) { __atomic_add_fetch(&moc_luasocket_waiting, 1, __ATOMIC_SEQ_CST); }
@@ -472,7 +473,7 @@ void socket_setnonblocking(p_socket ps) {
 * DNS helpers
 \*-------------------------------------------------------------------------*/
 int socket_gethostbyaddr(const char *addr, socklen_t len, struct hostent **hp) {
-    *hp = gethostbyaddr(addr, len, AF_INET);
+    *hp = moc_gethostbyaddr(addr, len);     /* XtouchPR: Dừng được */
     if (*hp) return IO_DONE;
     else if (h_errno) return h_errno;
     else if (errno) return errno;
@@ -480,7 +481,7 @@ int socket_gethostbyaddr(const char *addr, socklen_t len, struct hostent **hp) {
 }
 
 int socket_gethostbyname(const char *addr, struct hostent **hp) {
-    *hp = gethostbyname(addr);
+    *hp = moc_gethostbyname(addr);          /* XtouchPR: Dừng được */
     if (*hp) return IO_DONE;
     else if (h_errno) return h_errno;
     else if (errno) return errno;

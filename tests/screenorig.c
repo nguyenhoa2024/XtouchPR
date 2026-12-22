@@ -9,6 +9,7 @@
  * Khung tổng hợp 6x4; pixel (0,0) đổi theo số lần chụp để phát hiện cache. */
 #define _DEFAULT_SOURCE 1
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 #include <stdlib.h>
 #include "Bridge.h"
@@ -39,7 +40,10 @@ int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){
     /* ghi kích thước + màu góc trên-trái vùng để kiểm cắt vùng đúng */
     snprintf(o,c,"OCR %dx%d %02X%02X%02X",w,h,b[0],b[1],b[2]); return 0; }
 int  moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;(void)w;(void)h;(void)r;return 1;}
-int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){(void)d;(void)l;(void)mb;(void)w;(void)h;(void)r;return 1;}
+int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,unsigned char**r){
+    if(l!=5 || memcmp(d,"PNG\0x",5) || mb<4) return 1;
+    *w=*h=1; *r=malloc(4); if(!*r) return 1;
+    memcpy(*r,"\0\0\377\377",4); return 0;}
 int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;(void)o;(void)ol;if(e)*e=NULL;return 1;}
 /* webview host giả: ghi op/id/khung; id tăng dần; id không tồn tại -> lỗi (như HostFeatures.swift) */
 static int g_wv_next = 0, g_wv_alive[16];
@@ -48,7 +52,18 @@ int moc_host_webview(int op,int id,const char*s,int html,double a,double b,doubl
     if(op==1){ int nid=++g_wv_next; if(nid<16) g_wv_alive[nid]=1;
         snprintf(line,sizeof line,"W1 #%d %s %d %.0f,%.0f,%.0f,%.0f\n",nid,s?s:"",html,a,b,c,d); add(line); return nid; }
     if(id<=0 || id>=16 || !g_wv_alive[id]){ snprintf(e,ec,"webview id không tồn tại"); return 1; }
-    if(op==2){ snprintf(o,oc,"js:%s",s?s:""); }
+    static char config[16][1024];
+    if(op==3 && s){
+        snprintf(config[id],sizeof config[id],"%s",s);
+        if(id==6 && strstr(s,"1111")){
+            const char *flags[]={"\"alpha\":0.7","\"rotate\":90","\"corner_radius\":3","\"animation_duration\":0.5","\"opaque\":false","\"ignores_hit\":false","\"can_drag\":true"};
+            for(int i=0;i<7;i++) if(!strstr(s,flags[i])){ puts(s); return 1; }
+        }
+        if(id==7 && !strstr(s,"\"ignores_hit\":true")) return 1;
+        if(id==3 && !strstr(s,"T1")) return 1;
+    }
+    if(op==7){ snprintf(o,oc,"%s",config[id]); return 0; }
+    if(op==2){ if(!strcmp(s,"1+1")) usleep(30000); snprintf(o,oc,"js:%s",s?s:""); }
     if(op==6) g_wv_alive[id]=0;
     snprintf(line,sizeof line,"W%d #%d %.0f,%.0f,%.0f,%.0f\n",op,id,a,b,c,d); add(line); return 0;
 }
@@ -63,6 +78,34 @@ int main(void){
         /* keep giữ khung */
         "assert(screen.keep()==true and screen.is_keeped()==true)\n"
         "local k1=screen.get_color(0,0) local k2=screen.get_color(0,0) assert(k1==k2, 'keep phải giữ khung')\n"
+        "do\n"
+        "  local frame=screen.image()\n"
+        "  for _,o in ipairs{1,2,3,0} do\n"
+        "    local old=screen.init(o)\n"
+        "    local u,v=screen.rotate_xy(0,0,o)\n"
+        "    assert(screen.is_keeped() and screen.image():get_color(u,v)==k1 and screen.get_color(u,v)==k1)\n"
+        "  end\n"
+        "  for _,find in ipairs{screen.find_color,function(...) return frame:find_color(...) end} do\n"
+        "    for order,want in ipairs{'123456','142536','362514','321654','654321','635241','415263','456123'} do\n"
+        "      local hits=find({find_order=order,find_all=true,{0,0,0}},100,1,0,3,1)\n"
+        "      local seq='' for _,p in ipairs(hits) do seq=seq..(p[1]+3*p[2]) end assert(seq==want,seq)\n"
+        "    end\n"
+        "    assert(find({{0,0,{0x112234,1}},{1,0,{0,0xff000001}}},4,1,5,1)==4)\n"
+        "    assert(find({{0,0,{0x112233}}},0,0,3,3)==-1)\n"
+        "    assert(find({{0,0,{0x112233,0xff000001}}},4,1,4,1)==-1)\n"
+        "    assert(find({{0,0,0x112233},{1,0,0x445566,-100}},100)==-1)\n"
+        "    assert(find({{0,0,0x112233},{1,0,0,-90}},100)==4)\n"
+        "    assert(find({{0,0,0x112233},{1,0,0x545566,85}},100)==4)\n"
+        "    assert(find({max_miss=1,{0,0,0x112233},{1,0,0}},100,4,1,4,1)==4)\n"
+        "    assert(not pcall(find,{find_all=true,max_results=1001,{0,0,0}}))\n"
+        "  end\n"
+        "  for _,check in ipairs{screen.is_colors,function(...) return frame:is_colors(...) end} do\n"
+        "    assert(check({xy_tolerance=1,max_miss=1,{3,1,0x112233},{5,1,0}},100))\n"
+        "    assert(not check({{1,0,0x300000}},90))\n"
+        "    assert(check({csim_algorithm=1,{1,0,0x300000}},90))\n"
+        "    assert(not check({csim_algorithm=2,{1,0,0x300000}},90))\n"
+        "  end\n"
+        "end\n"
         "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
         "assert(screen.get_color(0,0)~=k1)\n"
         /* find_color gốc: đa điểm (toạ độ tuyệt đối, điểm đầu là gốc) */
@@ -99,6 +142,7 @@ int main(void){
         "assert(screen.is_colors({{4,1,0x11,0x22,0x33}})==true)\n"
         "assert(screen.is_colors({{9,9,0}},0)==false)\n"
         "assert(not pcall(screen.is_colors,{5}))\n"
+        "do local r=screen.find_image('PNG\\0x',{find_all=true,confidence_threshold=100}) assert(#r==1 and r[1].x==1 and r[1].y==3 and r[1].confidence==100) end\n"
         /* find_image gốc: object ảnh + % + vùng; không thấy -> -1,-1 */
         "do local pat=image.new(2,2)\n"
         "  pat:set_color(0,0,0x112233) pat:set_color(1,0,0x445566) pat:set_color(0,1,0x778899)\n"
@@ -106,7 +150,7 @@ int main(void){
         "  local fx,fy=screen.find_image(pat,100) assert(fx==-1 and fy==-1, 'màn hình (5,2) là 000000 -> 100% không khớp')\n"
         "  pat:set_color(1,1,0x000000) fx,fy=screen.find_image(pat,100) assert(fx==4 and fy==1, 'mẫu dựng bằng set_color')\n"
         "end\n"
-        "do local cap=screen.image() local pat=cap:crop(5,2,2,2)\n"   /* crop XtouchPR (x,y,w,h) 1-based */
+        "do local cap=screen.image() local pat=cap:crop(4,1,5,2)\n"   /* biên tính từ 0 */
         "  local fx,fy=screen.find_image(pat) assert(fx==4 and fy==1, 'object ảnh '..tostring(fx)..','..tostring(fy))\n"
         "  fx,fy=screen.find_image(pat,100,0,0,4,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
         "  fx,fy=screen.find_image(pat,100,4,1,5,2) assert(fx==4 and fy==1, 'vùng vừa khít')\n"
@@ -158,16 +202,30 @@ int main(void){
         "  local dot=image.new(1,1) dot:set_color(0,0,0xFF0000)\n"
         "  assert(c:draw_image(dot,{left=2,top=1})==c and c:get_color(2,1)==0xFF0000 and c:get_color(1,1)==0x727272)\n"
         "  c:draw_image(image.new(2,2)) assert(c:get_color(0,0)==0x727272, 'điểm trong suốt không vẽ')\n"
-        /* binaryzation: khớp -> đen, còn lại -> trắng */
+        /* binaryzation: khớp -> trắng, còn lại -> đen */
         "  local bz=im:copy():binaryzation({{0x112233,0x000000},{0x0000F0,0x00000F}})\n"
-        "  assert(bz:get_color(4,1)==0 and bz:get_color(1,3)==0 and bz:get_color(5,1)==0xFFFFFF)\n"
-        "  local bz2=im:copy():binaryzation('112233-000000,0000F0-00000F') assert(bz2:get_color(4,1)==0 and bz2:get_color(1,3)==0)\n"
+        "  assert(bz:get_color(4,1)==0xFFFFFF and bz:get_color(1,3)==0xFFFFFF and bz:get_color(5,1)==0)\n"
+        "  local bz2=im:copy():binaryzation('112233-000000,0000F0-00000F') assert(bz2:get_color(4,1)==0xFFFFFF and bz2:get_color(1,3)==0xFFFFFF)\n"
         "  assert(not pcall(im.binaryzation, im:copy(), 'zz'))\n"
         /* resize_copy */
         "  local r=im:resize_copy(3,2) local rw,rh=r:size() assert(rw==3 and rh==2)\n"
         "  local one=image.new(1,1) one:set_color(0,0,0x336699) local big=one:resize_copy(4,4) assert(big:get_color(3,3)==0x336699)\n"
         "  assert(im:png_data()==nil or type(im:png_data())=='string')\n"
         "  local d=im:copy() d:destroy() assert(not pcall(d.get_color, d, 0, 0))\n"
+        "end\n"
+        "do\n"
+        "  local txt,rows=screen.ocr_text(0,0,0,0,'eng')\n"
+        "  assert(txt:find('6x4') and type(rows)=='table')\n"
+        "  assert(screen.ocr_text(4,1,5,1,'chi_sim','112233-000000')=='OCR 2x1 FFFFFF')\n"
+        "  assert(screen.ocr_text(4,1,5,1,'en-US',128)=='OCR 2x1 000000')\n"
+        "  assert(screen.ocr_text(4,1,5,1,'eng',{{0x112233,0}})=='OCR 2x1 FFFFFF')\n"
+        "  local old,log,n=vocr.ocr_obj,sys.log,0 sys.log=function(msg) assert(msg:find('Vision')) n=n+1 end\n"
+        "  vocr.ocr_obj=function(pic,o,lang) assert(lang=='eng,chi_sim') return {{x=0,y=0,w=1,h=1,text='ok',confidence=1}} end\n"
+        "  for _,name in ipairs{'apple','paddle','tesseract'} do\n"
+        "    local s,info=screen.ocr_text(4,1,5,1,{engine=name,lang={'eng','chi_sim'}})\n"
+        "    assert(s=='ok' and info[1].x==4 and info[1].y==1 and info[1].confidence==1)\n"
+        "  end\n"
+        "  assert(n==1) vocr.ocr_obj,sys.log=old,log\n"
         "end\n"
         /* screen.ocr_text(rect) — cắt đúng vùng (gồm biên) trước khi OCR */
         "assert(screen.ocr_text(4,1,5,2)=='OCR 2x2 112233', screen.ocr_text(4,1,5,2))\n"
@@ -178,22 +236,31 @@ int main(void){
         /* webview dạng bảng gốc (showUI.lua): pixel -> point (scale 3 ở hoststub), id mặc định, ẩn khi 0 */
         "do assert(webview.show{x=300,y=600,width=0,height=0,alpha=0}==true)\n"                 /* chưa có view: chỉ khung -> no-op */
         "  assert(webview.show{html='<b>x</b>',x=30,y=60,width=300,height=600,alpha=1}==true)\n"  /* tạo #1 */
-        "  assert(webview.eval('1+1')=='js:1+1')\n"
+        "  local ran=false thread.dispatch(function() ran=true end) assert(webview.eval('1+1')=='js:1+1' and ran)\n"
         "  assert(webview.show{x=0,y=0,width=0,height=0,alpha=0}==true)\n"                    /* ẩn */
         "  assert(webview.show{x=3,y=6,width=30,height=60}==true)\n"                           /* khung + hiện lại */
         "  assert(webview.show{html='<i>y</i>',width=3,height=3}==true)\n"                       /* thay #1 bằng #2 */
         "  assert(webview.destroy()==true and webview.destroy()==true)\n"
         "  local a,e=webview.eval('z') assert(a==nil and type(e)=='string')\n"
-        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==3 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==true) end\n"
+        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==2 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==true) end\n"
         /* R3-06: MỘT bảng id cho cả 2 dạng — dạng bảng id=h thay view dạng cũ h; eval(h,js) và eval(js,h) cùng một view;
            dạng cũ có id host trùng khoá dạng bảng -> nhận khoá rảnh kế tiếp; id lạ -> nil,err */
-        "do local h=webview.show('L1',false,0,0,1,1) assert(h==4)\n"
+        "do local h=webview.show('L1',false,0,0,1,1) assert(h==3)\n"
         "  assert(webview.show{id=h, html='T1', width=3, height=3}==true)\n"
         "  assert(webview.eval(h,'a')=='js:a' and webview.eval('a',h)=='js:a')\n"
-        "  assert(webview.show{id=7, html='T7', width=3, height=3}==true)\n"
-        "  local k=webview.show('L2',false,0,0,1,1) assert(k==8, 'khoá rảnh: '..tostring(k))\n"
-        "  assert(webview.destroy(k) and webview.destroy(7) and webview.destroy(h))\n"
+        "  assert(webview.show{id=5, html='T7', width=3, height=3}==true)\n"
+        "  local k=webview.show('L2',false,0,0,1,1) assert(k==6, 'khoá rảnh: '..tostring(k))\n"
+        "  assert(webview.destroy(k) and webview.destroy(5) and webview.destroy(h))\n"
         "  local a,e=webview.destroy(99) assert(a==nil and e:find('không tồn tại',1,true)) end\n"
+        "do for _,i in ipairs{0,1001,1.2,false} do assert(not webview.show{id=i} and not webview.eval('1',i) and not webview.hide(i) and not webview.destroy(i) and not webview.frame(i)) end\n"
+        "  assert(not webview.show{is_secure=true}) assert(webview.show{} and webview.hide(1))\n"
+        "  local r=webview.frame() assert(r.x==0 and r.y==0 and r.width==6 and r.height==4 and r.level==1100)\n"
+        "  assert(webview.show{id=1,rotate=90,corner_radius=9,alpha=0.7,level=1111,animation_duration=0.5,opaque=false,ignores_hit=true,can_drag=true})\n"
+        "  assert(webview.frame(1).level==1111 and webview.frame(1,0,0,1,2))\n"
+        "  assert(screen.init(1) and webview.show{x=1,y=2,width=2,height=3}) local f=webview.frame()\n"
+        "  assert(f.x==1 and f.y==2 and f.width==2 and f.height==3 and f.level==1100)\n"
+        "  assert(screen.init(0)) f=webview.frame() assert(f.x==1 and f.y==1 and f.width==3 and f.height==2)\n"
+        "  assert(webview.destroy(1) and webview.show{id=1000,ignores_hit=true} and webview.show{id=1000} and webview.destroy(1000)) end\n"
         /* touch chữ ký gốc (finger,x,y) */
         "assert(touch.down(3,10,20)==true and touch.move(3,11,21)==true and touch.up(3)==true)\n"
         /* dạng cũ (x,y) -> ngón 1 */
@@ -219,7 +286,7 @@ int main(void){
         "  a:press(0):msleep(0):off(3,3) b:off()\n"
         "  local c=touch.on(7,7) assert(c._f==1, 'ngón được thu hồi sau off') c:off() end\n"
         /* hướng: home phải (1) — khung xoay 4x6, (lx,ly)=(1,4) <=> vật lý (x,y)=(6-1-4,1)=(1,1) */
-        "assert(screen.init(1)==true)\n"
+        "assert(screen.init(1)==0)\n"
         "local w=0 do local im=screen.image() w=im:width() assert(im:width()==4 and im:height()==6) end\n"
         "do local sw,sh=screen.size() assert(sw==4 and sh==6 and screen.width()==4 and screen.height()==6, 'size theo hướng logic')\n"
         "  assert(screen.get_color(sw-1,sh-1)~=nil) end\n"
@@ -242,14 +309,13 @@ int main(void){
           && strstr(rec,"T0 f1 5,6") && strstr(rec,"T2 f1 5,6")
           && strstr(rec,"T0 f29 1,1")
           && strstr(rec,"T0 f2 300,300") && strstr(rec,"T0 f3 7,7") && strstr(rec,"T2 f3 7,7") && !strstr(rec,"K #7:225 1")
-          && strstr(rec,"W1 #1 <b>x</b> 1 10,20,100,200\nW2 #1")
-          && strstr(rec,"W4 #1 0,0,0,0\nW3 #1 1,2,10,20\nW5 #1")
-          && strstr(rec,"W6 #1 0,0,0,0\nW1 #2 <i>y</i> 1 0,0,1,1\nW6 #2")
-          && strstr(rec,"W1 #3 legacy 0 1,2,3,4")
-          && strstr(rec,"W1 #4 L1 0 0,0,1,1\nW6 #4 0,0,0,0\nW1 #5 T1 1 0,0,1,1\nW2 #5 0,0,0,0\nW2 #5 0,0,0,0\n"
-                        "W1 #6 T7 1 0,0,1,1\nW1 #7 L2 0 0,0,1,1\nW6 #7 0,0,0,0\nW6 #6 0,0,0,0\nW6 #5 0,0,0,0\n")
+          && strstr(rec,"W1 #1 <b>x</b> 1 10,20,100,200\nW3 #1 10,20,100,200\nW2 #1")
+          && strstr(rec,"W3 #1 0,0,0,0\nW3 #1 1,2,10,20\nW3 #1 0,0,1,1\nW6 #1")
+          && strstr(rec,"W1 #2 legacy 0 1,2,3,4")
+          && strstr(rec,"W1 #3 L1 0 0,0,1,1\nW3 #3 0,0,1,1\nW2 #3 0,0,0,0\nW2 #3 0,0,0,0\n"
+                        "W1 #4 T7 1 0,0,1,1\nW3 #4 0,0,1,1\nW1 #5 L2 0 0,0,1,1\nW6 #5 0,0,0,0\nW6 #4 0,0,0,0\nW6 #3 0,0,0,0\n")
           && strstr(rec,"T0 f1 0,0\nT1 f1 5,0\nT1 f1 10,0\nT2 f1 10,0")         /* touch.on: 2 bước (10px / step 5) */
-          && strstr(rec,"T1 f1 3,3\nT2 f1 3,3") && strstr(rec,"T0 f2 2,2") && strstr(rec,"T2 f2 2,2")
+          && strstr(rec,"T1 f1 1,1\nT2 f1 3,3") && strstr(rec,"T0 f2 2,2") && strstr(rec,"T2 f2 2,2")
           && strstr(rec,"T0 f1 1,3") && strstr(rec,"T2 f1 1,3")
           && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0") && !strstr(rec,"BADKEY")
           && strstr(rec,"K #12:64 1") && strstr(rec,"K #12:64 0") && strstr(rec,"K HOMEBUTTON 1");
@@ -261,7 +327,7 @@ int main(void){
         "do local ok,e=touch.down(1,5,5) assert(ok==nil and e:find('HID',1,true)) end\n"
         "do local ok,e=touch.tap(5,5) assert(ok==nil and e:find('HID',1,true)) end\n"
         "do local ok,e=key.press('HOME') assert(ok==nil and e:find('HID',1,true)) end\n"
-        "do local o,e=touch.on(1,1) assert(o==nil and e:find('HID',1,true)) end\n"
+        "do local ok,e=pcall(touch.on,1,1) assert(not ok and e:find('HID',1,true)) end\n"
         /* tap_color: thấy màu nhưng HID lỗi -> nil,err (không báo true giả); không thấy -> false */
         "do local ok,e=screen.tap_color(0x11,0x22,0x33) assert(ok==nil and e:find('HID',1,true)) end\n"
         "assert(screen.tap_color(1,2,3)==false)\n"
@@ -273,7 +339,7 @@ int main(void){
     /* R3-05: webview do script tạo bị huỷ khi script kết thúc (kể cả lỗi); lần chạy sau không còn view mồ côi */
     rec[0] = 0;
     rc = moc_auto_run("webview.show{html='E',width=3,height=3} webview.show('L',false,0,0,1,1) error('boom')", out, sizeof out);
-    if(rc != 1 || !strstr(rec,"W1 #8 E 1 0,0,1,1\nW1 #9 L 0 0,0,1,1\nW6 #8 0,0,0,0\nW6 #9 0,0,0,0\n")){
+    if(rc != 1 || !strstr(rec,"W1 #8 E 1 0,0,1,1\nW3 #8 0,0,1,1\nW1 #9 L 0 0,0,1,1\nW6 #8 0,0,0,0\nW6 #9 0,0,0,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (webview teardown)"); return 1; }
     rec[0] = 0;
     rc = moc_auto_run("assert(webview.destroy()==true) local a=webview.show('M',false,0,0,1,1) assert(webview.destroy(a))", out, sizeof out);

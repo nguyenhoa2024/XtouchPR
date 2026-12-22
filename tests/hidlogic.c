@@ -66,10 +66,17 @@ int main(void){
     CHECK(moc_hid_key_known("KHONGCO") == 0, "unknown");
     /* Menu "Chèn phím (key.press)" của Studio (iOS/Studio.swift keyNames): mọi tên chèn ra phải là phím HID hợp lệ. */
     {
-        static const char *const studio_keys[] = {"HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "POWER", "RETURN", "ESCAPE", "BACKSPACE", "TAB", "SPACE", "UP", "DOWN", "LEFT", "RIGHT", "PLAYPAUSE", "NEXT", "PREV", "SNAPSHOT", NULL};
-        int n = 0;
-        for(int i = 0; studio_keys[i]; i++){ CHECK(moc_hid_key_known(studio_keys[i]) == 1, studio_keys[i]); n++; }
-        CHECK(n == 19, "studio keyNames count");
+        static const char *const studio_keys[] = {"HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "RETURN", "ESCAPE", "BACKSPACE", "TAB", "SPACE", "UPARROW", "DOWNARROW", "LEFTARROW", "RIGHTARROW",
+            "HOME", "END", "PAGEUP", "PAGEDOWN", "DELETE", "PLAYPAUSE", "FORWARD", "REWIND", "BRIGHTUP", "BRIGHTDOWN", "SPOTLIGHT", "SHOW_HIDE_KEYBOARD", NULL};
+        for(int i = 0; studio_keys[i]; i++) CHECK(moc_hid_key_known(studio_keys[i]) == 1, studio_keys[i]);
+        /* Mọi tên trong bảng của handbook (key: danh sách mã phím) -> đúng trang và mã HID (HID Usage Tables). */
+        static const struct { const char *n; unsigned p, u; } doc[] = {{"F1",7,0x3A},{"F9",7,0x42},{"F10",7,0x43},{"F12",7,0x45},{"HYPHEN",7,0x2D},{"EQUAL",7,0x2E},{"BRACKETOPEN",7,0x2F},{"BRACKETCLOSE",7,0x30},{"BACKSLASH",7,0x31},
+            {"SEMICOLON",7,0x33},{"QUOTATION",7,0x34},{"ACCENT",7,0x35},{"COMMA",7,0x36},{"DOT",7,0x37},{"SLASH",7,0x38},{"CAPSLOCK",7,0x39},{"PAUSE",7,0x48},{"INSERT",7,0x49},{"HOME",7,0x4A},{"PAGEUP",7,0x4B},{"DELETE",7,0x4C},{"END",7,0x4D},
+            {"PAGEDOWN",7,0x4E},{"RIGHTARROW",7,0x4F},{"LEFTARROW",7,0x50},{"DOWNARROW",7,0x51},{"UPARROW",7,0x52},{"LEFTCONTROL",7,0xE0},{"LEFTSHIFT",7,0xE1},{"LEFTALT",7,0xE2},{"LEFTCOMMAND",7,0xE3},{"RIGHTCONTROL",7,0xE4},{"RIGHTSHIFT",7,0xE5},
+            {"RIGHTALT",7,0xE6},{"RIGHTCOMMAND",7,0xE7},{"LOCK",12,0x30},{"HOMEBUTTON",12,0x40},{"FORWARD",12,0xB5},{"REWIND",12,0xB6},{"FORWARD2",12,0xB3},{"REWIND2",12,0xB4},{"EJECT",12,0xB8},{"PLAYPAUSE",12,0xCD},{"MUTE",12,0xE2},{"VOLUMEUP",12,0xE9},
+            {"VOLUMEDOWN",12,0xEA},{"SPOTLIGHT",12,0x221},{"BRIGHTUP",12,0x6F},{"BRIGHTDOWN",12,0x70},{"SHOW_HIDE_KEYBOARD",12,0x1AE},{"[",7,0x2F},{" ",7,0x2C},{"-",7,0x2D},{"V",7,0x19},{"0",7,0x27}};
+        for(size_t i = 0; i < sizeof doc/sizeof *doc; i++){ unsigned p = 0, u = 0; CHECK(moc_hid_key_resolve(doc[i].n, &p, &u) && p == doc[i].p && u == doc[i].u, doc[i].n); }
+        CHECK(!moc_hid_key_known("F0") && !moc_hid_key_known("F13") && !moc_hid_key_known("F1x") && !moc_hid_key_known("{"), "phím không có");
     }
 
     rec[0]=0; moc_hid_key("HOMEBUTTON", 1); moc_hid_key("HOMEBUTTON", 0);

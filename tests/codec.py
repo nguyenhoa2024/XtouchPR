@@ -38,11 +38,11 @@ local function bad(s)
   local v,e=json.decode(s)
   assert(v==nil and type(e)=='string',s)
 end
-assert(json.decode('null')==nil)
-assert(not pcall(json.encode,math.huge) and not pcall(json.encode,0/0))
-assert(not pcall(json.encode,{[true]=1}) and not pcall(json.encode,string.char(255)))
-local t={} t[1]=t assert(not pcall(json.encode,t))
-bad(('['):rep(201)..'0'..(']'):rep(201))
+assert(json.decode('null')==json.null and json.decode('null',false)==nil)
+assert(not json.encode(math.huge) and not json.encode(0/0))
+assert(not json.encode({[true]=1}) and json.decode(json.encode(string.char(255)))==string.char(255))
+local t={} t[1]=t assert(not json.encode(t))
+bad(('['):rep(501)..'0'..(']'):rep(501))
 assert(base64.decode(' T Q==\r\n',true)=='M' and base64.decode('T!Q')=='M')
 assert(base64.encode==utils.base64_encode and base64.decode==utils.base64_decode)
 for _,s in ipairs({'T','TQ','T!Q==','T=Q=','TQ===','TR==','-_=='}) do
@@ -58,7 +58,7 @@ for s in ['01','-01','1.','-.1','-inf','NaN','Infinity','-NaN','1e','[1,]','"\n"
         script.append('bad(%s)' % literal(s.encode()))
     else:
         raise AssertionError(s)
-for b in [b'1e999',br'"\ud800"',br'"\udfff"',b'"\xff"',b'"\xc0\x80"']:
+for b in [b'1e999',br'"\ud800"',br'"\udfff"']:                                            # byte không phải UTF-8 trong chuỗi: giữ nguyên như LuaCJSON
     script.append('bad(%s)' % literal(b))
 for n in range(257):
     b = bytes(range(256)) if n==256 else bytes(rng.randrange(256) for _ in range(n))
@@ -75,13 +75,16 @@ for _ in range(1000):
     b=bytes(rng.randrange(256) for _ in range(rng.randrange(64)))
     script.append('do local s=%s assert(table.concat(s:split(""))==s) json.decode(s,true) base64.decode(s,true) base64.decode(s) end' % literal(b))
 script.append(Path(__file__).with_name("collections.lua").read_text())
+def same(v):                                                  # LuaCJSON: bảng Lua rỗng luôn mã hoá thành {}
+    if isinstance(v,list): return [same(x) for x in v] if v else {}
+    return {k:same(x) for k,x in v.items()} if isinstance(v,dict) else v
 out=[]
 for i in range(1,len(script),40):
     chunk="\n".join([script[0]]+script[i:i+40])
     out.extend(subprocess.check_output([sys.argv[1]],input=chunk.encode()).splitlines())
 assert len(out)==len(cases), len(out)
 for s,b in zip(cases,out):
-    assert json.loads(s)==json.loads(b), (s,b)
+    assert same(json.loads(s))==json.loads(b), (s,b)
 print('PASS codec: 310 JSON, 11 invalid JSON, 257 Base64, 1000 fuzz')
 
 standard = Path(__file__).with_name("standard54.lua").read_bytes()

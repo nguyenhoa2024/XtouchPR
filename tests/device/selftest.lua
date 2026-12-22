@@ -157,7 +157,7 @@ do
   local m = image.new(2, 2, d)
   ok('image.new/size', (function() local w, h = m:size(); return w == 2 and h == 2 end)())
   ok('image.pixel', (function() local r, g, b, a = m:pixel(1, 1); return r == 10 and g == 20 and b == 30 and a == 40 end)())
-  ok('image.crop', (function() local c = m:crop(2, 2, 1, 1); return select(1, c:pixel(1, 1)) == 130 end)())
+  ok('image.crop', (function() local c = m:crop(1, 1, 1, 1); return select(1, c:pixel(1, 1)) == 130 end)())
   ok('image.compare', image.compare(m, image.new(2, 2, d)) == 1.0)
 end
 

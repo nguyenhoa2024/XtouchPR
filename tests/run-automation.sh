@@ -7,7 +7,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
 trap 'rm -rf "$dir"' EXIT
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/extlibs/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
 # libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
 SQLITE_CC=(); SQLITE_SWIFT=()
 case "$(uname)" in
@@ -87,6 +87,15 @@ echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_templ
 # 3d-real) cv.* với OpenCV THẬT (CvBridge.mm nhánh __has_include). Tùy chọn: chạy khi
 # có OpenCV (MOC_OPENCV_PREFIX hoặc pkg-config opencv4), SKIP sạch nếu không — không fail regression.
 bash tests/cv-real-opencv.sh | tail -1
+# CvBridge.mm ở bản dựng mặc định (không OpenCV) phải biên dịch được bằng C++ (iOS/CvFallback.h nằm trong khối extern "C").
+${CXX:-g++} -std=c++14 -Wall -Wextra -Werror -x c++ -I iOS -c iOS/CvBridge.mm -o "$dir/cvbridge.o"
+echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
+# Chữ ký @_cdecl phía Swift so với extern phía C: trình liên kết không kiểm, lệch là đọc sai thanh ghi khi chạy trên máy.
+python3 -I tests/abi_check.py . || { echo "FAIL: chữ ký hàm host lệch giữa Swift và C"; exit 1; }
+echo "PASS: chữ ký hàm host Swift <-> C"
+
+# 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
+bash tests/ort-real.sh | tail -1
 
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"
@@ -293,6 +302,9 @@ echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + 
 
 # 3x) FileDownload (tên an toàn/URL/không ghi đè) + DocumentTools (tìm/thay thường + regex) — Foundation thuần, swiftc THẬT.
 if command -v swiftc >/dev/null 2>&1; then
+  swiftc -O iOS/HttpHost.swift tests/httphost/main.swift -o "$dir/httphost"
+  "$dir/httphost" | grep -q "HTTPHOST OK"
+  echo "PASS: HTTP (URLProtocol cục bộ, Range, tiến độ, thời hạn, hủy)"
   swiftc -O iOS/PathBytes.swift iOS/FileDownload.swift tests/filedownload/main.swift -o "$dir/filedownload"
   "$dir/filedownload" | tail -1 | grep -q "FILEDOWNLOAD OK"
   echo "PASS: FileDownload (URL http/https, tên tệp an toàn, đích không ghi đè)"
@@ -366,6 +378,47 @@ python3 -I tests/gen_lua_embed.py Lua/xui/xui.lua MOC_XUI_LUA moc_load_xui "tự
   || { echo "FAIL: Lua/xui/xui_embed.c không khớp Lua/xui/xui.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
 echo "PASS: xpp.*/xui.*/.snippet trong engine (gói thật, uicfg, bộ dựng .xui, os.restart có đường dẫn)"
 
+# 3y1) Hàm trong handbook công khai (Lua/handbook/handbook.lua + l_hb_* của engine): chuỗi, đường dẫn, plist 3 dạng, ngày giờ, TOTP, ảnh, hộp thoại, register_atexit.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
+mkdir -p "$dir/hb"
+"$dir/handbook" "$dir/hb" tests/handbook/*.lua | tail -1 | grep -q "HANDBOOK OK"
+python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load | cmp -s - Lua/handbook/handbook_embed.c \
+  || { echo "FAIL: Lua/handbook/handbook_embed.c không khớp Lua/handbook/handbook.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
+python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_load_coreml "tự viết theo handbook công khai, docs/COREML.md" load | cmp -s - Lua/handbook/coreml_embed.c \
+  || { echo "FAIL: Lua/handbook/coreml_embed.c không khớp Lua/handbook/coreml.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
+echo "PASS: hàm handbook bổ sung trong engine (string/file/plist/utils/image/dialog/ftp, handbook_embed khớp nguồn)"
+
+# 3y1b) Thư viện nguồn mở của handbook: sqlite3, iconv, socket/mime/ltn12, openssl, lcurl/cURL, unix — ví dụ nguyên văn của tài liệu, vectơ NIST/RFC,
+#       công tắc socket tắt/bật, Dừng khi đang chờ ở từng loại chờ, máy chủ HTTP/FTP cục bộ. AES khối: libcrypto thay CommonCrypto (hành vi iPhone chưa chứng minh).
+#       Ba kiểm khớp nguồn: tệp nhúng sinh lại được, lsqlite3.c gỡ moc.patch = bản gốc, tệp Lua/iconv nguyên bản.
+python3 -I tests/gen_lua_pack.py MOC_LUASOCKET_LUA "LuaSocket 3.1.0, nguyên bản, third_party/luasocket/lua" socket=third_party/luasocket/lua/socket.lua ltn12=third_party/luasocket/lua/ltn12.lua \
+  mime=third_party/luasocket/lua/mime.lua socket.url=third_party/luasocket/lua/url.lua socket.headers=third_party/luasocket/lua/headers.lua socket.tp=third_party/luasocket/lua/tp.lua \
+  socket.http=third_party/luasocket/lua/http.lua socket.smtp=third_party/luasocket/lua/smtp.lua socket.ftp=third_party/luasocket/lua/ftp.lua | cmp -s - Lua/extlibs/luasocket_embed.c \
+  || { echo "FAIL: Lua/extlibs/luasocket_embed.c không khớp third_party/luasocket/lua — sinh lại bằng tests/gen_lua_pack.py"; exit 1; }
+python3 -I tests/gen_lua_pack.py MOC_EXTLIBS_LUA "tự viết, Lua/extlibs" openssl=Lua/extlibs/openssl.lua lcurl=Lua/extlibs/lcurl.lua lcurl.safe=Lua/extlibs/lcurl.lua curl=Lua/extlibs/lcurl.lua \
+  curl.safe=Lua/extlibs/lcurl.lua cURL=Lua/extlibs/lcurl.lua cURL.safe=Lua/extlibs/lcurl.lua unix=Lua/extlibs/unix.lua | cmp -s - Lua/extlibs/extlibs_embed.c \
+  || { echo "FAIL: Lua/extlibs/extlibs_embed.c không khớp Lua/extlibs/*.lua — sinh lại bằng tests/gen_lua_pack.py"; exit 1; }
+sha() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'; }
+[ "$(patch -R -s -o - third_party/lsqlite3/lsqlite3.c third_party/lsqlite3/moc.patch | sha)" = a3de0d56dcdd7df85e334174cd46e70451f996bc843e735ab1d8a8e8804f9486 ] \
+  || { echo "FAIL: lsqlite3.c gỡ moc.patch không ra bản gốc 0.9.6 — sinh lại moc.patch"; exit 1; }
+[ "$(sha < third_party/lua-iconv/luaiconv.c)" = ae7d3e4c739893dfac847439413da6a4cac391ddd4f326e44d1f826ade7b8c73 ] || { echo "FAIL: luaiconv.c khác bản gốc"; exit 1; }
+if [ ${#SQLITE_CC[@]} -gt 0 ]; then
+  EXTW=(-std=c11 -O1 -Wall -Wextra -Werror)
+  cc "${EXTW[@]}" -D_DEFAULT_SOURCE -I tests/sqlite -I Lua -c third_party/lsqlite3/lsqlite3.c -o "$dir/lsqlite3.o"
+  cc "${EXTW[@]}" -I Lua -c third_party/lua-iconv/luaiconv.c -o "$dir/luaiconv.o"
+  cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
+  EXTICONV=(); [ "$(uname)" = Darwin ] && EXTICONV=(-liconv)
+  cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" \
+    "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lcrypto -lm -lpthread -ldl -o "$dir/extlibs"
+  mkdir -p "$dir/ext"
+  python3 -I tests/extlibs_diff.py > "$dir/doi-chieu.lua"               # 300 ca ngẫu nhiên, kết quả do Python/openssl tính
+  "$dir/extlibs" "$dir/ext" tests/extlibs/*.lua "$dir/doi-chieu.lua" > "$dir/extlibs.log" || { cat "$dir/extlibs.log"; exit 1; }
+  tail -1 "$dir/extlibs.log" | grep -q "EXTLIBS OK"
+  echo "PASS: sqlite3/iconv/socket/openssl/lcurl/unix trong engine (ví dụ tài liệu, vectơ NIST/RFC, công tắc socket, $(grep -c 'Dừng:' "$dir/extlibs.log") ca Dừng)"
+else
+  echo "SKIP: sqlite3/iconv/socket/openssl/lcurl/unix (không tìm thấy libsqlite3 hệ thống)"
+fi
+
 # 3y2) /api/proc-value|proc-queue|proc-dict: thao tác, base64/byte bất kỳ, lỗi, trần lệnh, đồng thời với script đang chạy.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/procapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/procapi" 2>/dev/null
 "$dir/procapi" | tail -1 | grep -q "PROCAPI OK"
@@ -386,9 +439,23 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift tests/appscope/main.swift -o "$dir/appscope"
   "$dir/appscope" | tail -1 | grep -q "APPSCOPE OK"
   echo "PASS: AppScope (không container: chỉ đụng thư mục/nhóm keychain của chính ứng dụng)"
+  swiftc -O iOS/DateHost.swift tests/datehost/main.swift -o "$dir/datehost"
+  "$dir/datehost" | tail -1 | grep -q "DATEHOST OK"
+  echo "PASS: DateHost (utils.date_*_format: mẫu TR35, múi giờ, ngôn ngữ, luôn lịch Gregory)"
   swiftc -O iOS/PathBytes.swift iOS/SplitLayout.swift tests/splitlayout/main.swift -o "$dir/splitlayout"
   "$dir/splitlayout" | tail -1 | grep -q "SPLITLAYOUT OK"
   echo "PASS: SplitLayout (chia cột iPad, tệp đang mở, hỏi khi còn thay đổi chưa lưu)"
+  swiftc -O iOS/PathBytes.swift iOS/AnchoredFS.swift iOS/AppScope.swift iOS/Localization.swift iOS/DraftStore.swift tests/drafts/main.swift -o "$dir/drafts"
+  "$dir/drafts" | tail -1 | grep -q "DRAFTS OK"
+  echo "PASS: DraftStore (bản nháp sống qua lần chạy sau, trần bộ nhớ/đĩa, không bỏ âm thầm)"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift tests/explorerlisting/main.swift -o "$dir/explorerlisting"
+  "$dir/explorerlisting" | tail -1 | grep -q "EXPLORERLISTING OK"
+  echo "PASS: ExplorerListing (đọc/sắp xếp/lọc thư mục 10 000 mục, huỷ giữa chừng, đếm mục không đọc được)"
+  swiftc -O iOS/PathBytes.swift iOS/Localization.swift iOS/DocumentTools.swift iOS/TextDocument.swift iOS/IncomingDocument.swift tests/incoming/main.swift -o "$dir/incoming"
+  "$dir/incoming" | tail -1 | grep -q "INCOMING OK"
+  swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
+  "$dir/labimage" | tail -1 | grep -q "LABIMAGE OK"
+  echo "PASS: nhận tệp từ ứng dụng khác (không ghi đè, không để tệp dở) + trần ảnh, phép xoay, bản tệp tạm"
   swiftc -O iOS/LuaSyntax.swift iOS/EditorCore.swift tests/editorcore/main.swift -o "$dir/editorcore"
   "$dir/editorcore" | tail -1 | grep -q "EDITORCORE OK"
   echo "PASS: EditorCore (tách từ UTF-16 đối chiếu LuaSyntax, thụt/lùi/chú thích/chuyển dòng/ngoặc, thuộc tính ngẫu nhiên)"
@@ -398,6 +465,19 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: WebDAV (RFC 4918 lớp 1+2 với http.client + curl: khoá, chép/chuyển, thân chunked/lớn, song song, không thoát gốc)"
   swiftc -O "${WEB[@]}" iOS/NetCore.swift tests/netcore/main.swift -o "$dir/netcore"
   "$dir/netcore" | tail -1 | grep -q "NETCORE OK"
+  swiftc -O iOS/RunGate.swift tests/rungate/main.swift -o "$dir/rungate"
+  "$dir/rungate" | tail -1 | grep -q "RUNGATE OK"
+  echo "PASS: RunGate (một script mỗi lúc, giữ chỗ trước khi nạp mã, Dừng/Tạm dừng lúc đang nạp hoặc chờ os.restart)"
+  swiftc -O iOS/Localization.swift iOS/BoundedLoad.swift iOS/XXTouchClient.swift tests/xxtclient/combine.swift tests/xxtclient/main.swift -o "$dir/xxtclient"
+  "$dir/xxtclient" | tail -1 | grep -q "XXTCLIENT OK"
+  echo "PASS: XXTouchClient với máy chủ HTTP thật (đổi địa chỉ không gửi lệnh tới máy cũ, theo dõi trạng thái, trần khi đang nhận, lỗi tách riêng); đọc tệp có trần"
+  swiftc -O MocWidget/EngineState.swift tests/widget/main.swift -o "$dir/widgetstate"
+  "$dir/widgetstate" | tail -1 | grep -q "WIDGET OK"
+  mkdir -p "$dir/autosample"
+  swiftc -O iOS/Localization.swift iOS/AutomationSample.swift iOS/BackgroundSubmission.swift tests/autosample/main.swift -o "$dir/autosamplebin"
+  "$dir/autosamplebin" . "$dir/autosample" | tail -1 | grep -q "AUTOSAMPLE OK"
+  "$dir/pickerrun" "$dir"/autosample/*.lua | tail -1 | grep -q "PICKERRUN OK"
+  echo "PASS: trạng thái widget; ví dụ Tự động hóa ba ngôn ngữ chạy trong engine, toạ độ hữu hạn, lý do từ chối lịch nền"
   swiftc -O "${WEB[@]}" iOS/NetCore.swift iOS/LanSocket.swift tests/lansocket/main.swift -o "$dir/lansocket"
   "$dir/lansocket" | tail -1 | grep -q "LANSOCKET OK"
   echo "PASS: dịch vụ mạng (tìm thiết bị UDP, cổng nhật ký, điều khiển tập trung, giới hạn thử mật khẩu) với socket thật"

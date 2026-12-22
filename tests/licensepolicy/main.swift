@@ -42,5 +42,18 @@ check(LicensePolicy.maskedKey(String(repeating: "K", count: 100)).count == 16, "
 check(!LicensePolicy.maskedKey("SECRET-0001").contains("SECRET"), "không lộ phần đầu")
 check(LicensePolicy.unbindStorage(recoverySaved: true) == .movedToRecovery, "lưu được -> chuyển sang bản khôi phục")
 check(LicensePolicy.unbindStorage(recoverySaved: false) == .keptInMain, "không lưu được -> GIỮ mã chính")
+check(LicensePolicy.unbindStorage(recoverySaved: true, cleared: false) == .notCleared && LicensePolicy.unbindStorage(recoverySaved: false, cleared: false) == .keptInMain, "Keychain từ chối xoá bản chính: nói riêng")
+
+// phiên trong bộ nhớ sau mỗi lần xác minh
+let live = LicenseSession(active: true, awaitingNetwork: false, expiry: later), none = LicenseSession(), year = now.addingTimeInterval(1e7)
+check(none.after(.verified(later), activating: true, now: now) == live && live.after(.verified(year), activating: true, now: now).expiry == year, "kích hoạt / thay mã thành công")
+check(live.after(.refused, activating: true, now: now) == live && live.after(.unreachable, activating: true, now: now) == live, "mã mới hỏng: giữ nguyên phiên đang có")
+check(live.after(.refused, activating: false, now: now) == none, "mã đang dùng bị từ chối: khoá")
+let waiting = live.after(.unreachable, activating: false, now: now)
+check(waiting.active && waiting.awaitingNetwork && !waiting.usable && waiting.expiry == later && waiting.after(.verified(later), activating: false, now: now) == live, "mất mạng: giữ giao diện, chờ xác minh lại")
+check(waiting.after(.refused, activating: true, now: now) == waiting, "mã mới hỏng không tự mở khoá phiên đang chờ mạng")
+check(none.after(.refused, activating: true, now: now) == none && none.after(.unreachable, activating: false, now: now) == none, "chưa có phiên thì vẫn khoá")
+check(live.after(.refused, activating: true, now: year) == none && live.after(.unreachable, activating: false, now: later) == none && live.after(.verified(now), activating: false, now: now) == none, "hết hạn thì không giữ")
+check(LicenseSession.unlocked.usable && LicenseSession.unlocked.expiry == .distantFuture && !none.usable, "không cấu hình máy chủ")
 
 if fails == 0 { print("LICENSEPOLICY OK") } else { print("LICENSEPOLICY FAIL (\(fails))"); exit(1) }

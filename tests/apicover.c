@@ -45,11 +45,11 @@ int main(void){
         "assert(order[1]=='a1' and order[2]=='a2', 'order='..tostring(order[1])..','..tostring(order[2]))\n"
         "assert(hits>=2, 'timer hits='..hits)\n"                                 /* ít nhất vài lần lặp */
         "assert(thread.current_id()==0)\n"                                       /* ngoài task = main */
-        /* ---- thread lỗi: KHÔNG nuốt + KHÔNG abort scheduler; task tốt vẫn chạy (fix 2026-12-21) ---- */
+        /* ---- tác vụ lỗi: có hàm xử lý -> gọi hàm đó; không có -> ném ra script (như handbook); tác vụ tốt vẫn chạy tiếp ---- */
         "local good=false\n"
-        "thread.dispatch(function() error('loi thread co y') end)\n"              /* thread lỗi ngay */
-        "thread.dispatch(function() thread.wait(1) good=true end)\n"              /* thread tốt */
-        "thread.run_loop(30)\n"                                                   /* không throw ra ngoài */
+        "local caught thread.dispatch(function() error('loi thread co y') end, function(e) caught=e end) thread.dispatch(function() error('khong ai bat') end)\n"
+        "thread.dispatch(function() sys.msleep(1) good=true end)\n"
+        "do local ok,e=pcall(thread.run_loop,30) assert(not ok and tostring(e):find('khong ai bat')) thread.run_loop(30) end assert(caught:find('loi thread co y'))\n"
         "assert(good==true, 'thread tốt phải chạy xong dù thread khác lỗi')\n"
         /* ---- như gốc: luồng chạy trong sys.msleep của luồng chính; task sys.msleep = nhường ---- */
         "do local log={}\n"
@@ -65,11 +65,10 @@ int main(void){
         /* ---- R2-03/04: timer một lần KHÔNG chạy lại khi callback ngủ/pump lồng; wait trong callback -> lỗi rõ ---- */
         "do local c=0 timer.after(0,function() c=c+1 sys.msleep(1) thread.pump() end) thread.pump() thread.pump() assert(c==1,'one-shot chạy 1 lần: '..c)\n"
         "  local tid=thread.dispatch(function() sys.msleep(10) end) local werr\n"
-        "  timer.after(0,function() local ok,e=pcall(thread.wait,tid,1) werr=e end) thread.pump()\n"
-        "  assert(type(werr)=='string' and werr:find('callback',1,true),'wait trong callback -> lỗi rõ') thread.kill(tid)\n"
-        "  local added=0 timer.after(0,function() for i=1,50 do timer.after(1000,function() end) end added=1 end) thread.pump()\n"
-        "  assert(added==1) for id in pairs(thread._timers) do thread.timer_stop(id) end\n"
-        "  assert(thread._pumping==false) end\n"
+        "  timer.after(0,function() werr=thread.wait(tid,1) end) thread.run_loop(200)\n"
+        "  assert(werr==true,'chờ được tác vụ khác từ callback hẹn giờ') thread.kill(tid)\n"
+        "  sys.msleep(1) local base,ids=thread.pump(),{} timer.after(0,function() for i=1,50 do ids[i]=timer.after(1000,function() end) end end) thread.pump()\n"
+        "  assert(#ids==50) for _,id in ipairs(ids) do assert(thread.timer_stop(id)) end assert(thread.pump()<=base) end\n"
         /* ---- timer ---- */
         "local t0 = timer.tick(); assert(type(t0)=='number')\n"
         "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"
@@ -102,7 +101,7 @@ int main(void){
         "assert(type(utils.open_code_scanner)=='function' and type(utils.video_to_album)=='function')\n"
         "assert(type(webview.show)=='function' and type(webview.eval)=='function' and type(webview.destroy)=='function')\n"
         "do local ok,e=utils.qr_encode('hi'); assert(ok==nil and type(e)=='string') end\n"
-        "do local ok,e=utils.add_contacts('Tên','0900'); assert(ok==nil and type(e)=='string') end\n"
+        "do local ok,e=utils.add_contacts('Tên','0900'); assert(ok==false and type(e)=='string') end\n"
         "do local ok,e=utils.video_to_album('/x.mov'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=webview.show('https://x'); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=webview.eval(1,'1+1'); assert(ok==nil and type(e)=='string') end\n"
@@ -120,7 +119,7 @@ int main(void){
         "do local ok,e=accelerometer.rotate_home_on_left(); assert(ok==nil and type(e)=='string') end\n"
         "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
         "assert(screen.is_keeped()==false)\n"                                   /* keep thất bại -> không giữ */
-        "assert(screen.init_home_on_bottom()==true and screen.init(1)==true and screen.init(0)==true)\n"
+        "assert(screen.init_home_on_bottom()==true and screen.init(1)==0 and screen.init(0)==1)\n"
         "assert(not pcall(screen.init,4) and not pcall(screen.init,-1))\n"
         "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
         /* ---- finalizer gọi lại proc_* trên cùng hàng đợi trong lúc dựng bảng (R43-01) ---- */
@@ -176,7 +175,7 @@ int main(void){
         /* ---- pasteboard theo UTI ---- */
         "assert(pasteboard.write('dữ liệu UTI','public.text'))\n"  /* (data, uti) — khớp bản gốc */
         "assert(pasteboard.read('public.text')=='dữ liệu UTI', 'pb='..tostring(pasteboard.read('public.text')))\n"
-        "assert(pasteboard.read('public.khac')==nil, 'UTI khác phải nil')\n"
+        "assert(pasteboard.read('public.khac')=='', 'UTI khác: chuỗi rỗng')\n"
         /* ---- dialog (stub: alert→nút 1, input→mặc định) ---- */
         "local btn = dialog.alert('t','m','A\\nB'); assert(btn==1, 'btn='..tostring(btn))\n"
         "assert(dialog.input('t','m','mặc định')=='mặc định')\n"
@@ -217,8 +216,8 @@ int main(void){
         "do local r,e=utils.qr_encode('abc',0); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"  /* validate scale TRƯỚC host */
         "do local r,e=utils.qr_encode('abc',100); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"
         "do local r,e=utils.qr_encode('abc',4); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* scale hợp lệ -> host NULL */
-        "do local r,e=utils.add_contacts('Tên','0900'); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
-        "do local r,e=utils.remove_all_contacts(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=utils.add_contacts('Tên','0900'); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
+        "do local r,e=utils.remove_all_contacts(); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "assert(utils.close_code_scanner()==false)\n"  /* host NULL -> false, không crash */
         /* video_to_album: chỉ THÊM album -> gate 'photos_add'; stub đặt photos_add=restricted -> perm_gate chặn SỚM */
@@ -269,7 +268,7 @@ int main(void){
         "do local r,e=app.data_path('com.khac.app') assert(r==nil and e:find('PLATFORM-LIMIT',1,true)) end\n"
         "assert(type(app.data_path(app.bundle_id()))=='string' and type(app.data_path())=='string')\n"
         "assert(clear.keychain(app.bundle_id())==true)\n"
-        "assert(device.front_orien()==0)\n"
+        "assert(device.front_orien()==4)\n"
         /* require .lua người dùng (văn bản, cùng sandbox) + chặn bytecode + toán 5.3 + XXT_*_PATH */
         "do local d='/tmp/moc_apicover_req' file.mkdir(d..'/pkg')\n"
         "  assert(file.write(d..'/mymod.lua','local M={} function M.add(a,b) return a+b end return M'))\n"
@@ -312,7 +311,7 @@ int main(void){
     if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex JSON hỏng rc=%d out=%s\n", rc, out); return 1; }
     rc = moc_auto_run_ex("error('không được chạy')", "\"chuoi\"", 0, out, sizeof out);
     if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex scalar rc=%d out=%s\n", rc, out); return 1; }
-    { char deep[1200]; int i = 0; for(; i < 300; i++) deep[i] = '['; deep[i++] = '1'; for(int j = 0; j < 300; j++) deep[i++] = ']'; deep[i] = 0;
+    { char deep[1300]; int i = 0; for(; i < 600; i++) deep[i] = '['; deep[i++] = '1'; for(int j = 0; j < 600; j++) deep[i++] = ']'; deep[i] = 0;
       rc = moc_auto_run_ex("error('không được chạy')", deep, 0, out, sizeof out);
       if(rc != 1 || !strstr(out,"launch_args")){ fprintf(stderr,"apicover launch_ex sâu rc=%d out=%s\n", rc, out); return 1; } }
     rc = moc_auto_run("assert(next(utils.launch_args())==nil and utils.is_launch_via_app()==false)", out, sizeof out);

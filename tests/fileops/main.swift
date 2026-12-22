@@ -132,5 +132,19 @@ check(DragPayload.decode(Data(#"{"session":"\#(DragPayload.session)","items":[".
 check(DragPayload.decode(Data(#"{"session":"\#(DragPayload.session)","items":["/"]}"#.utf8)) == nil, "chính gốc -> bỏ")
 check(DragPayload.decode(Data("rác".utf8)) == nil && DragPayload.encode([]) == nil, "gói hỏng/rỗng")
 
+// --- xoá nhiều mục, nhân đôi, kết quả kéo thả lẫn lộn
+for n in ["x1", "x2", "x3"] { w(n, n) }
+var ticks: [Int] = []
+let gone = FileOps.removeEach([["x1"], ["không có"], ["x3"]], tick: { ticks.append($0) }) { try FileOps.remove(root: root, $0) }
+check(gone.removed == [["x1"], ["x3"]] && gone.failed.map(\.item) == [["không có"]] && gone.failed[0].reason.contains("không có") && ticks == [1, 2, 3] && !there("x1") && there("x2"), "một mục lỗi không chặn mục khác: \(gone)")
+check(FileOps.duplicateName("a.tar.gz", exists: { _ in false }) == "a.tar copy.gz" && FileOps.duplicateName("a", exists: { ["a copy", "a copy 2"].contains($0) }) == "a copy 3" && FileOps.duplicateName(".conf", exists: { _ in false }) == ".conf copy" && FileOps.duplicateName("a", exists: { _ in true }) == nil, "tên bản nhân đôi")
+w("gốc.lua", "nội dung"); try! fm.createSymbolicLink(atPath: root.appendingPathComponent("gốc copy.lua").path, withDestinationPath: "hỏng")
+check((try? FileOps.duplicate(root.appendingPathComponent("gốc.lua"))) == "gốc copy 2.lua" && r("gốc copy 2.lua") == "nội dung" && link("gốc copy.lua") == "hỏng", "nhân đôi không đè liên kết hỏng trùng tên")
+check((try? FileOps.duplicate(root.appendingPathComponent("không có"))) == nil && !(try! fm.contentsOfDirectory(atPath: root.path)).contains { $0.hasPrefix(".copy-") }, "nhân đôi lỗi: không để lại tệp tạm")
+var drop = DropReport(); check(drop.message == nil, "chưa có gì"); drop.took(2); check(drop.message == nil && drop.accepted == 2, "mọi mục đều nhận được")
+drop.failed("b.txt", "hết chỗ"); check(drop.message == String(format: tr("Đã nhận %ld mục, %ld mục lỗi: %@"), 2, 1, "b.txt: hết chỗ"), "một phần: \(drop.message ?? "")")
+var none = DropReport(); none.failed(nil, "hỏng"); check(none.message == "hỏng", "chỉ một mục và nó lỗi"); for i in 0 ..< 5 { none.failed("n\(i)", "x") }
+check(none.message?.contains("6") == true && none.message?.hasSuffix("n1: x…") == true && none.failures.count == 6, "mọi mục lỗi: \(none.message ?? "")")
+
 try? fm.removeItem(at: base)
 if fails == 0 { print("FILEOPS OK") } else { print("FILEOPS FAIL (\(fails))"); exit(1) }

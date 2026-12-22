@@ -10,43 +10,65 @@ func file(_ n: String) -> URL { root.appendingPathComponent("log/" + n) }
 func text(_ n: String) -> String? { try? String(contentsOf: file(n), encoding: .utf8) }
 func size(_ n: String) -> Int { ((try? fm.attributesOfItem(atPath: file(n).path))?[.size] as? Int) ?? -1 }
 
-func wait(_ work: @escaping () async -> Void) { let s = DispatchSemaphore(value: 0); Task.detached { await work(); s.signal() }; s.wait() }
+func wait<T>(_ work: @escaping () async -> T) -> T { let s = DispatchSemaphore(value: 0); var r: T?; Task.detached { r = await work(); s.signal() }; s.wait(); return r! }
 let log = ScriptLog(root: root, maxBytes: 2000)
 let t = Date(timeIntervalSince1970: 1_000_000_000)
 log.append(["một", "hai\nba"], at: t); log.append(["hỏng"], at: t); log.append(["hỏng"], to: ScriptLog.errors, at: t); log.append([]); log.flush()
-let lines = text("script.log")!.split(separator: "\n").map(String.init)
+let lines = text("sys.log")!.split(separator: "\n").map(String.init)
 check(lines.count == 4 && lines[0].hasSuffix("  một") && lines[1].hasSuffix("  hai") && lines[2] == "    ba" && lines[3].hasSuffix("  hỏng"), "nội dung: \(lines)")
 check(lines[0].range(of: #"^2001-09-0\d \d\d:\d\d:\d\d  một$"#, options: .regularExpression) != nil, "ngày giờ: \(lines[0])")
 check(text("error.log")?.hasSuffix("hỏng\n") == true && text("error.log")?.contains("một") == false, "tệp lỗi chỉ có lỗi")
 for i in 0 ..< 200 { log.append(["dòng \(i) " + String(repeating: "x", count: 40)]) }
 log.flush()
-check(size("script.log") <= 2000 && size("script.log.1") <= 2000 && size("script.log.1") > 1000 && text("script.log")!.contains("dòng 199 "), "xoay vòng: \(size("script.log")) \(size("script.log.1"))")
-let joined = text("script.log.1")! + text("script.log")!, first = Int(joined.components(separatedBy: "dòng ")[1].prefix { $0.isNumber })!
-check((first ... 199).allSatisfy { joined.contains("dòng \($0) ") }, "không mất dòng nào ở chỗ xoay")
+let kept = text("sys.log")!, first = Int(kept.components(separatedBy: "dòng ")[1].prefix { $0.isNumber })!
+check(size("sys.log") <= 2000 && size("sys.log") > 700 && kept.hasPrefix("20") && kept.contains("dòng 199 ") && (first ... 199).allSatisfy { kept.contains("dòng \($0) ") }, "bỏ phần đầu theo dung lượng: \(size("sys.log")) từ dòng \(first)")
+// trần 4000 dòng của tài liệu, kể cả khi tệp do người khác sửa
+let many = ScriptLog(root: root); for i in 0 ..< 45 { many.append((0 ..< 100).map { "n\(i * 100 + $0)" }) }; many.flush()
+let count = { text("sys.log")!.split(separator: "\n").count }; check(count() <= 4000 && count() >= 3500 && text("sys.log")!.hasSuffix("  n4499\n"), "không quá 4000 dòng: \(count())")
+try! Data(String(repeating: "cũ\n", count: 9000).utf8).write(to: file("sys.log")); many.append(["mới"]); many.flush(); check(count() <= 4000 && text("sys.log")!.hasSuffix("  mới\n"), "tệp bị thay bằng bản dài hơn: \(count())")
+try! Data("tay\n".utf8).write(to: file("sys.log")); many.append(["a"]); many.flush(); check(count() == 2 && !fm.fileExists(atPath: file(".sys.log.tmp").path), "tệp bị thay bằng bản ngắn")
 // ghi song song: không dòng nào bị cắt đôi
-let par = ScriptLog(root: root, maxBytes: 1 << 20); wait { await par.clear() }
+let par = ScriptLog(root: root, maxBytes: 1 << 20); check(wait { await par.clear() } == .init(removed: 2), "xoá đủ hai tệp đang có")
 DispatchQueue.concurrentPerform(iterations: 400) { par.append(["song song \($0) hết"]) }
 par.flush()
-check(Set(text("script.log")!.split(separator: "\n").map { $0.dropFirst(21) }) == Set((0 ..< 400).map { "song song \($0) hết"[...] }), "400 dòng ghi từ nhiều luồng")
+check(Set(text("sys.log")!.split(separator: "\n").map { $0.dropFirst(21) }) == Set((0 ..< 400).map { "song song \($0) hết"[...] }), "400 dòng ghi từ nhiều luồng")
 // liên kết: không ghi xuyên
 let outside = root.appendingPathComponent("ngoai.txt"); try! Data("nguyên".utf8).write(to: outside)
-wait { await par.clear() }; check(!fm.fileExists(atPath: file("script.log").path) && !fm.fileExists(atPath: file("script.log.1").path), "xoá")
-try! fm.createSymbolicLink(at: file("script.log"), withDestinationURL: outside); par.append(["x"]); par.flush()
+_ = wait { await par.clear() }; check(!fm.fileExists(atPath: file("sys.log").path), "xoá")
+try! fm.createSymbolicLink(at: file("sys.log"), withDestinationURL: outside); par.append(["x"]); par.flush()
 check((try? String(contentsOf: outside, encoding: .utf8)) == "nguyên", "nhật ký là liên kết: không ghi xuyên")
 try! fm.removeItem(at: root.appendingPathComponent("log")); try! fm.createSymbolicLink(at: root.appendingPathComponent("log"), withDestinationURL: root.appendingPathComponent("khac"))
 try! fm.createDirectory(at: root.appendingPathComponent("khac"), withIntermediateDirectories: true); par.append(["x"]); par.flush()
 check(((try? fm.contentsOfDirectory(atPath: root.appendingPathComponent("khac").path)) ?? ["?"]).isEmpty, "thư mục log là liên kết: không ghi")
 
 // thư mục/liên kết của người dùng trùng tên: không xoá, không coi là nhật ký; một lượt ghi quá lớn; không xoay được
-try? fm.removeItem(at: root.appendingPathComponent("log")); try! fm.createDirectory(at: file("script.log/quý"), withIntermediateDirectories: true); try! fm.createSymbolicLink(at: file("error.log"), withDestinationURL: outside)
-check(ScriptLog.existing(root: root).isEmpty, "thư mục/liên kết không phải nhật ký"); wait { await par.clear() }
-check(fm.fileExists(atPath: file("script.log/quý").path) && (try? fm.destinationOfSymbolicLink(atPath: file("error.log").path)) != nil, "xoá nhật ký không xoá thư mục của người dùng")
+try? fm.removeItem(at: root.appendingPathComponent("log")); try! fm.createDirectory(at: file("sys.log/quý"), withIntermediateDirectories: true); try! fm.createSymbolicLink(at: file("error.log"), withDestinationURL: outside)
+check(ScriptLog.existing(root: root).isEmpty, "thư mục/liên kết không phải nhật ký"); check(wait { await par.clear() } == .init(), "mục của người dùng không phải lỗi xoá")
+check(fm.fileExists(atPath: file("sys.log/quý").path) && (try? fm.destinationOfSymbolicLink(atPath: file("error.log").path)) != nil, "xoá nhật ký không xoá thư mục của người dùng")
 try! fm.removeItem(at: root.appendingPathComponent("log")); let small = ScriptLog(root: root, maxBytes: 500)
-small.append((0 ..< 200).map { "d\($0)" }); small.flush(); check(size("script.log") <= 500 && text("script.log")!.hasSuffix("  d199\n") && text("script.log")!.hasPrefix("20"), "một lượt quá lớn: giữ phần cuối, đầu dòng nguyên vẹn")
-check(ScriptLog.existing(root: root) == ["script.log"], "danh sách tệp nhật ký")
-small.append([String(repeating: "é", count: 5000) + " hết"]); small.flush(); check(size("script.log") <= 510 && text("script.log")!.hasPrefix("… é") && text("script.log")!.hasSuffix("é hết\n"), "một dòng dài hơn trần: giữ phần cuối, không vỡ ký tự: \(text("script.log")!.prefix(20))")
-try? fm.removeItem(at: file("script.log.1")); try! fm.createDirectory(at: file("script.log.1/giữ"), withIntermediateDirectories: true); for i in 0 ..< 50 { small.append(["quay \(i) " + String(repeating: "x", count: 30)]) }; small.flush()
-check(size("script.log") <= 500 && text("script.log")!.contains("quay 49 ") && fm.fileExists(atPath: file("script.log.1/giữ").path), "không xoay được: vẫn có trần, không đụng thư mục")
+small.append((0 ..< 200).map { "d\($0)" }); small.flush(); check(size("sys.log") <= 500 && text("sys.log")!.hasSuffix("  d199\n") && text("sys.log")!.hasPrefix("20"), "một lượt quá lớn: giữ phần cuối, đầu dòng nguyên vẹn")
+check(ScriptLog.existing(root: root) == ["sys.log"], "danh sách tệp nhật ký")
+small.append([String(repeating: "é", count: 5000) + " hết"]); small.flush(); check(size("sys.log") <= 510 && text("sys.log")!.hasPrefix("… é") && text("sys.log")!.hasSuffix("é hết\n"), "một dòng dài hơn trần: giữ phần cuối, không vỡ ký tự: \(text("sys.log")!.prefix(20))")
+for i in 0 ..< 50 { small.append(["quay \(i) " + String(repeating: "x", count: 30)]) }; small.flush(); check(size("sys.log") <= 500 && text("sys.log")!.contains("quay 49 "), "trần nhỏ vẫn giữ dòng mới nhất")
+
+// ---- lỗi khi xoá phải kể ra từng tệp
+let locked = ScriptLog(root: root.appendingPathComponent("khoá"), maxBytes: 1 << 20); try! fm.createDirectory(at: root.appendingPathComponent("khoá"), withIntermediateDirectories: true)
+check(wait { await locked.clear() } == .init(), "chưa từng ghi: không có gì để xoá, không phải lỗi")
+locked.append(["x"]); locked.append(["y"], to: ScriptLog.errors); locked.flush()
+if getuid() != 0 {
+    let d = root.appendingPathComponent("khoá/log").path
+    chmod(d, 0o555); let r = wait { await locked.clear() }; chmod(d, 0o755)
+    check(r.removed == 0 && r.failed.map(\.name) == [ScriptLog.main, ScriptLog.errors] && r.failed.allSatisfy { !$0.reason.isEmpty }, "không có quyền xoá: \(r)")
+    chmod(d, 0); let blind = wait { await locked.clear() }; chmod(d, 0o755)
+    check(blind.failed.map(\.name) == [ScriptLog.folder] || blind.failed.count == 4, "không mở được thư mục nhật ký: \(blind)")
+}
+check(wait { await locked.clear() } == .init(removed: 2) && ScriptLog.existing(root: root.appendingPathComponent("khoá")).isEmpty, "xoá được thì đếm đúng")
+// báo khi có thêm tệp nhật ký, không báo cho mỗi dòng
+var told = 0; let ear = NotificationCenter.default.addObserver(forName: ScriptLog.changed, object: nil, queue: nil) { _ in told += 1 }
+RunLoop.main.run(until: Date().addingTimeInterval(0.05)); told = 0
+locked.append(["1"]); locked.append(["2"]); locked.append(["3"], to: ScriptLog.errors); locked.flush(); RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+check(told == 2, "báo một lần cho mỗi tệp mới: \(told)"); _ = wait { await locked.clear() }; RunLoop.main.run(until: Date().addingTimeInterval(0.05)); check(told == 3, "báo sau khi xoá: \(told)")
+NotificationCenter.default.removeObserver(ear)
 
 // ---- đọc phần cuối
 let f = root.appendingPathComponent("t.log")

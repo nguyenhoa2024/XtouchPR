@@ -8,6 +8,27 @@ func check(_ ok: Bool, _ msg: String, line: Int = #line) { if !ok { print("FAIL 
 check(NetPorts().problem() == nil && NetPorts(web: 5000, udp: 5000, webdav: 5001, log: 5002).problem() == nil, "cổng hợp lệ (udp được trùng)")
 check(NetPorts(web: 5000, udp: 1, webdav: 5001, log: 5002).problem() == .range("udp_port") && NetPorts(web: 5000, udp: 6000, webdav: 5000, log: 5002).problem() == .clash
       && NetPorts(web: 70000, udp: 6000, webdav: 5000, log: 5002).problem() == .range("port"), "cổng sai")
+// --- dựng lại đúng dịch vụ vừa đổi
+let P = NetPorts(web: 5000, udp: 6000, webdav: 5001, log: 5002)
+let all: Set<NetService> = [.discovery, .webdav, .log, .touchelf]
+let full = NetPlan(ports: P, on: all, tls: false)
+check(full.step(from: [:]) == .init(stop: [], start: [.discovery: .init(port: 6000), .webdav: .init(port: 5001), .log: .init(port: 5002), .touchelf: .init(port: 8000)]), "bật hết")
+check(full.step(from: full.setups) == .init(), "không đổi gì -> không dựng lại dịch vụ nào")
+var q = P; q.webdav = 5010
+check(NetPlan(ports: q, on: all, tls: false).step(from: full.setups) == .init(start: [.webdav: .init(port: 5010)]), "chỉ đổi cổng WebDAV")
+check(NetPlan(ports: P, on: all, tls: true).step(from: full.setups) == .init(start: [.webdav: .init(port: 5001, tls: true)]), "đổi TLS chỉ dựng lại WebDAV")
+check(NetPlan(ports: P, on: [.discovery, .touchelf], tls: false).step(from: full.setups) == .init(stop: [.webdav, .log]), "tắt dịch vụ khác không đụng TouchElf")
+check(NetPlan(ports: P, on: [.log], tls: false).step(from: [.log: .init(port: 5002)]).stop == [.discovery, .webdav, .touchelf], "tắt TouchElf")
+q = P; q.webdav = P.log
+let clash = NetPlan(ports: q, on: all, tls: false).step(from: full.setups)
+check(clash == .init(refused: [.webdav: .clash]), "cổng WebDAV mới trùng cổng nhật ký: chỉ WebDAV dừng, cổng nhật ký vẫn chạy")
+check(NetPlan(ports: q, on: all, tls: false).step(from: [:]).refused == [.webdav: .clash, .log: .clash], "bật từ đầu với cổng trùng")
+q.log = 5011
+check(NetPlan(ports: q, on: all, tls: false).step(from: [.log: .init(port: 5002)]).start[.webdav] == .init(port: 5002), "hết trùng -> dựng được")
+q = P; q.log = 80; q.udp = 70000
+check(NetPlan(ports: q, on: all, tls: false).step(from: [:]).refused == [.log: .range("log_port"), .discovery: .range("udp_port")], "cổng ngoài khoảng")
+q = P; q.webdav = P.web
+check(q.problem(of: .webdav) == .clash && q.problem(of: .log) == nil && q.problem(of: .touchelf) == nil, "trùng cổng Web Control")
 // --- địa chỉ
 for s in ["10.0.0.1", "172.16.0.1", "172.31.255.1", "192.168.1.9", "100.64.0.1", "100.127.1.1", "169.254.1.1", "127.0.0.1"] { check(LanAddress.isLocal(s), s) }
 for s in ["8.8.8.8", "172.32.0.1", "172.15.0.1", "192.169.0.1", "100.128.0.1", "100.63.0.1", "1.2.3", "1.2.3.4.5", "256.1.1.1", "010.0.0.1", "10.0.0.x", "", "10.0.0.1 "] { check(!LanAddress.isLocal(s), s) }
@@ -34,6 +55,8 @@ var t = PeerTrust(); let t0 = Date(timeIntervalSince1970: 0)
 check(!t.check("10.0.0.2", now: t0) && t.pending == ["10.0.0.2"] && !t.check("10.0.0.2", now: t0) && t.pending.count == 1, "chờ duyệt")
 t.allow("10.0.0.3", now: t0); check(t.allowed.isEmpty, "không cho phép máy chưa hỏi")
 t.allow("10.0.0.2", now: t0); check(t.check("10.0.0.2", now: t0.addingTimeInterval(8 * 3600 - 1)) && !t.check("10.0.0.2", now: t0.addingTimeInterval(8 * 3600 + 1)), "có hạn")
+var keep = t; keep.expire(now: t0.addingTimeInterval(8 * 3600 + 1)); check(keep.allowed.isEmpty && keep.pending == t.pending, "hết hạn tự bỏ")
+keep = t; t.expire(now: t0); check(t == keep, "chưa hết hạn thì giữ nguyên")
 _ = t.check("8.8.8.8", now: t0); check(!t.pending.contains("8.8.8.8"), "ngoài LAN không vào danh sách")
 for i in 10 ..< 30 { _ = t.check("10.0.0.\(i)", now: t0) }; check(t.pending.count == 8 && t.pending.last == "10.0.0.29", "trần danh sách chờ")
 t.allow("10.0.0.29", now: t0); t.revoke("10.0.0.29"); check(!t.check("10.0.0.29", now: t0), "thu hồi"); t.reset(); check(t.pending.isEmpty && t.allowed.isEmpty, "xoá hết")

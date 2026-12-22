@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ROOT=$(pwd)
 CXX=${CXX:-g++}; CC=${CC:-cc}
-LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c)
+LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/extlibs/*.c)
 
 INC=""; LIBDIR=""; LIBS="-lopencv_imgproc -lopencv_core"
 if [ -n "${MOC_OPENCV_PREFIX:-}" ] && [ -d "$MOC_OPENCV_PREFIX/include/opencv4" ]; then
@@ -47,4 +47,6 @@ for f in "${LUA[@]}"; do $CC -std=c11 -O1 -I Lua -c "$f" -o "$d/$(echo "$f" | tr
 $CXX "$d"/*.o ${LIBDIR:+-L"$LIBDIR"} $LIBS $TBBFLAG -lm -o "$d/cvreal"
 echo "CV-REAL: chạy cv.* trên OpenCV THẬT..."
 LD_LIBRARY_PATH="${LIBDIR:-}:${LD_LIBRARY_PATH:-}" "$d/cvreal" | tail -3
+$CXX -std=c++14 -O2 -I iOS tests/cvdiff.cpp "$d/CvBridge.o" ${LIBDIR:+-L"$LIBDIR"} $LIBS $TBBFLAG ${LIBDIR:+-Wl,-rpath-link,"$LIBDIR"} -o "$d/cvdiff"
+LD_LIBRARY_PATH="${LIBDIR:-}:${LD_LIBRARY_PATH:-}" "$d/cvdiff"   # bản C thuần của app so với OpenCV thật
 echo "CV-REAL OK (logic cv.* khớp OpenCV thật)"

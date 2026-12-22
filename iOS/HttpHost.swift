@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // Host hook HTTP cho engine automation, dùng URLSession (API công khai, KHÔNG cần entitlement).
 // ĐỒNG BỘ: chặn luồng gọi tới khi có phản hồi. Engine chạy trên luồng nền `vn.moc.automation`
@@ -28,8 +31,38 @@ private func cdup(_ s: String) -> UnsafeMutablePointer<CChar>? {
     return p
 }
 
+typealias HttpNotify = @convention(c) (UnsafeMutableRawPointer?, Int32, UnsafeRawPointer?, Int64, Int64, Int64, Int64) -> Int32
+
+// Chỉ ghi nối nếu máy chủ trả đúng phần còn lại của tài nguyên.
+func httpRangeSize(_ response: HTTPURLResponse, offset: Int64) -> Int64? {
+    guard response.statusCode == 206, offset >= 0,
+          let value = response.value(forHTTPHeaderField: "Content-Range"),
+          value.lowercased().hasPrefix("bytes ") else { return nil }
+    let parts = value.dropFirst(6).split(separator: "/", omittingEmptySubsequences: false)
+    guard parts.count == 2, let size = Int64(parts[1]), size > offset,
+          parts[0] == "\(offset)-\(size - 1)",
+          response.expectedContentLength < 0 || response.expectedContentLength == size - offset else { return nil }
+    return size
+}
+
 // Delegate gom dữ liệu có GIỚI HẠN; hủy khi vượt trần hoặc Content-Length khai báo quá lớn.
-private final class HttpCollector: NSObject, URLSessionDataDelegate {
+private final class HttpCollector: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    var context: UnsafeMutableRawPointer?
+    var notify: HttpNotify?
+    var offset: Int64 = -1
+    let connected = DispatchSemaphore(value: 0)
+    var rangeError = false
+    var expected: Int64 = -1
+    var received: Int64 = 0
+
+    func progress(_ task: URLSessionTask) {
+        if offset < 0, notify?(context, 3, nil, task.countOfBytesSent, task.countOfBytesExpectedToSend,
+                              received, task.countOfBytesExpectedToReceive) == 1 { task.cancel() }
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+                    totalBytesSent: Int64, totalBytesExpectedToSend: Int64) {
+        progress(task)
+    }
     let cap: Int
     var data = Data()
     var response: URLResponse?
@@ -43,6 +76,24 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate {
                     didReceive response: URLResponse,
                     completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
         self.response = response
+        connected.signal()
+        if offset >= 0 {
+            var total = response.expectedContentLength
+            if offset > 0 || (response as? HTTPURLResponse)?.statusCode == 206 {
+                guard let http = response as? HTTPURLResponse,
+                      let size = httpRangeSize(http, offset: offset) else {
+                    rangeError = true
+                    completionHandler(.cancel)
+                    return
+                }
+                total = size
+                expected = size - offset
+            }
+            let failed = notify?(context, 1, nil, total, 0, 0, 0) != 0
+            completionHandler(failed ? .cancel : .allow)
+            return
+        }
+        progress(dataTask)
         if response.expectedContentLength > 0 && response.expectedContentLength > Int64(cap) {
             overflow = true
             completionHandler(.cancel)
@@ -51,12 +102,28 @@ private final class HttpCollector: NSObject, URLSessionDataDelegate {
         completionHandler(.allow)
     }
     func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        guard !rangeError else { return }
+        if offset >= 0 {
+            if expected >= 0 && Int64(data.count) > expected - received {
+                rangeError = true
+                dataTask.cancel()
+                return
+            }
+            received += Int64(data.count)
+            let failed = data.withUnsafeBytes { raw in
+                notify?(context, 2, raw.baseAddress, Int64(raw.count), 0, 0, 0) != 0
+            }
+            if failed { dataTask.cancel() }
+            return
+        }
         if self.data.count + data.count > cap {
             overflow = true
             dataTask.cancel()
             return
         }
         self.data.append(data)
+        received = Int64(self.data.count)
+        progress(dataTask)
     }
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         self.failure = error
@@ -74,6 +141,33 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
                    _ respBodyOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
                    _ respLenOut: UnsafeMutablePointer<Int>?,
                    _ errOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
+    moc_host_http_job(methodC, urlC, headersC, bodyC, bodyLen, timeout, statusOut, respHeadersOut,
+                      respBodyOut, respLenOut, errOut, nil, nil, -1)
+}
+
+@_cdecl("moc_host_http_job")
+func moc_host_http_job(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
+                   _ headersC: UnsafePointer<CChar>?,
+                   _ bodyC: UnsafeRawPointer?, _ bodyLen: Int, _ timeout: Double,
+                   _ statusOut: UnsafeMutablePointer<CLong>?,
+                   _ respHeadersOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ respBodyOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ respLenOut: UnsafeMutablePointer<Int>?,
+                   _ errOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ context: UnsafeMutableRawPointer?, _ notify: HttpNotify?, _ offset: Int64) -> Int32 {
+    runHttp(methodC, urlC, headersC, bodyC, bodyLen, timeout, statusOut, respHeadersOut,
+            respBodyOut, respLenOut, errOut, context, notify, offset, .default)
+}
+
+func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
+                   _ headersC: UnsafePointer<CChar>?,
+                   _ bodyC: UnsafeRawPointer?, _ bodyLen: Int, _ timeout: Double,
+                   _ statusOut: UnsafeMutablePointer<CLong>?,
+                   _ respHeadersOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ respBodyOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ respLenOut: UnsafeMutablePointer<Int>?,
+                   _ errOut: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                   _ context: UnsafeMutableRawPointer?, _ notify: HttpNotify?, _ offset: Int64, _ config: URLSessionConfiguration) -> Int32 {
     statusOut?.pointee = 0
     respHeadersOut?.pointee = nil
     respBodyOut?.pointee = nil
@@ -112,29 +206,43 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
     }
 
     let collector = HttpCollector(cap: kHttpMaxBody)
+    collector.context = context
+    collector.notify = notify
+    collector.offset = offset
+    if offset >= 0 {
+        req.timeoutInterval = 86400
+        config.timeoutIntervalForResource = Double(Int32.max)
+        req.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
+        if offset > 0 { req.setValue("bytes=\(offset)-", forHTTPHeaderField: "Range") }
+    }
     // .default (KHÔNG .ephemeral) → dùng HTTPCookieStorage.shared, giữ cookie giữa các request
     // (đăng nhập bằng http.post rồi http.get vẫn gửi cookie phiên). Vẫn dùng delegate giới hạn.
-    let session = URLSession(configuration: .default, delegate: collector, delegateQueue: nil)
+    let session = URLSession(configuration: config, delegate: collector, delegateQueue: nil)
     let task = session.dataTask(with: req)
     task.resume()
 
     // Vòng chờ NGẮT ĐƯỢC + deadline TỔNG (đồng hồ đơn điệu DispatchTime).
-    let deadline = DispatchTime.now() + total
+    var deadline = DispatchTime.now() + total
+    var consumed = false
     var stopped = false
     var timedOut = false
     while true {
-        // Even at the deadline, consume a completion already signalled on time.
+        if offset >= 0 && collector.connected.wait(timeout: .now()) == .success { deadline = .distantFuture }
         let waitUntil = min(deadline, DispatchTime.now() + .milliseconds(100))
         if collector.sem.wait(timeout: waitUntil) == .success {
+            consumed = true
             // So mốc XONG (ghi trong delegate) với hạn — tránh báo timeout nhầm khi waiter bị trễ lịch.
-            if let c = collector.completedAt, c > deadline { timedOut = true; task.cancel() }
+            if let c = collector.completedAt, c > deadline && (offset < 0 || collector.response == nil) { timedOut = true; task.cancel() }
             break
         }
+        if offset >= 0 && collector.connected.wait(timeout: .now()) == .success { deadline = .distantFuture }
         if waitUntil == deadline { timedOut = true; task.cancel(); break }
-        if moc_host_should_stop() != 0 {
+        if (notify?(context, 0, nil, 0, 0, 0, 0) ?? moc_host_should_stop()) != 0 {
             stopped = true; task.cancel(); break
         }
     }
+    // Delegate giữ con trỏ C tới khi báo hoàn tất, kể cả sau cancel.
+    if notify != nil && (stopped || timedOut) && !consumed { collector.sem.wait() }
     session.finishTasksAndInvalidate()
 
     if stopped {
@@ -145,12 +253,16 @@ func moc_host_http(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar
         errOut?.pointee = cdup("http: hết thời gian chờ (\(Int(total))s)")
         return 1
     }
+    if collector.rangeError || (collector.failure == nil && collector.expected >= 0 && collector.received != collector.expected) {
+        errOut?.pointee = cdup("Requested range was not delivered by the server")
+        return 1
+    }
     if collector.overflow {
         errOut?.pointee = cdup("http: phản hồi vượt giới hạn \(kHttpMaxBody) byte")
         return 1
     }
     if let e = collector.failure {
-        errOut?.pointee = cdup("http: \(e.localizedDescription)")
+        errOut?.pointee = cdup("http: \(e.localizedDescription) [\((e as NSError).code)]")     // mã NSURLError: lcurl.lua đổi sang mã libcurl
         return 1
     }
     if let http = collector.response as? HTTPURLResponse {

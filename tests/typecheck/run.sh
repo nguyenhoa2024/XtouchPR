@@ -16,7 +16,7 @@ fi
 build() { swiftc -emit-module -parse-as-library -suppress-warnings -module-name "$1" -I "$out/mod" -emit-module-path "$out/mod/$1.swiftmodule" "$2"; }
 for m in Combine UIKit SwiftUI WidgetKit CommonCrypto; do build $m "$out/stubs/$m.swift"; done
 for m in Security ImageIO CoreGraphics Photos Vision PhotosUI CryptoKit AVFoundation WebKit UniformTypeIdentifiers Network Contacts SafariServices QuickLook NaturalLanguage MessageUI MapKit \
-         CoreImage CoreFoundation BackgroundTasks AudioToolbox ReplayKit CoreMedia CoreVideo; do
+         CoreImage CoreFoundation BackgroundTasks AudioToolbox ReplayKit CoreTransferable CoreMedia CoreVideo CallKit CoreLocation MediaPlayer NetworkExtension CoreML; do
   echo "@_exported import UIKit" > "$out/shell.swift"; build $m "$out/shell.swift"
 done
 python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast

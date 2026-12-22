@@ -16,7 +16,7 @@ for name,suffix in zip(["Moc","MocWidget","XtouchPRTests","XtouchPRUITests"],[""
     check(t["platform"]=="iOS" and t["deploymentTarget"]=="15.0" and t["settings"]["PRODUCT_BUNDLE_IDENTIFIER"]==base+suffix,name+" id & iOS")
 app=targets["Moc"]
 members={
-    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src"}),
+    "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
     "XtouchPRUITests": ("bundle.ui-testing", {"tests/native/XtouchPRUITests.swift"}),
@@ -28,7 +28,10 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","MocWidget") or not x.get("excludes")) for x in sources),name+" source membership")
+    if name=="MocWidget":
+        check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
+              t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans"],"Widget localizations")
     if name.startswith("XtouchPR"):
         check({"target":"Moc"} in t["dependencies"],name+" app dependency")
     if name=="Moc":
@@ -37,7 +40,8 @@ for name,(kind,expected) in members.items():
               excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md",
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
                                  "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
-                                 "xui/*.lua"} and
+                                 "xui/*.lua","handbook/*.lua","extlibs/*.lua"} and
+              excludes["third_party/lsqlite3"]=={"LICENSE","*.md","*.patch"} and excludes["third_party/lua-iconv"]=={"LICENSE","*.md"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]
         check("HAVE_WZAES" in s["GCC_PREPROCESSOR_DEFINITIONS"] and "ZLIB_COMPAT" in s["GCC_PREPROCESSOR_DEFINITIONS"]
@@ -47,21 +51,35 @@ check({p.stem for p in P("Lua/lpeg").glob("*.c")}==
 check({p.stem for p in P("Lua/lpeglabel").glob("*.c")}==
       set("lplcap lplcode lplprint lpltree lplvm relabel_embed".split())
       and '#include "lpl_rename.h"' in P("Lua/lpeglabel/lpltypes.h").read_text(),"static LPegLabel (lpl_* symbols) and embedded relabel")
-# Trình gỡ lỗi từ xa (FA25): LuaPanda nhúng (chỉ luapanda_embed.c được dịch) + LuaSocket lõi (đúng 13 tệp .c, không .lua),
-# bản vá Dừng/SIGPIPE có mặt; AutoBridge chỉ gắn socket.core/LuaPanda trong phiên gỡ lỗi.
+# Trình gỡ lỗi từ xa (FA25): LuaPanda nhúng (chỉ luapanda_embed.c được dịch) + LuaSocket (lõi + mime + moc_resolve; không .lua trong src),
+# bản vá Dừng/SIGPIPE/phân giải tên có mặt; LuaPanda chỉ trong phiên gỡ lỗi; script thường chỉ có socket khi công tắc bật.
 check({p.stem for p in P("Lua/luapanda").glob("*.c")}=={"luapanda_embed"}
       and P("Lua/luapanda/LuaPanda.lua").is_file() and P("Lua/luapanda/LICENSE.txt").is_file(),"embedded LuaPanda")
 # Bộ dựng xpp.*/xui.* tự viết: chỉ xui_embed.c được dịch, xui.lua không vào gói; FrameShare dùng chung app <-> phần mở rộng ghi màn hình.
 check({p.stem for p in P("Lua/xui").glob("*.c")}=={"xui_embed"} and P("Lua/xui/xui.lua").is_file()
+      and {p.stem for p in P("Lua/handbook").glob("*.c")}=={"handbook_embed","coreml_embed"} and P("Lua/handbook/handbook.lua").is_file() and P("Lua/handbook/coreml.lua").is_file()
       and {p.name for p in P("Shared").glob("*.[ch]")}=={"FrameShare.c","FrameShare.h"},"embedded XUI builder and FrameShare")
 ls_src=P("third_party/luasocket/src")
-check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket options select tcp timeout udp usocket".split())
+check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except inet io luasocket mime moc_resolve options select tcp timeout udp usocket".split())
       and not list(ls_src.glob("*.lua")) and P("third_party/luasocket/LICENSE").is_file()
       and "moc_luasocket_stopping" in (ls_src/"usocket.c").read_text() and "signal(SIGPIPE, SIG_IGN);" not in (ls_src/"usocket.c").read_text()
-      and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")
+      and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text() and "#define getaddrinfo moc_getaddrinfo" in (ls_src/"inet.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")
+check({p.name for p in P("third_party/luasocket/lua").iterdir()}==set("socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua".split())
+      and {p.name for p in P("Lua/extlibs").iterdir()}==set("extlibs.c extlibs.h extlibs_embed.c luasocket_embed.c openssl.lua lcurl.lua unix.lua".split())
+      and {p.name for p in P("third_party/lsqlite3").iterdir()}==set("lsqlite3.c moc.patch LICENSE README.provenance.md".split())
+      and {p.name for p in P("third_party/lua-iconv").iterdir()}==set("luaiconv.c LICENSE README.provenance.md".split())
+      and all({"sdk":s} in app["dependencies"] for s in ("libsqlite3.tbd","libiconv.tbd")),"handbook libraries (sqlite3, iconv, openssl/lcurl/unix subsets, LuaSocket Lua files)")
 ab=P("iOS/AutoBridge.c").read_text()
 check('if(dbg) dbg_session_setup(L);' in ab and 'static int g_engine_busy' in ab and 'lua_setfield(L, -2, "socket.core")' in ab
-      and ab.count('"socket.core"')==1,"socket.core/LuaPanda only in debug sessions")
+      and ab.count('"socket.core"')==1 and ab.count(', "LuaPanda");')==1,"ungated socket.core/LuaPanda only in debug sessions")
+# Cổng socket cho script thường: khoá host đọc UserDefaults "scriptSockets" (mặc định tắt, không bật được từ web), engine kiểm trước khi mở socket.core và nạp module Lua.
+ex=P("Lua/extlibs/extlibs.c").read_text()
+gate=ex[ex.index("static int ext_socket_core("):]
+check('case "script_sockets": return UserDefaults.standard.bool(forKey: "scriptSockets") ? "1" : "0"' in P("iOS/AppInfo.swift").read_text()
+      and 'moc_host_app_str("script_sockets"' in ab and gate.index("if(!H->sockets_on()) return luaL_error")<gate.index("H->open_socket(L)")
+      and "if(!pure && !url && !H->sockets_on()) return luaL_error" in ex and ex.count("luaopen_socket_core(")==1
+      and '@AppStorage("scriptSockets") private var scriptSockets = false' in P("iOS/Explorer.swift").read_text()
+      and not any("scriptSockets" in p.read_text() for p in P("iOS").glob("Web*.swift")),"script sockets gated by a setting that is off by default")
 check("packages" not in spec and not any("package" in d for t in targets.values() for d in t.get("dependencies",[])) and
       not any(l.startswith("import ZIPFoundation") for p in P("iOS").glob("*.swift") for l in p.read_text().splitlines()) and
       all(P("iOS",f).is_file() for f in ("AutoBridge.c","CvBridge.mm","ZipFiles.swift")),"engine sources, no network package")
@@ -99,6 +117,11 @@ for name,privacy in [("Moc","Resources/PrivacyInfo.xcprivacy"),("MocWidget","Res
             expected.add(d)
             for table in ("InfoPlist","Localizable"):
                 check((P(d)/(table+".strings")).stat().st_size,d+"/"+table)
+    if name=="MocWidget":
+        for lang in ("vi","en","zh-Hans"):
+            d="MocWidget/"+lang+".lproj"
+            expected.add(d)
+            check((P(d)/"Localizable.strings").stat().st_size,d+"/Localizable")
     check(paths==expected and plistlib.loads(P(privacy).read_bytes()),name+" resources")
 icons=P("iOS/Assets.xcassets/AppIcon.appiconset")
 slots=set()
@@ -113,12 +136,21 @@ for row in images:
 check(slots=={(i,n,s) for i,ns,ss in [("iphone",[20,29,40,60],[2,3]),("ipad",[20,29,40,76],[1,2]),("ipad",[83.5],[2]),("ios-marketing",[1024],[1])] for n in ns for s in ss},"18 icon slots")
 check(not subprocess.check_output(["git","status","--porcelain","--untracked-files=all","--",":(glob)**/Entitlements.plist"]),"Entitlements unchanged")
 check(app["info"]["path"]=="Generated/Info.plist" and app["settings"]["ASSETCATALOG_COMPILER_APPICON_NAME"]=="AppIcon","Info source and catalog")
+info=app["info"]["properties"]; launch=info["UILaunchScreen"]
+for kind,name in (("colorset",launch["UIColorName"]),("imageset",launch["UIImageName"])):
+    folder=P("iOS/Assets.xcassets",name+"."+kind); rows=json.loads((folder/"Contents.json").read_text())["images" if kind=="imageset" else "colors"]
+    check(rows and all((folder/r["filename"]).read_bytes()[:8]==b"\x89PNG\r\n\x1a\n" for r in rows if kind=="imageset"),"launch screen "+name)
+check(len(info["UISupportedInterfaceOrientations"])==3 and len(info["UISupportedInterfaceOrientations~ipad"])==4 and app["settings"]["TARGETED_DEVICE_FAMILY"]=="1,2","iPhone and iPad orientations")
 check(app["settings"]["SWIFT_OBJC_BRIDGING_HEADER"]=="iOS/Bridge.h" and P("iOS/Bridge.h").is_file() and app["settings"]["CLANG_ENABLE_MODULES"],"Swift bridge")
 overlay=yaml.safe_load(P("project.native.yml").read_text())
 check(overlay["include"]==["project.yml"] and dict(framework="Frameworks/opencv2.xcframework",link=True,embed=True,codeSign=True) in overlay["targets"]["Moc"]["dependencies"],"dynamic overlay spec")
+ort=yaml.safe_load(P("project.onnx.yml").read_text())
+check(ort["include"]==["project.yml"] and dict(framework="Frameworks/onnxruntime.xcframework",link=True,embed=False) in ort["targets"]["Moc"]["dependencies"]
+      and "onnxruntime.xcframework" not in P("project.yml").read_text(),"optional ONNX Runtime overlay spec")
 # project.broadcast.yml là lớp phủ TUỲ CHỌN (cần App Group trong hồ sơ ký): bản dựng mặc định không được kéo theo nó.
 bc=yaml.safe_load(P("project.broadcast.yml").read_text())
 check(bc["include"]==["project.yml"] and "MocBroadcast" not in targets and
       bc["targets"]["MocBroadcast"]["type"]=="app-extension" and P("MocBroadcast/SampleHandler.swift").is_file(),"optional broadcast overlay spec")
+check(subprocess.run(["python3","-I","tests/l10n_keys.py","."],stdout=subprocess.DEVNULL).returncode==0,"localized keys (app and widget)")
 check(set(spec["schemes"]["NativeTests"]["test"]["targets"])=={"XtouchPRTests","XtouchPRUITests"},"NativeTests")
 PY

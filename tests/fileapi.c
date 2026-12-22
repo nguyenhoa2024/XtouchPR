@@ -66,18 +66,18 @@ int main(int argc, char **argv){
         "assert(file.move(d..'/c2.txt', d..'/c3.txt'))\n"
         "assert(not file.exists(d..'/c2.txt') and file.read(d..'/c3.txt')=='data')\n"
         "local cv,ce=file.copy(d..'/khong-co', d..'/x.txt')\n"  /* nguồn thiếu -> nil,err */
-        "assert(cv==nil and type(ce)=='string')\n"
+        "assert(cv==false and type(ce)=='string')\n"
         "assert(not file.exists(d..'/x.txt'))\n"               /* copy lỗi KHÔNG tạo dst rỗng */
         /* copy(path,path) phải an toàn, không cắt cụt nguồn */
         "assert(file.write(d..'/same.txt','keepme'))\n"
-        "assert(file.copy(d..'/same.txt', d..'/same.txt'))\n"
+        "assert(not file.copy(d..'/same.txt', d..'/same.txt') and not file.copy(d..'/same.txt', d..'/same.txt', 'overwrite'))\n"
         "assert(file.read(d..'/same.txt')=='keepme')\n"
         /* copy lỗi KHÔNG hủy dst đã tồn tại */
         "assert(file.write(d..'/old.txt','OLD'))\n"
         "local ov=file.copy(d..'/khong-co', d..'/old.txt')\n"
-        "assert(ov==nil and file.read(d..'/old.txt')=='OLD')\n"
-        /* touch: tạo tệp rỗng khi chưa có; giữ nội dung + cập nhật mtime khi đã có */
-        "assert(file.touch(d..'/t.txt') and file.exists(d..'/t.txt') and file.size(d..'/t.txt')==0)\n"
+        "assert(ov==false and file.read(d..'/old.txt')=='OLD')\n"
+        /* touch: tệp phải có sẵn (như lfs.touch); giữ nội dung, đổi mtime */
+        "assert(file.touch(d..'/t.txt')==false and not file.exists(d..'/t.txt'))\n"
         "assert(file.write(d..'/t2.txt','abc') and file.touch(d..'/t2.txt') and file.read(d..'/t2.txt')=='abc')\n"
         /* read_lines: bỏ \\r cuối dòng, không cần newline cuối */
         "assert(file.write(d..'/lines.txt','l1\\nl2\\r\\nl3'))\n"
@@ -153,18 +153,17 @@ int main(int argc, char **argv){
         "assert(file.line_count(d..'/lb.txt')==6 and file.get_line(d..'/lb.txt',2)=='x' and file.get_line(d..'/lb.txt',3)=='y' and file.get_line(d..'/lb.txt',4)=='B')\n"
         "assert(file.insert_lines(d..'/lb.txt',{'z1','z2'}))\n"       /* dạng (path,lines) -> chèn cuối */
         "assert(file.line_count(d..'/lb.txt')==8 and file.get_line(d..'/lb.txt',8)=='z2')\n"
-        "local slv,sle=file.set_lines(d..'/lb.txt',2,'nottable')\n"  /* lines không phải bảng -> nil,err */
-        "assert(slv==nil and type(sle)=='string')\n"
+        "assert(not pcall(file.set_lines,d..'/lb.txt',2,'nottable'))\n"
         /* NGUYÊN TỬ: set_lines vượt phạm vi -> nil,err VÀ tệp KHÔNG đổi (không ghi dở) */
         "do local before=file.read(d..'/lb.txt')\n"
         "  local ov,oe=file.set_lines(d..'/lb.txt',7,{'X','Y','Z'})\n"  /* 7..9 > 8 dòng -> ngoài phạm vi */
-        "  assert(ov==nil and type(oe)=='string')\n"
+        "  assert(ov==false and type(oe)=='string')\n"
         "  assert(file.read(d..'/lb.txt')==before) end\n"              /* giữ nguyên */
-        "do local tv,te=file.set_lines(d..'/lb.txt',{},{'X'}) assert(tv==nil and type(te)=='string') end\n"  /* n là bảng -> nil,err, không crash */
-        "local sv,se=file.set_line(d..'/lo.txt',99,'x')\n"           /* ngoài phạm vi -> nil,err */
-        "assert(sv==nil and type(se)=='string')\n"
+        "assert(not pcall(file.set_lines,d..'/lb.txt',{},{'X'}))\n"
+        "local sv,se=file.set_line(d..'/lo.txt',-99,'x')\n"
+        "assert(sv==false and type(se)=='string')\n"
         "local rv,re=file.remove_line(d..'/khong-co',1)\n"          /* tệp thiếu -> nil,err */
-        "assert(rv==nil and type(re)=='string')\n"
+        "assert(rv==false and type(re)=='string')\n"
         /* GIỮ CRLF khi sửa 1 dòng (không viết lại toàn bộ kiểu xuống dòng) */
         "assert(file.write(d..'/crlf.txt','a\\r\\nb\\r\\nc\\r\\n'))\n"
         "assert(file.set_line(d..'/crlf.txt',2,'B'))\n"
@@ -174,8 +173,7 @@ int main(int argc, char **argv){
         "assert(file.set_line(d..'/noeol.txt',1,'X'))\n"
         "assert(file.read(d..'/noeol.txt')=='X\\ny')\n"
         /* chỉ số KHÔNG nguyên -> nil,err (không ghi bừa) */
-        "local iv,ie=file.set_line(d..'/noeol.txt',1.5,'z')\n"
-        "assert(iv==nil and type(ie)=='string' and file.read(d..'/noeol.txt')=='X\\ny')\n"
+        "assert(not pcall(file.set_line,d..'/noeol.txt',1.5,'z') and file.read(d..'/noeol.txt')=='X\\ny')\n"
         /* insert vào tệp CHƯA tồn tại -> tạo mới (an toàn, không phá gì) */
         "assert(file.insert_line(d..'/new.txt','first'))\n"
         "assert(file.read(d..'/new.txt')=='first\\n')\n"
@@ -203,10 +201,10 @@ int main(int argc, char **argv){
         "assert(file.write(d..'/rm3.txt','a\\r\\nb\\n'))\n"
         "assert(file.remove_line(d..'/rm3.txt',2))\n"
         "assert(file.read(d..'/rm3.txt')=='a\\r\\n')\n"
-        /* tệp RỖNG sẵn (0 byte) khác tệp MỚI: insert giữ không-newline */
+        /* tệp rỗng sẵn: như tệp mới, dòng đầu tiên kết bằng newline */
         "assert(file.write(d..'/empty.txt',''))\n"
         "assert(file.insert_line(d..'/empty.txt','first'))\n"
-        "assert(file.read(d..'/empty.txt')=='first')\n"         /* tệp rỗng sẵn -> 'first' (không newline) */
+        "assert(file.read(d..'/empty.txt')=='first\\n')\n"
         /* find_in_dir: đệ quy theo chuỗi con tên (tiện ích nội bộ) */
         "assert(file.write(d..'/sub/deep/found.log','x'))\n"
         "local fnd=file.find_in_dir(d,'found')\n"

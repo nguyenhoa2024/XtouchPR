@@ -69,4 +69,33 @@ check((try? TextDocument.snippet("\u{0301}ok", source: "x", in: dir)) != nil, "R
 check(!FileManager.default.fileExists(atPath: dir.appendingPathComponent(".\u{0301}x.snippet").path)
       && !FileManager.default.fileExists(atPath: dir.appendingPathComponent("a/\u{0301}b.snippet").path), "R39: không tạo tệp ẩn / tệp trong thư mục con")
 
+// so văn bản + cấu trúc JSON có trần, huỷ được + báo sau khi lưu
+let nfc = "\u{e9}", nfd = "e\u{301}"
+check(TextDocument.same("", "") && TextDocument.same("a\0b", "a\0b") && !TextDocument.same("a", "b") && !TextDocument.same("a", "ab") && !TextDocument.same(nfc, nfd), "so từng byte")
+check(TextDocument.same(String(repeating: "é", count: 1 << 20), String(repeating: "é", count: 1 << 20)), "so văn bản lớn")
+let small = try! TextDocument.fields(#"{"b":[1,"x",null,true],"a/~":{"c":1.5}}"#)
+check(small.fields.map(\.id) == ["$", "$/a~1~0", "$/a~1~0/c", "$/b", "$/b/0", "$/b/1", "$/b/2", "$/b/3"] && small.fields.map(\.value) == ["{2}", "{1}", "1.5", "[4]", "1", "\"x\"", "null", "true"] && !small.truncated, "cấu trúc: \(small.fields.map { ($0.id, $0.value) })")
+let dense = "[" + String(repeating: "0,", count: 120_000) + "0]", cut = try! TextDocument.fields(dense)
+check(cut.truncated && cut.fields.count == TextDocument.maxFields, "nhiều mục: dừng ở trần")
+let five = "[1,2,3,4]"
+check(!(try! TextDocument.fields(five, budget: 5).truncated) && (try! TextDocument.fields(five, budget: 4)).truncated && (try! TextDocument.fields("[[1,2],[3]]", budget: 3)).fields.count == 3, "đúng ở biên")
+check((try? TextDocument.fields("{")) == nil && (try? TextDocument.fields(String(repeating: "[", count: 40) + String(repeating: "]", count: 40))) == nil, "JSON hỏng / quá sâu báo lỗi")
+check(try! TextDocument.matching(small.fields, "TRUE").map(\.id) == ["$/b/3"] && TextDocument.matching(small.fields, "").count == 8 && TextDocument.matching(small.fields, "/B").count == 5, "lọc")
+let halted = DispatchSemaphore(value: 0); var stopped = 0
+Task.detached {
+    for work in [{ _ = try TextDocument.fields(dense) }, { _ = try TextDocument.matching(cut.fields, "x") }] as [() throws -> Void] {
+        withUnsafeCurrentTask { $0?.cancel() }
+        do { try work() } catch { if error is CancellationError { stopped += 1 } }
+    }
+    halted.signal()
+}
+halted.wait(); check(stopped == 2, "đọc cấu trúc và lọc dừng khi bị huỷ")
+var savedURLs: [URL] = [], folders: [URL] = []
+TextDocument.didSave = { savedURLs.append($0) }
+let ear = NotificationCenter.default.addObserver(forName: FolderEvents.changed, object: nil, queue: nil) { if let u = $0.object as? URL { folders.append(u) } }
+RunLoop.main.run(until: Date().addingTimeInterval(0.05)); folders = []
+try! Data("1".utf8).write(to: file); try! TextDocument.save("2", to: file, original: "1"); try? TextDocument.save("3", to: file, original: "khác")
+RunLoop.main.run(until: Date().addingTimeInterval(0.05)); NotificationCenter.default.removeObserver(ear)
+check(savedURLs == [file] && folders.count == 2 && folders.allSatisfy { $0.standardizedFileURL.path == dir.standardizedFileURL.path }, "báo tệp đã lưu một lần, báo thư mục cả khi sinh bản xung đột: \(savedURLs) \(folders)")
+
 if fails == 0 { print("TEXTDOCUMENT OK") } else { print("TEXTDOCUMENT FAIL (\(fails))"); exit(1) }

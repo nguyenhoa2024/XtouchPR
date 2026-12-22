@@ -6,7 +6,7 @@
 extern int moc_host_gcm(int,const void*,size_t,const void*,size_t,const void*,void*,size_t);
 extern int moc_host_cbc(int,const void*,size_t,const void*,size_t,const void*,size_t,void*,size_t,size_t*);
 extern int moc_host_p256(int,const void*,size_t,const void*,size_t,const void*,size_t,void*,size_t);
-extern int moc_host_ocr_detail(const void*,int,int,int,char*,size_t);
+extern int moc_host_ocr_detail(const void*,int,int,int,char*,size_t,const char*);
 #else
 #define moc_host_gcm(...) 1
 #define moc_host_cbc(...) 1
@@ -107,7 +107,7 @@ static int host_detail(lua_State *L){
     if(!ensure_frame()) return luaL_error(L,"screen.ocr_detail: capture unavailable");
     size_t cap=1024*1024;
     char *buf=lua_newuserdatauv(L,cap,0);
-    if(moc_host_ocr_detail(gFrame,gFW,gFH,(int)o,buf,cap))
+    if(moc_host_ocr_detail(gFrame,gFW,gFH,(int)o,buf,cap,NULL))
         return luaL_error(L,"screen.ocr_detail: Vision failed or result exceeds 1 MiB");
     lua_pushstring(L,buf);
     lua_replace(L,1);
@@ -135,7 +135,9 @@ static int host_vocr_obj(lua_State *L){
     if(!im->rgba || im->w<=0 || im->h<=0) return luaL_error(L,"vocr.ocr_obj: ảnh rỗng");
     size_t cap=1024*1024;
     char *buf=lua_newuserdatauv(L,cap,0);
-    if(moc_host_ocr_detail(im->rgba,im->w,im->h,(int)o,buf,cap))
+    const char *lang=lua_type(L,3)==LUA_TSTRING?lua_tostring(L,3):NULL;
+    (void)lang;
+    if(!im->rgba || moc_host_ocr_detail(im->rgba,im->w,im->h,(int)o,buf,cap,lang))
         return luaL_error(L,"vocr.ocr_obj: Vision failed or result exceeds 1 MiB");
     lua_pushstring(L,buf);
     /* đẩy chuỗi JSON lên đáy stack rồi decode -> bảng (giống screen.ocr_detail) */

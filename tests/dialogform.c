@@ -12,7 +12,8 @@
 
 static char g_spec[65536];
 static const char *g_reply = NULL;   /* NULL -> host lỗi */
-int moc_host_dialog_form(const char *spec, char **out){
+int moc_host_dialog(const char *kind, const char *spec, char **out, void *ctx, int (*cancelled)(void *)){
+    (void)ctx; (void)cancelled; if(strcmp(kind,"form")) return 1;
     snprintf(g_spec, sizeof g_spec, "%s", spec);
     if(!g_reply) return 1;
     *out = strdup(g_reply); return *out ? 0 : 1;
@@ -53,7 +54,7 @@ int main(int argc, char **argv){
         "assert(#v['Nhiều'] == 2 and v['Nhiều'][1] == 'A' and v['Nhiều'][2] == 'C', 'checkbox')\n"
         "assert(v['Mức'] == 30 and math.type(v['Mức']) == 'integer', 'range số nguyên')\n"
         "assert(v['Lạ'] == nil and v['Ghi chú'] == nil, 'chỉ mục có giá trị')\n"
-        "assert(file.exists(XXT_HOME_PATH .. '/uicfg/cfg1.json') == 'file', 'đã lưu cấu hình')\n",
+        "assert(file.exists(XXT_HOME_PATH .. '/uicfg/cfg1.xcfg') == 'file', 'đã lưu cấu hình')\n",
         argv[1]);
     rc = moc_auto_run(code, out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\nspec=%s\n", rc, out, g_spec); puts("DIALOGFORM FAIL (1)"); return 1; }
@@ -68,11 +69,11 @@ int main(int argc, char **argv){
         "XXT_HOME_PATH = '%s'\n"
         "local function mk() return dialog():config('cfg1'):add_input('Tên', 'x'):add_switch('Bật'):add_checkbox('Nhiều', {'A','B','C'})"
         ":add_range('Mức', {0, 100, 5}, 50):add_input('Mới', 'm') end\n"
-        "local v = mk():load()\n"
+        "local no, v = mk():load() assert(no == false)\n"
         "assert(v['Tên'] == 'abc' and v['Bật'] == true and v['Nhiều'][2] == 'C' and v['Mức'] == 30 and v['Mới'] == 'm', 'load')\n"
         "local ok, w = mk():show()\n"
         "assert(ok == false and w['Tên'] == 'không lưu', 'huỷ trả giá trị hiện tại')\n"
-        "assert(mk():load()['Tên'] == 'abc', 'huỷ không ghi cấu hình')\n",
+        "assert(select(2, mk():load())['Tên'] == 'abc', 'huỷ không ghi cấu hình')\n",
         argv[1]);
     rc = moc_auto_run(code, out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\nspec=%s\n", rc, out, g_spec); puts("DIALOGFORM FAIL (2)"); return 1; }
@@ -98,7 +99,7 @@ int main(int argc, char **argv){
         "XXT_HOME_PATH = '%s'\n"
         "local function mk() return dialog():config('cfgf'):add_switch('Bật', true) end\n"
         "local ok, v = mk():show() assert(ok == true and v['Bật'] == false, 'trả false')\n"
-        "assert(mk():load()['Bật'] == false, 'nạp lại false')\n", argv[1]);
+        "assert(select(2, mk():load())['Bật'] == false, 'nạp lại false')\n", argv[1]);
     rc = moc_auto_run(code, out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\n", rc, out); puts("DIALOGFORM FAIL (false)"); return 1; }
     g_reply = "{\"confirmed\":false,\"values\":{}}";
@@ -115,16 +116,16 @@ int main(int argc, char **argv){
         "assert(not pcall(function() dialog():add_range('r', {0, 1, 10}) end), 'bước > khoảng')\n"
         "assert(not pcall(function() dialog():add_range('r', {0, 1e9, 1}) end), '> 1e6 nấc')\n"
         "assert(not pcall(function() dialog():timeout(math.huge) end) and not pcall(function() dialog():timeout(0/0) end), 'timeout')\n"
-        "assert(dialog():add_range('cố định', {5, 5}, 9):load()['cố định'] == 5)\n"
+        "assert(select(2, dialog():add_range('cố định', {5, 5}, 9):load())['cố định'] == 5)\n"
         /* R7-02: biên cực trị — khoảng tính bằng số thực một lần, phải hữu hạn; không tràn số nguyên Lua */
         "assert(not pcall(function() dialog():add_range('r', {-1e308, 1e308, 1e300}) end), 'khoảng tràn số thực')\n"
         "assert(not pcall(function() dialog():add_range('r', {math.mininteger, math.maxinteger}) end), 'nguyên cực trị bước 1')\n"
         "assert(not pcall(function() dialog():add_range('r', {math.maxinteger, math.mininteger, 1}) end), 'nguyên đảo chiều')\n"
-        "assert(dialog():add_range('rộng', {math.mininteger, math.maxinteger, 1e14}, 0):load()['rộng'] == 0, 'nguyên cực trị bước lớn')\n"
-        "assert(dialog():add_range('cố định lớn', {math.maxinteger, math.maxinteger}):load()['cố định lớn'] == math.maxinteger)\n"
-        "assert(dialog():add_range('cố định thực', {1e308, 1e308}):load()['cố định thực'] == 1e308)\n"
+        "assert(select(2, dialog():add_range('rộng', {math.mininteger, math.maxinteger, 1e14}, 0):load())['rộng'] == 0, 'nguyên cực trị bước lớn')\n"
+        "assert(select(2, dialog():add_range('cố định lớn', {math.maxinteger, math.maxinteger}):load())['cố định lớn'] == math.maxinteger)\n"
+        "assert(select(2, dialog():add_range('cố định thực', {1e308, 1e308}):load())['cố định thực'] == 1e308)\n"
         "assert(not pcall(function() dialog():add_input('V', 'a'):add_switch('V', true) end), 'trùng tiêu đề')\n"
-        "assert(dialog():add_label('V'):add_input('V'):add_label('V'):load()['V'] == '', 'nhãn không phải khoá')\n", out, sizeof out);
+        "assert(select(2, dialog():add_label('V'):add_input('V'):add_label('V'):load())['V'] == '', 'nhãn không phải khoá')\n", out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\n", rc, out); puts("DIALOGFORM FAIL (range/dup)"); return 1; }
     /* R6-07: lưu cấu hình thất bại -> giá trị trả thứ 3 báo lỗi (không im lặng) */
     g_reply = "{\"confirmed\":true,\"values\":{\"a\":\"x\"}}";

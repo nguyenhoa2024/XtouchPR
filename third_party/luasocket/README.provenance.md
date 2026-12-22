@@ -2,18 +2,22 @@
 
 | Mục | Giá trị |
 |---|---|
-| Thư viện | LuaSocket (TCP/UDP/DNS cho Lua) — **chỉ phần lõi `socket.core`** (C), không có `socket.lua`/http/ftp/smtp/mime/unix/serial |
+| Thư viện | LuaSocket (TCP/UDP/DNS cho Lua): lõi `socket.core`, `mime.core` (C) và các tệp Lua socket, ltn12, mime, socket.url/headers/tp/http/smtp/ftp. Không có unix/serial/mbox |
 | Phiên bản | **3.1.0** |
 | Tác giả | Diego Nehab và cộng sự |
 | Giấy phép | **MIT** (xem `LICENSE`) |
 | Nguồn chính thức | https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz |
 | SHA-256 (tarball) | `bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e` |
-| Dùng cho | Trình gỡ lỗi từ xa `/api/script/<p>/debug` — LuaPanda (`Lua/luapanda/`) gọi `require("socket.core").tcp()` để kết nối NGƯỢC tới máy chạy VS Code (như bản gốc). |
+| Dùng cho | Trình gỡ lỗi từ xa `/api/script/<p>/debug` — LuaPanda (`Lua/luapanda/`) gọi `require("socket.core").tcp()` để kết nối NGƯỢC tới máy chạy VS Code (như bản gốc); và `require('socket')` … trong script khi người dùng bật công tắc (xem dưới). |
 
 ## Tệp lấy từ upstream (`src/`)
 `luasocket.c/.h timeout.c/.h buffer.c/.h io.c/.h auxiliar.c/.h compat.c/.h options.c/.h inet.c/.h except.c/.h select.c/.h
-tcp.c/.h udp.c/.h usocket.c/.h socket.h pierror.h` — byte-nguyên upstream, TRỪ `usocket.c` và `timeout.c` (vá bên dưới).
-`moc_luasocket.h` do XtouchPR viết.
+tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên upstream, TRỪ `usocket.c`, `timeout.c` và `inet.c` (vá bên dưới).
+`moc_luasocket.h` và `moc_resolve.c` do XtouchPR viết.
+
+## Tệp lấy từ upstream (`lua/`)
+`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên, nhúng vào binary bằng
+`tests/gen_lua_pack.py` -> `Lua/extlibs/luasocket_embed.c` (regression sinh lại rồi so khớp).
 
 ## Sửa cục bộ (chỉ hai mục đích)
 1. **Dừng được** — mọi chờ chặn chia lát ≤ `MOC_LUASOCKET_SLICE_MS` (100 ms) và hỏi `moc_luasocket_stopping()`
@@ -28,30 +32,34 @@ tcp.c/.h udp.c/.h usocket.c/.h socket.h pierror.h` — byte-nguyên upstream, TR
    - Bộ đếm cho test: `moc_luasocket_waiting` (đang chờ) + `moc_luasocket_slices` (lát đã xong) — R33-10/R34-10.
    - Nhánh `SOCKET_SELECT` của `socket_waitfd` (không vá) bị cấm biên dịch bằng `#error` (R35-04).
    Engine còn bọc mọi hàm/phương thức `socket.core` (`dbg_sock_call`, `iOS/AutoBridge.c`) để lời gọi bị Dừng ném
-   "Đã dừng" NGAY (như `sys.msleep`). Phân giải tên (`getaddrinfo`) vẫn chặn theo thời hạn của hệ điều hành.
+   "Đã dừng" NGAY (như `sys.msleep`).
+   - `inet.c` + `usocket.c`: `getaddrinfo`/`getnameinfo`/`gethostby*` đi qua `moc_resolve.c` — tên miền phân giải ở một luồng riêng, nơi gọi chờ theo lát
+     <= 100 ms; Dừng -> bỏ mặc luồng đó (nó tự giải phóng khi hệ điều hành trả lời) và báo `EAI_AGAIN`. Địa chỉ dạng số hoặc không có móc Dừng: gọi thẳng.
 2. **Không đổi tín hiệu cả tiến trình** — bỏ `signal(SIGPIPE, SIG_IGN)` trong `socket_open`; thay bằng `SO_NOSIGPIPE` trên
    từng socket tạo/nhận (Apple) + cờ `MSG_NOSIGNAL` ở `send`/`sendto` (Linux).
 
-Kiểm các bản vá: `cmp` với tarball (chỉ `usocket.c`, `timeout.c` khác; `moc_luasocket.h` mới) — xem diff bằng
+Kiểm các bản vá: `cmp` với tarball (chỉ `usocket.c`, `timeout.c`, `inet.c` khác; `moc_luasocket.h`, `moc_resolve.c` mới) — xem diff bằng
 `diff -u <upstream>/src/usocket.c third_party/luasocket/src/usocket.c`.
 
 ## Tra CVE (2026-12-22, tìm kiếm công khai)
 Không thấy CVE nào nộp cho chính LuaSocket. Liên quan gián tiếp: CVE-2023-32668 (LuaTeX < 1.17.0 bật thư viện socket MẶC ĐỊNH
-→ tài liệu gửi yêu cầu mạng tuỳ ý) — XtouchPR tránh đúng mẫu này: `socket.core` CHỈ gắn trong phiên gỡ lỗi `/api/script/<p>/debug`
-(đã xác thực), phiên chạy thường `require('socket.core')` lỗi (`tests/luadebug.c` D7, `release-validate`). CVE-2017-18265 là lỗi
+→ tài liệu gửi yêu cầu mạng tuỳ ý) — XtouchPR tránh đúng mẫu này: script thường chỉ mở được socket khi người dùng TỰ BẬT công tắc (mặc định tắt);
+phiên gỡ lỗi `/api/script/<p>/debug` (đã xác thực) dùng `socket.core` không phụ thuộc công tắc (`tests/luadebug.c` D7, `tests/extlibs/socket_off.lua`,
+`release-validate`). CVE-2017-18265 là lỗi
 Prosody (không tương thích một bản lua-socket Debian), không áp dụng. Cần tra lại khi nâng cấp.
 
 ## Tích hợp & phạm vi
 - Biên dịch tĩnh trong app: nguồn `- path: third_party/luasocket/src` của `project.yml`. Test Linux: `tests/luadebug.c`
   (dịch riêng từng tệp với `-D_DEFAULT_SOURCE` để glibc lộ `inet_aton/NI_MAXHOST/u_short/h_errno`; iOS/macOS không cần).
-- **Chỉ có trong PHIÊN GỠ LỖI**: `package.preload['socket.core']` được gắn bởi `dbg_session_setup` khi chạy qua
-  `moc_auto_run_debug` (route `/api/script/<p>/debug`). Script chạy thường (`/run`, app, lịch) KHÔNG `require` được
-  `socket.core` (test `D7`).
+- **Cổng an toàn**: script chỉ `require` được `socket`, `socket.core`, `socket.http` … khi bật "Cho script dùng socket mạng (LuaSocket)" trong
+  Cài đặt > Tự động hóa (`UserDefaults` `scriptSockets`, mặc định TẮT; engine hỏi `moc_host_app_str("script_sockets")` ở mỗi lần nạp). Tắt -> lỗi nêu tên
+  mục cài đặt. `ltn12`, `mime`, `socket.url` không mở socket nên luôn dùng được. Web Control không bật được công tắc này.
+- **Phiên gỡ lỗi**: `dbg_session_setup` gắn `package.preload['socket.core']` riêng khi chạy qua `moc_auto_run_debug` (route `/api/script/<p>/debug`).
 - `iOS/AutoBridge.c` tham chiếu `luaopen_socket_core`/`moc_luasocket_set_stop` dạng **weak**: bản build không liên kết
-  LuaSocket → `moc_auto_run_debug` báo lỗi rõ. Lưu ý: tham chiếu weak KHÔNG kéo thành viên khỏi thư viện tĩnh `.a` — phải
+  LuaSocket → `moc_auto_run_debug` và `require` báo lỗi rõ. Lưu ý: tham chiếu weak KHÔNG kéo thành viên khỏi thư viện tĩnh `.a` — phải
   liên kết tệp đối tượng trực tiếp (Xcode làm vậy với `sources`).
 
 ## Quét bảo mật (2026-12-22)
-- Không `system/popen/exec*/fork/dlopen`; I/O = socket BSD + `getaddrinfo`; không đọc/ghi tệp.
+- Không `system/popen/exec*/fork/dlopen`; I/O = socket BSD + `getaddrinfo`; không đọc/ghi tệp (`socket.ftp`/`socket.smtp` chỉ qua source/sink của script).
 - Socket chỉ mở khi script (hoặc LuaPanda) gọi; quyền iOS: **Mạng cục bộ** (`NSLocalNetworkUsageDescription` — Info.plist,
   KHÔNG phải entitlement). Không vượt sandbox iOS.

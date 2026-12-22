@@ -74,6 +74,7 @@ extension AppStorage where Value == String { public init(wrappedValue: Value, _ 
 
 public protocol EnvironmentKey { associatedtype Value; static var defaultValue: Value { get } }
 public struct EnvironmentValues {
+    public var displayScale: CGFloat { get { 1 } set {} }
     public init() {}
     public subscript<K: EnvironmentKey>(k: K.Type) -> K.Value { get { fatalError() } set {} }
     public var scenePhase: ScenePhase { get { fatalError() } set {} }
@@ -280,10 +281,14 @@ extension Link where L == Text { public init<S: StringProtocol>(_ t: S, destinat
 @available(iOS 16, *) public struct LabeledContent<L: View, C: View>: _Leaf { public init(@ViewBuilder content: () -> C, @ViewBuilder label: () -> L) {} }
 @available(iOS 16, *) extension LabeledContent where L == Text { public init<S: StringProtocol>(_ t: S, @ViewBuilder content: () -> C) {}; @_disfavoredOverload public init(_ t: LocalizedStringKey, @ViewBuilder content: () -> C) {} }
 @available(iOS 16, *) extension LabeledContent where L == Text, C == Text { public init<S: StringProtocol, V: StringProtocol>(_ t: S, value: V) {}; @_disfavoredOverload public init<V: StringProtocol>(_ t: LocalizedStringKey, value: V) {} }
-@available(iOS 16, *) public protocol Transferable {}
-@available(iOS 16, *) extension URL: Transferable {}
-@available(iOS 16, *) extension String: Transferable {}
-@available(iOS 16, *) extension Data: Transferable {}
+@available(iOS 16, *) public protocol TransferRepresentation<Item>: Sendable { associatedtype Item: Transferable }
+@available(iOS 16, *) @resultBuilder public struct TransferRepresentationBuilder<Item: Transferable> { public static func buildBlock<C: TransferRepresentation>(_ c: C) -> C where C.Item == Item { c } }
+@available(iOS 16, *) public protocol Transferable { associatedtype Representation: TransferRepresentation; @TransferRepresentationBuilder<Self> static var transferRepresentation: Representation { get } }
+@available(iOS 16, *) public struct ReceivedTransferredFile: Sendable { public let file: URL; public let isOriginalFile: Bool }
+@available(iOS 16, *) public struct FileRepresentation<Item: Transferable>: TransferRepresentation { public init(importedContentType: UTType, shouldAttemptToOpenInPlace: Bool = false, importing: @escaping @Sendable (ReceivedTransferredFile) async throws -> Item) {} }
+@available(iOS 16, *) extension URL: Transferable { public static var transferRepresentation: some TransferRepresentation { FileRepresentation<URL>(importedContentType: .data) { $0.file } } }
+@available(iOS 16, *) extension String: Transferable { public static var transferRepresentation: some TransferRepresentation { FileRepresentation<String>(importedContentType: .data) { _ in "" } } }
+@available(iOS 16, *) extension Data: Transferable { public static var transferRepresentation: some TransferRepresentation { FileRepresentation<Data>(importedContentType: .data) { _ in Data() } } }
 public struct DefaultShareLinkLabel: _Leaf {}
 @available(iOS 16, *) public struct ShareLink<L: View>: _Leaf { public init<T: Transferable>(item: T, @ViewBuilder label: () -> L) {} }
 @available(iOS 16, *) extension ShareLink where L == DefaultShareLinkLabel { public init<T: Transferable>(item: T) {} }

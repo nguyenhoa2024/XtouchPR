@@ -138,6 +138,17 @@ int moc_host_http(const char *method, const char *url, const char *headers,
     if(err) *err=NULL;
     if(!url) { if(err) *err=strdup("url NULL"); return 1; }
     if(!strcmp(url,"test://fail")){ if(err) *err=strdup("mô phỏng lỗi mạng"); return 1; }
+    if(!strncmp(url,"test://inspect",14)){
+        if(status) *status=200;
+        if(resp_headers) *resp_headers=strdup("");
+        if(resp_body && resp_len){
+            size_t n=strlen(url)+64;
+            *resp_body=malloc(n);
+            if(!*resp_body) return 1;
+            *resp_len=(size_t)snprintf(*resp_body,n,"%g|%s",timeout_s,url);
+        }
+        return 0;
+    }
     if(strcmp(url,"test://echo")){ if(err) *err=strdup("stub: url không hỗ trợ"); return 1; }
 
     if(status) *status=200;
@@ -164,34 +175,39 @@ int moc_host_http(const char *method, const char *url, const char *headers,
     }
     return 0;
 }
+typedef int (*HttpNotify)(void *,int,const void *,int64_t,int64_t,int64_t,int64_t);
+/* weak: tests/extlibs.c thay bằng máy khách HTTP thật qua TCP cục bộ */
+__attribute__((weak)) int moc_host_http_job(const char *method,const char *url,const char *headers,const void *body,size_t len,double timeout,
+                      long *status,char **rh,char **rb,size_t *out,char **err,void *ctx,HttpNotify notify,int64_t start){
+    if(start>0){
+        if(!strcmp(url,"test://range") && start==2 && timeout==10){
+            return notify(ctx,1,NULL,5,0,0,0) || notify(ctx,2,"T",1,0,0,0) || notify(ctx,2,"|!",2,0,0,0);
+        }
+        *err=strdup("Requested range was not delivered by the server");
+        return 1;
+    }
+    if(moc_host_http(method,url,headers,body,len,timeout,status,rh,rb,out,err)) return 1;
+    if(start<0) return notify(ctx,3,NULL,len,len,*out,*out);
+    return notify(ctx,1,NULL,*out,0,0,0) || notify(ctx,2,*rb,*out,0,0,0);
+}
 
-/* dialog: không hiện UI thật. Mô phỏng người dùng luôn bấm NÚT ĐẦU (chosen=1) và nhập = default. */
-int moc_host_dialog_alert(const char *title, const char *message, const char *buttons, int *chosen){
-    (void)title; (void)message; (void)buttons;
-    if(chosen) *chosen = 1;
-    return 0;
+
+/* dialog: không hiện UI thật. "alert": không có ô nhập -> bấm NÚT ĐẦU; có ô nhập -> giữ chữ mặc định, bấm nút CUỐI; hạn <= 1.5 giây -> hết giờ.
+   Spec do json.encode của engine tạo: chỉ dò chuỗi, đủ cho dữ liệu trong test. */
+static char *moc_stub_text(const char *spec, int index){                  /* giá trị "text" thứ index, còn nguyên phần thoát JSON */
+    for(const char *p = spec; (p = strstr(p, "\"text\":\"")); ){ p += 8; const char *e = p; while(*e && *e != '"') e += *e == '\\' && e[1] ? 2 : 1; if(!index--) return strndup(p, (size_t)(e - p)); p = e; }
+    return NULL;
 }
-/* Biến thể tự đóng: mô phỏng hết giờ khi timeout ≤ 1500 ms (trả 2), dài hơn -> chọn nút đầu. */
-int moc_host_dialog_alert_timeout(const char *title, const char *message, const char *buttons, int timeout_ms, int *chosen){
-    (void)title; (void)message; (void)buttons;
-    if(timeout_ms <= 1500) return 2;
-    if(chosen) *chosen = 1;
-    return 0;
-}
-/* dialog.prompt: trả default; chọn nút CUỐI (mô phỏng "xác nhận"); timeout ≤ 1500 ms -> hết giờ. */
-int moc_host_dialog_prompt(const char *title, const char *message, const char *placeholder, const char *def,
-                           const char *buttons, int timeout_ms, char **out, int *chosen){
-    (void)title; (void)message; (void)placeholder;
-    if(timeout_ms > 0 && timeout_ms <= 1500) return 2;
-    int n = 0; for(const char *p = buttons; p && *p; p++) if(*p == '\n') n++;
-    if(out) *out = strdup(def ? def : "");
-    if(chosen) *chosen = n > 0 ? n : 1;
-    return 0;
-}
-int moc_host_dialog_input(const char *title, const char *message, const char *def, char **out){
-    (void)title; (void)message;
-    if(out) *out = strdup(def ? def : "");
-    return 0;
+__attribute__((weak)) int moc_host_dialog(const char *kind, const char *spec, char **out, void *ctx, int (*cancelled)(void *)){
+    (void)ctx; (void)cancelled;
+    if(strcmp(kind,"alert")) return 1;
+    const char *b = strstr(spec, "\"buttons\":["), *t = strstr(spec, "\"timeout\":"); int n = 0; double limit = t ? atof(t + 10) : 0;
+    if(b) for(b += 11; *b && *b != ']'; b++) if(*b == '"'){ n++; b = strchr(b + 1, '"'); if(!b) break; }
+    char *a = moc_stub_text(spec, 0), *c = moc_stub_text(spec, 1); size_t cap = strlen(spec) + 200; *out = malloc(cap);
+    int late = limit > 0 && limit <= 1.5;
+    snprintf(*out, cap, "{\"timed_out\":%s,\"button\":%d,\"texts\":[%s%s%s%s%s]}", late ? "true" : "false", late ? 0 : a && n > 0 ? n : 1,
+        a ? "\"" : "", a ? a : "", a ? "\"" : "", c ? ",\"" : "", c ? c : ""); if(c){ size_t k = strlen(*out); snprintf(*out + k - 2, cap - k + 2, "\"]}"); }
+    free(a); free(c); return 0;
 }
 
 /* app: giá trị cố định + mở URL mô phỏng (chỉ "http"/"https" coi như mở được). */
@@ -207,6 +223,7 @@ int moc_host_app_str(const char *key, char *out, size_t cap){
     else if(!strcmp(key,"languages")) v=getenv("MOC_STUB_LANGS");
     else if(!strcmp(key,"localized_name")) v="XtouchPR";
     else if(!strcmp(key,"language")) v="vi";
+    else if(!strcmp(key,"script_sockets")) v=getenv("MOC_STUB_SOCKETS");                           /* công tắc LuaSocket: mặc định tắt */
     if(!v) return 1;
     snprintf(out, cap, "%s", v);
     return 0;
@@ -235,228 +252,9 @@ int moc_host_meminfo(double *avail, double *total){
     return 0;
 }
 
-/* ===================== cv.* reference (thuần C) =====================
-   Bản THAM CHIẾU đúng cho op đơn giản để test MARSHALING + logic tầng C trên Linux.
-   Trên iOS, CvBridge.mm hiện thực bằng OpenCV thật (chính xác/nhanh hơn, honor đủ shape/method).
-   Hợp đồng: trả 0 + *out malloc(w*h*4) [engine free]; !=0 nếu lỗi. */
+/* cv.*: đúng mã C mà bản dựng không có OpenCV dùng (iOS/CvFallback.h), không phải bản riêng của test. */
 #ifndef MOC_NO_HOSTSTUB_CV   /* cvreal.c định nghĩa macro này để dùng OpenCV THẬT qua CvBridge.mm */
-static unsigned char hs_lum(const unsigned char *p){ /* Y xấp xỉ BT.601 */
-    return (unsigned char)((p[0]*299 + p[1]*587 + p[2]*114 + 500)/1000);
-}
-static unsigned char* hs_alloc_rgba(int w,int h){ return (unsigned char*)malloc((size_t)w*(size_t)h*4u); }
-
-int moc_host_cv_cvt_color(const unsigned char *rgba,int w,int h,const char *mode,unsigned char **out){
-    if(!rgba||!out||w<=0||h<=0||!mode) return 1;
-    unsigned char *o = hs_alloc_rgba(w,h); if(!o) return 1;
-    size_t n=(size_t)w*(size_t)h;
-    int gray = (!strcmp(mode,"rgb2gray")||!strcmp(mode,"rgba2gray")||!strcmp(mode,"bgr2gray"));
-    int swap = (!strcmp(mode,"rgb2bgr")||!strcmp(mode,"bgr2rgb"));
-    for(size_t i=0;i<n;i++){ const unsigned char *p=rgba+i*4; unsigned char *d=o+i*4;
-        if(gray){ unsigned char y=hs_lum(p); d[0]=d[1]=d[2]=y; d[3]=255; }
-        else if(swap){ d[0]=p[2]; d[1]=p[1]; d[2]=p[0]; d[3]=p[3]; }
-        else { d[0]=p[0]; d[1]=p[1]; d[2]=p[2]; d[3]=p[3]; } /* gray2rgb & khác: sao chép */
-    }
-    *out=o; return 0;
-}
-int moc_host_cv_threshold(const unsigned char *rgba,int w,int h,double thresh,double maxval,
-                          const char *type,unsigned char **out,double *used_thresh){
-    if(!rgba||!out||w<=0||h<=0||!type) return 1;
-    size_t n=(size_t)w*(size_t)h;
-    double thr=thresh;
-    if(!strcmp(type,"otsu")){ /* Otsu từ histogram độ sáng */
-        long hist[256]={0}; for(size_t i=0;i<n;i++) hist[hs_lum(rgba+i*4)]++;
-        double total=(double)n, sum=0; for(int t=0;t<256;t++) sum+=t*(double)hist[t];
-        double sumB=0,wB=0,maxVar=-1; int best=0;
-        for(int t=0;t<256;t++){ wB+=hist[t]; if(wB==0) continue; double wF=total-wB; if(wF==0) break;
-            sumB+=t*(double)hist[t]; double mB=sumB/wB, mF=(sum-sumB)/wF; double var=wB*wF*(mB-mF)*(mB-mF);
-            if(var>maxVar){ maxVar=var; best=t; } }
-        thr=best;
-    }
-    unsigned char *o=hs_alloc_rgba(w,h); if(!o) return 1;
-    unsigned char mv=(unsigned char)(maxval<0?0:(maxval>255?255:maxval));
-    unsigned char ct=(unsigned char)(thr<0?0:(thr>255?255:thr));
-    for(size_t i=0;i<n;i++){ unsigned char v=hs_lum(rgba+i*4), r;
-        if(!strcmp(type,"binary_inv")) r = v>ct?0:mv;
-        else if(!strcmp(type,"trunc")) r = v>ct?ct:v;
-        else if(!strcmp(type,"tozero")) r = v>ct?v:0;
-        else if(!strcmp(type,"tozero_inv")) r = v>ct?0:v;
-        else r = v>ct?mv:0; /* binary + otsu */
-        unsigned char *d=o+i*4; d[0]=d[1]=d[2]=r; d[3]=255;
-    }
-    *out=o; if(used_thresh) *used_thresh=thr; return 0;
-}
-int moc_host_cv_in_range(const unsigned char *rgba,int w,int h,const unsigned char *lo,
-                         const unsigned char *hi,unsigned char **out){
-    if(!rgba||!out||!lo||!hi||w<=0||h<=0) return 1;
-    size_t n=(size_t)w*(size_t)h; unsigned char *o=hs_alloc_rgba(w,h); if(!o) return 1;
-    for(size_t i=0;i<n;i++){ const unsigned char *p=rgba+i*4; int in=1;
-        for(int c=0;c<4;c++){ if(p[c]<lo[c] || p[c]>hi[c]){ in=0; break; } }
-        unsigned char *d=o+i*4; unsigned char v=in?255:0; d[0]=d[1]=d[2]=v; d[3]=255;
-    }
-    *out=o; return 0;
-}
-int moc_host_cv_bitwise(const char *op,const unsigned char *a,const unsigned char *b,
-                        int w,int h,unsigned char **out){
-    if(!op||!a||!out||w<=0||h<=0) return 1;
-    size_t bytes=(size_t)w*(size_t)h*4u; unsigned char *o=(unsigned char*)malloc(bytes); if(!o) return 1;
-    int two = strcmp(op,"not")!=0; if(two && !b){ free(o); return 1; }
-    for(size_t i=0;i<bytes;i++){
-        if(!strcmp(op,"and")) o[i]=a[i]&b[i];
-        else if(!strcmp(op,"or")) o[i]=a[i]|b[i];
-        else if(!strcmp(op,"xor")) o[i]=a[i]^b[i];
-        else o[i]=(unsigned char)~a[i]; /* not */
-    }
-    *out=o; return 0;
-}
-static int hs_kernel_hit(const char *shape,int dx,int dy,int r){
-    if(r<=0) return (dx==0&&dy==0);
-    if(!strcmp(shape,"cross")) return (dx==0||dy==0);
-    if(!strcmp(shape,"ellipse")){ double a=(double)dx/r,b=(double)dy/r; return a*a+b*b<=1.0001; }
-    return 1; /* rect (stub coi ellipse/cross như trên; iOS OpenCV honor đủ) */
-}
-static void hs_morph_pass(const unsigned char *src,int w,int h,int ksize,const char *shape,int dilate,unsigned char *dst){
-    int r=ksize/2;
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
-        for(int c=0;c<4;c++){
-            int best = dilate?0:255;
-            for(int dy=-r;dy<=r;dy++) for(int dx=-r;dx<=r;dx++){
-                if(!hs_kernel_hit(shape,dx,dy,r)) continue;
-                int xx=x+dx, yy=y+dy; if(xx<0||yy<0||xx>=w||yy>=h) continue;
-                int v=src[((size_t)yy*w+xx)*4+c];
-                if(dilate){ if(v>best) best=v; } else { if(v<best) best=v; }
-            }
-            dst[((size_t)y*w+x)*4+c]=(unsigned char)best;
-        }
-    }
-}
-int moc_host_cv_morphology(const unsigned char *rgba,int w,int h,const char *op,int ksize,
-                           const char *shape,int iterations,unsigned char **out){
-    if(!rgba||!op||!out||w<=0||h<=0||ksize<1) return 1;
-    size_t bytes=(size_t)w*(size_t)h*4u;
-    unsigned char *a=(unsigned char*)malloc(bytes), *b=(unsigned char*)malloc(bytes);
-    if(!a||!b){ free(a); free(b); return 1; }
-    #define DO_PASS(from,to,dil) hs_morph_pass((from),w,h,ksize,shape,(dil),(to))
-    memcpy(a,rgba,bytes);
-    int erode_first = (!strcmp(op,"erode")||!strcmp(op,"open")||!strcmp(op,"tophat"));
-    int simple = (!strcmp(op,"erode")||!strcmp(op,"dilate"));
-    if(simple){
-        int dil = !strcmp(op,"dilate");
-        for(int it=0;it<iterations;it++){ DO_PASS(a,b,dil); memcpy(a,b,bytes); }
-        *out=a; free(b); return 0;
-    }
-    /* open=erode→dilate; close=dilate→erode; gradient=dilate−erode; tophat=src−open; blackhat=close−src */
-    unsigned char *e=(unsigned char*)malloc(bytes), *d=(unsigned char*)malloc(bytes);
-    if(!e||!d){ free(a);free(b);free(e);free(d); return 1; }
-    DO_PASS(rgba,e,0); /* erode */
-    DO_PASS(rgba,d,1); /* dilate */
-    if(!strcmp(op,"gradient")){ for(size_t i=0;i<bytes;i++){ int v=d[i]-e[i]; a[i]=(unsigned char)(v<0?0:v); } *out=a; free(b);free(e);free(d); return 0; }
-    if(!strcmp(op,"open")){ DO_PASS(e,b,1); memcpy(a,b,bytes); *out=a; free(b);free(e);free(d); return 0; }
-    if(!strcmp(op,"close")){ DO_PASS(d,b,0); memcpy(a,b,bytes); *out=a; free(b);free(e);free(d); return 0; }
-    if(!strcmp(op,"tophat")){ DO_PASS(e,b,1); for(size_t i=0;i<bytes;i++){ int v=rgba[i]-b[i]; a[i]=(unsigned char)(v<0?0:v);} *out=a; free(b);free(e);free(d); return 0; }
-    if(!strcmp(op,"blackhat")){ DO_PASS(d,b,0); for(size_t i=0;i<bytes;i++){ int v=b[i]-rgba[i]; a[i]=(unsigned char)(v<0?0:v);} *out=a; free(b);free(e);free(d); return 0; }
-    free(a);free(b);free(e);free(d); (void)erode_first; return 1;
-    #undef DO_PASS
-}
-int moc_host_cv_canny(const unsigned char *rgba,int w,int h,double lo,double hi,int aperture,unsigned char **out){
-    (void)aperture;
-    if(!rgba||!out||w<=0||h<=0) return 1;
-    unsigned char *o=hs_alloc_rgba(w,h); if(!o) return 1;
-    /* Tham chiếu đơn giản: |gradient Sobel| trên độ sáng, biên = mag>hi (double-threshold rút gọn). */
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
-        int gx=0,gy=0;
-        if(x>0&&x<w-1&&y>0&&y<h-1){
-            #define L(xx,yy) hs_lum(rgba+((size_t)(yy)*w+(xx))*4)
-            gx = -L(x-1,y-1)-2*L(x-1,y)-L(x-1,y+1)+L(x+1,y-1)+2*L(x+1,y)+L(x+1,y+1);
-            gy = -L(x-1,y-1)-2*L(x,y-1)-L(x+1,y-1)+L(x-1,y+1)+2*L(x,y+1)+L(x+1,y+1);
-            #undef L
-        }
-        double mag = (gx<0?-gx:gx)+(gy<0?-gy:gy);
-        unsigned char v = (mag>hi)?255:((mag>lo)?128:0); /* strong/weak/none (rút gọn) */
-        unsigned char *d=o+((size_t)y*w+x)*4; d[0]=d[1]=d[2]=v; d[3]=255;
-    }
-    *out=o; return 0;
-}
-int moc_host_cv_match_template(const unsigned char *img,int iw,int ih,const unsigned char *tpl,
-                               int tw,int th,const char *method,double *score,int *x,int *y){
-    (void)method;
-    if(!img||!tpl||iw<=0||ih<=0||tw<=0||th<=0||tw>iw||th>ih) return 1;
-    /* Tương quan chuẩn hoá (NCC) trên độ sáng; trả vị trí điểm khớp tốt nhất + score∈[-1,1]. */
-    double tmean=0; size_t tn=(size_t)tw*(size_t)th;
-    for(int j=0;j<th;j++) for(int i=0;i<tw;i++) tmean+=hs_lum(tpl+((size_t)j*tw+i)*4);
-    tmean/=(double)tn;
-    double tvar=0; for(int j=0;j<th;j++) for(int i=0;i<tw;i++){ double d=hs_lum(tpl+((size_t)j*tw+i)*4)-tmean; tvar+=d*d; }
-    double best=-2; int bx=0,by=0;
-    for(int oy=0;oy<=ih-th;oy++) for(int ox=0;ox<=iw-tw;ox++){
-        double imean=0; for(int j=0;j<th;j++) for(int i=0;i<tw;i++) imean+=hs_lum(img+((size_t)(oy+j)*iw+(ox+i))*4);
-        imean/=(double)tn;
-        double num=0,ivar=0;
-        for(int j=0;j<th;j++) for(int i=0;i<tw;i++){
-            double iv=hs_lum(img+((size_t)(oy+j)*iw+(ox+i))*4)-imean;
-            double tv=hs_lum(tpl+((size_t)j*tw+i)*4)-tmean;
-            num+=iv*tv; ivar+=iv*iv;
-        }
-        double den=sqrt(tvar*ivar); double ncc = den>0 ? num/den : ((tvar==0&&ivar==0)?1.0:0.0);
-        if(ncc>best){ best=ncc; bx=ox; by=oy; }
-    }
-    if(score) *score=best; if(x) *x=bx; if(y) *y=by; return 0;
-}
-int moc_host_cv_min_max_loc(const unsigned char *rgba,int w,int h,double *minv,int *minx,int *miny,
-                            double *maxv,int *maxx,int *maxy){
-    if(!rgba||w<=0||h<=0) return 1;
-    int mn=256,mx=-1,mnx=0,mny=0,mxx=0,mxy=0;
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ int v=hs_lum(rgba+((size_t)y*w+x)*4);
-        if(v<mn){ mn=v; mnx=x; mny=y; } if(v>mx){ mx=v; mxx=x; mxy=y; } }
-    if(minv)*minv=mn; if(maxv)*maxv=mx; if(minx)*minx=mnx; if(miny)*miny=mny; if(maxx)*maxx=mxx; if(maxy)*maxy=mxy;
-    return 0;
-}
-
-int moc_host_cv_absdiff(const unsigned char *a,const unsigned char *b,int w,int h,unsigned char **out){
-    if(!a||!b||!out||w<=0||h<=0) return 1;
-    size_t bytes=(size_t)w*(size_t)h*4u; unsigned char *o=(unsigned char*)malloc(bytes); if(!o) return 1;
-    for(size_t i=0;i<bytes;i++){ int d=(int)a[i]-(int)b[i]; o[i]=(unsigned char)(d<0?-d:d); }
-    *out=o; return 0;
-}
-/* find_contours THAM CHIẾU: 4-conn connected components trên pixel độ sáng>0; mỗi component → 4 góc bbox.
-   (iOS dùng OpenCV findContours thật — biên theo đường viền; ở đây xấp xỉ bbox để contour_area/bounding_rect nhất quán.) */
-int moc_host_cv_find_contours(const unsigned char *rgba,int w,int h,const char *mode,const char *method,
-                              int **out,int *out_count){
-    (void)mode;(void)method;
-    if(!rgba||!out||!out_count||w<=0||h<=0) return 1;
-    size_t n=(size_t)w*(size_t)h;
-    unsigned char *vis=(unsigned char*)calloc(n,1); int *stack=(int*)malloc(n*sizeof(int));
-    /* buffer kết quả phẳng, grow động */
-    int cap=16, len=0; int *res=(int*)malloc((size_t)cap*sizeof(int));
-    if(!vis||!stack||!res){ free(vis);free(stack);free(res); return 1; }
-    #define PUSHR(v) do{ if(len>=cap){ cap*=2; int *t=(int*)realloc(res,(size_t)cap*sizeof(int)); if(!t){ free(vis);free(stack);free(res); return 1;} res=t; } res[len++]=(v); }while(0)
-    PUSHR(0); /* ô [0] = số contour, cập nhật sau */
-    int ncont=0;
-    for(int y=0;y<h;y++) for(int x=0;x<w;x++){
-        size_t i=(size_t)y*w+x;
-        if(vis[i]) continue;
-        if(hs_lum(rgba+i*4)==0){ vis[i]=1; continue; }
-        /* flood fill component */
-        int sp=0; stack[sp++]=(int)i; vis[i]=1;
-        int minx=x,maxx=x,miny=y,maxy=y;
-        while(sp>0){ int cur=stack[--sp]; int cx=cur%w, cy=cur/w;
-            if(cx<minx)minx=cx; if(cx>maxx)maxx=cx; if(cy<miny)miny=cy; if(cy>maxy)maxy=cy;
-            int nb[4][2]={{cx-1,cy},{cx+1,cy},{cx,cy-1},{cx,cy+1}};
-            for(int k=0;k<4;k++){ int nx=nb[k][0], ny=nb[k][1];
-                if(nx<0||ny<0||nx>=w||ny>=h) continue; size_t ni=(size_t)ny*w+nx;
-                if(vis[ni]) continue; if(hs_lum(rgba+ni*4)==0){ vis[ni]=1; continue; }
-                vis[ni]=1; stack[sp++]=(int)ni;
-            }
-        }
-        /* 4 góc bbox theo chiều kim đồng hồ (0-based) */
-        PUSHR(4);
-        PUSHR(minx); PUSHR(miny); PUSHR(maxx); PUSHR(miny);
-        PUSHR(maxx); PUSHR(maxy); PUSHR(minx); PUSHR(maxy);
-        ncont++;
-    }
-    res[0]=ncont;
-    #undef PUSHR
-    free(vis); free(stack);
-    *out=res; *out_count=len; return 0;
-}
+#include "CvFallback.h"
 #endif /* MOC_NO_HOSTSTUB_CV */
 
 #ifndef MOC_NO_HOSTSTUB_ZIP   /* zipaes.c định nghĩa macro này để dùng backend minizip-ng THẬT */

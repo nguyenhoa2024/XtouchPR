@@ -1,5 +1,6 @@
 #include "../Shared/FrameShare.h"
 #include <stddef.h>
+#include <stdint.h>
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
 int moc_check_syntax(const char *code, char *out, size_t capacity);
@@ -44,5 +45,17 @@ size_t moc_proc_queue_push(const char *key, const char *value);
 char *moc_proc_queue_pop(const char *key, size_t *n);
 /* Entitlements đã ký trong chữ ký code của Mach-O (iOS/EntitlementReader.c). */
 long moc_read_signed_entitlements(const char *path, char *out, size_t cap);
-// Phiên bản OpenCV liên kết trong bản build (CvBridge.mm), NULL nếu là bản stub.
+// Phiên bản OpenCV liên kết trong bản dựng (CvBridge.mm); NULL = bản dựng không có OpenCV, cv.* chạy bằng iOS/CvFallback.h.
 const char *moc_cv_version(void);
+// Phiên bản ONNX Runtime liên kết trong bản dựng (iOS/OrtBridge.h); NULL = không có, onnxruntime.session trả nil + lý do.
+const char *moc_ort_version(void);
+
+/* CoreML (iOS/ModelBridge.h <-> iOS/CoreMLHost.swift). Một giá trị vào hoặc ra của mô hình; con trỏ chỉ có hiệu lực trong lời gọi. */
+enum { MOC_ML_INT = 1, MOC_ML_DOUBLE, MOC_ML_STRING, MOC_ML_TENSOR, MOC_ML_IMAGE, MOC_ML_DICT, MOC_ML_RECORDS };   /* DICT: JSON {"key":"string"|"int64","items":[[khoá, số], …]}; RECORDS: JSON kết quả Vision */
+typedef struct {
+    const char *name; int kind;
+    int type, rank; const int64_t *shape; int64_t count;    /* tensor: type 0 int32, 1 float32, 2 float16, 3 double; data liền mạch theo thứ tự hàng trước */
+    int width, height; const void *data;                    /* ảnh: RGBA8888 không nhân sẵn alpha */
+    int64_t integer; double number; const char *text;
+} MocFeature;
+void moc_ml_emit(void *sink, int item, const MocFeature *feature, const int64_t *strides);

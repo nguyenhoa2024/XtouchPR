@@ -60,6 +60,11 @@ static void handle_session(int ctrl){
             sends(ctrl,msg);
             datafd=accept(dl,NULL,NULL); close(dl);   /* client kết nối ngay sau khi đọc 227 */
         }
+        else if(!strncmp(line,"SIZE",4)){
+            char reply[64];
+            snprintf(reply,sizeof reply,"213 %zu\r\n",g_store_len);
+            sends(ctrl,reply);
+        }
         else if(!strncmp(line,"STOR",4) && g_abort_stor){
             /* Máy chủ sập giữa lúc nhận: RST CẢ kết nối dữ liệu lẫn điều khiển. Client: send dữ liệu -> ECONNRESET;
                đọc trả lời điều khiển -> ECONNRESET (lỗi đã "tiêu"); gửi QUIT -> EPIPE = SIGPIPE nếu không chặn. */
@@ -110,13 +115,15 @@ static void handle_session(int ctrl){
 static int g_ctrl_listen=-1;
 static void* server_main(void *arg){
     (void)arg;
-    for(int s=0;s<3;s++){                 /* 3 phiên: put, get, put bị máy chủ huỷ giữa chừng */
+    for(int s=0;s<5;s++){                 /* 3 phiên: put, get, put bị máy chủ huỷ giữa chừng */
         if(s==2) g_abort_stor=1;
         int c=accept(g_ctrl_listen,NULL,NULL); if(c<0) break; handle_session(c);
     }
     close(g_ctrl_listen);
     return NULL;
 }
+
+static int stop_now(void *ctx){ (void)ctx; return 1; }
 
 int main(void){
     int ctrlport=0;
@@ -152,6 +159,12 @@ int main(void){
     remove(big);
     if(rc3==0){ fprintf(stderr,"PUT bị huỷ lẽ ra lỗi nhưng báo thành công\n"); return 1; }
 
+    MocFtp t={.resume=1,.chunk=4};
+    char why[128];
+    if(!moc_ftp_transfer(&t,"127.0.0.1",ctrlport,"u","p","remote.bin",dst,0,why,sizeof why)
+       || !strstr(why,"REST") || t.start!=(int64_t)strlen(payload)) return 1;
+    t.cancel=stop_now;
+    if(!moc_ftp_transfer(&t,"127.0.0.1",ctrlport,"u","p","remote.bin",dst,0,why,sizeof why)) return 1;
     pthread_join(th,NULL);
     if(g_rst_reached != 2){ fprintf(stderr,"máy chủ chưa tới nhánh RST khi client đang gửi (g_rst_reached=%d) — test không chứng minh gì\n", g_rst_reached); return 1; }
 

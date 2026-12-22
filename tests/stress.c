@@ -32,7 +32,7 @@ int main(void){
     static const char *BODY =
         "local function S(t) local b={} for i=1,#t do b[i]=string.char(t[i]) end return table.concat(b) end\n"
         /* must_fail: KHÔNG được thành công với kết quả hợp lệ — chấp nhận raise HOẶC trả nil (lỗi mềm). */
-        "local function must_fail(f) local ok,a=pcall(f) assert((not ok) or (a==nil),'phải thất bại mà lại thành công') end\n"
+        "local function must_fail(f) local ok,a=pcall(f) assert((not ok) or not a,'phải thất bại mà lại thành công') end\n"
         /* ---- thread scheduler: biên/đối kháng (không sập/treo) ---- */
         "local fired=0\n"
         "for i=1,200 do thread.dispatch(function() fired=fired+1 end) end\n"  /* bão dispatch */
@@ -63,7 +63,7 @@ int main(void){
         "must_fail(function() return cv.morphology_ex(im,'bogus_op', cv.get_structuring_element('rect',3)) end)\n"
         "must_fail(function() return cv.canny(im, -1, -1, 99) end)\n"   /* aperture sai → nil */
         /* find_contours trên ảnh hợp lệ (không sập), rồi contour_area/bounding_rect contour rỗng */
-        "local cs = cv.find_contours(cv.threshold(cv.cvt_color(big,'rgb2gray'),0,255,'binary+otsu'), 'external','simple')\n"
+        "local cs = cv.find_contours(cv.threshold(cv.cvt_color(big,'rgb2gray'),0,255,'otsu'), 'external','simple')\n"
         "assert(type(cs)=='table')\n"
         "must_fail(function() return cv.bounding_rect({}) end)\n"   /* contour rỗng → nil */
         "assert(cv.contour_area({{x=1,y=1}})==0, 'diện tích 1 điểm phải = 0')\n" /* suy biến = 0, hợp lệ */

@@ -15,6 +15,9 @@ check(asked >= 50 && Date().timeIntervalSince(t0) < 3, "hỏi từng địa ch�
 r.stop(); usleep(600_000)
 check(LanSocket.udp(port: r.port).map { close($0.fd); return true } == true, "dừng nhả cổng")
 check(LanSocket.scan(ip: "127.0.0.1", mask: "255.255.255.0", port: r.port, seconds: 0.4).isEmpty, "không còn ai trả lời")
+// Dựng lại dịch vụ UDP cùng cổng: NetServices.openUDP thử lại sau 0,4 s vì luồng cũ còn giữ cổng tới 0,25 s.
+let old = UdpResponder(port: 0) { _, _, _ in nil }!; old.stop(); usleep(400_000)
+let new = UdpResponder(port: old.port) { _, _, _ in nil }; check(new != nil, "mở lại cùng cổng sau 0,4 s"); new?.stop()
 let te = UdpResponder(port: 0) { _, _, p in (LanDiscovery.touchElfReply(port: 14099, name: "A")!, p) }!, s = LanSocket.udp(port: 0)!
 LanSocket.send(s.fd, Data("x".utf8), to: 0x7F000001, port: te.port); check(LanSocket.receive(s.fd, ms: 1000)?.data == Data("touchelf-A".utf8), "TouchElf trả về cổng nguồn"); te.stop(); close(s.fd)
 // --- HTTP: máy chủ giả trong luồng, trả nguyên văn từng mảnh

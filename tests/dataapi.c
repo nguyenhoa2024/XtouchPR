@@ -51,6 +51,13 @@ int  moc_host_render_text(const char*utf8,double size,unsigned int rgb,int*w,int
     *w=tw; *h=th; *r=b; return 0;
 }
 
+int moc_host_render_styled(const char *txt,double size,unsigned rgb,const char *font,int alpha,
+                           unsigned bg,int opacity,int *w,int *h,unsigned char **rgba){
+    if(font && (strcmp(font,"Arial") || (size==20 && (alpha!=255 || bg || opacity!=255)) ||
+                (size==24 && (alpha!=128 || bg!=0x123456 || opacity!=0)))) return 1;
+    return moc_host_render_text(txt,size,rgb,w,h,rgba);
+}
+
 int main(void){
     char out[1024];
     /* thư mục tạm cho test io/os (script đọc qua os.getenv) */
@@ -100,13 +107,13 @@ int main(void){
         "assert(json.encode(42)=='42')\n"
         "assert(json.encode('a\"b\\n')=='\"a\\\\\"b\\\\n\"')\n"
         "assert(json.encode({1,2,3})=='[1,2,3]')\n"
-        "assert(json.encode({})=='[]')\n"
+        "assert(json.encode({})=='{}' and json.encode(json.decode('[]'))=='{}')\n"
         /* json pretty (arg 2): true->2 space, số->n space; rỗng giữ nén; round-trip giữ dữ liệu */
         "assert(json.encode({1,2},2)=='[\\n  1,\\n  2\\n]')\n"
         "assert(json.encode({a=1},2)=='{\\n  \\\"a\\\": 1\\n}')\n"
-        "assert(json.encode({},true)=='[]')\n"
-        /* json.null sentinel: encode ra null (decode vẫn null→nil) */
-        "assert(type(json.null)=='table' and json.null~=({}))\n"
+        "assert(json.encode({},true)=='{}' and json.encode(json.EMPTY_ARRAY,true)=='[]')\n"
+        /* json.null = userdata nhẹ rỗng như LuaCJSON; decode giữ null, decode(s, false) đổi thành nil */
+        "assert(type(json.null)=='userdata' and json.decode('null')==json.null and json.decode('null',false)==nil)\n"
         "assert(json.encode(json.null)=='null')\n"
         "assert(json.encode({a=json.null})=='{\\\"a\\\":null}')\n"
         "assert(json.encode({json.null,1})=='[null,1]')\n"
@@ -120,7 +127,7 @@ int main(void){
         "local jd=json.decode(jp) assert(jd.a==1 and #jd.b==2 and jd.b[2]==3)\n"
         /* json decode + unicode escape -> UTF-8 */
         "local t=json.decode('{\"a\":1,\"b\":[true,false,null],\"c\":\"x\\\\u00e9\"}')\n"
-        "assert(t.a==1 and t.b[1]==true and t.b[2]==false and t.b[3]==nil)\n"
+        "assert(t.a==1 and t.b[1]==true and t.b[2]==false and t.b[3]==json.null)\n"
         "assert(t.c=='x\\xc3\\xa9')\n"
         /* json decode cặp surrogate -> U+1F600 (😀) = F0 9F 98 80 */
         "local e=json.decode('\"\\\\ud83d\\\\ude00\"')\n"
@@ -131,14 +138,14 @@ int main(void){
         "local v2=json.decode('[1,2')\n"
         "assert(v2==nil)\n"
         /* lồng quá sâu bị từ chối (không tràn stack C) */
-        "assert(json.decode(string.rep('[',300)..string.rep(']',300))==nil)\n"
+        "assert(json.decode(string.rep('[',501)..string.rep(']',501))==nil and json.decode(string.rep('[',500)..string.rep(']',500)))\n"
         /* roundtrip bảng hỗn hợp */
         "local back=json.decode(json.encode({name='moc',nums={10,20,30},flag=true}))\n"
         "assert(back.name=='moc' and back.nums[2]==20 and back.flag==true)\n"
         /* sys.rnd biên */
         "for i=1,1000 do local r=sys.rnd(1,6) assert(r>=1 and r<=6) end\n"
         "local onlyn=sys.rnd(10) assert(onlyn>=1 and onlyn<=10)\n"
-        "local f=sys.rnd() assert(math.type(f)=='integer' and f>=0 and f<2^31)\n"   /* gốc: số nguyên */
+        "local f=sys.rnd() assert(math.type(f)=='integer' and f>=0 and f<2^32)\n"   /* gốc: số nguyên */
         "math.randomseed(sys.rnd())\n"
         /* sys.time / clock */
         "assert(sys.time()>1700000000)\n"
@@ -155,7 +162,7 @@ int main(void){
         /* device (marshaling theo giá trị stub) */
         "assert(device.name()=='StubPhone')\n"
         "assert(device.model()=='iPhone' and device.system_version()=='17.0')\n"
-        "assert(device.idiom()=='phone' and device.battery_state()=='unplugged')\n"
+        "assert(device.idiom()=='phone' and device.battery_state()=='Unplugged')\n"
         "local bl=device.battery_level() assert(bl>0.749 and bl<0.751)\n"
         "assert(device.screen_scale()==3.0)\n"
         "local dw,dh=device.screen_size() assert(dw==390 and dh==844)\n"
@@ -193,16 +200,16 @@ int main(void){
         "assert(rs==200 and rb=='PUT|xy')\n"
         /* dạng XtouchPR cũ (arg2 chuỗi/bảng) vẫn được nhận: body, status, headers */
         "local ub2,us2=http.put('test://echo','pq') assert(us2==200 and ub2=='PUT|pq')\n"
-        "local xc,xh,xb=http.delete('test://echo') assert(xc==200 and type(xh)=='table' and xb=='DELETE|')\n"
-        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and hb=='HEAD|')\n"
+        "local xc,xh,xb=http.delete('test://echo') assert(xc==200 and type(xh)=='string' and xb=='DELETE|')\n"
+        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and type(hh)=='string' and hb==nil)\n"
         /* CHỮ KÝ GỐC XXTouch: get(url[,timeout[,headers]]) / post|put(url[,timeout[,headers[,data]]]) -> code, headers, body */
-        "local oc,oh,ob=http.get('test://echo',15,{Accept='a/b'}) assert(oc==200 and oh['Accept']=='a/b' and ob=='GET|')\n"
-        "local oc2,oh2,ob2=http.get('test://echo') assert(oc2==200 and type(oh2)=='table' and ob2=='GET|')\n"
-        "local pc,phh,pbb=http.post('test://echo',10,{['X-A']='2'},'data=1') assert(pc==200 and phh['X-A']=='2' and pbb=='POST|data=1')\n"
+        "local oc,oh,ob=http.get('test://echo',15,{Accept='a/b'}) assert(oc==200 and json.decode(oh)['Accept']=='a/b' and ob=='GET|')\n"
+        "local oc2,oh2,ob2=http.get('test://echo') assert(oc2==200 and type(oh2)=='string' and ob2=='GET|')\n"
+        "local pc,phh,pbb=http.post('test://echo',10,{['X-A']='2'},'data=1') assert(pc==200 and json.decode(phh)['X-A']=='2' and pbb=='POST|data=1')\n"
         "local pc2,_,pb2=http.post('test://echo',10) assert(pc2==200 and pb2=='POST|')\n"
         "local qc,_,qb=http.put('test://echo',5,nil,'zz') assert(qc==200 and qb=='PUT|zz')\n"
         "local dc,_,db2=http.delete('test://echo',5,{}) assert(dc==200 and db2=='DELETE|')\n"
-        "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and type(eh)=='table' and ebody=='' and type(emsg)=='string')\n"
+        "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and eh==nil and ebody==nil and type(emsg)=='string')\n"
         "local pfc,_,_,pfm=http.post('test://fail',5,{},'x') assert(pfc==-1 and type(pfm)=='string')\n"
         "assert(pcall(http.get,'test://echo',15,'khong-phai-bang')==false)\n"
         "local uf,ue2=http.put('test://fail','x') assert(uf==nil and type(ue2)=='string')\n"
@@ -211,7 +218,7 @@ int main(void){
         "local eb=http.request({url='test://echo'})\n"            /* không body → mặc định GET */
         "assert(eb=='GET|')\n"
         "local fb,fh,fbody,fe=http.get('test://fail')\n"
-        "assert(fb==-1 and fbody=='' and type(fe)=='string')\n"
+        "assert(fb==-1 and fh==nil and fbody==nil and type(fe)=='string')\n"
         /* http.download: xem phần chạy riêng với thư mục mkdtemp ở dưới (process-unique) */
         "assert(pcall(http.download,'test://echo','a\\0b.bin')==false)\n"  /* NUL trong path → argerror */
         "local ub,_,_,ue=http.get('test://nope')\n"
@@ -240,7 +247,7 @@ int main(void){
         "assert(app.bundle_id()=='com.xtouchpr.XXTExplorer')\n"
         "assert(app.name()=='XtouchPR' and app.version()=='1.0' and app.build()=='1')\n"
         "assert(app.bundle_path()=='/stub/XtouchPR.app' and app.data_path()=='/stub/Documents')\n"
-        "assert(app.used_memory()==12345678.0 and app.is_front()==true)\n"
+        "assert(math.abs(app.used_memory()*1048576-12345678)<1 and app.is_front()==true)\n"
         "assert(app.bid()=='com.xtouchpr.XXTExplorer' and app.localized_name()=='XtouchPR')\n"
         "assert(sys.language()=='vi' and sys.version()=='17.0' and sys.xtversion()=='1.0' and sys.osversion()=='17.0')\n"
         "assert(app.can_open('https://x.com')==true)\n"
@@ -261,7 +268,7 @@ int main(void){
         "local m=image.new(2,2,d)\n"
         "assert(select(1,m:pixel(2,1))==50)\n"
         "assert(image.compare(im,m)==1.0)\n"                     /* giống hệt */
-        "local c=m:crop(1,1,1,1)\n"
+        "local c=m:crop(0,0,0,0)\n"
         "local cw,ch=c:size() assert(cw==1 and ch==1)\n"
         "assert(select(1,c:pixel(1,1))==10)\n"
         "local bn,be=image.new(2,2,'xx') assert(bn==nil and type(be)=='string')\n"  /* sai độ dài → nil,err */
@@ -278,6 +285,7 @@ int main(void){
         "assert(cp:set_pixel(1,1, 1,2,3,4)==true)\n"
         "local pr=select(1,cp:pixel(1,1)) assert(pr==1 and select(1,m:pixel(1,1))==10)\n"  /* copy không ảnh hưởng gốc */
         "assert(select(1,cp:set_pixel(0,0,1,1,1))==nil)\n"       /* ngoài biên → nil,err */
+        "do local d=image.new(1,1):set_color(0,0,0) d:draw_image(image.load_data('I2x2')) assert(d:get_color(0,0)==0x0a141e) end\n"
         /* merge: top mờ hoàn toàn (a=0) không đổi base; top đục (a=255) ghi đè */
         "local base=image.new(2,2,string.char(0,0,0,255, 0,0,0,255, 0,0,0,255, 0,0,0,255))\n"
         "local topO=image.new(1,1,string.char(200,100,50,255))\n"
@@ -296,6 +304,12 @@ int main(void){
         "assert(select(1,image.load_data(''))==nil)\n"           /* rỗng → nil,err */
         "local pb=ld:png() assert(type(pb)=='string' and #pb==4+2*2*4 and pb:sub(1,3)=='PNG')\n"
         /* image.new_text_image (vẽ chữ qua host-stub): dims>0, là ảnh, pixel = màu rgb */
+        "do\n"
+        "  local txt=image.new_text_image('Hi') assert(txt:height()==20 and txt:get_color(0,0)==0xffffff)\n"
+        "  txt=image.new_text_image('Hi',{font='Arial',size=24,color=0x112233,alpha=128,back_color=0x123456,back_alpha=0})\n"
+        "  assert(txt:height()==24 and txt:get_color(0,0)==0x112233)\n"
+        "  assert(not pcall(image.new_text_image,'Hi',{alpha=256}))\n"
+        "end\n"
         "local ti=image.new_text_image('Hi', 14, 0x112233)\n"
         "assert(image.is(ti)) local tw,th=ti:size() assert(tw>0 and th>0)\n"
         "local tr,tg,tb,ta=ti:pixel(1,1) assert(tr==0x11 and tg==0x22 and tb==0x33 and ta==255)\n"
@@ -312,10 +326,10 @@ int main(void){
         "local gi=clipboard.get_image() local gw,gh=gi:size() assert(gw==2 and gh==1)\n"
         "assert(image.compare(ci,gi)==1.0)\n"
         /* pasteboard theo UTI (read/write byte thô; data trước, uti sau — khớp gốc) */
-        "assert(pasteboard.read('public.plain-text')==nil)\n"       /* chưa có → nil */
+        "assert(pasteboard.read('public.plain-text')=='')\n"       /* chưa có → nil */
         "assert(pasteboard.write('hello\\0x', 'public.plain-text')==true)\n"
         "assert(pasteboard.read('public.plain-text')=='hello\\0x')\n"  /* round-trip, giữ NUL */
-        "assert(pasteboard.read('public.png')==nil)\n"              /* khác UTI → nil */
+        "assert(pasteboard.read('public.png')=='')\n"              /* khác UTI → nil */
         /* dialog helpers thuần Lua (stub: alert→nút 1, input→default) */
         "assert(dialog.ok('t','m')==true)\n"
         "assert(dialog.yesno('t','m')==false)\n"                  /* chosen=1 ≠ 2(OK) → false */
@@ -327,13 +341,11 @@ int main(void){
         "assert(sys.alert('msg','title')==0)\n"                                   /* gốc: chỉ số 0-based */
         "assert(sys.alert('msg',0,'title','A','B')==0)\n"
         /* tự đóng: stub hết giờ khi timeout ≤ 1,5 s; dài hơn -> chọn nút đầu */
-        "do local r,e=sys.alert('msg',1,'title','A','B') assert(r==nil and e=='timeout','sys.alert hết giờ') end\n"
+        "do local r,e=sys.alert('msg',1,'title','A','B') assert(r==3,'sys.alert hết giờ = 3') end\n"
         "assert(sys.alert('msg',30,'title','A','B')==0)\n"
         /* R11-09: nút rỗng/nil bị ẩn nhưng chỉ số giữ vị trí gốc (stub chọn nút hiển thị đầu tiên) */
         "assert(sys.alert('msg',0,'title','','Cancel','Delete')==1, 'sys.alert giữ vị trí khi nút 0 rỗng')\n"
-        "assert(sys.alert('msg',0,'title',nil,nil,'Delete')==2, 'sys.alert nil ở giữa không cắt nút sau')\n"
-        "do local orig=dialog.alert local seen dialog.alert=function(t,m,l) seen=l return 1 end\n"
-        "  sys.alert('m',0,'t','',nil,'C') dialog.alert=orig assert(#seen==1 and seen[1]=='C', 'chỉ hiện nút khác rỗng') end\n"
+        "assert(sys.alert('msg',0,'title',nil,nil,'Delete')==0 and sys.alert('msg',0,'title','',nil,'Delete')==2, 'nút 0 mặc định; nil ở giữa không cắt nút sau')\n"
         /* R11-01/R11-10: nhãn nút có NUL bị từ chối; nhãn tạo động qua __index vẫn chép đúng */
         "do local ok=pcall(dialog.prompt,'t','m','','',{'A\\0B','C'}) assert(not ok, 'prompt từ chối NUL') end\n"
         "do local r,e=dialog.alert('t','m',{'A\\0B'}) assert(r==nil and e:find('NUL'), 'alert từ chối NUL') end\n"
@@ -343,13 +355,11 @@ int main(void){
         "do local r,e=dialog.alert('t','m',{'x'},1) assert(r==nil and e=='timeout') end\n"
         "assert(not pcall(dialog.alert,'t','m',{'x'},-1))\n"
         "assert(not pcall(dialog.alert,'t','m',{'x'},0/0))\n"
-        "do local orig=dialog.alert dialog.alert=function() return nil,'boom' end\n"
-        "  local i,e=sys.alert('m') dialog.alert=orig assert(i==nil and e=='boom', 'sys.alert giữ lỗi') end\n"                   /* stub chọn nút 1 */
         /* sys.input_box gốc: (title,msg,placeholder,default,b0,b1,b2,timeout) -> text, choice 0-based (stub chọn nút cuối) */
         "do local t,c=sys.input_box('t','m','hint','def','','Cancel','Delete',0) assert(t=='def' and c==2, 'input_box gốc') end\n"
         "do local t,c=sys.input_box('t','m','hint','def') assert(t=='def' and c==0, 'input_box mặc định OK') end\n"
         "do local t,c=sys.input_box('t','m','hint','def','A','','C') assert(t=='def' and c==2, 'nút rỗng bị ẩn') end\n"
-        "do local t,e=sys.input_box('t','m','h','d','A','B','C',1) assert(t==nil and e=='timeout') end\n"
+        "do local t,e=sys.input_box('t','m','h','d','A','B','C',1) assert(t=='d' and e==3) end\n"
         "do local t,i=dialog.prompt('t','m','h','x',{'a','b'}) assert(t=='x' and i==2) end\n"
         "assert(not pcall(dialog.prompt,'t','m','h','x',{'a',''}))\n"
         "assert(not pcall(dialog.prompt,'t','m','h','x',{'a'},-5))\n"
@@ -365,8 +375,8 @@ int main(void){
         "local rbn,rbe=utils.random_bytes(2000000) assert(rbn==nil and type(rbe)=='string')\n"
         "local rbneg,rbne=utils.random_bytes(-1) assert(rbneg==nil and type(rbne)=='string')\n"
         /* sys memory (stub cố định) */
-        "assert(sys.total_memory()==2147483648.0)\n"
-        "assert(sys.available_memory()==104857600.0)\n"
+        "assert(sys.total_memory()==2048)\n"
+        "assert(sys.available_memory()==100)\n"
         "assert(sys.available_memory() < sys.total_memory())\n"
         /* color (thuần) */
         "assert(color.rgb(255,128,0)==0xFF8000)\n"
@@ -485,13 +495,20 @@ int main(void){
     /* http.download: thư mục DUY NHẤT theo tiến trình (mkdtemp) → cô lập các lần chạy song song. */
     char dir[] = "/tmp/moc_dl_XXXXXX";
     if(!mkdtemp(dir)){ printf("mkdtemp FAIL\n"); return 1; }
-    char dl[1600], dout[1024];
+    char dl[3072], dout[1024];
     snprintf(dl, sizeof dl,
-        "local okd,st=http.download('test://echo','%s/a.bin') assert(okd==true and st==200)\n"
+        "local okd,st=http.download('test://echo','%s/a.bin') assert(okd==true and st.resource_size==4 and st.start_pos==0 and st.size_download==4 and st.speed_download>0)\n"
         "assert(file.read('%s/a.bin')=='GET|')\n"
-        "local dd,de=http.download('test://fail','%s/f.bin') assert(dd==nil and type(de)=='string')\n"
+        "local p='%s/a.bin' local n=0 local ok,info=http.download('test://echo',p,nil,false,function(t) n=n+1 assert(t.size_download==2) return true end,2)\n"
+        "assert(ok and n==1 and info.size_download==2 and file.read(p)=='GE')\n"
+        "local r,e=http.download('test://echo',p,nil,true) assert(r==false and e=='Requested range was not delivered by the server' and file.read(p)=='GE')\n"
+        "local sizes={} local ran=false thread.dispatch(function() ran=true end)\n"
+        "local a,t=http.download('test://range',p,nil,true,function(x) sizes[#sizes+1]=x.size_download end,2)\n"
+        "assert(a and ran and t.start_pos==2 and t.resource_size==5 and t.size_download==3 and file.read(p)=='GET|!' and table.concat(sizes,',')=='2,3')\n"
+        "assert(not pcall(http.download,'test://echo',p,10,false,function() error('stop') end,1))\n"
+        "local dd,de=http.download('test://fail','%s/f.bin') assert(dd==false and type(de)=='string')\n"
         "assert(file.exists('%s/f.bin')==false)\n"
-        "sys.log('DL OK')\n", dir, dir, dir, dir);
+        "sys.log('DL OK')\n", dir, dir, dir, dir, dir);
     rec[0]=0;
     int drc = moc_auto_run(dl, dout, sizeof dout);
     printf("download rc=%d out=[%s] rec=[%s]\n", drc, dout, rec);

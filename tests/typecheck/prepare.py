@@ -10,7 +10,7 @@ def convert(s):
     s = re.sub(r"(?<!Int32\()\b(IFF_[A-Z]+)\b", r"Int32(\1)", s)               # Glibc: Int; Darwin: Int32
     s = re.sub(r"\bDarwin\.(\w+)\(", r"Glibc.\1(", s)
     s = s.replace("current.__sigaction_u.__sa_handler", "current.__sigaction_handler.sa_handler")
-    if "UncaughtExceptionHandler" in s: s = "import UIKit\n" + s
+    if "UncaughtExceptionHandler" in s or "NSFileCoordinator" in s: s = "import UIKit\n" + s
     for a in APPLE: s = s.replace("canImport(%s)" % a, "true")
     s = re.sub(r"#selector\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)", 'Selector("")', s)
     return re.sub(r"@objc(\([^)]*\))?(Members)?\s*", "", s)

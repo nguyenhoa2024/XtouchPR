@@ -51,6 +51,9 @@ static fn_keyboard      p_keyboard;
 static IOHIDEventSystemClientRef gClient;
 static int gResolved;
 
+void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure);
+int moc_hid_type(const char *utf8, int shift_ms);
+
 static int resolve(void) {
     if (gResolved) return gClient != 0;
     gResolved = 1;
@@ -63,6 +66,30 @@ static int resolve(void) {
     if (!p_create || !p_digit || !p_finger || !p_append || !p_dispatch) return 0;
     gClient = p_create(kCFAllocatorDefault);
     return gClient != 0;
+}
+
+// Ký tự ASCII -> phím trên bàn phím US (page 0x07); *shift = 1: cần giữ Shift.
+static int ascii_usage(unsigned char c, uint32_t *usage, int *shift) {
+    *shift = 0;
+    if (c >= 'a' && c <= 'z') { *usage = 0x04 + (uint32_t)(c - 'a'); return 1; }
+    if (c >= 'A' && c <= 'Z') { *usage = 0x04 + (uint32_t)(c - 'A'); *shift = 1; return 1; }
+    if (c >= '1' && c <= '9') { *usage = 0x1E + (uint32_t)(c - '1'); return 1; }
+    if (c == '0') { *usage = 0x27; return 1; }
+    static const char shifted_digits[] = "!@#$%^&*()";       // Shift + 1..9,0 (bố cục US)
+    for (int i = 0; shifted_digits[i]; i++)
+        if (c == (unsigned char)shifted_digits[i]) { *usage = 0x1E + (uint32_t)i; *shift = 1; return 1; }
+    static const struct { char c; uint8_t u, s; } m[] = {
+        {'\n',0x28,0},{'\r',0x28,0},{'\b',0x2A,0},{'\t',0x2B,0},{' ',0x2C,0},
+        {'-',0x2D,0},{'_',0x2D,1},{'=',0x2E,0},{'+',0x2E,1},
+        {'[',0x2F,0},{'{',0x2F,1},{']',0x30,0},{'}',0x30,1},
+        {'\\',0x31,0},{'|',0x31,1},{';',0x33,0},{':',0x33,1},
+        {'\'',0x34,0},{'"',0x34,1},{'`',0x35,0},{'~',0x35,1},
+        {',',0x36,0},{'<',0x36,1},{'.',0x37,0},{'>',0x37,1},
+        {'/',0x38,0},{'?',0x38,1},
+    };
+    for (size_t i = 0; i < sizeof(m)/sizeof(m[0]); i++)
+        if (c == (unsigned char)m[i].c) { *usage = m[i].u; *shift = m[i].s; return 1; }
+    return 0;
 }
 
 // Tên phím -> (usage page, usage). Nút cứng dùng Consumer page (0x0C); bàn phím page 0x07.
@@ -79,6 +106,13 @@ static int key_usage(const char *name, uint32_t *page, uint32_t *usage) {
         if (c >= 'A' && c <= 'Z') { *page = 0x07; *usage = 0x04 + (uint32_t)(c - 'A'); return 1; }
         if (c >= '1' && c <= '9') { *page = 0x07; *usage = 0x1E + (uint32_t)(c - '1'); return 1; }
         if (c == '0') { *page = 0x07; *usage = 0x27; return 1; }
+        int sh = 0;                                // dấu gõ không cần Shift: "[" " " "-" …
+        if (ascii_usage((unsigned char)c, usage, &sh) && !sh) { *page = 0x07; return 1; }
+    }
+    if ((name[0] == 'F' || name[0] == 'f') && name[1] >= '1' && name[1] <= '9') {   // F1..F12
+        int n = name[1] - '0'; const char *e = name + 2;
+        if (n == 1 && *e >= '0' && *e <= '2') { n = 10 + (*e - '0'); e++; }
+        if (!*e) { *page = 0x07; *usage = 0x39 + (uint32_t)n; return 1; }
     }
     struct { const char *n; uint32_t p, u; } map[] = {
         {"HOMEBUTTON",  0x0C, 0x40},
@@ -94,7 +128,7 @@ static int key_usage(const char *name, uint32_t *page, uint32_t *usage) {
         {"LEFT",        0x07, 0x50},
         {"DOWN",        0x07, 0x51},
         {"UP",          0x07, 0x52},
-        {"HOME",        0x0C, 0x40},
+        {"HOME",        0x07, 0x4A},               // phím Home của bàn phím, KHÁC nút Home (HOMEBUTTON)
         {"MENU",        0x0C, 0x40},
         {"POWER",       0x0C, 0x30},
         {"LOCK",        0x0C, 0x30},
@@ -102,18 +136,31 @@ static int key_usage(const char *name, uint32_t *page, uint32_t *usage) {
         {"VOLUME_DOWN", 0x0C, 0xEA},
         {"MUTE",        0x0C, 0xE2},
         {"PLAY",        0x0C, 0xB0},
-        {"PAUSE",       0x0C, 0xB1},
+        {"PAUSE",       0x07, 0x48},
         {"PLAYPAUSE",   0x0C, 0xCD},
         {"NEXT",        0x0C, 0xB5},
         {"PREV",        0x0C, 0xB6},
         {"SNAPSHOT",    0x0C, 0x65},
+        {"HYPHEN",      0x07, 0x2D}, {"EQUAL",        0x07, 0x2E}, {"BRACKETOPEN", 0x07, 0x2F}, {"BRACKETCLOSE", 0x07, 0x30},
+        {"BACKSLASH",   0x07, 0x31}, {"SEMICOLON",    0x07, 0x33}, {"QUOTATION",   0x07, 0x34}, {"ACCENT",       0x07, 0x35},
+        {"COMMA",       0x07, 0x36}, {"DOT",          0x07, 0x37}, {"SLASH",       0x07, 0x38}, {"CAPSLOCK",     0x07, 0x39},
+        {"INSERT",      0x07, 0x49}, {"PAGEUP",       0x07, 0x4B}, {"DELETE",      0x07, 0x4C}, {"END",          0x07, 0x4D},
+        {"PAGEDOWN",    0x07, 0x4E}, {"RIGHTARROW",   0x07, 0x4F}, {"LEFTARROW",   0x07, 0x50}, {"DOWNARROW",    0x07, 0x51},
+        {"UPARROW",     0x07, 0x52},
+        {"LEFTCONTROL", 0x07, 0xE0}, {"LEFTSHIFT",    0x07, 0xE1}, {"LEFTALT",     0x07, 0xE2}, {"LEFTCOMMAND",  0x07, 0xE3},
+        {"RIGHTCONTROL",0x07, 0xE4}, {"RIGHTSHIFT",   0x07, 0xE5}, {"RIGHTALT",    0x07, 0xE6}, {"RIGHTCOMMAND", 0x07, 0xE7},
+        {"FORWARD",     0x0C, 0xB5}, {"REWIND",       0x0C, 0xB6}, {"FORWARD2",    0x0C, 0xB3}, {"REWIND2",      0x0C, 0xB4},
+        {"EJECT",       0x0C, 0xB8}, {"SPOTLIGHT",    0x0C, 0x221}, {"BRIGHTUP",   0x0C, 0x6F}, {"BRIGHTDOWN",   0x0C, 0x70},
+        {"SHOW_HIDE_KEYBOARD", 0x0C, 0x1AE},
     };
     for (size_t i = 0; i < sizeof(map)/sizeof(map[0]); i++)
         if (strcasecmp(name, map[i].n) == 0) { *page = map[i].p; *usage = map[i].u; return 1; }
     return 0;
 }
 
-void moc_hid_touch(int phase, int finger, double px, double py) {
+void moc_hid_touch(int phase, int finger, double px, double py) { moc_hid_touch_force(phase, finger, px, py, 1.0); }
+// pressure: 1.0 = chạm thường; touch:press / touch.move(…, lực) gửi giá trị lớn hơn (chỉ có nghĩa trên máy có 3D Touch).
+void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure) {
     double w = 0, h = 0;
     if (moc_host_screen_size(&w, &h) || w <= 0 || h <= 0) return;
     if (!resolve()) return;
@@ -125,11 +172,11 @@ void moc_hid_touch(int phase, int finger, double px, double py) {
     uint64_t  ts = mach_absolute_time();
 
     IOHIDEventRef parent = p_digit(kCFAllocatorDefault, ts, 2 /*finger*/, 1, 1, mask, 0,
-        nx, ny, 0, touching ? 1.0 : 0.0, 0, touching, touching, 0);
+        nx, ny, 0, touching ? pressure : 0.0, 0, touching, touching, 0);
     if (!parent) return;
 
     IOHIDEventRef child = p_finger(kCFAllocatorDefault, ts, (uint32_t)finger, (uint32_t)finger,
-        mask, nx, ny, 0, touching ? 1.0 : 0.0, 0, touching, touching, 0);
+        mask, nx, ny, 0, touching ? pressure : 0.0, 0, touching, touching, 0);
     if (child) { p_append(parent, child, 0); CFRelease(child); }
 
     p_dispatch(gClient, parent);
@@ -152,29 +199,6 @@ int moc_hid_key_known(const char *name) {
     return (resolve() && p_keyboard) ? 1 : -1;
 }
 
-// ---- key.send_text: gõ chuỗi ASCII qua sự kiện bàn phím HID (page 0x07; Shift trái 0xE1) ----
-static int ascii_usage(unsigned char c, uint32_t *usage, int *shift) {
-    *shift = 0;
-    if (c >= 'a' && c <= 'z') { *usage = 0x04 + (uint32_t)(c - 'a'); return 1; }
-    if (c >= 'A' && c <= 'Z') { *usage = 0x04 + (uint32_t)(c - 'A'); *shift = 1; return 1; }
-    if (c >= '1' && c <= '9') { *usage = 0x1E + (uint32_t)(c - '1'); return 1; }
-    if (c == '0') { *usage = 0x27; return 1; }
-    static const char shifted_digits[] = "!@#$%^&*()";       // Shift + 1..9,0 (bố cục US)
-    for (int i = 0; shifted_digits[i]; i++)
-        if (c == (unsigned char)shifted_digits[i]) { *usage = 0x1E + (uint32_t)i; *shift = 1; return 1; }
-    static const struct { char c; uint8_t u, s; } m[] = {
-        {'\n',0x28,0},{'\r',0x28,0},{'\t',0x2B,0},{' ',0x2C,0},
-        {'-',0x2D,0},{'_',0x2D,1},{'=',0x2E,0},{'+',0x2E,1},
-        {'[',0x2F,0},{'{',0x2F,1},{']',0x30,0},{'}',0x30,1},
-        {'\\',0x31,0},{'|',0x31,1},{';',0x33,0},{':',0x33,1},
-        {'\'',0x34,0},{'"',0x34,1},{'`',0x35,0},{'~',0x35,1},
-        {',',0x36,0},{'<',0x36,1},{'.',0x37,0},{'>',0x37,1},
-        {'/',0x38,0},{'?',0x38,1},
-    };
-    for (size_t i = 0; i < sizeof(m)/sizeof(m[0]); i++)
-        if (c == (unsigned char)m[i].c) { *usage = m[i].u; *shift = m[i].s; return 1; }
-    return 0;
-}
 // 0 = đã gửi · 1 = tạo sự kiện lỗi (không gửi gì).
 static int kb_event(uint32_t page, uint32_t usage, int down) {
     IOHIDEventRef ev = p_keyboard(kCFAllocatorDefault, mach_absolute_time(), page, usage, down ? 1 : 0, 0);
@@ -207,7 +231,6 @@ int moc_hid_release_stuck(void) {
     return j;
 }
 // Bảng ASCII -> usage cho engine kiểm xung đột với phím script đang giữ (key.down) TRƯỚC khi gõ.
-static int ascii_usage(unsigned char c, uint32_t *usage, int *shift);
 int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift) {
     uint32_t u = 0; int sh = 0;
     if (!usage || !shift || !ascii_usage(c, &u, &sh)) return 0;
@@ -220,7 +243,9 @@ static unsigned gModsHeld = 0;
 // 0 = đã gõ · 1 = HID chưa khả dụng · 4 = gửi sự kiện lỗi giữa chừng (đã nhả mọi phím vừa nhấn) · 5 = lỗi VÀ còn phím
 // chưa nhả được (ghi lại, nhả lại sau) · 2 = có ký tự ngoài bảng ASCII in được · 3 = đang giữ phím bổ trợ (Shift/Ctrl/Alt/Cmd qua key.down) — từ chối để không đổi trạng thái phím
 // script đang giữ.
-int moc_hid_send_text(const char *utf8) {
+int moc_hid_send_text(const char *utf8) { return moc_hid_type(utf8, 0); }
+// shift_ms: giữ Shift thêm bấy nhiêu ms trước khi nhấn và sau khi nhả phím chữ (trần 1000).
+int moc_hid_type(const char *utf8, int shift_ms) {
     if (!utf8 || !resolve() || !p_keyboard) return 1;
     if (gModsHeld) return 3;
     if (moc_hid_release_stuck()) return 5;                    // còn phím tạm kẹt -> không gõ thêm
@@ -230,8 +255,10 @@ int moc_hid_send_text(const char *utf8) {
     for (const unsigned char *s = (const unsigned char *)utf8; *s; s++) {
         ascii_usage(*s, &u, &sh);
         if (sh && kb_event(0x07, 0xE1, 1)) return 4;           // Shift chưa nhấn -> không còn gì phải nhả
+        if (sh && shift_ms > 0) usleep((useconds_t)(shift_ms > 1000 ? 1000 : shift_ms) * 1000);
         int bad = kb_event(0x07, u, 1);
         if (!bad) bad = kb_release(0x07, u);
+        if (sh && shift_ms > 0) usleep((useconds_t)(shift_ms > 1000 ? 1000 : shift_ms) * 1000);
         if (sh && kb_release(0x07, 0xE1)) bad = 1;
         if (bad) return gStuckN ? 5 : 4;
         usleep(8000);                                          // cho ô nhập kịp xử lý

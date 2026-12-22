@@ -1,0 +1,62 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+func moc_host_should_stop() -> Int32 { 0 }
+
+final class Fixture: URLProtocol {
+    override class func canInit(with request: URLRequest) -> Bool { true }
+    override class func canonicalRequest(for request: URLRequest) -> URLRequest { request }
+    override func stopLoading() {}
+    override func startLoading() {
+        let url = request.url!
+        if url.path == "/timeout" { return }
+        let range = request.value(forHTTPHeaderField: "Range")
+        let partial = range != nil && url.path != "/ignore"
+        if partial { precondition(range == "bytes=2-") }
+        var headers = ["Content-Length": "3"]
+        if partial { headers["Content-Range"] = url.path == "/bad" ? "bytes 1-3/4" : "bytes 2-4/5" }
+        let response = HTTPURLResponse(url: url, statusCode: partial ? 206 : 200, httpVersion: nil, headerFields: headers)!
+        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        if url.path == "/slow" { Thread.sleep(forTimeInterval: 0.35) }
+        client?.urlProtocol(self, didLoad: Data("abc".utf8))
+        client?.urlProtocolDidFinishLoading(self)
+    }
+}
+final class State {
+    var bytes = Data()
+    var total: Int64 = -1
+    var progress: [Int64] = []
+    var cancel = false
+}
+func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, String?) {
+    let config = URLSessionConfiguration.ephemeral
+    config.protocolClasses = [Fixture.self]
+    let state = State()
+    state.cancel = cancel
+    var error: UnsafeMutablePointer<CChar>?
+    let result = runHttp("GET", "https://fixture.invalid/" + path, nil, nil, 0, 0.2, nil, nil, nil, nil, &error,
+                         Unmanaged.passUnretained(state).toOpaque(), { ctx, op, ptr, a, _, c, _ in
+        let state = Unmanaged<State>.fromOpaque(ctx!).takeUnretainedValue()
+        switch op {
+        case 1: state.total = a
+        case 2: state.bytes.append(ptr!.assumingMemoryBound(to: UInt8.self), count: Int(a))
+        case 3: state.progress.append(c)
+        default: return state.cancel ? 1 : 0
+        }
+        return 0
+    }, offset, config)
+    defer { free(error) }
+    precondition((result == 0) == (error == nil))
+    return (state, error.map { String(cString: $0) })
+}
+let (download, failure) = test("slow", 2)
+precondition(failure == nil && download.total == 5 && download.bytes == Data("abc".utf8))
+for path in ["bad", "ignore"] {
+    let (state, error) = test(path, 2)
+    precondition(state.bytes.isEmpty && error == "Requested range was not delivered by the server")
+}
+precondition(test("timeout", 0).1?.contains("hết thời gian") == true)
+precondition(test("timeout", 0, true).1?.contains("đã dừng") == true)
+precondition(test("progress", -1).0.progress.last == 3)
+print("HTTPHOST OK")

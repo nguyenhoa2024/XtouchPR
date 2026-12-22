@@ -8,6 +8,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "moc_luasocket.h"      /* XtouchPR: phân giải tên Dừng được (moc_resolve.c) */
+#define getaddrinfo moc_getaddrinfo
+#define getnameinfo moc_getnameinfo
 
 /*=========================================================================*\
 * Internal function prototypes.

@@ -86,19 +86,19 @@ int main(void){
     /* 5) sys.input_text: ASCII -> gõ HID (không đụng clipboard); ngoài ASCII -> kiểm (dry) -> clipboard -> dán native;
           enter -> send_text("\n") (không nhường lượt) */
     rec[0]=0;
-    rc = moc_auto_run("clipboard.set('cũ') assert(sys.input_text('abc')) assert(clipboard.get()=='cũ')\n"
+    rc = moc_auto_run("assert(sys.input_text('abc')) assert(clipboard.get()=='abc') assert(sys.input_text('a\\b\\bXY')) assert(clipboard.get()=='XY')\n"
                       "assert(sys.input_text('Xin chào', true)) assert(clipboard.get()=='Xin chào')", out, sizeof out);
     CHECK(rc==0, out);
-    CHECK(strcmp(rec,"TXT abc\nPASTE 1\nPASTE 0\nTXT \n\n")==0, "input_text ASCII gõ / Unicode dán native");
+    CHECK(strcmp(rec,"PASTE 1\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \b\b\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \n\n")==0, "input_text dán qua bộ nhớ tạm, \\b = xoá lùi");
     /* R6-04: phím cần gõ (kể cả RETURN của enter) đang được script giữ -> từ chối TRƯỚC khi gửi / đổi clipboard */
     rec[0]=0;
     rc = moc_auto_run("clipboard.set('giữ') assert(key.down('RETURN'))\n"
-                      "local ok,e=sys.input_text('abc', true) assert(ok==nil and e:find('đang được giữ',1,true), tostring(e))\n"
+                      "local ok,e=sys.input_text('abc', true) assert(ok==nil and e:find('đang giữ phím RETURN',1,true), tostring(e))\n"
                       "ok,e=sys.input_text('đ', true) assert(ok==nil and e:find('RETURN',1,true)) assert(clipboard.get()=='giữ')\n"
                       "assert(sys.input_text('abc')) assert(key.up('RETURN'))\n"
                       "assert(key.down('a')) ok,e=key.send_text('cat') assert(ok==nil and e:find('#7:4',1,true)) assert(key.up(7,4))", out, sizeof out);
     CHECK(rc==0, out);
-    CHECK(strcmp(rec,"K #7:40 1\nTXT abc\nK #7:40 0\nK #7:4 1\nK #7:4 0\n")==0, "xung đột phím đang giữ -> không gửi");
+    CHECK(strcmp(rec,"K #7:40 1\nPASTE 1\nPASTE 0\nK #7:40 0\nK #7:4 1\nK #7:4 0\n")==0, "xung đột phím đang giữ -> không gửi");
     /* R5-04: đang giữ Cmd/Shift hoặc V -> từ chối TRƯỚC khi đổi clipboard; không gửi/nhả phím của script */
     rec[0]=0;
     rc = moc_auto_run("clipboard.set('giữ') assert(key.down(7,227))\n"

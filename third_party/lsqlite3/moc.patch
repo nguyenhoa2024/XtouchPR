@@ -1,0 +1,696 @@
+--- a/lsqlite3.c
++++ b/lsqlite3.c
+@@ -58,6 +58,22 @@
+ 
+ #include "sqlite3.h"
+ 
++/* ---- XtouchPR (xem README.provenance.md + moc.patch): Dừng được, không nạp extension, callback không ném xuyên qua SQLite ---- */
++#define LSQLITE_VERSION "0.9.6"
++#define MOC_PROGRESS_OPS 1000                   /* hỏi Dừng sau mỗi 1000 lệnh máy ảo SQLite */
++#define MOC_MAX_LENGTH   (128*1024*1024)        /* trần một chuỗi/BLOB: SQLite cấp phát ngoài trần RAM của Lua */
++#define MOC_BUSY_SLICE   10                     /* ms, một lát chờ khoá */
++void moc_lsqlite_set_host(int (*stopping)(void), int (*check)(lua_State *));
++static int (*moc_stopping)(void);               /* NULL = không bao giờ dừng */
++static int (*moc_check)(lua_State *);           /* ném "Đã dừng"/exit nếu đang có yêu cầu */
++static int moc_temp_set;                        /* script đã đổi sqlite3_temp_directory (biến của cả tiến trình) */
++void moc_lsqlite_set_host(int (*stopping)(void), int (*check)(lua_State *)) {
++    moc_stopping = stopping; moc_check = check;
++    if (!stopping && moc_temp_set) { sqlite3_free(sqlite3_temp_directory); sqlite3_temp_directory = NULL; moc_temp_set = 0; }
++}
++static int moc_stop(void) { return moc_stopping && moc_stopping(); }
++static const char moc_open_key = 0;             /* registry: bảng giá trị yếu, sqlite3* -> đối tượng db */
++
+ /* compile time features */
+ #if !defined(SQLITE_OMIT_PROGRESS_CALLBACK)
+     #define SQLITE_OMIT_PROGRESS_CALLBACK 0
+@@ -121,8 +137,27 @@
+     int rollback_hook_udata;
+ 
+ #endif
++    int progress_nop, progress_left;    /* MOC: chu kỳ db:progress_handler của script */
++    int busy_ms;                        /* MOC: db:busy_timeout */
++    int depth;                          /* MOC: >0 = đang trong lời gọi SQLite có thể gọi ngược Lua */
++    char closing;
+ };
+ 
++/* MOC: chạy thân callback trong vùng bảo vệ (hết bộ nhớ không longjmp xuyên qua SQLite); trả lại db->L vì callback có thể
++   dùng cùng db từ một coroutine khác. */
++static int moc_protect(sdb *db, lua_CFunction body, void *arg) {
++    lua_State *L = db->L;
++    int top = lua_gettop(L), rc = LUA_ERRMEM;
++    if (lua_checkstack(L, 3)) {
++        lua_pushcfunction(L, body);
++        lua_pushlightuserdata(L, arg);
++        rc = lua_pcall(L, 1, 0, 0);
++        lua_settop(L, top);
++    }
++    db->L = L;
++    return rc;
++}
++
+ static const char *sqlite_meta      = ":sqlite3";
+ static const char *sqlite_vm_meta   = ":sqlite3:vm";
+ static const char *sqlite_bu_meta   = ":sqlite3:bu";
+@@ -196,6 +231,7 @@
+     char has_values;        /* true when step succeeds */
+ 
+     char temp;              /* temporary vm used in db:rows */
++    char running;           /* MOC: đang ở trong sqlite3_step của chính nó */
+ };
+ 
+ /* called with db,sql text on the lua stack */
+@@ -210,6 +246,7 @@
+     svm->has_values = 0;
+     svm->vm = NULL;
+     svm->temp = 0;
++    svm->running = 0;
+ 
+     /* add an entry on the database table: svm -> db to keep db live while svm is live */
+     lua_pushlightuserdata(L, db);     /* db sql svm_ud db_lud -- */
+@@ -237,14 +274,21 @@
+ 
+     if (!svm->vm) return 0;
+ 
+-    lua_pushinteger(L, sqlite3_finalize(svm->vm));
+-    svm->vm = NULL;
++    svm->db->L = L;
++    svm->db->depth++;
++    { int rc = sqlite3_finalize(svm->vm); svm->db->depth--; svm->vm = NULL; lua_pushinteger(L, rc); }
+     return 1;
+ }
+ 
+ static int stepvm(lua_State *L, sdb_vm *svm) {
+-	(void)L;
+-    return sqlite3_step(svm->vm);
++    int rc;
++    svm->running = 1;
++    svm->db->depth++;
++    rc = sqlite3_step(svm->vm);
++    svm->db->depth--;
++    svm->running = 0;
++    if (moc_check) moc_check(L);
++    return rc;
+ }
+ 
+ static sdb_vm *lsqlite_getvm(lua_State *L, int index) {
+@@ -256,6 +300,8 @@
+ static sdb_vm *lsqlite_checkvm(lua_State *L, int index) {
+     sdb_vm *svm = lsqlite_getvm(L, index);
+     if (svm->vm == NULL) luaL_argerror(L, index, "attempt to use closed sqlite virtual machine");
++    if (svm->running) luaL_argerror(L, index, "statement is running (called from its own callback)");
++    svm->db->L = L;
+     return svm;
+ }
+ 
+@@ -302,7 +348,9 @@
+ 
+ static int dbvm_reset(lua_State *L) {
+     sdb_vm *svm = lsqlite_checkvm(L, 1);
++    svm->db->depth++;
+     sqlite3_reset(svm->vm);
++    svm->db->depth--;
+     lua_pushinteger(L, sqlite3_errcode(svm->db->db));
+     return 1;
+ }
+@@ -631,6 +679,8 @@
+     db->L = L;
+     db->db = NULL;  /* database handle is currently `closed' */
+     db->func = NULL;
++    db->progress_nop = db->progress_left = db->busy_ms = db->depth = 0;
++    db->closing = 0;
+ 
+     db->busy_cb =
+     db->busy_udata =
+@@ -665,6 +715,14 @@
+     int top;
+     int result;
+ 
++    db->L = L;
++    db->closing = 1;
++    if (db->db && lua_rawgetp(L, LUA_REGISTRYINDEX, &moc_open_key) == LUA_TTABLE) {
++        lua_pushnil(L);
++        lua_rawsetp(L, -2, db->db);
++    }
++    if (db->db) lua_pop(L, 1);
++
+     /* free associated virtual machines */
+     lua_pushlightuserdata(L, db);
+     lua_rawget(L, LUA_REGISTRYINDEX);
+@@ -705,6 +763,7 @@
+ 
+     /* close database */
+     result = sqlite3_close(db->db);
++    if (result == SQLITE_BUSY) sqlite3_close_v2(db->db);    /* MOC: còn backup chưa finish -> giải phóng khi nó xong, không rò */
+     db->db = NULL;
+ 
+     /* free associated memory with created functions */
+@@ -729,7 +788,8 @@
+ 
+ static sdb *lsqlite_checkdb(lua_State *L, int index) {
+     sdb *db = lsqlite_getdb(L, index);
+-    if (db->db == NULL) luaL_argerror(L, index, "attempt to use closed sqlite database");
++    if (db->db == NULL || db->closing) luaL_argerror(L, index, "attempt to use closed sqlite database");
++    db->L = L;
+     return db;
+ }
+ 
+@@ -988,7 +1048,7 @@
+ 
+ /* scalar function to be called
+ ** callback params: context, values... */
+-static void db_sql_normal_function(sqlite3_context *context, int argc, sqlite3_value **argv) {
++static void moc_normal_body(sqlite3_context *context, int argc, sqlite3_value **argv) {
+     sdb_func *func = (sdb_func*)sqlite3_user_data(context);
+     lua_State *L = func->db->L;
+     int n;
+@@ -1047,7 +1107,18 @@
+     lua_settop(L, top);
+ }
+ 
+-static void db_sql_finalize_function(sqlite3_context *context) {
++typedef struct { sqlite3_context *context; int argc; sqlite3_value **argv; } moc_fnargs;
++static int moc_normal_call(lua_State *L) {
++    moc_fnargs *a = (moc_fnargs*)lua_touserdata(L, 1);
++    moc_normal_body(a->context, a->argc, a->argv);
++    return 0;
++}
++static void db_sql_normal_function(sqlite3_context *context, int argc, sqlite3_value **argv) {
++    moc_fnargs a = { context, argc, argv };
++    if (moc_protect(((sdb_func*)sqlite3_user_data(context))->db, moc_normal_call, &a)) sqlite3_result_error_nomem(context);
++}
++
++static void moc_finalize_body(sqlite3_context *context) {
+     sdb_func *func = (sdb_func*)sqlite3_user_data(context);
+     lua_State *L = func->db->L;
+     void *p = sqlite3_aggregate_context(context, 1); /* minimal mem usage */
+@@ -1091,6 +1162,11 @@
+     lua_settop(L, top);
+ }
+ 
++static int moc_finalize_call(lua_State *L) { moc_finalize_body((sqlite3_context*)lua_touserdata(L, 1)); return 0; }
++static void db_sql_finalize_function(sqlite3_context *context) {
++    if (moc_protect(((sdb_func*)sqlite3_user_data(context))->db, moc_finalize_call, context)) sqlite3_result_error_nomem(context);
++}
++
+ /*
+ ** Register a normal function
+ ** Params: db, function name, number arguments, [ callback | step, finalize], user data
+@@ -1176,25 +1252,33 @@
+ */
+ 
+ typedef struct {
+-    lua_State *L;
++    sdb *db;
++    lua_State *M;           /* MOC: luồng chính, còn sống tới lua_close (L lúc đăng ký có thể là coroutine đã chết) */
+     int ref;
++    int res;                /* MOC: tham số/kết quả của lần so sánh đang chạy */
++    int l1, l2;
++    const void *p1, *p2;
+ } scc;
+ 
++static int moc_coll_call(lua_State *L) {
++    scc *co=(scc*)lua_touserdata(L,1);
++    lua_rawgeti(L,LUA_REGISTRYINDEX,co->ref);
++    lua_pushlstring(L,co->p1,co->l1);
++    lua_pushlstring(L,co->p2,co->l2);
++    lua_call(L,2,1);
++    co->res=(int)lua_tonumber(L,-1);
++    return 0;
++}
++
+ static int collwrapper(scc *co,int l1,const void *p1,
+                         int l2,const void *p2) {
+-    int res=0;
+-    lua_State *L=co->L;
+-    lua_rawgeti(L,LUA_REGISTRYINDEX,co->ref);
+-    lua_pushlstring(L,p1,l1);
+-    lua_pushlstring(L,p2,l2);
+-    if (lua_pcall(L,2,1,0)==0) res=(int)lua_tonumber(L,-1);
+-    lua_pop(L,1);
+-    return res;
++    co->res=0; co->l1=l1; co->p1=p1; co->l2=l2; co->p2=p2;
++    return moc_protect(co->db,moc_coll_call,co)==0 ? co->res : 0;
+ }
+ 
+ static void collfree(scc *co) {
+     if (co) {
+-        luaL_unref(co->L,LUA_REGISTRYINDEX,co->ref);
++        luaL_unref(co->M,LUA_REGISTRYINDEX,co->ref);
+         free(co);
+     }
+ }
+@@ -1212,7 +1296,10 @@
+         co=(scc *)malloc(sizeof(scc)); /* userdata is a no-no as it
+                                           will be garbage-collected */
+         if (co) {
+-            co->L=L;
++            co->db=db;
++            lua_rawgeti(L,LUA_REGISTRYINDEX,LUA_RIDX_MAINTHREAD);
++            co->M=lua_tothread(L,-1);
++            lua_pop(L,1);
+             /* lua_settop(L,3) above means we don't need: lua_pushvalue(L,3); */
+             co->ref=luaL_ref(L,LUA_REGISTRYINDEX);
+         }
+@@ -1228,28 +1315,14 @@
+ /* Thanks to Wolfgang Oertl...
+ */
+ static int db_load_extension(lua_State *L) {
+-    sdb *db=lsqlite_checkdb(L,1);
+-    const char *extname=luaL_optstring(L,2,NULL);
+-    const char *entrypoint=luaL_optstring(L,3,NULL);
+-    int result;
+-    char *errmsg = NULL;
+-
+-    if (extname == NULL) {
+-        result = sqlite3_enable_load_extension(db->db,0); /* disable extension loading */
+-    }
+-    else {
+-        sqlite3_enable_load_extension(db->db,1); /* enable extension loading */
+-        result = sqlite3_load_extension(db->db,extname,entrypoint,&errmsg);
+-    }
+-
+-    if (result == SQLITE_OK) {
++    /* MOC: SQLite của iOS không có sqlite3_load_extension; ứng dụng không nạp mã máy từ tệp. Tắt (không tên) luôn "xong". */
++    lsqlite_checkdb(L,1);
++    if (lua_isnoneornil(L,2)) {
+         lua_pushboolean(L,1);
+         return 1;
+     }
+-
+     lua_pushboolean(L,0); /* so, assert(load_extension(...)) works */
+-    lua_pushstring(L,errmsg);
+-    sqlite3_free(errmsg);
++    lua_pushliteral(L,"db:load_extension: XtouchPR không nạp phần mở rộng SQLite (iOS không cho)");
+     return 2;
+ }
+ 
+@@ -1260,8 +1333,7 @@
+ ** callback function:
+ ** Params: userdata, sql
+ */
+-static void db_trace_callback(void *user, const char *sql) {
+-    sdb *db = (sdb*)user;
++static void moc_trace_body(sdb *db, const char *sql) {
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+ 
+@@ -1277,6 +1349,13 @@
+     lua_settop(L, top);
+ }
+ 
++typedef struct { sdb *db; int op; const char *a, *b; sqlite3_int64 rowid; int out; } moc_cbargs;
++static int moc_trace_call(lua_State *L) { moc_cbargs *a = (moc_cbargs*)lua_touserdata(L, 1); moc_trace_body(a->db, a->a); return 0; }
++static void db_trace_callback(void *user, const char *sql) {
++    moc_cbargs a = { (sdb*)user, 0, sql, NULL, 0, 0 };
++    moc_protect(a.db, moc_trace_call, &a);
++}
++
+ static int db_trace(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1319,8 +1398,7 @@
+ ** Params: userdata, {one of SQLITE_INSERT, SQLITE_DELETE, or SQLITE_UPDATE}, 
+ **          database name, table name (containing the affected row), rowid of the row
+ */
+-static void db_update_hook_callback(void *user, int op, char const *dbname, char const *tblname, sqlite3_int64 rowid) {
+-    sdb *db = (sdb*)user;
++static void moc_update_body(sdb *db, int op, char const *dbname, char const *tblname, sqlite3_int64 rowid) {
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+ 
+@@ -1340,6 +1418,12 @@
+     lua_settop(L, top);
+ }
+ 
++static int moc_update_call(lua_State *L) { moc_cbargs *a = (moc_cbargs*)lua_touserdata(L, 1); moc_update_body(a->db, a->op, a->a, a->b, a->rowid); return 0; }
++static void db_update_hook_callback(void *user, int op, char const *dbname, char const *tblname, sqlite3_int64 rowid) {
++    moc_cbargs a = { (sdb*)user, op, dbname, tblname, rowid, 0 };
++    moc_protect(a.db, moc_update_call, &a);
++}
++
+ static int db_update_hook(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1381,8 +1465,7 @@
+ ** Returned value: Return false or nil to continue the COMMIT operation normally.
+ **  return true (non false, non nil), then the COMMIT is converted into a ROLLBACK. 
+ */
+-static int db_commit_hook_callback(void *user) {
+-    sdb *db = (sdb*)user;
++static int moc_commit_body(sdb *db) {
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+     int rollback = 0;
+@@ -1399,6 +1482,13 @@
+     return rollback;
+ }
+ 
++static int moc_commit_call(lua_State *L) { moc_cbargs *a = (moc_cbargs*)lua_touserdata(L, 1); a->out = moc_commit_body(a->db); return 0; }
++static int db_commit_hook_callback(void *user) {
++    moc_cbargs a = { (sdb*)user, 0, NULL, NULL, 0, 0 };
++    moc_protect(a.db, moc_commit_call, &a);
++    return a.out;
++}
++
+ static int db_commit_hook(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1438,8 +1528,7 @@
+ ** callback function:
+ ** Params: userdata
+ */
+-static void db_rollback_hook_callback(void *user) {
+-    sdb *db = (sdb*)user;
++static void moc_rollback_body(sdb *db) {
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+ 
+@@ -1454,6 +1543,12 @@
+     lua_settop(L, top);
+ }
+ 
++static int moc_rollback_call(lua_State *L) { moc_rollback_body(((moc_cbargs*)lua_touserdata(L, 1))->db); return 0; }
++static void db_rollback_hook_callback(void *user) {
++    moc_cbargs a = { (sdb*)user, 0, NULL, NULL, 0, 0 };
++    if (!a.db->closing) moc_protect(a.db, moc_rollback_call, &a);      /* đang đóng: tham chiếu callback đã trả */
++}
++
+ static int db_rollback_hook(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1498,9 +1593,8 @@
+ ** Params: userdata
+ ** returns: 0 to return immediatly and return SQLITE_ABORT, non-zero to continue
+ */
+-static int db_progress_callback(void *user) {
++static int moc_progress_body(sdb *db) {
+     int result = 1; /* abort by default */
+-    sdb *db = (sdb*)user;
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+ 
+@@ -1515,6 +1609,23 @@
+     return result;
+ }
+ 
++static int moc_progress_call(lua_State *L) { moc_cbargs *a = (moc_cbargs*)lua_touserdata(L, 1); a->out = moc_progress_body(a->db); return 0; }
++/* MOC: một progress handler cho cả nút Dừng và db:progress_handler của script. */
++static int db_progress_callback(void *user) {
++    moc_cbargs a = { (sdb*)user, 0, NULL, NULL, 0, 1 };
++    if (moc_stop()) return 1;
++    if (a.db->progress_cb == LUA_NOREF) return 0;
++    if ((a.db->progress_left -= MOC_PROGRESS_OPS) > 0) return 0;
++    a.db->progress_left = a.db->progress_nop;
++    moc_protect(a.db, moc_progress_call, &a);
++    return a.out;
++}
++static void moc_set_progress(sdb *db) {
++    int n = db->progress_cb != LUA_NOREF && db->progress_nop < MOC_PROGRESS_OPS ? db->progress_nop : MOC_PROGRESS_OPS;
++    db->progress_left = db->progress_nop;
++    sqlite3_progress_handler(db->db, n, db_progress_callback, db);
++}
++
+ static int db_progress_handler(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1525,12 +1636,12 @@
+         db->progress_cb =
+         db->progress_udata = LUA_NOREF;
+ 
+-        /* clear busy handler */
+-        sqlite3_progress_handler(db->db, 0, NULL, NULL);
++        moc_set_progress(db);
+     }
+     else {
+         int nop = luaL_checkint(L, 2);  /* number of opcodes */
+         luaL_checktype(L, 3, LUA_TFUNCTION);
++        luaL_argcheck(L, nop > 0, 2, "number of opcodes must be positive");
+ 
+         /* make sure we have an userdata field (even if nil) */
+         lua_settop(L, 4);
+@@ -1541,8 +1652,8 @@
+         db->progress_udata = luaL_ref(L, LUA_REGISTRYINDEX);
+         db->progress_cb = luaL_ref(L, LUA_REGISTRYINDEX);
+ 
+-        /* set progress callback */
+-        sqlite3_progress_handler(db->db, nop, db_progress_callback, db);
++        db->progress_nop = nop;
++        moc_set_progress(db);
+     }
+ 
+     return 0;
+@@ -1651,7 +1762,21 @@
+ static int dbbu_step(lua_State *L) {
+     sdb_bu *sbu = lsqlite_checkbu(L, 1);
+     int nPage = luaL_checkint(L, 2);
+-    lua_pushinteger(L, sqlite3_backup_step(sbu->bu, nPage));
++    int i, rc;
++    /* MOC: db:busy_handler có thể được gọi — dùng luồng hiện tại; chép theo lát để Dừng được cả khi nPage = -1 */
++    lua_rawgetp(L, LUA_REGISTRYINDEX, sbu->bu);
++    for (i = 1; i <= 2; i++) {
++        lua_rawgeti(L, -1, i);
++        ((sdb*)lua_touserdata(L, -1))->L = L;
++        lua_pop(L, 1);
++    }
++    do {
++        int n = nPage < 0 || nPage > 64 ? 64 : nPage;
++        rc = sqlite3_backup_step(sbu->bu, n);
++        if (nPage > 0) nPage -= n;
++    } while (rc == SQLITE_OK && nPage != 0 && !moc_stop());
++    if (moc_check) moc_check(L);
++    lua_pushinteger(L, rc);
+     return 1;
+ }
+ 
+@@ -1682,9 +1807,8 @@
+ ** Params: userdata, number of tries
+ ** returns: 0 to return immediatly and return SQLITE_BUSY, non-zero to try again
+ */
+-static int db_busy_callback(void *user, int tries) {
++static int moc_busy_body(sdb *db, int tries) {
+     int retry = 0; /* abort by default */
+-    sdb *db = (sdb*)user;
+     lua_State *L = db->L;
+     int top = lua_gettop(L);
+ 
+@@ -1700,6 +1824,53 @@
+     return retry;
+ }
+ 
++static int moc_busy_call(lua_State *L) { moc_cbargs *a = (moc_cbargs*)lua_touserdata(L, 1); a->out = moc_busy_body(a->db, a->op); return 0; }
++static int db_busy_callback(void *user, int tries) {
++    moc_cbargs a = { (sdb*)user, tries, NULL, NULL, 0, 0 };
++    if (moc_stop()) return 0;
++    moc_protect(a.db, moc_busy_call, &a);
++    return a.out;
++}
++/* MOC: thay sqlite3_busy_timeout (chờ tới hết hạn, không hỏi ai): ngủ từng lát 10 ms, thôi chờ khi bấm Dừng. */
++static int moc_busy_wait(void *user, int tries) {
++    sdb *db = (sdb*)user;
++    if (moc_stop() || (double)tries * MOC_BUSY_SLICE >= (double)db->busy_ms) return 0;
++    sqlite3_sleep(MOC_BUSY_SLICE);
++    return 1;
++}
++static void moc_set_busy(sdb *db, int ms) {
++    db->busy_ms = ms;
++    if (ms > 0) sqlite3_busy_handler(db->db, moc_busy_wait, db);
++    else sqlite3_busy_handler(db->db, NULL, NULL);
++}
++/* PRAGMA busy_timeout = N đặt bộ chờ riêng của SQLite (không Dừng được) -> chuyển sang moc_set_busy, bỏ qua câu PRAGMA. */
++static int moc_authorizer(void *user, int code, const char *a, const char *b, const char *c, const char *d) {
++    (void)c; (void)d;
++    if (code == SQLITE_PRAGMA && a && b && sqlite3_stricmp(a, "busy_timeout") == 0) {
++        moc_set_busy((sdb*)user, atoi(b));
++        return SQLITE_IGNORE;
++    }
++    return SQLITE_OK;
++}
++static void moc_opened(lua_State *L, sdb *db) {             /* đối tượng db ở đỉnh stack */
++    if (lua_rawgetp(L, LUA_REGISTRYINDEX, &moc_open_key) != LUA_TTABLE) {
++        lua_pop(L, 1);
++        lua_newtable(L);
++        lua_createtable(L, 0, 1);
++        lua_pushliteral(L, "v");
++        lua_setfield(L, -2, "__mode");
++        lua_setmetatable(L, -2);
++        lua_pushvalue(L, -1);
++        lua_rawsetp(L, LUA_REGISTRYINDEX, &moc_open_key);
++    }
++    lua_pushvalue(L, -2);
++    lua_rawsetp(L, -2, db->db);
++    lua_pop(L, 1);
++    sqlite3_limit(db->db, SQLITE_LIMIT_LENGTH, MOC_MAX_LENGTH);
++    sqlite3_set_authorizer(db->db, moc_authorizer, db);
++    moc_set_progress(db);
++}
++
+ static int db_busy_handler(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+ 
+@@ -1734,7 +1905,7 @@
+ static int db_busy_timeout(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
+     int timeout = luaL_checkint(L, 2);
+-    sqlite3_busy_timeout(db->db, timeout);
++    moc_set_busy(db, timeout);
+ 
+     /* if there was a timeout callback registered, it is now
+     ** invalid/useless. free any references we may have */
+@@ -1754,9 +1925,12 @@
+ ** Params: user, number of columns, values, names
+ ** Returns: 0 to continue, other value will cause abort
+ */
+-static int db_exec_callback(void* user, int columns, char **data, char **names) {
++typedef struct { int columns; char **data, **names; int result; } moc_exargs;
++static int moc_exec_body(lua_State *L) {        /* (args, nil, hàm, userdata, bảng tên cột, bảng giá trị) -> bảng tên cột */
++    moc_exargs *a = (moc_exargs*)lua_touserdata(L, 1);
++    int columns = a->columns;
++    char **data = a->data, **names = a->names;
+     int result = SQLITE_ABORT; /* abort by default */
+-    lua_State *L = (lua_State*)user;
+     int n;
+ 
+     int top = lua_gettop(L);
+@@ -1798,7 +1972,24 @@
+     }
+ 
+     lua_settop(L, top);
+-    return result;
++    a->result = result;
++    lua_pushvalue(L, 5);
++    return 1;
++}
++static int db_exec_callback(void* user, int columns, char **data, char **names) {
++    lua_State *L = (lua_State*)user;
++    moc_exargs a = { columns, data, names, SQLITE_ABORT };
++    int i, top = lua_gettop(L);
++    if (!lua_checkstack(L, 8)) return SQLITE_ABORT;
++    lua_pushcfunction(L, moc_exec_body);
++    lua_pushlightuserdata(L, &a);
++    lua_pushnil(L);
++    for (i = 3; i <= 6; i++) lua_pushvalue(L, i);
++    if (lua_pcall(L, 6, 1, 0)) a.result = SQLITE_ABORT;
++    else lua_replace(L, 5);
++    lua_settop(L, top);
++    ((sdb*)lua_touserdata(L, 1))->L = L;
++    return a.result;
+ }
+ 
+ static int db_exec(lua_State *L) {
+@@ -1818,12 +2009,16 @@
+         lua_pushnil(L);     /* column names not known at this point */
+         lua_newtable(L);    /* column values table */
+ 
++        db->depth++;
+         result = sqlite3_exec(db->db, sql, db_exec_callback, L, NULL);
+     }
+     else {
+         /* no callbacks */
++        db->depth++;
+         result = sqlite3_exec(db->db, sql, NULL, NULL, NULL);
+     }
++    db->depth--;
++    if (moc_check) moc_check(L);
+ 
+     lua_pushinteger(L, result);
+     return 1;
+@@ -1896,12 +2091,16 @@
+ 
+     if (svm->temp) {
+         /* finalize and check for errors */
++        svm->db->depth++;
+         result = sqlite3_finalize(vm);
++        svm->db->depth--;
+         svm->vm = NULL;
+         cleanupvm(L, svm);
+     }
+     else if (result == SQLITE_DONE) {
++        svm->db->depth++;
+         result = sqlite3_reset(vm);
++        svm->db->depth--;
+     }
+ 
+     if (result != SQLITE_OK) {
+@@ -2024,6 +2223,7 @@
+ 
+ static int db_close(lua_State *L) {
+     sdb *db = lsqlite_checkdb(L, 1);
++    if (db->depth) luaL_error(L, "db:close: a statement is running (called from a callback)");
+     lua_pushinteger(L, cleanupdb(L, db));
+     return 1;
+ }
+@@ -2032,6 +2232,7 @@
+     sdb *db = lsqlite_checkdb(L, 1);
+     /* cleanup temporary only tables? */
+     int temp = lua_toboolean(L, 2);
++    if (db->depth) luaL_error(L, "db:close_vm: a statement is running (called from a callback)");
+ 
+     /* free associated virtual machines */
+     lua_pushlightuserdata(L, db);
+@@ -2044,7 +2245,9 @@
+ 
+         if ((!temp || svm->temp) && svm->vm)
+         {
++            db->depth++;
+             sqlite3_finalize(svm->vm);
++            db->depth--;
+             svm->vm = NULL;
+         }
+ 
+@@ -2091,10 +2294,12 @@
+ 
+ #ifndef _WIN32
+ static int lsqlite_temp_directory(lua_State *L) {
+-    const char *oldtemp = sqlite3_temp_directory;
++    lua_pushstring(L, sqlite3_temp_directory);  /* MOC: chép TRƯỚC khi giải phóng (bản gốc đọc sau sqlite3_free) */
++    lua_insert(L, 1);
+ 
+-    if (!lua_isnone(L, 1)) {
+-        const char *temp = luaL_optstring(L, 1, NULL);
++    if (!lua_isnone(L, 2)) {
++        const char *temp = luaL_optstring(L, 2, NULL);
++        moc_temp_set = 1;
+         if (sqlite3_temp_directory) {
+             sqlite3_free((char*)sqlite3_temp_directory);
+         }
+@@ -2105,7 +2310,7 @@
+             sqlite3_temp_directory = NULL;
+         }
+     }
+-    lua_pushstring(L, oldtemp);
++    lua_settop(L, 1);
+     return 1;
+ }
+ #endif
+@@ -2124,6 +2329,7 @@
+ 
+     if (SQLITE3_OPEN(filename, &db->db, flags) == SQLITE_OK) {
+         /* database handle already in the stack - return it */
++        moc_opened(L, db);
+         return 1;
+     }
+ 
+@@ -2155,21 +2361,10 @@
+ This is possible with lightuserdata, however. See: db_get_ptr().
+ */
+ static int lsqlite_open_ptr(lua_State *L) {
+-    sqlite3 *db_ptr;
+-    sdb *db;
+-    int rc;
+-
++    /* MOC: một trạng thái Lua duy nhất -> trả đúng đối tượng db đang giữ con trỏ; con trỏ lạ/đã đóng = lỗi (không đọc bộ nhớ đã giải phóng) */
+     luaL_checktype(L, 1, LUA_TLIGHTUSERDATA);
+-    db_ptr = lua_touserdata(L, 1);
+-    /* This is the only API function that runs sqlite3SafetyCheck regardless of
+-     * SQLITE_ENABLE_API_ARMOR and does almost nothing (without an SQL
+-     * statement) */
+-    rc = sqlite3_exec(db_ptr, NULL, NULL, NULL, NULL);
+-    if (rc != SQLITE_OK)
++    if (lua_rawgetp(L, LUA_REGISTRYINDEX, &moc_open_key) != LUA_TTABLE || lua_rawgetp(L, -1, lua_touserdata(L, 1)) != LUA_TUSERDATA)
+         luaL_argerror(L, 1, "not a valid SQLite3 pointer");
+-
+-    db = newdb(L); /* create and leave in stack */
+-    db->db = db_ptr;
+     return 1;
+ }
+ 

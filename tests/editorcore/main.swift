@@ -168,6 +168,32 @@ for round in 0 ..< 6000 {
     let ua = Array(str.utf16), ub = Array(d.utf16), c = EditorCore.changed(ua, ub), tail = ub.count - NSMaxRange(c)
     if Array(ua[..<c.location]) + ub[c.location ..< NSMaxRange(c)] + ua[(ua.count - tail)...] != ub { check(false, "đoạn đổi \(str.debugDescription) \(d.debugDescription) \(c)"); break }
 }
+// --- bảng dòng cập nhật theo đoạn sửa = dựng lại từ đầu; gộp nhiều lần sửa của NSTextStorage
+for _ in 0 ..< 20_000 {
+    let pieces = ["a", "bc", "\t", "\r", "\n", "\r\n", "猫", "😀", "\u{2028}", "", " x"]
+    func some(_ n: Int) -> [UInt16] { Array((0 ..< rnd(n)).map { _ in pieces[rnd(pieces.count)] }.joined().utf16) }
+    var text = some(14), map = EditorCore.LineMap(text, tab: 3), old = text, pend = EditorCore.Pending()
+    for step in 0 ..< 4 {
+        let a = rnd(text.count + 1), n = rnd(min(4, text.count - a) + 1), new = some(5)
+        text.replaceSubrange(a ..< a + n, with: new)
+        map.replace(NSRange(location: a, length: n), with: new[...])
+        pend.add(NSRange(location: a, length: new.count), delta: new.count - n)
+        if map.units != text || map.starts != EditorCore.lineStarts(text) || map.longest != EditorCore.longestLine(text, width: 3) { check(false, "bảng dòng lệch ở bước \(step): \(text)"); break }
+    }
+    var again = old
+    guard pend.old.location >= 0, pend.old.length >= 0, NSMaxRange(pend.old) <= old.count, NSMaxRange(pend.range) <= text.count else { check(false, "đoạn gộp ngoài văn bản"); break }
+    again.replaceSubrange(pend.old.location ..< NSMaxRange(pend.old), with: text[pend.range.location ..< NSMaxRange(pend.range)])
+    if again != text { check(false, "gộp lần sửa sai: \(old) -> \(text) \(pend)"); break }
+    old = text
+}
+check(EditorCore.same("é", "é") && !EditorCore.same("é", "e\u{301}") && EditorCore.same("", "") && !EditorCore.same("a", "ab") && EditorCore.same(("a" as NSString).appending("b") as String, "ab"), "so từng byte")
+do {
+    let doc = Array(String(repeating: "local x = f(\"a\", 12) -- chú thích dài hơn một chút\n", count: 45_000).utf16)
+    var m = EditorCore.LineMap(doc, tab: 4); let t = ProcessInfo.processInfo.systemUptime
+    for i in 0 ..< 200 { m.replace(NSRange(location: 5_000 * i + 7, length: 0), with: [120]) ; _ = m.longest }
+    let ms = (ProcessInfo.processInfo.systemUptime - t) * 1000 / 200
+    check(ms < 8, "gõ một phím trong tệp \(doc.count) đơn vị: \(ms) ms"); if CommandLine.arguments.contains("time") { print("tệp \(doc.count) đơn vị: \(ms) ms mỗi phím") }
+}
 // --- tốc độ: 256 KiB
 let big = Array(String(repeating: "local x = f(\"a\", 12) -- chú thích\nif x then y() end\n", count: 5000).utf16)
 let t0 = ProcessInfo.processInfo.systemUptime

@@ -42,6 +42,27 @@ final class XtouchPRTests: XCTestCase {
         wait(for: [done], timeout: 15)
     }
 
+    /// Tệp thường nạp ở luồng nền: trong lúc nạp đã giữ chỗ (script khác bị từ chối), Dừng tới lúc đó huỷ lần chạy.
+    @MainActor func testStopWhileLoadingCancelsRun() throws {
+        let host = AutomationHost.shared
+        let mark = FileManager.default.temporaryDirectory.appendingPathComponent("ran-\(UUID().uuidString)")
+        let file = Explorer.home.appendingPathComponent("stop-while-loading.lua")
+        try "io.open('\(mark.path)','w'):close()".write(to: file, atomically: true, encoding: .utf8)
+        defer { try? FileManager.default.removeItem(at: file); try? FileManager.default.removeItem(at: mark) }
+        let stopped = expectation(description: "stopped"), ran = expectation(description: "ran")
+        XCTAssertEqual(host.runFile(file) { ok, message in XCTAssertFalse(ok, message); stopped.fulfill() }, .deferred)
+        XCTAssertTrue(host.running)
+        XCTAssertNotNil(host.runFile(file).refusal)
+        XCTAssertNotNil(host.run("return 1").refusal)
+        host.requestStop()
+        wait(for: [stopped], timeout: 10)
+        XCTAssertFalse(host.running)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: mark.path))
+        host.runFile(file) { ok, message in XCTAssertTrue(ok, message); ran.fulfill() }
+        wait(for: [ran], timeout: 10)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: mark.path))
+    }
+
     @MainActor func testHostAndPortBounds() async throws {
         let parsed = try XCTUnwrap(XXTouchClient.normalize(host: " http://example.invalid:1/path "))
         XCTAssertEqual(parsed.host, "example.invalid")
@@ -102,7 +123,7 @@ final class OCRPerformanceTests: XCTestCase {
         }
         XCTAssertEqual(recognize(), 0)
         XCTAssertTrue(String(cString: output).contains("Morning light"))
-        XCTAssertEqual(moc_host_ocr_detail(pixels, Int32(w), Int32(h), 1, &output, 16384), 0)
+        XCTAssertEqual(moc_host_ocr_detail(pixels, Int32(w), Int32(h), 1, &output, 16384, nil), 0)
         let data = Data(String(cString: output).utf8)
         let rows = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [[String: Any]])
         let row = try XCTUnwrap(rows.first { ($0["text"] as? String)?.contains("Morning light") == true })

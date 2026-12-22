@@ -74,6 +74,22 @@ func moc_host_aes128_ecb(_ encrypt: Int32, _ key16: UnsafePointer<UInt8>?, _ inp
     #endif
 }
 
+/// openssl.cipher (Lua/extlibs/extlibs.c) — khối AES thô: ECB, không đệm, khoá 16/24/32 byte, n chia hết cho 16.
+/// out >= n byte; input và output được phép trùng nhau. 0 = xong.
+@_cdecl("moc_host_aes_ecb")
+func moc_host_aes_ecb(_ encrypt: Int32, _ key: UnsafePointer<UInt8>?, _ keyLen: Int, _ input: UnsafePointer<UInt8>?, _ n: Int,
+                      _ output: UnsafeMutablePointer<UInt8>?) -> Int32 {
+    #if os(iOS)
+    guard let key, let input, let output, keyLen == 16 || keyLen == 24 || keyLen == 32, n > 0, n % 16 == 0 else { return 1 }     // gọi theo từng khối: không cấp phát
+    var moved = 0
+    let status = CCCrypt(CCOperation(encrypt != 0 ? kCCEncrypt : kCCDecrypt), CCAlgorithm(kCCAlgorithmAES), CCOptions(kCCOptionECBMode),
+                         key, keyLen, nil, input, n, output, n, &moved)
+    return status == kCCSuccess && moved == n ? 0 : 1
+    #else
+    return 1
+    #endif
+}
+
 /// string.from_gbk — giải mã GBK/GB18030 -> UTF-8 (CoreFoundation). *out cấp bằng malloc (C giải phóng).
 @_cdecl("moc_host_from_gbk")
 func moc_host_from_gbk(_ input: UnsafePointer<UInt8>?, _ n: Int,

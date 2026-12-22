@@ -24,6 +24,8 @@ for locale in vi en zh-Hans; do
         require_file "$path"
         plutil -lint "$path"
     done
+    require_file "$widget/$locale.lproj/Localizable.strings"
+    plutil -lint "$widget/$locale.lproj/Localizable.strings"
 done
 links=$(otool -L "$app/XtouchPR")
 if echo "$links" | grep -q 'opencv2.framework/'; then

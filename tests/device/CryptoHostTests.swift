@@ -38,6 +38,26 @@ final class CryptoHostTests: XCTestCase {
         }
     }
 
+    /// FIPS-197 phụ lục C: khối AES thô cho openssl.cipher (Lua/extlibs/extlibs.c).
+    func testAESBlocks() {
+        let plain = (0..<16).map { UInt8($0 * 17) }
+        let want: [Int: [UInt8]] = [
+            16: [0x69,0xc4,0xe0,0xd8,0x6a,0x7b,0x04,0x30,0xd8,0xcd,0xb7,0x80,0x70,0xb4,0xc5,0x5a],
+            24: [0xdd,0xa9,0x7c,0xa4,0x86,0x4c,0xdf,0xe0,0x6e,0xaf,0x70,0xa0,0xec,0x0d,0x71,0x91],
+            32: [0x8e,0xa2,0xb7,0xca,0x51,0x67,0x45,0xbf,0xea,0xfc,0x49,0x90,0x4b,0x49,0x60,0x89]]
+        for (k, cipher) in want {
+            let key = (0..<k).map { UInt8($0) }
+            var out = [UInt8](repeating: 0, count: 32)
+            XCTAssertEqual(moc_host_aes_ecb(1, key, k, plain + plain, 32, &out), 0)
+            XCTAssertEqual(out, cipher + cipher)
+            var back = [UInt8](repeating: 0, count: 16)
+            XCTAssertEqual(moc_host_aes_ecb(0, key, k, cipher, 16, &back), 0)
+            XCTAssertEqual(back, plain)
+            XCTAssertNotEqual(moc_host_aes_ecb(1, key, k - 1, plain, 16, &back), 0)
+            XCTAssertNotEqual(moc_host_aes_ecb(1, key, k, plain, 15, &back), 0)
+        }
+    }
+
     func testP256() {
         let pair = P256.Signing.PrivateKey()
         let secret = Array(pair.rawRepresentation)

@@ -11,8 +11,17 @@ check(j.children[1].kind == .bool && j.children[1].text == "true" && j.children[
 check(j.children[3].text == "9007199254740993", "số nguyên lớn giữ nguyên: \(j.children[3].text)")
 let a = j.children[0]
 check(a.kind == .array && a.children.map(\.key) == ["[0]", "[1]", "[2]", "[3]"] && a.children[0].text == "1.5" && a.children[1].kind == .null && a.children[2].text == "x\ny", "mảng")
-check(j.search("GIÁ").map(\.path) == ["a[3].sâu"] && j.search("b").map(\.path) == ["b2", "b10"] && j.search("zzz").isEmpty, "tìm: \(j.search("GIÁ").map(\.path))")
-check(j.search("", limit: 2).count <= 2, "trần kết quả tìm")
+check(j.search("GIÁ").hits.map(\.path) == ["a[3].sâu"] && j.search("b").hits.map(\.path) == ["b2", "b10"] && j.search("zzz").hits.isEmpty, "tìm: \(j.search("GIÁ").hits.map(\.path))")
+let nums = json("[" + (0 ..< 600).map { "\"v\($0)\"" }.joined(separator: ",") + "]")!
+check(nums.search("v").hits.count == 500 && nums.search("v").truncated && nums.search("v", limit: 600).hits.count == 600 && !nums.search("v", limit: 600).truncated && nums.search("v", limit: 599).truncated, "trần kết quả tìm và báo còn nữa đúng ở biên")
+check(nums.search("v", cancelled: { true }).hits.count < 300 && !nums.search("v1", limit: 1000).truncated, "tìm dừng khi bị huỷ")
+// đường dẫn đầy đủ để sao chép
+func full(_ t: ObjectTree, _ q: String) -> [String?] { t.search(q).hits.map { t.fullPath(to: $0.id) } }
+check(full(j, "GIÁ") == ["a[3].sâu"] && j.fullPath(to: j.id) == "" && j.fullPath(to: 9_999) == nil && j.children[0].fullPath(to: j.id) == nil, "đường dẫn từ gốc, cả khi đang xem mục con")
+let odd = json(#"{"a.b":{"x y":[{"[0]":"đích"}]},"":{"\"q\\":"đích"},"0":{"é-_9":"đích"},"\n\u0001":"đích"}"#)!
+check(Set(full(odd, "đích")) == [#"["a.b"]["x y"][0]["[0]"]"#, #"[""]["\"q\\"]"#, "0.é-_9", #"["\n\u0001"]"#], "khoá có ký tự đặc biệt được thoát: \(full(odd, "đích"))")
+let far = json("{\"\(String(repeating: "k", count: 500))\":{\"\(String(repeating: "z", count: 300))\":\"đích\"}}")!
+check(full(far, "đích") == [String(repeating: "k", count: 500) + "." + String(repeating: "z", count: 300)] && far.search("đích").hits[0].path.contains("…"), "khoá dài: chữ hiện rút gọn, chữ sao chép thì đủ")
 check(json("5")?.kind == .number && json("\"x\"")?.text == "x" && json("null")?.kind == .null, "giá trị đơn")
 
 let src: [String: Any] = ["ngày": Date(timeIntervalSince1970: 0), "dữ liệu": Data([0, 1, 254, 255, 16]), "cờ": false, "số": 7, "thực": 0.25, "chuỗi": "é"]
@@ -54,9 +63,9 @@ check(!ObjectTree.bounded(Data(("<plist>" + String(repeating: "<array>", count: 
 check(ObjectTree.bounded(Data(("<plist><!-- " + String(repeating: "<a>", count: 400) + " --><string><![CDATA[" + String(repeating: "<b>", count: 400) + "]]></string></plist>").utf8)), "chú thích và CDATA không tính")
 // khoá tổ tiên rất dài không nhân lên theo số kết quả
 let longKey = String(repeating: "k", count: 100_000), deep = json("{\"\(longKey)\":{" + (0 ..< 400).map { "\"x\($0)\":1" }.joined(separator: ",") + "}}")!
-check(deep.search("x").count == 400 && deep.search("x").allSatisfy { $0.path.count <= 400 && $0.path.contains(".x") }, "đường dẫn kết quả có trần")
+check(deep.search("x").hits.count == 400 && deep.search("x").hits.allSatisfy { $0.path.count <= 400 && $0.path.contains(".x") }, "đường dẫn kết quả có trần")
 var nest = "1"; for i in 0 ..< 12 { nest = "{\"\(String(repeating: "\(i % 10)", count: 200))\":\(nest)}" }; nest = "{\"goc\":{\"la\":\(nest)}}"
-check(json(nest)!.search("0").allSatisfy { $0.path.count <= 400 } && json(nest)!.search("0").contains { $0.path.hasPrefix("…") }, "nhiều khoá dài lồng nhau")
+check(json(nest)!.search("0").hits.allSatisfy { $0.path.count <= 400 } && json(nest)!.search("0").hits.contains { $0.path.hasPrefix("…") }, "nhiều khoá dài lồng nhau")
 check(why(Data(("[" + String(repeating: "0,", count: ObjectTree.maxNodes) + "0]").utf8)) == .tooLarge, "quá nhiều mục")
 check(why(Data((String(repeating: "[", count: 300) + String(repeating: "]", count: 300)).utf8)) != nil, "quá sâu")
 if fails == 0 { print("OBJECTTREE OK") } else { print("OBJECTTREE: \(fails) lỗi"); exit(1) }

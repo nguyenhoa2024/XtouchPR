@@ -36,7 +36,7 @@ for y=1,1080 do
 end
 rows[12]=rows[12]:sub(1,40)..white:rep(3)..rows[12]:sub(53)
 local frame=assert(image.new(1920,1080,table.concat(rows)))
-local tpl=assert(frame:crop(1,1,64,64))
+local tpl=assert(frame:crop(0,0,63,63))
 measure('resize',function()
   local ms,r=timed(function() return cv.resize(frame,960,540) end)
   assert(r:width()==960 and r:height()==540)

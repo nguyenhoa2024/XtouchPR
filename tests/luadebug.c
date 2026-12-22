@@ -9,7 +9,7 @@
  *  D5 hook nối chuỗi: đếm 10000 gọi hook người dùng theo bội 2000; sethook() gỡ; hook dòng + vòng vô hạn -> Dừng vẫn dừng;
  *     hook theo TỪNG luồng (sethook(co, …) không đếm dòng của luồng chính).
  *  D6 hộp đen nội bộ: không hàm ẩn nào của engine lộ qua getupvalue; setupvalue/setlocal nội bộ lỗi; hàm/khung người dùng OK.
- *  D7 phiên thường KHÔNG có debug mở rộng / socket.core / LuaPanda; require('string'|'math'|…) trả thư viện chuẩn (như Lua 5.4).
+ *  D7 phiên thường KHÔNG có debug mở rộng / LuaPanda, socket.core chỉ khi bật công tắc trong Cài đặt; require('string'|'math'|…) trả thư viện chuẩn (như Lua 5.4).
  *  D8 socket.sleep(30), tcp receive(60 s), socket.select(60 s) + Dừng -> trả < 2 s.
  *  D9 thông số sai (host rỗng, cổng 0/70000) -> lỗi rõ, không chạy.
  *  D10 (R33-01) hàm hook người dùng lặp vô hạn (hook đếm / hook dòng) -> Tạm dừng + Dừng vẫn có hiệu lực BÊN TRONG hàm hook.
@@ -375,7 +375,15 @@ int main(void){
     run("D7", &j, 0, NULL, 20);
     CHECK(j.rc == 0 && strstr(rec, "D7=nilnilnilnilnilfalsefalsetrue"), "D7 phiên thường: không debug mở rộng/socket.core/LuaPanda: [%s] out=[%s]", rec, j.out);
     CHECK(strstr(rec, "REQ=true"), "D7 require('string'|'table'|'math'|…|'debug'|'_G'|'package') trả thư viện chuẩn như Lua 5.4: [%s]", rec);
-    j.debug = 1;
+    /* Công tắc socket của script (vế trên: tắt, mặc định). Bật -> phiên thường có socket, vẫn không có LuaPanda/debug mở rộng.
+       Phiên gỡ lỗi: socket.core không phụ thuộc công tắc, module socket của script thì có. */
+    static const char d7s[] = "sys.log('D7S=' .. tostring(pcall(require, 'socket.core')) .. tostring(pcall(require, 'socket')) .. tostring(pcall(require, 'LuaPanda')) .. tostring(debug.sethook ~= nil))";
+    setenv("MOC_STUB_SOCKETS", "1", 1); j.code = d7s; run("D7S", &j, 0, NULL, 20);
+    CHECK(j.rc == 0 && strstr(rec, "D7S=truetruefalsefalse"), "D7 công tắc bật, phiên thường: [%s] out=[%s]", rec, j.out);
+    j.debug = 1; j.port = closed_port(); run("D7S", &j, 0, NULL, 20);
+    CHECK(j.rc == 0 && strstr(rec, "D7S=truetruetruetrue"), "D7 công tắc bật, phiên gỡ lỗi: [%s] out=[%s]", rec, j.out);
+    unsetenv("MOC_STUB_SOCKETS"); j.port = closed_port(); run("D7S", &j, 0, NULL, 20);
+    CHECK(j.rc == 0 && strstr(rec, "D7S=truefalsetruetrue"), "D7 công tắc tắt, phiên gỡ lỗi: [%s] out=[%s]", rec, j.out);
     /* ---------- D8: chờ mạng/ngủ của LuaSocket + Dừng ---------- */
     const char *d8[] = {
         "local s = require('socket.core') sys.log('ARM') s.sleep(30) sys.log('KHONG')",

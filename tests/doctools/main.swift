@@ -139,4 +139,14 @@ check(plainCancel.timedOut && plainCancel.hits.count < 100_000, "tìm thường 
 check(DocumentTools.replacing("a", "a", with: String(repeating: "x", count: DocumentTools.templateLimit + 1),
                               sensitive: true, regex: true) == .failure(.tooLarge), "mẫu quá dài")
 
+// xem trước phần đầu tệp
+let exDir = FileManager.default.temporaryDirectory.appendingPathComponent("excerpt-\(UUID().uuidString)"); try! FileManager.default.createDirectory(at: exDir, withIntermediateDirectories: true)
+func excerpt(_ d: Data, _ n: Int) -> DocumentTools.Excerpt? { let u = exDir.appendingPathComponent("a.txt"); try! d.write(to: u); return try? DocumentTools.excerpt(u, limit: n) }
+check(excerpt(Data("abc".utf8), 3) == .init(text: "abc", truncated: false) && excerpt(Data("abcd".utf8), 3) == .init(text: "abc", truncated: true) && excerpt(Data(), 3) == .init(text: "", truncated: false), "xem trước: đúng ở biên")
+for (n, want) in [(3, "aé"), (2, "a"), (4, "aé"), (6, "aé€"), (7, "aé€"), (9, "aé€"), (10, "aé€😀")] { check(excerpt(Data("aé€😀z".utf8), n)?.text == want, "không cắt giữa ký tự (\(n)): \(String(describing: excerpt(Data("aé€😀z".utf8), n)))") }
+check(excerpt(Data([0x61, 0xFF, 0x62]), 10) == nil && excerpt(Data([0xFF, 0xFE] + Array(repeating: 0x61, count: 50)), 10) == nil, "không phải UTF-8 phải báo lỗi")
+check(excerpt(Data(repeating: 0x61, count: 5 << 20), 16 << 10)?.text.utf8.count == 16 << 10, "tệp lớn hơn trần soạn thảo vẫn xem trước được")
+check((try? DocumentTools.excerpt(exDir)) == nil && (try? DocumentTools.excerpt(exDir.appendingPathComponent("không"))) == nil, "thư mục / tệp không có")
+try? FileManager.default.removeItem(at: exDir)
+
 if fails == 0 { print("DOCTOOLS OK") } else { print("DOCTOOLS FAIL (\(fails))"); exit(1) }

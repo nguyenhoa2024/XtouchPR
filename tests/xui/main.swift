@@ -240,7 +240,7 @@ return { name = 'Màu', description = 'x', arguments = { { type = 'poscolors', t
     return table.concat(o, ', ') .. ' | ' .. table.concat(r, ',') .. ' | ' .. loc.latitude + loc.longitude end }
 """)
 put("home/snippets/.an.snippet", "x"); put("home/snippets/a.txt", "x")
-let lib = SnippetSpec.library(home)
+let lib = (try? SnippetSpec.library(home)) ?? []
 check(lib.map(\.lastPathComponent) == ["mau.snippet"], "thư viện")
 do {
     let src = SnippetSpec.Source(bundle: nil, file: lib[0].path), spec = try SnippetSpec.load(src, home: home, languages: [])

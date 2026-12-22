@@ -29,6 +29,7 @@ public func SecItemCopyMatching(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFT
 public func SecItemAdd(_ q: CFDictionary, _ r: UnsafeMutablePointer<CFTypeRef?>?) -> OSStatus { 0 }
 public func SecItemUpdate(_ q: CFDictionary, _ a: CFDictionary) -> OSStatus { 0 }
 public func SecItemDelete(_ q: CFDictionary) -> OSStatus { 0 }
+public func SecCopyErrorMessageString(_ status: OSStatus, _ reserved: UnsafeMutableRawPointer?) -> CFString? { nil }
 public final class SecRandomRef {}
 public let kSecRandomDefault: SecRandomRef? = nil
 public func SecRandomCopyBytes(_ r: SecRandomRef?, _ n: Int, _ b: UnsafeMutableRawPointer) -> Int32 { 0 }
@@ -42,6 +43,9 @@ public func sec_protocol_options_set_local_identity(_ o: sec_protocol_options_t,
 public let kCFCoreFoundationVersionNumber: Double = 0
 public func os_proc_available_memory() -> Int { 0 }
 public struct task_vm_info_data_t { public init() {}; public var phys_footprint: UInt64 = 0 }
+public struct vm_statistics64_data_t { public init() {}; public var free_count: UInt32 = 0, inactive_count: UInt32 = 0 }
+public func mach_host_self() -> mach_port_t { 0 }; public let HOST_VM_INFO64: Int32 = 4; public var vm_kernel_page_size: UInt { 16384 }
+public func host_statistics64(_ h: mach_port_t, _ f: Int32, _ i: UnsafeMutablePointer<integer_t>?, _ c: UnsafeMutablePointer<mach_msg_type_number_t>?) -> Int32 { 0 }
 public typealias integer_t = Int32; public typealias mach_msg_type_number_t = UInt32; public typealias task_flavor_t = UInt32; public typealias kern_return_t = Int32; public typealias mach_port_t = UInt32
 public var mach_task_self_: mach_port_t { 0 }; public let TASK_VM_INFO: Int32 = 22, KERN_SUCCESS: Int32 = 0
 public func task_info(_ t: mach_port_t, _ f: task_flavor_t, _ i: UnsafeMutablePointer<integer_t>!, _ c: UnsafeMutablePointer<mach_msg_type_number_t>!) -> kern_return_t { 0 }
@@ -59,7 +63,7 @@ public enum CGInterpolationQuality: Int32 { case `default`, none, low, medium, h
 public enum CGColorRenderingIntent: Int32 { case defaultIntent }
 public final class CGDataProvider { public init?(data: CFData) { nil } }
 public final class CGImage {
-    public var width: Int { 0 }; public var height: Int { 0 }; public var bitsPerPixel: Int { 0 }; public var bytesPerRow: Int { 0 }
+    public var colorSpace: CGColorSpace? { nil }; public var width: Int { 0 }; public var height: Int { 0 }; public var bitsPerPixel: Int { 0 }; public var bytesPerRow: Int { 0 }
     public func cropping(to: CGRect) -> CGImage? { nil }
     public init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: CGBitmapInfo, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool, intent: CGColorRenderingIntent) { nil }
 }
@@ -74,22 +78,25 @@ public final class CGContext {
     public func move(to: CGPoint) {}; public func addLine(to: CGPoint) {}; public func strokePath() {}; public func saveGState() {}; public func restoreGState() {}; public func clear(_ r: CGRect) {}; public func setBlendMode(_ m: CGBlendMode) {}; public func makeImage() -> CGImage? { nil }; public var data: UnsafeMutableRawPointer? { nil }
 }
 public final class CGImageSource {}; public final class CGImageDestination {}
-public let kCGImageSourceCreateThumbnailFromImageAlways: CFString = "", kCGImageSourceCreateThumbnailWithTransform: CFString = "", kCGImageSourceThumbnailMaxPixelSize: CFString = "", kCGImageSourceShouldCache: CFString = "", kCGImagePropertyPixelWidth: CFString = "", kCGImagePropertyPixelHeight: CFString = ""
+public let kCGImageSourceCreateThumbnailFromImageAlways: CFString = "", kCGImageSourceCreateThumbnailWithTransform: CFString = "", kCGImageSourceThumbnailMaxPixelSize: CFString = "", kCGImageSourceShouldCache: CFString = "", kCGImageSourceShouldCacheImmediately: CFString = "", kCGImagePropertyPixelWidth: CFString = "", kCGImagePropertyPixelHeight: CFString = ""
 public func CGImageSourceCreateWithData(_ d: CFData, _ o: CFDictionary?) -> CGImageSource? { nil }
 public func CGImageSourceCreateWithURL(_ d: CFURL, _ o: CFDictionary?) -> CGImageSource? { nil }
+public func CGImageSourceGetType(_ s: CGImageSource) -> CFString? { nil }
 public func CGImageSourceGetCount(_ s: CGImageSource) -> Int { 0 }
 public func CGImageSourceCreateImageAtIndex(_ s: CGImageSource, _ i: Int, _ o: CFDictionary?) -> CGImage? { nil }
 public func CGImageSourceCreateThumbnailAtIndex(_ s: CGImageSource, _ i: Int, _ o: CFDictionary?) -> CGImage? { nil }
 public func CGImageSourceCopyPropertiesAtIndex(_ s: CGImageSource, _ i: Int, _ o: CFDictionary?) -> CFDictionary? { nil }
 public func CGImageDestinationCreateWithData(_ d: CFMutableData, _ t: CFString, _ c: Int, _ o: CFDictionary?) -> CGImageDestination? { nil }
 public func CGImageDestinationAddImage(_ d: CGImageDestination, _ i: CGImage, _ o: CFDictionary?) {}
+public let kCGImageDestinationLossyCompressionQuality: CFString = ""
 public func CGImageDestinationFinalize(_ d: CGImageDestination) -> Bool { false }
 public func CGAnimateImageDataWithBlock(_ d: CFData, _ o: CFDictionary?, _ b: @escaping (Int, CGImage, UnsafeMutablePointer<Bool>) -> Void) -> OSStatus { 0 }
 public enum CGImagePropertyOrientation: UInt32 { case up = 1, upMirrored, down, downMirrored, leftMirrored, right, rightMirrored, left }
-public final class CIImage { public var extent: CGRect { .zero }; public func transformed(by: CGAffineTransform) -> CIImage { self } }
+public struct CIFormat { public static let RGBA8 = CIFormat() }
+public final class CIImage { public init(cvPixelBuffer: CVPixelBuffer) {}; public var extent: CGRect { .zero }; public func transformed(by: CGAffineTransform) -> CIImage { self } }
 public final class CIFilter: NSObject { public init?(name: String) { nil }; public var outputImage: CIImage? { nil }; public func setValue(_ v: Any?, forKey: String) {} }
 public struct CIContextOption: Hashable {}
-public final class CIContext { public init(options: [CIContextOption: Any]? = nil) {}; public func createCGImage(_ i: CIImage, from: CGRect) -> CGImage? { nil } }
+public final class CIContext { public init(options: [CIContextOption: Any]? = nil) {}; public func createCGImage(_ i: CIImage, from: CGRect) -> CGImage? { nil }; public func render(_ image: CIImage, toBitmap data: UnsafeMutableRawPointer, rowBytes: Int, bounds: CGRect, format: CIFormat, colorSpace: CGColorSpace?) {} }
 
 // MARK: UniformTypeIdentifiers
 public struct UTType: Hashable, Identifiable { public var identifier: String { "" }; public var id: String { "" }
@@ -110,6 +117,10 @@ open class NSItemProvider: NSObject {
     @discardableResult public func loadDataRepresentation(forTypeIdentifier: String, completionHandler: @escaping (Data?, Error?) -> Void) -> Progress { fatalError() }
     @discardableResult public func loadFileRepresentation(forTypeIdentifier: String, completionHandler: @escaping (URL?, Error?) -> Void) -> Progress { fatalError() }
 }
+extension Data.WritingOptions { public static let completeFileProtectionUnlessOpen = Data.WritingOptions(rawValue: 0x30000000) }
+extension FileAttributeKey { public static let protectionKey = FileAttributeKey(rawValue: "NSFileProtectionKey") }
+public struct FileProtectionType: RawRepresentable, Hashable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let completeUnlessOpen = Self(rawValue: "") }
+public enum UIAccessibility { public struct Notification: Hashable { public static let announcement = Self(), layoutChanged = Self(), screenChanged = Self() }; public static func post(notification: Notification, argument: Any?) {} }
 extension FileManager { public func containerURL(forSecurityApplicationGroupIdentifier: String) -> URL? { nil } }
 extension URL { public func startAccessingSecurityScopedResource() -> Bool { false }; public func stopAccessingSecurityScopedResource() {} }
 public final class NSFileCoordinator { public init(filePresenter: AnyObject?) {}
@@ -173,6 +184,9 @@ public final class UIFont: NSObject {
     public var lineHeight: CGFloat { 0 }; public var pointSize: CGFloat { 0 }; public var ascender: CGFloat { 0 }; public var descender: CGFloat { 0 }; public var fontName: String { "" }
 }
 public final class UIImage: NSObject {
+    public enum SymbolWeight: Int { case regular = 4, medium, semibold, bold }
+    public class Configuration: NSObject {}; public final class SymbolConfiguration: Configuration { public init(pointSize: CGFloat) {}; public init(pointSize: CGFloat, weight: SymbolWeight) {} }
+    public convenience init?(systemName: String, withConfiguration c: Configuration?) { nil }
     public enum Orientation: Int { case up, down, left, right, upMirrored, downMirrored, leftMirrored, rightMirrored }
     public init?(named: String) { nil }; public init?(systemName: String) { nil }; public init?(contentsOfFile: String) { nil }; public init?(data: Data) { nil }; public init?(data: Data, scale: CGFloat) { nil }; public init(cgImage: CGImage) {}; public init(cgImage: CGImage, scale: CGFloat, orientation: Orientation) {}; init(_ x: Void) {}
     public var size: CGSize { .zero }; public var scale: CGFloat { 1 }; public var cgImage: CGImage? { nil }; public var imageOrientation: Orientation { .up }
@@ -185,10 +199,10 @@ public func UIGraphicsPushContext(_ c: CGContext) {}; public func UIGraphicsPopC
 open class UIImageView: UIView { public init(image: UIImage?) { super.init(frame: .zero) }; public override init(frame: CGRect) { super.init(frame: frame) }; public convenience init() { self.init(frame: .zero) }; public required init?(coder: NSCoder) { nil }; public var image: UIImage? }
 public enum NSTextAlignment: Int { case left, center, right, justified, natural }
 public enum NSLineBreakMode: Int { case byWordWrapping, byCharWrapping, byClipping, byTruncatingHead, byTruncatingTail, byTruncatingMiddle }
-open class UILabel: UIView { public convenience init() { self.init(frame: .zero) }; public var text: String?, attributedText: NSAttributedString?, font: UIFont!, textColor: UIColor!, textAlignment = NSTextAlignment.natural, numberOfLines = 1, lineBreakMode = NSLineBreakMode.byTruncatingTail, adjustsFontSizeToFitWidth = false }
-open class UIControl: UIView { public struct Event: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let touchUpInside = Self(rawValue: 64), valueChanged = Self(rawValue: 4096), editingChanged = Self(rawValue: 1 << 17) }; public struct State: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let normal = Self([]), highlighted = Self(rawValue: 1), disabled = Self(rawValue: 2), selected = Self(rawValue: 4) }
+open class UILabel: UIView { public convenience init() { self.init(frame: .zero) }; public var text: String?, attributedText: NSAttributedString?, font: UIFont!, textColor: UIColor!, textAlignment = NSTextAlignment.natural, numberOfLines = 1, lineBreakMode = NSLineBreakMode.byTruncatingTail, adjustsFontSizeToFitWidth = false, adjustsFontForContentSizeCategory = false }
+open class UIControl: UIView { public func sendActions(for: Event) {}; public struct Event: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let touchUpInside = Self(rawValue: 64), valueChanged = Self(rawValue: 4096), editingChanged = Self(rawValue: 1 << 17) }; public struct State: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let normal = Self([]), highlighted = Self(rawValue: 1), disabled = Self(rawValue: 2), selected = Self(rawValue: 4) }
     public var isEnabled = true; public func addTarget(_ t: Any?, action: Selector, for: Event) {}; public func addAction(_ a: UIAction, for: Event) {} }
-open class UIButton: UIControl { public enum ButtonType: Int { case custom, system }; public convenience init(type: ButtonType) { self.init(frame: .zero) }; public func setTitle(_ t: String?, for: State) {}; public func setImage(_ i: UIImage?, for: State) {}; public func setTitleColor(_ c: UIColor?, for: State) {}; public var titleLabel: UILabel? { nil } }
+open class UIButton: UIControl { public enum ButtonType: Int { case custom, system }; public convenience init(type: ButtonType) { self.init(frame: .zero) }; public func setTitle(_ t: String?, for: State) {}; public func setImage(_ i: UIImage?, for: State) {}; public func setTitleColor(_ c: UIColor?, for: State) {}; public var titleLabel: UILabel? { nil }; public var contentEdgeInsets = UIEdgeInsets.zero; public convenience init(type: ButtonType = .system, primaryAction: UIAction?) { self.init(frame: .zero) } }
 public final class UIAction: NSObject { public init(title: String = "", image: UIImage? = nil, handler: @escaping (UIAction) -> Void) {} }
 open class UIStackView: UIView { public enum Distribution: Int { case fill, fillEqually }; public enum Alignment: Int { case fill, leading, center, trailing }; public convenience init() { self.init(frame: .zero) }; public var axis = NSLayoutConstraint.Axis.horizontal, spacing: CGFloat = 0, alignment = Alignment.fill, distribution = Distribution.fill; public func addArrangedSubview(_ v: UIView) {} }
 public protocol UIScrollViewDelegate: AnyObject { func scrollViewDidScroll(_ v: UIScrollView) }
@@ -204,7 +218,8 @@ open class NSLayoutManager: NSObject { public override init() {}; public var use
     public func enumerateLineFragments(forGlyphRange: NSRange, using: @escaping (CGRect, CGRect, NSTextContainer, NSRange, UnsafeMutablePointer<ObjCBool>) -> Void) {}
     open func drawBackground(forGlyphRange: NSRange, at: CGPoint) {}; open func drawGlyphs(forGlyphRange: NSRange, at: CGPoint) {}; public func ensureLayout(forCharacterRange: NSRange) {}; public func ensureLayout(for: NSTextContainer) {}; public func invalidateDisplay(forCharacterRange: NSRange) {}
     public func addTemporaryAttribute(_ k: NSAttributedString.Key, value: Any, forCharacterRange: NSRange) {}; public func usedRect(for: NSTextContainer) -> CGRect { .zero } }
-open class NSTextStorage: NSMutableAttributedString { public convenience init() { self.init(string: "") }; public func addLayoutManager(_ m: NSLayoutManager) {}; public func edited(_ a: Int, range: NSRange, changeInLength: Int) {} }
+open class NSTextStorage: NSMutableAttributedString { public convenience init() { self.init(string: "") }; public func addLayoutManager(_ m: NSLayoutManager) {}; public func edited(_ a: Int, range: NSRange, changeInLength: Int) {} ; public struct EditActions: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let editedAttributes = Self(rawValue: 1), editedCharacters = Self(rawValue: 2) }; public weak var delegate: NSTextStorageDelegate? }
+public protocol NSTextStorageDelegate: AnyObject { func textStorage(_ textStorage: NSTextStorage, didProcessEditing editedMask: NSTextStorage.EditActions, range editedRange: NSRange, changeInLength delta: Int) }
 public final class NSTextTab: NSObject {}
 open class NSParagraphStyle: NSObject { public override init() {}; open var headIndent: CGFloat { get { 0 } set {} } }
 public final class NSMutableParagraphStyle: NSParagraphStyle { public var tabStops: [NSTextTab]! = [], defaultTabInterval: CGFloat = 0, lineBreakMode = NSLineBreakMode.byWordWrapping, alignment = NSTextAlignment.natural, lineSpacing: CGFloat = 0, firstLineHeadIndent: CGFloat = 0 }
@@ -231,7 +246,11 @@ open class UITextView: UIScrollView { public init(frame: CGRect, textContainer: 
 public struct UIKeyModifierFlags: OptionSet { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let command = Self(rawValue: 1), shift = Self(rawValue: 2), alternate = Self(rawValue: 4), control = Self(rawValue: 8) }
 public final class UIKeyCommand: NSObject { public init(title: String = "", image: UIImage? = nil, action: Selector, input: String, modifierFlags: UIKeyModifierFlags = [], propertyList: Any? = nil, discoverabilityTitle: String? = nil) {}; public init(input: String, modifierFlags: UIKeyModifierFlags, action: Selector) {}; public static let inputUpArrow = "", inputDownArrow = "", inputEscape = ""; public var input: String? { nil }; public var modifierFlags: UIKeyModifierFlags { [] }; public var wantsPriorityOverSystemBehavior = false; public var discoverabilityTitle: String?; public var title: String = "" }
 open class UIInputView: UIView { public enum Style: Int { case `default`, keyboard }; public init(frame: CGRect, inputViewStyle: Style) { super.init(frame: frame) }; public required init?(coder: NSCoder) { nil } }
-open class UIGestureRecognizer: NSObject { public init(target: Any?, action: Selector?) {}; public var view: UIView? { nil }; public func location(in: UIView?) -> CGPoint { .zero }; public var state: Int { 0 }; public var cancelsTouchesInView = true; public weak var delegate: AnyObject? }
+open class UIPanGestureRecognizer: UIGestureRecognizer {
+    open func translation(in view: UIView?) -> CGPoint { .zero }
+    open func setTranslation(_ translation: CGPoint, in view: UIView?) {}
+}
+open class UIGestureRecognizer: NSObject { open var isEnabled = true; public init(target: Any?, action: Selector?) {}; public var view: UIView? { nil }; public func location(in: UIView?) -> CGPoint { .zero }; public var state: State { .possible }; public var cancelsTouchesInView = true; public weak var delegate: AnyObject?; public enum State: Int { case possible, began, changed, ended, cancelled, failed } }
 public final class UITapGestureRecognizer: UIGestureRecognizer { public var numberOfTapsRequired = 1 }
 public final class UIWindow: UIView { public var rootViewController: UIViewController?; public var isKeyWindow: Bool { false }; public var windowScene: UIWindowScene? { nil }; public init(windowScene: UIWindowScene) { super.init(frame: .zero) }; public required init?(coder: NSCoder) { nil }; public var screen: UIScreen { fatalError() }; public var windowLevel = Level.normal; public struct Level { public static let normal = Self(), alert = Self(), statusBar = Self() ; public static func + (a: Level, b: CGFloat) -> Level { a } }; public func makeKeyAndVisible() {} }
 public enum UIInterfaceOrientation: Int { case unknown, portrait, portraitUpsideDown, landscapeLeft, landscapeRight; public var isLandscape: Bool { false } }
@@ -242,16 +261,18 @@ public protocol UICoordinateSpace: AnyObject { var bounds: CGRect { get }; func 
 extension UIView: UICoordinateSpace {}
 extension UIView { public func convert(_ p: CGPoint, to: UICoordinateSpace) -> CGPoint { p }; public func convert(_ p: CGPoint, from: UICoordinateSpace) -> CGPoint { p }; public func convert(_ r: CGRect, to: UICoordinateSpace) -> CGRect { r } }
 public final class UIScreen: NSObject { public var fixedCoordinateSpace: UICoordinateSpace { fatalError() }; public var coordinateSpace: UICoordinateSpace { fatalError() }; public static var main: UIScreen { fatalError() }; public var bounds: CGRect { .zero }; public var nativeBounds: CGRect { .zero }; public var scale: CGFloat { 1 }; public var nativeScale: CGFloat { 1 }; public var brightness: CGFloat { get { 0 } set {} }; public var maximumFramesPerSecond: Int { 60 } }
+public enum UIModalTransitionStyle: Int { case coverVertical, flipHorizontal, crossDissolve, partialCurl }
 public enum UIModalPresentationStyle: Int { case automatic = -2, none = -1, fullScreen, pageSheet, formSheet, currentContext, custom, overFullScreen, overCurrentContext, popover }
 public final class UIPopoverPresentationController: NSObject { public var sourceView: UIView?, sourceRect: CGRect = .zero }
 open class UIViewController: UIResponder { public init(nibName: String?, bundle: Bundle?) {}; public convenience override init() { self.init(nibName: nil, bundle: nil) }; public required init?(coder: NSCoder) { nil }
+    public var modalTransitionStyle = UIModalTransitionStyle.coverVertical; open func addChild(_ c: UIViewController) {}; open func removeFromParent() {}
     public var view: UIView!; public var viewIfLoaded: UIView? { nil }; open var title: String?; public var presentedViewController: UIViewController? { nil }; public var presentingViewController: UIViewController? { nil }; public var isBeingDismissed: Bool { false }; public var isBeingPresented: Bool { false }; public var modalPresentationStyle = UIModalPresentationStyle.automatic; public var popoverPresentationController: UIPopoverPresentationController? { nil }; public var parent: UIViewController? { nil }; public var tabBarController: UITabBarController? { nil }; public var navigationController: UIViewController? { nil }; public var children: [UIViewController] { [] }; public var isModalInPresentation = false; public var additionalSafeAreaInsets: UIEdgeInsets = .zero
     open func viewDidLoad() {}; open func viewWillAppear(_ a: Bool) {}; open func viewDidAppear(_ a: Bool) {}; open func viewWillDisappear(_ a: Bool) {}; open func viewDidDisappear(_ a: Bool) {}; open func viewDidLayoutSubviews() {}; open func viewWillLayoutSubviews() {}; open func didMove(toParent: UIViewController?) {}; open func willMove(toParent: UIViewController?) {}
     open func present(_ v: UIViewController, animated: Bool, completion: (() -> Void)? = nil) {}; open func dismiss(animated: Bool, completion: (() -> Void)? = nil) {} }
 public final class UITabBar: UIView { }
 open class UITabBarController: UIViewController { public var tabBar: UITabBar { fatalError() }; @available(iOS 18, *) public func setTabBarHidden(_ h: Bool, animated: Bool) {}; @available(iOS 18, *) public var isTabBarHidden: Bool { get { false } set {} } }
 public final class UIAlertAction: NSObject { public enum Style: Int { case `default`, cancel, destructive }; public init(title: String?, style: Style, handler: ((UIAlertAction) -> Void)? = nil) {} }
-open class UITextField: UIControl { public var text: String?, placeholder: String?, isSecureTextEntry = false, keyboardType = UIKeyboardType.default, autocapitalizationType = UITextAutocapitalizationType.sentences, autocorrectionType = UITextAutocorrectionType.default }
+open class UITextField: UIControl { public var text: String?, placeholder: String?, isSecureTextEntry = false, keyboardType = UIKeyboardType.default, autocapitalizationType = UITextAutocapitalizationType.sentences, autocorrectionType = UITextAutocorrectionType.default; public var clearButtonMode = ViewMode.never; public enum ViewMode: Int { case never, whileEditing, unlessEditing, always } }
 public final class UIAlertController: UIViewController { public enum Style: Int { case actionSheet, alert }; public convenience init(title: String?, message: String?, preferredStyle: Style) { self.init(nibName: nil, bundle: nil) }; public func addAction(_ a: UIAlertAction) {}; public func addTextField(configurationHandler: ((UITextField) -> Void)? = nil) {}; public var textFields: [UITextField]? { nil }; public var message: String? }
 public final class UIActivityViewController: UIViewController { public init(activityItems: [Any], applicationActivities: [AnyObject]?) { super.init(nibName: nil, bundle: nil) }; public required init?(coder: NSCoder) { nil } }
 public enum UIBackgroundRefreshStatus: Int { case restricted, denied, available }
@@ -261,7 +282,7 @@ public final class UIApplication: UIResponder { public enum State: Int { case ac
 public final class UIDevice: NSObject { public enum BatteryState: Int { case unknown, unplugged, charging, full }; public static var current: UIDevice { fatalError() }; public var name: String { "" }; public var model: String { "" }; public var systemVersion: String { "" }; public var systemName: String { "" }; public var localizedModel: String { "" }; public var identifierForVendor: UUID? { nil }; public var userInterfaceIdiom: UIUserInterfaceIdiom { .phone }; public var orientation: UIDeviceOrientation { .portrait }; public var batteryLevel: Float { 0 }; public var batteryState: BatteryState { .unknown }; public var isBatteryMonitoringEnabled = false; public func beginGeneratingDeviceOrientationNotifications() {}; public func endGeneratingDeviceOrientationNotifications() {} }
 public final class UIPasteboard: NSObject { override init() {};  public struct OptionsKey: Hashable { public static let localOnly = Self(), expirationDate = Self() }; public struct DetectionPattern: Hashable { public static let probableWebURL = Self(), probableWebSearch = Self(), number = Self() }
     public static var general: UIPasteboard { fatalError() }; public var string: String?, strings: [String]?, url: URL?, image: UIImage?, images: [UIImage]?, items: [[String: Any]] = []; public var hasStrings: Bool { false }; public var hasImages: Bool { false }; public var hasURLs: Bool { false }; public var changeCount: Int { 0 }; public var types: [String] { [] }; public var numberOfItems: Int { 0 }
-    public func setItems(_ i: [[String: Any]], options: [OptionsKey: Any] = [:]) {}; public func setData(_ d: Data, forPasteboardType: String) {}; public func data(forPasteboardType: String) -> Data? { nil }; public func data(forPasteboardType: String, inItemSet: IndexSet?) -> [Data]? { nil }; public func contains(pasteboardTypes: [String]) -> Bool { false }; public func setValue(_ v: Any, forPasteboardType: String) {}; public func value(forPasteboardType: String) -> Any? { nil }; public static let changedNotification = Notification.Name("") }
+    public func setItems(_ i: [[String: Any]], options: [OptionsKey: Any] = [:]) {}; public func setData(_ d: Data, forPasteboardType: String) {}; public func data(forPasteboardType: String) -> Data? { nil }; public func data(forPasteboardType: String, inItemSet: IndexSet?) -> [Data]? { nil }; public var itemProviders: [NSItemProvider] { [] }; public func contains(pasteboardTypes: [String]) -> Bool { false }; public func setValue(_ v: Any, forPasteboardType: String) {}; public func value(forPasteboardType: String) -> Any? { nil }; public static let changedNotification = Notification.Name("") }
 public enum UIDatePickerStyle: Int { case automatic, wheels, compact, inline }
 public final class UIDatePicker: UIControl { public enum Mode: Int { case time, date, dateAndTime, countDownTimer }; public convenience init() { self.init(frame: .zero) }; public var datePickerMode = Mode.dateAndTime, preferredDatePickerStyle = UIDatePickerStyle.automatic, minuteInterval = 1, minimumDate: Date?, maximumDate: Date?, date = Date(), countDownDuration: TimeInterval = 0 }
 public final class UISelectionFeedbackGenerator: NSObject { public override init() {}; public func selectionChanged() {} }
@@ -273,8 +294,10 @@ public enum PHAccessLevel: Int { case addOnly = 1, readWrite }
 open class PHObject: NSObject { public var localIdentifier: String { "" } }
 public struct PHAssetEditOperation: Sendable { public static let delete = Self() ; public init() {} }
 public enum PHAssetEditOperationE: Int { case delete = 1, content, properties }
-public final class PHAsset: PHObject { public static func fetchAssets(with: PHFetchOptions?) -> PHFetchResult<PHAsset> { fatalError() }; public func canPerform(_ o: PHAssetEditOperationE) -> Bool { false } }
-public final class PHFetchOptions: NSObject { public override init() {}; public var fetchLimit = 0, includeHiddenAssets = false, includeAllBurstAssets = false, sortDescriptors: [NSSortDescriptor]? }
+public final class PHAsset: PHObject { public static func fetchAssets(with: PHFetchOptions?) -> PHFetchResult<PHAsset> { fatalError() }; public static func fetchAssets(with: PHAssetMediaType, options: PHFetchOptions?) -> PHFetchResult<PHAsset> { fatalError() }; public func canPerform(_ o: PHAssetEditOperationE) -> Bool { false } }
+public final class PHFetchOptions: NSObject { public override init() {}; public var fetchLimit = 0, includeHiddenAssets = false, includeAllBurstAssets = false, sortDescriptors: [NSSortDescriptor]?; public var includeAssetSourceTypes: PHAssetSourceType = [] }
+public struct PHAssetSourceType: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let typeUserLibrary = Self(rawValue: 1), typeCloudShared = Self(rawValue: 2), typeiTunesSynced = Self(rawValue: 4) }
+public enum PHAssetMediaType: Int { case unknown, image, video, audio }
 public final class PHFetchResult<T: AnyObject>: NSObject { public var count: Int { 0 }; public func object(at: Int) -> T { fatalError() }; public func enumerateObjects(_ b: @escaping (T, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {} }
 public final class PHAssetChangeRequest: NSObject { @discardableResult public static func creationRequestForAsset(from: UIImage) -> PHAssetChangeRequest { fatalError() }; @discardableResult public static func creationRequestForAssetFromImage(atFileURL: URL) -> PHAssetChangeRequest? { nil }; @discardableResult public static func creationRequestForAssetFromVideo(atFileURL: URL) -> PHAssetChangeRequest? { nil }; public static func deleteAssets(_ a: NSFastEnumeration) {} }
 public enum PHAssetResourceType: Int { case photo = 1, video }
@@ -287,7 +310,7 @@ public protocol PHPickerViewControllerDelegate: AnyObject { func picker(_ p: PHP
 public final class PHPickerViewController: UIViewController { public init(configuration: PHPickerConfiguration) { super.init(nibName: nil, bundle: nil) }; public required init?(coder: NSCoder) { nil }; public weak var delegate: PHPickerViewControllerDelegate? }
 
 // MARK: Vision / NaturalLanguage
-open class VNRequest: NSObject { public typealias CompletionHandler = (VNRequest, Error?) -> Void; public var usesCPUOnly = false }
+open class VNRequest: NSObject { public typealias CompletionHandler = (VNRequest, Error?) -> Void; public var usesCPUOnly = false; public func cancel() {} }
 public final class VNRecognizedText: NSObject { public var string: String { "" }; public var confidence: Float { 0 }; public func boundingBox(for: Range<String.Index>) throws -> VNRectangleObservation? { nil } }
 open class VNObservation: NSObject { public var confidence: Float { 0 } }; open class VNDetectedObjectObservation: VNObservation { public var boundingBox: CGRect { .zero } }; open class VNRectangleObservation: VNDetectedObjectObservation { public var topLeft: CGPoint { .zero } }
 public final class VNRecognizedTextObservation: VNRectangleObservation { public func topCandidates(_ n: Int) -> [VNRecognizedText] { [] } }
@@ -324,9 +347,13 @@ public enum WKNavigationType: Int { case linkActivated, formSubmitted, backForwa
 public enum WKNavigationActionPolicy: Int { case cancel, allow, download }
 public final class WKNavigationAction: NSObject { public var request: URLRequest { fatalError() }; public var navigationType: WKNavigationType { .other }; public var targetFrame: WKFrameInfo? { nil } }
 public final class WKFrameInfo: NSObject { public var isMainFrame: Bool { true } }
-public protocol WKNavigationDelegate: NSObjectProtocol { func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) }
+public protocol WKNavigationDelegate: NSObjectProtocol { func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void)
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error)
+    func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error)
+    func webViewWebContentProcessDidTerminate(_ webView: WKWebView) }
+extension WKNavigationDelegate { public func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {}; public func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {}; public func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {} }
 public final class WKNavigation: NSObject {}
-public final class WKWebView: UIView { public init(frame: CGRect, configuration: WKWebViewConfiguration) { super.init(frame: frame) }; public override init(frame: CGRect) { super.init(frame: frame) }; public required init?(coder: NSCoder) { nil }; @discardableResult public func load(_ r: URLRequest) -> WKNavigation? { nil }; @discardableResult public func loadHTMLString(_ s: String, baseURL: URL?) -> WKNavigation? { nil }; public func evaluateJavaScript(_ s: String, completionHandler: ((Any?, Error?) -> Void)? = nil) {}; public var url: URL? { nil }; public var title: String? { nil }; public func stopLoading() {}; public var isLoading: Bool { false }; public weak var navigationDelegate: WKNavigationDelegate?; @discardableResult public func loadFileURL(_ url: URL, allowingReadAccessTo: URL) -> WKNavigation? { nil } }
+public final class WKWebView: UIView { public var scrollView: UIScrollView { fatalError() }; public init(frame: CGRect, configuration: WKWebViewConfiguration) { super.init(frame: frame) }; public override init(frame: CGRect) { super.init(frame: frame) }; public required init?(coder: NSCoder) { nil }; @discardableResult public func load(_ r: URLRequest) -> WKNavigation? { nil }; @discardableResult public func loadHTMLString(_ s: String, baseURL: URL?) -> WKNavigation? { nil }; public func evaluateJavaScript(_ s: String, completionHandler: ((Any?, Error?) -> Void)? = nil) {}; public var url: URL? { nil }; public var title: String? { nil }; public func stopLoading() {}; public var isLoading: Bool { false }; public weak var navigationDelegate: WKNavigationDelegate?; @discardableResult public func loadFileURL(_ url: URL, allowingReadAccessTo: URL) -> WKNavigation? { nil } }
 public let WKWebsiteDataTypeCookies = "", WKWebsiteDataTypeDiskCache = "", WKWebsiteDataTypeMemoryCache = "", WKWebsiteDataTypeLocalStorage = "", WKWebsiteDataTypeSessionStorage = ""
 public final class WKWebsiteDataStore: NSObject { public static func nonPersistent() -> WKWebsiteDataStore { fatalError() }; public static func `default`() -> WKWebsiteDataStore { fatalError() }; public func removeData(ofTypes: Set<String>, modifiedSince: Date, completionHandler: @escaping () -> Void) {}; public static func allWebsiteDataTypes() -> Set<String> { [] } }
 public struct CLLocationCoordinate2D { public var latitude: Double, longitude: Double; public init(latitude: Double, longitude: Double) { self.latitude = latitude; self.longitude = longitude } }
@@ -349,11 +376,11 @@ open class BGTaskRequest: NSObject { public var earliestBeginDate: Date? }; publ
 public final class BGTaskScheduler: NSObject { public struct Error: Swift.Error { public enum Code: Int { case unavailable = 1, tooManyPendingTaskRequests, notPermitted }; public var code: Code }; public static var shared: BGTaskScheduler { fatalError() }; @discardableResult public func register(forTaskWithIdentifier: String, using: DispatchQueue?, launchHandler: @escaping (BGTask) -> Void) -> Bool { false }; public func submit(_ r: BGTaskRequest) throws {}; public func cancel(taskRequestWithIdentifier: String) {}; public func cancelAllTaskRequests() {} }
 public enum CNEntityType: Int { case contacts }; public enum CNAuthorizationStatus: Int { case notDetermined, restricted, denied, authorized, limited }
 public protocol CNKeyDescriptor {}; extension String: CNKeyDescriptor {}; extension NSString: CNKeyDescriptor {}
-public let CNContactIdentifierKey = "", CNContactGivenNameKey = "", CNContactPhoneNumbersKey = "", CNContactFamilyNameKey = "", CNLabelPhoneNumberMobile = ""
+public let CNContactIdentifierKey = "", CNContactGivenNameKey = "", CNContactPhoneNumbersKey = "", CNContactFamilyNameKey = "", CNLabelPhoneNumberMobile = "", CNLabelHome = ""
 public final class CNPhoneNumber: NSObject { public init(stringValue: String) {}; public var stringValue: String { "" } }
 public final class CNLabeledValue<V>: NSObject { public init(label: String?, value: V) {}; public var value: V { fatalError() } }
 open class CNContact: NSObject { public var identifier: String { "" }; open override func mutableCopy() -> Any { fatalError() } }
-public final class CNMutableContact: CNContact { public override init() {}; public var givenName = "", familyName = "", phoneNumbers: [CNLabeledValue<CNPhoneNumber>] = [] }
+public final class CNMutableContact: CNContact { public var emailAddresses: [CNLabeledValue<NSString>] = []; public override init() {}; public var givenName = "", familyName = "", phoneNumbers: [CNLabeledValue<CNPhoneNumber>] = [] }
 public final class CNSaveRequest: NSObject { public override init() {}; public func add(_ c: CNMutableContact, toContainerWithIdentifier: String?) {}; public func delete(_ c: CNMutableContact) {} }
 public final class CNContactFetchRequest: NSObject { public init(keysToFetch: [CNKeyDescriptor]) {} }
 public final class CNContactStore: NSObject { public override init() {}; public static func authorizationStatus(for: CNEntityType) -> CNAuthorizationStatus { .denied }; public func requestAccess(for: CNEntityType, completionHandler: @escaping (Bool, Error?) -> Void) {}; public func execute(_ r: CNSaveRequest) throws {}; public func enumerateContacts(with: CNContactFetchRequest, usingBlock: (CNContact, UnsafeMutablePointer<ObjCBool>) -> Void) throws {} }
@@ -419,3 +446,63 @@ public let kCVPixelFormatType_420YpCbCr8BiPlanarFullRange: UInt32 = 1, kCVPixelF
 public let kCVReturnSuccess: CVReturn = 0
 public let kCVImageBufferYCbCrMatrixKey: CFString = "", kCVImageBufferYCbCrMatrix_ITU_R_709_2: CFString = ""
 public func CVBufferCopyAttachment(_ b: CVBuffer, _ k: CFString, _ m: UnsafeMutablePointer<UInt32>?) -> CFTypeRef? { nil }
+public enum CLAuthorizationStatus: Int32 { case notDetermined, restricted, denied, authorizedAlways, authorizedWhenInUse }
+public protocol CLLocationManagerDelegate: NSObjectProtocol { func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) }
+public final class CLLocationManager: NSObject { public class func locationServicesEnabled() -> Bool { false }; public weak var delegate: CLLocationManagerDelegate?; public var authorizationStatus: CLAuthorizationStatus { .notDetermined }; public func requestWhenInUseAuthorization() {} }
+public final class CXCall: NSObject { public var uuid: UUID { UUID() }; public var isOutgoing: Bool { false }; public var isOnHold: Bool { false }; public var hasConnected: Bool { false }; public var hasEnded: Bool { false } }
+public protocol CXCallObserverDelegate: NSObjectProtocol { func callObserver(_ callObserver: CXCallObserver, callChanged call: CXCall) }
+public final class CXCallObserver: NSObject { public var calls: [CXCall] { [] }; public func setDelegate(_ delegate: CXCallObserverDelegate?, queue: DispatchQueue?) {} }
+public final class MPVolumeView: UIView {}
+open class UISlider: UIControl { public var value: Float = 0, minimumValue: Float = 0, maximumValue: Float = 1 }
+public let kSecReturnPersistentRef: CFString = ""
+public let kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly: CFString = ""
+public final class NEHotspotConfiguration: NSObject { public init(ssid: String) {}; public init(ssid: String, passphrase: String, isWEP: Bool) {}; public var joinOnce = false }
+public let NEHotspotConfigurationErrorDomain = ""; public enum NEHotspotConfigurationError: Int { case invalid = 0, invalidSSID, invalidWPAPassphrase, invalidWEPPassphrase, invalidEAPSettings, invalidHS20Settings, invalidHS20DomainName, userDenied, internalError, pending, systemConfiguration, unknown, joinOnceNotSupported, alreadyAssociated, applicationIsNotInForeground }
+public final class NEHotspotConfigurationManager: NSObject { public class var shared: NEHotspotConfigurationManager { fatalError() }; public func apply(_ c: NEHotspotConfiguration, completionHandler: ((Error?) -> Void)? = nil) {}; public func removeConfiguration(forSSID: String) {}; public func getConfiguredSSIDs(completionHandler: @escaping ([String]) -> Void) {} }
+public enum NEHotspotNetworkSecurityType: Int { case open = 0, WEP, personal, enterprise, unknown }
+public final class NEHotspotNetwork: NSObject { public class func fetchCurrent(completionHandler: @escaping (NEHotspotNetwork?) -> Void) {}; public var ssid: String { "" }; public var bssid: String { "" }; public var securityType: NEHotspotNetworkSecurityType { .open } }
+open class NEVPNProtocol: NSObject { public var serverAddress: String?, username: String?, passwordReference: Data?, identityReference: Data? }
+public enum NEVPNIKEAuthenticationMethod: Int { case none, certificate, sharedSecret }
+open class NEVPNProtocolIPSec: NEVPNProtocol { public var authenticationMethod = NEVPNIKEAuthenticationMethod.none, useExtendedAuthentication = false, sharedSecretReference: Data?, localIdentifier: String?, remoteIdentifier: String? }
+public final class NEVPNProtocolIKEv2: NEVPNProtocolIPSec {}
+public enum NEVPNStatus: Int { case invalid, disconnected, connecting, connected, reasserting, disconnecting }
+public final class NEVPNConnection: NSObject { public var status: NEVPNStatus { .invalid }; public func startVPNTunnel() throws {}; public func stopVPNTunnel() {} }
+public final class NEVPNManager: NSObject { public class func shared() -> NEVPNManager { fatalError() }; public func loadFromPreferences(completionHandler: @escaping (Error?) -> Void) {}; public func removeFromPreferences(completionHandler: ((Error?) -> Void)? = nil) {}; public func saveToPreferences(completionHandler: ((Error?) -> Void)? = nil) {}; public var protocolConfiguration: NEVPNProtocol?, localizedDescription: String?, isEnabled = false; public var connection: NEVPNConnection { fatalError() } }
+
+// CoreML và phần CoreML của Vision: chữ ký theo developer.apple.com/documentation/coreml, /vision (đọc 2026-12-22).
+public enum MLComputeUnits: Int { case cpuOnly = 0, cpuAndGPU = 1, all = 2; @available(iOS 16.0, *) case cpuAndNeuralEngine = 3 }
+public final class MLModelConfiguration: NSObject { public var computeUnits: MLComputeUnits = .all }
+public enum MLFeatureType: Int { case invalid = 0, int64 = 1, double = 2, string = 3, image = 4, multiArray = 5, dictionary = 6, sequence = 7, state = 8 }
+public enum MLMultiArrayDataType: Int { case double = 65600, float32 = 65568, int32 = 131104; @available(iOS 16.0, *) case float16 = 65552 }
+public final class MLMultiArray: NSObject { public init(dataPointer: UnsafeMutableRawPointer, shape: [NSNumber], dataType: MLMultiArrayDataType, strides: [NSNumber], deallocator: ((UnsafeMutableRawPointer) -> Void)?) throws {}; public var dataPointer: UnsafeMutableRawPointer { fatalError() }; public var dataType: MLMultiArrayDataType { .int32 }; public var shape: [NSNumber] { [] }; public var strides: [NSNumber] { [] }; public var count: Int { 0 } }
+public final class MLSequence: NSObject { public var type: MLFeatureType { .string }; public var stringValues: [String] { [] }; public var int64Values: [NSNumber] { [] } }
+public final class MLImageConstraint: NSObject {}
+public final class MLMultiArrayConstraint: NSObject { public var shape: [NSNumber] { [] }; public var dataType: MLMultiArrayDataType { .int32 } }
+public final class MLFeatureDescription: NSObject { public var name: String { "" }; public var type: MLFeatureType { .invalid }; public var isOptional: Bool { false }; public var multiArrayConstraint: MLMultiArrayConstraint? { nil }; public var imageConstraint: MLImageConstraint? { nil } }
+public struct MLModelMetadataKey: Hashable, RawRepresentable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue }; public static let description = Self(rawValue: ""), versionString = Self(rawValue: ""), author = Self(rawValue: ""), license = Self(rawValue: ""), creatorDefinedKey = Self(rawValue: "") }
+public final class MLModelDescription: NSObject { public var inputDescriptionsByName: [String: MLFeatureDescription] { [:] }; public var outputDescriptionsByName: [String: MLFeatureDescription] { [:] }; public var metadata: [MLModelMetadataKey: Any] { [:] }; public var classLabels: [Any]? { nil } }
+public final class MLFeatureValue: NSObject {
+    public struct ImageOption: Hashable {}
+    public convenience init(int64: Int64) { self.init() }; public convenience init(double: Double) { self.init() }; public convenience init(string: String) { self.init() }; public convenience init(multiArray: MLMultiArray) { self.init() }
+    public convenience init(dictionary: [AnyHashable: NSNumber]) throws { self.init() }; public convenience init(cgImage: CGImage, constraint: MLImageConstraint, options: [ImageOption: Any]?) throws { self.init() }
+    public var type: MLFeatureType { .invalid }; public var int64Value: Int64 { 0 }; public var doubleValue: Double { 0 }; public var stringValue: String { "" }; public var multiArrayValue: MLMultiArray? { nil }; public var dictionaryValue: [AnyHashable: NSNumber] { [:] }; public var imageBufferValue: CVPixelBuffer? { nil }; public var sequenceValue: MLSequence? { nil }
+}
+public protocol MLFeatureProvider { var featureNames: Set<String> { get }; func featureValue(for featureName: String) -> MLFeatureValue? }
+public final class MLDictionaryFeatureProvider: NSObject, MLFeatureProvider { public init(dictionary: [String: Any]) throws {}; public var featureNames: Set<String> { [] }; public func featureValue(for featureName: String) -> MLFeatureValue? { nil } }
+public protocol MLBatchProvider { var count: Int { get }; func features(at index: Int) -> MLFeatureProvider }
+public final class MLArrayBatchProvider: NSObject, MLBatchProvider { public init(array: [MLFeatureProvider]) {}; public var count: Int { 0 }; public func features(at index: Int) -> MLFeatureProvider { fatalError() } }
+public final class MLPredictionOptions: NSObject {}
+public final class MLModel: NSObject {
+    public class func compileModel(at modelURL: URL) throws -> URL { modelURL }
+    public convenience init(contentsOf url: URL, configuration: MLModelConfiguration) throws { self.init() }
+    public var modelDescription: MLModelDescription { MLModelDescription() }
+    public func prediction(from input: MLFeatureProvider, options: MLPredictionOptions) throws -> MLFeatureProvider { input }
+    public func predictions(from inputBatch: MLBatchProvider, options: MLPredictionOptions) throws -> MLBatchProvider { inputBatch }
+}
+public final class VNCoreMLModel: NSObject { public convenience init(for model: MLModel) throws { self.init() } }
+public enum VNImageCropAndScaleOption: UInt { case centerCrop = 0, scaleFit = 1, scaleFill = 2 }
+public final class VNCoreMLRequest: VNRequest { public convenience init(model: VNCoreMLModel) { self.init() }; public var imageCropAndScaleOption: VNImageCropAndScaleOption = .centerCrop; public var results: [VNObservation]? { nil } }
+public final class VNClassificationObservation: VNObservation { public var identifier: String { "" } }
+public final class VNRecognizedObjectObservation: VNDetectedObjectObservation { public var labels: [VNClassificationObservation] { [] } }
+public final class VNCoreMLFeatureValueObservation: VNObservation { public var featureValue: MLFeatureValue { MLFeatureValue() }; public var featureName: String { "" } }
+public final class VNPixelBufferObservation: VNObservation { public var pixelBuffer: CVPixelBuffer { fatalError() }; public var featureName: String? { nil } }
