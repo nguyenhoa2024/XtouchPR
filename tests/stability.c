@@ -91,7 +91,7 @@ int main(void){
     run(code,NULL);
     assert(!unlink(path) && !rmdir(dir));
     recover("local function f() return 1+f() end f()","stack overflow");
-    recover("local t={} for i=1,2000 do t={t} end assert(json.encode(t))","json.encode");
+    recover("local t={} for i=1,2000 do t={t} end assert(json.encode(t))","excessive nesting");
     recover("local t={} for i=1,2000 do t={t} end assert(plist.encode(t))","lồng quá sâu");
     recover("string.rep('x',257*1024*1024)","memory");
     puts("PASS stability");

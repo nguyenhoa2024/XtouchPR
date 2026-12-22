@@ -1,12 +1,12 @@
 -- string.* và table.* theo handbook: ví dụ của từng trang + trường hợp biên.
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
-eq(string.starts_with('Hello, XXTouch', 'Hello'), true) eq(string.starts_with('Hello, XXTouch', 'ello', 2), true) eq(string.starts_with('Hello', 'ello'), false) eq(string.starts_with('ab', 'abc'), false) eq(string.starts_with('abc', 'c', -1), true)
+eq(string.starts_with('Hello, XXTouch', 'Hello'), true) eq(string.starts_with('Hello, XXTouch', 'ello', 2), true) eq(string.starts_with('Hello', 'ello'), false) eq(string.starts_with('ab', 'abc'), false) eq(string.starts_with('abc', 'c', -1), false)      -- as the original: a position below 1 is 1
 eq(string.ends_with('Hello, XXTouch', 'XXTouch'), true) eq(string.ends_with('Hello, XXTouch', 'ello', 5), true) eq(string.ends_with('Hello', 'ell'), false) eq(string.ends_with('x', ''), true) eq(string.ends_with('Hello', 'o', 0), false)
 eq(string.to_hex('一些数据'), 'e4b880e4ba9be695b0e68dae') eq((string.to_hex('一些数据'):gsub('(..)', '\\x%1')), '\\xe4\\xb8\\x80\\xe4\\xba\\x9b\\xe6\\x95\\xb0\\xe6\\x8d\\xae')
 eq(string.to_hex('AB', '\\x'), '\\x41\\x42') eq(string.to_hex('AB', '0x', ','), '0x41,0x42,') eq(string.to_hex('AB', '%1', '%'), '%141%%142%') eq(('\0\255'):to_hex(), '00ff')
 eq(string.from_hex('e4b880e4ba9be695b0e68dae'), '一些数据') eq(string.from_hex('zz'), nil) eq(string.from_hex('abc'), nil) eq(string.from_hex(''), '')
 eq(#string.random('abc'), 6) local r = string.random('qwertyuiopasdfghjklzxcvbnm', 20, 1) assert(#r == 20 and r:match('^%l+$')) r = string.random('一二三四五六七八九十', 20, 3) eq(#r, 60) eq(utf8.len(r), 20) for _, c in utf8.codes(r) do assert(('一二三四五六七八九十'):find(utf8.char(c), 1, true)) end
-eq(string.random('', 5), '') eq(string.random('ab', 0), '') eq(string.random('a', 3), 'aaa') assert(not pcall(string.random, 'ab', 1e12) and not pcall(string.random, 'ab', 2, 0))
+assert(not pcall(string.random, '', 5)) eq(string.random('ab', 0), '') eq(string.random('a', 3), 'aaa') assert(not pcall(string.random, 'ab', 1e12) and not pcall(string.random, 'ab', 2, 0))
 for _, c in ipairs { { '', '', 0 }, { '1', '', 1 }, { '', '1', -1 }, { '1', '1', 0 }, { '1.0', '1', 0 }, { '1', '1.0', 0 }, { '1.', '1', 0 }, { '1.', '1.0', 0 }, { '1.1', '1.0', 1 }, { '1.0', '1.1', -1 }, { '1.1', '1.10', -1 }, { '1.2', '1.11', -1 }, { '1.1', '1.1.1', -1 },
   { '1.2', '1.1.1', 1 }, { '1.0', '0.99999', 1 }, { '1.10.1', '1.10', 1 }, { '1.2-4', '1.2-3', 1 }, { '1.2-3', '1.2.3', 0 }, { '1.2-4', '1.2.3.0', 1 }, { '1.2-4', '1.2.3.10', 1 }, { '1.2-4', '1.2.30.10', -1 }, { '1.2-3', '1.2.4', -1 }, { '2.2', '1.2', 1 }, { '2.2', '10.2', -1 },
   { '2..2', '2.2', 0 }, { '2.2.x.3', '2.2', 0 }, { 'x', '', 0 }, { '1.5', '1.005', 0 }, { '1.0', '1 0', 0 }, { '1.99999999999999999999998', '1.99999999999999999999999', -1 }, { '1.100000000000000000000', '1.99999999999999999999', 1 } } do eq(string.compare_version(c[1], c[2]), c[3]) end

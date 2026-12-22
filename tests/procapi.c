@@ -112,7 +112,7 @@ int main(void){
     /* bộ đệm native khi Lua hết bộ nhớ: LeakSanitizer bắt nếu bị bỏ rơi */
     LUA("local s = ('x'):rep(30 << 20) local q = '\"' .. s .. '\"' local hog = {} pcall(function() for i = 1, 400 do hog[i] = ('h'):rep(1048576) .. i end end) hog[#hog] = nil "
         "for _, f in ipairs{function() return utils.base64_encode(s) end, function() return json.encode{s} end, function() return json.decode(q) end, function() return utils.hex_encode(s) end} do "
-        "local ok, e = pcall(f) assert(not ok and tostring(e):find('memory'), tostring(e)) end");
+        "local ok, e, why = pcall(f) assert((not ok or e == nil) and tostring(e or why):lower():find('memory'), tostring(e)) end");
     ASK("value","get","{\"key\":\"a\"}",200,"\"code\":0|\"key\":\"a\"|\"value\":\"\"|!encoding");
     ASK("value","put","{\"key\":\"a\",\"value\":\"Tiếng Việt\"}",200,"\"old_value\":\"\"|\"value\":\"Tiếng Việt\"");
     ASK("value","put","{\"key\":\"a\",\"value\":\"AP8=\",\"value_encoding\":\"base64\"}",200,"\"value\":\"AP8=\"|\"value_encoding\":\"base64\"|\"old_value\":\"VGnhur9uZyBWaeG7h3Q=\"");

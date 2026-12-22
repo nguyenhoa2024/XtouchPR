@@ -1,0 +1,23 @@
+/* Shared by the C files of the std part. */
+#ifndef MOC_COMPAT_STD_H
+#define MOC_COMPAT_STD_H
+#include <stddef.h>
+#include <sys/types.h>
+#include "lua.h"
+#include "lauxlib.h"
+/* Runs the engine's hook once: raises on Stop/os.exit, waits while paused, delivers signals. Call it at least every 100 ms in blocking code. */
+extern void moc_lua_poll(lua_State *L);
+extern int moc_host_should_stop(void) __attribute__((weak));
+/* 1 in a child made by posix.fork: only this thread exists there, the host must not be called. */
+extern int moc_std_forked;
+void moc_std_track(pid_t pid);                               /* a child process this script started */
+void moc_std_untrack(pid_t pid);
+void moc_std_leave(lua_State *L);                            /* from moc_compat_leave */
+/* Waits for `pid` without blocking Stop. Same result as waitpid. */
+pid_t moc_std_waitpid(lua_State *L, pid_t pid, int *status, int options);
+/* Waits until `fd` is ready for `events` (poll flags). A non-blocking fd returns at once. */
+void moc_std_wait_fd(lua_State *L, int fd, short events);
+void moc_std_posix(lua_State *L);                            /* std_posix.c: luaopen_posix_* functions into the table on the top of the stack */
+void moc_std_libs(lua_State *L);                             /* std_libs.c: cjson, lfs, bit32, zlib, lzma */
+void moc_std_proc(lua_State *L);                             /* std_proc.c: processes, signals, popen */
+#endif

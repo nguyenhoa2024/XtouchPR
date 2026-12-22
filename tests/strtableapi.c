@@ -51,8 +51,8 @@ int main(void){
         "assert(#string.random('AB',5)==5, 'random len')\n"
         "do local s=string.random('AB',200) for i=1,#s do assert(s:sub(i,i)=='A' or s:sub(i,i)=='B','random charset') end end\n"
         "assert(string.random('XYZ',0)=='', 'random n=0')\n"
-        "assert(string.random('',3)=='', 'random charset rỗng')\n"
-        "assert(#string.random(nil,8)==8, 'random mặc định charset')\n"
+        "assert(not pcall(string.random,'',3), 'an empty pool is an error')\n"
+        "assert(not pcall(string.random) and not pcall(string.random,nil,8), 'the pool is required')\n"
 
         /* ---- table.deep_copy ---- */
         "do local a={x=1, nested={y=2, arr={3,4}}}\n"

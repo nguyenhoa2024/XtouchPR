@@ -13,7 +13,7 @@ eq((file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')), false) eq(file.read(d
 local l, e = file.list(dir .. 'nguon', true) eq(l, nil) assert(e:find('không đọc được', 1, true)) assert(sys.lchmod(dir .. 'nguon/kin', 448)) assert(file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')) eq(file.read(dir .. 'bak/kin/b'), 'b') eq(#file.list(dir .. 'nguon', true), 3)
 
 -- json: the body of a failed download (nil) gives nil, reason; plain cjson still raises; reading the configuration does not change it
-local v, why = json.decode(nil) eq(v, nil) assert(why:find('string expected', 1, true)) v, why = require('cjson.safe').decode(nil) eq(v, nil) assert(type(why) == 'string') bad('cjson', 'string expected', require('cjson').decode, nil) bad('json.decode()', 'got no value', json.decode)
+bad('json.decode(nil)', "bad argument #1(json) to 'json.decode' (string expected, got nil)", json.decode, nil) local v, why = require('cjson.safe').decode(nil) eq(v, nil) assert(type(why) == 'string') bad('cjson', 'string expected', require('cjson').decode, nil) bad('json.decode()', 'got no value', json.decode)
 local c = require('cjson').new() c.encode_number_precision(16) eq(c.encode_number_precision(), 16) local d = require('cjson').new() local before = d.encode({ 1 / 3 }) d.encode_number_precision() eq(d.encode({ 1 / 3 }), before)
 
 -- screen: the size does not change with screen.init, aliases return the old coordinate system

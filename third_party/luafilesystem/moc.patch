@@ -1,0 +1,24 @@
+--- a/src/lfs.c
++++ b/src/lfs.c
+@@ -167,8 +167,10 @@
+ #define _O_BINARY             0
+ #define lfs_setmode(file, m)   ((void)file, (void)m, 0)
+ #define STAT_STRUCT struct stat
++#ifndef STAT_FUNC                /* moc.patch: the app maps the original's paths */
+ #define STAT_FUNC stat
+ #define LSTAT_FUNC lstat
++#endif
+ 
+ #endif
+ 
+@@ -580,8 +582,8 @@
+   const char *newpath = luaL_checkstring(L, 2);
+ #ifndef _WIN32
+   return pushresult(L,
+-                    (lua_toboolean(L, 3) ? symlink : link) (oldpath,
+-                                                            newpath),
++                    lua_toboolean(L, 3) ? symlink(oldpath, newpath)          /* moc.patch: calls, not pointers, so that the paths are mapped */
++                                        : link(oldpath, newpath),
+                     NULL);
+ #else
+   int symbolic = lua_toboolean(L, 3);

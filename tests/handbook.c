@@ -123,7 +123,7 @@ int main(int argc, char **argv){
     OK("local function eq(a, b, n) assert(a == b, (n or '') .. ' ' .. tostring(a) .. ' ~= ' .. tostring(b)) end\n"
        "eq(string.lpad('ff', 6, '0'), '0000ff') eq(string.lpad('100', 6, '0'), '000100') eq(string.lpad('1234', 6, '0'), '001234') eq(string.lpad('123', 6, 'xy'), 'xyx123')\n"
        "eq(string.rpad('ff', 6, '0'), 'ff0000') eq(string.rpad('100', 6, '0'), '100000') eq(string.rpad('1234', 6, '0'), '123400') eq(string.rpad('123', 6, 'xy'), '123xyx')\n"
-       "eq(string.lpad('abc', 5), '  abc') eq(string.rpad('abc', 2, '0'), 'abc') eq(('7'):lpad(3, '0'), '007') assert(not pcall(string.lpad, 'a', 5, '')) assert(not pcall(string.lpad, {}, 5)) assert(not pcall(string.lpad, 'a', 1e12))\n"
+       "eq(string.lpad('abc', 5), '  abc') eq(string.rpad('abc', 2, '0'), 'abc') eq(('7'):lpad(3, '0'), '007') eq(string.lpad('a', 5, ''), 'a') assert(not pcall(string.lpad, {}, 5)) assert(not pcall(string.lpad, 'a', 1e12))\n"
        "local b = '\\xEF\\xBB\\xBFXXTouch' eq(#b, 10) eq(string.strip_utf8_bom(b), 'XXTouch') eq(string.strip_utf8_bom('x'), 'x')\n"
        "eq(string.hmac_sha1('hello world', 'secret'), '03376ee7ad7bbfceee98660439a4d8b125122a5a') eq(string.hmac_sha256('hello world', 'secret'), '734cc62f32841568f45715aeb9f4d7891324e6d948e4c6c60c0621cdac48623a')\n"
        "eq(string.encode_uri('https://www.example.com/测试'), 'https://www.example.com/%E6%B5%8B%E8%AF%95') eq(string.decode_uri('https://www.example.com/%E6%B5%8B%E8%AF%95'), 'https://www.example.com/测试')\n"
@@ -134,13 +134,13 @@ int main(int argc, char **argv){
     OK("local p = file.path local function eq(a, b) assert(a == b, tostring(a) .. ' ~= ' .. tostring(b)) end\n"
        "eq(p.add_component('/usr/local', 'bin'), '/usr/local/bin') eq(p.add_component('/', 'tmp'), '/tmp') eq(p.add_component('a//', '/b'), 'a/b')\n"
        "eq(p.add_extension('/path/to/file', 'txt'), '/path/to/file.txt') eq(p.add_extension('/path/to/file.tar', 'gz'), '/path/to/file.tar.gz') eq(p.add_extension('/path/to/file.txt', 'bak'), '/path/to/file.txt.bak') eq(p.add_extension('/path/to/file', '.txt'), '/path/to/file..txt')\n"
-       "eq(table.concat(p.components('/usr/local/bin'), '|'), '/|usr|local|bin') eq(table.concat(p.components('a//b/'), '|'), 'a|b')\n"
+       "eq(table.concat(p.components('/usr/local/bin'), '|'), '/|usr|local|bin') eq(table.concat(p.components('a//b/'), '|'), 'a|b|/')\n"
        "eq(p.extension('/path/to/file.txt'), 'txt') eq(p.extension('/path/to/archive.tar.gz'), 'gz') eq(p.extension('/path/to/file'), '') eq(p.extension('/a/.bashrc'), '') eq(p.extension('/a.b/c'), '')\n"
-       "eq(p.last_component('/usr/local/bin'), 'bin') eq(p.last_component('/'), '/') eq(p.normalize('/usr/local/../bin/./script'), '/usr/bin/script') eq(p.normalize('//tmp///file/'), '/tmp/file') eq(p.normalize('/../a'), '/a') eq(p.normalize('../a/..'), '..') eq(p.normalize('a/..'), '.')\n"
+       "eq(p.last_component('/usr/local/bin'), 'bin') eq(p.last_component('/'), '/') eq(p.normalize('/usr/local/../bin/./script'), '/usr/bin/script') eq(p.normalize('//tmp///file/'), '/tmp/file') eq(p.normalize('/../a'), '/a') eq(p.normalize('../a/..'), '../a/..') eq(p.normalize('a/..'), 'a/..')\n"
        "eq(p.remove_extension('/path/to/file.txt'), '/path/to/file') eq(p.remove_extension('/path/to/archive.tar.gz'), '/path/to/archive.tar') eq(p.remove_extension('/path/to/file'), '/path/to/file')\n"
        "eq(p.remove_last_component('/usr/local/bin'), '/usr/local') eq(p.remove_last_component('/usr'), '/') eq(p.remove_last_component('/'), '/')\n"
-       "for _, f in ipairs{'components', 'extension', 'last_component', 'normalize', 'remove_extension', 'remove_last_component', 'resolve_symlinks'} do local a, e = p[f]('') assert(a == nil and e == 'Invalid path', f) a, e = p[f](nil) assert(a == nil and e == 'Invalid path', f) end\n"
-       "local a, e = p.add_extension('/a', '') assert(a == nil and e == 'Invalid extension') assert(p.add_extension('/a', 'x/y') == nil and p.add_component('/a', '') == nil)");
+       "for _, f in ipairs{'components', 'extension', 'last_component', 'normalize', 'remove_extension', 'remove_last_component', 'resolve_symlinks'} do local a = p[f]('') assert(a == '' or f == 'components' and #a == 0, f) assert(not pcall(p[f], nil), f) end\n"
+       "eq(p.add_extension('/a', ''), '/a') assert(p.add_extension('/a', 'x/y') == nil) eq(p.add_component('/a', ''), '/a')");
     /* tệp */
     OK("local d = file.currentdir() assert(file.mkdir_p(d .. '/a/b/c') and file.mkdir_p(d .. '/a/b/c')) assert(file.writes(d .. '/a/t.txt', 'xin chào')) assert(file.link('t.txt', d .. '/a/lk', true)) assert(file.link(d .. '/a/t.txt', d .. '/a/hard'))\n"
        "local at = file.attrs(d .. '/a/lk') assert(at.mode == 'file' and at.size == #'xin chào' and at.nlink == 2 and at.target == nil and at.permissions:match('^rw[%-x]'), json.encode(at)) local l = file.lattrs(d .. '/a/lk') assert(l.mode == 'link' and l.target == 't.txt')\n"

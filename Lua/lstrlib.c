@@ -269,7 +269,13 @@ static int tonum (lua_State *L, int arg) {
   else {  /* check whether it is a numerical string */
     size_t len;
     const char *s = lua_tolstring(L, arg, &len);
-    return (s != NULL && lua_stringtonumber(L, s) == len + 1);
+    if (s == NULL || lua_stringtonumber(L, s) != len + 1) return 0;
+    if (lua_isinteger(L, -1)) {  /* XtouchPR: as Lua 5.3 of the original, "10" + 5 is 15.0 */
+      lua_Number n = lua_tonumber(L, -1);
+      lua_pop(L, 1);
+      lua_pushnumber(L, n);
+    }
+    return 1;
   }
 }
 
@@ -278,8 +284,8 @@ static void trymt (lua_State *L, const char *mtname) {
   lua_settop(L, 2);  /* back to the original arguments */
   if (l_unlikely(lua_type(L, 2) == LUA_TSTRING ||
                  !luaL_getmetafield(L, 2, mtname)))
-    luaL_error(L, "attempt to %s a '%s' with a '%s'", mtname + 2,
-                  luaL_typename(L, -2), luaL_typename(L, -1));
+    luaL_error(L, "attempt to perform arithmetic on a %s value",  /* XtouchPR: wording of Lua 5.3 */
+                  lua_typename(L, lua_type(L, tonum(L, 1) ? 2 : 1)));
   lua_insert(L, -3);  /* put metamethod before arguments */
   lua_call(L, 2, 1);  /* call metamethod */
 }
@@ -327,7 +333,34 @@ static int arith_unm (lua_State *L) {
 }
 
 
+/* XtouchPR: bitwise operators accept numerical strings, as in Lua 5.3 (5.4 dropped it). */
+static int bitop (lua_State *L, int op, const char *mtname) {
+  int i;
+  for (i = 1; i <= 2; i++) {
+    size_t len;
+    const char *s;
+    if (lua_type(L, i) == LUA_TNUMBER) { lua_pushvalue(L, i); continue; }
+    s = lua_type(L, i) == LUA_TSTRING ? lua_tolstring(L, i, &len) : NULL;
+    if (s == NULL || lua_stringtonumber(L, s) != len + 1) {
+      if (s == NULL && luaL_getmetafield(L, i, mtname)) { lua_pushvalue(L, 1); lua_pushvalue(L, 2); lua_call(L, 2, 1); return 1; }
+      return luaL_error(L, "attempt to perform bitwise operation on a %s value", luaL_typename(L, i));
+    }
+  }
+  if (op == LUA_OPBNOT) lua_pop(L, 1);
+  lua_arith(L, op);
+  return 1;
+}
+static int bit_and (lua_State *L) { return bitop(L, LUA_OPBAND, "__band"); }
+static int bit_or (lua_State *L) { return bitop(L, LUA_OPBOR, "__bor"); }
+static int bit_xor (lua_State *L) { return bitop(L, LUA_OPBXOR, "__bxor"); }
+static int bit_shl (lua_State *L) { return bitop(L, LUA_OPSHL, "__shl"); }
+static int bit_shr (lua_State *L) { return bitop(L, LUA_OPSHR, "__shr"); }
+static int bit_not (lua_State *L) { return bitop(L, LUA_OPBNOT, "__bnot"); }
+
+
 static const luaL_Reg stringmetamethods[] = {
+  {"__band", bit_and}, {"__bor", bit_or}, {"__bxor", bit_xor},
+  {"__shl", bit_shl}, {"__shr", bit_shr}, {"__bnot", bit_not},
   {"__add", arith_add},
   {"__sub", arith_sub},
   {"__mul", arith_mul},
@@ -1151,36 +1184,6 @@ static void addquoted (luaL_Buffer *b, const char *s, size_t len) {
 }
 
 
-/*
-** Serialize a floating-point number in such a way that it can be
-** scanned back by Lua. Use hexadecimal format for "common" numbers
-** (to preserve precision); inf, -inf, and NaN are handled separately.
-** (NaN cannot be expressed as a numeral, so we write '(0/0)' for it.)
-*/
-static int quotefloat (lua_State *L, char *buff, lua_Number n) {
-  const char *s;  /* for the fixed representations */
-  if (n == (lua_Number)HUGE_VAL)  /* inf? */
-    s = "1e9999";
-  else if (n == -(lua_Number)HUGE_VAL)  /* -inf? */
-    s = "-1e9999";
-  else if (n != n)  /* NaN? */
-    s = "(0/0)";
-  else {  /* format number as hexadecimal */
-    int  nb = lua_number2strx(L, buff, MAX_ITEM,
-                                 "%" LUA_NUMBER_FRMLEN "a", n);
-    /* ensures that 'buff' string uses a dot as the radix character */
-    if (memchr(buff, '.', nb) == NULL) {  /* no dot? */
-      char point = lua_getlocaledecpoint();  /* try locale point */
-      char *ppoint = (char *)memchr(buff, point, nb);
-      if (ppoint) *ppoint = '.';  /* change it to a dot */
-    }
-    return nb;
-  }
-  /* for the fixed representations */
-  return l_sprintf(buff, MAX_ITEM, "%s", s);
-}
-
-
 static void addliteral (lua_State *L, luaL_Buffer *b, int arg) {
   switch (lua_type(L, arg)) {
     case LUA_TSTRING: {
@@ -1189,19 +1192,11 @@ static void addliteral (lua_State *L, luaL_Buffer *b, int arg) {
       addquoted(b, s, len);
       break;
     }
-    case LUA_TNUMBER: {
-      char *buff = luaL_prepbuffsize(b, MAX_ITEM);
-      int nb;
-      if (!lua_isinteger(L, arg))  /* float? */
-        nb = quotefloat(L, buff, lua_tonumber(L, arg));
-      else {  /* integers */
-        lua_Integer n = lua_tointeger(L, arg);
-        const char *format = (n == LUA_MININTEGER)  /* corner case? */
-                           ? "0x%" LUA_INTEGER_FRMLEN "x"  /* use hex */
-                           : LUA_INTEGER_FMT;  /* else use default format */
-        nb = l_sprintf(buff, MAX_ITEM, format, (LUAI_UACINT)n);
-      }
-      luaL_addsize(b, nb);
+    case LUA_TNUMBER: {  /* XtouchPR: quoted text, as the original's Lua 5.3 */
+      size_t len;
+      const char *t = luaL_tolstring(L, arg, &len);
+      lua_replace(L, arg);
+      addquoted(b, t, len);
       break;
     }
     case LUA_TNIL: case LUA_TBOOLEAN: {
