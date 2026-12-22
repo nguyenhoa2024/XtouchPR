@@ -12,3 +12,19 @@ do
   local body = lazy('ftp', ftp.download, ftp.upload)
   for _, k in ipairs { 'list', 'size', 'rmf', 'download', 'upload' } do ftp[k] = body(k) end
 end
+do
+  local http, m = http, nil local function body() m = m or N.load('http')(P, N) return m end
+  local old = http.request
+  for _, k in ipairs { 'cookies_for_url', 'escape', 'unescape', 'form_urlencoded_to_table', 'new_proxy_session', 'sse' } do http[k] = function(...) return body()[k](...) end end
+  http.request = function(...) return body().request(old)(...) end
+  local session = { cookies_for_url = http.cookies_for_url, delete_cookies_for_url = function(...) return body().delete_cookies_for_url(...) end,
+    form_urlencoded_to_table = http.form_urlencoded_to_table, table_to_form_urlencoded = http.table_to_form_urlencoded, request = http.request }
+  for method in pairs(P.http_method) do
+    local k = method:lower() session[k] = http[k]
+    http[k .. '_stream'] = function(...) return body().stream('http.' .. k .. '_stream', method)(...) end session[k .. '_stream'] = http[k .. '_stream']
+  end
+  http.request_stream = function(...) return body().stream('http.request_stream')(...) end session.request_stream = http.request_stream
+  N.session_mt.__index, N.session_mt.__tostring = session, function(s) return body().text[s] or 'proxy_session_object' end
+  simple_http = simple_http or {}
+  simple_http.get = function(...) return body().simple_get(...) end simple_http.post = function(...) return body().simple_post(...) end
+end

@@ -13,4 +13,4 @@ eq((ftp.rmf(F .. '/d')), false, 'a folder is not deleted') eq((ftp.rmf(F .. '/')
 for _, n in ipairs { 'list', 'size', 'rmf' } do local ok, e = pcall(ftp[n]) eq(ok, false, n) assert(e:find('bad argument #1 to ', 1, true) and e:find('(string expected, got no value)', 1, true), e) end
 local p = os.getenv('FTP_TMP') .. '/dl' local ok, i = ftp.download(F .. '/a.txt', p) eq(ok, true, 'download') eq(i.resource_size .. ' ' .. i.size_download .. ' ' .. i.start_pos, '5 5 0', 'info') eq(file.reads(p), 'hello', 'data')
 two('download none', false, 'No such file `' .. F .. '/none`.', ftp.download(F .. '/none', p)) two('download refused', false, "Couldn't connect to server", ftp.download('ftp://127.0.0.1:1/a', p))
-print('FTP OK')
+sys.log('FTP OK')

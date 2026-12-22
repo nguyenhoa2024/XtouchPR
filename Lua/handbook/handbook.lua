@@ -825,7 +825,7 @@ do
     end
     return ''
   end
-  local function send(method, o, has_body, raw)
+  local function prepare(method, o, has_body, raw)                                                -- url, headers, body
     local url = with_query(str(o.url, 1, 'http'), o.params)
     local headers, body, mime = {}, nil, nil
     if has_body then
@@ -837,8 +837,13 @@ do
       elseif not o.multipart then headers[k], mime = v, nil end
     end
     if mime then headers['Content-Type'] = mime end
+    return raw and url or P.escape_url(url), headers, body
+  end
+  P.http_prepare = prepare
+  local function send(method, o, has_body, raw)
+    local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
     local progress = o.progress
-    local job <close>, err = P.http(method, raw and url or P.escape_url(url), headers, body, o.timeout or 10,
+    local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
       method ~= 'HEAD' and o.download_file or nil, progress and (o.progress_interval_ms or 0) or nil)
     if not job then return nil, err end
     while not job:done() do
@@ -860,13 +865,17 @@ do
     local out = {} for k, v in pairs(h) do out[#out+1] = '  ' .. quoted(k) .. ' : ' .. quoted(v) end
     return '{\n' .. table.concat(out, ',\n') .. '\n}'
   end
+  function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
+  end
   local function limited(v, name)                                                                 -- argument 2: seconds
     if v == nil or tonumber(v) then return tonumber(v) end
     error(("bad argument #2(timeout) to 'http.%s' (opt.number expected, got %s)"):format(name, type(v)), 3)
   end
   function P.http_call(method, url, timeout, headers, data, raw)
     local name = method:lower() if method:find('[^%w_-]') or method == '' then error('http: bad method', 3) end
-    return http[name] and P.http_method[method:upper()] and http[name](url, timeout, headers, data, raw) or P.make_http(method:upper())(url, timeout, headers, data, raw)
+    local call = P.http_method[method:upper()] and http[name] or P.make_http(method:upper()) return call(url, timeout, headers, data, raw)
   end
   P.http_method = {}
   function P.make_http(method)
@@ -889,7 +898,7 @@ do
       local body, code, h = send(method, o, has_body, raw)
       if not body then
         if tostring(code):find('hết thời gian chờ', 1, true) then return -1, nil, nil end
-        return -1, '', code
+        return -1, '', P.url_error(code, o.url)
       end
       return code, P.header_json(h), method == 'HEAD' and '' or body
     end
@@ -923,15 +932,19 @@ function http.download(url, path, timeout, resume, callback, chunk)
     sys.msleep(4)
   end
   local total, start, count, speed = P.http_result(job)
-  if not total then return false, start end
+  if not total then                                                                               -- the wording of the original (libcurl)
+    local no = tostring(start):match('%[(%-%d+)%]$') local t = { ['-1004'] = "Couldn't connect to server", ['-1003'] = "Couldn't resolve host name", ['-1001'] = 'Timeout was reached', ['-1005'] = 'Transferred a partial file', ['-1002'] = 'Unsupported protocol' }
+    return false, t[no] or start
+  end
   return true, info(total, start, count, speed)
 end
 
 add(http, 'table_to_form_urlencoded', function(t)
-  if type(t) ~= 'table' then error('http.table_to_form_urlencoded: cần bảng', 2) end
-  local enc, out = string.encode_uri_component, {}
+  if type(t) ~= 'table' then return nil end
+  local out = {}
+  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
   local function put(key, v, depth)
-    if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(tostring(v)) return end
+    if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(v) return end
     if depth > 32 then error('http.table_to_form_urlencoded: lồng quá sâu', 3) end
     -- Integer keys 1..n are renumbered from 0 as in the docs (holes keep their index); every other key is sent too.
     local nums, ks, by = {}, {}, {} for k, x in pairs(v) do if math.type(k) == 'integer' and k >= 1 then nums[#nums + 1] = k else k = tostring(k) ks[#ks + 1] = k by[k] = x end end

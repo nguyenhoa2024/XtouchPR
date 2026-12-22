@@ -1,9 +1,12 @@
 /* Natives of net.lua. See compat.h. */
 #include "compat.h"
 #include "extlibs/extlibs.h"
+#include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 extern const MocLuaModule MOC_COMPAT_NET_LUA[];
 extern int moc_load_compat_net_ftp(lua_State *L);
+extern int moc_load_compat_net_http(lua_State *L);
 /* package.preload entry of an embedded module: compiled at the first require. */
 static int module_open(lua_State *L) {
     const MocLuaModule *m = lua_touserdata(L, lua_upvalueindex(1));
@@ -24,10 +27,59 @@ static int l_preload(lua_State *L) {
 }
 /* load(name): the compiled chunk of net_<name>.lua. */
 static int l_load(lua_State *L) {
-    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}};
+    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"http", moc_load_compat_net_http}};
     const char *name = luaL_checkstring(L, 1);
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(PART[i].name, name)) return PART[i].load(L) ? lua_error(L) : 1;
     return luaL_error(L, "net: %s", name);
 }
-static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {NULL, NULL}};
-void moc_compat_net(lua_State *L) { luaL_setfuncs(L, FNS, 0); }
+/* ---------- streamed requests (iOS/CompatNet.swift). WEAK: a build without that file has no streams. ---------- */
+extern void *moc_host_net_open(const char *spec, const void *body, size_t n, void *session, char **err) __attribute__((weak));
+extern int moc_host_net_poll(void *h, size_t limit, int *status, char **headers, unsigned char **data, size_t *n, char **err, int64_t *counts) __attribute__((weak));
+extern void moc_host_net_close(void *h) __attribute__((weak));
+extern void *moc_host_net_session(const char *spec) __attribute__((weak));
+extern void moc_host_net_session_free(void *h) __attribute__((weak));
+extern char *moc_host_net_cookies(const char *url, int remove) __attribute__((weak));
+#define REQ_MT "moc.net_request"
+#define SESSION_MT "proxy_session_object"
+static int no_host(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "http: this build has no streaming host"); return 2; }
+static void push_free(lua_State *L, char *s) { if (s) lua_pushstring(L, s); else lua_pushnil(L); free(s); }
+/* net_open(spec JSON, body | nil, session | nil) -> request | nil, reason */
+static int l_net_open(lua_State *L) {
+    size_t n = 0; const char *spec = luaL_checkstring(L, 1), *body = luaL_optlstring(L, 2, NULL, &n);
+    void **s = lua_isnoneornil(L, 3) ? NULL : luaL_checkudata(L, 3, SESSION_MT);
+    if (!moc_host_net_open) return no_host(L);
+    void **p = lua_newuserdatauv(L, sizeof *p, 0); *p = NULL; luaL_setmetatable(L, REQ_MT);
+    char *err = NULL; *p = moc_host_net_open(spec, body, n, s ? *s : NULL, &err);
+    if (*p) { free(err); return 1; }
+    lua_pushnil(L); push_free(L, err ? err : strdup("http: cannot start the request")); return 2;
+}
+/* request:poll(limit) -> ready, done, status, header lines | nil, data | nil, failure | nil, sent, to send, received, to receive */
+static int l_req_poll(lua_State *L) {
+    void **p = luaL_checkudata(L, 1, REQ_MT); lua_Integer limit = luaL_optinteger(L, 2, 1 << 20); luaL_argcheck(L, *p, 1, "closed request");
+    int status = -1; char *headers = NULL, *err = NULL; unsigned char *data = NULL; size_t n = 0; int64_t c[4] = {0};
+    int r = moc_host_net_poll(*p, limit < 1 ? 1 : (size_t)limit, &status, &headers, &data, &n, &err, c);
+    luaL_checkstack(L, 12, NULL); lua_pushboolean(L, r & 1); lua_pushboolean(L, r & 2); lua_pushinteger(L, status); push_free(L, headers);
+    if (data) lua_pushlstring(L, (const char *)data, n); else lua_pushnil(L);
+    free(data); push_free(L, err); for (int i = 0; i < 4; i++) lua_pushinteger(L, (lua_Integer)c[i]);
+    return 10;
+}
+static int l_req_close(lua_State *L) { void **p = luaL_checkudata(L, 1, REQ_MT); if (*p) { void *h = *p; *p = NULL; moc_host_net_close(h); } return 0; }
+static int l_session(lua_State *L) {
+    const char *spec = luaL_checkstring(L, 1); if (!moc_host_net_session) return no_host(L);
+    void **p = lua_newuserdatauv(L, sizeof *p, 1); *p = NULL; luaL_setmetatable(L, SESSION_MT);
+    *p = moc_host_net_session(spec); if (!*p) return luaL_error(L, "http: proxy session"); return 1;
+}
+static int l_session_gc(lua_State *L) { void **p = luaL_checkudata(L, 1, SESSION_MT); if (*p) { moc_host_net_session_free(*p); *p = NULL; } return 0; }
+static int l_cookies(lua_State *L) {
+    const char *url = luaL_checkstring(L, 1); char *s = moc_host_net_cookies ? moc_host_net_cookies(url, lua_toboolean(L, 2)) : NULL;
+    push_free(L, s ? s : strdup("")); return 1;
+}
+static void http_types(lua_State *L) {                      /* leaves the metatable of proxy sessions in N.session_mt */
+    static const luaL_Reg req[] = {{"poll", l_req_poll}, {"close", l_req_close}, {"__gc", l_req_close}, {"__close", l_req_close}, {NULL, NULL}};
+    if (luaL_newmetatable(L, REQ_MT)) { luaL_setfuncs(L, req, 0); lua_pushvalue(L, -1); lua_setfield(L, -2, "__index"); lua_pushboolean(L, 0); lua_setfield(L, -2, "__metatable"); }
+    lua_pop(L, 1);
+    if (luaL_newmetatable(L, SESSION_MT)) { lua_pushcfunction(L, l_session_gc); lua_setfield(L, -2, "__gc"); }
+    lua_setfield(L, -2, "session_mt");
+}
+static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {"net_open", l_net_open}, {"net_session", l_session}, {"net_cookies", l_cookies}, {NULL, NULL}};
+void moc_compat_net(lua_State *L) { luaL_setfuncs(L, FNS, 0); http_types(L); }

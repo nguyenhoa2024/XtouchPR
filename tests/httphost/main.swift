@@ -62,7 +62,7 @@ for start in [Int64(0), 2] {                 // trang báo lỗi: bên nhận đ
     precondition(state.status == 404 && state.bytes.isEmpty && error != nil)
 }
 precondition(test("progress", 0).0.status == 200)
-precondition(test("timeout", 0).1?.contains("hết thời gian") == true)
+precondition(test("timeout", 0).1?.contains("[-1001]") == true)
 precondition(test("timeout", 0, true).1?.contains("đã dừng") == true)
 precondition(test("progress", -1).0.progress.last == 3)
 print("HTTPHOST OK")

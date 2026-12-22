@@ -184,7 +184,7 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
 
     guard let urlC, let raw = String(validatingUTF8: urlC), let u = URL(string: raw),
           let scheme = u.scheme?.lowercased(), ["http", "https"].contains(scheme),
-          let host = u.host, !host.isEmpty, u.user == nil, u.password == nil,
+          let host = u.host, !host.isEmpty,
           (1...65535).contains(u.port ?? 80) else {
         errOut?.pointee = cdup("http: url không hợp lệ")
         return 1
@@ -257,8 +257,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         errOut?.pointee = cdup("http: đã dừng theo yêu cầu")
         return 1
     }
+    if !timedOut, collector.response != nil, (collector.failure as NSError?)?.code == NSURLErrorTimedOut { timedOut = true }      // the system's timer may win the race
     if timedOut {
-        errOut?.pointee = cdup("http: hết thời gian chờ (\(Int(total))s)")
+        errOut?.pointee = cdup(collector.response == nil ? "http: The request timed out. [-1001]" : "http: hết thời gian chờ (\(Int(total))s)")   // no answer at all: the system's own error
         return 1
     }
     if collector.refused != 0 {

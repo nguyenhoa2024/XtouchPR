@@ -128,7 +128,7 @@ __attribute__((weak)) int moc_host_device_action(const char *key, double arg, ch
      thêm header "X-Status: ok".
    - url "test://fail": trả lỗi mạng với *err.
    - khác: lỗi "url không hỗ trợ". */
-int moc_host_http(const char *method, const char *url, const char *headers,
+__attribute__((weak)) int moc_host_http(const char *method, const char *url, const char *headers,
                   const void *body, size_t bodylen, double timeout_s,
                   long *status, char **resp_headers, char **resp_body,
                   size_t *resp_len, char **err){
