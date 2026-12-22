@@ -6,7 +6,13 @@ N.preload(preload)
 preload.coxpcall = preload.coxpcall or function() return { pcall = pcall, xpcall = xpcall, running = coroutine.running } end
 for _, k in ipairs { 'yaml', 'zlib' } do preload[k] = preload[k] or function() return N.open(k) end end
 for _, k in ipairs { 'socket.unix', 'socket.serial' } do preload[k] = preload[k] or function() require 'socket.core' return N.open(k) end end      -- socket.core honours the switch in Settings
+if N.open('ssl.core', true) then                                                                    -- replaces the "no TLS" entries of Lua/extlibs
+  for _, k in ipairs { 'ssl.core', 'ssl.context', 'ssl.x509', 'ssl.config' } do preload[k] = function() require 'socket.core' return N.open(k) end end
+  preload.ssl, preload['ssl.https'], preload.https = preload['luasec.ssl'], preload['luasec.ssl.https'], preload['luasec.https']
+end
+preload['luasec.ssl'], preload['luasec.ssl.https'], preload['luasec.https'] = nil, nil, nil
 preload.bit32 = preload.bit32 or function() return N.load('bit32')() end
+preload.ev = preload.ev or function() return N.load('ev')(N) end
 preload.sz = preload.sz or function() return N.load('sz')()() end
 preload.alerthelper = preload.alerthelper or function() return N.load('misc')() end
 -- No public description of its arguments: it says so instead of pretending to verify something.

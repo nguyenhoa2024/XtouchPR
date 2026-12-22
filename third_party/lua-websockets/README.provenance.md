@@ -3,14 +3,14 @@
 - Upstream: https://github.com/lipp/lua-websockets
 - Version: master, commit 1c6e94b27fe7cb157877987fba86299fb326be0c
 - Licence: MIT (LICENSE)
-- Files are unmodified and embedded in Lua/compat/net_modules_embed.c; loaded by require() only.
+- Embedded in Lua/compat/net_modules_embed.c; loaded by require() only. Unmodified except websocket/client_ev.lua: socket.tcp4() instead of socket.tcp(), which has no descriptor before connect since LuaSocket 3.
 
 | file | sha256 |
 | --- | --- |
 | websocket.lua | a96f417d4654f3397b17f613f82bf1d709419c5a879fc501188ea827051d5c40 |
 | websocket/bit.lua | de49b1178250eadebe03002b9efa6276f5154a30da2629dafcf8bf4a9850c68e |
 | websocket/client_copas.lua | 18fea9c36aa7cdffc3acca606ef31d1f333c43d34ac319cec23752bafb5797c8 |
-| websocket/client_ev.lua | ae506eb6fff891d93af416f6d3817a5627d3e4fa6fbe90b6d3b6a7861b1ca270 |
+| websocket/client_ev.lua | 4c79dc4aa35e54c499663d83612f03ba0b8611c68b5773a30b114381a1fad1c8 |
 | websocket/client.lua | 56d81b390478fad582d8321357c994642dbb5a0f67778b39082e1af744f2d91b |
 | websocket/client_sync.lua | 08cfa591f061579853d6cccd50ea9aa878edd0098da98fde8f0bf1bd11258ef6 |
 | websocket/ev_common.lua | 4b916a4893018c37b3663d71df3d35ffa9aef52db170759a6e656c0957b7f98f |
