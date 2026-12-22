@@ -4,6 +4,7 @@
 #include "MatrixDict.h"
 #include <ctype.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -145,8 +146,70 @@ static int l_resize(lua_State *L){
     if(rc) return luaL_error(L,"%s: hết bộ nhớ",who);
     moc_img_unmultiply(d,(int)w,(int)h); lua_pushvalue(L,-2); return 1;
 }
+/* ---------- Vision (iOS/CompatImage.swift) ---------- */
+/* kind: "codes", "rectangles", "translation". Pixels are premultiplied RGBA; the second picture may be NULL. 0 = *out is JSON, otherwise the reason; malloc'ed. */
+extern int moc_host_vision(const char *kind, const unsigned char *rgba, int w, int h, const unsigned char *other, int ow, int oh, const char *options, char **out) __attribute__((weak));
+typedef struct { char *s; } Text;
+static int text_gc(lua_State *L){ Text *t=(Text*)lua_touserdata(L,1); free(t->s); t->s=NULL; return 0; }
+static int l_vision(lua_State *L){                                          /* (kind, image, options as JSON[, second image]) -> JSON | nil, reason */
+    const char *kind=luaL_checkstring(L,1), *options=luaL_optstring(L,3,"{}"); Img *im=moc_img_live(L,2), *two=lua_isnoneornil(L,4)?NULL:moc_img_live(L,4);
+    if(!moc_host_vision){ lua_pushnil(L); lua_pushfstring(L,"%s: chỉ có trên iOS (Vision)",kind); return 2; }
+    if(im->w<1 || im->h<1 || (two && (two->w<1 || two->h<1))){ lua_pushnil(L); lua_pushfstring(L,"%s: ảnh rỗng",kind); return 2; }
+    Text *t=(Text*)lua_newuserdatauv(L,sizeof *t,0); t->s=NULL; lua_createtable(L,0,1); lua_pushcfunction(L,text_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    const unsigned char *a=moc_img_multiplied(L,im), *b=two?moc_img_multiplied(L,two):NULL;
+    int rc=moc_host_vision(kind,a,im->w,im->h,b,two?two->w:0,two?two->h:0,options,&t->s);
+    if(moc_img_stop()) return moc_img_stop_error(L);
+    if(rc) lua_pushnil(L);
+    lua_pushstring(L,t->s?t->s:"Vision"); return rc?2:1;
+}
+
+/* ---------- Core Graphics and UIKit objects, for scripts that call Objective-C themselves ---------- */
+/* Pointers are light userdata; a new_... result belongs to the script until release_... */
+#ifdef __APPLE__
+#include <dlfcn.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+typedef struct { double x, y, w, h; } Rect;
+#define CG(NAME,TYPE) ((TYPE)dlsym(RTLD_DEFAULT,NAME))
+static void *context(void *pixels, int w, int h){                            /* premultiplied RGBA */
+    void *space=CG("CGColorSpaceCreateDeviceRGB",void*(*)(void))(); if(!space) return NULL;
+    void *c=CG("CGBitmapContextCreate",void*(*)(void*,size_t,size_t,size_t,size_t,void*,uint32_t))(pixels,(size_t)w,(size_t)h,8,(size_t)w*4,space,1|4<<12);      /* premultiplied last, 32 bit big endian */
+    CG("CGColorSpaceRelease",void(*)(void*))(space); return c;
+}
+static void *to_cgimage(lua_State *L, Img *im){
+    if(im->w<1 || im->h<1) return NULL;
+    void *c=context((void*)(uintptr_t)moc_img_multiplied(L,im),im->w,im->h); if(!c) return NULL;
+    void *r=CG("CGBitmapContextCreateImage",void*(*)(void*))(c); CG("CGContextRelease",void(*)(void*))(c); return r;      /* copies the pixels */
+}
+static int from_cgimage(lua_State *L, void *image, const char *error){
+    if(!image || CG("CFGetTypeID",unsigned long(*)(void*))(image)!=CG("CGImageGetTypeID",unsigned long(*)(void))()){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    size_t w=CG("CGImageGetWidth",size_t(*)(void*))(image), h=CG("CGImageGetHeight",size_t(*)(void*))(image); if(w<1 || h<1 || w>65535 || h>65535){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+    memset(d,0,w*h*4); void *c=context(d,(int)w,(int)h); if(!c){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    Rect r={0,0,(double)w,(double)h}; CG("CGContextDrawImage",void(*)(void*,Rect,void*))(c,r,image); CG("CGContextRelease",void(*)(void*))(c); moc_img_unmultiply(d,(int)w,(int)h); return 1;
+}
+static void *pointer(lua_State *L){ return lua_islightuserdata(L,1)?lua_touserdata(L,1):NULL; }
+static id uiimage(lua_State *L){ id o=(id)pointer(L); Class c=objc_getClass("UIImage"); return o && c && ((signed char(*)(id,SEL,Class))objc_msgSend)(o,sel_registerName("isKindOfClass:"),c)?o:NULL; }
+static int l_new_cgimage(lua_State *L){ void *r=to_cgimage(L,moc_img_live(L,1)); if(r) lua_pushlightuserdata(L,r); else lua_pushnil(L); return 1; }
+static int l_new_uiimage(lua_State *L){
+    void *g=to_cgimage(L,moc_img_live(L,1)); id c=(id)objc_getClass("UIImage"); if(!g || !c){ if(g) CG("CGImageRelease",void(*)(void*))(g); lua_pushnil(L); return 1; }
+    id o=((id(*)(id,SEL,void*))objc_msgSend)(((id(*)(id,SEL))objc_msgSend)(c,sel_registerName("alloc")),sel_registerName("initWithCGImage:"),g); CG("CGImageRelease",void(*)(void*))(g); lua_pushlightuserdata(L,(void*)o); return 1;
+}
+static int l_load_cgimage(lua_State *L){ return from_cgimage(L,pointer(L),"image.load_cgimage: invalid CGImageRef."); }
+static int l_load_uiimage(lua_State *L){ id o=uiimage(L); return from_cgimage(L,o?((void*(*)(id,SEL))objc_msgSend)(o,sel_registerName("CGImage")):NULL,"image.load_uiimage: invalid UIImage."); }
+static int l_release_cgimage(lua_State *L){ void *p=pointer(L); if(p && CG("CFGetTypeID",unsigned long(*)(void*))(p)==CG("CGImageGetTypeID",unsigned long(*)(void))()) CG("CGImageRelease",void(*)(void*))(p); return 0; }
+static int l_release_uiimage(lua_State *L){ id o=uiimage(L); if(o) ((void(*)(id,SEL))objc_msgSend)(o,sel_registerName("release")); return 0; }
+#else
+static int l_new_cgimage(lua_State *L){ moc_img_live(L,1); lua_pushnil(L); lua_pushliteral(L,"chỉ có trên iOS (Core Graphics)"); return 2; }
+#define l_new_uiimage l_new_cgimage
+static int l_load_cgimage(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"image.load_cgimage: invalid CGImageRef."); return 2; }
+static int l_load_uiimage(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"image.load_uiimage: invalid UIImage."); return 2; }
+static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
+#define l_release_uiimage l_release_cgimage
+#endif
 static const luaL_Reg FNS[] = {
     {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
+    {"vision",l_vision}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);

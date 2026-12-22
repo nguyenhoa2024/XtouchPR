@@ -242,22 +242,26 @@ static inline void shp_fft2(double *v, int w, int h, const double *tw, const dou
     if(dir>0) for(int y=0;y<rows;y++) shp_fft(v+2*(size_t)y*(size_t)w,w,tw,dir);
 }
 
-/* Tương quan chéo của hai mặt phẳng số thực: out[(ih-th+1)*(iw-tw+1)] = tổng img*tpl. FFT theo khối; hai khối ngang đi chung một biến đổi phức. Mã trả về như trên. */
-static inline int shp_correlate(const float *img, int iw, int ih, const float *tpl, int tw, int th, int (*stop)(void), float *out){
+/* Tương quan chéo của hai mặt phẳng số thực (planes > 1: cộng qua các mặt phẳng nằm liền nhau): out[(ih-th+1)*(iw-tw+1)] = tổng img*tpl. FFT theo khối; hai khối ngang đi chung một biến đổi phức. Mã trả về như trên. */
+static inline int shp_correlate_planes(const float *img, int iw, int ih, const float *tpl, int tw, int th, int planes, int (*stop)(void), float *out){
     int ow=iw-tw+1, oh=ih-th+1, fw=256, fh=256; while(fw<2*tw && fw<iw) fw*=2; while(fh<2*th && fh<ih) fh*=2; while(fw<tw) fw*=2; while(fh<th) fh*=2;
-    size_t fn=(size_t)fw*(size_t)fh; double *f=(double*)malloc(sizeof(double)*(fn*4+16*(size_t)fh+(size_t)fw+(size_t)fh)); if(!f) return 1;
-    double *a=f+2*fn, *col=a+2*fn, *wx=col+16*(size_t)fh, *wy=wx+fw; shp_twiddle(wx,fw); shp_twiddle(wy,fh); int bw=fw-tw+1, bh=fh-th+1, rc=0;
-    memset(f,0,sizeof(double)*fn*2); for(int y=0;y<th;y++) for(int x=0;x<tw;x++) f[2*((size_t)y*(size_t)fw+(size_t)x)]=tpl[(size_t)y*(size_t)tw+(size_t)x];
-    shp_fft2(f,fw,fh,wx,wy,th,-1,col);
+    size_t fn=(size_t)fw*(size_t)fh; double *f=(double*)malloc(sizeof(double)*(fn*(size_t)(2*planes+2+(planes>1?2:0))+16*(size_t)fh+(size_t)fw+(size_t)fh)); if(!f) return 1;
+    double *a=f+2*fn*(size_t)planes, *sum=planes>1?a+2*fn:a, *col=sum+2*fn, *wx=col+16*(size_t)fh, *wy=wx+fw; shp_twiddle(wx,fw); shp_twiddle(wy,fh); int bw=fw-tw+1, bh=fh-th+1, rc=0;
+    memset(f,0,sizeof(double)*fn*2*(size_t)planes);
+    for(int z=0;z<planes;z++){ double *g=f+2*fn*(size_t)z; const float *t=tpl+(size_t)z*(size_t)tw*(size_t)th; for(int y=0;y<th;y++) for(int x=0;x<tw;x++) g[2*((size_t)y*(size_t)fw+(size_t)x)]=t[(size_t)y*(size_t)tw+(size_t)x]; shp_fft2(g,fw,fh,wx,wy,th,-1,col); }
     for(int oy=0;oy<oh && !rc;oy+=bh) for(int ox=0;ox<ow;ox+=2*bw){
         if(stop && stop()){ rc=2; break; }
-        int rows=ih-oy<fh?ih-oy:fh, need=oh-oy<bh?oh-oy:bh; memset(a,0,sizeof(double)*fn*2);
-        for(int k=0;k<2;k++){ int left=ox+k*bw, cols=iw-left<fw?iw-left:fw; for(int y=0;y<rows && cols>0;y++){ const float *p=img+(size_t)(oy+y)*(size_t)iw+left; double *d=a+2*(size_t)y*(size_t)fw+k; for(int x=0;x<cols;x++) d[2*x]=p[x]; } }
-        shp_fft2(a,fw,fh,wx,wy,rows,-1,col);
-        for(size_t i=0;i<fn;i++){ double r=a[2*i]*f[2*i]+a[2*i+1]*f[2*i+1], m=a[2*i+1]*f[2*i]-a[2*i]*f[2*i+1]; a[2*i]=r; a[2*i+1]=m; }
-        shp_fft2(a,fw,fh,wx,wy,need,1,col);
-        for(int k=0;k<2;k++){ int left=ox+k*bw; for(int y=0;y<need;y++) for(int x=0;x<bw && left+x<ow;x++) out[(size_t)(oy+y)*(size_t)ow+(size_t)(left+x)]=(float)(a[2*((size_t)y*(size_t)fw+(size_t)x)+(size_t)k]/(double)fn); }
+        int rows=ih-oy<fh?ih-oy:fh, need=oh-oy<bh?oh-oy:bh;
+        for(int z=0;z<planes;z++){
+            const float *plane=img+(size_t)z*(size_t)iw*(size_t)ih; const double *g=f+2*fn*(size_t)z; memset(a,0,sizeof(double)*fn*2);
+            for(int k=0;k<2;k++){ int left=ox+k*bw, cols=iw-left<fw?iw-left:fw; for(int y=0;y<rows && cols>0;y++){ const float *p=plane+(size_t)(oy+y)*(size_t)iw+left; double *d=a+2*(size_t)y*(size_t)fw+k; for(int x=0;x<cols;x++) d[2*x]=p[x]; } }
+            shp_fft2(a,fw,fh,wx,wy,rows,-1,col);
+            for(size_t i=0;i<fn;i++){ double r=a[2*i]*g[2*i]+a[2*i+1]*g[2*i+1], m=a[2*i+1]*g[2*i]-a[2*i]*g[2*i+1]; if(z){ sum[2*i]+=r; sum[2*i+1]+=m; } else { sum[2*i]=r; sum[2*i+1]=m; } }
+        }
+        shp_fft2(sum,fw,fh,wx,wy,need,1,col);
+        for(int k=0;k<2;k++){ int left=ox+k*bw; for(int y=0;y<need;y++) for(int x=0;x<bw && left+x<ow;x++) out[(size_t)(oy+y)*(size_t)ow+(size_t)(left+x)]=(float)(sum[2*((size_t)y*(size_t)fw+(size_t)x)+(size_t)k]/(double)fn); }
     }
     free(f); return rc;
 }
+static inline int shp_correlate(const float *img, int iw, int ih, const float *tpl, int tw, int th, int (*stop)(void), float *out){ return shp_correlate_planes(img,iw,ih,tpl,tw,th,1,stop,out); }
 #endif
