@@ -589,7 +589,7 @@ struct Explorer: View {
         .frame(height: 50).background(Color(uiColor: .systemBackground))
     }
     private func toolIcon(_ symbol: String) -> some View {
-        Image(systemName: symbol).font(.system(size: 21)).frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
+        ToolIcon(symbol: symbol)
     }
     private func tool(_ symbol: String, _ title: String, off: Bool = false, action: @escaping () -> Void) -> some View {
         Button(action: action) { toolIcon(symbol) }.accessibilityLabel(title).disabled(off)
@@ -657,9 +657,11 @@ struct Explorer: View {
         case nil: break
         }
         if item.package { return tr("Gói script XPP") }
-        return (item.modified ?? item.created).map(Self.stamp.string(from:)) ?? tr("Thư mục")
+        return (item.modified ?? item.created).map { Self.day.string(from: $0) + "  " + Self.clock.string(from: $0) } ?? tr("Thư mục")
     }
-    private static let stamp: DateFormatter = { let f = DateFormatter(); f.dateStyle = .medium; f.timeStyle = .medium; return f }()
+    /// Date first, then the time: Vietnamese puts them the other way round in one long phrase.
+    private static let day: DateFormatter = { let f = DateFormatter(); f.dateStyle = .short; f.timeStyle = .none; return f }()
+    private static let clock: DateFormatter = { let f = DateFormatter(); f.dateStyle = .none; f.timeStyle = .medium; return f }()
 
     /// One row: badge, name, date, info button; the script that runs is green with a bar on the left.
     private func label(_ item: Entry) -> some View {
@@ -1495,5 +1497,15 @@ private struct JournalSheet: View {
             .navigationTitle(tr("Lịch sử"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { dismiss() }.barItem() } }
         }
+    }
+}
+
+/// Icon of the action bar, grey while its action is not available.
+private struct ToolIcon: View {
+    let symbol: String
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 21)).foregroundColor(enabled ? AppTheme.brand : Color(uiColor: .tertiaryLabel))
+            .frame(maxWidth: .infinity, minHeight: 50).contentShape(Rectangle())
     }
 }

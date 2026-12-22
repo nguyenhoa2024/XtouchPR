@@ -63,6 +63,8 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         else if(!strcmp(kind,"sys_procs")) r = "{\"ok\":true,\"list\":[{\"pid\":501,\"name\":\"QQ\"},{\"pid\":60,\"name\":\"SpringBoard\"}]}";
         else if(!strcmp(kind,"sys_memory")) r = strstr(spec,"501") ? "{\"ok\":true,\"bytes\":104857600}" : "{\"ok\":true}";
         else if(!strcmp(kind,"sys_locked")) r = "{\"ok\":true,\"locked\":false}";
+        else if(!strcmp(kind,"sys_switch")) r = "{\"ok\":true,\"on\":true}";
+        else if(!strcmp(kind,"sys_wifi")) r = "{\"ok\":true,\"SSID\":\"home\",\"channel\":36,\"hidden\":false}";
         else if(!strcmp(kind,"sys_answer")) r = strstr(spec,"SerialNumber") ? "{\"ok\":true,\"value\":\"F17\"}" : "{\"ok\":true}";
         *out = strdup(r); return 0;
     }
@@ -178,7 +180,7 @@ int main(int argc, char **argv){
     OK("assert(http.table_to_form_urlencoded{num = 1, str = '你好', arr = {12, 34, '好'}} == 'arr%5B0%5D=12&arr%5B1%5D=34&arr%5B2%5D=%E5%A5%BD&num=1&str=%E4%BD%A0%E5%A5%BD') assert(http.table_to_form_urlencoded{a = {b = {c = 1}}} == 'a%5Bb%5D%5Bc%5D=1') assert(jbroot('/x') == '/x' and rootfs('/x') == '/x')\n"
        "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(not pcall(screen.unrotate_xy, 1, 2, 4))\n"
        "local t = get_elapsed_ms() sys.msleep(30) t = get_elapsed_ms() - t assert(t >= 30 and t < 5000, t)\n"
-       "for _, n in ipairs{'app.lsof', 'device.set_name', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
+       "for _, n in ipairs{'app.lsof', 'device.lock_orien', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
     /* bộ nhớ tạm */
     OK("local c = pasteboard.clear() assert(#c == 1 and c[1].type == 'public.utf8-plain-text' and c[1].data == 'xin\\0chào') assert(pasteboard.write_items({['public.png'] = '\\0\\255'}, {local_only = true, expiration_date = 5})) assert(not pasteboard.write_items({{}}) and not pasteboard.write_items({{a = 5}}))");
     if(!strstr(pb_last,"\"AP8=\"") || !strstr(pb_last,"\"local_only\":true") || !strstr(pb_last,"\"items\":[{")){ fails++; printf("FAIL pasteboard: %s\n", pb_last); }
@@ -271,7 +273,7 @@ int main(int argc, char **argv){
        "assert(utils.qr_encode('hỏng') == nil and not pcall(utils.qr_encode, 'x', {size = 5}) and not pcall(utils.qr_encode, 'x', 'y'))\n"
        "assert(utils.add_contacts{{firstName = '小', lastName = '明', phoneNumbers = {'13800001111', 13800002222}, emails = {'a@b.c'}}, {firstName = '小', lastName = '红'}} == true)");
     if(!strstr(contacts,"\"family\":\"小\"") || !strstr(contacts,"\"given\":\"明\"") || !strstr(contacts,"[\"13800001111\",\"13800002222\"]") || !strstr(contacts,"\"emails\":[]")){ fails++; printf("FAIL contacts: %s\n", contacts); }
-    OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'nhà' and device.wifi_info().ok == nil and device.set_volume(0.5) == true and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"
+    OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'home' and device.wifi_info().ok == nil and device.set_volume(0.5) == true and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"
        "assert(vpnconf.create{dispName = 'DemoVPN', VPNType = 'IKEv2', server = 'vpn.example.com', authorization = 'u', password = 'p', VPNCertificate = '\\0\\1'} == true) assert(vpnconf.create('x') == false) assert(vpnconf.list()[1].VPNID == '1') assert(vpnconf.selected() == nil and vpnconf.select('A') == true and vpnconf.select('sai') == false and vpnconf.connect() == true)\n"
        "local s = vpnconf.status() assert(s.state == 'disconnecting' and s.disconnected == true and s.connected == false and type(s.text) == 'string') assert(vpnconf.delete('A') == true and vpnconf.disconnect() == true)");
     if(strcmp(net_last,"vpn_disconnect {}")){ fails++; printf("FAIL network: %s\n", net_last); }

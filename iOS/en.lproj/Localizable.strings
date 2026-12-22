@@ -897,3 +897,5 @@
 "Đã sao chép." = "Copied.";
 "Đã xoá bộ nhớ đệm." = "Cache cleared.";
 "Không giữ được script chạy ở nền: " = "The script cannot be kept running in the background: ";
+"Mật khẩu đăng nhập" = "Sign-in password";
+"Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "This password is shown only now. Change it in “Password and server”.";

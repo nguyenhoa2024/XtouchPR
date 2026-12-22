@@ -430,6 +430,7 @@ struct NetServicesPanel: View {
                 Text(tr("Cổng 8000 không có đăng nhập, nên mỗi máy tính phải được bạn cho phép tại đây (hiệu lực 8 giờ hoặc tới khi tắt)."))
             }
         }
+        .listStyle(.grouped)
         .navigationTitle(tr("Dịch vụ mạng"))
         .onChange(of: discovery) { _ in services.reload() }
         .onChange(of: webdav) { _ in services.reload() }

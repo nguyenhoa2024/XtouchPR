@@ -47,6 +47,7 @@ struct WebControlPanel: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .listStyle(.grouped)
         .navigationTitle(tr("Web Control"))
         #if os(iOS)
         .task { await reload() }
@@ -214,7 +215,7 @@ struct PortField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                Text(title)
+                Text(title).lineLimit(1).minimumScaleFactor(0.8).layoutPriority(1)
                 TextField("1024–65535", text: $text).keyboardType(.numberPad).multilineTextAlignment(.trailing).focused($focused).accessibilityLabel(title)
                     .toolbar { ToolbarItemGroup(placement: .keyboard) { if focused { Spacer(); Button(tr("Xong")) { focused = false } } } }       // the number pad has no Return key
                 Stepper(title, value: $value, in: Self.range).labelsHidden()

@@ -1,6 +1,7 @@
 import SwiftUI
 import UIKit
 import Darwin
+import Security
 
 /// Hardware identifier such as "iPhone8,1".
 enum DeviceModel {
@@ -21,6 +22,7 @@ struct MoreScreen: View {
     @State private var openServer = false
     @State private var asked: Job?
     @State private var note = ""
+    @State private var fresh = ""                // password made when the switch was turned on for the first time
 
     var body: some View {
         List {
@@ -62,6 +64,13 @@ struct MoreScreen: View {
                     .accessibilityHint(tr("Sao chép"))
                 }
             }
+            if server.running, !fresh.isEmpty {
+                Button { UIPasteboard.general.string = fresh; note = tr("Đã sao chép.") } label: {
+                    HStack { Text(tr("Mật khẩu đăng nhập")).foregroundColor(.primary); Spacer(); Text(verbatim: fresh).font(.system(size: 15, design: .monospaced)).foregroundColor(AppTheme.brand); Image(systemName: "doc.on.doc").foregroundColor(AppTheme.icon) }
+                        .frame(minHeight: 32).contentShape(Rectangle())
+                }
+                Text(tr("Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”.")).font(.footnote).foregroundColor(.secondary)
+            }
             if let e = server.lastError { Text(e).font(.footnote).foregroundColor(.red) }
             if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }
         } header: { Text(tr("Từ xa")) } footer: {
@@ -73,7 +82,7 @@ struct MoreScreen: View {
         Section(tr("Cài đặt")) {
             NavigationLink { ShortcutScreen() } label: { MoreRow(title: tr("Phím tắt"), symbol: "switch.2") }
             NavigationLink { SchedulerPanel() } label: { MoreRow(title: tr("Script tự chạy"), symbol: "calendar.badge.clock") }
-            NavigationLink { Form { Preferences() }.navigationTitle(tr("Tuỳ chọn")) } label: { MoreRow(title: tr("Tuỳ chọn"), symbol: "person.crop.circle.badge.checkmark") }
+            NavigationLink { Form { Preferences() }.listStyle(.grouped).navigationTitle(tr("Tuỳ chọn")) } label: { MoreRow(title: tr("Tuỳ chọn"), symbol: "person.crop.circle.badge.checkmark") }
         }
     }
 
@@ -149,12 +158,19 @@ struct MoreScreen: View {
         }
     }
 
-    /// Needs an admin password, and with HTTPS the certificate password: those are typed on the server page.
+    /// One tap turns it on, as the original. The pages run scripts on this device, so there is always a password: the first time one is made and shown under the address.
+    /// HTTPS needs the certificate password, which is typed on the server page.
     private func turnOn() {
-        note = ""
+        note = ""; fresh = ""
+        guard !server.useTLS else { openServer = true; return }
+        let port = UInt16(exactly: webPort).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980
         Task {
-            let ready = await Task.detached { WebAuth.hasPassword(role: .admin) }.value
-            guard ready, !server.useTLS, let port = UInt16(exactly: webPort), port >= 1024 else { openServer = true; return }
+            if !(await Task.detached { WebAuth.hasPassword(role: .admin) }.value) {
+                let letters = Array("abcdefghjkmnpqrstuvwxyz23456789")
+                let made = (0 ..< 10).map { _ in String(letters[Int.random(in: 0 ..< letters.count)]) }.joined()
+                guard await WebAuth.perform({ WebAuth.setPassword(made, role: .admin) }) == errSecSuccess else { openServer = true; return }
+                fresh = made
+            }
             server.start(port: port)
         }
     }
@@ -205,6 +221,7 @@ private struct AboutScreen: View {
             } footer: { Text(tr("Nhận dạng chữ trong ảnh và chạy Lua ngay trên thiết bị.")) }
             Section { NavigationLink(tr("Giấy phép thư viện")) { LibraryCredits() } }
         }
+        .listStyle(.grouped)
         .navigationTitle(tr("Giới thiệu XtouchPR"))
     }
 }

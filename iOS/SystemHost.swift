@@ -63,6 +63,24 @@ enum SystemHost {
         case "sys_wake": _ = moc_sys_wake(); return [:]
         case "sys_answer": return text(moc_sys_answer(spec["key"] as? String ?? "")).map { ["value": $0] } ?? [:]
         case "sys_clear": try clearData(bid); return [:]
+        case "sys_switch":
+            let name = spec["name"] as? String ?? "", value = Int32(truncatingIfNeeded: (spec["value"] as? NSNumber)?.intValue ?? -1)
+            var state = name == "bluetooth" ? DispatchQueue.main.sync { moc_sys_switch(name, value) } : moc_sys_switch(name, value)
+            if name == "bluetooth" { Thread.sleep(forTimeInterval: 0.6); state = DispatchQueue.main.sync { moc_sys_switch(name, -1) } }          // it attaches after the first call
+            guard state >= 0 else { throw refused(name) }
+            guard value < 0 || state == value else { throw NetFailure(name + ": hệ thống không đổi trạng thái") }
+            return ["on": state == 1]
+        case "sys_wifi":
+            guard let raw = text(moc_sys_wifi_info()) else { throw NetFailure("không có Wi-Fi, hoặc hệ thống từ chối") }
+            var r: [String: Any] = [:]
+            for l in raw.split(separator: "\n") { let f = l.split(separator: "\t", maxSplits: 1).map(String.init); if f.count == 2 { r[f[0]] = f[0] == "hidden" ? f[1] == "1" : f[0] == "channel" ? Int(f[1]) ?? 0 : f[1] } }
+            return r
+        case "sys_autolock":
+            guard moc_sys_autolock(Int32(truncatingIfNeeded: (spec["seconds"] as? NSNumber)?.intValue ?? 0)) == 0 else { throw refused("device.set_autolock_time") }
+            return [:]
+        case "sys_name":
+            guard moc_sys_set_name(spec["name"] as? String ?? "") == 0 else { throw refused("device.set_name") }
+            return [:]
         default: throw NetFailure("lệnh không hợp lệ")
         }
     }

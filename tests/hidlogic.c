@@ -57,6 +57,17 @@ void *IOHIDEventCreateKeyboardEvent(CFAllocatorRef a, uint64_t t, uint32_t page,
     if(g_kb_fail_at > 0 && --g_kb_fail_at == 0) return NULL;
     char b[64]; snprintf(b,sizeof b,"K %X:%X %d", page, usage, down); return mk(b); }
 
+/* touch sender: two services, the second is the touch screen with registry id 0x1000004A2 */
+static const int64_t registry[2] = {77, 0x1000004A2LL}; static const void *service_list[2] = {&registry[0], &registry[1]};
+const void *IOHIDEventSystemClientCopyServices(void *c){ (void)c; return service_list; }
+unsigned char IOHIDServiceClientConformsTo(const void *s, uint32_t page, uint32_t usage){ return s == &registry[1] && page == 0x0D && usage == 4; }
+const void *IOHIDServiceClientGetRegistryID(const void *s){ return s; }
+long CFArrayGetCount(const void *a){ (void)a; return 2; } const void *CFArrayGetValueAtIndex(const void *a, long i){ return ((const void *const *)a)[i]; }
+unsigned char CFNumberGetValue(const void *n, int t, void *out){ (void)t; *(int64_t*)out = *(const int64_t*)n; return 1; }
+static uint64_t sent_by; static int integrated;
+void IOHIDEventSetSenderID(void *e, uint64_t id){ (void)e; sent_by = id; }
+void IOHIDEventSetIntegerValue(void *e, uint32_t field, long v){ (void)e; if(field == (11u << 16 | 25)) integrated += v == 1; }
+void IOHIDEventSetFloatValue(void *e, uint32_t field, double v){ (void)e; (void)field; (void)v; }
 /* volume watcher: a fake keyboard event is {type, page, usage, down} */
 const void *kCFRunLoopDefaultMode = "mode"; void *CFRunLoopGetMain(void){ return (void*)1; }
 static void (*seen_cb)(void*,void*,void*,void*); static int scheduled; static char volume[64];
@@ -157,6 +168,7 @@ int main(void){
 
     rec[0]=0; moc_hid_touch(0, 3, 375, 667);
     CHECK(strstr(rec,"+F3 m3 0.500,0.500 t1") && strstr(rec,"> D m3 0.500,0.500 t1"), "touch down chuẩn hoá");
+    CHECK(sent_by == 0x1000004A2ULL && integrated == 2, "a touch names the built-in touch screen as its sender");
     rec[0]=0; moc_hid_touch(1, 3, 750, 0);
     CHECK(strstr(rec,"+F3 m4 1.000,0.000 t1") != NULL, "touch move mask Position");
     rec[0]=0; moc_hid_touch(2, 3, 750, 0);

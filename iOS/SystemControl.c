@@ -262,6 +262,108 @@ static id system_service(void){
     return shared("FBSSystemService","sharedService");
 }
 
+/* ---- switches of the Settings application. value -1 asks. Returns 0 / 1 (the state, after setting: what the system says now), -1 not available, -2 refused. ---- */
+#define PRIVATE(name) "/System/Library/PrivateFrameworks/" name ".framework/" name
+static id truth(int on){ return ((id(*)(id,SEL,signed char))objc_msgSend)((id)objc_getClass("NSNumber"), sel_registerName("numberWithBool:"), (signed char)on); }
+static int flag(id o, const char *name){ return answers(o,name) ? ((signed char(*)(id,SEL))objc_msgSend)(o, sel_registerName(name)) != 0 : -1; }
+static void put_flag(id o, const char *name, int on){ if(answers(o,name)) ((void(*)(id,SEL,signed char))objc_msgSend)(o, sel_registerName(name), (signed char)on); }
+
+static id wifi_device(id *manager){
+    id (*make)(void*, int) = (id(*)(void*,int))sym(PRIVATE("MobileWiFi"),"WiFiManagerClientCreate"), (*list)(id) = (id(*)(id))sym(NULL,"WiFiManagerClientCopyDevices");
+    static id kept; if(!kept && make) kept = make(NULL, 0);
+    if(manager) *manager = kept;
+    id all = kept && list ? list(kept) : NULL;
+    return count_of(all) ? at(all, 0) : NULL;                                     /* the array stays alive with the device in it: one small object per call */
+}
+static int wifi(int value){
+    id manager = NULL, device = wifi_device(&manager);
+    int (*power)(id) = (int(*)(id))sym(NULL,"WiFiDeviceClientGetPower"); void (*set_power)(id, int) = (void(*)(id,int))sym(NULL,"WiFiDeviceClientSetPower");
+    void (*property)(id, id, id) = (void(*)(id,id,id))sym(NULL,"WiFiManagerClientSetProperty");
+    if(!manager || (value >= 0 && !property && !set_power)) return -1;
+    if(value >= 0){
+        if(property) property(manager, text("AllowEnable"), truth(value));
+        if(device && set_power) set_power(device, value);
+        usleep(400000);
+    }
+    return device && power ? power(device) != 0 : value;
+}
+char *moc_sys_wifi_info(void){
+    id device = wifi_device(NULL), (*current)(id) = (id(*)(id))sym(NULL,"WiFiDeviceClientCopyCurrentNetwork"), (*ssid)(id) = (id(*)(id))sym(NULL,"WiFiNetworkGetSSID");
+    id (*property)(id, id) = (id(*)(id,id))sym(NULL,"WiFiNetworkGetProperty"), (*password)(id) = (id(*)(id))sym(NULL,"WiFiNetworkCopyPassword");
+    int (*hidden)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsHidden"), (*wpa)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWPA"), (*wep)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWEP");
+    id n = device && current ? current(device) : NULL;
+    if(!n || !ssid) return NULL;
+    Text t = {0}; put(&t,"",0);
+    put(&t,"SSID\t",5); field(&t, ssid(n)); put(&t,"\n",1);
+    if(property){ put(&t,"BSSID\t",6); field(&t, property(n, text("BSSID"))); put(&t,"\nchannel\t",9); field(&t, ask(property(n, text("CHANNEL")),"stringValue")); put(&t,"\n",1); }
+    if(hidden) put(&t, hidden(n) ? "hidden\t1\n" : "hidden\t0\n", 9);
+    const char *kind = wpa && wpa(n) ? "encryption\tWPA\n" : wep && wep(n) ? "encryption\tWEP\n" : "encryption\tNone\n"; put(&t, kind, strlen(kind));
+    id secret = password ? password(n) : NULL; if(secret){ put(&t,"password\t",9); field(&t, secret); put(&t,"\n",1); drop(secret); }
+    drop(n);
+    if(t.failed){ free(t.s); return NULL; }
+    return t.s;
+}
+static int bluetooth(int value){                                                   /* main thread: the manager attaches to its daemon through the run loop */
+    dlopen(PRIVATE("BluetoothManager"), RTLD_LAZY);
+    id m = shared("BluetoothManager","sharedInstance");
+    if(!m) return -1;
+    if(value >= 0){ put_flag(m,"setPowered:",value); put_flag(m,"setEnabled:",value); return value; }
+    return flag(m,"enabled");
+}
+static int airplane(int value){
+    dlopen(PRIVATE("AppSupport"), RTLD_LAZY);
+    Class c = objc_getClass("RadiosPreferences"); id p = c ? ask(ask((id)c,"alloc"),"init") : NULL;
+    if(!p) return -1;
+    if(value >= 0){ put_flag(p,"setAirplaneMode:",value); if(answers(p,"synchronize")) ((void(*)(id,SEL))objc_msgSend)(p, sel_registerName("synchronize")); usleep(300000); }
+    int now = flag(p,"airplaneMode"); drop(p);
+    return now;
+}
+static int pair(const char *library, const char *get, const char *set_, int value){
+    int (*g)(void) = (int(*)(void))sym(library,get); void (*s)(int) = (void(*)(int))sym(library,set_);
+    if(!s || (value < 0 && !g)) return -1;
+    if(value >= 0){ s(value); usleep(200000); }
+    return g ? (g() & 0xff) != 0 : value;
+}
+int moc_sys_switch(const char *name, int value){
+    static const char AX[] = "/usr/lib/libAccessibility.dylib", TELEPHONY[] = "/System/Library/Frameworks/CoreTelephony.framework/CoreTelephony";
+    if(!strcmp(name,"wifi")) return wifi(value);
+    if(!strcmp(name,"bluetooth")) return bluetooth(value);
+    if(!strcmp(name,"airplane")) return airplane(value);
+    if(!strcmp(name,"data")) return pair(TELEPHONY,"CTCellularDataPlanGetIsEnabled","CTCellularDataPlanSetIsEnabled",value);
+    if(!strcmp(name,"assistive")) return pair(AX,"_AXSAssistiveTouchEnabled","_AXSAssistiveTouchSetEnabled",value);
+    if(!strcmp(name,"motion")) return pair(AX,"_AXSReduceMotionEnabled","_AXSSetReduceMotionEnabled",value);
+    return -1;
+}
+/* seconds; 0 = never */
+int moc_sys_autolock(int seconds){
+    dlopen(PRIVATE("ManagedConfiguration"), RTLD_LAZY);
+    id c = shared("MCProfileConnection","sharedConnection");
+    if(!answers(c,"setValue:forSetting:")) return 1;
+    ((void(*)(id,SEL,id,id))objc_msgSend)(c, sel_registerName("setValue:forSetting:"), number(seconds > 0 ? seconds : 2147483647), text("maxInactivity"));
+    return 0;
+}
+int moc_sys_set_name(const char *name){
+    static const char LD[] = "/usr/lib/liblockdown.dylib";
+    void *(*open_)(void) = (void*(*)(void))sym(LD,"lockdown_connect"); int (*set_)(void*,id,id,id) = (int(*)(void*,id,id,id))sym(LD,"lockdown_set_value"); void (*close_)(void*) = (void(*)(void*))sym(LD,"lockdown_disconnect");
+    void *c = open_ ? open_() : NULL;
+    if(!c || !set_) return 1;
+    int rc = set_(c, NULL, text("DeviceName"), text(name));
+    if(close_) close_(c);
+    return rc ? 2 : 0;
+}
+
+/* A window of this process drawn by SpringBoard above every application (com.apple.springboard.accessibility-window-hosting). */
+int moc_sys_host_window(void *window, double level){
+    static id controller;
+    dlopen(SBS, RTLD_LAZY);
+    if(!controller){ Class c = objc_getClass("SBSAccessibilityWindowHostingController"); controller = c ? ask(ask((id)c,"alloc"),"init") : NULL; }
+    if(!answers(controller,"registerWindowWithContextID:atLevel:") || !answers((id)window,"_contextId")) return 1;
+    unsigned context = ((unsigned(*)(id,SEL))objc_msgSend)((id)window, sel_registerName("_contextId"));
+    if(!context) return 2;
+    ((void(*)(id,SEL,unsigned,double))objc_msgSend)(controller, sel_registerName("registerWindowWithContextID:atLevel:"), context, level);
+    return 0;
+}
+
 int moc_sys_respring(void){
     dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY);
     id service = system_service(), maker = (id)objc_getClass("SBSRelaunchAction");

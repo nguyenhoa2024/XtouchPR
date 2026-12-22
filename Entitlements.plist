@@ -1038,5 +1038,7 @@
 	<true/>
 	<key>com.apple.Pasteboard.paste-unchecked</key>
 	<true/>
+	<key>com.apple.springboard.accessibility-window-hosting</key>
+	<true/>
 </dict>
 </plist>

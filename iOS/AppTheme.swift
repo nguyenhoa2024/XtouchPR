@@ -34,7 +34,14 @@ enum AppTheme {
         let field = UISearchTextField.appearance(whenContainedInInstancesOf: [UINavigationBar.self])
         field.backgroundColor = pair(0xFFFFFF, 0x24303F)
         field.tintColor = brandUI
-        UITabBar.appearance().tintColor = brandUI
+        let tabs = UITabBarAppearance()
+        tabs.configureWithDefaultBackground()
+        for item in [tabs.stackedLayoutAppearance, tabs.inlineLayoutAppearance, tabs.compactInlineLayoutAppearance] {
+            item.selected.iconColor = brandUI
+            item.selected.titleTextAttributes = [.foregroundColor: brandUI]
+        }
+        UITabBar.appearance().standardAppearance = tabs
+        UITabBar.appearance().scrollEdgeAppearance = tabs
     }
 
     /// Colour of the label band on a file badge.

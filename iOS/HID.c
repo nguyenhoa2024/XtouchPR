@@ -161,24 +161,65 @@ static int key_usage(const char *name, uint32_t *page, uint32_t *usage) {
 
 void moc_hid_touch(int phase, int finger, double px, double py) { moc_hid_touch_force(phase, finger, px, py, 1.0); }
 // pressure: 1.0 = chạm thường; touch:press / touch.move(…, lực) gửi giá trị lớn hơn (chỉ có nghĩa trên máy có 3D Touch).
+/* backboardd drops a touch that no touch screen could have sent: every event carries the registry id of the built-in one. */
+typedef void (*fn_set_int)(IOHIDEventRef, uint32_t, CFIndex);
+typedef void (*fn_set_float)(IOHIDEventRef, uint32_t, IOHIDFloat);
+typedef void (*fn_set_sender)(IOHIDEventRef, uint64_t);
+enum { kDigitizerEventMask = 11 << 16 | 7, kDigitizerRange = 11 << 16 | 8, kDigitizerTouch = 11 << 16 | 9, kDigitizerMajorRadius = 11 << 16 | 20, kDigitizerMinorRadius = 11 << 16 | 21,
+       kDigitizerDisplayIntegrated = 11 << 16 | 25, kEventIsBuiltIn = 4, kTransducerHand = 3, kDigitizerEventIdentity = 0x20 };
+static uint64_t touch_sender(void) {
+    static uint64_t sender;
+    if (sender) return sender;
+    CFArrayRef (*services)(IOHIDEventSystemClientRef) = (CFArrayRef (*)(IOHIDEventSystemClientRef))dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCopyServices");
+    Boolean (*conforms)(const void *, uint32_t, uint32_t) = (Boolean (*)(const void *, uint32_t, uint32_t))dlsym(RTLD_DEFAULT, "IOHIDServiceClientConformsTo");
+    CFTypeRef (*identity)(const void *) = (CFTypeRef (*)(const void *))dlsym(RTLD_DEFAULT, "IOHIDServiceClientGetRegistryID");
+    CFArrayRef all = services && conforms && identity ? services(gClient) : 0;
+    for (CFIndex i = 0; all && i < CFArrayGetCount(all) && !sender; i++) {
+        const void *service = CFArrayGetValueAtIndex(all, i);
+        if (!conforms(service, 0x0D, 0x04)) continue;                 // digitizer page, touch screen
+        CFTypeRef id = identity(service); int64_t v = 0;
+        if (id && CFNumberGetValue((CFNumberRef)id, kCFNumberSInt64Type, &v)) sender = (uint64_t)v;
+    }
+    if (all) CFRelease(all);
+    if (!sender) sender = 0x8000000817319372ULL;                       // not found: any id is better than none
+    return sender;
+}
+
 void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure) {
     double w = 0, h = 0;
     if (moc_host_screen_size(&w, &h) || w <= 0 || h <= 0) return;
     if (!resolve()) return;
+    static fn_set_int set_int; static fn_set_float set_float; static fn_set_sender set_sender;
+    if (!set_int) {
+        set_int = (fn_set_int)dlsym(RTLD_DEFAULT, "IOHIDEventSetIntegerValue");
+        set_float = (fn_set_float)dlsym(RTLD_DEFAULT, "IOHIDEventSetFloatValue");
+        set_sender = (fn_set_sender)dlsym(RTLD_DEFAULT, "IOHIDEventSetSenderID");
+    }
 
     double nx = px / w, ny = py / h;
-    boolean_t touching = (phase != 2);          // 0=down,1=move => chạm; 2=up => nhả
+    boolean_t touching = (phase != 2);          // 0 = down, 1 = move: touching; 2 = up
     uint32_t  mask = (phase == 1) ? kIOHIDDigitizerEventPosition
                                   : (kIOHIDDigitizerEventTouch | kIOHIDDigitizerEventRange);
     uint64_t  ts = mach_absolute_time();
 
-    IOHIDEventRef parent = p_digit(kCFAllocatorDefault, ts, 2 /*finger*/, 1, 1, mask, 0,
-        nx, ny, 0, touching ? pressure : 0.0, 0, touching, touching, 0);
+    // The hand carries the fingers; the position is the finger's.
+    IOHIDEventRef parent = p_digit(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, mask, 0,
+        nx, ny, 0, 0, 0, touching, touching, 0);
     if (!parent) return;
+    if (set_int) {
+        set_int(parent, kDigitizerDisplayIntegrated, 1); set_int(parent, kEventIsBuiltIn, 1);
+        set_int(parent, kDigitizerEventMask, (CFIndex)(mask | (phase == 1 ? 0 : kDigitizerEventIdentity)));
+        set_int(parent, kDigitizerRange, touching); set_int(parent, kDigitizerTouch, touching);
+    }
 
-    IOHIDEventRef child = p_finger(kCFAllocatorDefault, ts, (uint32_t)finger, (uint32_t)finger,
+    IOHIDEventRef child = p_finger(kCFAllocatorDefault, ts, (uint32_t)finger, (uint32_t)finger + 1,
         mask, nx, ny, 0, touching ? pressure : 0.0, 0, touching, touching, 0);
-    if (child) { p_append(parent, child, 0); CFRelease(child); }
+    if (child) {
+        if (set_float) { set_float(child, kDigitizerMajorRadius, 0.04); set_float(child, kDigitizerMinorRadius, 0.04); }
+        if (set_int) set_int(child, kDigitizerDisplayIntegrated, 1);
+        p_append(parent, child, 0); CFRelease(child);
+    }
+    if (set_sender) set_sender(parent, touch_sender());
 
     p_dispatch(gClient, parent);
     CFRelease(parent);

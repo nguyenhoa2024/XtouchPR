@@ -1684,7 +1684,9 @@ do
     if bid == '*' then local all, e = app.bundles() if not all then return false, e end list = all end
     local ok, why = true
     for _, b in ipairs(list) do if b ~= app.bid() and (bid ~= '*' or app.pid_for_bid(b) ~= 0) and b ~= 'com.apple.springboard' then
-      local t, e = call('sys_quit', { bid = b }) if not t then ok, why = app.close(b) if not ok then why = e end end
+      call('sys_quit', { bid = b })                                                                    -- polite first: the application may save
+      local left = 15 while left > 0 and app.pid_for_bid(b) ~= 0 do sys.msleep(100) left = left - 1 end
+      local pid = app.pid_for_bid(b) if pid and pid ~= 0 then kill(pid, 15) sys.msleep(500) if app.pid_for_bid(b) ~= 0 then local done_, e = app.close(b) if not done_ then ok, why = false, e end end end
     end end
     return ok, why
   end
@@ -1722,6 +1724,14 @@ do
     local t = call('sys_locked') if t then return t.locked end
     local v = P.device_num('protected_data') if v == nil then return nil, 'device.is_screen_locked: không đọc được' end return v == 0
   end
+  local function switch(name_, on) return function() local t, e = call('sys_switch', { name = name_, value = on }) if t then return true end return false, e end end
+  for lua_name, name_ in pairs { wifi = 'wifi', bluetooth = 'bluetooth', airplane = 'airplane', data = 'data' } do device['turn_on_' .. lua_name], device['turn_off_' .. lua_name] = switch(name_, 1), switch(name_, 0) end
+  device.assistive_touch_on, device.assistive_touch_off, device.reduce_motion_on, device.reduce_motion_off = switch('assistive', 1), switch('assistive', 0), switch('motion', 1), switch('motion', 0)
+  function device.set_autolock_time(minutes) minutes = int(minutes, 1, 'device.set_autolock_time') if minutes < 0 then error('device.set_autolock_time: số phút phải >= 0', 2) end
+    local t, e = call('sys_autolock', { seconds = minutes * 60 }) if t then return true end return false, e end
+  function device.set_name(name_) name_ = str(name_, 1, 'device.set_name') if name_ == '' then error('device.set_name: tên rỗng', 2) end local t, e = call('sys_name', { name = name_ }) if t then return true end return false, e end
+  local public_wifi = device.wifi_info
+  function device.wifi_info() local t = call('sys_wifi') if t then t.ok = nil if t.channel then t.channel = math.tointeger(t.channel) or t.channel end return t end return public_wifi() end
   function device.unlock_screen()                                                                      -- a device without a passcode: wake it, then the home button
     for _ = 1, 3 do
       if device.is_screen_locked() == false then return true end

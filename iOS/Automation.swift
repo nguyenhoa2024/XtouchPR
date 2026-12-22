@@ -443,8 +443,10 @@ enum MocToast {
             current?.removeFromSuperview(); current = nil
             guard !text.isEmpty else { return }
             let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-            guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first,
-                  let window = scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return }
+            guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return }
+            let front = UIApplication.shared.applicationState == .active
+            if front { Overlay.hide() }
+            guard let window = (front ? nil : Overlay.surface()) ?? scene.windows.first(where: { $0.isKeyWindow }) ?? scene.windows.first else { return }
             let theta = angle(orien) - angle(scene.interfaceOrientation)
             let dx = -sin(theta).rounded(), dy = cos(theta).rounded()
             let b = window.bounds, safe = window.safeAreaInsets
