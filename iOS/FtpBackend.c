@@ -195,6 +195,14 @@ int moc_ftp_cmd(const char *host, int port, const char *user, const char *pass, 
     int ctrl = ftp_login(host, port, user, pass, timeout_ms, err, errcap), data = -1, rc = 1;
     if(ctrl < 0) return 1;
     char *buf = NULL; size_t n = 0, cap = 0, len = strlen(path); int dir = !len || path[len-1] == '/';
+    if(*cmd == 1){                                                         /* "\1CMD": only this command on the control channel; *out = its reply line */
+        int c = ftp_cmd(ctrl, "TYPE I", reply, sizeof reply);
+        if(c > 0) c = ftp_cmd(ctrl, cmd + 1, reply, sizeof reply);
+        if(c < 0) set_err(err,errcap,"ftp.cmd: mất kết nối");
+        else if(!(buf = strdup(reply))) set_err(err,errcap,"ftp: thiếu bộ nhớ");
+        else { ftp_cmd(ctrl, "QUIT", line, sizeof line); buf[n = strcspn(buf,"\r\n")] = 0; *out = buf; *outn = n; buf = NULL; rc = 0; }
+        goto done;
+    }
     if(*cmd){
         int c = ftp_cmd(ctrl, cmd, reply, sizeof reply);
         if(c < 0 || c >= 400){ snprintf(line, sizeof line, "ftp.cmd: %.200s", c < 0 ? "mất kết nối" : reply); line[strcspn(line,"\r\n")] = 0; set_err(err,errcap,line); goto done; }
