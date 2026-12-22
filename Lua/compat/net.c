@@ -7,6 +7,14 @@
 extern const MocLuaModule MOC_COMPAT_NET_LUA[];
 extern int moc_load_compat_net_ftp(lua_State *L);
 extern int moc_load_compat_net_http(lua_State *L);
+extern int moc_load_compat_net_sz(lua_State *L);
+extern int moc_load_compat_net_misc(lua_State *L);
+extern int moc_load_compat_net_bit32(lua_State *L);
+/* C libraries of third_party. WEAK: a build without one of them gives a clear error at require. */
+extern int luaopen_yaml(lua_State *L) __attribute__((weak));
+extern int luaopen_zlib(lua_State *L) __attribute__((weak));
+extern int luaopen_socket_unix(lua_State *L) __attribute__((weak));
+extern int luaopen_socket_serial(lua_State *L) __attribute__((weak));
 /* package.preload entry of an embedded module: compiled at the first require. */
 static int module_open(lua_State *L) {
     const MocLuaModule *m = lua_touserdata(L, lua_upvalueindex(1));
@@ -25,9 +33,16 @@ static int l_preload(lua_State *L) {
     }
     return 0;
 }
+/* open(name): opens a C library. */
+static int l_open(lua_State *L) {
+    const struct { const char *name; lua_CFunction open; } LIB[] = {{"yaml", luaopen_yaml}, {"zlib", luaopen_zlib}, {"socket.unix", luaopen_socket_unix}, {"socket.serial", luaopen_socket_serial}};
+    const char *name = luaL_checkstring(L, 1);
+    for (size_t i = 0; i < sizeof LIB / sizeof *LIB; i++) if (!strcmp(LIB[i].name, name) && LIB[i].open) { lua_pushcfunction(L, LIB[i].open); lua_pushvalue(L, 1); lua_call(L, 1, 1); return 1; }
+    return luaL_error(L, "module '%s': this build does not contain it", name);
+}
 /* load(name): the compiled chunk of net_<name>.lua. */
 static int l_load(lua_State *L) {
-    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"http", moc_load_compat_net_http}};
+    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}};
     const char *name = luaL_checkstring(L, 1);
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(PART[i].name, name)) return PART[i].load(L) ? lua_error(L) : 1;
     return luaL_error(L, "net: %s", name);
@@ -81,5 +96,5 @@ static void http_types(lua_State *L) {                      /* leaves the metata
     if (luaL_newmetatable(L, SESSION_MT)) { lua_pushcfunction(L, l_session_gc); lua_setfield(L, -2, "__gc"); }
     lua_setfield(L, -2, "session_mt");
 }
-static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {"net_open", l_net_open}, {"net_session", l_session}, {"net_cookies", l_cookies}, {NULL, NULL}};
+static const luaL_Reg FNS[] = {{"preload", l_preload}, {"load", l_load}, {"open", l_open}, {"net_open", l_net_open}, {"net_session", l_session}, {"net_cookies", l_cookies}, {NULL, NULL}};
 void moc_compat_net(lua_State *L) { luaL_setfuncs(L, FNS, 0); http_types(L); }
