@@ -33,6 +33,9 @@ func moc_host_random(_ buf: UnsafeMutablePointer<UInt8>?, _ n: Int) {
 private func appInfoString(_ key: String) -> String? {
     let info = Bundle.main.infoDictionary
     switch key {
+    case "trollstore":                                   // TrollStore đặt tệp đánh dấu cạnh gói ứng dụng do nó cài; chỉ đọc
+        return FileManager.default.fileExists(atPath: Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent("_TrollStore").path) ? "1" : "0"
+    case "script_sockets": return UserDefaults.standard.bool(forKey: "scriptSockets") ? "1" : "0"     // Cài đặt > Tự động hóa; mặc định tắt
     case "bundle_id": return Bundle.main.bundleIdentifier
     case "version":   return info?["CFBundleShortVersionString"] as? String
     case "build":     return info?["CFBundleVersion"] as? String

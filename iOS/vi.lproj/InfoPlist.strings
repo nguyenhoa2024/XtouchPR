@@ -3,3 +3,4 @@
 "NSCameraUsageDescription" = "XtouchPR dùng camera để quét mã QR/vạch và bật đèn pin khi script yêu cầu.";
 "NSContactsUsageDescription" = "XtouchPR thêm hoặc xoá liên hệ khi script của bạn yêu cầu.";
 "NSLocalNetworkUsageDescription" = "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa, tới máy tính đang gỡ lỗi script (VS Code/LuaPanda) khi bạn bắt đầu gỡ lỗi, và để máy khác trong mạng tìm thấy, mở tệp (WebDAV) hoặc xem nhật ký khi bạn bật các dịch vụ đó.";
+"NSLocationWhenInUseUsageDescription" = "XtouchPR đọc tên mạng Wi-Fi đang nối khi script của bạn yêu cầu; iOS đòi quyền Vị trí cho việc này.";

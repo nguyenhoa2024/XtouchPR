@@ -22,6 +22,7 @@ test "$(/usr/libexec/PlistBuddy -c 'Print :MocServerURL' "$app/Info.plist")" = "
 test -x "$app/XtouchPR"
 for lang in vi en zh-Hans; do
   test -s "$app/$lang.lproj/Localizable.strings"
+  test -s "$app/PlugIns/MocWidget.appex/$lang.lproj/Localizable.strings"
 done
 if [[ -n "$(find "$app" -name .ai -print)" ]]; then
   echo "Gói ứng dụng chứa .ai" >&2

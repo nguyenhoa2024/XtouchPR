@@ -103,44 +103,6 @@ struct DetailState: Equatable {
     }
 }
 
-/// Bản nháp chưa lưu, sống lâu hơn khung soạn: khi cả giao diện bị gỡ (giấy phép hết hạn, mất xác minh) rồi dựng lại, nội dung đang gõ còn nguyên.
-/// Chỉ giữ trong bộ nhớ. Dùng trên main.
-final class DraftStore {
-    struct Draft: Equatable { let text: String, original: String }
-    static let shared = DraftStore()
-    private var drafts: [(key: String, draft: Draft)] = []
-    /// Người dùng đã chọn bỏ -> lần "khung biến mất" kế tiếp không được lưu lại.
-    private var dropped = Set<String>()
-    private static func key(_ u: URL) -> String { u.standardizedFileURL.path }
-
-    /// Khung soạn vừa mở tệp: nhận lại bản nháp (nếu có).
-    func begin(_ url: URL) -> Draft? {
-        let k = Self.key(url)
-        dropped.remove(k)
-        guard let i = drafts.firstIndex(where: { $0.key == k }) else { return nil }
-        return drafts.remove(at: i).draft
-    }
-    /// Khung soạn biến mất. `draft` nil = không còn gì chưa lưu.
-    func leave(_ url: URL, _ draft: Draft?) {
-        let k = Self.key(url)
-        drafts.removeAll { $0.key == k }
-        guard let draft, !dropped.contains(k) else { return }
-        drafts.append((k, draft))                                      // không có trần: bỏ bớt nháp là làm mất bài của người dùng (mỗi nháp ≤ 256 KiB, chỉ sinh khi có thay đổi chưa lưu)
-    }
-    /// Người dùng bỏ thay đổi, hoặc tệp/thư mục chứa nó đã bị xoá.
-    func discard(_ url: URL) {
-        let k = Self.key(url)
-        drafts.removeAll { $0.key == k || PathBytes.inside($0.key, k) != nil }
-        dropped.insert(k)
-    }
-    /// Xoá `url` có làm mất bản nháp nào không (chính nó hoặc tệp nằm trong nó).
-    func holds(_ url: URL) -> Bool { let k = Self.key(url); return drafts.contains { $0.key == k || PathBytes.inside($0.key, k) != nil } }
-    func moved(from old: URL, to new: URL) {
-        let o = Self.key(old), n = Self.key(new)
-        drafts = drafts.map { d in d.key == o ? (n, d.draft) : PathBytes.inside(d.key, o).map { (n + "/" + $0, d.draft) } ?? d }
-    }
-}
-
 /// Mục chức năng của ứng dụng — cùng thứ tự ở thanh tab (iPhone), cột trái (iPad) và menu Web Control (PC).
 enum AppSection: Int, CaseIterable, Identifiable {
     case files, studio, journal, remote, automation, schedule, settings

@@ -274,6 +274,43 @@ enum FileOps {
         }
     }
 
+    /// Xoá từng mục độc lập (một mục lỗi không chặn mục khác). `remove` do nơi gọi bọc khoá ghi; `tick` nhận số mục đã xong.
+    struct Removal { var removed: [[String]] = [], failed: [(item: [String], reason: String)] = [] }
+    static func removeEach(_ items: [[String]], tick: (Int) -> Void = { _ in }, remove: ([String]) throws -> Void) -> Removal {
+        var out = Removal()
+        for (n, item) in items.enumerated() {
+            do { try remove(item); out.removed.append(item) }
+            catch { out.failed.append((item, (error as? Failure)?.errorDescription ?? error.localizedDescription)) }
+            tick(n + 1)
+        }
+        return out
+    }
+
+    /// Tên cho bản nhân đôi: "a.lua" -> "a copy.lua", "a copy 2.lua"…; nil nếu không còn tên trống.
+    static func duplicateName(_ name: String, exists: (String) -> Bool) -> String? {
+        let ext = (name as NSString).pathExtension, base = ext.isEmpty ? name : (name as NSString).deletingPathExtension
+        for n in 1 ... 1000 {
+            let c = (n == 1 ? "\(base) copy" : "\(base) copy \(n)") + (ext.isEmpty ? "" : "." + ext)
+            if !exists(c) { return c }
+        }
+        return nil
+    }
+
+    /// Nhân đôi một mục ngay cạnh nó. Chép vào tên tạm ẩn rồi mới đặt tên thật: hết chỗ giữa chừng không để lại bản dở. (FileManager dùng bản sao APFS nên tệp lớn không tốn chỗ.)
+    @discardableResult
+    static func duplicate(_ url: URL) throws -> String {
+        let fm = FileManager.default, dir = url.deletingLastPathComponent()
+        let temp = dir.appendingPathComponent(".copy-" + UUID().uuidString)
+        var done = false
+        defer { if !done { try? fm.removeItem(at: temp) } }
+        try fm.copyItem(at: url, to: temp)
+        let taken = { (n: String) in (try? fm.attributesOfItem(atPath: dir.appendingPathComponent(n).path)) != nil }       // không theo liên kết: tên của liên kết hỏng vẫn là đã dùng
+        guard let name = duplicateName(url.lastPathComponent, exists: taken) else { throw Failure.exists(url.lastPathComponent) }
+        try fm.moveItem(at: temp, to: dir.appendingPathComponent(name))
+        done = true
+        return name
+    }
+
     /// Bỏ mục nằm trong một mục khác cũng được chọn (chuyển thư mục cha là đủ) + mục lặp; giữ thứ tự.
     static func topMost(_ items: [[String]]) -> [[String]] {
         var out: [[String]] = []
@@ -303,6 +340,22 @@ enum FileOps {
         }
         do { try repair(root: root, held, moved: out.done) } catch { out.failed.append(([], (error as? Failure)?.errorDescription ?? "\(error)")) }
         return out
+    }
+}
+
+/// Kết quả một lần thả nhiều mục (mục nội bộ và tệp từ ứng dụng khác lẫn nhau): mỗi mục hỏng đều được nêu.
+struct DropReport: Equatable {
+    private(set) var accepted = 0
+    private(set) var failures: [String] = []
+    mutating func took(_ n: Int = 1) { accepted += n }
+    mutating func failed(_ name: String?, _ reason: String) {
+        failures.append(name.flatMap { $0.isEmpty ? nil : $0 + ": " + reason } ?? reason)
+    }
+    /// nil = mọi mục đều nhận được.
+    var message: String? {
+        guard let first = failures.first else { return nil }
+        if accepted == 0 && failures.count == 1 { return first }
+        return String(format: tr("Đã nhận %ld mục, %ld mục lỗi: %@"), accepted, failures.count, failures.prefix(3).joined(separator: "; ") + (failures.count > 3 ? "…" : ""))
     }
 }
 

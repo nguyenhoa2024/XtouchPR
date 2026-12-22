@@ -57,4 +57,7 @@ enum AppScope {
         if url != base { try? fm.createDirectory(at: url, withIntermediateDirectories: true) }
         return url
     }()
+    /// Application Support của ứng dụng (nơi ghi tự tạo thư mục khi cần).
+    static let support: URL? = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+        .map { own($0, home: NSHomeDirectory(), folder: folder) }
 }

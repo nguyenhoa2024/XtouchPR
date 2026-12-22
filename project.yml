@@ -22,14 +22,20 @@ targets:
       - path: Lua
         # Lua 5.4 core + LPeg 1.1.0 (Lua/lpeg/*.c) + LPegLabel 1.6.1 (Lua/lpeglabel/*.c, ký hiệu lpl_*) biên dịch tĩnh.
         # LuaPanda 3.3.1 (Lua/luapanda) chỉ dịch luapanda_embed.c (LuaPanda.lua nhúng byte; trình gỡ lỗi /api/script/<p>/debug).
-        # Loại file phi-nguồn khỏi bundle (re.lua/relabel.lua/LuaPanda.lua/xui.lua đã nhúng qua *_embed.c; tài liệu/giấy phép không ship).
+        # Loại file phi-nguồn khỏi bundle (re.lua/relabel.lua/LuaPanda.lua/xui.lua/handbook.lua đã nhúng qua *_embed.c; tài liệu/giấy phép không ship).
         excludes: ["lpeg/*.lua", "lpeg/HISTORY", "lpeg/LICENSE", "lpeg/*.md",
                    "lpeglabel/*.lua", "lpeglabel/HISTORY", "lpeglabel/LICENSE", "lpeglabel/*.md",
                    "luapanda/*.lua", "luapanda/LICENSE.txt", "luapanda/*.md",
-                   "xui/*.lua"]
+                   "xui/*.lua", "handbook/*.lua", "extlibs/*.lua"]   # extlibs: openssl/lcurl/unix + LuaSocket (Lua) nhúng ở *_embed.c
       - path: third_party/luasocket/src
-        # LuaSocket 3.1.0 lõi socket.core (MIT) — CHỈ cho phiên gỡ lỗi từ xa (LuaPanda); vá Dừng-được + SIGPIPE theo socket
-        # (third_party/luasocket/README.provenance.md). Toàn bộ là .c/.h, không tệp phi-nguồn.
+        # LuaSocket 3.1.0 socket.core + mime.core (MIT) — phiên gỡ lỗi từ xa (LuaPanda) và script khi người dùng bật công tắc socket (mặc định tắt);
+        # vá Dừng-được + SIGPIPE theo socket (third_party/luasocket/README.provenance.md). Toàn bộ là .c/.h; tệp Lua ở third_party/luasocket/lua đã nhúng.
+      - path: third_party/lsqlite3
+        # LuaSQLite3 0.9.6 (MIT) — require('sqlite3'); dùng libsqlite3 của iOS, không kèm SQLite.
+        excludes: ["LICENSE", "*.md", "*.patch"]
+      - path: third_party/lua-iconv
+        # lua-iconv 7.1.0 (MIT) — require('iconv'); dùng libiconv của iOS.
+        excludes: ["LICENSE", "*.md"]
       - path: third_party/minizip-ng
         # minizip-ng 4.0.7 (zlib license) — backend ZIP AES-256 cho iOS/ZipBackend.c.
         # iOS dùng nền CommonCrypto (mz_crypt_apple.c) → LOẠI mz_crypt_openssl.c (chỉ cho test Linux).
@@ -43,7 +49,8 @@ targets:
       - sdk: CryptoKit.framework
       - sdk: NaturalLanguage.framework
       - sdk: Security.framework
-      - sdk: libsqlite3.tbd         # SQLite hệ thống iOS cho trình xem CSDL chỉ đọc (iOS/SQLiteBrowse.c)
+      - sdk: libsqlite3.tbd         # SQLite hệ thống iOS: trình xem CSDL chỉ đọc (iOS/SQLiteBrowse.c) + require('sqlite3')
+      - sdk: libiconv.tbd           # require('iconv')
       - target: MocWidget           # app nhúng widget extension
     info:
       path: Generated/Info.plist
@@ -56,13 +63,21 @@ targets:
         NSContactsUsageDescription: "XtouchPR thêm hoặc xoá liên hệ khi script của bạn yêu cầu."
         NSPhotoLibraryAddUsageDescription: "XtouchPR thêm bản sao ảnh/video vào album khi bạn chọn lưu."
         NSPhotoLibraryUsageDescription: "XtouchPR đọc ảnh bạn chọn để nhận dạng (OCR) và dò ảnh mẫu; khi script gọi clear.all_photos và bạn xác nhận, XtouchPR xoá ảnh/video khỏi thư viện."
+        NSLocationWhenInUseUsageDescription: "XtouchPR đọc tên mạng Wi-Fi đang nối khi script của bạn yêu cầu; iOS đòi quyền Vị trí cho việc này."
         NSLocalNetworkUsageDescription: "XtouchPR kết nối tới XXTouch trong mạng nội bộ để điều khiển script từ xa, tới máy tính đang gỡ lỗi script (VS Code/LuaPanda) khi bạn bắt đầu gỡ lỗi, và để máy khác trong mạng tìm thấy, mở tệp (WebDAV) hoặc xem nhật ký khi bạn bật các dịch vụ đó."
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
         UIBackgroundModes: [fetch, processing]
         BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
-        UILaunchScreen: {}
+        # Màn hình khởi động: dấu của biểu tượng trên nền xanh đậm (iOS/Assets.xcassets/generate_icons.py).
+        UILaunchScreen:
+          UIColorName: LaunchBackground
+          UIImageName: LaunchLogo
+          UIImageRespectsSafeAreaInsets: true
+        # iPhone: dọc và hai chiều ngang; iPad: đủ bốn chiều (bắt buộc để chạy chia đôi màn hình).
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: false
         # Như bản gốc (UIFileSharingEnabled=true): Documents hiện trong Finder/Tệp; nhận "Mở bằng XtouchPR".
@@ -112,6 +127,7 @@ targets:
       MARKETING_VERSION: "0.3"
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer
       SWIFT_VERSION: "5.0"
+      TARGETED_DEVICE_FAMILY: "1,2"
       SWIFT_OBJC_BRIDGING_HEADER: iOS/Bridge.h
       CLANG_ENABLE_MODULES: YES
       OTHER_CFLAGS: "$(inherited) -fmodules"
@@ -136,6 +152,11 @@ targets:
     deploymentTarget: "15.0"
     sources:
       - path: MocWidget
+        excludes: ["*.lproj/**"]
+      # Bảng chuỗi riêng của phần mở rộng (Bundle.main ở đây là MocWidget.appex).
+      - path: MocWidget
+        includes: ["vi.lproj/**", "en.lproj/**", "zh-Hans.lproj/**"]
+        buildPhase: resources
       - path: Shared
       - path: Resources/Widget/PrivacyInfo.xcprivacy
         buildPhase: resources
@@ -143,6 +164,7 @@ targets:
       path: Generated/MocWidget-Info.plist
       properties:
         CFBundleDisplayName: "XtouchPR"
+        CFBundleLocalizations: [vi, en, zh-Hans]
         # Phải trùng app (iOS: "CFBundleShortVersionString of an app extension must match its parent app").
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         NSExtension:

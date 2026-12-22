@@ -51,6 +51,34 @@ enum LicensePolicy {
 
     /// Sau khi máy chủ nhận gỡ gắn (R12-02/03): mã KHÔNG ghi ra tệp trong Documents (Tệp/Web Control đọc được).
     /// Chỉ xoá mã khỏi credential chính khi bản khôi phục trong Keychain đã lưu chắc; không lưu được -> giữ nguyên.
-    enum UnbindStorage: Equatable { case movedToRecovery, keptInMain }
-    static func unbindStorage(recoverySaved: Bool) -> UnbindStorage { recoverySaved ? .movedToRecovery : .keptInMain }
+    /// `notCleared`: đã có bản khôi phục nhưng Keychain từ chối xoá bản chính. Dù kết quả nào, phiên trên máy cũng kết thúc: máy chủ đã gỡ gắn.
+    enum UnbindStorage: Equatable { case movedToRecovery, keptInMain, notCleared }
+    static func unbindStorage(recoverySaved: Bool, cleared: Bool = true) -> UnbindStorage {
+        recoverySaved ? (cleared ? .movedToRecovery : .notCleared) : .keptInMain
+    }
+}
+
+/// Phiên giấy phép đang có hiệu lực trong bộ nhớ và cách nó đổi sau mỗi lần xác minh.
+struct LicenseSession: Equatable {
+    var active = false
+    /// Giữ giao diện nhưng khoá thao tác tới khi xác minh lại được.
+    var awaitingNetwork = false
+    var expiry = Date.distantPast
+
+    /// Không cấu hình máy chủ: luôn mở.
+    static let unlocked = LicenseSession(active: true, awaitingNetwork: false, expiry: .distantFuture)
+    var usable: Bool { active && !awaitingNetwork }
+
+    enum Outcome: Equatable { case verified(Date), unreachable, refused }
+
+    /// `activating`: người dùng nhập mã mới. Mã mới hỏng không đụng tới phiên đang có — giấy phép cũ vẫn nằm trong Keychain và vẫn hợp lệ.
+    func after(_ outcome: Outcome, activating: Bool, now: Date) -> LicenseSession {
+        switch outcome {
+        case .verified(let until): return until > now ? LicenseSession(active: true, awaitingNetwork: false, expiry: until) : LicenseSession()
+        case .refused, .unreachable:
+            guard active, expiry > now else { return LicenseSession() }
+            if activating { return self }
+            return outcome == .unreachable ? LicenseSession(active: true, awaitingNetwork: true, expiry: expiry) : LicenseSession()
+        }
+    }
 }

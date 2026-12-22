@@ -6,27 +6,38 @@ struct RemoteControl: View {
     @StateObject private var client = XXTouchClient()
     @AppStorage("xxtHost") private var savedHost = ""     // chỉ lưu địa chỉ máy, không lưu định danh thiết bị
     @AppStorage("xxtPort") private var savedPort = 46952
+    @Environment(\.scenePhase) private var phase
     @State private var hostField = ""
+    @State private var restored = false
     @State private var showIdentifiers = false
 
     var body: some View {
         List {
             connectionSection
+            if let err = client.lastError { Section { failure(err) } }
             if client.connected, let s = client.state {
                 statusSection(s)
                 scriptSection
                 identifierSection(s.system)
             }
-            if let err = client.lastError {
-                Section { Label(err, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
-            }
         }
         .navigationTitle(tr("Điều khiển"))
         .onAppear {
+            guard !restored else { return }
+            restored = true
             hostField = savedHost
             client.host = savedHost
             client.port = (1...65535).contains(savedPort) ? savedPort : 46952
         }
+        .onChange(of: hostField) { client.edited($0) }
+        // Chỉ hỏi trạng thái khi màn hình đang hiện: quay lại thì hỏi ngay, rời đi hoặc ứng dụng vào nền thì huỷ.
+        .task(id: client.connected && phase == .active) {
+            if client.connected && phase == .active { await client.watch() }
+        }
+    }
+
+    private func failure(_ text: String) -> some View {
+        Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
     }
 
     private var connectionSection: some View {
@@ -35,7 +46,7 @@ struct RemoteControl: View {
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .keyboardType(.URL)
-            Stepper("\(tr("Cổng")): \(client.port)", value: $client.port, in: 1...65535)
+            Stepper(tr("Cổng") + ": " + String(client.port), value: $client.port, in: 1...65535)
             Button {
                 connect()
             } label: {
@@ -77,12 +88,18 @@ struct RemoteControl: View {
     private var scriptSection: some View {
         Section(tr("Script")) {
             Button {
-                Task { await client.refreshScripts() }
-            } label: { Label(tr("Tải lại danh sách"), systemImage: "arrow.clockwise") }
-                .disabled(client.busy)
+                Task { await client.refreshScripts(withState: true) }
+            } label: {
+                HStack {
+                    Label(tr("Tải lại danh sách"), systemImage: "arrow.clockwise")
+                    if client.loadingScripts { Spacer(); ProgressView().accessibilityLabel(tr("Đang xử lý")) }
+                }
+            }
+                .disabled(client.busy || client.loadingScripts)
+            if let err = client.scriptsError { failure(err) }
 
             if client.scripts.isEmpty {
-                Text(tr("Chưa có script nào")).foregroundStyle(.secondary)
+                if client.scriptsLoaded { Text(tr("Chưa có script nào")).foregroundStyle(.secondary) }
             } else {
                 ForEach(client.scripts, id: \.self) { name in
                     Button {
@@ -94,6 +111,9 @@ struct RemoteControl: View {
                             Spacer()
                         }
                     }.disabled(client.busy)
+                }
+                if client.hiddenScripts > 0 {
+                    Text(String(format: tr("Còn %ld script không hiện trong danh sách."), client.hiddenScripts)).font(.footnote).foregroundStyle(.secondary)
                 }
             }
 
@@ -115,7 +135,8 @@ struct RemoteControl: View {
                         Label(tr("Tiếp tục"), systemImage: "playpause.fill")
                     }.buttonStyle(.bordered).disabled(client.busy)
                 }
-            }
+            }.lineLimit(1).minimumScaleFactor(0.7)
+            if let err = client.commandError { failure(err) }
         }
     }
 
@@ -138,17 +159,12 @@ struct RemoteControl: View {
     }
 
     private func connect() {
-        guard let n = XXTouchClient.normalize(host: hostField) else {
-            client.lastError = XXTError.badURL.errorDescription
-            return
-        }
+        guard let n = XXTouchClient.normalize(host: hostField) else { client.reject(.badURL); return }
         client.host = n.host
         if let p = n.port { client.port = p }
+        hostField = n.host                       // cổng gõ kèm địa chỉ đã chuyển xuống ô Cổng
         savedHost = n.host
         savedPort = client.port
-        Task {
-            await client.refreshState()
-            if client.connected { await client.refreshScripts() }
-        }
+        Task { await client.connect() }
     }
 }

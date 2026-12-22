@@ -73,83 +73,18 @@ private func waitAlert(_ sem: DispatchSemaphore, timeoutMs: Int, presence: Dialo
 }
 #endif
 
-@_cdecl("moc_host_dialog_alert")
-func moc_host_dialog_alert(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointer<CChar>?,
-                           _ buttonsC: UnsafePointer<CChar>?,
-                           _ chosenOut: UnsafeMutablePointer<Int32>?) -> Int32 {
-    moc_host_dialog_alert_timeout(titleC, msgC, buttonsC, 0, chosenOut)
-}
-
-/// Hộp thoại có tự đóng: timeoutMs > 0. Trả 0 = đã chọn, 1 = huỷ/dừng/không present được, 2 = hết giờ.
-@_cdecl("moc_host_dialog_alert_timeout")
-func moc_host_dialog_alert_timeout(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointer<CChar>?,
-                                   _ buttonsC: UnsafePointer<CChar>?, _ timeoutMs: Int32,
-                                   _ chosenOut: UnsafeMutablePointer<Int32>?) -> Int32 {
+/// Cổng chung của mọi hộp thoại do script mở (hợp đồng ở iOS/AutoBridge.c, l_hb_dialog). Chạy trên luồng riêng, chờ tới khi người dùng chọn, hết giờ, script dừng
+/// hoặc tác vụ bị huỷ (`cancelled`). 0 = có kết quả JSON ở *out.
+@_cdecl("moc_host_dialog")
+func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
+                     _ context: UnsafeMutableRawPointer?, _ cancelled: (@convention(c) (UnsafeMutableRawPointer?) -> Int32)?) -> Int32 {
     #if os(iOS)
-    guard !Thread.isMainThread else { return 1 } // chờ semaphore sẽ chặn UI
-    let title = titleC.map { String(cString: $0) } ?? ""
-    let msg = msgC.map { String(cString: $0) } ?? ""
-    let raw = buttonsC.map { String(cString: $0) } ?? "OK"
-    var labels = raw.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
-    if labels.isEmpty { labels = ["OK"] }
-
-    let sem = DispatchSemaphore(value: 0)
-    let presence = DialogPresence()
-    var picked = 0
-    weak var alertRef: UIAlertController?
-    DispatchQueue.main.async {
-        guard let vc = presentableViewController() else { sem.signal(); return }   // không present được → picked=0
-        let a = UIAlertController(title: title, message: msg, preferredStyle: .alert)
-        for (i, l) in labels.enumerated() {
-            a.addAction(UIAlertAction(title: l, style: .default) { _ in picked = i + 1; sem.signal() })
-        }
-        alertRef = a
-        vc.present(a, animated: true)
-        watchPresence(a, presence)
-    }
-    let end = waitAlert(sem, timeoutMs: Int(max(0, timeoutMs)), presence: presence) {
-        DispatchQueue.main.async { alertRef?.dismiss(animated: false) }
-    }
-    if end == .timedOut { chosenOut?.pointee = 0; return 2 }
-    if end == .stopped || end == .dismissed { chosenOut?.pointee = 0; return 1 }
-    if picked == 0 { return 1 }                 // không present được (không có VC)
-    chosenOut?.pointee = Int32(picked)
-    return 0
-    #else
-    return 1
-    #endif
-}
-
-@_cdecl("moc_host_dialog_input")
-func moc_host_dialog_input(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointer<CChar>?,
-                           _ defC: UnsafePointer<CChar>?,
-                           _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
-    #if os(iOS)
-    guard !Thread.isMainThread else { return 1 } // chờ semaphore sẽ chặn UI
-    let title = titleC.map { String(cString: $0) } ?? ""
-    let msg = msgC.map { String(cString: $0) } ?? ""
-    let def = defC.map { String(cString: $0) } ?? ""
-
-    let sem = DispatchSemaphore(value: 0)
-    let presence = DialogPresence()
-    var okText: String?        // nil = huỷ
-    weak var alertRef: UIAlertController?
-    DispatchQueue.main.async {
-        guard let vc = presentableViewController() else { sem.signal(); return }
-        let a = UIAlertController(title: title, message: msg, preferredStyle: .alert)
-        a.addTextField { tf in tf.text = def }
-        a.addAction(UIAlertAction(title: "Huỷ", style: .cancel) { _ in okText = nil; sem.signal() })
-        a.addAction(UIAlertAction(title: "OK", style: .default) { [weak a] _ in   // bắt yếu để tránh retain cycle (P2a)
-            okText = a?.textFields?.first?.text ?? ""; sem.signal()
-        })
-        alertRef = a
-        vc.present(a, animated: true)
-        watchPresence(a, presence)
-    }
-    let end = waitAlert(sem, timeoutMs: 0, presence: presence) { DispatchQueue.main.async { alertRef?.dismiss(animated: false) } }
-    if end != .signaled { return 1 }
-    guard let text = okText else { return 1 }   // huỷ hoặc không có VC
-    guard let out, let copy = dlgCdup(text) else { return 1 }
+    guard !Thread.isMainThread, let kindC, let specC, let out,                       // chờ semaphore trên main sẽ chặn giao diện
+          let spec = (try? JSONSerialization.jsonObject(with: Data(String(cString: specC).utf8))) as? [String: Any] else { return 1 }
+    let stop = { cancelled?(context) ?? 0 != 0 }
+    let result = String(cString: kindC) == "form" ? runForm(spec, stop) : runAlert(spec, stop)
+    guard let result, JSONSerialization.isValidJSONObject(result), let json = try? JSONSerialization.data(withJSONObject: result),
+          let copy = dlgCdup(String(decoding: json, as: UTF8.self)) else { return 1 }
     out.pointee = copy
     return 0
     #else
@@ -157,59 +92,74 @@ func moc_host_dialog_input(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointe
     #endif
 }
 
-/// dialog.prompt / sys.input_box dạng gốc: ô nhập có placeholder + giá trị sẵn, nút tuỳ biến, tự đóng.
-/// Trả 0 = đã bấm nút (chosen 1-based, *out = chữ đã nhập, malloc), 1 = huỷ/dừng/không present được, 2 = hết giờ.
-@_cdecl("moc_host_dialog_prompt")
-func moc_host_dialog_prompt(_ titleC: UnsafePointer<CChar>?, _ msgC: UnsafePointer<CChar>?,
-                            _ placeholderC: UnsafePointer<CChar>?, _ defC: UnsafePointer<CChar>?,
-                            _ buttonsC: UnsafePointer<CChar>?, _ timeoutMs: Int32,
-                            _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?,
-                            _ chosenOut: UnsafeMutablePointer<Int32>?) -> Int32 {
-    #if os(iOS)
-    guard !Thread.isMainThread else { return 1 } // chờ semaphore sẽ chặn UI
-    let title = titleC.map { String(cString: $0) } ?? ""
-    let msg = msgC.map { String(cString: $0) } ?? ""
-    let placeholder = placeholderC.map { String(cString: $0) } ?? ""
-    let def = defC.map { String(cString: $0) } ?? ""
-    let raw = buttonsC.map { String(cString: $0) } ?? "OK"
-    var labels = raw.split(separator: "\n", omittingEmptySubsequences: true).map(String.init)
+#if os(iOS)
+/// UIAlertController: tối đa hai ô nhập, nút tuỳ biến, tự đóng.
+private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
+    let title = spec["title"] as? String ?? tr("Thông báo của script"), message = spec["message"] as? String ?? ""
+    let fields = (spec["fields"] as? [[String: Any]] ?? []).prefix(2)
+    var labels = (spec["buttons"] as? [Any] ?? []).map { "\($0)" }.filter { !$0.isEmpty }
     if labels.isEmpty { labels = ["OK"] }
-
-    let sem = DispatchSemaphore(value: 0)
-    let presence = DialogPresence()
-    var picked = 0
-    var typed = ""
-    weak var alertRef: UIAlertController?
+    let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
+    let sem = DispatchSemaphore(value: 0), presence = DialogPresence()
+    var picked = 0, typed: [String] = []
+    weak var shown: UIAlertController?
+    func collect() { typed = shown?.textFields?.map { $0.text ?? "" } ?? [] }          // chỉ gọi trên main
     DispatchQueue.main.async {
-        guard let vc = presentableViewController() else { sem.signal(); return }
-        let a = UIAlertController(title: title, message: msg, preferredStyle: .alert)
-        a.addTextField { tf in tf.placeholder = placeholder; tf.text = def }
-        for (i, l) in labels.enumerated() {
-            a.addAction(UIAlertAction(title: l, style: .default) { [weak a] _ in   // bắt yếu: tránh retain cycle
-                typed = a?.textFields?.first?.text ?? ""; picked = i + 1; sem.signal()
-            })
-        }
-        alertRef = a
+        guard let vc = presentableViewController() else { sem.signal(); return }        // không hiện được: picked = 0
+        let a = UIAlertController(title: title, message: message, preferredStyle: .alert)
+        shown = a
+        for f in fields { a.addTextField { $0.placeholder = f["hint"] as? String; $0.text = f["text"] as? String; $0.clearButtonMode = .whileEditing } }
+        for (i, label) in labels.enumerated() { a.addAction(UIAlertAction(title: label, style: .default) { _ in collect(); picked = i + 1; sem.signal() }) }
         vc.present(a, animated: true)
         watchPresence(a, presence)
     }
-    let end = waitAlert(sem, timeoutMs: Int(max(0, timeoutMs)), presence: presence) {
-        DispatchQueue.main.async { alertRef?.dismiss(animated: false) }
+    defer { presence.finish() }
+    let end = DialogWait.wait(sem, timeoutMs: seconds > 0 ? max(1, Int(min(seconds, 86_400) * 1000)) : 0, shouldStop: stop, isGone: { presence.isGone }) {
+        DispatchQueue.main.async { shown?.dismiss(animated: false) }
     }
-    if end == .timedOut { return 2 }
-    if end != .signaled || picked == 0 { return 1 }
-    guard let out, let copy = dlgCdup(typed) else { return 1 }
-    out.pointee = copy
-    chosenOut?.pointee = Int32(picked)
-    return 0
-    #else
-    return 1
-    #endif
+    switch end {
+    case .timedOut:
+        DispatchQueue.main.sync { collect() }
+        return ["timed_out": true, "button": 0, "texts": typed]
+    case .signaled where picked > 0: return ["timed_out": false, "button": picked, "texts": typed]
+    default: return nil
+    }
 }
+
+/// Khung cố định cho dialog.engine = "webview" (:set_frame / :set_size / :set_corner_radius): form nằm trong một ô trên nền màn hình hiện tại.
+private final class FramedForm: UIViewController {
+    let child: UIViewController, frame: CGRect?, size: CGSize, radius: CGFloat
+    init(_ child: UIViewController, _ f: [String: Any]) {
+        func n(_ k: String) -> CGFloat? { (f[k] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } }
+        self.child = child
+        size = CGSize(width: max(80, n("width") ?? 320), height: max(80, n("height") ?? 480))
+        if let x = n("x"), let y = n("y") { frame = CGRect(origin: CGPoint(x: x, y: y), size: size) } else { frame = nil }
+        radius = n("radius") ?? 0
+        super.init(nibName: nil, bundle: nil)
+        modalPresentationStyle = .overFullScreen
+        modalTransitionStyle = .crossDissolve
+    }
+    required init?(coder: NSCoder) { nil }
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = UIColor.black.withAlphaComponent(0.25)
+        addChild(child); view.addSubview(child.view); child.didMove(toParent: self)
+        child.view.layer.cornerRadius = radius
+        child.view.clipsToBounds = true
+    }
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let area = view.bounds, w = min(size.width, area.width), h = min(size.height, area.height)
+        // Không để ô trôi ra ngoài màn hình (toạ độ của máy khác cỡ, hoặc vừa xoay): nút Huỷ/OK luôn bấm được.
+        let origin = frame?.origin ?? CGPoint(x: (area.width - w) / 2, y: (area.height - h) / 2)
+        child.view.frame = CGRect(x: min(max(0, origin.x), area.width - w), y: min(max(0, origin.y), area.height - h), width: w, height: h)
+    }
+}
+#endif
 
 // ===== dialog() builder gốc -> form SwiftUI (API công khai, KHÔNG cần entitlement) =====
 // spec JSON do engine tạo: {"title","timeout","items":[{type,title,text,options,min,max,step,default,png}]}.
-// Kết quả: {"confirmed":bool,"values":{tiêu_đề: giá_trị}}. Hết giờ -> confirmed=false + giá trị hiện tại.
+// Kết quả: {"confirmed":bool,"values":{tiêu_đề: giá_trị},"timed_out":bool}. Hết giờ -> confirmed=false + giá trị hiện tại.
 // Dừng script -> đóng form, trả lỗi. CHƯA test trên iPhone thật (chỉ marshaling/logic Lua test trên Linux).
 #if os(iOS)
 private struct MocFormItem {
@@ -399,13 +349,8 @@ private struct MocFormView: View {
 }
 #endif
 
-@_cdecl("moc_host_dialog_form")
-func moc_host_dialog_form(_ specC: UnsafePointer<CChar>?,
-                          _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
-    #if os(iOS)
-    guard !Thread.isMainThread, let specC, let out else { return 1 }   // chờ semaphore sẽ chặn UI
-    guard let data = String(cString: specC).data(using: .utf8),
-          let spec = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return 1 }
+#if os(iOS)
+private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]? {
     let title = spec["title"] as? String ?? ""
     var timeout = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
     if !timeout.isFinite || timeout < 0 { timeout = 0 }
@@ -441,7 +386,8 @@ func moc_host_dialog_form(_ specC: UnsafePointer<CChar>?,
         guard let vc = presentableViewController() else { signalOnce(); return }   // không present được -> lỗi
         let m = MocFormModel(title: title, raw: raw)
         m.finish = { confirmed in finish(confirmed) }
-        let h = UIHostingController(rootView: MocFormView(model: m))
+        let form = UIHostingController(rootView: MocFormView(model: m))
+        let h: UIViewController = (spec["frame"] as? [String: Any]).map { FramedForm(form, $0) } ?? form
         h.isModalInPresentation = true          // không vuốt đóng: phải bấm Huỷ/OK
         model = m
         host = h
@@ -452,32 +398,25 @@ func moc_host_dialog_form(_ specC: UnsafePointer<CChar>?,
         }
     }
     // Chờ: thăm cờ Dừng mỗi <= 50 ms, không quá hạn giờ thật.
-    var stopped = false
+    var stopped = false, timedOut = false
     while true {
         let now = DispatchTime.now()
         let step: DispatchTime = deadline > now ? Swift.min(now + 0.05, deadline) : now + 0.05
         if sem.wait(timeout: step) == .success { break }
-        let stop = moc_host_should_stop() != 0
-        if stop || DispatchTime.now() >= deadline {
-            stopped = stop
+        let ending = stop()
+        if ending || DispatchTime.now() >= deadline {
+            stopped = ending
+            timedOut = !ending
             DispatchQueue.main.async { finish(false) }
             // Chờ đóng xong. UIKit không gọi completion trong 5 s (hiếm) -> báo LỖI (không trả kết quả khi form có thể
             // còn trên màn hình, không main.sync vào main đang kẹt); cổng modal giữ tới khi form thật sự đóng (R7-01).
-            if sem.wait(timeout: .now() + 5) == .timedOut { return 1 }
+            if sem.wait(timeout: .now() + 5) == .timedOut { return nil }
             break
         }
     }
     var final: (Bool, [String: Any])?
     DispatchQueue.main.sync { final = result }       // đọc kết quả trên main (không đua dữ liệu)
-    guard !stopped, let r = final else { return 1 }
-    let payload: [String: Any] = ["confirmed": r.0, "values": r.1]
-    guard JSONSerialization.isValidJSONObject(payload),
-          let json = try? JSONSerialization.data(withJSONObject: payload),
-          let text = String(data: json, encoding: .utf8),
-          let copy = dlgCdup(text) else { return 1 }
-    out.pointee = copy
-    return 0
-    #else
-    return 1
-    #endif
+    guard !stopped, let r = final else { return nil }
+    return ["confirmed": r.0, "values": r.1, "timed_out": timedOut]                   // set_timeout(giây, true): engine tính hết giờ là xác nhận
 }
+#endif

@@ -1,18 +1,23 @@
 import SwiftUI
 import PhotosUI
 import Photos
-import Vision
-import ImageIO
 
 struct ImageLab: View {
+    private enum Source: Equatable { case file(URL), photo(AnyHashable) }
     @State private var selection: [PickedPhoto] = []
     @State private var index = 0
     @State private var image: CGImage?
     @State private var first: PixelSelection?
     @State private var last: PixelSelection?
     @State private var message = ""
-    @State private var busy = false
+    @State private var busy = false              // đang xoay/lưu: khoá cả màn
+    @State private var scanning = false          // đang đọc QR: chỉ khoá các nút sửa ảnh
     @State private var loading = false
+    @State private var shown: Source?            // nguồn của `image`
+    @State private var backing: PhotoScratch?    // tệp tạm mà `image` giải mã từ đó: giữ tới khi thay ảnh, phòng khi hệ thống giải mã lại
+    /// Đổi mỗi khi ảnh đang hiện bị thay: kết quả của việc nền làm trên ảnh cũ bị bỏ.
+    @State private var turn = 0
+    @State private var job: Task<Void, Never>?   // đọc QR hoặc xoay ảnh
     @State private var picked: [PickerCode.Point] = []
     @State private var lastPoint: PickerCode.Point?
     // Phóng/kéo khung ảnh (iOS/CanvasZoom.swift). gestures: mốc chụm/kéo, bền khi cử chỉ bị huỷ không có onEnded.
@@ -59,48 +64,36 @@ struct ImageLab: View {
         .onChange(of: zoomLocked) { _ in gestures.reset() }
         .onChange(of: pinching) { active in if !active { gestures.pinchEnded() } }
         .onChange(of: panning) { active in if !active { gestures.panEnded() } }
-        .onDisappear { gestures.reset() }
-        .task(id: item) {
-            image = nil; clearSelection(); message = ""; picked = []; lastPoint = nil; zoom.reset(); gestures.reset()
-            loading = true
-            do {
-                let data: Data
-                if let file {
-                    let info = try file.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-                    guard info.isRegularFile == true, info.isSymbolicLink != true, let count = info.fileSize,
-                          count <= 48 * 1024 * 1024 else { throw CocoaError(.fileReadTooLarge) }
-                    // Đọc vào bộ nhớ (không ánh xạ): script/Web Control cắt ngắn tệp giữa lúc giải mã không thể gây SIGBUS.
-                    guard let bytes = WebApiCompat.readRegular(file, limit: 48 * 1024 * 1024) else {
-                        throw CocoaError(.fileReadCorruptFile)
-                    }
-                    data = bytes
-                } else if let item {
-                    guard let bytes = try await item.loadData() else {
-                        if !Task.isCancelled { message = tr("Không thể mở ảnh."); loading = false }
-                        return
-                    }
-                    data = bytes
-                } else {
-                    if !Task.isCancelled { loading = false }
-                    return
-                }
-                let decoded = try await Task.detached { try Self.decode(data) }.value
-                if !Task.isCancelled { image = decoded }
-            } catch { if !Task.isCancelled { message = error.localizedDescription } }
-            if !Task.isCancelled { loading = false }
-        }
+        .onDisappear { gestures.reset(); if scanning || job != nil { retire() } }
+        .task(id: item) { await load() }
     }
 
-    private static func decode(_ data: Data) throws -> CGImage {
-        let options: [CFString: Any] = [
-            kCGImageSourceCreateThumbnailFromImageAlways: true,
-            kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: 3000
-        ]
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil),
-              let result = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        else { throw CocoaError(.fileReadCorruptFile) }
-        return result
+    /// Bỏ việc nền đang làm trên ảnh cũ: huỷ nó và không nhận kết quả của nó nữa.
+    private func retire() {
+        turn += 1
+        job?.cancel()
+        if job != nil { busy = false }
+        job = nil; scanning = false
+    }
+
+    /// Mọi việc đọc tệp và giải mã ở ngoài main; ảnh thu nhỏ thẳng từ tệp, không nạp cả tệp vào bộ nhớ.
+    private func load() async {
+        let source = file.map(Source.file) ?? item.map { .photo($0.id) }
+        if image != nil, source == shown { return }                 // quay lại màn hình: giữ ảnh đang sửa dở
+        retire()
+        image = nil; shown = nil; backing = nil; reset(); zoom.reset(); gestures.reset()
+        guard source != nil else { loading = false; return }
+        loading = true
+        let photo = item
+        do {
+            let temp: PhotoScratch
+            if let file { temp = try await OffMain.run { try PhotoScratch(copying: file) } }
+            else if let got = try await photo?.loadFile() { temp = got }
+            else { throw ImageBudget.Failure.unreadable }
+            let decoded = try await OffMain.run { try LabImage.decode(temp) }
+            image = decoded; shown = source; backing = temp
+        } catch { if !Task.isCancelled { message = error.localizedDescription } }
+        if !Task.isCancelled { loading = false }
     }
 
     // Khung ảnh: lớp ảnh phóng/kéo theo `zoom`; dấu chọn vẽ ở toạ độ khung (nét không dày lên khi phóng);
@@ -176,13 +169,13 @@ struct ImageLab: View {
     private var zoomControls: some View {
         HStack(spacing: 10) {
             Button { zoom.setZoom(zoom.zoom / CanvasZoom.step, size: canvasSize); gestures.reset() } label: {
-                Image(systemName: "minus.magnifyingglass")
+                Image(systemName: "minus.magnifyingglass").frame(minWidth: 22, minHeight: 32)       // viền nút thêm phần còn lại: đủ 44 điểm
             }
             .disabled(zoomLocked || !zoom.isZoomed)
             .accessibilityLabel(tr("Thu nhỏ"))
             Text(verbatim: zoom.label).font(.caption.monospacedDigit()).frame(minWidth: 44)
             Button { zoom.setZoom(zoom.zoom * CanvasZoom.step, size: canvasSize); gestures.reset() } label: {
-                Image(systemName: "plus.magnifyingglass")
+                Image(systemName: "plus.magnifyingglass").frame(minWidth: 22, minHeight: 32)
             }
             .disabled(zoomLocked || zoom.zoom >= CanvasZoom.maxZoom)
             .accessibilityLabel(tr("Phóng to"))
@@ -248,7 +241,8 @@ struct ImageLab: View {
         }.buttonStyle(.bordered)
     }
 
-    private func clearSelection() { first = nil; last = nil }
+    /// Ảnh vừa đổi: điểm/vùng đã chọn theo toạ độ cũ không còn đúng.
+    private func reset() { first = nil; last = nil; message = ""; picked = []; lastPoint = nil }
 
     @ViewBuilder private func choice(_ p: SnippetPicker, _ done: @escaping (XuiValue) -> Void) -> some View {
         Text(p.kind == .rect ? tr("Chạm hai góc của vùng cần chọn.") : tr("Chạm vào ảnh để chọn điểm.")).font(.caption)
@@ -272,27 +266,10 @@ struct ImageLab: View {
             Button(tr("Xoay trái")) { rotate(picture, clockwise: false) }
             Button(tr("Xoay phải")) { rotate(picture, clockwise: true) }
             Button(tr("Cắt ảnh")) {
-                if let first, let last, let crop = picture.cropping(to: first.area(to: last)) {
-                    image = crop; clearSelection(); message = ""; picked = []; lastPoint = nil
-                }
+                if let first, let last, let crop = picture.cropping(to: first.area(to: last)) { turn += 1; image = crop; reset() }
             }.disabled(last == nil)
-        }.buttonStyle(.bordered)
-        Button(tr("Đọc QR trong ảnh")) {
-            message = ""
-            busy = true
-            Task {
-                defer { busy = false }
-                do {
-                    let values = try await Task.detached { () -> [String] in
-                        let request = VNDetectBarcodesRequest()
-                        request.symbologies = [.qr]
-                        try VNImageRequestHandler(cgImage: picture, options: [:]).perform([request])
-                        return (request.results ?? []).compactMap { $0.payloadStringValue }
-                    }.value
-                    message = values.isEmpty ? tr("Không có kết quả") : values.joined(separator: "\n")
-                } catch { message = error.localizedDescription }
-            }
-        }
+        }.buttonStyle(.bordered).disabled(scanning)
+        Button(tr("Đọc QR trong ảnh")) { scan(picture) }.disabled(scanning)
         Button(tr("Lưu bản PNG vào thư mục hiện tại")) {
             message = ""
             busy = true
@@ -305,6 +282,7 @@ struct ImageLab: View {
                         try data.write(to: url, options: .withoutOverwriting)
                     }.value
                     message = url.lastPathComponent
+                    FolderEvents.post(directory)                  // iPad: danh sách tệp ở cột bên phải thấy tệp mới
                 } catch { message = error.localizedDescription }
             }
         }
@@ -326,15 +304,33 @@ struct ImageLab: View {
         }
     }
 
+    /// Làm việc nền trên ảnh đang hiện, mỗi lúc một việc. `done` chỉ được gọi khi ảnh chưa bị thay (chọn ảnh khác, rời màn hình -> huỷ và bỏ kết quả).
+    private func perform<T>(_ work: @escaping () async throws -> T, done: @escaping (T) -> Void) {
+        let mine = turn
+        message = ""
+        job = Task {
+            do {
+                let value = try await work()
+                guard mine == turn else { return }
+                done(value)
+            } catch { if mine == turn { message = error.localizedDescription } else { return } }
+            job = nil; busy = false; scanning = false
+        }
+    }
+
+    private func scan(_ picture: CGImage) {
+        guard job == nil else { return }
+        scanning = true
+        perform({ try await LabImage.codes(picture) }) { message = $0.isEmpty ? tr("Không có kết quả") : $0.joined(separator: "\n") }
+    }
+
     private func rotate(_ picture: CGImage, clockwise: Bool) {
-        let size = CGSize(width: picture.height, height: picture.width)
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        image = UIGraphicsImageRenderer(size: size, format: format).image { context in
-            context.cgContext.translateBy(x: size.width/2, y: size.height/2)
-            context.cgContext.rotate(by: clockwise ? .pi/2 : -.pi/2)
-            UIImage(cgImage: picture).draw(in: CGRect(x: -size.height/2, y: -size.width/2, width: size.height, height: size.width))
-        }.cgImage
-        clearSelection(); message = ""; picked = []; lastPoint = nil   // toạ độ cũ không còn đúng sau khi xoay
+        guard job == nil else { return }
+        busy = true
+        perform({ try await OffMain.run { try LabImage.turned(picture, clockwise: clockwise) } }) { turned in
+            image = turned
+            reset()
+            zoom.clamp(size: canvasSize)
+        }
     }
 }

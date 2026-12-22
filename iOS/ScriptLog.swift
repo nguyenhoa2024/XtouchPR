@@ -5,11 +5,12 @@ import Darwin
 import Glibc
 #endif
 
-/// Nhật ký script trên đĩa: `log/script.log` (mọi dòng) và `log/error.log` (chỉ lỗi) trong thư mục chính — như Script Log / Error Log của bản gốc. Mỗi dòng có ngày giờ;
-/// quá `maxBytes` thì đổi thành `<tên>.1` và bắt đầu tệp mới. Ghi trên hàng đợi riêng, qua AnchoredFS (không theo liên kết). Thuần Foundation, test: tests/scriptlog.
+/// Nhật ký script trên đĩa: `log/sys.log` (mọi dòng; tên và trần 4000 dòng theo trang sys.log của handbook) và `log/error.log` (chỉ lỗi) trong thư mục chính. Mỗi dòng có ngày giờ;
+/// quá trần thì bỏ phần đầu. Ghi trên hàng đợi riêng, qua AnchoredFS (không theo liên kết). Thuần Foundation, test: tests/scriptlog.
 final class ScriptLog {
-    static let folder = "log", main = "script.log", errors = "error.log"
+    static let folder = "log", main = "sys.log", errors = "error.log"
     static let shared = ScriptLog(root: AppScope.documents)
+    static let maxLines = 4000
     /// Cài đặt "Ghi nhật ký ra tệp" (mặc định bật).
     static let enabledKey = "scriptLogFiles"
     static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
@@ -20,6 +21,9 @@ final class ScriptLog {
         f.dateFormat = "yyyy-MM-dd HH:mm:ss"
         return f
     }()
+
+    /// Dung lượng và số dòng của từng tệp sau lần ghi trước; dung lượng khác đi (script hoặc người dùng sửa tệp) thì đếm lại.
+    private var seen: [String: (size: Int, lines: Int)] = [:]
 
     init(root: URL, maxBytes: Int = 1 << 20) { self.root = root; self.maxBytes = maxBytes }
 
@@ -36,13 +40,34 @@ final class ScriptLog {
     func flush() { queue.sync {} }
     func flushed() async { await withCheckedContinuation { c in queue.async { c.resume() } } }
 
-    /// Xoá bốn tệp nhật ký. Chỉ xoá TỆP THƯỜNG: thư mục hay liên kết trùng tên là của người dùng.
-    func clear() async { await withCheckedContinuation { c in queue.async { [self] in wipe(); c.resume() } } }
-    private func wipe() {
-        guard let d = try? AnchoredFS.walk(try AnchoredFS.openRoot(root), [Self.folder][...], create: false) else { return }
-        for n in [Self.main, Self.main + ".1", Self.errors, Self.errors + ".1"] {
-            if let st = try? AnchoredFS.statAt(d, n), AnchoredFS.isReg(st) { unlinkat(d.fd, n, 0) }
+    /// Phát trên main khi có thêm tệp nhật ký hoặc vừa xoá: danh sách đang hiện phải đọc lại.
+    static let changed = Notification.Name("XtouchPR.scriptLogChanged")
+    private static func announce() { DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: nil) } }
+
+    /// Kết quả xoá: tệp nào không xoá được và vì sao.
+    struct Cleared: Equatable {
+        struct Problem: Equatable { let name: String, reason: String }
+        var removed = 0, failed: [Problem] = []
+    }
+    /// Xoá các tệp nhật ký. Chỉ xoá TỆP THƯỜNG: thư mục hay liên kết trùng tên là của người dùng.
+    @discardableResult
+    func clear() async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in let r = wipe(); Self.announce(); c.resume(returning: r) } } }
+    private func wipe() -> Cleared {
+        var out = Cleared()
+        func reason(_ e: Error) -> String { (e as? AnchoredFS.Failure)?.description ?? e.localizedDescription }
+        let d: AnchoredFS.Dir
+        do { d = try AnchoredFS.walk(try AnchoredFS.openRoot(root), [Self.folder][...], create: false) }
+        catch let e as AnchoredFS.Failure where e.errno == ENOENT { return out }                 // chưa từng ghi nhật ký
+        catch { out.failed.append(.init(name: Self.folder, reason: reason(error))); return out }
+        for n in [Self.main, Self.errors] {
+            do {
+                guard let st = try AnchoredFS.statAt(d, n), AnchoredFS.isReg(st) else { continue }
+                if unlinkat(d.fd, n, 0) == 0 { out.removed += 1; continue }
+                let e = errno
+                if e != ENOENT { out.failed.append(.init(name: n, reason: String(cString: strerror(e)))) }
+            } catch { out.failed.append(.init(name: n, reason: reason(error))) }
         }
+        return out
     }
     /// Tệp nhật ký đang có (tệp thường, không phải liên kết).
     static func existing(root: URL) -> [String] {
@@ -58,18 +83,49 @@ final class ScriptLog {
             if let nl = part.firstIndex(of: 0x0A), nl + 1 < part.endIndex { data = Data(part.suffix(from: nl + 1)) }
             else { data = Data("… ".utf8) + part.dropFirst(8).drop { $0 & 0xC0 == 0x80 } }        // chỉ một dòng quá dài: giữ phần cuối của nó, không cắt giữa ký tự
         }
-        if let st = try AnchoredFS.statAt(d, name) {
+        let known = try AnchoredFS.statAt(d, name)
+        if let st = known {
             guard AnchoredFS.isReg(st) else { throw AnchoredFS.Failure(errno: EINVAL, what: "không phải tệp thường") }        // người dùng thay bằng liên kết/thư mục: không ghi xuyên
-            if Int(st.st_size) + data.count > maxBytes, renameat(d.fd, name, d.fd, name + ".1") != 0 {
-                // Không xoay được (vd. người dùng để thư mục tên "<tên>.1"): bỏ bản cũ thay vì để tệp lớn mãi.
-                guard unlinkat(d.fd, name, 0) == 0 else { throw AnchoredFS.Failure(errno: errno, what: "xoay nhật ký") }
-            }
         }
         let fd = openat(d.fd, name, O_WRONLY | O_CREAT | O_APPEND | O_NOFOLLOW | O_CLOEXEC, 0o644)
         guard fd >= 0 else { throw AnchoredFS.Failure(errno: errno, what: "mở nhật ký") }
-        defer { close(fd) }
+        defer { close(fd); if known == nil { Self.announce() } }
+        guard Self.put(fd, data) else { return }
+        let old = Int(known?.st_size ?? 0), size = old + data.count
+        let before = old == 0 ? 0 : seen[name].flatMap { $0.size == old ? $0.lines : nil }
+        let lines = try before.map { $0 + Self.count(data) } ?? Self.count(content(d, name, limit: size))
+        if lines > Self.maxLines || size > maxBytes { try trim(d, name); return }
+        seen[name] = (size, lines)
+    }
+
+    /// Bỏ phần đầu tệp: chừa lại tối đa 7/8 số dòng và nửa dung lượng cho phép, để không phải làm lại ở mỗi dòng mới.
+    private func trim(_ d: AnchoredFS.Dir, _ name: String) throws {
+        var part = try content(d, name, limit: 4 * maxBytes)[...]
+        var cut = part.startIndex, lines = Self.count(part)
+        while lines > Self.maxLines * 7 / 8 || (lines > 1 && part.endIndex - cut > maxBytes / 2), let nl = part[cut...].firstIndex(of: 0x0A) { cut = nl + 1; lines -= 1 }
+        part = part[cut...]
+        let temp = "." + name + ".tmp"
+        unlinkat(d.fd, temp, 0)
+        let fd = openat(d.fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        guard fd >= 0 else { throw AnchoredFS.Failure(errno: errno, what: "cắt nhật ký") }
+        let ok = Self.put(fd, Data(part))
+        close(fd)
+        guard ok, renameat(d.fd, temp, d.fd, name) == 0 else { let e = errno; unlinkat(d.fd, temp, 0); throw AnchoredFS.Failure(errno: e, what: "cắt nhật ký") }
+        seen[name] = (part.count, lines)
+    }
+    /// Tối đa `limit` byte cuối của tệp.
+    private func content(_ d: AnchoredFS.Dir, _ name: String, limit: Int) throws -> Data {
+        let fd = openat(d.fd, name, O_RDONLY | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw AnchoredFS.Failure(errno: errno, what: "đọc nhật ký") }
+        let f = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        let end = try f.seekToEnd()
+        try f.seek(toOffset: end > UInt64(limit) ? end - UInt64(limit) : 0)
+        return try f.readToEnd() ?? Data()
+    }
+    private static func count<D: DataProtocol>(_ d: D) -> Int { d.regions.reduce(0) { $0 + $1.withUnsafeBytes { $0.reduce(0) { $0 + ($1 == 0x0A ? 1 : 0) } } } }
+    private static func put(_ fd: Int32, _ data: Data) -> Bool {
         data.withUnsafeBytes { raw in
-            guard var p = raw.baseAddress else { return }
+            guard var p = raw.baseAddress else { return true }
             var left = raw.count
             while left > 0 {
                 #if canImport(Darwin)
@@ -77,9 +133,10 @@ final class ScriptLog {
                 #else
                 let n = Glibc.write(fd, p, left)
                 #endif
-                if n < 0 { if errno == EINTR { continue }; return }
+                if n < 0 { if errno == EINTR { continue }; return false }
                 left -= n; p += n
             }
+            return true
         }
     }
 }

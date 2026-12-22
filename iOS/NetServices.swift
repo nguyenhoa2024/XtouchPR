@@ -11,20 +11,26 @@ import UIKit
 /// test với socket thật trên Linux); tệp này là lớp Network.framework — CHƯA build Xcode / chưa chạy trên thiết bị.
 final class NetServices: ObservableObject {
     static let shared = NetServices()
+    typealias Service = NetService
 
-    enum Service: String, CaseIterable, Identifiable {
-        case discovery = "netDiscovery", webdav = "netWebDAV", log = "netLogPort", touchelf = "netTouchElf"
-        var id: String { rawValue }
-        var defaultOn: Bool { self == .discovery }
+    /// Trạng thái THẬT của cổng: chỉ `.running` khi hệ thống báo đã mở, kèm đúng cổng đang nghe (có thể khác cổng vừa gõ trong cài đặt).
+    enum State: Equatable {
+        case starting
+        case running(port: Int, note: String)        // note khác rỗng: chạy thiếu một phần
+        case failed(String)
     }
 
-    @Published private(set) var status: [Service: String] = [:]      // "" = đang chạy, khác rỗng = lỗi
+    @Published private(set) var states: [Service: State] = [:]
     @Published private(set) var trust = PeerTrust()
 
     private var sink: AnyCancellable?
-    private var responders: [UdpResponder] = []
+    private var applied: [Service: NetPlan.Setup] = [:]              // xem NetPlan.step
+    private var responders: [Service: [UdpResponder]] = [:]
     private var listeners: [Service: NWListener] = [:]
-    private var links: [ObjectIdentifier: NWConnection] = [:]
+    private var opened: [Service: Int] = [:]                        // tăng mỗi lần đóng/mở: việc hẹn giờ của lần trước bị bỏ
+    private var notes: [Service: String] = [:]
+    private var links: [ObjectIdentifier: (service: Service, conn: NWConnection)] = [:]
+    private var serving: [Service: ObjectIdentifier] = [:]          // listener đang dùng (khoá `lock`): kết nối tới muộn của listener đã đóng bị bỏ
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "vn.moc.netservices")
     private var credentials: [Data: (DavSession.Access, Date)] = [:]
@@ -45,50 +51,80 @@ final class NetServices: ObservableObject {
     func attach() {
         guard sink == nil else { return }
         sink = WebControlServer.shared.$running.removeDuplicates().receive(on: DispatchQueue.main).sink { [weak self] on in
-            if on { self?.startAll() } else { self?.stopAll() }
+            self?.stopAll()
+            if on { self?.apply() }
         }
     }
 
-    /// Đổi cài đặt khi đang chạy -> dựng lại.
+    /// Cài đặt có thể đã đổi: chỉ dựng lại dịch vụ mà cấu hình của CHÍNH nó đổi, không đụng kết nối của dịch vụ khác.
     func reload() {
         guard WebControlServer.shared.running else { return }
-        stopAll()
-        startAll()
+        apply()
+    }
+
+    /// Mở lại một dịch vụ vừa lỗi (cổng bận…).
+    func retry(_ s: Service) {
+        guard WebControlServer.shared.running else { return }
+        applied[s] = nil
+        apply()
     }
 
     // MARK: vòng đời (main)
 
-    private func startAll() {
-        stopAll()
-        let ports = Self.ports
-        if let p = ports.problem() {
-            let text: String
-            switch p {
-            case .clash: text = tr("Cổng Web Control, WebDAV và nhật ký phải khác nhau.")
-            case .range(let name): text = String(format: tr("Cổng %@ phải từ 1024 đến 65535."), name)
+    private func apply() {
+        var ports = Self.ports
+        ports.web = Int(WebControlServer.shared.port)
+        let step = NetPlan(ports: ports, on: Set(Service.allCases.filter(Self.isOn)), tls: WebControlServer.shared.useTLS).step(from: applied)
+        for s in step.stop where applied[s] != nil || states[s] != nil { stop(s) }
+        for (s, problem) in step.refused {
+            close(s)
+            applied[s] = nil
+            switch problem {
+            case .clash: states[s] = .failed(tr("Cổng Web Control, WebDAV và nhật ký phải khác nhau."))
+            case .range(let name): states[s] = .failed(String(format: tr("Cổng %@ phải từ 1024 đến 65535."), name))
             }
-            for s in Service.allCases where Self.isOn(s) { status[s] = text }
-            return
         }
-        if Self.isOn(.discovery) { startDiscovery(ports) }
-        if Self.isOn(.webdav) { startTCP(.webdav, port: ports.webdav, tls: WebControlServer.shared.useTLS) { [weak self] in self?.serveDav($0, dav: $1) } }
-        if Self.isOn(.log) { startTCP(.log, port: ports.log, tls: false) { [weak self] conn, _ in self?.serveLog(conn) } }
-        if Self.isOn(.touchelf) { startTouchElf() }
+        for (s, setup) in step.start {
+            close(s)
+            applied[s] = setup
+            states[s] = .starting
+            switch s {
+            case .discovery: startDiscovery(port: setup.port)
+            case .webdav: startTCP(s, setup) { [weak self] in self?.serveDav($0, dav: $1) }
+            case .log: startTCP(s, setup) { [weak self] conn, _ in self?.serveLog(conn) }
+            case .touchelf: startTouchElf(setup)
+            }
+        }
     }
 
-    func stopAll() {
-        responders.forEach { $0.stop() }
-        responders = []
-        for l in listeners.values { l.cancel() }
-        listeners = [:]
+    /// Đóng cổng và kết nối của một dịch vụ; máy đã cho phép vẫn giữ (dựng lại, mở cổng lỗi).
+    private func close(_ s: Service) {
+        opened[s, default: 0] += 1
+        notes[s] = nil
+        responders.removeValue(forKey: s)?.forEach { $0.stop() }
+        listeners.removeValue(forKey: s)?.cancel()
         lock.lock()
-        let open = Array(links.values)
-        links = [:]
-        credentials = [:]
+        serving[s] = nil
+        let open = links.filter { $0.value.service == s }
+        for key in open.keys { links[key] = nil }
+        if s == .webdav || s == .log { credentials = [:] }
         lock.unlock()
-        open.forEach { $0.cancel() }
-        status = [:]
-        trust.reset()
+        open.values.forEach { $0.conn.cancel() }
+        if s == .touchelf { WebControlServer.shared.dropTouchElf() }
+    }
+
+    private func stop(_ s: Service) {
+        close(s)
+        applied[s] = nil
+        states[s] = nil
+        if s == .touchelf { trust.reset() }
+    }
+
+    func stopAll() { Service.allCases.forEach(stop) }
+
+    private func fail(_ s: Service, _ why: String) {
+        close(s)
+        states[s] = .failed(why)
     }
 
     static func thisDevice(ip: String) -> LanDiscovery.Device {
@@ -97,64 +133,95 @@ final class NetServices: ObservableObject {
                      version: AppDetails.version(), system: d.systemVersion, needsLogin: true, tls: WebControlServer.shared.useTLS)
     }
 
-    private func startDiscovery(_ ports: NetPorts) {
-        // Ảnh chụp thông tin thiết bị trên main (UIDevice) — luồng UDP chỉ dùng bản sao.
-        let me = Self.thisDevice(ip: WebControlPanel.wifiIPv4() ?? "0.0.0.0")
-        guard let r = UdpResponder(port: ports.udp, answer: { data, _, _ in LanDiscovery.replyPort(data).map { (LanDiscovery.reply(me), $0) } }) else {
-            status[.discovery] = tr("Không mở được cổng (có thể đang bận)."); return
+    private func startDiscovery(port: Int) {
+        // Ảnh chụp thông tin thiết bị trên main (UIDevice) — luồng UDP chỉ dùng bản sao; địa chỉ đọc lại mỗi lần trả lời (đổi mạng Wi-Fi).
+        let me = Self.thisDevice(ip: "0.0.0.0")
+        func answer() -> Data {
+            var d = me
+            d.ip = WebControlPanel.wifiIPv4() ?? me.ip
+            return LanDiscovery.reply(d)
         }
-        responders.append(r)
-        status[.discovery] = ""
+        openUDP(.discovery, [port], make: { UdpResponder(port: $0) { data, _, _ in LanDiscovery.replyPort(data).map { (answer(), $0) } } }) { [weak self] shut in
+            if shut.isEmpty { self?.states[.discovery] = .running(port: port, note: "") }
+            else { self?.fail(.discovery, tr("Không mở được cổng (có thể đang bận).")) }
+        }
     }
 
-    private func startTouchElf() {
-        let name = UIDevice.current.name
-        for port in LanDiscovery.touchElfPorts {
-            if let r = UdpResponder(port: port, answer: { _, _, source in LanDiscovery.touchElfReply(port: port, name: name).map { ($0, source) } }) { responders.append(r) }
+    /// Cổng UDP vừa đóng (dựng lại, tắt rồi bật máy chủ) còn bị luồng cũ giữ tới 0,25 s -> cổng nào chưa mở được thì thử lại một lần rồi mới báo.
+    /// `done` nhận các cổng không mở được; không gọi nếu dịch vụ đã đóng/dựng lại trong lúc chờ.
+    private func openUDP(_ s: Service, _ ports: [Int], again: Bool = true, make: @escaping (Int) -> UdpResponder?, done: @escaping ([Int]) -> Void) {
+        var shut: [Int] = []
+        for p in ports { if let r = make(p) { responders[s, default: []].append(r) } else { shut.append(p) } }
+        guard again, !shut.isEmpty else { done(shut); return }
+        let token = opened[s]
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in
+            guard let self, self.opened[s] == token else { return }
+            self.openUDP(s, shut, again: false, make: make, done: done)
         }
-        startTCP(.touchelf, port: LanDiscovery.touchElfHTTP, tls: false) { [weak self] conn, _ in
-            guard let self, let peer = WebControlServer.peerHost(conn) else { conn.cancel(); return }
+    }
+
+    private func startTouchElf(_ setup: NetPlan.Setup) {
+        let name = UIDevice.current.name
+        // Kết nối do WebControlServer theo dõi và đóng (cùng bộ route), không nằm trong `links`.
+        startTCP(.touchelf, setup) { [weak self] conn, _ in
+            guard let peer = WebControlServer.peerHost(conn) else { conn.cancel(); return }
             DispatchQueue.main.async {
-                let ok = self.trust.check(peer)
+                guard let self, self.listeners[.touchelf] != nil else { conn.cancel(); return }
+                var t = self.trust
+                let ok = t.check(peer)
+                if t != self.trust { self.trust = t }
                 WebControlServer.shared.adoptTouchElf(conn, trusted: ok)
             }
         }
+        guard listeners[.touchelf] != nil else { return }
+        openUDP(.touchelf, LanDiscovery.touchElfPorts, make: { port in
+            UdpResponder(port: port) { _, _, source in LanDiscovery.touchElfReply(port: port, name: name).map { ($0, source) } }
+        }) { [weak self] shut in
+            guard let self, !shut.isEmpty else { return }
+            let note = String(format: tr("Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này."), shut.map(String.init).joined(separator: ", "))
+            self.notes[.touchelf] = note
+            if case .running(let p, _)? = self.states[.touchelf] { self.states[.touchelf] = .running(port: p, note: note) }
+        }
     }
 
-    private func startTCP(_ s: Service, port: Int, tls: Bool, accept: @escaping (NWConnection, WebDav) -> Void) {
-        guard let p = NWEndpoint.Port(rawValue: UInt16(port)) else { return }
+    private func startTCP(_ s: Service, _ setup: NetPlan.Setup, accept: @escaping (NWConnection, WebDav) -> Void) {
+        guard let p = NWEndpoint.Port(rawValue: UInt16(setup.port)) else { fail(s, tr("Cổng không hợp lệ.")); return }
         let params: NWParameters
-        if tls {
-            guard let identity = WebControlServer.shared.tlsIdentity else { status[s] = tr("Chưa nạp chứng chỉ TLS."); return }
+        if setup.tls {
+            guard let identity = WebControlServer.shared.tlsIdentity else { fail(s, tr("Chưa nạp chứng chỉ TLS.")); return }
             let o = NWProtocolTLS.Options()
             sec_protocol_options_set_local_identity(o.securityProtocolOptions, identity)
             params = NWParameters(tls: o, tcp: NWProtocolTCP.Options())
         } else { params = .tcp }
         params.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: params, on: p) else { status[s] = tr("Không mở được cổng (có thể đang bận)."); return }
+        guard let l = try? NWListener(using: params, on: p) else { fail(s, tr("Không mở được cổng (có thể đang bận).")); return }
         let dav = WebDav(root: Explorer.home)
-        l.stateUpdateHandler = { [weak self] state in
+        l.stateUpdateHandler = { [weak self, weak l] state in
             DispatchQueue.main.async {
-                guard let self, self.listeners[s] === l else { return }
+                guard let self, let l, self.listeners[s] === l else { return }
                 switch state {
-                case .ready: self.status[s] = ""
-                case .failed(let e): self.status[s] = e.localizedDescription; l.cancel()
+                case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? "")
+                case .waiting(let e): self.states[s] = .failed(e.localizedDescription)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
+                case .failed(let e): self.fail(s, e.localizedDescription)
                 default: break
                 }
             }
         }
-        l.newConnectionHandler = { [weak self] conn in
-            guard let self, self.track(conn) else { conn.cancel(); return }
+        l.newConnectionHandler = { [weak self, weak l] conn in
+            guard let self, let l, self.track(conn, s, l) else { conn.cancel(); return }
             accept(conn, dav)
         }
         listeners[s] = l
+        lock.lock(); serving[s] = ObjectIdentifier(l); lock.unlock()
         l.start(queue: queue)
     }
 
-    private func track(_ c: NWConnection) -> Bool {
+    private func track(_ c: NWConnection, _ s: Service, _ l: NWListener) -> Bool {
         lock.lock(); defer { lock.unlock() }
+        guard serving[s] == ObjectIdentifier(l) else { return false }
+        if s == .touchelf { return true }                  // WebControlServer theo dõi
         guard links.count < 48 else { return false }
-        links[ObjectIdentifier(c)] = c
+        links[ObjectIdentifier(c)] = (s, c)
         return true
     }
     private func drop(_ c: NWConnection) {
@@ -169,8 +236,9 @@ final class NetServices: ObservableObject {
     private func access(password: String?) -> DavSession.Access {
         guard let password, !password.isEmpty else { return .denied }
         let key = Data(HMAC<SHA256>.authenticationCode(for: Data(password.utf8), using: SymmetricKey(data: salt)))
+        let generation = WebAuth.generation
         lock.lock()
-        if passwordGeneration != WebAuth.generation { credentials = [:]; passwordGeneration = WebAuth.generation }
+        if passwordGeneration != generation { credentials = [:]; passwordGeneration = generation }
         if let (a, until) = credentials[key], until > Date() { lock.unlock(); return a }
         let locked = limiter.locked()
         lock.unlock()
@@ -181,7 +249,8 @@ final class NetServices: ObservableObject {
         if result == .denied { limiter.failed() } else {
             limiter.succeeded()
             if credentials.count > 64 { credentials = [:] }
-            credentials[key] = (result, Date().addingTimeInterval(600))
+            // Mật khẩu vừa đổi trong lúc kiểm: kết quả này theo mật khẩu cũ, không được nhớ.
+            if passwordGeneration == generation, WebAuth.generation == generation { credentials[key] = (result, Date().addingTimeInterval(600)) }
         }
         lock.unlock()
         return result
@@ -285,8 +354,14 @@ final class NetServices: ObservableObject {
     }
 
     // MARK: máy tin cậy (TouchElf)
-    func allow(_ ip: String) { trust.allow(ip) }
-    func revoke(_ ip: String) { trust.revoke(ip) }
+    func allow(_ ip: String) {
+        trust.allow(ip)
+        DispatchQueue.main.asyncAfter(deadline: .now() + PeerTrust.lifetime + 1) { [weak self] in self?.trust.expire() }
+    }
+    func revoke(_ ip: String) {
+        trust.revoke(ip)
+        WebControlServer.shared.dropTouchElf(peer: ip)
+    }
 }
 
 /// Màn hình Cài đặt → Dịch vụ mạng.
@@ -322,7 +397,7 @@ struct NetServicesPanel: View {
             Section {
                 Toggle(tr("Chia sẻ tệp qua WebDAV"), isOn: $webdav)
                 port(tr("Cổng WebDAV"), $webdavPort, .webdav, webdav)
-                if webdav && services.status[.webdav] == "" { valueRow(tr("Địa chỉ"), value: "\(server.useTLS ? "https" : "http")://\(host):\(webdavPort)/") }
+                if webdav, let p = bound(.webdav) { valueRow(tr("Địa chỉ"), value: "\(server.useTLS ? "https" : "http")://\(host):\(p)/") }
             } header: { Text("WebDAV") } footer: {
                 Text(tr("Tên đăng nhập tuỳ ý, mật khẩu là mật khẩu admin (đọc/ghi) hoặc viewer (chỉ đọc). Windows Explorer chỉ chấp nhận khi bật HTTPS."))
             }
@@ -330,7 +405,7 @@ struct NetServicesPanel: View {
             Section {
                 Toggle(tr("Cổng nhật ký"), isOn: $log)
                 port(tr("Cổng"), $logPort, .log, log)
-                if log && services.status[.log] == "" { Text(verbatim: "nc \(host) \(logPort)").font(.system(.footnote, design: .monospaced)).textSelection(.enabled) }
+                if log, let p = bound(.log) { Text(verbatim: "nc \(host) \(p)").font(.system(.footnote, design: .monospaced)).textSelection(.enabled) }
             } header: { Text(tr("Nhật ký qua mạng")) } footer: { Text(tr("Gõ mật khẩu ở dòng đầu; sau đó mỗi dòng nhật ký hiện một dòng.")) }
 
             Section {
@@ -360,18 +435,35 @@ struct NetServicesPanel: View {
         .onChange(of: webdav) { _ in services.reload() }
         .onChange(of: log) { _ in services.reload() }
         .onChange(of: touchelf) { _ in services.reload() }
-        .onDisappear { if server.running { services.reload() } }        // áp cổng vừa đổi
+        // Cổng: đợi ngừng bấm rồi mới dựng lại đúng dịch vụ đó; rời màn hình thì áp ngay. Không đổi gì -> reload() không làm gì.
+        .task(id: [udpPort, webdavPort, logPort]) {
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            if !Task.isCancelled { services.reload() }
+        }
+        .onDisappear { services.reload() }
+    }
+
+    /// Cổng đang thật sự mở (không phải cổng vừa chỉnh).
+    private func bound(_ s: NetServices.Service) -> Int? {
+        if case .running(let p, _)? = services.states[s] { return p }
+        return nil
     }
 
     @ViewBuilder private func state(_ s: NetServices.Service) -> some View {
-        if let e = services.status[s] {
-            if e.isEmpty { Label(tr("Đang chạy"), systemImage: "checkmark.circle").foregroundColor(.green) }
-            else { Label(e, systemImage: "exclamationmark.triangle").foregroundColor(.red) }
+        switch services.states[s] {
+        case nil: EmptyView()
+        case .starting?: Label(tr("Đang mở cổng…"), systemImage: "hourglass").foregroundColor(.secondary)
+        case .running(let p, let note)?:
+            Label(String(format: tr("Đang chạy · cổng %@"), String(p)), systemImage: "checkmark.circle").foregroundColor(.green)
+            if !note.isEmpty { Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(.orange) }
+        case .failed(let why)?:
+            Label(why, systemImage: "exclamationmark.triangle").foregroundColor(.red)
+            Button(tr("Thử lại")) { services.retry(s) }
         }
     }
 
     @ViewBuilder private func port(_ title: String, _ value: Binding<Int>, _ s: NetServices.Service, _ on: Bool) -> some View {
-        Stepper("\(title): \(value.wrappedValue)", value: value, in: 1024 ... 65535).disabled(!on)
+        Stepper(title + ": " + String(value.wrappedValue), value: value, in: 1024 ... 65535).disabled(!on)
         if on { state(s) }
     }
 }

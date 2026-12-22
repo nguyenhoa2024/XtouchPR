@@ -225,11 +225,22 @@ enum DocumentTools {
     }
 
     static func display(_ source: String, numbered: Bool, visible: Bool) -> String {
-        lines(source).enumerated().map { i, line in
+        displayRows(source, numbered: numbered, visible: visible).joined(separator: "\n")
+    }
+    /// Từng dòng để xem trước; visible: hiện khoảng trắng, tab và dấu xuống dòng.
+    static func displayRows(_ source: String, numbered: Bool, visible: Bool) -> [String] {
+        let all = lines(source)
+        return all.enumerated().map { i, line in
             let shown = visible ? line.replacingOccurrences(of: " ", with: "·")
                 .replacingOccurrences(of: "\t", with: "→") : line
-            return (numbered ? "\(i+1)  " : "") + shown
-        }.joined(separator: visible ? "↵\n" : "\n")
+            return (numbered ? "\(i+1)  " : "") + shown + (visible && i + 1 < all.count ? "↵" : "")
+        }
+    }
+    struct Stats: Equatable { let lines, characters, words: Int }
+    static func stats(_ text: String) -> Stats {
+        var rows = 1, count = 0, words = 0, inWord = false
+        for c in text { count += 1; if c.isNewline { rows += 1 }; if c.isWhitespace { inWord = false } else if !inWord { inWord = true; words += 1 } }
+        return Stats(lines: rows, characters: count, words: words)
     }
 
     static func history(_ lines: [String], matching query: String) -> [String] {
@@ -256,5 +267,29 @@ extension DocumentTools {
         guard data.count <= cap else { throw CocoaError(.fileReadTooLarge) }
         guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return text
+    }
+
+    struct Excerpt: Equatable { let text: String, truncated: Bool }
+
+    /// Phần đầu của tệp văn bản để xem trước: chỉ đọc `limit` byte, cắt ở ranh giới ký tự. Vẽ cả tệp 2 MiB vào một ô chữ làm đứng giao diện.
+    static func excerpt(_ url: URL, limit: Int = 16 << 10) throws -> Excerpt {
+        let info = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
+        guard info.isSymbolicLink != true, info.isRegularFile == true else { throw CocoaError(.fileReadUnsupportedScheme) }
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var data = Data()
+        while data.count <= limit {
+            guard let chunk = try file.read(upToCount: limit + 1 - data.count), !chunk.isEmpty else { break }
+            data.append(chunk)
+        }
+        guard data.count > limit else {
+            guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+            return Excerpt(text: text, truncated: false)
+        }
+        // Lùi tối đa 3 byte tới đầu ký tự đang bị cắt dở.
+        var end = limit
+        while end > 0, end > limit - 4, data[end] & 0xC0 == 0x80 { end -= 1 }
+        guard let text = String(data: data.prefix(end), encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        return Excerpt(text: text, truncated: true)
     }
 }

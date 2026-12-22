@@ -223,7 +223,8 @@ struct SQLiteTableView: View {
                                         .font(.system(.footnote, design: .monospaced))
                                         .foregroundColor(cell == .null ? .secondary : .primary)
                                         .frame(width: Self.cellWidth, alignment: .leading)
-                                        .padding(.horizontal, 6).padding(.vertical, 9)
+                                        .padding(.horizontal, 6).padding(.vertical, 4)
+                                        .frame(minHeight: 44)
                                         .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
@@ -248,7 +249,7 @@ struct SQLiteTableView: View {
 
     private var pager: some View {
         HStack {
-            Button { offset = history.popLast() ?? 0 } label: { Image(systemName: "chevron.left") }
+            Button { offset = history.popLast() ?? 0 } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 .accessibilityLabel(tr("Trang trước")).disabled(history.isEmpty || loading)
             Spacer()
             Text(rangeLabel).font(.footnote.monospacedDigit()).foregroundColor(.secondary)
@@ -257,10 +258,10 @@ struct SQLiteTableView: View {
                 guard let page, page.offset == offset, page.more, !page.rows.isEmpty else { return }
                 history.append(offset)
                 offset = page.offset + Int64(page.rows.count)
-            } label: { Image(systemName: "chevron.right") }
+            } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 .accessibilityLabel(tr("Trang sau")).disabled(!(page?.more ?? false) || page?.offset != offset || loading)
         }
-        .padding(.horizontal).padding(.vertical, 10)
+        .padding(.horizontal, 8)
     }
 
     private var rangeLabel: String {

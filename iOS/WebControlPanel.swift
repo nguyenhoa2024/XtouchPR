@@ -1,6 +1,7 @@
 import SwiftUI
 #if os(iOS)
 import Darwin
+import Security
 #endif
 
 // Giao diện quản lý Web Control: đặt mật khẩu (admin/viewer), chọn cổng, bật/tắt máy chủ,
@@ -16,7 +17,9 @@ struct WebControlPanel: View {
     @State private var viewerPw = ""
     @State private var hasAdmin = false
     @State private var hasViewer = false
-    @State private var note = ""
+    @State private var known = false                   // đã đọc Keychain
+    @State private var note: (text: String, failed: Bool)?
+    @State private var working: WebRole?               // đang lưu/xoá mật khẩu của vai trò này
 
     var body: some View {
         List {
@@ -45,44 +48,40 @@ struct WebControlPanel: View {
             }
         }
         .navigationTitle(tr("Web Control"))
-        .onAppear(perform: reload)
+        #if os(iOS)
+        .task { await reload() }
+        #endif
     }
 
     #if os(iOS)
     private var passwordSection: some View {
         Section(tr("Mật khẩu")) {
             valueRow(tr("Admin")) {
-                Text(hasAdmin ? tr("Đã đặt") : tr("Chưa đặt"))
+                Text(!known ? "…" : hasAdmin ? tr("Đã đặt") : tr("Chưa đặt"))
                     .foregroundStyle(hasAdmin ? .green : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu admin"), text: $adminPw)
-                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+                .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
             HStack {
-                Button(tr("Lưu admin")) { setPassword(adminPw, role: .admin) }
+                Button(tr("Lưu admin")) { change(.admin, to: adminPw) }
                     .disabled(adminPw.isEmpty)
-                if hasAdmin {
-                    Button(tr("Xoá admin"), role: .destructive) {
-                        WebAuth.clearPassword(role: .admin); server.stop(); reload()
-                    }
-                }
-            }.buttonStyle(.bordered)
+                if hasAdmin { Button(tr("Xoá admin"), role: .destructive) { change(.admin, to: nil) } }
+                if working == .admin { Spacer(); ProgressView().accessibilityLabel(tr("Đang xử lý")) }
+            }.buttonStyle(.bordered).disabled(working != nil)
             Divider()
             valueRow(tr("Viewer (chỉ xem)")) {
-                Text(hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
+                Text(!known ? "…" : hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
                     .foregroundStyle(hasViewer ? .green : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu viewer"), text: $viewerPw)
-                .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
+                .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
             HStack {
-                Button(tr("Lưu viewer")) { setPassword(viewerPw, role: .viewer) }
+                Button(tr("Lưu viewer")) { change(.viewer, to: viewerPw) }
                     .disabled(viewerPw.isEmpty)
-                if hasViewer {
-                    Button(tr("Xoá viewer"), role: .destructive) {
-                        WebAuth.clearPassword(role: .viewer); reload()
-                    }
-                }
-            }.buttonStyle(.bordered)
-            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary) }
+                if hasViewer { Button(tr("Xoá viewer"), role: .destructive) { change(.viewer, to: nil) } }
+                if working == .viewer { Spacer(); ProgressView().accessibilityLabel(tr("Đang xử lý")) }
+            }.buttonStyle(.bordered).disabled(working != nil)
+            if let note { Text(note.text).font(.footnote).foregroundColor(note.failed ? .red : .secondary) }
         }
     }
 
@@ -99,7 +98,7 @@ struct WebControlPanel: View {
                 SecureField(tr("Mật khẩu webcontrol.p12"), text: $tlsPassword)
                     .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             }
-            Stepper("\(tr("Cổng")): \(webPort)", value: $webPort, in: 1024...65535)
+            Stepper(tr("Cổng") + ": " + String(webPort), value: $webPort, in: 1024...65535)
                 .disabled(server.running || server.starting)
             // allow_cors của bản gốc: cho trang web ở nguồn khác gọi API (vẫn cần token đăng nhập). Mặc định TẮT.
             Toggle(tr("Cho phép CORS (trang web khác gọi API)"), isOn: $allowCORS)
@@ -127,7 +126,7 @@ struct WebControlPanel: View {
                     tlsPassword = ""
                 }
                     .disabled(!hasAdmin)
-                if !hasAdmin {
+                if known && !hasAdmin {
                     Text(tr("Đặt mật khẩu admin trước khi bật.")).font(.footnote).foregroundStyle(.secondary)
                 }
             }
@@ -140,19 +139,32 @@ struct WebControlPanel: View {
         return "\(scheme)://\(ip):\(server.port)/"
     }
 
-    private func setPassword(_ pw: String, role: WebRole) {
-        if WebAuth.setPassword(pw, role: role) {
-            note = tr("Đã lưu mật khẩu.")
-            if role == .admin { adminPw = "" } else { viewerPw = "" }
-        } else {
-            note = tr("Không lưu được mật khẩu.")
+    /// Lưu (nil = xoá) mật khẩu ở luồng nền, mỗi lúc một thao tác. Rời màn hình không huỷ: đã bấm thì phải tới Keychain. Chỉ dừng máy chủ khi mật khẩu
+    /// admin đã thật sự bị xoá.
+    private func change(_ role: WebRole, to password: String?) {
+        guard working == nil else { return }
+        working = role
+        note = nil
+        Task { @MainActor in
+            let status = await WebAuth.perform { password.map { WebAuth.setPassword($0, role: role) } ?? WebAuth.clearPassword(role: role) }
+            let ok = status == errSecSuccess
+            if ok {
+                if password == nil { if role == .admin { server.stop() } }
+                else if role == .admin { adminPw = "" } else { viewerPw = "" }
+                note = (password == nil ? tr("Đã xoá mật khẩu.") : tr("Đã lưu mật khẩu."), false)
+            } else {
+                note = ((password == nil ? tr("Không xoá được mật khẩu.") : tr("Không lưu được mật khẩu.")) + " " + WebAuth.reason(status), true)
+            }
+            await reload()
+            working = nil
         }
-        reload()
     }
 
-    private func reload() {
-        hasAdmin = WebAuth.hasPassword(role: .admin)
-        hasViewer = WebAuth.hasPassword(role: .viewer)
+    @MainActor private func reload() async {
+        let have = await WebAuth.perform { (admin: WebAuth.hasPassword(role: .admin), viewer: WebAuth.hasPassword(role: .viewer)) }
+        hasAdmin = have.admin
+        hasViewer = have.viewer
+        known = true
     }
 
     nonisolated static func wifiIPv4() -> String? { interface(wifiOnly: false)?.ip }

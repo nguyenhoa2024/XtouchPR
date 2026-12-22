@@ -71,9 +71,11 @@ struct SnippetSpec {
     }
 
     /// Các snippet của trình soạn mã: `snippets/*.snippet` trong thư mục chính.
-    static func library(_ home: URL) -> [URL] {
+    /// Chưa có thư mục = danh sách rỗng; có mà không đọc được = lỗi.
+    static func library(_ home: URL) throws -> [URL] {
         let dir = home.appendingPathComponent("snippets", isDirectory: true)
-        return ((try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []).filter(isSnippet)
+        guard FileManager.default.fileExists(atPath: dir.path) else { return [] }
+        return try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles]).filter(isSnippet)
             .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
     }
 }

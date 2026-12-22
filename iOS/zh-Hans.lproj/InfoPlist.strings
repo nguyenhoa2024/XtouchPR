@@ -3,3 +3,4 @@
 "NSCameraUsageDescription" = "XtouchPR 使用相机扫描二维码和条形码，并在脚本请求时打开闪光灯。";
 "NSContactsUsageDescription" = "当你的脚本请求时，XtouchPR 会添加或删除联系人。";
 "NSLocalNetworkUsageDescription" = "XtouchPR 会连接本地网络中的 XXTouch 以远程控制脚本；在你开始调试时连接正在调试脚本的电脑（VS Code/LuaPanda）；并在你开启相应服务时，允许其他设备发现本机、打开文件（WebDAV）或查看日志。";
+"NSLocationWhenInUseUsageDescription" = "仅当脚本请求时，XtouchPR 才会读取当前连接的 Wi-Fi 名称；iOS 要求为此授予位置权限。";

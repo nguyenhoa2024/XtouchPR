@@ -1,5 +1,10 @@
 import Foundation
+#if canImport(Combine)
 import Combine
+#endif
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
 
 // Client điều khiển XXTouch Classic qua HTTP API công khai (cổng mặc định 46952).
 // Moc KHÔNG chứa engine automation — chỉ gửi lệnh tới XXTouch thật của chính người dùng.
@@ -24,6 +29,8 @@ enum XXTError: LocalizedError, Equatable {
     case badURL
     case http(Int)
     case transport(String)
+    case tooLarge
+    case badReply
 
     var errorDescription: String? {
         switch self {
@@ -31,44 +38,69 @@ enum XXTError: LocalizedError, Equatable {
         case .badURL: return tr("Địa chỉ không hợp lệ.")
         case .http(let code): return tr("Thiết bị trả lỗi") + " (\(code))."
         case .transport(let m): return tr("Không kết nối được") + ": \(m)"
+        case .tooLarge: return tr("Thiết bị trả dữ liệu quá lớn.")
+        case .badReply: return tr("Thiết bị trả dữ liệu không đúng định dạng.")
         }
     }
 }
 
 @MainActor
 final class XXTouchClient: ObservableObject {
+    /// Trần phản hồi khi đang nhận (iPhone 2 GB RAM) và số tên hiện trong danh sách.
+    nonisolated static let stateLimit = 256 * 1024, listLimit = 2 * 1024 * 1024, replyLimit = 64 * 1024, maxScripts = 5000
+
     @Published var host = "" { didSet { if host != oldValue { resetEndpoint() } } }
     @Published var port = 46952 { didSet { if port != oldValue { resetEndpoint() } } }
-    @Published var connected = false
-    @Published var busy = false
-    @Published var lastError: String?
-    @Published var state: XXTDeviceState?
-    @Published var scripts: [String] = []
-    @Published var selected = ""
+    @Published private(set) var connected = false
+    @Published private(set) var busy = false
+    // Ba loại lỗi tách riêng: thao tác này thành công không xoá lỗi của thao tác khác.
+    @Published private(set) var lastError: String?          // kết nối / đọc trạng thái
+    @Published private(set) var commandError: String?       // chọn, chạy, dừng, tạm dừng
+    @Published private(set) var scriptsError: String?       // danh sách script
+    @Published private(set) var state: XXTDeviceState?
+    @Published private(set) var scripts: [String] = []
+    @Published private(set) var hiddenScripts = 0           // số tên vượt maxScripts
+    @Published private(set) var scriptsLoaded = false       // đã đọc được danh sách từ máy này (rỗng thật, không phải đang tải)
+    @Published private(set) var loadingScripts = false
+    @Published private(set) var selected = ""
 
-    private var endpointID = UUID()
+    private let http: BoundedHTTP
+    private var endpointID = UUID()          // đổi khi địa chỉ đổi: phản hồi của máy cũ bị bỏ
+    private var stateSerial = 0              // phản hồi trạng thái cũ hơn lệnh/lần hỏi mới nhất bị bỏ
+    private var stateAt = Date.distantPast
+    private var misses = 0, burst = 0
 
     private func resetEndpoint() {
         endpointID = UUID()
+        http.cancelAll()
         connected = false
         state = nil
-        scripts = []
+        scripts = []; hiddenScripts = 0
+        scriptsLoaded = false; loadingScripts = false
         selected = ""
-        lastError = nil
-        latestScriptRequest = nil
+        lastError = nil; commandError = nil; scriptsError = nil
+        misses = 0; burst = 0
     }
 
-    private let session: URLSession
+    /// Ô địa chỉ vừa đổi. Khác máy đã kết nối (hoặc không hợp lệ) thì bỏ kết nối ngay: lệnh không được tới máy cũ khi màn hình hiện địa chỉ khác.
+    func edited(_ raw: String) {
+        let n = Self.normalize(host: raw)
+        if n?.host != host || (n?.port ?? port) != port { resetEndpoint() }
+    }
+
+    func reject(_ error: XXTError) {
+        resetEndpoint()
+        lastError = error.errorDescription
+    }
 
     init(session: URLSession? = nil) {
         if let session {
-            self.session = session
+            http = BoundedHTTP(session.configuration)
         } else {
             let cfg = URLSessionConfiguration.ephemeral
             cfg.timeoutIntervalForRequest = 8
             cfg.timeoutIntervalForResource = 30
-            cfg.waitsForConnectivity = false
-            self.session = URLSession(configuration: cfg)
+            http = BoundedHTTP(cfg)
         }
     }
 
@@ -119,7 +151,7 @@ final class XXTouchClient: ObservableObject {
 
     @discardableResult
     private func send(_ path: String, method: String, body: Data? = nil,
-                      contentType: String = "application/json") async throws -> Data {
+                      contentType: String = "application/json", limit: Int = replyLimit) async throws -> Data {
         var req = URLRequest(url: try url(path))
         req.httpMethod = method
         if let body {
@@ -127,88 +159,136 @@ final class XXTouchClient: ObservableObject {
             req.setValue(contentType, forHTTPHeaderField: "Content-Type")
         }
         do {
-            let (data, resp) = try await session.data(for: req)
-            let code = (resp as? HTTPURLResponse)?.statusCode ?? 0
-            guard (200...299).contains(code) else { throw XXTError.http(code) }
-            return data
+            let reply = try await http.load(req, limit: limit)
+            guard (200...299).contains(reply.status) else { throw XXTError.http(reply.status) }
+            return reply.body
         } catch let e as XXTError {
             throw e
+        } catch BoundedHTTP.Failure.tooLarge {
+            throw XXTError.tooLarge
         } catch {
             throw XXTError.transport(error.localizedDescription)
         }
     }
 
+    /// Giải mã + sắp xếp ngoài main.
+    private static func decode<T>(_ work: @escaping @Sendable () throws -> T) async throws -> T {
+        do { return try await Task.detached(priority: .userInitiated) { try work() }.value } catch { throw XXTError.badReply }
+    }
+
+    nonisolated static func scriptList(_ data: Data, max: Int = maxScripts) throws -> (names: [String], hidden: Int) {
+        var seen = Set<String>()
+        let all = try JSONDecoder().decode([String].self, from: data).filter { !$0.isEmpty && seen.insert($0).inserted }.sorted()
+        return (Array(all.prefix(max)), Swift.max(0, all.count - max))
+    }
+
+    private static func text(_ error: Error) -> String { (error as? XXTError)?.errorDescription ?? error.localizedDescription }
+
     func refreshState() async {
         guard !busy else { return }
         busy = true; defer { busy = false }
-        let endpoint = endpointID
-        await loadState(endpoint)
+        await loadState(endpointID)
     }
 
-    private func loadState(_ endpoint: UUID) async {
+    func connect() async {
+        await refreshState()
+        if connected { await refreshScripts() }
+    }
+
+    /// quiet: hỏi định kỳ — một lần trượt chưa coi là mất kết nối.
+    private func loadState(_ endpoint: UUID, quiet: Bool = false) async {
+        stateSerial += 1
+        let serial = stateSerial
         do {
-            let data = try await send("/api/app/state", method: "GET")
-            guard endpoint == endpointID else { return }
-            let decoded = try JSONDecoder().decode(XXTDeviceState.self, from: data)
+            let data = try await send("/api/app/state", method: "GET", limit: Self.stateLimit)
+            let decoded = try await Self.decode { try JSONDecoder().decode(XXTDeviceState.self, from: data) }
+            guard endpoint == endpointID, serial == stateSerial else { return }
             state = decoded
             selected = decoded.script.select
+            stateAt = Date()
+            misses = 0
             connected = true
             lastError = nil
         } catch {
-            guard endpoint == endpointID else { return }
+            guard endpoint == endpointID, serial == stateSerial, !Task.isCancelled else { return }
+            misses += 1
+            if quiet && misses < 2 { return }
             connected = false
-            lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
+            lastError = Self.text(error)
         }
     }
 
-    private var latestScriptRequest: UUID?
+    /// Theo dõi khi màn hình đang hiện (view giữ Task này và huỷ khi rời đi): hỏi ngay lúc quay lại, rồi 2 giây một lần khi script đang chạy, dày hơn
+    /// ngay sau một lệnh hoặc một lần trượt, thưa khi máy rảnh.
+    func watch(every scale: Double = 1) async {
+        if Date().timeIntervalSince(stateAt) > scale { await poll() }
+        var waited = 0
+        while !Task.isCancelled, connected {
+            do { try await Task.sleep(nanoseconds: UInt64(scale * 1_000_000_000)) } catch { return }
+            waited += 1                                  // từng giây: lệnh vừa gửi rút ngắn được lần chờ đang dở
+            guard waited >= (burst > 0 || misses > 0 ? 1 : state?.script.running == true ? 2 : 10) else { continue }
+            waited = 0
+            if burst > 0 { burst -= 1 }
+            await poll()
+        }
+    }
+    private func poll() async {
+        guard connected, !busy else { return }          // lệnh đang chạy tự đọc lại trạng thái
+        await loadState(endpointID, quiet: true)
+    }
 
-    func refreshScripts() async {
-        let request = UUID()
-        latestScriptRequest = request
-        let endpoint = (host, port)
-        func isCurrent() -> Bool {
-            latestScriptRequest == request && endpoint == (host, port)
+    /// withState: nút "Tải lại" đọc cả trạng thái chạy, không chỉ tên script.
+    func refreshScripts(withState: Bool = false) async {
+        guard connected, !loadingScripts else { return }
+        let endpoint = endpointID
+        loadingScripts = true
+        defer { if endpoint == endpointID { loadingScripts = false } }
+        if withState {
+            await loadState(endpoint)
+            guard endpoint == endpointID, connected else { return }
         }
         do {
-            let data = try await send("/api/script", method: "GET")
-            guard isCurrent() else { return }
-            scripts = try JSONDecoder().decode([String].self, from: data).sorted()
+            let data = try await send("/api/script", method: "GET", limit: Self.listLimit)
+            let list = try await Self.decode { try Self.scriptList(data) }
+            guard endpoint == endpointID else { return }
+            scripts = list.names
+            hiddenScripts = list.hidden
+            scriptsLoaded = true
+            scriptsError = nil
         } catch {
-            guard isCurrent() else { return }
-            lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
+            guard endpoint == endpointID, !Task.isCancelled else { return }
+            scriptsError = Self.text(error)
+        }
+    }
+
+    /// Lệnh chỉ gửi tới máy đã xác minh; phản hồi trạng thái hỏi trước lệnh bị bỏ (stateSerial).
+    private func command(_ send: () async throws -> Void, then finish: (UUID) async -> Void) async {
+        guard connected, !busy else { return }
+        busy = true; defer { busy = false }
+        stateSerial += 1
+        let endpoint = endpointID
+        do {
+            try await send()
+            guard endpoint == endpointID else { return }
+            commandError = nil
+            await finish(endpoint)
+        } catch {
+            guard endpoint == endpointID else { return }
+            commandError = Self.text(error)
         }
     }
 
     func select(_ name: String) async {
         guard !name.isEmpty else { return }
-        guard !busy else { return }
-        busy = true; defer { busy = false }
-        let endpoint = endpointID
-        do {
-            try await send("/api/script/selected", method: "PUT",
-                           body: Data(name.utf8), contentType: "text/plain; charset=utf-8")
-            guard endpoint == endpointID else { return }
+        await command { try await send("/api/script/selected", method: "PUT", body: Data(name.utf8), contentType: "text/plain; charset=utf-8") } then: { _ in
             selected = name
-            lastError = nil
-        } catch {
-            guard endpoint == endpointID else { return }
-            lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
     }
 
     private func command(_ path: String) async {
-        guard !busy else { return }
-        busy = true; defer { busy = false }
-        let endpoint = endpointID
-        do {
-            try await send(path, method: "POST")
-            guard endpoint == endpointID else { return }
-            lastError = nil
+        await command { try await send(path, method: "POST") } then: { endpoint in
+            burst = 5
             await loadState(endpoint)
-        } catch {
-            guard endpoint == endpointID else { return }
-            lastError = (error as? XXTError)?.errorDescription ?? error.localizedDescription
         }
     }
 

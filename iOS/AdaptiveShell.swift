@@ -30,6 +30,22 @@ final class DetailRouter: ObservableObject {
     /// Xoá mục này có làm mất chỉnh sửa chưa lưu (tệp đang mở hoặc bản nháp còn giữ).
     func loses(_ url: URL) -> Bool { state.loses(url) || DraftStore.shared.holds(url) }
     func removed(_ url: URL) { DraftStore.shared.discard(url); if let u = state.item?.url, state.loses(url) { DraftStore.shared.discard(u) }; state.removed(url) }
+    /// Nhiều mục `names` của `folder` vừa bị xoá.
+    func removed(_ names: [String], in folder: URL) {
+        let gone = Set(names)
+        for n in DraftStore.shared.names(in: folder) where gone.contains(n) { DraftStore.shared.discard(folder.appendingPathComponent(n)) }
+        if let n = openName(in: folder), gone.contains(n) { removed(folder.appendingPathComponent(n)) }
+    }
+    /// Tên mục nằm ngay trong `folder` mà xoá nó sẽ làm mất chỉnh sửa chưa lưu.
+    func unsaved(in folder: URL) -> Set<String> {
+        var out = DraftStore.shared.names(in: folder)
+        if state.dirty, let n = openName(in: folder) { out.insert(n) }
+        return out
+    }
+    /// Mục ngay trong `folder` là (hoặc chứa) tệp đang mở.
+    private func openName(in folder: URL) -> String? {
+        (state.item?.url.standardizedFileURL.path).flatMap { PathBytes.inside($0, folder.standardizedFileURL.path) }.flatMap { PathBytes.split($0).first }
+    }
     func moved(from old: URL, to new: URL) { DraftStore.shared.moved(from: old, to: new); state.moved(from: old, to: new) }
 }
 
@@ -122,8 +138,8 @@ struct AdaptiveShell<Tabs: View>: View {
                             HStack {
                                 Button { sidebarHidden = false } label: {
                                     Label(tr("Hiện cột mục"), systemImage: "sidebar.left").font(.footnote)
+                                        .padding(.horizontal, 12).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                                 }
-                                .padding(.horizontal, 12).padding(.vertical, 6)
                                 Spacer()
                             }
                         }
@@ -145,17 +161,17 @@ private struct SidebarList: View {
             HStack {
                 Text(verbatim: "XtouchPR").font(.headline)
                 Spacer()
-                Button(action: hide) { Image(systemName: "sidebar.left") }
+                Button(action: hide) { Image(systemName: "sidebar.left").frame(width: 44, height: 44).contentShape(Rectangle()) }
                     .accessibilityLabel(tr("Ẩn cột mục"))
             }
-            .padding(.horizontal, 14).padding(.vertical, 12)
+            .padding(.leading, 14).padding(.trailing, 2)
             ScrollView {
                 VStack(spacing: 2) {
                     ForEach(AppSection.allCases) { section in
                         Button { selection = section } label: {
                             Label(tr(section.titleKey), systemImage: section.symbol)
                                 .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.horizontal, 12).padding(.vertical, 10)
+                                .padding(.horizontal, 12).frame(minHeight: 44)
                                 .background(RoundedRectangle(cornerRadius: 9)
                                     .fill(selection == section ? Color.accentColor.opacity(0.16) : Color.clear))
                                 .contentShape(Rectangle())

@@ -6,6 +6,8 @@ struct ArchivePanel: View {
     @EnvironmentObject private var journal: Journal
     @State private var source: ZipFiles.Source?          // tệp đã mở: danh sách và giải nén luôn cùng một tệp
     @State private var items: [ZipFiles.Item]?
+    @State private var bytes = 0                         // tổng dung lượng, tính một lần khi mở
+    @State private var found: Found?                     // kết quả lọc theo ô tìm
     @State private var picked = Set<Int>()
     @State private var password = ""
     @State private var query = ""
@@ -24,8 +26,25 @@ struct ArchivePanel: View {
         var isSet: Bool { lock.lock(); defer { lock.unlock() }; return on }
     }
 
-    private var shown: [ZipFiles.Item] {
-        (items ?? []).filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+    private static let page = 2000
+    private struct Found { let shown: [ZipFiles.Item], more: Int }
+    private struct Key: Equatable { let count: Int?, query: String }
+
+    /// Lọc ngoài main: tệp ZIP có thể có hàng chục nghìn mục, và màn hình dựng lại liên tục khi đang giải nén.
+    private func search() async {
+        guard let items else { return }
+        let text = query, page = Self.page
+        if !text.isEmpty { try? await Task.sleep(nanoseconds: 200_000_000) }
+        let got = try? await OffMain.run { () -> Found in
+            var out: [ZipFiles.Item] = [], more = 0
+            for (i, it) in items.enumerated() {
+                if i & 255 == 0 { try Task.checkCancellation() }
+                guard text.isEmpty || it.name.localizedCaseInsensitiveContains(text) else { continue }
+                if out.count < page { out.append(it) } else { more += 1 }
+            }
+            return Found(shown: out, more: more)
+        }
+        if let got { found = got }
     }
 
     var body: some View {
@@ -44,29 +63,31 @@ struct ArchivePanel: View {
                 }
             } footer: { Text(tr("Giải nén vào thư mục mới bên cạnh tệp ZIP. Không ghi đè tệp có sẵn.")) }
             if let items {
-                Section(String(format: tr("%ld mục · %@"), items.count, ByteCountFormatter.string(fromByteCount: Int64(items.reduce(0) { $0 + $1.size }), countStyle: .file))) {
-                    if shown.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
-                    ForEach(shown.prefix(2000)) { item in
+                Section(String(format: tr("%ld mục · %@"), items.count, ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file))) {
+                    if found == nil { ProgressView() } else if found?.shown.isEmpty == true { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
+                    ForEach(found?.shown ?? []) { item in
                         Button { if picked.contains(item.id) { picked.remove(item.id) } else { picked.insert(item.id) } } label: { row(item) }
                             .foregroundColor(.primary).disabled(busy)
                     }
-                    if shown.count > 2000 { Text(String(format: tr("Còn %ld mục không hiện — dùng ô tìm để lọc."), shown.count - 2000)).foregroundColor(.secondary) }
+                    if let more = found?.more, more > 0 { Text(String(format: tr("Còn %ld mục không hiện — dùng ô tìm để lọc."), more)).foregroundColor(.secondary) }
                 }
             } else if failure.isEmpty { ProgressView() }
         }
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .navigationBarBackButtonHidden(busy)
         .navigationTitle(url.lastPathComponent)
+        .task(id: Key(count: items?.count, query: query)) { await search() }
         .task(id: url) {
-            items = nil; source = nil; picked = []; failure = ""; note = ""
+            guard items == nil || source == nil else { return }          // quay lại màn hình hoặc tệp vừa đổi tên: vẫn là tệp đã mở
+            picked = []; failure = ""; note = ""
             guard let dir = Explorer.folderComps(url.deletingLastPathComponent()) else { failure = tr("Đích nằm ngoài thư mục của ứng dụng."); return }
             let comps = dir + [url.lastPathComponent]
             do {
-                let got = try await Task.detached { () -> (ZipFiles.Source, [ZipFiles.Item]) in
-                    let s = try ZipFiles.Source(root: Explorer.home, comps)
-                    return (s, try s.items())
-                }.value
-                if !Task.isCancelled { source = got.0; items = got.1 }
+                let got = try await OffMain.run { () -> (ZipFiles.Source, [ZipFiles.Item], Int) in
+                    let s = try ZipFiles.Source(root: Explorer.home, comps), all = try s.items()
+                    return (s, all, all.reduce(0) { $0 + $1.size })
+                }
+                source = got.0; items = got.1; bytes = got.2
             } catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
@@ -86,7 +107,8 @@ struct ArchivePanel: View {
     }
 
     private func extract() {
-        guard let source, let items, let dir = Explorer.folderComps(url.deletingLastPathComponent()) else { return }
+        let folderURL = url.deletingLastPathComponent()
+        guard let source, let items, let dir = Explorer.folderComps(folderURL) else { return }
         let flag = StopFlag(), ids = picked.isEmpty ? nil : picked, secret = password, folder = url.deletingPathExtension().lastPathComponent
         total = ZipFiles.chosen(items, ids).count
         let step = max(1, total / 100)
@@ -105,6 +127,7 @@ struct ArchivePanel: View {
                 }.value
                 note = String(format: tr("Đã giải nén vào “%@”."), made)
                 journal.record(tr("Đã giải nén ZIP"))
+                FolderEvents.post(folderURL)                         // iPad: danh sách ở cột bên vẫn đang hiện thư mục này
             } catch { failure = error.localizedDescription }
         }
     }

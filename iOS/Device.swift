@@ -3,6 +3,7 @@ import Foundation
 import Darwin
 import UIKit
 import AVFoundation
+import CoreLocation
 import AudioToolbox
 #endif
 
@@ -51,7 +52,7 @@ private func deviceStringValue(_ key: String) -> String? {
         if !prev { d.isBatteryMonitoringEnabled = true }
         defer { if !prev { d.isBatteryMonitoringEnabled = false } }
         switch d.batteryState {
-        case .unplugged: return "unplugged"
+        case .unplugged: return "unplugged"          // engine đổi sang "Unplugged"/"Charging"/"Full"/"Unknown" như handbook
         case .charging:  return "charging"
         case .full:      return "full"
         default:         return "unknown"
@@ -74,8 +75,31 @@ private func deviceNumberValue(_ key: String) -> Double? {
     case "logical_w": return Double(UIScreen.main.bounds.size.width)
     case "logical_h": return Double(UIScreen.main.bounds.size.height)
     case "screen_scale": return Double(UIScreen.main.scale)
+    case "interface_orientation":                    // 0 home dưới · 1 home phải · 2 home trái · 3 home trên; nil = chưa có cửa sổ
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        switch (scenes.first { $0.activationState == .foregroundActive } ?? scenes.first)?.interfaceOrientation {
+        case .portrait: return 0
+        case .landscapeRight: return 1
+        case .landscapeLeft: return 2
+        case .portraitUpsideDown: return 3
+        default: return nil
+        }
     default: return nil
     }
+}
+#endif
+
+#if os(iOS)
+/// Bộ nhớ trống của cả máy (trang tự do + không dùng gần đây), byte. host_statistics64 là API Mach công khai.
+private func freeMemory() -> Double? {
+    var info = vm_statistics64_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+    let words = Int(count)
+    let status = withUnsafeMutablePointer(to: &info) { ptr in
+        ptr.withMemoryRebound(to: integer_t.self, capacity: words) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+    }
+    guard status == KERN_SUCCESS else { return nil }
+    return Double(UInt64(info.free_count) + UInt64(info.inactive_count)) * Double(vm_kernel_page_size)
 }
 #endif
 
@@ -84,7 +108,7 @@ func moc_host_meminfo(_ avail: UnsafeMutablePointer<Double>?, _ total: UnsafeMut
     #if os(iOS)
     total?.pointee = Double(ProcessInfo.processInfo.physicalMemory)   // RAM máy (byte)
     if #available(iOS 13.0, *) {
-        avail?.pointee = Double(os_proc_available_memory())           // byte còn dùng được cho tiến trình
+        avail?.pointee = freeMemory() ?? Double(os_proc_available_memory())
     } else {
         avail?.pointee = 0
     }
@@ -135,6 +159,7 @@ func moc_host_device_num(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
     #if os(iOS)
     guard let key, let out else { return 1 }
     let k = String(cString: key)
+    if k == "location_services" { out.pointee = CLLocationManager.locationServicesEnabled() ? 1 : 0; return 0 }      // công tắc chung của máy, không cần quyền; không gọi trên main
     var rc: Int32 = 1
     let work: () -> Void = {
         guard let v = deviceNumberValue(k) else { return }
@@ -222,7 +247,9 @@ private func deviceActionError(_ key: String, _ arg: Double) -> String? {
 #endif
 
 #if os(iOS)
-private var devicePlayer: AVAudioPlayer?   // chỉ truy cập trên main thread
+private var devicePlayer: AVAudioPlayer?   // chỉ truy cập trên deviceAudio
+/// Mở phiên âm thanh, đọc và giải mã tệp có thể lâu -> hàng đợi riêng, không giữ main; phát và dừng lần lượt theo thứ tự gọi.
+private let deviceAudio = DispatchQueue(label: "vn.moc.device.audio", qos: .userInitiated)
 #endif
 
 /// device.play_sound(path[, loops]) — phát tệp âm thanh (AVAudioPlayer, mix cùng âm khác). loops: 0 = 1 lần, -1 = lặp mãi.
@@ -247,7 +274,7 @@ func moc_host_play_file(_ path: UnsafePointer<CChar>?, _ loops: Int32,
             failure = "không phát được tệp âm thanh: \(error.localizedDescription)"
         }
     }
-    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    deviceAudio.sync(execute: work)
     guard let message = failure else { return 0 }
     err?.pointee = strdup(message)
     return 1
@@ -261,7 +288,7 @@ func moc_host_play_file(_ path: UnsafePointer<CChar>?, _ loops: Int32,
 func moc_host_stop_sound() -> Int32 {
     #if os(iOS)
     let work: () -> Void = { devicePlayer?.stop(); devicePlayer = nil }
-    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    if Thread.isMainThread { deviceAudio.async(execute: work) } else { deviceAudio.sync(execute: work) }
     #endif
     return 0
 }
@@ -273,7 +300,8 @@ func moc_host_device_action(_ key: UnsafePointer<CChar>?, _ arg: Double,
     let k = key.map { String(cString: $0) } ?? ""
     var failure: String?
     let work: () -> Void = { failure = deviceActionError(k, arg) }
-    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
+    if k == "play_sound" { deviceAudio.sync(execute: work) }           // AVAudioSession có thể phải chờ dịch vụ âm thanh
+    else if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
     guard let message = failure else { return 0 }
     #else
     let message = "hành động không hỗ trợ"

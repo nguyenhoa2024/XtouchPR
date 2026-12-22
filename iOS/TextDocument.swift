@@ -15,6 +15,7 @@ enum TextDocument {
     /// (không ghi đè) để không mất chỉnh sửa, rồi báo lỗi .conflict.
     static func save(_ text: String, to url: URL, original: String) throws {
         guard text.utf8.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }
+        defer { FolderEvents.post(url.deletingLastPathComponent()) }          // kích thước/ngày đổi, hoặc có thêm bản xung đột
         try FileWriteGate.perform(url) { target in
             let current = try DocumentTools.preview(target)
             guard current.utf8.elementsEqual(original.utf8) else {
@@ -22,6 +23,18 @@ enum TextDocument {
             }
             try Data(text.utf8).write(to: target, options: .atomic)
         }
+        didSave?(url)
+    }
+    /// Gọi sau mỗi lần lưu thành công (MocApp nối với DraftStore: bản nháp cũ của tệp không còn giá trị).
+    static var didSave: ((URL) -> Void)?
+
+    /// Hai văn bản trùng nhau từng byte. So độ dài trước rồi so khối nhớ: gọi được mỗi lần gõ với văn bản vài MiB.
+    static func same(_ a: String, _ b: String) -> Bool {
+        guard a.utf8.count == b.utf8.count else { return false }
+        let fast = a.utf8.withContiguousStorageIfAvailable { x in
+            b.utf8.withContiguousStorageIfAvailable { y in x.isEmpty || memcmp(x.baseAddress!, y.baseAddress!, x.count) == 0 }
+        }
+        return fast.flatMap { $0 } ?? a.utf8.elementsEqual(b.utf8)
     }
 
     /// Lưu NGOÀI main (review Codex R10-02): khoá ghi + NSFileCoordinator có thể chờ bộ ghi khác/nhà cung cấp tệp —
@@ -77,28 +90,60 @@ enum TextDocument {
         let value: String
     }
 
-    static func fields(_ text: String) throws -> [Field] {
+    struct Structure {
+        var fields: [Field] = []
+        /// Tài liệu còn mục chưa đọc vì đã đủ `budget`.
+        var truncated = false
+    }
+    /// Trần số mục đọc ra: 256 KiB JSON có thể chứa hơn trăm nghìn giá trị nhỏ.
+    static let maxFields = 50_000
+
+    /// Cấu trúc của văn bản JSON, trải phẳng theo đường dẫn. Gọi ngoài main; dừng khi tác vụ bị huỷ.
+    static func fields(_ text: String, budget: Int = maxFields) throws -> Structure {
         guard text.utf8.count <= mocScriptLimit else { throw CocoaError(.fileReadTooLarge) }
         let object = try JSONSerialization.jsonObject(with: Data(text.utf8), options: [.fragmentsAllowed])
-        var result = [Field]()
+        var found = Structure()
         func visit(_ node: Any, _ path: String, depth: Int) throws {
+            guard found.fields.count < budget else { found.truncated = true; return }
+            if found.fields.count & 255 == 0 { try Task.checkCancellation() }
             guard depth <= 32, path.utf8.count <= 1024 else { throw CocoaError(.fileReadTooLarge) }
             if let dict = node as? [String: Any] {
-                result.append(Field(id: path, value: "{\(dict.count)}"))
+                found.fields.append(Field(id: path, value: "{\(dict.count)}"))
                 for key in dict.keys.sorted() {
                     let escaped = key.replacingOccurrences(of: "~", with: "~0").replacingOccurrences(of: "/", with: "~1")
                     if let child = dict[key] { try visit(child, path + "/" + escaped, depth: depth+1) }
+                    if found.truncated { return }
                 }
             } else if let array = node as? [Any] {
-                result.append(Field(id: path, value: "[\(array.count)]"))
-                for (i,child) in array.enumerated() { try visit(child, path + "/\(i)", depth: depth+1) }
+                found.fields.append(Field(id: path, value: "[\(array.count)]"))
+                for (i,child) in array.enumerated() { try visit(child, path + "/\(i)", depth: depth+1); if found.truncated { return } }
             } else {
                 let data = try JSONSerialization.data(withJSONObject: node, options: [.fragmentsAllowed])
-                result.append(Field(id: path, value: String(decoding: data, as: UTF8.self)))
+                found.fields.append(Field(id: path, value: String(decoding: data, as: UTF8.self)))
             }
         }
         try visit(object, "$", depth: 0)
-        return result
+        return found
+    }
+
+    /// Lọc theo đường dẫn hoặc giá trị. Gọi ngoài main; dừng khi tác vụ bị huỷ.
+    static func matching(_ fields: [Field], _ query: String) throws -> [Field] {
+        guard !query.isEmpty else { return fields }
+        var out: [Field] = []
+        for (i, f) in fields.enumerated() {
+            if i & 255 == 0 { try Task.checkCancellation() }
+            if f.id.localizedCaseInsensitiveContains(query) || f.value.localizedCaseInsensitiveContains(query) { out.append(f) }
+        }
+        return out
+    }
+}
+
+/// Báo nội dung một thư mục vừa đổi để trình quản lý tệp đang hiện nó tải lại (lưu, giải nén, nhận tệp từ ứng dụng khác…).
+enum FolderEvents {
+    static let changed = Notification.Name("XtouchPR.folderChanged")
+    /// Gọi ở luồng bất kỳ; thông báo phát trên main với `object` là URL thư mục.
+    static func post(_ folder: URL) {
+        DispatchQueue.main.async { NotificationCenter.default.post(name: changed, object: folder) }
     }
 }
 
@@ -111,9 +156,9 @@ enum FileWriteGate {
     private static let lock = NSRecursiveLock()
 
     /// Kiểm-rồi-làm nhiều tệp (Web Control: chép/chuyển/xoá/ghi — R11-03) giữ CÙNG khoá với các thao tác khác
-    /// ĐI QUA FileWriteGate (lưu của Studio/DocumentView, ghi/chép/chuyển/xoá của Web Control). KHÔNG bao trùm mọi bộ
-    /// ghi trong app: thao tác của trình quản lý tệp (Explorer), `file.*`/`io` của script Lua, giải nén ZIP và tiến
-    /// trình ngoài (app Tệp) không lấy khoá này. Thao tác tệp REST của Web Control (ghi/xoá/chép/chuyển) chạy THEO FILE
+    /// ĐI QUA FileWriteGate (lưu của Studio/DocumentView, thao tác của trình quản lý tệp, nén/giải nén ZIP, ghi/chép/chuyển/xoá
+    /// của Web Control). Một thao tác có thể giữ khoá rất lâu -> KHÔNG BAO GIỜ gọi trên main. Không bao trùm: nhập/tải/thả tệp mới từ
+    /// ngoài vào (chỉ thêm tệp, không ghi đè), `file.*`/`io` của script Lua và tiến trình ngoài (app Tệp). Thao tác tệp REST của Web Control (ghi/xoá/chép/chuyển) chạy THEO FILE
     /// DESCRIPTOR từ thư mục gốc (`AnchoredFS`, FA9: openat/mkdirat/renameat/linkat/unlinkat + O_NOFOLLOW) — các bộ ghi
     /// ngoài khoá có tráo thư mục thành symlink giữa chừng cũng chỉ làm thao tác thất bại, không ra ngoài gốc.
     static func exclusive<T>(_ body: () throws -> T) rethrows -> T {

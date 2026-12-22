@@ -30,9 +30,7 @@ func moc_host_clear_cookies(_ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) 
     if let cookies = HTTPCookieStorage.shared.cookies {
         for c in cookies { HTTPCookieStorage.shared.deleteCookie(c) }
     }
-    let types: Set<String> = [WKWebsiteDataTypeCookies, WKWebsiteDataTypeDiskCache,
-                              WKWebsiteDataTypeMemoryCache, WKWebsiteDataTypeLocalStorage,
-                              WKWebsiteDataTypeSessionStorage]
+    let types: Set<String> = [WKWebsiteDataTypeCookies]                 // chỉ cookie: không xoá dữ liệu trang web khác
     let sem = DispatchSemaphore(value: 0)
     DispatchQueue.main.async {
         WKWebsiteDataStore.default().removeData(ofTypes: types,

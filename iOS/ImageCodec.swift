@@ -79,15 +79,28 @@ func moc_host_encode_png(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?,
 func moc_host_render_text(_ utf8: UnsafePointer<CChar>?, _ fontSize: Double, _ rgb: UInt32,
                           _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
                           _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    moc_host_render_styled(utf8, fontSize, rgb, nil, 255, 0, 0, w, h, rgba)
+}
+
+@_cdecl("moc_host_render_styled")
+func moc_host_render_styled(_ utf8: UnsafePointer<CChar>?, _ fontSize: Double, _ rgb: UInt32,
+                            _ name: UnsafePointer<CChar>?, _ alpha: Int32, _ bg: UInt32, _ opacity: Int32,
+                            _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                            _ rgba: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
     guard let utf8, let w, let h, let rgba, fontSize > 0, fontSize <= 1024 else { return 1 }
     let text = String(cString: utf8) as NSString
 
     func render() -> Int32 {
         let color = UIColor(red: CGFloat((rgb >> 16) & 255) / 255,
                             green: CGFloat((rgb >> 8) & 255) / 255,
-                            blue: CGFloat(rgb & 255) / 255, alpha: 1)
+                            blue: CGFloat(rgb & 255) / 255, alpha: CGFloat(alpha) / 255)
+        let font: UIFont
+        if let name {
+            guard let selected = UIFont(name: String(cString: name), size: CGFloat(fontSize)) else { return 1 }
+            font = selected
+        } else { font = UIFont.systemFont(ofSize: CGFloat(fontSize)) }
         let attributes: [NSAttributedString.Key: Any] = [
-            .font: UIFont.systemFont(ofSize: CGFloat(fontSize)),
+            .font: font,
             .foregroundColor: color
         ]
         let size = text.length == 0 ? CGSize.zero : text.size(withAttributes: attributes)
@@ -103,6 +116,9 @@ func moc_host_render_text(_ utf8: UnsafePointer<CChar>?, _ fontSize: Double, _ r
 
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: 1, y: -1)
+        context.setFillColor(red: CGFloat((bg >> 16) & 255) / 255, green: CGFloat((bg >> 8) & 255) / 255,
+                             blue: CGFloat(bg & 255) / 255, alpha: CGFloat(opacity) / 255)
+        context.fill(CGRect(x: 0, y: 0, width: CGFloat(width), height: CGFloat(height)))
         UIGraphicsPushContext(context)
         text.draw(at: .zero, withAttributes: attributes)
         UIGraphicsPopContext()

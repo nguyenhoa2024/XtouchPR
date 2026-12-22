@@ -54,7 +54,7 @@ struct LogViewer: View {
         } catch { if !Task.isCancelled { tail = nil; rows = nil; loaded += 1; failure = error.localizedDescription } }
     }
 
-    private static func filter(_ lines: [String], _ query: String, _ onlyErrors: Bool, _ word: String) -> [Row] {
+    nonisolated private static func filter(_ lines: [String], _ query: String, _ onlyErrors: Bool, _ word: String) -> [Row] {
         lines.enumerated().compactMap { i, s in
             let bad = s.contains("⛔︎")
             guard !onlyErrors || bad || s.localizedCaseInsensitiveContains("error") || s.localizedCaseInsensitiveContains(word), query.isEmpty || s.localizedCaseInsensitiveContains(query) else { return nil }
@@ -63,30 +63,50 @@ struct LogViewer: View {
     }
 }
 
-/// Mục "Tệp nhật ký" ở màn Tự động hóa: hai tệp Script Log / Error Log, bật/tắt ghi, xoá.
+/// Mục "Tệp nhật ký" ở màn Tự động hóa: hai tệp Script Log / Error Log, bật/tắt ghi, xoá. Danh sách tự đọc lại khi có thêm tệp nhật ký (script vừa ghi dòng đầu tiên).
 struct ScriptLogRows: View {
     @AppStorage(ScriptLog.enabledKey) private var enabled = true
     @State private var confirm = false
-    @State private var files: [URL] = []
+    @State private var files: [URL]?
+    @State private var round = 0
+    @State private var clearing = false
+    @State private var failure = ""
 
     var body: some View {
-        Toggle(tr("Ghi nhật ký ra tệp"), isOn: $enabled).task { await reload() }
-        ForEach(files, id: \.self) { u in
+        Toggle(tr("Ghi nhật ký ra tệp"), isOn: $enabled)
+            .task(id: round) { await reload() }
+            .onReceive(NotificationCenter.default.publisher(for: ScriptLog.changed)) { _ in round += 1 }
+        ForEach(files ?? [], id: \.self) { u in
             NavigationLink { LogViewer(url: u) } label: { Label(u.lastPathComponent == ScriptLog.main ? tr("Nhật ký script") : tr("Nhật ký lỗi"), systemImage: "doc.text.magnifyingglass") }
         }
-        if files.isEmpty { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary) }
-        else {
+        if files?.isEmpty == true { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary) }
+        if files?.isEmpty == false || !failure.isEmpty {
             Button(tr("Xoá tệp nhật ký"), role: .destructive) { confirm = true }
+                .disabled(clearing)
                 .confirmationDialog(tr("Xoá nhật ký script và nhật ký lỗi đã lưu?"), isPresented: $confirm, titleVisibility: .visible) {
-                    Button(tr("Xóa"), role: .destructive) { Task { await ScriptLog.shared.clear(); await reload() } }
+                    Button(tr("Xóa"), role: .destructive) { clear() }
                     Button(tr("Hủy"), role: .cancel) {}
                 }
+        }
+        if !failure.isEmpty { Text(failure).font(.footnote).foregroundColor(.red).textSelection(.enabled) }
+    }
+
+    private func clear() {
+        clearing = true; failure = ""
+        Task {
+            let r = await ScriptLog.shared.clear()
+            await reload()
+            // Danh sách đã đọc lại: tệp nào còn thì nói vì sao còn.
+            if !r.failed.isEmpty { failure = tr("Không xoá được:") + "\n" + r.failed.map { $0.name + ": " + $0.reason }.joined(separator: "\n") }
+            clearing = false
         }
     }
 
     private func reload() async {
         await ScriptLog.shared.flushed()
-        let dir = Explorer.home.appendingPathComponent(ScriptLog.folder, isDirectory: true)
-        files = ScriptLog.existing(root: Explorer.home).map { dir.appendingPathComponent($0) }
+        let home = Explorer.home
+        guard let names = try? await OffMain.run({ ScriptLog.existing(root: home) }) else { return }
+        let dir = home.appendingPathComponent(ScriptLog.folder, isDirectory: true)
+        files = names.map { dir.appendingPathComponent($0) }
     }
 }

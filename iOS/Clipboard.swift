@@ -10,24 +10,116 @@ import Darwin
 // có thể hiện thông báo "đã dán từ…" cho người dùng — hành vi hệ thống, không chặn được.
 // KHÔNG cần entitlement đặc biệt (pasteboard chung là API công khai). Hành vi thật chờ thiết bị.
 
+#if os(iOS)
+/// Đọc một kiểu dữ liệu của bảng tạm với trần dung lượng. Mục đầu tiên (như UIPasteboard.data) được iOS ghi ra tệp tạm qua NSItemProvider: biết
+/// dung lượng trước khi nạp, chỉ một vùng nhớ, không giữ main.
+enum PasteboardRead {
+    static let limit = 32 * 1024 * 1024                  // iPhone 2 GB RAM: ảnh chụp/ảnh máy ảnh vừa, video thì không
+    static let pixelLimit = 32 * 1024 * 1024             // 128 MiB RGBA
+    enum Failure: Error { case missing, tooLarge(Int), stopped, failed(String), unsupported(String) }
+    typealias Bytes = (base: UnsafeMutableRawPointer, count: Int)        // malloc; nơi nhận free
+
+    static func message(_ f: Failure, _ type: String) -> String? {
+        switch f {
+        case .missing, .stopped: return nil
+        case .tooLarge(let n): return String(format: tr("Bảng tạm: dữ liệu %@ nặng %@, vượt giới hạn %@."), type, size(n), size(limit))
+        case .failed(let why), .unsupported(let why): return String(format: tr("Bảng tạm: không đọc được dữ liệu %@: %@"), type, why)
+        }
+    }
+    /// Người dùng từ chối dán: không hỏi lại bằng đường khác.
+    private static func denied(_ error: Error) -> Bool {
+        var next: NSError? = error as NSError
+        while let e = next { if e.domain == "PBErrorDomain" { return true }; next = e.userInfo[NSUnderlyingErrorKey] as? NSError }
+        return false
+    }
+    private static func size(_ n: Int) -> String { ByteCountFormatter.string(fromByteCount: Int64(n), countStyle: .binary) }
+
+    private final class Box: @unchecked Sendable {
+        private let lock = NSLock()
+        private var result: Result<Bytes, Failure>?, abandoned = false
+        let ready = DispatchSemaphore(value: 0)
+        func put(_ r: Result<Bytes, Failure>) {
+            lock.lock(); let late = abandoned; if !late { result = r }; lock.unlock()
+            if late, case .success(let b) = r { free(b.base) }
+            ready.signal()
+        }
+        /// Lấy kết quả, hoặc bỏ: bản tới muộn tự được giải phóng.
+        func take() -> Result<Bytes, Failure>? { lock.lock(); defer { lock.unlock() }; abandoned = true; return result }
+    }
+
+    /// Chặn luồng gọi — chỉ gọi NGOÀI main. iOS 16 trở lên có thể đang hỏi người dùng "Cho phép dán" nên chờ tới `timeout`; `stopped` cắt sớm.
+    static func load(_ type: String, limit: Int = PasteboardRead.limit, timeout: TimeInterval = 60, stopped: () -> Bool = { false }) -> Result<Bytes, Failure> {
+        let provider: NSItemProvider? = DispatchQueue.main.sync { UIPasteboard.general.itemProviders.first }
+        var why: String?
+        if let provider, provider.registeredTypeIdentifiers.contains(type) {
+            let r = file(provider, type, limit: limit, timeout: timeout, stopped: stopped)
+            guard case .failure(.unsupported(let text)) = r else { return r }
+            why = text
+        }
+        // Kiểu itemProvider không có hoặc không ghi ra tệp được: đường cũ, kiểm dung lượng trước khi chép sang vùng thứ hai.
+        if let d = DispatchQueue.main.sync(execute: { UIPasteboard.general.data(forPasteboardType: type) }) { return copy(d, limit: limit) }
+        return .failure(why.map { .failed($0) } ?? .missing)
+    }
+
+    private static func file(_ provider: NSItemProvider, _ type: String, limit: Int, timeout: TimeInterval, stopped: () -> Bool) -> Result<Bytes, Failure> {
+        let box = Box()
+        let progress = provider.loadFileRepresentation(forTypeIdentifier: type) { url, error in
+            guard let url else {
+                let text = error?.localizedDescription ?? tr("Lỗi không rõ")
+                box.put(.failure(error.map(denied) == true ? .failed(text) : .unsupported(text)))
+                return
+            }
+            switch BoundedFile.read(url.path, limit: limit) {          // iOS xoá tệp ngay khi hàm này trả về
+            case .success(let b): box.put(.success(b))
+            case .failure(.tooLarge(let n)): box.put(.failure(.tooLarge(n)))
+            case .failure(.memory): box.put(.failure(.failed(tr("Hết bộ nhớ"))))
+            case .failure(.unreadable): box.put(.failure(.failed(tr("Không đọc được tệp"))))
+            }
+        }
+        let end = Date().addingTimeInterval(timeout)
+        while box.ready.wait(timeout: .now() + 0.1) == .timedOut {
+            let halt = stopped()
+            guard halt || Date() > end else { continue }
+            progress.cancel()
+            if case .success(let b)? = box.take() { free(b.base) }
+            return .failure(halt ? .stopped : .failed(tr("Hết thời gian chờ")))
+        }
+        return box.take() ?? .failure(.missing)
+    }
+
+    static func copy(_ d: Data, limit: Int = PasteboardRead.limit) -> Result<Bytes, Failure> {
+        guard d.count <= limit else { return .failure(.tooLarge(d.count)) }
+        guard let base = malloc(max(1, d.count)) else { return .failure(.failed(tr("Hết bộ nhớ"))) }
+        d.withUnsafeBytes { if let from = $0.baseAddress, !$0.isEmpty { memcpy(base, from, $0.count) } }
+        return .success((base, d.count))
+    }
+
+    /// Bản cho mã Swift: Data nhận luôn vùng nhớ, không chép.
+    static func data(_ type: String, timeout: TimeInterval, stopped: () -> Bool) -> Result<Data, Failure> {
+        load(type, timeout: timeout, stopped: stopped).map { Data(bytesNoCopy: $0.base, count: $0.count, deallocator: .free) }
+    }
+}
+#endif
+
 // get: host malloc chuỗi UTF-8 NUL-terminated (engine tự free()). Trả 0 nếu có text, 1 nếu không.
 @_cdecl("moc_host_clip_get")
 func moc_host_clip_get(_ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
     #if os(iOS)
     guard let out else { return 1 }
-    var rc: Int32 = 1
-    let work: () -> Void = {
-        guard let s = UIPasteboard.general.string else { return }
-        let bytes = Array(s.utf8)
-        guard let raw = malloc(bytes.count + 1) else { return }
+    let read = { UIPasteboard.general.string }
+    guard var s = Thread.isMainThread ? read() : DispatchQueue.main.sync(execute: read) else { return 1 }
+    return s.withUTF8 { bytes -> Int32 in
+        guard bytes.count <= PasteboardRead.limit else {
+            if let why = PasteboardRead.message(.tooLarge(bytes.count), "public.utf8-plain-text") { AutomationHost.shared.appendLog("⛔︎ " + why) }
+            return 1
+        }
+        guard let raw = malloc(bytes.count + 1) else { return 1 }
         let buf = raw.assumingMemoryBound(to: CChar.self)
-        bytes.withUnsafeBytes { if let base = $0.baseAddress, bytes.count > 0 { memcpy(buf, base, bytes.count) } }
+        if let base = bytes.baseAddress, !bytes.isEmpty { memcpy(buf, base, bytes.count) }
         buf[bytes.count] = 0
         out.pointee = buf
-        rc = 0
+        return 0
     }
-    if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
-    return rc
     #else
     return 1
     #endif
@@ -195,17 +287,19 @@ func moc_host_pb_get(_ utiC: UnsafePointer<CChar>?,
     #if os(iOS)
     guard let utiC, let out, let len else { return 1 }
     let uti = String(cString: utiC)
-    let work = { UIPasteboard.general.data(forPasteboardType: uti) }
-    guard let d = Thread.isMainThread ? work() : DispatchQueue.main.sync(execute: work),
-          let raw = malloc(max(1, d.count)) else { return 1 }
-    d.withUnsafeBytes { bytes in
-        if !bytes.isEmpty, let base = bytes.baseAddress {
-            memcpy(raw, base, bytes.count)
-        }
+    let got: Result<PasteboardRead.Bytes, PasteboardRead.Failure>
+    if Thread.isMainThread { got = UIPasteboard.general.data(forPasteboardType: uti).map { PasteboardRead.copy($0) } ?? .failure(.missing) }
+    else { got = PasteboardRead.load(uti, stopped: { moc_host_should_stop() != 0 }) }
+    switch got {
+    case .success(let b):
+        out.pointee = b.base.assumingMemoryBound(to: UInt8.self)  // engine free()
+        len.pointee = b.count
+        return 0
+    case .failure(let f):
+        // Script chỉ nhận chuỗi rỗng (đúng tài liệu) nên lý do phải có trong nhật ký.
+        if let why = PasteboardRead.message(f, uti) { AutomationHost.shared.appendLog("⛔︎ " + why) }
+        return 1
     }
-    out.pointee = raw.assumingMemoryBound(to: UInt8.self)  // engine free()
-    len.pointee = d.count
-    return 0
     #else
     return 1
     #endif

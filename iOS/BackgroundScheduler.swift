@@ -1,4 +1,7 @@
 import Foundation
+#if canImport(Combine)
+import Combine
+#endif
 #if os(iOS)
 import BackgroundTasks
 import UIKit
@@ -15,7 +18,7 @@ import UIKit
 //
 // Vòng đời: MocApp.init() gọi register() (phải trước khi app xong khởi chạy). Khi vào nền + đã xác minh,
 // gọi scheduleIfNeeded(). Khi hệ thống đánh thức, handle() chạy MỘT lượt tác vụ tới hạn rồi lên lịch lượt kế.
-final class BackgroundScheduler {
+final class BackgroundScheduler: ObservableObject {
     static let shared = BackgroundScheduler()
 
     // Định danh ổn định theo bundle id (khớp Info.plist).
@@ -24,7 +27,8 @@ final class BackgroundScheduler {
         return base + ".refresh"
     }()
 
-    @MainActor private(set) var available = false
+    @MainActor private(set) var available = false             // đã đăng ký handler (chưa nói gì về việc hệ thống có nhận lịch)
+    @MainActor @Published private(set) var submission = BackgroundSubmission.none
     private var registered = false
 
     private init() {}
@@ -79,10 +83,20 @@ final class BackgroundScheduler {
     #if os(iOS)
     @MainActor private func submitFallbackRefresh() {
         guard available, Scheduler.shared.backgroundEnabled, Scheduler.shared.isEligibleNow() else { return }
+        submit(Date().addingTimeInterval(15 * 60))
+    }
+
+    @MainActor private func submit(_ earliest: Date) {
         let request = BGAppRefreshTaskRequest(identifier: identifier)
-        request.earliestBeginDate = Date().addingTimeInterval(15 * 60)
-        do { try BGTaskScheduler.shared.submit(request) }
-        catch { NSLog("BackgroundScheduler.fallback: \(error.localizedDescription)") }
+        request.earliestBeginDate = earliest
+        do {
+            try BGTaskScheduler.shared.submit(request)
+            submission = .accepted(earliest: earliest)
+        } catch {
+            let e = error as NSError
+            submission = .rejected(BackgroundSubmission.reason(domain: e.domain, code: e.code, text: e.localizedDescription))
+            NSLog("BackgroundScheduler.submit lỗi: \(e.domain) \(e.code) \(e.localizedDescription)")
+        }
     }
 
     // Lõi ĐỒNG BỘ, BẮT BUỘC chạy trên main. Đọc state Scheduler + submit ngay (không async thêm) để
@@ -92,23 +106,19 @@ final class BackgroundScheduler {
               let soonest = Scheduler.shared.earliestDeadline() else {
             // Không còn tác vụ bật / tắt chạy nền / hết hạn -> HỦY lượt dự phòng đang chờ (tránh đánh thức thừa mãi).
             BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
+            submission = !Scheduler.shared.backgroundEnabled ? .none : Scheduler.shared.isEligibleNow() ? .idle : .unverified
             return
         }
-        let request = BGAppRefreshTaskRequest(identifier: identifier)
         // Không sớm hơn 'now + 60s' (yêu cầu tối thiểu hệ thống) và không trễ hơn hạn sớm nhất.
-        request.earliestBeginDate = max(Date().addingTimeInterval(60), soonest)
-        do {
-            try BGTaskScheduler.shared.submit(request)
-        } catch {
-            NSLog("BackgroundScheduler.submit lỗi: \(error.localizedDescription)")
-        }
+        submit(max(Date().addingTimeInterval(60), soonest))
     }
     #endif
 
-    func cancelAll() {
+    @MainActor func cancelAll() {
         #if os(iOS)
         BGTaskScheduler.shared.cancel(taskRequestWithIdentifier: identifier)
         #endif
+        submission = .none
     }
 
     #if os(iOS)

@@ -4,6 +4,8 @@ struct EditorPanel: View {
     @Binding var script: String
     let width: Int
     var limit = mocScriptLimit
+    /// Đang ở chế độ chỉ đọc: vẫn tìm, xem, sao chép; mọi nút sửa bị khoá.
+    var locked = false
     @State private var query = ""
     @State private var replacement = ""
     @State private var sensitive = false
@@ -19,6 +21,10 @@ struct EditorPanel: View {
     @State private var visible = false
     @State private var previous: String?
     @State private var warning = ""
+    @State private var changing = false
+    @State private var stats: DocumentTools.Stats?
+    @State private var rows: [String] = []
+    @State private var rowsReady = false
 
     private func apply(_ value: String?) {
         guard let value, value.utf8.count <= limit else { warning = TextDocument.tooLarge(limit); return }
@@ -32,13 +38,18 @@ struct EditorPanel: View {
     var body: some View {
         Form {
             if !warning.isEmpty { Text(warning).foregroundColor(.red) }
-            if let previous { Button(tr("Hoàn tác lần sửa cuối")) { script = previous; self.previous = nil; warning = ""; selected = 0 } }
+            if locked { Text(tr("Đang ở chế độ chỉ đọc.")).foregroundColor(.secondary) }
+            if let previous { Button(tr("Hoàn tác lần sửa cuối")) { script = previous; self.previous = nil; warning = ""; selected = 0 }.disabled(locked || changing) }
             search
             Section(tr("Thống kê")) {
-                valueRow(tr("Số lượng dòng"), value: String(DocumentTools.lines(script).count))
-                valueRow(tr("Số ký tự"), value: String(script.count))
-                valueRow(tr("Số từ"), value: String(script.split(whereSeparator: { $0.isWhitespace }).count))
+                valueRow(tr("Số lượng dòng"), value: stats.map { String($0.lines) } ?? "…")
+                valueRow(tr("Số ký tự"), value: stats.map { String($0.characters) } ?? "…")
+                valueRow(tr("Số từ"), value: stats.map { String($0.words) } ?? "…")
                 valueRow("UTF-8", value: "\(script.utf8.count) B")
+            }
+            .task(id: StatsKey(text: script)) { [source = script] in
+                let value = await Task.detached(priority: .utility) { DocumentTools.stats(source) }.value
+                if !Task.isCancelled { stats = value }
             }
             Section(tr("Áp dụng cho toàn bộ mã")) {
                 command(tr("Giảm thụt lề"), .left)
@@ -49,21 +60,41 @@ struct EditorPanel: View {
                     command("Windows (CRLF)", .crlf)
                     command("Mac (CR)", .cr)
                 }
+                if changing { ProgressView() }
             }
+            .disabled(locked || changing || replacing)
             Section(tr("Xem trước")) {
                 Toggle(tr("Số dòng"), isOn: $numbered)
                 Toggle(tr("Hiện khoảng trắng và dấu xuống dòng"), isOn: $visible)
-                if script.utf8.count <= mocScriptLimit {
-                    Text(verbatim: DocumentTools.display(script, numbered: numbered, visible: visible))
-                        .font(.system(.body, design: .monospaced)).textSelection(.enabled)
-                } else { Text(tr("Tệp lớn — xem trong trình soạn thảo.")).foregroundColor(.secondary) }
+                if script.utf8.count > mocScriptLimit { Text(tr("Tệp lớn — xem trong trình soạn thảo.")).foregroundColor(.secondary) }
+                else if !rowsReady { ProgressView() }
+                // Mỗi dòng một hàng: danh sách chỉ dựng phần đang nhìn thấy.
+                else { ForEach(rows.indices, id: \.self) { i in Text(verbatim: rows[i]).font(.system(.body, design: .monospaced)).textSelection(.enabled).listRowSeparator(.hidden) } }
             }
         }
         .navigationTitle(tr("Công cụ soạn thảo"))
+        .task(id: PreviewKey(text: StatsKey(text: script), numbered: numbered, visible: visible)) { [source = script, numbered, visible] in
+            guard source.utf8.count <= mocScriptLimit else { rows = []; return }
+            let value = await Task.detached(priority: .utility) { DocumentTools.displayRows(source, numbered: numbered, visible: visible) }.value
+            if !Task.isCancelled { rows = value; rowsReady = true }
+        }
     }
 
+    /// So theo byte: đổi giữa hai dạng Unicode tương đương cũng là thay đổi.
+    private struct StatsKey: Equatable { let text: String; static func == (a: Self, b: Self) -> Bool { a.text.utf8.elementsEqual(b.text.utf8) } }
+    private struct PreviewKey: Equatable { let text: StatsKey, numbered: Bool, visible: Bool }
+
     private func command(_ title: String, _ op: DocumentTools.Operation) -> some View {
-        Button(title) { apply(DocumentTools.transform(script, op, width: width)) }
+        Button(title) {
+            let source = script, width = width
+            changing = true
+            Task {
+                let value = await Task.detached(priority: .userInitiated) { DocumentTools.transform(source, op, width: width) }.value
+                changing = false
+                guard script.utf8.elementsEqual(source.utf8) else { warning = tr("Mã đã thay đổi trong lúc xử lý — hãy thử lại."); return }
+                apply(value)
+            }
+        }
     }
 
     /// Khoá tìm so sánh theo BYTE UTF-8 (String == coi các dạng chuẩn tương đương là bằng nhau; chỉ số từ bản
@@ -148,8 +179,8 @@ struct EditorPanel: View {
                 }
                 TextField(tr("Thay bằng"), text: $replacement)
                     .mocAutocorrectionDisabled().textInputAutocapitalization(.never)
-                Button(tr("Thay kết quả này")) { replace(index: index, on: shown) }.disabled(replacing || searching)
-                Button(tr("Thay tất cả")) { replace(index: nil, on: shown) }.disabled(replacing || searching)
+                Button(tr("Thay kết quả này")) { replace(index: index, on: shown) }.disabled(replacing || searching || locked || changing)
+                Button(tr("Thay tất cả")) { replace(index: nil, on: shown) }.disabled(replacing || searching || locked || changing)
             } else if current.badPattern { Text(tr("Biểu thức chính quy không hợp lệ")).foregroundColor(.red) }
             else if current.timedOut { Text(tr("Biểu thức chạy quá lâu — đã dừng tìm.")).foregroundColor(.orange) }
             else if !query.isEmpty && !searching && shown != nil { Text(tr("Không có kết quả")) }

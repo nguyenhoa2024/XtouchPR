@@ -30,6 +30,7 @@ struct Preferences: View {
     @AppStorage("noIdle") private var noIdle = false
     @AppStorage("scriptEndHint") private var endHint = false
     @AppStorage("showTouchPose") private var showPose = false
+    @AppStorage("scriptSockets") private var scriptSockets = false
     @AppStorage("selectLaunched") private var selectLaunched = false
     @State private var language = AppLanguage.current
     private func matches(_ labels: [String]) -> Bool {
@@ -74,7 +75,7 @@ struct Preferences: View {
             }
         }
         if matches([tr("Tự động hóa"), tr("Giữ màn hình sáng khi mở app"), tr("Thông báo khi script kết thúc"),
-                    tr("Hiện điểm chạm của script")]) {
+                    tr("Hiện điểm chạm của script"), tr("Cho script dùng socket mạng (LuaSocket)")]) {
             Section {
                 Toggle(tr("Giữ màn hình sáng khi mở app"), isOn: $noIdle)
                     .onChange(of: noIdle) { _ in
@@ -91,6 +92,9 @@ struct Preferences: View {
                     }
             } header: { Text(tr("Tự động hóa")) } footer: {
                 Text(tr("Chỉ có hiệu lực khi XtouchPR đang mở ở foreground (iOS không cho app nền giữ màn hình sáng hay hiện thông báo phủ)."))
+            }
+            Section { Toggle(tr("Cho script dùng socket mạng (LuaSocket)"), isOn: $scriptSockets) } footer: {   // đọc ở moc_host_app_str("script_sockets")
+                Text(tr("Khi bật, script mở được kết nối TCP/UDP trực tiếp tới máy bất kỳ. Chỉ bật cho script bạn tin tưởng."))
             }
         }
         if matches([tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name)) {
@@ -109,7 +113,7 @@ struct Preferences: View {
                             dots = Sample.hideDots; ext = Sample.hideExtension
                             album = Sample.album; showHome = false; hideSubtitle = false
                             size = 16; indent = 4; theme = 0; auto = true; detect = false; editNew = false
-                            noIdle = false; endHint = false; showPose = false; selectLaunched = false
+                            noIdle = false; endHint = false; showPose = false; selectLaunched = false; scriptSockets = false
                             language = .system; AppLanguage.system.apply()
                             for key in [OpenWith.savedKey, ScriptLog.enabledKey] { UserDefaults.standard.removeObject(forKey: key) }
                             #if os(iOS)
@@ -121,26 +125,6 @@ struct Preferences: View {
                     }
             }
         }
-    }
-}
-
-struct Entry: Identifiable {
-    let id: URL
-    let info: URLResourceValues
-    /// Trạng thái đích nếu mục là liên kết tượng trưng; nil = tệp/thư mục thường.
-    var link: FileOps.LinkState? = nil
-    var folder: Bool {
-        if case .inside(_, let isDir)? = link { return isDir }
-        return info.isDirectory == true
-    }
-    /// Gói script XPP: thư mục `.xpp`, hiện như một mục (chạm = cấu hình/chạy).
-    var package: Bool { folder && target != nil && PathBytes.hasExtension(name, "xpp") }
-    var name: String { id.lastPathComponent }
-    /// Mục thật để mở: liên kết -> đích trong Documents; nil = liên kết hỏng hoặc trỏ ra ngoài (không mở).
-    var target: URL? {
-        guard let link else { return id }
-        guard case .inside(let rel, let isDir) = link else { return nil }
-        return rel.isEmpty ? Explorer.home : Explorer.home.appendingPathComponent(rel.joined(separator: "/"), isDirectory: isDir)
     }
 }
 
@@ -200,7 +184,8 @@ struct Explorer: View {
     @AppStorage("hideSubtitle") var hideSubtitle = false
     /// Khoá nơi đang được kéo tới (để tô sáng); nil = không có.
     @State private var hover: String?
-    @State private var entries: [Entry] = []
+    @StateObject private var model = ExplorerModel()
+    @State private var onScreen = false
     @State private var details: Entry?
     @State private var placing: Placement?       // đang chọn thư mục đích để chuyển/chép/đặt liên kết
     @State private var query = ""
@@ -228,6 +213,9 @@ struct Explorer: View {
     @State private var selecting = false          // chọn nhiều (như "%lu Selected" của bản gốc)
     @State private var picked = Set<URL>()
     @State private var confirmBatch = false
+    @State private var batchLoses = false        // trong nhóm sắp xoá có thay đổi chưa lưu
+    @State private var working = false           // đang ghi/xoá/đổi tên ngoài main
+    @State private var progress: (done: Int, total: Int)?
     @State private var error = ""
     @State private var locking: Placement?       // các mục chờ đặt mật khẩu ZIP
     @State private var scanned: String?          // nội dung mã vừa quét, không phải địa chỉ web
@@ -237,17 +225,21 @@ struct Explorer: View {
     @AppStorage(AutomationHost.selectedScriptKey) private var selectedScript = ""
     @Environment(\.scenePhase) private var phase
 
-    private func relativePath(_ url: URL) -> String {
-        let home = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
-        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
-        return PathBytes.inside(path, home) ?? ""
-    }
+    private func relativePath(_ url: URL) -> String { Self.folderComps(url)?.joined(separator: "/") ?? "" }
+
+    /// Chỉ để VẼ (thanh đường dẫn, so thư mục): theo lần đọc gần nhất, không chạm hệ tệp mỗi lần dựng giao diện.
+    private var shownComps: [String] { model.dir ?? PathBytes.inside(directory.path, Self.home.path).map { PathBytes.split($0) } ?? [] }
+    private var display: ExplorerModel.Display { .init(order: .init(field: sort, descending: desc), hideDots: dots, query: query) }
+    private var allowed: Bool { verified && !awaitingNetwork && Date() < expiry }
+    private var blocked: Bool { archiving || downloading || working }
 
     /// Thành phần tương đối Documents của thư mục đang xem ([] = CHÍNH Documents). Thư mục không còn nằm trong Documents (vd. vừa bị thay bằng liên kết ra ngoài)
     /// -> [".."]: AnchoredFS/FileOps từ chối thành phần này nên mọi thao tác dừng lại, thay vì nhầm sang mục cùng tên ở Documents.
     private var dirComps: [String] { Self.folderComps(directory) ?? [".."] }
     /// Thành phần của CHÍNH mục (không theo liên kết ở tên cuối).
     private func comps(_ item: Entry) -> [String] { dirComps + [item.name] }
+    /// Nhiều mục của thư mục đang xem: phân giải thư mục MỘT lần (mỗi lần là vài lệnh gọi hệ tệp).
+    private func comps(_ items: [Entry]) -> [[String]] { let dir = dirComps; return items.map { dir + [$0.name] } }
     private static func url(_ comps: [String]) -> URL {
         comps.isEmpty ? home : home.appendingPathComponent(comps.joined(separator: "/"))
     }
@@ -263,7 +255,7 @@ struct Explorer: View {
     }
 
     private func runScript(_ url: URL) {
-        guard verified, !awaitingNetwork, Date() < expiry else { return }
+        guard allowed else { return }
         // Như "Select Launched Script" của bản gốc.
         if selectLaunched { AutomationHost.shared.selectScript(url); selectedScript = relativePath(url) }
         AutomationHost.shared.runFile(url) { ok, message in
@@ -273,7 +265,7 @@ struct Explorer: View {
 
     /// Chạm vào gói: có giao diện cấu hình -> mở nó; không thì chạy script của gói (tài liệu XPP: Executable/MainInterfaceFile).
     private func openPackage(_ url: URL, run: Bool = false) {
-        guard verified, !awaitingNetwork, Date() < expiry else { return }
+        guard allowed else { return }
         Task {
             let info = await Task.detached { Result { try XppPackage.info(url) } }.value
             switch info {
@@ -299,17 +291,17 @@ struct Explorer: View {
         }
     }
     private func saveSnippet(_ url: URL, _ value: XuiValue?) {
-        do {
-            let spec = try SnippetSpec.load(.init(bundle: nil, file: url.path), home: Explorer.home, languages: Array(Locale.preferredLanguages.prefix(8)))
-            let saved = try FileWriteGate.exclusive { try SnippetSpec.save(value, output: spec.output, beside: url) }
-            journal.record(String(format: tr("Đã lưu %@"), saved.lastPathComponent)); refresh()
-        } catch { self.error = error.localizedDescription }
+        let home = Explorer.home, languages = Array(Locale.preferredLanguages.prefix(8))
+        mutate { () -> URL in
+            let spec = try SnippetSpec.load(.init(bundle: nil, file: url.path), home: home, languages: languages)
+            return try SnippetSpec.save(value, output: spec.output, beside: url)
+        } then: { (saved: URL) in journal.record(String(format: tr("Đã lưu %@"), saved.lastPathComponent)) }
     }
 
     struct XpaClash { let file: URL, name: String }
     /// Cài gói `.xpa` vào thư mục đang xem; trùng tên -> hỏi trước khi thay.
     private func installPackage(_ file: URL, replace: Bool = false) {
-        guard !archiving, verified, !awaitingNetwork, Date() < expiry else { return }
+        guard !blocked, allowed else { return }
         archiving = true
         let dir = dirComps
         Task {
@@ -328,41 +320,22 @@ struct Explorer: View {
         }
     }
 
-    private var visible: [Entry] {
-        entries.filter { (!dots || !PathBytes.hidden($0.name)) &&
-            (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query)) }.sorted {
-            let a = desc ? $1 : $0, b = desc ? $0 : $1
-            switch sort {
-            case 0: return (a.info.creationDate ?? .distantPast) < (b.info.creationDate ?? .distantPast)
-            case 1: return (a.info.contentModificationDate ?? .distantPast) < (b.info.contentModificationDate ?? .distantPast)
-            case 3: return a.folder && !b.folder
-            case 4: return (a.info.fileSize ?? 0) < (b.info.fileSize ?? 0)
-            default: return a.name.localizedStandardCompare(b.name) == .orderedAscending
-            }
+    private func refresh() { model.reload(directory) }
+
+    /// Mọi thao tác ghi của màn này: chạy ngoài main, trong khoá ghi chung với Web Control và giải nén (khoá có thể đang bị giữ lâu — không bao giờ chờ nó trên
+    /// main), xong mới cập nhật giao diện. `then` chạy trên main khi thành công.
+    private func mutate<T>(_ work: @escaping @Sendable () throws -> T, then: @escaping (T) -> Void) {
+        guard !blocked else { error = tr("Đang có tác vụ khác."); return }
+        working = true
+        Task {
+            defer { working = false; progress = nil }
+            do {
+                let made = try await OffMain.run { try FileWriteGate.exclusive(work) }
+                error = ""
+                then(made)
+            } catch { self.error = error.localizedDescription }
+            refresh()
         }
-    }
-
-    private func refresh() {
-        do {
-            let keys: Set<URLResourceKey> = [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey,
-                .creationDateKey, .contentModificationDateKey, .fileSizeKey]
-            entries = try FileManager.default.contentsOfDirectory(at: directory,
-                includingPropertiesForKeys: Array(keys)).compactMap { url in
-                let info = try url.resourceValues(forKeys: keys)
-                // Như bản gốc: hiện MỌI thư mục + tệp thường + liên kết tượng trưng. Liên kết chỉ MỞ được khi đích có thật
-                // và nằm trong Documents (FileOps.resolve). Tệp không phải văn bản/PNG/ZIP mở bằng QuickLook (chỉ xem).
-                if info.isSymbolicLink == true {
-                    return Entry(id: url, info: info, link: FileOps.resolve(root: Explorer.home, dirComps + [url.lastPathComponent]))
-                }
-                guard info.isDirectory == true || info.isRegularFile == true else { return nil }
-                return Entry(id: url, info: info)
-            }
-        } catch { self.error = error.localizedDescription }
-    }
-
-    private func change(_ action: String, _ work: () throws -> Void) {
-        do { try work(); journal.record(action); refresh() }
-        catch { self.error = error.localizedDescription }
     }
 
     private func saveName() {
@@ -371,18 +344,22 @@ struct Explorer: View {
               !(dots && PathBytes.hidden(value)) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
         let suffix = editing?.id.pathExtension ?? newSuffix
         if !folder && !suffix.isEmpty && !PathBytes.hasExtension(value, suffix) { value += "." + suffix }
-        let url = directory.appendingPathComponent(value, isDirectory: folder)
-        change(editing == nil ? tr("Đã tạo mục") : tr("Đã đổi tên")) {
-            if let old = editing {
-                try FileManager.default.moveItem(at: old.id, to: url)      // liên kết: đổi tên chính liên kết
-                followSelection(fromRel: comps(old).joined(separator: "/"), to: url)
-                router.moved(from: old.id, to: url)
+        let url = directory.appendingPathComponent(value, isDirectory: folder), isFolder = folder
+        if let old = editing {
+            let source = old.id, rel = comps(old).joined(separator: "/")
+            mutate { try FileManager.default.moveItem(at: source, to: url) } then: { _ in      // liên kết: đổi tên chính liên kết
+                followSelection(fromRel: rel, to: url)
+                router.moved(from: source, to: url)
+                journal.record(tr("Đã đổi tên"))
             }
-            else if folder { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }
-            else {
+        } else {
+            mutate {
+                if isFolder { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false); return }
                 let initial = suffix == "lua" ? "return text" : (suffix == "json" ? "{}" : "")
                 try Data(initial.utf8).write(to: url, options: .withoutOverwriting)
-                if editNew { if let openInDetail { openInDetail(url, nil) } else { opened = url } }
+            } then: { _ in
+                journal.record(tr("Đã tạo mục"))
+                if editNew && !isFolder { if let openInDetail { openInDetail(url, nil) } else { opened = url } }
             }
         }
     }
@@ -393,70 +370,75 @@ struct Explorer: View {
     }
 
     private func duplicate(_ item: Entry) {
-        change(tr("Đã nhân bản")) {
-            let base = item.id.deletingPathExtension().lastPathComponent
-            let suffix = item.id.pathExtension
-            var n = 1
-            var target: URL
-            repeat {
-                let label = n == 1 ? "\(base) copy" : "\(base) copy \(n)"
-                target = directory.appendingPathComponent(label).appendingPathExtension(suffix)
-                n += 1
-            } while FileManager.default.fileExists(atPath: target.path)
-            try FileManager.default.copyItem(at: item.id, to: target)
+        let url = item.id
+        mutate { try FileOps.duplicate(url) } then: { _ in journal.record(tr("Đã nhân bản")) }
+    }
+
+    private func remove(_ item: Entry) {
+        let target = comps(item), url = item.id, root = Explorer.home
+        mutate { try FileOps.remove(root: root, target) } then: { _ in            // liên kết: chỉ xoá liên kết
+            followSelection(fromRel: target.joined(separator: "/"), to: nil)
+            router.removed(url)
+            journal.record(tr("Đã xóa mục"))
         }
     }
 
     /// Đã chọn thư mục đích.
     private func place(_ p: Placement, in destination: URL) {
         placing = nil
-        guard verified, !awaitingNetwork, Date() < expiry else { return }
+        guard allowed else { return }
         guard let dir = Self.folderComps(destination) else { error = FileOps.Failure.outside.errorDescription ?? ""; return }
         switch p.mode {
-        case .move: transfer(p.items.map(comps), into: dir)
-        case .copy: transfer(p.items.map(comps), into: dir, copy: true)
+        case .move: transfer(comps(p.items), into: dir)
+        case .copy: transfer(comps(p.items), into: dir, copy: true)
         case .link: if let one = p.items.first { createLink(one, in: destination) }
         }
     }
 
     /// Thành phần tương đối Documents của một thư mục; nil = ngoài Documents.
     nonisolated static func folderComps(_ url: URL) -> [String]? {
-        let root = home.standardizedFileURL.resolvingSymlinksInPath().path
-        let path = url.standardizedFileURL.resolvingSymlinksInPath().path
-        return path == root ? [] : PathBytes.inside(path, root).map { PathBytes.split($0) }
+        ExplorerListing.comps(url, root: home)
     }
 
     /// Chuyển nhiều mục (kéo thả / "Di chuyển…") ngoài main, trong cùng khoá ghi với Web Control. Từng mục độc lập; script đã
     /// chọn và tệp đang mở ở cột nội dung đi theo.
     private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false) {
-        if let why = FileOps.refusal(items: items, into: dir, copy: copy) {
-            if why != .sameFolder { error = why.errorDescription ?? "" }
-            return
-        }
-        let root = Explorer.home
+        guard !blocked else { error = tr("Đang có tác vụ khác."); return }
+        working = true
         Task {
-            let out = await Task.detached(priority: .userInitiated) {
-                FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy) }
-            }.value
-            for d in out.done where !copy {
-                followSelection(fromRel: d.from.joined(separator: "/"), to: Self.url(d.to))
-                router.moved(from: Self.url(d.from), to: Self.url(d.to))
-            }
-            if !out.done.isEmpty { journal.record(String(format: copy ? tr("Đã sao chép %ld mục") : tr("Đã di chuyển %ld mục"), out.done.count)) }
+            defer { working = false }
+            let out = await carry(items, into: dir, copy: copy)
             error = out.failed.first?.reason ?? ""
             picked.removeAll()
             refresh()
         }
     }
 
+    private func carry(_ items: [[String]], into dir: [String], copy: Bool) async -> FileOps.Outcome {
+        if let why = FileOps.refusal(items: items, into: dir, copy: copy) {
+            var none = FileOps.Outcome()
+            if why != .sameFolder { none.failed.append(([], why.errorDescription ?? "")) }
+            return none
+        }
+        let root = Explorer.home
+        let out = await Task.detached(priority: .userInitiated) {
+            FileWriteGate.exclusive { FileOps.transfer(root: root, items: items, into: dir, copy: copy) }
+        }.value
+        for d in out.done where !copy {
+            followSelection(fromRel: d.from.joined(separator: "/"), to: Self.url(d.to))
+            router.moved(from: Self.url(d.from), to: Self.url(d.to))
+        }
+        if !out.done.isEmpty { journal.record(String(format: copy ? tr("Đã sao chép %ld mục") : tr("Đã di chuyển %ld mục"), out.done.count)) }
+        return out
+    }
+
     /// Tạo liên kết tới `item` trong `destination`, tên trống gần nhất với tên mục.
     private func createLink(_ item: Entry, in destination: URL) {
-        guard verified, !awaitingNetwork, Date() < expiry else { return }
-        change(tr("Đã tạo liên kết")) {
+        let source = comps(item), name = item.name, root = Explorer.home
+        mutate {
             guard let dir = Self.folderComps(destination) else { throw FileOps.Failure.outside }
-            let name = FileOps.freeName(root: Explorer.home, in: dir, item.name)
-            try FileOps.createLink(root: Explorer.home, in: dir, name: name, to: comps(item))
-        }
+            try FileOps.createLink(root: root, in: dir, name: FileOps.freeName(root: root, in: dir, name), to: source)
+        } then: { _ in journal.record(tr("Đã tạo liên kết")) }
     }
 
     // MARK: - kéo thả
@@ -466,11 +448,11 @@ struct Explorer: View {
     /// Kéo một hàng: mục đang chọn (nếu hàng thuộc nhóm đã chọn) hoặc chính nó. Dữ liệu nội bộ chỉ tiến trình này đọc được;
     /// tệp thường kèm bản tệp để thả sang ứng dụng khác (iPad).
     private func dragProvider(_ item: Entry) -> NSItemProvider {
-        let group = selecting && picked.contains(item.id) ? visible.filter { picked.contains($0.id) } : [item]
+        let group = selecting && picked.contains(item.id) ? chosen : [item]
         var provider = NSItemProvider()
         if group.count == 1, !item.folder, item.link == nil, let file = NSItemProvider(contentsOf: item.id) { provider = file }
         provider.suggestedName = item.name
-        if let data = DragPayload.encode(group.map(comps)) {
+        if let data = DragPayload.encode(comps(group)) {
             provider.registerDataRepresentation(forTypeIdentifier: DragPayload.type, visibility: .ownProcess) { done in
                 done(data, nil)
                 return nil
@@ -485,50 +467,72 @@ struct Explorer: View {
         })
     }
 
-    /// Thả vào thư mục `dir`: mục của chính ứng dụng -> chuyển; tệp từ ứng dụng khác -> chép vào (không ghi đè).
+    /// Kết quả các mục vừa thả; các lời gọi lại của hệ thống tới từ nhiều luồng.
+    private final class Dropped: @unchecked Sendable {
+        private let lock = NSLock()
+        private var items: [[String]] = [], report = DropReport()
+        /// Chép tuần tự: nhiều tệp cùng tên tới cùng lúc vẫn mỗi tệp một tên.
+        let copying = DispatchQueue(label: "vn.moc.drop", qos: .userInitiated)
+        func own(_ got: [[String]]) { lock.lock(); items += got; lock.unlock() }
+        func took() { lock.lock(); report.took(); lock.unlock() }
+        func failed(_ name: String?, _ reason: String) { lock.lock(); report.failed(name, reason); lock.unlock() }
+        var result: (items: [[String]], report: DropReport) { lock.lock(); defer { lock.unlock() }; return (items, report) }
+    }
+
+    /// Thả vào thư mục `dir`: mục của chính ứng dụng -> chuyển; tệp từ ứng dụng khác -> chép vào (không ghi đè). Một lần thả có thể lẫn cả hai: xử lý hết, mục nào
+    /// hỏng thì nêu mục đó. Hệ thống chỉ cho xin dữ liệu ngay trong lời gọi này nên mọi lần tải bắt đầu ở đây, không để sang Task.
     private func accept(_ providers: [NSItemProvider], into dir: [String]) -> Bool {
-        guard verified, !awaitingNetwork, Date() < expiry, !downloading, !archiving else { return false }
+        guard allowed, !blocked else { return false }
         let own = providers.filter { $0.hasItemConformingToTypeIdentifier(DragPayload.type) }
-        if !own.isEmpty {
-            let group = DispatchGroup(), lock = NSLock()
-            var items: [[String]] = []
-            for p in own {
-                group.enter()
-                _ = p.loadDataRepresentation(forTypeIdentifier: DragPayload.type) { data, _ in
-                    if let got = data.flatMap({ DragPayload.decode($0) }) { lock.lock(); items += got; lock.unlock() }
-                    group.leave()
-                }
-            }
-            group.notify(queue: .main) { if !items.isEmpty { transfer(items, into: dir) } }
-            return true
-        }
-        let files = providers.filter { $0.hasItemConformingToTypeIdentifier(UTType.item.identifier) }
-        guard !files.isEmpty else { return false }
+        let files = providers.filter { !$0.hasItemConformingToTypeIdentifier(DragPayload.type) && $0.hasItemConformingToTypeIdentifier(UTType.item.identifier) }
+        guard !own.isEmpty || !files.isEmpty else { return false }
         downloading = true
-        let folder = Self.url(dir)
-        Task {
-            defer { downloading = false }
-            var got = 0
-            for p in files {
-                do { try await Self.receive(p, into: folder); got += 1 } catch { self.error = error.localizedDescription }
+        let group = DispatchGroup(), got = Dropped(), folder = Self.url(dir)
+        for p in own {
+            group.enter()
+            _ = p.loadDataRepresentation(forTypeIdentifier: DragPayload.type) { data, failure in
+                if let items = data.flatMap({ DragPayload.decode($0) }) { got.own(items) }
+                else { got.failed(p.suggestedName, failure?.localizedDescription ?? tr("Không đọc được dữ liệu kéo thả.")) }
+                group.leave()
             }
-            if got > 0 { journal.record(tr("Đã nhập tệp")) }
-            refresh()
+        }
+        for p in files {
+            group.enter()
+            Self.receive(p, into: folder, on: got.copying) { failure in
+                if let failure { got.failed(p.suggestedName, failure.localizedDescription) } else { got.took() }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            Task { @MainActor in
+                defer { downloading = false }
+                let items = got.result.items
+                var report = got.result.report
+                if report.accepted > 0 { journal.record(tr("Đã nhập tệp")) }
+                if !items.isEmpty {
+                    let out = await carry(items, into: dir, copy: false)
+                    report.took(out.done.count)
+                    for f in out.failed { report.failed(f.item.last, f.reason) }
+                    picked.removeAll()
+                }
+                error = report.message ?? ""
+                refresh()
+            }
         }
         return true
     }
 
     /// Nhận một tệp từ ứng dụng khác: tệp tạm của hệ thống chỉ tồn tại trong lời gọi lại -> chép NGAY, có trần dung lượng.
-    private static func receive(_ provider: NSItemProvider, into dir: URL) async throws {
+    private static func receive(_ provider: NSItemProvider, into dir: URL, on queue: DispatchQueue, done: @escaping (Error?) -> Void) {
         let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .item) == true } ?? UTType.item.identifier
-        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
-            _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, failure in
-                guard let url else { done.resume(throwing: failure ?? CocoaError(.fileReadUnknown)); return }
+        _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, failure in
+            guard let url else { done(failure ?? CocoaError(.fileReadUnknown)); return }
+            queue.sync {
                 do {
                     let name = FileDownload.safeName(suggested: nil, url: url)
                     try FileDownload.copyBounded(from: url, to: FileDownload.uniqueURL(in: dir, name: name), limit: FileDownload.limit)
-                    done.resume()
-                } catch { done.resume(throwing: error) }
+                    done(nil)
+                } catch { done(error) }
             }
         }
     }
@@ -536,7 +540,7 @@ struct Explorer: View {
     /// Thanh đường dẫn: vị trí hiện tại + nơi thả để đưa mục LÊN thư mục cha; khi đang chọn nhiều có thêm các thư mục con.
     /// Nằm ngoài List nên nhận thả ổn định cả trên iOS 15 (hàng của List ở iOS 15 có thể không nhận).
     private var pathBar: some View {
-        let parts = dirComps
+        let parts = shownComps
         return ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 4) {
                 Button(action: goHome) { crumb(tr("Thư mục chính"), "house", []) }
@@ -546,12 +550,16 @@ struct Explorer: View {
                     crumb(parts[i], "folder", Array(parts[0 ... i]))
                 }
                 if selecting {
-                    ForEach(visible.filter { $0.folder && $0.target != nil }) { sub in
-                        crumb(sub.name, "arrow.down.right", sub.target.flatMap(Self.folderComps) ?? comps(sub))
+                    ForEach(model.shown.folders) { sub in crumb(sub.name, "arrow.down.right", sub.place ?? parts + [sub.name]) }
+                    if model.shown.moreFolders > 0 {
+                        Button { placing = Placement(mode: .move, items: chosen) } label: {
+                            Text(String(format: tr("%ld thư mục khác…"), model.shown.moreFolders)).font(.caption).padding(.horizontal, 8).frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .disabled(picked.isEmpty)
                     }
                 }
             }
-            .padding(.horizontal, 12).padding(.vertical, 6)
+            .padding(.horizontal, 12)
         }
         .background(.bar)
     }
@@ -561,6 +569,7 @@ struct Explorer: View {
         return Label(title, systemImage: symbol).font(.caption).lineLimit(1)
             .padding(.horizontal, 8).padding(.vertical, 5)
             .background(Capsule().fill(hover == key ? Color.accentColor.opacity(0.28) : Color.secondary.opacity(0.12)))
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())        // vùng chạm/thả cao hơn viên nhãn
             .onDrop(of: Self.dropTypes, isTargeted: hovering(key)) { accept($0, into: dir) }
     }
 
@@ -574,7 +583,7 @@ struct Explorer: View {
         }
         if item.package { return tr("Gói script XPP") }
         return item.folder ? tr("Thư mục")
-            : String(format: tr("%@ · %ld byte"), item.id.pathExtension.uppercased(), item.info.fileSize ?? 0)
+            : String(format: tr("%@ · %ld byte"), item.id.pathExtension.uppercased(), item.size ?? 0)
     }
 
     private func label(_ item: Entry) -> some View {
@@ -587,7 +596,7 @@ struct Explorer: View {
                 }
             }
         } icon: {
-            Image(systemName: selectedScript == relativePath(item.id) && (!item.folder || item.package) ? "checkmark.circle.fill" : Self.symbol(item))
+            Image(systemName: item.isSelected(selectedScript) ? "checkmark.circle.fill" : Self.symbol(item))
                 .overlay(alignment: .bottomTrailing) {
                     if item.link != nil {
                         Image(systemName: item.target == nil ? "exclamationmark.circle.fill" : "arrow.up.right.circle.fill")
@@ -603,7 +612,7 @@ struct Explorer: View {
             Button { openPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
         } else if let target = item.target, PathBytes.hasExtension(target.lastPathComponent, "xpa") {
             Button { installPackage(target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
-        } else if let target = item.target, !item.folder, SnippetSpec.isSnippet(target), dirComps.starts(with: ["lua", "scripts"]) {
+        } else if let target = item.target, !item.folder, SnippetSpec.isSnippet(target), shownComps.starts(with: ["lua", "scripts"]) {
             Button { openSnippet(item, target) } label: { label(item).frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle()) }.foregroundColor(.primary)
         } else if let target = item.target {
             if !item.folder, let openInDetail {
@@ -626,7 +635,7 @@ struct Explorer: View {
     }
 
     @ViewBuilder private func row(_ item: Entry) -> some View {
-        if item.folder, !item.package, let dir = item.target.flatMap(Self.folderComps) {
+        if item.folder, !item.package, let dir = item.place {
             let key = "/" + dir.joined(separator: "/")
             menu(item).onDrag { dragProvider(item) }
                 .onDrop(of: Self.dropTypes, isTargeted: hovering(key)) { accept($0, into: dir) }
@@ -661,7 +670,7 @@ struct Explorer: View {
             if let target = item.target, item.package || (!item.folder && target.pathExtension.lowercased() == "lua") {
                 Button { if item.package { openPackage(target, run: true) } else { runScript(target) } } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
                     .disabled(AutomationHost.shared.running)
-                if selectedScript == relativePath(target) {
+                if item.isSelected(selectedScript) {
                     Button { AutomationHost.shared.selectScript(nil); selectedScript = "" } label: {
                         Label(tr("Bỏ chọn script"), systemImage: "checkmark.circle")
                     }
@@ -705,9 +714,9 @@ struct Explorer: View {
 
     /// Nén một hay nhiều mục đang xem thành một tệp ZIP trong thư mục này.
     private func archive(_ items: [Entry], password: String? = nil) {
-        guard !archiving, verified, !awaitingNetwork, Date() < expiry, let first = items.first else { return }
+        guard !blocked, allowed, let first = items.first else { return }
         archiving = true
-        let dir = dirComps, list = items.map(comps)
+        let dir = dirComps, list = comps(items)
         let name = items.count == 1 ? first.name : (directory == Self.home ? tr("Tệp nén") : directory.lastPathComponent)
         Task {
             defer { archiving = false }
@@ -755,43 +764,56 @@ struct Explorer: View {
         }
     }
 
+    /// Các mục đang chọn, theo thứ tự đang hiện. Chỉ tính khi cần dùng.
+    private var chosen: [Entry] { model.shown.entries.filter { picked.contains($0.id) } }
+
     /// Thao tác với các mục đang chọn.
     private var batchMenu: some View {
-        let chosen = visible.filter { picked.contains($0.id) }
-        return Menu {
+        Menu {
             Button { placing = Placement(mode: .move, items: chosen) } label: { Label(tr("Di chuyển…"), systemImage: "folder") }
             Button { placing = Placement(mode: .copy, items: chosen) } label: { Label(tr("Sao chép tới…"), systemImage: "doc.on.doc") }
             Button { archive(chosen) } label: { Label(tr("Nén thành ZIP"), systemImage: "doc.zipper") }
             Button { locking = Placement(mode: .copy, items: chosen) } label: { Label(tr("Nén có mật khẩu…"), systemImage: "lock.doc") }
         } label: { Label(tr("Thao tác"), systemImage: "ellipsis.circle") }
-        .disabled(chosen.isEmpty)
+        .disabled(picked.isEmpty)
+    }
+
+    /// Hỏi trước khi xoá nhóm: nói rõ nếu trong đó có thay đổi chưa lưu.
+    private func askRemovePicked() {
+        let held = router.unsaved(in: directory)
+        batchLoses = !held.isEmpty && picked.contains { held.contains($0.lastPathComponent) }
+        confirmBatch = true
     }
 
     /// Xoá các mục đã chọn: từng mục độc lập (một mục lỗi không chặn mục khác), script đã chọn được bỏ chọn nếu bị xoá.
     private func removePicked() {
-        var failed = 0, removed = 0
-        let scope = picked.intersection(visible.map(\.id))     // chỉ xoá mục đang hiển thị (đúng như đã xác nhận)
-        for url in scope.sorted(by: { $0.path.count > $1.path.count }) {
-            let item = dirComps + [url.lastPathComponent]
-            do {
-                try FileOps.remove(root: Explorer.home, item)              // liên kết: chỉ xoá liên kết
-                followSelection(fromRel: item.joined(separator: "/"), to: nil)
-                router.removed(url)
-                removed += 1
-            }
-            catch { failed += 1 }
+        guard !blocked else { error = tr("Đang có tác vụ khác."); return }
+        let scope = picked.intersection(model.shown.ids)     // chỉ xoá mục đang hiển thị (đúng như đã xác nhận)
+        guard !scope.isEmpty else { return }
+        let dir = dirComps, root = Explorer.home, total = scope.count, step = max(1, total / 100)
+        working = true
+        progress = (0, total)
+        Task {
+            defer { working = false; progress = nil }
+            let out = await Task.detached(priority: .userInitiated) {
+                FileOps.removeEach(scope.map { dir + [$0.lastPathComponent] }, tick: { n in
+                    if n % step == 0 { DispatchQueue.main.async { if progress != nil { progress = (n, total) } } }
+                }) { item in try FileWriteGate.exclusive { try FileOps.remove(root: root, item) } }     // liên kết: chỉ xoá liên kết
+            }.value
+            for item in out.removed { followSelection(fromRel: item.joined(separator: "/"), to: nil) }
+            router.removed(out.removed.compactMap(\.last), in: directory)
+            if !out.removed.isEmpty { journal.record(String(format: tr("Đã xóa %ld mục"), out.removed.count)) }
+            error = out.failed.first.map { String(format: tr("Không xóa được %ld mục."), out.failed.count) + " " + ($0.item.last ?? "") + ": " + $0.reason } ?? ""
+            picked.removeAll()
+            selecting = false
+            refresh()
         }
-        if removed > 0 { journal.record(String(format: tr("Đã xóa %ld mục"), removed)) }
-        if failed > 0 { error = String(format: tr("Không xóa được %ld mục."), failed) }
-        picked.removeAll()
-        selecting = false
-        refresh()
     }
 
     /// Nhập một tệp từ ứng dụng Tệp NGOÀI main (R8-06): giữ quyền security-scoped suốt thao tác; văn bản qua
     /// DocumentTools.preview (UTF-8, trần TextDocument.limit, không cắt cụt); ZIP/tệp khác chép theo khối có trần (copyBounded).
     private func importFile(_ url: URL) {
-        guard !downloading else { return }
+        guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         downloading = true
         let target = directory.appendingPathComponent(url.lastPathComponent)
         Task {
@@ -820,7 +842,7 @@ struct Explorer: View {
 
     /// Tải tệp từ URL vào thư mục này (FileDownload: http/https, trần 200 MiB, tên an toàn, không ghi đè).
     private func download() {
-        guard !downloading, verified, !awaitingNetwork, Date() < expiry else { return }
+        guard !blocked, allowed else { return }
         guard let url = FileDownload.validURL(urlText) else { error = tr("URL không hợp lệ (cần http/https)."); return }
         #if canImport(Darwin)
         downloading = true
@@ -861,7 +883,7 @@ struct Explorer: View {
         FileViewer(viewer: v, url: url, expiry: expiry, verified: verified)
     }
 
-    var body: some View {
+    private var list: some View {
         List(selection: $picked) {
             if showHome {
                 Button(action: goHome) {
@@ -873,10 +895,37 @@ struct Explorer: View {
                     Label(error, systemImage: "xmark.circle").foregroundColor(.red)
                 }.accessibilityHint(tr("Đóng"))
             }
+            if !model.failure.isEmpty {
+                Button { refresh() } label: { Label(model.failure, systemImage: "exclamationmark.triangle").foregroundColor(.red) }
+                    .accessibilityHint(tr("Thử lại"))
+            }
+            if model.unreadable > 0 {
+                Label(String(format: tr("Không đọc được thông tin của %ld mục — danh sách này thiếu chúng."), model.unreadable), systemImage: "exclamationmark.triangle")
+                    .font(.footnote).foregroundColor(.orange)
+            }
             pasteOffer
-            if visible.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
-            ForEach(visible) { item in row(item) }
+            if !model.ready {
+                if model.failure.isEmpty { HStack { Spacer(); ProgressView().accessibilityLabel(tr("Đang tải danh sách")); Spacer() } }
+            } else if model.shown.entries.isEmpty { Text(tr("Chưa có mục phù hợp. Nhấn + để tạo hoặc nhập script.")) }
+            ForEach(model.shown.entries) { item in row(item) }
         }
+    }
+
+    @ViewBuilder private var busyMark: some View {
+        if blocked {
+            VStack(spacing: 8) {
+                ProgressView()
+                if let progress { Text(String(format: tr("Đang xoá %ld / %ld…"), progress.done, progress.total)).font(.footnote.monospacedDigit()) }
+            }
+            .padding(16).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12))
+        }
+    }
+
+    private func appeared() { onScreen = true; model.display(display); refresh(); refreshOffer() }
+
+    /// Danh sách với điều hướng, thanh công cụ và việc tải lại. Tách khỏi `body` (các sheet/hộp hỏi) để biểu thức không quá dài với trình biên dịch.
+    private var screen: some View {
+        list
         .pushDestination(isPresented: Binding(get: { opened != nil }, set: { if !$0 { opened = nil } })) {
             if let url = opened { editor(url) }
         }
@@ -890,31 +939,36 @@ struct Explorer: View {
         }
         .onDrop(of: Self.dropTypes, isTargeted: nil) { accept($0, into: dirComps) }
         .safeAreaInset(edge: .top, spacing: 0) { pathBar }
-        .disabled(archiving || downloading)
-        .overlay { if archiving || downloading { ProgressView() } }
+        .disabled(blocked)
+        .overlay { busyMark }
         .environment(\.editMode, .constant(selecting ? .active : .inactive))
         .navigationTitle(selecting ? String(format: tr("Đã chọn %ld"), picked.count)
                          : (directory == Self.home ? tr("Tệp của tôi") : directory.lastPathComponent))
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
-        .onAppear { refresh(); refreshOffer() }.refreshable { refresh() }
+        .onAppear(perform: appeared)
+        .onDisappear { onScreen = false; model.cancel() }
+        .refreshable { await model.reloaded(directory) }
+        .onChange(of: display) { model.display($0) }
+        .onReceive(NotificationCenter.default.publisher(for: FolderEvents.changed)) { note in
+            if let folder = note.object as? URL, Self.folderComps(folder) == shownComps { refresh() }
+        }
         .toolbar {
             ToolbarItem(placement: .navigationBarLeading) {
                 Button(selecting ? tr("Xong") : tr("Chọn")) {
                     selecting.toggle()
                     picked.removeAll()
                 }
-                .disabled(entries.isEmpty && !selecting)
+                .disabled(model.total == 0 && !selecting)
             }
             ToolbarItemGroup(placement: .bottomBar) {
                 if selecting {
-                    let all = Set(visible.map(\.id))
-                    Button(!all.isEmpty && all.isSubset(of: picked) ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả")) {
-                        if !all.isEmpty && all.isSubset(of: picked) { picked.subtract(all) } else { picked.formUnion(all) }
-                    }
+                    // `picked` luôn là tập con của các mục đang hiện (xem onChange của model.stamp) nên chỉ cần so số lượng.
+                    let all = !picked.isEmpty && picked.count >= model.shown.ids.count
+                    Button(all ? tr("Bỏ chọn tất cả") : tr("Chọn tất cả")) { picked = all ? [] : model.shown.ids }
                     Spacer()
                     batchMenu
                     Spacer()
-                    Button(role: .destructive) { confirmBatch = true } label: {
+                    Button(role: .destructive, action: askRemovePicked) {
                         Label(tr("Xóa"), systemImage: "trash")
                     }
                     .disabled(picked.isEmpty)
@@ -933,37 +987,29 @@ struct Explorer: View {
                     Button(tr("Quét mã QR")) { scan() }
                 } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("Tạo mới"))
-                .disabled(archiving || downloading)
+                .disabled(blocked)
             }
         }
+    }
+
+    var body: some View {
+        screen
         .sheet(item: $sharedFile) { ActivitySheet(item: $0.target ?? $0.id) }
-        // "Mở bằng…": trình người dùng chọn, trong sheet riêng (đóng bằng nút Đóng hoặc vuốt xuống).
+        // "Mở bằng…": trình người dùng chọn, trong sheet riêng; còn thay đổi chưa lưu thì hỏi trước khi đóng.
         .sheet(item: $openWith, onDismiss: refresh) { target in
-            NavigationView {
-                viewer(target.viewer, target.url)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { openWith = nil } }
-                    }
-            }
-            .navigationViewStyle(.stack)
+            OpenWithSheet(file: target.url, close: { openWith = nil }) { viewer(target.viewer, target.url) }
         }
         .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, save: saveName)
         .namePrompt(tr("Tải tệp từ URL"), presented: $urlPrompt, name: $urlText, field: "https://", save: download)
         .confirmationDialog(removal.map { router.loses($0.id) } == true ? tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : tr("Xóa cả nội dung bên trong?"), isPresented: Binding(
             get: { removal != nil }, set: { if !$0 { removal = nil } }), titleVisibility: .visible,
             presenting: removal) { item in
-            Button(String(format: tr("Xóa %@"), item.name), role: .destructive) {
-                change(tr("Đã xóa mục")) {
-                    try FileOps.remove(root: Explorer.home, comps(item))   // liên kết: chỉ xoá liên kết
-                    followSelection(fromRel: comps(item).joined(separator: "/"), to: nil)
-                    router.removed(item.id)
-                }
-            }
+            Button(String(format: tr("Xóa %@"), item.name), role: .destructive) { remove(item) }
         }
         // Chọn nhiều CHỈ trong các mục đang hiển thị: đổi bộ lọc/danh sách -> bỏ chọn mục bị ẩn (R8-07).
-        .onChange(of: visible.map(\.id)) { ids in picked.formIntersection(ids) }
+        .onChange(of: model.stamp) { _ in if !picked.isEmpty { picked.formIntersection(model.shown.ids) } }
         .confirmationDialog(String(format: tr("Xóa %ld mục đã chọn (gồm cả nội dung thư mục)?"), picked.count)
-                                + (picked.contains(where: { router.loses($0) }) ? "\n" + tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : ""),
+                                + (batchLoses ? "\n" + tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") : ""),
                             isPresented: $confirmBatch, titleVisibility: .visible) {
             Button(tr("Xóa"), role: .destructive) { removePicked() }
             Button(tr("Hủy"), role: .cancel) {}
@@ -1007,7 +1053,10 @@ struct Explorer: View {
             #endif
             Button(tr("Đóng"), role: .cancel) {}
         }
-        .onChange(of: phase) { _ in refreshOffer() }
+        .onChange(of: phase) { p in
+            refreshOffer()
+            if p == .active && onScreen { refresh() }           // tệp có thể đã đổi từ ứng dụng khác khi ở nền
+        }
         .onChange(of: pasteDetect) { _ in refreshOffer() }
     }
 }
@@ -1016,12 +1065,13 @@ struct Explorer: View {
 private struct PackageDetails: View {
     let url: URL
     @State private var info: XppInfo?
+    @State private var icon: UIImage?
     @State private var failure: String?
     var body: some View {
         List {
             if let i = info {
                 Section {
-                    if let p = XppPackage.file(url, i.text("BundleIconFile")), let icon = UIImage(contentsOfFile: p.path) {
+                    if let icon {
                         Image(uiImage: icon).resizable().scaledToFit().frame(width: 64, height: 64).clipShape(RoundedRectangle(cornerRadius: 14)).frame(maxWidth: .infinity)
                     }
                     valueRow(tr("Tên"), value: i.name)
@@ -1039,7 +1089,10 @@ private struct PackageDetails: View {
         .task {
             let url = url
             switch await Task.detached(operation: { Result { try XppPackage.info(url) } }).value {
-            case .success(let i): info = i
+            case .success(let i):
+                info = i
+                let made = try? await OffMain.run { try XppPackage.file(url, i.text("BundleIconFile")).map { try LabImage.icon($0, edge: 192) } }
+                if let made, !Task.isCancelled { icon = UIImage(cgImage: made) }                       // gói không có biểu tượng: chỉ hiện chữ
             case .failure(let e): failure = e.localizedDescription
             }
         }
@@ -1049,9 +1102,18 @@ private struct PackageDetails: View {
 /// Các mục đang chờ chọn thư mục đích.
 struct Placement: Identifiable {
     enum Mode: String { case move, copy, link }
+    let id = UUID()
     let mode: Mode
     let items: [Entry]
-    var id: String { mode.rawValue + items.map(\.id.path).joined(separator: "\u{0}") }
+    /// Đường dẫn các thư mục trong nhóm: không đưa vào chính nó hay hậu duệ (đặt liên kết cũng vậy: sẽ thành vòng). Tính một lần: nhóm có thể có hàng nghìn mục.
+    let folders: Set<String>
+    let parents: Set<String>
+
+    init(mode: Mode, items: [Entry]) {
+        self.mode = mode; self.items = items
+        folders = Set(items.lazy.filter(\.folder).map(\.id.path))
+        parents = Set(items.map { $0.id.deletingLastPathComponent().path })
+    }
 }
 
 /// Đặt mật khẩu cho tệp ZIP sắp nén (AES-256). Gõ hai lần vì quên là mất.
@@ -1096,13 +1158,11 @@ struct FolderBrowser: View {
     let directory: URL
     let placement: Placement
     let onPick: (URL) -> Void
-    @State private var folders: [URL] = []
+    @State private var found: ExplorerListing.Folders?
     @State private var loadError: String?
+    @State private var round = 0
 
-    // Không cho đưa một thư mục vào chính nó hoặc hậu duệ của nó (đặt liên kết cũng vậy: sẽ thành vòng).
-    private func forbidden(_ dir: URL) -> Bool {
-        placement.items.contains { $0.folder && (dir == $0.id || PathBytes.inside(dir.path, $0.id.path) != nil) }
-    }
+    private func forbidden(_ dir: URL) -> Bool { ExplorerListing.within(dir.path, placement.folders) }
     private var title: String {
         switch placement.mode {
         case .move: return tr("Chuyển vào thư mục này")
@@ -1111,45 +1171,70 @@ struct FolderBrowser: View {
         }
     }
 
-    private func load() {
-        let found: [URL]
-        do {
-            found = try FileManager.default.contentsOfDirectory(at: directory,
-                includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            loadError = nil
-        } catch {
-            folders = []
-            loadError = error.localizedDescription
-            return
-        }
-        folders = found.filter {
-            let v = try? $0.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            return v?.isDirectory == true && v?.isSymbolicLink != true
-        }.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    private func load() async {
+        let dir = directory
+        loadError = nil
+        do { found = try await OffMain.run { try ExplorerListing.folders(in: dir) } }
+        catch { if !Task.isCancelled { found = nil; loadError = error.localizedDescription } }
     }
 
     var body: some View {
         List {
             Button(title) { onPick(directory) }
-                .disabled(forbidden(directory) || (placement.mode == .move && placement.items.allSatisfy { directory == $0.id.deletingLastPathComponent() }))
-            if let loadError { Text(verbatim: loadError).foregroundColor(.red) }
-            ForEach(folders, id: \.self) { sub in
-                NavigationLink {
-                    FolderBrowser(directory: sub, placement: placement, onPick: onPick)
-                } label: {
-                    Label(sub.lastPathComponent, systemImage: "folder.fill")
-                }.disabled(forbidden(sub))
+                .disabled(forbidden(directory) || (placement.mode == .move && placement.parents == [directory.path]))
+            if let loadError {
+                Text(verbatim: loadError).foregroundColor(.red)
+                Button(tr("Thử lại")) { round += 1 }
             }
+            if let found {
+                if found.unreadable > 0 {
+                    Text(String(format: tr("Không đọc được thông tin của %ld mục — danh sách này thiếu chúng."), found.unreadable)).font(.footnote).foregroundColor(.orange)
+                }
+                ForEach(found.urls, id: \.self) { sub in
+                    NavigationLink {
+                        FolderBrowser(directory: sub, placement: placement, onPick: onPick)
+                    } label: {
+                        Label(sub.lastPathComponent, systemImage: "folder.fill")
+                    }.disabled(forbidden(sub))
+                }
+            } else if loadError == nil { ProgressView().accessibilityLabel(tr("Đang tải danh sách")) }
         }
         .navigationTitle(directory == Explorer.home ? tr("Chọn thư mục đích") : directory.lastPathComponent)
-        .onAppear(perform: load)
+        .task(id: round) { await load() }
+    }
+}
+
+/// "Mở bằng…" trong sheet: trình soạn thảo báo còn thay đổi chưa lưu thì vuốt xuống bị chặn và nút Đóng hỏi trước.
+private struct OpenWithSheet<Content: View>: View {
+    let file: URL
+    let close: () -> Void
+    @ViewBuilder let content: () -> Content
+    @State private var dirty = false
+    @State private var confirm = false
+
+    var body: some View {
+        let report: (Bool) -> Void = { dirty = $0 }
+        NavigationView {
+            content()
+                .environment(\.reportDocumentDirty, report)
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { if dirty { confirm = true } else { close() } } }
+                }
+        }
+        .navigationViewStyle(.stack)
+        .interactiveDismissDisabled(dirty)
+        .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $confirm, titleVisibility: .visible) {
+            Button(tr("Bỏ thay đổi"), role: .destructive) { DraftStore.shared.discard(file); close() }
+            Button(tr("Hủy"), role: .cancel) {}
+        }
     }
 }
 
 private struct ItemDetails: View {
     let item: Entry
-    @State private var content = ""
+    @State private var preview: DocumentTools.Excerpt?
     @State private var failure = ""
+    private var readable: Bool { !item.folder && item.link == nil && TextDocument.accepts(item.id) }
 
     var body: some View {
         List {
@@ -1157,27 +1242,31 @@ private struct ItemDetails: View {
             valueRow(tr("Loại mục"), value: item.link != nil ? tr("Liên kết tượng trưng")
                      : (item.folder ? tr("Thư mục") : item.id.pathExtension.uppercased()))
             if case .inside(let rel, _)? = item.link { valueRow(tr("Đích"), value: rel.isEmpty ? "/" : rel.joined(separator: "/")) }
-            if let size = item.info.fileSize, !item.folder {
+            if let size = item.size, !item.folder {
                 valueRow(tr("Kích thước của mục"), value: "\(size) byte")
             }
-            if let date = item.info.creationDate {
+            if let date = item.created {
                 valueRow(tr("Ngày tạo"), value: date.formatted())
             }
-            if let date = item.info.contentModificationDate {
+            if let date = item.modified {
                 valueRow(tr("Ngày thay đổi"), value: date.formatted())
             }
-            if !item.folder && item.link == nil && TextDocument.accepts(item.id) {
+            if readable {
                 Section(tr("Xem trước")) {
                     if !failure.isEmpty { Text(failure).foregroundColor(.red) }
-                    else { Text(verbatim: content).font(.system(.body, design: .monospaced)).textSelection(.enabled) }
+                    else if let preview {
+                        Text(verbatim: preview.text).font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                        if preview.truncated { Text(tr("Chỉ hiện phần đầu của tệp — mở tệp để xem đủ.")).font(.footnote).foregroundColor(.secondary) }
+                    } else { ProgressView() }
                 }
             }
         }
         .navigationTitle(tr("Chi tiết mục"))
         .task(id: item.id) {
-            guard !item.folder, item.link == nil, TextDocument.accepts(item.id) else { return }
-            do { content = try DocumentTools.preview(item.id) }
-            catch { failure = error.localizedDescription }
+            guard readable else { return }
+            let url = item.id
+            do { preview = try await OffMain.run { try DocumentTools.excerpt(url) } }
+            catch { if !Task.isCancelled { failure = error.localizedDescription } }
         }
     }
 }

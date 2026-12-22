@@ -78,10 +78,6 @@ final class WebControlServer: ObservableObject {
 
     func start(port: UInt16, tlsPassword: String = "") {
         stop()
-        guard WebAuth.hasPassword(role: .admin) else {
-            lastError = tr("Hãy đặt mật khẩu admin trước khi bật.")
-            return
-        }
         guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
             lastError = tr("Cổng không hợp lệ."); return
         }
@@ -89,12 +85,21 @@ final class WebControlServer: ObservableObject {
         lock.lock(); epoch += 1; let gen = epoch; lock.unlock()
         lastError = nil
         starting = true
-        guard useTLS else {
-            listen(on: nwPort, params: .tcp, gen: gen)
-            return
-        }
-        queue.async { [weak self] in
+        let tls = useTLS
+        queue.async { [weak self] in                       // Keychain + tệp .p12: không đọc trên main
             guard let self, self.isCurrent(gen) else { return }
+            guard WebAuth.hasPassword(role: .admin) else {
+                DispatchQueue.main.async {
+                    guard self.isCurrent(gen) else { return }
+                    self.starting = false
+                    self.lastError = tr("Hãy đặt mật khẩu admin trước khi bật.")
+                }
+                return
+            }
+            guard tls else {
+                DispatchQueue.main.async { if self.isCurrent(gen) { self.listen(on: nwPort, params: .tcp, gen: gen) } }
+                return
+            }
             do {
                 let identity = try WebTLS.localIdentity(password: tlsPassword)
                 let opts = NWProtocolTLS.Options()
@@ -798,6 +803,14 @@ final class WebControlServer: ObservableObject {
         receive(conn, buffer: Data(), gen: gen)
     }
 
+    /// Tắt TouchElf hoặc thu hồi một máy: cắt kết nối đang mở của cổng đó (kể cả luồng nhật ký).
+    func dropTouchElf(peer: String? = nil) {
+        lock.lock()
+        let open = connections.filter { touchElf[ObjectIdentifier($0)] != nil }
+        lock.unlock()
+        for c in open where peer == nil || Self.peerHost(c) == peer { finish(c) }
+    }
+
     private func touchElfTrust(_ conn: NWConnection) -> Bool? {
         lock.lock(); defer { lock.unlock() }
         return touchElf[ObjectIdentifier(conn)]
@@ -964,15 +977,25 @@ enum WebAuth {
 
     static func hasPassword(role: WebRole) -> Bool { load(role) != nil }
 
-    /// Tăng mỗi lần đổi/xoá mật khẩu — nơi nhớ kết quả xác thực (NetServices) bỏ bản nhớ cũ.
-    private(set) static var generation = 0
+    /// Đổi/xoá/đọc mật khẩu từ giao diện chạy lần lượt ở đây: PBKDF2 150k vòng và Keychain không bao giờ trên main.
+    private static let queue = DispatchQueue(label: "vn.moc.webauth", qos: .userInitiated)
+    static func perform<T>(_ work: @escaping @Sendable () -> T) async -> T {
+        await withCheckedContinuation { done in queue.async { done.resume(returning: work()) } }
+    }
 
-    static func setPassword(_ password: String, role: WebRole) -> Bool {
+    /// Tăng SAU mỗi lần đổi/xoá mật khẩu — nơi nhớ kết quả xác thực (NetServices) bỏ bản nhớ cũ.
+    static var generation: Int { changesLock.lock(); defer { changesLock.unlock() }; return changes }
+    private static let changesLock = NSLock()
+    private static var changes = 0
+    private static func changed() { changesLock.lock(); changes &+= 1; changesLock.unlock() }
+
+    /// Mã Keychain (errSecSuccess = đã lưu).
+    static func setPassword(_ password: String, role: WebRole) -> OSStatus {
         guard !password.isEmpty, let salt = randomBytes(16),
-              let hash = pbkdf2(password: password, salt: salt, rounds: rounds) else { return false }
+              let hash = pbkdf2(password: password, salt: salt, rounds: rounds) else { return errSecParam }
         let rec = Record(salt: salt, hash: hash, rounds: rounds)
-        guard let data = try? JSONEncoder().encode(rec) else { return false }
-        generation &+= 1
+        guard let data = try? JSONEncoder().encode(rec) else { return errSecParam }
+        defer { changed() }
         let attrs = [kSecValueData as String: data]
         var status = SecItemUpdate(query(role) as CFDictionary, attrs as CFDictionary)
         if status == errSecItemNotFound {
@@ -981,12 +1004,19 @@ enum WebAuth {
             q[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
             status = SecItemAdd(q as CFDictionary, nil)
         }
-        return status == errSecSuccess
+        return status
     }
 
-    static func clearPassword(role: WebRole) {
-        generation &+= 1
-        SecItemDelete(query(role) as CFDictionary)
+    /// Mã Keychain. Không có mục nào để xoá cũng là đã xoá.
+    static func clearPassword(role: WebRole) -> OSStatus {
+        defer { changed() }
+        let status = SecItemDelete(query(role) as CFDictionary)
+        return status == errSecItemNotFound ? errSecSuccess : status
+    }
+
+    /// Lý do Keychain từ chối, kèm mã để tra.
+    static func reason(_ status: OSStatus) -> String {
+        ((SecCopyErrorMessageString(status, nil) as String?).map { $0 + " " } ?? "") + "(\(status))"
     }
 
     static func verify(password: String, role: WebRole) -> Bool {
@@ -1105,22 +1135,35 @@ extension WebControlServer {
     /// GET /api/pasteboard/read (gốc): văn bản -> text/plain; không có thì ảnh PNG -> image/png, JPEG -> image/jpeg;
     /// không có gì -> 400 {code,message}.
     private func handlePasteboardRead(_ conn: NWConnection, gen: Int) {
-        DispatchQueue.main.async {
+        let route = "/api/pasteboard/read: operation failed: "
+        // Có thể chờ người dùng "Cho phép dán": hàng đợi riêng, main chỉ dùng cho phần UIPasteboard bắt buộc.
+        DispatchQueue.global(qos: .userInitiated).async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
-            let pb = UIPasteboard.general
-            if let text = pb.string, !text.isEmpty {
-                self.respond(conn, HTTPResponse.text(text))
-            } else if let png = pb.data(forPasteboardType: "public.png") {
-                self.respond(conn, HTTPResponse.data(png, contentType: "image/png"))
-            } else if let jpeg = pb.data(forPasteboardType: "public.jpeg") {
-                // JPEG có sẵn trả nguyên byte — không mã hoá lại thành PNG (R11-08).
-                self.respond(conn, HTTPResponse.data(jpeg, contentType: "image/jpeg"))
-            } else if let png = pb.image?.pngData() {
-                self.respond(conn, HTTPResponse.data(png, contentType: "image/png"))   // ảnh dạng khác: chuyển PNG
-            } else {
-                self.respond(conn, HTTPResponse.apiError(400,
-                    "/api/pasteboard/read: operation failed: supports copying plain text or plain images from devices only."))
+            if let text = DispatchQueue.main.sync(execute: { UIPasteboard.general.string }), !text.isEmpty {
+                self.respond(conn, text.utf8.count > PasteboardRead.limit
+                    ? HTTPResponse.apiError(413, route + (PasteboardRead.message(.tooLarge(text.utf8.count), "public.plain-text") ?? "")) : HTTPResponse.text(text))
+                return
             }
+            // PNG/JPEG có sẵn trả nguyên byte — không mã hoá lại (R11-08).
+            for (type, mime) in [("public.png", "image/png"), ("public.jpeg", "image/jpeg")] {
+                switch PasteboardRead.data(type, timeout: 25, stopped: { !self.isCurrent(gen) }) {
+                case .success(let d): self.respond(conn, HTTPResponse.data(d, contentType: mime)); return
+                case .failure(.missing): continue
+                case .failure(.stopped): self.finish(conn); return
+                case .failure(let f):
+                    var code = 400
+                    if case .tooLarge = f { code = 413 }
+                    self.respond(conn, HTTPResponse.apiError(code, route + (PasteboardRead.message(f, type) ?? ""))); return
+                }
+            }
+            // Ảnh dạng khác: chuyển PNG ngoài main, có trần điểm ảnh.
+            if let image = DispatchQueue.main.sync(execute: { UIPasteboard.general.image }), let cg = image.cgImage {
+                guard cg.width * cg.height <= PasteboardRead.pixelLimit else {
+                    self.respond(conn, HTTPResponse.apiError(413, route + tr("Ảnh quá lớn."))); return
+                }
+                if let png = image.pngData() { self.respond(conn, HTTPResponse.data(png, contentType: "image/png")); return }
+            }
+            self.respond(conn, HTTPResponse.apiError(400, route + "supports copying plain text or plain images from devices only."))
         }
     }
 
@@ -1141,16 +1184,14 @@ extension WebControlServer {
                   WebApiCompat.imageMatches(uti: uti, decoded), UIImage(data: decoded) != nil else {
                 respond(conn, HTTPResponse.apiError(400, "/api/pasteboard/write: operation failed: argument error.")); return
             }
-            image = decoded
+            image = uti == "public.image" ? (UIImage(data: decoded)?.pngData() ?? decoded) : decoded
         default:
             respond(conn, HTTPResponse.apiError(400, "/api/pasteboard/write: operation failed: transfer of clipboard contents other than plain text and plain images is not supported.")); return
         }
         DispatchQueue.main.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             if let image {
-                let type = uti == "public.image" ? "public.png" : uti
-                let payload = uti == "public.image" ? (UIImage(data: image)?.pngData() ?? image) : image
-                UIPasteboard.general.setData(payload, forPasteboardType: type)
+                UIPasteboard.general.setData(image, forPasteboardType: uti == "public.image" ? "public.png" : uti)
             } else {
                 UIPasteboard.general.string = data
             }
@@ -1229,7 +1270,7 @@ extension WebControlServer {
             guard let url = AutomationHost.shared.selectedScriptURL else {
                 respond(conn, HTTPResponse.apiError(404, route + ": operation failed: configuration error")); return
             }
-            let p: AutomationHost.Program
+            let p: AutomationHost.Program, ticket = AutomationHost.shared.stopTicket
             switch AutomationHost.shared.program(url) {
             case .failure(let error): respond(conn, HTTPResponse.apiError(400, error.message)); return
             case .success(let got): p = got
@@ -1237,7 +1278,7 @@ extension WebControlServer {
             if let err = LuaRunner.syntaxError(p.code) { respond(conn, HTTPResponse.apiError(400, err)); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context).refusal {
+                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context, since: ticket).refusal {
                     self.respond(conn, HTTPResponse.apiError(409, refused)); return
                 }
                 self.respond(conn, HTTPResponse.noContent)
@@ -1325,7 +1366,7 @@ extension WebControlServer {
         guard let comps = WebApiCompat.anchored(url, root: home), !comps.isEmpty else {
             respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
         }
-        let query = req.query, headers = req.headers
+        let query = req.query, headers = req.headers, ticket = AutomationHost.shared.stopTicket
         WebApiCompat.fileQueue.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             let prepared: ScriptPackage.Prepared
@@ -1337,7 +1378,7 @@ extension WebControlServer {
             let homePath = home.standardizedFileURL.resolvingSymlinksInPath().path
             if let bundle = prepared.bundle {
                 let folder = URL(fileURLWithPath: homePath + "/" + bundle.joined(separator: "/"), isDirectory: true)
-                self.launch(conn, uri: uri, url: folder, debug: debugHost.map { ($0, WebApiCompat.debugPort(query: query, headers: headers, fallback: prepared.launchPort ?? 8818)) }, gen: gen)
+                self.launch(conn, uri: uri, url: folder, debug: debugHost.map { ($0, WebApiCompat.debugPort(query: query, headers: headers, fallback: prepared.launchPort ?? 8818)) }, since: ticket, gen: gen)
                 return
             }
             let mainURL = URL(fileURLWithPath: homePath + "/" + prepared.main.joined(separator: "/"))
@@ -1370,7 +1411,7 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let target = debugHost.map { AutomationHost.DebugTarget(host: $0, port: port, chunk: "@" + mainURL.path) }
-                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false, debug: target, context: .init(script: mainURL.path)).refusal {
+                if let refused = AutomationHost.shared.run(code, label: url.lastPathComponent, viaApp: false, debug: target, context: .init(script: mainURL.path), since: ticket).refusal {
                     self.respond(conn, HTTPResponse.apiError(400, refused)); return
                 }
                 #if os(iOS)
@@ -1385,7 +1426,7 @@ extension WebControlServer {
     }
 
     /// Chạy hoặc gỡ lỗi một tệp .lua / gói .xpp. Gói chỉ có giao diện (không Executable): mở giao diện cấu hình trên máy rồi 204, như gốc với gói gỡ lỗi.
-    private func launch(_ conn: NWConnection, uri: String, url: URL, debug: (host: String, port: Int)?, gen: Int) {
+    private func launch(_ conn: NWConnection, uri: String, url: URL, debug: (host: String, port: Int)?, since ticket: Int = AutomationHost.shared.stopTicket, gen: Int) {
         if XppPackage.isBundle(url), let info = try? XppPackage.info(url), info.executable.isEmpty, !info.interface.isEmpty {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
@@ -1405,7 +1446,7 @@ extension WebControlServer {
         DispatchQueue.main.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             let target = debug.map { AutomationHost.DebugTarget(host: $0.host, port: $0.port, chunk: "@" + p.file.path) }
-            if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, debug: target, context: p.context).refusal {
+            if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, debug: target, context: p.context, since: ticket).refusal {
                 self.respond(conn, HTTPResponse.apiError(400, refused)); return
             }
             #if os(iOS)
@@ -1769,7 +1810,7 @@ extension WebControlServer {
             guard let url = AutomationHost.shared.selectedScriptURL else {
                 compatReply(conn, 1, tr("Chưa chọn script")); return
             }
-            let p: AutomationHost.Program
+            let p: AutomationHost.Program, ticket = AutomationHost.shared.stopTicket
             switch AutomationHost.shared.program(url) {
             case .failure(let error): compatReply(conn, 1, error.message); return
             case .success(let got): p = got
@@ -1777,7 +1818,7 @@ extension WebControlServer {
             if let err = LuaRunner.syntaxError(p.code) { compatReply(conn, 2, tr("Lỗi cú pháp"), detail: err); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context).refusal {
+                if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context, since: ticket).refusal {
                     self.compatReply(conn, 1, refused); return
                 }
                 self.compatReply(conn, 0, tr("Đã chạy"))

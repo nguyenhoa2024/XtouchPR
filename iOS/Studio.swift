@@ -43,6 +43,8 @@ struct Studio: View {
     @State private var preview = false
     @State private var highlightedScript = AttributedString()
     @State private var loaded = false
+    @State private var loadError: String?
+    @State private var attempt = 0
     @State private var script = ""
     @State private var saved = ""
     @State private var saving = false
@@ -56,15 +58,16 @@ struct Studio: View {
     @AppStorage("autoRun") private var autoRun = true
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
-    private var dirty: Bool { loaded && !saved.utf8.elementsEqual(script.utf8) }
+    private var dirty: Bool { loaded && !EditorCore.same(saved, script) }
     /// Chưa nạp xong (hoặc nạp lỗi) cũng khoá: gõ vào khung không gắn với tệp nào sẽ mất mà không có cảnh báo.
     private var locked: Bool { readOnly || !loaded }
     /// Dùng cho mọi công cụ sửa mã: khi khoá thì xem/tìm được nhưng không đổi.
     private var editable: Binding<String> { Binding(get: { script }, set: { if !locked { script = $0 } }) }
 
     /// Tên phím engine nhận (bảng HID.c, bỏ bí danh trùng nghĩa) — phát phím thật cần quyền HID (PENDING-PERMISSION).
-    static let keyNames = ["HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "POWER", "RETURN", "ESCAPE",
-                           "BACKSPACE", "TAB", "SPACE", "UP", "DOWN", "LEFT", "RIGHT", "PLAYPAUSE", "NEXT", "PREV", "SNAPSHOT"]
+    static let keyNames = ["HOMEBUTTON", "LOCK", "VOLUMEUP", "VOLUMEDOWN", "MUTE", "RETURN", "ESCAPE", "BACKSPACE", "TAB", "SPACE",
+                           "UPARROW", "DOWNARROW", "LEFTARROW", "RIGHTARROW", "HOME", "END", "PAGEUP", "PAGEDOWN", "DELETE", "PLAYPAUSE", "FORWARD", "REWIND",
+                           "BRIGHTUP", "BRIGHTDOWN", "SPOTLIGHT", "SHOW_HIDE_KEYBOARD"]
 
     var body: some View {
         Form {
@@ -104,21 +107,17 @@ struct Studio: View {
         }
         .disabled(working || !verified)
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
-        .onDisappear { if let file { DraftStore.shared.leave(file, dirty ? .init(text: script, original: saved) : nil) } }
+        .onDisappear { if let file { if loaded { DraftStore.shared.leave(file, dirty ? .init(text: script, original: saved) : nil) } else { DraftStore.shared.release(file) } } }
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
-        .onChange(of: phase) { _ in refreshPasteOffer() }
+        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active, loaded, let file { DraftStore.shared.checkpoint(file, dirty ? .init(text: script, original: saved) : nil) } }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
             refreshPasteOffer()
             guard !loaded else { return }
             if let file, let d = DraftStore.shared.begin(file) { script = d.text; saved = d.original; loaded = true; output = tr("Đã khôi phục thay đổi chưa lưu."); return }
-            do {
-                if let file { script = try DocumentTools.preview(file) }
-                else { script = scratch }
-                saved = script
-                loaded = true
-            } catch { output = error.localizedDescription }
+            if file == nil { script = scratch; saved = script; loaded = true }
         }
+        .task(id: attempt) { await load() }
         .onChange(of: Data(script.utf8)) { _ in
             if file == nil { scratch = script }
         }
@@ -130,7 +129,7 @@ struct Studio: View {
     // Tách khối: ViewBuilder của SDK cũ nhận tối đa 10 mục, và biểu thức lớn làm trình biên dịch quá thời gian.
     @ViewBuilder private var editorRows: some View {
         NavigationLink(tr("Đoạn mã mẫu")) {
-            SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home)
+            SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home, locked: locked)
         }
         Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
             Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
@@ -138,6 +137,10 @@ struct Studio: View {
             Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
         }.disabled(locked)
         Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+        if let loadError {
+            Text(loadError).foregroundColor(.red)
+            Button(tr("Thử lại")) { attempt += 1 }
+        } else if !loaded { ProgressView() }
         CodeEditorBox(text: $script, title: file?.lastPathComponent ?? tr("Script Lua"), readOnly: locked,
                       minHeight: DeviceClass.isPad ? 420 : 260)
         // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
@@ -151,11 +154,12 @@ struct Studio: View {
     }
     @ViewBuilder private var toolRows: some View {
         NavigationLink(tr("Công cụ soạn thảo")) {
-            EditorPanel(script: editable, width: indent)
+            EditorPanel(script: editable, width: indent, locked: locked)
         }
         NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
         Button(tr("Kiểm tra cú pháp")) {
-            output = LuaRunner.syntaxError(script) ?? tr("Cú pháp hợp lệ")
+            let source = script
+            Task { let e = await Task.detached { LuaRunner.syntaxError(source) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
         }
     }
     @ViewBuilder private var previewRows: some View {
@@ -217,6 +221,18 @@ struct Studio: View {
                 if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; journal.record(tr("Đã lưu script")) }
                 engine.runFile(file) { ok, why in if !ok { output = why } }
             } catch { output = error.localizedDescription }
+        }
+    }
+
+    /// Đọc tệp ngoài main; khung soạn thảo khoá cho tới khi có nội dung. Lỗi thì hiện lý do và nút thử lại.
+    private func load() async {
+        guard let file, !loaded else { return }
+        loadError = nil
+        let result = await Task.detached(priority: .userInitiated) { Result { try DocumentTools.preview(file) } }.value
+        guard !Task.isCancelled, !loaded else { return }
+        switch result {
+        case .success(let text): script = text; saved = text; loaded = true
+        case .failure(let e): loadError = e.localizedDescription
         }
     }
 

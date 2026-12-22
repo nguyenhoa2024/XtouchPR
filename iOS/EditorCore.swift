@@ -132,10 +132,11 @@ enum EditorCore {
     // MARK: - dòng
 
     /// Vị trí đầu mỗi dòng. CRLF là MỘT dấu xuống dòng. Luôn có phần tử 0.
-    static func lineStarts(_ u: [UInt16]) -> [Int] {
-        var out = [0], i = 0
-        while i < u.count {
-            if u[i] == 13 { i += i + 1 < u.count && u[i + 1] == 10 ? 2 : 1; out.append(i) }
+    static func lineStarts(_ u: [UInt16]) -> [Int] { lineStarts(u[...]) }
+    static func lineStarts(_ u: ArraySlice<UInt16>) -> [Int] {
+        var out = [u.startIndex], i = u.startIndex
+        while i < u.endIndex {
+            if u[i] == 13 { i += i + 1 < u.endIndex && u[i + 1] == 10 ? 2 : 1; out.append(i) }
             else if u[i] == 10 || u[i] == 0x2028 || u[i] == 0x2029 || u[i] == 0x85 { i += 1; out.append(i) }
             else { i += 1 }
         }
@@ -495,7 +496,8 @@ enum EditorCore {
     }
 
     /// Bề rộng (cột) của dòng dài nhất — bề rộng nội dung khi tắt tự xuống dòng. Chữ rộng (CJK, emoji) tính 2 cột.
-    static func longestLine(_ u: [UInt16], width: Int) -> Int {
+    static func longestLine(_ u: [UInt16], width: Int) -> Int { longestLine(u[...], width: width) }
+    static func longestLine(_ u: ArraySlice<UInt16>, width: Int) -> Int {
         let w = max(1, width)
         var best = 0, col = 0
         for c in u {
@@ -505,6 +507,59 @@ enum EditorCore {
             else if !(0xDC00 ... 0xDFFF).contains(c) { col += 1 }
         }
         return max(best, col)
+    }
+
+    /// Văn bản dạng UTF-16 kèm đầu dòng và bề rộng từng dòng, cập nhật theo ĐÚNG đoạn vừa sửa: gõ một phím trong tệp 2 MiB không quét lại cả tệp.
+    struct LineMap {
+        private(set) var units: [UInt16], starts: [Int]
+        private var widths: [Int]
+        let tab: Int
+        var longest: Int { widths.max() ?? 0 }
+
+        init(_ units: [UInt16] = [], tab: Int = 4) {
+            self.units = units; self.tab = tab
+            starts = EditorCore.lineStarts(units)
+            widths = LineMap.widths(units, starts, end: units.count, tab)
+        }
+        private static func widths(_ u: [UInt16], _ starts: [Int], end: Int, _ tab: Int) -> [Int] {
+            starts.indices.map { k in EditorCore.longestLine(u[starts[k] ..< (k + 1 < starts.count ? starts[k + 1] : end)], width: tab) }
+        }
+        /// Thay `old` (vị trí trước khi sửa) bằng `new`. Quét lại từ dòng chứa ký tự TRƯỚC chỗ sửa tới hết dòng chứa ký tự SAU chỗ sửa: CR và LF có thể vừa ghép vào nhau hoặc rời ra.
+        mutating func replace(_ old: NSRange, with new: ArraySlice<UInt16>) {
+            let a = old.location, b = NSMaxRange(old), delta = new.count - old.length
+            let first = EditorCore.line(starts, at: max(0, a - 1)), last = EditorCore.line(starts, at: min(units.count, b + 1))
+            let from = starts[first], tail = last + 1 < starts.count, end = (tail ? starts[last + 1] : units.count) + delta
+            units.replaceSubrange(a ..< b, with: new)
+            var fresh = EditorCore.lineStarts(units[from ..< end])
+            if tail { fresh.removeLast() }                                                    // đầu dòng kế tiếp đã có sẵn trong phần đuôi
+            let sizes = LineMap.widths(units, fresh, end: end, tab)
+            if delta != 0 { for k in (last + 1) ..< starts.count { starts[k] += delta } }
+            starts.replaceSubrange(first ... last, with: fresh)
+            widths.replaceSubrange(first ... last, with: sizes)
+        }
+    }
+
+    /// Gộp nhiều lần sửa liên tiếp của NSTextStorage (vị trí theo văn bản SAU lần sửa) thành một đoạn duy nhất.
+    struct Pending: Equatable {
+        private(set) var range = NSRange(location: NSNotFound, length: 0), delta = 0
+        var isEmpty: Bool { range.location == NSNotFound }
+        mutating func add(_ edited: NSRange, delta d: Int) {
+            guard !isEmpty else { range = edited; delta = d; return }
+            let before = NSMaxRange(edited) - d, end = NSMaxRange(range)                          // cuối đoạn vừa sửa, theo vị trí TRƯỚC lần này
+            let moved = end >= before ? end + d : end > edited.location ? NSMaxRange(edited) : end
+            let a = min(range.location, edited.location), b = max(moved, NSMaxRange(edited))
+            range = NSRange(location: a, length: b - a); delta += d
+        }
+        /// Đoạn bị thay, theo văn bản cũ.
+        var old: NSRange { NSRange(location: range.location, length: range.length - delta) }
+    }
+
+    /// So từng byte, nhanh như memcmp khi hai chuỗi nằm liền trong bộ nhớ.
+    static func same(_ a: String, _ b: String) -> Bool {
+        let quick = a.utf8.withContiguousStorageIfAvailable { x in b.utf8.withContiguousStorageIfAvailable { y in
+            x.count == y.count && (x.baseAddress == y.baseAddress || x.count == 0 || memcmp(x.baseAddress!, y.baseAddress!, x.count) == 0) } }
+        if let q = quick, let q { return q }
+        return a.utf8.elementsEqual(b.utf8)
     }
 
     // MARK: - khác
@@ -550,7 +605,7 @@ enum EditorCore {
     /// Thay đổi NHỎ NHẤT biến `old` thành `new` (bỏ phần đầu/cuối chung, không cắt đôi cặp thay thế) — cập nhật từ bên ngoài
     /// giữ được vị trí cuộn, hoàn tác và phần chưa đổi. nil = giống nhau từng byte.
     static func difference(_ old: String, _ new: String) -> Edit? {
-        if old.utf8.elementsEqual(new.utf8) { return nil }
+        if same(old, new) { return nil }
         let a = Array(old.utf16), b = Array(new.utf16)
         var p = 0
         while p < a.count && p < b.count && a[p] == b[p] { p += 1 }

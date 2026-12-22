@@ -205,13 +205,15 @@ final class Scheduler: ObservableObject {
             completion(ok)
         }
         if let rel = task.scriptFile, !rel.isEmpty {
-            // Tệp nạp lúc CHẠY (bản mới nhất), cùng đường nạp với chạy tệp trong app (ScriptSource qua runFile).
-            guard let url = WebPathPolicy.resolve(rel, root: Explorer.home), !url.hasDirectoryPath,
-                  FileManager.default.fileExists(atPath: url.path) else {
-                done(false, String(format: tr("Không tìm thấy tệp script %@"), rel))
-                return
+            // Tệp tìm + nạp lúc CHẠY (bản mới nhất), ngoài main, cùng đường nạp với chạy tệp trong app (ScriptSource qua program).
+            let host = AutomationHost.shared
+            host.runLoaded(task.name, viaApp: false, completion: done) {
+                guard let url = WebPathPolicy.resolve(rel, root: Explorer.home), !url.hasDirectoryPath,
+                      FileManager.default.fileExists(atPath: url.path) else {
+                    return .failure(.init(message: String(format: tr("Không tìm thấy tệp script %@"), rel)))
+                }
+                return host.program(url)
             }
-            AutomationHost.shared.runFile(url, viaApp: false, completion: done)
         } else {
             AutomationHost.shared.run(task.script, label: task.name, completion: done)
         }

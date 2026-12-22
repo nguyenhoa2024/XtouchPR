@@ -11,7 +11,9 @@ struct SnippetScreen: View {
     @State private var values: [XuiValue] = []
     @State private var failure: String?
     @State private var busy = false
-    private static var languages: [String] { Array(Locale.preferredLanguages.prefix(8)) }
+    /// Lượt chạy generator hiện hành. Hủy, vuốt đóng hay quay lại đổi lượt: kết quả đến muộn bị bỏ, không chèn gì.
+    @State private var run = 0
+    nonisolated private static var languages: [String] { Array(Locale.preferredLanguages.prefix(8)) }
 
     var body: some View {
         NavStack {
@@ -20,6 +22,7 @@ struct SnippetScreen: View {
                     VStack(spacing: 14) {
                         Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
                         Text(failure).multilineTextAlignment(.center).textSelection(.enabled)
+                        if spec == nil || values.count == spec?.pickers.count { Button(tr("Thử lại")) { self.failure = nil; if spec == nil { Task { await load() } } else { finish() } }.buttonStyle(.bordered) }
                     }.padding()
                 } else if let spec, values.count < spec.pickers.count {
                     let p = spec.pickers[values.count]
@@ -32,13 +35,14 @@ struct SnippetScreen: View {
             .navigationTitle(spec.map { $0.pickers.count > 1 ? "\($0.name) (\(min(values.count + 1, $0.pickers.count))/\($0.pickers.count))" : $0.name } ?? "")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { run += 1; dismiss() } }
                 ToolbarItem(placement: .navigationBarTrailing) {
-                    if !values.isEmpty && !busy { Button(tr("Quay lại")) { values.removeLast() } }
+                    if !values.isEmpty && !busy { Button(tr("Quay lại")) { failure = nil; values.removeLast() } }
                 }
             }
         }
         .task { await load() }
+        .onDisappear { run += 1 }
     }
     private var start: URL { source.bundle ?? URL(fileURLWithPath: source.file).deletingLastPathComponent() }
 
@@ -63,9 +67,11 @@ struct SnippetScreen: View {
     private func finish() {
         guard !busy else { return }
         busy = true
-        let source = source, values = values
+        run += 1
+        let source = source, values = values, mine = run
         Task {
             let got = await Task.detached { Result { try SnippetSpec.run(source, values: values, home: Explorer.home, languages: Self.languages) } }.value
+            guard mine == run else { busy = false; return }
             busy = false
             switch got {
             case .success(let v): done(v); dismiss()
@@ -213,15 +219,22 @@ private struct SnippetImage: View {
 struct SnippetMenu: View {
     let insert: (String) -> Void
     @State private var open = false
-    @State private var files: [URL] = []
+    @State private var files: [URL]?
+    @State private var problem: String?
     @State private var running: URL?
     var body: some View {
-        Button { files = SnippetSpec.library(Explorer.home); open = true } label: { Image(systemName: "star") }.accessibilityLabel(tr("Chèn từ snippet"))
+        Button { files = nil; problem = nil; open = true } label: { Image(systemName: "star") }.accessibilityLabel(tr("Chèn từ snippet"))
             .sheet(isPresented: $open) {
                 NavStack {
                     List {
-                        if files.isEmpty { Text(tr("Chưa có tệp .snippet trong thư mục snippets của thư mục chính.")).foregroundColor(.secondary) }
-                        ForEach(files, id: \.self) { f in Button(f.deletingPathExtension().lastPathComponent) { running = f }.foregroundColor(.primary) }
+                        if let problem { Text(problem).foregroundColor(.red) }
+                        else if files == nil { ProgressView() }
+                        else if files?.isEmpty == true { Text(tr("Chưa có tệp .snippet trong thư mục snippets của thư mục chính.")).foregroundColor(.secondary) }
+                        ForEach(files ?? [], id: \.self) { f in Button(f.deletingPathExtension().lastPathComponent) { running = f }.foregroundColor(.primary) }
+                    }
+                    .task {
+                        let got = await Task.detached { Result { try SnippetSpec.library(Explorer.home) } }.value
+                        switch got { case .success(let list): files = list; case .failure(let e): problem = e.localizedDescription }
                     }
                     .navigationTitle("Snippet").navigationBarTitleDisplayMode(.inline)
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("Đóng")) { open = false } } }

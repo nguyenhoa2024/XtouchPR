@@ -88,23 +88,28 @@ struct CodeSettings: View {
 struct FunctionsView: View {
     let source: String
     @State private var query = ""
-    @State private var symbols = [SourceOutline]()
+    @State private var symbols: [SourceOutline]?
+    @State private var rows: [String] = []
     var body: some View {
         List {
-            let found = symbols.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
-            if found.isEmpty { Text(tr("Không có kết quả")) }
-            ForEach(found) { symbol in
-                NavigationLink {
-                    let rows = DocumentTools.lines(source)
-                    List(Array(rows.indices.dropFirst(symbol.line - 1)), id: \.self) { index in
-                        Text(verbatim: "\(index + 1)  " + rows[index]).modifier(CodeAppearance()).textSelection(.enabled)
-                    }.navigationTitle(symbol.name)
-                } label: {
-                    valueRow(symbol.name, value: String(symbol.line))
+            if let symbols {
+                let found = symbols.filter { query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) }
+                if found.isEmpty { Text(tr("Không có kết quả")) }
+                ForEach(found) { symbol in
+                    NavigationLink {
+                        List(rows.indices.dropFirst(symbol.line - 1), id: \.self) { index in
+                            Text(verbatim: "\(index + 1)  " + rows[index]).modifier(CodeAppearance()).textSelection(.enabled)
+                        }.navigationTitle(symbol.name)
+                    } label: {
+                        valueRow(symbol.name, value: String(symbol.line))
+                    }
                 }
-            }
+            } else { ProgressView() }
         }
-        .task(id: source) { symbols = SourceOutline.functions(source) }
+        .task(id: source) { [source] in
+            let value = await Task.detached(priority: .userInitiated) { (SourceOutline.functions(source), DocumentTools.lines(source)) }.value
+            if !Task.isCancelled { symbols = value.0; rows = value.1 }
+        }
         .searchable(text: $query, prompt: tr("Tìm tên hàm"))
         .navigationTitle(tr("Danh sách hàm Lua"))
     }

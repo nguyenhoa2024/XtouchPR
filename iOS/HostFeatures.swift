@@ -87,23 +87,31 @@ private func hfRequestContacts() -> Bool {
     return ok
 }
 
+private struct ContactSpec: Decodable { let family, given: String, phones, emails: [String] }
+
+/// `list`: mảng JSON {family, given, phones, emails}. Ghi theo lô 200; lỗi giữa chừng: nói rõ đã thêm được bao nhiêu.
 @_cdecl("moc_host_contacts_add")
-func moc_host_contacts_add(_ name: UnsafePointer<CChar>?, _ phone: UnsafePointer<CChar>?,
-                           _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
+func moc_host_contacts_add(_ list: UnsafePointer<CChar>?, _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
     guard hfOffMainOK() else { setErr("không được gọi trên main thread"); return 1 }
-    guard let name else { setErr("thiếu tên"); return 1 }
+    guard let list, let all = try? JSONDecoder().decode([ContactSpec].self, from: Data(String(cString: list).utf8)) else { setErr("danh sách liên hệ không hợp lệ"); return 1 }
     guard hfRequestContacts() else { setErr("không có quyền Contacts"); return 1 }
-    let c = CNMutableContact()
-    c.givenName = String(cString: name)
-    if let phone {
-        let p = String(cString: phone)
-        if !p.isEmpty { c.phoneNumbers = [CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: p))] }
+    let store = CNContactStore()
+    var done = 0
+    while done < all.count {
+        let part = all[done ..< min(done + 200, all.count)], req = CNSaveRequest()
+        for s in part {
+            let c = CNMutableContact()
+            c.familyName = s.family; c.givenName = s.given
+            c.phoneNumbers = s.phones.map { CNLabeledValue(label: CNLabelPhoneNumberMobile, value: CNPhoneNumber(stringValue: $0)) }
+            c.emailAddresses = s.emails.map { CNLabeledValue(label: CNLabelHome, value: $0 as NSString) }
+            req.add(c, toContainerWithIdentifier: nil)
+        }
+        do { try store.execute(req) } catch { setErr("lưu liên hệ thất bại sau \(done)/\(all.count): \(error.localizedDescription)"); return 1 }
+        done += part.count
+        if moc_host_should_stop() != 0, done < all.count { setErr("đã dừng sau \(done)/\(all.count) liên hệ"); return 1 }
     }
-    let req = CNSaveRequest()
-    req.add(c, toContainerWithIdentifier: nil)
-    do { try CNContactStore().execute(req); return 0 }
-    catch { setErr("lưu liên hệ thất bại: \(error.localizedDescription)"); return 1 }
+    return 0
 }
 
 @_cdecl("moc_host_contacts_remove_all")
@@ -177,7 +185,8 @@ func moc_host_clear_all_photos(_ count: UnsafeMutablePointer<Int64>?, _ skipped:
     let options = PHFetchOptions()
     options.includeHiddenAssets = true
     options.includeAllBurstAssets = true
-    let fetched = PHAsset.fetchAssets(with: options)
+    options.includeAssetSourceTypes = .typeUserLibrary                   // chỉ ảnh của máy: không đụng album chia sẻ iCloud, ảnh đồng bộ từ máy tính
+    let fetched = PHAsset.fetchAssets(with: .image, options: options)
     var deletable: [PHAsset] = []
     deletable.reserveCapacity(fetched.count)
     fetched.enumerateObjects { asset, _, _ in if asset.canPerform(.delete) { deletable.append(asset) } }
@@ -225,9 +234,17 @@ private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObject
         let cancel = UIButton(type: .system)
         cancel.setTitle(tr("Hủy"), for: .normal)
         cancel.setTitleColor(.white, for: .normal)
-        cancel.frame = CGRect(x: 20, y: 50, width: 80, height: 40)
+        cancel.titleLabel?.font = .preferredFont(forTextStyle: .headline)
+        cancel.titleLabel?.adjustsFontForContentSizeCategory = true
+        cancel.backgroundColor = UIColor.black.withAlphaComponent(0.45)
+        cancel.layer.cornerRadius = 22
+        cancel.contentEdgeInsets = UIEdgeInsets(top: 10, left: 18, bottom: 10, right: 18)
         cancel.addTarget(self, action: #selector(stop), for: .touchUpInside)
+        cancel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(cancel)
+        NSLayoutConstraint.activate([cancel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 16),
+                                     cancel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 12),
+                                     cancel.heightAnchor.constraint(greaterThanOrEqualToConstant: 44), cancel.widthAnchor.constraint(greaterThanOrEqualToConstant: 80)])
         guard prepare() else { broken = true; return }     // không dùng được camera: đóng khi đã hiện xong (viewDidAppear), lúc này màn chưa gắn vào cửa sổ
         // Tên thông báo viết bằng chuỗi: hằng Swift của nó đổi tên giữa các bản SDK, giá trị thì không.
         failure = NotificationCenter.default.addObserver(forName: Notification.Name("AVCaptureSessionRuntimeErrorNotification"), object: session, queue: .main) { [weak self] _ in self?.finish(nil) }
@@ -366,6 +383,62 @@ func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _
 }
 
 // ---------- webview (WKWebView overlay) ----------
+private final class WebDrag: NSObject {
+    lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(move(_:)))
+    @objc private func move(_ sender: UIPanGestureRecognizer) {
+        defer { if sender.state == .ended { WebStop.refresh() } }
+        guard let view = sender.view, let parent = view.superview else { return }
+        let delta = sender.translation(in: parent)
+        view.center = CGPoint(x: view.center.x + delta.x, y: view.center.y + delta.y)
+        sender.setTranslation(.zero, in: parent)
+    }
+}
+private var hfDrag: [Int32: WebDrag] = [:]
+
+private struct WebLayout: Decodable {
+    let alpha, corner_radius, animation_duration, rotate, level: Double
+    let opaque, ignores_hit, can_drag: Bool
+    let html, url: String?
+}
+/// Webview của script phủ gần kín cửa sổ và nhận chạm: nút Dừng của ứng dụng bị che, nên nổi thêm một nút Dừng ở góc (chỉ dùng trên main).
+private enum WebStop {
+    private static var button: UIButton?
+    static func refresh() {
+        guard let window = hfWebviews.values.compactMap(\.window).first else { button?.removeFromSuperview(); button = nil; return }
+        let area = window.bounds.width * window.bounds.height
+        let covered = hfWebviews.values.contains { v in
+            let f = v.frame.intersection(window.bounds)
+            return !v.isHidden && v.alpha > 0.01 && v.isUserInteractionEnabled && !f.isNull && f.width * f.height >= area * 0.6
+        }
+        guard covered else { button?.removeFromSuperview(); button = nil; return }
+        let b = button ?? make()
+        button = b
+        if b.superview !== window {
+            window.addSubview(b)
+            NSLayoutConstraint.activate([b.trailingAnchor.constraint(equalTo: window.safeAreaLayoutGuide.trailingAnchor, constant: -10),
+                                         b.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 6),
+                                         b.widthAnchor.constraint(equalToConstant: 44), b.heightAnchor.constraint(equalToConstant: 44)])
+        }
+        b.layer.zPosition = .greatestFiniteMagnitude
+        window.bringSubviewToFront(b)
+    }
+    private static func make() -> UIButton {
+        let b = UIButton(type: .system, primaryAction: UIAction(image: UIImage(systemName: "stop.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30))) { _ in AutomationHost.shared.requestStop() })
+        b.tintColor = .systemRed
+        b.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
+        b.layer.cornerRadius = 22
+        b.accessibilityLabel = tr("Dừng script")
+        b.translatesAutoresizingMaskIntoConstraints = false
+        return b
+    }
+}
+/// Kết quả của một lần chạy JavaScript; lời gọi lại đến muộn (đã thôi chờ) chỉ ghi vào đây rồi bỏ.
+private final class WebReply {
+    private let lock = NSLock()
+    private var value: (text: String, error: String?)?
+    func set(_ text: String, _ error: String?) { lock.lock(); value = (text, error); lock.unlock() }
+    func get() -> (text: String, error: String?)? { lock.lock(); defer { lock.unlock() }; return value }
+}
 private var hfWebviews: [Int32: WKWebView] = [:]
 private var hfWebviewNextId: Int32 = 1
 
@@ -395,7 +468,12 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             win.addSubview(wv)
             let newid = hfWebviewNextId; hfWebviewNextId += 1
             hfWebviews[newid] = wv
+            let drag = WebDrag()
+            drag.pan.isEnabled = false
+            wv.addGestureRecognizer(drag.pan)
+            hfDrag[newid] = drag
             newId = newid
+            WebStop.refresh()
             sem.signal()
         }
         sem.wait()
@@ -406,28 +484,74 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         guard let s else { setErr("thiếu js"); return 1 }
         let js = String(cString: s)
         let sem = DispatchSemaphore(value: 0)
-        var resStr = ""; var failed = false; var jsErr: String? = nil
+        let reply = WebReply()
         DispatchQueue.main.async {
-            guard let wv = hfWebviews[id] else { failed = true; sem.signal(); return }
+            guard let wv = hfWebviews[id] else { reply.set("", "webview id không tồn tại"); sem.signal(); return }
             wv.evaluateJavaScript(js) { value, error in
-                if let error { jsErr = error.localizedDescription }
-                else if let value { resStr = String(describing: value) }
+                reply.set(error == nil ? value.map { String(describing: $0) } ?? "" : "", error.map { "lỗi JavaScript: \($0.localizedDescription)" })
                 sem.signal()
             }
         }
-        sem.wait()
-        if failed { setErr("webview id không tồn tại"); return 1 }
-        if let jsErr { setErr("lỗi JavaScript: \(jsErr)"); return 1 }   // lỗi JS -> trả lỗi, không phải 0
-        if hfCopyOut(out, outcap, resStr) { setErr("kết quả eval dài hơn bộ đệm"); return 1 }
+        // WebKit có thể không trả lời (trang treo, tiến trình web bị hệ thống tắt): không chờ quá 60 giây, Dừng thì thôi chờ ngay.
+        let deadline = DispatchTime.now() + 60
+        while sem.wait(timeout: .now() + 0.1) == .timedOut {
+            if moc_host_should_stop() != 0 { setErr("đã dừng"); return 1 }
+            if DispatchTime.now() >= deadline { setErr("trang web không trả lời sau 60 giây"); return 1 }
+        }
+        guard let got = reply.get() else { return 1 }
+        if let e = got.error { setErr(e); return 1 }
+        if hfCopyOut(out, outcap, got.text) { setErr("kết quả eval dài hơn bộ đệm"); return 1 }
         return 0
-    case 3, 4, 5, 6: // frame · hide · show again · destroy — ID không tồn tại => lỗi, không báo thành công giả
+    case 3, 4, 6, 7:
+        var layout: WebLayout?
+        if op == 3, let s {
+            layout = try? JSONDecoder().decode(WebLayout.self, from: Data(String(cString: s).utf8))
+            guard let p = layout, p.html != nil || p.url.map({ URL(string: $0) != nil }) != false else {
+                setErr("webview: dữ liệu không hợp lệ"); return 1
+            }
+        }
         let apply: () -> Bool = {
             guard let wv = hfWebviews[id] else { return false }
+            defer { WebStop.refresh() }
             switch op {
-            case 3: wv.frame = CGRect(x: a, y: b, width: c, height: d)
+            case 3:
+                let rect = CGRect(x: a, y: b, width: c, height: d)
+                guard let p = layout else {
+                    wv.transform = .identity
+                    wv.frame = rect
+                    return true
+                }
+                if let html = p.html { wv.loadHTMLString(html, baseURL: nil) }
+                else if let url = p.url, let u = URL(string: url) { wv.load(URLRequest(url: u)) }
+                wv.isHidden = false
+                wv.isOpaque = p.opaque
+                wv.backgroundColor = p.opaque ? .white : .clear
+                wv.scrollView.backgroundColor = wv.backgroundColor
+                wv.isUserInteractionEnabled = !p.ignores_hit
+                hfDrag[id]?.pan.isEnabled = p.can_drag
+                wv.clipsToBounds = true
+                wv.layer.zPosition = p.level
+                // Thứ tự nhận chạm phải khớp với thứ tự vẽ.
+                for view in hfWebviews.sorted(by: {
+                    let x = $0.value.layer.zPosition, y = $1.value.layer.zPosition
+                    return x == y ? $0.key < $1.key : x < y
+                }) { view.value.superview?.bringSubviewToFront(view.value) }
+                UIView.animate(withDuration: p.animation_duration, delay: 0,
+                               options: [.beginFromCurrentState, .allowUserInteraction], animations: {
+                    let sideways = p.rotate == 90 || p.rotate == 270
+                    wv.bounds = CGRect(x: 0, y: 0, width: sideways ? d : c, height: sideways ? c : d)
+                    wv.center = CGPoint(x: rect.midX, y: rect.midY)
+                    wv.transform = CGAffineTransform(rotationAngle: p.rotate * .pi / 180)
+                    wv.alpha = p.alpha
+                    wv.layer.cornerRadius = p.corner_radius
+                })
             case 4: wv.isHidden = true
-            case 5: wv.isHidden = false
-            default: wv.removeFromSuperview(); hfWebviews[id] = nil
+            case 7:
+                let r = wv.frame
+                let values = ["x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "level": wv.layer.zPosition]
+                guard let data = try? JSONEncoder().encode(values) else { return false }
+                return !hfCopyOut(out, outcap, String(decoding: data, as: UTF8.self))
+            default: wv.removeFromSuperview(); hfWebviews[id] = nil; hfDrag[id] = nil
             }
             return true
         }

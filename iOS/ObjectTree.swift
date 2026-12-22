@@ -156,9 +156,12 @@ struct ObjectTree: Identifiable, Equatable {
     }
 
     /// Mọi mục (kể cả sâu bên trong) có khoá hoặc giá trị chứa `query`, kèm đường dẫn; tối đa `limit`.
+    /// `path` chỉ để hiện (khoá dài bị rút gọn); đường dẫn đầy đủ lấy bằng `fullPath(to:)`.
     struct Hit: Identifiable { let path: String, node: ObjectTree; var id: Int { node.id } }
-    func search(_ query: String, limit: Int = 500) -> [Hit] {
-        var out: [Hit] = []
+    /// `truncated`: còn mục khớp ngoài `limit`.
+    struct Found { var hits: [Hit] = [], truncated = false }
+    func search(_ query: String, limit: Int = 500, cancelled: () -> Bool = { false }) -> Found {
+        var out = Found(), steps = 0, stop = false
         // Chỉ dựng đường dẫn cho mục khớp, mỗi khoá tối đa 80 ký tự và cả đường dẫn tối đa 400: khoá tổ tiên rất dài không nhân lên theo số kết quả.
         var trail: [String] = []
         func label() -> String {
@@ -172,14 +175,47 @@ struct ObjectTree: Identifiable, Equatable {
         }
         func walk(_ n: ObjectTree) {
             for c in n.children {
-                guard out.count < limit else { return }
+                steps += 1
+                if steps & 255 == 0, cancelled() { stop = true }
+                if stop { return }
                 trail.append(c.key)
-                if c.key.localizedCaseInsensitiveContains(query) || c.text.localizedCaseInsensitiveContains(query) { out.append(Hit(path: label(), node: c)) }
+                if c.key.localizedCaseInsensitiveContains(query) || c.text.localizedCaseInsensitiveContains(query) {
+                    guard out.hits.count < limit else { out.truncated = true; stop = true; return }
+                    out.hits.append(Hit(path: label(), node: c))
+                }
                 walk(c)
                 trail.removeLast()
             }
         }
         walk(self)
         return out
+    }
+
+    /// Đường dẫn đầy đủ (không rút gọn) từ mục này tới mục có `id` bên trong nó, đọc lại được: `a[3].sâu`, khoá có ký tự khác chữ/số/_/- viết `["a.b"]` với các ký tự
+    /// đặc biệt thoát như JSON. nil = không có mục đó. (id cấp theo thứ tự duyệt trước nên đi thẳng xuống nhánh chứa nó.)
+    func fullPath(to id: Int) -> String? {
+        var at = self, out = ""
+        while at.id != id {
+            guard id > at.id, let next = at.children.last(where: { $0.id <= id }) else { return nil }
+            out += at.kind == .array ? next.key : Self.step(next.key, first: out.isEmpty)
+            at = next
+        }
+        return out
+    }
+    private static func step(_ key: String, first: Bool) -> String {
+        let plain = !key.isEmpty && key.unicodeScalars.allSatisfy { $0 == "_" || $0 == "-" || $0.properties.isAlphabetic || $0.properties.numericType != nil || $0.properties.generalCategory == .nonspacingMark }
+        if plain { return (first ? "" : ".") + key }
+        var s = "[\""
+        for u in key.unicodeScalars {
+            switch u {
+            case "\"": s += "\\\""
+            case "\\": s += "\\\\"
+            case "\n": s += "\\n"
+            case "\r": s += "\\r"
+            case "\t": s += "\\t"
+            default: if u.value < 0x20 || u.value == 0x7F { s += String(format: "\\u%04x", u.value) } else { s.unicodeScalars.append(u) }
+            }
+        }
+        return s + "\"]"
     }
 }

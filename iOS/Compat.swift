@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreTransferable
 import PhotosUI
 import UniformTypeIdentifiers
 
@@ -91,26 +92,34 @@ struct ShareTextButton<Content: View>: View {
 // Keep the native picker item for reselection without requiring its type on iOS 15.
 struct PickedPhoto: Equatable {
     let id: AnyHashable
-    let loadData: () async throws -> Data?
+    /// Bản tệp tạm của ảnh: không bao giờ nạp cả ảnh gốc vào bộ nhớ; tệp quá lớn bị từ chối trước khi giải mã (PhotoScratch).
+    let loadFile: () async throws -> PhotoScratch?
+    /// Cho nơi giải mã từ Data: ánh xạ từ tệp tạm, chỉ phần được đọc mới vào bộ nhớ.
+    func loadData() async throws -> Data? {
+        guard let file = try await loadFile() else { return nil }
+        return try await OffMain.run { try LabImage.source(file); return try file.mapped() }
+    }
 
     static func == (lhs: Self, rhs: Self) -> Bool { lhs.id == rhs.id }
 
     @available(iOS 16, *)
     init(_ item: PhotosPickerItem) {
         id = item
-        loadData = { try await item.loadTransferable(type: Data.self) }
+        loadFile = { try await item.loadTransferable(type: PhotoFile.self)?.scratch }
     }
 
     init(_ provider: NSItemProvider) {
         id = UUID()
-        loadData = {
-            try await withCheckedThrowingContinuation { continuation in
-                provider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, error in
-                    if let error { continuation.resume(throwing: error) }
-                    else { continuation.resume(returning: data) }
-                }
-            }
-        }
+        loadFile = { try await PhotoScratch.receive(provider) }
+    }
+}
+
+/// Ảnh từ PhotosPicker dưới dạng TỆP. Tệp của hệ thống chỉ tồn tại trong lời gọi nhập -> chép sang bản tạm riêng.
+@available(iOS 16, *)
+private struct PhotoFile: Transferable {
+    let scratch: PhotoScratch
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { received in PhotoFile(scratch: try PhotoScratch(copying: received.file)) }
     }
 }
 

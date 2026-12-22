@@ -180,7 +180,7 @@ private final class ScanTicket {
     var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return off }
 }
 
-final class CodeEditorView: UIView, UITextViewDelegate {
+final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     let textView: CodeTextView
     private let storage: NSTextStorage
     private let manager: CodeLayoutManager
@@ -195,8 +195,11 @@ final class CodeEditorView: UIView, UITextViewDelegate {
     fileprivate private(set) var colors = CodeColors(CodeEditorConfig())
     private var configured = false
     private var applying = false
-    private var units: [UInt16] = []
-    private var starts = [0]
+    private var map = EditorCore.LineMap()
+    private var units: [UInt16] { map.units }
+    private var starts: [Int] { map.starts }
+    private var pending = EditorCore.Pending()
+    private var sent: String?                     // bản vừa đưa ra ngoài: SwiftUI trả lại đúng chuỗi đó thì không phải so lại
     private var tokens: [LuaScan.Token] = []
     private var version = 0, scanned = -1
     private var painted = NSRange(location: 0, length: 0)
@@ -218,6 +221,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         textView = CodeTextView(frame: .zero, textContainer: container)
         super.init(frame: frame)
         gutter.editor = self
+        storage.delegate = self
         textView.delegate = self
         textView.run = { [weak self] in self?.perform($0) }
         textView.alwaysBounceVertical = true
@@ -311,6 +315,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         }
         manager.showsInvisibles = next.invisibles
         manager.markFont = next.font
+        if map.tab != next.options.columns { map = EditorCore.LineMap(units, tab: next.options.columns) }
         charWidth = ("0" as NSString).size(withAttributes: [.font: next.font]).width
         paragraphs.removeAll()
         applyWrapping()
@@ -337,7 +342,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
 
     private func updateNaturalWidth() {
         guard !config.wraps else { return }
-        let columns = EditorCore.longestLine(units, width: config.options.columns)
+        let columns = map.longest
         let inner = CGFloat(columns + 4) * charWidth + 2 * textView.textContainer.lineFragmentPadding
         let shown = max(inner, textView.bounds.width - textView.textContainerInset.left - textView.textContainerInset.right)
         if textView.textContainer.size.width != shown {
@@ -381,6 +386,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
 
     /// Văn bản từ bên ngoài (tải tệp, hoàn tác của công cụ, chèn mẫu…): chỉ thay phần khác nhau để giữ vị trí cuộn và hoàn tác.
     func setText(_ text: String) {
+        if let sent, EditorCore.same(sent, text) { return }
         guard let edit = EditorCore.difference(storage.string, text) else { return }
         if textView.markedTextRange != nil { textView.unmarkText() }          // bộ gõ đang ghép: chốt phần đang gõ rồi mới áp thay đổi từ ngoài
         if !seeded && storage.length == 0 {
@@ -405,16 +411,34 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         applying = false
         seeded = true
         refresh(NSRange(location: edit.range.location, length: count))
-        if notify { onChange?(storage.string) }
+        if notify { report() }
         reportSelection()
+    }
+
+    /// Đưa văn bản mới ra ngoài. Chuỗi liền khối UTF-8: các phép so/đo sau đó không phải chuyển mã lại từng ký tự.
+    private func report() {
+        var text = storage.string
+        text.makeContiguousUTF8()
+        sent = text
+        onChange?(text)
+    }
+
+    func textStorage(_ storage: NSTextStorage, didProcessEditing mask: NSTextStorage.EditActions, range: NSRange, changeInLength delta: Int) {
+        if mask.contains(.editedCharacters) { pending.add(range, delta: delta); sent = nil }
     }
 
     /// Văn bản vừa đổi quanh `range`: tính lại dòng, thụt treo, bề rộng, hẹn tách token.
     private func refresh(_ known: NSRange?) {
-        let before = units
-        units = Array(storage.string.utf16)
-        let range = known ?? EditorCore.changed(before, units)
-        starts = EditorCore.lineStarts(units)
+        let now = pending, range: NSRange
+        pending = EditorCore.Pending()
+        if !now.isEmpty, now.old.length >= 0, NSMaxRange(now.old) <= map.units.count, NSMaxRange(now.range) <= storage.length, map.units.count + now.delta == storage.length {
+            map.replace(now.old, with: Array((storage.string as NSString).substring(with: now.range).utf16)[...])
+            range = known ?? now.range
+        } else {                                                              // không có ghi nhận khớp: dựng lại từ đầu
+            let before = units
+            map = EditorCore.LineMap(Array(storage.string.utf16), tab: config.options.columns)
+            range = known ?? EditorCore.changed(before, units)
+        }
         version += 1
         if textView.markedTextRange == nil { restyle(range) }
         updateNaturalWidth()
@@ -533,7 +557,7 @@ final class CodeEditorView: UIView, UITextViewDelegate {
         guard !applying else { return }
         seeded = true
         refresh(nil)                                                  // dán nhiều dòng, hoàn tác: định dạng lại đúng đoạn đã đổi
-        onChange?(storage.string)
+        report()
         reportSelection()
     }
 
@@ -567,7 +591,7 @@ private final class KeyRow: UIInputView {
         addSubview(scroll)
         let row = UIStackView()
         row.axis = .horizontal
-        row.spacing = 6
+        row.spacing = 0
         row.translatesAutoresizingMaskIntoConstraints = false
         scroll.addSubview(row)
         NSLayoutConstraint.activate([
@@ -595,7 +619,7 @@ private final class KeyRow: UIInputView {
         if let symbol { button.setImage(UIImage(systemName: symbol), for: .normal) }
         button.titleLabel?.font = .monospacedSystemFont(ofSize: 17, weight: .medium)
         button.accessibilityLabel = label
-        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 34).isActive = true
+        button.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
         button.addAction(UIAction { [weak self] _ in self?.send(command) }, for: .touchUpInside)
         return button
     }
@@ -694,8 +718,9 @@ struct CodeEditorBox: View {
     @State private var pickingFull = false
     @State private var place: NSRange?
 
+    @State private var loadedTheme: CodeTheme?
     private var config: CodeEditorConfig {
-        CodeEditorConfig(fontIndex: font, size: size, palette: palette, theme: CodeTheme.named(theme, home: Explorer.home),
+        CodeEditorConfig(fontIndex: font, size: size, palette: palette, theme: theme.isEmpty ? nil : loadedTheme,
                          options: EditorCore.Options(width: indent, soft: softTabs, autoIndent: autoIndent && lua, autoBrackets: autoBrackets),
                          lineNumbers: lineNumbers, wraps: wordWrap, hanging: hangingIndent, invisibles: invisibles,
                          spellCheck: spellCheck, correction: correction, capitalize: capitalize, readOnly: readOnly, keyRow: keyRow, lua: lua)
@@ -710,12 +735,17 @@ struct CodeEditorBox: View {
             .frame(minHeight: minHeight)
             .clipShape(RoundedRectangle(cornerRadius: 8))
         }
+        .task(id: theme) {
+            let name = theme
+            let got = await Task.detached(priority: .userInitiated) { CodeTheme.named(name, home: Explorer.home) }.value
+            if !Task.isCancelled { loadedTheme = got }
+        }
         .fullScreenCover(isPresented: $expanded, onDismiss: { inline.selection = place }) {
             NavStack {
                 VStack(spacing: 0) {
                     bar(full, picking: $pickingFull, expand: nil).padding(.horizontal, 10).padding(.vertical, 6)
                     CodeEditor(text: $text, config: config, proxy: full, label: title)
-                        .ignoresSafeArea(edges: .bottom)
+                        .ignoresSafeArea(.container, edges: .bottom)          // tràn xuống dưới vạch Home, nhưng vẫn co lại khi bàn phím hiện
                         .onAppear { DispatchQueue.main.async { full.selection = place } }
                 }
                 .navigationTitle(title)

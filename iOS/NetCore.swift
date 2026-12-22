@@ -18,6 +18,59 @@ struct NetPorts: Equatable {
         for (name, p) in [("port", web), ("udp_port", udp), ("webdav_port", webdav), ("log_port", log)] where !(1024 ... 65535).contains(p) { return .range(name) }
         return Set([web, webdav, log]).count == 3 ? nil : .clash
     }
+    /// Vướng mắc của riêng một dịch vụ: cổng của nó sai khoảng hoặc trùng cổng TCP khác.
+    func problem(of s: NetService) -> Problem? {
+        func check(_ name: String, _ p: Int, _ others: [Int]) -> Problem? { !(1024 ... 65535).contains(p) ? .range(name) : others.contains(p) ? .clash : nil }
+        switch s {
+        case .discovery: return check("udp_port", udp, [])
+        case .webdav: return check("webdav_port", webdav, [web, log])
+        case .log: return check("log_port", log, [web, webdav])
+        case .touchelf: return nil
+        }
+    }
+}
+
+/// Các dịch vụ chạy kèm máy chủ Web Control. rawValue = khoá bật/tắt trong UserDefaults.
+enum NetService: String, CaseIterable, Identifiable {
+    case discovery = "netDiscovery", webdav = "netWebDAV", log = "netLogPort", touchelf = "netTouchElf"
+    var id: String { rawValue }
+    var defaultOn: Bool { self == .discovery }
+}
+
+/// Dịch vụ nào phải dừng/dựng khi cài đặt đổi. So từng dịch vụ với cấu hình đã áp cho CHÍNH nó: dịch vụ khác đổi thì kết nối đang mở, máy đã
+/// cho phép và cổng đang nghe của nó giữ nguyên.
+struct NetPlan: Equatable {
+    struct Setup: Equatable { var port: Int; var tls = false }
+    struct Step: Equatable {
+        var stop: [NetService] = []                        // đã tắt trong cài đặt
+        var start: [NetService: Setup] = [:]               // dựng mới hoặc dựng lại với cấu hình này
+        var refused: [NetService: NetPorts.Problem] = [:]  // không dựng được với cấu hình hiện tại (bản đang chạy bằng cấu hình cũ phải dừng)
+    }
+    var setups: [NetService: Setup] = [:]
+    var problems: [NetService: NetPorts.Problem] = [:]
+
+    init(ports: NetPorts, on: Set<NetService>, tls: Bool) {
+        for s in on {
+            switch s {
+            case .discovery: setups[s] = Setup(port: ports.udp)
+            case .webdav: setups[s] = Setup(port: ports.webdav, tls: tls)
+            case .log: setups[s] = Setup(port: ports.log)
+            case .touchelf: setups[s] = Setup(port: LanDiscovery.touchElfHTTP)
+            }
+            problems[s] = ports.problem(of: s)
+        }
+    }
+
+    /// `applied`: cấu hình đang chạy, hoặc đã thử mở mà không được (không tự thử lại; người dùng bấm Thử lại).
+    func step(from applied: [NetService: Setup]) -> Step {
+        var r = Step()
+        for s in NetService.allCases {
+            guard let want = setups[s] else { r.stop.append(s); continue }
+            if applied[s] == want { continue }
+            if let p = problems[s] { r.refused[s] = p } else { r.start[s] = want }
+        }
+        return r
+    }
 }
 
 enum LanAddress {
@@ -118,7 +171,7 @@ struct RateGate {
 
 /// Máy tính được phép dùng cổng TouchElf (giao thức đó không có đăng nhập). Bản gốc mở cho mọi máy trong LAN; XtouchPR yêu cầu người
 /// dùng bấm "Cho phép" trên thiết bị cho từng địa chỉ, có hạn, thu hồi được, mất khi tắt dịch vụ.
-struct PeerTrust {
+struct PeerTrust: Equatable {
     static let lifetime: TimeInterval = 8 * 3600
     static let maxPending = 8
     private(set) var pending: [String] = []
@@ -126,7 +179,7 @@ struct PeerTrust {
 
     /// true = được phục vụ. false = ghi vào danh sách chờ duyệt.
     mutating func check(_ ip: String, now: Date = Date()) -> Bool {
-        allowed = allowed.filter { $0.value > now }
+        expire(now: now)
         if allowed[ip] != nil { return true }
         if LanAddress.isLocal(ip), !pending.contains(ip) {
             if pending.count >= Self.maxPending { pending.removeFirst() }
@@ -139,6 +192,7 @@ struct PeerTrust {
         pending.removeAll { $0 == ip }
         allowed[ip] = now.addingTimeInterval(Self.lifetime)
     }
+    mutating func expire(now: Date = Date()) { if allowed.values.contains(where: { $0 <= now }) { allowed = allowed.filter { $0.value > now } } }
     mutating func revoke(_ ip: String) { pending.removeAll { $0 == ip }; allowed[ip] = nil }
     mutating func reset() { pending = []; allowed = [:] }
 }

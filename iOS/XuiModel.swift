@@ -312,13 +312,31 @@ enum XuiRules {
     /// Số ô Radio/Checkbox trên một dòng: 2 trên iPhone, 4 trên iPad, tối đa 12.
     static func perLine(_ c: XuiCell, pad: Bool) -> Int { min(max(c.count("numPerLine") ?? (pad ? 4 : 2), 1), 12) }
 
-    /// Kiểm chữ nhập (TextField/EditableList): nil = được. `validationRegex` khớp TOÀN chuỗi hay một phần không nêu rõ — dùng tìm thấy ở bất kỳ đâu
-    /// (mẫu tự neo ^…$ khi cần); mẫu hỏng coi như không có.
-    static func problem(_ c: XuiCell, _ s: String) -> String? {
+    /// Kiểm chữ nhập (TextField/TextArea/EditableList): nil = được. `validationRegex` khớp TOÀN chuỗi hay một phần không nêu rõ — dùng tìm thấy ở bất kỳ đâu
+    /// (mẫu tự neo ^…$ khi cần). Mẫu có thể chạy rất lâu: gọi ngoài main (XuiCheck), quá `budget` giây thì dừng và báo.
+    static func problem(_ c: XuiCell, _ s: String, budget: TimeInterval = 1) -> String? {
         if c.kind != .EditableList, let max = c.count("maxLength"), s.unicodeScalars.count > max { return String(format: tr("Tối đa %d ký tự"), max) }
-        if let p = c["validationRegex"]?.string, !p.isEmpty, s.utf16.count <= 65_536, let re = try? NSRegularExpression(pattern: p),
-           re.firstMatch(in: s, range: NSRange(s.startIndex..., in: s)) == nil { return tr("Giá trị không đúng định dạng yêu cầu") }
-        return nil
+        guard let p = c["validationRegex"]?.string, !p.isEmpty, let re = regex(p) else { return nil }
+        guard s.utf16.count <= checkLimit else { return String(format: tr("Tối đa %d ký tự"), checkLimit) }
+        let deadline = Date().addingTimeInterval(budget)
+        var hit = false, late = false
+        re.enumerateMatches(in: s, options: [.reportProgress], range: NSRange(s.startIndex..., in: s)) { m, _, stop in
+            if m != nil { hit = true; stop.pointee = true } else if Date() > deadline { late = true; stop.pointee = true }
+        }
+        return hit ? nil : late ? tr("Biểu thức chạy quá lâu — đã dừng, không lưu.") : tr("Giá trị không đúng định dạng yêu cầu")
+    }
+    static let checkLimit = 65_536
+    /// Mẫu của người viết cấu hình bị hỏng: không khoá người dùng, nhưng nói rõ là không kiểm được.
+    static func warning(_ c: XuiCell) -> String? {
+        guard let p = c["validationRegex"]?.string, !p.isEmpty, regex(p) == nil else { return nil }
+        return tr("Cấu hình ghi mẫu kiểm tra (validationRegex) không hợp lệ nên không kiểm được nội dung.")
+    }
+    private static let compiled = NSCache<NSString, NSRegularExpression>()
+    private static func regex(_ p: String) -> NSRegularExpression? {
+        if let r = compiled.object(forKey: p as NSString) { return r }
+        guard let r = try? NSRegularExpression(pattern: p) else { return nil }
+        compiled.setObject(r, forKey: p as NSString)
+        return r
     }
 
     // Ngày giờ

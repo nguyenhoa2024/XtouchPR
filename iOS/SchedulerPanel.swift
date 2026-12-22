@@ -4,6 +4,7 @@ import SwiftUI
 @MainActor
 struct SchedulerPanel: View {
     @ObservedObject private var scheduler = Scheduler.shared
+    @ObservedObject private var background = BackgroundScheduler.shared
     @State private var editing: ScheduledTask? = nil
     @State private var showAdd = false
 
@@ -34,6 +35,9 @@ struct SchedulerPanel: View {
             historySection
         }
         .navigationTitle(tr("Lập lịch"))
+        // Gửi lại lịch nền khi mở màn hình hoặc hạn sớm nhất đổi: trạng thái hiện ra là câu trả lời của hệ thống cho lịch hiện tại.
+        .onAppear(perform: submitBackground)
+        .onChange(of: scheduler.earliestDeadline()) { _ in submitBackground() }
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
                 Button { showAdd = true } label: { Image(systemName: "plus") }
@@ -109,24 +113,39 @@ struct SchedulerPanel: View {
                 get: { scheduler.backgroundEnabled },
                 set: { v in
                     scheduler.backgroundEnabled = v
-                    #if os(iOS)
-                    if v { BackgroundScheduler.shared.scheduleIfNeeded() } else { BackgroundScheduler.shared.cancelAll() }
-                    #endif
+                    if v { submitBackground() } else { background.cancelAll() }
                 }))
             #if os(iOS)
-            let reason = BackgroundScheduler.shared.unavailableReason
-            if reason.isEmpty {
-                Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle")
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else {
-                Label(reason, systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundStyle(.orange)
-            }
+            backgroundStatus.font(.footnote)
             #endif
             Text(tr("iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây."))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }
+
+    private func submitBackground() { if scheduler.backgroundEnabled { background.scheduleIfNeeded() } }
+
+    #if os(iOS)
+    /// Đăng ký được mới chỉ là điều kiện cần; "Sẵn sàng" chỉ hiện khi hệ thống đã nhận lịch.
+    @ViewBuilder private var backgroundStatus: some View {
+        let reason = background.unavailableReason
+        if !reason.isEmpty { Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        else if !scheduler.backgroundEnabled { Text(tr("Đã đăng ký với hệ thống — bật công tắc để gửi lịch.")).foregroundStyle(.secondary) }
+        else {
+            switch background.submission {
+            case .none: Text(tr("Đang gửi lịch cho hệ thống…")).foregroundStyle(.secondary)
+            case .idle: Text(tr("Chưa có tác vụ nào bật nên chưa gửi lịch nền.")).foregroundStyle(.secondary)
+            case .unverified: Label(tr("Chưa xác minh giấy phép."), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .accepted(let date):
+                Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle").foregroundStyle(.secondary)
+                Text(tr("Kế tiếp: ") + date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
+            case .rejected(let why):
+                Label(String(format: tr("Hệ thống từ chối lịch chạy nền: %@"), why), systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                Button(tr("Thử lại"), action: submitBackground)
+            }
+        }
+    }
+    #endif
 
     private var historySection: some View {
         Section(tr("Lịch sử chạy")) {

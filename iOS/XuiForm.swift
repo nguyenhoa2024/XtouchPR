@@ -143,7 +143,7 @@ final class XuiPage: ObservableObject {
                 case .failure(let e): self.note = e.message
                 }
             }
-        case .mail(let m): XuiMail.compose(m, bundle: bundle) { self.note = $0 }
+        case .mail(let m): Task { @MainActor in XuiMail.compose(m, bundle: bundle) { self.note = $0 } }
         case .command: note = tr("iOS không cho ứng dụng chạy lệnh hệ thống (RunCommand).")
         case .missing(let k): note = String(format: tr("Nút thiếu tham số “%@”."), k)
         case .unknown(let a): note = String(format: tr("Không có hành động “%@”."), a)
@@ -169,23 +169,78 @@ final class XuiPage: ObservableObject {
     }
 }
 
-private enum XuiMail {
+/// Kiểm nội dung ngoài main, 0,2 giây sau lần gõ cuối; kết quả của nội dung cũ bị bỏ.
+@MainActor private final class XuiCheck: ObservableObject {
+    @Published private(set) var problem: String?
+    @Published private(set) var checked: String?
+    private var task: Task<Void, Never>?
+    func run(_ cell: XuiCell, _ text: String) {
+        task?.cancel()
+        task = Task { [weak self] in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled else { return }
+            let p = await Task.detached(priority: .userInitiated) { XuiRules.problem(cell, text) }.value
+            guard !Task.isCancelled else { return }
+            self?.problem = p; self?.checked = text
+        }
+    }
+    func passed(_ text: String) -> Bool { problem == nil && checked.map { $0.utf8.elementsEqual(text.utf8) } == true }
+}
+
+/// Hộp nhập một dòng bằng UIAlertController: ô nhập trong `.alert` của SwiftUI chỉ có từ iOS 16.
+@MainActor private func xuiAsk(_ cell: XuiCell, text: String, fail: (String) -> Void, done: @escaping (String) -> Void) {
+    guard let top = topViewController() else { fail(tr("Không hiện được hộp nhập — hãy thử lại.")); return }
+    let a = UIAlertController(title: cell.text("prompt"), message: cell.text("message"), preferredStyle: .alert)
+    a.addTextField { f in
+        f.text = text; f.placeholder = cell.text("placeholder"); f.isSecureTextEntry = cell.flag("isSecure"); f.keyboardType = xuiKeyboard(cell.text("keyboard"))
+        f.autocapitalizationType = .none; f.autocorrectionType = .no; f.clearButtonMode = .whileEditing
+    }
+    a.addAction(UIAlertAction(title: cell["cancelTitle"]?.string ?? tr("Hủy"), style: .cancel))
+    a.addAction(UIAlertAction(title: cell["okTitle"]?.string ?? tr("Lưu"), style: .default) { [weak a] _ in done(a?.textFields?.first?.text ?? "") })
+    top.present(a, animated: true)
+}
+
+@MainActor private enum XuiMail {
     private final class Delegate: NSObject, MFMailComposeViewControllerDelegate {
-        func mailComposeController(_ c: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) { c.dismiss(animated: true) }
+        var report: ((String) -> Void)?
+        func mailComposeController(_ c: MFMailComposeViewController, didFinishWith result: MFMailComposeResult, error: Error?) {
+            let failed = result == .failed || error != nil, text = error?.localizedDescription, tell = report
+            report = nil
+            c.dismiss(animated: true) { if failed { tell?(text ?? tr("Không gửi được thư.")) } }
+        }
     }
     private static let delegate = Delegate()
 
-    static func compose(_ m: XuiRules.Mail, bundle: URL, fail: (String) -> Void) {
-        guard MFMailComposeViewController.canSendMail(), let top = topViewController() else { fail(tr("Máy chưa cài tài khoản thư.")); return }
-        let vc = MFMailComposeViewController()
-        vc.mailComposeDelegate = delegate
-        vc.setSubject(m.subject); vc.setToRecipients(m.to); vc.setCcRecipients(m.cc); vc.setBccRecipients(m.bcc)
-        for a in m.attachments {
-            guard let url = XppPackage.file(bundle, a) ?? PathBytes.inside(a, Explorer.home.path).flatMap({ WebApiCompat.selectedScript($0, root: Explorer.home) }),
-                  let data = try? Data(contentsOf: url, options: .mappedIfSafe) else { fail(String(format: tr("Không đọc được tệp đính kèm %@."), a)); return }
-            vc.addAttachmentData(data, mimeType: "application/octet-stream", fileName: url.lastPathComponent)
+    static func compose(_ m: XuiRules.Mail, bundle: URL, fail: @escaping (String) -> Void) {
+        guard MFMailComposeViewController.canSendMail() else { fail(tr("Máy chưa cài tài khoản thư.")); return }
+        Task {
+            let got = await Task.detached(priority: .userInitiated) { Result { try files(m.attachments, bundle) } }.value
+            switch got {
+            case .failure(let e): fail(e.localizedDescription)
+            case .success(let list):
+                guard let top = topViewController() else { fail(tr("Không mở được khung soạn thư — hãy thử lại.")); return }
+                let vc = MFMailComposeViewController()
+                delegate.report = fail
+                vc.mailComposeDelegate = delegate
+                vc.setSubject(m.subject); vc.setToRecipients(m.to); vc.setCcRecipients(m.cc); vc.setBccRecipients(m.bcc)
+                for f in list { vc.addAttachmentData(f.data, mimeType: "application/octet-stream", fileName: f.name) }
+                top.present(vc, animated: true)
+            }
         }
-        top.present(vc, animated: true)
+    }
+    /// Đọc ngoài main; cộng dung lượng TRƯỚC khi đọc. Trần 20 MB: hộp thư thường chặn trên 25 MB, và dữ liệu nằm trọn trong bộ nhớ tới khi gửi xong.
+    nonisolated private static func files(_ paths: [String], _ bundle: URL) throws -> [(name: String, data: Data)] {
+        var urls: [URL] = [], total = 0
+        for a in paths {
+            guard let url = XppPackage.file(bundle, a) ?? PathBytes.inside(a, Explorer.home.path).flatMap({ WebApiCompat.selectedScript($0, root: Explorer.home) }),
+                  let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize else { throw XppPackage.Failure(message: String(format: tr("Không đọc được tệp đính kèm %@."), a)) }
+            total += size; urls.append(url)
+            guard total <= 20 << 20 else { throw XppPackage.Failure(message: String(format: tr("Tệp đính kèm vượt quá %d MB."), 20)) }
+        }
+        return try urls.map { u in
+            guard let d = try? Data(contentsOf: u) else { throw XppPackage.Failure(message: String(format: tr("Không đọc được tệp đính kèm %@."), u.lastPathComponent)) }
+            return (u.lastPathComponent, d)
+        }
     }
 }
 
@@ -403,7 +458,10 @@ private struct XuiRow: View {
             if cell.flag("autoRepeat", true) {
                 Stepper(cell.label, onIncrement: up, onDecrement: down).labelsHidden()
             } else {
-                HStack(spacing: 18) { Button(action: down) { Image(systemName: "minus") }; Button(action: up) { Image(systemName: "plus") } }.buttonStyle(.borderless).padding(.leading, 8)
+                HStack(spacing: 4) {
+                    Button(action: down) { Image(systemName: "minus").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel(String(format: tr("Giảm %@"), cell.label))
+                    Button(action: up) { Image(systemName: "plus").frame(width: 44, height: 44).contentShape(Rectangle()) }.accessibilityLabel(String(format: tr("Tăng %@"), cell.label))
+                }.buttonStyle(.borderless).accessibilityValue(shown)
             }
         }.disabled(cell.readonly)
     }
@@ -585,6 +643,7 @@ private struct XuiListEditor: View {
     @State private var editing: Int?                                    // -1 = thêm mới
     @State private var before: [String] = []                            // danh sách lúc mở hộp sửa: script có thể đổi trong lúc đó
     @State private var draft = ""
+    @StateObject private var check = XuiCheck()
     private var items: [String] { (page.value(cell)?.array ?? []).map(\.text) }
     private func save(_ v: [String]) { page.set(cell, .array(v.map { .string($0) })) }
 
@@ -610,7 +669,8 @@ private struct XuiListEditor: View {
                     Section { TextField(tr("Nội dung"), text: $draft).textInputAutocapitalization(.never).mocAutocorrectionDisabled() } footer: {
                         VStack(alignment: .leading, spacing: 6) {
                             if !cell.text("itemFooterText").isEmpty { Text(cell.text("itemFooterText")) }
-                            if let p = XuiRules.problem(cell, draft), !draft.isEmpty { Text(p).foregroundColor(.red) }
+                            if let p = check.problem, !draft.isEmpty { Text(p).foregroundColor(.red) }
+                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(.orange) }
                         }
                     }
                 }
@@ -625,9 +685,11 @@ private struct XuiListEditor: View {
                                 page.note = tr("Danh sách vừa bị script thay đổi — hãy mở lại mục cần sửa."); return
                             }
                             save(v)
-                        }.disabled(XuiRules.problem(cell, draft) != nil)
+                        }.disabled(!check.passed(draft))
                     }
                 }
+                .onAppear { check.run(cell, draft) }
+                .onChange(of: draft) { check.run(cell, $0) }
             }
         }
     }
@@ -712,8 +774,6 @@ private struct XuiTextField: View {
     let cell: XuiCell
     let theme: XuiTheme
     @State private var text = ""
-    @State private var asking = false
-    @State private var draft = ""
     @FocusState private var focused: Bool
     @State private var base = ""                                        // giá trị lúc bắt đầu gõ: chỉ ghi khi người dùng thật sự sửa
     private var asks: Bool { !cell.text("prompt").isEmpty || !cell.text("message").isEmpty }
@@ -723,7 +783,7 @@ private struct XuiTextField: View {
         HStack(spacing: 12) {
             XuiTitle(cell: cell, theme: theme)
             if asks {
-                Button { draft = stored; asking = true } label: {
+                Button { xuiAsk(cell, text: stored, fail: { page.note = $0 }, done: save) } label: {
                     Text(stored.isEmpty ? cell.text("placeholder") : cell.flag("isSecure") ? "••••••" : stored).lineLimit(1)
                         .foregroundColor(stored.isEmpty ? theme.tint("placeholderColor") ?? .secondary : theme.tint("textColor") ?? .primary)
                         .frame(maxWidth: .infinity, alignment: xuiAlignment(cell.text("alignment")).frame).contentShape(Rectangle())
@@ -739,11 +799,6 @@ private struct XuiTextField: View {
         .onChange(of: stored) { v in if !focused || text == base { text = v; base = v } }
         .onChange(of: focused) { on in if on { base = stored; text = stored } else { commit() } }
         .onDisappear(perform: commit)
-        .alert(cell.text("prompt"), isPresented: $asking) {
-            field($draft)
-            Button(cell["okTitle"]?.string ?? tr("Lưu")) { save(draft) }
-            Button(cell["cancelTitle"]?.string ?? tr("Hủy"), role: .cancel) {}
-        } message: { Text(cell.text("message")) }
     }
 
     private var clears: Bool {
@@ -766,8 +821,11 @@ private struct XuiTextField: View {
         if text == base { text = stored; base = stored } else { base = text; save(text) }
     }
     private func save(_ s: String) {
-        if let p = XuiRules.problem(cell, s) { page.note = p; text = stored; return }
-        page.set(cell, .string(s))
+        let cell = cell, page = page
+        Task {
+            let p = await Task.detached(priority: .userInitiated) { XuiRules.problem(cell, s) }.value
+            if let p { page.note = p; if text == s { text = stored; base = stored } } else { page.set(cell, .string(s)) }
+        }
     }
 }
 
@@ -777,6 +835,9 @@ private struct XuiTextArea: View {
     let theme: XuiTheme
     @State private var text = ""
     @State private var ready = false
+    @State private var base = ""                                        // giá trị lúc mở; script đổi khi chưa sửa gì thì hiện theo giá trị mới
+    @StateObject private var check = XuiCheck()
+    private var stored: String { page.value(cell)?.text ?? "" }
     private var capital: TextInputAutocapitalization {
         switch cell.text("autoCapitalization").lowercased() {
         case "sentences": return .sentences
@@ -789,13 +850,26 @@ private struct XuiTextArea: View {
         TextEditor(text: $text).padding(.horizontal, 8).keyboardType(xuiKeyboard(cell.text("keyboard"))).textInputAutocapitalization(capital)
             .mocAutocorrectionDisabled(cell.text("autoCorrection").lowercased() == "no").foregroundColor(theme.tint("textColor") ?? .primary)
             .disabled(cell.readonly)
-            .safeAreaInset(edge: .bottom) { if let p = XuiRules.problem(cell, text) { Text(p).font(.footnote).foregroundColor(.red).padding(8) } }
-            .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
-            .onAppear { if !ready { text = page.value(cell)?.text ?? ""; ready = true } }
-            .onDisappear {
-                guard ready, text != page.value(cell)?.text ?? "" else { return }
-                if let p = XuiRules.problem(cell, text) { page.note = p } else { page.set(cell, .string(text)) }
+            .safeAreaInset(edge: .bottom) {
+                if let p = check.problem { Text(p).font(.footnote).foregroundColor(.red).padding(8) }
+                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(.orange).padding(8) }
             }
+            .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+            .onAppear { if !ready { text = stored; base = stored; ready = true } }
+            .onChange(of: text) { if ready { check.run(cell, $0) } }
+            .onChange(of: stored) { v in if text == base { text = v; base = v } }
+            .onDisappear(perform: commit)
+    }
+    /// Rời màn hình: chỉ ghi khi người dùng đã sửa. Giá trị vừa bị nơi khác đổi thì giữ bản người dùng sửa và nói rõ.
+    private func commit() {
+        guard ready, !cell.readonly, text != base else { return }
+        let cell = cell, page = page, value = text, moved = stored != base
+        base = text
+        Task {
+            if let p = await Task.detached(priority: .userInitiated, operation: { XuiRules.problem(cell, value) }).value { page.note = p; return }
+            page.set(cell, .string(value))
+            if moved { page.note = String(format: tr("“%@” vừa bị script đổi; đã lưu bản bạn sửa."), cell.label) }
+        }
     }
 }
 
@@ -804,31 +878,52 @@ private struct XuiPicture: View {
     let path: String?
     let source: String
     let height: CGFloat?
-    @State private var data: Data?
+    private enum Content { case still(UIImage), moving(Data) }
+    @State private var content: Content?
     @State private var failed = false
+    @Environment(\.displayScale) private var scale
     var body: some View {
         Group {
-            if let data { XuiAnimated(data: data) }
-            else if failed { Label(String(format: tr("Không mở được %@."), source), systemImage: "photo").font(.footnote).foregroundColor(.secondary) }
-            else { ProgressView() }
+            switch content {
+            case .still(let i): Image(uiImage: i).resizable().scaledToFit()
+            case .moving(let d): XuiAnimated(data: d)
+            case nil:
+                if failed { Label(String(format: tr("Không mở được %@."), source), systemImage: "photo").font(.footnote).foregroundColor(.secondary) } else { ProgressView() }
+            }
         }
         .frame(maxWidth: .infinity).frame(height: height ?? 160)
         .task(id: source) { await load() }
     }
+    private static let web = BoundedHTTP(.default)
     private func load() async {
+        let side = max(UIScreen.main.bounds.width, UIScreen.main.bounds.height) * scale
         do {
+            let raw: Data
             if let path {
-                data = try await Task.detached { () -> Data in
-                    let d = try Data(contentsOf: URL(fileURLWithPath: path), options: .mappedIfSafe)
-                    guard d.count <= 32 << 20 else { throw CocoaError(.fileReadTooLarge) }
-                    return d
+                raw = try await Task.detached { () -> Data in
+                    let u = URL(fileURLWithPath: path)
+                    guard try u.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? .max <= 32 << 20 else { throw CocoaError(.fileReadTooLarge) }
+                    return try Data(contentsOf: u, options: .mappedIfSafe)
                 }.value
             } else if case .web(let u) = XuiRules.target(source) {
-                let (d, r) = try await URLSession.shared.data(for: URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20))
-                guard (r as? HTTPURLResponse)?.statusCode == 200, d.count <= 32 << 20 else { throw CocoaError(.fileReadUnknown) }
-                data = d
-            } else { failed = true }
-        } catch { if !(error is CancellationError) { failed = true } }
+                let reply = try await Self.web.load(URLRequest(url: u, cachePolicy: .returnCacheDataElseLoad, timeoutInterval: 20), limit: 32 << 20)
+                guard reply.status == 200 else { throw CocoaError(.fileReadUnknown) }
+                raw = reply.body
+            } else { failed = true; return }
+            let made = try await Task.detached(priority: .userInitiated) { try XuiPicture.decode(raw, side: side) }.value
+            if !Task.isCancelled { content = made }
+        } catch { if !(error is CancellationError), !Task.isCancelled { failed = true } }
+    }
+    /// Ảnh tĩnh: giải mã thẳng ở cỡ màn hình. Ảnh động: chỉ phát khi mỗi khung vừa phải (≤ 4 triệu điểm), quá thì hiện khung đầu.
+    nonisolated private static func decode(_ d: Data, side: CGFloat) throws -> Content {
+        guard let s = CGImageSourceCreateWithData(d as CFData, [kCGImageSourceShouldCache: false] as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
+        let p = CGImageSourceCopyPropertiesAtIndex(s, 0, nil) as? [CFString: Any]
+        let pixels = ((p?[kCGImagePropertyPixelWidth] as? NSNumber)?.doubleValue ?? 0) * ((p?[kCGImagePropertyPixelHeight] as? NSNumber)?.doubleValue ?? 0)
+        if CGImageSourceGetCount(s) > 1, pixels > 0, pixels <= 4_000_000 { return .moving(d) }
+        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true,
+                                        kCGImageSourceThumbnailMaxPixelSize: side]
+        guard let cg = CGImageSourceCreateThumbnailAtIndex(s, 0, options as CFDictionary) else { throw CocoaError(.fileReadCorruptFile) }
+        return .still(UIImage(cgImage: cg))
     }
 }
 private struct XuiAnimated: UIViewRepresentable {
@@ -841,10 +936,10 @@ private struct XuiAnimated: UIViewRepresentable {
         return v
     }
     func updateUIView(_ v: UIImageView, context: Context) { if v.tag != data.hashValue { show(v) } }
+    static func dismantleUIView(_ v: UIImageView, coordinator: ()) { v.tag = 0 }
     private func show(_ v: UIImageView) {
         v.tag = data.hashValue
         let mark = v.tag
-        guard let s = CGImageSourceCreateWithData(data as CFData, nil), CGImageSourceGetCount(s) > 1 else { v.image = UIImage(data: data); return }
         // Hệ thống giải mã từng khung khi tới lượt (không giữ mọi khung trong bộ nhớ); dừng khi view mất hoặc đổi ảnh.
         CGAnimateImageDataWithBlock(data as CFData, nil) { [weak v] _, image, stop in
             guard let v, v.tag == mark else { stop.pointee = true; return }
@@ -892,14 +987,19 @@ struct XuiFilePicker: View {
     var wantsFile = true
     let pick: (URL) -> Void
     let cancel: () -> Void
-    @State private var items: [(url: URL, dir: Bool)] = []
+    private struct Item: Identifiable { let url: URL, dir: Bool; var id: URL { url } }
+    @State private var items: [Item]?
+    @State private var problem: String?
     private var allowed: [String] { extensions.map { $0.hasPrefix(".") ? String($0.dropFirst()) : $0 } }
     private var top: Bool { PathBytes.inside(start.resolvingSymlinksInPath().path, Explorer.home.resolvingSymlinksInPath().path) == nil }
 
     var body: some View {
         List {
             if !top { Button { start = start.deletingLastPathComponent() } label: { Label(tr("Thư mục cha"), systemImage: "arrow.turn.left.up") } }
-            ForEach(items, id: \.url) { i in
+            if let problem { Text(problem).foregroundColor(.red) }
+            else if items == nil { ProgressView() }
+            else if items?.isEmpty == true { Text(tr("Thư mục trống")).foregroundColor(.secondary) }
+            ForEach(items ?? []) { i in
                 Button { if i.dir { start = i.url } else { pick(i.url) } } label: { Label(i.url.lastPathComponent, systemImage: i.dir ? "folder.fill" : "doc") }
             }
         }
@@ -908,16 +1008,23 @@ struct XuiFilePicker: View {
             ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: cancel) }
             ToolbarItem(placement: .confirmationAction) { if !wantsFile { Button(tr("Chọn thư mục này")) { pick(start) } } }
         }
-        .onAppear(perform: load).onChange(of: start) { _ in load() }
+        .task(id: start) { await load() }
     }
-    private func load() {
-        let found = (try? FileManager.default.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey], options: [.skipsHiddenFiles])) ?? []
-        items = found.compactMap { u in
-            let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey])
-            if v?.isDirectory == true { return (u, true) }
-            guard wantsFile, v?.isRegularFile == true, allowed.isEmpty || allowed.contains(where: { PathBytes.hasExtension(u.lastPathComponent, $0) }) else { return nil }
-            return (u, false)
-        }.sorted { ($0.dir ? 0 : 1, $0.url.lastPathComponent.lowercased()) < ($1.dir ? 0 : 1, $1.url.lastPathComponent.lowercased()) }
+    private func load() async {
+        items = nil; problem = nil
+        let start = start, wantsFile = wantsFile, allowed = allowed
+        let got = await Task.detached(priority: .userInitiated) { () -> Result<[Item], Error> in
+            Result {
+                try FileManager.default.contentsOfDirectory(at: start, includingPropertiesForKeys: [.isDirectoryKey, .isRegularFileKey], options: [.skipsHiddenFiles]).compactMap { u -> (Item, String)? in
+                    let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isRegularFileKey]), name = u.lastPathComponent
+                    if v?.isDirectory == true { return (Item(url: u, dir: true), name.lowercased()) }
+                    guard wantsFile, v?.isRegularFile == true, allowed.isEmpty || allowed.contains(where: { PathBytes.hasExtension(name, $0) }) else { return nil }
+                    return (Item(url: u, dir: false), name.lowercased())
+                }.sorted { ($0.0.dir ? 0 : 1, $0.1) < ($1.0.dir ? 0 : 1, $1.1) }.map(\.0)
+            }
+        }.value
+        guard !Task.isCancelled else { return }
+        switch got { case .success(let v): items = v; case .failure(let e): problem = e.localizedDescription }
     }
 }
 #endif
