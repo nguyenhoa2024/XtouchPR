@@ -207,9 +207,17 @@ static int l_load_uiimage(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"imag
 static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
 #define l_release_uiimage l_release_cgimage
 #endif
+/* The module "image.cv", made when a script asks for it: (E) -> table. */
+extern int moc_image_cv_kernels(lua_State *L);                               /* image_cv.c */
+extern int moc_load_compat_image_cv(lua_State *L);
+static int l_load_cv(lua_State *L){
+    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_cv_kernels(L); lua_setfield(L,1,"K");
+    if(moc_load_compat_image_cv(L)) return lua_error(L);
+    lua_pushvalue(L,1); lua_call(L,1,1); return 1;
+}
 static const luaL_Reg FNS[] = {
     {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
-    {"vision",l_vision}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {"vision",l_vision}, {"load_cv",l_load_cv}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);

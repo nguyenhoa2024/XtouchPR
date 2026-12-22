@@ -185,7 +185,7 @@ int main(int argc, char **argv){
     OK("local c = pasteboard.clear() assert(#c == 1 and c[1].type == 'public.utf8-plain-text' and c[1].data == 'xin\\0chào') assert(pasteboard.write_items({['public.png'] = '\\0\\255'}, {local_only = true, expiration_date = 5})) assert(not pasteboard.write_items({{}}) and not pasteboard.write_items({{a = 5}}))");
     if(!strstr(pb_last,"\"AP8=\"") || !strstr(pb_last,"\"local_only\":true") || !strstr(pb_last,"\"items\":[{")){ fails++; printf("FAIL pasteboard: %s\n", pb_last); }
     OK(
-        "assert(require('image.cv')==cv and require('image')==image and require('screen')==screen)\n"
+        "assert(require('image.cv')~=cv and require('image.cv')==require('image.cv') and require('image')==image and require('screen')==screen)\n"
         "local a=image.new(201,201) assert(select('#',a:qr_decode())==1 and a:qr_decode()==nil)\n"
         "assert(a:crop():width()==201 and a:crop(100,100,200,200):height()==101 and a:crop(200,200):width()==1)\n"
         "assert(#a:find_color({find_all=true,{0,0,0}})==100)\n"

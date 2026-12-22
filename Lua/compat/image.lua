@@ -57,6 +57,18 @@ do
   end
 end
 
+-- image.cv: the original's module (matrices, OpenCV names) is separate from the engine's own global `cv`, which works on pictures. Loaded on first use.
+local module
+local function mats() if not module then module = N.load_cv { cv = cv, is = is, take = take, image = image } end return module end
+package.preload['image.cv'] = mats
+function IM.cv_to_mat(self) return mats().from_image(self) end
+IM.cv_find_image_old = IM.cv_find_image
+-- (polygon[, options]) -> the places where this shape is found, best first: cv_find_shapes for a single shape
+function IM.cv_find_polygon(self, polygon, options)
+  if type(polygon) ~= 'table' then error(("bad argument #1 to 'cv_find_polygon' (table expected, got %s)"):format(polygon == nil and 'no value' or type(polygon)), 2) end
+  local found, picture = self:cv_find_shapes({ polygon }, options) if not found then return nil, picture end local list = found[1] table.sort(list, function(a, b) return a.diff_score < b.diff_score end) return list, picture
+end
+
 -- ---------- screen.* ----------
 screen.ORIENTATION_HOME_ON_BOTTOM, screen.ORIENTATION_HOME_ON_RIGHT, screen.ORIENTATION_HOME_ON_LEFT, screen.ORIENTATION_HOME_ON_TOP = 0, 1, 2, 3
 alias(screen, 'is_keeped', 'is_kept') alias(screen, 'is_colors', 'is_color') alias(screen, 'orientation', 'current_init_orien')
