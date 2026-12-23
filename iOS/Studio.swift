@@ -32,12 +32,13 @@ private struct StudioSource: View {
     @Binding var input: String
     @Binding var offer: Bool
     let ready: Bool
+    var title = tr("1 · Ảnh hoặc văn bản")
     @AppStorage("album") private var album = Sample.album
     @AppStorage("autoRun") private var autoRun = true
     @AppStorage("pasteDetect") private var pasteDetect = false
 
     var body: some View {
-        Section(tr("1 · Ảnh hoặc văn bản")) {
+        Section(title) {
             if album {
                 PhotoButton(selection: $photos, limit: 1) {
                     Label(tr("Chọn ảnh để đọc chữ"), systemImage: "photo")
@@ -136,24 +137,7 @@ struct Studio: View {
                            "BRIGHTUP", "BRIGHTDOWN", "SPOTLIGHT", "SHOW_HIDE_KEYBOARD"]
 
     var body: some View {
-        Form {
-            StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working)
-            Section(tr("2 · Lua")) {
-                editorRows
-                toolRows
-                previewRows
-                saveRows
-            }
-            Section(tr("3 · Kết quả")) {
-                if working { ProgressView() }
-                if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
-                if !output.isEmpty {
-                    Text(output).textSelection(.enabled)
-                    if #available(iOS 16, *) { ShareLink(item: output) }
-                    else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
-                }
-            }
-        }
+        Form { if file == nil { scratchSections } else { fileSections } }
         .disabled(working || !verified)
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
         .onDisappear { keepScratch(); left = loaded ? file.map { DraftStore.shared.leave($0, draft) } ?? 0 : 0 }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
@@ -179,23 +163,74 @@ struct Studio: View {
         }
     }
 
+    /// "Lua and OCR": text from a photo, a few lines of Lua, the result.
+    @ViewBuilder private var scratchSections: some View {
+        StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working)
+        Section(tr("2 · Lua")) {
+            editorRows
+            toolRows
+            previewRows
+            saveRows
+        }
+        Section(tr("3 · Kết quả")) {
+            if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
+            resultRows
+        }
+    }
+    /// A script of the list, "Edit": the code first, then saving and running it; the rest below.
+    @ViewBuilder private var fileSections: some View {
+        Section {
+            editorBox
+            saveFileRow
+            engineRows
+            if working || !output.isEmpty { resultRows }
+        }
+        Section(tr("Công cụ soạn thảo")) {
+            Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+            library
+            keyRow
+            toolRows
+            previewRows
+            Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
+        }
+        StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working, title: tr("Thử mã với ảnh hoặc văn bản"))
+        Section { Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded) }
+    }
+    @ViewBuilder private var resultRows: some View {
+        if working { ProgressView() }
+        if !output.isEmpty {
+            Text(output).textSelection(.enabled)
+            if #available(iOS 16, *) { ShareLink(item: output) }
+            else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
+        }
+    }
+
     // Tách khối: ViewBuilder của SDK cũ nhận tối đa 10 mục, và biểu thức lớn làm trình biên dịch quá thời gian.
-    @ViewBuilder private var editorRows: some View {
+    private var library: some View {
         NavigationLink(tr("Đoạn mã mẫu")) {
             SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home, locked: locked)
         }
+    }
+    @ViewBuilder private var editorRows: some View {
+        library
         Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
             Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
             Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
             Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
         }.disabled(locked)
         Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+        editorBox
+        keyRow
+    }
+    @ViewBuilder private var editorBox: some View {
         if let loadError {
             Text(loadError).foregroundColor(.red)
             Button(tr("Thử lại")) { attempt += 1 }
         } else if !loaded { ProgressView() }
         CodeEditorBox(text: $script, title: file?.lastPathComponent ?? tr("Script Lua"), readOnly: locked,
-                      minHeight: DeviceClass.isPad ? 420 : 260)
+                      minHeight: DeviceClass.isPad ? 420 : file == nil ? 260 : 360)
+    }
+    private var keyRow: some View {
         // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
         KeyPicker { name in script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n" }.equatable().disabled(locked)
     }
@@ -228,6 +263,10 @@ struct Studio: View {
     }
     @ViewBuilder private var saveRows: some View {
         Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
+        Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
+        engineRows
+    }
+    @ViewBuilder private var saveFileRow: some View {
         if let file {
             Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                 guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
@@ -246,8 +285,6 @@ struct Studio: View {
                 }
             }.disabled(!dirty || saving)
         }
-        Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
-        engineRows
     }
     /// "Test" của bản gốc: chạy bằng engine tự động hóa (touch/screen/…). Tệp: lưu trước rồi chạy chính tệp đó; bản nháp: chạy nội dung đang soạn.
     @ViewBuilder private var engineRows: some View {
