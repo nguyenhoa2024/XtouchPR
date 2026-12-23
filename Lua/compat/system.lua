@@ -103,7 +103,7 @@ do
     -- TrollStore signs what installd refuses, so it is asked first: installd takes the file away even when it refuses it. Without TrollStore, or for a package from the App Store (encrypted): installd.
     local by_store, why, code = P.root('package', { ['do'] = 'install', path = sys.realpath(path) or path, force = force == true }) if by_store then return true end
     if code ~= -1 and code ~= 2 and code ~= 8 then return false, why end
-    local done, why2 = ask('sys_install', { path = path }) if done then return true end return false, why2
+    local done, why2 = ask('sys_install', { path = P.readable(path) }) if done then return true end return false, why2
   end
 
   function app.bid_for_pid(...) local pid = math.tointeger(number('app.bid_for_pid', 1, 'pid', ...)) or -1 return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end

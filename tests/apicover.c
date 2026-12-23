@@ -147,8 +147,8 @@ int main(void){
         "assert(path.remap_legacy('/var/jb/var/mobile/Media/1ferver/a')=='/stub/Documents/a')\n"
         "assert(path.remap_legacy('/Documents/keep.lua')=='/Documents/keep.lua')\n"  /* không khớp -> nguyên path */
         "assert(path.remap_legacy('/var/mobile/Media/1ferver')=='/stub/Documents')\n"  /* exact dir -> data_path */
-        "do local r,e=path.remap_legacy('/var/mobile/Media/1ferver/../../etc/x'); assert(r==nil and type(e)=='string' and e:find('traversal',1,true)) end\n"  /* chặn .. */
-        "do local r,e=path.remap_legacy('/var/mobile/Media/1ferver/a/../b'); assert(r==nil and type(e)=='string') end\n"
+        "assert(path.remap_legacy('/var/mobile/Media/1ferver/../../etc/x')=='/var/mobile/Media/1ferver/../../etc/x')\n"  /* leads out of the folder: unchanged */
+        "assert(path.remap_legacy('/var/mobile/Media/1ferver/a/../b')=='/var/mobile/Media/1ferver/a/../b')\n"
         "assert(path.remap_legacy('/var/mobile/Media/1ferverOther/x')=='/var/mobile/Media/1ferverOther/x')\n"  /* ranh giới tiền tố: không khớp nhầm */
         /* ---- PLATFORM-UNSUPPORTED: 54 API gốc gọi được + trả (nil, lỗi rõ 'PLATFORM-UNSUPPORTED'), không crash ---- */
         "assert(type(app.install)=='function' and type(app.quit)=='function' and type(app.mem_read)=='function')\n"

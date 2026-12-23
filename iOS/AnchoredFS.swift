@@ -35,6 +35,21 @@ enum AnchoredFS {
 
     fileprivate static func fail(_ what: String, _ e: Int32 = errno) -> Failure { Failure(errno: e, what: what) }
 
+    /// `call` works on `name` in the open folder `dir`. Refused because that belongs to root: `HomeAccess`, then once more.
+    fileprivate static func again(_ dir: Int32, _ name: String, _ call: () -> Int32) -> Int32 {
+        let r = call(), e = errno
+        guard r < 0, HomeAccess.refused(e), let take = HomeAccess.take, let folder = path(dir), take(folder + "/" + name) else { errno = e; return r }
+        return call()
+    }
+    private static func path(_ dir: Int32) -> String? {
+        var b = [CChar](repeating: 0, count: Int(PATH_MAX) + 1)
+        #if canImport(Darwin)
+        return fcntl(dir, F_GETPATH, &b) == -1 ? nil : String(cString: b)
+        #else
+        return readlink("/proc/self/fd/\(dir)", &b, b.count - 1) <= 0 ? nil : String(cString: b)
+        #endif
+    }
+
     /// Thành phần hợp lệ: không rỗng, không ".", "..", không chứa byte "/" hay NUL. Kiểm theo BYTE (`PathBytes`, R39):
     /// "a/\u{301}b" là MỘT Character chứa "/" — `contains("/")` không thấy nhưng kernel vẫn tách tại đó.
     static func valid(_ name: String) -> Bool {
@@ -58,7 +73,7 @@ enum AnchoredFS {
     /// Mở thư mục con `name` của `dir` KHÔNG theo symlink.
     static func openDir(_ dir: Dir, _ name: String) throws -> Dir {
         guard valid(name) else { throw Failure(errno: EINVAL, what: "tên không hợp lệ") }        // ".." không bao giờ đi lên khỏi gốc
-        let fd = openat(dir.fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+        let fd = again(dir.fd, name) { openat(dir.fd, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC) }
         guard fd >= 0 else { throw fail("mở thư mục \(name)") }
         return Dir(fd)
     }
@@ -68,7 +83,7 @@ enum AnchoredFS {
         var cur = root
         for c in comps {
             guard valid(c) else { throw Failure(errno: EINVAL, what: "đường dẫn không hợp lệ") }
-            if create && mkdirat(cur.fd, c, 0o755) != 0 && errno != EEXIST { throw fail("tạo thư mục \(c)") }
+            if create && again(cur.fd, c, { mkdirat(cur.fd, c, 0o755) }) != 0 && errno != EEXIST { throw fail("tạo thư mục \(c)") }
             cur = try openDir(cur, c)
         }
         return cur
@@ -78,7 +93,7 @@ enum AnchoredFS {
     static func statAt(_ dir: Dir, _ name: String) throws -> stat? {
         guard valid(name) else { throw Failure(errno: EINVAL, what: "tên không hợp lệ") }
         var st = stat()
-        if fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) == 0 { return st }
+        if again(dir.fd, name, { fstatat(dir.fd, name, &st, AT_SYMLINK_NOFOLLOW) }) == 0 { return st }
         if errno == ENOENT { return nil }
         throw fail("đọc thông tin \(name)")
     }
@@ -133,7 +148,7 @@ enum AnchoredFS {
             if isLink(st) { throw Failure(errno: ELOOP, what: "path is symlink") }
         }
         let tmp = tempName()
-        let fd = openat(dir.fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        let fd = again(dir.fd, tmp) { openat(dir.fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644) }
         guard fd >= 0 else { throw fail("tạo tệp tạm") }
         let ok = writeAll(fd, data)
         let e = errno
@@ -160,7 +175,8 @@ enum AnchoredFS {
             self.dir = dir
             self.name = name
             tmp = AnchoredFS.tempName()
-            fd = openat(dir.fd, tmp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+            let temp = tmp
+            fd = AnchoredFS.again(dir.fd, temp) { openat(dir.fd, temp, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644) }
             guard fd >= 0 else { throw AnchoredFS.fail("tạo tệp tạm") }
         }
 
@@ -210,7 +226,7 @@ enum AnchoredFS {
     /// Mở tệp thường để đọc (không theo symlink, không chặn ở FIFO). Trả (fd, thông tin); nơi gọi đóng fd.
     static func openRegular(root: Dir, _ comps: [String]) throws -> (fd: Int32, st: stat) {
         let (dir, name) = try parent(root, comps, create: false)
-        let fd = openat(dir.fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let fd = again(dir.fd, name) { openat(dir.fd, name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) }
         guard fd >= 0 else { throw fail("mở \(name)") }
         var st = stat()
         guard fstat(fd, &st) == 0, isReg(st) else { close(fd); throw Failure(errno: EINVAL, what: "không phải tệp thường") }
@@ -220,7 +236,7 @@ enum AnchoredFS {
     /// Tạo tệp MỚI (O_EXCL, không theo liên kết) để đọc/ghi; nơi gọi đóng fd.
     static func createNew(root: Dir, _ comps: [String]) throws -> Int32 {
         let (dir, name) = try parent(root, comps, create: false)
-        let fd = openat(dir.fd, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644)
+        let fd = again(dir.fd, name) { openat(dir.fd, name, O_RDWR | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o644) }
         guard fd >= 0 else { throw fail("tạo \(name)") }
         return fd
     }
@@ -236,13 +252,13 @@ enum AnchoredFS {
     static func removeAt(_ dir: Dir, _ name: String, depth: Int = 0) throws {
         guard let st = try statAt(dir, name) else { throw Failure(errno: ENOENT, what: "không có \(name)") }
         if !isDir(st) {
-            guard unlinkat(dir.fd, name, 0) == 0 else { throw fail("xoá \(name)") }
+            guard again(dir.fd, name, { unlinkat(dir.fd, name, 0) }) == 0 else { throw fail("xoá \(name)") }
             return
         }
         guard depth < maxDepth else { throw Failure(errno: ELOOP, what: "cây thư mục quá sâu") }
         let sub = try openDir(dir, name)
         for child in try entries(sub) { try removeAt(sub, child, depth: depth + 1) }
-        guard unlinkat(dir.fd, name, AT_REMOVEDIR) == 0 else { throw fail("xoá thư mục \(name)") }
+        guard again(dir.fd, name, { unlinkat(dir.fd, name, AT_REMOVEDIR) }) == 0 else { throw fail("xoá thư mục \(name)") }
     }
 
     /// Tên các mục trong thư mục (trừ "." ".."), đọc qua bản sao fd. `readdir` trả NULL: errno = 0 là hết thư mục,
@@ -280,20 +296,20 @@ enum AnchoredFS {
         guard let st = try statAt(sd, sn) else { throw Failure(errno: ENOENT, what: "source not found") }
         let (dd, dn) = try parent(root, to, create: true)
         if isDir(st) {
-            guard mkdirat(dd.fd, dn, 0o700) == 0 else {
+            guard again(dd.fd, dn, { mkdirat(dd.fd, dn, 0o700) }) == 0 else {
                 throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("giữ chỗ đích")
             }
-            if renameat(sd.fd, sn, dd.fd, dn) != 0 { let e = errno; unlinkat(dd.fd, dn, AT_REMOVEDIR); throw fail("chuyển thư mục", e) }
+            if again(sd.fd, sn, { renameat(sd.fd, sn, dd.fd, dn) }) != 0 { let e = errno; unlinkat(dd.fd, dn, AT_REMOVEDIR); throw fail("chuyển thư mục", e) }
             return
         }
-        if linkat(sd.fd, sn, dd.fd, dn, 0) == 0 {
-            guard unlinkat(sd.fd, sn, 0) == 0 else { let e = errno; unlinkat(dd.fd, dn, 0); throw fail("bỏ tên nguồn", e) }
+        if again(dd.fd, dn, { again(sd.fd, sn) { linkat(sd.fd, sn, dd.fd, dn, 0) } }) == 0 {
+            guard again(sd.fd, sn, { unlinkat(sd.fd, sn, 0) }) == 0 else { let e = errno; unlinkat(dd.fd, dn, 0); throw fail("bỏ tên nguồn", e) }
             return
         }
         if errno == EEXIST { throw Failure(errno: EEXIST, what: "destination exists") }
         // hệ tệp không hỗ trợ hard link: kiểm rồi đổi tên (khe nhỏ chỉ với bộ ghi KHÔNG qua FileWriteGate)
         guard try statAt(dd, dn) == nil else { throw Failure(errno: EEXIST, what: "destination exists") }
-        guard renameat(sd.fd, sn, dd.fd, dn) == 0 else { throw fail("chuyển tệp") }
+        guard again(dd.fd, dn, { again(sd.fd, sn) { renameat(sd.fd, sn, dd.fd, dn) } }) == 0 else { throw fail("chuyển tệp") }
     }
 
     // MARK: - chép (không ghi đè, không theo symlink)
@@ -325,7 +341,7 @@ enum AnchoredFS {
         guard let st = try statAt(sd, sn) else { throw Failure(errno: ENOENT, what: "không có \(sn)") }
         let mode = mode_t(UInt32(st.st_mode) & 0o777)
         if isDir(st) {
-            guard mkdirat(dd.fd, dn, mode | 0o700) == 0 else {
+            guard again(dd.fd, dn, { mkdirat(dd.fd, dn, mode | 0o700) }) == 0 else {
                 throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo thư mục \(dn)")
             }
             let s = try openDir(sd, sn), d = try openDir(dd, dn)
@@ -343,18 +359,18 @@ enum AnchoredFS {
             let n = readlinkat(sd.fd, sn, &buf, buf.count - 1)
             guard n >= 0 else { throw fail("đọc liên kết \(sn)") }
             buf[n] = 0
-            guard symlinkat(buf, dd.fd, dn) == 0 else {
+            guard again(dd.fd, dn, { symlinkat(buf, dd.fd, dn) }) == 0 else {
                 throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo liên kết \(dn)")
             }
             return
         }
         guard isReg(st) else { throw Failure(errno: EINVAL, what: "không chép được loại mục này: \(sn)") }
-        let ifd = openat(sd.fd, sn, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        let ifd = again(sd.fd, sn) { openat(sd.fd, sn, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC) }
         guard ifd >= 0 else { throw fail("mở \(sn)") }
         defer { close(ifd) }
         var ist = stat()
         guard fstat(ifd, &ist) == 0, isReg(ist) else { throw Failure(errno: EINVAL, what: "\(sn) không còn là tệp thường") }
-        let ofd = openat(dd.fd, dn, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode)
+        let ofd = again(dd.fd, dn) { openat(dd.fd, dn, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, mode) }
         guard ofd >= 0 else { throw errno == EEXIST ? Failure(errno: EEXIST, what: "destination exists") : fail("tạo \(dn)") }
         defer { close(ofd) }
         var chunk = [UInt8](repeating: 0, count: 1 << 16)

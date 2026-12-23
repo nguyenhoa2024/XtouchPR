@@ -270,7 +270,7 @@ extension DocumentTools {
         guard info.isSymbolicLink != true, info.isRegularFile == true else {
             throw CocoaError(.fileReadUnsupportedScheme)
         }
-        let file = try FileHandle(forReadingFrom: url)
+        let file = try HomeAccess.with(url) { try FileHandle(forReadingFrom: url) }
         defer { try? file.close() }
         // Đọc tối đa trần + 1 byte: tệp lớn hơn trần bị TỪ CHỐI, không bao giờ bị cắt cụt (mở/nhập/lưu đều dùng hàm này —
         // cắt cụt sẽ khiến TextDocument.save ghi đè tệp gốc bằng bản thiếu).
@@ -291,7 +291,7 @@ extension DocumentTools {
     static func excerpt(_ url: URL, limit: Int = 16 << 10) throws -> Excerpt {
         let info = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
         guard info.isSymbolicLink != true, info.isRegularFile == true else { throw CocoaError(.fileReadUnsupportedScheme) }
-        let file = try FileHandle(forReadingFrom: url)
+        let file = try HomeAccess.with(url) { try FileHandle(forReadingFrom: url) }
         defer { try? file.close() }
         var data = Data()
         while data.count <= limit {

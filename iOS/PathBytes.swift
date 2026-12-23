@@ -96,3 +96,23 @@ enum PathBytes {
         (hasPrefix(name, ".moc-") && hasSuffix(name, ".tmp")) || hasPrefix(name, ".import-") || name.lowercased() == "webcontrol.p12"
     }
 }
+
+/// Commands of scripts run as root, so what lies in the home folder may belong to root. When the system refuses the app such a file, the root helper gives it to the app (`take`, set when the
+/// application starts) and the work is done once more. nil, as in the tests: the refusal stands.
+enum HomeAccess {
+    /// Absolute path of what was refused. true = it belongs to the app now.
+    static var take: ((String) -> Bool)?
+    static func with<T>(_ url: URL, _ work: () throws -> T) throws -> T {
+        do { return try work() } catch {
+            guard let take, refused(error), take(url.path) else { throw error }
+            return try work()
+        }
+    }
+    static func refused(_ code: Int32) -> Bool { code == EACCES || code == EPERM }
+    private static func refused(_ error: Error) -> Bool {
+        let e = error as NSError
+        if e.domain == NSPOSIXErrorDomain { return refused(Int32(e.code)) }
+        if e.domain == NSCocoaErrorDomain, [CocoaError.fileReadNoPermission.rawValue, CocoaError.fileWriteNoPermission.rawValue].contains(e.code) { return true }
+        return (e.userInfo[NSUnderlyingErrorKey] as? Error).map(refused) ?? false
+    }
+}

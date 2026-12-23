@@ -1793,7 +1793,7 @@ extension WebControlServer {
                 compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
             }
             let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
-            guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: []) else {
+            guard let items = try? HomeAccess.with(dir, { try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: []) }) else {
                 compatReply(conn, 1, tr("Không đọc được thư mục")); return
             }
             let list: [[String: Any]] = items.filter { !PathBytes.isPrivate($0.lastPathComponent) }.prefix(5000).map { (u: URL) -> [String: Any] in
@@ -1822,7 +1822,7 @@ extension WebControlServer {
                 compatReply(conn, 1, tr("Thư mục cha không tồn tại")); return
             }
             // Cùng khoá ghi với trình soạn thảo (R9-05): không chen vào giữa "so-ghi" của Studio/DocumentView.
-            do { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) }; compatReply(conn, 0, done) }
+            do { try HomeAccess.with(url) { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) } }; compatReply(conn, 0, done) }
             catch { compatReply(conn, 1, fail) }
         case "/remove_file":
             // Hàng đợi I/O riêng + kiểm-rồi-xoá trong cùng khoá FileWriteGate (như /api/file — R11-03/04).
@@ -1833,7 +1833,7 @@ extension WebControlServer {
                     guard let url = WebControlServer.compatPath(raw),
                           fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else { return .failure(.missing) }
                     let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try fm.removeItem(at: url); return .success(rel) } catch { return .failure(.failed) }
+                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed) }
                 }
                 switch outcome {
                 case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Tệp không tồn tại") : fail)
@@ -1857,7 +1857,7 @@ extension WebControlServer {
                     if PathBytes.inside(d, s) != nil { return .failure(.missing) }   // không chuyển thư mục vào chính nó
                     let oldRel = WebApiCompat.lexicalRelative(src, root: Explorer.home)
                     let newRel = WebApiCompat.lexicalRelative(dst, root: Explorer.home)
-                    do { try fm.moveItem(at: src, to: dst); return .success((oldRel, newRel)) } catch { return .failure(.failed) }
+                    do { try HomeAccess.with(dst) { try HomeAccess.with(src) { try fm.moveItem(at: src, to: dst) } }; return .success((oldRel, newRel)) } catch { return .failure(.failed) }
                 }
                 switch outcome {
                 case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Tham số không hợp lệ") : fail)
@@ -1872,7 +1872,7 @@ extension WebControlServer {
             guard let url = WebControlServer.compatPath(body["directory"] as? String) else {
                 compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
             }
-            do { try fm.createDirectory(at: url, withIntermediateDirectories: true); compatReply(conn, 0, done) }
+            do { try HomeAccess.with(url) { try fm.createDirectory(at: url, withIntermediateDirectories: true) }; compatReply(conn, 0, done) }
             catch { compatReply(conn, 1, fail) }
         case "/rmdir":
             let raw = body["directory"] as? String
@@ -1883,7 +1883,7 @@ extension WebControlServer {
                           url.path != Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path,
                           fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return .failure(.missing) }
                     let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try fm.removeItem(at: url); return .success(rel) } catch { return .failure(.failed) }
+                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed) }
                 }
                 switch outcome {
                 case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Thư mục không tồn tại") : fail)

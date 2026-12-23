@@ -330,7 +330,8 @@ enum FileOps {
 
     /// Nhân đôi một mục ngay cạnh nó. Chép vào tên tạm ẩn rồi mới đặt tên thật: hết chỗ giữa chừng không để lại bản dở. (FileManager dùng bản sao APFS nên tệp lớn không tốn chỗ.)
     @discardableResult
-    static func duplicate(_ url: URL) throws -> String {
+    static func duplicate(_ url: URL) throws -> String { try HomeAccess.with(url) { try duplicateOnce(url) } }
+    private static func duplicateOnce(_ url: URL) throws -> String {
         let fm = FileManager.default, dir = url.deletingLastPathComponent()
         let temp = dir.appendingPathComponent(".copy-" + UUID().uuidString)
         var done = false

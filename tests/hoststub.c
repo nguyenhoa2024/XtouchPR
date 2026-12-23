@@ -445,3 +445,25 @@ int moc_host_perm_request(const char *cap){ return moc_host_perm_status(cap); }
 int moc_host_clear_cookies(char *err, size_t cap){ (void)err; (void)cap; return 0; }
 int moc_host_clear_caches(char *err, size_t cap){ (void)err; (void)cap; return 0; }
 int moc_host_clear_keychain(char *err, size_t cap){ (void)err; (void)cap; return 0; }
+
+/* Lua/moctree.h: deletion of folders has no protection in the engine, as in the original. A test program ends here instead of deleting anything outside the scratch folders of the machine. */
+#include <limits.h>
+extern void (*moc_test_fence)(const char *);
+static void test_fence(const char *target){
+    char p[PATH_MAX * 2 + 2], dir[PATH_MAX * 3 + 4], root[PATH_MAX + 1], name[PATH_MAX * 2 + 2]; const char *const roots[] = {"/tmp", getenv("TMPDIR")}; size_t n = strlen(target); int ok = 0;
+    if(!n) return;                                                             /* an error, nothing is touched */
+    if(n < PATH_MAX && strcmp(target, "every process")){
+        strcpy(p, target); while(n > 1 && p[n-1] == '/') p[--n] = 0;
+        char *s = strrchr(p, '/'); snprintf(name, sizeof name, "%s", s ? s + 1 : p);
+        if(s) s[s == p] = 0; else strcpy(p, ".");
+        char *up = realpath(p, NULL); if(!up) return;                          /* where the entry itself is: a link to elsewhere is only removed. No such folder: nothing to remove */
+        if(up && *name && strcmp(name, ".") && strcmp(name, "..")){
+            snprintf(dir, sizeof dir, "%s/%s", up, name);
+            for(int i = 0; i < 2 && !ok; i++) if(roots[i] && realpath(roots[i], root)){ size_t k = strlen(root); ok = k > 3 && !strncmp(dir, root, k) && dir[k] == '/' && dir[k+1]; }
+        }
+        free(up);
+    }
+    if(ok) return;
+    fprintf(stderr, "TEST FENCE: refused to touch %s\n", target); fflush(NULL); _exit(97);
+}
+__attribute__((constructor)) static void test_fence_on(void){ moc_test_fence = test_fence; }
