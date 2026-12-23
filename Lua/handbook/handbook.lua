@@ -1055,7 +1055,9 @@ local loggedOCR = false
 function image.vision_supported_recognition_languages() local s = P.ocr_languages() if not s then return nil, 'image.vision_supported_recognition_languages: chỉ có trên iOS (Vision)' end return json.decode(s) end
 local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
-  local lang, only = options
+  -- As measured in the original: without options, or with engine "apple"/"vision", the pieces are joined by tabs, every confidence is 100 and white_list has no effect. Any other options
+  -- mean Tesseract there (lines, a confidence for each piece, white_list); here Vision reads these too.
+  local lang, only = options local apple = options == nil or type(options) == 'table' and (options.engine == 'apple' or options.engine == 'vision')
   if type(options) == 'table' then
     if not loggedOCR and (options.engine == 'paddle' or options.engine == 'tesseract') then
       sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
@@ -1079,12 +1081,12 @@ im('ocr_text', function(self, options, bin)
     if not success then return nil, text end
     text = only and keep(text, only .. '\n') or text return text, { text = text }
   end
-  if only then                                                              -- Vision takes no character list: filter the result, drop rows left empty
+  if only and not apple then                                                -- Vision takes no character list: filter the result, drop rows left empty
     local left = {} for _, row in ipairs(rows) do row.text = keep(row.text, only) if row.text ~= '' then left[#left + 1] = row end end rows = left
   end
   local lines = {}
-  for i, row in ipairs(rows) do lines[i] = row.text row.confidence = (tonumber(row.confidence) or 0) * 100.0 end      -- 0 to 100, as in the original (Vision counts to 1)
-  rows.text = table.concat(lines, '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
+  for i, row in ipairs(rows) do lines[i] = row.text row.confidence = apple and 100.0 or (tonumber(row.confidence) or 0) * 100.0 row.normalized, row.language = nil, nil end      -- 0 to 100, as in the original (Vision counts to 1)
+  rows.text = table.concat(lines, apple and '\t' or '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
 end)
 function screen.ocr_text(l, t, r, b, options, bin)
   if type(l) == 'table' then options, bin, l, t, r, b = t, r, table.unpack(l) end

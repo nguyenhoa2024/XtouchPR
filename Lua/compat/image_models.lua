@@ -80,7 +80,7 @@ end
 function Reader:set_ranges(r) if math.type(r) == 'integer' then r = RANGES[r] or error('ddddocr: charset range 0..6', 2) end self._only = type(r) == 'table' and table.concat(r) or r return self end
 function Reader:classification(v, o)                                                            -- one line of text, without spaces; engine: Apple Vision
   o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end
-  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = 'apple', lang = self._lang, white_list = self._only } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
+  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { lang = self._lang, white_list = self._only } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
 end
 function Reader:detection() return nil, 'ddddocr: mô hình tìm khung không có trong ứng dụng' end
 function Reader:close() return true end Reader.destroy = Reader.close
