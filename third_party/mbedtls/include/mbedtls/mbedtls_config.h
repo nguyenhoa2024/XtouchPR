@@ -4281,7 +4281,7 @@
 //#define MBEDTLS_PSA_STATIC_KEY_SLOT_BUFFER_SIZE       256
 
 /* RSA OPTIONS */
-//#define MBEDTLS_RSA_GEN_KEY_MIN_BITS            1024 /**<  Minimum RSA key size that can be generated in bits (Minimum possible value is 128 bits) */
+#define MBEDTLS_RSA_GEN_KEY_MIN_BITS            512 /**<  Minimum RSA key size that can be generated in bits (Minimum possible value is 128 bits) */
 
 /* PK OPTIONS */
 /**

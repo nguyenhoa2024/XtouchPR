@@ -63,8 +63,8 @@ for _, mode in ipairs {'ecb', 'cbc'} do for n = 0, 33 do
   local s = ('q'):rep(n) local c = assert(cipher.encrypt('AES-256-' .. mode, s, 'khoa', 'iv')) assert(#c == (n // 16 + 1) * 16 and cipher.decrypt('aes-256-' .. mode, c, 'khoa', 'iv') == s)
   local d = cipher.decrypt_new('aes-256-' .. mode, 'khoa', 'iv') assert(pieces(d, c, 7) == s)
 end end
-openssl.clear_error() local r, why, code = cipher.decrypt('aes-128-cbc', ('x'):rep(32), 'khoa', 'iv') assert(r == nil and why:find('bad decrypt') and code == 0x3000064) assert(openssl.error() == why and openssl.error() == nil and openssl.errors() == '')
-r, why, code = cipher.decrypt('aes-128-cbc', 'cut', 'k', 'v') assert(r == nil and why:find('wrong final block length') and code == 0x300006D) r, why = cipher.encrypt('aes-128-ecb', 'abc', 'k', nil, false) assert(r == nil and type(why) == 'string') assert(cipher.decrypt('aes-128-cbc', '', 'k', 'v') == nil)
+openssl.clear_error() local r, why, code = cipher.decrypt('aes-128-cbc', ('x'):rep(32), 'khoa', 'iv') assert(r == nil and why:find('bad decrypt') and code == 0x6065064) assert(openssl.error() == why and openssl.error() == nil and openssl.errors() == '')
+r, why, code = cipher.decrypt('aes-128-cbc', 'cut', 'k', 'v') assert(r == nil and why:find('wrong final block length') and code == 0x606506D) r, why = cipher.encrypt('aes-128-ecb', 'abc', 'k', nil, false) assert(r == nil and type(why) == 'string') assert(cipher.decrypt('aes-128-cbc', '', 'k', 'v') == nil)
 openssl.clear_error()
 -- khoá/IV ngắn đệm 0, dài thì cắt (như lua-openssl); IV bỏ trống = 0
 assert(cipher.encrypt('aes-128-cbc', 'x', 'k', 'v') == cipher.encrypt('aes-128-cbc', 'x', 'k' .. ('\0'):rep(15), 'v' .. ('\0'):rep(20)) and cipher.encrypt('aes-128-cbc', 'x', 'k') == cipher.encrypt('aes-128-cbc', 'x', 'k', ('\0'):rep(16)))
@@ -74,8 +74,8 @@ assert(e:init('k', 'v', true)) local c = e:update('abc') .. e:final() assert(e:i
 local i = e:info() assert(i.block_size == 16 and i.key_length == 16 and i.iv_length == 16 and i.nid == 419 and i.cipher == cipher.get('aes-128-cbc')) e:close() assert(not pcall(e.update, e, 'x'))
 i = cipher.get('aes-256-gcm'):info() assert(i.name == 'id-aes256-GCM' and i.key_length == 32 and i.iv_length == 12 and i.block_size == 1 and i.mode == 6)
 assert(cipher.get(419) == cipher.get('AES-128-CBC') and cipher.get('aes128') == cipher.get(419) and cipher.get(906) == cipher.get('aes-256-ctr') and cipher.get(901) == cipher.get('id-aes256-GCM') and cipher.get(421) == cipher.get('aes-128-cfb') and cipher.get(428) == cipher.get('aes-256-ofb'))
-r, why, code = cipher.get('des-cbc') assert(r == nil and why:find('des-cbc', 1, true) and code == 'unknown') assert(not pcall(cipher.get) and not pcall(cipher.get, {}) and not pcall(cipher.encrypt, 'des-cbc', 'x', 'k') and not pcall(cipher.encrypt, 'aes-128-cbc', nil, 'k'))
-assert(#cipher.list(false) == 18 and #cipher.list() == #cipher.list(true) and #cipher.list() > 18) for _, n in ipairs(cipher.list()) do assert(cipher.get(n), n) end
+r, why, code = cipher.get('bf-cbc') assert(r == nil and why:find('must be a string, NID number', 1, true) and code == 'unknown') assert(not pcall(cipher.get) and not pcall(cipher.get, {}) and not pcall(cipher.encrypt, 'bf-cbc', 'x', 'k') and not pcall(cipher.encrypt, 'aes-128-cbc', nil, 'k'))
+assert(#cipher.list(false) == 42 and #cipher.list() == #cipher.list(true) and #cipher.list() > 42) for _, n in ipairs(cipher.list()) do assert(cipher.get(n), n) end
 local g = cipher.encrypt_new('aes-128-gcm') assert(g:update('x') == nil and g:init('k', 'v') and g:ctrl(cipher.EVP_CTRL_GCM_GET_TAG, 16) == nil and g:update('x') and g:final() and #g:ctrl(cipher.EVP_CTRL_GCM_GET_TAG, 12) == 12 and not pcall(g.ctrl, g, 0x10, 3) and not pcall(g.ctrl, g, 0x13, 1))
 assert(cipher.cipher('aes-128-ctr', true, 'abc', 'k', 'v') == cipher('aes-128-ctr', true, 'abc', 'k', 'v') and cipher.get('aes-128-ctr'):encrypt('abc', 'k', 'v') == cipher.encrypt('aes-128-ctr', 'abc', 'k', 'v'))
 assert(cipher.encrypt_new('aes-128-ecb', 'k', nil, nil, false):update(('x'):rep(16)) ~= '' and cipher.get('aes-128-ecb'):encrypt_new('k', nil, false):final() == '')
@@ -92,7 +92,7 @@ for n, v in pairs {md5 = {'900150983cd24fb0d6963f7d28e17f72', 'd41d8cd98f00b204e
   for len = 0, 260, 13 do local s = ('z'):rep(len) local x = md:new() for k = 1, len, 7 do assert(x:update(s:sub(k, k + 6)) == true) end assert(x:final() == digest.digest(n, s) and x:final() == digest.digest(n, s)) assert(x:reset() and x:final(s, true) == md:digest(s)) end
 end
 local x = digest.new('sha1') x:update('ab') assert(x:final('c') == digest.digest('sha1', 'abc') and x:info().size == 20 and select('#', x:final()) == 1) x:reset() x:update('abc') assert(x:final(true) == digest.digest('sha1', 'abc', true))
-assert(#digest.list(false) == 6 and #digest.list() > 6) r, why, code = digest.get('khong') assert(r == nil and code == 'unknown') assert(not pcall(digest.get, {}) and not pcall(digest.new, 'khong'))
+assert(#digest.list(false) == 13 and #digest.list() > 13) r, why, code = digest.get('khong') assert(r == nil and code == 'unknown') assert(not pcall(digest.get, {}) and not pcall(digest.new, 'khong'))
 -- hmac: RFC 4231 ca 1, 2, 6 (khoá dài hơn khối)
 local function hm(k, m, a, b, c, d) for n, v in pairs {sha224 = a, sha256 = b, sha384 = c, sha512 = d} do assert(hmac.hmac(n, m, k) == v and hex(hmac.hmac(n, m, k, true)) == v, n) local h = hmac.new(n, k) assert(h:update(m:sub(1, 3)) == true and h:size() * 2 == #v and h:final(m:sub(4)) == v) h = hmac.new(n, k) assert(hex(h:final(m, true)) == v) end end
 hm(('\x0b'):rep(20), 'Hi There', '896fb1128abbdf196832107cd49df33f47b4b1169912ba4f53684b22', 'b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7', 'afd03944d84895626b0825f4ab46907f15f9dadbe4101ec682aa034c7cebc59cfaea9ea9076ede7f4af152e8b2fa9cb6', '87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854')
@@ -105,9 +105,18 @@ local k, v = cipher.get('aes-256-cbc'):BytesToKey('matkhau', un '010203040506070
 assert(hex('\0\xff') == '00ff' and hex('') == '' and hex('00FF', false) == '\0\xff' and hex('0g', false) == nil and hex('123', false) == nil) local s = 'The quick brown fox jumps over the lazy dog.'
 assert(openssl.base64(s, false) == nil and openssl.base64(openssl.base64(s), false) == s and openssl.base64(s, true, false) == openssl.base64(s) .. '\n' and openssl.base64(('a'):rep(48), true, false) == ('YWFh'):rep(16) .. '\n' and openssl.base64(openssl.base64(('b'):rep(100), true, false), false, false) == ('b'):rep(100))
 assert(#openssl.random(0) == 0 and #openssl.random(3 << 20) == 3 << 20 and #openssl.random(16, true) == 16 and not pcall(openssl.random, -1)) local a1, a2, a3, a4 = openssl.version() assert(a1 == 'XtouchPR-subset' and a2 == 'Lua 5.3' and a3:find('không có OpenSSL') and a4.num == 0 and openssl.version_ge(3, 0) == false and select(3, openssl.version(true)) == 0)
-assert(#openssl.list('digests') > 6 and openssl.rand_status() and openssl.FIPS_mode() == false and openssl.features().sm4 == false)
+assert(#openssl.list('digests') > 6 and openssl.rand_status() and openssl.FIPS_mode() == false and openssl.features().sm4 == true)
 -- phần chưa có: nêu tên đầy đủ
 for _, f in ipairs {{'openssl.pkey.new', function() openssl.pkey.new('rsa') end}, {'openssl.x509.read', function() openssl.x509.read('') end}, {'openssl.digest.signInit', function() digest.signInit('sha1') end}, {'openssl.engine', function() openssl.engine('x') end}, {'openssl.kdf.derive', function() openssl.kdf.derive() end}, {'openssl.cipher.fetch', function() cipher.fetch('x') end}} do
   local ok, m = pcall(f[2]) assert(not ok and m:find(f[1] .. ': chưa hỗ trợ trong XtouchPR', 1, true), m)
 end
 assert(openssl.khong_co_ten_nay == nil)
+
+-- ciphers.c: results of the original on a phone (key 0123456789abcdef twice, iv ivivivivivivivi1), then the ways back
+do local K, V, P = ('0123456789abcdef'):rep(2), 'ivivivivivivivi1', 'hello world 123' local cipher, digest = openssl.cipher, openssl.digest
+  for n, want in pairs { ['des-ecb'] = '9a02b43b244034e9a69d04258dc7ad33', ['des-cbc'] = '797004a3c9e92164f9419009d74c8aea', ['des-ede-cbc'] = '42b533b6eda322857e367be0593f14d3', ['des-ede3-cbc'] = '42b533b6eda322857e367be0593f14d3', ['des-ede3-ecb'] = '5548aa9afc0bf656b7d1d5bd3baea894',
+    ['des-ede3'] = '5548aa9afc0bf656b7d1d5bd3baea894', des3 = '42b533b6eda322857e367be0593f14d3', des = '797004a3c9e92164f9419009d74c8aea', rc4 = 'ec0d2c35926ed7f77b9a3ebef1a160', ['sm4-cbc'] = '191165142f6213664f43cca9714d59f7', chacha20 = '529931183506a0c783b1241c3d67a4' } do
+    local c = cipher.encrypt(n, P, K, V) assert(openssl.hex(c) == want, n .. ' ' .. openssl.hex(c)) assert(cipher.decrypt(n:upper(), c, K, V) == P, n) end
+  for n, want in pairs { md4 = 'a448017aaf21d8525fc10ae87aa6729d', ripemd160 = '8eb208f7e05d987a9b044a8e98c6b087f15a0bfc', sm3 = '66c7f0f462eeedd9d1f2d46bdc10e4e24167c4875cf2f7a2297da02b8f4ba8e0', ['sha3-256'] = '3a985da74fe225b2045c172d6bd390bd855f086e3e9d525b46bfe24511431532' } do assert(digest.digest(n, 'abc') == want, n) end
+  local ok, e = pcall(cipher.encrypt, 'zz', 'a', 'b') assert(not ok and e:find("bad argument #1 to '?' (must be a string, NID number or asn1_object identity cipher method)", 1, true)) local r, why, code = cipher.decrypt('aes-128-cbc', 'xxx', K, V) assert(r == nil and why == 'wrong final block length' and code == 101077101)
+end

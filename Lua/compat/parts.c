@@ -32,6 +32,9 @@ int moc_compat_open(lua_State *L, int p) {
         if (lua_pcall(L, 2, 0, 0)) return 1;
     }
     moc_std_keep_globals(L);
+    lua_getglobal(L, "package");                                          /* errors name C functions after the script's modules, 'lfs.attributes': Lua/lauxlib.c */
+    if (lua_istable(L, -1)) { lua_getfield(L, -1, "loaded"); lua_setfield(L, LUA_REGISTRYINDEX, "moc.loaded"); }
+    lua_pop(L, 1);
     return 0;
 }
 /* Sources compiled ahead of the first run, besides the parts themselves. */

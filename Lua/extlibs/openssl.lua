@@ -1,7 +1,7 @@
 -- require('openssl') — tập con tương thích của zhaozg/lua-openssl (https://zhaozg.github.io/lua-openssl/, README và thư mục test
 -- của kho đó), tự viết; không kèm mã OpenSSL. Khối AES lấy từ nền tảng (CommonCrypto), chế độ khối và hàm băm ở extlibs.c.
--- Có: random, hex, base64, version, version_ge, list, error(s); cipher.* cho aes-128/192/256 ecb|cbc|ctr|cfb|ofb|gcm;
--- digest.* cho md5, sha1, sha224, sha256, sha384, sha512; hmac.*; with mbedTLS in the build also bn, pkey (RSA, EC), rsa, x509 (reading, checking). Phần khác ném "openssl.<x>: chưa hỗ trợ trong XtouchPR".
+-- Có: random, hex, base64, version, version_ge, list, error(s); cipher.* cho aes-128/192/256 ecb|cbc|ctr|cfb|ofb|gcm|cfb8, des, des-ede, des-ede3, sm4, rc4, chacha20;
+-- digest.* cho md5, sha1, sha224, sha256, sha384, sha512, md4, ripemd160, sm3, sha3-*; hmac.*; with mbedTLS in the build also bn, pkey (RSA, EC), rsa, x509 (reading, checking). Phần khác ném "openssl.<x>: chưa hỗ trợ trong XtouchPR".
 -- Khác bản gốc: đối tượng là bảng Lua (type() = 'table'); info().flags chỉ chứa số chế độ.
 local _, X = ...
 local M = {}
@@ -29,6 +29,7 @@ local function class(name, methods)
 end
 
 -- ---------- cipher ----------
+-- The block of AES is the system's; DES, Triple DES, SM4, RC4 and ChaCha20 are in ciphers.c. Not there: Blowfish, Camellia, ARIA, CAST, IDEA, SEED, RC2 and the modes ccm, ocb, xts, wrap, cfb1.
 local MODES = {ecb = {1, 16, 0, 418}, cbc = {2, 16, 16, 419}, ofb = {4, 1, 16, 420}, cfb = {3, 1, 16, 421}, ctr = {5, 1, 16, 904}, gcm = {6, 1, 12, 895}}
 local NID_STEP = {ctr = 1, gcm = 3}
 local ciphers, by_nid, cipher_names, cipher_alias = {}, {}, {}, {}
@@ -45,6 +46,20 @@ for _, mode in ipairs {'cbc', 'cfb', 'ctr', 'ecb', 'gcm', 'ofb'} do
     if mode == 'cbc' then ciphers['aes' .. bits] = c cipher_alias[#cipher_alias + 1] = 'aes' .. bits end
   end
 end
+local function add_cipher(ln, alg, mode, evp, block, ivlen, klen, nid, ...)
+  local c = setmetatable({name = ln:upper(), alg = alg, mode = mode, evp = evp, block = block, ivlen = ivlen, klen = klen, nid = nid}, Cipher)
+  ciphers[ln], by_nid[nid] = c, c cipher_names[#cipher_names + 1] = ln
+  for _, a in ipairs {...} do ciphers[a] = c cipher_alias[#cipher_alias + 1] = a end
+end
+for i, bits in ipairs {128, 192, 256} do add_cipher(('aes-%d-cfb8'):format(bits), 'aes', 'cfb8', 3, 1, 16, bits // 8, 652 + i) end
+for _, d in ipairs {{'des', 'des', 8, 29, 31, 30, 45, 657}, {'des-ede', 'des2', 16, 32, 43, 60, 62}, {'des-ede3', 'des3', 24, 33, 44, 61, 63, 659}} do
+  local n, alg, klen = d[1], d[2], d[3]
+  if n == 'des' then add_cipher('des-ecb', alg, 'ecb', 1, 8, 0, klen, d[4]) add_cipher('des-cbc', alg, 'cbc', 2, 8, 8, klen, d[5], 'des')
+  else add_cipher(n, alg, 'ecb', 1, 8, 0, klen, d[4], n .. '-ecb') add_cipher(n .. '-cbc', alg, 'cbc', 2, 8, 8, klen, d[5], n == 'des-ede3' and 'des3' or nil) end
+  add_cipher(n .. '-cfb', alg, 'cfb', 3, 1, 8, klen, d[6]) add_cipher(n .. '-ofb', alg, 'ofb', 4, 1, 8, klen, d[7]) if d[8] then add_cipher(n .. '-cfb8', alg, 'cfb8', 3, 1, 8, klen, d[8]) end
+end
+for m, nid in pairs {ecb = 1133, cbc = 1134, ofb = 1135, cfb = 1137, ctr = 1139} do add_cipher('sm4-' .. m, 'sm4', m, MODES[m][1], MODES[m][2], MODES[m][3], 16, nid, m == 'cbc' and 'sm4' or nil) end
+add_cipher('rc4', 'rc4', 'stream', 0, 1, 0, 16, 5) add_cipher('chacha20', 'chacha20', 'stream', 0, 1, 16, 32, 1019)
 table.sort(cipher_names)
 
 local function lookup(alg, i, fn, names, nids, mt, kind)               -- -> đối tượng | nil, thông báo, 'unknown'
@@ -54,15 +69,15 @@ local function lookup(alg, i, fn, names, nids, mt, kind)               -- -> đ�
   elseif type(alg) == 'string' then r = names[alg:lower()]
   else bad(i, fn, 'must be a string, NID number or asn1_object identity ' .. kind .. ' method', 3) end
   if r then return r end
-  return nil, ('%s \'%s\': không có trong XtouchPR'):format(kind, tostring(alg)), 'unknown'
+  return nil, 'must be a string, NID number or asn1_object identity ' .. kind .. ' method', 'unknown'
 end
 local function need_cipher(alg, fn)
   local c, e = lookup(alg, 1, fn, ciphers, by_nid, Cipher, 'cipher')
-  if not c then bad(1, fn, e, 3) end
+  if not c then bad(1, '?', e, 3) end
   return c
 end
 local function open_ctx(c, enc, key, iv, pad)
-  local a = X.aes(c.mode, c.klen, enc)
+  local a = X.aes(c.mode, c.klen, enc, c.alg)
   a:padding(pad)
   local x = setmetatable({_a = a, _c = c}, Ctx)
   if key or iv then local ok, e, code = a:init(key, iv) if not ok then return fail(nil, e, code) end end
@@ -130,7 +145,7 @@ end
 function Ctx:ctrl(kind, arg)
   local a = alive(self, 'ctrl') kind = math.tointeger(kind) or bad(2, 'ctrl', 'number expected')
   if kind == 0 then return true end
-  if kind == 1 then if arg == self._c.klen then return true end return fail(nil, 'openssl.cipher: AES không đổi được độ dài khoá', 6 << 23 | 130) end
+  if kind == 1 then if arg == self._c.klen then return true end return fail(nil, 'invalid key length', 101064834) end
   if kind == 9 then return fail(a:ivlen(math.tointeger(arg) or bad(3, 'ctrl', 'integer expected'))) end
   if kind == 0x10 then
     local n = math.tointeger(arg) if not n or n < 4 or n > 16 then bad(3, 'ctrl', 'invalid integer, must be 4..16') end
@@ -145,7 +160,8 @@ Ctx.__tostring = function(x) return ('openssl.evp_cipher_ctx: %s'):format(x._c.n
 -- ---------- digest ----------
 local digest, digests, dnid, digest_names, digest_alias = {}, {}, {}, {}, {}
 local Md, MdCtx = class('openssl.evp_digest', {}), class('openssl.evp_digest_ctx', {})
-local DN = {md5 = {4, 8}, sha1 = {64, 65}, sha224 = {675, 671}, sha256 = {672, 668}, sha384 = {673, 669}, sha512 = {674, 670}}
+local DN = {md5 = {4, 8}, sha1 = {64, 65}, sha224 = {675, 671}, sha256 = {672, 668}, sha384 = {673, 669}, sha512 = {674, 670},
+  md4 = {257, 396}, ripemd160 = {117, 119}, sm3 = {1143, 1144}, ['sha3-224'] = {1096, 1116}, ['sha3-256'] = {1097, 1117}, ['sha3-384'] = {1098, 1118}, ['sha3-512'] = {1099, 1119}}
 for _, h in ipairs(X.hashes) do
   local n = h.name
   local d = setmetatable({name = n:upper(), alg = n, size = h.size, block = h.block, nid = DN[n][1], pkey = DN[n][2]}, Md)
@@ -154,9 +170,10 @@ for _, h in ipairs(X.hashes) do
   digest_names[#digest_names + 1] = n
   digest_alias[#digest_alias + 1], digest_alias[#digest_alias + 2] = d.name, 'RSA-' .. d.name
 end
+for _, n in ipairs {'ripemd', 'rmd160'} do digests[n] = digests.ripemd160 digest_alias[#digest_alias + 1] = n end
 local function need_digest(alg, fn, i)
   local d, e = lookup(alg, i or 1, fn, digests, dnid, Md, 'digest')
-  if not d then bad(i or 1, fn, e, 3) end
+  if not d then bad(i or 1, '?', e, 3) end
   return d
 end
 local function hash(d, ...) local h = X.hash(d.alg) for i = 1, select('#', ...) do h:update((select(i, ...))) end return h:final() end
@@ -256,7 +273,7 @@ function M.version_ge(major, minor, patch)
   if type(major) == 'string' then major, minor, patch = major:match('(%d+)%.(%d+)%.?(%d*)') if not major then error('bad version string', 2) end end
   return (tonumber(major) or bad(1, 'version_ge', 'number expected')) + (tonumber(minor) or 0) + (tonumber(patch) or 0) == 0
 end
-function M.features() return {sm2 = false, sm3 = false, sm4 = false, rc2 = false, rc4 = false} end
+function M.features() return {sm2 = false, sm3 = true, sm4 = true, rc2 = false, rc4 = true} end
 function M.list(kind)
   if kind == 'digests' or kind == 'digest' then return digest.list() elseif kind == 'ciphers' or kind == 'cipher' then return cipher.list() elseif kind == 'pkeys' or kind == 'comps' then return {} end
   bad(1, 'list', 'invalid option \'' .. tostring(kind) .. '\'')
@@ -328,7 +345,8 @@ local rsa, R = {}, {} local Rsa = methods('openssl.rsa', R)
 local function wrap(mt, k, e, c) if not k then return fail(nil, e, c) end return setmetatable({_k = k}, mt) end
 function pkey.read(input, priv, fmt, pass)
   priv = flag(priv, 2, 'read', false) format_of(fmt, 3, 'read') if pass == 'rsa' or pass == 'ec' or pass == 'dsa' then pass = nil end
-  return wrap(Pkey, K.read(str(input, 1, 'read'), priv, pass))
+  input = str(input, 1, 'read') if not input:find('-----BEGIN ', 1, true) and input:byte(1) ~= 0x30 then return fail(nil, 'no start line', 151584876) end
+  return wrap(Pkey, K.read(input, priv, pass))
 end
 local function field(v) if v == nil then return nil end if type(v) == 'string' then return (assert(K.m_new(v, 256))) end return num(v, 1, 'new') end      -- a string holds the bytes of the number
 function pkey.new(alg, a, b)
@@ -368,7 +386,7 @@ function P.encrypt(k, s, pad, eng) of(k, Pkey, 1, 'encrypt') no_engine(eng, 4, '
 function P.decrypt(k, s, pad, eng) of(k, Pkey, 1, 'decrypt') no_engine(eng, 4, 'decrypt') return fail(K.crypt(k._k, str(s, 2, 'decrypt'), padding(pad, 3, 'decrypt'), 'decrypt', true)) end
 local function md_of(v, i, fn) return need_digest(v == nil and 'sha256' or v, fn, i) end
 function P.sign(k, s, md) of(k, Pkey, 1, 'sign') s = str(s, 2, 'sign') md = md_of(md, 3, 'sign') return fail(K.sign(k._k, hash(md, s), md.alg)) end
-function P.verify(k, s, sig, md) of(k, Pkey, 1, 'verify') s = str(s, 2, 'verify') sig = str(sig, 3, 'verify') md = md_of(md, 4, 'verify') if K.verify(k._k, hash(md, s), md.alg, sig) then return true end return false end
+function P.verify(k, s, sig, md) of(k, Pkey, 1, 'verify') s = str(s, 2, 'verify') sig = str(sig, 3, 'verify') md = md_of(md, 4, 'verify') if K.verify(k._k, hash(md, s), md.alg, sig) then return true end return fail(nil, 'bad signature', 67702888) end
 for k, f in pairs(P) do pkey[k] = f end M.pkey = part('pkey', pkey)
 
 function rsa.read(s, priv) priv = priv == nil or priv and true return wrap(Rsa, K.read(str(s, 1, 'read'), priv)) end

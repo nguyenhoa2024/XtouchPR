@@ -72,17 +72,23 @@ local MSG = {[0] = 'No error', [1] = 'Unsupported protocol', [3] = 'URL using ba
   [56] = 'Failure when receiving data from the peer', [60] = 'SSL peer certificate or SSH remote key was not OK', [61] = 'Unrecognized or bad HTTP Content or Transfer-Encoding',
   [63] = 'Maximum file size exceeded', [67] = 'Login denied'}
 local Err = {__name = 'LcURL Error'} Err.__index = Err
-local function new_error(cat, no, detail) return setmetatable({_c = cat, _n = no, _d = detail}, Err) end
+local function new_error(cat, no, detail, hidden) return setmetatable({_c = cat, _n = no, _d = detail, _h = hidden}, Err) end
 function Err:no() return self._n end
 function Err:name() return self._c == CAT.EASY and ENAME[self._n] or (self._n == 0 and 'OK' or 'UNKNOWN') end
-function Err:msg() local m = self._c == CAT.EASY and MSG[self._n] or self:name():lower():gsub('_', ' ') return self._d and m .. ' — ' .. self._d or m end      -- phần sau "—": lý do của XtouchPR/iOS
+function Err:msg() local m = self._c == CAT.EASY and MSG[self._n] or self:name():lower():gsub('_', ' ') return self._d and not self._h and m .. ' — ' .. self._d or m end      -- after "—": what XtouchPR cannot do; what the system said about a failed transfer is in detail() only
+function Err:detail() return self._d end
 function Err:category() return self._c end
 Err.mnemo, Err.cat = Err.name, Err.category
 function Err.__tostring(e) return ('[%s][%s] %s (%d)'):format(e._c, e:name(), e:msg(), e._n) end
 function Err.__eq(a, b) return getmetatable(a) == getmetatable(b) and a._c == b._c and a._n == b._n end
 
 local null = json.null
-local function bad(i, what, lv) error(('bad argument #%d (%s)'):format(i, what), (lv or 2) + 1) end
+local getinfo = debug.getinfo
+local function bad(i, what, lv)                                          -- numbers and names as for a method written in C
+  lv = lv or 2 local at = getinfo(lv, 'n') if at and at.namewhat == 'method' then i = i - 1 end error(('bad argument #%d%s (%s)'):format(i, at and at.name and " to '" .. at.name .. "'" or '', what), lv + 1)
+end
+local calling                                                            -- the option apply() is working on
+local function obad(what, lv) error(("bad argument #1 to 'setopt_%s' (%s)"):format(tostring(calling):lower(), what), (lv or 2) + 1) end
 
 -- ---------- multipart/form-data ----------
 local Form = {__name = 'LcURL HTTPPost'} Form.__index = Form
@@ -128,7 +134,7 @@ function Form:add(desc)                                                -- bảng
   return self
 end
 function Form:free() self._closed = true for i = #self, 1, -1 do self[i] = nil end end
-Form.__tostring = function() return 'LcURL HTTPPost' end
+Form.__tostring = function(f) return ('LcURL HTTPPost (%p)'):format(f) end
 local LIMIT = 64 << 20
 -- -> dữ liệu | nil, lỗi (đối tượng hoặc thứ callback trả)
 local function drain(cb, ctx, want, has)                               -- has: đã khai ngữ cảnh (giá trị có thể là false/nil)
@@ -174,8 +180,8 @@ end
 
 -- ---------- easy ----------
 local Easy = {__name = 'LcURL Easy'}
-local function fail(self, no, detail)
-  local e = new_error(CAT.EASY, no, detail)
+local function fail(self, no, detail, hidden)
+  local e = new_error(CAT.EASY, no, detail, hidden)
   if self._safe then return nil, e end
   error(e, 0)
 end
@@ -183,8 +189,8 @@ local function alive(self) if getmetatable(self) ~= Easy then bad(1, 'LcURL Easy
 
 -- mỗi tuỳ chọn: hàm(self, giá trị, tham số thêm…) -> nil khi xong | mã lỗi, lý do. Sai KIỂU thì ném lỗi như lcurl.
 local OPTS = {}
-local function long(v) if v == true then return 1 elseif v == false then return 0 end return type(v) == 'number' and math.tointeger(v) or bad(2, 'number expected, got ' .. type(v), 4) end
-local function text(v) if type(v) ~= 'string' then bad(2, 'string expected, got ' .. type(v), 4) end if v:find('[\r\n%z]') then error('lcurl: giá trị chứa xuống dòng hoặc byte 0', 4) end return v end
+local function long(v) if v == true then return 1 elseif v == false then return 0 end return type(v) == 'number' and math.tointeger(v) or obad('number expected', 4) end
+local function text(v) if type(v) ~= 'string' then obad('string expected', 4) end if v:find('[\r\n%z]') then error('lcurl: giá trị chứa xuống dòng hoặc byte 0', 4) end return v end
 for _, n in ipairs {'CONNECTTIMEOUT', 'CONNECTTIMEOUT_MS', 'TIMEOUT', 'TIMEOUT_MS'} do
   local key, scale = n:gsub('_MS$', ''), n:find('_MS$') and 1 or 1000
   OPTS[n] = function(self, v) v = long(v) if v < 0 then return 43, n .. ' phải >= 0' end self[key] = v * scale end
@@ -192,7 +198,7 @@ end
 for _, n in ipairs {'URL', 'USERAGENT', 'REFERER', 'COOKIE', 'CUSTOMREQUEST', 'USERPWD', 'USERNAME', 'PASSWORD', 'RANGE'} do OPTS[n] = function(self, v) if v == null then self[n] = nil else self[n] = text(v) end end end
 function OPTS.HTTPHEADER(self, v)
   if v == null then self.HTTPHEADER = nil return end
-  if type(v) ~= 'table' then bad(2, 'table expected, got ' .. type(v), 3) end
+  if type(v) ~= 'table' then obad('table expected', 3) end
   local t = {} for i, h in ipairs(v) do t[i] = text(h) end self.HTTPHEADER = t
 end
 function OPTS.HTTPGET(self, v) if long(v) ~= 0 then self._how = 'GET' end end
@@ -202,13 +208,13 @@ function OPTS.UPLOAD(self, v) if long(v) ~= 0 then self._how = 'PUT' elseif self
 OPTS.PUT = OPTS.UPLOAD
 function OPTS.POSTFIELDS(self, v, n)
   if v == null then self.POSTFIELDS = nil return end
-  if type(v) ~= 'string' then bad(2, 'string expected, got ' .. type(v), 3) end
+  if type(v) ~= 'string' then obad('string expected', 3) end
   if n ~= nil then n = long(n) if n > #v then bad(3, 'data length too big', 3) end v = v:sub(1, n) end
   self.POSTFIELDS, self._form, self._how = v, nil, 'POST'
 end
 function OPTS.POSTFIELDSIZE(self, v) v = long(v) self.POSTFIELDSIZE = v >= 0 and v or nil end
 OPTS.POSTFIELDSIZE_LARGE = OPTS.POSTFIELDSIZE
-function OPTS.HTTPPOST(self, v) if v == null then self._form = nil return end if getmetatable(v) ~= Form or v._closed then bad(2, 'LcURL HTTPPost expected', 3) end self._form, self.POSTFIELDS, self._how = v, nil, 'POST' end
+function OPTS.HTTPPOST(self, v) if v == null then self._form = nil return end if getmetatable(v) ~= Form or v._closed then obad('LcURL HTTPPost expected', 3) end self._form, self.POSTFIELDS, self._how = v, nil, 'POST' end
 function OPTS.INFILESIZE(self, v) v = long(v) self.INFILESIZE = v >= 0 and v or nil end
 OPTS.INFILESIZE_LARGE = OPTS.INFILESIZE
 for _, n in ipairs {'HEADER', 'FAILONERROR'} do OPTS[n] = function(self, v) self[n] = long(v) ~= 0 end end
@@ -216,13 +222,13 @@ function OPTS.NOPROGRESS(self, v) self._progress_on = long(v) == 0 end
 for n, m in pairs {WRITEFUNCTION = 'write', READFUNCTION = 'read', HEADERFUNCTION = 'header', PROGRESSFUNCTION = 'progress'} do
   OPTS[n] = function(self, ...)
     local cnt, f, ctx = select('#', ...), ...
-    if cnt == 0 or f == nil then bad(2, 'no function present', 3) end
+    if cnt == 0 or f == nil then obad('no function present', 3) end
     if cnt > 2 then bad(4, 'no arguments expected', 3) end
     if f == null then if ctx ~= nil and ctx ~= null then bad(3, 'no context allowed when set callback to null', 3) end self['_' .. n] = nil return end
     if type(f) ~= 'function' then
       if type(f) ~= 'table' and type(f) ~= 'userdata' then error('invalid object type', 3) end
       if cnt == 1 and type(f[m]) == 'function' then ctx, cnt, f = f, 2, f[m]
-      elseif type(getmetatable(f)) ~= 'table' or not getmetatable(f).__call then bad(2, 'method not found in object', 3) end      -- print của engine là bảng gọi được
+      elseif type(getmetatable(f)) ~= 'table' or not getmetatable(f).__call then obad('method not found in object', 3) end      -- print của engine là bảng gọi được
     end
     self['_' .. n] = {f = f, ctx = ctx, has = cnt == 2}
   end
@@ -245,7 +251,7 @@ end
 
 local function apply(self, name, ...)
   local f = OPTS[name] if not f then return fail(self, 48, name .. ': chưa hỗ trợ trong XtouchPR') end
-  local no, why = f(self, ...) if no then return fail(self, no, why) end
+  calling = name local no, why = f(self, ...) if no then return fail(self, no, why) end
   return self
 end
 local function reset(self) for k in pairs(OPT) do self[k] = nil end for _, k in ipairs {'_how', '_form', '_encoding', '_progress_on', '_WRITEFUNCTION', '_READFUNCTION', '_HEADERFUNCTION', '_PROGRESSFUNCTION'} do self[k] = nil end return self end
@@ -322,10 +328,10 @@ local HOSTERR = {[-1000] = 3, [-1001] = 28, [-1002] = 1, [-1003] = 6, [-1006] = 
 local function host_error(e)                                           -- host chỉ cho thông báo + mã NSURLError trong [ ]; không nhận ra -> 56
   e = tostring(e)
   local no = HOSTERR[tonumber(e:match('%[(%-?%d+)%]$')) or 0]
-  if no then return no, e end
+  if no then return no, e, true end
   for pat, n in pairs {['hết thời gian chờ'] = 28, ['url không hợp lệ'] = 3, ['vượt giới hạn'] = 63, ['phân giải'] = 6, ['không kết nối'] = 7, ['đăng nhập'] = 67, ['không đọc được tệp'] = 19, ['không vào được'] = 9,
-    ['không lấy được danh sách'] = 19} do if e:find(pat, 1, true) then return n, e end end
-  return 56, e
+    ['không lấy được danh sách'] = 19} do if e:find(pat, 1, true) then return n, e, true end end
+  return 56, e, true
 end
 local sleep, tick = sys.msleep, sys.tick
 -- PROGRESSFUNCTION(tổng tải, đã tải, tổng gửi, đã gửi). -> true | nil, 42 | nil, nil, giá trị callback trả
@@ -414,7 +420,7 @@ local function http(self, u)
   ok, no, mine_e = progress(self, #data, #data, body and #body or 0, body and #body or 0)            -- lần cuối với số đủ, như libcurl
   if not ok then if no then return fail(self, no) end return nil, mine_e end
   done_info(self, t0, code, data, headers, body and #body or 0)
-  if self.FAILONERROR and code >= 400 then return fail(self, 22, 'HTTP ' .. code) end
+  if self.FAILONERROR and code >= 400 then return fail(self, 22, 'HTTP ' .. code, true) end
   -- Host cho bảng header, không cho dòng trạng thái/thứ tự: dựng lại "HTTP/1.1 <mã>" rồi các dòng theo thứ tự tên.
   local names, head = {}, {('HTTP/1.1 %d \r\n'):format(code)}
   for k in pairs(headers) do names[#names + 1] = k end table.sort(names)
@@ -442,18 +448,19 @@ function M_:perform(opt)
   alive(self)
   if type(opt) == 'table' then local ok, e = self:setopt(opt) if not ok then return nil, e end end
   self._info = nil
-  local u, no, why = split_url(self) if not u then return fail(self, no, why) end
+  local u, no, why = split_url(self) if not u then return fail(self, no, why, true) end
   if u.scheme == 'http' or u.scheme == 'https' then return http(self, u) end
   if u.scheme == 'ftp' then return ftp(self, u) end
-  return fail(self, 1, u.scheme)
+  return fail(self, 1, u.scheme, true)
 end
 local GIVES = {'RESPONSE_CODE', 'HTTP_CODE', 'TOTAL_TIME', 'TOTAL_TIME_T', 'SIZE_DOWNLOAD', 'SIZE_DOWNLOAD_T', 'SIZE_UPLOAD', 'SIZE_UPLOAD_T', 'SPEED_DOWNLOAD', 'SPEED_DOWNLOAD_T', 'SPEED_UPLOAD', 'SPEED_UPLOAD_T',
-  'CONTENT_TYPE', 'CONTENT_LENGTH_DOWNLOAD', 'CONTENT_LENGTH_DOWNLOAD_T'}
+  'CONTENT_TYPE', 'EFFECTIVE_URL', 'CONTENT_LENGTH_DOWNLOAD', 'CONTENT_LENGTH_DOWNLOAD_T'}
 local CAN = {} for _, n in ipairs(GIVES) do CAN[n] = true end
 local function info(self, name)
   if not CAN[name] then return fail(self, 48, 'INFO_' .. name .. ': iOS không cho biết, chưa hỗ trợ trong XtouchPR') end
   local v = self._info and self._info[name]
-  if v == nil then return name ~= 'CONTENT_TYPE' and 0 or nil end      -- chưa perform: 0 như libcurl
+  if name == 'EFFECTIVE_URL' then return self._info and self.URL or '' end                             -- where redirects led is not known
+  if v == nil then if name == 'CONTENT_TYPE' then return nil end return (name:find('_T$') or name:find('CODE$')) and 0 or 0.0 end      -- before perform
   return v
 end
 function M_:getinfo(id) local name = INFONAME[math.tointeger(id) or bad(2, 'number expected')] if not name then return fail(alive(self), 48, tostring(id)) end return info(alive(self), name) end
@@ -461,7 +468,7 @@ for name in pairs(INFO) do M_['getinfo_' .. name:lower()] = function(self) retur
 for _, n in ipairs {'pause', 'upkeep', 'mime'} do M_[n] = function() error('lcurl easy:' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
 Easy.__index = M_
 Easy.__gc = nil
-Easy.__tostring = function(e) return e._closed and 'LcURL Easy (closed)' or 'LcURL Easy' end
+Easy.__tostring = function(e) return ('LcURL Easy (%p)'):format(e) end
 
 -- ---------- multi ----------
 -- The handles are run one after the other, one for each perform(): loops written for libcurl ("until perform() is 0, then info_read()") give the same results, only not at the same time.
@@ -487,7 +494,7 @@ function Multi:setopt() return open(self) end                          -- limits
 for _, n in ipairs {'chunk_length_penalty_size', 'content_length_penalty_size', 'max_concurrent_streams', 'max_host_connections', 'max_pipeline_length', 'max_total_connections', 'maxconnects', 'pipelining', 'pipelining_server_bl', 'pipelining_site_bl'} do Multi['setopt_' .. n] = Multi.setopt end
 for _, n in ipairs {'socket_action', 'setopt_socketfunction', 'setopt_timerfunction'} do Multi[n] = function() error('lcurl multi:' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
 function Multi:close() self._todo, self._done, self._closed = {}, {}, true end
-Multi.__tostring = function(m) return m._closed and 'LcURL Multi (closed)' or 'LcURL Multi' end
+Multi.__tostring = function(m) return ('LcURL Multi (%p)'):format(m) end
 function Multi:iperform()                                              -- for data, kind, easy in m:iperform(): "response" (status), "header" (line), "data" (piece), "done" (status) or "error" (object)
   local q, at = {}, 1 open(self)
   local function put(v, kind, e) q[#q + 1] = {v, kind, e} end
@@ -549,6 +556,7 @@ local function module(safe)
   for k, v in MORE:gmatch('(%S+)=(%-?%d+)') do if M[k] == nil then M[k] = math.tointeger(tonumber(v)) end end
   for k, v in pairs(CAT) do if k ~= 'URL' then M['ERROR_' .. k] = v end end
   for k, v in FLAGS:gmatch('(%S+)=(%-?%d+)') do M[k] = math.tointeger(tonumber(v)) end
+  for k, v in pairs(M) do if type(v) == 'number' then M[k] = v + 0.0 end end                              -- floats in the original
   function M.easy(opt)
     local e = setmetatable({_safe = safe}, Easy)
     if type(opt) == 'table' then local ok, why = e:setopt(opt) if not ok then return nil, why end end
@@ -566,7 +574,7 @@ local function module(safe)
     if what == nil then return t end return t[what]
   end
   function M.multi() return setmetatable({_todo = {}, _done = {}}, Multi) end
-  M.easy_init, M.multi_init = M.easy, M.multi                          -- names of Lua-cURL 2
+  M.easy_init, M.multi_init, M.share_init, M._COPYRIGHT = M.easy, M.multi, function() return M.share() end, 'XtouchPR'                          -- names of Lua-cURL 2
   for _, n in ipairs {'share', 'url', 'init', 'ieasy_options', 'easy_option_by_id', 'easy_option_by_name'} do M[n] = function() error('lcurl.' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
   return M
 end

@@ -3,7 +3,7 @@
 - Upstream: https://github.com/Mbed-TLS/mbedtls/releases/download/mbedtls-3.6.8/mbedtls-3.6.8.tar.bz2
 - Version: 3.6.8 (LTS), archive sha256 bc54b818e87f49c0b3281dd85d24adaede0e63b4e822e3fbd49c005a38b9595b
 - Licence: used under Apache-2.0 (LICENSE offers Apache-2.0 or GPL-2.0-or-later)
-- Unmodified except include/mbedtls/mbedtls_config.h: no DTLS, DHE, renegotiation, session cache/tickets, ARIA/Camellia/DES, PSA storage, self tests or network layer; keying material export and pthread locking are on.
+- Unmodified except include/mbedtls/mbedtls_config.h: no DTLS, DHE, renegotiation, session cache/tickets, ARIA/Camellia/DES, PSA storage, self tests or network layer; keying material export and pthread locking are on, RSA keys may be made from 512 bits (scripts for old services).
 - library/ holds only the 70 of 109 files that produce code with this configuration.
 
 | file | sha256 (as stored here) |
@@ -46,7 +46,7 @@
 | include/mbedtls/hkdf.h | 58c991c0bc9e821ee8abcded770b83b40682ccc3c12b1bc58b35a853d104a12a |
 | include/mbedtls/hmac_drbg.h | 08a52034212dcd99aefc603c9eb62cce1c3d33d41142efca626d7baa80b73630 |
 | include/mbedtls/lms.h | 00a6e65ca542180223b60180790a9fce8903ee85644eca914c9f7ae86f626350 |
-| include/mbedtls/mbedtls_config.h | 131e4eb522430a6a30b9165b666b6acfe0404cdda75bf20df0f3e1d728a85542 |
+| include/mbedtls/mbedtls_config.h | eadec7b9c9eaa757343b82ab954b8da183a7deba9027dc002fc26628869aba2b |
 | include/mbedtls/md.h | 89c41b36251ab26facdedc7b379ad5236af8f941cae58941be7f6de690fecd4e |
 | include/mbedtls/md5.h | 21893a1ffcb6d65057178a45977774ed249387ace6d733f32434d8546dd827f7 |
 | include/mbedtls/memory_buffer_alloc.h | cf561b299149797735dd23e5cd898aa503a6e4e35fe196e3d8a3d74d2d16bb94 |
