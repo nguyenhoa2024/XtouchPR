@@ -3,9 +3,9 @@
 #include <stdint.h>
 #include "SystemControl.h"
 #include "RespringWatch.h"
-#include "RootSystem.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"
+#include "RootSystem.h"
 #include "ScriptUIApp.h"
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
