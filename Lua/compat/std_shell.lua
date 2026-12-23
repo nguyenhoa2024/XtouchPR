@@ -1,12 +1,12 @@
 -- A small shell for os.execute, os.run and io.popen on systems that have none (stock iOS has no /bin/sh). See compat.h.
--- Syntax: ; & && || | ( ) { } ! quotes, $VAR ${VAR} ${VAR:-x} $(…) `…` $((…)) $? $$ ~ globs, > >> < 2> 2>&1 &>, if/while/until/for, VAR=x command. Not here: functions, case, here-documents, job control.
--- Commands: the C table below, then programs found in PATH. A pipeline runs one command after the other, each reading what the one before wrote.
+-- Syntax: ; & && || | ( ) { } ! quotes, $VAR ${VAR} ${VAR:-x} $(…) `…` $((…)) $? $$ ~ globs, > >> < 2> 2>&1 &>, if/while/until/for, VAR=x command. Also functions, case and here-documents.
+-- Commands: the C table below, then programs found in PATH. Pipeline readers pull chunks from coroutine producers.
 local P, N = ...
 local S, C = {}, {}
 local attr, sattr = lfs.attributes, lfs.symlinkattributes
 
 -- ---------- words ----------
-local OPS = { '&&', '||', '2>&1', '1>&2', '>&2', '&>', '2>>', '2>', '1>', '>>', '<<', '>', '<', ';', '&', '|', '(', ')' }
+local OPS = { '&&', '||', '2>&1', '1>&2', '>&2', '&>', '2>>', '2>', '1>', '>>', '<<<', '<<', '>', '<', ';', '&', '|', '(', ')' }
 local function lex(src)                                                  -- tokens: {op=} or {parts…}; a part is {text=, quoted=} or {expr=, quoted=}
   local t, i, n = {}, 1, #src
   local function fail(m) error({ shell = m }, 0) end
@@ -23,15 +23,39 @@ local function lex(src)                                                  -- toke
     if v then i = j return { var = v, quoted = q } end
     i = i + 1 return { text = '$', quoted = q }
   end
+  local docs = {}
   while true do
     i = src:match('^[ \t]*()', i) if i > n then break end
     local c = src:sub(i, i)
     if src:sub(i, i + 1) == '\\\n' then i = i + 2
     elseif c == '\n' then t[#t + 1] = { op = ';', nl = true } i = i + 1
+      for _, k in ipairs(docs) do
+        local w = t[k]
+        if not w or not w[1] or not w[1].text then fail('invalid here-documents') end
+        local start = i
+        while true do
+          if i > n then fail('unterminated here-documents') end
+          local j = src:find('\n', i, true) or n + 1
+          if src:sub(i,j-1) == w[1].text then
+            local body = src:sub(start,i-1)
+            t[k] = {{text=body, quoted=true, interpolate=not w[1].quoted}}
+            i = j + 1
+            break
+          end
+          i = j + 1
+        end
+      end
+      docs = {}
+    elseif src:sub(i,i+1)=='((' then
+      local j=src:find('))',i+2,true) or fail('missing ))')
+      t[#t+1]={{text='((',quoted=true}}
+      t[#t+1]={{text=src:sub(i+2,j-1),quoted=true}}
+      i=j+2
     elseif c == '#' then i = src:find('\n', i, true) or n + 1
     else
-      local op for _, o in ipairs(OPS) do if src:sub(i, i + #o - 1) == o then op = o break end end
-      if op then if op == '<<' then fail('here-documents are not supported') end t[#t + 1] = { op = op } i = i + #op
+      local op=src:match('^%d*[<>]&[%d-]+',i) or src:match('^%d+>>?',i) or src:match('^%d+<',i)
+      if not op then for _,o in ipairs(OPS) do if src:sub(i,i+#o-1)==o then op=o break end end end
+      if op then if op == '<<' then docs[#docs+1] = #t+2 end t[#t + 1] = { op = op } i = i + #op
       else
         local w = {}
         local function lit(s, q) local l = w[#w] if l and l.text and l.quoted == q then l.text = l.text .. s else w[#w + 1] = { text = s, quoted = q } end end
@@ -40,7 +64,7 @@ local function lex(src)                                                  -- toke
           if c:find('[ \t\n;&|<>()]') then break end
           if c == "'" then local e = src:find("'", i + 1, true) or fail('unexpected end of file while looking for matching `\'\'') lit(src:sub(i + 1, e - 1), true) i = e + 1
           elseif c == '"' then
-            i = i + 1 lit('', true)
+            i = i + 1 if src:sub(i,i)=='"' then lit('',true) end
             while true do
               if i > n then fail('unexpected end of file while looking for matching `"\'') end
               c = src:sub(i, i)
@@ -55,6 +79,7 @@ local function lex(src)                                                  -- toke
       end
     end
   end
+  if #docs > 0 then fail('unterminated here-documents') end
   return t
 end
 
@@ -67,17 +92,50 @@ local function parse(src)
   local function word(k) local w = t[k or i] return w and not w.op and #w == 1 and w[1].text and not w[1].quoted and w[1].text or nil end
   local function skip() while t[i] and t[i].op == ';' and t[i].nl do i = i + 1 end end
   local function want(s) if word() ~= s then fail(t[i]) end i = i + 1 end
-  local REDIR = { ['>'] = { 1, 'w' }, ['1>'] = { 1, 'w' }, ['>>'] = { 1, 'a' }, ['2>'] = { 2, 'w' }, ['2>>'] = { 2, 'a' }, ['<'] = { 0, 'r' }, ['&>'] = { 3, 'w' } }
+  local REDIR = { ['<<<']={0,'string'}, ['<<']={0,'doc'}, ['>'] = { 1, 'w' }, ['1>'] = { 1, 'w' }, ['>>'] = { 1, 'a' }, ['2>'] = { 2, 'w' }, ['2>>'] = { 2, 'a' }, ['<'] = { 0, 'r' }, ['&>'] = { -1, 'w' } }
   local function redirs(node)
     while t[i] and t[i].op do
       local o = t[i].op
-      if o == '2>&1' then node.redir[#node.redir + 1] = { dup = 2, to = 1 } i = i + 1 elseif o == '1>&2' or o == '>&2' then node.redir[#node.redir + 1] = { dup = 1, to = 2 } i = i + 1
+      local n,dir,dest=o:match('^(%d*)([<>])&([%d-]+)$')
+      local num,op=o:match('^(%d+)([<>]+)$')
+      if num then REDIR[o]={tonumber(num),op=='<' and 'r' or op=='>>' and 'a' or 'w'} end
+      if dir then
+        node.redir[#node.redir+1]={dup=tonumber(n) or (dir=='<' and 0 or 1),to=tonumber(dest) or dest,read=dir=='<'}
+        i=i+1
       elseif REDIR[o] then i = i + 1 if not t[i] or t[i].op then fail(t[i]) end node.redir[#node.redir + 1] = { fd = REDIR[o][1], mode = REDIR[o][2], file = t[i] } i = i + 1 else break end
     end
   end
   local function command()
     local node, w = { redir = {} }, word()
-    if t[i] and t[i].op == '(' then i = i + 1 node.kind, node.body = 'sub', list({}) if not t[i] or t[i].op ~= ')' then fail(t[i]) end i = i + 1
+    if w=='[[' then
+      node.kind,node.parts='conditional',{}
+      i=i+1
+      while word()~=']]' do
+        if not t[i] then fail(nil) end
+        node.parts[#node.parts+1]=t[i]
+        i=i+1
+      end
+      i=i+1
+    elseif w and t[i+1] and t[i+1].op == '(' and t[i+2] and t[i+2].op == ')' then
+      node.kind, node.name = 'function', w
+      i = i+3 skip() want('{') node.body = list({['}']=1}) want('}')
+    elseif w == 'case' then
+      node.kind, node.subject, node.arms = 'case', t[i+1], {}
+      i=i+2 skip() want('in') skip()
+      while word() ~= 'esac' do
+        local arm = {}
+        if t[i] and t[i].op == '(' then i=i+1 end
+        repeat
+          if not t[i] or t[i].op then fail(t[i]) end
+          arm[#arm+1]=t[i] i=i+1
+          if not t[i] or t[i].op ~= '|' then break end
+          i=i+1
+        until false
+        if not t[i] or t[i].op ~= ')' then fail(t[i]) end
+        i=i+1 arm.body=list({esac=1, arm=true}) node.arms[#node.arms+1]=arm skip()
+      end
+      i=i+1
+    elseif t[i] and t[i].op == '(' then i = i + 1 node.kind, node.body = 'sub', list({}) if not t[i] or t[i].op ~= ')' then fail(t[i]) end i = i + 1
     elseif w == '{' then i = i + 1 node.kind, node.body = 'group', list({ ['}'] = 1 }) want('}')
     elseif w == 'if' then
       i = i + 1 node.kind, node.arms = 'if', {}
@@ -106,8 +164,11 @@ local function parse(src)
   function list(stop)
     local l = {} 
     while true do
-      while t[i] and t[i].op == ';' do i = i + 1 end
-      if not t[i] or t[i].op == ')' or stop[word() or 0] then return l end
+      while t[i] and t[i].op == ';' do
+        if stop.arm and not t[i].nl and t[i-1] and t[i-1].op == ';' then i=i+1 return l end
+        i=i+1
+      end
+      if not t[i] or t[i].op == ')' or stop[word() or 0] == 1 then return l end
       local e = { pipe = pipeline(), join = l.next } l.next = nil l[#l + 1] = e
       local o = t[i] and t[i].op
       if o == '&&' or o == '||' then l.next = o i = i + 1 skip() if not t[i] then fail(nil) end elseif o == '&' then e.back = true i = i + 1 elseif o == ';' then i = i + 1 elseif t[i] and o ~= ')' then fail(t[i]) end
@@ -119,10 +180,22 @@ end
 -- ---------- expansion ----------
 local run_list
 local function getvar(st, name)
-  if name == '?' then return tostring(st.code) elseif name == '$' then return tostring(sys.getpid()) elseif name == '#' then return '0' elseif name == '0' then return 'sh' elseif name == '@' or name == '*' or name == '!' or name:find('^%d+$') then return '' end
+  if name == '?' then return tostring(st.code) elseif name=='!' then return tostring(st.lastjob or '') elseif name == '$' then return tostring(sys.getpid()) elseif name == '#' then return tostring(#st.args) elseif name == '0' then return st.zero or 'sh' elseif name == '@' or name == '*' then return table.concat(st.args,' ') elseif name:find('^%d+$') then return st.args[tonumber(name)] or '' end
   local v = st.var[name] if v == nil then v = os.getenv(name) end return v
 end
 local function arith(st, s)
+  local name,inc=s:match('^%s*([%a_][%w_]*)%s*([+-][+-])%s*$')
+  if name then
+    local old=tonumber(getvar(st,name)) or 0
+    st.var[name]=tostring(old+(inc=='++' and 1 or -1))
+    return tostring(old)
+  end
+  local key,op,rhs=s:match('^%s*([%a_][%w_]*)%s*([+*/%%-]?)=([^=].*)$')
+  if key then
+    local v=arith(st,op=='' and rhs or key..op..'('..rhs..')')
+    st.var[key]=v
+    return v
+  end
   s = s:gsub('%$?([%a_][%w_]*)', function(v) return '(' .. (tonumber(getvar(st, v) or '') or 0) .. ')' end)
   if s:find('[^%d%s%+%-%*/%%%(%)<>=!&|%^~]') then error({ shell = s .. ': syntax error in expression' }, 0) end
   s = s:gsub('/', '//'):gsub('!=', '~='):gsub('&&', ' and '):gsub('||', ' or ')
@@ -168,11 +241,65 @@ local function value(st, p)
   if p.cmd then local out = {} local sub = setmetatable({ var = setmetatable({}, { __index = st.var }), depth = st.depth + 1 }, { __index = st }) if sub.depth > 40 then error({ shell = 'too many levels' }, 0) end
     st.code = run_list(sub, parse(p.cmd), '', function(s) out[#out + 1] = s end, st.err) return (table.concat(out):gsub('\n+$', '')) end
   if p.math then return arith(st, p.math) end
+  local key, spec = p.var:match('^([%w_]+)([#:%%/].*)$')
+  if p.var:match('^#[%w_]+$') then return tostring(#(getvar(st,p.var:sub(2)) or '')) end
+  if key then
+    local x = getvar(st,key) or ''
+    local start,len = spec:match('^:(%-?%d+):?(%d*)$')
+    if start then start=tonumber(start) if start<0 then start=#x+start end return x:sub(start+1,start+(tonumber(len) or #x)) end
+    local mode,pat,rep = spec:match('^(//?)([^/]+)/?(.*)$')
+    if mode then return (x:gsub(to_pattern(pat):sub(2,-2),function() return rep end,#mode==2 and #x or 1)) end
+    local prefix = spec:sub(1,1)=='#'
+    local long = spec:sub(1,1)==spec:sub(2,2)
+    local pattern=spec:sub(long and 3 or 2)
+    if not pattern:find('[*?%[]') then
+      if prefix and x:sub(1,#pattern)==pattern then return x:sub(#pattern+1) end
+      if not prefix and x:sub(#x-#pattern+1)==pattern then return x:sub(1,#x-#pattern) end
+      return x
+    end
+    if pattern=='*' then return long and '' or x end
+    local m=to_pattern(pattern)
+    if prefix and pattern:sub(1,1)=='*' and not pattern:sub(2):find('[*?%[]') then
+      local pat=pattern:sub(2)
+      local _,j=x:find(pat,1,true)
+      if j and long then j=#x-x:reverse():find(pat:reverse(),1,true)+1 end
+      return j and x:sub(j+1) or x
+    end
+    if not prefix and pattern:sub(-1)=='*' and not pattern:sub(1,-2):find('[*?%[]') then
+      local pat=pattern:sub(1,-2)
+      local i=x:find(pat,1,true)
+      if not i then return x end
+      if not long then i=#x-x:reverse():find(pat:reverse(),1,true)-#pat+2 end
+      return x:sub(1,i-1)
+    end
+    for j=0,#x do
+      local n=long and #x-j or j
+      if prefix and x:sub(1,n):match(m) then return x:sub(n+1) end
+      if not prefix and x:sub(#x-n+1):match(m) then return x:sub(1,#x-n) end
+    end
+    return x
+  end
   local v = getvar(st, p.var) local op = p.op
   if op then local empty = v == nil or (op:sub(1, 1) == ':' and v == '') op = op:sub(-1) if op == '+' then return empty and '' or p.alt end if empty then if op == '=' then st.var[p.var] = p.alt end return p.alt end end
   return v or ''
 end
 local function expand(st, w, single)                                     -- one word -> list of arguments (or one string)
+  if not single and #w==1 and w[1].text and not w[1].quoted then
+    local pre,body,post=w[1].text:match('^(.-){([^{}]+)}(.*)$')
+    if body then
+      local a,b=body:match('^(%-?%d+)%.%.(%-?%d+)$')
+      local items={}
+      if a then
+        a,b=tonumber(a),tonumber(b)
+        if math.abs(b-a)>100000 then error({shell='brace expansion too large'},0) end
+        for j=a,b,a<=b and 1 or -1 do items[#items+1]=pre..j..post end
+      elseif body:find(',',1,true) then
+        for v in (body..','):gmatch('(.-),') do items[#items+1]=pre..v..post end
+      end
+      if #items>0 then return items end
+    end
+  end
+  if not single and #w==1 and w[1].quoted and w[1].var=='@' then return st.args end
   local out, cur, any = {}, {}, false
   for k, p in ipairs(w) do
     if p.text then
@@ -180,7 +307,12 @@ local function expand(st, w, single)                                     -- one 
       cur[#cur + 1] = { s, not p.quoted } if p.quoted or s ~= '' then any = true end
     else
       local v = value(st, p)
-      if p.quoted or single then cur[#cur + 1] = { v, false } any = true
+      if p.var=='@' and p.quoted and not single then
+        for j,arg in ipairs(st.args) do
+          if j>1 then out[#out+1]=cur cur={} end
+          cur[#cur+1]={arg,false} any=true
+        end
+      elseif p.quoted or single then cur[#cur + 1] = { v, false } any = true
       else
         local first = true if v:find('^%s') and any then out[#out + 1] = cur cur, any = {}, false end
         for piece in v:gmatch('%S+') do if not first then out[#out + 1] = cur cur = {} end cur[#cur + 1] = { piece, true } any, first = true, false end
@@ -202,6 +334,54 @@ end
 local limits = setmetatable({}, { __mode = 'k' })                        -- by task: two tasks can run commands at the same time
 local function left() local l = limits[coroutine.running()] return l and l - N.mach_ms() end                       -- milliseconds, nil = no limit
 local function tick() sys.msleep(0) local l = left() if l and l <= 0 then error({ late = true }, 0) end end        -- Stop works here too
+-- A reader resumes its upstream command only when it needs another chunk.
+local Reader={}
+Reader.__index=Reader
+function Reader:pull()
+  if self.chunk then
+    local rest=self.chunk:sub(self.pos)
+    self.chunk=nil
+    if #rest>0 then return rest end
+  end
+  while coroutine.status(self.co)~='dead' do
+    self.started=true
+    local ok,v=coroutine.resume(self.co)
+    if not ok then
+      if type(v)=='table' and v.exit then return end
+      error(v,0)
+    end
+    if coroutine.status(self.co)~='dead' and v and #v>0 then return v end
+  end
+end
+function Reader:line()
+  local parts={}
+  while true do
+    if not self.chunk then self.chunk,self.pos=self:pull(),1 end
+    if not self.chunk then return table.concat(parts),false end
+    local j=self.chunk:find('\n',self.pos,true)
+    if j then
+      parts[#parts+1]=self.chunk:sub(self.pos,j-1)
+      self.pos=j+1
+      return table.concat(parts),true
+    end
+    parts[#parts+1]=self.chunk:sub(self.pos)
+    self.chunk=nil
+  end
+end
+function Reader:records()
+  local i=0
+  return function()
+    local l,nl=self:line()
+    if nl or #l>0 then i=i+1 return i,l,nl end
+  end
+end
+function Reader:all()
+  local t={}
+  for s in self.pull,self do t[#t+1]=s end
+  return table.concat(t)
+end
+local streaming={sed=true,cut=true,awk=true,head=true,read=true,cat=true,tr=true,grep=true,egrep=true,fgrep=true,
+  echo=true,printf=true,yes=true,['true']=true,['false']=true,[':']=true}
 local function external(st, argv, input, out, err)
   local prog, e, c = N.which(argv[1]) if not prog then err(argv[1] .. ': ' .. (argv[1]:find('/', 1, true) and e or 'command not found') .. '\n') return 127 end
   local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe() if not er then err('cannot create pipes\n') return 126 end
@@ -213,6 +393,19 @@ local function external(st, argv, input, out, err)
 end
 local function call(st, argv, input, out, err)                          -- one command with its arguments -> exit code
   tick()
+  local body=st.funcs[argv[1]]
+  if body then
+    if st.depth>=40 then return 1 end
+    local args,locals=st.args,st.locals
+    st.args,st.locals,st.depth={table.unpack(argv,2)},{},st.depth+1
+    local ok,c=pcall(run_list,st,body,input,out,err)
+    for k,v in pairs(st.locals) do st.var[k]=v[1] end
+    st.args,st.locals,st.depth=args,locals,st.depth-1
+    if ok then return c end
+    if type(c)=='table' and c.ret then return c.ret end
+    error(c,0)
+  end
+  if type(input)=='table' and not streaming[argv[1]] then input=input:all() end
   local f = C[argv[1]:match('^/[%w/%.%-_]*/bin/([^/]+)$') or argv[1]]
   if f and not (argv[1]:find('/', 1, true) and N.which(argv[1])) then return f(st, argv, input, out, err) or 0 end return external(st, argv, input, out, err)
 end
@@ -226,18 +419,85 @@ local function simple(st, node, input, out, err)
   return code
 end
 local function exec(st, node, input, out, err)
-  local files = {}
-  for _, r in ipairs(node.redir) do
-    if r.dup then if r.dup == 2 then err = out else out = err end
+  local saved, cursor=st.fds,st.cursor
+  local fd=setmetatable({[0]={data=input,cursor=cursor},[1]=out,[2]=err},{__index=saved})
+  local guard <close> = setmetatable({}, {__close=function(files)
+    st.fds,st.cursor=saved,cursor
+    for _,f in ipairs(files) do f:close() end
+  end})
+  for _,r in ipairs(node.redir) do
+    if r.dup then
+      local v=fd[r.to]
+      if r.to=='-' then v=false
+      elseif not v or r.read and type(v)~='table' or not r.read and type(v)~='function' then
+        err('sh: '..tostring(r.to)..': Bad file descriptor\n') return 1
+      end
+      fd[r.dup]=v
     else
-      local name = expand(st, r.file, true)
-      if r.mode == 'r' then local s, e = file.reads(name) if not s and name == '/dev/null' then s = '' end if not s then err('sh: ' .. name .. ': ' .. (e and e:match('[^:]*$'):gsub('^%s+', '') or 'cannot open') .. '\n') return 1 end input = s
-      elseif name == '/dev/null' then local none = function() end if r.fd == 2 then err = none elseif r.fd == 1 then out = none else out, err = none, none end
-      else local f, e = io.open(name, r.mode == 'a' and 'ab' or 'wb') if not f then err('sh: ' .. tostring(e) .. '\n') return 1 end files[#files + 1] = f local put = function(s) if s ~= '' then f:write(s) end end if r.fd == 2 then err = put elseif r.fd == 1 then out = put else out, err = put, put end end
+      local name=expand(st,r.file,true)
+      if r.mode=='string' or r.mode=='doc' or r.mode=='r' then
+        local s=name
+        if r.mode=='string' then s=s..'\n'
+        elseif r.mode=='doc' then
+          if r.file[1].interpolate then s=s:gsub('%$([%w_]+)',function(k) return getvar(st,k) or '' end) end
+        else
+          local e
+          if name=='/dev/null' then s='' else s,e=file.reads(name) end
+          if not s then err('sh: '..name..': '..(e and e:match('[^:]*$'):gsub('^%s+','') or 'cannot open')..'\n') return 1 end
+        end
+        fd[r.fd]={data=s,cursor={pos=1}}
+      else
+        local put=function() end
+        if name~='/dev/null' then
+          local f,e=io.open(name,r.mode=='a' and 'ab' or 'wb')
+          if not f then err('sh: '..tostring(e)..'\n') return 1 end
+          guard[#guard+1]=f
+          put=function(s) if s~='' then f:write(s) end end
+        end
+        if r.fd==-1 then fd[1],fd[2]=put,put else fd[r.fd]=put end
+      end
     end
   end
+  st.fds=fd
+  if type(fd[0])=='table' then input,st.cursor=fd[0].data,fd[0].cursor else input='' end
+  local function discard() end
+  out,err=fd[1] or discard,fd[2] or discard
   local code = 0
-  if node.kind == 'simple' then code = simple(st, node, input, out, err)
+  if node.kind=='conditional' then
+    local group,done,args=true,false,{'test'}
+    local function test()
+      local neg=args[2]=='!'
+      if neg then table.remove(args,2) end
+      local x,op,y=args[2],args[3],args[4]
+      local hit
+      if op=='=~' and y then
+        local re=N.shell_regex(y,true)
+        if not re then return nil end
+        hit=re(x)~=nil
+      elseif (op=='==' or op=='=' or op=='!=') and y then
+        hit=(x:match(to_pattern(y))~=nil)~=(op=='!=')
+      else hit=(C.test(st,args,input,out,err) or 0)==0 end
+      return hit~=neg
+    end
+    for j=1,#node.parts+1 do
+      local w=node.parts[j] or {op='||'}
+      if w.op=='&&' or w.op=='||' then
+        if group and not done then group=test() end
+        if group==nil then return 2 end
+        if w.op=='||' then done,group=done or group,true end
+        args={'test'}
+      elseif not done and group then args[#args+1]=w.op or expand(st,w,true) end
+    end
+    code=done and 0 or 1
+  elseif node.kind=='function' then st.funcs[node.name]=node.body
+  elseif node.kind=='case' then
+    local x=expand(st,node.subject,true)
+    for _,arm in ipairs(node.arms) do
+      local hit=false
+      for _,w in ipairs(arm) do if x:match(to_pattern(expand(st,w,true))) then hit=true break end end
+      if hit then code=run_list(st,arm.body,input,out,err) break end
+    end
+  elseif node.kind == 'simple' then code = simple(st, node, input, out, err)
   elseif node.kind == 'group' then code = run_list(st, node.body, input, out, err)
   elseif node.kind == 'sub' then local sub = setmetatable({ var = setmetatable({}, { __index = st.var }) }, { __index = st }) local dir = lfs.currentdir() local ok, c = pcall(run_list, sub, node.body, input, out, err) lfs.chdir(dir) if not ok then if type(c) == 'table' and c.exit then c = c.exit else error(c, 0) end end code = c
   elseif node.kind == 'if' then local done for _, a in ipairs(node.arms) do if run_list(st, a[1], input, out, err) == 0 then code = run_list(st, a[2], input, out, err) done = true break end end if not done and node.other then code = run_list(st, node.other, input, out, err) end
@@ -245,25 +505,75 @@ local function exec(st, node, input, out, err)
   elseif node.kind == 'for' then local all = {} for _, w in ipairs(node.words) do for _, a in ipairs(expand(st, w)) do all[#all + 1] = a end end
     for _, a in ipairs(all) do st.var[node.name] = a local ok, c = pcall(run_list, st, node.body, input, out, err) if ok then code = c elseif type(c) == 'table' and c.loop then code = 0 if c.loop == 'break' then break end else error(c, 0) end end
   end
-  for _, f in ipairs(files) do f:close() end return code
+  return code
+end
+C.yes=function(_,a,_,out)
+  local line=(a[2] and table.concat(a,' ',2) or 'y')..'\n'
+  local block=line:rep(math.max(1,8192//#line))
+  while true do tick() out(block) end
+end
+local function pipeline(st,nodes,input,out,err)
+  local readers={}
+  local data=input
+  for k=1,#nodes-1 do
+    local node,source=nodes[k],data
+    local sub=setmetatable({cursor={pos=1},var=setmetatable({},{__index=st.var})},{__index=st})
+    local co=coroutine.create(function() return exec(sub,node,source,coroutine.yield,err) end)
+    limits[co]=limits[coroutine.running()]
+    data=setmetatable({co=co},Reader)
+    readers[k]=data
+  end
+  local cursor=st.cursor
+  st.cursor={pos=1}
+  local ok,code=pcall(exec,st,nodes[#nodes],data,out,err)
+  st.cursor=cursor
+  for k=#readers,1,-1 do
+    local co=readers[k].co
+    if coroutine.status(co)=='suspended' then
+      -- Start commands with side effects even if the consumer ignored stdin.
+      if not readers[k].started and ok then
+        local success,v=coroutine.resume(co)
+        if not success and not (type(v)=='table' and v.exit) then ok,code=false,v end
+      end
+      coroutine.close(co)
+    end
+  end
+  if not ok then error(code,0) end
+  return code
 end
 function run_list(st, l, input, out, err)
   local code = 0
   for _, e in ipairs(l) do
     if not (e.join == '&&' and code ~= 0 or e.join == '||' and code == 0) then
-      local data = input
-      for k, node in ipairs(e.pipe) do
-        if k == #e.pipe then code = exec(st, node, data, out, err) else local buf, n = {}, 0 code = exec(st, node, data, function(s) n = n + 1 buf[n] = s end, err) data = table.concat(buf) end
-      end
+      if e.back then
+        local sub=setmetatable({jobs={},background=true,var=setmetatable({},{__index=st.var})},{__index=st})
+        local job={co=coroutine.create(function() sub.background=coroutine.running() return run_list(sub,{{pipe=e.pipe}},'',out,err) end)}
+        limits[job.co]=limits[coroutine.running()]
+        st.jobs[#st.jobs+1]=job
+        st.lastjob=#st.jobs
+        local ok,value=coroutine.resume(job.co)
+        if not ok and type(value)=='table' and value.late then error(value,0) end
+        job.value=value
+        code=0
+      elseif #e.pipe==1 then code=exec(st,e.pipe[1],input,out,err)
+      else code=pipeline(st,e.pipe,input,out,err) end
       if e.pipe.neg then code = code == 0 and 1 or 0 end st.code = code
     end
   end
   return code
 end
-function S.run(cmd, input)                                               -- -> exit code, stdout, stderr
+function S.run(cmd, input, zero, args)                                               -- -> exit code, stdout, stderr
   local o, e, dir = {}, {}, lfs.currentdir()
-  local st = { var = {}, code = 0, depth = 0 } st.err = function(s) e[#e + 1] = s end
+  local st = { jobs={}, cursor={pos=1}, zero=zero, args=args or {}, funcs={}, var = {}, code = 0, depth = 0 } st.err = function(s) e[#e + 1] = s end
   local ok, code = pcall(function() return run_list(st, parse(cmd), input, function(s) o[#o + 1] = s end, st.err) end)
+  if st.onexit and (ok or type(code)=='table' and code.exit) then
+    st.code=ok and code or code.exit
+    local success,result=pcall(run_list,st,st.onexit,input,function(s) o[#o+1]=s end,st.err)
+    if not success then ok,code=false,result end
+  end
+  for _,job in ipairs(st.jobs) do
+    if coroutine.status(job.co)=='suspended' then coroutine.close(job.co) end
+  end
   lfs.chdir(dir)
   if not ok then if type(code) == 'table' and code.late then code.out, code.err = table.concat(o), table.concat(e) error(code, 0) elseif type(code) == 'table' and code.exit then code = code.exit elseif type(code) == 'table' and code.shell then e[#e + 1] = 'sh: ' .. code.shell .. '\n' code = 2 else error(code, 0) end end
   return code & 255, table.concat(o), table.concat(e)
@@ -300,13 +610,85 @@ C.printf = function(_, a, _, out, err)
     out((s:gsub('\1', '\\')))
   until k > #a or k == start
 end
+C['((']=function(st,a) return tonumber(arith(st,a[2]))==0 and 1 or 0 end
+C.trap=function(st,a)
+  if a[3]~='EXIT' and a[3]~='0' then return 1 end
+  st.onexit=nil
+  if a[2]~='-' then st.onexit=parse(a[2]) end
+end
+C.type=function(st,a,_,out,err)
+  local f,names=opts(a)
+  local code=0
+  for _,n in ipairs(names) do
+    local kind=st.funcs[n] and 'function' or C[n] and 'builtin' or N.which(n) and 'file'
+    if not kind then code=1 if not f.t then err('type: '..n..': not found\n') end
+    elseif f.t then out(kind..'\n')
+    else out(n..' is '..(kind=='file' and N.which(n) or kind=='builtin' and 'a shell builtin' or 'a function')..'\n') end
+  end
+  return code
+end
 C.exit = function(st, a) error({ exit = math.tointeger(tonumber(a[2] or st.code)) or 2 }, 0) end
 C['break'] = function() error({ loop = 'break' }, 0) end C.continue = function() error({ loop = 'continue' }, 0) end
 C.cd = function(st, a, _, _, err) local d = a[2] or getvar(st, 'HOME') or '/' local ok = lfs.chdir(d) if not ok then err('cd: ' .. d .. ': No such file or directory\n') return 1 end end
 C.pwd = function(_, _, _, out) out(lfs.currentdir() .. '\n') end
 C.export = function(st, a) for k = 2, #a do local n, v = a[k]:match('^([%a_][%w_]*)=?(.*)$') if n then if a[k]:find('=', 1, true) then st.var[n] = v end N.setenv(n, st.var[n] or '') end end end
 C.unset = function(st, a) for k = 2, #a do st.var[a[k]] = nil if os.getenv(a[k]) then N.setenv(a[k], nil) end end end
-C.env = function(st, _, _, out) for _, l in ipairs(N.environ()) do out(l .. '\n') end end C.set = function() end
+C.env = function(st, _, _, out) for _, l in ipairs(N.environ()) do out(l .. '\n') end end C.set = function(st,a) if a[2]=='--' then st.args={table.unpack(a,3)} end end
+C.shift=function(st,a)
+  local n=math.tointeger(a[2] or 1)
+  if not n or n<0 or n>#st.args then return 1 end
+  st.args={table.unpack(st.args,n+1)}
+end
+C['local']=function(st,a)
+  if not st.locals then return 1 end
+  for i=2,#a do
+    local k,v=a[i]:match('^([%w_]+)=?(.*)$')
+    if not k then return 1 end
+    st.locals[k]=st.locals[k] or {st.var[k]} st.var[k]=v
+  end
+end
+C['return']=function(st,a) error({ret=tonumber(a[2]) or st.code},0) end
+C.eval=function(st,a,input,out,err) return run_list(st,parse(table.concat(a,' ',2)),input,out,err) end
+C.source=function(st,a,input,out,err)
+  local src=a[2] and file.reads(a[2])
+  if not src or st.depth>=40 then return 1 end
+  local old=st.args
+  if a[3] then st.args={table.unpack(a,3)} end
+  st.depth=st.depth+1
+  local ok,c=pcall(run_list,st,parse(src),input,out,err)
+  st.args,st.depth=old,st.depth-1
+  if ok then return c end
+  if type(c)=='table' and c.ret then return c.ret end
+  error(c,0)
+end
+C['.']=C.source
+C.read=function(st,a,input)
+  input=input or ''
+  local line,j
+  if type(input)=='table' then line,j=input:line() else
+  local p=st.cursor.pos
+  j=input:find('\n',p,true)
+  st.cursor.pos=(j or #input)+1
+  line=input:sub(p,(j or #input+1)-1)
+  end
+  local i=a[2]=='-r' and 3 or 2
+  if i==2 then line=line:gsub('\\(.)','%1') end
+  if not a[i] then st.var.REPLY=line
+  else
+    local sep=getvar(st,'IFS') or ' \t\n'
+    local ws=sep==' \t\n'
+    if ws then line=line:match('^%s*(.-)%s*$') end
+    local m=ws and '%s+' or '['..sep:gsub('%W','%%%0')..']'
+    local pos=1
+    for k=i,#a do
+      local b,e
+      if k<#a and sep~='' then b,e=line:find(m,pos) end
+      st.var[a[k]]=line:sub(pos,(b or #line+1)-1)
+      pos=(e or #line)+1
+    end
+  end
+  return j and 0 or 1
+end
 C.test = function(st, a, _, _, err)
   local t = { table.unpack(a, 2) } if a[1] == '[' then if t[#t] ~= ']' then err("[: missing `]'\n") return 2 end t[#t] = nil end
   local un = { ['-e'] = function(p) return attr(p, 'mode') end, ['-f'] = file.is_file, ['-d'] = file.is_dir, ['-L'] = file.is_symlink, ['-h'] = file.is_symlink, ['-r'] = file.is_readable, ['-w'] = file.is_writable, ['-x'] = file.is_executable, ['-s'] = function(p) return (attr(p, 'size') or 0) > 0 end, ['-z'] = function(s) return s == '' end, ['-n'] = function(s) return s ~= '' end }
@@ -321,8 +703,32 @@ C.test = function(st, a, _, _, err)
   function orx() local v = andx() while t[i] == '-o' do i = i + 1 local w = andx() v = v or w end return v end
   return orx() and 0 or 1
 end C['['] = C.test
-C.sleep = function(_, a) local s = 0 for k = 2, #a do local n, u = a[k]:match('^([%d%.]+)([smhd]?)$') s = s + (tonumber(n) or 0) * (({ m = 60, h = 3600, d = 86400 })[u] or 1) end s = s * 1000 local l = left() if l and s >= l then sys.msleep(math.max(0, l)) tick() end sys.msleep(s) end
-C.cat = function(_, a, input, out, err) local _, f = opts(a) return each_input('cat', f, input, err, out) end
+C.wait=function(st,a)
+  local function finish(job)
+    while coroutine.status(job.co)~='dead' do
+      tick()
+      local delay=job.value-N.mach_ms()
+      if delay>0 then sys.msleep(math.min(delay,left() or delay)) tick() end
+      local ok,v=coroutine.resume(job.co)
+      if not ok and type(v)=='table' and v.late then error(v,0) end
+      job.value=v
+    end
+    return type(job.value)=='table' and job.value.exit or tonumber(job.value) or 1
+  end
+  if a[2] then
+    local job=st.jobs[tonumber(a[2])]
+    if not job then return 127 end
+    return finish(job)
+  end
+  for _,job in ipairs(st.jobs) do finish(job) end
+end
+C.sleep = function(st, a) local s = 0 for k = 2, #a do local n, u = a[k]:match('^([%d%.]+)([smhd]?)$') s = s + (tonumber(n) or 0) * (({ m = 60, h = 3600, d = 86400 })[u] or 1) end s = s * 1000 if st.background and st.background==coroutine.running() then coroutine.yield(N.mach_ms()+s) return end local l = left() if l and s >= l then sys.msleep(math.max(0, l)) tick() end sys.msleep(s) end
+C.cat = function(_, a, input, out, err) local _, f = opts(a)
+  if type(input)=='table' then
+    if #f==0 then for s in input.pull,input do out(s) end return end
+    input=input:all()
+  end
+  return each_input('cat', f, input, err, out) end
 C.ls = function(_, argv, _, out, err)
   local f, a = opts(argv) local code = 0 if #a == 0 then a[1] = '.' end
   local function line(p, name) if not f.l then return out(name .. '\n') end local s = sattr(p) if not s then return end
@@ -361,35 +767,517 @@ end
 C.chown = function(_, argv, _, _, err) local f, a = opts(argv) local who, code = table.remove(a, 1), 0 local u, g = (who or ''):match('^([^:%.]*)[:%.]?(.*)$') local ids = { root = 0, mobile = 501, wheel = 0, [''] = -1 } u, g = ids[u] or tonumber(u), ids[g] or tonumber(g)
   if not u or not g then err('chown: ' .. tostring(who) .. ': illegal owner\n') return 1 end for _, p in ipairs(a) do local ok, e if f.R then ok, e = sys.lchown_r(p, u, g) else ok, e = sys.lchown(p, u, g) end if not ok then err('chown: ' .. p .. ': ' .. tostring(e or 'failed') .. '\n') code = 1 end end return code end
 local function ends(name, last) C[name] = function(_, argv, input, out, err) local f, a = opts(argv, { n = true, c = true, num = 'n' }) local n = tonumber((tostring(f.n or 10):gsub('^%-', ''))) or 10
-  return each_input(name, a, input, err, function(s) if f.c then local c = tonumber(f.c) or 0 return out(last and (c > 0 and s:sub(-c) or '') or s:sub(1, c)) end local l = lines(s) local i, j = 1, math.min(n, #l) if last then i, j = math.max(#l - n + 1, 1), #l end if tostring(f.n):sub(1, 1) == '+' and last then i = tonumber(f.n) end for k = i, j do out(l[k] .. '\n') end end) end end ends('head', false) ends('tail', true)
+  if type(input)=='table' then
+    if #a==0 and not last then
+      local left=math.tointeger(f.c or n)
+      if not left then return 1 end
+      while left>0 do
+        local s=input:pull()
+        if not s then break end
+        if f.c then out(s:sub(1,left)) left=left-#s
+        else
+          local pos=0
+          while left>0 do
+            local j=s:find('\n',pos+1,true)
+            if not j then break end
+            pos=j left=left-1
+          end
+          out(left==0 and s:sub(1,pos) or s)
+        end
+      end
+      return
+    end
+    input=input:all()
+  end
+  return each_input(name, a, input, err, function(s) if f.c then local c = tonumber(f.c) or 0 return out(last and (c > 0 and s:sub(-c) or '') or s:sub(1, c)) end local l = lines(s) local i, j = 1, math.min(n, #l) if last then i, j = math.max(#l - n + 1, 1), #l end if tostring(f.n):sub(1, 1) == '+' and last then i = tonumber(f.n) end for k = i, j do out(l[k] .. (k==#l and s:sub(-1)~='\n' and '' or '\n')) end end) end end ends('head', false) ends('tail', true)
 C.wc = function(_, argv, input, out, err) local f, a = opts(argv) if not (f.l or f.w or f.c or f.m) then f.l, f.w, f.c = true, true, true end return each_input('wc', a, input, err, function(s, p) local o = '' if f.l then o = o .. ('%8d'):format(select(2, s:gsub('\n', ''))) end if f.w then o = o .. ('%8d'):format(select(2, s:gsub('%S+', ''))) end if f.c or f.m then o = o .. ('%8d'):format(#s) end out(o .. (p and ' ' .. p or '') .. '\n') end) end
--- grep understands plain text, . * + ? [ ] ^ $ and \-escapes; no groups or alternatives.
-C.grep = function(_, argv, input, out, err)
-  local f, a = opts(argv, { e = true, m = true }) local pat = f.e or table.remove(a, 1) if not pat then err('grep: no pattern\n') return 2 end
-  if not f.F and pat:find('[%(%)|{}]') and (f.E or pat:find('\\[%(|{]')) then err('grep: groups and alternatives are not supported\n') return 2 end
-  local m = f.F and pat:gsub('%W', '%%%0') or pat:gsub('%%', '%%%%'):gsub('%-', '%%-'):gsub('\\(.)', '%%%1') if not f.F and not f.E then m = m:gsub('[%+%?]', '%%%0') end if f.i then m = m:lower() end
-  local hit, code = false, nil
-  code = each_input('grep', a, input, err, function(s, p) local c = 0 for i, l in ipairs(lines(s)) do local ok = (f.i and l:lower() or l):find(m) and true or false if f.w and ok then ok = (' ' .. (f.i and l:lower() or l) .. ' '):find('%f[%w_]' .. m .. '%f[^%w_]') and true end if ok ~= (f.v == true) then hit = true c = c + 1 if not (f.c or f.q or f.l) then out((#a > 1 and not f.h and p .. ':' or '') .. (f.n and i .. ':' or '') .. l .. '\n') end end end
-    if f.c then out((#a > 1 and p .. ':' or '') .. c .. '\n') elseif f.l and c > 0 then out((p or '(standard input)') .. '\n') end end)
-  return code ~= 0 and 2 or hit and 0 or 1
-end C.egrep = function(st, a, ...) table.insert(a, 2, '-E') return C.grep(st, a, ...) end C.fgrep = function(st, a, ...) table.insert(a, 2, '-F') return C.grep(st, a, ...) end
-C.sort = function(_, argv, input, out, err) local f, a = opts(argv, { k = true, t = true }) local all = {} local code = each_input('sort', a, input, err, function(s) for _, l in ipairs(lines(s)) do all[#all + 1] = l end end)
-  table.sort(all, f.n and function(x, y) local p, q = tonumber(x:match('^%s*(%-?[%d%.]+)')) or 0, tonumber(y:match('^%s*(%-?[%d%.]+)')) or 0 if p == q then return x < y end return p < q end or nil)
-  if f.r then for i = 1, #all // 2 do all[i], all[#all + 1 - i] = all[#all + 1 - i], all[i] end end local prev for _, l in ipairs(all) do if not (f.u and l == prev) then out(l .. '\n') end prev = l end return code end
-C.uniq = function(_, argv, input, out, err) local f, a = opts(argv) return each_input('uniq', a, input, err, function(s) local prev, n local function put() if prev then out((f.c and ('%4d '):format(n) or '') .. prev .. '\n') end end for _, l in ipairs(lines(s)) do if l == prev then n = n + 1 else put() prev, n = l, 1 end end put() end) end
+for _,name in ipairs{"tr","grep","egrep","fgrep","sed","cut","awk","tar","rev","tac","base64","stat","pgrep","pidof","curl","wget","fold","nl","strings","xxd","od","hexdump","cksum","gzip","gunzip"} do
+  C[name]=function(...)
+    N.part(({awk=true,sed=true,tar=true})[name] and name or "filters")(C,N,opts,each_input,lines,tick,left)
+    return C[name](...)
+  end
+end
+C.mktemp=function(_,argv,_,out,err)
+  local f,a=opts(argv,{p=true})
+  local path=a[1] or 'tmp.XXXXXXXXXX'
+  if f.p or not a[1] then path=(f.p or os.getenv('TMPDIR') or '/tmp')..'/'..path end
+  if not path:match('XXXXXX$') then err('mktemp: too few Xs\n') return 1 end
+  local lib=require('posix.stdlib')
+  local p,e
+  if f.d then p,e=lib.mkdtemp(path)
+  else
+    local fd,v=lib.mkstemp(path)
+    if fd then N.close(fd) p=v else e=v end
+  end
+  if not p then err('mktemp: '..tostring(e)..'\n') return 1 end
+  out(p..'\n')
+end
+C.df=function(_,argv,_,out,err)
+  local f,a=opts(argv)
+  local lib=require('posix.sys.statvfs')
+  out('Filesystem 1024-blocks Used Available Capacity Mounted on\n')
+  for _,p in ipairs(#a==0 and {'/'} or a) do
+    local v,e=lib.statvfs(p)
+    if not v then err('df: '..tostring(e)..'\n') return 1 end
+    local unit=v.f_frsize/1024
+    local used=v.f_blocks-v.f_bfree
+    out(('%s %.0f %.0f %.0f %.0f%% %s\n'):format(p,v.f_blocks*unit,used*unit,v.f_bavail*unit,100*used/math.max(1,used+v.f_bavail),p))
+  end
+end
+C.expr=function(_,a,_,out,err)
+  local x,op,y=a[2],a[3],a[4]
+  local v
+  if not op then v=x
+  elseif x=='length' then v=#op
+  elseif x=='substr' and tonumber(y) and tonumber(a[5]) then v=op:sub(y,tonumber(y)+tonumber(a[5])-1)
+  elseif x=='index' and y then v=op:find('['..y:gsub('%W','%%%0')..']') or 0
+  elseif op==':' and y then
+    local re=N.shell_regex('^'..y)
+    if not re then return 2 end
+    local _,n,cap=re(x)
+    v=y:find('\\(',1,true) and (cap or '') or n or 0
+  elseif tonumber(x) and tonumber(y) and op:match('^[+*/%%-]$') then
+    if tonumber(y)==0 and (op=='/' or op=='%') then return 2 end
+    v=arith({var={}},x..op..y)
+  elseif y then
+    if tonumber(x) and tonumber(y) then x,y=tonumber(x),tonumber(y) end
+    v=(op=='=' and x==y or op=='!=' and x~=y or op=='>' and x>y or op=='<' and x<y or op=='<=' and x<=y or op=='>=' and x>=y) and 1 or 0
+  end
+  if not v then err('expr: syntax error\n') return 2 end
+  out(v..'\n') return (v=='' or tonumber(v)==0) and 1 or 0
+end
+C.paste=function(_,argv,input,out,err)
+  local f,a=opts(argv,{d=true})
+  local rows,n={},0
+  local d=f.d or '\t'
+  local code=each_input('paste',a,input,err,function(s)
+    local t=lines(s)
+    if f.s then out(table.concat(t,d)..'\n')
+    else rows[#rows+1]=t n=math.max(n,#t) end
+  end)
+  for i=1,n do
+    local t={}
+    for j,r in ipairs(rows) do t[j]=r[i] or '' end
+    out(table.concat(t,d)..'\n')
+  end
+  return code
+end
+C.comm=function(_,argv,input,out,err)
+  local files,skip={},{}
+  for i=2,#argv do
+    if argv[i]:match('^%-[123]+$') then for n in argv[i]:gmatch('%d') do skip[tonumber(n)]=true end
+    else files[#files+1]=argv[i] end
+  end
+  local t={}
+  if #files~=2 or each_input('comm',files,input,err,function(s) t[#t+1]=lines(s) end)~=0 then return 1 end
+  local i,j=1,1
+  while t[1][i] or t[2][j] do
+    local x,y=t[1][i],t[2][j]
+    local col=x==y and 3 or (not y or x and x<y) and 1 or 2
+    if not skip[col] then
+      local prefix=''
+      for k=1,col-1 do if not skip[k] then prefix=prefix..'\t' end end
+      out(prefix..(col==2 and y or x)..'\n')
+    end
+    if col~=2 then i=i+1 end
+    if col~=1 then j=j+1 end
+  end
+end
+C.split=function(_,argv,input,_,err)
+  local f,a=opts(argv,{l=true,b=true,a=true})
+  local width,n=math.tointeger(f.a or 2),math.tointeger(f.b or f.l or 1000)
+  if not width or width<1 or width>32 or not n or n<1 then return 1 end
+  local s=input
+  if a[1] and a[1]~='-' then s=file.reads(a[1]) end
+  if not s then return 1 end
+  local j,index=1,0
+  while j<=#s do
+    tick()
+    local stop=math.min(#s,j+n-1)
+    if not f.b then
+      stop=j-1
+      for _=1,n do stop=s:find('\n',stop+1,true) or #s if stop>=#s then break end end
+    end
+    local val,suffix,base=index,'',f.d and 10 or 26
+    for _=1,width do suffix=string.char((f.d and 48 or 97)+val%base)..suffix val=val//base end
+    local p=(a[2] or 'x')..suffix
+    if val>0 or p==a[1] or not file.writes(p,s:sub(j,stop)) then err('split: cannot write '..p..'\n') return 1 end
+    j,index=stop+1,index+1
+  end
+end
+C.plutil=function(_,argv,_,out,err)
+  local op,key=argv[2],argv[3]
+  local p=argv[#argv]
+  local dest=p
+  for i=2,#argv do if argv[i]=='-o' then dest=argv[i+1] end end
+  local function write(v)
+    if dest=='-' then out(v) return 0 end
+    return file.writes(dest,v) and 0 or 1
+  end
+  if op=='-convert' then
+    local raw=file.reads(p)
+    if not raw then return 1 end
+    local v
+    if key=='json' then v=json.encode(plist.read(p))
+    elseif key=='xml1' or key=='binary1' then v=plist.data_convert(raw,key=='binary1' and 'binary' or 'xml') end
+    if not v then return 1 end
+    return write(v)
+  end
+  local root=plist.read(p)
+  if type(root)~='table' then return 1 end
+  if op=='-p' then out(json.encode(root)..'\n') return 0 end
+  if op=='-lint' then out(p..': OK\n') return 0 end
+  local t,k=root,nil
+  for part in key:gmatch('[^.]+') do
+    if k then t=t[k] end
+    if type(t)~='table' then return 1 end
+    k=tonumber(part) and tonumber(part)+1 or part
+  end
+  if not k or t[k]==nil then return 1 end
+  if op=='-extract' then
+    local v=t[k]
+    if argv[4]=='json' then out(json.encode(v)..'\n')
+    elseif argv[4]=='xml1' then out(plist.dump(v))
+    else out(tostring(v)..'\n') end
+    return
+  elseif op=='-remove' then
+    if type(k)=='number' then table.remove(t,k) else t[k]=nil end
+  elseif op=='-replace' then
+    local kind,v=argv[4],argv[5]
+    if kind=='-integer' or kind=='-float' then v=tonumber(v)
+    elseif kind=='-bool' then v=v=='true' or v=='YES' or v=='1'
+    elseif kind~='-string' then return 1 end
+    if v==nil then return 1 end
+    t[k]=v
+  else return 1 end
+  return plist.write(dest,root) and 0 or 1
+end
+C.defaults=function(_,a,_,out,err)
+  local op,p,key=a[2],a[3],a[4]
+  if not p then return 1 end
+  if not p:find('/',1,true) then p=(os.getenv('HOME') or '')..'/Library/Preferences/'..p..'.plist' end
+  local t=plist.read(p)
+  if not t and op=='write' and not file.exists(p) then t={} end
+  if type(t)~='table' then return 1 end
+  if op=='read' then
+    local v=t
+    if key then v=t[key] end
+    if v==nil then return 1 end
+    out((type(v)=='table' and json.encode(v) or tostring(v))..'\n') return
+  elseif not key then return 1
+  elseif op=='delete' then if t[key]==nil then return 1 end t[key]=nil
+  elseif op=='write' then
+    local v=a[5]
+    if v=='-int' or v=='-float' then v=tonumber(a[6])
+    elseif v=='-bool' then v=a[6]=='true' or a[6]=='YES' or a[6]=='1'
+    elseif v=='-string' then v=a[6] end
+    if v==nil then return 1 end
+    t[key]=v
+  else return 1 end
+  return plist.write(p,t) and 0 or 1
+end
+C.sort=function(_,argv,input,out,err)
+  local f,a=opts(argv,{k=true,t=true})
+  local all={}
+  local start=tonumber((f.k and f.k:match('^%d+')))
+  local stop=tonumber((f.k and f.k:match(',(%d+)')))
+  local numeric=f.n or f.k and f.k:find('n')
+  local reverse=f.r or f.k and f.k:find('r')
+  local code=each_input('sort',a,input,err,function(s)
+    for _,l in ipairs(lines(s)) do
+      local key=l
+      if start then
+        local t={}
+        for v in (f.t and l..f.t or l):gmatch(f.t and '(.-)'..f.t:gsub('%W','%%%0') or '%S+') do t[#t+1]=v end
+        key=table.concat(t,f.t or ' ',start,math.min(stop or #t,#t))
+      end
+      if numeric then key=tonumber(key:match('^%s*(%-?[%d%.]+)')) or 0 end
+      all[#all+1]={key,l,#all}
+    end
+  end)
+  table.sort(all,function(x,y)
+    if x[1]==y[1] and f.u then return x[3]<y[3] end
+    if reverse then x,y=y,x end
+    if x[1]==y[1] then return x[2]<y[2] end
+    return x[1]<y[1]
+  end)
+  local prev
+  for _,row in ipairs(all) do if not f.u or prev~=row[1] then out(row[2]..'\n') end prev=row[1] end
+  return code
+end
+C.uniq = function(_, argv, input, out, err) local f, a = opts(argv) return each_input('uniq', a, input, err, function(s) local prev, n local function put() if prev and (not f.d or n>1) and (not f.u or n==1) then out((f.c and ('%4d '):format(n) or '') .. prev .. '\n') end end for _, l in ipairs(lines(s)) do if l == prev or f.i and prev and l:lower()==prev:lower() then n = n + 1 else put() prev, n = l, 1 end end put() end) end
 C.tee = function(_, argv, input, out, err) local f, a = opts(argv) out(input) local code = 0 for _, p in ipairs(a) do local ok, e = (f.a and file.appends or file.writes)(p, input) if not ok then err('tee: ' .. tostring(e) .. '\n') code = 1 end end return code end
 C.seq = function(_, a, _, out) local x, y, z = tonumber(a[2]), tonumber(a[3]), tonumber(a[4]) local from, step, to = 1, 1, x if z then from, step, to = x, y, z elseif y then from, to = x, y end for i = from or 1, to or 0, step ~= 0 and step or 1 do out(('%g\n'):format(i)) end end
 C.basename = function(_, a, _, out) local n = file.name(a[2] or '') if a[3] and n ~= a[3] and n:sub(-#a[3]) == a[3] then n = n:sub(1, -#a[3] - 1) end out(n .. '\n') end C.dirname = function(_, a, _, out) out(file.dir(a[2] or '') .. '\n') end
-C.date = function(_, a, _, out) local u, f = false, nil for k = 2, #a do if a[k] == '-u' then u = true elseif a[k]:sub(1, 1) == '+' then f = a[k]:sub(2) end end local ok, s = pcall(os.date, (u and '!' or '') .. (f or '%a %b %e %H:%M:%S %Z %Y')) if not ok then return 1 end out(s .. '\n') end
-C.find = function(_, argv, _, out, err)
-  local a, k, name, ty, depth, ci, del = {}, 2, nil, nil, nil, false, false while argv[k] and argv[k]:sub(1, 1) ~= '-' do a[#a + 1] = argv[k] k = k + 1 end
-  while argv[k] do local o = argv[k] if o == '-name' or o == '-iname' then ci = o == '-iname' name = argv[k + 1] or '' k = k + 1 elseif o == '-type' then ty = argv[k + 1] k = k + 1 elseif o == '-maxdepth' then depth = tonumber(argv[k + 1]) k = k + 1 elseif o == '-delete' then del = true elseif o ~= '-print' then err('find: ' .. o .. ': unknown primary or operator\n') return 1 end k = k + 1 end
-  local m = name and to_pattern(ci and name:lower() or name) local code = 0
-  local function go(p, d) tick() local mode = sattr(p, 'mode') if not mode then err('find: ' .. p .. ': No such file or directory\n') code = 1 return end
-    local n = file.name(p) local ok = (not m or (ci and n:lower() or n):match(m)) and (not ty or ({ f = 'file', d = 'directory', l = 'link' })[ty] == mode) if ok and not del then out(p .. '\n') end
-    if mode == 'directory' and (not depth or d < depth) then local good, it, obj = pcall(lfs.dir, p) if good then local l = {} for x in it, obj do if x ~= '.' and x ~= '..' then l[#l + 1] = x end end table.sort(l) for _, x in ipairs(l) do go(p:gsub('(.)/$', '%1') .. '/' .. x, d + 1) end end end
-    if ok and del and d > 0 then local done, e = os.remove(p) if not done then err('find: ' .. tostring(e) .. '\n') code = 1 end end end
-  for _, p in ipairs(#a > 0 and a or { '.' }) do go(p, 0) end return code
+for _,name in ipairs{'readlink','realpath'} do
+  C[name]=function(_,argv,_,out,err)
+    local f,a=opts(argv)
+    local code=0
+    for _,p in ipairs(a) do
+      local v
+      if name=='realpath' or f.f or f.e then v=sys.realpath(p)
+      else v=(sattr(p) or {}).target end
+      if v then out(v..(f.n and '' or '\n')) else code=1 end
+    end
+    return code
+  end
+end
+C.date=function(_,argv,_,out)
+  local f,a=opts(argv,{r=true,d=true})
+  local when=f.r and (tonumber(f.r) or attr(f.r,'modification')) or f.d and tonumber(f.d:match('^@(%-?%d+)$'))
+  if (f.r or f.d) and not when then return 1 end
+  local fmt=a[1] and a[1]:match('^%+(.*)') or '%a %b %e %H:%M:%S %Z %Y'
+  local ok,v=pcall(os.date,(f.u and '!' or '')..fmt:gsub('%%s',tostring(when or os.time())),when or os.time())
+  if not ok then return 1 end
+  out(v..'\n')
+end
+C.zip=function(_,argv,_,_,err)
+  local f,a=opts(argv,{P=true})
+  local dest=table.remove(a,1)
+  if not dest or not a[1] then return 1 end
+  if not dest:match('%.zip$') then dest=dest..'.zip' end
+  local entries={}
+  for _,p in ipairs(a) do entries[#entries+1]={p,f.j and file.name(p) or p} end
+  local ok,e=file.zip(dest,entries,f.P)
+  if not ok then err('zip: '..tostring(e)..'\n') return 1 end
+end
+C.sqlite3=function(_,argv,input,out,err)
+  local f,a=opts(argv,{separator=true})
+  if not a[1] then return 1 end
+  local ok,sq=pcall(require,'sqlite3')
+  if not ok then err('sqlite3: unavailable\n') return 1 end
+  local db,_,e=sq.open(a[1])
+  if not db then err('sqlite3: '..tostring(e)..'\n') return 1 end
+  local success,rc=pcall(function()
+    return db:exec(a[2] or input,function(_,n,values,names)
+      tick()
+      if f.header then out(table.concat(names,'|')..'\n') f.header=nil end
+      local row={}
+      for i=1,n do row[i]=values[i] or '' end
+      out(table.concat(row,f.csv and ',' or '|')..'\n')
+      return 0
+    end)
+  end)
+  local msg=db:errmsg()
+  db:close()
+  if not success and type(rc)=='table' then error(rc,0) end
+  if not success or rc~=0 then err('sqlite3: '..tostring(msg)..'\n') return 1 end
+end
+C.sysctl=function(_,argv,_,out,err)
+  local f,a=opts(argv)
+  local code=0
+  for _,k in ipairs(a) do
+    local v=sys.ctlbyname(k)
+    if v==nil then code=1 err('sysctl: unknown oid '..k..'\n')
+    else out((f.n and '' or k..': ')..tostring(v)..'\n') end
+  end
+  return code
+end
+C.md5=function(_,argv,input,out,err)
+  local f,a=opts(argv,{s=true})
+  if f.s then input=f.s end
+  return each_input('md5',a,input,err,function(s,p)
+    out((not f.q and (p or f.s) and 'MD5 ('..(p or '"'..f.s..'"')..') = ' or '')..utils.md5(s)..'\n')
+  end)
+end
+C.shasum=function(st,argv,input,out,err)
+  local f,a=opts(argv,{a=true})
+  local cmd=C['sha'..(f.a or '1')..'sum']
+  if not cmd then return 1 end
+  table.insert(a,1,'shasum')
+  return cmd(st,a,input,out,err)
+end
+C.cmp=function(_,argv,input,out,err)
+  local f,a=opts(argv)
+  local function read(p) if p=='-' then return input end return p and file.reads(p) end
+  local x,y=read(a[1]),read(a[2])
+  if not x or not y then if not f.s then err('cmp: missing file\n') end return 2 end
+  if x==y then return 0 end
+  if not f.s then
+    local j,line=1,1
+    while j<=#x and x:byte(j)==y:byte(j) do
+      if j%65536==0 then tick() end
+      if x:byte(j)==10 then line=line+1 end
+      j=j+1
+    end
+    if j>#x or j>#y then err('cmp: EOF on '..(#x<#y and a[1] or a[2])..'\n')
+    else out(('%s %s differ: byte %d, line %d\n'):format(a[1],a[2],j,line)) end
+  end
+  return 1
+end
+C.diff=function(_,argv,input,out,err)
+  local f,a=opts(argv)
+  if #a~=2 then return 2 end
+  local data={}
+  if each_input('diff',a,input,err,function(s) data[#data+1]=s end)~=0 then return 2 end
+  if data[1]==data[2] then return 0 end
+  if f.q then out('Files '..a[1]..' and '..a[2]..' differ\n') return 1 end
+  local x,y=lines(data[1]),lines(data[2])
+  local first,lastx,lasty=1,#x,#y
+  local function same(i,j)
+    return x[i]==y[j] and (i<#x or data[1]:sub(-1)=='\n')==(j<#y or data[2]:sub(-1)=='\n')
+  end
+  while first<=lastx and first<=lasty and same(first,first) do first=first+1 end
+  while lastx>=first and lasty>=first and same(lastx,lasty) do lastx,lasty=lastx-1,lasty-1 end
+  local function emit(t,k,from,to,prefix)
+    for j=from,to do
+      if j%512==1 then tick() end
+      out(prefix..t[j]..'\n')
+      if j==#t and data[k]:sub(-1)~='\n' then out('\\ No newline at end of file\n') end
+    end
+  end
+  if f.u then
+    local start=math.max(1,first-3)
+    local function range(n)
+      local count=n-start+1
+      if count==0 then return (start-1)..',0' end
+      return start..(count==1 and '' or ','..count)
+    end
+    local stop=math.min(#x,lastx+3)
+    out('--- '..a[1]..'\n+++ '..a[2]..'\n@@ -'..range(stop)..' +'..range(math.min(#y,lasty+3))..' @@\n')
+    emit(x,1,start,first-1,' ')
+    emit(x,1,first,lastx,'-')
+    emit(y,2,first,lasty,'+')
+    emit(x,1,lastx+1,stop,' ')
+  else
+    local function range(n) return n<=first and tostring(n) or first..','..n end
+    local op=first>lastx and 'a' or first>lasty and 'd' or 'c'
+    out(range(lastx)..op..range(lasty)..'\n')
+    emit(x,1,first,lastx,'< ')
+    if op=='c' then out('---\n') end
+    emit(y,2,first,lasty,'> ')
+  end
+  return 1
+end
+C.du=function(_,argv,_,out,err)
+  local f,a=opts(argv,{d=true})
+  local code=0
+  local function visit(p,d)
+    tick()
+    local v=sattr(p)
+    if not v then code=1 err('du: '..p..': No such file or directory\n') return 0 end
+    local size=v.blocks and v.blocks*512 or v.size
+    if v.mode=='directory' then
+      for n in lfs.dir(p) do if n~='.' and n~='..' then size=size+visit(p..'/'..n,d+1) end end
+    end
+    if d==0 or not f.s and (f.a or v.mode=='directory') and d<=(tonumber(f.d) or math.huge) then
+      local unit=f.m and 1048576 or 1024
+      out(math.ceil(size/unit)..'\t'..p..'\n')
+    end
+    return size
+  end
+  for _,p in ipairs(#a==0 and {'.'} or a) do visit(p,0) end
+  return code
+end
+C.find=function(st,a,_,out,err)
+  local roots,groups,group={}, {},{}
+  local k,depth,mindepth=2,math.huge,0
+  local action,batch={},{}
+  local grouped,zero,del,neg=false,false,false,false
+  local code=0
+  local function bad(o) err('find: invalid argument '..tostring(o)..'\n') return 1 end
+  while a[k] and a[k]:sub(1,1)~='-' and a[k]~='!' do roots[#roots+1]=a[k] k=k+1 end
+  while a[k] do
+    local o=a[k]
+    k=k+1
+    if o=='-exec' then
+      while a[k] and a[k]~=';' and a[k]~='+' do action[#action+1]=a[k] k=k+1 end
+      if not a[k] or not action[1] then return bad(o) end
+      grouped=a[k]=='+'
+      if grouped and (#action<2 or table.remove(action)~='{}') then return bad(o) end
+      k=k+1
+    elseif o=='-print0' then zero=true
+    elseif o=='-delete' then del=true
+    elseif o=='-print' or o=='-a' then
+    elseif o=='-not' or o=='!' then neg=not neg
+    elseif o=='-o' then
+      if #group==0 then return bad(o) end
+      groups[#groups+1]=group group={}
+    elseif o=='-mindepth' or o=='-maxdepth' then
+      local n=tonumber(a[k]) k=k+1
+      if not n then return bad(o) end
+      if o=='-maxdepth' then depth=n else mindepth=n end
+    else
+      local v=a[k]
+      if o~='-empty' then if not v then return bad(o) end k=k+1 end
+      local test
+      if o=='-name' or o=='-iname' or o=='-path' then
+        local pat=to_pattern(o=='-iname' and v:lower() or v)
+        test=function(p)
+          local x=o=='-path' and p or file.name(p)
+          return (o=='-iname' and x:lower() or x):match(pat)
+        end
+      elseif o=='-type' then
+        local mode=({f='file',d='directory',l='link'})[v]
+        if not mode then return bad(v) end
+        test=function(_,s) return s.mode==mode end
+      elseif o=='-empty' then
+        test=function(p,s)
+          if s.mode=='file' then return s.size==0 end
+          if s.mode~='directory' then return false end
+          local iter,obj=lfs.dir(p)
+          for n in iter,obj do if n~='.' and n~='..' then obj:close() return false end end
+          return true
+        end
+      elseif o=='-newer' then
+        local time=attr(v,'modification')
+        if not time then return bad(v) end
+        test=function(_,s) return s.modification>time end
+      elseif o=='-size' or o=='-mtime' then
+        local sign,n,unit=v:match('^([+-]?)(%d+)([ckMGb]?)$')
+        if not n then return bad(v) end
+        n=tonumber(n)
+        local scale=({c=1,k=1024,M=1048576,G=1073741824})[unit] or 512
+        test=function(_,s)
+          local x=o=='-size' and math.ceil(s.size/scale) or math.floor((os.time()-s.modification)/86400)
+          return sign=='+' and x>n or sign=='-' and x<n or sign=='' and x==n
+        end
+      else return bad(o) end
+      local invert=neg neg=false
+      group[#group+1]=function(p,s) return (not not test(p,s))~=invert end
+    end
+  end
+  if neg or #groups>0 and #group==0 then return bad('expression') end
+  groups[#groups+1]=group
+  local function matches(p,s)
+    for _,g in ipairs(groups) do
+      local ok=true
+      for _,test in ipairs(g) do if not test(p,s) then ok=false break end end
+      if ok then return true end
+    end
+  end
+  local function go(p,d)
+    tick()
+    local s=sattr(p)
+    if not s then code=1 err('find: '..p..': No such file or directory\n') return end
+    local hit=d>=mindepth and matches(p,s)
+    if hit and not del then
+      if grouped then batch[#batch+1]=p
+      elseif action[1] then
+        local args={}
+        for j,v in ipairs(action) do args[j]=v:gsub('{}',function() return p end) end
+        call(st,args,'',out,err)
+      else out(p..(zero and '\0' or '\n')) end
+    end
+    if s.mode=='directory' and d<depth then
+      local ok,it,obj=pcall(lfs.dir,p)
+      if not ok then code=1 err('find: '..tostring(it)..'\n') return end
+      local children={}
+      for x in it,obj do if x~='.' and x~='..' then children[#children+1]=x end end
+      table.sort(children)
+      for _,x in ipairs(children) do go(p:gsub('/$','')..'/'..x,d+1) end
+    end
+    if del and hit and d>0 then
+      local ok,e=os.remove(p)
+      if not ok then err('find: '..tostring(e)..'\n') code=1 end
+    end
+  end
+  for _,p in ipairs(#roots==0 and {'.'} or roots) do go(p,0) end
+  if #batch>0 then
+    for _,p in ipairs(batch) do action[#action+1]=p end
+    if call(st,action,'',out,err)~=0 then code=1 end
+  end
+  return code
 end
 C.which = function(_, a, _, out) local code = 0 for k = 2, #a do local p = N.which(a[k]) if C[a[k]] then out(a[k] .. ': shell built-in command\n') elseif p then out(p .. '\n') else code = 1 end end return code end C.command = function(st, a, i, o, e) if a[2] == '-v' then return C.which(st, { 'which', a[3] }, i, function(s) o(a[3] .. '\n') end, e) end table.remove(a, 1) local f = C[a[1]] if f then return f(st, a, i, o, e) end return external(st, a, i, o, e) end
 C.uname = function(_, argv, _, out) local f = opts(argv) local u = sys.utsname() local t = {} local function add(k, v) if f[k] or f.a then t[#t + 1] = v end end if not next(f) then f.s = true end add('s', u.sysname) add('n', u.nodename) add('r', u.release) add('v', u.version) add('m', u.machine) out(table.concat(t, ' ') .. '\n') end
@@ -400,15 +1288,68 @@ local function signal(a)                                                 -- "-9"
   local n = a[2] and a[2]:match('^%-(.+)$') if not n then return 15 end table.remove(a, 2) if n == 's' then n = table.remove(a, 2) or '' end
   return tonumber(n) or ({ KILL = 9, TERM = 15, HUP = 1, INT = 2, STOP = 17, CONT = 19 })[n:gsub('^SIG', '')] or 15
 end
+C.pkill=function(_,argv,_,_,err)
+  local sig=15
+  if argv[2] and argv[2]:match('^%-[%dA-Z]+$') then sig=signal(argv) end
+  local f,a=opts(argv)
+  if #a~=1 then return 2 end
+  local re=N.shell_regex(a[1],true,f.i)
+  if not re then return 2 end
+  local list,e=app.all_procs()
+  if not list then err('pkill: '..tostring(e)..'\n') return 1 end
+  local code=1
+  for _,p in ipairs(list) do
+    tick()
+    local x,y=re(p.name)
+    if x and (not f.x or x==1 and y==#p.name) and p.pid~=sys.getpid() and p.pid>1 then
+      if sys.kill(p.pid,sig) then code=0 end
+    end
+  end
+  return code
+end
+C.launchctl=function(_,a,_,out,err)
+  if a[2]~='list' and a[2]~='kill' then return 1 end
+  local key=a[2]=='kill' and a[4] or a[3]
+  if a[2]=='kill' and not a[4] then return 1 end
+  local jobs,e=launch_list(key and key:match('[^/]+$'))
+  if not jobs then err('launchctl: '..tostring(e)..'\n') return 1 end
+  if a[2]=='kill' then
+    local pid=jobs[1] and jobs[1].pid
+    local sig=tonumber(a[3]) or ({TERM=15,KILL=9,HUP=1,INT=2})[a[3]:gsub('^SIG','')]
+    if not sig or not pid or pid<=1 then return 1 end
+    return sys.kill(pid,sig) and 0 or 1
+  end
+  out('PID\tStatus\tLabel\n')
+  for _,j in ipairs(jobs) do out((j.pid or '-')..'\t'..(j.status or 0)..'\t'..j.label..'\n') end
+end
+for _,name in ipairs{'reboot','ldrestart','sbreload','respring'} do
+  C[name]=function(_,a,_,_,err)
+    if #a>1 then return 1 end
+    local ok,e
+    if name=='reboot' then ok,e=sys.reboot()
+    elseif name=='ldrestart' then ok,e=sys.reboot('userspace')
+    else ok,e=P.root('power',{how='respring'}) end
+    if not ok then err(name..': '..tostring(e)..'\n') return 1 end
+  end
+end
 C.kill = function(_, a, _, _, err) local s, code = signal(a), 0 for k = 2, #a do local p = math.tointeger(tonumber(a[k])) local ok, e if not p then e = 'illegal process id' else ok, e = sys.kill(p, s) end if not ok then err('kill: ' .. a[k] .. ': ' .. tostring(e) .. '\n') code = 1 end end return code end
 C.killall = function(_, a, _, _, err) local s = signal(a) if #a < 2 then err('killall: no process name given\n') return 1 end local ok, e = sys.killall(s, table.unpack(a, 2)) if not ok then err('killall: ' .. tostring(e) .. '\n') return 1 end end
-C.ps = function(_, _, _, out, err) local l, e = app.all_procs() if not l then err('ps: ' .. tostring(e) .. '\n') return 1 end out('  PID CMD\n') for _, p in ipairs(l) do out(('%5d %s\n'):format(p.pid, p.name)) end end
+C.uptime=function(_,_,_,out)
+  local n=math.floor(N.mach_ms()/60000)
+  out(('%s up %d days, %02d:%02d\n'):format(os.date('%H:%M:%S'),n//1440,n//60%24,n%60))
+end
+C.ps = function(_, argv, _, out, err) local l, e = app.all_procs() if not l then err('ps: ' .. tostring(e) .. '\n') return 1 end local aux=argv[2]=='aux' or argv[2]=='-aux'
+  out(aux and 'USER PID COMMAND\n' or '  PID CMD\n')
+  for _,p in ipairs(l) do
+    out((aux and tostring(p.uid or '?')..' ' or '')..('%5d %s\n'):format(p.pid,p.name))
+  end
+end
 C.uiopen = function(_, a, _, _, err) if not a[2] then err('usage: uiopen URL\n') return 1 end local ok, e = app.open_url(a[2]) if ok == false or ok == nil then err('uiopen: ' .. tostring(e) .. '\n') return 1 end end
 C.open = function(_, a, _, _, err) if not a[2] then err('usage: open BUNDLE_ID\n') return 1 end local ok, e = app.run(a[2]) if ok == false or ok == nil or (type(ok) == 'number' and ok ~= 0) then err('open: ' .. tostring(e or 'failed') .. '\n') return 1 end end
 C.uicache = function(_, _, _, _, err) local ok, e = P.root('package', { ['do'] = 'refresh' }) if ok then return 0 end err('uicache: ' .. e .. '\n') return 1 end      -- by TrollStore, which registers its applications again; SpringBoard restarts
 C.unzip = function(_, argv, _, _, err) local f, a = opts(argv, { d = true, P = true }) local ok, e = file.unzip(a[1] or '', f.d or '.', f.P) if not ok then err('unzip: ' .. tostring(e) .. '\n') return 1 end end
 C.sh = function(st, a, input, out, err) local k = 2 while a[k] and a[k]:match('^%-') and a[k] ~= '-c' do k = k + 1 end local text if a[k] == '-c' then text = a[k + 1] elseif a[k] then text = file.reads(a[k]) else text = input end if not text then err('sh: ' .. tostring(a[k]) .. ': No such file or directory\n') return 127 end
-  local ok, code, o, e = pcall(S.run, text, a[k] and input or '') if not ok then if type(code) == 'table' and code.late then out(code.out or '') err(code.err or '') code.out, code.err = nil, nil end error(code, 0) end
+  local ok, code, o, e = pcall(S.run, text, a[k] and input or '',a[a[k]=='-c' and k+2 or k],{table.unpack(a,a[k]=='-c' and k+3 or k+1)}) if not ok then if type(code) == 'table' and code.late then out(code.out or '') err(code.err or '') code.out, code.err = nil, nil end error(code, 0) end
   out(o) err(e) return code end C.bash = C.sh
 -- timeout [-s signal] [-k time] time command…: 124 when the time was over. What the command has written until then stays.
 C.timeout = function(st, a, input, out, err)
@@ -438,8 +1379,23 @@ C.xargs = function(st, argv, input, out, err)                            -- -n -
   local cmd, items, bad = { table.unpack(argv, k) }, {}, 0 if #cmd == 0 then cmd[1] = 'echo' end
   local cut = f['0'] and '\0' or f.d and (({ ['\\n'] = '\n', ['\\t'] = '\t', ['\\0'] = '\0' })[f.d] or f.d:sub(1, 1)) or f.I and '\n'
   if cut then for w in (input .. (input:sub(-1) == cut and '' or cut)):gmatch('(.-)' .. cut:gsub('[%p%z]', '%%%0')) do if w ~= '' then items[#items + 1] = f.I and w:gsub('^%s+', '') or w end end
-  else local w, open = nil, nil for i = 1, #input + 1 do local c = input:sub(i, i) if open then if c == open then open = nil else w = w .. c end elseif c == '"' or c == "'" then open, w = c, w or '' elseif c == '' or c:find('%s') then if w then items[#items + 1] = w w = nil end else w = (w or '') .. c end end end
-  local step = f.I and 1 or tonumber(f.n or f.L) or 5000
+  else
+    local w,open,escape=nil,nil,false
+    for i=1,#input+1 do
+      if i%32768==1 then tick() end
+      local c=input:sub(i,i)
+      if escape then w[#w+1]=c escape=false
+      elseif open then if c==open then open=nil else w[#w+1]=c end
+      elseif c=='\\' then w=w or {} escape=true
+      elseif c=='"' or c=="'" then open,w=c,w or {}
+      elseif c=='' or c:match('%s') then
+        if w then items[#items+1]=table.concat(w) w=nil end
+      else w=w or {} w[#w+1]=c end
+    end
+    if open then err('xargs: unmatched quote\n') return 1 end
+  end
+  local step=f.I and 1 or math.tointeger(f.n or f.L or 5000)
+  if not step or step<1 then return 1 end
   for i = 1, #items, step do
     local a = {} if f.I then for j, w in ipairs(cmd) do a[j] = w:gsub(f.I:gsub('%p', '%%%0'), (items[i]:gsub('%%', '%%%%'))) end else for j, w in ipairs(cmd) do a[j] = w end for j = i, math.min(#items, i + step - 1) do a[#a + 1] = items[j] end end
     local code = call(st, a, '', out, err) if code ~= 0 then bad = code == 127 and 127 or 123 end
