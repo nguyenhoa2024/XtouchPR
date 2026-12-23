@@ -386,12 +386,12 @@ private func codeScanner(_ out: UnsafeMutablePointer<CChar>?, _ outcap: Int, _ e
 // ---------- webview (WKWebView overlay) ----------
 private final class WebDrag: NSObject {
     lazy var pan = UIPanGestureRecognizer(target: self, action: #selector(move(_:)))
+    private var grab = CGPoint.zero
     @objc private func move(_ sender: UIPanGestureRecognizer) {
-        defer { if sender.state == .ended { WebStop.refresh() } }
-        guard let view = sender.view, let parent = view.superview else { return }
-        let delta = sender.translation(in: parent)
-        view.center = CGPoint(x: view.center.x + delta.x, y: view.center.y + delta.y)
-        sender.setTranslation(.zero, in: parent)
+        guard let window = sender.view?.window else { return }
+        let p = sender.location(in: window)                                 // relative to a window that moves along: the way since the last call
+        if sender.state == .began { grab = p; return }
+        window.center = CGPoint(x: window.center.x + p.x - grab.x, y: window.center.y + p.y - grab.y)
     }
 }
 private var hfDrag: [Int32: WebDrag] = [:]
@@ -399,19 +399,19 @@ private var hfDrag: [Int32: WebDrag] = [:]
 private struct WebLayout: Decodable {
     let alpha, corner_radius, animation_duration, rotate, level: Double
     let opaque, ignores_hit, can_drag: Bool
+    let is_secure: Bool?
     let html, url: String?
 }
-/// Webview của script phủ gần kín cửa sổ và nhận chạm: nút Dừng của ứng dụng bị che, nên nổi thêm một nút Dừng ở góc (chỉ dùng trên main).
+/// A page of a script that covers most of the screen and takes touches hides the application's Stop button: a small one floats in its corner (main thread only).
 private enum WebStop {
     private static var button: UIButton?
     static func refresh() {
-        guard let window = hfWebviews.values.compactMap(\.window).first else { button?.removeFromSuperview(); button = nil; return }
-        let area = window.bounds.width * window.bounds.height
-        let covered = hfWebviews.values.contains { v in
-            let f = v.frame.intersection(window.bounds)
-            return !v.isHidden && v.alpha > 0.01 && v.isUserInteractionEnabled && !f.isNull && f.width * f.height >= area * 0.6
+        let screen = UIScreen.main.bounds, area = screen.width * screen.height
+        let covering = hfWindows.values.first { w in
+            let f = w.frame.intersection(screen)
+            return !w.isHidden && w.alpha > 0.01 && !w.passThrough && !f.isNull && f.width * f.height >= area * 0.6
         }
-        guard covered else { button?.removeFromSuperview(); button = nil; return }
+        guard let window = covering else { button?.removeFromSuperview(); button = nil; return }
         let b = button ?? make()
         button = b
         if b.superview !== window {
@@ -420,11 +420,12 @@ private enum WebStop {
                                          b.topAnchor.constraint(equalTo: window.safeAreaLayoutGuide.topAnchor, constant: 6),
                                          b.widthAnchor.constraint(equalToConstant: 44), b.heightAnchor.constraint(equalToConstant: 44)])
         }
-        b.layer.zPosition = .greatestFiniteMagnitude
         window.bringSubviewToFront(b)
     }
     private static func make() -> UIButton {
-        let b = UIButton(type: .system, primaryAction: UIAction(image: UIImage(systemName: "stop.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30))) { _ in AutomationHost.shared.requestStop() })
+        let b = UIButton(type: .system)
+        b.setImage(UIImage(systemName: "stop.circle.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 30)), for: .normal)
+        b.addAction(UIAction { _ in AutomationHost.shared.requestStop() }, for: .touchUpInside)
         b.tintColor = .systemRed
         b.backgroundColor = UIColor.systemBackground.withAlphaComponent(0.85)
         b.layer.cornerRadius = 22
@@ -441,6 +442,23 @@ private final class WebReply {
     func get() -> (text: String, error: String?)? { lock.lock(); defer { lock.unlock() }; return value }
 }
 private var hfWebviews: [Int32: WKWebView] = [:]
+private var hfWindows: [Int32: OverlayWindow] = [:]          // one window per page (iOS/CompatInput.swift)
+/// A result as the original gives it: text, objects as JSON, true as "1", nothing as "".
+private func hfText(_ value: Any?) -> String {
+    switch value {
+    case nil, is NSNull: return ""
+    case let s as String: return s
+    case let n as NSNumber: return n.stringValue
+    case let v?:
+        guard JSONSerialization.isValidJSONObject(v), let data = try? JSONSerialization.data(withJSONObject: v, options: [.prettyPrinted]) else { return String(describing: v) }
+        return String(decoding: data, as: UTF8.self)
+    }
+}
+/// Pages without an address of their own belong to the web server of this application when it runs, so that they can post to /proc_queue_push and the like.
+private func hfBase() -> URL? {
+    let server = WebControlServer.shared
+    return server.running && !server.useTLS ? URL(string: "http://127.0.0.1:\(server.port)/") : nil
+}
 private var hfDialogs: [Int32: PageDialogs] = [:]            // WKWebView keeps uiDelegate weakly
 private var hfWebviewNextId: Int32 = 1
 
@@ -461,20 +479,23 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         let sem = DispatchSemaphore(value: 0)
         var newId: Int32 = -1
         DispatchQueue.main.async {
-            guard let win = hfKeyWindow() else { sem.signal(); return }
-            let frame = (a == 0 && b == 0 && c == 0 && d == 0)
-                ? win.bounds : CGRect(x: a, y: b, width: c, height: d)
-            let wv = WKWebView(frame: frame)
-            if html { wv.loadHTMLString(str, baseURL: nil) }
+            guard let win = ScriptOverlay.open(level: 1100), let parent = win.rootViewController?.view else { sem.signal(); return }
+            let frame = CGRect(x: a, y: b, width: c, height: d)
+            win.frame = frame; win.alpha = 0                                // the first layout says how it appears
+            let setup = WKWebViewConfiguration()
+            moc_input_web_prepare(Unmanaged.passUnretained(setup).toOpaque())
+            let wv = WKWebView(frame: CGRect(origin: .zero, size: frame.size), configuration: setup)
+            if html { wv.loadHTMLString(str, baseURL: hfBase()) }
             else if let u = URL(string: str) {
                 if u.isFileURL {                                        // a plain request may not read files outside the bundle
                     let f = AppScope.real(u)
                     wv.loadFileURL(f, allowingReadAccessTo: f.deletingLastPathComponent())
                 } else { wv.load(URLRequest(url: u)) }
             }
-            win.addSubview(wv)
+            parent.addSubview(wv)
             let newid = hfWebviewNextId; hfWebviewNextId += 1
             hfWebviews[newid] = wv
+            hfWindows[newid] = win                                          // shown by the layout that follows (op 3)
             let drag = WebDrag()
             drag.pan.isEnabled = false
             wv.addGestureRecognizer(drag.pan)
@@ -498,7 +519,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
         DispatchQueue.main.async {
             guard let wv = hfWebviews[id] else { reply.set("", "webview id không tồn tại"); sem.signal(); return }
             wv.evaluateJavaScript(js) { value, error in
-                reply.set(error == nil ? value.map { String(describing: $0) } ?? "" : "", error.map { "lỗi JavaScript: \($0.localizedDescription)" })
+                reply.set(error.map { ($0 as NSError).description } ?? hfText(value), nil)      // an exception is an answer too, as in the original
                 sem.signal()
             }
         }
@@ -520,48 +541,53 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
                 setErr("webview: dữ liệu không hợp lệ"); return 1
             }
         }
+        var problem = "webview id không tồn tại"
+        func put(_ w: OverlayWindow) -> Bool {
+            if ScriptOverlay.show(w) { return true }
+            problem = "webview: hệ thống không vẽ cửa sổ này lên trên ứng dụng khác"
+            return false
+        }
         let apply: () -> Bool = {
-            guard let wv = hfWebviews[id] else { return false }
+            guard let wv = hfWebviews[id], let win = hfWindows[id] else { return false }
             defer { WebStop.refresh() }
             switch op {
             case 3:
                 let rect = CGRect(x: a, y: b, width: c, height: d)
                 guard let p = layout else {
+                    win.frame = rect; win.alpha = 1
                     wv.transform = .identity
-                    wv.frame = rect
-                    return true
+                    wv.frame = CGRect(origin: .zero, size: rect.size)
+                    return put(win)
                 }
-                if let html = p.html { wv.loadHTMLString(html, baseURL: nil) }
+                if let html = p.html { wv.loadHTMLString(html, baseURL: hfBase()) }
                 else if let url = p.url, let u = URL(string: url) { wv.load(URLRequest(url: u)) }
-                wv.isHidden = false
+                if p.is_secure == true, moc_input_layer_private(Unmanaged.passUnretained(win.layer).toOpaque(), 1) != 0 { problem = "webview: iOS này không giấu được cửa sổ khỏi ảnh chụp màn hình"; return false }
                 wv.isOpaque = p.opaque
                 wv.backgroundColor = p.opaque ? .white : .clear
                 wv.scrollView.backgroundColor = wv.backgroundColor
-                wv.isUserInteractionEnabled = !p.ignores_hit
+                win.passThrough = p.ignores_hit
                 hfDrag[id]?.pan.isEnabled = p.can_drag
                 wv.clipsToBounds = true
-                wv.layer.zPosition = p.level
-                // Thứ tự nhận chạm phải khớp với thứ tự vẽ.
-                for view in hfWebviews.sorted(by: {
-                    let x = $0.value.layer.zPosition, y = $1.value.layer.zPosition
-                    return x == y ? $0.key < $1.key : x < y
-                }) { view.value.superview?.bringSubviewToFront(view.value) }
+                wv.layer.zPosition = p.level                              // PageDialogs looks at it
+                win.windowLevel = UIWindow.Level(rawValue: CGFloat(p.level))
+                guard put(win) else { return false }
                 UIView.animate(withDuration: p.animation_duration, delay: 0,
                                options: [.beginFromCurrentState, .allowUserInteraction], animations: {
                     let sideways = p.rotate == 90 || p.rotate == 270
                     wv.bounds = CGRect(x: 0, y: 0, width: sideways ? d : c, height: sideways ? c : d)
-                    wv.center = CGPoint(x: rect.midX, y: rect.midY)
+                    win.frame = rect
+                    wv.center = CGPoint(x: rect.width / 2, y: rect.height / 2)
                     wv.transform = CGAffineTransform(rotationAngle: p.rotate * .pi / 180)
-                    wv.alpha = p.alpha
+                    win.alpha = p.alpha
                     wv.layer.cornerRadius = p.corner_radius
                 })
-            case 4: wv.isHidden = true
+            case 4: ScriptOverlay.hide(win)
             case 7:
-                let r = wv.frame
+                let r = win.frame
                 let values = ["x": r.minX, "y": r.minY, "width": r.width, "height": r.height, "level": wv.layer.zPosition]
                 guard let data = try? JSONEncoder().encode(values) else { return false }
                 return !hfCopyOut(out, outcap, String(decoding: data, as: UTF8.self))
-            default: hfDialogs[id]?.close(); hfDialogs[id] = nil; wv.removeFromSuperview(); hfWebviews[id] = nil; hfDrag[id] = nil
+            default: hfDialogs[id]?.close(); hfDialogs[id] = nil; wv.removeFromSuperview(); hfWebviews[id] = nil; hfDrag[id] = nil; ScriptOverlay.close(win); hfWindows[id] = nil
             }
             return true
         }
@@ -572,7 +598,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
             DispatchQueue.main.async { found = apply(); sem.signal() }
             sem.wait()
         }
-        if !found { setErr("webview id không tồn tại"); return 1 }
+        if !found { setErr(problem); return 1 }
         return 0
     default:
         setErr("op không hợp lệ"); return 1

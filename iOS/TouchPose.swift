@@ -1,93 +1,120 @@
 #if os(iOS)
 import UIKit
 
-/// touch.show_pose(bool) — vẽ điểm chạm script gửi (touch.down/move/up, cả nhả khi kết thúc) lên một lớp phủ
-/// TRONG cửa sổ XtouchPR (UIWindow trong suốt, không nhận chạm). iOS non-JB không cho app vẽ đè lên app khác:
-/// khi XtouchPR ở nền, lớp phủ không hiển thị (sự kiện HID vẫn gửi bình thường). Mọi trạng thái CHỈ trên main.
+/// touch.show_pose(bool): a dot where the script touches. In front it is drawn in a window of this application, otherwise in a layer the system shows above every application; it never takes touches.
+/// Main thread only.
 final class MocPose {
     static let shared = MocPose()
     private(set) var enabled = false
     private var window: UIWindow?
-    private var dots: [Int: UIView] = [:]
+    private var shown: UnsafeMutableRawPointer?              // layer above other applications
+    private let canvas = CALayer()                           // upright screen, in points
+    private var dots: [Int: CALayer] = [:]
+    private var picture: [Int: CGImage] = [:]
 
     func setEnabled(_ on: Bool) {
         enabled = on
-        if !on { teardown() }
+        if !on { clear() }
     }
 
-    /// Xoá các điểm đang vẽ (gọi khi script kết thúc); giữ trạng thái bật/tắt.
+    /// End of a script: nothing stays on the screen. Whether dots are wanted is kept.
     func clear() {
-        dots.values.forEach { $0.removeFromSuperview() }
+        dots.values.forEach { $0.removeFromSuperlayer() }
         dots.removeAll()
+        if let shown { moc_input_layer_hide(shown) }
+        shown = nil
+        window?.isHidden = true
+        window = nil
+        canvas.removeFromSuperlayer()
+        CATransaction.flush()
     }
 
-    /// phase 0 = down, 1 = move, 2 = up; x, y = pixel vật lý, hệ dọc cố định (như nativeBounds).
+    /// phase 0 = down, 1 = move, 2 = up; x, y = pixels of the upright screen.
     func touch(phase: Int, finger: Int, x: Double, y: Double) {
-        guard enabled, x.isFinite, y.isFinite, let host = overlay() else { return }
-        let scale = UIScreen.main.nativeScale > 0 ? UIScreen.main.nativeScale : 1
-        let fixed = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
-        let point = host.convert(fixed, from: UIScreen.main.fixedCoordinateSpace)
-        if phase == 2 {
-            guard let dot = dots.removeValue(forKey: finger) else { return }
-            dot.center = point
-            UIView.animate(withDuration: 0.25, animations: { dot.alpha = 0 }) { _ in dot.removeFromSuperview() }
-            return
-        }
-        // move của ngón CHƯA down (không có điểm) -> bỏ qua: không tạo điểm mồ côi không bao giờ được nhả (R9-06).
-        if phase == 1 {
-            dots[finger]?.center = point
-            return
-        }
-        let dot = dots[finger] ?? makeDot(finger, in: host)
-        dots[finger] = dot
-        dot.center = point
+        guard enabled else { return }
+        draw(phase, finger, x, y)
+    }
+    /// local_pose: a dot for a moment, wanted or not.
+    func flash(x: Double, y: Double) {
+        let finger = 100
+        draw(0, finger, x, y)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.draw(2, finger, x, y) }
     }
 
-    private func makeDot(_ finger: Int, in host: UIView) -> UIView {
-        let size: CGFloat = 28
-        let dot = UILabel(frame: CGRect(x: 0, y: 0, width: size, height: size))
-        let hue = CGFloat(abs(finger) % 8) / 8
-        dot.backgroundColor = UIColor(hue: hue, saturation: 0.8, brightness: 0.95, alpha: 0.55)
-        dot.layer.cornerRadius = size / 2
-        dot.layer.borderWidth = 2
-        dot.layer.borderColor = UIColor.white.withAlphaComponent(0.9).cgColor
-        dot.clipsToBounds = true
-        dot.text = String(finger)
-        dot.textAlignment = .center
-        dot.font = .systemFont(ofSize: 11, weight: .bold)
-        dot.textColor = .white
-        dot.isUserInteractionEnabled = false
-        dot.isAccessibilityElement = false
-        host.addSubview(dot)
+    private func draw(_ phase: Int, _ finger: Int, _ x: Double, _ y: Double) {
+        guard x.isFinite, y.isFinite else { return }
+        let scale = UIScreen.main.nativeScale > 0 ? UIScreen.main.nativeScale : 1, point = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        defer { CATransaction.commit(); if shown != nil { CATransaction.flush() } }
+        // A move of a finger that is not down draws nothing: its dot would never be taken away.
+        if phase != 0 {
+            guard let dot = dots[finger] else { return }
+            dot.position = point
+            guard phase == 2 else { return }
+            dots[finger] = nil
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { dot.removeFromSuperlayer(); CATransaction.flush() }
+            return
+        }
+        guard place() else { return }
+        let dot = dots[finger] ?? make(finger)
+        dots[finger] = dot
+        dot.position = point
+    }
+
+    private func make(_ finger: Int) -> CALayer {
+        let size = CGSize(width: 28, height: 28), dot = CALayer()
+        if picture[finger] == nil {
+            picture[finger] = UIGraphicsImageRenderer(size: size).image { _ in
+                let ring = UIBezierPath(roundedRect: CGRect(origin: .zero, size: size).insetBy(dx: 1, dy: 1), cornerRadius: 13)
+                UIColor(hue: CGFloat(abs(finger) % 8) / 8, saturation: 0.8, brightness: 0.95, alpha: 0.55).setFill(); ring.fill()
+                UIColor.white.withAlphaComponent(0.9).setStroke(); ring.lineWidth = 2; ring.stroke()
+            }.cgImage
+        }
+        dot.contents = picture[finger]
+        dot.bounds = CGRect(origin: .zero, size: size)
+        canvas.addSublayer(dot)
         return dot
     }
 
-    private func overlay() -> UIView? {
-        if let view = window?.rootViewController?.view, window?.windowScene?.activationState != .unattached {
-            return view
+    /// Puts the canvas where it can be seen now.
+    private func place() -> Bool {
+        let screen = UIScreen.main.fixedCoordinateSpace.bounds
+        if UIApplication.shared.applicationState == .background {
+            window?.isHidden = true; window = nil
+            if shown != nil { return true }
+            canvas.removeFromSuperlayer(); canvas.transform = CATransform3DIdentity; canvas.frame = screen
+            shown = moc_input_layer_show(Unmanaged.passUnretained(canvas).toOpaque(), 10_000_001)
+            return shown != nil
         }
-        teardown()
+        if let shown { moc_input_layer_hide(shown); self.shown = nil }
         let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
-        let w = UIWindow(windowScene: scene)
-        w.windowLevel = .alert + 1
-        w.backgroundColor = .clear
-        w.isUserInteractionEnabled = false           // không chặn chạm của người dùng
-        let root = UIViewController()
-        root.view.backgroundColor = .clear
-        root.view.isUserInteractionEnabled = false
-        w.rootViewController = root
-        w.isHidden = false
-        window = w
-        return root.view
-    }
-
-    private func teardown() {
-        clear()
-        window?.isHidden = true
-        window = nil
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return false }
+        let w: UIWindow
+        if let old = window, old.windowScene === scene { w = old } else {
+            w = UIWindow(windowScene: scene)
+            w.windowLevel = .alert + 1
+            w.backgroundColor = .clear
+            w.isUserInteractionEnabled = false
+            let root = UIViewController()
+            root.view.backgroundColor = .clear
+            root.view.isUserInteractionEnabled = false
+            w.rootViewController = root
+            w.isHidden = false
+            window = w
+        }
+        guard let host = w.rootViewController?.view else { return false }
+        if canvas.superlayer !== host.layer { host.layer.addSublayer(canvas) }
+        // The canvas is upright, the window turns with the interface.
+        let centre = host.convert(CGPoint(x: screen.midX, y: screen.midY), from: UIScreen.main.fixedCoordinateSpace), right = host.convert(CGPoint(x: screen.midX + 1, y: screen.midY), from: UIScreen.main.fixedCoordinateSpace)
+        canvas.bounds = screen
+        canvas.position = centre
+        canvas.transform = CATransform3DMakeRotation(atan2(right.y - centre.y, right.x - centre.x), 0, 0, 1)
+        return true
     }
 }
+
+@_cdecl("moc_input_pose_flash")
+func moc_input_pose_flash(_ x: Double, _ y: Double) { DispatchQueue.main.async { MocPose.shared.flash(x: x, y: y) } }
 
 /// Nối hàng đợi sự kiện chạm (PoseFeed.swift, thuần Foundation) với lớp phủ UIKit — một lần.
 extension MocPoseFeed {

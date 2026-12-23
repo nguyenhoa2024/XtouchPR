@@ -2,7 +2,9 @@ import UIKit
 
 /// A text that SpringBoard draws above every application, for a toast while another application is in front. Never takes touches.
 enum Overlay {
-    private static var root: CALayer?
+    private static let root = CALayer()
+    private static var shown: UnsafeMutableRawPointer?
+    private static var hosted = false                           // by the older way, for good
     private static var turn = 0
 
     /// Main thread. `angle`: rotation of the text; `edge`: unit vector from the middle of the screen to the side the toast sits at. false: the system does not draw layers of this app.
@@ -22,7 +24,7 @@ enum Overlay {
             label.drawText(in: CGRect(origin: .zero, size: box).insetBy(dx: 12, dy: 8))
         }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        let host = root ?? CALayer()
+        let host = root
         host.frame = CGRect(origin: .zero, size: size)
         host.sublayers?.forEach { $0.removeFromSuperlayer() }
         let layer = CALayer()
@@ -34,13 +36,25 @@ enum Overlay {
         layer.transform = CATransform3DMakeRotation(angle, 0, 0, 1)
         host.addSublayer(layer)
         CATransaction.commit()
-        let code = root == nil ? moc_sys_host_layer(Unmanaged.passUnretained(host).toOpaque(), 10_000_000) : 0
-        guard code == 0 else { AutomationHost.shared.appendLog("⚠︎ toast: \(code)"); return false }
-        root = host
+        // A context that never takes touches, given back when the text goes. Where the system lacks it: one that stays.
+        let pointer = Unmanaged.passUnretained(host).toOpaque()
+        if shown == nil, !hosted {
+            shown = moc_input_layer_show(pointer, 10_000_000)
+            if shown == nil {
+                let code = moc_sys_host_layer(pointer, 10_000_000)
+                guard code == 0 else { AutomationHost.shared.appendLog("⚠︎ toast: \(code)"); return false }
+                hosted = true
+            }
+        }
         CATransaction.flush()
         turn += 1; let mine = turn
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.8) { if turn == mine { hide() } }
         return true
     }
-    static func hide() { root?.sublayers?.forEach { $0.removeFromSuperlayer() }; CATransaction.flush() }
+    static func hide() {
+        root.sublayers?.forEach { $0.removeFromSuperlayer() }
+        if let shown { moc_input_layer_hide(shown) }
+        shown = nil
+        CATransaction.flush()
+    }
 }

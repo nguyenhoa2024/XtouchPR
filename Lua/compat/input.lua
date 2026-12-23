@@ -1,2 +1,407 @@
--- Touch, keys, on-screen elements, dialogs, web view. See compat.h.
+-- Touch, keys, virtual input devices, on-screen elements, dialogs, web view. See compat.h.
+-- Limits, order of events, returned values and the wording of argument errors follow what the original answered to test calls; tests/compat/input.lua holds those answers.
+-- Where the original returns nothing, these functions return true, or nil and the reason when iOS refused.
 local P, N = ...
+local error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type = error, getmetatable, ipairs, next, pairs, pcall, select, setmetatable, tonumber, tostring, type      -- scripts may replace the globals
+local getinfo, fmt, floor, ceil, max, min, sqrt = debug.getinfo, string.format, math.floor, math.ceil, math.max, math.min, math.sqrt
+local sleep, HUGE = sys.msleep, math.huge
+
+-- ---------- argument errors ----------
+-- "bad argument #1(x) to 'touch.on' (number expected, got no value)"; called from a script the function is named the way the script wrote it: "field 'on'", "method 'move'".
+-- `lv`: 1 when the function of the API itself calls this, 2 when a helper of it does.
+local function bad(lv, n, fn, want, got)
+  local i = getinfo(lv + 1, 'n')
+  local name = i and i.name and i.namewhat ~= '' and i.namewhat .. " '" .. i.name .. "'" or "'" .. fn .. "'"
+  error(fmt('bad argument #%s to %s (%s expected, got %s)', n, name, want, got), lv + 2)
+end
+local function cbad(n, fn, want, got) error(fmt("bad argument #%s to '%s' (%s expected, got %s)", n, fn, want, got), 3) end      -- functions that always name themselves
+local function got(n, i, v) return n < i and 'no value' or math.type(v) or type(v) end
+local function plain(n, i, v) return n < i and 'no value' or type(v) end
+local function finite(v) return type(v) == 'number' and v == v and v ~= HUGE and v ~= -HUGE end
+local function num(v) v = tonumber(v) return finite(v) and v or nil end
+-- Text argument; numbers count as text.
+local function text(n, i, name, fn, v) if type(v) == 'string' then return v end if type(v) == 'number' then return tostring(v) end bad(2, i .. '(' .. name .. ')', fn, 'string', got(n, i, v)) end
+
+-- Runs one host call on its own thread; other tasks of the script go on.
+local function ask(kind, spec, network, busy)
+  local req, e = json.encode(spec) if not req then return nil, e end
+  local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
+  while not job:done() do sleep(10) if busy then busy() end end
+  local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
+  local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, kind .. ': kết quả của hệ thống không hợp lệ' end
+  if t.ok == false then return nil, tostring(t.error or kind) end
+  return t
+end
+
+-- Parts that most scripts never use are compiled when they are asked for. S: what the parts share.
+local S = { bad = bad, cbad = cbad, got = got, plain = plain, finite = finite, num = num, text = text, ask = ask, sleep = sleep }
+local function more(part) local load = N[part] if load then N[part] = nil load(P, N, S) end end
+local function later(part, ns, names) for _, k in ipairs(names) do ns[k] = function(...) more(part) return ns[k](...) end end end
+
+-- ---------- touch ----------
+do
+  local down, move, up = touch.down, touch.move, touch.up
+  local held, T = {}, {} T.__index = T
+  local function free(lv) for i = 1, 29 do if not held[i] then return i end end if not held[0] then return 0 end error('finger pool overflow', lv + 1) end
+  local function finger(v, fn)
+    local id = tonumber(v) if not id then bad(2, '1(id)', fn, 'number[0~29]', type(v)) end
+    id = finite(id) and floor(id) or -1 if id < 0 or id > 29 then bad(2, '1(id)', fn, 'number[0~29]', 'number:' .. tostring(v)) end
+    return id
+  end
+  local function point(n, i, fn, x, y)
+    local a, b = num(x), num(y)
+    if not a then bad(2, i .. '(x)', fn, 'number', plain(n, i, x)) end if not b then bad(2, i + 1 .. '(y)', fn, 'number', plain(n, i + 1, y)) end
+    return a, b
+  end
+  local function press_down(id, x, y) if held[id] then up(id, x, y) end local ok, e = down(id, x, y) if ok then held[id] = true end return ok, e end
+  local function begin(x, y, lv) local id = free(lv + 1) local ok, e = press_down(id, x, y) if not ok then error(e, lv + 1) end return setmetatable({ _id = id, _x = x, _y = y, _len = 2, _delay = 0.1 }, T) end
+
+  -- (x, y) -> an object that takes a free finger; (finger, x, y) -> the finger.
+  local function on(...)
+    local n, a, b, c = select('#', ...), ...
+    if n < 3 then local x, y = point(n, 1, 'touch.on', a, b) return begin(x, y, 2) end
+    local id = finger(a, 'touch.on') local x, y = point(n, 2, 'touch.on', b, c)
+    local ok, e = press_down(id, x, y) if not ok then return nil, e end return id
+  end
+  local function moved(id, x, y, force)                                                       -- a finger that is not down lands there
+    local ok, e if held[id] then ok, e = move(id, x, y, force) else ok, e = press_down(id, x, y) end
+    if not ok then return nil, e end return id
+  end
+  local function move_to(...)
+    local n, a, b, c, force = select('#', ...), ...
+    if n < 3 then local x, y = point(n, 1, 'touch.move', a, b) return moved(1, x, y) end
+    local id = finger(a, 'touch.move') local x, y = point(n, 2, 'touch.move', b, c) return moved(id, x, y, num(force))
+  end
+  local function lift(id, x, y) if held[id] then held[id] = nil local ok, e if x then ok, e = up(id, x, y) else ok, e = up(id) end if not ok then return nil, e end end return id end
+  local function off(...)
+    local n, a, b, c = select('#', ...), ...
+    if n == 0 then return lift(1) elseif n == 1 then return lift(finger(a, 'touch.up')) end
+    if n == 2 then local x, y = point(n, 1, 'touch.up', a, b) return lift(1, x, y) end
+    local id = finger(a, 'touch.up') local x, y = point(n, 2, 'touch.up', b, c) return lift(id, x, y)
+  end
+  touch.on, touch.down, touch.move, touch.move_to, touch.off, touch.up = on, on, move_to, move_to, off, off
+
+  -- The finger of an object. After :off() the object remembers its place; the next :move or :press touches there again.
+  local function land(self) if self._id then return self._id end local id = free(3) local ok, e = press_down(id, self._x, self._y) if not ok then error(e, 3) end self._id = id return id end
+  function T:step_len(...) local n, v = select('#', ...), ... local len = v == nil and 2 or num(v) if not len then bad(1, '1(step_len)', ':set_step_len', 'number', plain(n, 1, v)) end self._len = max(1, min(30, floor(len))) return self end
+  function T:step_delay(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1(step_delay)', ':set_step_delay', 'number', plain(n, 1, v)) end self._delay = max(0, ms) return self end
+  function T:msleep(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1', ':msleep', 'number', plain(n, 1, v)) end sleep(max(0, ms)) return self end
+  T.set_step_len, T.set_step_delay, T.delay, T.sleep = T.step_len, T.step_delay, T.msleep, T.msleep
+  -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original.
+  function T:move(...)
+    local n, x, y = select('#', ...), ... x, y = point(n, 1, ':move', x, y)
+    local id, x0, y0, delay = land(self), self._x, self._y, self._delay
+    local ok, e = move(id, x0, y0) if not ok then error(e, 2) end
+    local dx, dy = x - x0, y - y0 local dist = sqrt(dx * dx + dy * dy)
+    if dist > 0 then
+      local len, w, h = self._len, P.view_size() local ux, uy, steps = dx / dist * len, dy / dist * len, ceil(dist / len - 1e-9)
+      for i = 1, steps do
+        if delay > 0 then sleep(delay) end
+        local px, py = x0 + ux * i, y0 + uy * i if i == steps and (px < 0 or py < 0 or px > w or py > h) then break end
+        ok, e = move(id, px, py) if not ok then error(e, 2) end
+      end
+      ok, e = move(id, x, y) if not ok then error(e, 2) end
+    end
+    self._x, self._y = x, y return self
+  end
+  T.move_to = T.move
+  -- Milliseconds per unit of pressure, measured on the original for the speeds 1..100. It sends one event per unit; one every 4 ms is all a screen delivers.
+  local PACE = { { 1, 1.1 }, { 25, 0.57 }, { 50, 0.42 }, { 75, 0.39 }, { 90, 0.35 }, { 99, 0.32 }, { 100, 0.03 } }
+  function T:press(...)
+    local n, force, speed = select('#', ...), ...
+    local f, s = force == nil and 1000 or num(force), speed == nil and 100 or num(speed)
+    if not f then bad(1, '1(pressure)', ':press', 'number', plain(n, 1, force)) end if not s then bad(1, '2(speed)', ':press', 'number', plain(n, 2, speed)) end
+    f, s = max(1, min(10000, f)), max(1, min(100, s))
+    local rate = PACE[1][2] for i = 2, #PACE do local a, b = PACE[i - 1], PACE[i] if s >= a[1] then rate = a[2] + (b[2] - a[2]) * min(1, (s - a[1]) / (b[1] - a[1])) end end
+    local id, total = land(self), f * rate local steps = max(1, min(floor(f), ceil(total / 4)))
+    for i = 1, steps do local ok, e = move(id, self._x, self._y, f * i / steps) if not ok then error(e, 2) end sleep(total / steps) end
+    return self
+  end
+  function T:off(...)
+    local n, x, y = select('#', ...), ...
+    if n > 0 and x ~= nil then x, y = point(n, 1, ':up', x, y) else x, y = self._x, self._y end
+    local id = self._id if id then self._id, self._x, self._y = nil, x, y local ok, e = lift(id, x, y) if not ok then error(e, 2) end end
+    return self
+  end
+  T.up = T.off
+  function T:__gc() local id = self._id if id then self._id = nil lift(id, self._x, self._y) end end
+  function T:__tostring() if not self._id then return 'touchevent: released' end return fmt('touchevent: %d, %d, %d', self._id, floor(self._x), floor(self._y)) end
+
+  -- One finger for the whole gesture, lifted whatever happens (error, Stop, thread.kill).
+  local function gesture(x, y, body)
+    local id = free(3) local ok, e = press_down(id, x, y) if not ok then return nil, e end
+    local guard <close> = setmetatable({}, { __close = function() lift(id) end })
+    ok, e = body(id) if not ok then return nil, e end return true
+  end
+  function touch.tap(...)
+    local n, x, y, hold, after = select('#', ...), ... x, y = point(n, 1, 'touch.tap', x, y)
+    local ms, rest = hold == nil and 15 or num(hold), after == nil and 0 or num(after)
+    if not ms then bad(1, '3interval', 'touch.tap', 'opt.number', type(hold)) end if not rest then bad(1, '4delay', 'touch.tap', 'opt.number', type(after)) end
+    local ok, e = gesture(x, y, function(id) if ms > 0 then sleep(ms) end return lift(id, x, y) end)
+    if not ok then return nil, e end if rest > 0 then sleep(rest) end return true
+  end
+  touch.click = touch.tap
+  function touch.swipe(x1, y1, x2, y2, ms, steps)                                             -- extension of XtouchPR
+    ms, steps = num(ms) or 300, max(1, floor(num(steps) or 20)) x1, y1 = point(4, 1, 'touch.swipe', x1, y1) x2, y2 = point(4, 3, 'touch.swipe', x2, y2)
+    return gesture(x1, y1, function(id)
+      for i = 1, steps do local ok, e = move(id, x1 + (x2 - x1) * i / steps, y1 + (y2 - y1) * i / steps) if not ok then return nil, e end sleep(ms / steps) end
+      return lift(id, x2, y2) end)
+  end
+  touch.drag = touch.swipe
+  setmetatable(touch, { __call = function(_, ...) local n, x, y = select('#', ...), ... x, y = point(n, 1, 'touch', x, y) return begin(x, y, 2) end })
+
+  -- Older forms: finger 1 unless three values are given.
+  local function old(fn, act) return function(...)
+    local n, a, b, c = select('#', ...), ...
+    if n < 3 then local x, y = point(n, 1, fn, a, b) return act(1, x, y) end
+    local id = finger(a, fn) local x, y = point(n, 2, fn, b, c) return act(id, x, y)
+  end end
+  touch.old_down = old('touch.down', function(id, x, y) local ok, e = press_down(id, x, y) if not ok then return nil, e end return id end)
+  touch.old_move = old('touch.move', moved)
+  local old_up = old('touch.up', lift)
+  function touch.old_up(...) if select('#', ...) == 0 then return lift(1) elseif select('#', ...) == 1 then return lift(finger(..., 'touch.up')) end return old_up(...) end
+
+  function touch.init(...) local n, o = select('#', ...), ... local v = num(o) if not v then bad(1, '1(orien)', 'screen.init', 'number', plain(n, 1, o)) end return screen.init(max(0, min(3, floor(v)))) end
+  function touch.set_accuracy(...) local n, v = select('#', ...), ... local a = num(v) if not a then cbad(1, 'touch.set_accuracy', 'number', plain(n, 1, v)) end N.accuracy(a) end
+  -- The original varies pressure and angle at random in mode 0 and sends plain values in mode 1. Ours are plain in every mode.
+  function touch.set_mode(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'touch.set_mode', 'number', plain(n, 1, v)) end end
+  local pose = touch.show_pose
+  function touch.show_pose(...) local n, on = select('#', ...), ... if type(on) ~= 'boolean' then bad(1, '1(show)', 'touch.show_pose', 'boolean', got(n, 1, on)) end return pose(on) end
+  touch.set_show_pose = touch.show_pose
+  function touch.hand_begin() N.hand(true) end
+  function touch.hand_end() N.hand(false) end
+  -- Several fingers in one event: { { id =, x =, y =, event = 'down' | 'move' | 'up' }, … } or { { id, x, y, 0 | 1 | 2 }, … }.
+  -- ASSUMPTION: the original only showed that each item needs numbers; its field names are not known.
+  local PHASE = { down = 0, on = 0, move = 1, up = 2, off = 2, ['touch.on'] = 0, ['touch.move'] = 1, ['touch.off'] = 2, [0] = 0, [1] = 1, [2] = 2 }
+  function touch.send_multi(...)
+    local n, list = select('#', ...), ... if type(list) ~= 'table' then cbad(1, 'touch.send_multi', 'table', plain(n, 1, list)) end
+    local todo = {}
+    for i, t in ipairs(list) do
+      local id, x, y, phase if type(t) == 'table' then id, x, y, phase = num(t.id or t.finger or t[1]), num(t.x or t[2]), num(t.y or t[3]), PHASE[t.event or t.phase or t[4] or false] end
+      if not (id and x and y and phase and id >= 0 and id <= 29) then cbad(-1, 'send_multi', 'number', 'nil') end todo[i] = { floor(id), x, y, phase }
+    end
+    N.hand(true) local guard <close> = setmetatable({}, { __close = function() N.hand(false) end })
+    for _, t in ipairs(todo) do if t[4] == 0 then press_down(t[1], t[2], t[3]) elseif t[4] == 1 then moved(t[1], t[2], t[3]) else lift(t[1], t[2], t[3]) end end
+  end
+end
+
+-- ---------- key ----------
+do
+  local down0, up0, press0, type0 = key.down, key.up, key.press, key.send_text
+  local K, routed = {}, {} K.__index = K                                                      -- routed[usage]: keyboard that was given the press
+  local function code(lv, n, a, b, fn)                                                       -- -> page, usage, or the name alone when this host cannot translate it
+    if type(a) == 'number' then local u = num(b) if not u then error(fmt("bad argument #2(key_code) to 'key' (number expected, got %s)", plain(n, 2, b)), lv + 2) end return floor(a), floor(u) end
+    if type(a) ~= 'string' then bad(lv + 1, '1(key_code)', fn, 'string.number', plain(n, 1, a)) end
+    local page, usage = N.key(a) if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a .. "'") end
+    if not page then return a end return page, usage
+  end
+  local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
+  local function hardware(page) local kb = S.global return kb and page == 7 and kb._device and kb end
+  local function send_down(page, usage) local kb = hardware(page) if kb then routed[usage] = kb return kb:down(page, usage) end return down0(page, usage) end
+  local function send_up(page, usage)
+    local kb = page == 7 and routed[usage] if kb then routed[usage] = nil if not kb._device then return true end return kb:up(page, usage) end      -- released with its keyboard
+    kb = hardware(page) if kb then return kb:up(page, usage) end return up0(page, usage)
+  end
+  local function send_press(page, usage, ms)
+    local kb = hardware(page) if kb then return kb:press(page, usage, ms) end
+    if usage then return press0(page, usage, ms or 0) end return press0(page, ms or 0)
+  end
+  local function result(self, ok, e) if not ok then return nil, e end return self end
+  function K:down() return result(self, send_down(self._page, self._usage)) end
+  function K:up() return result(self, send_up(self._page, self._usage)) end
+  function K:press(ms) return result(self, send_press(self._page, self._usage, num(ms))) end
+  function key.down(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.down') return result(object(a, b), send_down(a, b)) end
+  function key.up(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.up') return result(object(a, b), send_up(a, b)) end
+  function key.press(...)                                                                    -- a third value (second after a name): milliseconds to hold, extension of XtouchPR
+    local n, a, b, c = select('#', ...), ... local hold if type(a) == 'number' then hold = c else hold = b end
+    if hold ~= nil and not num(hold) then error('key.press: thời gian giữ phải là số mili-giây', 2) end
+    a, b = code(1, n, a, b, 'key.press') return result(object(a, b), send_press(a, b, num(hold)))
+  end
+  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... return object(code(1, n, a, b, 'key')) end })
+
+  -- Shift down, wait, key down, half the pause, key up, the pause, Shift up, wait. Characters without a key are skipped (the original says nothing about them, here they are counted in the second value).
+  local function type_text(s, delay, shift, press, release)
+    local skipped = 0
+    for i = 1, #s do
+      local usage, upper = N.ascii(s:byte(i))
+      if not usage then if s:byte(i) < 0x80 or s:byte(i) >= 0xC0 then skipped = skipped + 1 end
+      else
+        local used, shifted local guard <close> = setmetatable({}, { __close = function() if used then release(usage) end if shifted then release(0xE1) end end })
+        local ok, e
+        if upper then ok, e = press(0xE1) if not ok then return nil, e end shifted = true if shift > 0 then sleep(shift) end end
+        ok, e = press(usage) if not ok then return nil, e end used = true
+        if delay > 0 then sleep(delay / 2) end
+        used = nil ok, e = release(usage) if not ok then return nil, e end
+        if delay > 0 then sleep(delay) end
+        if upper then shifted = nil ok, e = release(0xE1) if not ok then return nil, e end if shift > 0 then sleep(shift) end end
+      end
+    end
+    if skipped > 0 then return true, fmt('bỏ qua %d ký tự không có phím', skipped) end
+    return true
+  end
+  local function pauses(fn, n, delay, shift)
+    local d, s = delay == nil and 0 or num(delay), shift == nil and 0 or num(shift)
+    if not d then bad(2, '2(delay)', fn, 'opt.number', got(n, 2, delay)) end if not s then bad(2, '3(shift_delay)', fn, 'opt.number', got(n, 3, shift)) end
+    return max(0, d), max(0, s)
+  end
+  function key.send_text(...)
+    local n, s, delay, shift = select('#', ...), ... s = text(n, 1, 'text', 'key.send_text', s) delay, shift = pauses('key.send_text', n, delay, shift)
+    local kb = hardware(7) if kb then return kb:send_text(s, delay, shift) end
+    if not N.ascii(97) then return type0(s, floor(shift)) end
+    return type_text(s, delay, shift, function(u) return down0(7, u) end, function(u) return up0(7, u) end)
+  end
+  app.input_text = key.send_text
+  -- Text of any language, sent like the choice of an input method; the pasteboard is not used. "\b" deletes.
+  function key.input_text(...)
+    local n, s, enter = select('#', ...), ... s = text(n, 1, 'text', 'key.input_text', s)
+    if s:find('\0', 1, true) or not utf8.len(s) then return false, 'key.input_text: không phải UTF-8 hợp lệ' end
+    for part, back in (s .. '\0'):gmatch('([^\b%z]*)([\b%z])') do
+      if part ~= '' then local ok, e = N.unicode(part) if not ok then return false, e end end
+      if back == '\b' then sleep(20) local ok, e = send_press(7, 0x2A) if not ok then return false, e end sleep(20) end
+    end
+    if enter then sleep(20) local ok, e = send_press(7, 0x28) if not ok then return false, e end end
+    return true
+  end
+
+  -- Virtual keyboard, mouse and gamepad: input_devices.lua, loaded when one is connected.
+  S.code, S.pauses, S.type_text = code, pauses, type_text
+  mouse, gamepad = mouse or {}, gamepad or {}
+  later('devices', key, { 'connect_keyboard', 'connect_global_keyboard' }) later('devices', mouse, { 'connect' }) later('devices', gamepad, { 'connect' })
+  function key.get_global_keyboard() return S.global end
+  function key.disconnect_global_keyboard() if not S.global then return true end return S.global:disconnect() end
+end
+
+-- ---------- recording and watching the user's input ----------
+do
+  local source = P.event_source
+  local HID, listeners, register, unregister = 'xxtouch.hid_event', {}, thread.register_event, thread.unregister_event
+  function P.event_source(name) if name == HID then return N.feed(true) end return source(name) end
+  -- Reporting every touch costs time: it ends with the last callback.
+  function thread.register_event(name, ...) local id, e = register(name, ...) if name == HID and id then listeners[id] = true end return id, e end
+  function thread.unregister_event(name, id) local ok, e = unregister(name, id) if name == HID and id and listeners[id] then listeners[id] = nil if not next(listeners) then N.feed(false) end end return ok, e end
+  function hid_start_record(form) local ok, e = N.record(form ~= nil) if not ok then return false, e end return true end      -- with any argument: one "RA(milliseconds,function,…)" line per event instead of Lua statements
+  function hid_recording() return N.recording() end
+  function hid_stop_record() return N.recorded() end
+end
+
+-- ---------- web view ----------
+-- Every id names a view that exists as soon as it is asked for; what it shows and where stays until webview.destroy.
+do
+  local show, eval, frame, hide, destroy, layout = webview.show, webview.eval, webview.frame, webview.hide, webview.destroy, webview._layout webview._layout = nil
+  local views = {}
+  local function id_of(n, i, v, fn, name) if v == nil then return 1 end local id = math.type(v) == 'integer' and v if not id then bad(2, i .. '(' .. name .. ')', fn, 'opt.integer', got(n, i, v)) end return id end
+  local NUMBERS = { 'x', 'y', 'width', 'height', 'level', 'alpha', 'corner_radius', 'animation_duration', 'rotate' }
+  local function place(o, p)                                                                 -- p: layout of the options
+    local v = views[o.id or 1]
+    if not v then
+      if not o.html and not o.url and (p.width == 0 or p.height == 0) and not o.empty then return true end      -- nothing to see yet
+      local id, e = show(o.html or o.url or '', o.html ~= nil or o.url == nil, p.x, p.y, p.width, p.height) if not id then return nil, e end
+      v = { id = id, ignores_hit = p.ignores_hit } views[o.id or 1] = v
+    else p.html, p.url = o.html, o.url end
+    p.ignores_hit, p.is_secure = v.ignores_hit, o.is_secure == true
+    v.level = p.level
+    return frame(v.id, p.x, p.y, p.width, p.height, json.encode(p))
+  end
+  function webview.show(...)
+    local n, o = select('#', ...), ...
+    if type(o) ~= 'table' then
+      if type(o) == 'string' then                                                            -- older form of XtouchPR: (html or address, is html, x, y, width, height) in points
+        local id, e = show(...) if not id then return nil, e end local _, _, x, y, w, h = ... if not w or not h or w == 0 or h == 0 then w, h = screen.size() local k = screen.scale_factor() or 1 w, h = w / k, h / k end frame(id, x or 0, y or 0, w, h) local k = id while views[k] do k = k + 1 end views[k] = { id = id, ignores_hit = false, level = 1100 } return k
+      end
+      bad(1, '1(config)', 'webview.show', 'table', got(n, 1, o))
+    end
+    if o.id ~= nil and math.type(o.id) ~= 'integer' then bad(1, '1(config.id)', 'webview.show', 'opt.integer', type(o.id)) end
+    local c = {} for k, v in pairs(o) do c[k] = v end
+    for _, k in ipairs(NUMBERS) do if c[k] ~= nil then local v = num(c[k]) if not v then bad(1, '1(config.' .. k .. ')', 'webview.show', 'opt.number', type(c[k])) end c[k] = v end end
+    if c.width and c.width < 0 then c.x, c.width = (c.x or 0) + c.width, -c.width end if c.height and c.height < 0 then c.y, c.height = (c.y or 0) + c.height, -c.height end
+    if c.alpha then c.alpha = max(0, min(1, c.alpha)) end for _, k in ipairs { 'corner_radius', 'animation_duration' } do if c[k] then c[k] = max(0, c[k]) end end
+    if c.rotate then c.rotate = floor(c.rotate / 90 + 0.5) * 90 % 360 end
+    return place(c, layout(c, false))
+  end
+  -- x, y, width, height in points and the level, as UIKit has them.
+  function webview.frame(...)
+    local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.frame', 'wv_id')
+    if n >= 5 and views[id] then return frame(views[id].id, select(2, ...)) end               -- moves the view: extension of XtouchPR
+    local v = views[id] local none = { x = 0, y = 0, width = 0, height = 0, level = 0 } if not v then return none end
+    local s, e = frame(v.id) if not s then return nil, e end s = json.decode(s, false)
+    return { x = s.x, y = s.y, width = s.width, height = s.height, level = v.level }
+  end
+  function webview.rect() return { x = 0, y = 0, width = 0, height = 0, level = 0 } end      -- the original answers zeros with and without a visible view
+  function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then return hide(v.id) end return true end
+  function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil return destroy(v.id) end return true end
+  -- The value as text: objects as JSON, true as "1", nothing as "", an exception as its description.
+  function webview.eval(...)
+    local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' then js, id = id, js end
+    if type(js) ~= 'string' then bad(1, '1(js)', 'webview.eval', 'string', got(n, 1, js)) end id = id_of(n, 2, id, 'webview.eval', 'wv_id')
+    if not views[id] then local ok, e = place({ id = id, empty = true }, layout({ width = 0, height = 0 }, false)) if not ok then return nil, e end end
+    local result, e = eval(views[id].id, js) if type(result) ~= 'userdata' then return result, e end
+    local job <close> = result while not job:done() do sleep(4) end
+    return eval(job)
+  end
+end
+
+-- ---------- dialog, async_alert: input_dialog.lua ----------
+-- dialog.theme, title, close_title, submit_title and engine are the defaults of new dialogs.
+do
+  S.dialog_defaults = { _NAME = 'xui_dialog', _VERSION = '0.3.3', engine = 'xui', title = 'Dialog', close_title = 'X', submit_title = 'Submit', theme = {
+    style = 'Grouped', prefersLargeTitle = true, tintColor = '#2C3E50', foregroundColor = '#2C3E50', backgroundColor = '#F2F2F7', backgroundImage = '', cellBackgroundColor = '#FFFFFF', separatorColor = '#E5E5EA', selectedColor = '#2C3E5017',
+    navigationBarColor = '#2C3E50', navigationTitleColor = '#FFFFFF', headerTextColor = '#333333', subheaderTextColor = '#4C4C4C', footerTextColor = '#333333', groupHeaderTextColor = '#333333', groupFooterTextColor = '#333333',
+    labelColor = '#4C4C4C', valueColor = '#808080', textColor = '#4C4C4C', placeholderColor = '#AAAAAA', caretColor = '#2C3E50', disclosureIndicatorColor = '#BDBDBD', onTintColor = '#2C3E50', offTintColor = '#CCCCCC', thumbColor = '#FFFFFF' } }
+  for k, v in pairs(S.dialog_defaults) do dialog[k] = v end
+  package.loaded.xui_dialog = dialog
+  setmetatable(dialog, { __call = function(_, message, timeout)
+    if message ~= nil and type(timeout) == 'table' then return sys.alert(message, timeout.timeout or 0, timeout.title, timeout.button) end      -- TouchSprite: dialog(text, { timeout =, title =, button = })
+    if message ~= nil then return sys.alert(message, timeout) end                            -- dialog('text', seconds): a message
+    if not S.new_dialog then more('dialog') end return S.new_dialog()
+  end })
+  -- The original only answers true; what it does with a recording of the screen is not known, and here nothing depends on it.
+  function register_record_notification() return true end
+  function unregister_record_notification() return true end
+  dialog.register_record_notification, dialog.unregister_record_notification = register_record_notification, unregister_record_notification
+  -- A builder dialog -> submitted; false for any other table.
+  function xui_dialog_show(...) local n, t = select('#', ...), ... if type(t) ~= 'table' then cbad(1, 'xui_dialog_show', 'table', plain(n, 1, t)) end return S.show_dialog ~= nil and S.show_dialog(t) end
+  function xui_dialog_dismiss() ask('form_close', { id = '*' }) end
+  async_alert = { new = function(...) if not S.new_alert then more('dialog') end return S.new_alert(...) end } package.loaded.async_alert = async_alert
+end
+
+-- ---------- xui / xpp ----------
+do
+  local X = {} for _, k in ipairs { 'show', 'setup', 'reload', 'dismiss', 'get', 'set', 'read', 'write', 'clear' } do X[k] = xui[k] end
+  local function part(n, fn, d) return text(n, 1, 'defaults', fn, d) end
+  function xui.get(...) local n, d, k = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.get', d) k = text(n, 2, 'key', 'xui.get', k) return X.get(d, k) end
+  function xui.set(...)
+    local n, d, k, v = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.set', d) k = text(n, 2, 'key', 'xui.set', k)
+    local t = type(v) if t ~= 'string' and t ~= 'number' and t ~= 'table' and t ~= 'boolean' then bad(1, '3(value)', 'xui.set', 'string.number.table.boolean', got(n, 3, v)) end return X.set(d, k, v)
+  end
+  function xui.read(...) local n, d = select('#', ...), ... return X.read(text(n, 1, 'defaults', 'xui.read', d)) end
+  function xui.write(...) local n, d, t = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.write', d) if type(t) ~= 'table' then bad(1, '2(key-values)', 'xui.write', 'table', got(n, 2, t)) end return X.write(d, t) end
+  function xui.clear(...) local n, d = select('#', ...), ... d = text(n, 1, 'defaults', 'xui.clear', d) return X.clear(d) or d ~= '' and #d <= 200 and not d:find('^%.') and not d:find('[/%c]') and not file.exists(tostring(XXT_HOME_PATH) .. '/uicfg/' .. d .. '.plist') end      -- a part that was never saved counts as cleared
+  function xui.setup(...) local n, p = select('#', ...), ... return X.setup(text(n, 1, 'xui_path', 'xui.setup', p)) end
+  function xui.show(...) local _, p = select('#', ...), ... if p ~= nil and type(p) ~= 'string' then bad(1, '1(xui_name)', 'xui.show', 'opt.string', math.type(p) or type(p)) end if p == nil or p == '' then return X.dismiss() end return X.show(p) end      -- no name: only the application opens
+  function xui.reload(...) local _, t = select('#', ...), ... if t ~= nil and type(t) ~= 'table' then bad(1, '1(key-values)', 'xui.reload', 'opt.table', math.type(t) or type(t)) end return X.reload() end
+  xpp.xui = xui xpp.show_ui, xpp.ui_show, xpp.setup_ui, xpp.ui_setup, xpp.reload_ui, xpp.ui_reload, xpp.dismiss_ui, xpp.ui_dismiss = xui.show, xui.show, xui.setup, xui.setup, xui.reload, xui.reload, xui.dismiss, xui.dismiss
+  local resource = xpp.resource_path
+  function xpp.resource_path(...) local n, p = select('#', ...), ... return resource(text(n, 1, 'res_path', 'xpp.resource_path', p)) end
+  package.loaded.xpp = xpp
+end
+
+-- ---------- short messages ----------
+do
+  function toast(s) if type(s) ~= 'string' and type(s) ~= 'number' then bad(1, '1(text)', 'toast', 'string', type(s)) end sys.toast(tostring(s)) end
+  function local_toast(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'local_toast', 'string', plain(n, 1, s)) end sys.toast(tostring(s)) end
+  function toast_service_start(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'toast_service_start', 'string', plain(n, 1, s)) end end      -- messages need no service here
+  local function portrait(x, y)                                                              -- inverse of screen.rotate_xy, a turn and a shift
+    local ax, ay = screen.rotate_xy(0, 0) local bx, by = screen.rotate_xy(1, 0) local cx, cy = screen.rotate_xy(0, 1) x, y = x - ax, y - ay
+    return (bx - ax) * x + (by - ay) * y, (cx - ax) * x + (cy - ay) * y
+  end
+  function local_pose(...)                                                                   -- ([finger,] x, y): a dot for a moment
+    local n, a, b, c = select('#', ...), ... local x, y = num(a), num(b) if n >= 3 then x, y = num(b), num(c) end
+    if not num(a) then cbad(1, 'local_pose', 'number', plain(n, 1, a)) end if x and y then N.flash(portrait(x, y)) end
+  end
+end
+
+-- ---------- text elements of the application in front: input_elements.lua ----------
+S.builtin, S.elements = { _VERSION = '0.4.7' }, {}
+later('elements', S.builtin, { 'list_text_elements', 'text_element_at_position', 'get_auto_restart_call_count', 'set_auto_restart_call_count_threshold', 'stop_service' })
+later('elements', S.elements, { 'list_text_elements', 'text_element_at_position', 'snapshot', 'find', 'find_all', 'click', 'scroll', 'input_text', 'set_text', 'clear_text', 'toggle', 'set_checked', 'set_value', 'increase', 'decrease' })
+ui_element_builtin, ui_element = S.builtin, S.elements package.loaded.ui_element_builtin, package.loaded.ui_element = ui_element_builtin, ui_element

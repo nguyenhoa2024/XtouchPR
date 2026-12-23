@@ -1,7 +1,6 @@
 import Foundation
 #if os(iOS)
 import UIKit
-import SwiftUI
 #endif
 
 // Host hook hộp thoại cho engine automation (UIAlertController — API công khai, KHÔNG cần entitlement).
@@ -32,19 +31,10 @@ func topViewController() -> UIViewController? {
     return vc
 }
 
-// Cổng modal (CHỈ main): form dialog() đã present nhưng CHƯA đóng xong — kể cả khi engine đã thôi chờ vì UIKit
-// không gọi completion. Trong lúc đó mọi present mới của dialog bị từ chối (R7-01). Tự mở khi form rời màn hình.
-private weak var mocModalHost: UIViewController?
-private var mocModalBusy: Bool {
-    guard let h = mocModalHost else { return false }
-    if h.presentingViewController == nil && !h.isBeingPresented { mocModalHost = nil; return false }
-    return true
-}
-
-// Chọn một presenter HỢP LỆ (đã gắn window, không đang bị đóng, không đang present cái khác, cổng modal mở).
+// Chọn một presenter HỢP LỆ (đã gắn window, không đang bị đóng, không đang present cái khác).
 // Trả nil nếu không thể present → hàm gọi phải nhả waiter ngay, tránh treo engine (P1).
 private func presentableViewController() -> UIViewController? {
-    guard !mocModalBusy, let vc = topViewController() else { return nil }
+    guard let vc = topViewController() else { return nil }
     guard vc.viewIfLoaded?.window != nil, !vc.isBeingDismissed,
           vc.presentedViewController == nil else { return nil }
     return vc
@@ -82,7 +72,13 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
     guard !Thread.isMainThread, let kindC, let specC, let out,                       // chờ semaphore trên main sẽ chặn giao diện
           let spec = (try? JSONSerialization.jsonObject(with: Data(String(cString: specC).utf8))) as? [String: Any] else { return 1 }
     let stop = { cancelled?(context) ?? 0 != 0 }
-    let result = String(cString: kindC) == "form" ? runForm(spec, stop) : runAlert(spec, stop)
+    let result: [String: Any]?
+    switch String(cString: kindC) {
+    case "form": result = runForm(spec, stop)
+    case "form_close": DispatchQueue.main.async { ScriptForms.close(spec["id"] as? String ?? "") }; result = [:]
+    case "form_update": DispatchQueue.main.async { ScriptForms.update(spec) }; result = [:]
+    default: result = runAlert(spec, stop)
+    }
     guard let result, JSONSerialization.isValidJSONObject(result), let json = try? JSONSerialization.data(withJSONObject: result),
           let copy = dlgCdup(String(decoding: json, as: UTF8.self)) else { return 1 }
     out.pointee = copy
@@ -145,297 +141,80 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
     }
 }
 
-/// Khung cố định cho dialog.engine = "webview" (:set_frame / :set_size / :set_corner_radius): form nằm trong một ô trên nền màn hình hiện tại.
-private final class FramedForm: UIViewController {
-    let child: UIViewController, frame: CGRect?, size: CGSize, radius: CGFloat
-    init(_ child: UIViewController, _ f: [String: Any]) {
-        func n(_ k: String) -> CGFloat? { (f[k] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } }
-        self.child = child
-        size = CGSize(width: max(80, n("width") ?? 320), height: max(80, n("height") ?? 480))
-        if let x = n("x"), let y = n("y") { frame = CGRect(origin: CGPoint(x: x, y: y), size: size) } else { frame = nil }
-        radius = n("radius") ?? 0
-        super.init(nibName: nil, bundle: nil)
-        modalPresentationStyle = .overFullScreen
-        modalTransitionStyle = .crossDissolve
-    }
-    required init?(coder: NSCoder) { nil }
-    override func viewDidLoad() {
-        super.viewDidLoad()
-        view.backgroundColor = UIColor.black.withAlphaComponent(0.25)
-        addChild(child); view.addSubview(child.view); child.didMove(toParent: self)
-        child.view.layer.cornerRadius = radius
-        child.view.clipsToBounds = true
-    }
-    override func viewDidLayoutSubviews() {
-        super.viewDidLayoutSubviews()
-        let area = view.bounds, w = min(size.width, area.width), h = min(size.height, area.height)
-        // Không để ô trôi ra ngoài màn hình (toạ độ của máy khác cỡ, hoặc vừa xoay): nút Huỷ/OK luôn bấm được.
-        let origin = frame?.origin ?? CGPoint(x: (area.width - w) / 2, y: (area.height - h) / 2)
-        child.view.frame = CGRect(x: min(max(0, origin.x), area.width - w), y: min(max(0, origin.y), area.height - h), width: w, height: h)
-    }
-}
 #endif
 
-// ===== dialog() builder gốc -> form SwiftUI (API công khai, KHÔNG cần entitlement) =====
-// spec JSON do engine tạo: {"title","timeout","items":[{type,title,text,options,min,max,step,default,png}]}.
-// Kết quả: {"confirmed":bool,"values":{tiêu_đề: giá_trị},"timed_out":bool}. Hết giờ -> confirmed=false + giá trị hiện tại.
-// Dừng script -> đóng form, trả lỗi. CHƯA test trên iPhone thật (chỉ marshaling/logic Lua test trên Linux).
-#if os(iOS)
-private struct MocFormItem {
-    let kind: String
-    let title: String
-    let text: String
-    let options: [String]
-    let lower: Double
-    let upper: Double
-    let step: Double
-    let image: UIImage?
-
-    init(_ d: [String: Any]) {
-        kind = d["type"] as? String ?? ""
-        title = d["title"] as? String ?? ""
-        text = d["text"] as? String ?? ""
-        options = (d["options"] as? [Any])?.map { "\($0)" } ?? []
-        // Engine đã kiểm (hữu hạn, min <= max, 0 < bước <= khoảng, <= 1e6 nấc); kiểm lại phòng thủ trước khi dựng Slider.
-        var lo = (d["min"] as? NSNumber)?.doubleValue ?? 0
-        var hi = (d["max"] as? NSNumber)?.doubleValue ?? lo
-        if !lo.isFinite { lo = 0 }
-        if !hi.isFinite || hi < lo { hi = lo }
-        var span = hi - lo                           // tính MỘT lần; tràn (vô hạn) -> giá trị cố định (R7-02)
-        if !span.isFinite { hi = lo; span = 0 }
-        lower = lo
-        upper = hi                                   // min == max: hiển thị giá trị cố định (không Slider)
-        var st = (d["step"] as? NSNumber)?.doubleValue ?? 1
-        if !st.isFinite || st <= 0 { st = 1 }
-        if span > 0 { st = Swift.min(st, span); st = Swift.max(st, span / 1_000_000) }
-        step = st
-        if let b64 = d["png"] as? String, let data = Data(base64Encoded: b64) {
-            image = UIImage(data: data)
-        } else {
-            image = nil
-        }
-    }
-}
-
-private final class MocFormModel: ObservableObject {
-    let title: String
-    let items: [MocFormItem]
-    @Published var texts: [Int: String] = [:]
-    @Published var bools: [Int: Bool] = [:]
-    @Published var choices: [Int: String] = [:]
-    @Published var multi: [Int: Set<String>] = [:]
-    @Published var numbers: [Int: Double] = [:]
-    var finish: ((Bool) -> Void)?
-
-    init(title: String, raw: [[String: Any]]) {
-        self.title = title
-        let parsed = raw.map { MocFormItem($0) }
-        items = parsed
-        for (i, d) in raw.enumerated() {
-            let it = parsed[i]
-            switch it.kind {
-            case "input":
-                texts[i] = d["default"] as? String ?? ""
-            case "switch":
-                bools[i] = (d["default"] as? NSNumber)?.boolValue ?? false
-            case "picker", "radio":
-                choices[i] = d["default"] as? String ?? (it.options.first ?? "")
-            case "checkbox":
-                multi[i] = Set((d["default"] as? [Any])?.map { "\($0)" } ?? [])
-            case "range":
-                let v = (d["default"] as? NSNumber)?.doubleValue ?? it.lower
-                numbers[i] = Swift.min(Swift.max(v, it.lower), it.upper)
-            default:
-                break
-            }
-        }
-    }
-
-    func values() -> [String: Any] {
-        var out: [String: Any] = [:]
-        for (i, it) in items.enumerated() {
-            switch it.kind {
-            case "input": out[it.title] = texts[i] ?? ""
-            case "switch": out[it.title] = bools[i] ?? false
-            case "picker", "radio": out[it.title] = choices[i] ?? ""
-            case "checkbox":
-                let sel = multi[i] ?? []
-                out[it.title] = it.options.filter { sel.contains($0) }
-            case "range": out[it.title] = numbers[i] ?? it.lower
-            default: break
-            }
-        }
-        return out
-    }
-}
-
-private struct MocFormView: View {
-    @ObservedObject var model: MocFormModel
-
-    var body: some View {
-        NavigationView {
-            Form {
-                ForEach(Array(model.items.indices), id: \.self) { i in
-                    row(i)
-                }
-            }
-            .navigationTitle(model.title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("Huỷ")) { model.finish?(false) }.barItem()
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("OK") { model.finish?(true) }.barItem()
-                }
-            }
-        }
-        .navigationViewStyle(.stack)
-    }
-
-    @ViewBuilder
-    private func row(_ i: Int) -> some View {
-        let it = model.items[i]
-        switch it.kind {
-        case "label":
-            Text(it.text)
-        case "input":
-            VStack(alignment: .leading, spacing: 4) {
-                Text(it.title).font(.caption).foregroundColor(.secondary)
-                TextField(it.title, text: Binding(get: { model.texts[i] ?? "" },
-                                                  set: { model.texts[i] = $0 }))
-            }
-        case "image":
-            if let img = it.image {
-                Image(uiImage: img).resizable().scaledToFit().frame(maxHeight: 240)
-            }
-        case "switch":
-            Toggle(it.title, isOn: Binding(get: { model.bools[i] ?? false },
-                                           set: { model.bools[i] = $0 }))
-        case "picker":
-            Picker(it.title, selection: Binding(get: { model.choices[i] ?? "" },
-                                                set: { model.choices[i] = $0 })) {
-                ForEach(Array(it.options.enumerated()), id: \.offset) { pair in
-                    Text(pair.element).tag(pair.element)
-                }
-            }
-        case "radio":
-            Section(header: Text(it.title)) {
-                ForEach(Array(it.options.enumerated()), id: \.offset) { pair in
-                    Button {
-                        model.choices[i] = pair.element
-                    } label: {
-                        HStack {
-                            Text(pair.element).foregroundColor(.primary)
-                            Spacer()
-                            if model.choices[i] == pair.element {
-                                Image(systemName: "checkmark")
-                            }
-                        }
-                    }
-                }
-            }
-        case "checkbox":
-            Section(header: Text(it.title)) {
-                ForEach(Array(it.options.enumerated()), id: \.offset) { pair in
-                    Toggle(pair.element, isOn: Binding(
-                        get: { model.multi[i]?.contains(pair.element) ?? false },
-                        set: { on in
-                            var sel = model.multi[i] ?? []
-                            if on { sel.insert(pair.element) } else { sel.remove(pair.element) }
-                            model.multi[i] = sel
-                        }))
-                }
-            }
-        case "range":
-            VStack(alignment: .leading, spacing: 4) {
-                Text(it.title + ": " + MocFormView.format(model.numbers[i] ?? it.lower))
-                if it.upper > it.lower {
-                    Slider(value: Binding(get: { model.numbers[i] ?? it.lower },
-                                          set: { model.numbers[i] = $0 }),
-                           in: it.lower...it.upper, step: it.step)
-                }
-            }
-        default:
-            EmptyView()
-        }
-    }
-
-    static func format(_ v: Double) -> String {
-        if v == v.rounded() && abs(v) < 1e15 { return String(Int64(v)) }
-        return String(format: "%.2f", v)
-    }
-}
-#endif
-
+// ===== dialog(): form of Lua/compat/input.lua, drawn by ScriptForm in a window of its own (iOS/CompatInput.swift), above other applications too =====
+// Spec: {"id","title","close_title","submit_title","theme":{…},"timeout","items":[{type,title,text,options,min,max,step,default,png,…}],"frame"?}.
+// Result: {"confirmed":bool,"values":{title: value},"timed_out":bool}; nil when it could not be shown or the script was stopped.
 #if os(iOS)
 private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]? {
-    let title = spec["title"] as? String ?? ""
-    var timeout = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
-    if !timeout.isFinite || timeout < 0 { timeout = 0 }
-    let raw = spec["items"] as? [[String: Any]] ?? []
-    // Hạn giờ đơn điệu; không đặt -> tối đa 1 giờ (không treo engine vô hạn).
-    let deadline: DispatchTime = .now() + (timeout > 0 ? Swift.min(timeout, 86_400) : 3_600)
-
-    // TRẠNG THÁI CHỈ đọc/ghi trên main. Engine chỉ đọc kết quả qua main.sync sau khi xong.
+    let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
+    // A keyboard belongs to the application in front: a form with a text field needs this one there.
+    let typing = (spec["items"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "input" }
+    var back: () -> Void = typing ? comeForward(stop) : {}
+    defer { back() }
+    let deadline: DispatchTime = seconds > 0 ? .now() + min(seconds, 86_400) : .distantFuture
     let sem = DispatchSemaphore(value: 0)
-    var result: (Bool, [String: Any])?, expired = false               // expired: chốt cùng lúc với result, lý do kết thúc đầu tiên thắng
-    var model: MocFormModel?
-    var host: UIViewController?
-    var presented = false, finishing = false, signaled = false
-    func signalOnce() { if !signaled { signaled = true; sem.signal() } }
-    func dismissThenSignal(_ h: UIViewController, animated: Bool) {
-        h.dismiss(animated: animated) {                               // engine chạy tiếp SAU khi đóng xong (R6-02)
-            host = nil
-            if mocModalHost === h { mocModalHost = nil }               // mở cổng modal
-            signalOnce()
+    var result: (confirmed: Bool, values: [String: Any])?                  // main thread only, like everything below
+    var visible = false
+    let id = spec["id"] as? String ?? ""
+    func open() {
+        guard let window = ScriptOverlay.open(level: 3000) else { return }
+        let form = ScriptForm(spec), before = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
+        window.frame = place(spec["frame"] as? [String: Any])
+        window.rootViewController = form
+        window.layer.cornerRadius = radius(spec["frame"] as? [String: Any])
+        window.clipsToBounds = true
+        func end(_ confirmed: Bool) {                                      // the first reason counts
+            guard result == nil else { return }
+            result = (confirmed, form.result)
+            form.finish = nil
+            ScriptForms.shown[id] = nil
+            ScriptOverlay.close(window)
+            before?.makeKey()
+            sem.signal()
         }
+        form.finish = end
+        ScriptForms.shown[id] = (form, { end(false) })
+        visible = ScriptOverlay.show(window)
+        if typing { window.makeKeyAndVisible() }
+        if !visible { form.finish = nil; ScriptForms.shown[id] = nil; ScriptOverlay.close(window) }
     }
-    // Mọi đường kết thúc (OK/Huỷ/hết giờ/Dừng) đi qua đây đúng MỘT lần, trên main.
-    func finish(_ confirmed: Bool, timeout: Bool = false) {
-        guard !finishing else { return }
-        finishing = true
-        let late = DispatchTime.now() >= deadline                     // xác nhận sau hạn giờ = hết giờ (R6-08)
-        expired = timeout || (confirmed && late)                      // bấm Huỷ sát giờ rồi mới hết hạn trong lúc đóng: vẫn là huỷ
-        if let m = model { result = (confirmed && !late, m.values()); m.finish = nil }   // gỡ vòng tham chiếu
-        guard let h = host else { signalOnce(); return }
-        if presented { dismissThenSignal(h, animated: true) }
-        // chưa present xong: completion của present sẽ đóng
+    DispatchQueue.main.sync(execute: open)
+    if !visible {                                                          // the system does not draw above the application in front: bring this one there
+        let forward = comeForward(stop), first = back
+        back = { forward(); first() }
+        DispatchQueue.main.sync(execute: open)
     }
-    DispatchQueue.main.async {
-        guard let vc = presentableViewController() else { signalOnce(); return }   // không present được -> lỗi
-        let m = MocFormModel(title: title, raw: raw)
-        m.finish = { confirmed in finish(confirmed) }
-        let form = UIHostingController(rootView: MocFormView(model: m))
-        let h: UIViewController = (spec["frame"] as? [String: Any]).map { FramedForm(form, $0) } ?? form
-        h.isModalInPresentation = true          // không vuốt đóng: phải bấm Huỷ/OK
-        model = m
-        host = h
-        mocModalHost = h                        // đóng cổng modal tới khi form đóng xong
-        vc.present(h, animated: true) {
-            presented = true
-            if finishing { dismissThenSignal(h, animated: false) }
-        }
-    }
-    // Chờ: thăm cờ Dừng mỗi <= 50 ms, không quá hạn giờ thật.
-    var stopped = false
+    guard visible else { return nil }
     while true {
-        let now = DispatchTime.now()
-        let step: DispatchTime = deadline > now ? Swift.min(now + 0.05, deadline) : now + 0.05
-        if sem.wait(timeout: step) == .success { break }
-        let ending = stop()
-        if ending || DispatchTime.now() >= deadline {
-            stopped = ending
-            DispatchQueue.main.async { finish(false, timeout: !ending) }
-            // Chờ đóng xong. UIKit không gọi completion trong 5 s (hiếm) -> báo LỖI (không trả kết quả khi form có thể
-            // còn trên màn hình, không main.sync vào main đang kẹt); cổng modal giữ tới khi form thật sự đóng (R7-01).
-            if sem.wait(timeout: .now() + 5) == .timedOut { return nil }
-            break
+        let turn = DispatchTime.now() + 0.05
+        if sem.wait(timeout: min(turn, deadline)) == .success { break }
+        let ending = stop(), late = DispatchTime.now() >= deadline
+        guard ending || late else { continue }
+        var values: [String: Any] = [:], answered = false
+        DispatchQueue.main.sync {
+            if let r = result { values = r.values; answered = true; return }   // tapped in the same moment: the tap counts
+            values = ScriptForms.shown[id]?.form.result ?? [:]
+            ScriptForms.shown[id]?.close()
         }
+        if ending { return nil }
+        if !answered { return ["confirmed": false, "values": values, "timed_out": true] }
+        break
     }
-    var final: (Bool, [String: Any])?, timedOut = false
-    DispatchQueue.main.sync { final = result; timedOut = expired }       // đọc kết quả trên main (không đua dữ liệu)
-    guard !stopped, let r = final else { return nil }
-    return ["confirmed": r.0, "values": r.1, "timed_out": timedOut]                   // set_timeout(giây, true): engine tính hết giờ là xác nhận
+    var final: (confirmed: Bool, values: [String: Any])?
+    DispatchQueue.main.sync { final = result }
+    guard let r = final, !stop() else { return nil }
+    return ["confirmed": r.confirmed, "values": r.values, "timed_out": false]
 }
+/// dialog:set_frame / :set_size in pixels, kept on the screen so that the buttons can always be reached; without one the whole screen.
+private func place(_ f: [String: Any]?) -> CGRect {
+    let area = UIScreen.main.bounds
+    func n(_ k: String) -> CGFloat? { (f?[k] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } }
+    guard let w = n("width"), let h = n("height") else { return area }
+    let size = CGSize(width: min(area.width, max(80, w)), height: min(area.height, max(80, h)))
+    let x = n("x") ?? (area.width - size.width) / 2, y = n("y") ?? (area.height - size.height) / 2
+    return CGRect(x: min(max(0, x), area.width - size.width), y: min(max(0, y), area.height - size.height), width: size.width, height: size.height)
+}
+private func radius(_ f: [String: Any]?) -> CGFloat { (f?["radius"] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } ?? 0 }
 #endif
