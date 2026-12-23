@@ -42,7 +42,7 @@ check('math.randomseed takes any number', function() math.randomseed(sys.time())
 check('a <= b from __lt alone', function() local m = { __lt = function(a, b) return a.v < b.v end } return setmetatable({ v = 1 }, m) <= setmetatable({ v = 2 }, m) end)
 -- keys (mbedTLS inside the app)
 check('openssl.pkey', function() local pkey = require('openssl').pkey local t = sys.mtime() local k = assert(pkey.new('rsa', 2048)) put(('INFO new RSA key 2048 bits %.0f ms'):format(sys.mtime() - t)) local pub = assert(pkey.read(k:get_public():export()))
-  return k:decrypt(pub:encrypt('hello')) == 'hello' and pub:verify('m', k:sign('m')) == true and pub:verify('n', k:sign('m')) == false and k:decrypt(pub:encrypt('x', 'oaep'), 'oaep') == 'x' end)
+  return k:decrypt(pub:encrypt('hello')) == 'hello' and pub:verify('m', k:sign('m')) == true and not pub:verify('n', k:sign('m')) and k:decrypt(pub:encrypt('x', 'oaep'), 'oaep') == 'x' end)
 for _, n in ipairs { 'f1', 'f2', 'f3', 'big.lua' } do os.remove(D .. '/' .. n) end os.remove(D)
 -- Last, everything above is saved: endless recursion through C must end in an error. In 0.9 and before this could end the app.
 put('INFO now endless recursion: when no line follows, the app has ended here')

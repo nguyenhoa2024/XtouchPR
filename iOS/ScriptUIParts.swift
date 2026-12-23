@@ -85,16 +85,18 @@ enum ServiceTouch {
     private static var state = MocUiTouches()
     private static var listening = false, waiting = false, directly = false
     private static var fingers: [Int32: UIWindow] = [:]
+    // The system drops events while this process is busy, the first touch of a page keeps it busy for some 60 ms: a finger would never be lifted. The listener hears every finger.
+    private static var places: [Int32: CGPoint] = [:], down: Set<Int32> = [], lifted: [CGPoint] = []
     private static func now() -> Double { ProcessInfo.processInfo.systemUptime }
 
-    /// The listener for all input of the device runs only while a window takes touches and nothing better is known.
+    /// The listener for all input of the device runs only while a window takes touches, and not when UIKit delivers by itself.
     static func refresh() {
         if state.w == 0 {
             let screen = UIScreen.main
             state.w = Double(screen.bounds.width); state.h = Double(screen.bounds.height); state.scale = Double(screen.nativeScale)
             var w = 0.0, h = 0.0; _ = moc_host_screen_size(&w, &h)          // read here once: the thread of the listener must never wait for this one
         }
-        let want = ScriptOverlay.takesTouches && ut_listening(&state) != 0
+        let want = ScriptOverlay.takesTouches && Int(state.mode) != UT_NATIVE
         guard want != listening else { return }
         listening = want
         guard want else { _ = moc_input_watch(Int32(MOC_WATCH_OVERLAY), nil); return }
@@ -108,8 +110,23 @@ enum ServiceTouch {
     private static func seen(_ phase: Int32, _ finger: Int32, _ x: Double, _ y: Double) {
         let p = MocUiPoint(phase: phase, finger: finger, x: x / state.scale, y: y / state.scale)
         var out = MocUiPoint()
-        if ut_seen(&state, p, phase == 0 && window(at: CGPoint(x: p.x, y: p.y)) != nil ? 1 : 0, now(), &out) != 0 { deliver(out) }
+        let inside = phase == 0 && window(at: CGPoint(x: p.x, y: p.y)) != nil
+        if ut_seen(&state, p, inside ? 1 : 0, now(), &out) != 0 { deliver(out) }
         else if state.count > 0 { wait() }
+        if inside { down.insert(finger) }
+        if phase == 2, down.remove(finger) != nil { lifted.append(CGPoint(x: p.x, y: p.y)); if down.isEmpty { settle() } }
+    }
+    /// All fingers have left the display: one that is still down for a window has lost its end.
+    private static func settle() {
+        let ends = lifted
+        lifted = []
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+            guard down.isEmpty, !fingers.isEmpty, Int(state.mode) != UT_NATIVE else { return }
+            for finger in Array(fingers.keys) {
+                let last = places[finger] ?? .zero, at = ends.min { hypot($0.x - last.x, $0.y - last.y) < hypot($1.x - last.x, $1.y - last.y) } ?? last
+                deliver(MocUiPoint(phase: 2, finger: finger, x: Double(at.x), y: Double(at.y)))
+            }
+        }
     }
     private static func wait() {
         guard !waiting, Int(state.mode) == UT_UNKNOWN else { return }
@@ -146,6 +163,7 @@ enum ServiceTouch {
             view = hit; fingers[p.finger] = w
         }
         guard let w = fingers[p.finger] else { return }
+        places[p.finger] = p.phase == 2 ? nil : point
         if !directly {
             var f = MocUiFinger()
             f.at = p; f.at.x -= Double(w.frame.minX); f.at.y -= Double(w.frame.minY)
