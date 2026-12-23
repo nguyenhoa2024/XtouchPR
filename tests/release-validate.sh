@@ -40,7 +40,7 @@ for name,(kind,expected) in members.items():
               excludes["Lua"]=={"lpeg/*.lua","lpeg/HISTORY","lpeg/LICENSE","lpeg/*.md",
                                  "lpeglabel/*.lua","lpeglabel/HISTORY","lpeglabel/LICENSE","lpeglabel/*.md",
                                  "luapanda/*.lua","luapanda/LICENSE.txt","luapanda/*.md",
-                                 "xui/*.lua","handbook/*.lua","extlibs/*.lua"} and
+                                 "xui/*.lua","handbook/*.lua","compat/*.lua","extlibs/*.lua"} and
               excludes["third_party/lsqlite3"]=={"LICENSE","*.md","*.patch"} and excludes["third_party/lua-iconv"]=={"LICENSE","*.md"} and
               excludes["third_party/minizip-ng"]=={"mz_crypt_openssl.c","LICENSE","*.md"},"source exclusions")
         s=app["settings"]

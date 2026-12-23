@@ -9,8 +9,15 @@ struct LibraryCredits: View {
             Section("minizip-ng 4.0.7") { Text(verbatim: Self.minizip).textSelection(.enabled) }
             Section("LuaSocket 3.1.0") { Text(verbatim: Self.luasocket).textSelection(.enabled) }
             Section("lsqlite3 0.9.6") { Text(verbatim: Self.lsqlite3).textSelection(.enabled) }
-            Section("lua-iconv 7.1.0") { Text(verbatim: Self.luaiconv).textSelection(.enabled) }
-            Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
+            Group {                                  // a builder takes ten views at most
+                Section("lua-iconv 7.1.0") { Text(verbatim: Self.luaiconv).textSelection(.enabled) }
+                Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
+                Section("luaposix 36.3") { Text(verbatim: Self.luaposix).textSelection(.enabled) }
+                Section("LuaFileSystem 1.8.0") { Text(verbatim: Self.luafilesystem).textSelection(.enabled) }
+                Section("lua-cjson 2.1.0.11") { Text(verbatim: Self.luacjson).textSelection(.enabled) }
+                Section("lua-zlib 1.2") { Text(verbatim: Self.luazlib).textSelection(.enabled) }
+                Section("bit32 5.3.6") { Text(verbatim: Self.bit32).textSelection(.enabled) }
+            }
             if let v = moc_cv_version() {
                 Section("OpenCV \(String(cString: v))") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             }

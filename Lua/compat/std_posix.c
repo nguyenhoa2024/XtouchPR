@@ -33,7 +33,10 @@
 #include <unistd.h>
 #include <utime.h>
 #include <sys/ioctl.h>
+#if __has_include(<sys/msg.h>)
 #include <sys/msg.h>
+#define PX_MSG 1
+#endif
 #include <sys/param.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
@@ -116,12 +119,14 @@ static int px_fcntl_lock(lua_State *L, int fd, int cmd, struct flock *k) {
         px_wait(L, 0.05);
     }
 }
+#ifdef PX_MSG
 static ssize_t px_msgrcv(lua_State *L, int q, void *m, size_t n, long t, int f) {
     for (;;) { ssize_t r = msgrcv(q, m, n, t, f | IPC_NOWAIT); if (r != -1 || errno != ENOMSG || (f & IPC_NOWAIT)) return r; px_wait(L, 0.02); }
 }
 static int px_msgsnd(lua_State *L, int q, const void *m, size_t n, int f) {
     for (;;) { int r = msgsnd(q, m, n, f | IPC_NOWAIT); if (r != -1 || errno != EAGAIN || (f & IPC_NOWAIT)) return r; px_wait(L, 0.02); }
 }
+#endif
 /* Path functions mocpath.h does not cover. */
 static int px_access(const char *p, int m) { MOC_P1(p); return access(p, m); }
 static int px_mkfifo(const char *p, mode_t m) { MOC_P1(p); return mkfifo(p, m); }
@@ -164,9 +169,11 @@ static char *px_mkdtemp(char *t) {
 #define PACKAGE "luaposix"
 #define VERSION "36.3"
 #define HAVE_NET_IF_H 1
+#ifdef PX_MSG
 #define HAVE_SYS_MSG_H 1
 #define HAVE_MSGRCV 1
 #define HAVE_MSGSND 1
+#endif
 #define HAVE_STATVFS 1
 #define HAVE_TERMIOS_H 1
 #define HAVE_WS_XPIXEL 1

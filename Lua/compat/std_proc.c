@@ -91,9 +91,13 @@ static int l_which(lua_State *L) { char p[MOC_PATH_MAX]; const char *n = luaL_ch
 static int l_find_shell(lua_State *L) {
     static const char *const at[] = {"/var/jb/bin/sh", "/var/jb/usr/bin/sh", "/bin/sh", "/usr/bin/sh"};
     if (getenv("MOC_NO_SHELL")) return 0;                    /* tests of the built-in shell */
-    for (size_t i = 0; i < sizeof at / sizeof *at; i++) if (runnable(at[i])) { lua_pushstring(L, at[i]); return 1; }
-    glob_t g;
-    if (glob("/private/var/containers/Bundle/Application/.jbroot-*/bin/sh", 0, NULL, &g) == 0) { for (size_t i = 0; i < g.gl_pathc; i++) if (runnable(g.gl_pathv[i])) { lua_pushstring(L, g.gl_pathv[i]); globfree(&g); return 1; } globfree(&g); }
+    static char found[MOC_PATH_MAX]; static int looked;        /* once per launch of the app; scripts run one at a time */
+    if (!looked) {
+        glob_t g; looked = 1;
+        for (size_t i = 0; i < sizeof at / sizeof *at && !found[0]; i++) if (runnable(at[i])) snprintf(found, sizeof found, "%s", at[i]);
+        if (!found[0] && glob("/private/var/containers/Bundle/Application/.jbroot-*/bin/sh", 0, NULL, &g) == 0) { for (size_t i = 0; i < g.gl_pathc && !found[0]; i++) if (runnable(g.gl_pathv[i])) snprintf(found, sizeof found, "%s", g.gl_pathv[i]); globfree(&g); }
+    }
+    if (found[0]) { lua_pushstring(L, found); return 1; }
     return 0;
 }
 static int opt_fd(lua_State *L, int t, const char *k) { lua_getfield(L, t, k); int fd = lua_isnil(L, -1) ? -1 : (int)luaL_checkinteger(L, -1); lua_pop(L, 1); return fd; }

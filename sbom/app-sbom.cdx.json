@@ -124,6 +124,71 @@
     },
     {
       "type": "library",
+      "name": "luaposix",
+      "version": "36.3",
+      "description": "POSIX bindings for Lua (require('posix')). Upstream sources unchanged; Lua/compat/std_posix.c replaces blocking calls. Source in third_party/luaposix/.",
+      "purl": "pkg:github/luaposix/luaposix@v36.3",
+      "hashes": [{ "alg": "SHA-256", "content": "82cd9a96c41a4a3205c050206f0564ff4456f773a8f9ffc9235ff8f1907ca5e6" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/luaposix/luaposix" }
+      ],
+      "copyright": "Copyright (C) 2006-2025 luaposix authors"
+    },
+    {
+      "type": "library",
+      "name": "LuaFileSystem",
+      "version": "1.8.0",
+      "description": "LuaFileSystem (require('lfs')). Source in third_party/luafilesystem/.",
+      "purl": "pkg:github/lunarmodules/luafilesystem@v1_8_0",
+      "hashes": [{ "alg": "SHA-256", "content": "16d17c788b8093f2047325343f5e9b74cccb1ea96001e45914a58bbae8932495" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/lunarmodules/luafilesystem" }
+      ],
+      "copyright": "Copyright (c) 2003-2014 Kepler Project"
+    },
+    {
+      "type": "library",
+      "name": "lua-cjson",
+      "version": "2.1.0.11",
+      "description": "lua-cjson, OpenResty branch, commit 5f53e87 (json.*, require('cjson')). Source in third_party/lua-cjson/.",
+      "purl": "pkg:github/openresty/lua-cjson@5f53e878d0441e1555f53060178c61d161079e06",
+      "hashes": [{ "alg": "SHA-256", "content": "bd4b63d7504a8984cf979095efcadd5d55dd5bd9a391ac889d5cce4dd65efa68" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/openresty/lua-cjson" }
+      ],
+      "copyright": "Copyright (c) 2010-2012 Mark Pulford"
+    },
+    {
+      "type": "library",
+      "name": "lua-zlib",
+      "version": "1.2",
+      "description": "lua-zlib (require('zlib')) on the platform zlib. Unmodified. Source in third_party/lua-zlib/.",
+      "purl": "pkg:github/brimworks/lua-zlib@v1.2",
+      "hashes": [{ "alg": "SHA-256", "content": "26b813ad39c94fc930b168c3418e2e746af3b2e80b92f94f306f6f954cc31e7d" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/brimworks/lua-zlib" }
+      ],
+      "copyright": "Copyright (c) 2009 Brian Maher"
+    },
+    {
+      "type": "library",
+      "name": "bit32",
+      "version": "5.3.6",
+      "description": "bit32 library of Lua 5.3.6 (lbitlib.c). Unmodified. Source in third_party/lua-bit32/.",
+      "purl": "pkg:generic/lua@5.3.6",
+      "hashes": [{ "alg": "SHA-256", "content": "fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://www.lua.org/" }
+      ],
+      "copyright": "Copyright (C) 1994-2020 Lua.org, PUC-Rio"
+    },
+    {
+      "type": "library",
       "name": "luapanda",
       "version": "3.3.1",
       "description": "LuaPanda Lua-side debugger (Debugger/LuaPanda.lua, embedded via luapanda_embed.c). Loaded ONLY in remote-debug sessions; connects back to the caller's VS Code LuaPanda adapter (default port 8818). Contains JSON4Lua 1.0.0 (MIT, Craig Mason-Jones). Source in Lua/luapanda/.",

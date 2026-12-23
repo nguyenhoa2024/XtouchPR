@@ -197,6 +197,11 @@ enum WebControlPage {
     <li>LuaSocket 3.1.0 — MIT</li>
     <li>lsqlite3 0.9.6 — MIT</li>
     <li>lua-iconv 7.1.0 — MIT</li>
+    <li>luaposix 36.3 — MIT</li>
+    <li>LuaFileSystem 1.8.0 — MIT</li>
+    <li>lua-cjson 2.1.0.11 — MIT</li>
+    <li>lua-zlib 1.2 — MIT</li>
+    <li>bit32 5.3.6 — MIT</li>
     <li>LuaPanda 3.3.1 — BSD-3-Clause</li>
     <li>OpenCV 4.10.0 — Apache-2.0 (chỉ trong bản dựng có nhúng OpenCV)</li>
     <li>onnxruntime 1.30.0 — MIT (chỉ trong bản dựng có nhúng ONNX Runtime)</li>
