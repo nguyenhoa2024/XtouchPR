@@ -18,7 +18,9 @@ def crowd(n, count, one):
             except Exception as e: errors.append(repr(e))
     ts = [threading.Thread(target=go, args=(k,)) for k in range(n)]; [t.start() for t in ts]; [t.join() for t in ts]
     if errors: fail("%d requests failed: %s" % (len(errors), errors[:3]))
-def picture(k, i): return c.req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=0.%d&t=%d" % (4 + k % 3, i)).status == 200
+def picture(k, i):
+    if k == 0 and i % 3 == 0: c.tell("screen %d" % (i % 250 + 1))
+    return c.req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=0.%d&t=%d" % (4 + k % 3, i)).status == 200
 def mixed(k, i):
     w = (k + i) % 8
     if w == 0: return c.req("GET", "/api/status").status == 200
@@ -43,7 +45,7 @@ quiet("nobody asks", 1)
 growth("pictures", N, 6, picture, 128)
 growth("everything else", N, 8, mixed, 128)
 quiet("nobody asks any more", 1)
-streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 1)
+streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 5)            # a heartbeat to all three may fall into the four seconds
 # A flood of lines with one browser that does not read: nothing queues up for it.
 a = size()
 for i in range(3000): c.tell("log " + "line %d " % i + "x" * 900)

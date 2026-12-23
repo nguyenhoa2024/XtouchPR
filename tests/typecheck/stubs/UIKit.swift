@@ -65,7 +65,8 @@ public enum CGImageAlphaInfo: UInt32 { case none = 0, premultipliedLast, premult
 public struct CGBitmapInfo: OptionSet { public let rawValue: UInt32; public init(rawValue: UInt32) { self.rawValue = rawValue }; public static let byteOrder32Big = Self(rawValue: 4 << 12), byteOrder32Little = Self(rawValue: 2 << 12), alphaInfoMask = Self(rawValue: 31) }
 public enum CGInterpolationQuality: Int32 { case `default`, none, low, medium, high }
 public enum CGColorRenderingIntent: Int32 { case defaultIntent }
-public final class CGDataProvider { public init?(data: CFData) { nil } }
+public typealias CGDataProviderReleaseDataCallback = @convention(c) (UnsafeMutableRawPointer?, UnsafeRawPointer, Int) -> Void
+public final class CGDataProvider { public init?(data: CFData) { nil }; public init?(dataInfo info: UnsafeMutableRawPointer?, data: UnsafeRawPointer, size: Int, releaseData: @escaping CGDataProviderReleaseDataCallback) { nil } }
 public final class CGImage {
     public var colorSpace: CGColorSpace? { nil }; public var width: Int { 0 }; public var height: Int { 0 }; public var bitsPerPixel: Int { 0 }; public var bytesPerRow: Int { 0 }
     public func cropping(to: CGRect) -> CGImage? { nil }

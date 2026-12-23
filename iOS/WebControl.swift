@@ -388,6 +388,7 @@ final class WebControlServer: ObservableObject {
             }
         case ("POST", let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
+                LiveScreen.wake()
                 (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
                     let r = WebConsoleApi.run(p, req.jsonBody ?? [:], req.body)
@@ -507,6 +508,7 @@ final class WebControlServer: ObservableObject {
         lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append(conn); lock.unlock()
         guard first else { return }
         WebControlServer.screenQueue.async {
+            if WebApiCompat.Shot(q).jpeg { LiveScreen.pace() }                 // whoever asks meanwhile gets this picture too
             self.lock.lock(); let all = self.watchers.removeValue(forKey: q) ?? []; self.lock.unlock()
             guard self.isCurrent(gen) else { all.forEach(self.finish); return }
             let shot = autoreleasepool { WebConsoleApi.snapshot(q) }
