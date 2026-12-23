@@ -425,7 +425,7 @@ end)
 -- "Luồng" là coroutine chạy xen kẽ trên MỘT lua_State: đổi lượt ở sys.msleep, thread.wait và các hàm chờ mạng/hộp thoại. Sự kiện và hẹn giờ cũng chạy như tác vụ.
 -- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
-  local raw, now, YIELD = sys.msleep, P.elapsed, {}
+  local raw, nap, now, YIELD = sys.msleep, P.nap, P.elapsed, {}
   local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 0, 0, nil, false
   local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
   local function newid() nid = nid + 1 return nid end
@@ -469,10 +469,10 @@ do
     if not ok then error(e, 0) end
   end
   local function idle() return next(tasks) == nil and next(timers) == nil and next(events) == nil end
-  local function pause(limit)                                                          -- ngủ tới việc gần nhất, không quá limit
-    local due, t0 = limit, now() if next(events) then due = math.min(due, 5) end if strict then due = math.min(due, 1) end
+  local function pause(limit)                                                          -- until the next thing to do, at most `limit`; a value pushed into a queue ends it
+    local due, t0 = limit, now() if strict then due = math.min(due, 1) end
     for _, t in next, tasks do due = math.min(due, t.wake - t0) end for _, t in next, timers do due = math.min(due, t.due - t0) end
-    if due > 0 then raw(math.max(due, 0.2)) end
+    if due > 0 then nap(math.max(due, 0.2)) end
   end
   function sys.msleep(ms)
     local n = tonumber(ms) if not n then return raw(ms) end if n ~= n then n = 0 end
@@ -504,7 +504,7 @@ do
     if cur ~= 0 and not coroutine.isyieldable() then error('thread.wait: attempt to yield across a C-call boundary', 2) end           -- inside gsub/table.sort callbacks we cannot yield, waiting would hang
     while tasks[id] do
       local left = limit - (now() - t0) if left <= 0 then return false end
-      if cur ~= 0 then sys.msleep(1) else pump() if tasks[id] then pause(math.min(left, 20)) end end
+      if cur ~= 0 then sys.msleep(1) else pump() if tasks[id] then pause(math.min(left, 100)) end end
     end
     return true
   end
@@ -540,13 +540,13 @@ do
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
     local t0 = now() ms = tonumber(ms) or 0 if ms <= 0 then ms = math.huge end
-    while true do pump() if pending() == 0 then return end local left = ms - (now() - t0) if left <= 0 then return end pause(math.min(left, 20)) end
+    while true do pump() if pending() == 0 then return end local left = ms - (now() - t0) if left <= 0 then return end pause(math.min(left, 100)) end
   end
   timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
     after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
   local function once() for _, t in next, timers do if not t.every then return true end end end
   local function busy() for _, t in next, tasks do if not t.daemon then return true end end end
-  P.finish(function() while not off and (busy() or next(events) or once()) do pump() pause(20) end end)
+  P.finish(function() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end)
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------

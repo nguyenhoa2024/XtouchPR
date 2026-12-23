@@ -47,7 +47,8 @@ extern void moc_root_begin(void) __attribute__((weak));      /* iOS/RootHelper.c
 #define PATH_MAX 4096
 #endif
 extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
-static void moc_usleep(long us){ if(!moc_lock_sleep(us)) usleep((unsigned int)us); }
+extern void moc_nap(long us), moc_nap_end(void);                /* Lua/compat/ffi_lock.h: ends early, at most 100 ms */
+static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 #endif
 
 // Engine tự động hóa của Moc. KHÔNG dùng chung với sandbox văn bản (moc_run).
@@ -1052,7 +1053,7 @@ static void pause_point(lua_State *L){
     double t0 = run_clock();                       /* get_elapsed_ms không tính thời gian tạm dừng */
     while(moc_host_should_pause()){
         if(stop_now()){ g_paused_s += run_clock() - t0; stop_error(L); }
-        moc_usleep(20000);
+        moc_usleep(100000);
     }
     g_paused_s += run_clock() - t0;
 }
@@ -1062,12 +1063,22 @@ extern int moc_lock_wanted;      /* Lua/compat/ffi_lock.h: another thread waits 
 extern void moc_lock_tick(lua_State *L);
 static int l_sys_msleep(lua_State *L){
     double ms = luaL_checknumber(L,1);                                  /* số thực: 0.1 ms vẫn được ngủ */
-    while(ms>0){
+    double end = run_clock()*1000 + ms, paused = g_paused_s, left = ms;     /* by the clock: every single sleep ends a little late */
+    while(left>0){
         if(stop_now()) return stop_error(L);
         pause_point(L);
-        double step = ms>20 ? 20 : ms; moc_usleep((long)ceil(step*1000)); ms -= step;
+        moc_usleep(left < 100 ? (long)ceil(left*1000) : 100000);
         if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
+        left = end + (g_paused_s-paused)*1000 - run_clock()*1000;
     }
+    return 0;
+}
+static int l_hb_nap(lua_State *L){                                           /* one short sleep, over when something was pushed into a queue */
+    double ms = luaL_checknumber(L,1);
+    if(stop_now()) return stop_error(L);
+    pause_point(L);
+    if(ms > 0) moc_usleep(ms < 100 ? (long)ceil(ms*1000) : 100000);
+    if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
     return 0;
 }
 static int l_sys_log(lua_State *L){                                    /* mọi kiểu, cách nhau bằng tab */
@@ -1338,6 +1349,7 @@ static size_t pq_push(const char *k, char *nv, size_t n, int front, size_t max){
         if(!size) proc_gc_ent(e);                                          /* khoá vừa tạo mà không thêm được -> gỡ lại */
     }
     PROC_UNLOCK();
+    if(size) moc_nap_end();                                                /* a script that sleeps may listen to this queue */
     free(nv);
     return size;
 }
@@ -7194,7 +7206,7 @@ void moc_auto_warm(void){
     lua_close(L);
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
-    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},
+    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
