@@ -10,7 +10,7 @@ local function switches() return ('application %d, automation %d'):format(ffi.to
 local before = switches() say('INFO switches before: ' .. before)
 local function median(n, f) local t = {} for i = 1, n do local a = sys.mtime() f() t[i] = sys.mtime() - a end table.sort(t) return t[n // 2 + 1] end
 
-app.run('com.apple.Preferences') sys.msleep(2500)
+app.quit('com.apple.Preferences') sys.msleep(500) app.run('com.apple.Preferences') sys.msleep(2500)                       -- it keeps its search field open otherwise
 local list
 check('list of Settings', function() local e, why list, e, why = B.list_text_elements() return list and #list > 3 and #list .. ' elements', tostring(e) .. ' / ' .. tostring(why) end) list = list or {}
 check('list in less than 300 ms', function() local t = median(5, function() B.list_text_elements() end) return t < 300 and t .. ' ms', t .. ' ms' end)
