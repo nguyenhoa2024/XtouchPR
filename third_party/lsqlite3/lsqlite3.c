@@ -72,6 +72,12 @@ void moc_lsqlite_set_host(int (*stopping)(void), int (*check)(lua_State *)) {
     if (!stopping && moc_temp_set) { sqlite3_free(sqlite3_temp_directory); sqlite3_temp_directory = NULL; moc_temp_set = 0; }
 }
 static int moc_stop(void) { return moc_stopping && moc_stopping(); }
+/* sqlite3_errmsg; "disk I/O error" and "unable to open database file" say which step failed and what the system answered */
+static void moc_push_errmsg(lua_State *L, sqlite3 *db) {
+    int code = sqlite3_extended_errcode(db);
+    if ((code & 0xff) == 10 || (code & 0xff) == SQLITE_CANTOPEN) lua_pushfstring(L, "%s (code %d, errno %d)", sqlite3_errmsg(db), code, sqlite3_system_errno(db));
+    else lua_pushstring(L, sqlite3_errmsg(db));
+}
 static const char moc_open_key = 0;             /* registry: bảng giá trị yếu, sqlite3* -> đối tượng db */
 
 /* compile time features */
@@ -988,7 +994,7 @@ static int db_errcode(lua_State *L) {
 
 static int db_errmsg(lua_State *L) {
     sdb *db = lsqlite_checkdb(L, 1);
-    lua_pushstring(L, sqlite3_errmsg(db->db));
+    moc_push_errmsg(L, db->db);
     return 1;
 }
 
@@ -2341,7 +2347,7 @@ static int lsqlite_do_open(lua_State *L, const char *filename, int flags) {
     /* failed to open database */
     lua_pushnil(L);                             /* push nil */
     lua_pushinteger(L, sqlite3_errcode(db->db));
-    lua_pushstring(L, sqlite3_errmsg(db->db));  /* push error message */
+    moc_push_errmsg(L, db->db);                 /* push error message */
 
     /* clean things up */
     cleanupdb(L, db);

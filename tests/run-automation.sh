@@ -478,7 +478,8 @@ if [ "$(uname)" = Linux ] && command -v bwrap >/dev/null && bwrap --ro-bind / / 
       cc -std=c11 -O1 -w -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -c $f -o "$dir/rho/$(basename $f).o"; done
     cc -std=c11 -O1 -w -D_DEFAULT_SOURCE -I tests/sqlite -I Lua -c third_party/lsqlite3/lsqlite3.c -o "$dir/rho/lsqlite3.o"
     cc -std=c11 -O1 -DMOC_NO_HOSTSTUB_ZIP -I Lua -I iOS tests/roothelper.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" "$dir"/rho/*.o -l:libsqlite3.so.0 -lz -lcrypto -lm -lpthread -ldl -o "$dir/roothelper" 2>/dev/null
-    "${rbox[@]}" "$dir/roothelper" "$dir/rhw" tests/roothelper/files.lua tests/roothelper/life.lua > "$dir/roothelper.log" || { tail -30 "$dir/roothelper.log"; exit 1; }
+    "${rbox[@]}" "$dir/roothelper" "$dir/rhw" tests/roothelper/files.lua tests/roothelper/life.lua tests/roothelper/sqlite.lua > "$dir/roothelper.log" || { tail -30 "$dir/roothelper.log"; exit 1; }
+    "${rbox[@]}" --setenv MOC_SQLITE_POSIX 1 "$dir/roothelper" "$dir/rhw" tests/roothelper/sqlite.lua > "$dir/roothelper2.log" || { tail -30 "$dir/roothelper2.log"; exit 1; }
     tail -1 "$dir/roothelper.log" | grep -q "ROOT HELPER OK"
     echo "PASS: root helper (broken messages, crash, Stop, no orphan, $(grep -c '^ok ' "$dir/roothelper.log") scripts: the same results in a folder only root may enter)"
   else echo "SKIP: root helper with scripts (needs zlib, OpenSSL and SQLite)"; fi

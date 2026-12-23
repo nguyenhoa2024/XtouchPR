@@ -287,9 +287,10 @@ int moc_root_do(MocRootRequest *q){
     for(int tries = 0; tries < 2; tries++){
         int begun = 0;
         if(ready()) break;
-        rc = 0;
+        pid_t asked = g.pid; rc = 0;
         if(!exchange(q, q->op >= MR_TREE_REMOVE ? 1e9 : 20, &begun)){ pthread_mutex_lock(&g.mu); g.calls++; pthread_mutex_unlock(&g.mu); break; }
         hang_up();
+        if(begun && q->op == MR_KILL && (q->a == asked || q->a == -(int64_t)asked)){ q->r = 0; q->e = 0; break; }      /* the signal was for the helper itself: no answer is the answer */
         if(begun || tries){ q->r = -1; if(q->e != ETIMEDOUT) q->e = EIO; break; }            /* it died at this very work: nobody knows how far it came */
         rc = 1;                                                                 /* never started: once more with a new one */
     }
