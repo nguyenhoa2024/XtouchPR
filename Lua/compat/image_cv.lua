@@ -21,7 +21,7 @@ local function word(v, i, fn, map, default)
   if r == nil then bad(i, fn, 'unknown value ' .. tostring(v)) end return r
 end
 local BORDER = { constant = 'constant', replicate = 'replicate', reflect = 'reflect', reflect101 = 'reflect101', reflect_101 = 'reflect101', wrap = 'wrap', default = 'reflect101', [0] = 'constant', [1] = 'replicate', [2] = 'reflect', [3] = 'wrap', [4] = 'reflect101' }
-local INTER = { nearest = 'nearest', linear = 'linear', bilinear = 'linear', cubic = 'cubic', area = 'area', lanczos4 = 'cubic', lanczos = 'cubic', [0] = 'nearest', [1] = 'linear', [2] = 'cubic', [3] = 'area', [4] = 'cubic' }
+local INTER = { nearest = 'nearest', linear = 'linear', bilinear = 'linear', cubic = 'cubic', area = 'area', lanczos4 = 'lanczos4', lanczos = 'lanczos4', [0] = 'nearest', [1] = 'linear', [2] = 'cubic', [3] = 'area', [4] = 'lanczos4' }
 local DEPTH = { uint8 = 'uint8', int8 = 'int8', uint16 = 'uint16', int16 = 'int16', int32 = 'int32', float32 = 'float32', float64 = 'float64', u8 = 'uint8', s8 = 'int8', u16 = 'uint16', s16 = 'int16', s32 = 'int32', f32 = 'float32', f64 = 'float64', float = 'float32', double = 'float64',
   cv_8u = 'uint8', cv_16s = 'int16', cv_32f = 'float32', cv_64f = 'float64', ['8u'] = 'uint8', ['8s'] = 'int8', ['16u'] = 'uint16', ['16s'] = 'int16', ['32s'] = 'int32', ['32f'] = 'float32', ['64f'] = 'float64', [0] = 'uint8', 'int8', 'uint16', 'int16', 'int32', 'float32', 'float64', [-1] = false }
 local function depth(v, i, fn) local d = word(v, i, fn, DEPTH, false) return d or nil end
@@ -110,6 +110,8 @@ function M.threshold(a, thresh, top, kind)
   if kind == nil and auto == nil then kind = 'binary' end if auto then a = gray(a) end return (K.threshold(a, N_(thresh, 2, 'threshold', auto and 0 or nil), N_(top, 3, 'threshold', 255), kind, auto))
 end
 local function gauss(n, sigma) if sigma <= 0 then sigma = 0.3 * ((n - 1) * 0.5 - 1) + 0.8 local small = ({ [1] = { 1 }, [3] = { .25, .5, .25 }, [5] = { .0625, .25, .375, .25, .0625 }, [7] = { .03125, .109375, .21875, .28125, .21875, .109375, .03125 } })[n] if small then return small end end local k, s = {}, 0 for i = 1, n do local x = i - (n + 1) / 2 k[i] = math.exp(-x * x / (2 * sigma * sigma)) s = s + k[i] end for i = 1, n do k[i] = k[i] / s end return k end
+-- For bytes OpenCV uses weights of 1/256 whose rounding errors are handed on; the middle one makes the sum 1.
+local function coarse(k) local n, o, err, sum = #k, {}, 0, 0 for i = 1, n // 2 do local v = k[i] * 256 + err local r = floor(v + 0.5) if v + 0.5 == r and r % 2 == 1 then r = r - 1 end err = v - r o[i], o[n + 1 - i] = r / 256, r / 256 sum = sum + r end o[n // 2 + 1] = (256 - 2 * sum) / 256 return o end
 local function odd(v, i, fn) local n = I_(v, i, fn) if n < 1 or n % 2 == 0 or n > 4095 then bad(i, fn, 'odd kernel size expected') end return n end
 local function box(n) local k = {} for i = 1, n do k[i] = 1 end return k end
 function M.blur(a, ...) a = M_(a, 1, 'blur') local first, second = ... if type(first) == 'number' and type(second) ~= 'number' then return M.blur(a, first, first, select(2, ...)) end local w, h, b = size_args(2, 'blur', ...) w, h = I_(w, 2, 'blur'), I_(h, 3, 'blur') if w < 1 or h < 1 or w > 4095 or h > 4095 then bad(2, 'blur', 'kernel size') end return K.filter(a, box(w), box(h), nil, word(b, 4, 'blur', BORDER, 'reflect101'), 1 / (w * h)) end
@@ -117,7 +119,7 @@ function M.gaussian_blur(a, ...)
   a = M_(a, 1, 'gaussian_blur') local w, h, sx, sy, b local p, q = ...
   if type(p) == 'table' then w, h, sx, sy, b = size_args(2, 'gaussian_blur', ...) elseif select('#', ...) <= 2 and not (q and q % 2 == 1 and q > 1) then w, h, sx = p, p, q else w, h, sx, sy, b = ... end
   sx = N_(sx, 4, 'gaussian_blur', 0) sy = N_(sy, 5, 'gaussian_blur', 0) if sy <= 0 then sy = sx end w, h = N_(w, 2, 'gaussian_blur', 0), N_(h, 3, 'gaussian_blur', 0) if w <= 0 and sx > 0 then w = floor(sx * 6 + 1.5) | 1 end if h <= 0 and sy > 0 then h = floor(sy * 6 + 1.5) | 1 end
-  w, h = odd(w, 2, 'gaussian_blur'), odd(h, 3, 'gaussian_blur') return K.filter(a, gauss(w, sx), gauss(h, sy), nil, word(b, 6, 'gaussian_blur', BORDER, 'reflect101'), 1, select(4, K.info(a)) == 'uint8' and 1e-6 or 0)
+  w, h = odd(w, 2, 'gaussian_blur'), odd(h, 3, 'gaussian_blur') local bytes = select(4, K.info(a)) == 'uint8' local kx, ky = gauss(w, sx), gauss(h, sy) if bytes then kx, ky = coarse(kx), coarse(ky) end return K.filter(a, kx, ky, nil, word(b, 6, 'gaussian_blur', BORDER, 'reflect101'), 1, bytes and 1e-6 or 0)
 end
 function M.median_blur(a, k) return K.median(M_(a, 1, 'median_blur'), odd(k, 2, 'median_blur')) end
 function M.bilateral_filter(a, d, sc, ss, b) a = M_(a, 1, 'bilateral_filter') return K.bilateral(a, I_(d, 2, 'bilateral_filter'), N_(sc, 3, 'bilateral_filter'), N_(ss, 4, 'bilateral_filter'), word(b, 5, 'bilateral_filter', BORDER, 'reflect101')) end
@@ -152,7 +154,7 @@ function M.morphology_ex(a, op, k, times)
   if op == 'erode' then return er(a) elseif op == 'dilate' then return di(a) elseif op == 'open' then return di(er(a)) elseif op == 'close' then return er(di(a)) elseif op == 'gradient' then return K.arith('sub', di(a), er(a)) elseif op == 'tophat' then return K.arith('sub', a, di(er(a))) end return K.arith('sub', er(di(a)), a)
 end
 function M.canny(a, lo, hi, n) return K.canny(gray(M_(a, 1, 'canny')), N_(lo, 2, 'canny'), N_(hi, 3, 'canny'), I_(n, 4, 'canny', 3)) end
-function M.equalize_hist(a) a = gray(M_(a, 1, 'equalize_hist')) local r, c = K.info(a) local h = K.table(K.hist(a, 0, 256, 0, 256)) local i = 1 while h[i] == 0 do i = i + 1 end if h[i] == r * c then return K.convert(a) end local t, sum, scale = {}, 0, 255 / (r * c - h[i]) for k = 1, i do t[k] = 0 end for k = i + 1, 256 do sum = sum + h[k] t[k] = sum * scale end return K.lut(a, t) end
+function M.equalize_hist(a) a = gray(M_(a, 1, 'equalize_hist')) local r, c = K.info(a) local h = K.table(K.hist(a, 0, 256, 0, 256)) local i = 1 while h[i] == 0 do i = i + 1 end if h[i] == r * c then return K.convert(a) end local function f32(x) return (string.unpack('<f', string.pack('<f', x))) end local t, sum, scale = {}, 0, f32(255 / (r * c - h[i])) for k = 1, i do t[k] = 0 end for k = i + 1, 256 do sum = sum + h[k] t[k] = f32(sum * scale) end return K.lut(a, t) end
 function M.clahe(a, clip, ...) a = gray(M_(a, 1, 'clahe')) local w, h = 8, 8 if ... then w, h = size_args(3, 'clahe', ...) end return K.clahe(a, N_(clip, 2, 'clahe', 40), I_(w, 3, 'clahe'), I_(h, 4, 'clahe')) end
 function M.distance_transform(a, kind, mask) kind = word(kind, 2, 'distance_transform', { l2 = 'l2', l1 = 'l1', c = 'c', dist_c = 'c', [1] = 'l1', [2] = 'l2', [3] = 'c' }, 'l2') return K.distance(gray(M_(a, 1, 'distance_transform')), kind == 'l2' and N_(mask, 3, 'distance_transform', 3) == 3 and 'l2_3' or kind) end      -- mask 0 or 5: exact
 
@@ -170,12 +172,13 @@ local function join(fn, down) return function(first, ...) local list = first if 
 M.hconcat, M.vconcat = join('hconcat', false), join('vconcat', true)
 M['repeat'] = function(a, ny, nx) a, ny, nx = M_(a, 1, 'repeat'), I_(ny, 2, 'repeat'), I_(nx, 3, 'repeat') if ny < 1 or nx < 1 or ny > 65535 or nx > 65535 then bad(2, 'repeat', 'positive numbers expected') end local row, all = {}, {} for i = 1, nx do row[i] = a end local r = K.concat(row, false) for i = 1, ny do all[i] = r end return K.concat(all, true) end
 function M.copy_make_border(a, t, b, l, r, kind, v) local fn = 'copy_make_border' return K.border(M_(a, 1, fn), I_(t, 2, fn), I_(b, 3, fn), I_(l, 4, fn), I_(r, 5, fn), word(kind, 6, fn, BORDER, 'constant'), v or 0) end
-function M.get_rect_sub_pix(a, ...) a = M_(a, 1, 'get_rect_sub_pix') local w, h, c = size_args(2, 'get_rect_sub_pix', ...) local x, y = XY(c, 4, 'get_rect_sub_pix', 'center') return K.warp(a, { 1, 0, x - (w - 1) / 2, 0, 1, y - (h - 1) / 2, 0, 0, 1 }, I_(w, 2, 'get_rect_sub_pix'), I_(h, 3, 'get_rect_sub_pix'), 'linear', 'replicate', 0) end
+function M.get_rect_sub_pix(a, ...) a = M_(a, 1, 'get_rect_sub_pix') local w, h, c = size_args(2, 'get_rect_sub_pix', ...) local x, y = XY(c, 4, 'get_rect_sub_pix', 'center') return K.sub_pix(a, I_(w, 2, 'get_rect_sub_pix'), I_(h, 3, 'get_rect_sub_pix'), x, y) end
 local G5 = { .0625, .25, .375, .25, .0625 }
-function M.pyr_down(a) a = M_(a, 1, 'pyr_down') local r, c = K.info(a) return K.resize(K.filter(a, G5, G5), (c + 1) // 2, (r + 1) // 2, 'nearest') end
+local function up(d) return d == 'uint8' and 1e-6 or 0 end                                                    -- exactly half a level goes up
+function M.pyr_down(a) a = M_(a, 1, 'pyr_down') local r, c, _, d = K.info(a) return K.resize(K.filter(a, G5, G5, nil, 'reflect101', 1, up(d)), (c + 1) // 2, (r + 1) // 2, 'nearest') end
 function M.pyr_up(a) a = M_(a, 1, 'pyr_up') local r, c, n, d = K.info(a) local X, Y = K.new(2 * r, 2 * c, 1, 'float32'), K.new(2 * r, 2 * c, 1, 'float32')
   local big = K.resize(a, 2 * c, 2 * r, 'nearest') local on = K.new(2 * r, 2 * c, 1, 'uint8') local cell = K.new(2, 2, 1, 'uint8') K.set(cell, 0, 0, 0, 255) on = M['repeat'](cell, r, c)
-  return K.filter(K.arith('add', K.convert(big, 'float32'), 0, nil, nil, nil, on), G5, G5, d, 'reflect101', 4)
+  return K.filter(K.arith('add', K.convert(big, 'float32'), 0, nil, nil, nil, on), G5, G5, d, 'reflect101', 4, up(d))
 end
 function M.split(a) a = M_(a, 1, 'split') local _, _, n = K.info(a) local o = {} for i = 1, n do o[i] = K.pick(a, { i - 1 }) end return o end
 function M.merge(list) if type(list) ~= 'table' then bad(1, 'merge', 'table expected, got ' .. (list == nil and 'no value' or type(list))) end local o = {} for i, v in ipairs(list) do o[i] = M_(v, i, 'merge') end return K.merge(o) end
