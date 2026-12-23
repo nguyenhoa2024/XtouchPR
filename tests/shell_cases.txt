@@ -2379,3 +2379,163 @@ set -- a; x=' 1  2 '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x; echo; p
 set -- a b; x=' 1  2 '; printf '<%s>' "$*"$x; echo; printf '<%s>' $x"$@"; echo; printf '<%s>' $x"$@"$x; echo; printf '<%s>' "$@""$x"$x; echo; printf '<%s>' "$@"$x"$x"$x; echo; printf '<%s>' $@"$@"$@; echo
 set -- a b; IFS=:; x=':1::2:'; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x$x; echo; x='1:2 3'; IFS=': '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@"$nope$x; echo; printf '<%s>' "$@"${nope:- 1  2 }; echo
 set -- 'a  b' c; x=' 1  2 '; for i in "$@"$x; do echo "[$i]"; done; y="$@"$x; echo "$y"; printf '<%s>' "$@"$(echo ' 3  4 '); echo; printf '<%s>' "x$@"$((1+2)) "$@"; echo
+=== sh the rest
+x="it's"; y='a"b$c'; export y; set | grep '^x='; set | grep '^y='; export -p | grep ' y='; readonly z='1 2' w; readonly -p; readonly | wc -l; export q; export -p | grep ' q'; unset y; export -p | grep -c ' y='; z=3
+set -o noclobber; echo a > f; echo b > f; echo $?; echo c >| f; cat f; echo d >> f; set +o noclobber; echo e > f; cat f; set -C; echo x > /dev/null; echo $?; echo "$-"
+echo 12345 > f; exec 3<>f; read x <&3; echo "$x"; echo new >&3; exec 3>&-; cat f; cat <>g; ls; echo a 1<>h; cat h
+sleep 5 & kill %1; wait %1; echo $?; sleep 5 & p=$!; kill -0 $p && echo alive; kill $p; wait $p; echo $?; (exit 7) & wait $!; echo $?; true & false & wait; echo $?; kill %9; echo $?
+sleep 0.2 & sleep 0.1 & wait; echo all; { sleep 0.05; echo x; } & echo y; wait; for i in 1 2 3; do (sleep 0.0$i; echo $i) & done; wait; echo $! > /dev/null; f() { sleep 0.02; return 4; }; f & wait $!; echo $?; x=1; { x=2; } & wait; echo $x
+trap 'echo int' INT; trap 'echo term' TERM; trap '' HUP; trap; kill -s HUP $$; kill -INT $$; (kill -TERM $$); echo in; trap - HUP INT; trap; trap 'echo a; echo b' 0; trap 'echo c' EXIT; trap | wc -l; f() { trap 'echo f' EXIT; }; f
+printf '%d %d %d\n' 08 0x 1e3; printf '%s %s\n' a; printf 'a%'; printf '%5'; echo; printf '%-5d|%05d|%+.3d|% 05d|%x|%X|%o|%#o|%#X\n' 3 -3 5 7 -1 255 8 8 255; printf '%.0d|%.0f|%5.1f|%-8.2e|%G|%08.3f|%+g\n' 0 2.5 3.14159 12345.678 0.0001 -3.14159 5; printf '%c|%3c|%-3c|\n' abc x y; printf '\\%s\n' 'a\n' ; printf '%b|%5b|%.2b\n' 'x\ty' 'a' 'abcdef'
+printf '%s,' 1 2 3; echo; printf '%d,%s;' 1 a 2 b 3; echo; printf 'no args\n' extra args; printf '%*d|%-*d|%.*f|%*s\n' 5 42 5 42 2 3.14159 -5 ab; printf '%i %u\n' 42 42; printf "%s\n" "%d %s"; printf '%%%s%%\n' x; printf '\0101\t\101|\x\n'; printf '%d\n' 9223372036854775807 9223372036854775808 -9223372036854775808; printf '%u\n' -1 18446744073709551615 99999999999999999999; printf '%x\n' 0xffffffffffffffff
+echo a > f; sleep 0.02; echo b > g; ln f h; ln -s f l; mkdir d; [ g -nt f ]; echo $?; [ f -ot g ]; echo $?; [ f -ef h ]; echo $?; [ f -ef g ]; echo $?; [ -L l ]; echo $?; [ -h f ]; echo $?; [ -d d ]; echo $?; [ -s f ]; echo $?; : > e; [ -s e ]; echo $?; [ -r f ] && [ -w f ] && [ ! -x f ]; echo $?; chmod 0 e; chmod +x g; [ -x g ]; echo $?; [ -p f ] || [ -S f ] || [ -b f ] || [ -c f ]; echo $?; [ -c /dev/null ]; echo $?; [ -u f ]; [ -g f ]; [ -k f ]; echo $?; [ -O f ]; echo $?; [ -G f ]; echo $?; [ nofile -ot f ]; echo $?; [ f -nt nofile ]; echo $?; [ -t 1 ]; echo $?; [ -e l -a -f l ]; echo $?
+f() { echo "$0 $# $1"; shift; echo "$*"; set -- z; echo $1; }; f a b c; echo "$#"; g() { unset -f g; echo once; }; g; g; echo $?; h() (cd /; x=5; pwd); h; echo "[$x]"; k() if true; then echo if; fi; k; l() for i in 1 2; do echo $i; done; l; m() { return; echo no; }; m; n() { n2() { echo inner; }; n2; }; n; n2
+fact() { if [ $1 -le 1 ]; then echo 1; else echo $(($1 * $(fact $(($1 - 1))))); fi; }; fact 10; fib() { [ $1 -lt 2 ] && { echo $1; return; }; echo $(($(fib $(($1-1))) + $(fib $(($1-2))))); }; fib 9; count() { [ $1 -eq 0 ] || { count $(($1-1)); }; }; count 200; echo $?; r=0; deep() { r=$((r+1)); [ $r -lt 300 ] && deep; return 0; }; deep; echo $r
+PATH=/nonexistent; nofoo; echo $?; PATH=.; printf 'echo local "$1"\n' > mycmd; mycmd a; echo $?
+printf '#!/bin/sh\necho "s:$0:$1:$#"\nexit 3\n' > s; ./s; echo $?; /bin/sh s a b; echo $?; sh ./s; . ./s; echo not reached
+printf 'echo one\n\nnofoo\nif true\nthen\n  nofoo2\nfi\necho $((1/0))\n' > s; sh s; echo $?; sh -e s; echo $?; sh -n s; echo $?; printf 'if true; then\necho a\n' > t; sh t; echo $?; sh -n t; echo $?; . ./t; echo $?
+sh -c 'echo $0 $1 $#' a b c; sh -c 'echo "$@"' x 'a b' c; sh -xc 'echo hi'; sh -ec 'false; echo no'; echo $?; sh -uc 'echo $nope'; echo $?; echo 'echo piped $1' | sh; echo 'echo piped $1' | sh -s arg; sh nofile; echo $?; sh -c; echo $?; echo 'exit 9' | sh; echo $?; sh -c 'exit' ; (sh -c 'exit 5'); echo $?
+echo 'x=1
+echo "$x"
+cat <<A
+in $x
+A
+echo end' > s; sh s; sh < s; cat s | sh; eval "$(cat s)"; . ./s | cat
+cd nodir 2>/dev/null || echo "no dir"; mkdir -p a/b; cd a/b; pwd | sed 's#.*/c/[0-9]*##'; cd ..; pwd | sed 's#.*/c/[0-9]*##'; cd - > /dev/null; pwd | sed 's#.*/c/[0-9]*##'; cd ../../a; echo ${PWD##*/} ${OLDPWD##*/}; (cd b; echo ${PWD##*/}); echo ${PWD##*/}; cd /; cd ..; pwd; cd .; pwd; cd //; CDPATH=/usr; cd lib > /dev/null; pwd; cd "" ; echo $?; pwd -P > /dev/null; HOME=/usr; cd; pwd
+exec 5>f; echo a >&5; echo b >&5; exec 5>&-; cat f; exec 6<f; read x <&6; read y <&6; echo $x$y; exec 6<&-; exec 1>g; echo to g; exec 1>&2; echo to err; exec 7>&1 8>h 7>&8; echo seven >&7; cat g h >&2
+{ echo out; echo err >&2; } 2>&1 | sort; { echo out; echo err >&2; } 2>/dev/null; { echo out; echo err >&2; } >f 2>&1; cat f; { echo out; echo err >&2; } 2>&1 >f; cat f; (echo a; echo b >&2) 3>&1 1>&2 2>&3 | sed 's/^/p:/'; echo x 2>&1 1>/dev/null; ls nofile 2>f; cat f | wc -l; cat < f > g 2> h; wc -c < g; >e; [ -f e ] && echo made; echo a > f > g; wc -c f g | head -2
+for f in *.none; do echo "$f"; done; echo > 'a b.txt'; echo > c.txt; for f in *.txt; do echo "[$f]"; done; echo "*.txt" '*.txt' \*.txt *.t?t [a-c]*.txt; x='*.txt'; echo $x "$x"; set -- *.txt; echo $#; mkdir d; echo > d/e.txt; echo */ */*.txt d/*; echo .* | tr ' ' '\n' | head -2; echo [!a]*.txt [^a]*.txt; echo 'a b'*
+x=' lead'; echo $x; echo "$x"; echo a$x; echo "a"$x; y='trail '; echo $y$x; echo "$y$x"; set -- $y$x$y; echo $#; unset x; echo ${x} "${x}" | wc -c; x=; set -- $x "$x" ''; echo $#; a='1 2'; b="$a" c=$a; echo "$b|$c"; e='a=b c'; set -- $e; echo "$1"; f=~; [ "$f" = "$HOME" ] && echo home; g="~"; echo $g; h=a:~; [ "$h" = "a:$HOME" ] && echo colon
+while :; do break; done; echo $?; until false; do break; done; i=5; while [ $i -gt 0 ]; do i=$((i-1)); case $i in 3) continue;; 1) break;; esac; echo $i; done; for i; do echo no; done; for i in; do echo no; done; for i in a; do for i in b; do echo $i; done; echo $i; done; while false; do :; done; echo $?; for i in 1 2; do false; done; echo $?; f() { while true; do return 6; done; }; f; echo $?; for x in 1 2 3; do [ $x = 2 ] && break; done; echo $x
+if false; then :; fi; echo $?; if (exit 3); then :; else echo $?; fi; if ! true; then echo a; elif true; then echo b; fi; true && false || echo c; false || true && echo d; ! false && echo e; false && echo f; echo $?; { false; }; echo $?; (false; true); echo $?; case x in y) ;; esac; echo $?; true; x=$(exit 4); echo $?; x=$(exit 4) y=$(true); echo $?; echo $(exit 5); echo $?; f() { x=$(exit 6); }; f; echo $?
+eval; echo $?; eval ''; echo $?; eval 'x=1; y=2'; echo $x$y; eval "echo \"\$x\""; eval 'f() { echo evalf; }'; f; eval 'if true; then' ; echo no
+unset nope; echo ${nope}; echo ${nope-a}${nope:-b}${nope+c}${nope:+d}; nope=; echo ${nope-a}${nope:-b}${nope+c}${nope:+d}; echo ${nope:=set}; echo $nope; echo ${#nope}; echo ${1:-first} ${2-second}; echo "${x:-$(echo sub)}" "${x:-`echo back`}" "${x:-$((1+1))}" "${x:-"in 'q'"}" ${x:-'s q'} ${x:-a b}; set a b c; echo ${3} ${4:-none} ${#} ${#1} $10; echo ${1:=x} ${5:=y}; echo no
+p=/usr/local/lib/libfoo.so.1.2; echo ${p##*/} ${p%/*} ${p%%.*} ${p#*.} ${p##*.} ${p%.*} ${p#/usr} ${p%x} ${p#"/usr"}; s='a*b*c'; echo "${s%\**}" "${s%'*'*}" "${s#*\*}" "${s%%\**}"; f=x.tar.gz; echo ${f%.gz} ${f%.*} ${f%%.*} ${f#*.}; v=aaa; echo ${v#a} ${v##a} ${v%%a*} ${v##*a} "[${v#aaa}]"; e='}'; echo "${e:-x}" "${nope:-\}}" ${nope:-\}}; q="'"; echo "${q#\'}|"
+echo $((1+2*3)) $(((1+2)*3)) $((10/3)) $((10%3)) $((2>1)) $((1&&0)) $((1||0)) $((!5)) $((~0)) $((5&3|8)) $((1<<4)) $((-16>>2)) $((0xff)) $((017)) $((1?2:3)); x=5; echo $((x)) $(($x+1)) $((x*x)) $((x=7)) $x $((x+=3)) $((x<<=1)) $x; echo $(( x > 10 && x < 30 )); y=; echo $((y+1)) $((nope+1)); echo $((1 == 1 ? 10 : 20)) $((  3  )); i=0; i=$((i+1)); i=$(($i+1)); echo $i; echo $((-5/2)) $((-5%2)) $((5- -3)) $((2-(3-4)))
+echo a#b '#c' # comment; echo no
+true;echo a;true&&echo b||echo c;(echo d);{ echo e;};echo f>g;cat<g;echo h|cat;i=1;echo $i;if true;then echo j;fi;for k in l;do echo $k;done;case m in m)echo n;esac;while false;do :;done
+times | wc -l; ulimit -n > /dev/null; echo $?; ulimit | grep -c .; umask > /dev/null 2>&1; type : [ cd | sort; hash; hash cat; hash | grep -c cat; getopts a x; echo $? $x; command; command -v if [ : ; command cd /; pwd; command exit 3; echo no
+mkdir d; cd d; echo x > f; (rm f; cd ..; echo gone > d/f); cat f; x=$(cd ..; pwd); [ "$x" = "${PWD%/*}" ] && echo up; cd .. && cd d && ls; { cd ..; } ; ls -d d; echo a | (cd d; cat > g); cat d/g; f() { cd d; }; f; ls
+read x < /dev/null; echo "$? [$x]"; printf 'no newline' > f; read x < f; echo "$? [$x]"; printf 'a b  c d\n' > f; read x y z < f; echo "[$x][$y][$z]"; printf '  a  \n' > f; read x < f; echo "[$x]"; IFS= read x < f; echo "[$x]"; printf 'a:b:c:\n:x\n' > f; { IFS=: read x y; echo "[$x][$y]"; IFS=: read x y z; echo "[$x][$y][$z]"; } < f; printf 'a\\tb\\\\c\\\nnext\n' > f; read x < f; echo "[$x]"; read -r x < f; echo "[$x]"; while read x; do echo "$x"; done < f; printf 'x\ny\nz' > f; while read l; do echo "<$l>"; done < f; echo "[$l]"; while read l || [ -n "$l" ]; do echo "<$l>"; done < f
+n=0; printf 'a\nb\n' > f; while read l; do n=$((n+1)); done < f; echo $n; printf 'a\nb\n' | while read l; do n=$((n+1)); done; echo $n; while read a; do while read b; do echo "$a$b"; done < f; done < f; { read a; read b; echo "$b$a"; } < f; while read l; do cat > /dev/null; done < f; echo "$l."; while read -r l <&3; do echo "3$l"; done 3< f; cat f | { while read l; do last=$l; done; echo $last; }; seq 3 | while read i; do echo $i; grep -c a f; done
+--- sh here-documents everywhere
+f() {
+	cat <<-A
+		one $1
+	two
+	A
+	cat <<'B'
+$x `y`
+B
+}
+f arg
+for i in 1 2; do cat <<A; done
+loop $i
+A
+if true; then cat <<A
+in if
+A
+fi
+x=$(cat <<A
+sub "quoted" 'single' \$x \\ $(echo n)
+A
+)
+echo "$x"
+cat <<A <<B
+first
+A
+second
+B
+while read l; do echo "[$l]"; done <<A | tr a-z A-Z
+l1
+l2
+A
+cat <<"A B" && echo after
+$x
+A B
+cat <<\A
+$y
+A
+cat << A
+  spaced
+A
+{ cat; echo grouped; } <<A
+body
+A
+cat <<A 3<<B <&0
+$(cat <&3)
+A
+from three
+B
+cat <<A
+unfinished $((
+A
+--- sh line numbers
+nofoo
+
+  nofoo; nofoo
+echo "a
+b"; nofoo
+f() {
+
+  nofoo
+}
+f
+( nofoo )
+x=$(
+
+nofoo)
+cat <<A
+$(nofoo)
+A
+echo a \
+  b; nofoo
+{
+nofoo; } | cat
+eval "nofoo
+
+nofoo"
+[ a -eq 1 ]
+echo $nope ${nope?here}
+--- sh a script that parses things
+# read a small ini file, count, report
+conf='[main]
+name = demo
+; comment
+count=3
+
+[other]
+name=x y'
+section=
+printf '%s\n' "$conf" | {
+  total=0
+  while IFS= read -r line; do
+    case $line in
+      ''|\;*) continue ;;
+      \[*\]) section=${line#[}; section=${section%]} ;;
+      *=*)
+        key=$(printf '%s' "${line%%=*}" | tr -d ' ')
+        val=$(printf '%s' "${line#*=}" | sed 's/^ *//;s/ *$//')
+        eval "${section}_${key}=\$val"
+        total=$((total + 1)) ;;
+    esac
+  done
+  echo "$total $main_name $main_count $other_name"
+}
+esc() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+echo "'$(esc "it's")'"
+json='{"a":1,"b":"two"}'
+echo "$json" | grep -o '"[a-z]*":[^,}]*' | while IFS=: read -r k v; do echo "$(echo $k | tr -d '"') -> $v"; done
+v1=1.10.2 v2=1.9.0
+[ "$(printf '%s\n%s\n' "$v1" "$v2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$v1" ] && echo newer
+n=$(echo "a b c" | wc -w); echo $((n))
+--- sh a mistake in a here-document
+set -u
+cat <<A > f
+$nope
+A
+echo $?
+: <<A
+${nope?gone}
+A
+echo no

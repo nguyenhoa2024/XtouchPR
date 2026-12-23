@@ -7,13 +7,15 @@ local attr, sattr = lfs.attributes, lfs.symlinkattributes
 local L = N.part('lang')(P, N, C)
 N.part('builtins')(P, N, C, L)
 local Reader, limits, left, tick, call, getvar, escapes = L.Reader, L.limits, L.left, L.tick, L.call, L.get, L.escapes
+local streaming = L.STREAM                                               -- names of the commands that take a Reader as it is
 local function external(st, argv)                                        -- a program that is not one of ours: input, output and errors go through this process
   local fds, input = st.fds, ''
   local out, err = L.output(st, 1), L.output(st, 2)
   local prog = L.which(st, argv[1])
   if not prog then
-    local slash, bad = argv[1]:find('/', 1, true), attr(argv[1], 'mode')
-    if slash and bad then L.warn(st, argv[1] .. ': ' .. (st.bash and bad == 'directory' and 'Is a directory' or 'Permission denied')) return 126 end
+    local slash = argv[1]:find('/', 1, true)
+    local bad = slash and attr(argv[1], 'mode') or not slash and L.forbidden(st, argv[1])
+    if bad then L.warn(st, argv[1] .. ': ' .. (st.bash and bad == 'directory' and 'Is a directory' or 'Permission denied')) return 126 end
     L.warn(st, argv[1] .. ': ' .. (st.bash and (slash and 'No such file or directory' or 'command not found') or 'not found'))
     return 127
   end
@@ -897,14 +899,15 @@ C.open = function(_, a, _, _, err) if not a[2] then err('usage: open BUNDLE_ID\n
 C.uicache = function(_, _, _, _, err) local ok, e = P.root('package', { ['do'] = 'refresh' }) if ok then return 0 end err('uicache: ' .. e .. '\n') return 1 end      -- by TrollStore, which registers its applications again; SpringBoard restarts
 C.unzip = function(_, argv, _, _, err) local f, a = opts(argv, { d = true, P = true }) local ok, e = file.unzip(a[1] or '', f.d or '.', f.P) if not ok then err('unzip: ' .. tostring(e) .. '\n') return 1 end end
 C.sh = function(st, a, input, out, err)                                  -- sh [-c] [-exu…] [-o name] [text | file] [arguments]
-  local bash, k, opt, text, inline = a[1]:match('bash$') ~= nil, 2, {}, nil, false
+  local bash, k, opt, text, inline, stdin = a[1]:match('bash$') ~= nil, 2, {}, nil, false, false
   while a[k] and a[k]:match('^[-+].') do
     local s = a[k] k = k + 1
     if s == '--' then break end
     if bash and s:match('^%-%-') then if s == '--rcfile' or s == '--init-file' then k = k + 1 end
     else for c in s:sub(2):gmatch('.') do
       if c == 'c' then inline = true elseif c == 'o' then local name = a[k] k = k + 1 if name == 'pipefail' then opt.pipefail = true end for _, f in ipairs(L.FLAGS) do if f[1] == name then opt[f[2]] = s:sub(1, 1) == '-' or nil end end
-      elseif not (c == 'l' or c == 's' or c == 'i') then
+      elseif c == 's' then stdin = true
+      elseif not (c == 'l' or c == 'i') then
         local known = bash or c == 'p' for _, f in ipairs(L.FLAGS) do if f[2] == c then known = true opt[c] = s:sub(1, 1) == '-' or nil end end
         if not known then err(a[1] .. ': 0: Illegal option -' .. c .. '\n') return 2 end
       end
@@ -914,7 +917,7 @@ C.sh = function(st, a, input, out, err)                                  -- sh [
   if inline then
     text = a[k] if not text then err(bash and a[1] .. ': -c: option requires an argument\n' or a[1] .. ': 0: -c requires an argument\n') return 2 end
     if a[k + 1] then zero = a[k + 1] end k = k + 2
-  elseif a[k] then
+  elseif a[k] and not stdin then
     text = attr(a[k], 'mode') ~= 'directory' and file.reads(a[k])
     if not text then err(bash and a[1] .. ': ' .. a[k] .. ': No such file or directory\n' or a[1] .. ': 0: cannot open ' .. a[k] .. ': No such file\n') return bash and 127 or 2 end
     zero, script = a[k], true k = k + 1

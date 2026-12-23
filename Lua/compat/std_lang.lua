@@ -1427,7 +1427,14 @@ local function redirect(st, list, guard)                                 -- -> t
     local op, fd = r.op, r.fd
     if op == '<<' then
       local w = r.w or {}
-      fds[fd] = L.reader(single(st, w))
+      if w.plain or #w == 0 or #w == 1 and w[1].s then fds[fd] = L.reader(single(st, w))
+      else                                                               -- a mistake in the text spoils the command, not the shell
+        local was = st.plain st.plain = true
+        local ok, text = pcall(single, st, w)
+        st.plain = was
+        if not ok then if type(text) == 'table' and text.abort then return end error(text, 0) end
+        fds[fd] = L.reader(text)
+      end
     elseif op == '<<<' then fds[fd] = L.reader(single(st, r.w) .. '\n')
     else
       local name
@@ -1533,6 +1540,8 @@ local function pending(st)                                               -- trap
 end
 
 local EX = {}
+local BUILTIN, find_program, program_name                                -- from std_builtins.lua: names of the builtins, a program in PATH, "/bin/sed" -> "sed"
+function L.lookup(b, f, p) BUILTIN, find_program, program_name = b, f, p end
 local CHECKED = { cmd = true, sub = true, pipe = true, bg = true, cond = true, arith = true, time = true }        -- where `set -e` looks
 function exec(st, n, tested)                                             -- tested: part of a condition, set -e does not count
   if not n or st.opt.n then return 0 end                                 -- set -n, sh -n: only read
@@ -1686,6 +1695,7 @@ local function drain(r)                                                  -- the 
 end
 function EX.pipe(st, n, tested)
   local last, data, readers, codes = #n, st.fds[0], {}, {}
+  for k = 1, last do local w = n[k].words w = w and w[1] and w[1].plain if w and C[w] and not BUILTIN[w] then st.hashed[w] = true end end      -- `type` tells: looked up before the parts start
   for k = 1, last - 1 do
     local s, node = sub_state(st), n[k]
     local fds = {} for x, v in next, st.fds do fds[x] = v end
@@ -1881,8 +1891,6 @@ function L.array(st, a)                                                  -- NAME
 end
 function L.listed(st, a) local arr, t = raw(st, a.v), {} for _, k in ipairs(keys(arr)) do t[#t + 1] = L.quote(arr.v[k]) end return concat(t, ' ') end
 
-local BUILTIN, find_program, program_name
-function L.lookup(b, f, p) BUILTIN, find_program, program_name = b, f, p end       -- from std_shell.lua: names of the builtins, "/bin/sed" -> "sed"
 local external
 function L.setexternal(f) external = f end
 local function call_function(st, f, argv)

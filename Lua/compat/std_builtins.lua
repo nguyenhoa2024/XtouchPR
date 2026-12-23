@@ -23,6 +23,9 @@ local function which(st, name, own)                                      -- a re
   for dir in gmatch(path .. ':', '([^:]*):') do local p = (dir == '' and '.' or dir) .. '/' .. name if attr(p, 'mode') == 'file' and file.is_executable(p) then return p end end
   if not own then return end
 end
+function L.forbidden(st, name)                                           -- is there a file of this name in PATH that must not be run?
+  for dir in gmatch((get(st, 'PATH') or '') .. ':', '([^:]*):') do if attr((dir == '' and '.' or dir) .. '/' .. name, 'mode') == 'file' then return true end end
+end
 local function program(st, name)                                         -- the path `which` prints
   if find(name, '/', 1, true) then if ours(name) then return name end return which(st, name) end
   if C[name] and (not BUILTIN[name] or TWIN[name]) then return which(st, name) or '/usr/bin/' .. name end
@@ -100,7 +103,7 @@ C.builtin = function(st, a, input, out, err) if not a[2] then return 0 end if no
 C.hash = function(st, a, _, out)
   local code, k = 0, 2
   if a[2] == '-r' then st.hashed = {} k = 3 end
-  if #a == 1 then local t = {} for n in next, st.hashed do local p = program(st, n) if p then t[#t + 1] = p end end table.sort(t) for _, p in ipairs(t) do out(p .. '\n') end end
+  if #a == 1 then local t = {} for _, n in ipairs(L.chain(st.hashed)) do local p = program(st, n) if p then t[#t + 1] = p end end table.sort(t) for _, p in ipairs(t) do out(p .. '\n') end end
   for i = k, #a do if not BUILTIN[a[i]] and not st.funcs[a[i]] and not program(st, a[i]) then warn(st, a[i] .. ': not found') code = 1 else st.hashed[a[i]] = true end end
   return code
 end
@@ -418,10 +421,11 @@ C.cd = function(st, a, _, out)
   if not dest then dest = get(st, 'HOME') if not dest and st.bash then fail(st, 'HOME not set') end
   elseif dest == '-' then dest = get(st, 'OLDPWD') print_ = true if not dest and st.bash then fail(st, 'OLDPWD not set') end end
   dest = dest or ''
-  if dest == '' then dest = st.bash and dest or '.' if st.bash then return 0 end end
+  local here = dest == ''
+  if here then if st.bash then return 0 end dest = '.' end
   local old, path = L.pwd(st), dest
   local list = get(st, 'CDPATH')
-  if list and byte(dest) ~= 47 and not find(dest, '^%.%.?$') and not find(dest, '^%.%.?/') then
+  if list and byte(dest) ~= 47 and (here or not find(dest, '^%.%.?$')) and not find(dest, '^%.%.?/') then
     for dir in gmatch(list .. ':', '([^:]*):') do local p = dir == '' and dest or dir .. '/' .. dest if attr(p, 'mode') == 'directory' then path = p if dir ~= '' then print_ = true end break end end
   end
   local parts = {}
@@ -491,6 +495,7 @@ local function printf(st, a, k, put)
     local v, e, over = L.strtol(s)
     if over and not sign and byte(match(s, '%S')) ~= 45 then                          -- up to 2^64 - 1
       local d = match(s, '^%s*%+?0*(%d+)$') if d and (#d < 20 or #d == 20 and d <= '18446744073709551615') then v = 0 for c in gmatch(d, '.') do v = v * 10 + (byte(c) - 48) end over = false else v = -1 end
+      d = match(s, '^%s*%+?0[xX]0*(%x+)$') if d and #d <= 16 then v, over = tonumber(d, 16), false end
     end
     if not v and s ~= '' or v and e <= #s then warn(st, s .. (bash and ': invalid number' or not v and ': expected numeric value' or ': not completely converted')) code = 1
     elseif over then warn(st, s .. ': Numerical result out of range') code = bash and code or 1 end

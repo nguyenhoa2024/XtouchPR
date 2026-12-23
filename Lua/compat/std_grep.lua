@@ -69,7 +69,7 @@ C.grep = function(_, argv, input, out, err)
   local separator = f.separator if separator == nil then separator = '--' end
   local sep = f.z and '\0' or '\n'
 
-  if (f.m == 0 or #patterns == 0 and not f.v or #patterns == 1 and patterns[1] == '' and f.v) and not f.L then return 1 end      -- nothing can be selected
+  if (f.m == 0 or #patterns == 0 and not f.v or #patterns == 1 and patterns[1] == '' and f.v and not f.x and not f.w) and not f.L then return 1 end      -- nothing can be selected
   -- all patterns as one matcher
   local re
   if #patterns > 0 then
