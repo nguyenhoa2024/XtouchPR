@@ -1076,7 +1076,13 @@ struct Explorer: View {
     /// The same two bindings every time: a new one would tell every row that the mode has changed.
     private static let choosing = Binding.constant(EditMode.active), browsingMode = Binding.constant(EditMode.inactive)
 
-    private func appeared() { onScreen = true; model.display(display); refresh(); refreshOffer() }
+    private func appeared() {
+        onScreen = true
+        model.display(display)
+        refresh()
+        if model.ready { LaunchClock.mark("rows") }                                // read before the screen was built (LaunchListing)
+        refreshOffer()
+    }
 
     /// Danh sách với điều hướng, thanh công cụ và việc tải lại. Tách khỏi `body` (các sheet/hộp hỏi) để biểu thức không quá dài với trình biên dịch.
     private var screen: some View {
