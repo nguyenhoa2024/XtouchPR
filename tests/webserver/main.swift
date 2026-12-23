@@ -1,0 +1,43 @@
+// webserver <home folder> <port>: the web server of the app; the folder must be one that client.py has made (".../webserver.xxxx/home"). Run it inside tests/box.sh. Commands on standard input, one answer line each: see `command`.
+import Foundation
+import Glibc
+setvbuf(stdout, nil, _IOLBF, 0)
+signal(SIGPIPE, SIG_IGN)
+Explorer.home = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
+guard Explorer.home.lastPathComponent == "home", Explorer.home.deletingLastPathComponent().lastPathComponent.hasPrefix("webserver.") else { print("not a test folder"); exit(9) }
+let port = UInt16(CommandLine.arguments[2])!, server = WebControlServer.shared
+func command(_ c: [String]) -> String {
+    let d = UserDefaults.standard, on = c.last == "1"
+    switch c[0] {
+    case "start": server.start(port: port); return "ok"
+    case "stop": server.turnOff(); return "ok"
+    case "suspend": server.suspend(); return "ok"
+    case "resume": server.resume(); return "ok"
+    case "waiting": NWListener.last?.change(.waiting(.posix(ENETDOWN))); return "ok"
+    case "ready": NWListener.last?.change(.ready); return "ok"
+    case "break": NWListener.last?.breakDown(); return "ok"
+    case "state": return "\(server.running) \(server.starting) \(server.waiting) \(server.activeSessions) \(server.lastError ?? "-")"
+    case "set": d.set(on, forKey: c[1]); return "ok"
+    case "password": return "\(c.count > 2 ? WebAuth.setPassword(c[2], role: WebRole(rawValue: c[1])!) : WebAuth.clearPassword(role: WebRole(rawValue: c[1])!))"
+    case "calls": let p = mock_calls()!; defer { free(p) }; return String(cString: p).split(separator: "\n").joined(separator: "|")
+    case "log": AutomationHost.shared.append(c.dropFirst().joined(separator: " ")); return "ok"
+    case "open": NWConnection.openLock.lock(); defer { NWConnection.openLock.unlock() }; return "\(NWConnection.open)"
+    case "selected": return d.string(forKey: AutomationHost.selectedScriptKey) ?? "-"
+    case "engine": return "\(AutomationHost.shared.running) \(AutomationHost.shared.paused)"
+    /// draft <file> <text>: the editor was left with unsaved changes. drafts <folder>: names that have one.
+    case "draft": DraftStore.shared.leave(Explorer.home.appendingPathComponent(c[1]), DraftStore.Draft(text: c[2], original: "")); return "ok"
+    case "drafts": return DraftStore.shared.names(in: Explorer.home.appendingPathComponent(c.count > 1 ? c[1] : "")).sorted().joined(separator: "|")
+    case "holdlimit": WebConsoleApi.holdLimit = Double(c[1])! / 1000; return "ok"
+    /// hold <ms>: the queue that writes files is busy.
+    case "hold": let ms = UInt32(c[1])!; WebApiCompat.fileQueue.async { usleep(ms * 1000) }; return "ok"
+    default: return "?"
+    }
+}
+Thread.detachNewThread {
+    while let line = readLine() {
+        let answer = DispatchQueue.main.sync { command(line.split(separator: " ").map(String.init)) }
+        print(answer)
+    }
+    exit(0)
+}
+dispatchMain()

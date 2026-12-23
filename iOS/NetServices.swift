@@ -129,8 +129,10 @@ final class NetServices: ObservableObject {
 
     static func thisDevice(ip: String) -> LanDiscovery.Device {
         let d = UIDevice.current
+        // Serial number and MAC belong to the documented answer; they are told only where the user lets the whole local network in anyway.
+        let open = WebControlServer.openLan, serial = open ? WebControlServer.answer("SerialNumber") : "", mac = open ? WebControlServer.answer("WifiAddress") : ""
         return .init(id: d.identifierForVendor?.uuidString ?? "", ip: ip, port: Int(WebControlServer.shared.port), name: d.name, model: d.model,
-                     version: AppDetails.version(), system: d.systemVersion, needsLogin: true, tls: WebControlServer.shared.useTLS)
+                     version: AppDetails.version(), system: d.systemVersion, serial: serial, mac: mac, needsLogin: true, tls: WebControlServer.shared.useTLS)
     }
 
     private func startDiscovery(port: Int) {
@@ -196,6 +198,7 @@ final class NetServices: ObservableObject {
         params.allowLocalEndpointReuse = true
         guard let l = try? NWListener(using: params, on: p) else { fail(s, tr("Không mở được cổng (có thể đang bận).")); return }
         let dav = WebDav(root: Explorer.home)
+        dav.onMove = { from, to in DispatchQueue.main.async { WebControlServer.followSelection(from: from, to: to) } }
         l.stateUpdateHandler = { [weak self, weak l] state in
             DispatchQueue.main.async {
                 guard let self, let l, self.listeners[s] === l else { return }

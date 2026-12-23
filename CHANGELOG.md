@@ -11,6 +11,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **Trang web điều khiển vẽ lại**: bố cục gọn, sáng/tối/tự động chọn trong danh mục, màn hình máy luôn ở cạnh danh sách script.
 - **Trình soạn trên web tô màu Lua**: từ khoá, chuỗi, số, ghi chú, tên thư viện, lời gọi hàm, tên hàm đang định nghĩa mỗi loại một màu; tệp dài vẫn gõ nhẹ. Enter tự thụt dòng, Tab/Shift+Tab cho nhiều dòng, Ctrl+/ bật tắt ghi chú, kiểm cú pháp nhảy tới dòng lỗi.
 - **Trang Lấy màu, toạ độ (`/picker.html`) làm lại**: phóng to, kính lúp, danh sách điểm, hai vùng chọn, điểm nhớ 1–5, xoay ảnh, dán hoặc thả ảnh, bấm máy thật qua ảnh, tìm thử trên ảnh; bấm một mẫu là mã được chép ngay (tap, giữ, vuốt, is_colors, find_color, chờ rồi tap, ocr_text, find_image, load_data…); mẫu tự soạn với các biến `$pointInitList`, `$metaRect.left`…; chèn thẳng vào trình soạn đang mở ở tab khác.
+- **Máy chủ web theo đúng tài liệu OpenAPI của bản gốc**: đủ lệnh, mã lỗi 2/3/4/6/8/11 và dạng dữ liệu; thêm khoá/mở khoá màn hình, âm lượng, tên máy, script khởi động, phím âm lượng; `/snapshot` cắt vùng, xoay,
+  phóng to. Lệnh không làm được (mã hoá, ghi thao tác, nạp mã giấy phép qua web) báo rõ lý do. Chưa thử trên máy.
+- Nút Dừng và Tạm dừng trên trang web sáng đúng khi script đang chạy. `/launch_script_file` chạy đúng tệp được nêu. Tải tệp lên tới 24 MB bằng `POST /write_file`, tải xuống tiếp được phần còn thiếu, xem `HEAD`.
+- Đổi tên trên web: bản nháp, script đã chọn, script khởi động và lịch đi theo. Đóng trang khi đang kéo thì ngón tay được nhấc sau 30 giây. Đổi mật khẩu thì phiên cũ hết hiệu lực.
 - Trang web hiểu đúng dạng trả lời của bản gốc (`/file_list` trả `{"list": […]}`).
 - **Giấy phép chỉ hỏi máy chủ khi kích hoạt.** Kết quả được nhớ trong Keychain của máy: mở ứng dụng là dùng được ngay, kể cả khi không có mạng, tới ngày hết hạn. Mỗi ngày hỏi lại một lần trong nền, không khoá gì; chỉ khi máy chủ trả lời rõ là mã bị thu hồi, khoá, hết hạn hoặc gỡ khỏi máy thì mới đóng.
 - Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.

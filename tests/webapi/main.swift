@@ -324,16 +324,17 @@ do {
 do {
     var store: [String: Bool] = ["noIdle": true, "webAllowCORS": false, "scriptEndHint": true]
     let c = WebApiCompat.userConf(read: { store[$0] ?? false })
-    check(WebApiCompat.userConfKeys.count == 12 && Set(WebApiCompat.userConfKeys).count == 12 && c.count == 13, "user_conf: 12 khoá + unsupported: \(c.count)")
+    check(WebApiCompat.userConfKeys.count == 12 && Set(WebApiCompat.userConfKeys).count == 12 && c.count == 20, "user_conf: 12 khoá + 7 khoá khác của bản gốc + unsupported: \(c.count)")
     check((c["no_idle"] as? Bool) == true && (c["script_end_hint"] as? Bool) == true && (c["allow_cors"] as? Bool) == false
           && (c["show_user_touch_pose"] as? Bool) == false && (c["no_nosim_alert"] as? Bool) == false, "user_conf: giá trị đọc từ kho")
     let un = c["unsupported"] as? [String] ?? []
     check(un == ["script_on_daemon", "use_classic_control_alert", "no_nosim_alert", "no_nosim_statusbar", "no_low_power_alert",
                  "no_need_pushid_alert"], "user_conf: 6 khoá không làm được, đúng thứ tự: \(un)")
     check(JSONSerialization.isValidJSONObject(["code": 0, "message": "", "data": c]), "user_conf: JSON hoá được")
-    for bad in ["", "[]", "null", #"{"no_idle":1}"#, #"{"no_idle":"true"}"#, #"{"no_idle":true,"x":0}"#, "{"] {
+    for bad in ["", "[]", "null", #"{"no_idle":1}"#, #"{"no_idle":"true"}"#, "{"] {
         check(WebApiCompat.parseUserConf(Data(bad.utf8)) == nil, "set_user_conf: thân không hợp lệ bị từ chối: \(bad)")
     }
+    check(WebApiCompat.parseUserConf((try? JSONSerialization.data(withJSONObject: c)) ?? Data())?.count == 12, "set_user_conf: what get_user_conf gave can be sent back")
     let w = WebApiCompat.parseUserConf(Data(#"{"no_idle":false,"allow_cors":true,"no_nosim_alert":true,"launch_daemons":false,"show_user_touch_pose":true,"x":true}"#.utf8))
     check(w != nil, "set_user_conf: thân hợp lệ")
     var writes: [String] = []
@@ -757,6 +758,28 @@ do {
           && parse(put + "Transfer-Encoding: chunked\r\n\r\nzz\r\n") == "400" && parse(put + "Content-Length: 262145\r\n\r\n") == "413" && parse("\r\n\r\n") == "400", "sai thì từ chối")
 }
 check(WebApiCompat.maxListing == 5000, "trần danh sách")
+// GET /snapshot: turned as screen.init turns, region with both edges, every orientation against a slow reference
+do {
+    let w = 5, h = 7, px = (0 ..< UInt32(w * h)).map { $0 }
+    func cut(_ q: String) -> (px: [UInt32], w: Int, h: Int)? { WebApiCompat.Shot(WebApiCompat.parseQuery(q)).cut(px, w, h).map { r in defer { free(r.px) }; return (Array(UnsafeBufferPointer(start: r.px, count: r.w * r.h)), r.w, r.h) } }
+    for o in 0 ... 3 {
+        let W = o == 1 || o == 2 ? h : w, H = o == 1 || o == 2 ? w : h
+        for (l, t, r, b) in [(0, 0, W - 1, H - 1), (1, 2, 3, 3), (2, 1, 2, 1), (0, 0, 99, 99)] {
+            var want: [UInt32] = []
+            for y in t ... min(b, H - 1) { for x in l ... min(r, W - 1) {
+                let (sx, sy) = o == 1 ? (w - 1 - y, x) : o == 2 ? (y, h - 1 - x) : o == 3 ? (w - 1 - x, h - 1 - y) : (x, y)
+                want.append(UInt32(sy * w + sx))
+            } }
+            let got = cut("orient=\(o)&left=\(l)&top=\(t)&right=\(r)&bottom=\(b)")
+            check(got?.px == want && got?.w == min(r, W - 1) - l + 1, "snapshot orient \(o) region \(l),\(t),\(r),\(b)")
+        }
+    }
+    check(cut("left=5&top=0&right=9&bottom=3") == nil && cut("left=3&right=1&top=0&bottom=6") == nil, "snapshot: region outside the screen")
+    typealias S = WebApiCompat.Shot
+    check(S([:]).plain && !S([:]).jpeg && S(["ext": "jpg", "zoom": "0.4"]).plain && !S(["zoom": "2"]).plain && !S(["orient": "1"]).plain && S(["right": "0", "bottom": "0"]).plain, "snapshot: what needs no extra work")
+    check(S(["zoom": "0.3"]).scaled(750) == 225 && S(["zoom": "0.3"]).scaled(1334) == 401 && S(["zoom": "2"]).scaled(101) == 202 && S(["zoom": "99"]).zoom == 3 && S(["zoom": "nan"]).zoom == 1, "snapshot: sizes of the original")
+}
+for (s, want) in [("1", 1), (" 2\n", 2), ("\"0\"", 0), ("{\"action\":\"2\"}", 2), ("{\"x\":1}", 1), ("3", nil), ("", nil), ("{}", nil), ("{\"a\":1,\"b\":2}", nil), ("abc", nil)] as [(String, Int?)] { check(WebApiCompat.action(Data(s.utf8)) == want, "volume action \(s)") }
 // the TLS certificate and temporary files are neither listed nor reachable, whatever the route or spelling
 do {
     let box = root.appendingPathComponent("private-names"); try! FileManager.default.createDirectory(at: box, withIntermediateDirectories: true)

@@ -191,9 +191,10 @@ enum WebApiCompat {
     }
 
     /// Thuộc tính kiểu lfs.attributes (lstat — KHÔNG đi theo symlink, không lộ thông tin ngoài thư mục gốc).
-    static func attributes(_ url: URL) -> [String: Any]? {
+    static func attributes(_ url: URL) -> [String: Any]? { attributes(path: url.path) }
+    static func attributes(path: String) -> [String: Any]? {
         var st = stat()
-        guard lstat(url.path, &st) == 0 else { return nil }
+        guard lstat(path, &st) == 0 else { return nil }
         let fmt = st.st_mode & S_IFMT
         let mode: String
         switch fmt {
@@ -218,7 +219,7 @@ enum WebApiCompat {
         #endif
         return ["mode": mode, "size": Int64(st.st_size), "permissions": String(rwx),
                 "access": Int64(a), "modification": Int64(m), "change": Int64(c),
-                "nlink": Int64(st.st_nlink), "uid": Int64(st.st_uid), "gid": Int64(st.st_gid),
+                "rdev": Int64(st.st_rdev), "nlink": Int64(st.st_nlink), "uid": Int64(st.st_uid), "gid": Int64(st.st_gid),
                 "ino": Int64(st.st_ino), "dev": Int64(st.st_dev), "blocks": Int64(st.st_blocks),
                 "blksize": Int64(st.st_blksize)]
     }
@@ -249,6 +250,56 @@ enum WebApiCompat {
             return (a["name"] as? String ?? "") < (b["name"] as? String ?? "")
         }
         return out
+    }
+
+    /// What GET /snapshot asks for: ext=png|jpg, compress=0…1 (below 1 is always jpg), orient=0…3, left, top, right, bottom (inclusive, in the turned picture), zoom=0…3.
+    struct Shot: Equatable {
+        var jpeg = false, quality = 0.8, orient = 0, zoom = 1.0
+        var left = 0, top = 0, right = Int.max, bottom = Int.max
+        /// The whole screen, upright and not enlarged.
+        var plain: Bool { orient == 0 && left == 0 && top == 0 && right == .max && bottom == .max && zoom <= 1 }
+        init(_ q: [String: String]) {
+            func number(_ k: String) -> Double? { q[k].flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isFinite ? $0 : nil } }
+            func pixel(_ k: String) -> Int? { number(k).map { Int(max(0, min($0, 100_000))) } }
+            let compress = number("compress")
+            jpeg = ["jpg", "jpeg"].contains((q["ext"] ?? "").lowercased()) || (compress ?? 1) < 1
+            quality = min(1, max(0.1, compress ?? 0.8))
+            orient = number("orient").map { Int(max(-1, min($0, 4))) }.flatMap { (0 ... 3).contains($0) ? $0 : nil } ?? 0
+            zoom = min(3, max(0.05, number("zoom").flatMap { $0 > 0 ? $0 : nil } ?? 1))
+            left = pixel("left") ?? 0; top = pixel("top") ?? 0
+            if let r = pixel("right"), let b = pixel("bottom"), r > 0 || b > 0 { right = r; bottom = b }
+        }
+        /// Size after `zoom`: parts of a pixel count as one, as in the original (1334 x 0.3 = 401).
+        func scaled(_ n: Int) -> Int { max(1, Int((Double(n) * zoom - 1e-6).rounded(.up))) }
+        /// Turns `w` x `h` pixels (home button at the bottom) to `orient` as screen.init does, and cuts the region out. From malloc; nil = nothing of the region is on the screen.
+        func cut(_ px: UnsafePointer<UInt32>, _ w: Int, _ h: Int) -> (px: UnsafeMutablePointer<UInt32>, w: Int, h: Int)? {
+            let side = orient == 1 || orient == 2, r = min(right, (side ? h : w) - 1), b = min(bottom, (side ? w : h) - 1)
+            guard left <= r, top <= b, let raw = malloc((r - left + 1) * (b - top + 1) * 4) else { return nil }
+            let out = raw.assumingMemoryBound(to: UInt32.self)
+            var d = out
+            for y in top ... b {
+                var s: UnsafePointer<UInt32>, step: Int
+                switch orient {
+                case 1: s = px + left * w + (w - 1 - y); step = w
+                case 2: s = px + (h - 1 - left) * w + y; step = -w
+                case 3: s = px + (h - 1 - y) * w + (w - 1 - left); step = -1
+                default: s = px + y * w + left; step = 1
+                }
+                if step == 1 { memcpy(d, s, (r - left + 1) * 4); d += r - left + 1; continue }
+                for _ in left ... r { d.pointee = s.pointee; d += 1; s += step }
+            }
+            return (out, r - left + 1, b - top + 1)
+        }
+    }
+
+    /// POST /file_list: every entry of the folder, "." and ".." included, with the attributes of lfs. nil = no folder.
+    static func fileList(_ dir: URL) -> [[String: Any]]? {
+        guard let names = try? HomeAccess.with(dir, { try FileManager.default.contentsOfDirectory(atPath: dir.path) }) else { return nil }
+        return ([".", ".."] + names.sorted().filter { !PathBytes.isPrivate($0) }).compactMap { name in
+            guard var a = attributes(path: dir.path + "/" + name) else { return nil }
+            a["name"] = name
+            return a
+        }
     }
 
     /// GET /api/config: {"notify_stop": Bool, "cloud": {...}}. XtouchPR KHÔNG có client điều khiển đám mây:
@@ -291,7 +342,23 @@ enum WebApiCompat {
     ]
     /// Mã lỗi của các route POST gốc (tài liệu OpenAPI/FileSystem, Status, Control).
     enum Code {
-        static let ok = 0, failed = 1, syntax = 2, running = 3, missing = 4, badArgument = 8, exists = 11
+        static let ok = 0, failed = 1, syntax = 2, running = 3, missing = 4, list = 6, badArgument = 8, exists = 11, protected = 11
+    }
+    /// The sentences that belong to these codes; in Chinese as documented, in English as the original answers.
+    enum Say {
+        static var done: String { tr("Thao tác thành công") }
+        static var failed: String { tr("Thao tác thất bại") }
+        static var argument: String { tr("Sai tham số") }
+        static var unreadable: String { tr("Không đọc được tệp") }
+        static var unwritable: String { tr("Không ghi được tệp") }
+        static var missing: String { tr("Tệp hoặc thư mục không tồn tại") }
+        static var exists: String { tr("Tệp hoặc thư mục đã tồn tại") }
+        static var list: String { tr("Không lấy được danh sách tệp") }
+        static var running: String { tr("Đã có script đang chạy") }
+        static var started: String { tr("Script bắt đầu chạy") }
+        static var stopping: String { tr("Script sắp dừng") }
+        static var syntax: String { tr("Cú pháp đúng") }
+        static var cleaned: String { tr("Đã dọn xong") }
     }
     /// "level" 0.0…1.0 của /set_brightness; nil = sai tham số (-> 8).
     static func level(_ body: Data) -> Double? {
@@ -317,12 +384,28 @@ enum WebApiCompat {
     static func userConf(read: (String) -> Bool) -> [String: Any] {
         var out: [String: Any] = [:]
         for k in userConfKeys { out[k] = userConfStore[k].map(read) ?? false }
+        for k in ["no_paste_alert_16", "record_volume_up", "record_volume_down", "record_legacy_format", "device_control_toggle"] { out[k] = false }     // the original has them, XtouchPR does not
+        out["record_volume"] = 0
+        out["startup_run"] = read("startupRun")
         out["unsupported"] = userConfKeys.filter { userConfStore[$0] == nil }
         return out
     }
-    /// Thân /set_user_conf: đối tượng JSON mà MỌI giá trị là bool (khoá lạ bỏ qua); khác (rỗng, số, chuỗi…) -> nil.
+    /// Body of /set_user_conf: an object. Tools send back what /get_user_conf gave them with one value changed, so other keys may hold anything;
+    /// a known key must hold true or false. nil = not that.
     static func parseUserConf(_ body: Data) -> [String: Bool]? {
-        try? JSONDecoder().decode([String: Bool].self, from: body)
+        struct Value: Decodable { let on: Bool?; init(from d: Decoder) { on = try? d.singleValueContainer().decode(Bool.self) } }
+        guard let all = try? JSONDecoder().decode([String: Value].self, from: body) else { return nil }
+        var out: [String: Bool] = [:]
+        for k in userConfKeys { if let v = all[k] { guard let on = v.on else { return nil }; out[k] = on } }
+        return out
+    }
+    /// "0", "1", "2" of the volume button commands: as text, as JSON number or string, or as the only value of an object (the documentation does not say which).
+    static func action(_ raw: Data) -> Int? {
+        func read(_ v: Any?) -> Int? { ((v as? String).flatMap { Int($0.trimmingCharacters(in: .whitespacesAndNewlines)) } ?? (v as? NSNumber)?.intValue).flatMap { (0 ... 2).contains($0) ? $0 : nil } }
+        if let n = read(String(decoding: raw, as: UTF8.self)) { return n }
+        guard let v = try? JSONSerialization.jsonObject(with: raw, options: [.fragmentsAllowed]) else { return nil }
+        if let o = v as? [String: Any] { return o.count == 1 ? read(o.values.first) : nil }
+        return read(v)
     }
     /// Ghi các khoá làm được; trả các khoá KHÔNG làm được mà yêu cầu BẬT (theo thứ tự userConfKeys).
     static func applyUserConf(_ want: [String: Bool], write: (String, Bool) -> Void) -> [String] {
@@ -448,11 +531,12 @@ enum WebApiCompat {
     /// Băm TỆP theo luồng (R13-03): khối ≤ 1 MiB qua FileHandle — KHÔNG ánh xạ bộ nhớ (tệp bị ghi/cắt ngắn giữa
     /// chừng không thể gây SIGBUS), bộ nhớ đỉnh cố định; chỉ tệp thường (openRegular). Đọc ngắn/EOF sớm = băm phần
     /// đã đọc. Vượt `limit` hoặc lỗi đọc -> nil. Trả (chuỗi băm, số byte đã băm).
-    static func fileHash(_ algorithm: String, url: URL, limit: Int) -> (hash: String, size: Int)? {
+    static func fileHash(_ algorithm: String, url: URL, limit: Int = .max, stopped: () -> Bool = { false }) -> (hash: String, size: Int)? {
         guard var h = StreamHasher(algorithm), let handle = openRegular(url, limit: limit) else { return nil }
         var total = 0
         while true {
             let chunk: Data?
+            if stopped() { return nil }
             do { chunk = try handle.read(upToCount: 1 << 20) } catch { return nil }
             guard let chunk, !chunk.isEmpty else { break }
             total += chunk.count
@@ -658,6 +742,18 @@ enum WebApiCompat {
 
     /// Content-MD5 (RFC 1864): base64 của MD5 nhị phân — như `s:md5():from_hex():base64_encode()` gốc.
     static func contentMD5(_ data: Data) -> String { Data(md5(data)).base64EncodedString() }
+    /// The same for an open file of any size; its position stays. nil = read error or stopped.
+    static func contentMD5(fd: Int32, stopped: () -> Bool = { false }) -> String? {
+        var d = MD5(), at: off_t = 0, buf = [UInt8](repeating: 0, count: 1 << 20)
+        while true {
+            if stopped() { return nil }
+            let n = pread(fd, &buf, buf.count, at)
+            if n < 0 { if errno == EINTR { continue }; return nil }
+            if n == 0 { return Data(d.finish()).base64EncodedString() }
+            buf.withUnsafeBytes { d.update(UnsafeRawBufferPointer(rebasing: $0[0 ..< n])) }
+            at += off_t(n)
+        }
+    }
 
     /// Dòng trạng thái + header phản hồi HTTP/1.1 (kết thúc bằng dòng trống). 204: KHÔNG Content-Type/Content-Length
     /// (RFC 9110 §8.6/§15.3.5 — R11-11). Header phụ chứa CR/LF bị bỏ (chống chèn header).
@@ -673,8 +769,9 @@ enum WebApiCompat {
         if code != 204, let bodyCount { head += "Content-Length: \(bodyCount)\r\n" }
         if cors {
             head += "Access-Control-Allow-Origin: *\r\n"
-            head += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n"
-            head += "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
+            head += "Access-Control-Allow-Methods: GET, HEAD, POST, PUT, DELETE, OPTIONS\r\n"
+            head += "Access-Control-Allow-Headers: Authorization, Content-Type, Range, If-Range, If-None-Match, spawn_args, args, debug_port, debugPort, debug-port\r\n"
+            head += "Access-Control-Expose-Headers: Content-Disposition, Content-MD5, Content-Range, ETag, File-Size, X-List-Truncated\r\n"
             head += "Access-Control-Max-Age: 600\r\n"
         }
         head += "Connection: close\r\n"
@@ -690,7 +787,7 @@ enum WebApiCompat {
     /// Hàng đợi I/O tuần tự cho thao tác tệp của Web Control.
     static let fileQueue = DispatchQueue(label: "vn.moc.webcontrol.files", qos: .userInitiated)
     /// Hàng đợi đọc/băm tệp (/api/file/<algo>, GET /api/file): không chặn hàng đợi mạng của server (R12-04).
-    static let readQueue = DispatchQueue(label: "vn.moc.webcontrol.read", qos: .utility)
+    static let readQueue = DispatchQueue(label: "vn.moc.webcontrol.read", qos: .userInitiated, attributes: .concurrent)
 
     struct Failure: Error, Equatable { let code: Int; let message: String }
 
