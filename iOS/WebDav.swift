@@ -185,7 +185,7 @@ final class WebDav {
 
     private func open() throws -> AnchoredFS.Dir { try AnchoredFS.openRoot(root) }
 
-    private static func etag(_ st: stat) -> String {
+    static func etag(_ st: stat) -> String {
         #if canImport(Darwin)
         let m = st.st_mtimespec
         #else
@@ -203,7 +203,7 @@ final class WebDav {
         if let m = headers["if-match"], !lists(m) { throw Fail(status: 412) }
         if let m = headers["if-none-match"], lists(m) { throw Fail(status: 412) }
     }
-    private static func mtime(_ st: stat) -> Int {
+    static func mtime(_ st: stat) -> Int {
         #if canImport(Darwin)
         return Int(st.st_mtimespec.tv_sec)
         #else

@@ -447,11 +447,12 @@ enum WebApiCompat {
     /// Băm TỆP theo luồng (R13-03): khối ≤ 1 MiB qua FileHandle — KHÔNG ánh xạ bộ nhớ (tệp bị ghi/cắt ngắn giữa
     /// chừng không thể gây SIGBUS), bộ nhớ đỉnh cố định; chỉ tệp thường (openRegular). Đọc ngắn/EOF sớm = băm phần
     /// đã đọc. Vượt `limit` hoặc lỗi đọc -> nil. Trả (chuỗi băm, số byte đã băm).
-    static func fileHash(_ algorithm: String, url: URL, limit: Int) -> (hash: String, size: Int)? {
+    static func fileHash(_ algorithm: String, url: URL, limit: Int = .max, stopped: () -> Bool = { false }) -> (hash: String, size: Int)? {
         guard var h = StreamHasher(algorithm), let handle = openRegular(url, limit: limit) else { return nil }
         var total = 0
         while true {
             let chunk: Data?
+            if stopped() { return nil }
             do { chunk = try handle.read(upToCount: 1 << 20) } catch { return nil }
             guard let chunk, !chunk.isEmpty else { break }
             total += chunk.count
@@ -657,6 +658,18 @@ enum WebApiCompat {
 
     /// Content-MD5 (RFC 1864): base64 của MD5 nhị phân — như `s:md5():from_hex():base64_encode()` gốc.
     static func contentMD5(_ data: Data) -> String { Data(md5(data)).base64EncodedString() }
+    /// The same for an open file of any size; its position stays. nil = read error or stopped.
+    static func contentMD5(fd: Int32, stopped: () -> Bool = { false }) -> String? {
+        var d = MD5(), at: off_t = 0, buf = [UInt8](repeating: 0, count: 1 << 20)
+        while true {
+            if stopped() { return nil }
+            let n = pread(fd, &buf, buf.count, at)
+            if n < 0 { if errno == EINTR { continue }; return nil }
+            if n == 0 { return Data(d.finish()).base64EncodedString() }
+            buf.withUnsafeBytes { d.update(UnsafeRawBufferPointer(rebasing: $0[0 ..< n])) }
+            at += off_t(n)
+        }
+    }
 
     /// Dòng trạng thái + header phản hồi HTTP/1.1 (kết thúc bằng dòng trống). 204: KHÔNG Content-Type/Content-Length
     /// (RFC 9110 §8.6/§15.3.5 — R11-11). Header phụ chứa CR/LF bị bỏ (chống chèn header).
@@ -672,8 +685,9 @@ enum WebApiCompat {
         if code != 204, let bodyCount { head += "Content-Length: \(bodyCount)\r\n" }
         if cors {
             head += "Access-Control-Allow-Origin: *\r\n"
-            head += "Access-Control-Allow-Methods: GET, POST, PUT, DELETE, OPTIONS\r\n"
-            head += "Access-Control-Allow-Headers: Authorization, Content-Type\r\n"
+            head += "Access-Control-Allow-Methods: GET, HEAD, POST, PUT, DELETE, OPTIONS\r\n"
+            head += "Access-Control-Allow-Headers: Authorization, Content-Type, Range, If-Range, If-None-Match, spawn_args, args, debug_port, debugPort, debug-port\r\n"
+            head += "Access-Control-Expose-Headers: Content-Disposition, Content-MD5, Content-Range, ETag, File-Size, X-List-Truncated\r\n"
             head += "Access-Control-Max-Age: 600\r\n"
         }
         head += "Connection: close\r\n"
@@ -689,7 +703,7 @@ enum WebApiCompat {
     /// Hàng đợi I/O tuần tự cho thao tác tệp của Web Control.
     static let fileQueue = DispatchQueue(label: "vn.moc.webcontrol.files", qos: .userInitiated)
     /// Hàng đợi đọc/băm tệp (/api/file/<algo>, GET /api/file): không chặn hàng đợi mạng của server (R12-04).
-    static let readQueue = DispatchQueue(label: "vn.moc.webcontrol.read", qos: .utility)
+    static let readQueue = DispatchQueue(label: "vn.moc.webcontrol.read", qos: .userInitiated, attributes: .concurrent)
 
     struct Failure: Error, Equatable { let code: Int; let message: String }
 
