@@ -1,7 +1,7 @@
 -- require('openssl') — tập con tương thích của zhaozg/lua-openssl (https://zhaozg.github.io/lua-openssl/, README và thư mục test
 -- của kho đó), tự viết; không kèm mã OpenSSL. Khối AES lấy từ nền tảng (CommonCrypto), chế độ khối và hàm băm ở extlibs.c.
 -- Có: random, hex, base64, version, version_ge, list, error(s); cipher.* cho aes-128/192/256 ecb|cbc|ctr|cfb|ofb|gcm;
--- digest.* cho md5, sha1, sha224, sha256, sha384, sha512; hmac.*. Phần khác ném "openssl.<x>: chưa hỗ trợ trong XtouchPR".
+-- digest.* cho md5, sha1, sha224, sha256, sha384, sha512; hmac.*; with mbedTLS in the build also bn, pkey (RSA, EC), rsa, x509 (reading, checking). Phần khác ném "openssl.<x>: chưa hỗ trợ trong XtouchPR".
 -- Khác bản gốc: đối tượng là bảng Lua (type() = 'table'); info().flags chỉ chứa số chế độ.
 local _, X = ...
 local M = {}
@@ -271,4 +271,151 @@ for _, n in ipairs {'engine', 'rand_load', 'rand_write', 'mem_leaks', 'lhash_rea
 for _, n in ipairs {'asn1', 'bio', 'bn', 'cms', 'dh', 'dsa', 'ec', 'kdf', 'mac', 'ocsp', 'param', 'pkcs12', 'pkcs7', 'pkey', 'provider', 'rsa', 'srp', 'ssl', 'ts', 'x509'} do
   M[n] = setmetatable({}, {__index = function(_, k) return unsupported(('openssl.%s.%s'):format(n, tostring(k))) end, __call = unsupported('openssl.' .. n)})
 end
+local K = X.pk
+if not K then return M end
+
+-- ---------- bn, pkey, rsa, x509: names, arguments and defaults of lua-openssl 0.10 (MIT) over openssl_pk.c ----------
+local function part(name, t) return setmetatable(t, {__index = function(_, k) return unsupported(('openssl.%s.%s'):format(name, tostring(k))) end}) end
+local function methods(name, t) local mt = {__name = name, __index = function(_, k) local f = t[k] if f == nil and type(k) == 'string' and k:sub(1, 1) ~= '_' then return unsupported(name .. ':' .. k) end return f end, __tostring = function() return name end} return mt end
+local function of(v, mt, i, fn) if getmetatable(v) ~= mt then bad(i, fn, mt.__name .. ' expected, got ' .. (v == nil and 'no value' or type(v)), 3) end return v end
+local function flag(v, i, fn, default) if v == nil then return default end if type(v) ~= 'boolean' then bad(i, fn, 'boolean expected, got ' .. type(v), 3) end return v end
+
+-- bn: numbers are integers, decimal strings, or hexadecimal ones after an X
+local bn, B = {}, {} local Bn = methods('openssl.bn', B)
+local function big(m) return setmetatable({_m = m}, Bn) end
+local function num(v, i, fn)
+  if getmetatable(v) == Bn then return v._m end
+  if math.type(v) == 'integer' then v = ('%d'):format(v) elseif math.type(v) == 'float' and v == v // 1 then v = ('%.0f'):format(v) end
+  if type(v) ~= 'string' then bad(i or 1, fn or 'number', 'number expected, got ' .. type(v), 3) end
+  local hex = v:match('^[Xx](%x+)$') local m = K.m_new(hex or v, hex and 16 or 10) if not m then bad(i or 1, fn or 'number', 'malformed number', 3) end return m
+end
+local function result(...) local a, b, c = ... if not a then return fail(nil, b, c) end return big(a) end
+function bn.number(v) return big(num(v)) end bn.new = bn.number
+function bn.text(s) return result(K.m_new(str(s, 1, 'text'), 256)) end
+for _, op in ipairs {'add', 'sub', 'mul', 'mod', 'gcd', 'invmod'} do B[op] = function(a, b) return result(K.m_op(op, num(a, 1, op), num(b, 2, op))) end end
+function B.div(a, b) return result(K.m_op('div', num(a, 1, 'div'), num(b, 2, 'div'))) end
+function B.divmod(a, b) local q, r, c = K.m_op('div', num(a, 1, 'divmod'), num(b, 2, 'divmod')) if not q then return fail(nil, r, c) end return big(q), big(r) end
+function B.rmod(a, b) b = big(num(b, 2, 'rmod')) local r = big(num(a, 1, 'rmod')):mod(b) if r and r:isneg() then r = r:add(b:abs()) end return r end
+function B.sqr(a) return B.mul(a, a) end function B.neg(a) return result(K.m_op('neg', num(a, 1, 'neg'))) end function B.abs(a) a = big(num(a, 1, 'abs')) return a:isneg() and a:neg() or a end
+function B.addmod(a, b, m) return B.rmod(B.add(a, b), m) end function B.submod(a, b, m) return B.rmod(B.sub(a, b), m) end function B.mulmod(a, b, m) return B.rmod(B.mul(a, b), m) end function B.sqrmod(a, m) return B.rmod(B.sqr(a), m) end
+function B.powmod(a, e, m) return result(K.m_op('powmod', num(a, 1, 'powmod'), num(e, 2, 'powmod'), num(m, 3, 'powmod'))) end
+function B.pow(a, e) e = B.tonumber(e) if e < 0 or e > 65536 then bad(2, 'pow', '0..65536') end local r, b = bn.number(1), big(num(a, 1, 'pow')) while e > 0 do if e & 1 == 1 then r = r:mul(b) end e = e >> 1 if e > 0 then b = b:sqr() end end return r end
+function B.shl(a, n) return result(K.m_op('shl', num(a, 1, 'shl'), n)) end function B.shr(a, n) return result(K.m_op('shr', num(a, 1, 'shr'), n)) end
+function B.cmp(a, b) return K.m_cmp(num(a, 1, 'cmp'), num(b, 2, 'cmp')) end function B.bits(a) return (K.m_bits(num(a, 1, 'bits'))) end
+function B.isneg(a) return (select(2, K.m_bits(num(a, 1, 'isneg')))) end function B.isodd(a) return (select(3, K.m_bits(num(a, 1, 'isodd')))) end function B.iszero(a) return B.cmp(a, 0) == 0 end
+function B.isprime(a) return K.m_prime(num(a, 1, 'isprime')) end function bn.aprime(bits) return result(K.m_op('prime', bits)) end bn.generate = bn.aprime
+function bn.random(bits) bits = math.tointeger(bits) or 32 return bn.text(M.random((bits + 7) // 8)):shr(-bits % 8) end
+function B.tostring(a) return K.m_text(num(a, 1, 'tostring'), 10) end function B.tohex(a) local h = K.m_text(num(a, 1, 'tohex'), 16) return h end function B.totext(a) return K.m_text(num(a, 1, 'totext'), 256) end
+function B.tonumber(a) return math.type(a) and math.tointeger(a) or math.tointeger(tonumber(B.tostring(a))) or tonumber(B.tostring(a)) end
+Bn.__tostring = B.tostring for m, f in pairs {__add = 'add', __sub = 'sub', __mul = 'mul', __div = 'div', __idiv = 'div', __mod = 'mod', __pow = 'pow', __unm = 'neg', __shl = 'shl', __shr = 'shr'} do Bn[m] = B[f] end
+function Bn.__eq(a, b) return K.m_cmp(a._m, b._m) == 0 end function Bn.__lt(a, b) return B.cmp(a, b) < 0 end function Bn.__le(a, b) return B.cmp(a, b) <= 0 end
+for k, f in pairs(B) do bn[k] = f end M.bn = part('bn', bn)
+
+-- DER and PEM
+local function der(tag, s) local n = #s return string.char(tag) .. (n < 128 and string.char(n) or n < 256 and string.pack('>BB', 0x81, n) or string.pack('>BI2', 0x82, n)) .. s end
+local function armour(label, s) local t = X.b64enc(s):gsub(('.'):rep(64), '%0\n'):gsub('([^\n])$', '%1\n') return ('-----BEGIN %s-----\n%s-----END %s-----\n'):format(label, t, label) end
+local CURVE = {prime256v1 = '2a8648ce3d030107', secp256r1 = '2a8648ce3d030107', prime192v1 = '2a8648ce3d030101', secp224r1 = '2b81040021', secp384r1 = '2b81040022', secp521r1 = '2b81040023', secp256k1 = '2b8104000a', secp192k1 = '2b8104001f', secp224k1 = '2b81040020',
+  brainpoolP256r1 = '2b2403030208010107', brainpoolP384r1 = '2b240303020801010b', brainpoolP512r1 = '2b240303020801010d'}
+local function item(s, i)                                                -- one DER element at i: its first byte, where its content starts, where the next one starts
+  local n, at = s:byte(i + 1), i + 2 if n > 127 then n = string.unpack('>I' .. n - 128, s, at) at = at + s:byte(i + 1) - 128 end return s:byte(i), at, at + n
+end
+local function without_curve(s) local _, i = item(s, 1) local t = {} while i <= #s do local tag, _, next_ = item(s, i) if tag ~= 0xA0 then t[#t + 1] = s:sub(i, next_ - 1) end i = next_ end return der(0x30, table.concat(t)) end      -- SEC1 inside PKCS#8: the curve stands outside
+local function unhex(h) return (h:gsub('%x%x', function(b) return string.char(tonumber(b, 16)) end)) end
+local function format_of(v, i, fn) v = v == nil and 'auto' or v if v ~= 'auto' and v ~= 'pem' and v ~= 'der' then bad(i, fn, "invalid option '" .. tostring(v) .. "'", 3) end return v end
+
+local pkey, P = {}, {} local Pkey = methods('openssl.evp_pkey', P)
+local rsa, R = {}, {} local Rsa = methods('openssl.rsa', R)
+local function wrap(mt, k, e, c) if not k then return fail(nil, e, c) end return setmetatable({_k = k}, mt) end
+function pkey.read(input, priv, fmt, pass)
+  priv = flag(priv, 2, 'read', false) format_of(fmt, 3, 'read') if pass == 'rsa' or pass == 'ec' or pass == 'dsa' then pass = nil end
+  return wrap(Pkey, K.read(str(input, 1, 'read'), priv, pass))
+end
+local function field(v) if v == nil then return nil end if type(v) == 'string' then return (assert(K.m_new(v, 256))) end return num(v, 1, 'new') end      -- a string holds the bytes of the number
+function pkey.new(alg, a, b)
+  if type(alg) == 'table' then
+    local t = alg alg = tostring(t.alg or 'rsa'):lower() if alg ~= 'rsa' then unsupported('openssl.pkey.new{alg=' .. alg .. '}')() end
+    if t.n == nil then return pkey.new('rsa', t.bits, t.e) end return wrap(Pkey, K.from_numbers(field(t.n), field(t.e == nil and 65537 or t.e), field(t.d), field(t.p), field(t.q)))
+  end
+  alg = alg == nil and 'rsa' or str(alg, 1, 'new'):lower()
+  if alg == 'rsa' then return wrap(Pkey, K.generate('rsa', a or 2048, b or 65537)) elseif alg == 'ec' then return wrap(Pkey, K.generate('ec', a or 'prime256v1')) end
+  bad(1, 'new', "only 'rsa' and 'ec' are there")
+end
+local function key_info(k) local t, bits, size, priv, curve = K.info(k) return t, bits, size, priv, curve end
+function P.is_private(k) return (select(4, key_info(of(k, Pkey, 1, 'is_private')._k))) end
+function P.bits(k) return (select(2, key_info(of(k, Pkey, 1, 'bits')._k))) end
+function P.get_public(k) return wrap(Pkey, K.read(K.der(of(k, Pkey, 1, 'get_public')._k, 'public'), false)) end
+function P.export(k, fmt, raw, pass)
+  of(k, Pkey, 1, 'export') fmt = fmt == nil and 'pem' or fmt if fmt ~= 'pem' and fmt ~= 'der' then bad(2, 'export', 'only accept pem or der, default is pem') end
+  if pass ~= nil then unsupported('openssl.evp_pkey:export(…, passphrase)')() end
+  local t, _, _, priv, curve = key_info(k._k) local s, label
+  if not priv then
+    if raw and t == 'rsa' then s, label = K.der(k._k, 'rsapublic'), 'RSA PUBLIC KEY' else s, label = K.der(k._k, 'public'), 'PUBLIC KEY' end
+  else
+    s = assert(K.der(k._k, 'private')) label = t == 'rsa' and 'RSA PRIVATE KEY' or 'EC PRIVATE KEY'
+    if not raw then                                                        -- PKCS#8
+      local id = t == 'rsa' and unhex('06092a864886f70d0101010500') or unhex('06072a8648ce3d0201') .. der(6, unhex(CURVE[curve] or unsupported('curve ' .. curve)()))
+      if fmt == 'pem' then s, label = der(0x30, '\2\1\0' .. der(0x30, id) .. der(4, t == 'rsa' and s or without_curve(s))), 'PRIVATE KEY' end      -- i2d_PrivateKey writes the traditional form
+    end
+  end
+  return fmt == 'der' and s or armour(label, s)
+end
+function P.parse(k) local t, bits, size = key_info(of(k, Pkey, 1, 'parse')._k) local o = {bits = bits, size = size, type = t} if t == 'rsa' then o.rsa = setmetatable({_k = k._k}, Rsa) else o.ec = setmetatable({}, methods('openssl.ec_key', {})) end return o end
+local function padding(v, i, fn)
+  v = v == nil and 'pkcs1' or v if v == 'pkcs1' or v == 'oaep' or v == 'no' then return v end
+  if v == 'sslv23' or v == 'x931' or v == 'pss' then unsupported('RSA padding ' .. v)() end bad(i, fn, "invalid option '" .. tostring(v) .. "'", 3)
+end
+function P.encrypt(k, s, pad, eng) of(k, Pkey, 1, 'encrypt') no_engine(eng, 4, 'encrypt') return fail(K.crypt(k._k, str(s, 2, 'encrypt'), padding(pad, 3, 'encrypt'), 'encrypt', false)) end
+function P.decrypt(k, s, pad, eng) of(k, Pkey, 1, 'decrypt') no_engine(eng, 4, 'decrypt') return fail(K.crypt(k._k, str(s, 2, 'decrypt'), padding(pad, 3, 'decrypt'), 'decrypt', true)) end
+local function md_of(v, i, fn) return need_digest(v == nil and 'sha256' or v, fn, i) end
+function P.sign(k, s, md) of(k, Pkey, 1, 'sign') s = str(s, 2, 'sign') md = md_of(md, 3, 'sign') return fail(K.sign(k._k, hash(md, s), md.alg)) end
+function P.verify(k, s, sig, md) of(k, Pkey, 1, 'verify') s = str(s, 2, 'verify') sig = str(sig, 3, 'verify') md = md_of(md, 4, 'verify') if K.verify(k._k, hash(md, s), md.alg, sig) then return true end return false end
+for k, f in pairs(P) do pkey[k] = f end M.pkey = part('pkey', pkey)
+
+function rsa.read(s, priv) priv = priv == nil or priv and true return wrap(Rsa, K.read(str(s, 1, 'read'), priv)) end
+function rsa.generate_key(bits, e, eng) no_engine(eng, 3, 'generate_key') return wrap(Rsa, K.generate('rsa', bits or 2048, e or 65537)) end
+function R.isprivate(r) return (select(4, key_info(of(r, Rsa, 1, 'isprivate')._k))) end function R.size(r) return (select(3, key_info(of(r, Rsa, 1, 'size')._k))) end
+function R.parse(r) local t, e, c = K.numbers(of(r, Rsa, 1, 'parse')._k) if not t then return fail(nil, e, c) end for n, m in pairs(t) do t[n] = big(m) end local _, bits, size = key_info(r._k) t.bits, t.size = bits, size return t end
+function R.export(r, priv) of(r, Rsa, 1, 'export') if priv == nil then priv = r:isprivate() end return fail(K.der(r._k, priv and 'private' or 'public')) end
+function R.encrypt(r, s, pad, priv) of(r, Rsa, 1, 'encrypt') if priv == nil then priv = r:isprivate() end return fail(K.crypt(r._k, str(s, 2, 'encrypt'), padding(pad, 3, 'encrypt'), 'encrypt', priv)) end
+function R.decrypt(r, s, pad, priv) of(r, Rsa, 1, 'decrypt') if priv == nil then priv = r:isprivate() end return fail(K.crypt(r._k, str(s, 2, 'decrypt'), padding(pad, 3, 'decrypt'), 'decrypt', priv)) end
+function R.sign(r, h, md) of(r, Rsa, 1, 'sign') md = md_of(md, 3, 'sign') h = str(h, 2, 'sign') if #h ~= md.size then return fail(nil, 'invalid digest length') end return fail(K.sign(r._k, h, md.alg)) end      -- the digest itself, not the text
+function R.verify(r, h, sig, md) of(r, Rsa, 1, 'verify') md = md_of(md, 4, 'verify') h = str(h, 2, 'verify') return #h == md.size and K.verify(r._k, h, md.alg, str(sig, 3, 'verify')) end
+for k, f in pairs(R) do rsa[k] = f end M.rsa = part('rsa', rsa)
+
+-- x509: reading and checking; nothing here issues certificates
+local MONTHS = {'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'}
+local T = {} local Time = methods('openssl.asn1_time', T) local N = {} local Name = methods('openssl.x509_name', N)
+function T.get(t) local y, m, d = t[1], t[2], t[3] if m <= 2 then y, m = y - 1, m + 12 end return (365 * y + y // 4 - y // 100 + y // 400 + (153 * (m - 3) + 2) // 5 + d - 719469) * 86400 + t[4] * 3600 + t[5] * 60 + t[6] end
+function T.tostring(t) return ('%s %2d %02d:%02d:%02d %d GMT'):format(MONTHS[t[2]], t[3], t[4], t[5], t[6], t[1]) end T.toprint, Time.__tostring = T.tostring, T.tostring
+function N.oneline(n) local o = {} for _, p in ipairs(n) do o[#o + 1] = '/' .. p[1] .. '=' .. p[2] end return table.concat(o) end N.tostring, Name.__tostring = N.oneline, N.oneline
+function N.toprint(n) local o = {} for _, p in ipairs(n) do o[#o + 1] = p[1] .. '=' .. p[2] end return table.concat(o, ', ') end
+function N.info(n) local o = {} for i, p in ipairs(n) do o[i] = {[p[1]] = p[2]} end return o end function N.entry_count(n) return #n end
+function N.get_text(n, id) for _, p in ipairs(n) do if p[1] == id then return p[2] end end end
+local x509, C = {}, {} local Cert = methods('openssl.x509', C) local S = {} local Store = methods('openssl.x509_store', S)
+function x509.read(s, fmt) format_of(fmt, 2, 'read') local c, e, code = K.c_read(str(s, 1, 'read')) if not c then return fail(nil, e, code) end return setmetatable({_c = c, _i = K.c_info(c)}, Cert) end
+local function crt(c, fn) return of(c, Cert, 1, fn)._i end
+function C.export(c, fmt) crt(c, 'export') format_of(fmt, 2, 'export') return fmt == 'der' and c._i.der or armour('CERTIFICATE', c._i.der) end
+function C.pubkey(c) return wrap(Pkey, K.read(crt(c, 'pubkey').key, false)) end
+function C.version(c) return crt(c, 'version').version - 1 end function C.serial(c, object) local n = bn.text(crt(c, 'serial').serial) return object == false and n:tohex() or n end
+function C.subject(c) return setmetatable(crt(c, 'subject').subject, Name) end function C.issuer(c) return setmetatable(crt(c, 'issuer').issuer, Name) end
+function C.notbefore(c) return setmetatable(crt(c, 'notbefore').from, Time) end function C.notafter(c) return setmetatable(crt(c, 'notafter').to, Time) end
+function C.validat(c, at) at = at or os.time() return at >= C.notbefore(c):get() and at <= C.notafter(c):get(), C.notbefore(c), C.notafter(c) end C.valid_at = C.validat
+function C.digest(c, md) return hash(md_of(md, 2, 'digest'), crt(c, 'digest').der) end
+function C.parse(c)
+  local i, alt = crt(c, 'parse'), {} for k, v in ipairs(i.alt) do alt[k] = v[1] == 2 and 'DNS:' .. v[2] or v[1] == 7 and #v[2] == 4 and 'IP Address:' .. table.concat({v[2]:byte(1, 4)}, '.') or v[1] == 1 and 'email:' .. v[2] or v[1] == 6 and 'URI:' .. v[2] or nil end
+  return {version = i.version - 1, subject = C.subject(c), issuer = C.issuer(c), serialNumber = C.serial(c), notBefore = C.notbefore(c), notAfter = C.notafter(c), ca = i.ca, sig_alg = i.sig_alg, subject_alt_name = alt}
+end
+local function chain(list) local t = {} for k, v in ipairs(list) do t[k] = armour('CERTIFICATE', of(v, Cert, 1, 'store')._i.der) end return K.c_read(table.concat(t)) end
+function C.check(c, with, more)
+  crt(c, 'check') if getmetatable(with) == Pkey then return K.same(K.read(c._i.key, false), with._k) end
+  of(with, Store, 2, 'check') if #with == 0 then return false, 20 end local all = {c} for _, m in ipairs(more or {}) do all[#all + 1] = m end
+  local flags, text = K.c_verify(chain(all), chain(with)) if not flags then return fail(nil, text) end
+  return flags == 0, flags == 0 and 0 or flags & 1 ~= 0 and 10 or flags & 2 ~= 0 and 23 or flags & 8 ~= 0 and 20 or flags & 0x200 ~= 0 and 9 or 1      -- X509_V_ERR_: expired, revoked, issuer unknown, not yet valid
+end
+function C.check_host(c, host) crt(c, 'check_host') local flags = K.c_verify(c._c, c._c, str(host, 2, 'check_host')) return flags ~= nil and flags & 4 == 0 end
+function C.check_ip_asc(c, ip) ip = str(ip, 2, 'check_ip_asc') for _, v in ipairs(crt(c, 'check_ip_asc').alt) do if v[1] == 7 and #v[2] == 4 and table.concat({v[2]:byte(1, 4)}, '.') == ip then return true end end return false end
+function C.check_email(c, mail) mail = str(mail, 2, 'check_email'):lower() for _, v in ipairs(crt(c, 'check_email').alt) do if v[1] == 1 and v[2]:lower() == mail then return true end end return false end
+function S.add_cert(s, c) of(s, Store, 1, 'add_cert') s[#s + 1] = of(c, Cert, 2, 'add_cert') return true end S.add = S.add_cert
+local store = part('x509.store', {new = function(list) local s = setmetatable({}, Store) for _, c in ipairs(list or {}) do s:add_cert(c) end return s end})
+for k, f in pairs(C) do x509[k] = f end x509.store = store M.x509 = part('x509', x509)
 return M

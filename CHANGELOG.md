@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.8
 
+- **`require("openssl")` có `pkey`, `rsa`, `bn`, `x509`**: đọc, tạo, xuất khoá RSA và EC, mã hoá, giải mã, ký, kiểm chữ ký, số lớn, đọc và kiểm chứng chỉ (`docs/EXTLIBS.md` mục 3.4). Kiểm trên Linux với chương trình `openssl`, chưa thử trên máy.
+- `require("touch")`, `require("sys")`, `require("app")`… và `no_os_execute` dùng được như bản gốc. `sys.task` chạy đúng hai ví dụ của tài liệu. `device.set_brightness` tắt độ sáng tự động.
+- Script dài hơn 256 KiB, mã GBK hoặc có byte 0 chạy được.
 - **Lệnh hệ thống chạy bằng quyền root** (`docs/ROOT-SYSTEM.md`, chưa thử trên máy): `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon`, `clear.all_keychain`, `clear.keychain(tên)`, `clear.idfav`,
   `device.change_resolution`, `device.reset_resolution`, `sys.reboot`, `app.install` và `app.uninstall` qua TrollStore, `clear.app_data` với tệp của root. `fork_dostring` chạy trong tiến trình có engine riêng. Thêm `launch_list`, `root_system`.
 - Tuỳ chọn "Chạy script nền trong thư mục daemons": mỗi tệp chạy trong tiến trình riêng, không phụ thuộc ứng dụng.
