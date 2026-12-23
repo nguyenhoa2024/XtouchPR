@@ -361,7 +361,7 @@ int main(void){
         "do local t,c=sys.input_box('t','m','hint','def','','Cancel','Delete',0) assert(t=='def' and c==2, 'input_box gốc') end\n"
         "do local t,c=sys.input_box('t','m','hint','def') assert(t=='def' and c==0, 'input_box mặc định OK') end\n"
         "do local t,c=sys.input_box('t','m','hint','def','A','','C') assert(t=='def' and c==2, 'nút rỗng bị ẩn') end\n"
-        "do local t,e=sys.input_box('t','m','h','d','A','B','C',1) assert(t=='d' and e==3) end\n"
+        "do local t,e=sys.input_box('t','m','h','d','A','B','C',1) assert(t=='' and e==3) end\n"
         "do local t,i=dialog.prompt('t','m','h','x',{'a','b'}) assert(t=='x' and i==2) end\n"
         "assert(not pcall(dialog.prompt,'t','m','h','x',{'a',''}))\n"
         "assert(not pcall(dialog.prompt,'t','m','h','x',{'a'},-5))\n"

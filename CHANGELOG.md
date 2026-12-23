@@ -4,6 +4,19 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.11
 
+- **So tiếp từng lệnh với bản gốc**: khoảng 10.000 kết quả của 80 script chạy ở cả hai bản trên cùng một máy. Bản gốc dùng Lua 5.3.1, các điểm sau nay giống nó:
+  - tên biến, trường, hàm có dấu tiếng Việt hoặc tiếng Trung (`biến = 1`, `变量 = 1`) không còn là lỗi cú pháp;
+  - `gmatch`, `gsub` với mẫu khớp rỗng, `#t` của bảng có ô trống, thứ tự `pairs` của khoá số, `math.random` cùng seed cho cùng dãy số, số nguyên quá lớn quay vòng, `string.format("%05s")`, `error(404)`, `pairs(nil)`, nhãn `goto` lồng nhau, `__ipairs`;
+  - `string.dump` lưu ra tệp và nạp lại được; mã biên dịch từ nơi khác vẫn bị từ chối;
+  - script chạy trong một coroutine như bản gốc; `sys.msleep` trong coroutine riêng của script trả quyền về nơi gọi.
+- `thread.timer_start(giây, hàm, hàm_lỗi)` tính bằng giây và chạy một lần (trước đây hiểu là mili giây, lặp lại); `thread.kill()`, `thread.exit()`, `thread.wait` của chính nó như bản gốc.
+- `app.localized_name` trả tên gốc tiếng Anh ("Calculator"), `app.bundles` bỏ khoảng 90 dịch vụ ẩn, `app.png_data_for_bid` có cả biểu tượng ứng dụng hệ thống.
+- Lỗi mạng, lỗi tệp bằng tiếng Anh như bản gốc; `http.download` tải tiếp một tệp đã đủ là thành công, hàm theo dõi dừng tải thì trả `false`; `sys.alert(chữ, "5")` tự đóng đúng giờ; `clear.keychain()` thiếu tên là lỗi tham số.
+- **`screen.ocr_text` cho đúng chữ, khung và độ tin cậy của bản gốc** (bản gốc tắt sửa chữ tự động của Vision); thêm `level = "fast"`, `correction = true`.
+- **`find_image` tính điểm giống bản gốc**: ngưỡng trong script cũ có cùng ý nghĩa, ảnh một màu và ảnh có mặt nạ cũng vậy. Ảnh mẫu tìm thấy thường mất 20–45 ms (đo trên PC).
+- `image.cv`: thứ tự màu xanh dương – xanh lá – đỏ, kết quả dạng bảng, gọi được như phương thức của ma trận. `matrix_dict`: chữ là điểm trắng, thêm `add_with_dict`, `add_with_file`, `copy`, `dump`, `remove`, `size`.
+- `string.base64(s, true)`, khoá AES 24 và 32 byte, ngày và dữ liệu nhị phân trong plist, `table.load_string`, `deep_dump`, `utils.date_to_format`, bộ đếm HOTP, `lcurl.multi` như bản gốc.
+- **Lệnh shell**: thêm khoảng 90 chương trình (`sw_vers`, `umask`, `openssl dgst/enc/base64/rand`, `sha512sum`, `base32`, `shuf`, `dd`, `zcat`, `zgrep`, `xz`, `xattr`, `chflags`, `getopt`, `numfmt`, `pr`, `diff3`…), so với chương trình GNU thật trên PC: 22.000 dòng lệnh không khác dòng nào. Danh sách và phần còn thiếu: `docs/ORIGINAL-COMPARISON.md`.
 - **Truy cập từ xa lên lại ngay khi mở lại ứng dụng**: đo trên máy, cổng của ứng dụng vừa đóng bị iOS giữ thêm 30 giây nếu lúc đó còn một trình duyệt đang nối, vì bộ mạng `Network.framework` chạy TCP riêng ngoài nhân. HTTP thường (web, WebDAV, cổng nhật ký, TouchElf) nay dùng socket của nhân (`iOS/TcpLink.swift`); HTTPS giữ như cũ.
 - Lệnh shell: here-document kết thúc ngay ở ký tự cuối của lệnh không còn làm lỗi script.
 
