@@ -5,6 +5,7 @@
 #endif
 #include "compat.h"
 #include "ffi_lock.h"
+#include "mocroot.h"
 #include <errno.h>
 #include <signal.h>
 #include <stdint.h>
@@ -57,7 +58,7 @@ static int l_waitpid(lua_State *L) {
   long us = 1000;
   while ((got = waitpid(pid, &status, WNOHANG)) == 0 || (got < 0 && errno == EINTR)) {
     if (once) { lua_pushinteger(L, 0); return 1; }
-    if (moc_host_should_stop()) { kill(pid, SIGKILL); waitpid(pid, &status, 0); moc_lua_poll(L); }
+    if (moc_host_should_stop()) { moc_root_kill(pid, SIGKILL); waitpid(pid, &status, 0); moc_lua_poll(L); }
     if (!moc_lock_sleep(us)) usleep((useconds_t)us);
     if (us < 20000) us *= 2;
   }
@@ -68,6 +69,7 @@ static int l_waitpid(lua_State *L) {
   else { lua_pushliteral(L, "stopped"); lua_pushinteger(L, WSTOPSIG(status)); }
   return 3;
 }
+static int l_root_attr(lua_State *L) { lua_pushboolean(L, moc_root_attributes(luaL_checkudata(L, 1, "posix_spawnattr_t")) == 0); return 1; }
 /* Loaders: push the chunk of an embedded file. */
 static int chunk(lua_State *L, int (*load)(lua_State *)) { return load(L) ? lua_error(L) : 1; }
 static int l_load_alien(lua_State *L) { return chunk(L, moc_load_compat_ffi_alien); }
@@ -75,7 +77,7 @@ static int l_load_objc(lua_State *L) { return chunk(L, moc_load_compat_ffi_objc)
 static int l_load_spawn(lua_State *L) { return chunk(L, moc_load_compat_ffi_spawn); }
 
 void moc_compat_ffi(lua_State *L) {
-  static const luaL_Reg fns[] = {{"waitpid", l_waitpid}, {"load_alien", l_load_alien}, {"load_objc", l_load_objc}, {"load_spawn", l_load_spawn}, {"jscore", moc_jscore_open}, {NULL, NULL}};
+  static const luaL_Reg fns[] = {{"waitpid", l_waitpid}, {"root_attr", l_root_attr}, {"load_alien", l_load_alien}, {"load_objc", l_load_objc}, {"load_spawn", l_load_spawn}, {"jscore", moc_jscore_open}, {NULL, NULL}};
   moc_lock_reset();
   lua_pushglobaltable(L);
   luaL_setfuncs(L, GLOBALS, 0);

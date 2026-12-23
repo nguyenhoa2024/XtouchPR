@@ -61,7 +61,25 @@ private func deviceStringValue(_ key: String) -> String? {
     }
 }
 
+/// The display as MobileGestalt describes it, for a process without UIApplication.
+enum ScreenFacts {
+    private static func number(_ key: String) -> Double { guard let p = moc_sys_answer(key) else { return 0 }; defer { free(p) }; return Double(String(cString: p)) ?? 0 }
+    static let pixels = CGSize(width: number("main-screen-width"), height: number("main-screen-height"))
+    static let scale = number("main-screen-scale")
+}
+
 private func deviceNumberValue(_ key: String) -> Double? {
+    if EngineProcess.alone {
+        let size = ScreenFacts.pixels, scale = ScreenFacts.scale
+        switch key {
+        case "logical_w": return scale > 0 && size.width > 0 ? Double(size.width) / scale : nil
+        case "logical_h": return scale > 0 && size.height > 0 ? Double(size.height) / scale : nil
+        case "screen_scale": return scale > 0 ? scale : nil
+        case "brightness": let v = moc_sys_brightness(); return v >= 0 ? v : nil
+        case "protected_data", "interface_orientation": return nil
+        default: break
+        }
+    }
     switch key {
     case "battery_level":
         let d = UIDevice.current
@@ -146,6 +164,11 @@ func moc_host_device_str(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
 func moc_host_device_screen(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutablePointer<Double>?) -> Int32 {
     #if os(iOS)
     guard let w, let h else { return 1 }
+    if EngineProcess.alone {
+        guard let lw = deviceNumberValue("logical_w"), let lh = deviceNumberValue("logical_h") else { return 1 }
+        w.pointee = lw; h.pointee = lh
+        return 0
+    }
     let work: () -> Void = {
         let b = UIScreen.main.bounds   // MỘT snapshot → w,h cùng một hướng màn hình
         w.pointee = Double(b.width)
@@ -194,12 +217,14 @@ enum MocIdle {
 /// Main thread. The system's own way works whatever application is in front; UIScreen only for the application in front.
 func setScreenBrightness(_ level: Double) -> Bool {
     if moc_sys_set_brightness(level) == 0 { return true }
+    if EngineProcess.alone { return false }
     guard UIApplication.shared.applicationState != .background else { return false }
     UIScreen.main.brightness = CGFloat(level)
     return true
 }
 
 private func deviceActionError(_ key: String, _ arg: Double) -> String? {
+    if EngineProcess.alone, key == "reset_idle" { return EngineProcess.unavailable }
     switch key {
     case "set_brightness":
         guard arg.isFinite else { return "độ sáng không hợp lệ" }

@@ -100,9 +100,9 @@
 | zip_source_error.c | 6bde6aa7fa9ac2ba4ea5b8bedcd5e01928d83c743efe194069864fce3d889216 |
 | zip_source_file.h | a80b5cd746575c935f27156dbfa31272e605809a5e9bb40f8fdba7b33a50ded2 |
 | zip_source_file_common.c | e7e6515a70cf39b90947f07fda35abe249abe4f0e870f396ec6de0cbbd1b245c |
-| zip_source_file_stdio.c | dfd727bbc85d5fe3c760545bb5c191908d7def1e4b635d7e87f580828dee7da9 |
+| zip_source_file_stdio.c | 87620835fd50f5ac7afa816e2575490b04aac00f3e5b06a155d0dc0124141552 |
 | zip_source_file_stdio.h | bb5e67b712d9b2fc1f99938a234a5189ffab2f499ce07ca5fbff2ace9a9ad1b6 |
-| zip_source_file_stdio_named.c | 016b80941a035f94e573dcf0546f33898fa410e1cd2af351721e3caf149e80bb |
+| zip_source_file_stdio_named.c | f411f2b1e192a8146e0d685d5d04b85cb728597c983ded13f78a70074a4ed274 |
 | zip_source_file_win32.h | 2ff62a954cb55bd5169df6741a438f91c5e999671132fbc43c5ccae6187b458d |
 | zip_source_free.c | 033b1669a0e2853b5e4c8cf259e87f0832ed1c58d6d379dcaeefcb575b6fbe23 |
 | zip_source_function.c | 547ca9661706489c13f83a6d51554475712e3527d64f3f190f869a15b9dddf1e |
@@ -139,3 +139,5 @@
 | zip_utf-8.c | 7d873d492c62e4a6bb69cc5641c45040db842cd0a1f015ff43061453244b3e8c |
 | zipconf.h | f35b9b0ecf8b49aafe4446155515b592dd7d8d062d2fac6e5cf153e886c7a24a |
 | zipint.h | 653ad29845c5e349b02928997d463cecaf61f53840bfc9217b48eef667d68957 |
+
+Local change: `zip_source_file_stdio.c` and `zip_source_file_stdio_named.c` include `Lua/mocpath.h` after the system headers, so that files the app may not open are opened by its root helper; nothing else differs from upstream.

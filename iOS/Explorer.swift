@@ -108,6 +108,7 @@ struct Preferences: View {
                 if !respringNote.isEmpty { Text(respringNote).font(.footnote).foregroundColor(.red) }
             } footer: { Text(tr("Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.")) }
         }
+        if matches(DaemonsOption.labels) { DaemonsOption() }
         if matches([tr("Ngôn ngữ")] + AppLanguage.allCases.map(\.name)) {
             Section {
                 Picker(tr("Ngôn ngữ"), selection: $language) { ForEach(AppLanguage.allCases) { Text($0.name).tag($0) } }
@@ -407,9 +408,9 @@ struct Explorer: View {
             }
         } else {
             mutate {
-                if isFolder { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false); return }
+                if isFolder { try HomeAccess.with(url) { try FileManager.default.createDirectory(at: url, withIntermediateDirectories: false) }; return }
                 let initial = suffix == "lua" ? "return text" : (suffix == "json" ? "{}" : "")
-                try Data(initial.utf8).write(to: url, options: .withoutOverwriting)
+                try HomeAccess.with(url) { try Data(initial.utf8).write(to: url, options: .withoutOverwriting) }
             } then: { _ in
                 journal.record(tr("Đã tạo mục"))
                 if editNew && !isFolder { if let openInDetail { openInDetail(url, nil) } else { opened = url } }

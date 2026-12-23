@@ -1,6 +1,6 @@
 -- A small shell for os.execute, os.run and io.popen on systems that have none (stock iOS has no /bin/sh). See compat.h.
 -- Syntax: ; & && || | ( ) { } ! quotes, $VAR ${VAR} ${VAR:-x} $(…) `…` $((…)) $? $$ ~ globs, > >> < 2> 2>&1 &>, if/while/until/for, VAR=x command. Not here: functions, case, here-documents, job control.
--- Commands: the C table below, then programs found in PATH. A pipeline runs one command after the other, each reading what the one before wrote. "rm" refuses "/", "", "." and "..".
+-- Commands: the C table below, then programs found in PATH. A pipeline runs one command after the other, each reading what the one before wrote.
 local P, N = ...
 local S, C = {}, {}
 local attr, sattr = lfs.attributes, lfs.symlinkattributes
@@ -326,7 +326,7 @@ end
 C.mkdir = function(_, argv, _, _, err) local f, a = opts(argv, { m = true }) local code = 0 for _, p in ipairs(a) do local ok, e if f.p then ok, e = file.mkdir_p(p) else ok, e = lfs.mkdir(p) end if ok and f.m then sys.lchmod(p, tonumber(f.m, 8)) end if not ok then err('mkdir: ' .. p .. ': ' .. why(e) .. '\n') code = 1 end end return code end
 C.rmdir = function(_, argv, _, _, err) local _, a = opts(argv) local code = 0 for _, p in ipairs(a) do local ok, e = lfs.rmdir(p) if not ok then err('rmdir: ' .. p .. ': ' .. e .. '\n') code = 1 end end return code end
 C.rm = function(_, argv, _, _, err) local f, a = opts(argv) local code = 0 for _, p in ipairs(a) do local m = p ~= '' and sattr(p, 'mode') local bad
-    if not p:find('[^/%.]') then bad = 'refusing to remove' elseif not m then if not f.f then bad = 'No such file or directory' end elseif m == 'directory' and not (f.r or f.R) then bad = 'is a directory' else local ok, e = file.remove(p) if not ok then bad = why(e) end end
+    if not m then if not f.f or p == '' then bad = 'No such file or directory' end elseif m == 'directory' and not (f.r or f.R) then bad = 'is a directory' else local ok, e = file.remove(p) if not ok then bad = why(e) end end
     if bad then err('rm: ' .. p .. ': ' .. bad .. '\n') code = 1 end end return code end
 local function copier(name, act) return function(_, argv, _, _, err)
   local f, a = opts(argv) local code, dst = 0, a[#a] if #a < 2 then err(name .. ': missing file operand\n') return 1 end a[#a] = nil local into = attr(dst, 'mode') == 'directory'
@@ -344,7 +344,7 @@ C.chmod = function(_, argv, _, _, err)
     for who, op, what in (spec or ''):gmatch('([ugoa]*)([%+%-=])([rwxX]*)') do if who == '' then who = 'a' end local bits = 0 for i, c in ipairs { 'r', 'w', 'x' } do if what:find(c) then bits = bits | (4 >> (i - 1)) end end
       for s, sh in next, { u = 6, g = 3, o = 0 } do if who:find(s) or who:find('a') then local b = bits << sh if op == '+' then m = m | b elseif op == '-' then m = m & ~b else m = m & ~(7 << sh) | b end end end end return m end
   local function go(p) local ok, e = sys.lchmod(p, mode(p)) if not ok then err('chmod: ' .. p .. ': ' .. tostring(e or 'failed') .. '\n') code = 1 end if rec and sattr(p, 'mode') == 'directory' then for n in lfs.dir(p) do if n ~= '.' and n ~= '..' then go(p .. '/' .. n) end end end end
-  for _, p in ipairs(a) do if sattr(p, 'mode') then go(p) else err('chmod: ' .. p .. ': No such file or directory\n') code = 1 end end return code
+  for _, p in ipairs(a) do if not sattr(p, 'mode') then err('chmod: ' .. p .. ': No such file or directory\n') code = 1 elseif rec and spec and spec:match('^[0-7]+$') then local ok, e = sys.lchmod_r(p, tonumber(spec, 8)) if not ok then err('chmod: ' .. tostring(e) .. '\n') code = 1 end else go(p) end end return code
 end
 C.chown = function(_, argv, _, _, err) local f, a = opts(argv) local who, code = table.remove(a, 1), 0 local u, g = (who or ''):match('^([^:%.]*)[:%.]?(.*)$') local ids = { root = 0, mobile = 501, wheel = 0, [''] = -1 } u, g = ids[u] or tonumber(u), ids[g] or tonumber(g)
   if not u or not g then err('chown: ' .. tostring(who) .. ': illegal owner\n') return 1 end for _, p in ipairs(a) do local ok, e if f.R then ok, e = sys.lchown_r(p, u, g) else ok, e = sys.lchown(p, u, g) end if not ok then err('chown: ' .. p .. ': ' .. tostring(e or 'failed') .. '\n') code = 1 end end return code end
@@ -384,13 +384,16 @@ C.uname = function(_, argv, _, out) local f = opts(argv) local u = sys.utsname()
 C.id = function(_, argv, _, out) local f = opts(argv) if f.u then out(N.geteuid() .. '\n') elseif f.g then out(N.getegid() .. '\n') else out(('uid=%d gid=%d\n'):format(N.geteuid(), N.getegid())) end end
 C.whoami = function(_, _, _, out) out(({ [0] = 'root', [501] = 'mobile' })[N.geteuid()] or tostring(N.geteuid())) out('\n') end C.hostname = function(_, _, _, out) out(sys.utsname().nodename .. '\n') end C.sync = function() end
 for _, h in ipairs { 'md5', 'sha1', 'sha256' } do C[h == 'md5' and 'md5sum' or h .. 'sum'] = function(_, argv, input, out, err) local _, a = opts(argv) return each_input(h, a, input, err, function(s, p) out(utils[h](s) .. '  ' .. (p or '-') .. '\n') end) end end
-local function signal(a) local s = 15 for k = #a, 2, -1 do local n = a[k]:match('^%-(.+)$') if n then s = tonumber(n) or ({ KILL = 9, TERM = 15, HUP = 1, INT = 2, STOP = 17, CONT = 19 })[n:gsub('^SIG', '')] or s table.remove(a, k) end end return s end
-C.kill = function(_, a, _, _, err) local s, code = signal(a), 0 for k = 2, #a do local p = math.tointeger(tonumber(a[k])) local ok, e if not p or p < 2 then e = 'illegal process id' else ok, e = sys.kill(p, s) end if not ok then err('kill: ' .. a[k] .. ': ' .. tostring(e) .. '\n') code = 1 end end return code end
+local function signal(a)                                                 -- "-9", "-KILL", "-s KILL" in front; what follows are targets, also negative ones (process groups)
+  local n = a[2] and a[2]:match('^%-(.+)$') if not n then return 15 end table.remove(a, 2) if n == 's' then n = table.remove(a, 2) or '' end
+  return tonumber(n) or ({ KILL = 9, TERM = 15, HUP = 1, INT = 2, STOP = 17, CONT = 19 })[n:gsub('^SIG', '')] or 15
+end
+C.kill = function(_, a, _, _, err) local s, code = signal(a), 0 for k = 2, #a do local p = math.tointeger(tonumber(a[k])) local ok, e if not p then e = 'illegal process id' else ok, e = sys.kill(p, s) end if not ok then err('kill: ' .. a[k] .. ': ' .. tostring(e) .. '\n') code = 1 end end return code end
 C.killall = function(_, a, _, _, err) local s = signal(a) if #a < 2 then err('killall: no process name given\n') return 1 end local ok, e = sys.killall(s, table.unpack(a, 2)) if not ok then err('killall: ' .. tostring(e) .. '\n') return 1 end end
 C.ps = function(_, _, _, out, err) local l, e = app.all_procs() if not l then err('ps: ' .. tostring(e) .. '\n') return 1 end out('  PID CMD\n') for _, p in ipairs(l) do out(('%5d %s\n'):format(p.pid, p.name)) end end
 C.uiopen = function(_, a, _, _, err) if not a[2] then err('usage: uiopen URL\n') return 1 end local ok, e = app.open_url(a[2]) if ok == false or ok == nil then err('uiopen: ' .. tostring(e) .. '\n') return 1 end end
 C.open = function(_, a, _, _, err) if not a[2] then err('usage: open BUNDLE_ID\n') return 1 end local ok, e = app.run(a[2]) if ok == false or ok == nil or (type(ok) == 'number' and ok ~= 0) then err('open: ' .. tostring(e or 'failed') .. '\n') return 1 end end
-C.uicache = function(_, _, _, _, err) err('uicache: not available in XtouchPR\n') return 1 end
+C.uicache = function(_, _, _, _, err) local ok, e = P.root('package', { ['do'] = 'refresh' }) if ok then return 0 end err('uicache: ' .. e .. '\n') return 1 end      -- by TrollStore, which registers its applications again; SpringBoard restarts
 C.unzip = function(_, argv, _, _, err) local f, a = opts(argv, { d = true, P = true }) local ok, e = file.unzip(a[1] or '', f.d or '.', f.P) if not ok then err('unzip: ' .. tostring(e) .. '\n') return 1 end end
 C.sh = function(st, a, input, out, err) local k = 2 while a[k] and a[k]:match('^%-') and a[k] ~= '-c' do k = k + 1 end local text if a[k] == '-c' then text = a[k + 1] elseif a[k] then text = file.reads(a[k]) else text = input end if not text then err('sh: ' .. tostring(a[k]) .. ': No such file or directory\n') return 127 end
   local code, o, e = S.run(text, a[k] and input or '') out(o) err(e) return code end C.bash = C.sh

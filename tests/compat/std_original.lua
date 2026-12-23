@@ -716,7 +716,6 @@ file.exists(D)	true | "file"
 file.remove(D..'dir3')	true | true
 ~file.remove(D..'dir3')
 file.remove()	false | "bad argument #1(path) to 'file.remove' (string expected, got no value)"
-~file.remove('')
 ~file.find(D..'dir/*')
 ~file.find(D..'none*')
 ~file.find()

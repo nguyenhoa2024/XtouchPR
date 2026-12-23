@@ -5,6 +5,7 @@
 #include <string.h>
 #include <assert.h>
 #include <sys/stat.h>
+#include "mocpath.h" /* XtouchPR: paths of the original, and the root helper for what the application may not read */
 
 #include "moc_archive.h"
 #include "ar_entry.h"

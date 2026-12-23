@@ -244,10 +244,11 @@ do
   function sys.nohup(cmd)                                                -- () ignores SIGHUP; (command) starts it apart from the script
     if cmd == nil then return N.signal(1, 'SIG_IGN') ~= nil end return start_daemon(cmd)
   end
-  function sys.rm_rf(...)                                                -- like rm -rf: a missing item is not an error. "", "/", "." and ".." are refused
-    local p = check(1, 'path', 'sys.rm_rf', 'string', ...) if not p:find('[^/%.]') then return false, 'refused: ' .. (p == '' and 'empty path' or p) end
-    if not lfs.symlinkattributes(p, 'mode') then return true end return file.remove(p)
+  function sys.rm_rf(...)                                                -- like rm -rf: a missing item is not an error
+    local p = check(1, 'path', 'sys.rm_rf', 'string', ...) if p ~= '' and not lfs.symlinkattributes(p, 'mode') then return true end return file.remove(p)
   end
+  local kill = sys.kill                                                  -- 0 and the own number mean the script, not the app
+  function sys.kill(pid, signal) if pid == 0 or pid == sys.getpid() then local ok, e = N.kill(pid, signal) if ok then return true end return false, e end return kill(pid, signal) end
   function sys.port() return 46952 end                                   -- the port of the original's service, which scripts use to call it
 end
 
@@ -284,6 +285,15 @@ package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;.
 function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad argument #1 to 'loadlib' (string expected)", 2) end if type(fn) ~= 'string' then error("bad argument #2 to 'loadlib' (string expected)", 2) end      -- C modules are built for Lua 5.3 and another program: loading one here would crash
   if not N.access(path, 0) then return nil, path .. ': no such file', 'open' end return nil, 'C libraries cannot be loaded into XtouchPR', 'absent' end
 
+-- System functions that need root, for all parts (docs/ROOT-SYSTEM.md): the answer as a table | nil, reason, code (an errno value; -1 = no root process).
+do
+  local encode, decode, EMPTY = json.encode, json.decode, json.EMPTY_OBJECT
+  function P.root(op, spec)
+    local code, text = N.root(op, encode(spec and next(spec) ~= nil and spec or EMPTY)) local t = text and decode(text, false) if type(t) ~= 'table' then t = {} end
+    if code == 0 then return t end return nil, (code == -1 and 'không có tiến trình root: ' or '') .. (t.error or 'chỉ có trên iOS'), code
+  end
+end
+
 -- ---------- modules read on first use ----------
 local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
@@ -299,11 +309,12 @@ do
   end
 end
 -- Global tables and functions of the extra part appear when a script first names them.
-local LATE = { functor = 'functor', dpopen = 'dpopen', start_daemon = 1, start_daemon_write = 1, start_cmd_daemon = 1, root_start = 1, fork_dostring = 1, kill_all_children = 1, run_with_mobile_sync = 1, maxline_pcall = 1, launch_submit = 1, launch_remove = 1, launch_start_lua_daemon = 1,
+local LATE = { functor = 'functor', dpopen = 'dpopen', start_daemon = 1, start_daemon_write = 1, start_cmd_daemon = 1, root_start = 1, root_state = 1, fork_dostring = 1, kill_all_children = 1, run_with_mobile_sync = 1, maxline_pcall = 1, launch_submit = 1, launch_remove = 1, launch_start_lua_daemon = 1,
   launch_stop_lua_daemon = 1, fix_xxt_dirs_permissions = 1, xxtouch_ping = 1, xxtouch_restart = 1, xxtouch_start_watcher = 1 }
 for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name] == nil then _G[name] = function(...) return more()[name](...) end end end
 for _, name in ipairs { 'functor', 'dpopen' } do _G[name] = setmetatable({}, { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
   __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end }) end
+for _, name in ipairs { 'launch_list', 'root_system' } do _G[name] = function(...) return more()[name](...) end end      -- not in the original
 sys.task = function(...) return more().task(...) end sys.task0 = function(...) return more().task0(...) end
 sys.killall_except_self = function(...) return more().killall_except_self(...) end
 

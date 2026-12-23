@@ -947,3 +947,5 @@
 "Xóa toàn bộ lịch sử chạy?" = "Xóa toàn bộ lịch sử chạy?";
 "Đường dẫn" = "Đường dẫn";
 "Thử mã với ảnh hoặc văn bản" = "Thử mã với ảnh hoặc văn bản";
+"Chạy script nền trong thư mục daemons" = "Chạy script nền trong thư mục daemons";
+"Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ.";

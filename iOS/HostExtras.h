@@ -105,9 +105,9 @@ static int host_p256_verify(lua_State *L){return host_p256(L,2);}
 static int host_detail(lua_State *L){
     lua_Integer o=luaL_optinteger(L,1,1);
     luaL_argcheck(L,o>=1 && o<=8,1,"expected EXIF orientation 1..8");
-    if(!ensure_frame()) return luaL_error(L,"screen.ocr_detail: capture unavailable");
     size_t cap=1024*1024;
     char *buf=lua_newuserdatauv(L,cap,0);
+    if(!ensure_frame()) return luaL_error(L,"screen.ocr_detail: capture unavailable");
     if(moc_host_ocr_detail(gFrame,gFW,gFH,(int)o,buf,cap,NULL))
         return luaL_error(L,"screen.ocr_detail: Vision failed or result exceeds 1 MiB");
     lua_pushstring(L,buf);

@@ -1,5 +1,5 @@
 -- lua-spawn (Daurnimator, MIT, third_party/lua-spawn/LICENSE): spawn and spawn.wait. The wait goes through the engine, so Stop works.
-local posix, waitpid_ = ...
+local posix, waitpid_, as_root = ...
 local names = { exited = 'exit', killed = 'signal', stopped = 'stop' }
 local wait = {}
 function wait.waitpid(pid, options)
@@ -12,7 +12,11 @@ function wait.waitpid(pid, options)
   return nil, what, code
 end
 local spawn = {}
-function spawn.start(program, ...) return posix.spawnp(program, nil, nil, { program, ... }, nil) end
+-- As root, like every program of a script; as the app when the system refuses that.
+function spawn.start(program, ...)
+  local attr = posix.new_attr() if attr and as_root(attr) then local pid, e, n = posix.spawnp(program, nil, attr, { program, ... }, nil) if pid or n == 2 then return pid, e, n end end
+  return posix.spawnp(program, nil, nil, { program, ... }, nil)
+end
 function spawn.run(...)
   local pid, err, errno = spawn.start(...)
   if pid == nil then return nil, err, errno end

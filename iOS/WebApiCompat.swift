@@ -294,7 +294,7 @@ enum WebApiCompat {
 
     /// POST /file_list: every entry of the folder, "." and ".." included, with the attributes of lfs. nil = no folder.
     static func fileList(_ dir: URL) -> [[String: Any]]? {
-        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else { return nil }
+        guard let names = try? HomeAccess.with(dir, { try FileManager.default.contentsOfDirectory(atPath: dir.path) }) else { return nil }
         return ([".", ".."] + names.sorted().filter { !PathBytes.isPrivate($0) }).compactMap { name in
             guard var a = attributes(path: dir.path + "/" + name) else { return nil }
             a["name"] = name
@@ -380,7 +380,7 @@ enum WebApiCompat {
     /// nền hoặc dịch vụ mạng chưa có -> luôn false; yêu cầu bật bị từ chối (không giả vờ đã áp dụng).
     static let userConfStore: [String: String] = ["no_idle": "noIdle", "script_end_hint": "scriptEndHint",
                                                   "allow_cors": "webAllowCORS", "show_user_touch_pose": "showTouchPose",
-                                                  "touchelf_httpd": "netTouchElf"]
+                                                  "touchelf_httpd": "netTouchElf", "launch_daemons": "launchDaemons"]
     static func userConf(read: (String) -> Bool) -> [String: Any] {
         var out: [String: Any] = [:]
         for k in userConfKeys { out[k] = userConfStore[k].map(read) ?? false }
@@ -503,7 +503,8 @@ enum WebApiCompat {
     /// Mở một tệp THƯỜNG để đọc: open(O_NONBLOCK) rồi fstat trên CÙNG fd — FIFO/socket/thiết bị bị loại trước khi
     /// đọc (không thể chặn hàng đợi), không có khe đổi tệp giữa kiểm và mở. Lớn hơn `limit` -> nil.
     static func openRegular(_ url: URL, limit: Int) -> FileHandle? {
-        let fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        var fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+        if fd < 0, HomeAccess.refused(errno), HomeAccess.take?(url.path) == true { fd = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC) }
         guard fd >= 0 else { return nil }
         let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
         var st = stat()

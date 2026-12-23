@@ -1919,6 +1919,7 @@ extension WebControlServer {
                 MocIdle.apply()                                   // no_idle có hiệu lực ngay (khi app ở foreground)
                 if let pose = want["show_user_touch_pose"] { _ = moc_hid_show_pose(pose ? 1 : 0) }
                 if want["touchelf_httpd"] != nil { NetServices.shared.reload() }
+                if want["launch_daemons"] != nil { Daemons.changed() }
                 if rejected.isEmpty { self.compatReply(conn, 0, done, data: 0, cors: corsNow) }
                 else {
                     self.compatReply(conn, 0, String(format: tr("Không áp dụng được trên iOS không jailbreak: %@"),
@@ -1939,7 +1940,7 @@ extension WebControlServer {
             var isDir: ObjCBool = false
             guard !fm.fileExists(atPath: url.path, isDirectory: &isDir) || !isDir.boolValue else { compatReply(conn, Code.missing, Say.unwritable); return }
             // Cùng khoá ghi với trình soạn thảo (R9-05): không chen vào giữa "so-ghi" của Studio/DocumentView.
-            do { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) }; compatReply(conn, 0, done) }
+            do { try HomeAccess.with(url) { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) } }; compatReply(conn, 0, done) }
             catch { compatReply(conn, Code.missing, Say.unwritable, detail: error.localizedDescription) }
         case "/remove_file", "/rmdir":
             // Hàng đợi I/O riêng + kiểm-rồi-xoá trong cùng khoá FileWriteGate (như /api/file — R11-03/04).
@@ -1950,7 +1951,7 @@ extension WebControlServer {
                 let outcome: Result<String, CompatFailure> = FileWriteGate.exclusive {
                     guard let url = path(key), let st = WebApiCompat.attributes(url), (st["mode"] as? String == "directory") == folder else { return .failure(.missing) }
                     let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try fm.removeItem(at: url); return .success(rel) } catch { return .failure(.failed(error.localizedDescription)) }
+                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed(error.localizedDescription)) }
                 }
                 switch outcome {
                 case .failure(let why): self.refuse(conn, why)
@@ -1971,7 +1972,7 @@ extension WebControlServer {
                     guard WebApiCompat.attributes(dst) == nil else { return .failure(.exists) }
                     if PathBytes.inside(dst.standardizedFileURL.path, src.standardizedFileURL.path) != nil { return .failure(.failed("destination inside source")) }   // không chuyển thư mục vào chính nó
                     let oldRel = WebApiCompat.lexicalRelative(src, root: Explorer.home), newRel = WebApiCompat.lexicalRelative(dst, root: Explorer.home)
-                    do { try fm.moveItem(at: src, to: dst); return .success((oldRel, newRel)) } catch { return .failure(.failed(error.localizedDescription)) }
+                    do { try HomeAccess.with(dst) { try HomeAccess.with(src) { try fm.moveItem(at: src, to: dst) } }; return .success((oldRel, newRel)) } catch { return .failure(.failed(error.localizedDescription)) }
                 }
                 switch outcome {
                 case .failure(let why): self.refuse(conn, why)
@@ -1984,7 +1985,7 @@ extension WebControlServer {
             }
         case "/mkdir":
             guard let url = path("directory") else { refuse(); return }
-            do { try fm.createDirectory(at: url, withIntermediateDirectories: true); compatReply(conn, 0, done) }
+            do { try HomeAccess.with(url) { try fm.createDirectory(at: url, withIntermediateDirectories: true) }; compatReply(conn, 0, done) }
             catch { compatReply(conn, Code.failed, Say.failed, detail: error.localizedDescription) }
         case "/select_script_file":
             guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }

@@ -6,6 +6,7 @@ local function sh(cmd, out, code, err)
   local ok, how, c, o, e = os.run(cmd) n = n + 1
   if o ~= out or c ~= (code or 0) or how ~= 'exit' or ok ~= (c == 0) or (err and not e:find(err, 1, true)) or (not err and e ~= '') then error(('%s\n  output %q\n  wanted %q\n  code %s, wanted %s\n  errors %q'):format(cmd, o, out, c, code or 0, e), 2) end
 end
+sh('uicache -a', '', 1, 'uicache: ')                                     -- needs root and TrollStore
 -- words, quotes, variables
 sh('echo hello', 'hello\n') sh('echo a   b', 'a b\n') sh([[echo 'a   b' "c  d" e\ f]], 'a   b c  d e f\n') sh('echo -n x', 'x') sh([[echo -e 'a\tb']], 'a\tb\n') sh('X=1; echo $X ${X}2 "$X" \'$X\'', '1 12 1 $X\n') sh('echo ${NOPE:-dflt} ${NOPE}x', 'dflt x\n')
 sh('X="a b"; echo $X; echo "$X"', 'a b\na b\n') sh('echo $(echo in; echo ner)', 'in ner\n') sh('echo "$(echo a; echo b)"', 'a\nb\n') sh('echo `echo old`', 'old\n') sh('echo $((2 + 3 * 4)) $((7 / 2)) $((1 < 2))', '14 3 1\n') sh('N=5; echo $((N + 1))', '6\n') sh('echo a#b # comment', 'a#b\n') sh('A=1 B=2; echo $A$B', '12\n')

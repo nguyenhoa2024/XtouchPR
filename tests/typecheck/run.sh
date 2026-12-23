@@ -5,6 +5,7 @@
 # lệch SDK thật; không kiểm @objc/#selector, @MainActor, available, liên kết, tài nguyên.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+. tests/gentle.sh
 out=${1:-$(mktemp -d "${TMPDIR:-/tmp}/moc-typecheck.XXXXXXXX")}
 mkdir -p "$out/mod" "$out/app" "$out/widget" "$out/broadcast" "$out/stubs"
 cp tests/typecheck/stubs/*.swift "$out/stubs/"

@@ -25,7 +25,7 @@ static Mat *mat_new(lua_State *L, int rows, int cols, int ch, int type){
     Mat t={rows,cols,ch,type,NULL}; size_t n=bytes_of(&t); if(used+n>MAT_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);
     Mat *m=(Mat*)lua_newuserdatauv(L,sizeof *m,0); *m=t; luaL_setmetatable(L,MAT_MT);
     if(used+n>MAT_BUDGET || !(m->data=(unsigned char*)calloc(1,n))){ luaL_error(L,"image.cv: hết bộ nhớ"); return NULL; }
-    used+=n; return m;
+    used+=n; moc_native_grew(L,n); return m;
 }
 static Mat *mat(lua_State *L, int i){ Mat *m=(Mat*)luaL_checkudata(L,i,MAT_MT); if(!m->data) luaL_argerror(L,i,"the cv.mat has been destroyed"); return m; }
 static double *room(lua_State *L, size_t n){ return (double*)lua_newuserdatauv(L,(n?n:1)*sizeof(double),0); }      /* scratch, collected later */

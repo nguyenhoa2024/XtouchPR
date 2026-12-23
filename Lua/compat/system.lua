@@ -75,7 +75,11 @@ do
   function app.run(...) return start(text('app.run', 1, 'bundle_id', ...)) end
   function app.launch(...) return start(text('app.launch', 1, nil, ...)) end
   local function bid_of(v) if type(v) == 'number' then return app.bid_for_pid(v) end return v end
-  function app.uninstall(...) local bid = bid_of(id_or_pid('app.uninstall', ...)) if not known(bid) then return false, 'Invalid bundle identifier' end return old.uninstall(bid) end
+  function app.uninstall(...)                                                                          -- XtouchPR too, when a script names it
+    local bid = bid_of(id_or_pid('app.uninstall', ...)) if bid ~= old.bid() and not known(bid) then return false, 'Invalid bundle identifier' end
+    local ok, e = old.uninstall(bid) if ok then return true end
+    local done, why, code = P.root('package', { ['do'] = 'uninstall', bid = bid }) if done then return true end return false, code ~= 2 and code ~= -1 and why or e      -- 2: no TrollStore
+  end
   function app.reinstall(...)                                                                          -- the original's way (keeping data) is not documented and cannot be done safely here
     local bid = bid_of(id_or_pid('app.reinstall', ...)) if not known(bid) then return false, 'Invalid bundle identifier' end return false, 'app.reinstall: không hỗ trợ; hãy dùng app.install với gói IPA'
   end
@@ -96,7 +100,10 @@ do
     if not file.exists(path) then return false, ('/%s: No such file or directory'):format(path) end
     local ok, t, e = pcall(package_info, path) if not ok or not t then return false, path .. ': ' .. tostring(ok and e or t) end
     if force ~= true and N.app then local have = N.app(tostring(t.CFBundleIdentifier), 'version') if have and not newer(t.CFBundleShortVersionString or t.CFBundleVersion, have) then return false, ('%s %s is already installed'):format(t.CFBundleIdentifier, have) end end
-    local done, why = ask('sys_install', { path = path }) if done then return true end return false, why
+    -- TrollStore signs what installd refuses, so it is asked first: installd takes the file away even when it refuses it. Without TrollStore, or for a package from the App Store (encrypted): installd.
+    local by_store, why, code = P.root('package', { ['do'] = 'install', path = sys.realpath(path) or path, force = force == true }) if by_store then return true end
+    if code ~= -1 and code ~= 2 and code ~= 8 then return false, why end
+    local done, why2 = ask('sys_install', { path = P.readable(path) }) if done then return true end return false, why2
   end
 
   function app.bid_for_pid(...) local pid = math.tointeger(number('app.bid_for_pid', 1, 'pid', ...)) or -1 return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end
@@ -161,18 +168,30 @@ do
   function device.home_tap() local ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
   function device.home_double_tap() local ok, e = key.press('HOMEBUTTON') if not ok then return false, e end msleep(120) ok, e = key.press('HOMEBUTTON') if ok then return true end return false, e end
 
-  function device.set_brightness(...) return old.set_brightness(number('setBacklightLevel', 1, nil, ...)) end
+  -- What the system refuses to this user is asked again by root (iOS/RootSystem.c, "setting"), which looks at the result.
+  local function or_root(ok, e, name, value, words) if ok then return true end local t, why, code = P.root('setting', { name = name, value = value, text = words }) if t then return true end return false, code == -1 and e or why end
+  for _, n in ipairs { 'wifi', 'airplane', 'data' } do for how, v in pairs { on = 1, off = 0 } do
+    local full, short, first = 'turn_' .. how .. '_' .. n, (n == 'airplane' and 'airplane_mode' or n) .. '_' .. how, old['turn_' .. how .. '_' .. n]
+    device[full] = function() local ok, e = first() return or_root(ok, e, n, v) end device[short] = device[full]
+  end end
+  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) local ok, e = old.set_brightness(v) return or_root(ok, e, 'brightness', math.max(0, math.min(1, v))) end
   function device.set_volume(...) return old.set_volume(number('setVolumeLevel', 1, nil, ...)) end
-  function device.set_name(...) return old.set_name(text('device.set_name', 1, nil, ...)) end
-  function device.set_autolock_time(...) if (...) == nil then return end return old.set_autolock_time(number('device.set_autolock_time', 1, nil, ...)) end
+  function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return or_root(ok, e, 'name', nil, s) end
+  function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0) end
   function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end return old.play_sound(...) end      -- a number is a system sound, an extension
   function device.forget_wifi(...) return old.forget_wifi(text('device.forget_wifi', 1, nil, ...)) end
-  -- Another resolution needs a file of the system and a restart of the display service, both for the administrator only.
+  -- The size the display service draws at. In use after the respring that follows; a restart of the device brings the display's own size back (iOS/RootSystem.c). The other application's coordinates change with it.
+  local function canvas(fn, how, w, h)
+    local t, e = P.root('canvas', { ['do'] = how, width = w, height = h }) if not t then return false, fn .. ': ' .. e end
+    if N.respring and N.respring() or P.root('power', { how = 'respring' }) then return true end return true, fn .. ': có hiệu lực sau lần respring tới'
+  end
   function device.change_resolution(...)
     for i, n in ipairs { 'width', 'height' } do local v = select(i, ...) if math.type(v) ~= 'integer' then bad('device.change_resolution', i, n, 'integer', ...) end end
-    return false, 'device.change_resolution: cần quyền quản trị của hệ thống'
+    return canvas('device.change_resolution', 'set', ...)
   end
-  function device.reset_resolution() return false, 'device.reset_resolution: cần quyền quản trị của hệ thống' end
+  function device.reset_resolution()
+    local t = P.root('canvas', { ['do'] = 'read' }) if t and t.width == 0 and not t.ours then return true end return canvas('device.reset_resolution', 'reset')      -- nothing was changed: no respring
+  end
 
   -- ---- Wi-Fi: start, then ask; the other names wait for the end ----
   local function join_args(fn, ssid, _, password, ms)
@@ -216,8 +235,11 @@ do
     local d = ... if d ~= nil and type(d) ~= 'string' and type(d) ~= 'number' then bad('sys.free_disk_space', 1, 'root_dir', 'opt.string', ...) end
     if d == nil then return old.free_disk_space() end return old.free_disk_space(tostring(d)) or 0.0
   end
-  function sys.halt() if N.halt and N.halt() then return true end return false, missing('sys.halt') end
-  function sys.set_location_services(on) if type(on) ~= 'boolean' then bad('sys.set_location_services', 1, nil, 'boolean', on) end local v if N.switch then v = N.switch('location', on) end return v == on end
+  -- FrontBoard shuts the device down in order; launchd and the kernel, asked as root, are the way without it. reboot('userspace'): only the programs start again.
+  local function power(fn, native, how) if native and native() then return true end local ok, e = P.root('power', { how = how }) if ok then return true end return false, fn .. ': ' .. e end
+  function sys.halt() return power('sys.halt', N.halt, 'halt') end
+  function sys.reboot(...) local how = ... if how ~= nil and how ~= 'userspace' then bad('sys.reboot', 1, 'how', "'userspace'", ...) end if how then return power('sys.reboot', nil, how) end return power('sys.reboot', N.reboot, 'reboot') end
+  function sys.set_location_services(on) if type(on) ~= 'boolean' then bad('sys.set_location_services', 1, nil, 'boolean', on) end local v if N.switch then v = N.switch('location', on) end return v == on or P.root('setting', { name = 'location', value = on and 1 or 0 }) ~= nil end
   -- iOS keeps the first in its privacy database, which XtouchPR does not touch, and has no interface for the second. Documented: nil = cannot be read, false = not applied.
   for _, n in ipairs { 'user_tracking', 'personalized_advertising' } do
     sys[n] = function() return nil, 'sys.' .. n .. ': iOS không cho đọc' end sys['set_' .. n] = function() return false, 'sys.set_' .. n .. ': iOS không cho đổi; hãy đổi trong Cài đặt' end
@@ -237,14 +259,32 @@ end
 -- ---------- clear ----------
 do
   function clear.memory() collectgarbage() collectgarbage() if N.relief then N.relief() end end                                   -- memory of XtouchPR only: iOS does not let one application empty another
-  -- Assumed layout of the text: a Lua table. The advertising identifier can be made new; the identifiers per vendor stay with the applications, and old values cannot be written back.
+  -- Items of all applications, in the keychain database. With a text: of every access group whose name contains it, as documented ("com.doglobal", a team ID). Without one clear.keychain empties XtouchPR's own items.
+  local own_items = clear.keychain
+  local function items(fn, spec) local t, e = P.root('keychain', spec) if t then return true, t.gone end return false, fn .. ': ' .. e end
+  function clear.all_keychain() return items('clear.all_keychain', { all = true }) end
+  function clear.keychain(...) if (...) == nil then return own_items() end local name = text('clear.keychain', 1, nil, ...) if name == '' then return false, 'clear.keychain: tên rỗng' end if name == app.bid() then return own_items(name) end return items('clear.keychain', { match = name }) end
+  -- Caches and browser cookies of the whole device, not only of XtouchPR, as documented. The icon cache is a matter of its own: "uicache" in os.execute, which restarts SpringBoard.
+  local own_caches, own_cookies = clear.caches, clear.cookies
+  local function whole(fn, ok, e, spec) local t, why, code = P.root(fn, spec) if t then return true, t.gone end if code == -1 then return ok, e end return false, 'clear.' .. fn .. ': ' .. why end
+  function clear.caches() local ok, e = own_caches() return whole('caches', ok, e) end
+  function clear.cookies() local ok, e = own_cookies() return whole('cookies', ok, e, { home = app.data_path('com.apple.mobilesafari') }) end
+  -- What the application itself cannot delete, belongs to root.
+  local by_app = clear.app_data
+  function clear.app_data(...)
+    local bid = text('clear.app_data', 1, nil, ...) local ok, e = by_app(bid) if ok or bid == app.bid() then return ok, e end local home = app.data_path(bid) if not home or not home:find('/Data/Application/', 1, true) then return false, e end
+    local done, why, code = P.root('app_clear', { path = home }) if done then return true end return false, code == -1 and e or 'clear.app_data: ' .. why
+  end
+  -- The text is the property list in which iOS keeps the advertising identifier and those per vendor (assumed: the original's text was not compared). Without root only the advertising identifier can be made new;
+  -- what is read then is a Lua table, which cannot be written back.
   function clear.idfav(...)
     local want = ... if want ~= nil and type(want) ~= 'string' then bad('clear.idfav', 1, 'new_idfavs', 'opt.string', ...) end
-    if not N.idfa then return nil, missing('clear.idfav') end
+    local how = want == 'read' and 'read' or want and 'write' or 'renew'
+    local t, why, code = P.root('idfav', { ['do'] = how, text = how == 'write' and want or nil }) if t then return t.text end
+    if how == 'write' or not N.idfa then return nil, 'clear.idfav: ' .. why end
     local function read() local t = { idfa = N.idfa(), idfv = {} } for _, b in ipairs(app.bundles() or {}) do if app.type(b) == 'User' then t.idfv[b] = app.idfv(b) end end return table.deep_dump(t) end
     if want == 'read' then return read() end
-    if want then return nil, 'clear.idfav: không ghi lại được mã cũ (cần quyền quản trị)' end
-    local _, done = N.idfa(true) return nil, done and 'clear.idfav: đã tạo mới IDFA; IDFV cần quyền quản trị nên không đổi' or missing('clear.idfav')
+    local _, done = N.idfa(true) return nil, 'clear.idfav: ' .. why .. (done and '; chỉ tạo mới IDFA, IDFV giữ nguyên' or '')
   end
 end
 

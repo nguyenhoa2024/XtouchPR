@@ -329,7 +329,7 @@ do {
           && (c["show_user_touch_pose"] as? Bool) == false && (c["no_nosim_alert"] as? Bool) == false, "user_conf: giá trị đọc từ kho")
     let un = c["unsupported"] as? [String] ?? []
     check(un == ["script_on_daemon", "use_classic_control_alert", "no_nosim_alert", "no_nosim_statusbar", "no_low_power_alert",
-                 "no_need_pushid_alert", "launch_daemons"], "user_conf: 7 khoá không làm được, đúng thứ tự: \(un)")
+                 "no_need_pushid_alert"], "user_conf: 6 khoá không làm được, đúng thứ tự: \(un)")
     check(JSONSerialization.isValidJSONObject(["code": 0, "message": "", "data": c]), "user_conf: JSON hoá được")
     for bad in ["", "[]", "null", #"{"no_idle":1}"#, #"{"no_idle":"true"}"#, "{"] {
         check(WebApiCompat.parseUserConf(Data(bad.utf8)) == nil, "set_user_conf: thân không hợp lệ bị từ chối: \(bad)")
@@ -341,7 +341,7 @@ do {
     let rej = WebApiCompat.applyUserConf(w ?? [:]) { store[$0] = $1; writes.append($0) }
     check(rej == ["no_nosim_alert"], "set_user_conf: chỉ khoá không làm được mà yêu cầu BẬT bị từ chối: \(rej)")
     check(store["noIdle"] == false && store["webAllowCORS"] == true && store["showTouchPose"] == true && store["scriptEndHint"] == true
-          && writes.sorted() == ["noIdle", "showTouchPose", "webAllowCORS"] && store["x"] == nil, "set_user_conf: ghi đúng khoá UserDefaults, khoá lạ bỏ qua: \(writes)")
+          && writes.sorted() == ["launchDaemons", "noIdle", "showTouchPose", "webAllowCORS"] && store["x"] == nil, "set_user_conf: ghi đúng khoá UserDefaults, khoá lạ bỏ qua: \(writes)")
     check(WebApiCompat.applyUserConf([:]) { _, _ in writes.append("?") } == [] && !writes.contains("?"), "set_user_conf: thân {} không ghi gì")
 }
 

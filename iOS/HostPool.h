@@ -13,6 +13,7 @@ extern void objc_autoreleasePoolPop(void *pool);
 #define moc_host_app_open(...) MOC_POOLED(moc_host_app_open(__VA_ARGS__))
 #define moc_host_app_str(...) MOC_POOLED(moc_host_app_str(__VA_ARGS__))
 #define moc_host_capture(...) MOC_POOLED(moc_host_capture(__VA_ARGS__))
+#define moc_host_capture_rows(...) MOC_POOLED(moc_host_capture_rows(__VA_ARGS__))
 #define moc_host_clear_all_photos(...) MOC_POOLED(moc_host_clear_all_photos(__VA_ARGS__))
 #define moc_host_clear_caches(...) MOC_POOLED(moc_host_clear_caches(__VA_ARGS__))
 #define moc_host_clear_cookies(...) MOC_POOLED(moc_host_clear_cookies(__VA_ARGS__))

@@ -93,6 +93,7 @@ final class AutomationHost: ObservableObject {
     }
 
     func appendLog(_ s: String) {
+        if EngineProcess.alone { EngineProcess.say(s); return }
         logLock.lock()
         pending.append([s])
         let schedule = !flushScheduled
@@ -377,7 +378,7 @@ final class AutomationHost: ObservableObject {
                 bundle = url.path
             } catch { return .failure(.init(message: error.localizedDescription)) }
         }
-        switch ScriptSource.load(file, limit: mocScriptLimit) {
+        switch ScriptSource.program(file, limit: mocScriptLimit) {
         case .failure(let error): return .failure(.init(message: AutomationHost.message(error, name: file.lastPathComponent)))
         case .success(let code): return .success(Program(code: code, label: url.lastPathComponent, context: ScriptContext(script: file.path, bundle: bundle), file: file))
         }
@@ -422,7 +423,7 @@ func moc_host_program_check(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutableP
 }
 
 @_cdecl("moc_host_should_stop")
-func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested ? 1 : 0 }
+func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested || EngineProcess.stopping ? 1 : 0 }
 
 @_cdecl("moc_host_should_pause")
 func moc_host_should_pause() -> Int32 { AutomationHost.shared.pauseRequested ? 1 : 0 }
@@ -458,6 +459,7 @@ enum MocToast {
     }
 
     static func show(_ text: String, orien: Int) {
+        if EngineProcess.alone { return }
         DispatchQueue.main.async {
             current?.removeFromSuperview(); current = nil
             guard !text.isEmpty else { return }
@@ -520,7 +522,9 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     // Asked for by every touch and every picture: read once, the display does not change while the app runs. Not a lazy global: its first use would hold
     // a lock while waiting for the main thread.
     var size = NativeScreen.size
+    if size.width <= 0, EngineProcess.alone { size = ScreenFacts.pixels; NativeScreen.size = size }
     if size.width <= 0 {
+        if EngineProcess.alone { return 1 }
         let work: () -> Void = {
             let screen = UIScreen.main
             let b = screen.fixedCoordinateSpace.bounds
@@ -555,6 +559,24 @@ enum ScreenRest {
 }
 #endif
 
+/// The composited display with only the rows `top`…`bottom` of the upright screen converted (the rest of the buffer is undefined), always opaque. != 0: the engine asks moc_host_capture.
+@_cdecl("moc_host_capture_rows")
+func moc_host_capture_rows(_ top: Int32, _ bottom: Int32, _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                           _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    #if os(iOS)
+    var nw = 0.0, nh = 0.0
+    guard let out, ScreenBroadcast.state != .live, moc_host_screen_size(&nw, &nh) == 0 else { return 1 }
+    var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil          // filled again when its size fits
+    let rc = moc_sys_screen_rows(Int32(nw), Int32(nh), top, bottom, &picture)
+    guard rc == 0 else { return rc }
+    out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh)
+    ScreenRest.arm()
+    return 0
+    #else
+    return 1
+    #endif
+}
+
 // Chụp khung hình -> buffer RGBA8888 do malloc (engine tự free()).
 // Bản này chụp CỬA SỔ CỦA MOC (được nền tảng cho phép). Chụp TOÀN MÀN HÌNH (app khác)
 // cần quyền/entitlement riêng — xem docs/PERMISSIONS.md.
@@ -573,6 +595,7 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     // The composited display: the same picture the user sees, also while another application is in front. The picture handed in is filled again when its size fits.
     var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil
     if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), &picture) == 0 { out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh); ScreenRest.arm(); return 0 }
+    if EngineProcess.alone { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes

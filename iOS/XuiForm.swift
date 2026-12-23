@@ -56,7 +56,7 @@ final class XuiPresenter {
 
 @_cdecl("moc_host_xui")
 func moc_host_xui(_ op: UnsafePointer<CChar>?, _ arg: UnsafePointer<CChar>?, _ bundle: UnsafePointer<CChar>?) {
-    guard let op, let arg, let bundle else { return }
+    guard let op, let arg, let bundle, !EngineProcess.alone else { return }
     let what = String(cString: op), text = String(cString: arg), path = String(cString: bundle)
     DispatchQueue.main.async {
         switch what {

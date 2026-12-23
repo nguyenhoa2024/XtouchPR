@@ -210,7 +210,7 @@ Kiểm trên Linux: `tests/netcore`, `tests/lansocket`, `tests/webdav`, `tests/o
 | Ẩn chữ Không có SIM | GIỚI HẠN iOS | — | cần tweak/daemon |
 | Ghi phím âm lượng | GIỚI HẠN iOS | — | cần tweak/daemon |
 | Định dạng bản ghi | GIỚI HẠN iOS | — | cần tweak/daemon |
-| Chạy thư mục daemons | GIỚI HẠN iOS | — | cần tweak/daemon |
+| Chạy thư mục daemons | CÓ (chưa thử trên máy) | `iOS/Daemons.swift` | tiến trình root riêng cho mỗi tệp |
 | Chống ngủ | MỘT PHẦN | `iOS/HostFeatures.swift` | chỉ khi ứng dụng đang mở |
 | Thông báo script dừng | CÓ | `iOS/Automation.swift` |  |
 | Vẽ vết chạm | MỘT PHẦN | `iOS/HID.c` | chỉ trong cửa sổ XtouchPR |

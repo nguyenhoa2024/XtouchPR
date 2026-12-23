@@ -89,6 +89,7 @@ func moc_host_app_num(_ keyC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer
         out.pointee = Double(info.phys_footprint)
     case "is_front":
         var active = false
+        if EngineProcess.alone { out.pointee = 0; return 0 }
         let work = { active = UIApplication.shared.applicationState == .active }
         if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
         out.pointee = active ? 1 : 0
@@ -104,6 +105,7 @@ func moc_host_app_num(_ keyC: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer
 func moc_host_app_can_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)
     guard let urlC, let u = URL(string: String(cString: urlC)) else { return 1 }
+    if EngineProcess.alone { return 1 }
     var can = false
     let work = { can = UIApplication.shared.canOpenURL(u) }
     if Thread.isMainThread { work() } else { DispatchQueue.main.sync(execute: work) }
@@ -127,6 +129,7 @@ func moc_host_app_open(_ urlC: UnsafePointer<CChar>?) -> Int32 {
     #if os(iOS)
     guard let urlC, let u = URL(string: String(cString: urlC)) else { return 1 }
     guard !Thread.isMainThread else { return 1 }
+    if EngineProcess.alone { return moc_sys_open_url(u.absoluteString) == 0 ? 0 : 1 }
     // iOS ignores `open` of an application that is not in front, and system addresses such as "prefs:": the system service takes both.
     let front = DispatchQueue.main.sync { UIApplication.shared.applicationState == .active }
     if !front || ["prefs", "app-prefs"].contains(u.scheme?.lowercased() ?? "") { if moc_sys_open_url(u.absoluteString) == 0 { return 0 } }

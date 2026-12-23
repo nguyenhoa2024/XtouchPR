@@ -5,8 +5,9 @@
 # is_colors/find_image/wait_color/tap_color), nút Dừng, trần RAM, strict compile, cú pháp script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. tests/gentle.sh
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
-trap 'rm -rf "$dir"' EXIT
+trap 'rm -rf "$dir"; gentle_clean' EXIT
 LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
 # libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
 SQLITE_CC=(); SQLITE_SWIFT=()
@@ -239,6 +240,9 @@ cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tes
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
+# System functions that need root (jobs, application data, keychain, identifiers, canvas size, packages), in a folder of its own, without root.
+cc -std=c11 -D_GNU_SOURCE -DMOC_ROOT_TEST -O1 -g -Wall -Wextra -Werror -Wno-format-truncation -fsanitize=address,undefined tests/rootsys.c iOS/RootSystem.c iOS/RootJobs.c -ldl -lpthread -o "$dir/rootsys"
+mkdir -p "$dir/rootsys.d"; "$dir/rootsys" "$dir/rootsys.d" | tail -1 | grep -q "ROOT SYSTEM OK"
 for u in "$HOME"/.local/share/swiftly/toolchains/*/usr "${SWIFTLY_HOME_DIR:-/none}"/toolchains/*/usr; do cf="$u/lib/swift/linux"; [ -f "$cf/libFoundation.so" ] && break; done
 if [ -f "$cf/libFoundation.so" ]; then
   cc -std=gnu11 -O1 -Wall -Wextra -Werror -I iOS tests/uiloop.c -L "$cf" -Wl,-rpath,"$cf" -lFoundation -lpthread -o "$dir/uiloop"
@@ -316,6 +320,12 @@ cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.
 # Stop reaches every waiting call of Lua/compat/std*, a script leaves environment, signals, limits, folder and children as they were, and ending "the process" ends the script only.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/stdstop.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stdstop"
 mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "STDSTOP OK"
+# Pictures of which only the needed rows are converted give the same answers as whole ones (4000 random calls, every orientation and scale).
+cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null
+"$dir/screenrows" | tail -1 | grep -q "SCREENROWS OK"
+# Finalizers written in Lua never run inside a native function; a memory error of Lua at any point leaves no file open and no leak; Stop ends a read without an end.
+cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
+mkdir -p "$dir/borrowed.d"; "$dir/borrowed" "$dir/borrowed.d" "$PWD"/tests/borrowed/*.lua | tail -1 | grep -q "BORROWED OK"
 echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + luồng chuẩn được bảo vệ (engine cục bộ)"
 
 # 3x) FileDownload (tên an toàn/URL/không ghi đè) + DocumentTools (tìm/thay thường + regex) — Foundation thuần, swiftc THẬT.
@@ -455,6 +465,24 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
 else echo "SKIP: random calls need bwrap"; fi
 echo "PASS: fuzz 12 000 lời gọi hàm engine + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
+
+# 3y1d) The root helper: its loop with broken messages; then the engine without rights and a helper that has them (uid 0 of a user namespace): start, crash, Stop, one application one helper, and every
+#       function that takes a path compared between a folder the engine may use and one only the helper may enter. All in a box where only its own folder can be changed.
+if [ "$(uname)" = Linux ] && command -v bwrap >/dev/null && bwrap --ro-bind / / --dev /dev --unshare-all --unshare-user --uid 0 --gid 0 --cap-add ALL true 2>/dev/null; then
+  mkdir -p "$dir/rhw" "$dir/rho"; rbox=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/rhw" "$dir/rhw" --unshare-all --unshare-user --uid 0 --gid 0 --cap-add ALL --die-with-parent --new-session --setenv HOME "$dir/rhw" --setenv TMPDIR "$dir/rhw")
+  cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -DMOC_ROOT_TEST_PERFORM -I Lua -I iOS tests/roothelper_fuzz.c iOS/RootHelper.c Lua/mocroot.c Lua/moctree.c -lpthread -o "$dir/roothelper_fuzz"
+  "${rbox[@]}" "$dir/roothelper_fuzz" 6000 | tail -1 | grep -q "ROOT FUZZ OK"
+  cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -DMOC_ROOT_ANY_USER -DMOC_ROOT_TEST_SYSTEM -DMOC_ROOT_HELLO=5 -I Lua -I iOS -c iOS/RootHelper.c -o "$dir/rho/helper.o"
+  if [ -f /usr/include/zlib.h ] && [ -f /usr/include/openssl/evp.h ] && cc -xc - -l:libsqlite3.so.0 -o "$dir/rho/sq" 2>/dev/null <<<"int main(void){return 0;}"; then
+    for f in $MZDIR/mz_zip.c $MZDIR/mz_zip_rw.c $MZDIR/mz_strm.c $MZDIR/mz_strm_buf.c $MZDIR/mz_strm_mem.c $MZDIR/mz_strm_split.c $MZDIR/mz_strm_os_posix.c $MZDIR/mz_strm_zlib.c $MZDIR/mz_strm_wzaes.c $MZDIR/mz_strm_pkcrypt.c $MZDIR/mz_os.c $MZDIR/mz_os_posix.c $MZDIR/mz_crypt.c $MZDIR/mz_crypt_openssl.c iOS/ZipBackend.c; do
+      cc -std=c11 -O1 -w -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -c $f -o "$dir/rho/$(basename $f).o"; done
+    cc -std=c11 -O1 -w -D_DEFAULT_SOURCE -I tests/sqlite -I Lua -c third_party/lsqlite3/lsqlite3.c -o "$dir/rho/lsqlite3.o"
+    cc -std=c11 -O1 -DMOC_NO_HOSTSTUB_ZIP -I Lua -I iOS tests/roothelper.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" "$dir"/rho/*.o -l:libsqlite3.so.0 -lz -lcrypto -lm -lpthread -ldl -o "$dir/roothelper" 2>/dev/null
+    "${rbox[@]}" "$dir/roothelper" "$dir/rhw" tests/roothelper/files.lua tests/roothelper/life.lua > "$dir/roothelper.log" || { tail -30 "$dir/roothelper.log"; exit 1; }
+    tail -1 "$dir/roothelper.log" | grep -q "ROOT HELPER OK"
+    echo "PASS: root helper (broken messages, crash, Stop, no orphan, $(grep -c '^ok ' "$dir/roothelper.log") scripts: the same results in a folder only root may enter)"
+  else echo "SKIP: root helper with scripts (needs zlib, OpenSSL and SQLite)"; fi
+else echo "SKIP: root helper needs bwrap"; fi
 
 # 3y2) /api/proc-value|proc-queue|proc-dict: thao tác, base64/byte bất kỳ, lỗi, trần lệnh, đồng thời với script đang chạy.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/procapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/procapi" 2>/dev/null

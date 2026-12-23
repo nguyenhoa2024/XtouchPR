@@ -39,12 +39,28 @@ enum ScriptSource {
         if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > limit {
             return .failure(.tooLarge)
         }
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return .failure(.unreadable) }
+        guard let handle = try? HomeAccess.with(url, { try FileHandle(forReadingFrom: url) }) else { return .failure(.unreadable) }
         defer { try? handle.close() }
         // read(upToCount:) trả nil ở EOF ngay (tệp rỗng) — KHÔNG phải lỗi; chỉ lỗi ném ra mới là unreadable.
         let chunk: Data?
         do { chunk = try handle.read(upToCount: limit + 1) } catch { return .failure(.unreadable) }
         return decode(chunk ?? Data(), limit: limit)
+    }
+
+    /// Files the text path cannot take (over the limit of the editor, not UTF-8 as many old scripts, with zero bytes) run all the same: the engine reads them itself. Bytes and line numbers stay as they are.
+    static let runLimit = 32 * 1024 * 1024
+    static func program(_ url: URL, limit: Int) -> Result<String, ScriptSourceError> {
+        let text = load(url, limit: limit)
+        guard case .failure(let why) = text, why == .tooLarge || why == .notUTF8 || why == .nul,
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])), size.isRegularFile == true, (size.fileSize ?? .max) <= runLimit else { return text }
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            defer { try? handle.close() }
+            if (try? handle.read(upToCount: 1))?.first == 0x1B { return .failure(.bytecode) }
+        }
+        return .success("local f, e = loadfile(\(quoted(url.path))) if not f then error(e, 0) end return f()")
+    }
+    private static func quoted(_ s: String) -> String {
+        "\"" + s.unicodeScalars.map { $0 == "\\" || $0 == "\"" ? "\\\($0)" : $0.value < 32 || $0.value == 127 ? "\\" + String(format: "%03d", $0.value) : String($0) }.joined() + "\""
     }
 
     /// Tệp .lua dưới `root` (đệ quy, bỏ tệp/thư mục ẩn, KHÔNG theo symlink), đường dẫn tương đối, sắp tự nhiên,
