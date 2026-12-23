@@ -14,7 +14,6 @@
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
-#include <string.h>
 #include <time.h>
 
 #include "lua.h"
@@ -246,43 +245,54 @@ static int math_type (lua_State *L) {
 
 /*
 ** {==================================================================
-** Pseudo-Random Number Generator (XtouchPR: not the 'xoshiro256**' of Lua 5.4)
+** XtouchPR: math.random and math.randomseed of the original: Lua 5.3 on top of random() of the C library. The same seed gives the
+** same numbers there and here. The additive feedback generator is kept here, one per Lua state, as random() belongs to the whole
+** process. Without a seed of the script the first numbers are different in every run.
 ** ===================================================================
 */
 
-/*
-** XtouchPR: math.random gives the numbers of Lua 5.3 on Apple systems, so that a script with a fixed seed takes the same steps as before.
-** There 'random' is the additive generator of BSD (r[i] = r[i-3] + r[i-31], 31 bits), started by "minimal standard" numbers, first 310 results dropped.
-*/
-typedef struct { unsigned int r[31]; int f, b; } BsdRandom;
+typedef struct {
+  unsigned int r[31];
+  int f, b;
+} RanState;
 
-static unsigned int bsd_next (BsdRandom *g) {
-  unsigned int v = (g->r[g->f] += g->r[g->b]);
-  g->f = (g->f + 1) % 31; g->b = (g->b + 1) % 31;
+
+static unsigned int nextrand (RanState *g) {
+  unsigned int v = g->r[g->f] += g->r[g->b];
+  g->f = (g->f + 1) % 31;
+  g->b = (g->b + 1) % 31;
   return v >> 1;
 }
 
-static void bsd_seed (BsdRandom *g, unsigned int seed) {
+
+static void setseed (RanState *g, unsigned int seed) {
   int i;
   g->r[0] = seed;
   for (i = 1; i < 31; i++) {
-    int x = (int)g->r[i - 1];
-    if (x == 0) x = 123459876;  /* 0 would stay 0 */
+    long long x = (int)g->r[i - 1];
+    if (x == 0) x = 123459876;
     x = 16807 * (x % 127773) - 2836 * (x / 127773);
-    g->r[i] = (unsigned int)(x < 0 ? x + 0x7fffffff : x);
+    if (x < 0) x += 0x7fffffff;
+    g->r[i] = (unsigned int)x;
   }
-  g->f = 3; g->b = 0;
-  for (i = 0; i < 310; i++) bsd_next(g);
+  g->f = 3;
+  g->b = 0;
+  for (i = 0; i < 310; i++) nextrand(g);
+}
+
+
+static unsigned int makeseed (lua_State *L) {
+  return (unsigned int)time(NULL) * 2654435761u ^ (unsigned int)clock() ^ (unsigned int)((size_t)L >> 4);
 }
 
 
 static int math_random (lua_State *L) {
   lua_Integer low, up;
-  BsdRandom *g = (BsdRandom *)lua_touserdata(L, lua_upvalueindex(1));
-  double r = (double)bsd_next(g) * (1.0 / 2147483648.0);
+  RanState *g = (RanState *)lua_touserdata(L, lua_upvalueindex(1));
+  double r = (double)nextrand(g) * (1.0 / 2147483648.0);
   switch (lua_gettop(L)) {  /* check number of arguments */
     case 0: {  /* no arguments */
-      lua_pushnumber(L, (lua_Number)r);  /* float between 0 and 1 */
+      lua_pushnumber(L, (lua_Number)r);  /* Number between 0 and 1 */
       return 1;
     }
     case 1: {  /* only upper limit */
@@ -299,19 +309,24 @@ static int math_random (lua_State *L) {
   }
   /* random integer in the interval [low, up] */
   luaL_argcheck(L, low <= up, 1, "interval is empty");
-  luaL_argcheck(L, low >= 0 || up <= LUA_MAXINTEGER + low, 1, "interval too large");
+  luaL_argcheck(L, low >= 0 || up <= LUA_MAXINTEGER + low, 1,
+                   "interval too large");
   r *= (double)(up - low) + 1.0;
   lua_pushinteger(L, (lua_Integer)r + low);
   return 1;
 }
 
 
-/* The seed as Lua 5.3 on arm64 converted it: whole part, limited to 64 bits (nan = 0), the low 32 bits of it. */
 static int math_randomseed (lua_State *L) {
-  BsdRandom *g = (BsdRandom *)lua_touserdata(L, lua_upvalueindex(1));
-  lua_Number f = lua_isnone(L, 1) ? (lua_Number)time(NULL) * 1000003 + clock() : luaL_checknumber(L, 1);  /* no argument (Lua 5.4): some seed */
-  lua_Integer n = f != f ? 0 : f >= 9223372036854775808.0 ? LUA_MAXINTEGER : f <= -9223372036854775808.0 ? LUA_MININTEGER : (lua_Integer)f;
-  bsd_seed(g, (unsigned int)(lua_Unsigned)n);
+  RanState *g = (RanState *)lua_touserdata(L, lua_upvalueindex(1));
+  if (lua_isnone(L, 1))
+    setseed(g, makeseed(L));
+  else {
+    lua_Number n = luaL_checknumber(L, 1);
+    lua_Integer i = 0;
+    if (!lua_numbertointeger(n < 0 ? l_mathop(ceil)(n) : l_mathop(floor)(n), &i)) i = n > 0 ? LUA_MAXINTEGER : LUA_MININTEGER;
+    setseed(g, (unsigned int)i);
+  }
   return 0;
 }
 
@@ -327,8 +342,8 @@ static const luaL_Reg randfuncs[] = {
 ** Register the random functions and initialize their state.
 */
 static void setrandfunc (lua_State *L) {
-  BsdRandom *g = (BsdRandom *)lua_newuserdatauv(L, sizeof(BsdRandom), 0);
-  bsd_seed(g, (unsigned int)time(NULL) ^ (unsigned int)((size_t)L >> 4));  /* initialize with a "random" seed */
+  RanState *g = (RanState *)lua_newuserdatauv(L, sizeof(RanState), 0);
+  setseed(g, makeseed(L));
   luaL_setfuncs(L, randfuncs, 1);
 }
 

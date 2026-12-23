@@ -303,7 +303,7 @@ function I.getUserApp()                                                      -- 
 end
 function I.ipaInstall(...) local p = ... p = str(1, p, select('#', ...)) local ok, e = app.install(resource(p)) if ok == true or ok == 1 then return 1 end return 0, e end      -- documented: 1 installed, 0 not
 function I.ipaUninstall(...) local b = ... b = str(1, b, select('#', ...)) if b == '' then return 0, 'ipaUninstall: empty bundle identifier' end local ok, e = app.uninstall(b) if ok == true then return 1 end return 0, e end
-function I.openURL(...) local u = ... u = str(1, u, select('#', ...)):match("^'?(.-)'?$") return quiet(app.open_url(u)) end
+function I.openURL(...) local u = ... u = str(1, u, select('#', ...)):match("^'?(.-)'?$") return app.open_url(u) end
 function I.getProcess()
   local all, e = app.all_procs() if not all then return nil, e end local o = {}
   for i, p in ipairs(all) do local t = {} for k, v in pairs(p) do t[k] = v end t.id, t.pid = p.pid, nil o[i] = t end return o

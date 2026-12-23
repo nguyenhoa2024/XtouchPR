@@ -494,12 +494,11 @@ static void setnodevector (lua_State *L, Table *t, unsigned int size) {
 
 /*
 ** (Re)insert all elements from the hash part of 'ot' into table 't'.
-** XtouchPR: last node first, as in Lua 5.3 (order of 'pairs' for number keys).
 */
 static void reinsert (lua_State *L, Table *ot, Table *t) {
   int j;
   int size = sizenode(ot);
-  for (j = size - 1; j >= 0; j--) {
+  for (j = size - 1; j >= 0; j--) {  /* XtouchPR: from the end, as Lua 5.3 (order of pairs) */
     Node *old = gnode(ot, j);
     if (!isempty(gval(old))) {
       /* doesn't need barrier/invalidate cache, as entry was
@@ -669,8 +668,7 @@ static void luaH_newkey (lua_State *L, Table *t, const TValue *key,
     else if (l_unlikely(luai_numisnan(f)))
       luaG_runerror(L, "table index is NaN");
   }
-  if (ttisnil(value))
-    return;  /* do not insert nil values */
+  /* XtouchPR: t[k] = nil for a new k takes a slot, as in Lua 5.3: it decides when the table is rebuilt (order of pairs, '#' of tables with holes) */
   mp = mainpositionTV(t, key);
   if (!isempty(gval(mp)) || isdummy(t)) {  /* main position is taken? */
     Node *othern;
@@ -846,15 +844,19 @@ void luaH_setint (lua_State *L, Table *t, lua_Integer key, TValue *value) {
 
 
 /*
-** XtouchPR: which of several boundaries '#' gives for a table with holes is as in Lua 5.3, because scripts were written with it:
-** a boundary in the array part if its last element is empty, else one in the hash part. 'alimit' stays the real size.
+** XtouchPR: the boundary Lua 5.3 finds (scripts of the original meet tables with holes, where '#' may give
+** several answers): last slot of the array part, else a binary search in it, else doubling through the hash part.
 */
 static lua_Unsigned hash_search (Table *t, lua_Unsigned j) {
-  lua_Unsigned i = j;  /* i is zero or a present index */
+  lua_Unsigned i = j;  /* zero or a present index */
   j++;
-  while (!isempty(luaH_getint(t, l_castU2S(j)))) {  /* find 'i' and 'j' such that i is present and j is not */
+  while (!isempty(luaH_getint(t, l_castU2S(j)))) {
     i = j;
-    if (j > (lua_Unsigned)LUA_MAXINTEGER / 2) return j;  /* odd table: some present index */
+    if (j > cast(lua_Unsigned, MAX_INT) / 2) {  /* overflow? */
+      i = 1;  /* table was built with bad purposes: resort to linear search */
+      while (!isempty(luaH_getint(t, l_castU2S(i)))) i++;
+      return i - 1;
+    }
     j *= 2;
   }
   while (j - i > 1u) {  /* binary search between them */
@@ -878,10 +880,12 @@ static unsigned int binsearch (const TValue *array, unsigned int i,
 
 
 lua_Unsigned luaH_getn (Table *t) {
-  unsigned int j = luaH_realasize(t);
-  if (j > 0 && isempty(&t->array[j - 1]))
-    return binsearch(t->array, 0, j);
-  return isdummy(t) ? j : hash_search(t, j);
+  unsigned int size = luaH_realasize(t);  /* 'alimit' stays the real size: no hints */
+  if (size > 0 && isempty(&t->array[size - 1]))
+    return binsearch(t->array, 0, size);
+  else if (isdummy(t))
+    return size;
+  else return hash_search(t, size);
 }
 
 

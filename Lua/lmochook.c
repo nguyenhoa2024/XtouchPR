@@ -31,6 +31,10 @@
 #include "lua.h"
 #include "lstate.h"
 #include "lgc.h"
+#include "ldo.h"
+#include "lobject.h"
+#include "lundump.h"
+#include "lzio.h"
 #include "mocpath.h"
 
 #ifndef O_CLOEXEC
@@ -234,3 +238,76 @@ FILE *moc_safe_fopen (const char *fname, const char *mode) {
   if (f == NULL) { e = errno; close(fd); errno = e; }
   return f;
 }
+
+/* 9) Precompiled chunks. The VM trusts bytecode, a damaged or foreign file would crash the app. string.dump (lstrlib.c) therefore ends its text with a mark and a checksum of
+**    what is before it; load, loadfile, dofile and require take binary chunks that carry them, whoever stored them and in whatever run. moc_chunk_load (compat/chunk.c, mode "b!")
+**    loads the program's own chunks from memory without. */
+#define DUMP_MARK "XPR1"
+#define DUMP_TAIL (sizeof(DUMP_MARK) - 1 + 8)
+void moc_dump_tail (const char *s, size_t n, char out[12]);
+LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name);
+
+void moc_dump_tail (const char *s, size_t n, char out[12]) {
+  uint64_t h = 14695981039346656037u;
+  size_t i;
+  for (i = 0; i < n; i++) h = (h ^ (unsigned char)s[i]) * 1099511628211u;
+  memcpy(out, DUMP_MARK, 4);
+  for (i = 0; i < 8; i++) out[4 + i] = (char)(h >> (8 * i));
+}
+typedef struct { const char *s; size_t n; } Whole;
+static const char *whole_reader (lua_State *L, void *ud, size_t *size) {
+  Whole *w = (Whole *)ud;
+  const char *s = w->n ? w->s : NULL;
+  (void)L;
+  *size = w->n;
+  w->n = 0;
+  return s;
+}
+LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name) {
+  size_t n = 1;
+  int c;
+  char tail[12];
+  const char *why = NULL;
+  Whole w;
+  ZIO mem;
+  if (luaZ_sizebuffer(buff) < 1024) luaZ_resizebuffer(L, buff, 1024);
+  luaZ_buffer(buff)[0] = LUA_SIGNATURE[0];  /* already read by the caller */
+  while ((c = zgetc(z)) != EOZ) {
+    if (n >= luaZ_sizebuffer(buff)) {
+      if (luaZ_sizebuffer(buff) >= MAX_SIZE / 2) luaM_toobig(L);
+      luaZ_resizebuffer(L, buff, luaZ_sizebuffer(buff) * 2);
+    }
+    luaZ_buffer(buff)[n++] = cast_char(c);
+  }
+  w.s = luaZ_buffer(buff);
+  if (n < 4 || memcmp(w.s, LUA_SIGNATURE, 4) != 0) why = "not a";  /* the words of Lua 5.3 */
+  else if (n < 5 || w.s[4] != LUAC_VERSION) why = "version mismatch in";
+  else {
+    if (n > DUMP_TAIL) moc_dump_tail(w.s, n - DUMP_TAIL, tail);
+    if (n <= DUMP_TAIL || memcmp(tail, w.s + n - DUMP_TAIL, DUMP_TAIL) != 0) why = "truncated";
+  }
+  if (why) {
+    luaO_pushfstring(L, "%s: %s precompiled chunk", *name == LUA_SIGNATURE[0] ? "binary string" : *name == '@' || *name == '=' ? name + 1 : name, why);
+    luaD_throw(L, LUA_ERRSYNTAX);
+  }
+  w.s++; w.n = n - 1 - DUMP_TAIL;  /* luaU_undump goes on after the first character */
+  luaZ_init(L, &mem, whole_reader, &w);
+  return luaU_undump(L, &mem, name);
+}
+
+/* 10) The original runs a script as a coroutine of its scheduler: coroutine.isyieldable() is true at the top level, coroutine.running() says "not the main one" and
+**     coroutine.yield() lets the other tasks run and comes back without values. Here the script is the main thread; the engine registers a function under moc_main_yield that does
+**     the same (handbook.lua, thread) and lcorolib.c calls it. States without it (settings pages, web calls) behave as plain Lua.
+**     mocuser marks the coroutines a script creates: sys.msleep and the like give control back to whoever resumed those, as in the original. */
+const char moc_main_yield = 0;
+int moc_lua_internal (lua_State *L);
+void moc_co_mark (lua_State *co, int user);
+int moc_co_user (lua_State *L);
+extern int moc_chunk_known (const char *source) __attribute__((weak));
+/* 1: the running C function was called by a part of this program in Lua (chunks "=name", compat/chunk.c). */
+int moc_lua_internal (lua_State *L) {
+  lua_Debug ar;
+  return lua_getstack(L, 1, &ar) && lua_getinfo(L, "S", &ar) && ar.source[0] == '=' && moc_chunk_known && moc_chunk_known(ar.source);
+}
+void moc_co_mark (lua_State *co, int user) { co->mocuser = (lu_byte)user; }
+int moc_co_user (lua_State *L) { return L->mocuser; }

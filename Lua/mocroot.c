@@ -154,7 +154,16 @@ int mp_chmod(const char *p, mode_t m) { TRY(p, chmod(p, m), again(MR_CHMOD, p, m
 int mp_lchmod(const char *p, mode_t m) { TRY(p, lchmod(p, m), again(MR_LCHMOD, p, m, 0)); }
 #endif
 int mp_truncate(const char *p, off_t n) { TRY(p, truncate(p, n), again(MR_TRUNCATE, p, n, 0)); }
-int mp_open(const char *p, int f, mode_t m) { TRY(p, open(p, f, m), again_open(p, f, m)); }
+static int open_once(const char *p, int f, mode_t m) { TRY(p, open(p, f, m), again_open(p, f, m)); }
+/* iOS says "read-only file system" for any name it cannot write to, also when a folder of it does not exist: then that is the reason, as in the original. */
+static void why_read_only(const char *p, int create) {
+    if (errno != EROFS) return;
+    struct stat s; char up[MOC_PATH_MAX]; const char *end = strrchr(p, '/');
+    if (mp_stat(p, &s) == 0) { errno = EROFS; return; }
+    if (errno == ENOTDIR || !create || !end || end == p || (size_t)(end - p) >= sizeof up) { if (create && errno != ENOTDIR) errno = EROFS; return; }
+    memcpy(up, p, (size_t)(end - p)); up[end - p] = 0; if (mp_stat(up, &s) == 0) errno = EROFS;
+}
+int mp_open(const char *p, int f, mode_t m) { int r = open_once(p, f, m); if (r == -1) why_read_only(p, f & O_CREAT); return r; }
 ssize_t mp_readlink(const char *p, char *b, size_t n) {
     MOC_P1(p); if (!shut_out(p)) { ssize_t r = readlink(p, b, n); if (r != -1 || !refused()) return r; }
     return again_text(MR_READLINK, p, b, n);
@@ -170,13 +179,14 @@ DIR *mp_opendir(const char *p) {
     if (!d && fd >= 0) close(fd);
     return d;
 }
-FILE *mp_fopen(const char *p, const char *m) {
+static FILE *fopen_once(const char *p, const char *m) {
     MOC_P1(p); if (!shut_out(p)) { FILE *r = fopen(p, m); if (r || !refused()) return r; }
     int both = strchr(m, '+') != NULL, f = *m == 'r' ? both ? O_RDWR : O_RDONLY : (both ? O_RDWR : O_WRONLY) | O_CREAT | (*m == 'a' ? O_APPEND : O_TRUNC) | (strchr(m, 'x') ? O_EXCL : 0);
     int fd = again_open(p, f, 0666); FILE *r = fd < 0 ? NULL : fdopen(fd, m);
     if (!r && fd >= 0) close(fd);
     return r;
 }
+FILE *mp_fopen(const char *p, const char *m) { FILE *r = fopen_once(p, m); if (!r) why_read_only(p, *m != 'r'); return r; }
 /* mkstemp and mkdtemp write into their argument, which must keep its length: they get the mapped name, and its last six characters are copied back. */
 static int temp(char *t, int folder, mode_t mode) {          /* -1, 0 for a folder, or the descriptor */
     char b[MOC_PATH_MAX]; const char *p = moc_path_map(t, b); size_t n = strlen(p), k = strlen(t); int fd = -1;

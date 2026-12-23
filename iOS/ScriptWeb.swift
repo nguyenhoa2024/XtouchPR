@@ -119,7 +119,13 @@ enum ScriptWeb {
     /// `done`: the result as text, or nil when there is no such page. An exception is an answer too, as in the original.
     static func eval(_ id: Int32, _ js: String, _ done: @escaping (String?) -> Void) {
         guard let page = pages[id] else { done(nil); return }
-        page.view.evaluateJavaScript(js) { value, error in done(error.map { ($0 as NSError).description } ?? text(value)) }
+        page.view.evaluateJavaScript(js) { value, error in done(error.map(words) ?? text(value)) }
+    }
+    /// The original runs in English on every phone.
+    private static func words(_ error: Error) -> String {
+        let e = error as NSError
+        guard e.domain == "WKErrorDomain", e.code == 4 else { return e.description }
+        return e.description.replacingOccurrences(of: e.localizedDescription, with: "A JavaScript exception occurred")
     }
     /// A result as the original gives it: text, objects as JSON, true as "1", nothing as "".
     private static func text(_ value: Any?) -> String {

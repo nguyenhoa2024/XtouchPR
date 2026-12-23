@@ -41,7 +41,7 @@ local function removed(fn) return function() error(fn .. ' has been removed for 
 -- ---------- app ----------
 do
   local old = {} for k, v in pairs(app) do old[k] = v end
-  local function info(bid, what) if N.app then return N.app(bid, what) end end
+  local function info(bid, what, more_) if N.app then return N.app(bid, what, more_) end end
   local function known(bid) if N.app then return N.app(bid, 'bundle') ~= nil end return old.bundle_path(bid) ~= nil end
   if N.front then
     function app.front_bid() local b = N.front() if b then return b end return old.front_bid() end
@@ -58,13 +58,25 @@ do
     local bid = text('app.data_path', 1, 'bundle_id', ...) local p, e = old.data_path(bid) if not p then p = info(bid, 'home') end      -- a system application without a container: /var/mobile
     if p then return p end return nil, e
   end
+  -- What the home screen can show: without services and view services, as in the original.
+  function app.bundles()
+    local all = N.apps and N.apps() if not all then return old.bundles() end
+    local out = {} for _, a in ipairs(all) do if a.id and not a.hidden and a.id ~= 'com.apple.webapp' then out[#out + 1] = a.id end end return list(out)
+  end
+  -- English on every phone, as in the original ("Calculator", "Settings"): its own program knows only English and Chinese, and iOS chooses the names of others by that.
   function app.localized_name(...)
     if select('#', ...) == 0 then return old.localized_name() end
-    local n, e = old.localized_name(text('app.localized_name', 1, nil, ...)) if n then return n end return nil, e or "Failed to get App's localized name"
+    local bid, lang = text('app.localized_name', 1, nil, ...), sys.language() or '' local n, e = info(bid, 'name_in', lang:find('^zh') and lang or 'en') if not n then n, e = old.localized_name(bid) end
+    if n then return n end return nil, e or "Failed to get App's localized name"
   end
-  function app.group_info(...) return old.group_info(text('app.group_info', 1, nil, ...)) end
-  function app.png_data_for_bid(...) return old.png_data_for_bid(text('app.png_data_for_bid', 1, nil, ...)) end
-  function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: nil, as documented
+  function app.group_info(...)
+    local bid = text('app.group_info', 1, nil, ...) if N.app and info(bid, 'bundle') and not info(bid, 'data') then return list({}) end      -- without a container of its own the groups belong to others (Settings: those of Mail)
+    return old.group_info(bid)
+  end
+  function app.png_data_for_bid(...)
+    local bid = text('app.png_data_for_bid', 1, nil, ...) local data = N.icon and known(bid) and N.icon(bid, screen.scale_factor() or 2) if data then return data end return old.png_data_for_bid(bid)
+  end
+  function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: 0.0
   function app.close(...) return old.close(id_or_pid('app.close', ...)) end
   app.kill = app.close
   function app.open_url(...) return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end
@@ -218,7 +230,13 @@ do
   end end
   device.join_wifi_safe, device.join_wifi_unsafe = join('device.join_wifi_safe'), join('device.join_wifi_unsafe') device.join_wifi = device.join_wifi_safe
   function device.disconnect_wifi() local ok = N.wifi_leave and N.wifi_leave() if ok then return true end return false, missing('device.disconnect_wifi') end
-  if N.wifi_now then function device.wifi_info() local t = N.wifi_now() if t then return t end return old.wifi_info() end end
+  if N.wifi_now then
+    local DATES = { addedAt = 1, lastAutoJoined = 1, lastJoined = 1, lastUpdated = 1, prevJoined = 1, WiFiNetworkPasswordModificationDate = 1 }      -- dates are text in the original
+    function device.wifi_info()
+      local t = N.wifi_now() if not t then return old.wifi_info() end
+      for k, v in pairs(t) do if DATES[k] and type(v) == 'number' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v)), math.floor(v % 1 * 1000)) end end return t
+    end
+  end
 end
 
 -- ---------- sys ----------
@@ -258,11 +276,11 @@ end
 -- ---------- clear ----------
 do
   function clear.memory() collectgarbage() collectgarbage() if N.relief then N.relief() end end                                   -- memory of XtouchPR only: iOS does not let one application empty another
-  -- Items of all applications, in the keychain database. With a text: of every access group whose name contains it, as documented ("com.doglobal", a team ID). Without one clear.keychain empties XtouchPR's own items.
+  -- Items of all applications, in the keychain database. With a text: of every access group whose name contains it, as documented ("com.doglobal", a team ID). Without one it is an argument error, as in the original: nothing is deleted by mistake.
   local own_items = clear.keychain
   local function items(fn, spec) local t, e = P.root('keychain', spec) if t then return true, t.gone end return false, fn .. ': ' .. e end
   function clear.all_keychain() return items('clear.all_keychain', { all = true }) end
-  function clear.keychain(...) if (...) == nil then return own_items() end local name = text('clear.keychain', 1, nil, ...) if name == '' then return false, 'clear.keychain: tên rỗng' end if name == app.bid() then return own_items(name) end return items('clear.keychain', { match = name }) end
+  function clear.keychain(...) local name = text('clear.keychain', 1, nil, ...) if name == '' then return false, 'clear.keychain: tên rỗng' end if name == app.bid() then return own_items(name) end return items('clear.keychain', { match = name }) end
   -- Caches and browser cookies of the whole device, not only of XtouchPR, as documented. The icon cache is a matter of its own: "uicache" in os.execute, which restarts SpringBoard.
   local own_caches, own_cookies = clear.caches, clear.cookies
   local function whole(fn, ok, e, spec) local t, why, code = P.root(fn, spec) if t then return true, t.gone end if code == -1 then return ok, e end return false, 'clear.' .. fn .. ': ' .. why end

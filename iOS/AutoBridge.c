@@ -5621,14 +5621,8 @@ static const char *PRELUDE =
  "sys.mtime = sys.mtime or sys.tick\n"
  /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
  "unpack = unpack or table.unpack\n"
- /* Chỉ nạp mã VĂN BẢN: bytecode Lua không được kiểm chứng (có thể làm sập VM) — load/loadfile/dofile ép mode 't'. */
- "do local _load, _loadfile = load, loadfile\n"
- "  function load(chunk, name, mode, ...) if type(chunk) ~= 'string' and type(chunk) ~= 'function' and type(chunk) ~= 'number' then error(\"bad argument #1 to 'load' (function expected, got \" .. type(chunk) .. ')', 2) end if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
- "  if _loadfile then\n"
- "    function loadfile(fn, mode, ...) if select('#',...)>0 then return _loadfile(fn, 't', ...) end return _loadfile(fn, 't') end\n"
- "    function dofile(fn) local f, e = loadfile(fn) if not f then error(e, 2) end return f() end\n"
- "  end\n"
- "end\n" "function sys.sleep(s)\n"
+ /* load, loadfile, dofile are Lua's own: binary chunks need the checksum string.dump writes (Lua/lmochook.c, 9). */
+ "function sys.sleep(s)\n"
  "  assert(type(s)=='number' and s>=0 and s<=math.maxinteger/1000, 'invalid seconds')\n"
  "  return sys.msleep(math.ceil(s*1000.0))\n"
  "end\n"
@@ -5979,10 +5973,10 @@ static const char *PRELUDE =
  "  if package.loaded[name] == nil then package.loaded[name] = true end return package.loaded[name] end\n"
  /* The four searchers of standard Lua; the two for C libraries find nothing. */
  "package.searchers = {\n"
- "  function(name) local ld = package.preload[name] if ld then return ld, ':preload:' end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
+ "  function(name) local ld = package.preload[name] if ld then return ld end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
  "  function(name) local p, why = package.searchpath(name) if not p then return why end\n"
  "    local src, e = file.read(p) if not src then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..tostring(e), 3) end\n"
- "    local f, ce = load(src, '@'..p, 't') if not f then error(ce, 3) end return f, p end,\n"
+ "    local f, ce = load(src, '@'..p) if not f then error(ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
  "function require(name)\n"
@@ -7017,6 +7011,9 @@ static const char k_atexit = 0;
 static const char k_finish = 0;                                       /* bộ lập lịch: chạy nốt tác vụ và chờ sự kiện sau khi luồng chính của script xong */
 static const char k_sealed = 0;                                       /* called once when every library is in place, right before the script runs */
 static int l_hb_sealed(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_sealed); return 0; }
+extern const char moc_main_yield; extern int moc_co_user(lua_State *L);           /* Lua/lmochook.c, 10 */
+static int l_hb_main_yield(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_rawsetp(L, LUA_REGISTRYINDEX, &moc_main_yield); return 0; }
+static int l_hb_user_co(lua_State *L){ lua_pushboolean(L, moc_co_user(L) && lua_isyieldable(L)); return 1; }                      /* running in a coroutine the script made, and it can yield */
 static int l_hb_finish(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_finish); return 0; }
 extern int (moc_host_event_source)(const char *name) __attribute__((weak));   /* 0 = iOS cấp được sự kiện này; NULL = tắt hết khi script xong */
 static int g_event_source;
@@ -7238,7 +7235,7 @@ void moc_auto_warm(void){
     lua_close(L);
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
-    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
+    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;

@@ -230,6 +230,8 @@ static int writer (lua_State *L, const void *b, size_t size, void *ud) {
 }
 
 
+extern void moc_dump_tail (const char *s, size_t n, char out[12]);
+
 static int str_dump (lua_State *L) {
   struct str_Writer state;
   int strip = lua_toboolean(L, 2);
@@ -238,6 +240,11 @@ static int str_dump (lua_State *L) {
   state.init = 0;
   if (l_unlikely(lua_dump(L, writer, &state, strip) != 0))
     return luaL_error(L, "unable to dump given function");
+  {  /* XtouchPR: mark and checksum for load() (lmochook.c, 9) */
+    char tail[12];
+    moc_dump_tail(luaL_buffaddr(&state.B), luaL_bufflen(&state.B), tail);
+    luaL_addlstring(&state.B, tail, sizeof tail);
+  }
   luaL_pushresult(&state.B);
   return 1;
 }
@@ -245,135 +252,12 @@ static int str_dump (lua_State *L) {
 
 
 /*
-** {======================================================
-** METAMETHODS
-** =======================================================
+** XtouchPR: no arithmetic metamethods here, the VM converts strings itself as in Lua 5.3 (ltm.c, strarith)
 */
-
-#if defined(LUA_NOCVTS2N)	/* { */
-
-/* no coercion from strings to numbers */
-
 static const luaL_Reg stringmetamethods[] = {
   {"__index", NULL},  /* placeholder */
   {NULL, NULL}
 };
-
-#else		/* }{ */
-
-static int tonum (lua_State *L, int arg) {
-  if (lua_type(L, arg) == LUA_TNUMBER) {  /* already a number? */
-    lua_pushvalue(L, arg);
-    return 1;
-  }
-  else {  /* check whether it is a numerical string */
-    size_t len;
-    const char *s = lua_tolstring(L, arg, &len);
-    if (s == NULL || lua_stringtonumber(L, s) != len + 1) return 0;
-    if (lua_isinteger(L, -1)) {  /* XtouchPR: as Lua 5.3 of the original, "10" + 5 is 15.0 */
-      lua_Number n = lua_tonumber(L, -1);
-      lua_pop(L, 1);
-      lua_pushnumber(L, n);
-    }
-    return 1;
-  }
-}
-
-
-static void trymt (lua_State *L, const char *mtname) {
-  lua_settop(L, 2);  /* back to the original arguments */
-  if (l_unlikely(lua_type(L, 2) == LUA_TSTRING ||
-                 !luaL_getmetafield(L, 2, mtname)))
-    luaL_error(L, "attempt to perform arithmetic on a %s value",  /* XtouchPR: wording of Lua 5.3 */
-                  lua_typename(L, lua_type(L, tonum(L, 1) ? 2 : 1)));
-  lua_insert(L, -3);  /* put metamethod before arguments */
-  lua_call(L, 2, 1);  /* call metamethod */
-}
-
-
-static int arith (lua_State *L, int op, const char *mtname) {
-  if (tonum(L, 1) && tonum(L, 2))
-    lua_arith(L, op);  /* result will be on the top */
-  else
-    trymt(L, mtname);
-  return 1;
-}
-
-
-static int arith_add (lua_State *L) {
-  return arith(L, LUA_OPADD, "__add");
-}
-
-static int arith_sub (lua_State *L) {
-  return arith(L, LUA_OPSUB, "__sub");
-}
-
-static int arith_mul (lua_State *L) {
-  return arith(L, LUA_OPMUL, "__mul");
-}
-
-static int arith_mod (lua_State *L) {
-  return arith(L, LUA_OPMOD, "__mod");
-}
-
-static int arith_pow (lua_State *L) {
-  return arith(L, LUA_OPPOW, "__pow");
-}
-
-static int arith_div (lua_State *L) {
-  return arith(L, LUA_OPDIV, "__div");
-}
-
-static int arith_idiv (lua_State *L) {
-  return arith(L, LUA_OPIDIV, "__idiv");
-}
-
-static int arith_unm (lua_State *L) {
-  return arith(L, LUA_OPUNM, "__unm");
-}
-
-
-/* XtouchPR: bitwise operators accept numerical strings, as in Lua 5.3 (5.4 dropped it). */
-static int bitop (lua_State *L, int op, const char *mtname) {
-  int i;
-  for (i = 1; i <= 2; i++) {
-    size_t len;
-    const char *s;
-    if (lua_type(L, i) == LUA_TNUMBER) { lua_pushvalue(L, i); continue; }
-    s = lua_type(L, i) == LUA_TSTRING ? lua_tolstring(L, i, &len) : NULL;
-    if (s == NULL || lua_stringtonumber(L, s) != len + 1) {
-      if (s == NULL && luaL_getmetafield(L, i, mtname)) { lua_pushvalue(L, 1); lua_pushvalue(L, 2); lua_call(L, 2, 1); return 1; }
-      return luaL_error(L, "attempt to perform bitwise operation on a %s value", luaL_typename(L, i));
-    }
-  }
-  if (op == LUA_OPBNOT) lua_pop(L, 1);
-  lua_arith(L, op);
-  return 1;
-}
-static int bit_and (lua_State *L) { return bitop(L, LUA_OPBAND, "__band"); }
-static int bit_or (lua_State *L) { return bitop(L, LUA_OPBOR, "__bor"); }
-static int bit_xor (lua_State *L) { return bitop(L, LUA_OPBXOR, "__bxor"); }
-static int bit_shl (lua_State *L) { return bitop(L, LUA_OPSHL, "__shl"); }
-static int bit_shr (lua_State *L) { return bitop(L, LUA_OPSHR, "__shr"); }
-static int bit_not (lua_State *L) { return bitop(L, LUA_OPBNOT, "__bnot"); }
-
-
-static const luaL_Reg stringmetamethods[] = {
-  {"__band", bit_and}, {"__bor", bit_or}, {"__bxor", bit_xor},
-  {"__shl", bit_shl}, {"__shr", bit_shr}, {"__bnot", bit_not},
-  {"__add", arith_add},
-  {"__sub", arith_sub},
-  {"__mul", arith_mul},
-  {"__mod", arith_mod},
-  {"__pow", arith_pow},
-  {"__div", arith_div},
-  {"__idiv", arith_idiv},
-  {"__unm", arith_unm},
-  {"__index", NULL},  /* placeholder */
-  {NULL, NULL}
-};
-
-#endif		/* } */
 
 /* }====================================================== */
 
@@ -872,8 +756,16 @@ static int str_match (lua_State *L) {
 typedef struct GMatchState {
   const char *src;  /* current position */
   const char *p;  /* pattern */
+  const char *lastmatch;  /* end of last match */
+  int lastempty;  /* XtouchPR: the last match was empty */
   MatchState ms;  /* match state */
 } GMatchState;
+
+
+/* XtouchPR: in Lua 5.3.2, the Lua of the original, an empty match right behind another match counts: ("abc"):gsub("%w*", "x") is "xx", ("a,b"):gmatch("[^,]*") gives "a", "",
+** "b", "". Scripts are written for that; the parts of this program in Lua (chunks "=name", Lua/compat/chunk.c) expect the rule of 5.4. */
+extern int moc_lua_internal (lua_State *L);
+#define moc_as53(L)	(!moc_lua_internal(L))
 
 
 static int gmatch_aux (lua_State *L) {
@@ -883,8 +775,9 @@ static int gmatch_aux (lua_State *L) {
   for (src = gm->src; src <= gm->ms.src_end; src++) {
     const char *e;
     reprepstate(&gm->ms);
-    if ((e = match(&gm->ms, src, gm->p)) != NULL) {  /* XtouchPR: as Lua 5.3.0, an empty match right after a match counts: "ab,c" has 4 of [^,]* */
-      gm->src = e == src ? e + 1 : e;  /* empty match: go on at the next position */
+    if ((e = match(&gm->ms, src, gm->p)) != NULL && (e != gm->lastmatch || (!gm->lastempty && moc_as53(L)))) {
+      gm->lastempty = (e == src);
+      gm->src = gm->lastmatch = e;
       return push_captures(&gm->ms, src, e);
     }
   }
@@ -896,14 +789,14 @@ static int gmatch (lua_State *L) {
   size_t ls, lp;
   const char *s = luaL_checklstring(L, 1, &ls);
   const char *p = luaL_checklstring(L, 2, &lp);
-  size_t init = posrelatI(luaL_optinteger(L, 3, 1), ls) - 1;
+  size_t init = lua_isnoneornil(L, 3) || moc_as53(L) ? 0 : posrelatI(luaL_checkinteger(L, 3), ls) - 1;  /* XtouchPR: no third argument in Lua 5.3 */
   GMatchState *gm;
   lua_settop(L, 2);  /* keep strings on closure to avoid being collected */
   gm = (GMatchState *)lua_newuserdatauv(L, sizeof(GMatchState), 0);
   if (init > ls)  /* start after string's end? */
     init = ls + 1;  /* avoid overflows in 's + init' */
   prepstate(&gm->ms, L, s, ls, p, lp);
-  gm->src = s + init; gm->p = p;
+  gm->src = s + init; gm->p = p; gm->lastmatch = NULL; gm->lastempty = 0;
   lua_pushcclosure(L, gmatch_aux, 3);
   return 1;
 }
@@ -984,6 +877,8 @@ static int str_gsub (lua_State *L) {
   size_t srcl, lp;
   const char *src = luaL_checklstring(L, 1, &srcl);  /* subject */
   const char *p = luaL_checklstring(L, 2, &lp);  /* pattern */
+  const char *lastmatch = NULL;  /* end of last match */
+  int lastempty = 0;  /* XtouchPR: see moc_as53 */
   int tr = lua_type(L, 3);  /* replacement type */
   lua_Integer max_s = luaL_optinteger(L, 4, srcl + 1);  /* max replacements */
   int anchor = (*p == '^');
@@ -1002,12 +897,12 @@ static int str_gsub (lua_State *L) {
   while (n < max_s) {
     const char *e;
     reprepstate(&ms);  /* (re)prepare state for new match */
-    if ((e = match(&ms, src, p)) != NULL) {  /* match? */
+    if ((e = match(&ms, src, p)) != NULL && (e != lastmatch || (!lastempty && moc_as53(L)))) {  /* match? */
       n++;
+      lastempty = (e == src);
       changed = add_value(&ms, &b, src, e, tr) | changed;
+      src = lastmatch = e;
     }
-    if (e != NULL && e > src)  /* XtouchPR: as Lua 5.3.0, also an empty match right after a match is replaced */
-      src = e;
     else if (src < ms.src_end)  /* otherwise, skip one character */
       luaL_addchar(&b, *src++);
     else break;  /* end of subject */
@@ -1131,7 +1026,12 @@ static int lua_number2strx (lua_State *L, char *buff, int sz,
 
 
 /* valid flags in a format specification */
-#define L_FMTFLAGS	"-+ #0"
+#if !defined(L_FMTFLAGSF)
+
+/* valid flags for a, A, e, E, f, F, g, and G conversions */
+#define L_FMTFLAGSF	"-+#0 "
+
+#endif
 
 
 /*
@@ -1202,26 +1102,21 @@ static const char *get2digits (const char *s) {
 }
 
 
-/*
-** Get a conversion specification and copy it to 'form'.
-** Return the address of its last character.
-** XtouchPR: the rules of Lua 5.3: up to five flags, width and precision of two digits, for every conversion ("%05s" is right).
-*/
+/* XtouchPR: the check of Lua 5.3: any flag with any conversion ("%05s", "%+x"), at most two digits of width and of precision. */
 static const char *getformat (lua_State *L, const char *strfrmt,
                                             char *form) {
-  const char *p = strfrmt + strspn(strfrmt, L_FMTFLAGS);  /* skip flags */
-  size_t len;
-  if ((size_t)(p - strfrmt) >= sizeof(L_FMTFLAGS))
+  const char *p = strfrmt;
+  p += strspn(p, L_FMTFLAGSF);  /* skip flags */
+  if ((size_t)(p - strfrmt) >= sizeof(L_FMTFLAGSF))
     luaL_error(L, "invalid format (repeated flags)");
   p = get2digits(p);  /* skip width */
   if (*p == '.')
     p = get2digits(p + 1);  /* skip precision */
   if (isdigit(uchar(*p)))
     luaL_error(L, "invalid format (width or precision too long)");
-  len = (size_t)(p - strfrmt) + 1;  /* adds following character (should be the specifier) */
   *(form++) = '%';
-  memcpy(form, strfrmt, len * sizeof(char));
-  *(form + len) = '\0';
+  memcpy(form, strfrmt, ((size_t)(p - strfrmt) + 1) * sizeof(char));
+  *(form + (p - strfrmt) + 1) = '\0';
   return p;
 }
 
@@ -1265,8 +1160,7 @@ static int str_format (lua_State *L) {
           nb = l_sprintf(buff, maxitem, form, (int)luaL_checkinteger(L, arg));
           break;
         }
-        case 'd': case 'i': case 'u':
-        case 'o': case 'x': case 'X': {
+        case 'd': case 'i': case 'u': case 'o': case 'x': case 'X': {
           lua_Integer n = luaL_checkinteger(L, arg);
           addlenmod(form, LUA_INTEGER_FRMLEN);
           nb = l_sprintf(buff, maxitem, form, (LUAI_UACINT)n);
@@ -1297,8 +1191,6 @@ static int str_format (lua_State *L) {
           break;
         }
         case 'q': {
-          if (form[2] != '\0')  /* modifiers? */
-            return luaL_error(L, "specifier '%%q' cannot have modifiers");
           addliteral(L, &b, arg);
           break;
         }
@@ -1308,7 +1200,7 @@ static int str_format (lua_State *L) {
           if (form[2] == '\0')  /* no modifiers? */
             luaL_addvalue(&b);  /* keep entire string */
           else {
-            if (strchr(form, '.') == NULL && l >= 100) {
+              if (strchr(form, '.') == NULL && l >= 100) {
               /* no precision and string is too long to be formatted */
               luaL_addvalue(&b);  /* keep entire string */
             }
@@ -1320,7 +1212,7 @@ static int str_format (lua_State *L) {
           break;
         }
         default: {  /* also treat cases 'pnLlh' */
-          return luaL_error(L, "invalid option '%s' to 'format'", form);  /* XtouchPR: the words of Lua 5.3 */
+          return luaL_error(L, "invalid option '%%%c' to 'format'", *(strfrmt - 1));  /* XtouchPR: the words of Lua 5.3 */
         }
       }
       lua_assert(nb < maxitem);
@@ -1712,6 +1604,7 @@ static int str_unpack (lua_State *L) {
   const char *data = luaL_checklstring(L, 2, &ld);
   size_t pos = posrelatI(luaL_optinteger(L, 3, 1), ld) - 1;
   int n = 0;  /* number of results */
+  int past = 0;
   luaL_argcheck(L, pos <= ld, 3, "initial position out of string");
   initheader(L, &h);
   while (*fmt != '\0') {
@@ -1762,10 +1655,9 @@ static int str_unpack (lua_State *L) {
       }
       case Kzstr: {
         size_t len = strlen(data + pos);
-        luaL_argcheck(L, pos + len < ld, 2,
-                         "unfinished string for format 'z'");
         lua_pushlstring(L, data + pos, len);
         pos += len + 1;  /* skip string plus final '\0' */
+        if (pos > ld) { pos = ld; past = 1; }  /* XtouchPR: the end of the data ends the string too, as in Lua 5.3.1 */
         break;
       }
       case Kpaddalign: case Kpadding: case Knop:
@@ -1774,7 +1666,7 @@ static int str_unpack (lua_State *L) {
     }
     pos += size;
   }
-  lua_pushinteger(L, pos + 1);  /* next position */
+  lua_pushinteger(L, pos + 1 + past);  /* next position */
   return n + 1;
 }
 

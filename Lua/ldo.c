@@ -991,13 +991,15 @@ static void checkmode (lua_State *L, const char *mode, const char *x) {
 }
 
 
+extern LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name);
+
 static void f_parser (lua_State *L, void *ud) {
   LClosure *cl;
   struct SParser *p = cast(struct SParser *, ud);
   int c = zgetc(p->z);  /* read first character */
   if (c == LUA_SIGNATURE[0]) {
     checkmode(L, p->mode, "binary");
-    cl = luaU_undump(L, p->z, p->name);
+    cl = p->mode && strcmp(p->mode, "b!") == 0 ? luaU_undump(L, p->z, p->name) : moc_undump(L, p->z, &p->buff, p->name);  /* XtouchPR: lmochook.c, 9 */
   }
   else {
     checkmode(L, p->mode, "text");

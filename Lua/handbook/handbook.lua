@@ -177,7 +177,18 @@ add(file, 'mkdir_p', function(p, uid, gid, mode)
   if not m or m < 0 or m > 4095 then return false, 'quyền không hợp lệ' end
   return P.mkdir_p(p, m, math.tointeger(tonumber(uid)), math.tointeger(tonumber(gid)))                 -- owner and rights of the folders it makes
 end)
-function sys.mkdir_p(p) return file.mkdir_p(p) end                                                  -- 0777 as documented; an existing regular file is an error
+-- 0777 as documented; an existing regular file is an error. The reason is the description of an NSError, as in the original.
+function sys.mkdir_p(...)
+  local p = ... if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then error(("bad argument #1 to 'sys.mkdir_p' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end
+  local ok, e = file.mkdir_p(p) if ok then return ok end if p == '' then return false, 'Error Domain=NSCocoaErrorDomain Code=512 "The file “” couldn’t be saved." UserInfo={NSFilePath=}' end
+  local at = p for i in p:gmatch('()/') do local up = p:sub(1, i - 1) local kind = up ~= '' and lfs.attributes(up, 'mode') if kind and kind ~= 'directory' then at = up break end end      -- the part that is no folder
+  local no = ({ ['Operation not permitted'] = 1, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Read-only file system'] = 30 })[e] or 2
+  local name, folder = at:match('([^/]*)/*$'), at:gsub('/*[^/]*/*$', ''):match('([^/]*)$')
+  local code, words = 512, ('The file “%s” couldn’t be saved in the folder “%s”.'):format(name, folder)
+  if no == 17 then code, words = 516, words:sub(1, -2) .. ' because a file with the same name already exists.' elseif no == 30 then code, words = 642, ('You can’t save the file “%s” because the volume “%s” is read only.'):format(name, folder)
+  elseif no == 1 or no == 13 then code, words = 513, ('You don’t have permission to save the file “%s” in the folder “%s”.'):format(name, folder) end
+  return false, ('Error Domain=NSCocoaErrorDomain Code=%d "%s" UserInfo={NSFilePath=%s, NSUnderlyingError=0x0 {Error Domain=NSPOSIXErrorDomain Code=%d "%s"}}'):format(code, words, at, no, e)
+end
 
 -- Sao chép, di chuyển, xoá cả cây. Liên kết được chép thành liên kết, không đi theo; đích là ĐÚNG đường dẫn cuối, không phải "thư mục chứa".
 local link_info, fs = lfs.symlinkattributes, {}
@@ -323,7 +334,7 @@ local function walk(dir)                                                   -- li
   local out = {} for _, x in ipairs(all) do local t = x[2] & 0xF000 if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { dir .. '/' .. x[1], x[1] } end end return out
 end
 add(file, 'zip', function(target, list, password)
-  if type(target) ~= 'string' or target == '' then return false, 'đường dẫn zip không hợp lệ' end
+  if type(target) ~= 'string' then error(("bad argument #1(zip_path) to 'file.zip' (string expected, got %s)"):format(target == nil and list == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'Failed to open .zip' end
   if type(list) ~= 'string' and type(list) ~= 'table' then error(("bad argument #2(files_path) to 'file.zip' (string.table expected, got %s)"):format(list == nil and 'no value' or type(list)), 2) end
   -- a path: the file, or the folder with its name; a list: paths or { path, name in the archive }. What does not exist is left out.
   local all = {} for i, e in ipairs(type(list) == 'string' and { list } or list) do
@@ -348,9 +359,10 @@ add(file, 'zip', function(target, list, password)
   return true
 end)
 add(file, 'unzip', function(source, target, password)
-  if type(source) ~= 'string' or type(target) ~= 'string' or target == '' then return false, 'đường dẫn không hợp lệ' end
+  if type(source) ~= 'string' then error(("bad argument #1(zip_path) to 'file.unzip' (string expected, got %s)"):format(source == nil and target == nil and 'no value' or type(source)), 2) end
+  if type(target) ~= 'string' then error(("bad argument #2(dst_path) to 'file.unzip' (string expected, got %s)"):format(target == nil and password == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'đường dẫn không hợp lệ' end
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
-  local z, err = zip.open(source, zip.RDONLY, password) if not z then return false, err end
+  local z = zip.open(source, zip.RDONLY, password) if not z then return false, 'Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open zip file}' end
   local made, why = P.mkdir_p(target, 493) if not made then z:close() return false, why end
   local ok, a, b = pcall(z.extract, z, target, 493) z:close()                                           -- 0755 như tài liệu
   if not ok then return false, tostring(a) end if not a then return false, tostring(b) end
@@ -361,11 +373,12 @@ end)
 -- "Luồng" là coroutine chạy xen kẽ trên MỘT lua_State: đổi lượt ở sys.msleep, thread.wait và các hàm chờ mạng/hộp thoại. Sự kiện và hẹn giờ cũng chạy như tác vụ.
 -- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
-  local raw, nap, now, YIELD = sys.msleep, P.nap, P.elapsed, {}
-  local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
+  local raw, nap, now, user_co, YIELD = sys.msleep, P.nap, P.elapsed, P.user_co, {}
+  local tasks, timers, fired, events, nid, cur, me, pumping = {}, {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
   local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
+  local IDLE = 10                                                                      -- ms until a task that called coroutine.yield() goes on
   local function newid() nid = nid + 1 return nid end
-  local function need(fn, what) if type(fn) ~= 'function' then error(what .. ': cần hàm', 3) end end
+  local function wrong(i, label, fn, want, v, n) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, label, fn, want, n < i and 'no value' or type(v)), 3) end      -- the words of the original
   local function ids(t) local l = {} for id in next, t do l[#l + 1] = id end table.sort(l) return l end
   local function spawn(fn, onerr, ...) local id = newid() tasks[id] = { co = coroutine.create(fn), wake = 0, onerr = onerr, args = table.pack(...) } return id end
   local function close(t)                                                              -- chạy __close của tác vụ bị huỷ hoặc chết vì lỗi: yêu cầu mạng dở dang được huỷ, ngón được nhả
@@ -384,13 +397,13 @@ do
       if t.onerr then spawn(t.onerr, nil, y) else error(y, 0) end                                                              -- tài liệu: không có hàm xử lý lỗi thì ném lỗi
     elseif coroutine.status(t.co) == 'dead' then
       tasks[id] = nil if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
-    else t.wake = y == YIELD and wake or now() end
+    else t.wake = y == YIELD and wake or now() + IDLE end
   end
   local function round()
     local t0 = now() if center then center() end
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
-        if t.every then t.due = t0 + t.every else timers[id] = nil end t.task = spawn(t.fn, nil) end end
+        if t.every then t.due = t0 + t.every else timers[id] = nil fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
     for name, ev in next, events do
       if ev.busy then for _, id in ipairs(ev.busy) do if tasks[id] then goto continue end end ev.busy = nil end               -- xong giá trị trước mới lấy giá trị sau: giữ đúng thứ tự
       if next(ev.list) and proc_queue_size(name) > 0 then
@@ -410,12 +423,16 @@ do
     for _, t in next, tasks do due = math.min(due, t.wake - t0) end for _, t in next, timers do due = math.min(due, t.due - t0) end
     if due > 0 then nap(math.max(due, 0.2)) end
   end
-  function sys.msleep(ms)
-    local n = tonumber(ms) if not n then return raw(ms) end if n ~= n then n = 0 end
+  function sys.msleep(...)
+    local ms = ...
+    local n = tonumber(ms) if not n then wrong(1, 'millisecond', 'sys.msleep', 'number', ms, select('#', ...)) end if n ~= n then n = 0 end
     if off or blocking then return raw(n) end
+    if user_co() then                                                                  -- a coroutine of the script's own: as in the original, whoever resumed it gets control (and a 0) until the time is over
+      local stop_at = now() + n while now() < stop_at do if cur == 0 then pump() end coroutine.yield(0) end return
+    end
     if cur ~= 0 then
       if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now() + n) return end
-      return raw(n)                                                                    -- coroutine riêng của script lồng trong tác vụ: không nhường nhầm cho nó
+      return raw(n)                                                                    -- inside a callback of gsub, sort…
     end
     if pumping or idle() then return raw(n) end
     local stop_at = now() + n
@@ -426,17 +443,25 @@ do
   end
   function thread.current_id() return cur == 0 and 1 or cur end
   function thread.dispatch(fn, onerr, ...)
-    need(fn, 'thread.dispatch')
+    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, fn == nil and onerr == nil and select('#', ...) == 0 and 0 or 1) end
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
     return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
   end
   thread.run = thread.dispatch
-  function thread.kill(id) local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) end return true end
+  local finish
+  function thread.kill(id)                                                             -- nil: the running task
+    if id == nil then id = cur == 0 and 1 or cur elseif not tonumber(id) then wrong(1, 'thread_id', 'thread.kill', 'number', id, 1) end id = tonumber(id)
+    if id == 1 and cur == 0 then finish() os.exit() end                                -- the script itself ends, its tasks go on
+    local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) return true end
+    if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield() end return true                          -- itself: ends here, step() closes it
+  end
+  function thread.exit(id) return thread.kill(id) end
   function thread.wait(id, timeout)
     local t0 = now() local limit = timeout ~= nil and (tonumber(timeout) or error('thread.wait: thời gian chờ phải là số giây', 2)) * 1000 or math.huge
+    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, 1) end id = tonumber(id)
+    if id == (cur == 0 and 1 or cur) then error('thread.wait: cannot wait for current thread', 2) end
     if tasks[id] == nil then return true end
-    if id == cur then error('thread.wait: tác vụ không thể chờ chính nó', 2) end
-    if cur ~= 0 and me.co ~= coroutine.running() then error('thread.wait: không chờ được từ coroutine lồng trong tác vụ', 2) end
+    if user_co() then while tasks[id] do if now() - t0 >= limit then return false end if cur == 0 then pump() end if tasks[id] then coroutine.yield(0) end end return true end
     if cur ~= 0 and not coroutine.isyieldable() then error('thread.wait: attempt to yield across a C-call boundary', 2) end           -- inside gsub/table.sort callbacks we cannot yield, waiting would hang
     while tasks[id] do
       local left = limit - (now() - t0) if left <= 0 then return false end
@@ -445,15 +470,15 @@ do
     return true
   end
   function thread.register_event(name, fn, onerr)
-    name = str(name, 1, 'thread.register_event') need(fn, 'thread.register_event') if onerr ~= nil then need(onerr, 'thread.register_event') end
+    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, 2) end
+    if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
     local ev = events[name] if not ev then ev = { list = {} } events[name] = ev end
     local id = newid() ev.list[id] = { fn = fn, onerr = onerr } return id
   end
-  function thread.unregister_event(name, id)
-    local ev = events[name] if not ev then return false end
+  function thread.unregister_event(name, id)                                           -- true also when there is nothing to take away
+    local ev = events[name] if not ev then return true end
     if id == nil then events[name] = nil return true end
-    if not ev.list[id] then return false end
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
   end
   -- Phần mở rộng của XtouchPR
@@ -462,8 +487,26 @@ do
     for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] if h then n = n + 1 if h.fn(...) == true then thread.unregister_event(name, id) end end end
     return n
   end
-  function thread.timer_start(ms, fn, every) need(fn, 'thread.timer_start') ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn } return id end
-  function thread.timer_stop(id) if not timers[id] then return false end timers[id] = nil return true end
+  local function start(ms, fn, every, onerr)
+    if type(fn) ~= 'function' then error('thread.timer_start: cần hàm', 3) end ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end
+    local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn, onerr = onerr } return id
+  end
+  -- thread.timer_start(seconds, function[, error callback]): once, as in the original. A boolean in the third place is the older form of XtouchPR: (ms, function, repeat).
+  function thread.timer_start(time, fn, onerr)
+    if type(onerr) == 'boolean' then return start(time, fn, onerr) end
+    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, 2) end
+    if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
+    return start(tonumber(time) * 1000, fn, false, onerr)
+  end
+  function thread.timer_stop(id)                                                       -- a timer that has fired answers true once, as in the original
+    if id == nil or not tonumber(id) then return thread.kill(id) end id = tonumber(id)
+    if fired[id] then fired[id] = nil return true end if not timers[id] then return false end timers[id] = nil return true
+  end
+  function thread.yield(...)                                                            -- the other tasks run once; no pause
+    if user_co() then return coroutine.yield(...) end if cur == 0 then return pump() end
+    if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now()) end
+  end
+  P.main_yield(function() if pumping or off then return end pump() if not idle() then pause(IDLE) else nap(IDLE) end end)       -- coroutine.yield() at the top level of the script (Lua/lmochook.c, 10)
   local function pending() return #ids(tasks) + #ids(timers) end
   function thread.pump() pump() return pending() end
   -- Names of the original outside its handbook; what they do there could not be compared (docs/COMPAT-STD.md).
@@ -471,7 +514,7 @@ do
   function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
   function thread.set_strict_sleep(on) strict = on ~= false end
   function thread.set_daemon(id, on) if type(id) ~= 'number' then id, on = cur, id end local t = tasks[id] if not t then return false end t.daemon = on ~= false return true end      -- the script may end while it runs
-  function thread.center_loop_set(fn) if fn ~= nil then need(fn, 'thread.center_loop_set') end center = fn end             -- called before every round of the scheduler
+  function thread.center_loop_set(fn) if fn ~= nil and type(fn) ~= 'function' then wrong(1, 'callback', 'thread.center_loop_set', 'function', fn, 1) end center = fn end             -- called before every round of the scheduler
   function thread.notify(id) local t = tasks[id] if not t then return false end t.wake = 0 return true end                 -- ends the current sleep of a task
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
@@ -479,10 +522,13 @@ do
     while true do pump() if pending() == 0 then return end local left = ms - (now() - t0) if left <= 0 then return end pause(math.min(left, 100)) end
   end
   timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
-    after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
+    after = function(ms, fn) return start(ms, fn, false) end, every = function(ms, fn) return start(ms, fn, true) end, cancel = thread.timer_stop }
   local function once() for _, t in next, timers do if not t.every then return true end end end
   local function busy() for _, t in next, tasks do if not t.daemon then return true end end end
-  P.finish(function() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end)
+  function finish() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end
+  P.finish(finish)
+  -- sys.sleep(seconds): fractions count, a negative time is none.
+  function sys.sleep(s) local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, 1) end return sys.msleep(n * 1000) end
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------
@@ -524,6 +570,7 @@ do
   end
   local rnd = sys.rnd function sys.rnd(...) if select('#', ...) == 0 then return P.random32() end return rnd(...) end
   function sys.net_time(timeout, limit)                                                                 -- giây Unix, 0 khi không lấy được
+    if timeout ~= nil and not tonumber(timeout) and not (type(timeout) == 'string' and timeout:find('://', 1, true)) then error(("bad argument #1 to 'sys.net_time' (opt.number expected, got %s)"):format(type(timeout)), 2) end
     local url = 'https://www.apple.com' if type(timeout) == 'string' then url, timeout = timeout, limit end
     local code, head = http.head(url, timeout == nil and 2 or timeout) if code == -1 or not head then return 0 end
     for k, v in pairs(json.decode(head) or {}) do if tostring(k):lower() == 'date' then return sys.parse_http_date(tostring(v)) or 0 end end
@@ -560,7 +607,7 @@ IS_TROLLSTORE_EDITION = P.trollstore == true XXT_IS_TROLLSTORE_EDITION = IS_TROL
 
 -- ---------- sys / screen / môi trường ----------
 get_elapsed_ms = get_elapsed_ms or P.elapsed                                                        -- không tính thời gian tạm dừng
-jbroot = jbroot or function(p) return p end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
+jbroot = jbroot or function(p) if p == nil then return '/' end if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'jbroot' (string expected, got %s)"):format(type(p)), 2) end return tostring(p) end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
 rootfs = rootfs or function(p) return p end
 add(screen, 'unrotate_xy', function(x, y, orien)
   x, y, orien = tonumber(x), tonumber(y), math.tointeger(tonumber(orien))
@@ -622,11 +669,13 @@ do
       body, mime = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
+    local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
     for k,v in pairs(o.headers or {}) do
-      if tostring(k):lower() ~= 'content-type' then headers[k] = v
+      local low = tostring(k):lower() if low == 'accept-language' then lang = nil end
+      if low ~= 'content-type' then headers[k] = v
       elseif not o.multipart then headers[k], mime = v, nil end
     end
-    if mime then headers['Content-Type'] = mime end
+    if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
     return raw and url or P.escape_url(url), headers, body
   end
   P.http_prepare = prepare
@@ -641,7 +690,7 @@ do
         local sent, total, received, expected = job:event()
         if sent then
           progress{count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
-                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=expected}
+                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected}
           job:ack(false)
         end
       end
@@ -655,8 +704,14 @@ do
     local out = {} for k, v in pairs(h) do out[#out+1] = '  ' .. quoted(k) .. ' : ' .. quoted(v) end
     return '{\n' .. table.concat(out, ',\n') .. '\n}'
   end
+  -- The original runs in English on every phone: the words of the system for its error numbers.
+  local WORDS = { ['-1'] = 'unknown error', ['-999'] = 'cancelled', ['-1000'] = 'bad URL', ['-1001'] = 'The request timed out.', ['-1002'] = 'unsupported URL', ['-1003'] = 'A server with the specified hostname could not be found.', ['-1004'] = 'Could not connect to the server.',
+    ['-1005'] = 'The network connection was lost.', ['-1006'] = 'The DNS lookup failed.', ['-1007'] = 'too many HTTP redirects', ['-1008'] = 'resource unavailable', ['-1009'] = 'The Internet connection appears to be offline.', ['-1011'] = 'There was a bad response from the server.',
+    ['-1014'] = 'zero byte resource', ['-1015'] = 'cannot decode raw data', ['-1016'] = 'cannot decode content data', ['-1017'] = 'cannot parse response', ['-1018'] = 'International roaming is currently off.', ['-1020'] = 'A data connection is not currently allowed.',
+    ['-1022'] = 'The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.', ['-1100'] = 'The requested URL was not found on this server.', ['-1102'] = 'You do not have permission to access the requested resource.',
+    ['-1200'] = 'An SSL error has occurred and a secure connection to the server cannot be made.', ['-1201'] = 'The certificate for this server has expired.', ['-1202'] = 'The certificate for this server is invalid.', ['-1203'] = 'The certificate for this server was signed by an unknown certifying authority.', ['-1204'] = 'The certificate for this server is not yet valid.' }
   function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
-    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = WORDS[no] or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
     return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
   end
   local function limited(v, name)                                                                 -- argument 2: seconds
@@ -676,6 +731,7 @@ do
       if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
+        if headers ~= nil and type(headers) ~= 'table' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table only
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
           return send(method, {url=url, headers=timeout, timeout=headers or 30}, false, true)
         elseif type(timeout) == 'string' and (method == 'POST' or method == 'PUT') then
@@ -708,20 +764,26 @@ function http.download(url, path, timeout, resume, callback, chunk)
   if type(timeout) == 'table' or (timeout == nil and type(resume) == 'number') then
     headers, timeout, resume = timeout, resume, false
   end
-  local job <close>, err = P.http('GET', P.escape_url(str(url, 1, 'http.download')), headers, nil,
-    timeout or 10, str(path, 2, 'http.download'), callback and 0 or nil, true, resume, chunk)
+  str(url, 1, 'http.download') str(path, 2, 'http.download') local have = resume and file.size(path)
+  local job <close>, err = P.http('GET', P.escape_url(url), headers, nil, timeout or 10, path, callback and 0 or nil, true, resume, chunk)
   if not job then return false, err end
   local function info(total, start, count, speed)
-    return {resource_size=total, start_pos=start, size_download=count, speed_download=speed}
+    return {resource_size=total, start_pos=start, size_download=count, speed_download=math.type(speed) == 'float' and speed < 1e18 and math.floor(speed) or 0}
   end
+  local stopped
   while not job:done() do
     if callback then
       local total, start, count, speed = job:event()
-      if total then job:ack(callback(info(total, start, count, speed)) == true) end
+      if total then stopped = callback(info(total, start, count, speed)) == true job:ack(stopped) end
     end
     sys.msleep(4)
   end
   local total, start, count, speed = P.http_result(job)
+  if stopped then return false, 'Failed writing received data to disk/application' end            -- ended by the callback; what has arrived stays in the file
+  if not total and math.type(have) == 'integer' and have > 0 and tostring(start):find('range', 1, true) then      -- nothing left to fetch
+    local code, h = http.head(url, timeout, headers) h = code == 200 and json.decode(h) if h then for k, v in pairs(h) do if k:lower() == 'content-length' and math.tointeger(tonumber(v)) == have then return true, info(have, have, 0, 0.0) end end end
+  end
+  if not total and tostring(start):find('tệp đích', 1, true) then local f, why = io.open(path, 'ab') if f then f:close() else return false, why end end
   if not total then                                                                               -- the wording of the original (libcurl)
     local no = tostring(start):match('%[(%-%d+)%]$') local t = { ['-1004'] = "Couldn't connect to server", ['-1003'] = "Couldn't resolve host name", ['-1001'] = 'Timeout was reached', ['-1005'] = 'Transferred a partial file', ['-1002'] = 'Unsupported protocol' }
     return false, t[no] or start
@@ -1288,15 +1350,19 @@ do
 end
 
 -- ---------- dialog / sys.alert / sys.input_box ----------
+local open_boxes = setmetatable({}, { __mode = 'k' })
 -- Hộp thoại chạy trên luồng của host; script chờ bằng sys.msleep nên tác vụ khác vẫn chạy, Dừng thì hộp thoại tự đóng.
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  if not job:wait(20) then repeat sys.msleep(10) until job:done() end
+  local me = {} open_boxes[me] = kind == 'alert' or nil
+  if not job:wait(20) then repeat sys.msleep(10) until job:done() or me.closed end
+  open_boxes[me] = nil if me.closed and not job:done() then return { timed_out = true, texts = {} } end      -- sys.dismiss_alerts() of another task; leaving closes the box
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
   return t
 end
+function P.close_boxes() local n = 0 for b in next, open_boxes do b.closed = true n = n + 1 end return n end
 local function seconds(v, fn) if v == nil then return 0 end v = tonumber(v) if not v or not (v >= 0 and v <= 86400) then error(fn .. ': số giây tự đóng phải trong 0..86400', 3) end return v end
 local function buttons(t, fn)
   if type(t) ~= 'table' then return nil end if #t > 16 then error(fn .. ': tối đa 16 nút', 3) end
@@ -1333,7 +1399,7 @@ local function three(b0, b1, b2)
   return setmetatable(labels, json.array_mt), map
 end
 function sys.alert(message, timeout, title, b0, b1, b2)
-  if type(timeout) == 'string' and title == nil then timeout, title = 0, timeout end              -- dạng cũ của XtouchPR: (nội dung, tiêu đề)
+  if type(timeout) == 'string' and title == nil and not tonumber(timeout) then timeout, title = 0, timeout end              -- dạng cũ của XtouchPR: (nội dung, tiêu đề)
   timeout = seconds(timeout, 'sys.alert') local labels, map = three(b0, b1, b2)
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), nil, labels, timeout) if not res then return nil, e end
   if res.timed_out then return 3 end return map[res.button]
@@ -1348,7 +1414,7 @@ function sys.input_box(...)
   local fields = {} for i = 1, two and 2 or 1 do fields[i] = { hint = word(hint[i]), text = word(text[i]) } end
   local labels, map = three(a[5], a[6], a[7])
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), fields, labels, timeout) if not res then return nil, e end
-  local got, choice = res.texts or {}, res.timed_out and 3 or map[res.button]                            -- UNVERIFIED: hết giờ trả chữ đang có và 3, như sys.alert
+  local got, choice = not res.timed_out and res.texts or {}, res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
   if two then return got[1] or '', got[2] or '', choice end return got[1] or '', choice
 end
 
@@ -1477,7 +1543,7 @@ do
   function app.used_memory(who)                                                                        -- MB
     local pid = who if pid == nil or pid == app.bid() or pid == sys.getpid() then return own_memory() end
     if math.type(pid) ~= 'integer' then local e pid, e = app.pid_for_bid(bid_of(pid, 'app.used_memory')) if not pid then return nil, e end end
-    if pid == 0 then return nil end local t, e = call('sys_memory', { pid = pid }) if not t then return nil, e end return t.bytes and t.bytes / (1024 * 1024) end
+    if pid == 0 then return 0.0 end local t, e = call('sys_memory', { pid = pid }) if not t then return 0.0, e end return (t.bytes or 0) / (1024 * 1024) end
   function app.uninstall(bid)
     bid = bid_of(bid, 'app.uninstall')
     local t, e = call('sys_uninstall', { bid = bid }) if t then return true end return false, e

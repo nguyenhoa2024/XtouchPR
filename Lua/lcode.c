@@ -1789,22 +1789,18 @@ void luaK_fixline (FuncState *fs, int line) {
 }
 
 
-/*
-** XtouchPR: the array size of a constructor is rounded up to 4 significant bits, as in the instructions of Lua 5.3.
-** '#' of a constructor with 'nil' items depends on it.
-*/
-static int roundasize (int x) {
+/* XtouchPR: array sizes of constructors rounded up as Lua 5.3 stores them ("floating point byte"); the size decides what '#' answers for a table with holes */
+static int fbsize (int size) {
+  unsigned int x = cast_uint(size);
   int e = 0;
-  while (x >= 0x10) { x = (x + 1) >> 1; e++; }
-  return x << e;
+  while (x >= 16) { x = (x + 1) >> 1; e++; }
+  return cast_int(x << e);
 }
-
 
 void luaK_settablesize (FuncState *fs, int pc, int ra, int asize, int hsize) {
   Instruction *inst = &fs->f->code[pc];
   int rb = (hsize != 0) ? luaO_ceillog2(hsize) + 1 : 0;  /* hash size */
-  asize = roundasize(asize);
-  int extra = asize / (MAXARG_C + 1);  /* higher bits of array size */
+  int extra = (asize = fbsize(asize)) / (MAXARG_C + 1);  /* higher bits of array size */
   int rc = asize % (MAXARG_C + 1);  /* lower bits of array size */
   int k = (extra > 0);  /* true iff needs extra argument */
   *inst = CREATE_ABCk(OP_NEWTABLE, ra, rb, rc, k);

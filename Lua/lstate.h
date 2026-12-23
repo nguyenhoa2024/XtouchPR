@@ -312,6 +312,7 @@ struct lua_State {
   CommonHeader;
   lu_byte status;
   lu_byte allowhook;
+  lu_byte mocuser;  /* XtouchPR: coroutine made by a script, not by a part of this program (lmochook.c, 10) */
   unsigned short nci;  /* number of items in 'ci' list */
   StkIdRel top;  /* first free slot in the stack */
   global_State *l_G;

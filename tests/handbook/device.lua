@@ -18,14 +18,14 @@ sys.log() sys.log('một', 2, nil, true, {}) sys.toast('x', -1) sys.toast('x') s
 -- sys.alert / input_box: nút đầu; hạn ngắn = hết giờ
 eq(sys.alert('nội dung'), 0) eq(sys.alert('请选择一个操作', 10, '你的选择', '取消', '吃饭', '睡觉'), 0) eq(sys.alert('hết giờ', 1), 3) eq(sys.alert(false), 0) eq(sys.alert('chữ', 'tiêu đề'), 0) eq(sys.alert('x', 0, nil, nil, 'nút 1'), 0) assert(not pcall(sys.alert, 'x', -1))
 eq(sys.input_box('描述内容'), '') eq(sys.input_box('标题', '这是描述内容', 0), '') eq(sys.input_box('标题', '描述内容', 'gợi ý', 'chữ có sẵn', 0), 'chữ có sẵn') local v, c = sys.input_box('标题', '描述内容', 'gợi ý', 'chữ', '默认', '按钮1', 0) eq(v, 'chữ') eq(c, 1) v, c = sys.input_box('标题', '描述内容', 'g', 'chữ', '默认', '按钮1', '按钮2', 0) eq(c, 2)
-local x, y, z = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, { 'một', 'hai' }, '默认', '按钮1', '按钮2', 0) eq(x, 'một') eq(y, 'hai') eq(z, 2) x, y = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, 0) eq(x, '') eq(y, '') v, c = sys.input_box('t', 'm', 'g', 'dở', 1) eq(v, 'dở') eq(c, 3)
+local x, y, z = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, { 'một', 'hai' }, '默认', '按钮1', '按钮2', 0) eq(x, 'một') eq(y, 'hai') eq(z, 2) x, y = sys.input_box('标题', '描述内容', { 'g1', 'g2' }, 0) eq(x, '') eq(y, '') v, c = sys.input_box('t', 'm', 'g', 'dở', 1) eq(v, '') eq(c, 3)
 eq(dialog('Hello, XXTouch!', 10), 0) eq(dialog.confirm('a', 'b'), false) eq(dialog.alert('a', 'b', { 'x', 'y' }), 1) eq(dialog.alert('a', 'b', { 'x' }, 1), nil) eq(dialog.input('a', 'b', 'mặc định'), 'mặc định') eq(dialog.number('a', 'b', 12), 12) eq(select(2, dialog.choose('a', 'b', { 'p', 'q' })), 'p') eq(dialog.alert('a', 'b', { '' }), nil)
 local d = dialog():set_config('hb-thử'):add_range('血量', { 0, 1000, 1 }, 300):add_checkbox('多', { '1', '2' }, { '1' }) local no, vals = d:load() eq(no, false) eq(vals['血量'], 300) eq(vals['多'][1], '1') assert(not pcall(d.add_picker, d, 'x', { 1 })) local s1, s2 = d:show() eq(s1, nil) assert(s2)
 -- tác vụ khác vẫn chạy trong lúc hộp thoại mở (host mẫu trả lời ngay nên chỉ kiểm không kẹt)
 local ran = 0 thread.dispatch(function() for _ = 1, 3 do ran = ran + 1 sys.msleep(1) end end) sys.alert('chờ') sys.msleep(20) eq(ran, 3)
 -- device
 assert(({ Full = 1, Charging = 1, Unplugged = 1, Unknown = 1 })[device.battery_state()]) eq(math.type(device.front_orien()), 'integer') local on, st = device.is_vpn_on() eq(type(on), 'boolean') if on then eq(type(st), 'string') end
-eq(type(device.flash_on()), 'boolean') eq(type(device.flash_off()), 'boolean') assert(app.used_memory(1) == nil and app.used_memory(sys.getpid()) == app.used_memory()) eq(type(IS_TROLLSTORE_EDITION), 'boolean') for _, i in ipairs(device.ifaddrs()) do assert(#i == 2) end
+eq(type(device.flash_on()), 'boolean') eq(type(device.flash_off()), 'boolean') assert(app.used_memory(1) == 0.0 and app.used_memory(sys.getpid()) == app.used_memory()) eq(type(IS_TROLLSTORE_EDITION), 'boolean') for _, i in ipairs(device.ifaddrs()) do assert(#i == 2) end
 -- pasteboard
 eq(pasteboard.write('hello'), true) eq(pasteboard.read(), 'hello') eq(pasteboard.read('public.text'), 'hello') eq(pasteboard.read('com.không.có'), '') eq(pasteboard.write({ ['public.png'] = 'x' }, { local_only = true }), true) assert(not pasteboard.write({}))
 -- print.out trả rồi xoá bộ đệm

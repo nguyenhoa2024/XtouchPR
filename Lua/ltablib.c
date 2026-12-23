@@ -193,7 +193,7 @@ static int tpack (lua_State *L) {
 
 static int tunpack (lua_State *L) {
   lua_Unsigned n;
-  if (lua_type(L, 1) != LUA_TUSERDATA) checktab(L, 1, TAB_R);  /* XtouchPR: "table expected", as in Lua 5.3 */
+  if (lua_type(L, 1) != LUA_TUSERDATA) luaL_checktype(L, 1, LUA_TTABLE);  /* XtouchPR: a table, as in the original; objects are accepted */
   lua_Integer i = luaL_optinteger(L, 2, 1);
   lua_Integer e = luaL_opt(L, luaL_checkinteger, 3, luaL_len(L, 1));
   if (i > e) return 0;  /* empty range */

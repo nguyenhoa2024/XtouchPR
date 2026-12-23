@@ -293,18 +293,8 @@ do
   function debug.debug() error('debug.debug: there is no terminal to read from', 2) end
 end
 
--- ---------- load: bytecode only when this script made it ----------
-do
-  local made, n, dump, load_, loadfile_ = {}, 0, string.dump, load, loadfile
-  local function keep(s) if not made[s] then if n >= 256 then made, n = {}, 0 end made[s] = true n = n + 1 end return s end
-  function string.dump(...) return keep(dump(...)) end
-  function load(chunk, name, mode, ...)
-    if type(chunk) == 'string' and chunk:byte(1) == 27 and made[chunk] and (mode == nil or tostring(mode):find('b', 1, true)) then return N.load_dumped(chunk, name or '=?', select('#', ...) > 0, (...)) end
-    if select('#', ...) > 0 then return load_(chunk, name, mode, ...) end return load_(chunk, name, mode)
-  end
-  -- lua_closure_dump(f): text for load(); upvalues are not part of it.
-  function lua_closure_dump(...) local f = check(1, 'func', 'lua_closure_dump', 'function', ...) return string.dump(f, ...) end
-end
+-- lua_closure_dump(f): text for load(); upvalues are not part of it.
+function lua_closure_dump(...) local f = check(1, 'func', 'lua_closure_dump', 'function', ...) return string.dump(f, ...) end
 
 -- ---------- package ----------
 package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;' .. (XXT_LIB_PATH or '') .. '/?.so'
@@ -348,9 +338,7 @@ sys.killall_except_self = function(...) return more().killall_except_self(...) e
 -- ---------- thread ----------
 do
   local msleep = sys.msleep
-  function thread.msleep(ms) return msleep(ms) end
-  function thread.sleep(s) return msleep((tonumber(s) or error("bad argument #1 to 'sleep' (number expected, got " .. type(s) .. ')', 2)) * 1000) end
-  function thread.exit(...) local id = thread.current_id() if id == 1 then return os.exit(...) end thread.kill(id) coroutine.yield() end
+  thread.msleep, thread.sleep = msleep, sys.sleep
 end
 
 -- ---------- rest ----------

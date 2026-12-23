@@ -114,7 +114,7 @@ static int luaB_tonumber (lua_State *L) {
 static int luaB_error (lua_State *L) {
   int level = (int)luaL_optinteger(L, 2, 1);
   lua_settop(L, 1);
-  if (lua_isstring(L, 1) && level > 0) {  /* XtouchPR: also a number, as in Lua 5.3: error(404) gives "file:1: 404" */
+  if (lua_isstring(L, 1) && level > 0) {  /* XtouchPR: numbers too, as Lua 5.3: error(404) is "file:1: 404" */
     luaL_where(L, level);   /* add extra information */
     lua_pushvalue(L, 1);
     lua_concat(L, 2);
@@ -137,7 +137,7 @@ static int luaB_getmetatable (lua_State *L) {
 static int luaB_setmetatable (lua_State *L) {
   int t = lua_type(L, 2);
   luaL_checktype(L, 1, LUA_TTABLE);
-  luaL_argexpected(L, t == LUA_TNIL || t == LUA_TTABLE, 2, "nil or table");
+  luaL_argcheck(L, t == LUA_TNIL || t == LUA_TTABLE, 2, "nil or table expected");
   if (l_unlikely(luaL_getmetafield(L, 1, "__metatable") != LUA_TNIL))
     return luaL_error(L, "cannot change a protected metatable");
   lua_settop(L, 2);
@@ -156,8 +156,8 @@ static int luaB_rawequal (lua_State *L) {
 
 static int luaB_rawlen (lua_State *L) {
   int t = lua_type(L, 1);
-  luaL_argexpected(L, t == LUA_TTABLE || t == LUA_TSTRING, 1,
-                      "table or string");
+  luaL_argcheck(L, t == LUA_TTABLE || t == LUA_TSTRING, 1,
+                   "table or string expected");
   lua_pushinteger(L, lua_rawlen(L, 1));
   return 1;
 }
@@ -291,7 +291,7 @@ static int pairscont (lua_State *L, int status, lua_KContext k) {
 
 static int luaB_pairs (lua_State *L) {
   if (luaL_getmetafield(L, 1, "__pairs") == LUA_TNIL) {  /* no metamethod? */
-    luaL_checktype(L, 1, LUA_TTABLE);  /* XtouchPR: here, as in Lua 5.3, not in the first step of the loop */
+    luaL_checktype(L, 1, LUA_TTABLE);  /* XtouchPR: here, as Lua 5.3, not in the first step of the loop */
     lua_pushcfunction(L, luaB_next);  /* will return generator, */
     lua_pushvalue(L, 1);  /* state, */
     lua_pushnil(L);  /* and initial value */
@@ -511,7 +511,10 @@ static int luaB_xpcall (lua_State *L) {
 
 static int luaB_tostring (lua_State *L) {
   luaL_checkany(L, 1);
-  luaL_tolstring(L, 1, NULL);
+  if (!luaL_callmeta(L, 1, "__tostring"))  /* XtouchPR: whatever the metamethod gives, as Lua 5.3 */
+    luaL_tolstring(L, 1, NULL);
+  else if (lua_type(L, -1) == LUA_TNUMBER)
+    lua_tostring(L, -1);
   return 1;
 }
 

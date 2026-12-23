@@ -26,9 +26,23 @@ extern void (*moc_co_resume_check) (lua_State *L);
 #define moc_co_check(L)  { if (moc_co_resume_check) moc_co_resume_check(L); }
 
 
+/* XtouchPR: see lmochook.c, 10. onmain: 1 = the script itself and there is a scheduler; its function is on the stack then. */
+extern const char moc_main_yield;
+extern int moc_lua_internal (lua_State *L);
+extern void moc_co_mark (lua_State *co, int user);
+static int onmain (lua_State *L) {
+  int m = lua_pushthread(L);
+  lua_pop(L, 1);
+  if (!m) return 0;
+  if (lua_rawgetp(L, LUA_REGISTRYINDEX, &moc_main_yield) == LUA_TFUNCTION) return 1;
+  lua_pop(L, 1);
+  return 0;
+}
+
+
 static lua_State *getco (lua_State *L) {
   lua_State *co = lua_tothread(L, 1);
-  luaL_argexpected(L, co, 1, "thread");
+  luaL_argcheck(L, co, 1, "thread expected");
   return co;
 }
 
@@ -107,6 +121,7 @@ static int luaB_cocreate (lua_State *L) {
   lua_State *NL;
   luaL_checktype(L, 1, LUA_TFUNCTION);
   NL = lua_newthread(L);
+  moc_co_mark(NL, !moc_lua_internal(L));  /* XtouchPR */
   lua_pushvalue(L, 1);  /* move function to top */
   lua_xmove(L, NL, 1);  /* move function from L to NL */
   return 1;
@@ -121,6 +136,7 @@ static int luaB_cowrap (lua_State *L) {
 
 
 static int luaB_yield (lua_State *L) {
+  if (onmain(L)) { lua_call(L, 0, 0); return 0; }  /* XtouchPR */
   return lua_yield(L, lua_gettop(L));
 }
 
@@ -165,14 +181,17 @@ static int luaB_costatus (lua_State *L) {
 
 
 static int luaB_yieldable (lua_State *L) {
-  lua_State *co = lua_isnone(L, 1) ? L : getco(L);
-  lua_pushboolean(L, lua_isyieldable(co));
+  lua_State *co = lua_isthread(L, 1) ? lua_tothread(L, 1) : L;  /* XtouchPR: Lua 5.3 has no argument and ignores what it gets */
+  lua_pushboolean(L, (co == L && onmain(L)) || lua_isyieldable(co));
   return 1;
 }
 
 
 static int luaB_corunning (lua_State *L) {
-  int ismain = lua_pushthread(L);
+  int sched = onmain(L);  /* XtouchPR */
+  int ismain;
+  if (sched) lua_pop(L, 1);
+  ismain = lua_pushthread(L) && !sched;
   lua_pushboolean(L, ismain);
   return 2;
 }

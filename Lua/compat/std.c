@@ -121,14 +121,8 @@ static int l_luaposix(lua_State *L) {
     for (const MocLuaModule *m = MOC_LUAPOSIX_LUA; m->name; m++) if (!strcmp(m->name, n)) { if (luaL_loadbufferx(L, (const char *)m->data, m->size, m->chunk, "t")) return lua_error(L); return 1; }
     return 0;
 }
-static int l_load_dumped(lua_State *L) {                      /* (bytecode this script made, name, has env, env) */
-    size_t n; const char *s = luaL_checklstring(L, 1, &n); int env = lua_toboolean(L, 3);
-    if (luaL_loadbufferx(L, s, n, luaL_checkstring(L, 2), "b")) { lua_pushnil(L); lua_insert(L, -2); return 2; }
-    if (env) { lua_pushvalue(L, 4); if (!lua_setupvalue(L, -2, 1)) lua_pop(L, 1); }
-    return 1;
-}
 void moc_compat_std(lua_State *L) {
     static const luaL_Reg fns[] = {{"trim", l_trim}, {"ltrim", l_ltrim}, {"rtrim", l_rtrim}, {"atrim", l_atrim}, {"split", l_split}, {"from_hex", l_from_hex}, {"to_hex", l_to_hex}, {"mode_str", l_mode_str}, {"str_mode", l_str_mode},
-        {"shell_regex", shell_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {"load_dumped", l_load_dumped}, {NULL, NULL}};
+        {"shell_regex", shell_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
 }

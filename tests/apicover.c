@@ -244,7 +244,7 @@ int main(void){
         /* ---- clear.* OWN-SCOPE (stub trả 0 = thành công); bảo vệ license/config ở host Swift ---- */
         "assert(clear.cookies()==true)\n"
         "assert(clear.caches()==true)\n"
-        "assert(clear.keychain()==true)\n"
+        "assert(not pcall(clear.keychain))\n"
         /* các clear còn lại VẪN PLATFORM-UNSUPPORTED (không tự làm bản phá dữ liệu) */
         /* all_photos: PhotoKit thật trên iOS; stub đặt photos=denied -> perm_gate CHẶN sớm (không còn UNSUPPORTED) */
         "do local r,e=clear.all_photos(); assert(r==nil and type(e)=='string' and e:find('photos',1,true) and e:find('denied',1,true) and not e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
