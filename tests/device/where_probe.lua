@@ -1,4 +1,5 @@
 -- Where the app's memory and processor time go while a script sleeps: threads by processor time, wake-ups, memory by kind. Looks only at this process, changes nothing. Ten seconds.
+-- For the figures of a sleeping app nobody may ask the web server meanwhile: start it, fetch the output after 15 seconds. For the memory after heavy use: run it right after the other checks.
 local ffi = require 'ffi'
 local function say(...) local s = string.format(...) print(s) end
 ffi.cdef [[
@@ -61,4 +62,6 @@ local top, total = {}, 0 for t, x in pairs(b) do local was = a[t] and a[t].time 
 table.sort(top, function(x, y) return x[1] > y[1] end)
 say('%d threads', total) for i = 1, math.min(14, #top) do local x = top[i] if x[1] > 0.05 then say('  %7.2f ms  thread %d%s  %s', x[1], x[2].index, x[3] and ' (new)' or '', x[2].name ~= '' and x[2].name or '-') end end
 memory('end')
+-- Half empty pages given back to the system: how much would it bring to do this after every script?
+local t = os.clock() clear.memory() local took = (os.clock() - t) * 1000 sys.msleep(300) memory(string.format('after clear.memory(), %.0f ms', took))
 say('WHERE PROBE DONE')

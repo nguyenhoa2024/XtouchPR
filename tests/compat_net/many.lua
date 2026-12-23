@@ -10,4 +10,9 @@ for _ = 1, 20 do local s = http.get_stream { url = B .. '/drip2' } s:response(2)
 for _ = 1, 5 do local c = http.get(B .. '/slow', 0.05) assert(c ~= 200, 'time limit') end
 assert(json.decode(get()).method == 'GET', 'after requests that were given up')
 get('/setcookie') assert(json.decode(get()).headers.cookie, 'cookies are shared by all sessions')
+-- A server that closes a kept connection just when it is used again: a question is asked again, an order is never sent twice.
+get() assert(get('/drop') == 'on a new connection', 'GET is asked again')
+get() local c = http.post(B .. '/drop', 10, {}, 'order=1') assert(c ~= 200, 'a lost POST is an error')
+get() c = http.put(B .. '/drop', 10, {}, 'x') assert(c == 200, 'PUT on a new connection')
+local got = json.decode(get '/dropped') assert(got.POST == 1 and got.PUT == 1, 'orders that arrived: ' .. json.encode(got))
 sys.log('MANY OK')
