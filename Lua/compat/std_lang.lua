@@ -1106,7 +1106,9 @@ local function parameters(st, p, buf, full, args, star)                  -- $@ $
     args = t
   end
   if star and q or not full then put(buf, concat(args, get(st, 'IFS') and ifs_of(st).first or ' '), q and 1 or 2)
-  elseif q then for k, v in ipairs(args) do if k > 1 then put(buf, '', 3) end put(buf, v, 1) end
+  elseif q then
+    for k, v in ipairs(args) do if k > 1 then put(buf, '', 3) end put(buf, v, 1) end
+    if #args > 0 and not st.bash then buf.hard = buf.hard or {} buf.hard[buf.n + 1] = true end        -- see expand
   elseif #args > 0 then put(buf, concat(args, '\0'), 2) end
 end
 local function variable(st, p, buf, full, mode)
@@ -1276,8 +1278,10 @@ local function expand(st, w, out)                                        -- a wo
   if n == 2 and (buf[2] == 1 or not find(buf[1], buf[2] == 0 and '[*?[]' or '[^%w_./:=+-]')) and (buf[2] ~= 2 or buf[1] ~= '' and ifs_of(st).s == DEFS) then out[#out + 1] = buf[1] return end
   local ifs = ifs_of(st)
   local cur, has = {}, false
+  local places, hard = buf.hard, false                                   -- dash: in the first expansion behind a "$@" each separator counts, white space too
   for k = 1, n, 2 do
     local s, kind = buf[k], buf[k + 1]
+    if places and places[k] then hard = true end
     if kind == 0 then cur[#cur + 1], cur[#cur + 2] = s, true has = true
     elseif kind == 1 then cur[#cur + 1], cur[#cur + 2] = s, false has = true
     elseif kind == 3 then field(st, has and cur or { '', false }, out) cur, has = {}, false
@@ -1289,7 +1293,8 @@ local function expand(st, w, out)                                        -- a wo
         if at > p then cur[#cur + 1], cur[#cur + 2] = sub(s, p, at - 1), true has = true end
         local spc = ifs.space[byte(s, at)]
         p = at + 1
-        if has or not spc then
+        if hard then field(st, has and cur or { '', false }, out) cur, has = {}, false
+        elseif has or not spc then
           field(st, has and cur or { '', false }, out) cur, has = {}, false
           while p <= len do
             local c = byte(s, p)
@@ -1299,6 +1304,7 @@ local function expand(st, w, out)                                        -- a wo
           end
         end
       end
+      hard = false
     end
   end
   if has then field(st, cur, out) end
@@ -1309,12 +1315,19 @@ L.expand, L.single, L.aspattern, L.ifs_of, L.glob = expand, single, aspattern, i
 -- timeout: the moment (N.mach_ms) at which everything below the command ends. Asked before each command, each file and each folder; a program outside is ended with its group.
 local limits = setmetatable({}, { __mode = 'k' })                        -- by task: two tasks can run commands at the same time
 local function left() local l = limits[coroutine.running()] return l and l - N.mach_ms() end                       -- milliseconds, nil = no limit
-local function tick() sys.msleep(0) local l = left() if l and l <= 0 then error({ late = true }, 0) end end        -- Stop works here too
+-- While the shell waits, other tasks of the script run. The folder belongs to the whole process, so they get back the one the script has.
+local cwd, base                                                          -- the folder of this process as the shell knows it (the parts of a pipeline take turns and each has its own); the one of the script
+local function go(dir) if dir and cwd ~= dir then lfs.chdir(dir) cwd = dir end end
+local function nap(ms)
+  local here = cwd
+  if here and base and here ~= base then lfs.chdir(base) end
+  sys.msleep(ms)
+  if here then cwd = lfs.currentdir() go(here) end
+end
+local function tick() nap(0) local l = left() if l and l <= 0 then error({ late = true }, 0) end end        -- Stop works here too
 local turns = 0
 local function step() turns = turns + 1 if turns & 7 == 0 or next(limits) then tick() end end                      -- before each command: Stop is asked every eighth time, a limit always
 L.limits, L.left, L.tick = limits, left, tick
-local cwd                                                                -- the folder of this process as the shell knows it: the parts of a pipeline take turns and each has its own
-local function go(dir) if dir and cwd ~= dir then lfs.chdir(dir) cwd = dir end end
 function L.pwd(st) if not st.cwd then st.cwd = cwd or lfs.currentdir() end return st.logical or st.cwd end
 function L.chdir(st, dir, logical) if not lfs.chdir(dir) then return false end cwd = lfs.currentdir() st.cwd, st.logical = cwd, logical return true end
 -- A Reader is an input that is read piece by piece: a text (chunk), a file, or the output of a command that runs in a coroutine and goes on only when more is wanted.
@@ -1508,8 +1521,9 @@ function subrun(st, node, tested, redir)                                 -- runs
   if ok then return e & 255 end
   error(e, 0)
 end
-local function pending(st)                                               -- traps of signals that have come
+local function pending(st)                                               -- traps of signals that have come: a matter of the outermost shell
   local root = st.root
+  if st ~= root.st then return end
   root.signaled = false
   for sig in next, root.signals do
     local t = st.traps[sig]
@@ -1521,7 +1535,7 @@ end
 local EX = {}
 local CHECKED = { cmd = true, sub = true, pipe = true, bg = true, cond = true, arith = true, time = true }        -- where `set -e` looks
 function exec(st, n, tested)                                             -- tested: part of a condition, set -e does not count
-  if not n then return 0 end
+  if not n or st.opt.n then return 0 end                                 -- set -n, sh -n: only read
   local t = n.t
   local code = EX[t](st, n, tested)
   st.code = code
@@ -1737,8 +1751,8 @@ function L.pause(st, ms)                                                 -- slee
     local now, first, job = N.mach_ms(), till, nil
     for _, j in ipairs(st.root.jobs) do if alive(j) and j.wake < first then first, job = j.wake, j end end
     local l = left()
-    if l and now + l < first then sys.msleep(math.max(0, l)) tick() end
-    if first > now then sys.msleep(first - now) end
+    if l and now + l < first then nap(math.max(0, l)) tick() end
+    if first > now then nap(first - now) end
     if not job then if first <= now or N.mach_ms() >= till then return end else L.turn(job) end
   end
 end
@@ -1750,7 +1764,7 @@ function L.finish(st, job, limit)                                        -- wait
     for _, j in ipairs(st.root.jobs) do if alive(j) and j.wake < first.wake then first = j end end
     local now = N.mach_ms()
     if st.bg and coroutine.isyieldable() then coroutine.yield({ wake = first.wake })
-    elseif first.wake > now then local d, l = first.wake - now, left() sys.msleep(l and math.min(d, math.max(0, l)) or d) end
+    elseif first.wake > now then local d, l = first.wake - now, left() nap(l and math.min(d, math.max(0, l)) or d) end
     if alive(first) and N.mach_ms() >= first.wake then L.turn(first) end
   end
   return job.code or 0
@@ -1888,6 +1902,7 @@ local DIRECT = set 'cat tee yes env nohup nice sudo ionice time timeout bash sh 
 local function invoke(st, argv, plain)
   local name = argv[1]
   step()
+  if cwd ~= st.cwd then go(st.cwd) end                                   -- another task with a shell of its own may have had its turn
   local f = not plain and st.funcs[name]
   if f then return call_function(st, f, argv) end
   if dirty and not WRITERS[name] then flush() end
@@ -2053,8 +2068,7 @@ local function main(st, text)
 end
 -- o: input (Reader), out, err (functions), zero, args, bash, script (the text is a file), opt (letters), parent (state whose environment it gets)
 function L.start(text, o)
-  local before = cwd
-  if not o.parent then cwd = lfs.currentdir() end
+  if not o.parent then cwd = lfs.currentdir() base = cwd end
   local here = cwd
   local st = { var = {}, exp = {}, funcs = {}, alias = {}, hashed = {}, opt = o.opt or {}, traps = {}, args = o.args or {}, zero = o.zero, bash = o.bash, code = 0, subcode = 0, line = 1, depth = 0, calls = 0, loops = 0, jobs = {}, script = o.script, cwd = cwd }
   st.fds = { [0] = o.input, [1] = o.out, [2] = o.err }
@@ -2088,8 +2102,8 @@ function L.start(text, o)
   flush()
   for _, h in ipairs(st.root.handles) do pcall(h.close, h) end
   if st.umask then L.setumask(st.umask) end
-  if cwd ~= here then lfs.chdir(here) end
-  cwd = o.parent and here or before
+  go(here)
+  if not o.parent then cwd = nil end
   if ok then return e & 255 end
   if type(e) == 'table' and e.killed then return e.exit end
   error(e, 0)

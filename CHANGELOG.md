@@ -4,6 +4,10 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.11
 
+- **Ngôn ngữ của trình thông dịch lệnh viết lại hoàn toàn**: bộ tách từ, bộ phân tích và bộ chạy riêng theo đúng `dash` (thứ tự khai triển, lời báo lỗi, số dòng, mã thoát); `bash -c` và script `#!/bin/bash` có mảng, `[[ ]]`, `(( ))`, `{a,b}`, `<<<`, `<( )`, `${x/a/b}`, `$'…'`.
+- `sed` và `grep` viết lại theo GNU; biểu thức chính quy có bộ máy riêng (`std_regex.c`), chạy như nhau trên mọi hệ và luôn tuyến tính khi không có tham chiếu ngược.
+- `which`, `command -v`, `type` trả đường dẫn dùng được (`/usr/bin/sed`); `/bin/sh`, `/usr/bin/sed`… chạy được và `[ -x … ]` đúng cả khi máy không có tệp đó.
+
 ## 0.11 (build 10) — 2026-12-23
 
 So từng lệnh giữa bản gốc và bản này trên cùng một máy, cùng một script (khoảng 600 phép so), rồi sửa mọi chỗ khác nhau có ảnh hưởng tới script:

@@ -2373,3 +2373,9 @@ echo "rc $?"
 echo `echo $((1/0))`
 v=; echo "[${v/*/y}]"
 echo end
+=== sh behind "$@"
+set -- a b; x=' 1  2 '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@"$x$x; echo; printf '<%s>' "$@c"$x; echo; printf '<%s>' "c$@"$x; echo; printf '<%s>' "$@"c$x$x; echo; printf '<%s>' "$@$x"$x; echo
+set -- a; x=' 1  2 '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x; echo; printf '<%s>' "$@"$x$x; echo; set --; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x; echo
+set -- a b; x=' 1  2 '; printf '<%s>' "$*"$x; echo; printf '<%s>' $x"$@"; echo; printf '<%s>' $x"$@"$x; echo; printf '<%s>' "$@""$x"$x; echo; printf '<%s>' "$@"$x"$x"$x; echo; printf '<%s>' $@"$@"$@; echo
+set -- a b; IFS=:; x=':1::2:'; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x$x; echo; x='1:2 3'; IFS=': '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@"$nope$x; echo; printf '<%s>' "$@"${nope:- 1  2 }; echo
+set -- 'a  b' c; x=' 1  2 '; for i in "$@"$x; do echo "[$i]"; done; y="$@"$x; echo "$y"; printf '<%s>' "$@"$(echo ' 3  4 '); echo; printf '<%s>' "x$@"$((1+2)) "$@"; echo

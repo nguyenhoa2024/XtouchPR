@@ -589,7 +589,7 @@ function L.unary(st, op, s)
 end
 L.NUMERIC = { ['-eq'] = function(x, y) return x == y end, ['-ne'] = function(x, y) return x ~= y end, ['-lt'] = function(x, y) return x < y end, ['-le'] = function(x, y) return x <= y end, ['-gt'] = function(x, y) return x > y end, ['-ge'] = function(x, y) return x >= y end }
 local NUMERIC = L.NUMERIC
-local function stamp(p) local s = N.stat_ns and N.stat_ns(p) return s or attr(p, 'modification') end
+local stamp = N.mtime_ns                                                 -- nanoseconds, nil = no such file
 local function integer_of(st, s)
   if find(s, '^%s*[+-]?%d+%s*$') then local v = math.tointeger(tonumber(s)) if v then return v end end
   if st.bash then fail(st, s .. ': integer expression expected', 2) end
@@ -884,7 +884,7 @@ C.kill = function(st, a, _, out, err)
     elseif not find(s, '^%-?%d+$') then if st.bash then warn(st, s .. ': arguments must be process or job IDs') code = 1 else fail(st, 'Illegal number: ' .. s) end
     elseif s == me then                                                  -- this shell, not the application
       if name ~= 0 then
-        local t = st.traps[name]
+        local t = st.root.st.traps[name]
         if t and t ~= '' then st.root.signals[name] = true st.root.signaled = true
         elseif t ~= '' and not QUIETLY[name] then error({ exit = 128 + NUMBER[name], killed = true }, 0) end
       end
