@@ -17,6 +17,10 @@ func command(_ c: [String]) -> String {
     case "ready": NWListener.last?.change(.ready); return "ok"
     case "break": NWListener.last?.breakDown(); return "ok"
     case "state": return "\(server.running) \(server.starting) \(server.waiting) \(server.activeSessions) \(server.lastError ?? "-")"
+    /// busy <ms>: the port cannot be opened for so long.
+    case "busy": NWListener.busyUntil = ProcessInfo.processInfo.systemUptime + Double(c[1])! / 1000; return "ok"
+    case "reopening": return "\(server.reopening)"
+    case "quit": WebControlServer.quit(); return "ok"
     case "set": d.set(on, forKey: c[1]); return "ok"
     case "password": return "\(c.count > 2 ? WebAuth.setPassword(c[2], role: WebRole(rawValue: c[1])!) : WebAuth.clearPassword(role: WebRole(rawValue: c[1])!))"
     case "calls": let p = mock_calls()!; defer { free(p) }; return String(cString: p).split(separator: "\n").joined(separator: "|")

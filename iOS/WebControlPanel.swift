@@ -96,22 +96,22 @@ struct WebControlPanel: View {
                 server.setUseTLS($0)
                 tlsPassword = ""
             }))
-            .disabled(server.running || server.starting)
-            if server.useTLS && !server.running && !server.starting {
+            .disabled(server.running || server.starting || server.reopening)
+            if server.useTLS && !server.running && !server.starting && !server.reopening {
                 Text(tr("Đặt chứng chỉ và khoá riêng vào tệp webcontrol.p12 trong thư mục chính. Nhập mật khẩu tệp mỗi lần bật HTTPS."))
                     .font(.footnote)
                 SecureField(tr("Mật khẩu webcontrol.p12"), text: $tlsPassword)
                     .textInputAutocapitalization(.never).mocAutocorrectionDisabled()
             }
-            PortField(title: tr("Cổng"), value: $webPort).disabled(server.running || server.starting)
+            PortField(title: tr("Cổng"), value: $webPort).disabled(server.running || server.starting || server.reopening)
             // allow_cors của bản gốc: cho trang web ở nguồn khác gọi API (vẫn cần token đăng nhập). Mặc định TẮT.
             Toggle(tr("Cho phép CORS (trang web khác gọi API)"), isOn: $allowCORS)
             if allowCORS {
                 Text(tr("Chỉ bật khi dùng công cụ web tin cậy trong mạng nội bộ; mọi API vẫn yêu cầu đăng nhập."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            if server.starting {
-                ProgressView(tr("Đang khởi động…"))
+            if server.starting || server.reopening {
+                ProgressView(server.reopening ? tr("Đang mở lại cổng…") : tr("Đang khởi động…"))
                 Button(tr("Huỷ")) { server.turnOff() }
             } else if server.running {
                 Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(AppTheme.good)

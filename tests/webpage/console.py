@@ -13,7 +13,7 @@ def png(w, h):
     return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b"")
 FULL, SMALL, WIDE = png(750, 1334), png(300, 534), png(450, 800)
 f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, change=t)
-DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")]}, "/get_selected_script_file": {"filename": "/lua/scripts/main.lua"},
+DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")]}, "/get_selected_script_file": {"filename": "main.lua"},
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path="")],
     "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}

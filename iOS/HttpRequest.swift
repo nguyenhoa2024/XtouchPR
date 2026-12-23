@@ -36,8 +36,8 @@ struct HTTPRequest {
         var lines = text.components(separatedBy: "\r\n")
         let line = lines.removeFirst().utf8
         guard let a = line.firstIndex(of: 0x20), a > line.startIndex else { return nil }
-        var rest = line[line.index(after: a)...]
-        if let b = rest.lastIndex(of: 0x20), String(decoding: rest[b...], as: UTF8.self).hasPrefix(" HTTP/") { rest = rest[..<b] }
+        var rest = line[line.index(after: a)...], http10 = true                  // no version at all is older still
+        if let b = rest.lastIndex(of: 0x20), String(decoding: rest[b...], as: UTF8.self).hasPrefix(" HTTP/") { http10 = String(decoding: rest[b...], as: UTF8.self).hasPrefix(" HTTP/1.0"); rest = rest[..<b] }
         let target = String(decoding: rest, as: UTF8.self).trimmingCharacters(in: .whitespaces)
         guard !target.isEmpty else { return nil }
         var headers: [String: String] = [:]
@@ -46,7 +46,7 @@ struct HTTPRequest {
                 headers[l[..<c].trimmingCharacters(in: .whitespaces).lowercased()] = l[l.utf8.index(after: c)...].trimmingCharacters(in: .whitespaces)
             }
         }
-        return HttpHead(method: String(decoding: line[..<a], as: UTF8.self), target: target, headers: headers)
+        return HttpHead(method: String(decoding: line[..<a], as: UTF8.self), target: target, headers: headers, http10: http10)
     }
     init(_ h: HttpHead, body: Data = Data()) {
         method = h.method; path = HttpHead.path(of: h.target); headers = h.headers; self.body = body
@@ -66,6 +66,8 @@ struct HTTPRequest {
         private var buffer = Data(), head: HttpHead?, body: HttpBody?, collected = Data()
         /// The client may still be sending: its bytes have to be read and dropped, or closing the connection destroys the answer.
         private(set) var unread = true
+        /// Who closes after the answer; known once the head has come.
+        private(set) var ending = HttpHead.Ending.server
 
         mutating func receive(_ data: Data, streamed: (HttpHead) -> Bool = { _ in false }, limit: (HttpHead) -> Int64? = { HTTPRequest.bodyLimit($0.method, HttpHead.path(of: $0.target)) }) -> Step {
             var part = data, fresh = false
@@ -76,6 +78,7 @@ struct HTTPRequest {
                 guard let text = String(data: buffer[buffer.startIndex ..< end.lowerBound], encoding: .utf8), let h = HTTPRequest.head(text) else { return .bad(400) }
                 part = Data(buffer[end.upperBound...])
                 buffer = Data()
+                ending = h.ending
                 if streamed(h) { return .stream(h, rest: part) }
                 guard h.headers["content-length"] == nil || h.headers["transfer-encoding"] == nil else { return .bad(400) }
                 guard let most = limit(h) else { return .refused(h) }

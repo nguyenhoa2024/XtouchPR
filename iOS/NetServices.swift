@@ -16,6 +16,7 @@ final class NetServices: ObservableObject {
     /// Trạng thái THẬT của cổng: chỉ `.running` khi hệ thống báo đã mở, kèm đúng cổng đang nghe (có thể khác cổng vừa gõ trong cài đặt).
     enum State: Equatable {
         case starting
+        case reopening                               // held by connections of the last run (PortRetry)
         case running(port: Int, note: String)        // note khác rỗng: chạy thiếu một phần
         case failed(String)
     }
@@ -30,6 +31,7 @@ final class NetServices: ObservableObject {
     private var opened: [Service: Int] = [:]                        // tăng mỗi lần đóng/mở: việc hẹn giờ của lần trước bị bỏ
     private var notes: [Service: String] = [:]
     private var tries: [Service: Int] = [:]                         // ports that failed: opened again by themselves
+    private var busySince: [Service: Double] = [:]                  // address in use: since this uptime
     private var links: [ObjectIdentifier: (service: Service, conn: NWConnection)] = [:]
     private var serving: [Service: ObjectIdentifier] = [:]          // listener đang dùng (khoá `lock`): kết nối tới muộn của listener đã đóng bị bỏ
     private let lock = NSLock()
@@ -55,6 +57,8 @@ final class NetServices: ObservableObject {
             self?.stopAll()
             if on { self?.apply() }
         }
+        // Posted on the main thread, which has to be done before it returns.
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification, object: nil, queue: nil) { _ in WebControlServer.quit() }
     }
 
     /// Cài đặt có thể đã đổi: chỉ dựng lại dịch vụ mà cấu hình của CHÍNH nó đổi, không đụng kết nối của dịch vụ khác.
@@ -88,7 +92,7 @@ final class NetServices: ObservableObject {
         for (s, setup) in step.start {
             close(s)
             applied[s] = setup
-            states[s] = .starting
+            if busySince[s] == nil { states[s] = .starting }              // else it goes on saying what it waits for
             switch s {
             case .discovery: startDiscovery(port: setup.port)
             case .webdav: startTCP(s, setup) { [weak self] in self?.serveDav($0, dav: $1) }
@@ -110,7 +114,7 @@ final class NetServices: ObservableObject {
         for key in open.keys { links[key] = nil }
         if s == .webdav || s == .log { credentials = [:] }
         lock.unlock()
-        open.values.forEach { $0.conn.stateUpdateHandler = nil; $0.conn.cancel() }
+        open.values.forEach { $0.conn.stateUpdateHandler = nil; $0.conn.forceCancel() }
         if s == .touchelf { WebControlServer.shared.dropTouchElf() }
     }
 
@@ -118,24 +122,28 @@ final class NetServices: ObservableObject {
         close(s)
         applied[s] = nil
         states[s] = nil
+        busySince[s] = nil
         if s == .touchelf { trust.reset() }
     }
 
     func stopAll() { Service.allCases.forEach(stop) }
 
-    /// Shows the reason and tries again, as the web port does: the system closes ports while the app sleeps and when the network changes. Five times after a second, then once a minute.
-    private func fail(_ s: Service, _ why: String) {
+    /// Shows the reason and tries again, as the web port does (PortRetry): the system closes ports while the app sleeps and when the network changes.
+    private func fail(_ s: Service, _ why: String, inUse: Bool = false) {
         close(s)
-        states[s] = .failed(why)
-        let token = opened[s], n = tries[s, default: 0]
-        tries[s] = n + 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + (n < 5 ? 1 : 60)) { [weak self] in
+        let now = ProcessInfo.processInfo.systemUptime, n = tries[s, default: 0] + 1, plan: PortRetry.Plan
+        tries[s] = n
+        if inUse { let since = busySince[s] ?? now; busySince[s] = since; plan = PortRetry.busy(for: now - since) } else { busySince[s] = nil; plan = PortRetry.lost(n) }
+        states[s] = plan.quiet ? .reopening : .failed(why)
+        let token = opened[s]
+        DispatchQueue.main.asyncAfter(deadline: .now() + plan.wait) { [weak self] in
             guard let self, self.opened[s] == token, self.applied[s] != nil else { return }        // closed, changed or opened by hand meanwhile
             self.retry(s)
         }
     }
     /// Open for half a minute: the next failure counts from the beginning.
     private func settled(_ s: Service) {
+        busySince[s] = nil
         let token = opened[s]
         guard tries[s, default: 0] > 0 else { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in if let self, self.opened[s] == token { self.tries[s] = 0 } }
@@ -218,14 +226,15 @@ final class NetServices: ObservableObject {
                 guard let self, let l, self.listeners[s] === l else { return }
                 switch state {
                 case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? ""); self.settled(s)
+                case .waiting(let e) where e.inUse: self.fail(s, e.reason, inUse: true)
                 case .waiting(let e): self.states[s] = .failed(e.reason)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
-                case .failed(let e): self.fail(s, e.reason)
+                case .failed(let e): self.fail(s, e.reason, inUse: e.inUse)
                 default: break
                 }
             }
         }
         l.newConnectionHandler = { [weak self, weak l] conn in
-            guard let self, let l, self.track(conn, s, l) else { conn.cancel(); return }
+            guard let self, let l, self.track(conn, s, l) else { conn.forceCancel(); return }
             accept(conn, dav)
         }
         listeners[s] = l
@@ -241,10 +250,11 @@ final class NetServices: ObservableObject {
         links[ObjectIdentifier(c)] = (s, c)
         return true
     }
-    private func drop(_ c: NWConnection) {
+    /// `ended`: the client has closed its side. Otherwise a reset, which leaves nothing behind that holds the port.
+    private func drop(_ c: NWConnection, ended: Bool) {
         lock.lock(); links[ObjectIdentifier(c)] = nil; lock.unlock()
         c.stateUpdateHandler = nil                         // it holds the connection, which holds it
-        c.cancel()
+        if ended { c.cancel() } else { c.forceCancel() }
     }
 
     // MARK: xác thực (WebDAV + cổng nhật ký) — cùng mật khẩu admin/viewer của Web Control
@@ -281,13 +291,19 @@ final class NetServices: ObservableObject {
         // Mỗi kết nối một hàng đợi: đọc/ghi đĩa của kết nối này không chặn kết nối khác.
         let own = DispatchQueue(label: "vn.moc.webdav.conn", qos: .userInitiated)
         var last = Date(), ended = false
-        func end() { if !ended { ended = true; session.cancel(); drop(conn) } }
+        func end(_ byClient: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient) } }
+        func farewell() { conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in }) }
+        /// The answer has left: the client closes first (HttpHead.Ending). What it still sends is dropped.
+        func wait() { conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { _, _, complete, error in if complete || error != nil { end(complete) } else { wait() } } }
+        func close(_ how: HttpHead.Ending) {
+            if how == .server { farewell() }
+            own.asyncAfter(deadline: .now() + 2) { if ended { return }; if how == .asked { close(.server) } else { end() } }
+        }
         func write(_ outputs: ArraySlice<DavSession.Output>, then next: @escaping () -> Void) {
             guard let first = outputs.first else { next(); return }
             let rest = outputs.dropFirst()
             switch first {
-            case .close:
-                conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in own.async { end() } })
+            case .close: close(session.ending); wait()
             case .data(let d):
                 conn.send(content: d, completion: .contentProcessed { e in own.async { last = Date(); if e != nil { end() } else { write(rest, then: next) } } })
             case .file(let f):
@@ -304,8 +320,8 @@ final class NetServices: ObservableObject {
             conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { data, _, complete, error in
                 last = Date()
                 if let data, !data.isEmpty {
-                    write(ArraySlice(session.receive(data))) { if complete || error != nil { end() } else if !session.finished { pump() } }
-                } else if complete || error != nil { end() } else { pump() }
+                    write(ArraySlice(session.receive(data))) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
+                } else if complete || error != nil { end(complete) } else { pump() }
             }
         }
         func watch() {
@@ -323,11 +339,11 @@ final class NetServices: ObservableObject {
 
     private func serveLog(_ conn: NWConnection) {
         var session = LogPortSession(), cursor = LogStream.Cursor(era: 0, total: 0), reader: Int?, inflight = 0, behind = false, closed = false
-        func end() {                                       // main
+        func end(_ inOrder: Bool = false) {                // main
             guard !closed else { return }
             closed = true
             if let reader { LogFeed.shared.remove(reader) }
-            drop(conn)
+            drop(conn, ended: inOrder)
         }
         func push(_ d: Data) {
             inflight += 1
@@ -352,7 +368,7 @@ final class NetServices: ObservableObject {
                 if let data { step = session.receive(data) { let a = self.access(password: $0); return a == .admin || a == .viewer } }
                 DispatchQueue.main.async {
                     switch step {
-                    case .refused(let why): push(Data(why.utf8)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { end() }; return
+                    case .refused(let why): push(Data(why.utf8)); DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { end(true) }; return        // text without a length: only our end tells that it is over
                     case .granted:
                         let h = AutomationHost.shared
                         cursor = LogStream.start(lines: h.log, total: h.logTotal, era: h.logEra, backlog: 50)
@@ -381,6 +397,7 @@ final class NetServices: ObservableObject {
 }
 
 extension NWError {
+    var inUse: Bool { if case .posix(.EADDRINUSE) = self { return true }; return false }
     /// What went wrong, in words. `localizedDescription` only says "the operation could not be completed (Network.NWError error 0)".
     var reason: String {
         switch self {
@@ -481,6 +498,7 @@ struct NetServicesPanel: View {
     @ViewBuilder private func state(_ s: NetServices.Service) -> some View {
         switch services.states[s] {
         case nil: EmptyView()
+        case .reopening?: Label(tr("Đang mở lại cổng…"), systemImage: "hourglass").foregroundColor(.secondary)
         case .starting?: Label(tr("Đang mở cổng…"), systemImage: "hourglass").foregroundColor(.secondary)
         case .running(let p, let note)?:
             Label(String(format: tr("Đang chạy · cổng %@"), String(p)), systemImage: "checkmark.circle").foregroundColor(AppTheme.good)

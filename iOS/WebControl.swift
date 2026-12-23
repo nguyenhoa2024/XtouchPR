@@ -78,7 +78,7 @@ final class WebControlServer: ObservableObject {
 
     func setUseTLS(_ enabled: Bool) {
         guard !running, !starting, listener == nil else { return }
-        parked = nil
+        parked = nil; reopening = false
         useTLS = enabled
         UserDefaults.standard.set(enabled, forKey: "webUseTLS")
         lastError = nil
@@ -87,6 +87,9 @@ final class WebControlServer: ObservableObject {
     /// The switch as the user left it: remote access comes back at the next launch, as in the original.
     private static let wantedKey = "webWanted"
     private var restored = false, retries = 0, stalled = false
+    /// The port is held by connections of the last run: it is asked for again and again, that is no error yet.
+    @Published private(set) var reopening = false
+    private var busySince: Double?, attempt = 0
     func restoreIfNeeded() {
         guard !restored else { return }
         restored = true
@@ -97,10 +100,11 @@ final class WebControlServer: ObservableObject {
     /// The user turns remote access off. `stop` alone keeps the wish for the next launch.
     func turnOff() { UserDefaults.standard.set(false, forKey: Self.wantedKey); stop() }
 
-    func start(port: UInt16, tlsPassword: String = "") { UserDefaults.standard.set(true, forKey: Self.wantedKey); stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
+    func start(port: UInt16, tlsPassword: String = "") { UserDefaults.standard.set(true, forKey: Self.wantedKey); busySince = nil; stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
 
     /// Suspend and remember for `resume`. HTTPS still loading the .p12 has nothing to remember: stop.
     func suspend() {
+        attempt += 1; reopening = false                      // whoever suspends says when it goes on
         guard listener != nil || starting else { return }
         guard !useTLS || tlsIdentity != nil else { stop(); return }
         lock.lock(); let keep = sessions; lock.unlock()
@@ -113,6 +117,18 @@ final class WebControlServer: ObservableObject {
         parked = nil
         lock.lock(); sessions = p.sessions.filter { $0.value.expiry > Date() }; lock.unlock()
         serve(port: p.port) { if let i = p.identity { return i }; throw CocoaError(.fileReadUnknown) }
+    }
+
+    /// The port was lost or could not be opened: once more after a while, browsers stay signed in. At once when the app comes to the front (`resume`).
+    private func reopen(_ err: NWError) {
+        let now = ProcessInfo.processInfo.systemUptime, plan: PortRetry.Plan
+        retries += 1
+        if err.inUse { let since = busySince ?? now; busySince = since; plan = PortRetry.busy(for: now - since) } else { busySince = nil; plan = PortRetry.lost(retries) }
+        suspend()
+        reopening = plan.quiet && waiting
+        lastError = plan.quiet ? nil : err.reason
+        let mine = attempt
+        DispatchQueue.main.asyncAfter(deadline: .now() + plan.wait) { if self.attempt == mine { self.resume() } }
     }
 
     private func serve(port: UInt16, identity: @escaping () throws -> sec_identity_t) {
@@ -171,6 +187,7 @@ final class WebControlServer: ObservableObject {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { return }
                 switch state {
+                case .waiting(let err) where err.inUse: self.reopen(err)
                 case .waiting(let err):
                     // No network, or the port is not free yet. The system reports .ready by itself; if it has not within 30 s, open the port anew. Browsers stay signed in.
                     self.lastError = err.reason
@@ -182,18 +199,11 @@ final class WebControlServer: ObservableObject {
                         self.lastError = why
                     }
                 case .ready:
-                    self.starting = false; self.stalled = false
+                    self.starting = false; self.stalled = false; self.reopening = false; self.busySince = nil
                     self.running = true; self.lastError = nil; self.publishStatus(); self.publishSessionCount(gen: gen)
                     BackgroundKeeper.shared.begin(.web)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.isCurrent(gen) { self.retries = 0 } }
-                case .failed(let err):
-                    // The system closed the port (the app was asleep, the network changed): open it again, browsers stay signed in.
-                    // After five quick tries once a minute, and at once when the app comes to the front (`resume`).
-                    self.retries += 1
-                    let wait = self.retries <= 5 ? 1.0 : 60.0
-                    self.suspend()
-                    self.lastError = err.reason
-                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.resume() }
+                case .failed(let err): self.reopen(err)
                 case .cancelled:
                     self.starting = false
                     self.running = false; self.publishStatus()
@@ -208,7 +218,7 @@ final class WebControlServer: ObservableObject {
     }
 
     func stop() {
-        parked = nil
+        parked = nil; reopening = false
         starting = false
         // Tăng epoch để vô hiệu mọi callback đang chờ; huỷ listener VÀ mọi kết nối đã nhận (P1).
         lock.lock()
@@ -224,7 +234,7 @@ final class WebControlServer: ObservableObject {
         tlsIdentity = nil
         listener?.cancel()
         listener = nil
-        for c in conns { c.cancel() }
+        for c in conns { c.forceCancel() }
         DispatchQueue.main.async { open.forEach(self.closeStream) }
         DispatchQueue.main.async {
             self.rest()
@@ -233,6 +243,9 @@ final class WebControlServer: ObservableObject {
             self.publishStatus()
         }
     }
+
+    /// The application ends: connections are reset, so that the port is free when it is opened again. The system still gives a few seconds; the network threads need one moment of them.
+    static func quit() { shared.stop(); NetServices.shared.stopAll(); Thread.sleep(forTimeInterval: 0.15) }
 
     /// Nothing serves, starts or waits any more: the app may sleep in the background again. A restart must not let it sleep, it could not wake up by itself.
     private func rest() { if listener == nil && parked == nil && !starting { BackgroundKeeper.shared.end(.web) } }
@@ -258,6 +271,8 @@ final class WebControlServer: ObservableObject {
         var limit = Double.infinity
         var headOnly = false                    // HEAD: the same answer without its body
         var unread = false                      // the client may still be sending (see `end`)
+        var ending = HttpHead.Ending.server     // who closes after the answer
+        var answered = false                    // all is sent, now it closes
     }
     private var links: [ObjectIdentifier: Link] = [:]
     private func note(_ conn: NWConnection, _ change: (inout Link) -> Void) {
@@ -268,20 +283,25 @@ final class WebControlServer: ObservableObject {
     /// a thousand of them, and as many wake-ups, for a browser that watches the screen.
     private func allow(_ conn: NWConnection, _ seconds: Double?) {
         note(conn) { $0.limit = seconds.map { ProcessInfo.processInfo.systemUptime + $0 } ?? .infinity }
-        guard seconds != nil else { return }
-        lock.lock(); let first = !sweeping; sweeping = true; lock.unlock()
-        if first { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+        if let seconds { look(in: seconds) }
     }
-    private var sweeping = false                  // under lock
-    private func sweep() {
+    /// Uptime of the next look at the limits: when the first of them ends, but not more than 5 s away, because a nearer one may come. Under lock.
+    private var nextLook = Double.infinity
+    private func look(in seconds: Double) {
+        let now = ProcessInfo.processInfo.systemUptime, at = now + min(5, max(0.25, seconds))
+        lock.lock(); let sooner = at < nextLook - 0.25; if sooner { nextLook = at }; lock.unlock()
+        if sooner { queue.asyncAfter(deadline: .now() + (at - now)) { [weak self] in self?.sweep(at) } }
+    }
+    private func sweep(_ mine: Double) {
         let now = ProcessInfo.processInfo.systemUptime
         lock.lock()
-        let late = connections.filter { (links[ObjectIdentifier($0)]?.limit ?? .infinity) < now }
-        sweeping = links.values.contains { $0.limit < .infinity }
-        let more = sweeping
+        guard nextLook == mine else { lock.unlock(); return }                  // a sooner look has taken over
+        let late = connections.compactMap { c in links[ObjectIdentifier(c)].flatMap { $0.limit <= now ? (c, $0) : nil } }
+        let next = links.values.map(\.limit).filter { $0 > now }.min()
+        nextLook = .infinity
         lock.unlock()
-        late.forEach(finish)
-        if more { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+        for (c, l) in late { if l.answered, l.ending == .asked { farewell(c); allow(c, 2) } else { finish(c) } }
+        if let next, next < .infinity { look(in: next - now) }
     }
     private func link(_ conn: NWConnection) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
 
@@ -324,7 +344,7 @@ final class WebControlServer: ObservableObject {
     // MARK: - Nhận kết nối
 
     private func accept(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) {
-        guard track(conn, gen: gen, touchElf: touchElf) else { conn.cancel(); return }   // server đã stop/epoch đổi
+        guard track(conn, gen: gen, touchElf: touchElf) else { conn.forceCancel(); return }   // server đã stop/epoch đổi
         conn.start(queue: queue)
         allow(conn, 30)
         receive(conn, HTTPRequest.Reader(), gen: gen)
@@ -338,7 +358,7 @@ final class WebControlServer: ObservableObject {
             var reader = reader
             if error != nil { self.finish(conn); return }
             guard let data, !data.isEmpty else {
-                if isComplete { self.finish(conn) } else { self.receive(conn, reader, gen: gen) }       // closed before the request was complete
+                if isComplete { self.finish(conn, ended: true) } else { self.receive(conn, reader, gen: gen) }       // closed before the request was complete
                 return
             }
             // Large bodies are kept in memory only for a client that may send them; the others get their 401 at once.
@@ -346,7 +366,7 @@ final class WebControlServer: ObservableObject {
                 let most = HTTPRequest.bodyLimit(h.method, HttpHead.path(of: h.target))
                 return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: .admin).refusal == nil ? most : nil
             })
-            self.note(conn) { $0.unread = reader.unread }
+            self.note(conn) { $0.unread = reader.unread; $0.ending = reader.ending }
             let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
             self.allow(conn, min(30, 600 - age))
             func answering() { self.allow(conn, nil) }
@@ -359,7 +379,7 @@ final class WebControlServer: ObservableObject {
                 conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
                 self.receive(conn, reader, gen: gen)
             case .more:
-                if isComplete { self.finish(conn) } else { self.receive(conn, reader, gen: gen) }
+                if isComplete { self.finish(conn, ended: true) } else { self.receive(conn, reader, gen: gen) }
             }
         }
     }
@@ -862,7 +882,7 @@ final class WebControlServer: ObservableObject {
                         if complete || error != nil {
                             WebApiCompat.fileQueue.async { s.cancel() }
                             self.endUpload(conn)
-                            self.finish(conn)
+                            self.finish(conn, ended: complete)
                         } else { self.feedUpload(conn, s, Data(), use: use, comps: comps, gen: gen) }
                     }
                 }
@@ -991,7 +1011,7 @@ final class WebControlServer: ObservableObject {
     /// Phục vụ một kết nối nhận ở cổng TouchElf bằng CÙNG bộ route. Máy được cho phép -> quyền admin không cần token (giao thức TouchElf
     /// không có đăng nhập); máy chưa được phép -> 403 cho mọi route trừ ba route bắt tay.
     func adoptTouchElf(_ conn: NWConnection, trusted: Bool) {
-        guard running else { conn.cancel(); return }
+        guard running else { conn.forceCancel(); return }
         accept(conn, gen: currentEpoch(), touchElf: trusted)
     }
 
@@ -1089,19 +1109,20 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    private func closeStream(_ s: LogStreamSession) {
+    private func closeStream(_ s: LogStreamSession) { closeStream(s, ended: false) }
+    private func closeStream(_ s: LogStreamSession, ended: Bool) {
         guard !s.closed else { return }
         s.closed = true
         if let r = s.reader { LogFeed.shared.remove(r) }
         lock.lock(); streams[ObjectIdentifier(s.conn)] = nil; lock.unlock()
-        finish(s.conn)
+        finish(s.conn, ended: ended)
     }
 
     /// Bên kia đóng/lỗi -> đóng luồng ngay (không chờ lần gửi kế tiếp). Dữ liệu gửi thêm bị bỏ.
     private func watchStreamClose(_ s: LogStreamSession) {
         s.conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] _, _, isComplete, error in
             if isComplete || error != nil {
-                DispatchQueue.main.async { self?.closeStream(s) }
+                DispatchQueue.main.async { self?.closeStream(s, ended: isComplete) }
             } else {
                 self?.watchStreamClose(s)
             }
@@ -1147,24 +1168,32 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    /// Everything is sent. Closing with unread input makes TCP throw away what the client has not read yet, so an answer given before the request was complete
-    /// (401, 413, disk full) waits for the client to stop: at most 10 s.
+    /// Everything is sent, with its length (or an answer that has no body). Now the client closes first (HttpHead.Ending); one that does not within 2 s is reset. Input that is still
+    /// coming is read and dropped meanwhile, up to 5 s: closing with unread input makes TCP throw away what the client has not read yet (401, 413, disk full in the middle of an upload).
     private func end(_ conn: NWConnection) {
-        guard link(conn)?.unread == true else { finish(conn); return }
-        conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
-        allow(conn, 5)
+        guard let l = link(conn) else { return }
+        note(conn) { $0.answered = true }
+        if l.ending == .server { farewell(conn) }
+        allow(conn, l.unread ? 5 : 2)
         drop(conn)
+    }
+    /// Our end of the connection: the client sees that nothing more comes.
+    private func farewell(_ conn: NWConnection) {
+        note(conn) { $0.ending = .server }
+        conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
     }
     private func drop(_ conn: NWConnection) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] _, _, complete, error in
-            if complete || error != nil { self?.finish(conn) } else { self?.drop(conn) }
+            if complete || error != nil { self?.finish(conn, ended: complete) } else { self?.drop(conn) }
         }
     }
 
     // Đóng + gỡ theo dõi một kết nối (an toàn gọi nhiều lần).
-    private func finish(_ conn: NWConnection) {
+    /// `ended`: the client has closed its side, closing ours in order costs nothing. Otherwise a reset, which leaves nothing behind that holds the port.
+    private func finish(_ conn: NWConnection) { finish(conn, ended: false) }
+    private func finish(_ conn: NWConnection, ended: Bool) {
         untrack(conn)
-        conn.cancel()
+        if ended { conn.cancel() } else { conn.forceCancel() }
     }
 }
 
