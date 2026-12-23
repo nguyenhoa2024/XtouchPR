@@ -69,7 +69,7 @@ int main(void){
     for(int i=0;i<10;i++){
         countdown=4;
         recover("marker=true while true do end","Đã dừng");
-        recover("local =","MocAuto");
+        recover("local =","[string");
         recover("marker=true missing()","missing");
         recover("marker=true error('explicit')","explicit");
     }

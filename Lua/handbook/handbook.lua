@@ -71,9 +71,8 @@ end
 do
   local show, log = print, sys.log
   function table.deep_print(t, options) if type(t) ~= 'table' then error(("bad argument #1 to 'table.deep_print' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end local s = table.deep_dump(t, options) show(s) return s end
-  function sys.log(...)
-    local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n))
-  end
+  local function shown(...) local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n)) end
+  function sys.log(...) for i = 1, select('#', ...) do if type((select(i, ...))) == 'table' then return shown(...) end end return log(...) end      -- plain values: no memory of its own
 end
 -- An expression of Lua, worked out with nothing around it: no function of the engine can be reached. Error: nil, reason.
 function table.load_string(s)
