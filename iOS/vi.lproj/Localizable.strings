@@ -898,6 +898,8 @@
 "Đã sao chép địa chỉ." = "Đã sao chép địa chỉ.";
 "Đã sao chép." = "Đã sao chép.";
 "Đã xoá bộ nhớ đệm." = "Đã xoá bộ nhớ đệm.";
+"Cửa sổ của script không vẽ được bằng tiến trình riêng, dùng cách cũ: %@" = "Cửa sổ của script không vẽ được bằng tiến trình riêng, dùng cách cũ: %@";
+"Script yêu cầu nhập" = "Script yêu cầu nhập";
 "Không giữ được script chạy ở nền: " = "Không giữ được script chạy ở nền: ";
 "Mật khẩu đăng nhập" = "Mật khẩu đăng nhập";
 "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”.";

@@ -58,7 +58,7 @@ final class AutomationHost: ObservableObject {
     func requestStop() {
         gate.requestStop()
         #if os(iOS)
-        moc_input_ui_end()                                   // dialogs and pages of the script leave at once, even while it is still busy
+        scriptWindowsStop()
         #endif
     }
     /// Chụp TRƯỚC khi tự nạp mã, rồi đưa cho run(since:): Dừng bấm trong lúc nạp huỷ lần chạy đó.

@@ -20,19 +20,23 @@ enum InputHost {
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
             let pid = Int32(number("pid") ?? 0), x = number("x") ?? -1, y = number("y") ?? -1
-            if pid == getpid() || pid == 0 && x >= 0 {                                // ours, or a point where something of ours may be on top
+            let helper = moc_ui_pid()                                                 // draws the windows of scripts: they are ours too
+            if pid == getpid() || pid == 0 && x >= 0 || helper != 0 && pid == helper { // ours, or a point where something of ours may be on top
                 let point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil, anywhere = pid == 0
                 let limit = Int(number("max") ?? 1000), hits = flag("hits") != 0, visible = flag("no_visible") == 0, map = flag("no_map") == 0
+                let above = helper == 0 ? [] : (try? ScriptUI.ask("elements", ["at": spec, "scale": scale], seconds: 5, how: MOC_UI_IF_UP, stop: stop))?["list"] as? [[String: Any]] ?? []
+                func text(_ list: [[String: Any]]) throws -> [String: Any] {
+                    guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list) else { throw NetFailure("ui_element: không có phần tử nào") }
+                    return ["json": String(decoding: data, as: UTF8.self)]
+                }
+                if pid == helper && helper != 0 || point != nil && !above.isEmpty { return try text(above) }
                 let wait = NetWait<[[String: Any]]?>()
                 DispatchQueue.main.async {
                     guard !wait.abandoned else { return }
                     wait.finish(OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: anywhere))
                 }
                 guard let answer = wait.wait(seconds: 5, stop: stop) else { throw NetFailure("ui_element: luồng giao diện đang bận") }
-                if let list = answer {
-                    guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list) else { throw NetFailure("ui_element: không có phần tử nào") }
-                    return ["json": String(decoding: data, as: UTF8.self)]
-                }
+                if let list = answer { return try text(Array((above + list).prefix(limit))) }
             }
             _ = marker
             final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
@@ -52,13 +56,14 @@ enum InputHost {
             guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
             return ["json": text]                                                   // passed on as it is: the script reads it
         case "input_elements_end": moc_input_elements_end(); return [:]
+        case "input_ui": return ScriptUI.state()
         default: throw NetFailure("\(kind)?")
         }
     }
 }
 
 /// Elements of our own windows, read with UIKit on the main thread: AXRuntime is only for other processes. Same fields as iOS/CompatElements.c; the levels of a page are flattened, as VoiceOver sees it.
-@MainActor private final class OwnElements {
+@MainActor final class OwnElements {
     private let scale: Double, limit: Int, hits: Bool, visible: Bool, map: Bool
     private let end = ProcessInfo.processInfo.systemUptime + 1                        // the interface must not wait longer
     private var found: [(NSObject, UIWindow)] = []
@@ -82,7 +87,7 @@ enum InputHost {
 
     /// Visible windows, topmost first.
     private static func windows() -> [UIWindow] {
-        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        let all: [UIWindow] = ScriptOverlay.service != nil ? ScriptOverlay.all : UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
         return all.filter { !$0.isHidden && $0.alpha > 0.01 }.enumerated()
             .sorted { $0.element.windowLevel.rawValue != $1.element.windowLevel.rawValue ? $0.element.windowLevel.rawValue > $1.element.windowLevel.rawValue : $0.offset > $1.offset }.map { $0.element }
     }
@@ -188,11 +193,14 @@ enum InputHost {
 }
 
 /// A window of a script (dialog, web view). It is exactly as large as what it shows, so it never takes a touch meant for anything else.
-final class OverlayWindow: UIWindow {
+class OverlayWindow: UIWindow {
     /// Fixed before the window is shown for the first time.
     var passThrough = false
+    /// Script it belongs to (helper process).
+    var run = 0
     /// Context the system draws above other applications while this application is behind them.
-    fileprivate var hosted: UInt32 = 0, hostedLevel: CGFloat = 0
+    fileprivate(set) var hosted: UInt32 = 0
+    fileprivate var hostedLevel: CGFloat = 0
     /// UIKit delivered a touch itself: no need to imitate it.
     fileprivate var lastTouch: TimeInterval = 0
 
@@ -202,18 +210,22 @@ final class OverlayWindow: UIWindow {
     override func sendEvent(_ event: UIEvent) { lastTouch = ProcessInfo.processInfo.systemUptime; super.sendEvent(event) }
 }
 
-/// Every window a script has open. Main thread only. In front the windows are ordinary ones of this application; when another application is in front, SpringBoard draws them above it
-/// (com.apple.springboard.accessibility-window-hosting). They go away with the script (moc_input_ui_end), with Stop, and with the process: the system drops the contexts of a process that died.
+/// Every window a script has open. Main thread only. They belong to the helper process (ScriptUIHelper.swift), whose windows SpringBoard draws above every application
+/// (com.apple.springboard.accessibility-window-hosting). Where that process does not work they are ordinary windows of this application, and above another application only with luck.
+/// They go away with the script (moc_input_ui_end), with Stop, and with the process: the system drops the contexts of a process that died.
 enum ScriptOverlay {
+    /// The helper process: how it makes a window and its context, and that a window was shown, hidden or closed.
+    struct Service { let window: () -> OverlayWindow, context: (OverlayWindow) -> UInt32, changed: (OverlayWindow) -> Void }
+    static var service: Service?
+    /// Free edges of the display in its upright position, for a process whose windows do not know them.
+    static var insets = UIEdgeInsets.zero
     private static var windows: [OverlayWindow] = []
     private static var observers: [NSObjectProtocol] = []
-    private static var behind: Bool { UIApplication.shared.applicationState == .background }
+    private static var behind: Bool { service != nil || UIApplication.shared.applicationState == .background }
 
     /// nil: the application has no window scene (started in the background by the system).
     static func open(level: Double) -> OverlayWindow? {
-        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
-        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
-        let w = OverlayWindow(windowScene: scene)
+        guard let w = service?.window() ?? ordinary() else { return nil }
         w.windowLevel = UIWindow.Level(rawValue: CGFloat(level))
         w.backgroundColor = .clear
         w.isHidden = true
@@ -221,8 +233,13 @@ enum ScriptOverlay {
         root.view.backgroundColor = .clear
         w.rootViewController = root
         windows.append(w)
-        watch()
+        if service == nil { watch() }
         return w
+    }
+    private static func ordinary() -> OverlayWindow? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        guard let scene = scenes.first(where: { $0.activationState == .foregroundActive }) ?? scenes.first else { return nil }
+        return OverlayWindow(windowScene: scene)
     }
     /// Shows a window, or brings its place and level up to date. false: another application is in front and the system does not draw the window above it.
     @discardableResult static func show(_ w: OverlayWindow) -> Bool {
@@ -230,24 +247,37 @@ enum ScriptOverlay {
         guard behind else { return true }
         return host(w)
     }
-    static func hide(_ w: OverlayWindow) { unhost(w); w.isHidden = true }
+    static func hide(_ w: OverlayWindow) { unhost(w); w.isHidden = true; service?.changed(w) }
     static func close(_ w: OverlayWindow) {
         hide(w)
         w.rootViewController = nil
         windows.removeAll { $0 === w }
         if windows.isEmpty { OverlayTouch.stop(); observers.forEach(NotificationCenter.default.removeObserver(_:)); observers = [] }
     }
-    static func closeAll() { for w in windows { close(w) } }
+    static func closeAll(run: Int = Int.max) { for w in windows where w.run <= run { close(w) } }
+    static var isEmpty: Bool { windows.isEmpty }
+    static var all: [OverlayWindow] { windows }
+    static var takesTouches: Bool { windows.contains { !$0.isHidden && !$0.passThrough } }
+    static func window(context: UInt32) -> OverlayWindow? { windows.first { $0.hosted == context } }
+    static var highest: CGFloat { windows.filter { !$0.isHidden }.map(\.windowLevel.rawValue).max() ?? 1100 }
 
+    /// Out of sight for a moment, with everything in it as it was.
+    static func conceal(_ on: Bool) {
+        guard on != concealed else { return }
+        concealed = on
+        for w in windows where !w.isHidden { if on { unhost(w) } else { _ = host(w) } }
+    }
+    private static var concealed = false
     private static func host(_ w: OverlayWindow) -> Bool {
+        if concealed { return true }
         CATransaction.flush()                                              // the context exists once the window was committed
-        let context = moc_input_window_context(Unmanaged.passUnretained(w).toOpaque())
+        let context = service?.context(w) ?? moc_input_window_context(Unmanaged.passUnretained(w).toOpaque())
         guard context != 0 else { return false }
         if w.hosted == context, w.hostedLevel == w.windowLevel.rawValue { return true }
         if w.hosted != 0 { _ = moc_input_context_hide(w.hosted) }
         guard moc_input_context_show(context, Double(w.windowLevel.rawValue)) == 0 else { w.hosted = 0; return false }
         w.hosted = context; w.hostedLevel = w.windowLevel.rawValue
-        if !w.passThrough { OverlayTouch.start() }
+        if let service { service.changed(w) } else if !w.passThrough { OverlayTouch.start() }
         return true
     }
     private static func unhost(_ w: OverlayWindow) {
@@ -264,14 +294,14 @@ enum ScriptOverlay {
         ]
     }
     /// Topmost window that takes touches at a point of the upright screen.
-    fileprivate static func target(_ point: CGPoint) -> OverlayWindow? {
+    static func target(_ point: CGPoint) -> OverlayWindow? {
         windows.filter { !$0.isHidden && !$0.passThrough && $0.hosted != 0 && $0.frame.contains(point) }.max { $0.windowLevel.rawValue < $1.windowLevel.rawValue }
     }
 }
 
 /// Touches for windows drawn above another application. The system may deliver them by itself; when it does not, the finger is followed through the HID events of the device and the control under it is operated.
 /// The application below then receives the same touch: that cannot be prevented from here.
-private enum OverlayTouch {
+enum OverlayTouch {
     private struct Track { let window: OverlayWindow, view: UIView, start: CGPoint, began: TimeInterval; var last: CGPoint; var moved = false }
     private static var tracks: [Int32: Track] = [:]
     private static var on = false
@@ -288,7 +318,11 @@ private enum OverlayTouch {
 
     private static func touch(_ phase: Int32, _ finger: Int32, _ x: Double, _ y: Double) {
         guard on else { return }
-        let scale = UIScreen.main.nativeScale, p = CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale)
+        let scale = UIScreen.main.nativeScale
+        follow(phase, finger, CGPoint(x: CGFloat(x) / scale, y: CGFloat(y) / scale))
+    }
+    /// A finger at a point of the upright screen.
+    static func follow(_ phase: Int32, _ finger: Int32, _ p: CGPoint) {
         if phase == 0 {
             guard let w = ScriptOverlay.target(p) else { return }
             let inside = CGPoint(x: p.x - w.frame.minX, y: p.y - w.frame.minY)
@@ -307,7 +341,7 @@ private enum OverlayTouch {
         tracks[finger] = nil
         // Leave UIKit the time to be first.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.06) {
-            guard on, !t.moved, t.window.lastTouch < t.began, !t.window.isHidden else { return }
+            guard !t.moved, t.window.lastTouch < t.began, !t.window.isHidden else { return }
             tap(t.view, at: t.window.convert(q, to: t.view))
         }
     }
@@ -334,6 +368,8 @@ private enum OverlayTouch {
 /// Form of a builder dialog (Lua/compat/input.lua), drawn with plain UIKit controls: SwiftUI does not update in a window above other applications.
 /// Tells the script about tapped buttons and changed values through the queue named like the dialog: {"item":1…, "value":…}.
 final class ScriptForm: UIViewController {
+    /// (queue, message). The helper process hands it to the application.
+    static var tell: (String, String) -> Void = { _ = moc_proc_queue_push($0, $1) }
     private let name: String
     private var items: [[String: Any]], labels: [String], theme: [String: Any]
     private var values: [Int: Any] = [:]
@@ -413,7 +449,7 @@ final class ScriptForm: UIViewController {
         if let v { values[i] = v }
         var message: [String: Any] = ["item": i + 1]
         if let v { message["value"] = v }
-        if let data = try? JSONSerialization.data(withJSONObject: message) { _ = moc_proc_queue_push(name, String(decoding: data, as: UTF8.self)) }
+        if let data = try? JSONSerialization.data(withJSONObject: message) { ScriptForm.tell(name, String(decoding: data, as: UTF8.self)) }
     }
     private func build() {
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -529,11 +565,71 @@ enum ScriptForms {
     static var shown: [String: (form: ScriptForm, close: () -> Void)] = [:]
     static func close(_ id: String) { if id == "*" { for f in Array(shown.values) { f.close() } } else { shown[id]?.close() } }
     static func update(_ spec: [String: Any]) { if let id = spec["id"] as? String { shown[id]?.form.update(spec) } }
+
+    /// `done` is called once, with the values: by a button (true, false), or false when the form is closed. false: there is no window for it, `done` is never called.
+    /// `wrap`: what the window shows around the form.
+    static func present(_ spec: [String: Any], typing: Bool, wrap: (UIViewController) -> UIViewController = { $0 }, done: @escaping (Bool, [String: Any]) -> Void) -> OverlayWindow? {
+        guard let window = ScriptOverlay.open(level: 3000) else { return nil }
+        let id = spec["id"] as? String ?? "", form = ScriptForm(spec), outline = spec["frame"] as? [String: Any]
+        let before = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
+        window.frame = place(outline)
+        window.rootViewController = wrap(form)
+        window.layer.cornerRadius = radius(outline)
+        window.clipsToBounds = true
+        var over = false
+        func end(_ confirmed: Bool) {                                      // the first reason counts
+            guard !over else { return }
+            over = true
+            form.finish = nil
+            shown[id] = nil
+            let values = form.result
+            ScriptOverlay.close(window)
+            before?.makeKey()
+            done(confirmed, values)
+        }
+        form.finish = end
+        shown[id] = (form, { end(false) })
+        guard ScriptOverlay.show(window) else { over = true; form.finish = nil; shown[id] = nil; ScriptOverlay.close(window); return nil }
+        if typing { window.makeKeyAndVisible() }
+        return window
+    }
+    /// dialog:set_frame / :set_size in pixels, kept on the screen so that the buttons can always be reached; without one the whole screen.
+    private static func place(_ f: [String: Any]?) -> CGRect {
+        let area = UIScreen.main.bounds
+        func n(_ k: String) -> CGFloat? { (f?[k] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } }
+        guard let w = n("width"), let h = n("height") else { return area }
+        let size = CGSize(width: min(area.width, max(80, w)), height: min(area.height, max(80, h)))
+        let x = n("x") ?? (area.width - size.width) / 2, y = n("y") ?? (area.height - size.height) / 2
+        return CGRect(x: min(max(0, x), area.width - size.width), y: min(max(0, y), area.height - size.height), width: size.width, height: size.height)
+    }
+    private static func radius(_ f: [String: Any]?) -> CGFloat { (f?["radius"] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } ?? 0 }
 }
 
-/// End of a script, or Stop: nothing of it stays on the screen.
+extension ScriptUI {
+    /// Before the first helper starts.
+    static func connect() {
+        log = { AutomationHost.shared.appendLog($0) }
+        heard = { m in
+            if let key = m["queue"] as? String, let value = m["value"] as? String { _ = moc_proc_queue_push(key, value) }
+            if m["stop"] != nil { DispatchQueue.main.async { AutomationHost.shared.requestStop() } }
+        }
+        greeting = { DispatchQueue.main.sync { edges() } }
+    }
+    /// Free edges of the display held upright: the windows of the helper do not know them.
+    private static func edges() -> [String: Any] {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first, i = scene?.windows.first?.safeAreaInsets ?? .zero
+        let notch = max(i.top, i.left, i.right) > 24
+        guard scene?.interfaceOrientation.isLandscape == true else { return ["top": Double(max(i.top, 20)), "bottom": Double(i.bottom)] }
+        return ["top": notch ? Double(max(i.left, i.right)) : 20, "bottom": notch ? 34 : 0]
+    }
+}
+
+/// Stop: every window of the script leaves at once, even while the script is still busy.
+func scriptWindowsStop() { ScriptUI.stopNow(); closeOwnWindows() }
+/// End of a script, on its thread: nothing of it stays on the screen.
 @_cdecl("moc_input_ui_end")
-func moc_input_ui_end() {
-    DispatchQueue.main.async { ScriptForms.close("*"); ScriptOverlay.closeAll(); MocPose.shared.clear() }
+func moc_input_ui_end() { ScriptUI.endOfRun(); closeOwnWindows() }
+private func closeOwnWindows() {
+    DispatchQueue.main.async { ScriptForms.close("*"); ScriptWeb.closeAll(run: Int.max); ScriptOverlay.closeAll(); MocPose.shared.clear() }
 }
 #endif

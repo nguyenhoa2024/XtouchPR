@@ -75,8 +75,8 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
     let result: [String: Any]?
     switch String(cString: kindC) {
     case "form": result = runForm(spec, stop)
-    case "form_close": DispatchQueue.main.async { ScriptForms.close(spec["id"] as? String ?? "") }; result = [:]
-    case "form_update": DispatchQueue.main.async { ScriptForms.update(spec) }; result = [:]
+    case "form_close": ScriptUI.tell("close", spec); DispatchQueue.main.async { ScriptForms.close(spec["id"] as? String ?? "") }; result = [:]
+    case "form_update": ScriptUI.tell("form_update", spec); DispatchQueue.main.async { ScriptForms.update(spec) }; result = [:]
     default: result = runAlert(spec, stop)
     }
     guard let result, JSONSerialization.isValidJSONObject(result), let json = try? JSONSerialization.data(withJSONObject: result),
@@ -101,6 +101,20 @@ private func comeForward(_ stop: () -> Bool) -> () -> Void {
     return { if !before.isEmpty, before != "com.apple.springboard", before != own { _ = moc_sys_open_app(before) } }
 }
 
+/// A dialog drawn by the helper process for windows.
+private enum Remote { case older, done([String: Any]?) }                    // older: it does not work here, use the way without it; nil: the script was stopped, or nobody waits any more
+private func runRemote(_ op: String, _ spec: [String: Any], _ stop: @escaping () -> Bool) -> Remote {
+    do {
+        let r = try ScriptUI.ask(op, spec, seconds: 0, stop: stop)
+        return .done(stop() ? nil : r)
+    } catch ScriptUI.Failure.unavailable { return .older } catch {
+        ScriptUI.tell("close", ["id": spec["id"] as? String ?? ""])
+        return .done(nil)
+    }
+}
+private let alertNumber = NumberLine()
+private final class NumberLine { private let lock = NSLock(); private var last = 0; func next() -> Int { lock.lock(); defer { lock.unlock() }; last += 1; return last } }
+
 /// UIAlertController: tối đa hai ô nhập, nút tuỳ biến, tự đóng.
 private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
     let title = spec["title"] as? String ?? tr("Thông báo của script"), message = spec["message"] as? String ?? ""
@@ -108,6 +122,8 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
     var labels = (spec["buttons"] as? [Any] ?? []).map { "\($0)" }.filter { !$0.isEmpty }
     if labels.isEmpty { labels = ["OK"] }
     let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
+    let box: [String: Any] = ["id": "alert.\(alertNumber.next())", "title": title, "message": message, "buttons": labels, "fields": Array(fields), "timeout": seconds]
+    if case .done(let r) = runRemote("alert", box, stop) { return r }
     // Another application is in front: a system alert covers it. It has room for three buttons and cannot show given text in a field.
     if labels.count <= 3, fields.allSatisfy({ ($0["text"] as? String ?? "").isEmpty }), !DispatchQueue.main.sync(execute: { UIApplication.shared.applicationState == .active }),
        let got = SystemAlert.show(title: title, message: message, buttons: labels, fields: fields.map { ($0["hint"] as? String ?? "", "") }, seconds: seconds, stop: stop) {
@@ -147,7 +163,8 @@ private func runAlert(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [S
 // Spec: {"id","title","close_title","submit_title","theme":{…},"timeout","items":[{type,title,text,options,min,max,step,default,png,…}],"frame"?}.
 // Result: {"confirmed":bool,"values":{title: value},"timed_out":bool}; nil when it could not be shown or the script was stopped.
 #if os(iOS)
-private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]? {
+private func runForm(_ spec: [String: Any], _ stop: @escaping () -> Bool) -> [String: Any]? {
+    if case .done(let r) = runRemote("form", spec, stop) { return r }
     let seconds = (spec["timeout"] as? NSNumber)?.doubleValue ?? 0
     // A keyboard belongs to the application in front: a form with a text field needs this one there.
     let typing = (spec["items"] as? [[String: Any]] ?? []).contains { $0["type"] as? String == "input" }
@@ -158,28 +175,7 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
     var result: (confirmed: Bool, values: [String: Any])?                  // main thread only, like everything below
     var visible = false
     let id = spec["id"] as? String ?? ""
-    func open() {
-        guard let window = ScriptOverlay.open(level: 3000) else { return }
-        let form = ScriptForm(spec), before = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.isKeyWindow }
-        window.frame = place(spec["frame"] as? [String: Any])
-        window.rootViewController = form
-        window.layer.cornerRadius = radius(spec["frame"] as? [String: Any])
-        window.clipsToBounds = true
-        func end(_ confirmed: Bool) {                                      // the first reason counts
-            guard result == nil else { return }
-            result = (confirmed, form.result)
-            form.finish = nil
-            ScriptForms.shown[id] = nil
-            ScriptOverlay.close(window)
-            before?.makeKey()
-            sem.signal()
-        }
-        form.finish = end
-        ScriptForms.shown[id] = (form, { end(false) })
-        visible = ScriptOverlay.show(window)
-        if typing { window.makeKeyAndVisible() }
-        if !visible { form.finish = nil; ScriptForms.shown[id] = nil; ScriptOverlay.close(window) }
-    }
+    func open() { visible = ScriptForms.present(spec, typing: typing) { result = ($0, $1); sem.signal() } != nil }
     DispatchQueue.main.sync(execute: open)
     if !visible {                                                          // the system does not draw above the application in front: bring this one there
         let forward = comeForward(stop), first = back
@@ -207,14 +203,4 @@ private func runForm(_ spec: [String: Any], _ stop: () -> Bool) -> [String: Any]
     guard let r = final, !stop() else { return nil }
     return ["confirmed": r.confirmed, "values": r.values, "timed_out": false]
 }
-/// dialog:set_frame / :set_size in pixels, kept on the screen so that the buttons can always be reached; without one the whole screen.
-private func place(_ f: [String: Any]?) -> CGRect {
-    let area = UIScreen.main.bounds
-    func n(_ k: String) -> CGFloat? { (f?[k] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } }
-    guard let w = n("width"), let h = n("height") else { return area }
-    let size = CGSize(width: min(area.width, max(80, w)), height: min(area.height, max(80, h)))
-    let x = n("x") ?? (area.width - size.width) / 2, y = n("y") ?? (area.height - size.height) / 2
-    return CGRect(x: min(max(0, x), area.width - size.width), y: min(max(0, y), area.height - size.height), width: size.width, height: size.height)
-}
-private func radius(_ f: [String: Any]?) -> CGFloat { (f?["radius"] as? NSNumber).map { CGFloat($0.doubleValue) / UIScreen.main.scale } ?? 0 }
 #endif

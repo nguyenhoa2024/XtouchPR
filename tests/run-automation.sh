@@ -236,6 +236,11 @@ echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color 
 #     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
 cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -o "$dir/hidlogic"
 "$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
+# Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
+cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
+"$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
+cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -I iOS tests/uitouch.c -lm -o "$dir/uitouch"
+"$dir/uitouch" | tail -1 | grep -q "UI TOUCH OK"
 echo "PASS: HID.c logic (HOMEBUTTON/VOLUME*/#page:usage/send_text/touch chuẩn hoá)"
 # 3r) Theo dõi phím đang giữ theo DANH TÍNH (page,usage): tên tương đương 1 chỗ, tên dài chuẩn hoá (teardown nhả đúng),
 #     gửi lỗi -> nil,err; key.up lỗi giữ bản ghi để teardown nhả lại. Bộ phân giải/gửi phím giả lập.
@@ -504,6 +509,10 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O iOS/StopWait.swift tests/stopwait/main.swift -o "$dir/stopwait"
   "$dir/stopwait" | tail -1 | grep -q "STOPWAIT OK"
   echo "PASS: chờ trả lời quyền vẫn nghe Dừng (không xoá danh bạ/ảnh sau khi đã Dừng)"
+  cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -c iOS/ScriptUI.c -o "$dir/scriptui.o"
+  swiftc -O -import-objc-header tests/scriptui/bridge.h iOS/Localization.swift iOS/ScriptUILink.swift tests/scriptui/main.swift "$dir/scriptui.o" -o "$dir/scriptuilink"
+  "$dir/scriptuilink" | tail -1 | grep -q "SCRIPTUI OK"
+  echo "PASS: tiến trình vẽ cửa sổ của script (khởi động lười, chết/treo/từ chối thì dùng cách cũ, kết thúc script và Dừng dọn hết cửa sổ)"
   swiftc -O iOS/RunGate.swift tests/rungate/main.swift -o "$dir/rungate"
   "$dir/rungate" | tail -1 | grep -q "RUNGATE OK"
   echo "PASS: RunGate (một script mỗi lúc, giữ chỗ trước khi nạp mã, Dừng/Tạm dừng lúc đang nạp hoặc chờ os.restart)"

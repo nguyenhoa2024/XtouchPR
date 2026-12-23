@@ -6,6 +6,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 - Truy cập từ xa chạy tiếp khi XtouchPR ở nền và tự bật lại khi mở ứng dụng nếu lần trước đang bật; mất cổng thì tự mở lại, trình duyệt không phải đăng nhập lại.
 - Chạm và phím gửi qua hàng đợi riêng: script không chờ hệ thống.
+- **Cửa sổ của script do một tiến trình riêng vẽ** (`webview.*`, `dialog()`, `sys.alert`, `sys.input_box`, `async_alert`): hiện trên mọi ứng dụng, kể cả khi XtouchPR ở nền, không còn phải đưa XtouchPR lên trước. Tiến trình
+  chỉ chạy khi script cần cửa sổ, tắt cùng ứng dụng hoặc sau hai phút không có cửa sổ. Không chạy được thì tự dùng cách cũ và ghi lý do kèm số bước vào nhật ký. Chưa thử trên máy. Xem `docs/SCRIPT-WINDOWS.md`.
+- Trang web của script nằm đúng khung đã cho, không còn bị đẩy xuống dưới thanh trạng thái (40 pixel trên iPhone 6s).
 - `require('ddddocr')`, `captcha_recognizer`, `yolo_backend_common` luôn là bản của XtouchPR, kể cả khi thư mục chính còn tệp cùng tên của bản gốc.
 - `ui_element.*` và `ui_element_builtin.*` đọc được ứng dụng đang ở trước, màn hình chính và chính XtouchPR (quyền `com.apple.accessibility.api`): `iOS/CompatElements.c`; cửa sổ của chính XtouchPR đọc bằng UIKit (`OwnElements`). Thêm `fallback_children`, `hit_test`, `fallback_hit_test`, `hit_test_spacing`,
   `include_hit_state` hỏi thật xem điểm giữa có chạm tới được không. Công tắc trợ năng của hệ thống chỉ được bật khi đang tắt và luôn được trả lại, kể cả khi ứng dụng bị ngắt giữa chừng. Kiểm trên máy: `tests/device/ax_check.lua`.

@@ -867,7 +867,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`webview.eval`](https://xxtouch.app/docs/handbook/webview/webview.eval) | ĐÃ LÀM |  |
 | [`webview.frame`](https://xxtouch.app/docs/handbook/webview/webview.frame) | ĐÃ LÀM |  |
 | [`webview.hide`](https://xxtouch.app/docs/handbook/webview/webview.hide) | ĐÃ LÀM |  |
-| [`webview.show`](https://xxtouch.app/docs/handbook/webview/webview.show) | MỘT PHẦN | Lớp phủ trong cửa sổ XtouchPR, không phủ lên ứng dụng khác; `is_secure` không hỗ trợ |
+| [`webview.show`](https://xxtouch.app/docs/handbook/webview/webview.show) | ĐÃ LÀM | Vẽ bởi tiến trình riêng, phủ lên mọi ứng dụng (`docs/SCRIPT-WINDOWS.md`); chưa thử trên máy |
 
 ### Gói XPP (`xpp`)
 

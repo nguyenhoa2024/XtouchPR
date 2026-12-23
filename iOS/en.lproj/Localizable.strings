@@ -896,6 +896,8 @@
 "Đã sao chép địa chỉ." = "Address copied.";
 "Đã sao chép." = "Copied.";
 "Đã xoá bộ nhớ đệm." = "Cache cleared.";
+"Cửa sổ của script không vẽ được bằng tiến trình riêng, dùng cách cũ: %@" = "The windows of the script cannot be drawn by a process of their own, the older way is used: %@";
+"Script yêu cầu nhập" = "The script asks for a text";
 "Không giữ được script chạy ở nền: " = "The script cannot be kept running in the background: ";
 "Mật khẩu đăng nhập" = "Sign-in password";
 "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "This password is shown only now. Change it in “Password and server”.";
