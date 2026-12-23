@@ -53,7 +53,11 @@ do
     function app.is_running(...) return old.is_running(text('app.is_running', 1, 'bundle_id', ...)) end
   end
   function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end return old.bundle_path(text('app.bundle_path', 1, 'bundle_id', ...)) end      -- without an argument: this app, an extension
-  function app.data_path(...) if select('#', ...) == 0 then return old.data_path() end return old.data_path(text('app.data_path', 1, 'bundle_id', ...)) end
+  function app.data_path(...)
+    if select('#', ...) == 0 then return old.data_path() end
+    local bid = text('app.data_path', 1, 'bundle_id', ...) local p, e = old.data_path(bid) if not p then p = info(bid, 'home') end      -- a system application without a container: /var/mobile
+    if p then return p end return nil, e
+  end
   function app.localized_name(...)
     if select('#', ...) == 0 then return old.localized_name() end
     local n, e = old.localized_name(text('app.localized_name', 1, nil, ...)) if n then return n end return nil, e or "Failed to get App's localized name"

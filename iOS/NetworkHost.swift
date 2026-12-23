@@ -10,7 +10,7 @@ import UIKit
 // Hotspot Configuration, Access WiFi Information, Personal VPN. Thiếu capability thì iOS từ chối và lỗi của iOS được trả nguyên cho script.
 
 /// Chờ một việc bất đồng bộ của hệ thống trên luồng riêng; script dừng hoặc hết giờ thì thôi chờ (kết quả đến muộn bị bỏ).
-private final class NetWait<T> {
+final class NetWait<T> {
     private let sem = DispatchSemaphore(value: 0), lock = NSLock()
     private var value: T?, left = false
     /// Nơi gọi đã thôi chờ (Dừng hoặc hết giờ): việc còn hẹn phía sau không được gây tác dụng nữa.

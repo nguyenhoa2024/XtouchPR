@@ -4,26 +4,186 @@ import WebKit
 
 /// `moc_host_network` kinds of Lua/compat/input.lua.
 enum InputHost {
+    /// File that exists while the accessibility switch is turned on by a script. First use: gives the switch back if the process ended before it could.
+    static let marker: String = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "XtouchPR", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent("accessibility-on").path
+        moc_input_elements_recover(path)
+        return path
+    }()
     static func run(_ kind: String, _ spec: [String: Any], _ stop: @escaping () -> Bool) throws -> [String: Any] {
         switch kind {
         case "input_elements":
             func number(_ key: String) -> Double? { (spec[key] as? NSNumber)?.doubleValue }
+            func flag(_ key: String) -> Int32 { (spec[key] as? NSNumber)?.boolValue == true ? 1 : 0 }
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
+            let pid = Int32(number("pid") ?? 0), x = number("x") ?? -1, y = number("y") ?? -1
+            if pid == getpid() || pid == 0 && x >= 0 {                                // ours, or a point where something of ours may be on top
+                let point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil, anywhere = pid == 0
+                let limit = Int(number("max") ?? 1000), hits = flag("hits") != 0, visible = flag("no_visible") == 0, map = flag("no_map") == 0
+                let wait = NetWait<[[String: Any]]?>()
+                DispatchQueue.main.async {
+                    guard !wait.abandoned else { return }
+                    wait.finish(OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: anywhere))
+                }
+                guard let answer = wait.wait(seconds: 5, stop: stop) else { throw NetFailure("ui_element: luồng giao diện đang bận") }
+                if let list = answer {
+                    guard !list.isEmpty, let data = try? JSONSerialization.data(withJSONObject: list) else { throw NetFailure("ui_element: không có phần tử nào") }
+                    return ["json": String(decoding: data, as: UTF8.self)]
+                }
+            }
+            _ = marker
             final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
             let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
+            var query = MocElementQuery()
+            query.pid = pid; query.x = x; query.y = y; query.scale = scale
+            query.depth = Int32(number("depth") ?? 0); query.max = Int32(number("max") ?? 1000); query.children = flag("children")
+            query.sample = Int32(number("sample") ?? 0); query.spacing = number("spacing") ?? 40
+            query.hits = flag("hits"); query.no_visible = flag("no_visible"); query.no_map = flag("no_map")
+            query.stop = { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }; query.ctx = box.toOpaque()
+            var why = [CChar](repeating: 0, count: 200)
             let json: String? = autoreleasepool {
-                let p = moc_input_elements(Int32(number("pid") ?? 0), number("x") ?? -1, number("y") ?? -1, scale, Int32(number("depth") ?? 0), Int32(number("max") ?? 1000),
-                                           { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque())
-                guard let answer = p else { return nil }
+                guard let answer = moc_input_elements(&query, &why, why.count) else { return nil }
                 defer { free(answer) }
                 return String(cString: answer)
             }
-            guard let text = json, let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [Any] else { throw NetFailure("ui_element: ứng dụng không trả lời") }
-            return ["list": list]
+            guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
+            return ["json": text]                                                   // passed on as it is: the script reads it
         case "input_elements_end": moc_input_elements_end(); return [:]
         default: throw NetFailure("\(kind)?")
         }
+    }
+}
+
+/// Elements of our own windows, read with UIKit on the main thread: AXRuntime is only for other processes. Same fields as iOS/CompatElements.c; the levels of a page are flattened, as VoiceOver sees it.
+@MainActor private final class OwnElements {
+    private let scale: Double, limit: Int, hits: Bool, visible: Bool, map: Bool
+    private let end = ProcessInfo.processInfo.systemUptime + 1                        // the interface must not wait longer
+    private var found: [(NSObject, UIWindow)] = []
+    init(scale: Double, limit: Int, hits: Bool, visible: Bool, map: Bool) { self.scale = scale; self.limit = limit; self.hits = hits; self.visible = visible; self.map = map }
+
+    /// `point`: only the element there. `anywhere`: another application may be on top; nil = it is.
+    func read(_ point: CGPoint?, anywhere: Bool) -> [[String: Any]]? {
+        let front = UIApplication.shared.applicationState != .background
+        guard let point = point else {
+            for w in OwnElements.windows() { collect(w, w) }
+            return found.map { describe($0.0, $0.1) }
+        }
+        let behind = anywhere && !front                                                // only a window drawn above the other application is ours
+        let window: UIWindow? = behind ? ScriptOverlay.target(point) : OwnElements.top(point)
+        guard let w = window else { return behind ? nil : [] }
+        collect(w, w)
+        let there = found.filter { place($0.0).contains(point) }.min { area($0.0) < area($1.0) }
+        guard let e = there else { return [] }
+        return [describe(e.0, e.1)]
+    }
+
+    /// Visible windows, topmost first.
+    private static func windows() -> [UIWindow] {
+        let all = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap { $0.windows }
+        return all.filter { !$0.isHidden && $0.alpha > 0.01 }.enumerated()
+            .sorted { $0.element.windowLevel.rawValue != $1.element.windowLevel.rawValue ? $0.element.windowLevel.rawValue > $1.element.windowLevel.rawValue : $0.offset > $1.offset }.map { $0.element }
+    }
+    private static func top(_ p: CGPoint) -> UIWindow? { windows().first { touched($0, p) != nil } }
+    private static func touched(_ w: UIWindow, _ p: CGPoint) -> UIView? {
+        w.frame.contains(p) ? w.hitTest(CGPoint(x: p.x - w.frame.minX, y: p.y - w.frame.minY), with: nil) : nil
+    }
+
+    private func collect(_ o: NSObject, _ w: UIWindow) {
+        guard found.count < limit, ProcessInfo.processInfo.systemUptime < end, !o.accessibilityElementsHidden else { return }
+        let view = o as? UIView
+        if let v = view, v.isHidden || v.alpha < 0.01 { return }
+        if o.isAccessibilityElement || OwnElements.speaks(view) { found.append((o, w)); return }
+        if let list = o.accessibilityElements { for e in list { if let e = e as? NSObject { collect(e, w) } }; return }
+        if let v = view {
+            if let modal = v.subviews.last(where: { $0.accessibilityViewIsModal && !$0.isHidden }) { collect(modal, w) } else { for s in v.subviews { collect(s, w) } }
+            return
+        }
+        let n = o.accessibilityElementCount()
+        if n != NSNotFound, n > 0 { for i in 0..<min(n, 2000) { if let e = o.accessibilityElement(at: i) as? NSObject { collect(e, w) } } }
+    }
+    /// Controls that say nothing themselves while no assistive client was ever active.
+    private static func speaks(_ v: UIView?) -> Bool { (v as? UILabel)?.text?.isEmpty == false || v is UIButton || v is UISwitch || v is UITextField }
+
+    private func place(_ o: NSObject) -> CGRect {
+        let f = o.accessibilityFrame
+        guard f.isEmpty, let v = o as? UIView, let w = v.window else { return f }
+        return v.convert(v.bounds, to: nil).offsetBy(dx: w.frame.minX, dy: w.frame.minY)
+    }
+    private func area(_ o: NSObject) -> CGFloat { let f = place(o); return f.width * f.height }
+
+    private func pixels(_ p: CGPoint) -> [String: Any] { let x = Double(p.x) * scale, y = Double(p.y) * scale; return ["x": x, "y": y] }
+    private func whole(_ v: CGFloat) -> Int { guard v.isFinite else { return 0 }; let n = (Double(v) * scale).rounded(); return Int(n) }
+
+    private static func traits(_ o: NSObject) -> UInt64 {
+        var bits: UInt64 = o.accessibilityTraits.rawValue
+        let entry: UInt64 = 1 << 18, editing: UInt64 = 1 << 21, toggle: UInt64 = 1 << 53
+        if o is UIButton { bits |= 1 }
+        if o is UISwitch { bits |= toggle }
+        if o is UITextField || o is UITextView {
+            bits |= entry
+            if (o as? UIView)?.isFirstResponder == true { bits |= editing }
+        }
+        if bits == 0, o is UILabel { bits = 64 }
+        return bits
+    }
+    private static func label(_ o: NSObject) -> String? {
+        if let s = o.accessibilityLabel { return s }
+        if let l = o as? UILabel { return l.text }
+        if let b = o as? UIButton { return b.currentTitle }
+        if let f = o as? UITextField { return f.placeholder }
+        return nil
+    }
+    private static func value(_ o: NSObject) -> String? {
+        if let s = o as? UISwitch { return s.isOn ? "1" : "0" }
+        if let f = o as? UITextField { return f.text }
+        return o.accessibilityValue
+    }
+
+    private func describe(_ o: NSObject, _ w: UIWindow) -> [String: Any] {
+        var e: [String: Any] = [:]
+        words(o, &e); kinds(o, &e)
+        let f = place(o)
+        e["x"] = whole(f.minX); e["y"] = whole(f.minY); e["width"] = whole(f.width); e["height"] = whole(f.height)
+        var center = o.accessibilityActivationPoint
+        if !f.contains(center) { center = CGPoint(x: f.midX, y: f.midY) }
+        guard center.x.isFinite, center.y.isFinite else { return e }
+        e["centerPoint"] = pixels(center)
+        let screen = UIScreen.main.bounds
+        if visible { e["isVisible"] = f.intersects(screen) }
+        if hits { reach(o, w, center, screen.contains(center), &e) }
+        return e
+    }
+    private func words(_ o: NSObject, _ e: inout [String: Any]) {
+        if let s = OwnElements.label(o), !s.isEmpty {
+            e["text"] = s; e["speakThisString"] = s
+            var inputs: [String] = o.accessibilityUserInputLabels ?? []
+            if inputs.isEmpty { inputs = [s] }
+            e["userInputLabels"] = inputs; e["speechInputLabel"] = inputs[0]
+        }
+        if let s = OwnElements.value(o), !s.isEmpty { e["value"] = s }
+        if let s = o.accessibilityHint, !s.isEmpty { e["hint"] = s }
+        if let s = (o as? UIAccessibilityIdentification)?.accessibilityIdentifier, !s.isEmpty { e["identifier"] = s }
+        if let s = Bundle.main.bundleIdentifier { e["bundleId"] = s }
+    }
+    private func kinds(_ o: NSObject, _ e: inout [String: Any]) {
+        let traits = OwnElements.traits(o), entry: UInt64 = 1 << 18
+        var names: [String] = [], i: Int32 = 0, bit: UInt64 = 0
+        while let name = moc_input_trait(i, &bit) { if traits & bit != 0 { names.append(String(cString: name)) }; i += 1 }
+        e["traits"] = Int64(bitPattern: traits); e["traitsDescription"] = names
+        e["hasTextEntry"] = (traits & entry) != 0; e["isAccessibleElement"] = true
+        for key in ["isKeyboardKey", "hasWebContent", "isMathEquation"] { e[key] = false }
+        if map { e["isMap"] = false }
+    }
+    /// A part of a view that draws itself (SwiftUI) is no view of its own: only its window is certain then, and hitVerified says so.
+    private func reach(_ o: NSObject, _ w: UIWindow, _ p: CGPoint, _ inside: Bool, _ e: inout [String: Any]) {
+        let onTop: Bool = inside && OwnElements.top(p) === w
+        var can = onTop
+        if onTop, let mine = o as? UIView { can = OwnElements.touched(w, p)?.isDescendant(of: mine) == true }
+        e["canHit"] = can; e["hitVerified"] = !onTop || o is UIView
+        e["hitTestPoint"] = pixels(p); e["hitTestPointLogical"] = ["x": Double(p.x), "y": Double(p.y)]
     }
 }
 
