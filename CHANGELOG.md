@@ -2,7 +2,13 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — 2026-12-23
+## [chưa phát hành] — sau 0.7
+
+- Truy cập từ xa chạy tiếp khi XtouchPR ở nền và tự bật lại khi mở ứng dụng nếu lần trước đang bật; mất cổng thì tự mở lại, trình duyệt không phải đăng nhập lại.
+- Chạm và phím gửi qua hàng đợi riêng: script không chờ hệ thống.
+- `require('ddddocr')`, `captcha_recognizer`, `yolo_backend_common` luôn là bản của XtouchPR, kể cả khi thư mục chính còn tệp cùng tên của bản gốc.
+
+## 0.7 (build 5) — 2026-12-23
 
 ### Mới
 - **Bảng điều khiển web** theo đúng các địa chỉ của bản gốc (`script_choose.html`, `script_edit.html`, `screen.html`, `log.html`, `applist.html`, `xxtouch_service.html`, `xxtouch_auth.html`, `picker.html`,

@@ -83,7 +83,7 @@ final class AutomationHost: ObservableObject {
     private func release() {
         gate.leave()
         running = false
-        BackgroundKeeper.shared.end()
+        BackgroundKeeper.shared.end(.script)
         paused = false
     }
 
@@ -183,7 +183,7 @@ final class AutomationHost: ObservableObject {
         }
         if held == .none { paused = false }
         running = true
-        BackgroundKeeper.shared.begin()
+        BackgroundKeeper.shared.begin(.script)
         lastError = nil
         appendLog("▶︎ " + tr("Bắt đầu") + (label.map { " · \($0)" } ?? ""))
         publishEngineStatus(running: true, name: label ?? "", ok: true, message: "", at: nil)
