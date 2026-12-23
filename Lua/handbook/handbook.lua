@@ -546,8 +546,8 @@ jbroot = jbroot or function(p) return p end                                     
 rootfs = rootfs or function(p) return p end
 add(screen, 'unrotate_xy', function(x, y, orien)
   x, y, orien = tonumber(x), tonumber(y), math.tointeger(tonumber(orien))
-  if not x or not y or not orien or orien < 0 or orien > 3 then error('screen.unrotate_xy: cần (x, y, hướng 0..3)', 2) end
-  return P.unrotate(x, y, orien)
+  if not x or not y or not orien then error('screen.unrotate_xy: cần (x, y, hướng 0..3)', 2) end
+  return P.unrotate(x, y, math.max(0, math.min(3, orien)))
 end)
 add(sys, 'ctlbyname', P.sysctl)
 do local list, busy = {}, false
@@ -1112,11 +1112,6 @@ function screen.ocr_text(l, t, r, b, options, bin)
 end
 im('cv_binaryzation', P.img_binary)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)
-im('cv_find_image', function(self, small)
-  if image.is(small) and P.img_flat(small) then                                                         -- mẫu một màu: tương quan không phân biệt được gì (OpenCV cho mọi chỗ 100%), so bằng sai khác màu
-    local w, h = small:size() local x, y, s = cv.match_template(self, small, 'sqdiff') if not x then return nil, y end return x - 1, y - 1, math.max(0, 1 - math.sqrt(math.max(0, s) / (3 * w * h)) / 255) * 100
-  end
-  local x, y, s = cv.match_template(self, small) if not x then return nil, y end return x - 1, y - 1, s and math.max(0, s) * 100 end)      -- cv.* đếm từ 1, tài liệu dùng toạ độ từ 0
 -- Rút gọn đường gấp khúc (Douglas–Peucker); sai số = phần trăm chu vi, như approx_epsilon của tài liệu.
 local function simplify(pts, percentage)
   local n = #pts if n < 4 then return pts end

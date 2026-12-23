@@ -90,13 +90,13 @@ function D.slide_match(target, background, simple)
   local piece, back = C.resolve_image_object(target), C.resolve_image_object(background) local cv, tx, ty = E.cv(), 0, 0
   if not simple then local w, h = piece:size() local l, t, r, b = w, h, -1, -1 for y = 0, h - 1 do for x = 0, w - 1 do local _, a = piece:get_color(x, y) if a > 0 then l, t, r, b = min(l, x), min(t, y), max(r, x), max(b, y) end end end if r >= l and (r - l + 1 < w or b - t + 1 < h) then piece, tx, ty = piece:crop(l, t, r, b), l, t end end
   local pw, ph = piece:size() local w, h = back:size() if pw > w or ph > h then error('ddddocr.slide_match: the piece is larger than the background', 2) end
-  local _, score, _, at = cv.min_max_loc(cv.match_template(cv.canny(back, 100, 200), cv.canny(piece, 100, 200), 'ccoeff_normed')) if score <= 0 then local x, y, p = back:cv_find_image(piece) if x then at, score = { x = x, y = y }, p / 100 end end      -- a piece without edges: compare the pixels
+  local best = cv.min_max_loc(cv.match_template(cv.canny(back, 100, 200), cv.canny(piece, 100, 200), 'ccoeff_normed')) local score, at = best.max_val, best.max_loc if score <= 0 then local x, y, p = back:cv_find_image(piece) if x then at, score = { x = x, y = y }, p / 100 end end      -- a piece without edges: compare the pixels
   return { target_x = tx, target_y = ty, target = { at.x, at.y, at.x + pw, at.y + ph }, confidence = score }
 end
 -- The place that differs between a picture with the gap and the full one -> { target = { x, y } }
 function D.slide_comparison(target, background)
   local a, b = C.resolve_image_object(target), C.resolve_image_object(background) local w, h = a:size() local W, H = b:size() if w ~= W or h ~= H then error('ddddocr.slide_comparison: pictures of the same size expected', 2) end local cv = E.cv() local rows, cols = {}, {}
-  for _, p in ipairs(cv.find_non_zero(cv.threshold(cv.cvt_color(cv.absdiff(a, b), 'rgba2gray'), 80, 255))) do cols[p.x] = cols[p.x] or {} table.insert(cols[p.x], p.y) end for x = 0, w - 1 do local c = cols[x] if c and #c >= 5 then table.sort(c) return { target = { x, c[1] } } end end return { target = { 0, 0 } }
+  for _, p in ipairs(cv.find_non_zero(cv.threshold(cv.cvt_color(cv.absdiff(a, b), 'bgra2gray'), 80, 255))) do cols[p.x] = cols[p.x] or {} table.insert(cols[p.x], p.y) end for x = 0, w - 1 do local c = cols[x] if c and #c >= 5 then table.sort(c) return { target = { x, c[1] } } end end return { target = { 0, 0 } }
 end
 
 -- ---------- captcha_recognizer ----------

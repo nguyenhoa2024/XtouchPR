@@ -37,17 +37,19 @@ static int l_surface(lua_State *L){
     for(size_t y=0;y<h;y++){ const unsigned char *p=im->rgba+4*w*y; char *q=out+row*y; for(size_t x=0;x<w;x++,p+=4,q+=4){ q[0]=(char)p[2]; q[1]=(char)p[1]; q[2]=(char)p[0]; q[3]=(char)p[3]; } memset(q,0,row-w*4); }
     luaL_pushresultsize(&b,row*h); lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); lua_pushinteger(L,(lua_Integer)row); return 4;
 }
+static int l_mdict_methods(lua_State *L){ if(luaL_getmetatable(L,"matrix_dict_object")!=LUA_TTABLE) return 0; lua_getfield(L,-1,"__index"); return 1; }
 static int l_is_destroyed(lua_State *L){ Img *im=(Img*)luaL_checkudata(L,1,IMG_MT); lua_pushboolean(L,!im->rgba); return 1; }
 
 /* ---------- glyph lines of matrix_dict: "BITS$word$left.right.points$height.width", bits column by column ---------- */
 static int l_to_matrix(lua_State *L){
-    Img *im=moc_img_live(L,1); size_t wl; const char *word=luaL_checklstring(L,2,&wl); int w=im->w, h=im->h, points=0, n=0, v=0;
+    Img *im=moc_img_live(L,1); size_t wl; const char *word=luaL_checklstring(L,2,&wl); luaL_argcheck(L,wl>0,2,"non-empty string expected"); int w=im->w, h=im->h, points=0, n=0, v=0;
     if(w<1 || h<1 || w>MD_MAX_SIDE || h>MD_MAX_SIDE || wl>MD_MAX_WORD){ lua_pushnil(L); lua_pushfstring(L,"image:to_matrix: ảnh tối đa %dx%d, chữ tối đa %d byte",MD_MAX_SIDE,MD_MAX_SIDE,MD_MAX_WORD); return 2; }
     size_t hex=((size_t)w*(size_t)h+3)/4; luaL_Buffer b; char *out=luaL_buffinitsize(L,&b,hex); im=moc_img_live(L,1);
     for(int x=0;x<w;x++) for(int y=0;y<h;y++){
-        const unsigned char *p=im->rgba+4*((size_t)y*(size_t)w+(size_t)x); int on=(p[0]+p[1]+p[2]<384)!=im->white_fg; points+=on; v=v*2+on;
+        const unsigned char *p=im->rgba+4*((size_t)y*(size_t)w+(size_t)x); int on=im->dark_fg?p[0]+p[1]+p[2]<384:(p[0]&p[1]&p[2])==255; points+=on; v=v*2+on;
         if(++n%4==0){ out[n/4-1]="0123456789ABCDEF"[v]; v=0; }
     }
+    if(!points){ lua_pushnil(L); lua_pushliteral(L,"no white point found in image"); return 2; }
     if(n%4){ v<<=4-n%4; out[n/4]="0123456789ABCDEF"[v]; }
     luaL_addsize(&b,hex); luaL_addchar(&b,'$'); luaL_addlstring(&b,word,wl); char tail[96]; snprintf(tail,sizeof tail,"$0.0.%d$%d.%d",points,h,w); luaL_addstring(&b,tail); luaL_pushresult(&b); return 1;
 }
@@ -66,7 +68,7 @@ static int l_load_matrix(lua_State *L){                                     /* w
         unsigned char *q=d+4*((size_t)y*(size_t)w+(size_t)x); q[0]=q[1]=q[2]=v>>(3-k%4)&1?255:0; q[3]=255;
     }
     if(*p=='@') for(p++;*p=='0' || *p=='1';p++){ }
-    Img *im=(Img*)lua_touserdata(L,-1); im->white_fg=1; im->opaque=1; return 1;
+    Img *im=(Img*)lua_touserdata(L,-1); im->dark_fg=0; im->opaque=1; return 1;
 }
 
 /* ---------- area average (shrinking) and its counterpart for enlarging, written after the published description of OpenCV's INTER_AREA ---------- */
@@ -141,7 +143,7 @@ static int l_resize(lua_State *L){
     lua_Integer w=size[0], h=size[1];
     if(w<1 || h<1 || w>65535 || h>65535 || im->w<1 || im->h<1){ luaL_where(L,2); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
     unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
-    Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->white_fg=im->white_fg; const unsigned char *src=moc_img_multiplied(L,im);
+    Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->dark_fg=im->dark_fg; const unsigned char *src=moc_img_multiplied(L,im);
     int rc=moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4); if(rc==2) return moc_img_stop_error(L);
     if(rc) return luaL_error(L,"%s: hết bộ nhớ",who);
     moc_img_unmultiply(d,(int)w,(int)h); lua_pushvalue(L,-2); return 1;
@@ -222,7 +224,7 @@ static int l_load_models(lua_State *L){                                     /* (
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
 static const luaL_Reg FNS[] = {
-    {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
+    {"mdict_methods",l_mdict_methods}, {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
     {"vision",l_vision}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {

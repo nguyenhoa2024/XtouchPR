@@ -16,7 +16,7 @@ typedef struct { int iw, ih, tw, th, planes; float *i, *t, *w; double ea; } FimL
 
 static inline double fim_score(double et, double ei, double c, int masked){
     double n=sqrt(et*ei); if(!(n>0)) return masked?100:-100;                 /* nothing but transparent black */
-    double p=masked?100*c/n:100*(1-2*(et+ei-2*c)/n); return p<100?rint(p*1e6)/1e6:100;       /* rounded: equally good matches get the same score */
+    double p=masked?100*c/n:100*(1-2*(et+ei-2*c)/n); return p<100?p>-100?rint(p*1e6)/1e6:-100:100;       /* rounded: equally good matches get the same score */
 }
 /* Area average: destination pixel x covers [x*step, (x+1)*step). */
 static int fim_shrink(const unsigned char *src, int stride, int sw, int sh, double step, int dw, int dh, int planes, float *out){

@@ -188,11 +188,13 @@ local function press(id, x, y)
   local ok, t = pcall(touch.on, sx(x), sy(y)) if not ok then return nil, t end t:step_len(0) fingers[id] = t return t
 end
 local function hand(...) local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return num(1, a, n), num(2, b, n), num(3, c, n) end return 0, num(1, a, n), num(2, b, n) end      -- the finger number may be left out
-function I.touchDown(...) local id, x, y = hand(...) local t, e = press(id, x, y) if not t then return nil, e end end
-function I.touchMove(...) local id, x, y = hand(...) local t = fingers[id] if not t then return end local ok, e = pcall(t.move, t, sx(x), sy(y)) if not ok then return nil, e end end
+local function shown(id) return id == 0 and 1 or id end                                             -- the result of the three functions in the original: the finger, 1 when none was named
+function I.touchDown(...) local id, x, y = hand(...) local t, e = press(id, x, y) if not t then return nil, e end return shown(id) end
+function I.touchMove(...) local id, x, y = hand(...) local t = fingers[id] if not t then return shown(id) end local ok, e = pcall(t.move, t, sx(x), sy(y)) if not ok then return nil, e end return shown(id) end
 function I.touchUp(...)
   local n, id, x, y = select('#', ...) if n == 0 then id = 0 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand(...) end
-  local t = fingers[id] if not t then return end fingers[id] = nil local ok, e if x then ok, e = pcall(t.off, t, sx(x), sy(y)) else ok, e = pcall(t.off, t) end if not ok then return nil, e end
+  local t = fingers[id] if not t then return shown(id) end fingers[id] = nil local ok, e if x then ok, e = pcall(t.off, t, sx(x), sy(y)) else ok, e = pcall(t.off, t) end if not ok then return nil, e end
+  return shown(id)
 end
 -- Releases the finger also after Stop or an error in between.
 local function gesture(x, y, body)
@@ -537,7 +539,7 @@ local function self_of(fn, p) if not pos.is(p) then error(("bad argument #1 to '
 I['pos.click'] = function(p, ...) local x, y = self_of('click', p) return I.tap(x, y, ...) end
 I['pos.dbclick'] = function(p, ...) local x, y = self_of('dbclick', p) local ok, e = I.tap(x, y, ...) if e then return ok, e end sys.msleep(80) return I.tap(x, y, ...) end
 I['pos.double_click'] = I['pos.dbclick']
-I['pos.touch_move_to'] = function(p, q, step, ms) local x, y = self_of('touch_move_to', p) if not pos.is(q) then error("bad argument #1 to 'touch_move_to' (pos expected)", 2) end local a, b = pos.unpack(q) return slide(x, y, a, b, tonumber(step) or 10, tonumber(ms) or 50) end
+I['pos.touch_move_to'] = function(p, q, ...) local x, y = self_of('touch_move_to', p) local a, b, step, ms if pos.is(q) then a, b = pos.unpack(q) step, ms = ... else a, b, step, ms = tonumber(q), ... b = tonumber(b) if not a or not b then error(("bad argument #%d to 'touch_move_to' (number expected, got %s)"):format(a and 2 or 1, a and type((...)) or type(q)), 2) end end return slide(x, y, a, b, tonumber(step) or 10, tonumber(ms) or 50) end
 I['pos.touchMoveTo'] = I['pos.touch_move_to']
 
 -- ---------- functor ----------

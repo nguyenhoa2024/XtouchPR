@@ -4,9 +4,7 @@
      giản lược: BITS$chữ$số_điểm$cao$rộng
    BITS = hex, mã hoá THEO CỘT (cột 0 trên->dưới, rồi cột 1…), 4 bit/ký tự hex (bit cao trước), bù 0 tới bội 4;
    có thể có đuôi "@" + tối đa 3 bit thô "0/1". Thiếu "rộng" -> rộng = số_bit / cao (làm tròn xuống).
-   Ngữ nghĩa ĐỘ GIỐNG (sim, 0..100) do XtouchPR định nghĩa (KHÔNG có mã máy gốc để đối chiếu):
-     số_lệch = số ô trong khung rộng×cao mà ảnh khác mẫu (thừa + thiếu điểm);
-     khớp khi số_lệch <= floor((100 - sim) * max(1, điểm_bật_của_mẫu) / 100)  — sim 100 = trùng khít.
+   Similarity 0..100, measured on the original: min(1 - missing / points, 1 - (missing + surplus) / cells) * 100, cut; 100 = the same picture.
    Thuần C (không Lua) — kiểm được trên Linux với ASan/UBSan. Không có trạng thái toàn cục ngoài bộ đếm bộ nhớ (atomic):
    nhiều luồng dùng các từ điển KHÁC nhau cùng lúc được; một từ điển chỉ đọc (tìm/OCR) song song được, thêm dòng thì không. */
 #ifndef MOC_MATRIX_DICT_H
@@ -39,6 +37,10 @@ int      md_dict_count(const md_dict *d);
 /* Thêm 1 dòng. 1 = đã thêm, 0 = sai định dạng (err nhận lý do), -2 = hết bộ nhớ / quá MD_MAX_GLYPHS /
    vượt trần điểm giải mã (MD_MAX_DICT_CELLS, MD_MAX_ALL_CELLS) — err nhận lý do. */
 int      md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap);
+/* After md_dict_add_line: takes the last glyph out again when the same one (word, size, points) is there already. 1 = taken out. */
+int      md_dict_drop_repeated(md_dict *d);
+/* Takes out the glyph that this line describes. 1 = done, 0 = not there. */
+int      md_dict_remove(md_dict *d, const char *line, size_t len);
 /* Nạp nhiều dòng (\n, \r\n); dòng trống bỏ qua. Trả số mẫu đã thêm, hoặc -1 (dòng sai: err có số dòng, KHÔNG thêm gì)
    / -2 (hết bộ nhớ / vượt trần: err có số dòng + lý do, KHÔNG thêm gì). */
 int      md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap);

@@ -32,7 +32,7 @@ local function size_args(i, fn, a, b, ...) if type(a) == 'table' then return N_(
 local function color(v, i, fn)                                                                  -- list of channel values, a number, or for pictures 0xRRGGBB
   if v == nil then return { 0, 0, 0, 255 } end if type(v) == 'table' then return v end v = I_(v, i, fn) return { v >> 16 & 255, v >> 8 & 255, v & 255, 255 }
 end
-local function shade(m, v, i, fn) if type(v) == 'number' then local _, _, c = K.info(m) if c < 3 then return { v } end end return color(v, i, fn) end
+local function shade(m, v, i, fn) if type(v) == 'number' then local _, _, c = K.info(m) if c < 3 then return { v } end local r = color(v, i, fn) return { r[3], r[2], r[1], r[4] } end return color(v, i, fn) end      -- 0xRRGGBB, or one value per channel: blue, green, red, alpha
 local function pts(list) local o = {} for i = 1, #list // 2 do o[i] = { x = list[2 * i - 1], y = list[2 * i] } end return o end
 -- contour: { {x=, y=}, ... }, { {x, y}, ... } or { x1, y1, x2, y2, ... } -> flat list
 local function C_(c, i, fn, what, least)
@@ -48,9 +48,9 @@ local function RR(r, i, fn)                                                     
   if #v < 5 then bad(i, fn, fn == 'box_points' and 'rotated_rect' or 'rect' .. i) end return v[1], v[2], v[3], v[4], v[5]
 end
 local function rotated(cx, cy, w, h, a) return { center = { x = cx, y = cy }, size = { width = w, height = h }, angle = a } end
-local function gray(m) local _, _, c = K.info(m) if c == 1 then return m end return K.color(c == 3 and m or K.pick(m, { 0, 1, 2 }), 'gray') end
+local function gray(m) local _, _, c = K.info(m) if c == 1 then return m end return K.color(K.pick(m, { 2, 1, 0 }), 'gray') end      -- matrices of pictures: blue, green, red, alpha
 -- A function that changes its first argument: a picture gets the pixels back. Returns the object it was given.
-local function edit(v, i, fn, f, ...) local m = M_(v, i, fn) local r = table.pack(f(m, ...)) if is_image(v) then take(v, K.to_image(m)) end return v, table.unpack(r, 1, r.n) end
+local function edit(v, i, fn, f, ...) local m = M_(v, i, fn) if is_mat(v) then m = K.convert(v) v = m end local r = table.pack(f(m, ...)) if is_image(v) then take(v, K.to_image(m)) end return v, table.unpack(r, 1, r.n) end
 
 -- ---------- the matrix object ----------
 M.mat = { is = is_mat } M.is = is_mat
@@ -58,11 +58,12 @@ function M.type(v) if is_mat(v) then return 'cv.mat' end return nil end
 function M.version() return M._CV_VERSION end
 function M.from_image(v) return M_(v, 1, 'from_image') end
 function M.to_image(v) if is_image(v) then return (v:copy()) end return K.to_image(M_(v, 1, 'to_image')) end
+local methods
 do
-  local T = K.methods K.methods = nil
+  local T = K.methods K.methods = nil methods = T
   function T:rows() return (K.info(self)) end function T:cols() return (select(2, K.info(self))) end T.height, T.width = T.rows, T.cols
-  function T:channels() return (select(3, K.info(self))) end function T:depth() return (select(4, K.info(self))) end T.type = T.depth
-  function T:size() local r, c = K.info(self) return c, r end function T:shape() local r, c, n = K.info(self) return { r, c, n } end
+  function T:channels() return (select(3, K.info(self))) end function T:depth() return (select(4, K.info(self))) end function T:type() local _, _, n, d = K.info(self) return d .. 'C' .. n end
+  function T:size() local r, c = K.info(self) return c, r end function T:shape() local r, c, n = K.info(self) return { r, c, n, rows = r, cols = c, channels = n } end
   T.clone = function(self) return K.convert(self) end T.copy = T.clone
   function T:get(y, x, c) return K.get(self, y, x, c) end T.at = T.get function T:set(y, x, v, c) if type(v) == 'table' then for i, a in ipairs(v) do K.set(self, y, x, i - 1, a) end else K.set(self, y, x, c or 0, v) end return self end
   function T:convert_to(d, a, b) return K.convert(self, depth(d, 1, 'convert_to'), a, b) end function T:crop(l, t, r, b) return K.crop(self, l, t, r - l + 1, b - t + 1) end
@@ -96,6 +97,7 @@ local function norm_of(m, kind, mask) local s = K.stats(m, mask) local a, q = 0,
 local NT = { l2 = 'l2', l1 = 'l1', inf = 'inf', [1] = 'inf', [2] = 'l1', [4] = 'l2' }
 function M.norm(a, b, kind, mask) a = M_(a, 1, 'norm') if b ~= nil and not is_mat(b) and not is_image(b) then b, kind, mask = nil, b, kind end if b then a = K.arith('absdiff', K.convert(a, 'float64'), K.convert(M_(b, 2, 'norm'), 'float64')) end return norm_of(a, word(kind, 3, 'norm', NT, 'l2'), mask and M_(mask, 4, 'norm')) end
 function M.normalize(a, alpha, beta, kind, d, mask)
+  if type(alpha) == 'table' then local o = alpha alpha, beta, kind, d, mask = o.alpha, o.beta, o.norm_type or o.type, o.dtype or o.depth, o.mask end      -- the original takes a table of options
   a, alpha, beta = M_(a, 1, 'normalize'), N_(alpha, 2, 'normalize', 1), N_(beta, 3, 'normalize', 0) kind = word(kind, 4, 'normalize', { l2 = 'l2', l1 = 'l1', inf = 'inf', minmax = 'minmax', [1] = 'inf', [2] = 'l1', [4] = 'l2', [32] = 'minmax' }, 'l2') mask = mask and M_(mask, 6, 'normalize') local k, s = 0, 0
   if kind == 'minmax' then local t = K.stats(a, mask) local lo, hi = min(alpha, beta), max(alpha, beta) k = t.max - t.min > 2.2e-16 and (hi - lo) / (t.max - t.min) or 0 s = lo - t.min * k else local n = norm_of(a, kind, mask) k = n > 2.2e-16 and alpha / n or 0 end
   return K.convert(a, depth(d, 5, 'normalize'), k, s)
@@ -105,7 +107,7 @@ end
 local TYPES = { [0] = 'binary', 'binary_inv', 'trunc', 'tozero', 'tozero_inv' }
 function M.threshold(a, thresh, top, kind)
   a = M_(a, 1, 'threshold') local auto if type(kind) == 'number' then kind = floor(kind) auto, kind = kind & 8 ~= 0 and 'otsu' or kind & 16 ~= 0 and 'triangle' or nil, TYPES[kind & 7] elseif type(kind) == 'string' then local k = kind:lower():gsub('thresh_', ''):gsub('cv[._]', '') if k:find 'otsu' then auto = 'otsu' elseif k:find 'triangle' then auto = 'triangle' end kind = k:match 'binary_inv' or k:match 'tozero_inv' or k:match 'binary' or k:match 'trunc' or k:match 'tozero' or auto and 'binary' end
-  if kind == nil and auto == nil then kind = 'binary' end if auto then a = gray(a) end return K.threshold(a, N_(thresh, 2, 'threshold', auto and 0 or nil), N_(top, 3, 'threshold', 255), kind, auto)
+  if kind == nil and auto == nil then kind = 'binary' end if auto then a = gray(a) end return (K.threshold(a, N_(thresh, 2, 'threshold', auto and 0 or nil), N_(top, 3, 'threshold', 255), kind, auto))
 end
 local function gauss(n, sigma) if sigma <= 0 then sigma = 0.3 * ((n - 1) * 0.5 - 1) + 0.8 local small = ({ [1] = { 1 }, [3] = { .25, .5, .25 }, [5] = { .0625, .25, .375, .25, .0625 }, [7] = { .03125, .109375, .21875, .28125, .21875, .109375, .03125 } })[n] if small then return small end end local k, s = {}, 0 for i = 1, n do local x = i - (n + 1) / 2 k[i] = math.exp(-x * x / (2 * sigma * sigma)) s = s + k[i] end for i = 1, n do k[i] = k[i] / s end return k end
 local function odd(v, i, fn) local n = I_(v, i, fn) if n < 1 or n % 2 == 0 or n > 4095 then bad(i, fn, 'odd kernel size expected') end return n end
@@ -115,7 +117,7 @@ function M.gaussian_blur(a, ...)
   a = M_(a, 1, 'gaussian_blur') local w, h, sx, sy, b local p, q = ...
   if type(p) == 'table' then w, h, sx, sy, b = size_args(2, 'gaussian_blur', ...) elseif select('#', ...) <= 2 and not (q and q % 2 == 1 and q > 1) then w, h, sx = p, p, q else w, h, sx, sy, b = ... end
   sx = N_(sx, 4, 'gaussian_blur', 0) sy = N_(sy, 5, 'gaussian_blur', 0) if sy <= 0 then sy = sx end w, h = N_(w, 2, 'gaussian_blur', 0), N_(h, 3, 'gaussian_blur', 0) if w <= 0 and sx > 0 then w = floor(sx * 6 + 1.5) | 1 end if h <= 0 and sy > 0 then h = floor(sy * 6 + 1.5) | 1 end
-  w, h = odd(w, 2, 'gaussian_blur'), odd(h, 3, 'gaussian_blur') return K.filter(a, gauss(w, sx), gauss(h, sy), nil, word(b, 6, 'gaussian_blur', BORDER, 'reflect101'))
+  w, h = odd(w, 2, 'gaussian_blur'), odd(h, 3, 'gaussian_blur') return K.filter(a, gauss(w, sx), gauss(h, sy), nil, word(b, 6, 'gaussian_blur', BORDER, 'reflect101'), 1, select(4, K.info(a)) == 'uint8' and 1e-6 or 0)
 end
 function M.median_blur(a, k) return K.median(M_(a, 1, 'median_blur'), odd(k, 2, 'median_blur')) end
 function M.bilateral_filter(a, d, sc, ss, b) a = M_(a, 1, 'bilateral_filter') return K.bilateral(a, I_(d, 2, 'bilateral_filter'), N_(sc, 3, 'bilateral_filter'), N_(ss, 4, 'bilateral_filter'), word(b, 5, 'bilateral_filter', BORDER, 'reflect101')) end
@@ -125,11 +127,15 @@ function M.adaptive_threshold(a, top, method, kind, block, c)
 end
 local function deriv(order, n) local k = { 1 } for _ = 1, n - order - 1 do local r = {} for i = 1, #k + 1 do r[i] = (k[i] or 0) + (k[i - 1] or 0) end k = r end for _ = 1, order do local r = {} for i = 1, #k + 1 do r[i] = (k[i - 1] or 0) - (k[i] or 0) end k = r end return k end
 function M.sobel(a, d, dx, dy, n, scale, delta, b)
+  if type(dy) ~= 'number' then local o = type(dy) == 'table' and dy or {} d, dx, dy, n, scale, delta, b = o.ddepth or o.depth or 'int16', d, dx, o.ksize, o.scale, o.delta, o.border or o.border_type end      -- the original's form: (source, dx, dy[, options]), 16 bit results; four numbers: as in OpenCV
   a, d, dx, dy, n = M_(a, 1, 'sobel'), depth(d, 2, 'sobel'), I_(dx, 3, 'sobel'), I_(dy, 4, 'sobel'), I_(n, 5, 'sobel', 3) if n == -1 then return M.scharr(a, d, dx, dy, scale, delta, b) end if dx < 0 or dy < 0 or dx + dy < 1 or n % 2 == 0 or n < 1 or n > 31 or (n > 1 and (dx >= n or dy >= n)) then bad(3, 'sobel', 'invalid order or kernel size') end
   local function k(o, across) if n == 1 then return o == 0 and { 1 } or o == 1 and { -1, 0, 1 } or { 1, -2, 1 } end return deriv(o, n) end return K.filter(a, k(dx), k(dy), d, word(b, 8, 'sobel', BORDER, 'reflect101'), N_(scale, 6, 'sobel', 1), N_(delta, 7, 'sobel', 0))
 end
-function M.scharr(a, d, dx, dy, scale, delta, b) a, d, dx, dy = M_(a, 1, 'scharr'), depth(d, 2, 'scharr'), I_(dx, 3, 'scharr'), I_(dy, 4, 'scharr') if dx + dy ~= 1 or dx * dy ~= 0 then bad(3, 'scharr', 'dx + dy must be 1') end local s, e = { 3, 10, 3 }, { -1, 0, 1 } return K.filter(a, dx == 1 and e or s, dy == 1 and e or s, d, word(b, 7, 'scharr', BORDER, 'reflect101'), N_(scale, 5, 'scharr', 1), N_(delta, 6, 'scharr', 0)) end
+function M.scharr(a, d, dx, dy, scale, delta, b)
+  if type(dy) ~= 'number' then local o = type(dy) == 'table' and dy or {} d, dx, dy, scale, delta, b = o.ddepth or o.depth or 'int16', d, dx, o.scale, o.delta, o.border or o.border_type end
+  a, d, dx, dy = M_(a, 1, 'scharr'), depth(d, 2, 'scharr'), I_(dx, 3, 'scharr'), I_(dy, 4, 'scharr') if dx + dy ~= 1 or dx * dy ~= 0 then bad(3, 'scharr', 'dx + dy must be 1') end local s, e = { 3, 10, 3 }, { -1, 0, 1 } return K.filter(a, dx == 1 and e or s, dy == 1 and e or s, d, word(b, 7, 'scharr', BORDER, 'reflect101'), N_(scale, 5, 'scharr', 1), N_(delta, 6, 'scharr', 0)) end
 function M.laplacian(a, d, n, scale, delta, b)
+  if d == nil or type(d) == 'table' then local o = d or {} d, n, scale, delta, b = o.ddepth or o.depth or 'int16', o.ksize or 3, o.scale, o.delta, o.border or o.border_type end
   a, d, n, scale, delta, b = M_(a, 1, 'laplacian'), depth(d, 2, 'laplacian'), min(odd(n or 1, 3, 'laplacian'), 31), N_(scale, 4, 'laplacian', 1), N_(delta, 5, 'laplacian', 0), word(b, 6, 'laplacian', BORDER, 'reflect101') local _, _, _, own = K.info(a)
   local dd, s if n == 1 then dd, s = { 1, -2, 1 }, { 0, 1, 0 } else dd, s = deriv(2, n), deriv(0, n) end return K.convert(K.arith('add', K.filter(a, dd, s, 'float64', b), K.filter(a, s, dd, 'float64', b)), d or own, scale, delta)
 end
@@ -148,10 +154,11 @@ end
 function M.canny(a, lo, hi, n) return K.canny(gray(M_(a, 1, 'canny')), N_(lo, 2, 'canny'), N_(hi, 3, 'canny'), I_(n, 4, 'canny', 3)) end
 function M.equalize_hist(a) a = gray(M_(a, 1, 'equalize_hist')) local r, c = K.info(a) local h = K.table(K.hist(a, 0, 256, 0, 256)) local i = 1 while h[i] == 0 do i = i + 1 end if h[i] == r * c then return K.convert(a) end local t, sum, scale = {}, 0, 255 / (r * c - h[i]) for k = 1, i do t[k] = 0 end for k = i + 1, 256 do sum = sum + h[k] t[k] = sum * scale end return K.lut(a, t) end
 function M.clahe(a, clip, ...) a = gray(M_(a, 1, 'clahe')) local w, h = 8, 8 if ... then w, h = size_args(3, 'clahe', ...) end return K.clahe(a, N_(clip, 2, 'clahe', 40), I_(w, 3, 'clahe'), I_(h, 4, 'clahe')) end
-function M.distance_transform(a, kind) return K.distance(gray(M_(a, 1, 'distance_transform')), word(kind, 2, 'distance_transform', { l2 = 'l2', l1 = 'l1', c = 'c', dist_c = 'c', [1] = 'l1', [2] = 'l2', [3] = 'c' }, 'l2')) end
+function M.distance_transform(a, kind, mask) kind = word(kind, 2, 'distance_transform', { l2 = 'l2', l1 = 'l1', c = 'c', dist_c = 'c', [1] = 'l1', [2] = 'l2', [3] = 'c' }, 'l2') return K.distance(gray(M_(a, 1, 'distance_transform')), kind == 'l2' and N_(mask, 3, 'distance_transform', 3) == 3 and 'l2_3' or kind) end      -- mask 0 or 5: exact
 
 -- ---------- size, place, channels ----------
-function M.resize(a, ...) a = M_(a, 1, 'resize') local w, h, how = size_args(2, 'resize', ...) return K.resize(a, I_(w, 2, 'resize'), I_(h, 3, 'resize'), word(how, 4, 'resize', INTER, 'linear')) end
+function M.resize(a, ...) if is_image(a) and type((...)) == 'number' then return a:cv_resize(...) end a = M_(a, 1, 'resize')      -- a picture is changed itself
+  local w, h, how = size_args(2, 'resize', ...) return K.resize(a, I_(w, 2, 'resize'), I_(h, 3, 'resize'), word(how, 4, 'resize', INTER, 'linear')) end
 local function inverse3(m, i, fn) local a, b, c, d, e, f, g, h, k = table.unpack(m) local A, B, C = e * k - f * h, f * g - d * k, d * h - e * g local D = a * A + b * B + c * C if D == 0 then bad(i, fn, 'the matrix has no inverse') end return { A / D, (c * h - b * k) / D, (b * f - c * e) / D, B / D, (a * k - c * g) / D, (c * d - a * f) / D, C / D, (b * g - a * h) / D, (a * e - b * d) / D } end
 local function warp(fn, n) return function(a, m, ...) a = M_(a, 1, fn) m = numbers(m, n, 2, fn) if n == 6 then m[7], m[8], m[9] = 0, 0, 1 end local r, c = K.info(a) local w, h, how, b, v if ... == nil then w, h = c, r else w, h, how, b, v = size_args(3, fn, ...) end return K.warp(a, inverse3(m, 2, fn), I_(w, 3, fn), I_(h, 4, fn), word(how, 5, fn, INTER, 'linear'), word(b, 6, fn, BORDER, 'constant'), v or 0) end end
 M.warp_affine, M.warp_perspective = warp('warp_affine', 6), warp('warp_perspective', 9)
@@ -186,13 +193,13 @@ function M.create_hanning_window(...) local w, h, d = size_args(1, 'create_hanni
   return K.convert(K.arith('mul', M['repeat'](line(w, false), h, 1), M['repeat'](line(h, true), 1, w)), depth(d, 3, 'create_hanning_window') or 'float32', 1, 0) end
 
 -- ---------- numbers ----------
-local function per(s, f) local o = {} for i = 1, #s.sum do o[i] = f(i) end return o end
+local function per(s, f) local o = {} for i = 1, #s.sum do o[i] = f(i) if i < 5 then o[('bgra'):sub(i, i)] = o[i] end end return o end
 function M.mean(a, mask) local s = K.stats(M_(a, 1, 'mean'), mask and gray(M_(mask, 2, 'mean'))) return per(s, function(i) return s.n > 0 and s.sum[i] / s.n or 0.0 end) end
 function M.mean_std_dev(a, mask) local s = K.stats(M_(a, 1, 'mean_std_dev'), mask and gray(M_(mask, 2, 'mean_std_dev'))) local m = per(s, function(i) return s.n > 0 and s.sum[i] / s.n or 0.0 end) return m, per(s, function(i) return s.n > 0 and sqrt(max(s.squares[i] / s.n - m[i] * m[i], 0)) or 0.0 end) end
-function M.sum(a) return K.stats(M_(a, 1, 'sum')).sum end
+function M.sum(a) local s = K.stats(M_(a, 1, 'sum')) return per(s, function(i) return s.sum[i] end) end
 function M.count_non_zero(a) return K.nonzero(gray(M_(a, 1, 'count_non_zero'))) end
 function M.find_non_zero(a) return K.nonzero(gray(M_(a, 1, 'find_non_zero')), true) end
-function M.min_max_loc(a, mask) a = M_(a, 1, 'min_max_loc') if is_mat(a) and (select(3, K.info(a))) > 1 then a = gray(a) end local s = K.stats(a, mask and gray(M_(mask, 2, 'min_max_loc'))) return s.min, s.max, { x = s.min_x, y = s.min_y }, { x = s.max_x, y = s.max_y } end
+function M.min_max_loc(a, mask) a = M_(a, 1, 'min_max_loc') if is_mat(a) and (select(3, K.info(a))) > 1 then a = gray(a) end local s = K.stats(a, mask and gray(M_(mask, 2, 'min_max_loc'))) return { min_val = s.min, max_val = s.max, min_loc = { x = s.min_x, y = s.min_y }, max_loc = { x = s.max_x, y = s.max_y } } end
 function M.reduce(a, dim, op, d) return K.reduce(M_(a, 1, 'reduce'), I_(dim, 2, 'reduce', 0) == 0, word(op, 3, 'reduce', { sum = 'sum', avg = 'avg', max = 'max', min = 'min', [0] = 'sum', 'avg', 'max', 'min' }, 'sum'), depth(d, 4, 'reduce')) end
 function M.calc_hist(a, channel, mask, bins, range) a = M_(a, 1, 'calc_hist') if type(mask) == 'number' then mask, bins, range = nil, mask, bins end range = range or { 0, 256 } return K.hist(a, I_(channel, 2, 'calc_hist', 0), I_(bins, 4, 'calc_hist', 256), N_(range[1], 5, 'calc_hist'), N_(range[2], 5, 'calc_hist'), mask and gray(M_(mask, 3, 'calc_hist'))) end
 function M.compare_hist(a, b, how)
@@ -200,7 +207,11 @@ function M.compare_hist(a, b, how)
   local sx, sy, sxx, syy, sxy, rt = 0, 0, 0, 0, 0, 0 for i = 1, n do local p, q = x[i], y[i] sx, sy, sxx, syy, sxy, rt = sx + p, sy + q, sxx + p * p, syy + q * q, sxy + p * q, rt + sqrt(max(p * q, 0)) if how == 1 and abs(p) > 2.2e-16 then r = r + (p - q) ^ 2 / p elseif how == 2 then r = r + min(p, q) elseif how == 4 and abs(p + q) > 2.2e-16 then r = r + 2 * (p - q) ^ 2 / (p + q) elseif how == 5 and abs(p) > 2.2e-16 then r = r + p * math.log(p / (abs(q) > 2.2e-16 and q or 1e-10)) end end
   if how == 0 then local num, den = n * sxy - sx * sy, (n * sxx - sx * sx) * (n * syy - sy * sy) return abs(den) > 2.2e-16 and num / sqrt(den) or 1.0 elseif how == 3 then local s = sx * sy return sqrt(max(1 - (abs(s) > 1.2e-7 and 1 / sqrt(s) or 1) * rt, 0)) end return r
 end
-function M.connected_components_with_stats(a, near) local labels, list = K.components(gray(M_(a, 1, 'connected_components_with_stats')), I_(near, 2, 'connected_components_with_stats', 8)) local stats, centers = {}, {} for i, s in ipairs(list) do stats[i] = { x = s[1], y = s[2], width = s[3], height = s[4], area = s[5] } centers[i] = { x = s[6], y = s[7] } end return #list, labels, stats, centers end
+function M.connected_components_with_stats(a, near) local labels, list = K.components(gray(M_(a, 1, 'connected_components_with_stats')), I_(near, 2, 'connected_components_with_stats', 8)) 
+  local n, parts = #list, {} local stats, centers = K.new(n, 5, 1, 'int32'), K.new(n, 2, 1, 'float64')
+  for i, s in ipairs(list) do parts[i] = { label = i - 1, left = s[1], top = s[2], width = s[3], height = s[4], area = s[5], centroid = { x = s[6], y = s[7] } } for k = 1, 5 do K.set(stats, i - 1, k - 1, 0, s[k]) end K.set(centers, i - 1, 0, 0, s[6]) K.set(centers, i - 1, 1, 0, s[7]) end
+  return { count = n, labels = labels, stats = stats, centroids = centers, components = parts }
+end
 
 -- ---------- points and matrices of transformations ----------
 local function solve(a, n)                                                                      -- Gauss with pivoting; rows of n + 1 numbers
@@ -260,13 +271,13 @@ function M.min_enclosing_circle(c)
   for i = 2, #h do if out(h[i]) then x, y, r = circle_of(h[i]) for j = 1, i - 1 do if out(h[j]) then x, y, r = circle_of(h[i], h[j]) for k = 1, j - 1 do if out(h[k]) then x, y, r = circle_of(h[i], h[j], h[k]) end end end end end end return { x = x, y = y }, r
 end
 function M.min_enclosing_triangle(c)                                                            -- some smallest triangle has two sides on hull edges; its third side lies on an edge or touches a corner in the middle
-  local h = hull(C_(c, 1, 'min_enclosing_triangle'), true) local n = #h if n < 3 then local a, b = h[1], h[2] or h[1] return pts { a[1], a[2], b[1], b[2], b[1], b[2] }, 0.0 end
+  local h = hull(C_(c, 1, 'min_enclosing_triangle'), true) local n = #h if n < 3 then local a, b = h[1], h[2] or h[1] return { area = 0.0, triangle = pts { a[1], a[2], b[1], b[2], b[1], b[2] } } end
   local L = {} for i, a in ipairs(h) do local b = h[i % n + 1] local nx, ny = b[2] - a[2], a[1] - b[1] local d = sqrt(nx * nx + ny * ny) L[i] = { nx / d, ny / d, (nx * a[1] + ny * a[2]) / d } end      -- the hull is on the side n * p <= d
   local function meet(p, q) local d = p[1] * q[2] - p[2] * q[1] if abs(d) < 1e-9 then return nil end return (p[3] * q[2] - p[2] * q[3]) / d, (p[1] * q[3] - p[3] * q[1]) / d end local best, tri = huge, nil
   local function try(p, q, r) if (p[1] * q[2] - p[2] * q[1]) <= 0 or (q[1] * r[2] - q[2] * r[1]) <= 0 or (r[1] * p[2] - r[2] * p[1]) <= 0 then return end local ax, ay = meet(p, q) local bx, by = meet(q, r) local cx, cy = meet(r, p) if not ax or not bx or not cx then return end local s = abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2 if s >= best - 1e-9 then return end for _, v in ipairs(h) do if r[1] * v[1] + r[2] * v[2] > r[3] + 1e-7 * (1 + abs(r[3])) then return end end best, tri = s, { ax, ay, bx, by, cx, cy } end
   for i = 1, n do for j = 1, n do if i ~= j and L[i][1] * L[j][2] - L[i][2] * L[j][1] > 1e-9 then for k = 1, n do if k ~= i and k ~= j then try(L[i], L[j], L[k]) end
     local v = h[k] local e = { L[j][1], L[j][2], 2 * (L[j][1] * v[1] + L[j][2] * v[2]) - L[j][3] } local x, y = meet(L[i], e) if x then local nx, ny = v[2] - y, x - v[1] local d = sqrt(nx * nx + ny * ny) if d > 1e-9 then local r = { nx / d, ny / d } r[3] = r[1] * v[1] + r[2] * v[2] try(L[i], L[j], r) try(L[i], L[j], { -r[1], -r[2], -r[3] }) end end end end end end
-  return pts(tri), best
+  return { area = best, triangle = pts(tri) }
 end
 -- A x^2 + B xy + C y^2 + D x + E y + F = 0 -> rotated rectangle
 local function conic(A, B, C, D, E_, F) local q = 4 * A * C - B * B if q <= 0 then return nil end local x, y = (B * E_ - 2 * C * D) / q, (B * D - 2 * A * E_) / q local k = -(F + (D * x + E_ * y) / 2) if A + C < 0 then A, B, C, k = -A, -B, -C, -k end if k <= 0 then return nil end local t = sqrt((A - C) ^ 2 + B * B) local l1, l2 = (A + C + t) / 2, (A + C - t) / 2 if l2 <= 0 then return nil end      -- l2: long axis
@@ -289,7 +300,7 @@ function M.fit_line(c, how, param, reps)
   local p = C_(c, 1, 'fit_line', nil, 2) how = word(how, 2, 'fit_line', { l2 = 'l2', l1 = 'l1', l12 = 'l12', fair = 'fair', welsch = 'welsch', huber = 'huber', [1] = 'l1', [2] = 'l2', [4] = 'l12', [5] = 'fair', [6] = 'welsch', [7] = 'huber' }, 'l2') param, reps = N_(param, 3, 'fit_line', 0), N_(reps, 4, 'fit_line', 0.01) if reps <= 0 then reps = 0.01 end local w, n, vx, vy, x0, y0 = {}, #p // 2, nil, nil, nil, nil for i = 1, n do w[i] = 1 end
   for _ = 1, how == 'l2' and 1 or 50 do local s, x, y, a, b, d = 0, 0, 0, 0, 0, 0 for i = 1, n do s, x, y = s + w[i], x + w[i] * p[2 * i - 1], y + w[i] * p[2 * i] end x, y = x / s, y / s for i = 1, n do local u, v = p[2 * i - 1] - x, p[2 * i] - y a, b, d = a + w[i] * u * u, b + w[i] * u * v, d + w[i] * v * v end local t = atan(2 * b, a - d) / 2 local nx, ny = math.cos(t), math.sin(t) local moved = vx and sqrt((x - x0) ^ 2 + (y - y0) ^ 2) + abs(nx * vy - ny * vx) or huge vx, vy, x0, y0 = nx, ny, x, y if moved < reps then break end
     for i = 1, n do local r = abs((p[2 * i - 1] - x) * ny - (p[2 * i] - y) * nx) if how == 'l1' then w[i] = 1 / max(r, 1e-6) elseif how == 'l12' then w[i] = 1 / sqrt(1 + r * r / 2) elseif how == 'fair' then local q = param > 0 and param or 1.3998 w[i] = 1 / (1 + r / q) elseif how == 'welsch' then local q = param > 0 and param or 2.9846 w[i] = math.exp(-(r / q) ^ 2) elseif how == 'huber' then local q = param > 0 and param or 1.345 w[i] = r < q and 1 or q / r end end end
-  return { vx = vx, vy = vy, x0 = x0, y0 = y0, vx, vy, x0, y0 }
+  return { vx = vx, vy = vy, x = x0, y = y0, x0 = x0, y0 = y0, vx, vy, x0, y0 }
 end
 function M.point_polygon_test(c, pt, measure)
   local p = C_(c, 1, 'point_polygon_test') local x, y = XY(pt, 2, 'point_polygon_test') local inside, near, n = false, huge, #p for i = 1, n, 2 do local j = i > 2 and i - 2 or n - 1 local ax, ay, bx, by = p[j], p[j + 1], p[i], p[i + 1] local dx, dy = bx - ax, by - ay local l = dx * dx + dy * dy local t = l > 0 and max(0, min(1, ((x - ax) * dx + (y - ay) * dy) / l)) or 0 near = min(near, (x - ax - t * dx) ^ 2 + (y - ay - t * dy) ^ 2) if (ay > y) ~= (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax then inside = not inside end end
@@ -297,8 +308,8 @@ function M.point_polygon_test(c, pt, measure)
 end
 local function clip(a, b) if cross(b) < 0 then local r = {} for i = #b - 1, 1, -2 do r[#r + 1] = b[i] r[#r + 1] = b[i + 1] end b = r end for i = 1, #b, 2 do local j = i + 2 > #b and 1 or i + 2 local x, y, dx, dy = b[i], b[i + 1], b[j] - b[i], b[j + 1] - b[i + 1] local o = {} local function side(k) return dx * (a[k + 1] - y) - dy * (a[k] - x) end for k = 1, #a, 2 do local m = k + 2 > #a and 1 or k + 2 local s, t = side(k), side(m) if s >= -1e-9 then o[#o + 1] = a[k] o[#o + 1] = a[k + 1] end if s * t < 0 and abs(s) > 1e-9 and abs(t) > 1e-9 then local f = s / (s - t) o[#o + 1] = a[k] + f * (a[m] - a[k]) o[#o + 1] = a[k + 1] + f * (a[m + 1] - a[k + 1]) end end a = o if #a == 0 then break end end return a end
 local function flat(h) local o = {} for _, q in ipairs(h) do o[#o + 1] = q[1] o[#o + 1] = q[2] end return o end
-function M.intersect_convex_convex(a, b) local r = clip(C_(a, 1, 'intersect_convex_convex', 'contour1', 3), C_(b, 2, 'intersect_convex_convex', 'contour2', 3)) if #r < 6 then return 0.0, {} end return abs(cross(r)), pts(r) end
-function M.rotated_rectangle_intersection(a, b) local p, q = corners(RR(a, 1, 'rotated_rectangle_intersection')), corners(RR(b, 2, 'rotated_rectangle_intersection')) local r = #p > 0 and flat(hull(clip(p, q))) or {} if #r < 2 then return 0, {} end local s = #r >= 6 and abs(cross(r)) or 0 local full = #r >= 6 and s >= min(abs(cross(p)), abs(cross(q))) * (1 - 1e-6) return full and 2 or 1, pts(r) end
+function M.intersect_convex_convex(a, b) local r = clip(C_(a, 1, 'intersect_convex_convex', 'contour1', 3), C_(b, 2, 'intersect_convex_convex', 'contour2', 3)) if #r < 6 then return { area = 0.0, contour = {} } end return { area = abs(cross(r)), contour = pts(r) } end
+function M.rotated_rectangle_intersection(a, b) local p, q = corners(RR(a, 1, 'rotated_rectangle_intersection')), corners(RR(b, 2, 'rotated_rectangle_intersection')) local r = #p > 0 and flat(hull(clip(p, q))) or {} if #r < 2 then return { code = 0, type = 'none', contour = {} } end local s = #r >= 6 and abs(cross(r)) or 0 local full = #r >= 6 and s >= min(abs(cross(p)), abs(cross(q))) * (1 - 1e-6) return { code = full and 2 or 1, type = full and 'full' or 'partial', contour = pts(r) } end
 
 -- ---------- drawing: on the given matrix or picture ----------
 local function stroke(m, x, y, u, v, c, t)
@@ -306,21 +317,21 @@ local function stroke(m, x, y, u, v, c, t)
 end
 local function path(m, p, closed, c, t) local n = #p if n == 2 then stroke(m, p[1], p[2], p[1], p[2], c, t) end for i = 1, closed and n or n - 2, 2 do local j = i + 2 > n and 1 or i + 2 stroke(m, p[i], p[i + 1], p[j], p[j + 1], c, t) end end
 local function whole(p) for i = 1, #p do p[i] = floor(p[i] + 0.5) end return p end
-function M.line(v, a, b, c, t) local x, y = XY(a, 2, 'line') local u, w = XY(b, 3, 'line') return (edit(v, 1, 'line', function(m) path(m, whole { x, y, u, w }, false, shade(m, c, 4, 'line'), I_(t, 5, 'line', 1)) end)) end
-function M.rectangle(v, a, ...) local x, y, u, w, c, t if type(a) == 'table' and (a.width or a.w) then x, y = XY(a, 2, 'rectangle') u, w = x + (a.width or a.w) - 1, y + (a.height or a.h) - 1 c, t = ... else local b b, c, t = ... x, y = XY(a, 2, 'rectangle') u, w = XY(b, 3, 'rectangle') end
+function M.line(v, a, b, c, t, ...) if type(a) == 'number' then a, b, c, t = { a, b }, { N_(c, 4, 'line'), N_(t, 5, 'line') }, ... end local x, y = XY(a, 2, 'line') local u, w = XY(b, 3, 'line') return (edit(v, 1, 'line', function(m) path(m, whole { x, y, u, w }, false, shade(m, c, 4, 'line'), I_(t, 5, 'line', 1)) end)) end
+function M.rectangle(v, a, ...) local x, y, u, w, c, t if type(a) == 'number' then y, u, w, c, t = ... x, y, u, w = a, N_(y, 3, 'rectangle'), N_(u, 4, 'rectangle'), N_(w, 5, 'rectangle') elseif type(a) == 'table' and (a.width or a.w) then x, y = XY(a, 2, 'rectangle') u, w = x + (a.width or a.w) - 1, y + (a.height or a.h) - 1 c, t = ... else local b b, c, t = ... x, y = XY(a, 2, 'rectangle') u, w = XY(b, 3, 'rectangle') end
   return (edit(v, 1, 'rectangle', function(m) local p, s, n = whole { x, y, u, y, u, w, x, w }, shade(m, c, 4, 'rectangle'), I_(t, 5, 'rectangle', 1) if n < 0 then K.fill_polygons(m, { p }, s) end path(m, p, true, s, max(n, 1)) end)) end
-function M.circle(v, a, r, c, t) local x, y = XY(a, 2, 'circle', 'center') r = N_(r, 3, 'circle') return (edit(v, 1, 'circle', function(m) local n, s = I_(t, 5, 'circle', 1), shade(m, c, 4, 'circle') if n < 0 then K.disc(m, x, y, r + 0.5, -1, s) else K.disc(m, x, y, r + n / 2, r - n / 2, s) end end)) end
+function M.circle(v, a, r, c, t, ...) if type(a) == 'number' then a, r, c, t = { a, r }, c, t, ... end local x, y = XY(a, 2, 'circle', 'center') r = N_(r, 3, 'circle') return (edit(v, 1, 'circle', function(m) local n, s = I_(t, 5, 'circle', 1), shade(m, c, 4, 'circle') if n < 0 then K.disc(m, x, y, r + 0.5, -1, s) else K.disc(m, x, y, r + n / 2, r - n / 2, s) end end)) end
 local function many(c, i, fn) if type(c) == 'table' and type(c[1]) == 'table' and type(c[1][1]) == 'table' then local o = {} for k, q in ipairs(c) do o[k] = whole(C_(q, i, fn)) end return o end return { whole(C_(c, i, fn)) } end
 function M.polylines(v, c, closed, col, t) local m_ = M_(v, 1, 'polylines') local list = many(c, 2, 'polylines') return (edit(v, 1, 'polylines', function(m) local s = shade(m, col, 4, 'polylines') for _, p in ipairs(list) do path(m, p, closed, s, I_(t, 5, 'polylines', 1)) end end)) end
 function M.fill_poly(v, c, col) local list = many(c, 2, 'fill_poly') return (edit(v, 1, 'fill_poly', function(m) local s = shade(m, col, 3, 'fill_poly') K.fill_polygons(m, list, s) for _, p in ipairs(list) do path(m, p, true, s, 1) end end)) end
 function M.draw_contours(v, c, index, col, t) M_(v, 1, 'draw_contours') local list = many(c, 2, 'draw_contours') index = I_(index, 3, 'draw_contours', -1) return (edit(v, 1, 'draw_contours', function(m) local s, n = shade(m, col, 4, 'draw_contours'), I_(t, 5, 'draw_contours', 1) if index >= 0 then list = { list[index + 1] } end if n < 0 then K.fill_polygons(m, list, s) end for _, p in ipairs(list) do path(m, p, true, s, max(n, 1)) end end)) end
-function M.get_text_size(text, _, scale, t) if type(text) ~= 'string' then bad(1, 'get_text_size', 'string expected, got ' .. (text == nil and 'no value' or type(text))) end scale = N_(scale, 3, 'get_text_size', 1) local im = image.new_text_image(text, { size = 30 * scale, font = 'Helvetica' }) local w, h = 0, 0 if im then w, h = im:size() im:destroy() end return { width = w, height = h }, floor(h * 0.22 + 0.5) end
+function M.get_text_size(text, _, scale, t) if type(text) ~= 'string' then bad(1, 'get_text_size', 'string expected, got ' .. (text == nil and 'no value' or type(text))) end scale = N_(scale, 3, 'get_text_size', 1) local im = image.new_text_image(text, { size = 30 * scale, font = 'Helvetica' }) local w, h = 0, 0 if im then w, h = im:size() im:destroy() end return { width = w, height = h, baseline = floor(h * 0.22 + 0.5) } end
 function M.put_text(v, text, org, _, scale, col, t)                                             -- drawn with a system font: OpenCV's stroke fonts are not part of the app
   M_(v, 1, 'put_text') if type(text) ~= 'string' then bad(2, 'put_text', 'string expected, got ' .. type(text)) end local x, y = XY(org, 3, 'put_text') scale = N_(scale, 5, 'put_text', 1)
   return (edit(v, 1, 'put_text', function(m) local s = shade(m, col, 6, 'put_text') local im, why = image.new_text_image(text, { size = 30 * scale, font = 'Helvetica', color = 0xffffff, back_color = 0 }) if not im or im:width() == 0 then error("image.cv.put_text: " .. tostring(why or 'no text'), 0) end
     local g = gray(K.from_image(im)) local h, w = K.info(g) local R, C = K.info(m) local left, top = floor(x), floor(y - h * 0.78) im:destroy() for r = 0, h - 1 do for q = 0, w - 1 do local a = K.get(g, r, q) if a > 0 and left + q >= 0 and top + r >= 0 and left + q < C and top + r < R then for k = 1, #s do local o = K.get(m, top + r, left + q, k - 1) if o then K.set(m, top + r, left + q, k - 1, o + (s[k] - o) * a / 255) end end end end end end))
 end
-function M.flood_fill(v, seed, col, lo, hi, flags) local x, y = XY(seed, 2, 'flood_fill') local _, n, l, t, w, h = edit(v, 1, 'flood_fill', function(m) flags = flags or 4 return K.flood(m, floor(x), floor(y), shade(m, col, 3, 'flood_fill'), lo or 0, hi or 0, flags & 0x10000 ~= 0, flags & 255 == 8) end) return n, { x = l, y = t, width = w, height = h } end
+function M.flood_fill(v, seed, col, lo, hi, flags) local x, y = XY(seed, 2, 'flood_fill') local o, n, l, t, w, h = edit(v, 1, 'flood_fill', function(m) flags = flags or 4 return K.flood(m, floor(x), floor(y), shade(m, col, 3, 'flood_fill'), lo or 0, hi or 0, flags & 0x10000 ~= 0, flags & 255 == 8) end) return o, { area = n, rect = { x = l, y = t, width = w, height = h } } end
 
 -- ---------- searches ----------
 local METHOD = { sqdiff = 'sqdiff', sqdiff_normed = 'sqdiff_normed', ccorr = 'ccorr', ccorr_normed = 'ccorr_normed', ccoeff = 'ccoeff', ccoeff_normed = 'ccoeff_normed', tm_sqdiff_normed = 'sqdiff_normed', tm_ccorr_normed = 'ccorr_normed', tm_ccoeff_normed = 'ccoeff_normed', [0] = 'sqdiff', 'sqdiff_normed', 'ccorr', 'ccorr_normed', 'ccoeff', 'ccoeff_normed' }
@@ -332,7 +343,7 @@ function M.hough_circles(a, method, dp, dist, p1, p2, r0, r1)
   for _, c in ipairs(found) do local far = true for _, q in ipairs(o) do if (c.x - 1 - q.x) ^ 2 + (c.y - 1 - q.y) ^ 2 < dist * dist then far = false break end end if far then o[#o + 1] = { x = c.x - 1, y = c.y - 1, radius = c.r } end end return o
 end
 function M.good_features_to_track(a, most, quality, dist, mask, block, harris, k) local fn = 'good_features_to_track' return K.corners(gray(M_(a, 1, fn)), I_(most, 2, fn, 0), N_(quality, 3, fn, 0.01), N_(dist, 4, fn, 1), I_(block, 6, fn, 3), mask and gray(M_(mask, 5, fn)), harris and true or false, k) end
-function M.phase_correlate(a, b, window) local x, y, r = K.phase(gray(M_(a, 1, 'phase_correlate')), gray(M_(b, 2, 'phase_correlate')), window and M_(window, 3, 'phase_correlate')) return { x = x, y = y }, r end
+function M.phase_correlate(a, b, window) local x, y, r = K.phase(gray(M_(a, 1, 'phase_correlate')), gray(M_(b, 2, 'phase_correlate')), window and M_(window, 3, 'phase_correlate')) return { x = x, y = y, response = r } end
 
 -- ---------- functions on pictures ----------
 for name, method in pairs { binarization = 'cv_binaryzation', compare_image = 'cv_compare_image', detect_templates = 'cv_detect_templates', find_image = 'cv_find_image', find_image_old = 'cv_find_image_old', find_polygon = 'cv_find_polygon', find_shapes = 'cv_find_shapes', to_shapes = 'cv_to_shapes', resize_copy = 'cv_resize_copy', binarize_copy = 'cv_binaryzation_copy' } do
@@ -350,4 +361,10 @@ local no_paddle = 'mô hình Paddle không có trong ứng dụng; dùng image:o
 for _, name in ipairs { 'new_paddle_ocr', 'new_paddle_yolov3', 'paddle_ocr_init' } do M[name] = function(o) if type(o) ~= 'table' then bad(1, name, 'table expected, got ' .. (o == nil and 'no value' or type(o))) end return nil, 'image.cv.' .. name .. ': ' .. no_paddle end end
 M.new_paddle_yolov3_object_detector = M.new_paddle_yolov3
 function M.paddle_ocr(v, ...) return img(v, 1, 'paddle_ocr'):paddle_ocr(...) end
+-- The functions on a matrix are its methods too.
+for name in ([[absdiff adaptive_threshold add add_weighted bilateral_filter bitwise_and bitwise_not bitwise_or bitwise_xor blur calc_hist canny cart_to_polar circle clahe compare compare_hist connected_components_with_stats
+  convert_scale_abs copy_make_border copy_to count_non_zero cvt_color dilate distance_transform divide draw_contours equalize_hist erode extract_channel fill_poly find_contours find_non_zero flip flood_fill gaussian_blur get_rect_sub_pix
+  good_features_to_track hough_circles hough_lines_p hu_moments in_range insert_channel laplacian line magnitude match_template mean mean_std_dev median_blur min_max_loc moments morphology_ex multiply norm normalize phase
+  phase_correlate polar_to_cart polylines put_text pyr_down pyr_up rectangle reduce remap repeat resize rotate scharr set_to sobel split subtract sum threshold transpose warp_affine warp_perspective]]):gmatch '%S+' do methods[name] = methods[name] or M[name] end
+methods.astype = methods.astype or methods.convert_to
 return M
