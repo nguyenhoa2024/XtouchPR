@@ -15,6 +15,10 @@ struct LibraryCredits: View {
                 Section("cffi-lua 0.2.4") { Text(verbatim: Self.cffilua).textSelection(.enabled) }
                 Section("alien 0.7.1") { Text(verbatim: Self.alien).textSelection(.enabled) }
                 Section("lua-spawn b2f1629") { Text(verbatim: Self.luaspawn).textSelection(.enabled) }
+                Section("luaposix 36.3") { Text(verbatim: Self.luaposix).textSelection(.enabled) }
+                Section("LuaFileSystem 1.8.0") { Text(verbatim: Self.luafilesystem).textSelection(.enabled) }
+                Section("lua-cjson 2.1.0.11") { Text(verbatim: Self.luacjson).textSelection(.enabled) }
+                Section("bit32 5.3.6") { Text(verbatim: Self.bit32).textSelection(.enabled) }
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
             }
             Group {

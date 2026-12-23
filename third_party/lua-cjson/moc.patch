@@ -1,0 +1,64 @@
+--- a/lua_cjson.c
++++ b/lua_cjson.c
+@@ -236,6 +236,7 @@
+     int decode_array_with_array_mt;
+     int decode_allow_comment;
+     int encode_skip_unsupported_value_types;
++    strbuf_t *decode_tmp;                      /* moc.patch: buffer of a decode that ended with a Lua error (no memory) */
+ } json_config_t;
+ 
+ typedef struct {
+@@ -583,6 +584,9 @@
+     if (cfg) {
+         strbuf_free(&cfg->encode_buf);
+         keybuf_free(&cfg->encode_keybuf);
++        if (cfg->decode_tmp)                   /* moc.patch */
++            strbuf_free(cfg->decode_tmp);
++        cfg->decode_tmp = NULL;
+ 
+         if (cfg->encode_indent) {
+             free((void *) cfg->encode_indent);
+@@ -625,6 +629,7 @@
+     cfg->decode_allow_comment = DEFAULT_DECODE_ALLOW_COMMENTS;
+     cfg->encode_escape_forward_slash = DEFAULT_ENCODE_ESCAPE_FORWARD_SLASH;
+     cfg->encode_skip_unsupported_value_types = DEFAULT_ENCODE_SKIP_UNSUPPORTED_VALUE_TYPES;
++    cfg->decode_tmp = NULL;                    /* moc.patch */
+     cfg->encode_indent = DEFAULT_ENCODE_INDENT;
+     cfg->encode_sort_keys = DEFAULT_ENCODE_SORT_KEYS;
+ 
+@@ -1737,6 +1742,7 @@
+ {
+     const char *found;
+ 
++    json->cfg->decode_tmp = NULL;              /* moc.patch */
+     strbuf_free(json->tmp);
+ 
+     if (token->type == T_ERROR)
+@@ -1763,6 +1769,7 @@
+         return;
+     }
+ 
++    json->cfg->decode_tmp = NULL;              /* moc.patch */
+     strbuf_free(json->tmp);
+     luaL_error(l, "Found too many nested data structures (%d) at character %d",
+         json->current_depth, json->ptr - json->data);
+@@ -1920,7 +1927,11 @@
+     /* Ensure the temporary buffer can hold the entire string.
+      * This means we no longer need to do length checks since the decoded
+      * string must be smaller than the entire json string */
++    if (json.cfg->decode_tmp)                  /* moc.patch */
++        strbuf_free(json.cfg->decode_tmp);
++    json.cfg->decode_tmp = NULL;
+     json.tmp = strbuf_new(json_len);
++    json.cfg->decode_tmp = json.tmp;
+ 
+     json_next_token(&json, &token);
+     json_process_value(l, &json, &token);
+@@ -1931,6 +1942,7 @@
+     if (token.type != T_END)
+         json_throw_parse_error(l, &json, "the end", &token);
+ 
++    json.cfg->decode_tmp = NULL;               /* moc.patch */
+     strbuf_free(json.tmp);
+ 
+     return 1;

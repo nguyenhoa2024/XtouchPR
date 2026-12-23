@@ -260,6 +260,7 @@ static LStream *newfile (lua_State *L) {
 
 /* XtouchPR: mở theo tên qua fd + fstat — từ chối FIFO/socket/thiết bị chặn (Lua/lmochook.c). */
 extern FILE *moc_safe_fopen (const char *fname, const char *mode);
+extern void moc_lua_poll (lua_State *L);
 
 /* XtouchPR (review Codex R13-04): luồng chuẩn của TIẾN TRÌNH dùng chung với host — đổi bộ đệm/vị trí sẽ còn sau
 ** khi script kết thúc (lua_close không khôi phục) -> từ chối, trả fail + lý do. */
@@ -616,8 +617,12 @@ static int g_read (lua_State *L, FILE *f, int first) {
       }
     }
   }
-  if (ferror(f))
+  if (ferror(f)) {
+    int en = errno;
+    moc_lua_poll(L);  /* XtouchPR: a pipe read given up because of Stop raises here */
+    errno = en;
     return luaL_fileresult(L, 0, NULL);
+  }
   if (!success) {
     lua_pop(L, 1);  /* remove last result */
     luaL_pushfail(L);  /* push nil instead */
@@ -692,8 +697,12 @@ static int g_write (lua_State *L, FILE *f, int arg) {
   }
   if (l_likely(status))
     return 1;  /* file handle already on stack top */
-  else
+  else {
+    int en = errno;
+    moc_lua_poll(L);  /* XtouchPR: as in g_read */
+    errno = en;
     return luaL_fileresult(L, status, NULL);
+  }
 }
 
 

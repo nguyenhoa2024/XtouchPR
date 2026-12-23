@@ -65,8 +65,6 @@ targets:
         excludes: ["LICENSE", "*.md"]
       - path: third_party/lyaml
         excludes: ["lyaml/**", "LICENSE", "*.md"]
-      - path: third_party/lua-zlib
-        excludes: ["LICENSE", "*.md"]
       - path: third_party/libzip
         excludes: ["LICENSE", "*.md"]
       - path: third_party/lua-zip

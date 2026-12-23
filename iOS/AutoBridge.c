@@ -78,7 +78,8 @@ extern int  moc_host_should_stop(void);
 static double g_grace_end = 0;
 static double run_clock(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (double)t.tv_sec + t.tv_nsec/1e9; }
 extern int moc_lock_ending(void);          /* Lua/compat/ffi_lock.h: the script is over, its last callbacks have to end */
-static int stop_now(void){ return g_grace_end > 0 ? run_clock() > g_grace_end : moc_host_should_stop() || moc_lock_ending(); }
+extern int moc_std_forked; extern volatile int moc_std_sigflag; extern void moc_std_sigrun(lua_State *L);      /* Lua/compat/std_proc.c: a child of posix.fork must not call the host */
+static int stop_now(void){ if(moc_std_forked) return 0; return g_grace_end > 0 ? run_clock() > g_grace_end : moc_host_should_stop() || moc_lock_ending(); }
 /* Dừng/exit/restart (R13-02): ctl_escalate bật hook mỗi lời gọi hàm; moc_lua_hook_rearm (Lua/lmochook.c) cho phép
    hook chạy cả trong handler xpcall/__close khi lỗi ném từ hook — để pcall/coroutine không giữ script sống. */
 static void ctl_escalate(lua_State *L);
@@ -982,6 +983,8 @@ static int l_screen_ocr(lua_State *L){
 extern int moc_host_should_pause(void) __attribute__((weak));
 static double g_run_t0 = 0, g_paused_s = 0;
 static void pause_point(lua_State *L){
+    if(moc_std_sigflag) moc_std_sigrun(L);         /* posix.signal, sys.signal, posix.alarm */
+    if(moc_std_forked) return;
     if(!moc_host_should_pause || gClosing || !moc_host_should_pause()) return;
     double t0 = run_clock();                       /* get_elapsed_ms không tính thời gian tạm dừng */
     while(moc_host_should_pause()){
@@ -1514,7 +1517,7 @@ static int l_str_from_gbk(lua_State *L){
     if(!moc_host_from_gbk){ lua_pushnil(L); lua_pushstring(L,"string.from_gbk: chỉ có trên iOS (CoreFoundation GB18030)"); return 2; }
     OwnBox *ob = ownbox_new(L);
     char *o = NULL; size_t on = 0;
-    if(moc_host_from_gbk((const unsigned char*)d, n, &o, &on) || !o){ free(o); lua_pushnil(L); lua_pushstring(L,"string.from_gbk: không phải GBK hợp lệ"); return 2; }
+    if(moc_host_from_gbk((const unsigned char*)d, n, &o, &on) || !o){ free(o); lua_pushnil(L); lua_pushstring(L,"invalid gbk string"); return 2; }
     ob->p = o; ownbox_push(L, ob, on); return 1;
 }
 
@@ -5614,11 +5617,13 @@ static const char *PRELUDE =
  "do local buf, head, tail, size, CAP = {}, 1, 0, 0, 1048576\n"
  "  local function emit(...) local n=select('#',...) local t={...} for i=1,n do t[i]=tostring(t[i]) end\n"
  "    local s=table.concat(t,'\\t',1,n) sys.log(s) local line=s..'\\n'\n"
- "    if #line>CAP then line=line:sub(-CAP) end\n"
+ "    if #line>CAP then line=CAP>0 and line:sub(-CAP) or '' end\n"
  "    tail=tail+1 buf[tail]=line size=size+#line\n"
- "    while size>CAP do size=size-#buf[head] buf[head]=nil head=head+1 end end\n"
+ "    while size>CAP and head<=tail do size=size-#buf[head] buf[head]=nil head=head+1 end end\n"
  "  print = setmetatable({out=function() local s=table.concat(buf,'',head,tail) buf, head, tail, size = {}, 1, 0, 0 return s end},\n"
  "    {__call=function(_, ...) return emit(...) end})\n"
+ /* print.limit([bytes]): how much print.out() keeps at most; returns the limit. */
+ "  function print.limit(n) if n ~= nil then CAP = math.max(0, math.tointeger(tonumber(n)) or error('bad argument #1(size) to \\'print.limit\\' (integer expected, got '..type(n)..')', 2)) while size>CAP and head<=tail do size=size-#buf[head] buf[head]=nil head=head+1 end end return CAP end\n"
  "end\n"
  /* nLog gốc gửi log tới máy chủ NLog trong LAN; XtouchPR ghi log cục bộ (không gửi mạng). */
  "function nLog(...) local t={...} for i=1,select('#',...) do t[i]=type(t[i])=='table' and table.deep_dump(t[i]) or tostring(t[i]) end sys.log('[nLog] '..table.concat(t,' ')) return true end\n"
@@ -5928,25 +5933,33 @@ static const char *PRELUDE =
  "do local L = package.loaded for _, k in ipairs({'string','table','math','coroutine','io','os','utf8','debug'}) do L[k] = _G[k] end L._G = _G L.package = package end\n"
  "package.path = XXT_HOME_PATH and (XXT_SCRIPTS_PATH..'/?.lua;'..XXT_SCRIPTS_PATH..'/?/init.lua;'..XXT_LUA_PATH..'/?.lua;'..XXT_LUA_PATH..'/?/init.lua') or ''\n"
  "function package.searchpath(name, path)\n"
- "  if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, 'tên module không hợp lệ' end\n"
+ "  if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, '\\n\\tinvalid module name' end\n"
  "  local n = name:gsub('%.', '/') local tried = {}\n"
  "  for tpl in (path or package.path):gmatch('[^;]+') do\n"
  "    local p = tpl:gsub('%?', function() return n end)\n"
  "    if file.exists(p)=='file' then return p end tried[#tried+1] = p end\n"
- "  return nil, 'không thấy: '..table.concat(tried, ', ') end\n"
+ "  for i, p in ipairs(tried) do tried[i] = \"\\n\\tno file '\"..p..\"'\" end return nil, table.concat(tried) end\n"
  "local function _req_done(name, m) if m ~= nil then package.loaded[name] = m end\n"
  "  if package.loaded[name] == nil then package.loaded[name] = true end return package.loaded[name] end\n"
+ /* The four searchers of standard Lua; the two for C libraries find nothing. */
+ "package.searchers = {\n"
+ "  function(name) local ld = package.preload[name] if ld then return ld, ':preload:' end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
+ "  function(name) local p, why = package.searchpath(name) if not p then return why end\n"
+ "    local src, e = file.read(p) if not src then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..tostring(e), 3) end\n"
+ "    local f, ce = load(src, '@'..p, 't') if not f then error(ce, 3) end return f, p end,\n"
+ "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
  "function require(name)\n"
  "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
- "  local ld = package.preload[name]\n"
- "  if ld then local ok, m = pcall(ld, name, ':preload:')\n"
- "    if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m) end\n"
- "  local p, why = package.searchpath(name)\n"
- "  if not p then error(\"module '\"..tostring(name)..\"' không có (module nội bộ hoặc .lua người dùng) — \"..tostring(why), 2) end\n"
- "  local src, e = file.read(p) if not src then error(\"module '\"..name..\"': không đọc được \"..p..': '..tostring(e), 2) end\n"
- "  local f, ce = load(src, '@'..p, 't') if not f then error(ce, 2) end\n"
- "  return _req_done(name, f(name, p))\n"
+ "  local why = {}\n"
+ "  for i, find in ipairs(package.searchers) do\n"
+ "    local f, from = find(name)\n"
+ "    if type(f) == 'function' then\n"
+ "      if i > 1 then return _req_done(name, f(name, from)) end\n"
+ "      local ok, m = pcall(f, name, from) if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m)\n"
+ "    elseif type(f) == 'string' then why[#why+1] = f end\n"
+ "  end\n"
+ "  error(\"module '\"..tostring(name)..\"' not found:\"..table.concat(why), 2)\n"
  "end\n"
  /* lfs qua require */
  /* module dm (= dm.lua gốc: SetPath/SetDict/LoadDict/UseDict/FindStr/FindMatrix/Ocr + tên camelCase/snake_case)
@@ -6371,7 +6384,7 @@ static int dbg_engine_mask(void){ return LUA_MASKCOUNT | (dbg_stopping() ? LUA_M
 /* `ar` already has "S": a C function or PRELUDE code (chunk "=xtouchpr") is internal to the engine. */
 static int dbg_internal(const lua_Debug *ar){
     if(ar->what && strcmp(ar->what, "C") == 0) return 1;
-    return ar->source && (strcmp(ar->source, "=xtouchpr") == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0 || strcmp(ar->source, "=handbook.lua") == 0 || strcmp(ar->source, "=coreml.lua") == 0 || strncmp(ar->source, "=ext/", 5) == 0);
+    return ar->source && (strcmp(ar->source, "=xtouchpr") == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0 || strcmp(ar->source, "=handbook.lua") == 0 || strcmp(ar->source, "=coreml.lua") == 0 || strncmp(ar->source, "=ext/", 5) == 0 || strncmp(ar->source, "=std", 4) == 0);
 }
 static int dbg_internal_fn(lua_State *L, int idx){
     lua_Debug ar;
@@ -6569,6 +6582,23 @@ static int dbg_open_socket(lua_State *L){
     }
     return 1;
 }
+static void dbg_hook_table(lua_State *L){
+    lua_newtable(L);
+    lua_createtable(L, 0, 1); lua_pushliteral(L, "k"); lua_setfield(L, -2, "__mode"); lua_setmetatable(L, -2);
+    lua_rawsetp(L, LUA_REGISTRYINDEX, &k_dbghook_key);
+}
+/* debug.gethook([thread]) -> function, mask, count of the script's own hook. */
+static int dbg_gethook(lua_State *L){
+    int arg; lua_State *L1 = dbg_thread(L, &arg);
+    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dbghook_key) != LUA_TTABLE){ luaL_pushfail(L); return 1; }
+    dbg_checkstack(L, L1, 1); lua_pushthread(L1); lua_xmove(L1, L, 1);
+    if(lua_rawget(L, -2) != LUA_TUSERDATA){ luaL_pushfail(L); return 1; }
+    const DbgHook *h = (const DbgHook*)lua_touserdata(L, -1); char m[5]; int n = 0;
+    if(h->mask & LUA_MASKCALL) m[n++] = 'c';
+    if(h->mask & LUA_MASKRET) m[n++] = 'r';
+    if(h->mask & LUA_MASKLINE) m[n++] = 'l';
+    m[n] = 0; lua_getiuservalue(L, -1, 1); lua_pushstring(L, m); lua_pushinteger(L, h->count); return 3;
+}
 /* Gắn phần gỡ lỗi vào lua_State của phiên gỡ lỗi (gọi sau PRELUDE, trước khi chạy script). */
 static void dbg_session_setup(lua_State *L){
     static const luaL_Reg dbgfns[] = {{"getlocal", dbg_getlocal}, {"setlocal", dbg_setlocal},
@@ -6576,9 +6606,7 @@ static void dbg_session_setup(lua_State *L){
     lua_getglobal(L, "debug");
     luaL_setfuncs(L, dbgfns, 0);
     lua_pop(L, 1);
-    lua_newtable(L);
-    lua_createtable(L, 0, 1); lua_pushliteral(L, "k"); lua_setfield(L, -2, "__mode"); lua_setmetatable(L, -2);
-    lua_rawsetp(L, LUA_REGISTRYINDEX, &k_dbghook_key);
+    dbg_hook_table(L);
     lua_getglobal(L, "package");
     lua_pushliteral(L, ""); lua_setfield(L, -2, "cpath");      /* LuaPanda nối cpath khi thử thư viện C: không có trình nạp C */
     lua_getfield(L, -1, "preload");
@@ -7120,6 +7148,7 @@ static int handbook_open(lua_State *L){                                 /* 0 = O
 #endif
     luaL_getmetatable(L, IMG_MT); lua_getfield(L,-1,"__index"); lua_setfield(L,-3,"image"); lua_pop(L,1);
     { char t[8] = ""; lua_pushboolean(L, !moc_host_app_str("trollstore", t, sizeof t) && t[0] == '1'); lua_setfield(L,-2,"trollstore"); }
+    { static const luaL_Reg dbg[] = {{"dbg_getlocal",dbg_getlocal},{"dbg_setlocal",dbg_setlocal},{"dbg_getupvalue",dbg_getupvalue},{"dbg_setupvalue",dbg_setupvalue},{"dbg_sethook",dbg_sethook},{"dbg_gethook",dbg_gethook},{NULL,NULL}}; luaL_setfuncs(L,dbg,0); dbg_hook_table(L); lua_pushcfunction(L,luaopen_debug); lua_call(L,0,1); lua_setfield(L,-2,"debug"); }      /* debug.* of Lua/compat/std.lua */
     lua_pushvalue(L,-1); lua_insert(L,-3);                              /* keep the natives for Lua/compat */
     if(lua_pcall(L,1,0,0) || moc_compat_open(L,-1)) return 1;
     lua_pop(L,1); return 0;
@@ -7664,7 +7693,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         lua_getglobal(L,"string");
         lua_pushcfunction(L,l_str_aes128_encrypt); lua_setfield(L,-2,"aes128_encrypt");
         lua_pushcfunction(L,l_str_aes128_decrypt); lua_setfield(L,-2,"aes128_decrypt");
-        lua_pushcfunction(L,l_str_from_gbk);       lua_setfield(L,-2,"from_gbk");
+        lua_pushcfunction(L,l_str_from_gbk);       lua_pushvalue(L,-1); lua_setfield(L,-3,"fromgbk"); lua_setfield(L,-2,"from_gbk");
         lua_pop(L,1);
     }
     lua_getglobal(L,"crypto");
@@ -7683,8 +7712,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_pushcfunction(L,luaopen_re);   lua_setfield(L,-2,"re");
     lua_pushcfunction(L,luaopen_lpeglabel); lua_setfield(L,-2,"lpeglabel");   /* PEG có nhãn lỗi (bản gốc có .so) */
     lua_pushcfunction(L,luaopen_relabel);   lua_setfield(L,-2,"relabel");     /* relabel.lua nhúng */
-    lua_pushcfunction(L,l_cjson_open);      lua_setfield(L,-2,"cjson");
-    lua_pushcfunction(L,l_cjson_safe_open); lua_setfield(L,-2,"cjson.safe");
+    if(lua_getfield(L,-1,"cjson") == LUA_TNIL){ lua_pushcfunction(L,l_cjson_open); lua_setfield(L,-3,"cjson"); lua_pushcfunction(L,l_cjson_safe_open); lua_setfield(L,-3,"cjson.safe"); }      /* set by Lua/compat/std.lua */
+    lua_pop(L,1);
     moc_extlibs_register(L,&EXT_HOST);
     lua_pop(L,2);
     if(dbg) dbg_session_setup(L);     /* CHỈ phiên gỡ lỗi: LuaPanda/socket.core + debug mở rộng (xem dbg_*) */
@@ -7730,7 +7759,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     char chunk[4100] = "MocAuto";
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_chunk) == LUA_TSTRING && lua_rawlen(L,-1) < sizeof chunk) snprintf(chunk, sizeof chunk, "%s", lua_tostring(L,-1));      /* "@<path of the script>" */
     lua_pop(L,1);
-    if(launch_bad){ lua_pushliteral(L,"launch_args: JSON tham số khởi chạy không hợp lệ (cần object/array, lồng <= 500)"); err = LUA_ERRRUN; }
+    if(launch_bad){ lua_pushliteral(L,"launch_args: JSON tham số khởi chạy không hợp lệ (cần object/array, lồng <= 1000)"); err = LUA_ERRRUN; }
     else {
         err = luaL_loadbufferx(L,code,strlen(code),dbg && dbg->chunk ? dbg->chunk : chunk,"t");
         if(!err && dbg){

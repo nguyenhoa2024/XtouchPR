@@ -13,7 +13,7 @@ for _, n in ipairs { 0, 1, 55, 56, 63, 64, 65, 119, 120, 65535, 65536, 65537, 20
 eq(file.exists(p '1.txt'), 'file') eq(file.exists(D .. '/'), 'directory') eq(file.exists(p 'khong'), false)
 -- touch
 eq(file.touch(p '1.txt', 1000, 2000), true) eq(file.attrs(p '1.txt').access, 1000) eq(file.attrs(p '1.txt').modification, 2000) eq(file.touch(p '1.txt', 5000), true) eq(file.attrs(p '1.txt').modification, 5000)
-eq(file.touch(p '1.txt'), true) assert(math.abs(file.attrs(p '1.txt').modification - os.time()) < 5) fails(file.touch(p 'moi')) eq(file.exists(p 'moi'), false) eq(require('lfs').touch(p '1.txt', 7, 8), true) eq(file.attrs(p '1.txt').modification, 8)
+eq(file.touch(p '1.txt'), true) assert(math.abs(file.attrs(p '1.txt').modification - os.time()) < 5) assert(file.touch(p 'moi') == nil) eq(file.exists(p 'moi'), false) eq(require('lfs').touch(p '1.txt', 7, 8), true) eq(file.attrs(p '1.txt').modification, 8)
 -- dòng: tài liệu "0 = dòng cuối + 1, âm = tính từ cuối", thiếu dòng thì chèn dòng rỗng, bỏ BOM
 local T = p 't.txt'
 eq(file.set_lines(T, { '苟利国家生死以', '岂因祸福避趋之' }), true) eq(#file.get_lines(T), 2) eq(file.line_count(T), 2) eq(file.get_line(T, 1), '苟利国家生死以') eq(file.get_line(T, -1), '岂因祸福避趋之') eq(file.get_line(T, -2), '苟利国家生死以') eq(file.get_line(T, 0), '') eq(file.get_line(T, 9), '') eq(file.get_line(T, -9), '')
@@ -24,9 +24,10 @@ eq(table.concat(file.get_lines(T), '|'), 'đầu||trước cuối|岂因祸福�
 eq(file.insert_lines(T, 0, { 'x', 'y' }), true) eq(file.insert_lines(T, 2, { '1', '2' }), true) eq(table.concat(file.get_lines(T), '|'), 'đầu|1|2||trước cuối|岂因祸福避趋之|cuối|||xa|x|y')
 local ok, line = file.remove_line(T, 3) eq(ok, true) eq(line, '2') ok, line = file.remove_line(T, -1) eq(line, 'y') fails(file.remove_line(T, 0)) fails(file.remove_line(T, 99)) fails(file.remove_line(p 'khong', 1)) eq(file.exists(p 'khong'), false)
 fails(file.set_lines(p 'khong/x', { 'a' })) fails(file.set_line(p 'khong/x', 1, 'a')) fails(file.insert_line(p 'khong/x', 1, 'a')) fails(file.insert_lines(p 'khong/x', 1, { 'a' }))
-file.writes(T, '\xEF\xBB\xBFmột\r\nhai\nba') eq(file.get_line(T, 1), 'một') eq(file.set_line(T, 2, 'HAI'), true) eq(file.reads(T), 'một\r\nHAI\nba') eq(file.insert_line(T, 0, 'bốn'), true) eq(file.reads(T), 'một\r\nHAI\nba\r\nbốn') eq(file.get_line(T, -1), 'bốn') eq(file.get_line(T, -2), 'ba')
-file.writes(T, 'a\nb') file.remove_line(T, 2) eq(file.reads(T), 'a') file.writes(T, 'a\nb\n') file.remove_line(T, 1) eq(file.reads(T), 'b\n') eq(file.set_lines(T, {}), true) eq(file.size(T), 0) eq(file.set_lines(T, 1, {}), true)
-file.writes(T, 'a\nb\nc\n') eq(file.set_lines(T, 2, { 'B', 'C' }), true) eq(file.reads(T), 'a\nB\nC\n') fails(file.set_lines(T, 3, { 'x', 'y' }))
+file.writes(T, '\xEF\xBB\xBFmột\r\nhai\nba') eq(file.get_line(T, 1), 'một') eq(file.set_line(T, 2, 'HAI'), true) eq(file.reads(T), 'một\r\nHAI\r\nba') eq(file.insert_line(T, 0, 'bốn'), true) eq(file.reads(T), 'một\r\nHAI\r\nba\r\nbốn')      -- the original writes CR LF everywhere
+ eq(file.get_line(T, -1), 'bốn') eq(file.get_line(T, -2), 'ba')
+file.writes(T, 'a\nb') file.remove_line(T, 2) eq(file.reads(T), 'a') file.writes(T, 'a\nb\n') file.remove_line(T, 1) eq(file.reads(T), 'b\r\n') eq(file.set_lines(T, {}), true) eq(file.size(T), 0) eq(file.set_lines(T, 1, {}), true)
+file.writes(T, 'a\nb\nc\n') eq(file.set_lines(T, 2, { 'B', 'C' }), true) eq(file.reads(T), 'a\r\nB\r\nC\r\n') fails(file.set_lines(T, 3, { 'x', 'y' }))
 -- copy / move: "chép THÀNH", mặc định không ghi đè
 file.writes(p 'a.txt', 'A') file.writes(p 'b.txt', 'B')
 eq(file.copy(p 'a.txt', p 'c.txt'), true) eq(file.reads(p 'c.txt'), 'A') fails(file.copy(p 'b.txt', p 'c.txt')) eq(file.reads(p 'c.txt'), 'A') fails(file.move(p 'b.txt', p 'c.txt')) eq(file.reads(p 'b.txt'), 'B')

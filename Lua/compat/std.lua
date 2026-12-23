@@ -1,2 +1,327 @@
--- Strings, JSON, files, processes, debug, POSIX. See compat.h.
+-- Strings, JSON, files, processes, debug, POSIX. See compat.h. Results and messages follow what the original returned on a phone (docs/COMPAT-STD.md lists what could not be compared).
 local P, N = ...
+local type, tostring, select, error, pcall = type, tostring, select, error, pcall
+local mtype, tointeger, unpack = math.type, math.tointeger, table.unpack
+
+-- ---------- argument checks in the original's words ----------
+-- check(n, name, fn, type, ...): value of argument n, "bad argument #1(json) to 'json.decode' (string expected, got no value)" otherwise. Union types: "string.table".
+local ONE = {
+  string = function(v) if type(v) == 'string' then return true, v end if type(v) == 'number' then return true, tostring(v) end end,
+  number = function(v) local n = type(v) == 'number' and v or type(v) == 'string' and tonumber(v) if n then return true, n end end,
+  integer = function(v) if type(v) == 'string' then v = tonumber(v) end local n = type(v) == 'number' and tointeger(v) if n then return true, n end end,
+  any = function(v) return true, v end,
+}
+local function matches(kind, v)
+  for t in kind:gmatch('[^%.]+') do
+    if t == 'opt' then if v == nil then return true, nil end
+    elseif ONE[t] then local ok, x = ONE[t](v) if ok then return true, x end
+    elseif type(v) == t then return true, v end
+  end
+end
+local function got(kind, n, v) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return type(v) end
+local function where(n, name, fn) return 'bad argument #' .. tostring(n) .. (name and '(' .. name .. ')' or '') .. " to '" .. (fn or '?') .. "'" end
+local function check(n, name, fn, kind, ...)
+  local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
+  if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
+  error(where(n, name, fn) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 0)
+end
+-- One argument list: spec = { {name, type}, … }; returns the checked values and the rest.
+local function guard(fn, spec, f)
+  local k = #spec
+  return function(...)
+    local n, a = select('#', ...), { ... }
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    return f(unpack(a, 1, n > k and n or k))
+  end
+end
+local function cbad(i, fn, want, n, v) error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, want, n < i and 'no value' or type(v)), 3) end      -- the wording of a C function
+
+-- ---------- string ----------
+do
+  string.trim, string.ltrim, string.rtrim, string.atrim, string.split, string.explode = N.trim, N.ltrim, N.rtrim, N.atrim, N.split, N.split
+  string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
+  string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
+  string.base64 = function(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'base64', 'string', select('#', ...), s) end return string.base64_encode(s) end
+  string.aes128 = function(data, key, decrypt) if decrypt then return string.aes128_decrypt(data, key) end return string.aes128_encrypt(data, key) end          -- third argument: decrypt
+  string.qr_encode = utils.qr_encode
+  local compare = string.compare_version
+  string.compare_version = function(...) local a, b = ... local n = select('#', ...) if type(a) ~= 'string' and type(a) ~= 'number' then cbad(1, 'compare_version', 'string', n, a) end if type(b) ~= 'string' and type(b) ~= 'number' then cbad(2, 'compare_version', 'string', n, b) end return compare(tostring(a), tostring(b)) end
+  local unhex = utils.hex_decode
+  for _, h in ipairs { 'md5', 'sha1', 'sha256' } do
+    local hex, name = utils[h], h .. 'b'
+    if not string[h] then string[h] = function(s) return hex(check(1, nil, nil, 'string', s)) end end
+    string[name] = function(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, name, 'string', select('#', ...), s) end return unhex(hex(s)) end
+  end
+  for _, h in ipairs { 'sha1', 'sha256' } do
+    local name, hmac = 'hmac_' .. h .. 'b', crypto.hmac
+    string['hmac_' .. h] = function(data, key) data = check(1, nil, nil, 'string', data) return hmac(h, check(2, nil, nil, 'string', key), data) end
+    string[name] = function(...) local d, k = ... local n = select('#', ...)
+      if type(d) ~= 'string' and type(d) ~= 'number' then cbad(1, name, 'string', n, d) end if type(k) ~= 'string' and type(k) ~= 'number' then cbad(2, name, 'string', n, k) end
+      return unhex(hmac(h, tostring(k), tostring(d)))
+    end
+  end
+  local function pad(fn, left)
+    return guard(fn, { { 'src', 'string' }, { 'length', 'integer' }, { 'pad', 'opt.string' } }, function(s, n, ch)
+      ch = ch or ' ' local need = n - #s if need <= 0 or ch == '' then return s end
+      if n > 64 * 1024 * 1024 then error('resulting string too large', 0) end
+      local fill = ch:rep(need // #ch + 1):sub(1, need) return left and fill .. s or s .. fill
+    end)
+  end
+  string.lpad, string.rpad, string.pad_start, string.pad_end = pad('string.lpad', true), pad('string.rpad', false), pad('string.pad_start', true), pad('string.pad_end', false)
+  string.starts_with = guard('string.starts_with', { { 'src', 'string' }, { 'prefix', 'string' }, { 'pos', 'opt.integer' } }, function(s, p, i) if not i or i < 1 then i = 1 end return s:sub(i, i + #p - 1) == p end)
+  string.ends_with = guard('string.ends_with', { { 'src', 'string' }, { 'suffix', 'string' }, { 'length', 'opt.integer' } }, function(s, p, n) if n then s = s:sub(1, n > 0 and n or 0) end return p == '' or s:sub(-#p) == p end)
+  string.starts, string.ends = string.starts_with, string.ends_with
+  string.strip_utf8_bom = guard('string.strip_utf8_bom', { { 'src', 'string' } }, function(s) return s:sub(1, 3) == '\xEF\xBB\xBF' and s:sub(4) or s end)
+  for _, n in ipairs { 'encode_uri', 'encode_uri_component' } do string[n] = guard('string.encoder', { { 'src', 'string' } }, string[n]) end
+  for _, n in ipairs { 'decode_uri', 'decode_uri_component' } do string[n] = guard('string.decoder', { { 'src', 'string' } }, string[n]) end
+  local random = string.random
+  string.random = function(...)
+    if select('#', ...) == 0 then error("bad argument #1(src) to field 'random' (string expected, got no value)", 2) end
+    local pool, n, width = ... pool = check(1, 'src', 'string.random', 'string', pool)
+    if pool == '' then error("bad argument #1 to 'string.random' (non-empty string expected, got '')", 0) end
+    return random(pool, n, width)
+  end
+end
+
+-- ---------- numbers: what Lua 5.3 did ----------
+math.atan2 = math.atan                                                   -- (y [, x]); string arithmetic gives floats and "1" << 2 works: Lua/lstrlib.c
+
+-- ---------- json: lua-cjson of OpenResty, as in the original ----------
+do
+  local old_decode, new = json.decode, N.cjson_safe
+  local safe, pretty = new(), nil
+  local encode, decode, null = safe.encode, safe.decode, safe.null
+  safe.decode_array_with_array_mt(true)
+  for k, v in next, safe do json[k] = v end
+  -- (value) as the original. XtouchPR's older second argument (true or a width: indented text) is still accepted.
+  function json.encode(...)
+    local n = select('#', ...) if n == 1 then return encode((...)) end
+    if n == 0 then error("bad argument #1 to 'encode' (expected 1 argument)", 2) end
+    local v, how = ... if not how then return encode(v) end
+    pretty = pretty or new() pretty.encode_indent((' '):rep(tointeger(how) or 2)) return pretty.encode(v)
+  end
+  function json.decode(...)                                              -- older XtouchPR scripts: a second argument false drops null fields
+    local s = check(1, 'json', 'json.decode', 'string', ...) if s:byte(1) == 0xEF then s = string.strip_utf8_bom(s) end
+    if select(2, ...) == false then return old_decode(s, false) end return decode(s)
+  end
+  json.EMPTY_ARRAY, json.EMPTY_OBJECT = setmetatable({}, json.empty_array_mt), {}                                          -- names of older XtouchPR scripts
+  package.preload.cjson, package.preload['cjson.safe'] = N.cjson, N.cjson_safe
+  package.preload.json = function() return json end
+end
+
+-- ---------- files ----------
+local lfs = require 'lfs'
+do
+  local new = N.lfs()
+  local chdir = P.chdir                                                  -- remembers the folder and goes back when the script ends
+  new.chdir = function(...) local p = ... if type(p) ~= 'string' and type(p) ~= 'number' then cbad(1, 'chdir', 'string', select('#', ...), p) end local ok, e = chdir(tostring(p)) if ok then return true end return nil, ("Unable to change working directory to '%s'\n%s\n"):format(p, tostring(e)) end
+  for k in next, lfs do lfs[k] = nil end for k, v in next, new do lfs[k] = v end
+  local attributes, links, link, touch = new.attributes, new.symlinkattributes, new.link, new.touch
+  local function missing(p) return "cannot obtain information from file '" .. p .. "': No such file or directory" end
+  local reads, writes, appends, list, exists, size = file.read, file.write, file.append, file.list, file.exists, file.size
+  local NAME, PATH = { 'file_name', 'string' }, { 'path', 'string' }
+  local function def(name, spec, f) f = guard('file.' .. name, spec, f) file[name] = f return f end
+  local function mode_of(p) if p:find('\0', 1, true) then return nil, missing(p) end local m, e = attributes(p, 'mode') return m, e end
+  local function regular(p) local m, e = mode_of(p) if not m then return nil, e end if m == 'directory' then return nil, 'Not a file' end return true end
+  def('exists', { NAME }, function(p) local m, e = mode_of(p) if m then return m end return false, e end)
+  def('reads', { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return reads(p) end)
+  def('size', { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return size(p) end)
+  local function put(f) return function(p, data) local ok, e, c = f(p, data) if ok then return true end return false, p .. ': ' .. tostring(e) end end
+  def('writes', { NAME, { 'data', 'string' } }, put(writes)) def('appends', { NAME, { 'data', 'string' } }, put(appends))
+  def('is_dir', { PATH }, function(p) return mode_of(p) == 'directory' end)
+  def('is_file', { PATH }, function(p) return mode_of(p) == 'file' end)
+  def('is_symlink', { PATH }, function(p) return not p:find('\0', 1, true) and links(p, 'mode') == 'link' end)
+  def('is_readable', { PATH }, function(p) return N.access(p, 4) end) def('is_writable', { PATH }, function(p) return N.access(p, 2) end)
+  def('is_executable', { PATH }, function(p) return N.access(p, 1) end) def('is_deletable', { PATH }, N.deletable)
+  file.list = function(...) local p = check(1, 'dir_name', 'file.list', 'string.table', ...) if type(p) == 'table' then return file.find(p) end
+    local m, e = mode_of(p) if not m then return nil, e end if m ~= 'directory' then return nil, 'Not a directory' end return list(p, select(2, ...)) end
+  for _, h in ipairs { 'md5', 'sha1', 'sha256', 'crc32', 'sha512' } do local f = file[h] or function(p) return utils.sha512(reads(p)) end
+    def(h, { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return f(p) end) end
+  file.md, file.sha, file.crc, file.exist = file.md5, file.sha1, file.crc32, file.exists        -- names of older XtouchPR scripts
+  local LINE = { 'line_number', 'integer' }
+  for n, spec in next, { get_lines = { NAME }, line_count = { NAME }, get_line = { NAME, LINE }, remove_line = { NAME, LINE } } do local f = file[n]
+    def(n, spec, function(p, ...) if not mode_of(p) and n ~= 'remove_line' then return nil, missing(p) end return f(p, ...) end) end
+  file.insert_lines = (function(f) return function(...) local p, n, t = ... if select('#', ...) < 3 and type(n) == 'table' then return f(p, n) end return f(check(1, 'file_name', 'file.insert_lines', 'string', ...), check(2, 'line_number', 'file.insert_lines', 'integer', select(2, ...)), check(3, 'lines', 'file.insert_lines', 'table', select(3, ...))) end end)(file.insert_lines)
+  file.set_lines = (function(f) return function(...) local p, t, b = ... if select('#', ...) > 2 then return f(p, t, b) end return f(check(1, 'file_name', 'file.set_lines', 'string', ...), check(2, 'lines', 'file.set_lines', 'table', select(2, ...))) end end)(file.set_lines)
+  def('touch', { NAME, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
+  def('attrs', { NAME }, attributes) def('lattrs', { NAME }, links)
+  def('link', { { 'old', 'string' }, { 'new', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
+  local copy, move, remove = file.copy, file.move, file.remove
+  local function to(name, f) return guard('file.' .. name, { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, how, ...) if how == nil and links(b, 'mode') then return false, 'Target exists' end return f(a, b, how, ...) end) end
+  file.copy, file.move = to('copy', copy), to('move', move)
+  def('remove', { PATH }, remove) def('mkdir_p', { PATH }, file.mkdir_p)
+  local path = file.path
+  local function pfn(name, cname, k, f)                                  -- string functions with the C wording and the original's edge cases
+    path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then error(("bad argument #%d to '%s' (string expected, got %s)"):format(i, cname, select('#', ...) < i and 'no value' or type(v)), 0) end end return f(a[1], a[2]) end
+    return path[name]
+  end
+  local comps, last, up, ext, normal, resolve = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize, path.resolve_symlinks
+  local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
+  local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/mobile' .. p:sub(2) end return p end
+  path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
+  path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
+  path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
+  path_by_deleting_last_path_component = path_remove_last_component
+  local function clean(e) return e:find('[ /]') and '' or e end          -- NSString takes no extension with a space in it
+  path_extension = pfn('extension', 'path_extension', 1, function(p) return p == '' and '' or clean(ext(p)) end)
+  path_remove_extension = pfn('remove_extension', 'path_remove_extension', 1, function(p) p = squeeze(p) local e = p == '' and '' or clean(ext(p)) return e == '' and p or p:sub(1, -#e - 2) end)
+  path_add_component = pfn('add_component', 'path_add_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
+  path_by_appending_path_component = path_add_component
+  path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) p = squeeze(p) if e == '' then return p end if p == '' or p == '/' or e:find('/', 1, true) then return nil end return p .. '.' .. e end)
+  local function standard(p)                                             -- NSString: ".." is resolved in absolute paths only
+    p = home(p) if p == '' then return '' end if p:sub(1, 1) == '/' then return normal(p) end
+    local t = {} for c in p:gmatch('[^/]+') do if c ~= '.' then t[#t + 1] = c end end return #t == 0 and '.' or table.concat(t, '/')
+  end
+  path_normalize = pfn('normalize', 'path_normalize', 1, standard)
+  path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p) p = home(p) if p:sub(1, 1) ~= '/' then return standard(p) end p = resolve(p) for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and p:sub(1, 8) == '/private' then return p:sub(9) end end return p end)
+  path.find = function(...) return file.find(...) end
+  file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
+  local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end
+  for name, k in next, { copy = 2, move = 2, remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
+  file_manager_unzip = cfile('file_manager_unzip', 2, function(from, dir, ...) return file.unzip(from, dir, ...) end)
+  file_manager_zip = cfile('file_manager_zip', 2, function(from, to_, password) if mode_of(from) == 'file' then return file.zip(to_, { { from, path.last_component(from) } }, password) end return file.zip(to_, from, password) end)      -- (source, archive); order not compared
+end
+
+-- ---------- bit32 (Lua 5.3) ----------
+bit32 = N.bit32() bit32.rol, bit32.ror = bit32.lrotate, bit32.rrotate           -- the original has these two once websocket is loaded
+package.loaded.bit32 = bit32
+
+-- ---------- processes: os.execute, os.run, io.popen, dpopen ----------
+local shell = N.find_shell()
+SHELL_EXE_PATH, ROOT_USR_BIN_PATH, JB_ROOT_DIR, XXT_INTER_NAME, XXT_PKG_TYPE = shell or '/bin/sh', '/usr/bin', '/', '1ferver', P.trollstore and 'trollstore' or 'app'
+local function sh() if not os.getenv('MOC_NO_SHELL') then return shell end end     -- the variable forces the built-in shell (tests)
+local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
+local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end
+local function status(how, code) return how == 'exit' and code == 0, how, code end
+local function run(cmd, input, limit)                                    -- -> ok, how, code, stdout, stderr
+  local shell = sh() if not shell then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
+  local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe()
+  if not (ir and r and er) then return false, 'exit', 127, '', 'cannot create pipes' end
+  local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
+  if not pid then N.close(iw) N.close(r) N.close(er) return false, 'exit', 127, '', e end
+  local out, err, late = N.capture(r, er, limit, iw, input or '')
+  if late then N.kill_group(pid, 9, true) end
+  local ok, how, code = status(N.wait(pid)) return ok, how, code, out, err
+end
+function os.execute(...)
+  local cmd = check(1, 'command', 'os.execute', 'opt.string', ...)
+  if cmd == nil then return true end                                     -- a shell is available: the system's or the built-in one
+  local shell = sh() if not shell then local ok, how, code = run(cmd) return ok, how, code end
+  local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return false, 'exit', 127 end
+  return status(N.wait(pid))
+end
+-- os.run(command [, seconds]) -> ok, "exit"|"signal", code, stdout, stderr. After `seconds` the command is killed.
+function os.run(...) local cmd = check(1, nil, nil, 'string', ...) local limit = check(2, nil, nil, 'opt.number', select(2, ...)) return run(cmd, nil, limit) end
+function io.popen(...)
+  local cmd, mode = check(1, nil, nil, 'string', ...), check(2, nil, nil, 'opt.string', select(2, ...)) or 'r'
+  if mode ~= 'r' and mode ~= 'w' then error("bad argument #2 to 'popen' (invalid mode)", 2) end
+  local shell = sh() if not shell then
+    if mode == 'w' then return N.popen_temp(function(text) local code = own_shell().run(cmd, text) if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end) end
+    local code, out = own_shell().run(cmd, '') return N.popen_temp(function() if code == 0 then return true, 'exit', 0 end return nil, 'exit', code end, out)
+  end
+  local r, w = N.pipe() if not r then return nil, w end
+  local mine, its = mode == 'r' and r or w, mode == 'r' and w or r
+  local pid, e, c = N.spawn(shell, { shell, '-c', cmd }, mode == 'r' and { stdin = 0, stdout = its, stderr = 2 } or { stdin = its, stdout = 1, stderr = 2 }) N.close(its)
+  if not pid then N.close(mine) return nil, cmd .. ': ' .. e, c end
+  return N.popen_file(mine, mode, pid)
+end
+do
+  local exit = os.exit
+  N.set_exit(exit)
+  os.setlocale, os.tmpname = N.setlocale, N.tmpname
+  function os.setenv(...) local n = select('#', ...) local k, v, over = ... if type(k) ~= 'string' then cbad(1, 'setenv', 'string', n, k) end if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'setenv', 'string', n, v) end return N.setenv(k, v, over) end      -- nil removes the variable; put back when the script ends
+  function lua_exit(...) return exit(...) end
+  lua_restart = os.restart
+end
+
+-- ---------- sys ----------
+do
+  local S = { getuid = N.getuid, geteuid = N.geteuid, getgid = N.getgid, getegid = N.getegid, getpgid = N.getpgid, setuid = N.setuid, seteuid = N.seteuid, setgid = N.setgid, setegid = N.setegid, setpgid = N.setpgid,
+    mode_to_permstr = N.mode_str, permstr_to_mode = N.str_mode, time_of_day = N.time_of_day, dlopen = N.dlopen, remove_all_xattrs = N.del_xattrs }
+  for k, v in next, S do sys[k] = v end
+  function sys.time() local t = N.time_of_day() return t.sec + t.usec / 1e6 end              -- seconds with a fraction, as the original
+  function sys.signal(n, handler, flags) if handler == 0 then handler = 'SIG_DFL' elseif handler == 1 then handler = 'SIG_IGN' end return N.signal(n, handler, flags) end
+  function sys.nohup(cmd)                                                -- () ignores SIGHUP; (command) starts it apart from the script
+    if cmd == nil then return N.signal(1, 'SIG_IGN') ~= nil end return start_daemon(cmd)
+  end
+  function sys.rm_rf(...)                                                -- like rm -rf: a missing item is not an error. "", "/", "." and ".." are refused
+    local p = check(1, 'path', 'sys.rm_rf', 'string', ...) if not p:find('[^/%.]') then return false, 'refused: ' .. (p == '' and 'empty path' or p) end
+    if not lfs.symlinkattributes(p, 'mode') then return true end return file.remove(p)
+  end
+  function sys.port() return 46952 end                                   -- the port of the original's service, which scripts use to call it
+end
+
+-- ---------- debug: the whole library, next to the engine's own hook ----------
+do
+  local D, meta = P.debug, P.debug.getmetatable
+  for _, n in ipairs { 'setmetatable', 'getuservalue', 'setuservalue', 'upvalueid', 'upvaluejoin' } do debug[n] = D[n] end
+  debug.getlocal, debug.setlocal, debug.getupvalue, debug.setupvalue, debug.sethook, debug.gethook = P.dbg_getlocal, P.dbg_setlocal, P.dbg_getupvalue, P.dbg_setupvalue, P.dbg_sethook, P.dbg_gethook
+  -- The finalizer of an engine object is left out: called by hand it would free memory the engine still uses.
+  function debug.getmetatable(v)
+    local m = meta(v) if type(m) ~= 'table' or type(v) ~= 'userdata' or rawget(m, '__metatable') == nil then return m end
+    local c = {} for k, x in next, m do if k ~= '__gc' and k ~= '__close' and k ~= '__metatable' then c[k] = x end end return c
+  end
+  local registry = D.getregistry
+  function debug.getregistry() local out = {} for k, v in next, registry() do if type(k) == 'string' or k == 1 or k == 2 then out[k] = v end end return out end      -- a copy: the engine's own entries stay out of reach
+  function debug.debug() error('debug.debug: there is no terminal to read from', 2) end
+end
+
+-- ---------- load: bytecode only when this script made it ----------
+do
+  local made, n, dump, load_, loadfile_ = {}, 0, string.dump, load, loadfile
+  local function keep(s) if not made[s] then if n >= 256 then made, n = {}, 0 end made[s] = true n = n + 1 end return s end
+  function string.dump(...) return keep(dump(...)) end
+  function load(chunk, name, mode, ...)
+    if type(chunk) == 'string' and chunk:byte(1) == 27 and made[chunk] and (mode == nil or tostring(mode):find('b', 1, true)) then return N.load_dumped(chunk, name or '=?', select('#', ...) > 0, (...)) end
+    if select('#', ...) > 0 then return load_(chunk, name, mode, ...) end return load_(chunk, name, mode)
+  end
+  -- lua_closure_dump(f): text for load(); upvalues are not part of it.
+  function lua_closure_dump(...) local f = check(1, 'func', 'lua_closure_dump', 'function', ...) return string.dump(f, ...) end
+end
+
+-- ---------- package ----------
+package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;' .. (XXT_LIB_PATH or '') .. '/?.so'
+function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad argument #1 to 'loadlib' (string expected)", 2) end if type(fn) ~= 'string' then error("bad argument #2 to 'loadlib' (string expected)", 2) end      -- C modules are built for Lua 5.3 and another program: loading one here would crash
+  if not N.access(path, 0) then return nil, path .. ': no such file', 'open' end return nil, 'C libraries cannot be loaded into XtouchPR', 'absent' end
+
+-- ---------- modules read on first use ----------
+local extra
+local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
+for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa' } do package.preload[n] = function() return more()[n] end end
+package.preload.zlib = N.zlib
+do
+  local posix
+  local function boot() posix = posix or N.part('posix')(P, N, os.exit) return posix end
+  package.preload.posix = function() local m = boot()() return m end
+  for _, n in ipairs { '_base', '_bitwise', '_strict', 'compat', 'ctype', 'deprecated', 'dirent', 'errno', 'fcntl', 'fnmatch', 'glob', 'grp', 'libgen', 'poll', 'pwd', 'sched', 'signal', 'stdio', 'stdlib', 'sys', 'sys.msg', 'sys.resource', 'sys.socket', 'sys.stat', 'sys.statvfs',
+    'sys.time', 'sys.times', 'sys.utsname', 'sys.wait', 'syslog', 'termio', 'time', 'unistd', 'util', 'utime', 'version' } do
+    local name = 'posix.' .. n package.preload[name] = function(...) boot() return package.preload[name](...) end          -- boot() puts the real loaders in place of these
+  end
+end
+-- Global tables and functions of the extra part appear when a script first names them.
+local LATE = { functor = 'functor', dpopen = 'dpopen', start_daemon = 1, start_daemon_write = 1, start_cmd_daemon = 1, root_start = 1, fork_dostring = 1, kill_all_children = 1, run_with_mobile_sync = 1, maxline_pcall = 1, launch_submit = 1, launch_remove = 1, launch_start_lua_daemon = 1,
+  launch_stop_lua_daemon = 1, fix_xxt_dirs_permissions = 1, xxtouch_ping = 1, xxtouch_restart = 1, xxtouch_start_watcher = 1 }
+for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name] == nil then _G[name] = function(...) return more()[name](...) end end end
+for _, name in ipairs { 'functor', 'dpopen' } do _G[name] = setmetatable({}, { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
+  __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end }) end
+sys.task = function(...) return more().task(...) end sys.task0 = function(...) return more().task0(...) end
+sys.killall_except_self = function(...) return more().killall_except_self(...) end
+
+-- ---------- thread ----------
+do
+  local msleep = sys.msleep
+  function thread.msleep(ms) return msleep(ms) end
+  function thread.sleep(s) return msleep((tonumber(s) or error("bad argument #1 to 'sleep' (number expected, got " .. type(s) .. ')', 2)) * 1000) end
+  function thread.exit(...) local id = thread.current_id() if id == 0 then return os.exit(...) end thread.kill(id) coroutine.yield() end
+end
+
+-- ---------- rest ----------
+get_exe_path = N.exe_path function get_exe_dir() local p = N.exe_path() return p and p:match('^(.*)/[^/]*$') end
+get_environ, get_exe_environ = N.environ, N.environ
+mach_absolute_time, mach_absolute_ms, mach_absolute_nano = N.mach_time, N.mach_ms, N.mach_nano
+spin_lock, spin_trylock, spin_unlock = N.spin_lock, N.spin_trylock, N.spin_unlock
+function resetIDLETimer() return device.reset_idle() end
+been_require, is_being_required, _ = false, false, true                  -- documented: been_require becomes true with the first require
+function XXTHomeDirectory() return XXT_HOME_PATH .. '/' end
+userPath = userPath or XXTHomeDirectory
+local app_path = app.bundle_path() XXT_ADD1S_PATH, XXT_IPA_INSTALLER_PATH = app_path and app_path .. '/bin/add1s' or '', app_path and app_path .. '/bin/1nstaller' or ''
