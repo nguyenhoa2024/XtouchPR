@@ -831,7 +831,33 @@ function http.download(url, path, timeout, resume, callback, chunk)
   if type(timeout) == 'table' or (timeout == nil and type(resume) == 'number') then
     headers, timeout, resume = timeout, resume, false
   end
-  str(url, 1, 'http.download') str(path, 2, 'http.download') local have = resume and file.size(path)
+  if type(url) == 'number' then url = tostring(url) end if type(path) == 'number' then path = tostring(path) end
+  local function want(i, kind, v, good) if not good then error(("bad argument #%d to '?' (%s expected, got %s)"):format(i, kind, v == nil and (i == 1 and path == nil or i == 2 and timeout == nil and resume == nil) and 'no value' or type(v)), 0) end end
+  want(1, 'string', url, type(url) == 'string') want(2, 'string', path, type(path) == 'string') want(3, 'opt.number', timeout, timeout == nil or tonumber(timeout)) want(4, 'opt.boolean', resume, resume == nil or type(resume) == 'boolean')
+  want(5, 'opt.function', callback, callback == nil or type(callback) == 'function') want(6, 'opt.number', chunk, chunk == nil or tonumber(chunk)) timeout = tonumber(timeout) if not timeout or timeout <= 0 then timeout = 10 end chunk = chunk and math.floor(tonumber(chunk))
+  local scheme = (url:match('^(%a[%w+.-]*)://') or 'http'):lower()
+  if scheme == 'ftp' then local ok, e = ftp.download(url, path, timeout, resume, callback, chunk) if not ok and tostring(e):find('không kết nối được', 1, true) then e = "Couldn't connect to server" end return ok, e end
+  if scheme == 'file' then
+    local from, data, e = (url:sub(8):gsub('^localhost/', '/'):gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) data = file.read(from) if not data then return false, ('No such file `%s`.'):format(url) end
+    data, e = file.write(path, data) if not data then return false, e end local n = file.size(path) return true, { resource_size = n, start_pos = 0, size_download = n, speed_download = 0 }
+  end
+  if P.http_file and (scheme == 'http' or scheme == 'https') then
+    local lines = {} for k, v in pairs(headers or {}) do k, v = tostring(k), tostring(v) if k ~= '' and not (k .. v):find('[\r\n%z]') and not k:find('[:%s]') then lines[#lines + 1] = k .. ': ' .. v .. '\r\n' end end table.sort(lines)
+    local job <close>, err = P.http_file(P.escape_url(url), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
+    if job then
+      local function info(total, start, count, speed) return { resource_size = total, start_pos = start, size_download = count, speed_download = speed < 1e18 and math.floor(speed) or 0 } end local stopped
+      while not job:done() do
+        local total, start, count, speed = job:event()
+        if total then                                                                               -- true ends the transfer; an error in the function does not, as in the original
+          local ok, stop = pcall(callback, info(total, start, count, speed)) if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('http.download: ' .. tostring(stop)) end stopped = ok and stop == true job:ack(stopped)
+        end
+        sys.msleep(4)
+      end
+      local total, start, count, speed = P.ftp_result(job)
+      if stopped then return false, 'Failed writing received data to disk/application' end if not total then return false, start end return true, info(total, start, count, speed)
+    elseif err then return false, err end
+  end
+  local have = resume and file.size(path)
   local job <close>, err = P.http('GET', P.escape_url(url), headers, nil, timeout or 10, path, callback and 0 or nil, true, resume, chunk)
   if not job then return false, err end
   local function info(total, start, count, speed)
@@ -1241,17 +1267,17 @@ function image.vision_supported_recognition_languages() local s = P.ocr_language
 local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
   -- As measured in the original: without options, with a language of Vision ("en-US") or with engine "apple"/"vision" the pieces are joined by tabs and white_list has no effect; level = "fast" and
-  -- correction = true (words of the language are preferred) are options. Anything else means Tesseract there (lines, white_list); here Vision reads these too.
+  -- correction = true (words of the language are preferred) are options. Tesseract: Lua/compat/image.lua. What comes here with another engine gets lines and white_list.
   if options ~= nil and type(options) ~= 'table' and type(options) ~= 'string' and type(options) ~= 'number' then error(("bad argument #1(lang) to ':ocr_text' (opt.string.table expected, got %s)"):format(type(options)), 2) end
   if bin ~= nil and type(bin) ~= 'number' and type(bin) ~= 'string' and type(bin) ~= 'table' and type(bin) ~= 'boolean' then error(("bad argument #2(binopt) to ':ocr_text' (opt.number.string.table.boolean expected, got %s)"):format(type(bin)), 2) end
   local lang, only, how, name = options, nil, nil, nil
   if type(options) == 'table' then
     lang, only, name = options.lang, options.white_list, options.engine and tostring(options.engine):lower() how = { fast = tostring(options.level):lower() == 'fast', correction = options.correction == true }
-    if not loggedOCR and (name == 'paddle' or name == 'tesseract') then
+    if not loggedOCR and name == 'paddle' then
       sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
       loggedOCR = true
     end
-    if only ~= nil then only = str(only, 2, 'ocr_text') if not utf8.len(only) then error('ocr_text: white_list không phải UTF-8 hợp lệ', 2) end if only == '' then only = nil end end
+    if type(only) ~= 'string' or only == '' or not utf8.len(only) then only = nil end                       -- no text: no effect, as observed
   end
   if type(lang) == 'table' then lang = table.concat(lang, ',') end
   local apple = options == nil or name == 'apple' or name == 'vision' or name == nil and type(lang) == 'string' and lang:find('^%a+%-%a') ~= nil
@@ -1287,11 +1313,12 @@ function screen.ocr_text(l, t, r, b, options, bin)
     frame, l, t = screen.image(), 0, 0
   else
     local w, h = P.view_size()
-    l, t, r, b = math.max(0, l), math.max(0, t), math.min(w - 1, r), math.min(h - 1, b)
+    l, t, r, b = math.max(0, math.min(l, r)), math.max(0, math.min(t, b)), math.min(w - 1, math.max(l, r)), math.min(h - 1, math.max(t, b))      -- corners in any order
     if r < l or b < t then return '', { text = '' } end
     frame = screen.image(l, t, r, b)
   end
-  local text, rows = frame:ocr_text(options, bin)
+  local text, rows = false, options if P.ocr_read then text, rows = P.ocr_read(frame, options, bin, 'screen.ocr_text', 5) end
+  if text == false then text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end
   frame:destroy()
   if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
   return text, rows

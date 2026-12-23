@@ -6,7 +6,7 @@
 |---|---|---|---|
 | `libxxtouch.so` | lõi engine + Lua API | `iOS/AutoBridge.c` + Lua 5.4.7 (viết mới, sạch) | **TƯƠNG ĐƯƠNG (reimpl)** — chỉ phần API khả thi |
 | `bin/lib/image/cv.so` | OpenCV THẬT 3.4.7+ | `iOS/CvBridge.mm` (C-thuần mặc định) + OpenCV 4.10.0 xcframework (tuỳ chọn) | **PARTIAL**: 20 hàm parity + 17 mở rộng; mặc định **CV-stub**; full-CV cần nhúng xcframework (build) |
-| `bin/lib/image/tess_ocr.so` | Tesseract OCR + tessdata | Vision (Apple) qua `moc_host_ocr`/`_detail` | **KHÁC CÁCH**: dùng Vision thay Tesseract; không bundle model; cần quyền chụp màn hình |
+| `bin/lib/image/tess_ocr.so` | Tesseract OCR + tessdata | Tesseract 3.02.02 (mã nguồn mở, `third_party/tesseract`) + `eng.traineddata`; Vision cho engine "apple" | **CÓ**: 171/171 kết quả ghi từ bản gốc trùng khớp (`docs/REPL-COMPAT-OCR.md`); cần quyền chụp màn hình cho `screen.ocr_text` |
 | `bin/lib/onnxruntime.so` | ONNX Runtime (yolo/paddleocr/ddddocr) | — | **MISSING (SCOPE)**: không có suy luận ML/captcha |
 | `bin/lib/openssl.so` | OpenSSL TLS | CryptoKit + Security + CommonCrypto (hệ thống) + URLSession TLS | **TƯƠNG ĐƯƠNG** cho http/crypto; KHÔNG có socket TLS cấp thấp |
 | `bin/lib/ev.so` | libev event loop | — | **MISSING (SCOPE)**: không async socket loop |

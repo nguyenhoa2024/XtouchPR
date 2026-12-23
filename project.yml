@@ -6,8 +6,8 @@ options:
 # project.native.yml extends Moc with Frameworks/opencv2.xcframework for native builds.
 # Version of the app and its extensions. scripts/release/release-tipa.sh raises both; the MARKETING_VERSION the workflows pass on the command line is not used.
 settings:
-  APP_VERSION: "0.14"
-  APP_BUILD: "13"
+  APP_VERSION: "0.16"
+  APP_BUILD: "15"
 targets:
   Moc:
     type: application
@@ -74,7 +74,13 @@ targets:
       - path: Shared
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
+      - path: Resources/tessdata               # eng.traineddata for image:ocr_text with "eng"; becomes the folder XtouchPR.app/tessdata
+        type: folder
+        buildPhase: resources
     dependencies:
+      - target: MocTesseract                   # Tesseract 3.02.02 and the part of Leptonica it needs, a static library
+        link: true
+        embed: false
       - sdk: Vision.framework
       - sdk: CryptoKit.framework
       - sdk: NaturalLanguage.framework
@@ -177,6 +183,35 @@ targets:
       GCC_PREPROCESSOR_DEFINITIONS: "$(inherited) ZLIB_COMPAT=1 HAVE_ZLIB=1 HAVE_WZAES=1 HAVE_PKCRYPT=1"
       HEADER_SEARCH_PATHS: '$(inherited) "$(SRCROOT)/Lua" "$(SRCROOT)/third_party/minizip-ng" "$(SRCROOT)/third_party/libffi/include" "$(SRCROOT)/third_party/mbedtls/include"'
       CODE_SIGN_ENTITLEMENTS: Entitlements.plist
+
+  # Tesseract 3.02.02 (Apache-2.0) and the functions of Leptonica 1.85.0 (BSD-2-Clause) that it calls, for image:ocr_text, image:tess_ocr, screen.ocr_text: the version of the original, so that scripts
+  # get the same letters, boxes and confidences. A target of its own: C++98, its own header folders (names such as list.h, host.h), no warnings, always optimized. port/port.h is read before every file.
+  MocTesseract:
+    type: library.static
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: third_party/tesseract
+        headerVisibility: project
+        excludes: ["LICENSE", "AUTHORS", "*.md", "*.patch", "*.py"]
+      - path: third_party/leptonica
+        headerVisibility: project
+        excludes: ["LICENSE", "*.md", "*.py", "*.txt"]
+    settings:
+      PRODUCT_NAME: MocTesseract
+      SKIP_INSTALL: YES
+      CLANG_ENABLE_MODULES: NO
+      USE_HEADERMAP: NO
+      GCC_PREFIX_HEADER: third_party/tesseract/port/port.h
+      GCC_PRECOMPILE_PREFIX_HEADER: NO
+      GCC_C_LANGUAGE_STANDARD: gnu11
+      CLANG_CXX_LANGUAGE_STANDARD: gnu++98      # errors of Tesseract are exceptions, also out of destructors: not possible from C++11 on
+      CLANG_CXX_LIBRARY: libc++
+      GCC_ENABLE_CPP_EXCEPTIONS: YES
+      GCC_OPTIMIZATION_LEVEL: "2"
+      GCC_WARN_INHIBIT_ALL_WARNINGS: YES
+      OTHER_CFLAGS: "$(inherited) -ffp-contract=off"      # no fused multiply-add: the numbers of the original
+      HEADER_SEARCH_PATHS: '"$(SRCROOT)/third_party/tesseract/port" "$(SRCROOT)/third_party/tesseract/ccutil" "$(SRCROOT)/third_party/tesseract/ccstruct" "$(SRCROOT)/third_party/tesseract/classify" "$(SRCROOT)/third_party/tesseract/cutil" "$(SRCROOT)/third_party/tesseract/dict" "$(SRCROOT)/third_party/tesseract/image" "$(SRCROOT)/third_party/tesseract/textord" "$(SRCROOT)/third_party/tesseract/wordrec" "$(SRCROOT)/third_party/tesseract/ccmain" "$(SRCROOT)/third_party/tesseract/api" "$(SRCROOT)/third_party/tesseract/viewer" "$(SRCROOT)/third_party/leptonica" "$(SRCROOT)/iOS"'
 
   # Widget extension (WidgetKit). Đọc MocStatus qua App Group dùng chung với app.
   # LƯU Ý: quyền App Group (com.apple.security.application-groups) phải do CHỦ DỰ ÁN thêm vào

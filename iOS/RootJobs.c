@@ -22,19 +22,33 @@
 
 enum { LABEL_MAX = 200, PATH_ROOM = 1024, THROTTLE = 10 };                        /* seconds between two starts, as launchd */
 
-static const char *folder(void) {
-#ifdef MOC_ROOT_TEST
-    if (getenv("MOC_JOBS_DIR")) return getenv("MOC_JOBS_DIR");
-#endif
-    /* Some jailbreaks (RootHide) hide the home folder of root from every program, also from root: then a folder that stands beside it. */
-    static const char *place;
-    if (!place) place = access("/private/var/root", F_OK) ? "/private/var/db/XtouchPR/jobs" : "/private/var/root/Library/XtouchPR/jobs";
-    return place;
-}
-static int make_folder(void) {
-    char p[PATH_ROOM]; snprintf(p, sizeof p, "%s", folder());
+/* The folder of the files. It has to be one that nobody but root can change, and where a file can really be made: some jailbreaks (RootHide) hide the home folder of root from every program, also
+   from root, and let folders but no files be made in most places of the system ("Read-only file system"). So each place is tried with a file; the first that takes it stays for the run. */
+static int make_folders(const char *path) {
+    char p[PATH_ROOM]; snprintf(p, sizeof p, "%s", path);
     for (char *s = p + 1;; s++) if (*s == '/' || !*s) { char c = *s; *s = 0; if (mkdir(p, 0700) && access(p, F_OK)) return errno; if (!c) return 0; *s = c; }
 }
+static int takes_files(const char *path) {                                       /* 0, or errno */
+    char p[PATH_ROOM]; snprintf(p, sizeof p, "%s/.try%ld", path, (long)getpid()); int fd = open(p, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0600); if (fd < 0) return errno;
+    close(fd); unlink(p); return 0;
+}
+static const char *folder_for(int making, int *error) {
+    static const char *const places[] = {"/private/var/root/Library/XtouchPR/jobs", "/private/var/db/XtouchPR/jobs", "/private/var/containers/XtouchPR/jobs"}; enum { PLACES = sizeof places / sizeof *places };
+    static char found[PATH_ROOM]; const char *all[PLACES]; int e = ENOENT, n = 0; if (*found) { if (making && error) *error = make_folders(found); return found; }
+#ifdef MOC_ROOT_TEST
+    static char list[4 * PATH_ROOM]; if (getenv("MOC_JOBS_DIR")) { snprintf(list, sizeof list, "%s", getenv("MOC_JOBS_DIR")); for (char *at = list, *one; n < PLACES && (one = strsep(&at, ":"));) all[n++] = one; }
+#endif
+    if (!n) for (; n < PLACES; n++) all[n] = places[n];
+    for (int pass = 0; pass <= making; pass++) for (int i = 0; i < n; i++) {     /* a folder that is there and works comes first: every process of a job comes to the same one */
+        int here = !access(all[i], F_OK); if (!here && (!pass || (e = make_folders(all[i])))) continue;
+        if (!(e = takes_files(all[i]))) { snprintf(found, sizeof found, "%s", all[i]); return found; }
+        if (pass) { char up[PATH_ROOM]; snprintf(up, sizeof up, "%s", all[i]); if (!rmdir(up)) { *strrchr(up, '/') = 0; rmdir(up); } }          /* only when empty */
+    }
+    if (error) *error = e;
+    return all[n - 1];
+}
+static const char *folder(void) { return folder_for(0, NULL); }
+static int make_folder(void) { int e = 0; folder_for(1, &e); return e; }
 static int label_ok(const char *s) {
     size_t n = s ? strlen(s) : 0; if (!n || n > LABEL_MAX || *s == '.') return 0;
     for (; *s; s++) if (!strchr("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-%", *s)) return 0;

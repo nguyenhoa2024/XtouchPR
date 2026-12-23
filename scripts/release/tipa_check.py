@@ -21,6 +21,7 @@ checks = {
     "widget version": (widget["CFBundleShortVersionString"], widget["CFBundleVersion"]) == (version, build),
     "license server": info["MocServerURL"] == "https://xtouchpr.purysever.com/api/v1/license",
     "entitlements": got == want,
+    "language data of ocr_text": app + "tessdata/eng.traineddata" in z.namelist() and z.read(app + "tessdata/eng.traineddata") == open("Resources/tessdata/eng.traineddata", "rb").read(),
 }
 for k, ok in checks.items(): print("OK  " if ok else "FAIL", k)
 print(len(got), "entitlements")

@@ -406,6 +406,8 @@ private struct NetLibraryCredits: View {
             Section("libzip 1.12.1") { Text(verbatim: Self.libzip).textSelection(.enabled) }
             Section("lua-zip 0.2.0") { Text(verbatim: Self.mit("Copyright (c) 2009 Brian Maher")).textSelection(.enabled) }
             Section("lua-archive 0") { Text(verbatim: Self.mit("Copyright (c) 2009 Brian Maher")).textSelection(.enabled) }
+            Section("Tesseract 3.02.02") { Text(verbatim: Self.tesseract).textSelection(.enabled) }
+            Section("Leptonica 1.85.0") { Text(verbatim: Self.leptonica).textSelection(.enabled) }
         }
     }
     private static func mit(_ owner: String) -> String { owner + "\n\n" + mitText }
@@ -427,6 +429,27 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+"""
+    private static let tesseract = """
+Tesseract Open Source OCR Engine, with its English language data
+Originally developed at Hewlett Packard Laboratories Bristol and at Hewlett Packard Co, Greeley Colorado. Copyright Hewlett-Packard Company, Google Inc.
+
+Licensed under the Apache License, Version 2.0 (the "License"); you may not use this software except in compliance with the License. You may obtain a copy of the License at
+
+http://www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software distributed under the License is distributed on an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied. See the License for the specific language governing permissions and limitations under the License.
+
+Changed for this app: errors do not end the application, damaged language files are refused, a recognition can be stopped; the cube engine, training and debug windows are left out.
+"""
+    private static let leptonica = """
+Copyright (C) 2001-2020 Leptonica. All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+1. Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL ANY CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 """
     private static let mbedtls = """
 Copyright The Mbed TLS Contributors

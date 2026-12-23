@@ -28,15 +28,54 @@ function IM.cv_resize(self, w, h) local n, e = resized(self, w, h, 'cv_resize') 
 function IM.resize(self, w, h) local n, e = resized(self, w, h, 'resize') if not n then return nil, e end return take(self, n) end
 IM.save_to_album_safe = IM.save_to_album
 
--- OCR: Apple Vision answers for every engine name; tesseract and Paddle models are not part of the app.
-local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
-local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, name ~= 'apple' and bin or nil) end end
+-- OCR. Without options, with engine = "apple" or "vision" and with a language name of Vision ("en-US") Apple's Vision reads (Lua/handbook/handbook.lua). Everything else is Tesseract 3.02 as in the original:
+-- "eng", {}, engine = "tesseract" or one that does not exist. Observed there: options lang, white_list, black_list, data_path (the folder that holds tessdata) and nothing else, each ignored when it is
+-- not text; no psm, no tessedit_*. One row for each letter, with the confidence of its word. A Paddle model is not part of the app: Vision.
+-- Ours besides: a language whose file is missing is read by Vision when Vision knows it and the script did not name the engine (Vietnamese: always).
+local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', vie = 'vi-VN', vi = 'vi-VN', ['vi-VN'] = 'vi-VN', fra = 'fr-FR', deu = 'de-DE', spa = 'es-ES', en = 'en-US', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
+local tess, ocr, apples, told = N.tess, IM.ocr_text, nil, false
+local function of_vision(lang)                                                                    -- the exact names of this device, as the original compares them
+  if not lang:find('-', 1, true) then return false end
+  if not apples then apples = {} local l = image.vision_supported_recognition_languages() for _, k in ipairs(type(l) == 'table' and l or {}) do apples[k] = true end end return apples[lang] == true
+end
+local function text(v) return type(v) == 'string' and v or nil end
+-- -> text, rows | nil, message to raise | false, options for Vision
+local function recognize(im, o, who, named, lang)
+  local dir = text(o.data_path) local v, rows, file = tess(im, dir or tostring(XXT_HOME_PATH), lang, text(o.white_list), text(o.black_list), dir ~= nil) if v then return v, rows end
+  local known = LANG[lang] or not named and lang:find('^%a+%-%a') and lang
+  if file == 'missing' and not dir and known and (not named or known == 'vi-VN') then
+    if not told then told = true sys.log(who .. ': there is no ' .. lang .. '.traineddata in tessdata, Apple Vision reads instead') end return false, { engine = 'text', lang = known, white_list = text(o.white_list) }
+  end
+  if not file then return nil, (who == '' and '' or who .. ' ') .. tostring(rows) end if file == 'damaged' then sys.log(who .. ': ' .. lang .. '.traineddata: ' .. rows) end      -- or made for version 4: the message below does not say so
+  return nil, (who == '' and '' or who .. ' ') .. ('load `%s/tessdata/%s.traineddata` failed.'):format(tostring(XXT_HOME_PATH), lang)
+end
+local BIN = { number = true, string = true, table = true, boolean = true, ['nil'] = true }
+-- name: how the original calls the function in its messages, nth: place of the options among the arguments
+local function read(im, o, bin, name, nth)
+  local t, quoted = type(o), nth == 1 and "'" .. name .. "'" or name
+  if o ~= nil and t ~= 'table' and t ~= 'string' and t ~= 'number' then return nil, ("bad argument #%d(lang) to '%s' (opt.string.table expected, got %s)"):format(nth, name, t) end
+  if not BIN[type(bin)] then return nil, ("bad argument #%d(binopt) to '%s' (opt.number.string.table.boolean expected, got %s)"):format(nth + 1, name, type(bin)) end
+  if type(bin) == 'string' then local l = {} for one in (bin .. ','):gmatch('(.-),') do local c, d = one:match('^%s*(%x+)%s*%-%s*(%x+)%s*$') if c then l[#l + 1] = { tonumber(c, 16) & 0xffffff, tonumber(d, 16) & 0xffffff } else return nil, ("bad argument #%d(binopt) to '%s' (string as `XXXXXX-XXXXXX,...` expected, got `%s`)"):format(nth + 1, name, bin) end end bin = l end
+  if o == nil then return false end if t ~= 'table' then o = { lang = t == 'number' and tostring(o) or o } end
+  local engine, lang = o.engine, o.lang engine = type(engine) == 'string' and engine:lower() or engine ~= nil and '' or nil
+  if engine == 'apple' or engine == 'vision' or engine == nil and (type(lang) == 'table' or type(lang) == 'string' and of_vision(lang)) then return false, o end
+  if not tess or engine == 'paddle' or engine == 'text' then if type(lang) ~= 'table' and LANG[lang] then local c = {} for k, v in pairs(o) do c[k] = v end c.lang, c.engine = LANG[lang], o.engine or 'text' o = c end return false, o end
+  if lang ~= nil and type(lang) ~= 'string' then return nil, quoted .. ' tesseract engine `lang` must be a string' end
+  if N.is_destroyed(im) then return nil, quoted .. " bad argument #1 to 'tess_ocr' (the image has been destroyed)" end
+  local one = im
+  if bin then local e one, e = im:copy() if not one then return nil, e end if bin == true then one:cv_binaryzation() elseif type(bin) == 'number' then one:cv_binaryzation(bin) elseif not pcall(one.binaryzation, one, bin) then one:binaryzation {} end end      -- entries that are no colours match nothing
+  local v, rows = recognize(one, o, quoted, engine == 'tesseract', lang or 'eng') if one ~= im then one:destroy() end return v, rows
+end
+P.ocr_read = tess and read                                                                      -- for screen.ocr_text
+function IM.ocr_text(self, o, bin) local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return ocr(self, rows, bin) end
+local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return ocr(self, t, name ~= 'apple' and bin or nil) end end
 IM.apple_ocr, IM.tess_ocr, IM.paddle_ocr = engine('apple'), engine('tesseract'), engine('paddle')
-do                                                                                              -- the model names of the other engines are no Vision languages
-  local ocr = IM.ocr_text
-  function IM.ocr_text(self, o, bin)
-    if type(o) == 'string' and LANG[o] then o = { engine = 'text', lang = LANG[o] } elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang, t.engine = LANG[o.lang], o.engine or 'text' o = t end
-    return ocr(self, o, bin)
+if tess then
+  local whom = "'image.tess_ocr.tess_ocr' (string expected, got %s)"
+  function IM.tess_ocr(self, o)                                                                 -- only (image, language or options): a third argument had no effect
+    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'string' and t ~= 'number' then error(('bad argument #2 to ' .. whom):format(t), 2) end
+    local set = t == 'table' and o or { lang = o } local lang = set.lang if lang ~= nil and type(lang) ~= 'string' and type(lang) ~= 'number' then error(('bad argument #-1 to ' .. whom):format(type(lang)), 2) end
+    local v, rows = recognize(self, set, '', true, tostring(lang or 'eng')) if v == nil then error(rows, 2) end if v then return v, rows end return ocr(self, rows)
   end
 end
 

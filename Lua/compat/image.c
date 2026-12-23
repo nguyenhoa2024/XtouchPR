@@ -2,6 +2,7 @@
 #include "compat.h"
 #include "ImageObject.h"
 #include "MatrixDict.h"
+#include "TessBridge.h"
 #include <ctype.h>
 #include <math.h>
 #include <stdint.h>
@@ -166,6 +167,37 @@ static int l_vision(lua_State *L){                                          /* (
     lua_pushstring(L,t->s?t->s:"Vision"); return rc?2:1;
 }
 
+/* ---------- Tesseract (iOS/TessBridge.h) ---------- */
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+static const char *tess_spare(void){                                        /* tessdata in the application's own folder */
+    static char p[1100]; uint32_t n=1024; if(!p[0]){ if(_NSGetExecutablePath(p,&n)){ p[0]=0; return NULL; } char *e=strrchr(p,'/'); strcpy(e?e+1:p,"tessdata"); } return p;
+}
+#else
+extern __typeof__(moc_tess_read) moc_tess_read __attribute__((weak));        /* test programs without the library link as well */
+extern __typeof__(moc_tess_free) moc_tess_free __attribute__((weak));
+static const char *tess_spare(void){ return getenv("MOC_TESSDATA"); }
+#endif
+typedef struct { MocTessResult r; } TessBox;
+static int tess_gc(lua_State *L){ TessBox *b=(TessBox*)lua_touserdata(L,1); moc_tess_free(&b->r); return 0; }
+/* (image, folder, language, white list, black list, only that folder) -> text, details | nil, reason, "missing" | "damaged" when it is the language file. The details as in the original: one row for each letter, `text` = the letters without blanks. */
+static int l_tess(lua_State *L){
+    Img *im=moc_img_live(L,1); MocTessRequest q={luaL_checkstring(L,2),lua_toboolean(L,6)?NULL:tess_spare(),luaL_checkstring(L,3),luaL_optstring(L,4,NULL),luaL_optstring(L,5,NULL),moc_img_stop}; lua_settop(L,5);
+    if(im->w<1 || im->h<1){ lua_pushliteral(L,""); lua_createtable(L,0,1); lua_pushliteral(L,""); lua_setfield(L,-2,"text"); return 2; }
+    TessBox *b=(TessBox*)lua_newuserdatauv(L,sizeof *b,0); memset(b,0,sizeof *b); lua_createtable(L,0,1); lua_pushcfunction(L,tess_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    int rc=moc_tess_read(moc_img_multiplied(L,im),im->w,im->h,&q,&b->r); MocTessResult *r=&b->r;
+    if(moc_img_stop()) return moc_img_stop_error(L);
+    if(rc){ lua_pushnil(L); lua_pushstring(L,r->reason); lua_pushstring(L,rc==MOC_TESS_NO_LANGUAGE?"missing":rc==MOC_TESS_BAD_LANGUAGE?"damaged":NULL); return 3; }
+    lua_pushstring(L,r->text); lua_createtable(L,r->count,1); luaL_Buffer all; luaL_buffinit(L,&all);
+    for(int i=0;i<r->count;i++) luaL_addstring(&all,r->letters+r->symbols[i].text);
+    luaL_pushresult(&all); lua_setfield(L,-2,"text");
+    for(int i=0;i<r->count;i++){
+        const MocTessSymbol *s=&r->symbols[i]; lua_createtable(L,0,6); lua_pushinteger(L,s->x); lua_setfield(L,-2,"x"); lua_pushinteger(L,s->y); lua_setfield(L,-2,"y"); lua_pushinteger(L,s->w); lua_setfield(L,-2,"w");
+        lua_pushinteger(L,s->h); lua_setfield(L,-2,"h"); lua_pushnumber(L,s->confidence); lua_setfield(L,-2,"confidence"); lua_pushstring(L,r->letters+s->text); lua_setfield(L,-2,"text"); lua_rawseti(L,-2,i+1);
+    }
+    return 2;
+}
+
 /* ---------- Core Graphics and UIKit objects, for scripts that call Objective-C themselves ---------- */
 /* Pointers are light userdata; a new_... result belongs to the script until release_... */
 #ifdef __APPLE__
@@ -225,10 +257,13 @@ static int l_load_models(lua_State *L){                                     /* (
 }
 static const luaL_Reg FNS[] = {
     {"mdict_methods",l_mdict_methods}, {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
-    {"vision",l_vision}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);
+#ifndef __APPLE__
+    if(!moc_tess_read){ lua_pushnil(L); lua_setfield(L,-2,"tess"); }
+#endif
     luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);                /* lets argument errors name the function: "bad argument #1 to 'image.load_data' (...)" */
     for(int i=0;i<2;i++){ const char *k=i?"screen":"image"; lua_getglobal(L,k); lua_setfield(L,-2,k); }
     lua_pop(L,1);

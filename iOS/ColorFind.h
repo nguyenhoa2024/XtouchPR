@@ -58,10 +58,9 @@ static inline unsigned cf_box16(const unsigned char *p, int n, CfBytes lo, CfByt
     if(n==16){
         CfBytes v[4]; CfWords m[4]; memcpy(v,p,64);
         for(int k=0;k<4;k++) m[k]=(CfWords)((CfWords)((v[k]-lo)<=span)==0xffffffffu);
-        CfWords any=m[0]|m[1]|m[2]|m[3]; uint64_t two[2]; memcpy(two,&any,16);
-        if(!(two[0]|two[1])) return 0;
-        for(int k=0;k<16;k++) if(m[k>>2][k&3]) bits|=1u<<k;
-        return bits;
+        static const CfWords bit[4]={{1,2,4,8},{16,32,64,128},{256,512,1024,2048},{4096,8192,16384,32768}};
+        CfWords any=(m[0]&bit[0])|(m[1]&bit[1])|(m[2]&bit[2])|(m[3]&bit[3]); uint64_t two[2]; memcpy(two,&any,16);
+        two[0]|=two[1]; return (unsigned)(two[0]|two[0]>>32);
     }
     for(int k=0;k<n;k++,p+=4) if((unsigned char)(p[0]-r->lo[0])<=r->span[0] && (unsigned char)(p[1]-r->lo[1])<=r->span[1] && (unsigned char)(p[2]-r->lo[2])<=r->span[2]) bits|=1u<<k;
     return bits;

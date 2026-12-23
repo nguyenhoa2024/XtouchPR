@@ -20,6 +20,14 @@ private func rgbaSize(_ width: Int, _ height: Int) -> Int? {
     return width * 4 * height
 }
 
+/// A picture over the caller's own pixels (colour multiplied by alpha), without a copy: use it only while they stay in place, encode it before returning.
+func borrowedImage(_ rgba: UnsafePointer<UInt8>, _ width: Int, _ height: Int) -> CGImage? {
+    guard let size = rgbaSize(width, height), let space = CGColorSpace(name: CGColorSpace.sRGB),
+          let provider = CGDataProvider(dataInfo: nil, data: rgba, size: size, releaseData: { _, _, _ in }) else { return nil }
+    return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: width * 4, space: space,
+                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
+}
+
 @_cdecl("moc_host_decode_data")
 func moc_host_decode_data(_ data: UnsafePointer<UInt8>?, _ len: Int, _ maxBytes: Int,
                           _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
@@ -57,21 +65,14 @@ func moc_host_encode_png(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?,
     guard rgbaSize(width, height) != nil, let rgba, let out, let outlen else {
         return fail("Invalid PNG dimensions or buffer")
     }
-    // Borrow the input only for this call. Never draw into it.
-    guard let context = rgbaContext(UnsafeMutableRawPointer(mutating: rgba), width, height),
-          let image = context.makeImage() else { return fail("Cannot create RGBA image") }
-    guard let data = CFDataCreateMutable(nil, 0),
-          let dest = CGImageDestinationCreateWithData(data, "public.png" as CFString, 1, nil)
-    else { return fail("Cannot create PNG destination") }
-    CGImageDestinationAddImage(dest, image, nil)
-    guard CGImageDestinationFinalize(dest) else { return fail("PNG encoding failed") }
-    let length = CFDataGetLength(data)
-    guard length > 0 else { return fail("Empty PNG") }
-    guard let buffer = malloc(length) else { return 1 }
+    guard let image = borrowedImage(rgba, width, height) else { return fail("Cannot create RGBA image") }
+    // UIKit's encoder works on two halves at the same time (chunk iDOT), as in the files of the original.
+    guard let data = UIImage(cgImage: image).pngData(), !data.isEmpty else { return fail("PNG encoding failed") }
+    guard let buffer = malloc(data.count) else { return 1 }
     let bytes = buffer.assumingMemoryBound(to: UInt8.self)
-    CFDataGetBytes(data, CFRange(location: 0, length: length), bytes)
+    data.copyBytes(to: bytes, count: data.count)
     out.pointee = bytes
-    outlen.pointee = length
+    outlen.pointee = data.count
     return 0
 }
 

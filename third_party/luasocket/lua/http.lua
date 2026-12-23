@@ -302,8 +302,8 @@ local function shouldredirect(reqt, code, headers)
     if location == "" then return false end
     local scheme = url.parse(location).scheme
     if scheme and (not SCHEMES[scheme]) then return false end
-    -- avoid https downgrades
-    if ('https' == reqt.scheme) and ('https' ~= scheme) then return false end
+    -- avoid https downgrades; an address without a scheme stays with https (XtouchPR: as in the original)
+    if scheme and ('https' == reqt.scheme) and ('https' ~= scheme) then return false end
     return (reqt.redirect ~= false) and
            (code == 301 or code == 302 or code == 303 or code == 307) and
            (not reqt.method or reqt.method == "GET" or reqt.method == "HEAD")

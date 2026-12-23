@@ -132,8 +132,10 @@ int main(int argc, char **argv) {
     if (argc == 2 && !strcmp(argv[1], "--test-wait")) { signal(SIGTERM, SIG_IGN); for (;;) pause(); }
     if (argc != 2 || !realpath(argv[1], base)) return 9;
     setenv("MOC_ROOT_BASE", base, 1); setenv("MOC_JOBS_FAST", "1", 1); setenv("ASAN_OPTIONS", "detect_leaks=0", 1);      /* of the processes started here */
-    setenv("MOC_JOBS_DIR", in("/jobs"), 1);
-    json(); requests(); jobs(); clearing(); keychain(); device(); files(); package(); free(answer);
+    /* The first place cannot be made, the second is there but takes no files (as /private/var/db on some phones): the third is used, the second removed. */
+    char places[3 * 900]; mkdir(in("/shut"), 0500); mkdir(in("/nofiles"), 0755); mkdir(in("/nofiles/x"), 0755); mkdir(in("/nofiles/x/jobs"), 0500);
+    snprintf(places, sizeof places, "%s:%s:%s", in("/shut/x/jobs"), in("/nofiles/x/jobs"), in("/jobs")); setenv("MOC_JOBS_DIR", places, 1);
+    json(); requests(); jobs(); CHECK(there(in("/jobs")) && !there(in("/nofiles/x")) && !there(in("/shut/x"))); chmod(in("/shut"), 0700); clearing(); keychain(); device(); files(); package(); free(answer);
     if (bad) { printf("ROOT SYSTEM FAILED: %d of %d\n", bad, count); return 1; }
     printf("ROOT SYSTEM OK (%d checks)\n", count); return 0;
 }

@@ -2,8 +2,20 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.14
+## [chưa phát hành] — sau 0.16
 
+- **Nhận chữ bằng Tesseract 3.02 thật như bản gốc**: `ocr_text("eng")`, `{}`, `engine = "tesseract"` và `tess_ocr` cho đúng từng chữ, từng khung, từng độ tin cậy (171/171 kết quả ghi trên máy trùng khớp); dùng được tệp tự huấn luyện trong `1ferver/tessdata`, `white_list`, `black_list`, `data_path`; có sẵn tiếng Anh, không cần cài bản gốc; bấm Dừng thì ngắt ngay; tệp ngôn ngữ hỏng chỉ báo lỗi. Tiếng Việt và `engine = "apple"` vẫn dùng Vision.
+- **`http.download` tải như bản gốc** (kết nối riêng, `iOS/HttpFile.c`): nhận mọi chứng chỉ (máy chủ dùng địa chỉ IP hay chứng chỉ tự ký), tệp nén giữ nguyên, chỉ giới hạn thời gian kết nối nên tệp lớn không bị cắt giữa chừng, đứt mạng giữ phần đã tải để `resume` tải tiếp; địa chỉ `ftp://`, `file://` và địa chỉ thiếu `http://`; câu báo lỗi như bản gốc.
+- `ssl.https` đi theo chuyển hướng tới đường dẫn tương đối; `getsockname` trả cổng là số; websocket `connect` thành công chỉ trả `true`, khung rỗng (ping) không còn làm lệch dữ liệu; câu báo lỗi TLS như bản gốc.
+
+## 0.16 (build 15) — 2026-12-24
+
+- `launch_submit`, `launch_start_lua_daemon` và script nền trong thư mục `daemons` khởi động được trên máy có RootHide: nơi giữ tệp của job được chọn bằng cách ghi thử (trước đây báo `Read-only file system`).
+
+## 0.15 (build 14) — 2026-12-24
+
+- **Gửi dữ liệu lớn qua HTTPS bằng `ssl.https`, `https`, websocket TLS chạy được**: từ khoảng 130 KB trở lên kết nối đứng tới hết thời gian chờ rồi báo `wantwrite` hoặc `closed` (tải ảnh lên máy chủ nhận chữ hỏng). Nay 2 MB đi trong 0,1 giây như bản gốc.
+- `jpeg_data` với chất lượng âm là chất lượng tốt nhất, như bản gốc.
 - **So nhóm lệnh sửa và xoá tệp với bản gốc** (24-12-2026; hơn 1.900 dòng kết quả, chỉ dùng tệp thử):
   - `file.zip` nhận `{ {thư_mục, "tên"} }`, `{ {tệp} }`, danh sách có ô trống, tên bắt đầu bằng `/` hoặc `../`; liên kết trong thư mục được nén theo nội dung (trước đây bị bỏ sót); tệp tạo ra có quyền 0755;
   - `file.unzip` báo lỗi khi tệp nén bị cắt cụt (**trước đây báo thành công dù thiếu tệp**); thiếu mật khẩu hay sai mật khẩu báo `File is password protected`, `Invalid password` và không để lại thư mục;
@@ -11,6 +23,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   - `file.copy`, `file.move` có thêm chế độ `merge-overwrite`, thay tệp bằng thư mục và ngược lại khi có `overwrite`, gộp thư mục con vào thư mục cha; chế độ lạ là lỗi như bản gốc;
   - `file.insert_lines` với danh sách rỗng thêm một dòng trống; nội dung `nil`, `true` được ghi thành chữ; `io.open(…, "a+")` đọc từ cuối tệp; `file.touch(p, nil, giờ)`; `~` là `/var/root`;
   - câu báo lỗi của `file.copy/move/remove/mkdir_p/chdir`, `plist.write`, `os.setenv` theo bản gốc.
+- `png_data`, `jpeg_data`, `binaryzation` và nhận chữ mức `fast` nhanh hơn: dùng bộ mã hoá hai luồng của UIKit như bản gốc, bỏ bước đoán ngôn ngữ từng dòng mà `ocr_text` không trả về.
 
 ## 0.14 (build 13) — 2026-12-23
 
