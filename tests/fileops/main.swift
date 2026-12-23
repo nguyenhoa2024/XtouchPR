@@ -175,6 +175,23 @@ check(link("vong/B/A/dot") == "./file.lua" && r("vong/B/A/dot") == "F" && link("
 check(FileOps.newName("ghi chú", keeping: "txt") == .ready("ghi chú.txt") && FileOps.newName("a.TXT", keeping: "txt") == .ready("a.TXT") && FileOps.newName("x", keeping: "") == .ready("x"), "giữ đuôi")
 check(FileOps.newName("note.lua", keeping: "txt") == .asks(changed: "note.lua", kept: "note.lua.txt", ext: "lua") && FileOps.newName("goi.xpa", keeping: "zip") == .asks(changed: "goi.xpa", kept: "goi.xpa.zip", ext: "xpa"), "đổi đuôi thì hỏi")
 check(FileOps.newName("báo cáo v1. phần 2", keeping: "txt") == .ready("báo cáo v1. phần 2.txt") && FileOps.newName("a.đuôi", keeping: "txt") == .ready("a.đuôi.txt"), "không phải đuôi tệp")
+// What belongs to root (here: a folder without rights) is given to the app and the work done once more; without a helper, or outside the home folder, the refusal stands
+if geteuid() != 0 {
+    let shut = root.appendingPathComponent("cua-root"); try! fm.createDirectory(at: shut.appendingPathComponent("con"), withIntermediateDirectories: true); try! Data("x".utf8).write(to: shut.appendingPathComponent("con/t"))
+    func lock() { chmod(shut.appendingPathComponent("con").path, 0o500); chmod(shut.path, 0o500) }
+    func write(_ n: String) -> Bool { (try? AnchoredFS.writeFile(root: try AnchoredFS.openRoot(root), ["cua-root", n], data: Data("y".utf8), createParents: false)) != nil }
+    var asked: [String] = []
+    lock(); check(!write("a") && !there("cua-root/a"), "without a helper")
+    HomeAccess.take = { asked.append($0); return false }; check(!write("a") && asked.count == 1 && PathBytes.inside(asked[0], shut.resolvingSymlinksInPath().path) != nil, "asked once: \(asked)")
+    HomeAccess.take = { p in asked.append(p); chmod(shut.path, 0o700); chmod(shut.appendingPathComponent("con").path, 0o700); return true }
+    check(write("a") && there("cua-root/a"), "written")
+    lock(); check((try? HomeAccess.with(shut.appendingPathComponent("b")) { try Data("z".utf8).write(to: shut.appendingPathComponent("b"), options: .withoutOverwriting) }) != nil && there("cua-root/b"), "Foundation"); lock()
+    check((try? FileOps.duplicate(shut.appendingPathComponent("a"))) != nil, "duplicate"); lock()
+    check((try? AnchoredFS.move(root: AnchoredFS.openRoot(root), from: ["cua-root", "a"], to: ["cua-root", "con", "a"])) != nil && there("cua-root/con/a"), "move"); lock()
+    check((try? AnchoredFS.removeAt(AnchoredFS.openRoot(root), "cua-root")) != nil && !there("cua-root"), "remove with everything below")
+    var none = 0; do { try HomeAccess.with(root) { none += 1; throw CocoaError(.fileNoSuchFile) } } catch {}; check(none == 1, "only refusals are repeated")
+    HomeAccess.take = nil
+}
 // Cancel during a large copy: stops, cleans the partial item, finished items stay (R61B-02)
 do {
     for d in ["to/1", "to/2", "nhan"] { try! fm.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) }

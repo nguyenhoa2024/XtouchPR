@@ -16,7 +16,7 @@ if N.alien then
 end
 if N.spawn then
   preload['spawn.posix'] = N.spawn
-  preload.spawn = function() local s, w = N.load_spawn()(require 'spawn.posix', N.waitpid) loaded['spawn.wait'] = loaded['spawn.wait'] or w return s end
+  preload.spawn = function() local s, w = N.load_spawn()(require 'spawn.posix', N.waitpid, N.root_attr) loaded['spawn.wait'] = loaded['spawn.wait'] or w return s end
   preload['spawn.wait'] = function() require 'spawn' return loaded['spawn.wait'] end
 end
 preload.jscore = N.jscore

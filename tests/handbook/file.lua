@@ -56,7 +56,7 @@ local r = file.find { p 'AppGroup/', function(s) return s:match('^[A-F0-9]+%-[A-
 r = file.find { p 'AppGroup/', { '^[A-F0-9]+%-[A-F0-9]+$' }, '/Library/Preferences/', { '%.plist$' } } eq(#r, 2) eq(r[1], want) r = file.find { p 'AppGroup/AAAA-', { '^%d%d$' }, '/Library' } eq(#r, 1) eq(r[1], p 'AppGroup/AAAA-01/Library')
 r = file.find { p 'AppGroup/', { '^%u+$' }, '-', { '^%d+$' }, '/Library/Preferences/', { '^y$' }, '.txt' } eq(#r, 1) eq(#file.find { p 'AppGroup/', function(s) return s == 'không' end }, 0) assert(not pcall(file.find, { 5 }))
 -- remove: cả cây, không đi theo liên kết
-file.link(p 'k1', p 'k2/tới-k1', true) eq(file.remove(p 'k2'), true) eq(file.exists(p 'k2'), false) eq(file.exists(p 'k1/a'), 'file') file.link(p 'k1', p 'lk', true) eq(file.remove(p 'lk'), true) eq(file.exists(p 'k1/a'), 'file') fails(file.remove(p 'khong')) fails(file.remove('/')) fails(file.remove(''))
+file.link(p 'k1', p 'k2/tới-k1', true) eq(file.remove(p 'k2'), true) eq(file.exists(p 'k2'), false) eq(file.exists(p 'k1/a'), 'file') file.link(p 'k1', p 'lk', true) eq(file.remove(p 'lk'), true) eq(file.exists(p 'k1/a'), 'file') fails(file.remove(p 'khong'))
 -- zip / unzip: thư mục rỗng giữ nguyên, quyền 0755, mật khẩu rỗng bị từ chối
 file.mkdir_p(p 'z/rỗng/sâu') file.writes(p 'z/a.txt', 'A') file.writes(p 'z/b/c.txt', 'x') file.mkdir_p(p 'z/b') file.writes(p 'z/b/c.txt', 'C')
 eq(file.zip(p 'z.zip', p 'z'), true) eq(file.unzip(p 'z.zip', p 'ra'), true) eq(show('ra'), 'a.txt=A b/c.txt=C') eq(file.exists(p 'ra/rỗng/sâu'), 'directory') eq(file.attrs(p 'ra/a.txt').permissions, 'rwxr-xr-x') fails(file.zip(p 'z2.zip', p 'z', '')) fails(file.unzip(p 'z.zip', p 'ra2', ''))

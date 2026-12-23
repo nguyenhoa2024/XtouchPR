@@ -45,6 +45,7 @@
 #define S_IWUSR _S_IWRITE
 #endif
 #endif
+#include "mocpath.h" /* XtouchPR: the root helper opens what the application may not */
 
 /* clang-format off */
 static zip_source_file_operations_t ops_stdio_read = {

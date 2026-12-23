@@ -219,11 +219,11 @@ lfs.chdir, lfs.link = P.chdir, P.link                                           
 file.chdir = function(p) if type(p) ~= 'string' or p == '' then return false, 'đường dẫn không hợp lệ' end return P.chdir(p) end
 add(file, 'currentdir', function() return P.getcwd() end)
 add(file, 'link', function(src, dst, symbolic) if type(src) ~= 'string' or type(dst) ~= 'string' then return false, 'đường dẫn không hợp lệ' end return P.link(src, dst, symbolic == true) end)
-add(file, 'mkdir_p', function(p, uid, gid, mode)                                                    -- iOS không cho ứng dụng đổi chủ sở hữu: uid/gid được nhận nhưng không áp
+add(file, 'mkdir_p', function(p, uid, gid, mode)
   if type(p) ~= 'string' or p == '' then return false, 'đường dẫn không hợp lệ' end
   local m = mode == nil and 511 or (type(mode) == 'string' and tonumber(mode, 8) or math.tointeger(mode))
   if not m or m < 0 or m > 4095 then return false, 'quyền không hợp lệ' end
-  return P.mkdir_p(p, m)
+  return P.mkdir_p(p, m, math.tointeger(tonumber(uid)), math.tointeger(tonumber(gid)))                 -- owner and rights of the folders it makes
 end)
 function sys.mkdir_p(p) return file.mkdir_p(p) end                                                  -- 0777 as documented; an existing regular file is an error
 
@@ -235,17 +235,9 @@ local function names(dir) local t = {} for n in lfs.dir(dir) do if n ~= '.' and 
 local function kind(p) local a = link_info(p) return a and a.mode end
 local function inside(a, b) return b == a or b:sub(1, #a + 1) == (a == '/' and '/' or a .. '/') end          -- b là a hoặc nằm trong a
 local function real(p) return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end
-function fs.remove(p) if kind(p) == 'directory' then for _, n in ipairs(names(p)) do fs.remove(p .. '/' .. n) end end check(P.unlink(p)) end
-function fs.copy(src, dst)                                               -- dst chưa tồn tại; hỏng giữa chừng thì dọn phần đã tạo
-  local a = link_info(src) if not a then stop('không có ' .. src) end
-  if a.mode == 'directory' then
-    check(P.mkdir_p(dst, a.permissions | 448))
-    local ok, e = pcall(function() for _, n in ipairs(names(src)) do fs.copy(src .. '/' .. n, dst .. '/' .. n) end end)
-    if not ok then pcall(fs.remove, dst) error(e, 0) end
-  elseif a.mode == 'link' then check(P.link(P.readlink(src), dst, true))
-  elseif a.mode == 'file' then check(P.copy_bytes(src, dst))
-  else stop('không hỗ trợ loại tệp của ' .. src) end
-end
+-- Whole trees in one step (Lua/moctree.c), as the app or by the root helper. A failed copy leaves nothing behind.
+function fs.remove(p) check(P.tree_remove(p)) end
+function fs.copy(src, dst) local ok, e, code = P.tree_copy(src, dst) if ok then return end if code == 2 and not kind(src) then stop('không có ' .. src) end stop(e) end
 function fs.put(src, dst, move)                                          -- dst chưa tồn tại
   if move then local ok, e, code = os.rename(src, dst) if ok then return end if code ~= 18 then stop(e) end end      -- 18 = EXDEV: khác ổ đĩa
   fs.copy(src, dst) if move then fs.remove(src) end
@@ -289,10 +281,13 @@ end
 function file.copy(src, dst, mode) return transfer('file.copy', src, dst, mode, false) end
 function file.move(src, dst, mode) return transfer('file.move', src, dst, mode, true) end
 function file.remove(p)
-  p = str(p, 1, 'file.remove'):gsub('(.)/+$', '%1') if p == '' or p == '/' then return false, 'đường dẫn không hợp lệ' end
+  p = str(p, 1, 'file.remove'):gsub('(.)/+$', '%1')
   local last = p:match('[^/]*$') if last == '.' or last == '..' then return false, 'không xoá đường dẫn kết thúc bằng "' .. last .. '"' end                      -- như rm: "liên_kết/." trỏ vào chính thư mục đích
-  if not kind(p) then return P.unlink(p) end
-  local ok, e = pcall(fs.remove, p) if ok then return true end return false, tostring(e)
+  local ok, e = P.tree_remove(p) if ok then return true end return false, e
+end
+function sys.clear_dir(dir)                                                -- empties a folder and keeps it
+  dir = str(dir, 1, 'sys.clear_dir') if not file.is_dir(dir) then return nil, 'sys.clear_dir: không liệt kê được ' .. dir end
+  local ok, e = P.tree_remove(dir, true) if ok then return true end return nil, e
 end
 function file.md5(p) return P.hash(str(p, 1, 'file.md5'), 'md5') end
 function file.sha1(p) return P.hash(str(p, 1, 'file.sha1'), 'sha1') end
@@ -392,20 +387,15 @@ function file.find(pat)
   go('', 1) return out
 end
 
-local function walk(dir, rel, out, depth)
-  if depth > 64 or #out > 20000 then error('quá nhiều mục hoặc quá sâu', 0) end
-  for name in lfs.dir(dir) do if name ~= '.' and name ~= '..' then
-    local full, inner = dir .. '/' .. name, rel == '' and name or rel .. '/' .. name
-    local mode = (lfs.symlinkattributes(full) or {}).mode
-    if mode == 'directory' then out[#out + 1] = { false, inner .. '/' } walk(full, inner, out, depth + 1) elseif mode == 'file' then out[#out + 1] = { full, inner } end      -- liên kết không được nén
-  end end
-  return out
+local function walk(dir)                                                   -- links are not packed
+  local all, e = P.tree(dir, 64) if not all then error(e, 0) end if #all > 20000 then error('quá nhiều mục hoặc quá sâu', 0) end
+  local out = {} for _, x in ipairs(all) do local t = x[2] & 0xF000 if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { dir .. '/' .. x[1], x[1] } end end return out
 end
 add(file, 'zip', function(target, list, password)
   if type(target) ~= 'string' or target == '' then return false, 'đường dẫn zip không hợp lệ' end
   if type(list) == 'string' then
     if (lfs.attributes(list) or {}).mode ~= 'directory' then return false, 'không phải thư mục: ' .. list end
-    local ok, got = pcall(walk, (list:gsub('(.)/+$', '%1')), '', {}, 1) if not ok then return false, tostring(got) end
+    local ok, got = pcall(walk, (list:gsub('(.)/+$', '%1'))) if not ok then return false, tostring(got) end
     list = got
   elseif type(list) ~= 'table' then return false, 'danh sách tệp phải là bảng hoặc đường dẫn thư mục' end
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
@@ -612,21 +602,15 @@ do
     error(fn .. ': quyền phải là số, "0755" hoặc "rwxr-xr-x"', 3)
   end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
-  -- Children first: "0644" drops the x bit of the folder. `open` temporarily lets the owner in.
-  local function each(p, fn, open)
-    if kind(p) == 'directory' then
-      if open then local a = link_info(p) if a and a.permissions & 448 ~= 448 then sys.lchmod(p, a.permissions | 448) end end
-      for _, n in ipairs(names(p)) do local ok, e = each(p .. '/' .. n, fn, open) if not ok then return nil, e end end
-    end
-    local ok, e = fn(p) if not ok then return nil, ('%s: %s'):format(p, tostring(e)) end return true
+  -- Children first: "0644" drops the x bit of the folder. Links keep their rights.
+  local function tree(fn, p, mode, uid, gid)
+    p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end
+    local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return true end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
   end
-  local function chmod(p, m) if kind(p) == 'link' then return true end return sys.lchmod(p, m) end
-  local function tree(fn, p, act, open) p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end local ok, a, b = pcall(each, p, act, open) if not ok then return false, tostring(a) end if not a then return false, b end return true end
-  function sys.lchmod_r(p, mode) local m = mode_of(mode, 'sys.lchmod_r') return tree('sys.lchmod_r', p, function(x) return chmod(x, m) end, true) end
-  function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, function(x) return sys.lchown(x, uid, gid) end) end
-  function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') local m = mode_of(mode, 'sys.lchownmod_r')
-    return tree('sys.lchownmod_r', p, function(x) local ok, e = sys.lchown(x, uid, gid) if not ok then return nil, e end return chmod(x, m) end, true) end
-  sys.chmod = sys.chmod or function(p, mode) return tree('sys.chmod', p, function() return sys.lchmod(p, mode_of(mode, 'sys.chmod')) end) end
+  function sys.lchmod_r(p, mode) return tree('sys.lchmod_r', p, mode_of(mode, 'sys.lchmod_r')) end
+  function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, nil, uid, gid) end
+  function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') return tree('sys.lchownmod_r', p, mode_of(mode, 'sys.lchownmod_r'), uid, gid) end
+  sys.chmod = sys.chmod or function(p, mode) p = str(p, 1, 'sys.chmod') if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return true end return false, ('%s: %s'):format(p, tostring(e)) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end
@@ -1521,7 +1505,7 @@ do
     if math.type(pid) ~= 'integer' then local e pid, e = app.pid_for_bid(bid_of(pid, 'app.used_memory')) if not pid then return nil, e end end
     if pid == 0 then return nil end local t, e = call('sys_memory', { pid = pid }) if not t then return nil, e end return t.bytes and t.bytes / (1024 * 1024) end
   function app.uninstall(bid)
-    bid = bid_of(bid, 'app.uninstall') if bid == app.bid() then return false, 'app.uninstall: không gỡ chính XtouchPR' end
+    bid = bid_of(bid, 'app.uninstall')
     local t, e = call('sys_uninstall', { bid = bid }) if t then return true end return false, e
   end
   function sys.kill(pid, signal) return kill(int(pid, 1, 'sys.kill'), int(signal, 2, 'sys.kill')) end

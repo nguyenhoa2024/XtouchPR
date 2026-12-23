@@ -26,24 +26,21 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #ifdef __APPLE__
-extern ssize_t listxattr(const char *path, char *list, size_t size, int options);       /* <sys/xattr.h>, declared here: the header set used to check this file lacks it */
-extern int removexattr(const char *path, const char *name, int options);
-#ifndef XATTR_NOFOLLOW
-#define XATTR_NOFOLLOW 1
-#endif
 #include <mach/mach_time.h>
 #include <mach-o/dyld.h>
-#else
-#include <sys/xattr.h>
 #endif
 #include "mocpath.h"                                         /* after every system header */
+#include "mocroot.h"
 #include "lua.h"
 #include "lauxlib.h"
 #include "compat/std.h"
+#include "../../iOS/RootHelper.h"
+extern void moc_root_state(MocRootState *) __attribute__((weak));
 extern char **environ;
 extern int moc_lua_hook_allow(lua_State *L, int on);
 
 int moc_std_forked = 0;
+static int as_app = 0;                              /* run_with_mobile_sync: programs and files without root */
 volatile int moc_std_sigflag = 0;                   /* read by the engine's pause_point */
 static int stopping(void) { return !moc_std_forked && moc_host_should_stop && moc_host_should_stop(); }
 static int fail(lua_State *L, int e) { lua_pushnil(L); lua_pushstring(L, strerror(e)); lua_pushinteger(L, e); return 3; }
@@ -58,10 +55,18 @@ static void track(pid_t pid, int kind, int group) { if (nkids < (int)(sizeof kid
 void moc_std_track(pid_t pid) { track(pid, FORKED, 0); }
 void moc_std_untrack(pid_t pid) { for (int i = 0; i < nkids; i++) if (kids[i].pid == pid) { kids[i] = kids[--nkids]; return; } }
 static void reap(void) { for (int i = nkids - 1; i >= 0; i--) { int s; pid_t r = waitpid(kids[i].pid, &s, WNOHANG); if (r == kids[i].pid || (r < 0 && errno == ECHILD)) kids[i] = kids[--nkids]; } }
+/* "Any child" means the script's: the app has others (the root helper, the windows of scripts), which are never collected here. */
+static pid_t wait_some(pid_t pid, int *status, int options) {
+    if (pid != -1 || moc_std_forked) return waitpid(pid, status, options);
+    pid_t got = 0; int known = 0;
+    for (int i = 0; i < nkids && !got; i++) { pid_t r = waitpid(kids[i].pid, status, options); if (r > 0) got = r; else if (r == 0) known = 1; }
+    if (!got && !known) { errno = ECHILD; return -1; }
+    return got;
+}
 pid_t moc_std_waitpid(lua_State *L, pid_t pid, int *status, int options) {
     double step = 0.001;
     for (;;) {
-        pid_t r = waitpid(pid, status, options | WNOHANG);
+        pid_t r = wait_some(pid, status, options | WNOHANG);
         if (r < 0 && errno == EINTR) continue;
         if (r > 0 && (WIFEXITED(*status) || WIFSIGNALED(*status))) moc_std_untrack(r);
         if (r != 0 || (options & WNOHANG)) return r;
@@ -101,12 +106,13 @@ static int l_find_shell(lua_State *L) {
     return 0;
 }
 static int opt_fd(lua_State *L, int t, const char *k) { lua_getfield(L, t, k); int fd = lua_isnil(L, -1) ? -1 : (int)luaL_checkinteger(L, -1); lua_pop(L, 1); return fd; }
-/* spawn(program, {argv0, arg1, …}, {stdin=, stdout=, stderr=, env={k=v}, cwd=, daemon=true, root=true}) -> pid | nil, message, errno. The child leads a process group of its own. */
+/* spawn(program, {argv0, arg1, …}, {stdin=, stdout=, stderr=, env={k=v}, cwd=, daemon=true, root=true, mobile=true}) -> pid | nil, message, errno. The child leads a process group of its own.
+   Programs run as root, as in the original, and as the app when the system refuses that. root: root or not at all. mobile: as the app. */
 static int l_spawn(lua_State *L) {
     char prog[MOC_PATH_MAX], cwd[MOC_PATH_MAX] = "";
     const char *name = luaL_checkstring(L, 1); luaL_checktype(L, 2, LUA_TTABLE); if (lua_isnoneornil(L, 3)) { lua_settop(L, 2); lua_newtable(L); } luaL_checktype(L, 3, LUA_TTABLE); lua_settop(L, 3);
     int fds[3] = {opt_fd(L, 3, "stdin"), opt_fd(L, 3, "stdout"), opt_fd(L, 3, "stderr")};
-    lua_getfield(L, 3, "daemon"); int daemon_ = lua_toboolean(L, -1); lua_getfield(L, 3, "root"); int root = lua_toboolean(L, -1); lua_pop(L, 2);
+    lua_getfield(L, 3, "daemon"); int daemon_ = lua_toboolean(L, -1); lua_getfield(L, 3, "root"); int must = lua_toboolean(L, -1); lua_getfield(L, 3, "mobile"); int root = must || (!lua_toboolean(L, -1) && !as_app); lua_pop(L, 3);
     int e = *name ? find_program(name, prog, sizeof prog) : ENOENT; if (e) return fail(L, e);
     lua_Integer n = luaL_len(L, 2); if (n < 1 || n > 4096) return luaL_error(L, "spawn: 1..4096 arguments");
     char **argv = lua_newuserdatauv(L, (size_t)(n + 1) * sizeof *argv, 0); luaL_checkstack(L, (int)n + 16, "too many arguments");
@@ -122,6 +128,7 @@ static int l_spawn(lua_State *L) {
         env[k] = NULL;
     }
     lua_getfield(L, 3, "cwd"); if (lua_isstring(L, -1)) { char m[MOC_PATH_MAX]; const char *p = moc_path_map(lua_tostring(L, -1), m); if (strlen(p) < sizeof cwd) strcpy(cwd, p); }
+    else moc_path_here(cwd, sizeof cwd);                     /* a folder the app cannot stand in itself */
     posix_spawn_file_actions_t fa; posix_spawnattr_t at; pid_t pid = 0; short flags = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETPGROUP; int here = -1;
     posix_spawn_file_actions_init(&fa); posix_spawnattr_init(&at);
     sigset_t def, none; sigemptyset(&none); sigemptyset(&def); { static const int s[] = {SIGPIPE, SIGINT, SIGQUIT, SIGTERM, SIGHUP, SIGCHLD, SIGALRM, SIGUSR1, SIGUSR2}; for (size_t i = 0; i < sizeof s / sizeof *s; i++) sigaddset(&def, s[i]); }
@@ -134,17 +141,15 @@ static int l_spawn(lua_State *L) {
         if (ch) e = ch(&fa, cwd); else { here = open(".", O_RDONLY | O_CLOEXEC); if (here < 0 || chdir(cwd)) e = errno; }
     }
     for (int i = 0; i < 3 && !e; i++) e = fds[i] >= 0 ? posix_spawn_file_actions_adddup2(&fa, fds[i], i) : posix_spawn_file_actions_addopen(&fa, i, "/dev/null", i ? O_WRONLY : O_RDONLY, 0);
-    if (root && !e) {
-#ifdef __APPLE__
-        /* Needs com.apple.private.persona-mgmt; the system refuses it otherwise. */
-        int (*sp)(posix_spawnattr_t *, uid_t, uint32_t), (*su)(posix_spawnattr_t *, uid_t), (*sg)(posix_spawnattr_t *, uid_t);
-        *(void **)&sp = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_np"); *(void **)&su = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_uid_np"); *(void **)&sg = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_gid_np");
-        e = sp && su && sg ? (sp(&at, 99, 1) || su(&at, 0) || sg(&at, 0) ? EPERM : 0) : ENOTSUP;
-#else
-        e = geteuid() == 0 ? 0 : EPERM;
-#endif
+    if (!e) {
+        posix_spawnattr_setflags(&at, flags); e = root ? moc_root_attributes(&at) : moc_mobile_attributes(&at);
+        if (!e) e = posix_spawn(&pid, prog, &fa, &at, argv, env);
+        if (e && root && !must) {                            /* the attributes cannot be taken back: a new set */
+            posix_spawnattr_destroy(&at); posix_spawnattr_init(&at);
+            posix_spawnattr_setsigdefault(&at, &def); posix_spawnattr_setsigmask(&at, &none); posix_spawnattr_setpgroup(&at, 0); posix_spawnattr_setflags(&at, flags);
+            e = posix_spawn(&pid, prog, &fa, &at, argv, env);
+        }
     }
-    if (!e) { posix_spawnattr_setflags(&at, flags); e = posix_spawn(&pid, prog, &fa, &at, argv, env); }
     if (here >= 0) { if (fchdir(here)) { /* the old folder is gone */ } close(here); }
     posix_spawn_file_actions_destroy(&fa); posix_spawnattr_destroy(&at);
     if (e) return fail(L, e);
@@ -158,8 +163,8 @@ static int l_wait(lua_State *L) {                             /* wait(pid [, noh
     if (r == 0) { lua_pushnil(L); return 1; }
     return push_status(L, s);
 }
-static int l_kill_group(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); int s = (int)luaL_checkinteger(L, 2); if (p < 2) return fail(L, EINVAL); return result(L, kill(lua_toboolean(L, 3) ? -p : p, s)); }
-static int l_kill_children(lua_State *L) { int s = (int)luaL_optinteger(L, 1, SIGKILL), n = 0; reap(); for (int i = 0; i < nkids; i++) if (kill(kids[i].group ? -kids[i].pid : kids[i].pid, s) == 0) n++; lua_pushinteger(L, n); return 1; }
+static int l_kill_group(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); int s = (int)luaL_checkinteger(L, 2); if (p < 2) return fail(L, EINVAL); return result(L, moc_root_kill(lua_toboolean(L, 3) ? -p : p, s)); }
+static int l_kill_children(lua_State *L) { int s = (int)luaL_optinteger(L, 1, SIGKILL), n = 0; reap(); for (int i = 0; i < nkids; i++) if (moc_root_kill(kids[i].group ? -kids[i].pid : kids[i].pid, s) == 0) n++; lua_pushinteger(L, n); return 1; }
 static int l_pipe(lua_State *L) { int p[2]; if (pipe(p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, p[0]); lua_pushinteger(L, p[1]); return 2; }
 static int l_open(lua_State *L) { const char *p = luaL_checkstring(L, 1), *m = luaL_checkstring(L, 2); int f = *m == 'r' ? O_RDONLY : O_WRONLY | O_CREAT | (*m == 'a' ? O_APPEND : O_TRUNC); int fd = open(p, f | O_CLOEXEC | O_NOCTTY, 0644); if (fd < 0) return fail(L, errno); lua_pushinteger(L, fd); return 1; }
 static int l_close(lua_State *L) { return result(L, close((int)luaL_checkinteger(L, 1))); }
@@ -238,7 +243,7 @@ static int leaving = 0;
 static int popen_close(lua_State *L) {
     luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); FILE *f = p->f; lua_getiuservalue(L, 1, 1); pid_t pid = (pid_t)lua_tointeger(L, -1); lua_pop(L, 1);
     fclose(f); int s = 0; pid_t r;
-    while ((r = waitpid(pid, &s, WNOHANG)) == 0 || (r < 0 && errno == EINTR)) { if (leaving || stopping()) kill(-pid, SIGKILL); struct timespec t = {0, 5000000}; nanosleep(&t, NULL); }
+    while ((r = waitpid(pid, &s, WNOHANG)) == 0 || (r < 0 && errno == EINTR)) { if (leaving || stopping()) moc_root_kill(-pid, SIGKILL); struct timespec t = {0, 5000000}; nanosleep(&t, NULL); }
     if (r < 0) return luaL_fileresult(L, 0, NULL);
     moc_std_untrack(pid);
     if (WIFEXITED(s) && WEXITSTATUS(s) == 0) lua_pushboolean(L, 1); else lua_pushnil(L);
@@ -328,12 +333,11 @@ static int l_raise(lua_State *L) {
     if (s) { if (s == SIGKILL) end_script(L); deliver(L, s); }
     lua_pushinteger(L, 0); return 1;
 }
-static int l_kill(lua_State *L) {                             /* kill(pid, signal): the script's own process is the app, so its own pid, 0 and its group mean the script; -1 (everything) is refused */
+static int l_kill(lua_State *L) {                             /* kill(pid, signal): the script's own process is the app, so its own pid, 0 and its group mean the script; -1 is every process, as anywhere */
     pid_t p = (pid_t)luaL_checkinteger(L, 1); int s = (int)luaL_optinteger(L, 2, SIGTERM);
     if (moc_std_forked) return result(L, kill(p, s));
-    if (p == -1) return fail(L, EPERM);
     if (p == 0 || p == getpid() || p == -getpgrp()) { lua_settop(L, 0); lua_pushinteger(L, s); return l_raise(L); }
-    return result(L, kill(p, s));
+    return result(L, moc_root_kill(p, s));
 }
 static int l_alarm(lua_State *L) {
     lua_Integer n = luaL_checkinteger(L, 1); if (n < 0) n = 0;
@@ -381,27 +385,35 @@ static int mask_saved = -1;
 static int l_keep_umask(lua_State *L) { (void)L; if (mask_saved < 0) { mode_t m = umask(022); umask(m); mask_saved = (int)m; } return 0; }
 
 /* ---------- files ---------- */
-static int l_access(lua_State *L) { const char *p = luaL_checkstring(L, 1); MOC_P1(p); lua_pushboolean(L, access(p, (int)luaL_checkinteger(L, 2)) == 0); return 1; }
+static int l_access(lua_State *L) { const char *p = luaL_checkstring(L, 1); lua_pushboolean(L, access(p, (int)luaL_checkinteger(L, 2)) == 0); return 1; }
 static int l_deletable(lua_State *L) {                        /* NSFileManager's rule: the folder above is writable, whether or not the item exists */
     const char *p = luaL_checkstring(L, 1); char d[MOC_PATH_MAX]; MOC_P1(p); size_t n = strlen(p); while (n > 1 && p[n - 1] == '/') n--;
     if (n == 0 || n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, 0); return 1; }
     memcpy(d, p, n); d[n] = 0; char *s = strrchr(d, '/'); struct stat up, me; int own = lstat(d, &me) == 0 && me.st_uid == geteuid();
     if (!s) strcpy(d, "."); else if (s == d) d[1] = 0; else *s = 0;
-    int ok = access(d, W_OK) == 0 && stat(d, &up) == 0; if (ok && (up.st_mode & S_ISVTX) && geteuid() && up.st_uid != geteuid() && !own) ok = 0;
+    int ok = access(d, W_OK) == 0 && stat(d, &up) == 0; if (ok && !moc_root_ready() && (up.st_mode & S_ISVTX) && geteuid() && up.st_uid != geteuid() && !own) ok = 0;
     lua_pushboolean(L, ok); return 1;
 }
-static int l_del_xattrs(lua_State *L) {
-    const char *p = luaL_checkstring(L, 1); MOC_P1(p);
+static int l_del_xattrs(lua_State *L) { int e = moc_fs_no_xattrs(luaL_checkstring(L, 1)); if (e) return fail(L, e); lua_pushboolean(L, 1); return 1; }
+/* as_mobile(on) -> the setting before: from here on files and programs as the app, without root */
+static void mobile(int on) {
+    as_app = on; moc_root_as_app(on);
 #ifdef __APPLE__
-#define XA_LIST(p, b, n) listxattr(p, b, n, XATTR_NOFOLLOW)
-#define XA_DEL(p, k) removexattr(p, k, XATTR_NOFOLLOW)
-#else
-#define XA_LIST(p, b, n) llistxattr(p, b, n)
-#define XA_DEL(p, k) lremovexattr(p, k)
+    if (getuid() == 0 && (geteuid() == 0) == (on != 0)) {    /* an engine that is root itself steps down for the time */
+        if (on ? setegid(501) || seteuid(501) : seteuid(0) || setegid(0)) fprintf(stderr, "run_with_mobile_sync: %s\n", strerror(errno));
+    }
 #endif
-    ssize_t n = XA_LIST(p, NULL, 0); if (n < 0 && errno != ENOTSUP) return fail(L, errno);
-    if (n > 0) { char *b = lua_newuserdatauv(L, (size_t)n, 0); n = XA_LIST(p, b, (size_t)n); if (n < 0) return fail(L, errno); for (ssize_t i = 0; i < n; i += (ssize_t)strlen(b + i) + 1) if (XA_DEL(p, b + i) && errno != ENOENT) return fail(L, errno); }
-    lua_pushboolean(L, 1); return 1;
+}
+static int l_as_mobile(lua_State *L) { int old = as_app; mobile(lua_toboolean(L, 1)); lua_pushboolean(L, old); return 1; }
+/* root_state() -> {pid=, uid=, errno=, step=, reason=, starts=, calls=}: the process that does what the app is refused. Starts it when it does not run. */
+static int l_root_state(lua_State *L) {
+    MocRootState s; memset(&s, 0, sizeof s); s.uid = -1; char who[200] = ""; MocRootRequest q = {.op = MR_ID, .out = who, .room = sizeof who - 1};
+    int up = moc_root_do && !moc_root_do(&q) && q.r != -1;
+    if (moc_root_state) { moc_root_state(&s); if (!up && s.uid == 0 && s.pid) { up = 1; q.r = 0; strcpy(who, "this process"); } } else { s.error = ENOTSUP; strcpy(s.step, "build"); strcpy(s.why, "this build has no root helper"); }
+    lua_newtable(L);
+    lua_pushinteger(L, up ? s.pid : 0); lua_setfield(L, -2, "pid"); if (up) { lua_pushinteger(L, (lua_Integer)q.r); lua_setfield(L, -2, "uid"); lua_pushstring(L, who); lua_setfield(L, -2, "who"); }
+    lua_pushinteger(L, s.error); lua_setfield(L, -2, "errno"); lua_pushstring(L, s.step); lua_setfield(L, -2, "step"); lua_pushstring(L, s.why); lua_setfield(L, -2, "reason");
+    lua_pushinteger(L, s.starts); lua_setfield(L, -2, "starts"); lua_pushinteger(L, s.calls); lua_setfield(L, -2, "calls"); return 1;
 }
 static int l_tmpname(lua_State *L) {
     const char *t = getenv("TMPDIR"); char b[MOC_PATH_MAX] = "/tmp/lua_XXXXXX"; int fd = mkstemp(b);
@@ -438,7 +450,7 @@ static int l_exe_path(lua_State *L) {
 #endif
     lua_pushstring(L, b); return 1;
 }
-static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); MOC_P1(p); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
+static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); char b[MOC_PATH_MAX]; if (strchr(p, '/')) p = moc_fs_readable(p, b); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
 static _Atomic int32_t *spin(lua_State *L) { void *p = lua_touserdata(L, 1); if (!p || (uintptr_t)p % 4 || (!lua_islightuserdata(L, 1) && lua_rawlen(L, 1) < 4)) luaL_argerror(L, 1, "pointer to a 32-bit lock expected"); return p; }
 static int spin_take(_Atomic int32_t *p) { int32_t z = 0; return atomic_compare_exchange_strong(p, &z, 1); }
 static int l_spin_lock(lua_State *L) { _Atomic int32_t *p = spin(L); for (int i = 0; !spin_take(p); i++) if (i > 200) { struct timespec t = {0, 1000000}; nanosleep(&t, NULL); moc_lua_poll(L); } return 0; }
@@ -449,8 +461,8 @@ void moc_std_leave(lua_State *L) {
     int stop = stopping();
     (void)L;
     if (moc_std_forked) { fflush(NULL); _exit(0); }           /* a child of posix.fork that ran to the end of the script: never return into the app */
-    leaving = 1; reap();
-    for (int i = 0; i < nkids; i++) if (kids[i].kind == OWNED || (stop && kids[i].kind == FORKED)) kill(kids[i].group ? -kids[i].pid : kids[i].pid, SIGKILL);
+    leaving = 1; reap(); if (as_app) mobile(0);
+    for (int i = 0; i < nkids; i++) if (kids[i].kind == OWNED || (stop && kids[i].kind == FORKED)) moc_root_kill(kids[i].group ? -kids[i].pid : kids[i].pid, SIGKILL);
     for (int i = 0; i < 40 && nkids; i++) { reap(); int left = 0; for (int k = 0; k < nkids; k++) left += kids[k].kind == OWNED || (stop && kids[k].kind == FORKED); if (!left) break; struct timespec t = {0, 2000000}; nanosleep(&t, NULL); }
     if (sig_changed[SIGALRM]) alarm(0);
     for (int s = 1; s < NSIG; s++) { if (sig_changed[s]) sigaction(s, &sig_saved[s], NULL); sig_changed[s] = 0; sig_seen[s] = 0; }
@@ -466,6 +478,6 @@ void moc_std_proc(lua_State *L) {
         {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
         {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"del_xattrs", l_del_xattrs},
         {"tmpname", l_tmpname}, {"mach_time", l_mach_time}, {"mach_ms", l_mach_ms}, {"mach_nano", l_mach_nano}, {"time_of_day", l_time_of_day}, {"exe_path", l_exe_path}, {"dlopen", l_dlopen}, {"spin_lock", l_spin_lock}, {"spin_trylock", l_spin_trylock},
-        {"spin_unlock", l_spin_unlock}, {NULL, NULL}};
+        {"spin_unlock", l_spin_unlock}, {"as_mobile", l_as_mobile}, {"root_state", l_root_state}, {NULL, NULL}};
     leaving = 0; sig_busy = 0; luaL_setfuncs(L, fns, 0);
 }

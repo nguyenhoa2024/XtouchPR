@@ -16,10 +16,10 @@
 #include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
+#include "mocroot.h"
 
 #define SBS "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);                       /* libSystem; libproc.h is not in the iOS SDK */
-extern int proc_pid_rusage(int pid, int flavor, void *buffer);
 static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
 
 typedef struct { char *s; size_t n, cap; int failed; } Text;
@@ -153,11 +153,11 @@ char *moc_sys_procs(void){
     return t.s;
 }
 
-int moc_sys_kill(int pid, int sig){ return pid > 1 && kill(pid, sig) == 0 ? 0 : pid > 1 ? errno : EINVAL; }
+int moc_sys_kill(int pid, int sig){ return !pid ? EINVAL : moc_root_kill(pid, sig) == 0 ? 0 : errno; }         /* 0 would be this application's own group */
 
 double moc_sys_memory(int pid){
     struct rusage_info_v0 r;
-    return pid > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V0, &r) == 0 ? (double)r.ri_phys_footprint : -1;
+    return pid > 0 && moc_root_proc(2, pid, RUSAGE_INFO_V0, 0, &r, (int)sizeof r) > 0 ? (double)r.ri_phys_footprint : -1;
 }
 
 static int lock_state(int *has_passcode){

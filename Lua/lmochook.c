@@ -22,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -132,11 +133,41 @@ static int climbs (const char *s) {
   }
   return 0;
 }
+/* The working directory when it is a folder only root may enter (mocroot.c, mp_chdir). */
+static char path_folder[MOC_PATH_MAX];
+static atomic_int path_apart;
+void moc_path_folder (const char *folder) {
+  if (folder == NULL && !atomic_load(&path_apart)) return;
+  pthread_mutex_lock(&path_mu);
+  if (folder && strlen(folder) < sizeof path_folder) strcpy(path_folder, folder);
+  atomic_store(&path_apart, folder != NULL);
+  pthread_mutex_unlock(&path_mu);
+}
+int moc_path_here (char *buf, size_t cap) {
+  int ok;
+  if (!atomic_load(&path_apart)) return 0;
+  pthread_mutex_lock(&path_mu);
+  ok = atomic_load(&path_apart) && strlen(path_folder) < cap;
+  if (ok) strcpy(buf, path_folder);
+  pthread_mutex_unlock(&path_mu);
+  return ok;
+}
+static const char *join_folder (const char *p, char *buf) {
+  size_t n;
+  if (*p == '\0' || !moc_path_here(buf, MOC_PATH_MAX)) return p;
+  n = strlen(buf);
+  if (n + strlen(p) + 2 > MOC_PATH_MAX) return p;
+  if (n > 1) buf[n++] = '/';
+  strcpy(buf + n, p);
+  return buf;
+}
 const char *moc_path_map (const char *p, char *buf) {
   const char *rest;
   size_t h, r;
   int jb;
-  if (p == NULL || p[0] != '/' || path_home[0] == '\0') return p;
+  if (p == NULL) return p;
+  if (p[0] != '/') return atomic_load(&path_apart) ? join_folder(p, buf) : p;
+  if (path_home[0] == '\0') return p;
   rest = past_original(p, &jb);
   if (rest == NULL || climbs(rest)) return p;  /* 1ferver/../x is a path outside the folder: leave it alone */
   if (!jb && strcmp(path_home, "/var/mobile/Media/1ferver") == 0) return p;  /* already using the original location */
@@ -157,9 +188,12 @@ static int chr_allowed (dev_t rdev) {
   return 0;
 }
 
+/* Disks answer every read and have an end: block devices, and the raw ones of Apple systems (character devices that share their number). */
 static int mode_allowed (const struct stat *st) {
-  if (S_ISREG(st->st_mode) || S_ISDIR(st->st_mode)) return 1;
-  return S_ISCHR(st->st_mode) && chr_allowed(st->st_rdev);
+  struct stat raw;
+  if (S_ISREG(st->st_mode) || S_ISDIR(st->st_mode) || S_ISBLK(st->st_mode)) return 1;
+  if (!S_ISCHR(st->st_mode)) return 0;
+  return chr_allowed(st->st_rdev) || (stat("/dev/rdisk0", &raw) == 0 && S_ISCHR(raw.st_mode) && raw.st_rdev >> 8 == st->st_rdev >> 8);
 }
 
 static const char *const special_msg =
