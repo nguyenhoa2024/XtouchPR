@@ -243,7 +243,8 @@ int main(void){
         "assert(screen.ocr_text({1,3,1,3})=='OCR 1x1 0000FF')\n"
         "assert(screen.ocr_text():sub(1,7)=='OCR 6x4')\n"
         "assert(screen.ocr_text(-5,-5,99,99):sub(1,7)=='OCR 6x4')\n"
-        "do local a,e=screen.ocr_text(5,3,4,1) assert(a=='' and #e==0 and e.text=='') end\n"
+        "assert(screen.ocr_text(5,2,4,1)=='OCR 2x2 112233')\n"                        /* corners in any order */
+        "do local a,e=screen.ocr_text(50,30,60,40) assert(a=='' and #e==0 and e.text=='') end\n"
         /* webview dạng bảng gốc (showUI.lua): pixel -> point (scale 3 ở hoststub), id mặc định, ẩn khi 0 */
         "do assert(webview.show{x=300,y=600,width=0,height=0,alpha=0}==true)\n"                 /* chưa có view: chỉ khung -> no-op */
         "  assert(webview.show{html='<b>x</b>',x=30,y=60,width=300,height=600,alpha=1}==true)\n"  /* tạo #1 */

@@ -218,6 +218,8 @@ enum WebControlPage {
     <li>libzip 1.12.1 — BSD-3-Clause</li>
     <li>lua-zip 0.2.0 — MIT</li>
     <li>lua-archive 0 — MIT</li>
+    <li>Tesseract 3.02.02 — Apache-2.0</li>
+    <li>Leptonica 1.85.0 — BSD-2-Clause</li>
     <li>OpenCV 4.10.0 — Apache-2.0 (chỉ trong bản dựng có nhúng OpenCV)</li>
     <li>onnxruntime 1.30.0 — MIT (chỉ trong bản dựng có nhúng ONNX Runtime)</li>
   </ul>

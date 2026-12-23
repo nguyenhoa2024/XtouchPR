@@ -21,7 +21,14 @@ check('text pixels', function() local i = image.new_text_image('HI', { size = 40
 check('text unknown font', function() eq(image.new_text_image('x', { font = 'NoSuchFont' }):width(), 0) end)
 -- Vision
 local function sheet(text) local t = image.new_text_image(text, { size = 40, color = 0 }) local w, h = t:size() local s = image.new(w + 80, h + 80) s:replace_color(0, 0xffffffff) return s:draw_image(t, { left = 40, top = 40 }) end
-for _, m in ipairs { 'apple_ocr', 'tess_ocr', 'paddle_ocr' } do check(m, function() local s, d = sheet('Hello 123') s, d = s[m](s) assert(s and s:find('123'), tostring(s) .. ' ' .. tostring(d)) eq(d.text, s) assert(d[1].x and d[1].w and d[1].confidence, 'details') end) end
+for _, m in ipairs { 'apple_ocr', 'paddle_ocr' } do check(m, function() local s, d = sheet('Hello 123') s, d = s[m](s) assert(s and s:find('123'), tostring(s) .. ' ' .. tostring(d)) eq(d.text, s) assert(d[1].x and d[1].w and d[1].confidence, 'details') end) end
+-- Tesseract: letters, places and confidences recorded in the original with the same picture
+check('tesseract', function()
+  local i = image.new_text_image('Hello 123', { size = 40, color = 0, back_color = 0xffffff }) local s, d = i:ocr_text('eng') eq(s, 'Hello 123\n\n') eq(d.text, 'Hello123') eq(#d, 8) for k, v in ipairs { { 3, 8, 23, 29 }, { 29, 16, 20, 21 }, { 54, 8, 3, 29 }, { 63, 8, 3, 29 }, { 69, 16, 20, 21 }, { 106, 8, 11, 29 }, { 125, 8, 19, 29 }, { 148, 8, 18, 29 } } do
+    for n, f in ipairs { 'x', 'y', 'w', 'h' } do eq(d[k][f], v[n], f .. ' of letter ' .. k) end near(d[k].confidence, k < 6 and 87.1263504 or 87.2021942, 0.001, 'confidence') end
+  eq((i:ocr_text { white_list = '0123456789' }), '1116110 123\n\n') eq((i:tess_ocr()), s) eq((i:ocr_text { engine = 'tesseract', black_list = 'lo' }), 'He||0 123\n\n') local ok, e = pcall(i.ocr_text, i, 'xx') eq(ok, false) assert(e:find('/tessdata/xx.traineddata` failed', 1, true), e)
+  time('tesseract, one line', 5, function() i:ocr_text('eng') end) time('tesseract, whole screen', 2, function() screen.ocr_text(0, 0, 0, 0, 'eng') end)
+end)
 check('ocr_text languages', function() assert(#image.vision_supported_recognition_languages() >= 8, 'languages') local s = sheet('Hello 123'):ocr_text({ engine = 'apple', lang = 'en-US', white_list = '0123456789' }) assert(s:find('123'), s) end)
 check('qr', function() local q = utils.qr_encode('xin chào 123') q:replace_color(0x00000000, 0xffffffff) eq(q:qr_decode(), 'xin chào 123') eq(q:qr_scan()[1], 'xin chào 123') eq(#sheet('x'):qr_scan(), 0) end)
 check('detect_rectangles', function() local i = image.new(300, 300) i:replace_color(0, 0xffffffff) for y = 80, 219 do for x = 60, 239 do i:set_color(x, y, 0) end end local r, d = i:detect_rectangles() eq(#r, 1, 'places') for k, v in ipairs { 59.47, 80.10, 239.94, 79.91, 59.48, 219.83, 239.96, 219.92 } do near(r[1][k], v, 0.05, 'corner number ' .. k) end assert(d[1].bounding_box, 'details') end)      -- observed: top left, top right, bottom left, bottom right

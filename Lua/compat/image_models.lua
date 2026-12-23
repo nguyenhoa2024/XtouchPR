@@ -1,5 +1,5 @@
 -- Modules around recognition: image.tess_ocr, ddddocr, captcha_recognizer, yolo_backend_common. Written from their names, their messages and the public documentation of the open source projects
--- they are named after; tesseract, Paddle and the ONNX models of the original are not part of the app. Text comes from Apple Vision, boxes from a compiled Core ML model the script names.
+-- they are named after; Paddle and the ONNX models of the original are not part of the app. Text comes from Apple Vision, boxes from a compiled Core ML model the script names.
 -- E = { image =, is =, cv = function() -> image.cv }
 local E = ...
 local image, is_image, floor, max, min = E.image, E.is, math.floor, math.max, math.min
@@ -59,7 +59,7 @@ end
 function C.resolve_image_input(v) local im = C.resolve_image_object(v) local w, h = im:size() return im, w, h, not rawequal(im, v) end
 
 -- ---------- image.tess_ocr ----------
-MODULES['image.tess_ocr'] = { _AUTHOR = 'XXTouch', _VERSION = '1.2', _TESSERACT_VERSION = '3.02.02',      -- the interface; the engine behind it is Apple Vision
+MODULES['image.tess_ocr'] = { _AUTHOR = 'XXTouch', _VERSION = '1.2', _TESSERACT_VERSION = '3.02.02',      -- that version, third_party/tesseract
   tess_ocr = function(im, ...) if not is_image(im) then error(("bad argument #1 to 'image.tess_ocr.tess_ocr' (image_object expected, got %s)"):format(im == nil and 'no value' or type(im)), 2) end return im:tess_ocr(...) end }
 
 -- ---------- ddddocr ----------
@@ -80,7 +80,7 @@ end
 function Reader:set_ranges(r) if math.type(r) == 'integer' then r = RANGES[r] or error('ddddocr: charset range 0..6', 2) end self._only = type(r) == 'table' and table.concat(r) or r return self end
 function Reader:classification(v, o)                                                            -- one line of text, without spaces; engine: Apple Vision
   o = type(o) == 'table' and o or {} local im = C.resolve_image_object(v) local list = o.colors or o.color_filter if list then im = only_colors(im, list) end
-  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { lang = self._lang, white_list = self._only } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
+  local w, h = im:size() if h < 64 then local k = max(1, floor(64 / h + 0.5)) im = im:resize_copy(w * k, h * k) end local text, rows = im:ocr_text { engine = 'text', lang = self._lang, white_list = self._only } if not text then error('ddddocr: ' .. tostring(rows), 2) end text = text:gsub('%s+', '') if o.probability then local p = 0 for _, r in ipairs(rows) do p = p + r.confidence / 100 / #rows end return { text = text, confidence = p } end return text
 end
 function Reader:detection() return nil, 'ddddocr: mô hình tìm khung không có trong ứng dụng' end
 function Reader:close() return true end Reader.destroy = Reader.close

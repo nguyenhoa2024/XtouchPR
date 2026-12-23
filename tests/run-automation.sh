@@ -89,6 +89,9 @@ echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_templ
 # có OpenCV (MOC_OPENCV_PREFIX hoặc pkg-config opencv4), SKIP sạch nếu không — không fail regression.
 bash tests/cv-real-opencv.sh | tail -1
 bash tests/cvmat/run.sh | tail -1
+# Tesseract 3.02 as compiled into the app against the recorded answers of the original (text, boxes, confidences), damaged language files, Stop. About a minute; MOC_TESS_BUILD=<folder> keeps the library.
+bash tests/tess/run.sh > "$dir/tess.log" || { cat "$dir/tess.log"; exit 1; }
+grep "recorded answers" "$dir/tess.log"; echo "PASS: Tesseract"
 # CvBridge.mm ở bản dựng mặc định (không OpenCV) phải biên dịch được bằng C++ (iOS/CvFallback.h nằm trong khối extern "C").
 ${CXX:-g++} -std=c++14 -Wall -Wextra -Werror -x c++ -I iOS -c iOS/CvBridge.mm -o "$dir/cvbridge.o"
 echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
@@ -99,6 +102,7 @@ echo "PASS: chữ ký hàm host Swift <-> C"
 bash tests/darwin-headers.sh
 python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
 bash tests/ffi-darwin.sh
+bash tests/tess/darwin.sh | tail -1
 
 # 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
 bash tests/ort-real.sh | tail -1

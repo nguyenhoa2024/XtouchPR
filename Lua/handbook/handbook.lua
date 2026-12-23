@@ -1234,17 +1234,17 @@ function image.vision_supported_recognition_languages() local s = P.ocr_language
 local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
   -- As measured in the original: without options, with a language of Vision ("en-US") or with engine "apple"/"vision" the pieces are joined by tabs and white_list has no effect; level = "fast" and
-  -- correction = true (words of the language are preferred) are options. Anything else means Tesseract there (lines, white_list); here Vision reads these too.
+  -- correction = true (words of the language are preferred) are options. Tesseract: Lua/compat/image.lua. What comes here with another engine gets lines and white_list.
   if options ~= nil and type(options) ~= 'table' and type(options) ~= 'string' and type(options) ~= 'number' then error(("bad argument #1(lang) to ':ocr_text' (opt.string.table expected, got %s)"):format(type(options)), 2) end
   if bin ~= nil and type(bin) ~= 'number' and type(bin) ~= 'string' and type(bin) ~= 'table' and type(bin) ~= 'boolean' then error(("bad argument #2(binopt) to ':ocr_text' (opt.number.string.table.boolean expected, got %s)"):format(type(bin)), 2) end
   local lang, only, how, name = options, nil, nil, nil
   if type(options) == 'table' then
     lang, only, name = options.lang, options.white_list, options.engine and tostring(options.engine):lower() how = { fast = tostring(options.level):lower() == 'fast', correction = options.correction == true }
-    if not loggedOCR and (name == 'paddle' or name == 'tesseract') then
+    if not loggedOCR and name == 'paddle' then
       sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
       loggedOCR = true
     end
-    if only ~= nil then only = str(only, 2, 'ocr_text') if not utf8.len(only) then error('ocr_text: white_list không phải UTF-8 hợp lệ', 2) end if only == '' then only = nil end end
+    if type(only) ~= 'string' or only == '' or not utf8.len(only) then only = nil end                       -- no text: no effect, as observed
   end
   if type(lang) == 'table' then lang = table.concat(lang, ',') end
   local apple = options == nil or name == 'apple' or name == 'vision' or name == nil and type(lang) == 'string' and lang:find('^%a+%-%a') ~= nil
@@ -1280,11 +1280,12 @@ function screen.ocr_text(l, t, r, b, options, bin)
     frame, l, t = screen.image(), 0, 0
   else
     local w, h = P.view_size()
-    l, t, r, b = math.max(0, l), math.max(0, t), math.min(w - 1, r), math.min(h - 1, b)
+    l, t, r, b = math.max(0, math.min(l, r)), math.max(0, math.min(t, b)), math.min(w - 1, math.max(l, r)), math.min(h - 1, math.max(t, b))      -- corners in any order
     if r < l or b < t then return '', { text = '' } end
     frame = screen.image(l, t, r, b)
   end
-  local text, rows = frame:ocr_text(options, bin)
+  local text, rows = false, options if P.ocr_read then text, rows = P.ocr_read(frame, options, bin, 'screen.ocr_text', 5) end
+  if text == false then text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end
   frame:destroy()
   if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
   return text, rows

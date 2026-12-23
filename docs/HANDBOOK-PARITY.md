@@ -432,7 +432,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`image:get_color`](https://xxtouch.app/docs/handbook/image/imagem_get_color) | ĐÃ LÀM | Điểm bán trong suốt: màu đã nhân alpha như tài liệu; `img:pixel` (mở rộng) trả màu gốc |
 | [`image:is_colors`](https://xxtouch.app/docs/handbook/image/imagem_is_colors) | ĐÃ LÀM |  |
 | [`image:jpeg_data`](https://xxtouch.app/docs/handbook/image/imagem_jpeg_data) | ĐÃ LÀM |  |
-| [`image:ocr_text`](https://xxtouch.app/docs/handbook/image/imagem_ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng); `white_list` lọc trên kết quả nhận dạng |
+| [`image:ocr_text`](https://xxtouch.app/docs/handbook/image/imagem_ocr_text) | MỘT PHẦN | `apple` dùng Vision, `tesseract` dùng Tesseract 3.02 như bản gốc (`docs/REPL-COMPAT-OCR.md`); `paddle` dùng Vision (không nhúng PaddleOCR), `white_list` khi đó lọc trên kết quả |
 | [`image:png_data`](https://xxtouch.app/docs/handbook/image/imagem_png_data) | ĐÃ LÀM |  |
 | [`image:qr_decode`](https://xxtouch.app/docs/handbook/image/imagem_qr_decode) | ĐÃ LÀM |  |
 | [`image:replace_color`](https://xxtouch.app/docs/handbook/image/imagem_replace_color) | ĐÃ LÀM | Màu cũ `0x00000000` cũng là số 0 (màu đen): ảnh có điểm trong suốt thì đổi các điểm đó, ảnh đặc thì đổi màu đen |
@@ -732,7 +732,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`screen.init`](https://xxtouch.app/docs/handbook/screen/screen.init) | ĐÃ LÀM |  |
 | [`screen.is_colors`](https://xxtouch.app/docs/handbook/screen/screen.is_colors) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.keep`](https://xxtouch.app/docs/handbook/screen/screen.keep) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
-| [`screen.ocr_text`](https://xxtouch.app/docs/handbook/screen/screen.ocr_text) | MỘT PHẦN | Mọi engine đều dùng Apple Vision (PaddleOCR, Tesseract không nhúng); `white_list` lọc trên kết quả nhận dạng. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
+| [`screen.ocr_text`](https://xxtouch.app/docs/handbook/screen/screen.ocr_text) | MỘT PHẦN | `apple` dùng Vision, `tesseract` dùng Tesseract 3.02 như bản gốc (`docs/REPL-COMPAT-OCR.md`); `paddle` dùng Vision (không nhúng PaddleOCR), `white_list` khi đó lọc trên kết quả. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.rotate_xy`](https://xxtouch.app/docs/handbook/screen/screen.rotate_xy) | ĐÃ LÀM |  |
 | [`screen.scale_factor`](https://xxtouch.app/docs/handbook/screen/screen.scale_factor) | ĐÃ LÀM |  |
 | [`screen.size`](https://xxtouch.app/docs/handbook/screen/screen.size) | ĐÃ LÀM | Kích thước vật lý, không đổi theo `screen.init`; `screen.width()`, `screen.height()` (mở rộng) theo hướng đang đặt |

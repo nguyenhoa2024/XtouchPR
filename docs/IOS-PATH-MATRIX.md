@@ -38,7 +38,7 @@ UUID cứng; iOS tự ánh xạ UUID container khi chạy. Nguồn: `iOS/AppInfo
 | `.app/1ferver/snippets/` (đoạn mã mẫu) | `Documents/snippets/*.snippet` (`iOS/SnippetSpec.swift`) — không chép mẫu của bản gốc | đoạn mã + hộp chọn tham số | RW (Documents) | TEST-PASS (`tests/xui`, `tests/xuiapi.c`) |
 | `1ferver/uicfg/` (giá trị giao diện) | `Documents/uicfg/<phân vùng>.plist` (`xui.*`, `iOS/XuiModel.swift`); `sys.input_box`/form cũ: `Documents/uicfg/<tên>.json` | cấu hình script | RW (Documents) | TEST-PASS (`tests/xuiapi.c`, `tests/xui`) |
 | `1ferver/lua/scripts/<gói>.xpp/` | `Documents/lua/scripts/<gói>.xpp/` (thư mục, hiện như một tệp); `.xpa` = ZIP, dựng ở thư mục tạm cạnh đích rồi đổi tên | gói script | RW (Documents) | TEST-PASS (`tests/xui`, `tests/scriptpackage`) |
-| `.app/1ferver/tessdata/` (tesseract) | — (Apple Vision) | OCR | — | N/A — không cần tessdata |
+| `.app/1ferver/tessdata/` (tesseract) | `XtouchPR.app/tessdata/`; tệp riêng của người dùng ở `1ferver/tessdata/` được ưu tiên | OCR | — | CÓ |
 | `.app/1ferver/web/` (codemirror/mui UI) | HTML nhúng trong `WebControlPage`, `WebMatrixDictPage`, `WebCentralPage`, `WebUpgradePage` (+ `WebTheme`) | giao diện web control | R (code) | TEST-PASS trên WebKitGTK (`tests/webpage/webkit.py`); Safari iOS chưa thử |
 
 ### 2b. Thư mục sandbox (iOS cấp tự động) + đường dẫn cụ thể trong source

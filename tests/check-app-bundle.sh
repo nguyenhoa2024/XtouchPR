@@ -17,6 +17,7 @@ for root in "$app" "$widget"; do
     [[ -x "$root/$executable" ]] || { echo "Cannot execute $root/$executable" >&2; exit 1; }
 done
 require_file "$app/Assets.car"
+require_file "$app/tessdata/eng.traineddata"
 /usr/libexec/PlistBuddy -c 'Print :CFBundleIcons:CFBundlePrimaryIcon' "$app/Info.plist"
 for locale in vi en zh-Hans; do
     for name in Localizable InfoPlist; do

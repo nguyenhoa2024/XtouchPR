@@ -4,6 +4,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.16
 
+- **Nhận chữ bằng Tesseract 3.02 thật như bản gốc**: `ocr_text("eng")`, `{}`, `engine = "tesseract"` và `tess_ocr` cho đúng từng chữ, từng khung, từng độ tin cậy (171/171 kết quả ghi trên máy trùng khớp); dùng được tệp tự huấn luyện trong `1ferver/tessdata`, `white_list`, `black_list`, `data_path`; có sẵn tiếng Anh, không cần cài bản gốc; bấm Dừng thì ngắt ngay; tệp ngôn ngữ hỏng chỉ báo lỗi. Tiếng Việt và `engine = "apple"` vẫn dùng Vision.
 - **`http.download` tải như bản gốc** (kết nối riêng, `iOS/HttpFile.c`): nhận mọi chứng chỉ (máy chủ dùng địa chỉ IP hay chứng chỉ tự ký), tệp nén giữ nguyên, chỉ giới hạn thời gian kết nối nên tệp lớn không bị cắt giữa chừng, đứt mạng giữ phần đã tải để `resume` tải tiếp; địa chỉ `ftp://`, `file://` và địa chỉ thiếu `http://`; câu báo lỗi như bản gốc.
 - `ssl.https` đi theo chuyển hướng tới đường dẫn tương đối; `getsockname` trả cổng là số; websocket `connect` thành công chỉ trả `true`, khung rỗng (ping) không còn làm lệch dữ liệu; câu báo lỗi TLS như bản gốc.
 

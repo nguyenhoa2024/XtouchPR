@@ -134,7 +134,7 @@ I&U means implemented substitute awaiting device validation. EV? means insuffici
 |models/ppocr_ch/det_opt.nb|det_opt.nb|nb|892326|text detector|Paddle Lite likely|iOS/Automation.swift|I&U substitute|EV?|engine excluded|Vision OCR|
 |models/ppocr_ch/dict.txt|dict.txt|txt|26249|character dictionary|Paddle Lite likely|iOS/Automation.swift|I&U substitute|EV?|engine excluded|Vision OCR|
 |models/ppocr_ch/rec_opt.nb|rec_opt.nb|nb|2009694|text recognizer|Paddle Lite likely|iOS/Automation.swift|I&U substitute|EV?|engine excluded|Vision OCR|
-|tessdata/eng.traineddata|eng.traineddata|traineddata|3112137|English recognition data|Tesseract|iOS/Automation.swift|I&U substitute|EV?|engine excluded|Vision OCR|
+|tessdata/eng.traineddata|eng.traineddata|traineddata|3112137|English recognition data|Tesseract|third_party/tesseract/port/bridge.cpp|I&U own copy|same answers|public file of the Tesseract project, 2048496 bytes|Resources/tessdata/eng.traineddata|
 |bundles/SIAlertView.bundle/button-cancel-d.png|button-cancel-d.png|png|1041|button-cancel-d|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
 |bundles/SIAlertView.bundle/button-cancel-d@2x.png|button-cancel-d@2x.png|png|1245|button-cancel pressed 2x|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
 |bundles/SIAlertView.bundle/button-cancel.png|button-cancel.png|png|1030|button-cancel|SIAlertView|iOS/Explorer.swift|I&U substitute|EV?|no SIAlertView|SwiftUI alerts|
@@ -151,7 +151,7 @@ I&U means implemented substitute awaiting device validation. EV? means insuffici
 ## Cập nhật 2026-12-20 — tài nguyên bản gốc KHÔNG tái tạo (quyết định phạm vi)
 Đối chiếu bundle gốc (ORIGINAL-FUNCTIONAL-INVENTORY.md §1): các tài nguyên sau bản gốc có, XtouchPR **cố ý
 không bundle** vì thay bằng kiến trúc native hoặc ngoài phạm vi:
-- `1ferver/models/ppocr_ch/*` + `1ferver/tessdata/eng.traineddata` — model OCR (PaddleOCR/Tesseract). XtouchPR dùng **Vision** (không cần model bundle). → không gap tính năng OCR cơ bản; thiếu nhận dạng ML/captcha (SCOPE).
+- `1ferver/models/ppocr_ch/*` + `1ferver/tessdata/eng.traineddata` — model OCR (PaddleOCR/Tesseract). XtouchPR có Tesseract 3.02 và dữ liệu tiếng Anh riêng (`docs/REPL-COMPAT-OCR.md`); thay PaddleOCR bằng **Vision**. → không gap tính năng OCR cơ bản; thiếu nhận dạng ML/captcha (SCOPE).
 - `1ferver/web/{codemirror,mui,mdui,webrtc}` — UI web server điều khiển. XtouchPR không có web-control server (SCOPE).
 - `*.tmTheme`/`*.tmLanguage`/`Highlightr/` — theme/syntax soạn thảo. XtouchPR dùng trình soạn SwiftUI riêng.
 - `MWPhotoBrowser/SIAlertView/Settings.Pro/TOWebViewController` bundles — thay bằng SwiftUI native.
