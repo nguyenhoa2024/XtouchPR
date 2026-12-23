@@ -31,6 +31,7 @@ Toàn bộ thay đổi nằm trong `moc.patch` (`diff -u` với bản gốc). `t
    phóng. `close` khi còn backup: vẫn trả `BUSY` nhưng dùng `sqlite3_close_v2` để không rò. Trần một chuỗi/BLOB 128 MiB. `lversion()` = "0.9.6".
 5. **Hai lỗi của bản gốc** — `db:rows/nrows/urows(sql, {bảng})` chỉ gán tham số đầu, các tham số sau thành NULL; `db:exec` nhiều câu lệnh trả cho
    callback tên cột và giá trị thừa của câu trước.
+6. **I/O errors say more** — `errmsg` and the message of `open` add the extended code and the errno to "disk I/O error" (10) and "unable to open database file" (14).
 
 ## Tích hợp
 - `Lua/extlibs/extlibs.c` tham chiếu `luaopen_lsqlite3`/`moc_lsqlite_set_host` dạng **weak**; bản dựng không liên kết -> `require` báo lỗi rõ.

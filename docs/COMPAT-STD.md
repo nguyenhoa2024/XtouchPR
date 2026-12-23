@@ -27,7 +27,7 @@ The original runs scripts as uid 0. The app runs as `mobile` (501) and keeps a s
 | `posix.*` (files, folders, `mkstemp`, `glob`, `dir`), `unix.*` | yes | the call | box |
 | `json.load/dump`, `plist.*`, `image:save_*`, `zip.*`, `file.zip/unzip`, `http.download` | yes | opened through the same calls | box, phone: zip, image |
 | `require 'zip'`, `archive`, `ftp` and `http` uploads, XPP and XUI files, TLS certificates, `matrix_dict` texts, `yaml` (takes text, no path) | yes | the same | read |
-| `sqlite3` | yes | SQLite's own hook for system calls: database, journal, WAL; only on the thread of the script | box, phone |
+| `sqlite3` | yes | a database the app may not write is opened through a file layer of ours, `moc-root` (`Lua/extlibs/sqlite_root.c`): database, journal, WAL, shared memory, SQLite's own locks; all others through the system's. `ATTACH` of such a database only works from a connection that is one itself. I/O errors carry SQLite's extended code and the errno | box, also next to another SQLite program; phone: `tests/device/sqlite_probe.lua` |
 | `image.load_file`; `device.play_sound`, `utils.video_to_album`, Core ML and ONNX models, `sys.dlopen`, `app.install` | yes | a private copy the framework can read, gone after the script | box: image; read |
 | `os.execute`, `os.run`, `io.popen`, `dpopen`, `sys.task`, `sys.nohup`, `start_*`, `root_start`, `posix.spawn/popen/exec`, `spawn` | yes | started as root; as the app only when the system refuses that (`root_start`: root or an error) | box, phone |
 | the built-in shell | yes | the functions above; `id` and `whoami` tell the truth about the app (501) | box |
