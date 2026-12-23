@@ -47,7 +47,7 @@ struct DocumentView: View {
     var body: some View {
         let dirty = self.dirty, limit = TextDocument.limit(url)
         Form {
-            if !error.isEmpty { Text(error).foregroundColor(.red) }
+            if original == nil, !error.isEmpty { Text(error).foregroundColor(.red) }
             if restored {
                 Text(tr("Đã khôi phục thay đổi chưa lưu.")).foregroundColor(.orange)
                 Button(tr("Bỏ bản nháp và mở lại tệp"), role: .destructive) { confirmReopen = true }.disabled(saving)
@@ -61,6 +61,7 @@ struct DocumentView: View {
                               readOnly: readOnly, minHeight: DeviceClass.isPad ? 480 : 320)
                 Toggle(tr("Chỉ đọc"), isOn: $readOnly)
                 Button(tr("Lưu thay đổi")) { save(original) }.disabled(!dirty || saving || content.utf8.count > limit)
+                if !error.isEmpty { Text(error).foregroundColor(.red) }                                 // next to the button that failed: the top of the form is out of sight
                 if content.utf8.count > limit { Text(TextDocument.tooLarge(limit)) }
                 NavigationLink(tr("Công cụ soạn thảo")) { EditorPanel(script: Binding(get: { content }, set: { if !readOnly { content = $0 } }), width: indent, limit: limit, locked: readOnly) }
                 if url.pathExtension.lowercased() == "json" { JSONStructure(source: content, revision: edits) }

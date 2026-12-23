@@ -213,7 +213,7 @@ struct SQLiteTableView: View {
     }
 
     private func grid(_ page: SQLiteBrowser.Page) -> some View {
-        ScrollView([.horizontal, .vertical]) {
+        GeometryReader { room in ScrollView([.horizontal, .vertical]) {
             LazyVStack(alignment: .leading, spacing: 0, pinnedViews: [.sectionHeaders]) {
                 Section(header: header(page.columns)) {
                     if page.rows.isEmpty {
@@ -241,7 +241,8 @@ struct SQLiteTableView: View {
                     }
                 }
             }
-        }
+            .frame(minWidth: room.size.width, minHeight: room.size.height, alignment: .topLeading)          // a small table would float in the middle of the screen
+        } }
     }
 
     private func header(_ cols: [String]) -> some View {

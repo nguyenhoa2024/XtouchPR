@@ -917,3 +917,5 @@
 "Script khởi động" = "Start-up script";
 "Chạy script khi mở XtouchPR" = "Run a script when XtouchPR starts";
 "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time XtouchPR starts with a valid license. After switching the device on, open XtouchPR once.";
+"Lưu %ld ảnh gốc vào thư mục này" = "Save %ld original photo(s) to this folder";
+"%ld ảnh không lưu được: %@" = "%ld photo(s) could not be saved: %@";

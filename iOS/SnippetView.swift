@@ -43,6 +43,7 @@ struct SnippetScreen: View {
         }
         .task { await load() }
         .onDisappear { run += 1 }
+        .interactiveDismissDisabled(!values.isEmpty)                         // answers already given must not go with a swipe
     }
     private var start: URL { source.bundle ?? URL(fileURLWithPath: source.file).deletingLastPathComponent() }
 

@@ -46,7 +46,7 @@ struct RemoteControl: View {
                 .textInputAutocapitalization(.never)
                 .disableAutocorrection(true)
                 .keyboardType(.URL)
-            Stepper(tr("Cổng") + ": " + String(client.port), value: $client.port, in: 1...65535)
+            PortField(title: tr("Cổng"), value: $client.port)
             Button {
                 connect()
             } label: {
