@@ -168,6 +168,8 @@ extern md_dict *md_dict_new(void) __attribute__((weak));
 extern void md_dict_free(md_dict *d) __attribute__((weak));
 extern int md_dict_count(const md_dict *d) __attribute__((weak));
 extern int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) __attribute__((weak));
+extern int md_dict_drop_repeated(md_dict *d) __attribute__((weak));
+extern int md_dict_remove(md_dict *d, const char *line, size_t len) __attribute__((weak));
 extern int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h) __attribute__((weak));
 extern size_t md_dict_line(const md_dict *d, int i, char *buf, size_t cap) __attribute__((weak));
