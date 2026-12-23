@@ -26,6 +26,20 @@ sh('printf "b\\na\\nb\\n" | sort | uniq -c', '   1 a\n   2 b\n') sh('printf "10\
 sh('sh -c "echo inner; exit 2"; echo $?', 'inner\n2\n') sh('printf abc | md5sum', utils.md5('abc') .. '  -\n') sh('echo $(date +%Y) | grep -c "^20"', '1\n') sh('command -v echo', 'echo\n')
 -- errors
 sh('echo "abc', '', 2, 'unexpected end of file') sh('echo a |', '', 2, 'syntax error') sh('if true; then echo', '', 2, 'syntax error') sh('no_such_command_x', '', 127, 'command not found') sh('cat << E', '', 2, 'here-documents') sh('echo ) x', '', 2, 'syntax error') sh('while true; do echo; ', '', 2, 'syntax error')
+-- a limit in time ends built-in commands, loops, nested shells and programs; what was written before stays
+do
+  local function timed(most, ...) local t = sys.mtime() sh(...) t = sys.mtime() - t assert(t < most, ('%s took %d ms'):format((...), t)) end
+  sh('timeout 5 echo hi', 'hi\n') sh('timeout 5 sh -c \'exit 3\'', '', 3) sh('timeout 0 echo no limit', 'no limit\n') sh('timeout -k 1 -s KILL 2s echo a', 'a\n') sh('timeout 5 no_such_command_x', '', 127, 'command not found')
+  timed(900, 'timeout 0.2 sleep 5; echo $?', '124\n') timed(900, 'timeout 0.2 sh -c "echo begin; while true; do true; done"; echo $?', 'begin\n124\n') timed(1500, 'timeout 0.2 /bin/sh -c "echo out; sleep 5"; echo $?', 'out\n124\n')
+  timed(900, 'timeout 5 timeout 0.1 sleep 3; echo $?', '124\n') timed(900, 'timeout 0.1 timeout 5 sleep 3; echo $?; sleep 0.2; echo on', '124\non\n') timed(900, 'X=$(timeout 0.1 sh -c "echo part; sleep 3"); echo "$X"', 'part\n')
+  sh('timeout', '', 125, 'missing operand') sh('timeout x echo a', '', 125, 'invalid time interval') sh('timeout --what 1 echo a', '', 125, 'unrecognized option')
+  -- the way scripts look for the folder of an application
+  sh('mkdir -p C/a1 C/b2 C/c3 && printf "\\001\\002com.example.one\\003" > C/a1/.meta && printf "xx com.example.two" > C/b2/.meta', '')
+  sh([[timeout 25 sh -c 'for d in ]] .. D .. [[/C/*/; do grep -q com.example.two "$d/.meta" 2>/dev/null && printf "%s" "$d" && break; done' 2>&1]], D .. '/C/b2/') sh('rm -r C', '')
+end
+sh('mkdir -p G/x G/y && touch G/f && echo G/*/ G/* G/n*/', 'G/x/ G/y/ G/f G/x G/y G/n*/\n') sh('cd G && for d in */; do echo "$d"; done; cd ..; rm -r G', 'x/\ny/\n') sh('for i in 1 2; do false; break; done; echo $?', '0\n')
+sh('nohup echo a', 'a\n') sh('nice -n 5 echo b', 'b\n') sh('sudo -u root echo c', 'c\n') sh('env A=1 sh -c \'echo x\'', 'x\n') sh('Q=5 env Q=7 | grep -c "^Q=7$"', '1\n') sh('time true', '', 0, 'real')
+sh('printf "a b\\nc\\n" | xargs echo', 'a b c\n') sh('printf "a b\\nc\\n" | xargs -n 1 echo -', '- a\n- b\n- c\n') sh('printf "a b\\nc\\n" | xargs -I {} echo "<{}>"', '<a b>\n<c>\n') sh('printf "a\\000b c\\000" | xargs -0 -n1 echo', 'a\nb c\n') sh('true | xargs echo', '')
 -- programs of the system take part in pipelines
 sh('echo abc | tr a-z A-Z', 'ABC\n') sh('echo 2 | rev | cat', '2\n') sh('sh -c true; /bin/sh -c "exit 7"', '', 7)
 -- os.execute, io.popen
