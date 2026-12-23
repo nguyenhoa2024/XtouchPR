@@ -48,7 +48,13 @@ end
 r, er = safe.easy{url_111 = 'x'} assert(r == nil and er:name() == 'UNKNOWN_OPTION') assert(not pcall(curl.easy, {url_111 = 'x'}) and not pcall(safe.easy, {url = 123})) e = safe.easy() assert(e:setopt{verbose = false, ssl_verifypeer = 1, ssl_verifyhost = 2, nosignal = true, httpauth = curl.AUTH_BASIC, accept_encoding = 'gzip, deflate'} == e)
 e = curl.easy{url = base .. '/a', postfields = 'x', timeout = 1} e:unsetopt_timeout() assert(e:reset() == e) r = pcall(e.perform, e) assert(not r) assert(e:setopt_writefunction(curl.null) == e and not pcall(e.setopt_writefunction, e) and not pcall(e.setopt_writefunction, e, print, {}, 1)) e:close() assert(not pcall(e.perform, e))
 assert(curl.error(curl.ERROR_FORM, 0) ~= curl.error(curl.ERROR_EASY, 0) and curl.error(curl.ERROR_EASY, 0):name() == 'OK' and not pcall(curl.error, 'LA', 0) and curl._NAME == 'Lua-cURL' and curl._VERSION:find('^%d+%.%d+%.%d+') and curl.version_info('protocols').FTP)
-for _, n in ipairs {'multi', 'share'} do ok, er = pcall(curl[n]) assert(not ok and er:find('lcurl.' .. n .. ': chưa hỗ trợ', 1, true)) end
+ok, er = pcall(curl.share) assert(not ok and er:find('lcurl.share: chưa hỗ trợ', 1, true))
+do -- multi: results as seen in the original
+  local m = curl.multi() assert(m:perform() == 0 and m:info_read() == 0 and m:wait(1) == 0 and m:timeout() == -1 and tostring(m):find('^LcURL Multi'))
+  local bad, n = curl.easy{url = 'http://127.0.0.1:1/', timeout = 3}, 0 local good = curl.easy{url = base .. '/a', writefunction = function(s) n = n + #s return true end}
+  assert(m:add_handle(bad) == m and m:add_handle(good) == m) while m:perform() > 0 do m:wait(50) end local h, r1, e1 = m:info_read() assert(h == bad and r1 == nil and e1:name() == 'COULDNT_CONNECT') h, r1, e1 = m:info_read(true) assert(h == good and r1 == true and e1 == nil and n > 0 and m:info_read() == 0) m:remove_handle(bad)
+  local seen = {} for data, kind, e2 in curl.multi_init():add_handle(curl.easy_init{url = base .. '/a'}):iperform() do seen[#seen + 1] = kind if kind == 'done' then assert(data == 200) end end assert(seen[1] == 'response' and seen[2] == 'header' and seen[#seen - 1] == 'data' and seen[#seen] == 'done') m:close() assert(not pcall(m.perform, m))
+end
 assert(e.unescape(curl.easy(), 'a%2Bb+%zz') == 'a+b+%zz' and curl.easy():escape('This+is ~-._é') == 'This%2Bis%20~-._%C3%A9')
 -- ftp
 t = {} e = curl.easy{url = ftpb:gsub('//', '//u:p@') .. '/thu%20muc/tep.txt', writefunction = function(s) t[#t + 1] = s end} e:perform() assert(table.concat(t) == 'noi dung ftp\n') assert(get{url = ftpb .. '/'} == '-rw- 1 tep.txt\r\n') assert(no(ftpb .. '/khong') == curl.E_FTP_COULDNT_RETR_FILE and no(ftpb .. '/x', {userpwd = 'sai:x'}) == curl.E_LOGIN_DENIED and no(ftpb .. '/x', {upload = true}) == 48)

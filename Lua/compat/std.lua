@@ -190,12 +190,15 @@ do
   path_add_component = pfn('add_component', 'path_add_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
   path_by_appending_path_component = path_add_component
   path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) p = squeeze(p) if e == '' then return p end if p == '' or p == '/' or e:find('/', 1, true) then return nil end return p .. '.' .. e end)
+  local function short(p)                                                -- /private/var, /private/tmp, /private/etc of something that exists: without /private
+    if p:sub(1, 9) == '/private/' and links(p, 'mode') then for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and (#p == 8 + #d or p:sub(9 + #d, 9 + #d) == '/') then return p:sub(9) end end end return p
+  end
   local function standard(p)                                             -- NSString: ".." is resolved in absolute paths only
-    p = home(p) if p == '' then return '' end if p:sub(1, 1) == '/' then return normal(p) end
+    p = home(p) if p == '' then return '' end if p:sub(1, 1) == '/' then return short(normal(p)) end
     local t = {} for c in p:gmatch('[^/]+') do if c ~= '.' then t[#t + 1] = c end end return #t == 0 and '.' or table.concat(t, '/')
   end
   path_normalize = pfn('normalize', 'path_normalize', 1, standard)
-  path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p) p = home(p) if p:sub(1, 1) ~= '/' then return standard(p) end p = resolve(p) for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and p:sub(1, 8) == '/private' then return p:sub(9) end end return p end)
+  path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p) p = home(p) if p:sub(1, 1) ~= '/' or not attributes(p, 'mode') then return standard(p) end return short(resolve(p)) end)
   path.find = function(...) return file.find(...) end
   file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
   local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end

@@ -26,7 +26,7 @@ local function use(name, t, ...) local f = find(t, ...) if f then return f end r
 -- Functions documented without a return value: nothing on success, nil + reason otherwise.
 local function quiet(ok, e) if ok or (ok == nil and e == nil) then return end return nil, e end
 local function resource(p) if p:sub(1, 1) == '/' or not XXT_RES_PATH then return p end return XXT_RES_PATH .. '/' .. p end
-local home = tostring(XXT_HOME_PATH or '.'):gsub('/*$', '/')
+local home = tostring(XXT_HOME_PATH or '.'):gsub('/*$', '') .. '/'
 
 -- ---------- screen ----------
 -- Several pixels of one answer have to come from one picture; a screen the script already keeps stays kept.
