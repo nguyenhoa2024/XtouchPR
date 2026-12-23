@@ -35,7 +35,12 @@ enum Admission: Equatable {
 final class AutomationHost: ObservableObject {
     static let shared = AutomationHost()
 
-    @Published private(set) var log: [String] = []
+    /// The lines on the screen are an object of their own: a script that logs must not redraw every screen that only asks whether it runs.
+    final class Output: ObservableObject {
+        @Published fileprivate(set) var lines: [String] = []
+    }
+    let output = Output()
+    var log: [String] { output.lines }
     /// Con trỏ cho luồng nhật ký (`GET /api/log/stream`, iOS/LogStream.swift) — chỉ đọc/ghi trên main.
     /// `logTotal`: số dòng đã thêm từ lần xoá gần nhất (kể cả dòng đã bị đẩy khỏi bộ đệm 1000 dòng);
     /// `logEra`: tăng mỗi lần xoá nhật ký.
@@ -118,13 +123,13 @@ final class AutomationHost: ObservableObject {
         }
         shown.append(lines)
         logTotal += lines.count
-        log = shown.lines
+        output.lines = shown.lines
     }
 
     func clear() {
         guard Thread.isMainThread else { DispatchQueue.main.async { self.clear() }; return }
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
-        shown.removeAll(); log = []; lastError = nil
+        shown.removeAll(); output.lines = []; lastError = nil
         logTotal = 0; logEra += 1
     }
 
@@ -197,6 +202,9 @@ final class AutomationHost: ObservableObject {
                 return
             }
             var buffer = [CChar](repeating: 0, count: 4096)
+            #if os(iOS)
+            ScriptUI.expect(code)
+            #endif
             moc_auto_set_context(context?.script, context?.bundle)
             let rc = buffer.withUnsafeMutableBufferPointer { out -> Int32 in
                 if let debug {
@@ -384,16 +392,14 @@ final class AutomationHost: ObservableObject {
 
     // Ghi ảnh chụp trạng thái engine vào kho dùng chung (cho widget). Chỉ cập nhật phần engine.
     private func publishEngineStatus(running: Bool, name: String, ok: Bool, message: String, at: Date?) {
-        var status = MocShared.loadStatus()
-        status.engineRunning = running
-        if !running {
+        MocShared.update { status in
+            status.engineRunning = running
+            guard !running else { return }
             status.lastRunName = name
             status.lastRunOK = ok
             status.lastRunMessage = message
             if let at { status.lastRunAt = at }
         }
-        status.updatedAt = Date()
-        MocShared.saveStatus(status)
     }
 }
 

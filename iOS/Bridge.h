@@ -5,6 +5,7 @@
 #include "RespringWatch.h"
 #include "RootHelper.h"
 int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a whole folder (keep 1: only what is inside), with the root helper when needed. 0 or errno; at: 1024 bytes or NULL */
+#include "LaunchClock.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"
 #include "ScriptUIApp.h"

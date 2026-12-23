@@ -37,6 +37,7 @@ struct AppListScreen: View {
         (apps ?? []).filter { (system || $0.type == "User") && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
+        let shown = self.shown
         List {
             Toggle(tr("Hiện ứng dụng hệ thống"), isOn: $system)
             if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }

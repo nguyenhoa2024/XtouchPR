@@ -9,7 +9,7 @@ enum WebTheme {
     static let groups: [(title: String, links: [Link])] = [
         ("Điều khiển", [
             Link(href: "/script_choose.html", title: "Script", icon: "M6 3h8l4 4v14H6zM14 3v4h4"),
-            Link(href: "/script_edit.html", title: "Trình soạn", icon: "M4 20h4L19 9l-4-4L4 16z"),
+            Link(href: "/script_edit.html", title: "Soạn mã", icon: "M4 20h4L19 9l-4-4L4 16z"),
             Link(href: "/screen.html", title: "Màn hình trực tiếp", icon: "M7 2h10v20H7zM11 19h2"),
             Link(href: "/log.html", title: "Nhật ký", icon: "M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"),
         ]),
@@ -19,10 +19,10 @@ enum WebTheme {
             Link(href: "/xxtouch_auth.html", title: "Giấy phép", icon: "M14 10a4 4 0 1 0-3 3l2 2h2v2h2v2h3v-3l-6-6z"),
         ]),
         ("Công cụ", [
-            Link(href: "/panel.html", title: "Soạn mã có màu", icon: "M4 20h4L19 9l-4-4L4 16z"),
-            Link(href: "/picker.html", title: "Lấy màu", icon: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"),
+            Link(href: "/picker.html", title: "Lấy màu, toạ độ", icon: "M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11z"),
+            Link(href: "/panel.html", title: "Bảng tổng hợp", icon: "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4"),
             Link(href: "/matrix_dict", title: "Từ điển chữ", icon: "M5 5h14M12 5v14M8 19h8"),
-            Link(href: "/cc", title: "Điều khiển nhiều máy", icon: "M3 5h12v9H3zM15 9h6v11h-6zM6 18h6"),
+            Link(href: "/cc", title: "Nhiều thiết bị", icon: "M3 5h12v9H3zM15 9h6v11h-6zM6 18h6"),
         ]),
         ("Cài đặt", [
             Link(href: "/action_conf.html", title: "Phím âm lượng", icon: "M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"),
@@ -33,8 +33,13 @@ enum WebTheme {
         ]),
     ]
 
+    /// The chosen look (the menu of the console stores it), else the one of the system; set before the page is painted.
+    private static let theme = "<script>(function(){var t='';try{t=localStorage.getItem('moc_theme')||''}catch(e){}var m=matchMedia('(prefers-color-scheme:dark)');function set(){document.documentElement.dataset.theme=t||(m.matches?'dark':'light')}set();if(m.addEventListener)m.addEventListener('change',set)})()</script>"
+    /// docs/brand/icon.svg
+    private static let icon = ##"<svg xmlns="http://www.w3.org/2000/svg" aria-hidden="true" viewBox="0 0 1024 1024"><radialGradient id="b" cx=".32" cy=".12" r=".95"><stop offset="0.0" stop-color="#138894"/><stop offset="0.5" stop-color="#064e62"/><stop offset="1.0" stop-color="#03192e"/></radialGradient><linearGradient id="f" x1="0" y1="0" x2=".18" y2="1"><stop offset="0.0" stop-color="#ffffe4"/><stop offset="0.5" stop-color="#75ffda"/><stop offset="1.0" stop-color="#14bbbf"/></linearGradient><rect width="1024" height="1024" fill="url(#b)"/><filter id="s" x="-40%" y="-40%" width="180%" height="180%"><feGaussianBlur stdDeviation="17"/></filter><g opacity=".34" transform="translate(0 21)" filter="url(#s)"><g transform="translate(61 0) skewX(-7)"><path fill="#100329" fill-rule="evenodd" d="M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z"/></g></g><g opacity=".38" transform="translate(0 9)"><g transform="translate(61 0) skewX(-7)"><path fill="#190943" fill-rule="evenodd" d="M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z"/></g></g><g transform="translate(0 -3)"><g transform="translate(61 0) skewX(-7)"><path fill="white" fill-rule="evenodd" d="M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z"/></g></g><g transform="translate(61 0) skewX(-7)"><path fill="url(#f)" fill-rule="evenodd" d="M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z"/></g></svg>"##
+
     static func nav(active: String) -> String {
-        "<nav class=\"moc\" aria-label=\"Điều hướng\"><strong>XtouchPR</strong>" + groups.map { g in
+        theme + "<nav class=\"moc\" aria-label=\"Điều hướng\"><strong>" + icon + "XtouchPR</strong>" + groups.map { g in
             "<h4>\(g.title)</h4>" + g.links.map { l in
                 "<a href=\"\(l.href)\"\(l.href == active ? " aria-current=\"page\"" : "")><svg viewBox=\"0 0 24 24\" aria-hidden=\"true\"><path d=\"\(l.icon)\"/></svg>\(l.title)</a>"
             }.joined()
@@ -61,16 +66,17 @@ enum WebTheme {
 
     static let css = #"""
   /* ===== Giao diện chung ===== */
-  :root { --tint: #1467c8; --line: #e1e6ed; --fill: #f0f3f7; --side: #fff; --card: #fff; --page: #f4f6f9; --text: #182230; --mute: #66758a; --head: #0f2f57; --on: #e8f1fc; --err: #cf3028; --ok: #0b8058; }
-  @media (prefers-color-scheme: dark) { :root { --tint: #5aa9ff; --line: #273241; --fill: #202a37; --side: #161d27; --card: #161d27; --page: #0e131a; --text: #e6ecf4; --mute: #93a3b8; --head: #0b1d35; --on: #19304d; --err: #ff6b62; --ok: #2fbf8b; } }
+  :root { color-scheme: light; --tint: #00757f; --onTint: #fff; --line: #dde8e8; --fill: #eaf3f3; --side: #fff; --card: #fff; --page: #f4f8f8; --text: #14282c; --mute: #546b70; --on: #e0f4f2; --err: #bb3046; --ok: #0a7d4f; }
+  :root[data-theme=dark] { color-scheme: dark; --tint: #5fe0cc; --onTint: #04211f; --line: #263539; --fill: #1b2a2f; --side: #131d21; --card: #131d21; --page: #0c1417; --text: #e8f3f3; --mute: #9fb6ba; --on: #12383c; --err: #ff96a2; --ok: #63dc93; }
   html { -webkit-text-size-adjust: 100%; scroll-padding-top: 64px; background: var(--page); }
   body { font: 14px/1.45 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; background: var(--page); color: var(--text);
     padding: 16px max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left)); }
-  section { background: var(--card); border-color: var(--line); } h2 { font-size: 1.05rem; margin: 0 0 8px; }
-  button, input, select, textarea { border-radius: 8px; font-size: 14px; } h1 { font-size: 1.15rem; } button { background: var(--tint); }
+  section { background: var(--card); border-color: var(--line); border-radius: 14px; box-shadow: 0 2px 5px #14282c08; } .err { color: var(--err); } .ok { color: var(--ok); } h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  button, input, select, textarea { border-radius: 8px; font-size: 14px; } h1 { font-size: 1.15rem; } button { background: var(--tint); color: var(--onTint); }
   button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--tint); outline-offset: 1px; }
-  button.danger { background: var(--err); color: #fff; }
+  button.danger { background: #c22e46; color: #fff; } button:focus-visible { box-shadow: none; }
   a { color: var(--tint); }
+  button.secondary { background: var(--card); color: var(--text); box-shadow: inset 0 0 0 1px var(--line); } input[type=checkbox], input[type=radio] { accent-color: var(--tint); }
   img, table, input, select, label { max-width: 100%; } input[type=file] { min-width: 0; }
   @media (max-width: 899px) { body { max-width: none; } body > *:not(nav):not(.mocmenu) { max-width: 760px; margin-left: auto; margin-right: auto; } }
   nav.moc { display: flex; align-items: center; gap: 4px; position: sticky; top: 0; z-index: 20; margin: -16px -16px 12px; padding: 8px 12px;
@@ -82,7 +88,7 @@ enum WebTheme {
   nav.moc a { flex: none; display: inline-flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px; color: inherit;
     text-decoration: none; white-space: nowrap; }
   nav.moc a svg { width: 18px; height: 18px; flex: none; stroke: var(--mute); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  nav.moc a[aria-current] { background: var(--on); color: var(--tint); font-weight: 600; } nav.moc a[aria-current] svg { stroke: var(--tint); }
+  nav.moc a[aria-current] { background: var(--on); color: var(--tint); font-weight: 600; box-shadow: inset 3px 0 var(--tint); } nav.moc a[aria-current] svg { stroke: var(--tint); }
   @media (hover: hover) { nav.moc a:hover { background: var(--fill); } button:not(:disabled):hover { filter: brightness(1.08); } }
   /* Ngón tay: vùng chạm ≥ 44 điểm như iOS; ô nhập ≥ 16px để Safari không tự phóng to. */
   @media (pointer: coarse) { button, select, input:not([type=checkbox]):not([type=radio]) { min-height: 44px; } input, select, textarea { font-size: max(16px, 1rem); }
@@ -93,7 +99,7 @@ enum WebTheme {
     body { max-width: none; margin: 0; padding: 20px 28px 28px 260px; }
     nav.moc { position: fixed; left: 0; top: 0; bottom: 0; width: 232px; box-sizing: border-box; flex-direction: column; align-items: stretch; gap: 2px;
       margin: 0; padding: 0 8px 12px; overflow-y: auto; background: var(--side); border-bottom: 0; border-right: 1px solid var(--line); }
-    nav.moc strong { display: block; margin: 0 -8px 4px; padding: 14px 18px; font-size: 16px; background: var(--head); color: #fff; }
+    nav.moc strong { display: flex; align-items: center; gap: 10px; margin: 0 -8px 4px; padding: 15px 20px; font-size: 17px; letter-spacing: -.5px; color: var(--text); border-bottom: 1px solid var(--line); } nav.moc strong svg { width: 32px; height: 32px; border-radius: 8px; }
     nav.moc h4 { display: block; margin: 12px 10px 4px; font-size: 11px; letter-spacing: .5px; text-transform: uppercase; color: var(--mute); }
     body > *:not(nav):not(.mocmenu) { max-width: 1240px; }
   }

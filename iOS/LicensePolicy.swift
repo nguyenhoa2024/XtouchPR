@@ -94,7 +94,28 @@ struct LicenseSession: Equatable {
         case .refused, .unreachable:
             guard active, expiry > now else { return LicenseSession() }
             if activating { return self }
-            return outcome == .unreachable ? LicenseSession(active: true, awaitingNetwork: true, expiry: expiry) : LicenseSession()
+            return outcome == .unreachable ? self : LicenseSession()          // no connection changes nothing: the licence was confirmed until `expiry`
         }
+    }
+}
+
+/// The last answer of the server, kept in the Keychain (LicenseVault): the app opens with it at once, without asking. A quiet question once a day notices a licence that was withdrawn or prolonged.
+struct LicenseMemory: Codable, Equatable {
+    let device, key: String
+    let expiry, checked: Date
+    static let interval: TimeInterval = 86400
+
+    /// nil: other key or device, expired, or the clock was set back by more than a day since the server answered. Then the server is asked as at the first time.
+    func session(device: String, key: String, now: Date) -> LicenseSession? {
+        guard !key.isEmpty, device == self.device, key == self.key, expiry > now, now > checked.addingTimeInterval(-Self.interval) else { return nil }
+        return LicenseSession(active: true, awaitingNetwork: false, expiry: expiry)
+    }
+    func due(now: Date) -> Bool { abs(now.timeIntervalSince(checked)) >= Self.interval }
+}
+
+extension LicensePolicy {
+    /// The server says no to this key. Everything else (server error, unreadable answer) is no reason to lock a licence that was confirmed.
+    static func withdrawn(status: Int, valid: Bool, reason: String?) -> Bool {
+        (status == 200 || status == 400) && !valid && ["invalid", "not_found", "expired", "revoked", "locked", "device_limit", "device_unknown"].contains(reason ?? "")
     }
 }

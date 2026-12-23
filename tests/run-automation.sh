@@ -234,11 +234,16 @@ cc -std=c11 -O1 -I Lua -I iOS tests/screenorig.c iOS/AutoBridge.c tests/hoststub
 echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color đa điểm/is_colors %/touch finger/HID lỗi rõ)"
 # 3q) Logic iOS/HID.c (nhánh iOS, header giả lập tests/fakeios + IOHID giả qua dlsym): tên phím gốc,
 #     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
-cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -o "$dir/hidlogic"
+cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -lpthread -o "$dir/hidlogic"
 "$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
+for u in "$HOME"/.local/share/swiftly/toolchains/*/usr "${SWIFTLY_HOME_DIR:-/none}"/toolchains/*/usr; do cf="$u/lib/swift/linux"; [ -f "$cf/libFoundation.so" ] && break; done
+if [ -f "$cf/libFoundation.so" ]; then
+  cc -std=gnu11 -O1 -Wall -Wextra -Werror -I iOS tests/uiloop.c -L "$cf" -Wl,-rpath,"$cf" -lFoundation -lpthread -o "$dir/uiloop"
+  "$dir/uiloop" | tail -1 | grep -q "UI LOOP OK"
+else echo "SKIPPED: tests/uiloop.c (no Core Foundation)"; fi
 cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -I iOS tests/uitouch.c -lm -o "$dir/uitouch"
 "$dir/uitouch" | tail -1 | grep -q "UI TOUCH OK"
 echo "PASS: HID.c logic (HOMEBUTTON/VOLUME*/#page:usage/send_text/touch chuẩn hoá)"
@@ -502,6 +507,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift tests/explorerlisting/main.swift -o "$dir/explorerlisting"
   "$dir/explorerlisting" | tail -1 | grep -q "EXPLORERLISTING OK"
   echo "PASS: ExplorerListing (đọc/sắp xếp/lọc thư mục 10 000 mục, huỷ giữa chừng, đếm mục không đọc được)"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/Sample.swift iOS/ExplorerListing.swift iOS/LaunchListing.swift iOS/ExplorerModel.swift tests/explorermodel/main.swift -o "$dir/explorermodel"
+  "$dir/explorermodel" | tail -1 | grep -q "EXPLORERMODEL OK"
+  echo "PASS: ExplorerModel (rows without waiting when the app opens, one screen update per change, none when nothing changed)"
   swiftc -O iOS/PathBytes.swift iOS/Localization.swift iOS/DocumentTools.swift iOS/TextDocument.swift iOS/IncomingDocument.swift tests/incoming/main.swift -o "$dir/incoming"
   "$dir/incoming" | tail -1 | grep -q "INCOMING OK"
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"

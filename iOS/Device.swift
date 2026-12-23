@@ -70,7 +70,9 @@ private func deviceNumberValue(_ key: String) -> Double? {
         defer { if !prev { d.isBatteryMonitoringEnabled = false } }
         let lv = d.batteryLevel      // -1 nếu chưa xác định
         return Double(lv)
-    case "brightness": return Double(UIScreen.main.brightness)
+    case "brightness":
+        let v = moc_sys_brightness()
+        return v >= 0 ? v : Double(UIScreen.main.brightness)
     case "protected_data": return UIApplication.shared.isProtectedDataAvailable ? 1 : 0           // 0 = locked (with a passcode)
     case "volume": return Double(AVAudioSession.sharedInstance().outputVolume)
     case "logical_w": return Double(UIScreen.main.bounds.size.width)
@@ -188,11 +190,19 @@ enum MocIdle {
     }
 }
 
+/// Main thread. The system's own way works whatever application is in front; UIScreen only for the application in front.
+func setScreenBrightness(_ level: Double) -> Bool {
+    if moc_sys_set_brightness(level) == 0 { return true }
+    guard UIApplication.shared.applicationState != .background else { return false }
+    UIScreen.main.brightness = CGFloat(level)
+    return true
+}
+
 private func deviceActionError(_ key: String, _ arg: Double) -> String? {
     switch key {
     case "set_brightness":
         guard arg.isFinite else { return "độ sáng không hợp lệ" }
-        UIScreen.main.brightness = CGFloat(arg)
+        if !setScreenBrightness(arg) { return "độ sáng: hệ thống không đổi khi ứng dụng khác ở trước" }
     case "flash":
         guard let usage = Bundle.main.object(forInfoDictionaryKey: "NSCameraUsageDescription") as? String,
               !usage.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {

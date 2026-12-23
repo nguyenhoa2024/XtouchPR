@@ -16,6 +16,8 @@ final class DraftStore {
 
     /// Câu báo cho người dùng khi không giữ được một bản nháp. Gọi ở luồng bất kỳ.
     var onTrouble: ((String) -> Void)?
+    /// The same for a store without a handler of its own: set at launch without touching the disk, which the first use of `shared` does.
+    static var notify: ((String) -> Void)?
 
     private struct Meta {
         var key: String              // đường dẫn tương đối Documents (đường dẫn container đổi khi cập nhật ứng dụng)
@@ -189,7 +191,7 @@ final class DraftStore {
     /// Tương đối thư mục chính ("" = chính nó); ngoài thư mục chính thì là đường dẫn tuyệt đối.
     private func key(_ u: URL) -> String { let p = Self.plain(u.standardizedFileURL.path); return p == base ? "" : PathBytes.inside(p, base) ?? p }
     private func file(_ key: String) -> String? { metas.first { $0.value.key == key }?.key }
-    private func trouble(_ text: String) { onTrouble?(text) }
+    private func trouble(_ text: String) { (onTrouble ?? Self.notify)?(text) }
 
     // MARK: - bộ nhớ và hàng đợi (đang giữ `lock`)
 

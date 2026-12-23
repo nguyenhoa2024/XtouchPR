@@ -4,7 +4,17 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.8
 
+- **Logo mới và một bộ màu chung**: chữ PR xanh ngọc cho biểu tượng, màn hình khởi động, trang web; màu của ứng dụng theo logo, có bản tối. Tệp gốc ở `docs/brand/`.
+- **Trang web điều khiển vẽ lại**: bố cục gọn, sáng/tối/tự động chọn trong danh mục, màn hình máy luôn ở cạnh danh sách script.
+- **Trình soạn trên web tô màu Lua**: từ khoá, chuỗi, số, ghi chú, tên thư viện, lời gọi hàm, tên hàm đang định nghĩa mỗi loại một màu; tệp dài vẫn gõ nhẹ. Enter tự thụt dòng, Tab/Shift+Tab cho nhiều dòng, Ctrl+/ bật tắt ghi chú, kiểm cú pháp nhảy tới dòng lỗi.
+- **Trang Lấy màu, toạ độ (`/picker.html`) làm lại**: phóng to, kính lúp, danh sách điểm, hai vùng chọn, điểm nhớ 1–5, xoay ảnh, dán hoặc thả ảnh, bấm máy thật qua ảnh, tìm thử trên ảnh; bấm một mẫu là mã được chép ngay (tap, giữ, vuốt, is_colors, find_color, chờ rồi tap, ocr_text, find_image, load_data…); mẫu tự soạn với các biến `$pointInitList`, `$metaRect.left`…; chèn thẳng vào trình soạn đang mở ở tab khác.
+- Trang web hiểu đúng dạng trả lời của bản gốc (`/file_list` trả `{"list": […]}`).
+- **Giấy phép chỉ hỏi máy chủ khi kích hoạt.** Kết quả được nhớ trong Keychain của máy: mở ứng dụng là dùng được ngay, kể cả khi không có mạng, tới ngày hết hạn. Mỗi ngày hỏi lại một lần trong nền, không khoá gì; chỉ khi máy chủ trả lời rõ là mã bị thu hồi, khoá, hết hạn hoặc gỡ khỏi máy thì mới đóng.
 - Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.
+- Sửa lỗi: tiến trình vẽ cửa sổ tắt giữa chừng khi trang web của script được cuộn (UIKit dừng vòng lặp chính lúc bắt đầu kéo). Trang biến mất và `webview.eval` trả `nil` kèm lý do. Lỗi thấy trên máy ở bản 0.8.
+- Cửa sổ của script hiện nhanh hơn: script nhắc tới `webview`, `dialog`, `alert` hoặc `input_box` thì tiến trình vẽ được khởi động song song với script, và luôn có sẵn một trang trống cho lần `webview.show` tiếp theo. Chưa đo trên máy.
+- Công tắc trong `dialog()` có giá trị mới ngay khi nhấc ngón tay, không đợi hết hoạt ảnh.
+- `device.brightness`, `device.set_brightness`, `setBacklightLevel` và độ sáng trên bảng web có tác dụng cả khi ứng dụng khác ở trước. Chưa thử trên máy.
 
 ## 0.8 (build 6) — 2026-12-23
 

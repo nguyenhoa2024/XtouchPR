@@ -1,6 +1,7 @@
 /* A process that draws above every application without being one itself. The way to bring UIKit up was learned from TrollSpeed (Lessica, MIT licence, github.com/Lessica/TrollSpeed), the way to hand
    touches to UIKit from KIF (Square, Apache licence 2.0, github.com/kif-framework/KIF); the code is our own. Private names are looked up at run time; what is missing ends in a step number. */
 #include "ScriptUIApp.h"
+#include "ScriptUILoop.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
 #endif
@@ -20,7 +21,6 @@ extern const void *CFRunLoopGetCurrent(void);
 extern void CFRelease(const void *o);
 extern long CFArrayGetCount(const void *a);
 extern const void *CFArrayGetValueAtIndex(const void *a, long i);
-extern const void *const kCFRunLoopDefaultMode;
 typedef struct { double x, y; } Point;
 #define PRIVATE(name) "/System/Library/PrivateFrameworks/" name ".framework/" name
 
@@ -118,6 +118,8 @@ int moc_ui_app_start(const char *application, const char *delegate, void (*direc
     }
     return 0;
 }
+
+void moc_ui_app_run(void){ const void *const *tracking = find("UITrackingRunLoopMode"); for(;;) ut_loop(tracking ? *tracking : NULL, NULL, NULL); }
 
 /* ---------- touches ---------- */
 int moc_ui_app_sending;

@@ -7,7 +7,7 @@ import Glibc
 
 // ---------- the helper ----------
 enum Fake {
-    static var windows: [(name: String, run: Int)] = [], waiting: [String: UInt32] = [:], stuck = false
+    static var windows: [(name: String, run: Int)] = [], waiting: [String: UInt32] = [:], stuck = false, warmed: [String] = []
     static func answer(_ serial: UInt32, _ m: [String: Any], refused: Bool = false) { let s = String(decoding: try! JSONSerialization.data(withJSONObject: m), as: UTF8.self); _ = moc_ui_answer(serial, refused ? 1 : 0, s, s.utf8.count) }
     static func refuse(_ serial: UInt32, _ s: String) { _ = moc_ui_answer(serial, 1, s, s.utf8.count) }
     static func close(where gone: (String, Int) -> Bool) {
@@ -22,6 +22,8 @@ enum Fake {
             moc_ui_step(4, "UIKit")
             if getenv("FAKE") != nil { refuse(serial, "step 4: broken"); return }
             answer(serial, m["with"] as? [String: Any] ?? [:])
+        case "warm": warmed.append(m["web"] as? Bool == true ? "page" : "plain"); answer(serial, [:])
+        case "warmed": answer(serial, ["list": warmed, "pid": Int(getpid())])
         case "form_open": windows.append((name, run)); waiting[name] = serial
         case "web_open": windows.append((name, run)); answer(serial, [:])
         case "form_tap":
@@ -71,8 +73,15 @@ func seconds(_ work: () -> Void) -> Double { let t = Date(); work(); return Date
 // Nothing starts for scripts without windows.
 ScriptUI.tell("close", ["name": "x"]); ScriptUI.stopNow(); ScriptUI.endOfRun()
 check(moc_ui_pid() == 0 && greeted.all.isEmpty, "started without need")
+// A script that speaks of windows brings the helper up beside itself: the script goes on at once, its first window meets the same helper.
+ScriptUI.expect("print('hello') sys.msleep(10)"); usleep(50_000); check(moc_ui_pid() == 0 && greeted.all.isEmpty, "started for a script without windows")
+check(seconds { ScriptUI.expect("webview.show{html='x'}") } < 0.02, "the script waited"); let met = try? ask("warmed").get(); usleep(100_000)
+check(greeted.all.count == 1 && met?["pid"] as? Int == Int(moc_ui_pid()), "one helper"); check((try? ask("warmed").get())?["list"] as? [String] == ["page"], "warmed")
+ScriptUI.expect("sys.alert('x')"); usleep(100_000); check((try? ask("warmed").get())?["list"] as? [String] == ["page", "plain"] && greeted.all.count == 1, "warmed again")
+ScriptUI.endOfRun(); moc_ui_end(); while moc_ui_pid() != 0 { usleep(5_000) }
+setenv("FAKE", "1", 1); ScriptUI.expect("webview"); usleep(300_000); unsetenv("FAKE"); check(log.all.isEmpty && ScriptUI.usable("web_open"), "a failed start ahead is not told: \(log.all)")
 // A form waits for its button; messages come first, the log line once.
-check(failure(ask("web_open", ["name": "page"])) == nil && greeted.all.count == 1, "page")
+check(failure(ask("web_open", ["name": "page"])) == nil && greeted.all.count == 3, "page")
 let form = DispatchSemaphore(value: 0); var formAnswer: Result<[String: Any], ScriptUI.Failure>?
 DispatchQueue.global().async { formAnswer = ask("form_open", ["name": "f1"], seconds: 0); form.signal() }
 while list() != ["page", "f1"] { usleep(10_000) }

@@ -78,6 +78,30 @@ enum RecoveryKey {
     }
 }
 
+/// Where LicenseMemory lives: the Keychain of this device, next to the key it belongs to.
+enum LicenseVault {
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "MocLicense", kSecAttrAccount as String: "verified"]
+    }
+    static func load() -> LicenseMemory? {
+        var q = query
+        q[kSecReturnData as String] = true
+        var value: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return nil }
+        return try? JSONDecoder().decode(LicenseMemory.self, from: data)
+    }
+    /// Not kept = the next launch asks the server again.
+    static func save(_ m: LicenseMemory) {
+        guard let data = try? JSONEncoder().encode(m) else { return }
+        guard SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound else { return }
+        var q = query
+        q[kSecValueData as String] = data
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+    static func forget() { SecItemDelete(query as CFDictionary) }
+}
+
 extension Credentials {
     /// Máy chủ đã gỡ gắn: chuyển mã sang bản khôi phục rồi xoá khỏi credential chính; từng bước có thể bị Keychain từ chối.
     func retire() -> LicensePolicy.UnbindStorage {
@@ -96,15 +120,17 @@ struct MocApp: App {
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
-        DraftStore.shared.onTrouble = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
-        Task.detached(priority: .utility) {
-            let home = AppScope.documents, old = AppScope.container
-            if home != old, AppScope.hasFiles(old) { await AppNotices.shared.homeMoved(from: old, to: home) }
-        }
-        Task.detached(priority: .utility) { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } }
-        Task.detached(priority: .utility) { moc_auto_warm() }
-        Task.detached(priority: .utility) { _ = InputHost.marker }
-        Task.detached(priority: .utility) { _ = DraftStore.shared.holds(AppScope.documents) }        // đọc danh mục bản nháp trước khi có màn hình nào cần
+        DraftStore.notify = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
+        Startup.shared.begin(rest: [
+            { _ = InputHost.marker },
+            { _ = DraftStore.shared.holds(AppScope.documents) },                                 // đọc danh mục bản nháp trước khi có màn hình nào cần
+            { _ = mocSignedEntitlement("application-identifier"); moc_auto_warm() },              // the first script starts as fast as the later ones
+            { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } },
+            {
+                let home = AppScope.documents, old = AppScope.container
+                if home != old, AppScope.hasFiles(old) { Task { @MainActor in AppNotices.shared.homeMoved(from: old, to: home) } }
+            },
+        ])
     }
     var body: some Scene {
         WindowGroup {
@@ -125,6 +151,47 @@ private final class LicenseRequestDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
+/// What iOS shows while the application starts (UILaunchScreen in project.yml), kept for the moment until the licence on this device has been read.
+private struct LaunchCover: View {
+    var body: some View {
+        ZStack {
+            Color("LaunchBackground").ignoresSafeArea()
+            Image("LaunchLogo").accessibilityHidden(true)
+        }
+    }
+}
+
+/// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.
+private struct JournalScreen: View {
+    @Binding var query: String
+    @EnvironmentObject private var journal: Journal
+    @State private var clearHistory = false
+
+    var body: some View {
+        List {
+            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
+            let matches = DocumentTools.history(journal.lines, matching: query)
+            if matches.isEmpty {
+                Text(query.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+            }
+            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
+            let export = JournalExport.text(journal.lines)
+            if !export.isEmpty {
+                ShareTextButton(item: export) {
+                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
+                }
+            }
+            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
+                .disabled(journal.lines.isEmpty)
+                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
+                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; query = "" }
+                    Button(tr("Hủy"), role: .cancel) {}
+                }
+        }.navigationTitle(tr("Nhật ký"))
+        .searchable(text: $query, prompt: tr("Tìm trong nhật ký"))
+    }
+}
+
 struct LicenseView: View {
     #if targetEnvironment(simulator)
     let server = "http://127.0.0.1:8080"
@@ -138,7 +205,6 @@ struct LicenseView: View {
         !server.isEmpty
     }
     @State private var logQuery = ""
-    @State private var clearHistory = false
     @State private var explorerID = UUID()
     @State private var input = ""
     @State private var message = tr("Nhập mã để kích hoạt.")
@@ -149,62 +215,48 @@ struct LicenseView: View {
     private var awaitingNetwork: Bool { session.awaitingNetwork }
     private var active: Bool { session.active }
     private var expiry: Date { session.expiry }
+    @State private var memory: LicenseMemory?      // last answer of the server
+    @State private var opened = false              // `open` has looked at it
+    @State private var asking = false              // quiet question on its way
     @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @State private var confirmUnbind = false
     @State private var recoveryKey: String?
     @State private var confirmForget = false
     @Environment(\.scenePhase) private var phase
 
-    @StateObject private var journal = Journal()
-    @StateObject private var detail = DetailRouter()
+    // Kept, not observed: an entry in the journal or an opened file must not build the whole application again.
+    @State private var journal = Journal()
+    @State private var detail = DetailRouter()
     @State private var section = AppSection.files
     @AppStorage("theme") private var theme = 0
 
     var body: some View {
-        Group {
-            if active {
-                AdaptiveShell(selection: $section) {
-                    FilesTab(router: detail, listID: explorerID) {
-                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
-                                 verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
-                    } document: { item in
-                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
-                                   url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
-                    }.modifier(ShellTab(section: .files))
-                    if DeviceClass.isPad {
-                        NavStack { studio }.modifier(ShellTab(section: .studio))
-                        NavStack { journalScreen }.modifier(ShellTab(section: .journal))
-                        NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
-                        NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
-                        NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
-                    }
-                    NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(journalScreen) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
-                }
-                .disabled(awaitingNetwork || busy)
-                .safeAreaInset(edge: .top) {
-                    if awaitingNetwork {
-                        VStack {
-                            Text(message)
-                            Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
-                                .disabled(busy)
-                        }.padding().background(.regularMaterial)
-                    }
-                }
-            } else { NavStack { licensePage } }
+        ZStack {                                     // not Group: its modifiers would start again with every change of the branch
+            if active { shell.onAppear { Startup.shared.screenShown() } }
+            else if serverConfigured && !opened { LaunchCover() }
+            else { NavStack { licensePage }.onAppear { Startup.shared.screenShown() } }
         }
         .environmentObject(journal)
         .environmentObject(detail)
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .task {
             #if os(iOS)
-            MocIdle.apply()
-            NetServices.shared.attach()      // chạy/dừng theo máy chủ Web Control
-            VolumeKeys.shared.apply()
-            if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }   // show_user_touch_pose
+            Startup.shared.later { MocIdle.apply() }
+            Startup.shared.later { NetServices.shared.attach() }      // chạy/dừng theo máy chủ Web Control
+            Startup.shared.later { VolumeKeys.shared.apply() }
+            Startup.shared.later { if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) } }   // show_user_touch_pose
             #endif
-            if !serverConfigured { openUnlocked() }
-            recoveryKey = await Task.detached { RecoveryKey.load() }.value
-            if serverConfigured { await submit(false) }
+            if serverConfigured { await open() } else { openUnlocked() }
+        }
+        .task(id: opened) {                          // after `open`: only the licence page shows it
+            guard opened || !serverConfigured, let kept = await Task.detached(operation: { RecoveryKey.load() }).value else { return }
+            recoveryKey = kept
+        }
+        .task(id: active) {                          // activated just now: `open` has ended without its hourly look
+            while active, serverConfigured, !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
+                await refresh()
+            }
         }
         .task(id: expiry) {
             let deadline = expiry
@@ -218,6 +270,7 @@ struct LicenseView: View {
             session = LicenseSession()
             Scheduler.shared.eligibleUntil = .distantPast   // hết hạn -> chặn cả chạy nền
             message = tr("Giấy phép hết hạn.")
+            if serverConfigured { await submit(false) }      // perhaps prolonged meanwhile
         }
         .onChange(of: phase) { p in
             if p == .active {
@@ -225,11 +278,8 @@ struct LicenseView: View {
                 MocIdle.apply()          // tuỳ chọn "Giữ màn hình sáng" (no_idle) khi trở lại foreground
                 #endif
                 if serverConfigured {
-                    // Chưa xác minh xong thì KHÔNG chạy lịch: dừng ngay. KHÔNG reconcile trong Task
-                    // (self.phase bị chụp cũ sau await -> có thể đã vào nền). submit lật busy true->false,
-                    // nên observer onChange(of: busy) sẽ reconcile với phase HIỆN THỜI.
-                    Scheduler.shared.stop()
-                    Task { await submit(false) }
+                    reconcileScheduler()
+                    if opened { Task { await refresh() } }
                 } else {
                     openUnlocked()
                     reconcileScheduler()
@@ -242,36 +292,52 @@ struct LicenseView: View {
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
         // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
-        .onChange(of: active) { now in if now { moc_root_begin() }; reconcileScheduler() }
+        .onChange(of: active) { now in
+            if now { Startup.shared.later { moc_root_begin() } }                                    // a script that comes first starts it itself
+            reconcileScheduler()
+        }
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
-        .onChange(of: checkTick) { _ in reconcileScheduler(); if active && !awaitingNetwork { WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded() } }
+        .onChange(of: checkTick) { _ in
+            reconcileScheduler()
+            guard active && !awaitingNetwork else { return }
+            Startup.shared.later {
+                guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile
+                WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded()
+            }
+        }
     }
 
-    /// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.
-    private var journalScreen: some View {
-        List {
-            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
-            let matches = DocumentTools.history(journal.lines, matching: logQuery)
-            if matches.isEmpty {
-                Text(logQuery.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+    /// The application itself.
+    @MainActor private var shell: some View {
+        AdaptiveShell(selection: $section) {
+            FilesTab(router: detail, listID: explorerID) {
+                Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
+                         verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
+            } document: { item in
+                FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
+                           url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
+            }.modifier(ShellTab(section: .files))
+            if DeviceClass.isPad {
+                NavStack { studio }.modifier(ShellTab(section: .studio))
+                NavStack { JournalScreen(query: $logQuery) }.modifier(ShellTab(section: .journal))
+                NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
+                NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
+                NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
             }
-            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
-            let export = JournalExport.text(journal.lines)
-            if !export.isEmpty {
-                ShareTextButton(item: export) {
-                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
-                }
+            NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(JournalScreen(query: $logQuery)) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
+        }
+        .disabled(awaitingNetwork || busy)
+        .safeAreaInset(edge: .top) {
+            if awaitingNetwork {
+                VStack {
+                    Text(message)
+                    Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                        .disabled(busy)
+                }.padding().background(.regularMaterial)
             }
-            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
-                .disabled(journal.lines.isEmpty)
-                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
-                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; logQuery = "" }
-                    Button(tr("Hủy"), role: .cancel) {}
-                }
-        }.navigationTitle(tr("Nhật ký"))
-        .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
+        }
     }
 
     private var studio: some View { Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork) }
@@ -432,6 +498,8 @@ struct LicenseView: View {
                 return
             }
             unbound = true
+            memory = nil
+            await Task.detached { LicenseVault.forget() }.value
             // Bản gốc lưu thông tin ra tệp ("License info saved to"); ở đây giữ mã trong Keychain riêng (không lộ qua
             // Tệp/Web Control — R12-02) và CHỈ xoá khỏi credential chính khi bản khôi phục đã lưu chắc (R12-03).
             switch await Task.detached(operation: { credentials.retire() }).value {
@@ -451,25 +519,56 @@ struct LicenseView: View {
         }
     }
 
-    @MainActor func submit(_ activate: Bool) async {
+    /// Launch: with a remembered licence everything is usable at once, no network needed.
+    @MainActor private func open() async {
+        let found = await Task.detached { () -> (LicenseMemory?, LicenseSession?) in
+            guard let m = LicenseVault.load(), let c = try? Credentials.load() else { return (nil, nil) }
+            return (m, m.session(device: c.device, key: c.key, now: Date()))
+        }.value
+        opened = true
+        guard let known = found.1 else { await submit(false); return }
+        memory = found.0
+        session = known
+        Scheduler.shared.eligibleUntil = known.expiry
+        message = tr("Có hiệu lực đến ") + known.expiry.formatted()
+        checkTick &+= 1
+        await refresh()
+        while !Task.isCancelled {                                      // an app that stays open for days
+            do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
+            await refresh()
+        }
+    }
+    /// Once a day, unseen: nothing is locked meanwhile, no connection changes nothing.
+    @MainActor private func refresh() async {
+        guard active else { if !busy { await submit(false) }; return }
+        guard !busy, !asking, memory?.due(now: Date()) ?? true else { return }
+        asking = true
+        await submit(false, quiet: true)
+        asking = false
+    }
+
+    /// quiet: the daily question behind an open licence.
+    @MainActor func submit(_ activate: Bool, quiet: Bool = false) async {
         guard serverConfigured else { openUnlocked(); return }        // không có máy chủ để hỏi: không bao giờ khoá phiên đang mở
         guard !busy else { return }
-        busy = true
+        if !quiet { busy = true }
         activationError = ""
         // Đang có giấy phép hợp lệ mà thử mã khác: mã mới hỏng thì báo ở ô kích hoạt, trạng thái giấy phép đang dùng không đổi.
         func refuse(_ why: String) {
+            if quiet { return }
             if activate && active && expiry > Date() { activationError = why + " " + tr("Giấy phép đang dùng được giữ nguyên.") } else { message = why }
         }
         // MỌI lần xác minh (thủ công "Kiểm tra lại"/"Kích hoạt" lẫn khi vào foreground) đều dừng lịch
         // trong lúc xác minh; checkTick ở defer sẽ reconcile lại sau khi xong.
-        Scheduler.shared.stop()
-        var outcome = LicenseSession.Outcome.refused
+        if !quiet { Scheduler.shared.stop() }
+        var outcome = quiet ? LicenseSession.Outcome.unreachable : .refused
         defer {
             let next = session.after(outcome, activating: activate, now: Date())
+            if quiet && !next.active { message = tr(LicenseVerifier.message(for: nil)) }
             session = next
             // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
             Scheduler.shared.eligibleUntil = next.usable ? next.expiry : .distantPast
-            busy = false
+            if !quiet { busy = false }
             checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
         do {
@@ -500,6 +599,9 @@ struct LicenseView: View {
             let result = try JSONDecoder().decode(LicenseReply.self, from: data)
             guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
                 let malformed = activate && ["invalid", "not_found"].contains(result.reason ?? "") && !LicensePolicy.looksIssued(entered)
+                if LicensePolicy.withdrawn(status: status, valid: result.valid, reason: result.reason) {
+                    if !activate { outcome = .refused; memory = nil; await Task.detached { LicenseVault.forget() }.value }
+                } else if !activate && active { outcome = .unreachable }
                 refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseVerifier.message(for: result.reason)))
                 return
             }
@@ -520,6 +622,9 @@ struct LicenseView: View {
                 if forgotten { recoveryKey = nil }
             }
             let end = Date(timeIntervalSince1970: until)
+            let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date())
+            memory = known
+            await Task.detached { LicenseVault.save(known) }.value
             message = tr("Có hiệu lực đến ") + end.formatted()
             outcome = .verified(end)
         } catch is VaultError {
@@ -527,7 +632,7 @@ struct LicenseView: View {
         } catch {
             if LicensePolicy.preserveView(after: error, activating: activate, active: active, expiry: expiry, now: Date()) {
                 outcome = .unreachable
-                message = tr("Mất kết nối. Hãy xác minh lại để tiếp tục.")
+                if !quiet { message = tr("Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ") + expiry.formatted() }
             } else { refuse(tr("Không thể xác minh với máy chủ.")) }
         }
     }
