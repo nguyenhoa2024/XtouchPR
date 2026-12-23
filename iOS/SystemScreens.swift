@@ -101,7 +101,8 @@ struct AppListScreen: View {
     }
 
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
-        guard UIApplication.shared.applicationState == .active else { return }
+        // Without a confirmed licence the buttons only change the volume, like every other way to start a script.
+        guard UIApplication.shared.applicationState == .active, Scheduler.shared.isEligibleNow() else { return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
