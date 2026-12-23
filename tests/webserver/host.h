@@ -23,3 +23,7 @@ char *mock_calls(void);
 void mock_call(const char *line);
 /* "bytes in use, bytes from the system, voluntary context switches, processor time in us, threads". Caller frees. */
 char *mock_facts(void);
+/* One picture of the screen takes as long as on the phone, or MOCK_CAPTURE_US. */
+void mock_capture(void);
+/* The screen shows something else. */
+void mock_screen(int shows);

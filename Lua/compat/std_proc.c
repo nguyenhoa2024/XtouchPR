@@ -355,6 +355,7 @@ static int l_leave_child(lua_State *L) { int c = (int)luaL_optinteger(L, 1, 0); 
 /* ---------- identity, environment, locale, limits ---------- */
 static int l_getuid(lua_State *L) { lua_pushinteger(L, getuid()); return 1; }
 static int l_geteuid(lua_State *L) { lua_pushinteger(L, geteuid()); return 1; }
+static int l_shell_uid(lua_State *L) { lua_pushinteger(L, !as_app && moc_root_ready() ? 0 : (lua_Integer)geteuid()); return 1; }     /* whose rights the built-in shell works with */
 static int l_getgid(lua_State *L) { lua_pushinteger(L, getgid()); return 1; }
 static int l_getegid(lua_State *L) { lua_pushinteger(L, getegid()); return 1; }
 static int l_getpgid(lua_State *L) { pid_t r = getpgid((pid_t)luaL_optinteger(L, 1, 0)); if (r < 0) return fail(L, errno); lua_pushinteger(L, r); return 1; }
@@ -475,7 +476,7 @@ void moc_std_leave(lua_State *L) {
 void moc_std_proc(lua_State *L) {
     static const luaL_Reg fns[] = {{"which", l_which}, {"find_shell", l_find_shell}, {"spawn", l_spawn}, {"wait", l_wait}, {"kill_group", l_kill_group}, {"kill_children", l_kill_children}, {"pipe", l_pipe}, {"open", l_open}, {"close", l_close},
         {"nonblock", l_nonblock}, {"read", l_read}, {"write", l_write}, {"capture", l_capture}, {"popen_file", l_popen_file}, {"popen_temp", l_popen_temp}, {"set_exit", l_set_exit}, {"signal", l_signal}, {"raise", l_raise}, {"kill", l_kill}, {"alarm", l_alarm},
-        {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
+        {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"shell_uid", l_shell_uid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
         {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"del_xattrs", l_del_xattrs},
         {"tmpname", l_tmpname}, {"mach_time", l_mach_time}, {"mach_ms", l_mach_ms}, {"mach_nano", l_mach_nano}, {"time_of_day", l_time_of_day}, {"exe_path", l_exe_path}, {"dlopen", l_dlopen}, {"spin_lock", l_spin_lock}, {"spin_trylock", l_spin_trylock},
         {"spin_unlock", l_spin_unlock}, {"as_mobile", l_as_mobile}, {"root_state", l_root_state}, {NULL, NULL}};

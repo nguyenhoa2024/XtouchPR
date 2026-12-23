@@ -26,7 +26,10 @@ static const char *folder(void) {
 #ifdef MOC_ROOT_TEST
     if (getenv("MOC_JOBS_DIR")) return getenv("MOC_JOBS_DIR");
 #endif
-    return "/private/var/root/Library/XtouchPR/jobs";
+    /* Some jailbreaks (RootHide) hide the home folder of root from every program, also from root: then a folder that stands beside it. */
+    static const char *place;
+    if (!place) place = access("/private/var/root", F_OK) ? "/private/var/db/XtouchPR/jobs" : "/private/var/root/Library/XtouchPR/jobs";
+    return place;
 }
 static int make_folder(void) {
     char p[PATH_ROOM]; snprintf(p, sizeof p, "%s", folder());

@@ -41,8 +41,8 @@ static void put_object(id d, id key, id value){ if(d && key && value) ((void(*)(
 typedef void (*EventSeen)(void *target, void *refcon, void *service, void *event);
 enum { DIGITIZER = 11, KEYBOARD = 3 };
 typedef void (*Seen)(const MocInputEvent *);
-static Seen g_seen[2]; static pthread_mutex_t g_calling = PTHREAD_MUTEX_INITIALIZER;             /* guards g_seen and is held while the callbacks run: nobody is called any more once moc_input_watch(place, NULL) has returned */
-static void seen(const MocInputEvent *m){ pthread_mutex_lock(&g_calling); for(int i = 0; i < 2; i++) if(g_seen[i]) g_seen[i](m); pthread_mutex_unlock(&g_calling); }
+static Seen g_seen[MOC_WATCH_PLACES]; static pthread_mutex_t g_calling = PTHREAD_MUTEX_INITIALIZER;             /* guards g_seen and is held while the callbacks run: nobody is called any more once moc_input_watch(place, NULL) has returned */
+static void seen(const MocInputEvent *m){ pthread_mutex_lock(&g_calling); for(int i = 0; i < MOC_WATCH_PLACES; i++) if(g_seen[i]) g_seen[i](m); pthread_mutex_unlock(&g_calling); }
 static void put(int place, Seen f){ pthread_mutex_lock(&g_calling); g_seen[place] = f; pthread_mutex_unlock(&g_calling); }
 static const void *g_loop; static pthread_t g_watcher; static int g_ready;                    /* 0 starting, 1 watching, -1 failed */
 static atomic_int g_end;
@@ -113,7 +113,8 @@ int moc_input_watch(int place, void (*f)(const MocInputEvent *)){
     pthread_mutex_lock(&order);
     int code = 0; put(place, f);
     if(f && g_ready != 1 && (code = start_watching())) put(place, NULL);
-    if(!g_seen[0] && !g_seen[1] && g_ready == 1){ atomic_store(&g_end, 1); CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); g_ready = 0; }
+    int some = 0; for(int i = 0; i < MOC_WATCH_PLACES; i++) some |= g_seen[i] != NULL;
+    if(!some && g_ready == 1){ atomic_store(&g_end, 1); CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); g_ready = 0; }
     pthread_mutex_unlock(&order);
     return code;
 }

@@ -161,6 +161,24 @@ final class CGImage {
     init(_ w: Int, _ h: Int, _ s: String = "") { width = w; height = h; story = s }
     func cropping(to r: CGRect) -> CGImage? { CGImage(Int(r.width), Int(r.height), story + "[\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))]") }
 }
+struct CGBitmapInfo { let rawValue: UInt32 }
+enum CGColorRenderingIntent { case defaultIntent }
+final class CGDataProvider {
+    let data: UnsafeRawPointer, size: Int, release: (UnsafeMutableRawPointer?, UnsafeRawPointer, Int) -> Void
+    init?(dataInfo: UnsafeMutableRawPointer?, data: UnsafeRawPointer, size: Int, releaseData: @escaping (UnsafeMutableRawPointer?, UnsafeRawPointer, Int) -> Void) { self.data = data; self.size = size; release = releaseData }
+    deinit { release(nil, data, size) }
+}
+extension CGImage {
+    convenience init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: CGBitmapInfo, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool, intent: CGColorRenderingIntent) {
+        guard provider.size == bytesPerRow * height else { return nil }
+        self.init(width, height, "\(width)x\(height)")
+    }
+}
+/// Names the size and the first pixel.
+enum LiveJPEG { static func encode(_ p: UnsafeMutableRawPointer, _ w: Int, _ h: Int, _ q: Double) -> Data? { mock_call("encode"); let b = p.assumingMemoryBound(to: UInt8.self); return Data("LIVE \(q) \(w)x\(h) \(b[0])".utf8) + Data(count: 40_000) } }
+enum ScreenBroadcast { static let extensionID: String? = nil }
+enum ScreenRest { static func arm() {} }
+func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>, _ h: UnsafeMutablePointer<Double>) -> Int32 { w.pointee = 8; h.pointee = 16; return 0 }
 final class CGContext {
     let width, height: Int, live: Bool; var interpolationQuality = CGInterpolationQuality.low, story = ""
     init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) { self.width = width; self.height = height; live = data != nil }
@@ -234,10 +252,8 @@ func moc_host_network(_ kind: UnsafePointer<CChar>?, _ spec: UnsafePointer<CChar
 }
 func moc_host_clear_caches(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 func moc_host_clear_cookies(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
-/// A capture takes as long as on the phone, unless the soak test wants more of them.
-private let captureTime = getenv("MOCK_CAPTURE_US").flatMap { UInt32(String(cString: $0)) } ?? 60_000
 func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
-    mock_call("capture"); usleep(captureTime)
+    mock_capture()
     w?.pointee = 8; h?.pointee = 16
     out?.pointee = calloc(8 * 16, 4)!.assumingMemoryBound(to: UInt8.self)
     return 0

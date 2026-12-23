@@ -255,9 +255,16 @@ def test_device_commands():
     r = post("/encript", "return 1"); check(r.status == 400 and r.j.get("code") == 2, "encrypting is refused, not pretended"); is_("/api/check-xxt", {"filename": "x"}, 4); is_("/bind_code", "XXXX", 1)
 def test_snapshot():
     def shot(q): r = req("GET", "/snapshot" + q); return r.h.get("content-type"), r.body.decode()
-    check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=jpg&compress=0.6&zoom=0.4"); check(s == ("image/jpeg", "JPG 0.6 PNG (4x7<8x16)4x7"), "smaller: %s" % (s,))
+    check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=png&zoom=0.4"); check(s == ("image/png", "PNG (4x7<8x16)4x7"), "smaller: %s" % (s,))
+    s = shot("?ext=jpg&compress=0.6&zoom=0.4"); check(s[0] == "image/jpeg" and s[1].startswith("LIVE 0.6 4x7 1\0"), "live view: %r" % s[1][:40])
     check(shot("?ext=png&compress=0.5")[0] == "image/jpeg" and shot("?ext=png&compress=1")[0] == "image/png", "compress below 1 is jpg"); s = shot("?ext=png&zoom=2&left=0&top=0&right=5&bottom=2"); check(s == ("image/png", "PNG (12x6<6x3)12x6"), "region, enlarged: %s" % (s,))
     s = shot("?orient=3&left=2&right=99&bottom=99"); check(shot("?orient=1")[1] == "PNG 16x8" and s[1] == "PNG 6x16" and shot("?orient=9&zoom=x&left=-4")[1] == "PNG 8x16", "turned, cut at the edge, nonsense: %s" % (s,))
+def test_live_view():
+    def look(z): return req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=%s&t=%f" % (z, time.time())).body[:20].split(b"\0")[0].decode()
+    tell("screen 5"); calls(); first = look(0.5); check(first == "LIVE 0.6 4x8 5", first); [look(0.5) for _ in range(5)]; check(calls().count("encode") == 1, "a screen that shows the same is not encoded again")
+    check(look(0.25) == "LIVE 0.6 2x4 5" and look(0.5) == first and calls().count("encode") == 1, "each size has its own"); tell("screen 6"); check(look(0.5).endswith("6") and look(0.25).endswith("6"), "a change is seen at once")
+    t = time.time(); [look(0.5) for _ in range(12)]; quick = time.time() - t; t = time.time(); [look(0.5) for _ in range(4)]; slow = (time.time() - t) / 4; check(quick / 12 < 0.12 and slow > 0.15, "a screen that stands still is looked at less often: %.2f s, then %.2f s each" % (quick / 12, slow))
+    is_("/press", {"key": "HOMEBUTTON"}, 0); t = time.time(); look(0.5); check(time.time() - t < 0.14, "a key wakes it: %.2f s" % (time.time() - t)); tell("screen 1"); check(look(0.5).endswith("1"), "and shows it"); calls()
 def test_touch():
     calls(); is_("/touch", {"phase": "down", "x": 10, "y": 20.5}, 0); is_("/touch", {"phase": "move", "x": 11, "y": 21}, 0); is_("/touch", {"phase": "up", "x": 12, "y": 22}, 0); check(calls() == ["touch 0 9 10 20.5", "touch 1 9 11 21", "touch 2 9 12 22"], "touch"); is_("/touch", {"phase": "down"}, 8)
     tell("holdlimit 300"); is_("/touch", {"phase": "down", "x": 5, "y": 6}, 0); is_("/touch", {"phase": "move", "x": 7, "y": 8}, 0); check(until(lambda: "touch 2 9 7 8" in calls(), 2), "a finger whose page is gone is lifted"); is_("/touch", {"phase": "up", "x": 7, "y": 8}, 0); check(calls() == [], "late up")

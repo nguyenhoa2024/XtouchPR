@@ -174,18 +174,20 @@ enum WebConsoleApi {
     /// GET /snapshot (WebApiCompat.Shot): the screen as it is, whatever application is in front.
     static func snapshot(_ q: [String: String]) -> (data: Data, type: String)? {
         let want = WebApiCompat.Shot(q)
+        if let live = LiveScreen.jpeg(want) { return (live, "image/jpeg") }
         var w: Int32 = 0, h: Int32 = 0, px: UnsafeMutablePointer<UInt8>?
         guard moc_host_capture(&w, &h, &px) == 0, let px else { return nil }
-        defer { free(px) }
-        var data = px, wide = Int(w), high = Int(h), cut: UnsafeMutablePointer<UInt32>?
-        defer { free(cut) }
+        var data = UnsafeMutableRawPointer(px), wide = Int(w), high = Int(h)
         if !want.plain {
+            defer { free(px) }
             guard let part = px.withMemoryRebound(to: UInt32.self, capacity: wide * high, { want.cut($0, wide, high) }) else { return nil }
-            cut = part.px; wide = part.w; high = part.h
-            data = UnsafeMutableRawPointer(part.px).assumingMemoryBound(to: UInt8.self)
+            data = UnsafeMutableRawPointer(part.px); wide = part.w; high = part.h
         }
+        // The image owns the pixels: no second copy of 4 MB.
+        guard let provider = CGDataProvider(dataInfo: nil, data: data, size: wide * high * 4, releaseData: { _, p, _ in free(UnsafeMutableRawPointer(mutating: p)) }) else { free(data); return nil }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let source = CGContext(data: data, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage() else { return nil }
+              let source = CGImage(width: wide, height: high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: wide * 4, space: space,
+                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         var image = source
         if want.zoom != 1 {
             let zw = want.scaled(wide), zh = want.scaled(high)

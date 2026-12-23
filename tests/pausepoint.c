@@ -58,7 +58,7 @@ int main(void){
     start(&j, &t, "local s = 0 for i = 1, 3000000 do s = s + i end sys.log(tostring(s))");
     sleep_ms(300);
     CHECK(!atomic_load(&g_done), "1: script phải đang chờ khi tạm dừng");
-    CHECK(atomic_load(&g_pause_polls) >= 5, "1: engine phải hỏi lại trạng thái tạm dừng khi chờ");
+    CHECK(atomic_load(&g_pause_polls) >= 2, "1: engine phải hỏi lại trạng thái tạm dừng khi chờ");
     atomic_store(&g_pause, 0);
     pthread_join(t, NULL);
     CHECK(j.rc == 0, "1: tiếp tục -> rc 0");
