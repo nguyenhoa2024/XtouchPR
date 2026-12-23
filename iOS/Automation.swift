@@ -532,6 +532,24 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     #endif
 }
 
+#if os(iOS)
+/// Gives the memory for pictures of the display back some seconds after the last one was taken. No timer while nobody takes any.
+enum ScreenRest {
+    private static let lock = NSLock()
+    private static var armed = false
+    static func arm() {
+        lock.lock(); let first = !armed; armed = true; lock.unlock()
+        if first { wait() }
+    }
+    private static func wait() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
+            lock.lock(); let gone = moc_sys_screen_rest(8) != 0; if gone { armed = false }; lock.unlock()
+            if !gone { wait() }
+        }
+    }
+}
+#endif
+
 // Chụp khung hình -> buffer RGBA8888 do malloc (engine tự free()).
 // Bản này chụp CỬA SỔ CỦA MOC (được nền tảng cho phép). Chụp TOÀN MÀN HÌNH (app khác)
 // cần quyền/entitlement riêng — xem docs/PERMISSIONS.md.
@@ -547,8 +565,9 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         out.pointee = frame
         return 0
     }
-    // The composited display: the same picture the user sees, also while another application is in front.
-    if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), out) == 0 { w?.pointee = Int32(nw); h?.pointee = Int32(nh); return 0 }
+    // The composited display: the same picture the user sees, also while another application is in front. The picture handed in is filled again when its size fits.
+    var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil
+    if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), &picture) == 0 { out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh); ScreenRest.arm(); return 0 }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes

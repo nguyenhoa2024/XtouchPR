@@ -2,6 +2,7 @@
 #ifndef MOC_SYSTEM_CONTROL_H
 #define MOC_SYSTEM_CONTROL_H
 #include <stddef.h>
+#include <stdint.h>
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */
@@ -31,8 +32,15 @@ int moc_sys_locked(void);
 int moc_sys_passcode(void);
 int moc_sys_wake(void);
 char *moc_sys_answer(const char *question);
-/* Whole display in portrait pixels, RGBA, whatever application is in front. 0 = OK, *out from malloc. */
+/* iOS/ScreenGrab.c. Whole display in portrait pixels, RGBA, opaque, whatever application is in front. *out: NULL, or a picture of the same size to fill again; from malloc. 0 = OK, 1 = not
+   available on this iOS, 2 = refused, 3 = no memory; after a failure *out is as before. */
 int moc_sys_screen(int w, int h, unsigned char **out);
+/* The same made smaller for the web console: ow × oh pixels BGRX in `out`. *mark: 0, or the mark of the picture the caller has; MOC_SCREEN_SAME = the display still shows that one, `out` was not
+   touched. */
+enum { MOC_SCREEN_SAME = -1 };
+int moc_sys_screen_small(int w, int h, int ow, int oh, unsigned char *out, uint64_t *mark);
+/* Gives the surface back (4 MB on an iPhone 6s) when no picture was taken for that long. 1 = there is none (any more). */
+int moc_sys_screen_rest(double seconds);
 int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers[2]);
 /* "wifi", "bluetooth" (main thread), "airplane", "data", "assistive", "motion"; value 1 on, 0 off, -1 ask. Returns the state, or -1 not available. */
 int moc_sys_switch(const char *name, int value);

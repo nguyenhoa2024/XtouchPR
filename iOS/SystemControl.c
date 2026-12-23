@@ -183,48 +183,6 @@ char *moc_sys_answer(const char *question){
     return out;
 }
 
-/* One row BGRA -> RGBA, opaque; whole words, so that the compiler makes it a vector loop. Returns the OR of all pixels. */
-static uint32_t bgra_row(const uint32_t *restrict a, uint32_t *restrict b, int w){
-    uint32_t seen = 0;
-    for(int x = 0; x < w; x++){ uint32_t p = a[x]; seen |= p; b[x] = 0xFF000000u | (p & 0xFF00u) | (p >> 16 & 0xFFu) | (p & 0xFFu) << 16; }
-    return seen;
-}
-/* The composited display, in portrait pixels, RGBA. One surface is reused: a script may take ten pictures a second. */
-int moc_sys_screen(int w, int h, unsigned char **out){
-    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-    static void *surface; static int sw, sh;
-    static const char IOS_[] = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
-    int (*render)(unsigned, id, void *, int, int) = (int(*)(unsigned,id,void*,int,int))sym("/System/Library/Frameworks/QuartzCore.framework/QuartzCore","CARenderServerRenderDisplay");
-    void *(*create)(id) = (void*(*)(id))sym(IOS_,"IOSurfaceCreate");
-    int (*lock)(void*,uint32_t,uint32_t*) = (int(*)(void*,uint32_t,uint32_t*))sym(IOS_,"IOSurfaceLock"), (*unlock)(void*,uint32_t,uint32_t*) = (int(*)(void*,uint32_t,uint32_t*))sym(IOS_,"IOSurfaceUnlock");
-    void *(*base)(void*) = (void*(*)(void*))sym(IOS_,"IOSurfaceGetBaseAddress"); size_t (*stride)(void*) = (size_t(*)(void*))sym(IOS_,"IOSurfaceGetBytesPerRow");
-    *out = NULL;
-    if(!render || !create || !lock || !unlock || !base || !stride || w <= 0 || h <= 0 || w > 8192 || h > 8192) return 1;
-    unsigned char *px = malloc((size_t)w * (size_t)h * 4);
-    if(!px) return 3;
-    int rc = 2;
-    pthread_mutex_lock(&mu);
-    if(surface && (sw != w || sh != h)){ drop((id)surface); surface = NULL; }
-    if(!surface){
-        id d = dictionary();
-        set(d,"IOSurfaceWidth",number(w)); set(d,"IOSurfaceHeight",number(h)); set(d,"IOSurfaceBytesPerElement",number(4)); set(d,"IOSurfacePixelFormat",number(0x42475241));      /* 'BGRA' */
-        surface = create(d); sw = w; sh = h;
-    }
-    if(surface){
-        render(0, text("LCD"), surface, 0, 0);
-        if(lock(surface, 1, NULL) == 0){
-            const unsigned char *src = base(surface); size_t row = stride(surface); uint32_t seen = 0;
-            for(int y = 0; src && y < h; y++) seen |= bgra_row((const uint32_t *)(const void *)(src + (size_t)y * row), (uint32_t *)(void *)(px + (size_t)y * (size_t)w * 4), w);
-            unlock(surface, 1, NULL);
-            rc = seen ? 0 : 2;                                                     /* nothing was drawn: capture is not allowed */
-        }
-    }
-    pthread_mutex_unlock(&mu);
-    if(rc){ free(px); return rc; }
-    *out = px;
-    return 0;
-}
-
 /* System dialog above any application. `spec`: title, message, up to three button titles and two field titles, '\n' never inside. Returns the button (0…2), -1 closed or timed out, -2 not available. */
 int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers_[2]){
     void *(*create)(void*, double, unsigned long, int*, id) = (void*(*)(void*,double,unsigned long,int*,id))sym(NULL,"CFUserNotificationCreate");
