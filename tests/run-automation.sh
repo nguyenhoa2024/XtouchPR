@@ -5,8 +5,9 @@
 # is_colors/find_image/wait_color/tap_color), nút Dừng, trần RAM, strict compile, cú pháp script.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+. tests/gentle.sh
 dir=$(mktemp -d "${TMPDIR:-/tmp}/moc-auto.XXXXXXXX")
-trap 'rm -rf "$dir"' EXIT
+trap 'rm -rf "$dir"; gentle_clean' EXIT
 LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)   # core Lua 5.4 + LPeg 1.1.0 + LPegLabel 1.6.1 (MIT) biên dịch tĩnh
 # libsqlite3 THẬT của hệ thống cho trình xem SQLite (Linux dev thường chỉ có .so.0, không có header -> tests/sqlite/sqlite3.h).
 SQLITE_CC=(); SQLITE_SWIFT=()

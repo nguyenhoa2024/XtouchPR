@@ -1,10 +1,18 @@
 # parallel.py [-j N] [words…]: runs tests/run-automation.sh in pieces at the same time (one piece per "# 3…" section), every piece in a folder of its own. With words: only pieces whose
 # text contains one of them. Prints each failing piece with the end of its output. Engine programs can delete files and send signals: the whole run happens in a box where only the
 # work folder can be changed (tests/box.sh explains; needs bwrap).
-import os, re, shutil, subprocess, sys, tempfile, time
+import atexit, fcntl, os, re, shutil, signal, subprocess, sys, tempfile, time
 from concurrent.futures import ThreadPoolExecutor
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(root)
-args = sys.argv[1:]; jobs = 12
+args = sys.argv[1:]
+# The machine also runs servers: lowest useful priority, at most a third of the processors (MOC_TEST_CPUS=n for another number, 0 = no limit), and one regression at a time.
+cpus = sorted(os.sched_getaffinity(0)); use = int(os.environ.get("MOC_TEST_CPUS") or max(2, os.cpu_count() // 3)); jobs = 12
+if 0 < use < len(cpus): os.sched_setaffinity(0, cpus[-use:]); jobs = use
+if os.nice(0) < 15: os.nice(15 - os.nice(0))
+os.environ["MOC_GENTLE"] = "1"
+lock = open(os.path.join("/tmp", "moc-tests-%d.lock" % os.getuid()), "w")
+try: fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+except OSError: print("waiting for another regression on this machine", flush=True); fcntl.flock(lock, fcntl.LOCK_EX)
 if "-j" in args: i = args.index("-j"); jobs = int(args[i + 1]); del args[i:i + 2]
 lines = open("tests/run-automation.sh", encoding="utf-8").read().split("\n")
 depth, cuts = 0, []
@@ -37,7 +45,11 @@ for name, text in pieces:
     if m[3].strip(): split.append((name + " (after)", m[3]))
 pieces = split
 if args: pieces = [p for p in pieces if any(w.lower() in p[1].lower() for w in args)]
-work = tempfile.mkdtemp(prefix="moc-par."); src = work + "/src"
+for old in os.listdir("/tmp"):                          # logs of failed runs are kept for a day
+    if old.startswith("moc-par.") and os.stat("/tmp/" + old).st_uid == os.getuid() and time.time() - os.stat("/tmp/" + old).st_mtime > 86400: shutil.rmtree("/tmp/" + old, ignore_errors=True)
+work = tempfile.mkdtemp(prefix="moc-par."); src = work + "/src"; keep = []
+atexit.register(lambda: [shutil.rmtree(d, ignore_errors=True) for d in ([src] + [f"{work}/{i}" for i in range(len(pieces))] if keep else [work])])
+signal.signal(signal.SIGTERM, lambda *a: sys.exit(143))
 files = subprocess.run(["git", "ls-files", "-co", "--exclude-standard", "-z"], capture_output=True).stdout.split(b"\0")
 subprocess.run(["git", "clone", "-q", "-s", root, src], check=True)
 tar = subprocess.Popen(["tar", "--null", "-T", "-", "-cf", "-"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); out = subprocess.Popen(["tar", "-xf", "-", "-C", src], stdin=tar.stdout)
@@ -61,6 +73,6 @@ bad = 0; start = time.time()
 with ThreadPoolExecutor(jobs) as ex:
     for i, name, rc, t, log in ex.map(run, enumerate(pieces)):
         if rc:
-            bad += 1; print(f"FAIL [{t:.0f} s] {name}"); print("\n".join("    " + l[:260] for l in log.split("\n") if l.strip() and "tmpnam" not in l and "loslib" not in l)[-1500:])
+            bad += 1; keep.append(i); print(f"FAIL [{t:.0f} s] {name}"); print("\n".join("    " + l[:260] for l in log.split("\n") if l.strip() and "tmpnam" not in l and "loslib" not in l)[-1500:])
 shutil.rmtree(src, ignore_errors=True)
-print(f"{'PARALLEL OK' if not bad else 'PARALLEL FAIL'}: {len(pieces) - bad}/{len(pieces)} pieces, {time.time() - start:.0f} s, logs in {work}"); sys.exit(bad != 0)
+print(f"{'PARALLEL OK' if not bad else 'PARALLEL FAIL'}: {len(pieces) - bad}/{len(pieces)} pieces, {time.time() - start:.0f} s" + (f", logs in {work}" if bad else "")); sys.exit(bad != 0)
