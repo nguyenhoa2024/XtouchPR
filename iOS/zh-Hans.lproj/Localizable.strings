@@ -898,6 +898,8 @@
 "Đã sao chép địa chỉ." = "已复制地址。";
 "Đã sao chép." = "已复制。";
 "Đã xoá bộ nhớ đệm." = "缓存已清除。";
+"Cửa sổ của script không vẽ được bằng tiến trình riêng, dùng cách cũ: %@" = "脚本窗口无法由独立进程绘制，改用旧方式：%@";
+"Script yêu cầu nhập" = "脚本要求输入";
 "Không giữ được script chạy ở nền: " = "无法让脚本在后台继续运行：";
 "Mật khẩu đăng nhập" = "登录密码";
 "Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”." = "此密码仅显示这一次。可在“密码与服务器”中更改。";

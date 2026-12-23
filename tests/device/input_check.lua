@@ -1,5 +1,5 @@
--- Touch, keys, dialogs, web view, recording and screen elements on the phone, in our own app. Prints "PASS name" or "FAIL name: why". Run it TWICE: the second run also checks that the first one left nothing on the screen.
--- Uses the Settings app only, changes no setting, and ends on the home screen. About 60 seconds; do not touch the screen meanwhile. Report: log/input_check.txt.
+-- Touch, keys, dialogs, web view, recording and screen elements on the phone, in our own app. Prints "PASS name" or "FAIL name: why"; "INFO" lines say how it works here. Run it TWICE: the second run also checks that the first one left nothing on the screen.
+-- Uses the Settings app only, changes no setting, and ends on the home screen. About 90 seconds; do not touch the screen meanwhile. Report: log/input_check.txt.
 local lines, passed, failed = {}, 0, 0
 local function say(s) lines[#lines + 1] = s print(s) end
 local function check(name, f) local ok, v, why = pcall(f) if ok and v then passed = passed + 1 say('PASS ' .. name .. (type(v) == 'string' and ' (' .. v .. ')' or '')) else failed = failed + 1 say('FAIL ' .. name .. ': ' .. tostring(not ok and v or why or v)) end end
@@ -8,12 +8,19 @@ local function near(x, y, rgb) local c = screen.get_color(x, y) if not c then re
   for s = 0, 16, 8 do if math.abs((c >> s & 255) - (rgb >> s & 255)) > 24 then return false, ('0x%06X instead of 0x%06X'):format(c & 0xFFFFFF, rgb) end end return true end
 local PAGE = [[<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><body style="margin:0;height:100vh;background:#00A000"><script>var L=[];['touchstart','touchmove','touchend','click'].forEach(function(n){document.addEventListener(n,function(e){var c=e.changedTouches?e.changedTouches[0]:e;L.push(n+' '+Math.round(c.clientX)+' '+Math.round(c.clientY))},{passive:true})});</script>]]
 local function heard() local s = webview.eval('var r=L.join("|");L=[];r') return tostring(s) end
+-- A page whose first two points are blue: is its corner the corner of the frame? A button and a long text to scroll.
+local TOP = [[<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><body style="margin:0;height:3000px;background:#00A000"><div style="height:4px;background:#0000C0"></div><button id="b" onclick="n++" style="position:absolute;left:20px;top:200px;width:200px;height:60px">B</button><input id="i" style="position:absolute;left:20px;top:300px;width:200px;height:40px"><script>var n=0</script>]]
+-- The process that draws the windows of scripts.
+local function service() local s = webview.service_state() return type(s) == 'table' and s or {} end
+local function helper(k) local h = service().helper return type(h) == 'table' and h[k] or nil end
+local function shown(x, y, rgb, ms) local t, ok, why = sys.mtime() repeat ok, why = near(x, y, rgb) if ok then return ('after %d ms'):format(sys.mtime() - t) end sys.msleep(30) until sys.mtime() - t > (ms or 3000) return false, why end
 
 check('nothing left by the run before', function() local ok = near(60, 60 * K, 0xD000D0) return not ok, 'the purple test page is still there' end)
 
 -- in our own app
 app.run('com.xtouchpr.XXTExplorer') sys.msleep(1500)
 check('web view in our app', function() assert(webview.show { html = PAGE, x = 0, y = H // 4, width = W, height = H // 2 }) sys.msleep(1500) return near(W // 2, H // 2, 0x00A000) end)
+check('a process of its own draws the page', function() local v = service() return v.pid and v.pid > 0 and #v.off == 0 and ('pid %d, first page included'):format(v.pid), json.encode(v) end)
 check('frame in points', function() local f = webview.frame() return f.width == W / K and f.height == H // 2 / K, json.encode(f) end)
 check('eval answers', function() return webview.eval('1+1') == '2' and webview.eval('true') == '1' and webview.eval('null') == '' and webview.eval('foo.bar'):find('Error Domain=WKErrorDomain', 1, true) ~= nil, webview.eval('foo.bar') end)
 check('touch.tap reaches the page', function() heard() touch.tap(W // 2, H // 2) sys.msleep(300) local s = heard() return s:find('touchstart') and s:find('touchend'), s end)
@@ -28,8 +35,20 @@ check('web view above Settings', function() assert(webview.show { html = PAGE, x
 check('the page above Settings hears a touch', function() heard() touch.tap(W // 4, H // 2 + H // 8) sys.msleep(400) local s = heard() return s:find('touchstart') and 'touch' or s:find('click') and 'click only', s end)
 check('a touch beside the page reaches Settings', function() heard() local before = screen.image(W // 2 + 4, 0, W - 1, H - 1) touch.on(W * 3 // 4, H * 3 // 4):move(W * 3 // 4, H // 4):off() sys.msleep(1200) if heard() ~= '' then return false, 'the page took it' end
   local x = before:find_image(screen.image(W // 2 + 4, 0, W - 1, H - 1), 99) return x == -1 or x == nil, 'Settings did not scroll' end)
+say('INFO touches: ' .. json.encode(helper 'touches' or {}) .. ', windows: ' .. tostring(helper 'windows'))
 webview.destroy() sys.msleep(300)
 check('the page is gone after destroy', function() local green = near(W // 4, H // 2 + H // 8, 0x00A000) return not green, 'still there' end)
+-- the whole screen, above Settings
+check('a page of the whole screen starts at the corner', function() assert(webview.show { html = TOP, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, 2 * K, 0x0000C0) if not ok then return false, 'first line: ' .. why end return near(W // 4, 12 * K, 0x00A000) and ok, 'the page starts too low' end)
+check('it is drawn at once', function() webview.destroy() sys.msleep(200) local t = sys.mtime() assert(webview.show { html = PAGE, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, H // 2, 0x00A000) if not ok then return false, why end t = sys.mtime() - t return t < 700 and t .. ' ms', t .. ' ms' end)
+check('a button of the page', function() webview.show { html = TOP, x = 0, y = 0, width = W, height = H } sys.msleep(700) touch.tap(120 * K, 230 * K) sys.msleep(400) return webview.eval('n') == '1', webview.eval('n') end)
+check('the page scrolls', function() touch.on(W // 2, H * 3 // 4):move(W // 2, H // 4):off() sys.msleep(900) local y = tonumber(webview.eval('window.scrollY')) or 0 webview.eval('window.scrollTo(0,0)') return y > 50 and y .. ' points', y end)
+check('a field of the page asks for text', function() sys.msleep(300) touch.tap(120 * K, 320 * K) sys.msleep(1800) local k = helper 'keyboard' or {} local field = webview.eval('document.activeElement.id') webview.eval('document.activeElement.blur()') return field == 'i' and (k.visible and 'keyboard' or (k.prompts or 0) > 0 and 'dialog of the system'), 'focus ' .. tostring(field) .. ' ' .. json.encode(k) end)
+webview.destroy() sys.msleep(300)
+check('Settings is untouched below', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
+check('message box above Settings', function() local t = sys.mtime() thread.dispatch(function() sys.msleep(1200) touch.tap(W // 2, math.floor((H / K + 20) / 2 + 40) * K) end) local b = sys.alert('XXTouch', 6, 'Check', 'OK') t = sys.mtime() - t return b == 0 and t < 4000 and t .. ' ms', ('button %s after %d ms'):format(tostring(b), t) end)
+check('switch of a dialog', function() thread.dispatch(function() sys.msleep(1200) touch.tap(W - 41 * K, 99 * K) sys.msleep(500) touch.tap(W - 40 * K, 42 * K) end) local yes, t = dialog():set_timeout(6):add_switch('s', false):show() return yes == true and t.s == true, json.encode({ yes, t }) end)
+check('text field of a dialog', function() local k thread.dispatch(function() sys.msleep(1200) touch.tap(W * 3 // 4, 98 * K) sys.msleep(1800) k = helper 'keyboard' or {} end) dialog():set_timeout(4):add_input('text', ''):show() return k and (k.visible and 'keyboard' or (k.prompts or 0) > 0 and 'dialog of the system'), json.encode(k or {}) end)
 check('dialog above Settings, time out', function() local seen, why thread.dispatch(function() sys.msleep(1200) seen, why = near(W // 4, 30 * K, 0x2C3E50) end) local yes, t = dialog():set_timeout(3):add_switch('s', true):add_label('XXTouch'):show() assert(yes == false and t.s == true) return seen, why end)
 check('button and submit of a dialog', function()
   local clicked = 0 local d = dialog():set_timeout(6) d:add_button('Button', function() clicked = clicked + 1 end)
@@ -56,6 +75,9 @@ check('virtual keyboard', function() local k, e = key.connect_keyboard() if not 
 check('virtual mouse', function() local m, e = mouse.connect() if not m then return false, e end local ok, why = m:move(10, 0) m:disconnect() return ok, why end)
 check('virtual gamepad', function() local g, e = gamepad.connect() if not g then return false, e end local ok, why = g:press('a') g:disconnect() return ok, why end)
 
+local last = service()
+say(('INFO process of the windows: %s, reason of the last end: %s, kinds without it: %s, launched: %s'):format(tostring(last.pid), tostring(last.reason), json.encode(last.off or {}), tostring(helper 'launched')))
+say('INFO this process has to be gone after the app was closed')
 key.press('HOMEBUTTON') sys.msleep(800)
 webview.show { html = '<body style="background:#D000D0">', x = 0, y = 0, width = 120, height = 120 * K } sys.msleep(700)            -- left open on purpose: the end of the script has to take it away
 say(('== %d passed, %d failed'):format(passed, failed)) file.writes(XXT_HOME_PATH .. '/log/input_check.txt', table.concat(lines, '\n') .. '\n')

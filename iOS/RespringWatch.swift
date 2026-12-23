@@ -17,11 +17,12 @@ enum RespringWatch {
     }
 }
 
-/// Start of the process: the application, or its helper.
+/// Start of the process: the application, or one of its helpers.
 @main enum Launch {
     @MainActor static func main() {
         let words = CommandLine.arguments
         if words.count == 3, words[1] == MOC_WATCH_ARGUMENT { exit(moc_watch_main(words[2])) }
+        if words.count == 2, words[1] == MOC_UI_ARGUMENT { ScriptUIHelper.main() }
         MocApp.main()
     }
 }

@@ -329,6 +329,8 @@ do
   function webview.rect() return { x = 0, y = 0, width = 0, height = 0, level = 0 } end      -- the original answers zeros with and without a visible view
   function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then return hide(v.id) end return true end
   function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil return destroy(v.id) end return true end
+  -- For checks on the phone, not in the original: the process that draws the windows of scripts { pid, reason, off, failures, helper = { pages, touches, keyboard, … } }.
+  function webview.service_state() return ask('input_ui', {}, true) end
   -- The value as text: objects as JSON, true as "1", nothing as "", an exception as its description.
   function webview.eval(...)
     local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' then js, id = id, js end
