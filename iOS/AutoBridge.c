@@ -7477,7 +7477,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     g_restart_target[0] = 0;
     out[0]=0;
     if(moc_hid_prepare) moc_hid_prepare();
-    if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
+    if(strlen(code) > 32u*1024*1024){ snprintf(out,capacity,"Script quá dài"); return 1; }
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }

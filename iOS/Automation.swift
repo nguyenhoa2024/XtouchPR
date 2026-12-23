@@ -370,7 +370,7 @@ final class AutomationHost: ObservableObject {
                 bundle = url.path
             } catch { return .failure(.init(message: error.localizedDescription)) }
         }
-        switch ScriptSource.load(file, limit: mocScriptLimit) {
+        switch ScriptSource.program(file, limit: mocScriptLimit) {
         case .failure(let error): return .failure(.init(message: AutomationHost.message(error, name: file.lastPathComponent)))
         case .success(let code): return .success(Program(code: code, label: url.lastPathComponent, context: ScriptContext(script: file.path, bundle: bundle), file: file))
         }

@@ -47,6 +47,22 @@ enum ScriptSource {
         return decode(chunk ?? Data(), limit: limit)
     }
 
+    /// Files the text path cannot take (over the limit of the editor, not UTF-8 as many old scripts, with zero bytes) run all the same: the engine reads them itself. Bytes and line numbers stay as they are.
+    static let runLimit = 32 * 1024 * 1024
+    static func program(_ url: URL, limit: Int) -> Result<String, ScriptSourceError> {
+        let text = load(url, limit: limit)
+        guard case .failure(let why) = text, why == .tooLarge || why == .notUTF8 || why == .nul,
+              let size = (try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])), size.isRegularFile == true, (size.fileSize ?? .max) <= runLimit else { return text }
+        if let handle = try? FileHandle(forReadingFrom: url) {
+            defer { try? handle.close() }
+            if (try? handle.read(upToCount: 1))?.first == 0x1B { return .failure(.bytecode) }
+        }
+        return .success("local f, e = loadfile(\(quoted(url.path))) if not f then error(e, 0) end return f()")
+    }
+    private static func quoted(_ s: String) -> String {
+        "\"" + s.unicodeScalars.map { $0 == "\\" || $0 == "\"" ? "\\\($0)" : $0.value < 32 || $0.value == 127 ? "\\" + String(format: "%03d", $0.value) : String($0) }.joined() + "\""
+    }
+
     /// Tệp .lua dưới `root` (đệ quy, bỏ tệp/thư mục ẩn, KHÔNG theo symlink), đường dẫn tương đối, sắp tự nhiên,
     /// tối đa `limit` kết quả và duyệt tối đa `maxVisited` mục (cây rất lớn vẫn kết thúc nhanh) — chọn tệp cho tác vụ lịch.
     static func luaFiles(root: URL, limit: Int = 500, maxVisited: Int = 20_000) -> [String] {
