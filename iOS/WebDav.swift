@@ -635,6 +635,7 @@ final class DavSession {
         self.authenticate = authenticate
     }
 
+    var ending: HttpHead.Ending { head?.ending ?? .server }
     /// Đang nhận thân của một PUT lớn (lớp mạng nới thời hạn).
     var isUploading: Bool { put != nil && !finished }
 

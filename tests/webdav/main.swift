@@ -81,6 +81,9 @@ check(head(String(repeating: "a", count: 40000)) == .bad(431), "tiêu đề quá
 check(HttpHead.path(of: "http://may:80/x/y?q") == "/x/y" && HttpHead.path(of: "http://may") == "/" && HttpHead.path(of: "/a#b") == "/a", "path")
 // --- thân: chunked cắt ở MỌI vị trí
 let raw = Data("4\r\nWiki\r\n5;ext=1\r\npedia\r\nE\r\n in\r\n\r\nchunks.\r\n0\r\nT: x\r\n\r\nTHỪA".utf8)
+for (line, want) in [("GET / HTTP/1.1\r\n", HttpHead.Ending.client), ("GET / HTTP/1.1\r\nConnection: Close\r\n", .asked), ("GET / HTTP/1.1\r\nConnection: keep-alive\r\n", .client), ("GET / HTTP/1.0\r\n", .server)] {
+    if case .head(let h, _) = head(line + "\r\n") { check(h.ending == want, "who closes: \(line.debugDescription) \(h.ending)") } else { check(false, line) }
+}
 let chunked = HttpHead(method: "PUT", target: "/", headers: ["transfer-encoding": "chunked"])
 for cut in 0 ... raw.count {
     var b = HttpBody(chunked, limit: 100)!, got = Data()

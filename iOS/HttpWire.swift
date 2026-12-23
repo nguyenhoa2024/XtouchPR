@@ -6,6 +6,13 @@ struct HttpHead: Equatable {
     var method: String
     var target: String                    // nguyên văn (còn %XX, còn query)
     var headers: [String: String]         // khoá viết thường
+    var http10 = false
+
+    /// Who ends the connection after an answer that says how long it is. The side that closes first keeps the port busy for half a minute afterwards (TIME_WAIT), and an application
+    /// that is opened again in that time cannot listen: so the client goes first. `client`: it knows the end of the answer and closes. `asked`: it sent "Connection: close" and may
+    /// wait for ours, which comes after a while. `server`: HTTP/1.0 or an unreadable request, only our end tells that the answer is complete.
+    enum Ending { case client, asked, server }
+    var ending: Ending { http10 ? .server : headers["connection"]?.lowercased().contains("close") == true ? .asked : .client }
     static let limit = 32 * 1024
 
     enum Parsed: Equatable {
@@ -53,7 +60,7 @@ struct HttpHead: Equatable {
             } else { headers[key] = value }
         }
         if headers["content-length"] != nil && headers["transfer-encoding"] != nil { return .bad(400) }
-        return .head(HttpHead(method: String(request[0]), target: String(request[1]), headers: headers),
+        return .head(HttpHead(method: String(request[0]), target: String(request[1]), headers: headers, http10: request[2] == "HTTP/1.0"),
                      bodyAt: end.upperBound - data.startIndex)
     }
 

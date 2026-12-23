@@ -4,6 +4,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.9
 
+- **Mở lại ứng dụng ngay sau khi đóng thì truy cập từ xa lên lại nhanh**: máy chủ để máy khách đóng kết nối trước nên cổng không còn bị giữ khoảng nửa phút; nếu vẫn bị giữ thì hỏi lại mỗi 1,5 giây và chỉ hiện "Đang mở lại cổng…". Chưa thử trên máy.
 ## 0.9 (build 8) — 2026-12-23
 
 - **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.

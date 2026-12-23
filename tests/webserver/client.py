@@ -34,14 +34,20 @@ def raw(data, half=False):
     try: c.sendall(data)
     except OSError: pass
     if half: c.shutdown(socket.SHUT_WR)
-    return drain(c)
-def drain(c):
-    out = b""
+    return drain(c, data.startswith(b"HEAD "))
+def drain(c, nobody=False):
+    """One answer, as every HTTP client reads it: to the end it announces, then this side closes. Without a length: until the server closes."""
+    out, want = b"", None
     try:
-        while True:
+        while want is None or len(out) < want:
             d = c.recv(65536)
             if not d: break
             out += d
+            if want is None and b"\r\n\r\n" in out:
+                h, n = out.split(b"\r\n\r\n")[0], 0
+                m = re.search(rb"(?i)\r\ncontent-length: *(\d+)", h); n = int(m.group(1)) if m else None
+                if nobody or b" 204 " in h.split(b"\r\n")[0]: n = 0
+                if n is not None: want = len(h) + 4 + n
     except OSError as e: out += b"" if out else ("X-Error: %s" % e).encode()
     c.close(); return Reply(out)
 def head(method, path, headers, n): return ("%s %s HTTP/1.1\r\nHost: 127.0.0.1:%d\r\n" % (method, path, PORT) + "".join("%s: %s\r\n" % h for h in headers.items()) + ("" if n is None else "Content-Length: %d\r\n" % n) + "\r\n").encode()
@@ -109,7 +115,7 @@ def test_dribble():
     check(drain(c).j.get("value") == "abc", "byte by byte")
     r = raw(head("POST", "/proc_get", {}, 12) + b'{"key":"kk"}\r\n'); check(r.j.get("value") == "abc", "extra line break after the body: %r" % r.body)
     r = raw(head("POST", "/proc_get", {}, 12) + b'{"key":"kk"}', half=True); check(r.j.get("value") == "abc", "client that closes its side")
-    r = raw(head("GET", "/api/status", {}, None) + head("GET", "/api/status", {}, None)); check(r.status == 200 and r.h.get("connection") == "close" and b"HTTP/1.1" not in r.body, "pipelined: the first one is answered, then closed")
+    c = connect(); c.sendall(head("GET", "/api/status", {}, None) + head("GET", "/api/status", {}, None)); all = rest(c, 4)[0]; r = Reply(all); check(r.status == 200 and r.h.get("connection") == "close" and b"HTTP/1.1" not in r.body, "pipelined: the first one is answered, then closed")
 def test_many_clients():
     out = []; ts = [threading.Thread(target=lambda: out.append(post("/is_running").j.get("code"))) for _ in range(50)]
     [t.start() for t in ts]; [t.join() for t in ts]; check(out == [0] * 50, "50 at once: %s" % out)
@@ -160,6 +166,38 @@ def test_photo():
     r = post("/image_to_album", b"\x89PNG" + bytes(2000000)); check(r.j.get("code") == 0 and "photo 2000004 outside" in calls(), "picture waits outside the shared folder")
     check(post("/image_to_album", b"text").j.get("code") == 1 and not os.path.exists(home + "/caches"), "not a picture")
     left = [f for d, _, fs in os.walk(base) if "moc-photos" in d for f in fs]; check(not left, "nothing left behind: %s" % left)
+# --- who closes first. The side that does keeps the port for a while (TIME_WAIT), and the app cannot open it when it is started again within that time
+def held():
+    """Connections of the server's port that the system still remembers: remote ports in TIME_WAIT or FIN_WAIT."""
+    rows = [l.split() for l in open("/proc/net/tcp").read().split("\n")[1:] if l]; return {r[2] for r in rows if int(r[1].split(":")[1], 16) == PORT and r[3] in ("04", "05", "06")}
+def rest(c, s):
+    """What comes until the server ends the connection: bytes, how it ended, after how many seconds."""
+    out, t = b"", time.time(); c.settimeout(s)
+    try:
+        while True:
+            d = c.recv(65536)
+            if not d: return out, "end", time.time() - t
+            out += d
+    except ConnectionResetError: return out, "reset", time.time() - t
+    except OSError: return out, "nothing", time.time() - t
+    finally: c.close()
+def test_client_closes_first():
+    old = held()
+    for i in range(12): req("GET", "/api/status"); post("/file_list", {"directory": "/"}); req("HEAD", "/api/status"); req("PUT", "/api/file?path=/tw.bin", b"x" * 300000); req("DELETE", "/api/file?path=/tw.bin"); req("GET", "/no"); req("GET", "/script_choose.html"); post("/spawn", b"y" * 400000)
+    check(until(lambda: tell("open") == "0"), "all closed: " + tell("open")); check(not held() - old, "%d connections hold the port after ordinary requests" % len(held() - old))
+def test_client_that_does_not_close():
+    old = held(); c = connect(); c.sendall(head("GET", "/api/status", {}, None)); out, how, t = rest(c, 6); check(Reply(out).j.get("running") is False and how == "reset" and 1.5 < t < 3.5 and not held() - old, "reset after two seconds: %s after %.1f s" % (how, t))
+    c = connect(); c.sendall(head("GET", "/api/status", {"Connection": "close"}, None)); out, how, t = rest(c, 6); check(Reply(out).status == 200 and how == "end" and 1.5 < t < 3.5, "one that asked for the end gets it in order: %s after %.1f s" % (how, t))
+    c = connect(); c.sendall(b"GET /api/status HTTP/1.0\r\n\r\n"); out, how, t = rest(c, 6); check(Reply(out).status == 200 and how == "end" and t < 1, "HTTP/1.0 is told at once: %s after %.1f s" % (how, t))
+def test_dropped_connections():
+    tell("set webOpenLan 1"); old = held(); t = post("/api/login", {"password": ""}, Content_Type="application/json").j.get("token"); s = stream({"Authorization": "Bearer %s" % t}); s.recv(100); idle = connect(); idle.sendall(b"GET /half"); time.sleep(0.1)
+    post("/api/logout", Authorization="Bearer %s" % t); out, how, sec = rest(s, 6); check(how == "reset", "signing out drops the log: %s" % how)
+    s = stream(); s.recv(100); tell("quit"); a, b = rest(s, 3)[1], rest(idle, 3)[1]; check(a == b == "reset" and not held() - old, "the end of the application: %s, %s, %d hold the port" % (a, b, len(held() - old)))
+    tell("start"); check(until(lambda: tell("state").startswith("true")), "opens again: " + tell("state"))
+def test_port_of_the_last_run():
+    tell("stop"); calls(); tell("busy 3500"); t = time.time(); tell("start"); check(until(lambda: tell("reopening") == "true") and tell("state").endswith(" -"), "waits without an error: " + tell("state"))
+    check(until(lambda: tell("state").startswith("true"), 8) and time.time() - t < 6.5 and tell("reopening") == "false", "open %.1f s after a port that was held for 3.5 s" % (time.time() - t)); n = calls().count("refused"); check(2 <= n <= 4, "asked %d times" % n)
+    tell("stop"); tell("busy 60000"); tell("start"); until(lambda: tell("reopening") == "true"); tell("stop"); time.sleep(2); check(tell("reopening") == "false" and tell("state").startswith("false false false"), "turning it off ends the waiting: " + tell("state")); tell("busy 0"); tell("start"); until(lambda: tell("state").startswith("true"))
 def test_restart():
     calls(); tell("break"); check(until(lambda: not tell("state").startswith("true")), "port is lost"); check(until(lambda: tell("state").startswith("true"), 4) and post("/is_running").status == 200, "comes back after the port was lost: " + tell("state"))
     c = calls(); check("keep off" not in c, "stays awake meanwhile: %s" % c)

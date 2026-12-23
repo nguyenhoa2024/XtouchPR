@@ -10,7 +10,7 @@ protocol ObservableObject: AnyObject {}
 @propertyWrapper struct Published<Value> { var wrappedValue: Value; init(wrappedValue: Value) { self.wrappedValue = wrappedValue } }
 
 // MARK: Network
-enum NWError: Error, LocalizedError { case posix(Int32); var reason: String { errorDescription ?? "" }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
+enum NWError: Error, LocalizedError { case posix(Int32); var reason: String { errorDescription ?? "" }; var inUse: Bool { if case .posix(let e) = self { return e == EADDRINUSE }; return false }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
 struct IPv4Address: CustomStringConvertible { let text: String; var description: String { text } }
 struct IPv6Address: CustomStringConvertible { let text: String; var description: String { text }; var asIPv4: IPv4Address? { nil } }
 enum NWEndpoint {
@@ -72,6 +72,8 @@ final class NWConnection {
             if case .contentProcessed(let done) = completion { self.queue?.async { done(failure) } }
         }
     }
+    /// A reset (RST), as on the device: nothing of the connection stays behind.
+    func forceCancel() { var l = linger(l_onoff: 1, l_linger: 0); lock.lock(); let live = !cancelled; lock.unlock(); if live { setsockopt(fd, SOL_SOCKET, SO_LINGER, &l, socklen_t(MemoryLayout<linger>.size)) }; cancel() }
     /// Everything `send` has confirmed still goes out. Unread input turns the end into a reset, as TCP does.
     func cancel() {
         lock.lock(); let first = !cancelled; cancelled = true; lock.unlock()
@@ -79,12 +81,13 @@ final class NWConnection {
         write(wake[1], "x", 1)
         input.async { self.output.async { close(self.fd); close(self.wake[0]); close(self.wake[1]); Self.openLock.lock(); Self.open -= 1; Self.openLock.unlock(); self.queue?.async { self.stateUpdateHandler?(.cancelled) } } }
     }
-    func forceCancel() { cancel() }
 }
 
 final class NWListener {
     enum State { case setup, waiting(NWError), ready, failed(NWError), cancelled }
     nonisolated(unsafe) static weak var last: NWListener?
+    /// "Address in use" until this uptime, as while connections of the last run are remembered.
+    nonisolated(unsafe) static var busyUntil = 0.0
     var stateUpdateHandler: ((State) -> Void)?, newConnectionHandler: ((NWConnection) -> Void)?
     private(set) var port: NWEndpoint.Port?
     private let fd: Int32, wanted: UInt16
@@ -97,6 +100,7 @@ final class NWListener {
     }
     func start(queue: DispatchQueue) {
         self.queue = queue
+        if ProcessInfo.processInfo.systemUptime < Self.busyUntil { mock_call("refused"); queue.async { self.stateUpdateHandler?(.failed(.posix(EADDRINUSE))) }; return }
         var a = sockaddr_in(); a.sin_family = sa_family_t(AF_INET); a.sin_port = wanted.bigEndian; a.sin_addr.s_addr = 0
         let ok = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
         guard ok == 0, listen(fd, 256) == 0 else { let e = errno; queue.async { self.stateUpdateHandler?(.failed(.posix(e))) }; return }
@@ -244,7 +248,7 @@ enum MocShared { nonisolated(unsafe) static var status = MocStatus(); static fun
     static func read(_ done: @escaping (MocStatus) -> Void) { let s = status; DispatchQueue.global().async { done(s) } }
 }
 enum LaunchClock { static var all: [String: Double] { [:] } }
-final class NetServices { nonisolated(unsafe) static let shared = NetServices(); static var ports: NetPorts { NetPorts() }; func reload() {} }
+final class NetServices { nonisolated(unsafe) static let shared = NetServices(); static var ports: NetPorts { NetPorts() }; func reload() {}; func stopAll() {} }
 
 enum Admission: Equatable { case accepted, deferred, rejected(String); var refusal: String? { if case .rejected(let r) = self { return r }; return nil } }
 /// A script "runs" until it is stopped; "short" ones end at once.

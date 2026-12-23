@@ -273,6 +273,7 @@
 "Đang chạy · cổng %@" = "Running · port %@";
 "Đang có tác vụ khác." = "Another task is running.";
 "Đang gửi lịch cho hệ thống…" = "Submitting the schedule to the system…";
+"Đang mở lại cổng…" = "Opening the port again…";
 "Đang mở cổng…" = "Opening the port…";
 "Đang xử lý" = "Working";
 "Điều khiển" = "Control";

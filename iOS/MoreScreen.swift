@@ -71,6 +71,7 @@ struct MoreScreen: View {
                 Text(tr("Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”.")).font(.footnote).foregroundColor(.secondary)
             }
             if let e = server.lastError { Text(e).font(.footnote).foregroundColor(.red) }
+            else if server.reopening { Text(tr("Đang mở lại cổng…")).font(.footnote).foregroundColor(.secondary) }
         } header: { Text(tr("Từ xa")) } footer: {
             Text(tr("Bật công tắc để:\n- Mở trang điều khiển và WebDAV trên máy tính.\n- Gửi tệp vào thiết bị qua Wi-Fi."))
         }
@@ -178,7 +179,11 @@ struct MoreScreen: View {
         let id = AppNotices.shared.begin(tr("Đang khởi động lại dịch vụ…"))
         Task {
             // Said once the port is really open again.
-            for turn in 0 ..< 80 { try? await Task.sleep(nanoseconds: 100_000_000); if turn > 1, server.running || server.lastError != nil { break } }
+            for turn in 0 ..< 500 {
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                if turn > 1, server.running || server.lastError != nil { break }
+                if turn > 80, !server.reopening, !server.starting { break }
+            }
             if server.running { AppNotices.shared.finish(id, .done, tr("Đã khởi động lại dịch vụ.")) }
             else { AppNotices.shared.finish(id, .failed, server.lastError ?? tr("Dịch vụ chưa chạy lại được.")) }
         }
