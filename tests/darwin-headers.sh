@@ -9,7 +9,7 @@ H=${MOC_DARWIN_INCLUDE:-}
 command -v clang > /dev/null || { echo "DARWIN HEADERS SKIPPED (no clang)"; exit 0; }
 R=$(clang -print-resource-dir) || exit 1
 ok=0 bad=0 skipped=""
-for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c third_party/{alien,luasec,libyaml,lyaml,lua-zlib,libzip,lua-zip,lua-archive,mbedtls/library}/*.c; do
+for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c third_party/{alien,luasec,libyaml,lyaml,libzip,lua-zip,lua-archive,mbedtls/library}/*.c; do
   case "$f" in
     iOS/HID.c|iOS/CompatTouchWatch.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
     */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)

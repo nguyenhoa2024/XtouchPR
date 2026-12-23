@@ -310,8 +310,7 @@ local function lines_of(p)
   return l, sep
 end
 local function lines_put(p, l, sep)
-  local eol = '\n' for _, v in ipairs(sep) do if v ~= '' then eol = v break end end
-  local out = {} for i, v in ipairs(l) do out[2 * i - 1] = v out[2 * i] = (sep[i] ~= nil and (sep[i] ~= '' or (i == #l and v ~= ''))) and sep[i] or eol end
+  local out = {} for i, v in ipairs(l) do out[2 * i - 1] = v out[2 * i] = (i == #l and sep[i] == '' and v ~= '') and '' or '\r\n' end            -- as the original: every line break becomes CR LF (an empty last line keeps its own, or it would be lost)
   return file.write(p, table.concat(out))
 end
 local function lines_edit(p, fn, edit)                                   -- tệp chưa có: coi như rỗng (thư mục chưa có thì ghi sẽ báo lỗi)
@@ -326,7 +325,7 @@ local MAX_LINE = 5000000
 local function insert(l, sep, n, add_)
   local count = #l if n > MAX_LINE then return 'số dòng quá lớn' end
   if n > count then
-    local open = count > 0 and sep[count] == '' if open then sep[count] = nil end                -- tệp không kết bằng dấu xuống dòng thì vẫn vậy
+    local open = count == 0 or sep[count] == '' if open then sep[count] = nil end                -- tệp không kết bằng dấu xuống dòng thì vẫn vậy
     for i = count + 1, n - 1 do l[i] = '' end table.move(add_, 1, #add_, n, l) if open then sep[#l] = '' end return
   end
   table.move(l, n, count, n + #add_) table.move(sep, n, count, n + #add_)
@@ -351,7 +350,7 @@ function file.remove_line(p, n) return lines_edit(p, 'file.remove_line', functio
   n = line_no(n, #l, 'file.remove_line') if not l[n] then return 'không có dòng đó' end
   local open = sep[#l] == '' table.remove(sep, n) local gone = table.remove(l, n) if open and #l > 0 then sep[#l] = '' end return nil, gone end) end
 function file.set_lines(p, a, b)                                         -- (tệp, bảng dòng) ghi cả tệp; dạng cũ (tệp, dòng đầu, bảng dòng) vẫn nhận
-  if b == nil then return lines_edit(p, 'file.set_lines', function(l, sep) local t = list_of(a, 2, 'file.set_lines') for i = #l, 1, -1 do l[i] = nil end for i = #sep, 1, -1 do sep[i] = nil end table.move(t, 1, #t, 1, l) end) end
+  if b == nil then return lines_edit(p, 'file.set_lines', function(l, sep) local t = list_of(a, 2, 'file.set_lines') for i = #l, 1, -1 do l[i] = nil end for i = #sep, 1, -1 do sep[i] = nil end table.move(t, 1, #t, 1, l) if #l > 0 then sep[#l] = '' end end) end
   local t = list_of(b, 3, 'file.set_lines')
   return lines_edit(p, 'file.set_lines', function(l) local n = line_no(a, #l, 'file.set_lines') if n < 1 or n + #t - 1 > #l then return 'không có dòng đó' end table.move(t, 1, #t, n, l) end)
 end
@@ -438,6 +437,7 @@ end)
 do
   local raw, now, YIELD = sys.msleep, P.elapsed, {}
   local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 0, 0, nil, false
+  local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
   local function newid() nid = nid + 1 return nid end
   local function need(fn, what) if type(fn) ~= 'function' then error(what .. ': cần hàm', 3) end end
   local function ids(t) local l = {} for id in next, t do l[#l + 1] = id end table.sort(l) return l end
@@ -461,7 +461,7 @@ do
     else t.wake = y == YIELD and wake or now() end
   end
   local function round()
-    local t0 = now()
+    local t0 = now() if center then center() end
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
         if t.every then t.due = t0 + t.every else timers[id] = nil end t.task = spawn(t.fn, nil) end end
@@ -474,18 +474,19 @@ do
     for _, id in ipairs(ids(tasks)) do local t = tasks[id] if t and t0 >= t.wake then step(id, t) end end
   end
   local function pump()
-    if pumping then return end
+    if pumping or off then return end
     pumping = true local ok, e = pcall(round) pumping = false
     if not ok then error(e, 0) end
   end
   local function idle() return next(tasks) == nil and next(timers) == nil and next(events) == nil end
   local function pause(limit)                                                          -- ngủ tới việc gần nhất, không quá limit
-    local due, t0 = limit, now() if next(events) then due = math.min(due, 5) end
+    local due, t0 = limit, now() if next(events) then due = math.min(due, 5) end if strict then due = math.min(due, 1) end
     for _, t in next, tasks do due = math.min(due, t.wake - t0) end for _, t in next, timers do due = math.min(due, t.due - t0) end
     if due > 0 then raw(math.max(due, 0.2)) end
   end
   function sys.msleep(ms)
     local n = tonumber(ms) if not n then return raw(ms) end if n ~= n then n = 0 end
+    if off or blocking then return raw(n) end
     if cur ~= 0 then
       if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now() + n) return end
       return raw(n)                                                                    -- coroutine riêng của script lồng trong tác vụ: không nhường nhầm cho nó
@@ -539,6 +540,13 @@ do
   function thread.timer_stop(id) if not timers[id] then return false end timers[id] = nil return true end
   local function pending() return #ids(tasks) + #ids(timers) end
   function thread.pump() pump() return pending() end
+  -- Names of the original outside its handbook; what they do there could not be compared (docs/COMPAT-STD.md).
+  function thread.disable() off = true end function thread.disabled() return off end                                       -- no other task runs from here on
+  function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
+  function thread.set_strict_sleep(on) strict = on ~= false end
+  function thread.set_daemon(id, on) if type(id) ~= 'number' then id, on = cur, id end local t = tasks[id] if not t then return false end t.daemon = on ~= false return true end      -- the script may end while it runs
+  function thread.center_loop_set(fn) if fn ~= nil then need(fn, 'thread.center_loop_set') end center = fn end             -- called before every round of the scheduler
+  function thread.notify(id) local t = tasks[id] if not t then return false end t.wake = 0 return true end                 -- ends the current sleep of a task
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
     local t0 = now() ms = tonumber(ms) or 0 if ms <= 0 then ms = math.huge end
@@ -547,7 +555,8 @@ do
   timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
     after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
   local function once() for _, t in next, timers do if not t.every then return true end end end
-  P.finish(function() while next(tasks) or next(events) or once() do pump() pause(20) end end)
+  local function busy() for _, t in next, tasks do if not t.daemon then return true end end end
+  P.finish(function() while not off and (busy() or next(events) or once()) do pump() pause(20) end end)
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------

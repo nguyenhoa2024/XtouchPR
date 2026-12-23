@@ -107,7 +107,7 @@ int main(void){
         "assert(json.encode(42)=='42')\n"
         "assert(json.encode('a\"b\\n')=='\"a\\\\\"b\\\\n\"')\n"
         "assert(json.encode({1,2,3})=='[1,2,3]')\n"
-        "assert(json.encode({})=='{}' and json.encode(json.decode('[]'))=='{}')\n"
+        "assert(json.encode({})=='{}' and json.encode(json.decode('[]'))=='[]')\n"
         /* json pretty (arg 2): true->2 space, số->n space; rỗng giữ nén; round-trip giữ dữ liệu */
         "assert(json.encode({1,2},2)=='[\\n  1,\\n  2\\n]')\n"
         "assert(json.encode({a=1},2)=='{\\n  \\\"a\\\": 1\\n}')\n"
@@ -138,7 +138,7 @@ int main(void){
         "local v2=json.decode('[1,2')\n"
         "assert(v2==nil)\n"
         /* lồng quá sâu bị từ chối (không tràn stack C) */
-        "assert(json.decode(string.rep('[',501)..string.rep(']',501))==nil and json.decode(string.rep('[',500)..string.rep(']',500)))\n"
+        "assert(json.decode(string.rep('[',1001)..string.rep(']',1001))==nil and json.decode(string.rep('[',1000)..string.rep(']',1000)))\n"
         /* roundtrip bảng hỗn hợp */
         "local back=json.decode(json.encode({name='moc',nums={10,20,30},flag=true}))\n"
         "assert(back.name=='moc' and back.nums[2]==20 and back.flag==true)\n"
@@ -410,7 +410,7 @@ int main(void){
         "assert(type(os.clock())=='number' and os.clock()>=0)\n"
         "assert(type(os.date('%Y'))=='string')\n"
         /* os/io/debug như gốc 5.3 trong phạm vi app: GỠ execute/tmpname/setlocale/io.popen; exit = kết thúc SCRIPT */
-        "assert(os.execute==nil and os.setlocale==nil and os.tmpname==nil and io.popen==nil)\n"
+        "assert(type(os.execute)=='function' and type(os.setlocale)=='function' and type(os.tmpname)=='function' and type(io.popen)=='function')\n"
         "assert(type(os.remove)=='function' and type(os.rename)=='function' and type(os.getenv)=='function' and type(os.exit)=='function')\n"
         "do local d=os.getenv('MOC_IO_DIR') assert(d, 'MOC_IO_DIR') local p=d..'/io-a.txt'\n"
         "  local f=assert(io.open(p,'w')) f:write('x1\\n','x2\\n') f:close()\n"
@@ -419,9 +419,9 @@ int main(void){
         "  assert(os.rename(p, d..'/io-b.txt')) assert(io.open(p)==nil) assert(os.remove(d..'/io-b.txt'))\n"
         "  assert(select('#', io.open(d..'/none/x.txt','r'))==3, 'io.open lỗi trả nil,msg,code') end\n"
         "assert(type(debug)=='table' and type(debug.traceback)=='function' and type(debug.getinfo)=='function')\n"
-        "assert(debug.sethook==nil and debug.gethook==nil and debug.setlocal==nil and debug.getregistry==nil and debug.setupvalue==nil)\n"
+        "for _,n in ipairs{'sethook','gethook','setlocal','getlocal','getregistry','getupvalue','setupvalue','getmetatable','setmetatable','upvalueid','upvaluejoin'} do assert(type(debug[n])=='function',n) end\n"
         "assert(debug.getinfo(1,'S').source ~= nil and debug.traceback('t'):find('t'))\n"
-        "do local ok,e=pcall(load, string.dump(function() end)) assert(not ok or e==nil, 'vẫn chặn bytecode') end\n"
+        "do local bc=string.dump(function() return 7 end) assert(load(bc)()==7) assert(load(bc..'x')==nil and load('\\27Lua')==nil, 'only bytecode this script made') end\n"
         /* thread (hợp tác trên coroutine) + timer */
         "local tco=thread.create(function(a) local b=thread.yield(a+1) return b*2 end)\n"
         "local tk1,tv1=thread.resume(tco,10) assert(tk1 and tv1==11)\n"
@@ -468,11 +468,11 @@ int main(void){
         "assert(type(require)=='function' and type(package.preload)=='table','require/package')\n"
         "local _lfs=require('lfs'); assert(type(_lfs.attributes)=='function','require lfs')\n"
         "local u=require('posix.unistd'); assert(u.getpid()>0,'posix.unistd.getpid')\n"
-        "local st=require('posix.sys.stat'); assert(st.stat('.').type=='directory','posix stat .')\n"
-        "local tm=require('posix.time'); assert(tm.time()>0 and type(tm.gettimeofday().tv_sec)=='number','posix.time')\n"
+        "local st=require('posix.sys.stat'); assert(st.S_ISDIR(st.stat('.').st_mode)~=0,'posix stat .')\n"
+        "local tm=require('posix.time'); assert(tm.time()>0 and type(require('posix.sys.time').gettimeofday().tv_sec)=='number','posix.time')\n"
         "local P=require('posix'); assert(type(P.getpid)=='function' and type(P.stat)=='function','posix gộp')\n"
         "assert(require('lfs')==_lfs,'require cache (loaded)')\n"
-        "assert(select(1,pcall(require,'posix.fcntl'))==false,'module không back được phải lỗi rõ ràng')\n"
+        "assert(type(require('posix.fcntl').open)=='function','posix.fcntl')\n"
         "assert(select(1,pcall(require,'socket'))==false,'module OOS (socket) phải lỗi, không giả lập')\n"
         /* REPL crypto/base64 (subset openssl) thực hoạt động */
         "assert(crypto.digest('sha1','abc')=='a9993e364706816aba3e25717850c26c9cd0d89d','crypto.digest sha1')\n"

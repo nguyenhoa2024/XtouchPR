@@ -303,6 +303,9 @@ fi
 # LUA_USE_APICHECK: vi phạm hợp đồng stack của API Lua (vd. R16-01) thành assert thay vì hỏng bộ nhớ âm thầm.
 cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/ctlflow"
 "$dir/ctlflow" | tail -1 | grep -q "CTLFLOW OK"
+# Stop reaches every waiting call of Lua/compat/std*, a script leaves environment, signals, limits, folder and children as they were, and ending "the process" ends the script only.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/stdstop.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stdstop"
+mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "STDSTOP OK"
 echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + luồng chuẩn được bảo vệ (engine cục bộ)"
 
 # 3x) FileDownload (tên an toàn/URL/không ghi đè) + DocumentTools (tìm/thay thường + regex) — Foundation thuần, swiftc THẬT.

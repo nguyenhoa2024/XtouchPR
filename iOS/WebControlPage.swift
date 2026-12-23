@@ -201,6 +201,10 @@ enum WebControlPage {
     <li>cffi-lua 0.2.4 — MIT</li>
     <li>alien 0.7.1 — MIT</li>
     <li>lua-spawn b2f1629 — MIT</li>
+    <li>luaposix 36.3 — MIT</li>
+    <li>LuaFileSystem 1.8.0 — MIT</li>
+    <li>lua-cjson 2.1.0.11 — MIT</li>
+    <li>bit32 5.3.6 — MIT</li>
     <li>LuaPanda 3.3.1 — BSD-3-Clause</li>
     <li>copas 4.7.1 — MIT</li>
     <li>binaryheap 0.4 — MIT</li>

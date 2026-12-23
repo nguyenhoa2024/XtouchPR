@@ -51,8 +51,8 @@ eq(file.attrs(dir .. 'q/s', 'permissions'), 'rwxr-x---') eq(file.attrs(dir .. 'q
 local form = http.table_to_form_urlencoded eq(form { arr = { 12, nil, 'x' } }, 'arr%5B0%5D=12&arr%5B2%5D=x') eq(form { u = { 1, 2, ten = 'A' } }, 'u%5B0%5D=1&u%5B1%5D=2&u%5Bten%5D=A') eq(form { a = { b = { 1 } }, c = 2 }, 'a%5Bb%5D%5B0%5D=1&c=2')
 
 -- line editing: nil content is an error, the file is unchanged
-local p = dir .. 'dong' file.write(p, 'một\nhai\n') bad('set_line', 'file.set_line: đối số 3', file.set_line, p, 1, nil) bad('insert_line', 'file.insert_line: đối số 3', file.insert_line, p, 2, nil) bad('insert_lines', 'file.insert_lines: đối số 3', file.insert_lines, p, 2, nil)
-eq(file.read(p), 'một\nhai\n') assert(file.insert_line(p, 'ba') and file.set_line(p, 1, 11)) eq(file.read(p), '11\nhai\nba\n')
+local p = dir .. 'dong' file.write(p, 'một\nhai\n') bad('set_line', 'file.set_line: đối số 3', file.set_line, p, 1, nil) bad('insert_line', 'file.insert_line: đối số 3', file.insert_line, p, 2, nil) bad('insert_lines', "bad argument #3(lines) to 'file.insert_lines'", file.insert_lines, p, 2, nil)
+eq(file.read(p), 'một\nhai\n') assert(file.insert_line(p, 'ba') and file.set_line(p, 1, 11)) eq(file.read(p), '11\r\nhai\r\nba\r\n')      -- as the original: every line break becomes CR LF
 
 -- rotate_xy returns integers as documented
 for o = 0, 3 do local a, b = screen.rotate_xy(100, 200, o) eq(math.type(a), 'integer') eq(math.type(b), 'integer') local c, e = screen.unrotate_xy(a, b, o) eq(c, 100) eq(e, 200) end eq(math.type((screen.rotate_xy(1.5, 2, 0))), 'float')

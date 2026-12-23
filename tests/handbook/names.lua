@@ -39,7 +39,6 @@ local T = {
   ['globals'] = { 'XXT_HOME_PATH', 'XXT_RES_PATH', 'XXT_SCRIPTS_PATH', 'XXT_LUA_PATH', 'XXT_LIB_PATH', 'XXT_LOG_PATH', 'XXT_MODELS_PATH', 'XXT_TESSDATA_PATH', 'IS_TROLLSTORE_EDITION' },
 }
 local THIEU = {
-  ['os.execute'] = 'iOS không có shell; bản TrollStore của XXTouch cũng không có',
 }
 local ORT = 'phiên suy luận ONNX cần thư viện ONNX Runtime'
 onnxruntime = require('onnxruntime')
