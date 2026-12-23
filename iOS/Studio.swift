@@ -169,6 +169,7 @@ struct Studio: View {
         Section(tr("2 · Lua")) {
             editorRows
             toolRows
+            syntaxRow
             previewRows
             saveRows
         }
@@ -183,7 +184,8 @@ struct Studio: View {
             editorBox
             saveFileRow
             engineRows
-            if working || !output.isEmpty { resultRows }
+            syntaxRow
+            resultRows
         }
         Section(tr("Công cụ soạn thảo")) {
             Toggle(tr("Chỉ đọc"), isOn: $readOnly)
@@ -194,7 +196,10 @@ struct Studio: View {
             Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
         }
         StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working, title: tr("Thử mã với ảnh hoặc văn bản"))
-        Section { Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded) }
+        Section {
+            Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
+            resultRows                                               // the same result again: the one at the code is out of sight from here
+        }
     }
     @ViewBuilder private var resultRows: some View {
         if working { ProgressView() }
@@ -239,6 +244,8 @@ struct Studio: View {
             EditorPanel(script: editable, width: indent, locked: locked)
         }
         NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
+    }
+    private var syntaxRow: some View {
         Button(tr("Kiểm tra cú pháp")) {
             let source = script
             Task { let e = await Task.detached { LuaRunner.syntaxError(source) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
