@@ -8,6 +8,7 @@ local tointeger=math.tointeger
 -- ---------- options, input, output ----------
 local function die(msg,code) error({more=msg,code=code},0) end           -- ends the command; `def` prints the message
 local function q(s) return "'"..tostring(s).."'" end
+local function qf(p) return p:find('[^%w_./,:@%%+=~-]') and q(p) or p end                     -- a file name in front of a message: quoted when it has unusual characters
 local function why(e) return (tostring(e):match('[^:]*$'):gsub('^%s+','')) end       -- the system's words without the path
 -- getopt_long. short: "ab:c::#" ("#" = "-5" is a value of its own), "+" in front: the first operand ends the options. long: "name width:=w color::" (=w: the same as -w).
 local function getopt(x,v,short,long)
@@ -107,7 +108,7 @@ local function each(x,a,fn,msg)                                           -- fn(
     tick()
     local r<close>,e=source(x,p)
     if r then fn(r,a[1] and p)
-    else x.err((msg or '%s: %s'):format(p,e)) end
+    else x.err((msg or '%s: %s'):format(msg and p or qf(p),e)) end
   end
 end
 local function slurp(x,p)                                                 -- a whole file, "-" = stdin
@@ -147,8 +148,9 @@ end
 local function count(s,max) local n=type(s)=='string' and s:match('^%d+$') and tointeger(s) if n and n<=(max or math.maxinteger) then return n end end
 local UNIT={[''] = 1,b=512,c=1,w=2}
 for i,k in ipairs{'K','M','G','T','P','E'} do UNIT[k],UNIT[k..'iB'],UNIT[k..'B']=1<<10*i,1<<10*i,tointeger(1000.0^i) end
-UNIT.k,UNIT.kB,UNIT.m=UNIT.K,UNIT.KB,nil
-local function bytes(s)                                                   -- "10", "4K", "1MB", "2x512"
+UNIT.k,UNIT.kB=UNIT.K,UNIT.KB
+local function bytes(s,plain)                                             -- "10", "4K", "1MB", "2x512", "3b"; plain: without the units and products of dd
+  if plain and s:find('[xbcw]') then return end
   local n=1
   for part in (s..'x'):gmatch('(.-)x') do
     local d,u=part:match('^(%d+)(%a*)$')
@@ -270,6 +272,7 @@ do  -- expand, unexpand
             end
             p=p+1
           end
+          if #pend>1 and one then pend[1]='\t' end
           l=concat(t)..concat(pend)
         end
         x.out(nl and l..'\n' or l)
@@ -603,7 +606,7 @@ def('csplit','b:f:kn:sqz','suffix-format:=b prefix:=f keep-files=k digits:=n sil
           if to>#list+1 then put(#list+1) finish() if p.times==math.huge then return end lost('line number out of range') end
           put(to) finish()
           if f['suppress-matched'] then pos=pos+1 elseif pos>#list then if p.times==math.huge then return end lost('line number out of range') end
-          cur=to
+          cur=pos-1
         else
           if not p.skip then out_={} end
           local hit
@@ -795,7 +798,7 @@ do  -- numfmt
       p=p:sub(gap+1)
       local sign,int,frac,rest=p:match('^(%-?)(%d*)(%.?%d*)(.*)$')
       local msg
-      if int=='' and (frac=='' or frac=='.') then msg='invalid number: '..q(p)
+      if int=='' and frac=='' or frac=='.' then msg='invalid number: '..q(p)
       elseif #int:gsub('^0+','')>27 then msg='value too large to be converted: '..q(p) end
       local v,places=0,0
       if not msg then
@@ -814,7 +817,7 @@ do  -- numfmt
             v=v*(base+0.0)^k places=0
             if not msg and #more>used then msg='invalid suffix in input '..q(p)..': '..q(more:sub(used+1)) end
           end
-        end
+        elseif from=='iec-i' then msg="missing 'i' suffix in input: "..q(p)..' (e.g Ki/Mi/Gi)' end
       end
       if msg then
         if bad=='abort' then die(msg,2) end
@@ -1021,13 +1024,16 @@ do  -- pr
     local tabw=f.i and f.i~=true and tonumber(f.i:match('%d+$')) or 8
     local intab,inw='\t',8
     if f.e and f.e~=true then local c,d=f.e:match('^(%D?)(%d*)$') intab=c~='' and c or intab inw=tonumber(d) or 8 end
-    local function clean(l)                                               -- one line of input as it is printed
-      if (many or f.e) and l:find(intab,1,true) then
+    local function clean(l,limit)                                         -- one line of input as it is printed, cut to the width of its column
+      if f.e and l:find(intab,1,true) then
         local t,col={},0
         for i=1,#l do local c=l:sub(i,i) if c==intab then local n=inw-col%inw t[#t+1]=(' '):rep(n) col=col+n elseif c=='\b' then t[#t+1]=c col=math.max(0,col-1) else t[#t+1]=c col=col+1 end end
         l=concat(t)
       end
       if f.v or f.c then l=l:gsub('[%c\127-\255]',function(c) local b=c:byte() if c=='\t' and not f.v or c=='\b' and not f.v then return c end if f.v or b>=128 then return ('\\%03o'):format(b) end return '^'..string.char(b~64) end) end
+      if not limit or #l<=limit and not l:find('\t',1,true) then return l end
+      local col=0
+      for i=1,#l do local c=l:byte(i) col=c==9 and (col//8+1)*8 or c==8 and math.max(0,col-1) or col+1 if col>limit then return l:sub(1,i-1) end end
       return l
     end
     local line_no=f.N and tointeger(f.N:match('^%-?%d+$') and tonumber(f.N)) or 1
@@ -1039,7 +1045,7 @@ do  -- pr
     end
     local function put(s)                                                 -- text; with tabs also its runs of spaces are written as tabs, and those at the end are left out
       if not tabs then x.out(s) col=col+#s return end
-      for gap_,w in s:gmatch('( *)([^ ]*)') do if w~='' then space(col+#gap_) x.out(w) col=col+#w end end
+      for gap_,w in s:gmatch('( *)([^ ]*)') do if w~='' then space(col+#gap_) x.out(w) col=col+#w:gsub('\t','') end end                       -- a tab of the text does not count, as in the original
     end
     local function number() local s=('%'..digits..'d'):format(line_no) line_no=line_no+1 return s:sub(-digits) end
     local function header(name,when,page)
@@ -1067,7 +1073,7 @@ do  -- pr
               x.out(sep) col=col+#sep
             else space(start) end
           end
-          if cut then c=c:sub(1,colw) end
+          c=clean(c,cut and colw)
           put(c)
         elseif f.m and i>1 then if cut then space(start-#sep) end if given then x.out(sep) col=col+#sep else space(start) end end
         start=start+colw+#sep
@@ -1088,7 +1094,7 @@ do  -- pr
       layout(n)
       local page,live=1,n
       local ended={}
-      local function row() local t,any={},false for i,r in ipairs(rs) do if not ended[i] then local l,nl=r:line() if nl or l~='' then t[i]=clean(l) any=true else ended[i]=true end end end return any and t end
+      local function row() local t,any={},false for i,r in ipairs(rs) do if not ended[i] then local l,nl=r:line() if nl or l~='' then t[i]=l any=true else ended[i]=true end end end return any and t end
       local t=row()
       while t do
         tick()
@@ -1114,8 +1120,8 @@ do  -- pr
           local list,feedpage={},false
           while l and #list<body*n do
             local i=l:find('\f',1,true)
-            if i then local rest=l:sub(i+1) if i>1 then list[#list+1]=clean(l:sub(1,i-1)) end if rest~='' then pending=rest end feedpage=true l=next_() break end
-            list[#list+1]=clean(l) l=next_()
+            if i then local rest=l:sub(i+1) if i>1 then list[#list+1]=l:sub(1,i-1) end if rest~='' then pending=rest end feedpage=true l=next_() break end
+            list[#list+1]=l l=next_()
           end
           header(f.h or name,when,page)
           local shown=0
@@ -1149,7 +1155,7 @@ do  -- ptx: an index of all words in their context, the usual output of the GNU 
     local mark=f.F or '/'
     local function set(p) if not p then return end local s,e=slurp(x,p) if not s then die(p..': '..e) end local t={} for _,w in ipairs((rows(s))) do t[f.f and w:upper() or w]=true end return t end
     local ignore,only=set(f.i),set(f.o)
-    local texts,occ={},{}
+    local texts,occ,longest={},{},0
     for k,p in ipairs(a[1] and a or {'-'}) do
       local s,e=slurp(x,p)
       if not s then die(p..': '..e) end
@@ -1177,6 +1183,7 @@ do  -- ptx: an index of all words in their context, the usual output of the GNU 
           local b,e=s:find('%a+',i)
           if not b or b>=last then break end
           local w=f.f and s:sub(b,e):upper() or s:sub(b,e)
+          longest=math.max(longest,e-b+1)
           if not (ignore and ignore[w]) and (not only or only[w]) then occ[#occ+1]={w=w,b=b,e=e+1,left=body,right=last,k=k,n=#occ,ref=ref} end
           i=e+1
         end
@@ -1188,7 +1195,7 @@ do  -- ptx: an index of all words in their context, the usual output of the GNU 
     local refw=0
     for _,o in ipairs(occ) do refw=math.max(refw,#(o.ref or '')) end
     local hasref=f.A or f.r
-    if f.A and not f.R then refw=refw+1 end
+    if f.A and not f.R and a[1] and a[1]~='-' then refw=refw+1 end
     if hasref and not f.R then width=math.max(0,width-refw-gap) end
     local half=width//2
     local beforew,keyw=math.max(0,half-gap-2*#mark),half-2*#mark
@@ -1204,10 +1211,11 @@ do  -- ptx: an index of all words in their context, the usual output of the GNU 
       local keycut=mark~='' and kend<o.right
       kend=backward(kend,o.b)
       local lstart=o.left
+      if o.b-lstart>half+longest then lstart=step(o.b-half-longest,o.b) end
       local bs,be=lstart,backward(o.b,lstart)
       while bs+beforew<be do bs=step(bs,be) end
       local beforecut=mark~='' and backward(bs,1)>o.left
-      bs=math.min(forward(bs),be)
+      bs=forward(bs)                                                      -- may pass the end: that makes room for the text behind the word
       local tailw,ts,te,tailcut=beforew-(be-bs)-gap,1,1,false
       if tailw>0 then
         ts=forward(kend) te=ts cur=te
@@ -1327,9 +1335,11 @@ do  -- md5sum … b2sum
           else x.out(esc..h..(f.b and ' *' or '  ')..p..eol) end
         end)
       end
+      local single
       each(x,a,function(r,list)
-        list=list and list~='-' and list or 'standard input'
+        list=list and list~='-' and qf(list) or "'standard input'"
         local wrong,unread,mismatch,good,seen,n=0,0,0,false,false,0
+        local kind=name=='b2sum' and 'BLAKE2' or label
         for _,l in r:records() do
           n=n+1 tick()
           l=l:gsub('\r$','')
@@ -1338,14 +1348,19 @@ do  -- md5sum … b2sum
             local h,p,bits
             p,h=rest:match('^'..label..'%-?%d* ?%((.*)%) ?= ?(%x+)$')
             if p then bits=rest:match('^'..label..'%-(%d+)') if name~='b2sum' and bits then h=nil end
-            else h,p=rest:match('^(%x+) [ *](.+)$') if not h then h,p=rest:match('^(%x+) (.+)$') end end
+            else
+              local h1,one,p1=rest:match('^(%x+) ([ *]?)(.+)$')
+              if h1 and #h1~=size*2 and name~='b2sum' then h1=nil end
+              if h1 and one=='' then if single~=false then single=true h,p=h1,p1 end                           -- "hash name": the first line decides between the two forms
+              elseif h1 then if single then h,p=h1,one..p1 else single=false h,p=h1,p1 end end
+            end
             if h and (name=='b2sum' and #h%2==0 and #h>0 and #h<=128 and (not bits or #h*4==tonumber(bits)) or #h==size*2) then
               seen=true
               if esc~='' then p=p:gsub('\\(.)',{n='\n',['\\']='\\'}) end
               local s<close>,e=source(x,p)
               if not s then
                 if not (f['ignore-missing'] and not sattr(p)) then
-                  x.err(p..': '..e) unread=unread+1
+                  x.err(qf(p)..': '..e) unread=unread+1
                   if not f.status then x.out(p..': FAILED open or read\n') end
                 end
               else
@@ -1355,11 +1370,11 @@ do  -- md5sum … b2sum
               end
             else
               wrong=wrong+1
-              if f.w then x.err(list..': '..n..': improperly formatted '..label:gsub('b$','b')..' checksum line',x.code) end
+              if f.w then x.err(list..': '..n..': improperly formatted '..kind..' checksum line',x.code) end
             end
           end
         end
-        if not seen then return x.err(list..': no properly formatted '..label..' checksum lines found') end
+        if not seen then return x.err(list..': no properly formatted '..kind..' checksum lines found') end
         if not f.status then
           local function warn(k,one,many) if k>0 then x.err('WARNING: '..k..' '..(k==1 and one or many),x.code) end end
           warn(wrong,'line is improperly formatted','lines are improperly formatted')
@@ -1500,7 +1515,8 @@ def('dd',nil,nil,function(x,v)
     if v[i]=='--help' or v[i]=='--version' then x.out('Usage: dd [OPERAND]...\n') return end
     if v[i]~='--' then
       if not k or not (' if of bs ibs obs cbs count skip seek iseek oseek conv iflag oflag status '):find(' '..k..' ',1,true) then hint('unrecognized operand '..q(v[i])) end
-      o[k=='iseek' and 'skip' or k=='oseek' and 'seek' or k]=s
+      k=k=='iseek' and 'skip' or k=='oseek' and 'seek' or k
+      if o[k] and (k=='conv' or k:match('flag$')) then s=o[k]..','..s end o[k]=s
     end
   end
   local function flags(k,ok,what) local t={} for w in (o[k] or ''):gmatch('[^,]+') do if not (' '..ok..' '):find(' '..w..' ',1,true) then hint('invalid '..what..': '..q(w)) end t[w]=true end return t end
@@ -1541,12 +1557,12 @@ def('dd',nil,nil,function(x,v)
   end
   if skip>0 then
     if r.mine and r.file:seek('end') and attr(o['if'],'mode')=='file' then
-      if skip>(attr(o['if'],'size') or 0) then x.err(q(o['if'])..': cannot skip to specified offset',0) end
+      if skip>(attr(o['if'],'size') or 0) and o.status~='none' then x.err(o['if']..': cannot skip to specified offset',0) end
       r.file:seek('set',skip)
     else
       if r.mine then r.file:seek('set',0) end
       local left=skip
-      while left>0 do tick() local s=take(r,math.min(left,65536)) if s=='' then x.err("'standard input': cannot skip to specified offset",0) break end left=left-#s end
+      while left>0 do tick() local s=take(r,math.min(left,65536)) if s=='' then if o.status~='none' then x.err("'standard input': cannot skip to specified offset",0) end break end left=left-#s end
     end
   end
   local got,put,odd=0,0,nil
@@ -1556,9 +1572,9 @@ def('dd',nil,nil,function(x,v)
     local s=take(r,limit and math.min(step,limit-got) or step)
     if s=='' then break end
     got=got+#s
+    if conv.sync and #s%ibs~=0 and got%ibs~=0 then s=s..('\0'):rep(ibs-got%ibs) end
     if conv.swab then s=s:gsub('(.)(.)','%2%1') end
     if conv.ucase then s=s:upper() elseif conv.lcase then s=s:lower() end
-    if conv.sync and #s%ibs~=0 and got%ibs~=0 then s=s..('\0'):rep(ibs-got%ibs) end
     put=put+#s
     dest(s)
   end
@@ -1580,7 +1596,7 @@ def('truncate','cor:s:','no-create=c io-blocks=o reference:=r size:=s',function(
   local op,n
   if f.s then
     local m,s=f.s:match('^%s*([+%-<>/%%]?)%s*(.*)$')
-    op=m n=bytes(s) if not n then die('Invalid number: '..q(f.s:gsub('^%s*[<>/%%]?',''))) end
+    op=m n=bytes(s:gsub('^%d+[mgt]',string.upper),true) if not n then die('Invalid number: '..q(f.s:gsub('^%s*[<>/%%]?',''))) end
     if (op=='/' or op=='%') and n==0 then die('division by zero') end
   end
   if f.r and f.s and op=='' then hint('you must specify a relative '..q('--size')..' with '..q('--reference')) end
@@ -1655,12 +1671,13 @@ end)
 
 -- ---------- files ----------
 local unistd=require('posix.unistd')
-local function modes(spec,old)                                            -- "644", "u=rw,go+r" -> mode, nil when it is none
+local function modes(spec,old,mask)                                       -- "644", "u=rw,go+r" -> mode, nil when it is none; mask: the umask, for clauses that name nobody
   if spec:match('^[0-7]+$') then local n=tonumber(spec,8) return n<=4095 and n or nil end
   local m=old
   for clause in (spec..','):gmatch('(.-),') do
     local who,ops=clause:match('^([ugoa]*)([+=%-].*)$')
     if not who then return end
+    local keep=who=='' and mask or 0
     if who=='' or who:find('a') then who='ugo' end
     for op,what in ops:gmatch('([+=%-])([^+=%-]*)') do
       if not what:match('^[rwxXst]*$') and not what:match('^[ugo]$') then return end
@@ -1668,13 +1685,15 @@ local function modes(spec,old)                                            -- "64
         local shift=({u=6,g=3,o=0})[w]
         local bits=(what:find('r') and 4 or 0)|(what:find('w') and 2 or 0)|(what:find('[xX]') and 1 or 0)
         if what:match('^[ugo]$') then bits=m>>({u=6,g=3,o=0})[what]&7 end
-        if op=='=' then m=m&~(7<<shift)|bits<<shift elseif op=='+' then m=m|bits<<shift else m=m&~(bits<<shift) end
+        local set=bits<<shift&~keep
+        if op=='=' then m=m&~(7<<shift)|set elseif op=='+' then m=m|set else m=m&~set end
       end
     end
   end
   return m
 end
 local umask=require('posix.sys.stat').umask
+local function masked() local m=umask(18) umask(m) return m end
 local function hintless(x,s) die(s..'\n'..(x.name:match('diff') and x.name..': ' or '').."Try '"..x.name.." --help' for more information.") end
 local function operands(x,a,least,most)
   if #a<least then hintless(x,a[1] and 'missing operand after '..q(a[#a]) or 'missing operand') end
@@ -1692,14 +1711,14 @@ def('unlink','','',function(x,_,a)
 end)
 def('mkfifo','m:Z','mode:=m',function(x,f,a)
   operands(x,a,1)
-  local mode=f.m and (modes(f.m,438) or die('invalid mode'))
+  local mode=f.m and (modes(f.m,438,masked()) or die('invalid mode'))
   for _,p in ipairs(a) do
     local ok,e=require('posix.sys.stat').mkfifo(p,mode or 438)
     if not ok then x.err('cannot create fifo '..q(p)..': '..why(e)) elseif mode then sys.lchmod(p,mode) end
   end
 end)
 def('mknod','m:Z','mode:=m',function(x,f,a)
-  local mode=f.m and (modes(f.m,438) or die('invalid mode'))
+  local mode=f.m and (modes(f.m,438,masked()) or die('invalid mode'))
   local kind=a[2] and a[2]:sub(1,1)
   if kind and kind~='p' and #a<4 and #a>1 then hintless(x,'missing operand after '..q(a[#a])..'\nSpecial files require major and minor device numbers.') end
   if kind=='p' and a[3] then hintless(x,'extra operand '..q(a[3])..'\nFifos do not have major and minor device numbers.') end
@@ -1915,49 +1934,100 @@ def('locate','AbcieEl:n:qrswd:0','all=A basename=b wholename=w count=c ignore-ca
 end)
 
 do  -- diff3, sdiff
-  local function hunks(a,b)                                               -- Myers: list of {first,last in a, first,last in b}; last<first = nothing there
+  -- The changes between two lists of lines, as GNU diff finds them (the same middle point search and the same choice among equal lines): {first,last in a, first,last in b}…, last<first = nothing there.
+  local function hunks(a,b)
     local n,m=#a,#b
-    local p=1 while p<=n and p<=m and a[p]==b[p] do p=p+1 end
-    local e=0 while n-e>=p and m-e>=p and a[n-e]==b[m-e] do e=e+1 end
-    n,m=n-e-p+1,m-e-p+1
-    local t={}
-    if n==0 and m==0 then return t end
-    local ina,inb={},{}                                                   -- lines without a partner
-    if n>0 and m>0 then
-      local V,trace,done={[1]=0},{},nil
-      for d=0,math.min(n+m,2000) do
+    local ca,cb={[-1]=false},{[-1]=false}                                 -- changed lines, counted from 0
+    local lo,hi=0,0
+    while lo<n and lo<m and a[lo+1]==b[lo+1] do lo=lo+1 end
+    while hi<n-lo and hi<m-lo and a[n-hi]==b[m-hi] do hi=hi+1 end
+    for i=0,n do ca[i]=false end for i=0,m do cb[i]=false end
+    local ina,inb={},{}
+    for i=lo,n-hi-1 do ina[a[i+1]]=true end for i=lo,m-hi-1 do inb[b[i+1]]=true end
+    local X,Y,rx,ry={},{},{},{}                                           -- lines that exist on both sides, and their numbers
+    for i=lo,n-hi-1 do if inb[a[i+1]] then rx[#X]=i X[#X+1]=a[i+1] else ca[i]=true end end
+    for i=lo,m-hi-1 do if ina[b[i+1]] then ry[#Y]=i Y[#Y+1]=b[i+1] else cb[i]=true end end
+    local limit=math.max(256,math.floor(math.sqrt(#X+#Y)))
+    local function middle(x0,x1,y0,y1)
+      local fd,bd={},{}
+      local dmin,dmax,fmid,bmid=x0-y1,x1-y0,x0-y0,x1-y1
+      local fmin,fmax,bmin,bmax=fmid,fmid,bmid,bmid
+      local odd=(fmid-bmid)&1==1
+      fd[fmid],bd[bmid]=x0,x1
+      for c=1,math.huge do
         tick()
-        local old={} for k=-d,d,2 do old[k-1],old[k+1]=V[k-1],V[k+1] end trace[d]=old
-        for k=-d,d,2 do
-          local x=(k==-d or k~=d and V[k-1]<V[k+1]) and V[k+1] or V[k-1]+1
-          local y=x-k
-          while x<n and y<m and a[p+x]==b[p+y] do x,y=x+1,y+1 end
-          V[k]=x
-          if x>=n and y>=m then done=d break end
+        if fmin>dmin then fmin=fmin-1 fd[fmin-1]=-1 else fmin=fmin+1 end
+        if fmax<dmax then fmax=fmax+1 fd[fmax+1]=-1 else fmax=fmax-1 end
+        for d=fmax,fmin,-2 do
+          local x if fd[d-1]<fd[d+1] then x=fd[d+1] else x=fd[d-1]+1 end
+          while x<x1 and x-d<y1 and X[x+1]==Y[x-d+1] do x=x+1 end
+          fd[d]=x
+          if odd and bmin<=d and d<=bmax and bd[d]<=x then return x,x-d end
         end
-        if done then break end
+        if bmin>dmin then bmin=bmin-1 bd[bmin-1]=math.maxinteger else bmin=bmin+1 end
+        if bmax<dmax then bmax=bmax+1 bd[bmax+1]=math.maxinteger else bmax=bmax-1 end
+        for d=bmax,bmin,-2 do
+          local x if bd[d-1]<bd[d+1] then x=bd[d-1] else x=bd[d+1]-1 end
+          while x0<x and y0<x-d and X[x]==Y[x-d] do x=x-1 end
+          bd[d]=x
+          if not odd and fmin<=d and d<=fmax and x<=fd[d] then return x,x-d end
+        end
+        if c>=limit then                                                  -- too many differences for the exact answer: split at the diagonal that got furthest
+          local best,bx=-1,nil
+          for d=fmax,fmin,-2 do local x=math.min(fd[d],x1) if y1<x-d then x=y1+d end if best<x+x-d then best,bx=x+x-d,x end end
+          local far,ex=math.maxinteger,nil
+          for d=bmax,bmin,-2 do local x=math.max(x0,bd[d]) if x-d<y0 then x=y0+d end if x+x-d<far then far,ex=x+x-d,x end end
+          if x1+y1-far<best-(x0+y0) then return bx,best-bx end
+          return ex,far-ex
+        end
       end
-      if done then
-        local x,y=n,m
-        for d=done,1,-1 do
-          local W,k=trace[d],x-y
-          local down=k==-d or k~=d and W[k-1]<W[k+1]
-          local px=down and W[k+1] or W[k-1]
-          local py=px-(down and k+1 or k-1)
-          if down then inb[p+py]=true else ina[p+px]=true end
-          x,y=px,py
-        end
-      else for i=0,n-1 do ina[p+i]=true end for i=0,m-1 do inb[p+i]=true end end
-    else for i=0,n-1 do ina[p+i]=true end for i=0,m-1 do inb[p+i]=true end end
-    local i,j=p,p
-    while i<=p+n or j<=p+m do
-      if ina[i] or inb[j] then
+    end
+    local function compare(x0,x1,y0,y1)
+      while x0<x1 and y0<y1 and X[x0+1]==Y[y0+1] do x0,y0=x0+1,y0+1 end
+      while x0<x1 and y0<y1 and X[x1]==Y[y1] do x1,y1=x1-1,y1-1 end
+      if x0==x1 then for y=y0,y1-1 do cb[ry[y]]=true end
+      elseif y0==y1 then for x=x0,x1-1 do ca[rx[x]]=true end
+      else
+        local x,y=middle(x0,x1,y0,y1)
+        compare(x0,x,y0,y) return compare(x,x1,y,y1)
+      end
+    end
+    compare(0,#X,0,#Y)
+    local function settle(line,mine,other,last)                           -- among equal lines a change moves to the end, or to where the other side changed too
+      local i,j=0,0
+      while true do
+        while i<last and not mine[i] do while other[j] do j=j+1 end j=j+1 i=i+1 end
+        if i>=last then return end
+        local start=i
+        repeat i=i+1 until not mine[i]
+        while other[j] do j=j+1 end
+        local size,match
+        repeat
+          tick()
+          size=i-start
+          while start>0 and line[start]==line[i] do
+            start=start-1 mine[start]=true i=i-1 mine[i]=false
+            while mine[start-1] do start=start-1 end
+            repeat j=j-1 until not other[j]
+          end
+          match=other[j-1] and i or last
+          while i<last and line[start+1]==line[i+1] do
+            mine[start]=false start=start+1 mine[i]=true i=i+1
+            while mine[i] do i=i+1 end
+            j=j+1 while other[j] do match=i j=j+1 end
+          end
+        until size==i-start
+        while match<i do start=start-1 mine[start]=true i=i-1 mine[i]=false repeat j=j-1 until not other[j] end
+      end
+    end
+    settle(a,ca,cb,n) settle(b,cb,ca,m)
+    local t={}
+    local i,j=0,0
+    while i<n or j<m do
+      if ca[i] or cb[j] then
         local s,u=i,j
-        local function grow() while ina[i] do i=i+1 end while inb[j] do j=j+1 end end
-        grow()
-        while s==i and j<=#b and b[u]==b[j] do inb[u],inb[j]=nil,true u,s,i=u+1,s+1,i+1 grow() end           -- in a run of equal lines the change belongs to the end
-        while u==j and i<=#a and a[s]==a[i] do ina[s],ina[i]=nil,true s,u,j=s+1,u+1,j+1 grow() end
-        t[#t+1]={s,i-1,u,j-1}
+        while ca[i] do i=i+1 end while cb[j] do j=j+1 end
+        t[#t+1]={s+1,i,u+1,j}
       else i,j=i+1,j+1 end
     end
     return t
@@ -1981,14 +2051,27 @@ do  -- diff3, sdiff
   def('diff3','AeExX3mTiaL:','show-all=A ed=e show-overlap=E easy-only=3 merge=m text=a label:=L initial-tab=T strip-trailing-cr overlap-only=x',function(x,f,a,list)
     operands(x,a,3,3)
     if a[1]=='-' and a[2]=='-' or a[3]=='-' and (a[1]=='-' or a[2]=='-') then die("'-' specified for more than one input file",2) end
-    local label={}
+    local label,kinds={},0
     for _,o in ipairs(list) do if o[1]=='L' then label[#label+1]=o[2] end end
-    if #label>3 then die("too many file label options",2) end
+    for _,k in ipairs{'A','e','E','x','X','3'} do if f[k] then kinds=kinds+1 end end
+    local script=kinds>0 and not f.m
+    local older,flag=f.A or f.m and kinds==0,f.A or f.E or f.m and kinds==0                 -- show the old lines; mark conflicts
+    if kinds>1 or f.i and f.m or label[1] and not flag and not f.X then hintless(x,'incompatible options') end
+    if #label>3 then die('too many file label options',2) end
     for i=1,3 do label[i]=label[i] or a[i] end
     local t=load3(x,a)
-    local one,two=hunks(t[2],t[1]),hunks(t[2],t[3])
+    local base=(script or f.m) and 2 or 3                                 -- the file the other two are compared with
+    local side=5-base
+    local function changes(k)
+      local h=hunks(t[k],t[base])
+      local l=h[#h]
+      if l and script then for n,last in pairs{[k]=l[2],[base]=l[4]} do if t[n].cut and last==#t[n] then x.err('No newline at end of file',x.code) end end end
+      for i,b in ipairs(h) do h[i]={b[3],b[4],b[1],b[2]} end
+      return h
+    end
+    local one,two=changes(1),changes(side)
     local blocks,i,j={},1,1
-    local function at_(h,k,line) return k>1 and line+h[k-1][4]-h[k-1][2] or line end                          -- where a line of the old file stands behind the first k-1 changes
+    local function place(h,k,line) return k>1 and line+h[k-1][4]-h[k-1][2] or line end                         -- where a line of the base stands behind the first k-1 changes
     while one[i] or two[j] do
       tick()
       local lo=math.min(one[i] and one[i][1] or math.huge,two[j] and two[j][1] or math.huge)
@@ -1996,53 +2079,68 @@ do  -- diff3, sdiff
       while one[i] and one[i][1]<=hi+1 or two[j] and two[j][1]<=hi+1 do
         if one[i] and one[i][1]<=hi+1 then hi=math.max(hi,one[i][2]) i=i+1 else hi=math.max(hi,two[j][2]) j=j+1 end
       end
-      local b={{at_(one,si,lo),at_(one,i,hi+1)-1},{lo,hi},{at_(two,sj,lo),at_(two,j,hi+1)-1}}
+      local b={{place(one,si,lo),place(one,i,hi+1)-1},[base]={lo,hi},[side]={place(two,sj,lo),place(two,j,hi+1)-1}}
       local function eq(k,l)
         if b[k][2]-b[k][1]~=b[l][2]-b[l][1] then return false end
         for n=0,b[k][2]-b[k][1] do if t[k][b[k][1]+n]~=t[l][b[l][1]+n] then return false end end
         return true
       end
-      b.odd=eq(2,3) and 1 or eq(1,3) and 2 or eq(1,2) and 3 or 0
+      b.odd=eq(2,3) and 1 or eq(1,3) and 2 or eq(1,2) and 3 or 0          -- the file that stands alone
       blocks[#blocks+1]=b
     end
     local function lines_(k,b,pre) for n=b[k][1],b[k][2] do x.out((pre or '')..show(t[k][n])) if t[k][n]:sub(-1)=='\0' and pre then x.out('\n\\ No newline at end of file\n') end end end
+    local function wanted(b)                                              -- nil = not in this output, true = a conflict
+      if b.odd==2 then if older then return true end elseif b.odd==3 then if not f.x and not f.X then return false end elseif b.odd==0 and not f['3'] then return flag or false end
+    end
+    local conflict=0
     if f.m then
-      local conflict,at_1=false,1
+      local at_1=1
       for _,b in ipairs(blocks) do
-        for n=at_1,b[1][1]-1 do x.out(show(t[1][n])) end
-        at_1=b[1][2]+1
-        if b.odd==1 then lines_(1,b) elseif b.odd==3 then lines_(3,b)
-        elseif b.odd==2 and (f.e or f.x or f['3'] or f.E or f.X) then lines_(1,b)
-        elseif b.odd==2 then conflict=true x.out('<<<<<<< '..label[2]..'\n') lines_(2,b) x.out('=======\n') lines_(3,b) x.out('>>>>>>> '..label[3]..'\n')
-        elseif f['3'] then lines_(1,b)
-        elseif f.e or f.x then lines_(3,b)
-        else
-          conflict=true
-          x.out('<<<<<<< '..label[1]..'\n') lines_(1,b)
-          if not f.E and not f.X then x.out('||||||| '..label[2]..'\n') lines_(2,b) end
-          x.out('=======\n') lines_(3,b) x.out('>>>>>>> '..label[3]..'\n')
+        local bad=wanted(b)
+        if bad~=nil then
+          for n=at_1,b[1][1]-1 do x.out(show(t[1][n])) end
+          at_1=b[1][2]+1
+          if bad then
+            conflict=1
+            if b.odd==0 then x.out('<<<<<<< '..label[1]..'\n') lines_(1,b) end
+            if older then x.out((b.odd==0 and '||||||| ' or '<<<<<<< ')..label[2]..'\n') lines_(2,b) end
+            x.out('=======\n')
+          end
+          lines_(3,b)
+          if bad then x.out('>>>>>>> '..label[3]..'\n') end
         end
       end
       for n=at_1,#t[1] do x.out(show(t[1][n])) end
-      return conflict and 1 or 0
+      return conflict
     end
-    if f.e or f.x or f['3'] then
+    if script then
+      local function dotted(k,b) local dot=false for n=b[k][1],b[k][2] do local s=t[k][n]:gsub('%z$','') if s:sub(1,1)=='.' then dot=true s='.'..s end x.out(s..'\n') end return dot end
+      local function finish(dot,from,n) x.out('.\n') if dot then x.out(from..(n~=1 and ','..from+n-1 or '')..'s/^\\.//\n') end end
       for k=#blocks,1,-1 do
         local b=blocks[k]
-        if b.odd==3 and not f.x or b.odd==0 and not f['3'] then
-          local lo,hi=b[1][1],b[1][2]
-          local range=hi>lo and lo..','..hi or tostring(hi>=lo and lo or lo-1)
-          if b[3][2]<b[3][1] then x.out(range..'d\n')
-          else
-            x.out(range..(hi<lo and 'a' or 'c')..'\n')
-            local dots
-            for n=b[3][1],b[3][2] do local s=show(t[3][n]) if s:sub(1,1)=='.' then dots=true s='.'..s end x.out(s) end
-            x.out('.\n')
-            if dots then x.out(lo..(b[3][2]>b[3][1] and ','..lo+b[3][2]-b[3][1] or '')..'s/^\\.//\n') end
+        local bad=wanted(b)
+        local lo,hi=b[1][1],b[1][2]
+        local function size(n) return b[n][2]-b[n][1]+1 end
+        if bad then
+          conflict=1
+          x.out(hi..'a\n')
+          local dot=false
+          if b.odd==0 then
+            if older then x.out('||||||| '..label[2]..'\n') dot=dotted(2,b) end
+            x.out('=======\n') dot=dotted(3,b) or dot
           end
+          x.out('>>>>>>> '..label[3]..'\n') finish(dot,hi+2,size(2)+size(3)+1)
+          x.out(lo-1 ..'a\n<<<<<<< '..label[b.odd==0 and 1 or 2]..'\n')
+          dot=false
+          if b.odd==2 then dot=dotted(2,b) x.out('=======\n') end
+          finish(dot,lo+1,size(2))
+        elseif bad==false then
+          if size(3)==0 then x.out((lo==hi and lo or lo..','..hi)..'d\n')
+          else x.out(hi<lo and hi..'a\n' or (lo==hi and lo or lo..','..hi)..'c\n') finish(dotted(3,b),lo,size(3)) end
         end
       end
-      return 0
+      if f.i then x.out('w\nq\n') end
+      return conflict
     end
     for _,b in ipairs(blocks) do
       x.out('===='..(b.odd>0 and b.odd or '')..'\n')
@@ -2211,17 +2309,18 @@ def('dir',nil,nil,function(x,v)                                           -- ls 
     if not block[1] then return end
     local n=#block
     local best,widths=n,nil
-    for r=1,n do                                                          -- the fewest rows whose columns fit
-      local cols,w,sum=(n+r-1)//r,{},0
-      for k=1,n do local j=(k-1)//r+1 w[j]=math.max(w[j] or 0,#block[k]+(j<cols and 2 or 0)) end
+    for cols=math.max(1,math.min(n,wide//3)),1,-1 do                      -- the most columns that fit
+      local r,w,sum=(n+cols-1)//cols,{},0
+      for j=1,cols do w[j]=3 end
+      for k=1,n do local j=(k-1)//r+1 w[j]=math.max(w[j],#block[k]+(j<cols and 2 or 0)) end
       for _,m in ipairs(w) do sum=sum+m end
-      if sum<wide or r==n then best,widths=r,w break end
+      if sum<wide or cols==1 then best,widths=r,w break end
     end
     for r=1,best do
       local col,k,j=0,r,1
       local start=0
       while block[k] do
-        while col<start do local tab=(col//8+1)*8 if tab<=start then x.out('\t') col=tab else x.out(' ') col=col+1 end end
+        while col<start do if start//8>(col+1)//8 then x.out('\t') col=(col//8+1)*8 else x.out(' ') col=col+1 end end
         x.out(block[k]) col=col+#block[k]
         start=start+widths[j] k,j=k+best,j+1
       end
@@ -2251,6 +2350,7 @@ def('umask',nil,nil,function(x,v)                                         -- S.r
     else x.out((again and 'umask ' or '')..('%04o\n'):format(old)) end
     return
   end
+  if v[k]:match('^%-.') then x.raw('sh: 1: umask: Illegal option '..v[k]:sub(1,2)..'\n') return 2 end
   local new
   if v[k]:match('^%d') then new=v[k]:match('^[0-7]+$') and tonumber(v[k],8)&511 if not new then x.raw('sh: 1: umask: Illegal number: '..v[k]..'\n') return 2 end
   else new=modes(v[k],~old&511) if not new then x.raw('sh: 1: umask: Illegal mode: '..v[k]..'\n') return 2 end new=~new&511 end
@@ -2532,7 +2632,7 @@ def('getopt',nil,nil,function(x,v)                                        -- uti
     elseif s:sub(1,1)=='-' and #s>1 then
       local first=s:sub(2,2)
       if not (alt and longs[1] and (#s>2 or not short:find(first,1,true)) and long(s:sub(2),'-')) then
-        if alt and #s>2 and not short:find(first,1,true) then bad("unrecognized option '"..s.."'")
+        if alt and longs[1] and not short:find(first,1,true) then bad("unrecognized option '"..s.."'")
         else
           local i=2
           while i<=#s do
@@ -2641,7 +2741,7 @@ do  -- terminal
 end
 
 -- ---------- compressed files ----------
-local expandz                                                             -- expandz(Reader, sink, [plain also]) -> true, or nil and what is wrong
+local expandz                                                             -- expandz(Reader, sink [, plain files too, only the first member]) -> true, or nil and what is wrong
 do
   local function lzw(r,sink)                                              -- .Z of compress(1)
     local head=take(r,1):byte()
@@ -2688,7 +2788,7 @@ do
     sink(concat(t))
     return true
   end
-  expandz=function(r,sink,plain)
+  expandz=function(r,sink,plain,single)
     local magic=take(r,2)
     if magic=='' then if plain then return true end return nil,'unexpected end of file' end
     if magic=='\31\157' then return lzw(r,sink) end
@@ -2697,23 +2797,50 @@ do
       return nil,'not in gzip format'
     end
     local z=require('zlib')
-    local s=magic
     while true do                                                         -- one round for each member
-      local inflate,before,done=z.inflate(31),0,false
-      while not done do
+      local head=take(r,8)
+      if #head<8 then return nil,'unexpected end of file' end
+      local flag=head:byte(2)
+      if head:byte(1)~=8 then return nil,'unknown method '..head:byte(1)..' -- not supported' end
+      if flag&4>0 then local n=take(r,2) if #n<2 then return nil,'unexpected end of file' end take(r,(string.unpack('<I2',n))) end
+      for _,bit in ipairs{8,16} do if flag&bit>0 then local _,ended=r:line('\0') if not ended then return nil,'unexpected end of file' end end end
+      if flag&2>0 then take(r,2) end
+      local inflate,before,crc,size=z.inflate(-15),0,0,0
+      local kept,room={},16<<20                                           -- what was read, to find the part in front of an error
+      while true do
+        if not r.chunk then r.chunk,r.pos=r:pull(),1 end
+        if not r.chunk then return nil,'unexpected end of file' end
+        local s=r.chunk:sub(r.pos)
+        r.chunk=nil
+        if kept then kept[#kept+1]=s room=room-#s if room<0 then kept=nil end end
         local ok,data,eof,from=pcall(inflate,s)
-        if not ok then return nil,tostring(data):find('BufError') and 'unexpected end of file' or 'invalid compressed data--format violated' end
-        sink(data)
-        if eof then done=true s=s:sub(from-before+1)
-        else before=from s=r:pull() tick() if not s then return nil,'unexpected end of file' end end
+        if not ok then
+          if kept then local all=N.inflate(concat(kept)) if all then sink(all:sub(size+1)) end end
+          return nil,'invalid compressed data--format violated'
+        end
+        sink(data) crc,size=N.crc32(data,crc),size+#data
+        if eof then r.chunk,r.pos=s:sub(from-before+1),1 break end
+        before=from
+        tick()
       end
-      while #s<2 do local more=r:pull() if not more then break end s=s..more end
-      s=s:gsub('^%z+','')
-      if s=='' then return true end
-      if s:sub(1,2)~='\31\139' then return nil,'decompression OK, trailing garbage ignored' end
+      local tail=take(r,8)
+      if #tail<8 then return nil,'unexpected end of file' end
+      local want,len=string.unpack('<I4I4',tail)
+      local bad=(want~=crc and '\0invalid compressed data--crc error' or '')..(len~=size&0xffffffff and '\0invalid compressed data--length error' or '')
+      if bad~='' then return nil,bad:sub(2) end
+      if single then return true end
+      local two,zeros=nil,0
+      repeat two=take(r,1) if two=='\0' then zeros=zeros+1 end until two~='\0'
+      two=two..take(r,1)
+      if two~='\31\139' then
+        if plain then sink(('\0'):rep(zeros)..two) for s in r.pull,r do sink(s) end return true end
+        if two=='' then return true end
+        return nil,'decompression OK, trailing garbage ignored'
+      end
     end
   end
 end
+local function complain(x,p,m) x.flush() for w in (m..'\0'):gmatch('(.-)%z') do x.raw('\ngzip: '..(p=='-' and 'stdin' or p)..': '..w..'\n') end end
 local function shrink(s)                                                  -- .Z: codes of 9 to 16 bits, the table stays as it is when it is full
   local dict,free,width,used,acc,have,t={},257,9,0,0,0,{'\31\157\144'}
   local function bits() while have>=8 do t[#t+1]=string.char(acc&255) acc=acc>>8 have=have-8 end end
@@ -2743,13 +2870,14 @@ pack=function(kind,s,level)
   local ok,z,done=pcall(require('zlib').deflate(level or 6,31),s,'finish')
   return ok and done and z or nil
 end
-local function unz(x,p)                                                   -- the contents of a file, compressed or not; reports what is wrong as gzip does
+local function unz(x,p,quiet)                                             -- the contents of a file, compressed or not; reports what is wrong as gzip does. Second value: there was an error; quiet: no warnings
   local r<close>,e=source(x,p)
   if not r then x.raw('gzip: '..p..': '..e..'\n') return end
   local t={}
   local ok,m=expandz(r,function(s) t[#t+1]=s end,true)
-  if not ok then x.raw('\ngzip: '..(p=='-' and 'stdin' or p)..': '..m..'\n') if not m:find('^decompression OK') then return end end
-  return concat(t)
+  local warning=not ok and m:find('^decompression OK')
+  if not ok and not (warning and quiet) then complain(x,p,m) end
+  return concat(t),not ok and not warning
 end
 local function named(p) if p=='-' or attr(p) then return p end if attr(p..'.Z') then return p..'.Z' end return p:match('%.%w+$') and p or p..'.gz' end          -- the file meant by a name without its suffix
 def('zcat','cdfhlkLnNqrS:tvV#','force=f',function(x,f,a)
@@ -2761,7 +2889,7 @@ def('zcat','cdfhlkLnNqrS:tvV#','force=f',function(x,f,a)
       if e=='Is a directory' then x.err(p..' is a directory -- ignored',2) else x.raw('gzip: '..p..': '..e..'\n') x.code=1 end
     else
       local ok,m=expandz(r,x.out,f.f)
-      if not ok then x.flush() x.raw('\ngzip: '..(p=='-' and 'stdin' or p)..': '..m..'\n') x.code=m:find('^decomp') and 2 or 1 end
+      if not ok then complain(x,p,m) x.code=m:find('^decomp') and 2 or 1 end
     end
   end
 end)
@@ -2777,8 +2905,8 @@ def('uncompress','cfvkdqb:','',function(x,f,a)
     elseif not to then x.raw('gzip: '..p..': unknown suffix -- ignored\n') x.code=2
     elseif attr(to) and not f.f then x.raw('gzip: '..to..' already exists;	not overwritten\n') x.code=2
     else
-      local s=unz(x,p)
-      if not s then x.code=1 else local ok,e=save(to,s) if not ok then x.raw('gzip: '..to..': '..e..'\n') x.code=1 else if not f.k then os.remove(p) end if f.v then x.raw(p..':\t -- replaced with '..to..'\n') end end end
+      local s,bad=unz(x,p)
+      if not s or bad then x.code=1 else local ok,e=save(to,s) if not ok then x.raw('gzip: '..to..': '..e..'\n') x.code=1 else if not f.k then os.remove(p) end if f.v then x.raw(p..':\t -- replaced with '..to..'\n') end end end
     end
   end
 end)
@@ -2828,9 +2956,9 @@ for name,flag in pairs{zgrep=false,zegrep='-E',zfgrep='-F'} do
     for _,p in ipairs(a) do
       tick()
       p=named(p)
-      local s=unz(x,p)
-      if not s then bad=true
-      else
+      local s,broken=unz(x,p,true)
+      if not s or broken then bad=true end
+      if s then
         local t={}
         local c=C.grep(x.st,{unpack(args)},s,function(o) t[#t+1]=o end,x.raw) or 0
         if c>1 then bad=true elseif c==0 and only~='L' or c==1 and only=='L' then x.code=0 end
@@ -2847,8 +2975,8 @@ def('zcmp zdiff',nil,nil,function(x,v)
   for i=2,#v do if v[i]:match('^%-.') then args[#args+1]=v[i] else a[#a+1]=v[i] end end
   if not a[1] or a[3] then x.raw('/usr/bin/'..x.name..': invalid number of operands; try `'..x.name.." --help' for help\n") return 2 end
   if not a[2] then a[2]=a[1]:match('^(.+)%.gz$') or a[1]:match('^(.+)%.Z$') or a[1]:gsub('%.tgz$','.tar') if a[2]==a[1] then x.raw('/usr/bin/'..x.name..': '..a[1]..': unknown compressed file extension\n') return 2 end end
-  local one=unz(x,a[1]) if not one then return 2 end
-  local two=unz(x,a[2]) if not two then return 2 end
+  local one,bad=unz(x,a[1]) if not one or bad then return 2 end
+  local two two,bad=unz(x,a[2]) if not two or bad then return 2 end
   local p=N.tmpname()
   local g<close> =setmetatable({},{__close=function() os.remove(p) end})
   save(p,one)
@@ -2873,8 +3001,8 @@ def('znew','tvfPK9','',function(x,f,a)
     elseif not attr(p) then x.err(p..': No such file or directory')
     elseif attr(to) and not f.f then x.err(to..' already exists') 
     else
-      local s=unz(x,p)
-      local z=s and pack('.gz',s,f['9'] and 9 or 6)
+      local s,bad=unz(x,p)
+      local z=s and not bad and pack('.gz',s,f['9'] and 9 or 6)
       if not z then x.code=1
       elseif f.K and #z>=attr(p,'size') then if f.v then x.out(p..': kept, gz is larger\n') end
       else local ok,e=save(to,z) if ok then os.remove(p) if f.v then x.out(p..' -- replaced with '..to..'\n') end else x.err(to..': '..e) end end
@@ -2953,9 +3081,10 @@ do  -- funzip, zipinfo
     if not r then die("cannot open input file: "..a[1],3) end
     local head=take(r,4)
     if head:sub(1,2)=='\31\139' then
-      r.chunk,r.pos=head..take(r,65536),1
-      local ok,m=expandz(r,x.out)
-      if not ok and not m:find('^decomp') then x.raw('funzip error: '..m..'\n') return 3 end
+      local more=take(r,65536)
+      r.chunk,r.pos=head..more,1
+      local ok,m=expandz(r,x.out,false,true)
+      if not ok then x.flush() x.raw('funzip error: '..(m:find('^unexpected') and 'gzip file ended prematurely' or m:gsub('%z.*',''))..'\n') return 3 end
       return
     end
     if head~='PK\3\4' then x.raw('funzip error: input not a zip or gzip file\n') return 3 end
@@ -2984,6 +3113,11 @@ do  -- funzip, zipinfo
     end
     e=crc
   end)
+  local function permille(size,csize)                                     -- the saving in percent, rounded as the original does: first to 0.1, then towards zero
+    local r=((size-csize)*1000+(size>=csize and size//2 or -(size//2)))/size
+    r=(r<0 and math.ceil(r) or math.floor(r))+5
+    return tointeger(r<0 and math.ceil(r/10) or r//10)
+  end
   def('zipinfo','12smlvhMtTzx:C','',function(x,f,a)
     local p=remove(a,1)
     if not p then die('missing zip file',10) end
@@ -3001,7 +3135,7 @@ do  -- funzip, zipinfo
     local want={} for i,w in ipairs(a) do want[i]=function(n) return require('posix.fnmatch').fnmatch(w,n,0)==0 end end
     local names=f['1'] or f['2']
     local list=not f.h and not f.t or f.s or f.l or f.m
-    if f['1'] then list=true end
+    if f['1'] or a[1] then list=true end
     local top=f.h or not f.t and not names and not a[1] and (not f.h and not f.t)
     local tail=f.t or not f.h and not names and not a[1]
     if top then x.out('Archive:  '..p..'\nZip file size: '..#s..' bytes, number of entries: '..entries..'\n') end
@@ -3027,26 +3161,26 @@ do  -- funzip, zipinfo
         elseif list then
           local mode=ext>>16
           local perm
-          if (host==3 or host==19) and mode>0 then
+          if host==3 or host==19 or host==0 and mode&448==(256|(ext&1==0 and 128 or 0)|(ext&16)<<2) then
             perm=({[0x4000]='d',[0x8000]='-',[0xa000]='l',[0x1000]='p',[0x2000]='c',[0x6000]='b',[0xc000]='s'})[mode&0xf000] or '?'
             for b=8,0,-1 do perm=perm..(mode>>b&1>0 and ('xwr'):sub(b%3+1,b%3+1) or '-') end
-          else perm=(ext&16>0 and 'd' or '-')..'r'..(ext&1>0 and '-' or 'w')..(ext&32>0 and 'a' or '-')..(ext&2>0 and 'h' or '-')..(ext&4>0 and 's' or '-')..'   ' end
+          else perm=(ext&16>0 and 'd' or '-')..'r'..(ext&1>0 and '-' or 'w')..((ext&16>0 or (' com exe btm cmd bat '):find(' '..(name:match('%.([^.]*)$') or '?'):lower()..' ',1,true)) and 'x' or '-')..(ext&32>0 and 'a' or '-')..(ext&2>0 and 'h' or '-')..(ext&4>0 and 's' or '-')..'   ' end
           local how=METHOD[method] or ('u%03d'):format(method)
           if method==8 or method==9 then how=how:gsub('#',({[0]='N','X','F','S'})[flag>>1&3]) end
           local kind=int&1>0 and 't' or 'b' if flag&1>0 then kind=kind:upper() end
-          local mid=f.l and ('%8d '):format(csize) or f.m and ('%2d%% '):format(size>0 and math.max(0,math.floor((size-csize)*100/size+0.5)) or 0) or ''
+          local mid=f.l and ('%8d '):format(csize) or f.m and ('%3d%% '):format(size>0 and permille(size,csize) or 0) or ''
           local when=('%02d-%s-%02d %02d:%02d'):format((date>>9)%100,({'Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'})[date>>5&15] or '???',date&31,time>>11,time>>5&63)
           when=('%02d'):format(((date>>9)+80)%100)..when:sub(3)
           if f.T then when=('%04d%02d%02d.%02d%02d%02d'):format((date>>9)+1980,date>>5&15,date&31,time>>11,time>>5&63,(time&31)*2) end
-          x.out(('%-10s %2d.%d %s %8d %s%s %s%s %s %s\n'):format(perm,ver//10,ver%10,HOST[host] or '???',size,kind,xl>0 and (flag&8>0 and 'X' or 'x') or flag&8>0 and 'l' or '-',mid,how,when,name))
+          x.out(('%-10s %2d.%d %s %8d %s%s%s%s%s %s %s\n'):format(perm,ver//10,ver%10,HOST[host] or '???',size,kind,xl>0 and (flag&8>0 and 'X' or 'x') or flag&8>0 and 'l' or '-',f.m and '' or ' ',mid,how,when,name))
         end
       end
     end
-    if want[1] and n==0 then x.raw('caution: filename not matched:  '..a[1]..'\n') return 11 end
     if tail then
       local r=un==0 and 0 or math.floor((un-comp)*1000/un+0.5)
       x.out(('%d file%s, %d bytes uncompressed, %d bytes compressed:  %s%d.%d%%\n'):format(n,n==1 and '' or 's',un,comp,r<0 and '-' or '',math.abs(r)//10,math.abs(r)%10))
     end
+    if want[1] and n==0 then x.raw('caution: filename not matched:  '..a[1]..'\n') return 11 end
   end)
 end
 

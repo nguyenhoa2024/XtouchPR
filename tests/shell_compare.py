@@ -1,4 +1,5 @@
-"""Differential tests for the embedded shell. HBT or argv[1] selects the host engine; further arguments choose suites: fixed, programs, random."""
+"""Differential tests for the embedded shell. HBT or argv[1] selects the host engine; further arguments choose suites: fixed, programs, random,
+or a file with one command line per line."""
 import os
 from pathlib import Path
 import subprocess
@@ -465,6 +466,26 @@ printf 'the quick brown fox\njumps over the lazy dog\n' | ptx
 printf 'the quick brown fox jumps. over the Lazy dog and the cat\n' | ptx -f -w 40
 printf 'k1 one two\nk2 three four\n' > f; ptx -r f; ptx -A f; ptx -R -A f; ptx -g 1 -w 50 -F '..' f
 printf 'one two one three\n' > f; printf 'one\n' > i; ptx -i i f; ptx -o i f
+printf 'ba  \n' | unexpand -a -t 3,+4
+numfmt --from=iec-i 1024; numfmt 5.
+numfmt --padding=8 --format='%010.3f' 1.5
+getopt -a -o ab: -l long -- -x -a
+printf 'd\nc\n' > f; csplit f 2 /c/; cat xx01 xx02
+printf 'a\nb\na\nb\nc\n' > f; printf 'b\na\nc\nb\n' > g; sdiff -w 40 f g; sdiff -w 40 g f
+printf 'x\ty\nc\nb\nd\na\nx\ty\nc\ne' > o; printf 'x\ty\nc\nx\ty\na\n' > m; printf 'd\na\nc\na\nc\n' > y; diff3 m o y; diff3 -e m o y; diff3 -A m o y; diff3 -m m o y; diff3 -E -m m o y; diff3 -x m o y; diff3 -3 m o y; diff3 -X -m m o y
+printf 'c\n.x\nc\n' > o; printf 'c\nd\nc\n' > m; printf 'c\n.x\n.y\nc\n' > y; diff3 -e m o y; diff3 -A m o y
+printf '\n' > f; dd if=f conv=sync conv=swab bs=6 status=noxfer | xxd -p; dd if=f skip=2 status=none
+printf '    3.5\tx,\nab\tc\n' > f; pr -t -2 f; pr -t -m f f
+printf '    d. ccc 3.5 d. 12 d. bb longerword d.\nZed\tg)\te?\tZed\tbb\tg)\tthe  ' | ptx -w 40
+seq 80 > f; truncate -s +1b f; truncate -s 2k f; wc -c < f; truncate -s 1m f; wc -c < f
+printf abc > f; printf '900150983cd24fb0d6963f7d28e17f72 f\n900150983cd24fb0d6963f7d28e17f72  f\n' | md5sum -c
+umask -wxr; umask 244; umask -; umask
+mkfifo -m a-rx,=wxr,u-rx p; stat -c %a p
+echo H4sIAAAAAAAC/6tQqOTiKs8vykmBklwVQJGM1JycfC4ohRBA8KFqoRREHMJBqEFThGILhASpAgAJ5DsugQ== | base64 -d > a.gz; zcat a.gz; echo $?; zgrep -c l a.gz; echo $?; funzip < a.gz; echo $?
+echo H4sIAAAAAAAC/8tIzcnJ5yrPL8pJ4cpAYlcoVKLwUTiYJEQWQy+IBSYQEjj1cgEAn5ys+osAanVuaw== | base64 -d > a.gz; zcat a.gz; echo $?
+printf 'hi\n' | gzip > a.gz; printf 'junk' >> a.gz; zcat a.gz; echo $?; zcat -f a.gz; echo; zgrep -c hi a.gz; printf 'ho\n' | gzip >> a.gz; zcat a.gz; echo $?
+echo UEsDBBQAAAAIAMKM6BoAAAAAAgAAAAAAAAAEAAAAZGlyLwMAUEsBAhQAFAAAAAgAwozoGgAAAAACAAAAAAAAAAQAAAAAAAAAAAAAAIABAAAAAGRpci9QSwUGAAAAAAEAAQAyAAAAJAAAAAAA | base64 -d > t.zip; for o in '' -1 -h -t -l -m -T; do zipinfo $o t.zip; done; zipinfo t.zip 'd*'; zipinfo -1 t.zip x
+touch 1b19 caZ1 1aYa99X0_Zb_0 Z991Y bZXZ c9b9c _009ZaY 1aYc0ZXbY bYY 9_ca0c_Z1 b1ab_0cZZ 90 Z9 cYYa 0 bX00ZY9bZcY a1ca9Z19baYZ1 b9b190 caXYb Z X1b9 _Z_ 9XZcabXbb_Yb_ b9ZYZ0 _YX00bXZ_9 Y99Y19cb1 X c11_ cYabZY9YYYX9_1 cX9910_aaYbc_c Z9_X9Zcc 9_aa Ycabc9 XZ_1Zba1 1XYXc_90_11 XcY9_; dir
 """.strip().split('\n')
 
 def generated():
@@ -550,7 +571,8 @@ def shrink(cmd):
 with tempfile.TemporaryDirectory() as binaries:
     engine = shutil.copy(runner, binaries)
     failed = False
-    for name, suite in [('fixed', cases), ('programs', programs), ('random', list(generated()))]:
+    files = [(p, Path(p).read_text().strip('\n').split('\n')) for p in sys.argv[2:] if '/' in p]
+    for name, suite in [('fixed', cases), ('programs', programs), ('random', list(generated())), *files]:
         if sys.argv[2:] and name not in sys.argv[2:]:
             continue
         failures = []
