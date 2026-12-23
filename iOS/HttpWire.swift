@@ -78,6 +78,8 @@ struct HttpBody {
     private var line: [UInt8] = []
     private var total: Int64 = 0
     let limit: Int64
+    /// Bytes came after the end of the body (they are ignored: one request per connection).
+    private(set) var leftover = false
     /// Content-Length đã khai (nil với chunked).
     let declared: Int64?
 
@@ -103,7 +105,7 @@ struct HttpBody {
         if let d = declared, d > limit { throw Failure.tooLarge }
         while i < input.endIndex {
             switch state {
-            case .done: return out
+            case .done: leftover = true; return out
             case .length(let left), .data(let left):
                 let n = min(Int64(input.endIndex - i), left)
                 total += n

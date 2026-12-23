@@ -261,11 +261,12 @@ final class UploadStream {
         }
     }
 
-    func receive(_ data: Data) -> Step {
+    /// `commit` puts the complete file in place by calling its argument; false = it did not (the server was switched off), nothing was replaced.
+    func receive(_ data: Data, commit: (() throws -> Void) throws -> Bool = { try $0(); return true }) -> Step {
         do {
             try upload.write(try body.feed(data))
             guard body.isDone else { return .more }
-            try FileWriteGate.exclusive { try upload.finish(createOnly: createOnly) }
+            guard try FileWriteGate.exclusive({ try commit { try upload.finish(createOnly: createOnly) } }) else { upload.cancel(); return .failed(503, "stopped") }
             return .done(upload.written)
         } catch let e as HttpBody.Failure {
             upload.cancel()
