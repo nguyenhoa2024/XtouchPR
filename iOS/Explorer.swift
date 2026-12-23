@@ -444,8 +444,13 @@ struct Explorer: View {
         switch p.mode {
         case .move, .copy:
             let list = p.items.map(origin)
-            if p.id == clipboard.held?.id, p.mode == .move { clipboard.held = nil }
-            transfer(list, into: dir, copy: p.mode == .copy, expect: Dictionary(zip(list, p.items.map(\.file)), uniquingKeysWith: { a, _ in a }))
+            if p.mode == .move, FileOps.refusal(items: list, into: dir, copy: false) == .sameFolder { error = FileOps.Failure.sameFolder.errorDescription ?? ""; return }
+            transfer(list, into: dir, copy: p.mode == .copy, expect: Dictionary(zip(list, p.items.map(\.file)), uniquingKeysWith: { a, _ in a })) { out in
+                // Cut items wait until they have really moved: what failed can be pasted elsewhere.
+                guard p.mode == .move, p.id == clipboard.held?.id else { return }
+                let moved = Set(out.done.map(\.from)), left = p.items.filter { !moved.contains(origin($0)) }
+                clipboard.held = left.isEmpty ? nil : Placement(mode: .move, items: left)
+            }
         case .link: if let one = p.items.first { createLink(one, in: destination) }
         }
     }
@@ -457,12 +462,13 @@ struct Explorer: View {
 
     /// Chuyển nhiều mục (kéo thả / "Di chuyển…") ngoài main, trong cùng khoá ghi với Web Control. Từng mục độc lập; script đã
     /// chọn và tệp đang mở ở cột nội dung đi theo.
-    private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false, expect: [[String]: FileOps.FileID] = [:]) {
+    private func transfer(_ items: [[String]], into dir: [String], copy: Bool = false, expect: [[String]: FileOps.FileID] = [:], then: @escaping (FileOps.Outcome) -> Void = { _ in }) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         working = true
         start {
             defer { working = false }
             let out = await carry(items, into: dir, copy: copy, expect: expect)
+            then(out)
             error = Task.isCancelled ? tr("Đã huỷ.") : out.failed.first?.reason ?? ""
             picked.removeAll()
             refresh()
@@ -654,7 +660,8 @@ struct Explorer: View {
     }
     private func shareChosen() {
         let files = chosen.filter { !$0.folder }.compactMap(\.target)
-        if files.isEmpty { error = tr("Chỉ chia sẻ được tệp, không chia sẻ được thư mục.") } else { sharedFiles = SharedFiles(urls: files) }
+        if files.count < picked.count { error = tr("Chỉ chia sẻ được tệp, không chia sẻ được thư mục.") }           // said too when only some of the items can be shared
+        if !files.isEmpty { sharedFiles = SharedFiles(urls: files) }
     }
 
     /// "~/lua/scripts": tap to go to a parent folder, drop items here to move them one level up.
