@@ -66,6 +66,8 @@ final class WebDav {
     let maxUpload: Int64
     private var locks: [Lock] = []
     private let mutex = NSLock()
+    /// A file or folder has a new path (both relative to the root): the chosen script and drafts follow. Called on the queue of the connection.
+    var onMove: ((_ from: String, _ to: String) -> Void)?
     /// Đồng hồ (thay được trong test).
     var now: () -> Date = { Date() }
 
@@ -392,7 +394,10 @@ final class WebDav {
             // Đích mới đã vào chỗ: dọn bản cũ hỏng KHÔNG biến thao tác thành lỗi — giữ lại để dọn ở lần sau.
             if exists, (try? AnchoredFS.removeAt(d, spare)) == nil { leftovers.append(Array(to.dropLast()) + [spare]) }
         }
-        if !copy { locks.removeAll { FileOps.within($0.comps, from) } }                        // khoá không đi theo khi MOVE
+        if !copy {
+            locks.removeAll { FileOps.within($0.comps, from) }                                 // khoá không đi theo khi MOVE
+            onMove?(from.joined(separator: "/"), to.joined(separator: "/"))
+        }
         return Response(status: exists ? 204 : 201)
     }
 
@@ -617,6 +622,8 @@ final class DavSession {
 
     private let dav: WebDav
     private let authenticate: (String?) -> Access
+    /// This request needs no password (LocalTrust.allows with its headers); whatever name and password a client was told to send does not matter then.
+    private let trusted: ([String: String]) -> Bool
     private var buffer = Data()
     private var head: HttpHead?
     private var body: HttpBody?
@@ -625,8 +632,9 @@ final class DavSession {
     private var access = Access.denied
     private(set) var finished = false
 
-    init(dav: WebDav, authenticate: @escaping (String?) -> Access) {
+    init(dav: WebDav, trusted: @escaping ([String: String]) -> Bool = { _ in false }, authenticate: @escaping (String?) -> Access) {
         self.dav = dav
+        self.trusted = trusted
         self.authenticate = authenticate
     }
 
@@ -661,7 +669,7 @@ final class DavSession {
                 chunk = Data(buffer.dropFirst(at))
                 buffer = Data()
                 head = h
-                access = authenticate(h.headers["authorization"])
+                access = trusted(h.headers) ? .admin : authenticate(h.headers["authorization"])
                 if access == .locked { return reply(WebDav.failure(429)) }
                 if access == .denied {
                     var r = WebDav.failure(401)

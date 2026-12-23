@@ -174,12 +174,12 @@ final class UIImage {
     func pngData() -> Data? { bytes }
 }
 final class UIPasteboard { nonisolated(unsafe) static let general = UIPasteboard(); var string: String?; var image: UIImage?; func setData(_ d: Data, forPasteboardType: String) { image = UIImage(data: d); string = nil } }
-final class UIDevice { nonisolated(unsafe) static let current = UIDevice(); var name = "Mock phone", model = "iPhone", systemVersion = "15.8", isBatteryMonitoringEnabled = false, batteryLevel: Float = 0.5 }
+final class UIDevice { nonisolated(unsafe) static let current = UIDevice(); var name = "Mock phone", model = "iPhone", systemVersion = "15.8", isBatteryMonitoringEnabled = false, batteryLevel: Float = 0.5; enum BatteryState { case unknown, unplugged, charging, full }; var batteryState = BatteryState.charging }
 final class UIScreen { nonisolated(unsafe) static let main = UIScreen(); var nativeBounds = CGRect(x: 0, y: 0, width: 750, height: 1334) }
 enum UIInterfaceOrientation { case unknown, portrait, landscapeLeft, landscapeRight, portraitUpsideDown }
 class UIScene {}
 final class UIWindowScene: UIScene { var interfaceOrientation = UIInterfaceOrientation.portrait }
-final class UIApplication { nonisolated(unsafe) static let shared = UIApplication(); var connectedScenes: [UIScene] = [UIWindowScene()] }
+final class UIApplication { nonisolated(unsafe) static let shared = UIApplication(); var connectedScenes: [UIScene] = [UIWindowScene()]; enum State { case active, background }; var applicationState = State.active }
 enum PHAccessLevel { case addOnly }
 enum PHAuthorizationStatus { case authorized, limited, denied }
 final class PHPhotoLibrary {
@@ -223,6 +223,9 @@ enum SystemControl {
 enum SystemHost { static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] { mock_call("host \(kind)"); return [:] } }
 final class VolumeKeys { nonisolated(unsafe) static let shared = VolumeKeys(); static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"; func apply() {} }
 func setScreenBrightness(_ v: Double) -> Bool { mock_call("brightness \(v)"); return true }
+func moc_host_network(_ kind: UnsafePointer<CChar>?, _ spec: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, _ c: UnsafeMutableRawPointer?, _ stop: (@convention(c) (UnsafeMutableRawPointer?) -> Int32)?) -> Int32 {
+    mock_call("network \(String(cString: kind!)) \(String(cString: spec!))"); out?.pointee = strdup("{\"ok\":true}"); return 0
+}
 func moc_host_clear_caches(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 func moc_host_clear_cookies(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 /// A capture takes as long as on the phone.

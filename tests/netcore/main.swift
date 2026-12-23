@@ -70,7 +70,7 @@ t.allow("10.0.0.29", now: t0); t.revoke("10.0.0.29"); check(!t.check("10.0.0.29"
 // --- cổng nhật ký
 var l = LogPortSession(); check(l.receive(Data("mật".utf8), verify: { $0 == "mật khẩu" }) == .wait && l.receive(Data(" khẩu\r\nthừa".utf8), verify: { $0 == "mật khẩu" }) == .granted && l.open, "đăng nhập cắt đôi")
 var l2 = LogPortSession(); check(l2.receive(Data("sai\n".utf8), verify: { _ in false }) == .refused("sai mật khẩu\n"), "sai"); var l3 = LogPortSession(); check(l3.receive(Data(repeating: 65, count: 600), verify: { _ in true }) != .wait, "quá dài")
-var l4 = LogPortSession(); check(l4.receive(Data("\n".utf8), verify: { _ in true }) != .granted, "rỗng"); check(LogPortSession.line("a\r\nb") == Data("a\\nb\n".utf8), "một dòng")
+var l5 = LogPortSession(); l5.letIn(); check(l5.open && l5.receive(Data("x\n".utf8), verify: { _ in false }) == .wait, "local network: no password line"); var l4 = LogPortSession(); check(l4.receive(Data("\n".utf8), verify: { _ in true }) != .granted, "rỗng"); check(LogPortSession.line("a\r\nb") == Data("a\\nb\n".utf8), "một dòng")
 // --- tải lên theo luồng
 let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("netcore-\(UUID().uuidString)")
 try! fm.createDirectory(at: root.appendingPathComponent("lua"), withIntermediateDirectories: true)
@@ -133,6 +133,15 @@ check(run(.spawn(script: Data(), args: nil), ["o"])["o"] == .init(ok: false, tex
 check(run(.log(lines: 5), ["n"])["n"]?.text == "a\nb" && run(.file(name: "lua/scripts/á b.lua", data: Data("x".utf8)), ["n"])["n"]?.ok == true && fake.calls.last == "native PUT /write_file?filename=lua%2Fscripts%2F%C3%A1%20b.lua", "nhật ký/gửi tệp: \(fake.calls.last ?? "")")
 cc.add(.init(id: "n2", ip: "10.0.0.17", port: 46980, name: "n2", needsLogin: true))
 check(run(.stop, ["n2"], "")["n2"]?.ok == false && run(.stop, ["n2"], "sai")["n2"] == .init(ok: false, text: "Sai mật khẩu"), "thiếu/sai mật khẩu")
+do {       // a device that lets the local network in: no password there, so signing in fails with any, and the command goes without a token
+    cc.add(.init(id: "n4", ip: "10.0.0.19", port: 46980, name: "n4", needsLogin: true))
+    for pw in ["", "any"] {
+        let sem = DispatchSemaphore(value: 0); var got: CentralControl.Outcome?, asked: [String] = []
+        cc.run(.stop, on: ["n4"], password: pw, send: { _, c, done in asked.append(c.path + (c.headers["Authorization"] ?? "")); done(c.path == "/api/login" ? .init(status: 401, body: Data()) : .init(status: 200, body: Data(#"{"code":0,"message":"ok"}"#.utf8))) }, done: { got = $0["n4"]; sem.signal() }); sem.wait()
+        check(got == .init(ok: true, text: "ok") && asked == (pw.isEmpty ? [] : ["/api/login"]) + ["/recycle"], "device without a password, given \"\(pw)\": \(asked) \(String(describing: got))")
+    }
+    cc.remove("n4")
+}
 check(run(.stop, ["o"])["o"] == .init(ok: false, text: "HTTP 500"), "HTTP 500 không báo thành công")
 cc.add(.init(id: "n3", ip: "10.0.0.18", port: 46980, name: "n3", needsLogin: true, tls: true)); var paths: [String] = []
 for (status, body) in [(204, ""), (200, #"{"code":0}"#), (200, "x")] {                    // đăng nhập không có token: chưa gửi lệnh nào, không được báo thành công
@@ -169,7 +178,7 @@ for h in ["evil.com", "evil.com:46980", "8.8.8.8:46980", "192.168.5.21.evil.com:
 check(!LocalTrust.host(nil) && LocalTrust.origin(nil, host: "192.168.5.21:46980") && LocalTrust.origin("http://192.168.5.21:46980", host: "192.168.5.21:46980"), "tools and our own page")
 for o in ["http://evil.com", "null", "http://192.168.5.21", "http://192.168.5.21:46980.evil.com", "https://192.168.5.22:46980"] { check(!LocalTrust.origin(o, host: "192.168.5.21:46980"), "foreign page " + o) }
 let mine = ["host": "192.168.5.21:46980"]
-check(LocalTrust.allows(peer: "192.168.5.9", headers: mine) && !LocalTrust.allows(peer: "8.8.8.8", headers: mine) && !LocalTrust.allows(peer: nil, headers: mine) && !LocalTrust.allows(peer: "192.168.5.9", headers: [:])
+check(LocalTrust.allows(peer: "192.168.5.9", headers: mine) && !LocalTrust.allows(peer: "8.8.8.8", headers: mine) && !LocalTrust.allows(peer: nil, headers: mine) && LocalTrust.allows(peer: "192.168.5.9", headers: [:]) && !LocalTrust.allows(peer: "8.8.8.8", headers: [:])
       && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "192.168.5.21:46980", "origin": "https://evil.com"]) && !LocalTrust.allows(peer: "192.168.5.9", headers: ["host": "evil.com:46980", "origin": "http://evil.com:46980"]), "both sides together")
 try? fm.removeItem(at: root)
 if fails == 0 { print("NETCORE OK") } else { print("NETCORE FAIL (\(fails))"); exit(1) }

@@ -2,6 +2,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "../../iOS/SystemControl.h"
+#include "../../iOS/CompatSystem.h"
 int moc_hid_show_pose(int on);
 char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n, int *status);
 int moc_proc_set(const char *key, const char *value);

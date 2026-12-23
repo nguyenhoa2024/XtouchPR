@@ -10,40 +10,86 @@ enum WebConsoleApi {
         "/respring": .admin, "/reboot2": .admin, "/halt": .admin, "/restart": .admin, "/uicache": .admin, "/clear_all": .admin,
         "/is_remote_access_opened": .viewer, "/close_remote_access": .admin, "/device_auth_info": .viewer,
         "/get_volume_action_conf": .viewer, "/set_volume_action_conf": .admin, "/get_startup_conf": .viewer, "/set_startup_conf": .admin,
+        "/set_click_volume_up_action": .admin, "/set_click_volume_down_action": .admin, "/set_hold_volume_up_action": .admin, "/set_hold_volume_down_action": .admin,
+        "/set_startup_run_on": .admin, "/set_startup_run_off": .admin, "/select_startup_script_file": .admin,
+        "/get_record_conf": .viewer, "/set_record_volume_up_on": .admin, "/set_record_volume_up_off": .admin, "/set_record_volume_down_on": .admin, "/set_record_volume_down_off": .admin,
+        "/set_no_nosim_alert_on": .admin, "/set_no_nosim_alert_off": .admin, "/set_no_low_power_alert_on": .admin, "/set_no_low_power_alert_off": .admin,
+        "/set_no_need_pushid_alert_on": .admin, "/set_no_need_pushid_alert_off": .admin,
+        "/set_device_name": .admin, "/set_volume": .admin, "/lock_screen": .admin, "/unlock_screen": .admin, "/open_remote_access": .admin,
+        "/bind_code": .admin, "/encript_file": .admin, "/api/check-xxt": .admin,
     ]
     static let startupRun = "startupRun", startupScript = "startupScript"
     private static let volumeKeys = ["click_volume_up": VolumeKeys.pressUp, "click_volume_down": VolumeKeys.pressDown, "hold_volume_up": VolumeKeys.holdUp, "hold_volume_down": VolumeKeys.holdDown]
 
-    private static func ok(_ data: Any? = nil) -> Reply { (0, tr("Thao tác thành công"), data) }
+    private static func ok(_ data: Any? = nil) -> Reply { (0, WebApiCompat.Say.done, data) }
     private static func bad(_ why: String, _ code: Int = 8) -> Reply { (code, why, nil) }
+    private static var badArgument: Reply { bad(WebApiCompat.Say.argument) }
     private static func system(_ rc: Int32) -> Reply { rc == 0 ? ok() : bad(SystemControl.reason(rc), 1) }
 
-    static func run(_ path: String, _ body: [String: Any]) -> Reply {
+    // MARK: touches of the live screen (touchQueue)
+
+    private static let finger: Int32 = 9
+    private static var held: (x: Double, y: Double)?, turn = 0
+    static var holdLimit = 30.0                                      // shorter in the test
+    /// A page that is closed, or a phone that leaves the Wi-Fi in the middle of a drag, never sends "up": the finger is lifted some time after its last sign.
+    private static func touch(_ phase: Int, _ x: Double, _ y: Double) {
+        if phase == 0, let h = held { moc_hid_touch(2, finger, h.x, h.y) }            // the last "up" was lost
+        if phase == 2, held == nil { return }
+        moc_hid_touch(phase == 1 && held == nil ? 0 : Int32(phase), finger, x, y)
+        held = phase == 2 ? nil : (x, y)
+        turn += 1
+        let now = turn
+        if held != nil { WebControlServer.touchQueue.asyncAfter(deadline: .now() + holdLimit) { if turn == now { touch(2, x, y) } } }
+    }
+    private static func press(_ key: String) -> Bool {
+        guard moc_hid_key2(key, 1) == 0 else { return false }
+        usleep(60_000)
+        _ = moc_hid_key2(key, 0)
+        return true
+    }
+    /// A device without a passcode: wake it, then the home button (as device.unlock_screen).
+    private static func unlock() -> Bool {
+        for _ in 0 ..< 3 {
+            if moc_sys_locked() == 0 { return true }
+            _ = moc_sys_wake(); usleep(300_000)
+            guard press("HOMEBUTTON") else { return false }
+            usleep(700_000)
+        }
+        return moc_sys_locked() == 0
+    }
+
+    static func run(_ path: String, _ body: [String: Any], _ raw: Data = Data()) -> Reply {
         let bid = body["bid"] as? String ?? ""
         switch path {
         case "/touch":
             guard let phase = ["down": 0, "move": 1, "up": 2][body["phase"] as? String ?? ""], let x = (body["x"] as? NSNumber)?.doubleValue, let y = (body["y"] as? NSNumber)?.doubleValue,
-                  x.isFinite, y.isFinite else { return bad(tr("Tham số không hợp lệ")) }
+                  x.isFinite, y.isFinite else { return badArgument }
             guard moc_hid_available() != 0 else { return bad(SystemControl.reason(2), 1) }
-            moc_hid_touch(Int32(phase), 9, max(0, x), max(0, y))
+            touch(phase, max(0, x), max(0, y))
             return ok()
         case "/press":
             let key = body["key"] as? String ?? ""
-            guard moc_hid_key_known(key) == 1 else { return bad(tr("Tham số không hợp lệ")) }
-            guard moc_hid_key2(key, 1) == 0 else { return bad(SystemControl.reason(2), 1) }
-            usleep(60_000)
-            _ = moc_hid_key2(key, 0)
-            return ok()
+            guard moc_hid_key_known(key) == 1 else { return badArgument }
+            return press(key) ? ok() : bad(SystemControl.reason(2), 1)
+        case "/lock_screen": return moc_sys_locked() == 1 || press("LOCK") ? ok() : bad(SystemControl.reason(2), 1)
+        case "/unlock_screen": return unlock() ? ok() : bad(tr("Máy có mật mã hoặc không mở khoá được."), 1)
         case "/applist":
             guard let apps = SystemControl.apps() else { return bad(SystemControl.reason(2), 1) }
-            return ok(apps.map { ["bid": $0.id, "name": $0.name, "version": $0.version, "type": $0.type, "bundle_path": $0.bundle, "data_path": $0.data] })
+            let icons = body["no_icon"] as? Bool != true
+            return ok(apps.map { a -> [String: Any] in
+                var d: [String: Any] = ["bid": a.id, "name": a.name, "version": a.version, "type": a.type, "bundle_path": a.bundle, "data_path": a.data]
+                if icons { d["icon"] = autoreleasepool { icon(a.id)?.base64EncodedString() ?? "" } }
+                return d
+            })
         case "/app_run": return system(moc_sys_open_app(bid))
         case "/app_close":
             let pid = moc_sys_pid(bid, nil)
             guard bid != Bundle.main.bundleIdentifier else { return bad(tr("Không đóng chính XtouchPR.")) }
             return pid == 0 ? ok() : moc_sys_kill(pid, 9) == 0 ? ok() : bad(SystemControl.reason(2), 1)
         case "/clear_app_data":
-            do { _ = try SystemHost.run("sys_clear", ["bid": bid]); return ok() } catch { return bad(error.localizedDescription, 1) }
+            guard !bid.isEmpty else { return badArgument }
+            guard bid != Bundle.main.bundleIdentifier else { return bad(tr("Không xoá được dữ liệu của chính XtouchPR."), WebApiCompat.Code.protected) }
+            do { _ = try SystemHost.run("sys_clear", ["bid": bid]); return (0, WebApiCompat.Say.cleaned, nil) } catch { return bad(error.localizedDescription, 1) }
         case "/respring": return system(moc_sys_respring())
         case "/reboot2": return system(moc_sys_reboot())
         case "/halt": return system(moc_sys_halt())
@@ -53,8 +99,9 @@ enum WebConsoleApi {
         case "/uicache", "/clear_all":
             var buf = [CChar](repeating: 0, count: 512)
             guard moc_host_clear_caches(&buf, buf.count) == 0, path == "/uicache" || moc_host_clear_cookies(&buf, buf.count) == 0 else { return bad(String(cString: buf), 1) }
-            return ok()
-        case "/is_remote_access_opened": return ok(["opened": true])
+            return path == "/uicache" ? ok() : (0, WebApiCompat.Say.cleaned, nil)
+        case "/is_remote_access_opened": return ok(WebControlServer.addresses.merging(["opened": true]) { $1 })
+        case "/open_remote_access": return ok()                                    // whoever can ask has it open already
         case "/close_remote_access":
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.turnOff() }
             return ok()
@@ -62,53 +109,95 @@ enum WebConsoleApi {
             let (until, name, system) = DispatchQueue.main.sync { (Scheduler.shared.eligibleUntil, UIDevice.current.name, UIDevice.current.systemVersion) }
             var d: [String: Any] = ["name": name, "system": system, "model": DeviceModel.identifier, "version": AppDetails.version(), "active": until > Date(),
                                     "expires": until == .distantFuture ? 0 : until == .distantPast ? -1 : until.timeIntervalSince1970]
+            d["nowDate"] = Int(Date().timeIntervalSince1970); d["licenceName"] = ""; d["expireDate"] = WebControlServer.expireDate(until)
             for (k, q) in ["serial": "SerialNumber", "mac": "WifiAddress", "udid": "UniqueDeviceID"] { if let p = moc_sys_answer(q) { d[k] = String(cString: p); free(p) } }
             return ok(d)
         case "/get_volume_action_conf":
             let u = UserDefaults.standard
-            var d: [String: Any] = ["enabled": u.object(forKey: VolumeKeys.enabledKey) as? Bool ?? true]
-            for (name, key) in volumeKeys { d[name] = u.object(forKey: key) as? Int ?? (name.hasPrefix("click") ? 0 : 2) }
+            var d: [String: Any] = ["enabled": u.object(forKey: VolumeKeys.enabledKey) as? Bool ?? true, "activator_installed": false]
+            for (name, key) in volumeKeys { d[name] = String(u.object(forKey: key) as? Int ?? (name.hasPrefix("click") ? 0 : 2)) }        // text, as the original
             return ok(d)
         case "/set_volume_action_conf":
             for (name, key) in volumeKeys {
                 guard let v = body[name] else { continue }
-                guard let n = (v as? NSNumber)?.intValue, (0 ... 2).contains(n) else { return bad(tr("Tham số không hợp lệ")) }
+                guard let n = (v as? String).flatMap({ Int($0) }) ?? (v as? NSNumber)?.intValue, (0 ... 2).contains(n) else { return badArgument }
                 UserDefaults.standard.set(n, forKey: key)
             }
             if let on = body["enabled"] as? Bool { UserDefaults.standard.set(on, forKey: VolumeKeys.enabledKey); DispatchQueue.main.async { VolumeKeys.shared.apply() } }
             return ok()
+        case "/set_click_volume_up_action", "/set_click_volume_down_action", "/set_hold_volume_up_action", "/set_hold_volume_down_action":
+            guard let key = volumeKeys[String(path.dropFirst(5).dropLast(7))], let n = WebApiCompat.action(raw) else { return badArgument }
+            UserDefaults.standard.set(n, forKey: key)
+            return ok()
         case "/get_startup_conf": return ok(["startup_run": UserDefaults.standard.bool(forKey: startupRun), "startup_script": UserDefaults.standard.string(forKey: startupScript) ?? ""])
         case "/set_startup_conf":
             if let s = body["startup_script"] as? String {
-                guard s.isEmpty || WebApiCompat.selectedScript(s, root: Explorer.home) != nil else { return bad(tr("Tệp không tồn tại"), 4) }
+                guard s.isEmpty || WebApiCompat.selectedScript(s, root: Explorer.home) != nil else { return bad(WebApiCompat.Say.missing, 4) }
                 UserDefaults.standard.set(s, forKey: startupScript)
             }
             if let on = body["startup_run"] as? Bool { UserDefaults.standard.set(on, forKey: startupRun) }
             return ok()
+        case "/set_startup_run_on", "/set_startup_run_off": UserDefaults.standard.set(path.hasSuffix("_on"), forKey: startupRun); return ok()
+        case "/select_startup_script_file":
+            guard let name = body["filename"] as? String, !name.isEmpty else { return badArgument }
+            guard let url = WebControlServer.scriptFile(name) else { return bad(WebApiCompat.Say.missing, 4) }
+            UserDefaults.standard.set(WebApiCompat.lexicalRelative(url, root: Explorer.home), forKey: startupScript)
+            return ok()
+        // Recording by volume button and the alerts of iOS 12 and older do not exist here: off is what they are, on is refused.
+        case "/get_record_conf": return ok(["record_volume_up": false, "record_volume_down": false, "record_legacy_format": false])
+        case let p where p.hasSuffix("_off"): return ok()
+        case "/set_record_volume_up_on", "/set_record_volume_down_on": return bad(tr("XtouchPR chưa ghi thao tác bằng phím âm lượng."), 1)
+        case "/set_no_nosim_alert_on", "/set_no_low_power_alert_on", "/set_no_need_pushid_alert_on": return bad(tr("Tuỳ chọn này chỉ có trên iOS 12 trở xuống đã jailbreak."), 1)
+        case "/set_device_name":
+            guard let name = body["name"] as? String, !name.isEmpty, !name.utf8.contains(0) else { return badArgument }
+            return system(moc_sys_set_name(name))
+        case "/set_volume":
+            guard let level = WebApiCompat.level(raw) else { return badArgument }
+            return hostCommand("volume", ["value": level])
+        case "/bind_code": return bad(tr("Nhập khoá giấy phép trong ứng dụng trên máy."), 1)
+        case "/encript_file": return bad(tr("XtouchPR không tạo được định dạng mã hoá của bản gốc."), 1)
+        case "/api/check-xxt": return bad(tr("XtouchPR không đọc được định dạng mã hoá của bản gốc."), 4)
         default: return bad("unknown command", 1)
         }
     }
 
-    /// GET /snapshot?ext=png|jpg&compress=0.1…1&zoom=0.1…1: the screen as it is, whatever application is in front.
+    /// One of the host commands that scripts use (iOS/NetworkHost.swift).
+    private static func hostCommand(_ kind: String, _ spec: [String: Any]) -> Reply {
+        guard let d = try? JSONSerialization.data(withJSONObject: spec) else { return badArgument }
+        var out: UnsafeMutablePointer<CChar>?
+        guard moc_host_network(kind, String(decoding: d, as: UTF8.self), &out, nil, nil) == 0, let out else { return bad(WebApiCompat.Say.failed, 1) }
+        defer { free(out) }
+        let r = (try? JSONSerialization.jsonObject(with: Data(String(cString: out).utf8))) as? [String: Any]
+        return r?["ok"] as? Bool == true ? ok() : bad(r?["error"] as? String ?? WebApiCompat.Say.failed, 1)
+    }
+
+    /// GET /snapshot (WebApiCompat.Shot): the screen as it is, whatever application is in front.
     static func snapshot(_ q: [String: String]) -> (data: Data, type: String)? {
+        let want = WebApiCompat.Shot(q)
         var w: Int32 = 0, h: Int32 = 0, px: UnsafeMutablePointer<UInt8>?
         guard moc_host_capture(&w, &h, &px) == 0, let px else { return nil }
         defer { free(px) }
-        let png = (q["ext"] ?? "png").lowercased() == "png", zoom = min(1, max(0.1, Double(q["zoom"] ?? "") ?? 1)), quality = min(1, max(0.1, Double(q["compress"] ?? "") ?? 0.8))
+        var data = px, wide = Int(w), high = Int(h), cut: UnsafeMutablePointer<UInt32>?
+        defer { free(cut) }
+        if !want.plain {
+            guard let part = px.withMemoryRebound(to: UInt32.self, capacity: wide * high, { want.cut($0, wide, high) }) else { return nil }
+            cut = part.px; wide = part.w; high = part.h
+            data = UnsafeMutableRawPointer(part.px).assumingMemoryBound(to: UInt8.self)
+        }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let source = CGContext(data: px, width: Int(w), height: Int(h), bitsPerComponent: 8, bytesPerRow: Int(w) * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage() else { return nil }
+              let source = CGContext(data: data, width: wide, height: high, bitsPerComponent: 8, bytesPerRow: wide * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)?.makeImage() else { return nil }
         var image = source
-        if zoom < 1 {
-            let zw = max(1, Int(Double(w) * zoom)), zh = max(1, Int(Double(h) * zoom))
+        if want.zoom != 1 {
+            let zw = want.scaled(wide), zh = want.scaled(high)
             guard let c = CGContext(data: nil, width: zw, height: zh, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
             c.interpolationQuality = .medium
             c.draw(source, in: CGRect(x: 0, y: 0, width: zw, height: zh))
-            guard let small = c.makeImage() else { return nil }
-            image = small
+            guard let scaled = c.makeImage() else { return nil }
+            image = scaled
         }
         let picture = UIImage(cgImage: image)
-        guard let data = png ? picture.pngData() : picture.jpegData(compressionQuality: CGFloat(quality)) else { return nil }
-        return (data, png ? "image/png" : "image/jpeg")
+        guard let out = want.jpeg ? picture.jpegData(compressionQuality: CGFloat(want.quality)) : picture.pngData() else { return nil }
+        return (out, want.jpeg ? "image/jpeg" : "image/png")
     }
 
     static func icon(_ bid: String) -> Data? {

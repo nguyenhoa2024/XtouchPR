@@ -155,7 +155,8 @@ struct WebControlPanel: View {
             let status = await WebAuth.perform { password.map { WebAuth.setPassword($0, role: role) } ?? WebAuth.clearPassword(role: role) }
             let ok = status == errSecSuccess
             if ok {
-                if password == nil { if role == .admin { server.stop() } }
+                server.endSessions(role)
+                if password == nil { if role == .admin, !openLan { server.stop() } }              // without a password the local network still gets in, if it may
                 else if role == .admin { adminPw = "" } else { viewerPw = "" }
                 note = (password == nil ? tr("Đã xoá mật khẩu.") : tr("Đã lưu mật khẩu."), false)
             } else {

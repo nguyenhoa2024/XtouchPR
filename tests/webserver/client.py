@@ -163,6 +163,78 @@ def test_photo():
 def test_restart():
     calls(); tell("break"); check(until(lambda: not tell("state").startswith("true")), "port is lost"); check(until(lambda: tell("state").startswith("true"), 4) and post("/is_running").status == 200, "comes back after the port was lost: " + tell("state"))
     c = calls(); check("keep off" not in c, "stays awake meanwhile: %s" % c)
+# --- the documented commands (https://xxtouch.app/docs/OpenAPI/ and answers of the original)
+def is_(path, body, code, data=None, **more):
+    r = post(path, body); ok = r.status == 200 and r.j.get("code") == code and isinstance(r.j.get("message", ""), str) and (data is None or r.j.get("data") == data) and all(r.j.get(k) == v for k, v in more.items())
+    if not ok: check(False, "%s %s -> %r, wanted code %s %s" % (path, str(body)[:60], r.body[:160], code, data if data is not None else more or ""))
+    return r.j
+def is_running(): return post("/is_running").j.get("code")
+def test_file_commands():
+    write("d/a.lua", "return 1"); write("d/b.txt", "bb"); os.makedirs(home + "/d/sub", exist_ok=True)
+    l = is_("/file_list", {"directory": "/d"}, 0)["data"]["list"]; keys = "access blksize blocks change dev gid ino mode modification name nlink permissions rdev size uid".split()
+    check([e["name"] for e in l] == [".", "..", "a.lua", "b.txt", "sub"] and sorted(l[2]) == sorted(keys), "list and its keys: %s" % sorted(l[2]))
+    check(l[2]["mode"] == "file" and l[2]["size"] == 8 and l[4]["mode"] == "directory" and len(l[2]["permissions"]) == 9 and isinstance(l[2]["modification"], int), "attributes: %s" % l[2])
+    is_("/file_list", {"directory": "/does_not_exist"}, 6); is_("/file_list", {}, 8); check("d" in [e["name"] for e in is_("/file_list", b"", 0)["data"]["list"]], "empty body: the root folder")
+    is_("/read_file", {"filename": "/d/b.txt"}, 0, "YmI="); is_("/read_file", {"filename": "/d/none"}, 4); is_("/read_file", {}, 8); is_("/read_file", {"filename": "/d"}, 4); is_("/read_file", {"filename": "../x"}, 8)
+    is_("/write_file", {"filename": "d/c.txt", "data": "Y2M="}, 0); check(read("d/c.txt") == b"cc", "written"); is_("/write_file", {"filename": "none/c.txt", "data": "Y2M="}, 4); is_("/write_file", {"filename": "d/sub", "data": ""}, 4); is_("/write_file", {"filename": "d/c.txt"}, 8)
+    is_("/mkdir", {"directory": "d/new/deep"}, 0); is_("/mkdir", {}, 8); check(is_("/mkdir", {"directory": "d/a.lua/x"}, 1).get("detail"), "reason of a failure")
+    is_("/rename_file", {"filename": "d/none", "newfilename": "d/x"}, 4); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/b.txt"}, 11); is_("/rename_file", {"filename": "d/a.lua"}, 8); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/z.lua"}, 0)
+    check(read("d/z.lua") == b"return 1" and read("d/a.lua") is None, "renamed"); is_("/rename_file", {"filename": "d", "newfilename": "d/sub/d"}, 1)
+    is_("/remove_file", {"filename": "d/none"}, 4); is_("/remove_file", {}, 8); is_("/remove_file", {"filename": "d/sub"}, 4); is_("/remove_file", {"filename": "d/z.lua"}, 0); is_("/rmdir", {}, 8); is_("/rmdir", {"directory": "d/none"}, 4)
+    os.symlink("nowhere", home + "/d/dead"); is_("/remove_file", {"filename": "d/dead"}, 0); check(not os.path.lexists(home + "/d/dead"), "dead link can be removed"); is_("/rmdir", {"directory": "d/new"}, 0); check(not os.path.exists(home + "/d/new") and read("d/b.txt") == b"bb", "folder with contents, nothing else")
+def test_raw_files():
+    write("r/t.bin", b"\0\1"); r = req("GET", "/read_file?filename=r/t.bin"); check(r.status == 200 and r.body == b"\0\1", "raw read")
+    r = req("GET", "/read_file?filename=r/none"); check(r.status == 404 and r.j == {"message": "File not found"}, "raw read, missing: %r" % r.body); r = req("GET", "/read_file?filename=r"); check(r.status == 415 and r.j == {"message": "File is a directory"}, "raw read, folder: %r" % r.body)
+    r = req("GET", "/download_file?filename=r/none"); check(r.status == 400 and r.j.get("code") == 4, "download, missing"); check("attachment" in req("GET", "/download_file?filename=r/t.bin").h.get("content-disposition", ""), "download")
+    r = req("PUT", "/write_file?filename=none/x", b"x"); check(r.status == 404 and r.j.get("message") == "invalid path", "raw write, no folder: %s %r" % (r.reason, r.body)); r = req("PUT", "/write_file", b"x"); check(r.status == 400, "raw write, no name: " + r.reason)
+def test_scripts():
+    write("lua/scripts/ok.lua", "loop"); write("lua/scripts/bad.lua", "syntax error"); write("lua/scripts/p.xpp/main.lua", "loop"); write("elsewhere.lua", "loop here")
+    is_("/check_syntax", "return 1", 0); j = is_("/check_syntax", "syntax error", 2); check(j.get("detail") and j["message"] == j["detail"], "syntax error: %s" % j)
+    is_("/launch_script_file", {"filename": "none.lua"}, 4); is_("/select_script_file", {"filename": "none.lua"}, 4); is_("/select_script_file", {}, 8)
+    is_("/select_script_file", {"filename": "ok.lua"}, 0); is_("/get_selected_script_file", b"", 0, {"filename": "ok.lua"}); is_("/launch_script_file", {"filename": "bad.lua"}, 2)
+    calls(); is_("/launch_script_file", {"filename": "elsewhere.lua"}, 0); check("run elsewhere.lua loop here args=- debug=-" in calls(), "the named script runs, not the chosen one"); is_("/get_selected_script_file", b"", 0, {"filename": "ok.lua"})
+    is_("/is_running", b"", 3); is_("/launch_script_file", b"", 3); is_("/spawn", "loop", 3); is_("/pause_script", b"", 0); is_("/pause_script", b"", 0); is_("/resume_script", b"", 0); is_("/stop_script", b"", 0); check(until(lambda: is_running() == 0), "stops")
+    calls(); is_("/launch_script_file", b"", 0); check("run ok.lua loop args=- debug=-" in calls(), "chosen script"); post("/recycle"); until(lambda: is_running() == 0)
+    is_("/select_script_file", {"filename": "p.xpp"}, 0); is_("/get_selected_script_file", b"", 0, {"filename": "p.xpp"})
+    is_("/spawn", "syntax error", 2); check(tell("engine") == "false false", "a script with a syntax error does not start"); calls(); r = post("/spawn", "loop", spawn_args='{"a": 1}'); check(r.j.get("code") == 0 and any('args={"a": 1}' in c for c in calls()), "spawn_args"); is_("/proc_get", {"key": "spawn_args"}, 0, value='{"a": 1}'); post("/stop_script"); until(lambda: is_running() == 0)
+    calls(); r = post("/api/script/ok.lua/debug?debug_port=9000"); check(r.status == 204 and "run ok.lua loop args=- debug=127.0.0.1:9000" in calls(), "the debugger is called back by its address alone: %s" % r.reason)
+def test_proc():
+    is_("/proc_put", {"key": "k1", "value": "1"}, 0, key="k1", old_value="", value="1"); is_("/proc_put", {"key": "k1", "value": "2"}, 0, old_value="1"); is_("/proc_get", {"key": "k1"}, 0, value="2"); is_("/proc_get", {"key": "none"}, 1)
+    is_("/proc_queue_push", {"key": "q", "value": "a"}, 0, size=1); is_("/proc_queue_push", {"key": "q", "value": "b"}, 0, size=2); is_("/proc_queue_pop", {"key": "q"}, 0, value="a"); is_("/proc_queue_clear", {"key": "q"}, 0, values=["b"]); is_("/proc_queue_pop", {"key": "q"}, 0, value="")
+def test_device_commands():
+    d = is_("/deviceinfo", b"", 0)["data"]; want = "height wifimac remote_addr boardconfig tsversion deviceid battery_level ipaddr front_orien regulatory_model devname port zeversion is_paused devsn battery_state is_running btmac expireDate devmac width marketing_name pkgtype nowDate licenceName model devtype sysversion ndid chipid wifi_ip ecid bonjour_webserver_url sysvertion buildid bonjour_name zevertion webserver_url ethernetmac".split()
+    check(not set(want) - set(d), "deviceinfo lacks %s" % sorted(set(want) - set(d))); check(d["port"] == PORT and d["devmac"] == "WifiAddress-value" and d["is_running"] is False and d["remote_addr"] == "127.0.0.1" and d["expireDate"] == 2 ** 31 - 1, "deviceinfo values: %s" % d)
+    a = is_("/applist", {"no_icon": True}, 0)["data"]; check([x["bid"] for x in a] == ["com.demo", "com.apple.x"] and "icon" not in a[0] and a[0]["type"] == "User" and {"name", "bundle_path", "data_path", "version"} <= set(a[0]), "applist: %s" % a)
+    check(is_("/applist", b"", 0)["data"][0].get("icon") == "iVBORw==", "icons unless they are not wanted"); is_("/device_front_orien", b"", 0, {"orien": 1})
+    v = is_("/get_volume_action_conf", b"", 0)["data"]; check({k: v[k] for k in v if "volume" in k} == dict(click_volume_up="0", click_volume_down="0", hold_volume_up="2", hold_volume_down="2") and v["activator_installed"] is False, "volume actions are text: %s" % v)
+    is_("/set_hold_volume_up_action", "1", 0); is_("/set_volume_action_conf", {"click_volume_down": "2"}, 0); v = is_("/get_volume_action_conf", b"", 0)["data"]; check(v["hold_volume_up"] == "1" and v["click_volume_down"] == "2", "volume actions are set: %s" % v); is_("/set_click_volume_up_action", "7", 8)
+    c = is_("/get_user_conf", b"", 0)["data"]; check({"no_idle", "script_end_hint", "record_volume", "startup_run", "device_control_toggle", "no_paste_alert_16"} <= set(c), "user_conf: %s" % sorted(c)); c["no_idle"] = True; is_("/set_user_conf", c, 0); check(is_("/get_user_conf", b"", 0)["data"]["no_idle"] is True, "what was read can be sent back"); is_("/set_user_conf", {"no_idle": 1}, 8)
+    write("lua/scripts/boot.lua", "x"); is_("/select_startup_script_file", {"filename": "boot.lua"}, 0); is_("/select_startup_script_file", {"filename": "none"}, 4); is_("/set_startup_run_on", b"", 0); check(is_("/get_startup_conf", b"", 0)["data"] == {"startup_run": True, "startup_script": "lua/scripts/boot.lua"}, "start-up script"); is_("/set_startup_run_off", b"", 0)
+    is_("/get_record_conf", b"", 0, {"record_volume_up": False, "record_volume_down": False, "record_legacy_format": False}); is_("/set_record_volume_up_off", b"", 0); is_("/set_record_volume_up_on", b"", 1); is_("/set_no_nosim_alert_on", b"", 1); is_("/set_no_low_power_alert_off", b"", 0)
+    calls(); is_("/set_device_name", {"name": "Ann"}, 0); is_("/set_device_name", {}, 8); is_("/set_brightness", {"level": 0.5}, 0); is_("/set_brightness", {"level": 2}, 8); is_("/set_volume", {"level": 0.25}, 0); is_("/clear_app_data", {}, 8)
+    check(calls() == ["name Ann", "brightness 0.5", 'network volume {"value":0.25}'], "commands reach the device"); is_("/unlock_screen", b"", 0); is_("/lock_screen", b"", 0); check(calls() == ["wake", "key HOMEBUTTON 1", "key HOMEBUTTON 0", "key LOCK 1", "key LOCK 0"], "lock and unlock")
+    d = is_("/device_auth_info", b"", 0)["data"]; check({"nowDate", "expireDate", "licenceName"} <= set(d) and d["expireDate"] > d["nowDate"], "licence dates"); d = is_("/is_remote_access_opened", b"", 0)["data"]; check(d["opened"] is True and d["webserver_url"].endswith(":%d/" % PORT), "address: %s" % d); is_("/open_remote_access", b"", 0)
+    r = post("/encript", "return 1"); check(r.status == 400 and r.j.get("code") == 2, "encrypting is refused, not pretended"); is_("/api/check-xxt", {"filename": "x"}, 4); is_("/bind_code", "XXXX", 1)
+def test_snapshot():
+    def shot(q): r = req("GET", "/snapshot" + q); return r.h.get("content-type"), r.body.decode()
+    check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=jpg&compress=0.6&zoom=0.4"); check(s == ("image/jpeg", "JPG 0.6 PNG (4x7<8x16)4x7"), "smaller: %s" % (s,))
+    check(shot("?ext=png&compress=0.5")[0] == "image/jpeg" and shot("?ext=png&compress=1")[0] == "image/png", "compress below 1 is jpg"); s = shot("?ext=png&zoom=2&left=0&top=0&right=5&bottom=2"); check(s == ("image/png", "PNG (12x6<6x3)12x6"), "region, enlarged: %s" % (s,))
+    s = shot("?orient=3&left=2&right=99&bottom=99"); check(shot("?orient=1")[1] == "PNG 16x8" and s[1] == "PNG 6x16" and shot("?orient=9&zoom=x&left=-4")[1] == "PNG 8x16", "turned, cut at the edge, nonsense: %s" % (s,))
+def test_touch():
+    calls(); is_("/touch", {"phase": "down", "x": 10, "y": 20.5}, 0); is_("/touch", {"phase": "move", "x": 11, "y": 21}, 0); is_("/touch", {"phase": "up", "x": 12, "y": 22}, 0); check(calls() == ["touch 0 9 10 20.5", "touch 1 9 11 21", "touch 2 9 12 22"], "touch"); is_("/touch", {"phase": "down"}, 8)
+    tell("holdlimit 300"); is_("/touch", {"phase": "down", "x": 5, "y": 6}, 0); is_("/touch", {"phase": "move", "x": 7, "y": 8}, 0); check(until(lambda: "touch 2 9 7 8" in calls(), 2), "a finger whose page is gone is lifted"); is_("/touch", {"phase": "up", "x": 7, "y": 8}, 0); check(calls() == [], "late up")
+    tell("holdlimit 30000"); is_("/touch", {"phase": "down", "x": 1, "y": 1}, 0); is_("/touch", {"phase": "down", "x": 2, "y": 2}, 0); check(calls() == ["touch 0 9 1 1", "touch 2 9 1 1", "touch 0 9 2 2"], "lost up"); is_("/touch", {"phase": "up", "x": 2, "y": 2}, 0)
+    calls(); is_("/press", {"key": "HOMEBUTTON"}, 0); is_("/press", {"key": "NOPE"}, 8); check(calls() == ["key HOMEBUTTON 1", "key HOMEBUTTON 0"], "key")
+def test_rename_follows():
+    write("lua/scripts/r1.lua", "x"); write("fold/in.lua", "y"); tell("draft lua/scripts/r1.lua text"); tell("draft fold/in.lua text"); is_("/select_script_file", {"filename": "r1.lua"}, 0); is_("/select_startup_script_file", {"filename": "r1.lua"}, 0)
+    is_("/rename_file", {"filename": "lua/scripts/r1.lua", "newfilename": "lua/scripts/r2.lua"}, 0); check(tell("drafts lua/scripts") == "r2.lua" and tell("selected") == "lua/scripts/r2.lua", "draft and selection follow: %s %s" % (tell("drafts lua/scripts"), tell("selected"))); check(is_("/get_startup_conf", b"", 0)["data"]["startup_script"] == "lua/scripts/r2.lua", "start-up script follows")
+    r = post("/api/file/move", {"from": "fold", "to": "fold2"}); check(r.status == 204 and tell("drafts fold2") == "in.lua", "drafts of a moved folder: %s %s" % (r.reason, tell("drafts")))
+def test_plain_clients():
+    r = raw(b"POST /is_running HTTP/1.0\r\n\r\n"); check(r.status == 200 and r.j.get("code") == 0, "HTTP/1.0 without Host: " + r.reason); r = raw(b"POST /is_running HTTP/1.1\r\nHost: evil.com\r\n\r\n"); check(r.status == 401, "foreign name")
+    check(post("/is_running", Origin="http://evil.com").status == 401 and post("/is_running", Origin="http://127.0.0.1:%d" % PORT).status == 200, "foreign page")
+    check(req("OPTIONS", "/file_list").status == 405, "CORS is off"); tell("set webAllowCORS 1"); r = req("OPTIONS", "/spawn", Origin="http://x"); h = r.h.get("access-control-allow-headers", ""); check(r.status == 204 and r.h.get("access-control-allow-origin") == "*" and all(w in h for w in ("Authorization", "spawn_args", "Range")), "CORS: %s" % h); tell("set webAllowCORS 0")
+def test_suspend_keeps_awake():
+    calls(); tell("suspend"); tell("resume"); check(until(lambda: tell("state").startswith("true")), "comes back"); c = calls(); check("keep on" in c and "keep off" not in c, "the app is not allowed to sleep in between: %s" % c)
 
 if __name__ == "__main__":
     try: run()
