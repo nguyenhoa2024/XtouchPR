@@ -5,9 +5,14 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ## [chưa phát hành] — sau 0.9
 
 - **`require("openssl")` có `pkey`, `rsa`, `bn`, `x509`**: đọc, tạo, xuất khoá RSA và EC, mã hoá, giải mã, ký, kiểm chữ ký, số lớn, đọc và kiểm chứng chỉ (`docs/EXTLIBS.md` mục 3.4). Kiểm trên Linux với chương trình `openssl`, chưa thử trên máy.
+- **Như Lua 5.3 của bản gốc**: `math.randomseed(sys.time())` không còn báo lỗi, `a <= b` dùng được khi chỉ có `__lt`, vòng `for` bước 0 không báo lỗi. Đệ quy vô hạn qua `gsub`, `sort`, `pcall` báo "C stack overflow", không làm tắt ứng dụng.
 - `require("touch")`, `require("sys")`, `require("app")`… và `no_os_execute` dùng được như bản gốc. `device.set_brightness` tắt độ sáng tự động.
+- **Hình trực tiếp trên web nhẹ hơn**: thu nhỏ ngay trong vùng nhớ của hệ thống, không chép cả màn hình 4 MB; màn hình không đổi thì không nén lại, đứng yên lâu thì chụp thưa hơn; không ai xem thì trả lại bộ nhớ. Chưa đo trên máy.
+- **Ít việc thừa khi không có gì xảy ra**: script đang `sys.msleep` hoặc chờ sự kiện chỉ thức 10 lần một giây (trước 50 đến 200); nút Dừng, Tạm dừng và giá trị mới trong hàng đợi vẫn có tác dụng ngay; ngủ dài đúng giờ hơn.
+  Bộ nghe nút âm lượng tắt khi ứng dụng ở nền, bộ nghe của `catchTouchPoint` chỉ chạy lúc script chờ. Trước đây mỗi lần chạm ở bất kỳ ứng dụng nào cũng đánh thức XtouchPR.
+- Hộp thoại đã trả lời không còn nằm trong bộ nhớ tới hết thời gian chờ. `tests/device/soak_check.lua` đo bộ nhớ trên máy.
 
-## 0.9 (build 7) — 2026-12-23
+## 0.9 (build 8) — 2026-12-23
 
 - **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.
 - **Rò bộ nhớ và việc thừa**: tải theo luồng (`http.*_stream`, sse) không còn giữ lại mọi byte (3,8 GB đi qua: +3840 MB → +0,5 MB); bộ tìm máy trong mạng không còn chiếm trọn một nhân sau khi ứng dụng bị treo nền; xem màn hình trực tiếp hàng nghìn ảnh không tăng bộ nhớ. Đo trên PC.

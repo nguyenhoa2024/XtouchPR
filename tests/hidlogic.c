@@ -38,7 +38,7 @@ static int fails = 0;
 struct ev { char d[96]; };
 static struct ev pool[4096]; static int npool = 0;
 static void *mk(const char *s){ if(npool >= 4096) return NULL; snprintf(pool[npool].d, sizeof pool[npool].d, "%s", s); return &pool[npool++]; }
-void CFRelease(CFTypeRef p){ (void)p; }
+static atomic_int released; void CFRelease(CFTypeRef p){ released += p != NULL; }
 
 int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; }
 
@@ -78,10 +78,16 @@ void IOHIDEventSetIntegerValue(void *e, uint32_t field, long v){ (void)e; if(fie
 void IOHIDEventSetFloatValue(void *e, uint32_t field, double v){ (void)e; (void)field; (void)v; }
 /* volume watcher: a fake keyboard event is {type, page, usage, down} */
 const void *kCFRunLoopDefaultMode = "mode"; void *CFRunLoopGetMain(void){ return (void*)1; }
-static pthread_t main_thread; static atomic_int looping; void *CFRunLoopGetCurrent(void){ return pthread_equal(pthread_self(), main_thread) ? (void*)1 : (void*)2; } void CFRunLoopRun(void){ looping = 1; for(;;) pause(); }
-static void (*seen_cb)(void*,void*,void*,void*); static int scheduled; static char volume[64];
+static pthread_t main_thread; static atomic_int looping; void *CFRunLoopGetCurrent(void){ return pthread_equal(pthread_self(), main_thread) ? (void*)1 : (void*)2; } static atomic_int asked, left; static void (*perform)(void *);
+typedef struct { long version; void *info, *others[7]; void (*perform)(void *); } SourceContext;      /* as CFRunLoopSourceContext */
+void *CFRunLoopSourceCreate(const void *a, long o, SourceContext *c){ static int s; (void)a; (void)o; perform = c->perform; return &s; } void CFRunLoopAddSource(void *l, void *s, const void *m){ (void)l; (void)s; (void)m; }
+void CFRunLoopSourceSignal(void *s){ (void)s; asked = 1; } void CFRunLoopWakeUp(void *l){ (void)l; } void CFRunLoopStop(void *l){ (void)l; left = 1; }
+void CFRunLoopRun(void){ looping = 1; left = 0; while(!left){ if(asked){ asked = 0; perform(NULL); } else usleep(500); } looping = 0; }
+static void (*seen_cb)(void*,void*,void*,void*); static atomic_int scheduled; static char volume[64];
 void IOHIDEventSystemClientRegisterEventCallback(void *c, void (*cb)(void*,void*,void*,void*), void *t, void *r){ (void)c;(void)t;(void)r; seen_cb = cb; }
 void IOHIDEventSystemClientScheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled += loop == (void*)2 && mode == kCFRunLoopDefaultMode; }
+void IOHIDEventSystemClientUnregisterEventCallback(void *c, void (*cb)(void*,void*,void*,void*), void *t, void *r){ (void)c;(void)t;(void)r; if(cb == seen_cb) seen_cb = 0; }
+void IOHIDEventSystemClientUnscheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled -= loop == (void*)2 && mode == kCFRunLoopDefaultMode; }
 uint32_t IOHIDEventGetType(void *e){ return (uint32_t)((int*)e)[0]; }
 long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (field & 0xffff)]; }
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
@@ -202,8 +208,12 @@ int main(void){
         int ev[][4] = {{3,0x0C,0xE9,1},{3,0x0C,0xE9,0},{3,0x0C,0xEA,1},{3,0x07,0xE9,1},{3,0x0C,0x40,1},{11,0x0C,0xE9,1}};
         for(size_t i = 0; i < sizeof ev / sizeof *ev; i++) seen_cb(0,0,0,ev[i]);
         CHECK(!strcmp(volume,"E9+E9-EA+"), "only the two volume buttons are reported");
-        CHECK(moc_hid_watch_volume(0) == 0, "stop"); seen_cb(0,0,0,ev[0]); CHECK(!strcmp(volume,"E9+E9-EA+"), "silent after stop");
-        CHECK(moc_hid_watch_volume(on_volume) == 0 && scheduled == 1, "start again reuses the client");
+        void (*late)(void*,void*,void*,void*) = seen_cb; int freed = released, made = clients;
+        CHECK(moc_hid_watch_volume(0) == 0, "stop"); late(0,0,0,ev[0]); CHECK(!strcmp(volume,"E9+E9-EA+"), "silent after stop");
+        for(int i = 0; i < 2000 && released < freed + 2; i++) usleep(1000);
+        CHECK(!looping && !seen_cb && scheduled == 0 && released == freed + 2, "stop ends the thread and gives the client back: the device wakes nobody any more");
+        for(int k = 0; k < 20; k++){ CHECK(moc_hid_watch_volume(on_volume) == 0 && moc_hid_watch_volume(on_volume) == 0, "start again"); if(k % 2) usleep(3000); CHECK(moc_hid_watch_volume(0) == 0, "stop again"); for(int i = 0; i < 2000 && released < freed + 2*(k+2); i++) usleep(1000); }
+        CHECK(clients == made + 20 && released == freed + 42 && scheduled == 0, "started and stopped twenty times, also before the loop ran");
     }
     if(fails){ fprintf(stderr,"HIDLOGIC FAIL (%d)\n", fails); return 1; }
     puts("HIDLOGIC OK");

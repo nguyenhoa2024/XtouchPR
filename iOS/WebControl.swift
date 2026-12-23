@@ -388,6 +388,7 @@ final class WebControlServer: ObservableObject {
             }
         case ("POST", let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
+                LiveScreen.wake()
                 (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
                     let r = WebConsoleApi.run(p, req.jsonBody ?? [:], req.body)
@@ -507,6 +508,7 @@ final class WebControlServer: ObservableObject {
         lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append(conn); lock.unlock()
         guard first else { return }
         WebControlServer.screenQueue.async {
+            if WebApiCompat.Shot(q).jpeg { LiveScreen.pace() }                 // whoever asks meanwhile gets this picture too
             self.lock.lock(); let all = self.watchers.removeValue(forKey: q) ?? []; self.lock.unlock()
             guard self.isCurrent(gen) else { all.forEach(self.finish); return }
             let shot = autoreleasepool { WebConsoleApi.snapshot(q) }
@@ -1020,16 +1022,16 @@ final class WebControlServer: ObservableObject {
 
     private func handleLogStream(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         if link(conn)?.headOnly == true { respond(conn, HTTPResponse(head: LogStream.head(cors: WebControlServer.allowCORS), body: Data())); return }
-        let token = touchElfTrust(conn) == nil ? bearer(req).flatMap { session($0) == nil ? nil : $0 } : nil, backlog = LogStream.backlog(req.query["last"])
+        let token = touchElfTrust(conn) == nil ? bearer(req).flatMap { self.session($0) == nil ? nil : $0 } : nil, backlog = LogStream.backlog(req.query["last"])
         lock.lock()
-        var session: LogStreamSession?
+        var stream: LogStreamSession?
         if gen == epoch, streams.count < LogStream.maxStreams {
             let s = LogStreamSession(conn: conn, token: token, gen: gen)
             streams[ObjectIdentifier(conn)] = s
-            session = s
+            stream = s
         }
         lock.unlock()
-        guard let session else {
+        guard let session = stream else {
             respond(conn, HTTPResponse.apiError(503, "/api/log/stream: too many streams")); return
         }
         watchStreamClose(session)

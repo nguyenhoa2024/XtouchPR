@@ -62,6 +62,7 @@ final class AutomationHost: ObservableObject {
     var stopRequested: Bool { gate.stopRequested }
     func requestStop() {
         gate.requestStop()
+        moc_nap_end()
         #if os(iOS)
         scriptWindowsStop()
         #endif
@@ -80,6 +81,7 @@ final class AutomationHost: ObservableObject {
             return false
         }
         guard gate.setPaused(on) else { return false }
+        moc_nap_end()
         paused = on
         appendLog(on ? "❚❚ " + tr("Tạm dừng") : "▶︎ " + tr("Tiếp tục"))
         return true

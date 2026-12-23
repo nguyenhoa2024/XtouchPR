@@ -17,6 +17,8 @@
 
 extern int moc_objc_try(void (*fn)(void *), void *arg, void **exception);                   /* Lua/compat/ffi_objc.m */
 extern void objc_release(void *o);
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *pool);
 extern const void *CFRunLoopGetCurrent(void);
 extern void CFRelease(const void *o);
 extern long CFArrayGetCount(const void *a);
@@ -69,7 +71,7 @@ static void own_keyboard(void *unused){ (void)unused; Class c = objc_getClass("_
 enum { DIGITIZER = 11 };
 static struct { uint32_t (*type)(void *); long (*integer)(void *, uint32_t); double (*real)(void *, uint32_t); const void *(*children)(void *); unsigned (*context)(void *); } hid;
 typedef struct { unsigned context; int count; MocUiPoint list[12]; } Batch;
-static void deliver(void *p){ Batch *b = p; for(int i = 0; i < b->count; i++) g_direct(b->list[i], b->context); free(b); }
+static void deliver(void *p){ void *pool = objc_autoreleasePoolPush(); Batch *b = p; for(int i = 0; i < b->count; i++) g_direct(b->list[i], b->context); free(b); objc_autoreleasePoolPop(pool); }
 static void add_finger(Batch *b, void *e){
     long mask = hid.integer(e, DIGITIZER << 16 | 7), touch = hid.integer(e, DIGITIZER << 16 | 9);
     if(b->count == 12 || (!touch && !(mask & 3))) return;                                      /* hovering */

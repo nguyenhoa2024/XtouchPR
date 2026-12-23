@@ -18,8 +18,11 @@ local s = root_state() put('info root_state ' .. json.encode(s)) put('info this 
 check('helper runs as root', function(t) return t.pid > 0 and t.uid == 0 end, root_state)
 if s.pid == 0 then put('info without the helper everything below that needs root must fail with the message of the system') end
 
+-- a folder only root may enter: the home of root, or one made here where the jailbreak hides that home (RootHide)
+local OWN if not file.exists('/var/root') then OWN = '/var/tmp/' .. TAG .. '-only' check('closed folder', true, lfs.mkdir, OWN) sys.lchown(OWN, 0, 0) sys.lchmod(OWN, 448) end
+local ONLY = OWN or '/var/root' put('info closed folder ' .. ONLY)
 -- one file, in a folder only root may enter and in one everybody may
-for _, dir in ipairs { '/var/root', '/var/tmp' } do
+for _, dir in ipairs { ONLY, '/var/tmp' } do
   local f, g = dir .. '/' .. TAG .. '.txt', dir .. '/' .. TAG .. '-2.txt'
   check('exists before ' .. f, false, file.exists, f)
   check('create ' .. f, true, file.writes, f, 'one\n') check('append', true, file.appends, f, 'two\n') check('read', 'one\ntwo\n', file.reads, f) check('size', 8, file.size, f)
@@ -30,12 +33,12 @@ for _, dir in ipairs { '/var/root', '/var/tmp' } do
   check('without root it is refused', function(h, e) return h == nil and e:find('ermi') ~= nil end, function() return run_with_mobile_sync(function() return io.open(g) end) end)
   check('chown to mobile', true, sys.lchown, g, 501, 501) check('owner is mobile', 501, uid, g) check('delete', true, os.remove, g) check('deleted', false, file.exists, g)
 end
-check('a new file in /var/root belongs to root', 0, function() local f = '/var/root/' .. TAG .. '-o' assert(file.writes(f, '')) local u = uid(f) assert(os.remove(f)) return u end)
-check('list /var/root', function(t) put('info /var/root has ' .. #t .. ' entries') return #t > 0 end, file.list, '/var/root')
+check('a new file there belongs to root', 0, function() local f = ONLY .. '/' .. TAG .. '-o' assert(file.writes(f, '')) local u = uid(f) assert(os.remove(f)) return u end)
+check('list it', function(t) put('info it has ' .. #t .. ' entries') return #t > 0 end, file.list, ONLY)
 
 -- three levels, copies out and in, rename, list
 do
-  local top = '/var/root/' .. TAG local a, b, c, back, copy = top .. '/a', top .. '/a/b', top .. '/a/b/data.txt', top .. '/a/back.txt', LOG .. '/' .. TAG .. '.copy'
+  local top = ONLY .. '/' .. TAG local a, b, c, back, copy = top .. '/a', top .. '/a/b', top .. '/a/b/data.txt', top .. '/a/back.txt', LOG .. '/' .. TAG .. '.copy'
   check('three levels at once', true, file.mkdir_p, b) check('again', true, file.mkdir_p, b) check('write', true, file.writes, c, 'data') check('append', true, file.appends, c, '+') check('exists', 'file', file.exists, c) check('realpath', function(p) return p and p:find(TAG .. '/a/b/data.txt', 1, true) end, sys.realpath, c)
   check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return run_with_mobile_sync(function() return file.reads(copy) end) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
   check('list with everything below', 4, function() local t = file.list(top, true) table.sort(t) put('info ' .. table.concat(t, ' ')) return #t end)
@@ -66,9 +69,10 @@ do
 end
 -- the helper dies: the next call finds a new one
 if s.pid > 0 then
-  local before = root_state() check('end the helper', true, sys.kill, before.pid, 9) check('works on', function(t) return t and #t > 0 end, file.list, '/var/root') check('a new one', function(t) return t.pid > 0 and t.pid ~= before.pid and t.starts == before.starts + 1 end, root_state)
+  local before = root_state() check('end the helper', true, sys.kill, before.pid, 9) check('works on', function(t) return t and #t > 0 end, file.list, ONLY) check('a new one', function(t) return t.pid > 0 and t.pid ~= before.pid and t.starts == before.starts + 1 end, root_state)
 end
 -- speed
 local function time(name, n, f) local t = mach_absolute_ms() for _ = 1, n do f() end put(('info %-34s %7.3f ms each'):format(name, (mach_absolute_ms() - t) / n)) end
-do local h, p, r = lfs.attributes, LOG .. '/root_check.txt', '/var/root' time('stat, allowed', 500, function() h(p, 'size') end) time('stat, by the helper', 500, function() h(r .. '/.', 'size') end) time('list /var/root', 100, function() file.list(r) end) end
+do local h, p, r = lfs.attributes, LOG .. '/root_check.txt', ONLY time('stat, allowed', 500, function() h(p, 'size') end) time('stat, by the helper', 500, function() h(r .. '/.', 'size') end) time('list it', 100, function() file.list(r) end) end
+if OWN then check('remove the closed folder', true, os.remove, OWN) end
 put('info root_state ' .. json.encode(root_state())) put(fails == 0 and 'ROOT CHECK: ALL PASS' or 'ROOT CHECK: ' .. fails .. ' FAIL')

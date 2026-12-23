@@ -16,6 +16,7 @@
 #include <dlfcn.h>
 #include <strings.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
@@ -370,8 +371,8 @@ enum { kEventKeyboard = 3, kKeyboardPage = 3 << 16, kKeyboardUsage = 3 << 16 | 1
 static void (*_Atomic volume_changed)(int usage, int down);
 static fn_event_type p_type;
 static fn_event_value p_value;
-static fn_register p_register;
-static fn_schedule p_schedule;
+static fn_register p_register, p_unregister;
+static fn_schedule p_schedule, p_unschedule;
 static void volume_event(void *target, void *refcon, void *service, IOHIDEventRef e) {
     (void)target; (void)refcon; (void)service;
     void (*changed)(int, int) = volume_changed;
@@ -379,29 +380,53 @@ static void volume_event(void *target, void *refcon, void *service, IOHIDEventRe
     int usage = (int)p_value(e, kKeyboardUsage);
     if (usage == 0xE9 || usage == 0xEA) changed(usage, p_value(e, kKeyboardDown) != 0);
 }
-/* The client is told about every event of the device, each move of a finger included: on the main thread that would be work in the middle of scrolling. */
-static IOHIDEventSystemClientRef watcher;
-static void *volume_loop(void *unused) {
-    (void)unused;
-    p_schedule(watcher, CFRunLoopGetCurrent(), kCFRunLoopDefaultMode);
-    p_register(watcher, volume_event, 0, 0);
+/* The client is told about every event of the device, each move of a finger in any application included: not on the main thread, where that would be work in the middle of scrolling, and not while
+   nobody wants to know, because every one wakes this process up. */
+typedef struct { IOHIDEventSystemClientRef client; CFRunLoopRef loop; CFRunLoopSourceRef end; } Watcher;
+static Watcher *watcher; static pthread_mutex_t volume_lock = PTHREAD_MUTEX_INITIALIZER;
+static void volume_end(void *info) { (void)info; CFRunLoopStop(CFRunLoopGetCurrent()); }
+static void *volume_loop(void *p) {
+    Watcher *w = p; CFRunLoopRef loop = CFRunLoopGetCurrent();
+    CFRunLoopAddSource(loop, w->end, kCFRunLoopDefaultMode);          // signalled before the loop runs: seen as soon as it does
+    pthread_mutex_lock(&volume_lock); w->loop = loop; pthread_mutex_unlock(&volume_lock);
+    p_schedule(w->client, loop, kCFRunLoopDefaultMode);
+    p_register(w->client, volume_event, 0, 0);
     CFRunLoopRun();
+    if (p_unregister) p_unregister(w->client, volume_event, 0, 0);
+    if (p_unschedule) p_unschedule(w->client, loop, kCFRunLoopDefaultMode);
+    pthread_mutex_lock(&volume_lock); pthread_mutex_unlock(&volume_lock);      // whoever has ended it is done with it
+    CFRelease(w->client); CFRelease(w->end); free(w);
     return NULL;
 }
-/* Main thread. */
-int moc_hid_watch_volume(void (*changed)(int usage, int down)) {
-    volume_changed = changed;
-    if (!changed || watcher) return 0;
+static int volume_start(void) {
     fn_client_create make = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
-    p_register = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback");
-    p_schedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop");
+    p_register = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback"); p_unregister = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnregisterEventCallback");
+    p_schedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop"); p_unschedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnscheduleWithRunLoop");
     p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
     p_value = (fn_event_value)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
-    if (!make || !p_register || !p_schedule || !p_type || !p_value || !(watcher = make(kCFAllocatorDefault))) { volume_changed = 0; return 1; }
+    Watcher *w = make && p_register && p_schedule && p_type && p_value ? calloc(1, sizeof *w) : NULL;
+    if (!w) return 1;
+    CFRunLoopSourceContext c = {0}; c.perform = volume_end;
+    w->client = make(kCFAllocatorDefault); w->end = CFRunLoopSourceCreate(kCFAllocatorDefault, 0, &c);
     pthread_t thread;
-    if (pthread_create(&thread, NULL, volume_loop, NULL)) { CFRelease(watcher); watcher = NULL; volume_changed = 0; return 1; }
-    pthread_detach(thread);
-    return 0;
+    if (w->client && w->end && !pthread_create(&thread, NULL, volume_loop, w)) { pthread_detach(thread); watcher = w; return 0; }
+    if (w->client) CFRelease(w->client);
+    if (w->end) CFRelease(w->end);
+    free(w); return 1;
+}
+/* Any thread. */
+int moc_hid_watch_volume(void (*changed)(int usage, int down)) {
+    int bad = 0;
+    pthread_mutex_lock(&volume_lock);
+    volume_changed = changed;
+    if (changed && !watcher) { bad = volume_start(); if (bad) volume_changed = 0; }
+    else if (!changed && watcher) {
+        CFRunLoopSourceSignal(watcher->end);
+        if (watcher->loop) CFRunLoopWakeUp(watcher->loop);
+        watcher = NULL;                                                 // its thread frees it
+    }
+    pthread_mutex_unlock(&volume_lock);
+    return bad;
 }
 
 #else

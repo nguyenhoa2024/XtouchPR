@@ -12,8 +12,8 @@ typedef struct {
     int simulated;                              /* sent by this application */
     uint64_t sender;
 } MocInputEvent;
-/* Calls `seen` on a thread of its own for every touch and key of the device until called with NULL. 0 = watching, 1 = not available. Two independent places: */
-enum { MOC_WATCH_SCRIPT = 0, MOC_WATCH_OVERLAY = 1 };
+/* Calls `seen` on a thread of its own for every touch and key of the device until called with NULL. 0 = watching, 1 = not available. Independent places: */
+enum { MOC_WATCH_SCRIPT = 0, MOC_WATCH_OVERLAY = 1, MOC_WATCH_CATCH = 2, MOC_WATCH_PLACES = 3 };
 int moc_input_watch(int place, void (*seen)(const MocInputEvent *));
 
 /* Virtual HID device (needs com.apple.hid.manager.user-access-device). Properties: `text` or, when NULL, `number`. NULL = refused, reason in `err`. */

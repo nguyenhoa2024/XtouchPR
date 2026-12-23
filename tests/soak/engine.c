@@ -28,6 +28,14 @@ int  moc_host_capture(int*w,int*h,unsigned char**r){
     *w=75; *h=133; for(int i=0;i<75*133;i++){ unsigned char *p = *r + i*4; p[0]=(unsigned char)i; p[1]=(unsigned char)(i>>3); p[2]=(unsigned char)pictures; p[3]=255; }
     return 0;
 }
+int  moc_host_capture_rows(int top,int bottom,int*w,int*h,unsigned char**r){
+    if(pictures % 5 == 4) return pictures++, 1;                                     /* now and then the whole picture is asked for */
+    if(top < 0 || bottom > 132 || top > bottom){ printf("FAIL rows %d..%d\n", top, bottom); exit(1); }
+    if(!*r || *w != 75 || *h != 133) return moc_host_capture(w, h, r);
+    inside("capture_rows"); pictures++; filled++;
+    for(int i = top*75; i < (bottom+1)*75; i++){ unsigned char *p = *r + i*4; p[0]=(unsigned char)i; p[1]=(unsigned char)(i>>3); p[2]=(unsigned char)pictures; p[3]=255; }
+    return 0;
+}
 int  moc_host_ocr(const unsigned char*b,int w,int h,char*o,size_t c){(void)b;(void)w;(void)h;inside("ocr");snprintf(o,c,"text");return 0;}
 static int made(int*w,int*h,unsigned char**r){ *w=9; *h=7; *r=malloc(9*7*4); memset(*r,200,9*7*4); return 0; }
 int  moc_host_decode(const char*p,size_t mb,int*w,int*h,unsigned char**r){(void)p;(void)mb;inside("decode");return made(w,h,r);}
@@ -51,7 +59,7 @@ static double cpu(void){ struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_
 static const char *const SHORT[] = {
     "local r=screen.get_color(3,4) assert(r) sys.log('x') sys.toast('y')",
     "local i=screen.image() i:save_to_png_file('/dev/null') local j=i:copy() j:crop(1,1,20,20) i:destroy()",
-    "screen.init(1) screen.get_color(1,1) screen.init(0) local a=screen.image(1,1,20,20) assert(a) screen.keep() screen.get_color(2,2)",
+    "for o=1,3 do screen.init(o) screen.get_color(1,1) screen.get_color(50,60) end screen.init(0) local a=screen.image(1,1,20,20) assert(a) screen.keep() screen.get_color(2,2)",
     "local c=coroutine.wrap(function() for i=1,3 do coroutine.yield(i) end end) c() thread.create(function() sys.msleep(1) end) assert(json.decode(json.encode{a={1,2}}).a[2]==2)",
     "local t=thread.create(function() while true do sys.msleep(5) end end) proc_put('soak','v') proc_queue_push('q','1') proc_queue_pop('q') error('ends')",
 };
