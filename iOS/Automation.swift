@@ -657,6 +657,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
                             _ languages: UnsafePointer<CChar>? = nil) -> Int32 {
     #if os(iOS)
     guard let rgba, let out, w > 0, h > 0, cap > 1 else { return 1 }
+    let fast = orientation & 256 != 0, correct = !detail || orientation & 512 != 0, turn = orientation & 255       // flags of ocr_text: level = "fast", correction = true
     let cs = CGColorSpaceCreateDeviceRGB()
     guard let ctx = CGContext(data: UnsafeMutableRawPointer(mutating: rgba),
                               width: Int(w), height: Int(h), bitsPerComponent: 8,
@@ -664,7 +665,8 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
                               bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
           let cg = ctx.makeImage() else { return 1 }
     let req = VNRecognizeTextRequest()
-    req.recognitionLevel = .accurate
+    req.recognitionLevel = fast ? .fast : .accurate
+    req.usesLanguageCorrection = correct                                // off for ocr_text: the same letters and confidences as in the original
     // Keep Vision's defaults if discovery fails or returns no languages.
     if let supported = try? req.supportedRecognitionLanguages(), !supported.isEmpty {
         func primary(_ tag: String) -> String {
@@ -672,7 +674,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
         }
         req.recognitionLanguages = supported.filter { primary($0) == "vi" }
             + supported.filter { primary($0) == "en" }
-            + supported.filter { !["vi", "en"].contains(primary($0)) }
+            + (fast && languages == nil ? [] : supported.filter { !["vi", "en"].contains(primary($0)) })       // more languages change what the fast level reads
         if let languages {
             let aliases = ["eng":"en-US", "chi_sim":"zh-Hans", "chi_tra":"zh-Hant", "vie":"vi-VN",
                            "jpn":"ja-JP", "kor":"ko-KR", "fra":"fr-FR", "deu":"de-DE", "spa":"es-ES"]
@@ -689,8 +691,8 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
             if !selected.isEmpty { req.recognitionLanguages = selected }
         }
     }
-    guard (1...8).contains(orientation),
-          let exif = CGImagePropertyOrientation(rawValue: UInt32(orientation)) else { return 1 }
+    guard (1...8).contains(turn),
+          let exif = CGImagePropertyOrientation(rawValue: UInt32(turn)) else { return 1 }
     func recognize(_ request: VNRecognizeTextRequest) -> [VNRecognizedTextObservation]? {
         let handler = VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:])
         do { try handler.perform([request]) } catch { return nil }
@@ -701,25 +703,26 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     var found = recognize(req)
     if found == nil, !req.recognitionLanguages.isEmpty {
         let plain = VNRecognizeTextRequest()
-        plain.recognitionLevel = .accurate
+        plain.recognitionLevel = req.recognitionLevel
+        plain.usesLanguageCorrection = correct
         found = recognize(plain)
     }
     guard let obs = found else { return 1 }
     if detail {
-        let width = CGFloat(orientation >= 5 ? h : w)
-        let height = CGFloat(orientation >= 5 ? w : h)
+        let width = CGFloat(turn >= 5 ? h : w)
+        let height = CGFloat(turn >= 5 ? w : h)
         let rows = obs.compactMap { observation -> [String: Any]? in
             guard let candidate = observation.topCandidates(1).first else { return nil }
             let box = observation.boundingBox.intersection(CGRect(x: 0, y: 0, width: 1, height: 1))
             guard !box.isEmpty else { return nil }
             let top = 1 - box.maxY
-            let pixels = CGRect(x: box.minX * width, y: top * height,
-                                width: box.width * width, height: box.height * height).integral
+            // Whole pixels as the original counts them: from the top left corner of the (often slightly turned) text to its bottom right corner, cut off, not rounded.
+            let left = observation.topLeft.x * width, upper = (1 - observation.topLeft.y) * height
+            let right = observation.bottomRight.x * width, lower = (1 - observation.bottomRight.y) * height
             let normalized = ["x": box.minX, "y": top, "w": box.width, "h": box.height]
             return ["text": candidate.string, "confidence": candidate.confidence,
                     "language": NLLanguageRecognizer.dominantLanguage(for: candidate.string)?.rawValue ?? "und",
-                    "normalized": normalized, "x": Int(pixels.minX), "y": Int(pixels.minY),
-                    "w": Int(pixels.width), "h": Int(pixels.height)]
+                    "normalized": normalized, "x": Int(left), "y": Int(upper), "w": max(0, Int(right - left)), "h": max(0, Int(lower - upper))]
         }
         guard JSONSerialization.isValidJSONObject(rows), let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }
         json.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in

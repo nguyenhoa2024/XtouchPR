@@ -85,24 +85,27 @@ end
 function Reader:detection() return nil, 'ddddocr: mô hình tìm khung không có trong ứng dụng' end
 function Reader:close() return true end Reader.destroy = Reader.close
 Reader.ocr = Reader.classification
--- Where the piece fits: edges of both pictures, normalized correlation. -> { target_x, target_y (corner of the visible part inside the piece), target = { x1, y1, x2, y2 }, confidence }
+-- Where the piece fits -> { target_x, target_y (the middle of it), target = { the same two }, confidence }, as measured on the original. Edges of both pictures are compared, with `simple` their brightness.
+local function middle(x, y, p) return { target_x = x, target_y = y, target = { x, y }, confidence = p } end
 function D.slide_match(target, background, simple)
-  local piece, back = C.resolve_image_object(target), C.resolve_image_object(background) local cv, tx, ty = E.cv(), 0, 0
-  if not simple then local w, h = piece:size() local l, t, r, b = w, h, -1, -1 for y = 0, h - 1 do for x = 0, w - 1 do local _, a = piece:get_color(x, y) if a > 0 then l, t, r, b = min(l, x), min(t, y), max(r, x), max(b, y) end end end if r >= l and (r - l + 1 < w or b - t + 1 < h) then piece, tx, ty = piece:crop(l, t, r, b), l, t end end
-  local pw, ph = piece:size() local w, h = back:size() if pw > w or ph > h then error('ddddocr.slide_match: the piece is larger than the background', 2) end
-  local _, score, _, at = cv.min_max_loc(cv.match_template(cv.canny(back, 100, 200), cv.canny(piece, 100, 200), 'ccoeff_normed')) if score <= 0 then local x, y, p = back:cv_find_image(piece) if x then at, score = { x = x, y = y }, p / 100 end end      -- a piece without edges: compare the pixels
-  return { target_x = tx, target_y = ty, target = { at.x, at.y, at.x + pw, at.y + ph }, confidence = score }
+  local piece, back = C.resolve_image_object(target), C.resolve_image_object(background) local cv = E.cv() local pw, ph = piece:size() local w, h = back:size() if pw > w or ph > h then return middle(pw // 2, ph // 2, 0.0) end
+  local function best(a, b) local r = cv.min_max_loc(cv.match_template(a, b, 'ccoeff_normed')) return r.max_loc, r.max_val end
+  if simple then local at, p = best(cv.cvt_color(back, 'bgra2gray'), cv.cvt_color(piece, 'bgra2gray')) return middle(at.x + pw // 2, at.y + ph // 2, p) end
+  local edges = cv.canny(piece, 100, 200) local at, p if cv.count_non_zero(edges) > 0 then at, p = best(cv.canny(back, 100, 200), edges) else at, p = best(cv.from_image(back), cv.from_image(piece)) end      -- a piece without edges: compare the pixels
+  return middle(at.x + pw // 2, at.y + ph // 2, p)
 end
--- The place that differs between a picture with the gap and the full one -> { target = { x, y } }
+-- The middle of the largest place that differs between a picture with the gap and the full one
 function D.slide_comparison(target, background)
-  local a, b = C.resolve_image_object(target), C.resolve_image_object(background) local w, h = a:size() local W, H = b:size() if w ~= W or h ~= H then error('ddddocr.slide_comparison: pictures of the same size expected', 2) end local cv = E.cv() local rows, cols = {}, {}
-  for _, p in ipairs(cv.find_non_zero(cv.threshold(cv.cvt_color(cv.absdiff(a, b), 'rgba2gray'), 80, 255))) do cols[p.x] = cols[p.x] or {} table.insert(cols[p.x], p.y) end for x = 0, w - 1 do local c = cols[x] if c and #c >= 5 then table.sort(c) return { target = { x, c[1] } } end end return { target = { 0, 0 } }
+  local a, b = C.resolve_image_object(target), C.resolve_image_object(background) local w, h = a:size() local W, H = b:size() if w ~= W or h ~= H then error('ddddocr.slide_comparison: pictures of the same size expected', 2) end local cv = E.cv()
+  local k = cv.get_structuring_element('rect', 3, 3) local on = cv.morphology_ex(cv.morphology_ex(cv.threshold(cv.absdiff(cv.cvt_color(a, 'bgra2gray'), cv.cvt_color(b, 'bgra2gray')), 30, 255), 'close', k), 'open', k)
+  local most, r = -1, nil for _, c in ipairs(cv.find_contours(on, 'external', 'simple')) do local s = cv.contour_area(c) if s > most then most, r = s, cv.bounding_rect(c) end end
+  if not r then return middle(0, 0, 0.0) end return middle(r.x + r.width // 2, r.y + r.height // 2, 1.0)
 end
 
 -- ---------- captcha_recognizer ----------
 local R = { AUTHOR = 'XXTouch', VERSION = '0.1.3' } MODULES.captcha_recognizer = R
 function R.version() return R.VERSION end
-function R.providers() return { 'CoreMLExecutionProvider' } end
+function R.providers() return { 'CoreMLExecutionProvider', 'CPUExecutionProvider' } end
 local Slider = {} Slider.__index = Slider
 function R.new(o)
   o = type(o) == 'table' and o or {} local path = o.model_path for _, n in ipairs { 'slider.mlmodelc', 'slider.mlpackage', 'slider.mlmodel' } do if not path and type(o.model_dir) == 'string' and file.exists(o.model_dir .. '/' .. n) then path = o.model_dir .. '/' .. n end end

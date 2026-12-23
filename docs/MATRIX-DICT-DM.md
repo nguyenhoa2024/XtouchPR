@@ -25,11 +25,11 @@
   sẽ bị đọc theo cột (ra hình khác). Cần đối chiếu trên máy gốc nếu có từ điển cũ.
 
 ## 2. Ngữ nghĩa so khớp (XtouchPR định nghĩa)
-- Ảnh được coi là **mặt nạ điểm chữ**: điểm tối (R+G+B < 384) = điểm chữ. Dùng sau `img:binaryzation("RRGGBB-LLLLLL,...")`
-  (màu khớp → đen) như `dm.lua` gốc.
-- `số_lệch` = số ô trong khung `rộng×cao` mà ảnh khác mẫu (thừa + thiếu điểm). Khớp khi
-  `số_lệch ≤ floor((100 − sim) × max(1, điểm_bật_của_mẫu) / 100)`; `sim` 100 = trùng khít.
-  Độ giống trả về: `100 − số_lệch × 100 / điểm_bật` (≥ 0).
+- Đo trên bản gốc 2026-12-23: điểm chữ = điểm TRẮNG đúng `0xFFFFFF` (kết quả của `img:binaryzation(...)`: màu khớp → trắng); riêng ảnh `binaryzation{white_background = true}` thì
+  điểm tối là chữ (mở rộng của XtouchPR).
+- Độ giống = `min(1 − thiếu / điểm_bật, 1 − (thiếu + thừa) / (rộng × cao)) × 100`, bỏ phần lẻ; khớp khi `≥ sim` (đo với 4 mẫu, 13 mức nhiễu).
+- `img:dm_find_str(từ_điển, chữ[, sim])` (dạng của bản gốc): tìm `chữ` trong kết quả của `dm_ocr`, kể cả qua chỗ xuống dòng. Các dạng `(từ_điển, sim, chữ)` và `(từ_điển, {sim=, find=})` bên dưới
+  là của riêng XtouchPR.
 - Tìm chữ: ưu tiên **mẫu có đúng chữ đó**; nếu từ điển không có mẫu nguyên từ thì **ghép từng ký tự UTF-8** (mỗi ký tự một mẫu):
   ký tự sau nằm **hẳn bên phải** ký tự trước (`x ≥ x_trước + rộng_trước` — không dùng lại cột/điểm; R25-03), khe ≤ chiều cao ký
   tự trước (tối thiểu 2), lệch dọc ≤ nửa chiều cao (tối thiểu 1). Thứ tự thử ứng viên: x tăng dần → lệch dọc 0, −1, +1, … → thứ
@@ -55,7 +55,9 @@
 | `matrix_dict.load_string(s)` | văn bản nhiều dòng (`\n`/`\r\n`, dòng trống bỏ qua) | từ điển · hoặc `nil, "matrix_dict.load_string: dòng N: lý do"` (dòng sai / vượt trần bộ nhớ / hết bộ nhớ → không nạp gì) | `s` không phải chuỗi → lỗi |
 | `matrix_dict.load_file(path)` | đường dẫn (đọc qua `file.read` — cùng chính sách đường dẫn) | như `load_string` · tệp không đọc được → `nil, lý do` | `path` không phải chuỗi → lỗi |
 | `dict:add_with_string(dòng)` | 1 dòng | `1` · hoặc `0, lý do` (như gốc so `~= 1`) | — |
-| `dict:count()` / `#dict` | — | số mẫu | — |
+| `dict:size()` / `dict:count()` / `#dict` | — | số mẫu | — |
+| `dict:add_with_dict(d)` · `dict:add_with_file(path)` | từ điển khác · đường dẫn | số mẫu mới (mẫu trùng không tính; tệp không có: 0) | — |
+| `dict:remove(dòng)` · `dict:dump()` · `dict:copy()` | — | `true/false` · mọi dòng nối bằng `\n` · từ điển mới | — |
 | `dict:line(i)` | 1-based | dòng chuẩn hoá `BITS$chữ$trái.phải.điểm$cao.rộng` · `nil` nếu ngoài phạm vi | — |
 | `dict:word(i)` | 1-based | `chữ, rộng, cao` · `nil` | — |
 

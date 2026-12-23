@@ -13,7 +13,9 @@ local function fetch(o, children)
   if o.fallback_children ~= nil then children = o.fallback_children end
   local t, e = ask('input_elements', { pid = pid and floor(pid) or 0, x = o.x, y = o.y, depth = max(0, min(20, floor(num(o.max_level) or 0))), max = max(1, min(5000, floor(num(o.max_elements) or 1000))),
     children = children and true or false, sample = o.hit_test and 2 or o.fallback_hit_test and 1 or 0, spacing = num(o.hit_test_spacing) or 40, hits = o.include_hit_state and true or false, no_visible = o.exclude_visibility and true or false, no_map = o.exclude_map and true or false }, true)
-  if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: kết quả không hợp lệ' end return list
+  if not t then return nil, e end local list = json.decode(t.json or '', false) if type(list) ~= 'table' then return nil, 'ui_element: kết quả không hợp lệ' end
+  for _, v in ipairs(list) do for _, k in ipairs { 'x', 'y', 'width', 'height' } do local n = v[k] if type(n) == 'number' then v[k] = n + 0.0 end end local c = v.centerPoint if type(c) == 'table' and c.x and c.y then c.x, c.y = c.x + 0.0, c.y + 0.0 end end      -- fractions in the original, also when they are whole
+  return list
 end
 local builtin = S.builtin
 local function options(v, i, fn) if v == nil then return {} end if type(v) == 'table' then local o = {} for k, x in pairs(v) do o[k] = x end return o end if num(v) then return { pid = v } end error(fmt("bad argument #%d to 'ui_element_builtin.%s' (expected integer or table)", i, fn), 3) end

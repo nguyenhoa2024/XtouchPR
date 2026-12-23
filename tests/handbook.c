@@ -212,7 +212,7 @@ int main(int argc, char **argv){
        "file.writes(file.currentdir() .. '/p.bin', bin) file.writes(file.currentdir() .. '/p.xml', back)");
     /* biểu mẫu, đường dẫn jailbreak, xoay toạ độ, thời gian chạy, tên chưa hỗ trợ */
     OK("assert(http.table_to_form_urlencoded{num = 1, str = '你好', arr = {12, 34, '好'}} == 'arr%5B0%5D=12&arr%5B1%5D=34&arr%5B2%5D=%E5%A5%BD&num=1&str=%E4%BD%A0%E5%A5%BD') assert(http.table_to_form_urlencoded{a = {b = {c = 1}}} == 'a%5Bb%5D%5Bc%5D=1') assert(jbroot('/x') == '/x' and rootfs('/x') == '/x')\n"
-       "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(not pcall(screen.unrotate_xy, 1, 2, 4))\n"
+       "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(screen.unrotate_xy(1, 2, 4) == screen.unrotate_xy(1, 2, 3) and not pcall(screen.unrotate_xy, 1, 2))\n"
        "local t = get_elapsed_ms() sys.msleep(30) t = get_elapsed_ms() - t assert(t >= 30 and t < 5000, t)\n"
         "");
     /* bộ nhớ tạm */
@@ -226,9 +226,9 @@ int main(int argc, char **argv){
         "assert(#a:find_color({find_all=true,max_results=1000,{0,0,0}})==1000)\n"
         "local b=image.new(3,1):set_color(0,0,0x090909):set_color(2,0,0)\n"
         "local p=image.new(1,1):set_color(0,0,0)\n"
-        "assert(b:find_image(p)==1 and b:find_image(p,95,0,0,0,0)==1 and b:crop(0,0,0,0):find_image(p)==0)\n"
-        "local hits=b:find_image(p,{find_all=true,confidence_threshold=100,downscale=0.5})\n"
-        "assert(#hits==2 and hits[1].x==1 and hits[2].x==2 and hits[1].y==0 and hits[1].confidence==100)\n"
+        "assert(b:find_image(p)==2 and b:find_image(p,95,0,0,0,0)==2 and b:crop(0,0,0,0):find_image(p)==0)\n"      /* alpha is a fourth channel: a transparent pixel is not black */
+        "local hits=b:find_image(p,{find_all=true,confidence_threshold=99,downscale=0.5})\n"
+        "assert(#hits==2 and hits[1].x==2 and hits[2].x==0 and hits[1].y==0 and hits[1].confidence==100)\n"
         "local m=image.new(2,1):set_color(0,0,0xffffff)\n"
         "local t=b:crop(0,0,1,0):set_color(1,0,0xffffff)\n"
         "assert(#b:find_image(t,{find_all=true})==0 and b:find_image(t,{mask=m,confidence_threshold=100})==0)\n"

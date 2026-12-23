@@ -137,6 +137,7 @@ static int host_vocr_obj(lua_State *L){
     size_t cap=1024*1024;
     char *buf=lua_newuserdatauv(L,cap,0);
     const char *lang=lua_type(L,3)==LUA_TSTRING?lua_tostring(L,3):NULL;
+    if(lua_istable(L,4)){ lua_getfield(L,4,"fast"); if(lua_toboolean(L,-1)) o|=256; lua_getfield(L,4,"correction"); if(lua_toboolean(L,-1)) o|=512; lua_settop(L,5); }
     (void)lang; (void)o;
     if(!im->rgba) return luaL_error(L,"vocr.ocr_obj: ảnh rỗng");
     unsigned char *tmp; const unsigned char *px=img_multiplied(L,im,&tmp); int rc=moc_host_ocr_detail(px,im->w,im->h,(int)o,buf,cap,lang); (void)px; free(tmp);

@@ -23,7 +23,7 @@ local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu',
 local raw = image.new(2, 1, string.char(128, 0, 0, 128, 9, 9, 9, 255)) local function paste(im) local v = image.new(2, 1, ('\0'):rep(8)) v:draw_image(im) return ('%06x %d'):format(v:get_color(0, 0)) end
 assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image()) local r, _, _, a = got:pixel(1, 1) assert(math.abs(r - 128) <= 1 and a == 128, r) got:set_pixel(1, 1, 128, 0, 0, 128) r, _, _, a = got:pixel(1, 1) eq(r, 128) eq(a, 128) eq((got:get_color(0, 0)), 0x400000) eq(paste(got), paste(raw), 'dán giống nhau') got = clipboard.get_image() got:set_color(0, 0, 0x400000, 128) eq(paste(got), paste(raw))
 eq(pcall(raw.set_pixel, raw, 1, 1, 12, 34, 'hỏng'), false) eq((raw:pixel(1, 1)), 128, 'không ghi dở')
-eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20)), 0, 'đúng bằng ngưỡng vẫn nhận') eq(select(1, image.new(1, 1, '\xCC\xCC\xCC\xFF'):find_image(image.new(1, 1, '\0\0\0\xFF'), 20.01)), -1)
+do local a, b = image.new(1, 1, '\x50\x50\x50\xFF'), image.new(1, 1, '\x40\x40\x40\xFF') local c = a:find_image(b, { find_all = true, confidence_threshold = 90 })[1].confidence eq((a:find_image(b, c)), 0, 'đúng bằng ngưỡng vẫn nhận') eq((a:find_image(b, c + 0.0001)), -1) end
 
 -- zip: đường dẫn có NUL, tên rất dài
 eq(pcall(zip.open, dir .. 'z.zip\0.bak', zip.CREATE), false) eq(file.exists(dir .. 'z.zip'), false) local long = ('đ/'):rep(350) .. 'x' local z = assert(zip.open(dir .. 'z.zip', zip.CREATE)) assert(z:add(long, 'a')) z:close() z = assert(zip.open(dir .. 'z.zip', zip.RDONLY)) eq(z:name(1), long) eq(pcall(z.extract, z, dir .. 'ra\0x'), false) z:close()
