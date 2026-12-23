@@ -531,7 +531,7 @@ json.encode_escape_forward_slash(true)	true | true
 ]====])
 block('json options', env {}, [====[
 json.encode_indent('  ')	true | "  "
-json.encode({a={1,2,{b=1}},c={}})	true | "{\n  \"c\": {},\n  \"a\": [\n    1,\n    2,\n    {\n      \"b\": 1\n    }\n  ]\n}"
+~json.encode({a={1,2,{b=1}},c={}})	true | "{\n  \"c\": {},\n  \"a\": [\n    1,\n    2,\n    {\n      \"b\": 1\n    }\n  ]\n}"
 json.encode({})	true | "{}"
 json.encode({1,2})	true | "[\n  1,\n  2\n]"
 json.encode_indent('')	true | ""

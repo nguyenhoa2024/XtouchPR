@@ -103,7 +103,7 @@ static void *stopper(void *a){ usleep(*(int*)a * 1000); g_stop = 1; return NULL;
 static void *pauser(void *a){ (void)a; usleep(100000); g_pause = 1; usleep(600000); g_pause = 0; return NULL; }
 int main(int argc, char **argv){
     if(argc < 2) return 2;
-    static char lua[32][262144]; int files = argc - 2; if(files > 32) return 2;
+    static char lua[96][262144]; int files = argc - 2; if(files > 96){ printf("too many files\n"); return 2; }
     for(int i=0;i<files;i++){ FILE *f = fopen(argv[i+2],"rb"); if(!f) return 2; size_t n = fread(lua[i],1,sizeof lua[i] - 1,f); fclose(f); if(!n || n == sizeof lua[i] - 1) return 2; }
     if(chdir(argv[1])) return 2;
     char pre[1024]; snprintf(pre,sizeof pre,"%s",argv[1]); setenv("HB_DIR",pre,1);

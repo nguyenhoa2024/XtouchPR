@@ -323,7 +323,7 @@ do
   function G.notifyVoice(...) local s, path = text('?', 1, nil, ...), (select(3, ...)) sys.toast(s) if type(path) == 'string' then device.play_sound(path) end end
   function G.playAudio(path, ...) if path ~= nil then return device.play_sound(path, ...) end end      -- assumed: TouchSprite's playAudio(path)
   function G.XXTHomeDirectory() return (XXT_HOME_PATH or '') .. '/' end
-  G.XXT_INTER_NAME, G.XXT_PKG_TYPE, G.JB_ROOT_DIR, G.ROOT_USR_BIN_PATH, G.SHELL_EXE_PATH = '1ferver', 'trollstore', '/', '/usr/bin', '/bin/sh'
+  G.XXT_INTER_NAME, G.XXT_PKG_TYPE, G.JB_ROOT_DIR, G.ROOT_USR_BIN_PATH = '1ferver', 'trollstore', '/', '/usr/bin'      -- SHELL_EXE_PATH: std.lua
   G.XXT_ADD1S_PATH, G.XXT_IPA_INSTALLER_PATH = (XXT_SYSTEM_PATH or '') .. '/bin/add1s', (XXT_SYSTEM_PATH or '') .. '/bin/1nstaller'       -- helper programs of the original: the names exist, the files do not
   for k, v in pairs(G) do add(_G, k, v) end
 end

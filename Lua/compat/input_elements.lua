@@ -82,7 +82,7 @@ local function target(ui, v, o, fn)
   local list = search(ui.elements, v, {}) if v.index then e = list[v.index] else if #list > 1 then return nil, 'ambiguous target' end e = list[1] end
   if not e then return nil, 'target not found' end if not e.centerPoint or not inside_screen(e) then return nil, 'target not hittable' end return e
 end
-local function xy(x, y) return screen.rotate_xy(x, y) end                                  -- elements are in portrait pixels, touches in the script's orientation
+local function xy(x, y) return screen.rotate_xy(x, y, screen.current_init_orien()) end                                  -- elements are in portrait pixels, touches in the script's orientation
 local function tap(e) local x, y = xy(e.centerPoint.x, e.centerPoint.y) local ok, why = touch.tap(x, y) if not ok then return nil, why end return true, { method = 'touch', x = e.centerPoint.x, y = e.centerPoint.y } end
 local function drag(x1, y1, x2, y2, ms) local a, b = xy(x1, y1) local c, d = xy(x2, y2) local ok, why = touch.swipe(a, b, c, d, ms or 300, 20) if not ok then return nil, why end return true, { method = 'touch', from = { x = x1, y = y1 }, to = { x = x2, y = y2 } } end
 local A = {}

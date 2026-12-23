@@ -61,7 +61,7 @@ eq(#package.searchers, 4) bad("module 'khong.co' not found:", require, 'khong.co
 local ac = require 'argchecker' eq(ac.check_value(1, 'string', 5), '5') bad("bad argument #2 to '?' (table expected, got string)", ac.check_value, 2, 'table', 'x') bad("bad argument #1(path) to 'f' (string expected, got no value)", ac.check_value_ex, 1, 'path', 'f', 'string') eq(ac.opt_value(1, 'integer', 3), 3) eq(ac.opt_value(1, 'integer', 3, '4'), 4)
 local pr = require('make_print')() pr(1, nil, 'x') pr('y') eq(pr.out(), '1\tnil\tx\ny\n') eq(pr.out(), '') eq(pr.limit(4), 4) pr('123456789') eq(pr.out(), '789\n') local keep = print.limit() print.out() print.limit(3) print('abcdef') eq(print.out(), 'ef\n') print.limit(keep)
 eq(require('table_deep').deep_copy, table.deep_copy) eq(table.load_string('return ' .. require('table_deep').dump_t { 1, a = 2 }).a, 2)
-local add = functor(function(...) return table.concat({ ... }, ',') end) eq(add(1, 2), '1,2') eq(functor.is(add), true) eq(functor.is(print), false) local _1, _2 = functor.placeholders(2) eq(functor.bind(add, _2, 'k', _1)('a', 'b', 'c'), 'b,k,a,c') bad('function expected', functor, 5)
+-- functor: ts_values.lua, compared with the original
 
 -- thread
 local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sleep(30) log[#log + 1] = 2 end) sys.msleep(5) eq(#log, 1) eq(thread.notify(id), true) sys.msleep(5) eq(#log, 2) eq(thread.notify(id), false) thread.dispatch(function() log[#log + 1] = 3 thread.exit() log[#log + 1] = 4 end) sys.msleep(5) eq(#log, 3)

@@ -75,7 +75,7 @@ app.bundles = function() return { 'u', 's' } end app.bundle_path = function(q) r
 app.all_procs = function() return { { pid = 5, name = 'n' } } end eq(getProcess()[1].id, 5) eq(getProcess()[1].name, 'n') eq(getProccess()[1].pid, nil)
 
 -- device: the names other parts add win over the older ones
-record(device, 'turn_on_wifi', true) record(device, 'turn_off_wifi', false, 'refused') eq(select('#', setWifiEnable(true)), 0) local r, e = setWifiEnable(false) assert(r == nil and e == 'refused') eq(told(), 'turn_on_wifi; turn_off_wifi')
+device.wifi_on, device.wifi_off = nil record(device, 'turn_on_wifi', true) record(device, 'turn_off_wifi', false, 'refused') eq(select('#', setWifiEnable(true)), 0) local r, e = setWifiEnable(false) assert(r == nil and e == 'refused') eq(told(), 'turn_on_wifi; turn_off_wifi')
 record(device, 'wifi_on', true) setWifiEnable(true) eq(told(), 'wifi_on') device.wifi_on = nil assert(not pcall(setWifiEnable, 1) and not pcall(setAirplaneMode))
 record(device, 'airplane_mode_on', true) setAirplaneMode(true) eq(told(), 'airplane_mode_on') record(device, 'lock_orien', true) setRotationLockEnable(true) eq(told(), 'lock_orien')
 device.is_screen_locked = function() return true end eq(deviceIsLock(), 1) device.is_screen_locked = function() return nil, 'unknown' end r, e = deviceIsLock() assert(r == nil and e == 'unknown')
@@ -100,7 +100,7 @@ told() screen.ocr_text = function(l, t, rr, bb, o) note(l, t, rr, bb, table.conc
 eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), '10 20 30 40 en-US 0123') local all = ocrText(10, 20, 30, 40, 1, true) eq(all.text .. all.info[1].x .. all.info[1].y .. all.info[1].c, 'ab2350.00') eq(told(), '10 20 30 40 zh-Hans+en-US nil')
 
 -- refused, and nothing to do
-r, e = bypass_jetsam() assert(r == nil and type(e) == 'string') r, e = cloudOcrText() assert(r == nil and type(e) == 'string') r, e = changeSpeed(2) assert(not r and type(e) == 'string') eq(select('#', showFloatButton(true)), 0) eq(select('#', luaExitIfCall(true)), 0)
+r, e = bypass_jetsam() assert(r == nil and type(e) == 'string') r, e = cloudOcrText() assert(r == nil and type(e) == 'string') assert(not pcall(changeSpeed, 2))      -- removed in the original too eq(select('#', showFloatButton(true)), 0) eq(select('#', luaExitIfCall(true)), 0)
 eq(checkTable { pages = {} } ~= false, true)
 sys.msleep = sleep
 -- a script may call its own globals like our modules

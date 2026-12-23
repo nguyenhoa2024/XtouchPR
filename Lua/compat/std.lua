@@ -188,7 +188,7 @@ package.loaded.bit32 = bit32
 
 -- ---------- processes: os.execute, os.run, io.popen, dpopen ----------
 local shell = N.find_shell()
-SHELL_EXE_PATH, ROOT_USR_BIN_PATH, JB_ROOT_DIR, XXT_INTER_NAME, XXT_PKG_TYPE = shell or '/bin/sh', '/usr/bin', '/', '1ferver', P.trollstore and 'trollstore' or 'app'
+SHELL_EXE_PATH = shell or '/bin/sh'                                       -- the other constants of this kind: system.lua
 local function sh() if not os.getenv('MOC_NO_SHELL') then return shell end end     -- the variable forces the built-in shell (tests)
 local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
 local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end

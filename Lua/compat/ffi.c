@@ -47,9 +47,8 @@ static int l_memory_write(lua_State *L) {
   memcpy(p, s, n);
   return 0;
 }
-static int l_call_address(lua_State *L) { luaL_where(L, (int)luaL_optinteger(L, 1, 1)); return 1; }      /* "chunk:line:" of the caller, "" when that is a C function */
 
-static const luaL_Reg GLOBALS[] = {{"int_to_pointer", l_int_to_pointer}, {"pointer_to_int", l_pointer_to_int}, {"memory_read_str", l_memory_read}, {"memory_write_str", l_memory_write}, {"get_call_address", l_call_address}, {NULL, NULL}};
+static const luaL_Reg GLOBALS[] = {{"int_to_pointer", l_int_to_pointer}, {"pointer_to_int", l_pointer_to_int}, {"memory_read_str", l_memory_read}, {"memory_write_str", l_memory_write}, {NULL, NULL}};
 
 /* (pid, no hang) -> pid, "exited"|"killed"|"stopped", code or nil, reason, errno. Waiting ends with the Stop button, which also ends the child. */
 static int l_waitpid(lua_State *L) {

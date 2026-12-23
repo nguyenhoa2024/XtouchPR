@@ -391,7 +391,7 @@ do
   function local_toast(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'local_toast', 'string', plain(n, 1, s)) end sys.toast(tostring(s)) end
   function toast_service_start(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'toast_service_start', 'string', plain(n, 1, s)) end end      -- messages need no service here
   local function portrait(x, y)                                                              -- inverse of screen.rotate_xy, a turn and a shift
-    local ax, ay = screen.rotate_xy(0, 0) local bx, by = screen.rotate_xy(1, 0) local cx, cy = screen.rotate_xy(0, 1) x, y = x - ax, y - ay
+    local o = screen.current_init_orien() local ax, ay = screen.rotate_xy(0, 0, o) local bx, by = screen.rotate_xy(1, 0, o) local cx, cy = screen.rotate_xy(0, 1, o) x, y = x - ax, y - ay
     return (bx - ax) * x + (by - ay) * y, (cx - ax) * x + (cy - ay) * y
   end
   function local_pose(...)                                                                   -- ([finger,] x, y): a dot for a moment

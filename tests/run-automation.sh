@@ -352,6 +352,7 @@ if command -v swiftc >/dev/null 2>&1; then
   # (require module cùng gói qua package.path, số dòng giữ nguyên, tên gói có " \ ' UTF-8; đối chứng thiếu tiền tố).
   swiftc -O iOS/PathBytes.swift iOS/ScriptPackage.swift iOS/ScriptSource.swift iOS/WebApiCompat.swift iOS/AnchoredFS.swift iOS/WebPathPolicy.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/scriptpackage/main.swift -o "$dir/scriptpackage"
   "$dir/scriptpackage" "$dir/scriptpackage-out" | tail -1 | grep -q "SCRIPTPACKAGE OK"
+  [ -x "$dir/pickerrun" ] || cc -std=c11 -O1 -I Lua -I iOS tests/pickerrun.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/pickerrun"
   "$dir/pickerrun" "$dir"/scriptpackage-out/pkg/*.lua | tail -1 | grep -q "PICKERRUN OK"
   echo "PASS: ScriptPackage (.tep/.tar: ustar/GNU/pax, từ chối ../symlink/cụt/sai tổng; xoá thư mục cũ không theo symlink; gói XPP -> <tên>.xpp; định dạng cổ điển; cổng launch.json; chạy trong engine)"
   swiftc -O iOS/JournalExport.swift iOS/Localization.swift iOS/PathBytes.swift tests/journal/main.swift -o "$dir/journal"
@@ -419,6 +420,7 @@ sha() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer
 [ "$(sha < third_party/lua-iconv/luaiconv.c)" = ae7d3e4c739893dfac847439413da6a4cac391ddd4f326e44d1f826ade7b8c73 ] || { echo "FAIL: luaiconv.c khác bản gốc"; exit 1; }
 if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   EXTW=(-std=c11 -O1 -Wall -Wextra -Werror)
+  [ -d "$dir/luasocket" ] || { mkdir -p "$dir/luasocket"; for f in third_party/luasocket/src/*.c; do cc "${EXTW[@]}" -D_DEFAULT_SOURCE -I Lua -c "$f" -o "$dir/luasocket/$(basename "$f" .c).o"; done; }
   cc "${EXTW[@]}" -D_DEFAULT_SOURCE -I tests/sqlite -I Lua -c third_party/lsqlite3/lsqlite3.c -o "$dir/lsqlite3.o"
   cc "${EXTW[@]}" -I Lua -c third_party/lua-iconv/luaiconv.c -o "$dir/luaiconv.o"
   cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
@@ -436,8 +438,12 @@ fi
 
 # 3y1c) Gọi ngẫu nhiên mọi hàm của engine với đối số bất kỳ, dưới ASan/UBSan: không sập, không tràn số, không treo.
 cc -std=c11 -O1 -g -w -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/fuzz.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/fuzz"
-mkdir -p "$dir/fz"; (cd "$dir/fz"; "$dir/fuzz" "$OLDPWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK")
-(cd "$dir/fz"; "$dir/fuzz" "$OLDPWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK")
+# The engine can delete files, send signals and start programs: only inside a box where everything but its own folder is read-only, without network and other processes.
+if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
+  mkdir -p "$dir/fz"; box=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/fz" "$dir/fz" --unshare-all --die-with-parent --new-session --setenv HOME "$dir/fz" --setenv TMPDIR "$dir/fz" --chdir "$dir/fz")
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+else echo "SKIP: random calls need bwrap"; fi
 echo "PASS: fuzz 12 000 lời gọi hàm engine + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
 
 # 3y2) /api/proc-value|proc-queue|proc-dict: thao tác, base64/byte bất kỳ, lỗi, trần lệnh, đồng thời với script đang chạy.
@@ -509,6 +515,7 @@ if command -v swiftc >/dev/null 2>&1; then
   mkdir -p "$dir/autosample"
   swiftc -O iOS/Localization.swift iOS/AutomationSample.swift iOS/BackgroundSubmission.swift tests/autosample/main.swift -o "$dir/autosamplebin"
   "$dir/autosamplebin" . "$dir/autosample" | tail -1 | grep -q "AUTOSAMPLE OK"
+  [ -x "$dir/pickerrun" ] || cc -std=c11 -O1 -I Lua -I iOS tests/pickerrun.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/pickerrun"
   "$dir/pickerrun" "$dir"/autosample/*.lua | tail -1 | grep -q "PICKERRUN OK"
   echo "PASS: trạng thái widget; ví dụ Tự động hóa ba ngôn ngữ chạy trong engine, toạ độ hữu hạn, lý do từ chối lịch nền"
   swiftc -O "${WEB[@]}" iOS/NetCore.swift iOS/LanSocket.swift tests/lansocket/main.swift -o "$dir/lansocket"

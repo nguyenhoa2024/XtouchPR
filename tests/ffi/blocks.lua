@@ -4,7 +4,7 @@ local function eq(a, b, what) if a ~= b then error(('%s: %s, expected %s'):forma
 local function fails(text, f, ...) local ok, e = pcall(f, ...) eq(ok, false, text) eq(e, text, 'error text') end
 eq(pointer_to_int(int_to_pointer(77)), 77, 'round trip [o]') eq(pointer_to_int(5), 5, 'integer passes [o]') eq(int_to_pointer(1.0), int_to_pointer(1), 'float [o]') eq(int_to_pointer('16'), int_to_pointer(16), 'string [o]') eq(pointer_to_int(int_to_pointer(-1)), -1, 'negative [o]')
 eq(math.type(pointer_to_int(io.stdout)), 'integer', 'full userdata [o]') fails("bad argument #1 to 'int_to_pointer' (number has no integer representation)", int_to_pointer, 1.5) fails("bad argument #1 to 'pointer_to_int' (userdata expected, got no value)", pointer_to_int)
-eq(get_call_address(), debug.getinfo(1, 'S').short_src .. ':' .. debug.getinfo(1, 'l').currentline .. ': ', 'caller') eq(select(2, pcall(get_call_address)), '', 'called by pcall [o]')
+
 local buf = ffi.new('char[16]', 'hello world') local p = int_to_pointer(ffi.tonumber(ffi.cast('intptr_t', ffi.cast('void *', buf))))
 eq(memory_read_str(p), 'hello world', 'to the zero byte') eq(memory_read_str(p, 5), 'hello', 'length') memory_write_str(p, 'HEY') eq(ffi.string(buf), 'HEYlo world', 'written') fails("bad argument #1 to 'memory_read_str' (userdata expected, got no value)", memory_read_str)
 -- blocks: called through ffi as C would
