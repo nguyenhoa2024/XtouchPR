@@ -1073,7 +1073,16 @@ struct Explorer: View {
         #endif
     }
 
-    private func appeared() { onScreen = true; model.display(display); refresh(); refreshOffer() }
+    /// The same two bindings every time: a new one would tell every row that the mode has changed.
+    private static let choosing = Binding.constant(EditMode.active), browsingMode = Binding.constant(EditMode.inactive)
+
+    private func appeared() {
+        onScreen = true
+        model.display(display)
+        refresh()
+        if model.ready { LaunchClock.mark("rows") }                                // read before the screen was built (LaunchListing)
+        refreshOffer()
+    }
 
     /// Danh sách với điều hướng, thanh công cụ và việc tải lại. Tách khỏi `body` (các sheet/hộp hỏi) để biểu thức không quá dài với trình biên dịch.
     private var screen: some View {
@@ -1094,7 +1103,7 @@ struct Explorer: View {
         .onChange(of: error) { if !$0.isEmpty { Self.announce($0) } }
         .disabled(blocked)
         .overlay { busyMark }
-        .environment(\.editMode, .constant(selecting ? .active : .inactive))
+        .environment(\.editMode, selecting ? Self.choosing : Self.browsingMode)
         .navigationTitle(title)
         .searchable(text: $query, prompt: tr("Tìm theo tên"))
         .onAppear(perform: appeared)

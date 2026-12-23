@@ -55,7 +55,7 @@ class View:
     def load(self, path, rest=0.35):                       # until the page stands and the device has been quiet for `rest` seconds (at most 10 s): a busy machine must not decide the result
         self.v.load_uri(BASE + path); start = time.monotonic(); last[0] = start; self.wait(0.15)
         while time.monotonic() - start < 10:
-            up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0;")
+            up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0&&(!document.querySelector('.files')||!!document.querySelector('.files .row'));")
             if (up or not gate["open"]) and not self.v.is_loading() and time.monotonic() - last[0] > rest: break
             self.wait(0.08)
     def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()

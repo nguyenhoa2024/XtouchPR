@@ -5,7 +5,8 @@ import UIKit
 enum AppTheme {
     private static func pair(_ light: UInt32, _ dark: UInt32) -> UIColor {
         func make(_ v: UInt32) -> UIColor { UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-        return UIColor { $0.userInterfaceStyle == .dark ? make(dark) : make(light) }
+        let day = make(light), night = make(dark)                              // asked again for every row that is drawn
+        return UIColor { $0.userInterfaceStyle == .dark ? night : day }
     }
     static let barUI = pair(0x00747F, 0x0E2A30)
     static let brandUI = pair(0x00757F, 0x5FE0CC)
