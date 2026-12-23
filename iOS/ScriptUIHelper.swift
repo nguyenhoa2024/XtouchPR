@@ -20,7 +20,7 @@ enum ScriptUIHelper {
             moc_ui_step(20, "run loop")
             ScriptOverlay.service = ScriptOverlay.Service(window: { ServiceWindow(frame: .zero) }, context: ServiceWindows.context(of:), changed: ServiceWindows.changed(_:))
             ScriptForm.tell = { key, value in send(["queue": key, "value": value]) }
-            ScriptWeb.makeDialogs = { ServicePageDialogs() }
+            ScriptWeb.makeDialogs = { let d = ServicePageDialogs(); return (d, { d.close() }) }
             ScriptWeb.stopPressed = { send(["stop": true]) }
             ScriptWeb.opened = ServiceWeb.opened(_:)
             ServiceKeyboard.watch()

@@ -9,11 +9,12 @@ enum ScriptWeb {
         let opaque, ignores_hit, can_drag: Bool
         let is_secure: Bool?
     }
-    fileprivate struct Page { let view: WKWebView, window: OverlayWindow, drag: WebDrag, dialogs: WKUIDelegate & ScriptPageDialogs, run: Int }
+    fileprivate struct Page { let view: WKWebView, window: OverlayWindow, drag: WebDrag, dialogs: Dialogs, run: Int }
     private static var pages: [Int32: Page] = [:]
 
-    /// The helper process answers these differently.
-    static var makeDialogs: () -> WKUIDelegate & ScriptPageDialogs = { PageDialogs() }
+    /// alert(), confirm(), prompt() of a page; WebKit keeps the delegate weakly. The helper process has its own.
+    typealias Dialogs = (delegate: WKUIDelegate, close: () -> Void)
+    static var makeDialogs: () -> Dialogs = { let d = PageDialogs(); return (d, { d.close() }) }
     static var stopPressed: () -> Void = { AutomationHost.shared.requestStop() }
     static var opened: (WKWebView) -> Void = { _ in }
     static let unknown = "webview id không tồn tại"
@@ -31,6 +32,7 @@ enum ScriptWeb {
             view.loadFileURL(address(file), allowingReadAccessTo: URL(fileURLWithPath: folder, isDirectory: true))
         } else if let u = (s["url"] as? String).flatMap({ URL(string: $0) }) { view.load(URLRequest(url: u)) }
     }
+    static func load(_ id: Int32, _ source: [String: Any]) { if let page = pages[id] { load(source, into: page.view) } }
     /// "file" is an address: it may carry ?query#fragment.
     private static func address(_ s: String) -> URL { URL(string: s) ?? URL(fileURLWithPath: s) }
 
@@ -47,7 +49,7 @@ enum ScriptWeb {
         let drag = WebDrag(), dialogs = makeDialogs()
         drag.pan.isEnabled = false
         view.addGestureRecognizer(drag.pan)
-        view.uiDelegate = dialogs
+        view.uiDelegate = dialogs.delegate
         pages[id] = Page(view: view, window: window, drag: drag, dialogs: dialogs, run: run)
         opened(view)
         load(source, into: view)
@@ -124,10 +126,6 @@ enum ScriptWeb {
         }
     }
 }
-
-/// alert(), confirm(), prompt() of a page.
-protocol ScriptPageDialogs: AnyObject { func close() }
-extension PageDialogs: ScriptPageDialogs {}
 
 /// WebKit moves the content of a page away from the status bar and the home indicator. The page of a script starts at the corner of its frame.
 private final class ScriptPageView: WKWebView {

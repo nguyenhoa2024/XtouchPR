@@ -11,7 +11,7 @@ cp tests/typecheck/stubs/*.swift "$out/stubs/"
 # SDK=xcode16: từ Xcode 16 cả giao thức View/ViewModifier/App/…Representable là @MainActor (trước đó chỉ `body`) — kiểm cả hai.
 if [ "${SDK:-}" = xcode16 ]; then
   sed -i -E 's/^public protocol (View|ViewModifier|App|Scene|UIViewRepresentable|UIViewControllerRepresentable|ButtonStyle)\b/@MainActor @preconcurrency public protocol \1/' "$out/stubs/SwiftUI.swift"
-  sed -i -E 's/^(open class UIResponder|open class UIScene|public final class UIScreen|public final class UIDevice|open class UIGestureRecognizer)\b/@MainActor @preconcurrency \1/' "$out/stubs/UIKit.swift"
+  sed -i -E 's/^(open class UIResponder|open class UIScene|public final class UIScreen|public final class UIDevice|open class UIGestureRecognizer|public protocol WKUIDelegate|public protocol WKNavigationDelegate|public final class WKWebViewConfiguration)\b/@MainActor @preconcurrency \1/' "$out/stubs/UIKit.swift"
 fi
 build() { swiftc -emit-module -parse-as-library -suppress-warnings -module-name "$1" -I "$out/mod" -emit-module-path "$out/mod/$1.swiftmodule" "$2"; }
 for m in Combine UIKit SwiftUI WidgetKit CommonCrypto; do build $m "$out/stubs/$m.swift"; done

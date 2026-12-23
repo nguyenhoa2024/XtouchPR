@@ -69,7 +69,8 @@ enum ScriptUI {
         case MOC_UI_GONE:
             // Asked twice, ended twice: what it was asked for ends it.
             if how == MOC_UI_AGAIN { fail(kind(op), reason); throw Failure.unavailable }
-            throw Failure.gone(reason)
+            let end = Failure.gone(reason)
+            once("⚠︎ " + (end.text ?? "")); throw end
         case MOC_UI_LATE:
             if how == MOC_UI_AGAIN { moc_ui_end(); fail(kind(op), "\(op): \(Int(seconds)) s"); throw Failure.unavailable }
             throw Failure.late

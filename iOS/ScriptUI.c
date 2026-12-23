@@ -210,6 +210,7 @@ static int exchange(const char *text, size_t n, double seconds, int (*stop)(void
 void moc_ui_end(void){
     pthread_mutex_lock(&g_lock);
     if(g_pid > 0) kill(g_pid, SIGKILL);                                         /* the reader sees the end of the line and collects it */
+    g_up = 0;                                                                   /* the next question waits for that and gets a new one */
     pthread_mutex_unlock(&g_lock);
 }
 static void wait_collected(void){ for(;;){ pthread_mutex_lock(&g_lock); int left = g_pid > 0; pthread_mutex_unlock(&g_lock); if(!left) return; nap(10); } }

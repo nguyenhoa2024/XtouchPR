@@ -259,9 +259,9 @@ enum ServiceWeb {
         // WebKit keeps the pages of a scene in the background still. It follows this notification and compares the scene of the window, which may be none.
         NotificationCenter.default.post(name: UIScene.willEnterForegroundNotification, object: view.window?.windowScene)
     }
-    /// The first page waits until WebKit has answered once: without its processes nothing would ever appear.
+    /// The first page is loaded when WebKit has answered once: without its processes nothing would ever appear.
     static func open(_ id: Int32, _ source: [String: Any], _ frame: CGRect, _ run: Int, _ reply: ScriptUIHelper.Reply) {
-        if let why = ScriptWeb.open(id, source, frame, run: run) { reply.hopeless("step 21: " + why); return }
+        if let why = ScriptWeb.open(id, alive ? source : [:], frame, run: run) { reply.hopeless("step 21: " + why); return }
         guard !alive, let view = ScriptWeb.view(id) else { reply.done(); return }
         moc_ui_step(23, "WebKit")
         func failed(_ why: String) { _ = ScriptWeb.close(id); reply.hopeless("step 23: WebKit " + why) }
@@ -269,8 +269,9 @@ enum ServiceWeb {
         view.evaluateJavaScript("1") { _, error in
             guard !over else { return }
             over = true
-            if let e = error as NSError?, e.domain == WKError.errorDomain, e.code == WKError.webContentProcessTerminated.rawValue { failed(e.localizedDescription); return }
-            alive = true; moc_ui_step(30, "running"); reply.done()
+            if let e = error as NSError?, e.domain == "WKErrorDomain", e.code == 2 { failed(e.localizedDescription); return }
+            alive = true; moc_ui_step(30, "running")
+            ScriptWeb.load(id, source); reply.done()
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 8) {
             guard !over else { return }
@@ -296,7 +297,7 @@ enum ServiceWeb {
 }
 
 /// alert(), confirm(), prompt() of a page. WebKit requires exactly one answer: a box that is closed answers too.
-final class ServicePageDialogs: NSObject, WKUIDelegate, ScriptPageDialogs {
+final class ServicePageDialogs: NSObject, WKUIDelegate {
     private static var number = 0
     private var open: Set<String> = [], count = 0, muted = false
     func close() { muted = true; for id in open { ScriptUIHelper.closeBox(id) } }
