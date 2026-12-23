@@ -84,7 +84,7 @@
       ],
       "properties": [
         { "name": "sha256_scope", "value": "source tarball (tag v3.1.0)" },
-        { "name": "local_patch", "value": "usocket.c/timeout.c: blocking waits (poll/select/connect/socket.sleep) sliced <=100 ms and aborted on Stop; per-socket SO_NOSIGPIPE + MSG_NOSIGNAL instead of process-wide signal(SIGPIPE, SIG_IGN); inet.c + moc_resolve.c: name resolution on a helper thread so waiting can be aborted; moc_luasocket.h added" }
+        { "name": "local_patch", "value": "usocket.c/timeout.c: blocking waits (poll/select/connect/socket.sleep) sliced <=100 ms and aborted on Stop; per-socket SO_NOSIGPIPE + MSG_NOSIGNAL instead of process-wide signal(SIGPIPE, SIG_IGN); inet.c + moc_resolve.c: name resolution on a helper thread so waiting can be aborted; getsockname returns the port as a number; http.lua: a redirection without a scheme is followed over https; moc_luasocket.h added" }
       ],
       "copyright": "Copyright (C) 2004-2022 Diego Nehab"
     },

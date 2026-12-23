@@ -160,6 +160,7 @@ extern int  moc_host_http(const char *method, const char *url, const char *heade
 // và ftp.download/upload trả lỗi gọn (không phá link các harness test không dùng ftp).
 #include "FtpBackend.h"
 extern __typeof__(moc_ftp_transfer) moc_ftp_transfer __attribute__((weak));
+extern int moc_http_file(MocFtp *t, const char *address, const char *headers, const char *path, int ms, char *err, size_t cap) __attribute__((weak));       /* HttpFile.c */
 extern __typeof__(moc_ftp_command) moc_ftp_command __attribute__((weak));
 // matrix_dict / dm (iOS/MatrixDict.c, C thuần). WEAK: harness không link MatrixDict.c -> md_dict_new = NULL ->
 // matrix_dict.new/load_string báo lỗi gọn (mọi hàm khác chỉ gọi được khi đã có từ điển).
@@ -3437,7 +3438,9 @@ static int ftp_progress(void *p,int64_t total,int64_t start,int64_t count,double
 static void ftp_worker(NetJob *base){
     FtpJob *j=(FtpJob *)base;
     char **a=j->arg;
-    if(j->command)
+    if(j->command == 2)
+        j->rc=moc_http_file(&j->t,a[0],a[1],a[2],j->ms,j->err,sizeof j->err);
+    else if(j->command)
         j->rc=moc_ftp_command(&j->t,a[0],j->port,a[1],a[2],a[3],a[4],j->ms,&j->data,&j->len,j->err,sizeof j->err);
     else
         j->rc=moc_ftp_transfer(&j->t,a[0],j->port,a[1],a[2],a[3],a[4],j->ms,j->err,sizeof j->err);
@@ -3470,12 +3473,27 @@ static int l_hb_ftp_start(lua_State *L){
     }
     return net_start(L,&j->base,ftp_worker);
 }
+/* http_file(address, headers "Name: value\r\n…", path, ms for connecting, resume, events, chunk) -> job, its result by ftp_result. nil: not in this build. */
+static int l_hb_http_file(lua_State *L){
+    lua_Integer ms=luaL_checkinteger(L,4), chunk=luaL_optinteger(L,7,0);
+    if(!moc_http_file) return 0;
+    FtpJob *j=(FtpJob *)net_new(L,sizeof *j); j->base.destroy=ftp_destroy; j->command=2;
+    j->ms=ms<1 ? 1 : ms>INT_MAX ? INT_MAX : (int)ms; j->t.ctx=&j->base; j->t.cancel=ftp_cancel; j->t.resume=lua_toboolean(L,5); j->t.chunk=(size_t)(chunk<1 ? 0 : chunk>64*1024*1024 ? 64*1024*1024 : chunk);
+    if(lua_toboolean(L,6)) j->t.progress=ftp_progress;
+    for(int i=0;i<3;i++){
+        size_t n; const char *s=luaL_checklstring(L,i+1,&n);
+        if(memchr(s,0,n) || (i!=1 && strpbrk(s,"\r\n"))){ lua_pushnil(L); lua_pushfstring(L,"No such file `%s`.",lua_tostring(L,1)); return 2; }
+        if(!(j->arg[i]=malloc(n+1))) return luaL_error(L,"Out of memory");
+        memcpy(j->arg[i],s,n+1);
+    }
+    return net_start(L,&j->base,ftp_worker);
+}
 static int l_hb_ftp_result(lua_State *L){
     NetJob *base=net_check(L,1);
     luaL_argcheck(L,base->destroy==ftp_destroy && net_finished(base),1,"ftp: chưa xong");
     FtpJob *j=(FtpJob *)base;
     if(j->rc){ lua_pushnil(L); lua_pushstring(L,*j->err?j->err:"ftp: thất bại"); return 2; }
-    if(j->command){ lua_pushlstring(L,j->data,j->len); return 1; }
+    if(j->command == 1){ lua_pushlstring(L,j->data,j->len); return 1; }
     lua_pushinteger(L,j->t.total); lua_pushinteger(L,j->t.start);
     lua_pushinteger(L,j->t.count); lua_pushnumber(L,j->t.speed);
     return 4;
@@ -7253,7 +7271,7 @@ static int l_coreml_load(lua_State *L){                                 /* (thư
 /* ---------- Thư viện nguồn mở của handbook: phần engine cho Lua/extlibs/extlibs.c mượn ---------- */
 static int ext_check(lua_State *L){ ctl_check(L); return 0; }
 static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("script_sockets", v, sizeof v) && v[0] == '1'; }   /* on unless turned off in Settings */
-static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
+static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{"urlenc",l_utils_urlenc},{"urldec",l_utils_urldec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
@@ -7270,7 +7288,7 @@ void moc_auto_warm(void){
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
-        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
+        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
     lua_newtable(L); luaL_setfuncs(L, fns, 0);

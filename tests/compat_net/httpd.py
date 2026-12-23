@@ -41,6 +41,14 @@ class H(BaseHTTPRequestHandler):
         if p == '/bin': return self.out(200, b'\x00\x01\xff\xfe', ct='application/octet-stream')
         if p == '/dup': return self.out(200, b'dup', [('X-A', '1'), ('X-A', '2'), ('x-lower-case', 'v'), ('X-Uni', 'caf\xe9')])
         if p == '/slow': time.sleep(3); return self.out(200, b'slow')
+        if p == '/forty':                            # at most 40000 bytes, then the line is dead; goes on from where it is asked to
+            r = self.headers.get('Range'); a = int(r.split('=')[1].split('-')[0]) if r else 0; d = (b'0123456789abcdef' * 6250)[a:]
+            self.send_response(206 if r else 200); r and self.send_header('Content-Range', 'bytes %d-%d/100000' % (a, 99999)); self.send_header('Content-Length', str(len(d))); self.end_headers()
+            if self.command != 'HEAD': self.wfile.write(d[:40000]); self.wfile.flush()
+            if len(d) > 40000 and self.command != 'HEAD': self.close_connection = True; time.sleep(0.05); self.connection.shutdown(2)
+            return
+        if p == '/pause': self.send_response(200); self.send_header('Content-Length', '100'); self.end_headers(); self.wfile.write(b'a' * 50); self.wfile.flush(); time.sleep(1.5); self.wfile.write(b'b' * 50); return
+        if p == '/bare': self.send_response(200); self.send_header('Connection', 'close'); self.end_headers(); self.wfile.write(b'c' * 3000); self.close_connection = True; return
         if p == '/noct': return self.out(200, b'noct', ct=None)
         if p == '/blob' or p == '/blobnr':
             r = self.headers.get('Range')

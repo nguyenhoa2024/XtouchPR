@@ -51,11 +51,12 @@ typedef struct {
     Pair *pairs[8]; int npairs, mode, verify, ext, has_ca, min, max, ready;
     int suites[128]; int has_suites; uint16_t groups[16]; int has_groups; char *alpn[17], *alpn_text; lua_State *L; int depth;
 } Ctx;
-typedef struct { t_socket sock; t_io io; t_buffer buf; t_timeout tm; mbedtls_ssl_context ssl; Ctx *ctx; int state, alive, err, sni_strict; char *sni; uint32_t flags[10]; int nflags; } Conn;
+typedef struct { t_socket sock; t_io io; t_buffer buf; t_timeout tm; mbedtls_ssl_context ssl; Ctx *ctx; int state, alive, err, os, sni_strict; char *sni; uint32_t flags[10]; int nflags; } Conn;
 typedef struct { mbedtls_x509_crt crt; int utf8; } Cert;
 
 static const char *err_text(int e, char *b, size_t n) {
-    if (e == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED) return "certificate verify failed";
+    if (e == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED || e == MBEDTLS_ERR_SSL_CA_CHAIN_REQUIRED) return "certificate verify failed";
+    if (e == MBEDTLS_ERR_SSL_INVALID_RECORD) return "wrong version number";                               /* the other side does not speak TLS */
     if (e == MBEDTLS_ERR_SSL_FATAL_ALERT_MESSAGE) return "tlsv1 alert";
     if (e == MBEDTLS_ERR_SSL_CONN_EOF) return "unexpected eof while reading";
     mbedtls_strerror(e, b, n); return b;
@@ -270,7 +271,7 @@ static int bio_send(void *p, const unsigned char *b, size_t n) {
 #ifdef MSG_NOSIGNAL
         | MSG_NOSIGNAL
 #endif
-        ); if (r >= 0) return (int)r; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -0x004E;
+        ); if (r >= 0) return (int)r; c->os = errno; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_WRITE : -0x004E;
 }
 static int bio_recv(void *p, unsigned char *b, size_t n) { Conn *c = p; ssize_t r = recv(c->sock, b, n, 0); if (r > 0) return (int)r; if (!r) return MBEDTLS_ERR_SSL_CONN_EOF; return errno == EAGAIN || errno == EINTR ? MBEDTLS_ERR_SSL_WANT_READ : -0x004C; }
 static const char *io_text(void *p, int e) {
@@ -284,6 +285,7 @@ static const char *io_text(void *p, int e) {
 static int settle(Conn *c, int e, p_timeout tm) {
     c->err = e;
     if (e == MBEDTLS_ERR_SSL_RECEIVED_NEW_SESSION_TICKET) return 0;
+    if (e == -0x004E && c->os) return c->os;                                                             /* "Broken pipe", as LuaSec */
     if (e != MBEDTLS_ERR_SSL_WANT_READ && e != MBEDTLS_ERR_SSL_WANT_WRITE) return e == MBEDTLS_ERR_SSL_PEER_CLOSE_NOTIFY || e == MBEDTLS_ERR_SSL_CONN_EOF || e == -0x004C || e == -0x004E ? IO_CLOSED : SSL_FAIL;
     int r = socket_waitfd(&c->sock, e == MBEDTLS_ERR_SSL_WANT_READ ? WAITFD_R : WAITFD_W, tm); return r == IO_DONE ? 0 : r == IO_TIMEOUT ? SSL_FAIL : r;
 }
@@ -382,7 +384,8 @@ static const struct { uint32_t bit; const char *text; } VERIFY[] = {{MBEDTLS_X50
 static int conn_getpeerverification(lua_State *L) {
     Conn *c = CONN_CHECK(L); if (c->state != CONNECTED) { lua_pushboolean(L, 0); lua_pushliteral(L, "closed"); return 2; }
     uint32_t all = mbedtls_ssl_get_verify_result(&c->ssl); if (!all) return ok(L); if (all == MBEDTLS_X509_BADCERT_SKIP_VERIFY || all == (uint32_t)-1) { lua_pushboolean(L, 0); lua_pushliteral(L, "peer certificate was not verified"); return 2; }
-    lua_pushboolean(L, 0);
+    lua_pushboolean(L, 0); const mbedtls_x509_crt *own = mbedtls_ssl_get_peer_cert(&c->ssl);
+    if (own && !own->next && all & MBEDTLS_X509_BADCERT_NOT_TRUSTED && !(c->ctx->ext & EXT_CONTINUE) && own->issuer_raw.len == own->subject_raw.len && !memcmp(own->issuer_raw.p, own->subject_raw.p, own->subject_raw.len)) { lua_pushliteral(L, "self signed certificate"); return 2; }
     if (!(c->ctx->ext & EXT_CONTINUE)) { for (size_t i = 0; i < sizeof VERIFY / sizeof *VERIFY; i++) if (all & VERIFY[i].bit) { lua_pushstring(L, VERIFY[i].text); return 2; } lua_pushliteral(L, "certificate verify failed"); return 2; }
     lua_newtable(L); for (int d = 0; d < c->nflags; d++) { int k = 0; lua_newtable(L); for (size_t i = 0; i < sizeof VERIFY / sizeof *VERIFY; i++) if (c->flags[d] & VERIFY[i].bit) { lua_pushstring(L, VERIFY[i].text); lua_rawseti(L, -2, ++k); } if (k) lua_rawseti(L, -2, d + 1); else lua_pop(L, 1); }
     return 2;

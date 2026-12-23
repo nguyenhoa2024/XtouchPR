@@ -16,7 +16,7 @@ tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên up
 `moc_luasocket.h` và `moc_resolve.c` do XtouchPR viết.
 
 ## Tệp lấy từ upstream (`lua/`)
-`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên, nhúng vào binary bằng
+`socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua` — byte-nguyên trừ `http.lua` (qua https vẫn đi theo chuyển hướng không ghi giao thức, như bản gốc), nhúng vào binary bằng
 `tests/gen_lua_pack.py` -> `Lua/extlibs/luasocket_embed.c` (regression sinh lại rồi so khớp).
 
 ## Sửa cục bộ (chỉ hai mục đích)
@@ -33,6 +33,7 @@ tcp.c/.h udp.c/.h usocket.c/.h mime.c/.h socket.h pierror.h` — byte-nguyên up
    - Nhánh `SOCKET_SELECT` của `socket_waitfd` (không vá) bị cấm biên dịch bằng `#error` (R35-04).
    Engine còn bọc mọi hàm/phương thức `socket.core` (`dbg_sock_call`, `iOS/AutoBridge.c`) để lời gọi bị Dừng ném
    "Đã dừng" NGAY (như `sys.msleep`).
+   - `inet.c`: `getsockname` trả cổng là số nguyên như bản gốc.
    - `inet.c` + `usocket.c`: `getaddrinfo`/`getnameinfo`/`gethostby*` đi qua `moc_resolve.c` — tên miền phân giải ở một luồng riêng, nơi gọi chờ theo lát
      <= 100 ms; Dừng -> bỏ mặc luồng đó (nó tự giải phóng khi hệ điều hành trả lời) và báo `EAI_AGAIN`. Địa chỉ dạng số hoặc không có móc Dừng: gọi thẳng. Hết fd/bộ nhớ/luồng:
      báo `EAI_AGAIN` ngay, không quay về lời gọi chặn. `socket.dns.getnameinfo` trả `nil, lỗi` khi tra ngược hỏng (bản gốc đọc bộ đệm chưa ghi).

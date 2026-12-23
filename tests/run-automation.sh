@@ -427,7 +427,7 @@ bash tests/ffi.sh "$dir/ffi"          # ffi, alien, dispatch, run loop, objc, js
 # 3y1b) Thư viện nguồn mở của handbook: sqlite3, iconv, socket/mime/ltn12, openssl, lcurl/cURL, unix — ví dụ nguyên văn của tài liệu, vectơ NIST/RFC,
 #       công tắc socket tắt/bật, Dừng khi đang chờ ở từng loại chờ, máy chủ HTTP/FTP cục bộ. AES khối: libcrypto thay CommonCrypto (hành vi iPhone chưa chứng minh).
 #       Ba kiểm khớp nguồn: tệp nhúng sinh lại được, lsqlite3.c gỡ moc.patch = bản gốc, tệp Lua/iconv nguyên bản.
-python3 -I tests/gen_lua_pack.py MOC_LUASOCKET_LUA "LuaSocket 3.1.0, nguyên bản, third_party/luasocket/lua" socket=third_party/luasocket/lua/socket.lua ltn12=third_party/luasocket/lua/ltn12.lua \
+python3 -I tests/gen_lua_pack.py MOC_LUASOCKET_LUA "LuaSocket 3.1.0, third_party/luasocket/lua" socket=third_party/luasocket/lua/socket.lua ltn12=third_party/luasocket/lua/ltn12.lua \
   mime=third_party/luasocket/lua/mime.lua socket.url=third_party/luasocket/lua/url.lua socket.headers=third_party/luasocket/lua/headers.lua socket.tp=third_party/luasocket/lua/tp.lua \
   socket.http=third_party/luasocket/lua/http.lua socket.smtp=third_party/luasocket/lua/smtp.lua socket.ftp=third_party/luasocket/lua/ftp.lua | cmp -s - Lua/extlibs/luasocket_embed.c \
   || { echo "FAIL: Lua/extlibs/luasocket_embed.c không khớp third_party/luasocket/lua — sinh lại bằng tests/gen_lua_pack.py"; exit 1; }

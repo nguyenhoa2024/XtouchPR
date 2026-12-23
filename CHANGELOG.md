@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## [chưa phát hành] — sau 0.16
+
+- **`http.download` tải như bản gốc** (kết nối riêng, `iOS/HttpFile.c`): nhận mọi chứng chỉ (máy chủ dùng địa chỉ IP hay chứng chỉ tự ký), tệp nén giữ nguyên, chỉ giới hạn thời gian kết nối nên tệp lớn không bị cắt giữa chừng, đứt mạng giữ phần đã tải để `resume` tải tiếp; địa chỉ `ftp://`, `file://` và địa chỉ thiếu `http://`; câu báo lỗi như bản gốc.
+- `ssl.https` đi theo chuyển hướng tới đường dẫn tương đối; `getsockname` trả cổng là số; websocket `connect` thành công chỉ trả `true`, khung rỗng (ping) không còn làm lệch dữ liệu; câu báo lỗi TLS như bản gốc.
+
 ## 0.16 (build 15) — 2026-12-24
 
 - `launch_submit`, `launch_start_lua_daemon` và script nền trong thư mục `daemons` khởi động được trên máy có RootHide: nơi giữ tệp của job được chọn bằng cách ghi thử (trước đây báo `Read-only file system`).

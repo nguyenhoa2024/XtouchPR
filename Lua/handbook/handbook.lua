@@ -798,7 +798,33 @@ function http.download(url, path, timeout, resume, callback, chunk)
   if type(timeout) == 'table' or (timeout == nil and type(resume) == 'number') then
     headers, timeout, resume = timeout, resume, false
   end
-  str(url, 1, 'http.download') str(path, 2, 'http.download') local have = resume and file.size(path)
+  if type(url) == 'number' then url = tostring(url) end if type(path) == 'number' then path = tostring(path) end
+  local function want(i, kind, v, good) if not good then error(("bad argument #%d to '?' (%s expected, got %s)"):format(i, kind, v == nil and (i == 1 and path == nil or i == 2 and timeout == nil and resume == nil) and 'no value' or type(v)), 0) end end
+  want(1, 'string', url, type(url) == 'string') want(2, 'string', path, type(path) == 'string') want(3, 'opt.number', timeout, timeout == nil or tonumber(timeout)) want(4, 'opt.boolean', resume, resume == nil or type(resume) == 'boolean')
+  want(5, 'opt.function', callback, callback == nil or type(callback) == 'function') want(6, 'opt.number', chunk, chunk == nil or tonumber(chunk)) timeout = tonumber(timeout) if not timeout or timeout <= 0 then timeout = 10 end chunk = chunk and math.floor(tonumber(chunk))
+  local scheme = (url:match('^(%a[%w+.-]*)://') or 'http'):lower()
+  if scheme == 'ftp' then local ok, e = ftp.download(url, path, timeout, resume, callback, chunk) if not ok and tostring(e):find('không kết nối được', 1, true) then e = "Couldn't connect to server" end return ok, e end
+  if scheme == 'file' then
+    local from, data, e = (url:sub(8):gsub('^localhost/', '/'):gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) data = file.read(from) if not data then return false, ('No such file `%s`.'):format(url) end
+    data, e = file.write(path, data) if not data then return false, e end local n = file.size(path) return true, { resource_size = n, start_pos = 0, size_download = n, speed_download = 0 }
+  end
+  if P.http_file and (scheme == 'http' or scheme == 'https') then
+    local lines = {} for k, v in pairs(headers or {}) do k, v = tostring(k), tostring(v) if k ~= '' and not (k .. v):find('[\r\n%z]') and not k:find('[:%s]') then lines[#lines + 1] = k .. ': ' .. v .. '\r\n' end end table.sort(lines)
+    local job <close>, err = P.http_file(P.escape_url(url), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
+    if job then
+      local function info(total, start, count, speed) return { resource_size = total, start_pos = start, size_download = count, speed_download = speed < 1e18 and math.floor(speed) or 0 } end local stopped
+      while not job:done() do
+        local total, start, count, speed = job:event()
+        if total then                                                                               -- true ends the transfer; an error in the function does not, as in the original
+          local ok, stop = pcall(callback, info(total, start, count, speed)) if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('http.download: ' .. tostring(stop)) end stopped = ok and stop == true job:ack(stopped)
+        end
+        sys.msleep(4)
+      end
+      local total, start, count, speed = P.ftp_result(job)
+      if stopped then return false, 'Failed writing received data to disk/application' end if not total then return false, start end return true, info(total, start, count, speed)
+    elseif err then return false, err end
+  end
+  local have = resume and file.size(path)
   local job <close>, err = P.http('GET', P.escape_url(url), headers, nil, timeout or 10, path, callback and 0 or nil, true, resume, chunk)
   if not job then return false, err end
   local function info(total, start, count, speed)
