@@ -54,7 +54,10 @@ int moc_watch_running(const char *lock) { int same; return holder(lock, &same) >
 int moc_watch_stop(const char *lock) {
     int same; pid_t pid = holder(lock, &same);
     if (pid > 0 && kill(pid, SIGTERM)) return errno;
-    for (int i = 0; pid > 0 && i < 20; i++) { usleep(20000); pid = holder(lock, &same); }
+    for (int i = 0; pid > 0 && i < 40; i++) {
+        if (i == 15 && kill(pid, SIGKILL)) return errno;                     /* helpers up to version 0.9 were born with their signals blocked */
+        usleep(20000); pid = holder(lock, &same);
+    }
     return pid > 0 ? EBUSY : 0;
 }
 
@@ -66,7 +69,10 @@ int moc_watch_start(const char *lock) {
     if (posix_spawnattr_init(&attr)) return ENOMEM;
     if (posix_spawn_file_actions_init(&files)) { posix_spawnattr_destroy(&attr); return ENOMEM; }
     /* A session of its own: ending the application must not end the helper. */
-    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT);
+    /* Started from a dispatch thread, which blocks most signals: the child would inherit that and never hear SIGTERM. */
+    sigset_t none, all; sigemptyset(&none); sigfillset(&all); sigdelset(&all, SIGKILL); sigdelset(&all, SIGSTOP);
+    posix_spawnattr_setsigmask(&attr, &none); posix_spawnattr_setsigdefault(&attr, &all);
+    posix_spawnattr_setflags(&attr, POSIX_SPAWN_SETSID | POSIX_SPAWN_CLOEXEC_DEFAULT | POSIX_SPAWN_SETSIGMASK | POSIX_SPAWN_SETSIGDEF);
     for (int fd = 0; fd < 3; fd++) posix_spawn_file_actions_addopen(&files, fd, "/dev/null", fd ? O_WRONLY : O_RDONLY, 0);
     char *argv[] = {exe, (char *)MOC_WATCH_ARGUMENT, (char *)lock, NULL}; pid_t pid = 0;
     int rc = posix_spawn(&pid, exe, &files, &attr, argv, environ);
