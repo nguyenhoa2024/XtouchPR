@@ -48,7 +48,7 @@ check('the process lives on after scrolling', function() local v = service() ret
 check('a field of the page asks for text', function()
   sys.msleep(300) local was = (helper 'keyboard' or {}).prompts or 0 webview.eval('n=0;document.getElementById("i").oninput=function(){n=7};1') touch.tap(120 * K, 320 * K) sys.msleep(1800)
   local k = helper 'keyboard' or {} if k.visible then webview.eval('document.activeElement.blur()') return 'keyboard' end if (k.prompts or 0) <= was then return false, 'nobody asks ' .. json.encode(k) end
-  sys.input_text('abc') sys.msleep(700) key.press('RETURN') sys.msleep(1200) local got = webview.eval('document.getElementById("i").value') sys.dismiss_alerts() return got == 'abc' and 'a dialog of the system, the text arrives', 'a dialog, but the field holds "' .. tostring(got) .. '"' end)
+  sys.input_text('abc') sys.msleep(700) touch.tap(W * 0.68, H * 0.4235) sys.msleep(1200) local got = webview.eval('document.getElementById("i").value') sys.dismiss_alerts() return got == 'abc' and 'a dialog of the system, the text arrives', 'a dialog, but the field holds "' .. tostring(got) .. '"' end)
 webview.destroy() sys.msleep(300)
 check('Settings is untouched below', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
 check('message box above Settings', function() local t = sys.mtime() thread.dispatch(function() sys.msleep(1200) touch.tap(W // 2, math.floor((H / K + 20) / 2 + 40) * K) end) local b = sys.alert('XXTouch', 6, 'Check', 'OK') t = sys.mtime() - t return b == 0 and t < 4000 and t .. ' ms', ('button %s after %d ms'):format(tostring(b), t) end)

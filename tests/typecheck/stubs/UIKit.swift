@@ -580,3 +580,6 @@ open class UNUserNotificationCenter: NSObject {
     open func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)? = nil) {}
 }
 open class CADisplayLink: NSObject { public init(target: Any, selector sel: Selector) {}; open func add(to runloop: RunLoop, forMode mode: RunLoop.Mode) {}; open func invalidate() {}; open var isPaused = false; open var timestamp: CFTimeInterval { 0 }; open var targetTimestamp: CFTimeInterval { 0 } }
+
+// Class side of NSObject that Foundation on Linux lacks.
+extension NSObject { public class func responds(to: Selector!) -> Bool { false }; @discardableResult public class func perform(_ s: Selector!) -> Unmanaged<AnyObject>! { nil }; public func responds(to: Selector!) -> Bool { false }; @discardableResult public func perform(_ s: Selector!) -> Unmanaged<AnyObject>! { nil } }
