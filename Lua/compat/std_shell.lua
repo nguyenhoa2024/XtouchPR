@@ -592,7 +592,7 @@ local function exec(st, node, input, out, err)
     end
   elseif node.kind == 'simple' then code = simple(st, node, input, out, err)
   elseif node.kind == 'group' then code = run_list(st, node.body, input, out, err)
-  elseif node.kind == 'sub' then local sub = setmetatable({ var = setmetatable({}, { __index = st.var }) }, { __index = st }) local dir = lfs.currentdir() local ok, c = pcall(run_list, sub, node.body, input, out, err) lfs.chdir(dir) if not ok then if type(c) == 'table' and c.exit then c = c.exit else error(c, 0) end end code = c
+  elseif node.kind == 'sub' then local sub = setmetatable({ var = setmetatable({}, { __index = st.var }) }, { __index = st }) local dir = lfs.currentdir() local ok, c = pcall(run_list, sub, node.body, input, out, err) lfs.chdir(dir) if rawget(sub,'mask') then require('posix.sys.stat').umask(sub.mask) end if not ok then if type(c) == 'table' and c.exit then c = c.exit else error(c, 0) end end code = c
   elseif node.kind == 'if' then local done for _, a in ipairs(node.arms) do if run_list(st, a[1], input, out, err,true) == 0 then code = run_list(st, a[2], input, out, err) done = true break end end if not done and node.other then code = run_list(st, node.other, input, out, err) end
   elseif node.kind == 'while' then while (run_list(st, node.cond, input, out, err,true) == 0) ~= node.neg do sys.msleep(0) local ok, c = pcall(run_list, st, node.body, input, out, err) if ok then code = c elseif type(c) == 'table' and c.loop then code = 0 if c.loop == 'break' then break end else error(c, 0) end end
   elseif node.kind == 'for' then local all = {} for _, w in ipairs(node.words) do for _, a in ipairs(expand(st, w)) do all[#all + 1] = a end end
@@ -678,6 +678,7 @@ function S.run(cmd, input, zero, args, bash)                                    
     if coroutine.status(job.co)=='suspended' then coroutine.close(job.co) end
   end
   lfs.chdir(dir)
+  if st.mask then require('posix.sys.stat').umask(st.mask) end              -- umask: for this command line only
   if not ok then if type(code) == 'table' and code.late then code.out, code.err = table.concat(o), table.concat(e) error(code, 0) elseif type(code) == 'table' and code.exit then code = code.exit elseif type(code) == 'table' and code.shell then local msg=code.shell
     if msg:match('^unexpected end') then msg='Syntax error: Unterminated quoted string'
     elseif msg:match('^syntax error near') then
@@ -1770,5 +1771,14 @@ C.xargs = function(st, argv, input, out, err)                            -- -n -
     local code = call(st, a, '', out, err) if code ~= 0 then bad = code == 127 and 127 or 123 end
   end
   return bad
+end
+-- std_more.lua: loaded when one of these is called first. They take a pipeline's Reader as it is.
+for name in ([[
+  arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
+  logname lzcat lzma machine md5sum memory_pressure mkfifo mknod nproc numfmt openssl pagesize pathchk pinky pr printenv ptx renice reset run-parts savelog sdiff sha1sum sha224sum sha256sum sha384sum
+  sha512sum shred shuf shutdown stdbuf stty sum sw_vers taskpolicy tempfile tput truncate tsort tty umask uncompress unexpand unlink unlzma unxz updatedb users vdir w wait4path who xattr xz xzcat
+  zcat zcmp zdiff zegrep zfgrep zforce zgrep zipinfo zless zmore znew]]):gmatch('%S+') do
+  streaming[name]=true
+  C[name]=function(...) N.part('more')(C,N,tick,call,Reader,getvar) return C[name](...) end
 end
 return S
