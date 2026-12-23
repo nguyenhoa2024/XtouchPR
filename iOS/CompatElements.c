@@ -19,6 +19,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 extern int moc_host_screen_size(double *w, double *h);
@@ -109,14 +110,15 @@ static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
     {1ULL,"Button"},{1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<3,"Selected"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
     {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<12,"Adjustable"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
     {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL<<53,"Toggle"}};
-enum { MOST = 5000, DEEP = 4 };                                                                 /* elements in one answer, children included */
+enum { MOST = 5000 };                                                                           /* elements in one answer, children included */
 typedef struct {
-    Text out; const MocElementQuery *q; const char *code; int left, shown;
+    Text out; const MocElementQuery *q; int left, shown, hung;
     double w, h;                                                                                /* screen in points */
     id container; unsigned long long traits; int map, known;                                    /* the element before: neighbours in the same container are asked once whether they lie on a map */
     void **seen; int seen_n, seen_cap;                                                          /* elements of the answer, retained */
 } Walk;
-static int stopped(const Walk *w){ return w->q->stop && w->q->stop(w->q->ctx); }
+static int stopped(const Walk *w){ return w->hung || (w->q->stop && w->q->stop(w->q->ctx)); }
+static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 const char *moc_input_trait(int i, unsigned long long *bit){ if(i < 0 || i >= (int)(sizeof TRAITS / sizeof *TRAITS)) return NULL; *bit = TRAITS[i].bit; return TRAITS[i].name; }
 /* 1 = new. SpringBoard names the elements of widgets twice. */
 static int fresh(Walk *w, void *ref){
@@ -138,7 +140,9 @@ static void element(Walk *w, id e, int depth){
     Text *t = &w->out; const MocElementQuery *q = w->q; id v[ASKED] = {0};
     void *pool = objc_autoreleasePoolPush();
     w->left--;
+    double start = seconds();
     id ui = ask(e,"uiElement"), values = answers(ui,"valueArrayWithAXAttributes:") ? SEND(id, id)(ui, sel_registerName("valueArrayWithAXAttributes:"), ax.question) : NULL;
+    if(!values && seconds() - start > 1) w->hung = 1;                                           /* it answered the list and stopped answering: do not wait for every element */
     if(count_of(values) == ASKED) for(int i = 0; i < ASKED; i++) v[i] = item(values, (unsigned long)i);
     unsigned long long traits = answers(e,"traits") ? SEND(unsigned long long)(e, sel_registerName("traits")) : 0;
     add(t, "{", 1);
@@ -225,7 +229,7 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
     if(root) ax.timeout(root, TIMEOUT);
     for(int turn = 0; turn < turns && !w.shown && !stopped(&w); turn++){
         if(turn) usleep(100000);                                                                /* just started or just switched on: the application needs a moment to load its descriptions */
-        void *pool = objc_autoreleasePoolPush();
+        void *pool = objc_autoreleasePoolPush(); double start = seconds();
         if(q->x >= 0){
             void *found = NULL; if(!root && ours_on_screen()){ code = E_OURS; objc_autoreleasePoolPop(pool); break; }
             code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
@@ -242,14 +246,15 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
             if(!w.shown && q->sample && last) sample(&w, root);
         }
         objc_autoreleasePoolPop(pool);
-        if(code == E_GONE && q->x >= 0) break;                                                  /* nothing at that place */
+        if((code == E_GONE && q->x >= 0) || (!w.shown && seconds() - start > 1)) break;         /* nothing at that place; or no answer in time */
     }
     if(root) CFRelease(root);
     if(w.container) SEND(void)(w.container, sel_registerName("release"));
     for(int i = 0; i < w.seen_n; i++) CFRelease(w.seen[i]);
     free(w.seen);
     if(w.shown) add(&w.out, "]", 1);
-    if(stopped(&w)) why(reason, cap, "đã dừng");
+    if(w.hung) why(reason, cap, "ứng dụng ngừng trả lời giữa chừng");
+    else if(stopped(&w)) why(reason, cap, "đã dừng");
     else if(w.out.failed) why(reason, cap, "không đủ bộ nhớ");
     else if(!w.shown) why(reason, cap, code == E_OURS ? "XtouchPR đang hiện trên màn hình" : code ? "ứng dụng không trả lời (AX %d)" : "không có phần tử nào", code);
     else return w.out.s;

@@ -7,7 +7,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Truy cập từ xa chạy tiếp khi XtouchPR ở nền và tự bật lại khi mở ứng dụng nếu lần trước đang bật; mất cổng thì tự mở lại, trình duyệt không phải đăng nhập lại.
 - Chạm và phím gửi qua hàng đợi riêng: script không chờ hệ thống.
 - `require('ddddocr')`, `captcha_recognizer`, `yolo_backend_common` luôn là bản của XtouchPR, kể cả khi thư mục chính còn tệp cùng tên của bản gốc.
-- `ui_element.*` và `ui_element_builtin.*` đọc được ứng dụng đang ở trước, màn hình chính và chính XtouchPR (quyền `com.apple.accessibility.api`): `iOS/CompatElements.c`. Thêm `fallback_children`, `hit_test`, `fallback_hit_test`, `hit_test_spacing`,
+- `ui_element.*` và `ui_element_builtin.*` đọc được ứng dụng đang ở trước, màn hình chính và chính XtouchPR (quyền `com.apple.accessibility.api`): `iOS/CompatElements.c`; cửa sổ của chính XtouchPR đọc bằng UIKit (`OwnElements`). Thêm `fallback_children`, `hit_test`, `fallback_hit_test`, `hit_test_spacing`,
   `include_hit_state` hỏi thật xem điểm giữa có chạm tới được không. Công tắc trợ năng của hệ thống chỉ được bật khi đang tắt và luôn được trả lại, kể cả khi ứng dụng bị ngắt giữa chừng. Kiểm trên máy: `tests/device/ax_check.lua`.
 - `app.idfv` trả mã của mọi ứng dụng, `app.data_path` của ứng dụng hệ thống là `/var/mobile`, `cpdistributed_messaging_center_run_server` chạy trên iOS 15, `objc_choose` không còn trả thừa một phần tử.
 

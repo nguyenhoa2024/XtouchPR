@@ -64,7 +64,7 @@ static Node PAGE[] = {{"Title \"a\"\n", NULL, "0", {16,68,112,52.5}, 0x200010000
 static Node HOME[] = {{"Clock", NULL, NULL, {43,46,116,116}, 0x40, 61, 0, NULL, 0, NULL}, {"Mail", NULL, NULL, {20,204,74,88}, 0x200400200, 60, 0, NULL, 0, NULL}, {"Clock", NULL, NULL, {43,46,116,116}, 0x40, 61, 0, NULL, 0, NULL}};
 static Node LEAF[] = {{"Leaf", NULL, NULL, {5,5,10,10}, 1, 80, 0, NULL, 0, NULL}}, WINDOW[] = {{NULL, NULL, NULL, {0,0,375,667}, 0, 80, 0, LEAF, 1, NULL}}, OURS[] = {{"Run", NULL, NULL, {10,10,50,50}, 1, 0, 0, NULL, 0, NULL}};
 static Node APPS[] = {{"A",0,0,{0,0,0,0},0,100,0,PAGE,5,NULL}, {"S",0,0,{0,0,0,0},0,60,0,HOME,3,NULL}, {"H",0,0,{0,0,0,0},0,70,0,NULL,0,NULL}, {"C",0,0,{0,0,0,0},0,80,0,WINDOW,1,NULL}, {"E",0,0,{0,0,0,0},0,90,0,NULL,0,NULL}, {"O",0,0,{0,0,0,0},0,0,0,OURS,1,NULL}};
-static Ref *refs[400]; static int nrefs; static int questions, maps, hang_ms = 500, switched = 1, kept_on, on_top; static int stop_now;
+static Ref *refs[400]; static int nrefs; static int questions, maps, slow, hang_ms = 500, switched = 1, kept_on, on_top; static int stop_now;
 static void not_ours(int pid){ if(pid == getpid()){ printf("AXRuntime was asked about our own process\n"); abort(); } }
 static Ref *ref(Node *n, int all){ Ref *r = calloc(1, sizeof *r); r->isa = objc_getClass("AXUIElementRef"); r->refs = 1; r->node = n; r->all = all; pthread_mutex_lock(&lock); refs[nrefs++] = r; pthread_mutex_unlock(&lock); return r; }
 static Ref *borrowed(Node *n){ if(!n->ref){ n->ref = ref(n, 0); } return n->ref; }
@@ -87,7 +87,7 @@ static Rect m_frame(Obj *o){ return o->node->r; } static Point m_center(Obj *o){
 static Obj *m_children(Obj *o){ not_ours(o->node->pid); Obj *a = array(0); for(int i = 0; i < o->node->n; i++) a->list[a->n++] = wrap(&o->node->children[i]); return a; }
 static Obj *m_explorer(Obj *o){ not_ours(o->node->pid); if(o->node->pid == 70){ usleep((unsigned)hang_ms * 1000); return NULL; } return o->node->pid == 80 ? NULL : m_children(o); } static Obj *m_visible(Obj *o){ (void)o; return NULL; }
 static Obj *m_question(Obj *u, SEL s, Obj *ids){                                                /* a map is a container of its own; container, areas and names as iOS gives them; an error code where there is nothing */
-    (void)s; questions++; static Obj *table[2]; Node *n = u->node; for(int i = 0; i < 2; i++) if(!table[i]){ table[i] = obj("AXUIElement"); table[i]->node = &PAGE[i]; } not_ours(n->pid); Obj *a = array(ids->n);
+    (void)s; questions++; if(slow){ usleep((unsigned)hang_ms * 1000); return NULL; } static Obj *table[2]; Node *n = u->node; for(int i = 0; i < 2; i++) if(!table[i]){ table[i] = obj("AXUIElement"); table[i]->node = &PAGE[i]; } not_ours(n->pid); Obj *a = array(ids->n);
     for(int i = 0; i < ids->n; i++) switch(ids->list[i]->number){ case 2005: a->list[i] = box(4, 2147483647, 0, 0, 0); break; case 2012: a->list[i] = table[n->map]; break; case 2025: a->list[i] = num(n->r.y < 667); break; case 2085: a->list[i] = str(n->label ? n->label : ""); break;
         case 2123: a->list[i] = num(1); break; case 2145: a->list[i] = array(0); break; case 2186: a->list[i] = array(n->label != NULL); if(n->label) a->list[i]->list[0] = str(n->label); break; case 3003: a->list[i] = str(n->pid == 100 ? "com.apple.Preferences" : "x"); break; default: a->list[i] = box(5, 0, 0, 0, 0); }
     return a;
@@ -142,6 +142,7 @@ int main(int argc, char **argv){
     /* stop: at once when the main thread is the one that waits, after the running question otherwise */
     on_top = 2; hang_ms = 600; stop_after(60); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 200); on_top = 0; stop_now = 0; usleep(700000);
     main_busy = 1; stop_after(80); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 250); stop_now = 0; pthread_mutex_lock(&qm); main_busy = 0; pthread_cond_signal(&qc); pthread_mutex_unlock(&qm); usleep(100000);
+    hang_ms = 1100; t = now(); s = run((MocElementQuery){.pid = 70}); CHECK(!s && now() - t < 1500 && strstr(why_,"-25204")); slow = 1; t = now(); s = run((MocElementQuery){.pid = 100}); CHECK(!s && now() - t < 1500 && strstr(why_,"giữa chừng")); slow = 0;
     hang_ms = 50; stop_after(120); s = run((MocElementQuery){.pid = 70}); CHECK(!s && !strcmp(why_,"đã dừng")); usleep(100000); stop_now = 0;
     balanced(__LINE__);
     /* the switch and its file */
