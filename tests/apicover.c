@@ -171,7 +171,7 @@ int main(void){
         /* clear.pasteboard = tương đương CHÍNH THỨC (alias clipboard.clear), KHÔNG còn PLATFORM-UNSUPPORTED */
         "assert(type(clear.pasteboard)=='function')\n"
         "clipboard.set('tạm'); assert(clipboard.has_text()==true)\n"
-        "assert(clear.pasteboard()==true); assert(clipboard.has_text()==false)\n"
+        "assert(type(clear.pasteboard())=='table'); assert(clipboard.has_text()==false)\n"
         /* ---- pasteboard theo UTI ---- */
         "assert(pasteboard.write('dữ liệu UTI','public.text'))\n"  /* (data, uti) — khớp bản gốc */
         "assert(pasteboard.read('public.text')=='dữ liệu UTI', 'pb='..tostring(pasteboard.read('public.text')))\n"

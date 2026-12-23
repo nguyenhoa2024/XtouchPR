@@ -158,7 +158,6 @@ do
   end end
   for fn, name in pairs { reduce_motion_slide = 'slide', auto_brightness = 'auto_brightness', mute = 'mute' } do device[fn .. '_on'], device[fn .. '_off'] = put('device.' .. fn .. '_on', name, true), put('device.' .. fn .. '_off', name, false) end
   device.lock_orien, device.unlock_orien = put('device.lock_orien', 'rotation', true), put('device.unlock_orien', 'rotation', false)
-  function device.is_vpn_on() local on, what = old.is_vpn_on() if on then return true, what end return false, '' end
   function device.front_orien() if N.front_orien then local v = N.front_orien() if v then return v end end return old.front_orien() end
   function device.ifaddrs()
     local t = old.ifaddrs() local mac = N.macs and N.macs() or {}
@@ -330,10 +329,8 @@ do
   function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
   function M.clear() for _, id in ipairs(M.list()) do M.remove(id) end end
   package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.7'
-  local status, select_, delete, create = vpnconf.status, vpnconf.select, vpnconf.delete, vpnconf.create
+  local select_, delete, create = vpnconf.select, vpnconf.delete, vpnconf.create
   function vpnconf.create(t) if type(t) == 'table' and (type(t.server) ~= 'string' or t.server == '') then return false, 'vpnconf.create: thiếu server' end return create(t) end
-  local TEXT = { invalid = 'Invalid', disconnected = 'Not Connected', connecting = 'Connecting', connected = 'Connected', reasserting = 'Reconnecting', disconnecting = 'Disconnecting' }
-  function vpnconf.status() local t, e = status() if t then t.text = TEXT[t.state] or t.text end return t, e end
   function vpnconf.select(...) return select_(text('vpnconf.select', 1, nil, ...)) end
   function vpnconf.delete(...) return delete(text('vpnconf.delete', 1, nil, ...)) end
 end

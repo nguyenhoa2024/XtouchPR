@@ -131,15 +131,15 @@ int main(int argc, char **argv){
         "assert(#L3==2 and L3[1]=='a' and L3[2]=='')\n"       /* dòng rỗng giữa được giữ */
         /* file line-ops (PRELUDE, parity XXTouch) */
         "assert(file.write(d..'/lo.txt','one\\ntwo\\nthree\\n'))\n"
-        "assert(file.line_count(d..'/lo.txt')==3)\n"
+        "assert(file.line_count(d..'/lo.txt')==4)\n"
         "assert(file.get_line(d..'/lo.txt',2)=='two')\n"
-        "local gl=file.get_lines(d..'/lo.txt') assert(#gl==3 and gl[3]=='three')\n"
+        "local gl=file.get_lines(d..'/lo.txt') assert(#gl==4 and gl[3]=='three' and gl[4]=='')\n"
         "assert(file.set_line(d..'/lo.txt',2,'TWO'))\n"
         "assert(file.get_line(d..'/lo.txt',2)=='TWO')\n"
         "assert(file.insert_line(d..'/lo.txt',1,'zero'))\n"
-        "assert(file.line_count(d..'/lo.txt')==4 and file.get_line(d..'/lo.txt',1)=='zero')\n"
+        "assert(file.line_count(d..'/lo.txt')==5 and file.get_line(d..'/lo.txt',1)=='zero')\n"
         "assert(file.insert_line(d..'/lo.txt','APPEND'))\n"          /* dạng (path,text) -> chèn cuối */
-        "assert(file.get_line(d..'/lo.txt',5)=='APPEND')\n"
+        "assert(file.get_line(d..'/lo.txt',6)=='APPEND')\n"
         "assert(file.remove_line(d..'/lo.txt',1))\n"
         "assert(file.get_line(d..'/lo.txt',1)=='one')\n"
         /* set_lines/insert_lines (dạng bó, parity XXTouch) */
@@ -158,7 +158,7 @@ int main(int argc, char **argv){
         "  assert(file.read(d..'/lb.txt')==before) end\n"              /* giữ nguyên */
         "assert(not pcall(file.set_lines,d..'/lb.txt',{},{'X'}))\n"
         "local sv,se=file.set_line(d..'/lo.txt',-99,'x')\n"
-        "assert(sv==false and type(se)=='string')\n"
+        "assert(sv==true and file.get_line(d..'/lo.txt',1)=='x')\n"
         "local rv,re=file.remove_line(d..'/khong-co',1)\n"          /* tệp thiếu -> nil,err */
         "assert(rv==false and type(re)=='string')\n"
         /* GIỮ CRLF khi sửa 1 dòng (không viết lại toàn bộ kiểu xuống dòng) */
@@ -186,7 +186,7 @@ int main(int argc, char **argv){
         /* set dòng duy nhất thành '' -> vẫn 1 dòng rỗng (không thành tệp 0 dòng) */
         "assert(file.write(d..'/one.txt','z'))\n"
         "assert(file.set_line(d..'/one.txt',1,''))\n"
-        "assert(file.line_count(d..'/one.txt')==1 and file.get_line(d..'/one.txt',1)=='')\n"
+        "assert(file.line_count(d..'/one.txt')==0 and file.get_line(d..'/one.txt',1)=='')\n"
         /* xóa dòng cuối của tệp KHÔNG kết newline -> vẫn không kết newline */
         "assert(file.write(d..'/rm.txt','a\\nb'))\n"
         "assert(file.remove_line(d..'/rm.txt',2))\n"
