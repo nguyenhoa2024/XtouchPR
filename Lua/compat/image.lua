@@ -29,12 +29,12 @@ IM.save_to_album_safe = IM.save_to_album
 
 -- OCR: Apple Vision answers for every engine name; tesseract and Paddle models are not part of the app.
 local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
-local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, bin) end end
+local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, name ~= 'apple' and bin or nil) end end
 IM.apple_ocr, IM.tess_ocr, IM.paddle_ocr = engine('apple'), engine('tesseract'), engine('paddle')
 do                                                                                              -- the model names of the other engines are no Vision languages
   local ocr = IM.ocr_text
   function IM.ocr_text(self, o, bin)
-    if type(o) == 'string' then o = LANG[o] or o elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang = LANG[o.lang] o = t end
+    if type(o) == 'string' and LANG[o] then o = { engine = 'text', lang = LANG[o] } elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang, t.engine = LANG[o.lang], o.engine or 'text' o = t end
     return ocr(self, o, bin)
   end
 end
@@ -48,13 +48,23 @@ function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self
 function IM.apple_register_translation(self, other) if not is(other) then bad(1, nil, 'apple_register_translation', 'image_object', type(other) == 'nil' and 'no value' or type(other)) end
   local r, e = ask('translation', self, nil, other) if not r then return nil, e end return r.x, r.y end
 
+-- find_image: argument errors in the original's words, for pictures and for the screen
+local function searched(fn, small, o, ...)
+  local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or type(v)), 4) end
+  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
+  if not is(small) then wrong(1, 'image', 'string.image', small) end
+  if type(o) == 'table' then
+    for _, k in ipairs { 'confidence_threshold', 'downscale' } do local v = o[k] if v ~= nil and not tonumber(v) then wrong(2, 'options.' .. k, 'opt.number.nil', v) end end
+    local m = o.mask if m ~= nil then
+      if not is(m) then error("bad argument #3 to 'cv_find_image' (field `mask` must be a image_object)", 3) end
+      local w, h = m:size() local a, b = small:size() if w ~= a or h ~= b then error("bad argument #3 to 'cv_find_image' (the mask image size must be exactly the same as the template image.)", 3) end end
+  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
+  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  return small
+end
 do
   local find = IM.find_image
-  function IM.find_image(self, small, ...)
-    if type(small) == 'string' then small = not small:find('%z') and image.load_file(small) or image.load_data(small) end
-    if not is(small) then bad(1, 'image', ':find_image', 'string.image', small == nil and 'no value' or type(small)) end
-    return find(self, small, ...)
-  end
+  function IM.find_image(self, small, ...) if select('#', ...) == 0 and is(small) then return find(self, small) end return find(self, searched(':find_image', small, ...), ...) end
 end
 
 -- image.cv: the original's module (matrices, OpenCV names) is separate from the engine's own global `cv`, which works on pictures. Loaded on first use.
@@ -91,8 +101,11 @@ screen.capture2, screen.capture3 = screen.image, screen.image                   
 function screen.is_window_surface_fallback() return false end
 function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
 do
-  local find, unrotate = screen.find_image, screen.unrotate_xy
-  function screen.find_image(...) if type((...)) ~= 'string' and not is((...)) then bad(1, 'image', 'screen.find_image', 'string.image', kind(select('#', ...), 1, ...)) end return find(...) end
+  local find, unrotate = P.img_find_image, screen.unrotate_xy
+  function screen.find_image(...)
+    if select('#', ...) == 0 then bad(1, 'image', 'screen.find_image', 'string.image', 'no value') end
+    local small, frame = searched('screen.find_image', ...), screen.image() local x, y = find(frame, small, select(2, ...)) frame:destroy() if y == nil then return x end return x, y
+  end
   function screen.unrotate_xy(...)
     local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
     return unrotate(...)

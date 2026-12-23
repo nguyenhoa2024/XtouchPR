@@ -1054,26 +1054,29 @@ local loggedOCR = false
 function image.vision_supported_recognition_languages() local s = P.ocr_languages() if not s then return nil, 'image.vision_supported_recognition_languages: chỉ có trên iOS (Vision)' end return json.decode(s) end
 local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
-  -- As measured in the original: without options, or with engine "apple"/"vision", the pieces are joined by tabs, every confidence is 100 and white_list has no effect. Any other options
-  -- mean Tesseract there (lines, a confidence for each piece, white_list); here Vision reads these too.
-  local lang, only = options local apple = options == nil or type(options) == 'table' and (options.engine == 'apple' or options.engine == 'vision')
+  -- As measured in the original: without options, with a language of Vision ("en-US") or with engine "apple"/"vision" the pieces are joined by tabs and white_list has no effect; level = "fast" and
+  -- correction = true (words of the language are preferred) are options. Anything else means Tesseract there (lines, white_list); here Vision reads these too.
+  if options ~= nil and type(options) ~= 'table' and type(options) ~= 'string' and type(options) ~= 'number' then error(("bad argument #1(lang) to ':ocr_text' (opt.string.table expected, got %s)"):format(type(options)), 2) end
+  if bin ~= nil and type(bin) ~= 'number' and type(bin) ~= 'string' and type(bin) ~= 'table' and type(bin) ~= 'boolean' then error(("bad argument #2(binopt) to ':ocr_text' (opt.number.string.table.boolean expected, got %s)"):format(type(bin)), 2) end
+  local lang, only, how, name = options, nil, nil, nil
   if type(options) == 'table' then
-    if not loggedOCR and (options.engine == 'paddle' or options.engine == 'tesseract') then
+    lang, only, name = options.lang, options.white_list, options.engine and tostring(options.engine):lower() how = { fast = tostring(options.level):lower() == 'fast', correction = options.correction == true }
+    if not loggedOCR and (name == 'paddle' or name == 'tesseract') then
       sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
       loggedOCR = true
     end
-    lang = options.lang only = options.white_list
     if only ~= nil then only = str(only, 2, 'ocr_text') if not utf8.len(only) then error('ocr_text: white_list không phải UTF-8 hợp lệ', 2) end if only == '' then only = nil end end
   end
   if type(lang) == 'table' then lang = table.concat(lang, ',') end
+  local apple = options == nil or name == 'apple' or name == 'vision' or name == nil and type(lang) == 'string' and lang:find('^%a+%-%a') ~= nil
   local one = self
-  if bin ~= nil then
+  if bin then
     local err
     one, err = self:copy()
     if not one then return nil, err end
-    if type(bin) == 'number' then one:cv_binaryzation(bin) else one:binaryzation(bin) end
+    if bin == true then one:cv_binaryzation() elseif type(bin) == 'number' then one:cv_binaryzation(bin) else one:binaryzation(bin) end
   end
-  local ok, rows = pcall(vocr.ocr_obj, one, 1, lang)
+  local ok, rows = pcall(vocr.ocr_obj, one, 1, lang, how)
   if not ok then
     if P.vision then return nil, rows end
     local success, text = pcall(vocr.ocr_image, one)
@@ -1084,18 +1087,22 @@ im('ocr_text', function(self, options, bin)
     local left = {} for _, row in ipairs(rows) do row.text = keep(row.text, only) if row.text ~= '' then left[#left + 1] = row end end rows = left
   end
   local lines = {}
-  for i, row in ipairs(rows) do lines[i] = row.text row.confidence = apple and 100.0 or (tonumber(row.confidence) or 0) * 100.0 row.normalized, row.language = nil, nil end      -- 0 to 100, as in the original (Vision counts to 1)
+  for i, row in ipairs(rows) do lines[i] = row.text row.confidence = string.unpack('<f', string.pack('<f', (tonumber(row.confidence) or 0) * 100.0)) row.normalized, row.language = nil, nil end      -- 0 to 100 in single precision, as in the original (Vision counts to 1)
   rows.text = table.concat(lines, apple and '\t' or '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
 end)
 function screen.ocr_text(l, t, r, b, options, bin)
   if type(l) == 'table' then options, bin, l, t, r, b = t, r, table.unpack(l) end
   local frame
+  if l ~= nil then
+    local at = { l, t, r, b } for i, k in ipairs { 'start_x', 'start_y', 'end_x', 'end_y' } do local v = tonumber(at[i]) if not v or v ~= v or math.abs(v) > 1e9 then error(("bad argument #%d(%s) to 'screen.ocr_text' (number expected, got %s)"):format(i, k, at[i] == nil and 'no value' or type(at[i])), 2) end at[i] = math.floor(v) end
+    l, t, r, b = at[1], at[2], at[3], at[4]
+  end
   if l == nil or (l == 0 and t == 0 and r == 0 and b == 0) then
     frame, l, t = screen.image(), 0, 0
   else
     local w, h = P.view_size()
     l, t, r, b = math.max(0, l), math.max(0, t), math.min(w - 1, r), math.min(h - 1, b)
-    if r < l or b < t then return nil, 'screen.ocr_text: vùng rỗng' end
+    if r < l or b < t then return '', { text = '' } end
     frame = screen.image(l, t, r, b)
   end
   local text, rows = frame:ocr_text(options, bin)

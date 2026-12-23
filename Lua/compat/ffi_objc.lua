@@ -63,7 +63,7 @@ local function struct(s, i, close)                                              
   local tag = name:match('^[%a_][%w_]*$') if tag and pcall(ffi.sizeof, kind .. ' ' .. tag) then return kind .. ' ' .. tag, j + 1 end
   local key = s:sub(i, j) if structs[key] then return structs[key], j + 1 end
   tag = tag or '_objc_anon_' .. tostring(#structs + 1)
-  if #fields > 0 then local t = {} for k, f in ipairs(fields) do t[k] = f[1]:find('%%') and f[1]:gsub('%%', f[2], 1) or f[1] .. ' ' .. f[2] end ffi.cdef(('%s %s { %s; };'):format(kind, tag, concat(t, '; '))) end
+  if #fields == 0 then pcall(ffi.cdef, kind .. ' ' .. tag .. ';') else local t = {} for k, f in ipairs(fields) do t[k] = f[1]:find('%%') and f[1]:gsub('%%', f[2], 1) or f[1] .. ' ' .. f[2] end ffi.cdef(('%s %s { %s; };'):format(kind, tag, concat(t, '; '))) end
   structs[#structs + 1] = key structs[key] = kind .. ' ' .. tag
   return structs[key], j + 1
 end

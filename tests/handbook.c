@@ -226,9 +226,9 @@ int main(int argc, char **argv){
         "assert(#a:find_color({find_all=true,max_results=1000,{0,0,0}})==1000)\n"
         "local b=image.new(3,1):set_color(0,0,0x090909):set_color(2,0,0)\n"
         "local p=image.new(1,1):set_color(0,0,0)\n"
-        "assert(b:find_image(p)==1 and b:find_image(p,95,0,0,0,0)==1 and b:crop(0,0,0,0):find_image(p)==0)\n"
-        "local hits=b:find_image(p,{find_all=true,confidence_threshold=100,downscale=0.5})\n"
-        "assert(#hits==2 and hits[1].x==1 and hits[2].x==2 and hits[1].y==0 and hits[1].confidence==100)\n"
+        "assert(b:find_image(p)==2 and b:find_image(p,95,0,0,0,0)==2 and b:crop(0,0,0,0):find_image(p)==0)\n"      /* alpha is a fourth channel: a transparent pixel is not black */
+        "local hits=b:find_image(p,{find_all=true,confidence_threshold=99,downscale=0.5})\n"
+        "assert(#hits==2 and hits[1].x==2 and hits[2].x==0 and hits[1].y==0 and hits[1].confidence==100)\n"
         "local m=image.new(2,1):set_color(0,0,0xffffff)\n"
         "local t=b:crop(0,0,1,0):set_color(1,0,0xffffff)\n"
         "assert(#b:find_image(t,{find_all=true})==0 and b:find_image(t,{mask=m,confidence_threshold=100})==0)\n"

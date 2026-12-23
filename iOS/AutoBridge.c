@@ -7106,7 +7106,7 @@ static int l_hb_img_take(lua_State *L){                                 /* (a, b
     }
     lua_pushvalue(L,1); return 1;
 }
-static int l_hb_img_find(lua_State *L){
+static int l_hb_img_find(lua_State *L){                                  /* (image, template, similarity | options, left, top, right, bottom); argument errors of the script: Lua/compat/image.lua */
     lua_settop(L,8);
     Img *im=img_live(L,1), *sm=img_live(L,2);
     int all=color_flag(L,3,"find_all",0);
@@ -7119,7 +7119,8 @@ static int l_hb_img_find(lua_State *L){
         lua_getfield(L,3,"downscale"); scale=luaL_optnumber(L,-1,1); lua_pop(L,1);
         lua_getfield(L,3,"mask"); lua_replace(L,8);
     } else threshold=luaL_optnumber(L,3,95);
-    if(!(scale>=0.1 && scale<=1 && threshold>=0)) return luaL_error(L,"find_image: tham số ngoài khoảng");
+    if(scale!=scale || threshold!=threshold) return luaL_error(L,"find_image: tham số ngoài khoảng");
+    scale=scale<0.1?0.1:scale>1?1:scale; if(all) threshold=threshold<0?0:threshold>100?100:threshold;
     Img *mask=lua_isnil(L,8)?NULL:img_live(L,8);
     im=img_live(L,1); sm=img_live(L,2);
     if(mask && (mask->w!=sm->w || mask->h!=sm->h)) return luaL_error(L,"find_image: sai kích thước mặt nạ");
@@ -7127,17 +7128,20 @@ static int l_hb_img_find(lua_State *L){
     if(!l && !t && !r && !b){ r=im->w-1; b=im->h-1; }                       /* documented: region 0, 0, 0, 0 is the whole image */
     if(l<0) l=0;
     if(t<0) t=0;
-    if(r>=im->w) r=im->w-1;
-    if(b>=im->h) b=im->h-1;
-    if(mask) for(size_t i=0;i<(size_t)sm->w*sm->h;i++){
-        if(!(i&65535) && stop_now()) return stop_error(L);
-        const unsigned char *q=mask->rgba+4*i;
-        if((q[0]!=0 && q[0]!=255)||q[0]!=q[1]||q[0]!=q[2]) return luaL_error(L,"find_image: cần mặt nạ đen trắng");
-    }
-    FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L);
+    if(r>=im->w-1) r=im->w-1; else if(threshold<=100) r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
+    if(b>=im->h-1) b=im->h-1; else if(threshold<=100) b++;
+    FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
     if(l<=r && t<=b && threshold<=100){
-        FimJob j; memset(&j,0,sizeof j); j.im=im->rgba; j.iw=im->w; j.l=(int)l; j.t=(int)t; j.rw=(int)(r-l+1); j.rh=(int)(b-t+1); j.tp=sm->rgba; j.tw=sm->w; j.th=sm->h; j.mask=mask?mask->rgba:NULL;
-        rc=fim_search(&j,threshold,scale,all,stop_now,&hits,&n);
+        size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;
+        FimJob j; memset(&j,0,sizeof j); j.iw=im->w; j.l=(int)l; j.t=(int)t; j.rw=(int)(r-l+1); j.rh=(int)(b-t+1); j.tw=sm->w; j.th=sm->h; j.mask=mask?mask->rgba:NULL;
+        j.opaque=px_opaque(im->rgba,in) && px_opaque(sm->rgba,tn) && (!mask || px_opaque(mask->rgba,tn));
+        j.im=img_multiplied(L,im,&tmp); copy->p=tmp; j.tp=img_multiplied(L,sm,&small); copy2->p=small;
+        if(mask){                                                            /* the template counts where the mask is not 0, channel by channel */
+            if(!small && (small=(unsigned char*)malloc(tn*4))) memcpy(small,j.tp,tn*4);
+            copy2->p=small; j.tp=small; if(!small) rc=1; else for(size_t k=0;k<4*tn;k++) if(!mask->rgba[k]) small[k]=0;
+        }
+        if(!rc) rc=fim_search(&j,threshold,scale,all,stop_now,&hits,&n);
+        free(copy->p); free(copy2->p); copy->p=copy2->p=NULL;
     } else if(l<=r && t<=b && sm->w<=r-l+1 && sm->h<=b-t+1){                /* legacy XtouchPR form: threshold > 100 is a per-channel tolerance, first hit wins */
         int tol=(int)fmin(threshold,255); unsigned scan=0;
         for(int y=(int)t;y<=(int)b-sm->h+1 && !n && !rc;y++) for(int x=(int)l;x<=(int)r-sm->w+1 && !n && !rc;x++){
