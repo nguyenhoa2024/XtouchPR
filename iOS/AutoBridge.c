@@ -7124,7 +7124,7 @@ static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("scrip
 static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{"urlenc",l_utils_urlenc},{"urldec",l_utils_urldec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
-extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/compat.c */
+extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
 extern void moc_compat_leave(lua_State *L);
 extern void moc_compat_warm(lua_State *L);
 /* Compiles the engine's own Lua ahead of the first script (chunk.c keeps it). Any thread; nothing of it runs. */
