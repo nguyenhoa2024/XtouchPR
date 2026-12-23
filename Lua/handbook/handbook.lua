@@ -1226,21 +1226,6 @@ end
 im('cv_binaryzation', P.img_binary)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)
 -- Rút gọn đường gấp khúc (Douglas–Peucker); sai số = phần trăm chu vi, như approx_epsilon của tài liệu.
-local function simplify(pts, percentage)
-  local n = #pts if n < 4 then return pts end
-  local per = 0 for i = 1, n do local a, b = pts[i], pts[i % n + 1] per = per + math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
-  local eps, keep = per * percentage / 100, {}
-  local far, best = 1, -1 for i = 2, n do local d = (pts[i].x - pts[1].x) ^ 2 + (pts[i].y - pts[1].y) ^ 2 if d > best then far, best = i, d end end
-  keep[1], keep[far] = true, true
-  local stack = { { 1, far }, { far, n + 1 } }
-  while #stack > 0 do
-    local s = table.remove(stack) local a, b = pts[s[1]], pts[(s[2] - 1) % n + 1] local dx, dy = b.x - a.x, b.y - a.y local len = math.sqrt(dx * dx + dy * dy) local at, m = nil, eps
-    for i = s[1] + 1, s[2] - 1 do local p = pts[i] local d = len == 0 and math.sqrt((p.x - a.x) ^ 2 + (p.y - a.y) ^ 2) or math.abs(dy * (p.x - a.x) - dx * (p.y - a.y)) / len if d > m then at, m = i, d end end
-    if at then keep[at] = true stack[#stack + 1] = { s[1], at } stack[#stack + 1] = { at, s[2] } end
-  end
-  local out = {} for i = 1, n do if keep[i] then out[#out + 1] = pts[i] end end return out
-end
-local function area(p) local a = 0 for i = 1, #p do local b = p[i % #p + 1] a = a + p[i].x * b.y - b.x * p[i].y end return math.abs(a) / 2 end
 local function opt(o, k, d) local v = type(o) == 'table' and o[k] if v == nil or v == false then return d end v = tonumber(v) if not v or v ~= v then error('tuỳ chọn ' .. k .. ' phải là số', 3) end return v end
 local function outline(self, shapes)                                                                -- ảnh minh hoạ: nền đen, đường viền trắng
   local w, h = self:size() local v, err = image.new(w, h) if not v then return nil, err end v:replace_color(0, 0xFF000000)                 -- opaque background so the white outline is visible on a light dialog
@@ -1248,80 +1233,6 @@ local function outline(self, shapes)                                            
     for t = 0, n do local x, y = math.floor(a.x + (b.x - a.x) * t / n + 0.5), math.floor(a.y + (b.y - a.y) * t / n + 0.5) if x >= 0 and y >= 0 and x < w and y < h then v:set_color(x, y, 0xFFFFFF) end end end end
   return v
 end
-local function shapes_of(edges, o, thin) local list, err = cv.find_contours(edges, 'external', 'simple') if not list then return nil, err end
-  local out, e = {}, opt(o, 'approx_epsilon', 2)
-  for _, c in ipairs(list) do local pts = {} for i, p in ipairs(c) do pts[i] = { x = p[1] - 1, y = p[2] - 1 } end pts = simplify(pts, e) if #pts >= 3 or thin then out[#out + 1] = pts end end                     -- thin: giữ cả vùng một điểm hoặc một đường thẳng
-  return out
-end
-local function edges_of(self, o)
-  local b = opt(o, 'blur_size', 3) if math.tointeger(b) == nil or b < 1 or b % 2 == 0 then error('blur_size phải là số lẻ dương', 3) end
-  local src, err = self, nil if b > 1 then src, err = cv.gaussian_blur(self, math.tointeger(b)) if not src then return nil, err end end
-  local e, why = cv.canny(src, opt(o, 'canny_threshold1', 100), opt(o, 'canny_threshold2', 200)) if not e then return nil, why end
-  if type(o) == 'table' and o.closed then e, why = cv.dilate(e, 3) if not e then return nil, why end end                                  -- nối các khe hở nhỏ của đường viền
-  return e
-end
-im('cv_to_shapes', function(self, o) local e, err = edges_of(self, o) if not e then return nil, err end local s, why = shapes_of(e, o) if not s then return nil, why end if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s end)
-im('cv_compare_image', function(self, other, o)
-  if not image.is(other) then error('cv_compare_image: đối số 1 phải là ảnh', 2) end
-  local w, h = self:size() local w2, h2 = other:size() if w ~= w2 or h ~= h2 then return nil, 'cv_compare_image: hai ảnh phải cùng kích thước' end
-  local m = P.img_differ(self, other, 16)                                                            -- UNVERIFIED: threshold is not documented; compared per channel so single-channel differences count
-  local s, why = shapes_of(m, o, true) if not s then return nil, why end
-  if type(o) == 'table' and o.should_visualize then return s, outline(self, s) end return s
-end)
-im('cv_find_shapes', function(self, shapes, o)
-  if type(shapes) ~= 'table' then error('cv_find_shapes: cần tập hình', 2) end if o ~= nil and type(o) ~= 'table' then error('cv_find_shapes: đối số 2 phải là bảng tuỳ chọn', 2) end
-  for i, p in ipairs(shapes) do if type(p) ~= 'table' then error(('cv_find_shapes: hình %d phải là mảng đỉnh'):format(i), 2) end for k, q in ipairs(p) do if type(q) ~= 'table' or type(q.x) ~= 'number' or type(q.y) ~= 'number' or q.x - q.x ~= 0 or q.y - q.y ~= 0 then error(('cv_find_shapes: đỉnh %d của hình %d phải có x, y'):format(k, i), 2) end end end
-  local found, err = self:cv_to_shapes(o and { closed = o.closed, blur_size = o.blur_size, canny_threshold1 = o.canny_threshold1, canny_threshold2 = o.canny_threshold2, approx_epsilon = o.approx_epsilon }) if not found then return nil, err end
-  local lo, hi, lim = opt(o, 'min_area', -1), opt(o, 'max_area', -1), opt(o, 'diff_threshold', 0.001)
-  -- Khác biệt hình dạng: 7 bất biến Hu của đa giác, so theo cv::matchShapes.
-  local function hu(p)
-    local m = {} local function at(i, j) return m[i * 4 + j] or 0 end
-    local x0, y0, a = 0, 0, 0 for i = 1, #p do local q = p[i % #p + 1] local c = p[i].x * q.y - q.x * p[i].y a = a + c x0 = x0 + (p[i].x + q.x) * c y0 = y0 + (p[i].y + q.y) * c end
-    if a == 0 then return nil end x0, y0 = x0 / (3 * a), y0 / (3 * a) local area2 = math.abs(a) / 2
-    -- tích phân bậc ba trên từng tam giác (tâm, i, i+1): điểm Gauss + công thức bậc 3
-    local W = { { 1 / 3, 1 / 3, -27 / 48 }, { 0.6, 0.2, 25 / 48 }, { 0.2, 0.6, 25 / 48 }, { 0.2, 0.2, 25 / 48 } }
-    for i = 1, #p do local q = p[i % #p + 1] local ax, ay, bx, by = p[i].x - x0, p[i].y - y0, q.x - x0, q.y - y0 local c = (ax * by - bx * ay) / 2 * (a < 0 and -1 or 1)
-      for _, g in ipairs(W) do local x, y = ax * g[1] + bx * g[2], ay * g[1] + by * g[2] for u = 0, 3 do for v = 0, 3 - u do m[u * 4 + v] = (m[u * 4 + v] or 0) + c * g[3] * x ^ u * y ^ v end end end end
-    local function n(i, j) return at(i, j) / area2 ^ (1 + (i + j) / 2) end
-    local n20, n02, n11, n30, n03, n21, n12 = n(2, 0), n(0, 2), n(1, 1), n(3, 0), n(0, 3), n(2, 1), n(1, 2) local A, B = n30 + n12, n21 + n03
-    return { n20 + n02, (n20 - n02) ^ 2 + 4 * n11 ^ 2, (n30 - 3 * n12) ^ 2 + (3 * n21 - n03) ^ 2, A ^ 2 + B ^ 2, (n30 - 3 * n12) * A * (A ^ 2 - 3 * B ^ 2) + (3 * n21 - n03) * B * (3 * A ^ 2 - B ^ 2), (n20 - n02) * (A ^ 2 - B ^ 2) + 4 * n11 * A * B, (3 * n21 - n03) * A * (A ^ 2 - 3 * B ^ 2) - (n30 - 3 * n12) * B * (3 * A ^ 2 - B ^ 2) }
-  end
-  local mode = opt(o, 'shape_match_mode', 1)
-  if mode ~= 1 and mode ~= 2 and mode ~= 3 then error('shape_match_mode: cần 1, 2 hoặc 3', 2) end
-  local function signed_log(x) return (x < 0 and -1 or 1) * math.log(math.abs(x), 10) end
-  local function diff(a, b)
-    local s = 0
-    for i = 1, 7 do
-      if math.abs(a[i]) > 1e-5 and math.abs(b[i]) > 1e-5 then
-        local x, y = signed_log(a[i]), signed_log(b[i])
-        if mode == 1 then s = s + math.abs(1 / x - 1 / y)
-        elseif mode == 2 then s = s + math.abs(x - y)
-        else s = math.max(s, math.abs((x - y) / x)) end
-      end
-    end
-    return s
-  end
-  local out, targets, draw = {}, {}, {}
-  for i, want in ipairs(shapes) do out[i], targets[i] = {}, hu(want) end
-  for _, f in ipairs(found) do
-    local a = area(f)
-    if (lo < 0 or a >= lo) and (hi < 0 or a <= hi) then
-      local h = hu(f)
-      for i, group in ipairs(out) do
-        if h and targets[i] then
-          local d = diff(targets[i], h)
-          if d <= lim then
-            local match = { diff_score = d }
-            for j, point in ipairs(f) do match[j] = { x = point.x, y = point.y } end
-            group[#group + 1], draw[#draw + 1] = match, match
-          end
-        end
-      end
-    end
-  end
-  if type(o) == 'table' and o.should_visualize then return out, outline(self, draw) end
-  return out
-end)
 -- UNVERIFIED: cách quy điểm của score_thresh; mọi detector đều dùng cùng một bộ đặc trưng (iOS/FeatureCore.h).
 im('cv_detect_templates', function(self, o)
   if image.is(o) then o = { o } end if type(o) ~= 'table' or #o == 0 then error('cv_detect_templates: cần bảng ảnh mẫu', 2) end

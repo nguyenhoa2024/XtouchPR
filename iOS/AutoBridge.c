@@ -175,7 +175,7 @@ extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, 
 extern size_t md_dict_line(const md_dict *d, int i, char *buf, size_t cap) __attribute__((weak));
 extern int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int sim, const char *word, size_t wlen,
                         md_box *boxes, int boxcap, int *nbox, md_cancel_fn cancel, void *ctx) __attribute__((weak));
-extern int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_box **out, int *nout,
+extern int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim, double over, md_box **out, int *nout,
                   md_cancel_fn cancel, void *ctx) __attribute__((weak));
 // --- Tính năng host chỉ chạy trên iOS (API công khai + quyền người dùng). WEAK: non-iOS/harness
 // không có impl -> con trỏ NULL -> binding trả lỗi gọn (kiến trúc sẵn, device-tested=0, Swift chưa build macOS).
@@ -4100,7 +4100,7 @@ static int l_mdict_add(lua_State *L){
     int r = mdict_add_text(d, s, n, err, sizeof err); lua_pushinteger(L, r > 0 ? r : 0); if(r > 0 || !err[0]) return 1;
     lua_pushstring(L, err); return 2;
 }
-static int l_mdict_remove(lua_State *L){ md_dict *d = check_mdict(L,1); size_t n; const char *s = luaL_checklstring(L,2,&n); while(n && strchr(" \t\r\n", s[n-1])) n--; lua_pushboolean(L, md_dict_remove(d, s, n)); return 1; }
+static int l_mdict_remove(lua_State *L){ md_dict *d = check_mdict(L,1); size_t n; const char *s = luaL_checklstring(L,2,&n); lua_pushboolean(L, md_dict_remove(d, s, n)); return 1; }
 static int l_mdict_count(lua_State *L){ lua_pushinteger(L, md_dict_count(check_mdict(L,1))); return 1; }
 /* dict:line(i) (1-based) -> dòng chuẩn hoá "BITS$chữ$trái.phải.điểm$cao.rộng" | nil */
 static int l_mdict_line(lua_State *L){
@@ -4228,12 +4228,13 @@ static int l_img_dm_find_str(lua_State *L){
 static int l_img_dm_ocr(lua_State *L){
     img_live(L,1); check_mdict(L,2);
     int sim = lua_isnoneornil(L,3) ? 100 : md_sim_arg(L,3);   /* chỉ đọc số: không chạy Lua */
+    double over = luaL_optnumber(L,4,0.2);                    /* as observed: matches that share more than a fifth with a better one go */
     lua_settop(L,3);
     int W = 0, H = 0;
     unsigned char *fg = img_fg_mask(L, 1, &W, &H);
     MDBuf *ob = mdbuf_push(L);
     md_box *out = NULL; int n = 0;
-    int r = md_ocr(check_mdict(L,2), fg, W, H, sim, &out, &n, md_cancel_cb, NULL);
+    int r = md_ocr_over(check_mdict(L,2), fg, W, H, sim, over, &out, &n, md_cancel_cb, NULL);
     ob->p = out;
     if(r == MD_CANCELLED) return stop_error(L);
     if(r == MD_NOMEM) return luaL_error(L, "dm: hết bộ nhớ");

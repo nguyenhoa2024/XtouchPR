@@ -62,5 +62,7 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
    sắp theo dòng (trên->dưới) rồi x. *out cấp phát bằng malloc (người gọi free). */
 int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_box **out, int *nout,
            md_cancel_fn cancel, void *ctx);
+int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim, double over, md_box **out, int *nout,
+                md_cancel_fn cancel, void *ctx);
 
 #endif

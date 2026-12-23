@@ -395,7 +395,7 @@ static int k_color(lua_State *L){
         for(int x=0;x<m->cols;x++){
             double a=v[3*x], b=v[3*x+1], c=v[3*x+2], *q=r+3*x; if(k && bytes && color_bytes(k,(int)a,(int)b,(int)c,q)) continue;
             switch(k){
-            case 0: r[x]=bytes?(double)(((int)a*9798+(int)b*19235+(int)c*3735+16384)>>15):0.299*a+0.587*b+0.114*c; break;
+            case 0: r[x]=bytes?(double)(((int)a*4899+(int)b*9617+(int)c*1868+8192)>>14):0.299*a+0.587*b+0.114*c; break;
             case 1: case 13: case 3: { double R=a/top, G=b/top, B=c/top, hi=fmax(R,fmax(G,B)), lo=fmin(R,fmin(G,B)), d=hi-lo, h=d==0?0:hi==R?60*(G-B)/d:hi==G?120+60*(B-R)/d:240+60*(R-G)/d; if(h<0) h+=360;
                 double l=(hi+lo)/2, s=k==3?(d<FLT_EPSILON?0:l<0.5?d/(hi+lo):d/(2-hi-lo)):hi==0?0:d/hi; q[0]=m->type==F32?h:rint(h*turn/360)>=turn?0:h*turn/360; if(k==3){ q[1]=l*top; q[2]=s*top; } else { q[1]=s*top; q[2]=hi*top; } break; }
             case 2: case 4: { double h=m->type==F32?a:a*2, s=k==2?b/top:c/top, l=k==2?c/top:b/top, f[3]; h=fmod(h,360); if(h<0) h+=360; if(k==2){ static const int n[3]={5,3,1}; for(int i=0;i<3;i++){ double t=fmod(n[i]+h/60,6); f[i]=l-l*s*fmax(0,fmin(fmin(t,4-t),1)); } } else { static const int n[3]={0,8,4}; double e=s*fmin(l,1-l); for(int i=0;i<3;i++){ double t=fmod(n[i]+h/30,12); f[i]=l-e*fmax(-1,fmin(fmin(t-3,9-t),1)); } } for(int i=0;i<3;i++) q[i]=f[i]*top; break; }
@@ -446,8 +446,8 @@ static int k_components(lua_State *L){                                      /* (
     lua_pushvalue(L,3); lua_createtable(L,count,0); for(int i=0;i<count;i++){ double *q=s+7*(size_t)i; lua_createtable(L,7,0); double v[7]={q[0],q[1],q[2]-q[0]+1,q[3]-q[1]+1,q[4],q[4]>0?q[5]/q[4]:NAN,q[4]>0?q[6]/q[4]:NAN}; for(int k=0;k<7;k++){ if(k<5) lua_pushinteger(L,(lua_Integer)(q[4]>0?v[k]:0)); else lua_pushnumber(L,v[k]); lua_rawseti(L,-2,k+1); } lua_rawseti(L,-2,i+1); }
     return 2;
 }
-static int k_contours(lua_State *L){                                        /* (src, external only, simple) -> { {x1, y1, x2, y2, ...}, ... } */
-    Mat *m=mat(L,1); int outer=lua_toboolean(L,2), simple=lua_toboolean(L,3); if(m->type!=U8 || m->ch!=1) return luaL_error(L,"image.cv.find_contours: one uint8 channel expected"); ShpList l; memset(&l,0,sizeof l); int rc=shp_borders(m->data,m->cols,m->rows,outer,simple,moc_img_stop,&l); if(rc){ shp_free(&l); return rc==2?moc_img_stop_error(L):luaL_error(L,"image.cv: hết bộ nhớ"); }
+static int k_contours(lua_State *L){                                        /* (src, mode as in OpenCV: 0 external, 1 list, 2 two levels, 3 tree; simple) -> { {x1, y1, x2, y2, ...}, ... } in the library's order */
+    Mat *m=mat(L,1); int mode=(int)luaL_checkinteger(L,2), simple=lua_toboolean(L,3); if(m->type!=U8 || m->ch!=1) return luaL_error(L,"image.cv.find_contours: one uint8 channel expected"); ShpList l; memset(&l,0,sizeof l); int rc=shp_contours(m->data,m->cols,m->rows,mode,simple,moc_img_stop,&l); if(rc){ shp_free(&l); return rc==2?moc_img_stop_error(L):luaL_error(L,"image.cv: hết bộ nhớ"); }
     /* copied to a userdata first: a Lua error must not leak the list */
     size_t total=1; for(int i=0;i<l.n;i++) total+=1+2*(size_t)l.v[i].n; int *flat=(int*)malloc(total*sizeof(int)), count=l.n; if(flat){ size_t k=0; for(int i=0;i<l.n;i++){ flat[k++]=l.v[i].n; memcpy(flat+k,l.v[i].xy,2*sizeof(int)*(size_t)l.v[i].n); k+=2*(size_t)l.v[i].n; } } shp_free(&l); if(!flat) return luaL_error(L,"image.cv: hết bộ nhớ");
     int *keep=(int*)lua_newuserdatauv(L,total*sizeof(int),0); memcpy(keep,flat,total*sizeof(int)); free(flat); lua_createtable(L,count,0); size_t k=0; for(int i=0;i<count;i++){ int n=keep[k++]; lua_createtable(L,2*n,0); for(int j=0;j<2*n;j++){ lua_pushinteger(L,keep[k++]); lua_rawseti(L,-2,j+1); } lua_rawseti(L,-2,i+1); } return 1;
@@ -455,21 +455,7 @@ static int k_contours(lua_State *L){                                        /* (
 
 /* ---------- drawing ---------- */
 static void dot(Mat *m, int x, int y, const double *c){ if(x>=0 && y>=0 && x<m->cols && y<m->rows) for(int z=0;z<m->ch;z++) set_at(m,y,x,z,c[z]); }
-/* (mat, { {x1, y1, x2, y2, ...}, ... }, colour): even-odd fill, edges included */
-static int k_fill_polygons(lua_State *L){
-    Mat *m=mat(L,1); luaL_checktype(L,2,LUA_TTABLE); double c[64]; list_arg(L,3,c,m->ch,0); int polys=(int)lua_rawlen(L,2); size_t total=0; for(int i=1;i<=polys;i++){ lua_rawgeti(L,2,i); total+=lua_rawlen(L,-1); lua_pop(L,1); } if(total>2000000) return luaL_error(L,"image.cv: too many points");
-    double *p=room(L,total), *cut=room(L,total/2+1); int *start=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)(polys+1),0); size_t k=0; double top=1e18, low=-1e18; for(int i=1;i<=polys;i++){ start[i-1]=(int)k; lua_rawgeti(L,2,i); int n=(int)lua_rawlen(L,-1); for(int j=1;j<=n;j++){ lua_rawgeti(L,-1,j); p[k]=lua_tonumber(L,-1); if(j%2==0){ top=fmin(top,p[k]); low=fmax(low,p[k]); } k++; lua_pop(L,1); } lua_pop(L,1); } start[polys]=(int)k;
-    int y0=top<0?0:(int)ceil(top), y1=low>m->rows-1?m->rows-1:(int)floor(low);
-    for(int y=y0;y<=y1;y++){ check_stop(L,y); int n=0; for(int i=0;i<polys;i++){ int a=start[i], b=start[i+1]; for(int j=a;j+1<b;j+=2){ int q=j+2<b?j+2:a; double Y0=p[j+1], Y1=p[q+1]; if((Y0<=y)==(Y1<=y)) continue; cut[n++]=p[j]+(y-Y0)*(p[q]-p[j])/(Y1-Y0); } } qsort(cut,(size_t)n,sizeof *cut,by_value); for(int i=0;i+1<n;i+=2){ int l=(int)ceil(cut[i]-1e-9), r=(int)floor(cut[i+1]+1e-9); if(l<0) l=0; if(r>=m->cols) r=m->cols-1; for(int x=l;x<=r;x++) dot(m,x,y,c); } }
-    lua_settop(L,1); return 1;
-}
-static int k_line(lua_State *L){                                            /* (mat, x1, y1, x2, y2, colour): one pixel wide, 8-connected */
-    Mat *m=mat(L,1); double v[4]; for(int i=0;i<4;i++){ v[i]=rint(luaL_checknumber(L,i+2)); if(!(fabs(v[i])<1e7)) return luaL_error(L,"image.cv: coordinate out of range"); } double c[64]; list_arg(L,6,c,m->ch,0); int x=(int)v[0], y=(int)v[1], X=(int)v[2], Y=(int)v[3], dx=abs(X-x), dy=-abs(Y-y), sx=x<X?1:-1, sy=y<Y?1:-1, e=dx+dy; long n=0;
-    for(;;){ dot(m,x,y,c); if(x==X && y==Y) break; if(!(++n&65535) && moc_img_stop()) return moc_img_stop_error(L); int d=2*e; if(d>=dy){ e+=dy; x+=sx; } if(d<=dx){ e+=dx; y+=sy; } } lua_settop(L,1); return 1; }
-static int k_disc(lua_State *L){                                            /* (mat, x, y, outer radius, inner radius or -1, colour) */
-    Mat *m=mat(L,1); double x=luaL_checknumber(L,2), y=luaL_checknumber(L,3), R=luaL_checknumber(L,4), r=luaL_checknumber(L,5), c[64]; list_arg(L,6,c,m->ch,0); int y0=(int)fmax(0,floor(y-R)), y1=(int)fmin(m->rows-1,ceil(y+R)), x0=(int)fmax(0,floor(x-R)), x1=(int)fmin(m->cols-1,ceil(x+R));
-    for(int Y=y0;Y<=y1;Y++) for(int X=x0;X<=x1;X++){ double d=sqrt((X-x)*(X-x)+(Y-y)*(Y-y)); if(d<=R && d>=r) dot(m,X,Y,c); }
-    lua_settop(L,1); return 1; }
+#include "image_draw.h"
 static int k_flood(lua_State *L){                                           /* (mat, x, y, colour, lower, upper, fixed range?, eight?) -> count, x, y, width, height; changes mat */
     Mat *m=mat(L,1); int x=(int)luaL_checkinteger(L,2), y=(int)luaL_checkinteger(L,3), ch=m->ch, w=m->cols, h=m->rows, fixed=lua_toboolean(L,7), eight=lua_toboolean(L,8); double c[64], lo[64], hi[64], seed[64]; list_arg(L,4,c,ch,0); list_arg(L,5,lo,ch,0); list_arg(L,6,hi,ch,0); if(x<0 || y<0 || x>=w || y>=h) return luaL_error(L,"image.cv.flood_fill: the seed point is outside");
     size_t n=(size_t)w*(size_t)h; unsigned char *seen=(unsigned char*)lua_newuserdatauv(L,n,0); int *stack=(int*)lua_newuserdatauv(L,n*sizeof(int),0); memset(seen,0,n); size_t top=0, count=0; for(int k=0;k<ch;k++) seed[k]=get_at(m,y,x,k); stack[top++]=y*w+x; seen[y*w+x]=1; int l=x, r=x, t=y, b=y;
@@ -485,6 +471,7 @@ static int k_match(lua_State *L){                                           /* (
     static const char *const T[]={"sqdiff","sqdiff_normed","ccorr","ccorr_normed","ccoeff","ccoeff_normed",NULL}; Mat *a=mat(L,1), *b=mat(L,2); int t=luaL_checkoption(L,3,"ccoeff_normed",T), ch=a->ch, tw=b->cols, th=b->rows, w=a->cols-tw+1, h=a->rows-th+1; if(b->ch!=ch || b->type!=a->type || (a->type!=U8 && a->type!=F32)) return luaL_error(L,"image.cv.match_template: two uint8 or float32 matrices with the same channels expected"); if(w<1 || h<1) return luaL_error(L,"image.cv.match_template: the template is larger than the image");
     Mat *o=mat_new(L,h,w,1,F32); size_t tn=(size_t)tw*(size_t)th; float *f=plane(L,a), *g=plane(L,b), *num=(float*)(void*)o->data; double mean[64]={0}, energy=0, dev=0; for(int c=0;c<ch;c++){ for(size_t i=0;i<tn;i++){ double v=g[(size_t)c*tn+i]; mean[c]+=v; energy+=v*v; } mean[c]/=(double)tn; dev+=mean[c]*mean[c]*(double)tn; } dev=energy-dev;
     if(t>=4) for(int c=0;c<ch;c++) for(size_t i=0;i<tn;i++) g[(size_t)c*tn+i]-=(float)mean[c];
+    if(t==5 && dev/(double)tn<2.2204460492503131e-16){ for(size_t i=0;i<(size_t)w*(size_t)h;i++) num[i]=1; lua_pushvalue(L,4); return 1; }                      /* a template of one colour: OpenCV answers 1 everywhere */
     int rc=shp_correlate_planes(f,a->cols,a->rows,g,tw,th,ch,moc_img_stop,num); if(rc) return rc==2?moc_img_stop_error(L):luaL_error(L,"image.cv: hết bộ nhớ"); if(t==2 || t==4){ lua_pushvalue(L,-3); return 1; }
     size_t rw=(size_t)a->cols+1; double *sq=room(L,rw*(size_t)(a->rows+1)), *sum=room(L,rw*(size_t)(a->rows+1)*(size_t)ch); memset(sq,0,rw*sizeof(double)); for(int c=0;c<ch;c++) memset(sum+(size_t)c*rw*(size_t)(a->rows+1),0,rw*sizeof(double)); size_t in=(size_t)a->rows*(size_t)a->cols;
     for(int y=0;y<a->rows;y++){ double q=0, s[64]={0}; double *Q=sq+rw*(size_t)(y+1); Q[0]=0; for(int c=0;c<ch;c++) sum[((size_t)c*(size_t)(a->rows+1)+(size_t)y+1)*rw]=0; for(int x=0;x<a->cols;x++){ for(int c=0;c<ch;c++){ double v=f[(size_t)c*in+(size_t)y*(size_t)a->cols+(size_t)x]; q+=v*v; s[c]+=v; double *S=sum+((size_t)c*(size_t)(a->rows+1)+(size_t)y+1)*rw; S[x+1]=S[(ptrdiff_t)x+1-(ptrdiff_t)rw]+s[c]; } Q[x+1]=Q[(ptrdiff_t)x+1-(ptrdiff_t)rw]+q; } }
@@ -528,14 +515,13 @@ static int k_phase(lua_State *L){                                           /* (
     shp_fft2(c,w,h,tw,th,h,1,col); size_t best=0; for(size_t i=1;i<n;i++) if(c[2*i]>c[2*best]) best=i; int px=(int)(best%(size_t)w), py=(int)(best/(size_t)w); double sx=0, sy=0, s=0; for(int dy=-2;dy<=2;dy++) for(int dx=-2;dx<=2;dx++){ double z=c[2*((size_t)((py+dy+h)%h)*(size_t)w+(size_t)((px+dx+w)%w))]; sx+=dx*z; sy+=dy*z; s+=z; }
     double X=px+(s!=0?sx/s:0), Y=py+(s!=0?sy/s:0); if(X>w/2.0) X-=w; if(Y>h/2.0) Y-=h; lua_pushnumber(L,-X); lua_pushnumber(L,-Y); lua_pushnumber(L,s/(double)n); return 3;
 }
-static int k_min_rect(lua_State *L){                                        /* ({x1, y1, ...}) -> cx, cy, w, h, angle in degrees */
-    luaL_checktype(L,1,LUA_TTABLE); int n=(int)lua_rawlen(L,1)/2; if(n<1) return luaL_error(L,"image.cv.min_area_rect: no points"); int *xy=(int*)lua_newuserdatauv(L,2*sizeof(int)*(size_t)n,0); for(int i=0;i<2*n;i++){ lua_rawgeti(L,1,i+1); xy[i]=(int)rint(lua_tonumber(L,-1)); lua_pop(L,1); } double r[5]; if(shp_min_rect(xy,n,r)) return luaL_error(L,"image.cv: hết bộ nhớ"); for(int i=0;i<5;i++) lua_pushnumber(L,r[i]); return 5; }
+#include "image_geom.h"
 static const luaL_Reg K[] = {
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc},
     {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},
     {"resize",k_resize}, {"warp",k_warp}, {"sub_pix",k_sub_pix}, {"remap",k_remap}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},
-    {"stats",k_stats}, {"nonzero",k_nonzero}, {"hist",k_hist}, {"reduce",k_reduce}, {"components",k_components}, {"contours",k_contours}, {"fill_polygons",k_fill_polygons}, {"line",k_line}, {"disc",k_disc}, {"flood",k_flood},
-    {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {NULL,NULL}};
+    {"stats",k_stats}, {"nonzero",k_nonzero}, {"hist",k_hist}, {"reduce",k_reduce}, {"components",k_components}, {"contours",k_contours}, {"fill_polys",k_fill_polys}, {"path",k_path}, {"circle",k_circle}, {"flood",k_flood},
+    {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {"hull",k_hull}, {"corners4",k_corners4}, {"min_circle",k_min_circle}, {"rect_meet",k_rect_meet}, {"convex_meet",k_convex_meet}, {"fit_line",k_fit_line}, {"triangle",k_triangle}, {"approx",k_approx}, {"moments",k_moments}, {"hu",k_hu}, {"overlap",k_overlap}, {NULL,NULL}};
 static int mat_tostring(lua_State *L){ Mat *m=(Mat*)luaL_checkudata(L,1,MAT_MT); if(m->data) lua_pushfstring(L,"cv.mat(%dx%dx%d %s)",m->cols,m->rows,m->ch,TYPE[m->type]); else lua_pushliteral(L,"cv.mat(destroyed)"); return 1; }
 /* -> table of kernels; methods for matrices are set by image_cv.lua through the table at "methods" */
 int moc_image_cv_kernels(lua_State *L){

@@ -290,38 +290,24 @@ static uint32_t win_sum(const md_scan *s, int x, int y, int w, int h) {
     return s->ii[(size_t)(y + h) * W1 + (size_t)(x + w)] - s->ii[(size_t)y * W1 + (size_t)(x + w)]
          - s->ii[(size_t)(y + h) * W1 + (size_t)x] + s->ii[(size_t)y * W1 + (size_t)x];
 }
-/* Similarity as measured on the original: the smaller one of 100 * (1 - missing / points of the glyph) and 100 * (1 - (missing + surplus) / cells), cut to a whole number; it has to reach `sim`. */
-typedef struct { int miss, all; } md_limit;
-static md_limit limit_of(const md_glyph *g, int sim) {
-    if (sim < 0) sim = 0;
-    if (sim > 100) sim = 100;
-    long long on = g->on > 0 ? g->on : 1, cells = (long long)g->w * g->h; md_limit l;
-    l.miss = (int)(((100 - sim) * on) / 100); l.all = (int)(((100 - sim) * cells) / 100);
-    return l;
-}
-typedef struct { int miss, surplus; } md_diff;
-/* The larger loss as a fraction. */
-static void loss_of(const md_glyph *g, md_diff d, int *num, int *den) {
-    int on = g->on > 0 ? g->on : 1, cells = g->w * g->h, all = d.miss + d.surplus;
-    if ((long long)d.miss * cells > (long long)all * on) { *num = d.miss; *den = on; } else { *num = all; *den = cells; }
-}
-static int score_of(const md_glyph *g, md_diff d) {
-    int num, den; loss_of(g, d, &num, &den);
-    return (int)((100LL * (den - num)) / den);
-}
+/* Similarity as measured on the original: 1 - missing / points of the glyph - surplus / cells; it has to reach sim / 100. Kept as a loss in whole numbers: missing * cells + surplus * points, of points * cells. */
+typedef long long md_loss;
+#define MD_NONE 0x7fffffffffffffffLL
+static md_loss whole_of(const md_glyph *g) { return (md_loss)(g->on > 0 ? g->on : 1) * g->w * g->h; }
+static md_loss limit_of(const md_glyph *g, int sim) { if (sim < 0) sim = 0; if (sim > 100) sim = 100; return (100 - sim) * whole_of(g) / 100; }
+static int score_of(const md_glyph *g, md_loss d) { md_loss w = whole_of(g); return d >= w ? 0 : (int)(100 * (w - d) / w); }
 /* Compares at (x, y); 0 = too different. First the count of points alone. */
-static int fits(const md_scan *s, const md_glyph *g, int x, int y, md_limit l, md_diff *d) {
-    long long f = win_sum(s, x, y, g->w, g->h), on = g->on;
-    if (on - f > l.miss || (f > on ? f - on : on - f) > l.all) return 0;
-    int miss = 0, surplus = 0;
+static int fits(const md_scan *s, const md_glyph *g, int x, int y, md_loss l, md_loss *d) {
+    md_loss f = win_sum(s, x, y, g->w, g->h), on = g->on > 0 ? g->on : 1, cells = (md_loss)g->w * g->h, sum = 0;
+    if ((f > g->on ? (f - g->on) * on : (g->on - f) * cells) > l) return 0;
     for (int r = 0; r < g->h; r++) {
-        const unsigned char *row = s->fg + (size_t)(y + r) * s->W + x, *gr = g->bits + (size_t)r * g->w;
+        const unsigned char *row = s->fg + (size_t)(y + r) * s->W + x, *gr = g->bits + (size_t)r * g->w; int miss = 0, surplus = 0;
         for (int c = 0; c < g->w; c++) { if (gr[c]) miss += !row[c]; else surplus += row[c] != 0; }
-        if (miss > l.miss || miss + surplus > l.all) return 0;
+        sum += miss * cells + surplus * on; if (sum > l) return 0;
     }
-    d->miss = miss; d->surplus = surplus; return 1;
+    *d = sum; return 1;
 }
-static void put_box(md_box *b, const md_glyph *g, int gi, int x, int y, md_diff d) {
+static void put_box(md_box *b, const md_glyph *g, int gi, int x, int y, md_loss d) {
     b->x = x; b->y = y; b->w = g->w; b->h = g->h; b->glyph = gi; b->sim = score_of(g, d); b->line = 0;
 }
 
@@ -436,7 +422,7 @@ static int iter_next(md_scan *s, const md_dict *d, const int *cands, int nc, int
                 if (++*work > MD_MAX_CHAIN_WORK) return MD_TOOMANY;
                 if (tick(s, cost_of(g))) return MD_CANCELLED;
                 if (it->x + g->w > s->W || y + g->h > s->H) continue;
-                md_diff m;
+                md_loss m;
                 if (fits(s, g, it->x, y, limit_of(g, sim), &m)) { put_box(out, g, cands[it->c], it->x, y, m); it->c++; return 1; }
             }
         }
@@ -464,7 +450,7 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
                     const md_glyph *g = &d->g[whole[c]];
                     if (tick(&s, cost_of(g))) { rc = MD_CANCELLED; break; }     /* đếm cả mẫu không vừa ảnh */
                     if (x + g->w > W || y + g->h > H) continue;
-                    md_diff m;
+                    md_loss m;
                     if (fits(&s, g, x, y, limit_of(g, sim), &m)) {
                         if (boxcap > 0 && boxes) { put_box(&boxes[0], g, whole[c], x, y, m); if (nbox) *nbox = 1; }
                         rc = MD_FOUND; break;
@@ -493,7 +479,7 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
                 const md_glyph *g = &d->g[c0[c]];
                 if (tick(&s, cost_of(g))) { rc = MD_CANCELLED; break; }
                 if (x + g->w > W || y + g->h > H) continue;
-                md_diff m;
+                md_loss m;
                 if (!fits(&s, g, x, y, limit_of(g, sim), &m)) continue;
                 put_box(&chain[0], g, c0[c], x, y, m);
                 int level = 1;
@@ -526,10 +512,11 @@ int md_find_word(const md_dict *d, const unsigned char *fg, int W, int H, int si
 }
 
 /* ứng viên OCR mang sẵn khoá sắp xếp (không dùng biến toàn cục — R25-08) */
-typedef struct { int x, y, g, mis, on, area; } md_cand;
+typedef struct { int x, y, g, area; md_loss mis, on; } md_cand;
+__extension__ typedef __int128 md_wide;
 static int cand_cmp(const void *pa, const void *pb) {
     const md_cand *a = (const md_cand *)pa, *b = (const md_cand *)pb;
-    long long l = (long long)a->mis * b->on, r = (long long)b->mis * a->on;      /* tỉ lệ lệch nhỏ trước */
+    md_wide l = (md_wide)a->mis * b->on, r = (md_wide)b->mis * a->on;      /* tỉ lệ lệch nhỏ trước */
     if (l != r) return l < r ? -1 : 1;
     if (a->area != b->area) return a->area > b->area ? -1 : 1;                   /* mẫu lớn trước */
     if (a->y != b->y) return a->y < b->y ? -1 : 1;
@@ -549,22 +536,28 @@ static int box_line_cmp(const void *pa, const void *pb) {
 }
 
 int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_box **out, int *nout,
-           md_cancel_fn cancel, void *ctx) {
+           md_cancel_fn cancel, void *ctx) { return md_ocr_over(d, fg, W, H, sim, 0, out, nout, cancel, ctx); }
+/* over: a match goes when it shares more than this part (common points / points of both together) with a better one */
+int md_ocr_over(const md_dict *d, const unsigned char *fg, int W, int H, int sim, double over, md_box **out, int *nout,
+                md_cancel_fn cancel, void *ctx) {
     if (out) *out = NULL;
     if (nout) *nout = 0;
     if (!d || !fg || !out || !nout || d->n == 0) return MD_NOTFOUND;
     md_scan s; int r = scan_init(&s, fg, W, H, cancel, ctx);
     if (r != MD_FOUND) return r;
     md_cand *cand = NULL; size_t nc = 0, cc = 0; int rc = MD_FOUND;
+    md_loss *row = (md_loss *)malloc(3 * (size_t)W * sizeof(md_loss)); if (!row) { free(s.ii); return MD_NOMEM; }      /* the loss above, here and below: of matches one under the other the best stands */
+    if (sim < 20) sim = 20;                           /* the original reports nothing that is less alike */
     for (int gi = 0; gi < d->n && rc == MD_FOUND; gi++) {
-        const md_glyph *g = &d->g[gi]; md_limit limit = limit_of(g, sim);
-        unsigned long cost = cost_of(g);
+        const md_glyph *g = &d->g[gi]; md_loss limit = limit_of(g, sim), *up = row, *at = row + W, *down = row + 2 * (size_t)W;
+        unsigned long cost = cost_of(g); int last = H - g->h, wide = W - g->w;
         if (tick(&s, 1)) { rc = MD_CANCELLED; break; }
-        for (int y = 0; y + g->h <= H && rc == MD_FOUND; y++)
-            for (int x = 0; x + g->w <= W; x++) {
-                if (tick(&s, cost)) { rc = MD_CANCELLED; break; }
-                md_diff m;
-                if (!fits(&s, g, x, y, limit, &m)) continue;
+        if (last < 0 || wide < 0) continue;
+        for (int x = 0; x <= wide; x++) up[x] = at[x] = MD_NONE;
+        for (int y = -1; y <= last && rc == MD_FOUND; y++) {      /* works out the row below y, then gives the matches of row y */
+            for (int x = 0; x <= wide; x++) {
+                down[x] = MD_NONE; if (y < last) { if (tick(&s, cost)) { rc = MD_CANCELLED; break; } md_loss m; if (fits(&s, g, x, y + 1, limit, &m)) down[x] = m; }
+                if (at[x] == MD_NONE || up[x] <= at[x] || down[x] < at[x]) continue;
                 if (nc == cc) {
                     if (cc >= MD_MAX_CAND) { rc = MD_TOOMANY; break; }
                     size_t ncap = cc ? cc * 2 : 256; if (ncap > MD_MAX_CAND) ncap = MD_MAX_CAND;
@@ -572,10 +565,13 @@ int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_
                     if (!nn) { rc = MD_NOMEM; break; }
                     cand = nn; cc = ncap;
                 }
-                cand[nc].x = x; cand[nc].y = y; cand[nc].g = gi; loss_of(g, m, &cand[nc].mis, &cand[nc].on);
+                cand[nc].x = x; cand[nc].y = y; cand[nc].g = gi; cand[nc].mis = at[x]; cand[nc].on = whole_of(g);
                 cand[nc].area = g->w * g->h; nc++;
             }
+            md_loss *t = up; up = at; at = down; down = t;
+        }
     }
+    free(row);
     free(s.ii); s.ii = NULL;                          /* s còn dùng để đếm công việc/huỷ ở các pha sau */
     if (rc != MD_FOUND) { free(cand); return rc; }
     if (nc == 0) { free(cand); return MD_NOTFOUND; }
@@ -590,10 +586,18 @@ int md_ocr(const md_dict *d, const unsigned char *fg, int W, int H, int sim, md_
             const unsigned char *o = occ + (size_t)(y + rr) * W + x;
             for (int c = 0; c < g->w; c++) if (o[c]) { free_ = 0; break; }
         }
-        if (!free_) continue;
+        if (!free_ && over <= 0) continue;
+        if (!free_ && over < 1) {
+            size_t q = 0; for (; q < na; q++) {
+                int u = (x + g->w < acc[q].x + acc[q].w ? x + g->w : acc[q].x + acc[q].w) - (x > acc[q].x ? x : acc[q].x), v = (y + g->h < acc[q].y + acc[q].h ? y + g->h : acc[q].y + acc[q].h) - (y > acc[q].y ? y : acc[q].y);
+                if (u > 0 && v > 0 && (double)u * v > over * ((double)g->w * g->h + (double)acc[q].w * acc[q].h - (double)u * v)) break;
+            }
+            if (tick(&s, 1 + (unsigned long)q / 64)) { free(occ); free(acc); free(cand); return MD_CANCELLED; }
+            if (q < na) continue;
+        }
         for (int rr = 0; rr < g->h; rr++) memset(occ + (size_t)(y + rr) * W + x, 1, (size_t)g->w);
         acc[na].x = x; acc[na].y = y; acc[na].w = g->w; acc[na].h = g->h; acc[na].glyph = cand[k].g;
-        acc[na].sim = (int)((100LL * (cand[k].on - cand[k].mis)) / cand[k].on); acc[na].line = -1; na++;
+        acc[na].sim = score_of(g, cand[k].mis); acc[na].line = -1; na++;
     }
     free(occ); free(cand);
     /* gom dòng: theo đỉnh; ô thuộc dòng nếu phần chồng dọc >= nửa chiều cao nhỏ hơn. Chỉ xét dòng còn MỞ (đáy > đỉnh

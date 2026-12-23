@@ -13,18 +13,18 @@ static inline void shp_free(ShpList *l){ for(int i=0;i<l->n;i++) free(l->v[i].xy
 
 /* Đi theo một đường biên (Suzuki–Abe) trên ảnh nhị phân có viền 0 rộng 1 điểm: at = điểm đầu, hole = biên của lỗ. Đánh dấu điểm đã đi (2, bên phải là âm).
    simple != 0: chỉ giữ điểm đổi hướng. Toạ độ trả về đã trừ viền. 0 = OK, 1 = hết bộ nhớ. */
-static inline int shp_follow(signed char *img, int step, int x, int y, int hole, int simple, ShpContour *out){
+static inline int shp_follow_as(signed char *img, int step, int x, int y, int hole, int simple, ShpContour *out, int *who, int me){
     const int D[8]={1,1-step,-step,-1-step,-1,step-1,step,step+1}; static const int DX[8]={1,1,0,-1,-1,-1,0,1}, DY[8]={0,-1,-1,-1,0,1,1,1};
     signed char *i0=img+(size_t)y*(size_t)step+(size_t)x, *i1, *i3, *i4; int cap=16, n=0, s=hole?0:4, end=s;
     int *p=(int*)malloc(sizeof(int)*2*(size_t)cap); if(!p) return 1;
     x--; y--;
     do { s=(s-1)&7; i1=i0+D[s]; } while(*i1==0 && s!=end);
-    if(s==end){ *i0=-126; p[0]=x; p[1]=y; out->xy=p; out->n=1; return 0; }
+    if(s==end){ *i0=-126; if(who) who[i0-img]=me; p[0]=x; p[1]=y; out->xy=p; out->n=1; return 0; }
     i3=i0; int prev=s^4;
     for(;;){
         end=s;
         do { s=(s+1)&7; i4=i3+D[s]; } while(*i4==0);
-        if((unsigned)(s-1)<(unsigned)end) *i3=-126; else if(*i3==1) *i3=2;
+        if((unsigned)(s-1)<(unsigned)end){ *i3=-126; if(who) who[i3-img]=me; } else if(*i3==1){ *i3=2; if(who) who[i3-img]=me; }
         if(s!=prev || !simple){
             if(n==cap){ int *q=(int*)realloc(p,sizeof(int)*4*(size_t)cap); if(!q){ free(p); return 1; } p=q; cap*=2; }
             p[2*n]=x; p[2*n+1]=y; n++; prev=s;
@@ -35,6 +35,7 @@ static inline int shp_follow(signed char *img, int step, int x, int y, int hole,
     }
     out->xy=p; out->n=n; return 0;
 }
+static inline int shp_follow(signed char *img, int step, int x, int y, int hole, int simple, ShpContour *out){ return shp_follow_as(img,step,x,y,hole,simple,out,NULL,0); }
 static inline int shp_add(ShpList *l, ShpContour **c){
     if(l->n==l->cap){ int cap=l->cap?l->cap*2:16; ShpContour *v=(ShpContour*)realloc(l->v,sizeof *v*(size_t)cap); if(!v) return 1; l->v=v; l->cap=cap; }
     *c=&l->v[l->n]; memset(*c,0,sizeof **c); return 0;
@@ -64,6 +65,38 @@ static inline int shp_borders(const unsigned char *m, int w, int h, int external
         }
     }
     free(img); if(rc) shp_free(out); return rc;
+}
+
+/* The borders as cv::findContours lists them: mode 0 external, 1 all, 2 outer borders each with its holes, 3 the tree of borders (who[]: the border last seen at a pixel; Suzuki's rule for the parent).
+   Of borders on one level the last found comes first. 0 = OK, 1 = no memory, 2 = stopped. */
+static inline int shp_contours(const unsigned char *m, int w, int h, int mode, int simple, int (*stop)(void), ShpList *out){
+    memset(out,0,sizeof *out); if(mode<2){ int rc=shp_borders(m,w,h,mode==0,simple,stop,out); for(int i=0,j=out->n-1;i<j;i++,j--){ ShpContour t=out->v[i]; out->v[i]=out->v[j]; out->v[j]=t; } return rc; }
+    int step=w+2, rc=1; size_t total=(size_t)step*(size_t)(h+2); signed char *img=shp_padded(m,w,h); int *who=(int*)calloc(total,sizeof(int)), *link=NULL; ShpList l; memset(&l,0,sizeof l); int cap=0;       /* link: parent, first child, next, hole; borders from 1, 0 the frame */
+    if(!img || !who) goto end;
+    rc=0;
+    for(int y=1;y<=h && !rc;y++){
+        if(stop && !(y&31) && stop()){ rc=2; break; }
+        int prev=0, last=0; signed char *row=img+(size_t)y*(size_t)step;
+        for(int x=1;x<=w+1;x++){
+            int p=row[x]; if(p==prev) continue;
+            int hole=0, start=prev==0 && p==1; if(!start && p==0 && prev>=1){ if(prev&-2) last=x-1; hole=start=1; }
+            if(start){
+                ShpContour *c; if(l.n+2>cap){ cap=cap?cap*2:64; int *q=(int*)realloc(link,sizeof(int)*4*(size_t)cap); if(!q){ rc=1; break; } link=q; if(l.n==0){ link[0]=link[1]=link[2]=0; link[3]=1; } }
+                int me=l.n+1, near=who[(size_t)y*(size_t)step+(size_t)last], up=near; if(row[last]==0) up=near=0;
+                if(link[4*near+3]==hole) up=near?link[4*near]:0;
+                if(mode==2 && !hole) up=0;
+                if(shp_add(&l,&c) || shp_follow_as(img,step,x-hole,y,hole,simple,c,who,me)){ rc=1; break; }
+                l.n++; link[4*me]=up; link[4*me+1]=0; link[4*me+3]=hole; link[4*me+2]=link[4*up+1]; link[4*up+1]=me; p=row[x];
+            }
+            prev=p; if(prev&-2) last=x;
+        }
+    }
+    if(!rc && l.n){                                                          /* in depth first: a border, its children, its next one */
+        out->v=(ShpContour*)malloc(sizeof *out->v*(size_t)l.n); if(!out->v) rc=1; else { out->cap=l.n; for(int i=link[1];i;){ out->v[out->n++]=l.v[i-1]; if(link[4*i+1]) i=link[4*i+1]; else { while(i && !link[4*i+2]) i=link[4*i]; if(i) i=link[4*i+2]; } } }
+    }
+end:
+    if(rc) shp_free(&l); else free(l.v);
+    free(img); free(who); free(link); return rc;
 }
 
 /* Từng vùng sáng liên thông 8 cùng đường viền ngoài, số điểm và tổng score (có thể NULL). max > 0: tối đa bấy nhiêu vùng. Mã trả về như trên. */

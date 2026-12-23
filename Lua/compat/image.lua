@@ -43,9 +43,15 @@ end
 local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
 function IM.qr_scan(self) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
-function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self, type(options) == 'table' and options or nil) if not r then return nil, e end
+-- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0
+function IM.detect_rectangles(self, o)
+  o = type(o) == 'table' and o or {} local W, H = self:size() local function num(k, d) local v = o[k] if v == nil then return d end return tonumber(v) or bad(-1, nil, 'detect_rectangles', 'number', type(v)) end
+  local x, y, u, v = num('left', 0) // 1 | 0, num('top', 0) // 1 | 0, num('right', W - 1) // 1 | 0, num('bottom', H - 1) // 1 | 0
+  if x < 0 or y < 0 or u >= W or v >= H or u <= x or v <= y then error(('invalid region (left:%d, top:%d, right:%d, bottom:%d) for image size (%d, %d)'):format(x, y, u, v, W, H), 0) end
+  local most = num('maxCount', 1) // 1 | 0 local given = { maximum_observations = most > 0 and most or 1, minimum_size = num('minSize', 0.2), minimum_aspect_ratio = num('minRatio', 0.1), maximum_aspect_ratio = num('maxRatio', 1), quadrature_tolerance = num('quadTolerance', 30), minimum_confidence = num('confidence', 0) }
+  local part = self:crop(x, y, u - 1, v - 1) local r, e = ask('rectangles', part, given) part:destroy() if not r then return nil, e end
   local plain, detail = {}, {}
-  for i, q in ipairs(r.list) do
+  for i, q in ipairs(r.list) do for _, p in ipairs(q.points) do p.x, p.y = p.x + x, p.y + y end
     local a, b, c, d = q.points[1], q.points[2], q.points[3], q.points[4]                         -- clockwise from the top left
     plain[i] = { a.x, a.y, b.x, b.y, d.x, d.y, c.x, c.y }
     local l, t, u, v = math.min(a.x, b.x, c.x, d.x), math.min(a.y, b.y, c.y, d.y), math.max(a.x, b.x, c.x, d.x), math.max(a.y, b.y, c.y, d.y)
@@ -53,23 +59,28 @@ function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self
   end return plain, detail end
 -- -> how this picture has to be moved to lie on `other`, as Vision counts: a, b, c, d, tx, ty of the transformation (y upwards), dx, dy the same distances
 function IM.apple_register_translation(self, other) if not is(other) then bad(1, nil, 'apple_register_translation', 'image_object', type(other) == 'nil' and 'no value' or type(other)) end
-  local r, e = ask('translation', self, nil, other) if not r then return nil, e end local w, h = other:size() local x, y = -r.x + 0.0, r.y + 0.0
+  local w, h, W, H = self:size() W, H = other:size() local u, v = math.min(w, W), math.min(h, H)                                                                        -- of two sizes: the middle of both, as large as the smaller one
+  local function middle(i, a, b) if a == u and b == v then return i:copy() end local x, y = (a - u) // 2, (b - v) // 2 return i:crop(x, y, x + u - 1, y + v - 1) end local one, two = middle(self, w, h), middle(other, W, H)
+  local r, e = ask('translation', one, nil, two) one:destroy() two:destroy() if not r or not r.x then return nil, e or 'no transformation' end w, h = u, v local x, y = r.x == 0 and -0.0 or -r.x + 0.0, r.y == 0 and 0.0 or r.y + 0.0
   return { a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = x, ty = y, dx = x, dy = y, confidence = 100.0, width = w, height = h } end
 
 -- ---------- matrix_dict, dm_* ----------
 do
   local D, new, read = N.mdict_methods(), matrix_dict.new, file.read
+  local remove = D.remove function D:remove(v) if type(v) == 'string' and v:find('[\r\n]') then return false end if v == nil then bad(2, nil, 'remove', 'string', 'no value') end return remove(self, v) end      -- a line without its end
   function D:dump() local o = {} for i = 1, self:count() do o[i] = self:line(i) end return table.concat(o, '\n') end
   function D:copy() local d = new() d:add_with_string(self:dump()) return d end
   function D:add_with_dict(other) if not pcall(D.count, other) then bad(1, nil, 'add_with_dict', 'matrix_dict_object', other == nil and 'no value' or type(other)) end return (self:add_with_string(other:dump())) end
   function D:add_with_file(path) if type(path) ~= 'string' then bad(1, nil, 'add_with_file', 'string', path == nil and 'no value' or type(path)) end local s = read(path) return s and (self:add_with_string(s)) or 0 end
   function matrix_dict.load_file(path) if type(path) ~= 'string' then bad(1, nil, 'matrix_dict.load_file', 'string', path == nil and 'no value' or type(path)) end local s, e = read(path) if not s then return nil, ("cannot open file '%s': %s"):format(path, tostring(e)) end return matrix_dict.load_string(s) end
-  -- (dictionary, text[, similarity]) -> x, y, places: the text is looked for in what dm_ocr reads, over the ends of lines too. XtouchPR's own forms give the similarity or options second.
+  -- (dictionary, text[, similarity]) -> x, y, places: the text is looked for in what dm_ocr reads, over the ends of lines too; a table in third place counts for nothing, as in the original. XtouchPR's own forms give the similarity or options second.
   local find, ocr = IM.dm_find_str, IM.dm_ocr
-  function IM.dm_ocr(self, dict, sim, ...) if not tonumber(sim) then sim = nil end return ocr(self, dict, sim, ...) end
+  local function known(fn, dict) if not pcall(D.count, dict) then bad(1, nil, fn, 'matrix_dict_object', dict == nil and 'no value' or type(dict)) end end
+  -- sim: a number, or { sim =, nms = false keeps matches that lie on each other, nms_threshold = }
+  function IM.dm_ocr(self, dict, sim) known('dm_ocr', dict) local over if type(sim) == 'table' then over = sim.nms == false and 1 or tonumber(sim.nms_threshold) sim = sim.sim end return ocr(self, dict, tonumber(sim), over) end
   function IM.dm_find_str(self, dict, text, sim)
-    if type(text) ~= 'string' and text ~= nil then return find(self, dict, text, sim) end
-    local all, places = IM.dm_ocr(self, dict, sim) if not text or text == '' then return -1, -1, {} end
+    known('dm_find_str', dict) if type(text) == 'number' and sim == nil then text = tostring(text) end if type(text) ~= 'string' and text ~= nil then return find(self, dict, text, sim) end
+    local all, places = ocr(self, dict, tonumber(sim)) if not text or text == '' then return -1, -1, {} end
     local at, line, spans = 1, nil, {} for i, p in ipairs(places) do if line and p.line ~= line then at = at + 1 end line = p.line spans[i] = { at, at + #p.word - 1 } at = at + #p.word end      -- one byte between lines
     local a, b = all:find(text, 1, true) if not a then return -1, -1, {} end local hit = {} for i, p in ipairs(places) do if spans[i][2] >= a and spans[i][1] <= b then hit[#hit + 1] = p end end
     if not hit[1] then return -1, -1, {} end return hit[1].x, hit[1].y, hit
@@ -96,15 +107,15 @@ do
   function IM.find_image(self, small, ...) if select('#', ...) == 0 and is(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
   -- (template[, options]) -> x, y, confidence of the best place, however bad it is
   function IM.cv_find_image(self, small, o)
-    if type(o) ~= 'table' then o = nil end local w, h = self:size() local a, b = small:size() if w < a or h < b then return nil, 'cv_find_image: mẫu lớn hơn ảnh' end
+    if type(o) ~= 'table' then o = nil end local w, h = self:size() local a, b = small:size() if w < a or h < b then local side = w < a and 'width' or 'height' error(("calling 'cv_find_image' on bad self (self %s < template image %s)"):format(side, side), 3) end
     if o then small = searched('cv_find_image', small, o) if not o.find_all then local t = {} for k, v in pairs(o) do t[k] = v end t.confidence_threshold = -1e9 o = t end end
     return find(self, small, o or -1e9)
   end
 end
 
 -- image.cv: the original's module (matrices, OpenCV names) is separate from the engine's own global `cv`, which works on pictures. Loaded on first use.
-local module
-local function mats() if not module then module = N.load_cv { cv = cv, is = is, take = take, image = image } end return module end
+local module, tools
+local function mats() if not module then tools = { cv = cv, is = is, take = take, image = image } module = N.load_cv(tools) end return module end
 package.preload['image.cv'] = mats
 local models
 for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo_backend_common' } do
@@ -114,19 +125,48 @@ for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo
 end
 function IM.cv_to_mat(self) return mats().from_image(self) end
 IM.cv_find_image_old = IM.cv_find_image
--- The second argument, checked with the original's words. cv_find_shapes also takes a picture: its shapes are the ones to look for.
-for name, want in pairs { compare_image = 'image_object', find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table', find_shapes = 'image_object' } do
+-- The second argument, checked with the original's words.
+local function second(name, want, v) error(("bad argument #2 to 'image.cv.%s' (%s expected, got %s)"):format(name, want, v == nil and 'no value' or type(v)), 3) end
+for name, want in pairs { find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table' } do
   local f = IM['cv_' .. name]
-  IM['cv_' .. name] = function(self, other, ...)
-    if name == 'find_shapes' and is(other) then other = other:cv_to_shapes(...) elseif not (is(other) or want == 'table' and type(other) == 'table' or name == 'find_shapes' and type(other) == 'table') then
-      error(("bad argument #2 to 'image.cv.%s' (%s expected, got %s)"):format(name, want, other == nil and 'no value' or type(other)), 2) end
-    return f(self, other, ...)
-  end
+  IM['cv_' .. name] = function(self, other, ...) if not (is(other) or want == 'table' and type(other) == 'table') then second(name, want, other) end return f(self, other, ...) end
 end
--- (polygon[, options]) -> the places where this shape is found, best first: cv_find_shapes for a single shape
-function IM.cv_find_polygon(self, polygon, options)
-  if type(polygon) ~= 'table' then error(("bad argument #2 to 'image.cv.find_polygon' (table expected, got %s)"):format(polygon == nil and 'no value' or type(polygon)), 2) end
-  local found, picture = self:cv_find_shapes({ polygon }, options) if not found then return nil, picture end local list = found[1] table.sort(list, function(a, b) return a.diff_score < b.diff_score end) return list, picture
+-- ---------- shapes: borders found by Canny's method, as lists of corners { x =, y = } ----------
+do
+  local function outline(self, list) local v = image.new(self:size()) v:replace_color(0, 0xFF000000) if not list[1] then return v end local cv = mats() return cv.to_image(cv.draw_contours(cv.from_image(v), list, -1, 0xffffff)) end
+  local function given(o, k, default) local v = type(o) == 'table' and o[k] if v == nil or v == false then return default end v = tonumber(v) if not v or v ~= v then error('option ' .. k .. ' must be a number', 4) end return v end
+  -- every border from outside to inside; fewer corners when epsilon (percent of the length) is above 0.
+  local function borders(self, o, closed, epsilon)
+    local cv = mats() local g, blur = cv.cvt_color(self, 'BGRA2GRAY'), given(o, 'blur_size', 3) if blur > 1 then g = cv.gaussian_blur(g, blur) end local e = given(o, 'approx_epsilon', epsilon) / 100
+    local list = cv.find_contours(cv.canny(g, given(o, 'canny_threshold1', 100), given(o, 'canny_threshold2', 200)), 'tree', 'simple') if e > 0 then for i, c in ipairs(list) do list[i] = cv.approx_poly_dp(c, e * cv.arc_length(c, closed), closed) end end return list
+  end
+  -- want(c) -> what to keep of a shape. One that covers the same points as a kept one, as the inner side of a line does, is left out.
+  local function single(list, want) local again, out = tools.repeats(), {} for _, c in ipairs(list) do local r = c if want then r = want(c) end if r and not again(c) then out[#out + 1] = r end end return out end
+  local function shown(self, o, list, shapes) if type(o) == 'table' and o.should_visualize then return list, outline(self, shapes or list) end return list end
+  function IM.cv_to_shapes(self, o) return shown(self, o, single(borders(self, o, type(o) == 'table' and o.closed and true or false, type(o) == 'table' and 0 or 2))) end
+  function IM.cv_compare_image(self, other, o)
+    if not is(other) then second('compare_image', 'image_object', other) end local w, h = self:size() local a, b = other:size() if w ~= a or h ~= b then error("bad argument #2 to 'image.cv.compare_image' (the two images must have the same size)", 2) end
+    local cv = mats() return shown(self, o, cv.find_contours(cv.threshold(cv.cvt_color(cv.absdiff(self, other), 'BGRA2GRAY'), 1, 255, 'binary'), 'external', 'simple'))
+  end
+  -- (shapes or a picture of them[, options]) -> for each the borders of the same form, with diff_score
+  function IM.cv_find_shapes(self, shapes, o)
+    if is(shapes) then shapes = borders(shapes, o, type(o) == 'table' and o.closed and true or false, 0) elseif type(shapes) ~= 'table' then second('find_shapes', 'image_object', shapes) end local list = {}
+    for _, c in ipairs(shapes) do if type(c) ~= 'table' then error(('attempt to get length of a %s value'):format(type(c)), 0) end local p = {} for i = 1, #c do local q = c[i] local x, y if type(q) == 'table' then x, y = tonumber(q.x), tonumber(q.y) end if x and y then p[#p + 1] = { x = x, y = y } end end if p[1] then list[#list + 1] = p end end
+    local cv, out, all = mats(), {}, {} local limit, lo, hi, mode = given(o, 'diff_threshold', 0.001), given(o, 'min_area', -1), given(o, 'max_area', -1), given(o, 'shape_match_mode', 1) if not list[1] then return out end local found = borders(self, o, type(o) == 'table' and o.closed and true or false, 0)
+    for i, c in ipairs(list) do
+      out[i] = single(found, function(f)
+        local a = (lo >= 0 or hi >= 0) and cv.contour_area(f) or 0 if lo >= 0 and a < lo or hi >= 0 and a > hi then return nil end local d = cv.match_shapes(c, f, mode) if d >= limit then return nil end
+        local q = { diff_score = d } for k, v in ipairs(f) do q[k] = { x = v.x, y = v.y } end return q
+      end) for _, q in ipairs(out[i]) do all[#all + 1] = q end
+    end
+    return shown(self, o, out, all)
+  end
+  -- { min_side_length =, max_side_length =, min_area =, max_area = } -> the closed shapes whose sides and area lie within. XtouchPR's own form (polygon[, options]) looks for one shape, best first.
+  function IM.cv_find_polygon(self, o, options)
+    if type(o) ~= 'table' then second('find_polygon', 'table', o) end if type(o[1]) == 'table' then local found, picture = self:cv_find_shapes({ o }, options) local list = found[1] or {} table.sort(list, function(a, b) return a.diff_score < b.diff_score end) return list, picture end
+    local v = {} for i, k in ipairs { 'min_side_length', 'max_side_length', 'min_area', 'max_area' } do v[i] = tonumber(o[k]) if not v[i] then error(("bad argument #2 to 'image.cv.find_polygon' (field `%s` must be a number)"):format(k), 2) end end
+    local cv = mats() return shown(self, o, single(borders(self, o, o.closed ~= false, 2), function(c) local a = cv.contour_area(c) if a < v[3] or a > v[4] then return nil end for i = 2, #c do local d = math.sqrt((c[i].x - c[i - 1].x) ^ 2 + (c[i].y - c[i - 1].y) ^ 2) if d < v[1] or d > v[2] then return nil end end return c end))
+  end
 end
 
 -- ---------- screen.* ----------
