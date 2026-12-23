@@ -6347,6 +6347,24 @@ static int l_zip_add_file(lua_State *L){
     if(rc) return luaL_error(L,"zip:add_file thất bại");
     lua_pushboolean(L,1); return 1;
 }
+extern int moc_host_zip_locked(void *h) __attribute__((weak));
+/* zip:locked() -> why the archive cannot be read with the password it was opened with, nil = it can. */
+static int l_zip_locked(lua_State *L){
+    Zip *z = check_zip(L,1); int e = moc_host_zip_locked ? moc_host_zip_locked(z->h) : 0;
+    if(!e) lua_pushnil(L); else lua_pushstring(L, e == 1 ? "File is password protected" : "Invalid password");
+    return 1;
+}
+/* "/a/../b" -> "a/b": what file.unzip makes of an absolute name or one that goes upwards. A "/" at the end stays. */
+static void zip_plain_name(char *nm){
+    char *w = nm, *r = nm;
+    while(*r){
+        while(*r=='/') r++;
+        size_t n = strcspn(r,"/"); int more = r[n]=='/';
+        if(n && !(n==1 && r[0]=='.') && !(n==2 && r[0]=='.' && r[1]=='.')){ memmove(w,r,n); w += n; if(more) *w++ = '/'; }
+        r += n;
+    }
+    *w = 0;
+}
 /* zip:extract(destdir) → số file đã giải nén. Chống zip-slip + ngân sách tổng + số entry. */
 static int l_zip_extract(lua_State *L){
     Zip *z = check_zip(L,1);
@@ -6360,7 +6378,8 @@ static int l_zip_extract(lua_State *L){
     for(int i=0;i<n;i++){
         if(stop_now()) return stop_error(L);
         if(moc_host_zip_entry_name(z->h,i,nm,ZIP_MAX_NAME)) return luaL_error(L,"zip:extract đọc tên thất bại");
-        size_t ln=strlen(nm);
+        if(mode) zip_plain_name(nm);
+        size_t ln=strlen(nm); if(mode && !ln) continue;
         if(ln && nm[ln-1]=='/'){                /* mục thư mục: tạo cả khi rỗng */
             while(ln && nm[ln-1]=='/') nm[--ln]=0;
             if(!ln) continue;
@@ -7787,7 +7806,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         {"count",l_zip_count},{"num_entries",l_zip_count},
         {"name",l_zip_name},{"size",l_zip_size},{"read",l_zip_read},
         {"add",l_zip_add},{"add_file",l_zip_add_file},
-        {"extract",l_zip_extract},{"close",l_zip_close},{NULL,NULL}};
+        {"extract",l_zip_extract},{"locked",l_zip_locked},{"close",l_zip_close},{NULL,NULL}};
     luaL_newmetatable(L, ZIP_MT);
     lua_pushcfunction(L, zip_gc); lua_setfield(L,-2,"__gc");
     lua_newtable(L); luaL_setfuncs(L, zipmethods, 0); lua_setfield(L,-2,"__index");

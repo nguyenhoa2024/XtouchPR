@@ -4,7 +4,7 @@ local lfs = require 'lfs' local posix = require 'posix' local unix = require 'un
 local out, D
 local function plain(v, d)
   if type(v) == 'table' then if d == 3 then return '{…}' end local k = {} for n in pairs(v) do k[#k + 1] = n end table.sort(k, function(a, b) return tostring(a) < tostring(b) end) local t = {} for _, n in ipairs(k) do t[#t + 1] = tostring(n) .. '=' .. plain(v[n], (d or 0) + 1) end return '{' .. table.concat(t, ',') .. '}' end
-  if type(v) == 'userdata' then return 'userdata' end if type(v) == 'function' then return 'function' end return (tostring(v):gsub(D:gsub('%p', '%%%0'), 'DIR'))
+  if type(v) == 'userdata' then return 'userdata' end if type(v) == 'function' then return 'function' end return (tostring(v):gsub(D:gsub('%p', '%%%0'), 'DIR'):gsub('“' .. D:match('[^/]*$') .. '”', '“DIR”'))
 end
 local function show(name, ...) local t = { name } for i = 1, select('#', ...) do t[#t + 1] = plain((select(i, ...))) end out[#out + 1] = table.concat(t, ' | ') end
 local function run(name, f, ...) show(name, pcall(f, ...)) end

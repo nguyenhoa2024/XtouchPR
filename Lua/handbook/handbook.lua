@@ -173,9 +173,14 @@ end end
 add(file, 'attrs', attrs(lfs.attributes, false))
 add(file, 'lattrs', attrs(lfs.symlinkattributes, true))
 lfs.chdir, lfs.link = P.chdir, P.link                                                             -- lfs.chdir trước đây luôn báo không hỗ trợ
-file.chdir = function(p) if type(p) ~= 'string' or p == '' then return false, 'đường dẫn không hợp lệ' end return P.chdir(p) end
+add(file, 'chdir', function(p) return P.chdir(str(p, 1, 'file.chdir')) end)
 add(file, 'currentdir', function() return P.getcwd() end)
 add(file, 'link', function(src, dst, symbolic) if type(src) ~= 'string' or type(dst) ~= 'string' then return false, 'đường dẫn không hợp lệ' end return P.link(src, dst, symbolic == true) end)
+-- Reasons in the words of NSFileManager, as the original gives them. no, e: the system's error number and text.
+local function cocoa(code, words, info, no, e) return ('Error Domain=NSCocoaErrorDomain Code=%d "%s" UserInfo={%s, NSUnderlyingError=0x0 {Error Domain=NSPOSIXErrorDomain Code=%d "%s"}}'):format(code, words, info, no, e) end
+local function denied(no) return no == 1 or no == 13 end
+local function base(p) return p:match('([^/]*)/*$') end
+local function holder(p) return base((p:gsub('/*[^/]*/*$', ''))) end
 add(file, 'mkdir_p', function(p, uid, gid, mode)
   if type(p) ~= 'string' or p == '' then return false, 'đường dẫn không hợp lệ' end
   local m = mode == nil and 511 or (type(mode) == 'string' and tonumber(mode, 8) or math.tointeger(mode))
@@ -183,31 +188,32 @@ add(file, 'mkdir_p', function(p, uid, gid, mode)
   return P.mkdir_p(p, m, math.tointeger(tonumber(uid)), math.tointeger(tonumber(gid)))                 -- owner and rights of the folders it makes
 end)
 -- 0777 as documented; an existing regular file is an error. The reason is the description of an NSError, as in the original.
+local make_dirs = file.mkdir_p
 function sys.mkdir_p(...)
   local p = ... if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then error(("bad argument #1 to 'sys.mkdir_p' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end
-  local ok, e = file.mkdir_p(p) if ok then return ok end if p == '' then return false, 'Error Domain=NSCocoaErrorDomain Code=512 "The file “” couldn’t be saved." UserInfo={NSFilePath=}' end
+  local ok, e = make_dirs(p) if ok then return ok end if p == '' then return false, 'Error Domain=NSCocoaErrorDomain Code=512 "The file “” couldn’t be saved." UserInfo={NSFilePath=}' end
   local at = p for i in p:gmatch('()/') do local up = p:sub(1, i - 1) local kind = up ~= '' and lfs.attributes(up, 'mode') if kind and kind ~= 'directory' then at = up break end end      -- the part that is no folder
   local no = ({ ['Operation not permitted'] = 1, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Read-only file system'] = 30 })[e] or 2
-  local name, folder = at:match('([^/]*)/*$'), at:gsub('/*[^/]*/*$', ''):match('([^/]*)$')
+  local name, folder = base(at), holder(at)
   local code, words = 512, ('The file “%s” couldn’t be saved in the folder “%s”.'):format(name, folder)
   if no == 17 then code, words = 516, words:sub(1, -2) .. ' because a file with the same name already exists.' elseif no == 30 then code, words = 642, ('You can’t save the file “%s” because the volume “%s” is read only.'):format(name, folder)
   elseif no == 1 or no == 13 then code, words = 513, ('You don’t have permission to save the file “%s” in the folder “%s”.'):format(name, folder) end
-  return false, ('Error Domain=NSCocoaErrorDomain Code=%d "%s" UserInfo={NSFilePath=%s, NSUnderlyingError=0x0 {Error Domain=NSPOSIXErrorDomain Code=%d "%s"}}'):format(code, words, at, no, e)
+  return false, cocoa(code, words, 'NSFilePath=' .. at, no, e)
 end
 
 -- Sao chép, di chuyển, xoá cả cây. Liên kết được chép thành liên kết, không đi theo; đích là ĐÚNG đường dẫn cuối, không phải "thư mục chứa".
 local link_info, fs = lfs.symlinkattributes, {}
 local function stop(m) error(m, 0) end
-local function check(ok, e) if not ok then stop(tostring(e)) end end
+local function check(ok, e, code) if not ok then stop { text = tostring(e), no = code } end end                 -- a table: an error of the system, worded by `explain`
 local function names(dir) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end table.sort(t) return t end
 local function kind(p) local a = link_info(p) return a and a.mode end
 local function inside(a, b) return b == a or b:sub(1, #a + 1) == (a == '/' and '/' or a .. '/') end          -- b là a hoặc nằm trong a
 local function real(p) return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end
 -- Whole trees in one step (Lua/moctree.c), as the app or by the root helper. A failed copy leaves nothing behind.
 function fs.remove(p) check(P.tree_remove(p)) end
-function fs.copy(src, dst) local ok, e, code = P.tree_copy(src, dst) if ok then return end if code == 2 and not kind(src) then stop('không có ' .. src) end stop(e) end
+function fs.copy(src, dst) check(P.tree_copy(src, dst)) end
 function fs.put(src, dst, move)                                          -- dst chưa tồn tại
-  if move then local ok, e, code = os.rename(src, dst) if ok then return end if code ~= 18 then stop(e) end end      -- 18 = EXDEV: khác ổ đĩa
+  if move then local ok, e, code = os.rename(src, dst) if ok then return end if code ~= 18 then check(ok, e, code) end end      -- 18 = EXDEV: khác ổ đĩa
   fs.copy(src, dst) if move then fs.remove(src) end
 end
 function fs.replace(src, dst, move)                                      -- dst đang có: cất sang bên, xong mới xoá, hỏng thì trả lại
@@ -225,33 +231,48 @@ function fs.merge(src, dst, over, move)
   end
   if move and #names(src) == 0 then check(P.unlink(src)) end             -- UNVERIFIED: chế độ "merge" giữ lại ở nguồn các tệp trùng tên không được chép, không xoá chúng
 end
-local MODES = { [''] = '', overwrite = 'o', o = 'o', merge = 'm', m = 'm', ['overwrite-merge'] = 'om', om = 'om', mo = 'om' }
+local MODES = { [''] = '', o = 'o', m = 'm', om = 'om', mo = 'om', overwrite = 'o', merge = 'm', ['overwrite-merge'] = 'om', ['merge-overwrite'] = 'om' }
+local NUMBERS = { ['Operation not permitted'] = 1, ['No such file or directory'] = 2, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Is a directory'] = 21 }
+local function explain(verb, src, dst, e)
+  if type(e) ~= 'table' then return tostring(e) end
+  local no, name, code, words = e.no or NUMBERS[e.text] or 5, base(src), 512, nil
+  if verb == 'Remove' then
+    code, words = no == 2 and 4 or denied(no) and 513 or 512, ('“%s” couldn’t be removed%s.'):format(name, denied(no) and ' because you don’t have permission to access it' or '')
+    return cocoa(code, words, 'NSUserStringVariant=(\n    Remove\n), NSFilePath=' .. src, no, e.text)
+  end
+  if verb == 'Copy' and not kind(src) then
+    return cocoa(no == 2 and 260 or 256, ('The file “%s” couldn’t be opened%s.'):format(name, no == 2 and ' because there is no such file' or ''), 'NSFilePath=' .. src, no, e.text)
+  end
+  if verb == 'Move' then words = ('“%s” couldn’t be moved to “%s”'):format(name, holder(dst)) if no == 2 then code, words = 4, words .. ' because either the former doesn’t exist, or the folder containing the latter doesn’t exist' end
+  elseif no == 2 then code, words = 4, ('The file “%s” doesn’t exist'):format(name) else words = ('“%s” couldn’t be copied to “%s”'):format(name, holder(dst)) end
+  if denied(no) then code, words = 513, words .. ' because you don’t have permission to access “' .. holder(dst) .. '”' end
+  return cocoa(code, words .. '.', ('NSSourceFilePathErrorKey=%s, NSUserStringVariant=(\n    %s\n), NSDestinationFilePath=%s, NSFilePath=%s'):format(src, verb, dst, src), no, e.text)
+end
+local function below_file(p) for i in p:gmatch('()/') do local m = i > 1 and lfs.attributes(p:sub(1, i - 1), 'mode') if m and m ~= 'directory' then return true end end end
 local function transfer(fn, src, dst, mode, move)
-  src, dst = str(src, 1, fn), str(dst, 2, fn) mode = mode == nil and '' or MODES[mode]
-  if not mode then return false, fn .. ': chế độ không hợp lệ' end
+  src, dst = str(src, 1, fn), str(dst, 2, fn) mode = mode == nil and '' or MODES[mode] or error(("bad argument #3 to '%s' (invalid option '%s')"):format((fn:gsub('^file%.', 'file_manager_')), tostring(mode)), 2)
   if src == '' or dst == '' or (src .. dst):find('\0', 1, true) then return false, fn .. ': đường dẫn không hợp lệ' end
   src, dst = src:gsub('(.)/+$', '%1'), dst:gsub('(.)/+$', '%1')
   local ok, e = pcall(function()
-    local from = kind(src) if not from then stop('không có ' .. src) end
+    local from, to = kind(src), kind(dst) local merge = mode == 'm' or mode == 'om'
+    if to and mode == '' then stop('Target exists') end
+    if not from then if merge then stop('Source path does not exist') end local no = below_file(src) and 20 or 2 stop { text = no == 20 and 'Not a directory' or 'No such file or directory', no = no } end
     local a, b = real(src), real(dst)
-    if not kind(dst) then if from == 'directory' and inside(a, b) then stop('đích nằm trong nguồn') end return fs.put(src, dst, move) end
-    if mode == '' then stop('đích đã tồn tại: ' .. dst) end
-    if inside(a, b) or inside(b, a) then stop('nguồn và đích trùng hoặc chứa nhau') end
-    if mode == 'o' then return fs.replace(src, dst, move) end
-    if from ~= 'directory' or not file.is_dir(dst) then
-      if mode == 'om' and from ~= 'directory' and kind(dst) ~= 'directory' then return fs.replace(src, dst, move) end                       -- file over file replaces it, like `mv -f` / `cp -f`
-      stop(mode == 'om' and 'không gộp được tệp với thư mục' or 'chế độ merge chỉ dùng cho thư mục')
-    end
+    if not to then if from == 'directory' and inside(a, b) then stop('đích nằm trong nguồn') end return fs.put(src, dst, move) end
+    local folders = from == 'directory' and file.is_dir(dst)
+    if inside(a, b) or inside(b, a) and not (merge and folders) then stop('nguồn và đích trùng hoặc chứa nhau') end                         -- a folder may be merged into one above it
+    if mode == 'o' or mode == 'om' and not folders then return fs.replace(src, dst, move) end
+    if not folders then stop(from == 'directory' and 'merge target exists and is not a directory' or 'merge mode only supports directories') end
     fs.merge(src, dst, mode == 'om', move)
   end)
-  if ok then return true end return false, tostring(e)
+  if ok then return true end if P.is_ctl(e) then error(e, 0) end return false, explain(move and 'Move' or 'Copy', src, dst, e)
 end
 function file.copy(src, dst, mode) return transfer('file.copy', src, dst, mode, false) end
 function file.move(src, dst, mode) return transfer('file.move', src, dst, mode, true) end
-function file.remove(p)
-  p = str(p, 1, 'file.remove'):gsub('(.)/+$', '%1')
+function file.remove(given)
+  given = str(given, 1, 'file.remove') local p = given:gsub('(.)/+$', '%1')
   local last = p:match('[^/]*$') if last == '.' or last == '..' then return false, 'không xoá đường dẫn kết thúc bằng "' .. last .. '"' end                      -- như rm: "liên_kết/." trỏ vào chính thư mục đích
-  local ok, e = P.tree_remove(p) if ok then return true end return false, e
+  local ok, e, no = P.tree_remove(p) if ok then return true end return false, explain('Remove', given, nil, { text = e, no = no })
 end
 function sys.clear_dir(dir)                                                -- empties a folder and keeps it
   dir = str(dir, 1, 'sys.clear_dir') if not file.is_dir(dir) then return nil, 'sys.clear_dir: không liệt kê được ' .. dir end
@@ -273,23 +294,25 @@ local function lines_of(p)
 end
 local function line_no(n, count, fn) n = int(n, 2, fn) if n == 0 then return count + 1 elseif n < 0 then return math.max(1, count + n + 1) end return n end
 local function lines_edit(p, fn, edit)                                   -- a missing file counts as empty
-  p = str(p, 1, fn) local l, e = lines_of(p) if not l then if file.exists(p) then return false, e end l = {} end
+  p = str(p, 1, fn) local what = lfs.attributes(p, 'mode') if what == 'directory' then return false, fn == 'file.set_lines' and p .. ': Is a directory' or 'Not a file' end
+  local l, e = lines_of(p) if not l then if what then return false, e end l = {} end
   local bad, extra = edit(l) if bad then return false, bad end
   local ok, why = file.write(p, table.concat(l, '\r\n')) if not ok then return false, why end if extra ~= nil then return true, extra end return true
 end
 local function insert(l, n, new) if n > MAX_LINE then return 'số dòng quá lớn' end for i = #l + 1, n - 1 do l[i] = '' end table.move(l, n, #l, n + #new) table.move(new, 1, #new, n, l) end
-local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối số %d phải là bảng các dòng'):format(fn, i), 3) end local o = {} for k = 1, #t do o[k] = tostring(t[k]) end return o end
+local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối số %d phải là bảng các dòng'):format(fn, i), 3) end local o = {}
+  for k = 1, #t do if t[k] == nil then if fn == 'file.insert_lines' then break end error(("invalid value (nil) at index %d in table for 'concat'"):format(k), 3) end o[k] = tostring(t[k]) end return o end
 function file.get_lines(p) return lines_of(str(p, 1, 'file.get_lines')) end
 function file.line_count(p) local l, e = lines_of(str(p, 1, 'file.line_count')) if not l then return nil, e end return #l end
 function file.get_line(p, n) local l, e = lines_of(str(p, 1, 'file.get_line')) if not l then return nil, e end return l[line_no(n, #l, 'file.get_line')] or '' end
-local function line_text(v, i, fn) if type(v) == 'boolean' then return tostring(v) end return str(v, i, fn) end                                 -- nil is a script error: never write the text "nil"
-function file.set_line(p, n, text) text = line_text(text, 3, 'file.set_line') return lines_edit(p, 'file.set_line', function(l) n = line_no(n, #l, 'file.set_line') if n > #l then return insert(l, n, { text }) end l[n] = text end) end
-function file.insert_line(p, n, ...)                                       -- legacy form (path, text) appends; (path, n, nil) is a script error, not the legacy form
-  local text if select('#', ...) == 0 then n, text = 0, line_text(n, 2, 'file.insert_line') else text = line_text((...), 3, 'file.insert_line') end
+-- Any value is a line, its text is what tostring gives (nil: "nil"), as in the original.
+function file.set_line(p, n, text) text = tostring(text) return lines_edit(p, 'file.set_line', function(l) n = line_no(n, #l, 'file.set_line') if n > #l then return insert(l, n, { text }) end l[n] = text end) end
+function file.insert_line(p, n, ...)                                       -- (path, text), a form of older XtouchPR scripts, appends
+  local text = tostring((...)) if select('#', ...) == 0 then n, text = 0, tostring(n) end
   return lines_edit(p, 'file.insert_line', function(l) return insert(l, line_no(n, #l, 'file.insert_line'), { text }) end)
 end
-function file.insert_lines(p, n, ...) local t = ... if select('#', ...) == 0 then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines')
-  return lines_edit(p, 'file.insert_lines', function(l) if #t > 0 then return insert(l, line_no(n, #l, 'file.insert_lines'), t) end end) end
+function file.insert_lines(p, n, ...) local t = ... if select('#', ...) == 0 then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines') if #t == 0 then t[1] = '' end       -- an empty list: one empty line
+  return lines_edit(p, 'file.insert_lines', function(l) return insert(l, line_no(n, #l, 'file.insert_lines'), t) end) end
 function file.remove_line(p, n) return lines_edit(p, 'file.remove_line', function(l) n = line_no(n, #l, 'file.remove_line') if not l[n] then return 'Out of range' end return nil, table.remove(l, n) end) end
 function file.set_lines(p, a, b)                                         -- (file, lines) writes the whole file; the old form (file, first line, lines) is still taken
   if b == nil then return lines_edit(p, 'file.set_lines', function(l) local t = list_of(a, 2, 'file.set_lines') for i = #l, 1, -1 do l[i] = nil end table.move(t, 1, #t, 1, l) end) end
@@ -322,32 +345,37 @@ function file.find(...)
   go('', 1) return out
 end
 
-local function walk(dir)                                                   -- links are not packed
+local function walk(dir)                                                   -- a link to a file is packed as that file, one to a folder as an empty folder, a broken one not at all
   local all, e = P.tree(dir, 64) if not all then error(e, 0) end if #all > 20000 then error('quá nhiều mục hoặc quá sâu', 0) end
-  local out = {} for _, x in ipairs(all) do local t = x[2] & 0xF000 if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { dir .. '/' .. x[1], x[1] } end end return out
+  local out = {} for _, x in ipairs(all) do local t, at = x[2] & 0xF000, dir .. '/' .. x[1] if t == 0xA000 then local m = lfs.attributes(at, 'mode') t = m == 'file' and 0x8000 or m == 'directory' and 0x4000 end
+    if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { at, x[1] } end end return out
 end
+local function entry_name(s) local t = {} for c in s:gmatch('[^/]+') do if c ~= '.' and c ~= '..' then t[#t + 1] = c end end return table.concat(t, '/') end                   -- what every unpacker makes of it: relative, never upwards
 add(file, 'zip', function(target, list, password)
-  if type(target) ~= 'string' then error(("bad argument #1(zip_path) to 'file.zip' (string expected, got %s)"):format(target == nil and list == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'Failed to open .zip' end
+  if type(target) ~= 'string' then error(("bad argument #1(zip_path) to 'file.zip' (string expected, got %s)"):format(target == nil and list == nil and 'no value' or type(target)), 2) end if target == '' or file.is_dir(target) or target:find('/') and lfs.attributes(target:match('^(.*/)'), 'mode') ~= 'directory' then return false, 'Failed to open .zip' end
   if type(list) ~= 'string' and type(list) ~= 'table' then error(("bad argument #2(files_path) to 'file.zip' (string.table expected, got %s)"):format(list == nil and 'no value' or type(list)), 2) end
-  -- a path: the file, or the folder with its name; a list: paths or { path, name in the archive }. What does not exist is left out.
-  local all = {} for i, e in ipairs(type(list) == 'string' and { list } or list) do
-    if type(e) == 'string' then
-      local p = e:gsub('(.)/+$', '%1') local mode, name = (lfs.attributes(p) or {}).mode, file.name(p)
-      if mode == 'directory' then all[#all + 1] = { false, name .. '/' } local ok, got = pcall(walk, p) if not ok then return false, tostring(got) end for _, x in ipairs(got) do all[#all + 1] = { x[1], name .. '/' .. x[2] } end
-      elseif mode then all[#all + 1] = { p, name } end
-    elseif type(e) == 'table' and (type(e[1]) == 'string' or e[1] == false) and type(e[2]) == 'string' then all[#all + 1] = e
-    else return false, ('mục %d phải là đường dẫn hoặc { tệp nguồn, đường dẫn trong zip }'):format(i) end
+  if password ~= nil and type(password) ~= 'string' then error(("bad argument #3(password) to 'file.zip' (string expected, got %s)"):format(type(password)), 2) end
+  -- a path: the file, or the folder with its name; a list: paths or { path[, name in the archive] }. What does not exist or is something else is left out.
+  local all, tmp = {}, target .. '.moc-tmp'                                                         -- dựng xong mới thay tệp đích
+  if type(list) == 'string' then list = { list } end
+  for i = 1, #list do local e = list[i] local given = type(e) == 'table' and e or { e }
+    if given[1] == false and type(given[2]) == 'string' then all[#all + 1] = given                  -- a folder entry of its own (the shell's zip)
+    elseif type(given[1]) == 'string' then
+      local p = given[1]:gsub('(.)/+$', '%1') local mode, name = lfs.attributes(p, 'mode'), entry_name(type(given[2]) == 'string' and given[2] or base(p))
+      if mode == 'directory' then local ok, got = pcall(walk, p) if not ok then if P.is_ctl(got) then error(got, 0) end return false, tostring(got) end
+        if name ~= '' then all[#all + 1] = { false, name .. '/' } name = name .. '/' end
+        for _, x in ipairs(got) do if x[1] ~= target and x[1] ~= tmp then all[#all + 1] = { x[1], name .. x[2] } end end
+      elseif mode and name ~= '' then all[#all + 1] = { p, name } end
+    end
   end
-  list = all
-  if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
-  local tmp = target .. '.moc-tmp'                                                                  -- dựng xong mới thay tệp đích
   file.remove(tmp)
   local z = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, 'Failed to open .zip' end
-  for _, e in ipairs(list) do
+  for _, e in ipairs(all) do
     local ok, a, b if e[1] then ok, a, b = pcall(z.add_file, z, e[2], e[1]) else ok, a, b = pcall(z.add, z, e[2], '') end      -- thư mục: mục rỗng tên kết bằng "/"
-    if not ok or not a then z:close(true) file.remove(tmp) return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
+    if not ok or not a then z:close(true) file.remove(tmp) if not ok and P.is_ctl(a) then error(a, 0) end return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
   end
   local ok, a, b = pcall(z.close, z) if not ok or a == false then file.remove(tmp) return false, tostring(ok and b or a) end
+  sys.lchmod(tmp, 493)                                                                              -- 0755, as the original leaves it
   local moved, why = os.rename(tmp, target) if not moved then file.remove(tmp) return false, why end
   return true
 end)
@@ -355,11 +383,13 @@ add(file, 'unzip', function(source, target, password)
   if type(source) == 'number' then source = tostring(source) end if type(target) == 'number' then target = tostring(target) end
   if type(source) ~= 'string' then error(("bad argument #1(zip_path) to 'file.unzip' (string expected, got %s)"):format(source == nil and target == nil and 'no value' or type(source)), 2) end
   if type(target) ~= 'string' then error(("bad argument #2(dst_path) to 'file.unzip' (string expected, got %s)"):format(target == nil and password == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'đường dẫn không hợp lệ' end
-  if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
+  if password ~= nil and type(password) ~= 'string' then error(("bad argument #3(password) to 'file.unzip' (string expected, got %s)"):format(type(password)), 2) end
   local z = zip.open(source, zip.RDONLY, password) if not z then return false, 'Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open zip file}' end
-  local made, why = P.mkdir_p(target, 493) if not made then z:close() return false, why end
+  local why = z:locked() if why then z:close() return false, why end                                -- before anything is written
+  if z:count() == 0 then z:close() return true end                                                  -- nothing in it: no folder either
+  local made, e = P.mkdir_p(target, 493) if not made then z:close() return false, e end
   local ok, a, b = pcall(z.extract, z, target, 493) z:close()                                           -- 0755 như tài liệu
-  if not ok then return false, tostring(a) end if not a then return false, tostring(b) end
+  if not ok then if P.is_ctl(a) then error(a, 0) end return false, tostring(a) end if not a then return false, tostring(b) end
   return true
 end)
 
@@ -998,7 +1028,7 @@ do local strict = plist.write                                              -- th
   function plist.write(p, t, f)
     p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
     local s = plist_write(t, plist_format(f, 'plist.write')) if not s then return strict(p, t, f) end
-    local ok, e = file.write(p, s) if ok then return true end return nil, e or 'plist.write: failed'
+    local ok, e = file.write(p, s) if ok then return true end return false, e or 'plist.write: failed'
   end
 end
 add(plist, 'load', function(s) str(s, 1, 'plist.load') local v = plist_read(s) if type(v) == 'table' then return v end return nil end)

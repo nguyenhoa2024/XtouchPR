@@ -61,7 +61,7 @@ local function opts(argv, with)                                          -- "-rf
   end
   return f, a
 end
-local function why(e) return tostring(e):gsub('^.-: (%u[^:]*)$', '%1') end
+local function why(e) e = tostring(e) return e:match('NSPOSIXErrorDomain Code=%d+ "(.-)"') or (e:gsub('^.-: (%u[^:]*)$', '%1')) end
 local function each_input(argv0, a, input, err, fn)                      -- files, "-" or stdin
   local code = 0 if #a == 0 then fn(input, nil) end
   for _,p in ipairs(a) do

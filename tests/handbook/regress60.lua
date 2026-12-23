@@ -39,9 +39,9 @@ package.path = dir .. '?.lua;' .. package.path local M = require('baove') eq(M.c
 local names = { { string, 'aes128_encrypt' }, { string, 'aes128_decrypt' }, { string, 'from_gbk' }, { device, 'set_volume' }, { device, 'join_wifi' }, { device, 'wifi_info' }, { device, 'udid' }, { file, 'move' } } local keep = {}
 for i, v in ipairs(names) do keep[i] = v[1][v[2]] eq(type(keep[i]), 'function', v[2]) v[1][v[2]] = print end file.write(dir .. 'rong.lua', 'return 1') require('rong') for i, v in ipairs(names) do eq(v[1][v[2]], keep[i], v[2]) end
 
--- file.copy/move 'mo': file over file overwrites like `cp -f`, `mv -f`; file versus folder is refused; "merge" is for folders only
+-- file.copy/move 'mo': file over file overwrites like `cp -f`, `mv -f`; a file and a folder replace each other, as in the original; "merge" is for folders only
 for i = 1, 2 do file.write(dir .. 'a', 'lần ' .. i) assert(file.copy(dir .. 'a', dir .. 'b', 'mo')) assert(file.move(dir .. 'a', dir .. 'c', 'om')) eq(file.read(dir .. 'b'), 'lần ' .. i) eq(file.read(dir .. 'c'), 'lần ' .. i) eq(file.exists(dir .. 'a'), false) end
-file.mkdir_p(dir .. 'thu') file.write(dir .. 'thu/x', '1') eq((file.copy(dir .. 'b', dir .. 'thu', 'mo')), false) eq((file.copy(dir .. 'thu', dir .. 'b', 'mo')), false) eq(file.read(dir .. 'thu/x'), '1') eq((file.copy(dir .. 'b', dir .. 'c', 'm')), false)
+file.mkdir_p(dir .. 'thu') file.write(dir .. 'thu/x', '1') eq((file.copy(dir .. 'thu', dir .. 'b2', 'mo')), true) file.write(dir .. 'tep', 'T') eq((file.copy(dir .. 'tep', dir .. 'b2', 'mo')), true) eq(file.read(dir .. 'b2'), 'T') eq((file.copy(dir .. 'thu', dir .. 'b2', 'om')), true) eq(file.read(dir .. 'b2/x'), '1') file.remove(dir .. 'b2') eq((file.copy(dir .. 'b', dir .. 'c', 'm')), false)
 
 -- permissions of a whole tree: "0644" still reaches the files inside; a locked folder can be opened again
 file.mkdir_p(dir .. 'q/s') file.write(dir .. 'q/s/t', 'x') assert(sys.lchmod_r(dir .. 'q', '0644')) eq(file.attrs(dir .. 'q', 'permissions'), 'rw-r--r--') assert(sys.lchmod_r(dir .. 'q', '0750'))
@@ -50,8 +50,8 @@ eq(file.attrs(dir .. 'q/s', 'permissions'), 'rwxr-x---') eq(file.attrs(dir .. 'q
 -- form: arrays with holes and mixed keys lose no field
 local form = http.table_to_form_urlencoded eq(form { arr = { 12, nil, 'x' } }, 'arr%5B0%5D=12&arr%5B2%5D=x') eq(form { u = { 1, 2, ten = 'A' } }, 'u%5B0%5D=1&u%5B1%5D=2&u%5Bten%5D=A') eq(form { a = { b = { 1 } }, c = 2 }, 'a%5Bb%5D%5B0%5D=1&c=2')
 
--- line editing: nil content is an error, the file is unchanged
-local p = dir .. 'dong' file.write(p, 'một\nhai\n') bad('set_line', "bad argument #3 to 'file.set_line'", file.set_line, p, 1, nil) bad('insert_line', "bad argument #3 to 'file.insert_line'", file.insert_line, p, 2, nil) bad('insert_lines', "bad argument #3(lines) to 'file.insert_lines'", file.insert_lines, p, 2, nil)
+-- line editing: missing content is an error, the file is unchanged
+local p = dir .. 'dong' file.write(p, 'một\nhai\n') bad('set_line', "bad argument #3(content) to 'file.set_line'", file.set_line, p, 1) bad('insert_line', "bad argument #3(content) to 'file.insert_line'", file.insert_line, p, 2) bad('insert_lines', "bad argument #3(content) to 'file.insert_lines'", file.insert_lines, p, 2, nil)
 eq(file.read(p), 'một\nhai\n') assert(file.insert_line(p, 'ba') and file.set_line(p, 1, 11)) eq(file.read(p), '11\r\nhai\r\n\r\nba')      -- as the original: every line break becomes CR LF
 
 -- rotate_xy returns integers as documented

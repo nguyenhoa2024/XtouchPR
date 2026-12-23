@@ -35,12 +35,12 @@ local function check_named(n, name, fn, kind, ...)                       -- from
   if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
   error(where(n, name, fn) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 0)
 end
--- One argument list: spec = { {name, type[, true: a number is no string here]}, … }; returns the checked values and the rest.
+-- One argument list: spec = { {name, type[, true: a number is no string here]}, … }; returns the checked values and the rest. Type "value": anything, nil too, but it has to be there.
 local function guard(fn, spec, f)
   local k = #spec
   return function(...)
     local n, a = select('#', ...), { ... }
-    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[3] and type(a[i]) == 'number' then error(where(i, s[1], fn, 1) .. ' (string expected, got number)', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end
 end
@@ -163,15 +163,23 @@ do
   local LINE = { 'line_number', 'integer' }
   for n, spec in next, { get_lines = { NAME }, line_count = { NAME }, get_line = { NAME, LINE }, remove_line = { NAME, LINE } } do local f = file[n]
     def(n, spec, function(p, ...) if n ~= 'remove_line' then local ok, e = regular(p) if not ok then return nil, e end end return f(p, ...) end) end
-  file.insert_lines = (function(f) return function(...) local p, n, t = ... if select('#', ...) < 3 and type(n) == 'table' then return f(p, n) end return f(check(1, 'file_name', 'file.insert_lines', 'string', ...), check(2, 'line_number', 'file.insert_lines', 'integer', select(2, ...)), check(3, 'lines', 'file.insert_lines', 'table', select(3, ...))) end end)(file.insert_lines)
+  local insert_line, insert_lines = file.insert_line, file.insert_lines
+  def('set_line', { NAME, LINE, { 'content', 'value' } }, file.set_line)
+  file.insert_line = function(...)                                       -- (path, text) and (path, lines): forms of older XtouchPR scripts
+    local p, n, text = ... local k = select('#', ...) if k == 2 and type(p) == 'string' and type(n) == 'string' and not tonumber(n) then return insert_line(p, n) end
+    p, n = check(1, 'file_name', 'file.insert_line', 'string', ...), check(2, 'line_number', 'file.insert_line', 'integer', select(2, ...)) if k < 3 then check(3, 'content', 'file.insert_line', 'value') end return insert_line(p, n, text)
+  end
+  file.insert_lines = function(...) local p, n = ... if select('#', ...) == 2 and type(n) == 'table' then return insert_lines(p, n) end
+    return insert_lines(check(1, 'file_name', 'file.insert_lines', 'string', ...), check(2, 'line_number', 'file.insert_lines', 'integer', select(2, ...)), check(3, 'content', 'file.insert_lines', 'table', select(3, ...))) end
   file.set_lines = (function(f) return function(...) local p, t, b = ... if select('#', ...) > 2 then return f(p, t, b) end return f(check(1, 'file_name', 'file.set_lines', 'string', ...), check(2, 'lines', 'file.set_lines', 'table', select(2, ...))) end end)(file.set_lines)
-  def('touch', { NAME, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
+  def('touch', { NAME, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then if m then return touch(p, 0, m) end return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
   def('attrs', { PATH }, attributes) def('lattrs', { PATH }, links)
-  def('link', { { 'old', 'string' }, { 'new', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
+  def('link', { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
   local copy, move, remove = file.copy, file.move, file.remove
-  local function to(name, f) return guard('file.' .. name, { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, how, ...) if how == nil and links(b, 'mode') then return false, 'Target exists' end return f(a, b, how, ...) end) end
-  file.copy, file.move = to('copy', copy), to('move', move)
-  def('remove', { PATH }, remove) def('mkdir_p', { PATH }, file.mkdir_p)
+  for name, f in next, { copy = copy, move = move } do def(name, { { 'src_path', 'string' }, { 'dst_path', 'string' }, { 'mode', 'opt.string', true } }, f) end
+  local make = file.mkdir_p
+  def('remove', { PATH }, remove) def('mkdir_p', { PATH }, function(p, uid, gid, mode) if uid == nil and gid == nil and mode == nil then return sys.mkdir_p(p) end return make(p, uid, gid, mode) end) def('chdir', { PATH }, new.chdir)
+  def('zip', { { 'zip_path', 'string' }, { 'files_path', 'string.table' }, { 'password', 'opt.string', true } }, file.zip) def('unzip', { { 'zip_path', 'string' }, { 'dst_path', 'string' }, { 'password', 'opt.string', true } }, file.unzip)
   local path = file.path
   local function pfn(name, cname, k, f)                                  -- string functions with the C wording and the original's edge cases
     path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then cbad(i, cname, 'string', select('#', ...), v) end end return f(a[1], a[2]) end
@@ -179,10 +187,10 @@ do
   end
   local comps, last, up, ext, normal, resolve = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize, path.resolve_symlinks
   local function squeeze(p) p = p:gsub('/+', '/') if #p > 1 then p = p:gsub('/$', '') end return p end
-  local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/mobile' .. p:sub(2) end return p end
+  local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/root' .. p:sub(2) end return p end                      -- the home of root, whom the original runs as; HOME is /var/mobile
   path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
   path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
-  path_remove_last_component = pfn('remove_last_component', 'path_remove_last_component', 1, function(p) return p == '' and '' or up(p) end)
+  path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
   path_by_deleting_last_path_component = path_remove_last_component
   local function clean(e) return e:find('[ /]') and '' or e end          -- NSString takes no extension with a space in it
   path_extension = pfn('extension', 'path_extension', 1, function(p) return p == '' and '' or clean(ext(p)) end)
@@ -202,9 +210,11 @@ do
   path.find = function(...) return file.find(...) end
   file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
   local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end
-  for name, k in next, { copy = 2, move = 2, remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
-  file_manager_unzip = cfile('file_manager_unzip', 2, function(from, dir, ...) return file.unzip(from, dir, ...) end)
-  file_manager_zip = cfile('file_manager_zip', 2, function(from, to_, password) if mode_of(from) == 'file' then return file.zip(to_, { { from, path.last_component(from) } }, password) end return file.zip(to_, from, password) end)      -- (source, archive); order not compared
+  for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
+  for name, f in next, { copy = copy, move = move } do local cname = 'file_manager_' .. name
+    _G[cname] = cfile(cname, 2, function(a, b, how) if type(how) == 'number' then how = tostring(how) elseif how ~= nil and type(how) ~= 'string' then cbad(3, cname, 'string', 3, how) end return f(a, b, how) end) end
+  file_manager_unzip = cfile('file_manager_unzip', 2, function(from, dir, password) return file.unzip(from, dir, password) end)
+  file_manager_zip = cfile('file_manager_zip', 1, function(...) local archive, list, password = ... if type(list) ~= 'string' and type(list) ~= 'table' then cbad(2, 'file_manager_zip', 'table', select('#', ...), list) end return file.zip(archive, list, password) end)
 end
 
 -- ---------- bit32 (Lua 5.3) ----------
@@ -254,7 +264,7 @@ do
   local exit = os.exit
   N.set_exit(exit)
   os.setlocale, os.tmpname = N.setlocale, N.tmpname
-  function os.setenv(...) local n = select('#', ...) local k, v = ... if type(k) ~= 'string' then cbad(1, 'os.setenv', 'string', n, k) end if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'os.setenv', 'string', n, v) end N.setenv(k, v, true) end      -- no result, a third argument counts for nothing; nil removes the variable; put back when the script ends
+  function os.setenv(...) local n = select('#', ...) local k, v = ... if type(k) ~= 'string' then cbad(1, 'os.setenv', 'string', n, k) end if n < 2 or v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'os.setenv', 'string', n, v) end N.setenv(k, v, true) end      -- no result, a third argument counts for nothing; nil removes the variable; put back when the script ends
   function lua_exit(...) return exit(...) end
   lua_restart = os.restart
 end
@@ -357,6 +367,7 @@ do -- one letter for each argument: s text, n number, t table; a capital: may be
   end
   for name, spec in next, { date_from_format = 'ss', date_from_rfc1123 = 's', date_from_rfc3339 = 's', date_to_format = 'sn', date_to_rfc1123 = 'n', date_to_rfc3339 = 'n', hotp_counter = 'nsS', hotp_next = 'sS', totp_next = 'nsS' } do cargs('utils', name, spec) end
   for name, spec in next, { dump = 't', load = 's', read = 's', data_convert = 's' } do cargs('plist', name, spec) end
+  plist.write = guard('plist.write', { { 'file_name', 'string' }, { 'table', 'table' } }, plist.write)
 end
 
 -- ---------- rest ----------

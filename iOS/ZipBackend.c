@@ -40,6 +40,7 @@ typedef struct {
     char **names;    /* cache tên entry (read mode) */
     long  *sizes;    /* cache uncompressed size */
     int    n;
+    int    locked;   /* first encrypted entry, -1 = none */
     char  *password;
     int    aes;
     int    at;       /* mục vừa đọc xong (con trỏ thư mục trung tâm đang đứng ở đó), -1 = chưa biết */
@@ -93,7 +94,7 @@ static int reader_enum(MzH *z){
     int cap=16; size_t names=0;
     z->names=(char**)malloc((size_t)cap*sizeof(char*));
     z->sizes=(long*)malloc((size_t)cap*sizeof(long));
-    z->n=0;
+    z->n=0; z->locked=-1;
     if(!z->names||!z->sizes) return 1;
     int rc = mz_zip_reader_goto_first_entry(z->r);
     while(rc==MZ_OK){
@@ -116,6 +117,7 @@ static int reader_enum(MzH *z){
         z->names[z->n] = NULL;
         if(len == info->filename_size && !(z->names[z->n] = strdup(fn))) return 1;      /* tên có NUL ở giữa: để NULL -> hỏi tên báo lỗi, không cắt cụt */
         z->sizes[z->n] = (long)info->uncompressed_size;
+        if(z->locked < 0 && (info->flag & MZ_ZIP_FLAG_ENCRYPTED)) z->locked = z->n;
         z->n++;
         rc = mz_zip_reader_goto_next_entry(z->r);
     }
@@ -143,6 +145,7 @@ int moc_host_zip_open2(const char *path, int flags, const char *password, int ae
         z->r = mz_zip_reader_create();
         if(!z->r){ free(z->password); free(z); return 1; }
         if(z->password) mz_zip_reader_set_password(z->r, z->password);
+        mz_zip_reader_set_recover(z->r, 0);                      /* a file cut off in the middle is an error, not a shorter archive */
         if(mz_zip_reader_open_file(z->r, path)!=MZ_OK){ mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
         z->at = -1;
         if(reader_enum(z)!=0){ mzh_free_cache(z); mz_zip_reader_close(z->r); mz_zip_reader_delete(&z->r); free(z->password); free(z); return 1; }
@@ -174,6 +177,7 @@ int moc_host_zip_open_fd(int fd, int writing, const char *password, int aes, voi
         ok = (z->r = mz_zip_reader_create()) != NULL;
         if(ok){
             if(z->password) mz_zip_reader_set_password(z->r, z->password);
+            mz_zip_reader_set_recover(z->r, 0);
             ok = mz_zip_reader_open(z->r, z->buf) == MZ_OK && reader_enum(z) == 0;
         }
     }
@@ -188,6 +192,16 @@ int moc_host_zip_open(const char *path, int flags, void **out){
 
 int moc_host_zip_count(void *h, int *out){
     MzH *z=(MzH*)h; if(!z||!out||z->writing) return 1; *out=z->n; return 0;
+}
+/* 0 = no entry needs a password or the one given opens the first that does, 1 = a password is needed, 2 = it is wrong */
+int moc_host_zip_locked(void *h){
+    MzH *z=(MzH*)h; if(!z||z->writing||z->locked<0) return 0;
+    if(!z->password) return 1;
+    int rc = mz_zip_reader_goto_first_entry(z->r); z->at = -1;
+    for(int i=0; i<z->locked && rc==MZ_OK; i++) rc = mz_zip_reader_goto_next_entry(z->r);
+    if(rc!=MZ_OK) return 0;                                   /* damaged: reading it says so */
+    rc = mz_zip_reader_entry_open(z->r); mz_zip_reader_entry_close(z->r);
+    return rc==MZ_PASSWORD_ERROR ? 2 : 0;
 }
 int moc_host_zip_entry_name(void *h, int idx, char *out, size_t cap){
     MzH *z=(MzH*)h; if(!z||z->writing||idx<0||idx>=z->n||!out||!cap) return 1;

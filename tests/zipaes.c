@@ -80,6 +80,13 @@ static const char *BODY =
     "for i=1,33 do assert(m:add('f'..i,i==17 and '' or tostring(i))) end assert(m:close())\n"
     "m=assert(zip.open(D..'/many.zip')) assert(m:count()==33)\n"
     "for i=33,1,-1 do local v=i==17 and '' or tostring(i) assert(m:name(i)=='f'..i and m:size(i)==#v and m:read(i)==v) end assert(m:close())\n"
+    /* ===== 8) file.unzip: password first, nothing written; a file cut off is an error; names are made relative ===== */
+    "assert(file.write(D..'/t.txt','T')) assert(file.zip(D..'/pw.zip', D..'/t.txt', 'pw') and file.zip(D..'/no.zip', { D..'/t.txt', { D..'/t.txt', 'sub/u.txt' } }))\n"
+    "local ok, e = file.unzip(D..'/pw.zip', D..'/p1') assert(ok==false and e=='File is password protected' and not file.exists(D..'/p1'), e)\n"
+    "ok, e = file.unzip(D..'/pw.zip', D..'/p1', 'xx') assert(ok==false and e=='Invalid password' and not file.exists(D..'/p1'), e)\n"
+    "assert(file.unzip(D..'/pw.zip', D..'/p1', 'pw') and file.read(D..'/p1/t.txt')=='T' and file.unzip(D..'/no.zip', D..'/p2', 'xx') and file.read(D..'/p2/sub/u.txt')=='T')\n"
+    "local whole = file.read(D..'/no.zip') for _, n in ipairs{10, 40, #whole//2, #whole-1} do assert(file.write(D..'/cut.zip', whole:sub(1,n))) ok, e = file.unzip(D..'/cut.zip', D..'/p3') assert(ok==false and e:find('failed to open zip file') and not file.exists(D..'/p3'), n..tostring(e)) assert(zip.open(D..'/cut.zip')==nil) end\n"
+    "assert(file.unzip(D..'/evil.zip', D..'/p4') and file.read(D..'/p4/evil.txt')=='pwned' and not file.exists(D..'/evil.txt'))\n"
     "sys.log('ZIPAES OK')\n";
 
 int main(void){

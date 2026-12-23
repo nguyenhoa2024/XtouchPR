@@ -236,6 +236,7 @@ FILE *moc_safe_fopen (const char *fname, const char *mode) {
   if (e != -1) (void)fcntl(fd, F_SETFL, e & ~O_NONBLOCK);  /* tệp thường: không đổi hành vi; thiết bị: đọc chặn như cũ */
   f = fdopen(fd, mode);
   if (f == NULL) { e = errno; close(fd); errno = e; }
+  else if (mode[0] == 'a') (void)fseek(f, 0, SEEK_END);  /* as fopen of Apple systems: reading begins at the end, not at the start */
   return f;
 }
 

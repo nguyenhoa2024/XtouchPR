@@ -2,7 +2,17 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.13
+## [chưa phát hành] — sau 0.14
+
+- **So nhóm lệnh sửa và xoá tệp với bản gốc** (24-12-2026; hơn 1.900 dòng kết quả, chỉ dùng tệp thử):
+  - `file.zip` nhận `{ {thư_mục, "tên"} }`, `{ {tệp} }`, danh sách có ô trống, tên bắt đầu bằng `/` hoặc `../`; liên kết trong thư mục được nén theo nội dung (trước đây bị bỏ sót); tệp tạo ra có quyền 0755;
+  - `file.unzip` báo lỗi khi tệp nén bị cắt cụt (**trước đây báo thành công dù thiếu tệp**); thiếu mật khẩu hay sai mật khẩu báo `File is password protected`, `Invalid password` và không để lại thư mục;
+  - `file_manager_zip(tệp_nén, danh_sách[, mật_khẩu])` đúng thứ tự đối số; trước đây ngược;
+  - `file.copy`, `file.move` có thêm chế độ `merge-overwrite`, thay tệp bằng thư mục và ngược lại khi có `overwrite`, gộp thư mục con vào thư mục cha; chế độ lạ là lỗi như bản gốc;
+  - `file.insert_lines` với danh sách rỗng thêm một dòng trống; nội dung `nil`, `true` được ghi thành chữ; `io.open(…, "a+")` đọc từ cuối tệp; `file.touch(p, nil, giờ)`; `~` là `/var/root`;
+  - câu báo lỗi của `file.copy/move/remove/mkdir_p/chdir`, `plist.write`, `os.setenv` theo bản gốc.
+
+## 0.14 (build 13) — 2026-12-23
 
 - **Ô nhập trong trang web của script đặt trên ứng dụng khác gõ được chữ**: chạm vào ô thì hộp nhập của iOS hiện lên với bàn phím thật, chữ gõ xong vào đúng ô. Trước đây hộp không bao giờ hiện vì hệ thống không vẽ hộp cho tiến trình riêng của cửa sổ; nay ứng dụng chính hỏi thay.
 - **Trả bộ nhớ sau khi nhận chữ**: iOS giữ mô hình nhận chữ của từng ngôn ngữ, 50–110 MB mỗi cái, tới khi ứng dụng đóng. Nay ứng dụng trả lại 20 giây sau khi script kết thúc hoặc khi máy báo thiếu bộ nhớ (đo trên máy: 196 MB còn 41 MB; lần nhận chữ kế tiếp chậm hơn 0,2 giây).
