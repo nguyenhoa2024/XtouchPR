@@ -6,23 +6,22 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Fingerprint of w × h pixels. *seen: all pixels ORed. Eight independent lines, so that the processor works on them side by side: 4 MB take well under a millisecond. */
-static uint64_t sg_mark(const unsigned char *src, size_t stride, int w, int h, uint32_t *seen){
+/* Fingerprint of w × h pixels. Eight independent lines, so that the processor works on them side by side: 4 MB take well under a millisecond. */
+static uint64_t sg_mark(const unsigned char *src, size_t stride, int w, int h){
     enum { LINES = 8 };
-    const uint64_t k = 0x9E3779B97F4A7C15ull; uint64_t a[LINES], any = 0;
+    const uint64_t k = 0x9E3779B97F4A7C15ull; uint64_t a[LINES];
     for(int i = 0; i < LINES; i++) a[i] = (uint64_t)(i + 1) * 0xD6E8FEB86659FD93ull;
     size_t row = (size_t)w * 4;
     for(int y = 0; y < h; y++){
         const unsigned char *p = src + (size_t)y * stride; size_t at = 0; uint64_t v[LINES];
         for(; at + sizeof v <= row; at += sizeof v){
             memcpy(v, p + at, sizeof v);
-            for(int i = 0; i < LINES; i++){ any |= v[i]; uint64_t x = (a[i] ^ v[i]) * k; a[i] = x ^ x >> 32; }
+            for(int i = 0; i < LINES; i++){ uint64_t x = (a[i] ^ v[i]) * k; a[i] = x ^ x >> 32; }
         }
-        if(at < row){ memset(v, 0, sizeof v); memcpy(v, p + at, row - at); for(int i = 0; i < LINES; i++){ any |= v[i]; uint64_t x = (a[i] ^ v[i]) * k; a[i] = x ^ x >> 32; } }
+        if(at < row){ memset(v, 0, sizeof v); memcpy(v, p + at, row - at); for(int i = 0; i < LINES; i++){ uint64_t x = (a[i] ^ v[i]) * k; a[i] = x ^ x >> 32; } }
     }
     uint64_t m = (uint64_t)(unsigned)w << 32 ^ (unsigned)h;
     for(int i = 0; i < LINES; i++){ m = (m ^ a[i]) * k; m ^= m >> 29; }
-    *seen = (uint32_t)(any | any >> 32);
     return m ? m : 1;                                                            /* 0 = no picture */
 }
 

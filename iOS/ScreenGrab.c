@@ -45,7 +45,7 @@ static void find(void);                                                         
 static double now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;                              /* everything below */
-static void *surface; static int sw, sh; static double used;
+static void *surface; static int sw, sh, allowed; static double used;
 static SgShrink shrink;
 
 /* A new picture on the surface, locked for reading; `mu` is held. 0 = OK and the caller unlocks, 1 = not available on this iOS, 2 = refused. */
@@ -59,36 +59,37 @@ static int draw(int w, int h, const unsigned char **src, size_t *row){
     ios.render(0, ios.display, surface, 0, 0);
     if(ios.lock(surface, 1, NULL)) return 2;
     *src = ios.base(surface); *row = ios.stride(surface);
-    if(*src && *row >= (size_t)w * 4) return 0;
+    if(*src && *row >= (size_t)w * 4){
+        for(int y = 0; !allowed && y < h; y++){ const uint32_t *p = (const uint32_t *)(const void *)(*src + (size_t)y * *row); uint32_t seen = 0; for(int x = 0; x < w; x++) seen |= p[x]; allowed = seen != 0; }
+        if(allowed) return 0;                                                       /* never anything drawn: capture is not allowed. Once it was, black is black */
+    }
     ios.unlock(surface, 1, NULL); return 2;
 }
-/* One row BGRA -> RGBA, opaque; whole words, so that the compiler makes it a vector loop. Returns the OR of all pixels. */
-static uint32_t bgra_row(const uint32_t *restrict a, uint32_t *restrict b, int w){
-    uint32_t seen = 0;
-    for(int x = 0; x < w; x++){ uint32_t p = a[x]; seen |= p; b[x] = 0xFF000000u | (p & 0xFF00u) | (p >> 16 & 0xFFu) | (p & 0xFFu) << 16; }
-    return seen;
-}
-int moc_sys_screen(int w, int h, unsigned char **out){
-    const unsigned char *src; size_t row; uint32_t seen = 0; unsigned char *px = *out;
+/* One row BGRA -> RGBA, opaque; whole words, so that the compiler makes it a vector loop. */
+static void bgra_row(const uint32_t *restrict a, uint32_t *restrict b, int w){ for(int x = 0; x < w; x++){ uint32_t p = a[x]; b[x] = 0xFF000000u | (p & 0xFF00u) | (p >> 16 & 0xFFu) | (p & 0xFFu) << 16; } }
+/* For the colour of one point the conversion and the first touch of 4 MB of new memory took about as long as the picture itself. */
+int moc_sys_screen_rows(int w, int h, int top, int bottom, unsigned char **out){
+    if(top < 0 || bottom >= h || top > bottom) return 1;
+    const unsigned char *src; size_t row; unsigned char *px = *out;
     pthread_mutex_lock(&mu);
     int rc = draw(w, h, &src, &row);
     if(!rc){
         if(!px && !(px = malloc((size_t)w * (size_t)h * 4))) rc = 3;
-        else for(int y = 0; y < h; y++) seen |= bgra_row((const uint32_t *)(const void *)(src + (size_t)y * row), (uint32_t *)(void *)(px + (size_t)y * (size_t)w * 4), w);
+        else for(int y = top; y <= bottom; y++) bgra_row((const uint32_t *)(const void *)(src + (size_t)y * row), (uint32_t *)(void *)(px + (size_t)y * (size_t)w * 4), w);
         ios.unlock(surface, 1, NULL);
-        if(!rc && !seen) rc = 2;                                                    /* nothing was drawn: capture is not allowed */
     }
     pthread_mutex_unlock(&mu);
-    if(!rc) *out = px; else if(px != *out) free(px);
+    if(!rc) *out = px;
     return rc;
 }
+int moc_sys_screen(int w, int h, unsigned char **out){ return moc_sys_screen_rows(w, h, 0, h - 1, out); }
 int moc_sys_screen_small(int w, int h, int ow, int oh, unsigned char *out, uint64_t *mark){
-    const unsigned char *src; size_t row; uint32_t seen = 0;
+    const unsigned char *src; size_t row;
     pthread_mutex_lock(&mu);
     int rc = draw(w, h, &src, &row);
     if(!rc){
-        uint64_t m = sg_mark(src, row, w, h, &seen);
-        if(!seen) rc = 2; else if(m == *mark) rc = MOC_SCREEN_SAME; else if(sg_shrink(&shrink, src, row, w, h, out, ow, oh)) rc = 3; else *mark = m;
+        uint64_t m = sg_mark(src, row, w, h);
+        if(m == *mark) rc = MOC_SCREEN_SAME; else if(sg_shrink(&shrink, src, row, w, h, out, ow, oh)) rc = 3; else *mark = m;
         ios.unlock(surface, 1, NULL);
     }
     pthread_mutex_unlock(&mu);

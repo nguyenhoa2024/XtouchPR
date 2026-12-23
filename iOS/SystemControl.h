@@ -35,6 +35,7 @@ char *moc_sys_answer(const char *question);
 /* iOS/ScreenGrab.c. Whole display in portrait pixels, RGBA, opaque, whatever application is in front. *out: NULL, or a picture of the same size to fill again; from malloc. 0 = OK, 1 = not
    available on this iOS, 2 = refused, 3 = no memory; after a failure *out is as before. */
 int moc_sys_screen(int w, int h, unsigned char **out);
+int moc_sys_screen_rows(int w, int h, int top, int bottom, unsigned char **out);   /* only these rows of the buffer are filled in; always opaque */
 /* The same made smaller for the web console: ow × oh pixels BGRX in `out`. *mark: 0, or the mark of the picture the caller has; MOC_SCREEN_SAME = the display still shows that one, `out` was not
    touched. */
 enum { MOC_SCREEN_SAME = -1 };

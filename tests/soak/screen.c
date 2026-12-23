@@ -46,14 +46,14 @@ static void averages(void){
 }
 /* One changed bit anywhere is seen, also two equal ones in the same place of two rows. */
 static void marks(void){
-    int w = 61, h = 40; unsigned char *a = calloc((size_t)w*(size_t)h, 4); uint32_t seen; for(int i = 3; i < w*h*4; i += 4) a[i] = 255;
-    uint64_t m = sg_mark(a, (size_t)w*4, w, h, &seen); check(seen == 0xFF000000u, "seen"); check(m == sg_mark(a, (size_t)w*4, w, h, &seen), "same mark");
+    int w = 61, h = 40; unsigned char *a = calloc((size_t)w*(size_t)h, 4); for(int i = 3; i < w*h*4; i += 4) a[i] = 255;
+    uint64_t m = sg_mark(a, (size_t)w*4, w, h); check(m == sg_mark(a, (size_t)w*4, w, h), "same mark");
     for(int i = 0; i < w*h*4; i++) for(int b = 0; b < 8; b += 7){
-        a[i] ^= (unsigned char)(1 << b); check(sg_mark(a, (size_t)w*4, w, h, &seen) != m, "one bit");
-        int j = (i + 64) % (w*h*4); a[j] ^= (unsigned char)(1 << b); check(sg_mark(a, (size_t)w*4, w, h, &seen) != m, "two bits"); a[j] ^= (unsigned char)(1 << b);
+        a[i] ^= (unsigned char)(1 << b); check(sg_mark(a, (size_t)w*4, w, h) != m, "one bit");
+        int j = (i + 64) % (w*h*4); a[j] ^= (unsigned char)(1 << b); check(sg_mark(a, (size_t)w*4, w, h) != m, "two bits"); a[j] ^= (unsigned char)(1 << b);
         a[i] ^= (unsigned char)(1 << b);
     }
-    memset(a, 0, (size_t)w*(size_t)h*4); sg_mark(a, (size_t)w*4, w, h, &seen); check(!seen, "nothing drawn"); free(a);
+    free(a);
 }
 static double cpu(void){ struct timespec t; clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &t); return (double)t.tv_sec + (double)t.tv_nsec/1e9; }
 
@@ -68,7 +68,8 @@ int main(int argc, char **argv){
     check(moc_sys_screen_small(W, H, 450, 800, small, &mark) == MOC_SCREEN_SAME && mark == old && small[0] == 9, "nothing changed: untouched");
     shows++; check(!moc_sys_screen_small(W, H, 450, 800, small, &mark) && mark != old && small[0] != 9, "changed");
     check(!moc_sys_screen_rest(60) && surfaces == 1, "in use"); check(moc_sys_screen_rest(0) && surfaces == 0, "given back"); check(moc_sys_screen_rest(0), "twice");
-    refused = 1; check(moc_sys_screen(W, H, &big) == 2 && big == first, "refused"); mark = 0; check(moc_sys_screen_small(W, H, 450, 800, small, &mark) == 2 && !mark, "refused, small"); refused = 0; moc_sys_screen_rest(0);
+    refused = 1; allowed = 0; check(moc_sys_screen(W, H, &big) == 2 && big == first, "refused"); mark = 0; check(moc_sys_screen_small(W, H, 450, 800, small, &mark) == 2 && !mark, "refused, small"); refused = 0; moc_sys_screen_rest(0);
+    memset(big, 7, W*H*4); check(!moc_sys_screen_rows(W, H, 10, 11, &big) && big == first && big[(10*W)*4+3] == 255 && big[(12*W)*4] == 7 && big[(9*W)*4] == 7, "only two rows"); check(moc_sys_screen_rows(W, H, 5, H, &big) == 1, "rows outside");
     check(moc_sys_screen(0, 5, &big) == 1 && big == first, "size");
     long before = live(); int drawn = renders;
     for(int i = 0; i < turns; i++){
@@ -78,11 +79,11 @@ int main(int argc, char **argv){
     }
     moc_sys_screen_rest(0); long more = live() - before; printf("%d turns, %d pictures: %+ld bytes, %d surfaces left\n", turns, renders - drawn, more, surfaces); check(more <= 0 && !surfaces, "memory");
     /* The work of one picture, without the drawing: what the web console costs now and what the way over RGBA cost before. */
-    Surface *s = fake_create(W, H); fake_render(0, NULL, s, 0, 0); uint32_t seen; double best[3] = {9, 9, 9}; volatile uint64_t sink = 0;
+    Surface *s = fake_create(W, H); fake_render(0, NULL, s, 0, 0); double best[3] = {9, 9, 9}; volatile uint64_t sink = 0;
     for(int i = 0; i < 60; i++){
-        double t = cpu(); sink += sg_mark(s->px, fake_stride(s), W, H, &seen);
+        double t = cpu(); sink += sg_mark(s->px, fake_stride(s), W, H);
         double t1 = cpu(); sg_shrink(&shrink, s->px, fake_stride(s), W, H, small, 450, 800);
-        double t2 = cpu(); unsigned char *a = malloc(W*H*4), *b = malloc(W*H*4); for(int y = 0; y < H; y++) sink += bgra_row((uint32_t*)(void*)(s->px + (size_t)y*fake_stride(s)), (uint32_t*)(void*)(a + y*W*4), W); memcpy(b, a, W*H*4); sink += b[5]; free(a); free(b);
+        double t2 = cpu(); unsigned char *a = malloc(W*H*4), *b = malloc(W*H*4); for(int y = 0; y < H; y++) bgra_row((uint32_t*)(void*)(s->px + (size_t)y*fake_stride(s)), (uint32_t*)(void*)(a + y*W*4), W); memcpy(b, a, W*H*4); sink += b[5]; free(a); free(b);
         double t3 = cpu(); best[0] = fmin(best[0], t1-t); best[1] = fmin(best[1], t2-t1); best[2] = fmin(best[2], t3-t2);
     }
     printf("one picture 750x1334 -> 450x800: unchanged? %.2f ms, smaller %.2f ms; two copies of the whole picture before that %.2f ms\n", best[0]*1e3, best[1]*1e3, best[2]*1e3);
