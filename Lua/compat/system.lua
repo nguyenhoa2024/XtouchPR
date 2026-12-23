@@ -52,7 +52,7 @@ do
     function app.pid_for_bid(...) return old.pid_for_bid(text('app.pid_for_bid', 1, 'bundle_id', ...)) end
     function app.is_running(...) return old.is_running(text('app.is_running', 1, 'bundle_id', ...)) end
   end
-  function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end return old.bundle_path(text('app.bundle_path', 1, 'bundle_id', ...)) end      -- without an argument: this app, an extension
+  function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end local bid = text('app.bundle_path', 1, 'bundle_id', ...) local p, e = old.bundle_path(bid) if not p then p = info(bid, 'bundle') end if p then return p end return nil, e end      -- without an argument: this app, an extension
   function app.data_path(...)
     if select('#', ...) == 0 then return old.data_path() end
     local bid = text('app.data_path', 1, 'bundle_id', ...) local p, e = old.data_path(bid) if not p then p = info(bid, 'home') end      -- a system application without a container: /var/mobile
@@ -61,7 +61,8 @@ do
   -- What the home screen can show: without services and view services, as in the original.
   function app.bundles()
     local all = N.apps and N.apps() if not all then return old.bundles() end
-    local out = {} for _, a in ipairs(all) do if a.id and not a.hidden and a.id ~= 'com.apple.webapp' then out[#out + 1] = a.id end end return list(out)
+    local out, have = {}, {} for _, a in ipairs(all) do if a.id then have[a.id] = true if not a.hidden and a.id ~= 'com.apple.webapp' then out[#out + 1] = a.id end end end
+    for _, id in ipairs(N.shown and N.shown() or {}) do if not have[id] then out[#out + 1] = id end end return list(out)                                  -- those a jailbreak hides from the list
   end
   -- English on every phone, as in the original ("Calculator", "Settings"): its own program knows only English and Chinese, and iOS chooses the names of others by that.
   function app.localized_name(...)
