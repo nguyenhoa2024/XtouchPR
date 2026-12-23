@@ -90,7 +90,7 @@ int main(int argc, char **argv){
         "assert(dv==nil and type(de)=='string')\n"
         /* string helpers (PRELUDE) */
         "local t=sys.mtime(); sys.sleep(0.001); assert(sys.mtime()>=t+1)\n"
-        "assert(not pcall(sys.sleep,-1) and not pcall(sys.sleep,math.huge))\n"
+        "assert(pcall(sys.sleep,-1) and not pcall(sys.sleep))\n"
         "assert(require('posix.unistd').sleep(0)==0)\n"
         "assert(('  hi  '):trim()=='hi')\n"
         "assert(('xxhi'):ltrim()=='xxhi')\n"

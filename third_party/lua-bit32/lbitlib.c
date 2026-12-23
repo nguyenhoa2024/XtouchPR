@@ -96,12 +96,17 @@ static int b_not (lua_State *L) {
 }
 
 
+/* XtouchPR: '-' of the smallest integer is undefined in C */
+static lua_Integer negate (lua_Integer i) {
+  return (lua_Integer)(0u - (lua_Unsigned)i);
+}
+
+
 static int b_shift (lua_State *L, lua_Unsigned r, lua_Integer i) {
   if (i < 0) {  /* shift right? */
-    i = -i;
     r = trim(r);
-    if (i >= LUA_NBITS) r = 0;
-    else r >>= i;
+    if (i <= -LUA_NBITS) r = 0;
+    else r >>= -i;
   }
   else {  /* shift left */
     if (i >= LUA_NBITS) r = 0;
@@ -119,7 +124,7 @@ static int b_lshift (lua_State *L) {
 
 
 static int b_rshift (lua_State *L) {
-  return b_shift(L, checkunsigned(L, 1), -luaL_checkinteger(L, 2));
+  return b_shift(L, checkunsigned(L, 1), negate(luaL_checkinteger(L, 2)));
 }
 
 
@@ -127,7 +132,7 @@ static int b_arshift (lua_State *L) {
   lua_Unsigned r = checkunsigned(L, 1);
   lua_Integer i = luaL_checkinteger(L, 2);
   if (i < 0 || !(r & ((lua_Unsigned)1 << (LUA_NBITS - 1))))
-    return b_shift(L, r, -i);
+    return b_shift(L, r, negate(i));
   else {  /* arithmetic shift for 'negative' number */
     if (i >= LUA_NBITS) r = ALLONES;
     else
@@ -155,7 +160,7 @@ static int b_lrot (lua_State *L) {
 
 
 static int b_rrot (lua_State *L) {
-  return b_rot(L, -luaL_checkinteger(L, 2));
+  return b_rot(L, negate(luaL_checkinteger(L, 2)));
 }
 
 

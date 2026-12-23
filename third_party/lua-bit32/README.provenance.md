@@ -9,4 +9,4 @@
 | SHA-256 (tar.gz) | `fc5fd69bb8736323f026672b1b7235da613d7177e72558893a0bdcd320466d60` |
 | Used for | `bit32.*` |
 
-Unchanged. Not in project.yml: included by `Lua/compat/std_libs.c`.
+One change: shifting and rotating by the smallest integer no longer negates it (undefined in C; `negate`, `b_shift`). Not in project.yml: included by `Lua/compat/std_libs.c`.

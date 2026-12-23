@@ -374,7 +374,7 @@ end)
 -- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
   local raw, nap, now, user_co, YIELD = sys.msleep, P.nap, P.elapsed, P.user_co, {}
-  local tasks, timers, fired, events, nid, cur, me, pumping = {}, {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
+  local tasks, timers, fired, late, events, nid, cur, me, pumping = {}, {}, {}, 0, {}, 1, 0, nil, false                -- numbers as in the original: the script itself is 1, its tasks begin with 2
   local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
   local IDLE = 10                                                                      -- ms until a task that called coroutine.yield() goes on
   local function newid() nid = nid + 1 return nid end
@@ -403,7 +403,7 @@ do
     local t0 = now() if center then center() end
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
-        if t.every then t.due = t0 + t.every else timers[id] = nil fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
+        if t.every then t.due = t0 + t.every else timers[id] = nil late = late + 1 if late > 1000 then late, fired = 1, {} end fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
     for name, ev in next, events do
       if ev.busy then for _, id in ipairs(ev.busy) do if tasks[id] then goto continue end end ev.busy = nil end               -- xong giá trị trước mới lấy giá trị sau: giữ đúng thứ tự
       if next(ev.list) and proc_queue_size(name) > 0 then

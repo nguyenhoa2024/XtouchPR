@@ -61,7 +61,8 @@ int main(void){
         "  local n=0 local tid=thread.timer_start(1,function() n=n+1 sys.msleep(2) end,true)\n"
         "  sys.msleep(15) thread.timer_stop(tid) assert(n>=2, 'timer chạy trong msleep, msleep trong callback không đệ quy: '..n)\n"
         "  local gen=coroutine.wrap(function() sys.msleep(1) coroutine.yield('g') end)\n"
-        "  local inner=thread.dispatch(function() log.g=gen() end) thread.wait(inner, 1) assert(log.g=='g', 'coroutine người dùng lồng trong task') end\n"
+        "  local inner=thread.dispatch(function() local first=gen() local v,n=first,0 while v==0 and n<500 do n=n+1 sys.msleep(2) v=gen() end log.g=v log.first=first end) thread.wait(inner, 2)\n"
+        "  assert(log.first==0 and log.g=='g', 'a sleep in a coroutine of the script gives 0 to its resumer, as in the original: '..tostring(log.first)..' '..tostring(log.g)) end\n"
         /* ---- R2-03/04: timer một lần KHÔNG chạy lại khi callback ngủ/pump lồng; wait trong callback -> lỗi rõ ---- */
         "do local c=0 timer.after(0,function() c=c+1 sys.msleep(1) thread.pump() end) thread.pump() thread.pump() assert(c==1,'one-shot chạy 1 lần: '..c)\n"
         "  local tid=thread.dispatch(function() sys.msleep(10) end) local werr\n"
@@ -73,7 +74,7 @@ int main(void){
         "local t0 = timer.tick(); assert(type(t0)=='number')\n"
         "local e = timer.elapsed(function() timer.sleep(1) end); assert(e>=0, 'elapsed='..tostring(e))\n"
         "local tv=0 local ta=timer.after(2,function() tv=tv+1 end); thread.run_loop(20); assert(tv==1, 'after tv='..tv)\n"
-        "assert(type(ta)=='number' and timer.cancel(ta)==false)\n"             /* đã chạy xong -> cancel trả false */
+        "assert(type(ta)=='number' and timer.cancel(ta)==true and timer.cancel(ta)==false)\n"             /* đã chạy xong -> cancel trả false */
         /* ---- sys.net_time / parse_http_date (thuần, UTC, không mạng) ---- */
         "assert(sys.parse_http_date('Thu, 01 Jan 1970 00:00:00 GMT')==0, 'epoch0')\n"
         "assert(sys.parse_http_date('Wed, 21 Oct 2026 07:28:00 GMT')==1792567680, 'date2026')\n"
@@ -213,9 +214,9 @@ int main(void){
         "do local r=webview.frame(1); assert(r.width==0 and r.level==0) end\n"
         "assert(webview.hide(5))\n"
         "assert(webview.destroy(5))\n"
-        "do local r,e=utils.qr_encode('abc',0); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"  /* validate scale TRƯỚC host */
-        "do local r,e=utils.qr_encode('abc',100); assert(r==nil and type(e)=='string' and e:find('scale',1,true)) end\n"
-        "do local r,e=utils.qr_encode('abc',4); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* scale hợp lệ -> host NULL */
+        "do local ok,e=pcall(utils.qr_encode,'abc',0); assert(not ok and e:find('table expected',1,true)) end\n"  /* the original wants a table there */
+        "do local ok,e=pcall(utils.qr_encode,'abc',100); assert(not ok and e:find('table expected',1,true)) end\n"
+        "do local r,e=utils.qr_encode('abc',{}); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* no picture from the stand-in of the host */
         "do local r,e=utils.add_contacts('Tên','0900'); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.remove_all_contacts(); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"

@@ -502,7 +502,7 @@ int main(void){
         "local okd,st=http.download('test://echo','%s/a.bin') assert(okd==true and st.resource_size==4 and st.start_pos==0 and st.size_download==4 and st.speed_download>0)\n"
         "assert(file.read('%s/a.bin')=='GET|')\n"
         "local p='%s/a.bin' local n=0 local ok,info=http.download('test://echo',p,nil,false,function(t) n=n+1 assert(t.size_download==2) return true end,2)\n"
-        "assert(ok and n==1 and info.size_download==2 and file.read(p)=='GE')\n"
+        "assert(ok==false and info=='Failed writing received data to disk/application' and n==1 and file.read(p)=='GE')\n"      /* a callback that ends it: false and the words of curl, as in the original */
         "local r,e=http.download('test://echo',p,nil,true) assert(r==false and e=='Requested range was not delivered by the server' and file.read(p)=='GE')\n"
         "local sizes={} local ran=false thread.dispatch(function() ran=true end)\n"
         "local a,t=http.download('test://range',p,nil,true,function(x) sizes[#sizes+1]=x.size_download end,2)\n"
@@ -538,7 +538,7 @@ int main(void){
         int e2 = moc_auto_run("local ok = pcall(error, 'x') sys.log('E2') os.exit() error('khong toi')", eo, sizeof eo);
         int g2 = (e2 == 0) && strstr(rec,"E2");
         rec[0]=0;
-        int e3 = moc_auto_run("thread.dispatch(function() os.exit() end) thread.wait(1) sys.log('SAU')", eo, sizeof eo);
+        int e3 = moc_auto_run("thread.dispatch(function() os.exit() end) sys.msleep(1000) sys.log('SAU')", eo, sizeof eo);
         int g3 = (e3 == 0) && !strstr(rec,"lỗi");
         printf("os.exit rc=%d/%d/%d out=[%s] rec=[%s]\n", e1, e2, e3, eo, rec);
         ok = ok && g1 && g2 && g3;
