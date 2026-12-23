@@ -4,7 +4,8 @@ import Foundation
 enum RespringWatch {
     static let key = "homeAfterRespring"
     private static var lock: String {
-        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        // Without a container the folder is shared with every other application: a folder of our own inside it.
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "XtouchPR", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent("after-respring.lock").path
     }

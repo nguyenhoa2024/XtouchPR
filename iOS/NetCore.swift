@@ -6,14 +6,15 @@ import Foundation
 
 /// What the Web Control server does when the app state or the licence changes.
 /// - Control Centre, system alerts, incoming calls (`.inactive`): the app still runs, keep going.
-/// - Background: iOS closes every socket, suspend and remember. Same when the licence cannot be re-checked offline.
+/// - Background: keep going, as the original; `BackgroundKeeper` keeps the app awake while the server is on.
+/// - The licence cannot be re-checked offline: suspend and remember.
 /// - No licence: stop.
 enum ServeStep: Equatable {
     case resume, keep, suspend, stop
     enum Phase { case active, inactive, background }
     static func next(_ phase: Phase, licensed: Bool, checking: Bool, offline: Bool) -> ServeStep {
         if !licensed { return .stop }
-        if phase == .background || offline { return .suspend }
+        if offline { return .suspend }
         return phase == .active && !checking ? .resume : .keep
     }
 }

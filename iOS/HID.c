@@ -54,6 +54,20 @@ static fn_keyboard      p_keyboard;
 static IOHIDEventSystemClientRef gClient;
 static int gResolved;
 
+/* Sending waits a millisecond or two for backboardd. The script does not: one queue of its own keeps the order, the time of an event is that of its creation. */
+#if __has_include(<dispatch/dispatch.h>)
+#include <dispatch/dispatch.h>
+static void send_now(void *e) { p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e); }
+static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
+static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
+    static dispatch_queue_t line; static dispatch_once_t once;
+    dispatch_once_f(&once, &line, make_line);
+    dispatch_async_f(line, e, send_now);
+}
+#else
+static void send_event(IOHIDEventRef e) { p_dispatch(gClient, e); CFRelease(e); }
+#endif
+
 void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure);
 int moc_hid_type(const char *utf8, int shift_ms);
 
@@ -152,8 +166,7 @@ static void send_hand(const FingerChange *change, int n) {
         p_append(parent, child, 0); CFRelease(child);
     }
     if (set_sender) set_sender(parent, touch_sender());
-    p_dispatch(gClient, parent);
-    CFRelease(parent);
+    send_event(parent);
 }
 static void flush_hand(void) { if (gHandN) send_hand(gHand, gHandN); gHandN = 0; }
 
@@ -213,7 +226,7 @@ static int kb_event(uint32_t page, uint32_t usage, int down) {
     IOHIDEventRef ev = p_keyboard(kCFAllocatorDefault, ts, page, usage, down ? 1 : 0, 0);
     if (!ev) return 1;
     gSent[gSentN++ % 64] = ts;
-    p_dispatch(gClient, ev); CFRelease(ev);
+    send_event(ev);
     return 0;
 }
 // Phím tạm (send_text/paste) đã nhấn mà KHÔNG nhả được sau 2 lần -> ghi lại để nhả lại sau
@@ -313,7 +326,7 @@ int moc_hid_unicode(const char *utf8) {
         }
         IOHIDEventRef e = create(kCFAllocatorDefault, mach_absolute_time(), b, n, UTF16_LITTLE, 0);
         if (!e) return 1;
-        p_dispatch(gClient, e); CFRelease(e);
+        send_event(e);
     }
     return 0;
 }

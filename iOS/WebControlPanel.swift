@@ -112,7 +112,7 @@ struct WebControlPanel: View {
             }
             if server.starting {
                 ProgressView(tr("Đang khởi động…"))
-                Button(tr("Huỷ")) { server.stop() }
+                Button(tr("Huỷ")) { server.turnOff() }
             } else if server.running {
                 Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
                 if let url = accessURL {
@@ -121,7 +121,7 @@ struct WebControlPanel: View {
                 valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
                 Text(tr("Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại."))
                     .font(.footnote).foregroundStyle(.secondary)
-                Button(tr("Dừng máy chủ"), role: .destructive) { server.stop() }
+                Button(tr("Dừng máy chủ"), role: .destructive) { server.turnOff() }
             } else {
                 Button(tr("Bật máy chủ")) {
                     guard let port = UInt16(exactly: webPort), port >= 1024 else {

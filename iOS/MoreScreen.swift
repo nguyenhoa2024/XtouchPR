@@ -53,7 +53,7 @@ struct MoreScreen: View {
 
     private var remote: some View {
         Section {
-            Toggle(isOn: Binding(get: { server.running || server.starting }, set: { $0 ? turnOn() : server.stop() })) { MoreRow(title: tr("Truy cập từ xa"), symbol: "wifi") }
+            Toggle(isOn: Binding(get: { server.running || server.starting }, set: { $0 ? turnOn() : server.turnOff() })) { MoreRow(title: tr("Truy cập từ xa"), symbol: "wifi") }
                 .frame(minHeight: 48)
             if server.running {
                 ForEach(addresses, id: \.self) { a in

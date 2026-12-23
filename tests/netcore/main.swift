@@ -8,7 +8,7 @@ func check(_ ok: Bool, _ msg: String, line: Int = #line) { if !ok { print("FAIL 
 do {
     func step(_ p: ServeStep.Phase, _ licensed: Bool = true, checking: Bool = false, offline: Bool = false) -> ServeStep { ServeStep.next(p, licensed: licensed, checking: checking, offline: offline) }
     check(step(.inactive) == .keep && step(.inactive, checking: true) == .keep, "kéo Trung tâm điều khiển không dừng máy chủ")
-    check(step(.background) == .suspend && step(.active, checking: true) == .keep && step(.active) == .resume, "vào nền rồi quay lại: tạm dừng, chờ xác minh, bật lại")
+    check(step(.background) == .keep && step(.background, offline: true) == .suspend && step(.active, checking: true) == .keep && step(.active) == .resume, "vào nền rồi quay lại: tạm dừng, chờ xác minh, bật lại")
     check(step(.active, offline: true) == .suspend && step(.active, false) == .stop && step(.background, false) == .stop && step(.inactive, false) == .stop, "mất mạng / hết giấy phép")
 }
 // --- cổng

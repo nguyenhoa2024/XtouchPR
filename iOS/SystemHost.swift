@@ -100,13 +100,14 @@ enum SystemHost {
     }
 }
 
-/// Keeps the engine running after the user or the script opens another application: iOS suspends a background application unless it plays audio, so silence is played
-/// while a script runs. Mixes with other audio, stops with the script. Main thread only.
+/// Keeps this app running after the user or a script opens another application: iOS suspends a background application unless it plays audio, so silence is played
+/// while a script runs or remote access is on. Mixes with other audio. Main thread only.
 final class BackgroundKeeper {
     static let shared = BackgroundKeeper()
     private var player: AVAudioPlayer?
     private var watching = false
-    private var wanted = false
+    enum Reason { case script, web }
+    private var reasons: Set<Reason> = []
 
     /// One second of silence, 8 kHz mono 16 bit.
     private static let silence: Data = {
@@ -118,11 +119,14 @@ final class BackgroundKeeper {
         return d
     }()
 
-    func begin() { wanted = true; watch(); play() }
-    func end() { wanted = false; player?.stop(); player = nil }
+    func begin(_ r: Reason) { reasons.insert(r); watch(); play() }
+    func end(_ r: Reason) {
+        reasons.remove(r)
+        if reasons.isEmpty { player?.stop(); player = nil }
+    }
 
     private func play() {
-        guard wanted else { return }
+        guard !reasons.isEmpty else { return }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)

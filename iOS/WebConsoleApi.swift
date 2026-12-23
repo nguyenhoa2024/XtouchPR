@@ -56,7 +56,7 @@ enum WebConsoleApi {
             return ok()
         case "/is_remote_access_opened": return ok(["opened": true])
         case "/close_remote_access":
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.stop() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.turnOff() }
             return ok()
         case "/device_auth_info":
             let (until, name, system) = DispatchQueue.main.sync { (Scheduler.shared.eligibleUntil, UIDevice.current.name, UIDevice.current.systemVersion) }

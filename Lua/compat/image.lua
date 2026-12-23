@@ -63,9 +63,7 @@ local function mats() if not module then module = N.load_cv { cv = cv, is = is, 
 package.preload['image.cv'] = mats
 local models
 for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo_backend_common' } do
-  package.preload[name] = function(...)
-    local path = name ~= 'image.tess_ocr' and package.searchpath and package.searchpath(name, package.path) or nil      -- a file the user put on the search path wins, as in the original
-    if path then local f, e = loadfile(path) if not f then error(e, 0) end return f(name, path) end
+  package.preload[name] = function(...)                                    -- before files of the same name: the original's own copies lie in the shared home folder and need its engine
     if not models then models = N.load_models { image = image, is = is, cv = mats } end return models[name]
   end
 end

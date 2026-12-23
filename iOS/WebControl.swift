@@ -82,7 +82,20 @@ final class WebControlServer: ObservableObject {
         lastError = nil
     }
 
-    func start(port: UInt16, tlsPassword: String = "") { stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
+    /// The switch as the user left it: remote access comes back at the next launch, as in the original.
+    private static let wantedKey = "webWanted"
+    private var restored = false, retries = 0
+    func restoreIfNeeded() {
+        guard !restored else { return }
+        restored = true
+        guard UserDefaults.standard.bool(forKey: Self.wantedKey), !running, !starting, !useTLS else { return }
+        let saved = UserDefaults.standard.integer(forKey: "webPort")
+        start(port: UInt16(exactly: saved).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980)
+    }
+    /// The user turns remote access off. `stop` alone keeps the wish for the next launch.
+    func turnOff() { UserDefaults.standard.set(false, forKey: Self.wantedKey); stop() }
+
+    func start(port: UInt16, tlsPassword: String = "") { UserDefaults.standard.set(true, forKey: Self.wantedKey); stop(); serve(port: port) { try WebTLS.localIdentity(password: tlsPassword) } }
 
     /// Suspend and remember for `resume`. HTTPS still loading the .p12 has nothing to remember: stop.
     func suspend() {
@@ -157,8 +170,14 @@ final class WebControlServer: ObservableObject {
                 case .ready:
                     self.starting = false
                     self.running = true; self.lastError = nil; self.publishStatus(); self.publishSessionCount(gen: gen)
+                    BackgroundKeeper.shared.begin(.web)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.isCurrent(gen) { self.retries = 0 } }
                 case .failed(let err):
-                    self.lastError = err.localizedDescription; self.stop()
+                    // The system closed the port (the app was asleep, the network changed): open it again, browsers stay signed in.
+                    let again = self.retries < 5
+                    if again { self.retries += 1; self.suspend() } else { self.stop() }
+                    self.lastError = err.localizedDescription
+                    if again { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.resume() } }
                 case .cancelled:
                     self.starting = false
                     self.running = false; self.publishStatus()
@@ -192,6 +211,7 @@ final class WebControlServer: ObservableObject {
         listener = nil
         for c in conns { c.cancel() }
         DispatchQueue.main.async {
+            if self.listener == nil { BackgroundKeeper.shared.end(.web) }
             if self.running { self.running = false }
             self.activeSessions = 0
             self.publishStatus()
