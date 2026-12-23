@@ -13,7 +13,7 @@ Không cần quyền riêng của Apple. Mô hình chạy trên luồng riêng: 
 
 ## Quy ước
 
-- Lỗi: trả `nil, lý_do`. Dùng `assert(...)` như ví dụ của tài liệu.
+- Lỗi: đối số sai kiểu thì ném lỗi với đúng câu chữ của bản gốc ("bad argument #1 to 'nms' (expected MLMultiArray)"); đối số đúng kiểu nhưng kích thước hay giá trị không hợp thì trả `nil, lý_do` (đo trên bản gốc 2026-12-23).
 - Trục và chỉ số đếm từ 1; số âm đếm từ cuối. `slice(dim, start, stop)` gồm cả `stop`.
 - `to_table()` trả bảng **phẳng** theo thứ tự hàng trước; kích thước lấy bằng `shape()`.
 - `coreml`: `reshape`, `transpose`, `squeeze`, `unsqueeze`, `flatten` là view dùng chung dữ liệu; `onnxruntime`: luôn là tensor mới.
@@ -99,10 +99,10 @@ sys.log(t:decode(ids), t:vocab_size())
 - `truncation = "only_first"` / `"only_second"` chỉ cắt đúng chuỗi đó; cắt hết mà vẫn dài hơn `max_length` thì trả `nil, lý do`.
 - Từ điển không khai mục đệm (`[PAD]`, `<pad>` hoặc `pad_token`): vẫn đệm bằng 0, và `decode` chỉ bỏ dãy 0 ở cuối vì 0 có thể là một mục thật.
 - Số học, sắp xếp, `max`/`min`/`sum`/`topk` trên `int64`, `uint64` giữ đủ 64 bit; cộng, trừ, nhân tràn thì quấn vòng.
-- `nms`: ngưỡng IoU mặc định 0,45; `scores` dạng `[N, C]` thì xét theo từng lớp. `decode_yolo`: ngưỡng điểm 0,25.
-- `class_id`, `labels` đếm từ 1 (dùng thẳng làm chỉ số bảng tên). Tên tuỳ chọn của `decode_*`: `num_classes`, `layout`, `box_format`, `has_objectness`, `apply_sigmoid`, `names`, `meta`.
+- `nms`: ngưỡng IoU mặc định 0,5 (`rotated_nms` 0,45); `scores` dạng `[N, C]` thì xét theo từng lớp. `decode_yolo`: ngưỡng điểm 0,25, IoU 0,45.
+- `class_id`, cột và `labels` của các hàm giải mã đếm từ 0 như bản gốc (bảng tên Lua: `names[class_id + 1]`). Tên tuỳ chọn của `decode_*`: `num_classes`, `layout`, `box_format`, `has_objectness`, `apply_sigmoid`, `names`, `meta`.
 - `scale_boxes`, `scale_points` đưa từ toạ độ mô hình về ảnh gốc.
-- Mặt nạ: `bits` là chuỗi `width × height` byte 0/1; `bounds = {x1, y1, x2, y2}` đếm từ 0.
-- `ctc_greedy_decode`: `blank_index` mặc định 1; `confidence` là trung bình, `probability_confidence` là tích.
+- Mặt nạ là bảng thưa như bản gốc: chỉ các ô được đặt mới có giá trị.
+- `ctc_greedy_decode`: `blank_index` mặc định 0; `confidence` là trung bình, `probability_confidence` là tích.
 - `value_range = "0_1"`: giá trị sau khi trả `mean`/`std` nằm trong 0…1, khi đó bỏ qua `scale`.
 - `tensor_from_cv_mat` takes a matrix of `image.cv` (blue, green, red) or a picture and answers `[1, 3, H, W]` unless the options say otherwise; `to_cv_mat` gives a float32 matrix. Measured on the original 2026-12-23.

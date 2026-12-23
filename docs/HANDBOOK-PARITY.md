@@ -419,7 +419,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`image:copy`](https://xxtouch.app/docs/handbook/image/imagem_copy) | ĐÃ LÀM |  |
 | [`image:crop`](https://xxtouch.app/docs/handbook/image/imagem_crop) | ĐÃ LÀM |  |
 | [`image:cv_binaryzation`](https://xxtouch.app/docs/handbook/image/imagem_cv_binaryzation) | ĐÃ LÀM |  |
-| [`image:cv_compare_image`](https://xxtouch.app/docs/handbook/image/imagem_cv_compare_image) | ĐÃ LÀM | UNVERIFIED: ngưỡng khác biệt không ghi trong tài liệu, dùng 16/255 |
+| [`image:cv_compare_image`](https://xxtouch.app/docs/handbook/image/imagem_cv_compare_image) | ĐÃ LÀM | Đo trên bản gốc: khác khi mức xám của hiệu màu lớn hơn 1 |
 | [`image:cv_detect_templates`](https://xxtouch.app/docs/handbook/image/imagem_cv_detect_templates) | ĐÃ LÀM | Mã C kèm ứng dụng, tìm được mẫu xoay, co giãn, nghiêng. UNVERIFIED: cách quy điểm `score_thresh`; `detector` 0, 1, 2 dùng chung một bộ đặc trưng (không có SIFT, SURF) |
 | [`image:cv_find_image`](https://xxtouch.app/docs/handbook/image/imagem_cv_find_image) | ĐÃ LÀM |  |
 | [`image:cv_find_shapes`](https://xxtouch.app/docs/handbook/image/imagem_cv_find_shapes) | ĐÃ LÀM |  |

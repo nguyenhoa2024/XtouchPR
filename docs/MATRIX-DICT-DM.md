@@ -66,7 +66,7 @@
 |---|---|---|
 | `img:dm_find_str(dict, {sim=0..100, find={"chữ",...} \| "chữ"})` | `sim` mặc định 100; thử các chữ **theo thứ tự**, trả chữ đầu tiên tìm thấy | `x, y, boxes` · không thấy: `-1, -1, {}` |
 | `img:dm_find_str(dict, sim, "chữ" \| {...})` | dạng 3 tham số (dùng bởi `FindMatrix`) | như trên |
-| `img:dm_ocr(dict[, sim])` | `sim` mặc định 100 | `chữ, boxes` (không thấy: `"", {}`) |
+| `img:dm_ocr(dict[, sim])` · `img:dm_ocr(dict, {sim=, nms=, nms_threshold=})` | `sim` mặc định 100; ô chung quá `nms_threshold` (mặc định 0,2) với một ô giống hơn thì bỏ, `nms = false` giữ hết | `chữ, boxes` (không thấy: `"", {}`) |
 
 `boxes[i] = {x, y, w, h, word, sim, line}` — `sim` 0..100, `line` 1-based (dòng OCR; `dm_find_str` luôn 1).
 
