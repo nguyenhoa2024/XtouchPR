@@ -218,7 +218,7 @@ final class WebControlServer: ObservableObject {
         DispatchQueue.main.async {
             self.rest()
             if self.running { self.running = false }
-            self.activeSessions = 0
+            if self.activeSessions != 0 { self.activeSessions = 0 }
             self.publishStatus()
         }
     }
@@ -258,7 +258,7 @@ final class WebControlServer: ObservableObject {
     // Dọn phiên hết hạn định kỳ dù không có request mới (P2b).
     private func startCleanupTimer() {
         let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 30, repeating: 30)
+        t.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(10))
         t.setEventHandler { [weak self] in self?.purgeExpiredSessions() }
         cleanupTimer = t
         t.resume()
@@ -279,17 +279,14 @@ final class WebControlServer: ObservableObject {
         DispatchQueue.main.async {
             guard self.isCurrent(gen) else { return }
             self.lock.lock(); let count = self.sessions.count; self.lock.unlock()
-            self.activeSessions = count
+            if self.activeSessions != count { self.activeSessions = count }
         }
     }
 
     private func publishStatus() {
         MocIdle.apply()                                    // a locked device kills the server: keep the screen on while serving
-        var s = MocShared.loadStatus()
-        s.webControlRunning = running
-        s.webControlPort = running ? Int(port) : 0
-        s.updatedAt = Date()
-        MocShared.saveStatus(s)
+        let on = running, at = running ? Int(port) : 0
+        MocShared.update { $0.webControlRunning = on; $0.webControlPort = at }
     }
 
     // MARK: - Nhận kết nối
@@ -596,10 +593,9 @@ final class WebControlServer: ObservableObject {
     // MARK: - Nghiệp vụ
 
     private func handleStatus(_ conn: NWConnection, gen: Int) {
-        DispatchQueue.main.async {
+        MocShared.read { st in DispatchQueue.main.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             let host = AutomationHost.shared
-            let st = MocShared.loadStatus()
             let running = host.running
             let next = st.nextRunAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
             let last = st.lastRunAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
@@ -612,10 +608,11 @@ final class WebControlServer: ObservableObject {
                 "lastRunName": st.lastRunName,
                 "lastRunOK": st.lastRunOK,
                 "lastRunAt": last,
+                "launch": LaunchClock.all,
             ]
             let data = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{}".utf8)
             self.respond(conn, HTTPResponse.json(String(decoding: data, as: UTF8.self)))
-        }
+        } }
     }
 
     private func handleRun(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {

@@ -14,7 +14,6 @@ enum WebMatrixDictPage {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Dựng từ điển chữ</title>
 <style>
-  :root { color-scheme: light dark; }
   body { font-family: -apple-system, system-ui, sans-serif; margin: 0 auto; padding: 16px; max-width: 980px; }
   h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 8px; }
   section { border: 1px solid rgba(128,128,128,.3); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
@@ -22,7 +21,7 @@ enum WebMatrixDictPage {
   input[type=text], input[type=number], input[type=url], textarea, select { box-sizing: border-box; padding: 6px 8px;
     border-radius: 8px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; }
   textarea { width: 100%; min-height: 96px; font-family: ui-monospace, monospace; font-size: max(16px, 1rem); }
-  button { padding: 6px 12px; border-radius: 8px; border: 0; background: #0a84ff; color: #fff; cursor: pointer; }
+  button { padding: 6px 12px; border-radius: 8px; border: 0; background: var(--tint); color: #fff; cursor: pointer; }
   button.secondary { background: rgba(128,128,128,.25); color: inherit; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 6px 0; }
@@ -33,13 +32,13 @@ enum WebMatrixDictPage {
   #view { position: relative; overflow: auto; max-height: 60vh; border: 1px solid rgba(128,128,128,.4); border-radius: 8px; }
   #cv { display: block; image-rendering: pixelated; touch-action: none; cursor: crosshair; }
   #sel { position: absolute; box-sizing: border-box; border: 1px solid #ff453a; box-shadow: 0 0 0 1px rgba(255,255,255,.7); pointer-events: none; }
-  #metaSel { position: absolute; box-sizing: border-box; border: 1px dashed #0a84ff; box-shadow: 0 0 0 1px rgba(255,255,255,.7); pointer-events: none; }
+  #metaSel { position: absolute; box-sizing: border-box; border: 1px dashed var(--tint); box-shadow: 0 0 0 1px rgba(255,255,255,.7); pointer-events: none; }
   #loupe { display: block; image-rendering: pixelated; border: 1px solid rgba(128,128,128,.5); border-radius: 6px; margin: 6px 0; }
   textarea.code { min-height: 9em; }
   #bitCv { display: block; image-rendering: pixelated; max-width: 100%; cursor: pointer; margin: 6px 0; }
   table { border-collapse: collapse; width: 100%; }
   td, th { padding: 4px 6px; border-bottom: 1px solid rgba(128,128,128,.25); text-align: left; }
-  tbody tr { cursor: pointer; } tr.on { background: rgba(10,132,255,.18); }
+  tbody tr { cursor: pointer; } tr.on { background: rgba(0,150,150,.18); }
   #line { width: 100%; }
   /* Danh sách dải màu: mỗi dòng của ô văn bản là một hàng — kéo ⠿ để sắp xếp, chuột phải / chạm giữ để mở menu. */
   #rangeList { list-style: none; margin: 6px 0; padding: 0; border-radius: 9px; }

@@ -255,7 +255,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             measured = textView.bounds.width
             if config.hanging, config.wraps, paragraphs.contains(where: { $0.value.headIndent != headIndent($0.key) }) {
                 paragraphs.removeAll()
-                restyle(NSRange(location: 0, length: storage.length))
+                restyle(NSRange(location: 0, length: storage.length), all: false)
                 painted = NSRange(location: 0, length: 0)
             }
         }
@@ -268,8 +268,10 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         let current = EditorCore.line(starts, at: textView.selectedRange.location)
         let top = textView.textContainerInset.top - textView.contentOffset.y
         var line = EditorCore.line(starts, at: visible.location)
-        let style = NSMutableParagraphStyle()
+        let style = NSMutableParagraphStyle(), font = numberFont, height = config.font.lineHeight
         style.alignment = .right
+        let plain: [NSAttributedString.Key: Any] = [.font: font, .paragraphStyle: style, .foregroundColor: colors.number]
+        let marked = plain.merging([.foregroundColor: colors.currentNumber]) { $1 }
         while line < starts.count {
             let p = starts[line]
             if p > NSMaxRange(visible) { break }
@@ -278,14 +280,11 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
                 rect = manager.lineFragmentRect(forGlyphAt: manager.glyphIndexForCharacter(at: p), effectiveRange: nil)
             } else {
                 rect = manager.extraLineFragmentRect                       // dòng trống cuối văn bản
-                if rect.isEmpty { rect = CGRect(x: 0, y: 0, width: 0, height: config.font.lineHeight) }
+                if rect.isEmpty { rect = CGRect(x: 0, y: 0, width: 0, height: height) }
             }
-            let y = rect.minY + top + (config.font.lineHeight - numberFont.lineHeight) / 2
+            let y = rect.minY + top + (height - font.lineHeight) / 2
             if y > area.maxY { break }
-            (String(line + 1) as NSString).draw(in: CGRect(x: 0, y: y, width: area.width - 6, height: numberFont.lineHeight + 2), withAttributes: [
-                .font: numberFont, .paragraphStyle: style,
-                .foregroundColor: line == current ? colors.currentNumber : colors.number,
-            ])
+            (String(line + 1) as NSString).draw(in: CGRect(x: 0, y: y, width: area.width - 6, height: font.lineHeight + 2), withAttributes: line == current ? marked : plain)
             line += 1
         }
     }
@@ -319,8 +318,8 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         textView.autocapitalizationType = next.capitalize ? .sentences : .none
         textView.keyboardType = .default                 // không ép ASCII: chuỗi/chú thích cần bàn phím tiếng Việt, Trung…
         if first || old.keyRow != next.keyRow || old.readOnly != next.readOnly {
-            textView.inputAccessoryView = next.keyRow && !next.readOnly ? KeyRow(options: next.options) { [weak self] in self?.perform($0) } : nil
-            textView.reloadInputViews()
+            textView.inputAccessoryView = nil
+            if textView.isFirstResponder { addKeyRow(); textView.reloadInputViews() }
         }
         manager.showsInvisibles = next.invisibles
         manager.markFont = next.font
@@ -329,11 +328,17 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         paragraphs.removeAll()
         applyWrapping()
         textView.typingAttributes = base(columns: 0)
-        restyle(NSRange(location: 0, length: storage.length))
+        restyle(NSRange(location: 0, length: storage.length), all: true)
         painted = NSRange(location: 0, length: 0)
         manager.invalidateDisplay(forCharacterRange: NSRange(location: 0, length: storage.length))
         setNeedsLayout()
         scheduleScan(delay: 0)
+    }
+
+    /// About thirty buttons: built when the keyboard comes up, not when the file opens.
+    private func addKeyRow() {
+        guard config.keyRow, !config.readOnly, textView.inputAccessoryView == nil else { return }
+        textView.inputAccessoryView = KeyRow(options: config.options) { [weak self] in self?.perform($0) }
     }
 
     private func applyWrapping() {
@@ -380,20 +385,53 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         [.font: config.font, .foregroundColor: colors.text, .paragraphStyle: paragraph(columns)]
     }
 
-    /// Đặt lại phông/thụt treo/màu nền chữ cho các dòng giao với `range`.
-    private func restyle(_ range: NSRange) {
+    /// Đặt lại phông/thụt treo cho các dòng giao với `range`. `all`: colours and marks too. Without it the text keeps its colours until the next scan has looked at it: the line being
+    /// typed must not turn plain at every key.
+    private func restyle(_ range: NSRange, all: Bool) {
         guard storage.length > 0 else { return }
-        let s = storage.string as NSString
-        var p = EditorCore.lineStart(s, range.location)
+        let known = pending.isEmpty && units.count == storage.length
+        let u = known ? units : Array(storage.string.utf16), lines = known ? starts : EditorCore.lineStarts(u)
+        let hang = config.hanging && config.wraps, last = NSMaxRange(range)
+        var k = EditorCore.line(lines, at: range.location), from = lines[k], columns = -1
+        if all { pair.removeAll { $0 >= from } }                                 // the highlight goes with the old attributes
         storage.beginEditing()
-        while p < s.length {
-            let n = max(p + 1, EditorCore.nextLine(s, p))
-            let columns = config.hanging && config.wraps ? EditorCore.columns(EditorCore.leading(s, p), width: config.options.columns) : 0
-            storage.setAttributes(base(columns: columns), range: NSRange(location: p, length: n - p))
-            p = n
-            if p > NSMaxRange(range) { break }
+        // Lines with the same indent, one after the other, are one write.
+        func write(to end: Int) {
+            guard columns >= 0, end > from else { return }
+            let r = NSRange(location: from, length: end - from), style = base(columns: columns)
+            if all { storage.setAttributes(style, range: r); return }
+            put(.font, config.font, r)
+            put(.paragraphStyle, paragraph(columns), r)
         }
+        while k < lines.count, lines[k] < u.count, lines[k] <= max(last, from) {
+            let next = hang ? EditorCore.indent(u, lines[k], width: config.options.columns) : 0
+            if next != columns { write(to: lines[k]); from = lines[k]; columns = next }
+            k += 1
+        }
+        write(to: k < lines.count ? lines[k] : u.count)
         storage.endEditing()
+    }
+
+    /// Writes an attribute only where it differs: with every write TextKit lays that text out again.
+    private func put(_ key: NSAttributedString.Key, _ value: NSObject, _ r: NSRange) {
+        var p = r.location
+        while p < NSMaxRange(r) {
+            var run = NSRange(location: p, length: 1)
+            let now = storage.attribute(key, at: p, longestEffectiveRange: &run, in: NSRange(location: p, length: NSMaxRange(r) - p)) as? NSObject
+            if now != value { storage.addAttribute(key, value: value, range: run) }
+            p = max(p + 1, NSMaxRange(run))
+        }
+    }
+    /// New characters take over what stands in front of them, a highlighted bracket too.
+    private func clearMarks(_ r: NSRange) {
+        var p = r.location
+        while p < min(NSMaxRange(r), storage.length) {
+            var run = NSRange(location: p, length: 1)
+            if storage.attribute(.backgroundColor, at: p, longestEffectiveRange: &run, in: NSRange(location: p, length: min(NSMaxRange(r), storage.length) - p)) != nil {
+                storage.removeAttribute(.backgroundColor, range: run)
+            }
+            p = max(p + 1, NSMaxRange(run))
+        }
     }
 
     // MARK: văn bản
@@ -458,7 +496,11 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
             range = known ?? EditorCore.changed(before, units)
         }
         version += 1
-        if textView.markedTextRange == nil { restyle(range) }
+        if textView.markedTextRange == nil {
+            let whole = !config.lua || range.length >= storage.length
+            if !whole { clearMarks(now.isEmpty ? range : now.range) }
+            restyle(range, all: whole)
+        }
         updateNaturalWidth()
         painted = NSRange(location: 0, length: 0)
         if gutter.frame.width != gutterWidth { setNeedsLayout() }
@@ -490,14 +532,18 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         guard config.lua, scanned == version, pending.isEmpty, storage.length > 0, textView.markedTextRange == nil else { return }
         let seen = visibleCharacters()
         if painted.length > 0, painted.location <= seen.location, NSMaxRange(painted) >= NSMaxRange(seen) { return }
-        let a = max(0, seen.location - 2000), b = min(storage.length, NSMaxRange(seen) + 2000)
+        var a = max(0, seen.location - 2000)
+        let b = min(storage.length, NSMaxRange(seen) + 2000)
         let area = NSRange(location: a, length: b - a)
         storage.beginEditing()
-        storage.addAttribute(.foregroundColor, value: colors.text, range: area)
         for t in LuaScan.slice(tokens, in: area) {
             let r = NSIntersectionRange(t.range, area)
-            if r.length > 0 { storage.addAttribute(.foregroundColor, value: colors.color(t.kind), range: r) }
+            guard r.length > 0, r.location >= a else { continue }
+            if r.location > a { put(.foregroundColor, colors.text, NSRange(location: a, length: r.location - a)) }
+            put(.foregroundColor, colors.color(t.kind), r)
+            a = NSMaxRange(r)
         }
+        if a < b { put(.foregroundColor, colors.text, NSRange(location: a, length: b - a)) }
         storage.endEditing()
         painted = area
     }
@@ -505,15 +551,13 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private func markPair() {
         // UITextView reports the selection change BEFORE the text change: tokens and positions still belong to the old text and would write out of bounds. Wait for textViewDidChange.
         guard pending.isEmpty else { return }
-        for i in pair where i < storage.length { storage.removeAttribute(.backgroundColor, range: NSRange(location: i, length: 1)) }
-        pair = []
-        guard config.lua, scanned == version, textView.isFirstResponder, textView.selectedRange.length == 0,
-              textView.markedTextRange == nil,
-              let p = EditorCore.bracketPair(units, tokens: tokens, caret: textView.selectedRange.location) else { return }
-        for i in [p.0, p.1] where i < storage.length {
-            storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.35), range: NSRange(location: i, length: 1))
-            pair.append(i)
-        }
+        var next: [Int] = []
+        if config.lua, scanned == version, textView.isFirstResponder, textView.selectedRange.length == 0, textView.markedTextRange == nil,
+           let p = EditorCore.bracketPair(units, tokens: tokens, caret: textView.selectedRange.location) { next = [p.0, p.1].filter { $0 < storage.length } }
+        guard next != pair else { return }
+        for i in pair where i < storage.length && !next.contains(i) { storage.removeAttribute(.backgroundColor, range: NSRange(location: i, length: 1)) }
+        for i in next where !pair.contains(i) { storage.addAttribute(.backgroundColor, value: UIColor.systemYellow.withAlphaComponent(0.35), range: NSRange(location: i, length: 1)) }
+        pair = next
     }
 
     private func reportSelection() {
@@ -588,6 +632,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         reportSelection()
     }
 
+    func textViewShouldBeginEditing(_ view: UITextView) -> Bool { addKeyRow(); return true }
     func textViewDidBeginEditing(_ view: UITextView) { onBegin?(); markPair() }
     func textViewDidEndEditing(_ view: UITextView) { markPair() }
 

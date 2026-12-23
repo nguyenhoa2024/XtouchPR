@@ -14,6 +14,7 @@ enum UIUserInterfaceStyle { case unspecified, light, dark }
 final class UIFont: NSObject { let pointSize: CGFloat; enum Weight { case regular, medium }
     init(size: CGFloat) { pointSize = size }; convenience init?(name: String, size: CGFloat) { self.init(size: size) }
     static func monospacedSystemFont(ofSize s: CGFloat, weight: Weight) -> UIFont { UIFont(size: s) }
+    override func isEqual(_ o: Any?) -> Bool { (o as? UIFont)?.pointSize == pointSize }
     static func monospacedDigitSystemFont(ofSize s: CGFloat, weight: Weight) -> UIFont { UIFont(size: s) }
     var lineHeight: CGFloat { pointSize * 1.2 } }
 extension NSAttributedString.Key { static let font = Self(rawValue: "font"), foregroundColor = Self(rawValue: "fg"), backgroundColor = Self(rawValue: "bg"), paragraphStyle = Self(rawValue: "ps") }
@@ -26,6 +27,8 @@ struct UIEdgeInsets { var top: CGFloat = 0, left: CGFloat = 0, bottom: CGFloat =
 final class NSTextContainer { var size: CGSize; var widthTracksTextView = false, lineBreakMode = NSLineBreakMode.byWordWrapping, lineFragmentPadding: CGFloat = 5; init(size: CGSize) { self.size = size } }
 protocol NSTextStorageDelegate: AnyObject { func textStorage(_ s: NSTextStorage, didProcessEditing: NSTextStorage.EditActions, range: NSRange, changeInLength: Int) }
 var rangeExceptions = 0
+/// How often attributes were written and over how many characters: real TextKit lays all of them out again.
+var writes = 0, written = 0
 final class NSTextStorage {
     struct EditActions: OptionSet { let rawValue: Int; static let editedAttributes = Self(rawValue: 1), editedCharacters = Self(rawValue: 2) }
     weak var delegate: NSTextStorageDelegate?
@@ -35,13 +38,21 @@ final class NSTextStorage {
     func addLayoutManager(_ m: NSLayoutManager) { m.textStorage = self }
     func beginEditing() {}; func endEditing() {}
     private func ok(_ r: NSRange, _ f: String) -> Bool { if r.location < 0 || NSMaxRange(r) > length { rangeExceptions += 1; print("  !!! NSRangeException: \(f) \(r) với độ dài \(length) -> ứng dụng SẬP"); return false }; return true }
-    func setAttributes(_ a: [NSAttributedString.Key: Any], range r: NSRange) { guard ok(r, "setAttributes") else { return }; for i in r.location ..< NSMaxRange(r) { attrs[i] = a } }
-    func addAttribute(_ k: NSAttributedString.Key, value: Any, range r: NSRange) { guard ok(r, "addAttribute(\(k.rawValue))") else { return }; for i in r.location ..< NSMaxRange(r) { attrs[i][k] = value } }
-    func removeAttribute(_ k: NSAttributedString.Key, range r: NSRange) { guard ok(r, "removeAttribute") else { return }; for i in r.location ..< NSMaxRange(r) { attrs[i][k] = nil } }
+    func setAttributes(_ a: [NSAttributedString.Key: Any], range r: NSRange) { guard ok(r, "setAttributes") else { return }; writes += 1; written += r.length; for i in r.location ..< NSMaxRange(r) { attrs[i] = a } }
+    func addAttribute(_ k: NSAttributedString.Key, value: Any, range r: NSRange) { guard ok(r, "addAttribute(\(k.rawValue))") else { return }; writes += 1; written += r.length; for i in r.location ..< NSMaxRange(r) { attrs[i][k] = value } }
+    func removeAttribute(_ k: NSAttributedString.Key, range r: NSRange) { guard ok(r, "removeAttribute") else { return }; writes += 1; written += r.length; for i in r.location ..< NSMaxRange(r) { attrs[i][k] = nil } }
     func replace(_ r: NSRange, _ t: String, _ typing: [NSAttributedString.Key: Any]) {
         ns.replaceCharacters(in: r, with: t); string = ns as String
         let n = t.utf16.count; attrs.replaceSubrange(r.location ..< NSMaxRange(r), with: Array(repeating: typing, count: n))
         delegate?.textStorage(self, didProcessEditing: [.editedCharacters, .editedAttributes], range: NSRange(location: r.location, length: n), changeInLength: n - r.length)
+    }
+    func attribute(_ k: NSAttributedString.Key, at i: Int, longestEffectiveRange run: UnsafeMutablePointer<NSRange>?, in limit: NSRange) -> Any? {
+        guard ok(NSRange(location: i, length: 1), "attribute"), ok(limit, "attribute") else { return nil }
+        func same(_ j: Int) -> Bool { let a = attrs[i][k] as? NSObject, b = attrs[j][k] as? NSObject; return a == b }
+        var a = i, b = i + 1
+        while a > limit.location, same(a - 1) { a -= 1 }; while b < NSMaxRange(limit), same(b) { b += 1 }
+        run?.pointee = NSRange(location: a, length: b - a)
+        return attrs[i][k]
     }
     func marked(_ k: NSAttributedString.Key) -> [Int] { attrs.indices.filter { attrs[$0][k] != nil } }
 }
@@ -51,7 +62,7 @@ class NSLayoutManager {
     func drawGlyphs(forGlyphRange: NSRange, at: CGPoint) {}
     func characterRange(forGlyphRange r: NSRange, actualGlyphRange: UnsafeMutablePointer<NSRange>?) -> NSRange { r }
     func glyphIndexForCharacter(at i: Int) -> Int { i }
-    func glyphRange(forBoundingRect: CGRect, in: NSTextContainer) -> NSRange { NSRange(location: 0, length: numberOfGlyphs) }
+    func glyphRange(forBoundingRect: CGRect, in: NSTextContainer) -> NSRange { NSRange(location: 0, length: min(UITextView.shownCharacters, numberOfGlyphs)) }
     func lineFragmentRect(forGlyphAt i: Int, effectiveRange: UnsafeMutablePointer<NSRange>?) -> CGRect { .zero }
     func location(forGlyphAt: Int) -> CGPoint { .zero }; var extraLineFragmentRect: CGRect { .zero }
     func invalidateDisplay(forCharacterRange: NSRange) {}
@@ -65,7 +76,7 @@ class UIView: UIResponder { enum ContentMode { case redraw }
 class UIScrollView: UIView { var contentOffset = CGPoint.zero, contentSize = CGSize.zero, alwaysBounceVertical = false, alwaysBounceHorizontal = false, showsHorizontalScrollIndicator = true }
 struct UIKeyModifierFlags: OptionSet { let rawValue: Int; static let command = Self(rawValue: 1), shift = Self(rawValue: 2), alternate = Self(rawValue: 4) }
 final class UIKeyCommand { init(input: String, modifierFlags: UIKeyModifierFlags, action: Selector) {}; var discoverabilityTitle = "", wantsPriorityOverSystemBehavior = false; static let inputUpArrow = "", inputDownArrow = "" }
-protocol UITextViewDelegate: AnyObject { func textView(_ v: UITextView, shouldChangeTextIn: NSRange, replacementText: String) -> Bool; func textViewDidChange(_ v: UITextView); func textViewDidChangeSelection(_ v: UITextView); func textViewDidBeginEditing(_ v: UITextView); func textViewDidEndEditing(_ v: UITextView) }
+protocol UITextViewDelegate: AnyObject { func textView(_ v: UITextView, shouldChangeTextIn: NSRange, replacementText: String) -> Bool; func textViewDidChange(_ v: UITextView); func textViewDidChangeSelection(_ v: UITextView); func textViewShouldBeginEditing(_ v: UITextView) -> Bool; func textViewDidBeginEditing(_ v: UITextView); func textViewDidEndEditing(_ v: UITextView) }
 final class UndoStack { var undos: [() -> Void] = [], redos: [() -> Void] = []; func removeAllActions() { undos = []; redos = [] }; func undo() { undos.popLast()?() }; func redo() { redos.popLast()?() } }
 struct UITextPosition { let i: Int }; struct UITextRange { let r: NSRange }
 enum YesNo { case yes, no, `default` }; enum Caps { case none, sentences }; enum KBType { case `default` }
@@ -77,7 +88,10 @@ class UITextView: UIScrollView {
     var isEditable = true, isSelectable = true, textContainerInset = UIEdgeInsets(), typingAttributes: [NSAttributedString.Key: Any] = [:]
     var smartQuotesType = YesNo.default, smartDashesType = YesNo.default, smartInsertDeleteType = YesNo.default, autocorrectionType = YesNo.default, spellCheckingType = YesNo.default, autocapitalizationType = Caps.sentences, keyboardType = KBType.default
     private let undoStack = UndoStack(); override var undoManager: UndoStack? { undoStack }
-    private var sel = NSRange()
+    // New text takes the attributes of the character in front of it, as in UIKit.
+    private var sel = NSRange() { didSet { let i = min(sel.location, textStorage.length) - 1; if textStorage.length > 0 { typingAttributes = textStorage.attrs[max(0, i)] } } }
+    @discardableResult override func becomeFirstResponder() -> Bool { guard delegate?.textViewShouldBeginEditing(self) ?? true else { return false }; isFirstResponder = true; delegate?.textViewDidBeginEditing(self); return true }
+    static var shownCharacters = Int.max              // on the screen, from the start of the text
     var selectedRange: NSRange { get { sel } set { sel = newValue; delegate?.textViewDidChangeSelection(self) } }
     var marked: NSRange?; var markedTextRange: UITextRange? { marked.map { UITextRange(r: $0) } }
     func unmarkText() { marked = nil }

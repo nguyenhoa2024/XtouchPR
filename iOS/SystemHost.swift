@@ -101,13 +101,13 @@ enum SystemHost {
 }
 
 /// Keeps this app running after the user or a script opens another application: iOS suspends a background application unless it plays audio, so silence is played
-/// while a script runs or remote access is on. Mixes with other audio. Main thread only.
+/// while a script runs or remote access is on. Mixes with other audio. Called on the main thread; opening an audio session can take 100 ms and more, so that happens on `queue`.
 final class BackgroundKeeper {
     static let shared = BackgroundKeeper()
-    private var player: AVAudioPlayer?
-    private var watching = false
     enum Reason { case script, web }
-    private var reasons: Set<Reason> = []
+    private var reasons: Set<Reason> = [], watching = false                  // main
+    private let queue = DispatchQueue(label: "vn.moc.keeper", qos: .userInitiated)
+    private var player: AVAudioPlayer?, on = false                           // `queue`
 
     /// One second of silence, 8 kHz mono 16 bit.
     private static let silence: Data = {
@@ -119,14 +119,20 @@ final class BackgroundKeeper {
         return d
     }()
 
-    func begin(_ r: Reason) { reasons.insert(r); watch(); play() }
+    func begin(_ r: Reason) {
+        reasons.insert(r)
+        watch()
+        queue.async { [self] in on = true; play() }
+    }
     func end(_ r: Reason) {
         reasons.remove(r)
-        if reasons.isEmpty { player?.stop(); player = nil }
+        guard reasons.isEmpty else { return }
+        queue.async { [self] in on = false; player?.stop(); player = nil }
     }
 
-    private func play() {
-        guard !reasons.isEmpty else { return }
+    /// Already playing (remote access is on): starting a script costs nothing.
+    private func play(again: Bool = false) {
+        guard on, again || player?.isPlaying != true else { return }
         do {
             try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
             try AVAudioSession.sharedInstance().setActive(true)
@@ -140,8 +146,12 @@ final class BackgroundKeeper {
         watching = true
         for name in [AVAudioSession.interruptionNotification, AVAudioSession.mediaServicesWereResetNotification, UIApplication.didEnterBackgroundNotification] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
-                if note.name == AVAudioSession.mediaServicesWereResetNotification { BackgroundKeeper.shared.player = nil }
-                BackgroundKeeper.shared.play()
+                let keeper = BackgroundKeeper.shared, name = note.name
+                if name == UIApplication.didEnterBackgroundNotification { keeper.queue.sync { keeper.play(again: true) }; return }      // plays before iOS may suspend the app
+                keeper.queue.async {
+                    if name == AVAudioSession.mediaServicesWereResetNotification { keeper.player = nil }
+                    keeper.play(again: true)
+                }
             }
         }
     }
