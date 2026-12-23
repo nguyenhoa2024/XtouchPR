@@ -2,7 +2,7 @@
    python3 tests/shell_compare.py <engine> [suite…] [--seed N] [--count N] [--show N] [--cmd TEXT | --bash TEXT]
 Both sides run in a box of their own (bwrap) at the same path; only that folder can be written, there is no network and no other process. The box of the engine has no program folders, like a phone:
 /usr/bin, /bin, /usr/sbin and /usr/local/bin are empty there, so whatever works is a command of ours. Fixed cases: tests/shell_cases.txt. Random cases: tests/shell_random.py."""
-import argparse, json, os, re, shutil, struct, subprocess, sys, tempfile
+import argparse, json, os, re, shutil, struct, subprocess, sys, tempfile, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -22,7 +22,8 @@ for n, (shell, cmd) in enumerate(json.load(open("cases.json"))):
 '''
 ENGINE = r'''
 local base = file.currentdir()
-local data, at, n = file.reads(base .. '/cases.bin'), 1, 0
+local data = file.reads(base .. '/cases.bin')
+local n, at = string.unpack('<I4', data)
 local put = io.open(base .. '/results.bin', 'wb')
 while at <= #data do
   local cmd cmd, at = string.unpack('<s4', data, at)
@@ -60,25 +61,34 @@ def run(cases):
         ref, our = tmp / "ref", tmp / "our"
         for d in (ref, our): (d / "c").mkdir(parents=True)
         (ref / "cases.json").write_text(json.dumps(cases))
-        (our / "cases.bin").write_bytes(b"".join(struct.pack("<I", len(b)) + b for b in (quoted(*c).encode() for c in cases)))
         (our / "run.lua").write_text(ENGINE)
         shutil.copy(ARGS.engine, our / "engine")
         r = subprocess.run([*box(ref, False), "/usr/bin/python3", "-I", "-c", REFERENCE], capture_output=True, stdin=subprocess.DEVNULL)
         want = [json.loads(l) for l in r.stdout.decode().splitlines()]
         if len(want) != len(cases): sys.exit("the reference stopped: " + r.stderr.decode()[-2000:])
-        env = {"LC_ALL": "C", "PATH": "/usr/bin:/bin", "HOME": WORK, "TMPDIR": WORK, "MOC_NO_SHELL": "1"}
-        try: r = subprocess.run([*box(our, True), WORK + "/engine", WORK, WORK + "/run.lua"], env=dict(os.environ, **env), capture_output=True, stdin=subprocess.DEVNULL, timeout=60 + len(cases) / 10)
-        except subprocess.TimeoutExpired as e: r = e
-        data = (our / "results.bin").read_bytes() if (our / "results.bin").exists() else b""
-        at, got = 0, []
-        while at < len(data):
-            code, n = struct.unpack_from("<iI", data, at); at += 8
-            out = data[at:at + n]; at += n
-            n, = struct.unpack_from("<I", data, at); at += 4
-            got.append((code, out.decode("latin1"), data[at:at + n].decode("latin1"))); at += n
-        if len(got) != len(cases):
-            print("the engine stopped in case %d: %r\n%s" % (len(got), cases[len(got)], (r.stdout or b"")[-1500:].decode("latin1") + (r.stderr or b"")[-1500:].decode("latin1")))
-            got += [(-3, "", "stopped")] * (len(cases) - len(got))
+        env = dict(os.environ, LC_ALL="C", PATH="/usr/bin:/bin", HOME=WORK, TMPDIR=WORK, MOC_NO_SHELL="1")
+        texts, got = [quoted(*c).encode() for c in cases], []
+        while len(got) < len(cases):                                     # a case that hangs or kills the engine is noted, the next run goes on behind it
+            rest, results_file = texts[len(got):], our / "results.bin"
+            (our / "cases.bin").write_bytes(struct.pack("<I", len(got)) + b"".join(struct.pack("<I", len(b)) + b for b in rest))
+            results_file.write_bytes(b"")
+            log = open(tmp / "log", "wb+")
+            p = subprocess.Popen([*box(our, True), WORK + "/engine", WORK, WORK + "/run.lua"], env=env, stdout=log, stderr=log, stdin=subprocess.DEVNULL)
+            size, since = 0, time.monotonic()
+            while p.poll() is None:
+                time.sleep(0.05)
+                now = results_file.stat().st_size
+                if now != size: size, since = now, time.monotonic()
+                elif time.monotonic() - since > (8 if size else 90): p.kill(); p.wait()        # hbt runs tests of its own first
+            data, at, before = results_file.read_bytes(), 0, len(got)
+            while at < len(data):
+                code, n = struct.unpack_from("<iI", data, at); at += 8
+                out = data[at:at + n]; at += n
+                n, = struct.unpack_from("<I", data, at); at += 4
+                got.append((code, out.decode("latin1"), data[at:at + n].decode("latin1"))); at += n
+            if len(got) < len(cases):
+                log.seek(0); got.append((-3, "", "stopped: " + log.read()[-600:].decode("latin1")))
+                if len(got) == before + 1 and before == 0 and len(cases) > 1 and "HANDBOOK" not in got[-1][2] and size == 0 and p.returncode not in (-9, 137): sys.exit("the engine does not start: " + got[-1][2])
         for d in (ref, our): subprocess.run(["chmod", "-R", "u+rwX", str(d / "c")])
         for n in range(len(cases)): results.append(((*want[n], files(ref / "c" / str(n))), (*got[n], files(our / "c" / str(n)))))
     return results

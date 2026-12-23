@@ -511,7 +511,7 @@ static int regex_find(lua_State *L) {
     return groups + 1;
 }
 int moc_std_regex(lua_State *L) {
-    size_t len; const char *pat = luaL_checklstring(L, 1, &len), *dialect = luaL_optstring(L, 5, "");
+    lua_settop(L, 5); size_t len; const char *pat = luaL_checklstring(L, 1, &len), *dialect = luaL_optstring(L, 5, "");
     Regex *r = lua_newuserdatauv(L, sizeof *r, 0); memset(r, 0, sizeof *r);
     if (luaL_newmetatable(L, "moc.shell.regex")) { lua_pushcfunction(L, regex_gc); lua_setfield(L, -2, "__gc"); }
     lua_setmetatable(L, -2);

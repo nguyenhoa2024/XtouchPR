@@ -2091,3 +2091,13 @@ e
 --- bash
 echo $LINENO
 echo $LINENO; echo ${BASH_VERSION%%.*} $BASH_VERSINFO; echo $0; echo $-; echo ${PIPESTATUS[0]}; false | true; echo ${PIPESTATUS[@]}
+=== sh patterns
+x='a\'; echo "[${x#$x}]" "[${x#"$x"}]"; case 'a\' in $x) echo m;; *) echo n;; esac; case 'a\' in "$x") echo m;; *) echo n;; esac; case 'a' in $x) echo m;; *) echo n;; esac
+x='\a'; case a in $x) echo m;; *) echo n;; esac; case '\a' in $x) echo m;; *) echo n;; esac; echo "[${x#$x}]" "[${x#\\a}]" "[${x#\a}]"
+x='a\*'; case 'a*' in $x) echo m;; *) echo n;; esac; case 'a\*' in $x) echo m;; *) echo n;; esac; case 'a\b' in $x) echo m;; *) echo n;; esac
+echo > 'a*'; echo > 'a\b'; echo > ab; x='a\*'; echo $x; x='a\\*'; echo $x; x='a*\'; echo $x; x='\a*'; echo $x; echo a\\*
+x='[a\]b]'; case ']' in $x) echo m;; *) echo n;; esac; case 'a' in $x) echo m;; *) echo n;; esac; case 'ab]' in $x) echo m;; *) echo n;; esac
+case a in [^b]) echo m;; *) echo n;; esac; case '^' in [^b]) echo m;; *) echo n;; esac; case b in [^b]) echo m;; *) echo n;; esac; case - in [a-]) echo m;; esac; case b in [c-a]) echo m;; *) echo n;; esac; case ']' in []a]) echo m;; esac; case '[' in [) echo m;; esac; case '[a' in [a) echo m;; esac
+printf '<%s>' "$@"; printf '<%s>' "$@$@"; printf '<%s>' "a$@"; printf '<%s>' ""$@""; printf '<%s>' "${x+$@}"; printf '<%s>' "$@ " x
+n=3; echo $((n&=(n+=2))) $n; echo $((n-=n+1))
+echo old > f; { ( echo a ) 2> f; } > g; cat f g

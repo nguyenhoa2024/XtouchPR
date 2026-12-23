@@ -105,7 +105,7 @@ function L.parser(src, st, line)                                         -- -> f
   end
   local function braces(w, mode)                                         -- at "{" after "$"
     local q = mode ~= 'b'
-    local p, inner = { q = q }, q and 'd' or 'b'
+    local p, inner = { q = q }, q and (mode == 'h' and 'h' or 'd') or 'b'
     w[#w + 1] = p
     i = i + 1 bnl()
     local c = sub(src, i, i)
@@ -205,7 +205,7 @@ function L.parser(src, st, line)                                         -- -> f
             local z = find(src, "'", i + 1, true) quoted = true
             if not z then local at = line count(i, n) syntax { 'Unterminated quoted string', close = "'", at = at } end
             count(i, z) lit(w, sub(src, i + 1, z - 1), true) i = z + 1
-          elseif c == '"' then i = i + 1 quoted = true if byte(src, i) == 34 then i = i + 1 lit(w, '', true) else local r = regexword regexword = false parts(w, 'd') regexword = r end
+          elseif c == '"' then i = i + 1 quoted = true if byte(src, i) == 34 then i = i + 1 lit(w, '', true) else local r, k = regexword, #w regexword = false parts(w, 'd') regexword = r if not bash and w[k + 2] then lit(w, '', true) end end
           elseif mode == 'i' then level = level + (c == '[' and 1 or -1) lit(w, c, false) i = i + 1
           elseif regexword and c == '(' then level = level + 1 lit(w, c, false) i = i + 1
           elseif regexword and c == ')' and level > 0 then level = level - 1 lit(w, c, false) i = i + 1
@@ -213,7 +213,7 @@ function L.parser(src, st, line)                                         -- -> f
           else return end
         elseif c == '"' then
           i = i + 1
-          if close then inner = not inner elseif mode == 'd' then return elseif mode == 'h' then lit(w, '"', true) end
+          if close then inner = not inner elseif mode == 'd' then return elseif mode == 'h' or not bash then lit(w, '"', true) end      -- dash keeps it in $((…))
         elseif c == '}' then i = i + 1 if not inner then return c end lit(w, c, true)
         elseif c == '(' then i = i + 1 level = level + 1 lit(w, c, true)
         else                                                             -- ")" of an arithmetic expression
@@ -503,8 +503,8 @@ function L.parser(src, st, line)                                         -- -> f
         local arm = {}
         if t == '(' then readtoken() end
         while true do
-          if last ~= 'word' and not (last and KEYWORD[last]) then unexpected(last ~= ')' and last ~= '|' and ')' or nil) end
-          arm[#arm + 1] = wd
+          if bash and last ~= 'word' and not KEYWORD[last] then unexpected(')') end      -- dash takes whatever comes
+          arm[#arm + 1] = wd or {}
           if readtoken() ~= '|' then break end
           readtoken()
         end
@@ -543,9 +543,13 @@ function L.parser(src, st, line)                                         -- -> f
     else unexpected() end
     if close and readtoken(true) ~= close then unexpected(close) end
     local redir
-    while readtoken(true, false, true) == 'redir' do redir = redir or {} redir[#redir + 1] = target(rd) end
+    while readtoken(not redir, false, not redir) == 'redir' do redir = redir or {} redir[#redir + 1] = target(rd) end      -- behind the first one there are no keywords
     pushed = true
     if node.t == 'sub' then node.redir = redir return node end
+    if redir and node.t == 'group' and not bash then                     -- as dash: { (…) 2>a; } >b forgets 2>a, the braces leave no node of their own
+      local b = node.body while b and b.t == 'group' do b = b.body end
+      if b and b.t == 'sub' then b.redir = redir return node end
+    end
     if redir then return { t = 'redir', line = at, redir = redir, body = node } end
     return node
   end
@@ -726,7 +730,7 @@ local compiled, ncompiled = {}, 0
 local function calculator(text, bash)
   local key = bash and '\1' .. text or text
   local f = compiled[key] if f then return f end
-  local s, i, tok, val, from = gsub(text, '\\\n', ''), 1, nil, nil, 1
+  local s, i, tok, val, from, head = gsub(text, '\\\n', ''), 1, nil, nil, 1, 0
   local function bad(st, what, at)
     if bash then
       st.line = st.line
@@ -789,15 +793,15 @@ local function calculator(text, bash)
   local function primary()
     if tok == 'num' then local v = val lex() return function() return v end end
     if tok == 'name' then
-      local name = val lex()
+      local name, first = val, from == head lex()
       local read, write = place(name)
       if tok == '++' or tok == '--' then local d = tok == '++' and 1 or -1 lex() return function(st) local v = read(st) write(st, v + d) return v end end
       local o = tok
-      if o == '=' or (#o > 1 and sub(o, -1) == '=' and not PRIORITY[o]) then
-        lex() local rest = ternary(true)
+      if first and (o == '=' or (#o > 1 and sub(o, -1) == '=' and not PRIORITY[o])) then
+        lex() local rest = ternary()
         if o == '=' then return function(st) local v = rest(st) write(st, v) return v end end
         local op = sub(o, 1, -2) local fn = BINARY[op]
-        return function(st) local a, b = read(st), rest(st) if b == 0 and (op == '/' or op == '%') then bad(st, 'division by zero', '0') end a = fn(a, b) write(st, a) return a end
+        return function(st) local a, b if bash then a, b = read(st), rest(st) else b = rest(st) a = read(st) end if b == 0 and (op == '/' or op == '%') then bad(st, 'division by zero', '0') end a = fn(a, b) write(st, a) return a end
       end
       return read
     end
@@ -828,11 +832,12 @@ local function calculator(text, bash)
       else local fn = BINARY[o] a = function(st) return fn(x(st), b(st)) end end
     end
   end
-  function ternary()
+  function ternary(third)
+    head = third and 0 or from                                           -- only the first name of an expression can be assigned to
     local a = binary(1)
     if tok ~= '?' then return a end
     lex() local b = expression() if tok ~= ':' then stop("expecting ':'") end
-    lex() local c = ternary()
+    lex() local c = ternary(true)
     return function(st) if a(st) ~= 0 then return b(st) end return c(st) end
   end
   function expression()
@@ -842,7 +847,7 @@ local function calculator(text, bash)
   end
   local ok, e = pcall(function()
     lex()
-    if tok == 'eof' and find(s, '^%s*$') then return function() return 0 end end
+    if tok == 'eof' and bash then return function() return 0 end end
     local e = expression()
     if tok ~= 'eof' then stop(bash and (tok == '=' or #tok > 1 and sub(tok, -1) == '=') and 'attempted assignment to non-variable' or 'expecting EOF') end
     return e
@@ -968,9 +973,9 @@ local function ifs_of(st)
   for c in gmatch(s, '.') do f[byte(c)] = true end f[0] = true
   st.ifs = f return f
 end
-local function home(st, s, k)                                            -- "~", "~/x" at position k of s -> replacement of "~…", rest
-  local user, rest = match(s, '^~([^/:]*)(.*)$', k)
-  if not user then return end
+local function home(st, s, colon, last)                                   -- "~", "~/x" at the beginning of s -> replacement of "~…", rest. colon: ":" ends it too; last: nothing follows the text
+  local user, rest = match(s, colon and '^~([^/:]*)(.*)$' or '^~([^/]*)(.*)$')
+  if rest == '' and not last then return end
   if user == '' then local h = get(st, 'HOME') return h, rest end
   if user == 'root' or user == 'mobile' then return user == 'root' and '/var/root' or '/var/mobile', rest end
   if user == '+' and st.bash then return L.pwd(st), rest end
@@ -986,10 +991,15 @@ local function single(st, w, vartilde)                                   -- one 
 end
 local function aspattern(st, w)                                          -- a text in which quoted characters have a "\" in front
   local n = #w
-  if n == 1 and w[1].s and not w[1].q and byte(w[1].s) ~= 126 then return w[1].s end
-  local buf, t = { n = 0 }, {} run_parts(st, w, buf, false, 'w')
-  for k = 1, buf.n, 2 do t[#t + 1] = buf[k + 1] == 1 and gsub(buf[k], '[]*?[\\!^%-]', '\\%0') or buf[k] end
-  return concat(t)
+  local p
+  if n == 1 and w[1].s and not w[1].q and byte(w[1].s) ~= 126 then p = w[1].s
+  else
+    local buf, t = { n = 0 }, {} run_parts(st, w, buf, false, 'w')
+    for k = 1, buf.n, 2 do t[#t + 1] = buf[k + 1] == 1 and gsub(buf[k], '[]*?[\\!^%-]', '\\%0') or buf[k] end
+    p = concat(t)
+  end
+  if byte(p, #p) == 92 and not st.bash and #match(p, '\\*$') % 2 == 1 then return '[^\1-\255]' end        -- dash: a pattern that ends with an open "\" fits nothing
+  return p
 end
 local function substitute(st, body)                                      -- $(…)
   if not body then st.subcode = 0 return '' end
@@ -1108,7 +1118,7 @@ local function variable(st, p, buf, full, mode)
     if op == '+' and empty then if q then put(buf, '', 1) end return end
     if op == '+' or op == '-' and empty then
       local n = buf.n run_parts(st, p.w, buf, full, full and 'x' or 'w', not q)
-      if q and buf.n == n and not (p.w[1] and p.w[1].v == '@') then put(buf, '', 1) end
+      if q and buf.n == n and not (st.bash and p.w[1] and p.w[1].v == '@') then put(buf, '', 1) end
       return
     end
     if empty then
@@ -1139,13 +1149,13 @@ function run_parts(st, w, buf, full, mode, split)
       if p.q then put(buf, s, 1)
       else
         if find(s, '~', 1, true) and mode then
-          if k == 1 and byte(s) == 126 and (find(s, '[/:]') and (mode == 'v' or not find(s, '^~[^/]*:')) or #w == 1 or find(s, '/', 1, true)) then local h, rest = home(st, s, 1) if h then put(buf, h, 1) s = rest end end
+          if k == 1 and byte(s) == 126 then local h, rest = home(st, s, mode == 'v', #w == 1) if h then put(buf, h, 1) s = rest end end
           if mode == 'v' then
             local from = 1
             while true do
               local at = find(s, ':~', from, true) if not at then break end
-              local h, rest = home(st, s, at + 1)
-              if h and (rest ~= '' or k == #w) then put(buf, sub(s, 1, at), 0) put(buf, h, 1) s = rest from = 1 else from = at + 2 end
+              local h, rest = home(st, sub(s, at + 1), true, k == #w)
+              if h then put(buf, sub(s, 1, at), 0) put(buf, h, 1) s = rest from = 1 else from = at + 2 end
             end
           end
         end
@@ -1284,6 +1294,8 @@ function L.chdir(st, dir, logical) if not lfs.chdir(dir) then return false end c
 -- A Reader is an input that is read piece by piece: a text (chunk), a file, or the output of a command that runs in a coroutine and goes on only when more is wanted.
 local Reader = {} Reader.__index = Reader
 L.Reader = Reader
+-- What a coroutine hands up as a table is not output of its own: {wake = moment} a background job sleeps, {to = coroutine, s = text} a text for the pipe of one further out.
+local function relay(v) if v.to == coroutine.running() then coroutine.yield(v.s) else coroutine.yield(v) end end
 function L.reader(s) return setmetatable({ chunk = s ~= '' and s or nil, pos = 1 }, Reader) end
 function Reader:resume()                                                 -- -> a piece, nil at the end
   local co, here = self.co, cwd
@@ -1291,7 +1303,7 @@ function Reader:resume()                                                 -- -> a
     local ok, v = coroutine.resume(co)
     go(here)
     if not ok then error(v, 0) end
-    if type(v) == 'table' then coroutine.yield(v)                        -- a command of a background job sleeps
+    if type(v) == 'table' then relay(v)
     elseif coroutine.status(co) ~= 'dead' and v and v ~= '' then return v end
   end
 end
@@ -1348,18 +1360,18 @@ function Reader:all()
 end
 
 -- ---------- output files ----------
-local dirty, anydirty = {}, false                                        -- files with something in the buffer: written before a command runs that could look at them
-local function flush() if anydirty then for f in next, dirty do f:flush() end dirty, anydirty = {}, false end end
+local dirty                                                              -- the file with something in its buffer (only one at a time, so the order on disk is right): written before a command runs that could look at it
+local function flush() if dirty then local f = dirty dirty = nil f:flush() end end
 L.flush = flush
 local targets = setmetatable({}, { __mode = 'k' })                       -- writer -> path (cat: "input file is output file")
 L.targets = targets
 local function nothing() end
 local Guard = { __close = function(g)
   if g.st then g.st.fds = g.old end
-  for k = 1, #g do local f = g[k] dirty[f] = nil f:close() end
+  for k = 1, #g do local f = g[k] if dirty == f then dirty = nil elseif dirty then flush() end f:close() end
 end }
 local function writer(f, name)
-  local function w(s) if s ~= '' then local ok, e = f:write(s) if ok then dirty[f] = true anydirty = true else return nil, e end end return true end
+  local function w(s) if s ~= '' then if dirty ~= f then flush() dirty = f end local ok, e = f:write(s) if not ok then return nil, e end end return true end
   targets[w] = name return w
 end
 local function reason(e, code, opening)
@@ -1437,7 +1449,7 @@ local function child(t) return setmetatable({}, { __index = t }) end
 function sub_state(st)
   local opt = {} for k, v in next, st.opt do opt[k] = v end
   return { var = child(st.var), exp = child(st.exp), ro = st.ro and child(st.ro), int = st.int, funcs = child(st.funcs), alias = child(st.alias), hashed = child(st.hashed), opt = opt, traps = child(st.ignored or {}), ignored = st.ignored, args = st.args, zero = st.zero, bash = st.bash,
-    shopt = st.shopt, code = st.code, line = st.line, depth = st.depth, calls = st.calls, cmdname = st.cmdname, fds = st.fds, root = st.root, script = st.script, cwd = st.cwd, logical = st.logical, bg = st.bg, locals = st.locals, funcname = st.funcname, jobs = {}, lastjob = st.lastjob,
+    shopt = st.shopt, code = st.code, line = st.line, depth = st.depth, calls = st.calls, cmdname = st.cmdname, fds = st.fds, root = st.root, script = st.script, cwd = st.cwd, logical = st.logical, bg = st.bg, locals = st.locals and {}, funcname = st.funcname, jobs = {}, lastjob = st.lastjob,
     loops = st.loops, loopsource = st.loopsource, optpos = st.optpos, posix = st.posix, sub = true }
 end
 local function leave(st, code)                                           -- the end of a shell: trap … EXIT
@@ -1626,7 +1638,7 @@ local function drain(r)                                                  -- the 
   while coroutine.status(co) == 'suspended' and room > 0 do
     ok, v = coroutine.resume(co)
     if not ok then break end
-    if type(v) == 'table' then coroutine.yield(v) elseif v then room = room - #v end
+    if type(v) == 'table' then relay(v) elseif v then room = room - #v end
   end
   if coroutine.status(co) == 'suspended' then coroutine.close(co) end
   go(here)
@@ -1638,9 +1650,13 @@ function EX.pipe(st, n, tested)
     local s, node = sub_state(st), n[k]
     local fds = {} for x, v in next, st.fds do fds[x] = v end
     fds[0] = data
-    fds[1] = function(x) if x ~= '' then coroutine.yield(x) go(s.cwd) end return true end
+    local co
+    fds[1] = function(x)
+      if x ~= '' then local here = cwd if coroutine.running() == co then coroutine.yield(x) else coroutine.yield({ to = co, s = x }) end go(here) end
+      return true
+    end
     s.fds = fds s.cwd = s.cwd or cwd
-    local co = coroutine.create(function() codes[k] = subrun(s, node, tested) end)
+    co = coroutine.create(function() codes[k] = subrun(s, node, tested) end)
     limits[co] = limits[coroutine.running()]
     data = setmetatable({ co = co }, Reader)
     readers[k] = data
@@ -1677,9 +1693,12 @@ function EX.bg(st, n)
   return 0
 end
 function L.turn(job)                                                     -- lets a job run until it sleeps
-  local here = cwd
-  local ok, v = coroutine.resume(job.co)
-  go(here)
+  local here, ok, v = cwd, nil, nil
+  while true do
+    ok, v = coroutine.resume(job.co)
+    go(here)
+    if ok and type(v) == 'table' and v.to then relay(v) else break end
+  end
   if not ok then job.code = 2 if type(v) ~= 'table' or v.late then error(v, 0) end if v.killed then job.code = v.exit end return end
   if coroutine.status(job.co) == 'dead' then job.code = v else job.wake = v.wake end
 end
@@ -1782,13 +1801,14 @@ function L.input(st, name, argv)                                         -- the 
   if r == st.loopsource then for k = 2, #argv do if byte(argv[k]) ~= 45 then return '' end end end       -- in `while read` a command with operands leaves the list alone
   return r:all()
 end
-local function assignments(st, list, export)                             -- NAME=value … -> what `set -x` shows
+local function assignments(st, list, saved)                              -- NAME=value … -> what `set -x` shows. saved: for the time of a command; gets what to put back
   local shown = st.opt.x and {}
   for _, a in ipairs(list) do
     local v
-    if a.list then v = L.array(st, a) if shown then shown[#shown + 1] = a.v .. '=(' .. L.listed(st, a) .. ')' end
+    if a.list then if saved then saved[#saved + 1] = { a.v, rawget(st.var, a.v), rawget(st.exp, a.v) } end v = L.array(st, a) if shown then shown[#shown + 1] = a.v .. '=(' .. L.listed(st, a) .. ')' end
     else
       v = single(st, a.w, true)
+      if saved then saved[#saved + 1] = { a.v, rawget(st.var, a.v), rawget(st.exp, a.v) } end
       if shown then shown[#shown + 1] = a.v .. (a.add and '+=' or '=') .. (st.bash and L.quote(v) or v) end
       if a.idx then
         if st.ro and st.ro[a.v] then fail(st, a.v .. ': readonly variable') end
@@ -1799,7 +1819,7 @@ local function assignments(st, list, export)                             -- NAME
         assign(st, a.v, v)
       end
     end
-    if export then st.exp[a.v] = true end
+    if saved then st.exp[a.v] = true end
   end
   return shown
 end
@@ -1844,7 +1864,7 @@ local function invoke(st, argv, plain)
   step()
   local f = not plain and st.funcs[name]
   if f then return call_function(st, f, argv) end
-  if anydirty and not WRITERS[name] then flush() end
+  if dirty and not WRITERS[name] then flush() end
   local key, fn, builtin = name, C[name], BUILTIN[name]
   if not fn or not builtin then
     if builtin then warn(st, name .. (st.bash and ': command not found' or ': not found')) return 127 end
@@ -1911,11 +1931,8 @@ local function perform(st, n, argv, tested, errfd)                       -- a si
   local saved
   local f = st.funcs[name]
   if sets then
-    if not (SPECIAL[name] and not f and not st.bash) then
-      saved = {}
-      for k, a in ipairs(sets) do saved[k] = { a.v, rawget(st.var, a.v), rawget(st.exp, a.v) } end
-    end
-    traced = assignments(st, sets, saved ~= nil)
+    if not (SPECIAL[name] and not f and not st.bash) then saved = {} end
+    traced = assignments(st, sets, saved)
   end
   if st.opt.x then
     local t = traced or {}

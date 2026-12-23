@@ -711,34 +711,32 @@ end
 C['['] = C.test
 
 -- ---------- read ----------
-local function protected_split(line, prot, ifs, count)                   -- the fields of `read`: prot[i] = this character was behind "\". Follows ifsbreakup of dash with its limit of fields.
-  local out, start, i, n, spc = {}, 1, 1, #line, false
-  local cut, fresh = nil, true
+local function protected_split(line, prot, ifs, count)                   -- the fields of `read`: prot[i] = this character was behind "\". As ifsbreakup of dash: such characters are not looked at at all.
+  local out, start, i, n, spc, cut = {}, 1, 1, #line, false, nil          -- spc: the separator was white space; cut: where the last field ends
   while i <= n do
     local c = byte(line, i)
-    local is = not prot[i] and ifs[c]
-    if count == 1 then                                                   -- the last name: all of the rest without the IFS at its end
-      if is and ifs.space[c] then if fresh then start = i + 1 else cut = cut or i end
-      elseif is and not fresh and not spc and cut == nil then cut = i spc = true
-      elseif is and not spc and cut then spc = true
-      elseif is and fresh then cut = i spc = true fresh = false
-      else cut = nil fresh = false spc = is and true or false end
+    if prot[i] then spc = false i = i + 1
+    elseif count == 0 then                                               -- the last name: all of the rest without the separators at its end
+      if ifs.space[c] and ifs[c] then cut = cut or i
+      else if not (ifs[c] and spc) then cut = nil end spc = false end
       i = i + 1
-    elseif is then
-      local white = ifs.space[c]
-      if fresh and white then i = i + 1 start = i
+    elseif not ifs[c] then i = i + 1
+    else
+      spc = ifs.space[c]
+      if i == start and spc then i = i + 1 start = i
+      elseif count == 1 then count = 0 cut = i i = i + 1
       else
         out[#out + 1] = sub(line, start, i - 1) count = count - 1
         i = i + 1
         while i <= n do
           local d = byte(line, i)
           if prot[i] or not ifs[d] then break end
-          if not ifs.space[d] then if not white then break end white = false end
+          if not ifs.space[d] then if not spc then break end spc = false end
           i = i + 1
         end
-        start = i fresh = true
+        start = i
       end
-    else fresh = false i = i + 1 end
+    end
   end
   if start <= n then out[#out + 1] = sub(line, start, (cut or n + 1) - 1) end
   return out

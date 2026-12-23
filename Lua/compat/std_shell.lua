@@ -90,22 +90,43 @@ C.yes = function(_, a, _, out)
   local block = line:rep(math.max(1, 8192 // #line))
   while true do tick() out(block) end
 end
-C.cat = function(_, a, input, out, err) local _, f = opts(a)
-  if type(input)=='table' then
-    if #f==0 then for s in input.pull,input do out(s) end return end
-    input=input:all()
-  end
-  local target=L.targets[out] and attr(L.targets[out])
-  if not target then return each_input('cat',f,input,err,out) end
-  local status=0
-  for _,name in ipairs(f) do
-    local info=attr(name)
-    if info and info.mode=='file' and info.ino==target.ino and info.dev==target.dev then
-      err('cat: '..name..': input file is output file\n') status=1
+C.cat = function(_, a, input, out, err)                                  -- -n -b -s -E -T -v -A
+  local f, names = opts(a)
+  local target, n, last, blank = L.targets[out] and attr(L.targets[out]), 0, '', 0
+  if f.A then f.v, f.E, f.T = true, true, true end if f.e then f.v, f.E = true, true end if f.t then f.v, f.T = true, true end
+  local plain = not (f.n or f.number or f.b or f.s or f.E or f.T or f.v)
+  local function put(s)
+    if plain then return out(s) end
+    local t = {}
+    for l, nl in s:gmatch('([^\n]*)(\n?)') do
+      if l ~= '' or nl ~= '' then
+        if last == '' and l == '' and nl ~= '' then blank = blank + 1 else blank = 0 end
+        if not (f.s and blank > 1) then
+          if last == '' and ((f.n or f.number) and not f.b or f.b and l ~= '') then n = n + 1 t[#t + 1] = ('%6d\t'):format(n) end
+          if f.v then l = l:gsub('[\0-\8\11-\31\127-\255]', function(c) local b = c:byte() local m = b > 127 and 'M-' or '' b = b & 127 return m .. (b == 127 and '^?' or b < 32 and not (m ~= '' and false) and '^' .. string.char(b + 64) or string.char(b)) end) end
+          if f.T then l = l:gsub('\t', '^I') end
+          t[#t + 1] = l .. (nl ~= '' and f.E and '$' or '') .. nl
+        end
+        last = nl == '' and 'x' or ''
+      end
     end
+    out(table.concat(t))
   end
-  if status==1 then return status end
-  return each_input('cat',f,input,err,out)
+  local code = 0
+  if #names == 0 then names[1] = '-' end
+  for _, name in ipairs(names) do
+    if target then L.flush() end
+    local info = name ~= '-' and target and attr(name)
+    if name == '-' or name == '/dev/stdin' then
+      if type(input) == 'table' then
+        local from = input.path and target and attr(input.path)
+        if from and from.ino == target.ino and from.dev == target.dev and from.size > 0 and input.file and input.file:seek() < from.size then err('cat: -: input file is output file\n') code = 1
+        else for s in input.pull, input do put(s) end if input.reason then err('cat: -: ' .. input.reason .. '\n') input.reason = nil code = 1 end end
+      elseif input ~= '' then put(input) end
+    elseif info and info.mode == 'file' and info.ino == target.ino and info.dev == target.dev and info.size > 0 then err('cat: ' .. name .. ': input file is output file\n') code = 1
+    elseif each_input('cat', { name }, '', err, put) ~= 0 then code = 1 end
+  end
+  return code
 end
 local function account(id,group)
   if id==0 then return group and 'wheel' or 'root' end
