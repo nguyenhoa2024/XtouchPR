@@ -67,6 +67,14 @@ check('renice -n 5 $$; renice 5 999999999','',1,'renice: 999999999: getpriority:
 check('stty size; stty -echo; stty sane; echo $?','24 80\n0\n') check('COLUMNS=100 LINES=30 tput -T xterm cols; COLUMNS=100 stty size','100\n24 100\n')
 check('TERM= tput cols','',2,'tput: No value for $TERM and no -T specified\n') check('TERM= clear','',1,'TERM environment variable not set.\n')
 check('taskpolicy -b echo hi','hi\n') check('chroot / ls','',125,"chroot: cannot change root directory to '/': Operation not permitted\n")
+-- a script's own variables may have the names of libraries
+do
+  local f,s,a,l=file,sys,app,lfs
+  file,sys,app,lfs=io.open('x'),1,'app',nil
+  local _,_,rc,o=os.run('cat w4 > w5; ls w5; printf abc | sha1sum | cut -c1-8; expr 1 + 2; nproc > /dev/null; seq 3 | sed -n 2p | awk "{print}"')
+  file:close() file,sys,app,lfs=f,s,a,l
+  assert(rc==0 and o=='w5\na9993e36\n3\n2\n',o)
+end
 -- the end of the reader ends the writer; limits and Stop reach every loop
 check('yes a b | expand | head -1; yes | dd bs=1 count=4 status=none; yes | base32 | head -1 | cut -c1-8; dd if=/dev/zero bs=1M status=none | head -c 2 | xxd -p','a b\ny\ny\nPEFHSCTZ\n0000\n')
 for _,cmd in ipairs{'wait4path /nofile','dd if=/dev/zero of=/dev/null','jot 0 > /dev/null','yes | sha256sum','yes | fmt | wc','factor 9223372036854775783 9223371994482243049 9223371994482243049 9223371994482243049 9223371994482243049','dd if=/dev/zero status=none | openssl enc -aes-128-cbc -k x -pbkdf2 > /dev/null'} do

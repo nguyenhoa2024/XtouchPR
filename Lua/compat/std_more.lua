@@ -556,7 +556,7 @@ def('csplit','b:f:kn:sqz','suffix-format:=b prefix:=f keep-files=k digits:=n sil
   local pattern=f.b or '%0'..digits..'d'
   if f.b then
     local seen=0
-    for flag,c in f.b:gsub('%%%%',''):gmatch("%%([%d%.%-+ #0']*)(.?)") do seen=seen+1 if not c:find('^[diuoxX]$') then die(c=='' and 'missing conversion specifier in suffix' or 'invalid conversion specifier in suffix: '..c) end _=flag end
+    for c in f.b:gsub('%%%%',''):gmatch("%%[%d%.%-+ #0']*(.?)") do seen=seen+1 if not c:find('^[diuoxX]$') then die(c=='' and 'missing conversion specifier in suffix' or 'invalid conversion specifier in suffix: '..c) end end
     if seen==0 then die('missing % conversion specification in suffix') elseif seen>1 then die('too many % conversion specifications in suffix') end
     pattern=pattern:gsub("'",''):gsub('[iu]$','d')
   end
@@ -2289,8 +2289,7 @@ def('savelog','m:u:g:c:r:CdD:tlphjJ123456789x:nq','',function(x,f,a)
         local last=base..'.0'
         if f.d or f.D then last=base..'.'..os.date(f.D or '%Y%m%d%H%M%S') os.rename(base..'.0',last) end
         if f.x then
-          local set=x.st.var.FILE x.st.var.FILE=last
-          local c=call(x.st,{'sh','-c',f.x},'',x.out,x.raw) x.st.var.FILE=set
+          local c=call(x.st,{'env','FILE='..last,'sh','-c',f.x},'',x.out,x.raw)
           if c~=0 and not f.q then x.raw('Hook script failed with exit code '..c..'.\n') end
         end
         if not f.q then x.out("Rotated `"..p.."' at "..os.date('%a %b %e %H:%M:%S %Z %Y')..'.\n') end
@@ -2301,9 +2300,10 @@ end)
 def('dir',nil,nil,function(x,v)                                           -- ls -C -b, in columns of 80 characters
   local args,wide={'ls'},tonumber(getvar(x.st,'COLUMNS')) or 80
   for i=2,#v do args[i]=v[i] if v[i]:match('^%-%a*[l1]') then wide=nil end end
-  if not wide then return C.ls(x.st,args,x.input,x.out,x.raw) end
+  local function raw(s) x.raw((s:gsub('^ls: ',x.name..': '))) end
+  if not wide then return C.ls(x.st,args,x.input,x.out,raw) end
   local t={}
-  local c=C.ls(x.st,args,x.input,function(s) t[#t+1]=s end,x.raw)
+  local c=C.ls(x.st,args,x.input,function(s) t[#t+1]=s end,raw)
   local block={}
   local function put()
     if not block[1] then return end
@@ -2334,7 +2334,7 @@ def('dir',nil,nil,function(x,v)                                           -- ls 
   put()
   return c
 end)
-def('vdir',nil,nil,function(x,v) return C.ls(x.st,{'ls','-l',unpack(v,2)},x.input,x.out,x.raw) end)
+def('vdir',nil,nil,function(x,v) return C.ls(x.st,{'ls','-l',unpack(v,2)},x.input,x.out,function(s) x.raw((s:gsub('^ls: ','vdir: '))) end) end)
 
 -- ---------- system ----------
 def('umask',nil,nil,function(x,v)                                         -- S.run and "( )" put the old mask back (st.mask, std_shell.lua)
@@ -2358,7 +2358,7 @@ def('umask',nil,nil,function(x,v)                                         -- S.r
   umask(new)
 end)
 def('printenv','+0','null=0',function(x,f,a)
-  local function get(k) local v=x.st.var[k] if v==nil then v=os.getenv(k) end return v end
+  local function get(k) return k:match('^[%a_][%w_]*$') and getvar(x.st,k) or os.getenv(k) end
   local eol=f['0'] and '\0' or '\n'
   if not a[1] then
     for _,l in ipairs(N.environ()) do local k=l:match('^[^=]*') x.out(k..'='..(get(k) or '')..eol) end
@@ -2397,9 +2397,9 @@ def('getconf','av:','',function(x,f,a)
   if not a[1] or a[3] then x.raw('Usage: getconf [-v specification] variable_name [pathname]\n       getconf -a [pathname]\n') return 2 end
   local v,kind=N.more_conf(a[1],a[2])
   if not kind then x.raw('getconf: Unrecognized variable `'..a[1].."'\n") return 2 end
+  if type(kind)=='number' then x.raw('getconf: '..(a[2] and 'pathconf: '..a[2] or 'sysconf')..': '..v..'\n') return 3 end
   if kind=='path' and not a[2] then x.raw('Usage: getconf [-v specification] variable_name [pathname]\n       getconf -a [pathname]\n') return 2 end
   if kind~='path' and a[2] then x.raw('getconf: Unrecognized variable `'..a[1].."'\n") return 2 end
-  if type(kind)=='number' then x.raw('getconf: '..a[1]..': '..v..'\n') return 1 end
   x.out((v or 'undefined')..'\n')
 end)
 def('hostinfo',nil,nil,function(x)

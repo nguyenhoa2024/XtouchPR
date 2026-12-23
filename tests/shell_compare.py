@@ -378,7 +378,7 @@ nproc x
 hostid
 getconf PAGESIZE; getconf PAGE_SIZE; getconf _NPROCESSORS_ONLN; getconf _NPROCESSORS_CONF; getconf ARG_MAX; getconf LONG_BIT; getconf CLK_TCK; getconf OPEN_MAX; getconf CHAR_BIT; getconf INT_MAX; getconf INT_MIN; getconf UINT_MAX; getconf ULONG_MAX
 getconf PATH; getconf NAME_MAX /; getconf PATH_MAX /; getconf PIPE_BUF .; getconf LINK_MAX .
-getconf NOSUCH
+getconf NOSUCH; getconf NAME_MAX /nofile
 getconf
 groups | wc -l
 groups root

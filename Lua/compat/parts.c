@@ -23,6 +23,7 @@ static const struct { const char *name; void (*natives)(lua_State *); int (*load
     {"input", moc_compat_input, moc_load_compat_input},
     {"ts", moc_compat_ts, moc_load_compat_ts},
 };
+extern void moc_std_keep_globals(lua_State *L);
 int moc_compat_open(lua_State *L, int p) {
     p = lua_absindex(L, p);
     for (size_t i = 0; i < sizeof PARTS / sizeof *PARTS; i++) {
@@ -30,6 +31,7 @@ int moc_compat_open(lua_State *L, int p) {
         lua_pushvalue(L, p); lua_newtable(L); PARTS[i].natives(L);
         if (lua_pcall(L, 2, 0, 0)) return 1;
     }
+    moc_std_keep_globals(L);
     return 0;
 }
 /* Sources compiled ahead of the first run, besides the parts themselves. */

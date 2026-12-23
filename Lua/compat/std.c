@@ -111,9 +111,16 @@ static int shell_regex(lua_State *L) {
 extern int moc_load_compat_std_posix(lua_State *L), moc_load_compat_std_shell(lua_State *L), moc_load_compat_std_extra(lua_State *L), moc_load_compat_std_filters(lua_State *L),
     moc_load_compat_std_awk(lua_State *L), moc_load_compat_std_sed(lua_State *L), moc_load_compat_std_tar(lua_State *L), moc_load_compat_std_more(lua_State *L);
 extern const MocLuaModule MOC_LUAPOSIX_LUA[];                /* std_luaposix_embed.c */
+/* The parts of the shell see the libraries as they were before the script began: scripts call their own variables "file" or "app" too. */
+void moc_std_keep_globals(lua_State *L) {
+    lua_newtable(L); lua_pushglobaltable(L); lua_pushnil(L);
+    while (lua_next(L, -2)) { lua_pushvalue(L, -2); lua_insert(L, -2); lua_rawset(L, -5); }
+    lua_createtable(L, 0, 1); lua_insert(L, -2); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); lua_setfield(L, LUA_REGISTRYINDEX, "moc.shell.globals");
+}
 static int l_part(lua_State *L) {
     static const char *const names[] = {"posix", "shell", "extra", "filters", "awk", "sed", "tar", "more", NULL}; int (*const load[])(lua_State *) = {moc_load_compat_std_posix, moc_load_compat_std_shell, moc_load_compat_std_extra, moc_load_compat_std_filters, moc_load_compat_std_awk, moc_load_compat_std_sed, moc_load_compat_std_tar, moc_load_compat_std_more};
-    if (load[luaL_checkoption(L, 1, NULL, names)](L)) return lua_error(L);
+    int k = luaL_checkoption(L, 1, NULL, names); lua_settop(L, 1); if (load[k](L)) return lua_error(L);
+    if (strcmp(names[k], "posix") && strcmp(names[k], "extra") && lua_getfield(L, LUA_REGISTRYINDEX, "moc.shell.globals") == LUA_TTABLE) { if (!lua_setupvalue(L, -2, 1)) lua_pop(L, 1); } else lua_settop(L, 2);
     return 1;
 }
 static int l_luaposix(lua_State *L) {
