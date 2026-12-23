@@ -4,7 +4,7 @@
 
 ## File cấu hình (trạng thái thực tế trong repo)
 - `Entitlements.plist` (app) — **hiện có**: 2 khóa HID private. **KHÔNG** có App Group (chủ dự án thêm). Claude KHÔNG sửa file này.
-- `project.yml` → `info.properties` — usage descriptions + background modes + BGTask identifiers + `NSAllowsLocalNetworking`. Sinh ra `Generated/Info.plist` khi build (macOS).
+- `project.yml` → `info.properties` — usage descriptions + background modes + BGTask identifiers + `NSAllowsArbitraryLoads`. Sinh ra `Generated/Info.plist` khi build (macOS).
 - `Resources/PrivacyInfo.xcprivacy` (app) + `Resources/Widget/PrivacyInfo.xcprivacy` (widget) — **hiện có**.
 - Widget entitlements — **chủ dự án thêm** khi cấu hình App Group.
 

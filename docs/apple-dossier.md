@@ -35,7 +35,7 @@ OCR dùng **Vision (công khai)** — KHÔNG cần entitlement. Chụp cửa s�
 **Quyền công khai (chỉ cần chuỗi mục đích trong Info.plist, người dùng tự đồng ý — KHÔNG cần Apple duyệt):**
 | Khoá Info.plist | Dùng cho |
 |---|---|
-| `NSLocalNetworkUsageDescription` + ATS `NSAllowsLocalNetworking` | Tab Điều khiển kết nối XXTouch qua HTTP trong LAN |
+| `NSLocalNetworkUsageDescription` + ATS `NSAllowsArbitraryLoads` | Tab Điều khiển kết nối XXTouch qua HTTP trong LAN |
 | `NSPhotoLibraryUsageDescription` / `NSPhotoLibraryAddUsageDescription` | Đọc ảnh để OCR/dò mẫu; lưu ảnh kết quả |
 
 ## 3. API sử dụng (chi tiết)

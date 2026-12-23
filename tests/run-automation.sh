@@ -97,6 +97,7 @@ echo "PASS: chữ ký hàm host Swift <-> C"
 # Optional: C files against real Darwin headers (MOC_DARWIN_INCLUDE); prints SKIPPED when the headers are not available.
 bash tests/darwin-headers.sh
 python3 -I tests/darwin_link.py                            # MOC_DARWIN_TBD: libSystem.tbd from the same package
+bash tests/ffi-darwin.sh
 
 # 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
 bash tests/ort-real.sh | tail -1
@@ -388,7 +389,7 @@ python3 -I tests/gen_lua_embed.py Lua/xui/xui.lua MOC_XUI_LUA moc_load_xui "tự
 echo "PASS: xpp.*/xui.*/.snippet trong engine (gói thật, uicfg, bộ dựng .xui, os.restart có đường dẫn)"
 
 # 3y1) Hàm trong handbook công khai (Lua/handbook/handbook.lua + l_hb_* của engine): chuỗi, đường dẫn, plist 3 dạng, ngày giờ, TOTP, ảnh, hộp thoại, register_atexit.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/handbook" 2>/dev/null
 mkdir -p "$dir/hb"
 bash tests/compat_embed.sh check
 "$dir/handbook" "$dir/hb" tests/handbook/*.lua tests/compat/*.lua | tail -1 | grep -q "HANDBOOK OK"
@@ -397,6 +398,7 @@ python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc
 python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_load_coreml "tự viết theo handbook công khai, docs/COREML.md" load | cmp -s - Lua/handbook/coreml_embed.c \
   || { echo "FAIL: Lua/handbook/coreml_embed.c không khớp Lua/handbook/coreml.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
 echo "PASS: hàm handbook bổ sung trong engine (string/file/plist/utils/image/dialog/ftp, handbook_embed khớp nguồn)"
+bash tests/ffi.sh "$dir/ffi"          # ffi, alien, dispatch, run loop, objc, jscore with third_party/ and the Swift toolchain's libdispatch; prints SKIPPED without them
 
 # 3y1b) Thư viện nguồn mở của handbook: sqlite3, iconv, socket/mime/ltn12, openssl, lcurl/cURL, unix — ví dụ nguyên văn của tài liệu, vectơ NIST/RFC,
 #       công tắc socket tắt/bật, Dừng khi đang chờ ở từng loại chờ, máy chủ HTTP/FTP cục bộ. AES khối: libcrypto thay CommonCrypto (hành vi iPhone chưa chứng minh).
@@ -568,6 +570,9 @@ python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
 echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).
+# Network part of Lua/compat with real servers on the loopback address (needs swiftc, openssl).
+bash tests/compat-net.sh "$dir/compat-net" | tail -1 | grep -qE "COMPAT-NET OK|^SKIP"
+echo "PASS: Lua/compat net (http, streams, SSE, FTP, TLS, websocket, copas, ev, zip, archive, yaml, zlib)"
 python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
 #     Fixture âm (R24-02/03): mục lạ/sai khuôn/trùng tên ở bất kỳ nguồn nào phải làm credits_sync FAIL.
 python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"

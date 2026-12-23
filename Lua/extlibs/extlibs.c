@@ -624,11 +624,13 @@ static int ext_iconv(lua_State *L){
     return luaopen_iconv(L);
 }
 void moc_extlibs_register(lua_State *L, const MocExtHost *host){
-    static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{"ssl",ext_no_tls},{"ssl.https",ext_no_tls},{NULL,NULL}};
+    static const luaL_Reg c[] = {{"socket.core",ext_socket_core},{"mime.core",ext_mime_core},{"sqlite3",ext_sqlite},{"lsqlite3",ext_sqlite},{"iconv",ext_iconv},{NULL,NULL}};
+    static const char *const tls[] = {"ssl", "ssl.https"};
     H = host;
     for(const MocLuaModule *m = MOC_LUASOCKET_LUA; m->name; m++){ lua_pushlightuserdata(L,(void*)(uintptr_t)m); lua_pushcclosure(L, ext_socket_lua, 1); lua_setfield(L,-2,m->name); }
     for(const MocLuaModule *m = MOC_EXTLIBS_LUA; m->name; m++){ lua_pushlightuserdata(L,(void*)(uintptr_t)m); lua_pushcclosure(L, ext_own, 1); lua_setfield(L,-2,m->name); }
     luaL_setfuncs(L, c, 0);
+    for(size_t i = 0; i < sizeof tls / sizeof *tls; i++){ if(lua_getfield(L,-1,tls[i]) == LUA_TNIL){ lua_pushcfunction(L, ext_no_tls); lua_setfield(L,-3,tls[i]); } lua_pop(L,1); }     /* Lua/compat/net.lua registers LuaSec first */
 }
 void moc_extlibs_end(void){
     if(moc_luasocket_set_stop) moc_luasocket_set_stop(NULL);

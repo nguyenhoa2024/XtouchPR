@@ -124,6 +124,69 @@
     },
     {
       "type": "library",
+      "name": "libffi",
+      "version": "3.5.2",
+      "description": "libffi: calls C functions and makes C callbacks at run time for the ffi and alien modules of scripts. arm64 part only. Source in third_party/libffi/.",
+      "purl": "pkg:github/libffi/libffi@v3.5.2",
+      "hashes": [{ "alg": "SHA-256", "content": "f3a3082a23b37c293a4fcd1053147b371f2ff91fa7ea1b2a52e335676bac82dc" }],
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/libffi/libffi/releases/download/v3.5.2/libffi-3.5.2.tar.gz" },
+        { "type": "vcs", "url": "https://github.com/libffi/libffi" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "release tarball libffi-3.5.2.tar.gz" },
+        { "name": "local_patch", "value": "configuration files written by hand; sysv_arm64.c generated from sysv.S; file names" }
+      ],
+      "copyright": "Copyright (c) 1996-2025 Anthony Green, Red Hat, Inc and others"
+    },
+    {
+      "type": "library",
+      "name": "cffi-lua",
+      "version": "0.2.4",
+      "description": "cffi-lua: the ffi module of scripts. Commit 2621884230c9072ad77f7379609b74c9d6dbeb86. Source in third_party/cffi-lua/.",
+      "purl": "pkg:github/q66/cffi-lua@2621884230c9072ad77f7379609b74c9d6dbeb86",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/q66/cffi-lua" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "third_party/cffi-lua/README.provenance.md: calls and callbacks from several threads, protected callbacks, large returned structures, no global operator new" }
+      ],
+      "copyright": "Copyright (c) 2020-2025 q66"
+    },
+    {
+      "type": "library",
+      "name": "alien",
+      "version": "0.7.1",
+      "description": "alien: require('alien') for scripts. Commit d19b4022188a961af2e6931f748f71fcb36426d7. Source in third_party/alien/ and Lua/compat/ffi_alien.lua.",
+      "purl": "pkg:github/mascarenhas/alien@d19b4022188a961af2e6931f748f71fcb36426d7",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/mascarenhas/alien" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "third_party/alien/README.provenance.md: Lua 5.4, callbacks without writable code, protected callbacks, 64-bit integers" }
+      ],
+      "copyright": "Copyright (c) 2008-2012 Fabio Mascarenhas"
+    },
+    {
+      "type": "library",
+      "name": "lua-spawn",
+      "version": "b2f1629",
+      "description": "lua-spawn: require('spawn') and require('spawn.posix') for scripts. Source in third_party/lua-spawn/ and Lua/compat/ffi_spawn.lua.",
+      "purl": "pkg:github/daurnimator/lua-spawn@b2f1629754a3e78edab1f69c71e7d7334cbe4e92",
+      "licenses": [{ "license": { "id": "MIT" } }],
+      "externalReferences": [
+        { "type": "vcs", "url": "https://github.com/daurnimator/lua-spawn" }
+      ],
+      "properties": [
+        { "name": "local_patch", "value": "compat-5.3 not needed; waiting goes through the engine" }
+      ],
+      "copyright": "Copyright (c) 2015-2018 Daurnimator"
+    },
+    {
+      "type": "library",
       "name": "luapanda",
       "version": "3.3.1",
       "description": "LuaPanda Lua-side debugger (Debugger/LuaPanda.lua, embedded via luapanda_embed.c). Loaded ONLY in remote-debug sessions; connects back to the caller's VS Code LuaPanda adapter (default port 8818). Contains JSON4Lua 1.0.0 (MIT, Craig Mason-Jones). Source in Lua/luapanda/.",
@@ -173,6 +236,19 @@
       ],
       "copyright": "Copyright (c) Microsoft Corporation"
     },
+    {"type": "library", "name": "copas", "version": "4.7.1", "description": "Coroutine network scheduler (Lua). Source in third_party/copas/ (README.provenance.md).", "purl": "pkg:github/lunarmodules/copas@4.7.1", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/lunarmodules/copas"}]},
+    {"type": "library", "name": "binaryheap", "version": "0.4", "description": "Binary heap (Lua), used by copas. Source in third_party/binaryheap/ (README.provenance.md).", "purl": "pkg:github/Tieske/binaryheap.lua@0.4", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Tieske/binaryheap.lua"}]},
+    {"type": "library", "name": "timerwheel", "version": "1.0.2", "description": "Timer wheel (Lua), used by copas. Source in third_party/timerwheel/ (README.provenance.md).", "purl": "pkg:github/Tieske/timerwheel.lua@1.0.2", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Tieske/timerwheel.lua"}]},
+    {"type": "library", "name": "date", "version": "2.2.1", "description": "Date and time (Lua). Source in third_party/date/ (README.provenance.md).", "purl": "pkg:github/Tieske/date@2.2.1", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Tieske/date"}]},
+    {"type": "library", "name": "lua-websockets", "version": "2.2", "description": "Websocket client and server (Lua). Source in third_party/lua-websockets/ (README.provenance.md).", "purl": "pkg:github/lipp/lua-websockets@2.2", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/lipp/lua-websockets"}]},
+    {"type": "library", "name": "lyaml", "version": "6.2.9", "description": "YAML for Lua. Source in third_party/lyaml/ (README.provenance.md).", "purl": "pkg:github/gvvaughan/lyaml@6.2.9", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/gvvaughan/lyaml"}]},
+    {"type": "library", "name": "libyaml", "version": "0.2.5", "description": "YAML parser and emitter used by lyaml. Source in third_party/libyaml/ (README.provenance.md).", "purl": "pkg:github/yaml/libyaml@0.2.5", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/yaml/libyaml"}]},
+    {"type": "library", "name": "lua-zlib", "version": "1.4", "description": "zlib for Lua, on the zlib of iOS. Source in third_party/lua-zlib/ (README.provenance.md).", "purl": "pkg:github/brimworks/lua-zlib@1.4", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/brimworks/lua-zlib"}]},
+    {"type": "library", "name": "luasec", "version": "1.3.2", "description": "TLS for LuaSocket: Lua files unmodified, C part written for mbedTLS. Source in third_party/luasec/ (README.provenance.md).", "purl": "pkg:github/brunoos/luasec@1.3.2", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/brunoos/luasec"}]},
+    {"type": "library", "name": "mbedtls", "version": "3.6.8", "description": "TLS 1.2/1.3 for require('ssl'). Source in third_party/mbedtls/ (README.provenance.md).", "purl": "pkg:github/Mbed-TLS/mbedtls@3.6.8", "licenses": [{"license": {"id": "Apache-2.0"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Mbed-TLS/mbedtls"}]},
+    {"type": "library", "name": "libzip", "version": "1.12.1", "description": "ZIP archives for require('zip'). Source in third_party/libzip/ (README.provenance.md).", "purl": "pkg:github/nih-at/libzip@1.12.1", "licenses": [{"license": {"id": "BSD-3-Clause"}}], "externalReferences": [{"type": "website", "url": "https://github.com/nih-at/libzip"}]},
+    {"type": "library", "name": "lua-zip", "version": "0.2.0", "description": "libzip for Lua. Source in third_party/lua-zip/ (README.provenance.md).", "purl": "pkg:github/brimworks/lua-zip@0.2.0", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/brimworks/lua-zip"}]},
+    {"type": "library", "name": "lua-archive", "version": "0", "description": "The system's libarchive for Lua. Source in third_party/lua-archive/ (README.provenance.md).", "purl": "pkg:github/brimworks/lua-archive@0", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/brimworks/lua-archive"}]},
     {
       "type": "library",
       "name": "sqlite",

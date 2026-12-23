@@ -11,7 +11,7 @@ local a = thread.dispatch(function() touch.on(59, 165):move(297, 522):msleep(5):
 -- key
 eq(key.press('HOMEBUTTON'), true) key('A'):press() key('LOCK'):down() key('LOCK'):up() assert(not pcall(key) and not pcall(key, 5))
 -- sys: đơn vị, giá trị khi lỗi
-assert(sys.free_disk_space() > 0 and sys.free_disk_space() < 1e8 and sys.free_disk_space('/') > 0) eq(sys.free_disk_space('/không có'), nil) local mem = sys.available_memory() assert(mem and mem > 0 and mem < 1e7, mem) assert(sys.memory_info().available == sys.available_memory())
+assert(sys.free_disk_space() > 0 and sys.free_disk_space() < 1e8 and sys.free_disk_space('/') > 0) eq(sys.free_disk_space('/không có'), 0.0) local mem = sys.available_memory() assert(mem and mem > 0 and mem < 1e7, mem) assert(sys.memory_info().available == sys.available_memory())
 local big = 0 for _ = 1, 200 do local v = sys.rnd() assert(math.type(v) == 'integer' and v >= 0 and v <= 4294967295) if v > 2147483647 then big = big + 1 end end assert(big > 40, big) assert(sys.rnd(5) <= 5 and sys.rnd(3, 4) >= 3)
 eq(sys.net_time(0.5), 0) eq(sys.location_services() == nil or type(sys.location_services()) == 'boolean', true) assert(not sys.set_location_services(false))
 sys.log() sys.log('một', 2, nil, true, {}) sys.toast('x', -1) sys.toast('x') sys.toast('x', 4)

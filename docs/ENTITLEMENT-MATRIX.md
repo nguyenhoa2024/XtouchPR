@@ -37,7 +37,7 @@
 | `BGTaskSchedulerPermittedIdentifiers` | `[com.xtouchpr.XXTExplorer.refresh]` | ID tác vụ nền (khớp `BackgroundScheduler.identifier`) | 🟡 khai báo |
 | `NSPhotoLibraryUsageDescription` / `…AddUsageDescription` | (mô tả) | OCR/dò ảnh + lưu ảnh | 🟢 quyền runtime (người dùng bấm đồng ý) |
 | `NSLocalNetworkUsageDescription` | (mô tả) | Điều khiển XXTouch LAN + Web Control | 🟢 quyền runtime |
-| `NSAppTransportSecurity.NSAllowsLocalNetworking` | true | Cho phép HTTP nội mạng | 🟢 |
+| `NSAppTransportSecurity.NSAllowsArbitraryLoads` | true | Cho phép script gọi http:// (trong và ngoài mạng nội bộ) | 🟢 |
 
 > ✅ Chất lượng (đã sửa 2026-12-19): 3 chuỗi `NS*UsageDescription` đã đổi từ "Mộc" sang **"XtouchPR"**.
 

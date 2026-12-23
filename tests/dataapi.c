@@ -201,7 +201,7 @@ int main(void){
         /* dạng XtouchPR cũ (arg2 chuỗi/bảng) vẫn được nhận: body, status, headers */
         "local ub2,us2=http.put('test://echo','pq') assert(us2==200 and ub2=='PUT|pq')\n"
         "local xc,xh,xb=http.delete('test://echo') assert(xc==200 and type(xh)=='string' and xb=='DELETE|')\n"
-        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and type(hh)=='string' and hb==nil)\n"
+        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and type(hh)=='string' and hb=='')\n"
         /* CHỮ KÝ GỐC XXTouch: get(url[,timeout[,headers]]) / post|put(url[,timeout[,headers[,data]]]) -> code, headers, body */
         "local oc,oh,ob=http.get('test://echo',15,{Accept='a/b'}) assert(oc==200 and json.decode(oh)['Accept']=='a/b' and ob=='GET|')\n"
         "local oc2,oh2,ob2=http.get('test://echo') assert(oc2==200 and type(oh2)=='string' and ob2=='GET|')\n"
@@ -209,8 +209,8 @@ int main(void){
         "local pc2,_,pb2=http.post('test://echo',10) assert(pc2==200 and pb2=='POST|')\n"
         "local qc,_,qb=http.put('test://echo',5,nil,'zz') assert(qc==200 and qb=='PUT|zz')\n"
         "local dc,_,db2=http.delete('test://echo',5,{}) assert(dc==200 and db2=='DELETE|')\n"
-        "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and eh==nil and ebody==nil and type(emsg)=='string')\n"
-        "local pfc,_,_,pfm=http.post('test://fail',5,{},'x') assert(pfc==-1 and type(pfm)=='string')\n"
+        "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and eh=='' and type(ebody)=='string' and emsg==nil)\n"
+        "local pfc,_,pfm=http.post('test://fail',5,{},'x') assert(pfc==-1 and type(pfm)=='string')\n"
         "assert(pcall(http.get,'test://echo',15,'khong-phai-bang')==false)\n"
         "local uf,ue2=http.put('test://fail','x') assert(uf==nil and type(ue2)=='string')\n"
         "local db=http.request({url='test://echo',body='z'})\n"   /* có body → mặc định POST */
@@ -218,10 +218,10 @@ int main(void){
         "local eb=http.request({url='test://echo'})\n"            /* không body → mặc định GET */
         "assert(eb=='GET|')\n"
         "local fb,fh,fbody,fe=http.get('test://fail')\n"
-        "assert(fb==-1 and fh==nil and fbody==nil and type(fe)=='string')\n"
+        "assert(fb==-1 and fh=='' and type(fbody)=='string' and fe==nil)\n"
         /* http.download: xem phần chạy riêng với thư mục mkdtemp ở dưới (process-unique) */
         "assert(pcall(http.download,'test://echo','a\\0b.bin')==false)\n"  /* NUL trong path → argerror */
-        "local ub,_,_,ue=http.get('test://nope')\n"
+        "local ub,_,ue=http.get('test://nope')\n"
         "assert(ub==-1 and type(ue)=='string')\n"
         "local mu,me=http.request({method='GET'})\n"              /* thiếu url */
         "assert(mu==nil and type(me)=='string')\n"

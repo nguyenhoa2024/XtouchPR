@@ -10,6 +10,7 @@
 #include <pthread.h>
 #include "Bridge.h"
 #include "mlhost.h"
+#include "compat/system_host.h"
 void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
 void moc_hid_key(const char*n,int d){(void)n;(void)d;}
 static char logs[65536]; static size_t logn;
@@ -58,7 +59,7 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         else if(!strcmp(kind,"sys_apps")) r = "{\"ok\":true,\"list\":[\"com.tencent.mqq\",\"com.idle\",\"com.apple.springboard\"]}";
         else if(!strcmp(kind,"sys_front")) r = "{\"ok\":true,\"bid\":\"com.tencent.mqq\"}";
         else if(!strcmp(kind,"sys_pid")) r = mqq ? "{\"ok\":true,\"pid\":501}" : "{\"ok\":true,\"pid\":0}";
-        else if(!strcmp(kind,"sys_run")) r = mqq || idle ? "{\"ok\":true,\"code\":0}" : "{\"ok\":true,\"code\":4}";
+        else if(!strcmp(kind,"sys_run")) r = mqq || idle ? "{\"ok\":true,\"code\":0}" : "{\"ok\":true,\"code\":7}";
         else if(!strcmp(kind,"sys_app")) r = mqq ? "{\"ok\":true,\"name\":\"QQ\",\"bundle\":\"/b/QQ.app\",\"data\":\"/d/qq\",\"groups\":{\"group.qq\":\"/g/qq\"}}" : "{\"ok\":true}";
         else if(!strcmp(kind,"sys_procs")) r = "{\"ok\":true,\"list\":[{\"pid\":501,\"name\":\"QQ\"},{\"pid\":60,\"name\":\"SpringBoard\"}]}";
         else if(!strcmp(kind,"sys_memory")) r = strstr(spec,"501") ? "{\"ok\":true,\"bytes\":104857600}" : "{\"ok\":true}";
@@ -97,15 +98,19 @@ int main(int argc, char **argv){
     char pre[1024]; snprintf(pre,sizeof pre,"%s",argv[1]); setenv("HB_DIR",pre,1);
     { char home[1100]; snprintf(home,sizeof home,"%s/home",argv[1]); mkdir(home,0755); setenv("MOC_STUB_DATA",home,1); }
 #ifndef HB_ORT                                                              /* tests/ort-real.sh: chỉ chạy các tệp được đưa vào */
-    /* HTTP */
+    /* HTTP. Results as the original engine 1.3.8 gave them (2026-12-23), where they differ from the handbook: a failure is -1, "", text; head has a third value "";
+       httpGet/httpPost give "" on failure; a missing upload_file is an argument error. */
     OK("local u='test://echo' local f='test://fail'\n"
        "for _,v in ipairs{'get','post','put','delete','head'} do local fn=http[v] local r=table.pack(fn{url=u,headers={Cookie='a=b'}})\n"
-       "assert(r.n==(v=='head' and 2 or 3) and r[1]==200 and json.decode(r[2]).Cookie=='a=b')\n"
-       "local c,h,b,e=fn{url=f} assert(c==-1 and h==nil and (v=='head' and type(b)=='string' or b==nil and type(e)=='string')) end\n"
+       "assert(r.n==3 and r[1]==200 and (v~='head' or r[3]=='') and json.decode(r[2]).Cookie=='a=b')\n"
+       "local c,h,b,e=fn{url=f} assert(c==-1 and h=='' and type(b)=='string' and b~='' and e==nil) end\n"
+       "for _,v in ipairs{'patch','options','trace','mkcol','copy','move','lock','unlock','propfind','proppatch'} do assert(select(3,http[v](u,5,{A='1'},'BODY'))==v:upper()..'|BODY') end\n"
+       "assert(http.get(u,0)==-1 and select('#',http.get(u,-1))==3 and select(2,http.get(u,0))==nil)\n"
+       "for _,c in ipairs{{nil,nil,'bad argument #1(session) to \\'http.get\\' (http_session_object expected, got nil)'},{u,'x','bad argument #2(timeout) to \\'http.get\\' (opt.number expected, got string)'},{{},nil,'bad argument #1 to field \\'get\\' (field `url` must be a string)'}} do local ok,e=pcall(http.get,c[1],c[2]) assert(not ok and e:find(c[3],1,true),e) end\n"
        "assert(select('#',httpGet(u,3))==1 and httpGet(u,3)=='GET|' and httpPost(u,'text',3)=='POST|text')\n"
-       "for _,r in ipairs{{httpGet(f,1)},{httpPost(f,'',1)}} do assert(r[1]==nil and type(r[2])=='string') end");
+       "for _,r in ipairs{{httpGet(f,1)},{httpPost(f,'',1)}} do assert(r[1]=='' and r[2]==nil) end");
     OK("local u='test://inspect/你好 %20?x=1&y=%xx#z' local c,h,b=http.get{url=u,params={a='1&2'}}\n"
-       "assert(h=='{}' and b=='10|test://inspect/%E4%BD%A0%E5%A5%BD%20%20?x=1&y=%25xx&a=1%262#z',b)\n"
+       "assert(next(json.decode(h))==nil and b=='10|test://inspect/%E4%BD%A0%E5%A5%BD%20%20?x=1&y=%25xx&a=1%262#z',b)\n"
        "assert(select(3,http.get(u,1.5,nil,true))=='1.5|'..u and select(3,http.post(u,2,nil,'',true))=='2|'..u)");
     OK("local u='test://echo' local p=file.currentdir()..'/upload' assert(file.write(p,'ab\\0c'))\n"
        "for _,v in ipairs{'delete','post','put'} do local fn=http[v] local prefix=v:upper()..'|' local c,h,b=fn(u,10,nil,{a='1&2'})\n"
@@ -113,7 +118,7 @@ int main(int argc, char **argv){
        "local o={url=u,multipart={key='value'},data='hello',json={n=4},upload_file=p} c,h,b=fn(o)\n"
        "local boundary=json.decode(h)['Content-Type']:match('boundary=(.+)') assert(boundary and b==prefix..'--'..boundary..'\\r\\nContent-Disposition: form-data; name=\"key\"\\r\\n\\r\\nvalue\\r\\n--'..boundary..'--\\r\\n')\n"
        "o.multipart=nil assert(select(3,fn(o))==prefix..'hello') o.data=nil c,h,b=fn(o) assert(json.decode(h)['Content-Type']=='application/json' and b==prefix..'{\"n\":4}')\n"
-       "o.json=nil assert(select(3,fn(o))==prefix..'ab\\0c') o.upload_file=p..'.missing' assert(fn(o)==-1) end\n"
+       "o.json=nil assert(select(3,fn(o))==prefix..'ab\\0c') o.upload_file=p..'.missing' local ok,e=pcall(fn,o) assert(not ok and e:find('field `upload_file` must be a valid file path',1,true)) end\n"
        "local c,h,b=http.get{url=u,download_file=p} assert(b==p and file.read(p)=='GET|')");
     OK("local co=coroutine.running() local calls=0 local function progress(t) calls=calls+1 assert(coroutine.running()==co)\n"
        "for _,k in ipairs{'sent','received','expected_to_send','expected_to_receive'} do assert(type(t['count_of_bytes_'..k])=='number') end end\n"
@@ -180,7 +185,7 @@ int main(int argc, char **argv){
     OK("assert(http.table_to_form_urlencoded{num = 1, str = '你好', arr = {12, 34, '好'}} == 'arr%5B0%5D=12&arr%5B1%5D=34&arr%5B2%5D=%E5%A5%BD&num=1&str=%E4%BD%A0%E5%A5%BD') assert(http.table_to_form_urlencoded{a = {b = {c = 1}}} == 'a%5Bb%5D%5Bc%5D=1') assert(jbroot('/x') == '/x' and rootfs('/x') == '/x')\n"
        "for o = 0, 3 do for _, p in ipairs{{100, 200}, {0, 0}, {749, 1333}} do local x, y = screen.rotate_xy(p[1], p[2], o) x, y = screen.unrotate_xy(x, y, o) assert(x == p[1] and y == p[2] and math.type(x) == 'integer', o) end end assert(not pcall(screen.unrotate_xy, 1, 2, 4))\n"
        "local t = get_elapsed_ms() sys.msleep(30) t = get_elapsed_ms() - t assert(t >= 30 and t < 5000, t)\n"
-       "for _, n in ipairs{'app.lsof', 'device.lock_orien', 'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
+       "for _, n in ipairs{'ui_element.find', 'gamepad.connect', 'mouse.connect', 'key.connect_keyboard'} do local v = _G for k in n:gmatch('[^.]+') do v = v[k] end local a, e = v() assert(a == nil and tostring(e):find('PLATFORM'), n .. tostring(e)) end");
     /* bộ nhớ tạm */
     OK("local c = pasteboard.clear() assert(#c == 1 and c[1].type == 'public.utf8-plain-text' and c[1].data == 'xin\\0chào') assert(pasteboard.write_items({['public.png'] = '\\0\\255'}, {local_only = true, expiration_date = 5})) assert(not pasteboard.write_items({{}}) and not pasteboard.write_items({{a = 5}}))");
     if(!strstr(pb_last,"\"AP8=\"") || !strstr(pb_last,"\"local_only\":true") || !strstr(pb_last,"\"items\":[{")){ fails++; printf("FAIL pasteboard: %s\n", pb_last); }
@@ -279,7 +284,7 @@ int main(int argc, char **argv){
     if(strcmp(net_last,"vpn_disconnect {}")){ fails++; printf("FAIL network: %s\n", net_last); }
     OK("local ok, e = utils.add_contacts{{firstName = 'lỗi'}} assert(ok == false and e == 'đầy') ok, e = utils.remove_all_contacts() assert(ok == false and e == 'từ chối') assert(utils.add_contacts('Tên', '0900') == true and utils.add_contacts{} == false and not pcall(utils.add_contacts, {5}))");
 #endif
-    for(int i=0;i<files;i++){ int before = fails; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(strstr(argv[i+2],"regress56.lua") && !strstr(logs,"HẸN GIỜ xong")){ fails++; printf("FAIL: hẹn giờ một lần bị bỏ khi script kết thúc\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }
+    for(int i=0;i<files;i++){ int before = fails; system_natives = strstr(argv[i+2],"compat/system") != NULL; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(strstr(argv[i+2],"regress56.lua") && !strstr(logs,"HẸN GIỜ xong")){ fails++; printf("FAIL: hẹn giờ một lần bị bỏ khi script kết thúc\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }
 #ifdef HB_ORT
     for(int i=0;i<24;i++){                                                   /* Dừng giữa lúc luồng làm việc đang MỞ phiên: môi trường ORT không được trả dưới chân nó */
         pthread_t st; int wait_ms = 2 + i; g_stop = 0; pthread_create(&st,NULL,stopper,&wait_ms);

@@ -1,0 +1,18 @@
+-- require 'zip' (lua-zip on libzip): the calls of lua-zip's own documentation; python's zipfile reads the result in tests/compat-net.sh.
+local zip = require 'zip'
+local function eq(a, b, w) if a ~= b then error(('%s: got %s, expected %s'):format(w, tostring(a), tostring(b)), 2) end end
+for k, v in pairs { CHECKCONS = 4, CREATE = 1, EXCL = 2, FL_COMPRESSED = 4, FL_NOCASE = 1, FL_NODIR = 2, FL_RECOMPRESS = 16, FL_UNCHANGED = 8 } do eq(zip[k], v, k) end eq(zip.OR(zip.CREATE, zip.EXCL), 3, 'OR')
+local D = os.getenv('FTP_TMP') local p = D .. '/t.zip' os.remove(p) file.write(D .. '/src.txt', 'from a file')
+local a, e = zip.open(D .. '/none.zip') eq(a, nil, 'missing') assert(type(e) == 'string') a = assert(zip.open(p, zip.CREATE)) eq(#a, 0, 'empty')
+a:add_dir('dir') a:add('dir/a.txt', 'string', ('hello '):rep(1000)) a:add('b.txt', 'file', D .. '/src.txt') a:add('c.bin', 'string', '\0\1\2') a:set_archive_comment('note') a:close() eq((a:add('x', 'string', '')), nil, 'closed')
+a = assert(zip.open(p)) eq(#a, 4, 'entries') eq(a:get_num_files(), 4, 'entries') eq(a:get_name(2), 'dir/a.txt', 'name') eq(a:name_locate('B.TXT', zip.FL_NOCASE), 3, 'no case') eq(a:name_locate('zz'), nil, 'not there') eq(a:get_archive_comment(), 'note', 'comment')
+local s = a:stat('dir/a.txt') eq(s.size, 6000, 'size') eq(s.name, 'dir/a.txt', 'stat name') assert(s.comp_size < 100 and s.crc and s.mtime) local f = assert(a:open('dir/a.txt')) eq(f:read(5), 'hello', 'read') eq(#f:read(100000), 5995, 'rest') f:close() f = a:open(4) eq(f:read(10), '\0\1\2', 'by index') f:close() eq(a:open('zz'), nil, 'open missing') a:close()
+a = assert(zip.open(p)) a:replace(4, 'string', 'new') a:rename(3, 'renamed.txt') a:delete(1) a:close() a = assert(zip.open(p)) eq(#a, 3, 'after delete') f = a:open('c.bin') eq(f:read(10), 'new', 'replaced') f:close() assert(a:name_locate('renamed.txt')) a:close()
+eq((zip.open(p, zip.OR(zip.CREATE, zip.EXCL))), nil, 'EXCL') file.write(D .. '/bad.zip', 'not a zip') a, e = zip.open(D .. '/bad.zip') eq(a, nil, 'broken') assert(type(e) == 'string') eq(#file.list(D) > 0, true, 'folder') for _, n in ipairs(file.list(D)) do assert(not n:find('^t%.zip%.'), 'temporary file left: ' .. n) end
+-- require 'archive' (lua-archive on the system's libarchive): write a tar.gz in memory and read it back, then read the zip above
+local archive = require 'archive' local major = archive.version() assert(major >= 3, major) for _, k in ipairs { 'entry', 'read', 'write', '_entry_ref_count', '_read_ref_count', '_write_ref_count' } do eq(type(archive[k]), 'function', k) end
+local out = {} local w = archive.write { format = 'pax-restricted', compression = 'gzip', writer = function(_, d) if d then out[#out + 1] = d return #d end end }
+local body = ('line\n'):rep(500) w:header(archive.entry { pathname = 'x/y.txt', mode = 32768 | 420, size = #body, mtime = { 1577836800, 0 } }) w:data(body) w:header(archive.entry { pathname = 'x/empty', mode = 32768 | 420, size = 0 }) w:close() local tgz = table.concat(out) eq(tgz:sub(1, 2), '\31\139', 'gzip')
+local function names(data) local sent, list = false, {} local r = archive.read { reader = function() if sent then return nil end sent = true return data end } for h in function() return r:next_header() end do local text = {} for d in function() return r:data() end do text[#text + 1] = d end list[#list + 1] = h:pathname() .. '=' .. #table.concat(text) end r:close() table.sort(list) return table.concat(list, ' ') end
+eq(names(tgz), 'x/empty=0 x/y.txt=2500', 'tar.gz') eq(names(file.reads(p)), 'c.bin=3 dir/a.txt=6000 renamed.txt=11', 'zip') eq(pcall(names, 'garbage garbage garbage'), false, 'broken archive')
+sys.log('ZIP OK')

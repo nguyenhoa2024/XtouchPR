@@ -1,0 +1,120 @@
+import Foundation
+#if canImport(FoundationNetworking)
+import FoundationNetworking
+#endif
+
+/// One streamed HTTP request (http.*_stream, http.sse, proxy sessions). The engine polls it from its own thread; nothing here blocks.
+/// Memory: the task is suspended while more than `high` bytes wait for the script.
+final class NetStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    private static let high = 4 << 20, low = 1 << 20
+    private let lock = NSLock()
+    private var session: URLSession?, task: URLSessionDataTask?
+    private var queue = Data(), response: HTTPURLResponse?, failure: String?
+    private var finished = false, paused = false, headersTaken = false, received: Int64 = 0
+
+    init(_ request: URLRequest, _ store: NetSession?) {
+        super.init()
+        let config: URLSessionConfiguration = store?.configuration ?? .default
+        let s = URLSession(configuration: config, delegate: self, delegateQueue: nil)
+        session = s; task = s.dataTask(with: request); task?.resume()
+    }
+    struct State { var done = false, ready = false, status = 0, headers: String?, data = Data(), failure: String?, counts: [Int64] = [0, 0, 0, 0] }
+    func take(limit: Int) -> State {
+        lock.lock(); defer { lock.unlock() }
+        var r = State()
+        r.ready = response != nil || finished; r.status = response?.statusCode ?? -1
+        if let h = response, !headersTaken { headersTaken = true; r.headers = netHeaderLines(h) }
+        let n = min(limit, queue.count)
+        if n > 0 { r.data = Data(queue.prefix(n)); queue.removeFirst(n); if queue.isEmpty { queue = Data() } }
+        if paused && queue.count < Self.low { paused = false; task?.resume() }
+        if let t = task { r.counts = [t.countOfBytesSent, t.countOfBytesExpectedToSend, received, t.countOfBytesExpectedToReceive] }
+        r.done = finished && queue.isEmpty; if r.done { r.failure = failure }
+        return r
+    }
+    func close() {
+        lock.lock(); let s = session, t = task; session = nil; task = nil; queue = Data(); finished = true; lock.unlock()
+        if t?.state == .suspended { t?.resume() }                         // a suspended task never reports its cancellation, which would keep the session alive
+        t?.cancel(); s?.invalidateAndCancel()
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
+        lock.lock(); self.response = response as? HTTPURLResponse; let stop = finished; lock.unlock()
+        completionHandler(stop ? .cancel : .allow)
+    }
+    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+        lock.lock(); defer { lock.unlock() }
+        guard !finished else { return }
+        queue.append(data); received += Int64(data.count)
+        if queue.count > Self.high && !paused { paused = true; dataTask.suspend() }
+    }
+    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        lock.lock(); if !finished { finished = true; failure = error.map { ($0 as NSError).description } }; lock.unlock()
+        session.finishTasksAndInvalidate()
+    }
+}
+
+/// http.new_proxy_session: its own cookies, kept between its requests, and a fixed proxy.
+final class NetSession {
+    private let proxy: [String: Any], cookies: HTTPCookieStorage?
+    init(_ p: [String: Any]) { proxy = p; cookies = URLSessionConfiguration.ephemeral.httpCookieStorage }
+    var configuration: URLSessionConfiguration {
+        let c = URLSessionConfiguration.ephemeral
+        if let cookies { c.httpCookieStorage = cookies }
+        #if canImport(Darwin)
+        c.connectionProxyDictionary = proxy
+        #endif
+        return c
+    }
+}
+
+private func netHeaderLines(_ r: HTTPURLResponse) -> String {
+    r.allHeaderFields.compactMap { k, v in let l = "\(k): \(v)"; return l.contains("\n") ? nil : l }.joined(separator: "\n")
+}
+func netUnsupported(_ url: String) -> String {
+    NSError(domain: NSURLErrorDomain, code: NSURLErrorUnsupportedURL, userInfo: [NSLocalizedDescriptionKey: "unsupported URL", NSURLErrorFailingURLStringErrorKey: url]).description
+}
+
+/// spec: {"method","url","headers":{…},"timeout"}. NULL = the URL cannot be used, *err says why.
+@_cdecl("moc_host_net_open")
+func moc_host_net_open(_ specC: UnsafePointer<CChar>?, _ body: UnsafeRawPointer?, _ n: Int, _ session: UnsafeMutableRawPointer?,
+                       _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> UnsafeMutableRawPointer? {
+    guard let specC, let spec = (try? JSONSerialization.jsonObject(with: Data(String(cString: specC).utf8))) as? [String: Any], let raw = spec["url"] as? String else { return nil }
+    guard let url = URL(string: raw), let scheme = url.scheme?.lowercased(), ["http", "https"].contains(scheme), url.host?.isEmpty == false else {
+        err?.pointee = strdup(netUnsupported(raw)); return nil
+    }
+    var q = URLRequest(url: url); q.httpMethod = spec["method"] as? String ?? "GET"
+    q.timeoutInterval = max(0.001, min((spec["timeout"] as? NSNumber)?.doubleValue ?? 10, 86400 * 365))
+    for (k, v) in spec["headers"] as? [String: Any] ?? [:] { q.setValue("\(v)", forHTTPHeaderField: k) }
+    if let body, n > 0 { q.httpBody = Data(bytes: body, count: n) } else if spec["body"] as? Bool == true { q.httpBody = Data() }
+    let store = session.map { Unmanaged<NetSession>.fromOpaque($0).takeUnretainedValue() }
+    return Unmanaged.passRetained(NetStream(q, store)).toOpaque()
+}
+/// Result bits: 1 = response known, 2 = finished and everything taken. *headers is set once. The caller frees *headers, *data and *err.
+@_cdecl("moc_host_net_poll")
+func moc_host_net_poll(_ h: UnsafeMutableRawPointer, _ limit: Int, _ status: UnsafeMutablePointer<Int32>, _ headers: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>,
+                       _ data: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>, _ n: UnsafeMutablePointer<Int>, _ err: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>,
+                       _ counts: UnsafeMutablePointer<Int64>) -> Int32 {
+    let s = Unmanaged<NetStream>.fromOpaque(h).takeUnretainedValue().take(limit: limit)
+    status.pointee = Int32(s.status); headers.pointee = s.headers.flatMap { strdup($0) }; err.pointee = s.failure.flatMap { strdup($0) }; n.pointee = 0; data.pointee = nil
+    if !s.data.isEmpty, let p = malloc(s.data.count)?.assumingMemoryBound(to: UInt8.self) { s.data.copyBytes(to: p, count: s.data.count); data.pointee = p; n.pointee = s.data.count }
+    for i in 0..<4 { counts[i] = s.counts[i] }
+    return (s.ready ? 1 : 0) | (s.done ? 2 : 0)
+}
+@_cdecl("moc_host_net_close")
+func moc_host_net_close(_ h: UnsafeMutableRawPointer) { let u = Unmanaged<NetStream>.fromOpaque(h); u.takeUnretainedValue().close(); u.release() }
+
+@_cdecl("moc_host_net_session")
+func moc_host_net_session(_ specC: UnsafePointer<CChar>?) -> UnsafeMutableRawPointer? {
+    guard let specC, let p = (try? JSONSerialization.jsonObject(with: Data(String(cString: specC).utf8))) as? [String: Any] else { return nil }
+    return Unmanaged.passRetained(NetSession(p)).toOpaque()
+}
+@_cdecl("moc_host_net_session_free")
+func moc_host_net_session_free(_ h: UnsafeMutableRawPointer) { Unmanaged<NetSession>.fromOpaque(h).release() }
+
+/// "a=1; b=2" for the shared cookies of the URL; remove != 0 deletes exactly those.
+@_cdecl("moc_host_net_cookies")
+func moc_host_net_cookies(_ urlC: UnsafePointer<CChar>?, _ remove: Int32) -> UnsafeMutablePointer<CChar>? {
+    guard let urlC, let url = URL(string: String(cString: urlC)), url.host != nil else { return strdup("") }
+    let store = HTTPCookieStorage.shared, list = store.cookies(for: url) ?? []
+    if remove != 0 { list.forEach { store.deleteCookie($0) } }
+    return strdup(list.map { "\($0.name)=\($0.value)" }.joined(separator: "; "))
+}

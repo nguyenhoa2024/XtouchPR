@@ -44,7 +44,8 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #ifndef PATH_MAX
 #define PATH_MAX 4096
 #endif
-static void moc_usleep(long us){ usleep((unsigned int)us); }
+extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
+static void moc_usleep(long us){ if(!moc_lock_sleep(us)) usleep((unsigned int)us); }
 #endif
 
 // Engine tự động hóa của Moc. KHÔNG dùng chung với sandbox văn bản (moc_run).
@@ -77,7 +78,8 @@ extern int  moc_host_should_stop(void);
 /* Running register_atexit handlers, or final __gc after Stop (until this monotonic time, 0 = no): Stop is ignored meanwhile, then cut. */
 static double g_grace_end = 0;
 static double run_clock(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (double)t.tv_sec + t.tv_nsec/1e9; }
-static int stop_now(void){ return g_grace_end > 0 ? run_clock() > g_grace_end : moc_host_should_stop(); }
+extern int moc_lock_ending(void);          /* Lua/compat/ffi_lock.h: the script is over, its last callbacks have to end */
+static int stop_now(void){ return g_grace_end > 0 ? run_clock() > g_grace_end : moc_host_should_stop() || moc_lock_ending(); }
 /* Dừng/exit/restart (R13-02): ctl_escalate bật hook mỗi lời gọi hàm; moc_lua_hook_rearm (Lua/lmochook.c) cho phép
    hook chạy cả trong handler xpcall/__close khi lỗi ném từ hook — để pcall/coroutine không giữ script sống. */
 static void ctl_escalate(lua_State *L);
@@ -995,12 +997,15 @@ static void pause_point(lua_State *L){
 }
 
 /* ---------- sys ---------- */
+extern int moc_lock_wanted;      /* Lua/compat/ffi_lock.h: another thread waits for its turn, or this callback outlived its script */
+extern void moc_lock_tick(lua_State *L);
 static int l_sys_msleep(lua_State *L){
     double ms = luaL_checknumber(L,1);                                  /* số thực: 0.1 ms vẫn được ngủ */
     while(ms>0){
         if(stop_now()) return stop_error(L);
         pause_point(L);
         double step = ms>20 ? 20 : ms; moc_usleep((long)ceil(step*1000)); ms -= step;
+        if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
     }
     return 0;
 }
@@ -3217,7 +3222,7 @@ static int http_notify(void *ctx,int op,const void *bytes,int64_t a,int64_t b,in
         }
     }else if(op==1){
         if(j->file){ j->failure="http: phản hồi lặp"; return 1; }
-        if(b && (b<200 || b>=300)){ snprintf(j->note,sizeof j->note,"http: máy chủ trả mã %d",(int)b); j->failure=j->note; return 1; }
+        if(b && (b<200 || b>=300) && j->start>0){ snprintf(j->note,sizeof j->note,"http: máy chủ trả mã %d",(int)b); j->failure=j->note; return 1; }
         j->total=a;
         if(!j->resume){ if(!(j->file=fresh_open(&j->fresh,j->path))) j->failure="http: không mở được tệp đích"; return !j->file; }
         j->file=moc_safe_fopen(j->path,j->start?"r+b":"wb");
@@ -4919,6 +4924,7 @@ static void hook(lua_State *L, lua_Debug *ar){
         if(g_dict_left < 0) luaL_error(L, "proc_dict_run: vượt giới hạn số lệnh");
         return;
     }
+    if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
     pause_point(L);
 }
 

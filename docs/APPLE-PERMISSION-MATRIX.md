@@ -33,7 +33,7 @@
 | `NSContactsUsageDescription` | thêm/xoá liên hệ |
 | `NSLocationWhenInUseUsageDescription` | `device.wifi_info` (iOS chỉ cho biết tên Wi-Fi khi có quyền Vị trí) |
 | `NSLocalNetworkUsageDescription` | Web Control, tìm thiết bị, WebDAV, nhật ký, gỡ lỗi |
-| `NSAppTransportSecurity.NSAllowsLocalNetworking` | http trong mạng nội bộ |
+| `NSAppTransportSecurity.NSAllowsArbitraryLoads` | http:// trong và ngoài mạng nội bộ |
 | `UIBackgroundModes` (fetch, processing), `BGTaskSchedulerPermittedIdentifiers` | lịch chạy nền |
 | `UIFileSharingEnabled`, `CFBundleDocumentTypes`, `UTExportedTypeDeclarations` | Tệp, "Mở bằng", kéo thả, gói `.xpp/.xpa/.xui` |
 | (MocBroadcast) `NSExtension` với `com.apple.broadcast-services-upload` | ghi toàn màn hình — trong `project.broadcast.yml` |

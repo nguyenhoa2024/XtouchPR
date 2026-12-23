@@ -10,7 +10,7 @@
 | Background Modes (Background fetch/processing) | Info.plist `UIBackgroundModes` | `[fetch, processing]` | Moc | BackgroundScheduler | chạy lịch nền | BGTaskScheduler | BackgroundTasks | chạy tác vụ đã lên lịch khi nền | 13.0+ | tự phục vụ | Info.plist + Capabilities | BGTaskScheduler docs | 🟢 **đã khai** (runtime cấp) |
 | Privacy — Photo Library | Info.plist `NSPhotoLibraryUsageDescription` (+Add) | chuỗi mô tả | Moc | ImageLab/OCR | đọc ảnh để OCR/dò ảnh, lưu ảnh | PhotosUI | Photos/PhotosUI | người dùng chọn ảnh | 6.0+/11+ | người dùng đồng ý | runtime prompt | Requesting authorization (Photos) | 🟢 **USER AUTH — đã khai** (đổi tên "Mộc") |
 | Privacy — Local Network | Info.plist `NSLocalNetworkUsageDescription` | chuỗi mô tả | Moc | XXTouchClient, WebControl, http.* | điều khiển XXTouch LAN + Web Control | URLSession/Network | Network | kết nối thiết bị cùng mạng | 14.0+ | người dùng đồng ý | runtime prompt | NSLocalNetworkUsageDescription | 🟢 **USER AUTH — đã khai** |
-| ATS local networking | Info.plist `NSAppTransportSecurity.NSAllowsLocalNetworking` | bool true | Moc | http.*, WebControl | cho phép HTTP nội mạng | URLSession | — | XXTouch dùng HTTP LAN | 10.0+ | tự phục vụ | Info.plist | ATS docs | 🟢 đã khai |
+| ATS local networking | Info.plist `NSAppTransportSecurity.NSAllowsArbitraryLoads` | bool true | Moc | http.*, WebControl | cho phép HTTP nội mạng | URLSession | — | XXTouch dùng HTTP LAN | 10.0+ | tự phục vụ | Info.plist | ATS docs | 🟢 đã khai |
 
 ## B. KHÔNG thuộc danh sách xin Apple (NOT PUBLICLY SUPPORTED)
 Các quyền sau **không có form/kênh đăng ký chính thức** với Apple → **không đưa vào thư xin cấp**:
