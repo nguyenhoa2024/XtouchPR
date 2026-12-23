@@ -6,12 +6,12 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 - **Giấy phép chỉ hỏi máy chủ khi kích hoạt.** Kết quả được nhớ trong Keychain của máy: mở ứng dụng là dùng được ngay, kể cả khi không có mạng, tới ngày hết hạn. Mỗi ngày hỏi lại một lần trong nền, không khoá gì; chỉ khi máy chủ trả lời rõ là mã bị thu hồi, khoá, hết hạn hoặc gỡ khỏi máy thì mới đóng.
 - Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.
-
-## 0.8 (build 6) — 2026-12-23
 - Sửa lỗi: tiến trình vẽ cửa sổ tắt giữa chừng khi trang web của script được cuộn (UIKit dừng vòng lặp chính lúc bắt đầu kéo). Trang biến mất và `webview.eval` trả `nil` kèm lý do. Lỗi thấy trên máy ở bản 0.8.
 - Cửa sổ của script hiện nhanh hơn: script nhắc tới `webview`, `dialog`, `alert` hoặc `input_box` thì tiến trình vẽ được khởi động song song với script, và luôn có sẵn một trang trống cho lần `webview.show` tiếp theo. Chưa đo trên máy.
 - Công tắc trong `dialog()` có giá trị mới ngay khi nhấc ngón tay, không đợi hết hoạt ảnh.
 - `device.brightness`, `device.set_brightness`, `setBacklightLevel` và độ sáng trên bảng web có tác dụng cả khi ứng dụng khác ở trước. Chưa thử trên máy.
+
+## 0.8 (build 6) — 2026-12-23
 
 - Truy cập từ xa chạy tiếp khi XtouchPR ở nền và tự bật lại khi mở ứng dụng nếu lần trước đang bật; mất cổng thì tự mở lại, trình duyệt không phải đăng nhập lại.
 - Chạm và phím gửi qua hàng đợi riêng: script không chờ hệ thống.
