@@ -17,6 +17,14 @@ struct SchedulerPanel: View {
     private var startupSection: some View {
         Section {
             Toggle(tr("Chạy script khi mở XtouchPR"), isOn: $startupRun)
+                .task {
+                    let home = Explorer.home, kept = startupScript
+                    let found = await Task.detached(priority: .userInitiated) { () -> [String] in
+                        let list = ScriptSource.luaFiles(root: Explorer.scripts).map { "lua/scripts/" + $0 }
+                        return list.contains(kept) || kept.isEmpty || WebApiCompat.selectedScript(kept, root: home) == nil ? list : [kept] + list       // chosen in the web console: another folder or a package
+                    }.value
+                    if !Task.isCancelled { startupFiles = found }
+                }
             if startupRun {
                 Picker(tr("Script"), selection: $startupScript) {
                     Text(tr("Chọn tệp")).tag("")
@@ -29,14 +37,6 @@ struct SchedulerPanel: View {
             }
         } header: { Text(tr("Script khởi động")) } footer: {
             Text(tr("Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần."))
-        }
-        .task {
-            let home = Explorer.home, kept = startupScript
-            let found = await Task.detached(priority: .userInitiated) { () -> [String] in
-                let list = ScriptSource.luaFiles(root: Explorer.scripts).map { "lua/scripts/" + $0 }
-                return list.contains(kept) || kept.isEmpty || WebApiCompat.selectedScript(kept, root: home) == nil ? list : [kept] + list       // chosen in the web console: another folder or a package
-            }.value
-            if !Task.isCancelled { startupFiles = found }
         }
     }
 
