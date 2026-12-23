@@ -541,44 +541,48 @@ struct Explorer: View {
         guard !own.isEmpty || !files.isEmpty else { return false }
         downloading = true
         let group = DispatchGroup(), got = Dropped(), folder = Self.url(dir)
+        var loads: [Progress] = []
         for p in own {
             group.enter()
-            _ = p.loadDataRepresentation(forTypeIdentifier: DragPayload.type) { data, failure in
+            loads.append(p.loadDataRepresentation(forTypeIdentifier: DragPayload.type) { data, failure in
                 if let items = data.flatMap({ DragPayload.decode($0) }) { got.own(items) }
                 else { got.failed(p.suggestedName, failure?.localizedDescription ?? tr("Không đọc được dữ liệu kéo thả.")) }
                 group.leave()
-            }
+            })
         }
         for p in files {
             group.enter()
-            Self.receive(p, into: folder, on: got.copying) { failure in
+            loads.append(Self.receive(p, into: folder, on: got.copying) { failure in
                 if let failure { got.failed(p.suggestedName, failure.localizedDescription) } else { got.took() }
                 group.leave()
-            }
+            })
         }
-        group.notify(queue: .main) {
-            Task { @MainActor in
-                defer { downloading = false }
-                let items = got.result.items
-                var report = got.result.report
-                if report.accepted > 0 { journal.record(tr("Đã nhập tệp")) }
-                if !items.isEmpty {
-                    let out = await carry(items, into: dir, copy: false)
-                    report.took(out.done.count)
-                    for f in out.failed { report.failed(f.item.last, f.reason) }
-                    picked.removeAll()
-                }
-                error = report.message ?? ""
-                refresh()
+        let waiting = loads
+        start {
+            defer { downloading = false }
+            // A file that is still in iCloud can take for ever: Cancel ends the waiting.
+            await withTaskCancellationHandler {
+                await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in group.notify(queue: .main) { c.resume() } }
+            } onCancel: { waiting.forEach { $0.cancel() } }
+            let items = got.result.items
+            var report = got.result.report
+            if report.accepted > 0 { journal.record(tr("Đã nhập tệp")) }
+            if !items.isEmpty, !Task.isCancelled {
+                let out = await carry(items, into: dir, copy: false)
+                report.took(out.done.count)
+                for f in out.failed { report.failed(f.item.last, f.reason) }
+                picked.removeAll()
             }
+            error = Task.isCancelled ? tr("Đã huỷ.") : report.message ?? ""
+            refresh()
         }
         return true
     }
 
     /// Nhận một tệp từ ứng dụng khác: tệp tạm của hệ thống chỉ tồn tại trong lời gọi lại -> chép NGAY, có trần dung lượng.
-    private static func receive(_ provider: NSItemProvider, into dir: URL, on queue: DispatchQueue, done: @escaping (Error?) -> Void) {
+    private static func receive(_ provider: NSItemProvider, into dir: URL, on queue: DispatchQueue, done: @escaping (Error?) -> Void) -> Progress {
         let type = provider.registeredTypeIdentifiers.first { UTType($0)?.conforms(to: .item) == true } ?? UTType.item.identifier
-        _ = provider.loadFileRepresentation(forTypeIdentifier: type) { url, failure in
+        return provider.loadFileRepresentation(forTypeIdentifier: type) { url, failure in
             guard let url else { done(failure ?? CocoaError(.fileReadUnknown)); return }
             queue.sync {
                 do {
@@ -1457,6 +1461,7 @@ private struct OpenWithSheet<Content: View>: View {
 private struct ItemDetails: View {
     let item: Entry
     @State private var preview: DocumentTools.Excerpt?
+    @State private var copied = false
     @State private var failure = ""
     private var readable: Bool { !item.folder && item.link == nil && TextDocument.accepts(item.id) }
 
@@ -1467,13 +1472,17 @@ private struct ItemDetails: View {
                      : (item.folder ? tr("Thư mục") : item.id.pathExtension.uppercased()))
             if case .inside(let rel, _)? = item.link { valueRow(tr("Đích"), value: rel.isEmpty ? "/" : rel.joined(separator: "/")) }
             if let size = item.size, !item.folder {
-                valueRow(tr("Kích thước của mục"), value: "\(size) byte")
+                valueRow(tr("Kích thước của mục"), value: ByteCountFormatter.string(fromByteCount: Int64(size), countStyle: .file) + (size > 999 ? " (\(size) byte)" : ""))
             }
             if let date = item.created {
                 valueRow(tr("Ngày tạo"), value: date.formatted())
             }
             if let date = item.modified {
                 valueRow(tr("Ngày thay đổi"), value: date.formatted())
+            }
+            Section(tr("Đường dẫn")) {
+                Text(verbatim: item.id.path).font(.system(.footnote, design: .monospaced)).textSelection(.enabled)
+                Button(copied ? tr("Đã sao chép.") : tr("Sao chép đường dẫn")) { UIPasteboard.general.string = item.id.path; copied = true }
             }
             if readable {
                 Section(tr("Xem trước")) {
