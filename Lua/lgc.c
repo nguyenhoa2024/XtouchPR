@@ -880,13 +880,39 @@ static void checkSizes (lua_State *L, global_State *g) {
 
 
 /*
+** XtouchPR: next object of 'tobefnz' whose finalizer may run now, NULL if there
+** is none. A finalizer written in Lua can do anything, also free what a C
+** function of the engine is working on (screen.unkeep, img:destroy, zip:close...).
+** Any allocation inside a C function may start a collection, so such finalizers
+** wait there: 'precallC' runs them when the function has returned to Lua code.
+** Finalizers written in C only release their own object and run at once.
+** collectgarbage() and lua_close run all of them.
+*/
+static GCObject **nextfin (lua_State *L) {
+  global_State *g = G(L);
+  GCObject **p = &g->tobefnz;
+  if (g->finlua || (g->gcstp & GCSTPCLS) || isLuacode(L->ci))
+    return *p ? p : NULL;
+  for (; *p != NULL; p = &(*p)->next) {
+    TValue v;
+    const TValue *tm;
+    setgcovalue(L, &v, *p);
+    tm = luaT_gettmbyobj(L, &v, TM_GC);
+    if (notm(tm) || ttislcf(tm) || ttisCclosure(tm)) return p;
+    g->finwait = 1;
+  }
+  return NULL;
+}
+
+
+/*
 ** Get the next udata to be finalized from the 'tobefnz' list, and
 ** link it back into the 'allgc' list.
 */
-static GCObject *udata2finalize (global_State *g) {
-  GCObject *o = g->tobefnz;  /* get first element */
+static GCObject *udata2finalize (global_State *g, GCObject **p) {
+  GCObject *o = *p;
   lua_assert(tofinalize(o));
-  g->tobefnz = o->next;  /* remove it from 'tobefnz' list */
+  *p = o->next;  /* remove it from 'tobefnz' list */
   o->next = g->allgc;  /* return it to 'allgc' list */
   g->allgc = o;
   resetbit(o->marked, FINALIZEDBIT);  /* object is "normal" again */
@@ -904,12 +930,12 @@ static void dothecall (lua_State *L, void *ud) {
 }
 
 
-static void GCTM (lua_State *L) {
+static void GCTM (lua_State *L, GCObject **p) {
   global_State *g = G(L);
   const TValue *tm;
   TValue v;
   lua_assert(!g->gcemergency);
-  setgcovalue(L, &v, udata2finalize(g));
+  setgcovalue(L, &v, udata2finalize(g, p));
   tm = luaT_gettmbyobj(L, &v, TM_GC);
   if (!notm(tm)) {  /* is there a finalizer? */
     int status;
@@ -939,10 +965,10 @@ static void GCTM (lua_State *L) {
 ** Call a few finalizers
 */
 static int runafewfinalizers (lua_State *L, int n) {
-  global_State *g = G(L);
+  GCObject **p;
   int i;
-  for (i = 0; i < n && g->tobefnz; i++)
-    GCTM(L);  /* call one finalizer */
+  for (i = 0; i < n && (p = nextfin(L)) != NULL; i++)
+    GCTM(L, p);  /* call one finalizer */
   return i;
 }
 
@@ -951,9 +977,23 @@ static int runafewfinalizers (lua_State *L, int n) {
 ** call all pending finalizers
 */
 static void callallpendingfinalizers (lua_State *L) {
+  GCObject **p;
+  while ((p = nextfin(L)) != NULL)
+    GCTM(L, p);
+}
+
+
+/*
+** XtouchPR: finalizers written in Lua that had to wait for the end of a C
+** function (see 'nextfin').
+*/
+void luaC_waitingfin (lua_State *L) {
   global_State *g = G(L);
-  while (g->tobefnz)
-    GCTM(L);
+  if (g->gcstp || g->gcstopem || g->gcemergency) return;  /* stopped, or inside a finalizer */
+  g->finlua++;
+  callallpendingfinalizers(L);
+  g->finlua--;
+  g->finwait = 0;
 }
 
 
@@ -1631,7 +1671,7 @@ static lu_mem singlestep (lua_State *L) {
       break;
     }
     case GCScallfin: {  /* call remaining finalizers */
-      if (g->tobefnz && !g->gcemergency) {
+      if (!g->gcemergency && nextfin(L) != NULL) {
         g->gcstopem = 0;  /* ok collections during finalizers */
         work = runafewfinalizers(L, GCFINMAX) * GCFINALIZECOST;
       }

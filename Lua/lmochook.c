@@ -41,6 +41,7 @@ void moc_lua_emergency_gc (lua_State *L);
 int moc_lua_hook_allow (lua_State *L, int on);
 FILE *moc_safe_fopen (const char *fname, const char *mode);
 void moc_lua_poll (lua_State *L);
+void moc_lua_finalizers (lua_State *L, int on);
 
 /* 3) Móc kiểm hủy sau resume (Lua/lcorolib.c). NULL = Lua gốc; engine (iOS/AutoBridge.c) đặt khi mở thư viện. */
 void (*moc_co_resume_check) (lua_State *L) = NULL;
@@ -80,7 +81,12 @@ void moc_lua_poll (lua_State *L) {
   }
 }
 
-/* 7) moc_path_map / moc_path_home: see mocpath.h. Every thread that maps paths has called moc_path_home first (or was started by one that has), so the lock there also orders its reads. */
+/* 7) moc_lua_finalizers: collectgarbage() runs the finalizers written in Lua as well, which otherwise wait for the end of the running C function (lgc.c, nextfin). */
+void moc_lua_finalizers (lua_State *L, int on) {
+  G(L)->finlua += on ? 1 : -1;
+}
+
+/* 8) moc_path_map / moc_path_home: see mocpath.h. Every thread that maps paths has called moc_path_home first (or was started by one that has), so the lock there also orders its reads. */
 static char path_home[MOC_PATH_MAX];
 static pthread_mutex_t path_mu = PTHREAD_MUTEX_INITIALIZER;
 void moc_path_home (const char *home) {
