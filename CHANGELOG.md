@@ -2,14 +2,18 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.12
+## [chưa phát hành] — sau 0.13
+
+- **Ô nhập trong trang web của script đặt trên ứng dụng khác gõ được chữ**: chạm vào ô thì hộp nhập của iOS hiện lên với bàn phím thật, chữ gõ xong vào đúng ô. Trước đây hộp không bao giờ hiện vì hệ thống không vẽ hộp cho tiến trình riêng của cửa sổ; nay ứng dụng chính hỏi thay.
+- Cú chạm đầu tiên trên trang web của script không còn bị kẹt ngón (trang bận lúc mở nên hệ thống bỏ mất sự kiện nhấc tay).
+
+## 0.13 (build 12) — 2026-12-23
 
 - **Soát lại 0.12 trên máy thật**: hơn 100 script so sánh chạy lại, từng dòng còn khác được đọc và phân loại; khoảng 500 chỗ khác thật đã sửa:
   - `app.bundles` liệt kê đúng như bản gốc (ở 0.12 vẫn còn dịch vụ ẩn), có cả TrollStore, Filza, Sileo; `app.install` không ghi đè bản mới hơn khi thiếu `force`;
   - `if x==1then`, `return 5or 6` (script viết sát nhau) nạp được;
   - `file.find { '/etc', { '^host' } }`, đọc và viết ngày tháng, câu báo lỗi đối số, `openssl` thêm DES, 3DES, SM4, RC4, ChaCha20, MD4, RIPEMD-160, SM3, SHA-3;
   - `image.cv` khớp OpenCV thật ở 209 trường hợp; `min_area_rect`, `min_enclosing_circle`, `find_shapes`, `find_polygon`, `compare_image`, `detect_rectangles`, `dm_ocr(từ_điển, {sim=80})`; bộ giải mã, mặt nạ, bộ tách từ của `coreml` và `onnxruntime`; in mảng `coreml` (sai ở 0.12).
-- Ô nhập trong trang web của script (`webview.show`) đặt trên ứng dụng khác: hộp nhập chữ không còn đóng ngay, chữ gõ tới được ô đã chọn.
 - `ps` có đủ cột và tuỳ chọn như bản gốc (`aux`, `-ef`, `-p`, `-o`, `-u`…), kèm thời gian CPU và bộ nhớ của mọi tiến trình; `uptime`, `sysctl` (cả `-a`), `uname -a` in như bản gốc.
 - **Ngôn ngữ của trình thông dịch lệnh viết lại hoàn toàn**: bộ tách từ, bộ phân tích và bộ chạy riêng theo đúng `dash` (thứ tự khai triển, lời báo lỗi, số dòng, mã thoát); `bash -c` và script `#!/bin/bash` có mảng, `[[ ]]`, `(( ))`, `{a,b}`, `<<<`, `<( )`, `${x/a/b}`, `$'…'`.
 - `sed` và `grep` viết lại theo GNU; biểu thức chính quy có bộ máy riêng (`std_regex.c`), chạy như nhau trên mọi hệ và luôn tuyến tính khi không có tham chiếu ngược.
