@@ -324,7 +324,7 @@ mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "
 cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null
 "$dir/screenrows" | tail -1 | grep -q "SCREENROWS OK"
 # Finalizers written in Lua never run inside a native function; a memory error of Lua at any point leaves no file open and no leak; Stop ends a read without an end.
-cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
+cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
 mkdir -p "$dir/borrowed.d"; "$dir/borrowed" "$dir/borrowed.d" "$PWD"/tests/borrowed/*.lua | tail -1 | grep -q "BORROWED OK"
 echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + luồng chuẩn được bảo vệ (engine cục bộ)"
 

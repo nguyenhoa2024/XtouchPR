@@ -2,8 +2,15 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.8
+## [chưa phát hành] — sau 0.9
 
+## 0.9 (build 7) — 2026-12-23
+
+- **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.
+- **Rò bộ nhớ và việc thừa**: tải theo luồng (`http.*_stream`, sse) không còn giữ lại mọi byte (3,8 GB đi qua: +3840 MB → +0,5 MB); bộ tìm máy trong mạng không còn chiếm trọn một nhân sau khi ứng dụng bị treo nền; xem màn hình trực tiếp hàng nghìn ảnh không tăng bộ nhớ. Đo trên PC.
+- **Mở ứng dụng nhanh hơn**: chỉ dựng danh sách script trước khung hình đầu, việc khác làm sau. Soạn thảo chỉ vẽ lại chữ đã đổi. Chưa đo trên máy.
+- **Màn hình ứng dụng**: 38 lỗi đã sửa, trong đó nút âm lượng không còn chạy script khi chưa có giấy phép, có lại mục "Script khởi động", lịch và script khởi động đi theo khi đổi tên.
+- Engine: `find_color` và ảnh không còn đọc vùng nhớ đã trả khi script có hàm dọn rác riêng; `get_color`, `is_colors` chỉ đọc dòng cần đọc; `sys.task` chạy đúng ví dụ tài liệu; tệp script trên 256 KB hoặc mã GBK chạy được.
 - **Lệnh hệ thống chạy bằng quyền root** (`docs/ROOT-SYSTEM.md`, chưa thử trên máy): `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon`, `clear.all_keychain`, `clear.keychain(tên)`, `clear.idfav`,
   `device.change_resolution`, `device.reset_resolution`, `sys.reboot`, `app.install` và `app.uninstall` qua TrollStore, `clear.app_data` với tệp của root. `fork_dostring` chạy trong tiến trình có engine riêng. Thêm `launch_list`, `root_system`.
 - Tuỳ chọn "Chạy script nền trong thư mục daemons": mỗi tệp chạy trong tiến trình riêng, không phụ thuộc ứng dụng.
