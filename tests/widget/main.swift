@@ -17,5 +17,9 @@ var o = MocStatus(), n = MocStatus(); o.updatedAt = now.addingTimeInterval(-15);
 func reload(_ ago: TimeInterval) -> Bool { MocStatus.needsReload(old: o, new: n, last: now.addingTimeInterval(-ago)) }
 check(!reload(0) && !reload(599) && reload(600) && reload(1e9) && reload(-60) && MocStatus.refreshEvery < EngineState.maxAge, "đọc lại trước hạn, không gọi liên tục, đồng hồ lùi")
 n.engineRunning = true; check(reload(0), "nội dung đổi thì đọc lại ngay")
+// trạng thái không đổi: không ghi lại ở mỗi nhịp 15 giây của bộ lập lịch, nhưng đủ thường để widget không gọi nó là cũ
+func save(_ age: TimeInterval) -> Bool { var a = MocStatus(), b = MocStatus(); a.updatedAt = now; b.updatedAt = now.addingTimeInterval(age); return MocStatus.needsSave(old: a, new: b) }
+check(!save(0) && !save(15) && !save(59) && save(60) && save(1e9) && save(-1) && MocStatus.refreshEvery + MocStatus.writeEvery + 15 < EngineState.maxAge, "ghi lại mỗi phút, ngay khi đồng hồ lùi")
+var p = MocStatus(), q = MocStatus(); p.updatedAt = now; q.updatedAt = now; q.lastRunName = "a"; check(MocStatus.needsSave(old: p, new: q), "nội dung đổi thì ghi ngay")
 print(fails == 0 ? "WIDGET OK" : "WIDGET FAIL \(fails)")
 exit(fails == 0 ? 0 : 1)

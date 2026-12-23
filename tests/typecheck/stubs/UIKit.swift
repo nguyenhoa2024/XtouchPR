@@ -573,3 +573,4 @@ open class UNUserNotificationCenter: NSObject {
     open func requestAuthorization(options: UNAuthorizationOptions = [], completionHandler: @escaping @Sendable (Bool, Error?) -> Void) {}
     open func add(_ request: UNNotificationRequest, withCompletionHandler completionHandler: (@Sendable (Error?) -> Void)? = nil) {}
 }
+open class CADisplayLink: NSObject { public init(target: Any, selector sel: Selector) {}; open func add(to runloop: RunLoop, forMode mode: RunLoop.Mode) {}; open func invalidate() {}; open var isPaused = false; open var timestamp: CFTimeInterval { 0 }; open var targetTimestamp: CFTimeInterval { 0 } }
