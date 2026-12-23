@@ -1,6 +1,6 @@
 # console.py <iOS/WebConsolePage.swift> [folder for pictures]: the web console in WebKitGTK against a pretended device. Checks every page for script errors and overflow,
 # and that buttons, rows and touches send the commands of the original (path + JSON body). Needs DISPLAY.
-import http.server, json, os, struct, sys, threading, zlib
+import http.server, json, os, struct, sys, threading, time, zlib
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.0")
 from gi.repository import GLib, Gtk, WebKit2
@@ -13,15 +13,17 @@ def png(w, h):
     return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b"")
 FULL, SMALL, WIDE = png(750, 1334), png(300, 534), png(450, 800)
 f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, change=t)
-DATA = {"/file_list": [f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")], "/get_selected_script_file": {"filename": "/lua/scripts/main.lua"},
+DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")]}, "/get_selected_script_file": {"filename": "/lua/scripts/main.lua"},
     "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path="")],
-    "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up=0, click_volume_down=1, hold_volume_up=2, hold_volume_down=2),
+    "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
-seen, state, gate = [], {"running": False}, {"open": True}
+seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
 class Device(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def out(self, b, t="application/json", c=200):
-        self.send_response(c); self.send_header("Content-Type", t); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        last[0] = time.monotonic()
+        try: self.send_response(c); self.send_header("Content-Type", t); self.send_header("Content-Length", str(len(b))); self.end_headers(); self.wfile.write(b)
+        except OSError: pass                                # the page was left
     def do_GET(self):
         p = self.path.split("?")[0]
         if p.endswith(".html"): return self.out(html.encode(), "text/html; charset=utf-8")
@@ -50,7 +52,12 @@ Gtk.init(None); loop = GLib.MainLoop()
 class View:
     def __init__(self, w, h):
         self.v = WebKit2.WebView.new_with_context(WebKit2.WebContext.new_ephemeral()); self.win = Gtk.OffscreenWindow(); self.win.set_default_size(w, h); self.win.add(self.v); self.win.show_all()
-    def load(self, path, rest=0.7): self.v.load_uri(BASE + path); self.wait(rest)
+    def load(self, path, rest=0.35):                       # until the page stands and the device has been quiet for `rest` seconds (at most 10 s): a busy machine must not decide the result
+        self.v.load_uri(BASE + path); start = time.monotonic(); last[0] = start; self.wait(0.15)
+        while time.monotonic() - start < 10:
+            up = self.v.get_uri() == BASE + path and self.js("return document.readyState==='complete'&&(document.getElementById('main')||{childNodes:[]}).childNodes.length>0;")
+            if (up or not gate["open"]) and not self.v.is_loading() and time.monotonic() - last[0] > rest: break
+            self.wait(0.08)
     def wait(self, s): GLib.timeout_add(int(s * 1000), loop.quit); loop.run()
     def js(self, code):
         out = {}
@@ -83,13 +90,45 @@ v.js(CLICK % "'Stop'"); v.wait(0.5); check(len(sent("/stop_script")) == 1, "stop
 v.js("var r=[].filter.call(document.querySelectorAll('.row'),function(e){return /demo\\.xpp/.test(e.textContent)})[0].querySelector('input');r.checked=true;r.dispatchEvent(new Event('change'));return 1;"); v.wait(0.3); check(sent("/select_script_file") == [{"filename": "demo.xpp"}], "select %s" % sent("/select_script_file"))
 v.js("window.__answer='b.txt';" + CLICK % "'Actions a b.txt'"); v.js(CLICK % "'Rename'"); v.wait(0.3); check(sent("/rename_file") == [{"filename": "/lua/scripts/a b.txt", "newfilename": "/lua/scripts/b.txt"}], "rename %s" % sent("/rename_file"))
 v.js(CLICK % "'Actions lib'"); v.js(CLICK % "'Delete'"); v.wait(0.3); check(sent("/rmdir") == [{"directory": "/lua/scripts/lib"}], "delete folder")
-v.load("/screen.html", 1.0)
+v.load("/screen.html")
 v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); v.wait(0.4)
 t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
 v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTON"}], "home key")
 v.load("/script_edit.html?file=/lua/scripts/main.lua"); check(v.js("return document.querySelector('textarea').value;") == "print(1)\nprint(2)\n", "file is shown")
 v.js("var a=document.querySelector('textarea');a.value='print(\"ă\")';a.dispatchEvent(new Event('input'));" + CLICK % "'Save'"); v.wait(0.3); import base64
 check(sent("/write_file") and base64.b64decode(sent("/write_file")[-1]["data"]).decode() == 'print("ă")', "save as UTF-8 %s" % sent("/write_file"))
+lit = lambda: v.js("return [].map.call(document.querySelectorAll('.back span'),function(e){return e.className.slice(2)+':'+e.textContent});")
+check(lit() == ["b:print", 's:"ă"'], "code is coloured %s" % lit())
+v.js("var a=document.querySelector('textarea');a.value=new Array(9001).join('local x = 1\\n');a.scrollTop=22*8000;a.dispatchEvent(new Event('scroll'));return 1;"); v.wait(0.3)
+r = v.js("return {n:document.querySelectorAll('.back span').length,g:parseInt(document.querySelector('.h-nums').textContent),top:document.querySelector('.h-lines').getBoundingClientRect().top};"); check(r["n"] < 400 and 7900 < r["g"] <= 8001 and r["top"] < 200, "only the lines on screen are drawn %s" % r)
+v.js("var a=document.querySelector('textarea');a.value='if a then';a.setSelectionRange(9,9);a.focus();a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',cancelable:true}));return 1;"); check(v.js("return document.querySelector('textarea').value;") == "if a then\n    ", "a new line is indented")
+v.js("var a=document.querySelector('textarea');a.dispatchEvent(new KeyboardEvent('keydown',{key:'/',ctrlKey:true,cancelable:true}));a.setSelectionRange(0,9);a.dispatchEvent(new KeyboardEvent('keydown',{key:'/',ctrlKey:true,cancelable:true}));return 1;"); check(v.js("return document.querySelector('textarea').value.split('\\n')[0];") == "-- if a then", "comment on")
+v.js(CLICK % "'Save'"); v.wait(0.3)                          # nothing unsaved: leaving the page asks no question
+# --- the tokenizer by itself: kinds, states between lines, no character lost, speed
+src_ = html[html.index("// --- Lua colours"):html.index("function colourEditor")]
+r = v.js("var LUA=new Function(" + json.dumps(src_) + "+';return LUA')();function k(l,s){return LUA.line(l,s||'',true)[0].replace(/<span class=\"h-(\\w)\">([^<]*)<\\/span>/g,'<$1:$2>')}function st(l,s){return LUA.line(l,s||'',true)[1]}"
+         "var P=['\"',\"'\",'[[',']]','--','[=[',']=]','\\\\','<b>','&','function ','a.b','f(','1.5e3','0x','é','..',' ','end','\\t'],lost='';for(var n=0;n<8000&&!lost;n++){var s='';for(var i=n%23;i>0;i--)s+=P[Math.floor(Math.random()*20)];var o=['','s0','s1','c0','c1','q','a'][n%7],d=document.createElement('i'),a=LUA.line(s,o,true),b=LUA.line(s,o,false);d.innerHTML=a[0];if(d.textContent!==s||a[1]!==b[1])lost=s}"
+         "var t=performance.now(),e='';for(var i=0;i<8000;i++)e=LUA.line('local v'+i+' = screen.get_color('+i+', 20) if v == 0x1f then touch.tap(1, 2) end -- line',e,false)[1];"
+         "return {a:k('local x = screen.find_color(0xff) -- c'),b:k('function M.go(a) return a.n end'),c:[st('a = [==[ x'),st(' ]] ]==] b','s2'),st('--[[ c'),st('x = \"a\\\\'),st('x = \"open')],lost:lost,ms:performance.now()-t};")
+check(r.get("a") == "<k:local> x <o:=> <l:screen>.<f:find_color>(<n:0xff>) <c:-- c>" and r.get("b") == "<k:function> <d:M>.<d:go>(a) <k:return> a.<p:n> <k:end>" and r.get("c") == ["s2", "", "c0", "q", ""] and r.get("lost") == "" and r.get("ms", 9e9) < 1500, "Lua colours %s" % r)
+# --- picker: clicks give points in picture pixels, templates give the code, regions, records, turning
+v.load("/picker.html")
+MOUSE = "var i=document.querySelector('.pv'),r=i.getBoundingClientRect(),z=Math.min(r.width/750,r.height/1334)*.97,X=r.left+(r.width-750*z)/2,Y=r.top+(r.height-1334*z)/2;i.setPointerCapture=function(){};function p(n,x,y,o){i.dispatchEvent(new PointerEvent(n,Object.assign({clientX:X+(x+.5)*z,clientY:Y+(y+.5)*z,pointerId:1,pointerType:'mouse',bubbles:true},o||{})))}"
+v.js("window.__copied=[];navigator.clipboard.writeText=function(t){__copied.push(t);return Promise.resolve()};return 1;")
+v.js(MOUSE + "p('pointermove',100,200);p('pointerdown',100,200);p('pointerup',100,200);p('pointerdown',300,400);p('pointerup',300,400);return 1;"); v.wait(0.2)
+got = lambda: v.js("return __copied[__copied.length-1];")
+v.js(CLICK % "'tap'"); m = got(); import re; n = [int(x) for x in re.findall(r"\d+", m or "")]; check(len(n) == 2 and abs(n[0] - 300) < 3 and abs(n[1] - 400) < 3 and m.startswith("touch.tap("), "tap code %s" % m)
+v.js(CLICK % "'is_colors'"); m = got() or ""; check(m.startswith("if screen.is_colors({\n    {") and m.endswith("}, 90) then\n    \nend") and m.count("0x143c78") == 2, "is_colors code %s" % m)
+v.js(MOUSE + "p('pointerdown',50,60,{shiftKey:true});p('pointermove',150,260,{shiftKey:true});p('pointerup',150,260,{shiftKey:true});p('pointerdown',10,20,{ctrlKey:true});p('pointermove',700,1300,{ctrlKey:true});p('pointerup',700,1300,{ctrlKey:true});return 1;"); v.wait(0.2)
+v.js(CLICK % "'left, top, right, bottom'"); n = [int(x) for x in (got() or "").split(",")]; check(len(n) == 4 and all(abs(a - b) < 3 for a, b in zip(n, (50, 60, 150, 260))), "region 1 %s" % n)
+v.js(CLICK % "'find_color'"); m = got() or ""; n = [int(x) for x in re.findall(r"\d+", m.split("}, 90")[-1].split(")")[0])]; check(len(n) == 4 and abs(n[2] - 700) < 3 and abs(n[3] - 1300) < 3, "region 2 is where find_color looks %s" % m)
+v.js(CLICK % "'load_data'"); m = got() or ""; check(m.startswith('local img = image.load_data("\\x89\\x50\\x4e\\x47') and m.endswith('")'), "picture as Lua text %s" % m[:60])
+v.js("document.dispatchEvent(new KeyboardEvent('keydown',{key:'2',bubbles:true}));return 1;"); check(v.js("return document.querySelectorAll('.pdata .plist')[2].children[1].querySelector('.xy').textContent;") != "–", "key 2 stores a record")
+v.js("var a=document.querySelectorAll('.tpl textarea')[0];a.value='$point[1].c $xMax $shiftRect.left $record[2].c $nothing';a.dispatchEvent(new Event('input'));return 1;"); m = v.js("return document.querySelector('.tpl .out').textContent;"); m = (m or "").split(); check(len(m) == 5 and m[0] == m[3] == "0x143c78" and abs(int(m[1]) - 300) < 3 and abs(int(m[2]) - 50) < 3 and m[4] == "$nothing", "own template %s" % m)
+v.js(CLICK % "'Test'"); v.wait(0.2); check("Found at" in (v.js("return document.getElementById('toast').textContent;") or ""), "search in the picture")
+v.js(CLICK % "'Turn left 90°'"); v.wait(0.3); m = v.js("return [].map.call(document.querySelectorAll('.pdata .plist')[0].querySelectorAll('.xy'),function(e){return e.textContent});"); n = [int(x) for x in m[0].split(",")]; check(abs(n[0] - 200) < 3 and abs(n[1] - 649) < 3 and v.js("return document.querySelector('.warn').textContent;") == "screen.init(1)", "turned picture %s" % m)
+seen.clear(); v.js(CLICK % "'Touch the phone'"); v.js("var i=document.querySelector('.pv'),r=i.getBoundingClientRect();i.setPointerCapture=function(){};['pointerdown','pointerup'].forEach(function(n){i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width/2,clientY:r.top+r.height/2,pointerId:1,pointerType:'mouse',bubbles:true}))});return 1;"); v.wait(0.3)
+t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 4 and abs(t[0]["y"] - 667) < 4, "touch through the turned picture %s" % t); check(v.js("return __err;") == [], "no script error in the picker"); v.shot("picker_used")
 v.load("/log.html"); check(v.js("return document.querySelector('.logs').firstChild.textContent;") == "<i>one</i>", "log lines are text")
 v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0, "device name is text")
 v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
