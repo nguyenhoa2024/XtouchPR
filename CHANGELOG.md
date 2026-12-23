@@ -4,7 +4,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.9
 
-## 0.9 (build 7) — 2026-12-23
+## 0.9 (build 8) — 2026-12-23
 
 - **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.
 - **Rò bộ nhớ và việc thừa**: tải theo luồng (`http.*_stream`, sse) không còn giữ lại mọi byte (3,8 GB đi qua: +3840 MB → +0,5 MB); bộ tìm máy trong mạng không còn chiếm trọn một nhân sau khi ứng dụng bị treo nền; xem màn hình trực tiếp hàng nghìn ảnh không tăng bộ nhớ. Đo trên PC.

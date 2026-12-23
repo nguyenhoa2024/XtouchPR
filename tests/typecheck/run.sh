@@ -20,6 +20,7 @@ for m in Security ImageIO CoreGraphics Photos Vision PhotosUI CryptoKit AVFounda
          CoreImage CoreFoundation BackgroundTasks AudioToolbox ReplayKit CoreTransferable CoreMedia CoreVideo CallKit CoreLocation MediaPlayer NetworkExtension CoreML UserNotifications; do
   echo "@_exported import UIKit" > "$out/shell.swift"; build $m "$out/shell.swift"
 done
+python3 -I tests/shadow_check.py . || exit 1
 python3 -I tests/typecheck/prepare.py "$out" iOS Shared MocWidget MocBroadcast
 echo "== ứng dụng"
 swiftc -typecheck -wmo -swift-version 5 -module-name XtouchPR -parse-as-library -I "$out/mod" -import-objc-header iOS/Bridge.h -I iOS -Xfrontend -debug-time-function-bodies "$out"/app/*.swift >"$out/app.log" 2>&1 || true
