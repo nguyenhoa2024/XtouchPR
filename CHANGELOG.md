@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.9
 
+- `sys.input_text` gõ được vào ứng dụng khác: các phím của Cmd+V trước đây gửi quá sát nhau nên iOS bỏ qua (thấy trên máy ở bản 0.9).
+- Cơ sở dữ liệu SQLite trong thư mục chỉ root vào được; daemon (`launch_submit`…) chạy được cả khi bản jailbreak che `/var/root`; `id`, `whoami` trong lệnh shell báo đúng root.
+- Trang web tô sáng đúng script đang chọn. Tiến trình "Tự vào Home sau respring" của bản cũ được thay khi cập nhật, không còn dòng "Resource busy" trong nhật ký.
 - **`require("openssl")` có `pkey`, `rsa`, `bn`, `x509`**: đọc, tạo, xuất khoá RSA và EC, mã hoá, giải mã, ký, kiểm chữ ký, số lớn, đọc và kiểm chứng chỉ (`docs/EXTLIBS.md` mục 3.4). Kiểm trên Linux với chương trình `openssl`, chưa thử trên máy.
 - **Như Lua 5.3 của bản gốc**: `math.randomseed(sys.time())` không còn báo lỗi, `a <= b` dùng được khi chỉ có `__lt`, vòng `for` bước 0 không báo lỗi. Đệ quy vô hạn qua `gsub`, `sort`, `pcall` báo "C stack overflow", không làm tắt ứng dụng.
 - `require("touch")`, `require("sys")`, `require("app")`… và `no_os_execute` dùng được như bản gốc. `device.set_brightness` tắt độ sáng tự động.
