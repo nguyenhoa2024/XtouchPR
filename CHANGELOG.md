@@ -2,8 +2,13 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.9
+## [chưa phát hành] — sau 0.10
 
+## 0.10 (build 9) — 2026-12-23
+
+- **Lệnh shell trong script**: thêm `timeout` (cắt thật cả vòng lặp, `sleep`, chương trình ngoài; mã thoát 124), `xargs`, `nohup`, `nice`, `sudo`, `time`, `env TÊN=giá_trị lệnh`. `thư_mục/*/` giữ dấu `/` ở cuối và chỉ khớp thư mục; `break` cho mã thoát 0; `printf` hiểu `\\0`, `\\x`. Script tìm thư mục dữ liệu của Facebook rồi ghi tệp vào đó trước đây báo "khong ghi duoc file".
+- Trình soạn trên web không còn gạch đỏ kiểm chính tả. Nhật ký (web và ứng dụng) hiện `\\n` trong JSON thành xuống dòng thật; tệp nhật ký giữ nguyên.
+- `http.*` dùng chung phiên kết nối: hết tăng bộ nhớ theo từng lần gọi (trên máy đo được 10–15 KB mỗi lần ở 0.9). Chỉ GET và HEAD được tự gửi lại khi máy chủ đóng kết nối, POST không bao giờ bị gửi hai lần.
 - `sys.input_text` gõ được vào ứng dụng khác: các phím của Cmd+V trước đây gửi quá sát nhau nên iOS bỏ qua (thấy trên máy ở bản 0.9).
 - Cơ sở dữ liệu SQLite trong thư mục chỉ root vào được; daemon (`launch_submit`…) chạy được cả khi bản jailbreak che `/var/root`; `id`, `whoami` trong lệnh shell báo đúng root.
 - Trang web tô sáng đúng script đang chọn. Tiến trình "Tự vào Home sau respring" của bản cũ được thay khi cập nhật, không còn dòng "Resource busy" trong nhật ký.
