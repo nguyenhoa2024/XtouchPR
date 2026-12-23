@@ -197,6 +197,9 @@ final class AutomationHost: ObservableObject {
                 return
             }
             var buffer = [CChar](repeating: 0, count: 4096)
+            #if os(iOS)
+            ScriptUI.expect(code)
+            #endif
             moc_auto_set_context(context?.script, context?.bundle)
             let rc = buffer.withUnsafeMutableBufferPointer { out -> Int32 in
                 if let debug {

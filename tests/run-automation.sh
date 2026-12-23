@@ -239,6 +239,11 @@ cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tes
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
 "$dir/scriptui" | tail -1 | grep -q "SCRIPT UI OK"
+for u in "$HOME"/.local/share/swiftly/toolchains/*/usr "${SWIFTLY_HOME_DIR:-/none}"/toolchains/*/usr; do cf="$u/lib/swift/linux"; [ -f "$cf/libFoundation.so" ] && break; done
+if [ -f "$cf/libFoundation.so" ]; then
+  cc -std=gnu11 -O1 -Wall -Wextra -Werror -I iOS tests/uiloop.c -L "$cf" -Wl,-rpath,"$cf" -lFoundation -lpthread -o "$dir/uiloop"
+  "$dir/uiloop" | tail -1 | grep -q "UI LOOP OK"
+else echo "SKIPPED: tests/uiloop.c (no Core Foundation)"; fi
 cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -I iOS tests/uitouch.c -lm -o "$dir/uitouch"
 "$dir/uitouch" | tail -1 | grep -q "UI TOUCH OK"
 echo "PASS: HID.c logic (HOMEBUTTON/VOLUME*/#page:usage/send_text/touch chuẩn hoá)"

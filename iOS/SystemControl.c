@@ -348,6 +348,15 @@ int moc_sys_autolock(int seconds){
     ((void(*)(id,SEL,id,id))objc_msgSend)(c, sel_registerName("setValue:forSetting:"), number(seconds > 0 ? seconds : 2147483647), text("maxInactivity"));
     return 0;
 }
+/* backboardd, entitlement com.apple.backboard.displaybrightness */
+double moc_sys_brightness(void){ float (*get)(void) = (float(*)(void))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessGetCurrent"); double v = get ? get() : -1; return v >= 0 && v <= 1 ? v : -1; }
+int moc_sys_set_brightness(double level){
+    id (*begin)(const void*) = (id(*)(const void*))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessTransactionCreate"); void (*set_)(float, long) = (void(*)(float,long))sym(NULL,"BKSDisplayBrightnessSet");
+    if(!begin || !set_) return 1;
+    id change = begin(NULL); set_((float)level, 1); drop(change);                  /* given over when the transaction goes */
+    for(int i = 0; i < 10; i++){ double now = moc_sys_brightness(); if(now < 0 || (now > level - 0.03 && now < level + 0.03)) return 0; usleep(20000); }
+    return 2;
+}
 int moc_sys_set_name(const char *name){
     static const char LD[] = "/usr/lib/liblockdown.dylib";
     void *(*open_)(void) = (void*(*)(void))sym(LD,"lockdown_connect"); int (*set_)(void*,id,id,id) = (int(*)(void*,id,id,id))sym(LD,"lockdown_set_value"); void (*close_)(void*) = (void(*)(void*))sym(LD,"lockdown_disconnect");

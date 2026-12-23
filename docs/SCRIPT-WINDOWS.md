@@ -13,7 +13,9 @@ iOS không vẽ cửa sổ của ứng dụng đang ở nền. Vì vậy `webvie
 | `iOS/ScriptWeb.swift`, `iOS/CompatInput.swift` (`ScriptForm`) | Trang web và biểu mẫu: dùng chung cho cả hai cách |
 
 ## Vòng đời
-- Khởi động khi script đầu tiên cần cửa sổ; một tiến trình cho mỗi lần mở ứng dụng.
+- Khởi động song song với script khi mã của nó nhắc tới `webview`, `dialog`, `alert` hoặc `input_box` (`ScriptUI.expect`), chậm nhất là khi cần cửa sổ đầu tiên; một tiến trình cho mỗi lần mở ứng dụng.
+- Giữ sẵn một trang trống đã có tiến trình WebKit (`ServiceWeb.warm`); bỏ khi hệ thống báo thiếu bộ nhớ.
+- Vòng lặp chính là `iOS/ScriptUILoop.h`, không phải `CFRunLoopRun()`: UIKit dừng vòng lặp mỗi khi đổi chế độ (cuộn trang), bản 0.8 vì thế kết thúc với mã 3. Kiểm bằng `tests/uiloop.c`.
 - Kết thúc khi: ứng dụng tắt hoặc chết (đường nối đóng, và theo dõi tiến trình cha), hai phút không có cửa sổ, hoặc không dọn cửa sổ trong 2 giây khi script kết thúc.
 - Script kết thúc hoặc bấm Dừng: mọi cửa sổ của lần chạy đó biến mất.
 
@@ -32,4 +34,4 @@ iOS không vẽ cửa sổ của ứng dụng đang ở nền. Vì vậy `webvie
 | 24 | UIKit không nhận chạm: điều khiển trực tiếp nút, công tắc, thanh trượt, trang |
 | 25 | Không có bàn phím trên ứng dụng khác: hỏi chữ bằng hộp thoại hệ thống |
 
-`webview.service_state()` (không có ở bản gốc) trả `pid`, lý do lần kết thúc trước, và trong `helper`: nguồn chạm, số sự kiện, bàn phím, cách đặt context, và `screenshot`: lần tự thử lúc khởi động (`seen` = ảnh chụp có cửa sổ, `not possible` = không chụp được nên chưa biết).
+`webview.service_state()` (không có ở bản gốc) trả `pid`, lý do lần kết thúc trước, và trong `helper`: nguồn chạm, số sự kiện, bàn phím, cách đặt context, trang trống có sẵn (`spare`), và `screenshot`: lần tự thử lúc khởi động (`seen` = ảnh chụp có cửa sổ, `not possible` = không chụp được nên chưa biết).

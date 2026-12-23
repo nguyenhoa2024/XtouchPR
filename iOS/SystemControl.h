@@ -39,6 +39,9 @@ int moc_sys_switch(const char *name, int value);
 /* "key<tab>value" lines: SSID, BSSID, channel, hidden, encryption, password. NULL = not connected or not available. Caller frees. */
 char *moc_sys_wifi_info(void);
 int moc_sys_autolock(int seconds);
+/* Brightness of the display, 0…1, also while another application is in front (UIScreen only counts for the application in front). -1 = not available. */
+double moc_sys_brightness(void);
+int moc_sys_set_brightness(double level);       /* 0 = the system has it, 1 = not available, 2 = it kept another one */
 int moc_sys_set_name(const char *name);
 /* `layer`: CALayer in screen points. 0 = shown above every application, otherwise the step that failed. */
 int moc_sys_host_layer(void *layer, double level);

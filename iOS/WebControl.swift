@@ -2010,8 +2010,7 @@ extension WebControlServer {
             guard let level = WebApiCompat.level(req.body) else { compatReply(conn, WebApiCompat.Code.badArgument, tr("Tham số không hợp lệ")); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                UIScreen.main.brightness = CGFloat(level)
-                self.compatReply(conn, 0, done)
+                if setScreenBrightness(level) { self.compatReply(conn, 0, done) } else { self.compatReply(conn, WebApiCompat.Code.failed, tr("Hệ thống từ chối. Hãy cài bằng TrollStore để giữ đủ quyền.")) }
             }
         case "/stop_script", "/recycle":
             DispatchQueue.main.async {
