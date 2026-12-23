@@ -921,3 +921,5 @@
 "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Lưu %ld ảnh gốc vào thư mục này";
 "%ld ảnh không lưu được: %@" = "%ld ảnh không lưu được: %@";
+"Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó.";
+"Chưa có mạng. Hãy nối Wi-Fi." = "Chưa có mạng. Hãy nối Wi-Fi.";

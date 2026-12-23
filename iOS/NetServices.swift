@@ -201,8 +201,8 @@ final class NetServices: ObservableObject {
                 guard let self, let l, self.listeners[s] === l else { return }
                 switch state {
                 case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? "")
-                case .waiting(let e): self.states[s] = .failed(e.localizedDescription)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
-                case .failed(let e): self.fail(s, e.localizedDescription)
+                case .waiting(let e): self.states[s] = .failed(e.reason)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
+                case .failed(let e): self.fail(s, e.reason)
                 default: break
                 }
             }
@@ -361,6 +361,18 @@ final class NetServices: ObservableObject {
     func revoke(_ ip: String) {
         trust.revoke(ip)
         WebControlServer.shared.dropTouchElf(peer: ip)
+    }
+}
+
+extension NWError {
+    /// What went wrong, in words. `localizedDescription` only says "the operation could not be completed (Network.NWError error 0)".
+    var reason: String {
+        switch self {
+        case .posix(.EADDRINUSE): return tr("Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó.")
+        case .posix(.ENETDOWN), .posix(.ENETUNREACH), .posix(.EADDRNOTAVAIL): return tr("Chưa có mạng. Hãy nối Wi-Fi.")
+        case .posix(let code): return String(cString: strerror(code.rawValue))
+        default: return localizedDescription
+        }
     }
 }
 

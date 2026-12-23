@@ -919,3 +919,5 @@
 "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time XtouchPR starts with a valid license. After switching the device on, open XtouchPR once.";
 "Lưu %ld ảnh gốc vào thư mục này" = "Save %ld original photo(s) to this folder";
 "%ld ảnh không lưu được: %@" = "%ld photo(s) could not be saved: %@";
+"Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Another app is using this port. Change the port or close that app.";
+"Chưa có mạng. Hãy nối Wi-Fi." = "No network. Connect to Wi-Fi.";

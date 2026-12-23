@@ -921,3 +921,5 @@
 "Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "XtouchPR 每次启动且授权有效时运行一次。设备开机后，请打开一次 XtouchPR。";
 "Lưu %ld ảnh gốc vào thư mục này" = "将 %ld 张原图保存到此文件夹";
 "%ld ảnh không lưu được: %@" = "%ld 张照片无法保存：%@";
+"Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "此端口正被其他应用使用。请更换端口或关闭该应用。";
+"Chưa có mạng. Hãy nối Wi-Fi." = "没有网络。请连接 Wi-Fi。";
