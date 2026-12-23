@@ -531,6 +531,10 @@ static void solvegoto (LexState *ls, int g, Labeldesc *label) {
   lua_assert(eqstr(gt->name, label->name));
   if (l_unlikely(gt->nactvar < label->nactvar))  /* enter some scope? */
     jumpscopeerror(ls, gt);
+  if (gt->outer) {  /* XtouchPR: not to the label of the enclosing block then */
+    SETARG_sJ(ls->fs->f->code[gt->pc], NO_JUMP);
+    if (gt->closed) ls->fs->f->code[gt->pc - 1] = CREATE_ABCk(OP_MOVE, 0, 0, 0, 0);  /* does nothing */
+  }
   luaK_patchlist(ls->fs, gt->pc, label->pc);
   for (i = g; i < gl->n - 1; i++)  /* remove goto from pending list */
     gl->arr[i] = gl->arr[i + 1];
@@ -566,6 +570,8 @@ static int newlabelentry (LexState *ls, Labellist *l, TString *name,
   l->arr[n].line = line;
   l->arr[n].nactvar = ls->fs->nactvar;
   l->arr[n].close = 0;
+  l->arr[n].closed = 0;
+  l->arr[n].outer = 0;
   l->arr[n].pc = pc;
   l->n = n + 1;
   return n;
@@ -626,8 +632,11 @@ static int createlabel (LexState *ls, TString *name, int line,
 ** Adjust pending gotos to outer level of a block.
 */
 static void movegotosout (FuncState *fs, BlockCnt *bl) {
-  int i;
+  int i, k;
   Labellist *gl = &fs->ls->dyd->gt;
+  for (i = k = bl->firstgoto; i < gl->n; i++)  /* XtouchPR: the label found in this enclosing block it is */
+    if (gl->arr[i].outer - 1 < fs->bl->firstlabel) gl->arr[k++] = gl->arr[i];
+  gl->n = k;
   /* correct pending gotos to current block */
   for (i = bl->firstgoto; i < gl->n; i++) {  /* for each pending goto */
     Labeldesc *gt = &gl->arr[i];
@@ -1424,10 +1433,17 @@ static void gotostat (LexState *ls) {
   else {  /* found a label */
     /* backward jump; will be resolved here */
     int lblevel = reglevel(fs, lb->nactvar);  /* label level */
-    if (luaY_nvarstack(fs) > lblevel)  /* leaving the scope of a variable? */
+    int closed = luaY_nvarstack(fs) > lblevel, target = lb->pc, jump;
+    int outer = cast_int(lb - ls->dyd->label.arr) + 1;
+    if (closed)  /* leaving the scope of a variable? */
       luaK_codeABC(fs, OP_CLOSE, lblevel, 0, 0);
     /* create jump and link it to the label */
-    luaK_patchlist(fs, luaK_jump(fs), lb->pc);
+    luaK_patchlist(fs, jump = luaK_jump(fs), target);
+    if (outer - 1 < fs->bl->firstlabel) {  /* XtouchPR: as in Lua 5.3, a label of this name further down in a nearer block wins */
+      int g = newgotoentry(ls, name, line, jump);
+      ls->dyd->gt.arr[g].outer = outer;
+      ls->dyd->gt.arr[g].closed = cast_byte(closed);
+    }
   }
 }
 

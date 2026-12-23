@@ -45,7 +45,7 @@ Cost on the PC: a refused `stat` 0.03 ms, a refused `open` 0.04 ms (allowed: 0.0
 
 ## The script lives inside the app
 The original gives every script a process of its own. Here `posix._exit`, `abort`, `exec*`, `raise`, `kill` of the own process and an unhandled `alarm` end the script, not the app. Environment, signal handlers, locale, umask, limits, working folder and child programs are put back or ended when the script ends (`tests/stdstop.c`). A child made by `posix.fork` must use plain Lua and `posix` only. iOS refuses `fork` to an application (`nil, "Operation not permitted …", 1`): `sys.task`, `posix.spawn` and `os.execute` start programs instead.
-`load` accepts bytecode only when this script made it with `string.dump` or `lua_closure_dump`. `debug.getregistry` returns a copy, `debug.getmetatable` hides the finalizer of engine objects, and upvalues of engine functions are not shown. C modules (`package.loadlib`) cannot be loaded.
+`load`, `loadfile`, `dofile` and `require` accept bytecode that `string.dump` or `lua_closure_dump` of XtouchPR made, also from a file and in a later run (it ends with a checksum); chunks compiled by Lua 5.3 (`luac`, `string.dump` of the original) are refused with "version mismatch". `debug.getregistry` returns a copy, `debug.getmetatable` hides the finalizer of engine objects, and upvalues of engine functions are not shown. C modules (`package.loadlib`) cannot be loaded.
 
 A `__gc` written in Lua never runs inside a native function (5.3 could run it at any allocation): it waits until the function has returned. `collectgarbage()` and the end of the script run all of them.
 
@@ -58,7 +58,7 @@ A `__gc` written in Lua never runs inside a native function (5.3 could run it at
 ## Not compared
 | Name | Assumed here | Open question |
 |---|---|---|
-| `thread.set_block`, `set_no_block`, `set_strict_sleep`, `set_daemon`, `center_loop_set`, `disable`, `disabled`, `notify`, `exit` | see `handbook.lua` | arguments and exact effect |
+| `thread.set_block`, `set_no_block`, `set_strict_sleep`, `set_daemon`, `center_loop_set`, `disable`, `disabled`, `notify` | see `handbook.lua` | exact effect (`exit`, `kill`, `timer_start`, `wait`, `yield` were compared on 2026-12-23: tests/compat/observed_cy.lua) |
 | `dpopen.*` | two-way pipe object with `read`, `write`, `lines` | what `open` returns; the arguments of `start` and `async_run_write` |
 | `functor`, `argchecker` | binding with placeholders; argument order taken from parameter counts | order of `check_value_ex`, `opt_value_ex`, `bad_arg` |
 | `minirsa.*` | `(data, key)`, PKCS#1 v1.5, SHA-256 signatures | argument order, padding, digest |

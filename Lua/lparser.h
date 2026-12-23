@@ -113,6 +113,8 @@ typedef struct Labeldesc {
   int line;  /* line where it appeared */
   lu_byte nactvar;  /* number of active variables in that position */
   lu_byte close;  /* goto that escapes upvalues */
+  lu_byte closed;  /* XtouchPR: OP_CLOSE in front of the jump (see gotostat) */
+  int outer;  /* XtouchPR: goto that jumps to label outer - 1 of an enclosing block for now */
 } Labeldesc;
 
 

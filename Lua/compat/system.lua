@@ -230,7 +230,13 @@ do
   end end
   device.join_wifi_safe, device.join_wifi_unsafe = join('device.join_wifi_safe'), join('device.join_wifi_unsafe') device.join_wifi = device.join_wifi_safe
   function device.disconnect_wifi() local ok = N.wifi_leave and N.wifi_leave() if ok then return true end return false, missing('device.disconnect_wifi') end
-  if N.wifi_now then function device.wifi_info() local t = N.wifi_now() if t then return t end return old.wifi_info() end end
+  if N.wifi_now then
+    local DATES = { addedAt = 1, lastAutoJoined = 1, lastJoined = 1, lastUpdated = 1, prevJoined = 1, WiFiNetworkPasswordModificationDate = 1 }      -- dates are text in the original
+    function device.wifi_info()
+      local t = N.wifi_now() if not t then return old.wifi_info() end
+      for k, v in pairs(t) do if DATES[k] and type(v) == 'number' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v)), math.floor(v % 1 * 1000)) end end return t
+    end
+  end
 end
 
 -- ---------- sys ----------
