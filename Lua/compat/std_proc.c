@@ -21,6 +21,7 @@
 #include <time.h>
 #include <unistd.h>
 #include <sys/resource.h>
+#include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <sys/types.h>
@@ -231,7 +232,7 @@ typedef int io_n; typedef int io_r;
 typedef size_t io_n; typedef ssize_t io_r;
 #endif
 static io_r pp_read(void *c, char *b, io_n n) {
-    int fd = (int)(intptr_t)c;
+    int fd = (int)(intptr_t)c; if (fcntl(fd, F_GETFL) & O_NONBLOCK) return (io_r)read(fd, b, (size_t)n);      /* f:setnonblock(true) */
     for (;;) { struct pollfd p = {fd, POLLIN, 0}; int r = poll(&p, 1, 100); if (r > 0) { ssize_t k = read(fd, b, (size_t)n); if (k >= 0 || errno != EINTR) return (io_r)k; } else if (r < 0 && errno != EINTR) return -1; if (stopping()) { errno = EINTR; return -1; } }
 }
 static io_r pp_write(void *c, const char *b, io_n n) {
@@ -249,15 +250,15 @@ static int popen_close(lua_State *L) {
     if (WIFEXITED(s) && WEXITSTATUS(s) == 0) lua_pushboolean(L, 1); else lua_pushnil(L);
     return 1 + push_status(L, s);
 }
-static int l_popen_file(lua_State *L) {                       /* popen_file(fd, "r"|"w", pid) -> file */
+static int l_popen_file(lua_State *L) {                       /* popen_file(fd, "r"|"w"|"d" (both), pid) -> file */
     int fd = (int)luaL_checkinteger(L, 1); const char *m = luaL_checkstring(L, 2); lua_Integer pid = luaL_checkinteger(L, 3);
-    luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 1); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE);
-    lua_pushinteger(L, pid); lua_setiuservalue(L, -2, 1);
+    luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 2); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE);
+    lua_pushinteger(L, pid); lua_setiuservalue(L, -2, 1); lua_pushinteger(L, fd); lua_setiuservalue(L, -2, 2);
 #ifdef __APPLE__
-    p->f = funopen((void *)(intptr_t)fd, *m == 'r' ? pp_read : NULL, *m == 'w' ? pp_write : NULL, NULL, pp_close);
+    p->f = funopen((void *)(intptr_t)fd, *m != 'w' ? pp_read : NULL, *m != 'r' ? pp_write : NULL, NULL, pp_close);
 #else
-    cookie_io_functions_t io = {*m == 'r' ? pp_read : NULL, *m == 'w' ? pp_write : NULL, NULL, pp_close};
-    p->f = fopencookie((void *)(intptr_t)fd, *m == 'r' ? "r" : "w", io);
+    cookie_io_functions_t io = {*m != 'w' ? pp_read : NULL, *m != 'r' ? pp_write : NULL, NULL, pp_close};
+    p->f = fopencookie((void *)(intptr_t)fd, *m == 'r' ? "r" : *m == 'w' ? "w" : "r+", io);
 #endif
     if (!p->f) { int e = errno; close(fd); return fail(L, e); }
     p->closef = popen_close; return 1;
@@ -275,6 +276,46 @@ static int l_popen_temp(lua_State *L) {
     p->f = tmpfile(); if (!p->f) return fail(L, errno);
     p->closef = temp_close; if (n) { fwrite(s, 1, n, p->f); rewind(p->f); } return 1;
 }
+
+/* duo(fn): dpopen for the built-in shell, a file the script writes to and reads from. The command runs with the first read, wclose or close: fn(what was written) -> output, exit code. */
+static int duo_close(lua_State *L);
+static void duo_run(lua_State *L, int i) {
+    luaL_Stream *p = lua_touserdata(L, i); if (!p || p->closef != duo_close) return;
+    i = lua_absindex(L, i); if (lua_getiuservalue(L, i, 1) != LUA_TFUNCTION) { lua_pop(L, 1); return; }
+    lua_pushnil(L); lua_setiuservalue(L, i, 1);
+    FILE *f = p->f; luaL_Buffer b; luaL_buffinit(L, &b); fflush(f); rewind(f); size_t n; do { char *s = luaL_prepbuffer(&b); n = fread(s, 1, LUAL_BUFFERSIZE, f); luaL_addsize(&b, n); } while (n); luaL_pushresult(&b);
+    lua_call(L, 1, 2); lua_setiuservalue(L, i, 2);
+    const char *s = lua_tolstring(L, -1, &n); rewind(f); if (ftruncate(fileno(f), 0) == 0 && s) fwrite(s, 1, n, f);
+    rewind(f); lua_pop(L, 1);
+}
+static int duo_close(lua_State *L) {
+    luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); FILE *f = p->f; if (leaving) { fclose(f); return 0; }
+    p->closef = duo_close; duo_run(L, 1); p->closef = NULL; fclose(f);
+    lua_getiuservalue(L, 1, 2); int code = (int)lua_tointeger(L, -1); if (code) lua_pushnil(L); else lua_pushboolean(L, 1);
+    lua_pushliteral(L, "exit"); lua_pushinteger(L, code); return 3;
+}
+static int l_duo(lua_State *L) {
+    luaL_checktype(L, 1, LUA_TFUNCTION); luaL_Stream *p = lua_newuserdatauv(L, sizeof *p, 2); p->closef = NULL; p->f = NULL; luaL_setmetatable(L, LUA_FILEHANDLE); lua_pushvalue(L, 1); lua_setiuservalue(L, -2, 1);
+    p->f = tmpfile(); if (!p->f) return fail(L, errno); p->closef = duo_close; return 1;
+}
+/* What the original's file handles have besides Lua's own methods: getfd (-1: closed), getpid (0: no program), setnonblock(boolean), wclose = no more input for the program (dpopen). */
+static int file_fd(lua_State *L) {
+    luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); if (!p->closef) return -1; if (p->closef != popen_close) return fileno(p->f);
+    lua_getiuservalue(L, 1, 2); int fd = (int)lua_tointeger(L, -1); lua_pop(L, 1); return fd;
+}
+static int f_getfd(lua_State *L) { lua_pushinteger(L, file_fd(L)); return 1; }
+static int f_getpid(lua_State *L) { luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); if (p->closef == popen_close) lua_getiuservalue(L, 1, 1); else lua_pushinteger(L, 0); return 1; }
+static int f_isdpopen(lua_State *L) { luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); lua_pushboolean(L, p->closef == popen_close || p->closef == duo_close); return 1; }
+static int f_setnonblock(lua_State *L) {
+    int fd = file_fd(L); luaL_checktype(L, 2, LUA_TBOOLEAN); int fl = fcntl(fd, F_GETFL); lua_pushinteger(L, fl < 0 ? -1 : fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK)); return 1;
+}
+static int f_wclose(lua_State *L) {
+    luaL_Stream *p = luaL_checkudata(L, 1, LUA_FILEHANDLE); if (p->closef == duo_close) { duo_run(L, 1); return luaL_execresult(L, 0); }
+    if (p->closef) fflush(p->f);
+    return shutdown(file_fd(L), SHUT_WR) ? luaL_fileresult(L, 0, NULL) : luaL_execresult(L, 0);
+}
+static int f_dclose(lua_State *L) { luaL_checkudata(L, 1, LUA_FILEHANDLE); lua_settop(L, 1); lua_getfield(L, 1, "close"); lua_insert(L, 1); lua_call(L, 1, LUA_MULTRET); return lua_gettop(L); }
+static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, p[0]); lua_pushinteger(L, p[1]); return 2; }
 
 /* ---------- signals ---------- */
 #ifndef NSIG
@@ -357,6 +398,7 @@ static int l_leave_child(lua_State *L) { int c = (int)luaL_optinteger(L, 1, 0); 
 static int l_getuid(lua_State *L) { lua_pushinteger(L, getuid()); return 1; }
 static int l_geteuid(lua_State *L) { lua_pushinteger(L, geteuid()); return 1; }
 static int l_shell_uid(lua_State *L) { lua_pushinteger(L, !as_app && moc_root_ready() ? 0 : (lua_Integer)geteuid()); return 1; }     /* whose rights the built-in shell works with */
+static int l_shell_ruid(lua_State *L) { lua_pushinteger(L, moc_root_ready() ? 0 : (lua_Integer)getuid()); return 1; }     /* the same as real uid: stays 0 inside run_with_mobile_sync, as in the original */
 static int l_getgid(lua_State *L) { lua_pushinteger(L, getgid()); return 1; }
 static int l_getegid(lua_State *L) { lua_pushinteger(L, getegid()); return 1; }
 static int l_getpgid(lua_State *L) { pid_t r = getpgid((pid_t)luaL_optinteger(L, 1, 0)); if (r < 0) return fail(L, errno); lua_pushinteger(L, r); return 1; }
@@ -452,6 +494,7 @@ static int l_mach_time(lua_State *L) { lua_pushinteger(L, (lua_Integer)ticks());
 static int l_mach_ms(lua_State *L) { lua_pushnumber(L, nanos() / 1e6); return 1; }
 static int l_mach_nano(lua_State *L) { lua_pushinteger(L, (lua_Integer)nanos()); return 1; }
 static int l_time_of_day(lua_State *L) { struct timeval t; gettimeofday(&t, NULL); lua_createtable(L, 2, 2); lua_pushinteger(L, t.tv_sec); lua_rawseti(L, -2, 1); lua_pushinteger(L, t.tv_usec); lua_rawseti(L, -2, 2); lua_pushinteger(L, t.tv_sec); lua_setfield(L, -2, "sec"); lua_pushinteger(L, t.tv_usec); lua_setfield(L, -2, "usec"); return 1; }
+static int l_userdata(lua_State *L) { luaL_checktype(L, 1, LUA_TTABLE); lua_newuserdatauv(L, 0, 0); lua_pushvalue(L, 1); lua_setmetatable(L, -2); return 1; }      /* userdata(metatable): an object without fields of its own */
 static int l_exe_path(lua_State *L) {
     char b[MOC_PATH_MAX];
 #ifdef __APPLE__
@@ -462,7 +505,8 @@ static int l_exe_path(lua_State *L) {
     lua_pushstring(L, b); return 1;
 }
 static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); char b[MOC_PATH_MAX]; if (strchr(p, '/')) p = moc_fs_readable(p, b); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
-static _Atomic int32_t *spin(lua_State *L) { void *p = lua_touserdata(L, 1); if (!p || (uintptr_t)p % 4 || (!lua_islightuserdata(L, 1) && lua_rawlen(L, 1) < 4)) luaL_argerror(L, 1, "pointer to a 32-bit lock expected"); return p; }
+static _Atomic int32_t *spin(lua_State *L) { void *p = lua_isinteger(L, 1) ? (void *)(uintptr_t)lua_tointeger(L, 1) : lua_touserdata(L, 1);      /* an address, as in the original, or a pointer */
+    if (!p || (uintptr_t)p % 4 || (lua_type(L, 1) == LUA_TUSERDATA && lua_rawlen(L, 1) < 4)) { if (!lua_isinteger(L, 1)) luaL_typeerror(L, 1, "number"); luaL_argerror(L, 1, "not the address of a 32-bit lock"); } return p; }
 static int spin_take(_Atomic int32_t *p) { int32_t z = 0; return atomic_compare_exchange_strong(p, &z, 1); }
 static int l_spin_lock(lua_State *L) { _Atomic int32_t *p = spin(L); for (int i = 0; !spin_take(p); i++) if (i > 200) { struct timespec t = {0, 1000000}; nanosleep(&t, NULL); moc_lua_poll(L); } return 0; }
 static int l_spin_trylock(lua_State *L) { lua_pushboolean(L, spin_take(spin(L))); return 1; }
@@ -485,10 +529,12 @@ void moc_std_leave(lua_State *L) {
 }
 void moc_std_proc(lua_State *L) {
     static const luaL_Reg fns[] = {{"which", l_which}, {"find_shell", l_find_shell}, {"spawn", l_spawn}, {"wait", l_wait}, {"kill_group", l_kill_group}, {"kill_children", l_kill_children}, {"pipe", l_pipe}, {"open", l_open}, {"close", l_close},
-        {"nonblock", l_nonblock}, {"read", l_read}, {"write", l_write}, {"capture", l_capture}, {"popen_file", l_popen_file}, {"popen_temp", l_popen_temp}, {"set_exit", l_set_exit}, {"signal", l_signal}, {"raise", l_raise}, {"kill", l_kill}, {"alarm", l_alarm},
-        {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"shell_uid", l_shell_uid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
+        {"nonblock", l_nonblock}, {"read", l_read}, {"write", l_write}, {"capture", l_capture}, {"popen_file", l_popen_file}, {"popen_temp", l_popen_temp}, {"duo", l_duo}, {"socketpair", l_socketpair}, {"userdata", l_userdata}, {"isdpopen", f_isdpopen}, {"dclose", f_dclose}, {"file_wclose", f_wclose}, {"file_getpid", f_getpid}, {"file_getfd", f_getfd}, {"file_setnonblock", f_setnonblock}, {"set_exit", l_set_exit}, {"signal", l_signal}, {"raise", l_raise}, {"kill", l_kill}, {"alarm", l_alarm},
+        {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"shell_uid", l_shell_uid}, {"shell_ruid", l_shell_ruid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
         {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"mtime_ns", l_mtime_ns}, {"del_xattrs", l_del_xattrs},
         {"tmpname", l_tmpname}, {"mach_time", l_mach_time}, {"mach_ms", l_mach_ms}, {"mach_nano", l_mach_nano}, {"time_of_day", l_time_of_day}, {"exe_path", l_exe_path}, {"dlopen", l_dlopen}, {"spin_lock", l_spin_lock}, {"spin_trylock", l_spin_trylock},
         {"spin_unlock", l_spin_unlock}, {"as_mobile", l_as_mobile}, {"root_state", l_root_state}, {NULL, NULL}};
-    leaving = 0; sig_busy = 0; luaL_setfuncs(L, fns, 0);
+    leaving = 0; sig_busy = 0; luaL_setfuncs(L, fns, 0); lua_pushinteger(L, SIGSTOP); lua_setfield(L, -2, "SIGSTOP"); lua_pushinteger(L, SIGCONT); lua_setfield(L, -2, "SIGCONT");
+    static const luaL_Reg more[] = {{"getfd", f_getfd}, {"getpid", f_getpid}, {"setnonblock", f_setnonblock}, {"wclose", f_wclose}, {NULL, NULL}};
+    luaL_getmetatable(L, LUA_FILEHANDLE); lua_getfield(L, -1, "__index"); luaL_setfuncs(L, more, 0); lua_pop(L, 2); moc_file_before_read = duo_run;
 }

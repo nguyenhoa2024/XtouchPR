@@ -5,8 +5,10 @@ local mtype, tointeger, unpack = math.type, math.tointeger, table.unpack
 
 -- ---------- argument checks in the original's words ----------
 -- check(n, name, fn, type, ...): value of argument n, "bad argument #1(json) to 'json.decode' (string expected, got no value)" otherwise. Union types: "string.table".
+local FILE = {} FILE.__index = FILE                                      -- file(path) gives { __file_name__meta = path } with the functions of `file` as methods; it stands for its path in all of them
+local function named_file(v) if type(v) == 'table' and getmetatable(v) == FILE then local p = rawget(v, '__file_name__meta') return type(p) == 'string' and p or nil end end
 local ONE = {
-  string = function(v) if type(v) == 'string' then return true, v end if type(v) == 'number' then return true, tostring(v) end end,
+  string = function(v) if type(v) == 'string' then return true, v end if type(v) == 'number' then return true, tostring(v) end local p = named_file(v) if p then return true, p end end,
   number = function(v) local n = type(v) == 'number' and v or type(v) == 'string' and tonumber(v) if n then return true, n end end,
   integer = function(v) if type(v) == 'string' then v = tonumber(v) end local n = type(v) == 'number' and tointeger(v) if n then return true, n end end,
   any = function(v) return true, v end,
@@ -40,7 +42,7 @@ local function guard(fn, spec, f)
   local k = #spec
   return function(...)
     local n, a = select('#', ...), { ... }
-    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end
 end
@@ -172,7 +174,7 @@ do
   file.insert_lines = function(...) local p, n = ... if select('#', ...) == 2 and type(n) == 'table' then return insert_lines(p, n) end
     return insert_lines(check(1, 'file_name', 'file.insert_lines', 'string', ...), check(2, 'line_number', 'file.insert_lines', 'integer', select(2, ...)), check(3, 'content', 'file.insert_lines', 'table', select(3, ...))) end
   file.set_lines = (function(f) return function(...) local p, t, b = ... if select('#', ...) > 2 then return f(p, t, b) end return f(check(1, 'file_name', 'file.set_lines', 'string', ...), check(2, 'lines', 'file.set_lines', 'table', select(2, ...))) end end)(file.set_lines)
-  def('touch', { NAME, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then if m then return touch(p, 0, m) end return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
+  def('touch', { PATH, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then if m then return touch(p, 0, m) end return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
   def('attrs', { PATH }, attributes) def('lattrs', { PATH }, links)
   def('link', { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
   local copy, move, remove = file.copy, file.move, file.remove
@@ -197,7 +199,7 @@ do
   path_remove_extension = pfn('remove_extension', 'path_remove_extension', 1, function(p) p = squeeze(p) local e = p == '' and '' or clean(ext(p)) return e == '' and p or p:sub(1, -#e - 2) end)
   path_add_component = pfn('add_component', 'path_add_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
   path_by_appending_path_component = path_add_component
-  path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) p = squeeze(p) if e == '' then return p end if p == '' or p == '/' or e:find('/', 1, true) then return nil end return p .. '.' .. e end)
+  path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) e = e:match('^%Z*') if e == '' then return p end p = squeeze(p) if p == '' or p == '/' or e:find('[ /]') or e == '.' or e == '..' then return nil end return p .. '.' .. e end)
   local function short(p)                                                -- /private/var, /private/tmp, /private/etc of something that exists: without /private
     if p:sub(1, 9) == '/private/' and links(p:sub(9), 'mode') then for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and (#p == 8 + #d or p:sub(9 + #d, 9 + #d) == '/') then return p:sub(9) end end end return p
   end
@@ -208,6 +210,11 @@ do
   path_normalize = pfn('normalize', 'path_normalize', 1, standard)
   path_resolve_symlinks = pfn('resolve_symlinks', 'path_resolve_symlinks', 1, function(p) p = home(p) if p:sub(1, 1) ~= '/' or not attributes(p, 'mode') then return standard(p) end return short(resolve(p)) end)
   path.find = function(...) return file.find(...) end
+  local METHODS = 'appends attrs chdir copy crc32 currentdir exists get_line get_lines insert_line insert_lines is_deletable is_dir is_executable is_file is_readable is_symlink is_writable lattrs line_count link list md5 mkdir_p move reads remove remove_line set_line set_lines sha1 sha256 sha512 size touch unzip writes zip'
+  setmetatable(file, { __call = function(_, ...)
+    local p = ... if type(p) ~= 'string' then error(where(1, 'path', 'file', 1) .. (' (string expected, got %s)'):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end
+    if not FILE.reads then for n in METHODS:gmatch('%S+') do FILE[n] = file[n] end end return setmetatable({ __file_name__meta = p }, FILE)
+  end })
   file_manager, package.preload.file_manager, package.preload.file = file, function() return file end, function() return file end
   local function cfile(name, k, f) return function(...) local a, n = { ... }, select('#', ...) for i = 1, k do if type(a[i]) == 'number' then a[i] = tostring(a[i]) elseif type(a[i]) ~= 'string' then cbad(i, name, 'string', n, a[i]) end end return f(unpack(a, 1, n)) end end
   for name, k in next, { remove = 1, is_readable = 1, is_writable = 1, is_executable = 1, is_deletable = 1, mkdir_p = 1 } do local cname, f = 'file_manager_' .. name, file[name] _G[cname] = cfile(cname, k, f) end
@@ -228,15 +235,24 @@ local function sh() if not os.getenv('MOC_NO_SHELL') then return shell end end  
 local builtin                                                            -- the shell written in Lua, for systems without one (std_shell.lua)
 local function own_shell() builtin = builtin or N.part('shell')(P, N) return builtin end
 local function status(how, code) return how == 'exit' and code == 0, how, code end
-local function run(cmd, input, limit)                                    -- -> ok, how, code, stdout, stderr
-  local shell = sh() if not shell then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
+local function quoted(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
+local function run(cmd, input, limit)                                    -- a command, or { program, argument, … } without a shell -> ok, how ("exit", "signal", "killed" = the time was over), code, stdout, stderr
+  local argv if type(cmd) == 'table' then
+    argv = {} for i = 1, #cmd do argv[i] = tostring(cmd[i]) end if not argv[1] then return false, 'exit', 127, '', 'no program given' end
+    if not N.which(argv[1]) then for i = 1, #argv do argv[i] = quoted(argv[i]) end cmd, argv = table.concat(argv, ' '), nil end      -- a name only the shell knows, or its message
+  end
+  local shell = sh() if not shell and not argv then
+    if not limit then local code, out, err = own_shell().run(cmd, input or '') return code == 0, 'exit', code, out, err end
+    local t0 = N.mach_ms() local code, out, err = own_shell().run(('timeout %.3f sh -c %s'):format(limit, quoted(cmd)), input or '')
+    if code == 124 and N.mach_ms() - t0 >= limit * 1000 then return false, 'killed', 9, out, err end return code == 0, 'exit', code, out, err
+  end
   local ir, iw = N.pipe() local r, w = N.pipe() local er, ew = N.pipe()
   if not (ir and r and er) then return false, 'exit', 127, '', 'cannot create pipes' end
-  local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
+  local pid, e = N.spawn(argv and argv[1] or shell, argv or { shell, '-c', cmd }, { stdin = ir, stdout = w, stderr = ew }) N.close(ir) N.close(w) N.close(ew)
   if not pid then N.close(iw) N.close(r) N.close(er) return false, 'exit', 127, '', e end
   local out, err, late = N.capture(r, er, limit, iw, input or '')
   if late then N.kill_group(pid, 9, true) end
-  local ok, how, code = status(N.wait(pid)) return ok, how, code, out, err
+  local ok, how, code = status(N.wait(pid)) if late then return false, 'killed', code, out, err end return ok, how, code, out, err
 end
 function os.execute(...)
   local cmd = check(1, 'command', 'os.execute', 'opt.string', ...)
@@ -245,8 +261,8 @@ function os.execute(...)
   local pid, e = N.spawn(shell, { shell, '-c', cmd }, { stdin = 0, stdout = 1, stderr = 2 }) if not pid then return false, 'exit', 127 end
   return status(N.wait(pid))
 end
--- os.run(command [, seconds]) -> ok, "exit"|"signal", code, stdout, stderr. After `seconds` the command is killed.
-function os.run(...) local cmd = check(1, nil, nil, 'string', ...) local limit = check(2, nil, nil, 'opt.number', select(2, ...)) return run(cmd, nil, limit) end
+-- os.run(command or { program, argument, … } [, seconds [, input]]) -> ok, how, code, stdout, stderr. After `seconds` the command is killed; 0 and less = no limit.
+function os.run(...) local cmd, limit = check(1, nil, nil, 'string.table', ...), check(2, nil, nil, 'opt.number', select(2, ...)) return run(cmd, check(3, nil, nil, 'opt.string', select(3, ...)), limit and limit > 0 and limit or nil) end
 function io.popen(...)
   local cmd, mode = check(1, nil, nil, 'string', ...), check(2, nil, nil, 'opt.string', select(2, ...)) or 'r'
   if mode ~= 'r' and mode ~= 'w' then error("bad argument #2 to 'popen' (invalid mode)", 2) end
@@ -272,11 +288,11 @@ end
 -- ---------- sys ----------
 do
   local function gid(f) return function() return N.shell_uid() == 0 and 0 or f() end end                  -- files, programs and signals work with the rights of the helper: root, as in the original
-  local S = { getuid = N.shell_uid, geteuid = N.shell_uid, getgid = gid(N.getgid), getegid = gid(N.getegid), getpgid = N.getpgid, setuid = N.setuid, seteuid = N.seteuid, setgid = N.setgid, setegid = N.setegid, setpgid = N.setpgid,
+  local S = { getuid = N.shell_ruid, geteuid = N.shell_uid, getgid = gid(N.getgid), getegid = gid(N.getegid), getpgid = N.getpgid, setuid = N.setuid, seteuid = N.seteuid, setgid = N.setgid, setegid = N.setegid, setpgid = N.setpgid,
     mode_to_permstr = N.mode_str, permstr_to_mode = N.str_mode, time_of_day = N.time_of_day, dlopen = N.dlopen, remove_all_xattrs = N.del_xattrs }
   for k, v in next, S do sys[k] = v end
   function sys.time() local t = N.time_of_day() return t.sec + t.usec / 1e6 end              -- seconds with a fraction, as the original
-  function sys.signal(n, handler, flags) if handler == 0 then handler = 'SIG_DFL' elseif handler == 1 then handler = 'SIG_IGN' end return N.signal(n, handler, flags) end
+  function sys.signal(...) local n, handler, flags = ... if not tonumber(n) then cbad(1, 'sys.signal', 'number', select('#', ...), n) end if handler == 0 then handler = 'SIG_DFL' elseif handler == 1 then handler = 'SIG_IGN' end return N.signal(n, handler, flags) end
   function sys.nohup(cmd)                                                -- () ignores SIGHUP; (command) starts it apart from the script
     if cmd == nil then return N.signal(1, 'SIG_IGN') ~= nil end return start_daemon(cmd)
   end
@@ -304,7 +320,7 @@ do
 end
 
 -- lua_closure_dump(f): text for load(); upvalues are not part of it.
-function lua_closure_dump(...) local f = check(1, 'func', 'lua_closure_dump', 'function', ...) return string.dump(f, ...) end
+function lua_closure_dump(...) local f = check(1, nil, 'lua_closure_dump', 'function', ...) return string.dump(f) end
 
 -- ---------- package ----------
 package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;./?.so;' .. (XXT_LIB_PATH or '') .. '/?.so'
@@ -322,8 +338,9 @@ end
 
 -- ---------- modules read on first use ----------
 local extra
-local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
-for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa', 'json2' } do package.preload[n] = function() return more()[n] end end
+local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, cbad = cbad, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
+for _, n in ipairs { 'argchecker', 'table_deep', 'functor', 'minirsa', 'json2' } do package.preload[n] = function() return more()[n] end end
+do local printer = make_print_ make_print_ = nil package.preload.make_print = function() return function() return printer() end end end
 package.preload.no_os_execute = function() return { rm_rf = function(...) return sys.rm_rf(...) end } end                     -- named in the FAQ (roothide): deleting without a shell
 package.preload.zlib = N.zlib
 do
@@ -338,17 +355,35 @@ end
 -- Global tables and functions of the extra part appear when a script first names them.
 local LATE = { functor = 'functor', dpopen = 'dpopen', start_daemon = 1, start_daemon_write = 1, start_cmd_daemon = 1, root_start = 1, root_state = 1, fork_dostring = 1, kill_all_children = 1, run_with_mobile_sync = 1, maxline_pcall = 1, launch_submit = 1, launch_remove = 1, launch_start_lua_daemon = 1,
   launch_stop_lua_daemon = 1, fix_xxt_dirs_permissions = 1, xxtouch_ping = 1, xxtouch_restart = 1, xxtouch_start_watcher = 1 }
-for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name] == nil then _G[name] = function(...) return more()[name](...) end end end
+-- Their arguments are looked at here, where the line of the script is known. s = text, S = text or a table (extension), f = function, N = number or nothing.
+local ARGS = { start_daemon = 'S', start_cmd_daemon = 'S', root_start = 'S', launch_remove = 's', launch_start_lua_daemon = 's', launch_stop_lua_daemon = 's', kill_all_children = 'N', run_with_mobile_sync = 'f' }
+local WANT = { s = 'string', S = 'string', f = 'function', N = 'number' }
+for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name] == nil then
+  local c, want = ARGS[name], WANT[ARGS[name]]
+  _G[name] = function(...)
+    local v = ... local t = type(v)
+    if c and not (t == want or c ~= 'f' and c ~= 'N' and t == 'number' or c == 'S' and t == 'table' or c == 'N' and (tonumber(v) or select('#', ...) == 0)) then cbad(1, name, want, select('#', ...), v) end
+    if name == 'fork_dostring' then check(1, 'code', name, 'string', ...)
+    elseif name == 'maxline_pcall' then
+      local n, f = select('#', ...), select(2, ...) if not tonumber(v) then error(where(1, nil, name, 1) .. (' (number expected, got %s)'):format(n < 1 and 'no value' or t), 2) end
+      if type(f) ~= 'function' then error(where(2, nil, name, 1) .. (' (function expected, got %s)'):format(n < 2 and 'no value' or type(f)), 2) end
+    end
+    return more()[name](...)
+  end
+end end
 for _, name in ipairs { 'functor', 'dpopen' } do _G[name] = setmetatable({}, { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
   __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end }) end
 for _, name in ipairs { 'launch_list', 'root_system' } do _G[name] = function(...) return more()[name](...) end end      -- not in the original
-sys.task = function(...) return more().task(...) end sys.task0 = function(...) return more().task0(...) end
+for _, name in ipairs { 'task', 'task0' } do sys[name] = function(...)
+  local n = select('#', ...) for i = 1, n do local v = (select(i, ...)) if type(v) ~= 'string' and type(v) ~= 'number' then cbad(i, 'sys.' .. name, 'string', n, v) end end return more()[name](...)
+end end
 sys.killall_except_self = function(...) return more().killall_except_self(...) end
 
 -- ---------- thread ----------
 do
   local msleep = sys.msleep
-  thread.msleep, thread.sleep = msleep, sys.sleep
+  local sleep = sys.sleep
+  function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end return sleep(...) end      -- no error without an argument
 end
 
 -- ---------- utils, plist: the wording for missing arguments ----------

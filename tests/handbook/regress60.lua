@@ -34,7 +34,7 @@ local gone = 0 do local g = setmetatable({}, { __gc = function() gone = gone + 1
 eq(getmetatable(table.deep_copy(setmetatable({ 1 }, { __metatable = 'khoá' }))), nil) local weak = table.deep_copy(setmetatable({ {} }, { __mode = 'v' })) collectgarbage() eq(type(weak[1]), 'table')
 eq(json.encode(table.deep_copy({ x = setmetatable({}, json.array_mt) })), '{"x":[]}')
 file.write(dir .. 'baove.lua', [[local _ENV = table.deep_copy(_ENV) local M = {} function M.chu() print('hello', 1) return print.out() end function M.hop() return type(dialog():add_label('x')), type(key('home')) end M.ml = type(coreml.compile_model) return M]])
-package.path = dir .. '?.lua;' .. package.path local M = require('baove') eq(M.chu(), 'hello\t1\n') local d, k = M.hop() eq(d, 'table') eq(k, 'table') eq(M.ml, 'function') eq(type(coreml.compile_model), 'function')
+package.path = dir .. '?.lua;' .. package.path local M = require('baove') eq(M.chu(), 'hello\t1') local d, k = M.hop() eq(d, 'table') eq(k, 'table') eq(M.ml, 'function') eq(type(coreml.compile_model), 'function')
 -- require restores EVERY function of the 7 modules, including native ones attached later
 local names = { { string, 'aes128_encrypt' }, { string, 'aes128_decrypt' }, { string, 'from_gbk' }, { device, 'set_volume' }, { device, 'join_wifi' }, { device, 'wifi_info' }, { device, 'udid' }, { file, 'move' } } local keep = {}
 for i, v in ipairs(names) do keep[i] = v[1][v[2]] eq(type(keep[i]), 'function', v[2]) v[1][v[2]] = print end file.write(dir .. 'rong.lua', 'return 1') require('rong') for i, v in ipairs(names) do eq(v[1][v[2]], keep[i], v[2]) end

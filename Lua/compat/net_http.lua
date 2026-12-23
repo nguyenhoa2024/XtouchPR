@@ -1,8 +1,9 @@
 -- http.*_stream, http.sse, http.new_proxy_session, http.request, cookies, forms, simple_http. Loaded at the first use.
 local P, N = ...
+local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local pcall, type, tonumber, tostring, setmetatable, getmetatable = pcall, type, tonumber, tostring, setmetatable, getmetatable
 local M = {}
-local function bad(n, what, name, want, got) error(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(n, what and '(' .. what .. ')' or '', name, want, got), 0) end
+local function bad(n, what, name, want, got) P.fail(("bad argument #%d%s to '%s' (%s expected, got %s)"):format(n, what and '(' .. what .. ')' or '', name, want, got)) end
 local function is_session(v) return type(v) == 'userdata' and getmetatable(v) == N.session_mt end
 local function text(v, name) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(1, nil, name, 'string', v == nil and 'no value' or type(v)) end return v end
 
@@ -183,7 +184,7 @@ function M.request(old) return function(a, ...)
 end end
 function M.new_proxy_session(t)
   if type(t) ~= 'table' then bad(1, nil, 'http.new_proxy_session', 'table', t == nil and 'no value' or type(t)) end
-  local p, lines, any = {}, {}, false local function wrong(k, w) error(("bad argument #1 to 'http.new_proxy_session' (field `%s` must be a %s)"):format(k, w), 0) end
+  local p, lines, any = {}, {}, false local function wrong(k, w) P.fail(("bad argument #1 to 'http.new_proxy_session' (field `%s` must be a %s)"):format(k, w)) end
   for _, k in ipairs { 'HTTP', 'HTTPS' } do
     local port, host, on = t[k .. 'Port'], t[k .. 'Proxy'], t[k .. 'Enable']
     if port ~= nil then if math.type(port) ~= 'integer' then wrong(k .. 'Port', 'number') end p[k .. 'Port'] = port end

@@ -15,6 +15,7 @@ void moc_std_untrack(pid_t pid);
 void moc_std_leave(lua_State *L);                            /* from moc_compat_leave */
 /* Waits for `pid` without blocking Stop. Same result as waitpid. */
 pid_t moc_std_waitpid(lua_State *L, pid_t pid, int *status, int options);
+extern void (*moc_file_before_read)(lua_State *L, int file);  /* Lua/liolib.c: called before a file handle is read */
 /* Waits until `fd` is ready for `events` (poll flags). A non-blocking fd returns at once. */
 void moc_std_wait_fd(lua_State *L, int fd, short events);
 void moc_std_posix(lua_State *L);                            /* std_posix.c: luaopen_posix_* functions into the table on the top of the stack */

@@ -1,18 +1,46 @@
 -- Parts of std.lua that are read when a script first uses them: argchecker, make_print, table_deep, functor, dpopen, tasks, background programs. See compat.h.
 local P, N, H = ...
 local X = {}
-local check, where, run, status = H.check, H.where, H.run, H.status
+local check, where, run, status, cbad = H.check, H.where, H.run, H.status, H.cbad
+local getinfo = debug.getinfo
 
 -- ---------- argchecker ----------
--- Argument order chosen from the number of parameters the original's functions take; only the error text was seen there.
-local function kind(v, n) if n == 0 then return 'no value' end return type(v) end
-X.argchecker = {
-  bad_arg = function(n, name, fn, want, have, level) error(where(n, name, fn) .. ' (' .. tostring(want) .. (have ~= nil and ' expected, got ' .. tostring(have) or '') .. ')', level and level + 1 or 0) end,
-  check_value = function(n, want, ...) return check(n, nil, nil, want, ...) end,
-  check_value_ex = function(n, name, fn, want, ...) return check(n, name, fn, want, ...) end,
-  opt_value = function(n, want, default, ...) if (...) == nil then return default end return check(n, nil, nil, 'opt.' .. want, ...) end,
-  opt_value_ex = function(n, name, fn, want, default, ...) if (...) == nil then return default end return check(n, name, fn, 'opt.' .. want, ...) end,
-}
+-- check_value(number, type, ...), check_value_ex(function name, number, argument name, type, ...): the value of that argument of `...`; the same with a default before `...`: opt_value, opt_value_ex.
+-- bad_arg(function name, number, argument name, wanted, got [, level]) raises. The error names the function that asked as the calling line does and stands at that line.
+do
+  local getinfo, mtype, tointeger = debug.getinfo, math.type, math.tointeger
+  local function blame(level, field, n, mean, want, have)
+    local at = getinfo(level + 3, 'n') local as = at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'" .. (field or '?') .. "'"
+    error(('bad argument #%d%s to %s (%s expected, got %s)'):format(n, mean, as, want, have), level + 4)
+  end
+  local function own(i, label, fn, want, v) if type(v) == want then return end error(where(i, label, fn, 2) .. ' (' .. want .. ' expected, got ' .. type(v) .. ')', 3) end
+  local function default(i, fn, kind, v) if v == nil or kind:find(type(v), 1, true) or kind:find('integer', 1, true) and tointeger(tonumber(v)) then return end error(where(i, 'default_val', fn, 2) .. ' (' .. kind .. ' expected, got ' .. type(v) .. ')', 3) end
+  local function take(kind, v)                                           -- a type of the list as it is, then what can be turned into one
+    local t = type(v) if kind:find(t, 1, true) then return true, v end if t ~= 'number' and t ~= 'string' then return false end
+    local n = tonumber(v) local i = n and tointeger(n) if i and kind:find('integer', 1, true) then return true, i end
+    if t == 'string' then return n ~= nil and kind:find('number', 1, true) ~= nil, n end return kind:find('string', 1, true) ~= nil, tostring(v)
+  end
+  local function got(n, v, ...) if n > select('#', ...) then return 'no value' end return mtype(v) or type(v) end
+  local A = {}
+  function A.bad_arg(field, n, mean, want, have, level) level = tonumber(level) or 0 blame(level, field, n, tostring(mean), tostring(want), tostring(have)) end
+  function A.check_value(n, kind, ...)
+    own(1, 'arg_count', 'check_value', 'number', n) own(2, 'expected_type', 'check_value', 'string', kind)
+    local v = (select(n, ...)) local ok, x = false, nil if n <= select('#', ...) then ok, x = take(kind, v) end if ok then return x end blame(0, nil, n, '', kind, got(n, v, ...))
+  end
+  function A.check_value_ex(field, n, mean, kind, ...)
+    own(1, 'field', 'check_value_ex', 'string', field) own(2, 'arg_count', 'check_value_ex', 'number', n) own(3, 'mean', 'check_value_ex', 'string', mean) own(4, 'expected_type', 'check_value_ex', 'string', kind)
+    local v = (select(n, ...)) local ok, x = false, nil if n <= select('#', ...) then ok, x = take(kind, v) end if ok then return x end blame(0, field, n, mean, kind, got(n, v, ...))
+  end
+  function A.opt_value(n, kind, default_val, ...)
+    own(1, 'arg_count', 'opt_value', 'number', n) own(2, 'expected_type', 'opt_value', 'string', kind) default(3, 'opt_value', kind, default_val)
+    local v = (select(n, ...)) if v == nil then return default_val end local ok, x = take(kind, v) if ok then return x end blame(0, nil, n, '', 'opt.' .. kind, got(n, v, ...))
+  end
+  function A.opt_value_ex(field, n, mean, kind, default_val, ...)
+    own(1, 'field', 'opt_value_ex', 'string', field) own(2, 'arg_count', 'opt_value_ex', 'number', n) own(3, 'mean', 'opt_value_ex', 'string', mean) own(4, 'expected_type', 'opt_value_ex', 'string', kind) default(5, 'opt_value_ex', kind, default_val)
+    local v = (select(n, ...)) if v == nil then return default_val end local ok, x = take(kind, v) if ok then return x end blame(0, field, n, mean, 'opt.' .. kind, got(n, v, ...))
+  end
+  X.argchecker = A
+end
 
 -- ---------- json2: the original's second JSON module, which writes as NSJSONSerialization does ----------
 do
@@ -39,50 +67,35 @@ do
     end }
 end
 
--- ---------- make_print ----------
--- A new printer with a buffer of its own: p(...) adds a line, p.out() returns and empties it, p.limit(bytes) sets how much is kept.
-function X.make_print()
-  local buf, head, tail, size, cap = {}, 1, 0, 0, 1048576
-  local function trim() while size > cap and head <= tail do size = size - #buf[head] buf[head] = nil head = head + 1 end end
-  local o = {}
-  function o.out() local s = table.concat(buf, '', head, tail) buf, head, tail, size = {}, 1, 0, 0 return s end
-  function o.limit(n) if n ~= nil then cap = math.max(0, check(1, 'size', 'print.limit', 'integer', n)) trim() end return cap end
-  return setmetatable(o, { __call = function(_, ...)
-    local t = table.pack(...) for i = 1, t.n do t[i] = tostring(t[i]) end
-    local line = table.concat(t, '\t', 1, t.n) .. '\n' if #line > cap then line = cap > 0 and line:sub(-cap) or '' end
-    tail = tail + 1 buf[tail] = line size = size + #line trim()
-  end })
-end
-
 -- ---------- table_deep ----------
 X.table_deep = { deep_copy = table.deep_copy, deep_dump = table.deep_dump, deep_print = table.deep_print, load_string = table.load_string,
   dump_t = function(t, compact) return (table.deep_dump(t, compact and true or false):gsub('^return ', '')) end }
 
--- ---------- functor: callable objects and argument binding ----------
+-- ---------- functor: callable tables and argument binding, as observed ----------
 do
-  local M, PH = {}, {}
-  local function place(i) return setmetatable({ i }, PH) end
-  M.argth = X.argchecker
-  M.placeholders = function(n) local t = {} for i = 1, n or 9 do t[i] = place(i) end return table.unpack(t) end
-  local F = {}
-  F.__call = function(self, ...) return self.fn(...) end
-  F.__name = 'functor' F.__tostring = function(self) return (tostring(self.fn):gsub('^function', 'functor')) end
-  local function make(f)
-    if type(f) ~= 'function' then local m = getmetatable(f) if getmetatable(f) == F then return f end if not (type(m) == 'table' and m.__call) then error(where(1, 'func', 'functor') .. ' (function expected, got ' .. type(f) .. ')', 0) end end
-    return setmetatable({ fn = f }, F)
+  local M, PH, index, made = { argth = X.argchecker }, {}, setmetatable({}, { __mode = 'k' }), {}
+  function PH.__tostring(p) return ('placeholder: %p'):format(p) end
+  local function callable(v) if type(v) == 'function' then return true end local m = getmetatable(v) return m and type(m.__call) == 'function' end
+  M.is = function(v) return callable(v) end
+  M.placeholders = function(...)                                         -- (i): the place holder number i, the same one every time
+    local i = ... if type(i) ~= 'number' then cbad(1, '?', 'number', select('#', ...), i) end local n = math.tointeger(i)
+    if not n then error('invalid placeholders index (integer expected, got float)', 2) end if n < 1 or n > 1000 then error(('invalid placeholders index (1~1000 expected, got %d)'):format(n), 2) end
+    local p = made[n] if not p then p = setmetatable({}, PH) made[n], index[p] = p, n end return p
   end
-  M.is = function(v) return getmetatable(v) == F end
-  -- bind(f, a, _1, b): the call's arguments fill the placeholders, the unused ones follow.
-  M.bind = function(f, ...)
-    local bound = table.pack(...) if type(f) ~= 'function' then f = make(f) end
-    return make(function(...)
-      local call, args, used, n = table.pack(...), {}, 0, bound.n
-      for i = 1, n do local b = bound[i] if getmetatable(b) == PH then args[i] = call[b[1]] if b[1] > used then used = b[1] end else args[i] = b end end
-      for i = used + 1, call.n do n = n + 1 args[n] = call[i] end
-      return f(table.unpack(args, 1, n))
-    end)
+  -- bind(f, a, _2, _1): a function; its arguments go to the places, those without a place are dropped. The list ends where `#` ends it: a nil in the middle can cut it off.
+  M.bind = function(...)
+    local f, n = ..., select('#', ...) - 1 if not callable(f) then cbad(1, '?', 'functor', n + 1, f) end
+    local bound, at, need = { select(2, ...) }, {}, 0 for i = 1, n do local k = index[bound[i]] if k then at[k] = i if k > need then need = k end end end
+    for k = 1, need do if not at[k] then local me = getinfo(1, 'n') error(("bad argument #%d to '%s' (placeholders are not continuous)"):format(at[need], me and me.name or '?'), 2) end end
+    local from = getinfo(2, 'l') local line = from and from.currentline or -1
+    return function(...)
+      local k = select('#', ...) if k < need then local me = getinfo(1, 'n') error(("error in closure '%s' (bind at line %d) : need %d params, got %d"):format(me and me.name or '?', line, need, k), 2) end
+      local call, args = { ... }, {} for i = 1, n do local b = bound[i] local p = b ~= nil and index[b] if p then args[i] = call[p] else args[i] = b end end return f(table.unpack(args))
+    end
   end
-  function X.open_functor(t) return setmetatable(t, { __index = M, __newindex = function() error('functor is read-only', 2) end, __call = function(_, f) return make(f) end }) end
+  -- functor(f) gives a table that calls f with itself first; its fields are the global names.
+  local function make(...) local _, f = ... if type(f) ~= 'function' then cbad(1, '?', 'function', select('#', ...) - 1, f) end return setmetatable({}, { __call = f, __index = _G }) end
+  function X.open_functor(t) return setmetatable(t, { __index = M, __newindex = function() end, __call = make }) end
 end
 X.functor = functor                                                      -- the global table; its content comes with open_functor
 
@@ -94,15 +107,17 @@ local function program(cmd, opts)                                        -- a sh
   if plain and a[1] and N.which(a[1]) then return N.spawn(a[1], a, opts) end
   return nil, 'no shell on this device: only a program with plain arguments can run in the background'
 end
-function X.start_daemon(...) local c = check(1, 'command', 'start_daemon', 'string.table', ...) return program(c, { daemon = true }) end
-function X.start_cmd_daemon(...) local c = check(1, 'command', 'start_cmd_daemon', 'string.table', ...) return program(c, { daemon = true }) end
+-- (program, argument, …) as dpopen.start; one text alone may be a command, a table a program with its arguments. The original's own answers to a program were not tried out (it starts one even without an argument).
+local function given(...) if select('#', ...) == 1 then return (...) end return { ... } end
+function X.start_daemon(...) return program(given(...), { daemon = true }) end
+function X.start_cmd_daemon(command) return program(command, { daemon = true }) end
 function X.start_daemon_write(...)                                       -- (command, text for its standard input)
-  local c, data = check(1, 'command', 'start_daemon_write', 'string.table', ...), check(2, 'data', 'start_daemon_write', 'string', select(2, ...))
+  local c, data = ... if type(c) ~= 'string' and type(c) ~= 'table' or type(data) ~= 'string' then return -1, 'start_daemon_write: a command and a text expected' end      -- no error in the original
   local r, w = N.pipe() if not r then return nil, w end local pid, e, n = program(c, { daemon = true, stdin = r }) N.close(r)
   if not pid then N.close(w) return nil, e, n end N.write(w, data) N.close(w) return pid
 end
 X.root_state = N.root_state                                              -- () -> { pid, uid, who, errno, step, reason, starts, calls }: the process that does what the app is refused
-function X.root_start(...) local c = check(1, 'command', 'root_start', 'string.table', ...) return program(c, { daemon = true, root = true }) end
+function X.root_start(...) return program(given(...), { daemon = true, root = true }) end
 function X.kill_all_children(signal) return N.kill_children(signal) end
 -- iOS lets no application fork. There the text runs in a new process of this program with an engine of its own, as root: it gets the arguments, not the script's variables.
 local HOME_ENV <const> = { HOME = '/var/mobile', CFFIXED_USER_HOME = '/var/mobile' }
@@ -116,20 +131,18 @@ local function engine(code, ...)
   if not pid then N.close(w) return nil, e, c end N.write(w, text) N.close(w) return pid
 end
 function X.fork_dostring(...)                                            -- runs the text in a child process; the child sees a copy of the script's data and must not use screen, touch or other app functions
-  local code = check(1, 'code', 'fork_dostring', 'string', ...) local f, e = load(code, '=fork') if not f then return nil, e end
+  local code = ... local f, e = load(code, '=fork') if not f then return nil, e end
   local pid, why, n = N.fork() if not pid then if n ~= 1 then return nil, why, n end return engine(code, select(2, ...)) end if pid ~= 0 then return pid end
   local ok, err = pcall(f, select(2, ...)) if not ok then io.stderr:write(tostring(err), '\n') end return N.leave_child(ok and 0 or 1)
 end
-function X.run_with_mobile_sync(...)                                     -- a function or a command without root: files and programs with the rights of "mobile"
-  local f = check(1, 'func', 'run_with_mobile_sync', 'function.string', ...) if type(f) == 'string' then local cmd = f f = function() return os.execute(cmd) end end
-  local before <const> = N.as_mobile(true) local back <close> = setmetatable({}, { __close = function() N.as_mobile(before) end }) local r = table.pack(f(select(2, ...))) return table.unpack(r, 1, r.n)
+function X.run_with_mobile_sync(...)                                     -- (function, …) -> true, results | false, error: files and programs with the rights of "mobile"
+  local before <const> = N.as_mobile(true) local back <close> = setmetatable({}, { __close = function() N.as_mobile(before) end })
+  local r = table.pack(pcall(...)) if not r[1] and P.is_ctl(r[2]) then error(r[2], 0) end return table.unpack(r, 1, r.n)
 end
-function X.maxline_pcall(...)                                            -- (lines, f, …): pcall that fails after `lines` lines
-  local max, f = check(1, 'max_line', 'maxline_pcall', 'integer', ...), check(2, 'func', 'maxline_pcall', 'function', select(2, ...))
-  local fn, mask, count = debug.gethook() local n = 0
-  debug.sethook(function() n = n + 1 if n > max then debug.sethook() error(('too many line (max %d)'):format(max), 2) end end, 'l')
-  local r = table.pack(pcall(f, select(3, ...)))
-  if fn then debug.sethook(fn, mask, count) else debug.sethook() end
+function X.maxline_pcall(max, f, ...)                                    -- (lines, f, …): pcall that fails before the line after the first `lines` ones
+  local fn, mask, count = debug.gethook() local n, limit = -1, tonumber(max)                   -- the line below is the first the hook sees
+  debug.sethook(function() n = n + 1 if n > 0 and n > limit then debug.sethook() error(('too many line (max %d)'):format(math.floor(limit)), 2) end end, 'l')
+  local r = table.pack(pcall(f, ...)) if fn then debug.sethook(fn, mask, count) else debug.sethook() end      -- on one line: the hook must not count ours
   return table.unpack(r, 1, r.n)
 end
 local function never(why) return function() return false, why end end
@@ -156,7 +169,7 @@ local function submit(fn, t)
   if r then return true, r.pid end return lost(fn, e)
 end
 function X.launch_submit(...)
-  local v = check(1, 'job', 'launch_submit', 'string.table', ...) if type(v) == 'table' then return submit('launch_submit', v) end
+  local v = ... if type(v) ~= 'string' and type(v) ~= 'table' then return -1, 'launch_submit: a job description expected' end if type(v) == 'table' then return submit('launch_submit', v) end      -- -1: seen in the original
   if select('#', ...) == 1 then local t, e = plist.read(v) if type(t) ~= 'table' then return lost('launch_submit', e or v .. ': no job description') end return submit('launch_submit', t) end
   local argv = select(2, ...) if type(argv) ~= 'table' then argv = { select(2, ...) } end return submit('launch_submit', { label = v, argv = argv })
 end
@@ -177,7 +190,7 @@ end
 function X.launch_stop_lua_daemon(...) local label = daemon_of('launch_stop_lua_daemon', ...) local ok, e = P.root('job_remove', { label = key(label) }) if ok then return true end return lost('launch_stop_lua_daemon', e) end
 function X.root_system(...) return P.root(check(1, 'op', 'root_system', 'string', ...), check(2, 'spec', 'root_system', 'opt.table', (select(2, ...)))) end      -- docs/ROOT-SYSTEM.md
 X.xxtouch_restart, X.xxtouch_start_watcher = never('XtouchPR has no separate service to restart'), never('XtouchPR has no watcher program')
-function X.xxtouch_ping() return true end                                -- the engine that answers is the service
+function X.xxtouch_ping() return sys.getpid() end                         -- the number of the service's process: the engine that answers is the service
 function X.fix_xxt_dirs_permissions()                                    -- the app's own folders become readable and writable for their owner again
   local bad for _, d in ipairs { XXT_HOME_PATH, XXT_LUA_PATH, XXT_SCRIPTS_PATH, XXT_RES_PATH, XXT_LOG_PATH, XXT_LIB_PATH, XXT_CACHES_PATH, XXT_MODELS_PATH } do
     if d and lfs.attributes(d, 'mode') == 'directory' and not (N.access(d, 6) and N.access(d, 1)) then local ok, e = sys.lchmod(d, 493) if not ok then bad = bad or d .. ': ' .. tostring(e) end end
@@ -185,144 +198,173 @@ function X.fix_xxt_dirs_permissions()                                    -- the 
   if bad then return false, bad end return true
 end
 
--- ---------- dpopen: two-way programs ----------
+-- ---------- dpopen: file handles that are written to and read from, as observed ----------
 do
-  local D = {} D.__index = D D.__name = 'dpopen'
-  function D.__gc(p) if p.r then N.close(p.r) p.r = nil end if p.w then N.close(p.w) p.w = nil end end
-  D.__close = D.__gc
-  function D.__tostring(p) return p.r and ('dpopen (pid %d)'):format(p.pid) or 'dpopen (closed)' end
-  local function own(p, fn) if getmetatable(p) ~= D then error(("bad argument #1 to '%s' (dpopen expected, got %s)"):format(fn, p == nil and 'no value' or type(p)), 3) end return p end
-  local M = {}
-  local function open(cmd, daemon)
-    local ir, iw = N.pipe() if not ir then return nil, iw end local r, w = N.pipe() if not r then N.close(ir) N.close(iw) return nil, w end
-    local pid, e, c = program(cmd, { stdin = ir, stdout = w, stderr = 2, daemon = daemon }) N.close(ir) N.close(w)
-    if not pid then N.close(iw) N.close(r) return nil, e, c end
-    return setmetatable({ pid = pid, r = r, w = iw, buf = '' }, D)
+  -- The usual methods of a file, and wclose() = no more input. dpopen.x(file) and file:x() are the same function.
+  local M = { isdpopen = N.isdpopen, close = N.dclose, wclose = N.file_wclose, getpid = N.file_getpid, getfd = N.file_getfd, setnonblock = N.file_setnonblock }
+  local function two_way(path, argv, daemon)
+    local mine, its = N.socketpair() if not mine then return nil, its end
+    local pid, e, c = N.spawn(path, argv, { stdin = its, stdout = its, stderr = 2, daemon = daemon }) N.close(its)
+    if not pid then N.close(mine) return nil, path .. ': ' .. e, c end return N.popen_file(mine, 'd', pid)
   end
-  function M.open(...) return open(check(1, 'command', 'dpopen.open', 'string.table', ...)) end
-  function M.start(...) return open(check(1, 'command', 'dpopen.start', 'string.table', ...), true) end
-  function M.isdpopen(p) return getmetatable(p) == D end
-  function M.getpid(p) return own(p, 'getpid').pid end
-  function M.getfd(p) own(p, 'getfd') return p.r, p.w end
-  function M.setnonblock(p, on) own(p, 'setnonblock') p.quick = on ~= false return true end
-  function M.wclose(p) own(p, 'wclose') if p.w then N.close(p.w) p.w = nil end return true end
-  function M.close(p) own(p, 'close') if not p.r then return nil, 'closed' end D.__gc(p) return status(N.wait(p.pid)) end
-  function M.async_run_write(...) local c, data = check(1, 'command', 'dpopen.async_run_write', 'string.table', ...), check(2, 'data', 'dpopen.async_run_write', 'string', select(2, ...)) return X.start_daemon_write(c, data) end
-  local function fill(p) if p.eof or not p.r then return false end local s, e = N.read(p.r, p.quick and 0 or -1) if not s then return nil, e end if s == '' then p.eof = true return false end p.buf = p.buf .. s return true end
-  -- p:read("a" | "l" | "L" | n), p:write(…), p:lines(), as a file.
-  function D.read(p, how)
-    how = type(how) == 'string' and how:gsub('^%*', ''):sub(1, 1) or how or 'l'
-    while true do
-      local cut
-      if type(how) == 'number' then if #p.buf >= how or p.eof then cut = math.min(#p.buf, how) end
-      elseif how == 'a' then if p.eof then cut = #p.buf end
-      else local i = p.buf:find('\n', 1, true) if i then local s = p.buf:sub(1, how == 'L' and i or i - 1) p.buf = p.buf:sub(i + 1) return s end if p.eof then cut = #p.buf end end
-      if cut then if cut == 0 and how ~= 'a' then return nil end local s = p.buf:sub(1, cut) p.buf = p.buf:sub(cut + 1) return s end
-      if fill(p) == nil then if how == 'a' or type(how) == 'number' then local s = p.buf p.buf = '' return s ~= '' and s or nil end return nil end
-    end
+  local function open(cmd)
+    local sh = H.shell() if sh then return two_way(sh, { sh, '-c', cmd }) end
+    return N.duo(function(input) local code, out, err = H.own_shell().run(cmd, input) if err ~= '' then io.stderr:write(err) end return out, code end)
   end
-  function D.write(p, ...) if not p.w then return nil, 'closed' end for i = 1, select('#', ...) do local ok, e, c = N.write(p.w, tostring((select(i, ...)))) if not ok then return nil, e, c end end return p end
-  function D.lines(p, how) return function() return p:read(how) end end
-  for _, n in ipairs { 'close', 'wclose', 'getpid', 'getfd', 'setnonblock' } do D[n] = M[n] end
+  function M.open(...) local c = ... if type(c) ~= 'string' and type(c) ~= 'number' then cbad(1, 'dpopen.open', 'string', select('#', ...), c) end return open(tostring(c)) end
+  function M.start(...)                                                  -- (program, argument, …), no shell
+    local n, a = select('#', ...), { ... } if n == 0 then local at = getinfo(1, 'n') error(("bad argument #1 to '%s' (expected at least one argument)"):format(at.name or 'dpopen.start'), 2) end
+    for i = 1, n do local v = a[i] if type(v) ~= 'string' and type(v) ~= 'number' then cbad(i, 'dpopen.start', 'string', n, v) end a[i] = tostring(v) end
+    if n == 3 and a[2] == '-c' and a[1] == SHELL_EXE_PATH and not N.which(a[1]) then return open(a[3]) end return two_way(a[1], a, true)
+  end
+  function M.async_run_write(...)                                        -- (command, text for it) -> process | -1, reason
+    local c, data = ... for i = 1, 2 do local v = (select(i, c, data)) if type(v) ~= 'string' and type(v) ~= 'number' then cbad(i, 'dpopen.async_run_write', 'string', select('#', ...), v) end end
+    local pid, e = X.start_daemon_write(tostring(c), tostring(data)) if pid then return pid end return -1, e
+  end
   function X.open_dpopen(t) for k, v in next, M do t[k] = v end return t end
 end
 
--- ---------- sys.task (documented) ----------
+-- ---------- sys.task, as observed ----------
 do
-  local SIG = { interrupt = 2, terminate = 15 }
-  local Pipe = {} Pipe.__index = Pipe Pipe.__name = 'pipe'
-  local function pipe() local r, w = N.pipe() if not r then error(w, 3) end return setmetatable({ r = r, w = w }, Pipe) end
-  local function shut(p, k) if not p[k] then return false, 'closed' end local fd = p[k] p[k] = nil return N.close(fd) end
-  function Pipe.wclose(p) return shut(p, 'w') end function Pipe.rclose(p) return shut(p, 'r') end
-  function Pipe.read(p)                                                  -- what is ready now
-    local t = p.kept or {} p.kept = nil if not p.r then if #t == 0 then return nil, 'closed' end return table.concat(t) end
+  local TASK, PIPE = 'XXTTask2PtrMeta', 'XXTNSPipePtrMeta'
+  local data = setmetatable({}, { __mode = 'k' })                        -- object -> its fields
+  local function own(v, what, set) local d = data[v] if d and d.kind == what then return d end local at = getinfo(2, 'n') error(("bad argument #1 to '%s' (%s expected, got %s)"):format(at and at.name or '?', what, v == nil and 'no value' or type(v)), 3) end
+  local Pipe, T = { __name = PIPE }, { __name = TASK } Pipe.__index, T.__index = Pipe, T
+  local function new(mt, kind, d) local o = N.userdata(mt) d.kind = kind data[o] = d return o end
+  local function pipe() local r, w = N.pipe() if not r then error(w, 3) end return new(Pipe, PIPE, { r = r, w = w }) end
+  local function shut(p, k) local fd = p[k] p[k] = nil if fd then N.close(fd) end return true end
+  function Pipe.wclose(p) return shut(own(p, PIPE), 'w') end function Pipe.rclose(p) return shut(own(p, PIPE), 'r') end function Pipe.close(p) p = own(p, PIPE) shut(p, 'r') return shut(p, 'w') end
+  function Pipe.get_rfd(p) return own(p, PIPE).r or -1 end function Pipe.get_wfd(p) return own(p, PIPE).w or -1 end
+  local EMPTY = 'Bad file descriptor'
+  function Pipe.read(p, how)                                             -- waits until there is something, "" = end of the data; ("nb"): what is ready now
+    p = own(p, PIPE) if how ~= nil and how ~= 'nb' then error("bad argument #1 to 'read' (invalid option)", 2) end
+    local t = p.kept or {} p.kept = nil if not p.r then if #t > 0 then return table.concat(t) end if p.ended then return '' end return nil, '*** -[NSConcreteFileHandle availableData]: ' .. EMPTY end
+    if #t == 0 and how == nil and not p.w then local s, e = N.read(p.r, -1) if not s then return nil, '*** -[NSConcreteFileHandle availableData]: ' .. e end t[1] = s end      -- while our own end for writing is open no program has it: nothing to wait for
     while true do local s = N.read(p.r, 0) if not s or s == '' then break end t[#t + 1] = s end return table.concat(t)
   end
-  function Pipe.write(p, s) if not p.w then return nil, 'closed' end local ok, e = N.write(p.w, check(1, 'data', 'pipe:write', 'string', s)) if not ok then return nil, e end return true end
-  function Pipe.__gc(p) if p.r then N.close(p.r) end if p.w then N.close(p.w) end p.r, p.w = nil, nil end
-  local T = {} T.__index = T T.__name = 'task'
-  local function new(path, argv) return setmetatable({ path = path, argv = argv, io = {}, own = {} }, T) end
-  function X.task(...) local path, argv = check(1, 'path', 'sys.task', 'string', ...), {} for i = 1, select('#', ...) do argv[i] = check(i, 'arg', 'sys.task', 'string', (select(i, ...))) end return new(path, argv) end
-  function X.task0(...)                                                  -- as sys.task, the second argument is the name the program sees as argv[0]
-    local path, argv = check(1, 'path', 'sys.task0', 'string', ...), {} for i = 2, select('#', ...) do argv[i - 1] = check(i, 'arg', 'sys.task0', 'string', (select(i, ...))) end if #argv == 0 then argv[1] = path end return new(path, argv)
+  function Pipe.write(p, ...)
+    p = own(p, PIPE) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(2, 'write', 'string', select('#', ...) + 1, s) end
+    local ok, e if p.w then ok, e = N.write(p.w, tostring(s)) else e = EMPTY end if not ok then return false, '*** -[NSConcreteFileHandle writeData:]: ' .. tostring(e) end return true
   end
-  local function idle(t) if t.started then error('task has already been launched', 3) end end
-  for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
-    T['set_' .. s] = function(t, v) idle(t) if getmetatable(v) == Pipe then v.given = true else v = check(1, 'stream', 'task:set_' .. s, 'string', v) end t.io[s] = v end
-    T[s] = function(t) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end if type(v) == 'table' then v.asked = true end return v end      -- a stream nobody has set is a pipe
-  end
-  function T.set_work_dir(t, d) idle(t) t.cwd = check(1, 'dir', 'task:set_work_dir', 'string', d) end
-  function T.work_dir(t) return t.cwd or lfs.currentdir() end
-  function T.set_env(t, e) idle(t) t.envs = check(1, 'env', 'task:set_env', 'table', e) end
-  function T.env(t) if t.envs then return t.envs end local o = {} for _, l in ipairs(N.environ()) do local k, v = l:match('^([^=]*)=(.*)$') if k then o[k] = v end end return o end
-  function T.launch(t)
-    idle(t) local fds, tmp = {}, {}
-    for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
-      local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end
-      if v == 'std' then fds[s] = i - 1 elseif type(v) == 'table' then fds[s] = i == 1 and v.r or v.w if not fds[s] then error(s .. ': the pipe is closed', 2) end
-      elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then for _, f in ipairs(tmp) do N.close(f) end error(v .. ': ' .. e, 2) end fds[s] = fd tmp[#tmp + 1] = fd end
+  function Pipe.__gc(o) local p = data[o] if p then shut(p, 'r') shut(p, 'w') end end
+  local function make(path, argv) return new(T, TASK, { path = path, argv = argv, io = {}, uid = 0, gid = 0, pgid = 0, qos = 0 }) end
+  local function words(...) local t = { ... } for i = 1, #t do t[i] = tostring(t[i]) end return t end
+  function X.task(...) local argv = words(...) return make(argv[1], argv) end
+  function X.task0(...) local path = ... local argv = words(select(2, ...)) if path then path = tostring(path) end if #argv == 0 then argv[1] = path end local o = make(path, argv) data[o].zero = true return o end      -- as sys.task, the second argument is the name the program sees as argv[0]
+  local function idle(t) if not t.started then return t end local at = getinfo(2, 'n') error((at and at.namewhat == 'method' and "calling '%s' on bad self (task is launched)" or "bad argument #1 to '%s' (task is launched)"):format(at and at.name or '?'), 3) end
+  local function stream(t, s) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end return v end                    -- a stream nobody has set is a pipe
+  for _, s in ipairs { 'stdin', 'stdout', 'stderr' } do
+    T['set_' .. s] = function(t, v)                                      -- a pipe, "std", "/dev/null" or a path
+      t = idle(own(t, TASK)) if data[v] and data[v].kind == PIPE then data[v].given = true elseif type(v) ~= 'string' then cbad(2, 'set_' .. s, PIPE, v == nil and 1 or 2, v) end t.io[s] = v
     end
-    local pid, e = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = t.envs }) for _, f in ipairs(tmp) do N.close(f) end
-    if not pid then error(t.path .. ': ' .. e, 2) end
+    T[s] = function(t) local v = stream(own(t, TASK), s) if data[v] then data[v].asked = true end return v end
+  end
+  function T.set_work_dir(t, d) t = idle(own(t, TASK)) if type(d) ~= 'string' then cbad(2, 'set_work_dir', 'string', d == nil and 1 or 2, d) end t.cwd = d return true end
+  function T.work_dir(t) return own(t, TASK).cwd or lfs.currentdir() end
+  function T.set_env(t, e) t = idle(own(t, TASK)) if type(e) ~= 'table' then cbad(2, 'set_env', 'table', e == nil and 1 or 2, e) end t.envs = {} for k, v in next, e do t.envs[tostring(k)] = tostring(v) end return true end      -- the program gets these variables only
+  function T.env(t) local o = {} for k, v in next, own(t, TASK).envs or {} do o[k] = v end return o end                    -- {} = those of the script
+  for _, n in ipairs { 'uid', 'gid', 'pgid', 'qos' } do                  -- kept and given back; a task runs as root in the original too, whatever was set
+    T[n] = function(t) return own(t, TASK)[n] end
+    T['set_' .. n] = function(t, v) t = idle(own(t, TASK)) local x = tonumber(v) and math.tointeger(tonumber(v)) if not x then cbad(2, 'set_' .. n, 'number', v == nil and 1 or 2, v) end t[n] = x return true end
+  end
+  function T.args(t) t = own(t, TASK) local o = {} for i = t.zero and 1 or 2, #t.argv do o[#o + 1] = t.argv[i] end return o end
+  function T.exe_path(t) return own(t, TASK).path end
+  local function why(path, e, c) if c == 2 then return ('The file “%s” couldn’t be opened because there is no such file.'):format(path:match('([^/]*)/*$')) end return path .. ': ' .. tostring(e) end
+  function T.launch(t)                                                   -- true | false, reason
+    t = idle(own(t, TASK)) if not t.path then return false, 'The launch path is not set.' end local fds, tmp = {}, {}
+    local function undo(...) for _, f in ipairs(tmp) do N.close(f) end return ... end
+    for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
+      local v = stream(t, s) local p = data[v]
+      if v == 'std' then fds[s] = i - 1 elseif p then fds[s] = i == 1 and p.r or i > 1 and p.w or nil if not fds[s] then return undo(false, s .. ': the pipe is closed') end
+      elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then return undo(false, v .. ': ' .. e) end fds[s] = fd tmp[#tmp + 1] = fd end
+    end
+    local pid, e, c = N.spawn(t.path, t.argv, { stdin = fds.stdin, stdout = fds.stdout, stderr = fds.stderr, cwd = t.cwd, env = t.envs }) undo()
+    if not pid then return false, why(t.path, e, c) end
     t.started, t.id = true, pid
     -- The child has its own ends now: ours are closed so that the reader sees the end of the data.
-    if type(t.io.stdin) == 'table' then t.io.stdin:rclose() end for _, s in ipairs { 'stdout', 'stderr' } do if type(t.io[s]) == 'table' then t.io[s]:wclose() end end
+    for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do local p = data[t.io[s]] if p then shut(p, i == 1 and 'r' or 'w') end end return true
   end
   local function poll(t, nohang) if t.how or not t.started then return end local how, code = N.wait(t.id, nohang) if how then t.how, t.code = how, code end end
   -- While waiting, the output of the program is kept for :read(): a program that writes more than a pipe holds would never end. Input the script never asked for ends.
   function T.wait_until_exit(t)
-    if not t.started then error('task not launched', 2) end local from = {}
-    local i = t.io.stdin if type(i) == 'table' and not i.asked and not i.given and i.w then i:wclose() end
-    for _, s in ipairs { 'stdout', 'stderr' } do local p = t.io[s] if type(p) == 'table' and p.r and not p.given then from[#from + 1] = p end end
+    t = own(t, TASK) if not t.started then return true end local from = {}
+    local i = data[t.io.stdin] if i and not i.asked and not i.given then shut(i, 'w') end
+    for _, s in ipairs { 'stdout', 'stderr' } do local p = data[t.io[s]] if p and p.r and not p.given then from[#from + 1] = p end end
     while #from > 0 do
-      poll(t, true) if t.how then return end
+      poll(t, true) if t.how then return true end
       for k = #from, 1, -1 do local p = from[k] local s = N.read(p.r, k == 1 and 0.02 or 0) if s == '' then table.remove(from, k) elseif s then p.kept = p.kept or {} p.kept[#p.kept + 1] = s end end
     end
-    poll(t)
+    poll(t) return true
   end
-  function T.pid(t) return t.id or 0 end
-  function T.is_running(t) poll(t, true) return t.started == true and t.how == nil end
-  for n, s in next, SIG do T[n] = function(t) if not t:is_running() then return false end return N.kill_group(t.id, s) == true end end
-  function T.kill(t) if not t:is_running() then return false end return N.kill_group(t.id, 9, true) == true end
-  function T.termination_status(t) poll(t, true) if not t.how then return nil, t.started and 'task still running' or 'task not launched' end return t.code end
-  function T.termination_reason(t) poll(t, true) if not t.how then return nil, t.started and 'task still running' or 'task not launched' end return t.how == 'exit' and 'exit' or 'uncaughtSignal' end
-  function T.__gc(t) if t.started and not t.how then pcall(N.kill_group, t.id, 9, true) end end
+  function T.pid(t) return own(t, TASK).id or 0 end
+  function T.is_running(t) t = own(t, TASK) poll(t, true) return t.started == true and t.how == nil end
+  local IDLE, BUSY = 'XXTTask: task not launched', 'XXTTask: task still running'
+  local function signal(t, s, group) poll(t, true) if t.how then return true end return N.kill_group(t.id, s, group) == true end
+  for n, s in next, { interrupt = 2, terminate = 15 } do T[n] = function(t) t = own(t, TASK) if not t.started then return false, IDLE end return signal(t, s) end end
+  for n, s in next, { kill = 9, suspend = N.SIGSTOP, resume = N.SIGCONT } do T[n] = function(t) t = own(t, TASK) if not t.started then return false end return signal(t, s, true) end end
+  function T.release(t) own(t, TASK).free = true end                     -- the program goes on when the object is gone
+  function T.termination_status(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.code end
+  function T.termination_reason(t) t = own(t, TASK) poll(t, true) if not t.how then return nil, t.started and BUSY or IDLE end return t.how end      -- "exit", "signal"
+  function T.__gc(o) local t = data[o] if t and t.started and not t.how and not t.free then pcall(N.kill_group, t.id, 9, true) end end
 end
 
--- ---------- minirsa: RSA with PKCS#1 v1.5 padding ----------
--- (data, key) with the key as PEM or DER, PKCS#1 or PKCS#8/SPKI. The argument order in the original could not be compared.
+-- ---------- minirsa: RSA with PKCS#1 v1.5 padding, errors in the words of OpenSSL 1.1.1 ----------
+-- public_encrypt, private_decrypt, private_encrypt, public_decrypt (data, key); private_sign(digest, key [, hash]), public_verify(digest, key, signature [, hash]): `digest` is signed as it is, not hashed here.
+-- hash: sha1 (default), sha224, sha256, sha384, sha512, md5, ripemd160. Keys: PEM (PKCS#1, PKCS#8, SPKI); more than the original takes: DER, "RSA PUBLIC KEY", a private key in place of a public one.
 do
-  local M, OID = {}, { md5 = '3020300c06082a864886f70d020505000410', sha1 = '3021300906052b0e03021a05000414', sha256 = '3031300d060960864801650304020105000420', sha512 = '3051300d060960864801650304020305000440' }
+  local M = {}
+  local OID = { md5 = '06082a864886f70d0205', sha1 = '06052b0e03021a', sha224 = '0609608648016503040204', sha256 = '0609608648016503040201', sha384 = '0609608648016503040202', sha512 = '0609608648016503040203', ripemd160 = '06052b24030201' }
+  local NOKEY, TYPE1, TYPE2 = 'error:0909006C:PEM routines:get_name:no start line', 'rsa routines:RSA_padding_add_PKCS1_type_1:data too large for key size', 'rsa routines:RSA_padding_add_PKCS1_type_2:data too large for key size'
   local function item(s, i)                                              -- one DER element: tag, content, next position
     local tag, n = s:byte(i, i + 1) if not n then error('truncated', 0) end i = i + 2
     if n > 127 then local k = n - 128 if k < 1 or k > 4 or #s < i + k - 1 then error('length', 0) end n = string.unpack('>I' .. k, s, i) i = i + k end
     if #s < i + n - 1 then error('truncated', 0) end return tag, s:sub(i, i + n - 1), i + n
   end
+  local function der(tag, s) local n = #s return string.char(tag) .. (n < 128 and string.char(n) or n < 256 and string.char(0x81, n) or string.pack('>BI2', 0x82, n)) .. s end
   local function seq(s) local t, v = item(s, 1) if t ~= 0x30 then error('sequence', 0) end local o, i = {}, 1 while i <= #v do local g, c g, c, i = item(v, i) o[#o + 1] = { g, c } end return o end
   local function read(key, private)
     local body = key:match('%-%-%-%-%-BEGIN [%w ]+%-%-%-%-%-(.-)%-%-%-%-%-END') if body then if body:find('Proc-Type', 1, true) then error('encrypted key', 0) end key = utils.base64_decode((body:gsub('%s', ''))) end
     local t = seq(key)
     if t[1][1] == 0x30 and t[2] and t[2][1] == 3 then t = seq(t[2][2]:sub(2)) elseif t[2] and t[2][1] == 0x30 and t[3] then t = seq(t[3][2]) end      -- SPKI, PKCS#8
     if #t >= 6 then return { n = t[2][2], e = t[3][2], d = t[4][2] } end
-    if private or #t < 2 or t[1][1] ~= 2 then error(private and 'not a private key' or 'not a key', 0) end return { n = t[1][2], e = t[2][2] }
+    if private or #t < 2 or t[1][1] ~= 2 then error('not a key', 0) end return { n = t[1][2], e = t[2][2] }
   end
-  local function key_of(fn, key, private) local ok, k = pcall(read, check(2, 'key', 'minirsa.' .. fn, 'string', key), private) if not ok then return nil, 'invalid key: ' .. tostring(k) end k.n = k.n:gsub('^%z+', '') return k end
-  local function pad(kind, data, size)
-    if #data > size - 11 then return nil, 'data too large for key size' end
+  local function key_of(key, private) local ok, k = pcall(read, key, private) if not ok then return nil, NOKEY end k.n = k.n:gsub('^%z+', '') return k end
+  local function pad(kind, data, size)                                   -- nil: too long
+    if #data > size - 11 then return nil end
     local fill = kind == 1 and ('\255'):rep(size - 3 - #data) or (utils.random_bytes(size - 3 - #data):gsub('%z', '\1')) return '\0' .. string.char(kind) .. fill .. '\0' .. data
   end
-  local function unpad(kind, s) local v = kind == 1 and s:match('^%z\1\255\255\255\255\255\255\255\255\255*%z(.*)$') or kind == 2 and #s > 10 and s:match('^%z\2[^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z]*%z(.*)$') if not v then return nil, 'padding check failed' end return v end
-  local function crypt(fn, private, kind, open) return function(data, key)
-    data = check(1, 'data', 'minirsa.' .. fn, 'string', data) local k, e = key_of(fn, key, private) if not k then return nil, e end
-    if not open then data, e = pad(kind, data, #k.n) if not data then return nil, e end elseif #data ~= #k.n then return nil, 'data length does not match the key' end
-    local r, why = N.rsa_power(data, private and k.d or k.e, k.n) if not r or not open then return r, why end return unpad(kind, r)
-  end end
-  M.public_encrypt, M.private_decrypt = crypt('public_encrypt', false, 2), crypt('private_decrypt', true, 2, true)
-  M.private_encrypt, M.public_decrypt = crypt('private_encrypt', true, 1), crypt('public_decrypt', false, 1, true)
-  local function info(data, hash) hash = tostring(hash or 'sha256'):lower():gsub('%-', '') if not OID[hash] then error('minirsa: unknown digest ' .. hash, 3) end return utils.hex_decode(OID[hash]) .. utils.hex_decode(utils[hash](data)) end
-  function M.private_sign(data, key, hash) return M.private_encrypt(info(check(1, 'data', 'minirsa.private_sign', 'string', data), hash), key) end      -- hash: "sha256" (default), "sha1", "sha512", "md5"
-  function M.public_verify(data, signature, key, hash)
-    local want = info(check(1, 'data', 'minirsa.public_verify', 'string', data), hash) local have, e = M.public_decrypt(check(2, 'signature', 'minirsa.public_verify', 'string', signature), key) if not have then return false, e end return have == want
+  local function unpad(kind, s) return kind == 1 and s:match('^%z\1\255\255\255\255\255\255\255\255\255*%z(.*)$') or kind == 2 and #s > 10 and s:match('^%z\2[^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z][^%z]*%z(.*)$') or nil end
+  local function encrypt(data, key, private)
+    local k, e = key_of(key, private) if not k then return nil, e end local kind = private and 1 or 2 local block = pad(kind, data, #k.n)
+    if not block then return nil, private and 'error:0406C06E:' .. TYPE1 or 'error:0406D06E:' .. TYPE2 end return N.rsa_power(block, private and k.d or k.e, k.n)
+  end
+  local function decrypt(data, key, private)
+    local k, e = key_of(key, private) if not k then return nil, e end local kind = private and 2 or 1
+    if #data > #k.n then return nil, private and 'error:0406506C:rsa routines:rsa_ossl_private_decrypt:data greater than mod len' or 'error:0406706C:rsa routines:rsa_ossl_public_decrypt:data greater than mod len' end
+    local r = N.rsa_power(('\0'):rep(#k.n - #data) .. data, private and k.d or k.e, k.n) local v = r and unpad(kind, r) if v then return v end
+    return nil, private and 'error:0407109F:rsa routines:RSA_padding_check_PKCS1_type_2:pkcs decoding error' or 'error:0407008A:rsa routines:RSA_padding_check_PKCS1_type_1:invalid padding'
+  end
+  for name, private in next, { public_encrypt = false, private_encrypt = true, public_decrypt = false, private_decrypt = true } do
+    local work = name:find('encrypt') and encrypt or decrypt
+    M[name] = function(...)
+      local n, data, key = select('#', ...), ... if type(data) ~= 'string' and type(data) ~= 'number' then cbad(1, 'minirsa.' .. name, 'string', n, data) end if type(key) ~= 'string' and type(key) ~= 'number' then cbad(2, 'minirsa.' .. name, 'string', n, key) end
+      return work(tostring(data), tostring(key), private)
+    end
+  end
+  local function info(hash, data) return der(0x30, der(0x30, utils.hex_decode(OID[hash]) .. '\5\0') .. der(4, data)) end
+  local function option(i, fn, hash)                                     -- as luaL_checkoption
+    if hash == nil then return 'sha1' end if OID[hash] then return hash end if type(hash) == 'string' or type(hash) == 'number' then local at = getinfo(2, 'n') error(("bad argument #%d to '%s' (invalid option '%s')"):format(i, at and at.name or fn, hash), 3) end
+  end
+  function M.private_sign(...)
+    local n, data, key, hash = select('#', ...), ... if type(data) ~= 'string' and type(data) ~= 'number' then cbad(1, 'minirsa.private_sign', 'string', n, data) end if type(key) ~= 'string' and type(key) ~= 'number' then cbad(2, 'minirsa.private_sign', 'string', n, key) end
+    hash = option(3, 'minirsa.private_sign', hash) or cbad(3, 'minirsa.private_sign', 'string', n, hash)
+    local r, e = encrypt(info(hash, tostring(data)), tostring(key), true) if r then return r end if e ~= NOKEY then e = 'error:04075070:rsa routines:RSA_sign:digest too big for rsa key' end return nil, e
+  end
+  function M.public_verify(...)
+    local n, data, key, sign, hash = select('#', ...), ... local fn = 'minirsa.public_verify' for i = 1, 3 do local v = (select(i, data, key, sign)) if type(v) ~= 'string' and type(v) ~= 'number' then cbad(i, fn, 'string', n, v) end end hash = option(4, fn, hash) or cbad(4, fn, 'string', n, hash)
+    local k, e = key_of(tostring(key), false) if not k then return false, e end sign = tostring(sign) if #sign ~= #k.n then return false, 'error:04091077:rsa routines:int_rsa_verify:wrong signature length' end
+    local have, why = decrypt(sign, tostring(key), false) if not have then return false, why end if have == info(hash, tostring(data)) then return true end return false, 'error:04091068:rsa routines:int_rsa_verify:bad signature'
   end
   X.minirsa = M
 end

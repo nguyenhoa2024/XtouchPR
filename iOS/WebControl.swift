@@ -1884,7 +1884,10 @@ extension WebControlServer {
         func refuse() { compatReply(conn, Code.badArgument, Say.argument) }
         func path(_ key: String) -> URL? { (body[key] as? String).flatMap { $0.isEmpty ? nil : WebControlServer.compatPath($0) } }
         /// Syntax error: the reason stands in both places, as the original answers.
-        func broken(_ why: String) { compatReply(conn, Code.syntax, why, detail: why) }
+        func broken(_ text: String) {                                                      // "1: unexpected symbol near '='", as the original: clients read the number of the line
+            let why = text.hasPrefix("[string ") ? text.range(of: "\"]:").map { String(text[$0.upperBound...]) } ?? text : text
+            compatReply(conn, Code.syntax, why, detail: why)
+        }
         switch route {
         case "/deviceinfo":
             let peer = conn.peer ?? "", front = Self.frontOrientation()
@@ -2069,8 +2072,9 @@ extension WebControlServer {
         case "/is_running":
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                let on = AutomationHost.shared.running
-                self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done)
+                // The original answers "running" with the error until the script is recycled; here the script has ended, its error stays readable until the next one starts.
+                let host = AutomationHost.shared, on = host.running, error = on ? nil : host.lastError
+                self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done, data: on || error != nil ? ["runtime_error": error ?? "", "is_script_paused": host.paused] as [String: Any] : nil)
             }
         case "/pause_script", "/resume_script":
             // Gọi lại không có tác dụng thêm (tài liệu). Không có script đang chạy -> 1 (không báo thành công giả).

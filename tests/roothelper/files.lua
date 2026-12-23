@@ -78,7 +78,7 @@ local open, shut = ROOT .. '/open', ROOT .. '/shut'
 assert(file.mkdir_p(open)) assert(file.mkdir_p(shut)) assert(sys.lchmod(shut, 0))
 local a = battery(open)
 if APART then
-  local f, e = pcall(run_with_mobile_sync, function() assert(not io.open(shut .. '/a', 'w')) assert(file.exists(shut) == 'directory') assert(not file.exists(shut .. '/x')) assert(os.execute('exit 0')) return 5 end) assert(f and e == 5, e)
+  local f, e = run_with_mobile_sync(function() assert(not io.open(shut .. '/a', 'w')) assert(file.exists(shut) == 'directory') assert(not file.exists(shut .. '/x')) assert(os.execute('exit 0')) return 5 end) assert(f and e == 5, e)
   local b, bad = battery(shut), 0
   for i = 1, math.max(#a, #b) do if a[i] ~= b[i] then bad = bad + 1 if bad <= 25 then sys.log('OPEN ' .. tostring(a[i]):sub(1, 700) .. '\nSHUT ' .. tostring(b[i]):sub(1, 700)) end end end
   assert(bad == 0, bad .. ' of ' .. #a .. ' results differ') local s = root_state() assert(s.pid > 0 and s.uid == 0 and s.errno == 0 and s.calls > 500, s.reason) sys.log('requests to the helper: ' .. s.calls)

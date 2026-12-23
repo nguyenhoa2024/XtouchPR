@@ -7,7 +7,7 @@ local lfs, sq = require 'lfs', require 'sqlite3' local D = '/var/tmp/' .. TAG
 put('info sqlite ' .. tostring(sq.version()) .. ', root_state ' .. json.encode(root_state()))
 if file.exists(D) then for _, n in ipairs { 'db', 'db-journal', 'db-wal', 'db-shm', 'raw' } do os.remove(D .. '/' .. n) end os.remove(D) end
 assert(lfs.mkdir(D)) assert(sys.lchown(D, 0, 0)) assert(sys.lchmod(D, 448)) local P = D .. '/db'
-result('the folder is closed for the app', true, run_with_mobile_sync(function() return not file.exists(D .. '/.') end), 'the app may enter it')
+result('the folder is closed for the app', true, select(2, run_with_mobile_sync(function() return not file.exists(D .. '/.') end)), 'the app may enter it')
 
 -- the calls the file layer is made of, on a file the helper has opened
 do

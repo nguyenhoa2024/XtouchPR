@@ -1,5 +1,6 @@
 -- Images, screen, OCR, models. See compat.h. Behaviour marked "observed" was seen on the original engine; the rest follows the public handbook or, where that is silent, the name.
 local P, N = ...
+local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local image, screen, IM, type, mtype, select, error = image, screen, P.image, type, math.type, select, error
 local is, cv, vision = image.is, cv, N.vision
 

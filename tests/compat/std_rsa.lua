@@ -8,8 +8,11 @@ for _, b in ipairs { '1024', '2048' } do
   local R = function(x) return assert(file.reads(T .. x)) end
   for _, priv in ipairs { 'k', 'k.p1', 'k.der' } do for _, pub in ipairs { 'k.pub', 'k.pub1' } do
     ok(r.private_decrypt(assert(r.public_encrypt('hello', R(pub))), R(priv)) == 'hello') ok(r.public_decrypt(assert(r.private_encrypt('xin chào', R(priv))), R(pub)) == 'xin chào')
-    local s = assert(r.private_sign('data', R(priv))) ok(r.public_verify('data', s, R(pub)) == true) ok(r.public_verify('datb', s, R(pub)) == false) end end
-  file.writes(T .. 'd', 'data') file.writes(T .. 's', r.private_sign('data', R 'k')) run('openssl dgst -sha256 -verify k.pub -signature s d') run('openssl dgst -sha1 -sign k -out s2 d') ok(r.public_verify('data', R 's2', R 'k.pub', 'sha1') == true)
+    local s = assert(r.private_sign('data', R(priv))) ok(r.public_verify('data', R(pub), s) == true) ok(r.public_verify('datb', R(pub), s) == false) end end
+  -- what is signed is the digest the script gives, as it is
+  file.writes(T .. 'd', 'data') for _, h in ipairs { 'sha1', 'sha256', 'sha512', 'md5' } do
+    local digest = utils.hex_decode(utils[h]('data')) file.writes(T .. 's', r.private_sign(digest, R 'k', h)) run('openssl dgst -' .. h .. ' -verify k.pub -signature s d') run('openssl dgst -' .. h .. ' -sign k -out s2 d') ok(r.public_verify(digest, R 'k.pub', R 's2', h) == true)
+  end
   file.writes(T .. 'e', r.public_encrypt('bí mật', R 'k.pub')) ok(select(4, os.run('openssl pkeyutl -decrypt -inkey "' .. T .. 'k" -in "' .. T .. 'e"')) == 'bí mật')
   ok(r.public_encrypt(('x'):rep(tonumber(b) // 8 - 10), R 'k.pub') == nil) ok(r.private_encrypt('a', R 'k.pub') == nil) ok(r.private_encrypt('a', 'rác') == nil) ok(r.private_decrypt('short', R 'k') == nil)
 end

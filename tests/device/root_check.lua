@@ -30,7 +30,7 @@ for _, dir in ipairs { ONLY, '/var/tmp' } do
   check('chown to root', true, sys.lchown, f, 0, 0) check('owner is root', 0, uid, f) check('chmod', true, sys.lchmod, f, 384) check('mode', 'rw-------', perm, f)
   check('read what belongs to root', 'ONE\ntwo\n', file.reads, f) check('append to it', true, file.appends, f, 'three\n')
   check('rename', true, os.rename, f, g) check('old name is gone', false, file.exists, f) check('new name', 'file', file.exists, g)
-  check('without root it is refused', function(h, e) return h == nil and e:find('ermi') ~= nil end, function() return run_with_mobile_sync(function() return io.open(g) end) end)
+  check('without root it is refused', function(h, e) return h == nil and e:find('ermi') ~= nil end, function() return select(2, run_with_mobile_sync(function() return io.open(g) end)) end)
   check('chown to mobile', true, sys.lchown, g, 501, 501) check('owner is mobile', 501, uid, g) check('delete', true, os.remove, g) check('deleted', false, file.exists, g)
 end
 check('a new file there belongs to root', 0, function() local f = ONLY .. '/' .. TAG .. '-o' assert(file.writes(f, '')) local u = uid(f) assert(os.remove(f)) return u end)
@@ -40,7 +40,7 @@ check('list it', function(t) put('info it has ' .. #t .. ' entries') return #t >
 do
   local top = ONLY .. '/' .. TAG local a, b, c, back, copy = top .. '/a', top .. '/a/b', top .. '/a/b/data.txt', top .. '/a/back.txt', LOG .. '/' .. TAG .. '.copy'
   check('three levels at once', true, file.mkdir_p, b) check('again', true, file.mkdir_p, b) check('write', true, file.writes, c, 'data') check('append', true, file.appends, c, '+') check('exists', 'file', file.exists, c) check('realpath', function(p) return p and p:find(TAG .. '/a/b/data.txt', 1, true) end, sys.realpath, c)
-  check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return run_with_mobile_sync(function() return file.reads(copy) end) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
+  check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return select(2, run_with_mobile_sync(function() return file.reads(copy) end)) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
   check('list with everything below', 4, function() local t = file.list(top, true) table.sort(t) put('info ' .. table.concat(t, ' ')) return #t end)
   check('chown -R', true, sys.lchown_r, top, 501, 501) check('owner below', 501, uid, c) check('chmod -R', true, sys.lchmod_r, top, '0700') check('symlink', true, file.link, 'a/b/data.txt', top .. '/link', true) check('through the link', 'data+', file.reads, top .. '/link')
   check('working folder', 'data+', function() local here = lfs.currentdir() assert(lfs.chdir(b)) local t = file.reads('data.txt') local cwd = lfs.currentdir() assert(lfs.chdir(here)) put('info stood in ' .. cwd) return t end)

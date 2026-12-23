@@ -769,7 +769,14 @@ static int l_accel_rot_left(lua_State *L){ return l_accel_rot(L,3); }
 static int l_accel_rot_right(lua_State *L){ return l_accel_rot(L,4); }
 /* "bad argument #1(x) to 'screen.get_color' (number expected, got no value)": the original's wording for the screen functions; scripts compare it. */
 static const char *arg_kind(lua_State *L, int i){ return lua_isnone(L,i) ? "no value" : lua_type(L,i) == LUA_TNUMBER ? (lua_isinteger(L,i) ? "integer" : "float") : luaL_typename(L,i); }
-static int arg_fail(lua_State *L, int i, const char *arg, const char *fn, const char *want){ return luaL_error(L,"bad argument #%d(%s) to '%s' (%s expected, got %s)",i,arg,fn,want,arg_kind(L,i)); }
+/* The function as the calling line of the script names it, "field 'get_color'", "local 'f'"; the full name when no line of Lua made the call (pcall(f, ...)). */
+static const char *called_as(lua_State *L, const char *fn){
+    lua_Debug by, me; if(!lua_getstack(L,1,&by) || !lua_getinfo(L,"lS",&by) || by.currentline<=0) return lua_pushfstring(L,"'%s'",fn);
+    size_t n=strlen(by.source); int ours=*by.source=='=' && (!strcmp(by.source,"=xtouchpr") || (n>4 && !strcmp(by.source+n-4,".lua")));      /* one of our own parts in between: its names say nothing to the script */
+    if(!ours && lua_getstack(L,0,&me) && lua_getinfo(L,"n",&me) && me.name && *me.namewhat) return lua_pushfstring(L,"%s '%s'",me.namewhat,me.name);
+    const char *dot=strrchr(fn,'.'); return lua_pushfstring(L,"%s '%s'",dot?"field":"global",dot?dot+1:fn);
+}
+static int arg_fail(lua_State *L, int i, const char *arg, const char *fn, const char *want){ return luaL_error(L,"bad argument #%d(%s) to %s (%s expected, got %s)",i,arg,called_as(L,fn),want,arg_kind(L,i)); }
 static double arg_number(lua_State *L, int i, const char *arg, const char *fn, const char *want){ int ok; double v = lua_tonumberx(L,i,&ok); if(!ok) arg_fail(L,i,arg,fn,want); return v; }
 /* Phiên màn hình — logic C thuần (không cần quyền): hướng toạ độ + giữ khung. */
 static int set_orien(lua_State *L, lua_Integer o){
@@ -864,7 +871,7 @@ static int l_screen_color(lua_State *L){
 static int area_frame(int l, int t, int r, int b){ return (!gKeep && part_frame(l,t,r,b)) || ensure_frame(); }
 static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
     double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
-    if(!isfinite(X+Y)){ char t[32]; snprintf(t,sizeof t,"%g",isfinite(X)?Y:X); return luaL_error(L,"bad argument #%d(%s) to '%s' (number expected, got %s)",isfinite(X)?2:1,isfinite(X)?"y":"x",fn,t); }
+    if(!isfinite(X+Y)){ char t[32]; snprintf(t,sizeof t,"%g",isfinite(X)?Y:X); return luaL_error(L,"bad argument #%d(%s) to %s (number expected, got %s)",isfinite(X)?2:1,isfinite(X)?"y":"x",called_as(L,fn),t); }
     int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
     if(!area_frame(x,y,x,y)) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
@@ -951,7 +958,7 @@ static const unsigned char *img_search_pixels(lua_State *L,Img *im,int t,int b){
 }
 static int color_is(lua_State *L,int a){                                    /* screen.is_colors(points[, degree]), img:is_colors */
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
-    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to 'screen.is_colors' (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})");
+    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
@@ -1409,7 +1416,7 @@ static int pq_pop(const char *k, int back, ProcStr *it){
     return got;
 }
 static int pq_push_lua(lua_State *L, int front){
-    const char *k = proc_key(L); size_t n; const char *v = luaL_optlstring(L,2,"",&n);
+    const char *k = proc_key(L); size_t n; const char *v = luaL_checklstring(L,2,&n);
     lua_Integer max = luaL_optinteger(L,3,PROC_MAX_Q);                         /* tham số thứ ba max_size: thấy ở module-proc-operations.lua của gốc */
     if(max < 1) luaL_argerror(L,3,"max_size phải ≥ 1");
     lua_pushinteger(L, n > PROC_MAX_VAL ? 0 : (lua_Integer)pq_push(k, dupmem(v,n), n, front, max > PROC_MAX_Q ? PROC_MAX_Q : (size_t)max)); return 1;
@@ -3601,7 +3608,8 @@ static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, d
     for(int k=0;k<2;k++) if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
 }
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
-    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k) && lua_tonumber(L,k)!=0) all=0;
+    static const char *const side[] = {"left","top","right","bottom"};
+    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k)){ if(!lua_isnumber(L,k)) return arg_fail(L,k,side[k-1],"screen.image","opt.integer"); if(lua_tonumber(L,k)!=0) all=0; }
     if(all) lua_settop(L,0);
     int v[4], ready=0; double W=0, H=0;
     if(!all && !gKeep && !logical_size(&W,&H) && W>=1 && H>=1){ img_region(L,1,(int)W,(int)H,0,gScaleX,gScaleY,v); ready=area_frame(v[0],v[1],v[2],v[3]) && gFW==(int)W && gFH==(int)H; }
@@ -3627,7 +3635,7 @@ static int l_screen_image(lua_State *L){                                    /* s
 }
 static int l_image_new(lua_State *L){
     lua_Integer w=0, h=0; for(int k=1;k<=2;k++){
-        double v=arg_number(L,k,k==1?"width":"height","image.new","number"); if(!(v>=1)) return luaL_error(L,"bad argument #%d(%s) to 'image.new' (integer >= 1 expected, got %d)",k,k==1?"width":"height",scaled(v,1));
+        double v=arg_number(L,k,k==1?"width":"height","image.new","number"); if(!(v>=1)) return luaL_error(L,"bad argument #%d(%s) to %s (integer >= 1 expected, got %d)",k,k==1?"width":"height",called_as(L,"image.new"),scaled(v,1));
         *(k==1?&w:&h)=scaled(v,1);
     }
     if(lua_type(L,3)!=LUA_TSTRING){                /* gốc: image.new(w,h) = canvas trong suốt */
@@ -5611,7 +5619,7 @@ static const char *SHARED_LUA =
     Trả chuỗi kết quả ('' nếu mã trả nil) | nil, lỗi. Môi trường chỉ có các hàm liệt kê trong tài liệu. */
  "if _proc_dict_call then local call, L = _proc_dict_call, load _proc_dict_call = nil\n"
  "  function proc_dict_run(code)\n"
- "    if type(code) ~= 'string' then error('proc_dict_run: cần chuỗi mã Lua', 2) end\n"
+ "    if type(code) ~= 'string' then error(\"bad argument #1 to 'proc_dict_run' (string expected, got \"..(code == nil and 'no value' or type(code))..')', 2) end\n"
  "    local env = {}\n"
  "    for _, k in ipairs{'assert','error','getmetatable','ipairs','next','pairs','pcall','rawequal','rawget','rawlen','rawset','select','setmetatable',\n"
  "      'tonumber','tostring','type','xpcall','_VERSION','print','collectgarbage','proc_put','proc_get','proc_take','proc_queue_push','proc_queue_pop','proc_queue_push_back',\n"
@@ -5654,20 +5662,18 @@ static const char *PRELUDE =
     dùng UIPasteboard.general.items=[] qua clipboard.clear. KHÔNG phải PLATFORM-UNSUPPORTED. */
  "clear = clear or {}\n"
  "clear.pasteboard = clipboard.clear\n"
- /* print GỐC: ghi log + gom vào bộ đệm; print.out() trả toàn bộ nội dung đã print trong lần chạy (gốc: trả kết quả cho OpenAPI).
-    Bộ đệm chặn 1 MiB (giữ phần CUỐI). */
-    /* FIFO chỉ số đầu/cuối (bỏ dòng cũ O(1), không table.remove dịch mảng); một dòng > 1 MiB giữ 1 MiB CUỐI. */
- "do local buf, head, tail, size, CAP = {}, 1, 0, 0, 1048576\n"
- "  local function emit(...) local n=select('#',...) local t={...} for i=1,n do t[i]=tostring(t[i]) end\n"
- "    local s=table.concat(t,'\\t',1,n) sys.log(s) local line=s..'\\n'\n"
- "    if #line>CAP then line=CAP>0 and line:sub(-CAP) or '' end\n"
- "    tail=tail+1 buf[tail]=line size=size+#line\n"
- "    while size>CAP and head<=tail do size=size-#buf[head] buf[head]=nil head=head+1 end end\n"
- "  print = setmetatable({out=function() local s=table.concat(buf,'',head,tail) buf, head, tail, size = {}, 1, 0, 0 return s end},\n"
- "    {__call=function(_, ...) return emit(...) end})\n"
- /* print.limit([bytes]): how much print.out() keeps at most; returns the limit. */
- "  function print.limit(n) if n ~= nil then CAP = math.max(0, math.tointeger(tonumber(n)) or error('bad argument #1(size) to \\'print.limit\\' (integer expected, got '..type(n)..')', 2)) while size>CAP and head<=tail do size=size-#buf[head] buf[head]=nil head=head+1 end end return CAP end\n"
- "end\n"
+ /* print as observed in the original: the lines go to a buffer (and here to the log too); print.out() gives them joined with line breaks and empties it; print.limit([bytes]) = how much text it keeps,
+    oldest lines go first. Tables are written out. make_print_ goes to Lua/compat/std.lua: require('make_print')() makes a printer with a buffer of its own. A queue with two indices: dropping the oldest line moves nothing. */
+ "do local function printer(log) local buf, head, tail, size, cap, o = {}, 1, 0, 0, 4194304, {}\n"
+ "  local function trim() while size > cap and head <= tail do size = size - #buf[head] buf[head] = nil head = head + 1 end end\n"
+ "  function o.out() local s = table.concat(buf, '\\n', head, tail) buf, head, tail, size = {}, 1, 0, 0 return s end\n"
+ "  function o.limit(...) if select('#', ...) > 0 then local n = tonumber((...))\n"
+ "    if not n then local at = debug.getinfo(1, 'n') error('bad argument #1 to '..(at.name and at.namewhat ~= '' and at.namewhat..\" '\"..at.name..\"'\" or \"'print.limit'\")..' (number expected, got '..type((...))..')', 2) end\n"
+ "    cap = math.floor(n) end return cap end\n"
+ "  return setmetatable(o, {__call = function(_, ...) local n, t = select('#', ...), {...}\n"
+ "    for i = 1, n do local v = t[i] t[i] = type(v) == 'table' and table.deep_dump(v) or tostring(v) end\n"
+ "    local line = table.concat(t, '\\t', 1, n) if log then log(line) end tail = tail + 1 buf[tail] = line size = size + #line trim() end}) end\n"
+ "  print = printer(sys.log) make_print_ = printer end\n"
  /* nLog gốc gửi log tới máy chủ NLog trong LAN; XtouchPR ghi log cục bộ (không gửi mạng). */
  "function nLog(...) local t={...} for i=1,select('#',...) do t[i]=type(t[i])=='table' and table.deep_dump(t[i]) or tostring(t[i]) end sys.log('[nLog] '..table.concat(t,' ')) end\n"
  /* os.restart(): C (l_os_restart) — sentinel riêng trong registry. */

@@ -1,5 +1,6 @@
 -- ftp.list / size / rmf, and the original's (libcurl) wording for the failures scripts look at. Loaded at the first use; returns the functions.
 local P, get, put, cmd_ = ...
+local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local un = string.decode_uri_component
 local TEXT = {
   ['ftp: không kết nối được server'] = "Couldn't connect to server", ['ftp: không phân giải được host'] = "Couldn't resolve host name", ['ftp: đăng nhập thất bại'] = 'Login denied',

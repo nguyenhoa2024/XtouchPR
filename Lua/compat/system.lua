@@ -2,6 +2,7 @@
 -- N holds the natives of iOS/CompatSystem.c and is empty elsewhere: every function falls back to the handbook's version or answers with the reason.
 -- Argument errors are worded as in the original (observed 2026-12-23, version 1.3.8-20260402100402). Names marked "assumed" were not observed.
 local P, N = ...
+local error = P.error                                                    -- names functions as the calling line does (Lua/handbook/handbook.lua)
 local json, msleep = json, sys.msleep
 local function add(t, k, v) if t[k] == nil then t[k] = v end end
 if N.array_metatable then N.array_metatable(json.array_mt) end

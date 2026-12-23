@@ -7,7 +7,7 @@ local function answers(t, code) _test_root(code or 0, t and json.encode(t)) end
 local qq = 'com.tencent.mqq'
 
 -- ---------- jobs ----------
-err("bad argument #1(job) to 'launch_submit' (string.table expected, got no value)", launch_submit) err("bad argument #1(label) to 'launch_remove' (string expected, got no value)", launch_remove) err("bad argument #1(path) to 'launch_start_lua_daemon' (string expected, got no value)", launch_start_lua_daemon)
+eq((launch_submit()), -1) eq((launch_submit(true)), -1) err("bad argument #1 to 'launch_remove' (string expected, got no value)", launch_remove) err("bad argument #1 to 'launch_start_lua_daemon' (string expected, got no value)", launch_start_lua_daemon)      -- as observed
 err("bad argument #1(label) to 'launch_list' (opt.string expected, got table)", launch_list, {}) err("bad argument #1(op) to 'root_system' (string expected, got no value)", root_system)
 answers { label = 'a', pid = 77 }
 do local ok, pid = launch_submit { Label = 'com.me.job', ProgramArguments = { '/bin/sh', '-c', 1 }, KeepAlive = false, EnvironmentVariables = { A = 1 }, WorkingDirectory = '/tmp', StandardOutPath = '/tmp/o', ThrottleInterval = 20 } eq(ok, true) eq(pid, 77)

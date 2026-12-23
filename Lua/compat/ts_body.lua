@@ -7,8 +7,15 @@ local I = {}
 
 -- ---------- arguments ----------
 local function kind(v, n, i) if v == nil then return i <= n and 'nil' or 'no value' end return math.type(v) or type(v) end
--- Functions the original wrote in Lua report without a position and without their name; those it wrote in C ("in C" below) with both.
-local function bad(i, want, v, n) error(("bad argument #%d to '?' (%s expected, got %s)"):format(i, want, kind(v, n, i)), 0) end
+-- An error stands at the line that called the function and names it as that line does ("global 'intToRgb'"); without such a line (pcall(f, …)) '?', or the full name `fn` of those that have one.
+-- The first function called comes through a forwarder of ts.lua (N.first), whose tail call hides the name.
+local getinfo, outside = debug.getinfo, P.outside
+local function raise(head, fn, tail)
+  local l = outside(2) local by, as = getinfo(l + 1, 'l'), "'" .. (fn or '?') .. "'"
+  if by and by.currentline > 0 then local at = getinfo(l, 'nf') if at.name and at.namewhat ~= '' then as = at.namewhat .. " '" .. at.name .. "'" elseif N.first and at.func == I[N.first] then as = "global '" .. N.first .. "'" end end
+  error(head and head .. as .. tail or tail, l + 1)
+end
+local function bad(i, want, v, n) raise(('bad argument #%d to '):format(i), nil, (' (%s expected, got %s)'):format(want, kind(v, n, i))) end
 local function num(i, v, n) if type(v) == 'number' then return v end local x = type(v) == 'string' and tonumber(v) if x then return x end return bad(i, 'number', v, n) end
 local function str(i, v, n) if type(v) == 'string' then return v elseif type(v) == 'number' then return tostring(v) end return bad(i, 'string', v, n) end
 local function tab(i, v, n) if type(v) == 'table' then return v end return bad(i, 'table', v, n) end
@@ -18,7 +25,7 @@ local function optstr(i, v, n, d) if v == nil then return d end if type(v) == 's
 local function cstr(fn, v, n) if type(v) == 'string' then return v elseif type(v) == 'number' then return tostring(v) end local t = v == nil and (n > 0 and 'nil' or 'no value') or type(v) error(("bad argument #1 to '%s' (string expected, got %s)"):format(fn, t), 3) end
 local function cnum(fn, v, n) local x = tonumber(v) if x and (type(v) == 'number' or type(v) == 'string') then return x end local t = v == nil and (n > 0 and 'nil' or 'no value') or type(v) error(("bad argument #1 to '%s' (number expected, got %s)"):format(fn, t), 3) end
 -- `module.fn` of the original with the name of the parameter in the message.
-local function named(i, name, fn, want, v, n) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, name, fn, want, kind(v, n, i)), 0) end
+local function named(i, name, fn, want, v, n) raise(('bad argument #%d(%s) to '):format(i, name), fn, (' (%s expected, got %s)'):format(want, kind(v, n, i))) end
 local function namednum(i, name, fn, v, n) local x = (type(v) == 'number' or type(v) == 'string') and tonumber(v) if x then return x end return named(i, name, fn, 'number', v, n) end
 -- Modules written by other parts are looked up when called. No such function here: nil, reason.
 local function find(t, ...) for i = 1, select('#', ...) do local f = t and t[(select(i, ...))] if type(f) == 'function' then return f end end end
@@ -48,10 +55,10 @@ end
 local function near(x, y, c, degree) return N.similarity(at(x, y), floor(c)) >= math.min(degree, 100) end
 function I.isColor(...) local x, y, c, d = ... local n = select('#', ...) x, y, c, d = num(1, x, n), num(2, y, n), num(3, c, n), optnum(4, d, n, 95) return near(x, y, c, d) end
 local function all_colors(list, d)
-  if #list == 0 then error('提交数据表为空', 0) end
+  if #list == 0 then raise(nil, nil, '提交数据表为空') end
   local held <close> = hold()
   for i, p in ipairs(list) do
-    local x, y, c = tonumber(p[1]), tonumber(p[2]), tonumber(p[3]) if not (x and y and c) then error('提交的内容有异常数据:' .. i, 0) end
+    local x, y, c = tonumber(p[1]), tonumber(p[2]), tonumber(p[3]) if not (x and y and c) then raise(nil, nil, '提交的内容有异常数据:' .. i) end
     if not near(x, y, c, d) then return false end
   end
   return true
@@ -84,10 +91,10 @@ end
 local function points_of(...)
   local c, text, n = ..., (select(2, ...)), select('#', ...)
   if type(c) == 'table' then
-    if #c % 3 ~= 1 then error('传入点色不正确', 0) end
+    if #c % 3 ~= 1 then raise(nil, nil, '传入点色不正确') end
     local o = { { 0, 0, tonumber(c[1]) } }
-    for i = 2, #c, 3 do o[#o + 1] = { tonumber(c[i]), tonumber(c[i + 1]), tonumber(c[i + 2]) } if #o[#o] ~= 3 then error('传入点色不正确', 0) end end
-    if not o[1][3] then error('传入点色不正确', 0) end return o, 1
+    for i = 2, #c, 3 do o[#o + 1] = { tonumber(c[i]), tonumber(c[i + 1]), tonumber(c[i + 2]) } if #o[#o] ~= 3 then raise(nil, nil, '传入点色不正确') end end
+    if not o[1][3] then raise(nil, nil, '传入点色不正确') end return o, 1
   end
   local o = { { 0, 0, num(1, c, n) } }
   for x, y, v in str(2, text, n):gmatch('(%-?%d+)%s*|%s*(%-?%d+)%s*|%s*(%w+)') do v = tonumber(v) if v then o[#o + 1] = { tonumber(x), tonumber(y), floor(v) } end end
@@ -169,7 +176,7 @@ end
 -- documented: coordinates of touches, single pixels (also of isColor, multiColor and pos), findColorInRegionFuzzy and snapshot are given for a screen of w x h.
 function I.setScreenScale(...)
   local on, w, h = ... local n = select('#', ...) flag(1, on, n) if not on then scale = nil return end
-  w, h = num(2, w, n), num(3, h, n) if not (w > 0 and h > 0) then error("bad argument #2 to '?' (a positive size expected)", 0) end
+  w, h = num(2, w, n), num(3, h, n) if not (w > 0 and h > 0) then raise('bad argument #2 to ', nil, ' (a positive size expected)') end
   local rw, rh = P.view_size() scale = { rw / w, rh / h }
 end
 function I.getScreenSize() return screen.size() end
@@ -496,10 +503,10 @@ local function from_file(...) local p = ... p = str(1, p, select('#', ...)) loca
 local function from_table(...) local t = ... tab(1, t, select('#', ...)) return book(table.concat(t, '\n')) end
 I.addTSOcrDict, I.addDmOcrDict, I.addTSOcrDictEx, I.addDmOcrDictEx = from_file, from_file, from_table, from_table
 local function prepared(first, ...)                                          -- index[, text], x1, y1, x2, y2, "color,offset#color,offset", degree
-  local n, a = select('#', ...), { ... } local d = books[num(1, a[1], n)] if not d then error("bad argument #1 to '?' (no such dictionary)", 0) end
+  local n, a = select('#', ...), { ... } local d = books[num(1, a[1], n)] if not d then raise('bad argument #1 to ', nil, ' (no such dictionary)') end
   local l, t, r, b = region(first, n, a[first], a[first + 1], a[first + 2], a[first + 3]) local ct = {}
   for c, o in str(first + 4, a[first + 4], n):gmatch('(%x+)%s*[,%-]%s*(%x+)') do ct[#ct + 1] = { tonumber(c, 16), tonumber(o, 16) } end
-  if #ct == 0 then error(("bad argument #%d to '?' (\"RRGGBB,RRGGBB\" expected)"):format(first + 4), 0) end
+  if #ct == 0 then raise(('bad argument #%d to '):format(first + 4), nil, ' ("RRGGBB,RRGGBB" expected)') end
   local pic, e if l == 0 and t == 0 and r == 0 and b == 0 then pic, e = screen.image() else pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) end if not pic then return nil, e end
   pic:binaryzation(ct) return pic, d, floor(optnum(first + 5, a[first + 5], n, 90)), l, t
 end
@@ -542,21 +549,4 @@ I['pos.double_click'] = I['pos.dbclick']
 I['pos.touch_move_to'] = function(p, q, ...) local x, y = self_of('touch_move_to', p) local a, b, step, ms if pos.is(q) then a, b = pos.unpack(q) step, ms = ... else a, b, step, ms = tonumber(q), ... b = tonumber(b) if not a or not b then error(("bad argument #%d to 'touch_move_to' (number expected, got %s)"):format(a and 2 or 1, a and type((...)) or type(q)), 2) end end return slide(x, y, a, b, tonumber(step) or 10, tonumber(ms) or 50) end
 I['pos.touchMoveTo'] = I['pos.touch_move_to']
 
--- ---------- functor ----------
-local HOLE = {}
-local function callable(f) if type(f) == 'function' then return true end local m = type(f) == 'table' and getmetatable(f) return type(m) == 'table' and m.__call ~= nil and true or nil end
-function I.functor(...)                                                      -- f(…) receives the object first, unknown fields are the global ones
-  local f = ... if not callable(f) then error(("bad argument #1 to '?' (function expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(f)), 0) end return setmetatable({}, { __index = _G, __call = f })
-end
-I['functor.is'] = function(f) return callable(f) end
-I['functor.placeholders'] = function(...) local i = ... i = num(1, i, select('#', ...)) return setmetatable({ i }, HOLE) end
--- Checks of arguments; how the original calls these is not documented.
-I['argth.bad_arg'] = function(i, why) error(("bad argument #%s to '?' (%s)"):format(tostring(i), tostring(why)), 0) end
-I['argth.check_value'] = function(i, want, ...) local v = ... if type(v) == want or math.type(v) == want then return v end error(("bad argument #%s to '?' (%s expected, got %s)"):format(tostring(i), tostring(want), select('#', ...) == 0 and 'no value' or math.type(v) or type(v)), 0) end
-I['argth.opt_value'] = function(i, want, default, ...) local v = ... if v == nil then return default end return I['argth.check_value'](i, want, v) end
-I['argth.check_value_ex'], I['argth.opt_value_ex'] = I['argth.check_value'], I['argth.opt_value']
-I['functor.bind'] = function(f, ...)                                         -- arguments of the later call only fill placeholders(n)
-  if not callable(f) then error(("bad argument #1 to '?' (function expected, got %s)"):format(type(f)), 0) end local n, bound = select('#', ...), { ... }
-  return function(...) local call, given = { ... }, { table.unpack(bound, 1, n) } for i = 1, n do if getmetatable(given[i]) == HOLE then given[i] = call[given[i][1]] end end return f(table.unpack(given, 1, n)) end
-end
 return I

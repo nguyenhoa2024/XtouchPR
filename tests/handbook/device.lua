@@ -29,7 +29,7 @@ eq(type(device.flash_on()), 'boolean') eq(type(device.flash_off()), 'boolean') a
 -- pasteboard
 eq(pasteboard.write('hello'), true) eq(pasteboard.read(), 'hello') eq(pasteboard.read('public.text'), 'hello') eq(pasteboard.read('com.không.có'), '') eq(pasteboard.write({ ['public.png'] = 'x' }, { local_only = true }), true) assert(not pasteboard.write({}))
 -- print.out trả rồi xoá bộ đệm
-print.out() print('hello world') print(1, nil, 'x') eq(print.out(), 'hello world\n1\tnil\tx\n') eq(print.out(), '')
+print.out() print('hello world') print(1, nil, 'x') eq(print.out(), 'hello world\n1\tnil\tx') eq(print.out(), '')
 -- quyền của cả cây
 local D = file.currentdir() .. '/ch' file.mkdir_p(D .. '/a/b') file.writes(D .. '/a/t', 'x') file.link('/etc', D .. '/lk', true) sys.lchmod_r(D, 'rwx------') eq(file.attrs(D .. '/a/t').permissions, 'rwx------') eq(sys.lchmod_r(D, '0755'), true) eq(file.attrs(D .. '/a/b').permissions, 'rwxr-xr-x') sys.lchmod_r(D, 7 * 8 ^ 2 // 1 | 5 * 8 | 5)
 assert(not pcall(sys.lchmod_r, D, 'xyz') and sys.lchmod_r(D .. '/không', '0755') == false) eq(sys.lchown_r(D, file.attrs(D).uid, file.attrs(D).gid), true) eq(sys.lchownmod_r(D, file.attrs(D).uid, file.attrs(D).gid, '0700'), true) file.remove(D)
