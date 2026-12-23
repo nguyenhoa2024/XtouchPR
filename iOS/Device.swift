@@ -75,7 +75,8 @@ private func deviceNumberValue(_ key: String) -> Double? {
         case "logical_w": return scale > 0 && size.width > 0 ? Double(size.width) / scale : nil
         case "logical_h": return scale > 0 && size.height > 0 ? Double(size.height) / scale : nil
         case "screen_scale": return scale > 0 ? scale : nil
-        case "brightness", "protected_data", "interface_orientation": return nil
+        case "brightness": let v = moc_sys_brightness(); return v >= 0 ? v : nil
+        case "protected_data", "interface_orientation": return nil
         default: break
         }
     }
@@ -215,13 +216,14 @@ enum MocIdle {
 /// Main thread. The system's own way works whatever application is in front; UIScreen only for the application in front.
 func setScreenBrightness(_ level: Double) -> Bool {
     if moc_sys_set_brightness(level) == 0 { return true }
+    if EngineProcess.alone { return false }
     guard UIApplication.shared.applicationState != .background else { return false }
     UIScreen.main.brightness = CGFloat(level)
     return true
 }
 
 private func deviceActionError(_ key: String, _ arg: Double) -> String? {
-    if EngineProcess.alone, key == "set_brightness" || key == "reset_idle" { return EngineProcess.unavailable }
+    if EngineProcess.alone, key == "reset_idle" { return EngineProcess.unavailable }
     switch key {
     case "set_brightness":
         guard arg.isFinite else { return "độ sáng không hợp lệ" }

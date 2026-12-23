@@ -111,6 +111,8 @@ local function never(why) return function() return false, why end end
 -- launchd takes jobs from system programs only, so a small root process of ours keeps each of them, until launch_remove or a restart of the device. Assumed: the original's functions are C without
 -- documentation; a description is accepted with launchd's own keys or the short ones of docs/ROOT-SYSTEM.md, as a table, as the path of a property list, or as (label, program, argument, …).
 local function lost(fn, e) return false, fn .. ': ' .. tostring(e) end
+-- Any text can name a job; its files are named by this form of it (the same in iOS/Daemons.swift).
+local function key(label) local s = label:gsub('[^%w%._%-]', function(c) return ('%%%02X'):format(c:byte()) end):gsub('^%.', '%%2E') if #s > 200 or s == '' then s = 'sha.' .. utils.sha256(label) end return s end
 local NOT = { 'StartInterval', 'StartCalendarInterval', 'WatchPaths', 'QueueDirectories', 'StartOnMount', 'Sockets', 'MachServices', 'LaunchEvents', 'inetdCompatibility', 'RootDirectory' }
 local function submit(fn, t)
   for _, k in ipairs(NOT) do if t[k] ~= nil then return lost(fn, k .. ' is not supported') end end
@@ -123,7 +125,7 @@ local function submit(fn, t)
   if type(keep) == 'table' then if keep.SuccessfulExit == false then keep = 'failure' else return lost(fn, 'KeepAlive: only true, false or { SuccessfulExit = false }') end end
   if keep == nil or keep == true then keep = 'always' elseif keep == false then keep = 'never' end
   local env = {} for k, v in next, t.env or t.EnvironmentVariables or {} do env[tostring(k)] = tostring(v) end
-  local r, e = P.root('job_submit', { label = label, argv = list, keep = keep, cwd = t.cwd or t.WorkingDirectory, stdout = t.stdout or t.StandardOutPath, stderr = t.stderr or t.StandardErrorPath, throttle = t.throttle or t.ThrottleInterval, replace = t.replace == true, env = next(env) and env or nil })
+  local r, e = P.root('job_submit', { label = key(label), argv = list, keep = keep, cwd = t.cwd or t.WorkingDirectory, stdout = t.stdout or t.StandardOutPath, stderr = t.stderr or t.StandardErrorPath, throttle = t.throttle or t.ThrottleInterval, replace = t.replace == true, env = next(env) and env or nil })
   if r then return true, r.pid end return lost(fn, e)
 end
 function X.launch_submit(...)
@@ -131,20 +133,21 @@ function X.launch_submit(...)
   if select('#', ...) == 1 then local t, e = plist.read(v) if type(t) ~= 'table' then return lost('launch_submit', e or v .. ': no job description') end return submit('launch_submit', t) end
   local argv = select(2, ...) if type(argv) ~= 'table' then argv = { select(2, ...) } end return submit('launch_submit', { label = v, argv = argv })
 end
-function X.launch_remove(...) local ok, e = P.root('job_remove', { label = check(1, 'label', 'launch_remove', 'string', ...) }) if ok then return true end return lost('launch_remove', e) end
+function X.launch_remove(...) local ok, e = P.root('job_remove', { label = key(check(1, 'label', 'launch_remove', 'string', ...)) }) if ok then return true end return lost('launch_remove', e) end
 function X.launch_list(...)                                              -- ([label]) -> { { label, supervisor, pid, starts, status, keep, argv }, … }
-  local label = check(1, 'label', 'launch_list', 'opt.string', (...)) local t, e = P.root('job_list', { label = label }) if not t then return nil, 'launch_list: ' .. e end return t.jobs
+  local label = check(1, 'label', 'launch_list', 'opt.string', (...)) local t, e = P.root('job_list', { label = label and key(label) }) if not t then return nil, 'launch_list: ' .. e end
+  for _, j in ipairs(t.jobs) do j.label = label or tostring(j.label):gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end) end return t.jobs
 end
 local function daemon_of(fn, ...)                                        -- a file, or a name in the folder "daemons" -> job name, complete path
   local p = check(1, 'path', fn, 'string', ...) if p:sub(1, 1) ~= '/' then p = (XXT_DAEMONS_PATH or '') .. '/' .. p end if lfs.attributes(p, 'mode') == nil and lfs.attributes(p .. '.lua', 'mode') then p = p .. '.lua' end
-  p = sys.realpath(p) or p local label = 'lua.' .. p:gsub('^/private', ''):gsub('^/', ''):gsub('[^%w%._%-]', function(c) return ('%%%02X'):format(c:byte()) end) if #label > 200 then label = 'lua.' .. utils.sha256(p) end return label, p
+  p = sys.realpath(p) or p local label = 'lua.' .. p:gsub('^/private', ''):gsub('^/', '') return label, p
 end
 function X.launch_start_lua_daemon(...)                                  -- the script runs as root in an engine of its own, without this application; started again when it ends with an error
   local label, p = daemon_of('launch_start_lua_daemon', ...) if lfs.attributes(p, 'mode') ~= 'file' then return lost('launch_start_lua_daemon', p .. ': no such file') end
   local log = XXT_LOG_PATH and (sys.realpath(XXT_LOG_PATH) or XXT_LOG_PATH) .. '/daemon-' .. p:match('[^/]*$'):gsub('%.lua$', '') .. '.log'
   return submit('launch_start_lua_daemon', { label = label, argv = { '@self', '--engine', p }, env = HOME_ENV, keep = 'failure', stdout = log, stderr = log })
 end
-function X.launch_stop_lua_daemon(...) local label = daemon_of('launch_stop_lua_daemon', ...) local ok, e = P.root('job_remove', { label = label }) if ok then return true end return lost('launch_stop_lua_daemon', e) end
+function X.launch_stop_lua_daemon(...) local label = daemon_of('launch_stop_lua_daemon', ...) local ok, e = P.root('job_remove', { label = key(label) }) if ok then return true end return lost('launch_stop_lua_daemon', e) end
 function X.root_system(...) return P.root(check(1, 'op', 'root_system', 'string', ...), check(2, 'spec', 'root_system', 'opt.table', (select(2, ...)))) end      -- docs/ROOT-SYSTEM.md
 X.xxtouch_restart, X.xxtouch_start_watcher = never('XtouchPR has no separate service to restart'), never('XtouchPR has no watcher program')
 function X.xxtouch_ping() return true end                                -- the engine that answers is the service

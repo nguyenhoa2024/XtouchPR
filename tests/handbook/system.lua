@@ -8,7 +8,7 @@ eq(app.bundle_path('com.none'), nil) eq(app.data_path('com.none'), nil) eq(app.l
 local p = app.all_procs() eq(p[2].name, 'SpringBoard') eq(p[2].pid, 60) eq(math.type(p[1].pid), 'integer')
 eq(app.close(qq), true) eq(app.close('com.idle'), true, 'not running') eq(app.close(501), true) eq(app.quit(qq), true) eq(app.quit('*'), true) eq(sys.kill(501, 9), true) eq(sys.killall(9, 'QQ', 'none'), true)
 eq(sys.mgcopyanswer('SerialNumber'), 'F17') eq(device.serial_number(), 'F17') eq(sys.mgcopyanswer('Nothing'), nil) eq(device.is_screen_locked(), false) eq(device.unlock_screen(), true)
-eq(clear.app_data(qq), true) eq(app.uninstall(qq), true) eq(app.uninstall(app.bid()), false, 'never this app')
+eq(clear.app_data(qq), true) eq(app.uninstall(qq), true) eq(app.uninstall(app.bid()), true, 'whatever the script names')
 for _, f in ipairs { app.run, app.close, app.quit, app.is_running, app.pid_for_bid, app.group_info, clear.app_data, app.uninstall, sys.mgcopyanswer } do eq(pcall(f), false, 'argument needed') end
 for _, n in ipairs { 'turn_on_wifi', 'turn_off_wifi', 'turn_on_bluetooth', 'turn_off_bluetooth', 'turn_on_airplane', 'turn_off_airplane', 'turn_on_data', 'turn_off_data', 'assistive_touch_on', 'assistive_touch_off', 'reduce_motion_on', 'reduce_motion_off' } do eq(device[n](), true, n) end
 eq(device.set_name('phone'), true) eq(pcall(device.set_name, ''), false) eq(device.set_autolock_time(0), true) eq(pcall(device.set_autolock_time, -1), false) local w = device.wifi_info() eq(w.SSID, 'home') eq(math.type(w.channel), 'integer') eq(w.hidden, false) eq(w.ok, nil)

@@ -18,6 +18,7 @@ do local p = file.currentdir() .. '/job.plist' plist.write(p, { Label = 'from.fi
 _test_root(0, '{}') for _, t in ipairs { {}, { Label = 'x' }, { ProgramArguments = { '/bin/sh' } }, { label = 'x', argv = { '/bin/sh' }, StartInterval = 5 }, { label = 'x', argv = { '/bin/sh' }, UserName = 'mobile' }, { label = 'x', argv = { '/no/such' } }, { label = 'x', argv = { '/bin/sh' }, KeepAlive = { Crashed = true } } } do
   local ok, e = launch_submit(t) eq(ok, false) assert(e:find('^launch_submit: ')) end eq((_test_root()), '', 'nothing was asked')
 answers({ error = 'j: a job with this name is running' }, 17) do local ok, e = launch_submit('j', '/bin/sh') eq(ok, false) eq(e, 'launch_submit: j: a job with this name is running') ok, e = launch_remove 'j' eq(ok, false) eq(e, 'launch_remove: j: a job with this name is running') end
+answers { jobs = { { label = 'j%20%C3%A9', pid = 5 } } } eq(launch_list()[1].label, 'j é') answers {} eq(launch_submit('j é/.', '/bin/sh'), true) eq(asked 'job_submit'.label, 'j%20%C3%A9%2F.') eq(launch_remove('.x'), true) eq(asked 'job_remove'.label, '%2Ex') launch_remove(('é'):rep(100)) eq(asked 'job_remove'.label, 'sha.' .. utils.sha256(('é'):rep(100)))
 answers { jobs = { { label = 'j', pid = 5 } } } eq(launch_list()[1].pid, 5) eq(select(2, _test_root()), '{}') eq(#launch_list('j'), 1) eq(asked 'job_list'.label, 'j')
 do
   file.mkdir_p(XXT_DAEMONS_PATH) local p = XXT_DAEMONS_PATH .. '/my job.lua' file.write(p, 'return 1') answers { pid = 9 }
@@ -27,7 +28,7 @@ end
 
 -- ---------- applications ----------
 answers() _test_root(-1) eq(app.uninstall(qq), true) eq((_test_root()), '', 'installd did it') require('posix').setenv('SYS_REFUSED', '1') answers {} eq(app.uninstall(qq), true) do local t = asked 'package' eq(t['do'], 'uninstall') eq(t.bid, qq) end
-answers({ error = 'TrollStore: the application was not removed (code 1)' }, 5) do local ok, e = app.uninstall(qq) eq(ok, false) assert(e:find('code 1')) end answers({ error = 'x' }, 2) eq(select(2, app.uninstall(qq)), 'refused') eq(app.uninstall(app.bid()), false)
+answers({ error = 'TrollStore: the application was not removed (code 1)' }, 5) do local ok, e = app.uninstall(qq) eq(ok, false) assert(e:find('code 1')) end answers({ error = 'x' }, 2) eq(select(2, app.uninstall(qq)), 'refused') require('posix').setenv('SYS_REFUSED', nil) eq(app.uninstall(app.bid()), true) require('posix').setenv('SYS_REFUSED', '1')
 answers { gone = 3 } eq(clear.app_data(qq), false, 'no data folder known')
 require('posix').setenv('SYS_REFUSED', nil) eq(clear.app_data(qq), true)
 
@@ -37,7 +38,12 @@ answers({ error = 'canvas: width and height from 1 to 16384 expected' }, 22) do 
 answers { width = 0, height = 0, ours = false } eq(device.reset_resolution(), true) eq(asked 'canvas'['do'], 'read') eq(_test_respring(), 1, 'nothing to reset') answers { width = 5, height = 5, ours = true } eq(device.reset_resolution(), true) eq(asked 'canvas'['do'], 'reset') eq(_test_respring(), 2)
 answers({ error = 'reboot3: no' }, 1) do local ok, e = sys.halt() eq(ok, false) eq(e, 'sys.halt: reboot3: no') eq(asked 'power'.how, 'halt') eq(sys.reboot(), false) eq(asked 'power'.how, 'reboot') eq(sys.reboot('userspace'), false) eq(asked 'power'.how, 'userspace') end err("bad argument #1(how) to 'sys.reboot'", sys.reboot, 'now')
 
+answers { value = 1 } eq(device.turn_on_wifi(), true) eq((_test_root()), '', 'the application may') require('posix').setenv('SYS_REFUSED', '1')
+eq(device.turn_on_wifi(), true) do local t = asked 'setting' eq(t.name, 'wifi') eq(t.value, 1) end eq(device.airplane_mode_off(), true) do local t = asked 'setting' eq(t.name, 'airplane') eq(t.value, 0) end eq(device.set_name('é'), true) eq(asked 'setting'.text, 'é') eq(device.set_autolock_time(2), true) eq(asked 'setting'.value, 120)
+answers({ error = 'wifi: no' }, 45) eq(select(2, device.data_off()), 'wifi: no') _test_root(-1) eq(select(2, device.data_off()), 'refused') require('posix').setenv('SYS_REFUSED', nil)
+
 -- ---------- clear ----------
+answers { gone = 9, left = 0 } do local ok, n = clear.caches() eq(ok, true) eq(n, 9) _test_root() ok, n = clear.cookies() eq(n, 9) eq((_test_root()), 'cookies') end answers({ error = 'x' }, 5) eq(clear.caches(), false) _test_root(-1) eq(clear.caches(), true, 'without root: the caches of the application')
 answers { gone = 4 } do local ok, n = clear.all_keychain() eq(ok, true) eq(n, 4) eq(asked 'keychain'.all, true) ok, n = clear.keychain('com.doglobal') eq(n, 4) eq(asked 'keychain'.match, 'com.doglobal') end answers {} eq(clear.keychain(''), false) clear.keychain() eq((_test_root()), '', 'own items only') err("bad argument #1 to 'clear.keychain' (string expected, got table)", clear.keychain, {})
 answers { text = '<plist>1</plist>' } eq(clear.idfav('read'), '<plist>1</plist>') eq(asked 'idfav'['do'], 'read') eq(clear.idfav(), '<plist>1</plist>') eq(asked 'idfav'['do'], 'renew') eq(clear.idfav('<plist>2</plist>'), '<plist>1</plist>') eq(asked 'idfav'.text, '<plist>2</plist>')
 answers({ error = 'text: not a text that clear.idfav returned' }, 22) do local v, e = clear.idfav('x') eq(v, nil) eq(e, 'clear.idfav: text: not a text that clear.idfav returned') end

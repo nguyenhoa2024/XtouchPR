@@ -5,6 +5,7 @@
 #include "RootSystem.h"
 #include "RootHelper.h"
 #include "MiniJson.h"
+#include "SystemControl.h"
 #include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -30,6 +31,7 @@
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
+#define SEND(type, ...) ((type(*)(id, SEL, ##__VA_ARGS__))objc_msgSend)
 #endif
 #ifndef POSIX_SPAWN_SETSID
 #define POSIX_SPAWN_SETSID 0x0400
@@ -139,7 +141,6 @@ static int save(const char *path, const void *b, size_t n, uid_t uid, gid_t gid,
 /* A property list in another form; NULL: not one. Elsewhere only XML passes, unchanged. */
 static char *plist(const char *b, size_t n, int xml, size_t *size) {
 #ifdef __APPLE__
-#define SEND(type, ...) ((type(*)(id, SEL, ##__VA_ARGS__))objc_msgSend)
     void *pool = objc_autoreleasePoolPush(); char *out = NULL; id cls = (id)objc_getClass("NSPropertyListSerialization");
     id data = SEND(id, const void *, unsigned long)((id)objc_getClass("NSData"), sel_registerName("dataWithBytes:length:"), b, n);
     id root = cls ? SEND(id, id, unsigned long, unsigned long *, id *)(cls, sel_registerName("propertyListWithData:options:format:error:"), data, 0, NULL, NULL) : NULL;
@@ -207,6 +208,55 @@ static int op_app_clear(const char *json, char **out) {
     if (s.code == ECANCELED) return failf(out, ECANCELED, "stopped after %ld items", s.gone);
     if (s.left) return failf(out, s.code, "%ld items could not be deleted, first %s", s.left, s.first);
     MjText t = {0}; mj_int(&t, "gone", s.gone); *out = mj_end(&t); return 0;
+}
+
+/* ---- caches {}: what is inside the cache folders of the system's user, of root and of every application. cookies {home}: the cookie files of the browser (`home`: its data folder). ---- */
+static void empty_all(const char *pattern, Sweep *s) {                           /* counts into s; a folder that does not exist is nothing */
+    char b[PATH_MAX]; glob_t g; if (glob(at(pattern, b), 0, NULL, &g)) return;
+    for (size_t i = 0; i < g.gl_pathc && s->code != ECANCELED; i++) { int in = open(g.gl_pathv[i], O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC); if (in >= 0) sweep(in, g.gl_pathv[i], 0, s); else if (errno != ENOENT && errno != ENOTDIR && errno != ELOOP) missed(s, g.gl_pathv[i], errno); }
+    globfree(&g);
+}
+static int swept(Sweep *s, char **out) {
+    if (s->code == ECANCELED) return failf(out, ECANCELED, "stopped after %ld items", s->gone);
+    if (s->left && !s->gone) return failf(out, s->code, "nothing could be deleted, first %s", s->first);
+    MjText t = {0}; mj_int(&t, "gone", s->gone); mj_int(&t, "left", s->left); if (s->left) mj_set(&t, "first", s->first); *out = mj_end(&t); return 0;      /* what the system is using at this moment stays */
+}
+static int op_caches(const char *json, char **out) {
+    static const char *const places[] = {"/private/var/mobile/Library/Caches", "/private/var/root/Library/Caches", "/private/var/mobile/Containers/Data/Application/*/Library/Caches", "/private/var/mobile/Containers/Data/PluginKitPlugin/*/Library/Caches"};
+    Sweep s = {0}; (void)json; for (int i = 0; i < 4 && s.code != ECANCELED; i++) empty_all(places[i], &s);
+    return swept(&s, out);
+}
+static int op_cookies(const char *json, char **out) {
+    char *home = mj_text(json, "home"), b[PATH_MAX], own[PATH_MAX]; Sweep s = {0}; glob_t g;
+    end_all("MobileSafari"); end_all("com.apple.WebKit.Networking");            /* they hold the cookies in memory and would write them back */
+    snprintf(own, sizeof own, "%s/Library/Cookies/*.binarycookies*", home && *home == '/' ? home : "/nonexistent"); free(home);
+    const char *const patterns[] = {at("/private/var/mobile/Library/Cookies/*.binarycookies*", b), own};
+    for (int i = 0; i < 2; i++) if (!glob(patterns[i], 0, NULL, &g)) { for (size_t k = 0; k < g.gl_pathc; k++) if (unlink(g.gl_pathv[k])) missed(&s, g.gl_pathv[k], errno); else s.gone++; globfree(&g); }
+    return swept(&s, out);
+}
+
+/* ---- setting {name, value | text}: a setting of the whole device, asked as root when the application was refused -> {value}: what the system says afterwards ----
+   "wifi", "airplane", "data", "location": 0 or 1; "autolock": seconds, 0 = never; "brightness": 0 to 1; "name": text. Settings of a user (accessibility, language) are not here: root would change its own. */
+static int op_setting(const char *json, char **out) {
+    char *name = mj_text(json, "name"), *text = mj_text(json, "text"); double v = mj_number(json, "value", -1), now = -1; int e = 0;
+    int is_switch = name && (!strcmp(name, "wifi") || !strcmp(name, "airplane") || !strcmp(name, "data") || !strcmp(name, "location")), named = name && !strcmp(name, "name"), known = is_switch || named || (name && (!strcmp(name, "autolock") || !strcmp(name, "brightness")));
+    if (!known || (named ? !text || !*text : is_switch ? v != 0 && v != 1 : v < 0)) { e = moc_rs_fail(out, EINVAL, "setting", "name and value expected"); goto end; }
+#ifdef __APPLE__
+    void *pool = objc_autoreleasePoolPush();
+    if (!strcmp(name, "location")) {
+        dlopen("/System/Library/Frameworks/CoreLocation.framework/CoreLocation", RTLD_LAZY); id c = (id)objc_getClass("CLLocationManager"); SEL put = sel_registerName("setLocationServicesEnabled:");
+        if (c && class_respondsToSelector(object_getClass(c), put)) { SEND(void, signed char)(c, put, (signed char)v); usleep(300000); now = SEND(signed char)(c, sel_registerName("locationServicesEnabled")) != 0; }
+    } else if (is_switch) now = moc_sys_switch(name, (int)v);
+    else if (named) now = moc_sys_set_name(text) ? -1 : 1;
+    else if (!strcmp(name, "autolock")) now = moc_sys_autolock((int)v) ? -1 : v;
+    else now = moc_sys_set_brightness(v) ? -1 : v;
+    objc_autoreleasePoolPop(pool);
+#endif
+    if (now < 0) e = moc_rs_fail(out, ENOTSUP, name, "the system refuses it to root too");
+    else if (is_switch && now != v) e = moc_rs_fail(out, EIO, name, "the system kept the other state");
+    else { MjText t = {0}; mj_int(&t, "value", (long long)now); *out = mj_end(&t); }
+end:
+    free(name); free(text); return e;
 }
 
 /* ---- keychain {all: true} | {match: text}: items of applications, in the database of securityd. SecItemDelete reaches only the access groups in our signature. ----
@@ -309,10 +359,11 @@ static int op_canvas(const char *json, char **out) {
     MjText t = {0}; mj_int(&t, "width", rw); mj_int(&t, "height", rh); mj_flag(&t, "ours", set || (look && ours)); *out = mj_end(&t); return 0;
 }
 
-/* ---- power {how: "reboot" | "halt" | "userspace"}: does not come back when it works ---- */
+/* ---- power {how: "reboot" | "halt" | "userspace" | "respring"}: the first three do not come back when they work ---- */
 static int op_power(const char *json, char **out) {
-    char *how = mj_text(json, "how"); int kind = !how ? -1 : !strcmp(how, "reboot") ? 0 : !strcmp(how, "halt") ? 1 : !strcmp(how, "userspace") ? 2 : -1; free(how);
-    if (kind < 0) return moc_rs_fail(out, EINVAL, "how", "\"reboot\", \"halt\" or \"userspace\" expected");
+    char *how = mj_text(json, "how"); int kind = !how ? -1 : !strcmp(how, "reboot") ? 0 : !strcmp(how, "halt") ? 1 : !strcmp(how, "userspace") ? 2 : !strcmp(how, "respring") ? 3 : -1; free(how);
+    if (kind < 0) return moc_rs_fail(out, EINVAL, "how", "\"reboot\", \"halt\", \"userspace\" or \"respring\" expected");
+    if (kind == 3) { int n = end_all("backboardd"); if (n > 0) return 0; return moc_rs_fail(out, n ? EAGAIN : ESRCH, "backboardd", NULL); }      /* the display service takes SpringBoard with it */
 #if defined(__APPLE__)
     static const uint64_t flags[] = {0x8000000000000000ull, 0x8000000000000008ull, 0x2000000000000000ull};      /* RB2_FULLREBOOT, with RB_HALT, RB2_USERREBOOT */
     int (*launchd)(uint64_t, ...), (*kernel)(int); *(void **)&launchd = dlsym(RTLD_DEFAULT, "reboot3"); *(void **)&kernel = dlsym(RTLD_DEFAULT, "reboot");
@@ -326,7 +377,7 @@ static int op_power(const char *json, char **out) {
 #endif
 }
 
-/* ---- package {do: "install", path, force} | {do: "uninstall", bid}: by the helper of the installed TrollStore, which signs and registers packages that installd refuses ---- */
+/* ---- package {do: "install", path, force} | {do: "uninstall", bid} | {do: "refresh"}:  by the helper of the installed TrollStore, which signs and registers packages that installd refuses ---- */
 static const char *troll(int code) {                                              /* return codes, TrollStore's RootHelper/main.m */
     static const struct { int code; const char *text; } all[] = {{166, "the IPA file cannot be read"}, {167, "the IPA file contains no application"}, {168, "the IPA file cannot be extracted"}, {170, "no container could be made for the application"},
         {171, "an application with this identifier is installed, not by TrollStore; use force"}, {172, "the application has no Info.plist"}, {173, "the application is not signed and TrollStore has no ldid"}, {174, "the main executable is missing"}, {175, "signing failed"},
@@ -336,12 +387,12 @@ static const char *troll(int code) {                                            
     return "failed";
 }
 static int op_package(const char *json, char **out) {
-    char *how = mj_text(json, "do"), *path = mj_text(json, "path"), *bid = mj_text(json, "bid"), helper[PATH_MAX], b[PATH_MAX]; int in = how && !strcmp(how, "install"), un = how && !strcmp(how, "uninstall"), e = 0, s = 0; pid_t pid = 0; glob_t g;
-    if (!(in && path && *path == '/') && !(un && bid && *bid && *bid != '-')) { e = moc_rs_fail(out, EINVAL, "package", "{do: \"install\", path} or {do: \"uninstall\", bid} expected"); goto end; }
+    char *how = mj_text(json, "do"), *path = mj_text(json, "path"), *bid = mj_text(json, "bid"), helper[PATH_MAX], b[PATH_MAX]; int in = how && !strcmp(how, "install"), un = how && !strcmp(how, "uninstall"), fresh = how && !strcmp(how, "refresh"), e = 0, s = 0; pid_t pid = 0; glob_t g;
+    if (!fresh && !(in && path && *path == '/') && !(un && bid && *bid && *bid != '-')) { e = moc_rs_fail(out, EINVAL, "package", "{do: \"install\", path} or {do: \"uninstall\", bid} expected"); goto end; }
     if (glob(at("/private/var/containers/Bundle/Application/*/TrollStore.app/trollstorehelper", b), 0, NULL, &g)) { e = moc_rs_fail(out, ENOENT, "trollstorehelper", "TrollStore is not installed"); goto end; }
     snprintf(helper, sizeof helper, "%s", g.gl_pathv[0]); globfree(&g);
-    char *const install[] = {helper, (char *)"install", path, NULL}, *const forced[] = {helper, (char *)"install", (char *)"force", path, NULL}, *const uninstall[] = {helper, (char *)"uninstall", bid, NULL}; const int none[3] = {-1, -1, -1};
-    if ((e = moc_rs_spawn(un ? uninstall : mj_true(json, "force") ? forced : install, NULL, "/", none, 0, &pid))) { e = moc_rs_fail(out, e, helper, NULL); goto end; }
+    char *const install[] = {helper, (char *)"install", path, NULL}, *const forced[] = {helper, (char *)"install", (char *)"force", path, NULL}, *const uninstall[] = {helper, (char *)"uninstall", bid, NULL}, *const refresh[] = {helper, (char *)"refresh-all", NULL}; const int none[3] = {-1, -1, -1};
+    if ((e = moc_rs_spawn(fresh ? refresh : un ? uninstall : mj_true(json, "force") ? forced : install, NULL, "/", none, 0, &pid))) { e = moc_rs_fail(out, e, helper, NULL); goto end; }
     for (;;) {                                                                    /* half an installation is worse than a late one: it goes on when nobody waits any more */
         pid_t r = waitpid(pid, &s, WNOHANG); if (r == pid) break;
         if (r < 0 && errno != EINTR) { e = moc_rs_fail(out, errno, helper, NULL); goto end; }
@@ -349,7 +400,7 @@ static int op_package(const char *json, char **out) {
         struct timespec t = {0, 50000000}; nanosleep(&t, NULL);
     }
     int code = WIFEXITED(s) ? WEXITSTATUS(s) : 128 + WTERMSIG(s);
-    if (code && code != 182 && code != 184) { e = code == 180 ? ENOEXEC : EIO; failf(out, e, "TrollStore: %s (code %d)", un ? "the application was not removed" : troll(code), code); goto end; }      /* 182: needs developer mode, 184: other encrypted parts; both are installed */
+    if (code && code != 182 && code != 184) { e = code == 180 ? ENOEXEC : EIO; failf(out, e, "TrollStore: %s (code %d)", fresh ? "the icon cache was not rebuilt" : un ? "the application was not removed" : troll(code), code); goto end; }      /* 182: needs developer mode, 184: other encrypted parts; both are installed */
     MjText t = {0}; mj_int(&t, "code", code); *out = mj_end(&t);
 end:
     free(how); free(path); free(bid); return e;
@@ -357,7 +408,7 @@ end:
 
 /* ---- the table ---- */
 static const struct { const char *name; int (*run)(const char *, char **); int slow; } OPS[] = {{"identity", op_identity, 0}, {"job_submit", moc_job_submit, 0}, {"job_remove", moc_job_remove, 0}, {"job_list", moc_job_list, 0},
-    {"app_clear", op_app_clear, 1}, {"keychain", op_keychain, 0}, {"idfav", op_idfav, 0}, {"canvas", op_canvas, 0}, {"power", op_power, 1}, {"package", op_package, 1}};      /* slow: never on the only thread of the lasting helper */
+    {"app_clear", op_app_clear, 1}, {"keychain", op_keychain, 0}, {"idfav", op_idfav, 0}, {"canvas", op_canvas, 0}, {"power", op_power, 1}, {"package", op_package, 1}, {"caches", op_caches, 1}, {"cookies", op_cookies, 0}, {"setting", op_setting, 0}};      /* slow: never on the only thread of the lasting helper */
 int moc_root_system(const char *op, const char *json_in, char **json_out) {
     char *out = NULL; int code = -1;
     for (size_t i = 0; op && i < sizeof OPS / sizeof *OPS; i++) if (!strcmp(op, OPS[i].name)) code = json_in && *mj_space(json_in) == '{' && mj_skip(json_in, 0) ? OPS[i].run(json_in, &out) : moc_rs_fail(&out, EINVAL, op, "the request is not a JSON object");

@@ -28,14 +28,14 @@ enum Daemons {
         defer { free(p) }
         return String(cString: p)
     }
-    /// The same name as in Lua/compat/std_extra.lua (daemon_of), so that a script can stop what the application started.
+    /// The same name as in Lua/compat/std_extra.lua (daemon_of, key), so that a script can stop what the application started.
     static func label(_ path: String) -> String {
         var p = path[...]
         if p.hasPrefix("/private") { p = p.dropFirst(8) }
         if p.hasPrefix("/") { p = p.dropFirst() }
         let plain = Set("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-".utf8)
-        let name = "lua." + p.utf8.map { plain.contains($0) ? String(UnicodeScalar($0)) : String(format: "%%%02X", $0) }.joined()
-        return name.utf8.count <= 200 ? name : "lua." + SHA256.hash(data: Data(path.utf8)).map { String(format: "%02x", $0) }.joined()
+        let whole = "lua." + p, name = "lua." + p.utf8.map { plain.contains($0) ? String(UnicodeScalar($0)) : String(format: "%%%02X", $0) }.joined()
+        return name.utf8.count <= 200 ? name : "sha." + SHA256.hash(data: Data(whole.utf8)).map { String(format: "%02x", $0) }.joined()
     }
     private static var home: String { real(Explorer.home.path) }
 

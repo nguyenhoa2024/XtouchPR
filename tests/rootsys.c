@@ -96,6 +96,13 @@ static void keychain(void) {
     exec(db, "DROP TABLE cert", NULL, NULL, NULL); exec(db, "INSERT INTO genp VALUES('ABCDE12345.z')", NULL, NULL, NULL); CHECK(call("keychain", "{\"all\":true}") == EIO && says("cert")); exec(db, "SELECT count(*) FROM genp", row, NULL, NULL); CHECK(seen == 6);      /* nothing half done */
     close_(db);
 }
+static void device(void) {
+    static const char *const f[] = {"/private/var/mobile/Library/Caches/a/b", "/private/var/root/Library/Caches/c", "/private/var/mobile/Containers/Data/Application/U1/Library/Caches/d", "/private/var/mobile/Containers/Data/Application/U1/Documents/keep"}; char j[5000];
+    for (int i = 0; i < 4; i++) put(in(f[i]), "x");
+    CHECK(call("caches", "{}") == 0 && num("gone") == 4 && num("left") == 0); CHECK(there(in(f[3])) && there(in("/private/var/mobile/Library/Caches")) && !there(in("/private/var/mobile/Library/Caches/a"))); CHECK(call("caches", "{}") == 0 && num("gone") == 0);
+    put(in("/private/var/mobile/Library/Cookies/Cookies.binarycookies"), "x"); put(in("/safari/Library/Cookies/Cookies.binarycookies"), "x"); put(in("/safari/Library/Cookies/other"), "x"); snprintf(j, sizeof j, "{\"home\":\"%s\"}", in("/safari")); CHECK(call("cookies", j) == 0 && num("gone") == 2); CHECK(there(in("/safari/Library/Cookies/other")) && !there(in("/safari/Library/Cookies/Cookies.binarycookies")));
+    CHECK(call("setting", "{}") == EINVAL); CHECK(call("setting", "{\"name\":\"wifi\",\"value\":2}") == EINVAL); CHECK(call("setting", "{\"name\":\"name\"}") == EINVAL); CHECK(call("setting", "{\"name\":\"mute\",\"value\":1}") == EINVAL); CHECK(call("setting", "{\"name\":\"wifi\",\"value\":1}") == ENOTSUP); CHECK(call("power", "{\"how\":\"respring\"}") == ESRCH);
+}
 static void files(void) {
     static const char ONE[] = "<plist version=\"1.0\"><dict><key>LSAdvertiserIdentifier</key><string>AAAA</string></dict></plist>", TWO[] = "<plist version=\"1.0\"><dict><key>LSAdvertiserIdentifier</key><string>BBBB</string></dict></plist>";
     const char *f = in("/private/var/containers/Shared/SystemGroup/G/Library/Caches/com.apple.lsdidentifiers.plist"); put(f, ONE);
@@ -114,7 +121,7 @@ static void package(void) {
     char p[900], j[1200]; snprintf(p, sizeof p, "%s", in("/private/var/containers/Bundle/Application/T/TrollStore.app/trollstorehelper")); char body[1400]; snprintf(body, sizeof body, "#!/bin/sh\necho \"$@\" > %s\nexit $(cat %s)\n", in("/args.txt"), in("/code.txt")); put(p, body); chmod(p, 0755);
     put(in("/code.txt"), "0"); CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a b.ipa\"}") == 0 && num("code") == 0); CHECK(!strcmp(get(in("/args.txt")), "install /a b.ipa\n")); CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a.ipa\",\"force\":true}") == 0); CHECK(!strcmp(get(in("/args.txt")), "install force /a.ipa\n"));
     put(in("/code.txt"), "171"); CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a.ipa\"}") == EIO && says("use force") && says("171")); put(in("/code.txt"), "180"); CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a.ipa\"}") == ENOEXEC); put(in("/code.txt"), "184"); CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a.ipa\"}") == 0 && num("code") == 184);
-    put(in("/code.txt"), "1"); CHECK(call("package", "{\"do\":\"uninstall\",\"bid\":\"com.x\"}") == EIO && says("not removed")); CHECK(!strcmp(get(in("/args.txt")), "uninstall com.x\n"));
+    put(in("/code.txt"), "0"); CHECK(call("package", "{\"do\":\"refresh\"}") == 0); CHECK(!strcmp(get(in("/args.txt")), "refresh-all\n")); put(in("/code.txt"), "1"); CHECK(call("package", "{\"do\":\"uninstall\",\"bid\":\"com.x\"}") == EIO && says("not removed")); CHECK(!strcmp(get(in("/args.txt")), "uninstall com.x\n"));
     /* Stop: the call ends, the installation does not */
     snprintf(body, sizeof body, "#!/bin/sh\nsleep 1\necho done > %s\n", in("/late.txt")); put(p, body); stop_flag = 1; (void)j; CHECK(call("package", "{\"do\":\"install\",\"path\":\"/a.ipa\"}") == ECANCELED); stop_flag = 0; CHECK(!there(in("/late.txt"))); nap(1500); CHECK(!strcmp(get(in("/late.txt")), "done\n"));
 }
@@ -126,7 +133,7 @@ int main(int argc, char **argv) {
     if (argc != 2 || !realpath(argv[1], base)) return 9;
     setenv("MOC_ROOT_BASE", base, 1); setenv("MOC_JOBS_FAST", "1", 1); setenv("ASAN_OPTIONS", "detect_leaks=0", 1);      /* of the processes started here */
     setenv("MOC_JOBS_DIR", in("/jobs"), 1);
-    json(); requests(); jobs(); clearing(); keychain(); files(); package(); free(answer);
+    json(); requests(); jobs(); clearing(); keychain(); device(); files(); package(); free(answer);
     if (bad) { printf("ROOT SYSTEM FAILED: %d of %d\n", bad, count); return 1; }
     printf("ROOT SYSTEM OK (%d checks)\n", count); return 0;
 }

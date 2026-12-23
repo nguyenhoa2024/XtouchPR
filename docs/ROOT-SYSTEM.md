@@ -19,10 +19,26 @@ The answer of a request that failed is `{"error": "<step>: <reason>", "errno": n
 | `keychain` | `clear.all_keychain()`, `clear.keychain(text)` | deletes rows of `/private/var/Keychains/keychain-2.db`. All: access groups with a team ID in front, or `group.…`, without `com.apple.`. Text: groups whose name contains it. Never our own. `true, number` |
 | `idfav` | `clear.idfav()`, `('read')`, `(text)` | the file `com.apple.lsdidentifiers.plist` of the launch services daemon as XML text; written or deleted, then `lsd` is ended and the file read again |
 | `canvas` | `device.change_resolution(w, h)`, `device.reset_resolution()` | `canvas_width`, `canvas_height` in `com.apple.iokit.IOMobileGraphicsFamily.plist`, then a respring. The file is a link into `/var/tmp`: a restart of the device brings the old size back |
-| `power` * | `sys.halt()`, `sys.reboot()`, `sys.reboot('userspace')` | FrontBoard first, then `reboot3` of launchd, then `reboot` of the kernel |
-| `package` * | `app.install`, `app.uninstall` | `trollstorehelper` of the installed TrollStore; installd when there is none, or for an encrypted package |
+| `power` * | `sys.halt()`, `sys.reboot()`, `sys.reboot('userspace')`; `respring` after a change of the resolution | FrontBoard first, then `reboot3` of launchd, then `reboot` of the kernel; `respring`: `backboardd` is ended |
+| `package` * | `app.install`, `app.uninstall` (XtouchPR too), `os.execute('uicache')` | `trollstorehelper` of the installed TrollStore (`install`, `uninstall`, `refresh-all`: SpringBoard restarts); installd when there is none, or for an encrypted package |
+| `caches` * | `clear.caches()` | what is inside `Library/Caches` of `/var/mobile`, `/var/root` and every application; what the system holds at that moment stays. `true, number` |
+| `cookies` | `clear.cookies()` | Safari and its network process are ended, `*.binarycookies` of `/var/mobile` and of Safari deleted |
+| `setting` | `device.turn_on_…` and `turn_off_…` for Wi-Fi, mobile data, airplane mode, `device.set_name`, `set_autolock_time`, `set_brightness`, `sys.set_location_services` | only when the application itself was refused; the state is read afterwards |
 
 `root_system(request, table)` gives a script every request directly: answer | nil, reason, code.
+
+## Who does it
+
+| Command | Application (501) first | Root |
+|---|---|---|
+| `launch_*`, scripts of `daemons`, `fork_dostring` | no | yes |
+| `clear.all_keychain`, `clear.keychain(text)`, `clear.idfav`, `device.change_resolution`, `reset_resolution` | no | yes |
+| `app.install`, `os.execute('uicache')` | no | yes; installd without TrollStore |
+| `app.uninstall`, `clear.app_data`, `sys.halt`, `sys.reboot`, `sys.set_location_services`, the `device` settings above | yes | when refused |
+| `clear.caches`, `clear.cookies` | its own | the rest |
+| bluetooth, AssistiveTouch, reduce motion, mute, rotation lock, automatic brightness, `sys.set_language`, `sys.set_locale`, `profile.*`, `vpnconf.*` | yes | no use: these belong to the user `mobile` or ask for an entitlement, not for uid 0 |
+
+What a rule of ours still keeps: `clear.keychain` and `clear.all_keychain` leave XtouchPR's own items (licence, password of the web console).
 
 ## Jobs
 
