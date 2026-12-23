@@ -85,18 +85,12 @@ const TValue *luaT_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
 
 
 /*
-** Return the name of the type of an object. For tables and userdata
-** with metatable, use their '__name' metafield, if present.
+** Return the name of the type of an object in the messages of failed operations.
+** XtouchPR: the plain type, as in Lua 5.3.1: "attempt to call a userdata value", not the '__name' of its metatable.
 */
 const char *luaT_objtypename (lua_State *L, const TValue *o) {
-  Table *mt;
-  if ((ttistable(o) && (mt = hvalue(o)->metatable) != NULL) ||
-      (ttisfulluserdata(o) && (mt = uvalue(o)->metatable) != NULL)) {
-    const TValue *name = luaH_getshortstr(mt, luaS_new(L, "__name"));
-    if (ttisstring(name))  /* is '__name' a string? */
-      return getstr(tsvalue(name));  /* use it as type name */
-  }
-  return ttypename(ttype(o));  /* else use standard type name */
+  (void)L;
+  return ttypename(ttype(o));
 }
 
 

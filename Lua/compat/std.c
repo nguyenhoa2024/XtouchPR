@@ -43,7 +43,7 @@ static int l_from_hex(lua_State *L) {
     luaL_pushresultsize(&b, n / 2); return 1;
 }
 static int l_to_hex(lua_State *L) {
-    size_t n, a, z; const char *s = luaL_checklstring(L, 1, &n), *pre = luaL_optlstring(L, 2, "", &a), *post = luaL_optlstring(L, 3, "", &z); static const char H[] = "0123456789abcdef";
+    size_t n, a, z; const char *s = luaL_checklstring(L, 1, &n), *pre = luaL_optstring(L, 2, ""), *post = luaL_optstring(L, 3, ""); a = strlen(pre); z = strlen(post); static const char H[] = "0123456789abcdef";
     if (n > ((size_t)512 << 20) / (2 + a + z)) return luaL_error(L, "resulting string too large");
     luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n * (2 + a + z) + 1), *w = o;
     for (size_t i = 0; i < n; i++) { memcpy(w, pre, a); w += a; *w++ = H[(unsigned char)s[i] >> 4]; *w++ = H[s[i] & 15]; memcpy(w, post, z); w += z; }

@@ -1595,7 +1595,7 @@ static int l_str_aes128_decrypt(lua_State *L){ return aes128_str(L,0); }
 /* string.from_gbk(chuỗi GBK/GB18030) -> UTF-8. Host CoreFoundation (iOS); nơi khác -> nil, lý do. */
 extern int moc_host_from_gbk(const unsigned char *in, size_t n, char **out, size_t *outn) __attribute__((weak));
 static int l_str_from_gbk(lua_State *L){
-    size_t n; const char *d = luaL_checklstring(L,1,&n);
+    const char *d = luaL_checkstring(L,1); size_t n = strlen(d);           /* a NUL ends the text, as in the original */
     if(n > 64u*1024u*1024u) return luaL_argerror(L,1,"dữ liệu vượt 64 MiB");
     if(!moc_host_from_gbk){ lua_pushnil(L); lua_pushstring(L,"string.from_gbk: chỉ có trên iOS (CoreFoundation GB18030)"); return 2; }
     OwnBox *ob = ownbox_new(L);
@@ -5987,7 +5987,8 @@ static const char *PRELUDE =
  "    local f, ce = load(src, '@'..p) if not f then error(ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
- "function require(name)\n"
+ "function require(...) local name = ...\n"
+ "  if type(name) == 'number' then name = tostring(name) elseif type(name) ~= 'string' then error(\"bad argument #1 to 'require' (string expected, got \" .. (select('#', ...) == 0 and 'no value' or type(name)) .. ')', 2) end\n"
  "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
  "  local why = {}\n"
  "  for i, find in ipairs(package.searchers) do\n"
@@ -6644,9 +6645,9 @@ static void dbg_hook_table(lua_State *L){
 /* debug.gethook([thread]) -> function, mask, count of the script's own hook. */
 static int dbg_gethook(lua_State *L){
     int arg; lua_State *L1 = dbg_thread(L, &arg);
-    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dbghook_key) != LUA_TTABLE){ luaL_pushfail(L); return 1; }
+    if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_dbghook_key) != LUA_TTABLE){ luaL_pushfail(L); lua_pushliteral(L, ""); lua_pushinteger(L, 0); return 3; }
     dbg_checkstack(L, L1, 1); lua_pushthread(L1); lua_xmove(L1, L, 1);
-    if(lua_rawget(L, -2) != LUA_TUSERDATA){ luaL_pushfail(L); return 1; }
+    if(lua_rawget(L, -2) != LUA_TUSERDATA){ luaL_pushfail(L); lua_pushliteral(L, ""); lua_pushinteger(L, 0); return 3; }   /* no hook: nil, "", 0 as in Lua 5.3 */
     const DbgHook *h = (const DbgHook*)lua_touserdata(L, -1); char m[5]; int n = 0;
     if(h->mask & LUA_MASKCALL) m[n++] = 'c';
     if(h->mask & LUA_MASKRET) m[n++] = 'r';

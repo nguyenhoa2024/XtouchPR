@@ -180,7 +180,7 @@ static void stop_case(int line, const char *name, const char *code){
 }
 int main(int argc, char **argv){
     if(argc < 2) return 2;
-    static char lua[24][262144]; int files = argc - 2; if(files > 24) return 2;
+    static char lua[24][786432]; int files = argc - 2; if(files > 24) return 2;
     for(int i=0;i<files;i++){ FILE *f = fopen(argv[i+2],"rb"); if(!f) return 2; size_t n = fread(lua[i],1,sizeof lua[i] - 1,f); fclose(f); if(!n || n == sizeof lua[i] - 1) return 2; }
     signal(SIGPIPE,SIG_DFL);
     if(chdir(argv[1])) return 2;

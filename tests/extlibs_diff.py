@@ -35,5 +35,21 @@ for i in range(120):
     name = R.choice(["md5", "sha1", "sha224", "sha256", "sha384", "sha512"]); data = rb(R.randrange(0, 300)); key = rb(R.randrange(0, 200))
     out.append("do local p, k = %s, %s local h, m = o.digest.new('%s'), o.hmac.new('%s', k) split(function(s) h:update(s) m:update(s) return '' end, p, %d) assert(h:final() == '%s' and m:final() == '%s', '%s' .. #p) n = n + 1 end"
                % (q(data), q(key), name, name, R.randrange(1, 150), hashlib.new(name, data).hexdigest(), hmac.new(key, data, name).hexdigest(), name))
+# Lua/extlibs/ciphers.c against the command line of OpenSSL (old algorithms: its "legacy" provider); left out where the command does not know them.
+def ossl(*a, data):
+    r = subprocess.run(["openssl", *a, "-provider", "legacy", "-provider", "default"], input=data, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL); return r.stdout if r.returncode == 0 else None
+OLD = {"des-ecb": (8, 0), "des-cbc": (8, 8), "des-cfb": (8, 8), "des-ofb": (8, 8), "des-cfb8": (8, 8), "des-ede": (16, 0), "des-ede-cbc": (16, 8), "des-ede3": (24, 0), "des-ede3-cbc": (24, 8), "des-ede3-cfb": (24, 8), "des-ede3-ofb": (24, 8), "des-ede3-cfb8": (24, 8),
+       "sm4-ecb": (16, 0), "sm4-cbc": (16, 16), "sm4-ctr": (16, 16), "sm4-cfb": (16, 16), "sm4-ofb": (16, 16), "rc4": (16, 0), "chacha20": (32, 16), "aes-128-cfb8": (16, 16), "aes-256-cfb8": (32, 16)}
+for alg, (kn, vn) in OLD.items():
+    for n in (0, 1, 7, 8, 15, 16, 17, 64, 65, 200, 1030):
+        key, iv, data = rb(kn), rb(vn), rb(n); c = ossl("enc", "-" + alg, "-K", key.hex(), *(["-iv", iv.hex()] if vn else []), data=data)
+        if c is None: continue
+        out.append("do local k, v, p, c = %s, %s, %s, %s local a = '%s' assert(o.cipher.encrypt(a, p, k, v) == c, a .. #p) assert(o.cipher.decrypt(a, c, k, v) == p, a .. #p) local e = o.cipher.encrypt_new(a, k, v) assert(split(function(s) return e:update(s) end, p, %d) .. e:final() == c) n = n + 1 end"
+                   % (q(key), q(iv), q(data), q(c), alg, R.randrange(1, 40)))
+for alg in ("md4", "ripemd160", "sm3", "sha3-224", "sha3-256", "sha3-384", "sha3-512"):
+    for n in (0, 1, 55, 56, 63, 64, 71, 72, 103, 104, 135, 136, 143, 144, 145, 1000):
+        data = rb(n); h = ossl("dgst", "-" + alg, "-binary", data=data)
+        if h is None: continue
+        out.append("do local p = %s local h = o.digest.new('%s') split(function(s) h:update(s) return '' end, p, %d) assert(h:final() == '%s' and o.digest.digest('%s', p) == '%s', '%s' .. #p) n = n + 1 end" % (q(data), alg, R.randrange(1, 90), h.hex(), alg, h.hex(), alg))
 out.append("assert(n == %d)" % (len(out) - 2))
 sys.stdout.write("\n".join(out) + "\n")

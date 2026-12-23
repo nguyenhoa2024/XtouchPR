@@ -3,6 +3,7 @@ local N = ...
 local M = { READ = 1, WRITE = 2, TIMEOUT = 256, SIGNAL = 1024, CHILD = 2048, STAT = 4096, IDLE = 8192, ASYNC = 524288, MINPRI = -2, MAXPRI = 2,
   SIGHUP = 1, SIGINT = 2, SIGQUIT = 3, SIGTRAP = 5, SIGABRT = 6, SIGIOT = 6, SIGFPE = 8, SIGKILL = 9, SIGBUS = 10, SIGSEGV = 11, SIGSYS = 12, SIGPIPE = 13, SIGALRM = 14, SIGTERM = 15, SIGURG = 16, SIGTSTP = 18, SIGCONT = 19,
   SIGCHLD = 20, SIGTTIN = 21, SIGTTOU = 22, SIGIO = 23, SIGXCPU = 24, SIGXFSZ = 25, SIGVTALRM = 26, SIGPROF = 27, SIGWINCH = 28, SIGUSR1 = 30, SIGUSR2 = 31 }      -- iOS numbers
+for k, v in pairs(M) do M[k] = v + 0.0 end                                                           -- floats in the original
 local BAD = 0x80000000 | 1 | 2                                                                       -- the descriptor is not open: EV_ERROR | EV_READ | EV_WRITE
 local objects = setmetatable({}, { __mode = 'k' })
 local Loop = {} Loop.__index = Loop
@@ -22,11 +23,12 @@ local function kind(name, new, methods)
   C.start = C.start or function(w, l, daemon) loop_of(l, 2) if w._begin then w:_begin(l) end start(w, l, daemon) end
   C.stop = C.stop or function(w, l) loop_of(l, 2) if w._finish then w:_finish() end drop(w) end
   M[name] = { new = function(f, ...)
+    local w = setmetatable({ _fn = f, _priority = 0, _kind = name }, C) new(w, ...)                          -- the callback is looked at last, as in the original
     if type(f) ~= 'function' then error(("bad argument #1 to 'new' (function expected, got %s)"):format(f == nil and 'no value' or type(f)), 2) end
-    local w = setmetatable({ _fn = f, _priority = 0, _kind = name }, C) new(w, ...) objects[w] = true return w
+    objects[w] = true return w
   end }
 end
-local function number(v, n, whole) local x = tonumber(v) if whole then x = x and math.tointeger(x) end if not x then error(('bad argument #%d (number expected, got %s)'):format(n, v == nil and 'no value' or type(v)), 4) end return x end
+local function number(v, n, whole) local x = tonumber(v) if whole then x = x and math.tointeger(x) end if not x then error(("bad argument #%d to 'new' (number expected, got %s)"):format(n, v == nil and 'no value' or type(v)), 4) end return x end
 kind('Timer', function(w, after, again) w._after, w._repeat = number(after, 2), again == nil and 0 or number(again, 3) if w._repeat < 0 then error('bad argument #3 (repeat must be greater than or equal to 0)', 3) end end, {
   _begin = function(w, l) if not w._loop then w._at = l._now + w._after end end,
   again = function(w, l, again) loop_of(l, 2) again = again == nil and 0 or number(again, 3) if again < 0 then error('bad argument #3 (repeat must be greater than 0)', 2) end if again > 0 then w._repeat = again end if w._repeat > 0 then w._at = l._now + w._repeat start(w, l, w._daemon) else drop(w) end end })
@@ -39,7 +41,7 @@ kind('Async', function() end, { send = function(w, l) loop_of(l, 2) if w._loop t
 kind('Child', function(w, pid, trace) w._pid, w._trace, w._rpid = number(pid, 2, true), trace, 0 if w._pid <= 0 then error('bad argument #2 (one process id expected: other processes belong to the engine)', 3) end end, {
   getpid = function(w) return w._pid end, getrpid = function(w) return w._rpid end,
   getstatus = function(w) local s, what, n = w._status or 0, w._what, w._number local r = { status = s, exited = what == 'exited' or what == nil, stopped = what == 'stopped', signaled = what == 'signaled' } if r.exited then r.exit_status = n or 0 elseif r.stopped then r.stop_signal = n else r.term_signal = n end return r end })
-kind('Stat', function(w, path, every) if type(path) ~= 'string' then error('bad argument #2 (string expected)', 3) end w._path, w._interval = path, every == nil and 0 or number(every, 3, true) end, {
+kind('Stat', function(w, path, every) if type(path) ~= 'string' then error(("bad argument #2 to 'new' (string expected, got %s)"):format(path == nil and 'no value' or type(path)), 3) end w._path, w._interval = path, every == nil and 0 or number(every, 3, true) end, {
   _begin = function(w, l) if w._loop then return end w._attr = N.ev_stat(w._path) w._prev = w._attr w._at = l._now + w:_every() end,
   _every = function(w) return w._interval > 0 and math.max(w._interval, 0.1) or 5 end,
   getdata = function(w) local function copy(t) local r = {} for k, v in pairs(t or N.ev_stat('')) do r[k] = v end return r end return { path = w._path, interval = w._interval, attr = copy(w._attr), prev = copy(w._prev) } end })
@@ -94,6 +96,6 @@ function Loop:loop()
   self._depth = self._depth - 1 if self._depth == 0 then self._break = nil end
 end
 M.Loop = { new = function() return new_loop(false) end, default = new_loop(true) }
-function M.version() return 4, 33 end
+function M.version() return 4.0, 33.0 end
 function M.object_count() local n = 0 for _ in pairs(objects) do n = n + 1 end return n end
 return M

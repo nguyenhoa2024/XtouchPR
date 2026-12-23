@@ -10,7 +10,7 @@ local function get(opt) local t = {} opt.writefunction = opt.writefunction or fu
 local body, e = get{url = base .. '/a?x=1', useragent = 'UA/1', referer = 'http://r/', cookie = 'a=1; b=2', httpheader = {'X-Moc: 1', 'X-Rong;', 'Accept: x/y', 'X-Moc: 2'}}
 assert(body:find('^GET /a%?x=1 HTTP/1.1\r\n') and body:find('User-Agent: UA/1\r\n', 1, true) and body:find('Referer: http://r/\r\n', 1, true) and body:find('Cookie: a=1; b=2\r\n', 1, true) and body:find('X-Moc: 1, 2\r\n', 1, true) and body:find('X-Rong: \r\n', 1, true) and body:find('Accept: x/y\r\n', 1, true), body)
 assert(e:getinfo(curl.INFO_RESPONSE_CODE) == 200 and e:getinfo_response_code() == 200 and e:getinfo_content_type() == 'text/plain' and e:getinfo(curl.INFO_SIZE_DOWNLOAD) == #body and e:getinfo_total_time() > 0 and e:getinfo_content_length_download() == #body)
-assert(not pcall(e.getinfo_effective_url, e)) local r, er = safe.easy():getinfo_primary_ip() assert(r == nil and er:no() == 48)
+assert(e:getinfo_effective_url():find(base, 1, true) == 1 and curl.easy():getinfo_effective_url() == '') local r, er = safe.easy():getinfo_primary_ip() assert(r == nil and er:no() == 48)
 -- HTTP: các cách đặt tuỳ chọn, POST, HEAD, PUT, method tuỳ ý
 local t = {} e = curl.easy() assert(e:setopt(curl.OPT_URL, base .. '/p') == e and e:setopt{postfields = 'a=1&b=2', [curl.OPT_TIMEOUT] = 5} == e and e:setopt_writefunction(table.insert, t) == e) e:perform() body = table.concat(t)
 assert(body:find('^POST /p ') and body:find('Content-Type: application/x-www-form-urlencoded\r\n', 1, true) and body:find('\r\n\r\na=1&b=2$'))
@@ -37,7 +37,7 @@ assert(curl.form{ten = 'gia tri', ten2 = {name = 'x', data = 'y', type = 'text/p
 -- lỗi mạng: bản thường ném đối tượng, bản .safe trả nil, đối tượng
 local function no(url, opt) opt = opt or {} opt.url = url opt.writefunction = function() end local a, x = safe.easy(opt):perform() assert(a == nil, url) return x:no(), x end
 assert(no('http://127.0.0.1:1/') == 7 and no('http://khong.test/') == 6 and no('aaaaa://123') == 1 and no('') == 3 and no('http://') == 3 and no('http://a b/') == 3 and no('gopher://x/') == 1 and select(1, no(base .. '/status/404', {failonerror = true})) == 22)
-r, er = no('http://127.0.0.1:1/') assert(er:name() == 'COULDNT_CONNECT' and er:msg():find("^Couldn't connect to server — ") and er:category() == 'CURL-EASY' and tostring(er):find('^%[CURL%-EASY%]%[COULDNT_CONNECT%] .* %(7%)$'))
+r, er = no('http://127.0.0.1:1/') assert(er:name() == 'COULDNT_CONNECT' and er:msg() == "Couldn't connect to server" and er:detail():find('^http: ') and tostring(er) == "[CURL-EASY][COULDNT_CONNECT] Couldn't connect to server (7)" and er:category() == 'CURL-EASY' and tostring(er):find('^%[CURL%-EASY%]%[COULDNT_CONNECT%] .* %(7%)$'))
 ok, er = pcall(function() curl.easy{url = 'http://127.0.0.1:1/'}:perform() end) assert(not ok and er:no() == 7) r, er = safe.easy():perform() assert(r == nil and er:no() == 3)
 local t0 = sys.tick() assert(no(base .. '/cham', {timeout_ms = 300}) == 28 and sys.tick() - t0 < 1500) t0 = sys.tick() assert(no(base .. '/cham', {connecttimeout_ms = 200}) == 28 and sys.tick() - t0 < 1500) t0 = sys.tick() assert(no(base .. '/cham', {timeout = 1}) == 28 and sys.tick() - t0 >= 990)
 -- lỗi như lcurl: sai kiểu luôn ném; tuỳ chọn lạ / chưa hỗ trợ báo lỗi nêu tên, không bỏ qua

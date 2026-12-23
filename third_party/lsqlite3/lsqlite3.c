@@ -72,12 +72,14 @@ void moc_lsqlite_set_host(int (*stopping)(void), int (*check)(lua_State *)) {
     if (!stopping && moc_temp_set) { sqlite3_free(sqlite3_temp_directory); sqlite3_temp_directory = NULL; moc_temp_set = 0; }
 }
 static int moc_stop(void) { return moc_stopping && moc_stopping(); }
-/* sqlite3_errmsg; "disk I/O error" and "unable to open database file" say which step failed and what the system answered */
+/* sqlite3_errmsg. For "disk I/O error" and "unable to open database file" sqlite3.last_detail() says which step failed and what the system answered */
+static _Thread_local char moc_detail[200];
 static void moc_push_errmsg(lua_State *L, sqlite3 *db) {
     int code = sqlite3_extended_errcode(db);
-    if ((code & 0xff) == 10 || (code & 0xff) == SQLITE_CANTOPEN) lua_pushfstring(L, "%s (code %d, errno %d)", sqlite3_errmsg(db), code, sqlite3_system_errno(db));
-    else lua_pushstring(L, sqlite3_errmsg(db));
+    if ((code & 0xff) == 10 || (code & 0xff) == SQLITE_CANTOPEN) snprintf(moc_detail, sizeof moc_detail, "%s (code %d, errno %d)", sqlite3_errmsg(db), code, sqlite3_system_errno(db));
+    lua_pushstring(L, sqlite3_errmsg(db));
 }
+static int moc_last_detail(lua_State *L) { lua_pushstring(L, moc_detail); return 1; }
 static const char moc_open_key = 0;             /* registry: bảng giá trị yếu, sqlite3* -> đối tượng db */
 
 /* compile time features */
@@ -2605,6 +2607,7 @@ static const luaL_Reg sqlitelib[] = {
     {"lversion",        lsqlite_lversion        },
     {"version",         lsqlite_version         },
     {"complete",        lsqlite_complete        },
+    {"last_detail",     moc_last_detail         },
 #ifndef _WIN32
     {"temp_directory",  lsqlite_temp_directory  },
 #endif

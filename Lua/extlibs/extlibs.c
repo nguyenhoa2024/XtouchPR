@@ -4,6 +4,7 @@
 #define _GNU_SOURCE 1
 #endif
 #include "extlibs/extlibs.h"
+#include "extlibs/ciphers.h"
 #include "lualib.h"
 #include <string.h>
 #include <errno.h>
@@ -47,13 +48,21 @@ static const struct HashAlg { const char *name; int size, block; uint32_t iv[8];
     {"sha224",28,64,{0xc1059ed8,0x367cd507,0x3070dd17,0xf70e5939,0xffc00b31,0x68581511,0x64f98fa7,0xbefa4fa4},{0}},
     {"sha256",32,64,{0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19},{0}},
     {"sha384",48,128,{0},{0xcbbb9d5dc1059ed8ull,0x629a292a367cd507ull,0x9159015a3070dd17ull,0x152fecd8f70e5939ull,0x67332667ffc00b31ull,0x8eb44a8768581511ull,0xdb0c2e0d64f98fa7ull,0x47b5481dbefa4fa4ull}},
-    {"sha512",64,128,{0},{0x6a09e667f3bcc908ull,0xbb67ae8584caa73bull,0x3c6ef372fe94f82bull,0xa54ff53a5f1d36f1ull,0x510e527fade682d1ull,0x9b05688c2b3e6c1full,0x1f83d9abfb41bd6bull,0x5be0cd19137e2179ull}}};
-typedef struct { const struct HashAlg *a; uint32_t s[8]; uint64_t l[8]; uint64_t total; size_t have; unsigned char buf[128]; } Hash;
+    {"sha512",64,128,{0},{0x6a09e667f3bcc908ull,0xbb67ae8584caa73bull,0x3c6ef372fe94f82bull,0xa54ff53a5f1d36f1ull,0x510e527fade682d1ull,0x9b05688c2b3e6c1full,0x1f83d9abfb41bd6bull,0x5be0cd19137e2179ull}},
+    {"md4",16,64,{0x67452301,0xefcdab89,0x98badcfe,0x10325476,0,0,0,0},{0}},
+    {"ripemd160",20,64,{0x67452301,0xefcdab89,0x98badcfe,0x10325476,0xc3d2e1f0,0,0,0},{0}},
+    {"sm3",32,64,{0x7380166f,0x4914b2b9,0x172442d7,0xda8a0600,0xa96f30bc,0x163138aa,0xe38dee4d,0xb0fb0e4e},{0}},
+    {"sha3-224",28,144,{0},{0}}, {"sha3-256",32,136,{0},{0}}, {"sha3-384",48,104,{0},{0}}, {"sha3-512",64,72,{0},{0}}};
+enum { HA_MD5, HA_SHA1, HA_MD4 = 6, HA_RMD160, HA_SM3, HA_SHA3 };           /* places in the list */
+#define HA(h) ((int)((h)->a - hash_algs))
+typedef struct { const struct HashAlg *a; uint32_t s[8]; uint64_t l[25]; uint64_t total; size_t have; unsigned char buf[144]; } Hash;
 static void hash_block(Hash *h, const unsigned char *p){
-    if(h->a->block == 128) H->sha512(h->l, p);
+    if(HA(h) >= HA_SHA3){ for(int i = 0; i < h->a->block; i++) h->l[i/8] ^= (uint64_t)p[i] << (8 * (i & 7)); moc_keccak(h->l); }
+    else if(HA(h) >= HA_MD4) (HA(h) == HA_MD4 ? moc_md4_block : HA(h) == HA_RMD160 ? moc_rmd160_block : moc_sm3_block)(h->s, p);
+    else if(h->a->block == 128) H->sha512(h->l, p);
     else (h->a == hash_algs ? H->md5 : h->a == hash_algs + 1 ? H->sha1 : H->sha256)(h->s, p);
 }
-static void hash_start(Hash *h, const struct HashAlg *a){ memset(h, 0, sizeof *h); h->a = a; memcpy(h->s, a->iv, sizeof h->s); memcpy(h->l, a->iv64, sizeof h->l); }
+static void hash_start(Hash *h, const struct HashAlg *a){ memset(h, 0, sizeof *h); h->a = a; memcpy(h->s, a->iv, sizeof h->s); memcpy(h->l, a->iv64, sizeof a->iv64); }
 static void hash_add(lua_State *L, Hash *h, const unsigned char *p, size_t n){
     size_t bs = (size_t)h->a->block, i = 0, blocks = 0;
     h->total += n;
@@ -67,7 +76,12 @@ static void hash_add(lua_State *L, Hash *h, const unsigned char *p, size_t n){
     memcpy(h->buf, p + i, n - i); h->have = n - i;
 }
 static void hash_out(Hash h, unsigned char *out){                       /* tham trị: ngữ cảnh gốc dùng tiếp được */
-    int bs = h.a->block, len = bs / 8, md5 = h.a == hash_algs;
+    int bs = h.a->block, len = bs / 8, md5 = HA(&h) == HA_MD5 || HA(&h) == HA_MD4 || HA(&h) == HA_RMD160;             /* md5: least significant byte first */
+    if(HA(&h) >= HA_SHA3){
+        memset(h.buf + h.have, 0, (size_t)bs - h.have); h.buf[h.have] = 6; h.buf[bs - 1] |= 0x80; hash_block(&h, h.buf);
+        for(int k = 0; k < h.a->size; k++) out[k] = (unsigned char)(h.l[k/8] >> (8 * (k & 7)));
+        return;
+    }
     uint64_t bits = h.total * 8;
     h.buf[h.have++] = 0x80;
     if(h.have > (size_t)(bs - len)){ memset(h.buf + h.have, 0, (size_t)bs - h.have); hash_block(&h, h.buf); h.have = 0; }
@@ -91,16 +105,18 @@ static int l_hash_clone(lua_State *L){ Hash *h = luaL_checkudata(L,1,HASH_MT); m
 
 /* ---------------- AES: chế độ khối trên nguyên thuỷ ECB của nền tảng ---------------- */
 #define AES_MT "moc.ext.aes"
-enum { M_ECB, M_CBC, M_CTR, M_CFB, M_OFB, M_GCM };
+enum { M_ECB, M_CBC, M_CTR, M_CFB, M_OFB, M_GCM, M_CFB8, M_STREAM };
 #define AES_CHUNK 4096
 typedef struct {
-    int mode, enc, pad, key_set, iv_set, done;
-    size_t klen, ivlen, have, taglen;               /* have: byte đang giữ (ECB/CBC) hoặc vị trí trong khối dòng khoá (CTR/CFB/OFB/GCM) */
+    int mode, enc, pad, key_set, iv_set, done, alg;       /* alg: MOC_AES = the system's block, else ciphers.c */
+    size_t bs, klen, ivlen, have, taglen;               /* have: byte đang giữ (ECB/CBC) hoặc vị trí trong khối dòng khoá (CTR/CFB/OFB/GCM) */
     uint64_t aad, ct;
     unsigned char key[32], iv[16], fb[16], ks[16], buf[16], y[16], j0[16], tag[16];   /* fb: khối móc xích/bộ đếm; y: GHASH */
     uint64_t hh[16], hl[16];
+    union { MocSchedule block; MocStream stream; } own;
 } Aes;
 static int aes_ecb(const Aes *a, int enc, const unsigned char *in, size_t n, unsigned char *out){
+    if(a->alg != MOC_AES){ moc_block(a->alg, &a->own.block, enc, in, n, out); return 0; }
     return moc_host_aes_ecb ? moc_host_aes_ecb(enc, a->key, a->klen, in, n, out) : 1;
 }
 static void aes_wipe(void *p, size_t n){ volatile unsigned char *v = p; while(n--) *v++ = 0; }
@@ -146,11 +162,12 @@ static int aes_fail(lua_State *L, const char *why, int code){ lua_pushnil(L); lu
 #define EVP_CODE(reason) (6 << 23 | (reason))                           /* cách gói mã lỗi của OpenSSL 3 (ERR_LIB_EVP = 6) */
 static int aes_nohost(lua_State *L){ return aes_fail(L, "openssl.cipher: AES của hệ thống không khả dụng", EVP_CODE(134)); }
 static int l_aes_new(lua_State *L){
-    static const char *const modes[] = {"ecb","cbc","ctr","cfb","ofb","gcm",NULL};
-    int mode = luaL_checkoption(L,1,NULL,modes); lua_Integer klen = luaL_checkinteger(L,2); int enc = lua_toboolean(L,3);
-    luaL_argcheck(L, klen == 16 || klen == 24 || klen == 32, 2, "độ dài khoá");
+    static const char *const modes[] = {"ecb","cbc","ctr","cfb","ofb","gcm","cfb8","stream",NULL}; static const char *const algs[] = {"aes","des","des2","des3","sm4","rc4","chacha20",NULL};
+    int mode = luaL_checkoption(L,1,NULL,modes); lua_Integer klen = luaL_checkinteger(L,2); int enc = lua_toboolean(L,3), alg = luaL_checkoption(L,4,"aes",algs);
+    static const unsigned char KLEN[] = {0,8,16,24,16,16,32}; luaL_argcheck(L, alg == MOC_AES ? klen == 16 || klen == 24 || klen == 32 : klen == KLEN[alg], 2, "độ dài khoá");
+    luaL_argcheck(L, (mode == M_STREAM) == (alg >= MOC_RC4) && (alg == MOC_AES || mode != M_GCM) && (alg == MOC_AES || alg == MOC_SM4 || mode != M_CTR), 1, "mode");
     Aes *a = (Aes*)lua_newuserdatauv(L, sizeof *a, 0); memset(a, 0, sizeof *a);
-    a->mode = mode; a->klen = (size_t)klen; a->enc = enc; a->pad = 1; a->ivlen = mode == M_GCM ? 12 : 16;
+    a->mode = mode; a->klen = (size_t)klen; a->enc = enc; a->pad = 1; a->alg = alg; a->bs = alg >= MOC_DES && alg <= MOC_DES3 ? 8 : 16; a->ivlen = mode == M_GCM ? 12 : a->bs;
     luaL_setmetatable(L, AES_MT); return 1;
 }
 static int l_aes_gc(lua_State *L){ aes_wipe(aes_check(L), sizeof(Aes)); return 0; }
@@ -159,11 +176,11 @@ static int l_aes_init(lua_State *L){
     Aes *a = aes_check(L); size_t kn = 0, vn = 0;
     const char *k = luaL_optlstring(L,2,NULL,&kn), *v = luaL_optlstring(L,3,NULL,&vn);
     if(!lua_isnoneornil(L,4)) a->enc = lua_toboolean(L,4);
-    if(k){ memset(a->key, 0, sizeof a->key); memcpy(a->key, k, kn < a->klen ? kn : a->klen); a->key_set = 1; }
+    if(k){ memset(a->key, 0, sizeof a->key); memcpy(a->key, k, kn < a->klen ? kn : a->klen); a->key_set = 1; if(a->alg != MOC_AES && a->alg <= MOC_SM4) moc_block_key(a->alg, a->key, &a->own.block); }
     a->have = 0; a->taglen = 0; a->aad = a->ct = 0; a->done = 0; memset(a->y, 0, 16);
     if(a->mode != M_GCM){
-        if(vn){ memset(a->iv, 0, 16); memcpy(a->iv, v, vn < 16 ? vn : 16); }
-        memcpy(a->fb, a->iv, 16);
+        if(vn){ memset(a->iv, 0, 16); memcpy(a->iv, v, vn < a->bs ? vn : a->bs); }
+        memcpy(a->fb, a->iv, 16); if(a->mode == M_STREAM && a->key_set) moc_stream_key(a->alg, a->key, a->klen, a->iv, &a->own.stream);
         lua_pushboolean(L,1); return 1;
     }
     if(k){ unsigned char z[16] = {0}, h[16]; if(aes_ecb(a, 1, z, 16, h)) return aes_nohost(L); gh_init(a, h); a->iv_set = 0; }
@@ -191,10 +208,10 @@ static int l_aes_ivlen(lua_State *L){
 /* Dòng khoá: sinh n byte kế tiếp XOR vào out. CTR/GCM theo khối lớn; OFB tuần tự. */
 static int aes_stream(lua_State *L, Aes *a, const unsigned char *in, size_t n, unsigned char *out){
     unsigned char cnt[AES_CHUNK], ks[AES_CHUNK]; size_t i = 0;
-    while(i < n && a->have){ out[i] = in[i] ^ a->ks[a->have]; a->have = (a->have + 1) & 15; i++; }
+    while(i < n && a->have){ out[i] = in[i] ^ a->ks[a->have]; a->have = (a->have + 1) & (a->bs - 1); i++; }
     for(int turn = 1; i < n; turn++){
-        size_t m = n - i < AES_CHUNK ? n - i : AES_CHUNK, full = (m + 15) / 16 * 16;
-        if(a->mode == M_OFB){ for(size_t b = 0; b < full; b += 16){ if(aes_ecb(a, 1, a->fb, 16, ks + b)) return 1; memcpy(a->fb, ks + b, 16); } }
+        size_t m = n - i < AES_CHUNK ? n - i : AES_CHUNK, full = (m + a->bs - 1) / a->bs * a->bs;
+        if(a->mode == M_OFB){ for(size_t b = 0; b < full; b += a->bs){ if(aes_ecb(a, 1, a->fb, a->bs, ks + b)) return 1; memcpy(a->fb, ks + b, a->bs); } }
         else {
             for(size_t b = 0; b < full; b += 16){
                 if(a->mode == M_GCM) ctr_inc(a->fb, 4);                    /* J0 + 1 là khối đầu */
@@ -205,35 +222,43 @@ static int aes_stream(lua_State *L, Aes *a, const unsigned char *in, size_t n, u
         }
         for(size_t b = 0; b < m; b++) out[i+b] = in[i+b] ^ ks[b];
         i += m;
-        if(m & 15){ memcpy(a->ks, ks + full - 16, 16); a->have = m & 15; }
+        if(m & (a->bs - 1)){ memcpy(a->ks, ks + full - a->bs, a->bs); a->have = m & (a->bs - 1); }
         if(!(turn & 15)) ext_check(L);
     }
     return 0;
 }
 static int aes_cfb(lua_State *L, Aes *a, const unsigned char *in, size_t n, unsigned char *out){
+    if(a->mode == M_CFB8){                                                 /* one byte of E(fb) for each byte, the cipher text is shifted in */
+        for(size_t i = 0; i < n; i++){
+            unsigned char e[16], c = in[i]; if(aes_ecb(a, 1, a->fb, a->bs, e)) return 1;
+            out[i] = c ^ e[0]; memmove(a->fb, a->fb + 1, a->bs - 1); a->fb[a->bs - 1] = a->enc ? out[i] : c;
+            if(!((i + 1) & 8191)) ext_check(L);
+        }
+        return 0;
+    }
     for(size_t i = 0; i < n; i++){                                         /* fb = E(khối mã trước), thay dần bằng byte mã */
-        if(!a->have && aes_ecb(a, 1, a->fb, 16, a->fb)) return 1;
+        if(!a->have && aes_ecb(a, 1, a->fb, a->bs, a->fb)) return 1;
         unsigned char c = in[i], x = c ^ a->fb[a->have];
         a->fb[a->have] = a->enc ? x : c; out[i] = x;
-        a->have = (a->have + 1) & 15;
+        a->have = (a->have + 1) & (a->bs - 1);
         if(!((i + 1) & 65535)) ext_check(L);
     }
     return 0;
 }
-/* ECB/CBC trên n byte (chia hết 16). */
+/* ECB/CBC trên n byte (chia hết cỡ khối). */
 static int aes_blocks(lua_State *L, Aes *a, const unsigned char *in, size_t n, unsigned char *out){
+    size_t bs = a->bs;
     for(size_t i = 0, turn = 1; i < n; turn++){
         if(a->mode == M_CBC && a->enc){
-            unsigned char x[16]; xor16(x, in + i, a->fb);
-            if(aes_ecb(a, 1, x, 16, out + i)) return 1;
-            memcpy(a->fb, out + i, 16); i += 16;
+            unsigned char x[16]; for(size_t b = 0; b < bs; b++) x[b] = in[i+b] ^ a->fb[b];
+            if(aes_ecb(a, 1, x, bs, out + i)) return 1;
+            memcpy(a->fb, out + i, bs); i += bs;
             if(!(turn & 4095)) ext_check(L);
             continue;
         }
         size_t m = n - i < AES_CHUNK ? n - i : AES_CHUNK;
         if(aes_ecb(a, a->enc, in + i, m, out + i)) return 1;
-        if(a->mode == M_CBC) for(size_t b = 0; b < m; b += 16){ xor16(out + i + b, out + i + b, b ? in + i + b - 16 : a->fb); }
-        if(a->mode == M_CBC) memcpy(a->fb, in + i + m - 16, 16);
+        if(a->mode == M_CBC){ for(size_t b = 0; b < m; b++) out[i+b] ^= b < bs ? a->fb[b] : in[i+b-bs]; memcpy(a->fb, in + i + m - bs, bs); }
         i += m;
         if(!(turn & 15)) ext_check(L);
     }
@@ -253,7 +278,8 @@ static int l_aes_update(lua_State *L){
     luaL_Buffer B; unsigned char *out = (unsigned char*)luaL_buffinitsize(L, &B, n + 32); size_t w = 0; int bad = 0;
     switch(a->mode){
     case M_CTR: case M_OFB: bad = aes_stream(L, a, in, n, out); w = n; break;
-    case M_CFB: bad = aes_cfb(L, a, in, n, out); w = n; break;
+    case M_CFB: case M_CFB8: bad = aes_cfb(L, a, in, n, out); w = n; break;
+    case M_STREAM: moc_stream(a->alg, &a->own.stream, in, n, out); w = n; break;
     case M_GCM:
         if(!n) break;
         if(!a->ct) gh_pad(a, a->y, a->aad);
@@ -265,12 +291,12 @@ static int l_aes_update(lua_State *L){
         int hold = !a->enc && a->pad;                                     /* giải mã có đệm: luôn giữ lại khối đủ cuối cùng */
         size_t i = 0;
         if(a->have){
-            size_t k = 16 - a->have; if(k > n) k = n;
+            size_t k = a->bs - a->have; if(k > n) k = n;
             memcpy(a->buf + a->have, in, k); a->have += k; i = k;
-            if(a->have == 16 && !(hold && i == n)){ bad = aes_blocks(L, a, a->buf, 16, out); w = 16; a->have = 0; }
+            if(a->have == a->bs && !(hold && i == n)){ bad = aes_blocks(L, a, a->buf, a->bs, out); w = a->bs; a->have = 0; }
         }
         if(!bad && !a->have && n > i){
-            size_t m = (n - i) / 16 * 16; if(hold && m && m == n - i) m -= 16;
+            size_t m = (n - i) / a->bs * a->bs; if(hold && m && m == n - i) m -= a->bs;
             bad = aes_blocks(L, a, in + i, m, out + w); w += m; i += m;
             memcpy(a->buf, in + i, n - i); a->have = n - i;
         } }
@@ -300,20 +326,21 @@ static int l_aes_final(lua_State *L){
         lua_pushliteral(L,""); return 1;
     }
     if(a->mode != M_ECB && a->mode != M_CBC){ lua_pushliteral(L,""); return 1; }
+    size_t bs = a->bs;
     if(a->enc){
-        if(!a->pad){ if(a->have) return aes_fail(L, "wrong final block length: dữ liệu không chia hết cho 16 khi tắt đệm", EVP_CODE(138)); lua_pushliteral(L,""); return 1; }
-        memset(a->buf + a->have, (int)(16 - a->have), 16 - a->have); a->have = 0;
-        if(aes_blocks(L, a, a->buf, 16, out)) return aes_nohost(L);
-        lua_pushlstring(L, (char*)out, 16); return 1;
+        if(!a->pad){ if(a->have) return aes_fail(L, "data not multiple of block length", 101183626); lua_pushliteral(L,""); return 1; }
+        memset(a->buf + a->have, (int)(bs - a->have), bs - a->have); a->have = 0;
+        if(aes_blocks(L, a, a->buf, bs, out)) return aes_nohost(L);
+        lua_pushlstring(L, (char*)out, bs); return 1;
     }
-    if(!a->pad){ if(a->have) return aes_fail(L, "wrong final block length: dữ liệu mã không chia hết cho 16", EVP_CODE(109)); lua_pushliteral(L,""); return 1; }
-    if(a->have != 16) return aes_fail(L, "wrong final block length: dữ liệu mã rỗng hoặc không chia hết cho 16", EVP_CODE(109));
-    if(aes_blocks(L, a, a->buf, 16, out)) return aes_nohost(L);
+    if(!a->pad){ if(a->have) return aes_fail(L, "wrong final block length", 101077101); lua_pushliteral(L,""); return 1; }
+    if(a->have != bs) return aes_fail(L, "wrong final block length", 101077101);
+    if(aes_blocks(L, a, a->buf, bs, out)) return aes_nohost(L);
     a->have = 0;
-    unsigned p = out[15], bad = p == 0 || p > 16;
-    for(unsigned i = 0; !bad && i < p; i++) bad = out[15-i] != p;
-    if(bad) return aes_fail(L, "bad decrypt: sai khoá, IV hoặc dữ liệu", EVP_CODE(100));
-    lua_pushlstring(L, (char*)out, 16 - p); return 1;
+    unsigned p = out[bs-1], bad = p == 0 || p > bs;
+    for(unsigned i = 0; !bad && i < p; i++) bad = out[bs-1-i] != p;
+    if(bad) return aes_fail(L, "bad decrypt", 101077092);
+    lua_pushlstring(L, (char*)out, bs - p); return 1;
 }
 static int l_aes_get_tag(lua_State *L){
     Aes *a = aes_check(L); lua_Integer n = luaL_checkinteger(L,2);
@@ -567,7 +594,7 @@ static void ext_natives(lua_State *L){
     for(int i = 0; u_consts[i].n; i++){ lua_pushinteger(L, u_consts[i].v); lua_setfield(L,-2,u_consts[i].n); }
     lua_setfield(L,-2,"unix");
     lua_createtable(L, 6, 0);
-    for(int i = 0; i < 6; i++){ lua_createtable(L,0,3); lua_pushstring(L,hash_algs[i].name); lua_setfield(L,-2,"name"); lua_pushinteger(L,hash_algs[i].size); lua_setfield(L,-2,"size");
+    for(int i = 0; i < (int)(sizeof hash_algs / sizeof *hash_algs); i++){ lua_createtable(L,0,3); lua_pushstring(L,hash_algs[i].name); lua_setfield(L,-2,"name"); lua_pushinteger(L,hash_algs[i].size); lua_setfield(L,-2,"size");
         lua_pushinteger(L,hash_algs[i].block); lua_setfield(L,-2,"block"); lua_rawseti(L,-2,i+1); }
     lua_setfield(L,-2,"hashes");
     lua_pushvalue(L,-1); lua_rawsetp(L, LUA_REGISTRYINDEX, &key);

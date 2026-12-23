@@ -296,10 +296,9 @@ static time_t l_checktime (lua_State *L, int arg) {
 
 
 static int os_date (lua_State *L) {
-  size_t slen;
-  const char *s = luaL_optlstring(L, 1, "%c", &slen);
+  const char *s = luaL_optstring(L, 1, "%c");
   time_t t = luaL_opt(L, l_checktime, 2, time(NULL));
-  const char *se = s + slen;  /* 's' end */
+  const char *se = s + strlen(s);  /* 's' end. XtouchPR: at a NUL, as in the original */
   struct tm tmr, *stm;
   if (*s == '!') {  /* UTC? */
     stm = l_gmtime(&t, &tmr);
