@@ -15,16 +15,9 @@ private func hbImage(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?) -> C
     return CGImage(width: Int(w), height: Int(h), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Int(w) * 4, space: space,
                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent)
 }
-private func hbJPEG(_ image: CGImage, _ quality: Double) -> Data? {
-    let data = NSMutableData()
-    guard let dest = CGImageDestinationCreateWithData(data, "public.jpeg" as CFString, 1, nil) else { return nil }
-    CGImageDestinationAddImage(dest, image, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
-    return CGImageDestinationFinalize(dest) ? data as Data : nil
-}
-
 @_cdecl("moc_host_encode_jpeg")
 func moc_host_encode_jpeg(_ w: Int32, _ h: Int32, _ rgba: UnsafePointer<UInt8>?, _ quality: Double, _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?, _ outn: UnsafeMutablePointer<Int>?) -> Int32 {
-    guard let image = hbImage(w, h, rgba), let data = hbJPEG(image, min(1, max(0, quality))), !data.isEmpty, let p = malloc(data.count) else { return 1 }
+    guard let rgba, let image = borrowedImage(rgba, Int(w), Int(h)), let data = UIImage(cgImage: image).jpegData(compressionQuality: CGFloat(min(1, max(0, quality)))), !data.isEmpty, let p = malloc(data.count) else { return 1 }
     data.copyBytes(to: p.assumingMemoryBound(to: UInt8.self), count: data.count)
     out?.pointee = p.assumingMemoryBound(to: UInt8.self)
     outn?.pointee = data.count

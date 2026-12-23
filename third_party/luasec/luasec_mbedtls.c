@@ -25,7 +25,7 @@
 #include "mbedtls/x509_crt.h"
 #include "psa/crypto.h"
 #include <stddef.h>
-#ifdef SOCKET_POLL                                                   /* private to usocket.c: keep in step with it */
+#ifndef SOCKET_SELECT                                                /* the condition of usocket.c, where these are private: another flag for "writable" means waiting for ever once the send buffer is full */
 #include <poll.h>
 #define WAITFD_R POLLIN
 #define WAITFD_W POLLOUT

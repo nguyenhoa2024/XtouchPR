@@ -17,6 +17,7 @@ class H(BaseHTTPRequestHandler):
         if self.command != 'HEAD': self.wfile.write(body)
     def chunk(self, b): self.wfile.write(b'%x\r\n' % len(b) + b + b'\r\n'); self.wfile.flush()
     def go(self):
+        if self.path == '/late': time.sleep(0.5)              # the sender's buffers fill up meanwhile
         n = int(self.headers.get('Content-Length') or 0); body = self.rfile.read(n) if n else b''
         if 'chunked' in (self.headers.get('Transfer-Encoding') or ''):
             while True:

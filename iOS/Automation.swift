@@ -654,6 +654,22 @@ func moc_host_ocr_detail(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
     recognizeFrame(rgba, w, h, orientation, true, out, cap, languages)
 }
 
+#if os(iOS)
+/// The languages Vision offers for a level never change while the application runs; asking takes milliseconds.
+private enum OCRLanguages {
+    private static let lock = NSLock()
+    private static var lists = [Int: [String]]()
+    static func known(to request: VNRecognizeTextRequest) -> [String]? {
+        lock.lock(); defer { lock.unlock() }
+        let level = request.recognitionLevel.rawValue
+        if let list = lists[level] { return list }
+        let list = try? request.supportedRecognitionLanguages()
+        if let list, !list.isEmpty { lists[level] = list }
+        return list
+    }
+}
+#endif
+
 private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32,
                             _ orientation: Int32, _ detail: Bool,
                             _ out: UnsafeMutablePointer<CChar>?, _ cap: Int,
@@ -661,6 +677,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     #if os(iOS)
     guard let rgba, let out, w > 0, h > 0, cap > 1 else { return 1 }
     let fast = orientation & 256 != 0, correct = !detail || orientation & 512 != 0, turn = orientation & 255       // flags of ocr_text: level = "fast", correction = true
+    let tongue = orientation & 1024 == 0                                // the language of every line: tens of milliseconds a screen, ocr_text does not show it
     let cs = CGColorSpaceCreateDeviceRGB()
     guard let ctx = CGContext(data: UnsafeMutableRawPointer(mutating: rgba),
                               width: Int(w), height: Int(h), bitsPerComponent: 8,
@@ -671,7 +688,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     req.recognitionLevel = fast ? .fast : .accurate
     req.usesLanguageCorrection = correct                                // off for ocr_text: the same letters and confidences as in the original
     // Keep Vision's defaults if discovery fails or returns no languages.
-    if let supported = try? req.supportedRecognitionLanguages(), !supported.isEmpty {
+    if let supported = OCRLanguages.known(to: req), !supported.isEmpty {
         func primary(_ tag: String) -> String {
             String(tag.prefix { $0 != "-" && $0 != "_" }).lowercased()
         }
@@ -724,7 +741,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
             let right = observation.bottomRight.x * width, lower = (1 - observation.bottomRight.y) * height
             let normalized = ["x": box.minX, "y": top, "w": box.width, "h": box.height]
             return ["text": candidate.string, "confidence": candidate.confidence,
-                    "language": NLLanguageRecognizer.dominantLanguage(for: candidate.string)?.rawValue ?? "und",
+                    "language": tongue ? NLLanguageRecognizer.dominantLanguage(for: candidate.string)?.rawValue ?? "und" : "",
                     "normalized": normalized, "x": Int(left), "y": Int(upper), "w": max(0, Int(right - left)), "h": max(0, Int(lower - upper))]
         }
         guard JSONSerialization.isValidJSONObject(rows), let json = try? JSONSerialization.data(withJSONObject: rows), json.count < cap else { return 1 }

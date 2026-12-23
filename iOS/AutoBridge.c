@@ -4024,7 +4024,8 @@ static int l_img_binaryzation(lua_State *L){
         }
     }
     Img *im=img_live(L,1); im->dark_fg=white; im->opaque=1;
-    int np=im->w*im->h; unsigned char *d=im->rgba; const unsigned char on=white?0:255;
+    int np=im->w*im->h; unsigned char *d=im->rgba; unsigned char four[16][16];                 /* four pixels for every pattern of four hits */
+    for(int i=0;i<16;i++) for(int k=0;k<4;k++){ memset(four[i]+4*k,(i>>k&1)!=white?255:0,3); four[i][4*k+3]=255; }
     for(int i=0;i<np;i+=16,d+=64){
         if(!(i&65535) && stop_now()) return stop_error(L);
         int c=np-i<16?np-i:16; unsigned hit=0;
@@ -4033,7 +4034,7 @@ static int l_img_binaryzation(lua_State *L){
             unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET) for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); if(!cf_hit(r+k,d+4*b)) m&=~(1u<<b); }
             hit|=m;
         }
-        for(int k=0;k<c;k++){ d[4*k]=d[4*k+1]=d[4*k+2]=hit>>k&1?on:(unsigned char)~on; d[4*k+3]=255; }
+        if(c==16) for(int k=0;k<4;k++) memcpy(d+16*k,four[hit>>4*k&15],16); else for(int k=0;k<c;k++) memcpy(d+4*k,four[hit>>k&1],4);
     }
     lua_settop(L,1); return 1;
 }
@@ -7091,6 +7092,7 @@ extern int (moc_host_image_to_album)(int w, int h, const unsigned char *rgba, ch
 extern int (moc_host_qr_decode)(int w, int h, const unsigned char *rgba, char *out, size_t cap) __attribute__((weak));
 static int l_hb_img_jpeg(lua_State *L){
     Img *im = img_live(L,1); double q = luaL_checknumber(L,2); unsigned char *out = NULL; size_t n = 0;
+    if(!(q >= 0 && q <= 1)) q = 1;                                       /* 80, 100 or -1: the best quality, as in the original */
     if(!moc_host_encode_jpeg){ lua_pushnil(L); lua_pushliteral(L,"jpeg_data: chỉ có trên iOS (ImageIO)"); return 2; }
     OwnBox *ob = ownbox_new(L); unsigned char *tmp; const unsigned char *px = img_multiplied(L, im, &tmp); int rc = moc_host_encode_jpeg(im->w, im->h, px, q, &out, &n); free(tmp); ob->p = out;
     if(rc || !out){ lua_pushnil(L); lua_pushliteral(L,"jpeg_data: mã hoá JPEG thất bại"); return 2; }

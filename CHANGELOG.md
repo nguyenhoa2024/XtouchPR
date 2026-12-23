@@ -4,6 +4,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.14
 
+- **Gửi dữ liệu lớn qua HTTPS bằng `ssl.https`, `https`, websocket TLS chạy được**: từ khoảng 130 KB trở lên kết nối đứng tới hết thời gian chờ rồi báo `wantwrite` hoặc `closed` (tải ảnh lên máy chủ nhận chữ hỏng). Nay 2 MB đi trong 0,1 giây như bản gốc.
+- `jpeg_data` với chất lượng âm là chất lượng tốt nhất, như bản gốc.
 - **So nhóm lệnh sửa và xoá tệp với bản gốc** (24-12-2026; hơn 1.900 dòng kết quả, chỉ dùng tệp thử):
   - `file.zip` nhận `{ {thư_mục, "tên"} }`, `{ {tệp} }`, danh sách có ô trống, tên bắt đầu bằng `/` hoặc `../`; liên kết trong thư mục được nén theo nội dung (trước đây bị bỏ sót); tệp tạo ra có quyền 0755;
   - `file.unzip` báo lỗi khi tệp nén bị cắt cụt (**trước đây báo thành công dù thiếu tệp**); thiếu mật khẩu hay sai mật khẩu báo `File is password protected`, `Invalid password` và không để lại thư mục;
@@ -11,6 +13,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   - `file.copy`, `file.move` có thêm chế độ `merge-overwrite`, thay tệp bằng thư mục và ngược lại khi có `overwrite`, gộp thư mục con vào thư mục cha; chế độ lạ là lỗi như bản gốc;
   - `file.insert_lines` với danh sách rỗng thêm một dòng trống; nội dung `nil`, `true` được ghi thành chữ; `io.open(…, "a+")` đọc từ cuối tệp; `file.touch(p, nil, giờ)`; `~` là `/var/root`;
   - câu báo lỗi của `file.copy/move/remove/mkdir_p/chdir`, `plist.write`, `os.setenv` theo bản gốc.
+- `png_data`, `jpeg_data`, `binaryzation` và nhận chữ mức `fast` nhanh hơn: dùng bộ mã hoá hai luồng của UIKit như bản gốc, bỏ bước đoán ngôn ngữ từng dòng mà `ocr_text` không trả về.
 
 ## 0.14 (build 13) — 2026-12-23
 
