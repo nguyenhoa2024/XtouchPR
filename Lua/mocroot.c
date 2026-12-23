@@ -8,10 +8,13 @@
 #include <signal.h>
 #include <string.h>
 #include <sys/param.h>
+#include <sys/resource.h>
 #include <time.h>
 #ifdef __APPLE__
 extern ssize_t listxattr(const char *path, char *list, size_t size, int options);       /* <sys/xattr.h>, declared here: the header set used to check this file lacks it */
 extern int removexattr(const char *path, const char *name, int options);
+extern ssize_t getxattr(const char *path, const char *name, void *value, size_t size, uint32_t position, int options);
+extern int setxattr(const char *path, const char *name, const void *value, size_t size, uint32_t position, int options);
 #define XA_LIST(p, b, n) listxattr(p, b, n, 1)               /* XATTR_NOFOLLOW */
 #define XA_REMOVE(p, k) removexattr(p, k, 1)
 #else
@@ -103,7 +106,7 @@ static void remember(const char *p) {                        /* the helper has j
 static int ask(MocRootRequest *q) {
     int e = errno; char full[2][MOC_PATH_MAX]; const char **in[2] = {&q->p, &q->q};
     if (!usable()) return -1;
-    for (int i = 0; i < (q->op == MR_SYMLINK ? 1 : 2); i++) if (*in[i] && **in[i] != '/') {
+    for (int i = 0; i < (q->op == MR_SYMLINK || q->op == MR_MARK ? 1 : 2); i++) if (*in[i] && **in[i] != '/') {
         if (!**in[i]) { errno = ENOENT; q->r = -1; return 0; }
         size_t n; if (!getcwd(full[i], MOC_PATH_MAX) || (n = strlen(full[i])) + strlen(*in[i]) + 2 > MOC_PATH_MAX) { errno = e; return -1; }
         if (n > 1) full[i][n++] = '/';
@@ -255,12 +258,18 @@ int moc_root_kill(pid_t pid, int sig) {
     if (ask(&q)) return pid == -1 ? kill(pid, sig) : -1;
     return (int)q.r;
 }
+int moc_root_priority(int which, id_t who, int value) {
+    int r = setpriority(which, who, value); if (r == 0 || !refused()) return r;
+    MocRootRequest q = {.op = MR_PRIORITY, .a = which, .b = who, .c = value};
+    return ask(&q) ? -1 : (int)q.r;
+}
 #ifdef __APPLE__
 extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *out, int size);         /* <libproc.h> is not part of the iOS SDK */
 extern int proc_pidfdinfo(int pid, int fd, int flavor, void *out, int size);
 extern int proc_pid_rusage(int pid, int flavor, void *out);
 int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
     if (kind == 2) return proc_pid_rusage(pid, flavor, out) ? -1 : size;
+    if (kind == 3) { int (*messages)(void *, uint32_t); *(void **)&messages = dlsym(RTLD_DEFAULT, "proc_kmsgbuf"); if (!messages) { errno = ENOTSUP; return -1; } return messages(out, (uint32_t)size); }
     return kind ? proc_pidfdinfo(pid, (int)arg, flavor, out, size) : proc_pidinfo(pid, flavor, arg, out, size);
 }
 #else
@@ -270,6 +279,42 @@ int moc_root_proc(int kind, int pid, int flavor, uint64_t arg, void *out, int si
     errno = 0; int r = moc_proc_call(kind, pid, flavor, arg, out, size); if (r > 0 || !refused()) return r;
     MocRootRequest q = {.op = MR_PROC, .a = pid, .b = flavor, .c = (int64_t)arg, .d = (int64_t)kind << 32 | (out ? size : 0), .out = out, .room = out ? (size_t)size : 0};
     return ask(&q) ? r : (int)q.r;
+}
+ssize_t moc_mark(int op, const char *p, const char *key, void *b, size_t n, int64_t flags, int link) {
+#ifdef __APPLE__
+    struct stat s; uint32_t is; int how = link ? 1 : 0;      /* XATTR_NOFOLLOW */
+    switch (op) {
+        case 'l': return listxattr(p, b, n, how);
+        case 'p': return getxattr(p, key, b, n, 0, how);
+        case 'w': return setxattr(p, key, b, n, 0, how);
+        case 'd': return removexattr(p, key, how);
+        case 'r': if (link ? lstat(p, &s) : stat(p, &s)) return -1;
+            is = s.st_flags; if (n < sizeof is) break;
+            memcpy(b, &is, sizeof is); return sizeof is;
+        case 'f': return link ? lchflags(p, (uint32_t)flags) : chflags(p, (uint32_t)flags);
+        default: errno = EINVAL; return -1;
+    }
+    errno = ERANGE; return -1;
+#else
+    (void)flags;
+    switch (op) {
+        case 'l': return link ? llistxattr(p, b, n) : listxattr(p, b, n);
+        case 'p': return link ? lgetxattr(p, key, b, n) : getxattr(p, key, b, n);
+        case 'w': return link ? lsetxattr(p, key, b, n, 0) : setxattr(p, key, b, n, 0);
+        case 'd': return link ? lremovexattr(p, key) : removexattr(p, key);
+        default: errno = ENOTSUP; return -1;
+    }
+#endif
+}
+ssize_t moc_fs_mark(int op, const char *p, const char *key, void *b, size_t n, int64_t flags, int link) {
+    MOC_P1(p); if (!shut_out(p)) { ssize_t r = moc_mark(op, p, key, b, n, flags, link); if (r != -1 || !refused()) return r; }
+    char text[8300]; size_t used = 0, k = strlen(key);       /* the value in hexadecimal, a new line, the name */
+    if (op == 'w') { if (n > 4000) { errno = E2BIG; return -1; } for (; used < n; used++) snprintf(text + 2 * used, 3, "%02x", ((unsigned char *)b)[used]); }
+    if (2 * used + k + 2 > sizeof text) { errno = ENAMETOOLONG; return -1; }
+    text[2 * used] = '\n'; memcpy(text + 2 * used + 1, key, k + 1);
+    int out = op == 'l' || op == 'p' || op == 'r';
+    MocRootRequest q = {.op = MR_MARK, .p = p, .q = text, .a = op, .b = link, .c = flags, .d = out ? (int64_t)(n < 60000 ? n : 60000) : 0, .out = out ? b : NULL, .room = out ? n : 0};
+    return ask(&q) ? -1 : (ssize_t)q.r;
 }
 int moc_no_xattrs(const char *p) {
     ssize_t n = XA_LIST(p, NULL, 0); char *b; int e = 0;

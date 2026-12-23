@@ -370,7 +370,7 @@ static int batch(void *ctx, const void *data, size_t n){
 }
 static void perform(const Ask *k, const char *p, const char *q){
     char text[4200]; const void *data = NULL; size_t n = 0; int64_t r = 0; int e = 0, fd = -1; union { struct stat s; struct statvfs v; } u; MocTree t = {.stop = stop_tree};
-    if(k->op != MR_ID && k->op != MR_KILL && k->op != MR_PROC && (!p || (k->op != MR_CALL && *p != '/'))){ answer(DONE, -1, p && !*p ? ENOENT : EINVAL, NULL, 0, -1); return; }
+    if(k->op != MR_ID && k->op != MR_KILL && k->op != MR_PROC && k->op != MR_PRIORITY && (!p || (k->op != MR_CALL && *p != '/'))){ answer(DONE, -1, p && !*p ? ENOENT : EINVAL, NULL, 0, -1); return; }
     if((k->op == MR_RENAME || k->op == MR_LINK || k->op == MR_SYMLINK || k->op == MR_TREE_COPY || k->op == MR_COPY_FILE) && !q){ answer(DONE, -1, EINVAL, NULL, 0, -1); return; }
     if(once(k)) answer(BEGUN, 0, 0, NULL, 0, -1);
     errno = 0;
@@ -413,6 +413,14 @@ static void perform(const Ask *k, const char *p, const char *q){
             r = moc_proc_call((int)(k->d >> 32), (int)k->a, (int)k->b, (uint64_t)k->c, size ? room.b : NULL, size); if(size && r > 0){ data = room.b; n = r < size ? (size_t)r : (size_t)size; }
             break; }
         case MR_NO_XATTRS: errno = e = moc_no_xattrs(p); r = e ? -1 : 0; break;
+        case MR_MARK: {                                                         /* q: a value in hexadecimal, a new line, the name of the attribute */
+            static char room[60000]; const char *name = q ? strchr(q, '\n') : NULL; size_t in = name ? (size_t)(name - q) / 2 : 0, most = k->d < 0 ? 0 : k->d > (int64_t)sizeof room ? sizeof room : (size_t)k->d;
+            if(!name || in > sizeof room){ r = -1; errno = EINVAL; break; }
+            for(size_t i = 0; i < in; i++){ unsigned v = 0; if(sscanf(q + 2 * i, "%2x", &v) != 1) v = 0; room[i] = (char)v; }
+            r = moc_mark((int)k->a, p, name + 1, room, k->a == 'w' ? in : most, k->c, (int)k->b);
+            if(most && r > 0){ data = room; n = (size_t)r; }
+            break; }
+        case MR_PRIORITY: r = setpriority((int)k->a, (id_t)k->b, (int)k->c); break;
         case MR_TREE_REMOVE: e = moc_tree_remove(p, (int)k->a, &t); goto tree;
         case MR_TREE_ATTR: e = moc_tree_attr(p, (int)k->a, (mode_t)k->b, (uid_t)k->c, (gid_t)k->d, &t); goto tree;
         case MR_TREE_COPY: e = moc_tree_copy(p, q, (uid_t)k->a, (gid_t)k->b, &t); goto tree;

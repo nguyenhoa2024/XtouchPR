@@ -327,7 +327,7 @@ int main(void){
         "local s=table.deep_print({b={1,2},a='x'}) assert(s:find('a = \"x\"',1,true) and s:find('[1] = 1',1,true))\n"
         "local cyc={} cyc.me=cyc assert(table.deep_print(cyc):find('me = \"table: 0x',1,true))\n"
         "assert(select('#', nLog('a',1))==0)\n"
-        "local e1,m1=string.aes128_encrypt('x','k') assert(e1==nil and type(m1)=='string')\n"
+        "assert(#string.aes128_encrypt('x','k')==16)\n"
         "local g1,m2=string.from_gbk('\\xC4\\xE3') assert(g1==nil and type(m2)=='string')\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover proc/print LỖI: %s\n", out); return 1; }
     rc = moc_auto_run("assert(proc_get('k')=='v2' and proc_queue_pop('q')=='b' and proc_queue_pop('q')=='')\n"
@@ -340,15 +340,15 @@ int main(void){
     rc = moc_auto_run_ex("local a=utils.launch_args() assert(#a==3 and a[1]==1 and a[2]==json.null and a[3]==json.null, 'null: '..#a)",
                          "[1,null,null]", 0, out, sizeof out);
     if(rc){ fprintf(stderr,"apicover launch null LỖI: %s\n", out); return 1; }
-    /* R3-01 / R3-09 / R3-07: run_loop lồng trong callback -> lỗi (không treo); thread.wait từ coroutine lồng -> lỗi;
+    /* R3-01 / R3-09 / R3-07: run_loop lồng trong callback -> lỗi (không treo); thread.wait in a coroutine of the script does not hang;
        merge toạ độ cực trị -> không làm gì (không tràn số có dấu) */
     rc = moc_auto_run(
         "local r1 timer.after(0, function() local ok,e=pcall(thread.run_loop) r1 = (not ok) and tostring(e) end)\n"
         "thread.dispatch(function() end) thread.run_loop() assert(r1 and r1:find('đang chạy',1,true), tostring(r1))\n"
         "local target = thread.dispatch(function() sys.msleep(5) end) local r2\n"
         "thread.dispatch(function() local co=coroutine.create(function() return thread.wait(target) end)\n"
-        "  local ok,e=coroutine.resume(co) r2 = (not ok) and tostring(e) end)\n"
-        "thread.run_loop() assert(r2 and r2:find('lồng',1,true), tostring(r2))\n"
+        "  local ok,e=coroutine.resume(co) r2 = ok and e end)\n"
+        "thread.run_loop() assert(r2==0, tostring(r2))\n"                      /* waiting in a coroutine of the script gives control and a 0 to its resumer, as in the original */
         "local a, b = image.new(3,3), image.new(3,3,string.rep('\\255\\0\\0\\255', 9))\n"
         "assert(a:merge(b, math.mininteger, 1)==a and a:merge(b, math.maxinteger, 1)==a)\n"
         "assert(image.merge(a, b, 1, math.mininteger)==a and image.merge(a, b, 1, math.maxinteger)==a)\n"

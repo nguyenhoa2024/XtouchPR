@@ -469,3 +469,29 @@ static void test_fence(const char *target){
     fprintf(stderr, "TEST FENCE: refused to touch %s\n", target); fflush(NULL); _exit(97);
 }
 __attribute__((constructor)) static void test_fence_on(void){ moc_test_fence = test_fence; }
+
+#if defined(__linux__) && __has_include(<openssl/evp.h>)
+#include <dlfcn.h>
+#include <openssl/evp.h>
+/* The handbook runner does not link libcrypto. Keep the extlibs runner's strong hook. */
+__attribute__((weak)) int moc_host_aes_ecb(int enc, const unsigned char *key, size_t kl,
+                                          const unsigned char *in, size_t n, unsigned char *out) {
+    void *lib = dlopen("libcrypto.so", RTLD_LOCAL | RTLD_NOW);
+    if (!lib) return 1;
+#define LOAD(fn) __typeof__(&fn) p_##fn = dlsym(lib, #fn)
+    LOAD(EVP_CIPHER_CTX_new); LOAD(EVP_CIPHER_CTX_free); LOAD(EVP_CipherInit_ex);
+    LOAD(EVP_CIPHER_CTX_set_padding); LOAD(EVP_CipherUpdate);
+#undef LOAD
+    const EVP_CIPHER *(*cipher)(void) = dlsym(lib, kl==16 ? "EVP_aes_128_ecb" : kl==24 ? "EVP_aes_192_ecb" : "EVP_aes_256_ecb");
+    int w=0, ok=0;
+    if (cipher && p_EVP_CIPHER_CTX_new && p_EVP_CIPHER_CTX_free && p_EVP_CipherInit_ex &&
+        p_EVP_CIPHER_CTX_set_padding && p_EVP_CipherUpdate && n<=INT_MAX && n%16==0) {
+        EVP_CIPHER_CTX *ctx=p_EVP_CIPHER_CTX_new();
+        ok=ctx && p_EVP_CipherInit_ex(ctx,cipher(),NULL,key,NULL,enc) &&
+           p_EVP_CIPHER_CTX_set_padding(ctx,0) && p_EVP_CipherUpdate(ctx,out,&w,in,(int)n) && w==(int)n;
+        p_EVP_CIPHER_CTX_free(ctx);
+    }
+    dlclose(lib);
+    return !ok;
+}
+#endif

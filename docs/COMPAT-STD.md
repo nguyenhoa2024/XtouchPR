@@ -7,6 +7,13 @@ Commands run through the first shell found: `/var/jb/bin/sh`, `/var/jb/usr/bin/s
 
 Built-in shell: `;` `&&` `||` `|` `!` `( )` `{ }`, quotes, `$VAR` `${VAR:-x}` `$(…)` `$((…))` `$?`, `*` `?` `[…]`, `>` `>>` `<` `2>` `2>&1` `&>`, `if` `while` `until` `for`. Not available: functions, `case`, here-documents, job control; a pipeline runs one command after the other.
 Commands: `: true false echo printf exit break continue cd pwd export unset env set test [ sleep cat ls mkdir rmdir rm cp mv ln touch chmod chown head tail wc grep egrep fgrep sort uniq tee seq basename dirname date find which command uname id whoami hostname sync md5sum sha1sum sha256sum kill killall ps uiopen open uicache unzip sh bash`, then programs in `PATH`.
+Programs of `std_more.lua` (options, messages and exit codes of GNU coreutils, util-linux, gzip and debianutils; those only Darwin has as on Darwin; compared with real ones by `tests/shell_compare.py`):
+- text: `fmt expand unexpand join pr ptx csplit shuf tsort numfmt factor jot dir vdir diff3 sdiff`; checksums and encodings: `sum md5sum sha1sum sha224sum sha256sum sha384sum sha512sum b2sum base32 basenc`
+- compressed files: `zcat zgrep zegrep zfgrep zcmp zdiff zless zmore znew zforce compress uncompress funzip zipinfo`, `xz unxz xzcat lzma unlzma lzcat` (liblzma of the system)
+- files: `dd truncate shred link unlink mkfifo mknod chgrp chflags xattr pathchk tempfile locate updatedb run-parts savelog`; the database of `locate` is `1ferver/caches/locatedb`, made by `updatedb`
+- system: `umask printenv arch machine nproc hostid hostinfo pagesize getconf groups logname who w users pinky last stdbuf renice taskpolicy wait4path getent getopt dmesg memory_pressure sw_vers halt shutdown`, terminal: `clear reset tput stty tty dircolors`
+- `openssl`: `dgst` (md5, sha1, sha2, HMAC), `enc` (AES cbc ecb ctr cfb ofb, `-K -iv`, passwords with `-md -pbkdf2 -iter -S`), `base64`, `rand`, `version`
+- Differences: `chroot` and devices of `mknod` are refused, `ptx` and `sdiff` have no `-G -O -T` and `-o`, `openssl` knows no other algorithm, `stty` accepts settings without a terminal, `renice` leaves the script's own process alone, `umask` lasts until the end of the command line. `halt` and `shutdown` turn the device off, `shutdown -r` restarts it.
 `rm` and `sys.rm_rf` treat an empty path as "No such file or directory" and, as rm(1), do nothing with names that end in `.` or `..`. `uicache` asks TrollStore for a refresh (docs/ROOT-SYSTEM.md; SpringBoard restarts). `grep` has no groups or alternatives.
 
 ## Root

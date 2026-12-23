@@ -124,7 +124,7 @@ static int l_crc32(lua_State *L) {
 /* ---------- LZMA: liblzma is in every iOS (/usr/lib/liblzma.5.dylib) but not in the SDK, so its stable public ABI (lzma/base.h, lzma/container.h, public domain) is declared here ---------- */
 typedef struct { const uint8_t *next_in; size_t avail_in; uint64_t total_in; uint8_t *next_out; size_t avail_out; uint64_t total_out; const void *allocator; void *internal; void *r1, *r2, *r3, *r4; uint64_t i1, i2; size_t i3, i4; int e1, e2; } LzStream;
 enum { LZ_OK = 0, LZ_END = 1, LZ_RUN = 0, LZ_FINISH = 3 };
-static struct { int ready; int (*encoder)(LzStream *, const void *), (*decoder)(LzStream *, uint64_t, uint32_t), (*code)(LzStream *, int); unsigned char (*preset)(void *, uint32_t); void (*end)(LzStream *); } LZ;
+static struct { int ready; int (*encoder)(LzStream *, const void *), (*decoder)(LzStream *, uint64_t, uint32_t), (*code)(LzStream *, int); unsigned char (*preset)(void *, uint32_t); void (*end)(LzStream *); int (*easy)(LzStream *, uint32_t, int); } LZ;
 static pthread_once_t lz_once = PTHREAD_ONCE_INIT;
 static void lz_load(void) {
 #ifdef __APPLE__
@@ -134,12 +134,12 @@ static void lz_load(void) {
 #endif
     if (!h) return;
     *(void **)&LZ.encoder = dlsym(h, "lzma_alone_encoder"); *(void **)&LZ.decoder = dlsym(h, "lzma_auto_decoder"); *(void **)&LZ.code = dlsym(h, "lzma_code");
-    *(void **)&LZ.preset = dlsym(h, "lzma_lzma_preset"); *(void **)&LZ.end = dlsym(h, "lzma_end");
+    *(void **)&LZ.preset = dlsym(h, "lzma_lzma_preset"); *(void **)&LZ.end = dlsym(h, "lzma_end"); *(void **)&LZ.easy = dlsym(h, "lzma_easy_encoder");
     LZ.ready = LZ.encoder && LZ.decoder && LZ.code && LZ.preset && LZ.end;
 }
 typedef struct { LzStream s; int open; char *buf; } Lz;
 static int lz_gc(lua_State *L) { Lz *z = luaL_checkudata(L, 1, "moc.std.lzma"); if (z->open) { LZ.end(&z->s); z->open = 0; } free(z->buf); z->buf = NULL; return 0; }
-static int lz_run(lua_State *L, int decode) {
+static int lz_run(lua_State *L, int decode, int file) {          /* file: the .xz format, when reading also several streams one behind the other */
     size_t n; const char *s = luaL_checklstring(L, 1, &n); lua_Integer level = decode ? 0 : luaL_optinteger(L, 2, 6);
     pthread_once(&lz_once, lz_load);
     if (!LZ.ready) { lua_pushnil(L); lua_pushliteral(L, "liblzma is not available on this system"); return 2; }
@@ -147,7 +147,8 @@ static int lz_run(lua_State *L, int decode) {
     if (luaL_newmetatable(L, "moc.std.lzma")) { lua_pushcfunction(L, lz_gc); lua_setfield(L, -2, "__gc"); }
     lua_setmetatable(L, -2);
     int r; union { unsigned char b[1024]; uint64_t align; } opt; memset(&opt, 0, sizeof opt);
-    if (decode) r = LZ.decoder(&z->s, UINT64_MAX, 0);
+    if (decode) r = LZ.decoder(&z->s, UINT64_MAX, file ? 8 : 0);
+    else if (file) { if (!LZ.easy) { lua_pushnil(L); lua_pushliteral(L, "liblzma is not available on this system"); return 2; } r = LZ.easy(&z->s, (uint32_t)level, 4); }
     else { if (level < 0 || level > UINT32_MAX || LZ.preset(opt.b, (uint32_t)level)) { lua_pushnil(L); lua_pushliteral(L, ""); return 2; } r = LZ.encoder(&z->s, opt.b); }
     z->open = 1;
     if (r != LZ_OK) { lua_pushnil(L); lua_pushfstring(L, "%d", r); return 2; }
@@ -160,19 +161,21 @@ static int lz_run(lua_State *L, int decode) {
         size_t part = z->s.avail_in;
         r = LZ.code(&z->s, act); z->s.avail_in += in - part; len = cap - z->s.avail_out;
         if (r == LZ_END) break;
-        if (r != LZ_OK && !(r == 10 && !z->s.avail_out)) { if (r == 10 && act == LZ_RUN) { act = LZ_FINISH; continue; } lua_pushnil(L); lua_pushfstring(L, "%d;%d", r, act); return 2; }
+        if (r != LZ_OK && !(r == 10 && !z->s.avail_out)) { if (r == 10 && act == LZ_RUN) { act = LZ_FINISH; continue; } lua_pushnil(L); lua_pushfstring(L, "%d;%d", r, act); if (!file) return 2; lua_pushlstring(L, z->buf, len); return 3; }
         if (!z->s.avail_out) { if (cap > INFLATE_MAX * 2) { lua_pushnil(L); lua_pushliteral(L, "result too large"); return 2; } cap *= 2; }
         else if (!z->s.avail_in) act = LZ_FINISH;
         moc_lua_poll(L);
     }
     lua_pushlstring(L, z->buf, len); return 1;
 }
-static int l_lzma(lua_State *L) { return lz_run(L, 0); }
-static int l_unlzma(lua_State *L) { return lz_run(L, 1); }
+static int l_lzma(lua_State *L) { return lz_run(L, 0, 0); }
+static int l_unlzma(lua_State *L) { return lz_run(L, 1, 0); }
+static int l_xz(lua_State *L) { return lz_run(L, 0, 1); }
+static int l_unxz(lua_State *L) { return lz_run(L, 1, 1); }
 
 extern int luaopen_cjson(lua_State *L), luaopen_cjson_safe(lua_State *L);   /* std_cjson.c */
 void moc_std_libs(lua_State *L) {
     static const luaL_Reg fns[] = {{"cjson", luaopen_cjson}, {"cjson_safe", luaopen_cjson_safe}, {"lfs", luaopen_lfs}, {"bit32", luaopen_bit32}, {"zlib", luaopen_zlib},
-        {"deflate", l_deflate}, {"inflate", l_inflate}, {"crc32", l_crc32}, {"lzma", l_lzma}, {"unlzma", l_unlzma}, {NULL, NULL}};
+        {"deflate", l_deflate}, {"inflate", l_inflate}, {"crc32", l_crc32}, {"lzma", l_lzma}, {"unlzma", l_unlzma}, {"xz", l_xz}, {"unxz", l_unxz}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 }

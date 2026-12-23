@@ -21,4 +21,5 @@ void moc_std_posix(lua_State *L);                            /* std_posix.c: lua
 void moc_std_libs(lua_State *L);                             /* std_libs.c: cjson, lfs, bit32, zlib, lzma */
 void moc_std_rsa(lua_State *L);                              /* std_rsa.c */
 void moc_std_proc(lua_State *L);                             /* std_proc.c: processes, signals, popen */
+void moc_std_more(lua_State *L);                             /* std_more.c: what the programs of std_more.lua ask the system */
 #endif

@@ -56,6 +56,14 @@ local function battery(dir)
     os.setenv('MOC_NO_SHELL', own and '1' or nil) local tag = own and 'own shell: ' or 'shell: '
     local function sh(cmd) local ok, how, code, o, e = os.run(cmd:gsub('@', dir)) show(tag .. cmd, ok, how, code, o, own and e or #e > 0) end
     for _, c in ipairs { 'echo hi > @/s && cat @/s', 'echo more >> @/s; cat < @/s', 'mkdir -p @/sd/e && ls @/sd', 'cp @/s @/sd/e/ && cat @/sd/e/s', 'cp -r @/sd @/sd2 && ls @/sd2/e', 'mv @/sd2 @/sd3 && test -d @/sd3 && echo moved', 'cd @/sd3 && ls && echo x > new && cat new', 'chmod 600 @/s && test -r @/s && echo readable', 'chmod -R 755 @/sd3 && echo done', 'ln -s s @/sl2 && cat @/sl2', 'touch @/t1 && ls @/t1 | wc -l | tr -d " "', 'find @/sd3 -name "*" -type f | sort', 'cat @/s*', 'cat @/nothing', 'rm @/s @/sl2 @/t1 && rm -r @/sd @/sd3 && ls @/sd', 'rm @/nothing', 'rm -f @/nothing', 'rmdir @/x && ls @/x' } do if not (own and c:find('tr %-d')) then sh(c) end end
+    if own then                                                            -- std_more.lua, in a folder of its own
+      sh 'mkdir @/mo'
+      for _, c in ipairs { 'seq 9 > @/n; link @/n @/l && unlink @/n && ls @', 'truncate -s 5 @/l && cat @/l', 'dd if=@/l of=@/d bs=2 skip=1 status=none && cat @/d; printf XY | dd of=@/d bs=1 seek=1 conv=notrunc status=none; cat @/d', 'mkfifo -m 600 @/pi && stat -c %a @/pi', 'chgrp 0 @/l && echo done',
+        'xattr -w user.a "b c" @/l; xattr -w user.d e @/l; xattr -l @/l; xattr -p user.a @/l; xattr -d user.a @/l; xattr @/l; xattr -c @/l; xattr @/l; xattr -p user.a @/l', 'xattr -w user.long $(seq -s, 900) @/l; xattr -p user.long @/l | wc -c', 'chflags hidden @/l',
+        'sha512sum @/l > @/sums; sha512sum -c @/sums', 'cd @ && csplit -s -f cs l 2 && cat cs01', 'openssl enc -aes-128-cbc -pbkdf2 -k x -in @/l -out @/enc && openssl enc -d -aes-128-cbc -pbkdf2 -k x -in @/enc', 'xz -k @/l && xzcat @/l.xz && rm @/l && unxz @/l.xz && cat @/l', 'compress -f @/l && zcat @/l.Z && znew @/l.Z && zgrep 2 @/l.gz',
+        'updatedb --localpaths=@ -o @/db && locate -d @/db -b -r "^cs"', 'tempfile -d @ -p q | wc -l', 'savelog -q -l @/cs01 && ls @/cs01.0', 'shred -u @/cs00; test -e @/cs00; echo $?', 'join @/nothing @/l', 'rm @/*; ls -a @' } do sh((c:gsub('@', '@/mo'))) end
+      sh 'rmdir @/mo'
+    end
     file.mkdir_p(p 'x')
   end
   os.setenv('MOC_NO_SHELL', nil)
