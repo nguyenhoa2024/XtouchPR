@@ -96,7 +96,7 @@ frame = image.new(750, 1334) for _, d in ipairs { { 1, 0 }, { 0, 1 }, { 1, 1 }, 
 local book = addTSOcrDictEx { '4fc@001$1$8$5$3' } eq(type(book), 'number')
 eq(tsOcrText(book, 30, 40, 60, 70, 'FFFFFF,000000', 90), '1') eq(table.concat({ tsFindText(book, '1', 30, 40, 60, 70, 'FFFFFF,000000#112233,010101', 90) }, ','), '40,50') eq(table.concat({ dmFindText(book, '2', 30, 40, 60, 70, 'FFFFFF,000000', 90) }, ','), '-1,-1')
 assert(not pcall(tsOcrText, 99, 0, 0, 1, 1, 'FFFFFF,000000', 90) and not pcall(tsOcrText, book, 0, 0, 1, 1, 'x', 90)) r, e = addDmOcrDict('no_such_dictionary.txt') assert(r == nil and type(e) == 'string')
-told() screen.ocr_text = function(l, t, rr, bb, o) note(l, t, rr, bb, table.concat(o.lang, '+'), o.white_list) return 'ab', { { text = 'ab', x = 12, y = 23, w = 5, h = 6, confidence = 0.5 } } end
+told() screen.ocr_text = function(l, t, rr, bb, o) note(l, t, rr, bb, table.concat(o.lang, '+'), o.white_list) return 'ab', { { text = 'ab', x = 12, y = 23, w = 5, h = 6, confidence = 50 } } end
 eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), '10 20 30 40 en-US 0123') local all = ocrText(10, 20, 30, 40, 1, true) eq(all.text .. all.info[1].x .. all.info[1].y .. all.info[1].c, 'ab2350.00') eq(told(), '10 20 30 40 zh-Hans+en-US nil')
 
 -- refused, and nothing to do

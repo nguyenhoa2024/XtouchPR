@@ -1165,7 +1165,7 @@ im('ocr_text', function(self, options, bin)
     local left = {} for _, row in ipairs(rows) do row.text = keep(row.text, only) if row.text ~= '' then left[#left + 1] = row end end rows = left
   end
   local lines = {}
-  for i, row in ipairs(rows) do lines[i] = row.text end
+  for i, row in ipairs(rows) do lines[i] = row.text row.confidence = (tonumber(row.confidence) or 0) * 100.0 end      -- 0 to 100, as in the original (Vision counts to 1)
   rows.text = table.concat(lines, '\n') return rows.text, rows                     -- the details carry the whole text as well, as in the original
 end)
 function screen.ocr_text(l, t, r, b, options, bin)
