@@ -78,6 +78,30 @@ enum RecoveryKey {
     }
 }
 
+/// Where LicenseMemory lives: the Keychain of this device, next to the key it belongs to.
+enum LicenseVault {
+    private static var query: [String: Any] {
+        [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "MocLicense", kSecAttrAccount as String: "verified"]
+    }
+    static func load() -> LicenseMemory? {
+        var q = query
+        q[kSecReturnData as String] = true
+        var value: CFTypeRef?
+        guard SecItemCopyMatching(q as CFDictionary, &value) == errSecSuccess, let data = value as? Data else { return nil }
+        return try? JSONDecoder().decode(LicenseMemory.self, from: data)
+    }
+    /// Not kept = the next launch asks the server again.
+    static func save(_ m: LicenseMemory) {
+        guard let data = try? JSONEncoder().encode(m) else { return }
+        guard SecItemUpdate(query as CFDictionary, [kSecValueData as String: data] as CFDictionary) == errSecItemNotFound else { return }
+        var q = query
+        q[kSecValueData as String] = data
+        q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(q as CFDictionary, nil)
+    }
+    static func forget() { SecItemDelete(query as CFDictionary) }
+}
+
 extension Credentials {
     /// Máy chủ đã gỡ gắn: chuyển mã sang bản khôi phục rồi xoá khỏi credential chính; từng bước có thể bị Keychain từ chối.
     func retire() -> LicensePolicy.UnbindStorage {
@@ -149,6 +173,9 @@ struct LicenseView: View {
     private var awaitingNetwork: Bool { session.awaitingNetwork }
     private var active: Bool { session.active }
     private var expiry: Date { session.expiry }
+    @State private var memory: LicenseMemory?      // last answer of the server
+    @State private var opened = false              // `open` has looked at it
+    @State private var asking = false              // quiet question on its way
     @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @State private var confirmUnbind = false
     @State private var recoveryKey: String?
@@ -204,7 +231,7 @@ struct LicenseView: View {
             #endif
             if !serverConfigured { openUnlocked() }
             recoveryKey = await Task.detached { RecoveryKey.load() }.value
-            if serverConfigured { await submit(false) }
+            if serverConfigured { await open() }
         }
         .task(id: expiry) {
             let deadline = expiry
@@ -218,6 +245,7 @@ struct LicenseView: View {
             session = LicenseSession()
             Scheduler.shared.eligibleUntil = .distantPast   // hết hạn -> chặn cả chạy nền
             message = tr("Giấy phép hết hạn.")
+            if serverConfigured { await submit(false) }      // perhaps prolonged meanwhile
         }
         .onChange(of: phase) { p in
             if p == .active {
@@ -225,11 +253,8 @@ struct LicenseView: View {
                 MocIdle.apply()          // tuỳ chọn "Giữ màn hình sáng" (no_idle) khi trở lại foreground
                 #endif
                 if serverConfigured {
-                    // Chưa xác minh xong thì KHÔNG chạy lịch: dừng ngay. KHÔNG reconcile trong Task
-                    // (self.phase bị chụp cũ sau await -> có thể đã vào nền). submit lật busy true->false,
-                    // nên observer onChange(of: busy) sẽ reconcile với phase HIỆN THỜI.
-                    Scheduler.shared.stop()
-                    Task { await submit(false) }
+                    reconcileScheduler()
+                    if opened { Task { await refresh() } }
                 } else {
                     openUnlocked()
                     reconcileScheduler()
@@ -432,6 +457,8 @@ struct LicenseView: View {
                 return
             }
             unbound = true
+            memory = nil
+            await Task.detached { LicenseVault.forget() }.value
             // Bản gốc lưu thông tin ra tệp ("License info saved to"); ở đây giữ mã trong Keychain riêng (không lộ qua
             // Tệp/Web Control — R12-02) và CHỈ xoá khỏi credential chính khi bản khôi phục đã lưu chắc (R12-03).
             switch await Task.detached(operation: { credentials.retire() }).value {
@@ -451,25 +478,56 @@ struct LicenseView: View {
         }
     }
 
-    @MainActor func submit(_ activate: Bool) async {
+    /// Launch: with a remembered licence everything is usable at once, no network needed.
+    @MainActor private func open() async {
+        let found = await Task.detached { () -> (LicenseMemory?, LicenseSession?) in
+            guard let m = LicenseVault.load(), let c = try? Credentials.load() else { return (nil, nil) }
+            return (m, m.session(device: c.device, key: c.key, now: Date()))
+        }.value
+        opened = true
+        guard let known = found.1 else { await submit(false); return }
+        memory = found.0
+        session = known
+        Scheduler.shared.eligibleUntil = known.expiry
+        message = tr("Có hiệu lực đến ") + known.expiry.formatted()
+        checkTick &+= 1
+        await refresh()
+        while !Task.isCancelled {                                      // an app that stays open for days
+            do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
+            await refresh()
+        }
+    }
+    /// Once a day, unseen: nothing is locked meanwhile, no connection changes nothing.
+    @MainActor private func refresh() async {
+        guard active else { if !busy { await submit(false) }; return }
+        guard !busy, !asking, memory?.due(now: Date()) ?? true else { return }
+        asking = true
+        await submit(false, quiet: true)
+        asking = false
+    }
+
+    /// quiet: the daily question behind an open licence.
+    @MainActor func submit(_ activate: Bool, quiet: Bool = false) async {
         guard serverConfigured else { openUnlocked(); return }        // không có máy chủ để hỏi: không bao giờ khoá phiên đang mở
         guard !busy else { return }
-        busy = true
+        if !quiet { busy = true }
         activationError = ""
         // Đang có giấy phép hợp lệ mà thử mã khác: mã mới hỏng thì báo ở ô kích hoạt, trạng thái giấy phép đang dùng không đổi.
         func refuse(_ why: String) {
+            if quiet { return }
             if activate && active && expiry > Date() { activationError = why + " " + tr("Giấy phép đang dùng được giữ nguyên.") } else { message = why }
         }
         // MỌI lần xác minh (thủ công "Kiểm tra lại"/"Kích hoạt" lẫn khi vào foreground) đều dừng lịch
         // trong lúc xác minh; checkTick ở defer sẽ reconcile lại sau khi xong.
-        Scheduler.shared.stop()
-        var outcome = LicenseSession.Outcome.refused
+        if !quiet { Scheduler.shared.stop() }
+        var outcome = quiet ? LicenseSession.Outcome.unreachable : .refused
         defer {
             let next = session.after(outcome, activating: activate, now: Date())
+            if quiet && !next.active { message = tr(LicenseVerifier.message(for: nil)) }
             session = next
             // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
             Scheduler.shared.eligibleUntil = next.usable ? next.expiry : .distantPast
-            busy = false
+            if !quiet { busy = false }
             checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
         }
         do {
@@ -500,6 +558,9 @@ struct LicenseView: View {
             let result = try JSONDecoder().decode(LicenseReply.self, from: data)
             guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
                 let malformed = activate && ["invalid", "not_found"].contains(result.reason ?? "") && !LicensePolicy.looksIssued(entered)
+                if LicensePolicy.withdrawn(status: status, valid: result.valid, reason: result.reason) {
+                    if !activate { outcome = .refused; memory = nil; await Task.detached { LicenseVault.forget() }.value }
+                } else if !activate && active { outcome = .unreachable }
                 refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseVerifier.message(for: result.reason)))
                 return
             }
@@ -520,6 +581,9 @@ struct LicenseView: View {
                 if forgotten { recoveryKey = nil }
             }
             let end = Date(timeIntervalSince1970: until)
+            let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date())
+            memory = known
+            await Task.detached { LicenseVault.save(known) }.value
             message = tr("Có hiệu lực đến ") + end.formatted()
             outcome = .verified(end)
         } catch is VaultError {
@@ -527,7 +591,7 @@ struct LicenseView: View {
         } catch {
             if LicensePolicy.preserveView(after: error, activating: activate, active: active, expiry: expiry, now: Date()) {
                 outcome = .unreachable
-                message = tr("Mất kết nối. Hãy xác minh lại để tiếp tục.")
+                if !quiet { message = tr("Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ") + expiry.formatted() }
             } else { refuse(tr("Không thể xác minh với máy chủ.")) }
         }
     }

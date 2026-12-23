@@ -4,6 +4,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.8
 
+- **Giấy phép chỉ hỏi máy chủ khi kích hoạt.** Kết quả được nhớ trong Keychain của máy: mở ứng dụng là dùng được ngay, kể cả khi không có mạng, tới ngày hết hạn. Mỗi ngày hỏi lại một lần trong nền, không khoá gì; chỉ khi máy chủ trả lời rõ là mã bị thu hồi, khoá, hết hạn hoặc gỡ khỏi máy thì mới đóng.
 - Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.
 
 ## 0.8 (build 6) — 2026-12-23
