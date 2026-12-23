@@ -174,8 +174,8 @@ enum ServiceTouch {
 enum ServiceKeyboard {
     private static var visible = false, works = false, prompts = 0
     private static var hosted: [(window: UIWindow, context: UInt32)] = []
-    private static var asking: Flag?
-    private final class Flag { private let lock = NSLock(); private var on = false; var isOn: Bool { lock.lock(); defer { lock.unlock() }; return on }; func set() { lock.lock(); on = true; lock.unlock() } }
+    /// The question that is open: its number, what to do with the answer.
+    private static var asking: (number: Int, done: (String?) -> Void)?
     static var report: [String: Any] { ["visible": visible, "works": works, "windows": hosted.count, "prompts": prompts] }
 
     static func watch() {
@@ -208,7 +208,7 @@ enum ServiceKeyboard {
         hosted = []
     }
     /// A window went away: the question for one of its fields with it.
-    static func closed() { asking?.set(); asking = nil }
+    static func closed() { if let q = asking { ScriptUIHelper.send(["ask_end": q.number]); answered(q.number, nil) } }
     static func window(at p: CGPoint) -> UIWindow? {
         guard visible else { return nil }
         return hosted.map(\.window).first { w in w.hitTest(p, with: nil).map { $0 !== w } ?? false }
@@ -219,19 +219,20 @@ enum ServiceKeyboard {
         let wait = prompts > 0 ? 0.2 : 0.8                                  // known not to come: no long wait for it
         DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if !works, asking == nil { work() } }
     }
+    /// The application shows the dialog: the system draws none for this process.
     private static func prompt(_ title: String, _ text: String, _ hint: String, _ done: @escaping (String?) -> Void) {
-        let flag = Flag()
-        asking = flag; prompts += 1
+        prompts += 1
+        asking = (prompts, done)
         ScriptOverlay.conceal(true)                                         // the dialog of the system may be below our windows
         if prompts == 1 { ScriptUIHelper.log("step 25: no keyboard above other applications, a dialog asks for the text") }
-        DispatchQueue.global(qos: .userInitiated).async {
-            let r = SystemAlert.show(title: title, message: text, buttons: ["OK", tr("Huỷ")], fields: [(hint, "")], seconds: 0, stop: { flag.isOn })
-            DispatchQueue.main.async {
-                if asking === flag { asking = nil }
-                if asking == nil { ScriptOverlay.conceal(false) }
-                done(r?.button == 1 ? r?.texts.first : nil)
-            }
-        }
+        ScriptUIHelper.send(["ask": prompts, "title": title, "text": text, "hint": hint])
+    }
+    /// nil: cancelled.
+    static func answered(_ number: Int, _ text: String?) {
+        guard let q = asking, q.number == number else { return }
+        asking = nil
+        ScriptOverlay.conceal(false)
+        q.done(text)
     }
     private static func ask(_ field: UITextField) {
         let title = field.placeholder ?? ""

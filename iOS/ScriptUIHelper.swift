@@ -62,6 +62,7 @@ enum ScriptUIHelper {
         case "hello": hello(m["with"] as? [String: Any] ?? [:], reply)
         case "warm": if m["web"] as? Bool == true { ServiceWeb.warm() }; reply.done()
         case "state": reply.done(state())
+        case "asked": ServiceKeyboard.answered(m["id"] as? Int ?? 0, m["text"] as? String); reply.done()
         case "clear": clear(m["run"] as? Int ?? Int.max); reply.done()
         case "close": closeBox(m["id"] as? String ?? ""); reply.done()
         case "elements": elements(m["at"] as? [String: Any] ?? [:], (m["scale"] as? NSNumber)?.doubleValue ?? 1, reply)

@@ -638,8 +638,28 @@ extension ScriptUI {
         heard = { m in
             if let key = m["queue"] as? String, let value = m["value"] as? String { _ = moc_proc_queue_push(key, value) }
             if m["stop"] != nil { DispatchQueue.main.async { AutomationHost.shared.requestStop() } }
+            if let id = m["ask"] as? Int { question(id, m) } else if let id = m["ask_end"] as? Int { questions.end(id) }
         }
         greeting = { DispatchQueue.main.sync { edges() } }
+    }
+    /// Text for a field of a window above another application (ServiceKeyboard): a dialog of the system asks for it.
+    private static func question(_ id: Int, _ m: [String: Any]) {
+        questions.begin(id)
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = SystemAlert.show(title: m["title"] as? String ?? "", message: m["text"] as? String ?? "", buttons: ["OK", tr("Huỷ")], fields: [(m["hint"] as? String ?? "", "")], seconds: 0, stop: { !questions.open(id) })
+            questions.end(id)
+            var answer: [String: Any] = ["id": id]
+            if let r, r.button == 1, let text = r.texts.first { answer["text"] = text }
+            tell("asked", answer)
+        }
+    }
+    private static let questions = Questions()
+    private final class Questions {
+        private let lock = NSLock()
+        private var ids: Set<Int> = []
+        func begin(_ id: Int) { lock.lock(); ids.insert(id); lock.unlock() }
+        func end(_ id: Int) { lock.lock(); ids.remove(id); lock.unlock() }
+        func open(_ id: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return ids.contains(id) }
     }
     /// Free edges of the display held upright: the windows of the helper do not know them.
     private static func edges() -> [String: Any] {
