@@ -16,6 +16,7 @@ typedef struct {
     double w, h, scale, since;                                              /* screen in points */
     MocUiPoint held[UT_HELD]; int count;
     int seen, direct, native;                                               /* numbers of events, for the log */
+    int missed;                                                             /* fingers that came down since UIKit delivered one */
 } MocUiTouches;
 
 static inline void ut_convert(const MocUiTouches *t, int space, MocUiPoint p, double ox, double oy, MocUiPoint *out){
@@ -40,7 +41,9 @@ static inline int ut_seen(MocUiTouches *t, MocUiPoint p, int inside, double now,
 /* An event the system sent to this process; ox, oy: corner of the window it is for. */
 static inline int ut_direct(MocUiTouches *t, MocUiPoint p, double ox, double oy, MocUiPoint *out){
     t->direct++;
-    if(t->mode == UT_NATIVE) return 0;
+    if(t->mode == UT_NATIVE){                                               /* three fingers in a row it did not deliver: it was an exception */
+        if(p.phase == 0 && ++t->missed > 2) t->mode = UT_DIRECT; else return 0;
+    }
     if(t->mode == UT_SEEN){ t->better = 1; if(!t->down) t->mode = UT_DIRECT; else return 0; }
     t->mode = UT_DIRECT;
     int space = t->space;
@@ -57,7 +60,7 @@ static inline int ut_direct(MocUiTouches *t, MocUiPoint p, double ox, double oy,
     ut_convert(t, space, p, ox, oy, out);
     return 1;
 }
-static inline void ut_native(MocUiTouches *t){ t->native++; t->mode = UT_NATIVE; t->count = 0; }
+static inline void ut_native(MocUiTouches *t){ t->native++; t->missed = 0; t->mode = UT_NATIVE; t->count = 0; }
 /* UT_WAIT after the first finger came down: nothing better was heard, so everything held is delivered. */
 static inline int ut_late(MocUiTouches *t, double now, MocUiPoint out[UT_HELD]){
     if(t->mode != UT_UNKNOWN || !t->count || now - t->since < UT_WAIT - 0.005) return 0;

@@ -288,7 +288,8 @@ open class UITextField: UIControl { public var text: String?, placeholder: Strin
 public final class UIAlertController: UIViewController { public enum Style: Int { case actionSheet, alert }; public convenience init(title: String?, message: String?, preferredStyle: Style) { self.init(nibName: nil, bundle: nil) }; public func addAction(_ a: UIAlertAction) {}; public func addTextField(configurationHandler: ((UITextField) -> Void)? = nil) {}; public var textFields: [UITextField]? { nil }; public var message: String? }
 public final class UIActivityViewController: UIViewController { public init(activityItems: [Any], applicationActivities: [AnyObject]?) { super.init(nibName: nil, bundle: nil) }; public required init?(coder: NSCoder) { nil } }
 public enum UIBackgroundRefreshStatus: Int { case restricted, denied, available }
-open class UIEvent: NSObject { public enum EventType: Int { case touches, motion, remoteControl, presses, scroll = 10, hover, transform = 14 }; open var type: EventType { .touches } }
+public final class UITouch: NSObject { public enum Phase: Int { case began, moved, stationary, ended, cancelled }; public var phase: Phase { .began } }
+open class UIEvent: NSObject { public enum EventType: Int { case touches, motion, remoteControl, presses, scroll = 10, hover, transform = 14 }; open var type: EventType { .touches }; open var allTouches: Set<UITouch>? { nil } }
 public struct UIInterfaceOrientationMask: OptionSet { public let rawValue: UInt; public init(rawValue: UInt) { self.rawValue = rawValue }; public static let portrait = Self(rawValue: 2), all = Self(rawValue: 30), allButUpsideDown = Self(rawValue: 26) }
 public func CFRunLoopRun() {}
 @MainActor public protocol UIApplicationDelegate: NSObjectProtocol { func application(_ application: UIApplication, didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool }

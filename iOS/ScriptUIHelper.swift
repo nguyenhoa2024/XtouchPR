@@ -185,7 +185,8 @@ enum ScriptUIHelper {
     override var applicationState: UIApplication.State { .active }
     @objc(_appAdoptsUISceneLifecycle) func scriptUIScenes() -> Bool { false }
     override func sendEvent(_ event: UIEvent) {
-        if event.type == .touches, moc_ui_app_sending == 0 { ServiceTouch.native() }
+        // Not ours: a finger that UIKit brings itself. Only one that comes down counts, UIKit also reports touches it takes back.
+        if event.type == .touches, moc_ui_app_sending == 0, event.allTouches?.contains(where: { $0.phase == .began }) == true { ServiceTouch.native() }
         super.sendEvent(event)
     }
 }

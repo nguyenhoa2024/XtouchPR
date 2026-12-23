@@ -28,6 +28,8 @@ int main(void){
     CHECK(ut_direct(&t, pt(1, 190 / 375., .5), 0, 0, o) == 1 && t.space == UT_PART); CHECK(!ut_late(&t, 9, o));
     /* UIKit does it itself */
     t = fresh(); ut_seen(&t, pt(0, 1, 2), 1, 1, o); ut_native(&t); CHECK(!ut_late(&t, 9, o) && !ut_direct(&t, pt(0, 1, 2), 0, 0, o) && !ut_seen(&t, pt(0, 1, 2), 1, 1, o) && !ut_listening(&t));
+    for(int i = 0; i < 5; i++){ CHECK(!ut_direct(&t, pt(0, 9, 9), 0, 0, o) && !ut_direct(&t, pt(2, 9, 9), 0, 0, o)); ut_native(&t); }
+    CHECK(!ut_direct(&t, pt(0, 9, 9), 0, 0, o) && !ut_direct(&t, pt(0, 9, 9), 0, 0, o) && ut_direct(&t, pt(0, 9, 9), 0, 0, o) == 1 && t.mode == UT_DIRECT && ut_listening(&t));      /* no longer */
     /* a very long first drag does not run over */
     t = fresh(); ut_seen(&t, pt(0, 1, 2), 1, 1, o); for(int i = 0; i < 200; i++) ut_seen(&t, pt(1, i, 2), 1, 1, o);
     CHECK(ut_late(&t, 2, o) == UT_HELD);

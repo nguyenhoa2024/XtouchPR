@@ -128,8 +128,9 @@ enum ServiceTouch {
     }
     /// UIKit has delivered a touch by itself.
     static func native() {
-        guard Int(state.mode) != UT_NATIVE else { return }
+        let known = Int(state.mode) == UT_NATIVE
         ut_native(&state)
+        guard !known else { return }
         DispatchQueue.main.async { for w in fingers.values { forget(w) }; refresh() }      // what was delivered before UIKit turned up is cancelled
     }
 
