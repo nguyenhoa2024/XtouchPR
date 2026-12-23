@@ -2,6 +2,10 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.16 (build 15) — 2026-12-24
+
+- `launch_submit`, `launch_start_lua_daemon` và script nền trong thư mục `daemons` khởi động được trên máy có RootHide: nơi giữ tệp của job được chọn bằng cách ghi thử (trước đây báo `Read-only file system`).
+
 ## 0.15 (build 14) — 2026-12-24
 
 - **Gửi dữ liệu lớn qua HTTPS bằng `ssl.https`, `https`, websocket TLS chạy được**: từ khoảng 130 KB trở lên kết nối đứng tới hết thời gian chờ rồi báo `wantwrite` hoặc `closed` (tải ảnh lên máy chủ nhận chữ hỏng). Nay 2 MB đi trong 0,1 giây như bản gốc.
