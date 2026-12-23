@@ -674,7 +674,7 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
         }
         req.recognitionLanguages = supported.filter { primary($0) == "vi" }
             + supported.filter { primary($0) == "en" }
-            + supported.filter { !["vi", "en"].contains(primary($0)) }
+            + (fast && languages == nil ? [] : supported.filter { !["vi", "en"].contains(primary($0)) })       // more languages change what the fast level reads
         if let languages {
             let aliases = ["eng":"en-US", "chi_sim":"zh-Hans", "chi_tra":"zh-Hant", "vie":"vi-VN",
                            "jpn":"ja-JP", "kor":"ko-KR", "fra":"fr-FR", "deu":"de-DE", "spa":"es-ES"]
