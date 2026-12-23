@@ -1,0 +1,41 @@
+-- Engine part on a phone, inside XtouchPR: the faults fixed in the review of the engine. Prints "PASS name", "FAIL name -> what came back" and "INFO …" with times; the same lines go to log/engine_check.txt.
+-- Safe by design: valid arguments only, writes one folder log/engine_check_d and removes exactly the files it made, one short touch beside the clock, starts no other application. The automatic brightness and the level are put back.
+local out, fails = {}, 0
+local function put(s) out[#out + 1] = s print(s) file.writes(XXT_LOG_PATH .. '/engine_check.txt', table.concat(out, '\n') .. '\n') end
+local function check(name, f) local ok, v, e = pcall(f) if ok and v then put('PASS ' .. name) else fails = fails + 1 put('FAIL ' .. name .. ' -> ' .. tostring(ok and (e or v) or v)) end end
+local function ms(n, f) local t = sys.mtime() for i = 1, n do f(i) end return (sys.mtime() - t) / n end
+local W, H = screen.size() local D = XXT_LOG_PATH .. '/engine_check_d' file.mkdir_p(D)
+
+-- first touch of this run of the app (the client is made ready on a thread when the script starts)
+sys.msleep(50) local first = ms(1, function() touch.on(W // 2, 20):off() end) put(('INFO first touch %.2f ms (before 3.5, original 0.1), then %.3f ms'):format(first, ms(10, function() touch.on(W // 2, 20):off() end)))
+-- pictures: only the rows that are needed
+screen.get_color(5, 5) put(('INFO get_color %.1f ms (before 14, original 8), is_colors %.1f, find_color 100x100 %.1f, image 100x100 %.1f, whole image %.1f ms'):format(ms(20, function() screen.get_color(10, 10) end), ms(20, function() screen.is_colors({ { 10, 10, 0 }, { 20, 20, 0 } }, 90) end),
+  ms(20, function() screen.find_color({ { 0, 0, 0x12fe57 } }, 95, 0, 0, 99, 99) end), ms(20, function() screen.image(0, 0, 99, 99) end), ms(20, function() screen.image() end)))
+check('one pixel is the pixel of the whole picture, in every orientation', function()
+  for o = 0, 3 do screen.init(o) local w, h = W, H if o == 1 or o == 2 then w, h = H, W end
+    local bad for try = 1, 3 do bad = nil local whole = screen.image() for i = 1, 12 do local x, y = (i * 53) % w, h - 1 - (i * 97) % (h - h // 10) local a, b = screen.get_color(x, y), whole:get_color(x, y) local part = screen.image(x, y, x, y):get_color(0, 0) if a ~= b or part ~= b then bad = ('orientation %d at %d, %d: %06x %06x %06x'):format(o, x, y, a, part, b) end end if not bad then break end sys.msleep(300) end
+    if bad then screen.init(0) return false, bad .. ' (or the screen changed meanwhile)' end
+  end screen.init(0) return true
+end) screen.init(0)
+check('300 dropped pictures do not stay in memory', function() collectgarbage() local a, top = app.used_memory(), 0 if type(a) ~= 'number' then return false, 'app.used_memory: ' .. tostring(a) end for i = 1, 300 do local p = screen.image() if i % 20 == 0 then top = math.max(top, app.used_memory()) end end put(('INFO memory %+.0f MB at most (one picture %.1f MB)'):format((top - a) / 1048576, W * H * 4 / 1048576)) return top - a < 110 * 1048576, (top - a) // 1048576 .. ' MB' end)
+-- finalizers written in Lua wait for the native function
+check('a finalizer that lets go of the screen', function() local n, live = 0, true local function arm() setmetatable({}, { __gc = function() n = n + 1 if live then screen.unkeep() arm() end end }) end arm() for i = 1, 60 do screen.keep() screen.find_color({ { 0, 0, 0 }, find_all = true, max_results = 1000 }, 50, 0, 0, 200, 200) end live = false screen.unkeep() return n > 0, 'no finalizer ran' end)
+check('the collector still runs every finalizer', function() local n = 0 for i = 1, 100 do setmetatable({}, { __gc = function() n = n + 1 end }) end collectgarbage() return n == 100, n end)
+-- files
+check('file.list, file.find', function() for i = 1, 3 do file.writes(D .. '/f' .. i, 'x') end return #file.list(D) == 3 and #file.list(D, true) == 3 and #file.find(D .. '/f*') == 3, #file.list(D) end)
+check('a script file in GBK over 256 KiB', function() file.writes(D .. '/big.lua', 'local s = [[' .. ('\xC4\xE3\xBA\xC3 '):rep(60000) .. ']] return #s') return dofile(D .. '/big.lua') == 300000 end)
+check('modules by name', function() for _, n in ipairs { 'app', 'device', 'file', 'http', 'image', 'json', 'key', 'pasteboard', 'plist', 'screen', 'sys', 'thread', 'touch', 'utils', 'webview' } do if require(n) ~= _G[n] then return false, n end end return true end)
+check('names of the image object', function() local i = image.new(2, 2) return i.__name == 'image_object' and i.__index ~= nil and i.__gc ~= nil and i.__tostring ~= nil end)
+check('print is a table with limit and out', function() return type(print) == 'table' and type(print.limit) == 'function' and type(print.out) == 'function', type(print) end)
+-- programs: the example of the handbook with the built-in names of this device
+local prog for _, p in ipairs { '/usr/bin/true', '/var/jb/usr/bin/true', '/bin/ls' } do if file.is_executable(p) then prog = p break end end
+if prog then check('sys.task: streams after launch', function() local t = sys.task(prog) t:launch() t:wait_until_exit() return type(t:stdout():read()) == 'string' and t:termination_status() == 0, t:termination_status() end) else put('INFO sys.task not checked: no harmless program found') end
+-- brightness: setting it ends the automatic control (handbook)
+check('set_brightness ends the automatic brightness', function()
+  local auto, level = device.is_auto_brightness_on(), device.brightness() if type(level) ~= 'number' then return false, 'device.brightness: ' .. tostring(level) end
+  device.auto_brightness_on() local ok, e = device.set_brightness(level) sys.msleep(300) local now = device.is_auto_brightness_on() if auto then device.auto_brightness_on() else device.auto_brightness_off() end
+  return ok and now == false, tostring(e or now)
+end)
+check('string.from_gbk', function() local v, e = string.from_gbk('\xff\xff') return string.from_gbk('\xC4\xE3\xBA\xC3') == '你好' and v == nil and e == 'invalid gbk string' end)
+for _, n in ipairs { 'f1', 'f2', 'f3', 'big.lua' } do os.remove(D .. '/' .. n) end os.remove(D)
+put(fails == 0 and 'ENGINE CHECK: ALL PASS' or 'ENGINE CHECK: ' .. fails .. ' FAIL')
