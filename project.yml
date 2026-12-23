@@ -102,11 +102,14 @@ targets:
         # Chạy nền cho Scheduler (BGTaskScheduler). Là khoá Info.plist (KHÔNG phải Entitlements).
         UIBackgroundModes: [audio, fetch, processing]          # audio: a running script plays silence so that it keeps running when it opens another application
         BGTaskSchedulerPermittedIdentifiers: [com.xtouchpr.XXTExplorer.refresh]
-        # Màn hình khởi động: dấu của biểu tượng trên nền xanh đậm (iOS/Assets.xcassets/generate_icons.py).
+        # Màn hình khởi động: dấu PR trên nền sáng hoặc tối theo máy (iOS/Assets.xcassets/generate_icons.py).
         UILaunchScreen:
           UIColorName: LaunchBackground
           UIImageName: LaunchLogo
           UIImageRespectsSafeAreaInsets: true
+        # White status bar text on the coloured navigation bars, as the original. No screen hides or changes it, and SwiftUI on iOS 15 offers no way to choose it per screen.
+        UIStatusBarStyle: UIStatusBarStyleLightContent
+        UIViewControllerBasedStatusBarAppearance: false
         # iPhone: dọc và hai chiều ngang; iPad: đủ bốn chiều (bắt buộc để chạy chia đôi màn hình).
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
@@ -155,6 +158,7 @@ targets:
               public.filename-extension: [xui, snippet]
     settings:
       ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+      ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
       PRODUCT_NAME: XtouchPR          # executable + bundle = XtouchPR.app/XtouchPR (target/scheme vẫn tên Moc)
       MARKETING_VERSION: "0.3"
       PRODUCT_BUNDLE_IDENTIFIER: com.xtouchpr.XXTExplorer

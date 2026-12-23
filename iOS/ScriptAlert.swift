@@ -23,7 +23,8 @@ final class ScriptAlert: UIViewController {
         card.layer.cornerRadius = 14; card.clipsToBounds = true
         column.axis = .vertical
         column.addArrangedSubview(textPart())
-        for v in buttonPart() { column.addArrangedSubview(v) }
+        let buttons = buttonPart()
+        if labels.count > 4 { column.addArrangedSubview(rolling(buttons)) } else { for v in buttons { column.addArrangedSubview(v) } }
         view.addSubview(card); card.addSubview(column)
         for v in [card, column] as [UIView] { v.translatesAutoresizingMaskIntoConstraints = false }
         let middle = card.centerYAnchor.constraint(equalTo: view.safeAreaLayoutGuide.centerYAnchor)
@@ -80,6 +81,20 @@ final class ScriptAlert: UIViewController {
         row.axis = .horizontal; row.distribution = .fillEqually
         buttons.forEach(row.addArrangedSubview(_:))
         return [line(), row]
+    }
+    /// Many choices scroll: below the edge of the screen nobody could reach them.
+    private func rolling(_ views: [UIView]) -> UIView {
+        let scroll = UIScrollView(), stack = UIStackView(arrangedSubviews: views)
+        stack.axis = .vertical
+        scroll.addSubview(stack)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        let fits = scroll.heightAnchor.constraint(equalTo: stack.heightAnchor)
+        fits.priority = UILayoutPriority(240)                               // gives way before the text does
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: scroll.topAnchor), stack.bottomAnchor.constraint(equalTo: scroll.bottomAnchor), stack.leadingAnchor.constraint(equalTo: scroll.leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: scroll.trailingAnchor), stack.widthAnchor.constraint(equalTo: scroll.widthAnchor), scroll.heightAnchor.constraint(greaterThanOrEqualToConstant: 110), fits,
+        ])
+        return scroll
     }
     private func line() -> UIView {
         let v = UIView()

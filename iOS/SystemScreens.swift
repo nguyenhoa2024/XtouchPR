@@ -31,15 +31,14 @@ struct AppListScreen: View {
     @State private var failed = false
     @State private var query = ""
     @State private var system = false
-    @State private var note = ""
 
     private var shown: [SystemControl.App] {
         (apps ?? []).filter { (system || $0.type == "User") && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.id.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
+        let shown = self.shown
         List {
             Toggle(tr("Hiện ứng dụng hệ thống"), isOn: $system)
-            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }
             if failed { Text(tr("Không đọc được danh sách. Hãy cài bằng TrollStore để giữ đủ quyền.")).foregroundColor(.red) }
             else if apps == nil { ProgressView() }
             else if shown.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
@@ -54,12 +53,12 @@ struct AppListScreen: View {
             apps = got ?? []; failed = got == nil
         }
     }
-    private func row(_ app: SystemControl.App) -> some View {
+    @MainActor private func row(_ app: SystemControl.App) -> some View {
         Menu {
             Button { copy(app.id) } label: { Label(tr("Sao chép mã ứng dụng"), systemImage: "doc.on.doc") }
             if !app.bundle.isEmpty { Button { copy(app.bundle) } label: { Label(tr("Sao chép đường dẫn ứng dụng"), systemImage: "folder") } }
             if !app.data.isEmpty { Button { copy(app.data) } label: { Label(tr("Sao chép đường dẫn dữ liệu"), systemImage: "externaldrive") } }
-            Button { note = SystemControl.reason(moc_sys_open_app(app.id)) } label: { Label(tr("Mở ứng dụng"), systemImage: "arrow.up.forward.app") }
+            Button { open(app.id) } label: { Label(tr("Mở ứng dụng"), systemImage: "arrow.up.forward.app") }
         } label: {
             VStack(alignment: .leading, spacing: 3) {
                 HStack { Text(verbatim: app.name).foregroundColor(.primary); Spacer(); Text(verbatim: app.version).font(.footnote).foregroundColor(.secondary) }
@@ -68,7 +67,14 @@ struct AppListScreen: View {
             .frame(minHeight: 44).contentShape(Rectangle())
         }
     }
-    private func copy(_ text: String) { UIPasteboard.general.string = text; note = tr("Đã sao chép.") }
+    @MainActor private func copy(_ text: String) { UIPasteboard.general.string = text; AppNotices.shared.say(tr("Đã sao chép.")) }
+    /// The system may take a moment to answer.
+    @MainActor private func open(_ id: String) {
+        Task {
+            let code = await Task.detached(priority: .userInitiated) { moc_sys_open_app(id) }.value
+            if code != 0 { AppNotices.shared.fail(SystemControl.reason(code)) }
+        }
+    }
 }
 
 /// Volume buttons start, stop or offer the selected script while the app is open.
@@ -101,7 +107,8 @@ struct AppListScreen: View {
     }
 
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
-        guard UIApplication.shared.applicationState == .active else { return }
+        // Without a confirmed licence the buttons only change the volume, like every other way to start a script.
+        guard UIApplication.shared.applicationState == .active, Scheduler.shared.isEligibleNow() else { return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {

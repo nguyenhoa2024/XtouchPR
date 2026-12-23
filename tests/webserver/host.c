@@ -13,10 +13,11 @@ void mock_call(const char *line){ pthread_mutex_lock(&lock); size_t n = strlen(l
 char *mock_calls(void){ pthread_mutex_lock(&lock); char *r = calls ? calls : strdup(""); calls = NULL; used = 0; pthread_mutex_unlock(&lock); return r; }
 char *mock_facts(void){ malloc_trim(0); struct mallinfo2 m = mallinfo2(); struct rusage u; getrusage(RUSAGE_SELF, &u); char *r; return asprintf(&r, "%zu %zu %ld %lld", m.uordblks + m.hblkhd, m.arena + m.hblkhd, u.ru_nvcsw, (long long)(u.ru_utime.tv_sec + u.ru_stime.tv_sec)*1000000 + u.ru_utime.tv_usec + u.ru_stime.tv_usec) < 0 ? NULL : r; }
 #define CALL(...) do{ char b_[512]; snprintf(b_, sizeof b_, __VA_ARGS__); mock_call(b_); }while(0)
+static int locked = 1;
 int moc_hid_available(void){ return 1; }
 void moc_hid_touch(int phase, int finger, double x, double y){ CALL("touch %d %d %g %g", phase, finger, x, y); }
 int moc_hid_key_known(const char *name){ return !strcmp(name, "HOMEBUTTON") || !strcmp(name, "LOCK"); }
-int moc_hid_key2(const char *name, int down){ CALL("key %s %d", name, down); return 0; }
+int moc_hid_key2(const char *name, int down){ CALL("key %s %d", name, down); if(down) locked = !strcmp(name, "LOCK"); return 0; }
 int moc_hid_show_pose(int on){ CALL("pose %d", on); return 0; }
 int moc_sys_open_app(const char *b){ CALL("open %s", b); return *b ? 0 : 2; }
 int moc_sys_pid(const char *b, const char *p){ (void)p; return !strcmp(b, "com.demo") ? 77 : 0; }
@@ -24,8 +25,8 @@ int moc_sys_kill(int pid, int sig){ CALL("kill %d %d", pid, sig); return 0; }
 int moc_sys_respring(void){ CALL("respring"); return 0; }
 int moc_sys_reboot(void){ CALL("reboot"); return 0; }
 int moc_sys_halt(void){ CALL("halt"); return 0; }
-static int locked = 1;
 int moc_sys_locked(void){ return locked; }
+int moc_cs_front_orien(void){ return 1; }
 int moc_sys_passcode(void){ return 0; }
 int moc_sys_wake(void){ CALL("wake"); return 0; }
 char *moc_sys_answer(const char *q){ char *r; return asprintf(&r, "%s-value", q) < 0 ? NULL : r; }

@@ -205,7 +205,8 @@ enum FileOps {
     }
 
     /// Liên kết tương đối đang trỏ đúng một mục trong gốc, ghi theo vị trí TRƯỚC khi chuyển.
-    private struct Held { let at: [String], target: [String] }
+    /// `target`: what to point at, one step when the link leads to another link. `real`: where it ends. `raw`: its text.
+    private struct Held { let at: [String], target: [String], real: [String], raw: String }
     /// Trần quét một mục. Vượt trần / không đọc hết được thư mục -> lỗi TRƯỚC khi chuyển: chuyển mù có thể làm hỏng liên kết mà không ai biết.
     static var maxScan = 200_000
     static let maxDepth = 200
@@ -225,7 +226,9 @@ enum FileOps {
                 for p in PathBytes.split(raw) where !PathBytes.equal(p, ".") {
                     if PathBytes.equal(p, "..") { if step?.isEmpty == false { step?.removeLast() } else { step = nil } } else { step?.append(p) }
                 }
-                if let s = step, case .inside(let same, _) = resolve(root: root, s), same == real { out.append(Held(at: at, target: s)) } else { out.append(Held(at: at, target: real)) }
+                var target = real
+                if let s = step, case .inside(let same, _) = resolve(root: root, s), same == real { target = s }
+                out.append(Held(at: at, target: target, real: real, raw: raw))
             } else if AnchoredFS.isDir(st) {
                 let sub = try AnchoredFS.openDir(d, name)
                 for n in try AnchoredFS.entries(sub) { try visit(sub, at, n, depth + 1) }
@@ -250,7 +253,9 @@ enum FileOps {
                 let at = now(h.at), target = now(h.target)
                 guard at != h.at || target != h.target else { continue }
                 let dest = relativeDestination(from: Array(at.dropLast()), to: target)
-                if dest == relativeDestination(from: Array(h.at.dropLast()), to: h.target) { continue }
+                if dest == h.raw { continue }
+                // The text may take a detour ("../X/../A/file") through a folder that stayed behind: only the disk says whether it still leads to the same item.
+                if case .inside(let real, _) = resolve(root: root, at), real == now(h.real) { continue }
                 let (d, n) = try AnchoredFS.parent(r, at, create: false)
                 guard let st = try AnchoredFS.statAt(d, n), AnchoredFS.isLink(st) else { continue }
                 let temp = ".moc-" + UUID().uuidString + ".tmp"

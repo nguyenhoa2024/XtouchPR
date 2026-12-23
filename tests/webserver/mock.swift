@@ -10,7 +10,7 @@ protocol ObservableObject: AnyObject {}
 @propertyWrapper struct Published<Value> { var wrappedValue: Value; init(wrappedValue: Value) { self.wrappedValue = wrappedValue } }
 
 // MARK: Network
-enum NWError: Error, LocalizedError { case posix(Int32); var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
+enum NWError: Error, LocalizedError { case posix(Int32); var reason: String { errorDescription ?? "" }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
 struct IPv4Address: CustomStringConvertible { let text: String; var description: String { text } }
 struct IPv6Address: CustomStringConvertible { let text: String; var description: String { text }; var asIPv4: IPv4Address? { nil } }
 enum NWEndpoint {
@@ -115,6 +115,7 @@ final class NWListener {
     }
     /// The system took the port away (sleep, network change).
     func breakDown() { shutdown(fd, Int32(SHUT_RDWR)); queue?.async { self.stateUpdateHandler?(.failed(.posix(ENETDOWN))) } }
+    func change(_ s: State) { queue?.async { self.stateUpdateHandler?(s) } }
     func cancel() { guard !stop else { return }; stop = true; shutdown(fd, Int32(SHUT_RDWR)); close(fd); queue?.async { self.stateUpdateHandler?(.cancelled) } }
 }
 
@@ -174,12 +175,12 @@ final class UIImage {
     func pngData() -> Data? { bytes }
 }
 final class UIPasteboard { nonisolated(unsafe) static let general = UIPasteboard(); var string: String?; var image: UIImage?; func setData(_ d: Data, forPasteboardType: String) { image = UIImage(data: d); string = nil } }
-final class UIDevice { nonisolated(unsafe) static let current = UIDevice(); var name = "Mock phone", model = "iPhone", systemVersion = "15.8", isBatteryMonitoringEnabled = false, batteryLevel: Float = 0.5 }
+final class UIDevice { nonisolated(unsafe) static let current = UIDevice(); var name = "Mock phone", model = "iPhone", systemVersion = "15.8", isBatteryMonitoringEnabled = false, batteryLevel: Float = 0.5; enum BatteryState { case unknown, unplugged, charging, full }; var batteryState = BatteryState.charging }
 final class UIScreen { nonisolated(unsafe) static let main = UIScreen(); var nativeBounds = CGRect(x: 0, y: 0, width: 750, height: 1334) }
 enum UIInterfaceOrientation { case unknown, portrait, landscapeLeft, landscapeRight, portraitUpsideDown }
 class UIScene {}
 final class UIWindowScene: UIScene { var interfaceOrientation = UIInterfaceOrientation.portrait }
-final class UIApplication { nonisolated(unsafe) static let shared = UIApplication(); var connectedScenes: [UIScene] = [UIWindowScene()] }
+final class UIApplication { nonisolated(unsafe) static let shared = UIApplication(); var connectedScenes: [UIScene] = [UIWindowScene()]; enum State { case active, background }; var applicationState = State.active }
 enum PHAccessLevel { case addOnly }
 enum PHAuthorizationStatus { case authorized, limited, denied }
 final class PHPhotoLibrary {
@@ -199,7 +200,7 @@ enum MocToast { static func show(_ t: String, orien: Int) { mock_call("toast") }
 enum AppDetails { static func version() -> String { "1.0" } }
 enum DeviceModel { static let identifier = "iPhone8,1" }
 final class BackgroundKeeper { enum Reason { case script, web }; nonisolated(unsafe) static let shared = BackgroundKeeper(); func begin(_ r: Reason) { if r == .web { mock_call("keep on") } }; func end(_ r: Reason) { if r == .web { mock_call("keep off") } } }
-final class Scheduler { nonisolated(unsafe) static let shared = Scheduler(); var eligibleUntil = Date.distantFuture }
+final class Scheduler { nonisolated(unsafe) static let shared = Scheduler(); var eligibleUntil = Date.distantFuture; func scriptMoved(from: String, to: String) { mock_call("task \(from) > \(to)") } }
 final class AppNotices { nonisolated(unsafe) static let shared = AppNotices(); func fail(_ s: String) {} }
 final class XuiPresenter { nonisolated(unsafe) static let shared = XuiPresenter(); func show(bundle: URL, file: String) { mock_call("xui \(file)") } }
 enum XppPackage {
@@ -223,6 +224,9 @@ enum SystemControl {
 enum SystemHost { static func run(_ kind: String, _ spec: [String: Any]) throws -> [String: Any] { mock_call("host \(kind)"); return [:] } }
 final class VolumeKeys { nonisolated(unsafe) static let shared = VolumeKeys(); static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"; func apply() {} }
 func setScreenBrightness(_ v: Double) -> Bool { mock_call("brightness \(v)"); return true }
+func moc_host_network(_ kind: UnsafePointer<CChar>?, _ spec: UnsafePointer<CChar>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?, _ c: UnsafeMutableRawPointer?, _ stop: (@convention(c) (UnsafeMutableRawPointer?) -> Int32)?) -> Int32 {
+    mock_call("network \(String(cString: kind!)) \(String(cString: spec!))"); out?.pointee = strdup("{\"ok\":true}"); return 0
+}
 func moc_host_clear_caches(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 func moc_host_clear_cookies(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 /// A capture takes as long as on the phone, unless the soak test wants more of them.
@@ -234,7 +238,11 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     return 0
 }
 struct MocStatus: Codable { var nextRunAt: Date?, lastRunAt: Date?, scheduledEnabled = 0, nextRunName = "", lastRunName = "", lastRunOK = true, webControlRunning = false, webControlPort = 0, updatedAt = Date() }
-enum MocShared { nonisolated(unsafe) static var status = MocStatus(); static func loadStatus() -> MocStatus { status }; static func saveStatus(_ s: MocStatus) { status = s } }
+enum MocShared { nonisolated(unsafe) static var status = MocStatus(); static func loadStatus() -> MocStatus { status }; static func saveStatus(_ s: MocStatus) { status = s }
+    static func update(_ change: @escaping (inout MocStatus) -> Void) { change(&status) }
+    static func read(_ done: @escaping (MocStatus) -> Void) { let s = status; DispatchQueue.global().async { done(s) } }
+}
+enum LaunchClock { static var all: [String: Double] { [:] } }
 final class NetServices { nonisolated(unsafe) static let shared = NetServices(); static var ports: NetPorts { NetPorts() }; func reload() {} }
 
 enum Admission: Equatable { case accepted, deferred, rejected(String); var refusal: String? { if case .rejected(let r) = self { return r }; return nil } }

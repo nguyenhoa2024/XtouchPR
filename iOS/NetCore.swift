@@ -129,6 +129,7 @@ enum LanDiscovery {
         var model = ""
         var version = ""
         var system = ""
+        var serial = "", mac = ""
         /// Thiết bị chạy XtouchPR (cần đăng nhập); false = dịch vụ gốc (không mật khẩu).
         var needsLogin = false
         var tls = false
@@ -143,9 +144,9 @@ enum LanDiscovery {
         return p.flatMap { (1024 ... 65535).contains($0) ? $0 : nil }
     }
 
-    /// Đủ khoá như tài liệu gốc; devsn/devmac không có API công khai -> chuỗi rỗng. `product`/`tls` là mở rộng của XtouchPR.
+    /// Đủ khoá như tài liệu gốc; devsn/devmac rỗng khi hệ thống không cho đọc. `product`/`tls` là mở rộng của XtouchPR.
     static func reply(_ d: Device) -> Data {
-        let o: [String: Any] = ["ip": d.ip, "port": String(d.port), "devname": d.name, "deviceid": d.id, "devsn": "", "devmac": "", "devtype": d.model,
+        let o: [String: Any] = ["ip": d.ip, "port": String(d.port), "devname": d.name, "deviceid": d.id, "devsn": d.serial, "devmac": d.mac, "devtype": d.model,
                                 "zeversion": d.version, "sysversion": d.system, "product": "XtouchPR", "tls": d.tls]
         return (try? JSONSerialization.data(withJSONObject: o, options: [.sortedKeys])) ?? Data()
     }
@@ -399,6 +400,7 @@ final class CentralControl {
         }
         func attempt(_ d: LanDiscovery.Device, _ token: String?, retry: Bool) {
             send(d, Self.call(action, native: d.needsLogin, token: token)) { [self] r in
+                if r?.status == 401, token == nil, d.needsLogin { finish(d, Outcome(ok: false, text: password.isEmpty ? tr("Cần mật khẩu admin của thiết bị") : tr("Sai mật khẩu"))); return }
                 if r?.status == 401, d.needsLogin, retry {              // phiên cũ hết hạn -> đăng nhập lại một lần
                     lock.lock(); tokens[d.id] = nil; lock.unlock()
                     start(d, retry: false)
@@ -411,10 +413,12 @@ final class CentralControl {
             guard d.needsLogin else { attempt(d, nil, retry: false); return }
             lock.lock(); let known = tokens[d.id]; lock.unlock()
             if let known { attempt(d, known, retry: retry); return }
-            guard !password.isEmpty else { finish(d, Outcome(ok: false, text: tr("Cần mật khẩu admin của thiết bị"))); return }
+            // Devices let the local network in without a password unless their owner turned that off: ask for one only when the device does.
+            guard !password.isEmpty else { attempt(d, nil, retry: false); return }
             let body = (try? JSONSerialization.data(withJSONObject: ["password": password])) ?? Data()
             send(d, Call(method: "POST", path: "/api/login", headers: ["Content-Type": "application/json"], body: body)) { [self] r in
                 guard let r, r.status == 200, let o = (try? JSONSerialization.jsonObject(with: r.body)) as? [String: Any], let t = o["token"] as? String else {
+                    if r?.status == 401 { attempt(d, nil, retry: false); return }       // no such password there; it may not need one
                     let why = Self.read(.stop, r)                       // 204 hay {"code":0} mà không có token vẫn là chưa đăng nhập: lệnh chưa được gửi
                     finish(d, why.ok ? Outcome(ok: false, text: tr("Thất bại") + ": /api/login") : why); return
                 }
@@ -514,7 +518,8 @@ enum LocalTrust {
         return origin == "http://" + host || origin == "https://" + host
     }
     static func allows(peer address: String?, headers: [String: String]) -> Bool {
-        guard let address, peer(address), host(headers["host"]) else { return false }
+        // Old tools send no Host at all. Browsers always do, so a page that points a foreign name at this device is still found out.
+        guard let address, peer(address), headers["host"] == nil || host(headers["host"]) else { return false }
         return origin(headers["origin"], host: headers["host"])
     }
 }

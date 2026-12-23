@@ -26,13 +26,72 @@ private enum Reader {
     }
 }
 
+/// Photo or text to work on. A view of its own: typing in the script below does not build it again.
+private struct StudioSource: View {
+    @Binding var photos: [PickedPhoto]
+    @Binding var input: String
+    @Binding var offer: Bool
+    let ready: Bool
+    var title = tr("1 · Ảnh hoặc văn bản")
+    @AppStorage("album") private var album = Sample.album
+    @AppStorage("autoRun") private var autoRun = true
+    @AppStorage("pasteDetect") private var pasteDetect = false
+
+    var body: some View {
+        Section(title) {
+            if album {
+                PhotoButton(selection: $photos, limit: 1) {
+                    Label(tr("Chọn ảnh để đọc chữ"), systemImage: "photo")
+                }
+                Toggle(tr("Tự chạy Lua sau khi đọc ảnh"), isOn: $autoRun)
+            }
+            Toggle(tr("Gợi ý dán khi mở ứng dụng"), isOn: $pasteDetect)
+            if pasteDetect && offer {
+                pasteTextButton { strings in
+                    guard pasteDetect, ready, let text = strings.first else { return }
+                    input += text
+                    offer = false
+                }
+            }
+            TextEditor(text: $input).frame(minHeight: 96)
+                .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
+        }
+    }
+}
+
+/// The menu of key names, the same whatever the script contains.
+private struct KeyPicker: View, Equatable {
+    let insert: (String) -> Void
+    nonisolated static func == (a: KeyPicker, b: KeyPicker) -> Bool { true }
+    var body: some View {
+        Menu(tr("Chèn phím (key.press)")) { ForEach(Studio.keyNames, id: \.self) { name in Button(name) { insert(name) } } }
+    }
+}
+
+/// Run and stop. Only these rows follow the engine: a script that logs does not build the form with the editor again.
+private struct EngineRows: View {
+    let off: Bool
+    let run: () -> Void
+    @ObservedObject private var engine = AutomationHost.shared
+    var body: some View {
+        if engine.running {
+            Button(tr("Dừng script"), role: .destructive) { engine.requestStop() }
+        } else {
+            Button { run() } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }.disabled(off)
+        }
+        EngineTail()
+    }
+}
+private struct EngineTail: View {
+    @ObservedObject private var output = AutomationHost.shared.output
+    var body: some View { ForEach(Array(output.lines.suffix(5).enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.caption.monospaced()).lineLimit(3) } }
+}
+
 struct Studio: View {
     let expiry: Date
     let verified: Bool
     var file: URL? = nil
     @EnvironmentObject var journal: Journal
-    @ObservedObject private var engine = AutomationHost.shared
-    @AppStorage("album") private var album = Sample.album
     @AppStorage("palette") private var palette = 0
     @AppStorage("codeTheme") private var codeTheme = ""
     @AppStorage("autoIndent") private var autoIndent = false
@@ -58,11 +117,13 @@ struct Studio: View {
     @State private var output = ""
     @State private var working = false
     @AppStorage("autoRun") private var autoRun = true
+    /// Kept a moment after typing stops: storing it at every key would build this form twice.
     @AppStorage("script") private var scratch = "return (text:gsub('%s+', ' '))"
 
     private var dirty: Bool { loaded && !EditorCore.same(saved, script) }
     private var draft: DraftStore.Draft? { dirty ? .init(text: script, original: saved) : nil }
     private func keep() { if loaded, let file { DraftStore.shared.checkpoint(file, draft) } }
+    private func keepScratch() { if loaded, file == nil, !EditorCore.same(scratch, script) { scratch = script } }
     /// Vừa lưu xong. Gõ tiếp trong lúc lưu: nháp mới theo bản vừa lưu.
     private func settle() { if let left, let file { DraftStore.shared.settle(file, draft, left: left) } else { keep() } }
     /// Chưa nạp xong (hoặc nạp lỗi) cũng khoá: gõ vào khung không gắn với tệp nào sẽ mất mà không có cảnh báo.
@@ -76,46 +137,12 @@ struct Studio: View {
                            "BRIGHTUP", "BRIGHTDOWN", "SPOTLIGHT", "SHOW_HIDE_KEYBOARD"]
 
     var body: some View {
-        Form {
-            Section(tr("1 · Ảnh hoặc văn bản")) {
-                if album {
-                PhotoButton(selection: $photos, limit: 1) {
-                    Label(tr("Chọn ảnh để đọc chữ"), systemImage: "photo")
-                }
-                Toggle(tr("Tự chạy Lua sau khi đọc ảnh"), isOn: $autoRun)
-                }
-                Toggle(tr("Gợi ý dán khi mở ứng dụng"), isOn: $pasteDetect)
-                if pasteDetect && offerPaste {
-                    pasteTextButton { strings in
-                        guard pasteDetect, verified, !working, let text = strings.first else { return }
-                        input += text
-                        offerPaste = false
-                    }
-                }
-                TextEditor(text: $input).frame(minHeight: 96)
-                    .accessibilityLabel(tr("1 · Ảnh hoặc văn bản"))
-            }
-            Section(tr("2 · Lua")) {
-                editorRows
-                toolRows
-                previewRows
-                saveRows
-            }
-            Section(tr("3 · Kết quả")) {
-                if working { ProgressView() }
-                if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
-                if !output.isEmpty {
-                    Text(output).textSelection(.enabled)
-                    if #available(iOS 16, *) { ShareLink(item: output) }
-                    else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
-                }
-            }
-        }
+        Form { if file == nil { scratchSections } else { fileSections } }
         .disabled(working || !verified)
         .modifier(UnsavedNavigation(dirty: file != nil && dirty, file: file))
-        .onDisappear { left = loaded ? file.map { DraftStore.shared.leave($0, draft) } ?? 0 : 0 }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
+        .onDisappear { keepScratch(); left = loaded ? file.map { DraftStore.shared.leave($0, draft) } ?? 0 : 0 }        // chưa nạp xong: load() tự trả lại bản nháp đã nhận
         .navigationTitle(file?.lastPathComponent ?? tr("Lua và OCR"))
-        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active { keep() } }
+        .onChange(of: phase) { p in refreshPasteOffer(); if p != .active { keep(); keepScratch() } }
         .onChange(of: pasteDetect) { _ in refreshPasteOffer() }
         .onAppear {
             left = nil
@@ -123,13 +150,12 @@ struct Studio: View {
             if file == nil, !loaded { script = scratch; saved = script; loaded = true }
         }
         .task(id: attempt) { await load() }
-        .onChange(of: Data(script.utf8)) { _ in
-            edits += 1
-            if file == nil { scratch = script }
-        }
+        .onChange(of: TextDocument.Bytes(script)) { _ in edits += 1 }
         // As DocumentView: save a draft shortly after typing stops, it survives a crash.
         .task(id: edits) {
-            guard edits > 0, (try? await Task.sleep(nanoseconds: 2_000_000_000)) != nil else { return }
+            guard edits > 0, (try? await Task.sleep(nanoseconds: 500_000_000)) != nil else { return }
+            keepScratch()
+            guard (try? await Task.sleep(nanoseconds: 1_500_000_000)) != nil else { return }
             keep()
         }
         .onChange(of: photos.first) { value in
@@ -137,37 +163,89 @@ struct Studio: View {
         }
     }
 
+    /// "Lua and OCR": text from a photo, a few lines of Lua, the result.
+    @ViewBuilder private var scratchSections: some View {
+        StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working)
+        Section(tr("2 · Lua")) {
+            editorRows
+            toolRows
+            syntaxRow
+            previewRows
+            saveRows
+        }
+        Section(tr("3 · Kết quả")) {
+            if !working && output.isEmpty { Text(tr("Chưa có")).foregroundStyle(.secondary) }
+            resultRows
+        }
+    }
+    /// A script of the list, "Edit": the code first, then saving and running it; the rest below.
+    @ViewBuilder private var fileSections: some View {
+        Section {
+            editorBox
+            saveFileRow
+            engineRows
+            syntaxRow
+            resultRows
+        }
+        Section(tr("Công cụ soạn thảo")) {
+            Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+            library
+            keyRow
+            toolRows
+            previewRows
+            Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
+        }
+        StudioSource(photos: $photos, input: $input, offer: $offerPaste, ready: verified && !working, title: tr("Thử mã với ảnh hoặc văn bản"))
+        Section {
+            Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
+            resultRows                                               // the same result again: the one at the code is out of sight from here
+        }
+    }
+    @ViewBuilder private var resultRows: some View {
+        if working { ProgressView() }
+        if !output.isEmpty {
+            Text(output).textSelection(.enabled)
+            if #available(iOS 16, *) { ShareLink(item: output) }
+            else { ShareTextButton(item: output) { Label(tr("Chia sẻ"), systemImage: "square.and.arrow.up") } }
+        }
+    }
+
     // Tách khối: ViewBuilder của SDK cũ nhận tối đa 10 mục, và biểu thức lớn làm trình biên dịch quá thời gian.
-    @ViewBuilder private var editorRows: some View {
+    private var library: some View {
         NavigationLink(tr("Đoạn mã mẫu")) {
             SnippetLibrary(source: editable, directory: file?.deletingLastPathComponent() ?? Explorer.home, locked: locked)
         }
+    }
+    @ViewBuilder private var editorRows: some View {
+        library
         Menu(tr("Chọn mẫu thay cho mã hiện tại")) {
             Button(tr("Gộp khoảng trắng")) { script = "return (text:gsub('%s+', ' '))" }
             Button(tr("Lấy dãy số đầu tiên")) { script = "return text:match('%d+') or ''" }
             Button(tr("Đếm ký tự")) { script = "return tostring(utf8.len(text))" }
         }.disabled(locked)
         Toggle(tr("Chỉ đọc"), isOn: $readOnly)
+        editorBox
+        keyRow
+    }
+    @ViewBuilder private var editorBox: some View {
         if let loadError {
             Text(loadError).foregroundColor(.red)
             Button(tr("Thử lại")) { attempt += 1 }
         } else if !loaded { ProgressView() }
         CodeEditorBox(text: $script, title: file?.lastPathComponent ?? tr("Script Lua"), readOnly: locked,
-                      minHeight: DeviceClass.isPad ? 420 : 260)
+                      minHeight: DeviceClass.isPad ? 420 : file == nil ? 260 : 360)
+    }
+    private var keyRow: some View {
         // Bộ chọn phím (Key event picker bản gốc): chèn key.press('<tên>') — tên khớp bảng HID (iOS/HID.c).
-        Menu(tr("Chèn phím (key.press)")) {
-            ForEach(Self.keyNames, id: \.self) { name in
-                Button(name) {
-                    script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n"
-                }
-            }
-        }.disabled(locked)
+        KeyPicker { name in script += (script.isEmpty || script.hasSuffix("\n") ? "" : "\n") + "key.press('\(name)')\n" }.equatable().disabled(locked)
     }
     @ViewBuilder private var toolRows: some View {
         NavigationLink(tr("Công cụ soạn thảo")) {
             EditorPanel(script: editable, width: indent, locked: locked)
         }
         NavigationLink(tr("Danh sách hàm Lua")) { FunctionsView(source: script) }
+    }
+    private var syntaxRow: some View {
         Button(tr("Kiểm tra cú pháp")) {
             let source = script
             Task { let e = await Task.detached { LuaRunner.syntaxError(source) }.value; if source.utf8.elementsEqual(script.utf8) { output = e ?? tr("Cú pháp hợp lệ") } }
@@ -181,7 +259,7 @@ struct Studio: View {
                     .modifier(CodeAppearance())
                     .textSelection(.enabled)
                     .id(codeTheme + String(palette))
-                    .task(id: Data(script.utf8)) { [source = script] in
+                    .task(id: TextDocument.Bytes(script)) { [source = script] in
                         guard let parts = try? await LuaSyntax.previewParts(source),
                               !Task.isCancelled, preview, source.utf8.elementsEqual(script.utf8) else { return }
                         highlightedScript = highlight(parts)
@@ -192,6 +270,10 @@ struct Studio: View {
     }
     @ViewBuilder private var saveRows: some View {
         Button(tr("Thụt lề dòng mới")) { appendLine() }.disabled(locked)
+        Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
+        engineRows
+    }
+    @ViewBuilder private var saveFileRow: some View {
         if let file {
             Button(loaded && !dirty ? tr("Đã lưu") : tr("Lưu thay đổi")) {
                 guard script.utf8.count <= mocScriptLimit else { output = tr("Mã vượt 256 KiB"); return }
@@ -210,22 +292,14 @@ struct Studio: View {
                 }
             }.disabled(!dirty || saving)
         }
-        Button(tr("Chạy Lua")) { Task { await process(nil) } }.disabled(!loaded)
-        engineRows
     }
     /// "Test" của bản gốc: chạy bằng engine tự động hóa (touch/screen/…). Tệp: lưu trước rồi chạy chính tệp đó; bản nháp: chạy nội dung đang soạn.
     @ViewBuilder private var engineRows: some View {
-        if engine.running {
-            Button(tr("Dừng script"), role: .destructive) { engine.requestStop() }
-        } else {
-            Button { runEngine() } label: { Label(tr("Chạy bằng engine"), systemImage: "play.fill") }
-                .disabled(saving || script.isEmpty || !verified || (file != nil && !loaded))
-        }
-        ForEach(Array(engine.log.suffix(5).enumerated()), id: \.offset) { Text(verbatim: $0.element).font(.caption.monospaced()).lineLimit(3) }
+        EngineRows(off: saving || script.isEmpty || !verified || (file != nil && !loaded), run: runEngine)
     }
     private func runEngine() {
         guard Date() < expiry else { output = tr("Giấy phép hết hạn."); return }
-        guard let file else { engine.run(script, label: tr("Script Lua"), viaApp: true) { ok, why in if !ok { output = why } }; return }
+        guard let file else { AutomationHost.shared.run(script, label: tr("Script Lua"), viaApp: true) { ok, why in if !ok { output = why } }; return }
         let text = script, original = saved
         keep()
         saving = true
@@ -233,7 +307,7 @@ struct Studio: View {
             defer { saving = false }
             do {
                 if dirty { try await TextDocument.saveInBackground(text, to: file, original: original); saved = text; settle(); journal.record(tr("Đã lưu script")) }
-                engine.runFile(file) { ok, why in if !ok { output = why } }
+                AutomationHost.shared.runFile(file) { ok, why in if !ok { output = why } }
             } catch { output = error.localizedDescription }
         }
     }

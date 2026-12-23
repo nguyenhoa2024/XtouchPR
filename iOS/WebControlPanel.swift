@@ -63,7 +63,7 @@ struct WebControlPanel: View {
         Section(tr("Mật khẩu")) {
             valueRow(tr("Admin")) {
                 Text(!known ? "…" : hasAdmin ? tr("Đã đặt") : tr("Chưa đặt"))
-                    .foregroundStyle(hasAdmin ? .green : .secondary)
+                    .foregroundStyle(hasAdmin ? AppTheme.good : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu admin"), text: $adminPw)
                 .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
@@ -76,7 +76,7 @@ struct WebControlPanel: View {
             Divider()
             valueRow(tr("Viewer (chỉ xem)")) {
                 Text(!known ? "…" : hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
-                    .foregroundStyle(hasViewer ? .green : .secondary)
+                    .foregroundStyle(hasViewer ? AppTheme.good : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu viewer"), text: $viewerPw)
                 .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
@@ -114,12 +114,12 @@ struct WebControlPanel: View {
                 ProgressView(tr("Đang khởi động…"))
                 Button(tr("Huỷ")) { server.turnOff() }
             } else if server.running {
-                Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(AppTheme.good)
                 if let url = accessURL {
                     valueRow(tr("Địa chỉ"), value: url)
                 }
                 valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
-                Text(tr("Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại."))
+                Text(tr("Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng."))
                     .font(.footnote).foregroundStyle(.secondary)
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.turnOff() }
             } else {
@@ -155,7 +155,8 @@ struct WebControlPanel: View {
             let status = await WebAuth.perform { password.map { WebAuth.setPassword($0, role: role) } ?? WebAuth.clearPassword(role: role) }
             let ok = status == errSecSuccess
             if ok {
-                if password == nil { if role == .admin { server.stop() } }
+                server.endSessions(role)
+                if password == nil { if role == .admin, !openLan { server.stop() } }              // without a password the local network still gets in, if it may
                 else if role == .admin { adminPw = "" } else { viewerPw = "" }
                 note = (password == nil ? tr("Đã xoá mật khẩu.") : tr("Đã lưu mật khẩu."), false)
             } else {

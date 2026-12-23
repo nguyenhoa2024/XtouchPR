@@ -41,6 +41,7 @@ check(!names(list).contains(".ẩn") && list.count == 10, "ẩn tệp có dấu 
 let byName = sort(list, 2)
 check(byName.firstIndex(of: "a9.lua")! < byName.firstIndex(of: "a10.lua")! && sort(list, 2, true) == byName.reversed(), "theo tên: \(byName)")
 let kind = sort(list, 3)
+do { let ends = kind.dropFirst(4).map { ($0 as NSString).pathExtension.lowercased() }; check(ends == ends.sorted(), "files by extension: \(kind)") }
 check(Set(kind.prefix(4)) == ["lua", "ảnh", "app.xpp", "nối thư mục"] && Array(kind.prefix(4)) == byName.filter { Set(kind.prefix(4)).contains($0) }, "thư mục trước, cùng loại theo tên: \(kind)")
 let kindDown = sort(list, 3, true)
 check(Array(kindDown.suffix(4)) == Array(kind.prefix(4)), "thư mục sau, vẫn theo tên: \(kindDown)")

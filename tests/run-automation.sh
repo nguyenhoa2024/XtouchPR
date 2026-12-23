@@ -234,7 +234,7 @@ cc -std=c11 -O1 -I Lua -I iOS tests/screenorig.c iOS/AutoBridge.c tests/hoststub
 echo "PASS: screen/touch/key ngữ nghĩa gốc (keep/init/rotate_xy/find_color đa điểm/is_colors %/touch finger/HID lỗi rõ)"
 # 3q) Logic iOS/HID.c (nhánh iOS, header giả lập tests/fakeios + IOHID giả qua dlsym): tên phím gốc,
 #     dạng số, send_text ASCII+Shift, chuẩn hoá chạm. KHÔNG chứng minh hành vi trên iPhone.
-cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -o "$dir/hidlogic"
+cc -std=c11 -O1 -D__APPLE__ -D_GNU_SOURCE -Wall -Wextra -Werror -rdynamic -I tests/fakeios -I iOS tests/hidlogic.c iOS/HID.c -ldl -lpthread -o "$dir/hidlogic"
 "$dir/hidlogic" | tail -1 | grep -q "HIDLOGIC OK"
 # Process that draws the windows of scripts: the line to it, its life (no orphan, crash, Stop, full line), and which report of a finger counts.
 cc -std=c11 -D_GNU_SOURCE -DMOC_UI_HELLO=2 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -I iOS tests/scriptui.c iOS/ScriptUI.c -lpthread -o "$dir/scriptui"
@@ -489,6 +489,9 @@ if command -v swiftc >/dev/null 2>&1; then
   swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/ExplorerListing.swift tests/explorerlisting/main.swift -o "$dir/explorerlisting"
   "$dir/explorerlisting" | tail -1 | grep -q "EXPLORERLISTING OK"
   echo "PASS: ExplorerListing (đọc/sắp xếp/lọc thư mục 10 000 mục, huỷ giữa chừng, đếm mục không đọc được)"
+  swiftc -O "${BASE[@]}" iOS/OffMain.swift iOS/Sample.swift iOS/ExplorerListing.swift iOS/LaunchListing.swift iOS/ExplorerModel.swift tests/explorermodel/main.swift -o "$dir/explorermodel"
+  "$dir/explorermodel" | tail -1 | grep -q "EXPLORERMODEL OK"
+  echo "PASS: ExplorerModel (rows without waiting when the app opens, one screen update per change, none when nothing changed)"
   swiftc -O iOS/PathBytes.swift iOS/Localization.swift iOS/DocumentTools.swift iOS/TextDocument.swift iOS/IncomingDocument.swift tests/incoming/main.swift -o "$dir/incoming"
   "$dir/incoming" | tail -1 | grep -q "INCOMING OK"
   swiftc -O iOS/Localization.swift iOS/LabImage.swift tests/labimage/main.swift -o "$dir/labimage"
@@ -506,6 +509,9 @@ if command -v swiftc >/dev/null 2>&1; then
   "$dir/webdav" unit | tail -1 | grep -q "WEBDAV OK"
   python3 -I tests/webdav/client.py "$dir/webdav" | tail -1 | grep -q "WEBDAV CLIENT OK"
   echo "PASS: WebDAV (RFC 4918 lớp 1+2 với http.client + curl: khoá, chép/chuyển, thân chunked/lớn, song song, không thoát gốc)"
+  bash tests/webserver/build.sh "$dir/ws"
+  python3 -I tests/webserver/client.py "$dir/ws/webserver" | tail -1 | grep -q "WEBSERVER OK"
+  echo "PASS: web server of the app with real sockets (documented commands, uploads, ranges, slow and broken clients, restart; the device is played)"
   swiftc -O "${WEB[@]}" iOS/WebPathPolicy.swift iOS/WebApiCompat.swift iOS/NetCore.swift tests/netcore/main.swift -o "$dir/netcore"
   "$dir/netcore" | tail -1 | grep -q "NETCORE OK"
   swiftc -O iOS/Localization.swift iOS/LogBuffer.swift iOS/ScheduledTask.swift tests/logbuffer/main.swift -o "$dir/logbuffer"
@@ -591,6 +597,7 @@ fi
 
 # 3w) Bản địa hoá: mọi khoá tr("...") literal trong iOS/*.swift có đủ ở vi/en/zh-Hans Localizable.strings.
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
+python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
 echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).

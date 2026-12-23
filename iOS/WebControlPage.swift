@@ -11,7 +11,6 @@ enum WebControlPage {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Web Control</title>
 <style>
-  :root { color-scheme: light dark; }
   body { font-family: -apple-system, system-ui, sans-serif; margin: 0; padding: 16px; max-width: 760px; margin: 0 auto; }
   h1 { font-size: 1.3rem; }
   section { border: 1px solid rgba(128,128,128,.3); border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
@@ -19,7 +18,7 @@ enum WebControlPage {
   input, textarea { width: 100%; box-sizing: border-box; padding: 8px; border-radius: 8px;
     border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; }
   textarea { min-height: 160px; font-family: ui-monospace, monospace; }
-  button { padding: 8px 16px; border-radius: 8px; border: 0; background: #0a84ff; color: #fff; cursor: pointer; }
+  button { padding: 8px 16px; border-radius: 8px; border: 0; background: var(--tint); color: #fff; cursor: pointer; }
   button.secondary { background: rgba(128,128,128,.25); color: inherit; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
@@ -54,11 +53,11 @@ enum WebControlPage {
   .code > .al { position: absolute; left: 1.62em; right: 0; top: 8px; height: 1.45em; pointer-events: none;
     background: rgba(128,128,128,.13); }
   .code > .probe { position: absolute; top: 0; left: 0; padding: 0; visibility: hidden; pointer-events: none; }
-  .code.hl > textarea { color: transparent; -webkit-text-fill-color: transparent; caret-color: #0a84ff; }
+  .code.hl > textarea { color: transparent; -webkit-text-fill-color: transparent; caret-color: var(--tint); }
   .code:not(.hl) > pre { visibility: hidden; }
   .hw { background: rgba(255,214,10,.38); border-radius: 2px; }
   .hk { color: #c25ee8; } .hs { color: #e8890c; } .hc { color: #8e8e93; } .hn { color: #1e9bd7; }
-  .hm { background: rgba(10,132,255,.35); border-radius: 2px; } .hb { background: rgba(255,69,58,.45); border-radius: 2px; }
+  .hm { background: rgba(0,150,150,.35); border-radius: 2px; } .hb { background: rgba(255,69,58,.45); border-radius: 2px; }
 /*THEME*/
 </style>
 <!--UI-->

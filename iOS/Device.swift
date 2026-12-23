@@ -275,8 +275,8 @@ func moc_host_play_file(_ path: UnsafePointer<CChar>?, _ loops: Int32,
     let work: () -> Void = {
         guard FileManager.default.isReadableFile(atPath: url.path) else { failure = "không đọc được tệp âm thanh"; return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-            try AVAudioSession.sharedInstance().setActive(true)
+            try AudioUse.begin(.sound)
+            defer { if devicePlayer == nil { AudioUse.end(.sound) } }
             let player = try AVAudioPlayer(contentsOf: url)
             player.numberOfLoops = Int(loops)
             guard player.prepareToPlay(), player.play() else { failure = "không phát được tệp âm thanh"; return }
@@ -299,7 +299,7 @@ func moc_host_play_file(_ path: UnsafePointer<CChar>?, _ loops: Int32,
 @_cdecl("moc_host_stop_sound")
 func moc_host_stop_sound() -> Int32 {
     #if os(iOS)
-    let work: () -> Void = { devicePlayer?.stop(); devicePlayer = nil }
+    let work: () -> Void = { devicePlayer?.stop(); devicePlayer = nil; AudioUse.end(.sound) }
     if Thread.isMainThread { deviceAudio.async(execute: work) } else { deviceAudio.sync(execute: work) }
     #endif
     return 0

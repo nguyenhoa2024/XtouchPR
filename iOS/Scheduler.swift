@@ -169,6 +169,11 @@ final class Scheduler: ObservableObject {
         return best?.idx
     }
 
+    /// A script or the folder it is in got another name or place.
+    func scriptMoved(from old: String, to new: String) {
+        for i in tasks.indices { if let file = tasks[i].scriptFile, let now = PathBytes.follow(file, from: old, to: new) { tasks[i].scriptFile = now } }
+    }
+
     // MARK: - Hỗ trợ chạy nền (BGTaskScheduler gọi)
 
     // Hạn sớm nhất trong các tác vụ đang bật (để đặt earliestBeginDate cho BG request). nil nếu không có.
@@ -201,22 +206,36 @@ final class Scheduler: ObservableObject {
     // MARK: - Trạng thái cho widget
 
     func publishStatus(now: Date = Date()) {
-        var status = MocShared.loadStatus()
-        status.engineRunning = AutomationHost.shared.running
-        status.scheduledEnabled = tasks.filter { $0.enabled }.count
+        let running = AutomationHost.shared.running, on = tasks.filter { $0.enabled }
         // Dùng CHUNG `deadline` với dispatch: tác vụ quá hạn vẫn hiện (không nhảy sang hôm sau).
-        if let soonest = tasks.filter({ $0.enabled }).min(by: { $0.deadline < $1.deadline }) {
-            status.nextRunName = soonest.name
-            status.nextRunAt = soonest.deadline
-        } else {
-            status.nextRunName = ""
-            status.nextRunAt = nil
+        let soonest = on.min { $0.deadline < $1.deadline }
+        MocShared.update(at: now) { status in
+            status.engineRunning = running
+            status.scheduledEnabled = on.count
+            status.nextRunName = soonest?.name ?? ""
+            status.nextRunAt = soonest?.deadline
         }
-        status.updatedAt = now
-        MocShared.saveStatus(status)
     }
 
     // MARK: - Lưu trữ
+
+    /// A file of ours cannot be read, so nothing is saved over it.
+    var damaged: Bool { tasksUnreadable || historyUnreadable }
+    /// Moves the files that cannot be read aside, next to the new ones: without this the schedule could never be used again.
+    func setDamagedAside() {
+        let bad = (tasksUnreadable ? [tasksURL] : []) + (historyUnreadable ? [historyURL] : [])
+        storage.async {
+            var problem: String?
+            for file in bad {
+                let aside = file.deletingPathExtension().appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json")
+                do { try FileManager.default.moveItem(at: file, to: aside) } catch CocoaError.fileNoSuchFile {} catch { problem = error.localizedDescription }
+            }
+            DispatchQueue.main.async {
+                if problem == nil { self.tasksUnreadable = false; self.historyUnreadable = false }
+                self.storageError = problem
+            }
+        }
+    }
 
     private func persistTasks() {
         if !loading && !tasksUnreadable { write(tasks, to: tasksURL) }
@@ -233,6 +252,7 @@ final class Scheduler: ObservableObject {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                         withIntermediateDirectories: true)
                 try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+                DispatchQueue.main.async { if self.storageError != nil, !self.damaged { self.storageError = nil } }          // an earlier failure is over
             } catch {
                 DispatchQueue.main.async { self.storageError = tr("Không lưu được dữ liệu lịch.") }
             }

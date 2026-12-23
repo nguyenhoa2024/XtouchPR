@@ -17,7 +17,7 @@ struct AutomationPanel: View {
                         Label(tr("Chạy script đã chọn"), systemImage: "play.fill")
                     }.buttonStyle(.borderedProminent).disabled(host.running)
                 } else {
-                    Text(tr("Chưa chọn script — giữ một tệp .lua trong Tệp rồi chọn \"Chọn làm script chạy\"."))
+                    Text(tr("Chưa chọn script. Chạm vào một script trong “Script của tôi” để chọn."))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -67,20 +67,28 @@ struct AutomationPanel: View {
                 }.disabled(host.running)
             }
 
-            Section(tr("Nhật ký chạy")) {
-                if host.log.isEmpty {
-                    Text(tr("Chưa có")).foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(host.log.enumerated()), id: \.offset) { item in
-                        Text(item.element).font(.caption.monospaced())
-                    }
-                    Button(tr("Xóa nhật ký"), role: .destructive) { host.clear() }
-                }
-            }
+            RunLogRows()
             Section(tr("Tệp nhật ký")) { ScriptLogRows() }
         }
         .navigationTitle(tr("Tự động hóa"))
         // Ví dụ tiếng Việt đã được lưu mà chưa sửa: theo ngôn ngữ hiện tại. Mã người dùng đã sửa giữ nguyên.
         .onAppear { if script == AutomationSample.example(.original) { script = AutomationSample.example(.local) } }
+    }
+}
+
+/// The last lines of the log. They change up to ten times a second while a script runs: a view of its own, the rest of the screen stays as it is.
+private struct RunLogRows: View {
+    @ObservedObject private var output = AutomationHost.shared.output
+    var body: some View {
+        Section(tr("Nhật ký chạy")) {
+            if output.lines.isEmpty {
+                Text(tr("Chưa có")).foregroundStyle(.secondary)
+            } else {
+                ForEach(output.lines.indices, id: \.self) { i in
+                    if i < output.lines.count { Text(output.lines[i]).font(.caption.monospaced()) }      // asked for a row of the list before the log was cleared
+                }
+                Button(tr("Xóa nhật ký"), role: .destructive) { AutomationHost.shared.clear() }
+            }
+        }
     }
 }

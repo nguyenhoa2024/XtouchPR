@@ -71,4 +71,16 @@ for other in ["aB3_x-Yz9kLmNoPqRsTuVwXy", "XTPR-7K9F-ABCD-N2B5", "N-B5M8", "ABCD
 check(LicensePolicy.normalized(" \n") == "" && LicensePolicy.pastedKey("two words") == nil && LicensePolicy.pastedKey("") == nil, "empty and foreign text")
 check(LicensePolicy.looksIssued(issued) && !LicensePolicy.looksIssued("XTPR-7K9F-ABCD-N2B5-M8Q0") && !LicensePolicy.looksIssued("XTPR-7K9I-ABCD-N2B5-M8QZ") && !LicensePolicy.looksIssued("N-B5M8") && !LicensePolicy.looksIssued(""), "form of an issued key")
 
+// the daily question is still on its way while the user unbinds the device or enters another key: its answer must not bring the old licence back
+do {
+    var turn = LicenseTurn(), session = live
+    let asked = turn.number
+    func answer(_ o: LicenseSession.Outcome) { if turn.accepts(asked) { session = session.after(o, activating: false, now: now) } }
+    answer(.unreachable); check(session == live && turn.accepts(asked), "nothing happened meanwhile: the answer counts")
+    turn.begin(); session = LicenseSession()                       // unbound
+    answer(.verified(later)); check(session == none, "unbound stays unbound")
+    turn.begin(); session = LicenseSession(active: true, awaitingNetwork: false, expiry: later)
+    answer(.refused); check(session.usable && !turn.accepts(asked) && turn.accepts(turn.number), "a new key is not locked by the refusal of the old one")
+}
+
 if fails == 0 { print("LICENSEPOLICY OK") } else { print("LICENSEPOLICY FAIL (\(fails))"); exit(1) }

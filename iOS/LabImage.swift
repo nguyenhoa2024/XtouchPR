@@ -50,12 +50,15 @@ struct QuarterTurn: Equatable {
 /// sẽ làm ứng dụng chết, còn bản này không ai khác sửa được. Trên APFS bản sao dùng chung khối đĩa nên không tốn thời gian.
 final class PhotoScratch: @unchecked Sendable {
     let url: URL
+    /// Name of the file it was copied from ("IMG_0012.HEIC").
+    let name: String
 
     init(copying source: URL) throws {
         let info = try source.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
         guard info.isRegularFile == true, info.isSymbolicLink != true else { throw ImageBudget.Failure.unreadable }
         try ImageBudget.check(bytes: info.fileSize ?? 0)
         let ext = source.pathExtension
+        name = source.lastPathComponent
         url = FileManager.default.temporaryDirectory.appendingPathComponent("photo-" + UUID().uuidString + (ext.isEmpty ? "" : "." + ext))
         try FileManager.default.copyItem(at: source, to: url)
         let size = (try? FileManager.default.attributesOfItem(atPath: url.path))?[.size] as? Int ?? 0         // nguồn vừa lớn lên giữa lúc kiểm và lúc chép

@@ -7,9 +7,42 @@ struct SchedulerPanel: View {
     @ObservedObject private var background = BackgroundScheduler.shared
     @State private var editing: ScheduledTask? = nil
     @State private var showAdd = false
+    @State private var confirmAside = false
+    @State private var confirmClear = false
+    @AppStorage(WebConsoleApi.startupRun) private var startupRun = false
+    @AppStorage(WebConsoleApi.startupScript) private var startupScript = ""
+    @State private var startupFiles: [String]?
+
+    /// "Boot Script" of the original; the web console has the same setting.
+    private var startupSection: some View {
+        Section {
+            Toggle(tr("Chạy script khi mở XtouchPR"), isOn: $startupRun)
+                .task {
+                    let home = Explorer.home, kept = startupScript
+                    let found = await Task.detached(priority: .userInitiated) { () -> [String] in
+                        let list = ScriptSource.luaFiles(root: Explorer.scripts).map { "lua/scripts/" + $0 }
+                        return list.contains(kept) || kept.isEmpty || WebApiCompat.selectedScript(kept, root: home) == nil ? list : [kept] + list       // chosen in the web console: another folder or a package
+                    }.value
+                    if !Task.isCancelled { startupFiles = found }
+                }
+            if startupRun {
+                Picker(tr("Script"), selection: $startupScript) {
+                    Text(tr("Chọn tệp")).tag("")
+                    if !startupScript.isEmpty, startupFiles?.contains(startupScript) != true { Text(startupScript).tag(startupScript) }
+                    ForEach(startupFiles ?? [], id: \.self) { Text(($0 as NSString).lastPathComponent).tag($0) }
+                }
+                if !startupScript.isEmpty, let startupFiles, !startupFiles.contains(startupScript) {
+                    Label(String(format: tr("Không tìm thấy tệp script %@"), startupScript), systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(.red)
+                }
+            }
+        } header: { Text(tr("Script khởi động")) } footer: {
+            Text(tr("Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần."))
+        }
+    }
 
     var body: some View {
         List {
+            startupSection
             Section {
                 Text(tr("Tác vụ chạy khi app đang mở. Khi app bị treo/khóa máy, tác vụ tới hạn sẽ chạy bù lúc mở lại."))
                     .font(.footnote).foregroundStyle(.secondary)
@@ -17,6 +50,13 @@ struct SchedulerPanel: View {
 
             if let error = scheduler.storageError {
                 Text(error).foregroundStyle(.red)
+                if scheduler.damaged {
+                    Button(tr("Cất riêng tệp lịch bị hỏng và bắt đầu lại"), role: .destructive) { confirmAside = true }
+                        .confirmationDialog(tr("Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá."), isPresented: $confirmAside, titleVisibility: .visible) {
+                            Button(tr("Bắt đầu lại"), role: .destructive) { scheduler.setDamagedAside() }
+                            Button(tr("Hủy"), role: .cancel) {}
+                        }
+                }
             }
             backgroundSection
 
@@ -81,7 +121,7 @@ struct SchedulerPanel: View {
                     if task.enabled {
                         if task.isOverdue {
                             Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
-                                .font(.caption2).foregroundStyle(.orange)
+                                .font(.caption2).foregroundStyle(AppTheme.warn)
                         } else {
                             Text(tr("Kế tiếp: ") + task.deadline.formatted())
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -90,7 +130,7 @@ struct SchedulerPanel: View {
                     if let ok = task.lastOK {
                         Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,
                               systemImage: ok ? "checkmark.circle" : "xmark.octagon")
-                            .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
+                            .font(.caption2).foregroundStyle(ok ? AppTheme.good : .red).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -128,13 +168,13 @@ struct SchedulerPanel: View {
     /// Đăng ký được mới chỉ là điều kiện cần; "Sẵn sàng" chỉ hiện khi hệ thống đã nhận lịch.
     @ViewBuilder private var backgroundStatus: some View {
         let reason = background.unavailableReason
-        if !reason.isEmpty { Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        if !reason.isEmpty { Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.warn) }
         else if !scheduler.backgroundEnabled { Text(tr("Đã đăng ký với hệ thống — bật công tắc để gửi lịch.")).foregroundStyle(.secondary) }
         else {
             switch background.submission {
             case .none: Text(tr("Đang gửi lịch cho hệ thống…")).foregroundStyle(.secondary)
             case .idle: Text(tr("Chưa có tác vụ nào bật nên chưa gửi lịch nền.")).foregroundStyle(.secondary)
-            case .unverified: Label(tr("Chưa xác minh giấy phép."), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .unverified: Label(tr("Chưa xác minh giấy phép."), systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.warn)
             case .accepted(let date):
                 Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle").foregroundStyle(.secondary)
                 Text(tr("Kế tiếp: ") + date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
@@ -156,7 +196,7 @@ struct SchedulerPanel: View {
                         HStack {
                             Image(systemName: rec.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                                 .accessibilityLabel(rec.ok ? tr("Xong") : tr("Lỗi"))
-                                .foregroundStyle(rec.ok ? .green : .red)
+                                .foregroundStyle(rec.ok ? AppTheme.good : .red)
                             Text(rec.taskName.isEmpty ? tr("(không tên)") : rec.taskName).font(.subheadline)
                             Spacer()
                             Text(rec.at.formatted(date: .abbreviated, time: .shortened))
@@ -167,7 +207,11 @@ struct SchedulerPanel: View {
                         }
                     }
                 }
-                Button(tr("Xóa lịch sử"), role: .destructive) { scheduler.clearHistory() }
+                Button(tr("Xóa lịch sử"), role: .destructive) { confirmClear = true }
+                    .confirmationDialog(tr("Xóa toàn bộ lịch sử chạy?"), isPresented: $confirmClear, titleVisibility: .visible) {
+                        Button(tr("Xóa"), role: .destructive) { scheduler.clearHistory() }
+                        Button(tr("Hủy"), role: .cancel) {}
+                    }
             }
         }
     }

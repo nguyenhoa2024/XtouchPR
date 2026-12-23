@@ -51,15 +51,15 @@ final class ScriptLog {
     }
     /// Xoá các tệp nhật ký. Chỉ xoá TỆP THƯỜNG: thư mục hay liên kết trùng tên là của người dùng.
     @discardableResult
-    func clear() async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in let r = wipe(); Self.announce(); c.resume(returning: r) } } }
-    private func wipe() -> Cleared {
+    func clear(_ names: [String] = [ScriptLog.main, ScriptLog.errors]) async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in let r = wipe(names); Self.announce(); c.resume(returning: r) } } }
+    private func wipe(_ names: [String]) -> Cleared {
         var out = Cleared()
         func reason(_ e: Error) -> String { (e as? AnchoredFS.Failure)?.description ?? e.localizedDescription }
         let d: AnchoredFS.Dir
         do { d = try AnchoredFS.walk(try AnchoredFS.openRoot(root), [Self.folder][...], create: false) }
         catch let e as AnchoredFS.Failure where e.errno == ENOENT { return out }                 // chưa từng ghi nhật ký
         catch { out.failed.append(.init(name: Self.folder, reason: reason(error))); return out }
-        for n in [Self.main, Self.errors] {
+        for n in names {
             do {
                 guard let st = try AnchoredFS.statAt(d, n), AnchoredFS.isReg(st) else { continue }
                 if unlinkat(d.fd, n, 0) == 0 { out.removed += 1; continue }

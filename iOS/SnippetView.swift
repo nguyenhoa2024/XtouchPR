@@ -43,6 +43,7 @@ struct SnippetScreen: View {
         }
         .task { await load() }
         .onDisappear { run += 1 }
+        .interactiveDismissDisabled(!values.isEmpty)                         // answers already given must not go with a swipe
     }
     private var start: URL { source.bundle ?? URL(fileURLWithPath: source.file).deletingLastPathComponent() }
 
@@ -102,7 +103,7 @@ private struct SnippetStep: View {
     }
 }
 
-/// iOS không cho liệt kê ứng dụng đã cài (API riêng tư) -> nhập Bundle ID, chọn từ ứng dụng hệ thống quen thuộc hoặc lần nhập trước.
+/// Installed applications by name. Where the system does not tell them (not installed with TrollStore): type the Bundle ID, or choose a well-known one or one typed before.
 private struct SnippetApps: View {
     let many: Bool
     let first: XuiValue?
@@ -111,8 +112,14 @@ private struct SnippetApps: View {
     @State private var text = ""
     @State private var chosen: [String] = []
     @State private var ready = false
+    @State private var installed: [SystemControl.App]?
     private static let system = ["com.apple.mobilesafari", "com.apple.Preferences", "com.apple.MobileSMS", "com.apple.mobilephone", "com.apple.camera", "com.apple.mobileslideshow",
                                  "com.apple.AppStore", "com.apple.Maps", "com.apple.mobilemail", "com.apple.mobilenotes", "com.apple.mobilecal", "com.apple.mobiletimer", "com.apple.DocumentsApp"]
+    /// What was typed narrows the list. Applications of the user first.
+    private var apps: [SystemControl.App] {
+        let words = text.trimmingCharacters(in: .whitespaces), all = (installed ?? []).filter { !chosen.contains($0.id) && (words.isEmpty || $0.name.localizedCaseInsensitiveContains(words) || $0.id.localizedCaseInsensitiveContains(words)) }
+        return all.filter { $0.type == "User" } + all.filter { $0.type != "User" }
+    }
     private var known: [String] {
         var seen = Set<String>()
         return (history.split(separator: "\n").map(String.init) + [Bundle.main.bundleIdentifier ?? ""] + Self.system).filter { !$0.isEmpty && seen.insert($0).inserted }
@@ -126,15 +133,30 @@ private struct SnippetApps: View {
                     TextField("com.example.app", text: $text).textInputAutocapitalization(.never).mocAutocorrectionDisabled().keyboardType(.URL)
                     Button(many ? tr("Thêm") : tr("Chọn")) { use(text) }.disabled(!Self.valid(text))
                 }
-            } footer: { Text(tr("iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới.")) }
+            } footer: { if installed?.isEmpty == true { Text(tr("iOS không cho ứng dụng xem danh sách ứng dụng đã cài — nhập Bundle ID hoặc chọn bên dưới.")) } }
             if many {
                 Section(tr("Đã chọn")) {
                     ForEach(chosen, id: \.self) { Text($0) }.onMove { chosen.move(fromOffsets: $0, toOffset: $1) }.onDelete { chosen.remove(atOffsets: $0) }
                     Button(tr("Dùng danh sách này")) { pick(.array(chosen.map { .string($0) })) }.disabled(chosen.isEmpty)
                 }
             }
-            Section { ForEach(known.filter { !chosen.contains($0) }, id: \.self) { id in Button(id) { use(id) }.foregroundColor(.primary) } }
+            if installed == nil { ProgressView() }
+            else if installed?.isEmpty == true { Section { ForEach(known.filter { !chosen.contains($0) }, id: \.self) { id in Button(id) { use(id) }.foregroundColor(.primary) } } }
+            else {
+                Section(tr("Danh sách ứng dụng")) {
+                    if apps.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
+                    ForEach(apps) { app in
+                        Button { use(app.id) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(verbatim: app.name).foregroundColor(.primary)
+                                Text(verbatim: app.id).font(.system(size: 13, design: .monospaced)).foregroundColor(.secondary).lineLimit(1).truncationMode(.middle)
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.plain)
+                    }
+                }
+            }
         }
+        .task { if installed == nil { installed = await Task.detached(priority: .userInitiated) { SystemControl.apps() }.value ?? [] } }
         .onAppear {
             guard !ready else { return }
             ready = true

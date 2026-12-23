@@ -1,9 +1,10 @@
-// webserver <home folder> <port>: the web server of the app. Commands on standard input, one answer line each: see `command`.
+// webserver <home folder> <port>: the web server of the app; the folder must be one that client.py has made (".../webserver.xxxx/home"). Run it inside tests/box.sh. Commands on standard input, one answer line each: see `command`.
 import Foundation
 import Glibc
 setvbuf(stdout, nil, _IOLBF, 0)
 signal(SIGPIPE, SIG_IGN)
 Explorer.home = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
+guard Explorer.home.lastPathComponent == "home", Explorer.home.deletingLastPathComponent().lastPathComponent.hasPrefix("webserver.") else { print("not a test folder"); exit(9) }
 let port = UInt16(CommandLine.arguments[2])!, server = WebControlServer.shared
 func command(_ c: [String]) -> String {
     let d = UserDefaults.standard, on = c.last == "1"
@@ -12,6 +13,8 @@ func command(_ c: [String]) -> String {
     case "stop": server.turnOff(); return "ok"
     case "suspend": server.suspend(); return "ok"
     case "resume": server.resume(); return "ok"
+    case "waiting": NWListener.last?.change(.waiting(.posix(ENETDOWN))); return "ok"
+    case "ready": NWListener.last?.change(.ready); return "ok"
     case "break": NWListener.last?.breakDown(); return "ok"
     case "state": return "\(server.running) \(server.starting) \(server.waiting) \(server.activeSessions) \(server.lastError ?? "-")"
     case "set": d.set(on, forKey: c[1]); return "ok"
@@ -25,6 +28,7 @@ func command(_ c: [String]) -> String {
     /// draft <file> <text>: the editor was left with unsaved changes. drafts <folder>: names that have one.
     case "draft": DraftStore.shared.leave(Explorer.home.appendingPathComponent(c[1]), DraftStore.Draft(text: c[2], original: "")); return "ok"
     case "drafts": return DraftStore.shared.names(in: Explorer.home.appendingPathComponent(c.count > 1 ? c[1] : "")).sorted().joined(separator: "|")
+    case "holdlimit": WebConsoleApi.holdLimit = Double(c[1])! / 1000; return "ok"
     /// hold <ms>: the queue that writes files is busy.
     case "hold": let ms = UInt32(c[1])!; WebApiCompat.fileQueue.async { usleep(ms * 1000) }; return "ok"
     default: return "?"

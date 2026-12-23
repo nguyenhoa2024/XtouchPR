@@ -109,7 +109,9 @@ enum ExplorerListing {
             switch order.field {
             case 0: let p = a.created ?? .distantPast, q = b.created ?? .distantPast; if p != q { return p < q }
             case 1: let p = a.modified ?? .distantPast, q = b.modified ?? .distantPast; if p != q { return p < q }
-            case 3: if a.folder != b.folder { return a.folder }
+            case 3:                                             // folders, then files by extension
+                if a.folder != b.folder { return a.folder }
+                if !a.folder { let r = (a.name as NSString).pathExtension.caseInsensitiveCompare((b.name as NSString).pathExtension); if r != .orderedSame { return r == .orderedAscending } }
             case 4: let p = a.size ?? 0, q = b.size ?? 0; if p != q { return p < q }
             default: return byName(a, b)
             }
@@ -145,6 +147,15 @@ enum ExplorerListing {
             if e.folder && e.target != nil { if out.folders.count < maxFolders { out.folders.append(e) } else { out.moreFolders += 1 } }
         }
         return out
+    }
+
+    /// What the screen asks for.
+    struct Display: Equatable { var order: Order, hideDots: Bool, query: String }
+    /// A folder read, sorted and filtered: everything a screen needs for one single update.
+    struct Arranged { let snapshot: Snapshot, display: Display, sorted: [Entry], shown: Shown }
+    static func arranged(_ s: Snapshot, _ d: Display) throws -> Arranged {
+        let list = try sorted(s.entries, d.order)
+        return Arranged(snapshot: s, display: d, sorted: list, shown: try shown(list, hideDots: d.hideDots, query: d.query))
     }
 
     struct Folders: Equatable { let urls: [URL], unreadable: Int }
