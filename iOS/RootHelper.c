@@ -160,7 +160,7 @@ static int exchange(MocRootRequest *q, double limit, int *begun){
         }
         memmove(g.buf, g.buf + used, g.have - used); g.have -= used;
         if(over) break;
-        /* what comes next; returns after 50 ms without anything */
+        /* what comes next; returns after 25 ms without anything */
         union { struct cmsghdr align; char b[CMSG_SPACE(sizeof(int))]; } room; struct iovec v = {g.buf + g.have, ROOM + sizeof a - g.have};
         struct msghdr m; memset(&m, 0, sizeof m); m.msg_iov = &v; m.msg_iovlen = 1; m.msg_control = room.b; m.msg_controllen = sizeof room.b;
         ssize_t n = recvmsg(g.line, &m, 0);
@@ -171,7 +171,7 @@ static int exchange(MocRootRequest *q, double limit, int *begun){
                 memcpy(&fd, CMSG_DATA(c), sizeof fd); (void)fcntl(fd, F_SETFD, FD_CLOEXEC);
             }
         } else if(n == 0 || (errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) goto broken;
-        double t = now(); if(t - looked < 0.04) continue;
+        double t = now(); if(t - looked < 0.02) continue;
         looked = t;
         if(cancelled > 0 && t - cancelled > 3){ hang_up(); q->e = ECANCELED; break; }          /* it does not listen: this line is of no use any more */
         if(cancelled <= 0 && t - begin > limit){ q->e = ETIMEDOUT; goto broken; }
@@ -191,7 +191,7 @@ static int start(void){                                                         
     if(!g.buf && !(g.buf = malloc(ROOM + sizeof(Answer)))){ failed("memory", ENOMEM, NULL); return 1; }
     if(own_path(exe, sizeof exe)){ failed("path", ENAMETOOLONG, NULL); return 1; }
     if(socketpair(AF_UNIX, SOCK_STREAM, 0, pair)){ failed("socketpair", errno, NULL); return 1; }
-    prepare(pair[0], 50); prepare(pair[1], 0);
+    prepare(pair[0], 25); prepare(pair[1], 0);
     int far = fcntl(pair[1], F_DUPFD_CLOEXEC, 10); e = errno; close(pair[1]);   /* never the number it gets over there: a copy onto itself would keep "close on exec" */
     if(far < 0){ failed("socketpair", e, NULL); close(pair[0]); return 1; }
     posix_spawnattr_t attr; posix_spawn_file_actions_t files; sigset_t all, none;
