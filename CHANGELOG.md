@@ -2,8 +2,17 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.10
+## [chưa phát hành] — sau 0.11
 
+## 0.11 (build 10) — 2026-12-23
+
+So từng lệnh giữa bản gốc và bản này trên cùng một máy, cùng một script (khoảng 600 phép so), rồi sửa mọi chỗ khác nhau có ảnh hưởng tới script:
+
+- **Lệnh shell như trên máy có jailbreak** (`dash` và bộ lệnh GNU): hàm, `case`, here-document, `read`, `awk`, `sed`, `tr`, `cut`, `stat`, `find -exec`, `tar`… khoảng tám mươi lệnh; ống dẫn chạy song song nên `yes | head` kết thúc; mọi lệnh nghe `timeout` và nút Dừng. 21 693 dòng lệnh cho kết quả trùng `dash` thật trên Linux.
+- `screen.ocr_text`: các mảnh chữ nối bằng tab, độ tin cậy tính tới 100.
+- `file.get_lines`, `line_count`, `set_line`, `insert_line`, `remove_line`: dấu xuống dòng cuối tệp mở thêm một dòng rỗng, số âm quá xa là dòng đầu.
+- `file.zip` nhận đường dẫn một tệp hoặc danh sách đường dẫn; nén thư mục thì giữ tên thư mục. `table.deep_dump`, `deep_print`, `sys.log(bảng)`, `table.load_string` như bản gốc.
+- `sys.alert()`, `sys.toast()`, `sys.input_text()` không có chữ thì báo lỗi thay vì chờ. Số hiệu `thread` bắt đầu từ 1. `sys.getuid()` là 0 khi có quyền root. `sys.xtversion()` trả phiên bản của bản gốc mà các lệnh theo; phiên bản của XtouchPR ở `XTOUCHPR_VERSION`.
 - **VPN của máy như trong Cài đặt**: `device.is_vpn_on` trả `false, ""` khi VPN tắt (trước đây luôn báo `true` vì iOS có sẵn giao diện `utun`); `device.turn_on_vpn`, `turn_off_vpn` và cả `vpnconf` làm việc với mọi cấu hình (Shadowrocket, OpenVPN…), không chỉ VPN do ứng dụng tạo.
   `vpnconf.create` nhận thêm L2TP. Đọc danh sách và trạng thái đã thử trên máy bằng lời gọi tương tự từ Lua; nối, ngắt, chọn, tạo, xoá chưa thử trên máy.
 
