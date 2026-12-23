@@ -145,13 +145,41 @@ static int callbinTM (lua_State *L, const TValue *p1, const TValue *p2,
 }
 
 
+/*
+** XtouchPR: strings in arithmetic as Lua 5.3 does it: numerical strings are converted before any metamethod is looked for
+** ("10" + 5 is 15.0, "3" | 1 is 3) and the metatable of strings has no operators of its own, a script may add them.
+*/
+static int strarith (lua_State *L, const TValue *p1, const TValue *p2, StkId res, TMS event) {
+  int op = cast_int(event) - cast_int(TM_ADD) + LUA_OPADD;
+  TValue r;
+  if ((event >= TM_BAND && event <= TM_SHR) || event == TM_BNOT) {
+    TValue v1, v2;
+    lua_Integer i1, i2;
+    if (!tointeger(p1, &i1) || !tointeger(p2, &i2)) return 0;
+    setivalue(&v1, i1); setivalue(&v2, i2);
+    luaO_rawarith(L, op, &v1, &v2, &r);
+  }
+  else {
+    TValue v1, v2;
+    lua_Number n1, n2;
+    if (!tonumber(p1, &n1) || !tonumber(p2, &n2)) return 0;
+    setfltvalue(&v1, n1); setfltvalue(&v2, n2);
+    luaO_rawarith(L, op, &v1, &v2, &r);
+  }
+  setobj2s(L, res, &r);
+  return 1;
+}
+
+
 void luaT_trybinTM (lua_State *L, const TValue *p1, const TValue *p2,
                     StkId res, TMS event) {
+  if ((ttisstring(p1) || ttisstring(p2)) && event >= TM_ADD && event <= TM_BNOT && strarith(L, p1, p2, res, event)) return;
   if (l_unlikely(!callbinTM(L, p1, p2, res, event))) {
     switch (event) {
       case TM_BAND: case TM_BOR: case TM_BXOR:
       case TM_SHL: case TM_SHR: case TM_BNOT: {
-        if (ttisnumber(p1) && ttisnumber(p2))
+        lua_Number dummy;
+        if (tonumber(p1, &dummy) && tonumber(p2, &dummy))
           luaG_tointerror(L, p1, p2);
         else
           luaG_opinterror(L, p1, p2, "perform bitwise operation on");

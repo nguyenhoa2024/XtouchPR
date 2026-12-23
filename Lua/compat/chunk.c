@@ -29,7 +29,7 @@ int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *na
     pthread_mutex_lock(&mu);
     for (int i = 0; i < count; i++) if (kept[i].source == source && kept[i].size == size) { code = kept[i].code; length = kept[i].length; break; }
     pthread_mutex_unlock(&mu);
-    if (code) return luaL_loadbufferx(L, code, length, name, "b");          /* never freed, so it can be read without the lock */
+    if (code) return luaL_loadbufferx(L, code, length, name, "b!");         /* never freed, so it can be read without the lock */
     int rc = luaL_loadbufferx(L, source, size, name, "t");
     if (rc) return rc;
     Bytes b = {0, 0, 0};

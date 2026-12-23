@@ -545,7 +545,7 @@ static Labeldesc *findlabel (LexState *ls, TString *name) {
   int i;
   Dyndata *dyd = ls->dyd;
   /* check labels in current function for a match */
-  for (i = ls->fs->firstlabel; i < dyd->label.n; i++) {
+  for (i = dyd->label.n - 1; i >= ls->fs->firstlabel; i--) {  /* XtouchPR: the innermost one */
     Labeldesc *lb = &dyd->label.arr[i];
     if (eqstr(lb->name, name))  /* correct label? */
       return lb;
@@ -658,7 +658,7 @@ static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isloop) {
 static l_noret undefgoto (LexState *ls, Labeldesc *gt) {
   const char *msg;
   if (eqstr(gt->name, luaS_newliteral(ls->L, "break"))) {
-    msg = "break outside loop at line %d";
+    msg = "<break> at line %d not inside a loop";  /* XtouchPR: the words of Lua 5.3 */
     msg = luaO_pushfstring(ls->L, msg, gt->line);
   }
   else {
@@ -1446,11 +1446,14 @@ static void breakstat (LexState *ls) {
 ** Check whether there is already a label with the given 'name'.
 */
 static void checkrepeated (LexState *ls, TString *name) {
-  Labeldesc *lb = findlabel(ls, name);
-  if (l_unlikely(lb != NULL)) {  /* already defined? */
-    const char *msg = "label '%s' already defined on line %d";
-    msg = luaO_pushfstring(ls->L, msg, getstr(name), lb->line);
-    luaK_semerror(ls, msg);  /* error */
+  int i;  /* XtouchPR: as Lua 5.3, a nested block may use the name of an outer label again */
+  for (i = ls->fs->bl->firstlabel; i < ls->dyd->label.n; i++) {
+    Labeldesc *lb = &ls->dyd->label.arr[i];
+    if (l_unlikely(eqstr(lb->name, name))) {  /* already defined? */
+      const char *msg = "label '%s' already defined on line %d";
+      msg = luaO_pushfstring(ls->L, msg, getstr(name), lb->line);
+      luaK_semerror(ls, msg);  /* error */
+    }
   }
 }
 

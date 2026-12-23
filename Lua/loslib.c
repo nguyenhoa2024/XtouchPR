@@ -212,7 +212,7 @@ static int os_clock (lua_State *L) {
 static void setfield (lua_State *L, const char *key, int value, int delta) {
   #if (defined(LUA_NUMTIME) && LUA_MAXINTEGER <= INT_MAX)
     if (l_unlikely(value > LUA_MAXINTEGER - delta))
-      luaL_error(L, "field '%s' is out-of-bound", key);
+      luaL_error(L, "field '%s' out-of-bounds", key);
   #endif
   lua_pushinteger(L, (lua_Integer)value + delta);
   lua_setfield(L, -2, key);
@@ -251,24 +251,17 @@ static int getboolfield (lua_State *L, const char *key) {
 }
 
 
-static int getfield (lua_State *L, const char *key, int d, int delta) {
+static int getfield (lua_State *L, const char *key, int d, int delta) {  /* XtouchPR: as Lua 5.3.1: what is no integer counts as absent, nothing is out of bounds */
   int isnum;
-  int t = lua_getfield(L, -1, key);  /* get field and its type */
-  lua_Integer res = lua_tointegerx(L, -1, &isnum);
-  if (!isnum) {  /* field is not an integer? */
-    if (l_unlikely(t != LUA_TNIL))  /* some other value? */
-      return luaL_error(L, "field '%s' is not an integer", key);
-    else if (l_unlikely(d < 0))  /* absent field; no default? */
+  int res = (lua_getfield(L, -1, key), (int)lua_tointegerx(L, -1, &isnum));
+  if (!isnum) {
+    if (l_unlikely(d < 0))  /* absent field; no default? */
       return luaL_error(L, "field '%s' missing in date table", key);
     res = d;
   }
-  else {
-    if (!(res >= 0 ? res - delta <= INT_MAX : INT_MIN + delta <= res))
-      return luaL_error(L, "field '%s' is out-of-bound", key);
-    res -= delta;
-  }
+  else res = (int)((unsigned int)res - (unsigned int)delta);
   lua_pop(L, 1);
-  return (int)res;
+  return res;
 }
 
 
@@ -360,12 +353,10 @@ static int os_time (lua_State *L) {
     ts.tm_year = getfield(L, "year", -1, 1900);
     ts.tm_isdst = getboolfield(L, "isdst");
     t = mktime(&ts);
-    setallfields(L, &ts);  /* update fields with normalized values */
+    /* XtouchPR: Lua 5.3 leaves the table as it is */
   }
-  if (t != (time_t)(l_timet)t || t == (time_t)(-1))
-    return luaL_error(L,
-                  "time result cannot be represented in this installation");
-  l_pushtime(L, t);
+  if (t == (time_t)(-1)) lua_pushnil(L);  /* XtouchPR: as Lua 5.3.1 */
+  else l_pushtime(L, t);
   return 1;
 }
 

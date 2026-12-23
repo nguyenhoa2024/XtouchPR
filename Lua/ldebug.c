@@ -583,7 +583,7 @@ static const char *getobjname (const Proto *p, int lastpc, int reg,
         return isEnv(p, lastpc, i, 0);
       }
       case OP_GETI: {
-        *name = "integer index";
+        *name = "?";  /* XtouchPR: as Lua 5.3 */
         return "field";
       }
       case OP_GETFIELD: {
@@ -756,6 +756,15 @@ l_noret luaG_typeerror (lua_State *L, const TValue *o, const char *op) {
 
 
 /*
+** XtouchPR: varinfo for operands. Lua 5.3 has constants of binary operators in the instruction, not in a register, and does not name them.
+*/
+static const char *binaryinfo (lua_State *L, int all, const TValue *o) {
+  const char *s = varinfo(L, o);
+  return !all && strncmp(s, " (constant ", 11) == 0 ? "" : s;
+}
+
+
+/*
 ** Raise an error for calling a non-callable object. Try to find a name
 ** for the object based on how it was called ('funcnamefromcall'); if it
 ** cannot get a name there, try 'varinfo'.
@@ -764,14 +773,15 @@ l_noret luaG_callerror (lua_State *L, const TValue *o) {
   CallInfo *ci = L->ci;
   const char *name = NULL;  /* to avoid warnings */
   const char *kind = funcnamefromcall(L, ci, &name);
-  const char *extra = kind ? formatvarinfo(L, kind, name) : varinfo(L, o);
+  const char *extra = kind && strcmp(kind, "for iterator") != 0 && strcmp(kind, "metamethod") != 0  /* XtouchPR: these two have no name in Lua 5.3 */
+                    ? formatvarinfo(L, kind, name) : varinfo(L, o);
   typeerror(L, o, "call", extra);
 }
 
 
 l_noret luaG_forerror (lua_State *L, const TValue *o, const char *what) {
-  luaG_runerror(L, "bad 'for' %s (number expected, got %s)",
-                   what, luaT_objtypename(L, o));
+  (void)o;  /* XtouchPR: the words of Lua 5.3 */
+  luaG_runerror(L, "'for' %s must be a number", what);
 }
 
 
@@ -783,9 +793,11 @@ l_noret luaG_concaterror (lua_State *L, const TValue *p1, const TValue *p2) {
 
 l_noret luaG_opinterror (lua_State *L, const TValue *p1,
                          const TValue *p2, const char *msg) {
-  if (!ttisnumber(p1))  /* first operand is wrong? */
+  lua_Number temp;
+  int unary = (p1 == p2);
+  if (!tonumber(p1, &temp))  /* first operand is wrong? */
     p2 = p1;  /* now second is wrong */
-  luaG_typeerror(L, p2, msg);
+  typeerror(L, p2, msg, binaryinfo(L, unary, p2));
 }
 
 
@@ -794,9 +806,9 @@ l_noret luaG_opinterror (lua_State *L, const TValue *p1,
 */
 l_noret luaG_tointerror (lua_State *L, const TValue *p1, const TValue *p2) {
   lua_Integer temp;
-  if (!luaV_tointegerns(p1, &temp, LUA_FLOORN2I))
+  if (!luaV_tointeger(p1, &temp, LUA_FLOORN2I))
     p2 = p1;
-  luaG_runerror(L, "number%s has no integer representation", varinfo(L, p2));
+  luaG_runerror(L, "number%s has no integer representation", binaryinfo(L, 0, p2));
 }
 
 

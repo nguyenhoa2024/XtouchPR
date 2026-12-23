@@ -343,11 +343,12 @@ end)
 -- "Luồng" là coroutine chạy xen kẽ trên MỘT lua_State: đổi lượt ở sys.msleep, thread.wait và các hàm chờ mạng/hộp thoại. Sự kiện và hẹn giờ cũng chạy như tác vụ.
 -- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
-  local raw, nap, now, YIELD = sys.msleep, P.nap, P.elapsed, {}
-  local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
+  local raw, nap, now, user_co, YIELD = sys.msleep, P.nap, P.elapsed, P.user_co, {}
+  local tasks, timers, fired, events, nid, cur, me, pumping = {}, {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
   local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
+  local IDLE = 10                                                                      -- ms until a task that called coroutine.yield() goes on
   local function newid() nid = nid + 1 return nid end
-  local function need(fn, what) if type(fn) ~= 'function' then error(what .. ': cần hàm', 3) end end
+  local function wrong(i, label, fn, want, v, n) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, label, fn, want, n < i and 'no value' or type(v)), 3) end      -- the words of the original
   local function ids(t) local l = {} for id in next, t do l[#l + 1] = id end table.sort(l) return l end
   local function spawn(fn, onerr, ...) local id = newid() tasks[id] = { co = coroutine.create(fn), wake = 0, onerr = onerr, args = table.pack(...) } return id end
   local function close(t)                                                              -- chạy __close của tác vụ bị huỷ hoặc chết vì lỗi: yêu cầu mạng dở dang được huỷ, ngón được nhả
@@ -366,13 +367,13 @@ do
       if t.onerr then spawn(t.onerr, nil, y) else error(y, 0) end                                                              -- tài liệu: không có hàm xử lý lỗi thì ném lỗi
     elseif coroutine.status(t.co) == 'dead' then
       tasks[id] = nil if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
-    else t.wake = y == YIELD and wake or now() end
+    else t.wake = y == YIELD and wake or now() + IDLE end
   end
   local function round()
     local t0 = now() if center then center() end
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
-        if t.every then t.due = t0 + t.every else timers[id] = nil end t.task = spawn(t.fn, nil) end end
+        if t.every then t.due = t0 + t.every else timers[id] = nil fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
     for name, ev in next, events do
       if ev.busy then for _, id in ipairs(ev.busy) do if tasks[id] then goto continue end end ev.busy = nil end               -- xong giá trị trước mới lấy giá trị sau: giữ đúng thứ tự
       if next(ev.list) and proc_queue_size(name) > 0 then
@@ -392,12 +393,16 @@ do
     for _, t in next, tasks do due = math.min(due, t.wake - t0) end for _, t in next, timers do due = math.min(due, t.due - t0) end
     if due > 0 then nap(math.max(due, 0.2)) end
   end
-  function sys.msleep(ms)
-    local n = tonumber(ms) if not n then return raw(ms) end if n ~= n then n = 0 end
+  function sys.msleep(...)
+    local ms = ...
+    local n = tonumber(ms) if not n then wrong(1, 'millisecond', 'sys.msleep', 'number', ms, select('#', ...)) end if n ~= n then n = 0 end
     if off or blocking then return raw(n) end
+    if user_co() then                                                                  -- a coroutine of the script's own: as in the original, whoever resumed it gets control (and a 0) until the time is over
+      local stop_at = now() + n while now() < stop_at do if cur == 0 then pump() end coroutine.yield(0) end return
+    end
     if cur ~= 0 then
       if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now() + n) return end
-      return raw(n)                                                                    -- coroutine riêng của script lồng trong tác vụ: không nhường nhầm cho nó
+      return raw(n)                                                                    -- inside a callback of gsub, sort…
     end
     if pumping or idle() then return raw(n) end
     local stop_at = now() + n
@@ -408,17 +413,25 @@ do
   end
   function thread.current_id() return cur == 0 and 1 or cur end
   function thread.dispatch(fn, onerr, ...)
-    need(fn, 'thread.dispatch')
+    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, fn == nil and onerr == nil and select('#', ...) == 0 and 0 or 1) end
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
     return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
   end
   thread.run = thread.dispatch
-  function thread.kill(id) local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) end return true end
+  local finish
+  function thread.kill(id)                                                             -- nil: the running task
+    if id == nil then id = cur == 0 and 1 or cur elseif not tonumber(id) then wrong(1, 'thread_id', 'thread.kill', 'number', id, 1) end id = tonumber(id)
+    if id == 1 and cur == 0 then finish() os.exit() end                                -- the script itself ends, its tasks go on
+    local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) return true end
+    if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield() end return true                          -- itself: ends here, step() closes it
+  end
+  function thread.exit(id) return thread.kill(id) end
   function thread.wait(id, timeout)
     local t0 = now() local limit = timeout ~= nil and (tonumber(timeout) or error('thread.wait: thời gian chờ phải là số giây', 2)) * 1000 or math.huge
+    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, 1) end id = tonumber(id)
+    if id == (cur == 0 and 1 or cur) then error('thread.wait: cannot wait for current thread', 2) end
     if tasks[id] == nil then return true end
-    if id == cur then error('thread.wait: tác vụ không thể chờ chính nó', 2) end
-    if cur ~= 0 and me.co ~= coroutine.running() then error('thread.wait: không chờ được từ coroutine lồng trong tác vụ', 2) end
+    if user_co() then while tasks[id] do if now() - t0 >= limit then return false end if cur == 0 then pump() end if tasks[id] then coroutine.yield(0) end end return true end
     if cur ~= 0 and not coroutine.isyieldable() then error('thread.wait: attempt to yield across a C-call boundary', 2) end           -- inside gsub/table.sort callbacks we cannot yield, waiting would hang
     while tasks[id] do
       local left = limit - (now() - t0) if left <= 0 then return false end
@@ -427,15 +440,15 @@ do
     return true
   end
   function thread.register_event(name, fn, onerr)
-    name = str(name, 1, 'thread.register_event') need(fn, 'thread.register_event') if onerr ~= nil then need(onerr, 'thread.register_event') end
+    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, 2) end
+    if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
     local ev = events[name] if not ev then ev = { list = {} } events[name] = ev end
     local id = newid() ev.list[id] = { fn = fn, onerr = onerr } return id
   end
-  function thread.unregister_event(name, id)
-    local ev = events[name] if not ev then return false end
+  function thread.unregister_event(name, id)                                           -- true also when there is nothing to take away
+    local ev = events[name] if not ev then return true end
     if id == nil then events[name] = nil return true end
-    if not ev.list[id] then return false end
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
   end
   -- Phần mở rộng của XtouchPR
@@ -444,8 +457,26 @@ do
     for _, id in ipairs(ids(ev.list)) do local h = ev.list[id] if h then n = n + 1 if h.fn(...) == true then thread.unregister_event(name, id) end end end
     return n
   end
-  function thread.timer_start(ms, fn, every) need(fn, 'thread.timer_start') ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn } return id end
-  function thread.timer_stop(id) if not timers[id] then return false end timers[id] = nil return true end
+  local function start(ms, fn, every, onerr)
+    if type(fn) ~= 'function' then error('thread.timer_start: cần hàm', 3) end ms = tonumber(ms) or 0 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end
+    local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn, onerr = onerr } return id
+  end
+  -- thread.timer_start(seconds, function[, error callback]): once, as in the original. A boolean in the third place is the older form of XtouchPR: (ms, function, repeat).
+  function thread.timer_start(time, fn, onerr)
+    if type(onerr) == 'boolean' then return start(time, fn, onerr) end
+    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, 2) end
+    if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
+    return start(tonumber(time) * 1000, fn, false, onerr)
+  end
+  function thread.timer_stop(id)                                                       -- a timer that has fired answers true once, as in the original
+    if id == nil or not tonumber(id) then return thread.kill(id) end id = tonumber(id)
+    if fired[id] then fired[id] = nil return true end if not timers[id] then return false end timers[id] = nil return true
+  end
+  function thread.yield(...)                                                            -- the other tasks run once; no pause
+    if user_co() then return coroutine.yield(...) end if cur == 0 then return pump() end
+    if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now()) end
+  end
+  P.main_yield(function() if pumping or off then return end pump() if not idle() then pause(IDLE) else nap(IDLE) end end)       -- coroutine.yield() at the top level of the script (Lua/lmochook.c, 10)
   local function pending() return #ids(tasks) + #ids(timers) end
   function thread.pump() pump() return pending() end
   -- Names of the original outside its handbook; what they do there could not be compared (docs/COMPAT-STD.md).
@@ -453,7 +484,7 @@ do
   function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
   function thread.set_strict_sleep(on) strict = on ~= false end
   function thread.set_daemon(id, on) if type(id) ~= 'number' then id, on = cur, id end local t = tasks[id] if not t then return false end t.daemon = on ~= false return true end      -- the script may end while it runs
-  function thread.center_loop_set(fn) if fn ~= nil then need(fn, 'thread.center_loop_set') end center = fn end             -- called before every round of the scheduler
+  function thread.center_loop_set(fn) if fn ~= nil and type(fn) ~= 'function' then wrong(1, 'callback', 'thread.center_loop_set', 'function', fn, 1) end center = fn end             -- called before every round of the scheduler
   function thread.notify(id) local t = tasks[id] if not t then return false end t.wake = 0 return true end                 -- ends the current sleep of a task
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
@@ -461,10 +492,13 @@ do
     while true do pump() if pending() == 0 then return end local left = ms - (now() - t0) if left <= 0 then return end pause(math.min(left, 100)) end
   end
   timer = { tick = sys.tick, sleep = sys.msleep, elapsed = function(fn, ...) if type(fn) ~= 'function' then error('timer.elapsed: đối số 1 phải là hàm', 2) end local t0 = sys.tick() fn(...) return sys.tick() - t0 end,
-    after = function(ms, fn) return thread.timer_start(ms, fn, false) end, every = function(ms, fn) return thread.timer_start(ms, fn, true) end, cancel = thread.timer_stop }
+    after = function(ms, fn) return start(ms, fn, false) end, every = function(ms, fn) return start(ms, fn, true) end, cancel = thread.timer_stop }
   local function once() for _, t in next, timers do if not t.every then return true end end end
   local function busy() for _, t in next, tasks do if not t.daemon then return true end end end
-  P.finish(function() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end)
+  function finish() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end
+  P.finish(finish)
+  -- sys.sleep(seconds): fractions count, a negative time is none.
+  function sys.sleep(s) local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, 1) end return sys.msleep(n * 1000) end
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------
