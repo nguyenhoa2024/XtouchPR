@@ -86,7 +86,7 @@ final class WebControlServer: ObservableObject {
 
     /// The switch as the user left it: remote access comes back at the next launch, as in the original.
     private static let wantedKey = "webWanted"
-    private var restored = false, retries = 0
+    private var restored = false, retries = 0, stalled = false
     func restoreIfNeeded() {
         guard !restored else { return }
         restored = true
@@ -171,8 +171,18 @@ final class WebControlServer: ObservableObject {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { return }
                 switch state {
+                case .waiting(let err):
+                    // No network, or the port is not free yet. The system reports .ready by itself; if it has not within 30 s, open the port anew. Browsers stay signed in.
+                    self.lastError = err.reason
+                    self.stalled = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                        guard self.isCurrent(gen), self.stalled else { return }
+                        let why = self.lastError
+                        self.suspend(); self.resume()
+                        self.lastError = why
+                    }
                 case .ready:
-                    self.starting = false
+                    self.starting = false; self.stalled = false
                     self.running = true; self.lastError = nil; self.publishStatus(); self.publishSessionCount(gen: gen)
                     BackgroundKeeper.shared.begin(.web)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.isCurrent(gen) { self.retries = 0 } }
@@ -567,11 +577,11 @@ final class WebControlServer: ObservableObject {
         if let trusted = touchElfTrust(conn) {
             return trusted ? Access(role: .admin, refusal: nil) : no(HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép.")))
         }
-        guard let token = bearer(req) else {
-            // tools of the local network, as with the original
-            return trustsLocal(conn, req) ? Access(role: .admin, refusal: nil) : no(HTTPResponse.status(401, tr("Cần đăng nhập")))
+        let token = bearer(req)
+        guard let sess = token.flatMap(session) else {
+            // Tools of the local network, as with the original. A token that has run out (a page left open, the app started again) is worth as much as none.
+            return trustsLocal(conn, req) ? Access(role: .admin, refusal: nil) : no(HTTPResponse.status(401, token == nil ? tr("Cần đăng nhập") : tr("Phiên hết hạn")))
         }
-        guard let sess = session(token) else { return no(HTTPResponse.status(401, tr("Phiên hết hạn"))) }
         // admin > viewer (WebApiCompat.roleAllows — có test).
         return WebApiCompat.roleAllows(sess.role, min) ? Access(role: sess.role, refusal: nil) : no(HTTPResponse.status(403, tr("Không đủ quyền")))
     }
@@ -987,7 +997,7 @@ final class WebControlServer: ObservableObject {
 
     private func handleLogStream(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         if link(conn)?.headOnly == true { respond(conn, HTTPResponse(head: LogStream.head(cors: WebControlServer.allowCORS), body: Data())); return }
-        let token = touchElfTrust(conn) == nil ? bearer(req) : nil, backlog = LogStream.backlog(req.query["last"])
+        let token = touchElfTrust(conn) == nil ? bearer(req).flatMap { session($0) == nil ? nil : $0 } : nil, backlog = LogStream.backlog(req.query["last"])
         lock.lock()
         var session: LogStreamSession?
         if gen == epoch, streams.count < LogStream.maxStreams {
@@ -1559,8 +1569,7 @@ extension WebControlServer {
                     self.respond(conn, HTTPResponse.apiError(f.code, msg))
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if let sel = UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey),
-                           sel == rel || PathBytes.inside(sel, rel) != nil { AutomationHost.shared.selectScript(nil) }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.respond(conn, HTTPResponse.noContent)
                     }
                 }
@@ -1769,9 +1778,7 @@ extension WebControlServer {
                 case .failure(let f): self.respond(conn, HTTPResponse.apiError(f.code, "\(uri): \(f.message): DELETE"))
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey) == rel {
-                            AutomationHost.shared.selectScript(nil)
-                        }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.respond(conn, HTTPResponse.noContent)
                     }
                 }
@@ -1797,15 +1804,15 @@ extension WebControlServer {
         }
     }
 
-    /// Script đã chọn nằm ở/dưới đường dẫn bị chuyển -> theo sang đường dẫn mới (như /rename_file).
-    /// So do the start-up script and unsaved drafts of the editor: a new file under the old name must not get the old draft.
-    /// Main thread.
-    static func followSelection(from oldRel: String, to newRel: String) {
-        for key in [AutomationHost.selectedScriptKey, WebConsoleApi.startupScript] {
-            guard let sel = UserDefaults.standard.string(forKey: key) else { continue }
-            if sel == oldRel { UserDefaults.standard.set(newRel, forKey: key) }
-            else if let tail = PathBytes.inside(sel, oldRel) { UserDefaults.standard.set(newRel + "/" + tail, forKey: key) }
-        }
+    /// A path of the home folder became another one ("" = it was deleted): the chosen script, the start-up script and scheduled tasks follow, as in the app's own file list.
+    /// Unsaved drafts of the editor go with a move; those of a deleted file stay, nobody was asked about them.
+    @MainActor static func followSelection(from oldRel: String, to newRel: String) {
+        let d = UserDefaults.standard
+        func follow(_ key: String) -> String? { PathBytes.follow(d.string(forKey: key) ?? "", from: oldRel, to: newRel) }
+        if let now = follow(AutomationHost.selectedScriptKey) { if now.isEmpty { AutomationHost.shared.selectScript(nil) } else { d.set(now, forKey: AutomationHost.selectedScriptKey) } }
+        if let now = follow(WebConsoleApi.startupScript) { d.set(now, forKey: WebConsoleApi.startupScript) }
+        guard !newRel.isEmpty else { return }
+        Scheduler.shared.scriptMoved(from: oldRel, to: newRel)
         DraftStore.shared.moved(from: Explorer.home.appendingPathComponent(oldRel), to: Explorer.home.appendingPathComponent(newRel))
     }
 
@@ -1934,7 +1941,7 @@ extension WebControlServer {
                 case .failure(let why): self.refuse(conn, why)
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if let sel = UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey), sel == rel || PathBytes.inside(sel, rel) != nil { AutomationHost.shared.selectScript(nil) }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.compatReply(conn, 0, done)
                     }
                 }

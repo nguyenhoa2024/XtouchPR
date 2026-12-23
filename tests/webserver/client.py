@@ -22,7 +22,7 @@ def read(name):
     except OSError: return None
 class Reply:
     def __init__(s, raw):
-        head, _, s.body = raw.partition(b"\r\n\r\n"); lines = head.decode().split("\r\n"); s.status = int((lines[0].split(" ") + ["0", "0"])[1] or 0); s.reason = lines[0]
+        head, _, s.body = raw.partition(b"\r\n\r\n"); lines = head.decode().split("\r\n"); code = (lines[0].split(" ") + ["", ""])[1]; s.status = int(code) if code.isdigit() else 0; s.reason = lines[0]
         s.h = {l.split(":", 1)[0].lower(): l.split(":", 1)[1].strip() for l in lines[1:] if ":" in l}
     @property
     def j(s):
@@ -228,7 +228,13 @@ def test_touch():
 def test_rename_follows():
     write("lua/scripts/r1.lua", "x"); write("fold/in.lua", "y"); tell("draft lua/scripts/r1.lua text"); tell("draft fold/in.lua text"); is_("/select_script_file", {"filename": "r1.lua"}, 0); is_("/select_startup_script_file", {"filename": "r1.lua"}, 0)
     is_("/rename_file", {"filename": "lua/scripts/r1.lua", "newfilename": "lua/scripts/r2.lua"}, 0); check(tell("drafts lua/scripts") == "r2.lua" and tell("selected") == "lua/scripts/r2.lua", "draft and selection follow: %s %s" % (tell("drafts lua/scripts"), tell("selected"))); check(is_("/get_startup_conf", b"", 0)["data"]["startup_script"] == "lua/scripts/r2.lua", "start-up script follows")
-    r = post("/api/file/move", {"from": "fold", "to": "fold2"}); check(r.status == 204 and tell("drafts fold2") == "in.lua", "drafts of a moved folder: %s %s" % (r.reason, tell("drafts")))
+    calls(); r = post("/api/file/move", {"from": "fold", "to": "fold2"}); check("task fold > fold2" in calls(), "scheduled tasks follow"); check(r.status == 204 and tell("drafts fold2") == "in.lua", "drafts of a moved folder: %s %s" % (r.reason, tell("drafts")))
+    is_("/remove_file", {"filename": "lua/scripts/r2.lua"}, 0); check(tell("selected") == "-" and is_("/get_startup_conf", b"", 0)["data"]["startup_script"] == "", "nothing points to a deleted script: %s" % tell("selected"))
+def test_no_network():
+    tell("waiting"); check(until(lambda: "Network is down" in tell("state")), "says why it is not reachable: " + tell("state")); tell("ready"); check(until(lambda: tell("state").endswith(" -")), "and forgets it when the network is back: " + tell("state"))
+def test_stale_token():
+    check(req("GET", "/api/status", Authorization="Bearer old").status == 200, "a page that was open while the app started again goes on in the local network"); tell("set webOpenLan 0")
+    check(req("GET", "/api/status", Authorization="Bearer old").status == 401, "not where a password is needed"); tell("set webOpenLan 1")
 def test_plain_clients():
     r = raw(b"POST /is_running HTTP/1.0\r\n\r\n"); check(r.status == 200 and r.j.get("code") == 0, "HTTP/1.0 without Host: " + r.reason); r = raw(b"POST /is_running HTTP/1.1\r\nHost: evil.com\r\n\r\n"); check(r.status == 401, "foreign name")
     check(post("/is_running", Origin="http://evil.com").status == 401 and post("/is_running", Origin="http://127.0.0.1:%d" % PORT).status == 200, "foreign page")

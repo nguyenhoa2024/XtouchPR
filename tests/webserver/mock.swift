@@ -10,7 +10,7 @@ protocol ObservableObject: AnyObject {}
 @propertyWrapper struct Published<Value> { var wrappedValue: Value; init(wrappedValue: Value) { self.wrappedValue = wrappedValue } }
 
 // MARK: Network
-enum NWError: Error, LocalizedError { case posix(Int32); var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
+enum NWError: Error, LocalizedError { case posix(Int32); var reason: String { errorDescription ?? "" }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
 struct IPv4Address: CustomStringConvertible { let text: String; var description: String { text } }
 struct IPv6Address: CustomStringConvertible { let text: String; var description: String { text }; var asIPv4: IPv4Address? { nil } }
 enum NWEndpoint {
@@ -115,6 +115,7 @@ final class NWListener {
     }
     /// The system took the port away (sleep, network change).
     func breakDown() { shutdown(fd, Int32(SHUT_RDWR)); queue?.async { self.stateUpdateHandler?(.failed(.posix(ENETDOWN))) } }
+    func change(_ s: State) { queue?.async { self.stateUpdateHandler?(s) } }
     func cancel() { guard !stop else { return }; stop = true; shutdown(fd, Int32(SHUT_RDWR)); close(fd); queue?.async { self.stateUpdateHandler?(.cancelled) } }
 }
 
@@ -199,7 +200,7 @@ enum MocToast { static func show(_ t: String, orien: Int) { mock_call("toast") }
 enum AppDetails { static func version() -> String { "1.0" } }
 enum DeviceModel { static let identifier = "iPhone8,1" }
 final class BackgroundKeeper { enum Reason { case script, web }; nonisolated(unsafe) static let shared = BackgroundKeeper(); func begin(_ r: Reason) { if r == .web { mock_call("keep on") } }; func end(_ r: Reason) { if r == .web { mock_call("keep off") } } }
-final class Scheduler { nonisolated(unsafe) static let shared = Scheduler(); var eligibleUntil = Date.distantFuture }
+final class Scheduler { nonisolated(unsafe) static let shared = Scheduler(); var eligibleUntil = Date.distantFuture; func scriptMoved(from: String, to: String) { mock_call("task \(from) > \(to)") } }
 final class AppNotices { nonisolated(unsafe) static let shared = AppNotices(); func fail(_ s: String) {} }
 final class XuiPresenter { nonisolated(unsafe) static let shared = XuiPresenter(); func show(bundle: URL, file: String) { mock_call("xui \(file)") } }
 enum XppPackage {

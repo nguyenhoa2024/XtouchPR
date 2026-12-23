@@ -13,6 +13,8 @@ func command(_ c: [String]) -> String {
     case "stop": server.turnOff(); return "ok"
     case "suspend": server.suspend(); return "ok"
     case "resume": server.resume(); return "ok"
+    case "waiting": NWListener.last?.change(.waiting(.posix(ENETDOWN))); return "ok"
+    case "ready": NWListener.last?.change(.ready); return "ok"
     case "break": NWListener.last?.breakDown(); return "ok"
     case "state": return "\(server.running) \(server.starting) \(server.waiting) \(server.activeSessions) \(server.lastError ?? "-")"
     case "set": d.set(on, forKey: c[1]); return "ok"
