@@ -69,7 +69,7 @@ C.grep = function(_, argv, input, out, err)
   local separator = f.separator if separator == nil then separator = '--' end
   local sep = f.z and '\0' or '\n'
 
-  if (f.m == 0 or #patterns == 0 and not f.v) and not f.L then return 1 end
+  if (f.m == 0 or #patterns == 0 and not f.v or #patterns == 1 and patterns[1] == '' and f.v) and not f.L then return 1 end      -- nothing can be selected
   -- all patterns as one matcher
   local re
   if #patterns > 0 then
@@ -89,7 +89,7 @@ C.grep = function(_, argv, input, out, err)
   local function trouble(name, text) if not f.s then err('grep: ' .. name .. ': ' .. text .. '\n') end status = 2 end
   local lastgroup, used = 0, false                                       -- "--" stands between groups of lines, also of two files
   local hit = false
-  local target = L.targets[out] and not f.q and not f.l and not f.L and (not f.m or f.m > 1) and L.targets[out]
+  local target = L.targets[out] and not f.q and not f.c and not f.l and not f.L and (not f.m or f.m > 1) and L.targets[out]
   local function search(r, name)                                         -- r: a Reader -> number of selected lines
     local shown = name or f.label or '(standard input)'
     local with = f.H or many and not f.h

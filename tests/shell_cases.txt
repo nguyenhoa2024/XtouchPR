@@ -2216,3 +2216,160 @@ printf 'a\0b\nca\n' > f; grep -v a f; echo "$?"
 printf 'a\0b\nca\n' > f; grep -v b f; echo "$?"
 printf 'a\0b\nca\n' > f; grep -z a f | tr '\0' '@'; echo "$?"
 printf 'a\0b\nca\n' > f; grep -c b f; grep -vc zz f; grep -o b f; grep -n b f; grep -q b f; echo $?
+=== bash language
+a=(x y z); for i in "${a[@]}"; do echo "$i"; done; echo "${#a[*]}" "${a[*]}" "${a[@]:1}" "${a[@]: -1}"; a=("${a[@]}" w); echo ${a[3]}; a=(); echo ${#a[@]}; a[3]=q; echo "${!a[@]}"; b=("$@"); echo ${#b[@]}
+declare -A h=([one]=1 [two]=2); h[three]=3; for k in one two three; do echo "$k=${h[$k]}"; done; echo ${#h[@]}; unset 'h[one]'; echo ${h[one]-gone}; [[ -v h[two] ]] && echo has; k=two; echo ${h[$k]} ${h["two"]}; (( h[n]++ )); echo ${h[n]}
+i=5; ((i+=3)); echo $i; ((i>7)) && echo big; ((i==8 ? 1 : 0)) && echo eight; let i++ j=i*2; echo $i $j; echo $((i++ + i--)) $i; a=(1 2 3); echo $((a[1]+a[2])) $((${#a[@]}*2)); x='1+2'; echo $((x*2)); echo $((0x1F + 010 + 2#101)); ((0)) || echo zero; echo $((-7/2)) $((-7%3)) $((1<<3|1)) $((~5)) $((!0))
+s=hello.world.txt; echo ${s%.*} ${s%%.*} ${s#*.} ${s##*.} ${s/o/0} ${s//o/0} ${s/%txt/md} ${s/#hello/bye} ${s:0:5} ${s:6} ${s: -3} ${s:(-3):2} ${#s} ${s^} ${s^^} ${s//[aeiou]/} ${s//./}; p=/a/b/c; echo ${p%/*} ${p##*/} ${p//\//:}; e=; echo "${e:-d}" "${e-d}" "${e:+s}" "${s:+set}"
+[[ abc == a?c ]] && echo 1; [[ abc != a* ]] || echo 2; [[ "a b" =~ ^a\ b$ ]] && echo 3; [[ x1y2 =~ ([a-z])([0-9])([a-z]) ]] && echo "${BASH_REMATCH[@]}"; re='^[0-9]+$'; [[ 123 =~ $re ]] && echo num; [[ 12a =~ $re ]] || echo nonum; [[ -n a && ( -z "" || x ) ]] && echo 4; [[ ! a == b ]] && echo 5; [[ 2 -lt 10 ]] && echo 6; [[ b > a ]] && echo 7; [[ -e . && -d . ]] && echo 8; [[ $nope ]] || echo 9
+for ((i=0, j=10; i<j; i+=3, j--)); do echo "$i $j"; done; for i in {1..3} {a..c}; do printf '%s ' $i; done; echo; for i in {10..1..3}; do printf '%s ' $i; done; echo; echo {01..10..3} pre{x,y,}post {{a,b},c}{1,2} "{a,b}" {a} {} {,} a{b
+f() { local a=1 b; b=2; echo "$a$b${c-unset}"; local -a arr=(1 2); echo ${#arr[@]}; return 7; }; f; echo $? ${a-none} ${arr-none}; g() { echo "$FUNCNAME $# $*"; }; g a "b c"; h() { [[ $1 -le 1 ]] && { echo 1; return; }; echo $(( $1 * $(h $(($1-1))) )); }; h 5
+read a b c <<< "1 2 3 4"; echo "$a|$b|$c"; IFS=: read -r x y <<< "p:q:r"; echo "$x|$y"; IFS=, read -ra v <<< "a,b,,c"; echo ${#v[@]} "${v[2]}" "${v[3]}"; while IFS= read -r l; do echo "[$l]"; done <<< $'  a\n\tb '; mapfile -t m <<< $'x\ny'; echo ${#m[@]} ${m[1]}; printf '%s\n' a b | while read l; do n=$l; done; echo ${n-none}; readarray -t q < <(printf '1\n2\n3\n'); echo ${#q[@]}
+printf -v z '%05.1f|%x|%q' 3.14159 255 'a b'; echo "$z"; printf '%s-%s\n' 1 2 3; printf '%(%Y)T\n' 0; printf '%b' 'a\tb\n'; printf '%d\n' 0x10 010; printf '%5s|%-5s|\n' a b; echo -e '\x41\n\c' no; echo $'it\'s' "$(printf 'x\n\n')"; printf '%s\n' "${a[@]:-empty}"
+{ echo out; echo err >&2; } &> f; cat f; echo more &>> f; cat f; { echo e1 >&2; echo o1; } 2>&1 >/dev/null | tr a-z A-Z; cat <<< "x y"; cat <(echo 1) <(echo 2); exec 4> g; echo four >&4; exec 4>&-; cat g; echo a |& cat; ls nofile &>/dev/null; echo $?
+set -e; f() { false; echo x; }; f || echo caught; if ! f; then echo neg; fi; g() { return 3; }; g && echo no; echo still; (exit 4) || echo $?; x=$(false) || echo sub; ! true; echo end; false; echo never
+set -u; echo ${x-default}; a=(); echo "${a[@]-none}" ${#a[@]}; (echo $undefined); echo "rc $?"; echo ${undefined:-ok}
+set -o pipefail; true | false | true; echo $?; false | true; echo $? ${PIPESTATUS[@]}; set +o pipefail; false | true; echo $?; echo a | grep -q b; echo ${PIPESTATUS[1]}
+case abc in [[:alpha:]]*) echo alpha;; esac; case $'a\nb' in a*b) echo multi;; esac; case x in x|y) echo or;; esac; case "" in "") echo empty;; esac; shopt -s nocasematch; case ABC in abc) echo ci;; esac; [[ ABC == abc ]] && echo ci2
+x=5; f() { x=6; }; f; echo $x; (x=7); echo $x; { x=8; }; echo $x; x=9 eval 'echo $x'; echo $x; y=$(x=10; echo $x); echo $y $x; export E=1; bash -c 'echo $E ${x-nox}'; sh -c 'echo $E'; env F=2 bash -c 'echo $F'
+trap 'echo exit $?' EXIT; trap 'echo int' INT; kill -INT $$; echo after; trap -p INT; trap - INT; trap; (trap 'echo sub' EXIT; exit 2); echo $?; false
+i=0; until ((i>=3)); do ((i++)); [[ $i == 2 ]] && continue; echo $i; done; while true; do while true; do break 2; done; done; echo out; for x in 1 2 3; do for y in 1 2; do [[ $y == 2 ]] && continue 2; echo $x$y; done; done
+s="multi word"; for w in $s; do echo "$w"; done; for w in "$s"; do echo "$w"; done; set -- $s; echo $#; IFS=o; echo $s; unset IFS; echo $s; t="a:b"; IFS=: ; set -- $t; echo $2; echo "${*}"
+a=(1 2 3 4 5); echo ${a[@]:1:3} ${a[@]/3/x} ${a[@]#1} ${#a[1]}; b=(${a[@]/%/_}); echo ${b[@]}; c=("${a[@]:2}"); echo ${c[0]}; echo ${a[-1]} ${a[$((1+1))]}; unset a[1]; echo ${a[@]} ${!a[@]}; a+=(6 7); echo ${#a[@]}; x="${a[*]}"; echo "$x"; IFS=-; echo "${a[*]}"
+local_test() { local IFS=,; echo "$*"; }; local_test a b c; echo "$*"; f() { declare v=1; declare -g gv=2; }; f; echo ${v-none} $gv; declare -r ro=1; ro=2; echo "after"
+echo $0 $# $1; set -- a b c; echo $# $1 ${3} "$@"; shift 2; echo $1; set --; echo $#; echo ${1-none}; f() { echo $# "$@"; }; f "a b" c; f $(echo 1 2); f "$(echo 1 2)"
+date +%Y >/dev/null && echo ok; [ -n "$(date)" ] && echo ok2; echo "$(echo "nested $(echo "deep $(echo '"')")")"; echo `echo \`echo inner\``
+func() { echo "in: $1"; }; export -f func; type -t func; alias x=y; declare -f nofunc; echo $?; declare -F func; unset -f func; type -t func; echo $?; command -v echo; hash -r; [ "$(type -t if)" = keyword ] && echo kw
+test 1 -eq 1 -a 2 -eq 2; echo $?; [ -z "" -o -n "" ]; echo $?; [ ! -e nofile ]; echo $?; [ a \< b ]; echo $?; [ "a" == "a" ]; echo $?; [ 010 -eq 10 ]; echo $?; touch f; [ -f f -a -r f ]; echo $?; [ f -nt nofile ]; echo $?; [ \( a = a \) ]; echo $?
+exit_code() { return $1; }; exit_code 3; echo $?; exit_code 256; echo $?; (exit 255); echo $?; bash -c 'exit 300'; echo $?; true; echo $?; ! true; echo $?; nosuch; echo $?; ./nosuch; echo $?; mkdir d; ./d; echo $?
+echo 1 2 | { read a b; echo $b $a; }; echo "x=1; echo \$x" > s; source ./s; echo $x; . ./s; bash s; echo 'echo "$0 $1"' > t; bash t arg; bash ./t; printf '#!/bin/bash\na=(1 2); echo ${a[1]}\n' > u; bash u; chmod +x u; ./u
+v=$(( RANDOM >= 0 )); echo $v; [[ $SECONDS -ge 0 ]] && echo s; echo ${BASH_VERSINFO[0]}; cd /; pwd; cd - > /dev/null; echo "${OLDPWD}"; true
+x='a b'; y=($x); echo ${#y[@]}; y=("$x"); echo ${#y[@]}; z="${y[0]}"; echo "$z"; n=(); n+=("a b"); n+=(c); echo ${#n[@]} "${n[0]}"; for i in "${!n[@]}"; do echo "$i:${n[$i]}"; done; m=([5]=five six); echo ${!m[@]}; echo "${m[@]}"
+echo $(( 5 > 3 && 2 < 1 )) $(( 5 & 3 )) $(( 5 ^ 3 )) $(( 1 ? 2 : 3 )) $(( (1+2)*3 )) $(( 2**3**2 )) $(( 17 % 5 )) $(( 1e3 )); echo next
+echo $((9223372036854775807+1)) $((0777)) $((36#z)) $((10#08)); ((x=3, y=x*2)); echo $x $y; ((x++)); ((--y)); echo $x $y; echo $((x > y ? x : y)); (( x = 5 )) && echo "$x"; (( x = 0 )) || echo zero; ((1+)); echo $?; $((1)) ; echo $?
+--- bash language
+echo "a
+b" 'c
+d'; echo a\
+b; echo "x\
+y"; echo $(( 1 +
+2 )); cat <<-END
+	tab $((1+1))
+	END
+--- bash language
+x=$(cat <<END
+a "b" 'c' $((1+2)) `echo d` $(echo e)
+END
+); echo "$x"
+--- bash language
+#!/bin/bash
+# a script as people write them
+set -euo pipefail
+readonly NAME="${1:-demo}"
+log() { printf '[%s] %s\n' "$NAME" "$*" >&2; }
+declare -a items=()
+while IFS='=' read -r key value; do
+  [[ -z "$key" || "$key" == \#* ]] && continue
+  items+=("$key:$value")
+done <<'CONF'
+# comment
+a=1
+b=two words
+
+c=x=y
+CONF
+log "found ${#items[@]}"
+for item in "${items[@]}"; do
+  k=${item%%:*} v=${item#*:}
+  case "$k" in
+    a|b) echo "$k -> ${v^^}" ;;
+    *) echo "other $k (${#v})" ;;
+  esac
+done
+total=0
+for n in 3 4 5; do (( total += n )) || true; done
+echo "total=$total"
+if ! result=$(grep -o '[0-9]*' <<< "abc42def7" | head -1); then log failed; exit 1; fi
+echo "result=$result"
+trap 'log bye; exit 9' EXIT
+false
+echo unreachable
+--- bash language
+retry() {
+  local -i max=$1 n=0
+  shift
+  until "$@"; do
+    n+=1
+    if (( n >= max )); then echo "gave up after $n"; return 1; fi
+    echo "try $n failed"
+  done
+}
+count=0
+flaky() { count=$((count + 1)); [ "$count" -ge 3 ]; }
+retry 5 flaky && echo "worked at $count"
+retry 2 false || echo "rc $?"
+--- sh language
+#!/bin/sh
+# find the newest entry, build a list, replace text in a file
+base=./work
+mkdir -p "$base/a" "$base/b c"
+for d in "$base"/*/; do
+  name=$(basename "$d")
+  echo "name=$name" > "$d/info.txt"
+  printf 'id=%s\nver=1\n' "$name" >> "$d/info.txt"
+done
+list=""
+for f in "$base"/*/info.txt; do
+  id=$(sed -n 's/^id=//p' "$f")
+  list="${list:+$list,}$id"
+  if grep -q '^ver=1$' "$f" 2>/dev/null; then
+    sed -i "s/^ver=.*/ver=2/" "$f"
+  fi
+done
+echo "$list"
+cat "$base"/*/info.txt
+n=$(ls "$base" | wc -l)
+[ "$n" -eq 2 ] && echo "two" || echo "other"
+if [ -f "$base/none" ]; then echo yes; elif [ -d "$base/a" ]; then echo dir; fi
+cat "$base/none" >/dev/null 2>&1 || echo "missing: $?"
+i=0
+while [ $i -lt 3 ]; do i=$((i+1)); [ $i -eq 2 ] && continue; echo "i=$i"; done
+out=$( { echo o; echo e >&2; } 2>&1 ); echo "$out"
+echo done; exit 4
+--- sh language
+usage() { echo "usage: $0 [-v] [-o file] name" >&2; exit 2; }
+verbose=0 out=
+set -- -v -o res.txt target extra
+while getopts vo:h opt; do
+  case $opt in
+    v) verbose=1 ;;
+    o) out=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 1 ] || usage
+echo "v=$verbose out=$out name=$1 rest=$#"
+{
+  echo "header"
+  for x in "$@"; do echo "- $x"; done
+} > "$out"
+exec 3< "$out"
+while read -r line <&3; do echo "<$line>"; done
+exec 3<&-
+(cd / && pwd)
+tmp=$(mktemp ./t.XXXXXX) && rm -f "$tmp" && echo removed
+kill -0 $$ && echo alive
+wait
+trap 'rm -f "$out"; echo cleaned' 0
+--- bash errors go on with the next line
+x=1
+echo $((x/0)); echo same line
+echo next $?
+declare -A m; k='*'; m[$k]=1; echo ${m[$k]} "${#m[@]}"
+e=
+m[$e]=2
+echo "rc $?"
+echo `echo $((1/0))`
+v=; echo "[${v/*/y}]"
+echo end

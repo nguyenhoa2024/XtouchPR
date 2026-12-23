@@ -673,7 +673,7 @@ end
 local function bash_test(st, t)
   local two, three
   local function one(a) return a ~= '' end
-  function two(a, b) if a == '!' then return b == '' end if UNARY[a] or a == '-a' or a == '-o' or a == '-N' or a == '-v' then if a == '-v' then return raw(st, b) ~= nil end return L.unary(st, a, b) end fail(st, a .. ': unary operator expected', 2) end
+  function two(a, b) if a == '!' then return b == '' end if UNARY[a] or a == '-a' or a == '-o' or a == '-N' or a == '-v' then if a == '-v' then return L.isset(st, b) end return L.unary(st, a, b) end fail(st, a .. ': unary operator expected', 2) end
   function three(a, op, b)
     if BINARY[op] or op == '==' then return L.binary(st, op, a, b) end
     if op == '-a' then return a ~= '' and b ~= '' elseif op == '-o' then return a ~= '' or b ~= '' end
@@ -711,11 +711,11 @@ end
 C['['] = C.test
 
 -- ---------- read ----------
-local function protected_split(line, prot, ifs, count)                   -- the fields of `read`: prot[i] = this character was behind "\". As ifsbreakup of dash: such characters are not looked at at all.
+local function protected_split(line, prot, ifs, count, bash)                   -- the fields of `read`: prot[i] = this character was behind "\". As ifsbreakup of dash: such characters are not looked at at all; bash: they are plain ones.
   local out, start, i, n, spc, cut = {}, 1, 1, #line, false, nil          -- spc: the separator was white space; cut: where the last field ends
   while i <= n do
     local c = byte(line, i)
-    if prot[i] then spc = false i = i + 1
+    if prot[i] then spc = false if bash then cut = nil end i = i + 1
     elseif count == 0 then                                               -- the last name: all of the rest without the separators at its end
       if ifs.space[c] and ifs[c] then cut = cut or i
       else if not (ifs[c] and spc) then cut = nil end spc = false end
@@ -785,12 +785,12 @@ C.read = function(st, a, input, _, err)
   if #names == 0 and not array then assign(st, 'REPLY', line) return ended and 0 or 1 end
   local ifs = L.ifs_of(st)
   if array then
-    local t, v = protected_split(line, prot, ifs, math.huge), {} for i, s in ipairs(t) do v[i - 1] = s end assign(st, array, { v = v })
+    local t, v = protected_split(line, prot, ifs, math.huge, true), {} for i, s in ipairs(t) do v[i - 1] = s end assign(st, array, { v = v })
   else
     local t
     if #names == 1 and prot == EMPTY and ifs.white then
       local x, y = 1, #line while ifs[byte(line, x) or 256] do x = x + 1 end while y >= x and ifs[byte(line, y)] do y = y - 1 end t = { sub(line, x, y) }
-    else t = protected_split(line, prot, ifs, #names) end
+    else t = protected_split(line, prot, ifs, #names, st.bash) end
     for i, n in ipairs(names) do
       if not GOOD[n] and not find(n, '^[%a_][%w_]*$') then if st.bash then warn(st, "`" .. n .. "': not a valid identifier") return 1 end fail(st, n .. ': bad variable name') end
       GOOD[n] = true assign(st, n, t[i] or '')

@@ -19,6 +19,7 @@ end
 local function fail(st, msg, code)                                       -- a mistake that ends the shell, or the builtin it happens in
   if msg then warn(st, msg) end
   code = code or st.bash and 1 or 2
+  if code == 127 and st.sub then code = 1 end                           -- bash: only the outermost shell ends with 127
   if st.plain then error({ abort = code }, 0) end
   error({ exit = code, discard = st.bash and code == 1 }, 0)
 end
@@ -96,7 +97,7 @@ function L.parser(src, st, line)                                         -- -> f
       elseif d == '\\' or d == '`' or d == '$' or q and d == '"' then b[#b + 1] = d
       else b[#b + 1] = '\\' .. d end
     end
-    w[#w + 1] = { c = L.parser(concat(b), st, 1)(2) or false, q = q }
+    w[#w + 1] = { c = L.parser(concat(b), st, bash and from or 1)(2) or false, q = q }
   end
   local function name()                                                  -- letters, digits, "_"; also across "\ newline"
     local s = match(src, '^[%w_]*', i) i = i + #s
@@ -270,6 +271,7 @@ function L.parser(src, st, line)                                         -- -> f
       i = find(src, '[^ \t]', i) or n + 1
       local c = byte(src, i)
       if not c then return 'eof' end
+      if regexword and c ~= 10 then return word() end
       if c == 35 then i = find(src, '\n', i, true) or n + 1
       elseif c == 92 and byte(src, i + 1) == 10 then i = i + 2 line = line + 1
       elseif c == 10 then i = i + 1 line = line + 1 if docs[1] then heredocs() end return '\n'
@@ -627,7 +629,7 @@ L.DECLARES = set 'declare typeset local export readonly'
 local DEFS = ' \t\n'
 local DYNAMIC = { PPID = function() return tostring(sys.getppid()) end, IFS = function() return DEFS end, OPTIND = function() return '1' end, PWD = function(st) return L.pwd(st) end, PS4 = function() return '+ ' end }
 local BASHVAR = {
-  LINENO = function(st) return tostring(st.line) end, RANDOM = function() return tostring(math.random(0, 32767)) end, SECONDS = function(st) return tostring((N.mach_ms() - st.root.begun) // 1000) end,
+  LINENO = function(st) return tostring(st.line) end, RANDOM = function() return tostring(math.random(0, 32767)) end, SECONDS = function(st) return ('%d'):format((N.mach_ms() - st.root.begun) // 1000) end,
   BASH_VERSION = function() return '5.1.16(1)-release' end, BASH_VERSINFO = function() return { v = { [0] = '5', '1', '16', '1', 'release', 'arm-apple-darwin' } } end, BASH = function() return '/bin/bash' end,
   UID = function() return tostring(N.shell_uid()) end, EUID = function() return tostring(N.shell_uid()) end, PIPESTATUS = function(st) return { v = st.pipestatus or { [0] = tostring(st.code) } } end,
   HOSTNAME = function() return (sys.utsname() or {}).nodename or 'localhost' end, OSTYPE = function() return 'darwin' end, EPOCHSECONDS = function() return tostring(os.time()) end, BASHPID = function() return tostring(sys.getpid()) end,
@@ -675,6 +677,12 @@ function L.own(st, name, assoc)                                          -- the 
   st.var[name] = a return a
 end
 local function keys(a) local t = {} for k in next, a.v do t[#t + 1] = k end table.sort(t) return t end
+function L.isset(st, s)                                                   -- -v name, -v name[index]
+  local n, k = match(s, '^([%a_][%w_]*)%[(.*)%]$') local v = raw(st, n or s)
+  if not n or type(v) ~= 'table' then return v ~= nil and (type(v) ~= 'table' or v.v[0] ~= nil) end
+  if k == '@' or k == '*' then return next(v.v) ~= nil end
+  return v.v[v.assoc and k or L.arith(st, k)] ~= nil
+end
 local function unset(st, name)
   if st.ro and st.ro[name] then fail(st, st.bash and name .. ': cannot unset: readonly variable' or name .. ': is read only') end
   st.var[name] = false st.exp[name] = false
@@ -727,7 +735,8 @@ local BINARY = {
 }
 local compiled, ncompiled = {}, 0
 -- An expression becomes a function(st) -> integer. bash adds ++ -- ** , arrays, base#digits and variables that hold expressions.
-local function calculator(text, bash)
+local calculator
+function calculator(text, bash)
   local key = bash and '\1' .. text or text
   local f = compiled[key] if f then return f end
   local s, i, tok, val, from, head = gsub(text, '\\\n', ''), 1, nil, nil, 1, 0
@@ -735,6 +744,7 @@ local function calculator(text, bash)
     if bash then
       st.line = st.line
       local shown = gsub(text, '^%s+', '')
+      if find(what, '^value') then local e = select(2, find(shown, at, 1, true)) if e then shown = sub(shown, 1, e) end end
       fail(st, shown .. ': ' .. (what == 'division by zero' and 'division by 0' or what == 'expecting primary' and 'syntax error: operand expected' or what == 'expecting EOF' and 'syntax error in expression' or what) .. ' (error token is "' .. at .. '")')
     end
     fail(st, 'arithmetic expression: ' .. what .. ': "' .. text .. '"')
@@ -755,12 +765,13 @@ local function calculator(text, bash)
           end
           i = i + #match(s, '^%d+#[%w@_]+', i) tok, val = 'num', v return
         end
-        d = match(s, '^%w+', i) if find(d, '^0%d*[89]') then stop('value too great for base', d) end
+        d = match(s, '^[%w_]+', i) if find(d, '^0%d*[89]') or not find(d, '^0[xX]') and find(d, '%a') then stop('value too great for base', d) end
       end
       val, i = strtol(s, i) tok = 'num' return
     end
     local w = match(s, '^[%a_][%w_]*', i)
     if w then tok, val = 'name', w i = i + #w return end
+    if bash and (c == '+' or c == '-') and sub(s, i + 1, i + 1) == c and tok ~= 'name' and not find(s, '^%s*[%a_]', i + 2) then tok = c i = i + 1 return end      -- "5--1" is 5 - -1
     local o = sub(s, i, i + 2)
     if not THREE[o] then o = sub(s, i, i + 1) if not TWO[o] or not bash and (o == '++' or o == '--' or o == '**') then o = c end end
     if not find(o, '^[-+*/%%<>=&|^!~?:()]') and not (bash and find(o, '^[],[]')) then stop('expecting primary') end
@@ -784,9 +795,12 @@ local function calculator(text, bash)
   end
   local function place(name)                                             -- something that can be assigned to: read, write
     if bash and tok == '[' then
-      lex() local idx, a = expression(), i if tok ~= ']' then stop('expecting primary') end lex()
-      return function(st) local v = raw(st, name) if type(v) == 'table' then return strtol(v.v[idx(st)] or '0') or 0 end return idx(st) == 0 and variable(st, name) or 0 end,
-        function(st, x) L.own(st, name).v[idx(st)] = tostring(x) end
+      local depth, j = 0, i                                              -- up to the "]" of this index; its meaning is known at run time: a word (declare -A) or an expression
+      while true do local c = sub(s, j, j) if c == '' then stop('expecting primary') elseif c == '[' then depth = depth + 1 elseif c == ']' then if depth == 0 then break end depth = depth - 1 end j = j + 1 end
+      local text_ = sub(s, i, j - 1) i = j + 1 tok = 'name' lex()
+      local function at(st) local v = raw(st, name) if type(v) == 'table' and v.assoc then return text_ end local k = calculator(text_, true)(st) if k < 0 and type(v) == 'table' then local top = -1 for x in next, v.v do if x > top then top = x end end k = k + top + 1 end return k end
+      return function(st) local v = raw(st, name) local k = at(st) if type(v) == 'table' then v = v.v[k] elseif k ~= 0 then v = nil end return v and v ~= '' and calculator(v, true)(st) or 0 end,
+        function(st, x) local k = at(st) L.own(st, name).v[k] = tostring(x) end
     end
     return function(st) return variable(st, name) end, function(st, x) assign(st, name, tostring(x)) end
   end
@@ -1001,6 +1015,11 @@ local function aspattern(st, w)                                          -- a te
   if byte(p, #p) == 92 and not st.bash and #match(p, '\\*$') % 2 == 1 then return '[^\1-\255]' end        -- dash: a pattern that ends with an open "\" fits nothing
   return p
 end
+local function asregex(st, w)                                            -- the right side of =~: quoted characters mean themselves
+  local buf, t = { n = 0 }, {} run_parts(st, w, buf, false, 'w')
+  for k = 1, buf.n, 2 do t[#t + 1] = buf[k + 1] == 1 and gsub(buf[k], '[][*?\\^$.+(){}|]', '\\%0') or buf[k] end
+  return concat(t)
+end
 local function substitute(st, body)                                      -- $(â€¦)
   if not body then st.subcode = 0 return '' end
   if st.depth > 60 then fail(st, 'too many levels of substitution') end
@@ -1015,11 +1034,16 @@ local function substitute(st, body)                                      -- $(â€
   local e = #r while byte(r, e) == 10 do e = e - 1 end
   return e == #r and r or sub(r, 1, e)
 end
-local function index(st, p, name)                                        -- the index of ${a[index]} | '@' | '*'
+local function index(st, p, name, write)                                 -- the index of ${a[index]} -> text or number; second result '@' or '*' when it means all
   local w = p.idx
-  if #w == 1 and (w[1].s == '@' or w[1].s == '*') and not w[1].q then return w[1].s end
+  if #w == 1 and (w[1].s == '@' or w[1].s == '*') and not w[1].q then return w[1].s, w[1].s end
   local s, a = single(st, w), raw(st, name)
-  if type(a) == 'table' and a.assoc then return s end
+  if type(a) == 'table' and a.assoc then if s == '' then
+      if write then local t = {} for k, x in ipairs(w) do t[k] = x.s or x.v and '$' .. x.v or '' end fail(st, name .. '[' .. concat(t) .. ']: bad array subscript') end
+      warn(st, name .. ': bad array subscript')
+    end
+    return s
+  end
   local k = L.arith(st, s)
   if k < 0 then local top = -1 if type(a) == 'table' then for x in next, a.v do if x > top then top = x end end elseif a then top = 0 end k = k + top + 1 end
   return k
@@ -1030,10 +1054,12 @@ local function unbound(st, p, name) return fail(st, st.bash and name .. ': unbou
 local function changed(st, p, v)                                         -- the operators of bash on one text
   local op = p.op
   if op == '/' then
-    local pat = aspattern(st, p.pat) if pat == '' then return v end
+    local pat = aspattern(st, p.pat)
     local with, o = single(st, p.w), pattern(pat)
+    if pat == '' then return p.kind == '#' and with .. v or p.kind == '%' and v .. with or v end
     if p.kind == '#' then local e if o.lit then e = sub(v, 1, #o.lit) == o.lit and #o.lit else e = o.re(v, 1, 4) end return e and with .. sub(v, e + 1) or v end
     if p.kind == '%' then local r = trim(v, '%%', pat) return r ~= v and r .. with or v end
+    if v == '' then return matches(o, '') and with or '' end
     local t, i, all = {}, 1, p.kind == '/'
     local re = o.lit and function(s, at) return find(s, o.lit, at, true) end or o.re
     while i <= #v do
@@ -1093,8 +1119,8 @@ local function variable(st, p, buf, full, mode)
   local star = name == '*'
   local many = (star or name == '@') and st.args
   if p.idx then
-    local k = index(st, p, name)
-    if k == '@' or k == '*' then
+    local k, all = index(st, p, name)
+    if all then
       star = k == '*' many = elements(st, name)
       if p.ref then many = {} local a = raw(st, name) if type(a) == 'table' then for x, y in ipairs(keys(a)) do many[x] = tostring(y) end elseif a then many = { '0' } end end
       if p.len then return put(buf, tostring(#many), q and 1 or 2) end
@@ -1757,13 +1783,13 @@ function EX.cond(st, n)                                                  -- [[ â
     if k == 'not' then return not test(e[2]) elseif k == 'and' then return test(e[2]) and test(e[3]) elseif k == 'or' then return test(e[2]) or test(e[3]) end
     if k == 'word' then return single(st, e[2]) ~= '' end
     if k == 'un' then
-      if e[2] == '-v' then return raw(st, single(st, e[3])) ~= nil end
+      if e[2] == '-v' then return L.isset(st, single(st, e[3])) end
       return L.unary(st, e[2], single(st, e[3]))
     end
     local op, a = e[2], single(st, e[3])
     if op == '=' or op == '==' or op == '!=' then return matches(pattern(aspattern(st, e[4]), st.shopt and st.shopt.nocasematch), a) == (op ~= '!=') end
     if op == '=~' then
-      local re = N.shell_regex(aspattern(st, e[4]), true, st.shopt and st.shopt.nocasematch)
+      local re = N.shell_regex(asregex(st, e[4]), true, st.shopt and st.shopt.nocasematch)
       if not re then return nil end
       local m = { re(a) }
       if not m[1] then assign(st, 'BASH_REMATCH', { v = {} }) return false end
@@ -1812,7 +1838,7 @@ local function assignments(st, list, saved)                              -- NAME
       if shown then shown[#shown + 1] = a.v .. (a.add and '+=' or '=') .. (st.bash and L.quote(v) or v) end
       if a.idx then
         if st.ro and st.ro[a.v] then fail(st, a.v .. ': readonly variable') end
-        local arr, k = L.own(st, a.v), index(st, a, a.v)
+        local k = index(st, a, a.v, true) local arr = L.own(st, a.v)
         arr.v[k] = a.add and (arr.v[k] or '') .. v or v
       else
         if a.add then v = st.int and st.int[a.v] and (get(st, a.v) or '0') .. '+(' .. v .. ')' or (get(st, a.v) or '') .. v end
@@ -1965,8 +1991,10 @@ function EX.cmd(st, n, tested)
     elseif w.array then
       local a = w.array argv[#argv + 1] = a.v st.pending = st.pending or {} st.pending[a.v] = a
     elseif declares and w[1] and w[1].s and not w[1].q and find(w[1].s, '^[%a_][%w_]*%+?=') then
-      local eq = find(w[1].s, '=', 1, true)
-      argv[#argv + 1] = sub(w[1].s, 1, eq) .. single(st, { { s = sub(w[1].s, eq + 1), q = false }, unpack(w, 2) }, true)
+      for _, x in ipairs(st.bash and alternatives(w) or { w }) do
+        local eq = find(x[1].s, '=', 1, true)
+        argv[#argv + 1] = sub(x[1].s, 1, eq) .. single(st, { { s = sub(x[1].s, eq + 1), q = false }, unpack(x, 2) }, true)
+      end
     else expand(st, w, argv) end
   end
   if not n.redir then
@@ -2011,9 +2039,9 @@ function L.capture(st, body)                                             -- the 
   subrun(s, body, false) return concat(t)
 end
 local function main(st, text)
-  if not (st.bash and st.script) then return L.eval(st, text) end
+  if not st.bash then return L.eval(st, text) end
   local next_, code = L.parser(text, st, 1), 0
-  while true do                                                          -- bash goes on with the next line of a script after some mistakes
+  while true do                                                          -- bash goes on with the next line after a mistake in an expansion
     local n, done = next_(1)
     if done then return code end
     if n then

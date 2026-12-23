@@ -250,6 +250,80 @@ def grep(r):
     return "sh", "%s | grep %s%s%s; echo $?" % (source(r), kind, flags, pats)
 
 
+class Bash(Script):
+    """The same with what bash adds. No arguments that are mistakes: their texts are compared with fixed cases."""
+    def param(self, d, q):
+        r = self.r
+        k = r.randint(0, 19)
+        v = r.choice("xyzw")
+        if k < 8: return r.choice(["$x", "${y}", "$1", "$#", "$*", "$@", "${x:-d}", "${nope:-}", "${y:+s}", "${#x}", "${w#a}", "${x%%b*}", "${z-u}"])
+        if k == 8: return "${%s:%s}" % (v, r.choice(["0:2", "1", "1:1", " -1", "0", ":2", "2:0", "$((1)):1"]))
+        if k < 11: return "${%s/%s/%s}" % (v, r.choice(["a", "/a", "/ ", "#a", "%b", "/[ab]", "*", "/?", "#", "%"]), r.choice(["", "X", "$y", "\"q r\"", "-"]))
+        if k == 11: return "${%s%s}" % (v, r.choice(["^", "^^", ",", ",,", "^^[ab]", "^a"]))
+        if k == 12: return r.choice(["${arr[0]}", "${arr[1]}", "${arr[@]}", "${arr[*]}", "${#arr[@]}", "${arr[@]:1}", "${arr[@]:0:2}", "${arr[-1]}", "${!arr[@]}", "${arr[@]/a/b}", "${arr[@]#a}", "${#arr[0]}", "${arr[n%3]}"])
+        if k == 13: return r.choice(["${!ref}", "${map[k]}", "${map[$x]-none}", "${#map[@]}"])
+        return "$" + v
+
+    def word(self, d=2):
+        r = self.r
+        k = r.randint(0, 29)
+        if k == 0: return r.choice(["{a,b}", "x{1..3}", "{b,$x}c", "{a,\"b c\"}", "{1..5..2}", "{c..a}", "p{,q}", "{a,b}{1,2}", "{01..3}", "{a}", "{,}"])
+        if k == 1: return r.choice(["$'a\\tb'", "$'\\x41'", "$'it\\'s'", "$\"$x\"", "$'\\101\\n'"])
+        if k == 2: return "$((%s))" % r.choice(["n++", "++n", "n--", "2**n", "n**2", "n+=1,n*2", "arr[0]+1", "16#1f", "n>2?n:m", "(n,m)", "${#x}+n", "n%=2"])
+        return super().word(d)
+
+    def test(self, d=1):
+        r = self.r
+        k = r.randint(0, 9)
+        if k < 3: return "[[ %s %s %s ]]" % (r.choice(["$x", '"$y"', "abc", "$z"]), r.choice(["==", "!=", "="]), r.choice(["a*", "*b", '"a*"', "[ab]*", "$y", "*", '"$x"', "?", "x"]))
+        if k == 3: return "[[ %s =~ %s ]]" % (r.choice(["$x", '"$y"', "abc12"]), r.choice(["^a", "b$", "[0-9]+", "(a|b)c", "a.c", "^$", '"."', "(b)(c)"]))
+        if k == 4: return "[[ %s ]]" % r.choice(["-n $x", "-z $y", "! -z $x && $y", "-f f || -f nofile", "$n -gt 2", "n -eq 3", "( a == b || $x ) && b < c", "-e f && ! -d f", "$x > $y"])
+        if k == 5: return "((%s))" % r.choice(["n > 2", "n == 3", "n++", "0", "1", "n % 2", "n += 0", "m = n - 3"])
+        return super().test(d)
+
+    def simple(self, d):
+        r = self.r
+        k = r.randint(0, 39)
+        if k == 0: return "arr=(%s)" % " ".join(self.word(1) for _ in range(r.randint(0, 3)))
+        if k == 1: return "arr+=(%s)" % self.word(1)
+        if k == 2: return "arr[%s]=%s" % (r.choice(["0", "1", "n%2", "${#arr[@]}"]), self.word(1))
+        if k == 3: return "%s+=%s" % (self.var(), self.word(1))
+        if k == 4: return "map[%s]=%s" % (r.choice(["k", "$x", '"a b"', "j"]), self.word(1))
+        if k == 5: return r.choice(["((n++))", "((n+=2, m--))", "let n=n+1", "let 'm = n * 2'", "((n = n > 5 ? 0 : n))"])
+        if k == 6: return "read -r %s <<< %s" % (r.choice(["x", "x y", "-a arr"]).replace("-r -a", "-ra"), self.word(1) if r.random() < .5 else '"$x $y"')
+        if k == 7: return "printf -v %s '%s' %s" % (self.var(), r.choice(["%s-%s", "[%s]", "%q", "%03d", "%x"]) if False else r.choice(["%s-%s", "[%s]"]), self.word(1))
+        if k == 8: return "cat <<< %s" % self.word(1)
+        if k == 9: return "echo -%s %s" % (r.choice(["n", "e", "E", "ne"]), self.word(1))
+        if k == 10: return "ref=%s" % self.var()
+        t = super().simple(d)
+        while any(b in t for b in ("nofoo", "readonly", "set -", "set +", "nofile", "<<", "shift", "unset", "#", "break", "continue", ":=", "getopts", "local")) or "=" in t.split(" ")[0] and "{x" in t: t = "echo " + self.word(d)
+        return t
+
+    def command(self, d, pad=""):
+        r = self.r
+        k = r.randint(0, 11) if d > 0 else 99
+        if k == 0:
+            self.n += 1; c = "i%d" % self.n
+            self.loop += 1; body = self.block(d - 1, pad + "  "); self.loop -= 1
+            return [pad + "for ((%s=0; %s<%d; %s++)); do" % (c, c, r.randint(0, 3), c)] + body + [pad + "done"]
+        if k == 1: return [pad + "for e in \"${%s}\"; do echo \"($e)\"; done" % r.choice(["arr[@]", "!arr[@]", "arr[*]", "arr[@]:1"])]
+        if k == 2:
+            name = "g%d" % (len(self.names) + 1)
+            if self.function or self.loop: return super().command(d, pad)
+            self.function += 1; body = self.block(d - 1, pad + "  "); self.function -= 1
+            return [pad + r.choice(["function %s {", "function %s() {", "%s() {"]) % name, pad + "  local x=%s y; y=$1" % self.word(0)] + body + [pad + "}", pad + name + " " + self.word(1)]
+        return super().command(d, pad)
+
+
+def bashscript(r):
+    s = Bash(r, True)
+    t = ["x=%s y=%s z=a.b w='aa bb'" % (shlex.quote(r.choice(VALUES)), shlex.quote(r.choice(VALUES))), "n=3 m=2 ref=x", "echo 'l1 a:b' > f; echo two > g; echo 3 > h", "arr=(a 'b c' ab); declare -A map=([k]=v)"]
+    if r.random() < .15: t.append(r.choice(["IFS=:", "set -f", "shopt -s nullglob", "set -- p 'q r'"]))
+    for _ in range(r.randint(1, 4)): t += s.command(2)
+    t.append("echo \"$x|$y|$z|$n|$m|$?|${arr[*]}|${#map[@]}\"")
+    return "bash", "\n".join(t)
+
+
 BROKEN = ["if", "then", "else", "elif", "fi", "for i in a b", "do", "done", "while true", "until false", "case a in", "a)", "esac", ";;", "{", "}", "(", ")", "echo a", "echo b", "|", "||", "&&", ";", "&", "!", "\n", "f()", "x=1", ">f", "<f", "\"", "'", "`", "$(", "$((", "))", "${x", "}", "#", "\\", "in", "true", "<<E", "\nE\n", ">&2", "2>&1", "<>f", ">|f", "$x"]
 
 
@@ -257,7 +331,7 @@ def broken(r):                                                           # mostl
     return "sh", " ".join(r.choice(BROKEN) for _ in range(r.randint(1, 8)))
 
 
-SUITES = {"words": (words, 20000), "expansion": (expansion, 6000), "structure": (structure, 6000), "traced": (traced, 2000), "broken": (broken, 6000), "sed": (sed, 12000), "grep": (grep, 12000)}
+SUITES = {"words": (words, 20000), "expansion": (expansion, 6000), "structure": (structure, 6000), "traced": (traced, 2000), "broken": (broken, 6000), "sed": (sed, 12000), "grep": (grep, 12000), "bash": (bashscript, 6000)}
 
 
 def make(name, seed, count):

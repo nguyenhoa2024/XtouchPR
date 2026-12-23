@@ -525,7 +525,7 @@ C.sed = function(_, argv, input, out, err)
         if not ok_ then err('sed: cannot rename ' .. name .. ': ' .. gsub(match(tostring(e), '([^:]*)$'), '^%s+', '') .. '\n') os.remove(tmp) return 4 end
       end
       if not done or not os.rename(tmp, name) then os.remove(tmp) err('sed: cannot rename ' .. tmp .. '\n') return 4 end
-    else run() if main.missing and files[at + 1] then raw(main, '') end end
+    else run() end
     main = stdout
   end
   return quit and quit ~= 0 and quit or status
