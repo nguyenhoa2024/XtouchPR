@@ -57,7 +57,7 @@ local function lex(src,document)                                                
   end
   local docs = {}
   while true do
-    i = src:match('^[ \t]*()', i) if i > n then break end
+    i = src:match('^[ \t]*()', i) or i if i > n then break end
     local c = src:sub(i, i)
     if src:sub(i, i + 1) == '\\\n' then i = i + 2
     elseif c == '\n' then t[#t + 1] = { op = ';', nl = true } i = i + 1

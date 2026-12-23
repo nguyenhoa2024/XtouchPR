@@ -48,6 +48,9 @@ eq(os.execute(), true) eq(os.execute('mkdir q1'), true) eq(select(3, os.execute(
 f = io.popen('cat > w1', 'w') f:write('via popen') eq(f:close(), true) eq(file.reads('w1'), 'via popen') f = io.popen('false') eq(f:read('a'), '') local ok, how, code = f:close() eq(ok, nil) eq(how, 'exit') eq(code, 1) eq(SHELL_EXE_PATH ~= nil, true)
 sh('f() { local x=ok; echo "$x" "$1"; return 3; }; x=z; f a; echo $? $x', 'ok a\n3 z\n')
 sh('case abc in x) echo no;; a*|b) echo yes;; esac','yes\n')
+-- the closing word of a here-document may be the very end of the text
+sh('cat <<EOF\nhere $((1+1))\nEOF','here 2\n')
+sh('cat <<A; cat <<B\nx\nA\ny\nB','x\ny\n')
 sh('while IFS=: read -r x y; do echo "$y $x"; done <<EOF\na:b\nc:d\nEOF\n','b a\nd c\n')
 sh('set -- a b c; shift; echo $# "$@"','2 b c\n')
 sh('x=a/b/c; echo ${x##*/} ${x%/*} ${#x}', 'c a/b 5\n')

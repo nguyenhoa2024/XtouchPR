@@ -56,6 +56,8 @@ cases = [
 
     'f() { local v=$1; echo "$v"; return 5; }; f hello',
     'case abc in a*) echo yes;; esac',
+    'cat <<EOF\nhere $((1+1))\nEOF',
+    'cat <<A; cat <<B\nx\nA\ny\nB',
     'while IFS=: read -r a b; do echo "$b $a"; done <<EOF\nx:y\na:b\nEOF\n',
     'set -- a b c; shift; echo "$@"',
     'read x <<< world; echo "$x"',
