@@ -3,6 +3,7 @@
 #define _GNU_SOURCE 1
 #endif
 #include <arpa/inet.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <grp.h>
 #include <limits.h>
@@ -24,7 +25,6 @@
 #define MORE_UTMPX 1
 #endif
 #ifdef __APPLE__
-#include <dlfcn.h>
 #include <mach/mach.h>
 #include <mach/processor_info.h>
 #include <sys/sysctl.h>
@@ -154,14 +154,17 @@ static int l_pset(lua_State *L) {                            /* tasks, threads, 
 static int l_users(lua_State *L) {
     lua_newtable(L);
 #ifdef MORE_UTMPX
-    int n = 0; setutxent();
-    for (struct utmpx *u; (u = getutxent());) if (u->ut_type == USER_PROCESS && u->ut_user[0]) {
+    int n = 0; void (*first)(void), (*last)(void); struct utmpx *(*next)(void);              /* looked up at run time: an SDK may hide them */
+    *(void **)&first = dlsym(RTLD_DEFAULT, "setutxent"); *(void **)&next = dlsym(RTLD_DEFAULT, "getutxent"); *(void **)&last = dlsym(RTLD_DEFAULT, "endutxent");
+    if (!first || !next || !last) return 1;
+    first();
+    for (struct utmpx *u; (u = next());) if (u->ut_type == USER_PROCESS && u->ut_user[0]) {
         lua_newtable(L);
         lua_pushlstring(L, u->ut_user, strnlen(u->ut_user, sizeof u->ut_user)); lua_setfield(L, -2, "user"); lua_pushlstring(L, u->ut_line, strnlen(u->ut_line, sizeof u->ut_line)); lua_setfield(L, -2, "line");
         lua_pushlstring(L, u->ut_host, strnlen(u->ut_host, sizeof u->ut_host)); lua_setfield(L, -2, "host"); put(L, "time", (uint64_t)u->ut_tv.tv_sec); put(L, "pid", (uint64_t)u->ut_pid);
         lua_rawseti(L, -2, ++n);
     }
-    endutxent();
+    last();
 #endif
     return 1;
 }

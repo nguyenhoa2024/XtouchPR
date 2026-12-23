@@ -1539,6 +1539,7 @@ def('dd',nil,nil,function(x,v)
   if not r then die('failed to open '..q(o['if'])..': '..(e=='Is a directory' and e or e)) end
   local dest=x.out
   local file_
+  if o.of=='/dev/stdout' or o.of=='/dev/fd/1' then o.of=nil end
   if o.of then
     local there=attr(o.of)
     if there and conv.excl then die('failed to open '..q(o.of)..': File exists') end

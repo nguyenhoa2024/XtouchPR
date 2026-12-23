@@ -257,10 +257,9 @@ int moc_root_priority(int which, id_t who, int value) {
 extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *out, int size);         /* <libproc.h> is not part of the iOS SDK */
 extern int proc_pidfdinfo(int pid, int fd, int flavor, void *out, int size);
 extern int proc_pid_rusage(int pid, int flavor, void *out);
-extern int proc_kmsgbuf(void *out, uint32_t size);
 int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
     if (kind == 2) return proc_pid_rusage(pid, flavor, out) ? -1 : size;
-    if (kind == 3) return proc_kmsgbuf(out, (uint32_t)size);
+    if (kind == 3) { int (*messages)(void *, uint32_t); *(void **)&messages = dlsym(RTLD_DEFAULT, "proc_kmsgbuf"); if (!messages) { errno = ENOTSUP; return -1; } return messages(out, (uint32_t)size); }
     return kind ? proc_pidfdinfo(pid, (int)arg, flavor, out, size) : proc_pidinfo(pid, flavor, arg, out, size);
 }
 #else
