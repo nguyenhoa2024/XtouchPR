@@ -340,8 +340,8 @@ int main(void){
     j.port = closed_port();
     j.code =
         "local seen = {}\n"
-        "local function mark(v, d) if seen[v] or d > 3 then return end if type(v) == 'function' then seen[v] = true end\n"
-        "  if type(v) == 'table' then seen[v] = true for _, x in pairs(v) do mark(x, d + 1) end end end\n"
+        "local function mark(v, d) if (seen[v] or 9) <= d or d > 3 then return end if type(v) == 'function' then seen[v] = 0 end\n"          /* the depth is kept: a table met first through a longer way is read again */
+        "  if type(v) == 'table' then seen[v] = d for _, x in pairs(v) do mark(x, d + 1) end end end\n"
         "mark(_G, 0)\n"
         "local leaks, scanned = {}, 0\n"
         "for f in pairs(seen) do if type(f) == 'function' then for i = 1, 64 do\n"
