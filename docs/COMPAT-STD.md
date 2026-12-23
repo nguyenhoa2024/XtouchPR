@@ -53,7 +53,7 @@ A `__gc` written in Lua never runs inside a native function (5.3 could run it at
 `require` finds the engine's tables by name (`touch`, `sys`, `app` …), as in the original.
 
 ## Lua 5.4 made to behave like the original's 5.3
-`"10" + 5` is `15.0`, `"1" << 2` works, `%q` quotes numbers, messages of failed arithmetic use the 5.3 wording, `math.atan2` exists. Left as in 5.4: the generational collector, `<const>`, `coroutine.close`, `math.random(0)`, `math.randomseed` returning two numbers, `%p`, and code points above 10FFFF in `\u{…}`.
+`"10" + 5` is `15.0`, `"1" << 2` works, `%q` quotes numbers, messages of failed arithmetic use the 5.3 wording, `math.atan2` exists. `math.randomseed` takes any number, `a <= b` works with `__lt` alone, a `for` step of 0 is no error (`tests/compat/lua53.lua`). Left as in 5.4: the generational collector, `<const>`, `coroutine.close`, `math.random(0)`, `math.randomseed` returning two numbers, `%p`, and code points above 10FFFF in `\u{…}`.
 
 ## Not compared
 | Name | Assumed here | Open question |

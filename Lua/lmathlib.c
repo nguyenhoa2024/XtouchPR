@@ -14,6 +14,7 @@
 #include <limits.h>
 #include <math.h>
 #include <stdlib.h>
+#include <string.h>
 #include <time.h>
 
 #include "lua.h"
@@ -638,8 +639,13 @@ static int math_randomseed (lua_State *L) {
     randseed(L, state);
   }
   else {
-    lua_Integer n1 = luaL_checkinteger(L, 1);
-    lua_Integer n2 = luaL_optinteger(L, 2, 0);
+    lua_Integer n1, n2 = luaL_optinteger(L, 2, 0);
+    int isint;
+    n1 = lua_tointegerx(L, 1, &isint);
+    if (!isint) {  /* XtouchPR: any number, as in Lua 5.3: math.randomseed(sys.time()) */
+      lua_Number f = luaL_checknumber(L, 1);
+      if (!lua_numbertointeger(l_mathop(floor)(f), &n1)) memcpy(&n1, &f, sizeof n1 < sizeof f ? sizeof n1 : sizeof f);
+    }
     setseed(L, state->s, n1, n2);
   }
   return 2;  /* return seeds */
