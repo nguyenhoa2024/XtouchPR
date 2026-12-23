@@ -426,7 +426,7 @@ end)
 -- Script chỉ kết thúc khi luồng chính xong VÀ không còn tác vụ, hẹn giờ một lần hay sự kiện đang đăng ký. Hẹn giờ lặp (timer.every) không giữ script sống.
 do
   local raw, nap, now, YIELD = sys.msleep, P.nap, P.elapsed, {}
-  local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 0, 0, nil, false
+  local tasks, timers, events, nid, cur, me, pumping = {}, {}, {}, 1, 0, nil, false                   -- numbers as in the original: the script itself is 1, its tasks begin with 2
   local off, blocking, strict, center = false, false, false, nil                       -- thread.disable, set_block, set_strict_sleep, center_loop_set
   local function newid() nid = nid + 1 return nid end
   local function need(fn, what) if type(fn) ~= 'function' then error(what .. ': cần hàm', 3) end end
@@ -488,7 +488,7 @@ do
       if left <= 0 then return end if idle() then return raw(left) end pause(left)
     end
   end
-  function thread.current_id() return cur end
+  function thread.current_id() return cur == 0 and 1 or cur end
   function thread.dispatch(fn, onerr, ...)
     need(fn, 'thread.dispatch')
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
@@ -972,8 +972,8 @@ local function plist_write(v, f)
 end
 add(plist, 'load', function(s) local v = plist_read(s) if type(v) == 'table' then return v end return nil end)
 function plist.read(p, opts)                                                            -- mọi dạng: XML, nhị phân, OpenStep; { typed = true }: giữ kiểu ngày/dữ liệu (phần mở rộng)
-  local s, e = file.read(str(p, 1, 'plist.read')) if not s then return nil, e end
-  local v = plist_read(s, type(opts) == 'table' and opts.typed == true) if type(v) ~= 'table' then return nil, 'plist.read: không phải plist: ' .. p end return v
+  local s, e = file.read(str(p, 1, 'plist.read')) if not s then return nil, e and e:find('No such file', 1, true) and 'plist.read: file not found.' or e end
+  local v = plist_read(s, type(opts) == 'table' and opts.typed == true) if type(v) ~= 'table' then return nil end return v
 end
 add(plist, 'dump', function(t, f) f = plist_format(f, 'plist.dump') if type(t) ~= 'table' then return nil end return plist_write(t, f) end)
 add(plist, 'data_convert', function(s, f) f = plist_format(f, 'plist.data_convert') local v = plist_read(s, true) if v == nil then return nil end return plist_write(v, f) end)

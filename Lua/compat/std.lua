@@ -236,7 +236,8 @@ end
 
 -- ---------- sys ----------
 do
-  local S = { getuid = N.getuid, geteuid = N.geteuid, getgid = N.getgid, getegid = N.getegid, getpgid = N.getpgid, setuid = N.setuid, seteuid = N.seteuid, setgid = N.setgid, setegid = N.setegid, setpgid = N.setpgid,
+  local function gid(f) return function() return N.shell_uid() == 0 and 0 or f() end end                  -- files, programs and signals work with the rights of the helper: root, as in the original
+  local S = { getuid = N.shell_uid, geteuid = N.shell_uid, getgid = gid(N.getgid), getegid = gid(N.getegid), getpgid = N.getpgid, setuid = N.setuid, seteuid = N.seteuid, setgid = N.setgid, setegid = N.setegid, setpgid = N.setpgid,
     mode_to_permstr = N.mode_str, permstr_to_mode = N.str_mode, time_of_day = N.time_of_day, dlopen = N.dlopen, remove_all_xattrs = N.del_xattrs }
   for k, v in next, S do sys[k] = v end
   function sys.time() local t = N.time_of_day() return t.sec + t.usec / 1e6 end              -- seconds with a fraction, as the original
@@ -324,7 +325,7 @@ do
   local msleep = sys.msleep
   function thread.msleep(ms) return msleep(ms) end
   function thread.sleep(s) return msleep((tonumber(s) or error("bad argument #1 to 'sleep' (number expected, got " .. type(s) .. ')', 2)) * 1000) end
-  function thread.exit(...) local id = thread.current_id() if id == 0 then return os.exit(...) end thread.kill(id) coroutine.yield() end
+  function thread.exit(...) local id = thread.current_id() if id == 1 then return os.exit(...) end thread.kill(id) coroutine.yield() end
 end
 
 -- ---------- rest ----------

@@ -648,7 +648,7 @@ static int math_randomseed (lua_State *L) {
     }
     setseed(L, state->s, n1, n2);
   }
-  return 2;  /* return seeds */
+  return 0;  /* XtouchPR: no result, as in Lua 5.3 */
 }
 
 

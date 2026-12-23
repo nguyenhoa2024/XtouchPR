@@ -5664,7 +5664,7 @@ static const char *PRELUDE =
  "  function print.limit(n) if n ~= nil then CAP = math.max(0, math.tointeger(tonumber(n)) or error('bad argument #1(size) to \\'print.limit\\' (integer expected, got '..type(n)..')', 2)) while size>CAP and head<=tail do size=size-#buf[head] buf[head]=nil head=head+1 end end return CAP end\n"
  "end\n"
  /* nLog gốc gửi log tới máy chủ NLog trong LAN; XtouchPR ghi log cục bộ (không gửi mạng). */
- "function nLog(...) local t={...} for i=1,select('#',...) do t[i]=type(t[i])=='table' and table.deep_dump(t[i]) or tostring(t[i]) end sys.log('[nLog] '..table.concat(t,' ')) return true end\n"
+ "function nLog(...) local t={...} for i=1,select('#',...) do t[i]=type(t[i])=='table' and table.deep_dump(t[i]) or tostring(t[i]) end sys.log('[nLog] '..table.concat(t,' ')) end\n"
  /* os.restart(): C (l_os_restart) — sentinel riêng trong registry. */
  "function table.keys(t) local a={} for k in next,t do a[#a+1]=k end return a end\n"
  "function table.values(t) local a={} for _,v in next,t do a[#a+1]=v end return a end\n"

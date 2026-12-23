@@ -6,7 +6,7 @@ eq(math.type(app.pid_for_bid(qq)), 'integer') eq(app.run(qq), 0) eq(math.type(ap
 eq(app.bundle_path(qq), '/b/QQ.app') eq(app.data_path(qq), '/d/qq') eq(app.localized_name(qq), 'QQ') eq(app.group_info(qq)['group.qq'], '/g/qq') eq(app.used_memory(qq), 100.0) eq(app.used_memory(501), 100.0)
 eq(app.bundle_path('com.none'), nil) eq(app.data_path('com.none'), nil) eq(app.localized_name('com.none'), nil) eq(next(app.group_info('com.none')), nil) eq(app.used_memory('com.idle'), nil)
 local p = app.all_procs() eq(p[2].name, 'SpringBoard') eq(p[2].pid, 60) eq(math.type(p[1].pid), 'integer')
-eq(app.close(qq), true) eq(app.close('com.idle'), true, 'not running') eq(app.close(501), true) eq(app.quit(qq), true) eq(app.quit('*'), true) eq(sys.kill(501, 9), true) eq(sys.killall(9, 'QQ', 'none'), true)
+local function silent(...) assert(select('#', ...) == 0) end silent(app.close(qq)) silent(app.close('com.idle')) silent(app.close(501)) silent(app.quit(qq)) app.quit('*') eq(sys.kill(501, 9), true) eq(sys.killall(9, 'QQ', 'none'), true)
 eq(sys.mgcopyanswer('SerialNumber'), 'F17') eq(device.serial_number(), 'F17') eq(sys.mgcopyanswer('Nothing'), nil) eq(device.is_screen_locked(), false) eq(device.unlock_screen(), true)
 eq(clear.app_data(qq), true) eq(app.uninstall(qq), true) eq(app.uninstall(app.bid()), true, 'whatever the script names')
 for _, f in ipairs { app.run, app.close, app.quit, app.is_running, app.pid_for_bid, app.group_info, clear.app_data, app.uninstall, sys.mgcopyanswer } do eq(pcall(f), false, 'argument needed') end

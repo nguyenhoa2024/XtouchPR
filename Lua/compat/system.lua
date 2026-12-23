@@ -371,3 +371,24 @@ do
   G.XXT_ADD1S_PATH, G.XXT_IPA_INSTALLER_PATH = (XXT_SYSTEM_PATH or '') .. '/bin/add1s', (XXT_SYSTEM_PATH or '') .. '/bin/1nstaller'       -- helper programs of the original: the names exist, the files do not
   for k, v in pairs(G) do add(_G, k, v) end
 end
+
+-- ---------- what the same script answered in the original, seen side by side on one phone (23 Dec 2026) ----------
+do
+  _VERSION = 'Lua 5.3'
+  -- done = no result at all; a reason stays
+  local function none(t, k) local f = t[k] t[k] = function(...) local r = table.pack(f(...)) if r[1] == true then return end return table.unpack(r, 1, r.n) end end
+  none(app, 'close') none(app, 'quit')
+  -- a call without its text is an error and must not wait in an empty box
+  local function text(t, k, fn, any)
+    local f = t[k] t[k] = function(...)
+      local n, v = select('#', ...), ... if n == 0 and any then error(("bad argument #1(text) to '%s' (value expected)"):format(fn), 2) end
+      if not any and type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #1(text) to '%s' (string expected, got %s)"):format(fn, n == 0 and 'no value' or type(v)), 2) end return f(...)
+    end
+  end
+  text(sys, 'alert', 'sys.alert', true) text(sys, 'toast', 'sys.toast') text(sys, 'input_text', 'sys.input_text')
+  local ocr = screen.ocr_text
+  function screen.ocr_text(l, ...) if type(l) == 'string' and not tonumber(l) or type(l) == 'boolean' then error(("bad argument #1(start_x) to 'screen.ocr_text' (number expected, got %s)"):format(type(l)), 2) end return ocr(l, ...) end
+  -- Scripts compare this number to know what they may use: the version whose functions are here. The version of XtouchPR: XTOUCHPR_VERSION.
+  XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20260402100402' end
+  local empty = clear.pasteboard function clear.pasteboard(...) local l = pasteboard.dump() local ok, e = empty(...) if ok == false or ok == nil and e then return ok, e end return type(l) == 'table' and l or {} end
+end

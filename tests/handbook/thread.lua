@@ -1,7 +1,7 @@
 -- thread.* và proc_* theo handbook: tác vụ xen kẽ, sự kiện lấy từ hàng đợi, lỗi, kết thúc script.
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 local log = {} local function put(s) log[#log + 1] = s end
-eq(thread.current_id(), 0)
+eq(thread.current_id(), 1)
 -- ví dụ tổng hợp của tài liệu (rút ngắn thời gian 10 lần)
 local tmid = thread.dispatch(function() sys.msleep(270) put('2.7') end)
 local tid = thread.dispatch(function() sys.msleep(30) for i = 1, 10 do put('t2:' .. i) sys.msleep(100) end put('không tới đây') end)
