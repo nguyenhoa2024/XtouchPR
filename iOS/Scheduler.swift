@@ -169,6 +169,11 @@ final class Scheduler: ObservableObject {
         return best?.idx
     }
 
+    /// A script or the folder it is in got another name or place.
+    func scriptMoved(from old: String, to new: String) {
+        for i in tasks.indices { if let file = tasks[i].scriptFile, let now = PathBytes.follow(file, from: old, to: new) { tasks[i].scriptFile = now } }
+    }
+
     // MARK: - Hỗ trợ chạy nền (BGTaskScheduler gọi)
 
     // Hạn sớm nhất trong các tác vụ đang bật (để đặt earliestBeginDate cho BG request). nil nếu không có.
@@ -214,6 +219,24 @@ final class Scheduler: ObservableObject {
 
     // MARK: - Lưu trữ
 
+    /// A file of ours cannot be read, so nothing is saved over it.
+    var damaged: Bool { tasksUnreadable || historyUnreadable }
+    /// Moves the files that cannot be read aside, next to the new ones: without this the schedule could never be used again.
+    func setDamagedAside() {
+        let bad = (tasksUnreadable ? [tasksURL] : []) + (historyUnreadable ? [historyURL] : [])
+        storage.async {
+            var problem: String?
+            for file in bad {
+                let aside = file.deletingPathExtension().appendingPathExtension("damaged-\(Int(Date().timeIntervalSince1970)).json")
+                do { try FileManager.default.moveItem(at: file, to: aside) } catch CocoaError.fileNoSuchFile {} catch { problem = error.localizedDescription }
+            }
+            DispatchQueue.main.async {
+                if problem == nil { self.tasksUnreadable = false; self.historyUnreadable = false }
+                self.storageError = problem
+            }
+        }
+    }
+
     private func persistTasks() {
         if !loading && !tasksUnreadable { write(tasks, to: tasksURL) }
     }
@@ -229,6 +252,7 @@ final class Scheduler: ObservableObject {
                 try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
                                                         withIntermediateDirectories: true)
                 try JSONEncoder().encode(snapshot).write(to: url, options: .atomic)
+                DispatchQueue.main.async { if self.storageError != nil, !self.damaged { self.storageError = nil } }          // an earlier failure is over
             } catch {
                 DispatchQueue.main.async { self.storageError = tr("Không lưu được dữ liệu lịch.") }
             }

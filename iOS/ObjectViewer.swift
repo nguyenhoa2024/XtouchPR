@@ -55,7 +55,7 @@ private struct ObjectNodeView: View {
                     if found.hits.isEmpty { Text(tr("Không có kết quả")).foregroundColor(.secondary) }
                     ForEach(found.hits) { row($0.node, $0.path) }
                     if found.truncated {
-                        Text(String(format: tr("Còn kết quả chưa hiện — mới hiện %ld mục đầu."), found.hits.count)).font(.footnote).foregroundColor(.orange)
+                        Text(String(format: tr("Còn kết quả chưa hiện — mới hiện %ld mục đầu."), found.hits.count)).font(.footnote).foregroundColor(AppTheme.warn)
                         Button(tr("Hiện thêm kết quả")) { limit = found.hits.count + Self.page }
                     }
                 } else { ProgressView() }

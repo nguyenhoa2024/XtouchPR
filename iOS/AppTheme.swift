@@ -17,6 +17,8 @@ enum AppTheme {
     static let slate = Color(uiColor: slateUI)
     static let edit = Color(uiColor: pair(0x1465AE, 0x1C62B5))
     static let chosen = Color(uiColor: pair(0x0A7A3C, 0x4ADE80))       // the script that runs, as text
+    static let warn = Color(uiColor: pair(0xA15300, 0xFFB340))         // warnings as text: the orange and green of the system cannot be read on white
+    static let good = chosen
     static let icon = Color(uiColor: pair(0x3F5A60, 0xA5BDC2))
     static let line = Color(uiColor: pair(0xDDE8E8, 0x28363A))
     static let strip = Color(uiColor: pair(0xF2F9F8, 0x141C1F))

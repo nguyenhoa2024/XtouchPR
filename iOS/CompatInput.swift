@@ -201,6 +201,8 @@ class OverlayWindow: UIWindow {
     /// Context the system draws above other applications while this application is behind them.
     fileprivate(set) var hosted: UInt32 = 0
     fileprivate var hostedLevel: CGFloat = 0
+    /// Grows with every window that is brought to the front: between equal levels the later one is on top.
+    fileprivate var turn = 0
     /// UIKit delivered a touch itself: no need to imitate it.
     fileprivate var lastTouch: TimeInterval = 0
 
@@ -243,6 +245,7 @@ enum ScriptOverlay {
     }
     /// Shows a window, or brings its place and level up to date. false: another application is in front and the system does not draw the window above it.
     @discardableResult static func show(_ w: OverlayWindow) -> Bool {
+        if w.isHidden || w.turn == 0 { turns += 1; w.turn = turns }
         w.isHidden = false
         guard behind else { return true }
         return host(w)
@@ -259,6 +262,11 @@ enum ScriptOverlay {
     static var all: [OverlayWindow] { windows }
     static var takesTouches: Bool { windows.contains { !$0.isHidden && !$0.passThrough } }
     static func window(context: UInt32) -> OverlayWindow? { windows.first { $0.hosted == context } }
+    private static var turns = 0
+    /// The one on top of `list`, by level, then by the order in which they came up.
+    static func front(_ list: [OverlayWindow]) -> OverlayWindow? {
+        list.max { ($0.windowLevel.rawValue, $0.turn) < ($1.windowLevel.rawValue, $1.turn) }
+    }
     static var highest: CGFloat { windows.filter { !$0.isHidden }.map(\.windowLevel.rawValue).max() ?? 1100 }
 
     /// Out of sight for a moment, with everything in it as it was.
@@ -295,7 +303,7 @@ enum ScriptOverlay {
     }
     /// Topmost window that takes touches at a point of the upright screen.
     static func target(_ point: CGPoint) -> OverlayWindow? {
-        windows.filter { !$0.isHidden && !$0.passThrough && $0.hosted != 0 && $0.frame.contains(point) }.max { $0.windowLevel.rawValue < $1.windowLevel.rawValue }
+        front(windows.filter { !$0.isHidden && !$0.passThrough && $0.hosted != 0 && $0.frame.contains(point) })
     }
 }
 

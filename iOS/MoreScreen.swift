@@ -21,7 +21,6 @@ struct MoreScreen: View {
     @AppStorage("webPort") private var webPort = 46980
     @State private var openServer = false
     @State private var asked: Job?
-    @State private var note = ""
     @State private var fresh = ""                // password made when the switch was turned on for the first time
 
     var body: some View {
@@ -57,7 +56,7 @@ struct MoreScreen: View {
                 .frame(minHeight: 48)
             if server.running {
                 ForEach(addresses, id: \.self) { a in
-                    Button { UIPasteboard.general.string = a; note = tr("Đã sao chép địa chỉ.") } label: {
+                    Button { UIPasteboard.general.string = a; AppNotices.shared.say(tr("Đã sao chép địa chỉ.")) } label: {
                         HStack { Text(verbatim: a).font(.system(size: 15, design: .monospaced)).foregroundColor(.primary).lineLimit(1).minimumScaleFactor(0.7); Spacer(); Image(systemName: "doc.on.doc").foregroundColor(AppTheme.icon) }
                             .frame(minHeight: 32).contentShape(Rectangle())
                     }
@@ -65,14 +64,13 @@ struct MoreScreen: View {
                 }
             }
             if server.running, !fresh.isEmpty {
-                Button { UIPasteboard.general.string = fresh; note = tr("Đã sao chép.") } label: {
+                Button { UIPasteboard.general.string = fresh; AppNotices.shared.say(tr("Đã sao chép.")) } label: {
                     HStack { Text(tr("Mật khẩu đăng nhập")).foregroundColor(.primary); Spacer(); Text(verbatim: fresh).font(.system(size: 15, design: .monospaced)).foregroundColor(AppTheme.brand); Image(systemName: "doc.on.doc").foregroundColor(AppTheme.icon) }
                         .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 Text(tr("Mật khẩu này chỉ hiện lần này. Đổi trong “Mật khẩu và máy chủ”.")).font(.footnote).foregroundColor(.secondary)
             }
             if let e = server.lastError { Text(e).font(.footnote).foregroundColor(.red) }
-            if !note.isEmpty { Text(note).font(.footnote).foregroundColor(.secondary) }
         } header: { Text(tr("Từ xa")) } footer: {
             Text(tr("Bật công tắc để:\n- Mở trang điều khiển và WebDAV trên máy tính.\n- Gửi tệp vào thiết bị qua Wi-Fi."))
         }
@@ -119,25 +117,22 @@ struct MoreScreen: View {
         Button { asked = job } label: { MoreRow(title: job.title, symbol: symbol) }
     }
     private func perform(_ job: Job) {
-        note = ""
         switch job {
         case .caches: clean(everything: false)
         case .all: clean(everything: true)
-        case .respring: note = SystemControl.reason(moc_sys_respring())
-        case .reboot: note = SystemControl.reason(moc_sys_reboot())
+        case .respring: refused(moc_sys_respring())
+        case .reboot: refused(moc_sys_reboot())
         }
     }
 
+    /// Results are shown in a notice at the bottom: these rows are far below the top of the list.
+    private func refused(_ code: Int32) { if code != 0 { AppNotices.shared.fail(SystemControl.reason(code)) } }
+
     private var logs: some View {
         Section(tr("Nhật ký")) {
-            NavigationLink { log(ScriptLog.main, tr("Nhật ký script")) } label: { MoreRow(title: tr("Nhật ký script"), symbol: "text.badge.checkmark") }
-            NavigationLink { log(ScriptLog.errors, tr("Nhật ký lỗi")) } label: { MoreRow(title: tr("Nhật ký lỗi"), symbol: "exclamationmark.triangle") }
+            NavigationLink { LogScreen(name: ScriptLog.main, title: tr("Nhật ký script")) } label: { MoreRow(title: tr("Nhật ký script"), symbol: "text.badge.checkmark") }
+            NavigationLink { LogScreen(name: ScriptLog.errors, title: tr("Nhật ký lỗi")) } label: { MoreRow(title: tr("Nhật ký lỗi"), symbol: "exclamationmark.triangle") }
         }
-    }
-    @ViewBuilder private func log(_ name: String, _ title: String) -> some View {
-        let url = AppScope.documents.appendingPathComponent(ScriptLog.folder).appendingPathComponent(name)
-        if FileManager.default.fileExists(atPath: url.path) { LogViewer(url: url).navigationTitle(title) }
-        else { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary).padding().navigationTitle(title) }
     }
 
     private var tools: some View {
@@ -161,7 +156,7 @@ struct MoreScreen: View {
     /// One tap turns it on, as the original. With "no password in the local network" turned off, the first time a password is made and shown under the address.
     /// HTTPS needs the certificate password, which is typed on the server page.
     private func turnOn() {
-        note = ""; fresh = ""
+        fresh = ""
         guard !server.useTLS else { openServer = true; return }
         let port = UInt16(exactly: webPort).flatMap { $0 >= 1024 ? $0 : nil } ?? 46980
         Task {
@@ -176,9 +171,17 @@ struct MoreScreen: View {
     }
 
     private func restart() {
+        let on = server.running || server.starting || server.waiting
         server.suspend(); server.resume()
         NetServices.shared.reload()
-        note = tr("Đã khởi động lại dịch vụ.")
+        guard on else { AppNotices.shared.fail(tr("Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại.")); return }
+        let id = AppNotices.shared.begin(tr("Đang khởi động lại dịch vụ…"))
+        Task {
+            // Said once the port is really open again.
+            for turn in 0 ..< 80 { try? await Task.sleep(nanoseconds: 100_000_000); if turn > 1, server.running || server.lastError != nil { break } }
+            if server.running { AppNotices.shared.finish(id, .done, tr("Đã khởi động lại dịch vụ.")) }
+            else { AppNotices.shared.finish(id, .failed, server.lastError ?? tr("Dịch vụ chưa chạy lại được.")) }
+        }
     }
 
     private func clean(everything: Bool) {
@@ -193,7 +196,7 @@ struct MoreScreen: View {
                 let left = await ScriptLog.shared.clear().failed.first?.reason ?? ""
                 if failure.isEmpty { failure = left }
             }
-            note = failure.isEmpty ? (everything ? tr("Đã dọn xong.") : tr("Đã xoá bộ nhớ đệm.")) : failure
+            if failure.isEmpty { AppNotices.shared.say(everything ? tr("Đã dọn xong.") : tr("Đã xoá bộ nhớ đệm.")) } else { AppNotices.shared.fail(failure) }
         }
     }
 

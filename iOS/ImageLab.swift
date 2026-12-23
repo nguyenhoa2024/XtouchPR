@@ -48,17 +48,18 @@ struct ImageLab: View {
                         Stepper("\(index+1) / \(selection.count)", value: $index, in: 0...(selection.count-1))
                     }
                     Text(tr("Ảnh được xử lý cục bộ, tối đa 3000 pixel mỗi cạnh.")).font(.caption)
+                    if chooser == nil, !selection.isEmpty { Button(String(format: tr("Lưu %ld ảnh gốc vào thư mục này"), selection.count)) { keepOriginals() }.buttonStyle(.borderedProminent) }
                 }
                 if loading || busy { ProgressView() }
                 if let image {
                     canvas(image)
                     zoomControls
                     Text("\(image.width) × \(image.height)").font(.caption.monospacedDigit())
-                    if let chooser { choice(chooser.picker, chooser.done) } else { actions(image) }
+                    if chooser == nil { actions(image) }
                 }
-                if !message.isEmpty { Text(verbatim: message).textSelection(.enabled) }
             }.padding().disabled(busy)
         }
+        .safeAreaInset(edge: .bottom, spacing: 0) { if image != nil || !message.isEmpty { tray.disabled(busy) } }
         .navigationTitle(tr("Công cụ ảnh"))
         .onChange(of: selection) { _ in index = 0 }
         .onChange(of: zoomLocked) { _ in gestures.reset() }
@@ -128,9 +129,8 @@ struct ImageLab: View {
                             guard let pixel = PixelSelection(point: zoom.toContent(location, size: size), canvas: size,
                                                              width: picture.width, height: picture.height) else { return }
                             if first == nil || last != nil { first = pixel; last = nil } else { last = pixel }
-                            let sample = color(picture, pixel)
-                            lastPoint = sample.point
-                            message = sample.text
+                            lastPoint = color(picture, pixel)
+                            message = ""
                         }
                     }
                     .frame(width: size.width, height: size.height)
@@ -188,8 +188,25 @@ struct ImageLab: View {
         .buttonStyle(.bordered)
     }
 
-    private func color(_ picture: CGImage, _ pixel: PixelSelection) -> (text: String, point: PickerCode.Point?) {
-        guard let sample = picture.cropping(to: pixel.area(to: pixel)) else { return ("", nil) }
+    /// What the last taps gave, and what can be made of it. Always in sight: a screenshot is taller than the screen, below it nobody would see the colour of a tap.
+    private var tray: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let p = lastPoint {
+                HStack(spacing: 10) {
+                    RoundedRectangle(cornerRadius: 6).fill(Color(uiColor: UIColor(red: CGFloat(p.rgb >> 16 & 255) / 255, green: CGFloat(p.rgb >> 8 & 255) / 255, blue: CGFloat(p.rgb & 255) / 255, alpha: 1)))
+                        .frame(width: 26, height: 26).overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.secondary.opacity(0.4))).accessibilityHidden(true)
+                    Text(verbatim: "(\(p.x), \(p.y))  " + String(format: "#%06X", p.rgb)).font(.callout.monospacedDigit()).textSelection(.enabled)
+                }
+            }
+            if let r = pickedRect { Text(verbatim: "(\(r.left), \(r.top), \(r.right), \(r.bottom))").font(.callout.monospacedDigit()).textSelection(.enabled) }
+            if !message.isEmpty { Text(verbatim: message).font(.footnote).lineLimit(6).textSelection(.enabled) }
+            if image != nil { if let chooser { choice(chooser.picker, chooser.done) } else { codeMenu() } }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 10).background(.bar)
+    }
+
+    private func color(_ picture: CGImage, _ pixel: PixelSelection) -> PickerCode.Point? {
+        guard let sample = picture.cropping(to: pixel.area(to: pixel)) else { return nil }
         var bytes = [UInt8](repeating: 0, count: 4)
         bytes.withUnsafeMutableBytes { raw in
             guard let space = CGColorSpace(name: CGColorSpace.sRGB),
@@ -199,8 +216,7 @@ struct ImageLab: View {
             context.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
         }
         let rgb = bytes.prefix(3).map { min(255, Int($0)*255/max(1, Int(bytes[3]))) }
-        let point = PickerCode.Point(x: pixel.x, y: pixel.y, rgb: UInt32(rgb[0]) << 16 | UInt32(rgb[1]) << 8 | UInt32(rgb[2]))
-        return ("(\(pixel.x), \(pixel.y)) " + String(format: "#%02X%02X%02X", rgb[0], rgb[1], rgb[2]), point)
+        return PickerCode.Point(x: pixel.x, y: pixel.y, rgb: UInt32(rgb[0]) << 16 | UInt32(rgb[1]) << 8 | UInt32(rgb[2]))
     }
 
     /// Vùng đang chọn (hai điểm chạm) theo pixel ảnh.
@@ -261,7 +277,6 @@ struct ImageLab: View {
 
     @ViewBuilder private func actions(_ picture: CGImage) -> some View {
         Text(tr("Chạm để xem màu, chạm điểm thứ hai để chọn vùng cắt.")).font(.caption)
-        codeMenu()
         HStack {
             Button(tr("Xoay trái")) { rotate(picture, clockwise: false) }
             Button(tr("Xoay phải")) { rotate(picture, clockwise: true) }
@@ -276,12 +291,14 @@ struct ImageLab: View {
             Task {
                 defer { busy = false }
                 do {
-                    let url = directory.appendingPathComponent(UUID().uuidString + ".png")
-                    try await Task.detached {
+                    let folder = directory, from = file?.lastPathComponent ?? backing?.name ?? "image", base = FileDownload.safeName(suggested: (from as NSString).deletingPathExtension, url: folder)
+                    let name = try await Task.detached { () -> String in
                         guard let data = UIImage(cgImage: picture).pngData() else { throw CocoaError(.fileWriteUnknown) }
+                        let url = FileDownload.uniqueURL(in: folder, name: base + ".png")
                         try data.write(to: url, options: .withoutOverwriting)
+                        return url.lastPathComponent
                     }.value
-                    message = url.lastPathComponent
+                    message = String(format: tr("Đã lưu %@"), name)
                     FolderEvents.post(directory)                  // iPad: danh sách tệp ở cột bên phải thấy tệp mới
                 } catch { message = error.localizedDescription }
             }
@@ -301,6 +318,32 @@ struct ImageLab: View {
                     message = tr("Đã lưu ảnh")
                 } catch { message = error.localizedDescription }
             }
+        }
+    }
+
+    /// The chosen pictures as they are in the library, with their names: "Photos Library" of the original's "+" menu.
+    private func keepOriginals() {
+        let chosen = selection, folder = directory
+        message = ""; busy = true
+        Task {
+            defer { busy = false }
+            var saved: [String] = [], problem = ""
+            for photo in chosen {
+                do {
+                    guard let file = try await photo.loadFile() else { throw ImageBudget.Failure.unreadable }
+                    let name = try await Task.detached { () -> String in
+                        let target = FileDownload.uniqueURL(in: folder, name: FileDownload.safeName(suggested: file.name, url: file.url))
+                        try FileDownload.copyBounded(from: file.url, to: target, limit: FileDownload.limit)
+                        return target.lastPathComponent
+                    }.value
+                    saved.append(name)
+                } catch { problem = error.localizedDescription }
+            }
+            if !saved.isEmpty { FolderEvents.post(folder) }
+            var lines: [String] = []
+            if !saved.isEmpty { lines.append(String(format: tr("Đã lưu %@"), saved.joined(separator: ", "))) }
+            if !problem.isEmpty { lines.append(String(format: tr("%ld ảnh không lưu được: %@"), chosen.count - saved.count, problem)) }
+            message = lines.joined(separator: "\n")
         }
     }
 

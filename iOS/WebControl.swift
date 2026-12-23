@@ -182,7 +182,7 @@ final class WebControlServer: ObservableObject {
                     self.retries += 1
                     let wait = self.retries <= 5 ? 1.0 : 60.0
                     self.suspend()
-                    self.lastError = err.localizedDescription
+                    self.lastError = err.reason
                     DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.resume() }
                 case .cancelled:
                     self.starting = false
