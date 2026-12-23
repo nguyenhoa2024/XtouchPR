@@ -54,7 +54,7 @@ int moc_sys_set_brightness(double level);       /* 0 = the system has it, 1 = no
 int moc_sys_set_name(const char *name);
 /* `layer`: CALayer in screen points. 0 = shown above every application, otherwise the step that failed. */
 int moc_sys_host_layer(void *layer, double level);
-/* iOS/HID.c. Calls `changed` on the main thread for every press (1) and release (0) of volume up (0xE9) and down (0xEA) while the app runs; NULL stops. 0 = watching, 1 = not available. */
+/* iOS/HID.c. Calls `changed` on a thread of its own for every press (1) and release (0) of volume up (0xE9) and down (0xEA); NULL stops. 0 = watching, 1 = not available. Any thread. */
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 /* iOS/HID.c: touches in pixels (phase 0 down, 1 move, 2 up), named keys. */
 int moc_hid_available(void);

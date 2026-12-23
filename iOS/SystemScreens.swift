@@ -89,12 +89,31 @@ struct AppListScreen: View {
     @Published private(set) var problem = ""
     private var gesture = VolumeGesture()
 
-    /// Follows the switch in Settings. Default on, as the original.
+    nonisolated private static let line = DispatchQueue(label: "vn.moc.volume")          // starting asks another process
+    private var follows = false
+
+    /// Follows the switch in Settings (default on, as the original) and the app: the buttons only count while it is on the screen, and a listener is woken by every touch in every application.
     func apply() {
-        let on = UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true
-        guard on else { _ = moc_hid_watch_volume(nil); problem = ""; return }
-        let code = moc_hid_watch_volume { usage, down in Task { @MainActor in VolumeKeys.shared.changed(Int(usage), down != 0) } }
-        problem = code == 0 ? "" : tr("Hệ thống không cho đọc phím âm lượng. Hãy cài bằng TrollStore để giữ đủ quyền.")
+        if !follows {
+            follows = true
+            for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
+                NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
+                    let hidden = note.name == UIApplication.didEnterBackgroundNotification
+                    Task { @MainActor in VolumeKeys.shared.listen(!hidden) }
+                }
+            }
+        }
+        listen(UIApplication.shared.applicationState != .background)
+    }
+    private func listen(_ visible: Bool) {
+        let on = visible && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
+        Self.line.async {
+            let code = on ? moc_hid_watch_volume { usage, down in Task { @MainActor in VolumeKeys.shared.changed(Int(usage), down != 0) } } : moc_hid_watch_volume(nil)
+            Task { @MainActor in
+                let text = code == 0 ? "" : tr("Hệ thống không cho đọc phím âm lượng. Hãy cài bằng TrollStore để giữ đủ quyền.")
+                if VolumeKeys.shared.problem != text { VolumeKeys.shared.problem = text }
+            }
+        }
     }
 
     private func changed(_ button: Int, _ down: Bool) {
