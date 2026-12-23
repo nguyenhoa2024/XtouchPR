@@ -81,3 +81,20 @@ for _,cmd in ipairs{'wait4path /nofile','dd if=/dev/zero of=/dev/null','jot 0 > 
   local t=sys.mtime() local _,_,rc=os.run("timeout 0.2 sh -c '"..cmd.."'") assert(rc==124 and sys.mtime()-t<4000,cmd..' '..rc)
 end
 assert(lfs.chdir(home))
+
+-- ps, uptime, sysctl, uname: the forms of Darwin, lines as the original printed them (times and sizes are 0 on a PC)
+do
+  local old, today = app.all_procs, os.time { year = 2026, month = 12, day = 12, hour = 23, min = 19, sec = 20 }
+  app.all_procs = function() return { { pid = 0, name = 'kernel_task', uid = 0, ppid = 0, pgid = 0 }, { pid = 1, ppid = 0, pgid = 1, uid = 0, ruid = 0, name = 'launchd', path = '/sbin/launchd', cmd = '/sbin/launchd', p_stat = 2.0, p_starttime = today * 1000000 },
+    { pid = 738, ppid = 1, pgid = 1, uid = 0, name = 'jailbreakd', cmd = 'jailbreakd', p_stat = 2.0, p_starttime = today * 1000000 }, { pid = 18954, ppid = 1, pgid = 18954, uid = 501, name = 'SpringBoard', path = '/a/SpringBoard', cmd = '/a/SpringBoard -x', p_stat = 2.0, p_starttime = today * 1000000 } } end
+  check('ps', '  PID TTY           TIME CMD\n')
+  check('ps -A | head -3', '  PID TTY           TIME CMD\n    1 ??         0:00.00 /sbin/launchd\n  738 ??         0:00.00 jailbreakd\n')
+  check('ps ax | head -3', '  PID   TT  STAT      TIME COMMAND\n    1   ??  Ss     0:00.00 /sbin/launchd\n  738   ??  S      0:00.00 jailbreakd\n')
+  check("ps aux | grep '[S]pring' | awk '{print $1, $2, $11, $12}'", 'mobile 18954 /a/SpringBoard -x\n')
+  check('ps aux | head -1', 'USER     PID  %CPU %MEM      VSZ    RSS   TT  STAT STARTED      TIME COMMAND\n')
+  check('ps -ef | grep Spring', '  501 18954     1   0 12Dec26 ??         0:00.00 /a/SpringBoard -x\n')
+  check('ps -o pid,ppid,user,comm -p 1', '  PID  PPID USER COMM\n    1     0 root /sbin/launchd\n') check('ps -p 1 -o comm=', '/sbin/launchd\n') check('ps -axo pid=,comm= | tail -1', '18954 /a/SpringBoard\n')
+  check('ps -p 738 > /dev/null && echo runs; ps -p 5 > /dev/null || echo gone', 'runs\ngone\n') check('ps -u 501', '  UID   PID TTY           TIME CMD\n  501 18954 ??         0:00.00 /a/SpringBoard -x\n') check('ps -y 2> /dev/null; echo $?', '1\n')
+  app.all_procs = old
+  check('uname -a | wc -w | tr -d " "', tostring(select(2, (sys.utsname().version):gsub('%S+', '')) + 6) .. '\n') check('sysctl no.such 2>&1; echo $?', "sysctl: unknown oid 'no.such'\n1\n") check("uptime | sed 's/[0-9]\\{1,\\}/N/g' | grep -c 'load average: N.N, N.N, N.N'", '1\n')
+end

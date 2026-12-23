@@ -205,8 +205,9 @@ int moc_cs_install(const char *path, char **why){
 static void field(lua_State *L, const char *key, lua_Integer v){ lua_pushinteger(L, v); lua_setfield(L, -2, key); }
 /* Arguments joined by spaces; "(name)" for a process whose arguments the system keeps to itself. */
 static void command(lua_State *L, int pid, const char *name, char *buffer, size_t room){
-    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}, argc = 0; size_t n = room;
-    if(pid <= 0 || sysctl(mib, 3, buffer, &n, NULL, 0) || n <= sizeof argc){ lua_pushfstring(L, "(%s)", name); return; }
+    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}, argc = 0, got; size_t n = room;
+    if(pid > 0 && sysctl(mib, 3, buffer, &n, NULL, 0)) n = (got = moc_root_proc(4, pid, 0, 0, buffer, 60000)) > 0 ? (size_t)got : 0;           /* of another user: root asks */
+    if(pid <= 0 || n <= sizeof argc){ lua_pushfstring(L, "(%s)", name); return; }
     memcpy(&argc, buffer, sizeof argc);
     char *p = buffer + sizeof argc, *end = buffer + n;
     while(p < end && *p) p++;                                                     /* path of the executable, then padding */

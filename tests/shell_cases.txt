@@ -1,0 +1,2932 @@
+# Fixed command lines of tests/shell_compare.py. After "=== sh" or "=== bash" each line is a case; "--- sh" or "--- bash" starts a case of several lines.
+=== sh
+printf abc | cksum
+printf abc | xxd -p
+printf abc | gzip -c | gunzip -c
+printf abc | shasum -a 256
+f() { local v=inner; echo "$v"; }; v=outer; f; echo "$v"
+trap 'echo $?' EXIT; exit 7
+set -- "a b" x; printf "<%s>\n" "$@"
+sh -c 'echo "$0:$1:$2"' cmd one two
+echo "echo sourced" > script; . ./script
+eval "echo test"
+{ echo hello >&3; } 3>file; cat file
+false & wait $!; echo $?
+yes hello | cat | tr a-z A-Z | grep HELLO | head -2
+seq 8 | grep -B1 -A1 -e 2 -e 6
+seq 10 | grep -m2 -E "[135]"
+seq 10 | tail -3
+seq 5 | tac
+seq 4 | paste -sd,
+seq 4 | xargs -n2 echo
+seq 3 > f; split -l1 f zz; cat zzab
+seq 3 > f; cp f g; cmp f g
+seq 3 > f; cp f g; comm -12 f g
+seq 3 > f; find . -type f -size +1c -exec echo {} +
+echo hello > f; tar -czf a.tgz f; tar -tzf a.tgz; rm a.tgz
+printf "a:2\na:4\n" | awk -F: '{n[$1]+=$2} END {print n["a"]}'
+seq 4 | awk -v x=2 '$1>x {print NR,$1}'
+seq 4 | awk 'BEGIN {s=0} {s+=$1} END {print s}'
+echo xyz | sed -E 's/(x)(y)/\2\1/g'
+printf "a:10\nb:2\n" | sort -t: -k2,2n
+date -u -d @0 +%Y-%m-%d
+f() { local v=$1; echo "$v"; return 5; }; f hello
+case abc in a*) echo yes;; esac
+set -- a b c; shift; echo "$@"
+x=foo/bar; echo ${x##*/} ${x%/*} ${#x}
+yes hello | head -3
+echo abc > f; stat -c %s f
+touch f; find . -name f -exec basename {} \;
+no_such_command_xyz
+printf '%s\n' 'abc' | tr a-z A-Z
+printf '%s\n' 'abc' | tr -d a
+printf '%s\n' 'abc' | tr -s ' '
+printf '%s\n' 'abc' | cut -c1-3
+printf '%s\n' 'abc' | cut -d: -f2
+printf '%s\n' 'abc' | cut -d: -f1,3
+printf '%s\n' 'abc' | grep -Eo "[0-9]+"
+printf '%s\n' 'abc' | grep -i a
+printf '%s\n' 'abc' | grep -v b
+printf '%s\n' 'abc' | grep -F .
+printf '%s\n' 'abc' | grep -c a
+printf '%s\n' 'abc' | grep -n x
+printf '%s\n' 'abc' | sed 's/a/Z/g'
+printf '%s\n' 'abc' | sed -n '1p'
+printf '%s\n' 'abc' | sed '/a/d'
+printf '%s\n' 'abc' | base64
+printf '%s\n' 'abc' | base64 | base64 -d
+printf '%s\n' 'abc' | rev
+printf '%s\n' 'abc' | head -1
+printf '%s\n' 'abc' | awk '{print $1}'
+printf '%s\n' 'abc' | awk -F: '{print NF}'
+printf '%s\n' 'abc 123' | tr a-z A-Z
+printf '%s\n' 'abc 123' | tr -d a
+printf '%s\n' 'abc 123' | tr -s ' '
+printf '%s\n' 'abc 123' | cut -c1-3
+printf '%s\n' 'abc 123' | cut -d: -f2
+printf '%s\n' 'abc 123' | cut -d: -f1,3
+printf '%s\n' 'abc 123' | grep -Eo "[0-9]+"
+printf '%s\n' 'abc 123' | grep -i a
+printf '%s\n' 'abc 123' | grep -v b
+printf '%s\n' 'abc 123' | grep -F .
+printf '%s\n' 'abc 123' | grep -c a
+printf '%s\n' 'abc 123' | grep -n x
+printf '%s\n' 'abc 123' | sed 's/a/Z/g'
+printf '%s\n' 'abc 123' | sed -n '1p'
+printf '%s\n' 'abc 123' | sed '/a/d'
+printf '%s\n' 'abc 123' | base64
+printf '%s\n' 'abc 123' | base64 | base64 -d
+printf '%s\n' 'abc 123' | rev
+printf '%s\n' 'abc 123' | head -1
+printf '%s\n' 'abc 123' | awk '{print $1}'
+printf '%s\n' 'abc 123' | awk -F: '{print NF}'
+printf '%s\n' 'A:b:c' | tr a-z A-Z
+printf '%s\n' 'A:b:c' | tr -d a
+printf '%s\n' 'A:b:c' | tr -s ' '
+printf '%s\n' 'A:b:c' | cut -c1-3
+printf '%s\n' 'A:b:c' | cut -d: -f2
+printf '%s\n' 'A:b:c' | cut -d: -f1,3
+printf '%s\n' 'A:b:c' | grep -Eo "[0-9]+"
+printf '%s\n' 'A:b:c' | grep -i a
+printf '%s\n' 'A:b:c' | grep -v b
+printf '%s\n' 'A:b:c' | grep -F .
+printf '%s\n' 'A:b:c' | grep -c a
+printf '%s\n' 'A:b:c' | grep -n x
+printf '%s\n' 'A:b:c' | sed 's/a/Z/g'
+printf '%s\n' 'A:b:c' | sed -n '1p'
+printf '%s\n' 'A:b:c' | sed '/a/d'
+printf '%s\n' 'A:b:c' | base64
+printf '%s\n' 'A:b:c' | base64 | base64 -d
+printf '%s\n' 'A:b:c' | rev
+printf '%s\n' 'A:b:c' | head -1
+printf '%s\n' 'A:b:c' | awk '{print $1}'
+printf '%s\n' 'A:b:c' | awk -F: '{print NF}'
+printf '%s\n' 'a:a:a' | tr a-z A-Z
+printf '%s\n' 'a:a:a' | tr -d a
+printf '%s\n' 'a:a:a' | tr -s ' '
+printf '%s\n' 'a:a:a' | cut -c1-3
+printf '%s\n' 'a:a:a' | cut -d: -f2
+printf '%s\n' 'a:a:a' | cut -d: -f1,3
+printf '%s\n' 'a:a:a' | grep -Eo "[0-9]+"
+printf '%s\n' 'a:a:a' | grep -i a
+printf '%s\n' 'a:a:a' | grep -v b
+printf '%s\n' 'a:a:a' | grep -F .
+printf '%s\n' 'a:a:a' | grep -c a
+printf '%s\n' 'a:a:a' | grep -n x
+printf '%s\n' 'a:a:a' | sed 's/a/Z/g'
+printf '%s\n' 'a:a:a' | sed -n '1p'
+printf '%s\n' 'a:a:a' | sed '/a/d'
+printf '%s\n' 'a:a:a' | base64
+printf '%s\n' 'a:a:a' | base64 | base64 -d
+printf '%s\n' 'a:a:a' | rev
+printf '%s\n' 'a:a:a' | head -1
+printf '%s\n' 'a:a:a' | awk '{print $1}'
+printf '%s\n' 'a:a:a' | awk -F: '{print NF}'
+printf '%s\n' '12:ab:56' | tr a-z A-Z
+printf '%s\n' '12:ab:56' | tr -d a
+printf '%s\n' '12:ab:56' | tr -s ' '
+printf '%s\n' '12:ab:56' | cut -c1-3
+printf '%s\n' '12:ab:56' | cut -d: -f2
+printf '%s\n' '12:ab:56' | cut -d: -f1,3
+printf '%s\n' '12:ab:56' | grep -Eo "[0-9]+"
+printf '%s\n' '12:ab:56' | grep -i a
+printf '%s\n' '12:ab:56' | grep -v b
+printf '%s\n' '12:ab:56' | grep -F .
+printf '%s\n' '12:ab:56' | grep -c a
+printf '%s\n' '12:ab:56' | grep -n x
+printf '%s\n' '12:ab:56' | sed 's/a/Z/g'
+printf '%s\n' '12:ab:56' | sed -n '1p'
+printf '%s\n' '12:ab:56' | sed '/a/d'
+printf '%s\n' '12:ab:56' | base64
+printf '%s\n' '12:ab:56' | base64 | base64 -d
+printf '%s\n' '12:ab:56' | rev
+printf '%s\n' '12:ab:56' | head -1
+printf '%s\n' '12:ab:56' | awk '{print $1}'
+printf '%s\n' '12:ab:56' | awk -F: '{print NF}'
+printf '%s\n' 'ABC' | tr a-z A-Z
+printf '%s\n' 'ABC' | tr -d a
+printf '%s\n' 'ABC' | tr -s ' '
+printf '%s\n' 'ABC' | cut -c1-3
+printf '%s\n' 'ABC' | cut -d: -f2
+printf '%s\n' 'ABC' | cut -d: -f1,3
+printf '%s\n' 'ABC' | grep -Eo "[0-9]+"
+printf '%s\n' 'ABC' | grep -i a
+printf '%s\n' 'ABC' | grep -v b
+printf '%s\n' 'ABC' | grep -F .
+printf '%s\n' 'ABC' | grep -c a
+printf '%s\n' 'ABC' | grep -n x
+printf '%s\n' 'ABC' | sed 's/a/Z/g'
+printf '%s\n' 'ABC' | sed -n '1p'
+printf '%s\n' 'ABC' | sed '/a/d'
+printf '%s\n' 'ABC' | base64
+printf '%s\n' 'ABC' | base64 | base64 -d
+printf '%s\n' 'ABC' | rev
+printf '%s\n' 'ABC' | head -1
+printf '%s\n' 'ABC' | awk '{print $1}'
+printf '%s\n' 'ABC' | awk -F: '{print NF}'
+printf '%s\n' '' | tr a-z A-Z
+printf '%s\n' '' | tr -d a
+printf '%s\n' '' | tr -s ' '
+printf '%s\n' '' | cut -c1-3
+printf '%s\n' '' | cut -d: -f2
+printf '%s\n' '' | cut -d: -f1,3
+printf '%s\n' '' | grep -Eo "[0-9]+"
+printf '%s\n' '' | grep -i a
+printf '%s\n' '' | grep -v b
+printf '%s\n' '' | grep -F .
+printf '%s\n' '' | grep -c a
+printf '%s\n' '' | grep -n x
+printf '%s\n' '' | sed 's/a/Z/g'
+printf '%s\n' '' | sed -n '1p'
+printf '%s\n' '' | sed '/a/d'
+printf '%s\n' '' | base64
+printf '%s\n' '' | base64 | base64 -d
+printf '%s\n' '' | rev
+printf '%s\n' '' | head -1
+printf '%s\n' '' | awk '{print $1}'
+printf '%s\n' '' | awk -F: '{print NF}'
+printf '%s\n' '  a  b' | tr a-z A-Z
+printf '%s\n' '  a  b' | tr -d a
+printf '%s\n' '  a  b' | tr -s ' '
+printf '%s\n' '  a  b' | cut -c1-3
+printf '%s\n' '  a  b' | cut -d: -f2
+printf '%s\n' '  a  b' | cut -d: -f1,3
+printf '%s\n' '  a  b' | grep -Eo "[0-9]+"
+printf '%s\n' '  a  b' | grep -i a
+printf '%s\n' '  a  b' | grep -v b
+printf '%s\n' '  a  b' | grep -F .
+printf '%s\n' '  a  b' | grep -c a
+printf '%s\n' '  a  b' | grep -n x
+printf '%s\n' '  a  b' | sed 's/a/Z/g'
+printf '%s\n' '  a  b' | sed -n '1p'
+printf '%s\n' '  a  b' | sed '/a/d'
+printf '%s\n' '  a  b' | base64
+printf '%s\n' '  a  b' | base64 | base64 -d
+printf '%s\n' '  a  b' | rev
+printf '%s\n' '  a  b' | head -1
+printf '%s\n' '  a  b' | awk '{print $1}'
+printf '%s\n' '  a  b' | awk -F: '{print NF}'
+printf '%s\n' 'x.y' | tr a-z A-Z
+printf '%s\n' 'x.y' | tr -d a
+printf '%s\n' 'x.y' | tr -s ' '
+printf '%s\n' 'x.y' | cut -c1-3
+printf '%s\n' 'x.y' | cut -d: -f2
+printf '%s\n' 'x.y' | cut -d: -f1,3
+printf '%s\n' 'x.y' | grep -Eo "[0-9]+"
+printf '%s\n' 'x.y' | grep -i a
+printf '%s\n' 'x.y' | grep -v b
+printf '%s\n' 'x.y' | grep -F .
+printf '%s\n' 'x.y' | grep -c a
+printf '%s\n' 'x.y' | grep -n x
+printf '%s\n' 'x.y' | sed 's/a/Z/g'
+printf '%s\n' 'x.y' | sed -n '1p'
+printf '%s\n' 'x.y' | sed '/a/d'
+printf '%s\n' 'x.y' | base64
+printf '%s\n' 'x.y' | base64 | base64 -d
+printf '%s\n' 'x.y' | rev
+printf '%s\n' 'x.y' | head -1
+printf '%s\n' 'x.y' | awk '{print $1}'
+printf '%s\n' 'x.y' | awk -F: '{print NF}'
+printf '%s\n' 'abcabc' | tr a-z A-Z
+printf '%s\n' 'abcabc' | tr -d a
+printf '%s\n' 'abcabc' | tr -s ' '
+printf '%s\n' 'abcabc' | cut -c1-3
+printf '%s\n' 'abcabc' | cut -d: -f2
+printf '%s\n' 'abcabc' | cut -d: -f1,3
+printf '%s\n' 'abcabc' | grep -Eo "[0-9]+"
+printf '%s\n' 'abcabc' | grep -i a
+printf '%s\n' 'abcabc' | grep -v b
+printf '%s\n' 'abcabc' | grep -F .
+printf '%s\n' 'abcabc' | grep -c a
+printf '%s\n' 'abcabc' | grep -n x
+printf '%s\n' 'abcabc' | sed 's/a/Z/g'
+printf '%s\n' 'abcabc' | sed -n '1p'
+printf '%s\n' 'abcabc' | sed '/a/d'
+printf '%s\n' 'abcabc' | base64
+printf '%s\n' 'abcabc' | base64 | base64 -d
+printf '%s\n' 'abcabc' | rev
+printf '%s\n' 'abcabc' | head -1
+printf '%s\n' 'abcabc' | awk '{print $1}'
+printf '%s\n' 'abcabc' | awk -F: '{print NF}'
+printf '%s\n' 'a-b' | tr a-z A-Z
+printf '%s\n' 'a-b' | tr -d a
+printf '%s\n' 'a-b' | tr -s ' '
+printf '%s\n' 'a-b' | cut -c1-3
+printf '%s\n' 'a-b' | cut -d: -f2
+printf '%s\n' 'a-b' | cut -d: -f1,3
+printf '%s\n' 'a-b' | grep -Eo "[0-9]+"
+printf '%s\n' 'a-b' | grep -i a
+printf '%s\n' 'a-b' | grep -v b
+printf '%s\n' 'a-b' | grep -F .
+printf '%s\n' 'a-b' | grep -c a
+printf '%s\n' 'a-b' | grep -n x
+printf '%s\n' 'a-b' | sed 's/a/Z/g'
+printf '%s\n' 'a-b' | sed -n '1p'
+printf '%s\n' 'a-b' | sed '/a/d'
+printf '%s\n' 'a-b' | base64
+printf '%s\n' 'a-b' | base64 | base64 -d
+printf '%s\n' 'a-b' | rev
+printf '%s\n' 'a-b' | head -1
+printf '%s\n' 'a-b' | awk '{print $1}'
+printf '%s\n' 'a-b' | awk -F: '{print NF}'
+printf '%s\n' '0' | tr a-z A-Z
+printf '%s\n' '0' | tr -d a
+printf '%s\n' '0' | tr -s ' '
+printf '%s\n' '0' | cut -c1-3
+printf '%s\n' '0' | cut -d: -f2
+printf '%s\n' '0' | cut -d: -f1,3
+printf '%s\n' '0' | grep -Eo "[0-9]+"
+printf '%s\n' '0' | grep -i a
+printf '%s\n' '0' | grep -v b
+printf '%s\n' '0' | grep -F .
+printf '%s\n' '0' | grep -c a
+printf '%s\n' '0' | grep -n x
+printf '%s\n' '0' | sed 's/a/Z/g'
+printf '%s\n' '0' | sed -n '1p'
+printf '%s\n' '0' | sed '/a/d'
+printf '%s\n' '0' | base64
+printf '%s\n' '0' | base64 | base64 -d
+printf '%s\n' '0' | rev
+printf '%s\n' '0' | head -1
+printf '%s\n' '0' | awk '{print $1}'
+printf '%s\n' '0' | awk -F: '{print NF}'
+printf '%s\n' 'aaa' | tr a-z A-Z
+printf '%s\n' 'aaa' | tr -d a
+printf '%s\n' 'aaa' | tr -s ' '
+printf '%s\n' 'aaa' | cut -c1-3
+printf '%s\n' 'aaa' | cut -d: -f2
+printf '%s\n' 'aaa' | cut -d: -f1,3
+printf '%s\n' 'aaa' | grep -Eo "[0-9]+"
+printf '%s\n' 'aaa' | grep -i a
+printf '%s\n' 'aaa' | grep -v b
+printf '%s\n' 'aaa' | grep -F .
+printf '%s\n' 'aaa' | grep -c a
+printf '%s\n' 'aaa' | grep -n x
+printf '%s\n' 'aaa' | sed 's/a/Z/g'
+printf '%s\n' 'aaa' | sed -n '1p'
+printf '%s\n' 'aaa' | sed '/a/d'
+printf '%s\n' 'aaa' | base64
+printf '%s\n' 'aaa' | base64 | base64 -d
+printf '%s\n' 'aaa' | rev
+printf '%s\n' 'aaa' | head -1
+printf '%s\n' 'aaa' | awk '{print $1}'
+printf '%s\n' 'aaa' | awk -F: '{print NF}'
+printf '%s\n' '123456789' | tr a-z A-Z
+printf '%s\n' '123456789' | tr -d a
+printf '%s\n' '123456789' | tr -s ' '
+printf '%s\n' '123456789' | cut -c1-3
+printf '%s\n' '123456789' | cut -d: -f2
+printf '%s\n' '123456789' | cut -d: -f1,3
+printf '%s\n' '123456789' | grep -Eo "[0-9]+"
+printf '%s\n' '123456789' | grep -i a
+printf '%s\n' '123456789' | grep -v b
+printf '%s\n' '123456789' | grep -F .
+printf '%s\n' '123456789' | grep -c a
+printf '%s\n' '123456789' | grep -n x
+printf '%s\n' '123456789' | sed 's/a/Z/g'
+printf '%s\n' '123456789' | sed -n '1p'
+printf '%s\n' '123456789' | sed '/a/d'
+printf '%s\n' '123456789' | base64
+printf '%s\n' '123456789' | base64 | base64 -d
+printf '%s\n' '123456789' | rev
+printf '%s\n' '123456789' | head -1
+printf '%s\n' '123456789' | awk '{print $1}'
+printf '%s\n' '123456789' | awk -F: '{print NF}'
+printf '%s\n' 'hello world' | tr a-z A-Z
+printf '%s\n' 'hello world' | tr -d a
+printf '%s\n' 'hello world' | tr -s ' '
+printf '%s\n' 'hello world' | cut -c1-3
+printf '%s\n' 'hello world' | cut -d: -f2
+printf '%s\n' 'hello world' | cut -d: -f1,3
+printf '%s\n' 'hello world' | grep -Eo "[0-9]+"
+printf '%s\n' 'hello world' | grep -i a
+printf '%s\n' 'hello world' | grep -v b
+printf '%s\n' 'hello world' | grep -F .
+printf '%s\n' 'hello world' | grep -c a
+printf '%s\n' 'hello world' | grep -n x
+printf '%s\n' 'hello world' | sed 's/a/Z/g'
+printf '%s\n' 'hello world' | sed -n '1p'
+printf '%s\n' 'hello world' | sed '/a/d'
+printf '%s\n' 'hello world' | base64
+printf '%s\n' 'hello world' | base64 | base64 -d
+printf '%s\n' 'hello world' | rev
+printf '%s\n' 'hello world' | head -1
+printf '%s\n' 'hello world' | awk '{print $1}'
+printf '%s\n' 'hello world' | awk -F: '{print NF}'
+printf '%s\n' 'z:z' | tr a-z A-Z
+printf '%s\n' 'z:z' | tr -d a
+printf '%s\n' 'z:z' | tr -s ' '
+printf '%s\n' 'z:z' | cut -c1-3
+printf '%s\n' 'z:z' | cut -d: -f2
+printf '%s\n' 'z:z' | cut -d: -f1,3
+printf '%s\n' 'z:z' | grep -Eo "[0-9]+"
+printf '%s\n' 'z:z' | grep -i a
+printf '%s\n' 'z:z' | grep -v b
+printf '%s\n' 'z:z' | grep -F .
+printf '%s\n' 'z:z' | grep -c a
+printf '%s\n' 'z:z' | grep -n x
+printf '%s\n' 'z:z' | sed 's/a/Z/g'
+printf '%s\n' 'z:z' | sed -n '1p'
+printf '%s\n' 'z:z' | sed '/a/d'
+printf '%s\n' 'z:z' | base64
+printf '%s\n' 'z:z' | base64 | base64 -d
+printf '%s\n' 'z:z' | rev
+printf '%s\n' 'z:z' | head -1
+printf '%s\n' 'z:z' | awk '{print $1}'
+printf '%s\n' 'z:z' | awk -F: '{print NF}'
+echo -e x
+echo 'a\tb'
+echo {a,b}
+[ x == y ]
+ls missing
+cat < missing
+echo "abc
+echo x |
+seq -s : -w 8 12
+true | xargs echo
+seq 12 | sort | wc
+seq 12 | sort | wc -c
+seq 12 | sort | wc -w
+seq 12 | sort | wc -l
+seq 12 | sort | head -1
+seq 12 | sort | tail -2
+seq 12 | sort | sort -u
+seq 12 | sort | uniq
+seq 12 | sort | tr -s " "
+seq 12 | sort | cat
+seq 12 | sort -r | wc
+seq 12 | sort -r | wc -c
+seq 12 | sort -r | wc -w
+seq 12 | sort -r | wc -l
+seq 12 | sort -r | head -1
+seq 12 | sort -r | tail -2
+seq 12 | sort -r | sort -u
+seq 12 | sort -r | uniq
+seq 12 | sort -r | tr -s " "
+seq 12 | sort -r | cat
+seq 12 | uniq -c | wc
+seq 12 | uniq -c | wc -c
+seq 12 | uniq -c | wc -w
+seq 12 | uniq -c | wc -l
+seq 12 | uniq -c | head -1
+seq 12 | uniq -c | tail -2
+seq 12 | uniq -c | sort -u
+seq 12 | uniq -c | uniq
+seq 12 | uniq -c | tr -s " "
+seq 12 | uniq -c | cat
+seq 12 | tr a-z A-Z | wc
+seq 12 | tr a-z A-Z | wc -c
+seq 12 | tr a-z A-Z | wc -w
+seq 12 | tr a-z A-Z | wc -l
+seq 12 | tr a-z A-Z | head -1
+seq 12 | tr a-z A-Z | tail -2
+seq 12 | tr a-z A-Z | sort -u
+seq 12 | tr a-z A-Z | uniq
+seq 12 | tr a-z A-Z | tr -s " "
+seq 12 | tr a-z A-Z | cat
+seq 12 | tr -d 1 | wc
+seq 12 | tr -d 1 | wc -c
+seq 12 | tr -d 1 | wc -w
+seq 12 | tr -d 1 | wc -l
+seq 12 | tr -d 1 | head -1
+seq 12 | tr -d 1 | tail -2
+seq 12 | tr -d 1 | sort -u
+seq 12 | tr -d 1 | uniq
+seq 12 | tr -d 1 | tr -s " "
+seq 12 | tr -d 1 | cat
+seq 12 | cut -c1 | wc
+seq 12 | cut -c1 | wc -c
+seq 12 | cut -c1 | wc -w
+seq 12 | cut -c1 | wc -l
+seq 12 | cut -c1 | head -1
+seq 12 | cut -c1 | tail -2
+seq 12 | cut -c1 | sort -u
+seq 12 | cut -c1 | uniq
+seq 12 | cut -c1 | tr -s " "
+seq 12 | cut -c1 | cat
+seq 12 | cut --complement -c2 | wc
+seq 12 | cut --complement -c2 | wc -c
+seq 12 | cut --complement -c2 | wc -w
+seq 12 | cut --complement -c2 | wc -l
+seq 12 | cut --complement -c2 | head -1
+seq 12 | cut --complement -c2 | tail -2
+seq 12 | cut --complement -c2 | sort -u
+seq 12 | cut --complement -c2 | uniq
+seq 12 | cut --complement -c2 | tr -s " "
+seq 12 | cut --complement -c2 | cat
+seq 12 | sed '2d' | wc
+seq 12 | sed '2d' | wc -c
+seq 12 | sed '2d' | wc -w
+seq 12 | sed '2d' | wc -l
+seq 12 | sed '2d' | head -1
+seq 12 | sed '2d' | tail -2
+seq 12 | sed '2d' | sort -u
+seq 12 | sed '2d' | uniq
+seq 12 | sed '2d' | tr -s " "
+seq 12 | sed '2d' | cat
+seq 12 | sed -n '1~2p' | wc
+seq 12 | sed -n '1~2p' | wc -c
+seq 12 | sed -n '1~2p' | wc -w
+seq 12 | sed -n '1~2p' | wc -l
+seq 12 | sed -n '1~2p' | head -1
+seq 12 | sed -n '1~2p' | tail -2
+seq 12 | sed -n '1~2p' | sort -u
+seq 12 | sed -n '1~2p' | uniq
+seq 12 | sed -n '1~2p' | tr -s " "
+seq 12 | sed -n '1~2p' | cat
+seq 12 | grep -v b | wc
+seq 12 | grep -v b | wc -c
+seq 12 | grep -v b | wc -w
+seq 12 | grep -v b | wc -l
+seq 12 | grep -v b | head -1
+seq 12 | grep -v b | tail -2
+seq 12 | grep -v b | sort -u
+seq 12 | grep -v b | uniq
+seq 12 | grep -v b | tr -s " "
+seq 12 | grep -v b | cat
+seq 12 | rev | wc
+seq 12 | rev | wc -c
+seq 12 | rev | wc -w
+seq 12 | rev | wc -l
+seq 12 | rev | head -1
+seq 12 | rev | tail -2
+seq 12 | rev | sort -u
+seq 12 | rev | uniq
+seq 12 | rev | tr -s " "
+seq 12 | rev | cat
+seq 12 | tail -3 | wc
+seq 12 | tail -3 | wc -c
+seq 12 | tail -3 | wc -w
+seq 12 | tail -3 | wc -l
+seq 12 | tail -3 | head -1
+seq 12 | tail -3 | tail -2
+seq 12 | tail -3 | sort -u
+seq 12 | tail -3 | uniq
+seq 12 | tail -3 | tr -s " "
+seq 12 | tail -3 | cat
+seq 12 | head -4 | wc
+seq 12 | head -4 | wc -c
+seq 12 | head -4 | wc -w
+seq 12 | head -4 | wc -l
+seq 12 | head -4 | head -1
+seq 12 | head -4 | tail -2
+seq 12 | head -4 | sort -u
+seq 12 | head -4 | uniq
+seq 12 | head -4 | tr -s " "
+seq 12 | head -4 | cat
+seq 7 -1 1 | sort | wc
+seq 7 -1 1 | sort | wc -c
+seq 7 -1 1 | sort | wc -w
+seq 7 -1 1 | sort | wc -l
+seq 7 -1 1 | sort | head -1
+seq 7 -1 1 | sort | tail -2
+seq 7 -1 1 | sort | sort -u
+seq 7 -1 1 | sort | uniq
+seq 7 -1 1 | sort | tr -s " "
+seq 7 -1 1 | sort | cat
+seq 7 -1 1 | sort -r | wc
+seq 7 -1 1 | sort -r | wc -c
+seq 7 -1 1 | sort -r | wc -w
+seq 7 -1 1 | sort -r | wc -l
+seq 7 -1 1 | sort -r | head -1
+seq 7 -1 1 | sort -r | tail -2
+seq 7 -1 1 | sort -r | sort -u
+seq 7 -1 1 | sort -r | uniq
+seq 7 -1 1 | sort -r | tr -s " "
+seq 7 -1 1 | sort -r | cat
+seq 7 -1 1 | uniq -c | wc
+seq 7 -1 1 | uniq -c | wc -c
+seq 7 -1 1 | uniq -c | wc -w
+seq 7 -1 1 | uniq -c | wc -l
+seq 7 -1 1 | uniq -c | head -1
+seq 7 -1 1 | uniq -c | tail -2
+seq 7 -1 1 | uniq -c | sort -u
+seq 7 -1 1 | uniq -c | uniq
+seq 7 -1 1 | uniq -c | tr -s " "
+seq 7 -1 1 | uniq -c | cat
+seq 7 -1 1 | tr a-z A-Z | wc
+seq 7 -1 1 | tr a-z A-Z | wc -c
+seq 7 -1 1 | tr a-z A-Z | wc -w
+seq 7 -1 1 | tr a-z A-Z | wc -l
+seq 7 -1 1 | tr a-z A-Z | head -1
+seq 7 -1 1 | tr a-z A-Z | tail -2
+seq 7 -1 1 | tr a-z A-Z | sort -u
+seq 7 -1 1 | tr a-z A-Z | uniq
+seq 7 -1 1 | tr a-z A-Z | tr -s " "
+seq 7 -1 1 | tr a-z A-Z | cat
+seq 7 -1 1 | tr -d 1 | wc
+seq 7 -1 1 | tr -d 1 | wc -c
+seq 7 -1 1 | tr -d 1 | wc -w
+seq 7 -1 1 | tr -d 1 | wc -l
+seq 7 -1 1 | tr -d 1 | head -1
+seq 7 -1 1 | tr -d 1 | tail -2
+seq 7 -1 1 | tr -d 1 | sort -u
+seq 7 -1 1 | tr -d 1 | uniq
+seq 7 -1 1 | tr -d 1 | tr -s " "
+seq 7 -1 1 | tr -d 1 | cat
+seq 7 -1 1 | cut -c1 | wc
+seq 7 -1 1 | cut -c1 | wc -c
+seq 7 -1 1 | cut -c1 | wc -w
+seq 7 -1 1 | cut -c1 | wc -l
+seq 7 -1 1 | cut -c1 | head -1
+seq 7 -1 1 | cut -c1 | tail -2
+seq 7 -1 1 | cut -c1 | sort -u
+seq 7 -1 1 | cut -c1 | uniq
+seq 7 -1 1 | cut -c1 | tr -s " "
+seq 7 -1 1 | cut -c1 | cat
+seq 7 -1 1 | cut --complement -c2 | wc
+seq 7 -1 1 | cut --complement -c2 | wc -c
+seq 7 -1 1 | cut --complement -c2 | wc -w
+seq 7 -1 1 | cut --complement -c2 | wc -l
+seq 7 -1 1 | cut --complement -c2 | head -1
+seq 7 -1 1 | cut --complement -c2 | tail -2
+seq 7 -1 1 | cut --complement -c2 | sort -u
+seq 7 -1 1 | cut --complement -c2 | uniq
+seq 7 -1 1 | cut --complement -c2 | tr -s " "
+seq 7 -1 1 | cut --complement -c2 | cat
+seq 7 -1 1 | sed '2d' | wc
+seq 7 -1 1 | sed '2d' | wc -c
+seq 7 -1 1 | sed '2d' | wc -w
+seq 7 -1 1 | sed '2d' | wc -l
+seq 7 -1 1 | sed '2d' | head -1
+seq 7 -1 1 | sed '2d' | tail -2
+seq 7 -1 1 | sed '2d' | sort -u
+seq 7 -1 1 | sed '2d' | uniq
+seq 7 -1 1 | sed '2d' | tr -s " "
+seq 7 -1 1 | sed '2d' | cat
+seq 7 -1 1 | sed -n '1~2p' | wc
+seq 7 -1 1 | sed -n '1~2p' | wc -c
+seq 7 -1 1 | sed -n '1~2p' | wc -w
+seq 7 -1 1 | sed -n '1~2p' | wc -l
+seq 7 -1 1 | sed -n '1~2p' | head -1
+seq 7 -1 1 | sed -n '1~2p' | tail -2
+seq 7 -1 1 | sed -n '1~2p' | sort -u
+seq 7 -1 1 | sed -n '1~2p' | uniq
+seq 7 -1 1 | sed -n '1~2p' | tr -s " "
+seq 7 -1 1 | sed -n '1~2p' | cat
+seq 7 -1 1 | grep -v b | wc
+seq 7 -1 1 | grep -v b | wc -c
+seq 7 -1 1 | grep -v b | wc -w
+seq 7 -1 1 | grep -v b | wc -l
+seq 7 -1 1 | grep -v b | head -1
+seq 7 -1 1 | grep -v b | tail -2
+seq 7 -1 1 | grep -v b | sort -u
+seq 7 -1 1 | grep -v b | uniq
+seq 7 -1 1 | grep -v b | tr -s " "
+seq 7 -1 1 | grep -v b | cat
+seq 7 -1 1 | rev | wc
+seq 7 -1 1 | rev | wc -c
+seq 7 -1 1 | rev | wc -w
+seq 7 -1 1 | rev | wc -l
+seq 7 -1 1 | rev | head -1
+seq 7 -1 1 | rev | tail -2
+seq 7 -1 1 | rev | sort -u
+seq 7 -1 1 | rev | uniq
+seq 7 -1 1 | rev | tr -s " "
+seq 7 -1 1 | rev | cat
+seq 7 -1 1 | tail -3 | wc
+seq 7 -1 1 | tail -3 | wc -c
+seq 7 -1 1 | tail -3 | wc -w
+seq 7 -1 1 | tail -3 | wc -l
+seq 7 -1 1 | tail -3 | head -1
+seq 7 -1 1 | tail -3 | tail -2
+seq 7 -1 1 | tail -3 | sort -u
+seq 7 -1 1 | tail -3 | uniq
+seq 7 -1 1 | tail -3 | tr -s " "
+seq 7 -1 1 | tail -3 | cat
+seq 7 -1 1 | head -4 | wc
+seq 7 -1 1 | head -4 | wc -c
+seq 7 -1 1 | head -4 | wc -w
+seq 7 -1 1 | head -4 | wc -l
+seq 7 -1 1 | head -4 | head -1
+seq 7 -1 1 | head -4 | tail -2
+seq 7 -1 1 | head -4 | sort -u
+seq 7 -1 1 | head -4 | uniq
+seq 7 -1 1 | head -4 | tr -s " "
+seq 7 -1 1 | head -4 | cat
+seq -w 15 | sort | wc
+seq -w 15 | sort | wc -c
+seq -w 15 | sort | wc -w
+seq -w 15 | sort | wc -l
+seq -w 15 | sort | head -1
+seq -w 15 | sort | tail -2
+seq -w 15 | sort | sort -u
+seq -w 15 | sort | uniq
+seq -w 15 | sort | tr -s " "
+seq -w 15 | sort | cat
+seq -w 15 | sort -r | wc
+seq -w 15 | sort -r | wc -c
+seq -w 15 | sort -r | wc -w
+seq -w 15 | sort -r | wc -l
+seq -w 15 | sort -r | head -1
+seq -w 15 | sort -r | tail -2
+seq -w 15 | sort -r | sort -u
+seq -w 15 | sort -r | uniq
+seq -w 15 | sort -r | tr -s " "
+seq -w 15 | sort -r | cat
+seq -w 15 | uniq -c | wc
+seq -w 15 | uniq -c | wc -c
+seq -w 15 | uniq -c | wc -w
+seq -w 15 | uniq -c | wc -l
+seq -w 15 | uniq -c | head -1
+seq -w 15 | uniq -c | tail -2
+seq -w 15 | uniq -c | sort -u
+seq -w 15 | uniq -c | uniq
+seq -w 15 | uniq -c | tr -s " "
+seq -w 15 | uniq -c | cat
+seq -w 15 | tr a-z A-Z | wc
+seq -w 15 | tr a-z A-Z | wc -c
+seq -w 15 | tr a-z A-Z | wc -w
+seq -w 15 | tr a-z A-Z | wc -l
+seq -w 15 | tr a-z A-Z | head -1
+seq -w 15 | tr a-z A-Z | tail -2
+seq -w 15 | tr a-z A-Z | sort -u
+seq -w 15 | tr a-z A-Z | uniq
+seq -w 15 | tr a-z A-Z | tr -s " "
+seq -w 15 | tr a-z A-Z | cat
+seq -w 15 | tr -d 1 | wc
+seq -w 15 | tr -d 1 | wc -c
+seq -w 15 | tr -d 1 | wc -w
+seq -w 15 | tr -d 1 | wc -l
+seq -w 15 | tr -d 1 | head -1
+seq -w 15 | tr -d 1 | tail -2
+seq -w 15 | tr -d 1 | sort -u
+seq -w 15 | tr -d 1 | uniq
+seq -w 15 | tr -d 1 | tr -s " "
+seq -w 15 | tr -d 1 | cat
+seq -w 15 | cut -c1 | wc
+seq -w 15 | cut -c1 | wc -c
+seq -w 15 | cut -c1 | wc -w
+seq -w 15 | cut -c1 | wc -l
+seq -w 15 | cut -c1 | head -1
+seq -w 15 | cut -c1 | tail -2
+seq -w 15 | cut -c1 | sort -u
+seq -w 15 | cut -c1 | uniq
+seq -w 15 | cut -c1 | tr -s " "
+seq -w 15 | cut -c1 | cat
+seq -w 15 | cut --complement -c2 | wc
+seq -w 15 | cut --complement -c2 | wc -c
+seq -w 15 | cut --complement -c2 | wc -w
+seq -w 15 | cut --complement -c2 | wc -l
+seq -w 15 | cut --complement -c2 | head -1
+seq -w 15 | cut --complement -c2 | tail -2
+seq -w 15 | cut --complement -c2 | sort -u
+seq -w 15 | cut --complement -c2 | uniq
+seq -w 15 | cut --complement -c2 | tr -s " "
+seq -w 15 | cut --complement -c2 | cat
+seq -w 15 | sed '2d' | wc
+seq -w 15 | sed '2d' | wc -c
+seq -w 15 | sed '2d' | wc -w
+seq -w 15 | sed '2d' | wc -l
+seq -w 15 | sed '2d' | head -1
+seq -w 15 | sed '2d' | tail -2
+seq -w 15 | sed '2d' | sort -u
+seq -w 15 | sed '2d' | uniq
+seq -w 15 | sed '2d' | tr -s " "
+seq -w 15 | sed '2d' | cat
+seq -w 15 | sed -n '1~2p' | wc
+seq -w 15 | sed -n '1~2p' | wc -c
+seq -w 15 | sed -n '1~2p' | wc -w
+seq -w 15 | sed -n '1~2p' | wc -l
+seq -w 15 | sed -n '1~2p' | head -1
+seq -w 15 | sed -n '1~2p' | tail -2
+seq -w 15 | sed -n '1~2p' | sort -u
+seq -w 15 | sed -n '1~2p' | uniq
+seq -w 15 | sed -n '1~2p' | tr -s " "
+seq -w 15 | sed -n '1~2p' | cat
+seq -w 15 | grep -v b | wc
+seq -w 15 | grep -v b | wc -c
+seq -w 15 | grep -v b | wc -w
+seq -w 15 | grep -v b | wc -l
+seq -w 15 | grep -v b | head -1
+seq -w 15 | grep -v b | tail -2
+seq -w 15 | grep -v b | sort -u
+seq -w 15 | grep -v b | uniq
+seq -w 15 | grep -v b | tr -s " "
+seq -w 15 | grep -v b | cat
+seq -w 15 | rev | wc
+seq -w 15 | rev | wc -c
+seq -w 15 | rev | wc -w
+seq -w 15 | rev | wc -l
+seq -w 15 | rev | head -1
+seq -w 15 | rev | tail -2
+seq -w 15 | rev | sort -u
+seq -w 15 | rev | uniq
+seq -w 15 | rev | tr -s " "
+seq -w 15 | rev | cat
+seq -w 15 | tail -3 | wc
+seq -w 15 | tail -3 | wc -c
+seq -w 15 | tail -3 | wc -w
+seq -w 15 | tail -3 | wc -l
+seq -w 15 | tail -3 | head -1
+seq -w 15 | tail -3 | tail -2
+seq -w 15 | tail -3 | sort -u
+seq -w 15 | tail -3 | uniq
+seq -w 15 | tail -3 | tr -s " "
+seq -w 15 | tail -3 | cat
+seq -w 15 | head -4 | wc
+seq -w 15 | head -4 | wc -c
+seq -w 15 | head -4 | wc -w
+seq -w 15 | head -4 | wc -l
+seq -w 15 | head -4 | head -1
+seq -w 15 | head -4 | tail -2
+seq -w 15 | head -4 | sort -u
+seq -w 15 | head -4 | uniq
+seq -w 15 | head -4 | tr -s " "
+seq -w 15 | head -4 | cat
+printf 'a:b\na:a\nb:c\n' | sort | wc
+printf 'a:b\na:a\nb:c\n' | sort | wc -c
+printf 'a:b\na:a\nb:c\n' | sort | wc -w
+printf 'a:b\na:a\nb:c\n' | sort | wc -l
+printf 'a:b\na:a\nb:c\n' | sort | head -1
+printf 'a:b\na:a\nb:c\n' | sort | tail -2
+printf 'a:b\na:a\nb:c\n' | sort | sort -u
+printf 'a:b\na:a\nb:c\n' | sort | uniq
+printf 'a:b\na:a\nb:c\n' | sort | tr -s " "
+printf 'a:b\na:a\nb:c\n' | sort | cat
+printf 'a:b\na:a\nb:c\n' | sort -r | wc
+printf 'a:b\na:a\nb:c\n' | sort -r | wc -c
+printf 'a:b\na:a\nb:c\n' | sort -r | wc -w
+printf 'a:b\na:a\nb:c\n' | sort -r | wc -l
+printf 'a:b\na:a\nb:c\n' | sort -r | head -1
+printf 'a:b\na:a\nb:c\n' | sort -r | tail -2
+printf 'a:b\na:a\nb:c\n' | sort -r | sort -u
+printf 'a:b\na:a\nb:c\n' | sort -r | uniq
+printf 'a:b\na:a\nb:c\n' | sort -r | tr -s " "
+printf 'a:b\na:a\nb:c\n' | sort -r | cat
+printf 'a:b\na:a\nb:c\n' | uniq -c | wc
+printf 'a:b\na:a\nb:c\n' | uniq -c | wc -c
+printf 'a:b\na:a\nb:c\n' | uniq -c | wc -w
+printf 'a:b\na:a\nb:c\n' | uniq -c | wc -l
+printf 'a:b\na:a\nb:c\n' | uniq -c | head -1
+printf 'a:b\na:a\nb:c\n' | uniq -c | tail -2
+printf 'a:b\na:a\nb:c\n' | uniq -c | sort -u
+printf 'a:b\na:a\nb:c\n' | uniq -c | uniq
+printf 'a:b\na:a\nb:c\n' | uniq -c | tr -s " "
+printf 'a:b\na:a\nb:c\n' | uniq -c | cat
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | wc
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | wc -c
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | wc -w
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | wc -l
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | head -1
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | tail -2
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | sort -u
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | uniq
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | tr -s " "
+printf 'a:b\na:a\nb:c\n' | tr a-z A-Z | cat
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | wc
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | wc -c
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | wc -w
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | wc -l
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | head -1
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | tail -2
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | sort -u
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | uniq
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | tr -s " "
+printf 'a:b\na:a\nb:c\n' | tr -d 1 | cat
+printf 'a:b\na:a\nb:c\n' | cut -c1 | wc
+printf 'a:b\na:a\nb:c\n' | cut -c1 | wc -c
+printf 'a:b\na:a\nb:c\n' | cut -c1 | wc -w
+printf 'a:b\na:a\nb:c\n' | cut -c1 | wc -l
+printf 'a:b\na:a\nb:c\n' | cut -c1 | head -1
+printf 'a:b\na:a\nb:c\n' | cut -c1 | tail -2
+printf 'a:b\na:a\nb:c\n' | cut -c1 | sort -u
+printf 'a:b\na:a\nb:c\n' | cut -c1 | uniq
+printf 'a:b\na:a\nb:c\n' | cut -c1 | tr -s " "
+printf 'a:b\na:a\nb:c\n' | cut -c1 | cat
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | wc
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | wc -c
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | wc -w
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | wc -l
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | head -1
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | tail -2
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | sort -u
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | uniq
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | tr -s " "
+printf 'a:b\na:a\nb:c\n' | cut --complement -c2 | cat
+printf 'a:b\na:a\nb:c\n' | sed '2d' | wc
+printf 'a:b\na:a\nb:c\n' | sed '2d' | wc -c
+printf 'a:b\na:a\nb:c\n' | sed '2d' | wc -w
+printf 'a:b\na:a\nb:c\n' | sed '2d' | wc -l
+printf 'a:b\na:a\nb:c\n' | sed '2d' | head -1
+printf 'a:b\na:a\nb:c\n' | sed '2d' | tail -2
+printf 'a:b\na:a\nb:c\n' | sed '2d' | sort -u
+printf 'a:b\na:a\nb:c\n' | sed '2d' | uniq
+printf 'a:b\na:a\nb:c\n' | sed '2d' | tr -s " "
+printf 'a:b\na:a\nb:c\n' | sed '2d' | cat
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | wc
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | wc -c
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | wc -w
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | wc -l
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | head -1
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | tail -2
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | sort -u
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | uniq
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | tr -s " "
+printf 'a:b\na:a\nb:c\n' | sed -n '1~2p' | cat
+printf 'a:b\na:a\nb:c\n' | grep -v b | wc
+printf 'a:b\na:a\nb:c\n' | grep -v b | wc -c
+printf 'a:b\na:a\nb:c\n' | grep -v b | wc -w
+printf 'a:b\na:a\nb:c\n' | grep -v b | wc -l
+printf 'a:b\na:a\nb:c\n' | grep -v b | head -1
+printf 'a:b\na:a\nb:c\n' | grep -v b | tail -2
+printf 'a:b\na:a\nb:c\n' | grep -v b | sort -u
+printf 'a:b\na:a\nb:c\n' | grep -v b | uniq
+printf 'a:b\na:a\nb:c\n' | grep -v b | tr -s " "
+printf 'a:b\na:a\nb:c\n' | grep -v b | cat
+printf 'a:b\na:a\nb:c\n' | rev | wc
+printf 'a:b\na:a\nb:c\n' | rev | wc -c
+printf 'a:b\na:a\nb:c\n' | rev | wc -w
+printf 'a:b\na:a\nb:c\n' | rev | wc -l
+printf 'a:b\na:a\nb:c\n' | rev | head -1
+printf 'a:b\na:a\nb:c\n' | rev | tail -2
+printf 'a:b\na:a\nb:c\n' | rev | sort -u
+printf 'a:b\na:a\nb:c\n' | rev | uniq
+printf 'a:b\na:a\nb:c\n' | rev | tr -s " "
+printf 'a:b\na:a\nb:c\n' | rev | cat
+printf 'a:b\na:a\nb:c\n' | tail -3 | wc
+printf 'a:b\na:a\nb:c\n' | tail -3 | wc -c
+printf 'a:b\na:a\nb:c\n' | tail -3 | wc -w
+printf 'a:b\na:a\nb:c\n' | tail -3 | wc -l
+printf 'a:b\na:a\nb:c\n' | tail -3 | head -1
+printf 'a:b\na:a\nb:c\n' | tail -3 | tail -2
+printf 'a:b\na:a\nb:c\n' | tail -3 | sort -u
+printf 'a:b\na:a\nb:c\n' | tail -3 | uniq
+printf 'a:b\na:a\nb:c\n' | tail -3 | tr -s " "
+printf 'a:b\na:a\nb:c\n' | tail -3 | cat
+printf 'a:b\na:a\nb:c\n' | head -4 | wc
+printf 'a:b\na:a\nb:c\n' | head -4 | wc -c
+printf 'a:b\na:a\nb:c\n' | head -4 | wc -w
+printf 'a:b\na:a\nb:c\n' | head -4 | wc -l
+printf 'a:b\na:a\nb:c\n' | head -4 | head -1
+printf 'a:b\na:a\nb:c\n' | head -4 | tail -2
+printf 'a:b\na:a\nb:c\n' | head -4 | sort -u
+printf 'a:b\na:a\nb:c\n' | head -4 | uniq
+printf 'a:b\na:a\nb:c\n' | head -4 | tr -s " "
+printf 'a:b\na:a\nb:c\n' | head -4 | cat
+printf 'x y\nx z\n' | sort | wc
+printf 'x y\nx z\n' | sort | wc -c
+printf 'x y\nx z\n' | sort | wc -w
+printf 'x y\nx z\n' | sort | wc -l
+printf 'x y\nx z\n' | sort | head -1
+printf 'x y\nx z\n' | sort | tail -2
+printf 'x y\nx z\n' | sort | sort -u
+printf 'x y\nx z\n' | sort | uniq
+printf 'x y\nx z\n' | sort | tr -s " "
+printf 'x y\nx z\n' | sort | cat
+printf 'x y\nx z\n' | sort -r | wc
+printf 'x y\nx z\n' | sort -r | wc -c
+printf 'x y\nx z\n' | sort -r | wc -w
+printf 'x y\nx z\n' | sort -r | wc -l
+printf 'x y\nx z\n' | sort -r | head -1
+printf 'x y\nx z\n' | sort -r | tail -2
+printf 'x y\nx z\n' | sort -r | sort -u
+printf 'x y\nx z\n' | sort -r | uniq
+printf 'x y\nx z\n' | sort -r | tr -s " "
+printf 'x y\nx z\n' | sort -r | cat
+printf 'x y\nx z\n' | uniq -c | wc
+printf 'x y\nx z\n' | uniq -c | wc -c
+printf 'x y\nx z\n' | uniq -c | wc -w
+printf 'x y\nx z\n' | uniq -c | wc -l
+printf 'x y\nx z\n' | uniq -c | head -1
+printf 'x y\nx z\n' | uniq -c | tail -2
+printf 'x y\nx z\n' | uniq -c | sort -u
+printf 'x y\nx z\n' | uniq -c | uniq
+printf 'x y\nx z\n' | uniq -c | tr -s " "
+printf 'x y\nx z\n' | uniq -c | cat
+printf 'x y\nx z\n' | tr a-z A-Z | wc
+printf 'x y\nx z\n' | tr a-z A-Z | wc -c
+printf 'x y\nx z\n' | tr a-z A-Z | wc -w
+printf 'x y\nx z\n' | tr a-z A-Z | wc -l
+printf 'x y\nx z\n' | tr a-z A-Z | head -1
+printf 'x y\nx z\n' | tr a-z A-Z | tail -2
+printf 'x y\nx z\n' | tr a-z A-Z | sort -u
+printf 'x y\nx z\n' | tr a-z A-Z | uniq
+printf 'x y\nx z\n' | tr a-z A-Z | tr -s " "
+printf 'x y\nx z\n' | tr a-z A-Z | cat
+printf 'x y\nx z\n' | tr -d 1 | wc
+printf 'x y\nx z\n' | tr -d 1 | wc -c
+printf 'x y\nx z\n' | tr -d 1 | wc -w
+printf 'x y\nx z\n' | tr -d 1 | wc -l
+printf 'x y\nx z\n' | tr -d 1 | head -1
+printf 'x y\nx z\n' | tr -d 1 | tail -2
+printf 'x y\nx z\n' | tr -d 1 | sort -u
+printf 'x y\nx z\n' | tr -d 1 | uniq
+printf 'x y\nx z\n' | tr -d 1 | tr -s " "
+printf 'x y\nx z\n' | tr -d 1 | cat
+printf 'x y\nx z\n' | cut -c1 | wc
+printf 'x y\nx z\n' | cut -c1 | wc -c
+printf 'x y\nx z\n' | cut -c1 | wc -w
+printf 'x y\nx z\n' | cut -c1 | wc -l
+printf 'x y\nx z\n' | cut -c1 | head -1
+printf 'x y\nx z\n' | cut -c1 | tail -2
+printf 'x y\nx z\n' | cut -c1 | sort -u
+printf 'x y\nx z\n' | cut -c1 | uniq
+printf 'x y\nx z\n' | cut -c1 | tr -s " "
+printf 'x y\nx z\n' | cut -c1 | cat
+printf 'x y\nx z\n' | cut --complement -c2 | wc
+printf 'x y\nx z\n' | cut --complement -c2 | wc -c
+printf 'x y\nx z\n' | cut --complement -c2 | wc -w
+printf 'x y\nx z\n' | cut --complement -c2 | wc -l
+printf 'x y\nx z\n' | cut --complement -c2 | head -1
+printf 'x y\nx z\n' | cut --complement -c2 | tail -2
+printf 'x y\nx z\n' | cut --complement -c2 | sort -u
+printf 'x y\nx z\n' | cut --complement -c2 | uniq
+printf 'x y\nx z\n' | cut --complement -c2 | tr -s " "
+printf 'x y\nx z\n' | cut --complement -c2 | cat
+printf 'x y\nx z\n' | sed '2d' | wc
+printf 'x y\nx z\n' | sed '2d' | wc -c
+printf 'x y\nx z\n' | sed '2d' | wc -w
+printf 'x y\nx z\n' | sed '2d' | wc -l
+printf 'x y\nx z\n' | sed '2d' | head -1
+printf 'x y\nx z\n' | sed '2d' | tail -2
+printf 'x y\nx z\n' | sed '2d' | sort -u
+printf 'x y\nx z\n' | sed '2d' | uniq
+printf 'x y\nx z\n' | sed '2d' | tr -s " "
+printf 'x y\nx z\n' | sed '2d' | cat
+printf 'x y\nx z\n' | sed -n '1~2p' | wc
+printf 'x y\nx z\n' | sed -n '1~2p' | wc -c
+printf 'x y\nx z\n' | sed -n '1~2p' | wc -w
+printf 'x y\nx z\n' | sed -n '1~2p' | wc -l
+printf 'x y\nx z\n' | sed -n '1~2p' | head -1
+printf 'x y\nx z\n' | sed -n '1~2p' | tail -2
+printf 'x y\nx z\n' | sed -n '1~2p' | sort -u
+printf 'x y\nx z\n' | sed -n '1~2p' | uniq
+printf 'x y\nx z\n' | sed -n '1~2p' | tr -s " "
+printf 'x y\nx z\n' | sed -n '1~2p' | cat
+printf 'x y\nx z\n' | grep -v b | wc
+printf 'x y\nx z\n' | grep -v b | wc -c
+printf 'x y\nx z\n' | grep -v b | wc -w
+printf 'x y\nx z\n' | grep -v b | wc -l
+printf 'x y\nx z\n' | grep -v b | head -1
+printf 'x y\nx z\n' | grep -v b | tail -2
+printf 'x y\nx z\n' | grep -v b | sort -u
+printf 'x y\nx z\n' | grep -v b | uniq
+printf 'x y\nx z\n' | grep -v b | tr -s " "
+printf 'x y\nx z\n' | grep -v b | cat
+printf 'x y\nx z\n' | rev | wc
+printf 'x y\nx z\n' | rev | wc -c
+printf 'x y\nx z\n' | rev | wc -w
+printf 'x y\nx z\n' | rev | wc -l
+printf 'x y\nx z\n' | rev | head -1
+printf 'x y\nx z\n' | rev | tail -2
+printf 'x y\nx z\n' | rev | sort -u
+printf 'x y\nx z\n' | rev | uniq
+printf 'x y\nx z\n' | rev | tr -s " "
+printf 'x y\nx z\n' | rev | cat
+printf 'x y\nx z\n' | tail -3 | wc
+printf 'x y\nx z\n' | tail -3 | wc -c
+printf 'x y\nx z\n' | tail -3 | wc -w
+printf 'x y\nx z\n' | tail -3 | wc -l
+printf 'x y\nx z\n' | tail -3 | head -1
+printf 'x y\nx z\n' | tail -3 | tail -2
+printf 'x y\nx z\n' | tail -3 | sort -u
+printf 'x y\nx z\n' | tail -3 | uniq
+printf 'x y\nx z\n' | tail -3 | tr -s " "
+printf 'x y\nx z\n' | tail -3 | cat
+printf 'x y\nx z\n' | head -4 | wc
+printf 'x y\nx z\n' | head -4 | wc -c
+printf 'x y\nx z\n' | head -4 | wc -w
+printf 'x y\nx z\n' | head -4 | wc -l
+printf 'x y\nx z\n' | head -4 | head -1
+printf 'x y\nx z\n' | head -4 | tail -2
+printf 'x y\nx z\n' | head -4 | sort -u
+printf 'x y\nx z\n' | head -4 | uniq
+printf 'x y\nx z\n' | head -4 | tr -s " "
+printf 'x y\nx z\n' | head -4 | cat
+printf 'a\na\nb\n' | sort | wc
+printf 'a\na\nb\n' | sort | wc -c
+printf 'a\na\nb\n' | sort | wc -w
+printf 'a\na\nb\n' | sort | wc -l
+printf 'a\na\nb\n' | sort | head -1
+printf 'a\na\nb\n' | sort | tail -2
+printf 'a\na\nb\n' | sort | sort -u
+printf 'a\na\nb\n' | sort | uniq
+printf 'a\na\nb\n' | sort | tr -s " "
+printf 'a\na\nb\n' | sort | cat
+printf 'a\na\nb\n' | sort -r | wc
+printf 'a\na\nb\n' | sort -r | wc -c
+printf 'a\na\nb\n' | sort -r | wc -w
+printf 'a\na\nb\n' | sort -r | wc -l
+printf 'a\na\nb\n' | sort -r | head -1
+printf 'a\na\nb\n' | sort -r | tail -2
+printf 'a\na\nb\n' | sort -r | sort -u
+printf 'a\na\nb\n' | sort -r | uniq
+printf 'a\na\nb\n' | sort -r | tr -s " "
+printf 'a\na\nb\n' | sort -r | cat
+printf 'a\na\nb\n' | uniq -c | wc
+printf 'a\na\nb\n' | uniq -c | wc -c
+printf 'a\na\nb\n' | uniq -c | wc -w
+printf 'a\na\nb\n' | uniq -c | wc -l
+printf 'a\na\nb\n' | uniq -c | head -1
+printf 'a\na\nb\n' | uniq -c | tail -2
+printf 'a\na\nb\n' | uniq -c | sort -u
+printf 'a\na\nb\n' | uniq -c | uniq
+printf 'a\na\nb\n' | uniq -c | tr -s " "
+printf 'a\na\nb\n' | uniq -c | cat
+printf 'a\na\nb\n' | tr a-z A-Z | wc
+printf 'a\na\nb\n' | tr a-z A-Z | wc -c
+printf 'a\na\nb\n' | tr a-z A-Z | wc -w
+printf 'a\na\nb\n' | tr a-z A-Z | wc -l
+printf 'a\na\nb\n' | tr a-z A-Z | head -1
+printf 'a\na\nb\n' | tr a-z A-Z | tail -2
+printf 'a\na\nb\n' | tr a-z A-Z | sort -u
+printf 'a\na\nb\n' | tr a-z A-Z | uniq
+printf 'a\na\nb\n' | tr a-z A-Z | tr -s " "
+printf 'a\na\nb\n' | tr a-z A-Z | cat
+printf 'a\na\nb\n' | tr -d 1 | wc
+printf 'a\na\nb\n' | tr -d 1 | wc -c
+printf 'a\na\nb\n' | tr -d 1 | wc -w
+printf 'a\na\nb\n' | tr -d 1 | wc -l
+printf 'a\na\nb\n' | tr -d 1 | head -1
+printf 'a\na\nb\n' | tr -d 1 | tail -2
+printf 'a\na\nb\n' | tr -d 1 | sort -u
+printf 'a\na\nb\n' | tr -d 1 | uniq
+printf 'a\na\nb\n' | tr -d 1 | tr -s " "
+printf 'a\na\nb\n' | tr -d 1 | cat
+printf 'a\na\nb\n' | cut -c1 | wc
+printf 'a\na\nb\n' | cut -c1 | wc -c
+printf 'a\na\nb\n' | cut -c1 | wc -w
+printf 'a\na\nb\n' | cut -c1 | wc -l
+printf 'a\na\nb\n' | cut -c1 | head -1
+printf 'a\na\nb\n' | cut -c1 | tail -2
+printf 'a\na\nb\n' | cut -c1 | sort -u
+printf 'a\na\nb\n' | cut -c1 | uniq
+printf 'a\na\nb\n' | cut -c1 | tr -s " "
+printf 'a\na\nb\n' | cut -c1 | cat
+printf 'a\na\nb\n' | cut --complement -c2 | wc
+printf 'a\na\nb\n' | cut --complement -c2 | wc -c
+printf 'a\na\nb\n' | cut --complement -c2 | wc -w
+printf 'a\na\nb\n' | cut --complement -c2 | wc -l
+printf 'a\na\nb\n' | cut --complement -c2 | head -1
+printf 'a\na\nb\n' | cut --complement -c2 | tail -2
+printf 'a\na\nb\n' | cut --complement -c2 | sort -u
+printf 'a\na\nb\n' | cut --complement -c2 | uniq
+printf 'a\na\nb\n' | cut --complement -c2 | tr -s " "
+printf 'a\na\nb\n' | cut --complement -c2 | cat
+printf 'a\na\nb\n' | sed '2d' | wc
+printf 'a\na\nb\n' | sed '2d' | wc -c
+printf 'a\na\nb\n' | sed '2d' | wc -w
+printf 'a\na\nb\n' | sed '2d' | wc -l
+printf 'a\na\nb\n' | sed '2d' | head -1
+printf 'a\na\nb\n' | sed '2d' | tail -2
+printf 'a\na\nb\n' | sed '2d' | sort -u
+printf 'a\na\nb\n' | sed '2d' | uniq
+printf 'a\na\nb\n' | sed '2d' | tr -s " "
+printf 'a\na\nb\n' | sed '2d' | cat
+printf 'a\na\nb\n' | sed -n '1~2p' | wc
+printf 'a\na\nb\n' | sed -n '1~2p' | wc -c
+printf 'a\na\nb\n' | sed -n '1~2p' | wc -w
+printf 'a\na\nb\n' | sed -n '1~2p' | wc -l
+printf 'a\na\nb\n' | sed -n '1~2p' | head -1
+printf 'a\na\nb\n' | sed -n '1~2p' | tail -2
+printf 'a\na\nb\n' | sed -n '1~2p' | sort -u
+printf 'a\na\nb\n' | sed -n '1~2p' | uniq
+printf 'a\na\nb\n' | sed -n '1~2p' | tr -s " "
+printf 'a\na\nb\n' | sed -n '1~2p' | cat
+printf 'a\na\nb\n' | grep -v b | wc
+printf 'a\na\nb\n' | grep -v b | wc -c
+printf 'a\na\nb\n' | grep -v b | wc -w
+printf 'a\na\nb\n' | grep -v b | wc -l
+printf 'a\na\nb\n' | grep -v b | head -1
+printf 'a\na\nb\n' | grep -v b | tail -2
+printf 'a\na\nb\n' | grep -v b | sort -u
+printf 'a\na\nb\n' | grep -v b | uniq
+printf 'a\na\nb\n' | grep -v b | tr -s " "
+printf 'a\na\nb\n' | grep -v b | cat
+printf 'a\na\nb\n' | rev | wc
+printf 'a\na\nb\n' | rev | wc -c
+printf 'a\na\nb\n' | rev | wc -w
+printf 'a\na\nb\n' | rev | wc -l
+printf 'a\na\nb\n' | rev | head -1
+printf 'a\na\nb\n' | rev | tail -2
+printf 'a\na\nb\n' | rev | sort -u
+printf 'a\na\nb\n' | rev | uniq
+printf 'a\na\nb\n' | rev | tr -s " "
+printf 'a\na\nb\n' | rev | cat
+printf 'a\na\nb\n' | tail -3 | wc
+printf 'a\na\nb\n' | tail -3 | wc -c
+printf 'a\na\nb\n' | tail -3 | wc -w
+printf 'a\na\nb\n' | tail -3 | wc -l
+printf 'a\na\nb\n' | tail -3 | head -1
+printf 'a\na\nb\n' | tail -3 | tail -2
+printf 'a\na\nb\n' | tail -3 | sort -u
+printf 'a\na\nb\n' | tail -3 | uniq
+printf 'a\na\nb\n' | tail -3 | tr -s " "
+printf 'a\na\nb\n' | tail -3 | cat
+printf 'a\na\nb\n' | head -4 | wc
+printf 'a\na\nb\n' | head -4 | wc -c
+printf 'a\na\nb\n' | head -4 | wc -w
+printf 'a\na\nb\n' | head -4 | wc -l
+printf 'a\na\nb\n' | head -4 | head -1
+printf 'a\na\nb\n' | head -4 | tail -2
+printf 'a\na\nb\n' | head -4 | sort -u
+printf 'a\na\nb\n' | head -4 | uniq
+printf 'a\na\nb\n' | head -4 | tr -s " "
+printf 'a\na\nb\n' | head -4 | cat
+seq 0 2 20 | sort | wc
+seq 0 2 20 | sort | wc -c
+seq 0 2 20 | sort | wc -w
+seq 0 2 20 | sort | wc -l
+seq 0 2 20 | sort | head -1
+seq 0 2 20 | sort | tail -2
+seq 0 2 20 | sort | sort -u
+seq 0 2 20 | sort | uniq
+seq 0 2 20 | sort | tr -s " "
+seq 0 2 20 | sort | cat
+seq 0 2 20 | sort -r | wc
+seq 0 2 20 | sort -r | wc -c
+seq 0 2 20 | sort -r | wc -w
+seq 0 2 20 | sort -r | wc -l
+seq 0 2 20 | sort -r | head -1
+seq 0 2 20 | sort -r | tail -2
+seq 0 2 20 | sort -r | sort -u
+seq 0 2 20 | sort -r | uniq
+seq 0 2 20 | sort -r | tr -s " "
+seq 0 2 20 | sort -r | cat
+seq 0 2 20 | uniq -c | wc
+seq 0 2 20 | uniq -c | wc -c
+seq 0 2 20 | uniq -c | wc -w
+seq 0 2 20 | uniq -c | wc -l
+seq 0 2 20 | uniq -c | head -1
+seq 0 2 20 | uniq -c | tail -2
+seq 0 2 20 | uniq -c | sort -u
+seq 0 2 20 | uniq -c | uniq
+seq 0 2 20 | uniq -c | tr -s " "
+seq 0 2 20 | uniq -c | cat
+seq 0 2 20 | tr a-z A-Z | wc
+seq 0 2 20 | tr a-z A-Z | wc -c
+seq 0 2 20 | tr a-z A-Z | wc -w
+seq 0 2 20 | tr a-z A-Z | wc -l
+seq 0 2 20 | tr a-z A-Z | head -1
+seq 0 2 20 | tr a-z A-Z | tail -2
+seq 0 2 20 | tr a-z A-Z | sort -u
+seq 0 2 20 | tr a-z A-Z | uniq
+seq 0 2 20 | tr a-z A-Z | tr -s " "
+seq 0 2 20 | tr a-z A-Z | cat
+seq 0 2 20 | tr -d 1 | wc
+seq 0 2 20 | tr -d 1 | wc -c
+seq 0 2 20 | tr -d 1 | wc -w
+seq 0 2 20 | tr -d 1 | wc -l
+seq 0 2 20 | tr -d 1 | head -1
+seq 0 2 20 | tr -d 1 | tail -2
+seq 0 2 20 | tr -d 1 | sort -u
+seq 0 2 20 | tr -d 1 | uniq
+seq 0 2 20 | tr -d 1 | tr -s " "
+seq 0 2 20 | tr -d 1 | cat
+seq 0 2 20 | cut -c1 | wc
+seq 0 2 20 | cut -c1 | wc -c
+seq 0 2 20 | cut -c1 | wc -w
+seq 0 2 20 | cut -c1 | wc -l
+seq 0 2 20 | cut -c1 | head -1
+seq 0 2 20 | cut -c1 | tail -2
+seq 0 2 20 | cut -c1 | sort -u
+seq 0 2 20 | cut -c1 | uniq
+seq 0 2 20 | cut -c1 | tr -s " "
+seq 0 2 20 | cut -c1 | cat
+seq 0 2 20 | cut --complement -c2 | wc
+seq 0 2 20 | cut --complement -c2 | wc -c
+seq 0 2 20 | cut --complement -c2 | wc -w
+seq 0 2 20 | cut --complement -c2 | wc -l
+seq 0 2 20 | cut --complement -c2 | head -1
+seq 0 2 20 | cut --complement -c2 | tail -2
+seq 0 2 20 | cut --complement -c2 | sort -u
+seq 0 2 20 | cut --complement -c2 | uniq
+seq 0 2 20 | cut --complement -c2 | tr -s " "
+seq 0 2 20 | cut --complement -c2 | cat
+seq 0 2 20 | sed '2d' | wc
+seq 0 2 20 | sed '2d' | wc -c
+seq 0 2 20 | sed '2d' | wc -w
+seq 0 2 20 | sed '2d' | wc -l
+seq 0 2 20 | sed '2d' | head -1
+seq 0 2 20 | sed '2d' | tail -2
+seq 0 2 20 | sed '2d' | sort -u
+seq 0 2 20 | sed '2d' | uniq
+seq 0 2 20 | sed '2d' | tr -s " "
+seq 0 2 20 | sed '2d' | cat
+seq 0 2 20 | sed -n '1~2p' | wc
+seq 0 2 20 | sed -n '1~2p' | wc -c
+seq 0 2 20 | sed -n '1~2p' | wc -w
+seq 0 2 20 | sed -n '1~2p' | wc -l
+seq 0 2 20 | sed -n '1~2p' | head -1
+seq 0 2 20 | sed -n '1~2p' | tail -2
+seq 0 2 20 | sed -n '1~2p' | sort -u
+seq 0 2 20 | sed -n '1~2p' | uniq
+seq 0 2 20 | sed -n '1~2p' | tr -s " "
+seq 0 2 20 | sed -n '1~2p' | cat
+seq 0 2 20 | grep -v b | wc
+seq 0 2 20 | grep -v b | wc -c
+seq 0 2 20 | grep -v b | wc -w
+seq 0 2 20 | grep -v b | wc -l
+seq 0 2 20 | grep -v b | head -1
+seq 0 2 20 | grep -v b | tail -2
+seq 0 2 20 | grep -v b | sort -u
+seq 0 2 20 | grep -v b | uniq
+seq 0 2 20 | grep -v b | tr -s " "
+seq 0 2 20 | grep -v b | cat
+seq 0 2 20 | rev | wc
+seq 0 2 20 | rev | wc -c
+seq 0 2 20 | rev | wc -w
+seq 0 2 20 | rev | wc -l
+seq 0 2 20 | rev | head -1
+seq 0 2 20 | rev | tail -2
+seq 0 2 20 | rev | sort -u
+seq 0 2 20 | rev | uniq
+seq 0 2 20 | rev | tr -s " "
+seq 0 2 20 | rev | cat
+seq 0 2 20 | tail -3 | wc
+seq 0 2 20 | tail -3 | wc -c
+seq 0 2 20 | tail -3 | wc -w
+seq 0 2 20 | tail -3 | wc -l
+seq 0 2 20 | tail -3 | head -1
+seq 0 2 20 | tail -3 | tail -2
+seq 0 2 20 | tail -3 | sort -u
+seq 0 2 20 | tail -3 | uniq
+seq 0 2 20 | tail -3 | tr -s " "
+seq 0 2 20 | tail -3 | cat
+seq 0 2 20 | head -4 | wc
+seq 0 2 20 | head -4 | wc -c
+seq 0 2 20 | head -4 | wc -w
+seq 0 2 20 | head -4 | wc -l
+seq 0 2 20 | head -4 | head -1
+seq 0 2 20 | head -4 | tail -2
+seq 0 2 20 | head -4 | sort -u
+seq 0 2 20 | head -4 | uniq
+seq 0 2 20 | head -4 | tr -s " "
+seq 0 2 20 | head -4 | cat
+printf '1:0\n2:3\n' | sort | wc
+printf '1:0\n2:3\n' | sort | wc -c
+printf '1:0\n2:3\n' | sort | wc -w
+printf '1:0\n2:3\n' | sort | wc -l
+printf '1:0\n2:3\n' | sort | head -1
+printf '1:0\n2:3\n' | sort | tail -2
+printf '1:0\n2:3\n' | sort | sort -u
+printf '1:0\n2:3\n' | sort | uniq
+printf '1:0\n2:3\n' | sort | tr -s " "
+printf '1:0\n2:3\n' | sort | cat
+printf '1:0\n2:3\n' | sort -r | wc
+printf '1:0\n2:3\n' | sort -r | wc -c
+printf '1:0\n2:3\n' | sort -r | wc -w
+printf '1:0\n2:3\n' | sort -r | wc -l
+printf '1:0\n2:3\n' | sort -r | head -1
+printf '1:0\n2:3\n' | sort -r | tail -2
+printf '1:0\n2:3\n' | sort -r | sort -u
+printf '1:0\n2:3\n' | sort -r | uniq
+printf '1:0\n2:3\n' | sort -r | tr -s " "
+printf '1:0\n2:3\n' | sort -r | cat
+printf '1:0\n2:3\n' | uniq -c | wc
+printf '1:0\n2:3\n' | uniq -c | wc -c
+printf '1:0\n2:3\n' | uniq -c | wc -w
+printf '1:0\n2:3\n' | uniq -c | wc -l
+printf '1:0\n2:3\n' | uniq -c | head -1
+printf '1:0\n2:3\n' | uniq -c | tail -2
+printf '1:0\n2:3\n' | uniq -c | sort -u
+printf '1:0\n2:3\n' | uniq -c | uniq
+printf '1:0\n2:3\n' | uniq -c | tr -s " "
+printf '1:0\n2:3\n' | uniq -c | cat
+printf '1:0\n2:3\n' | tr a-z A-Z | wc
+printf '1:0\n2:3\n' | tr a-z A-Z | wc -c
+printf '1:0\n2:3\n' | tr a-z A-Z | wc -w
+printf '1:0\n2:3\n' | tr a-z A-Z | wc -l
+printf '1:0\n2:3\n' | tr a-z A-Z | head -1
+printf '1:0\n2:3\n' | tr a-z A-Z | tail -2
+printf '1:0\n2:3\n' | tr a-z A-Z | sort -u
+printf '1:0\n2:3\n' | tr a-z A-Z | uniq
+printf '1:0\n2:3\n' | tr a-z A-Z | tr -s " "
+printf '1:0\n2:3\n' | tr a-z A-Z | cat
+printf '1:0\n2:3\n' | tr -d 1 | wc
+printf '1:0\n2:3\n' | tr -d 1 | wc -c
+printf '1:0\n2:3\n' | tr -d 1 | wc -w
+printf '1:0\n2:3\n' | tr -d 1 | wc -l
+printf '1:0\n2:3\n' | tr -d 1 | head -1
+printf '1:0\n2:3\n' | tr -d 1 | tail -2
+printf '1:0\n2:3\n' | tr -d 1 | sort -u
+printf '1:0\n2:3\n' | tr -d 1 | uniq
+printf '1:0\n2:3\n' | tr -d 1 | tr -s " "
+printf '1:0\n2:3\n' | tr -d 1 | cat
+printf '1:0\n2:3\n' | cut -c1 | wc
+printf '1:0\n2:3\n' | cut -c1 | wc -c
+printf '1:0\n2:3\n' | cut -c1 | wc -w
+printf '1:0\n2:3\n' | cut -c1 | wc -l
+printf '1:0\n2:3\n' | cut -c1 | head -1
+printf '1:0\n2:3\n' | cut -c1 | tail -2
+printf '1:0\n2:3\n' | cut -c1 | sort -u
+printf '1:0\n2:3\n' | cut -c1 | uniq
+printf '1:0\n2:3\n' | cut -c1 | tr -s " "
+printf '1:0\n2:3\n' | cut -c1 | cat
+printf '1:0\n2:3\n' | cut --complement -c2 | wc
+printf '1:0\n2:3\n' | cut --complement -c2 | wc -c
+printf '1:0\n2:3\n' | cut --complement -c2 | wc -w
+printf '1:0\n2:3\n' | cut --complement -c2 | wc -l
+printf '1:0\n2:3\n' | cut --complement -c2 | head -1
+printf '1:0\n2:3\n' | cut --complement -c2 | tail -2
+printf '1:0\n2:3\n' | cut --complement -c2 | sort -u
+printf '1:0\n2:3\n' | cut --complement -c2 | uniq
+printf '1:0\n2:3\n' | cut --complement -c2 | tr -s " "
+printf '1:0\n2:3\n' | cut --complement -c2 | cat
+printf '1:0\n2:3\n' | sed '2d' | wc
+printf '1:0\n2:3\n' | sed '2d' | wc -c
+printf '1:0\n2:3\n' | sed '2d' | wc -w
+printf '1:0\n2:3\n' | sed '2d' | wc -l
+printf '1:0\n2:3\n' | sed '2d' | head -1
+printf '1:0\n2:3\n' | sed '2d' | tail -2
+printf '1:0\n2:3\n' | sed '2d' | sort -u
+printf '1:0\n2:3\n' | sed '2d' | uniq
+printf '1:0\n2:3\n' | sed '2d' | tr -s " "
+printf '1:0\n2:3\n' | sed '2d' | cat
+printf '1:0\n2:3\n' | sed -n '1~2p' | wc
+printf '1:0\n2:3\n' | sed -n '1~2p' | wc -c
+printf '1:0\n2:3\n' | sed -n '1~2p' | wc -w
+printf '1:0\n2:3\n' | sed -n '1~2p' | wc -l
+printf '1:0\n2:3\n' | sed -n '1~2p' | head -1
+printf '1:0\n2:3\n' | sed -n '1~2p' | tail -2
+printf '1:0\n2:3\n' | sed -n '1~2p' | sort -u
+printf '1:0\n2:3\n' | sed -n '1~2p' | uniq
+printf '1:0\n2:3\n' | sed -n '1~2p' | tr -s " "
+printf '1:0\n2:3\n' | sed -n '1~2p' | cat
+printf '1:0\n2:3\n' | grep -v b | wc
+printf '1:0\n2:3\n' | grep -v b | wc -c
+printf '1:0\n2:3\n' | grep -v b | wc -w
+printf '1:0\n2:3\n' | grep -v b | wc -l
+printf '1:0\n2:3\n' | grep -v b | head -1
+printf '1:0\n2:3\n' | grep -v b | tail -2
+printf '1:0\n2:3\n' | grep -v b | sort -u
+printf '1:0\n2:3\n' | grep -v b | uniq
+printf '1:0\n2:3\n' | grep -v b | tr -s " "
+printf '1:0\n2:3\n' | grep -v b | cat
+printf '1:0\n2:3\n' | rev | wc
+printf '1:0\n2:3\n' | rev | wc -c
+printf '1:0\n2:3\n' | rev | wc -w
+printf '1:0\n2:3\n' | rev | wc -l
+printf '1:0\n2:3\n' | rev | head -1
+printf '1:0\n2:3\n' | rev | tail -2
+printf '1:0\n2:3\n' | rev | sort -u
+printf '1:0\n2:3\n' | rev | uniq
+printf '1:0\n2:3\n' | rev | tr -s " "
+printf '1:0\n2:3\n' | rev | cat
+printf '1:0\n2:3\n' | tail -3 | wc
+printf '1:0\n2:3\n' | tail -3 | wc -c
+printf '1:0\n2:3\n' | tail -3 | wc -w
+printf '1:0\n2:3\n' | tail -3 | wc -l
+printf '1:0\n2:3\n' | tail -3 | head -1
+printf '1:0\n2:3\n' | tail -3 | tail -2
+printf '1:0\n2:3\n' | tail -3 | sort -u
+printf '1:0\n2:3\n' | tail -3 | uniq
+printf '1:0\n2:3\n' | tail -3 | tr -s " "
+printf '1:0\n2:3\n' | tail -3 | cat
+printf '1:0\n2:3\n' | head -4 | wc
+printf '1:0\n2:3\n' | head -4 | wc -c
+printf '1:0\n2:3\n' | head -4 | wc -w
+printf '1:0\n2:3\n' | head -4 | wc -l
+printf '1:0\n2:3\n' | head -4 | head -1
+printf '1:0\n2:3\n' | head -4 | tail -2
+printf '1:0\n2:3\n' | head -4 | sort -u
+printf '1:0\n2:3\n' | head -4 | uniq
+printf '1:0\n2:3\n' | head -4 | tr -s " "
+printf '1:0\n2:3\n' | head -4 | cat
+printf 'ABC\nabc\n' | sort | wc
+printf 'ABC\nabc\n' | sort | wc -c
+printf 'ABC\nabc\n' | sort | wc -w
+printf 'ABC\nabc\n' | sort | wc -l
+printf 'ABC\nabc\n' | sort | head -1
+printf 'ABC\nabc\n' | sort | tail -2
+printf 'ABC\nabc\n' | sort | sort -u
+printf 'ABC\nabc\n' | sort | uniq
+printf 'ABC\nabc\n' | sort | tr -s " "
+printf 'ABC\nabc\n' | sort | cat
+printf 'ABC\nabc\n' | sort -r | wc
+printf 'ABC\nabc\n' | sort -r | wc -c
+printf 'ABC\nabc\n' | sort -r | wc -w
+printf 'ABC\nabc\n' | sort -r | wc -l
+printf 'ABC\nabc\n' | sort -r | head -1
+printf 'ABC\nabc\n' | sort -r | tail -2
+printf 'ABC\nabc\n' | sort -r | sort -u
+printf 'ABC\nabc\n' | sort -r | uniq
+printf 'ABC\nabc\n' | sort -r | tr -s " "
+printf 'ABC\nabc\n' | sort -r | cat
+printf 'ABC\nabc\n' | uniq -c | wc
+printf 'ABC\nabc\n' | uniq -c | wc -c
+printf 'ABC\nabc\n' | uniq -c | wc -w
+printf 'ABC\nabc\n' | uniq -c | wc -l
+printf 'ABC\nabc\n' | uniq -c | head -1
+printf 'ABC\nabc\n' | uniq -c | tail -2
+printf 'ABC\nabc\n' | uniq -c | sort -u
+printf 'ABC\nabc\n' | uniq -c | uniq
+printf 'ABC\nabc\n' | uniq -c | tr -s " "
+printf 'ABC\nabc\n' | uniq -c | cat
+printf 'ABC\nabc\n' | tr a-z A-Z | wc
+printf 'ABC\nabc\n' | tr a-z A-Z | wc -c
+printf 'ABC\nabc\n' | tr a-z A-Z | wc -w
+printf 'ABC\nabc\n' | tr a-z A-Z | wc -l
+printf 'ABC\nabc\n' | tr a-z A-Z | head -1
+printf 'ABC\nabc\n' | tr a-z A-Z | tail -2
+printf 'ABC\nabc\n' | tr a-z A-Z | sort -u
+printf 'ABC\nabc\n' | tr a-z A-Z | uniq
+printf 'ABC\nabc\n' | tr a-z A-Z | tr -s " "
+printf 'ABC\nabc\n' | tr a-z A-Z | cat
+printf 'ABC\nabc\n' | tr -d 1 | wc
+printf 'ABC\nabc\n' | tr -d 1 | wc -c
+printf 'ABC\nabc\n' | tr -d 1 | wc -w
+printf 'ABC\nabc\n' | tr -d 1 | wc -l
+printf 'ABC\nabc\n' | tr -d 1 | head -1
+printf 'ABC\nabc\n' | tr -d 1 | tail -2
+printf 'ABC\nabc\n' | tr -d 1 | sort -u
+printf 'ABC\nabc\n' | tr -d 1 | uniq
+printf 'ABC\nabc\n' | tr -d 1 | tr -s " "
+printf 'ABC\nabc\n' | tr -d 1 | cat
+printf 'ABC\nabc\n' | cut -c1 | wc
+printf 'ABC\nabc\n' | cut -c1 | wc -c
+printf 'ABC\nabc\n' | cut -c1 | wc -w
+printf 'ABC\nabc\n' | cut -c1 | wc -l
+printf 'ABC\nabc\n' | cut -c1 | head -1
+printf 'ABC\nabc\n' | cut -c1 | tail -2
+printf 'ABC\nabc\n' | cut -c1 | sort -u
+printf 'ABC\nabc\n' | cut -c1 | uniq
+printf 'ABC\nabc\n' | cut -c1 | tr -s " "
+printf 'ABC\nabc\n' | cut -c1 | cat
+printf 'ABC\nabc\n' | cut --complement -c2 | wc
+printf 'ABC\nabc\n' | cut --complement -c2 | wc -c
+printf 'ABC\nabc\n' | cut --complement -c2 | wc -w
+printf 'ABC\nabc\n' | cut --complement -c2 | wc -l
+printf 'ABC\nabc\n' | cut --complement -c2 | head -1
+printf 'ABC\nabc\n' | cut --complement -c2 | tail -2
+printf 'ABC\nabc\n' | cut --complement -c2 | sort -u
+printf 'ABC\nabc\n' | cut --complement -c2 | uniq
+printf 'ABC\nabc\n' | cut --complement -c2 | tr -s " "
+printf 'ABC\nabc\n' | cut --complement -c2 | cat
+printf 'ABC\nabc\n' | sed '2d' | wc
+printf 'ABC\nabc\n' | sed '2d' | wc -c
+printf 'ABC\nabc\n' | sed '2d' | wc -w
+printf 'ABC\nabc\n' | sed '2d' | wc -l
+printf 'ABC\nabc\n' | sed '2d' | head -1
+printf 'ABC\nabc\n' | sed '2d' | tail -2
+printf 'ABC\nabc\n' | sed '2d' | sort -u
+printf 'ABC\nabc\n' | sed '2d' | uniq
+printf 'ABC\nabc\n' | sed '2d' | tr -s " "
+printf 'ABC\nabc\n' | sed '2d' | cat
+printf 'ABC\nabc\n' | sed -n '1~2p' | wc
+printf 'ABC\nabc\n' | sed -n '1~2p' | wc -c
+printf 'ABC\nabc\n' | sed -n '1~2p' | wc -w
+printf 'ABC\nabc\n' | sed -n '1~2p' | wc -l
+printf 'ABC\nabc\n' | sed -n '1~2p' | head -1
+printf 'ABC\nabc\n' | sed -n '1~2p' | tail -2
+printf 'ABC\nabc\n' | sed -n '1~2p' | sort -u
+printf 'ABC\nabc\n' | sed -n '1~2p' | uniq
+printf 'ABC\nabc\n' | sed -n '1~2p' | tr -s " "
+printf 'ABC\nabc\n' | sed -n '1~2p' | cat
+printf 'ABC\nabc\n' | grep -v b | wc
+printf 'ABC\nabc\n' | grep -v b | wc -c
+printf 'ABC\nabc\n' | grep -v b | wc -w
+printf 'ABC\nabc\n' | grep -v b | wc -l
+printf 'ABC\nabc\n' | grep -v b | head -1
+printf 'ABC\nabc\n' | grep -v b | tail -2
+printf 'ABC\nabc\n' | grep -v b | sort -u
+printf 'ABC\nabc\n' | grep -v b | uniq
+printf 'ABC\nabc\n' | grep -v b | tr -s " "
+printf 'ABC\nabc\n' | grep -v b | cat
+printf 'ABC\nabc\n' | rev | wc
+printf 'ABC\nabc\n' | rev | wc -c
+printf 'ABC\nabc\n' | rev | wc -w
+printf 'ABC\nabc\n' | rev | wc -l
+printf 'ABC\nabc\n' | rev | head -1
+printf 'ABC\nabc\n' | rev | tail -2
+printf 'ABC\nabc\n' | rev | sort -u
+printf 'ABC\nabc\n' | rev | uniq
+printf 'ABC\nabc\n' | rev | tr -s " "
+printf 'ABC\nabc\n' | rev | cat
+printf 'ABC\nabc\n' | tail -3 | wc
+printf 'ABC\nabc\n' | tail -3 | wc -c
+printf 'ABC\nabc\n' | tail -3 | wc -w
+printf 'ABC\nabc\n' | tail -3 | wc -l
+printf 'ABC\nabc\n' | tail -3 | head -1
+printf 'ABC\nabc\n' | tail -3 | tail -2
+printf 'ABC\nabc\n' | tail -3 | sort -u
+printf 'ABC\nabc\n' | tail -3 | uniq
+printf 'ABC\nabc\n' | tail -3 | tr -s " "
+printf 'ABC\nabc\n' | tail -3 | cat
+printf 'ABC\nabc\n' | head -4 | wc
+printf 'ABC\nabc\n' | head -4 | wc -c
+printf 'ABC\nabc\n' | head -4 | wc -w
+printf 'ABC\nabc\n' | head -4 | wc -l
+printf 'ABC\nabc\n' | head -4 | head -1
+printf 'ABC\nabc\n' | head -4 | tail -2
+printf 'ABC\nabc\n' | head -4 | sort -u
+printf 'ABC\nabc\n' | head -4 | uniq
+printf 'ABC\nabc\n' | head -4 | tr -s " "
+printf 'ABC\nabc\n' | head -4 | cat
+printf 'a\n\nb\n' | sort | wc
+printf 'a\n\nb\n' | sort | wc -c
+printf 'a\n\nb\n' | sort | wc -w
+printf 'a\n\nb\n' | sort | wc -l
+printf 'a\n\nb\n' | sort | head -1
+printf 'a\n\nb\n' | sort | tail -2
+printf 'a\n\nb\n' | sort | sort -u
+printf 'a\n\nb\n' | sort | uniq
+printf 'a\n\nb\n' | sort | tr -s " "
+printf 'a\n\nb\n' | sort | cat
+printf 'a\n\nb\n' | sort -r | wc
+printf 'a\n\nb\n' | sort -r | wc -c
+printf 'a\n\nb\n' | sort -r | wc -w
+printf 'a\n\nb\n' | sort -r | wc -l
+printf 'a\n\nb\n' | sort -r | head -1
+printf 'a\n\nb\n' | sort -r | tail -2
+printf 'a\n\nb\n' | sort -r | sort -u
+printf 'a\n\nb\n' | sort -r | uniq
+printf 'a\n\nb\n' | sort -r | tr -s " "
+printf 'a\n\nb\n' | sort -r | cat
+printf 'a\n\nb\n' | uniq -c | wc
+printf 'a\n\nb\n' | uniq -c | wc -c
+printf 'a\n\nb\n' | uniq -c | wc -w
+printf 'a\n\nb\n' | uniq -c | wc -l
+printf 'a\n\nb\n' | uniq -c | head -1
+printf 'a\n\nb\n' | uniq -c | tail -2
+printf 'a\n\nb\n' | uniq -c | sort -u
+printf 'a\n\nb\n' | uniq -c | uniq
+printf 'a\n\nb\n' | uniq -c | tr -s " "
+printf 'a\n\nb\n' | uniq -c | cat
+printf 'a\n\nb\n' | tr a-z A-Z | wc
+printf 'a\n\nb\n' | tr a-z A-Z | wc -c
+printf 'a\n\nb\n' | tr a-z A-Z | wc -w
+printf 'a\n\nb\n' | tr a-z A-Z | wc -l
+printf 'a\n\nb\n' | tr a-z A-Z | head -1
+printf 'a\n\nb\n' | tr a-z A-Z | tail -2
+printf 'a\n\nb\n' | tr a-z A-Z | sort -u
+printf 'a\n\nb\n' | tr a-z A-Z | uniq
+printf 'a\n\nb\n' | tr a-z A-Z | tr -s " "
+printf 'a\n\nb\n' | tr a-z A-Z | cat
+printf 'a\n\nb\n' | tr -d 1 | wc
+printf 'a\n\nb\n' | tr -d 1 | wc -c
+printf 'a\n\nb\n' | tr -d 1 | wc -w
+printf 'a\n\nb\n' | tr -d 1 | wc -l
+printf 'a\n\nb\n' | tr -d 1 | head -1
+printf 'a\n\nb\n' | tr -d 1 | tail -2
+printf 'a\n\nb\n' | tr -d 1 | sort -u
+printf 'a\n\nb\n' | tr -d 1 | uniq
+printf 'a\n\nb\n' | tr -d 1 | tr -s " "
+printf 'a\n\nb\n' | tr -d 1 | cat
+printf 'a\n\nb\n' | cut -c1 | wc
+printf 'a\n\nb\n' | cut -c1 | wc -c
+printf 'a\n\nb\n' | cut -c1 | wc -w
+printf 'a\n\nb\n' | cut -c1 | wc -l
+printf 'a\n\nb\n' | cut -c1 | head -1
+printf 'a\n\nb\n' | cut -c1 | tail -2
+printf 'a\n\nb\n' | cut -c1 | sort -u
+printf 'a\n\nb\n' | cut -c1 | uniq
+printf 'a\n\nb\n' | cut -c1 | tr -s " "
+printf 'a\n\nb\n' | cut -c1 | cat
+printf 'a\n\nb\n' | cut --complement -c2 | wc
+printf 'a\n\nb\n' | cut --complement -c2 | wc -c
+printf 'a\n\nb\n' | cut --complement -c2 | wc -w
+printf 'a\n\nb\n' | cut --complement -c2 | wc -l
+printf 'a\n\nb\n' | cut --complement -c2 | head -1
+printf 'a\n\nb\n' | cut --complement -c2 | tail -2
+printf 'a\n\nb\n' | cut --complement -c2 | sort -u
+printf 'a\n\nb\n' | cut --complement -c2 | uniq
+printf 'a\n\nb\n' | cut --complement -c2 | tr -s " "
+printf 'a\n\nb\n' | cut --complement -c2 | cat
+printf 'a\n\nb\n' | sed '2d' | wc
+printf 'a\n\nb\n' | sed '2d' | wc -c
+printf 'a\n\nb\n' | sed '2d' | wc -w
+printf 'a\n\nb\n' | sed '2d' | wc -l
+printf 'a\n\nb\n' | sed '2d' | head -1
+printf 'a\n\nb\n' | sed '2d' | tail -2
+printf 'a\n\nb\n' | sed '2d' | sort -u
+printf 'a\n\nb\n' | sed '2d' | uniq
+printf 'a\n\nb\n' | sed '2d' | tr -s " "
+printf 'a\n\nb\n' | sed '2d' | cat
+printf 'a\n\nb\n' | sed -n '1~2p' | wc
+printf 'a\n\nb\n' | sed -n '1~2p' | wc -c
+printf 'a\n\nb\n' | sed -n '1~2p' | wc -w
+printf 'a\n\nb\n' | sed -n '1~2p' | wc -l
+printf 'a\n\nb\n' | sed -n '1~2p' | head -1
+printf 'a\n\nb\n' | sed -n '1~2p' | tail -2
+printf 'a\n\nb\n' | sed -n '1~2p' | sort -u
+printf 'a\n\nb\n' | sed -n '1~2p' | uniq
+printf 'a\n\nb\n' | sed -n '1~2p' | tr -s " "
+printf 'a\n\nb\n' | sed -n '1~2p' | cat
+printf 'a\n\nb\n' | grep -v b | wc
+printf 'a\n\nb\n' | grep -v b | wc -c
+printf 'a\n\nb\n' | grep -v b | wc -w
+printf 'a\n\nb\n' | grep -v b | wc -l
+printf 'a\n\nb\n' | grep -v b | head -1
+printf 'a\n\nb\n' | grep -v b | tail -2
+printf 'a\n\nb\n' | grep -v b | sort -u
+printf 'a\n\nb\n' | grep -v b | uniq
+printf 'a\n\nb\n' | grep -v b | tr -s " "
+printf 'a\n\nb\n' | grep -v b | cat
+printf 'a\n\nb\n' | rev | wc
+printf 'a\n\nb\n' | rev | wc -c
+printf 'a\n\nb\n' | rev | wc -w
+printf 'a\n\nb\n' | rev | wc -l
+printf 'a\n\nb\n' | rev | head -1
+printf 'a\n\nb\n' | rev | tail -2
+printf 'a\n\nb\n' | rev | sort -u
+printf 'a\n\nb\n' | rev | uniq
+printf 'a\n\nb\n' | rev | tr -s " "
+printf 'a\n\nb\n' | rev | cat
+printf 'a\n\nb\n' | tail -3 | wc
+printf 'a\n\nb\n' | tail -3 | wc -c
+printf 'a\n\nb\n' | tail -3 | wc -w
+printf 'a\n\nb\n' | tail -3 | wc -l
+printf 'a\n\nb\n' | tail -3 | head -1
+printf 'a\n\nb\n' | tail -3 | tail -2
+printf 'a\n\nb\n' | tail -3 | sort -u
+printf 'a\n\nb\n' | tail -3 | uniq
+printf 'a\n\nb\n' | tail -3 | tr -s " "
+printf 'a\n\nb\n' | tail -3 | cat
+printf 'a\n\nb\n' | head -4 | wc
+printf 'a\n\nb\n' | head -4 | wc -c
+printf 'a\n\nb\n' | head -4 | wc -w
+printf 'a\n\nb\n' | head -4 | wc -l
+printf 'a\n\nb\n' | head -4 | head -1
+printf 'a\n\nb\n' | head -4 | tail -2
+printf 'a\n\nb\n' | head -4 | sort -u
+printf 'a\n\nb\n' | head -4 | uniq
+printf 'a\n\nb\n' | head -4 | tr -s " "
+printf 'a\n\nb\n' | head -4 | cat
+echo "$(echo "$(printf "%s" hi)")"
+echo "a`echo ok`b"
+x=; echo "${x:-${y:-"two words"}}"
+echo "${x:=${y:-a}}" "$x"
+x=; echo "${x-b}" "${x:+c}" "${x+d}"
+echo ${missing:?oops}
+echo hi > f; set -f; echo *
+set -e; false && echo no; ! true; if false; then echo no; fi; echo ok
+set -e; false | true; echo ok
+set -u; echo "$absent"
+set -x; echo hi; true
+f() { for a in a b; do return 3; done; }; f
+for a in x y; do for b in z; do echo "$a"; break 2; done; done
+for a in x y; do for b in z; do continue 2; done; echo no; done
+x=a; echo b | read x; echo "$x"
+f() { echo a; }; (unset -f f); f
+echo hi >|f; cat f
+printf '%*.*f %i %u %o %X %c' 6 2 1.5 5 4 9 15 a
+echo hi >f; echo ok >g; cat f g
+echo hello >f; [ f -ef f ] && echo yes
+echo $((1+2*3))
+set -- -ab value; while getopts ab: o; do echo "$o $OPTARG"; done
+echo a 3>&1 1>&2 2>&3
+echo "echo hi" > f; sh f arg
+printf 'aa\nbb\na2\ncc\nend' | sed -n '1~2p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 2,+1p
+printf 'aa\nbb\na2\ncc\nend' | sed -n '2,~3p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 0,/bb/p
+printf 'aa\nbb\na2\ncc\nend' | sed -n '/aa/,/cc/!p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n /AA/Ip
+printf 'aa\nbb\na2\ncc\nend' | sed -n '1h;2G;2p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n '1H;2x;2p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 'N;P;D'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 'n;p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 'N;s/\n/:/;p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n s/a/A/gp
+printf 'aa\nbb\na2\ncc\nend' | sed -n 's#a#;#2p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 's/a/\U&\E/gp'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 'y/ab/AB/;p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n ':x;s/aa/a/;tx;p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 's/a/A/;Tend;p;:end'
+printf 'aa\nbb\na2\ncc\nend' | sed -n '2b;p'
+printf 'aa\nbb\na2\ncc\nend' | sed -n 2Q7
+printf 'aa\nbb\na2\ncc\nend' | sed -n 2q3
+printf 'aa\nbb\na2\ncc\nend' | sed -n '2a hello'
+printf 'aa\nbb\na2\ncc\nend' | sed -n '2i hi'
+printf 'aa\nbb\na2\ncc\nend' | sed -n '2,3c changed'
+printf 'aa\nbb\na2\ncc\nend' | sed -n '1,2{p;=;}'
+printf 'aa\nbb\na2\ncc\nend' | sed -n l
+printf 'aa\nbb\na2\ncc\nend' | sed -n 'N;s/^b/B/Mp'
+echo 's/a/A/' > f; echo a | sed -f f
+echo a | sed -e s/a/b/ -e s/b/c/
+echo a > f; sed -i.old 's/a/b/' f; cat f f.old
+echo a | sed -n 'w f'; cat f
+echo a > f; echo b | sed 'r f'
+printf 'a\0b\0' | sed -z 's/b/c/'
+echo a > f; echo b > g; sed -s -n '1p' f g
+echo a > f; echo a | grep -f f
+printf 'a\0b\0' | grep -z a
+echo a > f; echo a > g; grep -r --include=f a
+echo a > f; grep -Hc a f
+echo ab12 | grep -Po '\d+'
+echo aa | grep -o '\(a\)\1'
+printf 'aa\nbb\na2\ncc\nend' | grep -n a
+printf 'aa\nbb\na2\ncc\nend' | grep -H a
+printf 'aa\nbb\na2\ncc\nend' | grep -h a
+printf 'aa\nbb\na2\ncc\nend' | grep -o a
+printf 'aa\nbb\na2\ncc\nend' | grep -q a
+printf 'aa\nbb\na2\ncc\nend' | grep -s a
+printf 'aa\nbb\na2\ncc\nend' | grep -w a
+printf 'aa\nbb\na2\ncc\nend' | grep -x a
+printf 'aa\nbb\na2\ncc\nend' | grep -i a
+printf 'aa\nbb\na2\ncc\nend' | grep -v a
+printf 'aa\nbb\na2\ncc\nend' | grep -c a
+printf 'aa\nbb\na2\ncc\nend' | grep -l a
+printf 'aa\nbb\na2\ncc\nend' | grep -L a
+printf 'aa\nbb\na2\ncc\nend' | grep -A1 a
+printf 'aa\nbb\na2\ncc\nend' | grep -B1 a
+printf 'aa\nbb\na2\ncc\nend' | grep -C1 a
+printf 'aa\nbb\na2\ncc\nend' | grep -m1 a
+printf 'aa\nbb\na2\ncc\nend' | grep -a a
+printf 'aa\nbb\na2\ncc\nend' | grep -bo a
+printf 'aa\nbb\na2\ncc\nend' | grep --color=never a
+printf 'aa\nbb\na2\ncc\nend' | grep -F a
+printf 'aa\nbb\na2\ncc\nend' | grep -E a
+=== bash
+read -r x <<< "one two"; echo "$x"
+echo a{b,c} {3..1}
+x=banana; echo ${x//a/z} ${x:2:3}
+i=1; while ((i<4)); do echo $i; ((i++)); done
+x=abc; [[ $x == a* && $x =~ ^ab ]] && echo yes
+echo $((x=3)) $((x+=2))
+type -t echo
+read x <<< world; echo "$x"
+x=Hello; name=x; echo ${!name} ${x^^} ${x,,}
+set -o pipefail; false | true
+x=apple; echo ${x//p/z} ${x:1:2}
+--- bash
+cat <<EOF
+here $((1+1))
+EOF
+--- sh
+cat <<A; cat <<B
+x
+A
+y
+B
+--- sh
+while IFS=: read -r a b; do echo "$b $a"; done <<EOF
+x:y
+a:b
+EOF
+--- sh
+IFS=:; x=a::b; printf "<%s>
+" $x
+--- sh
+cat <<-EOF
+	ok
+	EOF
+--- sh
+x=y; cat <<'EOF'
+$x
+EOF
+--- sh
+cat <<EOF | tr a-z A-Z
+one
+EOF
+--- sh
+echo ab\
+cd # nothing
+--- sh
+echo "$(cat <<EOF
+ok
+EOF
+)"
+=== sh command lookup
+which sed
+command -v sed
+command -v cd
+type cd
+type sed
+type sed; type sed
+command -v sed; type sed
+command -v nosuch
+which nosuch
+which cd
+type nosuch
+command -V sed
+command -V cd
+command -V nosuch
+command -v if
+type if
+f() { :; }; type f; command -v f
+type export set :
+for c in cd read set export eval test [ echo printf true false pwd kill wait umask ulimit times type hash jobs fg bg alias unalias getopts command local shift unset trap exec exit return break continue . : readonly time sleep mkdir nohup env ls cat; do printf "%s=%s\n" "$c" "$(command -v $c)"; done
+which sed cd grep nosuch
+which echo printf kill pwd test true false [
+command -v /usr/bin/sed
+command -v /usr/bin/nosuch
+type /usr/bin/sed
+/usr/bin/nosuch
+[ -x /bin/sh ] && [ -x /usr/bin/sed ] && [ -f /usr/bin/sed ] && [ -e /bin/cat ] && [ -r /bin/cat ] && [ -s /bin/cat ] && echo yes
+[ -d /usr/bin/sed ] || [ -x /usr/bin/nosuch ] || [ -x /usr/bin/cd ] || echo no
+[ -x "$(which grep)" ] && echo yes
+[ -x "$(command -v curl_nosuch)" ] || echo no
+S=$(which sed); echo abc | $S s/b/x/
+S=$(command -v sed) && echo abc | "$S" s/b/x/
+/bin/bash -c "echo hi"
+/bin/sh -c "echo a; exit 3"
+echo 'echo "$1"' > f; /bin/sh f arg; /bin/sh ./f arg
+echo abc | /usr/bin/sed s/b/x/ | /usr/bin/grep -c x
+/usr/bin/test a = a && echo yes; /usr/bin/printf "%s\n" a; /usr/bin/[ a = b ]; echo $?
+f() { echo F; }; command echo hi; command f
+command -p echo hi
+cat() { echo mine; }; cat; command cat < /dev/null; echo $?
+=== bash command lookup
+type sed; type -t sed cd nosuch if
+command -v nosuch; echo $?; command -v sed cd
+type nosuch
+command -V nosuch
+type cd
+=== sh errors, exit codes, printf, test
+nofoo
+eval nofoo
+echo nofoo > s; . ./s
+echo ")" > s; . ./s; echo hi
+eval ")"; echo hi
+echo a; )
+echo `nofoo`
+echo $((1/0)); echo hi
+echo $((1+)); echo hi
+echo $((x=08))
+x=abc; echo $((x))
+echo $((08))
+echo $((1 2))
+echo $(( (1 ))
+echo $((1?2))
+echo ${x:1:2}; echo hi
+echo ${x?}; echo hi
+echo ${x:?a b}; echo hi
+(echo ${x:?a b}); echo $?
+readonly x=1; x=2; echo hi
+readonly x=1; x=2 true; echo hi
+readonly x=1; unset x; echo hi
+readonly x=1; (x=2; echo no); echo $?
+cd nodir; echo $?
+shift 5; echo hi
+shift x; echo hi
+exit abc
+return 3; echo hi
+break; echo hi
+echo x > no/such; echo $?
+cat < nofile; echo $?
+: > no/such; echo hi
+{ echo a; } > no/such; echo $?
+set -e; { echo a; } > no/such; echo $?
+set -e; echo a > no/such; echo $?
+(echo a) > no/such; echo $?
+echo a >&5; echo $?
+echo a >&-; echo $?
+echo a >&x; echo $?
+x=5; echo a >&$x; echo $?
+echo a 5>&1 >&5
+exec 5>f; echo a >&5; cat f
+mkdir d; ./d; echo $?; echo x > e; ./e; echo $?; ./no; echo $?; echo echo hi > s2; chmod +x s2; ./s2 a
+mkdir d; echo hi > d; echo $?; cat d
+set -C; echo a > f; echo $?; echo b > f; echo $?; echo b >| f; cat f
+printf "%d\n" abc; echo $?
+printf "%d %s\n" 0x1f x 010
+printf %z; echo $?
+printf; echo $?
+printf '%s\n' 'a\tb' ; printf '%b|\n' 'a\tb\0101\101\c' x; printf '\101\x41\e\n'
+printf '%5.2s|%-5s|%05d|%+d|% d|%#x|%#o\n' abc x 42 42 42 255 8
+printf '%c%c\n' abc ''; printf '%%|%5%|\n'; printf '%d\n' "'a" 1x ''; echo $?
+printf '%d %u %i\n' -1 -1 9999999999999999999; echo $?
+printf '%e %g %f %E %G %a\n' 1.5 1.5 1.5 1.5 1.5 1.5; printf '%f\n' x; printf '%.3d|%*d|%-*d|\n' 5 4 5 4 5
+echo 'a\tb\n' '\0101' '\101' '\x41' '\e' '\cx' y; echo -n a -n; echo -e a; echo '\'; echo 'a\\b' '\z'
+[ a == b ]; echo $?; [ a = ]; echo $?; [ ]; echo $?; [ -f ]; echo $?; [ 1 -eq x ]; echo $?; [ a b ]; echo $?; [ a b c ]; echo $?; [ a b c d ]; echo $?
+[ x; echo $?; test; echo $?; test ! ; echo $?; test ! x; echo $?; test a -a ''; echo $?; test '(' a = a ')'; echo $?; test '(' a ; echo $?
+[ -z ] && echo 1; [ -n ] && echo 2; [ ! -z a ] && echo 3; [ '' -o a ] && echo 4; [ ! '' -a a ] && echo 5; [ -t 0 ]; echo $?; [ " 5 " -eq 5 ]; echo $?; [ 5 -eq '' ]; echo $?
+[ 1 = 1 -a 2 = 2 -o 3 = 4 ]; echo $?; [ = = = ]; echo $?; [ ! = x ]; echo $?; [ -a = -a ]; echo $?; [ '(' = '(' ]; echo $?; [ -e -a -e ]; echo $?; [ a '<' b ]; echo $?
+=== sh
+y="a b"; export x=$y; echo "$x"; readonly z=$y; echo "$z"; f() { local l=$y; echo "$l"; }; f
+set -- 1 2 3; echo ${#@} ${#*} "${#}"; IFS=:; x="$@"; echo "$x"; x=$*; echo "$x"; x="$*"; echo "$x"; x=$@; echo "$x"
+set -x; x=1; x=2 y=3 echo a "b c" ''; for i in 1; do echo $i; done; case a in a) echo b;; esac; f() { echo c; }; f; (echo d); y=$(echo f)
+PS4='> '; set -x; echo a 2>/dev/null; echo b >f; [ a = a ]; exit 3
+trap 'echo bye' EXIT; { exit 3; } > f; echo no
+{ trap 'echo bye' EXIT; exit 3; } > f; echo no
+trap 'echo bye' EXIT INT; trap; trap - INT; trap; trap 'x' FOO; echo hi
+trap 'echo t' TERM; kill -TERM $$; echo after; trap - TERM; trap '' INT; kill -INT $$; echo z; kill $$; echo no
+trap 'echo bye; exit 5' EXIT; echo a; exit 2
+trap 'echo $?' EXIT; false
+(trap 'echo s' EXIT; echo x); trap 'echo p' EXIT; (echo y); x=$(echo z); echo $x
+for i in a b; echo x; done
+while true do echo; done
+case a in a) echo x; fi
+echo "abc
+echo ${x
+echo $(echo a
+echo `echo a
+f() { echo a
+{ echo a; } }
+( echo a; ) )
+echo a &&
+echo a | | b
+echo a;; echo b
+for 1 in a; do echo; done
+f-g() { echo a; }
+export() { echo a; }
+echo a >
+& echo
+if; then echo a; fi
+echo a; done
+if true; then echo a; else; fi
+case a in (a) echo ok;; (b|c) echo no;; esac; case b in a) ;; esac; echo $?; false; case a in a) ;; esac; echo $?
+set -u; echo ${x}; echo hi
+set -u; echo ${x-a} ${x:-b} ${x+c} "$@" $# ; echo ${#x}
+set -e; f() { false; echo in; }; f || echo a; if f; then echo b; fi; ! f; f; echo no
+set -e; x=$(false; echo a); echo $x; x=$(false); echo no
+set -e; false && true; echo a; true && false; echo no
+set -e; (false); echo no
+set -e; false | true; echo a; true | false; echo no
+set -e; while false; do :; done; until true; do :; done; echo a; for i in 1; do false; done; echo no
+set -f; echo *; set +f; echo *; echo $-; set -ex; echo $-
+set -o; set -o noglob; echo $-; set +o | head -3
+set -Z; echo hi
+f() { return; }; false; f; echo $?; g() { false; return; }; g; echo $?; h() { return 300; }; h; echo $?; (exit 300); echo $?; exit -1
+f() { local x; echo "[$x]"; x=2; g; echo $x; }; g() { echo "g$x"; x=3; }; x=1; f; echo $x; local y; echo hi
+f() { x=5 y=6; }; x=1 f; echo "$x$y"; x=9 :; echo $x; x=8 true; echo $x; x=7 eval 'echo $x'; echo $x
+getopts; echo $?; set -- -a -b; while getopts ab: o; do echo $o $OPTIND; done; echo $o $OPTIND; OPTIND=1; set -- -x -b1 z; while getopts :b: o; do echo "$o $OPTARG $OPTIND"; done
+hash -r; hash cat; hash nofoo; echo $?; true
+command -x echo; echo $?; unset 1x; echo $?
+export 1x=2; echo hi
+wait 99999; echo $?; wait; echo $?; false & wait $!; echo $?; true & wait; echo $?; kill -0 99999999; echo $?; kill; echo $?; kill -l 15; kill -l | head -3
+echo ~nouser ~ ~/x a~ "~" x=~ ; HOME=/h; echo ~ ~/x; y=~/a:~/b; echo $y
+exec 3<&0; echo a | { read x; echo $x; } ; exec 3>&-; echo b >&3; echo $?
+--- sh
+cat <<EOF; echo "$(cat <<E2
+a $((1+1)) \$x `echo b`
+E2
+)"
+hi "${x:-'q' "r"}" \a \\ \$ \` $
+EOF
+echo end
+--- sh
+cat <<EOF
+abc
+--- sh
+cat <<EOF
+$(nofoo)
+EOF
+nofoo2
+--- sh
+echo `
+nofoo
+`
+nofoo3
+--- sh
+eval 'nofoo
+
+nofoo'
+nofoo4
+--- sh
+f() {
+nofoo
+echo $LINENO
+}
+
+f
+echo $LINENO
+--- sh
+echo a \
+b; nofoo
+if true; then
+nofoo
+fi > /dev/null
+for i in a; do
+nofoo; done
+--- sh
+echo 'abc
+def
+--- sh
+if true; then
+echo a
+--- sh
+echo a <
+b
+--- sh
+alias e='echo hi'; e there
+e there; alias; unalias e; e
+--- sh
+read; echo $?; read x < /dev/null; echo $?; echo 'a\
+b c' > f; read x < f; echo "$x"; read -r x < f; echo "$x"; read x y < f; echo "$x|$y"
+=== bash
+nofoo; echo $?
+echo $((1/0)); echo hi
+echo $((1+)); echo hi
+echo $((08)); echo hi
+((1/0)); echo $?; ((0)); echo $?; let 1/0; echo $?
+echo ${x?}; echo hi
+echo ${x:?a b}; echo hi
+set -u; echo $x; echo hi
+readonly x=1; x=2; echo hi
+cd nodir; echo $?; shift 5; echo $?; echo x > no/such; echo $?; cat < nofile; echo $?; echo a >&5; echo $?; echo a >&-; echo $?
+exit abc
+return 3; echo $?
+break; echo $?
+echo )
+echo "abc
+echo $(echo a
+[ a b ]; echo $?; [ a b c ]; echo $?; [ 1 -eq x ]; echo $?; [ a = ]; echo $?; [ x; echo $?; [ a b c d ]; echo $?; test -f; echo $?
+printf '%d\n' abc; echo $?; printf '%z\n'; echo $?; printf; echo $?
+a=(1 2 "3 4"); echo ${a[@]} ${#a[@]} "${a[2]}" ${a[-1]} ${!a[@]}; a[5]=x; a+=(y); echo "${a[@]:1:2}" ${#a[2]}; unset 'a[0]'; echo ${!a[*]}; declare -p a
+declare -A m; m[k]=v; m["a b"]=c; echo ${m[k]} "${m[a b]}" ${#m[@]}; for k in "${!m[@]}"; do echo "$k"; done | sort
+x=abcabc; echo ${x/b/X} ${x//b/X} ${x/#a/X} ${x/%c/X} ${x:1} ${x:1:2} ${x: -2} ${x:0:-1} ${x^} ${x^^} ${x^^[ab]} ${x//b}
+x=ABC; echo ${x,} ${x,,}; y=x; echo ${!y}; echo ${x@Q} ; echo ${!x*}
+set -x; x=1; echo "a b" $x ''; for i in 1 2; do :; done; [[ a == a ]]; ((1+1)); case a in a) :;; esac; a=(1 2); f() { :; }; f 'q"'
+[[ a < b && ! -f nofile || x ]] && echo y; [[ abc =~ ^a(b)(c)$ ]] && echo ${BASH_REMATCH[1]} ${#BASH_REMATCH[@]}; [[ "a b" == a* ]] && echo z; [[ a == "a"* ]] && echo q; [[ 10 -gt 9 ]] && echo n; [[ -z "" ]] && echo e
+for ((i=0;i<3;i++)); do echo $i; done; for ((;;)); do break; done; i=5; while ((i-->3)); do echo $i; done; echo $((2**10)) $((16#ff)) $((i++ + ++i)) $((1,2))
+echo $'a\tb\x41\101\'\n' "$'a'" $"loc"; read -a r <<< "1 2 3"; echo ${r[1]}; read -n 2 x <<< abcd; echo $x; read -p prompt x <<< q; echo $x; read -d , x <<< a,b; echo $x
+echo {a,b}{1,2} {1..5..2} {a..c} {3..1} a{b,{c,d}}e {a} {a,b {01..03} "{a,b}" x{,y} $x{1,2}
+function f { echo f; }; f; function g() { echo g; }; g; f() ( echo sub ); f; type -t f
+echo a &> f; cat f; echo b &>> f; cat f; { echo o; echo e >&2; } |& sort; cat < <(echo ps); echo x | tee >(cat >f2) >/dev/null; mapfile -t l < f; echo ${#l[@]} ${l[1]}
+local x=1; echo $?; f() { local x; echo "[$x]"; local y=1 z=2; echo $y$z; }; x=5; f; declare i=3; declare -i n=2+3; echo $i $n
+set -e; f() { false; echo in; }; f; echo no
+set -eo pipefail; false | true; echo no
+trap 'echo bye' EXIT; exit 3
+trap 'echo err' ERR; false; echo a
+x=5; x+=5; echo $x; echo ${x:+set} ${#x}; printf -v v '%03d' 7; echo $v; echo -e 'a\tb' -n; echo -ne 'x\n'; echo -E 'a\tb'; echo -n a; echo -x
+IFS=,; x=a,b,c; echo $x; echo "$*"; set -- 1 2; echo "$*" $*; echo "${@:1:1}" ${*: -1}; echo $# ${@:2}
+select x in a b; do echo $x; break; done <<< 1
+source nofile; echo $?; . ./nofile; echo $?; eval 'echo )'; echo $?; command nofoo; echo $?; builtin echo a; exec nofoo; echo no
+case abc in a*) echo 1;& b) echo 2;; c) echo 3;; esac; case x in x) echo 1;;& *) echo 2;; esac
+shopt -s nullglob; echo a*; shopt -u nullglob; echo a*; shopt -s extglob; echo hi
+kill -l | head -2; wait 99999; echo $?; hash nofoo; type nofoo; getopts; echo $?; unset 1x; echo $?; export 1x=2; echo $?; set -Z; echo $?
+--- bash
+echo a
+echo )
+--- bash
+if true; then
+echo a
+--- bash
+alias e='echo hi'; e; shopt -s expand_aliases
+e
+--- bash
+echo $LINENO
+echo $LINENO; echo ${BASH_VERSION%%.*} $BASH_VERSINFO; echo $0; echo $-; echo ${PIPESTATUS[0]}; false | true; echo ${PIPESTATUS[@]}
+=== sh patterns
+x='a\'; echo "[${x#$x}]" "[${x#"$x"}]"; case 'a\' in $x) echo m;; *) echo n;; esac; case 'a\' in "$x") echo m;; *) echo n;; esac; case 'a' in $x) echo m;; *) echo n;; esac
+x='\a'; case a in $x) echo m;; *) echo n;; esac; case '\a' in $x) echo m;; *) echo n;; esac; echo "[${x#$x}]" "[${x#\\a}]" "[${x#\a}]"
+x='a\*'; case 'a*' in $x) echo m;; *) echo n;; esac; case 'a\*' in $x) echo m;; *) echo n;; esac; case 'a\b' in $x) echo m;; *) echo n;; esac
+echo > 'a*'; echo > 'a\b'; echo > ab; x='a\*'; echo $x; x='a\\*'; echo $x; x='a*\'; echo $x; x='\a*'; echo $x; echo a\\*
+x='[a\]b]'; case ']' in $x) echo m;; *) echo n;; esac; case 'a' in $x) echo m;; *) echo n;; esac; case 'ab]' in $x) echo m;; *) echo n;; esac
+case a in [^b]) echo m;; *) echo n;; esac; case '^' in [^b]) echo m;; *) echo n;; esac; case b in [^b]) echo m;; *) echo n;; esac; case - in [a-]) echo m;; esac; case b in [c-a]) echo m;; *) echo n;; esac; case ']' in []a]) echo m;; esac; case '[' in [) echo m;; esac; case '[a' in [a) echo m;; esac
+printf '<%s>' "$@"; printf '<%s>' "$@$@"; printf '<%s>' "a$@"; printf '<%s>' ""$@""; printf '<%s>' "${x+$@}"; printf '<%s>' "$@ " x
+n=3; echo $((n&=(n+=2))) $n; echo $((n-=n+1))
+echo old > f; { ( echo a ) 2> f; } > g; cat f g
+--- sh sed
+printf 'a\nb\n' | sed 'a foo\nbar'; printf 'a\n' | sed 'a\  foo'; printf 'a\n' | sed 'a   foo  bar '; printf 'a\n' | sed 'a\'; printf 'a\n' | sed 'a'; printf 'a\n' | sed '$a\'
+--- sh sed
+printf 'a\nb\n' | sed 'a\
+foo\
+  bar\tx\\y
+p'
+--- sh sed
+printf 'a\nb\n' | sed -e 'a\' -e '  text' -e p; printf 'a\n' | sed -e 'i\' ; printf 'a\n' | sed 'a\text'; printf 'a\n' | sed 'a\\text'; printf 'a\n' | sed '1i\   x'
+--- sh sed
+printf 'a\nb\n' | sed ':x s/a/b/;tx'; echo a | sed ':x;s/a/b/;tx'; echo a | sed ': x
+s/a/b/;t x'; echo a | sed ':'; echo a | sed 'b x'; echo a | sed 'bx;:x y'; echo a | sed '{:a;n;ba}'; echo a | sed ':a}b'
+--- sh sed
+echo a | sed 's/a/b/ ; p'; echo a | sed 's/a/b/ p'; echo a | sed 'p x'; echo a | sed 'p;;p'; echo a | sed '{p}'; echo a | sed '{p;}'; echo a | sed '{p'; echo a | sed 'p}'; echo a | sed '1}'; echo a | sed 'k'; echo a | sed '1'; echo a | sed '1,p'; echo a | sed '0p'; echo a | sed '0,1p'; echo a | sed '1!!p'; echo a | sed '1! p'
+--- sh sed
+echo a | sed 's/a/b/gg'; echo a | sed 's/a/b/pp'; echo a | sed 's/a/b/0'; echo a | sed 's/a/b/1 2'; echo a | sed 's/a/b/12x'; echo a | sed 's/a/b/k'; echo a | sed 's/a/b'; echo a | sed 's/a'; echo a | sed 's'; echo a | sed 'y/ab/c/'; echo a | sed 'y/a/b'; echo a | sed 'y/a/b/g'; echo a | sed '/a'; echo a | sed '\,a,p'; echo a | sed '\'
+--- sh sed
+echo a | sed 'r'; echo a | sed 'w'; echo a | sed '1,2q'; echo a | sed '1,2='; echo a | sed '+1p'; echo a | sed '~2p'; echo a | sed '1~p'; echo a | sed '#x'; echo a | sed '1#x'; echo a | sed '1:x'; echo a | sed '1}'; echo a | sed 's//b/'; echo a | sed 's/a/&&/;s//c/g'; echo a | sed 's/x/&&/;s//c/g;/a/s//Q/'
+--- sh sed
+echo a | sed -i p; echo "rc $?"; sed p nofile; echo "rc $?"; mkdir d; sed p d; echo "rc $?"; sed -i p d; echo "rc $?"; sed -i p nofile; echo "rc $?"; echo a | sed 'w no/such'; echo "rc $?"; echo a | sed 'r nofile'; echo "rc $?"
+--- sh sed
+printf a > f; printf b > g; sed p f g; echo; sed -n p f g; echo; sed -s 'p' f g; echo; sed '$d' f g; echo; sed 'x' f g; echo; sed -s 'x' f g; echo; sed 'r f' g; echo; sed 'a x' f g; sed 'i x' f g; echo; sed = f g; echo; sed -n P f; sed -n 'p;P' f; sed G f; echo; sed 'N;P;D' f g; echo; sed -n l f; sed n f g; echo; sed 'R f' f g; echo; sed 'w h' f g; cat h; echo; sed c f g; sed 'cX' f g
+--- sh sed
+printf '1\n2\n3\n4\n5\n6\n7\n8\n' > n; for s in '2,4d' '2,4!d' '2,1p' '/3/,2p' '/3/,/3/p' '/3/,+1d' '2,~4d' '4,~4d' '0~3d' '2~0d' '2~3d' '0,/1/d' '1,/1/d' '/2/,/4/c\
+X' '2,4c\
+X' '$!N;c\
+X' '2!c\
+X' '2,4!c\
+X' '$c X' '2,4{N;N;N;s/\n/-/g}' '2q' '2Q' '2q5' '$!N;P;D' '$!{h;d};x;G' 'n;d' '$!n;d' '1!G;h;$!d' 'N;N;s/\n/+/g' '3,1!d' '5,/3/d' '/[24]/,/[35]/d' '2{h;d};4{G}' '2,3{=;d}' '3{q}' ; do echo "== $s"; sed "$s" n; echo "rc $?"; done
+--- sh sed
+printf 'hello world\tx\\y\001\303\251\n%0100d\n' 5 | sed -n 'l;l 20;l 1;l 0'; printf 'a\nb\n' | sed -n 'N;l'; printf 'abc\n' | sed -n -l 3 l; printf 'a\n' | sed 'l'
+--- sh sed
+echo 'hello world foo' | sed -E 's/(\w+) (\w+)/\u\1 \U\2\E x\2/; s/foo/\Ubar\lBAZ\E-\u&/'; echo 'aBc' | sed 's/.*/\L\u&/;p;s/.*/\U\l&/;p;s/b/\u/;s/c/x\Uy/'; echo abc | sed 's/b/\n/;s/a/\t&\&/'; echo a.b | sed 's/a.b/[\.]/'; echo a | sed 's/a/\//;s,/,\,,'; echo ab | sed 's/\(a\)\(b\)/\2\1\0/'
+--- sh sed
+echo 'a^b$c*d.e[f]g' | sed 's/\x5e/X/;s/\x24/X/;s/\x2a/X/;s/\x2e/X/;s/\x5b/X/;s/[\x5d]/X/'; echo 'a+b(c)' | sed -E 's/\x2b/P/;s/\x28/O/'; echo a | sed 's/a/\x5c\x26/;s/$/\o101\d065/'; printf 'a\tb\n' | sed 's/\t/T/;s/[^\n]*/<&>/'; echo 'a]b' | sed 's/[]]/X/;s/[^]b]/Y/'
+--- sh sed
+echo aaa | sed 's/a/b/2;s/a/c/2g'; echo baaac | sed 's/a*/x/g;s/x*/-/2'; echo abc | sed 's/$/X/;s/^/Y/;s/\b/|/g'; echo 'one two' | sed 's/\w*/<&>/g'; echo 'a b' | sed 's/\s*/_/g'; echo abab | sed 's/ab/X/2;T;s/X/Y/'; echo ABC | sed 's/b/x/I;s/C/y/i;/a/Id'; printf 'a\nb\n' | sed 'N;s/^b/X/M;s/a$/Y/M;s/`/Z/;s/\`./Q/M'
+--- sh sed
+echo 'a/b' | sed 's/[/]/x/'; echo 'a/b' | sed 's|/|\||'; echo 'a|b' | sed 's|a\|b|X|g'; echo 'ab' | sed -E 's|a\|b|X|g'; echo a,b | sed 's,a\,b,X,'; echo 'a&b' | sed 's&a\&b&X\&Y&'; echo n | sed 'sn\nnXn'; echo 'a1b' | sed 's1a\1b1X1'
+--- sh sed
+printf 'a b\nc d\n' > f; sed -i.bak 's/a/X/' f; cat f f.bak; sed -i 's/c/Y/w out' f; cat f out; sed -n -i p f; cat f; sed -i -e '1d' f; cat f; sed --in-place=.b2 's/d/D/' f; cat f f.b2; sed -i 2q f; cat f; sed -ibak/ p f; echo $?; ls
+--- sh sed
+printf 'x\0y\0' | sed -z 's/^/>/;s/$/</' | tr '\0' '|'; printf 'a\nb\0c' | sed -z 's/\n/N/' | tr '\0' '|'; printf 'a\nb\n' | sed -z 's/^b/X/M;s/\n/,/g'; printf '1\n2\n' | sed -n '$=;$p'; printf '1\n2\n' | sed --quiet --expression=p; printf 'a\n' | sed -Ee 's/(a)/\1\1/'; printf 'a\n' | sed -ne p -e p; printf 'aa\n' | sed -r 's/a+/x/'
+--- sh sed
+printf '#n\np\n' > s; echo a | sed -f s; printf 's/a/b/\n# c\n\ny/b/c/\nk\n' > s; echo a | sed -f s; echo $?; echo a | sed '#n
+p'; echo a | sed '#no
+p'; echo a | sed -e '#n' -e p; echo a | sed -e p -e '#n'; printf 's/a/b\\\nc/\n' > s; echo a | sed -f s; printf 'a\\\n  x\\\n  y\n' > s; echo a | sed -f s; echo a | sed 's/a/x\
+y/'; echo a | sed 'y/a\n/\nb/'; echo 'a\b' | sed 'y/\\/x/'; echo 'a/b' | sed 'y/\//x/'
+--- sh sed
+echo a | sed -e 's/a/b' -e 'c/'; echo a | sed -e p -e 's/a/b/k'; echo a | sed -e 'p
+s/a/b/k'; echo a | sed 'a\'; echo a | sed -E 's/(a/b/'; echo a | sed -n '/a/,/b/{p;/a/'; echo a | sed 's/a/b/w'; echo a | sed '}' ; echo a | sed '/a/I,/b/Mp;/A/Ip;/A/ I p'; echo a | sed '1,3 {p}' ; echo a | sed '1,3p;d' ; echo a | sed 'v 4.2'; echo a | sed F; echo a | sed z; echo a | sed '$!d;$ s/a/b/'
+--- sh sed
+printf 'a\nb\nc\n' > f; printf 'R1\nR2\n' > r; sed 'R r' f; sed -n '/b/w o
+$!p' f; cat o; sed 'w /dev/stdout' f; sed '2r r' f; sed '2W o' f; cat o; sed -s '1F;$=' f r; sed 'H;x;s/\n/,/g;$!{x;d}' f; sed '1~2{N;s/\n/ /}' f; sed '$!N;s/\n/ /;t;s/$/!/' f; sed ':a;N;$!ba;s/\n/ /g' f; sed '/b/{x;p;x;}' f; sed 'x;G;1!h;s/\n//' f; sed '1{x;s/^/z/;x};${G}' f
+--- sh sed
+echo 'a]b' | sed 's/[\x5d]/X/;s/\x2f/Y/'; echo 'axb' | sed 's/a\x2eb/X/'; echo 'a[b' | sed 's/\x5b/X/' ; echo 'a^' | sed 's/\x5e/X/'; echo 'a{1}' | sed -E 's/\x7b/X/' ; echo 'a|b' | sed -E 's/\x7c/X/'; echo 'a$b' | sed 's/\x24/X/'; echo 'a\b' | sed 's/\x5c/X/'; echo abc | sed -n -l 1 l; echo a | sed 's/\(a\)\|\(b\)/\2\1/;s/x\(y\)/\2/'
+echo a > f; mkdir d; sed p f d f ; echo "rc $?"; echo b | sed 's/a/b/;' - nofile f; echo "rc $?"; echo a | sed 's/[/x/'; sed --expression 's/a/b/' f; sed -n '$p' f nofile
+--- sh sed
+printf '1\n2\n' > f; printf '3\n4\n' > g; sed -s 'H;$!d;x' f g; echo; sed 'H;$!d;x' f g; sed -s -n '1p;$=' f g; sed -n '2,3p' f g; sed -s '2,3d' f g; sed -i 'H;x;s/\n/-/g' f g; cat f g; sed -i '1i top' f; sed -i '$a end' f g; sed -i '/3/r f' g; cat g; sed '1~3d;/end/!s/^/#/' f
+=== sh sed
+printf a | sed G
+printf a | sed -n P
+printf a | sed -n 'p;P'
+printf 'a\nb' | sed -n '$!d;P;p'
+printf 'a\nb' | sed 'N;P;D'
+printf 'a\nb' | sed G
+printf 'a\nb' | sed 'x;G'
+printf a | sed 'h;G'
+printf a | sed 'p;x'
+printf a | sed -n '$='
+echo a | sed -e '#n' -e p
+echo a | sed -e p -e '#n'
+echo a | sed '#no\np'
+seq 12 | sed '4,~4d' | tr '\n' ' '
+seq 12 | sed '/4/,~4d' | tr '\n' ' '
+seq 12 | sed '5,~4d' | tr '\n' ' '
+seq 12 | sed '/5/,~4d' | tr '\n' ' '
+seq 12 | sed '8,~4d' | tr '\n' ' '
+seq 12 | sed '2,~0d' | tr '\n' ' '
+seq 12 | sed '/2/,+0d' | tr '\n' ' '
+seq 12 | sed '2,+0d' | tr '\n' ' '
+echo 'a/b]c' | sed 's/[]/]/x/g'; echo 'a/b]c' | sed 's/[^]/]/x/g'; echo 'a/:b' | sed 's/[[:alpha:]/]/x/g'; echo 'a[b' | sed 's/\[/x/'; echo 'a/b' | sed '/[/]/d'; echo 'a,b' | sed 'y/[/]/x/'; echo 'a\/b' | sed 's/[\/]/x/g'; echo 'a\b' | sed 's/[\n]/x/g'; echo 'anb' | sed 's/[\n]/x/g'
+printf a > f; printf b > g; sed 'x' f g
+printf a > f; printf b > g; sed -s 'x' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -s 'x' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -s 'G;h' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -i 'G;h' f g; cat f g
+printf a > f; printf b > g; sed 'R f' f g
+printf a > f; printf b > g; sed 'R f' g
+printf a > f; printf 'b\nc\n' > g; sed 'R f' g
+printf 'a\nd' > f; printf 'b\nc\ne\n' > g; sed 'R f' g
+printf a > f; printf 'b\nc\n' > g; sed 'r f' g
+printf a > f; printf b > g; sed -s '$p' f g; sed -s -n '$p' f g; sed -n '$p' f g
+printf a > f; printf b > g; sed -s 'a x' f g; sed -s -n 'w o' f g; cat o
+for a in 1,2 1,3 1,4 1,5 1,6 1,7 2,3 3,3 3,4 4,5 4,6 4,7 5,2 1,+1 1,+2 1,+3 1,+4 3,+1 3,+3 4,+1 4,+3 4,+4 1,~2 1,~3 1,~4 1,~5 1,~7 4,~5 4,~4 6,~3 6,~4 0,/6/ 0,/7/ 0,/3/ 1,/6/ 1,/3/ 1,/9/ 4,/6/ 4,/9/ '1,$' '4,$'; do printf '%s: ' "$a"; seq 24 | sed -n "n;n;$a p" | tr '\n' ' '; echo; done
+for a in /3/,2 /3/,3 /3/,4 /3/,5 /3/,6 /3/,7 /[36]/,7 /[369]/,4 /[369]/,7 /[369]/,8 /3/,+1 /3/,+2 /3/,+3 /3/,+4 /[36]/,+1 /[369]/,+1 /[369]/,+4 /[369]/,~2 /[369]/,~4 /[369]/,~5 /[369]/,~7 /[369]/,/6/ /[369]/,/9/ '/[369]/,$' 3~3,+1 3~3,+4 3~3,7 3~3,/6/ '$,+1' '$,1' 0~3,4 6~3,8 1~2,/6/ 1~2,+1; do printf '%s: ' "$a"; seq 24 | sed -n "n;n;$a p" | tr '\n' ' '; echo; done
+for a in 1,2 2,1 2,2 3,5 5,3 1,+1 3,+0 3,~4 4,~4 3,~3 /3/,1 /3/,3 /3/,5 /3/,+2 /3/,~2 /3/,/3/ /3/,/4/ 0,/1/ 0,/3/ 1,/1/ 3~4,+1 3~4,5 2~0,4; do printf '%s: ' "$a"; seq 14 | sed -n "$a p" | tr '\n' ' '; echo; done
+=== sh grep
+printf 'a\0b\nca\n' > f; grep a f; echo $?; grep -c a f; grep -o a f; grep -v a f; grep -a a f | tr '\0' '@'; grep -l a f; printf 'x\0a\n' | grep a; echo $?; printf 'x\0a\n' | grep -v zz; printf 'x\0a\n' | grep -n zz; echo $?; printf 'a\nb\0\n' | grep -z a | tr '\0' '@'; grep --binary-files=without-match a f; grep -I a f; echo $?
+echo a > f; grep -L a f; echo $?; grep -L b f; echo $?; grep -L b f nofile; echo $?; grep -q a f nofile; echo $?; grep -q a nofile f; echo $?; grep -s a nofile; echo $?; mkdir d; grep a d; echo $?; grep a d f; echo $?; grep -s a d f; echo $?; grep -d skip a d f; grep; echo $?; grep -E; echo $?
+echo a > f; echo ab > g; mkdir -p d/e; echo a > d/x.txt; echo a > d/y.c; echo a > d/e/z.txt; grep -r a d | sort; grep -r --include='*.txt' a . | sort; grep -r --exclude='*.txt' a | sort; grep -r --exclude-dir=e a | sort; grep -rl a d | sort; grep -rh a d; grep -rc a d/x.txt; grep -R a d f | sort; grep --include='*.c' a f d/y.c; grep -rL b d | sort; ln -s ../f d/l; grep -r a d | sort; grep -R a d | sort; grep -rn a d/x.txt; grep -rH a f; grep --exclude=f a f g
+printf 'a\nb\na\n' > f; grep a f > f; echo $?; printf 'a\nb\na\n' > f; grep a f >> f; echo $?; cat f; grep a < f >> f; echo $?
+printf 'a\nb\nc\nd\ne\nf\ng\n' > f; grep -A1 b f; grep -A0 '[bd]' f; grep -B1 -n '[bde]' f; grep -C1 '[bf]' f; grep -1 c f; grep -A1 '[bg]' f f; grep -v -A1 b f; grep -o -A1 '[bf]' f; grep -c -A1 b f; grep -m1 -A3 '[bd]' f; grep -m2 -n '[bdf]' f; grep -m0 a f; echo $?; grep --no-group-separator -A0 '[bd]' f; grep --group-separator=XX -A0 '[bd]' f; grep -m1 a < f; { grep -m1 a; cat; } < f; { grep -q a; cat; } < f
+printf 'ab\ncd ab\n' > f; grep -b a f; grep -bo b f; grep -nb a f; grep -Hnbo b f; grep -Z -l a f | tr '\0' '@'; grep -HZ a f | tr '\0' '@'; grep --label=L -H a < f; grep -n --color=never a f; grep -hn a f f; grep -y AB f; grep -i --no-ignore-case AB f; grep -w cd f; grep -x cd f; grep -xc 'cd ab' f
+grep -E 'a{1' /dev/null; echo $?; grep '[' /dev/null; echo $?; grep -E '(' /dev/null; echo $?; grep 'a\' /dev/null; echo $?; grep '\(' /dev/null; echo $?; grep -k a /dev/null 2>&1 | head -1; grep -A x a /dev/null; echo $?; grep --foo a 2>&1 | head -1; grep -m x a /dev/null; echo $?; grep -e; echo $?; grep a -f nofile; echo $?; grep '[[:foo:]]' /dev/null; grep '[:space:]' /dev/null; echo $?; grep -E 'a**' /dev/null; echo $?; grep '*' /dev/null; grep -E '+' /dev/null; echo $?; grep -P 'a(?=b)' /dev/null; echo $?
+echo 'abc123 def' > f; grep -oP '\d+' f; grep -oP '(?<=c)\d' f; grep -oP 'abc\K\d+' f; grep -oP '[a-z]+(?=\d)' f; grep -oP '(?i)ABC' f; grep -P 'a.*?c' f; grep -oP '\w+?' f | head -2; grep -oP '\bdef\b' f; grep -oP '(?:abc)(\d)\1?' f; grep -oP 'a|abc' f; grep -cP '^\S+\s\S+$' f; grep -oP '(?<!\d)\d' f; grep -oP '\x61b' f; grep -oP 'x*' f; grep -P '\t' f; echo $?; grep -oP '[\d ]+' f; grep -P 'a(' f; echo $?; grep -oP '(a)(b)(?!d)' f
+--- sh grep
+printf 'foo.bar\nfoo bar\nfoo_bar\nfoobar foo\n' > f; grep -w foo f; grep -wo 'foo*' f; grep -w 'foo.*' f; grep -ow 'f\?o*' f; grep -wF foo f; grep -xF 'foo bar' f; grep -F -e foo. -e 'r f' f; grep -F '
+' f; grep -e '' f; grep -e 'x
+r$' f; grep -Fi FOO. f; printf 'foo\nbar$\n' > p; grep -f p f; grep -c -f /dev/null f; echo $?; grep -vf /dev/null f; grep -Ff p -e _ f; echo foo | grep -f - f
+=== sh grep
+printf 'a\0b\nca\n' > f; grep -v a f; echo "$?"
+printf 'a\0b\nca\n' > f; grep -v b f; echo "$?"
+printf 'a\0b\nca\n' > f; grep -z a f | tr '\0' '@'; echo "$?"
+printf 'a\0b\nca\n' > f; grep -c b f; grep -vc zz f; grep -o b f; grep -n b f; grep -q b f; echo $?
+=== bash language
+a=(x y z); for i in "${a[@]}"; do echo "$i"; done; echo "${#a[*]}" "${a[*]}" "${a[@]:1}" "${a[@]: -1}"; a=("${a[@]}" w); echo ${a[3]}; a=(); echo ${#a[@]}; a[3]=q; echo "${!a[@]}"; b=("$@"); echo ${#b[@]}
+declare -A h=([one]=1 [two]=2); h[three]=3; for k in one two three; do echo "$k=${h[$k]}"; done; echo ${#h[@]}; unset 'h[one]'; echo ${h[one]-gone}; [[ -v h[two] ]] && echo has; k=two; echo ${h[$k]} ${h["two"]}; (( h[n]++ )); echo ${h[n]}
+i=5; ((i+=3)); echo $i; ((i>7)) && echo big; ((i==8 ? 1 : 0)) && echo eight; let i++ j=i*2; echo $i $j; echo $((i++ + i--)) $i; a=(1 2 3); echo $((a[1]+a[2])) $((${#a[@]}*2)); x='1+2'; echo $((x*2)); echo $((0x1F + 010 + 2#101)); ((0)) || echo zero; echo $((-7/2)) $((-7%3)) $((1<<3|1)) $((~5)) $((!0))
+s=hello.world.txt; echo ${s%.*} ${s%%.*} ${s#*.} ${s##*.} ${s/o/0} ${s//o/0} ${s/%txt/md} ${s/#hello/bye} ${s:0:5} ${s:6} ${s: -3} ${s:(-3):2} ${#s} ${s^} ${s^^} ${s//[aeiou]/} ${s//./}; p=/a/b/c; echo ${p%/*} ${p##*/} ${p//\//:}; e=; echo "${e:-d}" "${e-d}" "${e:+s}" "${s:+set}"
+[[ abc == a?c ]] && echo 1; [[ abc != a* ]] || echo 2; [[ "a b" =~ ^a\ b$ ]] && echo 3; [[ x1y2 =~ ([a-z])([0-9])([a-z]) ]] && echo "${BASH_REMATCH[@]}"; re='^[0-9]+$'; [[ 123 =~ $re ]] && echo num; [[ 12a =~ $re ]] || echo nonum; [[ -n a && ( -z "" || x ) ]] && echo 4; [[ ! a == b ]] && echo 5; [[ 2 -lt 10 ]] && echo 6; [[ b > a ]] && echo 7; [[ -e . && -d . ]] && echo 8; [[ $nope ]] || echo 9
+for ((i=0, j=10; i<j; i+=3, j--)); do echo "$i $j"; done; for i in {1..3} {a..c}; do printf '%s ' $i; done; echo; for i in {10..1..3}; do printf '%s ' $i; done; echo; echo {01..10..3} pre{x,y,}post {{a,b},c}{1,2} "{a,b}" {a} {} {,} a{b
+f() { local a=1 b; b=2; echo "$a$b${c-unset}"; local -a arr=(1 2); echo ${#arr[@]}; return 7; }; f; echo $? ${a-none} ${arr-none}; g() { echo "$FUNCNAME $# $*"; }; g a "b c"; h() { [[ $1 -le 1 ]] && { echo 1; return; }; echo $(( $1 * $(h $(($1-1))) )); }; h 5
+read a b c <<< "1 2 3 4"; echo "$a|$b|$c"; IFS=: read -r x y <<< "p:q:r"; echo "$x|$y"; IFS=, read -ra v <<< "a,b,,c"; echo ${#v[@]} "${v[2]}" "${v[3]}"; while IFS= read -r l; do echo "[$l]"; done <<< $'  a\n\tb '; mapfile -t m <<< $'x\ny'; echo ${#m[@]} ${m[1]}; printf '%s\n' a b | while read l; do n=$l; done; echo ${n-none}; readarray -t q < <(printf '1\n2\n3\n'); echo ${#q[@]}
+printf -v z '%05.1f|%x|%q' 3.14159 255 'a b'; echo "$z"; printf '%s-%s\n' 1 2 3; printf '%(%Y)T\n' 0; printf '%b' 'a\tb\n'; printf '%d\n' 0x10 010; printf '%5s|%-5s|\n' a b; echo -e '\x41\n\c' no; echo $'it\'s' "$(printf 'x\n\n')"; printf '%s\n' "${a[@]:-empty}"
+{ echo out; echo err >&2; } &> f; cat f; echo more &>> f; cat f; { echo e1 >&2; echo o1; } 2>&1 >/dev/null | tr a-z A-Z; cat <<< "x y"; cat <(echo 1) <(echo 2); exec 4> g; echo four >&4; exec 4>&-; cat g; echo a |& cat; ls nofile &>/dev/null; echo $?
+set -e; f() { false; echo x; }; f || echo caught; if ! f; then echo neg; fi; g() { return 3; }; g && echo no; echo still; (exit 4) || echo $?; x=$(false) || echo sub; ! true; echo end; false; echo never
+set -u; echo ${x-default}; a=(); echo "${a[@]-none}" ${#a[@]}; (echo $undefined); echo "rc $?"; echo ${undefined:-ok}
+set -o pipefail; true | false | true; echo $?; false | true; echo $? ${PIPESTATUS[@]}; set +o pipefail; false | true; echo $?; echo a | grep -q b; echo ${PIPESTATUS[1]}
+case abc in [[:alpha:]]*) echo alpha;; esac; case $'a\nb' in a*b) echo multi;; esac; case x in x|y) echo or;; esac; case "" in "") echo empty;; esac; shopt -s nocasematch; case ABC in abc) echo ci;; esac; [[ ABC == abc ]] && echo ci2
+x=5; f() { x=6; }; f; echo $x; (x=7); echo $x; { x=8; }; echo $x; x=9 eval 'echo $x'; echo $x; y=$(x=10; echo $x); echo $y $x; export E=1; bash -c 'echo $E ${x-nox}'; sh -c 'echo $E'; env F=2 bash -c 'echo $F'
+trap 'echo exit $?' EXIT; trap 'echo int' INT; kill -INT $$; echo after; trap -p INT; trap - INT; trap; (trap 'echo sub' EXIT; exit 2); echo $?; false
+i=0; until ((i>=3)); do ((i++)); [[ $i == 2 ]] && continue; echo $i; done; while true; do while true; do break 2; done; done; echo out; for x in 1 2 3; do for y in 1 2; do [[ $y == 2 ]] && continue 2; echo $x$y; done; done
+s="multi word"; for w in $s; do echo "$w"; done; for w in "$s"; do echo "$w"; done; set -- $s; echo $#; IFS=o; echo $s; unset IFS; echo $s; t="a:b"; IFS=: ; set -- $t; echo $2; echo "${*}"
+a=(1 2 3 4 5); echo ${a[@]:1:3} ${a[@]/3/x} ${a[@]#1} ${#a[1]}; b=(${a[@]/%/_}); echo ${b[@]}; c=("${a[@]:2}"); echo ${c[0]}; echo ${a[-1]} ${a[$((1+1))]}; unset a[1]; echo ${a[@]} ${!a[@]}; a+=(6 7); echo ${#a[@]}; x="${a[*]}"; echo "$x"; IFS=-; echo "${a[*]}"
+local_test() { local IFS=,; echo "$*"; }; local_test a b c; echo "$*"; f() { declare v=1; declare -g gv=2; }; f; echo ${v-none} $gv; declare -r ro=1; ro=2; echo "after"
+echo $0 $# $1; set -- a b c; echo $# $1 ${3} "$@"; shift 2; echo $1; set --; echo $#; echo ${1-none}; f() { echo $# "$@"; }; f "a b" c; f $(echo 1 2); f "$(echo 1 2)"
+date +%Y >/dev/null && echo ok; [ -n "$(date)" ] && echo ok2; echo "$(echo "nested $(echo "deep $(echo '"')")")"; echo `echo \`echo inner\``
+func() { echo "in: $1"; }; export -f func; type -t func; alias x=y; declare -f nofunc; echo $?; declare -F func; unset -f func; type -t func; echo $?; command -v echo; hash -r; [ "$(type -t if)" = keyword ] && echo kw
+test 1 -eq 1 -a 2 -eq 2; echo $?; [ -z "" -o -n "" ]; echo $?; [ ! -e nofile ]; echo $?; [ a \< b ]; echo $?; [ "a" == "a" ]; echo $?; [ 010 -eq 10 ]; echo $?; touch f; [ -f f -a -r f ]; echo $?; [ f -nt nofile ]; echo $?; [ \( a = a \) ]; echo $?
+exit_code() { return $1; }; exit_code 3; echo $?; exit_code 256; echo $?; (exit 255); echo $?; bash -c 'exit 300'; echo $?; true; echo $?; ! true; echo $?; nosuch; echo $?; ./nosuch; echo $?; mkdir d; ./d; echo $?
+echo 1 2 | { read a b; echo $b $a; }; echo "x=1; echo \$x" > s; source ./s; echo $x; . ./s; bash s; echo 'echo "$0 $1"' > t; bash t arg; bash ./t; printf '#!/bin/bash\na=(1 2); echo ${a[1]}\n' > u; bash u; chmod +x u; ./u
+v=$(( RANDOM >= 0 )); echo $v; [[ $SECONDS -ge 0 ]] && echo s; echo ${BASH_VERSINFO[0]}; cd /; pwd; cd - > /dev/null; echo "${OLDPWD}"; true
+x='a b'; y=($x); echo ${#y[@]}; y=("$x"); echo ${#y[@]}; z="${y[0]}"; echo "$z"; n=(); n+=("a b"); n+=(c); echo ${#n[@]} "${n[0]}"; for i in "${!n[@]}"; do echo "$i:${n[$i]}"; done; m=([5]=five six); echo ${!m[@]}; echo "${m[@]}"
+echo $(( 5 > 3 && 2 < 1 )) $(( 5 & 3 )) $(( 5 ^ 3 )) $(( 1 ? 2 : 3 )) $(( (1+2)*3 )) $(( 2**3**2 )) $(( 17 % 5 )) $(( 1e3 )); echo next
+echo $((9223372036854775807+1)) $((0777)) $((36#z)) $((10#08)); ((x=3, y=x*2)); echo $x $y; ((x++)); ((--y)); echo $x $y; echo $((x > y ? x : y)); (( x = 5 )) && echo "$x"; (( x = 0 )) || echo zero; ((1+)); echo $?; $((1)) ; echo $?
+--- bash language
+echo "a
+b" 'c
+d'; echo a\
+b; echo "x\
+y"; echo $(( 1 +
+2 )); cat <<-END
+	tab $((1+1))
+	END
+--- bash language
+x=$(cat <<END
+a "b" 'c' $((1+2)) `echo d` $(echo e)
+END
+); echo "$x"
+--- bash language
+#!/bin/bash
+# a script as people write them
+set -euo pipefail
+readonly NAME="${1:-demo}"
+log() { printf '[%s] %s\n' "$NAME" "$*" >&2; }
+declare -a items=()
+while IFS='=' read -r key value; do
+  [[ -z "$key" || "$key" == \#* ]] && continue
+  items+=("$key:$value")
+done <<'CONF'
+# comment
+a=1
+b=two words
+
+c=x=y
+CONF
+log "found ${#items[@]}"
+for item in "${items[@]}"; do
+  k=${item%%:*} v=${item#*:}
+  case "$k" in
+    a|b) echo "$k -> ${v^^}" ;;
+    *) echo "other $k (${#v})" ;;
+  esac
+done
+total=0
+for n in 3 4 5; do (( total += n )) || true; done
+echo "total=$total"
+if ! result=$(grep -o '[0-9]*' <<< "abc42def7" | head -1); then log failed; exit 1; fi
+echo "result=$result"
+trap 'log bye; exit 9' EXIT
+false
+echo unreachable
+--- bash language
+retry() {
+  local -i max=$1 n=0
+  shift
+  until "$@"; do
+    n+=1
+    if (( n >= max )); then echo "gave up after $n"; return 1; fi
+    echo "try $n failed"
+  done
+}
+count=0
+flaky() { count=$((count + 1)); [ "$count" -ge 3 ]; }
+retry 5 flaky && echo "worked at $count"
+retry 2 false || echo "rc $?"
+--- sh language
+#!/bin/sh
+# find the newest entry, build a list, replace text in a file
+base=./work
+mkdir -p "$base/a" "$base/b c"
+for d in "$base"/*/; do
+  name=$(basename "$d")
+  echo "name=$name" > "$d/info.txt"
+  printf 'id=%s\nver=1\n' "$name" >> "$d/info.txt"
+done
+list=""
+for f in "$base"/*/info.txt; do
+  id=$(sed -n 's/^id=//p' "$f")
+  list="${list:+$list,}$id"
+  if grep -q '^ver=1$' "$f" 2>/dev/null; then
+    sed -i "s/^ver=.*/ver=2/" "$f"
+  fi
+done
+echo "$list"
+cat "$base"/*/info.txt
+n=$(ls "$base" | wc -l)
+[ "$n" -eq 2 ] && echo "two" || echo "other"
+if [ -f "$base/none" ]; then echo yes; elif [ -d "$base/a" ]; then echo dir; fi
+cat "$base/none" >/dev/null 2>&1 || echo "missing: $?"
+i=0
+while [ $i -lt 3 ]; do i=$((i+1)); [ $i -eq 2 ] && continue; echo "i=$i"; done
+out=$( { echo o; echo e >&2; } 2>&1 ); echo "$out"
+echo done; exit 4
+--- sh language
+usage() { echo "usage: $0 [-v] [-o file] name" >&2; exit 2; }
+verbose=0 out=
+set -- -v -o res.txt target extra
+while getopts vo:h opt; do
+  case $opt in
+    v) verbose=1 ;;
+    o) out=$OPTARG ;;
+    *) usage ;;
+  esac
+done
+shift $((OPTIND - 1))
+[ $# -ge 1 ] || usage
+echo "v=$verbose out=$out name=$1 rest=$#"
+{
+  echo "header"
+  for x in "$@"; do echo "- $x"; done
+} > "$out"
+exec 3< "$out"
+while read -r line <&3; do echo "<$line>"; done
+exec 3<&-
+(cd / && pwd)
+tmp=$(mktemp ./t.XXXXXX) && rm -f "$tmp" && echo removed
+kill -0 $$ && echo alive
+wait
+trap 'rm -f "$out"; echo cleaned' 0
+--- bash errors go on with the next line
+x=1
+echo $((x/0)); echo same line
+echo next $?
+declare -A m; k='*'; m[$k]=1; echo ${m[$k]} "${#m[@]}"
+e=
+m[$e]=2
+echo "rc $?"
+echo `echo $((1/0))`
+v=; echo "[${v/*/y}]"
+echo end
+=== sh behind "$@"
+set -- a b; x=' 1  2 '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@"$x$x; echo; printf '<%s>' "$@c"$x; echo; printf '<%s>' "c$@"$x; echo; printf '<%s>' "$@"c$x$x; echo; printf '<%s>' "$@$x"$x; echo
+set -- a; x=' 1  2 '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x; echo; printf '<%s>' "$@"$x$x; echo; set --; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x; echo
+set -- a b; x=' 1  2 '; printf '<%s>' "$*"$x; echo; printf '<%s>' $x"$@"; echo; printf '<%s>' $x"$@"$x; echo; printf '<%s>' "$@""$x"$x; echo; printf '<%s>' "$@"$x"$x"$x; echo; printf '<%s>' $@"$@"$@; echo
+set -- a b; IFS=:; x=':1::2:'; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@c"$x$x; echo; x='1:2 3'; IFS=': '; printf '<%s>' "$@"$x; echo; printf '<%s>' "$@"$nope$x; echo; printf '<%s>' "$@"${nope:- 1  2 }; echo
+set -- 'a  b' c; x=' 1  2 '; for i in "$@"$x; do echo "[$i]"; done; y="$@"$x; echo "$y"; printf '<%s>' "$@"$(echo ' 3  4 '); echo; printf '<%s>' "x$@"$((1+2)) "$@"; echo
+=== sh the rest
+x="it's"; y='a"b$c'; export y; set | grep '^x='; set | grep '^y='; export -p | grep ' y='; readonly z='1 2' w; readonly -p; readonly | wc -l; export q; export -p | grep ' q'; unset y; export -p | grep -c ' y='; z=3
+set -o noclobber; echo a > f; echo b > f; echo $?; echo c >| f; cat f; echo d >> f; set +o noclobber; echo e > f; cat f; set -C; echo x > /dev/null; echo $?; echo "$-"
+echo 12345 > f; exec 3<>f; read x <&3; echo "$x"; echo new >&3; exec 3>&-; cat f; cat <>g; ls; echo a 1<>h; cat h
+sleep 5 & kill %1; wait %1; echo $?; sleep 5 & p=$!; kill -0 $p && echo alive; kill $p; wait $p; echo $?; (exit 7) & wait $!; echo $?; true & false & wait; echo $?; kill %9; echo $?
+sleep 0.2 & sleep 0.1 & wait; echo all; { sleep 0.05; echo x; } & echo y; wait; for i in 1 2 3; do (sleep 0.0$i; echo $i) & done; wait; echo $! > /dev/null; f() { sleep 0.02; return 4; }; f & wait $!; echo $?; x=1; { x=2; } & wait; echo $x
+trap 'echo int' INT; trap 'echo term' TERM; trap '' HUP; trap; kill -s HUP $$; kill -INT $$; (kill -TERM $$); echo in; trap - HUP INT; trap; trap 'echo a; echo b' 0; trap 'echo c' EXIT; trap | wc -l; f() { trap 'echo f' EXIT; }; f
+printf '%d %d %d\n' 08 0x 1e3; printf '%s %s\n' a; printf 'a%'; printf '%5'; echo; printf '%-5d|%05d|%+.3d|% 05d|%x|%X|%o|%#o|%#X\n' 3 -3 5 7 -1 255 8 8 255; printf '%.0d|%.0f|%5.1f|%-8.2e|%G|%08.3f|%+g\n' 0 2.5 3.14159 12345.678 0.0001 -3.14159 5; printf '%c|%3c|%-3c|\n' abc x y; printf '\\%s\n' 'a\n' ; printf '%b|%5b|%.2b\n' 'x\ty' 'a' 'abcdef'
+printf '%s,' 1 2 3; echo; printf '%d,%s;' 1 a 2 b 3; echo; printf 'no args\n' extra args; printf '%*d|%-*d|%.*f|%*s\n' 5 42 5 42 2 3.14159 -5 ab; printf '%i %u\n' 42 42; printf "%s\n" "%d %s"; printf '%%%s%%\n' x; printf '\0101\t\101|\x\n'; printf '%d\n' 9223372036854775807 9223372036854775808 -9223372036854775808; printf '%u\n' -1 18446744073709551615 99999999999999999999; printf '%x\n' 0xffffffffffffffff
+echo a > f; sleep 0.02; echo b > g; ln f h; ln -s f l; mkdir d; [ g -nt f ]; echo $?; [ f -ot g ]; echo $?; [ f -ef h ]; echo $?; [ f -ef g ]; echo $?; [ -L l ]; echo $?; [ -h f ]; echo $?; [ -d d ]; echo $?; [ -s f ]; echo $?; : > e; [ -s e ]; echo $?; [ -r f ] && [ -w f ] && [ ! -x f ]; echo $?; chmod 0 e; chmod +x g; [ -x g ]; echo $?; [ -p f ] || [ -S f ] || [ -b f ] || [ -c f ]; echo $?; [ -c /dev/null ]; echo $?; [ -u f ]; [ -g f ]; [ -k f ]; echo $?; [ -O f ]; echo $?; [ -G f ]; echo $?; [ nofile -ot f ]; echo $?; [ f -nt nofile ]; echo $?; [ -t 1 ]; echo $?; [ -e l -a -f l ]; echo $?
+f() { echo "$0 $# $1"; shift; echo "$*"; set -- z; echo $1; }; f a b c; echo "$#"; g() { unset -f g; echo once; }; g; g; echo $?; h() (cd /; x=5; pwd); h; echo "[$x]"; k() if true; then echo if; fi; k; l() for i in 1 2; do echo $i; done; l; m() { return; echo no; }; m; n() { n2() { echo inner; }; n2; }; n; n2
+fact() { if [ $1 -le 1 ]; then echo 1; else echo $(($1 * $(fact $(($1 - 1))))); fi; }; fact 10; fib() { [ $1 -lt 2 ] && { echo $1; return; }; echo $(($(fib $(($1-1))) + $(fib $(($1-2))))); }; fib 9; count() { [ $1 -eq 0 ] || { count $(($1-1)); }; }; count 200; echo $?; r=0; deep() { r=$((r+1)); [ $r -lt 300 ] && deep; return 0; }; deep; echo $r
+PATH=/nonexistent; nofoo; echo $?; PATH=.; printf 'echo local "$1"\n' > mycmd; mycmd a; echo $?
+printf '#!/bin/sh\necho "s:$0:$1:$#"\nexit 3\n' > s; ./s; echo $?; /bin/sh s a b; echo $?; sh ./s; . ./s; echo not reached
+printf 'echo one\n\nnofoo\nif true\nthen\n  nofoo2\nfi\necho $((1/0))\n' > s; sh s; echo $?; sh -e s; echo $?; sh -n s; echo $?; printf 'if true; then\necho a\n' > t; sh t; echo $?; sh -n t; echo $?; . ./t; echo $?
+sh -c 'echo $0 $1 $#' a b c; sh -c 'echo "$@"' x 'a b' c; sh -xc 'echo hi'; sh -ec 'false; echo no'; echo $?; sh -uc 'echo $nope'; echo $?; echo 'echo piped $1' | sh; echo 'echo piped $1' | sh -s arg; sh nofile; echo $?; sh -c; echo $?; echo 'exit 9' | sh; echo $?; sh -c 'exit' ; (sh -c 'exit 5'); echo $?
+echo 'x=1
+echo "$x"
+cat <<A
+in $x
+A
+echo end' > s; sh s; sh < s; cat s | sh; eval "$(cat s)"; . ./s | cat
+cd nodir 2>/dev/null || echo "no dir"; mkdir -p a/b; cd a/b; pwd | sed 's#.*/c/[0-9]*##'; cd ..; pwd | sed 's#.*/c/[0-9]*##'; cd - > /dev/null; pwd | sed 's#.*/c/[0-9]*##'; cd ../../a; echo ${PWD##*/} ${OLDPWD##*/}; (cd b; echo ${PWD##*/}); echo ${PWD##*/}; cd /; cd ..; pwd; cd .; pwd; cd //; CDPATH=/usr; cd lib > /dev/null; pwd; cd "" ; echo $?; pwd -P > /dev/null; HOME=/usr; cd; pwd
+exec 5>f; echo a >&5; echo b >&5; exec 5>&-; cat f; exec 6<f; read x <&6; read y <&6; echo $x$y; exec 6<&-; exec 1>g; echo to g; exec 1>&2; echo to err; exec 7>&1 8>h 7>&8; echo seven >&7; cat g h >&2
+{ echo out; echo err >&2; } 2>&1 | sort; { echo out; echo err >&2; } 2>/dev/null; { echo out; echo err >&2; } >f 2>&1; cat f; { echo out; echo err >&2; } 2>&1 >f; cat f; (echo a; echo b >&2) 3>&1 1>&2 2>&3 | sed 's/^/p:/'; echo x 2>&1 1>/dev/null; ls nofile 2>f; cat f | wc -l; cat < f > g 2> h; wc -c < g; >e; [ -f e ] && echo made; echo a > f > g; wc -c f g | head -2
+for f in *.none; do echo "$f"; done; echo > 'a b.txt'; echo > c.txt; for f in *.txt; do echo "[$f]"; done; echo "*.txt" '*.txt' \*.txt *.t?t [a-c]*.txt; x='*.txt'; echo $x "$x"; set -- *.txt; echo $#; mkdir d; echo > d/e.txt; echo */ */*.txt d/*; echo .* | tr ' ' '\n' | head -2; echo [!a]*.txt [^a]*.txt; echo 'a b'*
+x=' lead'; echo $x; echo "$x"; echo a$x; echo "a"$x; y='trail '; echo $y$x; echo "$y$x"; set -- $y$x$y; echo $#; unset x; echo ${x} "${x}" | wc -c; x=; set -- $x "$x" ''; echo $#; a='1 2'; b="$a" c=$a; echo "$b|$c"; e='a=b c'; set -- $e; echo "$1"; f=~; [ "$f" = "$HOME" ] && echo home; g="~"; echo $g; h=a:~; [ "$h" = "a:$HOME" ] && echo colon
+while :; do break; done; echo $?; until false; do break; done; i=5; while [ $i -gt 0 ]; do i=$((i-1)); case $i in 3) continue;; 1) break;; esac; echo $i; done; for i; do echo no; done; for i in; do echo no; done; for i in a; do for i in b; do echo $i; done; echo $i; done; while false; do :; done; echo $?; for i in 1 2; do false; done; echo $?; f() { while true; do return 6; done; }; f; echo $?; for x in 1 2 3; do [ $x = 2 ] && break; done; echo $x
+if false; then :; fi; echo $?; if (exit 3); then :; else echo $?; fi; if ! true; then echo a; elif true; then echo b; fi; true && false || echo c; false || true && echo d; ! false && echo e; false && echo f; echo $?; { false; }; echo $?; (false; true); echo $?; case x in y) ;; esac; echo $?; true; x=$(exit 4); echo $?; x=$(exit 4) y=$(true); echo $?; echo $(exit 5); echo $?; f() { x=$(exit 6); }; f; echo $?
+eval; echo $?; eval ''; echo $?; eval 'x=1; y=2'; echo $x$y; eval "echo \"\$x\""; eval 'f() { echo evalf; }'; f; eval 'if true; then' ; echo no
+unset nope; echo ${nope}; echo ${nope-a}${nope:-b}${nope+c}${nope:+d}; nope=; echo ${nope-a}${nope:-b}${nope+c}${nope:+d}; echo ${nope:=set}; echo $nope; echo ${#nope}; echo ${1:-first} ${2-second}; echo "${x:-$(echo sub)}" "${x:-`echo back`}" "${x:-$((1+1))}" "${x:-"in 'q'"}" ${x:-'s q'} ${x:-a b}; set a b c; echo ${3} ${4:-none} ${#} ${#1} $10; echo ${1:=x} ${5:=y}; echo no
+p=/usr/local/lib/libfoo.so.1.2; echo ${p##*/} ${p%/*} ${p%%.*} ${p#*.} ${p##*.} ${p%.*} ${p#/usr} ${p%x} ${p#"/usr"}; s='a*b*c'; echo "${s%\**}" "${s%'*'*}" "${s#*\*}" "${s%%\**}"; f=x.tar.gz; echo ${f%.gz} ${f%.*} ${f%%.*} ${f#*.}; v=aaa; echo ${v#a} ${v##a} ${v%%a*} ${v##*a} "[${v#aaa}]"; e='}'; echo "${e:-x}" "${nope:-\}}" ${nope:-\}}; q="'"; echo "${q#\'}|"
+echo $((1+2*3)) $(((1+2)*3)) $((10/3)) $((10%3)) $((2>1)) $((1&&0)) $((1||0)) $((!5)) $((~0)) $((5&3|8)) $((1<<4)) $((-16>>2)) $((0xff)) $((017)) $((1?2:3)); x=5; echo $((x)) $(($x+1)) $((x*x)) $((x=7)) $x $((x+=3)) $((x<<=1)) $x; echo $(( x > 10 && x < 30 )); y=; echo $((y+1)) $((nope+1)); echo $((1 == 1 ? 10 : 20)) $((  3  )); i=0; i=$((i+1)); i=$(($i+1)); echo $i; echo $((-5/2)) $((-5%2)) $((5- -3)) $((2-(3-4)))
+echo a#b '#c' # comment; echo no
+true;echo a;true&&echo b||echo c;(echo d);{ echo e;};echo f>g;cat<g;echo h|cat;i=1;echo $i;if true;then echo j;fi;for k in l;do echo $k;done;case m in m)echo n;esac;while false;do :;done
+times | wc -l; ulimit -n > /dev/null; echo $?; ulimit | grep -c .; umask > /dev/null 2>&1; type : [ cd | sort; hash; hash cat; hash | grep -c cat; getopts a x; echo $? $x; command; command -v if [ : ; command cd /; pwd; command exit 3; echo no
+mkdir d; cd d; echo x > f; (rm f; cd ..; echo gone > d/f); cat f; x=$(cd ..; pwd); [ "$x" = "${PWD%/*}" ] && echo up; cd .. && cd d && ls; { cd ..; } ; ls -d d; echo a | (cd d; cat > g); cat d/g; f() { cd d; }; f; ls
+read x < /dev/null; echo "$? [$x]"; printf 'no newline' > f; read x < f; echo "$? [$x]"; printf 'a b  c d\n' > f; read x y z < f; echo "[$x][$y][$z]"; printf '  a  \n' > f; read x < f; echo "[$x]"; IFS= read x < f; echo "[$x]"; printf 'a:b:c:\n:x\n' > f; { IFS=: read x y; echo "[$x][$y]"; IFS=: read x y z; echo "[$x][$y][$z]"; } < f; printf 'a\\tb\\\\c\\\nnext\n' > f; read x < f; echo "[$x]"; read -r x < f; echo "[$x]"; while read x; do echo "$x"; done < f; printf 'x\ny\nz' > f; while read l; do echo "<$l>"; done < f; echo "[$l]"; while read l || [ -n "$l" ]; do echo "<$l>"; done < f
+n=0; printf 'a\nb\n' > f; while read l; do n=$((n+1)); done < f; echo $n; printf 'a\nb\n' | while read l; do n=$((n+1)); done; echo $n; while read a; do while read b; do echo "$a$b"; done < f; done < f; { read a; read b; echo "$b$a"; } < f; while read l; do cat > /dev/null; done < f; echo "$l."; while read -r l <&3; do echo "3$l"; done 3< f; cat f | { while read l; do last=$l; done; echo $last; }; seq 3 | while read i; do echo $i; grep -c a f; done
+--- sh here-documents everywhere
+f() {
+	cat <<-A
+		one $1
+	two
+	A
+	cat <<'B'
+$x `y`
+B
+}
+f arg
+for i in 1 2; do cat <<A; done
+loop $i
+A
+if true; then cat <<A
+in if
+A
+fi
+x=$(cat <<A
+sub "quoted" 'single' \$x \\ $(echo n)
+A
+)
+echo "$x"
+cat <<A <<B
+first
+A
+second
+B
+while read l; do echo "[$l]"; done <<A | tr a-z A-Z
+l1
+l2
+A
+cat <<"A B" && echo after
+$x
+A B
+cat <<\A
+$y
+A
+cat << A
+  spaced
+A
+{ cat; echo grouped; } <<A
+body
+A
+cat <<A 3<<B <&0
+$(cat <&3)
+A
+from three
+B
+cat <<A
+unfinished $((
+A
+--- sh line numbers
+nofoo
+
+  nofoo; nofoo
+echo "a
+b"; nofoo
+f() {
+
+  nofoo
+}
+f
+( nofoo )
+x=$(
+
+nofoo)
+cat <<A
+$(nofoo)
+A
+echo a \
+  b; nofoo
+{
+nofoo; } | cat
+eval "nofoo
+
+nofoo"
+[ a -eq 1 ]
+echo $nope ${nope?here}
+--- sh a script that parses things
+# read a small ini file, count, report
+conf='[main]
+name = demo
+; comment
+count=3
+
+[other]
+name=x y'
+section=
+printf '%s\n' "$conf" | {
+  total=0
+  while IFS= read -r line; do
+    case $line in
+      ''|\;*) continue ;;
+      \[*\]) section=${line#[}; section=${section%]} ;;
+      *=*)
+        key=$(printf '%s' "${line%%=*}" | tr -d ' ')
+        val=$(printf '%s' "${line#*=}" | sed 's/^ *//;s/ *$//')
+        eval "${section}_${key}=\$val"
+        total=$((total + 1)) ;;
+    esac
+  done
+  echo "$total $main_name $main_count $other_name"
+}
+esc() { printf '%s' "$1" | sed "s/'/'\\\\''/g"; }
+echo "'$(esc "it's")'"
+json='{"a":1,"b":"two"}'
+echo "$json" | grep -o '"[a-z]*":[^,}]*' | while IFS=: read -r k v; do echo "$(echo $k | tr -d '"') -> $v"; done
+v1=1.10.2 v2=1.9.0
+[ "$(printf '%s\n%s\n' "$v1" "$v2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$v1" ] && echo newer
+n=$(echo "a b c" | wc -w); echo $((n))
+--- sh a mistake in a here-document
+set -u
+cat <<A > f
+$nope
+A
+echo $?
+: <<A
+${nope?gone}
+A
+echo no
+=== sh
+# programs of Lua/compat/std_more.lua
+printf 'a\tb\n\tc\n  \td\te\n' | expand
+printf 'a\tb\n\tc\n  \td\te\n' | expand -t4
+printf 'a\tb\n\tc\n  \td\te\n' | expand -i -t 4
+printf 'a\tb\tc\td\n' | expand -t 2,6
+printf 'a\tb\tc\td\n' | expand -t 2,/5
+printf 'a\tb\tc\td\n' | expand -t 2,+5
+printf 'a\tb\n' | expand -3
+printf 'abc\b\tb\n' | expand
+expand -t 0 /dev/null
+expand -t 4,2 /dev/null
+expand -t x /dev/null
+expand nofile
+expand -y
+printf 'a        b       c\n        d\n    e\n' | unexpand
+printf 'a        b       c\n        d\n    e\n' | unexpand -a
+printf 'a        b       c\n        d\n    e\n' | unexpand -t4
+printf 'a        b       c\n        d\n    e\n' | unexpand --first-only -t4
+printf '   \t x  y    z\n' | unexpand -t 2,6
+printf '    a   b\n' | unexpand -4
+printf 'a  b   c    d\n' | unexpand -t 3
+printf 'the quick brown fox jumps over the lazy dog. it was a sunny day and nobody cared.\nnext line here (with parens) and more words\n' | fmt
+printf 'the quick brown fox jumps over the lazy dog. it was a sunny day and nobody cared.\nnext line here (with parens) and more words\n' | fmt -w 20
+printf 'the quick brown fox jumps over the lazy dog. it was a sunny day and nobody cared.\nnext line here (with parens) and more words\n' | fmt -30
+printf 'one two\n   three four five six seven eight\n   nine\n\n\nten eleven\n' | fmt -w 15
+printf 'one two\n   three four five six seven eight\n   nine\n\n\nten eleven\n' | fmt -c -w 15
+printf 'one two\n   three four five six seven eight\n   nine\n\n\nten eleven\n' | fmt -t -w 15
+printf 'a b c d e f g h i j k l m n o p\nq\n' | fmt -s -w 10
+printf '> a b c d e f\n> g h i j\nplain text here\n' | fmt -p '>' -w 12
+printf 'a   b.  c    d\n' | fmt -u
+printf 'aaaaaaaaaaaaaaaaaaaaaaa b\n' | fmt -w 10
+printf 'a b c\n' | fmt -w 3
+printf 'x y z' | fmt -w 4
+seq 300 | fmt -w 40
+seq 1200 | fmt
+seq 300 | fmt -g 30
+fmt nofile
+fmt -w x /dev/null
+printf 'a 1\nb 2\nd 4\n' > l; printf 'a x\nc y\nd z\nd w\n' > r; join l r
+printf 'a 1\nb 2\nd 4\n' > l; printf 'a x\nc y\nd z\nd w\n' > r; join -a1 -a2 -e EMPTY -o 0,1.2,2.2 l r
+printf 'a 1\nb 2\nd 4\n' > l; printf 'a x\nc y\nd z\nd w\n' > r; join -v1 l r; join -v2 l r; join -v 1 -v 2 l r
+printf 'a:1\nb:2\n' > l; printf '1:x\n2:y\n' > r; join -t: -1 2 -2 1 l r
+printf 'A 1\nb 2\n' > l; printf 'a x\nB y\n' | join -i l -
+printf 'k v\na 1\n' > l; printf 'k w\na 2\n' > r; join --header l r
+printf 'a 1 2\nb 3\n' > l; printf 'a x\nb y z\nc 1\n' > r; join -o auto -a1 -a2 -e - l r
+printf 'b 1\na 2\n' > l; printf 'a x\nb y\n' > r; join l r
+printf 'b 1\na 2\n' > l; printf 'a x\nb y\n' > r; join --check-order l r
+printf 'b 1\na 2\n' > l; printf 'a x\nb y\n' > r; join --nocheck-order l r
+printf ' a  1 \nb 2\n' > l; printf 'a x\nb y\n' > r; join l r
+join
+join x
+join x y
+join -1 0 x y
+join -t ab x y
+seq 10 > f; csplit f 4 8; cat xx01
+seq 10 > f; csplit f 4; cat xx00
+seq 10 > f; csplit -f p -n 3 -s f 5; ls
+seq 10 > f; csplit f /3/ /7/; cat xx00 xx02
+seq 10 > f; csplit f /3/+1 %7% ; cat xx01
+seq 10 > f; csplit f '/[05]/' '{*}'; ls
+seq 10 > f; csplit f 3 '{2}'; ls
+seq 10 > f; csplit f 3 '{9}'; ls
+seq 10 > f; csplit -k f 3 '{9}'; ls
+seq 10 > f; csplit f 20; ls
+seq 10 > f; csplit f /x/; ls
+seq 10 > f; csplit -z f 1 5; ls
+seq 10 > f; csplit --suppress-matched f 3; cat xx01
+seq 10 > f; csplit -b '%03x.txt' f 3; ls
+seq 10 > f; csplit f /9/-2; cat xx01
+seq 10 | csplit - 5
+csplit f
+csplit nofile 2
+seq 5 > f; csplit f 3 2
+printf 'a b b c c d\n' | tsort
+printf 'a b\nc d\nb d\na c\n' | tsort
+printf 'a b\nb a\n' | tsort
+printf 'a b b c c a x y\n' | tsort
+printf 'a b c\n' | tsort
+printf 'e e f g a f z a\n' | tsort
+tsort nofile
+shuf -i 5-5
+shuf -e x
+shuf -n0 -i 1-3
+seq 5 | shuf | sort
+shuf -i 1-9 | sort
+shuf -i 1-9 -n 4 | wc -l
+seq 3 | shuf -r -n 7 | wc -l
+seq 4 | shuf -o out; sort out
+shuf -i 5-1
+shuf -i 1-3 x
+shuf -n x
+shuf -r -n1 /dev/null
+shuf a b
+numfmt --to=iec 1024 2048000 999 1536 10240
+numfmt --to=si 1000 999999 1500 9999
+numfmt --to=iec-i 4096 1
+numfmt --from=iec 1K 2M 1.5G
+numfmt --from=si 1K 2.5M
+numfmt --from=auto 1K 1Ki
+numfmt --from=iec-i 1Ki
+numfmt --from=iec-i 1K
+numfmt --to=iec --round=down 1999
+numfmt --to=iec --round=nearest 1999 1100
+numfmt --to=iec --suffix=B 2048
+numfmt --padding=10 123
+numfmt --padding=-10 123 | tr ' ' .
+numfmt --format '%.2f' 3.14159
+numfmt --format '<%8.1f>' 3.14159
+numfmt --format '%08.2f' --to=iec 5000
+numfmt 1K
+numfmt abc
+numfmt --invalid=ignore abc 12
+numfmt --invalid=warn abc 12
+numfmt --invalid=fail abc 12
+printf 'a 1000 x\nb 2000000 y\n' | numfmt --field 2 --to=si
+printf 'a,1000,2000\n' | numfmt -d, --field 2- --to=si
+printf 'h 1\nx 2000\n' | numfmt --header --field 2 --to=iec
+numfmt --to-unit=1000 5000 5500
+numfmt --from-unit=1024 4
+numfmt 007 1.50 -5
+numfmt --to=foo 1
+numfmt --from=iec 1Kx
+factor 1 2 12 97 1001 1048576 600851475143
+factor 9223372036854775807 4611686014132420609
+factor 1000000007 1000000016000000063
+factor x 6
+echo 10 11 | factor
+factor 0 +7
+printf 'abc' | sum
+printf 'abc' | sum -s
+seq 1000 > f; sum f; sum -s f; sum f f; sum -r -s f
+sum nofile
+printf abc | b2sum
+seq 100 > f; b2sum f; b2sum -l 256 f; b2sum -l 128 --tag f
+seq 100 > f; b2sum f > s; b2sum -c s
+b2sum -l 7 /dev/null
+printf abc | md5sum; printf abc | sha1sum; printf abc | sha224sum; printf abc | sha256sum; printf abc | sha384sum; printf abc | sha512sum
+printf abc > f; sha256sum f; sha256sum -b f; sha256sum --tag f; sha256sum -z f | tr '\0' .
+printf abc > f; sha512sum f > s; sha512sum -c s; sha512sum -c --quiet s; sha512sum --status -c s; echo $?
+printf abc > f; sha224sum f > s; printf abd > f; sha224sum -c s
+printf abc > f; md5sum f > s; rm f; md5sum -c s
+printf abc > f; md5sum f > s; echo junk >> s; md5sum -c s
+printf abc > f; md5sum f > s; echo junk >> s; md5sum -c --strict -w s
+printf abc > f; sha1sum --tag f > s; sha1sum -c s
+printf abc > f; sha1sum f > s; echo 'a9993e364706816aba3e25717850c26c9cd0d89d  gone' >> s; sha1sum -c --ignore-missing s
+echo junk > s; sha256sum -c s
+sha256sum nofile
+sha384sum --status f
+printf abc > 'a\b'; md5sum 'a\b'
+printf 'abc' | base32
+printf 'hello world' | base32 | base32 -d
+seq 100 | base32 | tail -2
+seq 100 | base32 -w 0
+seq 30 | base32 -w 20
+printf 'MFRG\nG===' | base32 -d
+printf 'MF*RGG===' | base32 -d -i
+printf 'MF*RGG===' | base32 -d
+printf 'MFRGG' | base32 -d
+printf 'MFRGG=' | base32 -d
+printf 'MZXW6===MZXW6===' | base32 -d
+base32 -w x /dev/null
+base32 a b
+base32 nofile
+printf 'a?>b~' | basenc --base64; printf 'a?>b~' | basenc --base64url; printf 'a?>b~' | basenc --base32hex; printf 'a?>b~' | basenc --base16
+printf 'ab' | basenc --base2msbf; printf 'ab' | basenc --base2lsbf; printf 'abcd' | basenc --z85
+printf 'abcd' | basenc --z85 | basenc --z85 -d
+printf 'ab' | basenc --base2lsbf | basenc --base2lsbf -d
+printf 'abc' | basenc --z85
+printf 'YWI=' | basenc --base64 -d
+printf 'YWI' | basenc --base64 -d
+printf 'YWJj!' | basenc --base64 -d
+printf '6162' | basenc --base16 -d
+basenc /dev/null
+printf abcdefgh > f; dd if=f bs=2 skip=1 count=2 status=none
+printf abcdefgh > f; dd if=f of=g bs=3 status=noxfer; cat g
+printf abcdefgh | dd bs=5 count=1 status=noxfer
+printf abcdefgh | dd ibs=3 obs=2 status=noxfer
+printf abcdefgh > f; printf XY | dd of=f bs=1 seek=2 conv=notrunc status=none; cat f
+printf abcdefgh > f; printf XY | dd of=f bs=1 seek=2 status=none; cat f
+printf abcdefgh > f; printf XY | dd of=f seek=1 bs=4 status=none; xxd -p f
+printf 'aBc' | dd conv=ucase status=none; printf 'aBc' | dd conv=lcase status=none; printf 'abcde' | dd conv=swab status=none
+printf abc | dd bs=5 conv=sync status=noxfer | xxd -p
+dd if=/dev/zero bs=1K count=3 status=noxfer | wc -c
+dd if=/dev/zero of=z bs=1M count=2 status=noxfer; wc -c < z
+printf abcdefgh | dd bs=1 skip=2 count=3 status=none
+printf abcdefgh | dd iflag=skip_bytes,count_bytes skip=3 count=2 status=none
+dd if=nofile
+dd foo=1
+dd bs=x
+dd conv=foo
+dd if=f of=g conv=nocreat
+printf x > f; printf y | dd of=f conv=excl
+printf abcdef > f; truncate -s 3 f; cat f
+printf abcdef > f; truncate -s +2 f; wc -c < f; truncate -s -5 f; cat f
+printf abcdef > f; truncate -s '<4' f; wc -c < f; truncate -s '>10' f; wc -c < f; truncate -s %4 f; wc -c < f; truncate -s /5 f; wc -c < f
+truncate -s 1K new; wc -c < new
+truncate -c -s 1K new; ls
+seq 5 > f; truncate -r f g; wc -c < g
+truncate f
+truncate -s 1
+truncate -s x f
+seq 9 > f; shred -n1 f; wc -c < f; rm -f *
+seq 9 > f; shred -u -n1 f; ls
+printf abc > f; shred -n 0 -z -x f; xxd -p f
+shred nofile
+shred
+printf abc > f; link f g; cat g
+link f
+link
+link nofile g
+touch f; link f f
+printf abc > f; unlink f; ls
+unlink nofile
+unlink a b
+mkfifo p; test -p p && echo yes; ls
+mkfifo -m 600 p; stat -c %a p
+touch p; mkfifo p
+mkfifo
+mknod p p; test -p p && echo yes
+mknod p x
+mknod p p 1 2
+mknod
+touch f; chgrp $(id -g) f; echo $?
+touch f; chgrp nosuchgroup f
+chgrp $(id -g) nofile
+chgrp
+chgrp x
+pathchk a/b; echo $?
+pathchk -p 'a b'
+pathchk -p aaaaaaaaaaaaaaaaaaaaaaaa
+pathchk -P -- -a
+pathchk ''
+pathchk --portability a/bcd.txt; echo $?
+pathchk
+x=$(tempfile -d . -p ab -s .txt); test -f "$x" && echo ok; stat -c %a "$x"
+tempfile -n ./name; ls
+tempfile -d . -m 644 > o; stat -c %a $(cat o); rm -f *
+printf 'a\nb\nc\nd\n' > o; printf 'a\nB\nc\nd\n' > m; printf 'a\nb\nc\nD\n' > y; diff3 m o y
+printf 'a\nb\nc\nd\n' > o; printf 'a\nB\nc\nd\n' > m; printf 'a\nb\nc\nD\n' > y; diff3 -m m o y
+printf 'a\nb\nc\nd\n' > o; printf 'a\nB\nc\nd\n' > m; printf 'a\nX\nc\nd\n' > y; diff3 m o y
+printf 'a\nb\nc\nd\n' > o; printf 'a\nB\nc\nd\n' > m; printf 'a\nX\nc\nd\n' > y; diff3 -m m o y; echo $?
+printf 'a\nb\nc\nd\n' > o; printf 'a\nB\nc\nd\n' > m; printf 'a\nX\nc\nd\n' > y; diff3 -m -L one -L two -L three m o y
+printf 'a\nb\nc\nd\n' > o; printf 'a\nb\nc\nd\ne\n' > m; printf 'b\nc\nd\n' > y; diff3 m o y; diff3 -e m o y; diff3 -m m o y
+printf 'a\nb\n' > o; printf 'a\nB\n' > m; printf 'a\nB\n' > y; diff3 m o y; diff3 -m m o y; diff3 -e m o y
+printf '1\n2\n3\n4\n5\n6\n' > o; printf '1\n3\n4\nx\n5\n6\n' > m; printf '1\n2\n3\n4\n5\n7\n' > y; diff3 m o y; diff3 -m m o y; diff3 -e m o y
+diff3 a b
+diff3 a b c
+printf 'a\nb\nc\n' > f; printf 'a\nx\nc\nd\n' > g; sdiff f g
+printf 'a\nb\nc\n' > f; printf 'a\nx\nc\nd\n' > g; sdiff -w 40 f g; sdiff -s -w 40 f g; sdiff -l -w 40 f g
+printf 'a\tb\nb\nc\n' > f; printf 'a\tb\nc\nd\n' > g; sdiff -w 30 f g; sdiff -t -w 30 f g
+printf 'a\nb' > f; printf 'a\nc\n' > g; sdiff -w 30 f g
+printf 'A\nb\n' > f; printf 'a\nb\n' > g; sdiff -i -w 30 f g; sdiff f f
+seq 20 > f; seq 2 2 30 > g; sdiff -w 40 f g
+sdiff f
+sdiff f g
+mkdir d; printf '#!/bin/sh\necho one $1\n' > d/a; printf '#!/bin/sh\nexit 3\n' > d/b; touch d/c d/x.y; chmod +x d/a d/b d/x.y; run-parts d; run-parts --test d; run-parts --list d; run-parts -a q d
+mkdir d; printf '#!/bin/sh\nexit 3\n' > d/a; printf '#!/bin/sh\necho two\n' > d/b; chmod +x d/a d/b; run-parts --exit-on-error d; run-parts --reverse d; run-parts --regex '^b' d; run-parts --report d; run-parts -v d
+run-parts nodir
+run-parts
+seq 3 > f; savelog -q f; ls; savelog -q -t f; ls; gzip -dc f.1.gz; rm -f *
+seq 3 > f; savelog -q -l -c 3 f; echo x > f; savelog -q -l -c 3 f; echo y > f; savelog -q -l -c 3 f; ls; cat f.0 f.1; rm -f *
+seq 3 > f; savelog -q -n f nofile; ls; savelog -c 1 f; rm -f *
+mkdir d; savelog d
+touch b a 'c d'; dir; mkdir e; dir e a
+for i in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30; do touch file$i; done; dir
+umask; umask 077; umask; umask -S; touch f; stat -c %a f
+umask 022; umask g+w; umask; umask u=rwx,go=; umask; umask a+r; umask -S
+(umask 077; umask); umask
+umask 9
+umask 0777; umask; umask 7; umask
+umask xyz
+X=1 printenv X
+export X=5; printenv X; printenv NOSUCH; echo $?
+X=1 Y=2 printenv X NOSUCH Y; echo $?
+X=1 printenv -0 X | tr '\0' .
+printenv -x
+arch
+arch x
+nproc; nproc --all; nproc --ignore=1000; OMP_NUM_THREADS=3 nproc
+nproc --ignore=x
+nproc x
+hostid
+getconf PAGESIZE; getconf PAGE_SIZE; getconf _NPROCESSORS_ONLN; getconf _NPROCESSORS_CONF; getconf ARG_MAX; getconf LONG_BIT; getconf CLK_TCK; getconf OPEN_MAX; getconf CHAR_BIT; getconf INT_MAX; getconf INT_MIN; getconf UINT_MAX; getconf ULONG_MAX
+getconf PATH; getconf NAME_MAX /; getconf PATH_MAX /; getconf PIPE_BUF .; getconf LINK_MAX .
+getconf NOSUCH; getconf NAME_MAX /nofile
+getconf
+groups | wc -l
+groups root
+groups nosuchuser
+logname extra
+tty; echo $?; tty -s; echo $?
+tty x
+stdbuf -oL echo hi; stdbuf -o0 -e0 sh -c 'exit 4'; echo $?; stdbuf -o 4K echo x
+printf 'b\na\n' | stdbuf -i0 sort
+stdbuf echo x
+stdbuf -oL
+stdbuf -ox echo
+stdbuf -iL echo
+getent passwd root 0; getent group 0; getent passwd nosuchuser; echo $?
+getent hosts 127.0.0.1; getent hosts localhost
+getent services ssh; getent services 80; getent services 80/tcp; getent protocols tcp
+getent nosuch
+getent
+getopt -o ab:c:: -l long,arg:,opt:: -- -a -b x -cfoo -c --long --arg=1 --arg 2 --opt --opt=3 rest 'a b' "it's"
+getopt -o ab: -- -a -b
+getopt -o ab: -n me -- -x a -b 1
+getopt -o ab: -l long -- --lo --nosuch y
+getopt -o ab: -l long -- --long=5
+getopt -o a -l arg: -- --arg
+getopt -a -o x -l long,lo2: -- -long -lo2=5 -x
+getopt -u -o ab: -- -a -b 'x y' z
+getopt -q -o a -- -b x
+getopt -Q -o a -- -a; echo $?
+getopt -T; echo $?
+getopt ab: -a -b x z
+getopt ab: -a q -b 'x y'
+getopt -o +ab: -- -a x -b 1
+getopt -o -ab: -- -a x -b 1
+getopt -o :a -- -b
+getopt -o a -l foo,foobar,food -- --foo --foob --fo
+getopt
+getopt -s tcsh -o a: -- -a 'x!y'
+eval set -- $(getopt -o a:b -- -a 1 -b c); echo "$1|$2|$3|$4|$5"
+export TERM=xterm; tput sgr0 | xxd -p; tput setaf 1 | xxd -p; tput bold | xxd -p; tput cup 3 4 | xxd -p; tput clear | xxd -p; tput el | xxd -p; tput colors; tput smul | xxd -p; tput rev | xxd -p
+tput -T xterm-256color setaf 1 | xxd -p; tput -T xterm-256color setaf 12 | xxd -p; tput -T xterm-256color setab 123 | xxd -p; tput -T xterm-256color colors
+export TERM=xterm; tput nosuchcap
+tput -T xterm cols; tput -T xterm lines
+export TERM=xterm; tput civis | xxd -p; tput cnorm | xxd -p; tput sc | xxd -p; tput rc | xxd -p; tput smcup | xxd -p; tput rmcup | xxd -p; tput cuu 2 | xxd -p
+TERM=xterm clear | xxd -p
+dircolors -b; dircolors -c
+printf 'DIR 01;34\n.gz 01;31\nEXEC 32\n' > c; dircolors -b c; dircolors -c c
+printf 'hello\nworld\n' > a; cp a b; echo more >> b; gzip a; gzip b; zcat a.gz b.gz; zcat a; cat a.gz b.gz | zcat; zcat < b.gz; rm -f *
+echo plain > p; zcat p; echo $?; zcat -f p; echo $?; zcat nofile; echo $?
+printf 'hello\nworld\n' | gzip > a.gz; head -c 20 a.gz | zcat
+printf 'hello\nworld\n' > a; cp a b; echo more >> b; gzip a; gzip b; zgrep hello a.gz; zgrep -n o a.gz b.gz; zgrep -c o a.gz b.gz; zgrep -l more a.gz b.gz; zgrep -h o a.gz b.gz; zgrep x a.gz; echo $?; zgrep -e wor a.gz; zgrep -i HELLO a.gz; zgrep -v hello b.gz; rm -f *
+printf 'a.b\naxb\n' | gzip > a.gz; zfgrep a.b a.gz; zegrep 'a(x|y)' a.gz; zgrep hello nofile; echo $?; gzip -dc a.gz | zgrep axb
+printf 'hello\nworld\n' > a; cp a b; echo more >> b; gzip a; gzip b; zcmp a.gz a.gz; echo $?; zdiff a.gz b.gz; echo $?; zdiff a.gz a.gz; echo $?; rm -f *
+printf 'x\n' > a; gzip -c a > a.gz; zcmp a.gz; echo $?; zdiff a.gz a; echo $?; rm -f *
+echo x | gzip > zz; echo x > c; zforce zz c; ls
+printf 'hello\n' | gzip | funzip
+printf '\037\235\220\141\304\214\011\005\000' > f.Z; uncompress -c f.Z; echo $?
+echo hi | gzip > f.gz; uncompress f.gz; ls; cat f
+printf 'hello\n' | gzip > a.gz; zless a.gz; zmore a.gz
+echo /Td6WFoAAATm1rRGAgAhARYAAAB0L+WjAQAKYWIKY2QKYWJhYgoAALoV3KRx070iAAEjC8Ib/QkftvN9AQAAAAAEWVo= | base64 -d > f.xz; xzcat f.xz; xz -t f.xz; echo $?; unxz -k f.xz; ls; unxz f.xz; unxz -f f.xz; ls; cat f
+seq 100 > f; xz f; ls; xz -d f.xz; tail -1 f; xz -k f; xz f; xzcat f.xz f.xz | wc -l; cat f.xz f.xz | xz -dc | wc -l
+seq 100 > f; lzma f; ls; lzcat f.lzma | tail -1; unlzma f.lzma; ls
+echo plain > c; xzcat c; unxz c; xz -t c; xzcat nofile; mkdir d; xz d; xzcat -f c
+{ printf 'abc' > f; openssl md5 f; openssl sha256 f; openssl dgst f; openssl dgst -sha1 f; openssl dgst -sha256 -r f; openssl dgst -md5 -c f; openssl dgst -sha512 -binary f | xxd -p; openssl md5 f f; } | sed 's/SHA2-/SHA/'
+{ printf abc | openssl md5; printf abc | openssl sha1; printf abc | openssl sha256; printf abc | openssl dgst -sha256; printf abc | openssl dgst -sha384; printf abc | openssl dgst; printf abc | openssl sha512 -r; } | sed 's/SHA2-/SHA/'
+{ printf abc > f; openssl dgst -sha1 -hmac key f; openssl dgst -sha256 -hmac key f; openssl sha256 -hmac key f; openssl md5 -hmac key f; printf abc | openssl dgst -sha256 -hmac key; printf abc | openssl sha1 -hmac key; printf abc | openssl dgst -sha256 -hmac key -binary | openssl base64; } | sed 's/SHA2-/SHA/'
+printf abc > f; openssl dgst -sha256 -mac HMAC -macopt hexkey:6b6579 f; openssl dgst -sha256 -mac HMAC -macopt key:key f
+printf abc | openssl base64; seq 40 | openssl base64; seq 40 | openssl base64 -A; echo; seq 40 | openssl base64 | openssl base64 -d; printf YWJj | openssl base64 -d -A; printf 'YWJj\n' | openssl enc -d -base64; seq 40 | openssl enc -base64 -A | openssl enc -d -base64 -A | tail -1
+printf 'hello world' > f; for m in 128 192 256; do openssl enc -aes-$m-cbc -K 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f -iv 000102030405060708090a0b0c0d0e0f -a -in f 2>/dev/null; done
+printf 'hello world' | openssl enc -aes-128-ecb -K 000102030405060708090a0b0c0d0e0f -a; printf 'hello world' | openssl aes-128-cbc -K 000102030405060708090a0b0c0d0e0f -iv 00000000000000000000000000000001 | xxd -p; printf 'hello world' | openssl enc -aes-128-ctr -K 000102030405060708090a0b0c0d0e0f -iv 00000000000000000000000000000001 -a
+printf 'hello world12345' | openssl enc -aes-128-cbc -nopad -K 000102030405060708090a0b0c0d0e0f -iv 00 -a
+printf 'hello world' | openssl enc -aes-256-cbc -k secret -S 0011223344556677 -a; printf 'hello world' | openssl enc -aes-256-cbc -k secret -S 0011223344556677 -md md5 -a; printf 'hello world' | openssl enc -aes-256-cbc -pass pass:secret -S 0011223344556677 -pbkdf2 -iter 100 -a; printf 'hello world' | openssl enc -aes-128-cbc -k secret -nosalt -a
+printf 'hello world' | openssl enc -aes-256-cbc -k secret -S 0011223344556677 -P; printf 'hello world' | openssl enc -aes-128-ecb -k secret -S 0011223344556677 -P -pbkdf2
+printf 'U2FsdGVkX18AESIzRFVmd1NaTRIsNGcnOBB0ivqhvd0=\n' | openssl enc -d -aes-256-cbc -a -k nothing 2>/dev/null; echo $?
+for i in 1 2 3; do seq 500 | openssl enc -aes-256-cbc -pbkdf2 -pass pass:x | openssl enc -d -aes-256-cbc -pbkdf2 -pass pass:x | tail -1; done; X=pw; export X; echo hi | openssl enc -aes-128-cbc -pbkdf2 -pass env:X -a | openssl enc -d -a -aes-128-cbc -pbkdf2 -k pw
+openssl rand 16 | wc -c; openssl rand -hex 8 | wc -c; openssl rand -base64 12 | wc -c; openssl rand -hex 0; openssl rand x
+openssl nosuch; openssl enc -aes-128-cbc -K 00112233445566778899aabbccddeeff < /dev/null; openssl enc -k; openssl enc -aes-128-cbc -K zz -iv 00 < /dev/null
+seq 7 > f; for o in -t '-t -n' '-t -3' '-t -a -3' '-t -2 -n' '-t -d' '-t -o4' '-t -n:3' '-t -N5 -n' '-t -3 -s,' '-t -2 -w30' '-t -2 -S::' '-T -5'; do pr $o f; done
+seq 7 > f; printf 'hello\nworld\n' > g; pr -m -t f g; pr -m -t -w 40 g f; pr -mts, g f; pr -m -t -J g f; pr -n -m -t g f
+seq 130 | pr -h title -D x; seq 30 | pr -l 20 -h t -D x | cat; seq 30 | pr -3 -l 15 -h t -D x; seq 5 | pr -l 10; seq 100 | pr +2 -h t -D x
+printf 'a\tb\n' | pr -t -e; printf 'a\tb\n' | pr -t -e4; printf 'a       b\n' | pr -t -i; printf 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nb\n' | pr -t -2; printf 'long line of text here\n' | pr -t -W 10; seq 20 | pr -t -4 -l 3
+pr nofile; pr -x
+printf 'the quick brown fox\njumps over the lazy dog\n' | ptx
+printf 'the quick brown fox jumps. over the Lazy dog and the cat\n' | ptx -f -w 40
+printf 'k1 one two\nk2 three four\n' > f; ptx -r f; ptx -A f; ptx -R -A f; ptx -g 1 -w 50 -F '..' f
+printf 'one two one three\n' > f; printf 'one\n' > i; ptx -i i f; ptx -o i f
+printf 'ba  \n' | unexpand -a -t 3,+4
+numfmt --from=iec-i 1024; numfmt 5.
+numfmt --padding=8 --format='%010.3f' 1.5
+getopt -a -o ab: -l long -- -x -a
+printf 'd\nc\n' > f; csplit f 2 /c/; cat xx01 xx02
+printf 'a\nb\na\nb\nc\n' > f; printf 'b\na\nc\nb\n' > g; sdiff -w 40 f g; sdiff -w 40 g f
+printf 'x\ty\nc\nb\nd\na\nx\ty\nc\ne' > o; printf 'x\ty\nc\nx\ty\na\n' > m; printf 'd\na\nc\na\nc\n' > y; diff3 m o y; diff3 -e m o y; diff3 -A m o y; diff3 -m m o y; diff3 -E -m m o y; diff3 -x m o y; diff3 -3 m o y; diff3 -X -m m o y
+printf 'c\n.x\nc\n' > o; printf 'c\nd\nc\n' > m; printf 'c\n.x\n.y\nc\n' > y; diff3 -e m o y; diff3 -A m o y
+printf '\n' > f; dd if=f conv=sync conv=swab bs=6 status=noxfer | xxd -p; dd if=f skip=2 status=none
+printf '    3.5\tx,\nab\tc\n' > f; pr -t -2 f; pr -t -m f f
+printf '    d. ccc 3.5 d. 12 d. bb longerword d.\nZed\tg)\te?\tZed\tbb\tg)\tthe  ' | ptx -w 40
+seq 80 > f; truncate -s +1b f; truncate -s 2k f; wc -c < f; truncate -s 1m f; wc -c < f
+printf abc > f; printf '900150983cd24fb0d6963f7d28e17f72 f\n900150983cd24fb0d6963f7d28e17f72  f\n' | md5sum -c
+umask -wxr; umask 244; umask -; umask
+mkfifo -m a-rx,=wxr,u-rx p; stat -c %a p
+echo H4sIAAAAAAAC/6tQqOTiKs8vykmBklwVQJGM1JycfC4ohRBA8KFqoRREHMJBqEFThGILhASpAgAJ5DsugQ== | base64 -d > a.gz; zcat a.gz; echo $?; zgrep -c l a.gz; echo $?; funzip < a.gz; echo $?
+echo H4sIAAAAAAAC/8tIzcnJ5yrPL8pJ4cpAYlcoVKLwUTiYJEQWQy+IBSYQEjj1cgEAn5ys+osAanVuaw== | base64 -d > a.gz; zcat a.gz; echo $?
+printf 'hi\n' | gzip > a.gz; printf 'junk' >> a.gz; zcat a.gz; echo $?; zcat -f a.gz; echo; zgrep -c hi a.gz; printf 'ho\n' | gzip >> a.gz; zcat a.gz; echo $?
+echo UEsDBBQAAAAIAMKM6BoAAAAAAgAAAAAAAAAEAAAAZGlyLwMAUEsBAhQAFAAAAAgAwozoGgAAAAACAAAAAAAAAAQAAAAAAAAAAAAAAIABAAAAAGRpci9QSwUGAAAAAAEAAQAyAAAAJAAAAAAA | base64 -d > t.zip; for o in '' -1 -h -t -l -m -T; do zipinfo $o t.zip; done; zipinfo t.zip 'd*'; zipinfo -1 t.zip x
+touch 1b19 caZ1 1aYa99X0_Zb_0 Z991Y bZXZ c9b9c _009ZaY 1aYc0ZXbY bYY 9_ca0c_Z1 b1ab_0cZZ 90 Z9 cYYa 0 bX00ZY9bZcY a1ca9Z19baYZ1 b9b190 caXYb Z X1b9 _Z_ 9XZcabXbb_Yb_ b9ZYZ0 _YX00bXZ_9 Y99Y19cb1 X c11_ cYabZY9YYYX9_1 cX9910_aaYbc_c Z9_X9Zcc 9_aa Ycabc9 XZ_1Zba1 1XYXc_90_11 XcY9_; dir

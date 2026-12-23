@@ -15,10 +15,12 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <sys/resource.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
+#include <sys/time.h>
 #include <sys/types.h>
 #if __has_include(<utmpx.h>)
 #include <utmpx.h>
@@ -26,6 +28,7 @@
 #endif
 #ifdef __APPLE__
 #include <mach/mach.h>
+#include <mach/mach_time.h>
 #include <mach/processor_info.h>
 #include <sys/sysctl.h>
 #else
@@ -245,8 +248,66 @@ static int l_dmesg(lua_State *L) {
     if (n < 0 || (n == 0 && errno)) return fail(L, errno ? errno : EPERM);
     lua_pushlstring(L, b, (size_t)n); return 1;
 }
+/* more_task(pid) -> seconds of processor time, resident bytes, virtual bytes, running threads, priority; nothing when the process has gone */
+static int l_task(lua_State *L) {
+#ifdef __APPLE__
+    struct { uint64_t virtual_size, resident_size, user, system, threads_user, threads_system; int32_t policy, faults, pageins, cow, sent, received, mach, unix_, csw, threads, running, priority; } t;
+    static mach_timebase_info_data_t base; if (!base.denom) mach_timebase_info(&base);
+    if (moc_root_proc(0, (int)luaL_checkinteger(L, 1), 4 /* PROC_PIDTASKINFO */, 0, &t, (int)sizeof t) < (int)sizeof t) return 0;
+    lua_pushnumber(L, (double)(t.user + t.system) * base.numer / base.denom / 1e9); lua_pushinteger(L, (lua_Integer)t.resident_size); lua_pushinteger(L, (lua_Integer)t.virtual_size); lua_pushinteger(L, t.running); lua_pushinteger(L, t.priority); return 5;
+#else
+    (void)L; return 0;
+#endif
+}
+/* more_sysctl(name) -> its value as sysctl(8) prints it | nil, message, errno; more_sysctl() -> array of all names. The kernel tells the kind and the format of each value. */
+static int l_sysctl(lua_State *L) {
+#ifdef __APPLE__
+    int mib[CTL_MAXNAME], q[CTL_MAXNAME + 2]; size_t n = CTL_MAXNAME;
+    if (lua_isnoneornil(L, 1)) {
+        size_t len = 1; int k = 0; q[0] = 0; q[1] = 2; q[2] = 1; lua_newtable(L);
+        while (k < 8000) {
+            int next[CTL_MAXNAME]; size_t size = sizeof next; char name[512]; size_t nl = sizeof name;
+            if (sysctl(q, (u_int)len + 2, next, &size, NULL, 0)) break;
+            len = size / sizeof(int); memcpy(q + 2, next, size); q[1] = 1;
+            int bad = sysctl(q, (u_int)len + 2, name, &nl, NULL, 0); q[1] = 2; if (bad) break;
+            lua_pushstring(L, name); lua_rawseti(L, -2, ++k);
+        }
+        return 1;
+    }
+    if (sysctlnametomib(luaL_checkstring(L, 1), mib, &n)) return fail(L, errno);
+    struct { unsigned kind; char fmt[1020]; } how; size_t size = sizeof how; memset(&how, 0, sizeof how); q[0] = 0; q[1] = 4; memcpy(q + 2, mib, n * sizeof(int));
+    if (sysctl(q, (u_int)n + 2, &how, &size, NULL, 0)) return fail(L, errno);
+    if ((how.kind & 15) == CTLTYPE_NODE) return fail(L, EISDIR);
+    size = 0; if (sysctl(mib, (u_int)n, NULL, &size, NULL, 0)) return fail(L, errno);
+    size += size / 4 + 64; char *b = lua_newuserdatauv(L, size + 1, 0); if (sysctl(mib, (u_int)n, b, &size, NULL, 0)) return fail(L, errno); b[size] = 0;
+    const char *f = how.fmt; char t[400]; int u = f[0] && f[1] == 'U';
+    if ((how.kind & 15) == CTLTYPE_STRING || *f == 'A') { lua_pushlstring(L, b, strnlen(b, size)); return 1; }
+    if (*f == 'I' || *f == 'L' || *f == 'Q') {
+        size_t w = *f == 'I' ? 4 : 8; luaL_Buffer o; luaL_buffinit(L, &o); if (size && size < w) w = size;
+        for (size_t i = 0; w >= 4 && i + w <= size; i += w) {
+            int32_t v4 = 0; int64_t v8 = 0; memcpy(w == 4 ? (void *)&v4 : (void *)&v8, b + i, w);
+            if (w == 4) snprintf(t, sizeof t, u ? "%s%u" : "%s%d", i ? " " : "", v4); else snprintf(t, sizeof t, u ? "%s%llu" : "%s%lld", i ? " " : "", (long long)v8);
+            luaL_addstring(&o, t);
+        }
+        luaL_pushresult(&o); return 1;
+    }
+    if (!strcmp(f, "S,timeval") && size >= sizeof(struct timeval)) {
+        struct timeval v; memcpy(&v, b, sizeof v); time_t s = v.tv_sec; char d[40] = ""; ctime_r(&s, d); d[strcspn(d, "\n")] = 0;
+        snprintf(t, sizeof t, "{ sec = %lld, usec = %d } %s", (long long)v.tv_sec, (int)v.tv_usec, d);
+    } else if (!strcmp(f, "S,loadavg") && size >= sizeof(struct loadavg)) {
+        struct loadavg v; memcpy(&v, b, sizeof v); double k = v.fscale ? (double)v.fscale : 1; snprintf(t, sizeof t, "{ %.2f %.2f %.2f }", v.ldavg[0] / k, v.ldavg[1] / k, v.ldavg[2] / k);
+    } else if (!strcmp(f, "S,clockinfo") && size >= sizeof(struct clockinfo)) {
+        struct clockinfo v; memcpy(&v, b, sizeof v); snprintf(t, sizeof t, "{ hz = %d, tick = %d, tickadj = %d, profhz = %d, stathz = %d }", v.hz, v.tick, v.tickadj, v.profhz, v.stathz);
+    } else if (!strcmp(f, "S,xsw_usage") && size >= sizeof(struct xsw_usage)) {
+        struct xsw_usage v; memcpy(&v, b, sizeof v); double m = 1048576; snprintf(t, sizeof t, "total = %.2fM  used = %.2fM  free = %.2fM %s", (double)v.xsu_total / m, (double)v.xsu_used / m, (double)v.xsu_avail / m, v.xsu_encrypted ? " (encrypted)" : "");
+    } else { lua_pushnil(L); lua_pushliteral(L, "opaque"); lua_pushinteger(L, 0); return 3; }
+    lua_pushstring(L, t); return 1;
+#else
+    return fail(L, ENOSYS);
+#endif
+}
 void moc_std_more(lua_State *L) {
     static const luaL_Reg fns[] = {{"more_attr", l_attr}, {"more_conf", l_conf}, {"more_memory", l_memory}, {"more_load", l_load}, {"more_pset", l_pset}, {"more_users", l_users}, {"more_login", l_login},
-        {"more_groups", l_groups}, {"more_account", l_account}, {"more_prio", l_prio}, {"more_host", l_host}, {"more_dmesg", l_dmesg}, {NULL, NULL}};
+        {"more_groups", l_groups}, {"more_account", l_account}, {"more_prio", l_prio}, {"more_host", l_host}, {"more_dmesg", l_dmesg}, {"more_sysctl", l_sysctl}, {"more_task", l_task}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 }

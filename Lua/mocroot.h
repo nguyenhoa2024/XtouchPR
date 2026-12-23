@@ -23,7 +23,7 @@ int moc_root_as_app(int on);                                 /* this thread does
 int moc_root_ready(void);                                    /* 1 = this thread's refused calls are repeated by a helper that is root */
 int moc_root_kill(pid_t pid, int sig);                       /* kill, repeated by the helper on EPERM; pid -1 goes to the helper at once */
 int moc_root_priority(int which, id_t who, int value);       /* setpriority, repeated by the helper */
-/* libproc about a process of another user: kind 0 proc_pidinfo(pid, flavor, arg), 1 proc_pidfdinfo(pid, arg = descriptor, flavor), 2 proc_pid_rusage(pid, flavor), 3 proc_kmsgbuf. Returns what they return
+/* libproc about a process of another user: kind 0 proc_pidinfo(pid, flavor, arg), 1 proc_pidfdinfo(pid, arg = descriptor, flavor), 2 proc_pid_rusage(pid, flavor), 3 proc_kmsgbuf, 4 KERN_PROCARGS2. Returns what they return
    (0 or less: nothing). At most 60,000 bytes come from the helper. Apple only. */
 int moc_root_proc(int kind, int pid, int flavor, uint64_t arg, void *out, int size);
 int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size);        /* without the helper */

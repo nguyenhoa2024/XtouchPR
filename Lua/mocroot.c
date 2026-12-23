@@ -22,6 +22,9 @@ extern int setxattr(const char *path, const char *name, const void *value, size_
 #define XA_LIST(p, b, n) llistxattr(p, b, n)
 #define XA_REMOVE(p, k) lremovexattr(p, k)
 #endif
+#ifdef __APPLE__
+#include <sys/sysctl.h>
+#endif
 #include "mocpath.h"
 #include "mocroot.h"
 /* This file calls the system itself. */
@@ -270,6 +273,11 @@ extern int proc_pid_rusage(int pid, int flavor, void *out);
 int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
     if (kind == 2) return proc_pid_rusage(pid, flavor, out) ? -1 : size;
     if (kind == 3) { int (*messages)(void *, uint32_t); *(void **)&messages = dlsym(RTLD_DEFAULT, "proc_kmsgbuf"); if (!messages) { errno = ENOTSUP; return -1; } return messages(out, (uint32_t)size); }
+    if (kind == 4) {                                         /* the kernel says "invalid" for a process of another user */
+        int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}; size_t n = (size_t)size; if (!sysctl(mib, 3, out, &n, NULL, 0)) return (int)n;
+        if (errno == EINVAL) errno = EPERM;
+        return -1;
+    }
     return kind ? proc_pidfdinfo(pid, (int)arg, flavor, out, size) : proc_pidinfo(pid, flavor, arg, out, size);
 }
 #else
