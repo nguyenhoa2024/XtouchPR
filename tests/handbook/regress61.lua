@@ -55,7 +55,7 @@ for _, a in ipairs { 0 / 0, 1 / 0 } do bad('rotate', 'hữu hạn', cv.rotate, i
 local function flat(c) local v = image.new(40, 40) v:replace_color(0, 0xFF000000 | c) return v end
 for _, p in ipairs { { 0, 0x00008C }, { 0, 0x320000 }, { 0xFF3B30, 0xFF2D55 } } do local a, b = flat(p[1]), flat(p[1]) for y = 10, 29 do for x = 10, 29 do b:set_color(x, y, p[2]) end end eq(#a:cv_compare_image(b), 1, ('%06x'):format(p[2])) end
 local _, vis = flat(0):cv_compare_image((function() local b = flat(0) for y = 10, 29 do for x = 10, 29 do b:set_color(x, y, 0xFFFFFF) end end return b end)(), { should_visualize = true }) eq(select(2, vis:get_color(0, 0)), 255, 'nền ảnh minh hoạ')
-eq(getmetatable(icon), 'image_object', 'metatable khoá')
+eq(getmetatable(icon).__name, 'image_object', 'the method table, not the real metatable')
 
 -- while closing: __gc at the end of a script can read files and the shared store; new images are refused (checked in tests/handbook.c)
 _G.r61 = setmetatable({}, { __gc = function() local ok = pcall(image.new, 100, 100) file.write(dir .. 'gc', tostring(file.read(dir .. 'tep')) .. tostring(ok)) end })

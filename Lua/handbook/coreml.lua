@@ -50,12 +50,17 @@ local ALPHA = { ignore = 0, white = 1, black = 2, premultiply = 3 }
 local function choose(o, k, set, d) local v = o[k] if v == nil then v = d end local r = set[type(v) == 'string' and v:lower() or v] if r == nil then fail('tuỳ chọn %s không hợp lệ: %s', k, tostring(v)) end return r, v end
 local function color(v) if v == nil then return { 0, 0, 0 } elseif type(v) == 'table' then return v end v = integer(v, 'pad_color') return { v >> 16 & 255, v >> 8 & 255, v & 255 } end
 local function is_image(v) return type(v) == 'userdata' and not is_tensor(v) and E.is_image(v) end
-local function image_tensor(img, o, ort, default)
+-- A matrix of image.cv in place of a picture: blue, green, red there; amounts that are no bytes are cut to bytes.
+local function picture(v)
+  if type(v) ~= 'userdata' or is_image(v) or is_tensor(v) then return v end local cv = require 'image.cv' if not cv.is(v) then return v end
+  return (v:depth() == 'uint8' and v or v:convert_to('uint8')):to_image()
+end
+local function image_tensor(img, o, ort)
   o = options(o)
   if not is_image(img) then fail('đối số 1 phải là ảnh') end
   local sw, sh = img:size() local c = o.crop or {}
   local x, y, w, h = c.x or c[1] or 0, c.y or c[2] or 0, c.width or c.w or c[3], c.height or c.h or c[4] w, h = w or sw - x, h or sh - y
-  local W, H = integer(o.width or w, 'width'), integer(o.height or h, 'height')
+  local W, H = integer(o.width or sw, 'width'), integer(o.height or sh, 'height')                      -- a region without a size of its own is drawn as large as the whole picture
   local mode = o.resize_mode or 'stretch' local corner = o.letterbox_mode or 'center'
   if mode == 'top_left_letterbox' then mode, corner = 'letterbox', 'top_left' end
   if corner == 'topleft' then corner = 'top_left' end
@@ -67,14 +72,15 @@ local function image_tensor(img, o, ort, default)
     if mode == 'center_crop' then rw, rh = math.max(rw, W), math.max(rh, H) else rw, rh = math.min(rw, W), math.min(rh, H) end
     if mode == 'center_crop' or corner ~= 'top_left' then ox, oy = (W - rw) // 2, (H - rh) // 2 end
   elseif mode ~= 'stretch' then fail('resize_mode không hợp lệ: %s', tostring(mode)) end
-  local place, layout = choose(o, 'layout', LAYOUT, default or 'nchw') local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb')
-  local t = N.from_image(img, { cx = x, cy = y, cw = w, ch = h, rw = rw, rh = rh, ox = ox, oy = oy, w = W, h = H, nearest = o.interpolation == 'nearest', alpha = choose(o, 'alpha_mode', ALPHA, 'ignore'),
+  local place, layout = choose(o, 'layout', LAYOUT, 'nchw') local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb')
+  local fw, fh = rw, rh if mode == 'center_crop' then fw, fh = w * ratio, h * ratio end                -- scaled by the ratio itself, placed by whole pixels
+  local t = N.from_image(img, { cx = x, cy = y, cw = w, ch = h, rw = fw, rh = fh, ox = ox, oy = oy, w = W, h = H, nearest = o.interpolation == 'nearest', alpha = choose(o, 'alpha_mode', ALPHA, 'ignore'),
     chw = chw, bgr = order == 'bgr', gray = order == 'gray', pad = color(o.pad_color), scale = number(o, 'scale', 1), mean = o.mean, std = o.std }, o.data_type or o.type, ort)
   if o.interpolation ~= nil and o.interpolation ~= 'nearest' and o.interpolation ~= 'bilinear' then fail('interpolation không hợp lệ: %s', tostring(o.interpolation)) end
   if with_batch or o.add_batch then t = N.unsqueeze(t, 1) end
-  local sx, sy = rw / w, rh / h
+  local sx, sy = fw / w, fh / h
   return t, { src_width = sw, src_height = sh, crop_x = x, crop_y = y, crop_width = w, crop_height = h, dst_width = W, dst_height = H, resized_width = rw, resized_height = rh, scale_x = sx, scale_y = sy, ratio = ratio or math.min(sx, sy),
-    offset_x = ox, offset_y = oy, pad_left = math.max(ox, 0), pad_top = math.max(oy, 0), pad_right = math.max(W - rw - ox, 0), pad_bottom = math.max(H - rh - oy, 0), resize_mode = mode, letterbox_mode = corner, layout = layout, channel_order = oname }
+    offset_x = ox, offset_y = oy, pad_left = math.max(ox, 0), pad_top = math.max(oy, 0), pad_right = math.max(W - rw - ox, 0), pad_bottom = math.max(H - rh - oy, 0), resize_mode = mode, letterbox_mode = mode == 'letterbox' and corner or 'stretch', layout = layout, channel_order = oname }
 end
 local function batch(list) return N.concat(list, 1, #shape_of(list[1]) < 4) end                -- đã có chiều batch thì nối, chưa có thì xếp chồng
 local function images_tensor(images, o, ort)
@@ -371,10 +377,14 @@ local function build(ort)
   T.clamp = safe(function(self, lo, hi) return N.unary('clamp', self, lo, hi) end)
   T.sigmoid, T.exp, T.matmul = safe(function(self) return N.unary('sigmoid', self) end), safe(function(self) return N.unary('exp', self) end), safe(N.matmul)
   for _, op in ipairs { 'sum', 'mean', 'max', 'min', 'argmax' } do T[op] = safe(function(self, d) return N.reduce(op, self, d) end) end
-  for _, op in ipairs { 'softmax', 'normalize' } do T[op] = safe(function(self, d) return N.soft(op, self, d) end) end
+  for _, op in ipairs { 'softmax', 'normalize' } do T[op] = safe(function(self, d)                   -- without an axis: onnxruntime takes the last one, coreml the whole array (measured on the original)
+    if ort or d ~= nil or #shape_of(self) < 2 then return N.soft(op, self, d) end return N.reshape(N.soft(op, N.reshape(self, { -1 }), 1), shape_of(self)) end) end
   T.topk = safe(function(self, k, d) local v, i = N.sort(self, d, true, integer(k, 'k')) return { values = v, indices = i } end)
   T.sort = safe(function(self, d, down) local v, i = N.sort(self, d, down) if ort then return { values = v, indices = i } end return v end)
-  T.to_cv_mat = safe(function(self, o) return tensor_image(self, o) end)
+  T.to_cv_mat = safe(function(self, o)                                                               -- matrix with the values as they are, colours turned to blue, green, red; [batch,] channels first unless the layout says otherwise
+    o = options(o) local t, s = self, shape_of(self) if #s == 4 then t = N.select(t, 1, o.batch_index or 1) s = shape_of(t) elseif #s == 2 then s = { 1, s[1], s[2] } end if #s ~= 3 then fail('chỉ nhận tensor 2, 3 hoặc 4 chiều') end
+    local chw = s[1] == 1 or s[1] == 3 or s[1] == 4 if o.layout then chw = (choose(o, 'layout', LAYOUT))[1] end local c, h, w = s[1], s[2], s[3] if not chw then h, w, c = s[1], s[2], s[3] end
+    return require('image.cv')._of(h, w, c, N.table(t), chw, choose(o, 'channel_order', ORDER, 'rgb') ~= 'bgr') end)
   if not ort then
     T.clip_boxes, T.xywh_to_xyxy, T.xyxy_to_xywh, T.reshape_keypoints, T.clip_keypoints = safe(clip_boxes), safe(xywh_to_xyxy), safe(xyxy_to_xywh), safe(reshape_keypoints), safe(clip_keypoints)
     T.scale_points = safe(function(self, m, o) return scale_points(self, m, o, false) end)
@@ -397,7 +407,7 @@ local function build(ort)
   M.scale_points, M.scale_keypoints = safe(function(p, m, o) return scale_points(p, m, o, false) end), safe(function(p, m, o) return scale_points(p, m, o, true) end)
   M.ctc_greedy_decode, M.sample_logits = safe(ctc), safe(sample)
   M.tensor_from_image, M.tensor_from_images, M.image_from_tensor = safe(function(i, o) return image_tensor(i, o, ort) end), safe(function(i, o) return images_tensor(i, o, ort) end), safe(tensor_image)
-  M.tensor_from_cv_mat = safe(function(i, o) return (image_tensor(i, o, ort, 'hwc')) end)
+  M.tensor_from_cv_mat = safe(function(i, o) return (image_tensor(picture(i), o, ort)) end)
   M.tensor_from_quad, M.tensor_from_quads = safe(function(i, q, o) return quad_tensor(i, q, o, ort) end), safe(function(i, q, o) return quads_tensor(i, q, o, ort) end)
   return M
 end

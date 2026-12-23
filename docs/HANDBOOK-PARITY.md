@@ -428,7 +428,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`image:destroy`](https://xxtouch.app/docs/handbook/image/imagem_destroy) | ĐÃ LÀM |  |
 | [`image:draw_image`](https://xxtouch.app/docs/handbook/image/imagem_draw_image) | ĐÃ LÀM |  |
 | [`image:find_color`](https://xxtouch.app/docs/handbook/image/imagem_find_color) | ĐÃ LÀM |  |
-| [`image:find_image`](https://xxtouch.app/docs/handbook/image/imagem_find_image) | ĐÃ LÀM | UNVERIFIED: công thức độ tin cậy; tài liệu chỉ ghi dùng module image.cv nên lấy TM_CCOEFF_NORMED của OpenCV. `find_all`: các vị trí chồng nhau quá nửa mẫu gộp thành một, tối đa 1000 kết quả |
+| [`image:find_image`](https://xxtouch.app/docs/handbook/image/imagem_find_image) | ĐÃ LÀM | Đo trên bản gốc 2026-12-23: độ tin cậy `100·(1 − 2·D/√(Et·Ei))` trên 4 kênh kể cả alpha, có `mask` thì `100·C/√(Et·Ei)`; `find_all`: gộp chỗ chồng nhau quá 1/10 (IoU), tốt nhất trước. `downscale`: vị trí trả về chính xác hơn bản gốc |
 | [`image:get_color`](https://xxtouch.app/docs/handbook/image/imagem_get_color) | ĐÃ LÀM | Điểm bán trong suốt: màu đã nhân alpha như tài liệu; `img:pixel` (mở rộng) trả màu gốc |
 | [`image:is_colors`](https://xxtouch.app/docs/handbook/image/imagem_is_colors) | ĐÃ LÀM |  |
 | [`image:jpeg_data`](https://xxtouch.app/docs/handbook/image/imagem_jpeg_data) | ĐÃ LÀM |  |
@@ -725,7 +725,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
 | [`screen.find_color`](https://xxtouch.app/docs/handbook/screen/screen.find_color-co) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
-| [`screen.find_image`](https://xxtouch.app/docs/handbook/screen/screen.find_image) | MỘT PHẦN | UNVERIFIED: công thức độ tin cậy; tài liệu chỉ ghi dùng module image.cv nên lấy TM_CCOEFF_NORMED của OpenCV. `find_all`: các vị trí chồng nhau quá nửa mẫu gộp thành một, tối đa 1000 kết quả. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
+| [`screen.find_image`](https://xxtouch.app/docs/handbook/screen/screen.find_image) | MỘT PHẦN | Đo trên bản gốc 2026-12-23: độ tin cậy `100·(1 − 2·D/√(Et·Ei))` trên 4 kênh kể cả alpha, có `mask` thì `100·C/√(Et·Ei)`; `find_all`: gộp chỗ chồng nhau quá 1/10 (IoU), tốt nhất trước. `downscale`: vị trí trả về chính xác hơn bản gốc. Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.get_color`](https://xxtouch.app/docs/handbook/screen/screen.get_color) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.get_color_rgb`](https://xxtouch.app/docs/handbook/screen/screen.get_color_rgb) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |
 | [`screen.image`](https://xxtouch.app/docs/handbook/screen/screen.image) | MỘT PHẦN | Khung hình lấy từ cửa sổ của XtouchPR, hoặc từ ghi màn hình ReplayKit khi bật phần mở rộng; không đọc được màn hình ứng dụng khác khi chưa bật |

@@ -70,13 +70,15 @@ static int k_new(lua_State *L){ mat_new(L,(int)luaL_checkinteger(L,1),(int)luaL_
 static int k_info(lua_State *L){ Mat *m=mat(L,1); lua_pushinteger(L,m->rows); lua_pushinteger(L,m->cols); lua_pushinteger(L,m->ch); lua_pushstring(L,TYPE[m->type]); return 4; }
 static int k_get(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_optinteger(L,4,0); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return 0; double v=get_at(m,(int)y,(int)x,(int)c); if(m->type<F32) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); return 1; }
 static int k_set(lua_State *L){ Mat *m=mat(L,1); lua_Integer y=luaL_checkinteger(L,2), x=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4); if(y<0 || x<0 || c<0 || y>=m->rows || x>=m->cols || c>=m->ch) return luaL_error(L,"cv.mat: index out of range"); set_at(m,(int)y,(int)x,(int)c,luaL_checknumber(L,5)); return 0; }
-static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); memcpy(m->data,p,bytes_of(m)); lua_pushvalue(L,-2); return 1; }
-static int k_to_image(lua_State *L){                                        /* 1 channel -> gray, 3 -> RGB, 4 -> RGBA; other types are limited to 0..255 */
+static int k_from_image(lua_State *L){ Img *im=moc_img_live(L,1); if(im->w<1 || im->h<1) return luaL_error(L,"image.cv: empty image"); Mat *m=mat_new(L,im->h,im->w,4,U8); im=moc_img_live(L,1); const unsigned char *p=moc_img_multiplied(L,im); unsigned char *d=m->data; for(size_t n=(size_t)im->w*(size_t)im->h;n--;p+=4,d+=4){ d[0]=p[2]; d[1]=p[1]; d[2]=p[0]; d[3]=p[3]; } lua_pushvalue(L,-2); return 1; }      /* blue, green, red, alpha, as in the original */
+static int k_to_image(lua_State *L){                                        /* 1 channel -> gray, 3: blue green red, 4: with alpha. Whole numbers: amount, limited to 255; fractions: smallest value 0, largest 255 */
     Mat *m=mat(L,1); if(m->ch!=1 && m->ch!=3 && m->ch!=4) return luaL_error(L,"image.cv.to_image: 1, 3 or 4 channels expected, got %d",m->ch);
     unsigned char *d=moc_img_create(L,m->cols,m->rows); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); int at=lua_gettop(L); m=mat(L,1);
-    double *v=room(L,(size_t)m->cols*(size_t)m->ch); Mat b={1,m->cols,m->ch,U8,NULL}; unsigned char *line=(unsigned char*)lua_newuserdatauv(L,(size_t)m->cols*(size_t)m->ch,0); b.data=line;
-    for(int y=0;y<m->rows;y++){ const unsigned char *s=m->data+(size_t)y*(size_t)m->cols*(size_t)m->ch; if(m->type!=U8){ get_row(m,y,v); put_row(&b,0,v); s=line; }
-        for(int x=0;x<m->cols;x++,s+=m->ch,d+=4){ if(m->ch==1) d[0]=d[1]=d[2]=s[0]; else { d[0]=s[0]; d[1]=s[1]; d[2]=s[2]; } d[3]=m->ch==4?s[3]:255; } }
+    size_t n=(size_t)m->cols*(size_t)m->ch; double *v=room(L,n), lo=INFINITY, hi=-INFINITY; Mat b={1,m->cols,m->ch,U8,NULL}; unsigned char *line=(unsigned char*)lua_newuserdatauv(L,n,0); b.data=line;
+    if(m->type>=F32){ for(int y=0;y<m->rows;y++){ get_row(m,y,v); for(size_t i=0;i<n;i++){ if(v[i]<lo) lo=v[i]; if(v[i]>hi) hi=v[i]; } } }
+    double k=hi>lo?255/(hi-lo):0;
+    for(int y=0;y<m->rows;y++){ const unsigned char *s=m->data+(size_t)y*n; if(m->type!=U8){ get_row(m,y,v); for(size_t i=0;i<n;i++) v[i]=m->type>=F32?(v[i]-lo)*k:v[i]; put_row(&b,0,v); s=line; }
+        for(int x=0;x<m->cols;x++,s+=m->ch,d+=4){ if(m->ch==1) d[0]=d[1]=d[2]=s[0]; else { d[0]=s[2]; d[1]=s[1]; d[2]=s[0]; } d[3]=m->ch==4?s[3]:255; } }
     lua_settop(L,at); Img *im=(Img*)lua_touserdata(L,at); if(m->ch==4) moc_img_unmultiply(im->rgba,im->w,im->h); return 1;
 }
 static int k_convert(lua_State *L){ Mat *m=mat(L,1); int t=type_arg(L,2,m->type); double a=luaL_optnumber(L,3,1), b=luaL_optnumber(L,4,0); int mag=lua_toboolean(L,5); Mat *o=mat_new(L,m->rows,m->cols,m->ch,t); size_t n=(size_t)m->cols*(size_t)m->ch; double *v=room(L,n);
@@ -235,9 +237,11 @@ static int k_clahe(lua_State *L){                                           /* (
 }
 /* exact Euclidean distance to the nearest zero (lower envelope of parabolas), or the city block / chessboard one */
 static int k_distance(lua_State *L){
-    static const char *const T[]={"l2","l1","c",NULL}; Mat *m=mat(L,1); int t=luaL_checkoption(L,2,"l2",T), w=m->cols, h=m->rows; Mat *o=mat_new(L,h,w,1,F32); double *d=room(L,(size_t)w*(size_t)h), *row=room(L,(size_t)w*(size_t)m->ch); const double far=1e12;
+    static const char *const T[]={"l2","l1","c","l2_3",NULL}; Mat *m=mat(L,1); int t=luaL_checkoption(L,2,"l2",T), w=m->cols, h=m->rows; Mat *o=mat_new(L,h,w,1,F32); double *d=room(L,(size_t)w*(size_t)h), *row=room(L,(size_t)w*(size_t)m->ch); const double far=1e12;
     for(int y=0;y<h;y++){ get_row(m,y,row); for(int x=0;x<w;x++) d[(size_t)y*(size_t)w+(size_t)x]=row[x*m->ch]==0?0:far; }
-    if(t){ for(int pass=0;pass<2;pass++) for(int i=0;i<h;i++) for(int j=0;j<w;j++){ int y=pass?h-1-i:i, x=pass?w-1-j:j, s=pass?1:-1; double *q=d+(size_t)y*(size_t)w+x, v=*q; int up=y+s>=0 && y+s<h, si=x+s>=0 && x+s<w; if(up) v=fmin(v,q[s*w]+1); if(si) v=fmin(v,q[s]+1); if(t==2){ if(up && si) v=fmin(v,q[s*w+s]+1); if(up && x-s>=0 && x-s<w) v=fmin(v,q[s*w-s]+1); } *q=v; } }
+    if(t==3){ const double A=0.955, B=1.3693; for(int pass=0;pass<2;pass++) for(int i=0;i<h;i++) for(int j=0;j<w;j++){                 /* 3 x 3 mask, OpenCV's approximation of the distance */
+        int y=pass?h-1-i:i, x=pass?w-1-j:j, s=pass?1:-1; double *q=d+(size_t)y*(size_t)w+x, v=*q; int up=y+s>=0 && y+s<h, l=x>0, r=x<w-1; if(up){ v=fmin(v,q[s*w]+A); if(l) v=fmin(v,q[s*w-1]+B); if(r) v=fmin(v,q[s*w+1]+B); } if(pass?r:l) v=fmin(v,q[s]+A); *q=v; } }
+    else if(t){ for(int pass=0;pass<2;pass++) for(int i=0;i<h;i++) for(int j=0;j<w;j++){ int y=pass?h-1-i:i, x=pass?w-1-j:j, s=pass?1:-1; double *q=d+(size_t)y*(size_t)w+x, v=*q; int up=y+s>=0 && y+s<h, si=x+s>=0 && x+s<w; if(up) v=fmin(v,q[s*w]+1); if(si) v=fmin(v,q[s]+1); if(t==2){ if(up && si) v=fmin(v,q[s*w+s]+1); if(up && x-s>=0 && x-s<w) v=fmin(v,q[s*w-s]+1); } *q=v; } }
     else { int most=w>h?w:h; double *f=room(L,(size_t)most), *z=room(L,(size_t)most+1), *g=room(L,(size_t)most); int *v=(int*)lua_newuserdatauv(L,sizeof(int)*(size_t)most,0);
         for(int pass=0;pass<2;pass++){ int lines=pass?h:w, n=pass?w:h; for(int i=0;i<lines;i++){ check_stop(L,i); double *p=pass?d+(size_t)i*(size_t)w:d+i; int step=pass?1:w; for(int k=0;k<n;k++) f[k]=p[(size_t)k*(size_t)step];
             int k=0; v[0]=0; z[0]=-far*far; z[1]=far*far; for(int q=1;q<n;q++){ double s; for(;;){ s=((f[q]+(double)q*q)-(f[v[k]]+(double)v[k]*v[k]))/(2.0*(q-v[k])); if(s>z[k] || !k) break; k--; } if(s<=z[k]) { v[0]=q; z[1]=far*far; k=0; continue; } k++; v[k]=q; z[k]=s; z[k+1]=far*far; }
@@ -258,9 +262,23 @@ static void sample(const Mat *m, double x, double y, int how, int b, const doubl
     for(int j=0;j<n;j++) for(int i=0;i<n;i++){ double f=wx[i]*wy[j]; if(f==0) continue; int X=border(x0+i,m->cols,b), Y=border(y0+j,m->rows,b); for(int c=0;c<ch;c++) o[c]+=f*(X<0 || Y<0?fill[c]:get_at(m,Y,X,c)); }
 }
 static int interp_arg(lua_State *L, int i){ static const char *const I[]={"nearest","linear","cubic","area","bilinear","lanczos4",NULL}; int k=luaL_checkoption(L,i,"linear",I); return k==4?1:k==5?2:k; }
+/* Bytes, linear: whole-number arithmetic with 11 bit weights and the rounding of OpenCV; exactly half the size: the average of four. */
+typedef struct { int at; short a, b; } ResizeWeight;
+static void resize_weights(ResizeWeight *w, int from, int to){
+    double step=(double)from/to; for(int i=0;i<to;i++){ float f=(float)((i+0.5)*step-0.5); int k=(int)floorf(f); f-=(float)k; if(k<0){ k=0; f=0; } if(k>=from-1){ k=from-1; f=0; } w[i].at=k; w[i].a=(short)lrintf((1.f-f)*2048); w[i].b=(short)lrintf(f*2048); }
+}
+static void resize_bytes(lua_State *L, const Mat *m, Mat *o, ResizeWeight *X, int *lines){
+    int w=o->cols, h=o->rows, ch=m->ch, sw=m->cols, n=w*ch; ResizeWeight *Y=X+w; resize_weights(X,sw,w); resize_weights(Y,m->rows,h);
+    if(sw==2*w && m->rows==2*h){ for(int y=0;y<h;y++){ const unsigned char *p=m->data+(size_t)(2*y)*(size_t)sw*(size_t)ch, *q=p+(size_t)sw*(size_t)ch; unsigned char *d=o->data+(size_t)y*(size_t)n; for(int x=0;x<w;x++,p+=2*ch,q+=2*ch) for(int c=0;c<ch;c++) *d++=(unsigned char)((p[c]+p[c+ch]+q[c]+q[c+ch]+2)>>2); } return; }
+    for(int y=0;y<h;y++){ check_stop(L,y); int *r0=lines, *r1=lines+n; unsigned char *d=o->data+(size_t)y*(size_t)n;
+        for(int k=0;k<2;k++){ int at=Y[y].at+k; if(at>=m->rows) at=m->rows-1; const unsigned char *p=m->data+(size_t)at*(size_t)sw*(size_t)ch; int *r=k?r1:r0;
+            for(int x=0;x<w;x++){ const unsigned char *a=p+X[x].at*ch, *b=X[x].at+1<sw?a+ch:a; for(int c=0;c<ch;c++) *r++=a[c]*X[x].a+b[c]*X[x].b; } }
+        for(int x=0;x<n;x++) d[x]=(unsigned char)((((Y[y].a*(r0[x]>>4))>>16)+((Y[y].b*(r1[x]>>4))>>16)+2)>>2); }
+}
 static int k_resize(lua_State *L){                                          /* (src, width, height, interpolation) */
     Mat *m=mat(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); int how=interp_arg(L,4); if(w<1 || h<1 || w>65535 || h>65535) return luaL_error(L,"image.cv.resize: invalid output size"); Mat *o=mat_new(L,(int)h,(int)w,m->ch,m->type);
     if(how==3 && m->type==U8){ int rc=moc_resize_area(m->data,m->cols,m->rows,o->data,(int)w,(int)h,m->ch); if(rc==2) return moc_img_stop_error(L); if(rc) return luaL_error(L,"image.cv: hết bộ nhớ"); return 1; }
+    if(how==1 && m->type==U8){ ResizeWeight *X=(ResizeWeight*)lua_newuserdatauv(L,sizeof *X*(size_t)(w+h),0); int *lines=(int*)lua_newuserdatauv(L,sizeof(int)*2*(size_t)w*(size_t)m->ch,0); resize_bytes(L,m,o,X,lines); lua_pop(L,2); return 1; }
     double sx=(double)m->cols/(double)w, sy=(double)m->rows/(double)h, *out=room(L,(size_t)w*(size_t)m->ch), none[64]={0};
     if(how==3 && (sx>1 || sy>1)){ int ch=m->ch; double *row=room(L,(size_t)m->cols*(size_t)ch);
         for(int y=0;y<h;y++){ check_stop(L,y); memset(out,0,(size_t)w*(size_t)ch*sizeof(double)); double a=y*sy, b=fmin(a+sy,m->rows); for(int r=(int)a;r<b;r++){ get_row(m,r,row); double f=fmin(b,r+1)-fmax(a,r); for(int x=0;x<w;x++){ double p=x*sx, q=fmin(p+sx,m->cols); for(int u=(int)p;u<q;u++){ double g=f*(fmin(q,u+1)-fmax(p,u)); for(int c=0;c<ch;c++) out[x*ch+c]+=g*row[u*ch+c]; } } } for(int x=0;x<w;x++){ double p=x*sx, all=(b-a)*(fmin(p+sx,m->cols)-p); for(int c=0;c<ch;c++) out[x*ch+c]/=all; } put_row(o,y,out); }
@@ -456,7 +474,7 @@ static const luaL_Reg K[] = {
     {"resize",k_resize}, {"warp",k_warp}, {"remap",k_remap}, {"turn",k_turn}, {"border",k_border}, {"concat",k_concat}, {"crop",k_crop}, {"pick",k_pick}, {"merge",k_merge}, {"insert",k_insert}, {"color",k_color},
     {"stats",k_stats}, {"nonzero",k_nonzero}, {"hist",k_hist}, {"reduce",k_reduce}, {"components",k_components}, {"contours",k_contours}, {"fill_polygons",k_fill_polygons}, {"line",k_line}, {"disc",k_disc}, {"flood",k_flood},
     {"match",k_match}, {"segments",k_segments}, {"corners",k_corners}, {"phase",k_phase}, {"min_rect",k_min_rect}, {NULL,NULL}};
-static int mat_tostring(lua_State *L){ Mat *m=(Mat*)luaL_checkudata(L,1,MAT_MT); if(m->data) lua_pushfstring(L,"cv.mat(2x%d %s)",m->ch,TYPE[m->type]); else lua_pushliteral(L,"cv.mat(destroyed)"); return 1; }      /* dimensions x channels: the original's text for a picture is "cv.mat(2x4 uint8)" */
+static int mat_tostring(lua_State *L){ Mat *m=(Mat*)luaL_checkudata(L,1,MAT_MT); if(m->data) lua_pushfstring(L,"cv.mat(%dx%dx%d %s)",m->cols,m->rows,m->ch,TYPE[m->type]); else lua_pushliteral(L,"cv.mat(destroyed)"); return 1; }
 /* -> table of kernels; methods for matrices are set by image_cv.lua through the table at "methods" */
 int moc_image_cv_kernels(lua_State *L){
     luaL_newlib(L,K); if(luaL_newmetatable(L,MAT_MT)){ lua_pushcfunction(L,mat_gc); lua_setfield(L,-2,"__gc"); lua_pushcfunction(L,mat_tostring); lua_setfield(L,-2,"__tostring"); lua_newtable(L); lua_pushvalue(L,-1); lua_setfield(L,-3,"__index"); lua_setfield(L,-3,"methods"); lua_pushliteral(L,MAT_MT); lua_setfield(L,-2,"__metatable"); }

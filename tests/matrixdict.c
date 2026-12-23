@@ -86,7 +86,7 @@ int main(void) {
     CHECK(md_find_word(d, fg, W, H, 80, "+", 1, bx, 8, &nb, NULL, NULL) == MD_FOUND && bx[0].x == 7 && bx[0].sim == 80, "sim 80: khớp, sim 80");
     fg[5 * W + 8] = 1; fg[4 * W + 7] = 1;            /* thừa 1 điểm ở góc */
     CHECK(md_find_word(d, fg, W, H, 100, "+", 1, bx, 8, &nb, NULL, NULL) == MD_NOTFOUND, "thừa 1 điểm: sim 100 không khớp");
-    CHECK(md_find_word(d, fg, W, H, 80, "+", 1, bx, 8, &nb, NULL, NULL) == MD_FOUND && bx[0].sim == 80, "thừa 1 điểm: sim 80 khớp");
+    CHECK(md_find_word(d, fg, W, H, 88, "+", 1, bx, 8, &nb, NULL, NULL) == MD_FOUND && bx[0].sim == 88, "one surplus point of nine cells: 88, as measured on the original");
     /* thứ tự quét: theo hàng, trên trước */
     memset(fg, 0, sizeof fg);
     draw(fg, W, 2, 9, PLUS, 3); draw(fg, W, 20, 1, PLUS, 3);

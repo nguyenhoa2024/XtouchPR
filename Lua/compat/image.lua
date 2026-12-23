@@ -29,12 +29,12 @@ IM.save_to_album_safe = IM.save_to_album
 
 -- OCR: Apple Vision answers for every engine name; tesseract and Paddle models are not part of the app.
 local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
-local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, bin) end end
+local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return self:ocr_text(t, name ~= 'apple' and bin or nil) end end
 IM.apple_ocr, IM.tess_ocr, IM.paddle_ocr = engine('apple'), engine('tesseract'), engine('paddle')
 do                                                                                              -- the model names of the other engines are no Vision languages
   local ocr = IM.ocr_text
   function IM.ocr_text(self, o, bin)
-    if type(o) == 'string' then o = LANG[o] or o elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang = LANG[o.lang] o = t end
+    if type(o) == 'string' and LANG[o] then o = { engine = 'text', lang = LANG[o] } elseif type(o) == 'table' and LANG[o.lang] then local t = {} for k, v in pairs(o) do t[k] = v end t.lang, t.engine = LANG[o.lang], o.engine or 'text' o = t end
     return ocr(self, o, bin)
   end
 end
@@ -42,18 +42,63 @@ end
 -- Vision requests (iOS/CompatImage.swift): (kind, image, options, second image) -> result table | nil, reason
 local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
 function IM.qr_scan(self) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
--- -> list of { {x=, y=} * 4 clockwise from the top left, confidence = }, the same list
-function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self, type(options) == 'table' and options or nil) if not r then return nil, e end return r.list, r.list end
--- -> x, y: how far the content of `other` is moved against this image
+-- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
+function IM.detect_rectangles(self, options) local r, e = ask('rectangles', self, type(options) == 'table' and options or nil) if not r then return nil, e end
+  local plain, detail = {}, {}
+  for i, q in ipairs(r.list) do
+    local a, b, c, d = q.points[1], q.points[2], q.points[3], q.points[4]                         -- clockwise from the top left
+    plain[i] = { a.x, a.y, b.x, b.y, d.x, d.y, c.x, c.y }
+    local l, t, u, v = math.min(a.x, b.x, c.x, d.x), math.min(a.y, b.y, c.y, d.y), math.max(a.x, b.x, c.x, d.x), math.max(a.y, b.y, c.y, d.y)
+    detail[i] = { payload = { table.unpack(plain[i]) }, confidence = q.confidence + 0.0, center = { (l + u) / 2, (t + v) / 2 }, bounding_box = { l, t, u, v } }
+  end return plain, detail end
+-- -> how this picture has to be moved to lie on `other`, as Vision counts: a, b, c, d, tx, ty of the transformation (y upwards), dx, dy the same distances
 function IM.apple_register_translation(self, other) if not is(other) then bad(1, nil, 'apple_register_translation', 'image_object', type(other) == 'nil' and 'no value' or type(other)) end
-  local r, e = ask('translation', self, nil, other) if not r then return nil, e end return r.x, r.y end
+  local r, e = ask('translation', self, nil, other) if not r then return nil, e end local w, h = other:size() local x, y = -r.x + 0.0, r.y + 0.0
+  return { a = 1.0, b = 0.0, c = 0.0, d = 1.0, tx = x, ty = y, dx = x, dy = y, confidence = 100.0, width = w, height = h } end
 
+-- ---------- matrix_dict, dm_* ----------
+do
+  local D, new, read = N.mdict_methods(), matrix_dict.new, file.read
+  function D:dump() local o = {} for i = 1, self:count() do o[i] = self:line(i) end return table.concat(o, '\n') end
+  function D:copy() local d = new() d:add_with_string(self:dump()) return d end
+  function D:add_with_dict(other) if not pcall(D.count, other) then bad(1, nil, 'add_with_dict', 'matrix_dict_object', other == nil and 'no value' or type(other)) end return (self:add_with_string(other:dump())) end
+  function D:add_with_file(path) if type(path) ~= 'string' then bad(1, nil, 'add_with_file', 'string', path == nil and 'no value' or type(path)) end local s = read(path) return s and (self:add_with_string(s)) or 0 end
+  function matrix_dict.load_file(path) if type(path) ~= 'string' then bad(1, nil, 'matrix_dict.load_file', 'string', path == nil and 'no value' or type(path)) end local s, e = read(path) if not s then return nil, ("cannot open file '%s': %s"):format(path, tostring(e)) end return matrix_dict.load_string(s) end
+  -- (dictionary, text[, similarity]) -> x, y, places: the text is looked for in what dm_ocr reads, over the ends of lines too. XtouchPR's own forms give the similarity or options second.
+  local find, ocr = IM.dm_find_str, IM.dm_ocr
+  function IM.dm_ocr(self, dict, sim, ...) if not tonumber(sim) then sim = nil end return ocr(self, dict, sim, ...) end
+  function IM.dm_find_str(self, dict, text, sim)
+    if type(text) ~= 'string' and text ~= nil then return find(self, dict, text, sim) end
+    local all, places = IM.dm_ocr(self, dict, sim) if not text or text == '' then return -1, -1, {} end
+    local at, line, spans = 1, nil, {} for i, p in ipairs(places) do if line and p.line ~= line then at = at + 1 end line = p.line spans[i] = { at, at + #p.word - 1 } at = at + #p.word end      -- one byte between lines
+    local a, b = all:find(text, 1, true) if not a then return -1, -1, {} end local hit = {} for i, p in ipairs(places) do if spans[i][2] >= a and spans[i][1] <= b then hit[#hit + 1] = p end end
+    if not hit[1] then return -1, -1, {} end return hit[1].x, hit[1].y, hit
+  end
+end
+
+-- find_image: argument errors in the original's words, for pictures and for the screen
+local function searched(fn, small, o, ...)
+  local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or type(v)), 4) end
+  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
+  if not is(small) then wrong(1, 'image', 'string.image', small) end
+  if type(o) == 'table' then
+    for _, k in ipairs { 'confidence_threshold', 'downscale' } do local v = o[k] if v ~= nil and not tonumber(v) then wrong(2, 'options.' .. k, 'opt.number.nil', v) end end
+    local m = o.mask if m ~= nil then
+      if not is(m) then error("bad argument #3 to 'cv_find_image' (field `mask` must be a image_object)", 3) end
+      local w, h = m:size() local a, b = small:size() if w ~= a or h ~= b then error("bad argument #3 to 'cv_find_image' (the mask image size must be exactly the same as the template image.)", 3) end end
+  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
+  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  return small
+end
 do
   local find = IM.find_image
-  function IM.find_image(self, small, ...)
-    if type(small) == 'string' then small = not small:find('%z') and image.load_file(small) or image.load_data(small) end
-    if not is(small) then bad(1, 'image', ':find_image', 'string.image', small == nil and 'no value' or type(small)) end
-    return find(self, small, ...)
+  local function two(x, y) if y == nil then return x end return x, y end                            -- without the confidence, or the list of find_all
+  function IM.find_image(self, small, ...) if select('#', ...) == 0 and is(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
+  -- (template[, options]) -> x, y, confidence of the best place, however bad it is
+  function IM.cv_find_image(self, small, o)
+    if type(o) ~= 'table' then o = nil end local w, h = self:size() local a, b = small:size() if w < a or h < b then return nil, 'cv_find_image: mẫu lớn hơn ảnh' end
+    if o then small = searched('cv_find_image', small, o) if not o.find_all then local t = {} for k, v in pairs(o) do t[k] = v end t.confidence_threshold = -1e9 o = t end end
+    return find(self, small, o or -1e9)
   end
 end
 
@@ -91,8 +136,11 @@ screen.capture2, screen.capture3 = screen.image, screen.image                   
 function screen.is_window_surface_fallback() return false end
 function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
 do
-  local find, unrotate = screen.find_image, screen.unrotate_xy
-  function screen.find_image(...) if type((...)) ~= 'string' and not is((...)) then bad(1, 'image', 'screen.find_image', 'string.image', kind(select('#', ...), 1, ...)) end return find(...) end
+  local find, unrotate = P.img_find_image, screen.unrotate_xy
+  function screen.find_image(...)
+    if select('#', ...) == 0 then bad(1, 'image', 'screen.find_image', 'string.image', 'no value') end
+    local small, frame = searched('screen.find_image', ...), screen.image() local x, y = find(frame, small, select(2, ...)) frame:destroy() if y == nil then return x end return x, y
+  end
   function screen.unrotate_xy(...)
     local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
     return unrotate(...)

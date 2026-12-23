@@ -4,7 +4,7 @@
 #include <stddef.h>
 #include "lua.h"
 #define IMG_MT  "image_object"                                              /* the name argument errors show, as in the original */
-typedef struct { int w, h; unsigned char *rgba; size_t accounted; int white_fg, opaque; } Img;      /* straight RGBA; opaque: every pixel is known to have alpha 255 */
+typedef struct { int w, h; unsigned char *rgba; size_t accounted; int dark_fg, opaque; } Img;      /* straight RGBA; opaque: every pixel is known to have alpha 255 */
 Img *moc_img_live(lua_State *L, int idx);                                    /* image that is not destroyed, or an argument error */
 unsigned char *moc_img_create(lua_State *L, int w, int h);                   /* pushes a new image; NULL = no memory (the pushed value is then empty). Checks size and budget, raises on a bad size */
 void moc_img_unmultiply(unsigned char *rgba, int w, int h);

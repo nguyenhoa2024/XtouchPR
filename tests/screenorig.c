@@ -162,7 +162,8 @@ int main(void){
         "end\n"
         "do local cap=screen.image() local pat=cap:crop(4,1,5,2)\n"   /* biên tính từ 0 */
         "  local fx,fy=screen.find_image(pat) assert(fx==4 and fy==1, 'object ảnh '..tostring(fx)..','..tostring(fy))\n"
-        "  fx,fy=screen.find_image(pat,100,0,0,4,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
+        "  fx,fy=screen.find_image(pat,100,0,0,3,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
+        "  fx,fy=screen.find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'one pixel over the region, as in the original')\n"
         "  fx,fy=screen.find_image(pat,100,4,1,5,2) assert(fx==4 and fy==1, 'vùng vừa khít')\n"
         "  local blue=image.new(1,1) blue:set_color(0,0,0x0000F0)\n"
         "  fx,fy=screen.find_image(blue,100) assert(fx==-1)\n"
@@ -242,7 +243,7 @@ int main(void){
         "assert(screen.ocr_text({1,3,1,3})=='OCR 1x1 0000FF')\n"
         "assert(screen.ocr_text():sub(1,7)=='OCR 6x4')\n"
         "assert(screen.ocr_text(-5,-5,99,99):sub(1,7)=='OCR 6x4')\n"
-        "do local a,e=screen.ocr_text(5,3,4,1) assert(a==nil and e:find('rỗng',1,true)) end\n"
+        "do local a,e=screen.ocr_text(5,3,4,1) assert(a=='' and #e==0 and e.text=='') end\n"
         /* webview dạng bảng gốc (showUI.lua): pixel -> point (scale 3 ở hoststub), id mặc định, ẩn khi 0 */
         "do assert(webview.show{x=300,y=600,width=0,height=0,alpha=0}==true)\n"                 /* chưa có view: chỉ khung -> no-op */
         "  assert(webview.show{html='<b>x</b>',x=30,y=60,width=300,height=600,alpha=1}==true)\n"  /* tạo #1 */

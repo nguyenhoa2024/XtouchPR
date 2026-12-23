@@ -13,9 +13,9 @@ function touch.on(x, y)
   function t:step_len(n) self.len = n return self end function t:step_delay() return self end
   function t:move(a, b) note('move', self.id, a, b, self.len) return self end function t:off(a, b) note('off', self.id, a, b) return self end return t
 end
-eq(select('#', touchDown(10, 20)), 0) touchMove(11, 21) touchUp(12, 22) eq(told(), 'on 1 10 20; move 1 11 21 0; off 1 12 22')
+eq(touchDown(10, 20), 1) eq(touchMove(11, 21), 1) touchUp(12, 22) eq(told(), 'on 1 10 20; move 1 11 21 0; off 1 12 22')
 touchDown(1, 10, 20) touchDown(2, 30, 40) touchMove(1, 11, 21) touchUp(2) touchUp(1, 11, 21) eq(told(), 'on 2 10 20; on 3 30 40; move 2 11 21 0; off 3 nil nil; off 2 11 21')
-touchMove(5, 1, 1) touchUp(1, 1) touchUp() eq(told(), '')                      -- no such finger: nothing happens
+touchMove(5, 1, 1) touchUp(1, 1) eq(touchUp(), 1) eq(told(), '')                      -- no such finger: nothing happens
 touchDown(3, 1, 2) touchDown(3, 5, 6) touchUp(3) eq(told(), 'on 4 1 2; off 4 nil nil; on 5 5 6; off 5 nil nil')
 for _, f in ipairs { touchDown, touchMove, tap, moveTo, randomTap, moveTowards, moveZoomIn } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1 to '?' (number expected, got no value)", e) end
 tap(100, 200) tap(100, 200, 80, '1.png', 1) tap(100, 200, { ms = 5 }) eq(told(), 'on 6 100 200; off 6 nil nil; on 7 100 200; off 7 nil nil; on 8 100 200; off 8 nil nil')
