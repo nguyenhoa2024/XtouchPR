@@ -52,7 +52,7 @@ check('message server', function() local c = 'com.xtouchpr.ax-check' cpdistribut
   local r = cpdistributed_messaging_center_send_message_and_receive_reply(c, 'ask', { n = 41 }) cpdistributed_messaging_center_stop_server(c) return r and r.answer == 42, r and r.answer or 'no reply' end)
 
 check('switches as before', function() local now = switches() return now == before, now end)
--- Our own process answers on the main thread. Last, because this has never run on a phone: if the output ends after the next line, that is what failed.
+-- Our own windows are read with UIKit instead of AXRuntime. Last: if the output ends after the next line, that is what failed.
 say('INFO now our own application')
 app.run(app.bid()) sys.msleep(1500)
 check('elements of our own application', function() local l, e, why = U.list_text_elements({ pid = sys.getpid() }) return l and #l > 0 and #l .. ' elements', tostring(e) .. ' / ' .. tostring(why) end)
