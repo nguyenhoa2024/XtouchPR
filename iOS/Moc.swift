@@ -117,6 +117,7 @@ struct MocApp: App {
     // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
     init() {
+        HomeAccess.take = { moc_fs_take($0, AppScope.documents.path) == 1 }
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
@@ -293,7 +294,10 @@ struct LicenseView: View {
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
         // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
-        .onChange(of: active) { _ in reconcileScheduler() }
+        .onChange(of: active) { now in
+            if now { Startup.shared.later { moc_root_begin() } }                                    // a script that comes first starts it itself
+            reconcileScheduler()
+        }
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.

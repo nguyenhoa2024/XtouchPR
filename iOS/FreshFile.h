@@ -25,7 +25,7 @@ static const char *fresh_follow(const char *path, char *buf, size_t cap){
     return NULL;
 }
 static FILE *fresh_open(FreshFile *x, const char *path){                    /* NULL = không mở được, hoặc đích có sẵn mà không phải tệp thường. Giữ quyền của tệp đang có */
-    char pm[MOC_PATH_MAX]; path = moc_path_map(path,pm);                     /* access() below has no wrapper */
+    char pm[MOC_PATH_MAX]; path = moc_path_map(path,pm);
     struct stat st; FILE *f = NULL; mode_t mode = 0644; x->real = x->temp = NULL;
     if(!stat(path,&st)){ if(!S_ISREG(st.st_mode) || access(path,W_OK)) return NULL; mode = st.st_mode & 07777; x->real = realpath(path,NULL); }
     char target[4096];
@@ -39,9 +39,9 @@ static FILE *fresh_open(FreshFile *x, const char *path){                    /* N
     size_t dir = (size_t)(strrchr(x->real,'/')-x->real)+1; int fd = -1;
     if((x->temp = malloc(dir+16))){
         memcpy(x->temp,x->real,dir); memcpy(x->temp+dir,".moctmpXXXXXX",14);
-        if((fd = mkstemp(x->temp)) < 0){ free(x->temp); x->temp = NULL; }
+        if((fd = moc_temp_file(x->temp,mode)) < 0){ free(x->temp); x->temp = NULL; }
     }
-    if(fd >= 0 && (fchmod(fd,mode) || !(f = fdopen(fd,"wb")))) close(fd);
+    if(fd >= 0 && !(f = fdopen(fd,"wb"))) close(fd);
     if(!f) fresh_done(x,0);
     return f;
 }

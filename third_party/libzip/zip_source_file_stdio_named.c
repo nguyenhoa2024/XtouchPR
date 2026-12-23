@@ -55,6 +55,8 @@
 #define CAN_CLONE
 #endif
 
+#include "mocpath.h" /* XtouchPR: the root helper opens what the application may not */
+
 static bool copy_permissions(zip_source_file_context_t *ctx);
 static int create_temp_file(zip_source_file_context_t *ctx, bool create_file);
 

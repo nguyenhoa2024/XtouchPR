@@ -87,14 +87,19 @@ enum SystemHost {
         }
     }
 
+    /// Not a link to one.
+    private static func isFolder(_ path: String) -> Bool { var s = stat(); return lstat(path, &s) == 0 && s.st_mode & S_IFMT == S_IFDIR }
+
     /// clear.app_data: empties the data folder of one other application. Walks by descriptor and never follows a link out of it.
     private static func clearData(_ bid: String) throws {
-        guard bid != Bundle.main.bundleIdentifier else { throw NetFailure("clear.app_data: không dùng cho chính XtouchPR") }
         guard let a = try app(bid), !a.data.isEmpty else { throw NetFailure("clear.app_data: không có ứng dụng \(bid) hoặc nó không có dữ liệu") }
         let home = URL(fileURLWithPath: a.data, isDirectory: true)
         guard AppScope.contained(home: home.path) else { throw NetFailure("clear.app_data: thư mục dữ liệu không nằm trong vùng của ứng dụng") }
         var failed: [String] = []
-        for d in ["Documents", "Library", "tmp"] { failed += AppScope.empty(home.appendingPathComponent(d, isDirectory: true), home: home) }
+        for d in ["Documents", "Library", "tmp"] {
+            let dir = home.appendingPathComponent(d, isDirectory: true), left = AppScope.empty(dir, home: home)
+            if !left.isEmpty, !(isFolder(dir.path) && moc_fs_remove(dir.path, 1, nil) == 0) { failed += left }        // what belongs to root: the root helper
+        }
         for d in ["Library/Caches", "Library/Preferences"] { try? FileManager.default.createDirectory(at: home.appendingPathComponent(d), withIntermediateDirectories: true) }
         if let first = failed.first { throw NetFailure("clear.app_data: \(failed.count) mục không xoá được (\(first))") }
     }

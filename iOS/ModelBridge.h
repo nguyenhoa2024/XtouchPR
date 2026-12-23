@@ -22,8 +22,8 @@ static void ml_destroy(NetJob *base){
 }
 static void ml_worker(NetJob *base){
     MlJob *j=(MlJob*)base; if(net_cancelled(base)) return;
-    if(j->op==1){ char pm[MOC_PATH_MAX]; if(moc_host_ml_compile(moc_path_map(j->path,pm),&j->text,&j->err) && !j->err) j->err=strdup("không biên dịch được mô hình"); }
-    else if(j->op==2){ char pm[MOC_PATH_MAX]; j->model=moc_host_ml_open(moc_path_map(j->path,pm),j->units,j->vision,j->crop,&j->err); }
+    if(j->op==1){ char pm[MOC_PATH_MAX]; if(moc_host_ml_compile(moc_fs_readable(j->path,pm),&j->text,&j->err) && !j->err) j->err=strdup("không biên dịch được mô hình"); }
+    else if(j->op==2){ char pm[MOC_PATH_MAX]; j->model=moc_host_ml_open(moc_fs_readable(j->path,pm),j->units,j->vision,j->crop,&j->err); }
     else if(moc_host_ml_predict(j->model,j->cpu,j->items,j->counts,j->lists,j,&j->err) && !j->err) j->err=strdup("suy luận thất bại");
     if(j->oom && !j->err) j->err=strdup("hết bộ nhớ cho kết quả");
 }
