@@ -663,3 +663,18 @@ comp thin	true | {confidence=float 0.0,target={1=integer 0,2=integer 0},target_x
 colors #114 a5be56db5f48
 td	true | integer 1 | integer 1
 ]=]) end
+do -- image.cv: resizing, Lab
+local cv = require 'image.cv' local P = pic(8, 6) local M = cv.from_image(P) local g = cv.cvt_color(M, 'BGR2GRAY')
+local function d(v) return cv.is(v) and tostring(v) .. ' ' .. (dump(v:to_image()):gsub('(%x%x)%1%1', '%1')) or v end
+for _, i in ipairs { 'nearest', 'linear', 'area', 'cubic', 'lanczos4' } do t('i ' .. i, function() return d(cv.resize(g, 5, 4, i)) end) end
+local L = cv.cvt_color(cv.cvt_color(M, 'BGRA2BGR'), 'BGR2Lab') for i = 0, 2 do t('lab' .. i, function() return d(cv.extract_channel(L, i)) end) end
+told('image.cv: resizing, Lab', [=[
+i nearest	true | "cv.mat(5x4x1 uint8) 5x4:00 04 0c 10 17/11 15 1d 21 29/33 37 40 44 4c/44 48 51 55 5e"
+i linear	true | "cv.mat(5x4x1 uint8) 5x4:05 0c 12 18 1e/1f 25 2c 33 39/38 40 46 4d 54/52 59 60 67 6e"
+i area	true | "cv.mat(5x4x1 uint8) 5x4:07 0d 14 1a 20/1e 24 2b 32 38/3a 41 48 4e 55/51 58 5f 66 6c"
+i cubic	true | "cv.mat(5x4x1 uint8) 5x4:04 0b 11 17 1e/1e 24 2b 32 39/39 41 47 4e 55/53 5a 61 68 70"
+i lanczos4	true | "cv.mat(5x4x1 uint8) 5x4:04 0b 11 17 1d/1f 25 2c 33 3a/38 40 46 4d 54/53 5b 61 69 70"
+lab0 #181 38d5352ee3c5
+lab1 #181 6eb509959e9e
+lab2 #181 abab08b4feef
+]=]) end
