@@ -3,7 +3,9 @@ import sys, json, time, gzip, threading, hashlib, base64
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LOG = open(sys.argv[2], 'a', buffering=1)
 BLOB = bytes(range(256)) * 400
+DROPPED = {}                                         # /drop: requests that arrived, by method
 class H(BaseHTTPRequestHandler):
+    seen = 0                                         # requests on this connection
     protocol_version = 'HTTP/1.1'; disable_nagle_algorithm = True
     def log_message(self, *a): pass
     def out(self, code, body=b'', hdr=(), ct='text/plain'):
@@ -22,7 +24,12 @@ class H(BaseHTTPRequestHandler):
                 if not k: break
                 body += d
         LOG.write(json.dumps([self.command, self.path, self.headers.items(), body.decode('latin1')[:3000], self.request_version]) + '\n')
-        p = self.path.split('?')[0]
+        p = self.path.split('?')[0]; self.seen += 1
+        if p == '/drop':                             # closes without an answer: a kept connection, and every POST
+            DROPPED[self.command] = DROPPED.get(self.command, 0) + 1
+            if self.seen > 1 or self.command == 'POST': self.close_connection = True; return
+            return self.out(200, b'on a new connection')
+        if p == '/dropped': return self.out(200, json.dumps(DROPPED).encode())
         if p.startswith('/status/'): return self.out(int(p[8:]), b'st' if p[8:] not in ('204', '304') else b'')
         if p == '/redir': return self.out(302, b'moved', [('Location', '/echo?from=redir')])
         if p == '/redir307': return self.out(307, b'moved', [('Location', '/echo?from=redir307')])

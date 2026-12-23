@@ -42,6 +42,10 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private func freshConnection() {
         #if canImport(Darwin)
         session.flush(completionHandler: {})
+        #else                                                               // tests on Linux, where nothing stays of a session
+        let old = session
+        session = URLSession(configuration: home.make(), delegate: self, delegateQueue: nil)
+        old?.finishTasksAndInvalidate()
         #endif
     }
     func cancel() {
@@ -95,7 +99,8 @@ final class HttpPool: @unchecked Sendable {
     }
     private static let most = 8
     private(set) var made = 0                                               // for the tests, under lock
-    private let lock = NSLock(), make: () -> URLSessionConfiguration
+    private let lock = NSLock()
+    fileprivate let make: () -> URLSessionConfiguration
     private var idle: [HttpSession] = [], over = false
     init(_ make: @escaping () -> URLSessionConfiguration) { self.make = make }
 
