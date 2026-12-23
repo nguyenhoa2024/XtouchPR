@@ -26,6 +26,14 @@ int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,siz
 int  moc_host_render_text(const char*u,double s,unsigned int rgb,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)rgb;(void)w;(void)h;(void)r;return 1;}
 static double now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC,&t); return (double)t.tv_sec + (double)t.tv_nsec/1e9; }
 static void *stopper(void *unused){ (void)unused; while(!g_armed && !g_done) usleep(1000); usleep(100000); g_stop = 1; return NULL; }
+/* A caller with the small stack of a dispatch queue: endless recursion through C ends in an error, not in a crash. */
+static void *deep(void *out){
+    int *bad = out; char text[4096];
+    *bad = moc_auto_run("local function f() return (('a'):gsub('.', f)) end local function g() table.sort({ 1, 2, 3 }, g) end local function p() local ok, e = pcall(p) if not ok then error(e, 0) end end local m = {} m.__tostring = function(x) return tostring(x) end "
+        "for _, h in ipairs { f, g, p, function() return tostring(setmetatable({}, m)) end } do local ok, e = pcall(h) assert(not ok and e:find('stack overflow'), e) end", text, sizeof text);
+    if(*bad) printf("FAIL small stack: %s\n", text);
+    static const char AGAIN[] = "local function f() return (('a'):gsub('.', f)) end f()"; int st = 0; char *r = moc_proc_api("dict","run",AGAIN, sizeof AGAIN - 1, &st); if(!r || !strstr(r,"stack overflow")){ *bad = 1; printf("FAIL small stack, web: %d %s\n", st, r ? r : "NULL"); } free(r); return NULL;
+}
 int main(int argc, char **argv){
     static char code[262144]; char out[4096]; int fails = 0; if(argc < 3) return 2;
     setenv("HB_DIR",argv[1],1); moc_test_alloc_fails = alloc_fails;
@@ -40,5 +48,6 @@ int main(int argc, char **argv){
         pthread_t t; g_stop = g_armed = g_done = 0; pthread_create(&t,NULL,stopper,NULL); double t0 = now(); int rc = moc_auto_run(ENDLESS[i],out,sizeof out), stopped = g_stop; double took = now()-t0; g_done = 1; pthread_join(t,NULL); g_stop = 0;
         if(!rc || !stopped || took > 3){ printf("FAIL endless %d: rc=%d %s %.1f s\n",i,rc,out,took); fails++; }
     }
+    { pthread_attr_t a; pthread_t t; int bad = 1; pthread_attr_init(&a); pthread_attr_setstacksize(&a, 256 << 10); if(!pthread_create(&t,&a,deep,&bad)) pthread_join(t,NULL); fails += bad; }
     printf(fails ? "BORROWED: %d failed\n" : "BORROWED OK\n",fails); return fails != 0;
 }

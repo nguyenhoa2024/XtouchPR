@@ -30,6 +30,9 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <pthread.h>
+#ifdef __APPLE__
+#include <pthread/qos.h>
+#endif
 #include <utime.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -6665,6 +6668,32 @@ static void dbg_session_setup(lua_State *L){
 static const char DBG_BOOT[] = "local h, p = ...; require('LuaPanda').start(h, p)";
 
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity);
+/* Lua allows 200 nested C calls (gsub, sort, pcall… calling themselves again); that takes up to 500 KB of stack, and a thread of a dispatch queue has 512 KB: endless recursion killed the app instead of
+   ending in "C stack overflow". Code of a script runs on a thread with 8 MB (only what is touched takes memory), or right here when this one is large enough. */
+typedef struct { void (*f)(void *); void *arg; } Roomy;
+static void *roomy_main(void *p){ Roomy *r = p; r->f(r->arg); return NULL; }
+static void with_room(void (*f)(void *), void *arg){
+    enum { ROOM = 8 << 20 }; pthread_attr_t a; pthread_t t; Roomy r = { f, arg }; size_t have = 0; int ok = 0;
+#ifdef __APPLE__
+    have = pthread_get_stacksize_np(pthread_self());
+#elif defined(__linux__)
+    extern int pthread_getattr_np(pthread_t, pthread_attr_t *);
+    if(!pthread_getattr_np(pthread_self(), &a)){ pthread_attr_getstacksize(&a, &have); pthread_attr_destroy(&a); }
+#endif
+    if(have < ROOM/2 && !pthread_attr_init(&a)){
+        ok = !pthread_attr_setstacksize(&a, ROOM);
+#ifdef __APPLE__
+        pthread_attr_set_qos_class_np(&a, qos_class_self(), 0);
+#endif
+        ok = ok && !pthread_create(&t, &a, roomy_main, &r); pthread_attr_destroy(&a);
+    }
+    if(ok) pthread_join(t, NULL); else f(arg);
+}
+typedef struct { const char *code, *launch_json; int via_app; const DbgCfg *dbg; char *out; size_t capacity; int rc; } RunArgs;
+static void run_here(void *p){ RunArgs *a = p; a->rc = auto_run_impl(a->code, a->launch_json, a->via_app, a->dbg, a->out, a->capacity); }
+static int run_with_room(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
+    RunArgs a = { code, launch_json, via_app, dbg, out, capacity, 1 }; with_room(run_here, &a); return a.rc;
+}
 /* HỢP ĐỒNG ở biên C (review Codex R33-05): engine chạy MỘT script tại một thời điểm trong tiến trình (trạng thái C toàn cục:
    cờ Dừng/exit, chạm/phím đang giữ, ngân sách ảnh, hook gỡ lỗi …). Lời gọi chồng lấn bị TỪ CHỐI (rc 1) thay vì dùng chung
    trạng thái; cấu hình khởi chạy/gỡ lỗi truyền theo tham số cho đúng lần chạy. Host (AutomationHost) vốn tuần tự hoá. */
@@ -6683,7 +6712,7 @@ int moc_auto_run_ex(const char *code, const char *launch_json, int via_app, char
     if(!code || !out || !capacity) return 1;
     out[0] = 0;
     if(!engine_enter(out, capacity)) return 1;
-    int rc = auto_run_impl(code, launch_json, via_app ? 1 : 0, NULL, out, capacity);
+    int rc = run_with_room(code, launch_json, via_app ? 1 : 0, NULL, out, capacity);
     engine_leave();
     return rc;
 }
@@ -6702,7 +6731,7 @@ int moc_auto_run_debug(const char *code, const char *launch_json, int via_app, c
     if(chunkname && (chunkname[0] != '@' || strlen(chunkname) > 4096)) chunkname = NULL;
     if(!engine_enter(out, capacity)) return 1;
     DbgCfg cfg = { host, port, chunkname };
-    int rc = auto_run_impl(code, launch_json, via_app ? 1 : 0, &cfg, out, capacity);
+    int rc = run_with_room(code, launch_json, via_app ? 1 : 0, &cfg, out, capacity);
     moc_luasocket_set_stop(NULL);                 /* hết phiên: LuaSocket không còn ai dùng — bỏ móc Dừng */
     engine_leave();
     return rc;
@@ -6711,7 +6740,7 @@ int moc_auto_run(const char *code, char *out, size_t capacity){
     if(!code || !out || !capacity) return 1;
     out[0] = 0;
     if(!engine_enter(out, capacity)) return 1;
-    int rc = auto_run_impl(code, NULL, 0, NULL, out, capacity);
+    int rc = run_with_room(code, NULL, 0, NULL, out, capacity);
     engine_leave();
     return rc;
 }
@@ -7311,7 +7340,7 @@ static int xui_eval_body(lua_State *L){
 /* fn: "document" | "info" | "snippet" | "generate" (args = mảng JSON). Ngoài gói (bundle NULL) chỉ dùng cho .snippet: file là đường dẫn tệp. */
 /* Tell the path mapper where the home folder is. Every entry that runs Lua calls it: a package may be opened before the first script. */
 static void home_sync(void){ char home[MOC_PATH_MAX] = ""; if(!moc_host_app_str("data_path",home,sizeof home)) moc_path_home(home); }
-static char *xui_eval(const char *fn, const char *bundle, const char *file, const char *args, const char *home, const char *langs, char *err, size_t cap){
+static char *xui_eval_here(const char *fn, const char *bundle, const char *file, const char *args, const char *home, const char *langs, char *err, size_t cap){
     home_sync();
     if(err && cap) err[0] = 0;
     int snippet = !strcmp(fn,"snippet") || !strcmp(fn,"generate");
@@ -7329,6 +7358,11 @@ static char *xui_eval(const char *fn, const char *bundle, const char *file, cons
     tl_xui_end = mono_now() + 0.5; lua_sethook(L, xui_deadline, LUA_MASKCOUNT, 1000);
     lua_close(L);
     return ev.result;
+}
+typedef struct { const char *fn, *bundle, *file, *args, *home, *langs; char *err; size_t cap; char *r; } XuiArgs;
+static void xui_here(void *p){ XuiArgs *a = p; a->r = xui_eval_here(a->fn, a->bundle, a->file, a->args, a->home, a->langs, a->err, a->cap); }
+static char *xui_eval(const char *fn, const char *bundle, const char *file, const char *args, const char *home, const char *langs, char *err, size_t cap){
+    XuiArgs a = { fn, bundle, file, args, home, langs, err, cap, NULL }; with_room(xui_here, &a); return a.r;
 }
 /* Tài liệu .xui đã kiểm + bản địa hoá, dạng JSON (free()). NULL + err khi lỗi. An toàn từ luồng nền bất kỳ, kể cả khi script đang chạy. */
 char *moc_xui_document(const char *bundle, const char *file, const char *home, const char *langs, char *err, size_t cap){
@@ -7485,7 +7519,7 @@ static int proc_api_body(lua_State *L){
     return 0;
 }
 /* kind "value" | "queue" | "dict". Trả văn bản (free()): *status 200 -> JSON; khác -> lý do ngắn. NULL = hết bộ nhớ. */
-char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n, int *status){
+static char *proc_api_here(const char *kind, const char *op, const char *body, size_t n, int *status){
     Mem mem = {0, (size_t)160*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     *status = 500;
@@ -7502,6 +7536,14 @@ char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n,
     lua_close(L);
     *status = a.status;
     return a.result;
+}
+
+typedef struct { const char *kind, *op, *body; size_t n; int *status; char *r; } ProcArgs;
+static void proc_here(void *p){ ProcArgs *a = p; a->r = proc_api_here(a->kind, a->op, a->body, a->n, a->status); }
+char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n, int *status){
+    ProcArgs a = { kind, op, body, n, status, NULL };
+    if(kind && !strcmp(kind,"dict")) with_room(proc_here, &a); else proc_here(&a);          /* "dict" runs code of the caller */
+    return a.r;
 }
 
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){

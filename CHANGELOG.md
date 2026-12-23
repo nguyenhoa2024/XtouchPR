@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.9
 
+- **`require("openssl")` có `pkey`, `rsa`, `bn`, `x509`**: đọc, tạo, xuất khoá RSA và EC, mã hoá, giải mã, ký, kiểm chữ ký, số lớn, đọc và kiểm chứng chỉ (`docs/EXTLIBS.md` mục 3.4). Kiểm trên Linux với chương trình `openssl`, chưa thử trên máy.
+- **Như Lua 5.3 của bản gốc**: `math.randomseed(sys.time())` không còn báo lỗi, `a <= b` dùng được khi chỉ có `__lt`, vòng `for` bước 0 không báo lỗi. Đệ quy vô hạn qua `gsub`, `sort`, `pcall` báo "C stack overflow", không làm tắt ứng dụng.
+- `require("touch")`, `require("sys")`, `require("app")`… và `no_os_execute` dùng được như bản gốc. `device.set_brightness` tắt độ sáng tự động.
 - **Mở lại ứng dụng ngay sau khi đóng thì truy cập từ xa lên lại nhanh**: máy chủ để máy khách đóng kết nối trước nên cổng không còn bị giữ khoảng nửa phút; nếu vẫn bị giữ thì hỏi lại mỗi 1,5 giây và chỉ hiện "Đang mở lại cổng…". Chưa thử trên máy.
 - **Hình trực tiếp trên web nhẹ hơn**: thu nhỏ ngay trong vùng nhớ của hệ thống, không chép cả màn hình 4 MB; màn hình không đổi thì không nén lại, đứng yên lâu thì chụp thưa hơn; không ai xem thì trả lại bộ nhớ. Chưa đo trên máy.
 - **Ít việc thừa khi không có gì xảy ra**: script đang `sys.msleep` hoặc chờ sự kiện chỉ thức 10 lần một giây (trước 50 đến 200); nút Dừng, Tạm dừng và giá trị mới trong hàng đợi vẫn có tác dụng ngay; ngủ dài đúng giờ hơn.

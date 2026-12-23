@@ -76,3 +76,6 @@ thread.set_block() local ran thread.dispatch(function() ran = true end) sys.msle
 -- the rest
 assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), true) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(run_with_mobile_sync(function(x) return x end, 3), 3) bad('pointer', spin_lock)
 file.remove(D)
+-- modules that scripts require by name
+for _, n in ipairs { 'accelerometer', 'app', 'clear', 'device', 'file', 'ftp', 'http', 'image', 'json', 'key', 'pasteboard', 'plist', 'screen', 'sys', 'thread', 'touch', 'utils', 'vpnconf', 'webview', 'xpp' } do local ok, m = pcall(require, n) if not ok or m ~= _G[n] then error('require ' .. n .. ': ' .. tostring(m)) end end
+do local d = file.currentdir() .. '/noexec' assert(file.mkdir_p(d .. '/a/b')) require('no_os_execute').rm_rf(d) eq(file.exists(d), false) end
