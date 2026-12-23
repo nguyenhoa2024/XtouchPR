@@ -165,6 +165,14 @@ static void trees(void){
     if(apart){ mkdir("e", 0755); mkdir("e/in", 0755); put_file("e/in/f", ""); chmod("e/in", 0500); CHECK(moc_tree_remove("e", 0, &t) == EACCES && !strcmp(t.at, "in/f")); chmod("e/in", 0700); CHECK(moc_tree_remove("e", 0, &t) == 0); }
 }
 
+/* What the app's own file list gets back: inside its home folder only, never through a link. */
+static void take(void){
+    char h[2048], p[2200]; CHECK(getcwd(h, sizeof h) != NULL); strcat(h, "/home"); mkdir("home", 0755); mkdir("home/a", 0755); put_file("home/a/f", ""); mkdir("else", 0755); put_file("else/f", ""); CHECK(symlink("../else", "home/out") == 0);
+    snprintf(p, sizeof p, "%s/a/f", h); CHECK(moc_fs_take(p, h) == 1); snprintf(p, sizeof p, "%s//a/", h); CHECK(moc_fs_take(p, h) == 1); snprintf(p, sizeof p, "%s/a/none", h); CHECK(moc_fs_take(p, h) == 0);
+    CHECK(moc_fs_take(h, h) == 0 && moc_fs_take("/etc/hostname", h) == 0 && moc_fs_take("a/f", h) == 0); snprintf(p, sizeof p, "%s/out/f", h); CHECK(moc_fs_take(p, h) == 0); snprintf(p, sizeof p, "%s/../else/f", h); CHECK(moc_fs_take(p, h) == 0); snprintf(p, sizeof p, "%s-2/f", h); CHECK(moc_fs_take(p, h) == 0);
+    unlink("home/out"); unlink("home/a/f"); rmdir("home/a"); rmdir("home"); unlink("else/f"); CHECK(rmdir("else") == 0);
+}
+
 /* ---------- scripts ---------- */
 static int script(const char *file){
     static char code[262145], out[4096]; char full[4096 + 300]; FILE *f = fopen(file, "rb"); if(!f){ printf("no %s\n", file); return 1; }
@@ -207,7 +215,7 @@ int main(int argc, char **argv){
     setvbuf(stdout, NULL, _IOLBF, 0); if(chdir(argv[1])) return 2;
     drop_rights(); moc_fs_stop = stop_question;
     if(nf && files[0] && !strcmp(files[0], "bench")){ bench(); return bad != 0; }
-    life(self); trees(); stops();
+    life(self); trees(); take(); stops();
     int before = up(); for(int i = 0; i < nf; i++){ bad += files[i] ? script(files[i]) : 1; if(!i) CHECK(up() == before); }        /* it stays between scripts */
     CHECK(wait_up(500) > 0);
     printf(bad ? "ROOT HELPER FAIL (%d)\n" : "ROOT HELPER OK\n", bad); return bad != 0;

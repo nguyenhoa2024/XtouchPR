@@ -265,7 +265,12 @@ static void start_soon(int fresh){                                              
     pthread_mutex_unlock(&g.mu);
     if(run && background(start_later, NULL)){ pthread_mutex_lock(&g.mu); g.going = 0; pthread_mutex_unlock(&g.mu); }
 }
-void moc_root_begin(void){ start_soon(1); }
+#ifdef MOC_ROOT_ANY_USER
+static int root_already(void){ return 0; }                                      /* the tests: uid 0 of a user namespace, without its rights */
+#else
+static int root_already(void){ return geteuid() == 0; }
+#endif
+void moc_root_begin(void){ if(!root_already()) start_soon(1); }
 static int ready(void){                                                         /* 0 = a helper is up. The caller has the line */
     pthread_mutex_lock(&g.mu); int up = g.up, wait = g.hopeless || (g.failed > 0 && now() - g.failed < 2); pthread_mutex_unlock(&g.mu);
     return up ? 0 : wait ? 1 : start();
@@ -276,6 +281,7 @@ static void tell(void){                                                         
 }
 int moc_root_do(MocRootRequest *q){
     int rc = 1; q->fd = -1; q->n = 0;
+    if(root_already()) return 1;                                                /* the system refuses root itself: its answer stands */
     if(g.owner && g.owner != getpid()) return 1;                                /* a forked child has no helper of its own */
     if(enter(q->op >= MR_TREE_REMOVE ? moc_fs_stop : NULL)){ q->r = -1; q->e = ECANCELED; return 0; }
     for(int tries = 0; tries < 2; tries++){
@@ -299,7 +305,13 @@ static int text_part(void *ctx, const void *data, size_t n){
     char *b = realloc(t->b, t->n + n + 1); if(!b) return ENOMEM;
     memcpy(b + t->n, data, n); t->b = b; t->n += n; b[t->n] = 0; return 0;
 }
+static void op_name(const char *json, char *out, size_t cap){                   /* the "op" of a request */
+    const char *s = strstr(json, "\"op\""); *out = 0; if(!s || !(s = strchr(s + 4, ':'))) return;
+    for(s++; *s == ' '; s++){}
+    size_t n = *s == '"' ? strcspn(s + 1, "\"") : 0; if(n < cap){ memcpy(out, s + 1, n); out[n] = 0; }
+}
 int moc_root_call(const char *kind, const char *json_in, char **json_out){
+    if(root_already()){ char op[64], *out = NULL; op_name(json_in ? json_in : "{}", op, sizeof op); int r = strcmp(kind, "system") ? ENOSYS : moc_root_system(op, json_in ? json_in : "{}", &out); if(json_out) *json_out = out; else free(out); return r; }
     Text t = {NULL, 0}; MocRootRequest q = {.op = MR_CALL, .p = kind, .q = json_in ? json_in : "{}", .part = text_part, .ctx = &t}; if(json_out) *json_out = NULL;
     if(moc_root_do(&q)){ free(t.b); return -1; }
     if(json_out && t.b) *json_out = t.b; else free(t.b);
@@ -307,7 +319,7 @@ int moc_root_call(const char *kind, const char *json_in, char **json_out){
 }
 void moc_root_state(MocRootState *o){
     memset(o, 0, sizeof *o); pthread_mutex_lock(&g.mu);
-    o->pid = g.up ? (int)g.pid : 0; o->uid = g.up ? g.uid : -1; o->error = g.error; memcpy(o->step, g.step, sizeof o->step); memcpy(o->why, g.why, sizeof o->why); o->starts = g.starts; o->calls = g.calls;
+    o->pid = g.up ? (int)g.pid : root_already() ? (int)getpid() : 0; o->uid = g.up ? g.uid : root_already() ? 0 : -1; o->error = g.error; memcpy(o->step, g.step, sizeof o->step); memcpy(o->why, g.why, sizeof o->why); o->starts = g.starts; o->calls = g.calls;
     pthread_mutex_unlock(&g.mu);
 }
 
@@ -318,9 +330,12 @@ static void answer(uint32_t kind, int64_t r, int e, const void *data, size_t n, 
     Answer a = {MAGIC, (uint32_t)n, h.serial, kind, r, e, fd >= 0};
     if(!h.broken && put(h.line, &a, sizeof a, data, n, fd)) h.broken = 1;
 }
-__attribute__((weak)) int moc_root_system(const char *op, const char *json_in, char **json_out){ (void)op; (void)json_in; *json_out = NULL; return ENOSYS; }
+#if !__has_include("RootSystem.c") && !defined(MOC_ROOT_TEST_SYSTEM)              /* the application has that file; the tests bring their own */
+int moc_root_system(const char *op, const char *json_in, char **json_out){ (void)op; (void)json_in; *json_out = NULL; return ENOSYS; }
+#endif
 /* While something runs, whatever arrives means "stop": the application asks one thing at a time. */
 int moc_root_stopping(void){
+    if(h.line < 0) return moc_fs_stop && moc_fs_stop();                         /* not the helper: a process that is root itself */
     if(h.cancelled || h.broken) return 1;
     double t = now(); if(t - h.looked < 0.02) return 0;
     h.looked = t;
@@ -335,11 +350,6 @@ static int once(const Ask *k){
         case MR_TREE_REMOVE: case MR_TREE_COPY: case MR_COPY_FILE: case MR_CALL: return 1;
         default: return 0;
     }
-}
-static void op_name(const char *json, char *out, size_t cap){                   /* the "op" of a request */
-    const char *s = strstr(json, "\"op\""); *out = 0; if(!s || !(s = strchr(s + 4, ':'))) return;
-    for(s++; *s == ' '; s++){}
-    size_t n = *s == '"' ? strcspn(s + 1, "\"") : 0; if(n < cap){ memcpy(out, s + 1, n); out[n] = 0; }
 }
 #ifdef MOC_ROOT_TEST_PERFORM                                                    /* fuzzed requests must not do anything real */
 void moc_root_test_perform(uint32_t op, const char *p, size_t np, const char *q, size_t nq);

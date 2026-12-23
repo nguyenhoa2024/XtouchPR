@@ -462,7 +462,7 @@ if [ "$(uname)" = Linux ] && command -v bwrap >/dev/null && bwrap --ro-bind / / 
   mkdir -p "$dir/rhw" "$dir/rho"; rbox=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/rhw" "$dir/rhw" --unshare-all --unshare-user --uid 0 --gid 0 --cap-add ALL --die-with-parent --new-session --setenv HOME "$dir/rhw" --setenv TMPDIR "$dir/rhw")
   cc -std=c11 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=undefined -DMOC_ROOT_TEST_PERFORM -I Lua -I iOS tests/roothelper_fuzz.c iOS/RootHelper.c Lua/mocroot.c Lua/moctree.c -lpthread -o "$dir/roothelper_fuzz"
   "${rbox[@]}" "$dir/roothelper_fuzz" 6000 | tail -1 | grep -q "ROOT FUZZ OK"
-  cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -DMOC_ROOT_ANY_USER -DMOC_ROOT_HELLO=5 -I Lua -I iOS -c iOS/RootHelper.c -o "$dir/rho/helper.o"
+  cc -std=c11 -D_DEFAULT_SOURCE -O1 -Wall -Wextra -Werror -DMOC_ROOT_ANY_USER -DMOC_ROOT_TEST_SYSTEM -DMOC_ROOT_HELLO=5 -I Lua -I iOS -c iOS/RootHelper.c -o "$dir/rho/helper.o"
   if [ -f /usr/include/zlib.h ] && [ -f /usr/include/openssl/evp.h ] && cc -xc - -l:libsqlite3.so.0 -o "$dir/rho/sq" 2>/dev/null <<<"int main(void){return 0;}"; then
     for f in $MZDIR/mz_zip.c $MZDIR/mz_zip_rw.c $MZDIR/mz_strm.c $MZDIR/mz_strm_buf.c $MZDIR/mz_strm_mem.c $MZDIR/mz_strm_split.c $MZDIR/mz_strm_os_posix.c $MZDIR/mz_strm_zlib.c $MZDIR/mz_strm_wzaes.c $MZDIR/mz_strm_pkcrypt.c $MZDIR/mz_os.c $MZDIR/mz_os_posix.c $MZDIR/mz_crypt.c $MZDIR/mz_crypt_openssl.c iOS/ZipBackend.c; do
       cc -std=c11 -O1 -w -I iOS -I $MZDIR -D_GNU_SOURCE -DZLIB_COMPAT -DHAVE_ZLIB -DHAVE_WZAES -DHAVE_PKCRYPT -c $f -o "$dir/rho/$(basename $f).o"; done

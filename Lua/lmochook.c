@@ -188,9 +188,12 @@ static int chr_allowed (dev_t rdev) {
   return 0;
 }
 
+/* Disks answer every read and have an end: block devices, and the raw ones of Apple systems (character devices that share their number). */
 static int mode_allowed (const struct stat *st) {
-  if (S_ISREG(st->st_mode) || S_ISDIR(st->st_mode)) return 1;
-  return S_ISCHR(st->st_mode) && chr_allowed(st->st_rdev);
+  struct stat raw;
+  if (S_ISREG(st->st_mode) || S_ISDIR(st->st_mode) || S_ISBLK(st->st_mode)) return 1;
+  if (!S_ISCHR(st->st_mode)) return 0;
+  return chr_allowed(st->st_rdev) || (stat("/dev/rdisk0", &raw) == 0 && S_ISCHR(raw.st_mode) && raw.st_rdev >> 8 == st->st_rdev >> 8);
 }
 
 static const char *const special_msg =

@@ -117,6 +117,7 @@ struct MocApp: App {
     // Đăng ký handler BGTaskScheduler PHẢI trước khi app xong khởi chạy -> làm trong init.
     // Tự bỏ qua an toàn nếu Info.plist chưa khai định danh (không crash).
     init() {
+        HomeAccess.take = { moc_fs_take($0, AppScope.documents.path) == 1 }
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }

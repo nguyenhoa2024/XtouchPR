@@ -7,7 +7,8 @@
 #define MOC_ROOT_ARGUMENT "--root-helper"
 enum { MOC_ROOT_FD = 3 };                           /* the helper finds the line here */
 
-/* ---- application side, any thread ---- */
+/* ---- application side, any thread ----
+   A process that is root itself (an engine started without the application) has no helper and needs none: moc_root_begin does nothing, moc_root_call works in the process. */
 void moc_root_begin(void);                          /* starts the helper in the background when none runs; returns at once. Called when the application opens and when a script starts */
 /* One request of another kind than files: kind "system" is answered by moc_root_system in the helper. json_in must have "op". Starts the helper when none runs, waits for the answer; Stop ends
    the wait. Returns -1: there is no helper (reason: moc_root_state), otherwise what moc_root_system returned: 0 = done, or an errno value. *json_out: NULL or a text, free(). */
@@ -22,8 +23,8 @@ void moc_root_state(MocRootState *out);             /* does not start it */
 
 /* ---- helper side ---- */
 int moc_root_main(void);                            /* the whole life of the helper; returns its exit code */
-/* Implemented by iOS/RootSystem.c; RootHelper.c has a weak one for programs without it, which answers ENOSYS. `op` is the "op" of json_in. Runs on the only thread that answers: nothing else is served meanwhile. Work that takes
+/* Implemented by iOS/RootSystem.c; without that file RootHelper.c has one that answers ENOSYS. `op` is the "op" of json_in. Runs on the only thread that answers: nothing else is served meanwhile. Work that takes
    longer than 100 ms asks moc_root_stopping() and gives up with ECANCELED. *json_out: malloc or NULL. */
 int moc_root_system(const char *op, const char *json_in, char **json_out);
-int moc_root_stopping(void);                        /* 1: the script was stopped or the application is gone */
+int moc_root_stopping(void);                        /* 1: the script was stopped, or the application is gone */
 #endif

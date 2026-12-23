@@ -92,7 +92,6 @@ enum SystemHost {
 
     /// clear.app_data: empties the data folder of one other application. Walks by descriptor and never follows a link out of it.
     private static func clearData(_ bid: String) throws {
-        guard bid != Bundle.main.bundleIdentifier else { throw NetFailure("clear.app_data: không dùng cho chính XtouchPR") }
         guard let a = try app(bid), !a.data.isEmpty else { throw NetFailure("clear.app_data: không có ứng dụng \(bid) hoặc nó không có dữ liệu") }
         let home = URL(fileURLWithPath: a.data, isDirectory: true)
         guard AppScope.contained(home: home.path) else { throw NetFailure("clear.app_data: thư mục dữ liệu không nằm trong vùng của ứng dụng") }

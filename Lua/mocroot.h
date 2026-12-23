@@ -17,6 +17,7 @@ typedef struct {
     int64_t r; int e, fd; size_t n;                          /* result, errno when r is -1, descriptor or -1, size of the answer */
 } MocRootRequest;
 extern int moc_root_do(MocRootRequest *) __attribute__((weak));         /* 0 = answered; otherwise there is no helper */
+int moc_mobile_attributes(posix_spawnattr_t *at);            /* the other way round, for an engine that is root itself: the process runs as "mobile". Nothing to do in the app */
 int moc_root_attributes(posix_spawnattr_t *at);              /* the process started with them runs as root. 0 or errno; the system may still refuse at posix_spawn */
 int moc_root_as_app(int on);                                 /* this thread does without the helper; returns the setting before */
 int moc_root_ready(void);                                    /* 1 = this thread's refused calls are repeated by a helper that is root */
@@ -34,6 +35,7 @@ int moc_fs_copy(const char *from, const char *to, int file); /* file: one file, 
 int moc_fs_attr(const char *p, int what, mode_t mode, uid_t uid, gid_t gid, char *at);
 int moc_fs_list(const char *p, int depth, size_t limit, char **records, size_t *size);       /* MocEntry records, free(); more than `limit` entries: E2BIG */
 int moc_fs_no_xattrs(const char *p);
+int moc_fs_take(const char *path, const char *home);         /* for the app's own file list, not for scripts: what lies inside `home` and belongs to root becomes the app's. 1 = done */
 /* A path that system frameworks can read: `p` (mapped), or a private copy when the app may not read it. The copies are gone after moc_fs_forget (end of the script). */
 const char *moc_fs_readable(const char *p, char *buf);       /* buf: MOC_PATH_MAX bytes */
 void moc_fs_forget(void);

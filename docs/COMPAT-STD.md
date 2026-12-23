@@ -7,32 +7,40 @@ Commands run through the first shell found: `/var/jb/bin/sh`, `/var/jb/usr/bin/s
 
 Built-in shell: `;` `&&` `||` `|` `!` `( )` `{ }`, quotes, `$VAR` `${VAR:-x}` `$(…)` `$((…))` `$?`, `*` `?` `[…]`, `>` `>>` `<` `2>` `2>&1` `&>`, `if` `while` `until` `for`. Not available: functions, `case`, here-documents, job control; a pipeline runs one command after the other.
 Commands: `: true false echo printf exit break continue cd pwd export unset env set test [ sleep cat ls mkdir rmdir rm cp mv ln touch chmod chown head tail wc grep egrep fgrep sort uniq tee seq basename dirname date find which command uname id whoami hostname sync md5sum sha1sum sha256sum kill killall ps uiopen open uicache unzip sh bash`, then programs in `PATH`.
-`rm` and `sys.rm_rf` treat an empty path as "No such file or directory" and, as rm(1), do nothing with names that end in `.` or `..`. `uicache` always fails with a message. `grep` has no groups or alternatives.
+`rm` and `sys.rm_rf` treat an empty path as "No such file or directory" and, as rm(1), do nothing with names that end in `.` or `..`. `uicache` asks TrollStore for a refresh (docs/ROOT-SYSTEM.md; SpringBoard restarts). `grep` has no groups or alternatives.
 
 ## Root
 The original runs scripts as uid 0. The app runs as `mobile` (501) and keeps a second process of the same binary that runs as root (`iOS/RootHelper.c`, entitlement `com.apple.private.persona-mgmt`): started in the background when the licence is known, or with the first script, kept between scripts, started again at once when it dies, gone with the app. Every call is made as the app first; when the system answers EACCES or EPERM the helper repeats it (`Lua/mocroot.c`). So nothing changes and nothing gets slower where the app has the right itself; files made there belong to `mobile`, files made by the helper to root. The error a script sees is the one root got (a sealed volume stays `Read-only file system`).
 **Root deletion has no protection: `sys.rm_rf`, `file.remove`, `sys.clear_dir` and the shell's `rm -r` delete whatever path the script names, system folders and all user data included.** Links are removed, never followed. `sys.kill(-1, …)` and `sys.killall_except_self(signal)` without a name reach every process.
 `sys.getuid()` stays 501. `root_state()` returns `pid`, `uid`, `who` of the helper, `errno`, `step`, `reason` of the last start that failed, `starts`, `calls`; without a helper the log says so once per script and everything works with the rights of `mobile`. `run_with_mobile_sync(f)` runs `f` without root.
 
-Tested where: *box* = `tests/roothelper/*.lua`, 199 calls compared between a folder the engine may use and one only the helper may enter (`tests/run-automation.sh`, needs `bwrap`); *phone* = `tests/device/root_check.lua`, not run yet; *read* = only read, it exists on iOS only.
+### Which command runs as root
+"yes" = made as the app, and by the root helper as soon as the system refuses the app (EACCES, EPERM), without a rule of ours in between. *box* = tested in `tests/roothelper/*.lua`: 199 calls give the same results in a folder the engine may use and in one only the helper may enter (`tests/run-automation.sh`, needs `bwrap`). *phone* = also in `tests/device/root_check.lua`, not run yet. *read* = exists on iOS only, checked by reading.
 
-| Functions | As root through | Tested |
-|---|---|---|
-| `io.open`, `io.lines`, `io.input`, `io.output`, `loadfile`, `dofile`, `require`, `os.remove`, `os.rename`, `os.tmpname` | the call itself; open files are descriptors the helper hands over | box, phone |
-| `file.*`, `file_manager_*`, `path_resolve_symlinks`: read, write, append, lines, hashes, exists, is_*, list, find, touch, attrs, link, `mkdir_p` (owner and mode too) | the call itself | box, phone |
-| `file.copy`, `file.move`, `file.remove`, `sys.rm_rf`, `sys.clear_dir`, `file.list(dir, true)`, `sys.lchmod_r`, `sys.lchown_r`, `sys.lchownmod_r`, `clear.app_data` | the whole folder as one request, Stop ends it within 0.1 s; copies are clones where the volume can do it | box, phone; `clear.app_data` read |
-| `sys.stat`, `lstat`, `statvfs`, `realpath`, `lchown`, `lchmod`, `chmod`, `mkdir_p`, `free_disk_space`, `remove_all_xattrs` | the call itself | box, phone |
-| `lfs.*`, `file.chdir` | the call itself; a folder the app may not enter is kept by name and relative paths are joined to it | box, phone |
-| `posix.*` (files, folders, `mkstemp`, `glob`, `dir`), `unix.*` | the call itself | box |
-| `json.load/dump`, `plist.*`, `xui`, `xpp` files, `image:save_*`, `zip`, `file.zip/unzip`, `require 'zip'`, `archive`, `http` and `ftp` downloads and uploads, TLS certificates | opened through the same calls | box: json, plist, image, zip, http; the rest read |
-| `sqlite3` | SQLite's own hook for system calls (database, journal, WAL), only on the thread of the script | box, phone |
-| `image.load_file`, `device.play_sound`, `utils.video_to_album`, Core ML and ONNX models, `app.install` | a private copy the framework can read, gone after the script | box: image; the rest read |
-| `os.execute`, `os.run`, `io.popen`, `dpopen`, `sys.task`, `sys.nohup`, `start_*`, `root_start`, `posix.spawn/popen/exec`, `spawn` | the program is started as root; as the app when the system refuses that (`root_start`: root or an error) | box, phone |
-| the built-in shell | the functions above; `id` and `whoami` tell the truth about the app (501) | box |
-| `sys.kill`, `sys.killall`, `killall_except_self`, `posix.kill/killpg`, `kill_all_children`, `app.close`, `app.quit` | `kill`, repeated by the helper | box, phone |
-| `app.used_memory`, `app.lsof` | libproc, repeated by the helper | read |
+| Command | Root | How | Tested |
+|---|---|---|---|
+| `io.open/lines/input/output`, `loadfile`, `dofile`, `require`, `os.remove`, `os.rename`, `os.tmpname` | yes | the call; the helper hands over the open file | box, phone |
+| `file.*`, `file_manager_*`, `path_resolve_symlinks` | yes | the call; `mkdir_p` sets owner and mode too | box, phone |
+| `file.copy/move/remove`, `sys.rm_rf`, `sys.clear_dir`, `file.list(dir, true)`, `sys.lchmod_r/lchown_r/lchownmod_r` | yes | the whole folder as one request; Stop ends it within 0.1 s; copies are clones where the volume can do it | box, phone |
+| `sys.stat/lstat/statvfs/realpath/lchown/lchmod/chmod/mkdir_p/free_disk_space/remove_all_xattrs` | yes | the call | box, phone |
+| `lfs.*`, `file.chdir` | yes | a folder the app may not enter is kept by name, relative paths are joined to it | box, phone |
+| `posix.*` (files, folders, `mkstemp`, `glob`, `dir`), `unix.*` | yes | the call | box |
+| `json.load/dump`, `plist.*`, `image:save_*`, `zip.*`, `file.zip/unzip`, `http.download` | yes | opened through the same calls | box, phone: zip, image |
+| `require 'zip'`, `archive`, `ftp` and `http` uploads, XPP and XUI files, TLS certificates, `matrix_dict` texts, `yaml` (takes text, no path) | yes | the same | read |
+| `sqlite3` | yes | SQLite's own hook for system calls: database, journal, WAL; only on the thread of the script | box, phone |
+| `image.load_file`; `device.play_sound`, `utils.video_to_album`, Core ML and ONNX models, `sys.dlopen`, `app.install` | yes | a private copy the framework can read, gone after the script | box: image; read |
+| `os.execute`, `os.run`, `io.popen`, `dpopen`, `sys.task`, `sys.nohup`, `start_*`, `root_start`, `posix.spawn/popen/exec`, `spawn` | yes | started as root; as the app only when the system refuses that (`root_start`: root or an error) | box, phone |
+| the built-in shell | yes | the functions above; `id` and `whoami` tell the truth about the app (501) | box |
+| `sys.kill`, `sys.killall`, `killall_except_self`, `posix.kill/killpg`, `kill_all_children`, `app.close/quit` | yes | `kill`; -1 is every process | box, phone; never tested with -1 |
+| `app.used_memory`, `app.lsof` | yes | libproc | read |
+| `app.data_path`, `bundle_path`, `group_info` | not needed | the answer is a path; what is done with it is in the rows above | |
+| `launch_*`, `fork_dostring`, `clear.*`, `app.uninstall`, `sys.halt/reboot`, resolution, device settings | see `docs/ROOT-SYSTEM.md` | | |
+| file list, editor, web API, WebDAV of the app | yes, in the home folder | what a command left there as root is given to the app (owner 501), then the work is done again (`HomeAccess`) | box: the rules; phone: no |
+| `ffi`, `alien`, `objc_*` calls into C libraries | no | the code runs in the app itself, as 501 | |
+| `posix.bind` of a socket file, `webview` with a page in a folder of root, `os.restart` with a script there | no | opened by the system or by Swift, not by our calls | |
+| `run_with_mobile_sync` | no | that is its purpose | box |
 
-Not as root: `ffi`/`alien`/`objc_*` calls into C libraries act as the app; `sys.dlopen`; `posix.bind` of a socket file; web pages opened from a file in a folder of root; `os.restart` with a script in such a folder. Closed descriptors aside, a file that was opened stays usable whoever opened it.
+What is still refused for another reason than rights: `io.open` of pipes, terminals and sockets (a read could wait for ever and Stop would not work; `posix.fcntl.open` opens them), names in an archive that lead out of the target folder, `package.loadlib` (C modules of Lua 5.3 crash here), other processes' memory, injection, the privacy database. The web API and WebDAV reach the home folder only, because others on the network talk to them.
 Cost on the PC: a refused `stat` 0.03 ms, a refused `open` 0.04 ms (allowed: 0.002 and 0.003 ms).
 
 ## The script lives inside the app

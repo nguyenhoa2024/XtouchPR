@@ -142,7 +142,7 @@ static int l_spawn(lua_State *L) {
     }
     for (int i = 0; i < 3 && !e; i++) e = fds[i] >= 0 ? posix_spawn_file_actions_adddup2(&fa, fds[i], i) : posix_spawn_file_actions_addopen(&fa, i, "/dev/null", i ? O_WRONLY : O_RDONLY, 0);
     if (!e) {
-        posix_spawnattr_setflags(&at, flags); e = root ? moc_root_attributes(&at) : 0;
+        posix_spawnattr_setflags(&at, flags); e = root ? moc_root_attributes(&at) : moc_mobile_attributes(&at);
         if (!e) e = posix_spawn(&pid, prog, &fa, &at, argv, env);
         if (e && root && !must) {                            /* the attributes cannot be taken back: a new set */
             posix_spawnattr_destroy(&at); posix_spawnattr_init(&at);
@@ -396,12 +396,20 @@ static int l_deletable(lua_State *L) {                        /* NSFileManager's
 }
 static int l_del_xattrs(lua_State *L) { int e = moc_fs_no_xattrs(luaL_checkstring(L, 1)); if (e) return fail(L, e); lua_pushboolean(L, 1); return 1; }
 /* as_mobile(on) -> the setting before: from here on files and programs as the app, without root */
-static int l_as_mobile(lua_State *L) { int old = as_app; as_app = lua_toboolean(L, 1); moc_root_as_app(as_app); lua_pushboolean(L, old); return 1; }
+static void mobile(int on) {
+    as_app = on; moc_root_as_app(on);
+#ifdef __APPLE__
+    if (getuid() == 0 && (geteuid() == 0) == (on != 0)) {    /* an engine that is root itself steps down for the time */
+        if (on ? setegid(501) || seteuid(501) : seteuid(0) || setegid(0)) fprintf(stderr, "run_with_mobile_sync: %s\n", strerror(errno));
+    }
+#endif
+}
+static int l_as_mobile(lua_State *L) { int old = as_app; mobile(lua_toboolean(L, 1)); lua_pushboolean(L, old); return 1; }
 /* root_state() -> {pid=, uid=, errno=, step=, reason=, starts=, calls=}: the process that does what the app is refused. Starts it when it does not run. */
 static int l_root_state(lua_State *L) {
     MocRootState s; memset(&s, 0, sizeof s); s.uid = -1; char who[200] = ""; MocRootRequest q = {.op = MR_ID, .out = who, .room = sizeof who - 1};
     int up = moc_root_do && !moc_root_do(&q) && q.r != -1;
-    if (moc_root_state) moc_root_state(&s); else { s.error = ENOTSUP; strcpy(s.step, "build"); strcpy(s.why, "this build has no root helper"); }
+    if (moc_root_state) { moc_root_state(&s); if (!up && s.uid == 0 && s.pid) { up = 1; q.r = 0; strcpy(who, "this process"); } } else { s.error = ENOTSUP; strcpy(s.step, "build"); strcpy(s.why, "this build has no root helper"); }
     lua_newtable(L);
     lua_pushinteger(L, up ? s.pid : 0); lua_setfield(L, -2, "pid"); if (up) { lua_pushinteger(L, (lua_Integer)q.r); lua_setfield(L, -2, "uid"); lua_pushstring(L, who); lua_setfield(L, -2, "who"); }
     lua_pushinteger(L, s.error); lua_setfield(L, -2, "errno"); lua_pushstring(L, s.step); lua_setfield(L, -2, "step"); lua_pushstring(L, s.why); lua_setfield(L, -2, "reason");
@@ -442,7 +450,7 @@ static int l_exe_path(lua_State *L) {
 #endif
     lua_pushstring(L, b); return 1;
 }
-static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); MOC_P1(p); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
+static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); char b[MOC_PATH_MAX]; if (strchr(p, '/')) p = moc_fs_readable(p, b); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
 static _Atomic int32_t *spin(lua_State *L) { void *p = lua_touserdata(L, 1); if (!p || (uintptr_t)p % 4 || (!lua_islightuserdata(L, 1) && lua_rawlen(L, 1) < 4)) luaL_argerror(L, 1, "pointer to a 32-bit lock expected"); return p; }
 static int spin_take(_Atomic int32_t *p) { int32_t z = 0; return atomic_compare_exchange_strong(p, &z, 1); }
 static int l_spin_lock(lua_State *L) { _Atomic int32_t *p = spin(L); for (int i = 0; !spin_take(p); i++) if (i > 200) { struct timespec t = {0, 1000000}; nanosleep(&t, NULL); moc_lua_poll(L); } return 0; }
@@ -453,7 +461,7 @@ void moc_std_leave(lua_State *L) {
     int stop = stopping();
     (void)L;
     if (moc_std_forked) { fflush(NULL); _exit(0); }           /* a child of posix.fork that ran to the end of the script: never return into the app */
-    leaving = 1; reap(); as_app = 0; moc_root_as_app(0);
+    leaving = 1; reap(); if (as_app) mobile(0);
     for (int i = 0; i < nkids; i++) if (kids[i].kind == OWNED || (stop && kids[i].kind == FORKED)) moc_root_kill(kids[i].group ? -kids[i].pid : kids[i].pid, SIGKILL);
     for (int i = 0; i < 40 && nkids; i++) { reap(); int left = 0; for (int k = 0; k < nkids; k++) left += kids[k].kind == OWNED || (stop && kids[k].kind == FORKED); if (!left) break; struct timespec t = {0, 2000000}; nanosleep(&t, NULL); }
     if (sig_changed[SIGALRM]) alarm(0);

@@ -1505,7 +1505,7 @@ do
     if math.type(pid) ~= 'integer' then local e pid, e = app.pid_for_bid(bid_of(pid, 'app.used_memory')) if not pid then return nil, e end end
     if pid == 0 then return nil end local t, e = call('sys_memory', { pid = pid }) if not t then return nil, e end return t.bytes and t.bytes / (1024 * 1024) end
   function app.uninstall(bid)
-    bid = bid_of(bid, 'app.uninstall') if bid == app.bid() then return false, 'app.uninstall: không gỡ chính XtouchPR' end
+    bid = bid_of(bid, 'app.uninstall')
     local t, e = call('sys_uninstall', { bid = bid }) if t then return true end return false, e
   end
   function sys.kill(pid, signal) return kill(int(pid, 1, 'sys.kill'), int(signal, 2, 'sys.kill')) end

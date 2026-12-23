@@ -39,7 +39,7 @@ enum ScriptSource {
         if let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize, size > limit {
             return .failure(.tooLarge)
         }
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return .failure(.unreadable) }
+        guard let handle = try? HomeAccess.with(url, { try FileHandle(forReadingFrom: url) }) else { return .failure(.unreadable) }
         defer { try? handle.close() }
         // read(upToCount:) trả nil ở EOF ngay (tệp rỗng) — KHÔNG phải lỗi; chỉ lỗi ném ra mới là unreadable.
         let chunk: Data?

@@ -57,18 +57,20 @@ extern int removexattr(const char *path, const char *name, int options);
 static _Thread_local int t_app;
 int moc_root_as_app(int on) { int old = t_app; t_app = on; return old; }
 static int usable(void) { return moc_root_do && !t_app; }
-int moc_root_attributes(posix_spawnattr_t *at) {
 #ifdef __APPLE__
-    /* Needs com.apple.private.persona-mgmt; the system refuses it otherwise. */
+static int run_as(posix_spawnattr_t *at, uid_t id) {         /* needs com.apple.private.persona-mgmt; the system refuses it otherwise */
     int (*sp)(posix_spawnattr_t *, uid_t, uint32_t), (*su)(posix_spawnattr_t *, uid_t), (*sg)(posix_spawnattr_t *, uid_t);
     *(void **)&sp = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_np"); *(void **)&su = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_uid_np"); *(void **)&sg = dlsym(RTLD_DEFAULT, "posix_spawnattr_set_persona_gid_np");
     if (!sp || !su || !sg) return ENOTSUP;
-    int e = sp(at, 99, 1); if (!e) e = su(at, 0); if (!e) e = sg(at, 0);
+    int e = sp(at, 99, 1); if (!e) e = su(at, id); if (!e) e = sg(at, id);
     return e;
-#else
-    (void)at; return geteuid() == 0 ? 0 : EPERM;
-#endif
 }
+int moc_root_attributes(posix_spawnattr_t *at) { return geteuid() == 0 ? 0 : run_as(at, 0); }
+int moc_mobile_attributes(posix_spawnattr_t *at) { return getuid() == 0 ? run_as(at, 501) : 0; }
+#else
+int moc_root_attributes(posix_spawnattr_t *at) { (void)at; return geteuid() == 0 ? 0 : EPERM; }
+int moc_mobile_attributes(posix_spawnattr_t *at) { (void)at; return 0; }
+#endif
 
 static int refused(void) { return errno == EACCES || errno == EPERM; }
 
@@ -332,6 +334,27 @@ int moc_fs_list(const char *p, int depth, size_t limit, char **records, size_t *
     if (AGAIN(e)) { r.n = 0; r.left = limit; MocRootRequest q = {.op = MR_TREE_LIST, .p = p, .a = depth, .part = collect, .ctx = &r}; e = whole(&q, e, NULL); }
     if (e) { free(r.b); return e; }
     *records = r.b; *size = r.n; return 0;
+}
+
+/* From `home` down: every folder on the way, then `path` with everything in it. Nothing outside `home`, and never through a link. */
+int moc_fs_take(const char *path, const char *home) {
+    char base[MOC_PATH_MAX], at[MOC_PATH_MAX]; struct stat s; int given = 0; uid_t uid = geteuid(); gid_t gid = getegid();
+    if (!usable() || !realpath(home, base) || !path || *path != '/') return 0;
+    size_t n = strlen(base), k = strlen(home); while (k > 1 && home[k - 1] == '/') k--;
+    if (!strncmp(path, base, n) && path[n] == '/') path += n; else if (!strncmp(path, home, k) && path[k] == '/') path += k; else return 0;
+    memcpy(at, base, n + 1);
+    while (*path) {
+        while (*path == '/') path++;
+        size_t m = strcspn(path, "/"); if (!m) break;
+        if ((m == 1 && *path == '.') || (m == 2 && path[0] == '.' && path[1] == '.') || n + m + 2 > sizeof at) return 0;
+        at[n] = '/'; memcpy(at + n + 1, path, m); n += m + 1; at[n] = 0; path += m;
+        int last = !path[strspn(path, "/")];
+        if (mp_lstat(at, &s)) break;                         /* not there yet: the folders above are what counts */
+        if (last) return moc_fs_attr(at, MOC_TREE_OWNER, 0, uid, gid, NULL) == 0 || given;
+        if (S_ISLNK(s.st_mode)) return 0;
+        if (s.st_uid != uid) { if (mp_lchown(at, uid, gid)) return 0; given = 1; }
+    }
+    return given;
 }
 
 /* ---------- copies for frameworks that open files themselves ---------- */

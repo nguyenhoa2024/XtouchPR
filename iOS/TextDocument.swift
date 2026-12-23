@@ -16,13 +16,13 @@ enum TextDocument {
     static func save(_ text: String, to url: URL, original: String) throws {
         guard text.utf8.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }
         defer { FolderEvents.post(url.deletingLastPathComponent()) }          // kích thước/ngày đổi, hoặc có thêm bản xung đột
-        try FileWriteGate.perform(url) { target in
+        try HomeAccess.with(url) { try FileWriteGate.perform(url) { target in
             let current = try DocumentTools.preview(target)
             guard current.utf8.elementsEqual(original.utf8) else {
                 throw SaveConflict(copy: try? conflictCopy(text, beside: target))
             }
             try Data(text.utf8).write(to: target, options: .atomic)
-        }
+        } }
         didSave?(url, text)
     }
     /// Gọi sau mỗi lần lưu thành công, kèm nội dung đã ghi (MocApp nối với DraftStore: bản nháp trùng nội dung đó không còn giá trị).
@@ -79,7 +79,7 @@ enum TextDocument {
         guard !base.isEmpty, !PathBytes.hidden(base), !PathBytes.hasSlash(base), !base.utf8.contains(0),
               !source.isEmpty, source.utf8.count <= mocScriptLimit else { throw CocoaError(.fileWriteInvalidFileName) }
         let url = directory.appendingPathComponent(base).appendingPathExtension("snippet")
-        try Data(source.utf8).write(to: url, options: .withoutOverwriting)
+        try HomeAccess.with(url) { try Data(source.utf8).write(to: url, options: .withoutOverwriting) }
         return url
     }
 
