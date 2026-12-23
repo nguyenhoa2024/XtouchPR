@@ -126,7 +126,6 @@ static int rm_folder(Walk *w, const char *name) { return unlinkat(w->dir, name, 
 int moc_tree_remove(const char *path, int keep, MocTree *t) {
     struct stat s; Walk w = {.t = t, .to = -1, .leaf = rm_leaf, .leave = rm_folder};
     begin(t);
-    if (moc_test_fence) { char *real = keep ? realpath(path, NULL) : NULL; moc_test_fence(real ? real : path); free(real); }
     if (keep ? stat(path, &s) : lstat(path, &s)) return errno;
     if (!S_ISDIR(s.st_mode)) return keep ? ENOTDIR : unlink(path) ? errno : 0;
     if (!keep) {                                             /* as rm: "." and ".." name a folder somebody stands in, not an entry */
@@ -134,6 +133,7 @@ int moc_tree_remove(const char *path, int keep, MocTree *t) {
         size_t k = n; while (k && path[k - 1] != '/') k--;
         if (n - k && n - k <= 2 && path[k] == '.' && path[n - 1] == '.') return EINVAL;
     }
+    if (moc_test_fence) { char *real = keep ? realpath(path, NULL) : NULL; moc_test_fence(real ? real : path); free(real); }
     w.dir = open(path, keep ? FOLDER & ~O_NOFOLLOW : FOLDER);
     if (w.dir < 0) { int e = errno; return !keep && e == EACCES && !rmdir(path) ? 0 : e; }           /* an empty folder needs no reading */
     int e = walk(&w);

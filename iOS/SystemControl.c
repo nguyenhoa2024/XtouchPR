@@ -158,7 +158,7 @@ int moc_sys_kill(int pid, int sig){ return !pid ? EINVAL : moc_root_kill(pid, si
 
 double moc_sys_memory(int pid){
     struct rusage_info_v0 r;
-    return pid > 0 && proc_pid_rusage(pid, RUSAGE_INFO_V0, &r) == 0 ? (double)r.ri_phys_footprint : -1;
+    return pid > 0 && moc_root_proc(2, pid, RUSAGE_INFO_V0, 0, &r, (int)sizeof r) > 0 ? (double)r.ri_phys_footprint : -1;
 }
 
 static int lock_state(int *has_passcode){

@@ -92,8 +92,8 @@ static void remember(const char *p) {                        /* the helper has j
     size_t n = folder_of(p); if (!n || n >= sizeof t_mem[0].path) return;
     int i = remembered(p, n); double t = now(); if (i >= 0 && t <= t_mem[i].until) return;
     if (i < 0) i = t_next++ % MEMORY;
-    char dir[512]; memcpy(dir, p, n); dir[n] = 0;
-    t_shut -= t_mem[i].shut; t_mem[i].shut = access(dir, X_OK) && errno == EACCES; t_shut += t_mem[i].shut;
+    char in[516]; struct stat s; memcpy(in, p, n); memcpy(in + n, "/.", 3);                          /* found only by whoever may enter */
+    t_shut -= t_mem[i].shut; t_mem[i].shut = stat(in, &s) && errno == EACCES; t_shut += t_mem[i].shut;
     memcpy(t_mem[i].path, p, n); t_mem[i].n = n; t_mem[i].until = t + 1;
 }
 
@@ -243,6 +243,22 @@ int moc_root_kill(pid_t pid, int sig) {
     if (ask(&q)) return pid == -1 ? kill(pid, sig) : -1;
     return (int)q.r;
 }
+#ifdef __APPLE__
+extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *out, int size);         /* <libproc.h> is not part of the iOS SDK */
+extern int proc_pidfdinfo(int pid, int fd, int flavor, void *out, int size);
+extern int proc_pid_rusage(int pid, int flavor, void **out);
+int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
+    if (kind == 2) return proc_pid_rusage(pid, flavor, (void **)out) ? -1 : size;
+    return kind ? proc_pidfdinfo(pid, (int)arg, flavor, out, size) : proc_pidinfo(pid, flavor, arg, out, size);
+}
+#else
+int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) { (void)kind; (void)pid; (void)flavor; (void)arg; (void)out; (void)size; errno = ENOSYS; return -1; }
+#endif
+int moc_root_proc(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
+    errno = 0; int r = moc_proc_call(kind, pid, flavor, arg, out, size); if (r > 0 || !refused()) return r;
+    MocRootRequest q = {.op = MR_PROC, .a = pid, .b = flavor, .c = (int64_t)arg, .d = (int64_t)kind << 32 | (out ? size : 0), .out = out, .room = out ? (size_t)size : 0};
+    return ask(&q) ? r : (int)q.r;
+}
 int moc_no_xattrs(const char *p) {
     ssize_t n = XA_LIST(p, NULL, 0); char *b; int e = 0;
     if (n < 0) return errno == ENOTSUP ? 0 : errno;
@@ -322,8 +338,9 @@ int moc_fs_list(const char *p, int depth, size_t limit, char **records, size_t *
 typedef struct Copy { struct Copy *next; char dir[]; } Copy;
 static Copy *copies; static pthread_mutex_t copies_mu = PTHREAD_MUTEX_INITIALIZER;
 const char *moc_fs_readable(const char *p, char *buf) {
-    p = moc_path_map(p, buf);
-    if (!usable() || access(p, R_OK) == 0 || !refused()) return p;
+    p = moc_path_map(p, buf); if (!usable()) return p;
+    int fd = open(p, O_RDONLY | O_NONBLOCK | O_CLOEXEC); if (fd >= 0) close(fd);
+    if (fd >= 0 || !refused()) return p;
     char real[MOC_PATH_MAX], to[MOC_PATH_MAX]; const char *tmp = getenv("TMPDIR"); if (!tmp || !*tmp) tmp = "/tmp";
     if (!mp_realpath(p, real)) return p;
     int n = snprintf(to, sizeof to, "%s/moc-copy-XXXXXX", tmp); if (n < 0 || (size_t)n >= sizeof to || !mkdtemp(to)) return p;

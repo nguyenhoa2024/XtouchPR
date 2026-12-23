@@ -258,12 +258,14 @@ static void *start_later(void *unused){
     pthread_mutex_lock(&g.mu); g.going = 0; pthread_mutex_unlock(&g.mu);
     return NULL;
 }
-void moc_root_begin(void){
+static void start_soon(int fresh){                                              /* fresh: earlier failures are forgotten */
     pthread_mutex_lock(&g.mu);
-    int run = !g.up && !g.going; g.hopeless = 0; g.failed = 0; g.quick = 0; g.told = 0; if(run) g.going = 1;
+    if(fresh){ g.hopeless = 0; g.failed = 0; g.quick = 0; g.told = 0; }
+    int run = !g.up && !g.going; if(run) g.going = 1;
     pthread_mutex_unlock(&g.mu);
     if(run && background(start_later, NULL)){ pthread_mutex_lock(&g.mu); g.going = 0; pthread_mutex_unlock(&g.mu); }
 }
+void moc_root_begin(void){ start_soon(1); }
 static int ready(void){                                                         /* 0 = a helper is up. The caller has the line */
     pthread_mutex_lock(&g.mu); int up = g.up, wait = g.hopeless || (g.failed > 0 && now() - g.failed < 2); pthread_mutex_unlock(&g.mu);
     return up ? 0 : wait ? 1 : start();
@@ -285,7 +287,9 @@ int moc_root_do(MocRootRequest *q){
         if(begun || tries){ q->r = -1; if(q->e != ETIMEDOUT) q->e = EIO; break; }            /* it died at this very work: nobody knows how far it came */
         rc = 1;                                                                 /* never started: once more with a new one */
     }
+    int lost = !rc && g.line < 0;
     leave();
+    if(lost) start_soon(0);                                                     /* the next request finds a new one */
     if(rc) tell();
     return rc;
 }
@@ -322,14 +326,6 @@ int moc_root_stopping(void){
     if(h.have > h.used) return h.cancelled = 1;
     struct pollfd p = {h.line, POLLIN, 0}; return h.cancelled = poll(&p, 1, 0) > 0;
 }
-static int stop_tree(void *unused){ (void)unused; return moc_root_stopping(); }
-typedef struct { char b[ROOM]; size_t n; } Batch;
-static int batch(void *ctx, const void *data, size_t n){
-    Batch *b = ctx;
-    if(n > sizeof b->b) return ENAMETOOLONG;
-    if(b->n + n > sizeof b->b){ answer(PART, 0, 0, b->b, b->n, -1); b->n = 0; if(h.broken) return ECANCELED; }
-    memcpy(b->b + b->n, data, n); b->n += n; return 0;
-}
 /* Work that must not be done twice: the application hears that it begins, so that it repeats only what was never started. */
 static int once(const Ask *k){
     switch(k->op){
@@ -352,9 +348,17 @@ static void perform(const Ask *k, const char *p, const char *q){
     moc_root_test_perform(k->op, p, k->np, q, k->nq); answer(DONE, 0, 0, p, k->np < 100 ? k->np : 100, -1);
 }
 #else
+static int stop_tree(void *unused){ (void)unused; return moc_root_stopping(); }
+typedef struct { char b[ROOM]; size_t n; } Batch;
+static int batch(void *ctx, const void *data, size_t n){
+    Batch *b = ctx;
+    if(n > sizeof b->b) return ENAMETOOLONG;
+    if(b->n + n > sizeof b->b){ answer(PART, 0, 0, b->b, b->n, -1); b->n = 0; if(h.broken) return ECANCELED; }
+    memcpy(b->b + b->n, data, n); b->n += n; return 0;
+}
 static void perform(const Ask *k, const char *p, const char *q){
     char text[4200]; const void *data = NULL; size_t n = 0; int64_t r = 0; int e = 0, fd = -1; union { struct stat s; struct statvfs v; } u; MocTree t = {.stop = stop_tree};
-    if(k->op != MR_ID && k->op != MR_KILL && (!p || (k->op != MR_CALL && *p != '/'))){ answer(DONE, -1, p && !*p ? ENOENT : EINVAL, NULL, 0, -1); return; }
+    if(k->op != MR_ID && k->op != MR_KILL && k->op != MR_PROC && (!p || (k->op != MR_CALL && *p != '/'))){ answer(DONE, -1, p && !*p ? ENOENT : EINVAL, NULL, 0, -1); return; }
     if((k->op == MR_RENAME || k->op == MR_LINK || k->op == MR_SYMLINK || k->op == MR_TREE_COPY || k->op == MR_COPY_FILE) && !q){ answer(DONE, -1, EINVAL, NULL, 0, -1); return; }
     if(once(k)) answer(BEGUN, 0, 0, NULL, 0, -1);
     errno = 0;
@@ -392,6 +396,10 @@ static void perform(const Ask *k, const char *p, const char *q){
         case MR_UTIME: { struct utimbuf w = {(time_t)k->a, (time_t)k->b}; r = utime(p, k->a == INT64_MIN ? NULL : &w); break; }
         case MR_TRUNCATE: r = truncate(p, (off_t)k->a); break;
         case MR_KILL: r = kill((pid_t)k->a, (int)k->b); break;
+        case MR_PROC: {                                                         /* one thread answers: the buffer can be static */
+            static union { char b[60000]; int64_t align; } room; int size = (int)(k->d & 0x7fffffff); if(size > (int)sizeof room) size = sizeof room;
+            r = moc_proc_call((int)(k->d >> 32), (int)k->a, (int)k->b, (uint64_t)k->c, size ? room.b : NULL, size); if(size && r > 0){ data = room.b; n = r < size ? (size_t)r : (size_t)size; }
+            break; }
         case MR_NO_XATTRS: errno = e = moc_no_xattrs(p); r = e ? -1 : 0; break;
         case MR_TREE_REMOVE: e = moc_tree_remove(p, (int)k->a, &t); goto tree;
         case MR_TREE_ATTR: e = moc_tree_attr(p, (int)k->a, (mode_t)k->b, (uid_t)k->c, (gid_t)k->d, &t); goto tree;

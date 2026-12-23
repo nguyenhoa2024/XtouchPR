@@ -96,7 +96,7 @@ do
     if not file.exists(path) then return false, ('/%s: No such file or directory'):format(path) end
     local ok, t, e = pcall(package_info, path) if not ok or not t then return false, path .. ': ' .. tostring(ok and e or t) end
     if force ~= true and N.app then local have = N.app(tostring(t.CFBundleIdentifier), 'version') if have and not newer(t.CFBundleShortVersionString or t.CFBundleVersion, have) then return false, ('%s %s is already installed'):format(t.CFBundleIdentifier, have) end end
-    local done, why = ask('sys_install', { path = path }) if done then return true end return false, why
+    local done, why = ask('sys_install', { path = P.readable(path) }) if done then return true end return false, why
   end
 
   function app.bid_for_pid(...) local pid = math.tointeger(number('app.bid_for_pid', 1, 'pid', ...)) or -1 return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end

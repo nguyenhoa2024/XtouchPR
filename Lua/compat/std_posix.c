@@ -131,6 +131,10 @@ static int px_msgsnd(lua_State *L, int q, const void *m, size_t n, int f) {
 static long px_pathconf(const char *p, int n) { MOC_P1(p); return pathconf(p, n); }
 static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2(p, q); return linkat(a, p, b, q, f); }
 #undef poll
+#undef link                                                  /* upstream takes the address of these two */
+#undef symlink
+#define link mp_link
+#define symlink mp_symlink
 #define pathconf(p, n) px_pathconf(p, n)
 #define linkat(a, p, b, q, f) px_linkat(a, p, b, q, f)
 #define sleep(n) px_sleep(L, n)

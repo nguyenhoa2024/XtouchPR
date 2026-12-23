@@ -222,16 +222,16 @@ static void endpoint(lua_State *L, const char *key, const unsigned char *in, int
 }
 static int lsof_(lua_State *L){
     int pid = (int)luaL_checkinteger(L, 1); union { unsigned char bytes[VNODE_SIZE]; uint64_t align; } u;
-    int room = proc_pidinfo(pid, 1, 0, NULL, 0), nfiles = 0, nsockets = 0;
+    int room = moc_root_proc(0, pid, 1, 0, NULL, 0), nfiles = 0, nsockets = 0;
     lua_createtable(L, 0, 2); lua_newtable(L); lua_newtable(L);                    /* result, files, sockets */
     if(room > 0){
         room += 64 * 8; int32_t *fds = lua_newuserdatauv(L, (size_t)room, 0); lua_insert(L, -4);
-        int got = proc_pidinfo(pid, 1, 0, fds, room);
+        int got = moc_root_proc(0, pid, 1, 0, fds, room);
         for(int i = 0; i + 8 <= got; i += 8){
             int32_t fd = fds[i / 4], kind = fds[i / 4 + 1];
-            if(kind == FD_VNODE && proc_pidfdinfo(pid, fd, 2, u.bytes, VNODE_SIZE) >= VNODE_SIZE){
+            if(kind == FD_VNODE && moc_root_proc(1, pid, 2, (uint64_t)fd, u.bytes, VNODE_SIZE) >= VNODE_SIZE){
                 u.bytes[VNODE_SIZE - 1] = 0; lua_createtable(L, 0, 2); field(L, "fd", fd); lua_pushstring(L, (char *)u.bytes + VNODE_PATH); lua_setfield(L, -2, "path"); lua_rawseti(L, -3, ++nfiles);
-            } else if(kind == FD_SOCKET && proc_pidfdinfo(pid, fd, 3, u.bytes, SOCKET_SIZE) >= SOCKET_SIZE){
+            } else if(kind == FD_SOCKET && moc_root_proc(1, pid, 3, (uint64_t)fd, u.bytes, SOCKET_SIZE) >= SOCKET_SIZE){
                 int32_t family; memcpy(&family, u.bytes + SOCKET_KIND, sizeof family); if(family != 1 && family != 2) continue;
                 lua_createtable(L, 0, 4); field(L, "fd", fd); lua_pushstring(L, family == 2 ? "TCP" : "IN"); lua_setfield(L, -2, "kind");
                 endpoint(L, "local", u.bytes + SOCKET_IN, IN_LOCAL, IN_LOCAL_PORT); endpoint(L, "remote", u.bytes + SOCKET_IN, IN_FOREIGN, IN_FOREIGN_PORT); lua_rawseti(L, -2, ++nsockets);
