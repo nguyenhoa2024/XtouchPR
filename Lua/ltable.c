@@ -101,9 +101,16 @@ static const TValue absentkey = {ABSTKEYCONSTANT};
 
 /*
 ** Hash for integers. XtouchPR: the low bits, as in Lua 5.3: 'pairs' of a table with sparse integer keys then gives them in the same order.
+** Only up to 256 nodes: keys with many equal low bits (x << 16 | y) would make larger tables slow; those take the remainder, as in Lua 5.4.
 */
 static Node *hashint (const Table *t, lua_Integer i) {
-  return hashpow2(t, l_castS2U(i));
+  lua_Unsigned ui = l_castS2U(i);
+  if (sizenode(t) <= 256)
+    return hashpow2(t, ui);
+  else if (ui <= cast_uint(INT_MAX))
+    return hashmod(t, cast_int(ui));
+  else
+    return hashmod(t, ui);
 }
 
 

@@ -5623,7 +5623,7 @@ static const char *PRELUDE =
  "unpack = unpack or table.unpack\n"
  /* Chỉ nạp mã VĂN BẢN: bytecode Lua không được kiểm chứng (có thể làm sập VM) — load/loadfile/dofile ép mode 't'. */
  "do local _load, _loadfile = load, loadfile\n"
- "  function load(chunk, name, mode, ...) if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
+ "  function load(chunk, name, mode, ...) if type(chunk) ~= 'string' and type(chunk) ~= 'function' and type(chunk) ~= 'number' then error(\"bad argument #1 to 'load' (function expected, got \" .. type(chunk) .. ')', 2) end if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
  "  if _loadfile then\n"
  "    function loadfile(fn, mode, ...) if select('#',...)>0 then return _loadfile(fn, 't', ...) end return _loadfile(fn, 't') end\n"
  "    function dofile(fn) local f, e = loadfile(fn) if not f then error(e, 2) end return f() end\n"
