@@ -30,9 +30,8 @@ final class State {
     var cancel = false
     var status: Int64 = -1
 }
+let pool = HttpPool { let c = URLSessionConfiguration.ephemeral; c.protocolClasses = [Fixture.self]; return c }
 func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, String?) {
-    let config = URLSessionConfiguration.ephemeral
-    config.protocolClasses = [Fixture.self]
     let state = State()
     state.cancel = cancel
     var error: UnsafeMutablePointer<CChar>?
@@ -46,7 +45,7 @@ func test(_ path: String, _ offset: Int64, _ cancel: Bool = false) -> (State, St
         default: return state.cancel ? 1 : 0
         }
         return 0
-    }, offset, config)
+    }, offset, pool)
     defer { free(error) }
     precondition((result == 0) == (error == nil))
     return (state, error.map { String(cString: $0) })

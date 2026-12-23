@@ -4,7 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 LOG = open(sys.argv[2], 'a', buffering=1)
 BLOB = bytes(range(256)) * 400
 class H(BaseHTTPRequestHandler):
-    protocol_version = 'HTTP/1.1'
+    protocol_version = 'HTTP/1.1'; disable_nagle_algorithm = True
     def log_message(self, *a): pass
     def out(self, code, body=b'', hdr=(), ct='text/plain'):
         self.send_response(code)

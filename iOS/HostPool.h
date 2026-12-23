@@ -47,6 +47,7 @@ extern void objc_autoreleasePoolPop(void *pool);
 #define moc_host_log(...) MOC_POOLED_VOID(moc_host_log(__VA_ARGS__))
 #define moc_host_net_close(...) MOC_POOLED_VOID(moc_host_net_close(__VA_ARGS__))
 #define moc_host_net_cookies(...) MOC_POOLED(moc_host_net_cookies(__VA_ARGS__))
+#define moc_host_net_end(...) MOC_POOLED_VOID(moc_host_net_end(__VA_ARGS__))
 #define moc_host_net_open(...) MOC_POOLED(moc_host_net_open(__VA_ARGS__))
 #define moc_host_net_poll(...) MOC_POOLED(moc_host_net_poll(__VA_ARGS__))
 #define moc_host_net_session(...) MOC_POOLED(moc_host_net_session(__VA_ARGS__))
