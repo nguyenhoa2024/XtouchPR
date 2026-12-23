@@ -236,7 +236,11 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     return 0
 }
 struct MocStatus: Codable { var nextRunAt: Date?, lastRunAt: Date?, scheduledEnabled = 0, nextRunName = "", lastRunName = "", lastRunOK = true, webControlRunning = false, webControlPort = 0, updatedAt = Date() }
-enum MocShared { nonisolated(unsafe) static var status = MocStatus(); static func loadStatus() -> MocStatus { status }; static func saveStatus(_ s: MocStatus) { status = s } }
+enum MocShared { nonisolated(unsafe) static var status = MocStatus(); static func loadStatus() -> MocStatus { status }; static func saveStatus(_ s: MocStatus) { status = s }
+    static func update(_ change: @escaping (inout MocStatus) -> Void) { change(&status) }
+    static func read(_ done: @escaping (MocStatus) -> Void) { let s = status; DispatchQueue.global().async { done(s) } }
+}
+enum LaunchClock { static var all: [String: Double] { [:] } }
 final class NetServices { nonisolated(unsafe) static let shared = NetServices(); static var ports: NetPorts { NetPorts() }; func reload() {} }
 
 enum Admission: Equatable { case accepted, deferred, rejected(String); var refusal: String? { if case .rejected(let r) = self { return r }; return nil } }
