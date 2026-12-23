@@ -2,6 +2,7 @@
 #include "Bridge.h"
 #include "ShapeCore.h"
 #include "FindImage.h"
+#include "ColorFind.h"
 #include "lua.h"
 #include "lauxlib.h"
 #include "lualib.h"
@@ -286,11 +287,16 @@ extern int  moc_host_zip_close(void *h, int discard);
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Kiểu ảnh Lua (userdata IMG_MT) — khai báo sớm để screen.find_image nhận object ảnh. */
-#define IMG_MT  "moc.image"
-typedef struct { int w, h; unsigned char *rgba; size_t accounted; int white_fg; } Img;
+#include "ImageObject.h"
 /* Img holds straight (not premultiplied) colour, exactly what scripts read and write. The host returns decoded data, text, clipboard and frames premultiplied: divided once on entry (moc_host_decode from a file already does it);
    output (PNG, JPEG, album, clipboard) is multiplied again in img_multiplied. */
+static int px_opaque(const unsigned char *p, size_t n){                      /* n pixels, all alpha 255? */
+    while(n){ size_t k=n<4096?n:4096; uint32_t all=0xffffffffu; for(size_t i=0;i<k;i++){ uint32_t v; memcpy(&v,p+4*i,4); all&=v; }
+        unsigned char a[4]; memcpy(a,&all,4); if(a[3]!=255) return 0; p+=4*k; n-=k; }
+    return 1;
+}
 static void px_unmultiply(unsigned char *p, int w, int h){
+    if(px_opaque(p,(size_t)w*(size_t)h)) return;
     for(size_t n=(size_t)w*(size_t)h;n--;p+=4){ unsigned a=p[3]; if(a && a<255) for(int c=0;c<3;c++){ unsigned q=(p[c]*255u+a/2)/a; p[c]=(unsigned char)(q>255?255:q); } }
 }
 static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
@@ -321,6 +327,9 @@ static int gKeep = 0;
 /* screen.init(o): hệ toạ độ logic — 0 home dưới · 1 home phải · 2 home trái · 3 home trên.
    Khung chụp được XOAY sẵn về hệ logic (mọi hàm screen.* nhất quán); touch.* ánh xạ logic -> vật lý. */
 static int gOrien = 0;
+/* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
+static double gScaleX = 1, gScaleY = 1;
+static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 /* logic (lx,ly) trong hướng o -> vật lý dọc (x,y); pw,ph = kích thước vật lý. */
 static void orien_to_phys(int o, double pw, double ph, double lx, double ly, double *x, double *y){
@@ -340,6 +349,22 @@ static void phys_to_orien(int o, double pw, double ph, double x, double y, doubl
     default: *lx = x; *ly = y; break;
     }
 }
+/* src (w x h, orientation 0) seen in orientation o. dst: h x w for 1 and 2. 1 = stopped. */
+static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
+    int W=o==1||o==2?h:w, H=o==1||o==2?w:h;
+    for(int top=0;top<H;top+=64){                                            /* small tiles: the source is read down its columns */
+        if(stop_now()) return 1;
+        int bottom=top+64<H?top+64:H;
+        for(int left=0;left<W;left+=64){ int right=left+64<W?left+64:W;
+            for(int y=top;y<bottom;y++){ uint32_t *d=dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step;
+                if(o==1){ s=src+(size_t)left*(size_t)w+(w-1-y); step=w; }
+                else if(o==2){ s=src+(size_t)(h-1-left)*(size_t)w+y; step=-(ptrdiff_t)w; }
+                else { s=src+(size_t)(h-1-y)*(size_t)w+(w-1-left); step=-1; }
+                for(int x=left;x<right;x++,s+=step) *d++=*s; }
+        }
+    }
+    return 0;
+}
 static int ensure_frame(void){
     if(gClosing) return 0;                 /* __gc lúc đóng không được chụp khung mới (R5-02) */
     if(gFrame && gKeep) return 1;
@@ -349,11 +374,7 @@ static int ensure_frame(void){
         int lw = (gOrien==1||gOrien==2) ? h : w, lh = (gOrien==1||gOrien==2) ? w : h;
         unsigned char *r = malloc((size_t)w * (size_t)h * 4);
         if(!r){ free(b); return 0; }
-        for(int ly=0; ly<lh; ly++) for(int lx=0; lx<lw; lx++){
-            if(!lx && !(ly%64) && stop_now()){ free(b); free(r); return 0; }
-            double x, y; orien_to_phys(gOrien, w, h, lx, ly, &x, &y);
-            memcpy(r + ((size_t)ly*lw + lx)*4, b + ((size_t)(int)y*w + (int)x)*4, 4);
-        }
+        if(turn_pixels((uint32_t*)(void*)r,(const uint32_t*)(void*)b,w,h,gOrien)){ free(b); free(r); return 0; }
         free(b); b = r; w = lw; h = lh;
     }
     free_frame(); gFrame = b; gFW = w; gFH = h; px_unmultiply(b,w,h); return 1;
@@ -373,7 +394,7 @@ static int    gFDown[MOC_MAXF];
 static double gFX[MOC_MAXF], gFY[MOC_MAXF];
 static char   gKDown[MOC_MAXK][32];
 static int    gLegacyF = 1;   /* ngón của dạng cũ touch.down(x,y) gần nhất */
-static void inputs_reset(void){ for(int i=0;i<MOC_MAXF;i++) gFDown[i]=0; for(int i=0;i<MOC_MAXK;i++) gKDown[i][0]=0; gKeep=0; gOrien=0; gLegacyF=1; }
+static void inputs_reset(void){ for(int i=0;i<MOC_MAXF;i++) gFDown[i]=0; for(int i=0;i<MOC_MAXK;i++) gKDown[i][0]=0; gKeep=0; gOrien=0; gScaleX=gScaleY=1; gLegacyF=1; }
 extern int moc_hid_release_stuck(void) __attribute__((weak));
 extern int moc_hid_ascii_usage(unsigned char c, unsigned *usage, int *shift) __attribute__((weak));
 static void release_inputs(void){
@@ -400,6 +421,7 @@ static int hid_unavailable(lua_State *L, const char *api){
 }
 /* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
 static void touch_to_phys(double *x, double *y){
+    *x *= gScaleX; *y *= gScaleY;
     if(!gOrien) return;
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
@@ -694,9 +716,14 @@ static int l_accel_rot_top(lua_State *L){ return l_accel_rot(L,1); }
 static int l_accel_rot_bottom(lua_State *L){ return l_accel_rot(L,2); }
 static int l_accel_rot_left(lua_State *L){ return l_accel_rot(L,3); }
 static int l_accel_rot_right(lua_State *L){ return l_accel_rot(L,4); }
+/* "bad argument #1(x) to 'screen.get_color' (number expected, got no value)": the original's wording for the screen functions; scripts compare it. */
+static const char *arg_kind(lua_State *L, int i){ return lua_isnone(L,i) ? "no value" : lua_type(L,i) == LUA_TNUMBER ? (lua_isinteger(L,i) ? "integer" : "float") : luaL_typename(L,i); }
+static int arg_fail(lua_State *L, int i, const char *arg, const char *fn, const char *want){ return luaL_error(L,"bad argument #%d(%s) to '%s' (%s expected, got %s)",i,arg,fn,want,arg_kind(L,i)); }
+static double arg_number(lua_State *L, int i, const char *arg, const char *fn, const char *want){ int ok; double v = lua_tonumberx(L,i,&ok); if(!ok) arg_fail(L,i,arg,fn,want); return v; }
 /* Phiên màn hình — logic C thuần (không cần quyền): hướng toạ độ + giữ khung. */
 static int set_orien(lua_State *L, lua_Integer o){
-    if(o < 0 || o > 3) return luaL_error(L, "screen.init: hướng phải là 0..3 (0 home dưới, 1 phải, 2 trái, 3 trên)");
+    if(o < 0) o = 0;                                                         /* clamped, as observed on the original */
+    if(o > 3) o = 3;
     int old = gOrien;
     if(old != o && gKeep && gFrame){
         static const int turns[] = {0,1,3,2};
@@ -704,34 +731,44 @@ static int set_orien(lua_State *L, lua_Integer o){
         int w = d==3 ? gFW : gFH, h = d==3 ? gFH : gFW;
         unsigned char *buf = malloc((size_t)w*h*4);
         if(!buf) return luaL_error(L,"screen.init: hết bộ nhớ");
-        for(int y=0;y<h;y++){
-            if(!(y%32) && stop_now()){ free(buf); return stop_error(L); }
-            for(int x=0;x<w;x++){
-                double u,v; orien_to_phys(d,gFW,gFH,x,y,&u,&v);
-                memcpy(buf+4*((size_t)y*w+x),gFrame+4*((size_t)v*gFW+(int)u),4);
-            }
-        }
+        if(turn_pixels((uint32_t*)(void*)buf,(const uint32_t*)(void*)gFrame,gFW,gFH,d)){ free(buf); return stop_error(L); }
         free(gFrame); gFrame=buf; gFW=w; gFH=h;
     } else if(old!=o) free_frame();
     gOrien=(int)o; lua_pushinteger(L,old); return 1;                          /* previous coordinate system, as documented; same for the four init_home_on_* aliases */
 }
-static int l_screen_init(lua_State *L){ return set_orien(L,luaL_optinteger(L,1,0)); }
+static int l_screen_init(lua_State *L){ return set_orien(L,scaled(arg_number(L,1,"orien","screen.init","number"),1)); }
 static int l_screen_init_home_bottom(lua_State *L){ return set_orien(L,0); }
 static int l_screen_init_home_right(lua_State *L){ return set_orien(L,1); }
 static int l_screen_init_home_left(lua_State *L){ return set_orien(L,2); }
 static int l_screen_init_home_top(lua_State *L){ return set_orien(L,3); }
-static int l_screen_keep(lua_State *L){
+static int l_screen_unkeep(lua_State *L){ (void)L; gKeep = 0; free_frame(); return 0; }
+static int l_screen_keep(lua_State *L){                                     /* screen.keep([boolean]): no result on success, like unkeep */
+    if(lua_gettop(L) && !lua_isnil(L,1) && !lua_isboolean(L,1)) return arg_fail(L,1,"keep","screen.keep","opt.boolean");
+    if(lua_isboolean(L,1) && !lua_toboolean(L,1)) return l_screen_unkeep(L);
     gKeep = 0;
     if(!ensure_frame()){ lua_pushnil(L); lua_pushstring(L,"screen.keep: chụp màn hình chưa khả dụng (cần quyền)"); return 2; }
-    gKeep = 1; return ok_true(L);
+    gKeep = 1; return 0;
 }
-static int l_screen_unkeep(lua_State *L){ gKeep = 0; free_frame(); return ok_true(L); }
+static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); return 1; }
+static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
+static int l_screen_set_scale(lua_State *L){
+    double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = lua_isnoneornil(L,2) ? x : arg_number(L,2,"y_scale","screen.set_scale","number");
+    if(!(x > 0 && x < 1000 && y > 0 && y < 1000)) return luaL_error(L,"screen.set_scale: tỉ lệ phải lớn hơn 0");
+    gScaleX = x; gScaleY = y; return 0;
+}
+static int l_screen_set_dev_size(lua_State *L){                              /* the script was written for a screen of dev_width x dev_height */
+    double w = arg_number(L,1,"dev_width","screen.set_dev_size","integer"), h = arg_number(L,2,"dev_height","screen.set_dev_size","integer"), W=0, H=0;
+    if(!(w >= 1 && h >= 1)) return luaL_error(L,"screen.set_dev_size: kích thước phải lớn hơn 0");
+    if(moc_host_screen_size(&W,&H) || W <= 0 || H <= 0) return luaL_error(L,"screen.set_dev_size: chưa đọc được kích thước màn hình");
+    if((W < H) != (w < h)){ double k = W; W = H; H = k; }
+    gScaleX = W/w; gScaleY = H/h; return 0;
+}
 static int l_screen_is_keeped(lua_State *L){ lua_pushboolean(L, gKeep); return 1; }
 static void push_coord(lua_State *L, double v){ if(v == floor(v) && fabs(v) < 1e15) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); }      /* documented as integers */
 /* rotate_xy(x, y, o): toạ độ dọc (hướng 0) -> toạ độ trong hệ hướng o. */
 static int l_screen_rotate_xy(lua_State *L){
-    double x = luaL_checknumber(L,1), y = luaL_checknumber(L,2);
-    lua_Integer o = luaL_optinteger(L,3,gOrien);
+    double x = arg_number(L,1,"x","screen.rotate_xy","number"), y = arg_number(L,2,"y","screen.rotate_xy","number");
+    lua_Integer o = (lua_Integer)scaled(arg_number(L,3,"orien","screen.rotate_xy","integer"),1);
     if(o < 0 || o > 3) return luaL_error(L, "screen.rotate_xy: hướng phải là 0..3");
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return luaL_error(L,"screen.rotate_xy: chưa đọc được kích thước màn hình");
@@ -771,30 +808,18 @@ static int l_screen_color(lua_State *L){
     int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
     lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3;
 }
-/* get_color(x,y) -> số nguyên 0xRRGGBB (ghép dùng với namespace color). Toạ độ 0-based như screen.color. */
-static int l_screen_get_color(lua_State *L){
-    lua_Integer X=luaL_checkinteger(L,1), Y=luaL_checkinteger(L,2);   /* giữ 64-bit tới khi qua kiểm biên */
-    if(!ensure_frame()) return luaL_error(L,"screen.get_color: chụp màn hình chưa khả dụng (cần quyền)");
-    if(X<0||Y<0||X>=gFW||Y>=gFH) return luaL_error(L,"screen.get_color: toạ độ ngoài màn hình");
-    int x=(int)X, y=(int)Y;
-    int r,g,b; px(gFrame,gFW,x,y,&r,&g,&b);
-    lua_pushinteger(L,(lua_Integer)((r<<16)|(g<<8)|b)); return 1;
+/* Colour of one point, black outside the screen (observed on the original, for is_colors as well). */
+static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
+    double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
+    if(!ensure_frame()) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
+    int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
+    if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
+    return 0;
 }
-static int l_screen_width(lua_State *L){
-    double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen.width: chưa sẵn sàng");
-    (void)h; lua_pushinteger(L,(lua_Integer)w); return 1;
-}
-static int l_screen_height(lua_State *L){
-    double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen.height: chưa sẵn sàng");
-    (void)w; lua_pushinteger(L,(lua_Integer)h); return 1;
-}
-/* Độ tương đồng gốc 0..100 (100 = khớp tuyệt đối) -> dung sai mỗi kênh 0..255. */
-static int sim_to_tol(lua_Number sim){
-    if(!(sim >= 0)) sim = 0;
-    if(sim > 100) sim = 100;
-    return (int)((100.0 - sim) * 255.0 / 100.0 + 0.5);
-}
-typedef struct { int x,y,r,g,b,dr,dg,db,inv,alg; } ColorPt;
+static int l_screen_get_color(lua_State *L){ int r,g,b; screen_point(L,"screen.get_color",&r,&g,&b); lua_pushinteger(L,(r<<16)|(g<<8)|b); return 1; }
+static int l_screen_get_color_rgb(lua_State *L){ int r,g,b; screen_point(L,"screen.get_color_rgb",&r,&g,&b); lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3; }
+static int l_screen_width(lua_State *L){ l_screen_size(L); lua_pop(L,1); return 1; }
+static int l_screen_height(lua_State *L){ return l_screen_size(L) == 2; }
 static int color_opt(lua_State *L,int i,const char *key,int def,int min,int max){
     if(!lua_istable(L,i)) return def;
     lua_getfield(L,i,key);
@@ -807,168 +832,148 @@ static int color_flag(lua_State *L,int i,const char *key,int def){
     lua_getfield(L,i,key);
     int v=lua_isnil(L,-1)?def:lua_toboolean(L,-1); lua_pop(L,1); return v;
 }
-static void color_rule(lua_State *L,ColorPt *p,lua_Integer c,lua_Integer v,int sim,int alg){
-    p->r=(c>>16)&255; p->g=(c>>8)&255; p->b=c&255;
-    if(!sim){
-        p->inv=v>0xff000000LL; p->alg=0;
-        p->dr=(v>>16)&255; p->dg=(v>>8)&255; p->db=v&255;
-    } else {
-        if(v < -100 || v>100) luaL_error(L,"độ tương đồng ngoài khoảng");
-        int d=100-abs((int)v);
-        p->inv=v<0; p->alg=alg;
-        p->dg=p->db=d*255/100;
-        p->dr=alg==1?d*765/100:alg==2?d*d*3LL*255*255/10000:p->db;
-    }
-}
-static inline int color_hit(const ColorPt *p,const unsigned char *q){
-    int r=abs(q[0]-p->r),g=abs(q[1]-p->g),b=abs(q[2]-p->b);
-    return p->inv ^ (p->alg==1?r+g+b<=p->dr:p->alg==2?r*r+g*g+b*b<=p->dr:
-                     (r<=p->dr && g<=p->dg && b<=p->db));
-}
+typedef struct OwnBox { void *p; struct OwnBox *next; } OwnBox;
+static OwnBox *ownbox_new(lua_State *L);
 static lua_Integer color_at(lua_State *L,int i,int k,lua_Integer def){
     lua_rawgeti(L,i,k); lua_Integer v=luaL_optinteger(L,-1,def); lua_pop(L,1); return v;
 }
-static const unsigned char *img_blend(lua_State *L, const Img *im, int *made);
-static int color_search(lua_State *L,int a,int fixed){
-    lua_settop(L,a+5);
-    if(fixed) luaL_checktype(L,a,LUA_TTABLE);
-    int table=lua_istable(L,a), all=color_flag(L,a,"find_all",0);
-    int limit=all?color_opt(L,a,"max_results",100,1,1000):100, order=color_opt(L,a,"find_order",1,1,8);
-    int miss=color_opt(L,a,"max_miss",0,0,100000), rad=color_opt(L,a,"xy_tolerance",0,0,1000000);
-    int alg=color_opt(L,a,"csim_algorithm",0,0,2);
-    size_t n=table?lua_rawlen(L,a):1;
-    if(n>100000) return luaL_error(L,"bảng điểm quá lớn");
-    ColorPt *pts=lua_newuserdatauv(L,n*sizeof(*pts),0);
-    int bounds=a+2, mode=color_flag(L,a,"csim_mode",-1);
+/* Like color_opt, without an error: a wrong type is the default, a number outside the range is moved to its end (observed on the original). */
+static int color_num(lua_State *L,int i,const char *key,int def,int min,int max){
+    if(!lua_istable(L,i)) return def;
+    lua_getfield(L,i,key); int ok; double v=lua_tonumberx(L,-1,&ok); lua_pop(L,1); if(!ok) return def;
+    return v<min?min:v>max?max:v==v?(int)v:def;
+}
+static int color_alg(lua_State *L,int i){ int v=color_num(L,i,"csim_algorithm",0,-1,3); return v==1||v==2?v:0; }
+#define FIND_USAGE "integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected"
+#define IS_USAGE   "table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} expected"
+/* Error for point k (table at index j, colour at its field 3). */
+static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
+    char xy[2][32]; for(int i=0;i<2;i++){ lua_rawgeti(L,j,i+1); snprintf(xy[i],sizeof xy[i],"%s",luaL_tolstring(L,-1,NULL)); lua_pop(L,2); }
+    lua_rawgeti(L,j,3); if(offsets && lua_istable(L,-1)) lua_rawgeti(L,-1,1);
+    const char *kind=arg_kind(L,-1);
+    if(offsets) lua_pushfstring(L,"index [%d] type error, expected table as {x:integer, y:integer, {*color:integer*[, color_offset:integer]}} got {%s, %s, {*color:%s*[, color_offset:?]}}",k,xy[0],xy[1],kind);
+    else if(fixed) lua_pushfstring(L,"index [%d] type error, table as {x:integer, y:integer, *color:integer*[, color_sim:integer]} expected got {%s, %s, *color:%s*[, color_sim:?]}",k,xy[0],xy[1],kind);
+    else lua_pushfstring(L,"index [%d] type error, expected table as {x:integer, y:integer, *color:integer*[, color_sim:integer]} got {%s, %s, *color:%s*[, color_sim:?]}",k,xy[0],xy[1],kind);
+    return luaL_argerror(L,a,lua_tostring(L,-1));
+}
+/* The table of points at index a -> rules in a userdata on the top of the stack. *offsets (find_color only): the points are {x, y, {colour, offset}}. */
+static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,int degree,int *offsets){
+    size_t n=lua_rawlen(L,a); if(n>100000){ luaL_error(L,"bảng điểm quá lớn"); return NULL; }
+    CfRule *r=(CfRule*)lua_newuserdatauv(L,(n?n:1)*sizeof *r,0); memset(r,0,(n?n:1)*sizeof *r);
     for(size_t i=0;i<n;i++){
-        if(!(i%4096) && stop_now()) return stop_error(L);
-        ColorPt *p=pts+i; *p=(ColorPt){0};
-        if(!table){ color_rule(L,p,luaL_checkinteger(L,a),luaL_optinteger(L,a+1,100),1,alg); break; }
-        lua_rawgeti(L,a,i+1); luaL_checktype(L,-1,LUA_TTABLE);
-        int j=lua_gettop(L);
-        lua_Integer x=color_at(L,j,1,0),y=color_at(L,j,2,0);
-        if(x < -1000000 || x>1000000 || y < -1000000 || y>1000000) return luaL_error(L,"toạ độ ngoài khoảng");
-        p->x=x; p->y=y;
-        lua_rawgeti(L,j,3);
-        if(lua_istable(L,-1)){
-            if(!i && mode!=1) bounds=a+1;
-            lua_Integer c=color_at(L,-1,1,0),v=color_at(L,-1,2,mode==1?luaL_optinteger(L,a+1,100):0);
-            color_rule(L,p,c,v,mode==1,alg);
-        } else if(lua_rawlen(L,j)>=5){
-            for(int k=3;k<=5;k++){
-                lua_Integer v=color_at(L,j,k,0);
-                if(v<0 || v>255) return luaL_error(L,"kênh màu ngoài khoảng");
-            }
-            p->r=color_at(L,j,3,0); p->g=color_at(L,j,4,0); p->b=color_at(L,j,5,0);
-            p->dr=p->dg=p->db=fixed?luaL_optinteger(L,a+1,0):sim_to_tol(luaL_optnumber(L,a+1,100));
+        if(!(i%4096) && stop_now()){ stop_error(L); return NULL; }
+        if(lua_rawgeti(L,a,(lua_Integer)i+1)!=LUA_TTABLE){ luaL_argerror(L,a,fixed?IS_USAGE:FIND_USAGE); return NULL; }
+        int j=lua_gettop(L), kind=lua_rawgeti(L,j,3), okx, oky; lua_rawgeti(L,j,1); lua_rawgeti(L,j,2);
+        double x=lua_tonumberx(L,-2,&okx), y=lua_tonumberx(L,-1,&oky); lua_pop(L,2);
+        if(!i && !fixed){ if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE){ luaL_argerror(L,a,FIND_USAGE); return NULL; } *offsets=kind==LUA_TTABLE; }
+        if(!okx || !oky || kind!=(!fixed && *offsets?LUA_TTABLE:LUA_TNUMBER)){ point_fail(L,a,j,(int)i+1,fixed,!fixed && *offsets); return NULL; }      /* one form per list */
+        if(kind==LUA_TTABLE){
+            int c=lua_gettop(L), ok; lua_rawgeti(L,c,1); lua_rawgeti(L,c,2); lua_Integer color=lua_tointegerx(L,-2,&ok), off=lua_tointeger(L,-1); lua_pop(L,2);
+            if(!ok || lua_rawlen(L,c)<1){ point_fail(L,a,j,(int)i+1,fixed,1); return NULL; }
+            /* The handbook calls offsets above 0xff000000 "inverse matching"; the original accepted every pixel for them, 0xff101010 as well as 0xff000001. */
+            if(off>=0xff000000LL) cf_degree(r+i,(uint32_t)color,0,0,0); else cf_offset(r+i,(uint32_t)color,(uint32_t)off);
         } else {
-            lua_Integer v=color_at(L,j,4,mode?luaL_optinteger(L,a+1,100):0);
-            color_rule(L,p,luaL_checkinteger(L,-1),v,mode && v<=100,alg);
+            int ok; lua_Integer color=lua_tointegerx(L,-1,&ok); if(!ok){ point_fail(L,a,j,(int)i+1,fixed,0); return NULL; }
+            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok?scaled(own,1):degree;
+            if(fixed) cf_degree(r+i,(uint32_t)color,s,alg,0);                 /* a negative degree is just a low one here */
+            else if(s<0) cf_degree(r+i,(uint32_t)color,-s,alg,1);
+            else if(s<100) cf_degree(r+i,(uint32_t)color,s,alg,0);
+            else { cf_offset(r+i,(uint32_t)color,0); if(color<0 || color>0xffffff) r[i].kind=CF_NONE; }      /* 100: the same colour */
         }
-        lua_pop(L,2);
-        if(!fixed && i){ p->x-=pts->x; p->y-=pts->y; }
+        r[i].x=scaled(x,1); r[i].y=scaled(y,1); if(r[i].x>1000000 || r[i].x<-1000000 || r[i].y>1000000 || r[i].y<-1000000){ luaL_error(L,"toạ độ ngoài khoảng"); return NULL; }
+        lua_settop(L,j-1);
     }
-    if(n && !fixed) pts->x=pts->y=0;
-    int (*matches)[2]=all && !fixed?lua_newuserdatauv(L,(size_t)limit*sizeof(*matches),0):NULL;
+    *count=n; return r;
+}
+/* Colour as get_color returns it: transparent pixels keep the stored one. */
+static inline void img_shown(const unsigned char *p,unsigned char o[3]){ if(p[3]==255 || !p[3]) memcpy(o,p,3); else for(int k=0;k<3;k++) o[k]=(unsigned char)((p[k]*p[3]+127)/255); }
+/* The pixels to search: the image itself, or a copy (owned by a new slot of the stack) when the rows t..b hold partly transparent pixels. */
+static const unsigned char *img_search_pixels(lua_State *L,Img *im,int t,int b){
+    OwnBox *own=ownbox_new(L); size_t w=(size_t)im->w; if(im->opaque) return im->rgba;
+    if(t<=b && px_opaque(im->rgba+4*w*(size_t)t,w*(size_t)(b-t+1))){ if(!t && b==im->h-1) im->opaque=1; return im->rgba; }
+    size_t n=w*(size_t)im->h*4; unsigned char *v=(unsigned char*)malloc(n); if(!v){ luaL_error(L,"image: hết bộ nhớ"); return NULL; } own->p=v;
+    memcpy(v,im->rgba,n); for(size_t i=0;i<n;i+=4) if(im->rgba[i+3]!=255) img_shown(im->rgba+i,v+i);
+    return v;
+}
+static int color_is(lua_State *L,int a){                                    /* screen.is_colors(points[, degree]), img:is_colors */
+    if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
+    if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to 'screen.is_colors' (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})");
+    int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
+    lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
-    if(im && !im->rgba) return luaL_error(L,"ảnh đã giải phóng");
     if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
-    int w=im?im->w:gFW,h=im?im->h:gFH;
-    int made; const unsigned char *buf=im?img_blend(L,im,&made):gFrame;      /* compare with exactly what get_color returns */
-    lua_Integer l=luaL_optinteger(L,bounds,0),t=luaL_optinteger(L,bounds+1,0);
-    lua_Integer r=luaL_optinteger(L,bounds+2,w-1),b=luaL_optinteger(L,bounds+3,h-1);
-    if(l<0) l=0;
-    if(t<0) t=0;
-    if(r>=w) r=w-1;
-    if(b>=h) b=h-1;
-    if(fixed) l=t=r=b=0;
-    int vertical=order==2||order==3||order==6||order==7, count=0;
-    unsigned scan=0;
-    if((n||fixed) && l<=r && t<=b){
-        int nx=r-l+1,ny=b-t+1;
-        /* Tránh tính sai số từng kênh khi cần khớp tuyệt đối. */
-        int exact=!fixed && order==1 && !rad && !miss && !all;
-        for(size_t i=0;exact && i<n;i++)
-            exact=!(pts[i].inv|pts[i].dr|pts[i].dg|pts[i].db);
-        if(exact){
-            for(int y=t;y<=b;y++) for(int x=l;x<=r;x++){
-                size_t i=0;
-                do {
-                    if(!(scan++&65535) && stop_now()) return stop_error(L);
-                    const ColorPt *p=pts+i;
-                    int xx=x+p->x,yy=y+p->y;
-                    if((unsigned)xx>=(unsigned)w || (unsigned)yy>=(unsigned)h) break;
-                    const unsigned char *q=buf+4*((size_t)yy*w+xx);
-                    if(q[0]!=p->r || q[1]!=p->g || q[2]!=p->b) break;
-                } while(++i<n);
-                if(i==n){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
-            }
-            lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2;
+    int w=im?im->w:gFW,h=im?im->h:gFH,bad=0; const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
+    for(size_t i=0;i<n && bad<=miss;i++){
+        int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
+        if(x>=0 && y>=0 && x<w && y<h) img_shown(buf+4*((size_t)y*(size_t)w+(size_t)x),q); else memcpy(q,black,3);       /* outside: black */
+        hit=cf_hit(r+i,q);
+        for(int v=y>rad?y-rad:0;rad && v<=y+rad && v<h && !hit;v++){
+            if(stop_now()) return stop_error(L);
+            for(int u=x>rad?x-rad:0;u<=x+rad && u<w && !hit;u++){ img_shown(buf+4*((size_t)v*(size_t)w+(size_t)u),q); hit=cf_hit(r+i,q); }
         }
-        for(int u=0;u<(vertical?nx:ny);u++) for(int v=0;v<(vertical?ny:nx);v++){
-            int dx=vertical?u:v,dy=vertical?v:u;
-            int x=order>=3&&order<=6?r-dx:l+dx,y=order>=5?b-dy:t+dy;
-            int bad=0;
-            for(size_t i=0;i<n;i++){
-                if(!(scan++&65535) && stop_now()) return stop_error(L);
-                const ColorPt *p=pts+i;
-                int xx=x+p->x,yy=y+p->y,hit=0;
-                if(!rad){
-                    if((unsigned)xx<(unsigned)w && (unsigned)yy<(unsigned)h)
-                        hit=color_hit(p,buf+4*((size_t)yy*w+xx));
-                } else for(int j=yy>rad?yy-rad:0;j<=yy+rad && j<h && !hit;j++){
-                    if(!(scan++&65535) && stop_now()) return stop_error(L);
-                    for(int k=xx>rad?xx-rad:0;k<=xx+rad && k<w;k++){
-                        if(!(scan++&65535) && stop_now()) return stop_error(L);
-                        if(color_hit(p,buf+4*((size_t)j*w+k))){ hit=1; break; }
-                    }
-                }
-                if(!hit && ++bad>miss) break;
-            }
-            if(fixed){ lua_pushboolean(L,bad<=miss); return 1; }
-            if(bad>miss) continue;
-            if(!all){ lua_pushinteger(L,x); lua_pushinteger(L,y); return 2; }
-            matches[count][0]=x; matches[count][1]=y;
-            if(++count==limit) goto results;
-        }
+        bad+=!hit;
     }
-results:
-    if(all){
-        lua_createtable(L,count,0);
-        for(int i=0;i<count;i++){
-            lua_createtable(L,2,0);
-            lua_pushinteger(L,matches[i][0]); lua_rawseti(L,-2,1);
-            lua_pushinteger(L,matches[i][1]); lua_rawseti(L,-2,2);
-            lua_rawseti(L,-2,i+1);
-        }
-        return 1;
-    }
-    lua_pushinteger(L,-1); lua_pushinteger(L,-1); return 2;
+    lua_pushboolean(L,bad<=miss); return 1;
 }
-static int l_screen_is_colors(lua_State *L){ return color_search(L,1,1); }
-static int l_screen_find_color(lua_State *L){
-    int argc=lua_gettop(L);
-    if(lua_isnumber(L,1) && (argc==3 || argc==4)){
-        /* Dạng r,g,b[,tol] cũ trả nil khi không thấy. */
-        lua_Integer rgb=0, tol=luaL_optinteger(L,4,0);
-        for(int k=1;k<=3;k++){
-            lua_Integer v=luaL_checkinteger(L,k);
-            if(v<0 || v>255) return luaL_error(L,"kênh màu ngoài khoảng");
-            rgb=rgb*256+v;
-        }
-        if(tol<0){ lua_pushnil(L); return 1; }
-        if(tol>255) tol=255;
-        lua_settop(L,0);
-        lua_createtable(L,1,0); lua_createtable(L,3,0); lua_createtable(L,2,0);
-        lua_pushinteger(L,rgb); lua_rawseti(L,-2,1);
-        lua_pushinteger(L,tol*0x010101); lua_rawseti(L,-2,2);
-        lua_rawseti(L,-2,3); lua_rawseti(L,-2,1);
-        int n=color_search(L,1,0);
-        if(lua_tointeger(L,-2)<0){ lua_pushnil(L); return 1; }
-        return n;
+static int color_find(lua_State *L,int a){                                  /* screen.find_color(colour or points[, degree], left, top, right, bottom), img:find_color */
+    int kind=lua_type(L,a), offsets=0; size_t n=1; const CfRule *r;
+    if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE) return a==1?arg_fail(L,a,"color","screen.find_color","integer.table"):luaL_argerror(L,a,FIND_USAGE);
+    lua_settop(L,a+5);
+    int all=color_flag(L,a,"find_all",0), limit=all?color_num(L,a,"max_results",100,1,1000000):1, miss=color_num(L,a,"max_miss",0,0,1000000), alg=color_alg(L,a);
+    int order=a==1?0:color_num(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
+    if(kind==LUA_TNUMBER){
+        CfRule *one=(CfRule*)lua_newuserdatauv(L,sizeof *one,0); memset(one,0,sizeof *one); r=one;
+        lua_Integer c=luaL_checkinteger(L,a), d=luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;
+        if(d<100) cf_degree(one,(uint32_t)c,(int)d,0,0); else { cf_offset(one,(uint32_t)c,0); if(c<0 || c>0xffffff) one->kind=CF_NONE; }
+    } else {
+        if(!lua_rawlen(L,a)) return luaL_argerror(L,a,FIND_USAGE);
+        int first=0; lua_rawgeti(L,a,1); if(lua_istable(L,-1)) first=lua_rawgeti(L,-1,3)==LUA_TTABLE; lua_settop(L,a+5);
+        lua_Integer d=first?100:luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;                         /* a negative global degree counts as positive */
+        exact=!first && d>=100;
+        CfRule *v=color_points(L,a,&n,0,alg,d>1000?1000:(int)d,&offsets); r=v;
+        if(a==1 && (gScaleX!=1 || gScaleY!=1)) for(size_t i=0;i<n;i++){ v[i].x=scaled(v[i].x,gScaleX); v[i].y=scaled(v[i].y,gScaleY); }
+        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
     }
-    return color_search(L,1,0);
+    Img *im=a==2?check_img(L,1):NULL;
+    if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+    int w=im?im->w:gFW, h=im?im->h:gFH, at=offsets?a+1:a+2, v[4];
+    for(int k=0;k<4;k++){
+        lua_Integer z=luaL_optinteger(L,at+k,k==2?w-1:k==3?h-1:0); if(z<0) z=z<-1000000000?1000000000:-z;        /* negative limits count as positive */
+        v[k]=!im && !lua_isnoneornil(L,at+k)?scaled((double)z,k&1?gScaleY:gScaleX):z>1000000000?1000000000:(int)z;
+    }
+    if(!v[0] && !v[1] && !v[2] && !v[3]){ v[2]=w-1; v[3]=h-1; }
+    if(v[2]>=w) v[2]=w-1;
+    if(v[3]>=h) v[3]=h-1;
+    const unsigned char *buf=im?img_search_pixels(L,im,v[1],v[3]):gFrame; if(im) w=im->w, h=im->h;
+    if(!order && exact) order=2;                                             /* default order: row by row; a list of points with a common tolerance or with offsets: in rounds */
+    CfHits hits={NULL,0,0}; OwnBox *own=ownbox_new(L);
+    int rc=cf_find(buf,w,h,r,(int)n,v[0],v[1],v[2],v[3],order,miss,limit,stop_now,&hits); own->p=hits.xy;
+    if(rc==2) return stop_error(L);
+    if(rc) return luaL_error(L,"find_color: hết bộ nhớ");
+#define BACK(V,K) ((K)==1?(V):(int)floor((V)/(K)+0.5))
+    if(!all){
+        int x=-1, y=-1; if(hits.count){ x=hits.xy[0][0]; y=hits.xy[0][1]; if(!im){ x=BACK(x,gScaleX); y=BACK(y,gScaleY); } }
+        lua_pushinteger(L,x); lua_pushinteger(L,y); return 2;
+    }
+    lua_createtable(L,hits.count,0);
+    for(int i=0;i<hits.count;i++){                                          /* { x, y, detail = { { color =, sim = }, ... } } */
+        if(!(i&255) && stop_now()) return stop_error(L);
+        int x=hits.xy[i][0], y=hits.xy[i][1]; lua_createtable(L,2,1);
+        lua_pushinteger(L,im?x:BACK(x,gScaleX)); lua_rawseti(L,-2,1); lua_pushinteger(L,im?y:BACK(y,gScaleY)); lua_rawseti(L,-2,2);
+        lua_createtable(L,(int)n,0);
+        for(size_t k=0;k<n;k++){
+            const unsigned char *q=buf+4*((size_t)(y+r[k].y)*(size_t)w+(size_t)(x+r[k].x)); lua_createtable(L,0,2);
+            lua_pushinteger(L,q[0]<<16|q[1]<<8|q[2]); lua_setfield(L,-2,"color");
+            if(!offsets){ lua_pushinteger(L,r[k].kind==CF_OFFSET?100:cf_sim(alg,abs(q[0]-r[k].c[0]),abs(q[1]-r[k].c[1]),abs(q[2]-r[k].c[2]))); lua_setfield(L,-2,"sim"); }
+            lua_rawseti(L,-2,(lua_Integer)k+1);
+        }
+        lua_setfield(L,-2,"detail"); lua_rawseti(L,-2,i+1);
+    }
+#undef BACK
+    return 1;
 }
+static int l_screen_is_colors(lua_State *L){ return color_is(L,1); }
+static int l_screen_find_color(lua_State *L){ return color_find(L,1); }
 static int l_screen_ocr(lua_State *L){
     if(!ensure_frame()) return luaL_error(L,"screen.ocr: chụp màn hình chưa khả dụng (cần quyền)");
     char out[16384]; out[0]=0;
@@ -1139,7 +1144,6 @@ static char *dupmem(const char *v, size_t n){ char *p = moc_test_alloc_fails && 
 static const char solo_tag = 0;
 static void mark_solo(lua_State *L, int solo){ *(const void**)lua_getextraspace(L) = solo ? (const void*)&solo_tag : NULL; }
 static int engine_closing(lua_State *L){ return *(const void**)lua_getextraspace(L) != (const void*)&solo_tag && gClosing; }
-typedef struct OwnBox { void *p; struct OwnBox *next; } OwnBox;
 static OwnBox *g_late_boxes;                                              /* buffers borrowed while the state is closing: freed after lua_close */
 static int ownbox_gc(lua_State *L){ OwnBox *b = (OwnBox*)luaL_testudata(L,1,OWNBOX_MT); if(b && b->p){ free(b->p); b->p = NULL; } return 0; }
 static OwnBox *ownbox_new(lua_State *L){
@@ -3532,36 +3536,42 @@ static int img_check_dims(lua_State *L, lua_Integer w, lua_Integer h){
     }
     return 0;
 }
-static int l_screen_image(lua_State *L){
-    int argc = lua_gettop(L);
-    if(argc != 0 && argc != 4)
-        return luaL_error(L,"screen.image: cần 0 hoặc 4 tọa độ");
-    if(!ensure_frame())
-        return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
-    lua_Integer x1=0, y1=0, x2=gFW-1, y2=gFH-1;
-    if(argc){
-        x1=luaL_checkinteger(L,1); y1=luaL_checkinteger(L,2);
-        x2=luaL_checkinteger(L,3); y2=luaL_checkinteger(L,4);
-        if(x1<0 || y1<0 || x2<x1 || y2<y1 || x2>=gFW || y2>=gFH)
-            return luaL_error(L,"screen.image: vùng đảo hoặc ngoài màn hình");
+/* left, top, right, bottom at i..i+3 -> inside w x h, in order. fold: a negative number counts as positive (img:crop), otherwise as 0 (screen.image); both as observed on the original. */
+static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, double ky, int v[4]){
+    for(int k=0;k<4;k++){
+        int top=(k&1?h:w)-1; double z=lua_isnoneornil(L,i+k)?(k>1?top:0):scaled((double)luaL_checkinteger(L,i+k),k&1?ky:kx);
+        if(z<0) z=fold?-z:0;
+        v[k]=z>top?top:(int)z;
     }
-    int w=(int)(x2-x1+1), h=(int)(y2-y1+1);
+    for(int k=0;k<2;k++) if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
+}
+static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
+    int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k) && lua_tonumber(L,k)!=0) all=0;
+    if(all) lua_settop(L,0);
+    if(!ensure_frame()) return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
+    int v[4]; img_region(L,1,gFW,gFH,0,gScaleX,gScaleY,v);
+    int w=v[2]-v[0]+1, h=v[3]-v[1]+1;
     if(img_check_dims(L,w,h)) return 2;
+    if(all && !gKeep){                                                       /* nobody else needs this frame: the image takes it over */
+        Img *im=img_new(L); size_t n=(size_t)gFW*(size_t)gFH*4u;
+        if(g_img_native_bytes+n>IMG_RUN_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);
+        if(g_img_native_bytes+n>IMG_RUN_BUDGET) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+        if(!gFrame) return luaL_error(L,"screen.image: khung đã thay đổi");
+        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; gFrame=NULL; free_frame(); return 1;
+    }
     unsigned char *dst=img_create(L,w,h);
     if(!dst) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
-    if(!gFrame || x2>=gFW || y2>=gFH) return luaL_error(L,"screen.image: khung đã thay đổi");
+    if(!gFrame || v[2]>=gFW || v[3]>=gFH) return luaL_error(L,"screen.image: khung đã thay đổi");
     size_t row=(size_t)w*4;
-    for(int y=0; y<h; ++y){
-        if(!(y%64) && stop_now()) return stop_error(L);
-        size_t offset=((size_t)(y1+y)*gFW+(size_t)x1)*4;
-        memcpy(dst+(size_t)y*row,gFrame+offset,row);
-    }
-    return 1;
+    for(int y=0;y<h;y++) memcpy(dst+(size_t)y*row,gFrame+((size_t)(v[1]+y)*(size_t)gFW+(size_t)v[0])*4,row);
+    check_img(L,-1)->opaque=1; return 1;
 }
 static int l_image_new(lua_State *L){
-    lua_Integer w = luaL_checkinteger(L,1);
-    lua_Integer h = luaL_checkinteger(L,2);
-    if(lua_isnoneornil(L,3)){                      /* gốc: image.new(w,h) = canvas trong suốt */
+    lua_Integer w=0, h=0; for(int k=1;k<=2;k++){
+        double v=arg_number(L,k,k==1?"width":"height","image.new","number"); if(!(v>=1)) return luaL_error(L,"bad argument #%d(%s) to 'image.new' (integer >= 1 expected, got %d)",k,k==1?"width":"height",scaled(v,1));
+        *(k==1?&w:&h)=scaled(v,1);
+    }
+    if(lua_type(L,3)!=LUA_TSTRING){                /* gốc: image.new(w,h) = canvas trong suốt */
         if(img_check_dims(L,w,h)) return 2;
         unsigned char *b = img_create(L,(int)w,(int)h);
         if(!b){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
@@ -3595,7 +3605,7 @@ static int l_image_load_file(lua_State *L){
     int w=0, h=0; unsigned char *rgba = NULL;
     char pm[MOC_PATH_MAX];
     if(moc_host_decode(moc_path_map(path,pm),limit,&w,&h,&rgba) || !rgba){
-        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được tệp (hoặc vượt giới hạn)"); return 2;
+        int there=access(moc_path_map(path,pm),F_OK)==0; lua_pushnil(L); lua_pushstring(L,there?"image.load_file: invalid image data.":"image.load_file: no such file or directory."); return 2;
     }
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
     size_t n = (size_t)w * (size_t)h * 4u;
@@ -3607,7 +3617,7 @@ static int l_image_load_file(lua_State *L){
 }
 static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ảnh (giải mã PNG/JPEG từ bộ nhớ) */
     size_t len; const unsigned char *data = (const unsigned char*)luaL_checklstring(L,1,&len);
-    if(len==0){ lua_pushnil(L); lua_pushstring(L,"image: dữ liệu rỗng"); return 2; }
+    if(len==0){ lua_pushnil(L); lua_pushstring(L,"image.load_data: invalid image data."); return 2; }
     Img *im = img_new(L);                                                  /* created first so __gc owns the host buffer on later errors */
     size_t remaining = IMG_RUN_BUDGET - g_img_native_bytes;
     if(remaining < IMG_MAX_BYTES){ lua_gc(L, LUA_GCCOLLECT, 0); remaining = IMG_RUN_BUDGET - g_img_native_bytes; }
@@ -3616,7 +3626,7 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     int w=0, h=0; unsigned char *rgba = NULL;
     if(moc_host_decode_data(data,len,limit,&w,&h,&rgba) || !rgba){
         if(rgba) free(rgba);   /* phòng host trả lỗi NHƯNG vẫn cấp buffer -> không rò (review chéo 2026-12-21) */
-        lua_pushnil(L); lua_pushstring(L,"image: không giải mã được dữ liệu (hoặc vượt giới hạn)"); return 2;
+        lua_pushnil(L); lua_pushstring(L,"image.load_data: invalid image data."); return 2;
     }
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
     if((double)w * (double)h * 4.0 > (double)IMG_MAX_BYTES){   /* chặn overflow size_t + ép cap 64 MiB/ảnh kể cả khi host bỏ qua limit */
@@ -3630,18 +3640,21 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
 extern int moc_host_render_styled(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
 static int l_image_new_text(lua_State *L){
     const char *txt=luaL_checkstring(L,1),*font=NULL;
-    int alpha=255,bg=0,opacity=0;
+    int alpha=255,bg=0,opacity=0,named=0;
     double size;
     lua_Integer rgb;
     if(lua_istable(L,2) || (lua_isnoneornil(L,2) && lua_gettop(L)<=2)){
         if(!lua_istable(L,2)){ lua_settop(L,1); lua_newtable(L); }
         lua_getfield(L,2,"size"); size=luaL_optnumber(L,-1,20); lua_pop(L,1);
-        lua_getfield(L,2,"font"); font=luaL_optstring(L,-1,"Arial");
+        lua_getfield(L,2,"font"); named=!lua_isnil(L,-1); font=luaL_optstring(L,-1,"Arial");
         rgb=color_opt(L,2,"color",0xffffff,0,0xffffff);
         alpha=color_opt(L,2,"alpha",255,0,255);
         bg=color_opt(L,2,"back_color",0,0,0xffffff);
-        opacity=color_opt(L,2,"back_alpha",255,0,255);
+        lua_getfield(L,2,"back_color"); lua_getfield(L,2,"back_alpha"); int painted=!lua_isnil(L,-1) || !lua_isnil(L,-2); lua_pop(L,2);
+        opacity=color_opt(L,2,"back_alpha",painted?255:0,0,255);             /* the handbook says black by default; the original left the background transparent */
+        if(size<0) size=12;                                                  /* observed: a negative size is the default one of the system, 0 an empty image */
     } else { size=luaL_optnumber(L,2,17); rgb=luaL_optinteger(L,3,0); }
+    if(size==0 || !*txt){ Img *none=img_new(L); none->rgba=(unsigned char*)calloc(1,4); return none->rgba?1:luaL_error(L,"image: hết bộ nhớ"); }
     if(!(size>0 && size<=1024)){ lua_pushnil(L); lua_pushstring(L,"image.new_text_image: size phải trong (0,1024]"); return 2; }
     if(rgb < 0 || rgb > 0xFFFFFF){ lua_pushnil(L); lua_pushstring(L,"image.new_text_image: rgb phải 0..0xFFFFFF"); return 2; }
     Img *im = img_new(L);                                                  /* created first so __gc owns the host buffer on later errors */
@@ -3650,7 +3663,7 @@ static int l_image_new_text(lua_State *L){
         ? moc_host_render_styled(txt,size,(unsigned)rgb,font,alpha,bg,opacity,&w,&h,&rgba)
         : moc_host_render_text(txt,size,(unsigned)rgb,&w,&h,&rgba);
     if(rc || !rgba){
-        free(rgba);
+        free(rgba); if(named && (im->rgba=(unsigned char*)calloc(1,4))!=NULL) return 1;      /* unknown font: an empty image, as in the original */
         lua_pushnil(L); lua_pushstring(L,"image.new_text_image: vẽ chữ thất bại"); return 2;
     }
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image.new_text_image: kích thước không hợp lệ"); return 2; }
@@ -3672,9 +3685,9 @@ static const unsigned char *img_multiplied(lua_State *L, const Img *im, unsigned
 static const unsigned char *img_blend(lua_State *L, const Img *im, int *made){
     OwnBox *ob = ownbox_new(L); unsigned char *tmp; const unsigned char *px = img_multiplied(L, im, &tmp); ob->p = tmp; *made = tmp != NULL; return px;
 }
+static Img* img_live(lua_State *L, int idx);
 static int l_img_png(lua_State *L){   /* img:png() → chuỗi byte PNG, hoặc nil,err */
-    Img *im = check_img(L,1);
-    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    Img *im = img_live(L,1);
     unsigned char *out = NULL, *tmp; size_t outlen = 0; char *err = NULL; OwnBox *own = ownbox_new(L), *why = ownbox_new(L);       /* giữ bộ đệm host: Lua hết bộ nhớ lúc chép vẫn trả lại */
     const unsigned char *px = img_multiplied(L, im, &tmp); int rc = moc_host_encode_png(im->w, im->h, px, &out, &outlen, &err); free(tmp); own->p = out; why->p = err;
     if(rc || !out){ lua_pushnil(L); lua_pushstring(L, err ? err : "image: mã hoá PNG thất bại"); return 2; }
@@ -3703,11 +3716,11 @@ static int l_clip_set_image(lua_State *L){   /* clipboard.set_image(img) → boo
     lua_pushboolean(L, ok); return 1;
 }
 static int l_img_size(lua_State *L){
-    Img *im = check_img(L,1);
+    Img *im = img_live(L,1);
     lua_pushinteger(L, im->w); lua_pushinteger(L, im->h); return 2;
 }
-static int l_img_width(lua_State *L){ lua_pushinteger(L, check_img(L,1)->w); return 1; }
-static int l_img_height(lua_State *L){ lua_pushinteger(L, check_img(L,1)->h); return 1; }
+static int l_img_width(lua_State *L){ lua_pushinteger(L, img_live(L,1)->w); return 1; }
+static int l_img_height(lua_State *L){ lua_pushinteger(L, img_live(L,1)->h); return 1; }
 static int l_image_is(lua_State *L){   /* image.is(v) -> v có phải đối tượng ảnh? */
     int yes=0;
     if(lua_getmetatable(L,1)){ luaL_getmetatable(L,IMG_MT); yes = lua_rawequal(L,-1,-2); lua_pop(L,2); }
@@ -3723,11 +3736,9 @@ static int l_img_pixel(lua_State *L){   /* 1-based (x,y) → r,g,b,a (0..255) ho
 }
 static int l_img_crop(lua_State *L){
     Img *im = check_img(L,1);
-    lua_Integer x=luaL_optinteger(L,2,0), y=luaL_optinteger(L,3,0);
-    lua_Integer r=luaL_optinteger(L,4,im->w-1), b=luaL_optinteger(L,5,im->h-1);
-    if(!im->rgba || x<0 || y<0 || r<x || b<y || r>=im->w || b>=im->h){
-        lua_pushnil(L); lua_pushstring(L,"image: vùng cắt ngoài biên"); return 2;
-    }
+    if(!im->rgba) return luaL_argerror(L,1,"the image has been destroyed");
+    if(!im->w || !im->h){ lua_pushnil(L); lua_pushstring(L,"image: vùng cắt ngoài biên"); return 2; }
+    int v[4]; img_region(L,2,im->w,im->h,1,1,1,v); lua_Integer x=v[0], y=v[1], r=v[2], b=v[3];
     int cw=r-x+1,ch=b-y+1;
     unsigned char *buf = img_create(L,(int)cw,(int)ch);
     if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
@@ -3737,7 +3748,7 @@ static int l_img_crop(lua_State *L){
         const unsigned char *src = im->rgba + (((size_t)(y+r))*im->w+x)*4;
         memcpy(buf + (size_t)r*cw*4, src, (size_t)cw*4);
     }
-    check_img(L,-1)->white_fg=im->white_fg;
+    check_img(L,-1)->white_fg=im->white_fg; check_img(L,-1)->opaque=im->opaque;
     return 1;
 }
 static int img_compare_core(lua_State *L, int ia, int ib, int itol){
@@ -3764,44 +3775,36 @@ static int l_img_set_pixel(lua_State *L){ /* set_pixel(x,y,r,g,b[,a=255]) → tr
     if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
     if(x<1 || y<1 || x>im->w || y>im->h){ lua_pushnil(L); lua_pushstring(L,"image: toạ độ ngoài biên"); return 2; }
     unsigned char v[4]; for(int c=0;c<4;c++) v[c]=(unsigned char)clamp_byte(c<3?luaL_checkinteger(L,4+c):luaL_optinteger(L,7,255));               /* đủ đối số hợp lệ mới ghi */
-    memcpy(im->rgba + (((size_t)(y-1)*im->w) + (x-1))*4, v, 4);
+    memcpy(im->rgba + (((size_t)(y-1)*im->w) + (x-1))*4, v, 4); if(v[3]!=255) im->opaque=0;
     lua_pushboolean(L,1); return 1;
 }
 static int l_img_copy(lua_State *L){ /* copy() → ảnh mới sao chép toàn bộ pixel */
     Img *im = check_img(L,1);
-    if(!im->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
+    im = img_live(L,1); if(!im->w || !im->h){ lua_pushnil(L); lua_pushstring(L,"image: kích thước phải > 0"); return 2; }
     unsigned char *buf = img_create(L,im->w,im->h);
     if(!buf){ lua_pop(L,1); lua_pushnil(L); lua_pushstring(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
     if(!im->rgba || im->w!=check_img(L,-1)->w || im->h!=check_img(L,-1)->h) return luaL_error(L,"ảnh đã thay đổi");
     memcpy(buf, im->rgba, (size_t)im->w*(size_t)im->h*4u);
-    check_img(L,-1)->white_fg=im->white_fg;
+    check_img(L,-1)->white_fg=im->white_fg; check_img(L,-1)->opaque=im->opaque;
     return 1;
 }
 /* merge: ghép (alpha-blend) ảnh `top` lên `base` tại (x,y) 1-based, SỬA base tại chỗ,
    trả về base. Vùng của top vượt biên base bị cắt bỏ. */
-static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy, int alpha, ColorPt *skip, size_t nskip){
+static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy, int alpha, CfRule *skip, size_t nskip){
     Img *base = check_img(L,ibase), *top = check_img(L,itop);
     if(!base->rgba || !top->rgba){ lua_pushnil(L); lua_pushstring(L,"image: ảnh đã giải phóng"); return 2; }
     lua_Integer ox = luaL_optinteger(L,ix,1), oy = luaL_optinteger(L,iy,1);
     /* Rời hẳn khung -> không làm gì; kiểm TRƯỚC mọi phép cộng/trừ toạ độ (không tràn số có dấu) và trước bản sao. */
     if(ox > (lua_Integer)base->w || oy > (lua_Integer)base->h ||
        ox < 1 - (lua_Integer)top->w || oy < 1 - (lua_Integer)top->h){ lua_settop(L, ibase); return 1; }
-    /* Tự vẽ lên chính nó (vùng chồng lấn): đọc từ BẢN SAO để không đọc điểm vừa ghi. */
-    unsigned char *tmp = NULL; const unsigned char *src = top->rgba;
-    if(base == top){
-        size_t n = (size_t)top->w*(size_t)top->h*4u;
-        if(n>IMG_RUN_BUDGET-g_img_native_bytes) return luaL_error(L,"image: vượt ngân sách ảnh");
-        tmp = (unsigned char*)malloc(n ? n : 1);
-        if(!tmp) return luaL_error(L,"image: hết bộ nhớ");
-        memcpy(tmp, top->rgba, n); src = tmp;
-    }
+    const unsigned char *src = top->rgba;                                    /* an image drawn on itself reads what was just written, as in the original */
     unsigned scan=0;
     for(int ty=0; ty<top->h; ty++){
-        if(!(ty%256) && stop_now()){ free(tmp); return stop_error(L); }
+        if(!(ty%256) && stop_now()){ return stop_error(L); }
         lua_Integer by = oy - 1 + ty;
         if(by < 0 || by >= base->h) continue;
         for(int tx=0; tx<top->w; tx++){
-            if(!(scan++&4095) && stop_now()){ free(tmp); return stop_error(L); }
+            if(!(scan++&4095) && stop_now()){ return stop_error(L); }
             lua_Integer bx = ox - 1 + tx;
             if(bx < 0 || bx >= base->w) continue;
             const unsigned char *s = src + (((size_t)ty*top->w)+tx)*4;
@@ -3811,16 +3814,15 @@ static int img_merge_core(lua_State *L, int ibase, int itop, int ix, int iy, int
             unsigned char rgb[3];
             memcpy(rgb,s,3);
             size_t i=0;
-            while(i<nskip && !color_hit(skip+i,rgb)) i++;
+            while(i<nskip && !cf_hit(skip+i,rgb)) i++;
             if(i<nskip) continue;
             unsigned A=a*255+d[3]*(255-a);
             for(int k=0;k<3;k++){
-                unsigned num=rgb[k]*a*255+d[k]*d[3]*(255-a); d[k]=(num+A/2)/A;
+                unsigned num=rgb[k]*a*255+d[k]*d[3]*(255-a); d[k]=(unsigned char)((num+(s[3]==255?0:A/2))/A);      /* opaque pixels: cut off, not rounded (observed on the original) */
             }
             d[3]=(A+127)/255;
         }
     }
-    free(tmp);
     lua_settop(L, ibase); return 1;   /* trả base */
 }
 static int l_img_merge(lua_State *L){ return img_merge_core(L,1,2,3,4,255,NULL,0); }    /* base:merge(top[,x,y]) */
@@ -3832,48 +3834,38 @@ static int l_image_merge(lua_State *L){ return img_merge_core(L,1,2,3,4,255,NULL
    Màu: <= 0xFFFFFF = RGB (alpha 255 khi ghi, bỏ qua alpha khi so); > 0xFFFFFF = 0xAARRGGBB (có alpha). */
 static Img* img_live(lua_State *L, int idx){
     Img *im = check_img(L, idx);
-    if(!im->rgba) luaL_error(L, "image: ảnh đã giải phóng");
+    if(!im->rgba) luaL_argerror(L, idx, "the image has been destroyed");
     return im;
 }
-static void color_rgba(lua_Integer c, unsigned char o[4], int *has_alpha){
-    if(c < 0) c = 0;
-    o[0]=(unsigned char)((c>>16)&255); o[1]=(unsigned char)((c>>8)&255); o[2]=(unsigned char)(c&255);
-    int ha = c > 0xFFFFFF;
-    o[3] = ha ? (unsigned char)((c>>24)&255) : 255;
-    if(has_alpha) *has_alpha = ha;
-}
-static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha */
+static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha; 0, 0 outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
-    if(x<0||y<0||x>=im->w||y>=im->h) return luaL_error(L,"image:get_color: toạ độ ngoài ảnh");
+    if(x<0||y<0||x>=im->w||y>=im->h){ lua_pushinteger(L,0); lua_pushinteger(L,0); return 2; }
     /* Documented: when alpha is not 255 the script divides r, g, b by alpha/255, i.e. the returned colour is premultiplied. img:pixel (extension) returns the straight colour. */
-    const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; int c[3]; for(int k=0;k<3;k++) c[k]=(p[k]*p[3]+127)/255;
+    const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
     lua_pushinteger(L,(lua_Integer)((c[0]<<16)|(c[1]<<8)|c[2])); lua_pushinteger(L,p[3]); return 2;
 }
-static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, màu) -> img */
+/* c + alpha so that get_color returns them again (the image holds straight colour). */
+static void img_store(unsigned char *p, uint32_t c, int alpha){
+    for(int k=0;k<3;k++){ int v=(int)(c>>(16-8*k))&255; if(alpha>0 && alpha<255){ v=(v*255+alpha/2)/alpha; if(v>255) v=255; } p[k]=(unsigned char)v; } p[3]=(unsigned char)alpha;
+}
+static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, colour[, alpha = 255]) -> img; the top byte of the colour is ignored, nothing happens outside */
     Img *im = img_live(L,1);
-    lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4);
-    if(x<0||y<0||x>=im->w||y>=im->h) return luaL_error(L,"image:set_color: toạ độ ngoài ảnh");
-    color_rgba(c, im->rgba + (((size_t)y*im->w)+(size_t)x)*4, NULL);
+    lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4), a=luaL_optinteger(L,5,255)&255;
+    if(x>=0 && y>=0 && x<im->w && y<im->h){ img_store(im->rgba + (((size_t)y*im->w)+(size_t)x)*4,(uint32_t)c,(int)a); if(a!=255) im->opaque=0; }
     lua_settop(L,1); return 1;
 }
-static int l_img_replace_color(lua_State *L){        /* img:replace_color(màu_cũ, màu_mới[, độ tương tự=100]) -> img */
-    Img *im = img_live(L,1);
-    unsigned char from[4], to[4]; int fa = 0;
-    color_rgba(luaL_checkinteger(L,2), from, &fa);
-    color_rgba(luaL_checkinteger(L,3), to, NULL);
-    int tol = sim_to_tol(luaL_optnumber(L,4,100));
-    size_t n = (size_t)im->w*(size_t)im->h;
-    /* 0x00000000 is "transparent" in the docs (utils.qr_encode example) and also plain black. Images with transparent pixels: only those change; opaque images: black changes. */
-    if(stop_now()) return stop_error(L);
-    int clear = 0; if(!lua_tointeger(L,2)) for(size_t i=0;i<n && !clear;i++) clear = !im->rgba[i*4+3];
-    for(size_t i=0;i<n;i++){
-        unsigned char *p = im->rgba + i*4;
-        if(clear && p[3] > tol) continue;
-        if(!(clear && !p[3]) && !within(p[0],p[1],p[2],from[0],from[1],from[2],tol)) continue;
-        if(fa && abs((int)p[3]-(int)from[3]) > tol) continue;
-        p[0]=to[0]; p[1]=to[1]; p[2]=to[2]; p[3]=to[3];
-    }
+/* img:replace_color(from, to[, degree = 100]) -> img. As observed: below 100 every pixel at least that similar; at 100 the whole 0xAARRGGBB value has to be equal, so an opaque
+   pixel needs 0xff...... and a transparent one 0x00000000. `to` is a full value too: 0x00ff00 has alpha 0. */
+static int l_img_replace_color(lua_State *L){
+    Img *im = img_live(L,1); int ok[2]; lua_Integer from=lua_tointegerx(L,2,ok), to=lua_tointegerx(L,3,ok+1), d;
+    if(!ok[0] || lua_type(L,2)!=LUA_TNUMBER) return luaL_argerror(L,2,"field `from` color type error, integer expected");
+    if(!ok[1] || lua_type(L,3)!=LUA_TNUMBER) return luaL_argerror(L,3,"field `to` color offset type error, integer expected");
+    d=scaled(luaL_optnumber(L,4,100),1); if(stop_now()) return stop_error(L);
+    unsigned char v[4]; img_store(v,(uint32_t)to,(int)((uint32_t)to>>24)); if(v[3]!=255) im->opaque=0;
+    CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,0,0);
+    int alpha=(int)((uint32_t)from>>24); size_t n = (size_t)im->w*(size_t)im->h;
+    for(unsigned char *p=im->rgba;n--;p+=4){ if(same && p[3]!=alpha) continue; unsigned char q[3]; img_shown(p,q); if(cf_hit(&r,q)) memcpy(p,v,4); }
     lua_settop(L,1); return 1;
 }
 static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {left=,top=}] | [, left, top]) -> img (alpha-blend) */
@@ -3884,16 +3876,16 @@ static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {
         lua_getfield(L,3,"top");  top  = luaL_optinteger(L,-1,0); lua_pop(L,1);
     } else { left = luaL_optinteger(L,3,0); top = luaL_optinteger(L,4,0); }
     if(left < -0x7FFFFFFF || left > 0x7FFFFFFF || top < -0x7FFFFFFF || top > 0x7FFFFFFF) return luaL_error(L,"image:draw_image: toạ độ quá lớn");
-    int alpha=color_opt(L,3,"alpha",255,0,255);
-    ColorPt skip[256]; size_t n=0;
+    if(lua_istable(L,3)){ if(left<0) left=0; if(top<0) top=0; }              /* observed: negative positions are 0 */
+    int alpha=255; if(lua_istable(L,3)){ lua_getfield(L,3,"alpha"); alpha=(int)luaL_optinteger(L,-1,255)&255; lua_pop(L,1); }
+    CfRule skip[256]; size_t n=0;
     if(lua_istable(L,3)){
         lua_getfield(L,3,"background");
-        if(!lua_isnil(L,-1)){
-            luaL_checktype(L,-1,LUA_TTABLE); n=lua_rawlen(L,-1);
-            if(n>256) return luaL_error(L,"draw_image: quá nhiều màu nền");
-            for(size_t i=0;i<n;i++){
-                lua_rawgeti(L,-1,i+1); luaL_checktype(L,-1,LUA_TTABLE);
-                color_rule(L,skip+i,color_at(L,-1,1,0),color_at(L,-1,2,0),0,0);
+        if(lua_istable(L,-1)){
+            size_t all=lua_rawlen(L,-1); if(all>256) return luaL_error(L,"draw_image: quá nhiều màu nền");
+            for(size_t i=0;i<all;i++){
+                lua_rawgeti(L,-1,(lua_Integer)i+1);
+                if(lua_istable(L,-1)) cf_offset(skip+n++,(uint32_t)color_at(L,-1,1,0),(uint32_t)color_at(L,-1,2,0));
                 lua_pop(L,1);
             }
         }
@@ -3933,9 +3925,8 @@ static int img_turn(lua_State *L, int dir){
 static int l_img_turn_left(lua_State *L){ return img_turn(L,1); }
 static int l_img_turn_right(lua_State *L){ return img_turn(L,2); }
 static int l_img_turn_upondown(lua_State *L){ return img_turn(L,3); }
-#define BIN_MAX 256
 static int bin_hex24(const char *s, const char **end){   /* 1..6 chữ số hex -> 0..0xFFFFFF; -1 = sai */
-    int v = 0, n = 0;
+    int v = 0, n = 0; if(s[0]=='0' && (s[1]=='x' || s[1]=='X')) s+=2;
     for(;; n++){
         int c = (unsigned char)s[n], d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10
                                        : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
@@ -3946,67 +3937,58 @@ static int bin_hex24(const char *s, const char **end){   /* 1..6 chữ số hex 
     if(n == 0) return -1;
     *end = s + n; return v;
 }
+static int l_hb_img_binary(lua_State *L);
+/* img:binaryzation(rules) -> img. rules: { {colour, offset or degree}, ..., white_background =, csim_mode =, csim_algorithm = } or "RRGGBB-OOOOOO,...". As in the original: a number is a
+   brightness threshold, nothing at all means the best one (cv_binaryzation), and what is not a rule is skipped. */
 static int l_img_binaryzation(lua_State *L){
-    Img *im = img_live(L,1);
-    int n=0,white=color_flag(L,2,"white_background",0),sim=color_flag(L,2,"csim_mode",0);
-    int alg=sim?color_opt(L,2,"csim_algorithm",0,0,2):0;
-    ColorPt rules[BIN_MAX];
+    img_live(L,1); lua_settop(L,2);
+    if(lua_type(L,2)==LUA_TNUMBER || lua_isnil(L,2)) return l_hb_img_binary(L);
+    int white=color_flag(L,2,"white_background",0),sim=color_flag(L,2,"csim_mode",0),alg=sim?color_alg(L,2):0; size_t n=0; CfRule *r;
     if(lua_istable(L,2)){
-        lua_Integer len = luaL_len(L,2);
-        if(len > BIN_MAX) return luaL_error(L,"image:binaryzation: tối đa %d cặp màu", BIN_MAX);
-        for(int i=1;i<=len;i++){
-            lua_geti(L,2,i);
-            if(!lua_istable(L,-1)) return luaL_error(L,"image:binaryzation: phần tử %d phải là {màu, lệch}", i);
-            lua_geti(L,-1,1); lua_Integer c = luaL_checkinteger(L,-1); lua_pop(L,1);
-            lua_geti(L,-1,2); lua_Integer o = luaL_optinteger(L,-1,sim?100:0); lua_pop(L,1);
+        size_t len=lua_rawlen(L,2); if(len>100000) return luaL_error(L,"image:binaryzation: bảng màu quá lớn"); r=(CfRule*)lua_newuserdatauv(L,(len+1)*sizeof *r,0); memset(r,0,(len+1)*sizeof *r);
+        for(size_t i=1;i<=len;i++){
+            if(lua_rawgeti(L,2,(lua_Integer)i)==LUA_TTABLE){
+                uint32_t c=(uint32_t)color_at(L,-1,1,0); lua_Integer o=color_at(L,-1,2,sim?100:0);
+                if(sim) cf_degree(r+n++,c,o<0?0:o>101?101:(int)o,alg,0); else cf_offset(r+n++,c,(uint32_t)o);
+            }
             lua_pop(L,1);
-            if(c < 0 || c > 0xFFFFFF || o < 0 || o > 0xFFFFFF)
-                return luaL_error(L,"image:binaryzation: phần tử %d: màu/lệch phải trong 0..0xFFFFFF", i);
-            color_rule(L,&rules[n++],c,o,sim,alg);
         }
     } else {
         if(lua_type(L,2) != LUA_TSTRING) return luaL_typeerror(L,2,"table or string");
-        /* R26-11: ngữ pháp chặt — ws* CẶP ( (ws* [,|] ws* | ws+) CẶP )* ws* ; CẶP = HEX1..6 [ '-' HEX1..6 ].
-           Không chấp nhận phần rỗng (phân cách đầu/cuối/lặp) và ký tự NUL giữa chuỗi (trước đây cắt ngầm phần sau). */
-        size_t sl; const char *spec = lua_tolstring(L,2,&sl);
-        if(strlen(spec) != sl) return luaL_error(L,"image:binaryzation: chuỗi màu chứa ký tự NUL");
-        #define BIN_WS(ch) ((ch)==' ' || (ch)=='\t' || (ch)=='\r' || (ch)=='\n')
-        const char *p = spec;
-        while(BIN_WS(*p)) p++;
-        if(!*p) return luaL_error(L,"image:binaryzation: chuỗi màu rỗng");
-        for(;;){
-            if(n == BIN_MAX) return luaL_error(L,"image:binaryzation: tối đa %d cặp màu", BIN_MAX);
-            const char *e1; int c = bin_hex24(p,&e1);
-            if(c < 0) return luaL_error(L,"image:binaryzation: cặp màu %d phải dạng \"RRGGBB-LLLLLL\" (mỗi thành phần 1..6 chữ số hex)", n + 1);
-            int o = 0;
-            if(*e1=='-'){ const char *e2; o = bin_hex24(e1+1,&e2); if(o < 0) return luaL_error(L,"image:binaryzation: độ lệch cặp %d phải 1..6 chữ số hex", n + 1); e1 = e2; }
-            color_rule(L,&rules[n++],c,o,sim,alg);
-            const char *q = e1; int ws = 0;
-            while(BIN_WS(*q)){ q++; ws = 1; }
-            if(!*q) break;                                    /* hết chuỗi (khoảng trắng cuối được bỏ) */
-            if(*q==',' || *q=='|'){
-                q++; while(BIN_WS(*q)) q++;
-                if(!*q || *q==',' || *q=='|') return luaL_error(L,"image:binaryzation: thiếu cặp màu sau dấu phân cách thứ %d", n);
-            } else if(!ws) return luaL_error(L,"image:binaryzation: ký tự lạ sau cặp màu %d", n);
-            p = q;
+        size_t sl, cap=1; const char *p = lua_tolstring(L,2,&sl), *stop = p+sl; for(size_t i=0;i<sl;i++) cap+=p[i]=='-' || p[i]==',' || p[i]=='|' || (unsigned char)p[i]<=' ';
+        r=(CfRule*)lua_newuserdatauv(L,cap*sizeof *r,0); memset(r,0,cap*sizeof *r);
+        while(p<stop){
+            if((unsigned char)*p<=' ' || *p==',' || *p=='|'){ p++; continue; }
+            const char *e; int c=bin_hex24(p,&e), o=0; if(c>=0 && *e=='-') o=bin_hex24(e+1,&e);
+            if(c>=0 && o>=0 && (e==stop || (unsigned char)*e<=' ' || *e==',' || *e=='|')) cf_offset(r+n++,(uint32_t)c,(uint32_t)o); else { e=p; while(e<stop && (unsigned char)*e>' ' && *e!=',' && *e!='|') e++; }
+            p=e;
         }
-        #undef BIN_WS
     }
-    im=img_live(L,1); im->white_fg=!white;
-    size_t np=(size_t)im->w*im->h;
-    for(size_t i=0;i<np;i++){
-        if(!(i&4095) && stop_now()) return stop_error(L);
-        unsigned char *p=im->rgba+i*4; int hit=0;
-        for(int k=0;k<n && !hit;k++) hit=color_hit(rules+k,p);
-        unsigned char v=hit!=white?255:0;
-        p[0]=p[1]=p[2]=v; p[3]=255;
+    Img *im=img_live(L,1); im->white_fg=!white; im->opaque=1;
+    int np=im->w*im->h; unsigned char *d=im->rgba; const unsigned char on=white?0:255;
+    for(int i=0;i<np;i+=16,d+=64){
+        if(!(i&65535) && stop_now()) return stop_error(L);
+        int c=np-i<16?np-i:16; unsigned hit=0;
+        for(size_t k=0;k<n;k++){
+            CfBytes lo, span; memcpy(&lo,r[k].lo4,16); memcpy(&span,r[k].span4,16);
+            unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET) for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); if(!cf_hit(r+k,d+4*b)) m&=~(1u<<b); }
+            hit|=m;
+        }
+        for(int k=0;k<c;k++){ d[4*k]=d[4*k+1]=d[4*k+2]=hit>>k&1?on:(unsigned char)~on; d[4*k+3]=255; }
     }
     lua_settop(L,1); return 1;
 }
+Img *moc_img_live(lua_State *L, int idx){ return img_live(L, idx); }
+unsigned char *moc_img_create(lua_State *L, int w, int h){ if(img_check_dims(L,w,h)){ lua_error(L); return NULL; } return img_create(L,w,h); }
+void moc_img_unmultiply(unsigned char *rgba, int w, int h){ px_unmultiply(rgba,w,h); }
+const unsigned char *moc_img_multiplied(lua_State *L, const Img *im){ int made; return img_blend(L,im,&made); }
+int moc_img_stop(void){ return stop_now(); }
+int moc_img_stop_error(lua_State *L){ return stop_error(L); }
+static int img_tostring(lua_State *L){ Img *im=check_img(L,1); if(im->rgba) lua_pushfstring(L,"image: %p",(void*)im); else lua_pushliteral(L,"image: destroyed"); return 1; }
 /* ---- matrix_dict (từ điển chữ ma trận điểm) + img:dm_find_str / img:dm_ocr — dùng bởi module `dm` (dm.lua gốc).
    Lõi C thuần: iOS/MatrixDict.c (WEAK — harness không link thì matrix_dict.new báo lỗi gọn). Toạ độ 0-based như screen.*.
    Ảnh nhị phân giữ cực tính của điểm chữ, ảnh thường dùng chữ tối. Ngữ nghĩa độ giống: MatrixDict.h. */
-#define MDICT_MT "moc.matrix_dict"
+#define MDICT_MT "matrix_dict_object"
 #define MDBUF_MT "moc.md_buf"
 typedef struct { md_dict *d; } MDictUD;
 typedef struct { void *p; } MDBuf;                 /* bộ đệm malloc do GC giải phóng (không rò khi lỗi Lua giữa chừng) */
@@ -4250,8 +4232,8 @@ static int l_img_save_png_file(lua_State *L){
     if(write_file_atomic(path, data, n, &err)){ lua_pushnil(L); lua_pushstring(L, err?err:"image:save_to_png_file: ghi tệp thất bại"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
-static int l_img_find_color(lua_State *L){ return color_search(L,2,0); }
-static int l_img_is_colors(lua_State *L){ return color_search(L,2,1); }
+static int l_img_find_color(lua_State *L){ img_live(L,1); return color_find(L,2); }
+static int l_img_is_colors(lua_State *L){ img_live(L,1); return color_is(L,2); }
 
 /* ================= cv.* (OpenCV qua host, ảnh thao tác trên userdata RGBA) =================
    LƯU Ý TRUNG THỰC: đây là ADAPTATION trên Img (RGBA) — KHÔNG tuyên bố trùng khít chữ ký mat
@@ -5600,13 +5582,14 @@ static const char *PRELUDE =
  "  local ok,e if page then ok,e=key.down(a,b) else ok,e=key.down(a) end if not ok then return nil,e end\n"
  "  local done local guard <close> = setmetatable({}, {__close=function() if not done then up() end end})\n"
  "  sys.msleep(ms) done = true local r, why = up() return r, why end\n"
+ "local function find_rgb(r,g,b,tol) local c=r<<16|g<<8|b local x,y if (tol or 0)<1 then x,y=screen.find_color(c) else x,y=screen.find_color({{0,0,{c,math.min(tol,255)*0x010101}}}) end if x>=0 then return x,y end end\n"
  "function screen.wait_color(r,g,b,tol,timeout) tol=tol or 0 timeout=timeout or 5000\n"
  "  local t0=sys.tick()\n"
- "  while true do local x,y=screen.find_color(r,g,b,tol) if x then return x,y end\n"
+ "  while true do local x,y=find_rgb(r,g,b,tol) if x then return x,y end\n"
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
- "function screen.tap_color(r,g,b,tol) local x,y=screen.find_color(r,g,b,tol)\n"
+ "function screen.tap_color(r,g,b,tol) local x,y=find_rgb(r,g,b,tol)\n"
  "  if x then local ok,e=touch.tap(x,y) if not ok then return nil,e end return true,x,y end return false end\n"
- "screen.get_color_rgb = screen.color\n"   /* alias tên gốc: trả r,g,b (0..255) */
+ "screen.is_kept, screen.is_color, screen.current_init_orien = screen.is_keeped, screen.is_colors, screen.orientation\n"
  /* clear.pasteboard: tương đương CHÍNH THỨC của bản gốc (xoá pasteboard chung), hợp sandbox iOS,
     dùng UIPasteboard.general.items=[] qua clipboard.clear. KHÔNG phải PLATFORM-UNSUPPORTED. */
  "clear = clear or {}\n"
@@ -6984,11 +6967,11 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
     if(rc || !out[0]){ lua_pushnil(L); return 1; }
     lua_pushstring(L,out); return 1;
 }
-static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; ngưỡng < 0 = Otsu. Sáng hơn ngưỡng -> trắng. */
-    Img *im = img_live(L,1); double th = luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0};
+static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
+    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0};
     for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); unsigned char *p = im->rgba + i*4; hist[(p[0]*299 + p[1]*587 + p[2]*114 + 500) / 1000]++; }
     im->white_fg=0;
-    if(th < 0){
+    if(otsu){
         double sum = 0, sb = 0, best = -1; size_t wb = 0; th = 0;
         for(int i=0;i<256;i++) sum += (double)i * hist[i];
         for(int i=0;i<256;i++){ wb += hist[i]; if(!wb) continue; size_t wf = n - wb; if(!wf) break; sb += (double)i * hist[i];
@@ -7515,7 +7498,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         {"init",l_screen_init},{"keep",l_screen_keep},{"unkeep",l_screen_unkeep},{"is_keeped",l_screen_is_keeped},
         {"rotate_xy",l_screen_rotate_xy},{"init_home_on_top",l_screen_init_home_top},
         {"init_home_on_bottom",l_screen_init_home_bottom},{"init_home_on_left",l_screen_init_home_left},
-        {"init_home_on_right",l_screen_init_home_right},{NULL,NULL}};
+        {"init_home_on_right",l_screen_init_home_right},{"get_color_rgb",l_screen_get_color_rgb},{"orientation",l_screen_orientation},{"rotate",l_screen_rotate},
+        {"set_scale",l_screen_set_scale},{"set_dev_size",l_screen_set_dev_size},{NULL,NULL}};
     static const luaL_Reg sysfns[]  ={{"msleep",l_sys_msleep},{"log",l_sys_log},{"toast",l_sys_toast},{"tick",l_sys_tick},{"cfversion",l_sys_cfversion},
         {"time",l_sys_time},{"clock",l_sys_clock},{"rnd",l_sys_rnd},
         {"available_memory",l_sys_available_memory},{"total_memory",l_sys_total_memory},
@@ -7629,9 +7613,10 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         {"dm_find_str",l_img_dm_find_str},{"dm_ocr",l_img_dm_ocr},{NULL,NULL}};
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
+    lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring");
     lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
-    lua_pushstring(L, "moc.image"); lua_setfield(L,-2,"__name");
-    lua_pushstring(L, "moc.image"); lua_setfield(L,-2,"__metatable");        /* as matrix_dict: __gc cannot be called by hand, an image cannot be freed inside a C function */
+    lua_pushstring(L, "image_object"); lua_setfield(L,-2,"__name");
+    lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__metatable");        /* as matrix_dict: __gc cannot be called by hand, an image cannot be freed inside a C function */
     lua_pop(L,1);
 
     /* matrix_dict: module + metatable từ điển + bộ đệm GC (module dm gốc; lõi iOS/MatrixDict.c). */

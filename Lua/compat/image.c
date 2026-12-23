@@ -1,4 +1,232 @@
 /* Natives of image.lua. See compat.h. */
 #include "compat.h"
-static const luaL_Reg FNS[] = {{NULL, NULL}};
-void moc_compat_image(lua_State *L) { luaL_setfuncs(L, FNS, 0); }
+#include "ImageObject.h"
+#include "MatrixDict.h"
+#include <ctype.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+/* Test programs without iOS/MatrixDict.c link as well. */
+extern __typeof__(md_dict_new) md_dict_new __attribute__((weak));
+extern __typeof__(md_dict_free) md_dict_free __attribute__((weak));
+extern __typeof__(md_dict_add_line) md_dict_add_line __attribute__((weak));
+extern __typeof__(md_dict_glyph) md_dict_glyph __attribute__((weak));
+extern __typeof__(md_dict_line) md_dict_line __attribute__((weak));
+
+/* ---------- pixels ---------- */
+/* (c1, c2, offset): do the channels differ by at most those of `offset`? As observed: only the low 24 bits of the offset count, above 0xff000000 the answer is always yes. */
+static int l_two_color(lua_State *L){
+    lua_Integer a=(lua_Integer)luaL_checknumber(L,1), b=(lua_Integer)luaL_checknumber(L,2), off=(lua_Integer)luaL_checknumber(L,3); int yes=1;
+    if(off<=0xff000000LL) for(int k=0;k<24;k+=8) if(abs((int)(a>>k&255)-(int)(b>>k&255))>(int)(off>>k&255)) yes=0;
+    lua_pushboolean(L,yes); return 1;
+}
+/* (data, width, height, bytes per row): rows of B, G, R, A bytes as screen.surfbytes() returns them. */
+static int l_load_pixels(lua_State *L){
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); double W=luaL_checknumber(L,2), H=luaL_checknumber(L,3), R=luaL_checknumber(L,4);
+    if(!(W>=1 && H>=1 && W<=65535 && H<=65535 && R>=W*4 && R<=1e9 && (H-1)*R+W*4<=(double)n)){ lua_pushnil(L); lua_pushliteral(L,"image.load_pixels_data: invalid size."); return 2; }
+    int w=(int)W, h=(int)H; size_t row=(size_t)R; unsigned char *d=moc_img_create(L,w,h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+    for(int y=0;y<h;y++) for(int x=0;x<w;x++){ const unsigned char *q=s+(size_t)y*row+4*(size_t)x; unsigned char *p=d+4*((size_t)y*(size_t)w+(size_t)x); p[0]=q[2]; p[1]=q[1]; p[2]=q[0]; p[3]=q[3]; }
+    moc_img_unmultiply(d,w,h); return 1;
+}
+/* (image) -> B, G, R, A rows padded to 64 bytes, width, height, bytes per row: what the screen surface holds. */
+static int l_surface(lua_State *L){
+    Img *im=moc_img_live(L,1); size_t w=(size_t)im->w, h=(size_t)im->h, row=(w*4+63)/64*64; luaL_Buffer b; char *out=luaL_buffinitsize(L,&b,row*h); im=moc_img_live(L,1);
+    for(size_t y=0;y<h;y++){ const unsigned char *p=im->rgba+4*w*y; char *q=out+row*y; for(size_t x=0;x<w;x++,p+=4,q+=4){ q[0]=(char)p[2]; q[1]=(char)p[1]; q[2]=(char)p[0]; q[3]=(char)p[3]; } memset(q,0,row-w*4); }
+    luaL_pushresultsize(&b,row*h); lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); lua_pushinteger(L,(lua_Integer)row); return 4;
+}
+static int l_is_destroyed(lua_State *L){ Img *im=(Img*)luaL_checkudata(L,1,IMG_MT); lua_pushboolean(L,!im->rgba); return 1; }
+
+/* ---------- glyph lines of matrix_dict: "BITS$word$left.right.points$height.width", bits column by column ---------- */
+static int l_to_matrix(lua_State *L){
+    Img *im=moc_img_live(L,1); size_t wl; const char *word=luaL_checklstring(L,2,&wl); int w=im->w, h=im->h, points=0, n=0, v=0;
+    if(w<1 || h<1 || w>MD_MAX_SIDE || h>MD_MAX_SIDE || wl>MD_MAX_WORD){ lua_pushnil(L); lua_pushfstring(L,"image:to_matrix: ảnh tối đa %dx%d, chữ tối đa %d byte",MD_MAX_SIDE,MD_MAX_SIDE,MD_MAX_WORD); return 2; }
+    size_t hex=((size_t)w*(size_t)h+3)/4; luaL_Buffer b; char *out=luaL_buffinitsize(L,&b,hex); im=moc_img_live(L,1);
+    for(int x=0;x<w;x++) for(int y=0;y<h;y++){
+        const unsigned char *p=im->rgba+4*((size_t)y*(size_t)w+(size_t)x); int on=(p[0]+p[1]+p[2]<384)!=im->white_fg; points+=on; v=v*2+on;
+        if(++n%4==0){ out[n/4-1]="0123456789ABCDEF"[v]; v=0; }
+    }
+    if(n%4){ v<<=4-n%4; out[n/4]="0123456789ABCDEF"[v]; }
+    luaL_addsize(&b,hex); luaL_addchar(&b,'$'); luaL_addlstring(&b,word,wl); char tail[96]; snprintf(tail,sizeof tail,"$0.0.%d$%d.%d",points,h,w); luaL_addstring(&b,tail); luaL_pushresult(&b); return 1;
+}
+typedef struct { md_dict *d; char *line; } Glyph;
+static int glyph_gc(lua_State *L){ Glyph *g=(Glyph*)lua_touserdata(L,1); if(g->d) md_dict_free(g->d); free(g->line); g->d=NULL; g->line=NULL; return 0; }
+static int l_load_matrix(lua_State *L){                                     /* white glyph on black, like the result of binaryzation */
+    size_t n; const char *s=luaL_checklstring(L,1,&n); Glyph *g=(Glyph*)lua_newuserdatauv(L,sizeof *g,0); g->d=NULL; g->line=NULL;
+    lua_createtable(L,0,1); lua_pushcfunction(L,glyph_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    char err[200]=""; int w=0, h=0; size_t wl; if(md_dict_new) g->d=md_dict_new(); if(!g->d) return luaL_error(L,"image.load_matrix: hết bộ nhớ");
+    if(md_dict_add_line(g->d,s,n,err,sizeof err)!=1){ lua_pushnil(L); lua_pushfstring(L,"image.load_matrix: %s",err[0]?err:"dữ liệu không hợp lệ"); return 2; }
+    md_dict_glyph(g->d,0,&wl,&w,&h); size_t need=md_dict_line(g->d,0,NULL,0); g->line=(char*)malloc(need+1); if(!g->line) return luaL_error(L,"image.load_matrix: hết bộ nhớ");
+    md_dict_line(g->d,0,g->line,need+1); unsigned char *d=moc_img_create(L,w,h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+    const char *p=g->line; int k=0, v=0;
+    for(int x=0;x<w;x++) for(int y=0;y<h;y++,k++){
+        if(k%4==0) v=isxdigit((unsigned char)*p)?(*p<='9'?*p-'0':(*p|32)-'a'+10):0, p+=isxdigit((unsigned char)*p)!=0;
+        unsigned char *q=d+4*((size_t)y*(size_t)w+(size_t)x); q[0]=q[1]=q[2]=v>>(3-k%4)&1?255:0; q[3]=255;
+    }
+    if(*p=='@') for(p++;*p=='0' || *p=='1';p++){ }
+    Img *im=(Img*)lua_touserdata(L,-1); im->white_fg=1; im->opaque=1; return 1;
+}
+
+/* ---------- area average (shrinking) and its counterpart for enlarging, written after the published description of OpenCV's INTER_AREA ---------- */
+typedef struct { int n, *from, *count; float *w; } Axis;                     /* destination i = sum of w[k] * source[from[i] + k] */
+static void axis_free(Axis *a){ free(a->from); free(a->count); free(a->w); memset(a,0,sizeof *a); }
+static int axis_make(Axis *a, int src, int dst, int mean){
+    double scale=(double)src/dst; int span=(int)scale+3; a->n=span; a->from=(int*)calloc((size_t)dst,sizeof(int)); a->count=(int*)calloc((size_t)dst,sizeof(int)); a->w=(float*)calloc((size_t)dst*(size_t)span,sizeof(float));
+    if(!a->from || !a->count || !a->w){ axis_free(a); return 1; }
+    for(int i=0;i<dst;i++){
+        float *w=a->w+(size_t)i*(size_t)span;
+        if(mean){
+            double x0=i*scale, x1=x0+scale, cell=scale<src-x0?scale:src-x0; int s0=(int)ceil(x0), s1=(int)floor(x1); if(s1>src-1) s1=src-1; if(s0>s1) s0=s1;
+            int n=0; if(s0-x0>1e-3){ a->from[i]=s0-1; w[n++]=(float)((s0-x0)/cell); } else a->from[i]=s0;
+            for(int s=s0;s<s1;s++) w[n++]=(float)(1.0/cell);
+            if(x1-s1>1e-3){ double part=x1-s1; if(part>1) part=1; if(part>cell) part=cell; w[n++]=(float)(part/cell); }
+            a->count[i]=n;
+        } else {
+            double inv=(double)dst/src; int s=(int)floor(i*scale); double f=(i+1)-(s+1)*inv; f=f<=0?0:f-floor(f); if(s>=src-1){ s=src-1; f=0; }
+            a->from[i]=s; w[0]=(float)(1-f); w[1]=(float)f; a->count[i]=f>0?2:1;
+        }
+    }
+    return 0;
+}
+static unsigned char even_round(double v){ if(v<=0) return 0; if(v>=255) return 255; double f=floor(v), d=v-f; int i=(int)f; return (unsigned char)(d>0.5 || (d==0.5 && (i&1))?i+1:i); }
+/* src, dst: interleaved bytes, ch channels. 0 = done, 1 = out of memory, 2 = stopped. */
+int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst, int dw, int dh, int ch){
+    Axis X, Y; const int mean=dw<=sw && dh<=sh;                              /* one side growing: both sides interpolate, as OpenCV does */
+    if(axis_make(&X,sw,dw,mean)) return 1;
+    if(axis_make(&Y,sh,dh,mean)){ axis_free(&X); return 1; }
+    int rc=0; size_t row=(size_t)dw*(size_t)ch;
+    if(!mean){                                                               /* 11 bit weights, as OpenCV does for bytes */
+        int *a=(int*)malloc(2*row*sizeof(int)), have[2]={-1,-1}; if(!a) rc=1;
+        for(int y=0;y<dh && !rc;y++){
+            if(!(y&63) && moc_img_stop()){ rc=2; break; }
+            int s=Y.from[y], t=s+1<sh?s+1:s; double g=Y.w[(size_t)y*(size_t)Y.n+1]; int b1=(int)lrint(g*2048), b0=(int)lrint((1-g)*2048);
+            for(int k=0;k<2;k++){ int r=k?t:s; if(have[r&1]==r) continue; have[r&1]=r; int *o=a+(size_t)(r&1)*row; const unsigned char *p=src+(size_t)r*(size_t)sw*(size_t)ch;
+                for(int x=0;x<dw;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; int a1=(int)lrint(f*2048), a0=(int)lrint((1-f)*2048); for(int c=0;c<ch;c++) *o++=p[u*ch+c]*a0+p[v*ch+c]*a1; } }
+            const int *p=a+(size_t)(s&1)*row, *q=a+(size_t)(t&1)*row; unsigned char *o=dst+(size_t)y*row;
+            for(size_t k=0;k<row;k++) o[k]=(unsigned char)((((b0*(p[k]>>4))>>16)+((b1*(q[k]>>4))>>16)+2)>>2);
+        }
+        free(a);
+    } else {
+        int kx=sw/dw, ky=sh/dh, whole=dw*kx==sw && dh*ky==sh; float *line=(float*)malloc(row*sizeof(float)), *sum=(float*)malloc(row*sizeof(float)); if(!line || !sum) rc=1;
+        for(int y=0;y<dh && !rc;y++){
+            if(!(y&15) && moc_img_stop()){ rc=2; break; }
+            unsigned char *o=dst+(size_t)y*row;
+            if(whole){                                                       /* plain mean of kx x ky pixels; 2x2 rounds half up */
+                float k=1.f/(float)(kx*ky);
+                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ int t=0; for(int v=0;v<ky;v++){ const unsigned char *p=src+((size_t)(y*ky+v)*(size_t)sw+(size_t)(x*kx))*(size_t)ch+c; for(int u=0;u<kx;u++) t+=p[u*ch]; }
+                    *o++=kx==2 && ky==2?(unsigned char)((t+2)>>2):even_round((double)((float)t*k)); }
+                continue;
+            }
+            memset(sum,0,row*sizeof(float));
+            for(int v=0;v<Y.count[y];v++){
+                const unsigned char *p=src+(size_t)(Y.from[y]+v)*(size_t)sw*(size_t)ch; float g=Y.w[(size_t)y*(size_t)Y.n+(size_t)v];
+                for(int x=0;x<dw;x++) for(int c=0;c<ch;c++){ float t=0; for(int u=0;u<X.count[x];u++) t+=(float)p[(X.from[x]+u)*ch+c]*X.w[(size_t)x*(size_t)X.n+(size_t)u]; line[x*ch+c]=t; }
+                for(size_t k=0;k<row;k++) sum[k]+=line[k]*g;
+            }
+            for(size_t k=0;k<row;k++) o[k]=even_round(sum[k]);
+        }
+        free(line); free(sum);
+    }
+    axis_free(&X); axis_free(&Y); return rc;
+}
+/* (image, width, height) -> new image */
+static int l_resize(lua_State *L){
+    Img *im=moc_img_live(L,1); const char *who=luaL_optstring(L,4,"resize"); lua_Integer size[2];
+    for(int k=0;k<2;k++){                                                    /* called from Lua methods: the message names the method and its own argument */
+        int ok; double v=lua_tonumberx(L,k+2,&ok); if(!ok){ luaL_where(L,2); lua_pushfstring(L,"bad argument #%d to '%s' (number expected, got %s)",k+1,who,lua_isnil(L,k+2)?"no value":luaL_typename(L,k+2)); lua_concat(L,2); return lua_error(L); }
+        size[k]=v>-1e9 && v<1e9?(lua_Integer)v:0;
+    }
+    lua_Integer w=size[0], h=size[1];
+    if(w<1 || h<1 || w>65535 || h>65535 || im->w<1 || im->h<1){ luaL_where(L,2); lua_pushfstring(L,"%s: invalid output size",who); lua_concat(L,2); return lua_error(L); }
+    unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d){ lua_pushnil(L); lua_pushliteral(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh"); return 2; }
+    Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->white_fg=im->white_fg; const unsigned char *src=moc_img_multiplied(L,im);
+    int rc=moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4); if(rc==2) return moc_img_stop_error(L);
+    if(rc) return luaL_error(L,"%s: hết bộ nhớ",who);
+    moc_img_unmultiply(d,(int)w,(int)h); lua_pushvalue(L,-2); return 1;
+}
+/* ---------- Vision (iOS/CompatImage.swift) ---------- */
+/* kind: "codes", "rectangles", "translation". Pixels are premultiplied RGBA; the second picture may be NULL. 0 = *out is JSON, otherwise the reason; malloc'ed. */
+extern int moc_host_vision(const char *kind, const unsigned char *rgba, int w, int h, const unsigned char *other, int ow, int oh, const char *options, char **out) __attribute__((weak));
+typedef struct { char *s; } Text;
+static int text_gc(lua_State *L){ Text *t=(Text*)lua_touserdata(L,1); free(t->s); t->s=NULL; return 0; }
+static int l_vision(lua_State *L){                                          /* (kind, image, options as JSON[, second image]) -> JSON | nil, reason */
+    const char *kind=luaL_checkstring(L,1), *options=luaL_optstring(L,3,"{}"); Img *im=moc_img_live(L,2), *two=lua_isnoneornil(L,4)?NULL:moc_img_live(L,4);
+    if(!moc_host_vision){ lua_pushnil(L); lua_pushfstring(L,"%s: chỉ có trên iOS (Vision)",kind); return 2; }
+    if(im->w<1 || im->h<1 || (two && (two->w<1 || two->h<1))){ lua_pushnil(L); lua_pushfstring(L,"%s: ảnh rỗng",kind); return 2; }
+    Text *t=(Text*)lua_newuserdatauv(L,sizeof *t,0); t->s=NULL; lua_createtable(L,0,1); lua_pushcfunction(L,text_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
+    const unsigned char *a=moc_img_multiplied(L,im), *b=two?moc_img_multiplied(L,two):NULL;
+    int rc=moc_host_vision(kind,a,im->w,im->h,b,two?two->w:0,two?two->h:0,options,&t->s);
+    if(moc_img_stop()) return moc_img_stop_error(L);
+    if(rc) lua_pushnil(L);
+    lua_pushstring(L,t->s?t->s:"Vision"); return rc?2:1;
+}
+
+/* ---------- Core Graphics and UIKit objects, for scripts that call Objective-C themselves ---------- */
+/* Pointers are light userdata; a new_... result belongs to the script until release_... */
+#ifdef __APPLE__
+#include <dlfcn.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+typedef struct { double x, y, w, h; } Rect;
+#define CG(NAME,TYPE) ((TYPE)dlsym(RTLD_DEFAULT,NAME))
+static void *context(void *pixels, int w, int h){                            /* premultiplied RGBA */
+    void *space=CG("CGColorSpaceCreateDeviceRGB",void*(*)(void))(); if(!space) return NULL;
+    void *c=CG("CGBitmapContextCreate",void*(*)(void*,size_t,size_t,size_t,size_t,void*,uint32_t))(pixels,(size_t)w,(size_t)h,8,(size_t)w*4,space,1|4<<12);      /* premultiplied last, 32 bit big endian */
+    CG("CGColorSpaceRelease",void(*)(void*))(space); return c;
+}
+static void *to_cgimage(lua_State *L, Img *im){
+    if(im->w<1 || im->h<1) return NULL;
+    void *c=context((void*)(uintptr_t)moc_img_multiplied(L,im),im->w,im->h); if(!c) return NULL;
+    void *r=CG("CGBitmapContextCreateImage",void*(*)(void*))(c); CG("CGContextRelease",void(*)(void*))(c); return r;      /* copies the pixels */
+}
+static int from_cgimage(lua_State *L, void *image, const char *error){
+    if(!image || CG("CFGetTypeID",unsigned long(*)(void*))(image)!=CG("CGImageGetTypeID",unsigned long(*)(void))()){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    size_t w=CG("CGImageGetWidth",size_t(*)(void*))(image), h=CG("CGImageGetHeight",size_t(*)(void*))(image); if(w<1 || h<1 || w>65535 || h>65535){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    unsigned char *d=moc_img_create(L,(int)w,(int)h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
+    memset(d,0,w*h*4); void *c=context(d,(int)w,(int)h); if(!c){ lua_pushnil(L); lua_pushstring(L,error); return 2; }
+    Rect r={0,0,(double)w,(double)h}; CG("CGContextDrawImage",void(*)(void*,Rect,void*))(c,r,image); CG("CGContextRelease",void(*)(void*))(c); moc_img_unmultiply(d,(int)w,(int)h); return 1;
+}
+static void *pointer(lua_State *L){ return lua_islightuserdata(L,1)?lua_touserdata(L,1):NULL; }
+static id uiimage(lua_State *L){ id o=(id)pointer(L); Class c=objc_getClass("UIImage"); return o && c && ((signed char(*)(id,SEL,Class))objc_msgSend)(o,sel_registerName("isKindOfClass:"),c)?o:NULL; }
+static int l_new_cgimage(lua_State *L){ void *r=to_cgimage(L,moc_img_live(L,1)); if(r) lua_pushlightuserdata(L,r); else lua_pushnil(L); return 1; }
+static int l_new_uiimage(lua_State *L){
+    void *g=to_cgimage(L,moc_img_live(L,1)); id c=(id)objc_getClass("UIImage"); if(!g || !c){ if(g) CG("CGImageRelease",void(*)(void*))(g); lua_pushnil(L); return 1; }
+    id o=((id(*)(id,SEL,void*))objc_msgSend)(((id(*)(id,SEL))objc_msgSend)(c,sel_registerName("alloc")),sel_registerName("initWithCGImage:"),g); CG("CGImageRelease",void(*)(void*))(g); lua_pushlightuserdata(L,(void*)o); return 1;
+}
+static int l_load_cgimage(lua_State *L){ return from_cgimage(L,pointer(L),"image.load_cgimage: invalid CGImageRef."); }
+static int l_load_uiimage(lua_State *L){ id o=uiimage(L); return from_cgimage(L,o?((void*(*)(id,SEL))objc_msgSend)(o,sel_registerName("CGImage")):NULL,"image.load_uiimage: invalid UIImage."); }
+static int l_release_cgimage(lua_State *L){ void *p=pointer(L); if(p && CG("CFGetTypeID",unsigned long(*)(void*))(p)==CG("CGImageGetTypeID",unsigned long(*)(void))()) CG("CGImageRelease",void(*)(void*))(p); return 0; }
+static int l_release_uiimage(lua_State *L){ id o=uiimage(L); if(o) ((void(*)(id,SEL))objc_msgSend)(o,sel_registerName("release")); return 0; }
+#else
+static int l_new_cgimage(lua_State *L){ moc_img_live(L,1); lua_pushnil(L); lua_pushliteral(L,"chỉ có trên iOS (Core Graphics)"); return 2; }
+#define l_new_uiimage l_new_cgimage
+static int l_load_cgimage(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"image.load_cgimage: invalid CGImageRef."); return 2; }
+static int l_load_uiimage(lua_State *L){ lua_pushnil(L); lua_pushliteral(L,"image.load_uiimage: invalid UIImage."); return 2; }
+static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
+#define l_release_uiimage l_release_cgimage
+#endif
+/* The module "image.cv", made when a script asks for it: (E) -> table. */
+extern int moc_image_cv_kernels(lua_State *L);                               /* image_cv.c */
+extern int moc_load_compat_image_cv(lua_State *L);
+static int l_load_cv(lua_State *L){
+    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_cv_kernels(L); lua_setfield(L,1,"K");
+    if(moc_load_compat_image_cv(L)) return lua_error(L);
+    lua_pushvalue(L,1); lua_call(L,1,1); return 1;
+}
+extern int moc_load_compat_image_models(lua_State *L);
+static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
+    luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);
+    lua_pushvalue(L,1); lua_call(L,1,1); return 1;
+}
+static const luaL_Reg FNS[] = {
+    {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
+    {"vision",l_vision}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {NULL, NULL}};
+void moc_compat_image(lua_State *L) {
+    luaL_setfuncs(L, FNS, 0);
+    luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);                /* lets argument errors name the function: "bad argument #1 to 'image.load_data' (...)" */
+    for(int i=0;i<2;i++){ const char *k=i?"screen":"image"; lua_getglobal(L,k); lua_setfield(L,-2,k); }
+    lua_pop(L,1);
+}

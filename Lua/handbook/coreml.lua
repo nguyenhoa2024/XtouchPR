@@ -379,6 +379,7 @@ local function build(ort)
     T.clip_boxes, T.xywh_to_xyxy, T.xyxy_to_xywh, T.reshape_keypoints, T.clip_keypoints = safe(clip_boxes), safe(xywh_to_xyxy), safe(xyxy_to_xywh), safe(reshape_keypoints), safe(clip_keypoints)
     T.scale_points = safe(function(self, m, o) return scale_points(self, m, o, false) end)
   end
+  if not ort then function T.is_text_tokenizer(v) return E.module.is_text_tokenizer(v) end end
   N.methods(ort, T)
 
   M.clamp, M.sigmoid, M.exp, M.matmul = T.clamp, T.sigmoid, T.exp, T.matmul

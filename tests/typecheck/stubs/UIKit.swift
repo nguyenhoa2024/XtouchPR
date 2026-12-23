@@ -53,7 +53,7 @@ public func task_info(_ t: mach_port_t, _ f: task_flavor_t, _ i: UnsafeMutablePo
 public func autoreleasepool<R>(invoking body: () throws -> R) rethrows -> R { try body() }
 
 // MARK: CoreGraphics / ImageIO / CoreImage
-public struct CGAffineTransform: Equatable { public init() {}; public init(a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) {}; public init(rotationAngle: CGFloat) {}; public init(scaleX: CGFloat, y: CGFloat) {}; public init(translationX: CGFloat, y: CGFloat) {}; public static let identity = Self(); public func rotated(by: CGFloat) -> Self { self }; public func translatedBy(x: CGFloat, y: CGFloat) -> Self { self }; public func scaledBy(x: CGFloat, y: CGFloat) -> Self { self }; public func concatenating(_ o: Self) -> Self { self } }
+public struct CGAffineTransform: Equatable { public var a: CGFloat = 1, b: CGFloat = 0, c: CGFloat = 0, d: CGFloat = 1, tx: CGFloat = 0, ty: CGFloat = 0; public init() {}; public init(a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat, tx: CGFloat, ty: CGFloat) {}; public init(rotationAngle: CGFloat) {}; public init(scaleX: CGFloat, y: CGFloat) {}; public init(translationX: CGFloat, y: CGFloat) {}; public static let identity = Self(); public func rotated(by: CGFloat) -> Self { self }; public func translatedBy(x: CGFloat, y: CGFloat) -> Self { self }; public func scaledBy(x: CGFloat, y: CGFloat) -> Self { self }; public func concatenating(_ o: Self) -> Self { self } }
 public final class CGColorSpace { public init?(name: CFString) { nil }; public static let sRGB: CFString = ""; public static let displayP3: CFString = "" }
 public func CGColorSpaceCreateDeviceRGB() -> CGColorSpace { fatalError() }
 public final class CGColor { }
@@ -326,7 +326,7 @@ public final class PHPickerViewController: UIViewController { public init(config
 // MARK: Vision / NaturalLanguage
 open class VNRequest: NSObject { public typealias CompletionHandler = (VNRequest, Error?) -> Void; public var usesCPUOnly = false; public func cancel() {} }
 public final class VNRecognizedText: NSObject { public var string: String { "" }; public var confidence: Float { 0 }; public func boundingBox(for: Range<String.Index>) throws -> VNRectangleObservation? { nil } }
-open class VNObservation: NSObject { public var confidence: Float { 0 } }; open class VNDetectedObjectObservation: VNObservation { public var boundingBox: CGRect { .zero } }; open class VNRectangleObservation: VNDetectedObjectObservation { public var topLeft: CGPoint { .zero } }
+open class VNObservation: NSObject { public var confidence: Float { 0 } }; open class VNDetectedObjectObservation: VNObservation { public var boundingBox: CGRect { .zero } }; open class VNRectangleObservation: VNDetectedObjectObservation { public var topLeft: CGPoint { .zero }; public var topRight: CGPoint { .zero }; public var bottomLeft: CGPoint { .zero }; public var bottomRight: CGPoint { .zero } }
 public final class VNRecognizedTextObservation: VNRectangleObservation { public func topCandidates(_ n: Int) -> [VNRecognizedText] { [] } }
 public enum VNRequestTextRecognitionLevel: Int { case accurate, fast }
 public final class VNRecognizeTextRequest: VNRequest { public init(completionHandler: CompletionHandler? = nil) {}; public override init() {}; public var results: [VNRecognizedTextObservation]? { nil }; public var recognitionLevel = VNRequestTextRecognitionLevel.accurate, recognitionLanguages: [String] = [], usesLanguageCorrection = true, minimumTextHeight: Float = 0, customWords: [String] = [], revision = 0, regionOfInterest: CGRect = .zero; public func supportedRecognitionLanguages() throws -> [String] { [] }; public static let currentRevision = 2; @available(iOS 16, *) public var automaticallyDetectsLanguage: Bool { get { false } set {} } }
@@ -334,6 +334,13 @@ public struct VNBarcodeSymbology: Hashable, RawRepresentable { public let rawVal
 public final class VNBarcodeObservation: VNRectangleObservation { public var payloadStringValue: String? { nil }; public var symbology: VNBarcodeSymbology { .qr } }
 public final class VNDetectBarcodesRequest: VNRequest { public override init() {}; public var symbologies: [VNBarcodeSymbology] = []; public var results: [VNBarcodeObservation]? { nil } }
 public struct VNImageOption: Hashable {}
+open class VNImageBasedRequest: VNRequest { public var regionOfInterest: CGRect { get { .zero } set {} } }
+public final class VNDetectRectanglesRequest: VNImageBasedRequest { public override init() {}; public var minimumAspectRatio: Float = 0, maximumAspectRatio: Float = 0, quadratureTolerance: Float = 0, minimumSize: Float = 0, minimumConfidence: Float = 0; public var maximumObservations = 0; public var results: [VNRectangleObservation]? { nil } }
+open class VNTargetedImageRequest: VNImageBasedRequest { public init(targetedCGImage: CGImage, options: [VNImageOption: Any] = [:]) {} }
+open class VNImageRegistrationRequest: VNTargetedImageRequest {}
+public final class VNTranslationalImageRegistrationRequest: VNImageRegistrationRequest { public var results: [VNImageTranslationAlignmentObservation]? { nil } }
+open class VNImageAlignmentObservation: VNObservation {}
+public final class VNImageTranslationAlignmentObservation: VNImageAlignmentObservation { public var alignmentTransform: CGAffineTransform { get { .identity } set {} } }
 public final class VNImageRequestHandler: NSObject { public init(cgImage: CGImage, options: [VNImageOption: Any] = [:]) {}; public init(cgImage: CGImage, orientation: CGImagePropertyOrientation, options: [VNImageOption: Any] = [:]) {}; public init(data: Data, options: [VNImageOption: Any] = [:]) {}; public func perform(_ r: [VNRequest]) throws {} }
 public struct NLLanguage: Hashable, RawRepresentable { public let rawValue: String; public init(rawValue: String) { self.rawValue = rawValue } }
 public final class NLLanguageRecognizer: NSObject { public static func dominantLanguage(for: String) -> NLLanguage? { nil } }

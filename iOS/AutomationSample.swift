@@ -34,8 +34,8 @@ enum AutomationSample {
         -- key.press('HOME')              key.press('VOLUME_UP')
         local w, h = screen.snapshot()
         sys.log(\(quote(w.screen))..w..'x'..h)
-        local x, y = screen.find_color(255, 255, 255, 10)
-        if x then sys.log(\(quote(w.found))..x..','..y) else sys.log(\(quote(w.missing))) end
+        local x, y = screen.find_color(0xffffff, 90)
+        if x ~= -1 then sys.log(\(quote(w.found))..x..','..y) else sys.log(\(quote(w.missing))) end
         sys.log('OCR: '..screen.ocr())
         sys.toast('XtouchPR automation')
         """

@@ -120,8 +120,8 @@ int main(void){
         "do local ok,e=screen.keep(); assert(ok==nil and type(e)=='string') end\n"
         "assert(screen.is_keeped()==false)\n"                                   /* keep thất bại -> không giữ */
         "assert(screen.init_home_on_right()==0 and screen.init_home_on_bottom()==1 and screen.init(1)==0 and screen.init(0)==1)\n"
-        "assert(not pcall(screen.init,4) and not pcall(screen.init,-1))\n"
-        "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
+        "assert(screen.init(4)==0 and screen.init(-1)==3 and screen.init(0)==0 and not pcall(screen.init))\n"
+        "assert(select('#',screen.unkeep())==0 and screen.is_keeped()==false)\n"
         /* ---- finalizer gọi lại proc_* trên cùng hàng đợi trong lúc dựng bảng (R43-01) ---- */
         "do for r=1,20 do for i=1,300 do proc_queue_push('gcq', ('x'):rep(50)..i) end\n"
         "  for i=1,200 do setmetatable({}, {__gc=function() proc_queue_clear('gcq') proc_queue_push('gcq','moi') end}) end\n"

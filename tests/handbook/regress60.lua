@@ -3,11 +3,11 @@ local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostr
 local function bad(what, want, fn, ...) local ok, e = pcall(fn, ...) if ok or not tostring(e):find(want, 1, true) then error(what .. ': ' .. tostring(e), 2) end end
 local dir = file.currentdir() .. '/r60/' assert(file.mkdir_p(dir))
 
--- utils.qr_encode, example 2: the transparent background becomes white, black modules stay. Opaque image: 0 is still black
+-- utils.qr_encode, example 2: the transparent background becomes white, black modules stay. At degree 100 the whole 0xAARRGGBB value counts (observed), so opaque black is 0xff000000
 local function census(im) local t, w, h = {}, im:size() for y = 0, h - 1, 5 do for x = 0, w - 1, 5 do local c, a = im:get_color(x, y) local k = ('%06x/%d'):format(c, a) t[k] = (t[k] or 0) + 1 end end return t end
 local img = utils.qr_encode('https://www.xxtouch.app', { size = 320, fill_color = 0xff000000 }) local before = census(img) assert(before['000000/0'] and before['000000/255'])
 eq(img:replace_color(0x00000000, 0xffffffff), img) local after = census(img) eq(after['ffffff/255'], before['000000/0'], 'nền') eq(after['000000/255'], before['000000/255'], 'ô đen')
-local solid = image.new(2, 1, '\0\0\0\xFF\9\9\9\xFF') solid:replace_color(0, 0xff0000) eq(solid:get_color(0, 0), 0xff0000) eq(solid:get_color(1, 0), 0x090909)
+local solid = image.new(2, 1, '\0\0\0\xFF\9\9\9\xFF') solid:replace_color(0, 0xffff0000) eq(solid:get_color(0, 0), 0) solid:replace_color(0xff000000, 0xffff0000) eq(solid:get_color(0, 0), 0xff0000) eq(solid:get_color(1, 0), 0x090909)
 -- half-transparent pixel: get_color returns the premultiplied colour as documented, pixel the original one; images loaded from bytes or the clipboard behave the same
 local raw = image.new(1, 1, string.char(128, 0, 0, 128)) assert(clipboard.set_image(raw)) local got = assert(clipboard.get_image())
 for _, im in ipairs { raw, got, got:resize_copy(3, 3), cv.crop(got, 1, 1, 1, 1), cv.resize(got, 4, 4), cv.gaussian_blur(got, 3) } do local r, _, _, a = im:pixel(1, 1) assert(math.abs(r - 128) <= 1 and a == 128, r) local c, o = im:get_color(0, 0) eq(c >> 16, 64) eq(o, 128) end

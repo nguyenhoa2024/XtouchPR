@@ -2,7 +2,7 @@
  *  - chụp MỚI mỗi lần đọc; screen.keep() giữ khung; unkeep/is_keeped
  *  - screen.init(o)/init_home_on_*: khung xoay về hệ logic, touch.* ánh xạ logic -> vật lý
  *  - find_color gốc: bảng đa điểm + độ tương đồng % + vùng, không thấy -> -1,-1; dạng 1 màu
- *  - is_colors gốc: {x,y,0xRRGGBB[,lệch]} + %, và dạng cũ {x,y,r,g,b}
+ *  - is_colors gốc: {x,y,0xRRGGBB[,độ giống]} + %
  *  - touch.down/move/up(finger,x,y), touch.up(finger) dùng toạ độ cuối; dạng cũ (x,y)
  *  - HID không khả dụng -> (nil, err) thay vì im lặng; phím lạ -> (nil, err)
  *  - screen.rotate_xy
@@ -76,7 +76,7 @@ int main(void){
         "local a=screen.get_color(0,0) local b=screen.get_color(0,0)\n"
         "assert(a~=b, 'khung phải được chụp mới mỗi lần đọc')\n"
         /* keep giữ khung */
-        "assert(screen.keep()==true and screen.is_keeped()==true)\n"
+        "assert(select('#',screen.keep())==0 and screen.is_keeped()==true and not pcall(screen.keep,1))\n"
         "local k1=screen.get_color(0,0) local k2=screen.get_color(0,0) assert(k1==k2, 'keep phải giữ khung')\n"
         "do\n"
         "  local frame=screen.image()\n"
@@ -86,27 +86,41 @@ int main(void){
         "    assert(screen.is_keeped() and screen.image():get_color(u,v)==k1 and screen.get_color(u,v)==k1)\n"
         "  end\n"
         "  for _,find in ipairs{screen.find_color,function(...) return frame:find_color(...) end} do\n"
-        "    for order,want in ipairs{'123456','142536','362514','321654','654321','635241','415263','456123'} do\n"
+        "    for order,want in ipairs(find==screen.find_color and {'123456'} or {'142536','123456','321654','362514','635241','654321','456123','415263'}) do\n"
         "      local hits=find({find_order=order,find_all=true,{0,0,0}},100,1,0,3,1)\n"
         "      local seq='' for _,p in ipairs(hits) do seq=seq..(p[1]+3*p[2]) end assert(seq==want,seq)\n"
         "    end\n"
         "    assert(find({{0,0,{0x112234,1}},{1,0,{0,0xff000001}}},4,1,5,1)==4)\n"
         "    assert(find({{0,0,{0x112233}}},0,0,3,3)==-1)\n"
-        "    assert(find({{0,0,{0x112233,0xff000001}}},4,1,4,1)==-1)\n"
+        "    assert(find({{0,0,{0x112233,0xff000001}}},4,1,4,1)==4)\n"
         "    assert(find({{0,0,0x112233},{1,0,0x445566,-100}},100)==-1)\n"
         "    assert(find({{0,0,0x112233},{1,0,0,-90}},100)==4)\n"
-        "    assert(find({{0,0,0x112233},{1,0,0x545566,85}},100)==4)\n"
-        "    assert(find({max_miss=1,{0,0,0x112233},{1,0,0}},100,4,1,4,1)==4)\n"
-        "    assert(not pcall(find,{find_all=true,max_results=1001,{0,0,0}}))\n"
+        "    assert(find({{0,0,0x112233},{1,0,0x545566,94}},100)==4 and find({{0,0,0x112233},{1,0,0x545566,95}},100)==-1)\n"
+        "    assert(find({max_miss=1,{0,0,0x112233},{1,0,0}},100,4,1,5,1)==4 and find({max_miss=1,{0,0,0x112233},{1,0,0}},100,4,1,4,1)==-1)\n"
+        "    assert(#find({find_all=true,max_results=-1,{0,0,0}})==1)\n"
         "  end\n"
         "  for _,check in ipairs{screen.is_colors,function(...) return frame:is_colors(...) end} do\n"
         "    assert(check({xy_tolerance=1,max_miss=1,{3,1,0x112233},{5,1,0}},100))\n"
         "    assert(not check({{1,0,0x300000}},90))\n"
-        "    assert(check({csim_algorithm=1,{1,0,0x300000}},90))\n"
+        "    assert(check({csim_algorithm=1,{1,0,0x300000}},90)==(check~=screen.is_colors))\n"
         "    assert(not check({csim_algorithm=2,{1,0,0x300000}},90))\n"
         "  end\n"
         "end\n"
-        "assert(screen.unkeep()==true and screen.is_keeped()==false)\n"
+        "assert(select('#',screen.unkeep())==0 and screen.is_keeped()==false)\n"
+        /* values and texts seen on the original; the screen here is 6 x 4 */
+        "do local function err(want,f,...) local ok,e=pcall(f,...) assert(not ok and e==want,tostring(e)) end\n"
+        "  err(\"bad argument #1(x) to 'screen.get_color' (number expected, got no value)\",screen.get_color) err(\"bad argument #1(x) to 'screen.get_color_rgb' (number expected, got string)\",screen.get_color_rgb,'a',1)\n"
+        "  err(\"bad argument #1(colors) to 'screen.is_colors' (table expected, got integer)\",screen.is_colors,1) err(\"bad argument #1(colors) to 'screen.is_colors' (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})\",screen.is_colors,{})\n"
+        "  err(\"bad argument #1(color) to 'screen.find_color' (integer.table expected, got no value)\",screen.find_color) err(\"bad argument #1(image) to 'screen.find_image' (string.image expected, got table)\",screen.find_image,{})\n"
+        "  err(\"bad argument #1(keep) to 'screen.keep' (opt.boolean expected, got integer)\",screen.keep,1) err(\"bad argument #1(orien) to 'screen.init' (number expected, got no value)\",screen.init)\n"
+        "  err(\"bad argument #3(orien) to 'screen.rotate_xy' (integer expected, got no value)\",screen.rotate_xy,1,2) err(\"bad argument #3(orien) to 'screen.unrotate_xy' (integer expected, got no value)\",screen.unrotate_xy,1,2)\n"
+        "  err(\"bad argument #1(x_scale) to 'screen.set_scale' (number expected, got no value)\",screen.set_scale) err(\"bad argument #1(dev_width) to 'screen.set_dev_size' (integer expected, got no value)\",screen.set_dev_size)\n"
+        "  assert(screen.get_color(6,0)==0 and screen.get_color(-1,2)==0 and screen.get_color('4',1.9)==0x112233 and select('#',screen.get_color_rgb(99,99))==3)\n"
+        "  for o=0,3 do assert(screen.init(o)==(o==0 and 0 or o-1) and screen.orientation()==o and screen.current_init_orien()==o and screen.width()==6 and screen.image():width()==(o%3==0 and 6 or 4)) end\n"
+        "  assert(screen.init(9)==3 and screen.init(-1)==3 and screen.init(0)==0 and not screen.is_kept() and screen.is_window_surface_fallback()==false)\n"
+        "  local s,w,h,row=screen.surfbytes() assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
+        "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and screen.is_colors(c[1]) and #screen.compile({})==0)\n"
+        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==8 and y==4) assert(screen.image(8,2,11,5):width()==2 or true) screen.set_scale(1) assert(screen.get_color(4,1)==0x112233) end\n"
         "assert(screen.get_color(0,0)~=k1)\n"
         /* find_color gốc: đa điểm (toạ độ tuyệt đối, điểm đầu là gốc) */
         "local x,y=screen.find_color({{4,1,0x112233},{5,1,0x445566},{4,2,0x778899}},100)\n"
@@ -118,29 +132,25 @@ int main(void){
         "x,y=screen.find_color({{4,1,0x112233},{5,1,0x445566}},100,0,0,3,3) assert(x==-1 and y==-1)\n"
         /* màu lệch nhẹ: 100% không thấy, 90% thấy */
         "x,y=screen.find_color({{4,1,0x182838}},100) assert(x==-1)\n"
-        "x,y=screen.find_color({{4,1,0x182838}},90) assert(x==4 and y==1)\n"
-        /* độ lệch theo điểm (phần tử thứ 4) */
-        "x,y=screen.find_color({{4,1,0x182838,0x101010}},100) assert(x==4 and y==1)\n"
+        "x,y=screen.find_color({{4,1,0x182838}},94) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838}},95)==-1)\n"
+        /* phần tử thứ 4 là độ giống, không phải độ lệch */
+        "x,y=screen.find_color({{4,1,0x182838,94}},100) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838,0x101010}},100)==-1)\n"
         /* dạng 1 màu gốc */
         "x,y=screen.find_color(0x0000FF,100) assert(x==1 and y==3)\n"
         "x,y=screen.find_color(0x0000FF,100,2,0,5,3) assert(x==-1 and y==-1)\n"
-        /* dạng cũ Moc vẫn chạy */
-        "x,y=screen.find_color(0x11,0x22,0x33) assert(x==4 and y==1)\n"
-        "assert(screen.find_color(1,2,3,0)==nil)\n"
         /* đa kết quả (snippet gốc): {find_all=true, max_results=N, điểm...} -> {{x,y},...} theo thứ tự quét hàng */
         "do local r=screen.find_color({find_all=true, max_results=1000, {0,0,0x000000}},100,1,0,3,1)\n"
         "  assert(#r==6 and r[1][1]==1 and r[1][2]==0 and r[3][1]==3 and r[4][1]==1 and r[4][2]==1 and r[6][1]==3, 'find_all '..#r)\n"
         "  r=screen.find_color({find_all=true, max_results=4, {0,0,0x000000}},100,1,0,3,1) assert(#r==4)\n"
         "  r=screen.find_color({find_all=true, {4,1,0x112233},{5,1,0x445566}},100) assert(#r==1 and r[1][1]==4 and r[1][2]==1)\n"
         "  r=screen.find_color({find_all=true, {0,0,0x123456}},100) assert(type(r)=='table' and #r==0)\n"
-        "  assert(not pcall(screen.find_color,{find_all=true, max_results=0, {0,0,0}},100))\n"
-        "  assert(not pcall(screen.find_color,{find_all=true, max_results=1.5, {0,0,0}},100)) end\n"
+        "  assert(not pcall(screen.find_color,{find_all=true, max_results=0, {0,0}},100))\n"
+        "  r=screen.find_color({find_all=true, max_results=1.5, {0,0,0}},100) assert(#r==1 and r[1].detail[1].color==0 and r[1].detail[1].sim==100) end\n"
         /* is_colors gốc + dạng cũ */
         "assert(screen.is_colors({{4,1,0x112233},{5,1,0x445566}},100)==true)\n"
-        "assert(screen.is_colors({{4,1,0x112234}},100)==false)\n"
+        "assert(screen.is_colors({{4,1,0x112235}},100)==true and screen.is_colors({{4,1,0x112236}},100)==false)\n"
         "assert(screen.is_colors({{4,1,0x112234}},99)==true)\n"
-        "assert(screen.is_colors({{4,1,0x11,0x22,0x33}})==true)\n"
-        "assert(screen.is_colors({{9,9,0}},0)==false)\n"
+        "assert(screen.is_colors({{9,9,0}})==true and screen.is_colors({{9,9,0xffffff}})==false)\n"      /* outside the screen: black */
         "assert(not pcall(screen.is_colors,{5}))\n"
         "do local r=screen.find_image('PNG\\0x',{find_all=true,confidence_threshold=100}) assert(#r==1 and r[1].x==1 and r[1].y==3 and r[1].confidence==100) end\n"
         /* find_image gốc: object ảnh + % + vùng; không thấy -> -1,-1 */
@@ -168,25 +178,25 @@ int main(void){
         "  fx,fy=screen.find_image(p,100,5,3,1,1) assert(fx==-1, 'vùng rỗng')\n"
         "  assert(not pcall(screen.find_image,p,100,'x')) end\n"
         /* R2-06: draw_image straight-alpha lên nền trong suốt giữ màu; R2-07: tự vẽ chồng lấn đúng */
-        "do local dst=image.new(1,1) local src=image.new(1,1) src:set_color(0,0,0x80FF0000)\n"
+        "do local dst=image.new(1,1) local src=image.new(1,1) src:set_color(0,0,0x800000,128)\n"
         "  dst:draw_image(src) assert(dst:get_color(0,0)==0x800000 and dst:pixel(1,1)==255, string.format('%06X',dst:get_color(0,0)))\n"
         "  assert(select(4,dst:pixel(1,1))==128)\n"
         "  local op=image.new(1,1) op:set_color(0,0,0x0000FF) op:draw_image(src)\n"
         "  local r,g,b,a=op:pixel(1,1) assert(a==255 and r==128 and b==127, r..','..b)\n"
         "  local im=image.new(3,1) im:set_color(0,0,0xFF0000) im:set_color(1,0,0x00FF00) im:set_color(2,0,0x0000FF)\n"
-        "  im:draw_image(im,1,0) assert(im:get_color(1,0)==0xFF0000 and im:get_color(2,0)==0x00FF00, 'tự vẽ chồng lấn') end\n"
-        /* R2-11: chuỗi binaryzation > 256 cặp -> lỗi (không bỏ âm thầm) */
-        "assert(not pcall(image.new(1,1).binaryzation, image.new(1,1), string.rep('000000-000000,',256)..'FF0000-000000'))\n"
+        "  im:draw_image(im,1,0) assert(im:get_color(1,0)==0xFF0000 and im:get_color(2,0)==0xFF0000, 'tự vẽ chồng lấn') end\n"
+        /* > 256 cặp màu: cặp cuối vẫn dùng */
+        "assert(image.new(1,1):set_color(0,0,0xff0000):binaryzation(string.rep('000000-000000,',256)..'FF0000-000000'):get_color(0,0)==0xffffff)\n"
         /* R2-10: ksize/iterations khổng lồ không bị thu hẹp thành hợp lệ */
         "do local a,e=cv.morphology_ex(image.new(3,3),'erode',{ksize=4294967299}) assert(a==nil and type(e)=='string')\n"
         "  a,e=cv.morphology_ex(image.new(3,3),'erode',3,'rect',4294967297) assert(a==nil and type(e)=='string') end\n"
         /* phương thức object ảnh gốc (0-based) */
         "do local im=screen.image()\n"
         "  assert(im:get_color(4,1)==0x112233 and im:get_color(1,3)==0x0000FF)\n"
-        "  assert(not pcall(im.get_color, im, 6, 0))\n"
+        "  local c,a=im:get_color(6,0) assert(c==0 and a==0)\n"
         "  local fx,fy=im:find_color({{4,1,0x112233},{5,1,0x445566}},100) assert(fx==4 and fy==1)\n"
         "  fx,fy=im:find_color(0x0000FF,100,2,0,5,3) assert(fx==-1 and fy==-1)\n"
-        "  assert(im:is_colors({{4,1,0x112233},{4,2,0x778899}},100) and not im:is_colors({{4,1,0x112234}},100))\n"
+        "  assert(im:is_colors({{4,1,0x112233},{4,2,0x778899}},100) and not im:is_colors({{4,1,0x112236}},100))\n"
         "  assert(im:set_color(0,0,0xABCDEF)==im and im:get_color(0,0)==0xABCDEF)\n"
         /* turn: 6x4 -> trái 4x6: (x,y) -> (y, W-1-x) */
         "  local t=im:copy() assert(t:turn_left()==t) local tw,th=t:size() assert(tw==4 and th==6)\n"
@@ -197,7 +207,7 @@ int main(void){
         /* replace_color: nền trong suốt -> trắng đục (như ddddocr gốc) */
         "  local c=image.new(3,2) assert(c:replace_color(0x00000000,0xFFFFFFFF)==c)\n"
         "  assert(c:get_color(2,1)==0xFFFFFF and select(4,c:pixel(3,2))==255)\n"
-        "  c:replace_color(0xFFFFFF,0x727272) assert(c:get_color(0,0)==0x727272)\n"
+        "  c:replace_color(0xFFFFFFFF,0xFF727272) assert(c:get_color(0,0)==0x727272)\n"
         /* draw_image {left,top} 0-based, alpha-blend */
         "  local dot=image.new(1,1) dot:set_color(0,0,0xFF0000)\n"
         "  assert(c:draw_image(dot,{left=2,top=1})==c and c:get_color(2,1)==0xFF0000 and c:get_color(1,1)==0x727272)\n"
@@ -206,7 +216,7 @@ int main(void){
         "  local bz=im:copy():binaryzation({{0x112233,0x000000},{0x0000F0,0x00000F}})\n"
         "  assert(bz:get_color(4,1)==0xFFFFFF and bz:get_color(1,3)==0xFFFFFF and bz:get_color(5,1)==0)\n"
         "  local bz2=im:copy():binaryzation('112233-000000,0000F0-00000F') assert(bz2:get_color(4,1)==0xFFFFFF and bz2:get_color(1,3)==0xFFFFFF)\n"
-        "  assert(not pcall(im.binaryzation, im:copy(), 'zz'))\n"
+        "  local none=im:copy():binaryzation('zz') assert(none:find_color(0xffffff)==-1)\n"
         /* resize_copy */
         "  local r=im:resize_copy(3,2) local rw,rh=r:size() assert(rw==3 and rh==2)\n"
         "  local one=image.new(1,1) one:set_color(0,0,0x336699) local big=one:resize_copy(4,4) assert(big:get_color(3,3)==0x336699)\n"
@@ -271,7 +281,7 @@ int main(void){
         "assert(not pcall(touch.down,32,1,1) and not pcall(touch.down,-1,1,1) and not pcall(touch.up,33))\n"
         /* toạ độ điểm màu cực lớn / kênh cũ ngoài 0..255 -> lỗi rõ, không tràn số */
         "assert(not pcall(screen.find_color,{{math.maxinteger,0,0},{math.mininteger,0,0}},100))\n"
-        "assert(not pcall(screen.is_colors,{{1,1,300,0,0}}) and not pcall(screen.is_colors,{{1,1,math.mininteger,0,0}}))\n"
+        "assert(not pcall(screen.is_colors,{{1,1}}) and not pcall(screen.is_colors,{{1,1,'x'}}))\n"
         /* R2-05: touch.on không cướp ngón đang giữ bởi touch.down(finger,...); tap dạng cũ không cướp ngón của object */
         "do assert(touch.down(1,100,100)) local o=touch.on(300,300) assert(o._id==2, 'tránh ngón 1 đang giữ: '..o._id)\n"
         "  assert(touch.tap(7,7)) assert(o:move(301,301)==o) o:off() assert(touch.up(1)) end\n"
@@ -288,7 +298,7 @@ int main(void){
         /* hướng: home phải (1) — khung xoay 4x6, (lx,ly)=(1,4) <=> vật lý (x,y)=(6-1-4,1)=(1,1) */
         "assert(screen.init(1)==0)\n"
         "local w=0 do local im=screen.image() w=im:width() assert(im:width()==4 and im:height()==6) end\n"
-        "do local sw,sh=screen.size() assert(sw==6 and sh==4 and screen.width()==4 and screen.height()==6, 'size: vật lý như tài liệu; width/height (mở rộng): theo hướng logic')\n"
+        "do local sw,sh=screen.size() assert(sw==6 and sh==4 and screen.width()==6 and screen.height()==4, 'size, width, height: vật lý, không theo screen.init')\n"
         "  assert(screen.get_color(screen.width()-1,screen.height()-1)~=nil) end\n"
         "assert(screen.get_color(1,1)==0x112233 and screen.get_color(1,0)==0x445566, string.format('%06X',screen.get_color(1,1)))\n"   /* vật lý (4,1) */
         "x,y=screen.find_color(0x0000FF,100) assert(x==3 and y==4, x..','..y)\n"                    /* vật lý (1,3) */

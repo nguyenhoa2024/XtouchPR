@@ -53,7 +53,7 @@ int  moc_host_render_text(const char*utf8,double size,unsigned int rgb,int*w,int
 
 int moc_host_render_styled(const char *txt,double size,unsigned rgb,const char *font,int alpha,
                            unsigned bg,int opacity,int *w,int *h,unsigned char **rgba){
-    if(font && (strcmp(font,"Arial") || (size==20 && (alpha!=255 || bg || opacity!=255)) ||
+    if(font && (strcmp(font,"Arial") || (size==20 && (alpha!=255 || bg || opacity!=0)) ||
                 (size==24 && (alpha!=128 || bg!=0x123456 || opacity!=0)))) return 1;
     return moc_host_render_text(txt,size,rgb,w,h,rgba);
 }
@@ -280,10 +280,8 @@ int main(void){
         "assert(image.compare(m,m2)==0.75)\n"                    /* khác 1/4 pixel */
         "assert(image.compare(m,m2,2)==1.0)\n"                   /* dung sai 2 → coi như khớp */
         "assert(select(1,image.compare(m,c))==nil)\n"            /* khác kích thước → nil,err */
-        /* crop với số nguyên cực lớn → nil,err (không tràn/crash) — P1a */
-        "assert(select(1,m:crop(1,1,9223372036854775807,1))==nil)\n"
-        "assert(select(1,m:crop(9223372036854775807,1,1,1))==nil)\n"
-        "assert(select(1,m:crop(1,1,3,1))==nil)\n"               /* cw vượt biên phải */
+        /* crop với số nguyên cực lớn (không tràn/crash) — P1a */
+        "for _,v in ipairs{{1,1,9223372036854775807,1},{9223372036854775807,1,1,1},{1,1,3,1},{math.mininteger,1,1,1}} do local w,h=m:crop(table.unpack(v)):size() assert(w==1 and h==1) end\n"      /* clamped, as in the original */
         /* set_pixel + copy (độc lập với bản gốc) */
         "local cp=m:copy() assert(image.compare(m,cp)==1.0)\n"
         "assert(cp:set_pixel(1,1, 1,2,3,4)==true)\n"
@@ -317,7 +315,7 @@ int main(void){
         "local ti=image.new_text_image('Hi', 14, 0x112233)\n"
         "assert(image.is(ti)) local tw,th=ti:size() assert(tw>0 and th>0)\n"
         "local tr,tg,tb,ta=ti:pixel(1,1) assert(tr==0x11 and tg==0x22 and tb==0x33 and ta==255)\n"
-        "assert(select(1,image.new_text_image('x', 0))==nil)\n"       /* size<=0 → nil,err */
+        "assert(image.new_text_image('x', 0):size()==0 and image.new_text_image(''):size()==0)\n"       /* an empty image, as in the original */
         "assert(select(1,image.new_text_image('x', 14, -1))==nil)\n"  /* rgb ngoài dải → nil,err */
         /* clipboard URL round-trip (host-stub) */
         "assert(clipboard.has_url()==false)\n"

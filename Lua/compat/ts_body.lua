@@ -63,20 +63,12 @@ function I.multiColTap(...)                                                  -- 
   local last = t[#t] local ok, e = I.tap(last[1], last[2]) if ok == nil and e then return nil, e end return true
 end
 
--- 0, 0, 0, 0 is the whole screen. Every point of a multi-point search has to lie inside the region, so the first one gets a smaller region.
+-- 0, 0, 0, 0 is the whole screen. screen.find_color itself keeps every point of a multi-point search inside the region.
 local function search(points, degree, l, t, r, b, all)
   points.find_all = all or nil degree = floor(math.max(0, math.min(100, degree)))
   if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
-  local w, h = P.view_size() l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), math.min(w - 1, floor(r)), math.min(h - 1, floor(b))
-  local x0, y0, minx, miny, maxx, maxy = tonumber(points[1][1]) or 0, tonumber(points[1][2]) or 0, 0, 0, 0, 0
-  for i = 2, #points do local x, y = (tonumber(points[i][1]) or 0) - x0, (tonumber(points[i][2]) or 0) - y0 minx, miny, maxx, maxy = math.min(minx, x), math.min(miny, y), math.max(maxx, x), math.max(maxy, y) end
-  l, t, r, b = l - minx, t - miny, r - maxx, b - maxy
-  if l > r or t > b then if all then return {} end return -1, -1 end
-  if r == 0 and b == 0 then                                                  -- only 0, 0 is left, which screen.find_color would read as the whole screen
-    local held <close> = hold() for _, p in ipairs(points) do if N.similarity(pixel(p[1] - x0, p[2] - y0), floor(p[3])) < degree then if all then return {} end return -1, -1 end end
-    if all then return { { 0, 0 } } end return 0, 0
-  end
-  return screen.find_color(points, degree, floor(l), floor(t), floor(r), floor(b))
+  l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), floor(r), floor(b) if r < l or b < t then if all then return {} end return -1, -1 end
+  return screen.find_color(points, degree, l, t, r, b)
 end
 local function region(first, n, ...) local o = { ... } for i = 1, 4 do o[i] = num(first + i - 1, o[i], n) end return o[1], o[2], o[3], o[4] end
 function I.findColor(...) local c = ... return search({ { 0, 0, num(1, c, select('#', ...)) } }, 100) end                    -- further arguments are ignored, as in the original

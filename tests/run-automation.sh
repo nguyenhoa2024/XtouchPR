@@ -87,6 +87,7 @@ echo "PASS: cv cvt_color/threshold/in_range/bitwise/morphology/canny/match_templ
 # 3d-real) cv.* với OpenCV THẬT (CvBridge.mm nhánh __has_include). Tùy chọn: chạy khi
 # có OpenCV (MOC_OPENCV_PREFIX hoặc pkg-config opencv4), SKIP sạch nếu không — không fail regression.
 bash tests/cv-real-opencv.sh | tail -1
+bash tests/cvmat/run.sh | tail -1
 # CvBridge.mm ở bản dựng mặc định (không OpenCV) phải biên dịch được bằng C++ (iOS/CvFallback.h nằm trong khối extern "C").
 ${CXX:-g++} -std=c++14 -Wall -Wextra -Werror -x c++ -I iOS -c iOS/CvBridge.mm -o "$dir/cvbridge.o"
 echo "PASS: CvBridge.mm không có OpenCV biên dịch bằng C++"
