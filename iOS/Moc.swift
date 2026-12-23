@@ -242,7 +242,7 @@ struct LicenseView: View {
         }
         // Chạy lịch CHỈ khi đã xác minh xong và đang foreground — cùng điều kiện cổng của UI
         // (active && !busy && !awaitingNetwork). Tránh chạy script trước khi xác minh xong hoặc khi mất mạng.
-        .onChange(of: active) { _ in reconcileScheduler() }
+        .onChange(of: active) { now in if now { moc_root_begin() }; reconcileScheduler() }
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.

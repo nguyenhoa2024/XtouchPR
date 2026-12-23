@@ -7,7 +7,7 @@
 | file | sha256 (as stored here) |
 | --- | --- |
 | ar.c | ee633ac9403150178fea8edf3d8d66cc59bdcce1d1cfd98eeb84223d8913e1f4 |
-| ar_entry.c | ef66a429913407ab00c12b82772475225dae3a2ac0757fbc6a8ccf1652e515ac |
+| ar_entry.c | bb0bb3487a1c97618b09c3e7d1184bf695337f093d4e1d2aa8025e6952434ed3 |
 | ar_entry.h | df59daeeaa9f8709278cfe9bb9976ca757e442d4c5742fcbf825ddbd1830d7d9 |
 | ar_read.c | 3a9aece5d0dee599ca99114f3c56a22f74dda9cf90cdbadab7d34b7b65c97db3 |
 | ar_read.h | 8c80ce1068b991ba77212a32ba560ca9ea2ae7601a7380c420b9f1b46687630a |
@@ -17,3 +17,5 @@
 | ar_write.h | 2e1dfdc6f78855a2a0181aa5fe2c10d34062ee6d609da9060a9b32fd68ac4b43 |
 | moc_archive.c | f496b93ec62c8a9289b44b0479c94e8c516fd04358afd2b79f6a3571442440ca |
 | moc_archive.h | 4c2d664efd9d5c6fa64c1d892e3c10d0321748551bebaa72440187f8f047c80e |
+
+Local change: `ar_entry.c` include `Lua/mocpath.h` after the system headers, so that files the app may not open are opened by its root helper; nothing else differs from upstream.
