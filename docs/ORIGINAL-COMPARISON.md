@@ -72,7 +72,7 @@ app, sys, http, others
 - cy3b/cy3: thread.timer_start with a third argument that is no function stops the script in the original too (there already at `true`, which ours keeps for scripts of XtouchPR 0.11: milliseconds, repeat).
 - unregister_event, close of webviews, set_brightness, reset_idle... answer true where the original answers nothing; reasons as a second result.
 - waits and events: the original looks every 300 ms, ours at once. thread.wait(id, 0.05) takes 50 ms.
-- find_image with an almost flat picture (fn5, fn6): 54 against 56, equal scores up to float noise; measured by cscr. OCR engines tesseract/paddle (fn7): ours always uses Vision.
+- find_image with an almost flat picture (fn5, fn6): 54 against 56, equal scores up to float noise; measured by cscr. OCR engine tesseract: since work/tess the same engine as the original (last part of this file); paddle: ours uses Vision.
 - been_require is true from the first line in the original (sent through /spawn); ours follows the handbook, whose guard `if been_require then return end` would end every script otherwise.
 - string.format("%s", text with a zero byte) is cut at the zero in the original when shorter than 100 bytes; ours keeps it. `%q` takes nil and booleans.
 - deviceIsLock() 1 while unlocked, used_memory about 0, bids_for_pid {}, PATH of the jailbreak, UserInfo of errors shorter, header values that are numbers are sent, chunk size of http.download is kept.
@@ -108,9 +108,9 @@ Clock and dates, front application, order of hashes in json and in request bodie
   `objc`: methods with undeclared C structures (CGImageRef) can be called.
 
 ## Stays different, and why
-- ocr_text with "eng", {} or engine tesseract: the original runs Tesseract (garbage on Vietnamese), ours Vision. `downscale` of find_image: ours gives the exact pixel, the original the reduced one.
+- (ocr_text with "eng", {} or engine tesseract: solved, last part of this file.) `downscale` of find_image: ours gives the exact pixel, the original the reduced one.
 - Order among equal scores: the original depends on float noise, ours takes the first from the top. draw_image(img, x, y) with numbers works in ours, is ignored there. threshold > 100 keeps XtouchPR's older meaning.
-- Off by one or two levels: image:resize (Core Graphics), Lab back to colours, circles; fit_ellipse of a degenerate set; Tesseract's per-letter boxes.
+- Off by one or two levels: image:resize (Core Graphics), Lab back to colours, circles; fit_ellipse of a degenerate set.
 - Wrong types raise an error in the original's coreml/onnxruntime, ours returns nil, reason.
 - The original dies on screen.capture2 (capture3 not tried on its own), cv.reduce(m, 0, "sum") and min_max_loc of a colour matrix; ours answers.
 
@@ -148,7 +148,7 @@ full OCR 1418 | 1345, OCR of a row 529 | 525, find_color absent 37 | 8.5, found 
 Slower than the original: OCR level fast 47 | 75, find_image with downscale 0.5 86 | 108, binaryzation 5.2 | 9.0, png_data 19 | 27.
 
 ## Stays different, and why
-- ocr_text without an engine: the original runs Tesseract, ours Vision (better text, other boxes). downscale: ours gives the exact pixel. Order of equal scores: the original's depends on float noise.
+- (ocr_text without an engine: solved, last part of this file.) downscale: ours gives the exact pixel. Order of equal scores: the original's depends on float noise.
 - More lenient: arguments that the original refuses are taken (tables for sizes and points, missing kernel, numbers as colour, find_image(picture, 90)). Extra results, extra fields (line, sim), reasons after nil.
 - Words of some argument errors: is_colors, find_color, image(x), rotate_xy, touch ids, destroyed pictures, tostring of a dictionary ("matrix_dict (n ...)").
 - draw_image(img, x, y) works in ours. resize_copy with 0 is an error in ours. image:resize is off by one level (Core Graphics). put_text and get_text_size use a system font, not OpenCV's stroke fonts.
@@ -205,3 +205,27 @@ Everything in the task list for dash, sed and grep. The five points of the coord
 - Known rest: in GNU `^`/`$` in the middle of an expression also match at a newline inside the text; ours only with M.
 - Not tried on a phone.
 
+# Tesseract (work/tess)
+
+The original answers `image:ocr_text` / `screen.ocr_text` with a language ("eng"), with {} or with `engine = "tesseract"` through Tesseract 3.02 (its handbook names the version, `image.tess_ocr._TESSERACT_VERSION` is "3.02.02").
+XtouchPR now has the same version from its public source, with the English data that the Tesseract project published for 3.01.
+
+**Result: 171 recorded calls, 171 equal** - text, every box, every confidence to nine digits: 157 answers in tests/tess/observed.lua (43 pictures drawn by scripts: sizes from 8 to 140 points, colours, noise, gradients, a table, turned
+and slanted text, a whole screen; lists, languages, engines, data_path, binarization, messages) and 14 with other language files (English of 3.02, simplified Chinese, two languages at once), compared by hand because those files are
+22 and 40 MB. The same calls give the same answers again on a recognizer that was used before.
+
+## Observed
+- Vision reads without options, with engine "apple" or "vision" (any case), and without an engine when `lang` is exactly one of `image.vision_supported_recognition_languages()` or a table that has one. Everything else is Tesseract, also
+  engine names that do not exist, `engine = 5`, "en-us", "en-US+eng".
+- Options read: engine, lang, white_list, black_list, data_path. No psm, no tessedit_*. Lists and data_path that are no text are ignored; `lang` must be text. The page is always read as one block (the default of the library).
+- The picture goes in as it is, four bytes a pixel, colours multiplied by alpha: no scaling, no gray. Tesseract finds the threshold by itself (Otsu for each channel). The third argument (number, table, text, true) binarizes before.
+- Results: the text with line ends and an empty line after each paragraph ("Hello 123\n\n"), one row for each letter { text, x, y, w, h (integers), confidence (float, that of its word) }, `rows.text` = the letters without blanks.
+- `data_path` is the folder that HOLDS tessdata. Messages: "':ocr_text' load `/var/mobile/Media/1ferver/tessdata/xx.traineddata` failed." (always with the normal folder, also with data_path), "screen.ocr_text load ...", "load ..." for
+  tess_ocr; "string as `XXXXXX-XXXXXX,...` expected". `img:tess_ocr(language or options)` has no third argument.
+- "eng+xx" reads with what is there. A damaged or wrong language file ends the script service of the original.
+
+## Ours besides
+- A damaged file, or one made only for the neural network of version 4, raises the message for a missing file; the log says why. Files of version 4 that still have the old data work.
+- A language without a file is read by Vision when Vision knows it and the script did not name the engine; Vietnamese always. The original raises an error.
+- Corners of the region in any order: the original reads the right part but counts the places from the wrong corner. Ours counts them from the corner of the screen.
+- `ddddocr` and TouchSprite's ocrText keep Vision; the list of characters of `ddddocr` works again.

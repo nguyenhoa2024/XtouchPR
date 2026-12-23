@@ -45,7 +45,7 @@ if subprocess.run([os.environ.get("CXX", "g++"), "-std=c++14", "-w", "-x", "c++"
     before = set(needed); read(o, "iOS/CvBridge.mm", False)
     for k in set(needed) - before:
         if not k.startswith("moc_"): del needed[k]
-for f in glob.glob("third_party/cffi-lua/*.cc"): defined.update((n, f) for n in re.findall(r'extern "C"[^;{]*?\b(\w+)\(', open(f, encoding="utf-8").read()))      # C++: compiled by tests/ffi-darwin.sh
+for f in glob.glob("third_party/cffi-lua/*.cc") + ["third_party/tesseract/port/bridge.cpp"]: defined.update((n, f) for n in re.findall(r'extern "C"[^;{]*?\b(\w+)\(', open(f, encoding="utf-8").read()))      # C++: compiled by tests/ffi-darwin.sh and tests/tess/darwin.sh
 swift = {f: open(f, encoding="utf-8").read() for f in glob.glob("iOS/*.swift") + glob.glob("Shared/*.swift")}
 twice += [(n, defined[n], "Swift") for t in swift.values() for n in re.findall(r'@_cdecl\("(\w+)"\)', t) if n in defined]
 cdecl = {n for t in swift.values() for n in re.findall(r'@_cdecl\("(\w+)"\)', t)}

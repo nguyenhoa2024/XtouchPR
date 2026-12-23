@@ -1,3 +1,32 @@
+# Text recognition: which engine reads
+
+State since work/tess. The older audit is below; where it says that Tesseract was replaced by Vision it is out of date.
+
+| Call | Engine |
+|---|---|
+| `ocr_text()`, engine "apple" / "vision", `lang` = a name of Vision ("en-US", "zh-Hans"), a table of languages | Apple Vision |
+| `ocr_text("eng")`, `{}`, engine "tesseract" or unknown, `img:tess_ocr(...)`, `require("image.tess_ocr")` | Tesseract 3.02.02 |
+| engine "paddle" | Vision (no Paddle model in the app) |
+| `lang` without a file in tessdata, engine not named, known to Vision (chi_sim, jpn, kor, fra ...); Vietnamese in every case | Vision, with a line in the log |
+| any other language without a file | error, words of the original |
+
+**Language files.** `<data_path or /var/mobile/Media/1ferver>/tessdata/<lang>.traineddata` is read first, so own files for digits or game fonts work, and an own `eng.traineddata` wins. Without `data_path` a missing `eng` comes from
+the application (XtouchPR.app/tessdata, 2.0 MB: the English data of 3.01 without the unused "cube" parts). Files of the 3.x series, and those of 4.x that still contain the old data (repository `tessdata`, not `tessdata_fast` / `_best`).
+
+**Pieces.** Lua/compat/image.lua (choice, options, messages), Lua/compat/image.c (`tess`), iOS/TessBridge.h, third_party/tesseract/port/bridge.cpp, third_party/tesseract, third_party/leptonica, target MocTesseract in project.yml.
+
+**Memory and Stop.** The recognizer of the last language stays for the next call (4 MB for English, 80 MB for Chinese) and is given back 20 s after the last script or when iOS reports low memory (iOS/VisionMemory.swift). Stop is
+looked at before every word, inside of long words and paths; the longest part without a look is finding the lines: 5 to 35 ms on normal pictures, 0.35 s on a 750 x 1334 pattern made to be bad (PC).
+
+**Speed (PC, one core).** A line of 43 characters 59 ms, a line of digits with white_list 12 ms, a whole screen of 750 x 1334 with 162 letters 258 ms. The original on an iPhone 6s: 39 ms for a line of 30 characters, 466 ms for that screen.
+
+**Size.** At most 2.2 MB of program code for arm64 (macOS objects, unused functions not all removed) and 2.0 MB of data; packed about 0.9 and 0.8 MB.
+
+**Tests.** `bash tests/tess/run.sh` (recorded answers of the original, damaged files, Stop, places on the screen), `tests/tess/darwin.sh` (compiles for arm64 iOS), `tests/device/image_check.lua` (exact answers on the phone).
+6,000 damaged language files were read with address checks: every one is either usable or refused.
+
+---
+
 # OCR replacement audit
 
 I&U for Vision recognition, W for privileged screen capture, device-tested=0.

@@ -4,6 +4,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.14
 
+- **Nhận chữ bằng Tesseract 3.02 thật như bản gốc**: `ocr_text("eng")`, `{}`, `engine = "tesseract"` và `tess_ocr` cho đúng từng chữ, từng khung, từng độ tin cậy (171/171 kết quả ghi trên máy trùng khớp); dùng được tệp tự huấn luyện trong `1ferver/tessdata`, `white_list`, `black_list`, `data_path`; có sẵn tiếng Anh, không cần cài bản gốc; bấm Dừng thì ngắt ngay; tệp ngôn ngữ hỏng chỉ báo lỗi. Tiếng Việt và `engine = "apple"` vẫn dùng Vision.
 - **So nhóm lệnh sửa và xoá tệp với bản gốc** (24-12-2026; hơn 1.900 dòng kết quả, chỉ dùng tệp thử):
   - `file.zip` nhận `{ {thư_mục, "tên"} }`, `{ {tệp} }`, danh sách có ô trống, tên bắt đầu bằng `/` hoặc `../`; liên kết trong thư mục được nén theo nội dung (trước đây bị bỏ sót); tệp tạo ra có quyền 0755;
   - `file.unzip` báo lỗi khi tệp nén bị cắt cụt (**trước đây báo thành công dù thiếu tệp**); thiếu mật khẩu hay sai mật khẩu báo `File is password protected`, `Invalid password` và không để lại thư mục;
