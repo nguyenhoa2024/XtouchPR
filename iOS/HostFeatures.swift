@@ -350,6 +350,7 @@ func mocScanCode(_ done: @escaping (Result<String, XppPackage.Failure>) -> Void)
 func moc_host_code_scanner(_ open: Int32, _ out: UnsafeMutablePointer<CChar>?, _ outcap: Int,
                            _ err: UnsafeMutablePointer<CChar>?, _ errcap: Int) -> Int32 {
     func setErr(_ m: String) { if let err, errcap > 0 { strlcpy(err, m, errcap) } }
+    if EngineProcess.alone { setErr(EngineProcess.unavailable); return 1 }
     if open == 0 {   // đóng scanner nếu đang mở (fire-and-forget, không chặn)
         DispatchQueue.main.async { hfScanner?.stop() }
         return 0

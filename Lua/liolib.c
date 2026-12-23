@@ -552,12 +552,14 @@ static int read_line (lua_State *L, FILE *f, int chop) {
 
 static void read_all (lua_State *L, FILE *f) {
   size_t nr;
+  unsigned int chunks = 0;
   luaL_Buffer b;
   luaL_buffinit(L, &b);
   do {  /* read file in chunks of LUAL_BUFFERSIZE bytes */
     char *p = luaL_prepbuffer(&b);
     nr = fread(p, sizeof(char), LUAL_BUFFERSIZE, f);
     luaL_addsize(&b, nr);
+    if ((++chunks & 0x3FFu) == 0) moc_lua_poll(L);  /* XtouchPR: Stop works on a device without an end (/dev/urandom) */
   } while (nr == LUAL_BUFFERSIZE);
   luaL_pushresult(&b);  /* close buffer */
 }

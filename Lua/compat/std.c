@@ -93,5 +93,5 @@ static int l_load_dumped(lua_State *L) {                      /* (bytecode this 
 void moc_compat_std(lua_State *L) {
     static const luaL_Reg fns[] = {{"trim", l_trim}, {"ltrim", l_ltrim}, {"rtrim", l_rtrim}, {"atrim", l_atrim}, {"split", l_split}, {"from_hex", l_from_hex}, {"to_hex", l_to_hex}, {"mode_str", l_mode_str}, {"str_mode", l_str_mode},
         {"part", l_part}, {"luaposix", l_luaposix}, {"load_dumped", l_load_dumped}, {NULL, NULL}};
-    luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L);
+    luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
 }

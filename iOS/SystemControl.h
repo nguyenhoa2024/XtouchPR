@@ -33,6 +33,7 @@ int moc_sys_wake(void);
 char *moc_sys_answer(const char *question);
 /* Whole display in portrait pixels, RGBA, whatever application is in front. 0 = OK, *out from malloc. */
 int moc_sys_screen(int w, int h, unsigned char **out);
+int moc_sys_screen_rows(int w, int h, int top, int bottom, unsigned char **out);   /* only these rows of the buffer are filled in; always opaque */
 int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers[2]);
 /* "wifi", "bluetooth" (main thread), "airplane", "data", "assistive", "motion"; value 1 on, 0 off, -1 ask. Returns the state, or -1 not available. */
 int moc_sys_switch(const char *name, int value);

@@ -285,6 +285,15 @@ package.cpath = '/usr/local/lib/lua/5.3/?.so;/usr/local/lib/lua/5.3/loadall.so;.
 function package.loadlib(path, fn) if type(path) ~= 'string' then error("bad argument #1 to 'loadlib' (string expected)", 2) end if type(fn) ~= 'string' then error("bad argument #2 to 'loadlib' (string expected)", 2) end      -- C modules are built for Lua 5.3 and another program: loading one here would crash
   if not N.access(path, 0) then return nil, path .. ': no such file', 'open' end return nil, 'C libraries cannot be loaded into XtouchPR', 'absent' end
 
+-- System functions that need root, for all parts (docs/ROOT-SYSTEM.md): the answer as a table | nil, reason, code (an errno value; -1 = no root process).
+do
+  local encode, decode, EMPTY = json.encode, json.decode, json.EMPTY_OBJECT
+  function P.root(op, spec)
+    local code, text = N.root(op, encode(spec and next(spec) ~= nil and spec or EMPTY)) local t = text and decode(text, false) if type(t) ~= 'table' then t = {} end
+    if code == 0 then return t end return nil, (code == -1 and 'không có tiến trình root: ' or '') .. (t.error or 'chỉ có trên iOS'), code
+  end
+end
+
 -- ---------- modules read on first use ----------
 local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
@@ -305,6 +314,7 @@ local LATE = { functor = 'functor', dpopen = 'dpopen', start_daemon = 1, start_d
 for name in next, LATE do if name ~= 'functor' and name ~= 'dpopen' and _G[name] == nil then _G[name] = function(...) return more()[name](...) end end end
 for _, name in ipairs { 'functor', 'dpopen' } do _G[name] = setmetatable({}, { __index = function(t, k) setmetatable(t, nil) more()['open_' .. name](t) return t[k] end, __call = function(t, ...) setmetatable(t, nil) more()['open_' .. name](t) return t(...) end,
   __pairs = function(t) setmetatable(t, nil) more()['open_' .. name](t) return next, t, nil end, __newindex = function(t, k, v) setmetatable(t, nil) more()['open_' .. name](t) t[k] = v end }) end
+for _, name in ipairs { 'launch_list', 'root_system' } do _G[name] = function(...) return more()[name](...) end end      -- not in the original
 sys.task = function(...) return more().task(...) end sys.task0 = function(...) return more().task0(...) end
 sys.killall_except_self = function(...) return more().killall_except_self(...) end
 

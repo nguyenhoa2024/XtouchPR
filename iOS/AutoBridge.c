@@ -67,6 +67,7 @@ extern int  moc_hid_show_pose(int on) __attribute__((weak));                    
 extern void moc_host_pose_touch(int phase, int finger, double x, double y) __attribute__((weak)); // báo điểm chạm cho overlay
 /* HID.c (iOS): 1 nếu client HID resolve được (cần entitlement); tên phím có hỗ trợ không. Linux: NULL. */
 extern int  moc_hid_available(void) __attribute__((weak));
+extern void moc_hid_prepare(void) __attribute__((weak));                         // makes the HID client ready on a thread of its own; returns at once
 extern int  moc_hid_key_known(const char *name) __attribute__((weak));
 /* ---- Permission Manager (thống nhất) — host: iOS/PermissionManager.swift (weak -> NULL trên Linux).
    Trả quyền RUNTIME: user-permission qua authorization-status API chính thức; entitlement qua
@@ -107,6 +108,8 @@ static int stop_error(lua_State *L){
 extern int  moc_host_screen_size(double *w, double *h);                 // 0 nếu OK
 // Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
+/* The same picture, opaque, but only the rows top..bottom of the upright screen are filled in; the rest of the buffer is undefined. != 0: use moc_host_capture. */
+extern int  moc_host_capture_rows(int top, int bottom, int *w, int *h, unsigned char **rgba) __attribute__((weak));
 extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
 // max_bytes: trần byte RGBA (w*h*4) host được phép cấp phát/vẽ. Host PHẢI kiểm kích thước
 // nguồn trước khi vẽ và trả !=0 nếu vượt (tránh dựng bitmap khổng lồ rồi mới báo lỗi). 0 = không giới hạn.
@@ -305,6 +308,14 @@ static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
 #define IMG_RUN_BUDGET (128u*1024u*1024u)
 static size_t g_img_native_bytes = 0;
+/* Pixels, matrices and tensors lie outside Lua's memory and give its collector no reason to run: a loop with screen.image() kept up to 128 MiB of dropped pictures, one with matrices 192 MiB.
+   So 24 MiB of them count as a step of the collector, and every third time as a whole collection, because a step does not look at old objects. What grew must be on the stack already. */
+void moc_native_grew(lua_State *L, size_t n){
+    static size_t fresh; static unsigned steps; if((fresh += n) < 24u*1024u*1024u) return;
+    int kb = (int)(fresh >> 10); fresh = 0;
+    if(lua_gc(L, LUA_GCISRUNNING) != 1) return;                             /* inside a finalizer, or stopped by the script */
+    if(++steps % 3) lua_gc(L, LUA_GCSTEP, kb); else lua_gc(L, LUA_GCCOLLECT);
+}
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -351,13 +362,13 @@ static void phys_to_orien(int o, double pw, double ph, double x, double y, doubl
     default: *lx = x; *ly = y; break;
     }
 }
-/* src (w x h, orientation 0) seen in orientation o. dst: h x w for 1 and 2. 1 = stopped. */
-static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
-    int W=o==1||o==2?h:w, H=o==1||o==2?w:h;
-    for(int top=0;top<H;top+=64){                                            /* small tiles: the source is read down its columns */
+/* src (w x h, orientation 0) seen in orientation o: the area L,T..R,B (inclusive) of the result. dst: h x w for 1 and 2. 1 = stopped. */
+static int turn_area(uint32_t *dst, const uint32_t *src, int w, int h, int o, int L, int T, int R, int B){
+    int W=o==1||o==2?h:w;
+    for(int top=T;top<=B;top+=64){                                           /* small tiles: the source is read down its columns */
         if(stop_now()) return 1;
-        int bottom=top+64<H?top+64:H;
-        for(int left=0;left<W;left+=64){ int right=left+64<W?left+64:W;
+        int bottom=top+64<B+1?top+64:B+1;
+        for(int left=L;left<=R;left+=64){ int right=left+64<R+1?left+64:R+1;
             for(int y=top;y<bottom;y++){ uint32_t *d=dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step;
                 if(o==1){ s=src+(size_t)left*(size_t)w+(w-1-y); step=w; }
                 else if(o==2){ s=src+(size_t)(h-1-left)*(size_t)w+y; step=-(ptrdiff_t)w; }
@@ -367,10 +378,30 @@ static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
     }
     return 0;
 }
+static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){ int side=o==1||o==2; return turn_area(dst,src,w,h,o,0,0,(side?h:w)-1,(side?w:h)-1); }
+/* A picture for this one call: the area l,t..r,b (current coordinate system, cut to the screen) is filled in, the rest of gFrame is undefined. 0 = not possible, take the whole one. */
+static int part_frame(int l, int t, int r, int b){
+    double sw=0, sh=0; if(gClosing || !moc_host_capture_rows || moc_host_screen_size(&sw,&sh) || sw < 1 || sh < 1 || sw > 32768 || sh > 32768) return 0;
+    int pw=(int)sw, ph=(int)sh, side=gOrien==1||gOrien==2, W=side?ph:pw, H=side?pw:ph, w=0, h=0; unsigned char *p=NULL;
+    if(l<0) l=0;
+    if(t<0) t=0;
+    if(r>=W) r=W-1;
+    if(b>=H) b=H-1;
+    if(l>r || t>b) l=t=r=b=0;                                                /* nothing of it is on the screen */
+    int from=gOrien==0?t:gOrien==1?l:gOrien==2?ph-1-r:ph-1-b, to=gOrien==0?b:gOrien==1?r:gOrien==2?ph-1-l:ph-1-t;
+    if(moc_host_capture_rows(from,to,&w,&h,&p) || !p || w!=pw || h!=ph){ free(p); return 0; }
+    if(gOrien){
+        unsigned char *d=malloc((size_t)w*(size_t)h*4);
+        if(!d || turn_area((uint32_t*)(void*)d,(const uint32_t*)(void*)p,w,h,gOrien,l,t,r,b)){ free(p); free(d); return 0; }
+        free(p); p=d;
+    }
+    free_frame(); gFrame=p; gFW=W; gFH=H; return 1;
+}
 static int ensure_frame(void){
     if(gClosing) return 0;                 /* __gc lúc đóng không được chụp khung mới (R5-02) */
     if(gFrame && gKeep) return 1;
     int w = 0, h = 0; unsigned char *b = NULL;
+    if(part_frame(0,0,INT_MAX,INT_MAX)) return 1;                           /* known to be opaque: no pixel has to be looked at again */
     if(moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0){ if(b) free(b); return 0; }
     if(gOrien){
         int lw = (gOrien==1||gOrien==2) ? h : w, lh = (gOrien==1||gOrien==2) ? w : h;
@@ -811,10 +842,11 @@ static int l_screen_color(lua_State *L){
     lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3;
 }
 /* Colour of one point, black outside the screen (observed on the original, for is_colors as well). */
+static int area_frame(int l, int t, int r, int b){ return (!gKeep && part_frame(l,t,r,b)) || ensure_frame(); }
 static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
     double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
-    if(!ensure_frame()) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
+    if(!area_frame(x,y,x,y)) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
     return 0;
 }
@@ -903,7 +935,11 @@ static int color_is(lua_State *L,int a){                                    /* s
     int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
-    if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+    if(!im){
+        int area[4]={INT_MAX,INT_MAX,0,0};
+        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,gScaleX),scaled(r[i].y,gScaleY)}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
+        if(!area_frame(area[0],area[1],area[2],area[3])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+    }
     int w=im?im->w:gFW,h=im?im->h:gFH,bad=0; const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
     for(size_t i=0;i<n && bad<=miss;i++){
         int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
@@ -937,15 +973,23 @@ static int color_find(lua_State *L,int a){                                  /* s
         for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
     }
     Img *im=a==2?check_img(L,1):NULL;
-    if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
-    int w=im?im->w:gFW, h=im?im->h:gFH, at=offsets?a+1:a+2, v[4];
-    for(int k=0;k<4;k++){
-        lua_Integer z=luaL_optinteger(L,at+k,k==2?w-1:k==3?h-1:0); if(z<0) z=z<-1000000000?1000000000:-z;        /* negative limits count as positive */
-        v[k]=!im && !lua_isnoneornil(L,at+k)?scaled((double)z,k&1?gScaleY:gScaleX):z>1000000000?1000000000:(int)z;
+    int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;
+    if(!im && !gKeep){ double W=0,H=0; if(!logical_size(&W,&H)){ w=(int)W; h=(int)H; } }
+    for(;;){
+        if(!known && (w<1 || h<1)){ if(!ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)"); w=gFW; h=gFH; known=1; }
+        for(int k=0;k<4;k++){
+            lua_Integer z=luaL_optinteger(L,at+k,k==2?w-1:k==3?h-1:0); if(z<0) z=z<-1000000000?1000000000:-z;        /* negative limits count as positive */
+            v[k]=!im && !lua_isnoneornil(L,at+k)?scaled((double)z,k&1?gScaleY:gScaleX):z>1000000000?1000000000:(int)z;
+        }
+        if(!v[0] && !v[1] && !v[2] && !v[3]){ v[2]=w-1; v[3]=h-1; }
+        if(v[2]>=w) v[2]=w-1;
+        if(v[3]>=h) v[3]=h-1;
+        if(known) break;
+        int lo[2]={0,0}, hi[2]={0,0}; for(size_t i=0;i<n;i++){ if(r[i].x<lo[0]) lo[0]=r[i].x; if(r[i].x>hi[0]) hi[0]=r[i].x; if(r[i].y<lo[1]) lo[1]=r[i].y; if(r[i].y>hi[1]) hi[1]=r[i].y; }
+        if(!area_frame(v[0]+lo[0],v[1]+lo[1],v[2]+hi[0],v[3]+hi[1])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+        if(gFW==w && gFH==h) break;
+        w=h=0;                                                               /* a picture of another size than the screen: the limits again, for it */
     }
-    if(!v[0] && !v[1] && !v[2] && !v[3]){ v[2]=w-1; v[3]=h-1; }
-    if(v[2]>=w) v[2]=w-1;
-    if(v[3]>=h) v[3]=h-1;
     const unsigned char *buf=im?img_search_pixels(L,im,v[1],v[3]):gFrame; if(im) w=im->w, h=im->h;
     if(!order && exact) order=2;                                             /* default order: row by row; a list of points with a common tolerance or with offsets: in rounds */
     CfHits hits={NULL,0,0}; OwnBox *own=ownbox_new(L);
@@ -2557,9 +2601,16 @@ static int l_file_read(lua_State *L){
     if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
     ob->p=buf; ownbox_push(L,ob,rd); return 1;
 }
+/* Not enough space for n bytes in place of what the file holds now? Opening it for writing empties it, so on a full disk the old content would be lost and the new one not written. */
+static int no_room(const char *path, size_t n){
+    struct stat st; struct statvfs v;
+    if(stat(path,&st) || !S_ISREG(st.st_mode) || !st.st_size || statvfs(path,&v)) return 0;
+    return (double)n > (double)v.f_bavail*(double)v.f_frsize + (double)st.st_blocks*512;
+}
 static int file_put(lua_State *L, const char *mode){
     const char *path=path_arg(L,1); size_t n; const char *data=luaL_checklstring(L,2,&n);
     { const char *why = special_path(path); if(why){ lua_pushboolean(L,0); lua_pushstring(L,why); return 2; } }
+    if(mode[0]=='w' && no_room(path,n)){ lua_pushboolean(L,0); lua_pushstring(L,strerror(ENOSPC)); return 2; }
     FILE *f=moc_safe_fopen(path,mode); if(!f){ lua_pushboolean(L,0); lua_pushstring(L,strerror(errno)); return 2; }
     size_t wr=fwrite(data,1,n,f); int ok=(wr==n); int cerr=fclose(f);
     if(!ok||cerr){ lua_pushboolean(L,0); lua_pushstring(L,"ghi thất bại"); return 2; }
@@ -2624,9 +2675,21 @@ static const char *tree_next(const char **at, const char *end, MocEntry *e){    
     if(*at >= end) return NULL;
     memcpy(e, *at, sizeof *e); const char *name = *at + sizeof *e; *at += MOC_ENTRY_STEP(e->length); return name;
 }
+/* Names collected by C alone and handed to Lua when the folder is closed again: a memory error of Lua or Stop leaves neither an open folder nor a buffer behind. */
+typedef struct { char *v; size_t len, cap; int count; } NameList;
+static int names_add(NameList *a, const char *s){
+    size_t n = strlen(s) + 1;
+    if(n > a->cap - a->len){ size_t cap = (a->len + n)*2 + 4096; char *v = realloc(a->v, cap); if(!v) return 1; a->v = v; a->cap = cap; }
+    memcpy(a->v + a->len, s, n); a->len += n; a->count++; return 0;
+}
+static int names_push(lua_State *L, OwnBox *ob, NameList *a){                /* -> table; ob: made before the list, owns it from here on */
+    ob->p = a->v; lua_createtable(L, a->count, 0);
+    const char *s = a->v; for(int i=1;i<=a->count;i++){ if(!(i&0xFFFF) && stop_now()) return stop_error(L); lua_pushstring(L,s); lua_rawseti(L,-2,i); s += strlen(s) + 1; }
+    free(ob->p); ob->p = NULL; return 1;
+}
 static int l_file_list(lua_State *L){
-    const char *path=path_arg(L,1);
-    if(lua_toboolean(L,2)){
+    const char *path=path_arg(L,1); int all = lua_toboolean(L,2); NameList a = {0}; OwnBox *ob = ownbox_new(L);
+    if(all){
         struct stat st;
         if(stat(path,&st)!=0 || !S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"file.list: không phải thư mục"); return 2; }
         const char *at, *end, *name; MocEntry m; int bad = tree_read(L, path, 0, &at, &end);
@@ -2636,37 +2699,35 @@ static int l_file_list(lua_State *L){
         return 1;
     }
     DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    lua_newtable(L); lua_Integer i=0; struct dirent *e;
-    while((e=readdir(d))){ if(strcmp(e->d_name,".")==0||strcmp(e->d_name,"..")==0) continue;
-        lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
-    closedir(d); return 1;
+    struct dirent *e; int bad = 0;
+    while(!bad && (e=readdir(d))) if(strcmp(e->d_name,".") && strcmp(e->d_name,"..")) bad = names_add(&a, e->d_name);
+    closedir(d); if(bad){ free(a.v); return luaL_error(L,"file.list: hết bộ nhớ"); }
+    return names_push(L, ob, &a);
 }
 /* file.find(pattern) → mảng đường dẫn khớp glob (POSIX glob). Luôn trả mảng (có thể rỗng);
    lỗi bộ nhớ glob → nil,err. Không bật GLOB_BRACE/TILDE để hành vi xác định, ổn định. */
 static int l_file_find(lua_State *L){
-    const char *pat = luaL_checkstring(L,1);
+    const char *pat = luaL_checkstring(L,1); NameList a = {0}; OwnBox *ob = ownbox_new(L);
     glob_t g; memset(&g,0,sizeof g);
-    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g);                      /* chỉ * ? [...] là ký tự đặc biệt */
+    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g), bad = 0;             /* chỉ * ? [...] là ký tự đặc biệt */
     if(rc!=0 && rc!=GLOB_NOMATCH){
         globfree(&g);
         lua_pushnil(L);
         lua_pushstring(L, rc==GLOB_NOSPACE ? "file.find: hết bộ nhớ" : "file.find: lỗi glob");
         return 2;
     }
-    lua_newtable(L);
     if(rc==0){
         /* the pattern named the original folder: so do the results */
-        char pm[MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
+        char pm[MOC_PATH_MAX], hit[2*MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
         if(real != pat) while(k < np && k < nr && pat[np-1-k] == real[nr-1-k] && nr-1-k >= 1) k++;
-        for(size_t i=0;i<g.gl_pathc;i++){
-            const char *hit = g.gl_pathv[i];
-            if(real != pat && !strncmp(hit,real,nr-k)) lua_pushfstring(L, "%s%s", lua_pushlstring(L,pat,np-k), hit+(nr-k)), lua_remove(L,-2);
-            else lua_pushstring(L, hit);
-            lua_seti(L,-2,(lua_Integer)i+1);
+        for(size_t i=0;i<g.gl_pathc && !bad;i++){
+            const char *p = g.gl_pathv[i];
+            if(real != pat && !strncmp(p,real,nr-k) && np-k+strlen(p+(nr-k)) < sizeof hit){ snprintf(hit, sizeof hit, "%.*s%s", (int)(np-k), pat, p+(nr-k)); p = hit; }
+            bad = names_add(&a, p);
         }
     }
-    globfree(&g);
-    return 1;   /* mảng (rỗng nếu NOMATCH) */
+    globfree(&g); if(bad){ free(a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
+    return names_push(L, ob, &a);   /* mảng (rỗng nếu NOMATCH) */
 }
 /* Copies one file: into a temporary name next to dst, then in one step to its place; the rights of the source. What the app may not read or write the root helper copies (Lua/mocroot.c). 0 = OK. */
 static int copy_file_bytes(const char *src, const char *dst, const char **err){
@@ -2810,22 +2871,18 @@ static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }   
 static int l_device_volume(lua_State *L){ return dev_num(L,"volume"); }               /* 0..1, AVAudioSession.outputVolume (chỉ đọc) */
 /* device.ifaddrs() → mảng {name, ip} cho mỗi giao diện IPv4 (thuần C, getifaddrs; như bản gốc v[1]=name,v[2]=ip) */
 static int l_device_ifaddrs(lua_State *L){
-    lua_newtable(L);
 #ifndef _WIN32
-    struct ifaddrs *ifa=NULL;
-    if(getifaddrs(&ifa)!=0 || !ifa){ if(ifa) freeifaddrs(ifa); return 1; }   /* trả mảng rỗng nếu lỗi */
-    lua_Integer idx=0;
-    for(struct ifaddrs *p=ifa; p; p=p->ifa_next){
-        if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET) continue;
-        char ip[INET_ADDRSTRLEN]={0};
-        struct sockaddr_in *sin=(struct sockaddr_in*)p->ifa_addr;
-        if(!inet_ntop(AF_INET,&sin->sin_addr,ip,sizeof ip)) continue;
-        lua_newtable(L);                                 /* {name, ip} */
-        lua_pushstring(L, p->ifa_name?p->ifa_name:""); lua_seti(L,-2,1);
-        lua_pushstring(L, ip); lua_seti(L,-2,2);
-        lua_seti(L,-2,++idx);
+    enum { MOST = 128 }; typedef struct { char name[IF_NAMESIZE], ip[INET_ADDRSTRLEN]; } Face;
+    Face *v=(Face*)lua_newuserdatauv(L, MOST*sizeof *v, 0); int n=0; struct ifaddrs *ifa=NULL;      /* copied first: a memory error of Lua must not leave the system's list behind */
+    if(!getifaddrs(&ifa)) for(struct ifaddrs *p=ifa; p && n<MOST; p=p->ifa_next){
+        if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET || !inet_ntop(AF_INET,&((struct sockaddr_in*)(void*)p->ifa_addr)->sin_addr,v[n].ip,sizeof v[n].ip)) continue;
+        snprintf(v[n].name,sizeof v[n].name,"%s",p->ifa_name?p->ifa_name:""); n++;
     }
-    freeifaddrs(ifa);
+    if(ifa) freeifaddrs(ifa);
+    lua_createtable(L,n,0);                                                 /* empty when the system answers nothing */
+    for(int i=0;i<n;i++){ lua_createtable(L,2,0); lua_pushstring(L,v[i].name); lua_rawseti(L,-2,1); lua_pushstring(L,v[i].ip); lua_rawseti(L,-2,2); lua_rawseti(L,-2,i+1); }
+#else
+    lua_newtable(L);
 #endif
     return 1;
 }
@@ -3492,7 +3549,7 @@ static unsigned char* img_create(lua_State *L, int w, int h){
         if(g_img_native_bytes + n > IMG_RUN_BUDGET) return NULL;   /* vẫn vượt ngân sách tổng */
     }
     im->rgba = (unsigned char*)malloc(n ? n : 1);
-    if(im->rgba){ im->accounted = n; g_img_native_bytes += n; }
+    if(im->rgba){ im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n); }
     return im->rgba;
 }
 /* Kiểm w,h hợp lệ và tổng byte trong trần. Trả 0 nếu OK, !=0 nếu không (đã đẩy nil,err). */
@@ -3515,8 +3572,12 @@ static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, d
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k) && lua_tonumber(L,k)!=0) all=0;
     if(all) lua_settop(L,0);
-    if(!ensure_frame()) return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
-    int v[4]; img_region(L,1,gFW,gFH,0,gScaleX,gScaleY,v);
+    int v[4], ready=0; double W=0, H=0;
+    if(!all && !gKeep && !logical_size(&W,&H) && W>=1 && H>=1){ img_region(L,1,(int)W,(int)H,0,gScaleX,gScaleY,v); ready=area_frame(v[0],v[1],v[2],v[3]) && gFW==(int)W && gFH==(int)H; }
+    if(!ready){
+        if(!ensure_frame()) return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
+        img_region(L,1,gFW,gFH,0,gScaleX,gScaleY,v);
+    }
     int w=v[2]-v[0]+1, h=v[3]-v[1]+1;
     if(img_check_dims(L,w,h)) return 2;
     if(all && !gKeep){                                                       /* nobody else needs this frame: the image takes it over */
@@ -3524,7 +3585,7 @@ static int l_screen_image(lua_State *L){                                    /* s
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
         if(!gFrame) return luaL_error(L,"screen.image: khung đã thay đổi");
-        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; gFrame=NULL; free_frame(); return 1;
+        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; moc_native_grew(L,n); gFrame=NULL; free_frame(); return 1;
     }
     unsigned char *dst=img_create(L,w,h);
     if(!dst) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
@@ -3579,7 +3640,7 @@ static int l_image_load_file(lua_State *L){
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){                    /* chốt chặn (lẽ ra limit đã bảo đảm) */
         free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2;
     }
-    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
     return 1;   /* userdata ở đỉnh */
 }
 static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ảnh (giải mã PNG/JPEG từ bộ nhớ) */
@@ -3601,7 +3662,7 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     }
     size_t n = (size_t)w * (size_t)h * 4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 extern int moc_host_render_styled(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
@@ -3636,7 +3697,7 @@ static int l_image_new_text(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image.new_text_image: kích thước không hợp lệ"); return 2; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 /* Điểm ảnh cho host: mọi bộ mã hoá và bộ nhớ tạm của iOS nhận màu ĐÃ nhân alpha. *tmp: bản tạm phải free (NULL = dùng thẳng ảnh). */
@@ -3673,7 +3734,7 @@ static int l_clip_get_image(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); return 1; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"clipboard.get_image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 static int l_clip_set_image(lua_State *L){   /* clipboard.set_image(img) → bool */
@@ -4223,7 +4284,7 @@ static int cv_fill_owned(lua_State *L, Img *im, int w, int h, unsigned char *rgb
         lua_gc(L, LUA_GCCOLLECT, 0);
         if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"cv: vượt ngân sách bộ nhớ ảnh"); return 2; }
     }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n);
     if(alpha && alpha->rgba && alpha->w==w && alpha->h==h){ for(size_t i=3;i<n;i+=4) rgba[i]=alpha->rgba[i]; px_unmultiply(rgba,w,h); im->white_fg=alpha->white_fg; }
     return 1;
 }
@@ -4910,7 +4971,7 @@ static int l_utils_qr_encode(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: kích thước không hợp lệ"); return 2; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 /* (JSON: mảng {family, given, phones[], emails[]}) -> true | false, lỗi */
@@ -4934,7 +4995,7 @@ static int l_hb_qr(lua_State *L){
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
     Img *im = img_new(L);
     unsigned char *px = (unsigned char*)calloc(1,n); if(!px) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
-    im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n;
+    im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
     int off = shade >> 24 ? (size / w + 2) / 4 : 0;
 #define QR_DARK(x,y) ((x) >= 0 && (y) >= 0 && m[((size_t)((long long)(y)*w/size)*(size_t)w + (size_t)((long long)(x)*w/size))*4u] < 128)
     for(int y=0;y<size;y++) for(int x=0;x<size;x++){
@@ -6282,6 +6343,7 @@ static int l_zip_extract(lua_State *L){
         unsigned char *buf=NULL; size_t len=0;
         if(moc_host_zip_read(z->h,i,&buf,&len) || (!buf && len)){ if(buf) free(buf); return luaL_error(L,"zip:extract giải nén thất bại"); }
         if(zip_mkparents(full)!=0){ free(buf); return luaL_error(L,"zip:extract tạo thư mục thất bại"); }
+        if(no_room(full,len)){ free(buf); return luaL_error(L,"zip:extract ghi file thất bại: %s", strerror(ENOSPC)); }
         FILE *f = moc_safe_fopen(full,"wb");
         if(!f){ free(buf); return luaL_error(L,"zip:extract mở file thất bại: %s", strerror(errno)); }
         size_t wr = (len && buf)? fwrite(buf,1,len,f) : 0;
@@ -7423,7 +7485,8 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     if(moc_root_begin) moc_root_begin();                         /* in the background: runs already, unless it died */
     g_restart_target[0] = 0;
     out[0]=0;
-    if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
+    if(moc_hid_prepare) moc_hid_prepare();
+    if(strlen(code) > 32u*1024*1024){ snprintf(out,capacity,"Script quá dài"); return 1; }
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
@@ -7615,7 +7678,11 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring");
-    lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
+    lua_newtable(L); luaL_setfuncs(L, imgmethods, 0);
+    /* in the original the methods and the metatable are one table: img.__name, img.__tostring… exist; __gc is destroy() */
+    lua_pushvalue(L,-1); lua_setfield(L,-2,"__index"); lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__name");
+    lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring"); lua_pushcfunction(L, l_img_destroy); lua_setfield(L,-2,"__gc");
+    lua_setfield(L,-2,"__index");
     lua_pushstring(L, "image_object"); lua_setfield(L,-2,"__name");
     lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__metatable");        /* as matrix_dict: __gc cannot be called by hand, an image cannot be freed inside a C function */
     lua_pop(L,1);

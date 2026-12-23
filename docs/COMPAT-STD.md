@@ -61,6 +61,7 @@ The original gives every script a process of its own. Here `posix._exit`, `abort
 | `root_state` is ours. `sys.nohup`, `sys.signal`, `sys.port`, `sys.task0`, `sys.killall_except_self`, `sys.rm_rf`, `sys.remove_all_xattrs`, `sys.dlopen`, `sys.set*id` | POSIX meaning; `port` is 46952 | arguments and results |
 | `os.setenv`, `os.setlocale`, `os.tmpname`, `os.run` with a limit | `true`; standard Lua; seconds | results; whether the number is seconds |
 | `file_manager_*` functions, `file(…)`, `file.set_line` with nil | as `file.*`; not callable | argument order of `file_manager_zip` and `_unzip`; what calling `file` does |
+| `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon` | launchd's keys, or (label, program, …); a script file; `docs/ROOT-SYSTEM.md` | arguments and results; whether a script daemon starts again after a normal end |
 | `start_daemon`, `start_daemon_write`, `start_cmd_daemon`, `root_start`, `fork_dostring`, `run_with_mobile_sync`, `kill_all_children`, `spin_*` | see `std_extra.lua` | arguments and results |
 | `been_require`, `is_being_required` | documented: true after the first `require` | the original showed `true` in a script started through its API |
 | text files that end with a line break | the last line break is not an extra line | same |

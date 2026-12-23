@@ -380,7 +380,7 @@ enum WebApiCompat {
     /// nền hoặc dịch vụ mạng chưa có -> luôn false; yêu cầu bật bị từ chối (không giả vờ đã áp dụng).
     static let userConfStore: [String: String] = ["no_idle": "noIdle", "script_end_hint": "scriptEndHint",
                                                   "allow_cors": "webAllowCORS", "show_user_touch_pose": "showTouchPose",
-                                                  "touchelf_httpd": "netTouchElf"]
+                                                  "touchelf_httpd": "netTouchElf", "launch_daemons": "launchDaemons"]
     static func userConf(read: (String) -> Bool) -> [String: Any] {
         var out: [String: Any] = [:]
         for k in userConfKeys { out[k] = userConfStore[k].map(read) ?? false }

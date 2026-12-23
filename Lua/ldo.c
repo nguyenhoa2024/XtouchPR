@@ -529,6 +529,8 @@ l_sinline int precallC (lua_State *L, StkId func, int nresults,
   n = (*f)(L);  /* do the actual call */
   lua_lock(L);
   api_checknelems(L, n);
+  if (l_unlikely(G(L)->finwait) && isLua(ci->previous))
+    luaC_waitingfin(L);  /* XtouchPR: the results stay below 'top' */
   luaD_poscall(L, ci, n);
   return n;
 }

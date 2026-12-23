@@ -36,9 +36,23 @@ static int sn_profile_(lua_State *L){ if(!*sn_profile || !sn_is(L,sn_profile)) r
 static int sn_profile_add(lua_State *L){ (void)luaL_checkstring(L,1); snprintf(sn_profile,sizeof sn_profile,"test.profile"); lua_pushstring(L,sn_profile); return 1; }
 static int sn_profile_remove(lua_State *L){ if(*sn_profile && sn_is(L,sn_profile)) *sn_profile = 0; lua_pushboolean(L,1); return 1; }
 static int sn_macs(lua_State *L){ lua_newtable(L); lua_pushliteral(L,"00:00:00:00:00:01"); lua_setfield(L,-2,"lo"); return 1; }
+/* The root process (iOS/RootSystem.c): remembers the request, answers what the script set with _test_root(code, answer). */
+static char rs_op[64], rs_json[8192], rs_answer[2048]; static int rs_code = -1;
+int moc_rs_call(const char *op, const char *json, char **out, int (*stop)(void)){
+    (void)stop;
+    if(!system_natives){ *out = strdup("{\"error\":\"posix_spawn as root: Operation not permitted\"}"); return -1; }
+    snprintf(rs_op,sizeof rs_op,"%s",op); snprintf(rs_json,sizeof rs_json,"%s",json); *out = *rs_answer ? strdup(rs_answer) : NULL; return rs_code;
+}
+static int sn_root(lua_State *L){
+    if(lua_gettop(L)){ rs_code = (int)luaL_checkinteger(L,1); snprintf(rs_answer,sizeof rs_answer,"%s",luaL_optstring(L,2,"")); *rs_op = *rs_json = 0; return 0; }
+    lua_pushstring(L,rs_op); lua_pushstring(L,rs_json); return 2;
+}
+static int rs_respring; static int sn_respring(lua_State *L){ if(lua_isboolean(L,1)){ rs_respring = 0; return 0; } rs_respring++; lua_pushboolean(L,1); return 1; }
+static int sn_respring_seen(lua_State *L){ lua_pushinteger(L,rs_respring); return 1; }
+static int sn_no(lua_State *L){ lua_pushboolean(L,0); return 1; }
 void moc_compat_system_host(lua_State *L){
     static const luaL_Reg fns[] = {{"array_metatable",sn_mt},{"front",sn_front},{"pid",sn_pid},{"app",sn_app},{"process",sn_process},{"state",sn_state},{"playing",sn_playing},{"badge",sn_badge_},{"switch",sn_switch_},{"gestalt",sn_gestalt},{"global_setting",sn_setting_},
-        {"wifi_start",sn_wifi_start},{"wifi_state",sn_wifi_state},{"wifi_list",sn_wifi_list},{"lsof",sn_lsof},{"profiles",sn_profiles},{"profile",sn_profile_},{"profile_add",sn_profile_add},{"profile_remove",sn_profile_remove},{"macs",sn_macs},{NULL,NULL}};
+        {"wifi_start",sn_wifi_start},{"wifi_state",sn_wifi_state},{"wifi_list",sn_wifi_list},{"lsof",sn_lsof},{"profiles",sn_profiles},{"profile",sn_profile_},{"profile_add",sn_profile_add},{"profile_remove",sn_profile_remove},{"macs",sn_macs},{"respring",sn_respring},{"halt",sn_no},{"reboot",sn_no},{NULL,NULL}};
     if(!system_natives) return;
-    luaL_setfuncs(L,fns,0); lua_pushcfunction(L,sn_badge_seen); lua_setglobal(L,"_test_badge");
+    luaL_setfuncs(L,fns,0); lua_pushcfunction(L,sn_badge_seen); lua_setglobal(L,"_test_badge"); lua_pushcfunction(L,sn_root); lua_setglobal(L,"_test_root"); lua_pushcfunction(L,sn_respring_seen); lua_setglobal(L,"_test_respring");
 }

@@ -109,7 +109,7 @@ static Tsr *tsr_push(lua_State *L, int type, int rank, const int64_t *n, int ort
     if(g_tsr_bytes+bytes>TSR_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);              /* vùng nhớ ngoài Lua không tự gây áp lực GC */
     if(g_tsr_bytes+bytes>TSR_BUDGET) luaL_error(L,"hết ngân sách bộ nhớ tensor (%d MiB)",(int)(TSR_BUDGET>>20));
     TsrBuf *b=(TsrBuf*)calloc(1,sizeof *b+(bytes?bytes:1)); if(!b) luaL_error(L,"hết bộ nhớ");
-    b->bytes=bytes; b->refs=1; g_tsr_bytes+=bytes; t->b=b; return t;
+    b->bytes=bytes; b->refs=1; g_tsr_bytes+=bytes; t->b=b; moc_native_grew(L,bytes); return t;
 }
 static Tsr *tsr_view(lua_State *L, const Tsr *t, int rank, const int64_t *n, const int64_t *st, int64_t off){
     Tsr *v=tsr_blank(L,t->type,rank,n,t->ort); if(st) memcpy(v->st,st,sizeof(int64_t)*(size_t)rank);

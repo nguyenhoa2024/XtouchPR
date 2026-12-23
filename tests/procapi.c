@@ -9,7 +9,15 @@
 #include "Bridge.h"
 void moc_hid_touch(int p,int f,double x,double y){(void)p;(void)f;(void)x;(void)y;}
 void moc_hid_key(const char*n,int d){(void)n;(void)d;}
-void moc_host_log(const char*m){ printf("%s\n", m); }
+/* sys.log("!push 300") in a script: another thread (as the web server does) adds 300 values "sau1", "sau2"… to the queue "to"; "!join" waits for it and puts into "giua" how many of them saw the queue while it was taken apart. */
+static pthread_t pusher; static long push_n, push_all, push_full, push_inside;
+static void *push_values(void *arg){ (void)arg; for(long i=0;i<push_n;i++){ char b[32]; snprintf(b,sizeof b,"sau%ld",++push_all); size_t n = moc_proc_queue_push("to",b); if(n && n < (size_t)push_full) push_inside++; if(!(i%8)) usleep(100); } return NULL; }
+void moc_host_log(const char*m){
+    if(sscanf(m,"!push %ld %ld",&push_n,&push_full) == 2){ pthread_create(&pusher,NULL,push_values,NULL); return; }
+    if(!strcmp(m,"!join")){ char b[32]; pthread_join(pusher,NULL); snprintf(b,sizeof b,"%ld",push_inside); moc_proc_set("giua",b); return; }
+    if(!strcmp(m,"!new")){ push_all = push_inside = 0; return; }
+    printf("%s\n", m);
+}
 void moc_host_toast(const char*m){(void)m;}
 int  moc_host_screen_size(double*w,double*h){*w=1;*h=1;return 0;}
 int  moc_host_should_stop(void){return 0;}
@@ -94,19 +102,18 @@ int main(void){
         "assert(proc_queue_push_front('to', ('z'):rep(m), 63) == 63 and proc_queue_push('to', ('y'):rep(m + 1), 63) == 0 and proc_queue_size('to') == 63) assert(proc_queue_pop_front('to'):sub(1, 1) == 'z')");
     /* câu trả lời quá lớn (62 MiB ký tự điều khiển -> hơn 160 MiB JSON): báo lỗi và KHÔNG mất phần tử nào */
     ASK("queue","clear","{\"key\":\"to\"}",400,""); ASK("queue","read","{\"key\":\"to\"}",400,""); LUA("assert(proc_queue_size('to') == 62)");
-    /* script hết bộ nhớ khi dựng bảng của proc_queue_clear: trả lại nguyên vẹn, đứng trước phần tử thêm vào giữa chừng. `giua` đếm những lần __gc thấy hàng đợi ĐANG được tách ra
-       (còn ít phần tử hơn lúc đầu) — bằng chứng nhánh gộp đã chạy. */
-    LUA("local giua, them = 0, 0 local hog = {} for i = 1, 200 do hog[i] = ('h'):rep(1048576) .. i end "
-        "for i = 1, 3000 do setmetatable({}, {__gc = function() if proc_queue_size('to') < 62 then giua = giua + 1 end them = them + 1 proc_queue_push('to', 'sau' .. them) end}) end "
-        "local ok, e = pcall(proc_queue_clear, 'to') hog = nil collectgarbage() assert(not ok and tostring(e):find('memory'), tostring(e)) assert(giua > 0, 'chưa thử được nhánh gộp') "
-        "assert(them == 3000 and proc_queue_size('to') == 62 + them, proc_queue_size('to')) assert(proc_queue_pop_front('to'):sub(1, 1) == '\\1') "
-        "for i = 2, 62 do assert(proc_queue_pop_front('to') == ('\\1'):rep(1048576), i) end "
+    /* A script runs out of memory while the table of proc_queue_clear is built, and another thread adds values meanwhile: everything is given back, in front of what was added. */
+    LUA("sys.log('!new') local hog = {} for i = 1, 200 do hog[i] = ('h'):rep(1048576) .. i end local tries = 0 "
+        "repeat tries = tries + 1 sys.log('!push 300 62') local ok, e = pcall(proc_queue_clear, 'to') sys.log('!join') assert(not ok and tostring(e):find('memory'), tostring(e)) until tonumber(proc_get('giua')) > 0 or tries == 30 "
+        "hog = nil collectgarbage() local them = tries * 300 assert(tonumber(proc_get('giua')) > 0, 'nobody came in between') assert(proc_queue_size('to') == 62 + them, proc_queue_size('to')) "
+        "assert(proc_queue_pop_front('to'):sub(1, 1) == '\\1') for i = 2, 62 do assert(proc_queue_pop_front('to') == ('\\1'):rep(1048576), i) end "
         "for i = 1, them do assert(proc_queue_pop_front('to') == 'sau' .. i, i) end assert(proc_queue_size('to') == 0)");
-    /* như trên nhưng gộp lại quá 10000 phần tử: giữ đúng 10000, bỏ ở đầu như khi hàng đợi đầy */
-    LUA("local v = ('v'):rep(5000) for i = 1, 9990 do proc_queue_push('to', v .. i) end collectgarbage() local giua, them = 0, 0 local hog = {} for i = 1, 208 do hog[i] = ('h'):rep(1048576) .. i end "
-        "for i = 1, 200 do setmetatable({}, {__gc = function() if proc_queue_size('to') < 9990 then giua = giua + 1 end them = them + 1 proc_queue_push('to', 'sau' .. them) end}) end "
-        "local ok, e = pcall(proc_queue_clear, 'to') local n = proc_queue_size('to') hog = nil collectgarbage() assert(not ok and tostring(e):find('memory'), tostring(e)) assert(giua > 10, giua) assert(n <= 10000, n) "
-        "assert(them == 200 and proc_queue_size('to') == 10000) assert(proc_queue_pop_front('to') == v .. 191 and proc_queue_pop_back('to') == 'sau200') proc_queue_clear('to')");
+    /* The same, together more than 10000 values: exactly 10000 stay, the first ones go, as when a queue is full. A finalizer in Lua never comes in between (Lua/lgc.c, nextfin). */
+    LUA("sys.log('!new') local v = ('v'):rep(5000) for i = 1, 9990 do proc_queue_push('to', v .. i) end collectgarbage() local giua, them, tries = 0, 0, 0 local hog = {} for i = 1, 208 do hog[i] = ('h'):rep(1048576) .. i end "
+        "for i = 1, 100 do setmetatable({}, {__gc = function() if proc_queue_size('to') < 9990 then giua = giua + 1 end them = them + 1 end}) end "
+        "repeat tries = tries + 1 sys.log('!push 200 9990') local ok, e = pcall(proc_queue_clear, 'to') sys.log('!join') assert(not ok and tostring(e):find('memory'), tostring(e)) until tonumber(proc_get('giua')) > 0 or tries == 30 "
+        "hog = nil collectgarbage() local all = tries * 200 assert(tonumber(proc_get('giua')) > 0, 'nobody came in between') assert(them == 100 and giua == 0, giua) "
+        "assert(proc_queue_size('to') == 10000, proc_queue_size('to')) assert(proc_queue_pop_front('to') == v .. all - 9 and proc_queue_pop_back('to') == 'sau' .. all) proc_queue_clear('to')");
     /* string.rep/gsub… phải dọn rác trước khi báo hết bộ nhớ (lauxlib.c resizebox): dùng được gần hết trần 256 MiB, không dừng ở ~200 */
     LUA("local hog = {} pcall(function() for i = 1, 400 do hog[i] = ('h'):rep(1048576) .. i end end) local n = #hog hog = nil assert(n > 245, n)");
     /* bộ đệm native khi Lua hết bộ nhớ: LeakSanitizer bắt nếu bị bỏ rơi */
