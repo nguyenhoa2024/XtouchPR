@@ -1370,7 +1370,7 @@ static int str_format (lua_State *L) {
           break;
         }
         default: {  /* also treat cases 'pnLlh' */
-          return luaL_error(L, "invalid conversion '%s' to 'format'", form);
+          return luaL_error(L, "invalid option '%s' to 'format'", form);  /* XtouchPR: the words of Lua 5.3 */
         }
       }
       lua_assert(nb < maxitem);

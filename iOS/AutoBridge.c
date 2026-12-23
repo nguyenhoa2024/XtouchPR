@@ -6717,7 +6717,7 @@ int moc_auto_run_ex(const char *code, const char *launch_json, int via_app, char
     return rc;
 }
 /* Phiên gỡ lỗi (/api/script/<p>/debug): như moc_auto_run_ex + LuaPanda kết nối tới host:port. chunkname "@<đường dẫn>"
-   để LuaPanda khớp điểm dừng theo tên tệp (NULL/không bắt đầu '@' -> "MocAuto"). host: địa chỉ dạng chữ; port 1..65535. */
+   để LuaPanda khớp điểm dừng theo tên tệp (NULL/không bắt đầu '@' -> ""). host: địa chỉ dạng chữ; port 1..65535. */
 int moc_auto_run_debug(const char *code, const char *launch_json, int via_app, const char *chunkname,
                        const char *host, int port, char *out, size_t capacity){
     if(!code || !out || !capacity) return 1;
@@ -7875,7 +7875,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     } else lua_pop(L,1);
     lua_sethook(L,hook,LUA_MASKCOUNT,MOC_HOOK_COUNT);
     int err;
-    char chunk[4100] = "MocAuto";
+    char chunk[4100] = "";                                                   /* [string ""]:12: … as in the original */
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_chunk) == LUA_TSTRING && lua_rawlen(L,-1) < sizeof chunk) snprintf(chunk, sizeof chunk, "%s", lua_tostring(L,-1));      /* "@<path of the script>" */
     lua_pop(L,1);
     if(launch_bad){ lua_pushliteral(L,"launch_args: JSON tham số khởi chạy không hợp lệ (cần object/array, lồng <= 1000)"); err = LUA_ERRRUN; }
