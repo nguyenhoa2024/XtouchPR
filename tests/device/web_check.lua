@@ -5,19 +5,19 @@ local passed, failed = 0, 0
 local function check(name, f) local ok, r, why = pcall(f) if ok and r then passed = passed + 1 print('PASS ' .. name) else failed = failed + 1 print('FAIL ' .. name .. ': ' .. tostring(ok and (why or r) or r)) end end
 local socket, json = require 'socket', json
 
--- One request over a socket of its own: status, headers, body. `more` is sent as it is after the head.
+-- One request over a socket of its own: status, headers, body. Reads what the answer announces and closes first, as every HTTP client; `limit`: only so many bytes (log stream).
 local function ask(method, path, body, headers, limit)
   local c = assert(socket.tcp()) c:settimeout(10) assert(c:connect('127.0.0.1', PORT))
   local h = { method .. ' ' .. path .. ' HTTP/1.1', 'Host: 127.0.0.1:' .. PORT }
   for k, v in pairs(headers or {}) do h[#h + 1] = k .. ': ' .. v end
   if body then h[#h + 1] = 'Content-Length: ' .. #body end
   c:send(table.concat(h, '\r\n') .. '\r\n\r\n' .. (body or ''))
-  local parts, n = {}, 0
-  while not limit or n < limit do local d, e, part = c:receive(limit and 1 or 65536) d = d or part if d and d ~= '' then parts[#parts + 1] = d n = n + #d end if e then break end end
-  c:close()
-  local all = table.concat(parts) local cut = all:find('\r\n\r\n', 1, true) or #all
-  local got = {} for k, v in all:sub(1, cut + 1):gmatch('([%w%-]+): ([^\r\n]*)') do got[k:lower()] = v end
-  return tonumber(all:match('^HTTP/1%.1 (%d+)')) or 0, got, all:sub(cut + 4)
+  local got, first, line = {}, c:receive('*l'), nil
+  repeat line = c:receive('*l') local k, v = (line or ''):match('^([%w%-]+): (.*)$') if k then got[k:lower()] = v end until not line or line == ''
+  local status, n = tonumber((first or ''):match('^HTTP/1%.1 (%d+)')) or 0, tonumber(got['content-length'])
+  if method == 'HEAD' or status == 204 then n = 0 end
+  local whole, _, part = '', nil, nil if n ~= 0 then whole, _, part = c:receive(limit or n or '*a') end
+  c:close() return status, got, whole or part or ''
 end
 local function post(path, value) local s, _, b = ask('POST', path, value and (type(value) == 'table' and json.encode(value) or value) or '') return s == 200 and json.decode(b) or { code = 'HTTP ' .. s } end
 local function code(path, value, want) local r = post(path, value) return r.code == want, path .. ' -> ' .. tostring(r.code) .. ' ' .. tostring(r.message) end
@@ -55,7 +55,7 @@ check('rename, with a space in the name', function() local r = post('/rename_fil
 check('list shows it', function() for _, f in ipairs(post('/file_list', { directory = '/' .. dir }).data.list) do if f.name == 'web_check 2.bin' then return f.size == #data and f.mode == 'file' end end return false, 'not in the list' end)
 check('remove', function() local r = post('/remove_file', { filename = two }) return r.code == 0 and not file.exists(two), tostring(r.message) end)
 check('missing file is code 4, folder is code 6, no argument is code 8', function() local a, b, c = post('/read_file', { filename = two }).code, post('/file_list', { directory = '/no_such_folder_web_check' }).code, post('/file_list', {}).code return a == 4 and b == 6 and (c == 8 or c == 0), a .. ' ' .. b .. ' ' .. c end)
-check('log stream without a token', function() local s, hd, b = ask('GET', '/api/log/stream?last=1', nil, nil, 200) return s == 200 and hd['content-type']:find('event%-stream') ~= nil, 'HTTP ' .. s end)
+check('log stream without a token', function() local s, hd, b = ask('GET', '/api/log/stream?last=1', nil, nil, 5) return s == 200 and hd['content-type']:find('event%-stream') ~= nil, 'HTTP ' .. s end)
 check('100 Continue', function()
   local c = assert(socket.tcp()) c:settimeout(3) assert(c:connect('127.0.0.1', PORT)) c:send('POST /check_syntax HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 8\r\n\r\n')
   local line = c:receive('*l') c:receive('*l') c:send('return 1') local answer = c:receive('*l') c:close() return line == 'HTTP/1.1 100 Continue' and answer == 'HTTP/1.1 200 OK', tostring(line) .. ' / ' .. tostring(answer)

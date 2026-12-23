@@ -19,6 +19,15 @@ enum ServeStep: Equatable {
     }
 }
 
+/// When a TCP port that could not be opened is tried again, and whether that is worth an error text.
+enum PortRetry {
+    struct Plan: Equatable { let wait: Double, quiet: Bool }
+    /// Address in use, for so many seconds now: nearly always the last run of this application, whose connections the system keeps for half a minute. Nothing the user could do about it.
+    static func busy(for seconds: Double) -> Plan { seconds < 45 ? Plan(wait: 1.5, quiet: true) : Plan(wait: 10, quiet: false) }
+    /// The system closed it (sleep, network change), for the n-th time in a row.
+    static func lost(_ n: Int) -> Plan { Plan(wait: n <= 5 ? 1 : 60, quiet: false) }
+}
+
 /// Cổng các dịch vụ. `udp_port` 46953 + khuôn gói: tài liệu công khai OpenAPI/Control/udp_scan. Tên khoá port/udp_port/webdav_port/
 /// log_port: chuỗi tĩnh của bản gốc; cổng MẶC ĐỊNH của webdav/log ở bản gốc CHƯA XÁC MINH -> dùng số riêng của XtouchPR.
 struct NetPorts: Equatable {

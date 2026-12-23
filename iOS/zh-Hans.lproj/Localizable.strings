@@ -273,6 +273,7 @@
 "Đang chạy · cổng %@" = "运行中 · 端口 %@";
 "Đang có tác vụ khác." = "另一个任务正在运行。";
 "Đang gửi lịch cho hệ thống…" = "正在向系统提交计划…";
+"Đang mở lại cổng…" = "正在重新打开端口…";
 "Đang mở cổng…" = "正在打开端口…";
 "Đang xử lý" = "处理中";
 "Điều khiển" = "控制";
