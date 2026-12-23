@@ -63,12 +63,21 @@ enum ScriptUIHelper {
         case "state": reply.done(state())
         case "clear": clear(m["run"] as? Int ?? Int.max); reply.done()
         case "close": closeBox(m["id"] as? String ?? ""); reply.done()
+        case "elements": elements(m["at"] as? [String: Any] ?? [:], (m["scale"] as? NSNumber)?.doubleValue ?? 1, reply)
         case "form": form(m, reply)
         case "form_update": ScriptForms.update(m); reply.done()
         case "alert": alert(m, reply)
         default: page(op, m, reply)
         }
         rest()
+    }
+    /// ui_element on the windows of scripts: the same reader as in the application.
+    private static func elements(_ q: [String: Any], _ scale: Double, _ reply: Reply) {
+        func number(_ k: String) -> Double? { (q[k] as? NSNumber)?.doubleValue }
+        func on(_ k: String) -> Bool { (q[k] as? NSNumber)?.boolValue == true }
+        let x = number("x") ?? -1, y = number("y") ?? -1, point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil
+        let limit = Int(number("max") ?? 1000), hits = on("hits"), visible = !on("no_visible"), map = !on("no_map")
+        DispatchQueue.main.async { reply.done(["list": OwnElements(scale: scale, limit: limit, hits: hits, visible: visible, map: map).read(point, anywhere: false) ?? []]) }
     }
     private static func page(_ op: String, _ m: [String: Any], _ reply: Reply) {
         let id = Int32(truncatingIfNeeded: m["id"] as? Int ?? -1), source = m["source"] as? [String: Any]

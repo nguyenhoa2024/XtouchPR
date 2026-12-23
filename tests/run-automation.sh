@@ -597,6 +597,10 @@ python3 -I tests/credits_sync.py . | tail -1 | grep -q "CREDITS OK"
 python3 -I tests/credits_neg.py . | tail -1 | grep -q "CREDITS-NEG OK"
 echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang web (+24 fixture âm)"
 
+# 3w2) Text elements of applications: iOS/CompatElements.c against an imitation of AXRuntime (threads, stop, references, the accessibility switch and its file).
+bash tests/elements.sh "$dir/elements" | tail -1 | grep -qE "ELEMENTS OK|SKIPPED"
+echo "PASS: ui_element native part (imitated AXRuntime, sanitizers)"
+
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
 #     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.
 cc -std=c11 -O2 -I Lua tests/gcbench.c Lua/*.c -lm -o "$dir/gcbench"

@@ -167,6 +167,7 @@ static int l_block_sign(lua_State *L) { if (!moc_ptr_arg(L, 1)) return luaL_arge
 static int l_ptr_same(lua_State *L) { lua_pushlightuserdata(L, lua_isnoneornil(L, 1) ? NULL : moc_ptr_any(L, 1)); return 1; }
 
 #if defined(__APPLE__)
+#include <dispatch/dispatch.h>
 #include <mach/mach.h>
 #include <malloc/malloc.h>
 #include <objc/message.h>
@@ -267,13 +268,13 @@ static int l_try_only(lua_State *L) {                                    /* (fun
 }
 
 /* objc_choose(class name) -> objects of the class and its subclasses in this process. Looks through the app's own heap with malloc's enumerators. */
-typedef struct { Class *want; unsigned n; uintptr_t mask; void **found; size_t count, room; } Scan;
+typedef struct { Class *want; unsigned n; uintptr_t mask; size_t least; void **found; size_t count, room; } Scan;
 static kern_return_t scan_read(task_t task, vm_address_t address, vm_size_t size, void **out) { (void)task; (void)size; *out = (void *)address; return KERN_SUCCESS; }
 static void scan_range(task_t task, void *context, unsigned type, vm_range_t *ranges, unsigned count) {      /* the zone is locked: no allocation here */
   Scan *s = context;
   (void)task; (void)type;
   for (unsigned i = 0; i < count; i++) {
-    if (ranges[i].size < 16) continue;
+    if (ranges[i].size < s->least || (void *)ranges[i].address == (void *)s->want) continue;               /* the list of wanted classes starts with a class, as an object does */
     Class c = (Class)(*(uintptr_t *)ranges[i].address & s->mask);
     for (unsigned k = 0; k < s->n; k++) if (c == s->want[k]) { if (s->count < s->room) s->found[s->count++] = (void *)ranges[i].address; break; }
   }
@@ -296,7 +297,8 @@ static int l_choose(lua_State *L) {
   if (!wanted) { lua_newtable(L); return 1; }
   unsigned total = 0;
   Class *all = objc_copyClassList(&total);
-  Scan s = {all, 0, 0, NULL, 0, 1 << 16};
+  size_t least = class_getInstanceSize(wanted);
+  Scan s = {all, 0, 0, least < 16 ? 16 : least, NULL, 0, 1 << 16};
   for (unsigned i = 0; i < total; i++) for (Class c = all[i]; c; c = class_getSuperclass(c)) if (c == wanted) { all[s.n++] = all[i]; break; }
   const uintptr_t *mask = symbol(NULL, "objc_debug_isa_class_mask");
   s.mask = mask && *mask ? *mask : 0x0000000ffffffff8ULL;
@@ -524,12 +526,17 @@ static id message_target(void) {
   return target;
 }
 typedef struct { id center, name, info, result; int answer, what; } Call;
+static void run_here(void *center) { SEND(void)((id)center, sel_registerName("runServerOnCurrentThread")); }
 static void do_call(void *p) {
   Call *c = p;
   switch (c->what) {
     case 0: c->answer = SEND(signed char, id, id)(c->center, sel_registerName("sendMessageName:userInfo:"), c->name, c->info); break;
     case 1: c->result = SEND(id, id, id)(c->center, sel_registerName("sendMessageAndReceiveReplyName:userInfo:"), c->name, c->info); if (c->result) objc_retain(c->result); break;
-    case 2: SEND(void)(c->center, sel_registerName("runServer")); break;
+    case 2:                                                              /* gone from newer systems, where a server belongs to a run loop: the main one always runs */
+      if (class_respondsToSelector(object_getClass(c->center), sel_registerName("runServer"))) SEND(void)(c->center, sel_registerName("runServer"));
+      else if (pthread_main_np() || !class_respondsToSelector(object_getClass(c->center), sel_registerName("runServerOnCurrentThread"))) run_here(c->center);      /* without the method: an exception the script can catch */
+      else dispatch_sync_f(dispatch_get_main_queue(), c->center, run_here);
+      break;
     case 3: SEND(void)(c->center, sel_registerName("runServerOnCurrentThread")); break;
     case 4: SEND(void)(c->center, sel_registerName("stopServer")); break;
     default: SEND(void, id, id, SEL)(c->center, sel_registerName("registerForMessageName:target:selector:"), c->name, message_target(), sel_registerName("handleMessage:userInfo:"));

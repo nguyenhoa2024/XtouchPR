@@ -47,7 +47,7 @@ for f in files:
 p = src + "/tests/extlibs/unix.lua"; os.path.exists(p) and os.remove(p)      # changes owners, impossible inside the box: run tests/run-automation.sh for it
 def run(item):
     i, (name, text) = item; tree = f"{work}/{i}"; shutil.copytree(src, tree, symlinks=True)
-    script = f"{tree}/tests/piece.sh"; open(script, "w", encoding="utf-8").write(base + "\n" + defs + "\n" + text + "\n")
+    script = f"{tree}/tests/piece.sh"; open(script, "w", encoding="utf-8").write(base.replace("set -euo pipefail", "set -Eeuo pipefail\ntrap 'echo \"stopped at: $BASH_COMMAND\" | cut -c1-240' ERR") + "\n" + defs + "\n" + text + "\n")
     t = time.time()
     ro = [x for v in ("MOC_OPENCV_PREFIX", "MOC_ORT_PREFIX", "MOC_DARWIN_INCLUDE", "MOC_DARWIN_TBD") if os.environ.get(v, "").startswith("/tmp/") for x in ("--ro-bind", os.environ[v], os.environ[v])]
     x11 = ["--ro-bind", "/tmp/.X11-unix", "/tmp/.X11-unix"] if os.path.isdir("/tmp/.X11-unix") else []

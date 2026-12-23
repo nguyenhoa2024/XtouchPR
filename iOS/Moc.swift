@@ -103,6 +103,7 @@ struct MocApp: App {
         }
         Task.detached(priority: .utility) { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } }
         Task.detached(priority: .utility) { moc_auto_warm() }
+        Task.detached(priority: .utility) { _ = InputHost.marker }
         Task.detached(priority: .utility) { _ = DraftStore.shared.holds(AppScope.documents) }        // đọc danh mục bản nháp trước khi có màn hình nào cần
     }
     var body: some Scene {

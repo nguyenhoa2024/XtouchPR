@@ -71,13 +71,22 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
     }
     if(!strcmp(kind,"input_elements")){                                      /* a page with a title, a text field, a switch that is on, a slider at half, two equal buttons and one below the screen */
         static const char LIST[] = "{\"text\":\"Title\",\"x\":10,\"y\":40,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":70},\"traits\":65600,\"traitsDescription\":[\"StaticText\",\"Header\"],\"isVisible\":true,\"bundleId\":\"com.a\"},"
-            "{\"text\":\"Search\",\"x\":10,\"y\":140,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":170},\"traits\":262144,\"traitsDescription\":[\"TextEntry\"],\"hasTextEntry\":true,\"isVisible\":true},"
+            "{\"text\":\"Search\",\"x\":10,\"y\":140,\"width\":300,\"height\":60,\"centerPoint\":{\"x\":160,\"y\":170},\"traits\":2359296,\"traitsDescription\":[\"TextEntry\",\"IsEditing\"],\"hasTextEntry\":true,\"isVisible\":true},"
             "{\"text\":\"Wi-Fi\",\"value\":\"1\",\"x\":0,\"y\":240,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":280},\"traits\":9007199254740993,\"traitsDescription\":[\"Button\",\"Toggle\"],\"isVisible\":true},"
             "{\"text\":\"Volume\",\"value\":\"50%%\",\"x\":0,\"y\":340,\"width\":750,\"height\":80,\"centerPoint\":{\"x\":375,\"y\":380},\"traits\":4096,\"traitsDescription\":[\"Adjustable\"],\"isVisible\":true},"
             "{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":true,\"children\":[{\"text\":\"Next\",\"x\":0,\"y\":440,\"width\":50,\"height\":80,\"centerPoint\":{\"x\":25,\"y\":480},\"traits\":1,\"traitsDescription\":[\"Button\"]}]},"
             "{\"text\":\"Below\",\"x\":0,\"y\":2440,\"width\":100,\"height\":80,\"centerPoint\":{\"x\":50,\"y\":2480},\"traits\":1,\"traitsDescription\":[\"Button\"],\"isVisible\":false}";
-        char *s = malloc(sizeof LIST + 64); if(strstr(spec,"\"pid\":1,") || strstr(spec,"\"pid\":1}")) strcpy(s, "{\"ok\":false,\"error\":\"none\"}"); else snprintf(s, sizeof LIST + 64, strstr(spec,"\"x\":") ? "{\"ok\":true,\"list\":[{\"text\":\"Wi-Fi\",\"value\":\"1\"}]}" : "{\"ok\":true,\"list\":[%s]}", LIST);
-        for(char *p = s; (p = strstr(p, "%%")); p++) memmove(p, p + 1, strlen(p));
+        if(strstr(spec,"\"pid\":1,") || strstr(spec,"\"pid\":1}")){ *out = strdup("{\"ok\":false,\"error\":\"none\"}"); return 0; }
+        const char *from = strstr(spec,"\"x\":") ? "{\"text\":\"Wi-Fi\",\"value\":\"1\"}" : LIST; int hits = strstr(spec,"\"hits\":true") != NULL, hidden = strstr(spec,"\"no_visible\":true") != NULL;
+        char *s = malloc(sizeof LIST * 4), *o = s; o += sprintf(o, "{\"ok\":true,\"json\":\"[");                       /* like the host: the list is a text inside the answer */
+        for(const char *p = from; *p; p++){
+            if(hidden && !strncmp(p, ",\"isVisible\":", 13)){ p += strcspn(p + 1, ",}"); continue; }
+            if(hits && !strncmp(p, "\"centerPoint\":", 14)){ int n = (int)(strchr(p,'}') - p) - 13, y = atoi(strstr(p,"\"y\":") + 4); for(const char *q = "\"hitVerified\":true,\"canHit\":"; *q; q++){ if(*q == '"') *o++ = '\\'; *o++ = *q; } o += sprintf(o, "%s,\\\"hitTestPoint\\\":", y < 1334 ? "true" : "false"); for(int i = 0; i < n; i++){ if(p[14+i] == '"') *o++ = '\\'; *o++ = p[14+i]; } *o++ = ','; }
+            if(*p == '%' && p[1] == '%') continue;
+            if(*p == '"') *o++ = '\\';
+            *o++ = *p;
+        }
+        strcpy(o, "]\"}");
         *out = s; return 0;
     }
     *out = strdup(strstr(spec,"sai") ? "{\"ok\":false,\"error\":\"từ chối\"}" : !strcmp(kind,"vpn_status") ? "{\"ok\":true,\"state\":\"disconnecting\"}" : !strcmp(kind,"vpn_list") ? "{\"ok\":true,\"list\":[{\"dispName\":\"A\",\"VPNID\":\"1\"}]}"

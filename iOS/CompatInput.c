@@ -27,9 +27,6 @@ extern void CFRunLoopStop(const void *loop);
 extern long CFArrayGetCount(const void *a);
 extern const void *CFArrayGetValueAtIndex(const void *a, long i);
 extern const void *const kCFRunLoopDefaultMode;
-typedef struct { double x, y; } Point;
-typedef struct { double x, y, w, h; } Rect;
-typedef struct { unsigned long location, length; } Range;
 
 static void *find(const char *library, const char *name){ if(library) dlopen(library, RTLD_LAZY); return dlsym(RTLD_DEFAULT, name); }
 static int answers(id o, const char *name){ return o && class_respondsToSelector(object_getClass(o), sel_registerName(name)); }
@@ -38,8 +35,6 @@ static id kind(const char *name){ return (id)objc_getClass(name); }
 static id string(const char *s){ return ((id(*)(id,SEL,const char*))objc_msgSend)(kind("NSString"), sel_registerName("stringWithUTF8String:"), s); }
 static id integer(long long v){ return ((id(*)(id,SEL,long long))objc_msgSend)(kind("NSNumber"), sel_registerName("numberWithLongLong:"), v); }
 static void put_object(id d, id key, id value){ if(d && key && value) ((void(*)(id,SEL,id,id))objc_msgSend)(d, sel_registerName("setObject:forKey:"), value, key); }
-static unsigned long count_of(id list){ return answers(list,"count") ? ((unsigned long(*)(id,SEL))objc_msgSend)(list, sel_registerName("count")) : 0; }
-static id item(id list, unsigned long i){ return ((id(*)(id,SEL,unsigned long))objc_msgSend)(list, sel_registerName("objectAtIndex:"), i); }
 
 /* ---------- input events of the device ---------- */
 typedef void (*EventSeen)(void *target, void *refcon, void *service, void *event);
@@ -141,131 +136,6 @@ int moc_input_device_report(void *device, const unsigned char *report, size_t le
 }
 void moc_input_device_close(void *device){ if(device) CFRelease(device); }
 
-/* ---------- text elements ---------- */
-typedef struct { char *s; size_t n, cap; int failed; } Text;
-typedef struct { Text out; double scale; int left; int (*stop)(void *); void *ctx; } Walk;
-static void add(Text *t, const char *s, size_t n){
-    if(t->failed) return;
-    if(t->n + n + 1 > t->cap){
-        size_t cap = t->cap ? t->cap * 2 : 8192; while(cap < t->n + n + 1) cap *= 2;
-        char *p = realloc(t->s, cap); if(!p){ t->failed = 1; return; }
-        t->s = p; t->cap = cap;
-    }
-    memcpy(t->s + t->n, s, n); t->n += n; t->s[t->n] = 0;
-}
-static void word(Text *t, const char *s){ add(t, s, strlen(s)); }
-static void quoted(Text *t, const char *s){
-    add(t, "\"", 1);
-    for(const char *p = s; *p; p++){
-        unsigned char c = (unsigned char)*p; char b[8];
-        if(c == '"' || c == '\\'){ b[0] = '\\'; b[1] = (char)c; add(t, b, 2); } else if(c < 32){ snprintf(b, sizeof b, "\\u%04x", c); word(t, b); } else add(t, p, 1);
-    }
-    add(t, "\"", 1);
-}
-static void name(Text *t, const char *key){ if(t->n && t->s[t->n - 1] != '{') add(t, ",", 1); quoted(t, key); add(t, ":", 1); }
-static void number(Text *t, const char *key, double v){ char b[40]; snprintf(b, sizeof b, v == floor(v) && fabs(v) < 1e15 ? "%.0f" : "%.3f", v); name(t, key); word(t, isfinite(v) ? b : "0"); }
-static const char *utf8(id s){ return answers(s,"UTF8String") ? ((const char*(*)(id,SEL))objc_msgSend)(s, sel_registerName("UTF8String")) : NULL; }
-static void text_of(Text *t, const char *key, id v){
-    if(!answers(v,"UTF8String") && answers(v,"stringValue")) v = ask(v,"stringValue");
-    const char *s = utf8(v); if(s && *s){ name(t, key); quoted(t, s); }
-}
-static void flag(Text *t, const char *key, id e, const char *selector){ if(answers(e,selector)){ name(t, key); word(t, ((_Bool(*)(id,SEL))objc_msgSend)(e, sel_registerName(selector)) ? "true" : "false"); } }
-static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
-    {1ULL,"Button"},{1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<3,"Selected"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
-    {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<12,"Adjustable"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
-    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL<<53,"Toggle"}};
-static void element(Walk *w, id e, int depth){
-    Text *t = &w->out; w->left--;
-    add(t, "{", 1);
-    text_of(t, "text", ask(e,"label")); text_of(t, "value", ask(e,"value")); text_of(t, "identifier", ask(e,"identifier")); text_of(t, "hint", ask(e,"hint")); text_of(t, "bundleId", ask(e,"bundleId"));
-    text_of(t, "speechInputLabel", ask(e,"speechInputLabel")); text_of(t, "speakThisString", ask(e,"speakThisString"));
-    if(answers(e,"frame")){
-        Rect r = ((Rect(*)(id,SEL))objc_msgSend)(e, sel_registerName("frame"));
-        number(t, "x", round(r.x * w->scale)); number(t, "y", round(r.y * w->scale)); number(t, "width", round(r.w * w->scale)); number(t, "height", round(r.h * w->scale));
-        Point c = {r.x + r.w / 2, r.y + r.h / 2};
-        if(answers(e,"centerPoint")){ Point p = ((Point(*)(id,SEL))objc_msgSend)(e, sel_registerName("centerPoint")); if(isfinite(p.x) && isfinite(p.y) && (p.x || p.y)) c = p; }
-        name(t, "centerPoint"); add(t, "{", 1); number(t, "x", c.x * w->scale); number(t, "y", c.y * w->scale); add(t, "}", 1);
-    }
-    if(answers(e,"traits")){
-        unsigned long long bits = ((unsigned long long(*)(id,SEL))objc_msgSend)(e, sel_registerName("traits")); char b[24]; int some = 0;
-        snprintf(b, sizeof b, "%llu", bits); name(t, "traits"); word(t, b); name(t, "traitsDescription"); add(t, "[", 1);
-        for(size_t i = 0; i < sizeof TRAITS / sizeof *TRAITS; i++) if(bits & TRAITS[i].bit){ if(some++) add(t, ",", 1); quoted(t, TRAITS[i].name); }
-        add(t, "]", 1);
-    }
-    flag(t, "isVisible", e, "isVisible"); flag(t, "hasTextEntry", e, "hasTextEntry"); flag(t, "hasWebContent", e, "hasWebContent"); flag(t, "isMap", e, "isMap");
-    flag(t, "isMathEquation", e, "isMathEquation"); flag(t, "isKeyboardKey", e, "isKeyboardKey"); flag(t, "isAccessibleElement", e, "isAccessibleElement");
-    if(answers(e,"windowContextId")) number(t, "windowContextId", ((unsigned(*)(id,SEL))objc_msgSend)(e, sel_registerName("windowContextId")));
-    if(answers(e,"windowDisplayId")) number(t, "windowDisplayId", ((unsigned(*)(id,SEL))objc_msgSend)(e, sel_registerName("windowDisplayId")));
-    if(answers(e,"selectedTextRange")){
-        Range r = ((Range(*)(id,SEL))objc_msgSend)(e, sel_registerName("selectedTextRange"));
-        name(t, "selectedTextRange"); add(t, "{", 1); number(t, "location", r.location > 2147483647UL ? 2147483647.0 : (double)r.location); number(t, "length", r.length > 2147483647UL ? 0 : (double)r.length); add(t, "}", 1);
-    }
-    id labels = ask(e,"userInputLabels");
-    if(count_of(labels)){
-        int some = 0; name(t, "userInputLabels"); add(t, "[", 1);
-        for(unsigned long i = 0; i < count_of(labels); i++){ const char *s = utf8(item(labels, i)); if(s){ if(some++) add(t, ",", 1); quoted(t, s); } }
-        add(t, "]", 1);
-    }
-    if(depth > 0){
-        id children = ask(e,"children"); unsigned long n = count_of(children); int some = 0;
-        if(n){
-            name(t, "children"); add(t, "[", 1);
-            for(unsigned long i = 0; i < n && w->left > 0 && !w->stop(w->ctx); i++){ if(some++) add(t, ",", 1); element(w, item(children, i), depth - 1); }
-            add(t, "]", 1);
-        }
-    }
-    add(t, "}", 1);
-}
-/* Applications describe their controls only while an assistive client asks for it. The switches are set back by moc_input_elements_end. */
-static int g_switched;                          /* bit 0 automation, bit 1 application accessibility: turned on here */
-static int ax_switch(int on){
-    static int (*state[2])(void); static void (*change[2])(int);
-    if(!state[0]){
-        static const char LIB[] = "/usr/lib/libAccessibility.dylib";
-        *(void**)&state[0] = find(LIB,"_AXSAutomationEnabled"); *(void**)&change[0] = find(NULL,"_AXSSetAutomationEnabled");
-        *(void**)&state[1] = find(NULL,"_AXSApplicationAccessibilityEnabled"); *(void**)&change[1] = find(NULL,"_AXSApplicationAccessibilitySetEnabled");
-    }
-    int fresh = 0;
-    for(int i = 0; i < 2; i++){
-        if(!state[i] || !change[i]) continue;
-        if(on && !state[i]()){ change[i](1); g_switched |= 1 << i; fresh = 1; }
-        if(!on && (g_switched & 1 << i)) change[i](0);
-    }
-    if(!on) g_switched = 0;
-    return fresh;
-}
-void moc_input_elements_end(void){ if(g_switched) ax_switch(0); }
-char *moc_input_elements(int pid, double x, double y, double scale, int depth, int max, int (*stop)(void *), void *ctx){
-    void *(*app)(int) = (void *(*)(int))find("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime", "AXUIElementCreateAppElementWithPid");
-    int (*hit)(void *, float, float, void **) = (int (*)(void *, float, float, void **))dlsym(RTLD_DEFAULT, "AXUIElementCopyElementAtPosition");
-    id AXElement = kind("AXElement");
-    if(!app || !answers(AXElement,"elementWithAXUIElement:") || !(scale > 0)) return NULL;
-    int fresh = ax_switch(1);
-    Walk w = {{0}, scale, max, stop, ctx};
-    /* Just switched on: the application needs a moment to load its descriptions. */
-    for(int turn = 0; turn < (fresh ? 20 : 3) && !stop(ctx); turn++){
-        void *root = app(pid), *found = NULL; id list = NULL;
-        if(x >= 0){ if(root && hit && !hit(root, (float)(x / scale), (float)(y / scale), &found) && found){ id e = ((id(*)(id,SEL,void*))objc_msgSend)(AXElement, sel_registerName("elementWithAXUIElement:"), found); if(e){ add(&w.out, "[", 1); element(&w, e, depth); add(&w.out, "]", 1); } } }
-        else if(root){
-            id e = ((id(*)(id,SEL,void*))objc_msgSend)(AXElement, sel_registerName("elementWithAXUIElement:"), root);
-            static const char *const from[] = {"explorerElements","visibleElements","children"};
-            for(int i = 0; i < 3 && !count_of(list); i++) list = ask(e, from[i]);
-            unsigned long n = count_of(list); int some = 0;
-            if(n){
-                add(&w.out, "[", 1);
-                for(unsigned long i = 0; i < n && w.left > 0 && !stop(ctx); i++){ if(some++) add(&w.out, ",", 1); element(&w, item(list, i), depth); }
-                add(&w.out, "]", 1);
-            }
-        }
-        if(found) CFRelease(found);
-        if(root) CFRelease(root);
-        if(w.out.n) break;
-        usleep(100000);
-    }
-    if(w.out.failed){ free(w.out.s); return NULL; }
-    return w.out.s;
-}
-
 /* ---------- above every application (main thread) ---------- */
 static id window_host(void){
     static id controller;
@@ -275,14 +145,18 @@ static id window_host(void){
     }
     return answers(controller,"registerWindowWithContextID:atLevel:") ? controller : NULL;
 }
+static int g_hosted;                                                                            /* contexts of this process drawn by SpringBoard */
+int moc_input_contexts_shown(void){ return __atomic_load_n(&g_hosted, __ATOMIC_RELAXED); }
 int moc_input_context_show(unsigned context, double level){
     id host = window_host(); if(!host || !context) return 1;
     ((void(*)(id,SEL,unsigned,double))objc_msgSend)(host, sel_registerName("registerWindowWithContextID:atLevel:"), context, level);
+    __atomic_add_fetch(&g_hosted, 1, __ATOMIC_RELAXED);
     return 0;
 }
 int moc_input_context_hide(unsigned context){
     id host = window_host(); if(!answers(host,"unregisterWindowWithContextID:")) return 1;
     ((void(*)(id,SEL,unsigned))objc_msgSend)(host, sel_registerName("unregisterWindowWithContextID:"), context);
+    if(moc_input_contexts_shown() > 0) __atomic_sub_fetch(&g_hosted, 1, __ATOMIC_RELAXED);
     return 0;
 }
 unsigned moc_input_window_context(void *window){
