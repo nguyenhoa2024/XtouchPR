@@ -383,7 +383,6 @@
 "Bỏ chọn script" = "Deselect script";
 "Script đã chọn" = "Selected script";
 "Chạy script đã chọn" = "Run selected script";
-"Chưa chọn script — giữ một tệp .lua trong Tệp rồi chọn \"Chọn làm script chạy\"." = "No script selected — long-press a .lua file in Files and choose \"Select as run script\".";
 "Không đọc được script %@" = "Cannot read script %@";
 "Script %@ là bytecode/mã hoá — chỉ chạy được mã nguồn Lua" = "Script %@ is bytecode/encrypted — only Lua source can run";
 "Script %@ không phải văn bản UTF-8" = "Script %@ is not UTF-8 text";
@@ -593,7 +592,6 @@
 "Máy chưa cài tài khoản thư." = "No mail account is set up on this device.";
 "Máy chủ Web Control đang chạy" = "The Web Control server is running";
 "Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép." = "This computer has not been allowed. Open XtouchPR → Settings → Network services → Allow.";
-"Mọi dịch vụ chỉ chạy khi XtouchPR đang mở và dùng chung mật khẩu admin/viewer của Web Control." = "All services run only while XtouchPR is open and share Web Control's admin/viewer passwords.";
 "Mục đã ở thư mục này." = "The item is already in this folder.";
 "Nhân đôi dòng" = "Duplicate line";
 "Nhật ký qua mạng" = "Log over the network";
@@ -786,7 +784,6 @@
 "Đang ở chế độ chỉ đọc — chưa chèn gì." = "Read-only mode is on — nothing was inserted.";
 "Đã bỏ bản nháp cũ của “%@” vì hết chỗ lưu bản nháp." = "The old draft of “%@” was dropped because draft storage is full.";
 "Đã gỡ gắn thiết bị này, nhưng Keychain không cho xoá bản mã cũ của ứng dụng. Mã cũng có ở mục \"Mã đã gỡ gắn\"." = "This device was unbound, but Keychain refused to delete the app’s old copy of the key. The key is also in the \"Unbound key\" section.";
-"Đã lưu “%@” vào Tệp." = "Saved “%@” to Files.";
 "Đã nhận %ld mục, %ld mục lỗi: %@" = "%ld items received, %ld failed: %@";
 "Ảnh %ld × %ld quá lớn để mở trên máy này." = "The %ld × %ld image is too large to open on this device.";
 "Tham số chạy quá dài" = "Run arguments are too long";
@@ -814,8 +811,6 @@
 "Script có lỗi cú pháp" = "The script has a syntax error";
 "Vẫn lưu" = "Save anyway";
 "Cổng phải là số từ 1024 đến 65535." = "The port must be a number from 1024 to 65535.";
-"Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại." = "The screen stays on while the server is running. The server pauses when you leave the app and starts again when you return.";
-"Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang." = "The home folder is now “%@”. Files from the earlier version are untouched in “%@”; use “Import from Files” to bring them over.";
 "Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1." = "The key was typed incorrectly. Keys look like XTPR-XXXX-XXXX-XXXX-XXXX, without the letters I and O or the digits 0 and 1.";
 "%ld mục đang chờ dán" = "%ld items waiting to be pasted";
 "Bật công tắc để:\n- Mở trang điều khiển và WebDAV trên máy tính.\n- Gửi tệp vào thiết bị qua Wi-Fi." = "Turn on the switch to:\n- Open the control page and WebDAV on a computer.\n- Send files to this device over Wi-Fi.";
@@ -911,3 +906,14 @@
 "Chỉ xoá liên kết, mục nó trỏ tới được giữ nguyên." = "Only the link is deleted, what it points to is kept.";
 "Xóa tệp này?" = "Delete this file?";
 "Tải" = "Download";
+"Đã lưu “%@” vào “Script của tôi”." = "Saved “%@” in “My Scripts”.";
+"Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt…." = "The home folder is now “%@”. Files of the earlier version are still in “%@”; bring them over with Create → Browse….";
+"Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng." = "The server keeps running when you switch to another app. While XtouchPR is open, the screen stays on.";
+"Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó." = "The services run together with the Web Control server, also when you switch to another app, and use its admin/viewer passwords.";
+"Xoá tệp nhật ký này?" = "Delete this log file?";
+"Truy cập từ xa đang tắt nên không có dịch vụ nào để khởi động lại." = "Remote access is off, so there is no service to restart.";
+"Đang khởi động lại dịch vụ…" = "Restarting the service…";
+"Dịch vụ chưa chạy lại được." = "The service has not started again.";
+"Script khởi động" = "Start-up script";
+"Chạy script khi mở XtouchPR" = "Run a script when XtouchPR starts";
+"Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần." = "Runs once each time XtouchPR starts with a valid license. After switching the device on, open XtouchPR once.";

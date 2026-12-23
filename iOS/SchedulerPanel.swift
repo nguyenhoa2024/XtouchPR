@@ -7,9 +7,40 @@ struct SchedulerPanel: View {
     @ObservedObject private var background = BackgroundScheduler.shared
     @State private var editing: ScheduledTask? = nil
     @State private var showAdd = false
+    @AppStorage(WebConsoleApi.startupRun) private var startupRun = false
+    @AppStorage(WebConsoleApi.startupScript) private var startupScript = ""
+    @State private var startupFiles: [String]?
+
+    /// "Boot Script" of the original; the web console has the same setting.
+    private var startupSection: some View {
+        Section {
+            Toggle(tr("Chạy script khi mở XtouchPR"), isOn: $startupRun)
+            if startupRun {
+                Picker(tr("Script"), selection: $startupScript) {
+                    Text(tr("Chọn tệp")).tag("")
+                    if !startupScript.isEmpty, startupFiles?.contains(startupScript) != true { Text(startupScript).tag(startupScript) }
+                    ForEach(startupFiles ?? [], id: \.self) { Text(($0 as NSString).lastPathComponent).tag($0) }
+                }
+                if !startupScript.isEmpty, let startupFiles, !startupFiles.contains(startupScript) {
+                    Label(String(format: tr("Không tìm thấy tệp script %@"), startupScript), systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(.red)
+                }
+            }
+        } header: { Text(tr("Script khởi động")) } footer: {
+            Text(tr("Chạy một lần mỗi khi XtouchPR khởi động và giấy phép còn hiệu lực. Sau khi bật nguồn máy, hãy mở XtouchPR một lần."))
+        }
+        .task {
+            let home = Explorer.home, kept = startupScript
+            let found = await Task.detached(priority: .userInitiated) { () -> [String] in
+                let list = ScriptSource.luaFiles(root: Explorer.scripts).map { "lua/scripts/" + $0 }
+                return list.contains(kept) || kept.isEmpty || WebApiCompat.selectedScript(kept, root: home) == nil ? list : [kept] + list       // chosen in the web console: another folder or a package
+            }.value
+            if !Task.isCancelled { startupFiles = found }
+        }
+    }
 
     var body: some View {
         List {
+            startupSection
             Section {
                 Text(tr("Tác vụ chạy khi app đang mở. Khi app bị treo/khóa máy, tác vụ tới hạn sẽ chạy bù lúc mở lại."))
                     .font(.footnote).foregroundStyle(.secondary)

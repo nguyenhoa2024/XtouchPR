@@ -169,6 +169,11 @@ final class Scheduler: ObservableObject {
         return best?.idx
     }
 
+    /// A script or the folder it is in got another name or place.
+    func scriptMoved(from old: String, to new: String) {
+        for i in tasks.indices { if let file = tasks[i].scriptFile, let now = PathBytes.follow(file, from: old, to: new) { tasks[i].scriptFile = now } }
+    }
+
     // MARK: - Hỗ trợ chạy nền (BGTaskScheduler gọi)
 
     // Hạn sớm nhất trong các tác vụ đang bật (để đặt earliestBeginDate cho BG request). nil nếu không có.

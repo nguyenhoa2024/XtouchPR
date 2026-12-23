@@ -77,6 +77,12 @@ enum PathBytes {
     }
 
     /// So sánh từng byte (không gộp các dạng Unicode tương đương như `==` của `String`).
+    /// Where `path` is after `old` (itself or a folder above it) became `new`; "" when it is gone (`new` empty), nil when it is not concerned.
+    static func follow(_ path: String, from old: String, to new: String) -> String? {
+        guard !path.isEmpty, !old.isEmpty else { return nil }
+        guard let tail = equal(path, old) ? "" : inside(path, old).map({ "/" + $0 }) else { return nil }
+        return new.isEmpty ? "" : new + tail
+    }
     static func equal(_ a: String, _ b: String) -> Bool { a.utf8.elementsEqual(b.utf8) }
 
     /// Đúng "." hoặc "..".

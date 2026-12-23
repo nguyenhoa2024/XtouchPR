@@ -277,13 +277,17 @@ struct Explorer: View {
     }
 
     /// Script đã chọn đi theo khi đổi tên/di chuyển (chính tệp hoặc thư mục cha); bị xoá -> bỏ chọn.
+    /// The start-up script and scheduled tasks too; a task whose script was deleted keeps the name and says at its time that the file is gone.
     private func followSelection(fromRel oldRel: String, to new: URL?) {
-        guard !oldRel.isEmpty, !selectedScript.isEmpty,
-              let tail = selectedScript == oldRel ? Optional("") : PathBytes.inside(selectedScript, oldRel).map({ "/" + $0 }) else { return }
-        guard let new else { AutomationHost.shared.selectScript(nil); selectedScript = ""; return }
-        let newRel = relativePath(new)
-        guard !newRel.isEmpty else { AutomationHost.shared.selectScript(nil); selectedScript = ""; return }
-        selectedScript = newRel + tail
+        guard !oldRel.isEmpty else { return }
+        let newRel = new.map(relativePath) ?? ""
+        if let now = PathBytes.follow(selectedScript, from: oldRel, to: newRel) {
+            if now.isEmpty { AutomationHost.shared.selectScript(nil) }
+            selectedScript = now
+        }
+        let defaults = UserDefaults.standard, key = WebConsoleApi.startupScript
+        if let now = PathBytes.follow(defaults.string(forKey: key) ?? "", from: oldRel, to: newRel) { defaults.set(now, forKey: key) }
+        if !newRel.isEmpty { Scheduler.shared.scriptMoved(from: oldRel, to: newRel) }
     }
 
     private func runScript(_ url: URL) {

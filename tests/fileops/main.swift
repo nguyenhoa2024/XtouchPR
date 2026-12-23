@@ -158,6 +158,10 @@ check((try? FileOps.rename(root: root, ["chon", "f"], to: "g", expect: idOf("cho
 do { try FileOps.rename(root: root, ["chon", "g"], to: "h"); check(false, "không đè") } catch let e as FileOps.Failure { check(e == .exists("h"), "đổi tên không ghi đè") } catch { check(false, "\(error)") }
 check((try? FileOps.remove(root: root, ["chon", "g"], expect: idOf("chon/g"))) != nil && !there("chon/g"), "đúng mục thì xoá được")
 
+// the chosen script, the start-up script and scheduled tasks follow a rename
+check(PathBytes.follow("lua/scripts/a.lua", from: "lua/scripts/a.lua", to: "lua/scripts/b.lua") == "lua/scripts/b.lua" && PathBytes.follow("lua/scripts/a.lua", from: "lua", to: "x") == "x/scripts/a.lua", "follow: itself, folder above")
+check(PathBytes.follow("lua/scripts/a.lua", from: "lua/scr", to: "x") == nil && PathBytes.follow("", from: "a", to: "b") == nil && PathBytes.follow("a", from: "", to: "b") == nil && PathBytes.follow("a/b", from: "a", to: "") == "", "follow: another item, nothing chosen, deleted")
+
 // a link inside the moved folder that takes a detour through a folder that stays behind
 for d in ["vong/A", "vong/X", "vong/B"] { try! fm.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) }
 w("vong/A/file.lua", "F"); try! fm.createSymbolicLink(atPath: root.appendingPathComponent("vong/A/link").path, withDestinationPath: "../X/../A/file.lua")

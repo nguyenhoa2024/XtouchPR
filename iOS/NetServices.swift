@@ -385,7 +385,7 @@ struct NetServicesPanel: View {
                       systemImage: server.running ? "checkmark.circle.fill" : "info.circle")
                     .foregroundColor(server.running ? .green : .secondary)
                 NavigationLink(tr("Web Control")) { WebControlPanel() }
-            } footer: { Text(tr("Mọi dịch vụ chỉ chạy khi XtouchPR đang mở và dùng chung mật khẩu admin/viewer của Web Control.")) }
+            } footer: { Text(tr("Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó.")) }
 
             Section {
                 Toggle(tr("Cho máy khác tìm thấy thiết bị này"), isOn: $discovery)

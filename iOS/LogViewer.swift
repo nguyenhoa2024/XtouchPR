@@ -3,6 +3,7 @@ import SwiftUI
 /// Xem tệp nhật ký: phần cuối (1 MiB), lọc theo chữ, chỉ hiện lỗi, tải lại; cuộn tới dòng mới nhất.
 struct LogViewer: View {
     let url: URL
+    var title: String? = nil
     private struct Row: Identifiable { let id: Int, text: String, bad: Bool }
     private struct Key: Equatable { let round: Int, query: String, onlyErrors: Bool }
     @State private var tail: LogTail.Tail?
@@ -36,10 +37,12 @@ struct LogViewer: View {
                 let got = await Task.detached { Self.filter(lines, q, only, word) }.value                 // hàng chục nghìn dòng: lọc ngoài main
                 guard !Task.isCancelled else { return }
                 rows = got
-                if q.isEmpty, let last = got.last?.id { proxy.scrollTo(last, anchor: .bottom) }
+                guard q.isEmpty, let last = got.last?.id else { return }
+                try? await Task.sleep(nanoseconds: 60_000_000)                                               // the list has these rows only after its next update
+                if !Task.isCancelled { proxy.scrollTo(last, anchor: .bottom) }
             }
         }
-        .navigationTitle(url.lastPathComponent)
+        .navigationTitle(title ?? url.lastPathComponent)
         .toolbar { Button { round += 1 } label: { Image(systemName: "arrow.clockwise") }.barItem().accessibilityLabel(tr("Tải lại")) }
     }
 
@@ -59,6 +62,41 @@ struct LogViewer: View {
             let bad = s.contains("⛔︎")
             guard !onlyErrors || bad || s.localizedCaseInsensitiveContains("error") || s.localizedCaseInsensitiveContains(word), query.isEmpty || s.localizedCaseInsensitiveContains(query) else { return nil }
             return Row(id: i, text: s, bad: bad)
+        }
+    }
+}
+
+/// One of the two logs, from the "More" screen: the file may not exist yet, or come into being while the screen is open.
+struct LogScreen: View {
+    let name: String
+    let title: String
+    @State private var found: Bool?
+    @State private var round = 0
+    @State private var confirm = false
+
+    var body: some View {
+        ZStack {
+            if found == true { LogViewer(url: AppScope.documents.appendingPathComponent(ScriptLog.folder).appendingPathComponent(name), title: title) }
+            else if found == false { Text(tr("Chưa có tệp nhật ký.")).foregroundColor(.secondary).navigationTitle(title) }
+            else { ProgressView().navigationTitle(title) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .task(id: round) {
+            await ScriptLog.shared.flushed()
+            let home = Explorer.home, name = name
+            if let there = try? await OffMain.run({ ScriptLog.existing(root: home).contains(name) }) { found = there }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: ScriptLog.changed)) { _ in round += 1 }
+        .toolbar {
+            ToolbarItem(placement: .navigationBarTrailing) {
+                Button { confirm = true } label: { Image(systemName: "trash") }.barItem().accessibilityLabel(tr("Xóa nhật ký")).disabled(found != true)
+            }
+        }
+        .confirmationDialog(tr("Xoá tệp nhật ký này?"), isPresented: $confirm, titleVisibility: .visible) {
+            Button(tr("Xóa"), role: .destructive) {
+                Task { if let bad = await ScriptLog.shared.clear([name]).failed.first { AppNotices.shared.fail(tr("Không xoá được:") + " " + bad.name + ": " + bad.reason) } }
+            }
+            Button(tr("Hủy"), role: .cancel) {}
         }
     }
 }

@@ -119,7 +119,7 @@ struct WebControlPanel: View {
                     valueRow(tr("Địa chỉ"), value: url)
                 }
                 valueRow(tr("Phiên đang mở"), value: "\(server.activeSessions)")
-                Text(tr("Màn hình được giữ sáng khi máy chủ đang chạy. Rời ứng dụng thì máy chủ tạm dừng và tự bật lại khi bạn quay lại."))
+                Text(tr("Máy chủ vẫn chạy khi bạn chuyển sang ứng dụng khác. Khi XtouchPR đang mở, màn hình được giữ sáng."))
                     .font(.footnote).foregroundStyle(.secondary)
                 Button(tr("Dừng máy chủ"), role: .destructive) { server.turnOff() }
             } else {
