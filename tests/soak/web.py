@@ -37,16 +37,16 @@ def growth(name, count, n, one, room):
     crowd(n, max(200, count // 5), one); a = rest(); t = time.time(); crowd(n, count, one); took = time.time() - t; b = rest()
     print("%s: %d requests of %d clients in %.0f s, %d -> %d KiB (%+d); %s" % (name, count, n, took, a, b, b - a, facts()))
     if b - a > room: fail("%s grew by %d KiB" % (name, b - a))
-def quiet(name, most):
-    time.sleep(1); z = switches(); a = switches(); time.sleep(4); n = max(0, switches() - a - (a - z));             # without those of the question itself
-    print("%s: %.1f wake-ups a second" % (name, n / 4))
-    if n / 4 > most: fail("%s: %.1f wake-ups a second" % (name, n / 4))
+def quiet(name, most, seconds=4):
+    time.sleep(1); z = switches(); a = switches(); time.sleep(seconds); n = max(0, switches() - a - (a - z)) / seconds      # without those of the question itself
+    print("%s: %.1f wake-ups a second" % (name, n))
+    if n > most: fail("%s: %.1f wake-ups a second" % (name, n))
 c.write("soak.txt", "x"); c.tell("start"); c.until(lambda: c.tell("state").startswith("true"))
 quiet("nobody asks", 1)
 growth("pictures", N, 6, picture, 128)
 growth("everything else", N, 8, mixed, 128)
 quiet("nobody asks any more", 1)
-streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 5)            # a heartbeat to all three may fall into the four seconds
+streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 2, 16)      # one heartbeat to each of them
 # A flood of lines with one browser that does not read: nothing queues up for it.
 a = size()
 for i in range(3000): c.tell("log " + "line %d " % i + "x" * 900)
