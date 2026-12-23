@@ -69,9 +69,9 @@ eq(require('table_deep').deep_copy, table.deep_copy) eq(table.load_string('retur
 -- functor: ts_values.lua, compared with the original
 
 -- thread
-local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sleep(30) log[#log + 1] = 2 end) sys.msleep(5) eq(#log, 1) eq(thread.notify(id), true) sys.msleep(5) eq(#log, 2) eq(thread.notify(id), false) thread.dispatch(function() log[#log + 1] = 3 thread.exit() log[#log + 1] = 4 end) sys.msleep(5) eq(#log, 3)
+local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sleep(30) log[#log + 1] = 2 end) sys.msleep(5) eq(#log, 1) thread.notify(id) sys.msleep(5) eq(#log, 1) thread.wait(id) eq(#log, 2) thread.dispatch(function() log[#log + 1] = 3 thread.exit() log[#log + 1] = 4 end) sys.msleep(5) eq(#log, 3)
 local rounds = 0 thread.center_loop_set(function() rounds = rounds + 1 end) thread.dispatch(function() sys.msleep(1) end) sys.msleep(5) assert(rounds > 0) thread.center_loop_set(nil) eq(thread.disabled(), false)
-thread.set_block() local ran thread.dispatch(function() ran = true end) sys.msleep(5) eq(ran, nil) thread.set_no_block() sys.msleep(5) eq(ran, true) eq(thread.set_daemon(thread.dispatch(function() sys.msleep(1e9) end)), true)
+thread.set_block() local ran thread.dispatch(function() ran = true end) sys.msleep(5) eq(ran, nil) thread.set_no_block() sys.msleep(5) eq(ran, true) thread.set_daemon(thread.dispatch(function() sys.msleep(1e9) end), true)
 
 -- the rest
 assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), true) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(run_with_mobile_sync(function(x) return x end, 3), 3) bad('pointer', spin_lock)

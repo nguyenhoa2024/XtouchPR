@@ -274,11 +274,13 @@ end
 -- ---------- recording and watching the user's input ----------
 do
   local source = P.event_source
-  local HID, listeners, register, unregister = 'xxtouch.hid_event', {}, thread.register_event, thread.unregister_event
+  local HID, listeners = 'xxtouch.hid_event', {}
   function P.event_source(name) if name == HID then return N.feed(true) end return source(name) end
   -- Reporting every touch costs time: it ends with the last callback.
-  function thread.register_event(name, ...) local id, e = register(name, ...) if name == HID and id then listeners[id] = true end if e == nil then return id end return id, e end
-  function thread.unregister_event(name, id) local ok, e = unregister(name, id) if name == HID and id and listeners[id] then listeners[id] = nil if not next(listeners) then N.feed(false) end end if e == nil then return ok end return ok, e end
+  function P.watching(name, id, on)
+    if name ~= HID then return end if on then listeners[id] = true return end
+    if listeners[id] then listeners[id] = nil if not next(listeners) then N.feed(false) end end
+  end
   function hid_start_record(form) local ok, e = N.record(form ~= nil) if not ok then return false, e end return true end      -- with any argument: one "RA(milliseconds,function,…)" line per event instead of Lua statements
   function hid_recording() return N.recording() end
   function hid_stop_record() return N.recorded() end

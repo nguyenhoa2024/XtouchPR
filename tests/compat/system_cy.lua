@@ -1,4 +1,4 @@
 -- app.* as the original answers on a phone in another language (23 Dec 2026), with the natives of tests/compat/system_host.h.
 local function eq(a, b, m) if a ~= b or math.type(a) ~= math.type(b) then error((m or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 eq(table.concat(app.bundles(), ' '), 'com.tencent.mqq com.idle') eq(app.localized_name('com.tencent.mqq'), 'QQ-en') local language = sys.language sys.language = function() return 'zh-Hans-CN' end eq(app.localized_name('com.idle'), 'QQ-zh-Hans-CN') sys.language = language
-eq(app.png_data_for_bid('com.idle'), 'PNG com.idle ' .. math.floor(screen.scale_factor())) eq(app.png_data_for_bid('com.none.none'), nil) eq(next(app.group_info('com.idle')), nil) eq(app.used_memory('com.none.none'), 0.0) eq(select('#', openURL('https://x/')), 1)
+eq(app.png_data_for_bid('com.idle'), 'PNG com.idle ' .. math.floor(screen.scale_factor())) eq(app.png_data_for_bid('com.none.none'), 'PNG com.none.none ' .. math.floor(screen.scale_factor())) eq(next(app.group_info('com.idle')), nil) eq(app.used_memory('com.none.none'), 0.0) eq(select('#', openURL('https://x/')), 1)

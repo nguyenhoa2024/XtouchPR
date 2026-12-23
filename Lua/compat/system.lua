@@ -70,16 +70,18 @@ do
     if n then return n end return nil, e or "Failed to get App's localized name"
   end
   function app.group_info(...)
-    local bid = text('app.group_info', 1, nil, ...) if N.app and info(bid, 'bundle') and not info(bid, 'data') then return list({}) end      -- without a container of its own the groups belong to others (Settings: those of Mail)
+    local bid = text('app.group_info', 1, nil, ...) local home = info(bid, 'bundle') if home and home:find('^/Applications/') and not info(bid, 'data') then return list({}) end      -- a part of the system without a container of its own: the groups belong to others (Settings: those of Mail)
     return old.group_info(bid)
   end
   function app.png_data_for_bid(...)
-    local bid = text('app.png_data_for_bid', 1, nil, ...) local data = N.icon and known(bid) and N.icon(bid, screen.scale_factor() or 2) if data then return data end return old.png_data_for_bid(bid)
+    local bid = text('app.png_data_for_bid', 1, nil, ...) local data = N.icon and N.icon(bid, screen.scale_factor() or 2) if data then return data end return old.png_data_for_bid(bid)      -- the empty icon for an application that is not there, as in the original
   end
   function app.used_memory(...) if select('#', ...) == 0 then return old.used_memory() end return old.used_memory(id_or_pid('app.used_memory', ...)) end      -- not running: 0.0
-  function app.close(...) return old.close(id_or_pid('app.close', ...)) end
+  -- Nothing comes back when it is done, as in the original; a reason stays.
+  function app.close(...) local ok, e = old.close(id_or_pid('app.close', ...)) if ok ~= true then return ok, e end end
+  function app.quit(...) local ok, e = old.quit(text('app.quit', 1, nil, ...)) if ok ~= true then return ok, e end end
   app.kill = app.close
-  function app.open_url(...) return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end
+  function app.open_url(...) if type((...)) == 'number' then return old.open_url(tostring((...))) end return old.open_url(text('app.open_url', 1, 'url or bid', ...)) end
   local function start(bid)
     local code, e = old.run(bid) if code == 0 then return 0 end
     if code == 7 then return 7, 'application not found' end return code, e or 'launch failed'
@@ -187,6 +189,7 @@ do
   end end
   function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return or_root(ok, e, 'brightness', math.max(0, math.min(1, v))) end
   function device.set_volume(...) return old.set_volume(number('setVolumeLevel', 1, nil, ...)) end
+  function device.volume(...) if (...) == nil then return old.volume() end return N.volume and N.volume(text('device.volume', 1, nil, ...)) or old.volume() end      -- ([category]): "Ringtone"
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return or_root(ok, e, 'name', nil, s) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0) end
   function device.play_sound(...) local v = ... if type(v) ~= 'number' then text('device.play_sound', 1, 'file_name', ...) end return old.play_sound(...) end      -- a number is a system sound, an extension
@@ -234,7 +237,7 @@ do
     local DATES = { addedAt = 1, lastAutoJoined = 1, lastJoined = 1, lastUpdated = 1, prevJoined = 1, WiFiNetworkPasswordModificationDate = 1 }      -- dates are text in the original
     function device.wifi_info()
       local t = N.wifi_now() if not t then return old.wifi_info() end
-      for k, v in pairs(t) do if DATES[k] and type(v) == 'number' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v)), math.floor(v % 1 * 1000)) end end return t
+      for k, v in pairs(t) do if DATES[k] and type(v) == 'number' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end return t
     end
   end
 end
@@ -390,9 +393,6 @@ end
 -- ---------- what the same script answered in the original, seen side by side on one phone (23 Dec 2026) ----------
 do
   _VERSION = 'Lua 5.3'
-  -- done = no result at all; a reason stays
-  local function none(t, k) local f = t[k] t[k] = function(...) local r = table.pack(f(...)) if r[1] == true then return end return table.unpack(r, 1, r.n) end end
-  none(app, 'close') none(app, 'quit')
   -- a call without its text is an error and must not wait in an empty box
   local function text(t, k, fn, any)
     local f = t[k] t[k] = function(...)
@@ -401,9 +401,12 @@ do
     end
   end
   text(sys, 'alert', 'sys.alert', true) text(sys, 'toast', 'sys.toast') text(sys, 'input_text', 'sys.input_text')
+  local toast, alert = sys.toast, sys.alert
+  function sys.toast(...) local o = select(2, ...) if o ~= nil and type(o) ~= 'number' and type(o) ~= 'table' and not tonumber(o) then error(("bad argument #2(options) to 'sys.toast' (opt.integer.table expected, got %s)"):format(type(o)), 2) end return toast(...) end
+  function sys.alert(...) local s = select(2, ...) if s ~= nil and type(s) ~= 'number' and type(s) ~= 'string' then error(("bad argument #2(timeout) to 'sys.alert' (opt.opt.number expected, got %s)"):format(type(s)), 2) end return alert(...) end
   local ocr = screen.ocr_text
   function screen.ocr_text(l, ...) if type(l) == 'string' and not tonumber(l) or type(l) == 'boolean' then error(("bad argument #1(start_x) to 'screen.ocr_text' (number expected, got %s)"):format(type(l)), 2) end return ocr(l, ...) end
   -- Scripts compare this number to know what they may use: the version whose functions are here. The version of XtouchPR: XTOUCHPR_VERSION.
-  XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20260402100402' end
+  XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20260402100402' end sys.zeversion = sys.xtversion
   local empty = clear.pasteboard function clear.pasteboard(...) local l = pasteboard.dump() local ok, e = empty(...) if ok == false or ok == nil and e then return ok, e end return type(l) == 'table' and l or {} end
 end

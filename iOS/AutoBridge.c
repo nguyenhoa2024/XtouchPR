@@ -1709,7 +1709,7 @@ static int l_os_restart(lua_State *L){
     /* Kiểm đúng như lúc chạy (Info.lua, yêu cầu gói, tệp chạy, mã nguồn) TRƯỚC khi kết thúc script này. */
     char detail[1024]; detail[0] = 0;
     if(!why && moc_host_program_check && moc_host_program_check(full, detail, sizeof detail)) why = detail[0] ? detail : "không chạy được";
-    if(why){ lua_pushboolean(L,0); lua_pushfstring(L,"os.restart: %s: %s", why, path); return 2; }
+    if(why){ lua_pushboolean(L,0); if(!detail[0] && !strcmp(why, "không có tệp")) lua_pushfstring(L,"error in `os.restart`: `Script damaged`(%s)", path); else lua_pushfstring(L,"os.restart: %s: %s", why, path); return 2; }
     snprintf(g_restart_target, sizeof g_restart_target, "%s", full);
     return ctl_request(L, 2);
 }
@@ -5971,7 +5971,7 @@ static const char *PRELUDE =
  "do local L = package.loaded for _, k in ipairs({'string','table','math','coroutine','io','os','utf8','debug'}) do L[k] = _G[k] end L._G = _G L.package = package end\n"
  "package.path = XXT_HOME_PATH and (XXT_SCRIPTS_PATH..'/?.lua;'..XXT_SCRIPTS_PATH..'/?/init.lua;'..XXT_LUA_PATH..'/?.lua;'..XXT_LUA_PATH..'/?/init.lua') or ''\n"
  "function package.searchpath(name, path)\n"
- "  if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, '\\n\\tinvalid module name' end\n"
+ "  if type(name)=='number' then name = tostring(name) end if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, '\\n\\tinvalid module name' end\n"
  "  local n = name:gsub('%.', '/') local tried = {}\n"
  "  for tpl in (path or package.path):gmatch('[^;]+') do\n"
  "    local p = tpl:gsub('%?', function() return n end)\n"
@@ -5984,10 +5984,11 @@ static const char *PRELUDE =
  "  function(name) local ld = package.preload[name] if ld then return ld end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
  "  function(name) local p, why = package.searchpath(name) if not p then return why end\n"
  "    local src, e = file.read(p) if not src then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..tostring(e), 3) end\n"
- "    local f, ce = load(src, '@'..p) if not f then error(ce, 3) end return f, p end,\n"
+ "    local f, ce = load(src, '@'..p) if not f then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
- "function require(name)\n"
+ "function require(...)\n"
+ "  local name = ... if type(name) == 'number' then name = tostring(name) elseif type(name) ~= 'string' then error(\"bad argument #1 to 'require' (string expected, got \"..(select('#', ...) == 0 and 'no value' or type(name))..\")\", 2) end\n"
  "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
  "  local why = {}\n"
  "  for i, find in ipairs(package.searchers) do\n"
@@ -6943,7 +6944,7 @@ static int l_hb_mkdir_p(lua_State *L){
     for(char *q = b+1; ; q++) if(*q == '/' || !*q){
         char c = *q; *q = 0;
         if(mkdir(b,0777) == 0){ if((chmod(b,m) != 0 && errno != EPERM) || (own && chown(b,uid,gid) != 0 && errno != EPERM && errno != EINVAL)) return hb_fail(L,errno); }              /* thư mục MỚI: đúng quyền yêu cầu, không phụ thuộc umask */
-        else { struct stat st; if(errno != EEXIST && errno != EPERM && errno != EACCES && errno != EROFS) return hb_fail(L,errno); if(stat(b,&st)) return hb_fail(L,errno); if(!S_ISDIR(st.st_mode)) return hb_fail(L,ENOTDIR); }
+        else { struct stat st; int e = errno; if(e != EEXIST && e != EPERM && e != EACCES && e != EROFS) return hb_fail(L,e); if(stat(b,&st)) return hb_fail(L, e == EEXIST ? errno : e); if(!S_ISDIR(st.st_mode)) return hb_fail(L, c ? ENOTDIR : EEXIST); }
         *q = c; if(!c) break;
     }
     lua_pushboolean(L,1); return 1;
@@ -7804,6 +7805,12 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     if(moc_chunk_load(L,SHARED_LUA,strlen(SHARED_LUA),SHARED_LUA) || lua_pcall(L,0,LUA_MULTRET,0) || moc_chunk_load(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
+    {   /* messages of C functions called through pcall name them in full, as in the original: "bad argument #1 to 'sys.realpath'" */
+        static const char *const libs[] = {"sys","app","device","screen","image","file","http","ftp","touch","key","utils","json","plist","pasteboard","clear","thread","webview","zip",NULL};
+        luaL_getsubtable(L, LUA_REGISTRYINDEX, LUA_LOADED_TABLE);
+        for(int i=0; libs[i]; i++){ if(lua_getglobal(L,libs[i]) == LUA_TTABLE) lua_setfield(L,-2,libs[i]); else lua_pop(L,1); }
+        lua_pop(L,1);
+    }
     /* Tham số khởi chạy do host truyền (moc_auto_run_ex): _MOC_LAUNCH_ARGS = json.decode(bảng) nếu hợp lệ. */
     lua_pushboolean(L, via_app); lua_setglobal(L, "_MOC_LAUNCHED_VIA_APP");
     /* Host ĐÃ truyền tham số mà giải mã hỏng (không phải object/array, lồng > 500) -> lỗi khởi chạy rõ ràng,
