@@ -71,6 +71,8 @@ final class WebControlServer: ObservableObject {
     /// stay logged in. Memory only.
     private struct Parked { let port: UInt16, identity: sec_identity_t?, sessions: [String: (role: WebRole, expiry: Date)] }
     private var parked: Parked?
+    /// Switched on, but the port is closed for the moment.
+    var waiting: Bool { parked != nil }
 
     // MARK: - Vòng đời
 
@@ -174,10 +176,12 @@ final class WebControlServer: ObservableObject {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.isCurrent(gen) { self.retries = 0 } }
                 case .failed(let err):
                     // The system closed the port (the app was asleep, the network changed): open it again, browsers stay signed in.
-                    let again = self.retries < 5
-                    if again { self.retries += 1; self.suspend() } else { self.stop() }
+                    // After five quick tries once a minute, and at once when the app comes to the front (`resume`).
+                    self.retries += 1
+                    let wait = self.retries <= 5 ? 1.0 : 60.0
+                    self.suspend()
                     self.lastError = err.localizedDescription
-                    if again { DispatchQueue.main.asyncAfter(deadline: .now() + 1) { self.resume() } }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + wait) { self.resume() }
                 case .cancelled:
                     self.starting = false
                     self.running = false; self.publishStatus()
@@ -211,7 +215,7 @@ final class WebControlServer: ObservableObject {
         listener = nil
         for c in conns { c.cancel() }
         DispatchQueue.main.async {
-            if self.listener == nil { BackgroundKeeper.shared.end(.web) }
+            if self.listener == nil && self.parked == nil { BackgroundKeeper.shared.end(.web) }
             if self.running { self.running = false }
             self.activeSessions = 0
             self.publishStatus()

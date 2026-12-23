@@ -2,7 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.7
+## [chưa phát hành] — sau 0.8
+
+- Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.
+
+## 0.8 (build 6) — 2026-12-23
 
 - Truy cập từ xa chạy tiếp khi XtouchPR ở nền và tự bật lại khi mở ứng dụng nếu lần trước đang bật; mất cổng thì tự mở lại, trình duyệt không phải đăng nhập lại.
 - Chạm và phím gửi qua hàng đợi riêng: script không chờ hệ thống.

@@ -1,6 +1,8 @@
 # DEVICE-TEST-MATRIX — XtouchPR
 
 > Trạng thái kiểm thử THẬT trên thiết bị iPhone/iPad. **Hiện tại: 1 thiết bị** — iPhone 6s, iOS 15.8.8, cài bằng TrollStore.
+> Bản 0.8 (build 6), 2026-12-23: `ts_check` 33/34, `input_check` 31/36, `system_check` 55/56, `net_check` 20/20, `image_check` 24/24. Bản 0.7 (build 5): `api_check` 43/43, `std_check` 38/39, `ffi_check` 30/31;
+> đếm tên lệnh trên máy: thiếu 6 trong 1.620 tên của bản gốc (tên phụ của `print` và của đối tượng ảnh); tự vào Home sau respring: đạt, khoảng 13 giây.
 > Bản 0.6 (build 4), 2026-12-23, `tests/device/api_check.lua`: **42/43 đạt**; không đạt: `sys.toast` khi ứng dụng khác ở trước. Đã xem trên máy: mở ứng dụng vào danh sách script, chạy script, kích hoạt giấy phép,
 > thư mục chính `/var/mobile/Media/1ferver`, truy cập từ xa hiện địa chỉ và mở được từ máy tính. Những gì thêm sau bản 0.6 chưa chạy trên máy nào. Bảng dưới là trạng thái trước 0.6, mục nào không nêu ở trên thì vẫn CHƯA.
 > Môi trường phát triển là Linux (không Xcode, không mô phỏng, không thiết bị) → chỉ xác minh được:
