@@ -5628,7 +5628,7 @@ extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const c
 static const char *PRELUDE =
  "sys.mtime = sys.mtime or sys.tick\n"
  /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
- "do local u = table.unpack unpack = unpack or function(...) return u(...) end end\n"
+ "unpack = unpack or table.unpack\n"
  /* load, loadfile, dofile are Lua's own: binary chunks need the checksum string.dump writes (Lua/lmochook.c, 9). */
  "function sys.sleep(s)\n"
  "  assert(type(s)=='number' and s>=0 and s<=math.maxinteger/1000, 'invalid seconds')\n"
@@ -5987,7 +5987,8 @@ static const char *PRELUDE =
  "    local f, ce = load(src, '@'..p) if not f then error(ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
- "function require(name)\n"
+ "function require(...) local name = ...\n"
+ "  if type(name) == 'number' then name = tostring(name) elseif type(name) ~= 'string' then error(\"bad argument #1 to 'require' (string expected, got \" .. (select('#', ...) == 0 and 'no value' or type(name)) .. ')', 2) end\n"
  "  if package.loaded[name] then return package.loaded[name] end _before_require()\n"
  "  local why = {}\n"
  "  for i, find in ipairs(package.searchers) do\n"
