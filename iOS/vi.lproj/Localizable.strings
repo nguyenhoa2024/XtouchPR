@@ -923,3 +923,7 @@
 "%ld ảnh không lưu được: %@" = "%ld ảnh không lưu được: %@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó.";
 "Chưa có mạng. Hãy nối Wi-Fi." = "Chưa có mạng. Hãy nối Wi-Fi.";
+"Cất riêng tệp lịch bị hỏng và bắt đầu lại" = "Cất riêng tệp lịch bị hỏng và bắt đầu lại";
+"Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá." = "Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá.";
+"Bắt đầu lại" = "Bắt đầu lại";
+"Xóa toàn bộ lịch sử chạy?" = "Xóa toàn bộ lịch sử chạy?";

@@ -921,3 +921,7 @@
 "%ld ảnh không lưu được: %@" = "%ld photo(s) could not be saved: %@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "Another app is using this port. Change the port or close that app.";
 "Chưa có mạng. Hãy nối Wi-Fi." = "No network. Connect to Wi-Fi.";
+"Cất riêng tệp lịch bị hỏng và bắt đầu lại" = "Put the damaged schedule file aside and start again";
+"Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá." = "The task list will be empty. The old file is not deleted.";
+"Bắt đầu lại" = "Start again";
+"Xóa toàn bộ lịch sử chạy?" = "Delete the whole run history?";

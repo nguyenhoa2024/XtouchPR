@@ -7,6 +7,8 @@ struct SchedulerPanel: View {
     @ObservedObject private var background = BackgroundScheduler.shared
     @State private var editing: ScheduledTask? = nil
     @State private var showAdd = false
+    @State private var confirmAside = false
+    @State private var confirmClear = false
     @AppStorage(WebConsoleApi.startupRun) private var startupRun = false
     @AppStorage(WebConsoleApi.startupScript) private var startupScript = ""
     @State private var startupFiles: [String]?
@@ -48,6 +50,13 @@ struct SchedulerPanel: View {
 
             if let error = scheduler.storageError {
                 Text(error).foregroundStyle(.red)
+                if scheduler.damaged {
+                    Button(tr("Cất riêng tệp lịch bị hỏng và bắt đầu lại"), role: .destructive) { confirmAside = true }
+                        .confirmationDialog(tr("Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá."), isPresented: $confirmAside, titleVisibility: .visible) {
+                            Button(tr("Bắt đầu lại"), role: .destructive) { scheduler.setDamagedAside() }
+                            Button(tr("Hủy"), role: .cancel) {}
+                        }
+                }
             }
             backgroundSection
 
@@ -198,7 +207,11 @@ struct SchedulerPanel: View {
                         }
                     }
                 }
-                Button(tr("Xóa lịch sử"), role: .destructive) { scheduler.clearHistory() }
+                Button(tr("Xóa lịch sử"), role: .destructive) { confirmClear = true }
+                    .confirmationDialog(tr("Xóa toàn bộ lịch sử chạy?"), isPresented: $confirmClear, titleVisibility: .visible) {
+                        Button(tr("Xóa"), role: .destructive) { scheduler.clearHistory() }
+                        Button(tr("Hủy"), role: .cancel) {}
+                    }
             }
         }
     }

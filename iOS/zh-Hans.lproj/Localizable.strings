@@ -923,3 +923,7 @@
 "%ld ảnh không lưu được: %@" = "%ld 张照片无法保存：%@";
 "Cổng này đang được ứng dụng khác dùng. Hãy đổi cổng hoặc đóng ứng dụng đó." = "此端口正被其他应用使用。请更换端口或关闭该应用。";
 "Chưa có mạng. Hãy nối Wi-Fi." = "没有网络。请连接 Wi-Fi。";
+"Cất riêng tệp lịch bị hỏng và bắt đầu lại" = "将损坏的计划文件移到一边并重新开始";
+"Danh sách tác vụ sẽ trống. Tệp cũ không bị xoá." = "任务列表将为空。旧文件不会被删除。";
+"Bắt đầu lại" = "重新开始";
+"Xóa toàn bộ lịch sử chạy?" = "删除全部运行历史？";
