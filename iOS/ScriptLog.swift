@@ -143,6 +143,11 @@ final class ScriptLog {
 
 /// Đọc phần CUỐI của một tệp nhật ký: tối đa `limit` byte, cắt ở đầu dòng, byte không phải UTF-8 thành U+FFFD.
 enum LogTail {
+    /// JSON that a script logs as it came: its \\n, \\t, \\/ are shown as what they mean. The file keeps the text.
+    static func readable(_ s: String) -> String {
+        guard s.contains("\\"), s.contains("\"") else { return s }
+        return s.replacingOccurrences(of: "\\r\\n", with: "\n    ").replacingOccurrences(of: "\\n", with: "\n    ").replacingOccurrences(of: "\\t", with: "    ").replacingOccurrences(of: "\\/", with: "/")
+    }
     static let maxLines = 20_000
     struct Tail: Equatable { let lines: [String], truncated: Bool }
     /// `comps`: đường dẫn tương đối `root`, không theo liên kết.

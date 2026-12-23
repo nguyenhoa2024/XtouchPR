@@ -164,7 +164,7 @@ var lang=store.get("localStorage","moc_lang")||"vi";
 function L(vi,en){return lang==="en"?en:vi}
 document.documentElement.lang=lang;
 var $=function(i){return document.getElementById(i)},main=$("main"),page=(location.pathname.replace(/^\//,"").replace(/\.html$/,"")||"script_choose"),query=new URLSearchParams(location.search);
-function el(tag,at){var n=document.createElement(tag);for(var k in at||{}){var v=at[k];if(v==null||v===false)continue;if(k==="on")for(var e in v)n.addEventListener(e,v[e]);else if(k==="text")n.textContent=v;else if(k==="class")n.className=v;else if(k in n&&k!=="list"&&k!=="style")n[k]=v;else n.setAttribute(k,v)}for(var i=2;i<arguments.length;i++)[].concat(arguments[i]).forEach(function(c){if(c!=null&&c!==false)n.append(c)});return n}
+function el(tag,at){var n=document.createElement(tag);if(at&&at.spellcheck===false)[["spellcheck","false"],["autocorrect","off"],["autocapitalize","off"],["autocomplete","off"],["data-gramm","false"],["translate","no"]].forEach(function(a){n.setAttribute(a[0],a[1])});for(var k in at||{}){var v=at[k];if(v==null||v===false)continue;if(k==="on")for(var e in v)n.addEventListener(e,v[e]);else if(k==="text")n.textContent=v;else if(k==="class")n.className=v;else if(k in n&&k!=="list"&&k!=="style")n[k]=v;else n.setAttribute(k,v)}for(var i=2;i<arguments.length;i++)[].concat(arguments[i]).forEach(function(c){if(c!=null&&c!==false)n.append(c)});return n}
 function btn(text,fn,cls){return el("button",{type:"button",class:cls||"",text:text,on:{click:fn}})}
 function card(title,body,extra){return el("section",{class:"card"},el("h3",{},title,el("span",{class:"sp"}),extra||null),body)}
 var toastTimer;function say(t,bad){var n=$("toast");n.textContent=t;n.className="on"+(bad?" bad":"");clearTimeout(toastTimer);toastTimer=setTimeout(function(){n.className=""},bad?5000:2200)}
@@ -218,8 +218,10 @@ function live(wide){
  function key(name){return task(function(){return post("/press",{key:name})})}
  next();return el("div",{},img,el("div",{class:"keys"},btn("Home",key("HOMEBUTTON")),btn(L("Khoá","Lock"),key("LOCK")),btn("Vol −",key("VOLUMEDOWN")),btn("Vol +",key("VOLUMEUP")),btn(L("Gõ chữ…","Type…"),task(function(){var t=prompt(L("Chữ gửi tới ô đang nhập","Text for the focused field"));if(!t)return;var q="";while(t.indexOf("]"+q+"]")>=0)q+="=";return call("/spawn",{method:"POST",body:"sys.input_text(["+q+"["+t+"]"+q+"])"}).then(function(r){return r.json()}).then(function(j){if(j.code)throw new Error(j.message)})}))))}
 // --- log stream
-function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0;
- function add(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:t,class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
+// JSON that a script logs as it came: its \\n, \\t, \\/ and \\u1ea1 are shown as what they mean. The file keeps the text.
+function readable(t){return /["{\[].*\\[nrtu\/]/.test(t)?t.replace(/\\u([\da-f]{4})/gi,function(a,h){return String.fromCharCode(parseInt(h,16))}).replace(/\\r\\n|\\n/g,"\n    ").replace(/\\t/g,"    ").replace(/\\\//g,"/"):t}
+function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0;box.setAttribute("translate","no");
+ function add(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:readable(t),class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
  function open(){call("/api/log/stream").then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),dec=new TextDecoder(),buf="";(function read(){rd.read().then(function(x){if(x.done)throw 0;buf+=dec.decode(x.value,{stream:true});var i;while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).replace(/\r$/,"");buf=buf.slice(i+1);if(l.indexOf("data:")===0)add(l.slice(5).replace(/^ /,""))}read()}).catch(function(){setTimeout(open,2000)})})()}).catch(function(){setTimeout(open,3000)})}
  open();return{box:box,hold:function(v){hold=v},clear:function(){box.textContent="";all=0}}}
 var P={};
