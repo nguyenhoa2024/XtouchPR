@@ -17,7 +17,7 @@ int moc_host_should_stop(void) { return stop_flag; }
 #define CHECK(x) do { count++; if (!(x)) { bad++; printf("FAIL line %d: %s\n  %s\n", __LINE__, #x, answer ? answer : "-"); } } while (0)
 static void nap(int ms) { struct timespec t = {ms / 1000, ms % 1000 * 1000000L}; nanosleep(&t, NULL); }
 static char base[4200];
-static int call(const char *op, const char *json) { free(answer); return moc_rs_call(op, json, &answer); }
+static int call(const char *op, const char *json) { free(answer); return moc_rs_call(op, json, &answer, moc_host_should_stop); }
 static int direct(const char *op, const char *json) { free(answer); return moc_root_system(op, json, &answer); }
 static long num(const char *key) { return (long)mj_number(answer, key, -999); }
 static int says(const char *s) { return answer && strstr(answer, s) != NULL; }

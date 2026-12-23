@@ -9,8 +9,9 @@
 #define MOC_JOB_ARGUMENT "--root-job"
 #define MOC_ENGINE_ARGUMENT "--engine"
 
-/* Any thread but the main one. `json`: an object, or NULL. Returns 0 = done, an errno value, or -1: no root process. *out: JSON, from malloc, or NULL; when it is not 0 it says why ("error"). */
-int moc_rs_call(const char *op, const char *json, char **out);
+/* Any thread but the main one. `json`: an object, or NULL. Returns 0 = done, an errno value, or -1: no root process. *out: JSON, from malloc, or NULL; when it is not 0 it says why ("error"). `stop`: ends the wait when it
+   returns 1; NULL for a call that belongs to no script: it waits, and does not use the helper, whose line belongs to scripts. */
+int moc_rs_call(const char *op, const char *json, char **out, int (*stop)(void));
 /* `--root-system`: the whole life of that process. */
 int moc_rs_main(const char *op);
 

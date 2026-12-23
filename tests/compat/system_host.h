@@ -38,7 +38,8 @@ static int sn_profile_remove(lua_State *L){ if(*sn_profile && sn_is(L,sn_profile
 static int sn_macs(lua_State *L){ lua_newtable(L); lua_pushliteral(L,"00:00:00:00:00:01"); lua_setfield(L,-2,"lo"); return 1; }
 /* The root process (iOS/RootSystem.c): remembers the request, answers what the script set with _test_root(code, answer). */
 static char rs_op[64], rs_json[8192], rs_answer[2048]; static int rs_code = -1;
-int moc_rs_call(const char *op, const char *json, char **out){
+int moc_rs_call(const char *op, const char *json, char **out, int (*stop)(void)){
+    (void)stop;
     if(!system_natives){ *out = strdup("{\"error\":\"posix_spawn as root: Operation not permitted\"}"); return -1; }
     snprintf(rs_op,sizeof rs_op,"%s",op); snprintf(rs_json,sizeof rs_json,"%s",json); *out = *rs_answer ? strdup(rs_answer) : NULL; return rs_code;
 }

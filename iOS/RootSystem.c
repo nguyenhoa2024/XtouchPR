@@ -383,8 +383,7 @@ static char *read_all(int fd, double seconds, int (*stop)(void), int *why) {    
     if (s) s[n] = 0;
     return s;
 }
-static int host_stop(void) { return moc_host_should_stop && moc_host_should_stop(); }
-static int by_process(const char *op, const char *json, char **out, int slow) {
+static int by_process(const char *op, const char *json, char **out, int slow, int (*stop)(void)) {
     char exe[PATH_MAX]; int pair[2], e, s = 0; pid_t pid = 0;
     if ((e = moc_rs_self(exe, sizeof exe))) { moc_rs_fail(out, e, "own path", NULL); return -1; }
     if (socketpair(AF_UNIX, SOCK_STREAM, 0, pair)) { moc_rs_fail(out, errno, "socketpair", NULL); return -1; }
@@ -402,7 +401,7 @@ static int by_process(const char *op, const char *json, char **out, int slow) {
     flags = MSG_NOSIGNAL;
 #endif
     for (size_t n = strlen(json) + 1, i = 0; i < n;) { ssize_t k = send(pair[0], json + i, n - i, flags); if (k > 0) i += (size_t)k; else if (errno != EINTR) break; }
-    char *text = read_all(pair[0], slow ? 0 : 30, host_stop, &e); close(pair[0]);
+    char *text = read_all(pair[0], slow ? 0 : 30, stop, &e); close(pair[0]);
     if (e) { free(text); moc_rs_reap(pid); return moc_rs_fail(out, e, op, e == ETIMEDOUT ? "the root process did not answer for 30 s" : e == ECANCELED ? "stopped" : NULL); }
     while (waitpid(pid, &s, 0) < 0 && errno == EINTR) {}
     if (WIFSIGNALED(s)) { free(text); return failf(out, EIO, "the root process ended with signal %d", WTERMSIG(s)); }
@@ -419,7 +418,7 @@ int moc_rs_main(const char *op) {
     for (size_t i = 0; i < n;) { ssize_t k = write(fd, out + i, n - i); if (k > 0) i += (size_t)k; else if (errno != EINTR) break; }
     free(json); free(out); return code & 127;
 }
-int moc_rs_call(const char *op, const char *json, char **out) {
+int moc_rs_call(const char *op, const char *json, char **out, int (*stop)(void)) {
     char *mine = NULL, *text = NULL; int code = -1, slow = 0; *out = NULL;
     for (size_t i = 0; i < sizeof OPS / sizeof *OPS; i++) if (!strcmp(op, OPS[i].name)) slow = OPS[i].slow;
     /* "op" becomes the first member. */
@@ -429,7 +428,7 @@ int moc_rs_call(const char *op, const char *json, char **out) {
 #ifndef MOC_ROOT_TEST
     if (geteuid() == 0) { alone = 2; code = moc_root_system(op, mine, &text); *out = text; free(mine); return code; }      /* an engine started by a job */
 #endif
-    if (!slow) code = moc_root_call("system", mine, &text);
-    if (code < 0) { free(text); text = NULL; code = by_process(op, mine, &text, slow); }
+    if (!slow && stop) code = moc_root_call("system", mine, &text);
+    if (code < 0) { free(text); text = NULL; code = by_process(op, mine, &text, slow, stop); }
     *out = text; free(mine); return code;
 }

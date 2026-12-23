@@ -18,7 +18,7 @@ enum Daemons {
     private static func ask(_ op: String, _ request: [String: Any], _ answer: inout [String: Any]) -> String? {
         guard let data = try? JSONSerialization.data(withJSONObject: request) else { return op }
         var out: UnsafeMutablePointer<CChar>?
-        let code = moc_rs_call(op, String(decoding: data, as: UTF8.self), &out)
+        let code = moc_rs_call(op, String(decoding: data, as: UTF8.self), &out, nil)
         defer { free(out) }
         if let out { answer = (try? JSONSerialization.jsonObject(with: Data(bytes: out, count: strlen(out)))) as? [String: Any] ?? [:] }
         return code == 0 ? nil : answer["error"] as? String ?? String(cString: strerror(code))
