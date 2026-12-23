@@ -14,6 +14,31 @@ X.argchecker = {
   opt_value_ex = function(n, name, fn, want, default, ...) if (...) == nil then return default end return check(n, name, fn, 'opt.' .. want, ...) end,
 }
 
+-- ---------- json2: the original's second JSON module, which writes as NSJSONSerialization does ----------
+do
+  local null, encode, decode = json.null, json.encode, json.decode
+  local ESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['/'] = '\\/', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
+  local function word(s) return '"' .. s:gsub('[%c"\\/]', function(c) return ESC[c] or c ~= '\127' and ('\\u%04x'):format(c:byte()) or c end) .. '"' end
+  local function number(v)
+    if math.type(v) == 'integer' then return ('%d'):format(v) end if v ~= v or v == math.huge or v == -math.huge then error('*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid number value (' .. (v ~= v and 'NaN' or 'infinite') .. ') in JSON write', 0) end
+    if v == math.floor(v) and v > -1e18 and v < 1e18 then return ('%d'):format(math.tointeger(v)) end return ('%.17g'):format(v)
+  end
+  local function write(v, pad, depth)                                                                -- nil: a value JSON has no word for, it is left out
+    local t = type(v) if v == null then return 'null' elseif t == 'boolean' then return tostring(v) elseif t == 'number' then return number(v) elseif t == 'string' then return word(v) elseif t ~= 'table' then return nil end
+    if depth > 200 then error('json2.encode: nested too deeply', 0) end
+    local list, inner, out = next(v) ~= nil or getmetatable(v) == json.array_mt, pad .. '  ', {} for k in pairs(v) do if math.type(k) ~= 'integer' then list = false break end end
+    if list then for i = 1, #v do local s = v[i] ~= nil and write(v[i], inner, depth + 1) if s then out[#out + 1] = inner .. s end end return '[\n' .. table.concat(out, ',\n') .. '\n' .. pad .. ']' end
+    for k, x in pairs(v) do local s = write(x, inner, depth + 1) if s then out[#out + 1] = inner .. word(k == true and '1' or k == false and '0' or tostring(k)) .. ' : ' .. s end end
+    return '{\n' .. table.concat(out, ',\n') .. '\n' .. pad .. '}'
+  end
+  X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = check(1, nil, 'json2.decode', 'string', ...) return decode(s) end,
+    encode = function(v)
+      local t = type(v) if v == nil or t == 'function' or t == 'thread' or t == 'userdata' and v ~= null then return nil, 'Error Domain=NSJSONSerializationErrorDomain Code=8 "unsupported lua types" UserInfo={NSLocalizedDescription=unsupported lua types}' end
+      if t ~= 'table' then return nil, '*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid top-level type in JSON write' end
+      local ok, s = pcall(write, v, '', 1) if ok then return s end return nil, s
+    end }
+end
+
 -- ---------- make_print ----------
 -- A new printer with a buffer of its own: p(...) adds a line, p.out() returns and empties it, p.limit(bytes) sets how much is kept.
 function X.make_print()

@@ -60,6 +60,8 @@ static int l_mode_str(lua_State *L) {
     lua_pushlstring(L, s, 9); return 1;
 }
 static int l_str_mode(lua_State *L) {
+    if (lua_type(L, 1) == LUA_TNUMBER) { lua_pushinteger(L, luaL_checkinteger(L, 1)); return 1; }          /* a number is a mode already */
+    if (lua_type(L, 1) != LUA_TSTRING) return luaL_argerror(L, 1, "invalid mode: must be a integer or a string");
     size_t n; const char *s = luaL_checklstring(L, 1, &n); lua_Integer m = 0;
     if (n == 3 || n == 4) { for (size_t i = 0; i < n; i++) { if (s[i] < '0' || s[i] > '7') return luaL_argerror(L, 1, lua_pushfstring(L, "invalid mode: `%s` contains invalid character '%c' at position %d", s, s[i], (int)i + 1)); m = m * 8 + (s[i] - '0'); } lua_pushinteger(L, m); return 1; }
     if (n != 9) return luaL_argerror(L, 1, lua_pushfstring(L, "invalid mode: `%s` length is not 9 or 4", s));

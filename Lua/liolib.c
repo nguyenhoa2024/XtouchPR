@@ -417,7 +417,8 @@ static int io_lines (lua_State *L) {
     lua_pushnil(L);  /* state */
     lua_pushnil(L);  /* control */
     lua_pushvalue(L, 1);  /* file is the to-be-closed variable (4th result) */
-    return 4;
+    lua_pop(L, 3);  /* XtouchPR: one result, as in Lua 5.3: { io.lines(name) }, table.insert(t, io.lines(name)) */
+    return 1;
   }
   else
     return 1;

@@ -1,5 +1,5 @@
 -- ftp.list / size / rmf, and the original's (libcurl) wording for the failures scripts look at. Loaded at the first use; returns the functions.
-local P, get, put = ...
+local P, get, put, cmd_ = ...
 local un = string.decode_uri_component
 local TEXT = {
   ['ftp: không kết nối được server'] = "Couldn't connect to server", ['ftp: không phân giải được host'] = "Couldn't resolve host name", ['ftp: đăng nhập thất bại'] = 'Login denied',
@@ -36,4 +36,5 @@ function M.rmf(url, timeout)
 end
 function M.download(...) local r = table.pack(get(...)) if not r[1] then r[2] = text(r[2], (...)) end return table.unpack(r, 1, r.n) end
 function M.upload(...) local r = table.pack(put(...)) if not r[1] then r[2] = text(r[2], (select(2, ...))) end return table.unpack(r, 1, r.n) end
+function M.cmd(...) local r = table.pack(cmd_(...)) if not r[1] then r[2] = text(r[2], (...)) end return table.unpack(r, 1, r.n) end
 return M

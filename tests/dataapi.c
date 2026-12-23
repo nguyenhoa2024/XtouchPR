@@ -423,12 +423,12 @@ int main(void){
         "assert(debug.getinfo(1,'S').source ~= nil and debug.traceback('t'):find('t'))\n"
         "do local bc=string.dump(function() return 7 end) assert(load(bc)()==7) assert(load(bc..'x')==nil and load('\\27Lua')==nil, 'only bytecode this script made') end\n"
         /* thread (hợp tác trên coroutine) + timer */
-        "local tco=thread.create(function(a) local b=thread.yield(a+1) return b*2 end)\n"
+        "local tco=thread.create(function(a) local b=coroutine.yield(a+1) return b*2 end)\n"
         "local tk1,tv1=thread.resume(tco,10) assert(tk1 and tv1==11)\n"
         "local tk2,tv2=thread.resume(tco,5) assert(tk2 and tv2==10)\n"
         "assert(thread.status(tco)=='dead')\n"
         "local sco,sok=thread.start(function() return 1 end) assert(sok==true and thread.status(sco)=='dead')\n"
-        "local tw=thread.wrap(function() thread.yield(9) end) assert(tw()==9)\n"
+        "local tw=thread.wrap(function() coroutine.yield(9) end) assert(tw()==9)\n"
         "assert(type(timer.tick())=='number')\n"
         "local el=timer.elapsed(function() sys.msleep(0) end) assert(type(el)=='number' and el>=0)\n"
         /* plist: encode/decode round-trip */

@@ -342,7 +342,7 @@ add(file, 'zip', function(target, list, password)
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
   local tmp = target .. '.moc-tmp'                                                                  -- dựng xong mới thay tệp đích
   file.remove(tmp)
-  local z, err = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, err end
+  local z = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, 'Failed to open .zip' end
   for _, e in ipairs(list) do
     local ok, a, b if e[1] then ok, a, b = pcall(z.add_file, z, e[2], e[1]) else ok, a, b = pcall(z.add, z, e[2], '') end      -- thư mục: mục rỗng tên kết bằng "/"
     if not ok or not a then z:close(true) file.remove(tmp) return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
@@ -352,6 +352,7 @@ add(file, 'zip', function(target, list, password)
   return true
 end)
 add(file, 'unzip', function(source, target, password)
+  if type(source) == 'number' then source = tostring(source) end if type(target) == 'number' then target = tostring(target) end
   if type(source) ~= 'string' then error(("bad argument #1(zip_path) to 'file.unzip' (string expected, got %s)"):format(source == nil and target == nil and 'no value' or type(source)), 2) end
   if type(target) ~= 'string' then error(("bad argument #2(dst_path) to 'file.unzip' (string expected, got %s)"):format(target == nil and password == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'đường dẫn không hợp lệ' end
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
@@ -436,11 +437,12 @@ do
     end
   end
   function thread.current_id() return cur == 0 and 1 or cur end
-  function thread.dispatch(fn, onerr, ...)
-    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, fn == nil and onerr == nil and select('#', ...) == 0 and 0 or 1) end
+  local function dispatch(count, fn, onerr, ...)
+    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, count) end
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
     return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
   end
+  function thread.dispatch(...) return dispatch(select('#', ...), ...) end
   thread.run = thread.dispatch
   local finish
   function thread.kill(id)                                                             -- nil: the running task
@@ -450,9 +452,10 @@ do
     if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield() end return true                          -- itself: ends here, step() closes it
   end
   function thread.exit(id) return thread.kill(id) end
-  function thread.wait(id, timeout)
+  function thread.wait(...)
+    local id, timeout = ...
     local t0 = now() local limit = timeout ~= nil and (tonumber(timeout) or error('thread.wait: thời gian chờ phải là số giây', 2)) * 1000 or math.huge
-    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, 1) end id = tonumber(id)
+    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, select('#', ...)) end id = tonumber(id)
     if id == (cur == 0 and 1 or cur) then error('thread.wait: cannot wait for current thread', 2) end
     if tasks[id] == nil then return true end
     if user_co() then while tasks[id] do if now() - t0 >= limit then return false end if cur == 0 then pump() end if tasks[id] then coroutine.yield(0) end end return true end
@@ -463,15 +466,17 @@ do
     end
     return true
   end
-  function thread.register_event(name, fn, onerr)
-    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, 2) end
+  function thread.register_event(...)
+    local name, fn, onerr = ... local n = select('#', ...)
+    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
     local ev = events[name] if not ev then ev = { list = {} } events[name] = ev end
-    local id = newid() ev.list[id] = { fn = fn, onerr = onerr } return id
+    local id = newid() ev.list[id] = { fn = fn, onerr = onerr } if P.watching then P.watching(name, id, true) end return id
   end
-  function thread.unregister_event(name, id)                                           -- true also when there is nothing to take away
-    local ev = events[name] if not ev then return true end
+  function thread.unregister_event(...)                                                 -- true also when there is nothing to take away; without the number (extension): every function of the name
+    local name, id = ... if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.unregister_event', 'string', name, select('#', ...)) end
+    if id and P.watching then P.watching(name, id, false) end local ev = events[name] if not ev then return true end
     if id == nil then events[name] = nil return true end
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
   end
@@ -486,9 +491,10 @@ do
     local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn, onerr = onerr } return id
   end
   -- thread.timer_start(seconds, function[, error callback]): once, as in the original. A boolean in the third place is the older form of XtouchPR: (ms, function, repeat).
-  function thread.timer_start(time, fn, onerr)
+  function thread.timer_start(...)
+    local time, fn, onerr = ... local n = select('#', ...)
     if type(onerr) == 'boolean' then return start(time, fn, onerr) end
-    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, 2) end
+    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
     return start(tonumber(time) * 1000, fn, false, onerr)
   end
@@ -507,9 +513,13 @@ do
   function thread.disable() off = true end function thread.disabled() return off end                                       -- no other task runs from here on
   function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
   function thread.set_strict_sleep(on) strict = on ~= false end
-  function thread.set_daemon(id, on) if type(id) ~= 'number' then id, on = cur, id end local t = tasks[id] if not t then return false end t.daemon = on ~= false return true end      -- the script may end while it runs
+  function thread.set_daemon(...)                                                       -- (id, true or false); nothing comes back, also for a task that is gone
+    local n, id, on = select('#', ...), ... if n == 0 then wrong(1, 'tid', 'thread.set_daemon', 'integer', nil, 0) end if type(on) ~= 'boolean' then wrong(2, 'is_daemon', 'thread.set_daemon', 'boolean', on, n) end
+    if math.type(id) ~= 'integer' then wrong(1, 'tid', 'thread.set_daemon', 'integer', id, n) end if tasks[id] then tasks[id].daemon = on end
+  end
+  --      -- the script may end while it runs
   function thread.center_loop_set(fn) if fn ~= nil and type(fn) ~= 'function' then wrong(1, 'callback', 'thread.center_loop_set', 'function', fn, 1) end center = fn end             -- called before every round of the scheduler
-  function thread.notify(id) local t = tasks[id] if not t then return false end t.wake = 0 return true end                 -- ends the current sleep of a task
+  function thread.notify() end                                                           -- no effect could be seen in the original on tasks that sleep or wait, or on events, and nothing comes back
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
     local t0 = now() ms = tonumber(ms) or 0 if ms <= 0 then ms = math.huge end
@@ -522,7 +532,7 @@ do
   function finish() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end
   P.finish(finish)
   -- sys.sleep(seconds): fractions count, a negative time is none.
-  function sys.sleep(s) local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, 1) end return sys.msleep(n * 1000) end
+  function sys.sleep(...) local s = ... local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, select('#', ...)) end return sys.msleep(n * 1000) end
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------
@@ -807,6 +817,7 @@ do
     return s and (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h,16)) end))
   end
   local function transfer(up,a,b,c,d,e,f,g)
+    for i = 1, 2 do local v = i == 1 and a or i == 2 and b if type(a) ~= 'table' and type(v) ~= 'string' then error(("bad argument #%d to 'ftp.%s' (string expected, got %s)"):format(i, up and 'upload' or 'download', v == nil and 'no value' or type(v)), 0) end end
     local url, path = up and b or a, up and a or b
     local p, legacy, bad
     if type(a)=='table' then p,legacy=a,true
@@ -858,7 +869,8 @@ do
   function ftp.upload(...) return transfer(true,...) end
 end
 add(ftp, 'cmd', function(url, cmd, timeout)
-  if type(url) ~= 'string' or type(cmd) ~= 'string' or cmd == '' or cmd:find('[\r\n%z]') then return nil, 'ftp.cmd: URL hoặc lệnh không hợp lệ' end
+  for i, v in ipairs { url == nil and false or url, cmd == nil and false or cmd } do if type(v) ~= 'string' then error(("bad argument #%d to 'ftp.cmd' (string expected, got %s)"):format(i, v == false and 'no value' or type(v)), 2) end end
+  if cmd == '' or cmd:find('[\r\n%z]') then return nil, 'ftp.cmd: URL hoặc lệnh không hợp lệ' end
   local rest = url:match('^[Ff][Tt][Pp]://(.+)$') if not rest then return nil, 'ftp.cmd: URL phải bắt đầu bằng ftp://' end
   local auth, p = rest:match('^([^/]*)(.*)$')
   local cred, hostport = auth:match('^(.*)@([^@]*)$') hostport = hostport or auth
