@@ -1,16 +1,20 @@
-"""Run after hb.sh builds hbt. Cases avoid locale-dependent and BSD/GNU-specific formatting."""
-import json
+"""Differential tests for the embedded shell. HBT or argv[1] selects the host engine."""
 import os
 from pathlib import Path
 import subprocess
 import tempfile
 
-root = Path(__file__).resolve().parents[1]
-runner = root.parent / 'shell.bin/san/hbt'
-# Intentional differences (covered in tests/compat/std_shell.lua):
-# BSD wc pads single counts to 8 columns and uniq -c pads to 4.
-# BSD xargs skips an empty input; GNU invokes the command once.
-# stat -f and date -r have different meanings on GNU systems.
+import random
+import re
+import shutil
+import shlex
+import sys
+
+runner = Path(sys.argv[1] if len(sys.argv)>1 else os.getenv("HBT", "")).resolve()
+if not runner.is_file() or not os.access(runner, os.X_OK):
+    print("SKIP")
+    sys.exit(0)
+
 cases = [
     'printf abc | cksum',
     'printf abc | xxd -p',
@@ -70,30 +74,112 @@ for data in ['abc', 'abc 123', 'A:b:c', 'a:a:a', '12:ab:56', 'ABC', '', '  a  b'
                 "awk '{print $1}'", "awk -F: '{print NF}'"]:
         cases.append(f"printf '%s\\n' '{data}' | {cmd}")
 
-with tempfile.TemporaryDirectory() as tmp:
-    d = Path(tmp)
-    src = ['os.setenv("MOC_NO_SHELL","1")', 'os.setenv("PATH","/nonexistent")',
-           'local base=file.currentdir()', 'local count=0', 'local errors={}',
-           '''local function check(n,cmd,rc,expected)
-             local path=base.."/case"..n
-             file.mkdir_p(path) assert(lfs.chdir(path))
-             local _,_,code,out,err=os.run(cmd)
-             if code~=rc or out~=expected then
-               count=count+1
-               if count<=8 then errors[#errors+1]=(("%s got %d %q expected %d %q %s"):format(cmd,code,out,rc,expected,err)) end
-             end
-             assert(lfs.chdir(base))
-           end''']
-    for n, cmd in enumerate(cases):
-        folder = d / f'bash{n}'
-        folder.mkdir()
-        result = subprocess.run(['/bin/bash', '--noprofile', '--norc', '-c', cmd],
-                                env={'LC_ALL':'C','PATH':'/usr/bin:/bin'}, cwd=folder,
-                                timeout=4, capture_output=True, text=True)
-        src.append(f'check({n},{json.dumps(cmd)},{result.returncode},{json.dumps(result.stdout)})')
-    src.append('assert(count==0,count.." shell differences\\n"..table.concat(errors,"\\n"))')
-    script = d / 'compare.lua'
-    script.write_text('\n'.join(src))
-    subprocess.run([runner, d, script], check=True, timeout=180,
-                   env=dict(os.environ, MOC_NO_SHELL='1'))
-    print(f'{len(cases)} comparisons passed')
+bash_cases = {cmd for cmd in cases if any(x in cmd for x in
+              ('<<<', 'a{b,c}', '//a/', '((', '[[', 'type -t'))}
+cases.extend(['echo -e x', "echo 'a\\tb'", 'echo {a,b}', '[ x == y ]',
+              'ls /no/such', 'cat < missing', 'echo "abc', 'echo x |',
+              'seq -s : -w 8 12', 'true | xargs echo'])
+for source in ['seq 12', 'seq 7 -1 1', 'seq -w 15', "printf 'a:b\\na:a\\nb:c\\n'",
+               "printf 'x y\\nx z\\n'", "printf 'a\\na\\nb\\n'", 'seq 0 2 20',
+               "printf '1:0\\n2:3\\n'", "printf 'ABC\\nabc\\n'", "printf 'a\\n\\nb\\n'"]:
+    for transform in ['sort', 'sort -r', 'uniq -c', 'tr a-z A-Z', 'tr -d 1',
+                      'cut -c1', 'cut --complement -c2', "sed '2d'", "sed -n '1~2p'",
+                      'grep -v b', 'rev', 'tail -3', 'head -4']:
+        for sink in ['wc', 'wc -c', 'wc -w', 'wc -l', 'head -1', 'tail -2',
+                     'sort -u', 'uniq', 'tr -s " "', 'cat']:
+            cases.append(f'{source} | {transform} | {sink}')
+
+
+def generated():
+    rng = random.Random(72189)
+    seen = set()
+    while len(seen) < 20000:
+        value = rng.choice(['a b', '', '1:2', '  x  ', 'abc', 'a/b', 'a-a', 'A B C', '0'])
+        words = rng.choices(['"$x"', '$x', '"${x:-z}"', "'$x'", '"a $x"', '"${#x}"',
+                             '"${x}z"', '"$x:$x"', '"a b"', '""'], k=rng.randint(1, 4))
+        pipes = rng.sample(['cat', 'tr a-z A-Z', 'head -2', 'wc -c', 'grep -v z',
+                            'cut -c1-3', 'rev', "sed 's/a/b/g'"], rng.randint(1, 2))
+        cmd = f"x={shlex.quote(value)}; printf '<%s>\\n' " + ' '.join(words) + ' | ' + ' | '.join(pipes)
+        if cmd not in seen:
+            seen.add(cmd)
+            yield cmd
+
+
+def quoted(data):
+    return '"' + ''.join(chr(b) if 32 <= b < 127 and b not in (34, 92)
+                         else f'\\{b:03d}' for b in data) + '"'
+
+
+def compare(batch):
+    with tempfile.TemporaryDirectory() as tmp:
+        d = Path(tmp)
+        src = [r'''
+os.setenv("MOC_NO_SHELL","1")
+os.setenv("PATH","/nonexistent")
+local base=file.currentdir()
+local function check(n,cmd,rc,expected,stderr)
+  local path=base.."/case"..n
+  file.mkdir_p(path) assert(lfs.chdir(path))
+  local _,_,code,out,err=os.run(cmd)
+  assert(lfs.chdir(base))
+  err=err:gsub("^/bin/",""):gsub("%s+"," "):gsub(" $","")
+  if code~=rc or out~=expected or err~=stderr then
+    assert(file.writes(base.."/fail"..n, ("%d %q %q vs %d %q %q"):format(code,out,err,rc,expected,stderr)))
+  end
+end''']
+        for n, cmd in enumerate(batch):
+            folder = d / f'ref{n}'
+            folder.mkdir()
+            bash = cmd in bash_cases
+            result = subprocess.run(['/bin/bash' if bash else '/bin/sh', '-c', cmd],
+                                    env={'LC_ALL':'C','PATH':'/usr/bin:/bin'}, cwd=folder,
+                                    timeout=4, capture_output=True)
+            actual = 'bash -c ' + shlex.quote(cmd) if bash else cmd
+            err = b' '.join(re.sub(rb'^/bin/', b'', result.stderr).split())
+            src.append(f'check({n},{quoted(actual.encode())},{result.returncode},'
+                       f'{quoted(result.stdout)},{quoted(err)})')
+        scripts = []
+        for i in range(1, len(src), 500):
+            script = d / f'compare{i}.lua'
+            script.write_text('\n'.join([src[0], *src[i:i+500],
+                                         f'assert(file.writes(base.."/done{i}", "ok"))']))
+            assert script.stat().st_size < 262143
+            scripts.append(script)
+        result = subprocess.run([engine, d, *scripts], timeout=300, capture_output=True,
+                                env=dict(os.environ, MOC_NO_SHELL='1'))
+        if result.returncode or b'HANDBOOK OK' not in result.stdout:
+            raise RuntimeError(result.stdout[-1000:], result.stderr[-1000:])
+        if len(list(d.glob('done*'))) != len(scripts):
+            raise RuntimeError('Host skipped one or more batches')
+        return [(batch[int(p.name[4:])], p.read_text()) for p in sorted(d.glob('fail*'))]
+
+
+def shrink(cmd):
+    # Remove whole pipeline stages, then individual expansion arguments.
+    while True:
+        pieces = cmd.split(' | ')
+        trials = [' | '.join(pieces[:i]+pieces[i+1:]) for i in range(1,len(pieces))]
+        for match in re.finditer(r""" ("[^"]*"|'[^']*'|\$x)""", pieces[0]):
+            if match.start() > cmd.index('\\n'):
+                trials.append(cmd[:match.start()]+cmd[match.end():])
+        failures = compare(trials) if trials else []
+        if not failures:
+            return cmd
+        cmd = failures[0][0]
+
+
+with tempfile.TemporaryDirectory() as binaries:
+    engine = shutil.copy(runner, binaries)
+    for name, suite in [('fixed', cases), ('random', list(generated()))]:
+        failures = []
+        for i in range(0,len(suite),5000):
+            failures.extend(compare(suite[i:i+5000]))
+        print(name, len(suite), 'differences', len(failures), flush=True)
+        for failure in failures[:8]:
+            print(failure, flush=True)
+        if name == 'fixed':
+            failed = bool(failures)
+        elif failures:
+            print('Reduced example', shrink(failures[0][0]))
+            failed = True
+    sys.exit(int(failed))

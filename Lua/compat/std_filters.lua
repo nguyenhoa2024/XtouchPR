@@ -1,6 +1,6 @@
 local C,N,opts,each,lines,tick,left=...
 local function chars(s)
-  local classes={lower='a-z',upper='A-Z',digit='0-9',space=' \t\n\r\v\f',alpha='a-zA-Z',alnum='a-zA-Z0-9'}
+  local classes={blank=' \t',xdigit='0-9A-Fa-f',cntrl='\0-\31\127',graph='!-~',print=' -~',punct='!-/:-@[-`{-~',lower='a-z',upper='A-Z',digit='0-9',space=' \t\n\r\v\f',alpha='a-zA-Z',alnum='a-zA-Z0-9'}
   return (s:gsub('%[:(%a+):%]',classes):gsub('\\([0-7][0-7]?[0-7]?)',function(x) return string.char(tonumber(x,8)%256) end)
     :gsub('\\(.)',{n='\n',r='\r',t='\t'}):gsub('(.)%-(.)',function(x,y)
       local t={}
@@ -58,7 +58,9 @@ C.cut=function(_,argv,input,out,err)
         local t,n={},0
         for v in (f.f and line..d or line):gmatch(f.f and '(.-)'..d:gsub('%W','%%%0') or '.') do
           n=n+1
-          for _,r in ipairs(ranges) do if n>=r[1] and n<=r[2] then t[#t+1]=v break end end
+          local selected=false
+          for _,r in ipairs(ranges) do if n>=r[1] and n<=r[2] then selected=true break end end
+          if selected~=not not f.complement then t[#t+1]=v end
         end
         out(table.concat(t,f.f and d or '')..'\n')
       end
@@ -208,10 +210,24 @@ C.stat=function(_,argv,_,out,err)
     else
       local mode=0
       for i=1,9 do mode=mode*2+(v.permissions:sub(i,i)=='-' and 0 or 1) end
-      local fmt=f.f or f.c or '%n %s'
-      out(fmt:gsub('%%([%%a-zA-Z])',{['%']='%',z=v.size,s=v.size,N=p,n=p,i=v.ino,u=v.uid,g=v.gid,
-        m=v.modification,Y=v.modification,X=v.access,Z=v.change,a=('%o'):format(mode),Sp=v.permissions,
-        F=v.mode,l=v.nlink,h=v.nlink})..'\n')
+      local function stamp(t) return os.date('%Y-%m-%d %H:%M:%S',t)..'.000000000 '..os.date('%z',t) end
+      local bits=({file=0x8000,directory=0x4000,link=0xa000,socket=0xc000})[v.mode] or 0
+      local fields={['%']='%',s=v.size,n=p,N="'"..p.."'",i=v.ino,u=v.uid,g=v.gid,
+        U=({[0]='root',[501]='mobile'})[v.uid] or 'UNKNOWN',G=({[0]='wheel',[501]='mobile'})[v.gid] or 'UNKNOWN',
+        Y=v.modification,X=v.access,Z=v.change,a=('%o'):format(mode),f=('%x'):format(bits+mode),
+        A=(({directory='d',link='l',socket='s'})[v.mode] or '-')..v.permissions,
+        F=v.mode=='file' and (v.size==0 and 'regular empty file' or 'regular file') or v.mode=='link' and 'symbolic link' or v.mode,
+        h=v.nlink,b=v.blocks or 0,B=512,o=v.blksize or 4096,d=v.dev,D=('%x'):format(v.dev),w='-',W=0,
+        x=stamp(v.access),y=stamp(v.modification),z=stamp(v.change)}
+      local fmt=f.f or f.c
+      if f.f then fields.N=p fields.z=v.size fields.m=v.modification fields.l=v.nlink end
+      if not fmt then
+        fmt=('  File: %%n\n  Size: %-10s\tBlocks: %-10s IO Block: %-6s %%F\nDevice: %%d\tInode: %-10s  Links: %%h\nAccess: (%%04a/%%A)  Uid: (%%5u/%%8U)   Gid: (%%5g/%%8G)\nAccess: %%x\nModify: %%y\nChange: %%z\n Birth: %%w'):format(v.size,fields.b,fields.o,v.ino)
+      end
+      out(fmt:gsub('%%(%d*)([%%a-zA-Z])',function(width,c)
+        local value=tostring(fields[c] or '?')
+        return string.rep(width:sub(1,1)=='0' and '0' or ' ',math.min(4096,tonumber(width) or 0)-#value)..value
+      end)..'\n')
     end
   end
   return code
