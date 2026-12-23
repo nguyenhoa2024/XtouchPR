@@ -532,6 +532,20 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     #endif
 }
 
+/// The composited display with only the rows `top`…`bottom` of the upright screen converted (the rest of the buffer is undefined), always opaque. != 0: the engine asks moc_host_capture.
+@_cdecl("moc_host_capture_rows")
+func moc_host_capture_rows(_ top: Int32, _ bottom: Int32, _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
+                           _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
+    #if os(iOS)
+    var nw = 0.0, nh = 0.0
+    guard let out, ScreenBroadcast.state != .live, moc_host_screen_size(&nw, &nh) == 0 else { return 1 }
+    w?.pointee = Int32(nw); h?.pointee = Int32(nh)
+    return moc_sys_screen_rows(Int32(nw), Int32(nh), top, bottom, out)
+    #else
+    return 1
+    #endif
+}
+
 // Chụp khung hình -> buffer RGBA8888 do malloc (engine tự free()).
 // Bản này chụp CỬA SỔ CỦA MOC (được nền tảng cho phép). Chụp TOÀN MÀN HÌNH (app khác)
 // cần quyền/entitlement riêng — xem docs/PERMISSIONS.md.

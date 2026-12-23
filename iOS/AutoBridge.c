@@ -65,6 +65,7 @@ extern int  moc_hid_show_pose(int on) __attribute__((weak));                    
 extern void moc_host_pose_touch(int phase, int finger, double x, double y) __attribute__((weak)); // báo điểm chạm cho overlay
 /* HID.c (iOS): 1 nếu client HID resolve được (cần entitlement); tên phím có hỗ trợ không. Linux: NULL. */
 extern int  moc_hid_available(void) __attribute__((weak));
+extern void moc_hid_prepare(void) __attribute__((weak));                         // makes the HID client ready on a thread of its own; returns at once
 extern int  moc_hid_key_known(const char *name) __attribute__((weak));
 /* ---- Permission Manager (thống nhất) — host: iOS/PermissionManager.swift (weak -> NULL trên Linux).
    Trả quyền RUNTIME: user-permission qua authorization-status API chính thức; entitlement qua
@@ -105,6 +106,8 @@ static int stop_error(lua_State *L){
 extern int  moc_host_screen_size(double *w, double *h);                 // 0 nếu OK
 // Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
+/* The same picture, opaque, but only the rows top..bottom of the upright screen are filled in; the rest of the buffer is undefined. != 0: use moc_host_capture. */
+extern int  moc_host_capture_rows(int top, int bottom, int *w, int *h, unsigned char **rgba) __attribute__((weak));
 extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
 // max_bytes: trần byte RGBA (w*h*4) host được phép cấp phát/vẽ. Host PHẢI kiểm kích thước
 // nguồn trước khi vẽ và trả !=0 nếu vượt (tránh dựng bitmap khổng lồ rồi mới báo lỗi). 0 = không giới hạn.
@@ -349,13 +352,13 @@ static void phys_to_orien(int o, double pw, double ph, double x, double y, doubl
     default: *lx = x; *ly = y; break;
     }
 }
-/* src (w x h, orientation 0) seen in orientation o. dst: h x w for 1 and 2. 1 = stopped. */
-static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
-    int W=o==1||o==2?h:w, H=o==1||o==2?w:h;
-    for(int top=0;top<H;top+=64){                                            /* small tiles: the source is read down its columns */
+/* src (w x h, orientation 0) seen in orientation o: the area L,T..R,B (inclusive) of the result. dst: h x w for 1 and 2. 1 = stopped. */
+static int turn_area(uint32_t *dst, const uint32_t *src, int w, int h, int o, int L, int T, int R, int B){
+    int W=o==1||o==2?h:w;
+    for(int top=T;top<=B;top+=64){                                           /* small tiles: the source is read down its columns */
         if(stop_now()) return 1;
-        int bottom=top+64<H?top+64:H;
-        for(int left=0;left<W;left+=64){ int right=left+64<W?left+64:W;
+        int bottom=top+64<B+1?top+64:B+1;
+        for(int left=L;left<=R;left+=64){ int right=left+64<R+1?left+64:R+1;
             for(int y=top;y<bottom;y++){ uint32_t *d=dst+(size_t)y*(size_t)W+left; const uint32_t *s; ptrdiff_t step;
                 if(o==1){ s=src+(size_t)left*(size_t)w+(w-1-y); step=w; }
                 else if(o==2){ s=src+(size_t)(h-1-left)*(size_t)w+y; step=-(ptrdiff_t)w; }
@@ -365,10 +368,30 @@ static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
     }
     return 0;
 }
+static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){ int side=o==1||o==2; return turn_area(dst,src,w,h,o,0,0,(side?h:w)-1,(side?w:h)-1); }
+/* A picture for this one call: the area l,t..r,b (current coordinate system, cut to the screen) is filled in, the rest of gFrame is undefined. 0 = not possible, take the whole one. */
+static int part_frame(int l, int t, int r, int b){
+    double sw=0, sh=0; if(gClosing || !moc_host_capture_rows || moc_host_screen_size(&sw,&sh) || sw < 1 || sh < 1 || sw > 32768 || sh > 32768) return 0;
+    int pw=(int)sw, ph=(int)sh, side=gOrien==1||gOrien==2, W=side?ph:pw, H=side?pw:ph, w=0, h=0; unsigned char *p=NULL;
+    if(l<0) l=0;
+    if(t<0) t=0;
+    if(r>=W) r=W-1;
+    if(b>=H) b=H-1;
+    if(l>r || t>b) l=t=r=b=0;                                                /* nothing of it is on the screen */
+    int from=gOrien==0?t:gOrien==1?l:gOrien==2?ph-1-r:ph-1-b, to=gOrien==0?b:gOrien==1?r:gOrien==2?ph-1-l:ph-1-t;
+    if(moc_host_capture_rows(from,to,&w,&h,&p) || !p || w!=pw || h!=ph){ free(p); return 0; }
+    if(gOrien){
+        unsigned char *d=malloc((size_t)w*(size_t)h*4);
+        if(!d || turn_area((uint32_t*)(void*)d,(const uint32_t*)(void*)p,w,h,gOrien,l,t,r,b)){ free(p); free(d); return 0; }
+        free(p); p=d;
+    }
+    free_frame(); gFrame=p; gFW=W; gFH=H; return 1;
+}
 static int ensure_frame(void){
     if(gClosing) return 0;                 /* __gc lúc đóng không được chụp khung mới (R5-02) */
     if(gFrame && gKeep) return 1;
     int w = 0, h = 0; unsigned char *b = NULL;
+    if(part_frame(0,0,INT_MAX,INT_MAX)) return 1;                           /* known to be opaque: no pixel has to be looked at again */
     if(moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0){ if(b) free(b); return 0; }
     if(gOrien){
         int lw = (gOrien==1||gOrien==2) ? h : w, lh = (gOrien==1||gOrien==2) ? w : h;
@@ -809,10 +832,11 @@ static int l_screen_color(lua_State *L){
     lua_pushinteger(L,r); lua_pushinteger(L,g); lua_pushinteger(L,b); return 3;
 }
 /* Colour of one point, black outside the screen (observed on the original, for is_colors as well). */
+static int area_frame(int l, int t, int r, int b){ return (!gKeep && part_frame(l,t,r,b)) || ensure_frame(); }
 static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
     double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
-    if(!ensure_frame()) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
+    if(!area_frame(x,y,x,y)) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
     return 0;
 }
@@ -901,7 +925,11 @@ static int color_is(lua_State *L,int a){                                    /* s
     int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
-    if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+    if(!im){
+        int area[4]={INT_MAX,INT_MAX,0,0};
+        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,gScaleX),scaled(r[i].y,gScaleY)}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
+        if(!area_frame(area[0],area[1],area[2],area[3])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+    }
     int w=im?im->w:gFW,h=im?im->h:gFH,bad=0; const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
     for(size_t i=0;i<n && bad<=miss;i++){
         int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
@@ -935,15 +963,23 @@ static int color_find(lua_State *L,int a){                                  /* s
         for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
     }
     Img *im=a==2?check_img(L,1):NULL;
-    if(!im && !ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
-    int w=im?im->w:gFW, h=im?im->h:gFH, at=offsets?a+1:a+2, v[4];
-    for(int k=0;k<4;k++){
-        lua_Integer z=luaL_optinteger(L,at+k,k==2?w-1:k==3?h-1:0); if(z<0) z=z<-1000000000?1000000000:-z;        /* negative limits count as positive */
-        v[k]=!im && !lua_isnoneornil(L,at+k)?scaled((double)z,k&1?gScaleY:gScaleX):z>1000000000?1000000000:(int)z;
+    int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;
+    if(!im && !gKeep){ double W=0,H=0; if(!logical_size(&W,&H)){ w=(int)W; h=(int)H; } }
+    for(;;){
+        if(!known && (w<1 || h<1)){ if(!ensure_frame()) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)"); w=gFW; h=gFH; known=1; }
+        for(int k=0;k<4;k++){
+            lua_Integer z=luaL_optinteger(L,at+k,k==2?w-1:k==3?h-1:0); if(z<0) z=z<-1000000000?1000000000:-z;        /* negative limits count as positive */
+            v[k]=!im && !lua_isnoneornil(L,at+k)?scaled((double)z,k&1?gScaleY:gScaleX):z>1000000000?1000000000:(int)z;
+        }
+        if(!v[0] && !v[1] && !v[2] && !v[3]){ v[2]=w-1; v[3]=h-1; }
+        if(v[2]>=w) v[2]=w-1;
+        if(v[3]>=h) v[3]=h-1;
+        if(known) break;
+        int lo[2]={0,0}, hi[2]={0,0}; for(size_t i=0;i<n;i++){ if(r[i].x<lo[0]) lo[0]=r[i].x; if(r[i].x>hi[0]) hi[0]=r[i].x; if(r[i].y<lo[1]) lo[1]=r[i].y; if(r[i].y>hi[1]) hi[1]=r[i].y; }
+        if(!area_frame(v[0]+lo[0],v[1]+lo[1],v[2]+hi[0],v[3]+hi[1])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
+        if(gFW==w && gFH==h) break;
+        w=h=0;                                                               /* a picture of another size than the screen: the limits again, for it */
     }
-    if(!v[0] && !v[1] && !v[2] && !v[3]){ v[2]=w-1; v[3]=h-1; }
-    if(v[2]>=w) v[2]=w-1;
-    if(v[3]>=h) v[3]=h-1;
     const unsigned char *buf=im?img_search_pixels(L,im,v[1],v[3]):gFrame; if(im) w=im->w, h=im->h;
     if(!order && exact) order=2;                                             /* default order: row by row; a list of points with a common tolerance or with offsets: in rounds */
     CfHits hits={NULL,0,0}; OwnBox *own=ownbox_new(L);
@@ -3560,8 +3596,12 @@ static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, d
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     int all=1; for(int k=1;k<=4;k++) if(!lua_isnoneornil(L,k) && lua_tonumber(L,k)!=0) all=0;
     if(all) lua_settop(L,0);
-    if(!ensure_frame()) return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
-    int v[4]; img_region(L,1,gFW,gFH,0,gScaleX,gScaleY,v);
+    int v[4], ready=0; double W=0, H=0;
+    if(!all && !gKeep && !logical_size(&W,&H) && W>=1 && H>=1){ img_region(L,1,(int)W,(int)H,0,gScaleX,gScaleY,v); ready=area_frame(v[0],v[1],v[2],v[3]) && gFW==(int)W && gFH==(int)H; }
+    if(!ready){
+        if(!ensure_frame()) return luaL_error(L,"screen.image: chụp màn hình chưa khả dụng (cần quyền)");
+        img_region(L,1,gFW,gFH,0,gScaleX,gScaleY,v);
+    }
     int w=v[2]-v[0]+1, h=v[3]-v[1]+1;
     if(img_check_dims(L,w,h)) return 2;
     if(all && !gKeep){                                                       /* nobody else needs this frame: the image takes it over */
@@ -7436,6 +7476,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     home_sync();
     g_restart_target[0] = 0;
     out[0]=0;
+    if(moc_hid_prepare) moc_hid_prepare();
     if(strlen(code) > 262144){ snprintf(out,capacity,"Script quá dài"); return 1; }
     Mem mem = {0, (size_t)256*1024*1024};
     lua_State *L = lua_newstate(mem_alloc, &mem);

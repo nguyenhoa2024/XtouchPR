@@ -19,6 +19,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <pthread.h>
+#include <stdatomic.h>
 
 /* Khai báo host hook dùng trong file này (định nghĩa ở Automation.swift / stub test). */
 extern int moc_host_screen_size(double *w, double *h);
@@ -52,7 +53,6 @@ static fn_append        p_append;
 static fn_dispatch      p_dispatch;
 static fn_keyboard      p_keyboard;
 static IOHIDEventSystemClientRef gClient;
-static int gResolved;
 
 /* Sending waits a millisecond or two for backboardd. The script does not: one queue of its own keeps the order, the time of an event is that of its creation. */
 #if __has_include(<dispatch/dispatch.h>)
@@ -71,19 +71,17 @@ static void send_event(IOHIDEventRef e) { p_dispatch(gClient, e); CFRelease(e); 
 void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure);
 int moc_hid_type(const char *utf8, int shift_ms);
 
-static int resolve(void) {
-    if (gResolved) return gClient != 0;
-    gResolved = 1;
+static void find_all(void) {
     p_create   = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
     p_digit    = (fn_digitizer)dlsym(RTLD_DEFAULT, "IOHIDEventCreateDigitizerEvent");
     p_finger   = (fn_finger)dlsym(RTLD_DEFAULT, "IOHIDEventCreateDigitizerFingerEvent");
     p_append   = (fn_append)dlsym(RTLD_DEFAULT, "IOHIDEventAppendEvent");
     p_dispatch = (fn_dispatch)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientDispatchEvent");
     p_keyboard = (fn_keyboard)dlsym(RTLD_DEFAULT, "IOHIDEventCreateKeyboardEvent");
-    if (!p_create || !p_digit || !p_finger || !p_append || !p_dispatch) return 0;
-    gClient = p_create(kCFAllocatorDefault);
-    return gClient != 0;
+    if (p_create && p_digit && p_finger && p_append && p_dispatch) gClient = p_create(kCFAllocatorDefault);
 }
+/* Asked by the script, by the web page and by the settings, each on a thread of its own: whoever comes second waits for the answer. */
+static int resolve(void) { static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, find_all); return gClient != 0; }
 
 void moc_hid_touch(int phase, int finger, double px, double py) { moc_hid_touch_force(phase, finger, px, py, 1.0); }
 // pressure: 1.0 = chạm thường; touch:press / touch.move(…, lực) gửi giá trị lớn hơn (chỉ có nghĩa trên máy có 3D Touch).
@@ -116,18 +114,33 @@ typedef struct { int phase, finger; double x, y, pressure; } FingerChange;      
 static struct { int on; double x, y, pressure; } gHeld[32];
 static FingerChange gHand[32]; static int gHandN, gHandOpen;
 static double gAccuracy;
-static uint64_t gSent[64]; static unsigned gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
+static _Atomic uint64_t gSent[64]; static atomic_uint gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
 static pthread_mutex_t gTouchLock = PTHREAD_MUTEX_INITIALIZER;
 
+static fn_set_int set_int; static fn_set_float set_float; static fn_set_sender set_sender;
+static void find_setters(void) {                                                             /* under gTouchLock */
+    if (set_int) return;
+    set_float = (fn_set_float)dlsym(RTLD_DEFAULT, "IOHIDEventSetFloatValue");
+    set_sender = (fn_set_sender)dlsym(RTLD_DEFAULT, "IOHIDEventSetSenderID");
+    set_int = (fn_set_int)dlsym(RTLD_DEFAULT, "IOHIDEventSetIntegerValue");
+}
+/* The first touch would wait some milliseconds for the client and the list of input devices: a thread asks for them when the first script starts. */
+static void *prepare(void *unused) {
+    (void)unused;
+    pthread_mutex_lock(&gTouchLock);
+    if (resolve()) { find_setters(); (void)touch_sender(); }
+    pthread_mutex_unlock(&gTouchLock);
+    return NULL;
+}
+void moc_hid_prepare(void) {
+    static atomic_flag asked = ATOMIC_FLAG_INIT; pthread_t t;
+    if (!atomic_flag_test_and_set(&asked) && !pthread_create(&t, NULL, prepare, NULL)) pthread_detach(t);
+}
+
 static void send_hand(const FingerChange *change, int n) {
-    static fn_set_int set_int; static fn_set_float set_float; static fn_set_sender set_sender;
     double w = 0, h = 0;
     if (n <= 0 || moc_host_screen_size(&w, &h) || w <= 0 || h <= 0 || !resolve()) return;
-    if (!set_int) {
-        set_int = (fn_set_int)dlsym(RTLD_DEFAULT, "IOHIDEventSetIntegerValue");
-        set_float = (fn_set_float)dlsym(RTLD_DEFAULT, "IOHIDEventSetFloatValue");
-        set_sender = (fn_set_sender)dlsym(RTLD_DEFAULT, "IOHIDEventSetSenderID");
-    }
+    find_setters();
     uint32_t mask = 0; int touching = 0, landed = 0;
     for (int i = 0; i < n; i++) {
         const FingerChange *c = &change[i];

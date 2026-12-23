@@ -316,6 +316,9 @@ cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.
 # Stop reaches every waiting call of Lua/compat/std*, a script leaves environment, signals, limits, folder and children as they were, and ending "the process" ends the script only.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/stdstop.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stdstop"
 mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "STDSTOP OK"
+# Pictures of which only the needed rows are converted give the same answers as whole ones (4000 random calls, every orientation and scale).
+cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null
+"$dir/screenrows" | tail -1 | grep -q "SCREENROWS OK"
 # Finalizers written in Lua never run inside a native function; a memory error of Lua at any point leaves no file open and no leak; Stop ends a read without an end.
 cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
 mkdir -p "$dir/borrowed.d"; "$dir/borrowed" "$dir/borrowed.d" "$PWD"/tests/borrowed/*.lua | tail -1 | grep -q "BORROWED OK"

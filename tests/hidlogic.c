@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdatomic.h>
+#include <unistd.h>
 
 typedef const void *CFAllocatorRef;
 typedef const void *CFTypeRef;
@@ -15,6 +17,7 @@ CFAllocatorRef kCFAllocatorDefault = 0;
 uint64_t mach_absolute_time(void){ return 1; }
 
 int moc_hid_available(void);
+void moc_hid_prepare(void);
 int moc_hid_key_known(const char *name);
 int moc_hid_send_text(const char *utf8);
 void moc_hid_key(const char *name, int down);
@@ -38,7 +41,7 @@ void CFRelease(CFTypeRef p){ (void)p; }
 
 int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; }
 
-void *IOHIDEventSystemClientCreate(CFAllocatorRef a){ (void)a; static int c; return &c; }
+static atomic_int clients; void *IOHIDEventSystemClientCreate(CFAllocatorRef a){ (void)a; static int c; usleep(100000); clients++; return &c; }
 void *IOHIDEventCreateDigitizerEvent(CFAllocatorRef a, uint64_t t, uint32_t tt, uint32_t idx, uint32_t id,
     uint32_t mask, uint32_t bm, double x, double y, double z, double p, double tw, boolean_t r, boolean_t to, uint32_t o){
     (void)a;(void)t;(void)tt;(void)idx;(void)id;(void)bm;(void)z;(void)p;(void)tw;(void)r;(void)o;
@@ -82,7 +85,8 @@ long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (f
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 static void on_volume(int usage, int down){ size_t l = strlen(volume); snprintf(volume + l, sizeof volume - l, "%X%c", usage, down ? '+' : '-'); }
 int main(void){
-    CHECK(moc_hid_available() == 1, "available");
+    moc_hid_prepare(); moc_hid_prepare(); usleep(20000);                       /* a thread makes the client; whoever asks meanwhile waits for it instead of hearing "not available" */
+    CHECK(moc_hid_available() == 1 && clients == 1, "available");
     CHECK(moc_hid_key_known("HOMEBUTTON") == 1 && moc_hid_key_known("homebutton") == 1, "HOMEBUTTON");
     CHECK(moc_hid_key_known("VOLUMEUP") == 1 && moc_hid_key_known("VOLUMEDOWN") == 1, "VOLUME");
     CHECK(moc_hid_key_known("#12:64") == 1, "numeric");
