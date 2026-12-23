@@ -159,7 +159,18 @@ add(file, 'mkdir_p', function(p, uid, gid, mode)
   if not m or m < 0 or m > 4095 then return false, 'quyền không hợp lệ' end
   return P.mkdir_p(p, m, math.tointeger(tonumber(uid)), math.tointeger(tonumber(gid)))                 -- owner and rights of the folders it makes
 end)
-function sys.mkdir_p(p) return file.mkdir_p(p) end                                                  -- 0777 as documented; an existing regular file is an error
+-- 0777 as documented; an existing regular file is an error. The reason is the description of an NSError, as in the original.
+function sys.mkdir_p(...)
+  local p = ... if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then error(("bad argument #1 to 'sys.mkdir_p' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end
+  local ok, e = file.mkdir_p(p) if ok then return ok end if p == '' then return false, 'Error Domain=NSCocoaErrorDomain Code=512 "The file “” couldn’t be saved." UserInfo={NSFilePath=}' end
+  local at = p for i in p:gmatch('()/') do local up = p:sub(1, i - 1) local kind = up ~= '' and lfs.attributes(up, 'mode') if kind and kind ~= 'directory' then at = up break end end      -- the part that is no folder
+  local no = ({ ['Operation not permitted'] = 1, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Read-only file system'] = 30 })[e] or 2
+  local name, folder = at:match('([^/]*)/*$'), at:gsub('/*[^/]*/*$', ''):match('([^/]*)$')
+  local code, words = 512, ('The file “%s” couldn’t be saved in the folder “%s”.'):format(name, folder)
+  if no == 17 then code, words = 516, words:sub(1, -2) .. ' because a file with the same name already exists.' elseif no == 30 then code, words = 642, ('You can’t save the file “%s” because the volume “%s” is read only.'):format(name, folder)
+  elseif no == 1 or no == 13 then code, words = 513, ('You don’t have permission to save the file “%s” in the folder “%s”.'):format(name, folder) end
+  return false, ('Error Domain=NSCocoaErrorDomain Code=%d "%s" UserInfo={NSFilePath=%s, NSUnderlyingError=0x0 {Error Domain=NSPOSIXErrorDomain Code=%d "%s"}}'):format(code, words, at, no, e)
+end
 
 -- Sao chép, di chuyển, xoá cả cây. Liên kết được chép thành liên kết, không đi theo; đích là ĐÚNG đường dẫn cuối, không phải "thư mục chứa".
 local link_info, fs = lfs.symlinkattributes, {}
@@ -305,7 +316,7 @@ local function walk(dir)                                                   -- li
   local out = {} for _, x in ipairs(all) do local t = x[2] & 0xF000 if t == 0x4000 then out[#out + 1] = { false, x[1] .. '/' } elseif t == 0x8000 then out[#out + 1] = { dir .. '/' .. x[1], x[1] } end end return out
 end
 add(file, 'zip', function(target, list, password)
-  if type(target) ~= 'string' or target == '' then return false, 'đường dẫn zip không hợp lệ' end
+  if type(target) ~= 'string' then error(("bad argument #1(zip_path) to 'file.zip' (string expected, got %s)"):format(target == nil and list == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'Failed to open .zip' end
   if type(list) ~= 'string' and type(list) ~= 'table' then error(("bad argument #2(files_path) to 'file.zip' (string.table expected, got %s)"):format(list == nil and 'no value' or type(list)), 2) end
   -- a path: the file, or the folder with its name; a list: paths or { path, name in the archive }. What does not exist is left out.
   local all = {} for i, e in ipairs(type(list) == 'string' and { list } or list) do
@@ -330,9 +341,10 @@ add(file, 'zip', function(target, list, password)
   return true
 end)
 add(file, 'unzip', function(source, target, password)
-  if type(source) ~= 'string' or type(target) ~= 'string' or target == '' then return false, 'đường dẫn không hợp lệ' end
+  if type(source) ~= 'string' then error(("bad argument #1(zip_path) to 'file.unzip' (string expected, got %s)"):format(source == nil and target == nil and 'no value' or type(source)), 2) end
+  if type(target) ~= 'string' then error(("bad argument #2(dst_path) to 'file.unzip' (string expected, got %s)"):format(target == nil and password == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'đường dẫn không hợp lệ' end
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
-  local z, err = zip.open(source, zip.RDONLY, password) if not z then return false, err end
+  local z = zip.open(source, zip.RDONLY, password) if not z then return false, 'Error Domain=SSZipArchiveErrorDomain Code=-1 "failed to open zip file" UserInfo={NSLocalizedDescription=failed to open zip file}' end
   local made, why = P.mkdir_p(target, 493) if not made then z:close() return false, why end
   local ok, a, b = pcall(z.extract, z, target, 493) z:close()                                           -- 0755 như tài liệu
   if not ok then return false, tostring(a) end if not a then return false, tostring(b) end
@@ -540,6 +552,7 @@ do
   end
   local rnd = sys.rnd function sys.rnd(...) if select('#', ...) == 0 then return P.random32() end return rnd(...) end
   function sys.net_time(timeout, limit)                                                                 -- giây Unix, 0 khi không lấy được
+    if timeout ~= nil and not tonumber(timeout) and not (type(timeout) == 'string' and timeout:find('://', 1, true)) then error(("bad argument #1 to 'sys.net_time' (opt.number expected, got %s)"):format(type(timeout)), 2) end
     local url = 'https://www.apple.com' if type(timeout) == 'string' then url, timeout = timeout, limit end
     local code, head = http.head(url, timeout == nil and 2 or timeout) if code == -1 or not head then return 0 end
     for k, v in pairs(json.decode(head) or {}) do if tostring(k):lower() == 'date' then return sys.parse_http_date(tostring(v)) or 0 end end
@@ -576,7 +589,7 @@ IS_TROLLSTORE_EDITION = P.trollstore == true XXT_IS_TROLLSTORE_EDITION = IS_TROL
 
 -- ---------- sys / screen / môi trường ----------
 get_elapsed_ms = get_elapsed_ms or P.elapsed                                                        -- không tính thời gian tạm dừng
-jbroot = jbroot or function(p) return p end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
+jbroot = jbroot or function(p) if p == nil then return '/' end if type(p) ~= 'string' and type(p) ~= 'number' then error(("bad argument #1 to 'jbroot' (string expected, got %s)"):format(type(p)), 2) end return tostring(p) end                                                         -- như bản TrollStore của XXTouch: trả nguyên đường dẫn
 rootfs = rootfs or function(p) return p end
 add(screen, 'unrotate_xy', function(x, y, orien)
   x, y, orien = tonumber(x), tonumber(y), math.tointeger(tonumber(orien))
@@ -638,11 +651,13 @@ do
       body, mime = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
+    local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
     for k,v in pairs(o.headers or {}) do
-      if tostring(k):lower() ~= 'content-type' then headers[k] = v
+      local low = tostring(k):lower() if low == 'accept-language' then lang = nil end
+      if low ~= 'content-type' then headers[k] = v
       elseif not o.multipart then headers[k], mime = v, nil end
     end
-    if mime then headers['Content-Type'] = mime end
+    if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
     return raw and url or P.escape_url(url), headers, body
   end
   P.http_prepare = prepare
@@ -657,7 +672,7 @@ do
         local sent, total, received, expected = job:event()
         if sent then
           progress{count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
-                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=expected}
+                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected}
           job:ack(false)
         end
       end
@@ -671,8 +686,14 @@ do
     local out = {} for k, v in pairs(h) do out[#out+1] = '  ' .. quoted(k) .. ' : ' .. quoted(v) end
     return '{\n' .. table.concat(out, ',\n') .. '\n}'
   end
+  -- The original runs in English on every phone: the words of the system for its error numbers.
+  local WORDS = { ['-1'] = 'unknown error', ['-999'] = 'cancelled', ['-1000'] = 'bad URL', ['-1001'] = 'The request timed out.', ['-1002'] = 'unsupported URL', ['-1003'] = 'A server with the specified hostname could not be found.', ['-1004'] = 'Could not connect to the server.',
+    ['-1005'] = 'The network connection was lost.', ['-1006'] = 'The DNS lookup failed.', ['-1007'] = 'too many HTTP redirects', ['-1008'] = 'resource unavailable', ['-1009'] = 'The Internet connection appears to be offline.', ['-1011'] = 'There was a bad response from the server.',
+    ['-1014'] = 'zero byte resource', ['-1015'] = 'cannot decode raw data', ['-1016'] = 'cannot decode content data', ['-1017'] = 'cannot parse response', ['-1018'] = 'International roaming is currently off.', ['-1020'] = 'A data connection is not currently allowed.',
+    ['-1022'] = 'The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.', ['-1100'] = 'The requested URL was not found on this server.', ['-1102'] = 'You do not have permission to access the requested resource.',
+    ['-1200'] = 'An SSL error has occurred and a secure connection to the server cannot be made.', ['-1201'] = 'The certificate for this server has expired.', ['-1202'] = 'The certificate for this server is invalid.', ['-1203'] = 'The certificate for this server was signed by an unknown certifying authority.', ['-1204'] = 'The certificate for this server is not yet valid.' }
   function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
-    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = WORDS[no] or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
     return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
   end
   local function limited(v, name)                                                                 -- argument 2: seconds
@@ -692,6 +713,7 @@ do
       if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
+        if headers ~= nil and type(headers) ~= 'table' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table only
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
           return send(method, {url=url, headers=timeout, timeout=headers or 30}, false, true)
         elseif type(timeout) == 'string' and (method == 'POST' or method == 'PUT') then
@@ -724,20 +746,26 @@ function http.download(url, path, timeout, resume, callback, chunk)
   if type(timeout) == 'table' or (timeout == nil and type(resume) == 'number') then
     headers, timeout, resume = timeout, resume, false
   end
-  local job <close>, err = P.http('GET', P.escape_url(str(url, 1, 'http.download')), headers, nil,
-    timeout or 10, str(path, 2, 'http.download'), callback and 0 or nil, true, resume, chunk)
+  str(url, 1, 'http.download') str(path, 2, 'http.download') local have = resume and file.size(path)
+  local job <close>, err = P.http('GET', P.escape_url(url), headers, nil, timeout or 10, path, callback and 0 or nil, true, resume, chunk)
   if not job then return false, err end
   local function info(total, start, count, speed)
-    return {resource_size=total, start_pos=start, size_download=count, speed_download=speed}
+    return {resource_size=total, start_pos=start, size_download=count, speed_download=math.type(speed) == 'float' and speed < 1e18 and math.floor(speed) or 0}
   end
+  local stopped
   while not job:done() do
     if callback then
       local total, start, count, speed = job:event()
-      if total then job:ack(callback(info(total, start, count, speed)) == true) end
+      if total then stopped = callback(info(total, start, count, speed)) == true job:ack(stopped) end
     end
     sys.msleep(4)
   end
   local total, start, count, speed = P.http_result(job)
+  if stopped then return false, 'Failed writing received data to disk/application' end            -- ended by the callback; what has arrived stays in the file
+  if not total and math.type(have) == 'integer' and have > 0 and tostring(start):find('range', 1, true) then      -- nothing left to fetch
+    local code, h = http.head(url, timeout, headers) h = code == 200 and json.decode(h) if h then for k, v in pairs(h) do if k:lower() == 'content-length' and math.tointeger(tonumber(v)) == have then return true, info(have, have, 0, 0.0) end end end
+  end
+  if not total and tostring(start):find('tệp đích', 1, true) then local f, why = io.open(path, 'ab') if f then f:close() else return false, why end end
   if not total then                                                                               -- the wording of the original (libcurl)
     local no = tostring(start):match('%[(%-%d+)%]$') local t = { ['-1004'] = "Couldn't connect to server", ['-1003'] = "Couldn't resolve host name", ['-1001'] = 'Timeout was reached', ['-1005'] = 'Transferred a partial file', ['-1002'] = 'Unsupported protocol' }
     return false, t[no] or start
@@ -1272,15 +1300,19 @@ do
 end
 
 -- ---------- dialog / sys.alert / sys.input_box ----------
+local open_boxes = setmetatable({}, { __mode = 'k' })
 -- Hộp thoại chạy trên luồng của host; script chờ bằng sys.msleep nên tác vụ khác vẫn chạy, Dừng thì hộp thoại tự đóng.
 local function ask(kind, spec, network)
   local req, e = json.encode(spec) if not req then return nil, e end
   local job <close>, why = P.dialog(kind, req, network) if not job then return nil, why end
-  if not job:wait(20) then repeat sys.msleep(10) until job:done() end
+  local me = {} open_boxes[me] = kind == 'alert' or nil
+  if not job:wait(20) then repeat sys.msleep(10) until job:done() or me.closed end
+  open_boxes[me] = nil if me.closed and not job:done() then return { timed_out = true, texts = {} } end      -- sys.dismiss_alerts() of another task; leaving closes the box
   local raw, why2 = P.dialog_result(job) if not raw then return nil, why2 end
   local t = json.decode(raw, false) if type(t) ~= 'table' then return nil, 'hộp thoại: kết quả host không hợp lệ' end
   return t
 end
+function P.close_boxes() local n = 0 for b in next, open_boxes do b.closed = true n = n + 1 end return n end
 local function seconds(v, fn) if v == nil then return 0 end v = tonumber(v) if not v or not (v >= 0 and v <= 86400) then error(fn .. ': số giây tự đóng phải trong 0..86400', 3) end return v end
 local function buttons(t, fn)
   if type(t) ~= 'table' then return nil end if #t > 16 then error(fn .. ': tối đa 16 nút', 3) end
@@ -1317,7 +1349,7 @@ local function three(b0, b1, b2)
   return setmetatable(labels, json.array_mt), map
 end
 function sys.alert(message, timeout, title, b0, b1, b2)
-  if type(timeout) == 'string' and title == nil then timeout, title = 0, timeout end              -- dạng cũ của XtouchPR: (nội dung, tiêu đề)
+  if type(timeout) == 'string' and title == nil and not tonumber(timeout) then timeout, title = 0, timeout end              -- dạng cũ của XtouchPR: (nội dung, tiêu đề)
   timeout = seconds(timeout, 'sys.alert') local labels, map = three(b0, b1, b2)
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), nil, labels, timeout) if not res then return nil, e end
   if res.timed_out then return 3 end return map[res.button]
@@ -1332,7 +1364,7 @@ function sys.input_box(...)
   local fields = {} for i = 1, two and 2 or 1 do fields[i] = { hint = word(hint[i]), text = word(text[i]) } end
   local labels, map = three(a[5], a[6], a[7])
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), fields, labels, timeout) if not res then return nil, e end
-  local got, choice = res.texts or {}, res.timed_out and 3 or map[res.button]                            -- UNVERIFIED: hết giờ trả chữ đang có và 3, như sys.alert
+  local got, choice = not res.timed_out and res.texts or {}, res.timed_out and 3 or map[res.button]      -- time over: empty texts and 3, as in the original
   if two then return got[1] or '', got[2] or '', choice end return got[1] or '', choice
 end
 
@@ -1461,7 +1493,7 @@ do
   function app.used_memory(who)                                                                        -- MB
     local pid = who if pid == nil or pid == app.bid() or pid == sys.getpid() then return own_memory() end
     if math.type(pid) ~= 'integer' then local e pid, e = app.pid_for_bid(bid_of(pid, 'app.used_memory')) if not pid then return nil, e end end
-    if pid == 0 then return nil end local t, e = call('sys_memory', { pid = pid }) if not t then return nil, e end return t.bytes and t.bytes / (1024 * 1024) end
+    if pid == 0 then return 0.0 end local t, e = call('sys_memory', { pid = pid }) if not t then return 0.0, e end return (t.bytes or 0) / (1024 * 1024) end
   function app.uninstall(bid)
     bid = bid_of(bid, 'app.uninstall')
     local t, e = call('sys_uninstall', { bid = bid }) if t then return true end return false, e

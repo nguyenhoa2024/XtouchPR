@@ -106,6 +106,10 @@ static int app_(lua_State *L){
     if(!app) return 0;
     for(int i = 0; names[i]; i++) if(!strcmp(what, names[i])){ push(L, ask(app, keys[i]), 0); return 1; }
     if(!strcmp(what, "bundle")){ push(L, ask(ask(app, "bundleURL"), "path"), 0); return 1; }
+    if(!strcmp(what, "name_in")){                                                  /* app(bid, "name_in", language) */
+        const char *how = "localizedNameForContext:preferredLocalizations:";
+        push(L, answers(app, how) ? SEND(id, id, id)(app, sel_registerName(how), NULL, ask1((id)objc_getClass("NSArray"), "arrayWithObject:", text(luaL_checkstring(L, 3)))) : ask(app, "localizedName"), 0); return 1;
+    }
     if(!strcmp(what, "idfv")){                                                     /* moved from the proxy to the record in iOS 15 */
         id owner = answers(app, "deviceIdentifierForVendor") ? app : ask(app, "correspondingApplicationRecord");
         push(L, ask(owner, "deviceIdentifierForVendor"), 0); return 1;
@@ -127,6 +131,25 @@ static int app_(lua_State *L){
         return 1;
     }
     return 0;
+}
+/* apps(): {{id, hidden}, …}, everything installed. hidden: services and the like, which the home screen does not show (SBAppTags of Info.plist). */
+static int apps_(lua_State *L){
+    dlopen(PUBLIC("MobileCoreServices"), RTLD_LAZY);
+    id list = ask(shared("LSApplicationWorkspace", "defaultWorkspace"), "allInstalledApplications"); unsigned long n = count_of(list); if(!n) return 0;
+    lua_createtable(L, (int)n, 0);
+    for(unsigned long i = 0; i < n; i++){
+        id app = at(list, i), tags = ask(app, "appTags"); int hidden = 0;
+        if(is(tags, "NSArray")) for(unsigned long k = 0; k < count_of(tags) && !hidden; k++){ const char *s = utf8(at(tags, k)); hidden = s && (!strcmp(s, "hidden") || !strcmp(s, "SBInternalAppTag")); }
+        lua_createtable(L, 0, 2); set(L, "id", ask(app, "applicationIdentifier")); lua_pushboolean(L, hidden); lua_setfield(L, -2, "hidden"); lua_rawseti(L, -2, (lua_Integer)i + 1);
+    }
+    return 1;
+}
+/* icon(bid, scale): the picture of the home screen as PNG, 60 points wide. For an unknown application the system draws an empty one. */
+static int icon_(lua_State *L){
+    id image = (id)objc_getClass("UIImage"); id (*png)(id) = (id(*)(id))sym(NULL, "UIImagePNGRepresentation");
+    const char *how = "_applicationIconImageForBundleIdentifier:format:scale:"; if(!png || !answers(image, how)) return 0;
+    id pic = SEND(id, id, int, double)(image, sel_registerName(how), text(luaL_checkstring(L, 1)), 2, luaL_checknumber(L, 2));
+    push(L, pic ? png(pic) : NULL, 0); return 1;
 }
 /* process(pid): what SpringBoard says about it, {} when it is no application */
 static int process_(lua_State *L){
@@ -484,13 +507,13 @@ static int profile_remove_(lua_State *L){
     id c = profiles(); if(!answers(c, "removeProfileWithIdentifier:")) return 0;
     SEND(void, id)(c, sel_registerName("removeProfileWithIdentifier:"), text(luaL_checkstring(L, 1))); lua_pushboolean(L, 1); return 1;
 }
-POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
+POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(apps_pooled, apps_) POOLED(icon_pooled, icon_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
 #endif
 
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
-    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
+    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(apps), F(icon), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
         F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else

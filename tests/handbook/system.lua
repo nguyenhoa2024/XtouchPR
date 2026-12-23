@@ -4,7 +4,7 @@ local qq = 'com.tencent.mqq'
 eq(app.front_bid(), qq) eq(app.front_pid(), 501) eq(app.is_running(qq), true) eq(app.is_running('com.idle'), false) eq(app.pid_for_bid('com.idle'), 0)
 eq(math.type(app.pid_for_bid(qq)), 'integer') eq(app.run(qq), 0) eq(math.type(app.run(qq)), 'integer') eq(app.run('com.none'), 7) eq(#app.bundles(), 3)
 eq(app.bundle_path(qq), '/b/QQ.app') eq(app.data_path(qq), '/d/qq') eq(app.localized_name(qq), 'QQ') eq(app.group_info(qq)['group.qq'], '/g/qq') eq(app.used_memory(qq), 100.0) eq(app.used_memory(501), 100.0)
-eq(app.bundle_path('com.none'), nil) eq(app.data_path('com.none'), nil) eq(app.localized_name('com.none'), nil) eq(next(app.group_info('com.none')), nil) eq(app.used_memory('com.idle'), nil)
+eq(app.bundle_path('com.none'), nil) eq(app.data_path('com.none'), nil) eq(app.localized_name('com.none'), nil) eq(next(app.group_info('com.none')), nil) eq(app.used_memory('com.idle'), 0.0)
 local p = app.all_procs() eq(p[2].name, 'SpringBoard') eq(p[2].pid, 60) eq(math.type(p[1].pid), 'integer')
 local function silent(...) if select('#', ...) ~= 0 then error('results: ' .. table.concat({ tostring((...)), tostring((select(2, ...))) }, ' '), 2) end end silent(app.close(qq)) silent(app.close('com.idle')) silent(app.close(501)) silent(app.quit(qq)) app.quit('*') eq(sys.kill(501, 9), true) eq(sys.killall(9, 'QQ', 'none'), true)
 eq(sys.mgcopyanswer('SerialNumber'), 'F17') eq(device.serial_number(), 'F17') eq(sys.mgcopyanswer('Nothing'), nil) eq(device.is_screen_locked(), false) eq(device.unlock_screen(), true)

@@ -324,9 +324,9 @@ do
     if n >= 5 and views[id] then return frame(views[id].id, select(2, ...)) end               -- moves the view: extension of XtouchPR
     local v = views[id] local none = { x = 0, y = 0, width = 0, height = 0, level = 0 } if not v then return none end
     local s, e = frame(v.id) if not s then return nil, e end s = json.decode(s, false)
-    return { x = s.x, y = s.y, width = s.width, height = s.height, level = v.level }
+    return { x = s.x, y = s.y, width = s.width, height = s.height, level = math.tointeger(v.level) or v.level }
   end
-  function webview.rect() return { x = 0, y = 0, width = 0, height = 0, level = 0 } end      -- the original answers zeros with and without a visible view
+  function webview.rect() return { x = 0.0, y = 0.0, width = 0.0, height = 0.0, level = 0.0 } end      -- the original answers zeros with and without a visible view
   function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then return hide(v.id) end return true end
   function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil return destroy(v.id) end return true end
   -- For checks on the phone, not in the original: the process that draws the windows of scripts { pid, reason, off, failures, helper = { pages, touches, keyboard, … } }.

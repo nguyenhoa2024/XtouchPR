@@ -5968,7 +5968,7 @@ static const char *PRELUDE =
  "  if package.loaded[name] == nil then package.loaded[name] = true end return package.loaded[name] end\n"
  /* The four searchers of standard Lua; the two for C libraries find nothing. */
  "package.searchers = {\n"
- "  function(name) local ld = package.preload[name] if ld then return ld, ':preload:' end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
+ "  function(name) local ld = package.preload[name] if ld then return ld end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
  "  function(name) local p, why = package.searchpath(name) if not p then return why end\n"
  "    local src, e = file.read(p) if not src then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..tostring(e), 3) end\n"
  "    local f, ce = load(src, '@'..p) if not f then error(ce, 3) end return f, p end,\n"
