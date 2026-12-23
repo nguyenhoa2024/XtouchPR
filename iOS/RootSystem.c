@@ -38,7 +38,7 @@ extern void objc_autoreleasePoolPop(void *);
 #endif
 extern char **environ;
 extern int moc_host_should_stop(void) __attribute__((weak));
-#if !__has_include("RootHelper.c")                                                 /* a build without the lasting helper: every call gets a process of its own */
+#if !__has_include("RootHelper.c") || defined(MOC_ROOT_TEST)                   /* a build without the lasting helper: every call gets a process of its own */
 int moc_root_call(const char *kind, const char *json_in, char **json_out) { (void)kind; (void)json_in; if (json_out) *json_out = NULL; return -1; }
 int moc_root_stopping(void) { return 0; }
 #endif
