@@ -615,6 +615,15 @@ else
   echo "SKIP: FileOps/SplitLayout/EditorCore/WebDAV/mạng/UpdatePackage/XUI/kiểm kiểu (không có swiftc)"
 fi
 
+# 3zz) Soak: scripts started and stopped, pictures of the screen, downloads: thousands of times, and nothing may stay in memory. The web server for hours of browsers is the last one.
+python3 -I tests/hostpool.py | grep -q "HOST POOLS OK"
+bash tests/soak/run.sh "$dir/soak" 300 > "$dir/soak.log" 2>&1 || { grep -v tmpnam "$dir/soak.log" | tail -20; exit 1; }
+if command -v swiftc >/dev/null 2>&1; then
+  [ -x "$dir/ws/webserver" ] || bash tests/webserver/build.sh "$dir/ws"
+  python3 -I tests/soak/web.py "$dir/ws/webserver" 1500 > "$dir/web.log" 2>&1 || { cat "$dir/web.log"; exit 1; }
+fi
+echo "PASS: soak (engine, screen pictures, streamed downloads, web server): no growth, no wake-ups while nothing happens"
+
 # 3v) Cấu hình phát hành (project.yml/Info.plist/workflow, Entitlements.plist không đổi) — chỉ đọc.
 if python3 -I -c 'import yaml' 2>/dev/null; then
   bash tests/release-validate.sh > "$dir/release.log" 2>&1 || { cat "$dir/release.log"; exit 1; }
