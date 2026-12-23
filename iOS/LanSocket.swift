@@ -170,32 +170,58 @@ enum LanSocket {
     }
 }
 
-/// Máy trả lời UDP một cổng, chạy ở luồng riêng. `answer` nhận (gói, IP nguồn) và trả (dữ liệu, cổng đích); luôn gửi về IP nguồn.
+/// Answers UDP packets on one port, on a thread of its own that sleeps until one comes. `answer` gets (packet, address of the sender) and returns (data, port); it always goes back to that address.
+/// `answer` runs without an autorelease pool.
+/// The system takes the sockets of an app away that it had put to sleep: the port is opened again.
 final class UdpResponder {
     let port: Int
-    private let fd: Int32
+    /// The first socket. For tests: it belongs to the thread.
+    let descriptor: Int32
     private let lock = NSLock()
-    private var stopped = false
-    private var gate = RateGate(perSecond: 50)
+    private var bell: Int32                                     // closing it wakes the thread, which ends; -1 = done
 
     init?(port: Int, answer: @escaping (_ data: Data, _ from: String, _ sourcePort: Int) -> (Data, Int)?) {
-        guard let s = LanSocket.udp(port: port, broadcast: true) else { return nil }
-        fd = s.fd
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else { return nil }
+        guard let s = LanSocket.udp(port: port, broadcast: true) else { close(ends[0]); close(ends[1]); return nil }
+        for e in ends { _ = fcntl(e, F_SETFD, FD_CLOEXEC) }
         self.port = s.port
-        let fd = self.fd
-        Thread.detachNewThread { [weak self] in
-            while true {
-                let got = LanSocket.receive(fd, ms: 250)
-                guard let self, !self.isStopped else { break }
-                guard let got, LanAddress.isLocal(got.ip), self.gate.allow(at: Date().timeIntervalSince1970),
-                      let (reply, to) = answer(got.data, got.ip, got.port), let ip = LanAddress.parse(got.ip) else { continue }
+        bell = ends[1]
+        descriptor = s.fd
+        let (first, quit) = (s.fd, ends[0]), own = s.port
+        Thread.detachNewThread { UdpResponder.serve(first, own, quit, answer) }
+    }
+
+    /// true = the owner has closed the bell.
+    private static func rings(_ quit: Int32, _ ms: Int32) -> Bool { var p = pollfd(fd: quit, events: Int16(POLLIN), revents: 0); return poll(&p, 1, ms) > 0 }
+
+    private static func serve(_ first: Int32, _ port: Int, _ quit: Int32, _ answer: (Data, String, Int) -> (Data, Int)?) {
+        var fd = first, gate = RateGate(perSecond: 50)
+        defer { if fd >= 0 { close(fd) }; close(quit) }
+        while true {
+            var p = [pollfd(fd: fd, events: Int16(POLLIN), revents: 0), pollfd(fd: quit, events: Int16(POLLIN), revents: 0)]
+            let n = poll(&p, 2, -1)
+            if n < 0 && errno == EINTR { continue }
+            if n > 0, p[1].revents != 0 { return }
+            func one() -> Bool {
+                guard n > 0, p[0].revents == Int16(POLLIN) else { return false }
+                guard let got = LanSocket.receive(fd, ms: 0) else { return errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR }
+                guard LanAddress.isLocal(got.ip), gate.allow(at: Date().timeIntervalSince1970), let (reply, to) = answer(got.data, got.ip, got.port), let ip = LanAddress.parse(got.ip) else { return true }
                 LanSocket.send(fd, reply, to: ip, port: to)
+                return true
             }
-            close(fd)
+            if one() { continue }
+            close(fd); fd = -1                                  // the socket is dead: once a second, later once a minute
+            var tries = 0
+            while fd < 0 {
+                if rings(quit, tries < 5 ? 1000 : 60_000) { return }
+                tries += 1
+                fd = LanSocket.udp(port: port, broadcast: true)?.fd ?? -1
+            }
         }
     }
 
-    private var isStopped: Bool { lock.lock(); defer { lock.unlock() }; return stopped }
-    func stop() { lock.lock(); stopped = true; lock.unlock() }
+    /// The port is free a moment later.
+    func stop() { lock.lock(); let b = bell; bell = -1; lock.unlock(); if b >= 0 { close(b) } }
     deinit { stop() }
 }

@@ -41,7 +41,7 @@ final class NWConnection {
     private func wait(_ events: Int32) -> Bool {
         while !isCancelled {
             var p = [pollfd(fd: fd, events: Int16(events), revents: 0), pollfd(fd: wake[0], events: Int16(POLLIN), revents: 0)]
-            if poll(&p, 2, 1000) > 0, p[0].revents != 0 { return true }
+            if poll(&p, 2, -1) > 0, p[0].revents != 0 { return true }
         }
         return false
     }
@@ -225,9 +225,10 @@ final class VolumeKeys { nonisolated(unsafe) static let shared = VolumeKeys(); s
 func setScreenBrightness(_ v: Double) -> Bool { mock_call("brightness \(v)"); return true }
 func moc_host_clear_caches(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
 func moc_host_clear_cookies(_ b: UnsafeMutablePointer<CChar>?, _ n: Int) -> Int32 { 0 }
-/// A capture takes as long as on the phone.
+/// A capture takes as long as on the phone, unless the soak test wants more of them.
+private let captureTime = getenv("MOCK_CAPTURE_US").flatMap { UInt32(String(cString: $0)) } ?? 60_000
 func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?, _ out: UnsafeMutablePointer<UnsafeMutablePointer<UInt8>?>?) -> Int32 {
-    mock_call("capture"); usleep(60_000)
+    mock_call("capture"); usleep(captureTime)
     w?.pointee = 8; h?.pointee = 16
     out?.pointee = calloc(8 * 16, 4)!.assumingMemoryBound(to: UInt8.self)
     return 0
@@ -246,8 +247,8 @@ final class AutomationHost {
     var stopTicket: Int { gate.ticket }
     func requestStop() { gate.requestStop() }
     func setPaused(_ on: Bool) -> Bool { guard gate.setPaused(on) else { return false }; paused = on; return true }
-    func append(_ s: String) { log.append(s); logTotal += 1 }
-    func clear() { log = []; logTotal = 0; logEra += 1 }
+    func append(_ s: String) { log.append(s); if log.count > 1000 { log.removeFirst(log.count - 1000) }; logTotal += 1; LogFeed.shared.changed() }
+    func clear() { log = []; logTotal = 0; logEra += 1; LogFeed.shared.changed() }
     var selectedScriptURL: URL? { WebApiCompat.selectedScript(UserDefaults.standard.string(forKey: Self.selectedScriptKey), root: Explorer.home) }
     func selectScript(_ u: URL?) { UserDefaults.standard.set(u.flatMap { PathBytes.inside($0.path, Explorer.home.path) }, forKey: Self.selectedScriptKey) }
     static func message(_ e: ScriptSourceError, name: String) -> String { "\(e) \(name)" }

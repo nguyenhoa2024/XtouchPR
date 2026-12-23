@@ -1,14 +1,17 @@
 #define _GNU_SOURCE
 #include "host.h"
+#include <malloc.h>
 #include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/resource.h>
 #include <unistd.h>
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static char *calls; static size_t used;
 void mock_call(const char *line){ pthread_mutex_lock(&lock); size_t n = strlen(line); calls = realloc(calls, used + n + 2); memcpy(calls + used, line, n); used += n; calls[used++] = '\n'; calls[used] = 0; pthread_mutex_unlock(&lock); }
 char *mock_calls(void){ pthread_mutex_lock(&lock); char *r = calls ? calls : strdup(""); calls = NULL; used = 0; pthread_mutex_unlock(&lock); return r; }
+char *mock_facts(void){ malloc_trim(0); struct mallinfo2 m = mallinfo2(); struct rusage u; getrusage(RUSAGE_SELF, &u); char *r; return asprintf(&r, "%zu %zu %ld %lld", m.uordblks + m.hblkhd, m.arena + m.hblkhd, u.ru_nvcsw, (long long)(u.ru_utime.tv_sec + u.ru_stime.tv_sec)*1000000 + u.ru_utime.tv_usec + u.ru_stime.tv_usec) < 0 ? NULL : r; }
 #define CALL(...) do{ char b_[512]; snprintf(b_, sizeof b_, __VA_ARGS__); mock_call(b_); }while(0)
 int moc_hid_available(void){ return 1; }
 void moc_hid_touch(int phase, int finger, double x, double y){ CALL("touch %d %d %g %g", phase, finger, x, y); }

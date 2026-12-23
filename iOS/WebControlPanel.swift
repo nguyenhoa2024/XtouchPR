@@ -30,7 +30,7 @@ struct WebControlPanel: View {
             }
 
             #if os(iOS)
-            Section { Toggle(tr("Không cần mật khẩu trong mạng nội bộ"), isOn: $openLan) } footer: {
+            Section { Toggle(tr("Không cần mật khẩu trong mạng nội bộ"), isOn: $openLan).onChange(of: openLan) { _ in server.checkStreams() } } footer: {
                 Text(tr("Mọi máy trong cùng Wi-Fi điều khiển được thiết bị này. Tắt khi dùng Wi-Fi lạ. Máy ngoài mạng nội bộ vẫn phải nhập mật khẩu."))
             }
             passwordSection

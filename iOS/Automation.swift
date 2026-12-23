@@ -119,6 +119,7 @@ final class AutomationHost: ObservableObject {
         shown.append(lines)
         logTotal += lines.count
         log = shown.lines
+        LogFeed.shared.changed()
     }
 
     func clear() {
@@ -126,6 +127,7 @@ final class AutomationHost: ObservableObject {
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
         shown.removeAll(); log = []; lastError = nil
         logTotal = 0; logEra += 1
+        LogFeed.shared.changed()
     }
 
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.

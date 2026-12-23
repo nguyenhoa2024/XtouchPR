@@ -232,31 +232,34 @@ static id truth(int on){ return ((id(*)(id,SEL,signed char))objc_msgSend)((id)ob
 static int flag(id o, const char *name){ return answers(o,name) ? ((signed char(*)(id,SEL))objc_msgSend)(o, sel_registerName(name)) != 0 : -1; }
 static void put_flag(id o, const char *name, int on){ if(answers(o,name)) ((void(*)(id,SEL,signed char))objc_msgSend)(o, sel_registerName(name), (signed char)on); }
 
-static id wifi_device(id *manager){
+static id wifi_device(id *manager){                                               /* the caller drops it */
     id (*make)(void*, int) = (id(*)(void*,int))sym(PRIVATE("MobileWiFi"),"WiFiManagerClientCreate"), (*list)(id) = (id(*)(id))sym(NULL,"WiFiManagerClientCopyDevices");
     static id kept; if(!kept && make) kept = make(NULL, 0);
     if(manager) *manager = kept;
     id all = kept && list ? list(kept) : NULL;
-    return count_of(all) ? at(all, 0) : NULL;                                     /* the array stays alive with the device in it: one small object per call */
+    id one = count_of(all) ? ask(at(all, 0), "retain") : NULL; drop(all);
+    return one;
 }
 static int wifi(int value){
     id manager = NULL, device = wifi_device(&manager);
     int (*power)(id) = (int(*)(id))sym(NULL,"WiFiDeviceClientGetPower"); void (*set_power)(id, int) = (void(*)(id,int))sym(NULL,"WiFiDeviceClientSetPower");
     void (*property)(id, id, id) = (void(*)(id,id,id))sym(NULL,"WiFiManagerClientSetProperty");
-    if(!manager || (value >= 0 && !property && !set_power)) return -1;
+    if(!manager || (value >= 0 && !property && !set_power)){ drop(device); return -1; }
     if(value >= 0){
         if(property) property(manager, text("AllowEnable"), truth(value));
         if(device && set_power) set_power(device, value);
         usleep(400000);
     }
-    return device && power ? power(device) != 0 : value;
+    int now = device && power ? power(device) != 0 : value; drop(device);
+    return now;
 }
 char *moc_sys_wifi_info(void){
     id device = wifi_device(NULL), (*current)(id) = (id(*)(id))sym(NULL,"WiFiDeviceClientCopyCurrentNetwork"), (*ssid)(id) = (id(*)(id))sym(NULL,"WiFiNetworkGetSSID");
     id (*property)(id, id) = (id(*)(id,id))sym(NULL,"WiFiNetworkGetProperty"), (*password)(id) = (id(*)(id))sym(NULL,"WiFiNetworkCopyPassword");
     int (*hidden)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsHidden"), (*wpa)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWPA"), (*wep)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWEP");
     id n = device && current ? current(device) : NULL;
-    if(!n || !ssid) return NULL;
+    drop(device);
+    if(!n || !ssid){ drop(n); return NULL; }
     Text t = {0}; put(&t,"",0);
     put(&t,"SSID\t",5); field(&t, ssid(n)); put(&t,"\n",1);
     if(property){ put(&t,"BSSID\t",6); field(&t, property(n, text("BSSID"))); put(&t,"\nchannel\t",9); field(&t, ask(property(n, text("CHANNEL")),"stringValue")); put(&t,"\n",1); }

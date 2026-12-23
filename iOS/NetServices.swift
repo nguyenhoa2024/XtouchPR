@@ -29,6 +29,7 @@ final class NetServices: ObservableObject {
     private var listeners: [Service: NWListener] = [:]
     private var opened: [Service: Int] = [:]                        // tăng mỗi lần đóng/mở: việc hẹn giờ của lần trước bị bỏ
     private var notes: [Service: String] = [:]
+    private var tries: [Service: Int] = [:]                         // ports that failed: opened again by themselves
     private var links: [ObjectIdentifier: (service: Service, conn: NWConnection)] = [:]
     private var serving: [Service: ObjectIdentifier] = [:]          // listener đang dùng (khoá `lock`): kết nối tới muộn của listener đã đóng bị bỏ
     private let lock = NSLock()
@@ -109,7 +110,7 @@ final class NetServices: ObservableObject {
         for key in open.keys { links[key] = nil }
         if s == .webdav || s == .log { credentials = [:] }
         lock.unlock()
-        open.values.forEach { $0.conn.cancel() }
+        open.values.forEach { $0.conn.stateUpdateHandler = nil; $0.conn.cancel() }
         if s == .touchelf { WebControlServer.shared.dropTouchElf() }
     }
 
@@ -122,9 +123,22 @@ final class NetServices: ObservableObject {
 
     func stopAll() { Service.allCases.forEach(stop) }
 
+    /// Shows the reason and tries again, as the web port does: the system closes ports while the app sleeps and when the network changes. Five times after a second, then once a minute.
     private func fail(_ s: Service, _ why: String) {
         close(s)
         states[s] = .failed(why)
+        let token = opened[s], n = tries[s, default: 0]
+        tries[s] = n + 1
+        DispatchQueue.main.asyncAfter(deadline: .now() + (n < 5 ? 1 : 60)) { [weak self] in
+            guard let self, self.opened[s] == token, self.applied[s] != nil else { return }        // closed, changed or opened by hand meanwhile
+            self.retry(s)
+        }
+    }
+    /// Open for half a minute: the next failure counts from the beginning.
+    private func settled(_ s: Service) {
+        let token = opened[s]
+        guard tries[s, default: 0] > 0 else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in if let self, self.opened[s] == token { self.tries[s] = 0 } }
     }
 
     static func thisDevice(ip: String) -> LanDiscovery.Device {
@@ -141,13 +155,13 @@ final class NetServices: ObservableObject {
             d.ip = WebControlPanel.wifiIPv4() ?? me.ip
             return LanDiscovery.reply(d)
         }
-        openUDP(.discovery, [port], make: { UdpResponder(port: $0) { data, _, _ in LanDiscovery.replyPort(data).map { (answer(), $0) } } }) { [weak self] shut in
-            if shut.isEmpty { self?.states[.discovery] = .running(port: port, note: "") }
+        openUDP(.discovery, [port], make: { UdpResponder(port: $0) { data, _, _ in autoreleasepool { LanDiscovery.replyPort(data).map { (answer(), $0) } } } }) { [weak self] shut in
+            if shut.isEmpty { self?.states[.discovery] = .running(port: port, note: ""); self?.settled(.discovery) }
             else { self?.fail(.discovery, tr("Không mở được cổng (có thể đang bận).")) }
         }
     }
 
-    /// Cổng UDP vừa đóng (dựng lại, tắt rồi bật máy chủ) còn bị luồng cũ giữ tới 0,25 s -> cổng nào chưa mở được thì thử lại một lần rồi mới báo.
+    /// A UDP port that was closed just now may still be held by its thread for a moment: what could not be opened is tried once more before it is reported.
     /// `done` nhận các cổng không mở được; không gọi nếu dịch vụ đã đóng/dựng lại trong lúc chờ.
     private func openUDP(_ s: Service, _ ports: [Int], again: Bool = true, make: @escaping (Int) -> UdpResponder?, done: @escaping ([Int]) -> Void) {
         var shut: [Int] = []
@@ -175,7 +189,7 @@ final class NetServices: ObservableObject {
         }
         guard listeners[.touchelf] != nil else { return }
         openUDP(.touchelf, LanDiscovery.touchElfPorts, make: { port in
-            UdpResponder(port: port) { _, _, source in LanDiscovery.touchElfReply(port: port, name: name).map { ($0, source) } }
+            UdpResponder(port: port) { _, _, source in autoreleasepool { LanDiscovery.touchElfReply(port: port, name: name).map { ($0, source) } } }
         }) { [weak self] shut in
             guard let self, !shut.isEmpty else { return }
             let note = String(format: tr("Không mở được cổng UDP %@ — tiện ích không tự tìm thấy máy này."), shut.map(String.init).joined(separator: ", "))
@@ -200,7 +214,7 @@ final class NetServices: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, let l, self.listeners[s] === l else { return }
                 switch state {
-                case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? "")
+                case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? ""); self.settled(s)
                 case .waiting(let e): self.states[s] = .failed(e.localizedDescription)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
                 case .failed(let e): self.fail(s, e.localizedDescription)
                 default: break
@@ -226,6 +240,7 @@ final class NetServices: ObservableObject {
     }
     private func drop(_ c: NWConnection) {
         lock.lock(); links[ObjectIdentifier(c)] = nil; lock.unlock()
+        c.stateUpdateHandler = nil                         // it holds the connection, which holds it
         c.cancel()
     }
 
@@ -304,19 +319,20 @@ final class NetServices: ObservableObject {
     // MARK: cổng nhật ký
 
     private func serveLog(_ conn: NWConnection) {
-        var session = LogPortSession(), cursor = LogStream.Cursor(era: 0, total: 0), timer: DispatchSourceTimer?, inflight = 0, closed = false
+        var session = LogPortSession(), cursor = LogStream.Cursor(era: 0, total: 0), reader: Int?, inflight = 0, behind = false, closed = false
         func end() {                                       // main
             guard !closed else { return }
             closed = true
-            timer?.cancel(); timer = nil
+            if let reader { LogFeed.shared.remove(reader) }
             drop(conn)
         }
         func push(_ d: Data) {
             inflight += 1
-            conn.send(content: d, completion: .contentProcessed { e in DispatchQueue.main.async { inflight -= 1; if e != nil { end() } } })
+            conn.send(content: d, completion: .contentProcessed { e in DispatchQueue.main.async { inflight -= 1; if e != nil { end() } else if behind { behind = false; tick() } } })
         }
         func tick() {
-            guard !closed, inflight < 8 else { return }
+            guard !closed else { return }
+            guard inflight < 8 else { behind = true; return }            // a slow reader: the next lines when these have left
             let h = AutomationHost.shared, d = LogStream.delta(from: cursor, lines: h.log, total: h.logTotal, era: h.logEra)
             cursor = d.cursor
             var out = Data()
@@ -337,11 +353,8 @@ final class NetServices: ObservableObject {
                     case .granted:
                         let h = AutomationHost.shared
                         cursor = LogStream.start(lines: h.log, total: h.logTotal, era: h.logEra, backlog: 50)
-                        let t = DispatchSource.makeTimerSource(queue: .main)
-                        t.schedule(deadline: .now(), repeating: 0.5)
-                        t.setEventHandler { tick() }
-                        timer = t
-                        t.resume()
+                        reader = LogFeed.shared.add { beat in if !beat { tick() } }
+                        tick()
                     case .wait: break
                     }
                     if complete || error != nil { end() } else { read() }

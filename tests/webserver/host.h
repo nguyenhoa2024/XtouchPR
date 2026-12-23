@@ -20,3 +20,5 @@ int moc_host_zip_close(void *h, int discard);
 /* What the server asked for, one line per call. Caller frees. */
 char *mock_calls(void);
 void mock_call(const char *line);
+/* "bytes in use, bytes from the system, voluntary context switches, processor time in us, threads". Caller frees. */
+char *mock_facts(void);

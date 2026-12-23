@@ -47,7 +47,7 @@ public struct vm_statistics64_data_t { public init() {}; public var free_count: 
 public func mach_host_self() -> mach_port_t { 0 }; public let HOST_VM_INFO64: Int32 = 4; public var vm_kernel_page_size: UInt { 16384 }
 public func host_statistics64(_ h: mach_port_t, _ f: Int32, _ i: UnsafeMutablePointer<integer_t>?, _ c: UnsafeMutablePointer<mach_msg_type_number_t>?) -> Int32 { 0 }
 public typealias integer_t = Int32; public typealias mach_msg_type_number_t = UInt32; public typealias task_flavor_t = UInt32; public typealias kern_return_t = Int32; public typealias mach_port_t = UInt32
-public var mach_task_self_: mach_port_t { 0 }; public let TASK_VM_INFO: Int32 = 22, KERN_SUCCESS: Int32 = 0
+public var mach_task_self_: mach_port_t { 0 }; @discardableResult public func mach_port_deallocate(_ task: mach_port_t, _ name: mach_port_t) -> Int32 { 0 }; public let TASK_VM_INFO: Int32 = 22, KERN_SUCCESS: Int32 = 0
 public func task_info(_ t: mach_port_t, _ f: task_flavor_t, _ i: UnsafeMutablePointer<integer_t>!, _ c: UnsafeMutablePointer<mach_msg_type_number_t>!) -> kern_return_t { 0 }
 @discardableResult public func strlcpy(_ d: UnsafeMutablePointer<CChar>!, _ s: UnsafePointer<CChar>!, _ n: Int) -> Int { 0 }
 public func autoreleasepool<R>(invoking body: () throws -> R) rethrows -> R { try body() }
