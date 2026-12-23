@@ -2555,9 +2555,16 @@ static int l_file_read(lua_State *L){
     if(ferr){ free(buf); lua_pushnil(L); lua_pushstring(L,"đọc thất bại"); return 2; }
     ob->p=buf; ownbox_push(L,ob,rd); return 1;
 }
+/* Not enough space for n bytes in place of what the file holds now? Opening it for writing empties it, so on a full disk the old content would be lost and the new one not written. */
+static int no_room(const char *path, size_t n){
+    struct stat st; struct statvfs v;
+    if(stat(path,&st) || !S_ISREG(st.st_mode) || !st.st_size || statvfs(path,&v)) return 0;
+    return (double)n > (double)v.f_bavail*(double)v.f_frsize + (double)st.st_blocks*512;
+}
 static int file_put(lua_State *L, const char *mode){
     const char *path=path_arg(L,1); size_t n; const char *data=luaL_checklstring(L,2,&n);
     { const char *why = special_path(path); if(why){ lua_pushboolean(L,0); lua_pushstring(L,why); return 2; } }
+    if(mode[0]=='w' && no_room(path,n)){ lua_pushboolean(L,0); lua_pushstring(L,strerror(ENOSPC)); return 2; }
     FILE *f=moc_safe_fopen(path,mode); if(!f){ lua_pushboolean(L,0); lua_pushstring(L,strerror(errno)); return 2; }
     size_t wr=fwrite(data,1,n,f); int ok=(wr==n); int cerr=fclose(f);
     if(!ok||cerr){ lua_pushboolean(L,0); lua_pushstring(L,"ghi thất bại"); return 2; }
@@ -2614,66 +2621,75 @@ static int l_lfs_mkdir(lua_State *L){ return lfs_done(L, mkdir_one(path_arg(L,1)
 static int l_lfs_rmdir(lua_State *L){ return lfs_done(L, rmdir(path_arg(L,1))); }
 #define FILE_LIST_MAX_DEPTH 256
 #define FILE_LIST_MAX_ITEMS 200000
-static int list_rec(lua_State *L, const char *dir, int depth, lua_Integer *n){
+/* Names collected by C alone and handed to Lua when the folder is closed again: a memory error of Lua or Stop leaves neither an open folder nor a buffer behind. */
+typedef struct { char *v; size_t len, cap; int count; } NameList;
+static int names_add(NameList *a, const char *s){
+    size_t n = strlen(s) + 1;
+    if(n > a->cap - a->len){ size_t cap = (a->len + n)*2 + 4096; char *v = realloc(a->v, cap); if(!v) return 1; a->v = v; a->cap = cap; }
+    memcpy(a->v + a->len, s, n); a->len += n; a->count++; return 0;
+}
+static int names_push(lua_State *L, OwnBox *ob, NameList *a){                /* -> table; ob: made before the list, owns it from here on */
+    ob->p = a->v; lua_createtable(L, a->count, 0);
+    const char *s = a->v; for(int i=1;i<=a->count;i++){ if(!(i&0xFFFF) && stop_now()) return stop_error(L); lua_pushstring(L,s); lua_rawseti(L,-2,i); s += strlen(s) + 1; }
+    free(ob->p); ob->p = NULL; return 1;
+}
+static int list_rec(const char *dir, int depth, NameList *out){              /* 0, 1 = too much, 2 = unreadable folder, 3 = stopped */
     if(depth > FILE_LIST_MAX_DEPTH) return 1;                          /* báo lỗi, không trả danh sách thiếu */
+    if(stop_now()) return 3;
     DIR *d = opendir(dir); if(!d) return errno == ENOENT ? 0 : 2;                /* just deleted: skip; unreadable: the list would be incomplete */
     struct dirent *e; int rc = 0;
-    while((e = readdir(d))){
+    while(!rc && (e = readdir(d))){
         if(!strcmp(e->d_name,".") || !strcmp(e->d_name,"..")) continue;
-        if(*n >= FILE_LIST_MAX_ITEMS){ rc = 1; break; }
+        if(out->count >= FILE_LIST_MAX_ITEMS){ rc = 1; break; }
         size_t need = strlen(dir) + strlen(e->d_name) + 2;
         char *p = malloc(need); if(!p){ rc = 1; break; }
         snprintf(p, need, "%s%s%s", dir, (dir[0] && dir[strlen(dir)-1]=='/') ? "" : "/", e->d_name);
-        lua_pushstring(L, p); lua_seti(L, -2, ++*n);
+        rc = names_add(out, p);
         struct stat st;
-        if(lstat(p,&st)==0 && S_ISDIR(st.st_mode)) rc = list_rec(L, p, depth+1, n);   /* lstat: không theo symlink */
+        if(!rc && lstat(p,&st)==0 && S_ISDIR(st.st_mode)) rc = list_rec(p, depth+1, out);   /* lstat: không theo symlink */
         free(p);
-        if(rc) break;
     }
     closedir(d); return rc;
 }
 static int l_file_list(lua_State *L){
-    const char *path=path_arg(L,1);
-    if(lua_toboolean(L,2)){
+    const char *path=path_arg(L,1); int all = lua_toboolean(L,2); NameList a = {0}; OwnBox *ob = ownbox_new(L);
+    if(all){
         struct stat st;
         if(stat(path,&st)!=0 || !S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"file.list: không phải thư mục"); return 2; }
-        lua_newtable(L); lua_Integer n = 0;
-        int rc = list_rec(L, path, 0, &n);
-        if(rc){ lua_pushnil(L); lua_pushstring(L, rc == 2 ? "file.list: có thư mục con không đọc được" : "file.list: quá nhiều mục, quá sâu hoặc hết bộ nhớ"); return 2; }
-        return 1;
+        int rc = list_rec(path, 0, &a);
+        if(rc){ free(a.v); if(rc == 3) return stop_error(L); lua_pushnil(L); lua_pushstring(L, rc == 2 ? "file.list: có thư mục con không đọc được" : "file.list: quá nhiều mục, quá sâu hoặc hết bộ nhớ"); return 2; }
+        return names_push(L, ob, &a);
     }
     DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    lua_newtable(L); lua_Integer i=0; struct dirent *e;
-    while((e=readdir(d))){ if(strcmp(e->d_name,".")==0||strcmp(e->d_name,"..")==0) continue;
-        lua_pushstring(L,e->d_name); lua_seti(L,-2,++i); }
-    closedir(d); return 1;
+    struct dirent *e; int bad = 0;
+    while(!bad && (e=readdir(d))) if(strcmp(e->d_name,".") && strcmp(e->d_name,"..")) bad = names_add(&a, e->d_name);
+    closedir(d); if(bad){ free(a.v); return luaL_error(L,"file.list: hết bộ nhớ"); }
+    return names_push(L, ob, &a);
 }
 /* file.find(pattern) → mảng đường dẫn khớp glob (POSIX glob). Luôn trả mảng (có thể rỗng);
    lỗi bộ nhớ glob → nil,err. Không bật GLOB_BRACE/TILDE để hành vi xác định, ổn định. */
 static int l_file_find(lua_State *L){
-    const char *pat = luaL_checkstring(L,1);
+    const char *pat = luaL_checkstring(L,1); NameList a = {0}; OwnBox *ob = ownbox_new(L);
     glob_t g; memset(&g,0,sizeof g);
-    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g);                      /* chỉ * ? [...] là ký tự đặc biệt */
+    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g), bad = 0;             /* chỉ * ? [...] là ký tự đặc biệt */
     if(rc!=0 && rc!=GLOB_NOMATCH){
         globfree(&g);
         lua_pushnil(L);
         lua_pushstring(L, rc==GLOB_NOSPACE ? "file.find: hết bộ nhớ" : "file.find: lỗi glob");
         return 2;
     }
-    lua_newtable(L);
     if(rc==0){
         /* the pattern named the original folder: so do the results */
-        char pm[MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
+        char pm[MOC_PATH_MAX], hit[2*MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
         if(real != pat) while(k < np && k < nr && pat[np-1-k] == real[nr-1-k] && nr-1-k >= 1) k++;
-        for(size_t i=0;i<g.gl_pathc;i++){
-            const char *hit = g.gl_pathv[i];
-            if(real != pat && !strncmp(hit,real,nr-k)) lua_pushfstring(L, "%s%s", lua_pushlstring(L,pat,np-k), hit+(nr-k)), lua_remove(L,-2);
-            else lua_pushstring(L, hit);
-            lua_seti(L,-2,(lua_Integer)i+1);
+        for(size_t i=0;i<g.gl_pathc && !bad;i++){
+            const char *p = g.gl_pathv[i];
+            if(real != pat && !strncmp(p,real,nr-k) && np-k+strlen(p+(nr-k)) < sizeof hit){ snprintf(hit, sizeof hit, "%.*s%s", (int)(np-k), pat, p+(nr-k)); p = hit; }
+            bad = names_add(&a, p);
         }
     }
-    globfree(&g);
-    return 1;   /* mảng (rỗng nếu NOMATCH) */
+    globfree(&g); if(bad){ free(a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
+    return names_push(L, ob, &a);   /* mảng (rỗng nếu NOMATCH) */
 }
 /* copy an toàn: LUÔN materialize dst — ghi tệp tạm BASENAME NGẮN trong THƯ MỤC của dst
    (tránh ENAMETOOLONG, cùng filesystem để rename atomic) rồi rename vào chỗ. Giữ quyền theo
@@ -2843,22 +2859,18 @@ static int l_device_vendor_id(lua_State *L){ return dev_str(L,"vendor_id"); }   
 static int l_device_volume(lua_State *L){ return dev_num(L,"volume"); }               /* 0..1, AVAudioSession.outputVolume (chỉ đọc) */
 /* device.ifaddrs() → mảng {name, ip} cho mỗi giao diện IPv4 (thuần C, getifaddrs; như bản gốc v[1]=name,v[2]=ip) */
 static int l_device_ifaddrs(lua_State *L){
-    lua_newtable(L);
 #ifndef _WIN32
-    struct ifaddrs *ifa=NULL;
-    if(getifaddrs(&ifa)!=0 || !ifa){ if(ifa) freeifaddrs(ifa); return 1; }   /* trả mảng rỗng nếu lỗi */
-    lua_Integer idx=0;
-    for(struct ifaddrs *p=ifa; p; p=p->ifa_next){
-        if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET) continue;
-        char ip[INET_ADDRSTRLEN]={0};
-        struct sockaddr_in *sin=(struct sockaddr_in*)p->ifa_addr;
-        if(!inet_ntop(AF_INET,&sin->sin_addr,ip,sizeof ip)) continue;
-        lua_newtable(L);                                 /* {name, ip} */
-        lua_pushstring(L, p->ifa_name?p->ifa_name:""); lua_seti(L,-2,1);
-        lua_pushstring(L, ip); lua_seti(L,-2,2);
-        lua_seti(L,-2,++idx);
+    enum { MOST = 128 }; typedef struct { char name[IF_NAMESIZE], ip[INET_ADDRSTRLEN]; } Face;
+    Face *v=(Face*)lua_newuserdatauv(L, MOST*sizeof *v, 0); int n=0; struct ifaddrs *ifa=NULL;      /* copied first: a memory error of Lua must not leave the system's list behind */
+    if(!getifaddrs(&ifa)) for(struct ifaddrs *p=ifa; p && n<MOST; p=p->ifa_next){
+        if(!p->ifa_addr || p->ifa_addr->sa_family!=AF_INET || !inet_ntop(AF_INET,&((struct sockaddr_in*)(void*)p->ifa_addr)->sin_addr,v[n].ip,sizeof v[n].ip)) continue;
+        snprintf(v[n].name,sizeof v[n].name,"%s",p->ifa_name?p->ifa_name:""); n++;
     }
-    freeifaddrs(ifa);
+    if(ifa) freeifaddrs(ifa);
+    lua_createtable(L,n,0);                                                 /* empty when the system answers nothing */
+    for(int i=0;i<n;i++){ lua_createtable(L,2,0); lua_pushstring(L,v[i].name); lua_rawseti(L,-2,1); lua_pushstring(L,v[i].ip); lua_rawseti(L,-2,2); lua_rawseti(L,-2,i+1); }
+#else
+    lua_newtable(L);
 #endif
     return 1;
 }
@@ -6306,6 +6318,7 @@ static int l_zip_extract(lua_State *L){
         unsigned char *buf=NULL; size_t len=0;
         if(moc_host_zip_read(z->h,i,&buf,&len) || (!buf && len)){ if(buf) free(buf); return luaL_error(L,"zip:extract giải nén thất bại"); }
         if(zip_mkparents(full)!=0){ free(buf); return luaL_error(L,"zip:extract tạo thư mục thất bại"); }
+        if(no_room(full,len)){ free(buf); return luaL_error(L,"zip:extract ghi file thất bại: %s", strerror(ENOSPC)); }
         FILE *f = moc_safe_fopen(full,"wb");
         if(!f){ free(buf); return luaL_error(L,"zip:extract mở file thất bại: %s", strerror(errno)); }
         size_t wr = (len && buf)? fwrite(buf,1,len,f) : 0;
