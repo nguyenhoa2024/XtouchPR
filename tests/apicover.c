@@ -132,7 +132,7 @@ int main(void){
         "for _,a in ipairs{{1,4294967296},{1,-1},{1,32},{1,31,2},{1,0,33},{1,0,0},{1,0,4294967297}} do assert(not pcall(bit32.extract, table.unpack(a)), a[2]) end\n"
         "assert(bit32.extract(0xF0,4,4)==15 and bit32.extract(0x80000000,31)==1 and bit32.extract(5,0,32)==5 and not pcall(bit32.replace,1,1,4294967296))\n"
         /* ---- plist: mảng rỗng giữ loại khi đọc typed (R43-10) ---- */
-        "do local s=plist.encode({a=setmetatable({},plist.array_mt),b={}}) assert(s:find('<array>',1,true) and s:find('<dict>',5,true)) for _,f in ipairs{'xml','binary'} do\n"
+        "do local s=plist.encode({a=setmetatable({},plist.array_mt),b={}}) assert(s:find('<array/>',1,true) and s:find('<dict/>',5,true)) for _,f in ipairs{'xml','binary'} do\n"
         "  local t=plist.decode(plist.encode(plist.decode(s,{typed=true}),f),{typed=true}) assert(getmetatable(t.a)==plist.array_mt and getmetatable(t.b)==nil and getmetatable(plist.decode(s).a)==nil, f) end end\n"
         /* ---- path.*: quản lý đường dẫn thống nhất (data_path='/stub/Documents' trong hoststub) ---- */
         "assert(type(path)=='table' and type(path.join)=='function' and type(path.remap_legacy)=='function')\n"

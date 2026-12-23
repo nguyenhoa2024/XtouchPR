@@ -370,7 +370,7 @@ int main(void){
         /* image.new lưu alpha THẲNG (straight) — a=40 giữ nguyên, không premultiply */
         "assert(select(4,m:pixel(1,1))==40)\n"
         /* utils.gen_uuid / random_bytes (stub ngẫu nhiên xác định) */
-        "assert(utils.gen_uuid()=='07264564-83a2-41e0-bf1e-3d5c7b9ab9d8')\n"
+        "assert(utils.gen_uuid()=='07264564-83A2-41E0-BF1E-3D5C7B9AB9D8')\n"
         "assert(#utils.gen_uuid()==36)\n"
         "local rb3=utils.random_bytes(4) assert(#rb3==4 and rb3:byte(1)==7 and rb3:byte(4)==100)\n"
         "assert(utils.random_bytes(0)=='')\n"
