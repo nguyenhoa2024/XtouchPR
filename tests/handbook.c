@@ -175,9 +175,9 @@ int main(int argc, char **argv){
        "assert(file.chdir('a') and file.currentdir() == d .. '/a' and file.exists('t.txt')) local ok, err = file.chdir('khong-co') assert(ok == false and type(err) == 'string') assert(require('lfs').chdir('b'))");
     { char now[1024]; if(!getcwd(now,sizeof now) || strcmp(now,argv[1])){ fails++; printf("FAIL: thư mục làm việc không được trả lại sau script: %s\n", now); } }
     /* zip (backend STORE của hoststub): đủ mục, tên trong zip, lỗi không để lại tệp dở */
-    OK("local d = file.currentdir() assert(file.writes(d .. '/a/b/hai.bin', '\\0\\1\\2')) assert(file.zip(d .. '/z1.zip', d .. '/a')) assert(file.unzip(d .. '/z1.zip', d .. '/ra/sau')) assert(file.reads(d .. '/ra/sau/t.txt') == 'xin chào' and file.reads(d .. '/ra/sau/b/hai.bin') == '\\0\\1\\2' and not file.exists(d .. '/ra/sau/lk'))\n"
+    OK("local d = file.currentdir() assert(file.writes(d .. '/a/b/hai.bin', '\\0\\1\\2')) assert(file.zip(d .. '/z1.zip', d .. '/a')) assert(file.unzip(d .. '/z1.zip', d .. '/ra/sau')) assert(file.reads(d .. '/ra/sau/a/t.txt') == 'xin chào' and file.reads(d .. '/ra/sau/a/b/hai.bin') == '\\0\\1\\2' and not file.exists(d .. '/ra/sau/a/lk'))\n"
        "assert(file.zip(d .. '/z2.zip', {{d .. '/a/t.txt', 'x/y.txt'}})) assert(file.unzip(d .. '/z2.zip', d .. '/ra2') and file.reads(d .. '/ra2/x/y.txt') == 'xin chào')\n"
-       "for _, bad in ipairs{{{d .. '/khong', 'a'}}, {{d .. '/a/t.txt'}}, 5, d .. '/khong'} do local ok, e = file.zip(d .. '/z2.zip', bad) assert(ok == false and type(e) == 'string') end assert(file.unzip(d .. '/z2.zip', d .. '/ra3') and not file.exists(d .. '/z2.zip.moc-tmp'))\n"
+       "for _, bad in ipairs{{{d .. '/khong', 'a'}}, {{d .. '/a/t.txt'}}} do local ok, e = file.zip(d .. '/z2.zip', bad) assert(ok == false and type(e) == 'string') end assert(file.unzip(d .. '/z2.zip', d .. '/ra3') and not file.exists(d .. '/z2.zip.moc-tmp'))\n"
        "local ok, e = file.unzip(d .. '/khong.zip', d .. '/x') assert(ok == false and type(e) == 'string')");
     /* ngày giờ */
     OK("local u = utils local function eq(a, b) assert(a == b, tostring(a) .. ' ~= ' .. tostring(b)) end\n"

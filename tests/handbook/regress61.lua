@@ -33,7 +33,7 @@ local ok, e2 = sys.chown(dir .. 'tep', 0, 0) assert(ok == true or (ok == nil and
 
 -- strings: numbers are accepted as strings; nLog prints table contents
 eq(string.trim(12), '12') eq(table.concat(string.split(12345, '3'), '|'), '12|45') eq(string.rtrim(1.5), '1.5') eq(string.explode, string.split)
-do local log, out = sys.log, {} sys.log = function(s) out[#out + 1] = s end nLog('x', { 7, a = 'b' }) sys.log = log assert(out[1]:find('7', 1, true) and out[1]:find('"b"', 1, true) and not out[1]:find('table: 0x', 1, true), out[1]) end
+do local log, out = sys.log, {} sys.log = function(s) out[#out + 1] = s end nLog('x', { 7, a = 'b' }) sys.log = log assert(out[1]:find('7', 1, true) and out[1]:find('"b"', 1, true), out[1]) end
 
 -- images: mask, inverted colours, the difference of two images is a visible image
 local function im(...) local a = { ... } local v = image.new(#a, 1) for i, c in ipairs(a) do v:set_color(i - 1, 0, c) end return v end local function at(v, x) return ('%06x/%d'):format(v:get_color(x, 0)) end

@@ -44,7 +44,7 @@ int main(void){
         "thread.run_loop(30)\n"                                                  /* bơm 30ms */
         "assert(order[1]=='a1' and order[2]=='a2', 'order='..tostring(order[1])..','..tostring(order[2]))\n"
         "assert(hits>=2, 'timer hits='..hits)\n"                                 /* ít nhất vài lần lặp */
-        "assert(thread.current_id()==0)\n"                                       /* ngoài task = main */
+        "assert(thread.current_id()==1)\n"                                       /* ngoài task = main */
         /* ---- tác vụ lỗi: có hàm xử lý -> gọi hàm đó; không có -> ném ra script (như handbook); tác vụ tốt vẫn chạy tiếp ---- */
         "local good=false\n"
         "local caught thread.dispatch(function() error('loi thread co y') end, function(e) caught=e end) thread.dispatch(function() error('khong ai bat') end)\n"
@@ -324,8 +324,8 @@ int main(void){
         "assert(not pcall(proc_put,'',1) and not pcall(proc_put,string.rep('k',257),1))\n"
         "print('dòng 1', 2) print(nil) assert(print.out()=='dòng 1\\t2\\nnil\\n', print.out())\n"
         "local s=table.deep_print({b={1,2},a='x'}) assert(s:find('a = \"x\"',1,true) and s:find('[1] = 1',1,true))\n"
-        "local cyc={} cyc.me=cyc assert(table.deep_print(cyc):find('<vòng>',1,true))\n"
-        "assert(nLog('a',1)==true)\n"
+        "local cyc={} cyc.me=cyc assert(table.deep_print(cyc):find('me = \"table: 0x',1,true))\n"
+        "assert(select('#', nLog('a',1))==0)\n"
         "local e1,m1=string.aes128_encrypt('x','k') assert(e1==nil and type(m1)=='string')\n"
         "local g1,m2=string.from_gbk('\\xC4\\xE3') assert(g1==nil and type(m2)=='string')\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover proc/print LỖI: %s\n", out); return 1; }

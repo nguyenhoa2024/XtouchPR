@@ -16,9 +16,9 @@ eq(file.touch(p '1.txt', 1000, 2000), true) eq(file.attrs(p '1.txt').access, 100
 eq(file.touch(p '1.txt'), true) assert(math.abs(file.attrs(p '1.txt').modification - os.time()) < 5) assert(file.touch(p 'moi') == nil) eq(file.exists(p 'moi'), false) eq(require('lfs').touch(p '1.txt', 7, 8), true) eq(file.attrs(p '1.txt').modification, 8)
 -- dòng: tài liệu "0 = dòng cuối + 1, âm = tính từ cuối", thiếu dòng thì chèn dòng rỗng, bỏ BOM
 local T = p 't.txt'
-eq(file.set_lines(T, { '苟利国家生死以', '岂因祸福避趋之' }), true) eq(#file.get_lines(T), 2) eq(file.line_count(T), 2) eq(file.get_line(T, 1), '苟利国家生死以') eq(file.get_line(T, -1), '岂因祸福避趋之') eq(file.get_line(T, -2), '苟利国家生死以') eq(file.get_line(T, 0), '') eq(file.get_line(T, 9), '') eq(file.get_line(T, -9), '')
+eq(file.set_lines(T, { '苟利国家生死以', '岂因祸福避趋之' }), true) eq(#file.get_lines(T), 2) eq(file.line_count(T), 2) eq(file.get_line(T, 1), '苟利国家生死以') eq(file.get_line(T, -1), '岂因祸福避趋之') eq(file.get_line(T, -2), '苟利国家生死以') eq(file.get_line(T, 0), '') eq(file.get_line(T, 9), '') eq(file.get_line(T, -9), '苟利国家生死以')
 v, e = file.get_line(p 'khong', 1) assert(v == nil and e) v, e = file.get_lines(p 'khong') assert(v == nil and e) eq(file.line_count(p 'khong'), nil)
-file.remove(T) eq(file.set_line(T, 3, '哈哈哈'), true) eq(table.concat(file.get_lines(T), '|'), '||哈哈哈') eq(file.set_line(T, -3, 'a'), true) eq(file.set_line(T, 0, 'cuối'), true) eq(table.concat(file.get_lines(T), '|'), 'a||哈哈哈|cuối') fails(file.set_line(T, -9, 'x'))
+file.remove(T) eq(file.set_line(T, 3, '哈哈哈'), true) eq(table.concat(file.get_lines(T), '|'), '||哈哈哈') eq(file.set_line(T, -3, 'a'), true) eq(file.set_line(T, 0, 'cuối'), true) eq(table.concat(file.get_lines(T), '|'), 'a||哈哈哈|cuối') eq(file.set_line(T, -9, 'x'), true) eq(file.get_line(T, 1), 'x')
 file.remove(T) eq(file.insert_line(T, 2, '岂因祸福避趋之'), true) eq(table.concat(file.get_lines(T), '|'), '|岂因祸福避趋之') eq(file.insert_line(T, 1, 'đầu'), true) eq(file.insert_line(T, -1, 'trước cuối'), true) eq(file.insert_line(T, 0, 'cuối'), true) eq(file.insert_line(T, 8, 'xa'), true)
 eq(table.concat(file.get_lines(T), '|'), 'đầu||trước cuối|岂因祸福避趋之|cuối|||xa')
 eq(file.insert_lines(T, 0, { 'x', 'y' }), true) eq(file.insert_lines(T, 2, { '1', '2' }), true) eq(table.concat(file.get_lines(T), '|'), 'đầu|1|2||trước cuối|岂因祸福避趋之|cuối|||xa|x|y')
@@ -27,7 +27,7 @@ fails(file.set_lines(p 'khong/x', { 'a' })) fails(file.set_line(p 'khong/x', 1, 
 file.writes(T, '\xEF\xBB\xBFmột\r\nhai\nba') eq(file.get_line(T, 1), 'một') eq(file.set_line(T, 2, 'HAI'), true) eq(file.reads(T), 'một\r\nHAI\r\nba') eq(file.insert_line(T, 0, 'bốn'), true) eq(file.reads(T), 'một\r\nHAI\r\nba\r\nbốn')      -- the original writes CR LF everywhere
  eq(file.get_line(T, -1), 'bốn') eq(file.get_line(T, -2), 'ba')
 file.writes(T, 'a\nb') file.remove_line(T, 2) eq(file.reads(T), 'a') file.writes(T, 'a\nb\n') file.remove_line(T, 1) eq(file.reads(T), 'b\r\n') eq(file.set_lines(T, {}), true) eq(file.size(T), 0) eq(file.set_lines(T, 1, {}), true)
-file.writes(T, 'a\nb\nc\n') eq(file.set_lines(T, 2, { 'B', 'C' }), true) eq(file.reads(T), 'a\r\nB\r\nC\r\n') fails(file.set_lines(T, 3, { 'x', 'y' }))
+file.writes(T, 'a\nb\nc\n') eq(file.set_lines(T, 2, { 'B', 'C' }), true) eq(file.reads(T), 'a\r\nB\r\nC\r\n') fails(file.set_lines(T, 4, { 'x', 'y' }))
 -- copy / move: "chép THÀNH", mặc định không ghi đè
 file.writes(p 'a.txt', 'A') file.writes(p 'b.txt', 'B')
 eq(file.copy(p 'a.txt', p 'c.txt'), true) eq(file.reads(p 'c.txt'), 'A') fails(file.copy(p 'b.txt', p 'c.txt')) eq(file.reads(p 'c.txt'), 'A') fails(file.move(p 'b.txt', p 'c.txt')) eq(file.reads(p 'b.txt'), 'B')
@@ -59,7 +59,7 @@ r = file.find { p 'AppGroup/', { '^%u+$' }, '-', { '^%d+$' }, '/Library/Preferen
 file.link(p 'k1', p 'k2/tới-k1', true) eq(file.remove(p 'k2'), true) eq(file.exists(p 'k2'), false) eq(file.exists(p 'k1/a'), 'file') file.link(p 'k1', p 'lk', true) eq(file.remove(p 'lk'), true) eq(file.exists(p 'k1/a'), 'file') fails(file.remove(p 'khong'))
 -- zip / unzip: thư mục rỗng giữ nguyên, quyền 0755, mật khẩu rỗng bị từ chối
 file.mkdir_p(p 'z/rỗng/sâu') file.writes(p 'z/a.txt', 'A') file.writes(p 'z/b/c.txt', 'x') file.mkdir_p(p 'z/b') file.writes(p 'z/b/c.txt', 'C')
-eq(file.zip(p 'z.zip', p 'z'), true) eq(file.unzip(p 'z.zip', p 'ra'), true) eq(show('ra'), 'a.txt=A b/c.txt=C') eq(file.exists(p 'ra/rỗng/sâu'), 'directory') eq(file.attrs(p 'ra/a.txt').permissions, 'rwxr-xr-x') fails(file.zip(p 'z2.zip', p 'z', '')) fails(file.unzip(p 'z.zip', p 'ra2', ''))
+eq(file.zip(p 'z.zip', p 'z'), true) eq(file.unzip(p 'z.zip', p 'ra'), true) eq(show('ra/z'), 'a.txt=A b/c.txt=C') eq(file.exists(p 'ra/z/rỗng/sâu'), 'directory') eq(file.attrs(p 'ra/z/a.txt').permissions, 'rwxr-xr-x') fails(file.zip(p 'z2.zip', p 'z', '')) fails(file.unzip(p 'z.zip', p 'ra2', ''))
 -- plist.read: ba dạng; ngày và dữ liệu nhị phân bị bỏ qua, đổi định dạng thì giữ
 file.writes(p 'o.plist', '{ arr = ( 46, 99, 7 ); dict = { a = 55; }; rong = (); d = <0a0b>; }') local pl = plist.read(p 'o.plist') eq(pl.arr[1], '46') eq(pl.dict.a, '55') eq(pl.d, nil) assert(plist.dump(pl):find('<key>rong</key>%s*<array')) local rt = plist.data_convert(file.reads(p 'o.plist'), 'binary') eq(plist.load(rt).arr[3], '7') assert(plist.data_convert(rt):find('<data>%s*Cgs=%s*</data>')) assert(plist.data_convert(rt, 'openstep'):find('<0a0b>', 1, true))
 local px = '<plist version="1.0"><dict><key>d</key><date>2025-06-09T17:40:00Z</date><key>b</key><data/><key>i</key><integer>7</integer><key>l</key><array><data>AA==</data><string>x</string></array></dict></plist>' eq(plist.load(px).d, nil) eq(plist.load(px).b, nil) eq(plist.load(px).i, 7) eq(plist.load(px).l[1], 'x') assert(plist.data_convert(px):find('<data></data>') or plist.data_convert(px):find('<data/>')) assert(plist.write(p 'w.plist', { a = { 1, 2 } }) and plist.read(p 'w.plist').a[2] == 2) local nv, ne = plist.read(p 'khong') assert(nv == nil and ne)

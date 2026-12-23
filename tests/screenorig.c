@@ -233,7 +233,7 @@ int main(void){
         "  vocr.ocr_obj=function(pic,o,lang) assert(lang=='eng,chi_sim') return {{x=0,y=0,w=1,h=1,text='ok',confidence=1}} end\n"
         "  for _,name in ipairs{'apple','paddle','tesseract'} do\n"
         "    local s,info=screen.ocr_text(4,1,5,1,{engine=name,lang={'eng','chi_sim'}})\n"
-        "    assert(s=='ok' and info[1].x==4 and info[1].y==1 and info[1].confidence==1)\n"
+        "    assert(s=='ok' and info[1].x==4 and info[1].y==1 and info[1].confidence==100)\n"
         "  end\n"
         "  assert(n==1) vocr.ocr_obj,sys.log=old,log\n"
         "end\n"

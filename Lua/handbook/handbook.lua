@@ -48,103 +48,38 @@ function string.random(pool, n, width)
 end
 
 -- ---------- table ----------
--- Văn bản "return {...}" đọc lại được bằng table.load_string. Hàm, userdata, luồng và tham chiếu vòng ghi thành nil kèm chú thích cho người đọc.
-function table.deep_dump(t, compact)
-  local seen, nl = {}, compact and '' or '\n'
-  local function note(v) return 'nil --[[' .. tostring(v):gsub('%]%]', '] ]') .. ']]' end
-  local function num(v) if math.type(v) == 'integer' then return v == math.mininteger and 'math.mininteger' or tostring(v) end
+-- The text of the original: "{ -- table: 0x…", one tab for each level, a table met before and functions as quoted names. options: a table = all in one line without the comment.
+-- Numbers that `tostring` would shorten are written in full, so that table.load_string gives back the same value.
+function table.deep_dump(t, options)
+  if type(t) ~= 'table' then error(("bad argument #1 to field 'deep_dump' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end
+  if options ~= nil and type(options) ~= 'boolean' and type(options) ~= 'table' then error(("bad argument #2options to field 'deep_dump' (opt.boolean.table expected, got %s)"):format(math.type(options) or type(options)), 2) end
+  local line = type(options) == 'table' local nl, seen, out = line and '' or '\n', {}, {}
+  local function num(v) if math.type(v) == 'integer' then return v == math.mininteger and '-9223372036854775807-1' or tostring(v) end
     if v ~= v then return '0/0' elseif v == math.huge then return '1e999' elseif v == -math.huge then return '-1e999' end
     local s = ('%.14g'):format(v) if tonumber(s) ~= v then s = ('%.17g'):format(v) end return s:find('[%.eE]') and s or s .. '.0' end
-  local function ser(v, d)
-    local tv = type(v)
-    if tv == 'nil' or tv == 'boolean' then return tostring(v) elseif tv == 'number' then return num(v) elseif tv == 'string' then return (('%q'):format(v):gsub('\\\n', '\\n')) end
-    if tv ~= 'table' then return note(v) end
-    if seen[v] then return note(v) end
-    if d > 190 then return note(v) end
-    seen[v] = true
-    local pad, parts, skipped, n = compact and '' or ('  '):rep(d + 1), {}, {}, rawlen(v)
-    for i = 1, n do parts[i] = pad .. ser(rawget(v, i), d + 1) end
-    local keys = {} for k in next, v do if not (math.type(k) == 'integer' and k >= 1 and k <= n) then keys[#keys + 1] = k end end
-    table.sort(keys, function(x, y) local p, q = type(x), type(y) if p ~= q then return p < q end if p == 'number' then return x < y end return tostring(x) < tostring(y) end)
-    for _, k in ipairs(keys) do
-      local kt = type(k)
-      if kt == 'string' or kt == 'number' or kt == 'boolean' then parts[#parts + 1] = pad .. '[' .. ser(k, d + 1) .. '] = ' .. ser(rawget(v, k), d + 1)
-      else skipped[#skipped + 1] = pad .. '--[[khoá ' .. tostring(k):gsub('%]%]', '] ]') .. ']]' end
+  local function plain(v) local k = type(v) if k == 'number' then return num(v) elseif k == 'boolean' then return tostring(v) end return ('%q'):format(k == 'string' and v or tostring(v)) end
+  local function put(v, d)
+    if type(v) ~= 'table' or seen[v] or d > 150 then out[#out + 1] = plain(v) return end
+    seen[v] = true out[#out + 1] = line and '{' or '{ -- ' .. (tostring(v):match('^table: ') and tostring(v) or 'table') .. '\n'
+    for k, x in next, v do
+      out[#out + 1] = (line and '' or ('\t'):rep(d + 1)) .. (type(k) == 'string' and k:find('^[%a_][%w_]*$') and k or '[' .. plain(k) .. ']') .. ' = ' put(x, d + 1) out[#out + 1] = ',' .. nl
     end
-    seen[v] = nil
-    if #parts + #skipped == 0 then return '{}' end
-    for i, p in ipairs(parts) do parts[i] = p .. ',' end table.move(skipped, 1, #skipped, #parts + 1, parts)
-    return '{' .. nl .. table.concat(parts, nl) .. nl .. (compact and '' or ('  '):rep(d)) .. '}'
+    out[#out + 1] = (line and '' or ('\t'):rep(d)) .. '}'
   end
-  return 'return ' .. ser(t, 0)
+  put(t, 0) return table.concat(out) .. nl
 end
--- Chỉ đọc hằng số và bảng; không biên dịch, không chạy gì trong văn bản. Có biểu thức hay lời gọi hàm -> nil, lý do.
+do
+  local show, log = print, sys.log
+  function table.deep_print(t, options) if type(t) ~= 'table' then error(("bad argument #1 to 'table.deep_print' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end local s = table.deep_dump(t, options) show(s) return s end
+  function sys.log(...)
+    local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n))
+  end
+end
+-- An expression of Lua, worked out with nothing around it: no function of the engine can be reached. Error: nil, reason.
 function table.load_string(s)
   if type(s) ~= 'string' then return nil, 'table.load_string: cần chuỗi' end
-  local pos, depth = 1, 0
-  local function fail(m) error(('table.load_string: %s ở byte %d'):format(m, pos), 0) end
-  local function space()
-    while true do
-      pos = s:match('^%s*()', pos)
-      if s:sub(pos, pos + 1) ~= '--' then return end
-      local eq, body = s:match('^%[(=*)%[()', pos + 2)
-      if eq then local _, e = s:find(']' .. eq .. ']', body, true) if not e then fail('chú thích chưa đóng') end pos = e + 1
-      else pos = s:find('\n', pos, true) or #s + 1 end
-    end
-  end
-  local function text()                                                  -- chuỗi: để Lua đọc đúng MỘT hằng chuỗi đã tách ra
-    local from, q = pos, s:sub(pos, pos)
-    if q == '[' then
-      local eq, body = s:match('^%[(=*)%[()', pos) local _, e = s:find(']' .. eq .. ']', body, true) if not e then fail('chuỗi chưa đóng') end pos = e + 1
-    else
-      local i = pos + 1
-      while true do
-        local a = s:find('[\\\n' .. q .. ']', i) if not a or s:sub(a, a) == '\n' then fail('chuỗi chưa đóng') end
-        if s:sub(a, a) == q then pos = a + 1 break end
-        local z = s:match('^\\z%s*()', a) i = z or a + 2
-      end
-    end
-    local f = load('return ' .. s:sub(from, pos - 1), '=text', 't', {}) if not f then fail('chuỗi sai') end
-    return f()
-  end
-  local WORD = { ['true'] = true, ['false'] = false }
-  local value
-  local function number()
-    local sign, i = s:match('^(%-?)%s*()', pos)
-    if s:match('^0/0', i) then pos = i + 3 return 0 / 0 end
-    if s:match('^math%.mininteger', i) then pos = i + 15 return math.mininteger end
-    local lit, e = s:match('^(0[xX][%x%.]+[pP]?[%+%-]?%d*)()', i) if not lit then e = s:match('^%d*()', i) e = s:match('^%.%d*()', e) or e e = s:match('^[eE][%+%-]?%d+()', e) or e lit = s:sub(i, e - 1) end                  -- từng phần một lượt: dãy chữ số dài không thử lại
-    local n = tonumber(lit) if not n or s:match('^[%w_%.]', e) then fail('số sai') end
-    pos = e if sign == '-' then return -n end return n
-  end
-  function value()
-    space()
-    local c = s:sub(pos, pos)
-    if c == '{' then
-      depth = depth + 1 if depth > 190 then fail('lồng quá sâu') end
-      local t, n = {}, 0 pos = pos + 1
-      while true do
-        space() if s:sub(pos, pos) == '}' then pos = pos + 1 break end
-        local key, e = s:match('^([%a_][%w_]*)%s*=()', pos)
-        if key and s:sub(e, e) ~= '=' then pos = e t[key] = value()
-        elseif s:match('^%[[^%[=]', pos) then
-          pos = pos + 1 key = value() space() if s:sub(pos, pos) ~= ']' then fail('thiếu "]"') end pos = pos + 1 space() if s:sub(pos, pos) ~= '=' then fail('thiếu "="') end
-          if key == nil or key ~= key then fail('khoá nil/NaN') end pos = pos + 1 t[key] = value()
-        else n = n + 1 t[n] = value() end
-        space() c = s:sub(pos, pos) if c == ',' or c == ';' then pos = pos + 1 elseif c ~= '}' then fail('chỉ nhận dữ liệu tĩnh') end
-      end
-      depth = depth - 1 return t
-    end
-    if c == '"' or c == "'" or s:match('^%[=*%[', pos) then return text() end
-    if c:match('[%d%-%.]') or s:match('^math%.mininteger', pos) then return number() end
-    local w, e = s:match('^([%a_][%w_]*)()', pos)
-    if w == 'nil' then pos = e return nil end
-    if WORD[w] ~= nil then pos = e return WORD[w] end
-    fail('chỉ nhận dữ liệu tĩnh')
-  end
-  local ok, v = pcall(function() space() local e = s:match('^return%f[^%w_]()', pos) if e then pos = e end local v = value() space() if s:sub(pos, pos) == ';' then pos = pos + 1 space() end if pos <= #s then fail('chỉ nhận dữ liệu tĩnh') end return v end)
-  if not ok then return nil, v end
-  return v
+  local f, e = load('return ' .. s:gsub('^%s*return%f[^%w_]', '', 1), 'table.load_string', 't', {}) if not f then return nil, e end
+  local ok, v = pcall(f) if not ok then return nil, v end return v
 end
 
 -- ---------- file.path (chỉ xử lý chuỗi) ----------
@@ -295,59 +230,38 @@ function file.sha256(p) return P.hash(str(p, 1, 'file.sha256'), 'sha256') end
 function file.crc32(p) return P.hash(str(p, 1, 'file.crc32'), 'crc32') end
 file.md, file.sha, file.crc = file.md5, file.sha1, file.crc32
 
--- Sửa theo dòng: mỗi dòng giữ dấu xuống dòng riêng (LF/CRLF) nên dòng không sửa không đổi. Số dòng: 0 = sau dòng cuối, âm = tính từ cuối. BOM đầu tệp bị bỏ.
+-- Lines, as measured in the original: a line break at the end begins one more, empty line; an empty file has none. Written with CR LF between the lines. Numbers: 0 = behind the last line,
+-- negative = from the end, too far = the first. A byte order mark at the beginning is dropped.
+local MAX_LINE = 5000000
 local function lines_of(p)
   local s, e = file.read(p) if not s then return nil, e end
-  s = string.strip_utf8_bom(s) local l, sep, i, n = {}, {}, 1, #s
-  while i <= n do local a = s:find('\n', i, true)
-    if not a then l[#l + 1] = s:sub(i) sep[#sep + 1] = '' break end
-    local cr = a > i and s:byte(a - 1) == 13 l[#l + 1] = s:sub(i, cr and a - 2 or a - 1) sep[#sep + 1] = cr and '\r\n' or '\n' i = a + 1 end
-  return l, sep
+  s = string.strip_utf8_bom(s) local l, i, n = {}, 1, #s if n == 0 then return l end
+  while true do local a = s:find('\n', i, true) if not a then l[#l + 1] = s:sub(i) return l end l[#l + 1] = s:sub(i, a > i and s:byte(a - 1) == 13 and a - 2 or a - 1) i = a + 1 end
 end
-local function lines_put(p, l, sep)
-  local out = {} for i, v in ipairs(l) do out[2 * i - 1] = v out[2 * i] = (i == #l and sep[i] == '' and v ~= '') and '' or '\r\n' end            -- as the original: every line break becomes CR LF (an empty last line keeps its own, or it would be lost)
-  return file.write(p, table.concat(out))
+local function line_no(n, count, fn) n = int(n, 2, fn) if n == 0 then return count + 1 elseif n < 0 then return math.max(1, count + n + 1) end return n end
+local function lines_edit(p, fn, edit)                                   -- a missing file counts as empty
+  p = str(p, 1, fn) local l, e = lines_of(p) if not l then if file.exists(p) then return false, e end l = {} end
+  local bad, extra = edit(l) if bad then return false, bad end
+  local ok, why = file.write(p, table.concat(l, '\r\n')) if not ok then return false, why end if extra ~= nil then return true, extra end return true
 end
-local function lines_edit(p, fn, edit)                                   -- tệp chưa có: coi như rỗng (thư mục chưa có thì ghi sẽ báo lỗi)
-  p = str(p, 1, fn) local l, sep = lines_of(p)
-  if not l then if file.exists(p) then return false, sep end l, sep = {}, {} end
-  local bad, extra = edit(l, sep) if bad then return false, bad end
-  local ok, e = lines_put(p, l, sep) if not ok then return false, e end
-  if extra ~= nil then return true, extra end return true
-end
-local function line_no(n, count, fn) n = int(n, 2, fn) if n == 0 then return count + 1 elseif n < 0 then return count + n + 1 end return n end
-local MAX_LINE = 5000000
-local function insert(l, sep, n, add_)
-  local count = #l if n > MAX_LINE then return 'số dòng quá lớn' end
-  if n > count then
-    local open = count == 0 or sep[count] == '' if open then sep[count] = nil end                -- tệp không kết bằng dấu xuống dòng thì vẫn vậy
-    for i = count + 1, n - 1 do l[i] = '' end table.move(add_, 1, #add_, n, l) if open then sep[#l] = '' end return
-  end
-  table.move(l, n, count, n + #add_) table.move(sep, n, count, n + #add_)
-  for i, v in ipairs(add_) do l[n + i - 1] = v sep[n + i - 1] = nil end
-end
+local function insert(l, n, new) if n > MAX_LINE then return 'số dòng quá lớn' end for i = #l + 1, n - 1 do l[i] = '' end table.move(l, n, #l, n + #new) table.move(new, 1, #new, n, l) end
 local function list_of(t, i, fn) if type(t) ~= 'table' then error(('%s: đối số %d phải là bảng các dòng'):format(fn, i), 3) end local o = {} for k = 1, #t do o[k] = tostring(t[k]) end return o end
-function file.get_lines(p) local l, e = lines_of(str(p, 1, 'file.get_lines')) if not l then return nil, e end return l end
+function file.get_lines(p) return lines_of(str(p, 1, 'file.get_lines')) end
 function file.line_count(p) local l, e = lines_of(str(p, 1, 'file.line_count')) if not l then return nil, e end return #l end
 function file.get_line(p, n) local l, e = lines_of(str(p, 1, 'file.get_line')) if not l then return nil, e end return l[line_no(n, #l, 'file.get_line')] or '' end
 local function line_text(v, i, fn) if type(v) == 'boolean' then return tostring(v) end return str(v, i, fn) end                                 -- nil is a script error: never write the text "nil"
-function file.set_line(p, n, text) text = line_text(text, 3, 'file.set_line') return lines_edit(p, 'file.set_line', function(l, sep)
-  n = line_no(n, #l, 'file.set_line') if n < 1 then return 'không có dòng đó' end
-  if n > #l then return insert(l, sep, n, { text }) end l[n] = text end) end
+function file.set_line(p, n, text) text = line_text(text, 3, 'file.set_line') return lines_edit(p, 'file.set_line', function(l) n = line_no(n, #l, 'file.set_line') if n > #l then return insert(l, n, { text }) end l[n] = text end) end
 function file.insert_line(p, n, ...)                                       -- legacy form (path, text) appends; (path, n, nil) is a script error, not the legacy form
   local text if select('#', ...) == 0 then n, text = 0, line_text(n, 2, 'file.insert_line') else text = line_text((...), 3, 'file.insert_line') end
-  return lines_edit(p, 'file.insert_line', function(l, sep)
-    n = line_no(n, #l, 'file.insert_line') if n < 1 then return 'không có dòng đó' end return insert(l, sep, n, { text }) end)
+  return lines_edit(p, 'file.insert_line', function(l) return insert(l, line_no(n, #l, 'file.insert_line'), { text }) end)
 end
-function file.insert_lines(p, n, ...) local t = ... if select('#', ...) == 0 then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines') return lines_edit(p, 'file.insert_lines', function(l, sep)
-  n = line_no(n, #l, 'file.insert_lines') if n < 1 then return 'không có dòng đó' end if #t > 0 then return insert(l, sep, n, t) end end) end
-function file.remove_line(p, n) return lines_edit(p, 'file.remove_line', function(l, sep)
-  n = line_no(n, #l, 'file.remove_line') if not l[n] then return 'không có dòng đó' end
-  local open = sep[#l] == '' table.remove(sep, n) local gone = table.remove(l, n) if open and #l > 0 then sep[#l] = '' end return nil, gone end) end
-function file.set_lines(p, a, b)                                         -- (tệp, bảng dòng) ghi cả tệp; dạng cũ (tệp, dòng đầu, bảng dòng) vẫn nhận
-  if b == nil then return lines_edit(p, 'file.set_lines', function(l, sep) local t = list_of(a, 2, 'file.set_lines') for i = #l, 1, -1 do l[i] = nil end for i = #sep, 1, -1 do sep[i] = nil end table.move(t, 1, #t, 1, l) if #l > 0 then sep[#l] = '' end end) end
+function file.insert_lines(p, n, ...) local t = ... if select('#', ...) == 0 then n, t = 0, n end t = list_of(t, 3, 'file.insert_lines')
+  return lines_edit(p, 'file.insert_lines', function(l) if #t > 0 then return insert(l, line_no(n, #l, 'file.insert_lines'), t) end end) end
+function file.remove_line(p, n) return lines_edit(p, 'file.remove_line', function(l) n = line_no(n, #l, 'file.remove_line') if not l[n] then return 'Out of range' end return nil, table.remove(l, n) end) end
+function file.set_lines(p, a, b)                                         -- (file, lines) writes the whole file; the old form (file, first line, lines) is still taken
+  if b == nil then return lines_edit(p, 'file.set_lines', function(l) local t = list_of(a, 2, 'file.set_lines') for i = #l, 1, -1 do l[i] = nil end table.move(t, 1, #t, 1, l) end) end
   local t = list_of(b, 3, 'file.set_lines')
-  return lines_edit(p, 'file.set_lines', function(l) local n = line_no(a, #l, 'file.set_lines') if n < 1 or n + #t - 1 > #l then return 'không có dòng đó' end table.move(t, 1, #t, n, l) end)
+  return lines_edit(p, 'file.set_lines', function(l) local n = line_no(a, #l, 'file.set_lines') if n + #t - 1 > #l then return 'không có dòng đó' end table.move(t, 1, #t, n, l) end)
 end
 
 -- file.find{...}: đoạn chữ khớp nguyên văn; hàm hoặc {mẫu Lua} khớp phần còn lại của MỘT thành phần đường dẫn.
@@ -393,17 +307,22 @@ local function walk(dir)                                                   -- li
 end
 add(file, 'zip', function(target, list, password)
   if type(target) ~= 'string' or target == '' then return false, 'đường dẫn zip không hợp lệ' end
-  if type(list) == 'string' then
-    if (lfs.attributes(list) or {}).mode ~= 'directory' then return false, 'không phải thư mục: ' .. list end
-    local ok, got = pcall(walk, (list:gsub('(.)/+$', '%1'))) if not ok then return false, tostring(got) end
-    list = got
-  elseif type(list) ~= 'table' then return false, 'danh sách tệp phải là bảng hoặc đường dẫn thư mục' end
+  if type(list) ~= 'string' and type(list) ~= 'table' then error(("bad argument #2(files_path) to 'file.zip' (string.table expected, got %s)"):format(list == nil and 'no value' or type(list)), 2) end
+  -- a path: the file, or the folder with its name; a list: paths or { path, name in the archive }. What does not exist is left out.
+  local all = {} for i, e in ipairs(type(list) == 'string' and { list } or list) do
+    if type(e) == 'string' then
+      local p = e:gsub('(.)/+$', '%1') local mode, name = (lfs.attributes(p) or {}).mode, file.name(p)
+      if mode == 'directory' then all[#all + 1] = { false, name .. '/' } local ok, got = pcall(walk, p) if not ok then return false, tostring(got) end for _, x in ipairs(got) do all[#all + 1] = { x[1], name .. '/' .. x[2] } end
+      elseif mode then all[#all + 1] = { p, name } end
+    elseif type(e) == 'table' and (type(e[1]) == 'string' or e[1] == false) and type(e[2]) == 'string' then all[#all + 1] = e
+    else return false, ('mục %d phải là đường dẫn hoặc { tệp nguồn, đường dẫn trong zip }'):format(i) end
+  end
+  list = all
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
   local tmp = target .. '.moc-tmp'                                                                  -- dựng xong mới thay tệp đích
   file.remove(tmp)
   local z, err = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, err end
-  for i, e in ipairs(list) do
-    if type(e) ~= 'table' or (type(e[1]) ~= 'string' and e[1] ~= false) or type(e[2]) ~= 'string' then z:close(true) file.remove(tmp) return false, ('mục %d phải là { tệp nguồn, đường dẫn trong zip }'):format(i) end
+  for _, e in ipairs(list) do
     local ok, a, b if e[1] then ok, a, b = pcall(z.add_file, z, e[2], e[1]) else ok, a, b = pcall(z.add, z, e[2], '') end      -- thư mục: mục rỗng tên kết bằng "/"
     if not ok or not a then z:close(true) file.remove(tmp) return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
   end
