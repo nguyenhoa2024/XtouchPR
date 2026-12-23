@@ -167,6 +167,12 @@ let gone = talk(Data("HEAD /khong HTTP/1.1\r\n\(cred)\r\n".utf8), step: 9)
 check(gone.hasPrefix("HTTP/1.1 404") && gone.hasSuffix("\r\n\r\n") && !gone.contains("Content-Length: 0"), "HEAD lỗi không có thân: \(gone)")
 let odd = talk(Data("HEAD /khong HTTP/1.1\r\nhỏng không hai chấm\r\n\r\n".utf8), step: 7)
 check(odd.hasPrefix("HTTP/1.1 400") && odd.hasSuffix("\r\n\r\n") && odd.components(separatedBy: "\r\n\r\n").count == 2, "HEAD tiêu đề hỏng: không có thân: \(odd)")
+do {
+    var moves: [String] = []; dav.onMove = { moves.append($0 + ">" + $1) }
+    _ = dav.handle(.init(method: "MKCOL", target: "/mv", headers: [:]), writable: true); _ = dav.handle(.init(method: "MOVE", target: "/mv", headers: ["destination": "/mw"]), writable: true); _ = dav.handle(.init(method: "COPY", target: "/mw", headers: ["destination": "/mx"]), writable: true)
+    check(moves == ["mv>mw"], "a move is told, a copy is not: \(moves)"); dav.onMove = nil
+    for d in ["/mw", "/mx"] { _ = dav.handle(.init(method: "DELETE", target: d, headers: [:]), writable: true) }
+}
 let expect = DavSession(dav: dav, authenticate: auth())
 let first = expect.receive(Data("PUT /e HTTP/1.1\r\n\(cred)Expect: 100-continue\r\nContent-Length: 2\r\n\r\n".utf8))
 if case .data(let d)? = first.first { check(String(decoding: d, as: UTF8.self) == "HTTP/1.1 100 Continue\r\n\r\n" && first.count == 1, "100-continue") } else { check(false, "100-continue") }

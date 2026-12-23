@@ -115,9 +115,10 @@ private func deviceNumberValue(_ key: String) -> Double? {
 private func freeMemory() -> Double? {
     var info = vm_statistics64_data_t()
     var count = mach_msg_type_number_t(MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
-    let words = Int(count)
+    let words = Int(count), host = mach_host_self()
+    defer { mach_port_deallocate(mach_task_self_, host) }                  // every call of mach_host_self takes one more right on the port
     let status = withUnsafeMutablePointer(to: &info) { ptr in
-        ptr.withMemoryRebound(to: integer_t.self, capacity: words) { host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count) }
+        ptr.withMemoryRebound(to: integer_t.self, capacity: words) { host_statistics64(host, HOST_VM_INFO64, $0, &count) }
     }
     guard status == KERN_SUCCESS else { return nil }
     return Double(UInt64(info.free_count) + UInt64(info.inactive_count)) * Double(vm_kernel_page_size)

@@ -149,6 +149,7 @@ static int l_resize(lua_State *L){
 /* ---------- Vision (iOS/CompatImage.swift) ---------- */
 /* kind: "codes", "rectangles", "translation". Pixels are premultiplied RGBA; the second picture may be NULL. 0 = *out is JSON, otherwise the reason; malloc'ed. */
 extern int moc_host_vision(const char *kind, const unsigned char *rgba, int w, int h, const unsigned char *other, int ow, int oh, const char *options, char **out) __attribute__((weak));
+#include "HostPool.h"
 typedef struct { char *s; } Text;
 static int text_gc(lua_State *L){ Text *t=(Text*)lua_touserdata(L,1); free(t->s); t->s=NULL; return 0; }
 static int l_vision(lua_State *L){                                          /* (kind, image, options as JSON[, second image]) -> JSON | nil, reason */

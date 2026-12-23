@@ -15,9 +15,20 @@ check(asked >= 50 && Date().timeIntervalSince(t0) < 3, "hỏi từng địa ch�
 r.stop(); usleep(600_000)
 check(LanSocket.udp(port: r.port).map { close($0.fd); return true } == true, "dừng nhả cổng")
 check(LanSocket.scan(ip: "127.0.0.1", mask: "255.255.255.0", port: r.port, seconds: 0.4).isEmpty, "không còn ai trả lời")
-// Dựng lại dịch vụ UDP cùng cổng: NetServices.openUDP thử lại sau 0,4 s vì luồng cũ còn giữ cổng tới 0,25 s.
-let old = UdpResponder(port: 0) { _, _, _ in nil }!; old.stop(); usleep(400_000)
-let new = UdpResponder(port: old.port) { _, _, _ in nil }; check(new != nil, "mở lại cùng cổng sau 0,4 s"); new?.stop()
+// The port is free at once, and a waiting responder uses no processor time.
+let old = UdpResponder(port: 0) { _, _, _ in nil }!; old.stop(); usleep(50_000)
+let new = UdpResponder(port: old.port) { _, _, _ in nil }; check(new != nil, "same port again")
+func switches() -> Int { var u = rusage(); getrusage(__rusage_who_t(RUSAGE_SELF.rawValue), &u); return u.ru_nvcsw }
+let quiet = switches(); usleep(1_500_000); check(switches() - quiet <= 3, "wakes up while nothing happens: \(switches() - quiet)"); new?.stop()
+// The system takes the socket away (an app that was asleep): it answers again on the same port, and does not spin meanwhile.
+do {
+    let dead = UdpResponder(port: 0) { _, _, p in (Data("yes".utf8), p) }!, ask = LanSocket.udp(port: 0)!
+    func answers(_ ms: Int32) -> Bool { LanSocket.send(ask.fd, Data("?".utf8), to: 0x7F000001, port: dead.port); return LanSocket.receive(ask.fd, ms: ms) != nil }
+    check(answers(1000), "answers")
+    let before = clock(), fd = dead.descriptor; check(fd >= 0, "descriptor"); shutdown(fd, Int32(SHUT_RDWR)); usleep(600_000)
+    check(Double(clock() - before) / Double(CLOCKS_PER_SEC) < 0.1, "spins on a dead socket")
+    usleep(900_000); check(answers(1000), "answers again"); dead.stop(); close(ask.fd)
+}
 let te = UdpResponder(port: 0) { _, _, p in (LanDiscovery.touchElfReply(port: 14099, name: "A")!, p) }!, s = LanSocket.udp(port: 0)!
 LanSocket.send(s.fd, Data("x".utf8), to: 0x7F000001, port: te.port); check(LanSocket.receive(s.fd, ms: 1000)?.data == Data("touchelf-A".utf8), "TouchElf trả về cổng nguồn"); te.stop(); close(s.fd)
 // --- HTTP: máy chủ giả trong luồng, trả nguyên văn từng mảnh

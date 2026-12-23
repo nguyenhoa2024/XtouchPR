@@ -49,12 +49,12 @@ final class WebControlServer: ObservableObject {
     // (chống callback bất đồng bộ của phiên server cũ làm hỏng trạng thái server mới / chạy automation sau stop).
     private var epoch = 0
     private var connections: [NWConnection] = []   // kết nối đã nhận, để huỷ khi stop
-    private var cleanupTimer: DispatchSourceTimer?
+    private var purging = false                    // the end of the oldest session is waited for (under lock)
     /// Danh tính TLS của phiên đang chạy (WebDAV dùng chung); nil khi chạy HTTP hoặc đã dừng.
     private(set) var tlsIdentity: sec_identity_t?
 
     // Phiên: token -> (vai trò, hạn). Bảo vệ bằng lock.
-    private var sessions: [String: (role: WebRole, expiry: Date)] = [:]
+    private var sessions: [String: Session] = [:]
     private static let sessionTTL: TimeInterval = 2 * 3600
 
     private func currentEpoch() -> Int { lock.lock(); defer { lock.unlock() }; return epoch }
@@ -69,7 +69,7 @@ final class WebControlServer: ObservableObject {
 
     /// Server suspended because the app went to the background (iOS closes sockets) or the licence cannot be re-checked: enough to restart as before, logged-in browsers
     /// stay logged in. Memory only.
-    private struct Parked { let port: UInt16, identity: sec_identity_t?, sessions: [String: (role: WebRole, expiry: Date)] }
+    private struct Parked { let port: UInt16, identity: sec_identity_t?, sessions: [String: Session] }
     private var parked: Parked?
     /// Switched on, but the port is closed for the moment.
     var waiting: Bool { parked != nil }
@@ -86,7 +86,7 @@ final class WebControlServer: ObservableObject {
 
     /// The switch as the user left it: remote access comes back at the next launch, as in the original.
     private static let wantedKey = "webWanted"
-    private var restored = false, retries = 0
+    private var restored = false, retries = 0, stalled = false
     func restoreIfNeeded() {
         guard !restored else { return }
         restored = true
@@ -131,6 +131,7 @@ final class WebControlServer: ObservableObject {
                     guard self.isCurrent(gen) else { return }
                     self.starting = false
                     self.lastError = tr("Hãy đặt mật khẩu admin trước khi bật.")
+                    self.rest()
                 }
                 return
             }
@@ -153,6 +154,7 @@ final class WebControlServer: ObservableObject {
                     guard self.isCurrent(gen) else { return }
                     self.starting = false
                     self.lastError = error.localizedDescription
+                    self.rest()
                 }
             }
         }
@@ -162,15 +164,25 @@ final class WebControlServer: ObservableObject {
         params.allowLocalEndpointReuse = true
         guard let l = try? NWListener(using: params, on: nwPort) else {
             starting = false
-            lastError = tr("Không mở được cổng (có thể đang bận)."); return
+            lastError = tr("Không mở được cổng (có thể đang bận)."); rest(); return
         }
         l.stateUpdateHandler = { [weak self] state in
             guard let self, self.isCurrent(gen) else { return }   // bỏ qua callback của listener cũ (P2a)
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { return }
                 switch state {
+                case .waiting(let err):
+                    // No network, or the port is not free yet. The system reports .ready by itself; if it has not within 30 s, open the port anew. Browsers stay signed in.
+                    self.lastError = err.reason
+                    self.stalled = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 30) {
+                        guard self.isCurrent(gen), self.stalled else { return }
+                        let why = self.lastError
+                        self.suspend(); self.resume()
+                        self.lastError = why
+                    }
                 case .ready:
-                    self.starting = false
+                    self.starting = false; self.stalled = false
                     self.running = true; self.lastError = nil; self.publishStatus(); self.publishSessionCount(gen: gen)
                     BackgroundKeeper.shared.begin(.web)
                     DispatchQueue.main.asyncAfter(deadline: .now() + 30) { if self.isCurrent(gen) { self.retries = 0 } }
@@ -192,7 +204,7 @@ final class WebControlServer: ObservableObject {
         l.newConnectionHandler = { [weak self] conn in self?.accept(conn, gen: gen) }
         listener = l
         l.start(queue: queue)
-        startCleanupTimer()
+        planPurge()
     }
 
     func stop() {
@@ -204,42 +216,84 @@ final class WebControlServer: ObservableObject {
         let conns = connections
         connections.removeAll()
         sessions.removeAll()
-        streams.removeAll()   // nhịp kế tiếp của mỗi luồng thấy epoch đổi -> tự huỷ timer
+        let open = Array(streams.values)
+        streams.removeAll()
         uploads.removeAll()   // giải phóng -> xoá tệp tạm (AnchoredFS.Upload.deinit)
-        touchElf.removeAll()
-        longReplies.removeAll()
+        links.removeAll()
         lock.unlock()
-        cleanupTimer?.cancel(); cleanupTimer = nil
         tlsIdentity = nil
         listener?.cancel()
         listener = nil
         for c in conns { c.cancel() }
+        DispatchQueue.main.async { open.forEach(self.closeStream) }
         DispatchQueue.main.async {
-            if self.listener == nil && self.parked == nil { BackgroundKeeper.shared.end(.web) }
+            self.rest()
             if self.running { self.running = false }
             if self.activeSessions != 0 { self.activeSessions = 0 }
             self.publishStatus()
         }
     }
 
+    /// Nothing serves, starts or waits any more: the app may sleep in the background again. A restart must not let it sleep, it could not wake up by itself.
+    private func rest() { if listener == nil && parked == nil && !starting { BackgroundKeeper.shared.end(.web) } }
+
     // Theo dõi kết nối để huỷ khi stop.
-    private func track(_ conn: NWConnection, gen: Int) -> Bool {
+    private func track(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard gen == epoch, connections.count < 64 else { return false }
         connections.append(conn)
+        links[ObjectIdentifier(conn)] = Link(touchElf: touchElf)
         return true
     }
     private func untrack(_ conn: NWConnection) {
-        lock.lock(); connections.removeAll { $0 === conn }; touchElf[ObjectIdentifier(conn)] = nil; longReplies.remove(ObjectIdentifier(conn)); lock.unlock()
+        lock.lock(); connections.removeAll { $0 === conn }; links[ObjectIdentifier(conn)] = nil; lock.unlock()
     }
 
-    // Dọn phiên hết hạn định kỳ dù không có request mới (P2b).
-    private func startCleanupTimer() {
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(10))
-        t.setEventHandler { [weak self] in self?.purgeExpiredSessions() }
-        cleanupTimer = t
-        t.resume()
+    /// What is known about one open connection. Under `lock`.
+    private struct Link {
+        let opened = ProcessInfo.processInfo.systemUptime
+        /// Came in on the TouchElf port: true = the user has allowed that computer.
+        var touchElf: Bool?
+        /// Uptime at which it is cut off: the request stopped coming or the answer stopped leaving. Without end while the app works on the answer.
+        var limit = Double.infinity
+        var headOnly = false                    // HEAD: the same answer without its body
+        var unread = false                      // the client may still be sending (see `end`)
+    }
+    private var links: [ObjectIdentifier: Link] = [:]
+    private func note(_ conn: NWConnection, _ change: (inout Link) -> Void) {
+        lock.lock(); defer { lock.unlock() }
+        if var l = links[ObjectIdentifier(conn)] { change(&l); links[ObjectIdentifier(conn)] = l }
+    }
+    /// `seconds` from now on for the next byte in or out; nil = as long as it takes. One timer looks after all connections, and only while one of them has a limit: a timer each would be
+    /// a thousand of them, and as many wake-ups, for a browser that watches the screen.
+    private func allow(_ conn: NWConnection, _ seconds: Double?) {
+        note(conn) { $0.limit = seconds.map { ProcessInfo.processInfo.systemUptime + $0 } ?? .infinity }
+        guard seconds != nil else { return }
+        lock.lock(); let first = !sweeping; sweeping = true; lock.unlock()
+        if first { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+    }
+    private var sweeping = false                  // under lock
+    private func sweep() {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let late = connections.filter { (links[ObjectIdentifier($0)]?.limit ?? .infinity) < now }
+        sweeping = links.values.contains { $0.limit < .infinity }
+        let more = sweeping
+        lock.unlock()
+        late.forEach(finish)
+        if more { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+    }
+    private func link(_ conn: NWConnection) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
+
+    /// Sessions end without a request too. One wait for the first that ends, none while there are no sessions.
+    private func planPurge() {
+        lock.lock(); let next = purging ? nil : sessions.values.map(\.expiry).min(); if next != nil { purging = true }; lock.unlock()
+        guard let next else { return }
+        queue.asyncAfter(deadline: .now() + max(1, next.timeIntervalSinceNow + 1)) { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); self.purging = false; self.lock.unlock()
+            self.purgeExpiredSessions(); self.planPurge()
+        }
     }
     private func purgeExpiredSessions() {
         let gen = currentEpoch()
@@ -269,47 +323,52 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Nhận kết nối
 
-    private func accept(_ conn: NWConnection, gen: Int) {
-        guard track(conn, gen: gen) else { conn.cancel(); return }   // server đã stop/epoch đổi
-        // Một request mỗi kết nối, kể cả khi bên kia không gửi đủ body.
-        // Luồng nhật ký (GET /api/log/stream) được miễn — có vòng đời riêng (LogStream.maxLifetime).
-        queue.asyncAfter(deadline: .now() + 30) { [weak self, weak conn] in
-            if let conn, let self, !self.isStreaming(conn), !self.isUploading(conn) { self.finish(conn) }
-        }
+    private func accept(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) {
+        guard track(conn, gen: gen, touchElf: touchElf) else { conn.cancel(); return }   // server đã stop/epoch đổi
         conn.start(queue: queue)
-        receive(conn, buffer: Data(), gen: gen)
+        allow(conn, 30)
+        receive(conn, HTTPRequest.Reader(), gen: gen)
     }
 
-    // Đọc dồn tới khi đủ header + body (theo Content-Length). Trần kích thước chống tràn bộ nhớ.
-    private func receive(_ conn: NWConnection, buffer: Data, gen: Int) {
+    /// One request per connection, as the original. A request must keep coming: 30 s without a byte or 10 minutes in all ends it. An answer has no limit here,
+    /// commands to many devices or a large copy take minutes (`transmit` watches the way out).
+    private func receive(_ conn: NWConnection, _ reader: HTTPRequest.Reader, gen: Int) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self, self.isCurrent(gen) else { self?.finish(conn); return }
-            var buf = buffer
-            if let data, !data.isEmpty { buf.append(data) }
+            var reader = reader
             if error != nil { self.finish(conn); return }
-            // PUT thân lớn: nhận theo luồng ngay khi có đủ tiêu đề (không gom vào bộ nhớ).
-            if buf.starts(with: Data("PUT ".utf8)) || buf.starts(with: Data("POST /image_to_album".utf8)), case .head(let head, let at) = HttpHead.parse(buf), Self.uploadTarget(head) != nil {
-                self.beginUpload(conn, head, rest: Data(buf.dropFirst(at)), gen: gen)
+            guard let data, !data.isEmpty else {
+                if isComplete { self.finish(conn) } else { self.receive(conn, reader, gen: gen) }       // closed before the request was complete
                 return
             }
-            // Giới hạn tổng: 16KB header + 256KB body.
-            if buf.count > (16 * 1024 + 256 * 1024) {
-                self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn")))
-                return
+            // Large bodies are kept in memory only for a client that may send them; the others get their 401 at once.
+            let step = reader.receive(data, streamed: { Self.uploadTarget($0) != nil }, limit: { h in
+                let most = HTTPRequest.bodyLimit(h.method, HttpHead.path(of: h.target))
+                return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: .admin).refusal == nil ? most : nil
+            })
+            self.note(conn) { $0.unread = reader.unread }
+            let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
+            self.allow(conn, min(30, 600 - age))
+            func answering() { self.allow(conn, nil) }
+            switch step {
+            case .stream(let head, let rest): answering(); self.beginUpload(conn, head, rest: rest, gen: gen)       // written while it comes, not collected in memory
+            case .refused(let head): answering(); self.requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn"))) }
+            case .done(let req): answering(); self.route(conn, req, gen: gen)
+            case .bad(let code): answering(); self.respond(conn, HTTPResponse.status(code, code == 413 ? tr("Yêu cầu quá lớn") : tr("Yêu cầu không hợp lệ")))
+            case .proceed:
+                conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                self.receive(conn, reader, gen: gen)
+            case .more:
+                if isComplete { self.finish(conn) } else { self.receive(conn, reader, gen: gen) }
             }
-            switch HTTPRequest.parse(buf) {
-            case .done(let req): self.route(conn, req, gen: gen); return
-            case .bad(let code): self.respond(conn, HTTPResponse.status(code, code == 413 ? tr("Yêu cầu quá lớn") : tr("Yêu cầu không hợp lệ"))); return
-            case .more: break
-            }
-            if isComplete { self.finish(conn); return }   // đóng mà chưa đủ request hợp lệ
-            self.receive(conn, buffer: buf, gen: gen)   // đọc tiếp
         }
     }
 
     // MARK: - Định tuyến
 
-    private func route(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func route(_ conn: NWConnection, _ request: HTTPRequest, gen: Int) {
+        var req = request
+        if req.method == "HEAD" { req.method = "GET"; note(conn) { $0.headOnly = true } }
         if touchElfTrust(conn) != nil, touchElfHandshake(conn, req.path) { return }
         switch (req.method, req.path) {
         case ("OPTIONS", _):
@@ -319,13 +378,7 @@ final class WebControlServer: ObservableObject {
         case ("GET", "/"), ("GET", "/index.html"): respond(conn, HTTPResponse.redirect("/script_choose.html"))
         case ("GET", let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
         case ("GET", "/snapshot"):
-            requireRole(conn, req, gen: gen, min: .viewer) { _ in
-                WebControlServer.screenQueue.async {
-                    guard self.isCurrent(gen) else { self.finish(conn); return }
-                    guard let shot = WebConsoleApi.snapshot(req.query) else { self.respond(conn, HTTPResponse.apiError(500, "screen not available")); return }
-                    self.respond(conn, HTTPResponse.data(shot.data, type: shot.type))
-                }
-            }
+            requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
         case ("GET", "/app_icon"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in
                 WebApiCompat.readQueue.async {
@@ -335,11 +388,16 @@ final class WebControlServer: ObservableObject {
             }
         case ("POST", let p) where WebConsoleApi.routes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebConsoleApi.routes[p] ?? .admin) { _ in
-                (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.fileQueue).async {
+                (p == "/touch" || p == "/press" ? WebControlServer.touchQueue : WebApiCompat.readQueue).async {
                     guard self.isCurrent(gen) else { self.finish(conn); return }
-                    let r = WebConsoleApi.run(p, req.jsonBody ?? [:])
+                    let r = WebConsoleApi.run(p, req.jsonBody ?? [:], req.body)
                     self.compatReply(conn, r.code, r.message, data: r.data)
                 }
+            }
+        case ("POST", "/encript"), ("GET", "/download_encript"):
+            // Encrypted scripts are a format of the original alone; the documented failure has HTTP 400.
+            requireRole(conn, req, gen: gen, min: .admin) { _ in
+                self.respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.syntax, "message": tr("XtouchPR không tạo được định dạng mã hoá của bản gốc.")]))
             }
         case ("GET", "/panel.html"):
             respond(conn, HTTPResponse.html(WebTheme.page(WebControlPage.html, active: "/panel.html")))
@@ -362,12 +420,13 @@ final class WebControlServer: ObservableObject {
             if let tok = bearer(req) {
                 lock.lock(); sessions[tok] = nil; lock.unlock()
                 publishSessionCount(gen: gen)   // cập nhật số phiên hiển thị (P2b)
+                checkStreams()
             }
             respond(conn, HTTPResponse.json("{\"ok\":true}"))
         case ("GET", "/api/status"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.handleStatus(conn, gen: gen) }
         case ("POST", "/api/run"):
-            requireRole(conn, req, gen: gen, min: .admin) { _ in self.handleRun(conn, req, gen: gen) }
+            requireRole(conn, req, gen: gen, min: .admin) { _ in self.work(conn, gen) { self.handleRun(conn, req, gen: gen) } }
         case ("POST", "/api/stop"):
             requireRole(conn, req, gen: gen, min: .admin) { _ in
                 // Chỉ dừng engine nếu server còn thuộc epoch hiện tại (không hành động sau khi stop).
@@ -407,14 +466,13 @@ final class WebControlServer: ObservableObject {
                 respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(p, req.method))); return
             }
             requireRole(conn, req, gen: gen, min: req.method == "GET" ? .viewer : .admin) { _ in
-                self.handleApi(p, conn, req, gen: gen)
+                self.work(conn, gen) { self.handleApi(p, conn, req, gen: gen) }
             }
         case (_, let p) where WebApiCompat.procRoute(p) != nil:
             // /api/proc-value|proc-queue|proc-dict (gốc: chỉ POST): kho proc_* dùng chung với script — docs/PROC-API.md.
             guard req.method == "POST", let r = WebApiCompat.procRoute(p) else { respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(p, req.method))); return }
             requireRole(conn, req, gen: gen, min: r.role) { _ in
-                WebApiCompat.fileQueue.async {          // có thể chờ một giao dịch proc_dict_run đang giữ khoá -> không chờ trên hàng đợi mạng
-                    guard self.isCurrent(gen) else { self.finish(conn); return }
+                self.work(conn, gen) {                  // may wait for a script that holds the store in proc_dict_run
                     var status: Int32 = 500
                     let raw = req.body.withUnsafeBytes { moc_proc_api(r.kind, r.op, $0.baseAddress?.assumingMemoryBound(to: CChar.self), $0.count, &status) }
                     defer { free(raw) }
@@ -426,30 +484,52 @@ final class WebControlServer: ObservableObject {
             // Route MẪU gốc (_http_uri_router_match_table): /api/script/<p>/run, /api/script/<p>/debug,
             // /api/script/<p> (GET/PUT/DELETE), /api/file/<md5|sha1|sha256|crc32>?path=.
             requireRole(conn, req, gen: gen, min: req.method == "GET" ? .viewer : .admin) { _ in
-                self.handleApiPattern(p, conn, req, gen: gen)
+                self.work(conn, gen) { self.handleApiPattern(p, conn, req, gen: gen) }
             }
         case ("POST", let p) where WebControlServer.compatRoutes[p] != nil:
             requireRole(conn, req, gen: gen, min: WebControlServer.compatRoutes[p] ?? .admin) { _ in
-                self.handleCompat(p, conn, req, gen: gen)
+                self.work(conn, gen) { self.handleCompat(p, conn, req, gen: gen) }
             }
         default:
-            respond(conn, HTTPResponse.status(404, tr("Không tìm thấy")))
+            respond(conn, HTTPResponse.apiError(404, "page not found."))
+        }
+    }
+
+    /// Disk, syntax check and long lists run beside the network queue: touches, pictures and other clients do not wait for them.
+    private func work(_ conn: NWConnection, _ gen: Int, _ body: @escaping () -> Void) {
+        WebApiCompat.readQueue.async { if self.isCurrent(gen) { body() } else { self.finish(conn) } }
+    }
+
+    /// Requests that ask for the same picture while an older one is being taken share the next one.
+    private var watchers: [[String: String]: [NWConnection]] = [:]          // under `lock`
+    private func picture(_ conn: NWConnection, _ query: [String: String], gen: Int) {
+        var q = query; q["t"] = nil; q["_"] = nil                            // pages add the time against caches
+        lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append(conn); lock.unlock()
+        guard first else { return }
+        WebControlServer.screenQueue.async {
+            self.lock.lock(); let all = self.watchers.removeValue(forKey: q) ?? []; self.lock.unlock()
+            guard self.isCurrent(gen) else { all.forEach(self.finish); return }
+            let shot = autoreleasepool { WebConsoleApi.snapshot(q) }
+            for c in all { self.respond(c, shot.map { HTTPResponse.data($0.data, type: $0.type) } ?? HTTPResponse.apiError(500, "screen not available")) }
         }
     }
 
     // MARK: - Xác thực / phân quyền
 
+    private static let authQueue = DispatchQueue(label: "vn.moc.webcontrol.auth", qos: .userInitiated)
+    private struct Session { var role: WebRole, expiry: Date, open = false }        // open: given without a password, ends with that setting
+
+    /// One after the other, beside the network queue: a password takes some 0.2 s, and guesses sent together count one by one.
     private func handleLogin(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+        Self.authQueue.async { if self.isCurrent(gen) { self.login(conn, req, gen: gen) } else { self.finish(conn) } }
+    }
+    private func login(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         // Khoá nếu đang bị chặn do dò mật khẩu.
         lock.lock()
         let now = Date()
         loginFailures.removeAll { now.timeIntervalSince($0) > WebControlServer.failWindow }
         let locked = loginFailures.count >= WebControlServer.maxFailures
         lock.unlock()
-        if locked {
-            respond(conn, HTTPResponse.status(429, tr("Thử lại sau ít phút.")))
-            return
-        }
         guard let body = req.jsonBody, let password = body["password"] as? String else {
             respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu")))
             return
@@ -461,6 +541,8 @@ final class WebControlServer: ObservableObject {
                 respond(conn, HTTPResponse.status(400, tr("Thiếu mật khẩu"))); return
             }
             role = .admin
+        } else if locked {
+            respond(conn, HTTPResponse.status(429, tr("Thử lại sau ít phút."))); return
         } else if WebAuth.verify(password: password, role: .admin) { role = .admin }
         else if WebAuth.hasPassword(role: .viewer), WebAuth.verify(password: password, role: .viewer) { role = .viewer }
 
@@ -479,18 +561,25 @@ final class WebControlServer: ObservableObject {
             lock.unlock()
             respond(conn, HTTPResponse.status(503, tr("Máy chủ đã dừng"))); return
         }
-        if sessions.count >= 256 {
-            sessions = sessions.filter { $0.value.expiry > Date() }
-            guard sessions.count < 256 else {
-                lock.unlock()
-                respond(conn, HTTPResponse.status(503, tr("Quá nhiều phiên"))); return
-            }
-        }
-        loginFailures.removeAll()
-        sessions[token] = (role, Date().addingTimeInterval(WebControlServer.sessionTTL))
+        // Pages of the local network open a session each time they load: the oldest one makes room.
+        if sessions.count >= 256 { sessions = sessions.filter { $0.value.expiry > now } }
+        if sessions.count >= 256, let old = sessions.filter({ $0.value.open }).min(by: { $0.value.expiry < $1.value.expiry }) ?? sessions.min(by: { $0.value.expiry < $1.value.expiry }) { sessions[old.key] = nil }
+        if !password.isEmpty { loginFailures.removeAll() }
+        sessions[token] = Session(role: role, expiry: Date().addingTimeInterval(WebControlServer.sessionTTL), open: password.isEmpty)
         lock.unlock()
-        publishSessionCount(gen: gen)
+        publishSessionCount(gen: gen); planPurge()
         respond(conn, HTTPResponse.json("{\"token\":\"\(token)\",\"role\":\"\(role.rawValue)\"}"))
+    }
+
+    /// The password of `role` was changed or removed: whoever signed in with the old one signs in again.
+    func endSessions(_ role: WebRole) {
+        lock.lock(); sessions = sessions.filter { $0.value.role != role || $0.value.open }; lock.unlock()
+        publishSessionCount(gen: currentEpoch()); checkStreams()
+    }
+    /// Who may read the log has changed: open log streams end at once if theirs is over, not at the next heartbeat.
+    func checkStreams() {
+        lock.lock(); let all = Array(streams.values); lock.unlock()
+        if !all.isEmpty { DispatchQueue.main.async { all.forEach(self.streamTick) } }
     }
 
     /// Setting "no password in the local network": on unless turned off. Only the app changes it, never a request.
@@ -504,36 +593,34 @@ final class WebControlServer: ObservableObject {
         return String(parts[1]).trimmingCharacters(in: .whitespaces)
     }
 
-    // So token thời gian hằng, kiểm hạn, kiểm vai trò tối thiểu. Gọi `ok(role)` nếu hợp lệ.
-    private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
+    private struct Access { let role: WebRole; let refusal: HTTPResponse? }
+    /// What the sender of this request may do. The token is compared in constant time.
+    private func role(_ conn: NWConnection, _ req: HTTPRequest, min: WebRole) -> Access {
+        func no(_ r: HTTPResponse) -> Access { Access(role: .viewer, refusal: r) }
         if let trusted = touchElfTrust(conn) {
-            guard trusted else { respond(conn, HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép."))); return }
-            ok(.admin)
-            return
+            return trusted ? Access(role: .admin, refusal: nil) : no(HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép.")))
         }
-        guard let token = bearer(req) else {
-            if trustsLocal(conn, req) { ok(.admin); return }                       // tools of the local network, as with the original
-            respond(conn, HTTPResponse.status(401, tr("Cần đăng nhập"))); return
-        }
-        lock.lock()
-        // Dọn phiên hết hạn.
-        let now = Date()
-        let before = sessions.count
-        sessions = sessions.filter { $0.value.expiry > now }
-        let count = sessions.count
-        // Tìm phiên khớp token bằng so sánh hằng thời gian (không dùng tra bảng trực tiếp để tránh rò thời gian).
-        var matched: (role: WebRole, expiry: Date)? = nil
-        for (tok, sess) in sessions where WebAuth.constantTimeEqual(tok, token) { matched = sess; break }
-        lock.unlock()
-        if count != before { publishSessionCount(gen: gen) }   // phiên hết hạn -> cập nhật hiển thị (P2b)
-        guard let sess = matched else {
-            respond(conn, HTTPResponse.status(401, tr("Phiên hết hạn"))); return
+        let token = bearer(req)
+        guard let sess = token.flatMap(session) else {
+            // Tools of the local network, as with the original. A token that has run out (a page left open, the app started again) is worth as much as none.
+            return trustsLocal(conn, req) ? Access(role: .admin, refusal: nil) : no(HTTPResponse.status(401, token == nil ? tr("Cần đăng nhập") : tr("Phiên hết hạn")))
         }
         // admin > viewer (WebApiCompat.roleAllows — có test).
-        if !WebApiCompat.roleAllows(sess.role, min) {
-            respond(conn, HTTPResponse.status(403, tr("Không đủ quyền"))); return
-        }
-        ok(sess.role)
+        return WebApiCompat.roleAllows(sess.role, min) ? Access(role: sess.role, refusal: nil) : no(HTTPResponse.status(403, tr("Không đủ quyền")))
+    }
+    private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
+        let a = role(conn, req, min: min)
+        if let no = a.refusal { respond(conn, no) } else { ok(a.role) }
+    }
+    /// The session of a token, looked up again for every request and every turn of a log stream: signing out, the end of its time, a new password or
+    /// turning "no password in the local network" off take effect at once.
+    private func session(_ token: String) -> Session? {
+        lock.lock(); defer { lock.unlock() }
+        let now = Date()
+        var found: Session?
+        for (tok, sess) in sessions where WebAuth.constantTimeEqual(tok, token) { found = sess }
+        guard let s = found, s.expiry > now, !s.open || Self.openLan else { return nil }
+        return s
     }
 
     // MARK: - Nghiệp vụ
@@ -546,8 +633,8 @@ final class WebControlServer: ObservableObject {
             let next = st.nextRunAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
             let last = st.lastRunAt.map { ISO8601DateFormatter().string(from: $0) } ?? ""
             let obj: [String: Any] = [
-                "engineRunning": running,
-                "enginePaused": running && host.paused,
+                "engineRunning": running, "running": running,              // the console page reads the short names
+                "enginePaused": running && host.paused, "paused": running && host.paused,
                 "scheduledEnabled": st.scheduledEnabled,
                 "nextRunName": st.nextRunName,
                 "nextRunAt": next,
@@ -614,16 +701,17 @@ final class WebControlServer: ObservableObject {
     /// Trạng thái một luồng. Mọi trường biến đổi chỉ đọc/ghi trên main (AutomationHost.log cũng ở main).
     private final class LogStreamSession {
         let conn: NWConnection
-        let token: String
+        let token: String?                     // nil: let in without one (local network, TouchElf)
         let gen: Int
         let opened = Date()
         var cursor = LogStream.Cursor(era: 0, total: 0)
-        var timer: DispatchSourceTimer?
+        var reader: Int?                       // LogFeed
         var inflight = 0
+        var behind = false                     // lines came while too much was on its way
         var lastSend = Date()
         var lastAck = Date()
         var closed = false
-        init(conn: NWConnection, token: String, gen: Int) { self.conn = conn; self.token = token; self.gen = gen }
+        init(conn: NWConnection, token: String?, gen: Int) { self.conn = conn; self.token = token; self.gen = gen }
     }
 
     private var streams: [ObjectIdentifier: LogStreamSession] = [:]   // bảo vệ bằng lock
@@ -633,17 +721,12 @@ final class WebControlServer: ObservableObject {
     static let uploadLimit: Int64 = 1 << 30
     private var uploads: [ObjectIdentifier: UploadStream] = [:]       // bảo vệ bằng lock
 
-    private func isUploading(_ conn: NWConnection) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return uploads[ObjectIdentifier(conn)] != nil || longReplies.contains(ObjectIdentifier(conn))
-    }
-
     /// Route nhận thân theo luồng: đích (tương đối Documents), tạo thư mục cha?, chỉ tạo mới? nil = đi đường thường.
     /// `PUT /write_file?filename=` theo tài liệu OpenAPI (thân thô, thành công 204, sai đường dẫn 400/404).
     private enum UploadUse { case file, api, update, photo }
     private static func uploadTarget(_ head: HttpHead) -> (path: String?, parents: Bool, createOnly: Bool, use: UploadUse)? {
-        // Ảnh thường vượt trần thân 256 KiB: nhận vào tệp tạm rồi đưa vào album.
-        if head.method == "POST", HttpHead.path(of: head.target) == "/image_to_album" { return ("caches/upload-" + UUID().uuidString, true, true, .photo) }
+        // Pictures are larger than a body kept in memory: into a file of `photoStage`, then into the album.
+        if head.method == "POST", HttpHead.path(of: head.target) == "/image_to_album" { return (UUID().uuidString, false, true, .photo) }
         guard head.method == "PUT" else { return nil }
         let q = head.target.firstIndex(of: "?").map { WebApiCompat.parseQuery(String(head.target[head.target.index(after: $0)...])) } ?? [:]
         let createOnly = head.headers["if-none-match"]?.trimmingCharacters(in: .whitespaces) == "*"
@@ -658,29 +741,38 @@ final class WebControlServer: ObservableObject {
         }
     }
 
+    /// Pictures wait here for the photo library: a folder that no web, WebDAV or script path reaches, so nobody can replace the file meanwhile.
+    private static let photoStage = FileManager.default.temporaryDirectory.appendingPathComponent("moc-photos", isDirectory: true)
+
     /// Bắt đầu nhận: xác thực admin TRƯỚC khi mở tệp. `rest`: phần thân đã tới cùng tiêu đề.
     private func beginUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
-        let req = HTTPRequest(method: head.method, path: HttpHead.path(of: head.target), headers: head.headers, body: Data())
-        requireRole(conn, req, gen: gen, min: .admin) { _ in
-            guard let target = Self.uploadTarget(head), let raw = target.path,
-                  let url = target.use == .api ? WebApiCompat.path(raw, root: Explorer.home, allowRoot: false) : Self.compatPath(raw),
-                  let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.isEmpty, !comps.contains(where: WebDav.isPrivate) else {
+        note(conn) { $0.unread = true }
+        requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.work(conn, gen) { self.openUpload(conn, head, rest: rest, gen: gen) } }
+    }
+    private func openUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
+            guard let target = Self.uploadTarget(head) else { respond(conn, HTTPResponse.apiError(400, "invalid path")); return }
+            let photo = target.use == .photo, root = photo ? Self.photoStage : Explorer.home
+            if photo { try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
+            let url = target.use == .api ? WebApiCompat.path(target.path, root: root, allowRoot: false) : photo ? nil : Self.compatPath(target.path)
+            guard let comps = photo ? target.path.map({ [$0] }) : url.flatMap({ WebApiCompat.anchored($0, root: root) }), !comps.isEmpty, !comps.contains(where: WebDav.isPrivate) else {
                 self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return
             }
             if target.use == .api, let r = try? AnchoredFS.openRoot(Explorer.home), let st = (try? AnchoredFS.lstat(r, comps)) ?? nil, AnchoredFS.isDir(st) {
                 self.respond(conn, HTTPResponse.apiError(404, "path is directory")); return
             }
             do {
-                let limit = target.use == .photo ? 64 << 20 : Self.uploadLimit
-                let s = try UploadStream(root: Explorer.home, comps: comps, head: head, limit: limit, createParents: target.parents, createOnly: target.createOnly)
-                self.lock.lock(); self.uploads[ObjectIdentifier(conn)] = s; self.lock.unlock()
+                let limit = photo ? 64 << 20 : Self.uploadLimit
+                let s = try UploadStream(root: root, comps: comps, head: head, limit: limit, createParents: target.parents, createOnly: target.createOnly)
+                self.lock.lock()
+                guard gen == self.epoch else { self.lock.unlock(); s.cancel(); self.finish(conn); return }
+                self.uploads[ObjectIdentifier(conn)] = s
+                self.lock.unlock()
                 if head.headers["expect"]?.lowercased() == "100-continue", rest.isEmpty {
                     conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
                 }
-                self.feedUpload(conn, s, rest, use: target.use, comps: comps, gen: gen, last: Date())
+                self.feedUpload(conn, s, rest, use: target.use, comps: comps, gen: gen)
             } catch let e as UploadStream.Refused { self.respond(conn, HTTPResponse.apiError(e.status, e.message)) }
             catch { self.respond(conn, HTTPResponse.apiError(500, "\(error)")) }
-        }
     }
 
     private func handleRawRead(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
@@ -695,40 +787,52 @@ final class WebControlServer: ObservableObject {
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { missing(false); return }
             guard !isDir.boolValue, let root = try? AnchoredFS.openRoot(Explorer.home), let f = try? AnchoredFS.openRegular(root: root, comps) else { missing(isDir.boolValue); return }
-            let size = Int64(f.st.st_size), name = comps.last ?? "file"
-            var extra = ["Content-Length": String(size)]
-            if download { extra["Content-Disposition"] = "attachment; filename*=UTF-8''" + HttpWire.percentEncode(name) }
-            if q["md5"] == "1", let all = WebApiCompat.readRegular(url, limit: Self.hashReadLimit) { extra["Content-MD5"] = WebApiCompat.contentMD5(all) }
-            let head = WebApiCompat.responseHead(200, "OK", contentType: HttpWire.contentType(name), bodyCount: nil, extra: extra, cors: Self.allowCORS)
-            self.send(conn, head: head, file: WebDav.File(fd: f.fd, offset: 0, length: size))
+            let name = comps.last ?? "file"
+            self.send(conn, req, (f.fd, f.st), type: HttpWire.contentType(name), extra: download ? ["Content-Disposition": "attachment; filename*=UTF-8''" + HttpWire.percentEncode(name)] : [:], md5: q["md5"] == "1", gen: gen)
         }
     }
 
-    /// Gửi tệp từng mảnh 256 KiB; đọc đĩa trên readQueue, chỉ đọc mảnh sau khi mảnh trước đã đi. Mạng chậm bao lâu cũng được, miễn còn tiến triển.
-    private func send(_ conn: NWConnection, head: String, file: WebDav.File) {
-        func pump(_ d: Data) {
-            let watchdog = DispatchWorkItem { conn.cancel() }                   // một mảnh không đi được trong 60 s: máy khách đã mất
-            queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
-            conn.send(content: d, completion: .contentProcessed { e in
-                watchdog.cancel()
-                guard e == nil, file.left > 0 else { self.finish(conn); return }
-                WebApiCompat.readQueue.async { if let next = file.next() { pump(next) } else { self.finish(conn) } }
-            })
+    /// Sends an open file in pieces of 256 KiB, read when the last one is on its way: a slow network may take as long as it moves. `Range` (one range) resumes a
+    /// broken download. Takes over `f.fd`.
+    private func send(_ conn: NWConnection, _ req: HTTPRequest, _ f: (fd: Int32, st: stat), type: String, extra: [String: String] = [:], md5: Bool, gen: Int) {
+        let size = Int64(f.st.st_size), tag = WebDav.etag(f.st), date = HttpWire.httpDate(WebDav.mtime(f.st)), file: WebDav.File
+        var extra = extra, status = 200
+        extra["Accept-Ranges"] = "bytes"; extra["ETag"] = tag; extra["Last-Modified"] = date
+        if let want = req.headers["range"], req.headers["if-range"].map({ $0 == tag || $0 == date }) ?? true, let (a, b) = WebDav.range(want, size: size) {
+            guard a <= b else {
+                close(f.fd)
+                respond(conn, HTTPResponse.failure(416, ["code": 416, "message": "range not satisfiable"], extra: ["Content-Range": "bytes */\(size)"])); return
+            }
+            status = 206
+            extra["Content-Range"] = "bytes \(a)-\(b)/\(size)"
+            file = WebDav.File(fd: f.fd, offset: a, length: b - a + 1)
+        } else {
+            if md5 { extra["Content-MD5"] = WebApiCompat.contentMD5(fd: f.fd, stopped: { !self.isCurrent(gen) }) }
+            file = WebDav.File(fd: f.fd, offset: 0, length: size)
         }
-        markStreaming(conn)
-        pump(Data(head.utf8))
+        extra["Content-Length"] = String(file.length)
+        let head = Data(WebApiCompat.responseHead(status, HttpWire.reason(status), contentType: type, bodyCount: nil, extra: extra, cors: Self.allowCORS).utf8)
+        let headOnly = link(conn)?.headOnly == true
+        var first = true
+        transmit(conn) { send in
+            if first { first = false; send(head, true); return }
+            if headOnly { send(nil, true); return }
+            WebApiCompat.readQueue.async { let piece = file.next(); send(piece, file.left == 0) }
+        }
     }
-
-    /// Phản hồi dài: miễn mốc 30 s của `accept` (gỡ khi `finish`).
-    private var longReplies: Set<ObjectIdentifier> = []
-    private func markStreaming(_ conn: NWConnection) { lock.lock(); longReplies.insert(ObjectIdentifier(conn)); lock.unlock() }
 
     private func endUpload(_ conn: NWConnection) { lock.lock(); uploads[ObjectIdentifier(conn)] = nil; lock.unlock() }
 
     /// Ghi đĩa trên hàng đợi tệp (không chặn hàng đợi mạng); chỉ đọc tiếp khi đã ghi xong mảnh trước.
-    private func feedUpload(_ conn: NWConnection, _ s: UploadStream, _ data: Data, use: UploadUse, comps: [String], gen: Int, last: Date) {
+    private func feedUpload(_ conn: NWConnection, _ s: UploadStream, _ data: Data, use: UploadUse, comps: [String], gen: Int) {
         WebApiCompat.fileQueue.async {
-            let step = s.receive(data)
+            // The new file takes its name only while this server run is on: stop() waits for the lock, or comes first and nothing is replaced.
+            let step = s.receive(data) { name in
+                self.lock.lock(); defer { self.lock.unlock() }
+                guard gen == self.epoch else { return false }
+                try name()
+                return true
+            }
             // Xem gói NGAY trong khối này của hàng đợi tệp (nối tiếp): không lần ghi/xoá nào khác chen vào giữa "ghi xong" và "đọc", nên kết luận luôn nói về đúng gói vừa gửi.
             var verdict: [String: Any]?
             if case .done = step, use == .update { verdict = Self.inspectUpdate(comps) }
@@ -736,7 +840,7 @@ final class WebControlServer: ObservableObject {
             self.queue.async {
                 switch step {
                 case .done:
-                    self.markStreaming(conn)                                       // miễn mốc 30 s tới khi trả lời xong (gói lớn phải xem; ảnh còn chờ người dùng cho quyền)
+                    self.note(conn) { $0.unread = false }
                     self.endUpload(conn)
                     switch use {
                     case .file, .api: self.respond(conn, HTTPResponse.noContent)
@@ -744,22 +848,20 @@ final class WebControlServer: ObservableObject {
                     case .photo: self.finishPhoto(conn, comps)
                     }
                 case .failed(let code, let why):
-                    self.markStreaming(conn)
                     self.endUpload(conn)
                     self.respond(conn, HTTPResponse.apiError(code, why))
                 case .more:
                     guard self.isCurrent(gen) else { s.cancel(); self.endUpload(conn); self.finish(conn); return }
-                    let watchdog = DispatchWorkItem { conn.cancel() }           // 60 s không có byte nào -> đóng
-                    self.queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+                    self.allow(conn, 60)
                     conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { [weak self] more, _, complete, error in
-                        watchdog.cancel()
                         guard let self else { s.cancel(); return }
-                        if let more, !more.isEmpty { self.feedUpload(conn, s, more, use: use, comps: comps, gen: gen, last: Date()); return }
+                        self.allow(conn, nil)
+                        if let more, !more.isEmpty { self.feedUpload(conn, s, more, use: use, comps: comps, gen: gen); return }
                         if complete || error != nil {
                             WebApiCompat.fileQueue.async { s.cancel() }
                             self.endUpload(conn)
                             self.finish(conn)
-                        } else { self.feedUpload(conn, s, Data(), use: use, comps: comps, gen: gen, last: last) }
+                        } else { self.feedUpload(conn, s, Data(), use: use, comps: comps, gen: gen) }
                     }
                 }
             }
@@ -769,7 +871,7 @@ final class WebControlServer: ObservableObject {
     // MARK: - Trang cập nhật
 
     private func finishPhoto(_ conn: NWConnection, _ comps: [String]) {
-        let url = Explorer.home.appendingPathComponent(comps.joined(separator: "/"))
+        let url = Self.photoStage.appendingPathComponent(comps.joined(separator: "/"))
         WebApiCompat.readQueue.async {
             let image = UIImage(contentsOfFile: url.path)
             guard let image, image.cgImage != nil else {
@@ -884,34 +986,22 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - TouchElf (cổng 8000, NetServices)
 
-    /// Kết nối tới từ cổng TouchElf -> true nếu người dùng đã cho phép máy đó trên thiết bị. Bảo vệ bằng lock.
-    private var touchElf: [ObjectIdentifier: Bool] = [:]
-
     /// Phục vụ một kết nối nhận ở cổng TouchElf bằng CÙNG bộ route. Máy được cho phép -> quyền admin không cần token (giao thức TouchElf
     /// không có đăng nhập); máy chưa được phép -> 403 cho mọi route trừ ba route bắt tay.
     func adoptTouchElf(_ conn: NWConnection, trusted: Bool) {
-        let gen = currentEpoch()
-        guard running, track(conn, gen: gen) else { conn.cancel(); return }
-        lock.lock(); touchElf[ObjectIdentifier(conn)] = trusted; lock.unlock()
-        queue.asyncAfter(deadline: .now() + 30) { [weak self, weak conn] in
-            if let conn, let self, !self.isUploading(conn) { self.finish(conn) }
-        }
-        conn.start(queue: queue)
-        receive(conn, buffer: Data(), gen: gen)
+        guard running else { conn.cancel(); return }
+        accept(conn, gen: currentEpoch(), touchElf: trusted)
     }
 
     /// Tắt TouchElf hoặc thu hồi một máy: cắt kết nối đang mở của cổng đó (kể cả luồng nhật ký).
     func dropTouchElf(peer: String? = nil) {
         lock.lock()
-        let open = connections.filter { touchElf[ObjectIdentifier($0)] != nil }
+        let open = connections.filter { links[ObjectIdentifier($0)]?.touchElf != nil }
         lock.unlock()
         for c in open where peer == nil || Self.peerHost(c) == peer { finish(c) }
     }
 
-    private func touchElfTrust(_ conn: NWConnection) -> Bool? {
-        lock.lock(); defer { lock.unlock() }
-        return touchElf[ObjectIdentifier(conn)]
-    }
+    private func touchElfTrust(_ conn: NWConnection) -> Bool? { link(conn)?.touchElf }
 
     /// Ba route bắt tay của dịch vụ TouchElf gốc. false = không phải route bắt tay.
     private func touchElfHandshake(_ conn: NWConnection, _ path: String) -> Bool {
@@ -926,24 +1016,11 @@ final class WebControlServer: ObservableObject {
         return true
     }
 
-    private func isStreaming(_ conn: NWConnection) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        return streams[ObjectIdentifier(conn)] != nil
-    }
-
-    /// Token còn trong bảng phiên và chưa hết hạn (so thời gian hằng) — kiểm lại mỗi nhịp: đăng xuất/hết hạn/đổi
-    /// mật khẩu (xoá phiên) cắt luồng trong ≤ LogStream.tick.
-    private func sessionValid(_ token: String) -> Bool {
-        lock.lock(); defer { lock.unlock() }
-        let now = Date()
-        var ok = false
-        for (tok, sess) in sessions where WebAuth.constantTimeEqual(tok, token) { ok = sess.expiry > now }
-        return ok
-    }
+    private func sessionValid(_ s: LogStreamSession) -> Bool { s.token.map { session($0) != nil } ?? (touchElfTrust(s.conn) ?? Self.openLan) }
 
     private func handleLogStream(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
-        guard let token = bearer(req) else { respond(conn, HTTPResponse.status(401, tr("Cần đăng nhập"))); return }
-        let backlog = LogStream.backlog(req.query["last"])
+        if link(conn)?.headOnly == true { respond(conn, HTTPResponse(head: LogStream.head(cors: WebControlServer.allowCORS), body: Data())); return }
+        let token = touchElfTrust(conn) == nil ? bearer(req).flatMap { session($0) == nil ? nil : $0 } : nil, backlog = LogStream.backlog(req.query["last"])
         lock.lock()
         var session: LogStreamSession?
         if gen == epoch, streams.count < LogStream.maxStreams {
@@ -967,25 +1044,19 @@ final class WebControlServer: ObservableObject {
                 return first
             }
             self.streamTick(session)   // backlog gửi ngay
-            let t = DispatchSource.makeTimerSource(queue: .main)
-            t.schedule(deadline: .now() + LogStream.tick, repeating: LogStream.tick)
-            t.setEventHandler { [weak self, weak session] in
-                guard let self, let session else { return }
-                self.streamTick(session)
-            }
-            session.timer = t
-            t.resume()
+            session.reader = LogFeed.shared.add { [weak self, weak session] _ in if let self, let session { self.streamTick(session) } }
         }
     }
 
     private func streamTick(_ s: LogStreamSession) {
         guard !s.closed else { return }
         let now = Date()
-        guard isCurrent(s.gen), sessionValid(s.token), now.timeIntervalSince(s.opened) < LogStream.maxLifetime else {
+        guard isCurrent(s.gen), sessionValid(s), now.timeIntervalSince(s.opened) < LogStream.maxLifetime else {
             closeStream(s); return
         }
         if s.inflight >= LogStream.maxInflight {
             // Máy nhận không đọc kịp: không dồn thêm (dòng mới sẽ báo `dropped` nếu bị đẩy khỏi bộ đệm); kẹt lâu -> đóng.
+            s.behind = true
             if now.timeIntervalSince(s.lastAck) > 60 { closeStream(s) }
             return
         }
@@ -994,7 +1065,7 @@ final class WebControlServer: ObservableObject {
         s.cursor = d.cursor
         if !d.lines.isEmpty || d.dropped > 0 || d.cleared {
             streamSend(s) { LogStream.encode(d) }          // mã hoá (tới 256 KiB) ngoài main
-        } else if now.timeIntervalSince(s.lastSend) >= LogStream.heartbeat {
+        } else if now.timeIntervalSince(s.lastSend) >= LogStream.heartbeat - 1 {
             streamSend(s) { LogStream.comment("ping") }
         }
     }
@@ -1010,7 +1081,7 @@ final class WebControlServer: ObservableObject {
                 DispatchQueue.main.async {
                     s.inflight -= 1
                     s.lastAck = Date()
-                    if err != nil { self?.closeStream(s) }
+                    if err != nil { self?.closeStream(s) } else if s.behind { s.behind = false; self?.streamTick(s) }
                 }
             })
         }
@@ -1019,7 +1090,7 @@ final class WebControlServer: ObservableObject {
     private func closeStream(_ s: LogStreamSession) {
         guard !s.closed else { return }
         s.closed = true
-        s.timer?.cancel(); s.timer = nil
+        if let r = s.reader { LogFeed.shared.remove(r) }
         lock.lock(); streams[ObjectIdentifier(s.conn)] = nil; lock.unlock()
         finish(s.conn)
     }
@@ -1040,29 +1111,52 @@ final class WebControlServer: ObservableObject {
     /// IP máy gọi (LuaPanda kết nối ngược tới đó) — như bản gốc: remote_address bỏ phần ":cổng". IPv6 ánh xạ IPv4 -> IPv4.
     static func peerHost(_ conn: NWConnection) -> String? {
         guard case let .hostPort(host, _) = conn.endpoint else { return nil }
+        // An IPv4 address prints with its interface ("192.168.1.5%en0"); neither the list of allowed computers nor the debugger wants that part.
+        func number(_ s: String) -> String { String(s.prefix { $0 != "%" }) }
         switch host {
-        case .ipv4(let a): return "\(a)"
-        case .ipv6(let a): return a.asIPv4.map { "\($0)" } ?? "\(a)"
+        case .ipv4(let a): return number("\(a)")
+        case .ipv6(let a): return a.asIPv4.map { number("\($0)") } ?? "\(a)"
         case .name(let n, _): return n
         @unknown default: return nil
         }
     }
 
     private func respond(_ conn: NWConnection, _ resp: HTTPResponse) {
-        let step = 256 * 1024, all = resp.bytes
-        guard all.count > step else { conn.send(content: all, completion: .contentProcessed { [weak self] _ in self?.finish(conn) }); return }
-        // Phản hồi lớn (danh sách, nhật ký, script): từng mảnh, hạn tính theo tiến triển thay vì 30 s cho cả yêu cầu.
-        markStreaming(conn)
-        func pump(_ from: Int) {
-            let end = min(all.count, from + step), watchdog = DispatchWorkItem { conn.cancel() }
-            queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
-            conn.send(content: all.subdata(in: all.startIndex + from ..< all.startIndex + end), completion: .contentProcessed { [weak self] e in
-                watchdog.cancel()
-                guard e == nil, end < all.count else { self?.finish(conn); return }
-                pump(end)
+        let all = link(conn)?.headOnly == true ? resp.head : resp.head + resp.body, step = 256 * 1024
+        var from = 0
+        transmit(conn) { send in
+            let end = min(all.count, from + step), piece = from < end ? all.subdata(in: all.startIndex + from ..< all.startIndex + end) : nil
+            from = end
+            send(piece, true)
+        }
+    }
+
+    /// Sends piece after piece; the next one is made when the last one is on its way, so the time limit counts progress and not the whole answer.
+    /// `next` hands over a piece, or nil: the end. `whole` false = the source ended too early, the client must not take it for the complete answer.
+    private func transmit(_ conn: NWConnection, _ next: @escaping (@escaping (Data?, _ whole: Bool) -> Void) -> Void) {
+        next { [weak self] piece, whole in
+            guard let self else { return }
+            guard let piece else { if whole { self.end(conn) } else { self.finish(conn) }; return }
+            self.allow(conn, 60)                                                                // a piece that does not leave: the client is gone
+            conn.send(content: piece, completion: .contentProcessed { [weak self] e in
+                self?.allow(conn, nil)
+                if e == nil { self?.transmit(conn, next) } else { self?.finish(conn) }
             })
         }
-        pump(0)
+    }
+
+    /// Everything is sent. Closing with unread input makes TCP throw away what the client has not read yet, so an answer given before the request was complete
+    /// (401, 413, disk full) waits for the client to stop: at most 10 s.
+    private func end(_ conn: NWConnection) {
+        guard link(conn)?.unread == true else { finish(conn); return }
+        conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        allow(conn, 5)
+        drop(conn)
+    }
+    private func drop(_ conn: NWConnection) {
+        conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] _, _, complete, error in
+            if complete || error != nil { self?.finish(conn) } else { self?.drop(conn) }
+        }
     }
 
     // Đóng + gỡ theo dõi một kết nối (an toàn gọi nhiều lần).
@@ -1202,7 +1296,14 @@ enum WebAuth {
 // trong Documents của app (gốc: /var/mobile/Media/1ferver); /write_file chỉ nhận dạng JSON {filename, data base64}.
 extension WebControlServer {
     /// Lỗi thao tác tệp của route tương thích: không hợp lệ/không tồn tại vs thao tác hệ thống thất bại.
-    private enum CompatFailure: Error { case missing, failed }
+    private enum CompatFailure: Error { case missing, exists, failed(String) }
+    private func refuse(_ conn: NWConnection, _ why: CompatFailure) {
+        switch why {
+        case .missing: compatReply(conn, WebApiCompat.Code.missing, WebApiCompat.Say.missing)
+        case .exists: compatReply(conn, WebApiCompat.Code.exists, WebApiCompat.Say.exists)
+        case .failed(let detail): compatReply(conn, WebApiCompat.Code.failed, WebApiCompat.Say.failed, detail: detail)
+        }
+    }
 
     /// allow_cors (cài đặt gốc): thêm tiêu đề CORS + trả lời preflight OPTIONS. Mặc định tắt.
     static let corsKey = "webAllowCORS"
@@ -1224,15 +1325,35 @@ extension WebControlServer {
         "/api/log/stream": ["GET"],
     ]
 
-    /// Trần đọc tệp để băm (/api/file/<algo>).
-    private static let hashReadLimit = 32 * 1024 * 1024
-    private static let compatReadLimit = 8 * 1024 * 1024
+    /// POST /read_file and GET /api/script/<p> hold the whole file in memory (base64, JSON); GET /read_file has no limit.
+    private static let compatReadLimit = 16 * 1024 * 1024
 
     /// Đường dẫn tương đối (gốc "lua/scripts/a.lua") -> URL trong Documents (iOS/WebPathPolicy.swift, test Linux).
     static func compatPath(_ raw: String?) -> URL? {
         guard !PathBytes.split(raw ?? "").contains(where: PathBytes.isPrivate) else { return nil }
         return WebPathPolicy.resolve(raw, root: Explorer.home)
     }
+
+    /// A script named as the documented API names it: relative to lua/scripts, else to the home folder. Files and .xpp packages.
+    static func scriptFile(_ name: String) -> URL? {
+        [compatPath("lua/scripts/" + name), compatPath(name)].compactMap { $0 }.first { u in
+            var dir: ObjCBool = false
+            return FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) && (!dir.boolValue || XppPackage.isBundle(u))
+        }
+    }
+    /// Seconds since 1970 as the original gives them; clients keep them in 32 bits.
+    static func expireDate(_ d: Date) -> Int { Int(min(max(d.timeIntervalSince1970, 0), Double(Int32.max))) }
+    /// Where this server is found: by number and by the name the local network knows.
+    static var addresses: [String: Any] {
+        var b = [CChar](repeating: 0, count: 256); gethostname(&b, b.count - 1)
+        let s = shared, scheme = s.useTLS ? "https" : "http", name = String(cString: b), host = PathBytes.hasSuffix(name, ".local") ? name : ""
+        return ["webserver_url": "\(scheme)://\(WebControlPanel.wifiIPv4() ?? "127.0.0.1"):\(s.port)/", "bonjour_name": PathBytes.dropSuffix(host, ".local") ?? "",
+                "bonjour_webserver_url": host.isEmpty ? "" : "\(scheme)://\(host):\(s.port)/"]
+    }
+    /// A property of this device; "" when the system does not tell (it does for a TrollStore installation).
+    static func answer(_ key: String) -> String { autoreleasepool { moc_sys_answer(key).map { p in defer { free(p) }; return String(cString: p) } ?? "" } }
+    /// Orientation of the application in front: 0 home button at the bottom, 1 right, 2 left, 3 top, 4 unknown.
+    static func frontOrientation() -> Int { let n = autoreleasepool { Int(moc_cs_front_orien()) }; return n < 0 ? 4 : n }
 
     private static func relative(_ url: URL) -> String { WebPathPolicy.relative(url, root: Explorer.home) }
 
@@ -1439,11 +1560,7 @@ extension WebControlServer {
                 guard let comps = WebApiCompat.anchored(url, root: root), let top = try? AnchoredFS.openRoot(root), let f = try? AnchoredFS.openRegular(root: top, comps) else {
                     self.respond(conn, HTTPResponse.apiError(404, "\(route): GET can not open file \"\(rawPath)\"")); return
                 }
-                let size = Int64(f.st.st_size)
-                var extra = ["Content-Length": String(size)]
-                if wantMD5, let all = WebApiCompat.readRegular(url, limit: Self.hashReadLimit) { extra["Content-MD5"] = WebApiCompat.contentMD5(all) }
-                self.send(conn, head: WebApiCompat.responseHead(200, "OK", contentType: "application/octet-stream", bodyCount: nil, extra: extra, cors: Self.allowCORS),
-                          file: WebDav.File(fd: f.fd, offset: 0, length: size))
+                self.send(conn, req, (f.fd, f.st), type: "application/octet-stream", md5: wantMD5, gen: gen)
             }
         case ("PUT", "/api/file"):
             let raw = q["path"], body = req.body, directory = q["directory"] != nil
@@ -1467,8 +1584,7 @@ extension WebControlServer {
                     self.respond(conn, HTTPResponse.apiError(f.code, msg))
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if let sel = UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey),
-                           sel == rel || PathBytes.inside(sel, rel) != nil { AutomationHost.shared.selectScript(nil) }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.respond(conn, HTTPResponse.noContent)
                     }
                 }
@@ -1599,7 +1715,7 @@ extension WebControlServer {
             // KHÔNG ánh xạ bộ nhớ: tệp bị cắt ngắn giữa chừng không thể gây SIGBUS (R13-03).
             WebApiCompat.readQueue.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                guard let r = WebApiCompat.fileHash(algo, url: url, limit: WebControlServer.hashReadLimit) else {
+                guard let r = WebApiCompat.fileHash(algo, url: url, stopped: { !self.isCurrent(gen) }) else {
                     self.respond(conn, HTTPResponse.apiError(404, "\(uri): read failed: GET can not read file")); return
                 }
                 guard self.isCurrent(gen) else { self.finish(conn); return }
@@ -1677,9 +1793,7 @@ extension WebControlServer {
                 case .failure(let f): self.respond(conn, HTTPResponse.apiError(f.code, "\(uri): \(f.message): DELETE"))
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey) == rel {
-                            AutomationHost.shared.selectScript(nil)
-                        }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.respond(conn, HTTPResponse.noContent)
                     }
                 }
@@ -1705,17 +1819,20 @@ extension WebControlServer {
         }
     }
 
-    /// Script đã chọn nằm ở/dưới đường dẫn bị chuyển -> theo sang đường dẫn mới (như /rename_file).
-    static func followSelection(from oldRel: String, to newRel: String) {
-        guard let sel = UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey) else { return }
-        if sel == oldRel { UserDefaults.standard.set(newRel, forKey: AutomationHost.selectedScriptKey) }
-        else if let tail = PathBytes.inside(sel, oldRel) {
-            UserDefaults.standard.set(newRel + "/" + tail, forKey: AutomationHost.selectedScriptKey)
-        }
+    /// A path of the home folder became another one ("" = it was deleted): the chosen script, the start-up script and scheduled tasks follow, as in the app's own file list.
+    /// Unsaved drafts of the editor go with a move; those of a deleted file stay, nobody was asked about them.
+    @MainActor static func followSelection(from oldRel: String, to newRel: String) {
+        let d = UserDefaults.standard
+        func follow(_ key: String) -> String? { PathBytes.follow(d.string(forKey: key) ?? "", from: oldRel, to: newRel) }
+        if let now = follow(AutomationHost.selectedScriptKey) { if now.isEmpty { AutomationHost.shared.selectScript(nil) } else { d.set(now, forKey: AutomationHost.selectedScriptKey) } }
+        if let now = follow(WebConsoleApi.startupScript) { d.set(now, forKey: WebConsoleApi.startupScript) }
+        guard !newRel.isEmpty else { return }
+        Scheduler.shared.scriptMoved(from: oldRel, to: newRel)
+        DraftStore.shared.moved(from: Explorer.home.appendingPathComponent(oldRel), to: Explorer.home.appendingPathComponent(newRel))
     }
 
     /// GET /api/app/state (gốc): {app{version,license,pkgtype}, script{select,running,paused}, system{...}}.
-    /// sn/ndid/udid: iOS không cho app đọc -> "" (PLATFORM-LIMIT, không bịa). license: hạn dùng hoặc "已过期" như gốc.
+    /// ndid has no source here: "". license: hạn dùng hoặc "已过期" như gốc.
     @MainActor private func respondAppState(_ conn: NWConnection) {
         let host = AutomationHost.shared
         let dev = UIDevice.current
@@ -1732,11 +1849,11 @@ extension WebControlServer {
         dev.isBatteryMonitoringEnabled = wasMonitoring
         let nb = UIScreen.main.nativeBounds
         let obj: [String: Any] = [
-            "app": ["version": info["CFBundleShortVersionString"] as? String ?? "", "license": license, "pkgtype": "xtouchpr"],
+            "app": ["version": info["CFBundleShortVersionString"] as? String ?? "", "license": license, "pkgtype": "trollstore"],
             "script": ["select": host.selectedScriptURL.map(WebControlServer.selectedName) ?? "",
                        "running": host.running, "paused": host.running && host.paused],
             "system": ["scrw": Int(nb.width), "scrh": Int(nb.height), "os": "ios", "name": dev.name,
-                       "sn": "", "ndid": "", "udid": "", "version": dev.systemVersion,
+                       "sn": Self.answer("SerialNumber"), "ndid": "", "udid": Self.answer("UniqueDeviceID"), "version": dev.systemVersion,
                        "ip": WebControlPanel.wifiIPv4() ?? "127.0.0.1",
                        "battery": battery < 0 ? 0 : Double(battery),
                        "log": host.log.last ?? ""],
@@ -1748,18 +1865,39 @@ extension WebControlServer {
     private func handleCompat(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
         let fm = FileManager.default
         let body = req.jsonBody ?? [:]
-        let fail = tr("Thất bại")
-        let done = tr("Thành công")
+        typealias Code = WebApiCompat.Code
+        typealias Say = WebApiCompat.Say
+        let done = Say.done
+        func refuse() { compatReply(conn, Code.badArgument, Say.argument) }
+        func path(_ key: String) -> URL? { (body[key] as? String).flatMap { $0.isEmpty ? nil : WebControlServer.compatPath($0) } }
+        /// Syntax error: the reason stands in both places, as the original answers.
+        func broken(_ why: String) { compatReply(conn, Code.syntax, why, detail: why) }
         switch route {
         case "/deviceinfo":
+            let peer = WebControlServer.peerHost(conn) ?? "", front = Self.frontOrientation()
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                let dev = UIDevice.current
-                let info = Bundle.main.infoDictionary ?? [:]
-                self.compatReply(conn, 0, done, data: [
-                    "devname": dev.name, "model": dev.model, "system_version": dev.systemVersion,
-                    "app_version": info["CFBundleShortVersionString"] as? String ?? "",
-                ])
+                let dev = UIDevice.current, host = AutomationHost.shared, nb = UIScreen.main.nativeBounds, was = dev.isBatteryMonitoringEnabled
+                dev.isBatteryMonitoringEnabled = true
+                let level = max(0, dev.batteryLevel), power = dev.batteryState
+                dev.isBatteryMonitoringEnabled = was
+                let name = dev.name, system = dev.systemVersion, model = dev.model, running = host.running, paused = running && host.paused, until = Scheduler.shared.eligibleUntil
+                WebApiCompat.readQueue.async {
+                    let mac = Self.answer("WifiAddress"), version = AppDetails.version(), ip = WebControlPanel.wifiIPv4() ?? "127.0.0.1", number = Self.answer("ModelNumber")
+                    var d: [String: Any] = ["devname": name, "devtype": DeviceModel.identifier, "model": number.isEmpty ? model : number + Self.answer("RegionInfo")]
+                    for (k, q) in ["marketing_name": "marketing-name", "boardconfig": "HWModelStr", "regulatory_model": "RegulatoryModelNumber", "devsn": "SerialNumber", "deviceid": "UniqueDeviceID",
+                                   "btmac": "BluetoothAddress", "ethernetmac": "EthernetMacAddress", "buildid": "BuildVersion"] { d[k] = Self.answer(q) }
+                    for k in ["devmac", "wifimac"] { d[k] = mac }
+                    for k in ["sysversion", "sysvertion", "system_version"] { d[k] = system }              // the original spells two of them this way
+                    for k in ["zeversion", "zevertion", "tsversion", "app_version"] { d[k] = version }
+                    for k in ["ipaddr", "wifi_ip"] { d[k] = ip }
+                    d["chipid"] = Int(Self.answer("ChipID")) ?? 0; d["ecid"] = Int(Self.answer("UniqueChipID")) ?? 0; d["ndid"] = ""; d["licenceName"] = ""; d["pkgtype"] = "trollstore"
+                    d["remote_addr"] = peer; d["port"] = Int(self.port); d["width"] = Int(nb.width); d["height"] = Int(nb.height); d["front_orien"] = front
+                    d["battery_level"] = Double(level)
+                    d["battery_state"] = power == .charging ? "Charging" : power == .full ? "Full" : power == .unplugged ? "Unplugged" : "Unknown"
+                    d["is_running"] = running; d["is_paused"] = paused; d["nowDate"] = Int(Date().timeIntervalSince1970); d["expireDate"] = Self.expireDate(until)
+                    self.compatReply(conn, 0, done, data: d.merging(Self.addresses) { $1 })
+                }
             }
         case "/get_user_conf":
             DispatchQueue.main.async {
@@ -1769,7 +1907,7 @@ extension WebControlServer {
             }
         case "/set_user_conf":
             guard let want = WebApiCompat.parseUserConf(req.body) else {
-                compatReply(conn, 1, tr("Dữ liệu tuỳ chọn không hợp lệ")); return
+                refuse(); return
             }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
@@ -1789,78 +1927,55 @@ extension WebControlServer {
                 }
             }
         case "/file_list":
-            guard let dir = WebControlServer.compatPath(body["directory"] as? String ?? "") else {
-                compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
-            }
-            let keys: [URLResourceKey] = [.isDirectoryKey, .fileSizeKey, .contentModificationDateKey]
-            guard let items = try? HomeAccess.with(dir, { try fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: keys, options: []) }) else {
-                compatReply(conn, 1, tr("Không đọc được thư mục")); return
-            }
-            let list: [[String: Any]] = items.filter { !PathBytes.isPrivate($0.lastPathComponent) }.prefix(5000).map { (u: URL) -> [String: Any] in
-                let v = try? u.resourceValues(forKeys: Set(keys))
-                return ["name": u.lastPathComponent,
-                        "mode": (v?.isDirectory ?? false) ? "directory" : "file",
-                        "size": v?.fileSize ?? 0,
-                        "change": Int(v?.contentModificationDate?.timeIntervalSince1970 ?? 0)]
-            }
-            compatReply(conn, 0, done, data: list)
+            // Empty body: the root folder. A body without "directory": argument error.
+            guard let dir = req.body.isEmpty ? WebControlServer.compatPath("") : (body["directory"] as? String).flatMap({ WebControlServer.compatPath($0) }) else { refuse(); return }
+            guard let list = WebApiCompat.fileList(dir) else { compatReply(conn, Code.list, Say.list); return }
+            compatReply(conn, 0, done, data: ["list": list])
         case "/read_file":
-            guard let url = WebControlServer.compatPath(body["filename"] as? String) else {
-                compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
-            }
-            guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else {
-                compatReply(conn, WebApiCompat.Code.missing, tr("Không đọc được tệp")); return
-            }
+            guard let url = path("filename") else { refuse(); return }
+            guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else { compatReply(conn, Code.missing, Say.unreadable); return }
             compatReply(conn, 0, done, data: data.base64EncodedString())
         case "/write_file":
-            guard let url = WebControlServer.compatPath(body["filename"] as? String), !url.hasDirectoryPath,
-                  let b64 = body["data"] as? String, let data = Data(base64Encoded: b64) else {
-                compatReply(conn, 1, tr("Tham số không hợp lệ")); return
-            }
+            guard let url = path("filename"), let b64 = body["data"] as? String, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { refuse(); return }
             var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: url.deletingLastPathComponent().path, isDirectory: &isDir), isDir.boolValue else {
-                compatReply(conn, 1, tr("Thư mục cha không tồn tại")); return
-            }
+            guard !fm.fileExists(atPath: url.path, isDirectory: &isDir) || !isDir.boolValue else { compatReply(conn, Code.missing, Say.unwritable); return }
             // Cùng khoá ghi với trình soạn thảo (R9-05): không chen vào giữa "so-ghi" của Studio/DocumentView.
             do { try HomeAccess.with(url) { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) } }; compatReply(conn, 0, done) }
-            catch { compatReply(conn, 1, fail) }
-        case "/remove_file":
+            catch { compatReply(conn, Code.missing, Say.unwritable, detail: error.localizedDescription) }
+        case "/remove_file", "/rmdir":
             // Hàng đợi I/O riêng + kiểm-rồi-xoá trong cùng khoá FileWriteGate (như /api/file — R11-03/04).
-            let raw = body["filename"] as? String
+            let folder = route == "/rmdir", key = folder ? "directory" : "filename", root = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
+            guard let named = path(key), named.path != root else { refuse(); return }
             WebApiCompat.fileQueue.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
                 let outcome: Result<String, CompatFailure> = FileWriteGate.exclusive {
-                    var isDir: ObjCBool = false
-                    guard let url = WebControlServer.compatPath(raw),
-                          fm.fileExists(atPath: url.path, isDirectory: &isDir), !isDir.boolValue else { return .failure(.missing) }
+                    guard let url = path(key), let st = WebApiCompat.attributes(url), (st["mode"] as? String == "directory") == folder else { return .failure(.missing) }
                     let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed) }
+                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed(error.localizedDescription)) }
                 }
                 switch outcome {
-                case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Tệp không tồn tại") : fail)
+                case .failure(let why): self.refuse(conn, why)
                 case .success(let rel):
                     DispatchQueue.main.async {
-                        if UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey) == rel {
-                            AutomationHost.shared.selectScript(nil)
-                        }
+                        WebControlServer.followSelection(from: rel, to: "")
                         self.compatReply(conn, 0, done)
                     }
                 }
             }
         case "/rename_file":
-            let rawSrc = body["filename"] as? String, rawDst = body["newfilename"] as? String
+            let root = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
+            guard let from = path("filename"), let to = path("newfilename"), from.path != root, to.path != root else { refuse(); return }
             WebApiCompat.fileQueue.async {
+                guard self.isCurrent(gen) else { self.finish(conn); return }
                 let outcome: Result<(String, String), CompatFailure> = FileWriteGate.exclusive {
-                    guard let src = WebControlServer.compatPath(rawSrc), let dst = WebControlServer.compatPath(rawDst),
-                          src.path != Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path,
-                          fm.fileExists(atPath: src.path), !fm.fileExists(atPath: dst.path) else { return .failure(.missing) }
-                    let s = src.standardizedFileURL.path, d = dst.standardizedFileURL.path
-                    if PathBytes.inside(d, s) != nil { return .failure(.missing) }   // không chuyển thư mục vào chính nó
-                    let oldRel = WebApiCompat.lexicalRelative(src, root: Explorer.home)
-                    let newRel = WebApiCompat.lexicalRelative(dst, root: Explorer.home)
-                    do { try HomeAccess.with(dst) { try HomeAccess.with(src) { try fm.moveItem(at: src, to: dst) } }; return .success((oldRel, newRel)) } catch { return .failure(.failed) }
+                    guard let src = path("filename"), let dst = path("newfilename"), WebApiCompat.attributes(src) != nil else { return .failure(.missing) }
+                    guard WebApiCompat.attributes(dst) == nil else { return .failure(.exists) }
+                    if PathBytes.inside(dst.standardizedFileURL.path, src.standardizedFileURL.path) != nil { return .failure(.failed("destination inside source")) }   // không chuyển thư mục vào chính nó
+                    let oldRel = WebApiCompat.lexicalRelative(src, root: Explorer.home), newRel = WebApiCompat.lexicalRelative(dst, root: Explorer.home)
+                    do { try HomeAccess.with(dst) { try HomeAccess.with(src) { try fm.moveItem(at: src, to: dst) } }; return .success((oldRel, newRel)) } catch { return .failure(.failed(error.localizedDescription)) }
                 }
                 switch outcome {
-                case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Tham số không hợp lệ") : fail)
+                case .failure(let why): self.refuse(conn, why)
                 case .success(let moved):
                     DispatchQueue.main.async {
                         WebControlServer.followSelection(from: moved.0, to: moved.1)   // script đã chọn theo sang chỗ mới
@@ -1869,82 +1984,49 @@ extension WebControlServer {
                 }
             }
         case "/mkdir":
-            guard let url = WebControlServer.compatPath(body["directory"] as? String) else {
-                compatReply(conn, 1, tr("Đường dẫn không hợp lệ")); return
-            }
+            guard let url = path("directory") else { refuse(); return }
             do { try HomeAccess.with(url) { try fm.createDirectory(at: url, withIntermediateDirectories: true) }; compatReply(conn, 0, done) }
-            catch { compatReply(conn, 1, fail) }
-        case "/rmdir":
-            let raw = body["directory"] as? String
-            WebApiCompat.fileQueue.async {
-                let outcome: Result<String, CompatFailure> = FileWriteGate.exclusive {
-                    var isDir: ObjCBool = false
-                    guard let url = WebControlServer.compatPath(raw),
-                          url.path != Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path,
-                          fm.fileExists(atPath: url.path, isDirectory: &isDir), isDir.boolValue else { return .failure(.missing) }
-                    let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed) }
-                }
-                switch outcome {
-                case .failure(let f): self.compatReply(conn, 1, f == .missing ? tr("Thư mục không tồn tại") : fail)
-                case .success(let rel):
-                    DispatchQueue.main.async {
-                        if let sel = UserDefaults.standard.string(forKey: AutomationHost.selectedScriptKey), PathBytes.inside(sel, rel) != nil {
-                            AutomationHost.shared.selectScript(nil)
-                        }
-                        self.compatReply(conn, 0, done)
-                    }
-                }
-            }
+            catch { compatReply(conn, Code.failed, Say.failed, detail: error.localizedDescription) }
         case "/select_script_file":
-            // gốc: tên tương đối so với lua/scripts; không có ở đó -> thử tương đối so với Documents.
-            let name = body["filename"] as? String
-            let inScripts = name.flatMap { WebControlServer.compatPath("lua/scripts/" + $0) }
-            let candidates = [inScripts, WebControlServer.compatPath(name)].compactMap { $0 }
-            var isDir: ObjCBool = false
-            guard let url = candidates.first(where: { fm.fileExists(atPath: $0.path, isDirectory: &isDir) && !isDir.boolValue }) else {
-                compatReply(conn, 1, tr("Tệp không tồn tại")); return
-            }
+            guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
+            guard let url = WebControlServer.scriptFile(name) else { compatReply(conn, Code.missing, Say.unreadable); return }
             DispatchQueue.main.async {
                 AutomationHost.shared.selectScript(url)
                 self.compatReply(conn, 0, done)
             }
         case "/get_selected_script_file":
             DispatchQueue.main.async {
-                guard let url = AutomationHost.shared.selectedScriptURL else {
-                    self.compatReply(conn, 0, done, data: ["filename": ""]); return
-                }
-                let rel = WebControlServer.relative(url)
-                let scripts = WebControlServer.relative(WebControlServer.scriptsDir) + "/"
-                let name = PathBytes.dropPrefix(rel, scripts) ?? rel
-                self.compatReply(conn, 0, done, data: ["filename": name])
+                self.compatReply(conn, 0, done, data: ["filename": AutomationHost.shared.selectedScriptURL.map(WebControlServer.selectedName) ?? ""])
             }
         case "/check_syntax":
             // Cùng chuẩn hoá với chạy tệp (ScriptSource: UTF-8 chặt, bỏ BOM + nội dung dòng shebang, giữ số dòng).
             switch ScriptSource.decode(req.body, limit: mocScriptLimit) {
-            case .failure(let error): compatReply(conn, 1, AutomationHost.message(error, name: "check_syntax"))
+            case .failure(let error): compatReply(conn, Code.failed, AutomationHost.message(error, name: "check_syntax"))
             case .success(let code):
-                if let err = LuaRunner.syntaxError(code) { compatReply(conn, 2, tr("Lỗi cú pháp"), detail: err) }
-                else { compatReply(conn, 0, done) }
+                if let err = LuaRunner.syntaxError(code) { broken(err) } else { compatReply(conn, 0, Say.syntax) }
             }
         case "/launch_script_file":
             // Nạp MỘT lần (đọc có giới hạn, NGOÀI main) -> kiểm cú pháp như gốc (code 2 + detail) -> chạy CHÍNH bản mã đó.
             // Chỉ báo code 0 khi host đã TIẾP NHẬN chạy (không báo thành công khi bị từ chối).
-            guard let url = AutomationHost.shared.selectedScriptURL else {
-                compatReply(conn, 1, tr("Chưa chọn script")); return
-            }
-            let p: AutomationHost.Program, ticket = AutomationHost.shared.stopTicket
+            let ticket = AutomationHost.shared.stopTicket, named: URL?
+            if body["filename"] != nil {                                        // documented: this file, the selection stays
+                guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
+                named = WebControlServer.scriptFile(name)
+            } else { named = AutomationHost.shared.selectedScriptURL }
+            guard let url = named else { compatReply(conn, Code.missing, body["filename"] == nil ? tr("Chưa chọn script") : Say.unreadable); return }
+            let p: AutomationHost.Program
             switch AutomationHost.shared.program(url) {
-            case .failure(let error): compatReply(conn, 1, error.message); return
+            case .failure(let error): compatReply(conn, Code.failed, error.message); return
             case .success(let got): p = got
             }
-            if let err = LuaRunner.syntaxError(p.code) { compatReply(conn, 2, tr("Lỗi cú pháp"), detail: err); return }
+            if let err = LuaRunner.syntaxError(p.code) { broken(err); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
+                if AutomationHost.shared.running { self.compatReply(conn, Code.running, Say.running); return }
                 if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context, since: ticket).refusal {
                     self.compatReply(conn, 1, refused); return
                 }
-                self.compatReply(conn, 0, tr("Đã chạy"))
+                self.compatReply(conn, 0, Say.started)
             }
         case "/spawn":
             let code: String
@@ -1952,18 +2034,19 @@ extension WebControlServer {
             case .failure(let error): compatReply(conn, 1, AutomationHost.message(error, name: "spawn")); return
             case .success(let src): code = src
             }
-            guard !code.isEmpty else { compatReply(conn, 1, tr("Tham số không hợp lệ")); return }
+            guard !code.isEmpty else { compatReply(conn, 1, Say.argument); return }
+            if let err = LuaRunner.syntaxError(code) { broken(err); return }
             // Tiêu đề spawn_args (JSON một dòng — tài liệu OpenAPI/Control/spawn): script đọc bằng proc_get('spawn_args') hoặc utils.launch_args().
             let spawnArgs = req.headers["spawn_args"].flatMap { WebApiCompat.spawnArgs($0) }
             if req.headers["spawn_args"] != nil && spawnArgs == nil { compatReply(conn, 1, tr("args phải là object/array JSON")); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                if AutomationHost.shared.running { self.compatReply(conn, 3, tr("Engine đang bận")); return }     // 3: đã có script đang chạy (tài liệu)
+                if AutomationHost.shared.running { self.compatReply(conn, Code.running, Say.running); return }     // 3: đã có script đang chạy (tài liệu)
                 // Đặt khoá spawn_args trên luồng engine, sau khi lần chạy đã được nhận và trước khi script chạy: không chờ khoá kho trên main, không ghi đè khoá của script
                 // khác, và không đặt được thì không chạy.
                 let publish: () -> String? = {
                     let why = moc_proc_set("spawn_args", spawnArgs ?? "") == 0 ? nil : tr("Kho proc_* đã đầy — không đặt được spawn_args")
-                    self.compatReply(conn, why == nil ? 0 : 1, why ?? tr("Đã chạy"))
+                    self.compatReply(conn, why == nil ? 0 : 1, why ?? Say.started)
                     return why
                 }
                 if let refused = AutomationHost.shared.run(code, label: tr("Web Control"), viaApp: false, launchArgs: spawnArgs, prepare: publish).refusal {
@@ -1974,7 +2057,7 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let on = AutomationHost.shared.running
-                self.compatReply(conn, on ? WebApiCompat.Code.running : WebApiCompat.Code.ok, on ? tr("Engine đang bận") : done)
+                self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done)
             }
         case "/pause_script", "/resume_script":
             // Gọi lại không có tác dụng thêm (tài liệu). Không có script đang chạy -> 1 (không báo thành công giả).
@@ -1987,10 +2070,12 @@ extension WebControlServer {
                 self.compatReply(conn, 0, done)
             }
         case "/device_front_orien":
-            // Chỉ biết hướng của CHÍNH XtouchPR (ứng dụng khác ở foreground: iOS không cho đọc).
+            let front = Self.frontOrientation()
+            guard front == 4 else { compatReply(conn, 0, done, data: ["orien": front]); return }
+            // SpringBoard does not answer: at least the orientation of XtouchPR while it is in front.
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
-                let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+                let scene = UIApplication.shared.applicationState == .active ? UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first : nil
                 let n: Int
                 switch scene?.interfaceOrientation {
                 case .portrait?: n = 0
@@ -2002,18 +2087,19 @@ extension WebControlServer {
                 self.compatReply(conn, 0, done, data: ["orien": n])
             }
         case "/proc_get", "/proc_put", "/proc_queue_push", "/proc_queue_pop", "/proc_queue_clear":
-            // Khoá có thể bị một giao dịch proc_dict_run giữ -> không chờ trên hàng đợi mạng.
-            WebApiCompat.fileQueue.async { self.respond(conn, HTTPResponse.json(WebControlServer.procReply(route, body))) }
+            // May wait for a script that holds the store in proc_dict_run (this is not the network queue).
+            self.respond(conn, HTTPResponse.json(WebControlServer.procReply(route, body)))
         case "/set_brightness":
-            guard let level = WebApiCompat.level(req.body) else { compatReply(conn, WebApiCompat.Code.badArgument, tr("Tham số không hợp lệ")); return }
+            guard let level = WebApiCompat.level(req.body) else { refuse(); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if setScreenBrightness(level) { self.compatReply(conn, 0, done) } else { self.compatReply(conn, WebApiCompat.Code.failed, tr("Hệ thống từ chối. Hãy cài bằng TrollStore để giữ đủ quyền.")) }
             }
         case "/stop_script", "/recycle":
             DispatchQueue.main.async {
-                if self.isCurrent(gen) { AutomationHost.shared.requestStop() }
-                self.compatReply(conn, 0, done)
+                guard self.isCurrent(gen) else { self.finish(conn); return }
+                AutomationHost.shared.requestStop()
+                self.compatReply(conn, 0, Say.stopping)
             }
         default:
             respond(conn, HTTPResponse.status(404, tr("Không tìm thấy")))
@@ -2061,71 +2147,46 @@ extension WebControlServer {
 // MARK: - Phản hồi HTTP
 
 struct HTTPResponse {
-    let bytes: Data
+    let head: Data, body: Data
 
     /// `cors` = nil: theo cài đặt allow_cors HIỆN TẠI; có giá trị: chính sách đã chụp cho yêu cầu này (R23-04).
-    private static func make(_ code: Int, _ reason: String, contentType: String, body: Data,
+    private static func make(_ code: Int, contentType: String, body: Data,
                              extra: [String: String] = [:], cors: Bool? = nil) -> HTTPResponse {
-        let head = WebApiCompat.responseHead(code, reason, contentType: contentType, bodyCount: body.count,
+        let head = WebApiCompat.responseHead(code, HttpWire.reason(code), contentType: contentType, bodyCount: body.count,
                                              extra: extra, cors: cors ?? WebControlServer.allowCORS)
-        var data = Data(head.utf8)
-        if code != 204 { data.append(body) }        // 204: không thân (R11-11)
-        return HTTPResponse(bytes: data)
+        return HTTPResponse(head: Data(head.utf8), body: code == 204 ? Data() : body)        // 204: không thân (R11-11)
     }
 
     /// 302 tới địa chỉ khác (chỉ địa chỉ do ứng dụng tự dựng).
     static func redirect(_ to: String) -> HTTPResponse {
-        make(302, "Found", contentType: "text/html; charset=utf-8", body: Data(), extra: ["Location": to])
+        make(302, contentType: "text/html; charset=utf-8", body: Data(), extra: ["Location": to])
     }
     static func html(_ s: String) -> HTTPResponse {
-        make(200, "OK", contentType: "text/html; charset=utf-8", body: Data(s.utf8))
+        make(200, contentType: "text/html; charset=utf-8", body: Data(s.utf8))
     }
     static func data(_ body: Data, type: String) -> HTTPResponse {
-        make(200, "OK", contentType: type, body: body)
+        make(200, contentType: type, body: body)
     }
     static func json(_ s: String, cors: Bool? = nil) -> HTTPResponse {
-        make(200, "OK", contentType: "application/json; charset=utf-8", body: Data(s.utf8), cors: cors)
+        make(200, contentType: "application/json; charset=utf-8", body: Data(s.utf8), cors: cors)
     }
     static func text(_ s: String) -> HTTPResponse {
-        make(200, "OK", contentType: "text/plain; charset=utf-8", body: Data(s.utf8))
+        make(200, contentType: "text/plain; charset=utf-8", body: Data(s.utf8))
     }
-    private static func reason(_ code: Int) -> String {
-        switch code {
-        case 200: return "OK"
-        case 204: return "No Content"
-        case 400: return "Bad Request"
-        case 401: return "Unauthorized"
-        case 403: return "Forbidden"
-        case 404: return "Not Found"
-        case 405: return "Method Not Allowed"
-        case 409: return "Conflict"
-        case 412: return "Precondition Failed"
-        case 411: return "Length Required"
-        case 413: return "Payload Too Large"
-        case 415: return "Unsupported Media Type"
-        case 507: return "Insufficient Storage"
-        case 429: return "Too Many Requests"
-        case 501: return "Not Implemented"
-        case 503: return "Service Unavailable"
-        default:  return "Internal Server Error"
-        }
-    }
-    static func status(_ code: Int, _ message: String) -> HTTPResponse {
-        let body = (try? JSONEncoder().encode(["error": message])) ?? Data("{}".utf8)
-        return make(code, reason(code), contentType: "application/json; charset=utf-8", body: body)
-    }
+    /// Errors before any command runs. `code` and `message` as everywhere in this API, `error` for the older pages.
+    static func status(_ code: Int, _ message: String) -> HTTPResponse { failure(code, ["error": message, "code": code, "message": message]) }
     /// Lỗi với thân JSON cho trước (dạng của /read_file, /download_file).
-    static func failure(_ code: Int, _ body: [String: Any]) -> HTTPResponse {
-        make(code, reason(code), contentType: "application/json; charset=utf-8", body: (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8))
+    static func failure(_ code: Int, _ body: [String: Any], extra: [String: String] = [:]) -> HTTPResponse {
+        make(code, contentType: "application/json; charset=utf-8", body: (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8), extra: extra)
     }
     /// Lỗi theo giao thức /api/* gốc: HTTP status + {"code": status, "message": "..."}.
     static func apiError(_ code: Int, _ message: String) -> HTTPResponse {
-        make(code, reason(code), contentType: "application/json; charset=utf-8", body: WebApiCompat.errorBody(code, message))
+        make(code, contentType: "application/json; charset=utf-8", body: WebApiCompat.errorBody(code, message))
     }
     /// Thành công không dữ liệu (gốc: 204).
-    static var noContent: HTTPResponse { make(204, reason(204), contentType: "text/plain; charset=utf-8", body: Data()) }
+    static var noContent: HTTPResponse { make(204, contentType: "text/plain; charset=utf-8", body: Data()) }
     static func data(_ body: Data, contentType: String, extra: [String: String] = [:]) -> HTTPResponse {
-        make(200, reason(200), contentType: contentType, body: body, extra: extra)
+        make(200, contentType: contentType, body: body, extra: extra)
     }
 }
 

@@ -6,11 +6,12 @@
 extern int moc_host_gcm(int,const void*,size_t,const void*,size_t,const void*,void*,size_t);
 extern int moc_host_cbc(int,const void*,size_t,const void*,size_t,const void*,size_t,void*,size_t,size_t*);
 extern int moc_host_p256(int,const void*,size_t,const void*,size_t,const void*,size_t,void*,size_t);
-extern int moc_host_ocr_detail(const void*,int,int,int,char*,size_t,const char*);
+extern int (moc_host_ocr_detail)(const void*,int,int,int,char*,size_t,const char*);
 #else
 #define moc_host_gcm(...) 1
 #define moc_host_cbc(...) 1
 #define moc_host_p256(...) 1
+#undef moc_host_ocr_detail
 #define moc_host_ocr_detail(...) 1
 #endif
 

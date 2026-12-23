@@ -66,6 +66,8 @@ final class WebDav {
     let maxUpload: Int64
     private var locks: [Lock] = []
     private let mutex = NSLock()
+    /// A file or folder has a new path (both relative to the root): the chosen script and drafts follow. Called on the queue of the connection.
+    var onMove: ((_ from: String, _ to: String) -> Void)?
     /// Đồng hồ (thay được trong test).
     var now: () -> Date = { Date() }
 
@@ -185,7 +187,7 @@ final class WebDav {
 
     private func open() throws -> AnchoredFS.Dir { try AnchoredFS.openRoot(root) }
 
-    private static func etag(_ st: stat) -> String {
+    static func etag(_ st: stat) -> String {
         #if canImport(Darwin)
         let m = st.st_mtimespec
         #else
@@ -203,7 +205,7 @@ final class WebDav {
         if let m = headers["if-match"], !lists(m) { throw Fail(status: 412) }
         if let m = headers["if-none-match"], lists(m) { throw Fail(status: 412) }
     }
-    private static func mtime(_ st: stat) -> Int {
+    static func mtime(_ st: stat) -> Int {
         #if canImport(Darwin)
         return Int(st.st_mtimespec.tv_sec)
         #else
@@ -392,7 +394,10 @@ final class WebDav {
             // Đích mới đã vào chỗ: dọn bản cũ hỏng KHÔNG biến thao tác thành lỗi — giữ lại để dọn ở lần sau.
             if exists, (try? AnchoredFS.removeAt(d, spare)) == nil { leftovers.append(Array(to.dropLast()) + [spare]) }
         }
-        if !copy { locks.removeAll { FileOps.within($0.comps, from) } }                        // khoá không đi theo khi MOVE
+        if !copy {
+            locks.removeAll { FileOps.within($0.comps, from) }                                 // khoá không đi theo khi MOVE
+            onMove?(from.joined(separator: "/"), to.joined(separator: "/"))
+        }
         return Response(status: exists ? 204 : 201)
     }
 

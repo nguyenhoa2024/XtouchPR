@@ -3,13 +3,34 @@ import Foundation
 import FoundationNetworking
 #endif
 
+/// Bytes waiting for the script. `Data` keeps everything that ever went through it as long as it never runs empty (removing from the front only moves its start), so the pieces stay apart.
+struct NetPieces {
+    private var pieces: [Data] = [], head = 0, taken = 0                   // the first `head` pieces and `taken` bytes of the next one are gone
+    private(set) var count = 0
+    mutating func append(_ d: Data) { if !d.isEmpty { pieces.append(d); count += d.count } }
+    mutating func take(_ limit: Int) -> Data {
+        var left = min(limit, count), out = Data()
+        guard left > 0 else { return out }
+        count -= left
+        while left > 0 {
+            let p = pieces[head], n = min(left, p.count - taken), from = p.startIndex + taken
+            if out.isEmpty, n == left { out = Data(p[from ..< from + n]) } else { if out.isEmpty { out.reserveCapacity(left) }; out.append(p[from ..< from + n]) }
+            left -= n; taken += n
+            if taken == p.count { pieces[head] = Data(); head += 1; taken = 0 }
+        }
+        if head > 32, head * 2 > pieces.count { pieces.removeFirst(head); head = 0 }
+        if count == 0 { pieces = []; head = 0 }
+        return out
+    }
+}
+
 /// One streamed HTTP request (http.*_stream, http.sse, proxy sessions). The engine polls it from its own thread; nothing here blocks.
 /// Memory: the task is suspended while more than `high` bytes wait for the script.
 final class NetStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private static let high = 4 << 20, low = 1 << 20
     private let lock = NSLock()
     private var session: URLSession?, task: URLSessionDataTask?
-    private var queue = Data(), response: HTTPURLResponse?, failure: String?
+    private var queue = NetPieces(), response: HTTPURLResponse?, failure: String?
     private var finished = false, paused = false, headersTaken = false, received: Int64 = 0
 
     init(_ request: URLRequest, _ store: NetSession?) {
@@ -24,15 +45,14 @@ final class NetStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         var r = State()
         r.ready = response != nil || finished; r.status = response?.statusCode ?? -1
         if let h = response, !headersTaken { headersTaken = true; r.headers = netHeaderLines(h) }
-        let n = min(limit, queue.count)
-        if n > 0 { r.data = Data(queue.prefix(n)); queue.removeFirst(n); if queue.isEmpty { queue = Data() } }
+        r.data = queue.take(limit)
         if paused && queue.count < Self.low { paused = false; task?.resume() }
         if let t = task { r.counts = [t.countOfBytesSent, t.countOfBytesExpectedToSend, received, t.countOfBytesExpectedToReceive] }
-        r.done = finished && queue.isEmpty; if r.done { r.failure = failure }
+        r.done = finished && queue.count == 0; if r.done { r.failure = failure }
         return r
     }
     func close() {
-        lock.lock(); let s = session, t = task; session = nil; task = nil; queue = Data(); finished = true; lock.unlock()
+        lock.lock(); let s = session, t = task; session = nil; task = nil; queue = NetPieces(); finished = true; lock.unlock()
         if t?.state == .suspended { t?.resume() }                         // a suspended task never reports its cancellation, which would keep the session alive
         t?.cancel(); s?.invalidateAndCancel()
     }

@@ -251,13 +251,13 @@ static int ax_off;
 static id ax_server(void){ if(ax_off) return NULL; dlopen(PRIVATE("AccessibilityUtilities"), RTLD_LAZY); id s = shared("AXSpringBoardServer", "server"); if(!s) ax_off = 1; return s; }
 static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 static void ax_done(double from){ if(seconds() - from > 1) ax_off = 1; }
-/* Orientation of the application in front: 0 home at the bottom, 1 right, 2 left, 3 top; nil = unknown */
-static int front_orien_(lua_State *L){
+int moc_cs_front_orien(void){
     double t = seconds(); id s = ax_server(); long long v = whole(s, "activeInterfaceOrientation"); ax_done(t);
     static const int map[] = {-1, 0, 3, 1, 2};                                    /* UIInterfaceOrientation: portrait, upside down, landscape right (home at the right), landscape left */
-    if(v < 1 || v > 4) return 0;
-    lua_pushinteger(L, map[v]); return 1;
+    return v < 1 || v > 4 ? -1 : map[v];
 }
+/* front_orien(): nil = unknown */
+static int front_orien_(lua_State *L){ int v = moc_cs_front_orien(); if(v < 0) return 0; lua_pushinteger(L, v); return 1; }
 /* switch(name[, on]): true / false = the state now, nil = not available. "bluetooth" needs the main thread and goes through SystemHost.swift. */
 static int switch_(lua_State *L){
     const char *name = luaL_checkstring(L, 1); int want = lua_isnoneornil(L, 2) ? -1 : lua_toboolean(L, 2), now = -1;

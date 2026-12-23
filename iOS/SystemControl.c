@@ -183,48 +183,6 @@ char *moc_sys_answer(const char *question){
     return out;
 }
 
-/* One row BGRA -> RGBA, opaque; whole words, so that the compiler makes it a vector loop. */
-static void bgra_row(const uint32_t *restrict a, uint32_t *restrict b, int w){ for(int x = 0; x < w; x++){ uint32_t p = a[x]; b[x] = 0xFF000000u | (p & 0xFF00u) | (p >> 16 & 0xFFu) | (p & 0xFFu) << 16; } }
-/* The composited display, in portrait pixels, RGBA. One surface is reused: a script may take ten pictures a second. Only the rows top..bottom are converted, the rest of the buffer stays untouched:
-   for the colour of one point the conversion and the first touch of 4 MB of new memory took about as long as the picture itself. */
-int moc_sys_screen_rows(int w, int h, int top, int bottom, unsigned char **out){
-    static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
-    static void *surface; static int sw, sh, allowed;
-    static struct { int found; int (*render)(unsigned, id, void *, int, int); void *(*create)(id); int (*lock)(void*,uint32_t,uint32_t*), (*unlock)(void*,uint32_t,uint32_t*); void *(*base)(void*); size_t (*stride)(void*); } fn;
-    *out = NULL;
-    if(w <= 0 || h <= 0 || w > 8192 || h > 8192 || top < 0 || bottom >= h || top > bottom) return 1;
-    pthread_mutex_lock(&mu);
-    if(!fn.found){
-        static const char IOS_[] = "/System/Library/Frameworks/IOSurface.framework/IOSurface";
-        *(void**)&fn.render = sym("/System/Library/Frameworks/QuartzCore.framework/QuartzCore","CARenderServerRenderDisplay"); *(void**)&fn.create = sym(IOS_,"IOSurfaceCreate");
-        *(void**)&fn.lock = sym(IOS_,"IOSurfaceLock"); *(void**)&fn.unlock = sym(IOS_,"IOSurfaceUnlock"); *(void**)&fn.base = sym(IOS_,"IOSurfaceGetBaseAddress"); *(void**)&fn.stride = sym(IOS_,"IOSurfaceGetBytesPerRow"); fn.found = 1;
-    }
-    unsigned char *px = fn.render && fn.create && fn.lock && fn.unlock && fn.base && fn.stride ? malloc((size_t)w * (size_t)h * 4) : NULL;
-    if(!px){ pthread_mutex_unlock(&mu); return fn.render ? 3 : 1; }
-    int rc = 2;
-    if(surface && (sw != w || sh != h)){ drop((id)surface); surface = NULL; }
-    if(!surface){
-        id d = dictionary();
-        set(d,"IOSurfaceWidth",number(w)); set(d,"IOSurfaceHeight",number(h)); set(d,"IOSurfaceBytesPerElement",number(4)); set(d,"IOSurfacePixelFormat",number(0x42475241));      /* 'BGRA' */
-        surface = fn.create(d); sw = w; sh = h;
-    }
-    if(surface){
-        fn.render(0, text("LCD"), surface, 0, 0);
-        if(fn.lock(surface, 1, NULL) == 0){
-            const unsigned char *src = fn.base(surface); size_t row = fn.stride(surface);
-            for(int y = 0; src && !allowed && y < h; y++){ const uint32_t *p = (const uint32_t *)(const void *)(src + (size_t)y * row); uint32_t seen = 0; for(int x = 0; x < w; x++) seen |= p[x]; allowed = seen != 0; }      /* never anything drawn: capture is not allowed. Once it was, black is black */
-            for(int y = top; src && allowed && y <= bottom; y++) bgra_row((const uint32_t *)(const void *)(src + (size_t)y * row), (uint32_t *)(void *)(px + (size_t)y * (size_t)w * 4), w);
-            fn.unlock(surface, 1, NULL);
-            rc = src && allowed ? 0 : 2;
-        }
-    }
-    pthread_mutex_unlock(&mu);
-    if(rc){ free(px); return rc; }
-    *out = px;
-    return 0;
-}
-int moc_sys_screen(int w, int h, unsigned char **out){ return moc_sys_screen_rows(w, h, 0, h - 1, out); }
-
 /* System dialog above any application. `spec`: title, message, up to three button titles and two field titles, '\n' never inside. Returns the button (0…2), -1 closed or timed out, -2 not available. */
 int moc_sys_alert(const char *title, const char *message, const char *const *buttons, int nbuttons, const char *const *fields, int nfields, double timeout, int (*stop)(void *), void *ctx, char *answers_[2]){
     void *(*create)(void*, double, unsigned long, int*, id) = (void*(*)(void*,double,unsigned long,int*,id))sym(NULL,"CFUserNotificationCreate");
@@ -274,31 +232,34 @@ static id truth(int on){ return ((id(*)(id,SEL,signed char))objc_msgSend)((id)ob
 static int flag(id o, const char *name){ return answers(o,name) ? ((signed char(*)(id,SEL))objc_msgSend)(o, sel_registerName(name)) != 0 : -1; }
 static void put_flag(id o, const char *name, int on){ if(answers(o,name)) ((void(*)(id,SEL,signed char))objc_msgSend)(o, sel_registerName(name), (signed char)on); }
 
-static id wifi_device(id *manager){
+static id wifi_device(id *manager){                                               /* the caller drops it */
     id (*make)(void*, int) = (id(*)(void*,int))sym(PRIVATE("MobileWiFi"),"WiFiManagerClientCreate"), (*list)(id) = (id(*)(id))sym(NULL,"WiFiManagerClientCopyDevices");
     static id kept; if(!kept && make) kept = make(NULL, 0);
     if(manager) *manager = kept;
     id all = kept && list ? list(kept) : NULL;
-    return count_of(all) ? at(all, 0) : NULL;                                     /* the array stays alive with the device in it: one small object per call */
+    id one = count_of(all) ? ask(at(all, 0), "retain") : NULL; drop(all);
+    return one;
 }
 static int wifi(int value){
     id manager = NULL, device = wifi_device(&manager);
     int (*power)(id) = (int(*)(id))sym(NULL,"WiFiDeviceClientGetPower"); void (*set_power)(id, int) = (void(*)(id,int))sym(NULL,"WiFiDeviceClientSetPower");
     void (*property)(id, id, id) = (void(*)(id,id,id))sym(NULL,"WiFiManagerClientSetProperty");
-    if(!manager || (value >= 0 && !property && !set_power)) return -1;
+    if(!manager || (value >= 0 && !property && !set_power)){ drop(device); return -1; }
     if(value >= 0){
         if(property) property(manager, text("AllowEnable"), truth(value));
         if(device && set_power) set_power(device, value);
         usleep(400000);
     }
-    return device && power ? power(device) != 0 : value;
+    int now = device && power ? power(device) != 0 : value; drop(device);
+    return now;
 }
 char *moc_sys_wifi_info(void){
     id device = wifi_device(NULL), (*current)(id) = (id(*)(id))sym(NULL,"WiFiDeviceClientCopyCurrentNetwork"), (*ssid)(id) = (id(*)(id))sym(NULL,"WiFiNetworkGetSSID");
     id (*property)(id, id) = (id(*)(id,id))sym(NULL,"WiFiNetworkGetProperty"), (*password)(id) = (id(*)(id))sym(NULL,"WiFiNetworkCopyPassword");
     int (*hidden)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsHidden"), (*wpa)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWPA"), (*wep)(id) = (int(*)(id))sym(NULL,"WiFiNetworkIsWEP");
     id n = device && current ? current(device) : NULL;
-    if(!n || !ssid) return NULL;
+    drop(device);
+    if(!n || !ssid){ drop(n); return NULL; }
     Text t = {0}; put(&t,"",0);
     put(&t,"SSID\t",5); field(&t, ssid(n)); put(&t,"\n",1);
     if(property){ put(&t,"BSSID\t",6); field(&t, property(n, text("BSSID"))); put(&t,"\nchannel\t",9); field(&t, ask(property(n, text("CHANNEL")),"stringValue")); put(&t,"\n",1); }

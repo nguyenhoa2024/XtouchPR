@@ -324,7 +324,7 @@ mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "
 cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null
 "$dir/screenrows" | tail -1 | grep -q "SCREENROWS OK"
 # Finalizers written in Lua never run inside a native function; a memory error of Lua at any point leaves no file open and no leak; Stop ends a read without an end.
-cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
+cc -std=c11 -O1 -g -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/borrowed.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/borrowed" 2>/dev/null
 mkdir -p "$dir/borrowed.d"; "$dir/borrowed" "$dir/borrowed.d" "$PWD"/tests/borrowed/*.lua | tail -1 | grep -q "BORROWED OK"
 echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + luồng chuẩn được bảo vệ (engine cục bộ)"
 
@@ -537,6 +537,9 @@ if command -v swiftc >/dev/null 2>&1; then
   "$dir/webdav" unit | tail -1 | grep -q "WEBDAV OK"
   python3 -I tests/webdav/client.py "$dir/webdav" | tail -1 | grep -q "WEBDAV CLIENT OK"
   echo "PASS: WebDAV (RFC 4918 lớp 1+2 với http.client + curl: khoá, chép/chuyển, thân chunked/lớn, song song, không thoát gốc)"
+  bash tests/webserver/build.sh "$dir/ws"
+  python3 -I tests/webserver/client.py "$dir/ws/webserver" | tail -1 | grep -q "WEBSERVER OK"
+  echo "PASS: web server of the app with real sockets (documented commands, uploads, ranges, slow and broken clients, restart; the device is played)"
   swiftc -O "${WEB[@]}" iOS/WebPathPolicy.swift iOS/WebApiCompat.swift iOS/NetCore.swift tests/netcore/main.swift -o "$dir/netcore"
   "$dir/netcore" | tail -1 | grep -q "NETCORE OK"
   swiftc -O iOS/Localization.swift iOS/LogBuffer.swift iOS/ScheduledTask.swift tests/logbuffer/main.swift -o "$dir/logbuffer"

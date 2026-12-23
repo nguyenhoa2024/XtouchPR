@@ -13,6 +13,7 @@ static const OrtApi *g_ort;
 static OrtEnv *g_ort_env;
 static int g_ort_pools;                                                     /* môi trường có hồ luồng dùng chung */
 static atomic_int g_ort_live;                                               /* số OrtSess còn sống, tính từ lúc tạo việc mở phiên trên luồng Lua: luồng làm việc không bao giờ thấy g_ort_env bị trả */
+static int g_ort_mine;                                                      /* sessions this script has asked for (Lua thread only) */
 static const int ORT_TYPE[TS_NTYPES] = {ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32,ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT,ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64,
     ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8,ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32,ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16,ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT64,ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16};
 static int ort_type(int onnx){ for(int i=0;i<TS_NTYPES;i++) if(ORT_TYPE[i]==onnx) return i; return -1; }
@@ -51,9 +52,11 @@ static void ort_ready(lua_State *L){
     if(!g_ort) luaL_error(L,"onnxruntime: thư viện %s cũ hơn header (API %d)",OrtGetApiBase()->GetVersionString(),ORT_API_VERSION);
     if(!g_ort_env) ort_open_env(L,ORT_LOGGING_LEVEL_WARNING,"XtouchPR",0,0,0);
 }
-static void ort_teardown(void){ if(g_ort && g_ort_env && !atomic_load(&g_ort_live)){ g_ort->ReleaseEnv(g_ort_env); g_ort_env=NULL; g_ort_pools=0; } }                                /* configure() của script này không ảnh hưởng script sau */
+static void ort_teardown(void){ g_ort_mine=0; if(g_ort && g_ort_env && !atomic_load(&g_ort_live)){ g_ort->ReleaseEnv(g_ort_env); g_ort_env=NULL; g_ort_pools=0; } }                                /* configure() của script này không ảnh hưởng script sau */
 static int l_ort_configure(lua_State *L){                                   /* (mức log, id, hồ luồng chung?, intra, inter) */
     int level=(int)luaL_checkinteger(L,1); const char *id=luaL_checkstring(L,2); int pools=lua_toboolean(L,3), a=(int)luaL_checkinteger(L,4), b=(int)luaL_checkinteger(L,5); ort_ready(L);
+    /* What is left of the script before (an inference that was told to stop) ends on its own thread a moment later. */
+    for(int i=0; !g_ort_mine && atomic_load(&g_ort_live) && i<1000 && !stop_now(); i++){ struct timespec t={0,5000000}; nanosleep(&t,NULL); }
     if(atomic_load(&g_ort_live)) return luaL_error(L,"đang có session — gọi configure() trước khi tạo session");
     if(level<0 || level>4) return luaL_error(L,"log_severity_level phải trong 0..4");
     g_ort->ReleaseEnv(g_ort_env); g_ort_env=NULL; ort_open_env(L,level,id,pools,a,b); lua_pushboolean(L,1); return 1;
@@ -253,7 +256,7 @@ static int l_ort_open(lua_State *L){                                        /* (
         lua_pop(L,1); }
     lua_pop(L,1);                                                            /* CPU luôn có sẵn ở cuối danh sách */
     OrtJob *j=ort_job(L,1); j->opt=o; b->p=NULL; if(!(j->sess=(OrtSess*)calloc(1,sizeof *j->sess))) return luaL_error(L,"hết bộ nhớ");
-    atomic_init(&j->sess->refs,1); atomic_fetch_add(&g_ort_live,1);
+    atomic_init(&j->sess->refs,1); atomic_fetch_add(&g_ort_live,1); g_ort_mine++;
     if(lua_isstring(L,2)){ size_t n; const char *d=lua_tolstring(L,2,&n); if(!(j->bytes=malloc(n?n:1))) return luaL_error(L,"hết bộ nhớ"); memcpy(j->bytes,d,n); j->nbytes=n; } else j->path=ml_dup(L,luaL_checkstring(L,1));
     return net_start(L,&j->base,ort_job_work);
 }
