@@ -1,0 +1,1193 @@
+--- a/api/baseapi.cpp
++++ b/api/baseapi.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        baseapi.cpp
+  * Description: Simple API for calling tesseract.
+@@ -619,6 +620,7 @@
+   fclose(fp);
+ }
+ 
++#ifndef NO_CUBE_BUILD
+ /**
+  * Placeholder for call to Cube and test that the input data is correct.
+  * reskew is the direction of baselines in the skewed image in
+@@ -663,6 +665,7 @@
+   ASSERT_HOST(pr_word == word_count);
+   return 0;
+ }
++#endif
+ 
+ /**
+  * Runs page layout analysis in the mode set by SetPageSegMode.
+@@ -2198,8 +2201,10 @@
+   return tesseract_ == NULL ? 0 : tesseract_->getDict().NumDawgs();
+ }
+ 
++#ifndef NO_CUBE_BUILD
+ /** Return a pointer to underlying CubeRecoContext object if present. */
+ CubeRecoContext *TessBaseAPI::GetCubeRecoContext() const {
+   return (tesseract_ == NULL) ? NULL : tesseract_->GetCubeRecoContext();
+ }
++#endif
+ }  // namespace tesseract.
+--- a/ccmain/control.cpp
++++ b/ccmain/control.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************
+  * File:        control.cpp  (Formerly control.c)
+  * Description: Module-independent matcher controller.
+@@ -241,6 +242,7 @@
+     while (page_res_it.word() != NULL) {
+       set_global_loc_code(LOC_PASS1);
+       word_index++;
++      if (tess_stopped()) return false;
+       if (monitor != NULL) {
+         monitor->ocr_alive = TRUE;
+         monitor->progress = 30 + 50 * word_index / stats_.word_count;
+@@ -314,6 +316,7 @@
+   while (!tessedit_test_adaption && page_res_it.word() != NULL) {
+     set_global_loc_code(LOC_PASS2);
+     word_index++;
++    if (tess_stopped()) return false;
+     if (monitor != NULL) {
+       monitor->ocr_alive = TRUE;
+       monitor->progress = 80 + 10 * word_index / stats_.word_count;
+@@ -363,6 +366,7 @@
+     if (!tessedit_test_adaption && tessedit_fix_fuzzy_spaces
+         && !tessedit_word_for_word && !right_to_left())
+       fix_fuzzy_spaces(monitor, stats_.word_count, page_res);
++    if (tess_stopped()) return false;
+ 
+     // ****************** Pass 4 *******************
+     if (tessedit_enable_bigram_correction) bigram_correction_pass(page_res);
+@@ -371,11 +375,13 @@
+     rejection_passes(page_res, monitor, target_word_box, word_config);
+ 
+     // ****************** Pass 7 *******************
++#ifndef NO_CUBE_BUILD
+     // Cube combiner.
+     // If cube is loaded and its combiner is present, run it.
+     if (tessedit_ocr_engine_mode == OEM_TESSERACT_CUBE_COMBINED) {
+       run_cube_combiner(page_res);
+     }
++#endif
+ 
+     // ****************** Pass 8 *******************
+     font_recognition_pass(page_res);
+@@ -858,11 +864,13 @@
+  */
+ 
+ void Tesseract::classify_word_pass1(BLOCK* block, ROW *row, WERD_RES *word) {
++#ifndef NO_CUBE_BUILD
+   // If we only intend to run cube - run it and return.
+   if (tessedit_ocr_engine_mode == OEM_CUBE_ONLY) {
+     cube_word_pass1(block, row, word);
+     return;
+   }
++#endif
+ 
+   BLOB_CHOICE_LIST_CLIST *blob_choices = new BLOB_CHOICE_LIST_CLIST();
+   BOOL8 adapt_ok;
+--- a/ccmain/fixspace.cpp
++++ b/ccmain/fixspace.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************
+  * File:        fixspace.cpp  (Formerly fixspace.c)
+  * Description: Implements a pass over the page res, exploring the alternative
+@@ -77,6 +78,7 @@
+                          block_res_it.data()->block);
+           word_res = word_res_it_from.forward();
+           word_index++;
++          if (tess_stopped()) return;
+           if (monitor != NULL) {
+             monitor->ocr_alive = TRUE;
+             monitor->progress = 90 + 5 * word_index / word_count;
+@@ -95,6 +97,7 @@
+             debug_fix_space_level.set_value(10);
+           word_res_it_to.forward();
+           word_index++;
++          if (tess_stopped()) return;
+           if (monitor != NULL) {
+             monitor->ocr_alive = TRUE;
+             monitor->progress = 90 + 5 * word_index / word_count;
+@@ -157,7 +160,8 @@
+   if (best_score != PERFECT_WERDS)
+     initialise_search(best_perm, current_perm);
+ 
+-  while ((best_score != PERFECT_WERDS) && !current_perm.empty()) {
++  while ((best_score != PERFECT_WERDS) && !current_perm.empty() &&
++         !tess_stopped()) {
+     match_current_words(current_perm, row, block);
+     current_score = eval_word_spacing(current_perm);
+     dump_words(current_perm, current_score, 2, improved);
+--- a/ccmain/tessedit.cpp
++++ b/ccmain/tessedit.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        tessedit.cpp  (Formerly tessedit.c)
+  * Description: Main program for merge of tess and editor.
+@@ -21,7 +22,7 @@
+ //#include                                                      <osfcn.h>
+ //#include                                                      <signal.h>
+ //#include                                                      <time.h>
+-//#include                                                      <unistd.h>
++#include                                                      <unistd.h>
+ #include          "tfacep.h"     //must be before main.h
+ //#include                                                      "fileerr.h"
+ #include          "stderr.h"
+@@ -112,6 +113,14 @@
+ 
+   // Initialize TessdataManager.
+   STRING tessdata_path = language_data_path_prefix + kTrainedDataSuffix;
++  if (tess_spare_dir != NULL && access(tessdata_path.string(), R_OK) != 0) {
++    // The language file that comes with the application.
++    language_data_path_prefix = tess_spare_dir;
++    language_data_path_prefix += "/";
++    language_data_path_prefix += lang;
++    language_data_path_prefix += ".";
++    tessdata_path = language_data_path_prefix + kTrainedDataSuffix;
++  }
+   if (!tessdata_manager.Init(tessdata_path.string(),
+                              tessdata_manager_debug_level)) {
+     return false;
+@@ -145,7 +154,7 @@
+                                 (*vars_values)[i].string(),
+                                 set_params_constraint, this->params())) {
+         tprintf("Error setting param %s\n", (*vars_vec)[i].string());
+-        exit(1);
++        tess_fatal("exit in " __FILE__);
+       }
+     }
+   }
+@@ -184,11 +193,10 @@
+   // Load the unicharset
+   if (!tessdata_manager.SeekToStart(TESSDATA_UNICHARSET) ||
+       !unicharset.load_from_file(tessdata_manager.GetDataFilePtr())) {
+-    return false;
++    tess_refuse("the list of letters in the language file is damaged");
+   }
+   if (unicharset.size() > MAX_NUM_CLASSES) {
+-    tprintf("Error: Size of unicharset is greater than MAX_NUM_CLASSES\n");
+-    return false;
++    tess_refuse("the language file has too many letters");
+   }
+   if (tessdata_manager_debug_level) tprintf("Loaded unicharset\n");
+   right_to_left_ = unicharset.major_right_to_left();
+@@ -202,6 +210,7 @@
+     if (tessdata_manager_debug_level) tprintf("Loaded ambigs\n");
+   }
+ 
++#ifndef NO_CUBE_BUILD
+   // Load Cube objects if necessary.
+   if (tessedit_ocr_engine_mode == OEM_CUBE_ONLY) {
+     ASSERT_HOST(init_cube_objects(false, &tessdata_manager));
+@@ -213,6 +222,7 @@
+       tprintf("Loaded Cube with combiner\n");
+   }
+ 
++#endif
+   return true;
+ }
+ 
+@@ -355,6 +365,7 @@
+   if (!init_tesseract_lang_data(arg0, textbase, language, oem, configs,
+                                 configs_size, vars_vec, vars_values,
+                                 set_only_non_debug_params)) {
++    tessdata_manager.End();
+     return -1;
+   }
+   if (tessedit_init_config_only) {
+--- a/ccmain/tesseractclass.cpp
++++ b/ccmain/tesseractclass.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        tesseractclass.cpp
+ // Description: An instance of Tesseract. For thread safety, *every*
+@@ -21,11 +22,15 @@
+ #include "tesseractclass.h"
+ 
+ #include "allheaders.h"
++#ifndef NO_CUBE_BUILD
+ #include "cube_reco_context.h"
++#endif
+ #include "edgblob.h"
+ #include "equationdetect.h"
+ #include "globals.h"
++#ifndef NO_CUBE_BUILD
+ #include "tesseract_cube_combiner.h"
++#endif
+ 
+ // Include automatically generated configuration file if running autoconf.
+ #ifdef HAVE_CONFIG_H
+@@ -379,7 +384,9 @@
+                 this->params()),
+     backup_config_file_(NULL),
+     pix_binary_(NULL),
++#ifndef NO_CUBE_BUILD
+     cube_binary_(NULL),
++#endif
+     pix_grey_(NULL),
+     source_resolution_(0),
+     textord_(this),
+@@ -390,8 +397,10 @@
+     reskew_(1.0f, 0.0f),
+     most_recently_used_(this),
+     font_table_size_(0),
++#ifndef NO_CUBE_BUILD
+     cube_cntxt_(NULL),
+     tess_cube_combiner_(NULL),
++#endif
+     equ_detect_(NULL) {
+ }
+ 
+@@ -399,6 +408,7 @@
+   Clear();
+   end_tesseract();
+   sub_langs_.delete_data_pointers();
++#ifndef NO_CUBE_BUILD
+   // Delete cube objects.
+   if (cube_cntxt_ != NULL) {
+     delete cube_cntxt_;
+@@ -408,11 +418,14 @@
+     delete tess_cube_combiner_;
+     tess_cube_combiner_ = NULL;
+   }
++#endif
+ }
+ 
+ void Tesseract::Clear() {
+   pixDestroy(&pix_binary_);
++#ifndef NO_CUBE_BUILD
+   pixDestroy(&cube_binary_);
++#endif
+   pixDestroy(&pix_grey_);
+   pixDestroy(&scaled_color_);
+   deskew_ = FCOORD(1.0f, 0.0f);
+@@ -460,8 +473,10 @@
+ // page segmentation.
+ void Tesseract::PrepareForPageseg() {
+   textord_.set_use_cjk_fp_model(textord_use_cjk_fp_model);
++#ifndef NO_CUBE_BUILD
+   pixDestroy(&cube_binary_);
+   cube_binary_ = pixClone(pix_binary());
++#endif
+   // Find the max splitter strategy over all langs.
+   ShiroRekhaSplitter::SplitStrategy max_pageseg_strategy =
+       static_cast<ShiroRekhaSplitter::SplitStrategy>(
+@@ -473,8 +488,10 @@
+     if (pageseg_strategy > max_pageseg_strategy)
+       max_pageseg_strategy = pageseg_strategy;
+     // Clone the cube image to all the sub langs too.
++#ifndef NO_CUBE_BUILD
+     pixDestroy(&sub_langs_[i]->cube_binary_);
+     sub_langs_[i]->cube_binary_ = pixClone(pix_binary());
++#endif
+     pixDestroy(&sub_langs_[i]->pix_binary_);
+     sub_langs_[i]->pix_binary_ = pixClone(pix_binary());
+   }
+--- a/ccmain/tesseractclass.h
++++ b/ccmain/tesseractclass.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        tesseractclass.h
+ // Description: An instance of Tesseract. For thread safety, *every*
+@@ -294,6 +295,7 @@
+   void font_recognition_pass(PAGE_RES* page_res);
+   BOOL8 check_debug_pt(WERD_RES *word, int location);
+ 
++#ifndef NO_CUBE_BUILD
+   //// cube_control.cpp ///////////////////////////////////////////////////
+   bool init_cube_objects(bool load_combiner,
+                          TessdataManager *tessdata_manager);
+@@ -321,6 +323,7 @@
+                           Boxa** char_boxes, CharSamp*** char_samples);
+   bool create_cube_box_word(Boxa *char_boxes, int num_chars,
+                             TBOX word_box, BoxWord* box_word);
++#endif
+   //// output.h //////////////////////////////////////////////////////////
+ 
+   void output_pass(PAGE_RES_IT &page_res_it, const TBOX *target_word_box);
+@@ -911,7 +914,9 @@
+                                   const char *label,
+                                   FILE *output_file);
+ 
++#ifndef NO_CUBE_BUILD
+   inline CubeRecoContext *GetCubeRecoContext() { return cube_cntxt_; }
++#endif
+ 
+  private:
+   // The filename of a backup config file. If not null, then we currently
+@@ -923,8 +928,10 @@
+   // Image used for input to layout analysis and tesseract recognition.
+   // May be modified by the ShiroRekhaSplitter to eliminate the top-line.
+   Pix* pix_binary_;
++#ifndef NO_CUBE_BUILD
+   // Unmodified image used for input to cube. Always valid.
+   Pix* cube_binary_;
++#endif
+   // Grey-level input image if the input was not binary, otherwise NULL.
+   Pix* pix_grey_;
+   // Input image resolution after any scaling. The resolution is not well
+@@ -949,9 +956,11 @@
+   Tesseract* most_recently_used_;
+   // The size of the font table, ie max possible font id + 1.
+   int font_table_size_;
++#ifndef NO_CUBE_BUILD
+   // Cube objects.
+   CubeRecoContext* cube_cntxt_;
+   TesseractCubeCombiner *tess_cube_combiner_;
++#endif
+   // Equation detector. Note: this pointer is NOT owned by the class.
+   EquationDetect* equ_detect_;
+ };
+--- a/ccstruct/fontinfo.cpp
++++ b/ccstruct/fontinfo.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        fontinfo.cpp
+ // Description: Font information classes abstracted from intproto.h/cpp.
+@@ -59,6 +60,7 @@
+   if (fread(&size, sizeof(size), 1, f) != 1) return false;
+   if (swap)
+     Reverse32(&size);
++  if (size < 0 || size > 4096) return false;  // a damaged file
+   char* font_name = new char[size + 1];
+   fi->name = font_name;
+   if (fread(font_name, sizeof(*font_name), size, f) != size) return false;
+@@ -81,7 +83,7 @@
+   inT32 vec_size, kern_size;
+   if (fread(&vec_size, sizeof(vec_size), 1, f) != 1) return false;
+   if (swap) Reverse32(&vec_size);
+-  ASSERT_HOST(vec_size >= 0);
++  if (vec_size < 0 || vec_size > 65536) return false;  // a damaged file
+   if (vec_size == 0) return true;
+   fi->init_spacing(vec_size);
+   for (int i = 0; i < vec_size; ++i) {
+@@ -141,6 +143,7 @@
+   if (fread(&fs->size, sizeof(fs->size), 1, f) != 1) return false;
+   if (swap)
+     Reverse32(&fs->size);
++  if (fs->size < 0 || fs->size > 65536) return false;  // a damaged file
+   fs->configs = new int[fs->size];
+   for (int i = 0; i < fs->size; ++i) {
+     if (fread(&fs->configs[i], sizeof(fs->configs[i]), 1, f) != 1) return false;
+--- a/ccutil/ambigs.cpp
++++ b/ccutil/ambigs.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        ambigs.cc
+ // Description: Functions for dealing with ambiguities
+@@ -210,12 +211,12 @@
+   char *token;
+   char *next_token;
+   if (!(token = strtok_r(buffer, kAmbigDelimiters, &next_token)) ||
+-      !sscanf(token, "%d", TestAmbigPartSize) || TestAmbigPartSize <= 0) {
++      !sscanf(token, "%d", TestAmbigPartSize) || *TestAmbigPartSize <= 0) {
+     if (debug_level) tprintf(kIllegalMsg, line_num);
+     return false;
+   }
+   if (*TestAmbigPartSize > MAX_AMBIG_SIZE) {
+-    tprintf("Too many unichars in ambiguity on line %d\n");
++    tprintf("Too many unichars in ambiguity on line %d\n", line_num);
+     return false;
+   }
+   for (i = 0; i < *TestAmbigPartSize; ++i) {
+@@ -236,17 +237,17 @@
+     return false;
+   }
+   if (*ReplacementAmbigPartSize > MAX_AMBIG_SIZE) {
+-    tprintf("Too many unichars in ambiguity on line %d\n");
++    tprintf("Too many unichars in ambiguity on line %d\n", line_num);
+     return false;
+   }
+   ReplacementString[0] = '\0';
+   for (i = 0; i < *ReplacementAmbigPartSize; ++i) {
+     if (!(token = strtok_r(NULL, kAmbigDelimiters, &next_token))) break;
+-    strcat(ReplacementString, token);
+     if (!unicharset.contains_unichar(token)) {
+       if (debug_level) tprintf(kIllegalUnicharMsg, token);
+       break;
+     }
++    strcat(ReplacementString, token);  // it is in the set: not too long
+   }
+   if (i != *ReplacementAmbigPartSize) {
+     if (debug_level) tprintf(kIllegalMsg, line_num);
+--- a/ccutil/errcode.cpp
++++ b/ccutil/errcode.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        errcode.c  (Formerly error.c)
+  * Description: Generic error handler function
+@@ -62,9 +63,7 @@
+     strcat (msg, "\n");
+     #else
+                                  //print remainder
+-    msgptr += vsprintf (msgptr, format, args);
+-                                 //no specific
+-    msgptr += sprintf (msgptr, "\n");
++    vsnprintf (msgptr, MAX_MSG - (msgptr - msg), format, args);
+     #endif
+     va_end(args);
+   }
+@@ -72,20 +71,14 @@
+                                  //no specific
+     msgptr += sprintf (msgptr, "\n");
+ 
+-  // %s is needed here so msg is printed correctly!
+-  fprintf(stderr, "%s", msg);
+-
+-  int* p = NULL;
+   switch (action) {
+     case DBG:
+     case TESSLOG:
++      tprintf("%s", msg);
+       return;                    //report only
+     case TESSEXIT:
+-      //err_exit();
+     case ABORT:
+-      // Create a deliberate segv as the stack trace is more useful that way.
+-      if (!*p)
+-        abort();
++      tess_fatal(msg);
+     default:
+       BADERRACTION.error ("error", ABORT, NULL);
+   }
+--- a/ccutil/genericvector.h
++++ b/ccutil/genericvector.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        genericvector.h
+ // Description: Generic vector class
+@@ -703,9 +704,14 @@
+   inT32 reserved;
+   if (fread(&reserved, sizeof(reserved), 1, f) != 1) return false;
+   if (swap) Reverse32(&reserved);
++  if (reserved < 0 || reserved > 1 << 24) return false;  // a damaged file
+   reserve(reserved);
+   if (fread(&size_used_, sizeof(size_used_), 1, f) != 1) return false;
+   if (swap) Reverse32(&size_used_);
++  if (size_used_ < 0 || size_used_ > size_reserved_) {
++    size_used_ = 0;
++    return false;
++  }
+   if (cb != NULL) {
+     for (int i = 0; i < size_used_; ++i) {
+       if (!cb->Run(f, data_ + i, swap)) {
+@@ -742,6 +748,7 @@
+   inT32 reserved;
+   if (fread(&reserved, sizeof(reserved), 1, fp) != 1) return false;
+   if (swap) Reverse32(&reserved);
++  if (reserved < 0 || reserved > 1 << 24) return false;  // a damaged file
+   reserve(reserved);
+   size_used_ = reserved;
+   if (fread(data_, sizeof(T), size_used_, fp) != size_used_) return false;
+--- a/ccutil/globaloc.cpp
++++ b/ccutil/globaloc.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        errcode.c  (Formerly error.c)
+  * Description: Generic error handler function
+@@ -50,7 +51,7 @@
+   }
+ 
+   exit(exit_status);*/
+-  exit(signal_code);
++  tess_fatal("signal_exit");
+ }
+ 
+ 
+--- a/ccutil/params.cpp
++++ b/ccutil/params.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        params.cpp
+  * Description: Initialization and setting of Tesseract parameters.
+@@ -96,7 +97,6 @@
+       if (!foundit) {
+         anyerr = true;         // had an error
+         tprintf("read_params_file: parameter not found: %s\n", line);
+-        exit(1);
+       }
+     }
+   }
+--- a/ccutil/tessdatamanager.cpp
++++ b/ccutil/tessdatamanager.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        tessdatamanager.cpp
+ // Description: Functions to handle loading/combining tesseract data files.
+@@ -47,14 +48,36 @@
+   if (swap_) {
+     actual_tessdata_num_entries_ = reverse32(actual_tessdata_num_entries_);
+   }
+-  ASSERT_HOST(actual_tessdata_num_entries_ <= TESSDATA_NUM_ENTRIES);
+-  fread(offset_table_, sizeof(inT64),
+-        actual_tessdata_num_entries_, data_file_);
++  for (i = 0; i < kMaxKnownTessdataEntries; ++i) offset_table_[i] = -1;
++  if (actual_tessdata_num_entries_ < 1 ||
++      actual_tessdata_num_entries_ > kMaxKnownTessdataEntries ||
++      fread(offset_table_, sizeof(inT64), actual_tessdata_num_entries_,
++            data_file_) != static_cast<size_t>(actual_tessdata_num_entries_)) {
++    tess_refuse("not a language file of Tesseract");
++  }
+   if (swap_) {
+     for (i = 0 ; i < actual_tessdata_num_entries_; ++i) {
+       offset_table_[i] = reverse64(offset_table_[i]);
+     }
+   }
++  // Every part must lie inside of the file, in order. The parts that the
++  // recognizer cannot do without are missing in files made for the neural
++  // network of version 4 and later.
++  fseek(data_file_, 0, SEEK_END);
++  inT64 last = 0, size = ftell(data_file_);
++  for (i = 0; i < actual_tessdata_num_entries_; ++i) {
++    if (offset_table_[i] == -1) continue;
++    if (offset_table_[i] < last || offset_table_[i] >= size)
++      tess_refuse("the language file is damaged or not complete");
++    last = offset_table_[i];
++  }
++  if (offset_table_[TESSDATA_UNICHARSET] < 0 ||
++      offset_table_[TESSDATA_INTTEMP] < 0 ||
++      offset_table_[TESSDATA_PFFMTABLE] < 0 ||
++      offset_table_[TESSDATA_NORMPROTO] < 0) {
++    tess_refuse("the language file has no data for Tesseract 3 "
++                "(files of the 3.x series are needed)");
++  }
+   if (debug_level_) {
+     tprintf("TessdataManager loaded %d types of tesseract data files.\n",
+             actual_tessdata_num_entries_);
+@@ -240,7 +263,7 @@
+   FILE *output_file = fopen(filename, "wb");
+   if (output_file == NULL) {
+     printf("Error openning %s\n", filename);
+-    exit(1);
++    tess_fatal("exit in " __FILE__);
+   }
+   inT64 begin_offset = ftell(GetDataFilePtr());
+   inT64 end_offset = GetEndOffset(type);
+--- a/ccutil/tessdatamanager.h
++++ b/ccutil/tessdatamanager.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        tessdatamanager.h
+ // Description: Functions to handle loading/combining tesseract data files.
+@@ -126,6 +127,8 @@
+  * kMaxNumTessdataEntries.
+  */
+ static const int kMaxNumTessdataEntries = 1000;
++// Files of later versions have more entries. They are read as far as this version knows them.
++static const int kMaxKnownTessdataEntries = 64;
+ 
+ 
+ class TessdataManager {
+@@ -133,11 +136,13 @@
+   TessdataManager() {
+     data_file_ = NULL;
+     actual_tessdata_num_entries_ = 0;
+-    for (int i = 0; i < TESSDATA_NUM_ENTRIES; ++i) {
++    debug_level_ = 0;
++    swap_ = false;
++    for (int i = 0; i < kMaxKnownTessdataEntries; ++i) {
+       offset_table_[i] = -1;
+     }
+   }
+-  ~TessdataManager() {}
++  ~TessdataManager() { End(); }
+   int DebugLevel() { return debug_level_; }
+ 
+   /**
+@@ -267,7 +272,7 @@
+    * Each offset_table_[i] contains a file offset in the combined data file
+    * where the data of TessdataFileType i is stored.
+    */
+-  inT64 offset_table_[TESSDATA_NUM_ENTRIES];
++  inT64 offset_table_[kMaxKnownTessdataEntries];
+   /**
+    * Actual number of entries in the tessdata table. This value can only be
+    * same or smaller than TESSDATA_NUM_ENTRIES, but can never be larger,
+--- a/ccutil/tprintf.cpp
++++ b/ccutil/tprintf.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        tprintf.c
+  * Description: Trace version of printf - portable between UX and NT
+@@ -56,7 +57,7 @@
+     debug_file.set_value("nul");
+   #else
+                                  //Format into msg
+-  offset += vsprintf (msg + offset, format, args);
++  offset += vsnprintf (msg + offset, MAX_MSG_LEN - offset, format, args);
+   #endif
+   va_end(args);
+ 
+@@ -90,7 +91,7 @@
+   STRING str = STRING ("DEBUG PAUSE:\n");
+ 
+   va_start(args, format);  //variable list
+-  vsprintf(msg, format, args);  //Format into msg
++  vsnprintf(msg, sizeof(msg), format, args);  //Format into msg
+   va_end(args);
+ 
+   #ifdef GRAPHICS_DISABLED
+--- a/classify/adaptmatch.cpp
++++ b/classify/adaptmatch.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  ** Filename:    adaptmatch.c
+  ** Purpose:     High level adaptive matcher.
+@@ -569,6 +570,12 @@
+       }
+     }
+ 
++    // Later the number of a class is used as a place in the unicharset.
++    if (shape_table_ == NULL &&
++        PreTrainedTemplates->NumClasses > unicharset.size()) {
++      tess_fatal("the list of letters in the language file is damaged");
++    }
++
+     ASSERT_HOST(tessdata_manager.SeekToStart(TESSDATA_PFFMTABLE));
+     ReadNewCutoffs(tessdata_manager.GetDataFilePtr(),
+                    tessdata_manager.swap(),
+--- a/classify/clusttool.cpp
++++ b/classify/clusttool.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  **	Filename:	clustertool.c
+  **	Purpose:	Misc. tools for use with the clustering routines
+@@ -72,7 +73,7 @@
+ 
+   ParamDesc = (PARAM_DESC *) Emalloc (N * sizeof (PARAM_DESC));
+   for (i = 0; i < N; i++) {
+-    if (fscanf (File, "%s", Token) != 1)
++    if (fscanf (File, "%79s", Token) != 1)
+       DoError (ILLEGALCIRCULARSPEC,
+         "Illegal circular/linear specification");
+     if (Token[0] == 'c')
+@@ -80,7 +81,7 @@
+     else
+       ParamDesc[i].Circular = FALSE;
+ 
+-    if (fscanf (File, "%s", Token) != 1)
++    if (fscanf (File, "%79s", Token) != 1)
+       DoError (ILLEGALESSENTIALSPEC,
+         "Illegal essential/non-essential spec");
+     if (Token[0] == 'e')
+@@ -119,7 +120,7 @@
+   int SampleCount;
+   int i;
+ 
+-  if ((Status = fscanf (File, "%s", Token)) == 1) {
++  if ((Status = fscanf (File, "%79s", Token)) == 1) {
+     Proto = (PROTOTYPE *) Emalloc (sizeof (PROTOTYPE));
+     Proto->Cluster = NULL;
+     if (Token[0] == 's')
+@@ -173,7 +174,7 @@
+         Proto->Distrib =
+           (DISTRIBUTION *) Emalloc (N * sizeof (DISTRIBUTION));
+         for (i = 0; i < N; i++) {
+-          if (fscanf (File, "%s", Token) != 1)
++          if (fscanf (File, "%79s", Token) != 1)
+             DoError (ILLEGALDISTRIBUTION,
+               "Illegal prototype distribution");
+           switch (Token[0]) {
+@@ -245,7 +246,7 @@
+   char Token[TOKENSIZE];
+   PROTOSTYLE Style;
+ 
+-  if (fscanf (File, "%s", Token) != 1)
++  if (fscanf (File, "%79s", Token) != 1)
+     DoError (ILLEGALSTYLESPEC, "Illegal prototype style specification");
+   switch (Token[0]) {
+     case 's':
+--- a/classify/cutoffs.cpp
++++ b/classify/cutoffs.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  **	Filename:    cutoffs.c
+  **	Purpose:     Routines to manipulate an array of class cutoffs.
+@@ -75,7 +76,8 @@
+     } else {
+       ClassId = unicharset.unichar_to_id(Class);
+     }
+-    Cutoffs[ClassId] = Cutoff;
++    if (ClassId >= 0 && ClassId < MAX_NUM_CLASSES)  // a damaged file
++      Cutoffs[ClassId] = Cutoff;
+     SkipNewline(CutoffFile);
+   }
+ }                                /* ReadNewCutoffs */
+--- a/classify/intproto.cpp
++++ b/classify/intproto.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  ** Filename:    intproto.c
+  ** Purpose:     Definition of data structures for integer protos.
+@@ -228,7 +229,7 @@
+   if (ClassId != Templates->NumClasses) {
+     fprintf(stderr, "Please make sure that classes are added to templates");
+     fprintf(stderr, " in increasing order of ClassIds\n");
+-    exit(1);
++    tess_fatal("exit in " __FILE__);
+   }
+   ClassForClassId (Templates, ClassId) = Class;
+   Templates->NumClasses++;
+@@ -823,12 +824,12 @@
+   Templates = NewIntTemplates();
+   // Read Templates in parts for 64 bit compatibility.
+   if (fread(&unicharset_size, sizeof(int), 1, File) != 1)
+-    cprintf("Bad read of inttemp!\n");
++    tess_fatal("the shapes in the language file are not complete");
+   if (fread(&Templates->NumClasses,
+             sizeof(Templates->NumClasses), 1, File) != 1 ||
+       fread(&Templates->NumClassPruners,
+             sizeof(Templates->NumClassPruners), 1, File) != 1)
+-    cprintf("Bad read of inttemp!\n");
++    tess_fatal("the shapes in the language file are not complete");
+   // Swap status is determined automatically.
+   swap = Templates->NumClassPruners < 0 ||
+     Templates->NumClassPruners > MAX_NUM_CLASS_PRUNERS;
+@@ -842,11 +843,20 @@
+     version_id = -Templates->NumClasses;
+     if (fread(&Templates->NumClasses, sizeof(Templates->NumClasses),
+               1, File) != 1)
+-      cprintf("Bad read of inttemp!\n");
++      tess_fatal("the shapes in the language file are not complete");
+     if (swap)
+       Reverse32(&Templates->NumClasses);
+   }
+ 
++  // Everything below trusts these numbers.
++  if (Templates->NumClasses < 0 || Templates->NumClasses > MAX_NUM_CLASSES ||
++      Templates->NumClassPruners < 0 ||
++      Templates->NumClassPruners > MAX_NUM_CLASS_PRUNERS ||
++      (version_id < 2 &&
++       (unicharset_size < 0 || unicharset_size > MAX_NUM_CLASSES))) {
++    tess_fatal("the shapes in the language file are damaged");
++  }
++
+   if (version_id < 3) {
+     MaxNumConfigs = OLD_MAX_NUM_CONFIGS;
+     WerdsPerConfigVec = OLD_WERDS_PER_CONFIG_VEC;
+@@ -855,11 +865,11 @@
+   if (version_id < 2) {
+     for (i = 0; i < unicharset_size; ++i) {
+       if (fread(&IndexFor[i], sizeof(inT16), 1, File) != 1)
+-        cprintf("Bad read of inttemp!\n");
++        tess_fatal("the shapes in the language file are not complete");
+     }
+     for (i = 0; i < Templates->NumClasses; ++i) {
+       if (fread(&ClassIdFor[i], sizeof(CLASS_ID), 1, File) != 1)
+-        cprintf("Bad read of inttemp!\n");
++        tess_fatal("the shapes in the language file are not complete");
+     }
+     if (swap) {
+       for (i = 0; i < Templates->NumClasses; i++)
+@@ -867,6 +877,10 @@
+       for (i = 0; i < Templates->NumClasses; i++)
+         Reverse32(&ClassIdFor[i]);
+     }
++    for (i = 0; i < Templates->NumClasses; i++) {
++      if (ClassIdFor[i] < 0 || ClassIdFor[i] >= MAX_NUM_CLASSES)
++        tess_fatal("the shapes in the language file are damaged");
++    }
+   }
+ 
+   /* then read in the class pruners */
+@@ -875,7 +889,7 @@
+     if ((nread =
+          fread(Pruner, 1, sizeof(CLASS_PRUNER_STRUCT),
+                 File)) != sizeof(CLASS_PRUNER_STRUCT))
+-      cprintf("Bad read of inttemp!\n");
++      tess_fatal("the shapes in the language file are not complete");
+     if (swap) {
+       for (x = 0; x < NUM_CP_BUCKETS; x++) {
+         for (y = 0; y < NUM_CP_BUCKETS; y++) {
+@@ -953,19 +967,19 @@
+     if (fread(&Class->NumProtos, sizeof(Class->NumProtos), 1, File) != 1 ||
+         fread(&Class->NumProtoSets, sizeof(Class->NumProtoSets), 1, File) != 1 ||
+         fread(&Class->NumConfigs, sizeof(Class->NumConfigs), 1, File) != 1)
+-      cprintf ("Bad read of inttemp!\n");
++      tess_fatal("the shapes in the language file are not complete");
+     if (version_id == 0) {
+       // Only version 0 writes 5 pointless pointers to the file.
+       for (j = 0; j < 5; ++j) {
+         int junk;
+         if (fread(&junk, sizeof(junk), 1, File) != 1)
+-          cprintf ("Bad read of inttemp!\n");
++          tess_fatal("the shapes in the language file are not complete");
+       }
+     }
+     if (version_id < 4) {
+       for (j = 0; j < MaxNumConfigs; ++j) {
+         if (fread(&Class->ConfigLengths[j], sizeof(uinT16), 1, File) != 1)
+-          cprintf ("Bad read of inttemp!\n");
++          tess_fatal("the shapes in the language file are not complete");
+       }
+       if (swap) {
+         Reverse16(&Class->NumProtos);
+@@ -976,7 +990,7 @@
+       ASSERT_HOST(Class->NumConfigs < MaxNumConfigs);
+       for (j = 0; j < Class->NumConfigs; ++j) {
+         if (fread(&Class->ConfigLengths[j], sizeof(uinT16), 1, File) != 1)
+-          cprintf ("Bad read of inttemp!\n");
++          tess_fatal("the shapes in the language file are not complete");
+       }
+       if (swap) {
+         Reverse16(&Class->NumProtos);
+@@ -984,6 +998,11 @@
+           Reverse16(&Class->ConfigLengths[j]);
+       }
+     }
++    if (Class->NumProtoSets > MAX_NUM_PROTO_SETS ||
++        Class->NumProtos > Class->NumProtoSets * PROTOS_PER_PROTO_SET ||
++        Class->NumConfigs > MaxNumConfigs) {
++      tess_fatal("the shapes in the language file are damaged");
++    }
+     if (version_id < 2) {
+       ClassForClassId (Templates, ClassIdFor[i]) = Class;
+     } else {
+@@ -997,7 +1016,7 @@
+       if ((nread =
+            fread((char *)Lengths, sizeof(uinT8),
+                  MaxNumIntProtosIn(Class), File)) != MaxNumIntProtosIn (Class))
+-        cprintf ("Bad read of inttemp!\n");
++        tess_fatal("the shapes in the language file are not complete");
+     }
+     Class->ProtoLengths = Lengths;
+ 
+@@ -1008,7 +1027,7 @@
+         if ((nread =
+              fread((char *) &ProtoSet->ProtoPruner, 1,
+                     sizeof(PROTO_PRUNER), File)) != sizeof(PROTO_PRUNER))
+-          cprintf("Bad read of inttemp!\n");
++          tess_fatal("the shapes in the language file are not complete");
+         for (x = 0; x < PROTOS_PER_PROTO_SET; x++) {
+           if ((nread = fread((char *) &ProtoSet->Protos[x].A, 1,
+                              sizeof(inT8), File)) != sizeof(inT8) ||
+@@ -1018,17 +1037,17 @@
+                              sizeof(inT8), File)) != sizeof(inT8) ||
+               (nread = fread((char *) &ProtoSet->Protos[x].Angle, 1,
+                              sizeof(uinT8), File)) != sizeof(uinT8))
+-            cprintf("Bad read of inttemp!\n");
++            tess_fatal("the shapes in the language file are not complete");
+           for (y = 0; y < WerdsPerConfigVec; y++)
+             if ((nread = fread((char *) &ProtoSet->Protos[x].Configs[y], 1,
+                                sizeof(uinT32), File)) != sizeof(uinT32))
+-              cprintf("Bad read of inttemp!\n");
++              tess_fatal("the shapes in the language file are not complete");
+         }
+       } else {
+         if ((nread =
+              fread((char *) ProtoSet, 1, sizeof(PROTO_SET_STRUCT),
+                    File)) != sizeof(PROTO_SET_STRUCT))
+-          cprintf("Bad read of inttemp!\n");
++          tess_fatal("the shapes in the language file are not complete");
+       }
+       if (swap) {
+         for (x = 0; x < NUM_PP_PARAMS; x++)
+@@ -1061,25 +1080,35 @@
+       if (i < Templates->NumClasses) {
+         if (ClassForClassId (Templates, i) == NULL) {
+           fprintf(stderr, "Non-contiguous class ids in inttemp\n");
+-          exit(1);
++          tess_fatal("exit in " __FILE__);
+         }
+       } else {
+         if (ClassForClassId (Templates, i) != NULL) {
+           fprintf(stderr, "Class id %d exceeds NumClassesIn (Templates) %d\n",
+                   i, Templates->NumClasses);
+-          exit(1);
++          tess_fatal("exit in " __FILE__);
+         }
+       }
+     }
+   }
+   if (version_id >= 4) {
+-    this->fontinfo_table_.read(File, NewPermanentTessCallback(read_info), swap);
+-    if (version_id >= 5) {
+-      this->fontinfo_table_.read(File,
+-                                 NewPermanentTessCallback(read_spacing_info),
+-                                 swap);
++    bool ok =
++        this->fontinfo_table_.read(File, NewPermanentTessCallback(read_info),
++                                   swap);
++    if (ok && version_id >= 5) {
++      ok = this->fontinfo_table_.read(
++          File, NewPermanentTessCallback(read_spacing_info), swap);
++    }
++    if (!ok || !this->fontset_table_.read(File,
++                                          NewPermanentTessCallback(read_set),
++                                          swap)) {
++      tess_fatal("the fonts in the language file are damaged");
++    }
++    for (i = 0; i < Templates->NumClasses; ++i) {
++      if (Templates->Class[i] != NULL &&
++          Templates->Class[i]->font_set_id >= fontset_table_.size())
++        tess_fatal("the fonts in the language file are damaged");
+     }
+-    this->fontset_table_.read(File, NewPermanentTessCallback(read_set), swap);
+   }
+ 
+   // Clean up.
+--- a/classify/normmatch.cpp
++++ b/classify/normmatch.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /******************************************************************************
+  **	Filename:    normmatch.c
+  **	Purpose:     Simple matcher based on character normalization features.
+@@ -259,7 +260,7 @@
+ 
+   /* read protos for each class into a separate list */
+   while ((end_offset < 0 || ftell(File) < end_offset) &&
+-         fscanf(File, "%s %d", unichar, &NumProtos) == 2) {
++         fscanf(File, "%60s %d", unichar, &NumProtos) == 2) {  // 2 * UNICHAR_LEN
+     if (unicharset.contains_unichar(unichar)) {
+       unichar_id = unicharset.unichar_to_id(unichar);
+       Protos = NormProtos->Protos[unichar_id];
+--- a/cutil/cutil.cpp
++++ b/cutil/cutil.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -83,7 +84,7 @@
+   FILE *thisfile = NULL;
+   if ((thisfile = fopen (filename, mode)) == NULL) {
+     tprintf ("Could not open file, %s\n", filename);
+-    exit (1);
++    tess_fatal("exit in " __FILE__);
+   }
+   return (thisfile);
+ }
+--- a/cutil/tessarray.cpp
++++ b/cutil/tessarray.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+ ################################################################################
+ #
+@@ -77,7 +78,7 @@
+     sizeof (struct array_record));
+   if (!temp) {
+     cprintf ("error: Out of memory in array_new\n");
+-    exit (1);                    //?err_exit ();
++    tess_fatal("exit in " __FILE__);                    //?err_exit ();
+   }
+   array_count (temp) = 0;
+   array_limit (temp) = num;
+@@ -105,7 +106,7 @@
+       sizeof (struct array_record));
+     if (!array) {
+       cprintf ("error: Out of memory in array_push\n");
+-      exit (1);                  //?err_exit ();
++      tess_fatal("exit in " __FILE__);                  //?err_exit ();
+     }
+     array_limit (array) *= 2;
+   }
+--- a/dict/dawg.cpp
++++ b/dict/dawg.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -321,13 +322,25 @@
+   Dawg::init(type, lang, perm, unicharset_size, debug_level);
+ 
+   edges_ = (EDGE_ARRAY) memalloc(sizeof(EDGE_RECORD) * num_edges_);
+-  fread(&edges_[0], sizeof(EDGE_RECORD), num_edges_, file);
++  if (edges_ == NULL ||
++      fread(&edges_[0], sizeof(EDGE_RECORD), num_edges_, file) !=
++      static_cast<size_t>(num_edges_)) {
++    tess_fatal("a word list in the language file is not complete");
++  }
+   EDGE_REF edge;
+   if (swap) {
+     for (edge = 0; edge < num_edges_; ++edge) {
+       edges_[edge] = reverse64(edges_[edge]);
+     }
+   }
++  // Links must stay inside of the list, and the last run of edges must end:
++  // nothing checks this later.
++  for (edge = 0; edge < num_edges_; ++edge) {
++    if (edge_occupied(edge) && next_node(edge) >= num_edges_)
++      tess_fatal("a word list in the language file is damaged");
++  }
++  if (edge_occupied(num_edges_ - 1) && !last_edge(num_edges_ - 1))
++    tess_fatal("a word list in the language file is damaged");
+   if (debug_level > 2) {
+     tprintf("type: %d lang: %s perm: %d unicharset_size: %d num_edges: %d\n",
+             type_, lang_.string(), perm_, unicharset_size_, num_edges_);
+--- a/dict/dawg.h
++++ b/dict/dawg.h
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -361,7 +362,7 @@
+     FILE *file = fopen(filename, "rb");
+     if (file == NULL) {
+       tprintf("Failed to open dawg file %s\n", filename);
+-      exit(1);
++      tess_fatal("exit in " __FILE__);
+     }
+     read_squished_dawg(file, type, lang, perm, debug_level);
+     num_forward_edges_in_node0 = num_forward_edges(0);
+@@ -424,7 +425,7 @@
+     FILE *file = fopen(filename, "wb");
+     if (file == NULL) {
+       tprintf("Error opening %s\n", filename);
+-      exit(1);
++      tess_fatal("exit in " __FILE__);
+     }
+     this->write_squished_dawg(file);
+     fclose(file);
+--- a/dict/dict.cpp
++++ b/dict/dict.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        dict.cpp
+ // Description: dict class.
+@@ -277,7 +278,7 @@
+     if (!trie_ptr->read_word_list(name.string(), getUnicharset(),
+                                   Trie::RRP_REVERSE_IF_HAS_RTL)) {
+       tprintf("Error: failed to load %s\n", name.string());
+-      exit(1);
++      tess_fatal("exit in " __FILE__);
+     }
+     dawgs_ += trie_ptr;
+   }
+@@ -291,7 +292,7 @@
+     name += user_patterns_suffix;
+     if (!trie_ptr->read_pattern_list(name.string(), getUnicharset())) {
+       tprintf("Error: failed to load %s\n", name.string());
+-      exit(1);
++      tess_fatal("exit in " __FILE__);
+     }
+     dawgs_ += trie_ptr;
+   }
+--- a/dict/permdawg.cpp
++++ b/dict/permdawg.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -199,7 +200,7 @@
+             if (output_ambig_words_file_ == NULL) {
+               tprintf("Failed to open output_ambig_words_file %s\n",
+                       output_ambig_words_file.string());
+-              exit(1);
++              tess_fatal("exit in " __FILE__);
+             }
+           }
+           STRING word_str;
+--- a/textord/devanagari_processing.cpp
++++ b/textord/devanagari_processing.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /**********************************************************************
+  * File:        devanagari_processing.cpp
+  * Description: Methods to process images containing devanagari symbols,
+@@ -20,6 +21,7 @@
+ 
+ #include "devanagari_processing.h"
+ #include "allheaders.h"
++#include "pix_internal.h"
+ #include "tordmain.h"
+ #include "img.h"
+ #include "statistc.h"
+--- a/textord/strokewidth.cpp
++++ b/textord/strokewidth.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        strokewidth.cpp
+ // Description: Subclass of BBGrid to find uniformity of strokewidth.
+@@ -137,7 +138,7 @@
+     delete widths_win_->AwaitEvent(SVET_DESTROY);
+     #endif  // GRAPHICS_DISABLED
+     if (textord_tabfind_only_strokewidths)
+-      exit(0);
++      tess_fatal("exit in " __FILE__);
+     delete widths_win_;
+   }
+   delete leaders_win_;
+--- a/wordrec/chopper.cpp
++++ b/wordrec/chopper.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -749,6 +750,7 @@
+   bool updated_best_choice = false;
+ 
+   while (1) {  // improvement loop
++    if (tess_stopped()) break;
+     old_best = word->best_choice->rating();
+     if (improve_one_blob(word, char_choices,
+                          &blob_number, &word->seam_array,
+--- a/wordrec/closed.cpp
++++ b/wordrec/closed.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ /* -*-C-*-
+  ********************************************************************************
+  *
+@@ -72,7 +73,7 @@
+   }
+   cprintf("warning: hash table is full");
+ 
+-  abort();
++  tess_fatal("hash table is full");
+   return 0;
+ }
+ 
+@@ -107,7 +108,7 @@
+   }
+   cprintf ("warning: fell off end of hash table  (%x) %x\n",
+     state->part2, state->part2 % table_limit);
+-  abort();
++  tess_fatal("hash table is full");
+   return 0;
+ }
+ 
+--- a/wordrec/segsearch.cpp
++++ b/wordrec/segsearch.cpp
+@@ -1,3 +1,4 @@
++// Changed for XtouchPR: see ../xtouchpr.patch.
+ ///////////////////////////////////////////////////////////////////////
+ // File:        segsearch.h
+ // Description: Segmentation search functions.
+@@ -119,6 +120,7 @@
+   while (!SegSearchDone(num_futile_classifications) ||
+          (blamer_bundle != NULL &&
+           blamer_bundle->segsearch_is_looking_for_blame)) {
++    if (tess_stopped()) break;
+     // Get the next valid "pain point".
+     int pop;
+     while (true) {
