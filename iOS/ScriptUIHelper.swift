@@ -12,7 +12,7 @@ enum ScriptUIHelper {
         guard moc_ui_serve(Int32(MOC_UI_FD), { serial, text, size in
             guard let text else { return }
             let data = Data(bytesNoCopy: text, count: size, deallocator: .free)
-            DispatchQueue.main.async { ScriptUIHelper.received(serial, data) }
+            DispatchQueue.main.async { autoreleasepool { ScriptUIHelper.received(serial, data) } }          // no UIApplicationMain here that would empty a pool in every turn
         }) == 0 else { exit(2) }
         var why = [CChar](repeating: 0, count: 480)
         let step = moc_ui_app_start(NSStringFromClass(ScriptUIApplication.self), NSStringFromClass(ScriptUIDelegate.self), { raw, context in ServiceTouch.direct(raw, context) }, &why, why.count)
@@ -122,16 +122,19 @@ enum ScriptUIHelper {
     }
 
     // ---------- dialogs ----------
-    private struct Box { let run: Int, close: () -> Void }
-    private static var boxes: [String: Box] = [:]
+    private struct Box { let run: Int, number: Int, close: () -> Void, expire: () -> Void }
+    private static var boxes: [String: Box] = [:], numbers = 0
+    private static func number() -> Int { numbers += 1; return numbers }
     /// "*": every form; message boxes stay.
     static func closeBox(_ id: String) {
         guard id == "*" else { boxes[id]?.close(); return }
         for (name, b) in boxes where ScriptForms.shown[name] != nil { b.close() }
     }
-    private static func after(_ m: [String: Any], _ work: @escaping () -> Void) {
+    /// The time of a dialog. What waits for it knows the dialog by its number only: one that was answered long ago leaves memory at once.
+    private static func expire(_ id: String, _ m: [String: Any]) {
         let s = (m["timeout"] as? NSNumber)?.doubleValue ?? 0
-        if s > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + min(s, 86_400), execute: work) }
+        guard s > 0, let mine = boxes[id]?.number else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + min(s, 86_400)) { if let b = boxes[id], b.number == mine { b.expire() } }
     }
     /// Turned like the application in front; free edges only where the box touches the edge of the screen.
     static func turned(_ inner: UIViewController, whole: Bool) -> UIViewController {
@@ -152,17 +155,18 @@ enum ScriptUIHelper {
         }
         guard let window else { reply.hopeless(ServiceWindows.problem); return }
         window.run = run
-        boxes[id] = Box(run: run) { ScriptForms.close(id) }
-        after(m) { if boxes[id] != nil { late = true; ScriptForms.close(id) } }
+        boxes[id] = Box(run: run, number: number(), close: { ScriptForms.close(id) }, expire: { late = true; ScriptForms.close(id) })
+        expire(id, m)
     }
     private static func alert(_ m: [String: Any], _ reply: Reply) {
         let fields = (m["fields"] as? [[String: Any]] ?? []).map { (hint: $0["hint"] as? String ?? "", text: $0["text"] as? String ?? "") }
-        let shown = box(m["id"] as? String ?? "", m["run"] as? Int ?? 0, title: m["title"] as? String ?? "", message: m["message"] as? String ?? "",
+        let id = m["id"] as? String ?? ""
+        let shown = box(id, m["run"] as? Int ?? 0, title: m["title"] as? String ?? "", message: m["message"] as? String ?? "",
                         buttons: (m["buttons"] as? [Any] ?? []).map { "\($0)" }, fields: fields) { button, texts, late in
             reply.done(["timed_out": late, "button": button, "texts": texts])
         }
-        guard let shown else { reply.hopeless(ServiceWindows.problem); return }
-        after(m) { shown(true) }
+        guard shown != nil else { reply.hopeless(ServiceWindows.problem); return }
+        expire(id, m)
     }
     /// A message box. `done`: number of the button, 0 = closed; texts of the fields; whether the time was over. Returns what closes it.
     @discardableResult
@@ -183,7 +187,7 @@ enum ScriptUIHelper {
             rest()
         }
         alert.finish = { end($0, false) }
-        boxes[id] = Box(run: run) { end(0, false) }
+        boxes[id] = Box(run: run, number: number(), close: { end(0, false) }, expire: { end(0, true) })
         guard ScriptOverlay.show(window) else { over = true; boxes[id] = nil; ScriptOverlay.close(window); return nil }
         window.makeKey()
         return { end(0, $0) }

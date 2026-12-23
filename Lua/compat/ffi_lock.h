@@ -25,6 +25,11 @@ int moc_callback_on(unsigned generation, lua_State *L, int nargs, int nresults, 
 void moc_lock_start(lua_State *L);                                       /* called by every function that can lead to a callback */
 void moc_lock_leave(lua_State *L);                                       /* the script ended: waits for running callbacks, refuses later ones */
 int moc_lock_sleep(long us);                                             /* sleep and let others in; 0 = this thread does not hold the lock, nothing done */
+/* Sleep that ends early when moc_nap_end is called: a script that waits for hours looks ten times a second instead of fifty or two hundred times, and Stop, Pause and a value pushed into a queue
+   are still seen at once. At most 100 ms at a time: a signal handler cannot end it. */
+#define MOC_NAP_US 100000L
+void moc_nap(long us);
+void moc_nap_end(void);
 void moc_lock_tick(lua_State *L);                                        /* safe point: let waiting callbacks run; raises in a callback whose script ended */
 int moc_lock_owned(void);
 lua_State *moc_lock_main(void);

@@ -14,6 +14,7 @@ extern int moc_host_should_stop(void);
 extern void moc_host_log(const char *msg);
 #include "HostPool.h"
 extern void moc_lua_hook_rearm(lua_State *L);                            /* Lua/lmochook.c */
+extern int moc_std_forked;                                               /* Lua/compat/std_proc.c */
 #if defined(__APPLE__)
 extern void *CFRunLoopGetCurrent(void);
 extern void CFRunLoopStop(void *loop);
@@ -41,7 +42,7 @@ int moc_lock_wanted;
 int (*moc_lock_job)(lua_State *L);
 
 static void refresh(void) { __atomic_store_n(&moc_lock_wanted, waiting > 0 || closing || jobs > 0, __ATOMIC_RELAXED); }
-void moc_lock_jobs(int n) { pthread_mutex_lock(&mu); jobs = n; refresh(); pthread_mutex_unlock(&mu); }
+void moc_lock_jobs(int n) { pthread_mutex_lock(&mu); jobs = n; refresh(); pthread_mutex_unlock(&mu); if (n > 0) moc_nap_end(); }
 static void nap(int ms) {
   struct timespec t;
   clock_gettime(CLOCK_REALTIME, &t);
@@ -238,9 +239,38 @@ void moc_lock_tick(lua_State *L) {
   pthread_mutex_unlock(&mu);
   if (gone) { moc_lua_hook_rearm(L); luaL_error(L, "script ended"); }
 }
+static pthread_mutex_t nap_mu = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t nap_cv; static unsigned nap_asked, nap_seen;
+static void nap_setup(void) {
+  pthread_condattr_t a; pthread_condattr_init(&a);
+#if !defined(__APPLE__)
+  pthread_condattr_setclock(&a, CLOCK_MONOTONIC);
+#endif
+  pthread_cond_init(&nap_cv, &a); pthread_condattr_destroy(&a);
+}
+static pthread_once_t nap_once = PTHREAD_ONCE_INIT;
+void moc_nap(long us) {
+  if (us <= 0) return;
+  if (us < 2000 || moc_std_forked) { usleep((useconds_t)us); return; }                            /* a forked child has nobody who wakes it, and maybe a mutex that is locked for ever */
+  if (us > MOC_NAP_US) us = MOC_NAP_US;
+  pthread_once(&nap_once, nap_setup);
+  pthread_mutex_lock(&nap_mu);
+  if (nap_asked == nap_seen) {                                                                    /* asked since the last time: do not sleep over it */
+    struct timespec t = {us / 1000000, us % 1000000 * 1000};
+#if defined(__APPLE__)
+    pthread_cond_timedwait_relative_np(&nap_cv, &nap_mu, &t);
+#else
+    struct timespec n; clock_gettime(CLOCK_MONOTONIC, &n); t.tv_sec += n.tv_sec; t.tv_nsec += n.tv_nsec; if (t.tv_nsec >= 1000000000L) { t.tv_nsec -= 1000000000L; t.tv_sec++; }
+    pthread_cond_timedwait(&nap_cv, &nap_mu, &t);
+#endif
+  }
+  nap_seen = nap_asked;
+  pthread_mutex_unlock(&nap_mu);
+}
+void moc_nap_end(void) { pthread_once(&nap_once, nap_setup); pthread_mutex_lock(&nap_mu); nap_asked++; pthread_cond_broadcast(&nap_cv); pthread_mutex_unlock(&nap_mu); }
+
 int moc_lock_sleep(long us) {
   if (!moc_lock_owned()) return 0;
-  give(); usleep((useconds_t)us); take_back();
+  give(); moc_nap(us); take_back();
   return 1;
 }
 int moc_lock_on_main(void) { return on_main(); }

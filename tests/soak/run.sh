@@ -3,7 +3,7 @@
 cd "$(dirname "$0")/../.." || exit 1; D=$1; N=${2:-1500}; mkdir -p "$D/o"; bad=0; S=${FLAGS:+1}
 LUA=(Lua/*.c Lua/lpeg/*.c Lua/lpeglabel/*.c Lua/xui/*.c Lua/handbook/*.c Lua/compat/*.c Lua/extlibs/*.c)
 for f in iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}"; do o="$D/o/$(tr / _ <<<"$f").o"
-  [ "$o" -nt "$f" ] && [ "$o" -nt iOS/HostPool.h ] || while [ "$(jobs -r | wc -l)" -ge 8 ]; do sleep 0.02; done
+  [ "$o" -nt "$f" ] && [ "$o" -nt iOS/HostPool.h ] || while [ "$(jobs -r | wc -l)" -ge 4 ]; do sleep 0.02; done
   [ "$o" -nt "$f" ] && [ "$o" -nt iOS/HostPool.h ] || cc -std=c11 -D_DEFAULT_SOURCE -DMOC_POOL_TEST -O1 -g $FLAGS -I Lua -I iOS -c "$f" -o "$o" &
 done; wait
 cc -std=c11 -O1 -g -Wall -Wextra $FLAGS -I Lua -I iOS tests/soak/engine.c "$D"/o/*.o -lm -lpthread -o "$D/engine" && GLIBC_TUNABLES=glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0 "$D/engine" "$N" || bad=1       # exact numbers: nothing freed is kept back

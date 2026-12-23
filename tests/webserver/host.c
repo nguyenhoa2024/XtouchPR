@@ -14,6 +14,15 @@ char *mock_calls(void){ pthread_mutex_lock(&lock); char *r = calls ? calls : str
 char *mock_facts(void){ malloc_trim(0); struct mallinfo2 m = mallinfo2(); struct rusage u; getrusage(RUSAGE_SELF, &u); char *r; return asprintf(&r, "%zu %zu %ld %lld", m.uordblks + m.hblkhd, m.arena + m.hblkhd, u.ru_nvcsw, (long long)(u.ru_utime.tv_sec + u.ru_stime.tv_sec)*1000000 + u.ru_utime.tv_usec + u.ru_stime.tv_usec) < 0 ? NULL : r; }
 #define CALL(...) do{ char b_[512]; snprintf(b_, sizeof b_, __VA_ARGS__); mock_call(b_); }while(0)
 static int locked = 1;
+void mock_capture(void){ static int us; if(!us){ const char *s = getenv("MOCK_CAPTURE_US"); us = s ? atoi(s) : 60000; } mock_call("capture"); usleep((useconds_t)us); }
+static int shown = 1;
+void mock_screen(int shows){ __atomic_store_n(&shown, shows, __ATOMIC_SEQ_CST); }
+int moc_sys_screen_small(int w, int h, int ow, int oh, unsigned char *out, uint64_t *mark){
+    if(w != 8 || h != 16 || ow < 1 || oh < 1 || ow > w || oh > h) return 1;
+    mock_capture(); int now = __atomic_load_n(&shown, __ATOMIC_SEQ_CST);
+    if(*mark == (uint64_t)now) return MOC_SCREEN_SAME;
+    memset(out, now, (size_t)ow * (size_t)oh * 4); *mark = (uint64_t)now; return 0;
+}
 int moc_hid_available(void){ return 1; }
 void moc_hid_touch(int phase, int finger, double x, double y){ CALL("touch %d %d %g %g", phase, finger, x, y); }
 int moc_hid_key_known(const char *name){ return !strcmp(name, "HOMEBUTTON") || !strcmp(name, "LOCK"); }

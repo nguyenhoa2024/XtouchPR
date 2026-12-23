@@ -4,6 +4,11 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.9
 
+- **Hình trực tiếp trên web nhẹ hơn**: thu nhỏ ngay trong vùng nhớ của hệ thống, không chép cả màn hình 4 MB; màn hình không đổi thì không nén lại, đứng yên lâu thì chụp thưa hơn; không ai xem thì trả lại bộ nhớ. Chưa đo trên máy.
+- **Ít việc thừa khi không có gì xảy ra**: script đang `sys.msleep` hoặc chờ sự kiện chỉ thức 10 lần một giây (trước 50 đến 200); nút Dừng, Tạm dừng và giá trị mới trong hàng đợi vẫn có tác dụng ngay; ngủ dài đúng giờ hơn.
+  Bộ nghe nút âm lượng tắt khi ứng dụng ở nền, bộ nghe của `catchTouchPoint` chỉ chạy lúc script chờ. Trước đây mỗi lần chạm ở bất kỳ ứng dụng nào cũng đánh thức XtouchPR.
+- Hộp thoại đã trả lời không còn nằm trong bộ nhớ tới hết thời gian chờ. `tests/device/soak_check.lua` đo bộ nhớ trên máy.
+
 ## 0.9 (build 8) — 2026-12-23
 
 - **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.

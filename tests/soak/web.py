@@ -1,8 +1,9 @@
 # web.py <webserver program> [requests]: browsers that stay for hours. Several watch the screen, ask for the state and read the log at the same time; the server must not grow, and must rest when nobody asks.
-import os, sys, threading, time
+import atexit, os, shutil, sys, threading, time
 exe, N = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 6000
 os.environ.update(MOCK_CAPTURE_US="3000", GLIBC_TUNABLES="glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0:glibc.malloc.arena_max=2"); sys.argv = ["client.py", exe]; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "webserver"))
 import client as c
+atexit.register(lambda: (c.srv.kill(), shutil.rmtree(c.base, ignore_errors=True)))
 pid = c.srv.pid; bad = 0
 def fail(what): global bad; bad += 1; print("FAIL " + what)
 def numbers(): return [int(x) for x in c.tell("facts").split()]                                   # bytes in use, from the system, waits, processor time
@@ -18,7 +19,9 @@ def crowd(n, count, one):
             except Exception as e: errors.append(repr(e))
     ts = [threading.Thread(target=go, args=(k,)) for k in range(n)]; [t.start() for t in ts]; [t.join() for t in ts]
     if errors: fail("%d requests failed: %s" % (len(errors), errors[:3]))
-def picture(k, i): return c.req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=0.%d&t=%d" % (4 + k % 3, i)).status == 200
+def picture(k, i):
+    if k == 0 and i % 3 == 0: c.tell("screen %d" % (i % 250 + 1))
+    return c.req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=0.%d&t=%d" % (4 + k % 3, i)).status == 200
 def mixed(k, i):
     w = (k + i) % 8
     if w == 0: return c.req("GET", "/api/status").status == 200
@@ -43,7 +46,7 @@ quiet("nobody asks", 1)
 growth("pictures", N, 6, picture, 128)
 growth("everything else", N, 8, mixed, 128)
 quiet("nobody asks any more", 1)
-streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 1)
+streams = [c.stream() for _ in range(3)]; rest(); quiet("three browsers read a log without new lines", 5)            # a heartbeat to all three may fall into the four seconds
 # A flood of lines with one browser that does not read: nothing queues up for it.
 a = size()
 for i in range(3000): c.tell("log " + "line %d " % i + "x" * 900)
