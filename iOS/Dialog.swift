@@ -71,6 +71,7 @@ func moc_host_dialog(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCha
     #if os(iOS)
     guard !Thread.isMainThread, let kindC, let specC, let out,                       // chờ semaphore trên main sẽ chặn giao diện
           let spec = (try? JSONSerialization.jsonObject(with: Data(String(cString: specC).utf8))) as? [String: Any] else { return 1 }
+    if EngineProcess.alone { return 1 }
     let stop = { cancelled?(context) ?? 0 != 0 }
     let result: [String: Any]?
     switch String(cString: kindC) {

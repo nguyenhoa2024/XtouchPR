@@ -9,7 +9,7 @@ Built-in shell: `;` `&&` `||` `|` `!` `( )` `{ }`, quotes, `$VAR` `${VAR:-x}` `$
 Commands: `: true false echo printf exit break continue cd pwd export unset env set test [ sleep cat ls mkdir rmdir rm cp mv ln touch chmod chown head tail wc grep egrep fgrep sort uniq tee seq basename dirname date find which command uname id whoami hostname sync md5sum sha1sum sha256sum kill killall ps uiopen open uicache unzip sh bash`, then programs in `PATH`.
 `rm` and `sys.rm_rf` refuse an empty path, `/`, `.` and `..`. `uicache` always fails with a message. `grep` has no groups or alternatives.
 
-The app runs as `mobile`, the original ran as root: what only root may do fails here with the system's message. `root_start` asks the system for a root process (entitlement `com.apple.private.persona-mgmt`).
+The app runs as `mobile`, the original ran as root: what only root may do fails here with the system's message. `root_start` asks the system for a root process (entitlement `com.apple.private.persona-mgmt`). Jobs, `fork_dostring` and other system functions as root: `docs/ROOT-SYSTEM.md`.
 
 ## The script lives inside the app
 The original gives every script a process of its own. Here `posix._exit`, `abort`, `exec*`, `raise`, `kill` of the own process and an unhandled `alarm` end the script, not the app; `kill(-1)` is refused. Environment, signal handlers, locale, umask, limits, working folder and child programs are put back or ended when the script ends (`tests/stdstop.c`). A child made by `posix.fork` must use plain Lua and `posix` only.
@@ -29,6 +29,7 @@ The original gives every script a process of its own. Here `posix._exit`, `abort
 | `sys.nohup`, `sys.signal`, `sys.port`, `sys.task0`, `sys.killall_except_self`, `sys.rm_rf`, `sys.remove_all_xattrs`, `sys.dlopen`, `sys.set*id` | POSIX meaning; `port` is 46952 | arguments and results |
 | `os.setenv`, `os.setlocale`, `os.tmpname`, `os.run` with a limit | `true`; standard Lua; seconds | results; whether the number is seconds |
 | `file_manager_*` functions, `file(…)`, `file.set_line` with nil | as `file.*`; not callable | argument order of `file_manager_zip` and `_unzip`; what calling `file` does |
+| `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon` | launchd's keys, or (label, program, …); a script file | arguments and results; whether a script daemon starts again after a normal end |
 | `start_daemon`, `start_daemon_write`, `start_cmd_daemon`, `root_start`, `fork_dostring`, `run_with_mobile_sync`, `kill_all_children`, `spin_*` | see `std_extra.lua` | arguments and results |
 | `been_require`, `is_being_required` | documented: true after the first `require` | the original showed `true` in a script started through its API |
 | text files that end with a line break | the last line break is not an extra line | same |

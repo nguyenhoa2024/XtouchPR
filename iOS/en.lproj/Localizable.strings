@@ -908,3 +908,6 @@
 "Tự vào Home sau respring" = "Go to the home screen after a respring";
 "Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "Each time SpringBoard restarts, the display turns on and the home screen opens. With a passcode, only the display turns on. After a power-off, open XtouchPR once to start this again.";
 "Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến " = "No connection. The confirmed license stays usable until ";
+"Chạy script nền trong thư mục daemons" = "Run the background scripts in the daemons folder";
+"Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "Each .lua file in the daemons folder runs as root in a process of its own, even while XtouchPR is closed, and starts again after an error. After the device was switched off, open XtouchPR once. Background scripts cannot show windows.";
+"Script khởi động" = "Start-up script";

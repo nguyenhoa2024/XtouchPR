@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.8
 
+- **Lệnh hệ thống chạy bằng quyền root** (`docs/ROOT-SYSTEM.md`, chưa thử trên máy): `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon`, `clear.all_keychain`, `clear.keychain(tên)`, `clear.idfav`,
+  `device.change_resolution`, `device.reset_resolution`, `sys.reboot`, `app.install` và `app.uninstall` qua TrollStore, `clear.app_data` với tệp của root. `fork_dostring` chạy trong tiến trình có engine riêng. Thêm `launch_list`, `root_system`.
+- Tuỳ chọn "Chạy script nền trong thư mục daemons": mỗi tệp chạy trong tiến trình riêng, không phụ thuộc ứng dụng.
 - **Giấy phép chỉ hỏi máy chủ khi kích hoạt.** Kết quả được nhớ trong Keychain của máy: mở ứng dụng là dùng được ngay, kể cả khi không có mạng, tới ngày hết hạn. Mỗi ngày hỏi lại một lần trong nền, không khoá gì; chỉ khi máy chủ trả lời rõ là mã bị thu hồi, khoá, hết hạn hoặc gỡ khỏi máy thì mới đóng.
 - Truy cập từ xa không bao giờ tự bỏ cuộc: mất cổng thì thử lại ngay, sau đó mỗi phút, và ngay khi ứng dụng ra trước.
 

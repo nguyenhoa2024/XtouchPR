@@ -214,6 +214,7 @@ func moc_host_webview(_ op: Int32, _ id: Int32, _ s: UnsafePointer<CChar>?, _ is
     let bad: Int32 = op == 1 ? -1 : 1
     func fail(_ why: String) -> Int32 { if let err, errcap > 0 { strlcpy(err, why, errcap) }; return bad }
     func copy(_ text: String) -> Bool { guard let out, outcap > 0 else { return false }; return strlcpy(out, text, outcap) < outcap }
+    if EngineProcess.alone { return fail(EngineProcess.unavailable) }
     if Thread.isMainThread, op < 3 { return fail("không được gọi trên main thread") }
     let text = s.map { String(cString: $0) }, place = [a, b, c, d], rect = CGRect(x: a, y: b, width: c, height: d)
     let stop = { moc_host_should_stop() != 0 }

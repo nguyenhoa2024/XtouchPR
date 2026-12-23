@@ -324,20 +324,24 @@ static int relief_(lua_State *L){ size_t (*give)(void *, size_t) = (size_t(*)(vo
 /* global_setting("AppleLanguages" | "AppleLocale", value): the first language or the locale of the whole device, used by the system after its next restart. */
 static int global_setting_(lua_State *L){
     const char *key = luaL_checkstring(L, 1), *value = luaL_checkstring(L, 2); int list = !strcmp(key, "AppleLanguages");
-    id *any = (id *)sym(NULL, "kCFPreferencesAnyApplication"); void (*put)(id, id, id) = (void(*)(id, id, id))sym(NULL, "CFPreferencesSetAppValue");
-    id (*copy)(id, id) = (id(*)(id, id))sym(NULL, "CFPreferencesCopyAppValue"); signed char (*sync)(id) = (signed char(*)(id))sym(NULL, "CFPreferencesAppSynchronize");
-    if(!any || !*any || !put || !copy || !sync) return 0;
+    /* The settings of the user, also when a script runs as root in a process of its own. */
+    id *any = (id *)sym(NULL, "kCFPreferencesAnyApplication"), *me = (id *)sym(NULL, "kCFPreferencesCurrentUser"), *host = (id *)sym(NULL, "kCFPreferencesAnyHost"); void (*put)(id, id, id, id, id) = (void(*)(id, id, id, id, id))sym(NULL, "CFPreferencesSetValue");
+    id (*copy)(id, id, id, id) = (id(*)(id, id, id, id))sym(NULL, "CFPreferencesCopyValue"); signed char (*sync)(id, id, id) = (signed char(*)(id, id, id))sym(NULL, "CFPreferencesSynchronize");
+    if(!any || !*any || !me || !*me || !host || !*host || !put || !copy || !sync) return 0;
+    id user = geteuid() ? *me : text("mobile");
     id v = text(value);
     if(list){
-        id old = copy(text(key), *any), all = ask1((id)objc_getClass("NSMutableArray"), "arrayWithObject:", v);
+        id old = copy(text(key), *any, user, *host), all = ask1((id)objc_getClass("NSMutableArray"), "arrayWithObject:", v);
         if(is(old, "NSArray")) for(unsigned long i = 0; i < count_of(old); i++){ const char *s = utf8(at(old, i)); if(s && strcmp(s, value)) SEND(void, id)(all, sel_registerName("addObject:"), at(old, i)); }
         drop(old); v = all;
     }
-    put(text(key), v, *any); signed char saved = sync(*any);
-    id now = copy(text(key), *any); const char *s = utf8(list && is(now, "NSArray") && count_of(now) ? at(now, 0) : now);
+    put(text(key), v, *any, user, *host); signed char saved = sync(*any, user, *host);
+    id now = copy(text(key), *any, user, *host); const char *s = utf8(list && is(now, "NSArray") && count_of(now) ? at(now, 0) : now);
     lua_pushboolean(L, saved && s && !strcmp(s, value)); drop(now); return 1;
 }
 static int halt_(lua_State *L){ lua_pushboolean(L, moc_sys_halt() == 0); return 1; }
+static int reboot_(lua_State *L){ lua_pushboolean(L, moc_sys_reboot() == 0); return 1; }
+static int respring_(lua_State *L){ lua_pushboolean(L, moc_sys_respring() == 0); return 1; }
 static int alert_shown_(lua_State *L){
     double t = seconds(); int v = flag(ax_server(), "isSystemAppShowingAnAlert"); ax_done(t);
     if(v < 0) return 0;
@@ -481,14 +485,14 @@ static int profile_remove_(lua_State *L){
     id c = profiles(); if(!answers(c, "removeProfileWithIdentifier:")) return 0;
     SEND(void, id)(c, sel_registerName("removeProfileWithIdentifier:"), text(luaL_checkstring(L, 1))); lua_pushboolean(L, 1); return 1;
 }
-POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
+POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
 #endif
 
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
     static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
-        F(global_setting), F(halt), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
+        F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else
     (void)L;

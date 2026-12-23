@@ -122,7 +122,21 @@ enum WebConsoleApi {
     @MainActor static func startupIfNeeded() {
         guard !started else { return }
         started = true
+        Daemons.begin()
         guard UserDefaults.standard.bool(forKey: startupRun), let rel = UserDefaults.standard.string(forKey: startupScript), let url = WebApiCompat.selectedScript(rel, root: Explorer.home) else { return }
-        AutomationHost.shared.runFile(url) { ok, message in if !ok { AppNotices.shared.fail(message) } }
+        let early = backgroundStarted
+        Task.detached(priority: .userInitiated) {
+            if early, Daemons.startupRuns() { return }
+            AutomationHost.shared.runFile(url) { ok, message in if !ok { Task { @MainActor in AppNotices.shared.fail(message) } } }
+        }
+    }
+    /// iOS opened the application in the background (BackgroundScheduler): the scripts run in processes of their own.
+    private static var backgroundStarted = false
+    @MainActor static func startupInBackground() {
+        guard !started, !backgroundStarted, Scheduler.shared.isEligibleNow() else { return }
+        backgroundStarted = true
+        Daemons.begin()
+        guard UserDefaults.standard.bool(forKey: startupRun), let rel = UserDefaults.standard.string(forKey: startupScript), let url = WebApiCompat.selectedScript(rel, root: Explorer.home) else { return }
+        Daemons.startupInBackground(url.path)
     }
 }

@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "SystemControl.h"
 #include "RespringWatch.h"
+#include "RootSystem.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"
 #include "ScriptUIApp.h"

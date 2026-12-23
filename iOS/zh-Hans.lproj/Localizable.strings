@@ -910,3 +910,6 @@
 "Tự vào Home sau respring" = "注销后自动进入主屏幕";
 "Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "每次 SpringBoard 重启后自动点亮屏幕并进入主屏幕。设有密码的设备只会点亮屏幕。关机后需打开一次 XtouchPR 才会再次生效。";
 "Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến " = "无网络连接。已确认的授权可用至 ";
+"Chạy script nền trong thư mục daemons" = "运行 daemons 文件夹中的后台脚本";
+"Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "daemons 文件夹中的每个 .lua 文件都以 root 权限在独立进程中运行，即使 XtouchPR 已关闭；出错后会自动重新运行。关机后请打开一次 XtouchPR。后台脚本无法显示窗口。";
+"Script khởi động" = "启动脚本";

@@ -29,7 +29,7 @@ end
 -- files: mkdir_p over a regular file, a path with a NUL byte, sys.chown
 file.write(dir .. 'tep', '1') for _, f in ipairs { sys.mkdir_p, file.mkdir, lfs.mkdir } do local ok, e = f(dir .. 'tep') assert(not ok and type(e) == 'string') end assert(sys.mkdir_p(dir .. 'p/q/r')) eq(file.attrs(dir .. 'p/q', 'permissions'), 'rwxrwxrwx')
 bad('writes', 'byte 0', file.writes, dir .. 'tep\0zzz', 'MOI') eq(file.read(dir .. 'tep'), '1') eq(file.exists(dir .. 'tep\0b'), false) eq(file.is_dir(dir .. '\0'), false) assert(not pcall(file.remove, dir .. 'tep\0b') or true) eq(file.read(dir .. 'tep'), '1')
-local ok, e2 = sys.chown(dir .. 'tep', 0, 0) assert(ok == true or (ok == nil and type(e2) == 'string')) assert(sys.chown(dir .. 'khong', 1, 1) == nil) local r, e3 = sys.reboot() eq(r, nil) assert(e3:find('PLATFORM', 1, true)) eq(image.vision_supported_recognition_languages()[1], 'en-US')
+local ok, e2 = sys.chown(dir .. 'tep', 0, 0) assert(ok == true or (ok == nil and type(e2) == 'string')) assert(sys.chown(dir .. 'khong', 1, 1) == nil) local r, e3 = sys.reboot() eq(r, false) assert(e3:find('sys.reboot: ', 1, true)) eq(image.vision_supported_recognition_languages()[1], 'en-US')
 
 -- strings: numbers are accepted as strings; nLog prints table contents
 eq(string.trim(12), '12') eq(table.concat(string.split(12345, '3'), '|'), '12|45') eq(string.rtrim(1.5), '1.5') eq(string.explode, string.split)

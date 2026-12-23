@@ -1784,6 +1784,7 @@ extension WebControlServer {
                 MocIdle.apply()                                   // no_idle có hiệu lực ngay (khi app ở foreground)
                 if let pose = want["show_user_touch_pose"] { _ = moc_hid_show_pose(pose ? 1 : 0) }
                 if want["touchelf_httpd"] != nil { NetServices.shared.reload() }
+                if want["launch_daemons"] != nil { Daemons.changed() }
                 if rejected.isEmpty { self.compatReply(conn, 0, done, data: 0, cors: corsNow) }
                 else {
                     self.compatReply(conn, 0, String(format: tr("Không áp dụng được trên iOS không jailbreak: %@"),
