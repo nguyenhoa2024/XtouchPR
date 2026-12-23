@@ -11,6 +11,8 @@ typedef const void *CFStringRef;
 typedef void *CFRunLoopRef;
 extern CFStringRef kCFRunLoopDefaultMode;
 CFRunLoopRef CFRunLoopGetMain(void);
+CFRunLoopRef CFRunLoopGetCurrent(void);
+void CFRunLoopRun(void);
 typedef const void *CFArrayRef;
 typedef const void *CFNumberRef;
 typedef unsigned char Boolean;

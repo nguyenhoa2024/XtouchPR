@@ -18,6 +18,15 @@ enum ScriptWeb {
     static var stopPressed: () -> Void = { AutomationHost.shared.requestStop() }
     static var opened: (WKWebView) -> Void = { _ in }
     static let unknown = "webview id không tồn tại"
+    /// An empty view for a new page. The helper process has one ready whose processes run already.
+    static var provide: () -> WKWebView = { ScriptWeb.fresh() }
+    static func fresh() -> WKWebView {
+        let setup = WKWebViewConfiguration()
+        moc_input_web_prepare(Unmanaged.passUnretained(setup).toOpaque())
+        let view = ScriptPageView(frame: UIScreen.main.bounds, configuration: setup)
+        view.scrollView.contentInsetAdjustmentBehavior = .never             // the page has exactly the frame of the script, under the status bar too
+        return view
+    }
 
     static var count: Int { pages.count }
     static func view(_ id: Int32) -> WKWebView? { pages[id]?.view }
@@ -41,10 +50,8 @@ enum ScriptWeb {
         guard let window = ScriptOverlay.open(level: 1100), let parent = window.rootViewController?.view else { return "không tạo được webview" }
         window.run = run
         window.frame = frame; window.alpha = 0                              // the first layout says how it appears
-        let setup = WKWebViewConfiguration()
-        moc_input_web_prepare(Unmanaged.passUnretained(setup).toOpaque())
-        let view = ScriptPageView(frame: CGRect(origin: .zero, size: frame.size), configuration: setup)
-        view.scrollView.contentInsetAdjustmentBehavior = .never             // the page has exactly the frame of the script, under the status bar too
+        let view = provide()
+        view.frame = CGRect(origin: .zero, size: frame.size)
         parent.addSubview(view)
         let drag = WebDrag(), dialogs = makeDialogs()
         drag.pan.isEnabled = false

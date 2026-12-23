@@ -7,6 +7,9 @@
 #include <stdint.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdatomic.h>
+#include <pthread.h>
+#include <unistd.h>
 
 typedef const void *CFAllocatorRef;
 typedef const void *CFTypeRef;
@@ -74,9 +77,10 @@ void IOHIDEventSetIntegerValue(void *e, uint32_t field, long v){ (void)e; if(fie
 void IOHIDEventSetFloatValue(void *e, uint32_t field, double v){ (void)e; (void)field; (void)v; }
 /* volume watcher: a fake keyboard event is {type, page, usage, down} */
 const void *kCFRunLoopDefaultMode = "mode"; void *CFRunLoopGetMain(void){ return (void*)1; }
+static pthread_t main_thread; static atomic_int looping; void *CFRunLoopGetCurrent(void){ return pthread_equal(pthread_self(), main_thread) ? (void*)1 : (void*)2; } void CFRunLoopRun(void){ looping = 1; for(;;) pause(); }
 static void (*seen_cb)(void*,void*,void*,void*); static int scheduled; static char volume[64];
 void IOHIDEventSystemClientRegisterEventCallback(void *c, void (*cb)(void*,void*,void*,void*), void *t, void *r){ (void)c;(void)t;(void)r; seen_cb = cb; }
-void IOHIDEventSystemClientScheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled += loop == (void*)1 && mode == kCFRunLoopDefaultMode; }
+void IOHIDEventSystemClientScheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled += loop == (void*)2 && mode == kCFRunLoopDefaultMode; }
 uint32_t IOHIDEventGetType(void *e){ return (uint32_t)((int*)e)[0]; }
 long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (field & 0xffff)]; }
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
@@ -190,7 +194,8 @@ int main(void){
     rec[0]=0; CHECK(moc_hid_unicode("a\xE4\xBD\xA0\xF0\x9F\x99\x82") == 0 && !strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n"), "text as UTF-16"); if(strcmp(rec, "> U1 61 00 60 4F 3D D8 42 DE\n")) fprintf(stderr, "%s", rec);
     CHECK(moc_hid_unicode("\xFF") == 2 && moc_hid_unicode("\xE4z") == 2, "not UTF-8");
 
-    CHECK(moc_hid_watch_volume(on_volume) == 0 && scheduled == 1 && seen_cb, "volume watcher starts once on the main run loop");
+    main_thread = pthread_self(); CHECK(moc_hid_watch_volume(on_volume) == 0, "volume watcher starts"); for(int i = 0; i < 2000 && !looping; i++) usleep(1000);
+    CHECK(looping && scheduled == 1 && seen_cb, "volume watcher runs once, not on the main run loop");
     if(seen_cb){
         int ev[][4] = {{3,0x0C,0xE9,1},{3,0x0C,0xE9,0},{3,0x0C,0xEA,1},{3,0x07,0xE9,1},{3,0x0C,0x40,1},{11,0x0C,0xE9,1}};
         for(size_t i = 0; i < sizeof ev / sizeof *ev; i++) seen_cb(0,0,0,ev[i]);

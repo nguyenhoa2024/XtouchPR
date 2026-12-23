@@ -3,6 +3,7 @@
 #include <stdint.h>
 #include "SystemControl.h"
 #include "RespringWatch.h"
+#include "LaunchClock.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"
 #include "RootSystem.h"

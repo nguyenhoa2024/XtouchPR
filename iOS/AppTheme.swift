@@ -5,21 +5,22 @@ import UIKit
 enum AppTheme {
     private static func pair(_ light: UInt32, _ dark: UInt32) -> UIColor {
         func make(_ v: UInt32) -> UIColor { UIColor(red: CGFloat((v >> 16) & 255) / 255, green: CGFloat((v >> 8) & 255) / 255, blue: CGFloat(v & 255) / 255, alpha: 1) }
-        return UIColor { $0.userInterfaceStyle == .dark ? make(dark) : make(light) }
+        let day = make(light), night = make(dark)                              // asked again for every row that is drawn
+        return UIColor { $0.userInterfaceStyle == .dark ? night : day }
     }
-    static let barUI = pair(0x1467C8, 0x10294A)
-    static let brandUI = pair(0x1467C8, 0x5AA9FF)
+    static let barUI = pair(0x00747F, 0x0E2A30)
+    static let brandUI = pair(0x00757F, 0x5FE0CC)
     static let brand = Color(uiColor: brandUI)
-    private static let goUI = pair(0x0B8058, 0x0B8058), slateUI = pair(0x566579, 0x4A586B)
+    private static let goUI = pair(0x12813F, 0x12813F), slateUI = pair(0x52676C, 0x475B60)
     static let go = Color(uiColor: goUI)           // run, on tiles with white text
     static let danger = Color(uiColor: pair(0xD13229, 0xC2352C))
     static let slate = Color(uiColor: slateUI)
-    static let edit = Color(uiColor: pair(0x1467C8, 0x1C62B5))
-    static let chosen = Color(uiColor: pair(0x0B8058, 0x3DD6A0))       // the script that runs, as text
-    static let icon = Color(uiColor: pair(0x44566C, 0xA9B8CC))
-    static let line = Color(uiColor: pair(0xDDE2E9, 0x2C333D))
-    static let strip = Color(uiColor: pair(0xF4F7FB, 0x171B21))
-    static let pageUI = pair(0xD3E4F7, 0x2B3D55), foldUI = pair(0xA9C8EC, 0x46607F)
+    static let edit = Color(uiColor: pair(0x1465AE, 0x1C62B5))
+    static let chosen = Color(uiColor: pair(0x0A7A3C, 0x4ADE80))       // the script that runs, as text
+    static let icon = Color(uiColor: pair(0x3F5A60, 0xA5BDC2))
+    static let line = Color(uiColor: pair(0xDDE8E8, 0x28363A))
+    static let strip = Color(uiColor: pair(0xF2F9F8, 0x141C1F))
+    static let pageUI = pair(0xD2EFEC, 0x23434A), foldUI = pair(0x9BD8D3, 0x3E6A72)
     static let page = Color(uiColor: pageUI)
 
     /// Navigation bar and tab bar of the whole app. Called once before the first screen exists.
@@ -33,7 +34,7 @@ enum AppTheme {
         nav.standardAppearance = bar; nav.scrollEdgeAppearance = bar; nav.compactAppearance = bar
         nav.tintColor = .white
         let field = UISearchTextField.appearance(whenContainedInInstancesOf: [UINavigationBar.self])
-        field.backgroundColor = pair(0xFFFFFF, 0x24303F)
+        field.backgroundColor = pair(0xFFFFFF, 0x1F3237)
         field.tintColor = brandUI
         let tabs = UITabBarAppearance()
         tabs.configureWithDefaultBackground()
@@ -48,7 +49,7 @@ enum AppTheme {
     /// Colour of the label band on a file badge.
     static func bandUI(_ ext: String) -> UIColor {
         switch ext {
-        case "lua", "xxt": return pair(0x1467C8, 0x1C62B5)
+        case "lua", "xxt": return pair(0x00747F, 0x0A6A74)
         case "xpp", "xpa", "xui", "snippet": return goUI
         case "json", "plist", "db", "sqlite", "sql": return pair(0x6B46C1, 0x6B46C1)
         case "png", "jpg", "jpeg", "gif", "heic", "bmp", "webp", "mp4", "mov", "mp3", "m4a", "wav": return pair(0xB4480F, 0xB4480F)

@@ -58,4 +58,48 @@ let deep = editor("a\n    b\n" + String(repeating: " ", count: 30) + "c\n"), uni
 let shown = deep.textView.bounds.width
 check(indents(deep) == [2 * unit, 6 * unit, min(32 * unit, shown / 2)] && 32 * unit > shown / 2, "thụt treo: \(indents(deep))")
 deep.frame = CGRect(x: 0, y: 0, width: 1000, height: 600); deep.layoutSubviews(); check(indents(deep) == [2 * unit, 6 * unit, 32 * unit], "khung rộng ra: \(indents(deep))")
+
+// colours: after every quiet moment each character has the colour of its token, and nothing else is written than what changed
+func colours(_ v: CodeEditorView) -> [String] { v.storage.attrs.map { ($0[.foregroundColor] as! UIColor).n } }
+func wanted(_ v: CodeEditorView) -> [String] {
+    let u = Array(v.storage.string.utf16), c = CodeColors(CodeEditorConfig())
+    var out = [String](repeating: c.text.n, count: u.count)
+    for t in LuaScan.tokens(u) { for i in t.range.location ..< NSMaxRange(t.range) { out[i] = c.color(t.kind).n } }
+    return out
+}
+let c = editor("local a = 1 -- note\nif a then\n    print(\"x\", a)\nend\n")
+settle(c); check(colours(c) == wanted(c), "colours after opening")
+for round in 0 ..< 120 {
+    let s = c.storage.string as NSString, at = Int.random(in: 0 ... s.length, using: &rng)
+    c.textView.selectedRange = NSRange(location: at < s.length ? s.rangeOfComposedCharacterSequence(at: at).location : at, length: 0)
+    switch Int.random(in: 0 ..< 6, using: &rng) {
+    case 0: c.textView.deleteBackward()
+    case 1: c.textView.insertText(["\"", "--", "[[", "]]", "end ", "7", "\n", "\t"].randomElement(using: &rng)!)
+    case 2: c.perform([.comment, .duplicate, .right, .left, .undo, .deleteLine].randomElement(using: &rng)!)
+    case 3: c.setText("return 5\n" + c.storage.string.prefix(400))
+    case 4: c.perform(.paste("  for i = 1, 3 do\n    f(i)\n  end\n"))
+    default: c.textView.insertText("é")
+    }
+    settle(c); check(colours(c) == wanted(c), "colours, round \(round)")
+    let hang = indents(c); c.configure({ var x = CodeEditorConfig(); x.size = 15; return x }()); c.configure(CodeEditorConfig()); settle(c)
+    check(hang == indents(c) && colours(c) == wanted(c), "same indents and colours as after building all styles again, round \(round)")
+}
+// the line being typed keeps its colours until the scan has finished
+let kept = editor("local a = 1 -- note\n"); settle(kept); kept.textView.selectedRange = NSRange(location: 19, length: 0); kept.textView.insertText("s")
+check(colours(kept)[0] == wanted(kept)[0] && colours(kept)[15] == wanted(kept)[15], "colours while typing"); settle(kept)
+// plain text has no tokens: a new theme or font still reaches every character
+var plainText = CodeEditorConfig(); plainText.lua = false
+let p = editor("local a\n  b\n", plainText); p.textView.insertText("c"); check(Set(colours(p)).count == 1 && p.storage.marked(yellow).isEmpty, "plain text")
+// costs, in characters laid out again by TextKit
+let long = (1 ... 2000).map { "    touch.tap(\($0), \"x\") -- note" }.joined(separator: "\n")
+UITextView.shownCharacters = 1200; writes = 0; written = 0
+let big = editor(long); check(writes <= 4, "opening writes the styles of equal lines at once: \(writes)"); settle(big)
+big.textView.selectedRange = NSRange(location: 60, length: 0); settle(big); writes = 0; written = 0
+for _ in 0 ..< 10 { big.textView.insertText("1"); settle(big) }
+check(written < 200, "ten keys: \(writes) writes, \(written) characters"); print("ten keys: \(writes) writes over \(written) characters")
+writes = 0; for i in 0 ..< 20 { big.textView.selectedRange = NSRange(location: 60 + i, length: 0) }; check(writes < 12, "moving the caret: \(writes)")
+check(big.textView.inputAccessoryView != nil && editor("x", plainText).textView.inputAccessoryView != nil, "keys above the keyboard")
+var locked = CodeEditorConfig(); locked.readOnly = true; check(editor("x", locked).textView.inputAccessoryView == nil, "no keys while locked")
+let quiet = CodeEditorView(frame: .zero); quiet.configure(CodeEditorConfig()); quiet.setText("x"); check(quiet.textView.inputAccessoryView == nil, "the keys wait for the keyboard")
+check(rangeExceptions == 0, "outside of the text")
 if fails == 0 { print("CODEEDITOR OK") } else { print("CODEEDITOR: \(fails) lỗi"); exit(1) }

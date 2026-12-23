@@ -13,13 +13,12 @@ enum WebCentralPage {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Điều khiển tập trung</title>
 <style>
-  :root { color-scheme: light dark; }
   body { margin: 0 auto; max-width: 980px; }
   h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 8px; }
   section { border: 1px solid; border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
   input[type=text], input[type=password], textarea, select { font: inherit; box-sizing: border-box; padding: 8px; border: 1px solid rgba(128,128,128,.4); background: transparent; color: inherit; }
   textarea { width: 100%; min-height: 130px; font-family: ui-monospace, monospace; }
-  button { font: inherit; padding: 8px 14px; border: 0; background: #0a84ff; color: #fff; cursor: pointer; }
+  button { font: inherit; padding: 8px 14px; border: 0; background: var(--tint); color: #fff; cursor: pointer; }
   button.secondary { background: rgba(128,128,128,.25); color: inherit; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
@@ -28,11 +27,11 @@ enum WebCentralPage {
   .wrap { overflow-x: auto; }
   table { border-collapse: collapse; width: 100%; }
   th, td { padding: 8px; border-bottom: 1px solid rgba(128,128,128,.25); text-align: left; vertical-align: top; }
-  tbody tr.on { background: rgba(10,132,255,.14); }
+  tbody tr.on { background: rgba(0,150,150,.14); }
   td.state { white-space: pre-wrap; word-break: break-word; max-width: 420px; }
   pre { max-height: 300px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; font-size: .85rem; }
   .drop { border: 2px dashed rgba(128,128,128,.5); border-radius: 12px; padding: 18px; text-align: center; }
-  .drop.over { border-color: #0a84ff; background: rgba(10,132,255,.1); }
+  .drop.over { border-color: var(--tint); background: rgba(0,150,150,.1); }
   /* Điện thoại: mỗi thiết bị là một thẻ thay cho hàng bảng. */
   @media (max-width: 599px) {
     thead { display: none; } tbody tr { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 10px; padding: 8px 0; border-bottom: 1px solid rgba(128,128,128,.25); }

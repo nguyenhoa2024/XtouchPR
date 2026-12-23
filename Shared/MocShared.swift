@@ -19,9 +19,14 @@ enum MocShared {
     // App Group CHỈ thực sự dùng được khi có quyền `com.apple.security.application-groups`.
     // UserDefaults(suiteName:) có thể trả non-nil DÙ thiếu quyền, nên kiểm bằng containerURL (nil nếu
     // chưa có quyền/container) để quyết định nhất quán cho cả lưu trữ lẫn cờ hiển thị widget.
+    // The question goes to another process: a yes is kept, the signature does not change while the app runs.
     static var appGroupAvailable: Bool {
-        FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil
+        lock.lock(); defer { lock.unlock() }
+        if !granted { granted = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) != nil }
+        return granted
     }
+    private static let lock = NSLock()
+    private static var granted = false
 
     // UserDefaults của App Group khi quyền đã bật; nếu chưa, lùi về .standard (không chia sẻ được,
     // nhưng app vẫn chạy). Dùng cùng điều kiện containerURL để không ghi vào suite "ảo".
@@ -30,11 +35,30 @@ enum MocShared {
         return .standard
     }
 
-    static func saveStatus(_ status: MocStatus) {
-        let old = loadStatus(), last = UserDefaults.standard.double(forKey: reloadKey)
+    /// The app changes its status only here and never waits: reading, writing and waking the widget happen on this queue, in the order of the calls.
+    private static let queue = DispatchQueue(label: "vn.moc.status", qos: .utility)
+    private static var kept: MocStatus?                                  // on `queue`: what was written last
+
+    static func update(at now: Date = Date(), _ change: @escaping (inout MocStatus) -> Void) {
+        queue.async {
+            let stored = kept ?? loadStatus(), old = stored ?? MocStatus()
+            var new = old
+            change(&new)
+            new.updatedAt = now
+            kept = stored
+            guard stored == nil || MocStatus.needsSave(old: old, new: new) else { return }
+            kept = new
+            save(new, old: old)
+        }
+    }
+    /// The current status, after the changes already on their way. `done` runs on a background queue.
+    static func read(_ done: @escaping (MocStatus) -> Void) { queue.async { done(kept ?? loadStatus() ?? MocStatus()) } }
+
+    private static func save(_ status: MocStatus, old: MocStatus) {
         guard let data = try? JSONEncoder().encode(status) else { return }
         defaults.set(data, forKey: statusKey)
         #if canImport(WidgetKit)
+        let last = UserDefaults.standard.double(forKey: reloadKey)
         guard MocStatus.needsReload(old: old, new: status, last: Date(timeIntervalSince1970: last)) else { return }
         UserDefaults.standard.set(status.updatedAt.timeIntervalSince1970, forKey: reloadKey)
         WidgetCenter.shared.reloadAllTimelines()
@@ -43,11 +67,5 @@ enum MocShared {
 
     private static let reloadKey = "moc.status.reloaded"
 
-    static func loadStatus() -> MocStatus {
-        guard let data = defaults.data(forKey: statusKey),
-              let status = try? JSONDecoder().decode(MocStatus.self, from: data) else {
-            return MocStatus()
-        }
-        return status
-    }
+    private static func loadStatus() -> MocStatus? { defaults.data(forKey: statusKey).flatMap { try? JSONDecoder().decode(MocStatus.self, from: $0) } }
 }

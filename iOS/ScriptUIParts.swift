@@ -215,7 +215,8 @@ enum ServiceKeyboard {
 
     private static func later(_ work: @escaping () -> Void) {
         guard !works else { return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { if !works, asking == nil { work() } }
+        let wait = prompts > 0 ? 0.2 : 0.8                                  // known not to come: no long wait for it
+        DispatchQueue.main.asyncAfter(deadline: .now() + wait) { if !works, asking == nil { work() } }
     }
     private static func prompt(_ title: String, _ text: String, _ hint: String, _ done: @escaping (String?) -> Void) {
         let flag = Flag()
@@ -257,6 +258,29 @@ enum ServiceWeb {
     private static var alive = false
     private static let watcher = PageWatch()
 
+    // Starting the process of a page takes most of the time until it is seen. One empty page always waits with its process started, in no window: WebKit lets it sleep.
+    private static var spare: WKWebView?, ready = false, watching = false
+    static var spareState: String { spare == nil ? "none" : ready ? "ready" : "starting" }
+    static func warm() {
+        guard spare == nil else { return }
+        if !watching {
+            watching = true
+            NotificationCenter.default.addObserver(forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main) { _ in spare = nil }
+        }
+        let view = ScriptWeb.fresh()
+        spare = view; ready = false
+        // Text and a layout: fonts and the style engine are loaded too. No navigation, so the history of the page stays empty.
+        view.evaluateJavaScript("(function(b){b.innerHTML='<p>x</p>';var h=b.offsetHeight;b.innerHTML='';return h})(document.body)") { [weak view] _, error in
+            if error == nil { alive = true }
+            if let view, view === spare { ready = error == nil }
+        }
+    }
+    static func take() -> WKWebView {
+        defer { spare = nil; DispatchQueue.main.asyncAfter(deadline: .now() + 2) { refill() } }       // normally earlier, when the page is loaded
+        return spare ?? ScriptWeb.fresh()
+    }
+    fileprivate static func refill() { if ScriptWeb.count < 4 { warm() } }
+
     static func opened(_ view: WKWebView) {
         view.navigationDelegate = watcher
         // WebKit keeps the pages of a scene in the background still. It follows this notification and compares the scene of the window, which may be none.
@@ -284,6 +308,7 @@ enum ServiceWeb {
 
     private final class PageWatch: NSObject, WKNavigationDelegate {
         private var restarts = 0
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { ServiceWeb.refill() } }
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) { report(error) }
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { report(error) }
         func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
