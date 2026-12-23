@@ -72,47 +72,13 @@ static int l_str_mode(lua_State *L) {
 }
 
 /* ---------- Lua parts loaded on first use ---------- */
-#include <regex.h>
-static int regex_gc(lua_State *L) {
-    regfree(lua_touserdata(L, 1));
-    return 0;
-}
-static int regex_find(lua_State *L) {
-    regex_t *r = lua_touserdata(L, lua_upvalueindex(1));
-    size_t len;
-    const char *s = luaL_checklstring(L, 1, &len);
-    size_t start = (size_t)luaL_optinteger(L, 2, 1) - 1;
-    if (start > len) return 0;
-    regmatch_t m[10];
-    m[0].rm_so = start;
-    m[0].rm_eo = len;
-    if (regexec(r, s, 10, m, REG_STARTEND | (start ? REG_NOTBOL : 0))) return 0;
-    lua_pushinteger(L, m[0].rm_so + 1);
-    lua_pushinteger(L, m[0].rm_eo);
-    for (int i = 1; i < 10; i++) {
-        if (m[i].rm_so < 0) lua_pushliteral(L, "");
-        else lua_pushlstring(L, s + m[i].rm_so, m[i].rm_eo - m[i].rm_so);
-    }
-    return 11;
-}
-static int shell_regex(lua_State *L) {
-    const char *pat = luaL_checkstring(L, 1);
-    int flags = (lua_toboolean(L, 4) ? REG_NEWLINE : 0) | (lua_toboolean(L, 2) ? REG_EXTENDED : 0) | (lua_toboolean(L, 3) ? REG_ICASE : 0);
-    regex_t *r = lua_newuserdatauv(L, sizeof(*r), 0);
-    if (regcomp(r, pat, flags)) return 0;
-    if (luaL_newmetatable(L, "moc.shell.regex")) {
-        lua_pushcfunction(L, regex_gc);
-        lua_setfield(L, -2, "__gc");
-    }
-    lua_setmetatable(L, -2);
-    lua_pushcclosure(L, regex_find, 1);
-    return 1;
-}
+extern int moc_std_regex(lua_State *L);                       /* std_regex.c */
 extern int moc_load_compat_std_posix(lua_State *L), moc_load_compat_std_shell(lua_State *L), moc_load_compat_std_extra(lua_State *L), moc_load_compat_std_filters(lua_State *L),
-    moc_load_compat_std_awk(lua_State *L), moc_load_compat_std_sed(lua_State *L), moc_load_compat_std_tar(lua_State *L);
+    moc_load_compat_std_awk(lua_State *L), moc_load_compat_std_sed(lua_State *L), moc_load_compat_std_tar(lua_State *L),
+    moc_load_compat_std_lang(lua_State *L), moc_load_compat_std_builtins(lua_State *L);
 extern const MocLuaModule MOC_LUAPOSIX_LUA[];                /* std_luaposix_embed.c */
 static int l_part(lua_State *L) {
-    static const char *const names[] = {"posix", "shell", "extra", "filters", "awk", "sed", "tar", NULL}; int (*const load[])(lua_State *) = {moc_load_compat_std_posix, moc_load_compat_std_shell, moc_load_compat_std_extra, moc_load_compat_std_filters, moc_load_compat_std_awk, moc_load_compat_std_sed, moc_load_compat_std_tar};
+    static const char *const names[] = {"posix", "shell", "extra", "filters", "awk", "sed", "tar", "lang", "builtins", NULL}; int (*const load[])(lua_State *) = {moc_load_compat_std_posix, moc_load_compat_std_shell, moc_load_compat_std_extra, moc_load_compat_std_filters, moc_load_compat_std_awk, moc_load_compat_std_sed, moc_load_compat_std_tar, moc_load_compat_std_lang, moc_load_compat_std_builtins};
     if (load[luaL_checkoption(L, 1, NULL, names)](L)) return lua_error(L);
     return 1;
 }
@@ -129,6 +95,6 @@ static int l_load_dumped(lua_State *L) {                      /* (bytecode this 
 }
 void moc_compat_std(lua_State *L) {
     static const luaL_Reg fns[] = {{"trim", l_trim}, {"ltrim", l_ltrim}, {"rtrim", l_rtrim}, {"atrim", l_atrim}, {"split", l_split}, {"from_hex", l_from_hex}, {"to_hex", l_to_hex}, {"mode_str", l_mode_str}, {"str_mode", l_str_mode},
-        {"shell_regex", shell_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {"load_dumped", l_load_dumped}, {NULL, NULL}};
+        {"shell_regex", moc_std_regex}, {"part", l_part}, {"luaposix", l_luaposix}, {"load_dumped", l_load_dumped}, {NULL, NULL}};
     luaL_setfuncs(L, fns, 0); moc_std_proc(L); moc_std_libs(L); moc_std_posix(L); moc_std_rsa(L); lua_pushcfunction(L, moc_rs_lua); lua_setfield(L, -2, "root");
 }
