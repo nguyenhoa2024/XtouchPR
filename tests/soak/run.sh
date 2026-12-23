@@ -9,6 +9,6 @@ done; wait
 cc -std=c11 -O1 -g -Wall -Wextra $FLAGS -I Lua -I iOS tests/soak/engine.c "$D"/o/*.o -lm -lpthread -o "$D/engine" && GLIBC_TUNABLES=glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0 "$D/engine" "$N" || bad=1       # exact numbers: nothing freed is kept back
 cc -std=gnu11 -D_DEFAULT_SOURCE -O2 -g -Wall -Wextra -Werror $FLAGS -I iOS -I tests/soak tests/soak/screen.c -lm -lpthread -o "$D/screen" && GLIBC_TUNABLES=glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0 "$D/screen" "$N" || bad=1
 if [ -z "$S" ] && command -v swiftc >/dev/null; then
-  swiftc -O -swift-version 5 iOS/CompatNet.swift tests/soak/memory.swift tests/soak/stream.swift -o "$D/stream" && "$D/stream" || bad=1
+  swiftc -O -swift-version 5 iOS/CompatNet.swift iOS/HttpSessions.swift tests/soak/memory.swift tests/soak/stream.swift -o "$D/stream" && "$D/stream" || bad=1
 fi
 [ $bad = 0 ] && echo "SOAK OK" || { echo "SOAK FAILED"; exit 1; }

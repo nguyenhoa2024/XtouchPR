@@ -26,18 +26,17 @@ struct NetPieces {
 
 /// One streamed HTTP request (http.*_stream, http.sse, proxy sessions). The engine polls it from its own thread; nothing here blocks.
 /// Memory: the task is suspended while more than `high` bytes wait for the script.
-final class NetStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+final class NetStream: HttpReceiver, @unchecked Sendable {
     private static let high = 4 << 20, low = 1 << 20
     private let lock = NSLock()
-    private var session: URLSession?, task: URLSessionDataTask?
+    private var session: HttpSession?, task: URLSessionTask?             // the session until the request has ended, the task as long as its numbers are asked for
     private var queue = NetPieces(), response: HTTPURLResponse?, failure: String?
     private var finished = false, paused = false, headersTaken = false, received: Int64 = 0
 
     init(_ request: URLRequest, _ store: NetSession?) {
-        super.init()
-        let config: URLSessionConfiguration = store?.configuration ?? .default
-        let s = URLSession(configuration: config, delegate: self, delegateQueue: nil)
-        session = s; task = s.dataTask(with: request); task?.resume()
+        let s = (store?.pool ?? .standard).take()
+        session = s
+        s.start(request, self)
     }
     struct State { var done = false, ready = false, status = 0, headers: String?, data = Data(), failure: String?, counts: [Int64] = [0, 0, 0, 0] }
     func take(limit: Int) -> State {
@@ -52,38 +51,45 @@ final class NetStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
         return r
     }
     func close() {
-        lock.lock(); let s = session, t = task; session = nil; task = nil; queue = NetPieces(); finished = true; lock.unlock()
-        if t?.state == .suspended { t?.resume() }                         // a suspended task never reports its cancellation, which would keep the session alive
-        t?.cancel(); s?.invalidateAndCancel()
+        lock.lock(); let s = session; session = nil; task = nil; queue = NetPieces(); finished = true; lock.unlock()
+        s?.cancel()
     }
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive response: URLResponse, completionHandler: @escaping (URLSession.ResponseDisposition) -> Void) {
-        lock.lock(); self.response = response as? HTTPURLResponse; let stop = finished; lock.unlock()
-        completionHandler(stop ? .cancel : .allow)
+    func answered(_ task: URLSessionDataTask, _ response: URLResponse) -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        self.response = response as? HTTPURLResponse
+        if !finished { self.task = task }
+        return !finished
     }
-    func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+    func sent(_ task: URLSessionTask) { lock.lock(); if !finished { self.task = task }; lock.unlock() }
+    func got(_ dataTask: URLSessionDataTask, _ data: Data) {
         lock.lock(); defer { lock.unlock() }
         guard !finished else { return }
         queue.append(data); received += Int64(data.count)
         if queue.count > Self.high && !paused { paused = true; dataTask.suspend() }
     }
-    func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-        lock.lock(); if !finished { finished = true; failure = error.map { ($0 as NSError).description } }; lock.unlock()
-        session.finishTasksAndInvalidate()
+    func ended(_ task: URLSessionTask, _ error: Error?) {
+        lock.lock(); defer { lock.unlock() }
+        session = nil                                                          // it goes to the next request
+        if !finished { finished = true; self.task = task; failure = error.map { ($0 as NSError).description } }
     }
 }
 
 /// http.new_proxy_session: its own cookies, kept between its requests, and a fixed proxy.
 final class NetSession {
-    private let proxy: [String: Any], cookies: HTTPCookieStorage?
-    init(_ p: [String: Any]) { proxy = p; cookies = URLSessionConfiguration.ephemeral.httpCookieStorage }
-    var configuration: URLSessionConfiguration {
-        let c = URLSessionConfiguration.ephemeral
-        if let cookies { c.httpCookieStorage = cookies }
-        #if canImport(Darwin)
-        c.connectionProxyDictionary = proxy
-        #endif
-        return c
+    let pool: HttpPool
+    init(_ proxy: [String: Any]) {
+        let cookies = URLSessionConfiguration.ephemeral.httpCookieStorage
+        pool = HttpPool {
+            let c = URLSessionConfiguration.ephemeral
+            if let cookies { c.httpCookieStorage = cookies }
+            c.urlCache = nil
+            #if canImport(Darwin)
+            c.connectionProxyDictionary = proxy
+            #endif
+            return c
+        }
     }
+    deinit { pool.end() }
 }
 
 private func netHeaderLines(_ r: HTTPURLResponse) -> String {

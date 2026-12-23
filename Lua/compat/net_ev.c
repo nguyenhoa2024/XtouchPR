@@ -65,4 +65,7 @@ static int l_stat(lua_State *L) {                                      /* a miss
     F(dev); F(ino); F(mode); F(nlink); F(uid); F(gid); F(rdev); F(size); F(atime); F(mtime); F(ctime); return 1;
 }
 void moc_compat_net_ev(lua_State *L) { static const luaL_Reg f[] = {{"ev_time", l_time}, {"ev_poll", l_poll}, {"ev_signal", l_signal}, {"ev_signals", l_signals}, {"ev_child", l_child}, {"ev_stat", l_stat}, {NULL, NULL}}; luaL_setfuncs(L, f, 0); }
-void moc_compat_net_leave(void) { for (int s = 1; s < SIGNALS; s++) restore(s); for (int i = 0; i < 2; i++) if (wake[i] >= 0) { int fd = wake[i]; wake[i] = -1; close(fd); } }
+extern void moc_host_net_end(void) __attribute__((weak));                 /* iOS/HttpSessions.swift */
+#include "HostPool.h"
+extern int moc_std_forked;                                               /* a forked child must not call the host */
+void moc_compat_net_leave(void) { if (moc_host_net_end && !moc_std_forked) moc_host_net_end(); for (int s = 1; s < SIGNALS; s++) restore(s); for (int i = 0; i < 2; i++) if (wake[i] >= 0) { int fd = wake[i]; wake[i] = -1; close(fd); } }

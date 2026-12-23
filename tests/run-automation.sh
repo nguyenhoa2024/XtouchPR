@@ -330,7 +330,7 @@ echo "PASS: exit/restart/Dừng không bị nuốt + stdin/FIFO không chặn + 
 
 # 3x) FileDownload (tên an toàn/URL/không ghi đè) + DocumentTools (tìm/thay thường + regex) — Foundation thuần, swiftc THẬT.
 if command -v swiftc >/dev/null 2>&1; then
-  swiftc -O iOS/HttpHost.swift tests/httphost/main.swift -o "$dir/httphost"
+  swiftc -O iOS/HttpHost.swift iOS/HttpSessions.swift tests/httphost/main.swift -o "$dir/httphost"
   "$dir/httphost" | grep -q "HTTPHOST OK"
   echo "PASS: HTTP (URLProtocol cục bộ, Range, tiến độ, thời hạn, hủy)"
   swiftc -O iOS/PathBytes.swift iOS/FileDownload.swift tests/filedownload/main.swift -o "$dir/filedownload"
