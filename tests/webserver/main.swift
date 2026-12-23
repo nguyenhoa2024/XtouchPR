@@ -21,6 +21,7 @@ func command(_ c: [String]) -> String {
     case "password": return "\(c.count > 2 ? WebAuth.setPassword(c[2], role: WebRole(rawValue: c[1])!) : WebAuth.clearPassword(role: WebRole(rawValue: c[1])!))"
     case "calls": let p = mock_calls()!; defer { free(p) }; return String(cString: p).split(separator: "\n").joined(separator: "|")
     case "log": AutomationHost.shared.append(c.dropFirst().joined(separator: " ")); return "ok"
+    case "facts": let p = mock_facts()!; defer { free(p) }; return String(cString: p)
     case "open": NWConnection.openLock.lock(); defer { NWConnection.openLock.unlock() }; return "\(NWConnection.open)"
     case "selected": return d.string(forKey: AutomationHost.selectedScriptKey) ?? "-"
     case "engine": return "\(AutomationHost.shared.running) \(AutomationHost.shared.paused)"

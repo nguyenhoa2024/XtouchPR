@@ -125,6 +125,7 @@ final class AutomationHost: ObservableObject {
         shown.append(lines)
         logTotal += lines.count
         output.lines = shown.lines
+        LogFeed.shared.changed()
     }
 
     func clear() {
@@ -132,6 +133,7 @@ final class AutomationHost: ObservableObject {
         logLock.lock(); pending.removeAll(); flushScheduled = false; logLock.unlock()
         shown.removeAll(); output.lines = []; lastError = nil
         logTotal = 0; logEra += 1
+        LogFeed.shared.changed()
     }
 
     // label: tên hiển thị (vd tên tác vụ lịch) để ghi trạng thái; completion(ok, message) gọi trên main sau khi xong.
@@ -539,6 +541,24 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     #endif
 }
 
+#if os(iOS)
+/// Gives the memory for pictures of the display back some seconds after the last one was taken. No timer while nobody takes any.
+enum ScreenRest {
+    private static let lock = NSLock()
+    private static var armed = false
+    static func arm() {
+        lock.lock(); let first = !armed; armed = true; lock.unlock()
+        if first { wait() }
+    }
+    private static func wait() {
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 10) {
+            lock.lock(); let gone = moc_sys_screen_rest(8) != 0; if gone { armed = false }; lock.unlock()
+            if !gone { wait() }
+        }
+    }
+}
+#endif
+
 /// The composited display with only the rows `top`…`bottom` of the upright screen converted (the rest of the buffer is undefined), always opaque. != 0: the engine asks moc_host_capture.
 @_cdecl("moc_host_capture_rows")
 func moc_host_capture_rows(_ top: Int32, _ bottom: Int32, _ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?,
@@ -546,8 +566,12 @@ func moc_host_capture_rows(_ top: Int32, _ bottom: Int32, _ w: UnsafeMutablePoin
     #if os(iOS)
     var nw = 0.0, nh = 0.0
     guard let out, ScreenBroadcast.state != .live, moc_host_screen_size(&nw, &nh) == 0 else { return 1 }
-    w?.pointee = Int32(nw); h?.pointee = Int32(nh)
-    return moc_sys_screen_rows(Int32(nw), Int32(nh), top, bottom, out)
+    var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil          // filled again when its size fits
+    let rc = moc_sys_screen_rows(Int32(nw), Int32(nh), top, bottom, &picture)
+    guard rc == 0 else { return rc }
+    out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh)
+    ScreenRest.arm()
+    return 0
     #else
     return 1
     #endif
@@ -568,8 +592,9 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
         out.pointee = frame
         return 0
     }
-    // The composited display: the same picture the user sees, also while another application is in front.
-    if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), out) == 0 { w?.pointee = Int32(nw); h?.pointee = Int32(nh); return 0 }
+    // The composited display: the same picture the user sees, also while another application is in front. The picture handed in is filled again when its size fits.
+    var picture = w?.pointee == Int32(nw) && h?.pointee == Int32(nh) ? out.pointee : nil
+    if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), &picture) == 0 { out.pointee = picture; w?.pointee = Int32(nw); h?.pointee = Int32(nh); ScreenRest.arm(); return 0 }
     if EngineProcess.alone { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {

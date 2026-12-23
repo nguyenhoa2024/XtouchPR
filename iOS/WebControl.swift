@@ -49,7 +49,7 @@ final class WebControlServer: ObservableObject {
     // (chống callback bất đồng bộ của phiên server cũ làm hỏng trạng thái server mới / chạy automation sau stop).
     private var epoch = 0
     private var connections: [NWConnection] = []   // kết nối đã nhận, để huỷ khi stop
-    private var cleanupTimer: DispatchSourceTimer?
+    private var purging = false                    // the end of the oldest session is waited for (under lock)
     /// Danh tính TLS của phiên đang chạy (WebDAV dùng chung); nil khi chạy HTTP hoặc đã dừng.
     private(set) var tlsIdentity: sec_identity_t?
 
@@ -204,7 +204,7 @@ final class WebControlServer: ObservableObject {
         l.newConnectionHandler = { [weak self] conn in self?.accept(conn, gen: gen) }
         listener = l
         l.start(queue: queue)
-        startCleanupTimer()
+        planPurge()
     }
 
     func stop() {
@@ -216,15 +216,16 @@ final class WebControlServer: ObservableObject {
         let conns = connections
         connections.removeAll()
         sessions.removeAll()
-        streams.removeAll()   // nhịp kế tiếp của mỗi luồng thấy epoch đổi -> tự huỷ timer
+        let open = Array(streams.values)
+        streams.removeAll()
         uploads.removeAll()   // giải phóng -> xoá tệp tạm (AnchoredFS.Upload.deinit)
         links.removeAll()
         lock.unlock()
-        cleanupTimer?.cancel(); cleanupTimer = nil
         tlsIdentity = nil
         listener?.cancel()
         listener = nil
         for c in conns { c.cancel() }
+        DispatchQueue.main.async { open.forEach(self.closeStream) }
         DispatchQueue.main.async {
             self.rest()
             if self.running { self.running = false }
@@ -250,11 +251,11 @@ final class WebControlServer: ObservableObject {
 
     /// What is known about one open connection. Under `lock`.
     private struct Link {
-        let opened = Date()
+        let opened = ProcessInfo.processInfo.systemUptime
         /// Came in on the TouchElf port: true = the user has allowed that computer.
         var touchElf: Bool?
-        /// The request is still coming in: when the last byte came. nil = it is complete, the answer may take as long as it needs.
-        var heard: Date? = Date()
+        /// Uptime at which it is cut off: the request stopped coming or the answer stopped leaving. Without end while the app works on the answer.
+        var limit = Double.infinity
         var headOnly = false                    // HEAD: the same answer without its body
         var unread = false                      // the client may still be sending (see `end`)
     }
@@ -263,15 +264,36 @@ final class WebControlServer: ObservableObject {
         lock.lock(); defer { lock.unlock() }
         if var l = links[ObjectIdentifier(conn)] { change(&l); links[ObjectIdentifier(conn)] = l }
     }
+    /// `seconds` from now on for the next byte in or out; nil = as long as it takes. One timer looks after all connections, and only while one of them has a limit: a timer each would be
+    /// a thousand of them, and as many wake-ups, for a browser that watches the screen.
+    private func allow(_ conn: NWConnection, _ seconds: Double?) {
+        note(conn) { $0.limit = seconds.map { ProcessInfo.processInfo.systemUptime + $0 } ?? .infinity }
+        guard seconds != nil else { return }
+        lock.lock(); let first = !sweeping; sweeping = true; lock.unlock()
+        if first { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+    }
+    private var sweeping = false                  // under lock
+    private func sweep() {
+        let now = ProcessInfo.processInfo.systemUptime
+        lock.lock()
+        let late = connections.filter { (links[ObjectIdentifier($0)]?.limit ?? .infinity) < now }
+        sweeping = links.values.contains { $0.limit < .infinity }
+        let more = sweeping
+        lock.unlock()
+        late.forEach(finish)
+        if more { queue.asyncAfter(deadline: .now() + 5) { [weak self] in self?.sweep() } }
+    }
     private func link(_ conn: NWConnection) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
 
-    // Dọn phiên hết hạn định kỳ dù không có request mới (P2b).
-    private func startCleanupTimer() {
-        let t = DispatchSource.makeTimerSource(queue: queue)
-        t.schedule(deadline: .now() + 30, repeating: 30, leeway: .seconds(10))
-        t.setEventHandler { [weak self] in self?.purgeExpiredSessions() }
-        cleanupTimer = t
-        t.resume()
+    /// Sessions end without a request too. One wait for the first that ends, none while there are no sessions.
+    private func planPurge() {
+        lock.lock(); let next = purging ? nil : sessions.values.map(\.expiry).min(); if next != nil { purging = true }; lock.unlock()
+        guard let next else { return }
+        queue.asyncAfter(deadline: .now() + max(1, next.timeIntervalSinceNow + 1)) { [weak self] in
+            guard let self else { return }
+            self.lock.lock(); self.purging = false; self.lock.unlock()
+            self.purgeExpiredSessions(); self.planPurge()
+        }
     }
     private func purgeExpiredSessions() {
         let gen = currentEpoch()
@@ -304,19 +326,12 @@ final class WebControlServer: ObservableObject {
     private func accept(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) {
         guard track(conn, gen: gen, touchElf: touchElf) else { conn.cancel(); return }   // server đã stop/epoch đổi
         conn.start(queue: queue)
-        watch(conn)
+        allow(conn, 30)
         receive(conn, HTTPRequest.Reader(), gen: gen)
     }
 
     /// One request per connection, as the original. A request must keep coming: 30 s without a byte or 10 minutes in all ends it. An answer has no limit here,
     /// commands to many devices or a large copy take minutes (`transmit` watches the way out).
-    private func watch(_ conn: NWConnection) {
-        queue.asyncAfter(deadline: .now() + 10) { [weak self, weak conn] in
-            guard let self, let conn, let l = self.link(conn), let heard = l.heard else { return }
-            if heard.timeIntervalSinceNow < -30 || l.opened.timeIntervalSinceNow < -600 { self.finish(conn) } else { self.watch(conn) }
-        }
-    }
-
     private func receive(_ conn: NWConnection, _ reader: HTTPRequest.Reader, gen: Int) {
         conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
             guard let self, self.isCurrent(gen) else { self?.finish(conn); return }
@@ -331,8 +346,10 @@ final class WebControlServer: ObservableObject {
                 let most = HTTPRequest.bodyLimit(h.method, HttpHead.path(of: h.target))
                 return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: .admin).refusal == nil ? most : nil
             })
-            self.note(conn) { $0.heard = Date(); $0.unread = reader.unread }
-            func answering() { self.note(conn) { $0.heard = nil } }
+            self.note(conn) { $0.unread = reader.unread }
+            let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
+            self.allow(conn, min(30, 600 - age))
+            func answering() { self.allow(conn, nil) }
             switch step {
             case .stream(let head, let rest): answering(); self.beginUpload(conn, head, rest: rest, gen: gen)       // written while it comes, not collected in memory
             case .refused(let head): answering(); self.requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.respond(conn, HTTPResponse.status(413, tr("Yêu cầu quá lớn"))) }
@@ -403,6 +420,7 @@ final class WebControlServer: ObservableObject {
             if let tok = bearer(req) {
                 lock.lock(); sessions[tok] = nil; lock.unlock()
                 publishSessionCount(gen: gen)   // cập nhật số phiên hiển thị (P2b)
+                checkStreams()
             }
             respond(conn, HTTPResponse.json("{\"ok\":true}"))
         case ("GET", "/api/status"):
@@ -549,14 +567,19 @@ final class WebControlServer: ObservableObject {
         if !password.isEmpty { loginFailures.removeAll() }
         sessions[token] = Session(role: role, expiry: Date().addingTimeInterval(WebControlServer.sessionTTL), open: password.isEmpty)
         lock.unlock()
-        publishSessionCount(gen: gen)
+        publishSessionCount(gen: gen); planPurge()
         respond(conn, HTTPResponse.json("{\"token\":\"\(token)\",\"role\":\"\(role.rawValue)\"}"))
     }
 
     /// The password of `role` was changed or removed: whoever signed in with the old one signs in again.
     func endSessions(_ role: WebRole) {
         lock.lock(); sessions = sessions.filter { $0.value.role != role || $0.value.open }; lock.unlock()
-        publishSessionCount(gen: currentEpoch())
+        publishSessionCount(gen: currentEpoch()); checkStreams()
+    }
+    /// Who may read the log has changed: open log streams end at once if theirs is over, not at the next heartbeat.
+    func checkStreams() {
+        lock.lock(); let all = Array(streams.values); lock.unlock()
+        if !all.isEmpty { DispatchQueue.main.async { all.forEach(self.streamTick) } }
     }
 
     /// Setting "no password in the local network": on unless turned off. Only the app changes it, never a request.
@@ -682,8 +705,9 @@ final class WebControlServer: ObservableObject {
         let gen: Int
         let opened = Date()
         var cursor = LogStream.Cursor(era: 0, total: 0)
-        var timer: DispatchSourceTimer?
+        var reader: Int?                       // LogFeed
         var inflight = 0
+        var behind = false                     // lines came while too much was on its way
         var lastSend = Date()
         var lastAck = Date()
         var closed = false
@@ -828,11 +852,10 @@ final class WebControlServer: ObservableObject {
                     self.respond(conn, HTTPResponse.apiError(code, why))
                 case .more:
                     guard self.isCurrent(gen) else { s.cancel(); self.endUpload(conn); self.finish(conn); return }
-                    let watchdog = DispatchWorkItem { [weak conn] in conn?.cancel() }           // 60 s không có byte nào -> đóng
-                    self.queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+                    self.allow(conn, 60)
                     conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { [weak self] more, _, complete, error in
-                        watchdog.cancel()
                         guard let self else { s.cancel(); return }
+                        self.allow(conn, nil)
                         if let more, !more.isEmpty { self.feedUpload(conn, s, more, use: use, comps: comps, gen: gen); return }
                         if complete || error != nil {
                             WebApiCompat.fileQueue.async { s.cancel() }
@@ -1021,14 +1044,7 @@ final class WebControlServer: ObservableObject {
                 return first
             }
             self.streamTick(session)   // backlog gửi ngay
-            let t = DispatchSource.makeTimerSource(queue: .main)
-            t.schedule(deadline: .now() + LogStream.tick, repeating: LogStream.tick)
-            t.setEventHandler { [weak self, weak session] in
-                guard let self, let session else { return }
-                self.streamTick(session)
-            }
-            session.timer = t
-            t.resume()
+            session.reader = LogFeed.shared.add { [weak self, weak session] _ in if let self, let session { self.streamTick(session) } }
         }
     }
 
@@ -1040,6 +1056,7 @@ final class WebControlServer: ObservableObject {
         }
         if s.inflight >= LogStream.maxInflight {
             // Máy nhận không đọc kịp: không dồn thêm (dòng mới sẽ báo `dropped` nếu bị đẩy khỏi bộ đệm); kẹt lâu -> đóng.
+            s.behind = true
             if now.timeIntervalSince(s.lastAck) > 60 { closeStream(s) }
             return
         }
@@ -1048,7 +1065,7 @@ final class WebControlServer: ObservableObject {
         s.cursor = d.cursor
         if !d.lines.isEmpty || d.dropped > 0 || d.cleared {
             streamSend(s) { LogStream.encode(d) }          // mã hoá (tới 256 KiB) ngoài main
-        } else if now.timeIntervalSince(s.lastSend) >= LogStream.heartbeat {
+        } else if now.timeIntervalSince(s.lastSend) >= LogStream.heartbeat - 1 {
             streamSend(s) { LogStream.comment("ping") }
         }
     }
@@ -1064,7 +1081,7 @@ final class WebControlServer: ObservableObject {
                 DispatchQueue.main.async {
                     s.inflight -= 1
                     s.lastAck = Date()
-                    if err != nil { self?.closeStream(s) }
+                    if err != nil { self?.closeStream(s) } else if s.behind { s.behind = false; self?.streamTick(s) }
                 }
             })
         }
@@ -1073,7 +1090,7 @@ final class WebControlServer: ObservableObject {
     private func closeStream(_ s: LogStreamSession) {
         guard !s.closed else { return }
         s.closed = true
-        s.timer?.cancel(); s.timer = nil
+        if let r = s.reader { LogFeed.shared.remove(r) }
         lock.lock(); streams[ObjectIdentifier(s.conn)] = nil; lock.unlock()
         finish(s.conn)
     }
@@ -1120,22 +1137,20 @@ final class WebControlServer: ObservableObject {
         next { [weak self] piece, whole in
             guard let self else { return }
             guard let piece else { if whole { self.end(conn) } else { self.finish(conn) }; return }
-            // A piece that does not leave within 60 s: the client is gone. Weak: a cancelled work item still waits for its time.
-            let watchdog = DispatchWorkItem { [weak self, weak conn] in if let conn { self?.finish(conn) } }
-            self.queue.asyncAfter(deadline: .now() + 60, execute: watchdog)
+            self.allow(conn, 60)                                                                // a piece that does not leave: the client is gone
             conn.send(content: piece, completion: .contentProcessed { [weak self] e in
-                watchdog.cancel()
+                self?.allow(conn, nil)
                 if e == nil { self?.transmit(conn, next) } else { self?.finish(conn) }
             })
         }
     }
 
     /// Everything is sent. Closing with unread input makes TCP throw away what the client has not read yet, so an answer given before the request was complete
-    /// (401, 413, disk full) waits for the client to stop: at most 5 s.
+    /// (401, 413, disk full) waits for the client to stop: at most 10 s.
     private func end(_ conn: NWConnection) {
         guard link(conn)?.unread == true else { finish(conn); return }
         conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
-        queue.asyncAfter(deadline: .now() + 5) { [weak self, weak conn] in if let conn { self?.finish(conn) } }
+        allow(conn, 5)
         drop(conn)
     }
     private func drop(_ conn: NWConnection) {

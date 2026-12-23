@@ -12,6 +12,7 @@
 
 extern int moc_host_should_stop(void);
 extern void moc_host_log(const char *msg);
+#include "HostPool.h"
 extern void moc_lua_hook_rearm(lua_State *L);                            /* Lua/lmochook.c */
 #if defined(__APPLE__)
 extern void *CFRunLoopGetCurrent(void);
