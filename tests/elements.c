@@ -1,5 +1,5 @@
-/* iOS/CompatElements.c against a small imitation of the Objective-C runtime, AXRuntime and the main queue (Linux x86-64). The imitation stops the program, as iOS does, when our own process is asked on
-   any thread but the main one, and counts references. Real answers are checked on a phone by tests/device/ax_check.lua.
+/* iOS/CompatElements.c against a small imitation of the Objective-C runtime, AXRuntime and the main queue (Linux x86-64). The imitation stops the program when AXRuntime gets
+   any question about our own process, and counts references. Real answers are checked on a phone by tests/device/ax_check.lua.
    cc -D__APPLE__=1 -D_GNU_SOURCE -I tests/elements -I iOS tests/elements.c -lpthread -ldl -rdynamic -o t && ./t <folder> */
 #include <dlfcn.h>
 #include <pthread.h>
@@ -65,10 +65,10 @@ static Node HOME[] = {{"Clock", NULL, NULL, {43,46,116,116}, 0x40, 61, 0, NULL, 
 static Node LEAF[] = {{"Leaf", NULL, NULL, {5,5,10,10}, 1, 80, 0, NULL, 0, NULL}}, WINDOW[] = {{NULL, NULL, NULL, {0,0,375,667}, 0, 80, 0, LEAF, 1, NULL}}, OURS[] = {{"Run", NULL, NULL, {10,10,50,50}, 1, 0, 0, NULL, 0, NULL}};
 static Node APPS[] = {{"A",0,0,{0,0,0,0},0,100,0,PAGE,5,NULL}, {"S",0,0,{0,0,0,0},0,60,0,HOME,3,NULL}, {"H",0,0,{0,0,0,0},0,70,0,NULL,0,NULL}, {"C",0,0,{0,0,0,0},0,80,0,WINDOW,1,NULL}, {"E",0,0,{0,0,0,0},0,90,0,NULL,0,NULL}, {"O",0,0,{0,0,0,0},0,0,0,OURS,1,NULL}};
 static Ref *refs[400]; static int nrefs; static int questions, maps, hang_ms = 500, switched = 1, kept_on, on_top; static int stop_now;
-static void check_thread(int pid){ if(pid == getpid() && !pthread_main_np()){ printf("AXRuntime Thread Error: off the main thread\n"); abort(); } }
+static void not_ours(int pid){ if(pid == getpid()){ printf("AXRuntime was asked about our own process\n"); abort(); } }
 static Ref *ref(Node *n, int all){ Ref *r = calloc(1, sizeof *r); r->isa = objc_getClass("AXUIElementRef"); r->refs = 1; r->node = n; r->all = all; pthread_mutex_lock(&lock); refs[nrefs++] = r; pthread_mutex_unlock(&lock); return r; }
 static Ref *borrowed(Node *n){ if(!n->ref){ n->ref = ref(n, 0); } return n->ref; }
-static Obj *wrap(Node *n){ check_thread(n->pid); Obj *o = obj("AXElement"); o->node = n; return o; }
+static Obj *wrap(Node *n){ not_ours(n->pid); Obj *o = obj("AXElement"); o->node = n; return o; }
 void *_AXUIElementCreateAppElementWithPid(int pid){ for(size_t i = 0; i < sizeof APPS / sizeof *APPS; i++) if(APPS[i].pid == pid) return ref(&APPS[i], 0); return NULL; }
 void *AXUIElementCreateSystemWide(void){ static Node any; return ref(&any, 1); }
 int AXUIElementSetMessagingTimeout(void *e, float s){ (void)e; return s > 0 ? 0 : -1; } int AXUIElementGetPid(void *e, int *pid){ *pid = ((Ref*)e)->node->pid; return 0; } int AXUIElementLastGlobalError(void){ return -25204; }
@@ -76,18 +76,18 @@ unsigned long AXValueGetTypeID(void){ return 77; } int AXValueGetType(const void
 unsigned char AXValueGetValue(const void *v, int type, void *out){ const Obj *o = v; if(o->type != type) return 0; long r[2] = {(long)o->d[0], (long)o->d[1]}; memcpy(out, type == 4 ? (void*)r : (void*)o->d, 16); return 1; }
 int AXUIElementCopyElementAtPosition(void *e, float x, float y, void **found){
     Ref *r = e; Node *apps[] = {&APPS[on_top], NULL}; Node *a = r->all ? apps[0] : r->node; if(a->pid == 70){ usleep((unsigned)hang_ms * 1000); return -25204; }
-    check_thread(a->pid); for(int i = 0; i < a->n; i++){ Rect q = a->children[i].r; if(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h){ *found = ref(&a->children[i], 0); return 0; } } return E_GONE;
+    not_ours(a->pid); for(int i = 0; i < a->n; i++){ Rect q = a->children[i].r; if(x >= q.x && y >= q.y && x < q.x + q.w && y < q.y + q.h){ *found = ref(&a->children[i], 0); return 0; } } return E_GONE;
 }
 int _AXSApplicationAccessibilityEnabled(void){ return switched | 0x100; } void _AXSApplicationAccessibilitySetEnabled(int on){ switched = on; } int _AXSAssistiveTouchEnabled(void){ return kept_on; }
-int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; } static int contexts; int moc_input_contexts_shown(void){ return contexts; }
+int moc_host_screen_size(double *w, double *h){ *w = 750; *h = 1334; return 0; } static int contexts, state = 2; static long m_state(id o){ (void)o; if(!pthread_main_np()) abort(); return state; } int moc_input_contexts_shown(void){ return contexts; }
 static Obj *m_element(id c, SEL s, void *r){ (void)c; (void)s; return wrap(((Ref*)r)->node); }
 static Obj *m_self(Obj *o){ return o; } static Obj *m_ui(Obj *o){ Obj *u = obj("AXUIElement"); u->node = o->node; return u; } static void *m_ref(Obj *o){ return borrowed(o->node); }
 static Obj *m_label(Obj *o){ return str(o->node->label); } static Obj *m_value(Obj *o){ return str(o->node->value); } static Obj *m_identifier(Obj *o){ return str(o->node->identifier); } static unsigned long long m_traits(Obj *o){ return o->node->traits; }
 static Rect m_frame(Obj *o){ return o->node->r; } static Point m_center(Obj *o){ Rect r = o->node->r; Point p = {r.x + r.w / 2, r.y + r.h / 2}; return p; } static _Bool m_no(Obj *o){ (void)o; return 0; } static _Bool m_yes(Obj *o){ (void)o; return 1; } static _Bool m_map(Obj *o){ maps++; return o->node->map; } static unsigned m_context(Obj *o){ (void)o; return 1800658500u; }
-static Obj *m_children(Obj *o){ check_thread(o->node->pid); Obj *a = array(0); for(int i = 0; i < o->node->n; i++) a->list[a->n++] = wrap(&o->node->children[i]); return a; }
-static Obj *m_explorer(Obj *o){ check_thread(o->node->pid); if(o->node->pid == 70){ usleep((unsigned)hang_ms * 1000); return NULL; } return o->node->pid == 80 ? NULL : m_children(o); } static Obj *m_visible(Obj *o){ (void)o; return NULL; }
+static Obj *m_children(Obj *o){ not_ours(o->node->pid); Obj *a = array(0); for(int i = 0; i < o->node->n; i++) a->list[a->n++] = wrap(&o->node->children[i]); return a; }
+static Obj *m_explorer(Obj *o){ not_ours(o->node->pid); if(o->node->pid == 70){ usleep((unsigned)hang_ms * 1000); return NULL; } return o->node->pid == 80 ? NULL : m_children(o); } static Obj *m_visible(Obj *o){ (void)o; return NULL; }
 static Obj *m_question(Obj *u, SEL s, Obj *ids){                                                /* a map is a container of its own; container, areas and names as iOS gives them; an error code where there is nothing */
-    (void)s; questions++; static Obj *table[2]; Node *n = u->node; for(int i = 0; i < 2; i++) if(!table[i]){ table[i] = obj("AXUIElement"); table[i]->node = &PAGE[i]; } check_thread(n->pid); Obj *a = array(ids->n);
+    (void)s; questions++; static Obj *table[2]; Node *n = u->node; for(int i = 0; i < 2; i++) if(!table[i]){ table[i] = obj("AXUIElement"); table[i]->node = &PAGE[i]; } not_ours(n->pid); Obj *a = array(ids->n);
     for(int i = 0; i < ids->n; i++) switch(ids->list[i]->number){ case 2005: a->list[i] = box(4, 2147483647, 0, 0, 0); break; case 2012: a->list[i] = table[n->map]; break; case 2025: a->list[i] = num(n->r.y < 667); break; case 2085: a->list[i] = str(n->label ? n->label : ""); break;
         case 2123: a->list[i] = num(1); break; case 2145: a->list[i] = array(0); break; case 2186: a->list[i] = array(n->label != NULL); if(n->label) a->list[i]->list[0] = str(n->label); break; case 3003: a->list[i] = str(n->pid == 100 ? "com.apple.Preferences" : "x"); break; default: a->list[i] = box(5, 0, 0, 0, 0); }
     return a;
@@ -101,7 +101,7 @@ static void setup(void){
     c = class_("AXUIElement"); can(c,"valueArrayWithAXAttributes:",m_question); can(c,"isEqual:",m_equal); can(c,"retain",m_self); can(c,"release",m_nothing);
     c = class_("AXElement"); can(c,"uiElement",m_ui); can(c,"elementRef",m_ref); can(c,"label",m_label); can(c,"value",m_value); can(c,"identifier",m_identifier); can(c,"traits",m_traits); can(c,"frame",m_frame); can(c,"centerPoint",m_center); can(c,"hasTextEntry",m_no); can(c,"isAccessibleElement",m_yes);
     can(c,"isMap",m_map); can(c,"windowContextId",m_context); can(c,"children",m_children); can(c,"explorerElements",m_explorer); can(c,"visibleElements",m_visible);
-    can(&META,"elementWithAXUIElement:",m_element); can(&META,"alloc",m_alloc); can(&META,"numberWithInt:",m_number);
+    can(&META,"elementWithAXUIElement:",m_element); can(&META,"sharedApplication",m_alloc); can(class_("UIApplication"),"applicationState",m_state); can(&META,"alloc",m_alloc); can(&META,"numberWithInt:",m_number);
     APPS[5].pid = OURS[0].pid = getpid(); pthread_create(&main_thread, NULL, main_loop, NULL);
 }
 
@@ -133,13 +133,15 @@ int main(int argc, char **argv){
     balanced(__LINE__);
     double t = now(); s = run((MocElementQuery){.pid = 80}); CHECK(!s && now() - t < 400); s = run((MocElementQuery){.pid = 80, .children = 1, .depth = 1}); CHECK(s && strstr(s,"\"children\":[{\"text\":\"Leaf\"")); free(s); s = run((MocElementQuery){.pid = 80, .children = 1}); CHECK(s && !strstr(s,"children")); free(s);
     s = run((MocElementQuery){.pid = 100, .sample = 2, .spacing = 40}); CHECK(times(s,"\"text\"") == 3); free(s); s = run((MocElementQuery){.pid = 90, .sample = 1}); CHECK(!s && strstr(why_,"AX -25204")); s = run((MocElementQuery){.pid = 12345}); CHECK(!s && strstr(why_,"12345"));
-    /* our own process, and what the system shows of it */
-    s = run((MocElementQuery){.pid = getpid()}); CHECK(times(s,"\"text\":\"Run\"") == 1); free(s); on_top = 5; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(s && strstr(s,"Run")); free(s); s = run((MocElementQuery){.pid = 100, .hits = 1}); CHECK(s && !strstr(s,"\"canHit\":true")); free(s); on_top = 0;
-    contexts = 1; s = run((MocElementQuery){.pid = 60}); CHECK(times(s,"\"text\"") == 2); free(s); contexts = 0;
+    /* our own process is never asked: not by its number, not by a point it covers, not by the hit test of another application's elements */
+    s = run((MocElementQuery){.pid = getpid()}); CHECK(!s && strstr(why_,"UIKit")); on_top = 5; state = 0; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && strstr(why_,"XtouchPR"));
+    s = run((MocElementQuery){.pid = 100, .hits = 1}); CHECK(times(s,"\"hitVerified\":true") == 2 && times(s,"\"canHit\":true") == 3); free(s); state = 2; contexts = 1; s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s);
+    s = run((MocElementQuery){.pid = 60}); CHECK(times(s,"\"text\"") == 2); free(s); contexts = on_top = 0;
+    unsigned long long bit; int names_ = 0; while(moc_input_trait(names_, &bit)) names_++; CHECK(names_ == 22 && !strcmp(moc_input_trait(0,&bit),"Button") && bit == 1 && !moc_input_trait(-1,&bit));
     balanced(__LINE__);
     /* stop: at once when the main thread is the one that waits, after the running question otherwise */
     on_top = 2; hang_ms = 600; stop_after(60); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 200); on_top = 0; stop_now = 0; usleep(700000);
-    main_busy = 1; stop_after(80); t = now(); s = run((MocElementQuery){.pid = getpid()}); CHECK(!s && now() - t < 250); stop_now = 0; pthread_mutex_lock(&qm); main_busy = 0; pthread_cond_signal(&qc); pthread_mutex_unlock(&qm); usleep(100000);
+    main_busy = 1; stop_after(80); t = now(); s = run((MocElementQuery){.x = 30, .y = 30}); CHECK(!s && now() - t < 250); stop_now = 0; pthread_mutex_lock(&qm); main_busy = 0; pthread_cond_signal(&qc); pthread_mutex_unlock(&qm); usleep(100000);
     hang_ms = 50; stop_after(120); s = run((MocElementQuery){.pid = 70}); CHECK(!s && !strcmp(why_,"đã dừng")); usleep(100000); stop_now = 0;
     balanced(__LINE__);
     /* the switch and its file */

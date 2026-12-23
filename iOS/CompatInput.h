@@ -24,7 +24,7 @@ void moc_input_device_close(void *device);
 
 /* Text elements: iOS/CompatElements.c. */
 typedef struct {
-    int pid;                                    /* 0, only with a point: whatever application is in front there */
+    int pid;                                    /* 0, only with a point: whatever application is in front there. Never our own: OwnElements in CompatInput.swift */
     double x, y;                                /* the element at this pixel, or x < 0: all of the application */
     double scale;                               /* pixels per point */
     int depth, max;                             /* levels of children; elements of the top level */
@@ -35,6 +35,7 @@ typedef struct {
 } MocElementQuery;
 /* JSON array of elements. NULL = nothing readable, reason in `why`. Caller frees. On a thread of its own, which it may keep for seconds after `stop` when the application hangs. */
 char *moc_input_elements(const MocElementQuery *query, char *why, size_t cap);
+const char *moc_input_trait(int i, unsigned long long *bit);    /* names of the trait bits, NULL after the last one */
 void moc_input_elements_end(void);              /* gives back the accessibility switch when it was off before */
 void moc_input_elements_recover(const char *marker);            /* once at the start: file that remembers the switch; what a crash left on is given back */
 int moc_input_contexts_shown(void);             /* contexts of this process above other applications */

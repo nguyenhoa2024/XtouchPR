@@ -1,6 +1,7 @@
 /* CompatElements.c: what applications say about their controls, through AXRuntime (needs the entitlement com.apple.accessibility.api). See CompatInput.h.
    Measured on iOS 15.8.8: the list of an application is one question and brings most properties of every element along; a second question per element (2 to 4 ms) fetches the rest at once.
-   Questions about our own process run its accessibility code directly, which stops the process on any thread but the main one: those are asked there, the caller waits for a limited time. */
+   AXRuntime never gets a question about our own process: it would run our accessibility code in place, and stops the process when that happens off the main thread. Our own windows are read
+   with UIKit (OwnElements in CompatInput.swift). "What is at this point of the screen" is asked on the main thread, where nothing of ours can come to the front between the check and the question. */
 #include "CompatInput.h"
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -40,7 +41,7 @@ static unsigned long count_of(id list){ return answers(list,"count") ? SEND(unsi
 static id item(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
 
 /* ---------- AXRuntime ---------- */
-enum { TIMEOUT = 2, E_GONE = -25202 /* no such element (any more) */ };
+enum { TIMEOUT = 2, E_GONE = -25202 /* no such element (any more) */, E_OURS = 1 /* not asked: something of ours is on the screen */ };
 /* Properties a list does not bring along, in the order of the question. */
 enum { SELECTION, CONTAINER, VISIBLE, SPOKEN, DISPLAY, AREAS, INPUTS, BUNDLE, ASKED };
 static const int NUMBER[ASKED] = {2005, 2012, 2025, 2085, 2123, 2145, 2186, 3003};
@@ -116,6 +117,7 @@ typedef struct {
     void **seen; int seen_n, seen_cap;                                                          /* elements of the answer, retained */
 } Walk;
 static int stopped(const Walk *w){ return w->q->stop && w->q->stop(w->q->ctx); }
+const char *moc_input_trait(int i, unsigned long long *bit){ if(i < 0 || i >= (int)(sizeof TRAITS / sizeof *TRAITS)) return NULL; *bit = TRAITS[i].bit; return TRAITS[i].name; }
 /* 1 = new. SpringBoard names the elements of widgets twice. */
 static int fresh(Walk *w, void *ref){
     if(!ref) return 1;
@@ -170,7 +172,8 @@ static void element(Walk *w, id e, int depth){
     }
     if(q->hits){                                                                                /* is it what a finger on its centre would meet? */
         int inside = c.x >= 0 && c.y >= 0 && c.x < w->w && c.y < w->h, code = 0; void *top = inside ? hit_anything(q, c.x, c.y, &code) : NULL, *me = ref_of(e);
-        truth(t, "canHit", top && me && CFEqual(top, me)); truth(t, "hitVerified", !inside || top || code == E_GONE);
+        int asked = !inside || top || code == E_GONE;
+        truth(t, "canHit", asked ? top && me && CFEqual(top, me) : answers(v[VISIBLE],"boolValue") && SEND(_Bool)(v[VISIBLE], sel_registerName("boolValue"))); truth(t, "hitVerified", asked);
         Point pixel = {c.x * q->scale, c.y * q->scale}; place(t, "hitTestPoint", pixel); place(t, "hitTestPointLogical", c);
         if(top) CFRelease(top);
     }
@@ -187,8 +190,14 @@ static void element(Walk *w, id e, int depth){
 }
 static void show(Walk *w, id e, int depth){
     void *ref = ref_of(e);
-    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(w, ref) || (!pthread_main_np() && pid_of(ref) == getpid())) return;
+    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(w, ref) || pid_of(ref) == getpid()) return;
     add(&w->out, w->shown++ ? "," : "[", 1); element(w, e, depth);
+}
+
+/* Main thread. A question to the whole system could end in our own process. */
+static int ours_on_screen(void){
+    id app = ask(kind("UIApplication"), "sharedApplication");
+    return moc_input_contexts_shown() || !answers(app,"applicationState") || SEND(long)(app, sel_registerName("applicationState")) != 2 /* background */;
 }
 
 /* ---------- one query ---------- */
@@ -199,7 +208,7 @@ static void sample(Walk *w, void *root){
     for(double y = step / 2; y < w->h; y += step) for(double x = step / 2; x < w->w; x += step){
         if(stopped(w) || w->shown >= w->q->max) return;
         void *pool = objc_autoreleasePoolPush(), *found = NULL;
-        if(!ax.hit(root, (float)x, (float)y, &found) && found && (pthread_main_np() || pid_of(found) != getpid())){
+        if(!ax.hit(root, (float)x, (float)y, &found) && found && pid_of(found) != getpid()){
             id e = element_of(found);
             if(utf8(ask(e,"label")) || utf8(ask(e,"value")) || utf8(ask(e,"identifier"))) show(w, e, w->q->depth);
         }
@@ -218,8 +227,9 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
         if(turn) usleep(100000);                                                                /* just started or just switched on: the application needs a moment to load its descriptions */
         void *pool = objc_autoreleasePoolPush();
         if(q->x >= 0){
-            void *found = NULL; code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
-            if(found && (pthread_main_np() || pid_of(found) != getpid())) show(&w, element_of(found), depth);
+            void *found = NULL; if(!root && ours_on_screen()){ code = E_OURS; objc_autoreleasePoolPop(pool); break; }
+            code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
+            if(found && pid_of(found) != getpid()) show(&w, element_of(found), depth);
             if(found) CFRelease(found);
         } else if(q->sample == 2) sample(&w, root);
         else {
@@ -241,7 +251,7 @@ static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap)
     if(w.shown) add(&w.out, "]", 1);
     if(stopped(&w)) why(reason, cap, "đã dừng");
     else if(w.out.failed) why(reason, cap, "không đủ bộ nhớ");
-    else if(!w.shown) why(reason, cap, code ? "ứng dụng không trả lời (AX %d)" : "không có phần tử nào", code);
+    else if(!w.shown) why(reason, cap, code == E_OURS ? "XtouchPR đang hiện trên màn hình" : code ? "ứng dụng không trả lời (AX %d)" : "không có phần tử nào", code);
     else return w.out.s;
     free(w.out.s); return NULL;
 }
@@ -257,7 +267,7 @@ static void job_drop(Job *j){ if(__atomic_sub_fetch(&j->holders, 1, __ATOMIC_ACQ
 static void job_run(void *p){
     Job *j = p; void *pool = objc_autoreleasePoolPush();
     __atomic_store_n(&j->started, 1, __ATOMIC_RELEASE);
-    if(job_over(j)) {} else if(j->point) j->code = ax.hit(ax.system, (float)j->x, (float)j->y, &j->found); else j->text = walk(&j->q, j->turns, j->reason, sizeof j->reason);
+    if(job_over(j)) {} else if(j->point) j->code = ours_on_screen() ? E_OURS : ax.hit(ax.system, (float)j->x, (float)j->y, &j->found); else j->text = walk(&j->q, j->turns, j->reason, sizeof j->reason);
     objc_autoreleasePoolPop(pool);
     dispatch_semaphore_signal(j->done); job_drop(j);
 }
@@ -272,10 +282,10 @@ static int job_wait(Job *j, const MocElementQuery *q){
     __atomic_store_n(&j->over, 1, __ATOMIC_RELEASE); return 0;
 }
 static Job *job(void){ Job *j = calloc(1, sizeof *j); if(j && !(j->done = dispatch_semaphore_create(0))){ free(j); j = NULL; } return j; }
-/* The topmost element at a point in points, of any application, retained. It may be one of ours. */
+/* The topmost element at a point in points, of any other application, retained. */
 static void *hit_anything(const MocElementQuery *q, double x, double y, int *code){
     void *found = NULL;
-    if(pthread_main_np()){ *code = ax.hit(ax.system, (float)x, (float)y, &found); return found; }
+    if(pthread_main_np()){ *code = ours_on_screen() ? E_OURS : ax.hit(ax.system, (float)x, (float)y, &found); return found; }
     Job *j = job(); if(!j) return NULL;
     j->point = 1; j->x = x; j->y = y;
     if(job_wait(j, q)){ found = j->found; *code = j->code; j->found = NULL; }
@@ -321,8 +331,9 @@ void moc_input_elements_recover(const char *marker){
 char *moc_input_elements(const MocElementQuery *q, char *reason, size_t cap){
     if(!ready()){ why(reason, cap, "iOS này không có %s", ax.missing); return NULL; }
     if(!q->pid && q->x < 0){ why(reason, cap, "không rõ ứng dụng"); return NULL; }
+    if(q->pid == getpid()){ why(reason, cap, "tiến trình này phải đọc bằng UIKit"); return NULL; }
     int turns = switch_on(q) ? 40 : q->x >= 0 ? 1 : 3; char *text = NULL;
-    if(pthread_main_np() || (q->pid && q->pid != getpid() && !moc_input_contexts_shown())) text = walk(q, turns, reason, cap);
+    if(pthread_main_np() || (q->pid && !moc_input_contexts_shown())) text = walk(q, turns, reason, cap);
     else for(turns = turns > 3 ? 4 : turns; turns > 0 && !text; turns--){                       /* no sleeping on the main thread: a query that finds nothing is asked again from here */
         Job *j = job(); if(!j){ why(reason, cap, "không đủ bộ nhớ"); break; }
         j->q = *q; j->turns = 1; if(turns > 1){ j->q.children = 0; if(q->sample == 1) j->q.sample = 0; }
