@@ -448,8 +448,8 @@ int moc_host_clear_keychain(char *err, size_t cap){ (void)err; (void)cap; return
 
 /* Lua/moctree.h: deletion of folders has no protection in the engine, as in the original. A test program ends here instead of deleting anything outside the scratch folders of the machine. */
 #include <limits.h>
-void moc_test_fence(const char *target);
-void moc_test_fence(const char *target){
+extern void (*moc_test_fence)(const char *);
+static void test_fence(const char *target){
     char p[PATH_MAX * 2 + 2], dir[PATH_MAX * 3 + 4], root[PATH_MAX + 1], name[PATH_MAX * 2 + 2]; const char *const roots[] = {"/tmp", getenv("TMPDIR")}; size_t n = strlen(target); int ok = 0;
     if(!n) return;                                                             /* an error, nothing is touched */
     if(n < PATH_MAX && strcmp(target, "every process")){
@@ -466,3 +466,4 @@ void moc_test_fence(const char *target){
     if(ok) return;
     fprintf(stderr, "TEST FENCE: refused to touch %s\n", target); fflush(NULL); _exit(97);
 }
+__attribute__((constructor)) static void test_fence_on(void){ moc_test_fence = test_fence; }

@@ -318,6 +318,7 @@ static void answer(uint32_t kind, int64_t r, int e, const void *data, size_t n, 
     Answer a = {MAGIC, (uint32_t)n, h.serial, kind, r, e, fd >= 0};
     if(!h.broken && put(h.line, &a, sizeof a, data, n, fd)) h.broken = 1;
 }
+__attribute__((weak)) int moc_root_system(const char *op, const char *json_in, char **json_out){ (void)op; (void)json_in; *json_out = NULL; return ENOSYS; }
 /* While something runs, whatever arrives means "stop": the application asks one thing at a time. */
 int moc_root_stopping(void){
     if(h.cancelled || h.broken) return 1;
@@ -413,7 +414,7 @@ static void perform(const Ask *k, const char *p, const char *q){
             answer(DONE, e ? -1 : 0, e, t.at, e ? strlen(t.at) : 0, -1); return;
         case MR_CALL: {
             char *out = NULL, op[64] = ""; if(q) op_name(q, op, sizeof op);
-            r = !strcmp(p, "system") && moc_root_system ? moc_root_system(op, q ? q : "{}", &out) : ENOSYS;
+            r = !strcmp(p, "system") ? moc_root_system(op, q ? q : "{}", &out) : ENOSYS;
             for(size_t i = 0, m = out ? strlen(out) : 0; i < m; i += ROOM) answer(PART, 0, 0, out + i, m - i < ROOM ? m - i : ROOM, -1);
             free(out); answer(DONE, r, 0, NULL, 0, -1); return; }
         default: r = -1; errno = ENOSYS;

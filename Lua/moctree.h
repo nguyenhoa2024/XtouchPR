@@ -19,6 +19,6 @@ int moc_tree_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid,
 typedef struct { int64_t size, mtime; uint32_t mode, uid, gid, length; } MocEntry;                  /* length: of the path without the zero byte */
 #define MOC_ENTRY_STEP(length) ((sizeof(MocEntry) + (size_t)(length) + 8) & ~(size_t)7)
 int moc_tree_list(const char *path, int depth, int (*put)(void *, const void *, size_t), void *ctx, MocTree *t);        /* depth 1 = the folder only, 0 = no limit */
-/* Only the test programs define it (tests/hoststub.c): called before a folder is emptied or every process gets a signal; it ends the program when the target is not the test's own. */
-extern void moc_test_fence(const char *path) __attribute__((weak));
+/* NULL in the app. Only the test programs set it (tests/hoststub.c): called before a folder is emptied or every process gets a signal; it ends the program when the target is not the test's own. */
+extern void (*moc_test_fence)(const char *path);
 #endif

@@ -22,8 +22,8 @@ void moc_root_state(MocRootState *out);             /* does not start it */
 
 /* ---- helper side ---- */
 int moc_root_main(void);                            /* the whole life of the helper; returns its exit code */
-/* Implemented by iOS/RootSystem.c; weak, so that this file links without it. `op` is the "op" of json_in. Runs on the only thread that answers: nothing else is served meanwhile. Work that takes
+/* Implemented by iOS/RootSystem.c; RootHelper.c has a weak one for programs without it, which answers ENOSYS. `op` is the "op" of json_in. Runs on the only thread that answers: nothing else is served meanwhile. Work that takes
    longer than 100 ms asks moc_root_stopping() and gives up with ECANCELED. *json_out: malloc or NULL. */
-extern int moc_root_system(const char *op, const char *json_in, char **json_out) __attribute__((weak));
+int moc_root_system(const char *op, const char *json_in, char **json_out);
 int moc_root_stopping(void);                        /* 1: the script was stopped or the application is gone */
 #endif

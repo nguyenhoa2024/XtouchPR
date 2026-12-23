@@ -19,6 +19,7 @@
 #else
 #define NO_LINK_MODE 0                                       /* refused by older systems; the caller has just seen that it is no link */
 #endif
+void (*moc_test_fence)(const char *path);
 enum { BLOCK = 1 << 20 };
 #define FOLDER (O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
 
