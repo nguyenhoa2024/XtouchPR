@@ -1789,9 +1789,21 @@ void luaK_fixline (FuncState *fs, int line) {
 }
 
 
+/*
+** XtouchPR: the array size of a constructor is rounded up to 4 significant bits, as in the instructions of Lua 5.3.
+** '#' of a constructor with 'nil' items depends on it.
+*/
+static int roundasize (int x) {
+  int e = 0;
+  while (x >= 0x10) { x = (x + 1) >> 1; e++; }
+  return x << e;
+}
+
+
 void luaK_settablesize (FuncState *fs, int pc, int ra, int asize, int hsize) {
   Instruction *inst = &fs->f->code[pc];
   int rb = (hsize != 0) ? luaO_ceillog2(hsize) + 1 : 0;  /* hash size */
+  asize = roundasize(asize);
   int extra = asize / (MAXARG_C + 1);  /* higher bits of array size */
   int rc = asize % (MAXARG_C + 1);  /* lower bits of array size */
   int k = (extra > 0);  /* true iff needs extra argument */

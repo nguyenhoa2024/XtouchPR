@@ -12,6 +12,7 @@
 
 #include <ctype.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <locale.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -779,6 +780,30 @@ static int f_flush (lua_State *L) {
 
 
 /*
+** XtouchPR: methods of the original's file handles: number of the descriptor (-1 once closed), process of a pipe (0: none), reads that do not wait.
+*/
+static int f_getfd (lua_State *L) {
+  LStream *p = tolstream(L);
+  lua_pushinteger(L, isclosed(p) ? -1 : fileno(p->f));
+  return 1;
+}
+
+static int f_getpid (lua_State *L) {
+  tolstream(L);
+  lua_pushinteger(L, 0);
+  return 1;
+}
+
+static int f_setnonblock (lua_State *L) {
+  int fd = fileno(tofile(L)), fl;
+  luaL_checktype(L, 2, LUA_TBOOLEAN);
+  fl = fcntl(fd, F_GETFL);
+  lua_pushinteger(L, fl < 0 ? -1 : fcntl(fd, F_SETFL, lua_toboolean(L, 2) ? fl | O_NONBLOCK : fl & ~O_NONBLOCK));
+  return 1;
+}
+
+
+/*
 ** functions for 'io' library
 */
 static const luaL_Reg iolib[] = {
@@ -808,6 +833,9 @@ static const luaL_Reg meth[] = {
   {"seek", f_seek},
   {"close", f_close},
   {"setvbuf", f_setvbuf},
+  {"getfd", f_getfd},
+  {"getpid", f_getpid},
+  {"setnonblock", f_setnonblock},
   {NULL, NULL}
 };
 

@@ -1566,22 +1566,24 @@ char *moc_proc_queue_pop(const char *key, size_t *n){
     return it.p;
 }
 
-/* string.aes128_encrypt/decrypt(dữ liệu, khoá) — AES-128 ECB + PKCS7, khoá = 16 byte đầu (thiếu thì đệm 0).
-   CHẾ ĐỘ/ĐỆM KHOÁ CHƯA XÁC MINH với bản gốc. Host CommonCrypto (iOS); nơi khác -> nil, lý do. */
-extern int moc_host_aes128_ecb(int encrypt, const unsigned char *key16, const unsigned char *in, size_t n,
-                               unsigned char *out, size_t cap, size_t *written) __attribute__((weak));
+/* string.aes128_encrypt/decrypt(data, key): AES in ECB mode with PKCS7 padding, compared with the original on a phone: a key of up to 16 bytes is filled with zeros,
+   a longer one makes AES-192 (up to 24) or AES-256 (what follows byte 32 is ignored). Decryption never fails: a wrong padding stays in the result, bytes after the last whole block come out as zeros.
+   The block cipher is the system's (CryptoHost.swift); elsewhere nil, reason. */
+extern int moc_host_aes_ecb(int encrypt, const unsigned char *key, size_t keylen, const unsigned char *in, size_t n, unsigned char *out) __attribute__((weak));
 static int aes128_str(lua_State *L, int enc){
     size_t n, kn; const char *d = luaL_checklstring(L,1,&n); const char *k = luaL_checklstring(L,2,&kn);
     if(n > 64u*1024u*1024u) return luaL_argerror(L,1,"dữ liệu vượt 64 MiB");
-    if(!moc_host_aes128_ecb){ lua_pushnil(L); lua_pushstring(L,"string.aes128: chỉ có trên iOS (CommonCrypto)"); return 2; }
-    unsigned char key[16] = {0}; memcpy(key, k, kn < 16 ? kn : 16);
+    if(!moc_host_aes_ecb){ lua_pushnil(L); lua_pushstring(L,"string.aes128: chỉ có trên iOS (CommonCrypto)"); return 2; }
+    unsigned char key[32] = {0}; size_t kl = kn <= 16 ? 16 : kn <= 24 ? 24 : 32; memcpy(key, k, kn < kl ? kn : kl);
+    size_t whole = n & ~(size_t)15, w = enc ? whole + 16 : n;
     OwnBox *ob = ownbox_new(L);
-    size_t cap = n + 32; unsigned char *out = (unsigned char*)malloc(cap);
+    unsigned char *out = (unsigned char*)calloc(1, w + 16);
     if(!out) return luaL_error(L,"string.aes128: hết bộ nhớ");
     ob->p = out;
-    size_t w = 0;
-    if(moc_host_aes128_ecb(enc, key, (const unsigned char*)d, n, out, cap, &w) || w > cap){
-        free(out); ob->p = NULL; lua_pushnil(L); lua_pushstring(L, enc ? "string.aes128_encrypt: thất bại" : "string.aes128_decrypt: sai khoá hoặc dữ liệu"); return 2; }
+    if(enc){ memcpy(out, d, n); memset(out + n, (int)(w - n), w - n); }
+    if((enc || whole) && moc_host_aes_ecb(enc, key, kl, enc ? out : (const unsigned char*)d, enc ? w : whole, out)){
+        free(out); ob->p = NULL; lua_pushnil(L); lua_pushstring(L, enc ? "string.aes128_encrypt: thất bại" : "string.aes128_decrypt: thất bại"); return 2; }
+    if(!enc && w && w == whole){ unsigned p = out[w-1], i = 1; if(p >= 1 && p <= 16){ while(i < p && out[w-1-i] == p) i++; if(i == p) w -= p; } }
     ownbox_push(L, ob, w); return 1;
 }
 static int l_str_aes128_encrypt(lua_State *L){ return aes128_str(L,1); }
@@ -4940,12 +4942,12 @@ static int l_utils_random_bytes(lua_State *L){
     luaL_pushresultsize(&B,(size_t)n);
     return 1;
 }
-static int l_utils_gen_uuid(lua_State *L){   /* UUID v4 (RFC 4122) dạng chuỗi 36 ký tự */
+static int l_utils_gen_uuid(lua_State *L){   /* UUID v4 (RFC 4122) dạng chuỗi 36 ký tự, chữ hoa như bản gốc */
     unsigned char b[16];
     moc_host_random(b,sizeof b);
     b[6] = (unsigned char)((b[6] & 0x0f) | 0x40);   /* version 4 */
     b[8] = (unsigned char)((b[8] & 0x3f) | 0x80);   /* variant 10x */
-    static const char *hex = "0123456789abcdef";
+    static const char *hex = "0123456789ABCDEF";
     char out[37]; int o = 0;
     for(int i=0;i<16;i++){
         if(i==4||i==6||i==8||i==10) out[o++]='-';
@@ -5241,16 +5243,17 @@ static const char *SHARED_LUA =
  "  end\n"
  "  local function enc(v, out, depth, seen)\n"
  "    if depth > 64 then error('plist: lồng quá sâu') end\n"
+ "    local ind = ('\\t'):rep(depth) local put = function(x) out[#out+1] = ind..x end\n"      /* the text of the system's writer: one tab for each level */
  "    local wt = wtag(v)\n"
- "    if wt == 'data' then out[#out+1] = '<data>'..utils.base64_encode(v.val)..'</data>' return\n"
- "    elseif wt == 'date' then local d = v.val if type(d) == 'number' then d = os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(d + 978307200)) end out[#out+1] = '<date>'..xesc(d)..'</date>' return\n"
- "    elseif wt == 'uid' then out[#out+1] = '<dict><key>CF$UID</key><integer>'..tostring(v.val)..'</integer></dict>' return end\n"
+ "    if wt == 'data' then put('<data>') local b, w = utils.base64_encode(v.val), math.max(76 - 8 * depth, 16) for i = 1, #b, w do put(b:sub(i, i + w - 1)) end put('</data>') return\n"
+ "    elseif wt == 'date' then local d = v.val if type(d) == 'number' then d = os.date('!%Y-%m-%dT%H:%M:%SZ', math.floor(d + 978307200)) end put('<date>'..xesc(d)..'</date>') return\n"
+ "    elseif wt == 'uid' then put('<dict><key>CF$UID</key><integer>'..tostring(v.val)..'</integer></dict>') return end\n"
  "    local t = type(v)\n"
- "    if t == 'boolean' then out[#out+1] = v and '<true/>' or '<false/>'\n"
+ "    if t == 'boolean' then put(v and '<true/>' or '<false/>')\n"
  "    elseif t == 'number' then\n"
- "      if math.type(v) == 'integer' then out[#out+1] = '<integer>'..tostring(v)..'</integer>'\n"
- "      else out[#out+1] = '<real>'..(v ~= v and 'nan' or v == math.huge and '+infinity' or v == -math.huge and '-infinity' or string.format('%.17g', v))..'</real>' end\n"
- "    elseif t == 'string' then out[#out+1] = '<string>'..xesc(v)..'</string>'\n"
+ "      if math.type(v) == 'integer' then put('<integer>'..tostring(v)..'</integer>')\n"
+ "      else put('<real>'..(v ~= v and 'nan' or v == math.huge and '+infinity' or v == -math.huge and '-infinity' or string.format('%.17g', v))..'</real>') end\n"
+ "    elseif t == 'string' then put('<string>'..xesc(v)..'</string>')\n"
  "    elseif t == 'table' then\n"
  "      if seen[v] then error('plist: tham chiếu vòng') end\n"
  "      seen[v] = true\n"
@@ -5258,11 +5261,12 @@ static const char *SHARED_LUA =
  "      local cnt = 0\n"
  "      for _ in pairs(v) do cnt = cnt + 1 end\n"
  "      if isarr(v, n, cnt) then\n"
- "        out[#out+1] = '<array>'\n"
+ "        if n == 0 then put('<array/>') else put('<array>')\n"
  "        for i = 1, n do enc(v[i], out, depth+1, seen) end\n"
- "        out[#out+1] = '</array>'\n"
+ "        put('</array>') end\n"
+ "      elseif cnt == 0 then put('<dict/>')\n"
  "      else\n"
- "        out[#out+1] = '<dict>'\n"
+ "        put('<dict>')\n"
  "        local keys = {}\n"
  "        for k in pairs(v) do\n"
  "          if type(k) ~= 'string' then error('plist: khoá dict phải là chuỗi') end\n"
@@ -5270,10 +5274,10 @@ static const char *SHARED_LUA =
  "        end\n"
  "        table.sort(keys)\n"
  "        for _, k in ipairs(keys) do\n"
- "          out[#out+1] = '<key>'..xesc(k)..'</key>'\n"
+ "          put('\\t<key>'..xesc(k)..'</key>')\n"
  "          enc(v[k], out, depth+1, seen)\n"
  "        end\n"
- "        out[#out+1] = '</dict>'\n"
+ "        put('</dict>')\n"
  "      end\n"
  "      seen[v] = nil\n"
  "    else error('plist: không hỗ trợ kiểu '..t) end\n"
@@ -5284,10 +5288,10 @@ static const char *SHARED_LUA =
  "      if not ok then return nil, res end\n"
  "      return res\n"
  "    end\n"
- "    local out = {'<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>', '<plist version=\\\"1.0\\\">'}\n"
+ "    local out = {'<?xml version=\\\"1.0\\\" encoding=\\\"UTF-8\\\"?>', '<!DOCTYPE plist PUBLIC \\\"-//Apple//DTD PLIST 1.0//EN\\\" \\\"http://www.apple.com/DTDs/PropertyList-1.0.dtd\\\">', '<plist version=\\\"1.0\\\">'}\n"
  "    local ok, err = pcall(enc, v, out, 0, {})\n"
  "    if not ok then return nil, err end\n"
- "    out[#out+1] = '</plist>'\n"
+ "    out[#out+1] = '</plist>\\n'\n"
  "    return table.concat(out, '\\n')\n"
  "  end\n"
  /* plist.encode_binary — sinh bplist00 THUẦN Lua 5.4 (string.pack/utf8). Hỗ trợ
@@ -5619,7 +5623,7 @@ static const char *PRELUDE =
  "unpack = unpack or table.unpack\n"
  /* Chỉ nạp mã VĂN BẢN: bytecode Lua không được kiểm chứng (có thể làm sập VM) — load/loadfile/dofile ép mode 't'. */
  "do local _load, _loadfile = load, loadfile\n"
- "  function load(chunk, name, mode, ...) if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
+ "  function load(chunk, name, mode, ...) if type(chunk) ~= 'string' and type(chunk) ~= 'function' and type(chunk) ~= 'number' then error(\"bad argument #1 to 'load' (function expected, got \" .. type(chunk) .. ')', 2) end if select('#',...)>0 then return _load(chunk, name, 't', ...) end return _load(chunk, name, 't') end\n"
  "  if _loadfile then\n"
  "    function loadfile(fn, mode, ...) if select('#',...)>0 then return _loadfile(fn, 't', ...) end return _loadfile(fn, 't') end\n"
  "    function dofile(fn) local f, e = loadfile(fn) if not f then error(e, 2) end return f() end\n"
@@ -5745,7 +5749,8 @@ static const char *PRELUDE =
  "end\n"
  /* table.deep_copy: deep copy (shared references and cycles via `seen`); functions/userdata by reference. Metatables are shared with the source so print, dialog(…), key(…) stay callable
     after `local _ENV = table.deep_copy(_ENV)`; __gc (would clean up twice) and __mode (the copy would vanish) are dropped. */
- "function table.deep_copy(t)\n"
+ "function table.deep_copy(...)\n"
+ "  local t = ... if type(t) ~= 'table' then local at = debug.getinfo(2, 'l') error((\"bad argument #1 to %s (table expected, got %s)\"):format(at and at.currentline > 0 and \"field 'deep_copy'\" or \"'table.deep_copy'\", select('#', ...) == 0 and 'no value' or math.type(t) or type(t)), 2) end\n"
  "  local seen = {}\n"
  "  local function cp(x)\n"
  "    if type(x) ~= 'table' then return x end\n"

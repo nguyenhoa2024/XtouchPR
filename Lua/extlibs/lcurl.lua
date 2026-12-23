@@ -463,6 +463,47 @@ Easy.__index = M_
 Easy.__gc = nil
 Easy.__tostring = function(e) return e._closed and 'LcURL Easy (closed)' or 'LcURL Easy' end
 
+-- ---------- multi ----------
+-- The handles are run one after the other, one for each perform(): loops written for libcurl ("until perform() is 0, then info_read()") give the same results, only not at the same time.
+local Multi = {__name = 'LcURL Multi'} Multi.__index = Multi
+local function open(m) if getmetatable(m) ~= Multi then bad(1, 'LcURL Multi expected', 3) end if m._closed then error('LcURL Multi: closed', 3) end return m end
+local function drop(list, e) for i = #list, 1, -1 do if list[i] == e or type(list[i]) == 'table' and list[i].easy == e then table.remove(list, i) end end end
+function Multi:add_handle(e) open(self) alive(e) drop(self._todo, e) self._todo[#self._todo + 1] = e return self end
+function Multi:remove_handle(e) open(self) drop(self._todo, e) drop(self._done, e) return self end
+function Multi:perform()
+  open(self) local e = table.remove(self._todo, 1)
+  if e then
+    local r = table.pack(pcall(M_.perform, e)) if not r[1] and getmetatable(r[2]) ~= Err then error(r[2], 0) end
+    local ok = r[1] and r[2] and true or nil self._done[#self._done + 1] = {easy = e, ok = ok, err = not ok and (r[1] and r[3] or r[2]) or nil}
+  end
+  return #self._todo + 0.0
+end
+function Multi:info_read(remove) open(self) local d = table.remove(self._done, 1) if not d then return 0.0 end if remove then self:remove_handle(d.easy) end return d.easy, d.ok, d.err end
+function Multi:wait() open(self) return 0.0 end
+function Multi:timeout() open(self) return #self._todo > 0 and 0.0 or -1.0 end
+function Multi:setdata(v) self.data = v return self end
+function Multi:getdata() return self.data end
+function Multi:setopt() return open(self) end                          -- limits of connections: nothing to do here
+for _, n in ipairs {'chunk_length_penalty_size', 'content_length_penalty_size', 'max_concurrent_streams', 'max_host_connections', 'max_pipeline_length', 'max_total_connections', 'maxconnects', 'pipelining', 'pipelining_server_bl', 'pipelining_site_bl'} do Multi['setopt_' .. n] = Multi.setopt end
+for _, n in ipairs {'socket_action', 'setopt_socketfunction', 'setopt_timerfunction'} do Multi[n] = function() error('lcurl multi:' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
+function Multi:close() self._todo, self._done, self._closed = {}, {}, true end
+Multi.__tostring = function(m) return m._closed and 'LcURL Multi (closed)' or 'LcURL Multi' end
+function Multi:iperform()                                              -- for data, kind, easy in m:iperform(): "response" (status), "header" (line), "data" (piece), "done" (status) or "error" (object)
+  local q, at = {}, 1 open(self)
+  local function put(v, kind, e) q[#q + 1] = {v, kind, e} end
+  for _, e in ipairs(self._todo) do
+    e:setopt_writefunction(function(s) put(s, 'data', e) return true end)
+    e:setopt_headerfunction(function(s) local code = s:match('^HTTP/%S+ (%d+)') if code then put(math.tointeger(tonumber(code)), 'response', e) end put(s, 'header', e) return true end)
+  end
+  return function()
+    while not q[at] do
+      if #self._todo == 0 then return nil end self:perform()
+      local d = table.remove(self._done) if d.ok then put(d.easy:getinfo_response_code(), 'done', d.easy) else put(d.err, 'error', d.easy) end
+    end
+    local v = q[at] q[at] = nil at = at + 1 return v[1], v[2], v[3]
+  end
+end
+
 -- ---------- module ----------
 -- The other constants of curl.h that the original's module has. The options they belong to are refused by name when this module cannot do them.
 local MORE = [[
@@ -524,7 +565,9 @@ local function module(safe)
     local t = {version = '0.0.0', version_num = 0, host = 'iOS', ssl_version = 'Secure Transport / Network.framework', libz_version = '', protocols = {HTTP = true, HTTPS = true, FTP = true}, features = {SSL = true, LIBZ = true, IPV6 = true}}
     if what == nil then return t end return t[what]
   end
-  for _, n in ipairs {'multi', 'share', 'url', 'init', 'ieasy_options', 'easy_option_by_id', 'easy_option_by_name'} do M[n] = function() error('lcurl.' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
+  function M.multi() return setmetatable({_todo = {}, _done = {}}, Multi) end
+  M.easy_init, M.multi_init = M.easy, M.multi                          -- names of Lua-cURL 2
+  for _, n in ipairs {'share', 'url', 'init', 'ieasy_options', 'easy_option_by_id', 'easy_option_by_name'} do M[n] = function() error('lcurl.' .. n .. ': chưa hỗ trợ trong XtouchPR', 2) end end
   return M
 end
 -- lcurl, curl, cURL: ném đối tượng lỗi; lcurl.safe, curl.safe, cURL.safe: trả nil, lỗi. Bốn tên cùng một tệp.

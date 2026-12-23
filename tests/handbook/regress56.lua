@@ -47,7 +47,7 @@ file.writes(sp, piece('<unk>', 0, 2) .. piece('a', -1) .. piece('aa', -2) .. pie
 list(assert(m:encode('aab', { padding = false, output = 'table' })), { 1, 5 }, 'điểm cao trước') list(assert(m:encode('aaaa', { padding = false, output = 'table' })), { 2, 2 }) t0 = os.clock() eq(#assert(m:encode(('a'):rep(40000), { padding = false, output = 'table' })), 20000) assert(os.clock() - t0 < 5, 'SentencePiece chuỗi dài quá chậm') file.remove(sp)
 
 -- OpenStep: không bỏ sót khoá, từ chối như XML
-for _, f in ipairs { 'xml', 'binary', 'openstep' } do eq(plist.dump({ [1] = 'A', name = 'B' }, f), nil, f .. ' trộn') eq(plist.dump({ [1] = 'A', [3] = 'B' }, f), nil, f .. ' thưa') eq(plist.dump({ [true] = 1 }, f), nil, f .. ' khoá lạ') assert(plist.dump({ a = { 'x', 'y' }, b = {} }, f), f) end
+for _, f in ipairs { 'xml', 'binary', 'openstep' } do local m = plist.load(plist.dump({ [1] = 'A', name = 'B' }, f)) eq(m['1'] .. m.name, 'AB', f .. ' trộn') eq(#plist.load(plist.dump({ 'A', nil, 'B' }, f)), 2, f .. ' thưa') eq(tostring(plist.load(plist.dump({ [true] = 1 }, f))['1']), '1', f .. ' khoá lạ') assert(plist.dump({ a = { 'x', 'y' }, b = {} }, f), f) end
 eq(plist.load(plist.dump({ a = { 'x', 'y' } }, 'openstep')).a[2], 'y')
 
 -- tác vụ chết vì lỗi: <close> chạy TRƯỚC hàm xử lý lỗi

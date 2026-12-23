@@ -35,9 +35,9 @@ eq(#plist.load(shared(10)), 2) t0 = os.clock() eq(plist.load(shared(60)), nil) a
 local deep = {} for _ = 1, 65 do deep = { deep } end assert(plist.load(plist.dump(deep, 'binary')))
 
 -- plist XML: chuỗi không hợp lệ, thẻ đóng sai, dữ liệu thừa, base64 hỏng, ký tự theo mã, CDATA, BOM, số đặc biệt
-for _, s in ipairs { 'a\0b', '\255', '\1', '\xEF\xBF\xBE' } do eq(plist.dump({ a = s }), nil) eq(plist.dump({ [s] = 1 }), nil) end eq(plist.load(plist.dump({ a = 'x\r\ny\t<&>"\'' })).a, 'x\r\ny\t<&>"\'')
+eq(plist.load(plist.dump { 'a\0b', '\255' })[1], 'a b') eq(plist.load(plist.dump { 'a\0b', '\255' })[2], '\255') for _, s in ipairs { '\1', '\xEF\xBF\xBE' } do eq(plist.load(plist.dump({ a = s })).a, s) eq(plist.dump({ [s] = 1 }), nil) end eq(plist.load(plist.dump({ a = 'x\r\ny\t<&>"\'' })).a, 'x\r\ny\t<&>"\'')
 for _, s in ipairs { '<plist><dict/>', '<plist><dict/></plist>xxx', '<plist><dict></array></plist>', '<plist><array></dict></plist>', '<plist><dict/></plist><a/>', '<plist><dict><key>a</key><data>!!!!</data></dict></plist>' } do eq(plist.load(s), nil, s) end
 assert(plist.load('<plist><dict/></plist>\n<!-- hết -->\n')) eq(plist.load('<plist><dict><key>a&#x26;</key><string>&#65;&#x42;&#233;&amp;lt;<![CDATA[<&amp;>]]></string></dict></plist>')['a&'], 'ABé&lt;<&amp;>')
 eq(plist.load('\239\187\191' .. plist.dump({ a = 1 })).a, 1) eq(plist.load(plist.dump({ a = math.huge, b = -math.huge })).b, -math.huge) local z = plist.load(plist.dump({ a = 0 / 0 })).a assert(z ~= z)
-local always = { __index = function() return 'X' end } eq(plist.dump(setmetatable({ [1] = 'A', [3] = 'B' }, always), 'openstep'), nil) eq(plist.load(plist.dump(setmetatable({ 'A', 'B' }, always), 'openstep'))[3], nil)
+local always = { __index = function() return 'X' end } eq(plist.load(plist.dump(setmetatable({ [1] = 'A', [3] = 'B' }, always), 'openstep'))[1], 'A') eq(plist.load(plist.dump(setmetatable({ 'A', 'B' }, always), 'openstep'))[3], nil)
 for _, v in ipairs { false, {} } do assert(not pcall(string.from_hex, v)) end assert(not pcall(string.from_hex, nil)) eq(string.from_hex(12), '\18') eq(string.from_hex('4142'), 'AB') eq(string.from_hex('xx'), nil)

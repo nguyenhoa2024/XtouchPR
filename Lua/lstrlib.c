@@ -872,7 +872,6 @@ static int str_match (lua_State *L) {
 typedef struct GMatchState {
   const char *src;  /* current position */
   const char *p;  /* pattern */
-  const char *lastmatch;  /* end of last match */
   MatchState ms;  /* match state */
 } GMatchState;
 
@@ -884,8 +883,8 @@ static int gmatch_aux (lua_State *L) {
   for (src = gm->src; src <= gm->ms.src_end; src++) {
     const char *e;
     reprepstate(&gm->ms);
-    if ((e = match(&gm->ms, src, gm->p)) != NULL && e != gm->lastmatch) {
-      gm->src = gm->lastmatch = e;
+    if ((e = match(&gm->ms, src, gm->p)) != NULL) {  /* XtouchPR: as Lua 5.3.0, an empty match right after a match counts: "ab,c" has 4 of [^,]* */
+      gm->src = e == src ? e + 1 : e;  /* empty match: go on at the next position */
       return push_captures(&gm->ms, src, e);
     }
   }
@@ -904,7 +903,7 @@ static int gmatch (lua_State *L) {
   if (init > ls)  /* start after string's end? */
     init = ls + 1;  /* avoid overflows in 's + init' */
   prepstate(&gm->ms, L, s, ls, p, lp);
-  gm->src = s + init; gm->p = p; gm->lastmatch = NULL;
+  gm->src = s + init; gm->p = p;
   lua_pushcclosure(L, gmatch_aux, 3);
   return 1;
 }
@@ -985,7 +984,6 @@ static int str_gsub (lua_State *L) {
   size_t srcl, lp;
   const char *src = luaL_checklstring(L, 1, &srcl);  /* subject */
   const char *p = luaL_checklstring(L, 2, &lp);  /* pattern */
-  const char *lastmatch = NULL;  /* end of last match */
   int tr = lua_type(L, 3);  /* replacement type */
   lua_Integer max_s = luaL_optinteger(L, 4, srcl + 1);  /* max replacements */
   int anchor = (*p == '^');
@@ -993,9 +991,9 @@ static int str_gsub (lua_State *L) {
   int changed = 0;  /* change flag */
   MatchState ms;
   luaL_Buffer b;
-  luaL_argexpected(L, tr == LUA_TNUMBER || tr == LUA_TSTRING ||
+  luaL_argcheck(L, tr == LUA_TNUMBER || tr == LUA_TSTRING ||
                    tr == LUA_TFUNCTION || tr == LUA_TTABLE, 3,
-                      "string/function/table");
+                      "string/function/table expected");
   luaL_buffinit(L, &b);
   if (anchor) {
     p++; lp--;  /* skip anchor character */
@@ -1004,11 +1002,12 @@ static int str_gsub (lua_State *L) {
   while (n < max_s) {
     const char *e;
     reprepstate(&ms);  /* (re)prepare state for new match */
-    if ((e = match(&ms, src, p)) != NULL && e != lastmatch) {  /* match? */
+    if ((e = match(&ms, src, p)) != NULL) {  /* match? */
       n++;
       changed = add_value(&ms, &b, src, e, tr) | changed;
-      src = lastmatch = e;
     }
+    if (e != NULL && e > src)  /* XtouchPR: as Lua 5.3.0, also an empty match right after a match is replaced */
+      src = e;
     else if (src < ms.src_end)  /* otherwise, skip one character */
       luaL_addchar(&b, *src++);
     else break;  /* end of subject */
@@ -1132,24 +1131,7 @@ static int lua_number2strx (lua_State *L, char *buff, int sz,
 
 
 /* valid flags in a format specification */
-#if !defined(L_FMTFLAGSF)
-
-/* valid flags for a, A, e, E, f, F, g, and G conversions */
-#define L_FMTFLAGSF	"-+#0 "
-
-/* valid flags for o, x, and X conversions */
-#define L_FMTFLAGSX	"-#0"
-
-/* valid flags for d and i conversions */
-#define L_FMTFLAGSI	"-+0 "
-
-/* valid flags for u conversions */
-#define L_FMTFLAGSU	"-0"
-
-/* valid flags for c, p, and s conversions */
-#define L_FMTFLAGSC	"-"
-
-#endif
+#define L_FMTFLAGS	"-+ #0"
 
 
 /*
@@ -1221,43 +1203,26 @@ static const char *get2digits (const char *s) {
 
 
 /*
-** Check whether a conversion specification is valid. When called,
-** first character in 'form' must be '%' and last character must
-** be a valid conversion specifier. 'flags' are the accepted flags;
-** 'precision' signals whether to accept a precision.
-*/
-static void checkformat (lua_State *L, const char *form, const char *flags,
-                                       int precision) {
-  const char *spec = form + 1;  /* skip '%' */
-  spec += strspn(spec, flags);  /* skip flags */
-  if (*spec != '0') {  /* a width cannot start with '0' */
-    spec = get2digits(spec);  /* skip width */
-    if (*spec == '.' && precision) {
-      spec++;
-      spec = get2digits(spec);  /* skip precision */
-    }
-  }
-  if (!isalpha(uchar(*spec)))  /* did not go to the end? */
-    luaL_error(L, "invalid conversion specification: '%s'", form);
-}
-
-
-/*
 ** Get a conversion specification and copy it to 'form'.
 ** Return the address of its last character.
+** XtouchPR: the rules of Lua 5.3: up to five flags, width and precision of two digits, for every conversion ("%05s" is right).
 */
 static const char *getformat (lua_State *L, const char *strfrmt,
                                             char *form) {
-  /* spans flags, width, and precision ('0' is included as a flag) */
-  size_t len = strspn(strfrmt, L_FMTFLAGSF "123456789.");
-  len++;  /* adds following character (should be the specifier) */
-  /* still needs space for '%', '\0', plus a length modifier */
-  if (len >= MAX_FORMAT - 10)
-    luaL_error(L, "invalid format (too long)");
+  const char *p = strfrmt + strspn(strfrmt, L_FMTFLAGS);  /* skip flags */
+  size_t len;
+  if ((size_t)(p - strfrmt) >= sizeof(L_FMTFLAGS))
+    luaL_error(L, "invalid format (repeated flags)");
+  p = get2digits(p);  /* skip width */
+  if (*p == '.')
+    p = get2digits(p + 1);  /* skip precision */
+  if (isdigit(uchar(*p)))
+    luaL_error(L, "invalid format (width or precision too long)");
+  len = (size_t)(p - strfrmt) + 1;  /* adds following character (should be the specifier) */
   *(form++) = '%';
   memcpy(form, strfrmt, len * sizeof(char));
   *(form + len) = '\0';
-  return strfrmt + len - 1;
+  return p;
 }
 
 
@@ -1280,7 +1245,6 @@ static int str_format (lua_State *L) {
   size_t sfl;
   const char *strfrmt = luaL_checklstring(L, arg, &sfl);
   const char *strfrmt_end = strfrmt+sfl;
-  const char *flags;
   luaL_Buffer b;
   luaL_buffinit(L, &b);
   while (strfrmt < strfrmt_end) {
@@ -1298,27 +1262,17 @@ static int str_format (lua_State *L) {
       strfrmt = getformat(L, strfrmt, form);
       switch (*strfrmt++) {
         case 'c': {
-          checkformat(L, form, L_FMTFLAGSC, 0);
           nb = l_sprintf(buff, maxitem, form, (int)luaL_checkinteger(L, arg));
           break;
         }
-        case 'd': case 'i':
-          flags = L_FMTFLAGSI;
-          goto intcase;
-        case 'u':
-          flags = L_FMTFLAGSU;
-          goto intcase;
-        case 'o': case 'x': case 'X':
-          flags = L_FMTFLAGSX;
-         intcase: {
+        case 'd': case 'i': case 'u':
+        case 'o': case 'x': case 'X': {
           lua_Integer n = luaL_checkinteger(L, arg);
-          checkformat(L, form, flags, 1);
           addlenmod(form, LUA_INTEGER_FRMLEN);
           nb = l_sprintf(buff, maxitem, form, (LUAI_UACINT)n);
           break;
         }
         case 'a': case 'A':
-          checkformat(L, form, L_FMTFLAGSF, 1);
           addlenmod(form, LUA_NUMBER_FRMLEN);
           nb = lua_number2strx(L, buff, maxitem, form,
                                   luaL_checknumber(L, arg));
@@ -1329,14 +1283,12 @@ static int str_format (lua_State *L) {
           /* FALLTHROUGH */
         case 'e': case 'E': case 'g': case 'G': {
           lua_Number n = luaL_checknumber(L, arg);
-          checkformat(L, form, L_FMTFLAGSF, 1);
           addlenmod(form, LUA_NUMBER_FRMLEN);
           nb = l_sprintf(buff, maxitem, form, (LUAI_UACNUMBER)n);
           break;
         }
         case 'p': {
           const void *p = lua_topointer(L, arg);
-          checkformat(L, form, L_FMTFLAGSC, 0);
           if (p == NULL) {  /* avoid calling 'printf' with argument NULL */
             p = "(null)";  /* result */
             form[strlen(form) - 1] = 's';  /* format it as a string */
@@ -1356,8 +1308,6 @@ static int str_format (lua_State *L) {
           if (form[2] == '\0')  /* no modifiers? */
             luaL_addvalue(&b);  /* keep entire string */
           else {
-            luaL_argcheck(L, l == strlen(s), arg, "string contains zeros");
-            checkformat(L, form, L_FMTFLAGSC, 1);
             if (strchr(form, '.') == NULL && l >= 100) {
               /* no precision and string is too long to be formatted */
               luaL_addvalue(&b);  /* keep entire string */
