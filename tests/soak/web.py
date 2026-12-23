@@ -1,8 +1,9 @@
 # web.py <webserver program> [requests]: browsers that stay for hours. Several watch the screen, ask for the state and read the log at the same time; the server must not grow, and must rest when nobody asks.
-import os, sys, threading, time
+import atexit, os, shutil, sys, threading, time
 exe, N = sys.argv[1], int(sys.argv[2]) if len(sys.argv) > 2 else 6000
 os.environ.update(MOCK_CAPTURE_US="3000", GLIBC_TUNABLES="glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0:glibc.malloc.arena_max=2"); sys.argv = ["client.py", exe]; sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "webserver"))
 import client as c
+atexit.register(lambda: (c.srv.kill(), shutil.rmtree(c.base, ignore_errors=True)))
 pid = c.srv.pid; bad = 0
 def fail(what): global bad; bad += 1; print("FAIL " + what)
 def numbers(): return [int(x) for x in c.tell("facts").split()]                                   # bytes in use, from the system, waits, processor time
