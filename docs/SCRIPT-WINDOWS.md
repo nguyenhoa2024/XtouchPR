@@ -32,4 +32,4 @@ iOS không vẽ cửa sổ của ứng dụng đang ở nền. Vì vậy `webvie
 | 24 | UIKit không nhận chạm: điều khiển trực tiếp nút, công tắc, thanh trượt, trang |
 | 25 | Không có bàn phím trên ứng dụng khác: hỏi chữ bằng hộp thoại hệ thống |
 
-`webview.service_state()` (không có ở bản gốc) trả `pid`, lý do lần kết thúc trước, và trong `helper`: nguồn chạm, số sự kiện, bàn phím, cách đặt context.
+`webview.service_state()` (không có ở bản gốc) trả `pid`, lý do lần kết thúc trước, và trong `helper`: nguồn chạm, số sự kiện, bàn phím, cách đặt context, và `screenshot`: lần tự thử lúc khởi động (`seen` = ảnh chụp có cửa sổ, `not possible` = không chụp được nên chưa biết).

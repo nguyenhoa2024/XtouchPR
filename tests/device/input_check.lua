@@ -35,7 +35,7 @@ check('web view above Settings', function() assert(webview.show { html = PAGE, x
 check('the page above Settings hears a touch', function() heard() touch.tap(W // 4, H // 2 + H // 8) sys.msleep(400) local s = heard() return s:find('touchstart') and 'touch' or s:find('click') and 'click only', s end)
 check('a touch beside the page reaches Settings', function() heard() local before = screen.image(W // 2 + 4, 0, W - 1, H - 1) touch.on(W * 3 // 4, H * 3 // 4):move(W * 3 // 4, H // 4):off() sys.msleep(1200) if heard() ~= '' then return false, 'the page took it' end
   local x = before:find_image(screen.image(W // 2 + 4, 0, W - 1, H - 1), 99) return x == -1 or x == nil, 'Settings did not scroll' end)
-say('INFO touches: ' .. json.encode(helper 'touches' or {}) .. ', windows: ' .. tostring(helper 'windows'))
+say('INFO touches: ' .. json.encode(helper 'touches' or {}) .. ', windows: ' .. tostring(helper 'windows') .. ', own test at the start: ' .. tostring(helper 'screenshot'))
 webview.destroy() sys.msleep(300)
 check('the page is gone after destroy', function() local green = near(W // 4, H // 2 + H // 8, 0x00A000) return not green, 'still there' end)
 -- the whole screen, above Settings

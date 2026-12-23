@@ -17,6 +17,8 @@ enum ServiceWindows {
     /// UIKit's contexts do not work here: the layers of the windows go into contexts we make.
     private(set) static var own = false
     private(set) static var problem = ""
+    /// Result of the test at the start, for webview.service_state().
+    private(set) static var tested = "not yet"
 
     static func context(of w: OverlayWindow) -> UInt32 {
         if !own {
@@ -57,7 +59,7 @@ enum ServiceWindows {
         DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + 0.06) {
             let seen = magenta()
             DispatchQueue.main.async {
-                if seen == true || seen == nil { ScriptOverlay.close(w); done(nil); return }
+                if seen != false { tested = seen == nil ? "not possible" : "seen"; ScriptOverlay.close(w); done(nil); return }
                 if turns > 0 { look(w, turns - 1, done); return }
                 if !own { own = true; ScriptOverlay.hide(w); if ScriptOverlay.show(w) { look(w, 5, done); return } }
                 ScriptOverlay.close(w)

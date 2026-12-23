@@ -107,7 +107,7 @@ enum ScriptUIHelper {
         ServiceKeyboard.end()
     }
     private static func state() -> [String: Any] {
-        ["pages": ScriptWeb.count, "boxes": boxes.count, "empty": ScriptOverlay.isEmpty, "touches": ServiceTouch.report(), "windows": ServiceWindows.own ? "layer" : "window",
+        ["pages": ScriptWeb.count, "boxes": boxes.count, "empty": ScriptOverlay.isEmpty, "touches": ServiceTouch.report(), "windows": ServiceWindows.own ? "layer" : "window", "screenshot": ServiceWindows.tested,
          "keyboard": ServiceKeyboard.report, "launched": launched, "screen": [Double(UIScreen.main.bounds.width), Double(UIScreen.main.bounds.height)]]
     }
 
