@@ -45,7 +45,10 @@ check('a button of the page', function() webview.show { html = TOP, x = 0, y = 0
 local before = service().pid
 check('the page scrolls', function() touch.on(W // 2, H * 3 // 4):move(W // 2, H // 4):off() sys.msleep(900) local s, why = webview.eval('window.scrollY') if not s then return false, 'no page: ' .. tostring(why) end local y = tonumber(s) or 0 webview.eval('window.scrollTo(0,0)') return y > 50 and y .. ' points', y end)
 check('the process lives on after scrolling', function() local v = service() return v.pid == before, ('%s, then %s, last end: %s'):format(tostring(before), tostring(v.pid), tostring(v.reason)) end)
-check('a field of the page asks for text', function() sys.msleep(300) touch.tap(120 * K, 320 * K) sys.msleep(1800) local k = helper 'keyboard' or {} local field, why = webview.eval('document.activeElement.id') webview.eval('document.activeElement.blur()') if not field then return false, 'no page: ' .. tostring(why) end return field == 'i' and (k.visible and 'keyboard' or (k.prompts or 0) > 0 and 'dialog of the system'), 'focus ' .. tostring(field) .. ' ' .. json.encode(k) end)
+check('a field of the page asks for text', function()
+  sys.msleep(300) local was = (helper 'keyboard' or {}).prompts or 0 webview.eval('n=0;document.getElementById("i").oninput=function(){n=7};1') touch.tap(120 * K, 320 * K) sys.msleep(1800)
+  local k = helper 'keyboard' or {} if k.visible then webview.eval('document.activeElement.blur()') return 'keyboard' end if (k.prompts or 0) <= was then return false, 'nobody asks ' .. json.encode(k) end
+  sys.input_text('abc') sys.msleep(700) key.press('RETURN') sys.msleep(1200) local got = webview.eval('document.getElementById("i").value') sys.dismiss_alerts() return got == 'abc' and 'a dialog of the system, the text arrives', 'a dialog, but the field holds "' .. tostring(got) .. '"' end)
 webview.destroy() sys.msleep(300)
 check('Settings is untouched below', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
 check('message box above Settings', function() local t = sys.mtime() thread.dispatch(function() sys.msleep(1200) touch.tap(W // 2, math.floor((H / K + 20) / 2 + 40) * K) end) local b = sys.alert('XXTouch', 6, 'Check', 'OK') t = sys.mtime() - t return b == 0 and t < 4000 and t .. ' ms', ('button %s after %d ms'):format(tostring(b), t) end)

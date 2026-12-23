@@ -182,7 +182,7 @@ enum ServiceKeyboard {
         let center = NotificationCenter.default
         center.addObserver(forName: UIResponder.keyboardWillShowNotification, object: nil, queue: .main) { _ in visible = true; DispatchQueue.main.async(execute: host) }
         center.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { _ in visible = true; host() }
-        center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in end() }
+        center.addObserver(forName: UIResponder.keyboardDidHideNotification, object: nil, queue: .main) { _ in hidden() }
         center.addObserver(forName: UITextField.textDidBeginEditingNotification, object: nil, queue: .main) { note in
             guard let field = note.object as? UITextField else { return }
             later { if field.isFirstResponder, field.window != nil { ask(field) } }
@@ -200,11 +200,12 @@ enum ServiceKeyboard {
         }
         if !hosted.isEmpty { works = true }
     }
-    static func end() {
+    static func end() { hidden(); closed() }
+    /// The keyboard also hides when our windows make room for the dialog that asks instead of it: the question goes on.
+    private static func hidden() {
         visible = false
         for h in hosted { _ = moc_input_context_hide(h.context) }
         hosted = []
-        closed()
     }
     /// A window went away: the question for one of its fields with it.
     static func closed() { asking?.set(); asking = nil }
@@ -242,15 +243,15 @@ enum ServiceKeyboard {
     /// A finger has left a page: did it choose a field?
     static func asked(by page: WKWebView) {
         later {
-            page.evaluateJavaScript("(function(){var e=document.activeElement;if(!e||!(e.tagName=='TEXTAREA'||e.tagName=='INPUT'&&/^(text|search|tel|url|email|password|number)$/.test(e.type)))return null;return [e.placeholder||e.name||'',e.type=='password'?'':e.value]})()") { value, _ in
+            page.evaluateJavaScript("(function(){var e=document.activeElement;if(!e||!(e.tagName=='TEXTAREA'||e.tagName=='INPUT'&&/^(text|search|tel|url|email|password|number)$/.test(e.type)))return null;window.__xtouch_field=e;return [e.placeholder||e.name||'',e.type=='password'?'':e.value]})()") { value, _ in
                 guard let v = value as? [String], v.count == 2, !works, asking == nil else { return }
                 prompt(v[0].isEmpty ? tr("Script yêu cầu nhập") : v[0], v[1], v[0]) { typed in fill(page, typed) }
             }
         }
     }
     private static func fill(_ page: WKWebView, _ typed: String?) {
-        guard let typed, let data = try? JSONSerialization.data(withJSONObject: [typed]) else { page.evaluateJavaScript("document.activeElement&&document.activeElement.blur()"); return }
-        page.evaluateJavaScript("(function(t){var e=document.activeElement;if(!e)return;e.value=t;['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))});e.blur()})(\(String(decoding: data, as: UTF8.self))[0])")
+        guard let typed, let data = try? JSONSerialization.data(withJSONObject: [typed]) else { page.evaluateJavaScript("(function(){var e=window.__xtouch_field||document.activeElement;window.__xtouch_field=null;if(e)e.blur()})()"); return }
+        page.evaluateJavaScript("(function(t){var e=window.__xtouch_field||document.activeElement;window.__xtouch_field=null;if(!e)return;e.value=t;['input','change'].forEach(function(n){e.dispatchEvent(new Event(n,{bubbles:true}))});e.blur()})(\(String(decoding: data, as: UTF8.self))[0])")
     }
 }
 
