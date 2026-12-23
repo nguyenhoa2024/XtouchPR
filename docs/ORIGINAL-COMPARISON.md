@@ -52,11 +52,37 @@ app, sys, http, others
 
 ## Stays different
 - Chunks compiled by Lua 5.3 (luac, string.dump of the original): refused, "version mismatch". A converter of 5.3 bytecode would be needed (some 300 lines).
-- The jailbreak (RootHide) hides TrollStore, Filza, Sileo, RootHide and VietSpoof from XtouchPR, in LaunchServices and in the file system: app.bundles() lacks them, bundle_path is nil.
+- The jailbreak (RootHide) hides TrollStore, Filza, Sileo, RootHide and VietSpoof from XtouchPR. Since the second round they are listed, named and located through the home screen; data_path, group_info, idfv and files inside them stay out of reach.
 - Uncaught error in a script or task: the original stays "running" with the error until it is recycled; ours ends with the error.
 - deviceIsLock() is 1 in the original while the phone is unlocked (ours 0); used_memory is about 0 in the original for running applications (ours real MB); alert timeouts below 1 s never end in the original; bids_for_pid is {} there: ours gives the useful answer.
 - coroutine.yield() costs 300-1000 ms in the original, 10 ms here. device.volume(category) of the original is not offered (ours ignores the argument).
 - 5.4 extras stay: `<const>`, `<close>`, coroutine.close, `%p`, utf8.char above 0x10FFFF. for loops up to math.maxinteger end here (endless there). Error lines of calls written over several lines name the line of the call (original: first line of the expression).
+
+## (c) fixed in work/csys, engine part checked on the PC, native calls tried on the phone from Lua (module objc/ffi), NOT yet as an installed build
+- app.bundles still gave 144 names with 90 services (95 lines, cy4/cy4c): the filter asked the class of LSApplicationProxy for "appTags"; only the object answers. The same mistake left the version of installed
+  applications empty, so app.install without `force` never compared versions; now it does and refuses the same or an older one, as documented.
+- TrollStore, Filza, Sileo, RootHide, VietSpoof: added from the home screen's own list. 54 of the original's 55 names; the last is com.apple.AuthenticationServicesUI, a service.
+- `if x==1then`, `return 5or 6`, `x=5y=6`: a syntax error in ours, valid in the original (minified scripts). Found by comparing number spellings, not in the recorded lines.
+- group_info {} for applications outside /Applications without a container (my first rule was too wide); icon for unknown identifiers (chained image.load_data failed); app.open_url(number)
+- thread.notify woke a sleeping task, in the original it has no visible effect; set_daemon, register_event, unregister_event, wait, dispatch, timer_start, sys.sleep: argument messages; "input.lua:280:", "system.lua:394:" in front of messages
+- device.volume("Ringtone"), sys.zeversion (gave 0.12), sys.permstr_to_mode(number), io.lines gave four results, module json2, require of a file with a syntax error, numbers as module names
+- sys.mkdir_p on an existing file or a read-only volume, file.zip/unzip, ftp.cmd, os.restart, sys.alert, sys.toast: words of the original; C functions called through pcall are named ("sys.realpath", not "?")
+
+## (b) stays different
+- cy3b/cy3: thread.timer_start with a third argument that is no function stops the script in the original too (there already at `true`, which ours keeps for scripts of XtouchPR 0.11: milliseconds, repeat).
+- unregister_event, close of webviews, set_brightness, reset_idle... answer true where the original answers nothing; reasons as a second result.
+- waits and events: the original looks every 300 ms, ours at once. thread.wait(id, 0.05) takes 50 ms.
+- find_image with an almost flat picture (fn5, fn6): 54 against 56, equal scores up to float noise; measured by cscr. OCR engines tesseract/paddle (fn7): ours always uses Vision.
+- been_require is true from the first line in the original (sent through /spawn); ours follows the handbook, whose guard `if been_require then return end` would end every script otherwise.
+- string.format("%s", text with a zero byte) is cut at the zero in the original when shorter than 100 bytes; ours keeps it. `%q` takes nil and booleans.
+- deviceIsLock() 1 while unlocked, used_memory about 0, bids_for_pid {}, PATH of the jailbreak, UserInfo of errors shorter, header values that are numbers are sent, chunk size of http.download is kept.
+- module secureview (four functions around views of the system) is missing. Chunks compiled by Lua 5.3: refused.
+
+## (a) not comparable
+Clock and dates, front application, order of hashes in json and in request bodies, addresses, free text of OCR, answer of is_running, coroutine timing, files that the test itself had made (/private/var/no/x in cy11).
+
+## New checks on the PC against Lua 5.3.1
+30,000 random expressions: 13 kinds of difference, all `%q` with nil/boolean or `%s` with a zero byte. 40,000 random patterns with find, match, gmatch, gsub: none.
 
 
 # Pictures, screen, input
@@ -84,13 +110,59 @@ app, sys, http, others
 ## Stays different, and why
 - ocr_text with "eng", {} or engine tesseract: the original runs Tesseract (garbage on Vietnamese), ours Vision. `downscale` of find_image: ours gives the exact pixel, the original the reduced one.
 - Order among equal scores: the original depends on float noise, ours takes the first from the top. draw_image(img, x, y) with numbers works in ours, is ignored there. threshold > 100 keeps XtouchPR's older meaning.
-- Off by one or two levels: Lab, lanczos4, image:resize (Core Graphics), circles; fit_ellipse of a degenerate set; Tesseract's per-letter boxes.
+- Off by one or two levels: image:resize (Core Graphics), Lab back to colours, circles; fit_ellipse of a degenerate set; Tesseract's per-letter boxes.
 - Wrong types raise an error in the original's coreml/onnxruntime, ours returns nil, reason.
 - The original dies on screen.capture2 (capture3 not tried on its own), cv.reduce(m, 0, "sum") and min_max_loc of a colour matrix; ours answers.
 
 ## Speed (PC, 750 x 1334, against 0.11's search)
 Templates found at 95: mostly 20-45 ms (was 37-270), a nearly white noisy one 180 (was 160). Absent text: about equal (85-230). find_all in photographs or on an even colour: up to 1.6 times slower, a one-colour template with find_all 23 -> 90 ms.
 
+## Added after the merge: tests/cvmat against the real OpenCV
+191 cases, all compared, 0 differences except Lab -> colours (1 level in 3 of 100 bytes). Bytes now use OpenCV's own arithmetic in every colour conversion, resize (linear, cubic, lanczos4), warp, get_rect_sub_pix,
+gaussian_blur, pyr_up/down, add_weighted, equalize_hist; 31 of 33 tolerances of the suite are gone. All matrices recorded on the phone (cs17 to cs20) come out equal as well.
+
+# Second round (0.12 on the phone against the recorded answers; branch work/cscr)
+
+486 lines of the original (36 scripts cs*, ocrs, ocrt) were not given by 0.12. Counted by program and by reading; the split between (a) and (b) is approximate.
+- **(a) not comparable, about 50**: clock in the status bar (cs10), addresses (cs13), order of a hash (cs28, cs24 det), times (ocrs), screen that has changed (cs14 isc, cs33), order of JSON keys (ocrt).
+- **(c) real, about 135**: 129 lines now equal in the host engine, the rest (rectangles, translation) only on the phone.
+- **(b) accepted, about 300**: reasons below.
+
+About 30 more scripts (cs35 to cs66) were written for this round, because the second look found functions whose results had never been compared.
+
+## OCR, find_image on the real device
+Apple's engine: text, boxes and confidences equal to the last digit. find_image: places and scores equal except in the 6th to 8th digit; places of EQUAL score come in another order. image.cv matrices equal except float noise.
+With engine apple the original pays no attention to white_list and black_list ("Hello 123" with a list of digits stays "Hello 123"); ours does the same.
+
+## Errors of ours found in this round
+- **Regression of 0.12**: tostring() of a coreml array gave another text than 0.11 and the original.
+- min_area_rect gave the angle in RADIANS while box_points takes degrees: box_points(min_area_rect(c)) was wrong. min_enclosing_circle gave (centre, radius), the original one table { center =, radius = }.
+- dm_ocr(dict, { sim = 80 }): the table was ignored, only exact matches were found. nms, nms_threshold added; overlap up to a fifth is allowed. remove(line with its line end) is false.
+- cv_to_shapes, cv_find_shapes, cv_find_polygon, cv_compare_image worked by rules of our own; now by the measured ones (all recorded coordinates equal). cv_find_polygon takes { min_side_length, max_side_length, min_area, max_area }.
+- image.cv: gray with 14 bits as in OpenCV 3.4 (one of 400 pixels was off by one, which moved borders); order of contours and hulls; thick lines and circles pixel by pixel; colours are { red, green, blue }; draw_contours takes one contour.
+- detect_rectangles: default minimum ratio and the cropped area; translation of pictures of two sizes.
+- coreml / onnxruntime: decoders, masks, db_postprocess, trackers, tokenizers had never been compared and did not match: class numbers from 0, masks as sparse tables, option names, words of raised errors.
+
+## Speed on the phone, original | 0.12, ms
+full OCR 1418 | 1345, OCR of a row 529 | 525, find_color absent 37 | 8.5, found 7.5 | 8.3, find_image 40x40 found 229 | 57, 120x40 found 414 | 44, 120x40 absent 415 | 148, 40x20 absent 233 | 57, get_color 4.86 | 4.78, screen.image 10.3 | 7.4.
+Slower than the original: OCR level fast 47 | 75, find_image with downscale 0.5 86 | 108, binaryzation 5.2 | 9.0, png_data 19 | 27.
+
+## Stays different, and why
+- ocr_text without an engine: the original runs Tesseract, ours Vision (better text, other boxes). downscale: ours gives the exact pixel. Order of equal scores: the original's depends on float noise.
+- More lenient: arguments that the original refuses are taken (tables for sizes and points, missing kernel, numbers as colour, find_image(picture, 90)). Extra results, extra fields (line, sim), reasons after nil.
+- Words of some argument errors: is_colors, find_color, image(x), rotate_xy, touch ids, destroyed pictures, tostring of a dictionary ("matrix_dict (n ...)").
+- draw_image(img, x, y) works in ours. resize_copy with 0 is an error in ours. image:resize is off by one level (Core Graphics). put_text and get_text_size use a system font, not OpenCV's stroke fonts.
+- dm_ocr with a similarity below about 20, or nms = false with a similarity around 50: more places than the original. Its way to pick them could not be found out; 80 and above is equal.
+- intersect_convex_convex of two shapes that do not touch: the original answers one point at 3.4e38, ours nothing. fit_ellipse of a degenerate set.
+- apple_register_translation of two pictures of DIFFERENT size: 7 of 17 trials equal, most others off by one pixel; the exact rule is open. Same size: equal.
+- coreml: negative axes, -1 in reshape, tables as tensors are taken; seeds of sample_logits; 7th digit of db_postprocess.
+
+## Never compared, not checked
+- Running a CoreML or ONNX model: there is no model file on the phone or here; copy_from_bytes.
+- The fixes of this round are NOT on the phone (0.12 is). Only the options for detect_rectangles were tried there by hand. After the next build: image_check.lua (its checks detect_rectangles, shapes, dm_ocr options fail on 0.12 and should pass), then recmp.sh for cs*.
+
+## Checks
+hb.sh, tc.sh OK after the last merge (ac99850), darwin.sh OK before it (that merge changed no C file); tests/cvmat with the real OpenCV 4.5.4: 209 cases OK (points, order, drawing); dictionary, imgops and mdlua C suites OK. 455 answers of the original added to tests/compat/observed_cs.lua.
 
 # Programs of the built-in shell
 
@@ -110,4 +182,26 @@ Extended attributes, BSD flags, priorities and kernel messages of what belongs t
 ## Seen, not touched (other files)
 - printf turns the byte \001 into a backslash. `cat /dev/urandom` gives nothing. mkdir makes 0775 instead of 0777 before the umask. PWD keeps the value of the process after cd. `time ( … )` is a syntax error. uname -p prints nothing (the original: arm).
 - diff prints one hunk from the first to the last difference; `hunks` in std_more.lua finds the changes as GNU diff does and could serve it.
+
+
+# Shell language
+
+## Files
+- `Lua/compat/std_lang.lua` tokenizer, recursive descent parser, expansion, arithmetic, patterns, redirections, tree executor, pipelines, jobs. Replaces the text based parser.
+- `Lua/compat/std_builtins.lua` echo printf test read cd set export local declare getopts trap kill wait alias type command ..., and the lookup of commands (`which`, `/usr/bin/<name>`).
+- `Lua/compat/std_sed.lua`, `std_grep.lua` rewritten; `std_regex.c` own matcher (GNU BRE/ERE, a part of Perl's), needed because Apple's regcomp has no `\+ \| \w` in basic expressions.
+- `Lua/compat/std_shell.lua` keeps the programs. New parts are listed in `std.c` ("lang", "builtins", "grep"); everything else is globbed.
+- `tests/shell_compare.py` (harness), `tests/shell_cases.txt` (2167 fixed cases), `tests/shell_random.py` (generators), `tests/compat/std_shell.lua` (engine suite, extended).
+
+## Works (compared with dash 0.5.11, bash 5.1, GNU sed 4.8, GNU grep 3.7)
+Everything in the task list for dash, sed and grep. The five points of the coordinator (which/command -v/type, full paths, `[ -x ]`, exit code 127, names of std_more).
+
+## Partial or different on purpose
+- bash: about 0.5 % of random bash scripts differ: the prefix `environment:` in messages inside functions, side effects of here-strings of external commands, `[)` in `arr=( )`.
+  Not there: coproc, fc, complete, declare -n, body in `type f`, job control. `>( )` runs its commands after the command has ended.
+- With `sh`, `[[ ]]`, `(( ))`, `let`, `source`, `<<<`, `&>`, `set -o pipefail` work although dash refuses them (the released version had that, the suite asks for it).
+- One process: background jobs take turns with the shell (run until they sleep); at the end they get 10 s. `$!` starts at 100001. `ulimit` only shows. `set -v` prints nothing.
+- sed: no `e`; `--posix` only partly. grep: `--color` never colours, `-T` widths simplified, `-r` in alphabetical order.
+- Known rest: in GNU `^`/`$` in the middle of an expression also match at a newline inside the text; ours only with M.
+- Not tried on a phone.
 
