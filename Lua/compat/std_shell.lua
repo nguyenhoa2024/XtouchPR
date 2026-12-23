@@ -260,7 +260,7 @@ C.wc=function(_,argv,input,out,err)
 end
 for _,name in ipairs{"tr","grep","egrep","fgrep","sed","cut","awk","tar","rev","tac","base64","stat","pgrep","pidof","curl","wget","fold","nl","strings","xxd","od","hexdump","cksum","gzip","gunzip"} do
   C[name]=function(...)
-    N.part(({awk=true,sed=true,tar=true})[name] and name or "filters")(C,N,opts,each_input,lines,tick,left)
+    N.part(({awk=true,sed=true,tar=true})[name] and name or "filters")(C,N,opts,each_input,lines,tick,left,L)
     return C[name](...)
   end
 end

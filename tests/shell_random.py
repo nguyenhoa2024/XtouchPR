@@ -184,6 +184,72 @@ def expansion(r):                                                        # one w
     return "sh", "\n".join(t)
 
 
+def pattern(r, ere, depth=2, newline=False):                              # a regular expression GNU sed and grep understand
+    out = ""
+    for _ in range(r.randint(1, 3)):
+        k = r.randint(0, 15)
+        if k < 6: a = r.choice("aabbcd1")
+        elif k == 6: a = "."
+        elif k < 9: a = r.choice(["[ab]", "[^a]", "[a-c]", "[[:digit:]]", "[^[:alpha:]]", "[]a]", "[a-]", "[[:space:]b]", "[[:upper:]]"])
+        elif k == 9: a = r.choice(["\\w", "\\W", "\\s", "\\S", "\\."])
+        elif k == 10 and depth == 2: out += r.choice(["\\b", "\\<", "\\>", "\\B", "$" if ere else "\\b", "^" if ere else "\\<"]); continue
+        elif k < 13 and depth > 0: a = (("(%s|%s)" if ere else "\\(%s\\|%s\\)") if r.random() < .5 else ("(%s%s)" if ere else "\\(%s%s\\)")) % (pattern(r, ere, depth - 1), r.choice(["", pattern(r, ere, 0)]))
+        elif k == 13 and newline: a = "\\n"
+        else: a = r.choice(["a", "b", " ", ":"])
+        if r.random() < .35: a += r.choice(["*", "*", "+", "?", "{2}", "{1,2}", "{0,1}", "{2,}", "{,2}"] if ere else ["*", "*", "\\+", "\\?", "\\{2\\}", "\\{1,2\\}", "\\{2,\\}"])
+        out += a
+    return out
+
+
+LINES = ["aa", "bb", "a2 b1", "cc", "end", "abab", "", "a b c", "Aa1", "x:y", " ab", "b  a", "aaa.bbb", "12", "a_b", "d", "ABC abc", "\\t|", "a-a"]
+
+
+def source(r): return "printf " + shlex.quote("\n".join(l.replace("\\", "\\\\") for l in r.choices(LINES, k=r.randint(1, 7))) + r.choice(["\\n", "\\n", "\\n", ""]))
+
+
+def sed(r):
+    ere = r.random() < .5
+    def rx(n=False):
+        p = pattern(r, ere, newline=n)
+        if r.random() < .15: p = "^" + p
+        if r.random() < .15: p += "$"
+        return p.replace("/", "")
+    def address():
+        k = r.randint(0, 11)
+        return "" if k < 5 else r.choice(["1", "2", "3", "$", "1~2", "0~2", "2~3"]) if k < 8 else "/%s/%s" % (rx(), r.choice(["", "", "I"])) if k == 8 else "%s,%s" % (r.choice(["1", "2", "3", "/%s/" % rx()]), r.choice(["2", "3", "$", "+1", "+2", "~2", "/%s/" % rx()])) if k < 11 else "0,/%s/" % rx()
+    def command(d):
+        a = address() + r.choice(["", "", "", "!"])
+        if a.startswith("0,") and a.endswith("!"): a = a[:-1]
+        k = r.randint(0, 27)
+        if k < 9: return "%ss/%s/%s/%s" % (a, rx(True), "".join(r.choice(["x", "&", "<&>", "", "\\n", "[", "\\u&", "\\U&\\E", "\\l&", "\\&", "\\L", "\\E", "-", "\\t"]) for _ in range(r.randint(0, 3))), r.choice(["", "", "g", "2", "p", "gp", "I", "2g", "Mg", "gI"]))
+        if k == 9: return a + "y/abc1/xyz\\n/"
+        if k < 20: return a + r.choice("ddpppPDNNnnhHgGxx=l")
+        if k == 20 and "," not in a: return a + r.choice(["q", "Q", "q3", "Q2"])
+        if k == 21: return a + r.choice(["a", "i", "c"]) + r.choice([" new", "\\  new", "\\\ntwo\\\nlines", " a\\tb"]) + "\n"
+        if k == 22 and d > 0: return a + "{" + ";".join(command(d - 1) for _ in range(r.randint(1, 3))) + "\n}"
+        if k == 23: return a + r.choice(["t", "T", "b"]) + r.choice(["", "e"])
+        if k == 24: return a + r.choice(["r f", "R f", "w o", "W o"]) + "\n"
+        return a + r.choice("pdz=")
+    script = "".join(command(1) + r.choice([";", "\n"]) for _ in range(r.randint(1, 4))) + ":e"
+    tail = r.choice(["", "", "", " | cat -A"])
+    if r.random() < .15:
+        return "sh", "%s > f; printf 'r1\\nr2' > g; sed %s%s%s f g; cat f; [ -f o ] && cat o" % (source(r), r.choice(["", "-n ", "-s ", "-i "]), "-E " if ere else "", shlex.quote(script))
+    return "sh", "printf 'r1\\nr2' > f; %s | sed %s%s%s%s; [ -f o ] && cat o" % (source(r), r.choice(["", "", "-n "]), "-E " if ere else "", shlex.quote(script), tail)
+
+
+def grep(r):
+    kind = r.choice(["", "", "-E ", "-E ", "-F "])
+    def rx():
+        if kind == "-F ": return r.choice(["a", "ab", "b", " ", "a b", "", "1", "aa", "b1", ".", "A"])
+        p = pattern(r, kind == "-E ")
+        return ("^" if r.random() < .15 else "") + p + ("$" if r.random() < .15 else "")
+    flags = "".join(r.sample(["-i ", "-v ", "-n ", "-c ", "-o ", "-w ", "-x ", "-b ", "-h ", "-H ", "-l ", "-L ", "-q ", "-s ", "-m1 ", "-m 2 ", "-A1 ", "-B1 ", "-C1 ", "-A 2 ", "--color=never "], r.choice([0, 1, 1, 2, 2, 3])))
+    pats = shlex.quote(rx()) if r.random() < .8 else "-e %s -e %s" % (shlex.quote(rx()), shlex.quote(rx())) if r.random() < .6 else shlex.quote(rx() + "\n" + rx())
+    if pats.startswith("'-") or pats.startswith("-") and not pats.startswith("-e"): pats = "-e " + pats
+    if r.random() < .3: return "sh", "%s > f; %s > g; grep %s%s%s%s; echo $?" % (source(r), source(r), kind, flags, pats, r.choice([" f g", " f", " f nofile", " - f < g"]))
+    return "sh", "%s | grep %s%s%s; echo $?" % (source(r), kind, flags, pats)
+
+
 BROKEN = ["if", "then", "else", "elif", "fi", "for i in a b", "do", "done", "while true", "until false", "case a in", "a)", "esac", ";;", "{", "}", "(", ")", "echo a", "echo b", "|", "||", "&&", ";", "&", "!", "\n", "f()", "x=1", ">f", "<f", "\"", "'", "`", "$(", "$((", "))", "${x", "}", "#", "\\", "in", "true", "<<E", "\nE\n", ">&2", "2>&1", "<>f", ">|f", "$x"]
 
 
@@ -191,7 +257,7 @@ def broken(r):                                                           # mostl
     return "sh", " ".join(r.choice(BROKEN) for _ in range(r.randint(1, 8)))
 
 
-SUITES = {"words": (words, 20000), "expansion": (expansion, 6000), "structure": (structure, 6000), "traced": (traced, 2000), "broken": (broken, 6000)}
+SUITES = {"words": (words, 20000), "expansion": (expansion, 6000), "structure": (structure, 6000), "traced": (traced, 2000), "broken": (broken, 6000), "sed": (sed, 12000), "grep": (grep, 12000)}
 
 
 def make(name, seed, count):

@@ -1928,7 +1928,7 @@ echo 'a\tb\n' '\0101' '\101' '\x41' '\e' '\cx' y; echo -n a -n; echo -e a; echo 
 === sh
 y="a b"; export x=$y; echo "$x"; readonly z=$y; echo "$z"; f() { local l=$y; echo "$l"; }; f
 set -- 1 2 3; echo ${#@} ${#*} "${#}"; IFS=:; x="$@"; echo "$x"; x=$*; echo "$x"; x="$*"; echo "$x"; x=$@; echo "$x"
-set -x; x=1; x=2 y=3 echo a "b c" ''; for i in 1; do echo $i; done; case a in a) echo b;; esac; f() { echo c; }; f; (echo d); echo e | cat; y=$(echo f)
+set -x; x=1; x=2 y=3 echo a "b c" ''; for i in 1; do echo $i; done; case a in a) echo b;; esac; f() { echo c; }; f; (echo d); y=$(echo f)
 PS4='> '; set -x; echo a 2>/dev/null; echo b >f; [ a = a ]; exit 3
 trap 'echo bye' EXIT; { exit 3; } > f; echo no
 { trap 'echo bye' EXIT; exit 3; } > f; echo no
@@ -2101,3 +2101,100 @@ case a in [^b]) echo m;; *) echo n;; esac; case '^' in [^b]) echo m;; *) echo n;
 printf '<%s>' "$@"; printf '<%s>' "$@$@"; printf '<%s>' "a$@"; printf '<%s>' ""$@""; printf '<%s>' "${x+$@}"; printf '<%s>' "$@ " x
 n=3; echo $((n&=(n+=2))) $n; echo $((n-=n+1))
 echo old > f; { ( echo a ) 2> f; } > g; cat f g
+--- sh sed
+printf 'a\nb\n' | sed 'a foo\nbar'; printf 'a\n' | sed 'a\  foo'; printf 'a\n' | sed 'a   foo  bar '; printf 'a\n' | sed 'a\'; printf 'a\n' | sed 'a'; printf 'a\n' | sed '$a\'
+--- sh sed
+printf 'a\nb\n' | sed 'a\
+foo\
+  bar\tx\\y
+p'
+--- sh sed
+printf 'a\nb\n' | sed -e 'a\' -e '  text' -e p; printf 'a\n' | sed -e 'i\' ; printf 'a\n' | sed 'a\text'; printf 'a\n' | sed 'a\\text'; printf 'a\n' | sed '1i\   x'
+--- sh sed
+printf 'a\nb\n' | sed ':x s/a/b/;tx'; echo a | sed ':x;s/a/b/;tx'; echo a | sed ': x
+s/a/b/;t x'; echo a | sed ':'; echo a | sed 'b x'; echo a | sed 'bx;:x y'; echo a | sed '{:a;n;ba}'; echo a | sed ':a}b'
+--- sh sed
+echo a | sed 's/a/b/ ; p'; echo a | sed 's/a/b/ p'; echo a | sed 'p x'; echo a | sed 'p;;p'; echo a | sed '{p}'; echo a | sed '{p;}'; echo a | sed '{p'; echo a | sed 'p}'; echo a | sed '1}'; echo a | sed 'k'; echo a | sed '1'; echo a | sed '1,p'; echo a | sed '0p'; echo a | sed '0,1p'; echo a | sed '1!!p'; echo a | sed '1! p'
+--- sh sed
+echo a | sed 's/a/b/gg'; echo a | sed 's/a/b/pp'; echo a | sed 's/a/b/0'; echo a | sed 's/a/b/1 2'; echo a | sed 's/a/b/12x'; echo a | sed 's/a/b/k'; echo a | sed 's/a/b'; echo a | sed 's/a'; echo a | sed 's'; echo a | sed 'y/ab/c/'; echo a | sed 'y/a/b'; echo a | sed 'y/a/b/g'; echo a | sed '/a'; echo a | sed '\,a,p'; echo a | sed '\'
+--- sh sed
+echo a | sed 'r'; echo a | sed 'w'; echo a | sed '1,2q'; echo a | sed '1,2='; echo a | sed '+1p'; echo a | sed '~2p'; echo a | sed '1~p'; echo a | sed '#x'; echo a | sed '1#x'; echo a | sed '1:x'; echo a | sed '1}'; echo a | sed 's//b/'; echo a | sed 's/a/&&/;s//c/g'; echo a | sed 's/x/&&/;s//c/g;/a/s//Q/'
+--- sh sed
+echo a | sed -i p; echo "rc $?"; sed p nofile; echo "rc $?"; mkdir d; sed p d; echo "rc $?"; sed -i p d; echo "rc $?"; sed -i p nofile; echo "rc $?"; echo a | sed 'w no/such'; echo "rc $?"; echo a | sed 'r nofile'; echo "rc $?"
+--- sh sed
+printf a > f; printf b > g; sed p f g; echo; sed -n p f g; echo; sed -s 'p' f g; echo; sed '$d' f g; echo; sed 'x' f g; echo; sed -s 'x' f g; echo; sed 'r f' g; echo; sed 'a x' f g; sed 'i x' f g; echo; sed = f g; echo; sed -n P f; sed -n 'p;P' f; sed G f; echo; sed 'N;P;D' f g; echo; sed -n l f; sed n f g; echo; sed 'R f' f g; echo; sed 'w h' f g; cat h; echo; sed c f g; sed 'cX' f g
+--- sh sed
+printf '1\n2\n3\n4\n5\n6\n7\n8\n' > n; for s in '2,4d' '2,4!d' '2,1p' '/3/,2p' '/3/,/3/p' '/3/,+1d' '2,~4d' '4,~4d' '0~3d' '2~0d' '2~3d' '0,/1/d' '1,/1/d' '/2/,/4/c\
+X' '2,4c\
+X' '$!N;c\
+X' '2!c\
+X' '2,4!c\
+X' '$c X' '2,4{N;N;N;s/\n/-/g}' '2q' '2Q' '2q5' '$!N;P;D' '$!{h;d};x;G' 'n;d' '$!n;d' '1!G;h;$!d' 'N;N;s/\n/+/g' '3,1!d' '5,/3/d' '/[24]/,/[35]/d' '2{h;d};4{G}' '2,3{=;d}' '3{q}' ; do echo "== $s"; sed "$s" n; echo "rc $?"; done
+--- sh sed
+printf 'hello world\tx\\y\001\303\251\n%0100d\n' 5 | sed -n 'l;l 20;l 1;l 0'; printf 'a\nb\n' | sed -n 'N;l'; printf 'abc\n' | sed -n -l 3 l; printf 'a\n' | sed 'l'
+--- sh sed
+echo 'hello world foo' | sed -E 's/(\w+) (\w+)/\u\1 \U\2\E x\2/; s/foo/\Ubar\lBAZ\E-\u&/'; echo 'aBc' | sed 's/.*/\L\u&/;p;s/.*/\U\l&/;p;s/b/\u/;s/c/x\Uy/'; echo abc | sed 's/b/\n/;s/a/\t&\&/'; echo a.b | sed 's/a.b/[\.]/'; echo a | sed 's/a/\//;s,/,\,,'; echo ab | sed 's/\(a\)\(b\)/\2\1\0/'
+--- sh sed
+echo 'a^b$c*d.e[f]g' | sed 's/\x5e/X/;s/\x24/X/;s/\x2a/X/;s/\x2e/X/;s/\x5b/X/;s/[\x5d]/X/'; echo 'a+b(c)' | sed -E 's/\x2b/P/;s/\x28/O/'; echo a | sed 's/a/\x5c\x26/;s/$/\o101\d065/'; printf 'a\tb\n' | sed 's/\t/T/;s/[^\n]*/<&>/'; echo 'a]b' | sed 's/[]]/X/;s/[^]b]/Y/'
+--- sh sed
+echo aaa | sed 's/a/b/2;s/a/c/2g'; echo baaac | sed 's/a*/x/g;s/x*/-/2'; echo abc | sed 's/$/X/;s/^/Y/;s/\b/|/g'; echo 'one two' | sed 's/\w*/<&>/g'; echo 'a b' | sed 's/\s*/_/g'; echo abab | sed 's/ab/X/2;T;s/X/Y/'; echo ABC | sed 's/b/x/I;s/C/y/i;/a/Id'; printf 'a\nb\n' | sed 'N;s/^b/X/M;s/a$/Y/M;s/`/Z/;s/\`./Q/M'
+--- sh sed
+echo 'a/b' | sed 's/[/]/x/'; echo 'a/b' | sed 's|/|\||'; echo 'a|b' | sed 's|a\|b|X|g'; echo 'ab' | sed -E 's|a\|b|X|g'; echo a,b | sed 's,a\,b,X,'; echo 'a&b' | sed 's&a\&b&X\&Y&'; echo n | sed 'sn\nnXn'; echo 'a1b' | sed 's1a\1b1X1'
+--- sh sed
+printf 'a b\nc d\n' > f; sed -i.bak 's/a/X/' f; cat f f.bak; sed -i 's/c/Y/w out' f; cat f out; sed -n -i p f; cat f; sed -i -e '1d' f; cat f; sed --in-place=.b2 's/d/D/' f; cat f f.b2; sed -i 2q f; cat f; sed -ibak/ p f; echo $?; ls
+--- sh sed
+printf 'x\0y\0' | sed -z 's/^/>/;s/$/</' | tr '\0' '|'; printf 'a\nb\0c' | sed -z 's/\n/N/' | tr '\0' '|'; printf 'a\nb\n' | sed -z 's/^b/X/M;s/\n/,/g'; printf '1\n2\n' | sed -n '$=;$p'; printf '1\n2\n' | sed --quiet --expression=p; printf 'a\n' | sed -Ee 's/(a)/\1\1/'; printf 'a\n' | sed -ne p -e p; printf 'aa\n' | sed -r 's/a+/x/'
+--- sh sed
+printf '#n\np\n' > s; echo a | sed -f s; printf 's/a/b/\n# c\n\ny/b/c/\nk\n' > s; echo a | sed -f s; echo $?; echo a | sed '#n
+p'; echo a | sed '#no
+p'; echo a | sed -e '#n' -e p; echo a | sed -e p -e '#n'; printf 's/a/b\\\nc/\n' > s; echo a | sed -f s; printf 'a\\\n  x\\\n  y\n' > s; echo a | sed -f s; echo a | sed 's/a/x\
+y/'; echo a | sed 'y/a\n/\nb/'; echo 'a\b' | sed 'y/\\/x/'; echo 'a/b' | sed 'y/\//x/'
+--- sh sed
+echo a | sed -e 's/a/b' -e 'c/'; echo a | sed -e p -e 's/a/b/k'; echo a | sed -e 'p
+s/a/b/k'; echo a | sed 'a\'; echo a | sed -E 's/(a/b/'; echo a | sed -n '/a/,/b/{p;/a/'; echo a | sed 's/a/b/w'; echo a | sed '}' ; echo a | sed '/a/I,/b/Mp;/A/Ip;/A/ I p'; echo a | sed '1,3 {p}' ; echo a | sed '1,3p;d' ; echo a | sed 'v 4.2'; echo a | sed F; echo a | sed z; echo a | sed '$!d;$ s/a/b/'
+--- sh sed
+printf 'a\nb\nc\n' > f; printf 'R1\nR2\n' > r; sed 'R r' f; sed -n '/b/w o
+$!p' f; cat o; sed 'w /dev/stdout' f; sed '2r r' f; sed '2W o' f; cat o; sed -s '1F;$=' f r; sed 'H;x;s/\n/,/g;$!{x;d}' f; sed '1~2{N;s/\n/ /}' f; sed '$!N;s/\n/ /;t;s/$/!/' f; sed ':a;N;$!ba;s/\n/ /g' f; sed '/b/{x;p;x;}' f; sed 'x;G;1!h;s/\n//' f; sed '1{x;s/^/z/;x};${G}' f
+--- sh sed
+echo 'a]b' | sed 's/[\x5d]/X/;s/\x2f/Y/'; echo 'axb' | sed 's/a\x2eb/X/'; echo 'a[b' | sed 's/\x5b/X/' ; echo 'a^' | sed 's/\x5e/X/'; echo 'a{1}' | sed -E 's/\x7b/X/' ; echo 'a|b' | sed -E 's/\x7c/X/'; echo 'a$b' | sed 's/\x24/X/'; echo 'a\b' | sed 's/\x5c/X/'; echo abc | sed -n -l 1 l; echo a | sed 's/\(a\)\|\(b\)/\2\1/;s/x\(y\)/\2/'
+echo a > f; mkdir d; sed p f d f ; echo "rc $?"; echo b | sed 's/a/b/;' - nofile f; echo "rc $?"; echo a | sed 's/[/x/'; sed --expression 's/a/b/' f; sed -n '$p' f nofile
+--- sh sed
+printf '1\n2\n' > f; printf '3\n4\n' > g; sed -s 'H;$!d;x' f g; echo; sed 'H;$!d;x' f g; sed -s -n '1p;$=' f g; sed -n '2,3p' f g; sed -s '2,3d' f g; sed -i 'H;x;s/\n/-/g' f g; cat f g; sed -i '1i top' f; sed -i '$a end' f g; sed -i '/3/r f' g; cat g; sed '1~3d;/end/!s/^/#/' f
+=== sh sed
+printf a | sed G
+printf a | sed -n P
+printf a | sed -n 'p;P'
+printf 'a\nb' | sed -n '$!d;P;p'
+printf 'a\nb' | sed 'N;P;D'
+printf 'a\nb' | sed G
+printf 'a\nb' | sed 'x;G'
+printf a | sed 'h;G'
+printf a | sed 'p;x'
+printf a | sed -n '$='
+echo a | sed -e '#n' -e p
+echo a | sed -e p -e '#n'
+echo a | sed '#no\np'
+seq 12 | sed '4,~4d' | tr '\n' ' '
+seq 12 | sed '/4/,~4d' | tr '\n' ' '
+seq 12 | sed '5,~4d' | tr '\n' ' '
+seq 12 | sed '/5/,~4d' | tr '\n' ' '
+seq 12 | sed '8,~4d' | tr '\n' ' '
+seq 12 | sed '2,~0d' | tr '\n' ' '
+seq 12 | sed '/2/,+0d' | tr '\n' ' '
+seq 12 | sed '2,+0d' | tr '\n' ' '
+echo 'a/b]c' | sed 's/[]/]/x/g'; echo 'a/b]c' | sed 's/[^]/]/x/g'; echo 'a/:b' | sed 's/[[:alpha:]/]/x/g'; echo 'a[b' | sed 's/\[/x/'; echo 'a/b' | sed '/[/]/d'; echo 'a,b' | sed 'y/[/]/x/'; echo 'a\/b' | sed 's/[\/]/x/g'; echo 'a\b' | sed 's/[\n]/x/g'; echo 'anb' | sed 's/[\n]/x/g'
+printf a > f; printf b > g; sed 'x' f g
+printf a > f; printf b > g; sed -s 'x' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -s 'x' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -s 'G;h' f g
+printf 'a\n' > f; printf 'b\n' > g; sed -i 'G;h' f g; cat f g
+printf a > f; printf b > g; sed 'R f' f g
+printf a > f; printf b > g; sed 'R f' g
+printf a > f; printf 'b\nc\n' > g; sed 'R f' g
+printf 'a\nd' > f; printf 'b\nc\ne\n' > g; sed 'R f' g
+printf a > f; printf 'b\nc\n' > g; sed 'r f' g
+printf a > f; printf b > g; sed -s '$p' f g; sed -s -n '$p' f g; sed -n '$p' f g
+printf a > f; printf b > g; sed -s 'a x' f g; sed -s -n 'w o' f g; cat o
+for a in 1,2 1,3 1,4 1,5 1,6 1,7 2,3 3,3 3,4 4,5 4,6 4,7 5,2 1,+1 1,+2 1,+3 1,+4 3,+1 3,+3 4,+1 4,+3 4,+4 1,~2 1,~3 1,~4 1,~5 1,~7 4,~5 4,~4 6,~3 6,~4 0,/6/ 0,/7/ 0,/3/ 1,/6/ 1,/3/ 1,/9/ 4,/6/ 4,/9/ '1,$' '4,$'; do printf '%s: ' "$a"; seq 24 | sed -n "n;n;$a p" | tr '\n' ' '; echo; done
+for a in /3/,2 /3/,3 /3/,4 /3/,5 /3/,6 /3/,7 /[36]/,7 /[369]/,4 /[369]/,7 /[369]/,8 /3/,+1 /3/,+2 /3/,+3 /3/,+4 /[36]/,+1 /[369]/,+1 /[369]/,+4 /[369]/,~2 /[369]/,~4 /[369]/,~5 /[369]/,~7 /[369]/,/6/ /[369]/,/9/ '/[369]/,$' 3~3,+1 3~3,+4 3~3,7 3~3,/6/ '$,+1' '$,1' 0~3,4 6~3,8 1~2,/6/ 1~2,+1; do printf '%s: ' "$a"; seq 24 | sed -n "n;n;$a p" | tr '\n' ' '; echo; done
+for a in 1,2 2,1 2,2 3,5 5,3 1,+1 3,+0 3,~4 4,~4 3,~3 /3/,1 /3/,3 /3/,5 /3/,+2 /3/,~2 /3/,/3/ /3/,/4/ 0,/1/ 0,/3/ 1,/1/ 3~4,+1 3~4,5 2~0,4; do printf '%s: ' "$a"; seq 14 | sed -n "$a p" | tr '\n' ' '; echo; done

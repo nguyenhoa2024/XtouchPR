@@ -2,7 +2,7 @@
    system: regcomp of Apple's libc knows neither \+ \? \| \w \b nor back references in extended expressions.
    A pattern becomes an NFA. Without back references a DFA built on demand finds the leftmost longest match in linear time, then one walk along the NFA fills in the groups. Back references and
    Perl's syntax (grep -P: the usual part of it) are searched by backtracking with a limit of steps.
-   N.shell_regex(pattern, extended, icase, newline, dialect) -> function | nil, message; dialect: nil sed, "grep", "perl".
+   N.shell_regex(pattern, extended, icase, newline, dialect) -> function, number of groups | nil, message; dialect: nil sed, "grep", "perl".
    The function: (text [, first [, how]]) -> first, last, group 1, … | nothing. how: 1 positions only; 2 true | false; 3 / 4 the last position of the shortest / longest match that begins exactly at first. */
 #include "compat.h"
 #include <ctype.h>
@@ -123,6 +123,7 @@ static int bracket(Parser *p) {                                       /* at "[" 
     static const char *const open = "Unmatched [, [^, [:, [., or [=";
     const u8 *s = p->s + 1, *e = p->e, *all = p->s; Set set = {{0}}; int invert = 0, first = 1, r = p->r->perl;
     if (s < e && *s == '^') { invert = 1; s++; }
+    if (s >= e && !r) { p->error = "Invalid regular expression"; return 0; }
     for (;; first = 0) {
         if (s >= e) { p->error = r ? "missing terminating ] for character class" : open; return 0; }
         int c = *s, lo;
@@ -535,5 +536,5 @@ int moc_std_regex(lua_State *L) {
         else if (x->t == MATCH || x->t == ASSERT || x->t == BACKREF || x->t == LOOK || x->t == KEEP) r->empty = 1;
         else { PUSH(x->out); if (x->t == ALT) PUSH(x->out2); }
     }
-    lua_pushcclosure(L, regex_find, 1); return 1;
+    lua_pushcclosure(L, regex_find, 1); lua_pushinteger(L, r->groups); return 2;
 }
