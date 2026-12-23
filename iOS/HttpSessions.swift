@@ -29,13 +29,16 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func start(_ q: URLRequest, _ r: HttpReceiver) {
         lock.lock()
         receiver = r; request = q; answered = false; reused = false; cancelled = false
-        if used && ProcessInfo.processInfo.systemUptime - quiet > 3 { freshConnection() }        // servers close a kept connection after some seconds: do not run into that
+        // Servers close a kept connection after some seconds: do not run into that. What changes something on the server never takes a kept one: it could not be sent again (see below).
+        if used && (!Self.repeatable(q) || ProcessInfo.processInfo.systemUptime - quiet > 3) { freshConnection() }
         used = true
         let t = session.dataTask(with: q)
         current = t
         lock.unlock()
         t.resume()
     }
+    /// Asking twice does no harm. A POST sent twice could be two orders.
+    private static func repeatable(_ q: URLRequest) -> Bool { ["GET", "HEAD"].contains((q.httpMethod ?? "GET").uppercased()) }
     private func freshConnection() {
         #if canImport(Darwin)
         session.flush(completionHandler: {})
@@ -64,7 +67,7 @@ final class HttpSession: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         lock.lock()
         // The server closed the kept connection just when it was used again and has not answered: once more on a new one, as browsers do.
-        if reused, !answered, !cancelled, (error as NSError?)?.code == NSURLErrorNetworkConnectionLost, let q = request {
+        if reused, !answered, !cancelled, (error as NSError?)?.code == NSURLErrorNetworkConnectionLost, let q = request, Self.repeatable(q) {
             reused = false
             freshConnection()
             let t = session.dataTask(with: q)
