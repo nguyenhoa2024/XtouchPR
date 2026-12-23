@@ -30,7 +30,7 @@ static const char *folder(void) {
 }
 static int make_folder(void) {
     char p[PATH_ROOM]; snprintf(p, sizeof p, "%s", folder());
-    for (char *s = p + 1;; s++) if (*s == '/' || !*s) { char c = *s; *s = 0; if (mkdir(p, 0700) && errno != EEXIST) return errno; if (!c) return 0; *s = c; }
+    for (char *s = p + 1;; s++) if (*s == '/' || !*s) { char c = *s; *s = 0; if (mkdir(p, 0700) && access(p, F_OK)) return errno; if (!c) return 0; *s = c; }
 }
 static int label_ok(const char *s) {
     size_t n = s ? strlen(s) : 0; if (!n || n > LABEL_MAX || *s == '.') return 0;
@@ -172,6 +172,7 @@ static int wait_end(sigset_t *set) {
     for (int i = 0; i < 150; i++) { if (waitpid(job.pid, &s, WNOHANG) == job.pid) break; nap(20); }
     kill(-job.pid, SIGKILL); waitpid(job.pid, &s, 0); return 0;
 }
+static void nothing(int s) { (void)s; }
 int moc_job_main(const char *label) {
     char p[PATH_ROOM], text[256], self[PATH_ROOM]; if (!label_ok(label)) return EINVAL;
     snprintf(job.label, sizeof job.label, "%s", label); umask(022);
@@ -179,7 +180,7 @@ int moc_job_main(const char *label) {
     for (int i = 0; flock(lock, LOCK_EX | LOCK_NB); i++) { if (i == 25) return EEXIST; nap(20); }      /* somebody who only looks holds it for a moment */
     snprintf(text, sizeof text, "%d\n", (int)getpid()); size_t n = strlen(text); boot_session(text + n, sizeof text - n);
     if (ftruncate(lock, 0) || write(lock, text, strlen(text)) < 0) return errno;
-    sigset_t set; sigemptyset(&set); sigaddset(&set, SIGTERM); sigaddset(&set, SIGCHLD); sigprocmask(SIG_BLOCK, &set, NULL); signal(SIGHUP, SIG_IGN); signal(SIGPIPE, SIG_IGN);
+    sigset_t set; sigemptyset(&set); sigaddset(&set, SIGTERM); sigaddset(&set, SIGCHLD); sigprocmask(SIG_BLOCK, &set, NULL); signal(SIGHUP, SIG_IGN); signal(SIGPIPE, SIG_IGN); signal(SIGCHLD, nothing);      /* Darwin forgets a blocked signal whose action is to be ignored */
     path_of(p, label, "json"); char *json = read_file(p), **argv = mj_list(json, "argv", 0), **env = mj_list(json, "env", 1), *cwd = mj_text(json, "cwd"), *out = mj_text(json, "stdout"), *err = mj_text(json, "stderr"), *keep = mj_text(json, "keep");
     double pause = mj_number(json, "throttle", THROTTLE); if (!(pause >= 1)) pause = 1;
 #ifdef MOC_ROOT_TEST

@@ -79,7 +79,7 @@ int moc_rs_spawn(char *const argv[], char *const env[], const char *cwd, const i
 #endif
     for (int i = 0; i < 3 && !e; i++) e = fds[i] >= 0 ? posix_spawn_file_actions_adddup2(&files, fds[i], i) : posix_spawn_file_actions_addopen(&files, i, "/dev/null", i ? O_WRONLY : O_RDONLY, 0);
     int (*into)(posix_spawn_file_actions_t *, const char *); *(void **)&into = dlsym(RTLD_DEFAULT, "posix_spawn_file_actions_addchdir_np");
-    if (!e && cwd && into) e = into(&files, cwd);
+    if (!e && cwd) e = into ? into(&files, cwd) : strcmp(cwd, "/") ? ENOTSUP : 0;
 #if defined(__APPLE__)
     if (!e && persona) {                                                          /* com.apple.private.persona-mgmt */
         int (*set)(posix_spawnattr_t *, uid_t, uint32_t), (*user)(posix_spawnattr_t *, uid_t), (*group)(posix_spawnattr_t *, uid_t);
