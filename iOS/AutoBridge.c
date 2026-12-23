@@ -306,6 +306,14 @@ static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
 #define IMG_RUN_BUDGET (128u*1024u*1024u)
 static size_t g_img_native_bytes = 0;
+/* Pixels, matrices and tensors lie outside Lua's memory and give its collector no reason to run: a loop with screen.image() kept up to 128 MiB of dropped pictures, one with matrices 192 MiB.
+   So 24 MiB of them count as a step of the collector, and every third time as a whole collection, because a step does not look at old objects. What grew must be on the stack already. */
+void moc_native_grew(lua_State *L, size_t n){
+    static size_t fresh; static unsigned steps; if((fresh += n) < 24u*1024u*1024u) return;
+    int kb = (int)(fresh >> 10); fresh = 0;
+    if(lua_gc(L, LUA_GCISRUNNING) != 1) return;                             /* inside a finalizer, or stopped by the script */
+    if(++steps % 3) lua_gc(L, LUA_GCSTEP, kb); else lua_gc(L, LUA_GCCOLLECT);
+}
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
 typedef struct { size_t used, cap; } Mem;
@@ -3573,7 +3581,7 @@ static unsigned char* img_create(lua_State *L, int w, int h){
         if(g_img_native_bytes + n > IMG_RUN_BUDGET) return NULL;   /* vẫn vượt ngân sách tổng */
     }
     im->rgba = (unsigned char*)malloc(n ? n : 1);
-    if(im->rgba){ im->accounted = n; g_img_native_bytes += n; }
+    if(im->rgba){ im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n); }
     return im->rgba;
 }
 /* Kiểm w,h hợp lệ và tổng byte trong trần. Trả 0 nếu OK, !=0 nếu không (đã đẩy nil,err). */
@@ -3609,7 +3617,7 @@ static int l_screen_image(lua_State *L){                                    /* s
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) lua_gc(L,LUA_GCCOLLECT,0);
         if(g_img_native_bytes+n>IMG_RUN_BUDGET) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
         if(!gFrame) return luaL_error(L,"screen.image: khung đã thay đổi");
-        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; gFrame=NULL; free_frame(); return 1;
+        im->w=gFW; im->h=gFH; im->rgba=gFrame; im->accounted=n; im->opaque=1; g_img_native_bytes+=n; moc_native_grew(L,n); gFrame=NULL; free_frame(); return 1;
     }
     unsigned char *dst=img_create(L,w,h);
     if(!dst) return luaL_error(L,"screen.image: hết bộ nhớ hoặc vượt ngân sách ảnh");
@@ -3664,7 +3672,7 @@ static int l_image_load_file(lua_State *L){
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){                    /* chốt chặn (lẽ ra limit đã bảo đảm) */
         free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2;
     }
-    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n;
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
     return 1;   /* userdata ở đỉnh */
 }
 static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ảnh (giải mã PNG/JPEG từ bộ nhớ) */
@@ -3686,7 +3694,7 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     }
     size_t n = (size_t)w * (size_t)h * 4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 extern int moc_host_render_styled(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
@@ -3721,7 +3729,7 @@ static int l_image_new_text(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image.new_text_image: kích thước không hợp lệ"); return 2; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 /* Điểm ảnh cho host: mọi bộ mã hoá và bộ nhớ tạm của iOS nhận màu ĐÃ nhân alpha. *tmp: bản tạm phải free (NULL = dùng thẳng ảnh). */
@@ -3758,7 +3766,7 @@ static int l_clip_get_image(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); return 1; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"clipboard.get_image: vượt ngân sách bộ nhớ ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 static int l_clip_set_image(lua_State *L){   /* clipboard.set_image(img) → bool */
@@ -4308,7 +4316,7 @@ static int cv_fill_owned(lua_State *L, Img *im, int w, int h, unsigned char *rgb
         lua_gc(L, LUA_GCCOLLECT, 0);
         if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"cv: vượt ngân sách bộ nhớ ảnh"); return 2; }
     }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n;
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n);
     if(alpha && alpha->rgba && alpha->w==w && alpha->h==h){ for(size_t i=3;i<n;i+=4) rgba[i]=alpha->rgba[i]; px_unmultiply(rgba,w,h); im->white_fg=alpha->white_fg; }
     return 1;
 }
@@ -4995,7 +5003,7 @@ static int l_utils_qr_encode(lua_State *L){
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: kích thước không hợp lệ"); return 2; }
     size_t n=(size_t)w*(size_t)h*4u;
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ free(rgba); lua_pushnil(L); lua_pushstring(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
-    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
+    im->w=w; im->h=h; im->rgba=rgba; im->accounted=n; g_img_native_bytes += n; moc_native_grew(L,n); px_unmultiply(rgba,w,h);
     return 1;
 }
 /* (JSON: mảng {family, given, phones[], emails[]}) -> true | false, lỗi */
@@ -5019,7 +5027,7 @@ static int l_hb_qr(lua_State *L){
     if(g_img_native_bytes + n > IMG_RUN_BUDGET){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
     Img *im = img_new(L);
     unsigned char *px = (unsigned char*)calloc(1,n); if(!px) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
-    im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n;
+    im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
     int off = shade >> 24 ? (size / w + 2) / 4 : 0;
 #define QR_DARK(x,y) ((x) >= 0 && (y) >= 0 && m[((size_t)((long long)(y)*w/size)*(size_t)w + (size_t)((long long)(x)*w/size))*4u] < 128)
     for(int y=0;y<size;y++) for(int x=0;x<size;x++){
