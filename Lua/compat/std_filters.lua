@@ -93,48 +93,78 @@ for _,name in ipairs{'rev','tac'} do
   end
 end
 C.grep=function(_,argv,input,out,err)
-  local pats,args={}, {'grep'}
+  local pats,args,explicit={}, {'grep'},false
   local i=2
   while argv[i] do
-    if argv[i]=='--' then for j=i,#argv do args[#args+1]=argv[j] end break end
-    local pat=argv[i]:match('^%-e(.*)')
-    if pat then
+    local v=argv[i]
+    if v=='--' then for j=i,#argv do args[#args+1]=argv[j] end break end
+    local flags,key,pat=v:match('^%-([iEFPabchHlnLoqrsRvwxyz]*)([ef])(.*)$')
+    if key then
+      if flags~='' then args[#args+1]='-'..flags end
       if pat=='' then i=i+1 pat=argv[i] end
       if not pat then return 2 end
-      pats[#pats+1]=pat
-    else args[#args+1]=argv[i] end
+      explicit=true
+      if key=='f' then
+        local data=file.reads(pat)
+        if not data then err('grep: '..pat..': No such file or directory\n') return 2 end
+        for _,line in ipairs(lines(data)) do pats[#pats+1]=line end
+      else
+        for _,line in ipairs(lines(pat..'\n')) do pats[#pats+1]=line end
+      end
+    else args[#args+1]=v end
     i=i+1
   end
-  local f,a=opts(args,{e=true,m=true,A=true,B=true,C=true})
-  if #pats>0 then f.e=pats[1] end
+  local f,a=opts(args,{m=true,A=true,B=true,C=true,num='C'})
+  if not explicit then
+    local pat=table.remove(a,1)
+    if not pat then return 2 end
+    pats=lines(pat..'\n')
+  end
+  if f.s then err=function() end end
+  local delim=f.z and '\0' or '\n'
+  local fnmatch=require('posix.fnmatch').fnmatch
+  local function matches(pattern,name)
+    return pattern and fnmatch(pattern,name)==0
+  end
   if f.r or f.R then
     local paths={}
-    local function visit(path)
+    local seen={}
+    local function visit(path,root)
       tick()
       local mode=lfs.symlinkattributes(path,'mode')
+      local name=path:match('[^/]+$') or path
+      if mode=='link' and (root or f.R) then mode=lfs.attributes(path,'mode') end
       if mode=='directory' then
+        if matches(f['exclude-dir'],name) then return end
+        local info=lfs.attributes(path)
+        local id=info.dev..':'..info.ino
+        if seen[id] then return end
+        seen[id]=true
         f.H=true
         local names={}
         for n in lfs.dir(path) do if n~='.' and n~='..' then names[#names+1]=n end end
         table.sort(names)
         for _,n in ipairs(names) do visit(path=='.' and n or path..'/'..n) end
-      elseif mode~='link' then paths[#paths+1]=path end
+        seen[id]=nil
+      elseif mode~='link' and not matches(f.exclude,name) and (not f.include or matches(f.include,name)) then paths[#paths+1]=path end
     end
-    if not f.e then f.e=table.remove(a,1) end
     if #a==0 then a[1]='.' end
-    for _,path in ipairs(a) do visit(path) end
+    for _,path in ipairs(a) do visit(path,true) end
     a=paths
     if #a==0 then return 1 end
   end
-  local pat=f.e or table.remove(a,1)
-  if not pat then return 2 end
-  if #pats==0 then pats[1]=pat end
   local regex={}
   for j,p in ipairs(pats) do
     if f.F then
       local text=f.i and p:lower() or p
       regex[j]=function(s,i) return s:find(text,i,true) end
-    else regex[j]=N.shell_regex(p,f.E,f.i) end
+    else
+      if f.P then p=p:gsub('\\([dDsSwW])',{d='[0-9]',D='[^0-9]',s='[[:space:]]',S='[^[:space:]]',w='[[:alnum:]_]',W='[^[:alnum:]_]'}) end
+      if f.E and not p:find('\\%$') then
+        p=p:gsub('%$%+$','$'):gsub('%$%{[1-9]%d*,?%d*%}$','$')
+      end
+      regex[j]=N.shell_regex(p,f.E or f.P,f.i)
+    end
     if not regex[j] then err('grep: invalid regular expression\n') return 2 end
   end
   local function match(s,pos)
@@ -148,18 +178,25 @@ C.grep=function(_,argv,input,out,err)
   local hit=false
   if type(input)=='table' and #a>0 then input=input:all() end
   local code=each('grep',a,input,err,function(s,p)
+    local offsets,offset={},0
     local stream=type(s)=='table'
     local t,count,last=type(s)=='table' and {} or lines(s),0,0
+    if f.z and not stream then
+      t={}
+      for v in (s:sub(-1)==delim and s or s=='' and '' or s..delim):gmatch('([^%z]*)%z') do t[#t+1]=v end
+    end
     local function nextline(_,i)
       if type(s)~='table' then if t[i+1] then return i+1,t[i+1] end return end
-      local l,nl=s:line()
+      local l,nl=s:line(delim)
       if nl or #l>0 then return i+1,l end
     end
     local before,after=tonumber(f.B or f.C) or 0,tonumber(f.A or f.C) or 0
-    local function emit(i,v,sep)
-      out(((#a>1 or f.H) and not f.h and (p or '(standard input)')..sep or '')..(f.n and i..sep or '')..v..'\n')
+    local function emit(i,v,sep,delta)
+      out(((#a>1 or f.H) and not f.h and (p or '(standard input)')..sep or '')..(f.n and i..sep or '')..(f.b and (offsets[i]+(delta or 0))..sep or '')..v..delim)
     end
     for i,line in nextline,nil,0 do
+      offsets[i],offsets[i-before-1]=offset,nil
+      offset=offset+#line+1
       if stream then t[i]=line t[i-before-1]=nil end
       if i%512==1 then tick() end
       local l=f.F and f.i and line:lower() or line
@@ -170,7 +207,7 @@ C.grep=function(_,argv,input,out,err)
         if (not f.x or x==1 and y==#l) and (not f.w or (x==1 or not l:sub(x-1,x-1):match('[%w_]')) and not l:sub(y+1,y+1):match('[%w_]')) then
           found=true
           if not f.o then break end
-          if y>=x then parts[#parts+1]=line:sub(x,y) end
+          if y>=x then parts[#parts+1]={line:sub(x,y),x-1} end
         end
         j=math.max(x+1,y+1)
       end
@@ -179,7 +216,7 @@ C.grep=function(_,argv,input,out,err)
       if not (f.q or f.c or f.l or f.L) then
         if selected then
           if f.o then
-            if not f.v then for _,v in ipairs(parts) do emit(i,v,':') end end
+            if not f.v then for _,v in ipairs(parts) do emit(i,v[1],':',v[2]) end end
           else
             if before+after>0 and last>0 and i-before>last+1 then out('--\n') end
             for k=math.max(last+1,i-before),i-1 do emit(k,t[k],'-') end
@@ -193,10 +230,10 @@ C.grep=function(_,argv,input,out,err)
     end
     if not f.q then
       if f.l and count>0 or f.L and count==0 then out((p or '(standard input)')..'\n')
-      elseif f.c then out((#a>1 and not f.h and p..':' or '')..count..'\n') end
+      elseif f.c and not (f.l or f.L) then out(((#a>1 or f.H) and not f.h and (p or '(standard input)')..':' or '')..count..'\n') end
     end
   end)
-  return code~=0 and 2 or hit and 0 or 1
+  return f.q and hit and 0 or code~=0 and 2 or hit and 0 or 1
 end
 for name,flag in pairs{egrep='-E',fgrep='-F'} do
   C[name]=function(st,a,...) table.insert(a,2,flag) return C.grep(st,a,...) end

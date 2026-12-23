@@ -79,7 +79,7 @@ for data in ['abc', 'abc 123', 'A:b:c', 'a:a:a', '12:ab:56', 'ABC', '', '  a  b'
 bash_cases = {cmd for cmd in cases if any(x in cmd for x in
               ('<<<', 'a{b,c}', '//a/', '((', '[[', 'type -t'))}
 cases.extend(['echo -e x', "echo 'a\\tb'", 'echo {a,b}', '[ x == y ]',
-              'ls /no/such', 'cat < missing', 'echo "abc', 'echo x |',
+              'ls missing', 'cat < missing', 'echo "abc', 'echo x |',
               'seq -s : -w 8 12', 'true | xargs echo'])
 for source in ['seq 12', 'seq 7 -1 1', 'seq -w 15', "printf 'a:b\\na:a\\nb:c\\n'",
                "printf 'x y\\nx z\\n'", "printf 'a\\na\\nb\\n'", 'seq 0 2 20',
@@ -90,6 +90,65 @@ for source in ['seq 12', 'seq 7 -1 1', 'seq -w 15', "printf 'a:b\\na:a\\nb:c\\n'
         for sink in ['wc', 'wc -c', 'wc -w', 'wc -l', 'head -1', 'tail -2',
                      'sort -u', 'uniq', 'tr -s " "', 'cat']:
             cases.append(f'{source} | {transform} | {sink}')
+
+
+language = [
+    'echo "$(echo "$(printf "%s" hi)")"', 'echo "a`echo ok`b"',
+    'x=; echo "${x:-${y:-"two words"}}"', 'echo "${x:=${y:-a}}" "$x"',
+    'x=; echo "${x-b}" "${x:+c}" "${x+d}"', 'echo ${missing:?oops}',
+    'IFS=:; x=a::b; printf "<%s>\n" $x', 'echo hi > f; set -f; echo *',
+    'set -e; false && echo no; ! true; if false; then echo no; fi; echo ok',
+    'set -e; false | true; echo ok', 'set -u; echo "$absent"',
+    'set -x; echo hi; true', 'f() { for a in a b; do return 3; done; }; f',
+    'for a in x y; do for b in z; do echo "$a"; break 2; done; done',
+    'for a in x y; do for b in z; do continue 2; done; echo no; done',
+    'x=a; echo b | read x; echo "$x"', 'f() { echo a; }; (unset -f f); f',
+    'cat <<-EOF\n\tok\n\tEOF\n', "x=y; cat <<'EOF'\n$x\nEOF\n",
+    'cat <<EOF | tr a-z A-Z\none\nEOF\n', 'echo hi >|f; cat f',
+    "printf '%*.*f %i %u %o %X %c' 6 2 1.5 5 4 9 15 a",
+    'echo hi >f; echo ok >g; cat f g', 'echo ab\\\ncd # nothing',
+    'echo hello >f; [ f -ef f ] && echo yes', 'echo $((1+2*3))',
+    'set -- -ab value; while getopts ab: o; do echo "$o $OPTARG"; done',
+    'echo "$(cat <<EOF\nok\nEOF\n)"', 'echo a 3>&1 1>&2 2>&3',
+    'echo "echo hi" > f; sh f arg', 'echo ok\n'*300,
+]
+extra_bash = ['x=Hello; name=x; echo ${!name} ${x^^} ${x,,}',
+              'set -o pipefail; false | true', 'x=apple; echo ${x//p/z} ${x:1:2}']
+bash_cases.update(extra_bash)
+cases.extend(language + extra_bash)
+data = "printf 'aa\\nbb\\na2\\ncc\\nend'"
+extra_start = len(cases)
+for script in ['1~2p','2,+1p','2,~3p','0,/bb/p','/aa/,/cc/!p','/AA/Ip',
+               '1h;2G;2p','1H;2x;2p','N;P;D','n;p','N;s/\\n/:/;p',
+               's/a/A/gp','s#a#;#2p','s/a/\\U&\\E/gp','y/ab/AB/;p',
+               ':x;s/aa/a/;tx;p','s/a/A/;Tend;p;:end','2b;p','2Q7','2q3',
+               '2a hello','2i hi','2,3c changed','1,2{p;=;}','l','N;s/^b/B/Mp']:
+    cases.append(data+' | sed -n '+shlex.quote(script))
+cases.extend(["echo 's/a/A/' > f; echo a | sed -f f", "echo a | sed -e s/a/b/ -e s/b/c/",
+              "echo a > f; sed -i.old 's/a/b/' f; cat f f.old",
+              "echo a | sed -n 'w f'; cat f", "echo a > f; echo b | sed 'r f'",
+              "printf 'a\\0b\\0' | sed -z 's/b/c/'", "echo a > f; echo b > g; sed -s -n '1p' f g",
+              "echo a > f; echo a | grep -f f", "printf 'a\\0b\\0' | grep -z a",
+              "echo a > f; echo a > g; grep -r --include=f a", "echo a > f; grep -Hc a f",
+              "echo ab12 | grep -Po '\\d+'", "echo aa | grep -o '\\(a\\)\\1'"])
+for flags in ['-n','-H','-h','-o','-q','-s','-w','-x','-i','-v','-c','-l','-L',
+              '-A1','-B1','-C1','-m1','-a','-bo','--color=never','-F','-E']:
+    cases.append(data+' | grep '+flags+' a')
+
+
+def structures():
+    r = random.Random(812)
+    for _ in range(120):
+        body = r.choice(['echo a', 'printf "%s\\n" b', 'echo "$(echo c)"', 'echo d > f; cat f'])
+        for _ in range(r.randint(1, 3)):
+            body = r.choice(['if true; then %s; fi', 'for i in a b; do %s; done',
+                             'case a in a) %s;; esac', '( %s )', '{ %s; } > g; cat g']) % body
+        yield r.choice(['set -e; false || ', 'f() { %s; }; f' % body + '; ', 'cat <<EOF\nok\nEOF\n']) + body
+        addr = r.choice(['', '1,3', '/a/', '2~2', '/bb/!', '0,/a/'])
+        pat = r.choice(['a', '[ab]', '[[:digit:]]', 'a*', '^.', '.$'])
+        yield data+' | sed -n '+shlex.quote(addr+'s#'+pat+'#<&>#'+r.choice(['gp','p','2p']))
+        pat = r.choice(['(a|bb)', '[abc]', '[[:alpha:]]', '(a|aa)', '^a', 'b$'])+r.choice(['','+','{1,2}'])
+        yield data+' | grep '+r.choice(['-Eo','-Ein','-Evc','-Ew'])+' '+shlex.quote(pat)
 
 
 def generated():
@@ -124,7 +183,7 @@ local function check(n,cmd,rc,expected,stderr)
   file.mkdir_p(path) assert(lfs.chdir(path))
   local _,_,code,out,err=os.run(cmd)
   assert(lfs.chdir(base))
-  err=err:gsub("^/bin/",""):gsub("%s+"," "):gsub(" $","")
+
   if code~=rc or out~=expected or err~=stderr then
     assert(file.writes(base.."/fail"..n, ("%d %q %q vs %d %q %q"):format(code,out,err,rc,expected,stderr)))
   end
@@ -133,11 +192,11 @@ end''']
             folder = d / f'ref{n}'
             folder.mkdir()
             bash = cmd in bash_cases
-            result = subprocess.run(['/bin/bash' if bash else '/bin/sh', '-c', cmd],
+            result = subprocess.run(['bash' if bash else 'sh', '-c', cmd],
                                     env={'LC_ALL':'C','PATH':'/usr/bin:/bin'}, cwd=folder,
                                     timeout=4, capture_output=True)
             actual = 'bash -c ' + shlex.quote(cmd) if bash else cmd
-            err = b' '.join(re.sub(rb'^/bin/', b'', result.stderr).split())
+            err = result.stderr
             src.append(f'check({n},{quoted(actual.encode())},{result.returncode},'
                        f'{quoted(result.stdout)},{quoted(err)})')
         scripts = []
@@ -162,7 +221,7 @@ def shrink(cmd):
         pieces = cmd.split(' | ')
         trials = [' | '.join(pieces[:i]+pieces[i+1:]) for i in range(1,len(pieces))]
         for match in re.finditer(r""" ("[^"]*"|'[^']*'|\$x)""", pieces[0]):
-            if match.start() > cmd.index('\\n'):
+            if match.start() > cmd.find('\\n'):
                 trials.append(cmd[:match.start()]+cmd[match.end():])
         failures = compare(trials) if trials else []
         if not failures:
@@ -172,15 +231,18 @@ def shrink(cmd):
 
 with tempfile.TemporaryDirectory() as binaries:
     engine = shutil.copy(runner, binaries)
-    for name, suite in [('fixed', cases), ('random', list(generated()))]:
+    failed = False
+    suites = [('structures', language + extra_bash + cases[extra_start:] + list(structures()))] if '--quick' in sys.argv else [
+        ('fixed', cases), ('structures', list(structures())), ('random', list(generated()))]
+    for name, suite in suites:
         failures = []
         for i in range(0,len(suite),5000):
             failures.extend(compare(suite[i:i+5000]))
         print(name, len(suite), 'differences', len(failures), flush=True)
         for failure in failures[:8]:
             print(failure, flush=True)
-        if name == 'fixed':
-            failed = bool(failures)
+        if name != 'random':
+            failed |= bool(failures)
         elif failures:
             print('Reduced example', shrink(failures[0][0]))
             failed = True

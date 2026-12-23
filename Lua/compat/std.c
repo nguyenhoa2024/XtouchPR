@@ -97,7 +97,7 @@ static int regex_find(lua_State *L) {
 }
 static int shell_regex(lua_State *L) {
     const char *pat = luaL_checkstring(L, 1);
-    int flags = (lua_toboolean(L, 2) ? REG_EXTENDED : 0) | (lua_toboolean(L, 3) ? REG_ICASE : 0);
+    int flags = (lua_toboolean(L, 4) ? REG_NEWLINE : 0) | (lua_toboolean(L, 2) ? REG_EXTENDED : 0) | (lua_toboolean(L, 3) ? REG_ICASE : 0);
     regex_t *r = lua_newuserdatauv(L, sizeof(*r), 0);
     if (regcomp(r, pat, flags)) return 0;
     if (luaL_newmetatable(L, "moc.shell.regex")) {
