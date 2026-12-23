@@ -158,6 +158,15 @@ check((try? FileOps.rename(root: root, ["chon", "f"], to: "g", expect: idOf("cho
 do { try FileOps.rename(root: root, ["chon", "g"], to: "h"); check(false, "không đè") } catch let e as FileOps.Failure { check(e == .exists("h"), "đổi tên không ghi đè") } catch { check(false, "\(error)") }
 check((try? FileOps.remove(root: root, ["chon", "g"], expect: idOf("chon/g"))) != nil && !there("chon/g"), "đúng mục thì xoá được")
 
+// a link inside the moved folder that takes a detour through a folder that stays behind
+for d in ["vong/A", "vong/X", "vong/B"] { try! fm.createDirectory(at: root.appendingPathComponent(d), withIntermediateDirectories: true) }
+w("vong/A/file.lua", "F"); try! fm.createSymbolicLink(atPath: root.appendingPathComponent("vong/A/link").path, withDestinationPath: "../X/../A/file.lua")
+try! fm.createSymbolicLink(atPath: root.appendingPathComponent("vong/A/dot").path, withDestinationPath: "./file.lua"); try! fm.createSymbolicLink(atPath: root.appendingPathComponent("vong/A/chain").path, withDestinationPath: "link")
+check(r("vong/A/link") == "F", "the detour works before the move")
+let detour = FileOps.transfer(root: root, items: [["vong", "A"]], into: ["vong", "B"], copy: false)
+check(detour.failed.isEmpty && r("vong/B/A/link") == "F" && link("vong/B/A/link") == "file.lua", "detour repaired: \(link("vong/B/A/link") ?? "nil") \(detour.failed)")
+check(link("vong/B/A/dot") == "./file.lua" && r("vong/B/A/dot") == "F" && link("vong/B/A/chain") == "link" && r("vong/B/A/chain") == "F", "links that still lead to the same item keep their text")
+
 // rename: a different extension asks, none keeps the old one (R61B-03)
 check(FileOps.newName("ghi chú", keeping: "txt") == .ready("ghi chú.txt") && FileOps.newName("a.TXT", keeping: "txt") == .ready("a.TXT") && FileOps.newName("x", keeping: "") == .ready("x"), "giữ đuôi")
 check(FileOps.newName("note.lua", keeping: "txt") == .asks(changed: "note.lua", kept: "note.lua.txt", ext: "lua") && FileOps.newName("goi.xpa", keeping: "zip") == .asks(changed: "goi.xpa", kept: "goi.xpa.zip", ext: "xpa"), "đổi đuôi thì hỏi")
