@@ -521,6 +521,22 @@ function Reader:all()
 end
 local streaming={sort=true,sed=true,cut=true,awk=true,head=true,read=true,cat=true,tr=true,grep=true,egrep=true,fgrep=true,
   echo=true,printf=true,yes=true,['true']=true,['false']=true,[':']=true}
+-- True builtins have no path. Every other command of ours answers as the program it stands for: /usr/bin/<name>, also with the other usual folders in front, as long as no real file is there.
+local BUILTIN, SPECIAL, TWIN, FOLDER = {}, {}, {}, {}
+for w in ('. : break continue eval exec exit export readonly return set shift times trap unset'):gmatch('%S+') do BUILTIN[w] = true SPECIAL[w] = true end
+for w in ('[ alias bg cd chdir command echo false fc fg getopts hash jobs kill local printf pwd read test true type ulimit umask unalias wait (( let source declare typeset shopt mapfile readarray builtin'):gmatch('%S+') do BUILTIN[w] = true end
+for w in ('[ echo false kill printf pwd test true'):gmatch('%S+') do TWIN[w] = true end          -- builtins that are programs too
+for w in ('/bin/ /sbin/ /usr/bin/ /usr/sbin/ /usr/local/bin/'):gmatch('%S+') do FOLDER[w] = true FOLDER['/var/jb' .. w] = true end
+local function ours(path)                                               -- "/bin/sed" -> "sed" when that is a command of ours and not a file
+  local dir, name = path:match('^(/.*/)([^/]+)$')
+  if dir and FOLDER[dir] and C[name] and (not BUILTIN[name] or TWIN[name]) and not attr(path, 'mode') then return name end
+end
+local function program(name)                                            -- the path `which` prints
+  if name:find('/', 1, true) then
+    if ours(name) or attr(name, 'mode') == 'file' and file.is_executable(name) then return name end
+  elseif C[name] and (not BUILTIN[name] or TWIN[name]) then return N.which(name) or '/usr/bin/' .. name
+  elseif name ~= '' then return (N.which(name)) end
+end
 local function external(st, argv, input, out, err)
   local prog, e, c = N.which(argv[1]) if not prog then
     err((st.bash and 'bash: line 1: ' or 'sh: 1: ')..argv[1]..(st.bash and ': command not found\n' or ': not found\n'))
@@ -533,9 +549,9 @@ local function external(st, argv, input, out, err)
   local o, x, late = N.capture(r, er, left() and math.max(0, left()) / 1000, iw, input) out(o) err(x) if late then N.kill_group(pid, 9, true) end
   local how, code = N.wait(pid) if late then error({ late = true }, 0) end return how == 'signal' and 128 + code or code
 end
-local function call(st, argv, input, out, err)                          -- one command with its arguments -> exit code
+local function call(st, argv, input, out, err, plain)                          -- one command with its arguments -> exit code
   tick()
-  local body=st.funcs[argv[1]]
+  local body=not plain and st.funcs[argv[1]]
   if body then
     if st.depth>=40 then return 1 end
     local args,locals=st.args,st.locals
@@ -547,15 +563,17 @@ local function call(st, argv, input, out, err)                          -- one c
     if type(c)=='table' and c.ret then return c.ret end
     error(c,0)
   end
-  if type(input)=='table' and not streaming[argv[1]] then input=input:all() end
-  if argv[1]:find('/',1,true) and file.is_executable(argv[1]) and attr(argv[1],'mode')=='file' then
+  local name=argv[1]:find('/',1,true) and ours(argv[1]) or argv[1]
+  if type(input)=='table' and not streaming[name] then input=input:all() end
+  if name:find('/',1,true) and file.is_executable(argv[1]) and attr(argv[1],'mode')=='file' then
     local script <close> = io.open(argv[1],'rb')
     if script and (script:read(64) or ''):match('^#!%s*/bin/bash%s') then
       return C.bash(st,{'bash',table.unpack(argv)},input,out,err) or 0
     end
   end
-  local f = C[argv[1]:match('^/[%w/%.%-_]*/bin/([^/]+)$') or argv[1]]
-  if f and not (argv[1]:find('/', 1, true) and N.which(argv[1])) then return f(st, argv, input, out, err) or 0 end return external(st, argv, input, out, err)
+  local f = C[name]
+  if not BUILTIN[name] then st.hashed[name]=true end
+  if f then if TWIN[name] or name=='basename' then argv[1]=name end return f(st, argv, input, out, err) or 0 end return external(st, argv, input, out, err)
 end
 local function simple(st, node, input, out, err)
   local argv, saved = {}, nil
@@ -776,7 +794,7 @@ function S.run(cmd, input, zero, args, bash)                                    
   local handles <close> = setmetatable({},{__close=function(list)
     for _,handle in ipairs(list) do handle:close() end
   end})
-  local st = { arrays={},readonly={}, handles=handles,bash=bash, jobs={}, cursor={pos=1}, zero=zero, args=args or {}, funcs={}, var = {}, code = 0, depth = 0 } st.err = function(s) e[#e + 1] = s end
+  local st = { hashed={}, arrays={},readonly={}, handles=handles,bash=bash, jobs={}, cursor={pos=1}, zero=zero, args=args or {}, funcs={}, var = {}, code = 0, depth = 0 } st.err = function(s) e[#e + 1] = s end
   local ok, code = pcall(function() return run_list(st, parse(cmd,bash), input, function(s) o[#o + 1] = s end, st.err) end)
   if st.onexit and (ok or type(code)=='table' and code.exit) then
     st.code=ok and code or code.exit
@@ -886,14 +904,30 @@ C.trap=function(st,a)
   st.onexit=nil
   if a[2]~='-' then st.onexit=parse(a[2]) end
 end
+-- What a name is, in the words of dash; short: only what `command -v` prints. nil = nothing of that name.
+local KEYWORD={} for w in ('! { } case do done elif else esac fi for if in then until while'):gmatch('%S+') do KEYWORD[w]=true end
+local function describe(st,n,short)
+  if KEYWORD[n] or st.bash and n=='[[' then return short and n or n..' is a shell keyword' end
+  if st.funcs[n] then return short and n or n..(st.bash and ' is a function' or ' is a shell function') end
+  if BUILTIN[n] then return short and n or n..(SPECIAL[n] and not st.bash and ' is a special shell builtin' or ' is a shell builtin') end
+  local p=program(n)
+  if not p then return end
+  local seen=st.hashed[n]
+  st.hashed[n]=true
+  return short and p or seen and not n:find('/',1,true) and n..(st.bash and ' is hashed ('..p..')' or ' is a tracked alias for '..p) or n..' is '..p
+end
 C.type=function(st,a,_,out,err)
-  local f,names=opts(a)
-  local code=0
-  for _,n in ipairs(names) do
-    local kind=st.funcs[n] and 'function' or C[n] and 'builtin' or N.which(n) and 'file'
-    if not kind then code=1 if not f.t then err('type: '..n..': not found\n') end
-    elseif f.t then out(kind..'\n')
-    else out(n..' is '..(kind=='file' and N.which(n) or kind=='builtin' and 'a shell builtin' or 'a function')..'\n') end
+  local code,k,mode=0,2,nil
+  while a[k] and a[k]:match('^%-[atpP]+$') do mode=a[k]:match('[tpP]') k=k+1 end      -- dash has no options here; -t is known from bash
+  for i=k,#a do
+    local n=a[i]
+    local text=describe(st,n)
+    if not text then
+      code=st.bash and 1 or 127
+      if not mode then if st.bash then err('bash: line 1: type: '..n..': not found\n') else out(n..': not found\n') end end
+    elseif mode=='t' then out((text:match('keyword$') or text:match('function$') or BUILTIN[n] and 'builtin' or 'file')..'\n')
+    elseif mode then local p=program(n) if p and not BUILTIN[n] then out(p..'\n') end
+    else out(text..'\n') end
   end
   return code
 end
@@ -1019,7 +1053,7 @@ C.test = function(st, a, _, _, err)
   if not st.bash and #t==3 and t[2]=='==' then
     err('sh: 1: '..a[1]..': '..t[1]..': unexpected operator\n') return 2
   end
-  local un = { ['-e'] = function(p) return attr(p, 'mode') end, ['-f'] = file.is_file, ['-d'] = file.is_dir, ['-L'] = file.is_symlink, ['-h'] = file.is_symlink, ['-r'] = file.is_readable, ['-w'] = file.is_writable, ['-x'] = file.is_executable, ['-s'] = function(p) return (attr(p, 'size') or 0) > 0 end, ['-z'] = function(s) return s == '' end, ['-n'] = function(s) return s ~= '' end }
+  local un = { ['-e'] = function(p) return attr(p, 'mode') or ours(p) end, ['-f'] = function(p) return file.is_file(p) or ours(p)~=nil end, ['-d'] = file.is_dir, ['-L'] = file.is_symlink, ['-h'] = file.is_symlink, ['-r'] = function(p) return file.is_readable(p) or ours(p)~=nil end, ['-w'] = file.is_writable, ['-x'] = function(p) return file.is_executable(p) or ours(p)~=nil end, ['-s'] = function(p) return (attr(p, 'size') or 0) > 0 or ours(p)~=nil end, ['-z'] = function(s) return s == '' end, ['-n'] = function(s) return s ~= '' end }
   local num = { ['-eq'] = function(x, y) return x == y end, ['-ne'] = function(x, y) return x ~= y end, ['-lt'] = function(x, y) return x < y end, ['-le'] = function(x, y) return x <= y end, ['-gt'] = function(x, y) return x > y end, ['-ge'] = function(x, y) return x >= y end }
   if #t==3 then
     local x,op,y=t[1],t[2],t[3]
@@ -1749,7 +1783,30 @@ C.find=function(st,a,_,out,err)
   end
   return code
 end
-C.which = function(_, a, _, out) local code = 0 for k = 2, #a do local p = N.which(a[k]) if C[a[k]] then out(a[k] .. ': shell built-in command\n') elseif p then out(p .. '\n') else code = 1 end end return code end C.command = function(st, a, i, o, e) if a[2] == '-v' then return C.which(st, { 'which', a[3] }, i, function(s) o(a[3] .. '\n') end, e) end table.remove(a, 1) local f = C[a[1]] if f then return f(st, a, i, o, e) end return external(st, a, i, o, e) end
+C.which=function(_,a,_,out)
+  local code=#a<2 and 1 or 0
+  for k=2,#a do
+    local p=a[k]~='-a' and program(a[k])
+    if p then out(p..'\n') elseif a[k]~='-a' then code=1 end
+  end
+  return code
+end
+C.command=function(st,a,input,out,err)                                   -- [-p] [-v | -V] name…; without -v: runs the name, functions left aside
+  local k,mode=2,nil
+  while a[k] and a[k]:match('^%-[pvV]+$') do mode=a[k]:match('[vV]') or mode k=k+1 end
+  if a[k]=='--' then k=k+1 end
+  if not a[k] then return 0 end
+  if mode then
+    local found
+    for i=k,st.bash and #a or k do                                       -- dash looks at one name only
+      local text=describe(st,a[i],mode=='v')
+      if text then out(text..'\n') found=true
+      elseif mode=='V' then if st.bash then err('bash: line 1: command: '..a[i]..': not found\n') else out(a[i]..': not found\n') end end
+    end
+    return found and 0 or st.bash and 1 or 127
+  end
+  return call(st,{table.unpack(a,k)},input,out,err,true)
+end
 C.uname = function(_, argv, _, out) local f = opts(argv) local u = sys.utsname() local t = {} local function add(k, v) if f[k] or f.a then t[#t + 1] = v end end if not next(f) then f.s = true end add('s', u.sysname) add('n', u.nodename) add('r', u.release) add('v', u.version) add('m', u.machine) out(table.concat(t, ' ') .. '\n') end
 C.id=function(_,argv,_,out)
   local f=opts(argv)
