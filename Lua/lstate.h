@@ -273,6 +273,8 @@ typedef struct global_State {
   lu_byte gcpause;  /* size of pause between successive GCs */
   lu_byte gcstepmul;  /* GC "speed" */
   lu_byte gcstepsize;  /* (log2 of) GC granularity */
+  lu_byte finwait;  /* XtouchPR: a finalizer written in Lua waits for the end of a C function */
+  int finlua;  /* XtouchPR: > 0: finalizers written in Lua may run now (see 'nextfin' in lgc.c) */
   GCObject *allgc;  /* list of all collectable objects */
   GCObject **sweepgc;  /* current position of sweep in list */
   GCObject *finobj;  /* list of collectable objects with finalizers */

@@ -196,6 +196,8 @@ static int pushmode (lua_State *L, int oldmode) {
 */
 #define checkvalres(res) { if (res == -1) break; }
 
+extern void moc_lua_finalizers (lua_State *L, int on);  /* XtouchPR: lmochook.c */
+
 static int luaB_collectgarbage (lua_State *L) {
   static const char *const opts[] = {"stop", "restart", "collect",
     "count", "step", "setpause", "setstepmul",
@@ -214,7 +216,10 @@ static int luaB_collectgarbage (lua_State *L) {
     }
     case LUA_GCSTEP: {
       int step = (int)luaL_optinteger(L, 2, 0);
-      int res = lua_gc(L, o, step);
+      int res;
+      moc_lua_finalizers(L, 1);
+      res = lua_gc(L, o, step);
+      moc_lua_finalizers(L, 0);
       checkvalres(res);
       lua_pushboolean(L, res);
       return 1;
@@ -245,7 +250,10 @@ static int luaB_collectgarbage (lua_State *L) {
       return pushmode(L, lua_gc(L, o, pause, stepmul, stepsize));
     }
     default: {
-      int res = lua_gc(L, o);
+      int res;
+      moc_lua_finalizers(L, 1);
+      res = lua_gc(L, o);
+      moc_lua_finalizers(L, 0);
       checkvalres(res);
       lua_pushinteger(L, res);
       return 1;

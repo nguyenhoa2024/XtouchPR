@@ -20,7 +20,12 @@ local p = dpopen.open('tr a-z A-Z') assert(dpopen.isdpopen(p) and not dpopen.isd
 assert(math.type(start_daemon('echo daemon > "' .. D .. 'dm"')) == 'integer') wait_for(D .. 'dm', 'daemon\n')
 assert(start_daemon_write('cat > "' .. D .. 'dw"', 'text')) wait_for(D .. 'dw', 'text')
 
--- sys.task: the example of the handbook
+-- sys.task: the examples of the handbook. Streams nobody asked for before launch() are pipes too
+do
+  local a, b = sys.task(jbroot('/usr/bin/gzip'), '-fc'), sys.task(jbroot('/usr/bin/gzip'), '-dfc') b:set_stdin(a:stdout()) b:launch() a:launch() a:stdin():write('你好世界') a:stdin():wclose() a:wait_until_exit() b:wait_until_exit() eq(b:stdout():read(), '你好世界')
+  local t = sys.task('/bin/sh', '-c', 'cat; echo out; echo err >&2; exit 3') t:set_stdin('/dev/null') t:launch() local o = {} while t:is_running() do o[#o + 1] = t:stdout():read('nb') sys.msleep(5) end t:wait_until_exit() o[#o + 1] = t:stdout():read('nb') eq(table.concat(o), 'out\n') eq(t:stderr():read('nb'), 'err\n') eq(t:termination_status(), 3)
+  t = sys.task('/bin/sh', '-c', 'cat; i=0; while [ $i -lt 30000 ]; do echo 0123456789; i=$((i+1)); done') t:launch() t:wait_until_exit() eq(#t:stdout():read(), 330000) eq(t:stdout():read(), '') eq(t:termination_status(), 0)      -- more than a pipe holds, input nobody writes
+end
 local comp, decomp = sys.task(jbroot('/usr/bin/gzip'), '-fc'), sys.task(jbroot('/usr/bin/gzip'), '-dfc') decomp:set_stdin(comp:stdout()) comp:stdin() decomp:stdout() eq(comp:pid(), 0) eq(comp:is_running(), false) eq(comp:termination_status(), nil)
 decomp:launch() comp:launch() assert(comp:pid() > 1) comp:stdin():write('你好世界') eq(comp:stdin():wclose(), true) eq((comp:stdin():wclose()), false) comp:wait_until_exit() decomp:wait_until_exit() eq(decomp:stdout():read(), '你好世界') eq(comp:termination_status(), 0) eq(comp:termination_reason(), 'exit')
 local t = sys.task('/bin/sh', '-c', 'echo $V; pwd') t:set_env { V = 'x y' } t:set_work_dir(D) t:set_stdout(D .. 'out') t:set_stderr('/dev/null') t:launch() bad('already been launched', t.set_env, t, {}) t:wait_until_exit() eq(file.reads(D .. 'out'), 'x y\n' .. sys.realpath(D) .. '\n')

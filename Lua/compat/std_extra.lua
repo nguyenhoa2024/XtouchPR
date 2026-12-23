@@ -210,7 +210,8 @@ do
   local function shut(p, k) if not p[k] then return false, 'closed' end local fd = p[k] p[k] = nil return N.close(fd) end
   function Pipe.wclose(p) return shut(p, 'w') end function Pipe.rclose(p) return shut(p, 'r') end
   function Pipe.read(p)                                                  -- what is ready now
-    if not p.r then return nil, 'closed' end local t = {} while true do local s = N.read(p.r, 0) if not s or s == '' then break end t[#t + 1] = s end return table.concat(t)
+    local t = p.kept or {} p.kept = nil if not p.r then if #t == 0 then return nil, 'closed' end return table.concat(t) end
+    while true do local s = N.read(p.r, 0) if not s or s == '' then break end t[#t + 1] = s end return table.concat(t)
   end
   function Pipe.write(p, s) if not p.w then return nil, 'closed' end local ok, e = N.write(p.w, check(1, 'data', 'pipe:write', 'string', s)) if not ok then return nil, e end return true end
   function Pipe.__gc(p) if p.r then N.close(p.r) end if p.w then N.close(p.w) end p.r, p.w = nil, nil end
@@ -222,8 +223,8 @@ do
   end
   local function idle(t) if t.started then error('task has already been launched', 3) end end
   for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
-    T['set_' .. s] = function(t, v) idle(t) if getmetatable(v) ~= Pipe then v = check(1, 'stream', 'task:set_' .. s, 'string', v) end t.io[s] = v end
-    T[s] = function(t) if t.io[s] == nil and not t.started then t.io[s] = pipe() end return t.io[s] end                         -- asking for a stream makes it a pipe
+    T['set_' .. s] = function(t, v) idle(t) if getmetatable(v) == Pipe then v.given = true else v = check(1, 'stream', 'task:set_' .. s, 'string', v) end t.io[s] = v end
+    T[s] = function(t) local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end if type(v) == 'table' then v.asked = true end return v end      -- a stream nobody has set is a pipe
   end
   function T.set_work_dir(t, d) idle(t) t.cwd = check(1, 'dir', 'task:set_work_dir', 'string', d) end
   function T.work_dir(t) return t.cwd or lfs.currentdir() end
@@ -232,7 +233,7 @@ do
   function T.launch(t)
     idle(t) local fds, tmp = {}, {}
     for i, s in ipairs { 'stdin', 'stdout', 'stderr' } do
-      local v = t.io[s] if v == nil then v = 'std' t.io[s] = v end
+      local v = t.io[s] if v == nil then v = pipe() t.io[s] = v end
       if v == 'std' then fds[s] = i - 1 elseif type(v) == 'table' then fds[s] = i == 1 and v.r or v.w if not fds[s] then error(s .. ': the pipe is closed', 2) end
       elseif v ~= '/dev/null' then local fd, e = N.open(v, i == 1 and 'r' or 'w') if not fd then for _, f in ipairs(tmp) do N.close(f) end error(v .. ': ' .. e, 2) end fds[s] = fd tmp[#tmp + 1] = fd end
     end
@@ -243,7 +244,17 @@ do
     if type(t.io.stdin) == 'table' then t.io.stdin:rclose() end for _, s in ipairs { 'stdout', 'stderr' } do if type(t.io[s]) == 'table' then t.io[s]:wclose() end end
   end
   local function poll(t, nohang) if t.how or not t.started then return end local how, code = N.wait(t.id, nohang) if how then t.how, t.code = how, code end end
-  function T.wait_until_exit(t) if not t.started then error('task not launched', 2) end poll(t) end
+  -- While waiting, the output of the program is kept for :read(): a program that writes more than a pipe holds would never end. Input the script never asked for ends.
+  function T.wait_until_exit(t)
+    if not t.started then error('task not launched', 2) end local from = {}
+    local i = t.io.stdin if type(i) == 'table' and not i.asked and not i.given and i.w then i:wclose() end
+    for _, s in ipairs { 'stdout', 'stderr' } do local p = t.io[s] if type(p) == 'table' and p.r and not p.given then from[#from + 1] = p end end
+    while #from > 0 do
+      poll(t, true) if t.how then return end
+      for k = #from, 1, -1 do local p = from[k] local s = N.read(p.r, k == 1 and 0.02 or 0) if s == '' then table.remove(from, k) elseif s then p.kept = p.kept or {} p.kept[#p.kept + 1] = s end end
+    end
+    poll(t)
+  end
   function T.pid(t) return t.id or 0 end
   function T.is_running(t) poll(t, true) return t.started == true and t.how == nil end
   for n, s in next, SIG do T[n] = function(t) if not t:is_running() then return false end return N.kill_group(t.id, s) == true end end

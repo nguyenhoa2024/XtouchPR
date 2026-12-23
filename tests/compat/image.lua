@@ -35,3 +35,5 @@ local D = require('ddddocr') eq(D.version(), '0.1.4') eq(#D.available_colors(), 
 local piece = image.new(30, 60) for y = 20, 39 do for x = 5, 24 do piece:set_color(x, y, 0xffffff) end end s = D.slide_match(piece, gap) eq(s.target[1], 70) eq(s.target[2], 20) eq(s.target_x, 5) eq(s.target_y, 20)
 err('未找到 slider.onnx', require('captcha_recognizer').new) eq(require('image.tess_ocr')._TESSERACT_VERSION, '3.02.02') err("bad argument #1 to 'image.tess_ocr.tess_ocr' (image_object expected, got no value)", require('image.tess_ocr').tess_ocr)      -- observed
 eq(coreml.tensor { shape = { 1 } }:is_text_tokenizer(), false)
+-- the methods table of the original is the metatable itself
+do local im = image.new(2, 2) assert(im.__name == 'image_object' and im.__index == debug.getmetatable(im).__index and im.__tostring(im) == tostring(im) and type(im.__gc) == 'function') im:__gc() im:__gc() assert(im:is_destroyed()) end

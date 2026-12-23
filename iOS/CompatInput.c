@@ -11,6 +11,7 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -39,10 +40,12 @@ static void put_object(id d, id key, id value){ if(d && key && value) ((void(*)(
 /* ---------- input events of the device ---------- */
 typedef void (*EventSeen)(void *target, void *refcon, void *service, void *event);
 enum { DIGITIZER = 11, KEYBOARD = 3 };
-static void (*volatile g_seen[2])(const MocInputEvent *);
-static void seen(const MocInputEvent *m){ for(int i = 0; i < 2; i++){ void (*f)(const MocInputEvent *) = g_seen[i]; if(f) f(m); } }
+typedef void (*Seen)(const MocInputEvent *);
+static Seen g_seen[2]; static pthread_mutex_t g_calling = PTHREAD_MUTEX_INITIALIZER;             /* guards g_seen and is held while the callbacks run: nobody is called any more once moc_input_watch(place, NULL) has returned */
+static void seen(const MocInputEvent *m){ pthread_mutex_lock(&g_calling); for(int i = 0; i < 2; i++) if(g_seen[i]) g_seen[i](m); pthread_mutex_unlock(&g_calling); }
+static void put(int place, Seen f){ pthread_mutex_lock(&g_calling); g_seen[place] = f; pthread_mutex_unlock(&g_calling); }
 static const void *g_loop; static pthread_t g_watcher; static int g_ready;                    /* 0 starting, 1 watching, -1 failed */
-static volatile int g_end;
+static atomic_int g_end;
 static pthread_mutex_t g_watch_lock = PTHREAD_MUTEX_INITIALIZER; static pthread_cond_t g_watch_told = PTHREAD_COND_INITIALIZER;
 static struct {
     void *(*create)(const void *); void (*observe)(void *, EventSeen, void *, void *); void (*ignore)(void *, EventSeen, void *, void *);
@@ -83,7 +86,7 @@ static void *watch_events(void *unused){
     g_loop = CFRunLoopGetCurrent();
     hid.schedule(client, g_loop, kCFRunLoopDefaultMode); hid.observe(client, any_event, NULL, NULL);
     tell(1);
-    while(!g_end) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0);                          /* a stop sent before the loop runs is lost: look at the flag too */
+    while(!atomic_load(&g_end)) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0);                          /* a stop sent before the loop runs is lost: look at the flag too */
     hid.ignore(client, any_event, NULL, NULL); hid.unschedule(client, g_loop, kCFRunLoopDefaultMode);
     CFRelease(client); objc_autoreleasePoolPop(pool);
     return NULL;
@@ -99,7 +102,7 @@ static int start_watching(void){
         found = 1;
     }
     if(!hid.create || !hid.observe || !hid.ignore || !hid.schedule || !hid.unschedule || !hid.type || !hid.integer || !hid.real || !hid.children || !hid.stamp) return 1;
-    g_ready = g_end = 0;
+    g_ready = 0; atomic_store(&g_end, 0);
     if(pthread_create(&g_watcher, NULL, watch_events, NULL)) return 1;
     pthread_mutex_lock(&g_watch_lock); while(!g_ready) pthread_cond_wait(&g_watch_told, &g_watch_lock); int state = g_ready; pthread_mutex_unlock(&g_watch_lock);
     if(state < 0){ pthread_join(g_watcher, NULL); g_ready = 0; return 1; }
@@ -108,9 +111,9 @@ static int start_watching(void){
 int moc_input_watch(int place, void (*f)(const MocInputEvent *)){
     static pthread_mutex_t order = PTHREAD_MUTEX_INITIALIZER;
     pthread_mutex_lock(&order);
-    int code = 0; g_seen[place] = f;
-    if(f && g_ready != 1 && (code = start_watching())) g_seen[place] = NULL;
-    if(!g_seen[0] && !g_seen[1] && g_ready == 1){ g_end = 1; CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); g_ready = 0; }
+    int code = 0; put(place, f);
+    if(f && g_ready != 1 && (code = start_watching())) put(place, NULL);
+    if(!g_seen[0] && !g_seen[1] && g_ready == 1){ atomic_store(&g_end, 1); CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); g_ready = 0; }
     pthread_mutex_unlock(&order);
     return code;
 }
