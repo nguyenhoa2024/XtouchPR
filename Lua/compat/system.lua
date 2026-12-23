@@ -285,7 +285,7 @@ do
   M.install, M.import = put('profile.install', false), put('profile.import', true)                     -- import: waits in Settings until the user accepts it (assumed)
   function M.remove(...) local id = text('profile.remove', 1, nil, ...) if N.profile_remove and N.profile and N.profile(id) then N.profile_remove(id) end end
   function M.clear() for _, id in ipairs(M.list()) do M.remove(id) end end
-  package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.9'
+  package.loaded.vpnconf = vpnconf vpnconf._VERSION = '0.7'
   local status, select_, delete, create = vpnconf.status, vpnconf.select, vpnconf.delete, vpnconf.create
   function vpnconf.create(t) if type(t) == 'table' and (type(t.server) ~= 'string' or t.server == '') then return false, 'vpnconf.create: thiếu server' end return create(t) end
   local TEXT = { invalid = 'Invalid', disconnected = 'Not Connected', connecting = 'Connecting', connected = 'Connected', reasserting = 'Reconnecting', disconnecting = 'Disconnecting' }

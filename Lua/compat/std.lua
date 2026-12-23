@@ -325,3 +325,4 @@ been_require, is_being_required, _ = false, false, true                  -- docu
 function XXTHomeDirectory() return XXT_HOME_PATH .. '/' end
 userPath = userPath or XXTHomeDirectory
 local app_path = app.bundle_path() XXT_ADD1S_PATH, XXT_IPA_INSTALLER_PATH = app_path and app_path .. '/bin/add1s' or '', app_path and app_path .. '/bin/1nstaller' or ''
+plist._VERSION = '2.0'
