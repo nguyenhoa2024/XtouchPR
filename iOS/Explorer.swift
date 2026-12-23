@@ -218,6 +218,7 @@ struct Explorer: View {
     @AppStorage("album") private var allowAlbum = Sample.album
     @AppStorage("editNew") private var editNew = false
     @State private var prompt = false
+    @State private var nameProblem = ""         // why the typed name was refused: the prompt comes again with the same text
     @State private var removal: Entry?
     @State private var archiving = false
     @State private var importing = false
@@ -374,10 +375,14 @@ struct Explorer: View {
         }
     }
 
+    /// Asks again with the text the user typed, and says what is wrong with it.
+    private func askAgain(_ why: String) { nameProblem = why; DispatchQueue.main.async { prompt = true } }
+
     private func saveName() {
         var value = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !value.isEmpty, !PathBytes.isDotOrDotDot(value), !PathBytes.hasSlash(value), !value.utf8.contains(0),
-              !(dots && PathBytes.hidden(value)) else { error = tr("Tên không hợp lệ hoặc đang bị ẩn."); return }
+              !(dots && PathBytes.hidden(value)) else { askAgain(tr("Tên không hợp lệ hoặc đang bị ẩn.")); return }
+        if let editing, PathBytes.equal(value, editing.name) { return }                 // saved without a change
         let suffix = editing?.id.pathExtension ?? newSuffix
         if folder { commitName(value, suffix); return }
         if editing == nil { if !suffix.isEmpty && !PathBytes.hasExtension(value, suffix) { value += "." + suffix }; commitName(value, suffix); return }
@@ -387,6 +392,7 @@ struct Explorer: View {
         }
     }
     private func commitName(_ value: String, _ suffix: String) {
+        if model.shown.entries.contains(where: { PathBytes.equal($0.name, value) }) { askAgain(FileOps.Failure.exists(value).errorDescription ?? ""); return }
         let url = directory.appendingPathComponent(value, isDirectory: folder), isFolder = folder
         if let old = editing {
             let source = old.id, at = comps(old), rel = at.joined(separator: "/"), root = Explorer.home, file = old.file
@@ -409,7 +415,7 @@ struct Explorer: View {
 
     private func ask(_ isFolder: Bool, _ entry: Entry? = nil, suffix: String = "lua") {
         newSuffix = suffix
-        editing = entry; name = entry?.name ?? ""; folder = isFolder; prompt = true
+        editing = entry; name = entry?.name ?? ""; folder = isFolder; nameProblem = ""; prompt = true
     }
 
     private func duplicate(_ item: Entry) {
@@ -954,7 +960,7 @@ struct Explorer: View {
     private func importFile(_ url: URL) {
         guard !blocked else { error = tr("Đang có tác vụ khác."); return }
         downloading = true
-        let target = directory.appendingPathComponent(url.lastPathComponent)
+        let folder = directory
         start {
             defer { downloading = false }
             do {
@@ -965,7 +971,7 @@ struct Explorer: View {
                     guard info.isRegularFile == true, info.isSymbolicLink != true else {
                         throw CocoaError(.fileReadUnsupportedScheme)
                     }
-                    try FileDownload.copyBounded(from: url, to: target, limit: FileDownload.limit)
+                    try FileDownload.copyBounded(from: url, to: FileDownload.uniqueURL(in: folder, name: url.lastPathComponent), limit: FileDownload.limit)      // same name: "a 2.lua", as drag and drop
                 }
                 journal.record(tr("Đã nhập tệp"))
                 refresh()
@@ -1156,7 +1162,8 @@ struct Explorer: View {
     }
     private var removalTitle: String {
         if let item = removal, router.loses(item.id) { return tr("Tệp đang mở còn thay đổi CHƯA LƯU. Xoá sẽ mất luôn phần đó.") }
-        return tr("Xóa cả nội dung bên trong?")
+        if removal?.link != nil { return tr("Chỉ xoá liên kết, mục nó trỏ tới được giữ nguyên.") }
+        return removal?.folder == false ? tr("Xóa tệp này?") : tr("Xóa cả nội dung bên trong?")
     }
     private var batchTitle: String {
         let question = String(format: tr("Xóa %ld mục đã chọn (gồm cả nội dung thư mục)?"), picked.count)
@@ -1182,13 +1189,13 @@ struct Explorer: View {
         .sheet(item: $openWith, onDismiss: refresh) { target in
             OpenWithSheet(file: target.url, close: { openWith = nil }) { viewer(target.viewer, target.url) }
         }
-        .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, save: saveName)
+        .namePrompt(editing == nil ? tr("Tạo mới") : tr("Đổi tên"), presented: $prompt, name: $name, problem: nameProblem, save: saveName)
         .confirmationDialog(suffixTitle, isPresented: shown($suffixChange), titleVisibility: .visible, presenting: suffixChange) { c in
             Button(String(format: tr("Dùng .%@"), c.new)) { commitName(c.changed, c.old) }
             Button(String(format: tr("Giữ .%@"), c.old)) { commitName(c.kept, c.old) }
             Button(tr("Hủy"), role: .cancel) {}
         }
-        .namePrompt(tr("Tải tệp từ URL"), presented: $urlPrompt, name: $urlText, field: "https://", save: download)
+        .namePrompt(tr("Tải tệp từ URL"), presented: $urlPrompt, name: $urlText, field: "https://", action: tr("Tải"), save: download)
         .confirmationDialog(removalTitle, isPresented: shown($removal), titleVisibility: .visible, presenting: removal) { item in
             Button(String(format: tr("Xóa %@"), item.name), role: .destructive) { remove(item) }
         }
@@ -1485,29 +1492,60 @@ private struct ItemDetails: View {
 }
 
 private extension View {
-    @ViewBuilder func namePrompt(_ title: String, presented: Binding<Bool>, name: Binding<String>,
-                                 field: String? = nil, save: @escaping () -> Void) -> some View {
+    func namePrompt(_ title: String, presented: Binding<Bool>, name: Binding<String>, field: String? = nil, problem: String = "", action: String = tr("Lưu"), save: @escaping () -> Void) -> some View {
+        modifier(NamePrompt(title: title, presented: presented, name: name, field: field, problem: problem, action: action, save: save))
+    }
+}
+/// Asks for one line of text. An alert; iOS 15 has no text field in an alert of SwiftUI: a sheet there.
+private struct NamePrompt: ViewModifier {
+    let title: String
+    @Binding var presented: Bool
+    @Binding var name: String
+    let field: String?
+    let problem: String
+    let action: String
+    let save: () -> Void
+    @State private var accepted = false
+
+    func body(content: Content) -> some View {
         if #available(iOS 16, *) {
-            alert(title, isPresented: presented) {
-                TextField(field ?? tr("Tên"), text: name)
-                Button(tr("Lưu"), action: save)
+            content.alert(title, isPresented: $presented) {
+                TextField(field ?? tr("Tên"), text: $name).textInputAutocapitalization(.never).autocorrectionDisabled().keyboardType(field == nil ? .default : .URL)
+                Button(action, action: save)
                 Button(tr("Hủy"), role: .cancel) {}
-            }
+            } message: { if !problem.isEmpty { Text(problem) } }
         } else {
-            sheet(isPresented: presented) {
-                NavStack {
-                    Form { TextField(field ?? tr("Tên"), text: name) }
-                        .navigationTitle(title)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button(tr("Hủy")) { presented.wrappedValue = false }.barItem()
-                            }
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button(tr("Lưu")) { presented.wrappedValue = false; save() }.barItem()
-                            }
-                        }
-                }
+            // Saved once the sheet is gone: a question that follows (another extension) cannot be shown while it closes.
+            content.sheet(isPresented: $presented, onDismiss: { if accepted { accepted = false; save() } }) {
+                NameSheet(title: title, name: $name, field: field, problem: problem, action: action, close: { presented = false }, accept: { accepted = true; presented = false })
             }
+        }
+    }
+}
+private struct NameSheet: View {
+    let title: String
+    @Binding var name: String
+    let field: String?
+    let problem: String
+    let action: String
+    let close: () -> Void
+    let accept: () -> Void
+    @FocusState private var focused: Bool
+    private var empty: Bool { name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    var body: some View {
+        NavStack {
+            Form {
+                Section {
+                    TextField(field ?? tr("Tên"), text: $name).textInputAutocapitalization(.never).mocAutocorrectionDisabled().keyboardType(field == nil ? .default : .URL)
+                        .focused($focused).submitLabel(.done).onSubmit { if !empty { accept() } }
+                } footer: { if !problem.isEmpty { Text(problem).foregroundColor(.red) } }
+            }
+            .navigationTitle(title)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: close).barItem() }
+                ToolbarItem(placement: .confirmationAction) { Button(action, action: accept).barItem().disabled(empty) }
+            }
+            .task { if (try? await Task.sleep(nanoseconds: 550_000_000)) != nil { focused = true } }              // iOS 15 ignores it while the sheet still moves
         }
     }
 }

@@ -910,3 +910,6 @@
 "Tự vào Home sau respring" = "Tự vào Home sau respring";
 "Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại." = "Mỗi lần SpringBoard khởi động lại, máy tự bật màn hình và vào màn hình chính. Máy có mật mã chỉ được bật màn hình. Sau khi tắt nguồn, mở XtouchPR một lần để chạy lại.";
 "Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến " = "Không có kết nối. Giấy phép đã xác nhận vẫn dùng được đến ";
+"Chỉ xoá liên kết, mục nó trỏ tới được giữ nguyên." = "Chỉ xoá liên kết, mục nó trỏ tới được giữ nguyên.";
+"Xóa tệp này?" = "Xóa tệp này?";
+"Tải" = "Tải";
