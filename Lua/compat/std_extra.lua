@@ -76,6 +76,7 @@ function X.start_daemon_write(...)                                       -- (com
   local r, w = N.pipe() if not r then return nil, w end local pid, e, n = program(c, { daemon = true, stdin = r }) N.close(r)
   if not pid then N.close(w) return nil, e, n end N.write(w, data) N.close(w) return pid
 end
+X.root_state = N.root_state                                              -- () -> { pid, uid, who, errno, step, reason, starts, calls }: the process that does what the app is refused
 function X.root_start(...) local c = check(1, 'command', 'root_start', 'string.table', ...) return program(c, { daemon = true, root = true }) end
 function X.kill_all_children(signal) return N.kill_children(signal) end
 function X.fork_dostring(...)                                            -- runs the text in a child process; the child sees a copy of the script's data and must not use screen, touch or other app functions
@@ -83,8 +84,9 @@ function X.fork_dostring(...)                                            -- runs
   local pid, why, n = N.fork() if not pid then return nil, why, n end if pid ~= 0 then return pid end
   local ok, err = pcall(f, select(2, ...)) if not ok then io.stderr:write(tostring(err), '\n') end return N.leave_child(ok and 0 or 1)
 end
-function X.run_with_mobile_sync(...)                                     -- the app already runs as "mobile"
-  local f = check(1, 'func', 'run_with_mobile_sync', 'function.string', ...) if type(f) == 'string' then return os.execute(f) end return f(select(2, ...))
+function X.run_with_mobile_sync(...)                                     -- a function or a command without root: files and programs with the rights of "mobile"
+  local f = check(1, 'func', 'run_with_mobile_sync', 'function.string', ...) if type(f) == 'string' then local cmd = f f = function() return os.execute(cmd) end end
+  local before <const> = N.as_mobile(true) local back <close> = setmetatable({}, { __close = function() N.as_mobile(before) end }) local r = table.pack(f(select(2, ...))) return table.unpack(r, 1, r.n)
 end
 function X.maxline_pcall(...)                                            -- (lines, f, …): pcall that fails after `lines` lines
   local max, f = check(1, 'max_line', 'maxline_pcall', 'integer', ...), check(2, 'func', 'maxline_pcall', 'function', select(2, ...))
@@ -236,10 +238,10 @@ do
   X.minirsa = M
 end
 
--- ---------- sys.killall_except_self(signal, name, …) ----------
-function X.killall_except_self(...)
-  local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) local n = select('#', ...)
-  if n < 2 then return false, 'no process name given' end                -- never "every process"
-  return sys.killall(signal, select(2, ...))                             -- the app never signals itself there
+-- ---------- sys.killall_except_self(signal [, name, …]) ----------
+function X.killall_except_self(...)                                      -- without names: every process but the script's own (the app and its root helper) and those of the system itself, as kill(-1) does
+  local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) if select('#', ...) > 1 then return sys.killall(signal, select(2, ...)) end
+  local all, e = app.all_procs() if not all then return false, e end local own, helper, ok, why = sys.getpid(), N.root_state().pid, true, nil
+  for _, p in ipairs(all) do if p.pid > 1 and p.pid ~= own and p.pid ~= helper then local done, err = sys.kill(p.pid, signal) if not done then ok, why = false, err end end end return ok, why
 end
 return X

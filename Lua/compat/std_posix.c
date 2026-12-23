@@ -128,28 +128,11 @@ static int px_msgsnd(lua_State *L, int q, const void *m, size_t n, int f) {
 }
 #endif
 /* Path functions mocpath.h does not cover. */
-static int px_access(const char *p, int m) { MOC_P1(p); return access(p, m); }
-static int px_mkfifo(const char *p, mode_t m) { MOC_P1(p); return mkfifo(p, m); }
 static long px_pathconf(const char *p, int n) { MOC_P1(p); return pathconf(p, n); }
-static int px_truncate(const char *p, off_t n) { MOC_P1(p); return truncate(p, n); }
 static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2(p, q); return linkat(a, p, b, q, f); }
-/* mkstemp/mkdtemp write the name into their argument, which must keep its length: work on the mapped copy, then copy the six characters back. */
-static int px_mkstemp(char *t) {
-    char m[MOC_PATH_MAX]; const char *p = moc_path_map(t, m); if (p == t) return mkstemp(t);
-    size_t n = strlen(m), k = strlen(t); int fd = mkstemp(m); if (fd >= 0 && n >= 6 && k >= 6) memcpy(t + k - 6, m + n - 6, 6); return fd;
-}
-static char *px_mkdtemp(char *t) {
-    char m[MOC_PATH_MAX]; const char *p = moc_path_map(t, m); if (p == t) return mkdtemp(t);
-    size_t n = strlen(m), k = strlen(t); if (!mkdtemp(m)) return NULL; if (n >= 6 && k >= 6) memcpy(t + k - 6, m + n - 6, 6); return t;
-}
 #undef poll
-#define access(p, m) px_access(p, m)
-#define mkfifo(p, m) px_mkfifo(p, m)
 #define pathconf(p, n) px_pathconf(p, n)
-#define truncate(p, n) px_truncate(p, n)
 #define linkat(a, p, b, q, f) px_linkat(a, p, b, q, f)
-#define mkstemp(t) px_mkstemp(t)
-#define mkdtemp(t) px_mkdtemp(t)
 #define sleep(n) px_sleep(L, n)
 #define nanosleep(a, b) px_nanosleep(L, a, b)
 #define poll(p, n, t) px_poll(L, p, n, t)

@@ -16,6 +16,7 @@
 #include <sys/resource.h>
 #include <sys/sysctl.h>
 #include <unistd.h>
+#include "mocroot.h"
 
 #define SBS "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);                       /* libSystem; libproc.h is not in the iOS SDK */
@@ -153,7 +154,7 @@ char *moc_sys_procs(void){
     return t.s;
 }
 
-int moc_sys_kill(int pid, int sig){ return pid > 1 && kill(pid, sig) == 0 ? 0 : pid > 1 ? errno : EINVAL; }
+int moc_sys_kill(int pid, int sig){ return !pid ? EINVAL : moc_root_kill(pid, sig) == 0 ? 0 : errno; }         /* 0 would be this application's own group */
 
 double moc_sys_memory(int pid){
     struct rusage_info_v0 r;
