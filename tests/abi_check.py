@@ -31,7 +31,7 @@ def sty(t):
 C={}
 for f in glob.glob(root+'/iOS/*.[ch]')+glob.glob(root+'/Lua/extlibs/*.[ch]')+glob.glob(root+'/Lua/compat/*.[ch]')+glob.glob(root+'/iOS/*.mm'):
     s=re.sub(r'(?<!:)//[^\n]*','',open(f,encoding='utf-8').read()); s=re.sub(r'/\*.*?\*/',' ',s,flags=re.S)     # chú thích dòng trước: "/*" nằm trong "//" không mở khối
-    for m in re.finditer(r'(?<![\w.>])(?:extern\s+)?((?:const\s+|unsigned\s+)*(?:int64_t|int|void|char|long|double|size_t)[\s\*]+)(moc_\w+)\s*\(((?:[^()]|\([^()]*\))*)\)\s*(?:__attribute__\s*\(\(\s*weak\s*\)\)\s*)?;',s):
+    for m in re.finditer(r'(?<![\w.>])(?:extern\s+)?((?:const\s+|unsigned\s+)*(?:int64_t|int|void|char|long|double|size_t)[\s\*]+)\(?(moc_\w+)\)?\s*\(((?:[^()]|\([^()]*\))*)\)\s*(?:__attribute__\s*\(\(\s*weak\s*\)\)\s*)?;',s):
         args=[cty(re.sub(r'\b\w+$','',a) if not a.rstrip().endswith('*') and '(' not in a and len(a.split())>1 and '*' not in a else a) for a in split(m.group(3))]
         C.setdefault(m.group(2),[]).append((f.split('/')[-1],cty(m.group(1).strip()),[a for a in args if a]))
 bad=0;seen=set()
