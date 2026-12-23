@@ -103,7 +103,8 @@ static int stop_error(lua_State *L){
     return lua_error(L);
 }
 extern int  moc_host_screen_size(double *w, double *h);                 // 0 nếu OK
-// Đặc quyền: host cấp buffer RGBA8888 (malloc, engine tự free). Trả 0 nếu OK.
+// The display as RGBA8888 from malloc, the engine frees it. *rgba may hold a picture of *w x *h that is not needed any more: the host fills and returns it when the size still fits, otherwise the
+// caller frees it. 0 = OK.
 extern int  moc_host_capture(int *w, int *h, unsigned char **rgba);
 extern int  moc_host_ocr(const unsigned char *rgba, int w, int h, char *out, size_t cap);
 // max_bytes: trần byte RGBA (w*h*4) host được phép cấp phát/vẽ. Host PHẢI kiểm kích thước
@@ -283,6 +284,7 @@ extern int  moc_host_zip_read(void *h, int idx, unsigned char **out, size_t *out
 extern int  moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_t len);
 /* close: discard!=0 = huỷ thay đổi (không ghi); giải phóng handle. */
 extern int  moc_host_zip_close(void *h, int discard);
+#include "HostPool.h"
 
 /* Trần kích thước 1 ảnh (byte RGBA) — dùng cho image.load_file và screen.find_image. */
 #define IMG_MAX_BYTES (64u*1024u*1024u)
@@ -331,6 +333,8 @@ static int gOrien = 0;
 static double gScaleX = 1, gScaleY = 1;
 static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
+static unsigned char *gUpright; static int gUW, gUH;                         /* last picture before turning, for the next one */
+static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
 /* logic (lx,ly) trong hướng o -> vật lý dọc (x,y); pw,ph = kích thước vật lý. */
 static void orien_to_phys(int o, double pw, double ph, double lx, double ly, double *x, double *y){
     switch(o){
@@ -368,16 +372,20 @@ static int turn_pixels(uint32_t *dst, const uint32_t *src, int w, int h, int o){
 static int ensure_frame(void){
     if(gClosing) return 0;                 /* __gc lúc đóng không được chụp khung mới (R5-02) */
     if(gFrame && gKeep) return 1;
-    int w = 0, h = 0; unsigned char *b = NULL;
-    if(moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0){ if(b) free(b); return 0; }
-    if(gOrien){
-        int lw = (gOrien==1||gOrien==2) ? h : w, lh = (gOrien==1||gOrien==2) ? w : h;
-        unsigned char *r = malloc((size_t)w * (size_t)h * 4);
-        if(!r){ free(b); return 0; }
-        if(turn_pixels((uint32_t*)(void*)r,(const uint32_t*)(void*)b,w,h,gOrien)){ free(b); free(r); return 0; }
-        free(b); b = r; w = lw; h = lh;
+    /* The memory of the picture before is filled again: a script that looks at the screen all day does not ask the system for 4 MB of new pages every time. */
+    int turned = gOrien != 0, w = turned ? gUW : gFW, h = turned ? gUH : gFH; unsigned char *old = turned ? gUpright : gFrame, *b = old;
+    if(turned){ gUpright = NULL; gUW = gUH = 0; } else { free_upright(); gFrame = NULL; gFW = gFH = 0; }
+    int bad = moc_host_capture(&w, &h, &b) || !b || w <= 0 || h <= 0;
+    if(old && b != old) free(old);
+    if(bad){ free(b); if(turned) free_frame(); return 0; }
+    if(turned){
+        int side = gOrien==1||gOrien==2, lw = side ? h : w, lh = side ? w : h; size_t n = (size_t)w*(size_t)h*4;
+        if(gFrame && (size_t)gFW*(size_t)gFH*4 != n) free_frame();
+        gUpright = b; gUW = w; gUH = h;
+        if((!gFrame && !(gFrame = malloc(n))) || turn_pixels((uint32_t*)(void*)gFrame,(const uint32_t*)(void*)b,w,h,gOrien)){ free_frame(); return 0; }
+        b = gFrame; w = lw; h = lh;
     }
-    free_frame(); gFrame = b; gFW = w; gFH = h; px_unmultiply(b,w,h); return 1;
+    gFrame = b; gFW = w; gFH = h; px_unmultiply(b,w,h); return 1;
 }
 static inline void px(const unsigned char *buf, int w, int x, int y, int *r, int *g, int *b){
     const unsigned char *p = buf + ((size_t)y * w + x) * 4; *r = p[0]; *g = p[1]; *b = p[2];
@@ -797,8 +805,8 @@ static int l_screen_logical(lua_State *L){        /* kích thước logic (point
     lua_pushnumber(L,w); lua_pushnumber(L,h); return 2;
 }
 static int l_screen_snapshot(lua_State *L){
-    free_frame();
-    if(!ensure_frame()) return luaL_error(L,"screen.snapshot: chụp màn hình chưa khả dụng (cần quyền)");
+    int keep = gKeep; gKeep = 0; int ok = ensure_frame(); gKeep = keep;      /* a new picture, also after screen.keep */
+    if(!ok) return luaL_error(L,"screen.snapshot: chụp màn hình chưa khả dụng (cần quyền)");
     lua_pushinteger(L,gFW); lua_pushinteger(L,gFH); return 2;
 }
 static int l_screen_color(lua_State *L){
@@ -1017,7 +1025,7 @@ static int l_sys_log(lua_State *L){                                    /* mọi 
     for(int i=1;i<=n;i++){ if(i>1) luaL_addchar(&b,'\t'); luaL_tolstring(L,i,NULL); luaL_addvalue(&b); }
     luaL_pushresult(&b); moc_host_log(lua_tostring(L,-1)); return 0;
 }
-extern void moc_host_toast_orien(const char *msg, int orien) __attribute__((weak));
+extern void (moc_host_toast_orien)(const char *msg, int orien) __attribute__((weak));
 /* sys.toast(text [, orien]) — orien gốc: 0 home dưới · 1 phải · 2 trái · 3 trên. */
 static int l_sys_toast(lua_State *L){
     const char *msg = luaL_checkstring(L,1);
@@ -1605,7 +1613,7 @@ static int ctl_request(lua_State *L, int kind){
 /* os.restart([đường dẫn]) — không tham số: chạy lại chính script. Có đường dẫn (tệp .lua hoặc gói .xpp): kết thúc script này rồi host chạy
    mục đó. Dạng có tham số + trả `nil/false, lỗi` khi không bắt đầu được: thấy trong open-http-router.lua của gốc
    (`local ok, err = os.restart(path)`); không có trang tài liệu -> chi tiết khác là UNVERIFIED. */
-extern int moc_host_program_check(const char *path, char *err, size_t cap) __attribute__((weak));   /* 0 = chạy được */
+extern int (moc_host_program_check)(const char *path, char *err, size_t cap) __attribute__((weak));   /* 0 = chạy được */
 static char g_restart_target[PATH_MAX];            /* chỉ luồng engine đọc/ghi; host lấy ngay sau khi moc_auto_run* trả về (cùng luồng) */
 int moc_auto_restart_target(char *out, size_t cap){
     if(!g_restart_target[0]) return 1;
@@ -2945,8 +2953,8 @@ static int l_device_reset_idle(lua_State *L){
     return dev_action(L,"reset_idle", a);
 }
 static int l_device_type(lua_State *L){ return dev_str(L,"type"); }                             /* loại thiết bị (idiom/dòng) */
-extern int moc_host_play_file(const char *path, int loops, char **err) __attribute__((weak));
-extern int moc_host_stop_sound(void) __attribute__((weak));
+extern int (moc_host_play_file)(const char *path, int loops, char **err) __attribute__((weak));
+extern int (moc_host_stop_sound)(void) __attribute__((weak));
 /* device.play_sound(đường dẫn tệp âm thanh [, số lần lặp]) (gốc) | device.play_sound(mã âm hệ thống 1000..1999). */
 static int l_device_play_sound(lua_State *L){
     g_sound = 1;
@@ -3184,7 +3192,7 @@ static int http_headers(lua_State *L,int hdr_idx,HttpBox *box){
 }
 #include "FreshFile.h"
 typedef int (*HttpNotify)(void *,int,const void *,int64_t,int64_t,int64_t,int64_t);
-extern int moc_host_http_job(const char *,const char *,const char *,const void *,size_t,double,
+extern int (moc_host_http_job)(const char *,const char *,const char *,const void *,size_t,double,
     long *,char **,char **,size_t *,char **,void *,HttpNotify,int64_t);
 typedef struct {
     NetJob base;
@@ -3637,7 +3645,7 @@ static int l_image_load_data(lua_State *L){   /* image.load_data(bytes) → ản
     im->w = w; im->h = h; im->rgba = rgba; im->accounted = n; g_img_native_bytes += n; px_unmultiply(rgba,w,h);
     return 1;
 }
-extern int moc_host_render_styled(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
+extern int (moc_host_render_styled)(const char*,double,unsigned,const char*,int,unsigned,int,int*,int*,unsigned char**) __attribute__((weak));
 static int l_image_new_text(lua_State *L){
     const char *txt=luaL_checkstring(L,1),*font=NULL;
     int alpha=255,bg=0,opacity=0,named=0;
@@ -6674,7 +6682,7 @@ static void json_sentinels(lua_State *L){
 extern int moc_load_xui(lua_State *L);
 extern int moc_load_handbook(lua_State *L);   /* Lua/handbook/handbook_embed.c */                                                /* đẩy hàm nạp module (chưa gọi) */
 /* op: "show" <tệp> · "dismiss" · "reload" · "changed" <phân vùng> · "error" <thông báo>. Không chặn. */
-extern void moc_host_xui(const char *op, const char *arg, const char *bundle) __attribute__((weak));
+extern void (moc_host_xui)(const char *op, const char *arg, const char *bundle) __attribute__((weak));
 static pthread_mutex_t g_xui_mu;
 static pthread_once_t g_xui_once = PTHREAD_ONCE_INIT;
 static void xui_mu_init(void){                     /* đệ quy: script ghi đè hàm chuẩn rồi gọi lại xui.* bên trong cũng không tự khoá chết */
@@ -6872,7 +6880,7 @@ static int l_hb_img_differ(lua_State *L){
     for(size_t i=0,n=(size_t)w*(size_t)h*4u;i<n;i+=4){ int m = abs(p[i]-q[i]), v = abs(p[i+1]-q[i+1]); if(v > m) m = v; v = abs(p[i+2]-q[i+2]); if(v > m) m = v; d[i]=d[i+1]=d[i+2]=m > th ? 255 : 0; d[i+3]=255; }
     return 1;
 }
-extern int moc_host_ocr_languages(char **out) __attribute__((weak));       /* JSON array of the language codes Vision accepts on this device; 0 = OK, *out is malloc'ed by the host */
+extern int (moc_host_ocr_languages)(char **out) __attribute__((weak));       /* JSON array of the language codes Vision accepts on this device; 0 = OK, *out is malloc'ed by the host */
 static int l_hb_ocr_languages(lua_State *L){
     char *out = NULL; OwnBox *ob = ownbox_new(L); int rc = moc_host_ocr_languages ? moc_host_ocr_languages(&out) : 1; ob->p = out;
     if(rc || !out){ lua_pushnil(L); return 1; }
@@ -6901,7 +6909,7 @@ static const char k_finish = 0;                                       /* bộ l�
 static const char k_sealed = 0;                                       /* called once when every library is in place, right before the script runs */
 static int l_hb_sealed(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_sealed); return 0; }
 static int l_hb_finish(lua_State *L){ luaL_checktype(L,1,LUA_TFUNCTION); lua_settop(L,1); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_finish); return 0; }
-extern int moc_host_event_source(const char *name) __attribute__((weak));   /* 0 = iOS cấp được sự kiện này; NULL = tắt hết khi script xong */
+extern int (moc_host_event_source)(const char *name) __attribute__((weak));   /* 0 = iOS cấp được sự kiện này; NULL = tắt hết khi script xong */
 static int g_event_source;
 static void release_outputs(void){                                       /* tắt nguồn sự kiện, âm thanh, đèn của script; gọi trước và sau lua_close vì __gc cũng bật được chúng */
     if(g_event_source){ g_event_source = 0; moc_host_event_source(NULL); }
@@ -6925,7 +6933,7 @@ static void atexit_run(lua_State *L){
     g_grace_end = 0; g_ctl_req = ctl; lua_settop(L,0);
 }
 /* op 0: dấu thời gian -> văn bản (out); 1: văn bản -> dấu thời gian (value). 0 = OK. */
-extern int moc_host_date(int op, const char *format, const char *text, double ts, const char *tz, const char *locale, char *out, size_t cap, double *value, char *err, size_t errcap) __attribute__((weak));
+extern int (moc_host_date)(int op, const char *format, const char *text, double ts, const char *tz, const char *locale, char *out, size_t cap, double *value, char *err, size_t errcap) __attribute__((weak));
 static int l_hb_date(lua_State *L){
     int op = (int)luaL_checkinteger(L,1); const char *fmt = luaL_checkstring(L,2), *text = luaL_checkstring(L,3), *tz = luaL_checkstring(L,5), *lo = luaL_checkstring(L,6);
     double ts = luaL_checknumber(L,4), v = 0; char out[4096] = "", err[256] = "";
@@ -6935,7 +6943,7 @@ static int l_hb_date(lua_State *L){
     return 1;
 }
 /* op "clear": trả JSON các mục rồi xoá; "write": payload JSON {items:[{kiểu: base64}], local_only, expiration}. *out do nơi gọi free(). */
-extern int moc_host_pasteboard_items(const char *op, const char *payload, char **out, char *err, size_t errcap) __attribute__((weak));
+extern int (moc_host_pasteboard_items)(const char *op, const char *payload, char **out, char *err, size_t errcap) __attribute__((weak));
 static int l_hb_pasteboard(lua_State *L){
     const char *op = luaL_checkstring(L,1), *payload = luaL_checkstring(L,2); char *out = NULL, err[256] = "";
     if(!moc_host_pasteboard_items){ lua_pushnil(L); lua_pushliteral(L,"pasteboard: chỉ có trên iOS"); return 2; }
@@ -6944,9 +6952,9 @@ static int l_hb_pasteboard(lua_State *L){
     if(out) ownbox_push(L, ob, strlen(out)); else lua_pushliteral(L,"[]");
     return 1;
 }
-extern int moc_host_encode_jpeg(int w, int h, const unsigned char *rgba, double quality, unsigned char **out, size_t *outn) __attribute__((weak));
-extern int moc_host_image_to_album(int w, int h, const unsigned char *rgba, char *err, size_t errcap) __attribute__((weak));
-extern int moc_host_qr_decode(int w, int h, const unsigned char *rgba, char *out, size_t cap) __attribute__((weak));
+extern int (moc_host_encode_jpeg)(int w, int h, const unsigned char *rgba, double quality, unsigned char **out, size_t *outn) __attribute__((weak));
+extern int (moc_host_image_to_album)(int w, int h, const unsigned char *rgba, char *err, size_t errcap) __attribute__((weak));
+extern int (moc_host_qr_decode)(int w, int h, const unsigned char *rgba, char *out, size_t cap) __attribute__((weak));
 static int l_hb_img_jpeg(lua_State *L){
     Img *im = img_live(L,1); double q = luaL_checknumber(L,2); unsigned char *out = NULL; size_t n = 0;
     if(!moc_host_encode_jpeg){ lua_pushnil(L); lua_pushliteral(L,"jpeg_data: chỉ có trên iOS (ImageIO)"); return 2; }
@@ -7084,7 +7092,7 @@ static int l_hb_img_features(lua_State *L){                              /* (ả
 }
 extern int moc_load_coreml(lua_State *L);   /* Lua/handbook/coreml_embed.c */
 /* (biểu thức, chuỗi) -> JSON mảng các đoạn khớp, theo NSRegularExpression. */
-extern int moc_host_regex(const char *pattern, const char *text, char **json, char *err, size_t errcap) __attribute__((weak));
+extern int (moc_host_regex)(const char *pattern, const char *text, char **json, char *err, size_t errcap) __attribute__((weak));
 static int l_hb_regex(lua_State *L){
     const char *p = luaL_checkstring(L,1), *t = luaL_checkstring(L,2); char err[256] = ""; OwnBox *own = ownbox_new(L);
     if(!moc_host_regex){ lua_pushnil(L); lua_pushliteral(L,"biểu thức chính quy chỉ có trên iOS"); return 2; }
@@ -7782,7 +7790,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     release_inputs();
     release_outputs(); g_torch = 0;
     wv_teardown();
-    free_frame(); gKeep = 0;
+    free_frame(); free_upright(); gKeep = 0;
     gClosing = 0;
     xui_leave();        /* trả thư mục làm việc (gói XPP) */
     return restart ? 3 : (err ? 1 : 0);

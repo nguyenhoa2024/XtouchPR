@@ -67,6 +67,7 @@ extern void moc_host_net_close(void *h) __attribute__((weak));
 extern void *moc_host_net_session(const char *spec) __attribute__((weak));
 extern void moc_host_net_session_free(void *h) __attribute__((weak));
 extern char *moc_host_net_cookies(const char *url, int remove) __attribute__((weak));
+#include "HostPool.h"
 #define REQ_MT "moc.net_request"
 #define SESSION_MT "proxy_session_object"
 static int no_host(lua_State *L) { lua_pushnil(L); lua_pushliteral(L, "http: this build has no streaming host"); return 2; }
