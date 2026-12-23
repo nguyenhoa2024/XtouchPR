@@ -22,8 +22,8 @@ local function lazy(name, ...)
   local args, m = table.pack(...) return function(k) return function(...) m = m or N.load(name)(P, table.unpack(args, 1, args.n)) return m[k](...) end end
 end
 do
-  local body = lazy('ftp', ftp.download, ftp.upload)
-  for _, k in ipairs { 'list', 'size', 'rmf', 'download', 'upload' } do ftp[k] = body(k) end
+  local body = lazy('ftp', ftp.download, ftp.upload, ftp.cmd)
+  for _, k in ipairs { 'list', 'size', 'rmf', 'download', 'upload', 'cmd' } do ftp[k] = body(k) end
 end
 do
   local http, m = http, nil local function body() m = m or N.load('http')(P, N) return m end

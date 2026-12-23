@@ -26,7 +26,7 @@ int main(void){
     const char *script =
         "do local ok,e=pcall(screen.image); assert(not ok and e:find('screen.image',1,true)) end\n"
         /* ---- thread (coroutine hợp tác) ---- */
-        "local co = thread.create(function(a) local b = thread.yield(a+1) return b*2 end)\n"
+        "local co = thread.create(function(a) local b=coroutine.yield(a+1) return b*2 end)\n"
         "local ok1,v1 = thread.resume(co, 10); assert(ok1 and v1==11, 'yield='..tostring(v1))\n"
         "assert(thread.status(co)=='suspended', 'status='..thread.status(co))\n"
         "local ok2,v2 = thread.resume(co, 5); assert(ok2 and v2==10, 'return='..tostring(v2))\n"

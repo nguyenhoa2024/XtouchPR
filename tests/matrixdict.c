@@ -168,14 +168,13 @@ int main(void) {
         }
     }
     md_dict_free(d);
-    /* trần ứng viên: mẫu 1x1 trên các hàng chẵn của 1000x500 -> 250000 > 200000 */
+    /* trần ứng viên: mẫu 1x1 sim 0 trên 600x400 -> 240000 > 200000 */
     {
-        enum { BW = 1000, BH = 500 };
+        enum { BW = 600, BH = 400 };
         unsigned char *big = calloc((size_t)BW * BH, 1);
         d = md_dict_new(); add(d, "8$.$0.0.1$1.1");
         if (big) {
-            for (int y = 0; y < BH; y += 2) memset(big + (size_t)y * BW, 1, BW);      /* of equal matches one under the other only the first counts */
-            CHECK(md_ocr(d, big, BW, BH, 100, &out, &no, NULL, NULL) == MD_TOOMANY && out == NULL, "quá nhiều ứng viên");
+            CHECK(md_ocr(d, big, BW, BH, 0, &out, &no, NULL, NULL) == MD_TOOMANY && out == NULL, "quá nhiều ứng viên");
             free(big);
         }
         md_dict_free(d);
@@ -330,13 +329,13 @@ int main(void) {
         }
         md_dict_free(d);
         /* (c) hậu xử lý OCR (chọn không chồng lấn + gom dòng) cũng hỏi huỷ: huỷ ở lần hỏi CUỐI vẫn trả CANCELLED */
-        enum { OW = 200, OH = 200 };
+        enum { OW = 200, OH = 100 };
         unsigned char *full = malloc((size_t)OW * OH);
         d = md_dict_new(); add(d, "8$.$0.0.1$1.1");
         if (full) {
-            memset(full, 0, (size_t)OW * OH); for (int y = 0; y < OH; y += 2) memset(full + (size_t)y * OW, 1, OW);
+            memset(full, 1, (size_t)OW * OH);
             cctr c6 = { 0, 0 };
-            CHECK(md_ocr(d, full, OW, OH, 100, &out, &no, cancel_count, &c6) == MD_FOUND && no == OW * OH / 2, "ocr 20000 ô");
+            CHECK(md_ocr(d, full, OW, OH, 100, &out, &no, cancel_count, &c6) == MD_FOUND && no == OW * OH, "ocr 20000 ô");
             free(out); out = NULL;
             long T = c6.calls;
             /* 20000 vị trí + ảnh tích phân ~ 21300 đơn vị (~5 lần hỏi); hậu xử lý (chọn 20000 ô + gom 20000 ô) ~ 40000 đơn vị

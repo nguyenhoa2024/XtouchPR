@@ -81,7 +81,7 @@ static const char *BODY =
 
     /* ===== CHAIN 5: Timer -> Coroutine (hợp tác) ===== */
     "local co = thread.create(function()\n"
-    "  local acc=0 for i=1,3 do local t=timer.tick() assert(type(t)=='number') acc=acc + thread.yield(i) end return acc end)\n"
+    "  local acc=0 for i=1,3 do local t=timer.tick() assert(type(t)=='number') acc=acc + coroutine.yield(i) end return acc end)\n"
     "local ok,a = thread.resume(co, 10) assert(ok and a==1, 'c5 y1')\n"
     "ok,a = thread.resume(co, 20) assert(ok and a==2, 'c5 y2')\n"
     "ok,a = thread.resume(co, 30) assert(ok and a==3, 'c5 y3')\n"

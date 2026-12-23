@@ -35,12 +35,12 @@ local function check_named(n, name, fn, kind, ...)                       -- from
   if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
   error(where(n, name, fn) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 0)
 end
--- One argument list: spec = { {name, type}, … }; returns the checked values and the rest.
+-- One argument list: spec = { {name, type[, true: a number is no string here]}, … }; returns the checked values and the rest.
 local function guard(fn, spec, f)
   local k = #spec
   return function(...)
     local n, a = select('#', ...), { ... }
-    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
+    for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[3] and type(a[i]) == 'number' then error(where(i, s[1], fn, 1) .. ' (string expected, got number)', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
   end
 end
@@ -51,7 +51,7 @@ end
 
 -- ---------- string ----------
 do
-  string.trim, string.ltrim, string.rtrim, string.atrim, string.split, string.explode = N.trim, N.ltrim, N.rtrim, N.atrim, N.split, N.split
+  string.trim, string.ltrim, string.rtrim, string.atrim, string.split, string.explode = N.trim, N.ltrim, N.rtrim, N.atrim, N.split, function(...) return N.split(...) end
   string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
   string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
   -- (text[, …]) with the C wording: "bad argument #1 to 'string.md5' (string expected, got no value)"; numbers count as text
@@ -118,7 +118,7 @@ do
   -- (value) as the original. XtouchPR's older second argument (true or a width: indented text) is still accepted.
   function json.encode(...)
     local n = select('#', ...) if n == 1 then return encode((...)) end
-    if n == 0 then error("bad argument #1 to 'encode' (expected 1 argument)", 2) end
+    if n == 0 then local at = getinfo(1, 'n') error(("bad argument #1 to '%s' (expected 1 argument)"):format(at and at.name or 'jsonEncode'), 2) end
     local v, how = ... if not how then return encode(v) end
     pretty = pretty or new() pretty.encode_indent((' '):rep(tointeger(how) or 2)) return pretty.encode(v)
   end
@@ -141,7 +141,7 @@ do
   local attributes, links, link, touch = new.attributes, new.symlinkattributes, new.link, new.touch
   local function missing(p) return "cannot obtain information from file '" .. p .. "': No such file or directory" end
   local reads, writes, appends, list, exists, size = file.read, file.write, file.append, file.list, file.exists, file.size
-  local NAME, PATH = { 'file_name', 'string' }, { 'path', 'string' }
+  local NAME, PATH = { 'file_name', 'string', true }, { 'path', 'string', true }
   local function def(name, spec, f) f = guard('file.' .. name, spec, f) file[name] = f return f end
   local function mode_of(p) if p:find('\0', 1, true) then return nil, missing(p) end local m, e = attributes(p, 'mode') return m, e end
   local function regular(p) local m, e = mode_of(p) if not m then return nil, e end if m == 'directory' then return nil, 'Not a file' end return true end
@@ -162,11 +162,11 @@ do
   file.md, file.sha, file.crc, file.exist = file.md5, file.sha1, file.crc32, file.exists        -- names of older XtouchPR scripts
   local LINE = { 'line_number', 'integer' }
   for n, spec in next, { get_lines = { NAME }, line_count = { NAME }, get_line = { NAME, LINE }, remove_line = { NAME, LINE } } do local f = file[n]
-    def(n, spec, function(p, ...) if not mode_of(p) and n ~= 'remove_line' then return nil, missing(p) end return f(p, ...) end) end
+    def(n, spec, function(p, ...) if n ~= 'remove_line' then local ok, e = regular(p) if not ok then return nil, e end end return f(p, ...) end) end
   file.insert_lines = (function(f) return function(...) local p, n, t = ... if select('#', ...) < 3 and type(n) == 'table' then return f(p, n) end return f(check(1, 'file_name', 'file.insert_lines', 'string', ...), check(2, 'line_number', 'file.insert_lines', 'integer', select(2, ...)), check(3, 'lines', 'file.insert_lines', 'table', select(3, ...))) end end)(file.insert_lines)
   file.set_lines = (function(f) return function(...) local p, t, b = ... if select('#', ...) > 2 then return f(p, t, b) end return f(check(1, 'file_name', 'file.set_lines', 'string', ...), check(2, 'lines', 'file.set_lines', 'table', select(2, ...))) end end)(file.set_lines)
   def('touch', { NAME, { 'atime', 'opt.number' }, { 'mtime', 'opt.number' } }, function(p, a, m) a = a and a // 1 | 0 m = m and m // 1 | 0 if not a then return touch(p) end if not m then return touch(p, a) end return touch(p, a, m) end)
-  def('attrs', { NAME }, attributes) def('lattrs', { NAME }, links)
+  def('attrs', { PATH }, attributes) def('lattrs', { PATH }, links)
   def('link', { { 'old', 'string' }, { 'new', 'string' } }, function(a, b, symbolic) return link(a, b, symbolic and true or false) end)
   local copy, move, remove = file.copy, file.move, file.remove
   local function to(name, f) return guard('file.' .. name, { { 'src_path', 'string' }, { 'dst_path', 'string' } }, function(a, b, how, ...) if how == nil and links(b, 'mode') then return false, 'Target exists' end return f(a, b, how, ...) end) end
@@ -191,7 +191,7 @@ do
   path_by_appending_path_component = path_add_component
   path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) p = squeeze(p) if e == '' then return p end if p == '' or p == '/' or e:find('/', 1, true) then return nil end return p .. '.' .. e end)
   local function short(p)                                                -- /private/var, /private/tmp, /private/etc of something that exists: without /private
-    if p:sub(1, 9) == '/private/' and links(p, 'mode') then for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and (#p == 8 + #d or p:sub(9 + #d, 9 + #d) == '/') then return p:sub(9) end end end return p
+    if p:sub(1, 9) == '/private/' and links(p:sub(9), 'mode') then for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and (#p == 8 + #d or p:sub(9 + #d, 9 + #d) == '/') then return p:sub(9) end end end return p
   end
   local function standard(p)                                             -- NSString: ".." is resolved in absolute paths only
     p = home(p) if p == '' then return '' end if p:sub(1, 1) == '/' then return short(normal(p)) end
@@ -254,7 +254,7 @@ do
   local exit = os.exit
   N.set_exit(exit)
   os.setlocale, os.tmpname = N.setlocale, N.tmpname
-  function os.setenv(...) local n = select('#', ...) local k, v, over = ... if type(k) ~= 'string' then cbad(1, 'setenv', 'string', n, k) end if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'setenv', 'string', n, v) end return N.setenv(k, v, over) end      -- nil removes the variable; put back when the script ends
+  function os.setenv(...) local n = select('#', ...) local k, v = ... if type(k) ~= 'string' then cbad(1, 'os.setenv', 'string', n, k) end if v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'os.setenv', 'string', n, v) end N.setenv(k, v, true) end      -- no result, a third argument counts for nothing; nil removes the variable; put back when the script ends
   function lua_exit(...) return exit(...) end
   lua_restart = os.restart
 end
@@ -313,7 +313,7 @@ end
 -- ---------- modules read on first use ----------
 local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
-for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa' } do package.preload[n] = function() return more()[n] end end
+for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa', 'json2' } do package.preload[n] = function() return more()[n] end end
 package.preload.no_os_execute = function() return { rm_rf = function(...) return sys.rm_rf(...) end } end                     -- named in the FAQ (roothide): deleting without a shell
 package.preload.zlib = N.zlib
 do
@@ -339,6 +339,24 @@ sys.killall_except_self = function(...) return more().killall_except_self(...) e
 do
   local msleep = sys.msleep
   thread.msleep, thread.sleep = msleep, sys.sleep
+end
+
+-- ---------- utils, plist: the wording for missing arguments ----------
+do -- one letter for each argument: s text, n number, t table; a capital: may be missing
+  local WANT = { s = 'string', n = 'number', t = 'table' }
+  local function cargs(space, name, spec)
+    local f, full = _G[space][name], space .. '.' .. name
+    _G[space][name] = function(...)
+      local n = select('#', ...)
+      for i = 1, #spec do
+        local c = spec:sub(i, i) local v, k = (select(i, ...)), c:lower() local t = type(v)
+        if not (c ~= k and v == nil) and not (t == WANT[k] or k == 's' and t == 'number' or k == 'n' and t == 'string' and tonumber(v)) then cbad(i, full, WANT[k], n, v) end
+      end
+      return f(...)
+    end
+  end
+  for name, spec in next, { date_from_format = 'ss', date_from_rfc1123 = 's', date_from_rfc3339 = 's', date_to_format = 'sn', date_to_rfc1123 = 'n', date_to_rfc3339 = 'n', hotp_counter = 'nsS', hotp_next = 'sS', totp_next = 'nsS' } do cargs('utils', name, spec) end
+  for name, spec in next, { dump = 't', load = 's', read = 's', data_convert = 's' } do cargs('plist', name, spec) end
 end
 
 -- ---------- rest ----------

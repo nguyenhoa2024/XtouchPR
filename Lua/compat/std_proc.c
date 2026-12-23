@@ -388,6 +388,15 @@ static int l_keep_umask(lua_State *L) { (void)L; if (mask_saved < 0) { mode_t m 
 
 /* ---------- files ---------- */
 static int l_access(lua_State *L) { const char *p = luaL_checkstring(L, 1); lua_pushboolean(L, access(p, (int)luaL_checkinteger(L, 2)) == 0); return 1; }
+static int l_mtime_ns(lua_State *L) {                         /* test -nt, -ot */
+    struct stat s; if (stat(luaL_checkstring(L, 1), &s)) return 0;
+#ifdef __APPLE__
+    struct timespec t = s.st_mtimespec;
+#else
+    struct timespec t = s.st_mtim;
+#endif
+    lua_pushinteger(L, (lua_Integer)t.tv_sec * 1000000000 + t.tv_nsec); return 1;
+}
 static int l_deletable(lua_State *L) {                        /* NSFileManager's rule: the folder above is writable, whether or not the item exists */
     const char *p = luaL_checkstring(L, 1); char d[MOC_PATH_MAX]; MOC_P1(p); size_t n = strlen(p); while (n > 1 && p[n - 1] == '/') n--;
     if (n == 0 || n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, 0); return 1; }
@@ -478,7 +487,7 @@ void moc_std_proc(lua_State *L) {
     static const luaL_Reg fns[] = {{"which", l_which}, {"find_shell", l_find_shell}, {"spawn", l_spawn}, {"wait", l_wait}, {"kill_group", l_kill_group}, {"kill_children", l_kill_children}, {"pipe", l_pipe}, {"open", l_open}, {"close", l_close},
         {"nonblock", l_nonblock}, {"read", l_read}, {"write", l_write}, {"capture", l_capture}, {"popen_file", l_popen_file}, {"popen_temp", l_popen_temp}, {"set_exit", l_set_exit}, {"signal", l_signal}, {"raise", l_raise}, {"kill", l_kill}, {"alarm", l_alarm},
         {"fork", l_fork}, {"forked", l_forked}, {"leave_child", l_leave_child}, {"getuid", l_getuid}, {"geteuid", l_geteuid}, {"shell_uid", l_shell_uid}, {"getgid", l_getgid}, {"getegid", l_getegid}, {"getpgid", l_getpgid}, {"setuid", l_setuid}, {"seteuid", l_seteuid}, {"setgid", l_setgid},
-        {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"del_xattrs", l_del_xattrs},
+        {"setegid", l_setegid}, {"setpgid", l_setpgid}, {"setenv", l_setenv}, {"environ", l_environ}, {"setlocale", l_setlocale}, {"keep_limit", l_keep_limit}, {"keep_umask", l_keep_umask}, {"access", l_access}, {"deletable", l_deletable}, {"mtime_ns", l_mtime_ns}, {"del_xattrs", l_del_xattrs},
         {"tmpname", l_tmpname}, {"mach_time", l_mach_time}, {"mach_ms", l_mach_ms}, {"mach_nano", l_mach_nano}, {"time_of_day", l_time_of_day}, {"exe_path", l_exe_path}, {"dlopen", l_dlopen}, {"spin_lock", l_spin_lock}, {"spin_trylock", l_spin_trylock},
         {"spin_unlock", l_spin_unlock}, {"as_mobile", l_as_mobile}, {"root_state", l_root_state}, {NULL, NULL}};
     leaving = 0; sig_busy = 0; luaL_setfuncs(L, fns, 0);

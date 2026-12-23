@@ -2,7 +2,13 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.11
+## [chưa phát hành] — sau 0.12
+
+- **Ngôn ngữ của trình thông dịch lệnh viết lại hoàn toàn**: bộ tách từ, bộ phân tích và bộ chạy riêng theo đúng `dash` (thứ tự khai triển, lời báo lỗi, số dòng, mã thoát); `bash -c` và script `#!/bin/bash` có mảng, `[[ ]]`, `(( ))`, `{a,b}`, `<<<`, `<( )`, `${x/a/b}`, `$'…'`.
+- `sed` và `grep` viết lại theo GNU; biểu thức chính quy có bộ máy riêng (`std_regex.c`), chạy như nhau trên mọi hệ và luôn tuyến tính khi không có tham chiếu ngược.
+- `which`, `command -v`, `type` trả đường dẫn dùng được (`/usr/bin/sed`); `/bin/sh`, `/usr/bin/sed`… chạy được và `[ -x … ]` đúng cả khi máy không có tệp đó.
+
+## 0.12 (build 11) — 2026-12-23
 
 - **So tiếp từng lệnh với bản gốc**: khoảng 10.000 kết quả của 80 script chạy ở cả hai bản trên cùng một máy. Bản gốc dùng Lua 5.3.1, các điểm sau nay giống nó:
   - tên biến, trường, hàm có dấu tiếng Việt hoặc tiếng Trung (`biến = 1`, `变量 = 1`) không còn là lỗi cú pháp;

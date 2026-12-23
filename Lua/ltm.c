@@ -85,9 +85,8 @@ const TValue *luaT_gettmbyobj (lua_State *L, const TValue *o, TMS event) {
 
 
 /*
-** Return the name of the type of an object. XtouchPR: always the plain type,
-** 'a userdata value': the Lua of the original (5.3.2) has no part for the
-** metafield '__name' in its messages.
+** Return the name of the type of an object in the messages of failed operations.
+** XtouchPR: the plain type, as in Lua 5.3.1: "attempt to call a userdata value", not the '__name' of its metatable.
 */
 const char *luaT_objtypename (lua_State *L, const TValue *o) {
   (void)L;

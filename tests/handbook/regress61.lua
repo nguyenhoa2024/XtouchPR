@@ -32,7 +32,7 @@ bad('writes', 'byte 0', file.writes, dir .. 'tep\0zzz', 'MOI') eq(file.read(dir 
 local ok, e2 = sys.chown(dir .. 'tep', 0, 0) assert(ok == true or (ok == nil and type(e2) == 'string')) assert(sys.chown(dir .. 'khong', 1, 1) == nil) local r, e3 = sys.reboot() eq(r, false) assert(e3:find('sys.reboot: ', 1, true)) eq(image.vision_supported_recognition_languages()[1], 'en-US')
 
 -- strings: numbers are accepted as strings; nLog prints table contents
-eq(string.trim(12), '12') eq(table.concat(string.split(12345, '3'), '|'), '12|45') eq(string.rtrim(1.5), '1.5') eq(string.explode, string.split)
+eq(string.trim(12), '12') eq(table.concat(string.split(12345, '3'), '|'), '12|45') eq(string.rtrim(1.5), '1.5') eq(#string.explode('a,b', ','), 2)
 do local log, out = sys.log, {} sys.log = function(s) out[#out + 1] = s end nLog('x', { 7, a = 'b' }) sys.log = log assert(out[1]:find('7', 1, true) and out[1]:find('"b"', 1, true), out[1]) end
 
 -- images: mask, inverted colours, the difference of two images is a visible image

@@ -53,8 +53,8 @@ tree('AppGroup', { ['AAAA-01/Library/Preferences/x.plist'] = '1', ['BBBB-02/Libr
 eq(#file.find(p 'AppGroup/*/Library/Preferences/*.plist'), 3) eq(#file.find(p 'AppGroup/[!k]*/Library/Preferences/?.plist'), 2) eq(#file.find(p 'AppGroup/không/*'), 0)
 local want = p 'AppGroup/AAAA-01/Library/Preferences/x.plist'
 local r = file.find { p 'AppGroup/', function(s) return s:match('^[A-F0-9]+%-[A-F0-9]+$') end, '/Library/Preferences/', function(s) return s:match('%.plist$') end } eq(#r, 2) eq(r[1], want)
-r = file.find { p 'AppGroup/', { '^[A-F0-9]+%-[A-F0-9]+$' }, '/Library/Preferences/', { '%.plist$' } } eq(#r, 2) eq(r[1], want) r = file.find { p 'AppGroup/AAAA-', { '^%d%d$' }, '/Library' } eq(#r, 1) eq(r[1], p 'AppGroup/AAAA-01/Library')
-r = file.find { p 'AppGroup/', { '^%u+$' }, '-', { '^%d+$' }, '/Library/Preferences/', { '^y$' }, '.txt' } eq(#r, 1) eq(#file.find { p 'AppGroup/', function(s) return s == 'không' end }, 0) assert(not pcall(file.find, { 5 }))
+r = file.find { p 'AppGroup/', { '^[A-F0-9]+%-[A-F0-9]+$' }, '/Library/Preferences/', { '%.plist$' } } eq(#r, 2) eq(r[1], want) eq(#file.find { p 'AppGroup/AAAA-', { '^%d%d$' }, '/Library' }, 0) r = file.find { p 'AppGroup', 'AAAA-01', 'Library' } eq(#r, 1) eq(r[1], p 'AppGroup/AAAA-01/Library')                      -- every element is a whole name
+eq(#file.find { p 'AppGroup/', function(s) return s == 'không' end }, 0) eq(#file.find { p 'AppGroup', 5 }, 0) eq(#file.find { p 'AppGroup', {} }, 0) assert(not pcall(file.find))
 -- remove: cả cây, không đi theo liên kết
 file.link(p 'k1', p 'k2/tới-k1', true) eq(file.remove(p 'k2'), true) eq(file.exists(p 'k2'), false) eq(file.exists(p 'k1/a'), 'file') file.link(p 'k1', p 'lk', true) eq(file.remove(p 'lk'), true) eq(file.exists(p 'k1/a'), 'file') fails(file.remove(p 'khong'))
 -- zip / unzip: thư mục rỗng giữ nguyên, quyền 0755, mật khẩu rỗng bị từ chối

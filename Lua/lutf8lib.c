@@ -154,7 +154,7 @@ static int codepoint (lua_State *L) {
 
 static void pushutfchar (lua_State *L, int arg) {
   lua_Unsigned code = (lua_Unsigned)luaL_checkinteger(L, arg);
-  luaL_argcheck(L, code <= MAXUTF, arg, "value out of range");
+  luaL_argcheck(L, code <= MAXUNICODE, arg, "value out of range");  /* XtouchPR: as in Lua 5.3 */
   lua_pushfstring(L, "%U", (long)code);
 }
 
@@ -267,7 +267,7 @@ static int iter_codes (lua_State *L) {
 
 
 /* pattern to match a single UTF-8 character */
-#define UTF8PATT	"[\0-\x7F\xC2-\xFD][\x80-\xBF]*"
+#define UTF8PATT	"[\0-\x7F\xC2-\xF4][\x80-\xBF]*"  /* as in Lua 5.3 */
 
 
 static const luaL_Reg funcs[] = {

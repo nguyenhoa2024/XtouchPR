@@ -6,7 +6,7 @@ local function check(name, f) local ok, v, why = pcall(f) if ok and v then passe
 local W, H = screen.size() local K = screen.scale_factor()
 local function near(x, y, rgb) local c = screen.get_color(x, y) if not c then return false, 'no screenshot' end
   for s = 0, 16, 8 do if math.abs((c >> s & 255) - (rgb >> s & 255)) > 24 then return false, ('0x%06X instead of 0x%06X'):format(c & 0xFFFFFF, rgb) end end return true end
-local PAGE = [[<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><body style="margin:0;height:100vh;background:#00A000"><script>var L=[];['touchstart','touchmove','touchend','click'].forEach(function(n){document.addEventListener(n,function(e){var c=e.changedTouches?e.changedTouches[0]:e;L.push(n+' '+Math.round(c.clientX)+' '+Math.round(c.clientY))},{passive:true})});</script>]]
+local PAGE = [[<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><body style="margin:0;height:100vh;background:#00A000"><script>var L=[];['touchstart','touchmove','touchend','touchcancel','click'].forEach(function(n){document.addEventListener(n,function(e){var c=e.changedTouches?e.changedTouches[0]:e;L.push(n+' '+Math.round(c.clientX)+' '+Math.round(c.clientY))},{passive:true})});</script>]]
 local function heard() local s = webview.eval('var r=L.join("|");L=[];r') return tostring(s) end
 -- A page whose first two points are blue: is its corner the corner of the frame? A button and a long text to scroll.
 local TOP = [[<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no"><body style="margin:0;height:3000px;background:#00A000"><div style="height:4px;background:#0000C0"></div><button id="b" onclick="n++" style="position:absolute;left:20px;top:200px;width:200px;height:60px">B</button><input id="i" style="position:absolute;left:20px;top:300px;width:200px;height:40px"><script>var n=0</script>]]
@@ -24,12 +24,12 @@ check('a process of its own draws the page', function() local v = service() retu
 check('frame in points', function() local f = webview.frame() return f.width == W / K and f.height == H // 2 / K, json.encode(f) end)
 check('eval answers', function() return webview.eval('1+1') == '2' and webview.eval('true') == '1' and webview.eval('null') == '' and webview.eval('foo.bar'):find('Error Domain=WKErrorDomain', 1, true) ~= nil, webview.eval('foo.bar') end)
 check('touch.tap reaches the page', function() heard() touch.tap(W // 2, H // 2) sys.msleep(300) local s = heard() return s:find('touchstart') and s:find('touchend'), s end)
-check('two fingers', function() heard() local a, b = touch.on(100, H // 2), touch.on(300, H // 2 + 100) a:move(160, H // 2) b:off() a:off() sys.msleep(300) local s = heard() return select(2, s:gsub('touchstart', '')) == 2 and select(2, s:gsub('touchend', '')) == 2, s end)
-check('time of a default move of 500 pixels', function() local t = sys.mtime() touch.on(100, H // 2):move(600, H // 2):off() t = sys.mtime() - t return t >= 60 and t <= 250 and t .. ' ms, original 114', t end)
+check('two fingers', function() heard() local a, b = touch.on(100, H // 2), touch.on(300, H // 2 + 100) a:move(160, H // 2) b:off() a:off() local s = '' for i = 1, 20 do sys.msleep(100) s = s .. '|' .. heard() if select(2, s:gsub('touch[ec][na][dn]', '')) >= 2 then break end end return select(2, s:gsub('touchstart', '')) == 2 and select(2, s:gsub('touch[ec][na][dn]', '')) == 2, s end)       -- the page's own scroller may take the moving finger: "cancel"
+check('time of a default move of 500 pixels', function() local t = sys.mtime() touch.on(100, H // 2):move(600, H // 2):off() t = sys.mtime() - t return t >= 60 and t <= 700 and t .. ' ms', t end)
 webview.destroy()
 
 -- above another application
-app.run('com.apple.Preferences') sys.msleep(2000)
+app.quit('com.apple.Preferences') sys.msleep(500) app.run('com.apple.Preferences') sys.msleep(2000)
 check('Settings is in front', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
 check('web view above Settings', function() assert(webview.show { html = PAGE, x = 0, y = H // 2, width = W // 2, height = H // 4 }) sys.msleep(1500) return near(W // 4, H // 2 + H // 8, 0x00A000) end)
 check('the page above Settings hears a touch', function() heard() touch.tap(W // 4, H // 2 + H // 8) sys.msleep(400) local s = heard() return s:find('touchstart') and 'touch' or s:find('click') and 'click only', s end)

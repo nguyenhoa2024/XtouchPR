@@ -21,7 +21,7 @@ local W, B = 0xFFFFFF, 0 local big = fill(fill(image.new(16, 16), B, 0, 0, 15, 1
 x1, y1, s1 = fill(image.new(1, 1), B, 0, 0, 0, 0):cv_find_image(fill(image.new(1, 1), W, 0, 0, 0, 0)) eq(s1, -100.0) x1, y1, s1 = big:cv_find_image(fill(image.new(3, 3), 0x808080, 0, 0, 2, 2)) assert(s1 >= -100 and s1 < 60, s1)
 for _, d in ipairs { { 1, 1 }, { 32, 1 }, { 1, 40 } } do local a, b2 = fill(image.new(d[1], d[2]), B, 0, 0, d[1] - 1, d[2] - 1), fill(image.new(d[1], d[2]), W, 0, 0, d[1] - 1, d[2] - 1) eq(#a:cv_compare_image(b2), 1, d[1] .. 'x' .. d[2]) eq(#a:cv_compare_image(a), 0) end
 local dot = big:copy() dot:set_color(3, 5, W) local diff = big:cv_compare_image(dot, { should_visualize = true }) eq(#diff, 1) eq(diff[1][1].x, 3) eq(diff[1][1].y, 5)
-for _, v in ipairs { 0 / 0, 1 / 0 } do eq(pcall(big.cv_find_shapes, big, { { { x = v, y = 0 }, { x = 1, y = 1 }, { x = 2, y = 0 } } }), false) end eq(pcall(big.cv_to_shapes, big, { approx_epsilon = 0 / 0 }), false) eq(pcall(big.cv_detect_templates, big, { white, score_thresh = 0 / 0 }), false)
+for _, v in ipairs { 0 / 0, 1 / 0 } do eq(#big:cv_find_shapes { { { x = v, y = 0 }, { x = 1, y = 1 }, { x = 2, y = 0 } } }[1], 0) end eq(pcall(big.cv_to_shapes, big, { approx_epsilon = 0 / 0 }), false) eq(pcall(big.cv_detect_templates, big, { white, score_thresh = 0 / 0 }), false)
 
 -- coreml: byte NUL, khoá từ điển, kiểu cắt ảnh, chỉ CPU
 refuse('đường dẫn NUL', function() return coreml.compile_model('a.mlpackage\0x') end) refuse('đường dẫn NUL', function() return coreml.new_model_request('echo\0x') end)

@@ -32,7 +32,12 @@ static void put(Text *t, const char *s, size_t n){
     }
     memcpy(t->s + t->n, s, n); t->n += n; t->s[t->n] = 0;
 }
-static int answers(id o, const char *name){ return o && class_respondsToSelector(object_getClass(o), sel_registerName(name)); }
+/* Some properties of LSApplicationProxy (tags, version) are looked up when they are called: the class does not know the method, the object says that it answers. */
+static int answers(id o, const char *name){
+    if(!o) return 0;
+    Class c = object_getClass(o); SEL s = sel_registerName(name), ask_it = sel_registerName("respondsToSelector:");
+    return class_respondsToSelector(c, s) || (class_respondsToSelector(c, ask_it) && ((signed char(*)(id,SEL,SEL))objc_msgSend)(o, ask_it, s));
+}
 static id ask(id o, const char *name){ return answers(o,name) ? ((id(*)(id,SEL))objc_msgSend)(o, sel_registerName(name)) : NULL; }
 static id shared(const char *cls, const char *name){ Class c = objc_getClass(cls); return c ? ask((id)c, name) : NULL; }
 /* One field: tabs and line breaks separate fields and records. */

@@ -3392,3 +3392,114 @@ do
   end)
 end
 
+-- ---------- processes, kernel values: the forms of Darwin ----------
+do
+  local names={[0]='root',[501]='mobile'}
+  local function user(id) if not names[id] then local l=N.more_account('passwd',id) names[id]=l and l:match('^[^:]*') or tostring(id) end return names[id] end
+  local function clock(t) t=math.floor(t*100+0.5) return ('%3d:%02d.%02d'):format(t//6000,t//100%60,t%100) end
+  local function began(p) local age=os.time()-p.start if age<86400 then return (os.date('%I:%M%p',p.start):gsub('^0',' ')) elseif age<604800 then return os.date('%a%I%p',p.start) end return (os.date('%e%b%y',p.start)) end
+  local function since(p) local t=math.max(0,os.time()-p.start) local d,h,m,s=t//86400,t//3600%24,t//60%60,t%60
+    return d>0 and ('%02d-%02d:%02d:%02d'):format(d,h,m,s) or h>0 and ('%02d:%02d:%02d'):format(h,m,s) or ('%02d:%02d'):format(m,s) end
+  local memory
+  local function need(p) if p.asked==nil then p.asked=true p.time,p.rss,p.vsz,p.running,p.pri=N.more_task(p.pid) p.time,p.rss,p.vsz=p.time or 0,p.rss or 0,p.vsz or 0 end return p end
+  local function share(p) return need(p).time*100/math.max(1,os.time()-p.start) end
+  -- key -> header, width (negative: left aligned, 0: as wide as the longest value), value
+  local K={
+    pid={'PID',5,function(p) return p.pid end}, ppid={'PPID',5,function(p) return p.ppid end}, pgid={'PGID',5,function(p) return p.pgid end}, sess={'SESS',6,function() return 0 end},
+    uid={'UID',5,function(p) return p.uid end}, ruid={'RUID',5,function(p) return p.ruid or p.uid end}, gid={'GID',5,function(p) return p.rgid or 0 end}, rgid={'RGID',5,function(p) return p.rgid or 0 end},
+    user={'USER',0,function(p) return user(p.uid) end}, ruser={'RUSER',0,function(p) return user(p.ruid or p.uid) end},
+    comm={'COMM',0,function(p) return p.path end}, ucomm={'UCOMM',0,function(p) return p.name end}, command={'COMMAND',0,function(p) return p.cmd end}, args={'ARGS',0,function(p) return p.cmd end},
+    etime={'ELAPSED',11,since}, time={'TIME',9,function(p) return clock(need(p).time) end}, start={'STARTED',7,began}, lstart={'STARTED',-28,function(p) return os.date('%a %b %e %H:%M:%S %Y',p.start) end},
+    stat={'STAT',-4,function(p) return (p.p_stat==5 and 'Z' or p.p_stat==4 and 'T' or (need(p).running or 0)>0 and 'R' or 'S')..(p.pgid==p.pid and 's' or '') end},
+    rss={'RSS',6,function(p) return need(p).rss//1024 end}, vsz={'VSZ',8,function(p) return need(p).vsz//1024 end},
+    ['%cpu']={'%CPU',5,function(p) return ('%.1f'):format(share(p)) end}, ['%mem']={'%MEM',4,function(p) memory=memory or tonumber((N.more_sysctl('hw.memsize'))) or 0 return ('%.1f'):format(memory>0 and need(p).rss*100/memory or 0) end},
+    tt={'  TT ',-5,function() return '  ??' end}, tty={'TTY',-8,function() return '??' end}, pri={'PRI',3,function(p) return need(p).pri or 31 end}, addr={'ADDR',16,function() return 0 end}, cpu={'CPU',3,function() return 0 end}, ni={'NI',2,function(p) return (N.more_prio('p',p.pid)) or 0 end}, flags={'F',8,function(p) return ('%x'):format(p.p_flag or 0) end},
+    c={'C',3,function() return 0 end}, wchan={'WCHAN',-6,function() return '-' end},
+  }
+  for k,v in pairs{state='stat',cputime='time',pcpu='%cpu',pmem='%mem',rssize='rss',vsize='vsz',rsz='rss',nice='ni',f='flags',tname='tty',logname='user',ucmd='ucomm',cmd='command',stime='start',session='sess'} do K[k]=K[v] end
+  local FORMS={
+    plain={K.pid,K.tty,K.time,{'CMD',0,K.command[3]}}, bsd={K.pid,K.tt,K.stat,K.time,K.command}, u={K.user,K.pid,K['%cpu'],K['%mem'],K.vsz,K.rss,K.tt,K.stat,K.start,K.time,K.command},
+    f={K.uid,K.pid,K.ppid,K.c,{'STIME',-7,began},K.tty,K.time,{'CMD',0,K.command[3]}}, U={K.uid,K.pid,K.tty,K.time,{'CMD',0,K.command[3]}},
+    j={K.user,K.pid,K.ppid,K.pgid,K.sess,{'JOBC',4,function() return 0 end},K.stat,K.tt,K.time,K.command}, l={K.uid,K.pid,K.ppid,K.flags,K.cpu,K.pri,K.ni,{'SZ',8,K.vsz[3]},K.rss,K.wchan,{'   S',-4,K.stat[3]},K.addr,K.tty,K.time,{'CMD',0,K.command[3]}},
+    v={K.pid,K.stat,K.time,{'SL',3,function() return 0 end},{'RE',3,function() return 0 end},{'PAGEIN',6,function() return 0 end},K.vsz,K.rss,{'LIM',5,function() return '-' end},{'TSIZ',8,function() return 0 end},K['%cpu'],K['%mem'],K.command},
+  }
+  local USAGE='usage: ps [-AaCcEefhjlMmrSTvwXx] [-O fmt | -o fmt] [-G gid[,gid...]]\n          [-g grp[,grp...]] [-u [uid,uid...]]\n          [-p pid[,pid...]] [-t tty[,tty...]] [-U user[,user...]]\n       ps [-L]\n'
+  def('ps',nil,nil,function(x,v)
+    local form,all,pids,users,cols,sort,short=nil,false,nil,nil,nil,nil,false
+    local function bad(s) x.flush() x.raw(s..USAGE) die('',1) end
+    local function list(s) local t={} for w in s:gmatch('[^%s,]+') do t[#t+1]=w end return t end
+    local function columns(s)
+      cols=cols or {}
+      for _,w in ipairs(list(s)) do local k,head=w:match('^([^=]*)=(.*)$') local d=K[(k or w):lower()] if not d then local t={} for n in pairs(K) do t[#t+1]=n end table.sort(t) x.out(concat(t,' ')..'\n') die('no valid keywords; valid keywords:',1) end
+        cols[#cols+1]={head or d[1],d[2],d[3]} end
+    end
+    local i=2
+    while v[i] do
+      local s,bsd=v[i],false
+      if s:sub(1,1)~='-' then if s:match('^%d+$') then if i==2 then form='bsd' end s='-p'..s elseif i>2 then bad('ps: illegal argument: '..s..'\n') else bsd=true s='-'..s end elseif s=='-aux' or s=='-auxw' or s=='-auxww' then bsd=true end
+      local j=2
+      while j<=#s do
+        local c=s:sub(j,j) j=j+1
+        local function arg() local r=s:sub(j) j=#s+1 if r=='' then i=i+1 r=v[i] if not r then bad('ps: option requires an argument -- '..c..'\n') end end return r end
+        if c=='A' or c=='e' or c=='x' or c=='X' then all=true if bsd and not form then form='bsd' end
+        elseif c=='a' then all=all or bsd if bsd and not form then form='bsd' end
+        elseif c=='u' and bsd then form='u' sort=sort or 'cpu'
+        elseif c=='u' or c=='U' then users=users or {} for _,w in ipairs(list(arg())) do local id=tointeger(tonumber(w)) if not id then local l=N.more_account('passwd',w) id=l and tointeger(tonumber(l:match('^[^:]*:[^:]*:(%d+)'))) if not id then die('No user named \''..w..'\'',1) end end users[id]=true end form=form or 'U'
+        elseif c=='p' then pids=pids or {} for _,w in ipairs(list(arg())) do local id=tointeger(tonumber(w)) if not id then die('Invalid process id: '..w,1) end pids[id]=true end
+        elseif c=='o' then columns(arg()) elseif c=='O' then columns('pid') columns(arg()) columns('tty,stat,time,command')
+        elseif c=='f' or c=='j' or c=='l' or c=='v' then form=c
+        elseif c=='c' then short=true elseif c=='r' then sort='cpu' elseif c=='m' then sort='memory'
+        elseif c=='G' or c=='g' or c=='t' then arg()
+        elseif c=='L' then local t={} for n in pairs(K) do t[#t+1]=n end table.sort(t) x.out(concat(t,' ')..'\n') return
+        elseif not ('CEhMSTw'):find(c,1,true) then bad('ps: illegal option -- '..c..'\n') end
+      end
+      i=i+1
+    end
+    cols=cols or FORMS[form or 'plain']
+    local raw,e=app.all_procs() if not raw then die(tostring(e),1) end
+    local l={} for _,p in ipairs(raw) do
+      if p.pid>0 and (pids and pids[p.pid] or users and users[p.uid] or not pids and not users and all) then
+        p.path=p.path or p.name p.cmd=short and p.name or p.cmd or p.path if short then p.path=p.name end p.start=(p.p_starttime or 0)//1000000 p.uid=p.uid or 0 p.ppid=p.ppid or 0 p.pgid=p.pgid or p.pid l[#l+1]=p end
+    end
+    table.sort(l,function(a,b) if sort=='cpu' then local m,n=share(a),share(b) if m~=n then return m>n end elseif sort=='memory' then local m,n=need(a).rss,need(b).rss if m~=n then return m>n end end return a.pid<b.pid end)
+    local rows,w={},{} for c,d in ipairs(cols) do w[c]=d[2]==0 and -#d[1] or d[2] end
+    for r,p in ipairs(l) do local t={} for c,d in ipairs(cols) do local s=tostring(d[3](p)) t[c]=s if d[2]==0 and #s>-w[c] then w[c]=-#s end end rows[r]=t if r%64==0 then tick() end end
+    local function line(t) local o={} for c,s in ipairs(t) do o[c]=c==#t and w[c]<=0 and s or ('%'..w[c]..'s'):format(s) end x.out(concat(o,' ')..'\n') end
+    local head,any={},false for c,d in ipairs(cols) do head[c]=d[1] any=any or d[1]~='' end if any then line(head) end
+    for _,t in ipairs(rows) do line(t) end
+    if (pids or users) and not l[1] then return 1 end
+  end)
+
+  def('uptime',nil,nil,function(x,v)
+    if v[2] then die("invalid option -- '"..v[2]:gsub('^%-*',''):sub(1,1).."'\nTry 'uptime --help' for more information.",1) end
+    local boot=N.more_sysctl('kern.boottime') boot=boot and tonumber(boot:match('sec = (%d+)')) or os.time()-N.mach_ms()//1000
+    local t=math.max(0,os.time()-boot) local a,b,c=N.more_load()
+    x.out((' %s  up %s%2d:%02d,  0 users,  load average: %.2f, %.2f, %.2f\n'):format(os.date('%H:%M:%S'),t>=86400 and (t>=172800 and '%d days ' or '%d day '):format(t//86400) or '',t//3600%24,t//60%60,a or 0,b or 0,c or 0))
+  end)
+
+  def('sysctl',nil,nil,function(x,v)
+    local bare,all,quiet,only,a=false,false,false,false,{}
+    for i=2,#v do local s=v[i] if s:sub(1,1)=='-' then for c in s:sub(2):gmatch('.') do if c=='n' then bare=true elseif c=='a' or c=='A' then all=true elseif c=='N' then only=true elseif c=='i' or c=='q' then quiet=true end end else a[#a+1]=s end end
+    local function value(k) local s,e,n=N.more_sysctl(k) if s==nil and n==38 then local r=sys.ctlbyname(k) s=r~=nil and tostring(r):gsub('%z.*','') or nil end return s,e end      -- 38: the PC of the tests
+    local function show(k,s) x.out(only and k..'\n' or bare and s..'\n' or k..': '..s..'\n') end
+    if all then for _,k in ipairs(N.more_sysctl() or {}) do local s=value(k) if s then show(k,s) end tick() end return end
+    if not a[1] then x.raw('usage: sysctl [-bdehiNnoqx] name[=value] ...\n       sysctl [-bdehNnoqx] -a\n') return 1 end
+    for _,s in ipairs(a) do
+      local k,new=s:match('^([^=]+)=(.*)$') k=k or s
+      local r,e=value(k)
+      if r then if new then x.err(k..': Operation not permitted') else show(k,r) end
+      elseif e=='opaque' then
+      elseif e and e:find('directory') then local at=k:gsub('%.$','')..'.' for _,n in ipairs(N.more_sysctl() or {}) do if n:sub(1,#at)==at then local t=value(n) if t then show(n,t) end end end
+      elseif not quiet then x.flush() x.raw("sysctl: unknown oid '"..k.."'\n") x.code=1 end
+    end
+  end)
+
+  def('uname','amnrsvpio','all=a kernel-name=s nodename=n kernel-release=r kernel-version=v machine=m processor=p hardware-platform=i operating-system=o',function(x,f,a)
+    if a[1] then hintless(x,"extra operand "..q(a[1])) end
+    local u,t=sys.utsname(),{} if not next(f) then f.s=true end
+    for _,p in ipairs{{'s',u.sysname},{'n',u.nodename},{'r',u.release},{'v',u.version},{'m',u.machine},{'p',(u.sysname=='Darwin') and 'arm' or u.machine},{'i','unknown'},{'o',u.sysname=='Linux' and 'GNU/Linux' or u.sysname}} do
+      if f[p[1]] or f.a and not (p[1]=='i') then t[#t+1]=p[2] end
+    end
+    x.out(concat(t,' ')..'\n')
+  end)
+end

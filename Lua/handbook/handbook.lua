@@ -44,7 +44,7 @@ function string.from_hex(s) if type(s) ~= 'string' then return nil end local ok,
 function string.random(pool, n, width)
   pool = pool == nil and 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789' or str(pool, 1, 'string.random')
   n, width = n == nil and 6 or int(n, 2, 'string.random'), width == nil and 1 or int(width, 3, 'string.random')
-  if width < 1 then error('string.random: số byte mỗi ký tự phải >= 1', 2) end
+  if width < 1 then bad(3, 'string.random', 'interval is empty', 2) end
   local count = #pool // width if n <= 0 or count == 0 then return '' end
   if n > 64 * 1024 * 1024 // width then error('string.random: vượt 64 MiB', 2) end
   local out = {} for i = 1, n do local k = math.random(0, count - 1) * width out[i] = pool:sub(k + 1, k + width) end
@@ -54,11 +54,15 @@ end
 -- ---------- table ----------
 -- The text of the original: "{ -- table: 0x…", one tab for each level, a table met before and functions as quoted names. options: a table = all in one line without the comment.
 -- Numbers as `tostring` writes them (14 digits).
-function table.deep_dump(t, options)
-  if type(t) ~= 'table' then error(("bad argument #1 to field 'deep_dump' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end
+local function table_arg(name, n, t)                                     -- the function as the calling line names it
+  if type(t) == 'table' then return end local at = getinfo(2, 'n')
+  error(('bad argument #1 to %s (table expected, got %s)'):format(at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'table." .. name .. "'", n == 0 and 'no value' or math.type(t) or type(t)), 3)
+end
+function table.deep_dump(...)
+  local t, options = ... table_arg('deep_dump', select('#', ...), t)
   if options ~= nil and type(options) ~= 'boolean' and type(options) ~= 'table' then error(("bad argument #2options to field 'deep_dump' (opt.boolean.table expected, got %s)"):format(math.type(options) or type(options)), 2) end
   local line = type(options) == 'table' local nl, seen, out = line and '' or '\n', {}, {}
-  local function num(v) if math.type(v) == 'integer' then return v == math.mininteger and '-9223372036854775807-1' or tostring(v) end
+  local function num(v) if math.type(v) == 'integer' then return tostring(v) end
     if v ~= v then return '0/0' elseif v == math.huge then return '1/0' elseif v == -math.huge then return '-1/0' end return tostring(v) end
   local function plain(v) local k = type(v) if k == 'number' then return num(v) elseif k == 'boolean' then return tostring(v) elseif v == json.null then return 'json.null' end if k == 'string' and not utf8.len(v) then return '"' .. v:gsub('.', function(c) return ('\\x%02x'):format(c:byte()) end) .. '"' end return ('%q'):format(k == 'string' and v or tostring(v)) end
   local function put(v, d)
@@ -73,7 +77,7 @@ function table.deep_dump(t, options)
 end
 do
   local show, log = print, sys.log
-  function table.deep_print(t, options) if type(t) ~= 'table' then error(("bad argument #1 to 'table.deep_print' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end local s = table.deep_dump(t, options) show(s) return s end
+  function table.deep_print(...) local t, options = ... table_arg('deep_print', select('#', ...), t) local s = table.deep_dump(t, options) show(s) return s end
   local function shown(...) local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n)) end
   function sys.log(...) for i = 1, select('#', ...) do if type((select(i, ...))) == 'table' then return shown(...) end end return log(...) end      -- plain values: no memory of its own
 end
@@ -81,7 +85,8 @@ end
 do
   local tostring, json_null, globals = tostring, json.null, _G
   function table.load_string(...)
-    local s = ... if type(s) == 'number' then s = tostring(s) end if type(s) ~= 'string' then bad(1, 'table.load_string', 'string expected, got ' .. (select('#', ...) == 0 and 'no value' or type(s)), 2) end
+    local s = ... if type(s) == 'number' then s = tostring(s) end if type(s) ~= 'string' then local at = getinfo(1, 'n')
+      error(('bad argument #1 to %s (string expected, got %s)'):format(at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'table.load_string'", select('#', ...) == 0 and 'no value' or type(s)), 2) end
     local stand, seen, look = {}, {}, {} local env = setmetatable({ tostring = tostring, json = setmetatable({ null = json_null }, { __index = function() end }) }, look) stand[env.json] = 'json'
     look.__index = function(_, k)
       if globals[k] == nil then return nil end
@@ -94,7 +99,7 @@ do
     local function real(v) if stand[v] then return globals[stand[v]] end if type(v) == 'table' and v ~= globals and not seen[v] and getmetatable(v) == nil then seen[v] = true
       local hit for k, x in next, v do if type(k) == 'table' or type(x) == 'table' then hit = true break end end
       if hit then local o = {} for k, x in next, v do o[#o + 1] = { k, x } end for _, q in ipairs(o) do local k, x = real(q[1]), real(q[2]) if k ~= q[1] then v[q[1]] = nil end if k ~= nil then v[k] = x end end end end return v end
-    for i = 2, r.n do r[i] = real(r[i]) end
+    local last = 1 for i = 2, r.n do r[i] = real(r[i]) if r[i] ~= nil then last = i end end r.n = last                    -- nil at the end is not returned: ("nil") gives nothing
     return table.unpack(r, 2, r.n)
   end
 end
@@ -292,39 +297,27 @@ function file.set_lines(p, a, b)                                         -- (fil
   return lines_edit(p, 'file.set_lines', function(l) local n = line_no(a, #l, 'file.set_lines') if n + #t - 1 > #l then return 'không có dòng đó' end table.move(t, 1, #t, n, l) end)
 end
 
--- file.find{...}: đoạn chữ khớp nguyên văn; hàm hoặc {mẫu Lua} khớp phần còn lại của MỘT thành phần đường dẫn.
+-- file.find{…}: every element is a segment of its own, with a "/" between them: { '/etc', 'hosts' } is /etc/hosts. A string: that name (or several, with "/" in it); a function (name) -> yes or no;
+-- { pattern }: names the Lua pattern is found in. Anything else matches nothing.
 local glob = file.find
-function file.find(pat)
-  if type(pat) ~= 'table' then return glob(pat) end
-  local parts_, cur, abs = {}, {}, false
-  for i, seg in ipairs(pat) do
-    if type(seg) == 'string' then
-      if i == 1 and seg:sub(1, 1) == '/' then abs = true end
-      local first = true
-      for piece in (seg .. '/'):gmatch('([^/]*)/') do
-        if not first and #cur > 0 then parts_[#parts_ + 1] = cur cur = {} end first = false
-        if piece ~= '' then cur[#cur + 1] = piece end
-      end
-    elseif type(seg) == 'function' then cur[#cur + 1] = seg
-    elseif type(seg) == 'table' and type(seg[1]) == 'string' then local m = seg[1] cur[#cur + 1] = function(s) return s:match(m) end
-    else error(('file.find: đoạn %d phải là chuỗi, hàm hoặc { mẫu }'):format(i), 2) end
+function file.find(...)
+  local pat = ... if type(pat) ~= 'table' and type(pat) ~= 'string' and type(pat) ~= 'number' then
+    local at = getinfo(1, 'n') error(("bad argument #1pattern to %s (string.table expected, got %s)"):format(at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'file.find'", select('#', ...) == 0 and 'no value' or type(pat)), 2)
   end
-  if #cur > 0 then parts_[#parts_ + 1] = cur end
-  local function match(tokens, i, name, from)
-    local t = tokens[i] if t == nil then return from == #name + 1 end
-    if type(t) == 'string' then return name:sub(from, from + #t - 1) == t and match(tokens, i + 1, name, from + #t) end
-    if tokens[i + 1] == nil then return t(name:sub(from)) and true or false end
-    for to = from - 1, #name do if match(tokens, i + 1, name, to + 1) and t(name:sub(from, to)) then return true end end
-    return false
+  if type(pat) ~= 'table' then return glob(tostring(pat)) end
+  local parts, out = {}, {} local abs = type(pat[1]) == 'string' and pat[1]:sub(1, 1) == '/'
+  for i = 1, #pat do local seg = pat[i]
+    if type(seg) == 'string' then for piece in seg:gmatch('[^/]+') do parts[#parts + 1] = piece end
+    elseif type(seg) == 'function' then parts[#parts + 1] = seg
+    elseif type(seg) == 'table' and type(seg[1]) == 'string' then local m = seg[1] parts[#parts + 1] = function(s) return s:find(m) end
+    else return out end
   end
-  local out = {}
   local function go(dir, i)
-    local tokens = parts_[i] if not tokens then if dir ~= '' and #parts_ > 0 then out[#out + 1] = dir end return end
-    local base = dir == '' and (abs and '/' or '') or dir == '/' and '/' or dir .. '/'
-    local fixed = {} for _, t in ipairs(tokens) do if type(t) ~= 'string' then fixed = nil break end fixed[#fixed + 1] = t end
-    if fixed then local p = base .. table.concat(fixed) if kind(p) then go(p, i + 1) end return end
+    local t = parts[i] if not t then if dir ~= '' then out[#out + 1] = dir end return end
+    local base = dir == '' and (abs and '/' or '') or dir .. '/'
+    if type(t) == 'string' then if kind(base .. t) then go(base .. t, i + 1) end return end
     local ok, list = pcall(names, base == '' and '.' or base) if not ok then return end
-    for _, n in ipairs(list) do if match(tokens, 1, n, 1) then go(base .. n, i + 1) end end
+    for _, n in ipairs(list) do if t(n) then go(base .. n, i + 1) end end
   end
   go('', 1) return out
 end
@@ -349,7 +342,7 @@ add(file, 'zip', function(target, list, password)
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
   local tmp = target .. '.moc-tmp'                                                                  -- dựng xong mới thay tệp đích
   file.remove(tmp)
-  local z, err = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, err end
+  local z = zip.open(tmp, zip.CREATE | zip.TRUNCATE, password) if not z then return false, 'Failed to open .zip' end
   for _, e in ipairs(list) do
     local ok, a, b if e[1] then ok, a, b = pcall(z.add_file, z, e[2], e[1]) else ok, a, b = pcall(z.add, z, e[2], '') end      -- thư mục: mục rỗng tên kết bằng "/"
     if not ok or not a then z:close(true) file.remove(tmp) return false, ('không nén được %s: %s'):format(e[1], tostring(ok and b or a)) end
@@ -359,6 +352,7 @@ add(file, 'zip', function(target, list, password)
   return true
 end)
 add(file, 'unzip', function(source, target, password)
+  if type(source) == 'number' then source = tostring(source) end if type(target) == 'number' then target = tostring(target) end
   if type(source) ~= 'string' then error(("bad argument #1(zip_path) to 'file.unzip' (string expected, got %s)"):format(source == nil and target == nil and 'no value' or type(source)), 2) end
   if type(target) ~= 'string' then error(("bad argument #2(dst_path) to 'file.unzip' (string expected, got %s)"):format(target == nil and password == nil and 'no value' or type(target)), 2) end if target == '' then return false, 'đường dẫn không hợp lệ' end
   if password ~= nil and (type(password) ~= 'string' or password == '') then return false, 'mật khẩu phải là chuỗi khác rỗng' end
@@ -443,11 +437,12 @@ do
     end
   end
   function thread.current_id() return cur == 0 and 1 or cur end
-  function thread.dispatch(fn, onerr, ...)
-    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, fn == nil and onerr == nil and select('#', ...) == 0 and 0 or 1) end
+  local function dispatch(count, fn, onerr, ...)
+    if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, count) end
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
     return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
   end
+  function thread.dispatch(...) return dispatch(select('#', ...), ...) end
   thread.run = thread.dispatch
   local finish
   function thread.kill(id)                                                             -- nil: the running task
@@ -457,9 +452,10 @@ do
     if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield() end return true                          -- itself: ends here, step() closes it
   end
   function thread.exit(id) return thread.kill(id) end
-  function thread.wait(id, timeout)
+  function thread.wait(...)
+    local id, timeout = ...
     local t0 = now() local limit = timeout ~= nil and (tonumber(timeout) or error('thread.wait: thời gian chờ phải là số giây', 2)) * 1000 or math.huge
-    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, 1) end id = tonumber(id)
+    if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, select('#', ...)) end id = tonumber(id)
     if id == (cur == 0 and 1 or cur) then error('thread.wait: cannot wait for current thread', 2) end
     if tasks[id] == nil then return true end
     if user_co() then while tasks[id] do if now() - t0 >= limit then return false end if cur == 0 then pump() end if tasks[id] then coroutine.yield(0) end end return true end
@@ -470,15 +466,17 @@ do
     end
     return true
   end
-  function thread.register_event(name, fn, onerr)
-    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, 2) end
+  function thread.register_event(...)
+    local name, fn, onerr = ... local n = select('#', ...)
+    if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
     local ev = events[name] if not ev then ev = { list = {} } events[name] = ev end
-    local id = newid() ev.list[id] = { fn = fn, onerr = onerr } return id
+    local id = newid() ev.list[id] = { fn = fn, onerr = onerr } if P.watching then P.watching(name, id, true) end return id
   end
-  function thread.unregister_event(name, id)                                           -- true also when there is nothing to take away
-    local ev = events[name] if not ev then return true end
+  function thread.unregister_event(...)                                                 -- true also when there is nothing to take away; without the number (extension): every function of the name
+    local name, id = ... if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.unregister_event', 'string', name, select('#', ...)) end
+    if id and P.watching then P.watching(name, id, false) end local ev = events[name] if not ev then return true end
     if id == nil then events[name] = nil return true end
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end return true
   end
@@ -493,9 +491,10 @@ do
     local id = newid() timers[id] = { due = now() + ms, every = every and ms or nil, fn = fn, onerr = onerr } return id
   end
   -- thread.timer_start(seconds, function[, error callback]): once, as in the original. A boolean in the third place is the older form of XtouchPR: (ms, function, repeat).
-  function thread.timer_start(time, fn, onerr)
+  function thread.timer_start(...)
+    local time, fn, onerr = ... local n = select('#', ...)
     if type(onerr) == 'boolean' then return start(time, fn, onerr) end
-    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, 1) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, 2) end
+    if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
     return start(tonumber(time) * 1000, fn, false, onerr)
   end
@@ -514,9 +513,13 @@ do
   function thread.disable() off = true end function thread.disabled() return off end                                       -- no other task runs from here on
   function thread.set_block(on) blocking = on ~= false end function thread.set_no_block(on) blocking = on == false end      -- waiting stops every task / lets the others run (default)
   function thread.set_strict_sleep(on) strict = on ~= false end
-  function thread.set_daemon(id, on) if type(id) ~= 'number' then id, on = cur, id end local t = tasks[id] if not t then return false end t.daemon = on ~= false return true end      -- the script may end while it runs
+  function thread.set_daemon(...)                                                       -- (id, true or false); nothing comes back, also for a task that is gone
+    local n, id, on = select('#', ...), ... if n == 0 then wrong(1, 'tid', 'thread.set_daemon', 'integer', nil, 0) end if type(on) ~= 'boolean' then wrong(2, 'is_daemon', 'thread.set_daemon', 'boolean', on, n) end
+    if math.type(id) ~= 'integer' then wrong(1, 'tid', 'thread.set_daemon', 'integer', id, n) end if tasks[id] then tasks[id].daemon = on end
+  end
+  --      -- the script may end while it runs
   function thread.center_loop_set(fn) if fn ~= nil and type(fn) ~= 'function' then wrong(1, 'callback', 'thread.center_loop_set', 'function', fn, 1) end center = fn end             -- called before every round of the scheduler
-  function thread.notify(id) local t = tasks[id] if not t then return false end t.wake = 0 return true end                 -- ends the current sleep of a task
+  function thread.notify() end                                                           -- no effect could be seen in the original on tasks that sleep or wait, or on events, and nothing comes back
   function thread.run_loop(ms)
     if pumping then error('thread.run_loop: bộ lập lịch đang chạy (gọi trong tác vụ, hẹn giờ hoặc sự kiện)', 2) end
     local t0 = now() ms = tonumber(ms) or 0 if ms <= 0 then ms = math.huge end
@@ -529,7 +532,7 @@ do
   function finish() while not off and (busy() or next(events) or once()) do pump() if busy() or next(events) or once() then pause(100) end end end
   P.finish(finish)
   -- sys.sleep(seconds): fractions count, a negative time is none.
-  function sys.sleep(s) local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, 1) end return sys.msleep(n * 1000) end
+  function sys.sleep(...) local s = ... local n = tonumber(s) if not n then wrong(1, 'second', 'sys.sleep', 'number', s, select('#', ...)) end return sys.msleep(n * 1000) end
 end
 
 -- ---------- sys.input_text (touch, key, webview, dialog(): Lua/compat/input.lua) ----------
@@ -814,6 +817,7 @@ do
     return s and (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h,16)) end))
   end
   local function transfer(up,a,b,c,d,e,f,g)
+    for i = 1, 2 do local v = i == 1 and a or i == 2 and b if type(a) ~= 'table' and type(v) ~= 'string' then error(("bad argument #%d to 'ftp.%s' (string expected, got %s)"):format(i, up and 'upload' or 'download', v == nil and 'no value' or type(v)), 0) end end
     local url, path = up and b or a, up and a or b
     local p, legacy, bad
     if type(a)=='table' then p,legacy=a,true
@@ -865,7 +869,8 @@ do
   function ftp.upload(...) return transfer(true,...) end
 end
 add(ftp, 'cmd', function(url, cmd, timeout)
-  if type(url) ~= 'string' or type(cmd) ~= 'string' or cmd == '' or cmd:find('[\r\n%z]') then return nil, 'ftp.cmd: URL hoặc lệnh không hợp lệ' end
+  for i, v in ipairs { url == nil and false or url, cmd == nil and false or cmd } do if type(v) ~= 'string' then error(("bad argument #%d to 'ftp.cmd' (string expected, got %s)"):format(i, v == false and 'no value' or type(v)), 2) end end
+  if cmd == '' or cmd:find('[\r\n%z]') then return nil, 'ftp.cmd: URL hoặc lệnh không hợp lệ' end
   local rest = url:match('^[Ff][Tt][Pp]://(.+)$') if not rest then return nil, 'ftp.cmd: URL phải bắt đầu bằng ftp://' end
   local auth, p = rest:match('^([^/]*)(.*)$')
   local cred, hostport = auth:match('^(.*)@([^@]*)$') hostport = hostport or auth
@@ -967,7 +972,7 @@ end
 -- 3.0 is an integer; text that is not UTF-8, or that XML cannot hold, is data.
 local function forwrite(v, seen)
   local k = type(v)
-  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return (v:gsub('%z', ' ')) end
+  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return seen.xml and v:gsub('%z', '\u{F0000}') or v end      -- the mark becomes a NUL again below
   if k == 'number' then return math.type(v) == 'float' and math.tointeger(v) or v elseif k == 'boolean' then return v elseif k == 'function' or k == 'thread' or k == 'nil' then return nil end
   if k ~= 'table' then error('plist: ' .. k, 0) end
   if plist.is_wrapped(v) then return v end if seen[v] then error('plist: cycle', 0) end seen[v] = true
@@ -986,7 +991,7 @@ local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(
 local function plist_write(v, f)
   local ok, s
   ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
-  if f == 'xml' then ok, s = pcall(plist.encode, v) elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
+  if f == 'xml' then ok, s = pcall(plist.encode, v) if ok and type(s) == 'string' then s = s:gsub('\u{F0000}', '\0') end elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
   if ok and type(s) == 'string' then return s end return nil
 end
 do local strict = plist.write                                              -- the same rules as plist.dump; what cannot be written: nil, reason
@@ -1006,39 +1011,44 @@ add(plist, 'data_convert', function(s, f) s, f = str(s, 1, 'plist.data_convert')
 
 -- ---------- utils: ngày giờ ----------
 local DAY, MON = { 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' }, { 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' }
-local function days(y, m, d) if m <= 2 then y = y - 1 end local era = y // 400 local yoe = y - era * 400 local doy = (153 * (m > 2 and m - 3 or m + 9) + 2) // 5 + d - 1 return era * 146097 + yoe * 365 + yoe // 4 - yoe // 100 + doy - 719468 end
-local function civil(z) z = z + 719468 local era = z // 146097 local doe = z - era * 146097 local yoe = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365
-  local doy = doe - (365 * yoe + yoe // 4 - yoe // 100) local mp = (5 * doy + 2) // 153 local m = mp < 10 and mp + 3 or mp - 9 return yoe + era * 400 + (m <= 2 and 1 or 0), m, doy - (153 * mp + 2) // 5 + 1 end
+-- Days since 1970 of a date and back. Before 15 October 1582 the Julian calendar, as in the system's formatter; year 0 and earlier: years before our era, written without a sign.
+local function days(y, m, d) if m <= 2 then y = y - 1 end local doy = (153 * (m > 2 and m - 3 or m + 9) + 2) // 5 + d - 1 local z = y * 365 + y // 4 - y // 100 + y // 400 + doy - 719468
+  if z < -141427 then z = y * 365 + y // 4 + doy - 719470 end return z end
+local function civil(z) local j = z < -141427 z = z + (j and 719470 or 719468) local y                                    -- years begin in March
+  if j then y = (4 * z + 3) // 1461 else local era = z // 146097 local doe = z - era * 146097 y = (doe - doe // 1460 + doe // 36524 - doe // 146096) // 365 + era * 400 end
+  local doy = z - (y * 365 + y // 4) if not j then doy = doy + y // 100 - y // 400 end local mp = (5 * doy + 2) // 153 local m = mp < 10 and mp + 3 or mp - 9 return y + (m <= 2 and 1 or 0), m, doy - (153 * mp + 2) // 5 + 1 end
 local LAST = { 31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 }
 local function epoch(y, mo, d, h, mi, s, off)
-  if mo < 1 or mo > 12 or d < 1 or d > LAST[mo] or h > 23 or mi > 59 or s >= 61 then return nil end
+  if mo < 1 or mo > 12 or d < 1 or d > LAST[mo] or h > 23 or mi > 59 or s >= 60 then return nil end
   if mo == 2 and d == 29 and not (y % 4 == 0 and (y % 100 ~= 0 or y % 400 == 0)) then return nil end
   return days(y, mo, d) * 86400.0 + h * 3600 + mi * 60 + s - (off or 0)
 end
-local ZONE = { GMT = 0, UT = 0, UTC = 0, Z = 0, EST = -5, EDT = -4, CST = -6, CDT = -5, MST = -7, MDT = -6, PST = -8, PDT = -7 }
-local function offset(z) local sg, h, m = z:match('^([%+%-])(%d%d):?(%d%d)$') if sg then if tonumber(h) > 23 or tonumber(m) > 59 then return nil end return (sg == '-' and -1 or 1) * (h * 3600 + m * 60) end return ZONE[z:upper()] and ZONE[z:upper()] * 3600 end
-add(utils, 'date_from_rfc1123', function(s)
-  local BAD = 'Invalid RFC 1123 date' local d, mon, y, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc1123'):match('^%s*%a*,?%s*(%d%d?)%s+(%a%a%a)%s+(%d%d%d%d)%s+(%d%d):(%d%d):?(%d*)%s*(%S*)%s*$')
-  local m for i, n in ipairs(MON) do if mon and mon:lower() == n:lower() then m = i end end
-  local off = z and (z == '' and 0 or offset(z)) if not m or not off then return nil, BAD end
-  local r = epoch(math.tointeger(y), m, math.tointeger(d), tonumber(h), tonumber(mi), tonumber(sec) or 0, off) if r then return r end return nil, BAD
+local LONG = { 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December' }
+local WEEK = { sunday = 1, monday = 2, tuesday = 3, wednesday = 4, thursday = 5, friday = 6, saturday = 7 } for i, n in ipairs(DAY) do WEEK[n:lower()] = i end                 -- which day it is does not matter
+local MONTH = {} for i, n in ipairs(MON) do MONTH[n:lower()], MONTH[LONG[i]:lower()] = i, i end
+local function whole(s) return math.tointeger(tonumber(s)) end
+add(utils, 'date_from_rfc1123', function(s)                              -- "Thu, 01 Jan 1970 00:00:00 GMT", no other zone
+  local w, d, mon, y, h, mi, sec = str(s, 1, 'utils.date_from_rfc1123'):match('^%s*(%a+),%s+(%d%d?)%s+(%a+)%s+(%d+)%s+(%d%d?):(%d%d?):(%d%d?)%s+GMT%s*$')
+  local m = w and WEEK[w:lower()] and MONTH[mon:lower()] local r = m and #y < 10 and epoch(whole(y), m, whole(d), whole(h), whole(mi), whole(sec), 0)
+  if r then return r end return nil, 'Invalid RFC 1123 date'
 end)
-add(utils, 'date_from_rfc3339', function(s)
-  local y, mo, d, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc3339'):match('^%s*(%d%d%d%d)%-(%d%d?)%-(%d%d?)[Tt ](%d%d):(%d%d):(%d%d%.?%d*)%s*(%S+)%s*$')
-  local off = z and offset(z) local r = off and epoch(math.tointeger(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber((sec:gsub('(%.%d%d%d)%d+', '%1'))), off)
+add(utils, 'date_from_rfc3339', function(s)                              -- "2024-01-02T03:04:05[.678]" and Z, +07:00, +0700 or +07
+  local y, mo, d, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc3339'):match('^%s*(%d+)%-(%d%d?)%-(%d%d?)T(%d%d?):(%d%d?):([%d%.]+)%s*([Zz%+%-][%d:]*)%s*$')
+  local n, f = (sec or ''):match('^(%d%d?)(%.?%d*)$') local off = z and (z:upper() == 'Z' and 0) if z and not off then local sg, hh, mm = z:match('^([%+%-])(%d%d):?(%d?%d?)$') if hh and (mm == '' or #mm == 2) then mm = mm == '' and 0 or whole(mm) if whole(hh) < 24 and mm < 60 then off = (sg == '-' and -1 or 1) * (whole(hh) * 3600 + mm * 60) end end end
+  local r = off and n and f ~= '.' and #y < 10 and epoch(whole(y), whole(mo), whole(d), whole(h), whole(mi), tonumber(n .. f:sub(1, 4)), off)
   if r then return r end return nil, 'Invalid RFC 3339 date'
 end)
 local function fields(t)
-  if t ~= t or t < -62135596800 or t > 253402300799 then return nil end
+  if t ~= t then t = 0 elseif math.abs(t) > 1e14 then return nil end
   local ms = math.floor(t * 1000 + 0.5) local sec = ms // 1000 local z = sec // 86400 local r = sec - z * 86400 local y, m, d = civil(z)
-  return y, m, d, r // 3600, r // 60 % 60, r % 60, ms - sec * 1000, (z + 4) % 7 + 1
+  if y < 1 then y = 1 - y end return y, m, d, r // 3600, r // 60 % 60, r % 60, ms - sec * 1000, (z + 4) % 7 + 1
 end
 add(utils, 'date_to_rfc1123', function(t) local y, m, d, h, mi, s, _, w = fields(num(t, 1, 'utils.date_to_rfc1123')) if not y then return '' end return ('%s, %02d %s %04d %02d:%02d:%02d GMT'):format(DAY[w], d, MON[m], y, h, mi, s) end)
 add(utils, 'date_to_rfc3339', function(t) local y, m, d, h, mi, s, ms = fields(num(t, 1, 'utils.date_to_rfc3339')) if not y then return '' end return ('%04d-%02d-%02dT%02d:%02d:%02d.%03dZ'):format(y, m, d, h, mi, s, ms) end)
 -- Unicode TR35 patterns (yyyy-MM-dd…), time zone (tz) and language (locale, English if not given): the system's DateFormatter (iOS/DateHost.swift). Options that are not a table count for nothing.
 local function dateopts(o) if type(o) ~= 'table' then o = {} end return type(o.tz) == 'string' and o.tz or '', type(o.locale) == 'string' and o.locale or 'en_US_POSIX' end
-add(utils, 'date_to_format', function(f, t, o) f, t = str(f, 1, 'utils.date_to_format'), num(t, 2, 'utils.date_to_format') if f == '' or t ~= t or math.abs(t) >= 1e13 then return '' end return P.date(0, f, '', t, dateopts(o)) end)
-add(utils, 'date_from_format', function(f, s, o) f, s = str(f, 1, 'utils.date_from_format'), str(s, 2, 'utils.date_from_format') local v, e = P.date(1, f, s, 0, dateopts(o)) if v then return v end
+add(utils, 'date_to_format', function(f, t, o) f, t = str(f, 1, 'utils.date_to_format'), num(t, 2, 'utils.date_to_format') if t ~= t then t = 0 end if f == '' or math.abs(t) >= 1e13 then return '' end return P.date(0, f, '', t, dateopts(o)) end)
+add(utils, 'date_from_format', function(f, s, o) f, s = str(f, 1, 'utils.date_from_format'), str(s, 2, 'utils.date_from_format') if f == '' and s == '' then return os.time { year = 2000, month = 1, day = 1, hour = 0 } + 0.0 end local v, e = P.date(1, f, s, 0, dateopts(o)) if v then return v end
   if e and e:find('DateFormatter', 1, true) then return nil, e end return nil, ('Cannot parse date `%s` using format `%s`'):format(s, f) end)
 
 -- ---------- utils: mã một lần (RFC 4226 / RFC 6238) ----------
@@ -1066,7 +1076,7 @@ add(utils, 'totp_next', function(t, url, secret)
   t, url, secret = int(t, 1, 'utils.totp_next'), str(url, 2, 'utils.totp_next'), secret_arg(secret, 'utils.totp_next')
   local key, digits, algo, q = otp(url, secret, 'totp') if not key then return nil, digits end
   local period = math.tointeger(tonumber(q.period or 30)) if not period or period < 1 then period = 30 end
-  if t == -1 then t = os.time() end return code(key, digits, algo, t // period)
+  if t < 0 then t = os.time() end return code(key, digits, algo, t // period)            -- negative: now
 end)
 add(utils, 'hotp_counter', function(counter, url, secret)
   counter, url, secret = int(counter, 1, 'utils.hotp_counter'), str(url, 2, 'utils.hotp_counter'), secret_arg(secret, 'utils.hotp_counter')

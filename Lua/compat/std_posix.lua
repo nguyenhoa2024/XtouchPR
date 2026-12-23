@@ -16,6 +16,7 @@ end end
 local PATCH = {
   ['posix.unistd'] = function(m)
     real._exit = m._exit
+    for _, k in ipairs { 'getuid', 'geteuid', 'getgid', 'getegid' } do local own = m[k] m[k] = function() return N.shell_uid() == 0 and 0 or own() end end              -- the same as sys.getuid: root where the helper works
     m._exit = function(n) if N.forked() then return real._exit(n or 0) end return exit(n) end
     m.exec, m.execp, m.fork = replace('exec', m.exec), replace('execp', m.execp), N.fork
     m.alarm = function(n) return N.alarm(int(1, n, 'alarm')) end

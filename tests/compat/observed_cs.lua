@@ -678,3 +678,537 @@ lab0 #181 38d5352ee3c5
 lab1 #181 6eb509959e9e
 lab2 #181 abab08b4feef
 ]=]) end
+do -- shapes
+local function sho(n, i, o) local r, e, x = nil local ok, a, b = pcall(i.cv_to_shapes, i, o) if not ok or type(a) ~= 'table' then print(n, ok, tostring(a), tostring(b)) return end local q = {} for k, sp in ipairs(a) do local p = {} for j, v in ipairs(sp) do p[j] = v.x .. ',' .. v.y end q[k] = '[' .. table.concat(p, ' ') .. ']' end print(n, #a, table.concat(q, ' ')) end
+local R = solid(60, 40, 0xffffff) for y = 10, 25 do for x = 15, 40 do R:set_color(x, y, 0x202020) end end sho('rect', R) sho('rect c', R, { closed = true }) sho('rect e0', R, { approx_epsilon = 0 }) sho('rect e10', R, { approx_epsilon = 10 }) sho('rect b1', R, { blur_size = 1 }) sho('rect b5', R, { blur_size = 5 }) local C = solid(60, 60, 0) for y = 0, 59 do for x = 0, 59 do if (x - 30) ^ 2 + (y - 28) ^ 2 <= 400 then C:set_color(x, y, 0xffffff) end end end sho('circ', C) sho('circ c', C, { closed = true }) sho('circ e1', C, { approx_epsilon = 1 }) sho('circ b1 e0', C, { blur_size = 1, approx_epsilon = 0 }) local W = solid(80, 60, 0xffffff) for y = 10, 50 do for x = 10, 70 do if x < 15 or x > 65 or y < 15 or y > 45 or (x > 30 and x < 50 and y > 25 and y < 35) then W:set_color(x, y, 0) end end end sho('nest', W) sho('nest c', W, { closed = true }) local P = pic(60, 50) sho('pic', P) sho('pic b1', P, { blur_size = 1 }) sho('pic b1 e0', P, { blur_size = 1, approx_epsilon = 0 }) sho('pic e0', P, { approx_epsilon = 0 }) sho('pic t', P, { canny_threshold1 = 20, canny_threshold2 = 40 }) sho('pic c', P, { closed = true }) local L = solid(50, 40, 0xffffff) for x = 5, 44 do L:set_color(x, 10 + x // 3, 0) L:set_color(x, 11 + x // 3, 0) end sho('line', L) local col = solid(60, 40, 0xff0000) for y = 10, 25 do for x = 15, 40 do col:set_color(x, y, 0x0000ff) end end sho('col', col) sho('one', solid(20, 20, 5)) sho('edge', (function() local i = solid(30, 30, 0xffffff) for y = 0, 12 do for x = 0, 14 do i:set_color(x, y, 0) end end return i end)())
+told('shapes', [=[
+rect	1	[17,9 14,12 15,25 40,25 40,10 38,9]
+rect c	1	[17,9 16,10 15,10 15,11 14,12 14,23 15,24 15,25 40,25 40,10 39,10 38,9]
+rect e0	1	[17,9 16,10 15,10 15,11 14,12 14,23 15,24 15,25 40,25 40,10 39,10 38,9]
+rect e10	1	[17,9 15,25 40,25 38,9]
+rect b1	1	[16,9 14,11 14,24 15,25 40,25 40,10 39,9]
+rect b5	1	[18,9 17,10 15,10 15,12 14,13 14,22 15,23 15,25 40,25 40,10 38,10 37,9]
+circ	1	[26,8 14,15 10,32 17,44 28,48 43,44 50,30 46,15 34,8]
+circ c #436 243457c00f4
+circ e1	1	[26,8 14,15 10,24 10,32 17,44 28,48 37,47 46,41 50,30 49,21 46,15 34,8]
+circ b1 e0 #440 fdc99294f1c2
+nest	3	[12,9 10,50 70,50 68,9] [17,14 14,17 15,45 65,45 63,14] [33,25 30,28 31,34 49,34 49,26 47,25]
+nest c #226 2a01a56c9abb
+pic #1102 e679b2e75116
+pic b1 #4420 a3945e26cf9
+pic b1 e0 #4423 fdb54785f88e
+pic e0 #4350 5f39297370b8
+pic t #5603 eaaac7feb59a
+pic c #4349 332511e741c6
+line	2	[4,11 4,13 43,26 44,23 7,11] [4,12 43,23 43,26 5,13]
+col	0	
+one	0	
+edge	1	[14,0 14,11 13,12 0,12 14,12]
+]=]) end
+do -- shapes: small ones, polygons
+local function sho(n, i, o) local r, e, x = nil local ok, a, b = pcall(i.cv_to_shapes, i, o) if not ok or type(a) ~= 'table' then print(n, ok, tostring(a), tostring(b)) return end local q = {} for k, sp in ipairs(a) do local p = {} for j, v in ipairs(sp) do p[j] = v.x .. ',' .. v.y end q[k] = '[' .. table.concat(p, ' ') .. ']' end print(n, #a, table.concat(q, ' ')) end
+local function box(w, h, a, b, c, d) local i = solid(w, h, 0xffffff) for y = b, d do for x = a, c do i:set_color(x, y, 0) end end return i end for _, k in ipairs { 2, 3, 4, 5, 6, 8, 10, 14, 20 } do sho('sq' .. k, box(40, 40, 8, 8, 8 + k - 1, 8 + k - 1), { blur_size = 1 }) sho('sb' .. k, box(40, 40, 8, 8, 8 + k - 1, 8 + k - 1), { blur_size = 3 }) end for _, q in ipairs { { 30, 3 }, { 30, 4 }, { 30, 6 }, { 50, 5 }, { 80, 3 }, { 80, 6 } } do sho('ln' .. q[1] .. 'x' .. q[2], box(100, 30, 8, 8, 8 + q[1] - 1, 8 + q[2] - 1), { blur_size = 3 }) end
+local R = box(60, 40, 15, 10, 40, 25) local C = solid(60, 60, 0) for y = 0, 59 do for x = 0, 59 do if (x - 30) ^ 2 + (y - 28) ^ 2 <= 400 then C:set_color(x, y, 0xffffff) end end end for _, o in ipairs { { closed = true, approx_epsilon = 2 }, { closed = false, approx_epsilon = 2 }, { closed = true, approx_epsilon = 5 }, { closed = true, approx_epsilon = 1 }, { approx_epsilon = 0.5 }, { closed = true, approx_epsilon = 10 }, {} } do local n = '' for k, v in pairs(o) do n = n .. ' ' .. k:sub(1, 1) .. '=' .. tostring(v) end sho('R' .. n, R, o) sho('C' .. n, C, o) end
+local o = {} for i = 1, 14 do local ok, e = pcall(R.cv_find_polygon, R, o) print('fp' .. i, ok, ok and s(e) or e) local f, ty = tostring(e):match('field `([%w_]+)` must be an? (%w+)') if ok or not f then break end o[f] = ty == 'number' and 5 or ty == 'integer' and 5 or ty == 'boolean' and true or ty == 'table' and {} or 5 end for k, v in pairs(o) do print('fpo', k, tostring(v)) end t('fp none', R.cv_find_polygon, R) t('fp n', R.cv_find_polygon, R, 5)
+told('shapes: small ones, polygons', [=[
+sq2	0	
+sb2	1	[8,7 7,8 7,9 8,10 9,10 10,9 10,8 9,7]
+sq3	1	[9,7 7,9 8,10 10,10 10,8]
+sb3	2	[8,7 7,8 7,10 8,11 9,10 10,11 11,10 10,9 11,8 10,7] [9,7 10,8 10,9 9,10 8,10 7,9]
+sq4	1	[9,7 7,9 7,10 8,11 11,11 11,8 10,7]
+sb4	2	[8,8 8,11 11,11 11,8] [8,9 9,8 10,8 11,9 11,10 10,11 9,11 8,10]
+sq5	1	[9,7 7,9 7,11 8,12 12,12 12,8 11,7]
+sb5	2	[10,7 9,8 8,8 8,9 7,10 8,11 8,12 12,12 12,8 11,8] [10,7 12,9 12,11 11,12 9,12 7,10]
+sq6	1	[9,7 7,9 7,12 8,13 13,13 13,8 12,7]
+sb6	1	[10,7 9,8 8,8 8,9 7,10 7,11 8,12 8,13 13,13 13,8 12,8 11,7]
+sq8	1	[9,7 7,9 7,14 8,15 15,15 15,8 14,7]
+sb8	1	[10,7 9,8 8,8 8,9 7,10 7,13 8,14 8,15 15,15 15,8 14,8 13,7]
+sq10	1	[9,7 7,9 7,16 8,17 17,17 17,8 16,7]
+sb10	1	[10,7 9,8 8,8 8,9 7,10 7,15 8,16 8,17 17,17 17,8 16,8 15,7]
+sq14	1	[9,7 7,9 7,20 8,21 21,21 21,8 20,7]
+sb14	1	[10,7 9,8 8,8 8,9 7,10 7,19 8,20 8,21 21,21 21,8 20,8 19,7]
+sq20	1	[9,7 7,9 7,26 8,27 27,27 27,8 26,7]
+sb20	1	[10,7 9,8 8,8 8,9 7,10 7,25 8,26 8,27 27,27 27,8 26,8 25,7]
+ln30x3	1	[10,7 9,8 7,8 7,10 38,10 37,9 38,8 36,8 35,7]
+ln30x4	1	[10,7 9,8 8,8 8,11 37,11 37,8 36,8 35,7]
+ln30x6	1	[10,7 9,8 8,8 8,9 7,10 7,11 8,12 8,13 37,13 37,8 36,8 35,7]
+ln50x5	1	[10,7 9,8 8,8 8,9 7,10 8,11 8,12 57,12 57,8 56,8 55,7]
+ln80x3	1	[10,7 9,8 7,8 7,10 88,10 87,9 88,8 86,8 85,7]
+ln80x6	1	[10,7 9,8 8,8 8,9 7,10 7,11 8,12 8,13 87,13 87,8 86,8 85,7]
+R a=0.5	1	[17,9 16,10 15,10 15,11 14,12 14,23 15,24 15,25 40,25 40,10 39,10 38,9]
+C a=0.5 #129 76811dec4ea5
+R	1	[17,9 16,10 15,10 15,11 14,12 14,23 15,24 15,25 40,25 40,10 39,10 38,9]
+C #431 ad5d850b5853
+fp1	false	bad argument #2 to 'image.cv.find_polygon' (field `min_side_length` must be a number)
+fp2	false	bad argument #2 to 'image.cv.find_polygon' (field `max_side_length` must be a number)
+fp3	false	bad argument #2 to 'image.cv.find_polygon' (field `min_area` must be a number)
+fp4	false	bad argument #2 to 'image.cv.find_polygon' (field `max_area` must be a number)
+fp5	true	{}
+fp none	false | "bad argument #2 to 'image.cv.find_polygon' (table expected, got no value)"
+fp n	false | "bad argument #2 to 'image.cv.find_polygon' (table expected, got number)"
+]=]) end
+do -- shapes: search, compare
+local function sho(n, i, o) local r, e, x = nil local ok, a, b = pcall(i.cv_to_shapes, i, o) if not ok or type(a) ~= 'table' then print(n, ok, tostring(a), tostring(b)) return end local q = {} for k, sp in ipairs(a) do local p = {} for j, v in ipairs(sp) do p[j] = v.x .. ',' .. v.y end q[k] = '[' .. table.concat(p, ' ') .. ']' end print(n, #a, table.concat(q, ' ')) end
+local function shp(a) local q = {} for k, sp in ipairs(a) do local p = {} for j, v in ipairs(sp) do p[j] = v.x .. ',' .. v.y end q[k] = '[' .. table.concat(p, ' ') .. (sp.diff_score and (' d%.6g'):format(sp.diff_score) or '') .. ']' for a in pairs(sp) do if type(a) ~= 'number' and a ~= 'diff_score' then q[k] = q[k] .. ' +' .. tostring(a) end end end return table.concat(q, ' ') end
+local S = solid(160, 120, 0xffffff) local function rect(i, a, b, c, d, col) for y = b, d do for x = a, c do i:set_color(x, y, col or 0) end end end rect(S, 10, 10, 40, 40) rect(S, 60, 10, 100, 30) rect(S, 120, 10, 150, 24) for y = 60, 100 do for x = 10, 10 + (y - 60) do S:set_color(x, y, 0) end end for y = 0, 119 do for x = 0, 159 do if (x - 90) ^ 2 + (y - 80) ^ 2 <= 400 then S:set_color(x, y, 0) end end end rect(S, 125, 60, 150, 85)
+print('shapes', shp(S:cv_to_shapes())) local sq = { { x = 0, y = 0 }, { x = 30, y = 0 }, { x = 30, y = 30 }, { x = 0, y = 30 } } local tri = { { x = 0, y = 0 }, { x = 0, y = 40 }, { x = 40, y = 40 } } local rc = { { x = 0, y = 0 }, { x = 40, y = 0 }, { x = 40, y = 20 }, { x = 0, y = 20 } } local function fs(n, list, o) local ok, r, v = pcall(S.cv_find_shapes, S, list, o) if not ok or type(r) ~= 'table' then print(n, ok, tostring(r), tostring(v)) return end local q = {} for i, g in ipairs(r) do q[i] = '<' .. #g .. ' ' .. shp(g) .. '>' end print(n, #r, table.concat(q, ' '), type(v)) end
+fs('fs sq', { sq }) fs('fs all', { sq, tri, rc }) for _, o in ipairs { { diff_threshold = 0.1 }, { diff_threshold = 1 }, { diff_threshold = 100 }, { diff_threshold = 0.1, approx_epsilon = 2 }, { diff_threshold = 0.1, approx_epsilon = 2, closed = true }, { diff_threshold = 0.1, min_area = 800 }, { diff_threshold = 0.1, max_area = 800 }, { diff_threshold = 0 }, { diff_threshold = 0.1, should_visualize = true }, {} } do local n = '' for k, v in pairs(o) do n = n .. ' ' .. k:sub(1, 4) .. '=' .. tostring(v) end fs('fs' .. n, { sq, tri }, o) end fs('fs none', {}) fs('fs bad', { 5 }) fs('fs bad2', { { { x = 1 } } }) fs('fs 2pt', { { { x = 0, y = 0 }, { x = 5, y = 5 } } }) t('fs img', function() local r = S:cv_find_shapes(S:crop(5, 5, 45, 45)) return r and #r, r and r[1] and shp(r[1]) end) t('fs nil', S.cv_find_shapes, S) t('fs 5', S.cv_find_shapes, S, 5)
+local function fp(n, o) local ok, r, v = pcall(S.cv_find_polygon, S, o) if not ok or type(r) ~= 'table' then print(n, ok, tostring(r), tostring(v)) return end local k = {} for a in pairs(r) do k[#k + 1] = tostring(a) end print(n, #r, #r > 0 and s(r[1]) or '', shp(type(r[1]) == 'table' and r[1][1] and r or {}), type(v)) end for _, q in ipairs { { 0, 1000, 0, 100000 }, { 10, 50, 0, 100000 }, { 1, 1000, 1, 100000 }, { 0, 1000, 800, 1000 }, { 25, 35, 0, 100000 } } do fp('fp ' .. table.concat(q, ','), { min_side_length = q[1], max_side_length = q[2], min_area = q[3], max_area = q[4] }) end
+local A, B = S:copy(), S:copy() rect(B, 70, 100, 79, 109, 0xff0000) rect(B, 5, 5, 6, 6, 0) B:set_color(100, 50, 0xfefefe) B:set_color(103, 50, 0xf0f0f0) B:set_color(106, 50, 0xe0e0e0) B:set_color(109, 50, 0xc0c0c0) B:set_color(112, 50, 0x808080) local function cmp(n, a, b, o) local ok, r, v = pcall(a.cv_compare_image, a, b, o) if not ok or type(r) ~= 'table' then print(n, ok, tostring(r), tostring(v)) return end print(n, #r, s(r):sub(1, 700), type(v)) end cmp('cmp', A, B) cmp('cmp same', A, A) cmp('cmp vis', A, B, { should_visualize = true }) cmp('cmp e0', A, B, { approx_epsilon = 0 }) cmp('cmp size', A, solid(10, 10, 0)) t('cdt', function() local r, v = S:cv_detect_templates({ S:crop(5, 5, 45, 45), S:crop(70, 58, 112, 102) }) return r, type(v) end)
+told('shapes: search, compare', [=[
+shapes #289 5bc4e7422104
+fs sq	1	<0 >	nil
+fs all	3	<0 > <0 > <0 >	nil
+fs diff=0.1 #933 eb688fa7f829
+fs diff=1 #1830 7b918795dde9
+fs diff=100 #1832 1ef186684589
+fs diff=0	2	<0 > <0 >	nil
+fs	2	<0 > <0 >	nil
+fs none	0		nil
+fs bad	false	attempt to get length of a number value	nil
+fs bad2	0		nil
+fs 2pt	1	<0 >	nil
+fs nil	false | "bad argument #2 to 'image.cv.find_shapes' (image_object expected, got no value)"
+fs 5	false | "bad argument #2 to 'image.cv.find_shapes' (image_object expected, got number)"
+fp 0,1000,0,100000 #523 12c9b090fda
+fp 10,50,0,100000 #502 dd19e584a07f
+fp 1,1000,1,100000 #523 fc9c9efb64bc
+fp 0,1000,800,1000 #232 6279b334d473
+fp 25,35,0,100000 #205 5110e640e326
+cmp #395 6bded4542cdd
+cmp same	0	{}	nil
+cmp vis #404 db758e020765
+cmp e0 #398 240c8b0d4512
+cmp size	false	bad argument #2 to 'image.cv.compare_image' (the two images must have the same size)	nil
+cdt	true | {} | "nil"
+]=]) end
+do -- pictures compared: what counts
+local A = solid(200, 60, 0x808080) local B = A:copy() for d = 1, 40 do B:set_color(d * 4, 5, 0x808080 + d * 0x10101) B:set_color(d * 4, 10, 0x808080 - d * 0x10101) B:set_color(d * 4, 15, 0x808080 + d * 0x10000) B:set_color(d * 4, 20, 0x808080 + d * 0x100) B:set_color(d * 4, 25, 0x808080 + d) B:set_color(d * 4, 30, 0x808080 + d * 0x10000 - d * 0x100) end for y = 40, 48 do for x = 10, 30 do if x < 13 or x > 27 or y < 43 or y > 45 then B:set_color(x, y, 0) end end end for k = 0, 9 do B:set_color(50 + k, 40 + k, 0) end for k = 0, 12 do B:set_color(80 + k, 45 + (k % 3), 0) end local r = A:cv_compare_image(B) local rows = {} for _, q in ipairs(r) do if #q == 1 then local k = q[1].y rows[k] = math.min(rows[k] or 999, q[1].x // 4) end end for _, y in ipairs { 5, 10, 15, 20, 25, 30 } do print('row' .. y, rows[y]) end for i, q in ipairs(r) do if #q > 1 then print('sh' .. i, s(q)) end end for _, e in ipairs { 0, 2, 5 } do local r2 = A:cv_compare_image(B, { approx_epsilon = e }) for i, q in ipairs(r2) do if #q > 1 then print('e' .. e .. ' ' .. i, s(q)) end end end
+told('pictures compared: what counts', [=[
+row5	2
+row10	2
+row15	6
+row20	3
+row25	14
+row30	2
+sh2	{1={x=integer 89,y=integer 45},2={x=integer 91,y=integer 47}}
+sh3	{1={x=integer 86,y=integer 45},2={x=integer 88,y=integer 47}}
+sh4	{1={x=integer 83,y=integer 45},2={x=integer 85,y=integer 47}}
+sh5	{1={x=integer 80,y=integer 45},2={x=integer 82,y=integer 47}}
+sh6	{1={x=integer 50,y=integer 40},2={x=integer 59,y=integer 49}}
+sh7 #125 1707a1fa496e
+e0 2	{1={x=integer 89,y=integer 45},2={x=integer 91,y=integer 47}}
+e0 3	{1={x=integer 86,y=integer 45},2={x=integer 88,y=integer 47}}
+e0 4	{1={x=integer 83,y=integer 45},2={x=integer 85,y=integer 47}}
+e0 5	{1={x=integer 80,y=integer 45},2={x=integer 82,y=integer 47}}
+e0 6	{1={x=integer 50,y=integer 40},2={x=integer 59,y=integer 49}}
+e0 7 #126 c038b5c69688
+e2 2	{1={x=integer 89,y=integer 45},2={x=integer 91,y=integer 47}}
+e2 3	{1={x=integer 86,y=integer 45},2={x=integer 88,y=integer 47}}
+e2 4	{1={x=integer 83,y=integer 45},2={x=integer 85,y=integer 47}}
+e2 5	{1={x=integer 80,y=integer 45},2={x=integer 82,y=integer 47}}
+e2 6	{1={x=integer 50,y=integer 40},2={x=integer 59,y=integer 49}}
+e2 7 #126 ea7d4281058a
+e5 2	{1={x=integer 89,y=integer 45},2={x=integer 91,y=integer 47}}
+e5 3	{1={x=integer 86,y=integer 45},2={x=integer 88,y=integer 47}}
+e5 4	{1={x=integer 83,y=integer 45},2={x=integer 85,y=integer 47}}
+e5 5	{1={x=integer 80,y=integer 45},2={x=integer 82,y=integer 47}}
+e5 6	{1={x=integer 50,y=integer 40},2={x=integer 59,y=integer 49}}
+e5 7 #126 a9e41598ac0d
+]=]) end
+do -- image.cv: contours, small circles and lines, words
+local cv = require 'image.cv' local function flat(l) local o = {} for i, c in ipairs(l) do local p = {} for j, v in ipairs(c) do p[j] = v.x .. ',' .. v.y end o[i] = '[' .. table.concat(p, ' ') .. ']' end return table.concat(o, ' ') end local I = image.new(30, 24) for y = 0, 23 do for x = 0, 29 do local a = x >= 2 and x <= 13 and y >= 2 and y <= 13 and not (x >= 4 and x <= 11 and y >= 4 and y <= 11 and not (x >= 6 and x <= 8 and y >= 6 and y <= 8)) local b = x >= 18 and x <= 26 and y >= 3 and y <= 9 and not (x >= 20 and x <= 22 and y >= 5 and y <= 7) local c = x >= 5 and x <= 25 and y >= 17 and y <= 21 I:set_color(x, y, (a or b or c) and 0xffffff or 0) end end local g = cv.cvt_color(I, 'BGRA2GRAY') for _, m in ipairs { 'external', 'list', 'ccomp', 'tree', 'RETR_TREE', 0, 1, 2, 3 } do t('fc ' .. tostring(m), function() return flat(cv.find_contours(g, m, 'simple')) end) end t('fc none', function() return flat(cv.find_contours(g, 'external', 'none')):sub(1, 80) end) t('fc def', function() return flat(cv.find_contours(g)) end) t('fc zz', cv.find_contours, g, 'zz') t('fc img', function() return flat(cv.find_contours(I)) end)
+local function hex(m) local i = cv.to_image(m) local w, h = i:size() local o = {} for y = 0, h - 1 do local r = '' for x = 0, w - 1 do r = r .. (i:get_color(x, y) ~= 0 and '#' or '.') end o[#o + 1] = r end return table.concat(o, '/') end
+for r = 0, 8 do for _, th in ipairs { 1, 2, 3, -1 } do t('ci ' .. r .. ' ' .. th, function() local m = cv.zeros(24, 24, 'uint8') cv.circle(m, 11, 11, r, { 255 }, th) return hex(m) end) end end t('ci off', function() local m = cv.zeros(12, 12, 'uint8') cv.circle(m, 1, 10, 5, { 255 }, 1) return hex(m) end) t('ci f', function() local m = cv.zeros(24, 24, 'uint8') cv.circle(m, 11.4, 11.6, 4.5, { 255 }, 1) return hex(m) end)
+for _, q in ipairs { { 2, 3, 20, 15 }, { 2, 20, 20, 3 }, { 5, 5, 5, 20 }, { 3, 12, 21, 12 } } do for _, th in ipairs { 1, 2, 3, 5 } do t('li ' .. table.concat(q, ',') .. ' ' .. th, function() local m = cv.zeros(24, 24, 'uint8') cv.line(m, q[1], q[2], q[3], q[4], { 255 }, th) return hex(m) end) end end for _, th in ipairs { 1, 2, 3, -1 } do t('re ' .. th, function() local m = cv.zeros(24, 24, 'uint8') cv.rectangle(m, 5, 6, 18, 15, { 255 }, th) return hex(m) end) t('po ' .. th, function() local m = cv.zeros(24, 24, 'uint8') cv.polylines(m, { { x = 3, y = 3 }, { x = 20, y = 5 }, { x = 12, y = 20 } }, true, { 255 }, th) return hex(m) end) end
+for _, n in ipairs { 'circle', 'line', 'rectangle', 'polylines', 'fill_poly', 'draw_contours', 'put_text', 'flood_fill', 'blur', 'sobel', 'dilate', 'threshold', 'canny', 'resize', 'warp_affine', 'find_contours', 'contour_area', 'approx_poly_dp', 'match_template', 'min_area_rect', 'gaussian_blur', 'cvt_color', 'crop', 'arc_length', 'bounding_rect', 'box_points', 'fit_line', 'get_text_size', 'hconcat', 'to_image', 'from_image' } do if cv[n] then print('a0 ' .. n, select(2, pcall(function() cv[n]() end))) print('n0 ' .. n, select(2, pcall(load('local cv, m = ... cv.' .. n .. '()'), cv))) print('n1 ' .. n, select(2, pcall(load('local cv, m = ... return (cv.' .. n .. '(m))'), cv, g))) end end
+t('tm const', function() local a = cv.cvt_color(solid(20, 20, 0x404040), 'BGRA2GRAY') local r = {} for _, h in ipairs { 'sqdiff', 'sqdiff_normed', 'ccorr', 'ccorr_normed', 'ccoeff', 'ccoeff_normed' } do local m = cv.match_template(g, cv.cvt_color(solid(5, 5, 0x404040), 'BGRA2GRAY'), h) local a, b = cv.min_max_loc(m) local n = cv.match_template(a and g, cv.cvt_color(solid(5, 5, 0), 'BGRA2GRAY'), h) r[#r + 1] = h .. ' ' .. s(cv.min_max_loc(m)) .. ' ' .. s(cv.min_max_loc(n)) end return table.concat(r, ' ; ') end)
+told('image.cv: contours, small circles and lines, words', [=[
+fc external	true | "[5,17 5,21 25,21 25,17] [18,3 18,9 26,9 26,3] [2,2 2,13 13,13 13,2]"
+fc list #186 2608f42f6e65
+fc ccomp #187 cf0a5b55af1b
+fc tree #186 cbb46a0f97d9
+fc 0	true | "[5,17 5,21 25,21 25,17] [18,3 18,9 26,9 26,3] [2,2 2,13 13,13 13,2]"
+fc 1 #183 a7a9a76a285a
+fc 2 #183 63fd9587ea3b
+fc 3 #183 4fcece911b9c
+fc none	true | "[5,17 5,18 5,19 5,20 5,21 6,21 7,21 8,21 9,21 10,21 11,21 12,21 13,21 14,21 15,2"
+fc def	true | "[5,17 5,21 25,21 25,17] [18,3 18,9 26,9 26,3] [2,2 2,13 13,13 13,2]"
+fc zz	false | "invalid contour mode: zz"
+fc img	true | "[5,17 5,21 25,21 25,17] [18,3 18,9 26,9 26,3] [2,2 2,13 13,13 13,2]"
+n1 from_image	cv.mat(30x24x1 uint8)
+]=]) end
+do -- image.cv: drawing
+local cv = require 'image.cv' local function t(n, f) local ok, r = pcall(f) print(n, ok, r) end local pic2 = solid(24, 24, 0) for y = 0, 23 do for x = 0, 23 do if x > 3 and y > 3 and x + y < 24 or x > 18 and y > 15 and x < 23 and y < 22 then pic2:set_color(x, y, 0xffffff) end end end local function hex(m) local i = cv.to_image(m) local w, h = i:size() local o = {} for y = 0, h - 1 do local r = '' for x = 0, w - 1 do r = r .. (i:get_color(x, y) ~= 0 and '#' or '.') end o[#o + 1] = r end return table.concat(o, '/') end
+for r = 0, 8 do for _, th in ipairs { 1, 2, 3, -1 } do t('ci ' .. r .. ' ' .. th, function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.circle(m, 11, 11, r, { 255 }, th) return hex(m) end) end end t('ci off', function() local m = cv.cvt_color(solid(12, 12, 0), 'BGRA2GRAY') m = cv.circle(m, 1, 10, 5, { 255 }, 1) return hex(m) end) t('ci f', function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.circle(m, 11.4, 11.6, 4.5, { 255 }, 1) return hex(m) end)
+for _, q in ipairs { { 2, 3, 20, 15 }, { 2, 20, 20, 3 }, { 5, 5, 5, 20 }, { 3, 12, 21, 12 } } do for _, th in ipairs { 1, 2, 3, 5 } do t('li ' .. table.concat(q, ',') .. ' ' .. th, function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.line(m, q[1], q[2], q[3], q[4], { 255 }, th) return hex(m) end) end end for _, th in ipairs { 1, 2, 3, -1 } do t('re ' .. th, function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.rectangle(m, 5, 6, 18, 15, { 255 }, th) return hex(m) end) if th > 0 then t('po ' .. th, function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.polylines(m, { { x = 3, y = 3 }, { x = 20, y = 5 }, { x = 12, y = 20 } }, true, { 255 }, th) return hex(m) end) end end
+for _, th in ipairs { 1, 2, 3, -1 } do t('dc ' .. th, function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.draw_contours(m, cv.find_contours(cv.cvt_color(pic2, 'BGRA2GRAY')), th == 1 and 0 or -1, { 255 }, th) return hex(m) end) end t('fp', function() local m = cv.cvt_color(solid(24, 24, 0), 'BGRA2GRAY') m = cv.fill_poly(m, { { x = 3, y = 3 }, { x = 20, y = 5 }, { x = 12, y = 20 } }, { 255 }) return hex(m) end) t('bgr', function() local m = cv.cvt_color(solid(6, 6, 0), 'BGRA2BGR') m = cv.line(m, 0, 0, 5, 5, { 10, 20, 30 }, 1) local i = cv.to_image(m) return ('%06x'):format(i:get_color(2, 2)) end)
+told('image.cv: drawing', [=[
+ci 0 1 #611 5a29e4a0b0b2
+ci 0 2 #611 30a66968c827
+ci 0 3 #611 690d4a5c7370
+ci 0 -1 #612 ecde6b5ddbf
+ci 1 1 #611 6cb6d5009172
+ci 1 2 #611 1ab7e3ab0758
+ci 1 3 #611 9475c62e5ecd
+ci 1 -1 #612 215eaac75d94
+ci 2 1 #611 a6a068cdb527
+ci 2 2 #611 73e30190ce89
+ci 2 3 #611 628f8c8ffdfe
+ci 2 -1 #612 95d9cb04713d
+ci 3 1 #611 3be87e6fe4b0
+ci 3 2 #611 84f8709e6b8
+ci 3 3 #611 5d289f19a882
+ci 3 -1 #612 c79dc942248e
+ci 4 1 #611 9eb81db3865
+ci 4 2 #611 d95aab7c9f6
+ci 4 3 #611 bc38bef8175b
+ci 4 -1 #612 ef6593499bb3
+ci 5 1 #611 cdcd732637ee
+ci 5 2 #611 6103a2206565
+ci 5 3 #611 5c926c4be9b0
+ci 5 -1 #612 b1b3ac3e5e54
+ci 6 1 #611 43b8716cbba3
+ci 6 2 #611 6a9766955bd4
+ci 6 3 #611 48f9d41ad45d
+ci 6 -1 #612 6349f69438f5
+ci 7 1 #611 d85454e03f58
+ci 7 2 #611 128eda3d5405
+ci 7 3 #611 d3bfb9acc336
+ci 7 -1 #612 d17cecbc076a
+ci 8 1 #611 f472cab22ee1
+ci 8 2 #611 7d3f244fadb2
+ci 8 3 #611 395b86e0ede3
+ci 8 -1 #612 f353bf45115b
+ci off #167 86238e330475
+li 2,3,20,15 1 #619 ddb1f35d27b6
+li 2,3,20,15 2 #619 3aa16bad9685
+li 2,3,20,15 3 #619 bf3e8fb401be
+li 2,3,20,15 5 #619 10b2c63abe5
+li 2,20,20,3 1 #619 63ed907d2212
+li 2,20,20,3 2 #619 5613b42cee32
+li 2,20,20,3 3 #619 538b201bae73
+li 2,20,20,3 5 #619 809288ca2c51
+li 5,5,5,20 1 #618 71238d9c4d6b
+li 5,5,5,20 2 #618 ad7bec368636
+li 5,5,5,20 3 #618 48f64cf92815
+li 5,5,5,20 5 #618 4cb463d6cfbd
+li 3,12,21,12 1 #620 8865623c6a25
+li 3,12,21,12 2 #620 eca9e0aece0e
+li 3,12,21,12 3 #620 b78519c1ccb
+li 3,12,21,12 5 #620 b23a5d38f19c
+re 1 #609 47e8017777d4
+po 1 #609 b3bd1c90b765
+re 2 #609 97b16ca45dd9
+po 2 #609 8652e2ed3e29
+re 3 #609 7d470667b60a
+po 3 #609 2dd20738f850
+re -1 #610 e1a2fc123021
+fp #607 4e97f8c80b3b
+bgr	true	0a141e
+]=]) end
+do -- image.cv: triangles, rectangles, circles, hulls, lines
+local cv = require 'image.cv' local function P(l) local o = {} for i = 1, #l, 2 do o[#o + 1] = { x = l[i], y = l[i + 1] } end return o end local function S(c) local o = {} for i, p in ipairs(c) do o[i] = ('%.9g,%.9g'):format(p.x, p.y) end return table.concat(o, ' ') end local function RR(x, y, w, h, a) return { center = { x = x, y = y }, size = { width = w, height = h }, angle = a } end
+local G = { { 0, 0, 10, 0, 10, 10, 0, 10 }, { 3, 1, 12, 4, 9, 13, 1, 9 }, { 0, 0, 20, 3, 25, 15, 12, 22, 2, 14 }, { 5, 5, 15, 5, 10, 14 }, { 1, 1, 9, 2, 5, 8, 4, 4 }, { 0, 5, 5, 0, 10, 5, 5, 10 }, { 2, 2, 30, 2, 30, 8, 2, 8 } }
+for i, g in ipairs(G) do t('tri ' .. i, function() local r = cv.min_enclosing_triangle(P(g)) return ('%.9g '):format(r.area) .. S(r.triangle) end) end
+local R = { { RR(5, 5, 10, 10, 0), RR(8, 8, 10, 10, 0) }, { RR(5, 5, 10, 10, 0), RR(5, 5, 10, 10, 45) }, { RR(5, 5, 10, 10, 0), RR(20, 20, 4, 4, 0) }, { RR(10, 10, 20, 10, 30), RR(12, 9, 14, 12, -20) }, { RR(10, 10, 20, 20, 0), RR(10, 10, 4, 6, 10) }, { RR(10, 10, 4, 6, 10), RR(10, 10, 20, 20, 0) }, { RR(5, 5, 10, 10, 0), RR(15, 5, 10, 10, 0) }, { RR(5, 5, 10, 10, 0), RR(15, 15, 10, 10, 0) } }
+for i, q in ipairs(R) do t('rri ' .. i, function() local r = cv.rotated_rectangle_intersection(q[1], q[2]) return r.code .. ' ' .. r.type .. ' ' .. S(r.contour) end) end
+local C = { { G[1], { 5, 5, 15, 5, 15, 15, 5, 15 } }, { G[1], G[6] }, { G[2], G[3] }, { G[4], G[7] }, { G[1], { 20, 20, 30, 20, 30, 30 } }, { G[1], { 2, 2, 4, 2, 4, 4 } }, { { 2, 2, 4, 2, 4, 4 }, G[1] } }
+for i, q in ipairs(C) do t('icc ' .. i, function() local r = cv.intersect_convex_convex(P(q[1]), P(q[2])) return ('%.9g '):format(r.area) .. S(r.contour) end) end
+for i, g in ipairs(G) do t('mec ' .. i, function() local r, q = cv.min_enclosing_circle(P(g)) return s(r) .. ' ' .. s(q) end) t('mar ' .. i, function() local r = cv.min_area_rect(P(g)) return s(r) .. ' ' .. S(cv.box_points(r)) end) t('hull ' .. i, function() return S(cv.convex_hull(P(g))) .. ' | ' .. S(cv.convex_hull(P(g), true)) end) end
+for i, g in ipairs(G) do t('fl ' .. i, function() local r = cv.fit_line(P(g)) return ('%.9g %.9g %.9g %.9g'):format(r.vx, r.vy, r.x, r.y) end) for _, h in ipairs { 'l1', 'l12', 'fair', 'welsch', 'huber' } do t('fl ' .. i .. h, function() local r = cv.fit_line(P(g), h) return ('%.7g %.7g %.7g %.7g'):format(r.vx, r.vy, r.x, r.y) end) end end
+told('image.cv: triangles, rectangles, circles, hulls, lines', [=[
+tri 1	true | "200 0,-10 0,10 20,10"
+tri 4	true | "45 10,14 15,5 5,5"
+tri 5	true | "26 5,8 9,2 1,1"
+tri 6	true | "100 -5,0 5,10 15,-0"
+tri 7	true | "336 2,-4 2,8 58,8"
+rri 1	true | "1 partial 10,3 10,10 3,10 3,3"
+rri 2 #132 db56d02aa287
+rri 3	true | "0 none "
+rri 5	true | "2 full 7.50943995,12.6071262 8.55132866,6.69828033 12.4905605,7.39287329 11.4486713,13.3017197"
+rri 6	true | "2 full 7.50943995,12.6071262 8.55132866,6.69828033 12.4905605,7.39287329 11.4486713,13.3017197"
+rri 7	true | "1 partial 10,0 10,10"
+rri 8	true | "1 partial 10,10"
+icc 1	true | "25 10,5 10,10 5,10 5,5"
+icc 2	true | "50 0,5 5,0 10,5 5,10"
+icc 3	true | "80.8741226 1.18181813,8.27272701 3,1 12,4 9,13 1.30769229,9.15384579"
+icc 4	true | "25 13.333333,8 6.66666651,8 5,5 15,5"
+icc 6	true | "2 2,2 4,2 4,4"
+icc 7	true | "2 2,2 4,2 4,4"
+mec 1	true | "{center={x=float 5.0,y=float 5.0},radius=float 7.0711679458618} nil"
+mar 1 #140 624d4e9140a8
+hull 1	true | "0,0 10,0 10,10 0,10 | 0,0 10,0 10,10 0,10"
+mec 2	true | "{center={x=float 6.0,y=float 7.0},radius=float 6.7083039283752} nil"
+hull 2	true | "3,1 12,4 9,13 1,9 | 3,1 12,4 9,13 1,9"
+mec 3	true | "{center={x=float 12.5,y=float 7.5},radius=float 14.577480316162} nil"
+mar 3 #252 88d00f3879aa
+hull 3	true | "0,0 20,3 25,15 12,22 2,14 | 0,0 20,3 25,15 12,22 2,14"
+mec 4	true | "{center={x=float 10.0,y=float 8.1111106872559},radius=float 5.8889894485474} nil"
+hull 4	true | "5,5 15,5 10,14 | 5,5 15,5 10,14"
+mec 5	true | "{center={x=float 4.75,y=float 3.5},radius=float 4.5070390701294} nil"
+hull 5	true | "1,1 9,2 5,8 | 1,1 9,2 5,8"
+mec 6	true | "{center={x=float 5.0,y=float 5.0},radius=float 5.0001001358032} nil"
+hull 6	true | "0,5 5,0 10,5 5,10 | 0,5 5,0 10,5 5,10"
+mec 7	true | "{center={x=float 16.0,y=float 5.0},radius=float 14.317921638489} nil"
+mar 7 #126 d16a9b84a90c
+hull 7	true | "2,2 30,2 30,8 2,8 | 2,2 30,2 30,8 2,8"
+fl 1	true | "1 0 5 5"
+fl 1l1	true | "1 0 5 5"
+fl 1l12	true | "1 0 5 5"
+fl 1fair	true | "1 0 5 5"
+fl 1welsch	true | "1 0 5 5"
+fl 1huber	true | "1 0 5 5"
+fl 2	true | "0.573697209 0.819067478 6.25 6.75"
+fl 2l12	true | "0.4546218 0.8906846 5.989793 6.933405"
+fl 2fair	true | "0.4533287 0.8913434 5.957073 6.860405"
+fl 2welsch	true | "0.4475608 0.8942535 5.73143 6.562917"
+fl 2huber	true | "0.4544283 0.8907833 5.989133 6.954814"
+fl 3	true | "0.902991652 0.429658145 11.8000002 10.8000002"
+fl 3l12	true | "0.8660162 0.500016 13.12019 8.830145"
+fl 3welsch	true | "0.8575314 0.5144316 12.56966 7.53724"
+fl 3huber	true | "0.8624005 0.5062266 12.40403 8.226964"
+fl 4	true | "-4.37113883e-08 1 10 8"
+fl 4l12	true | "7.54979e-08 1 10 10.82777"
+fl 4fair	true | "-4.371139e-08 1 10 8"
+fl 4welsch	true | "-4.371139e-08 1 10 8"
+fl 4huber	true | "-4.371139e-08 1 10 8"
+fl 5	true | "0.857492924 0.51449579 4.75 3.75"
+fl 5l12	true | "0.6438232 0.7651743 3.647143 3.582512"
+fl 5fair	true | "0.673372 0.7393038 3.572951 3.445432"
+fl 5welsch	true | "0.6016842 0.7987341 3.203638 3.40629"
+fl 5huber	true | "0.6168926 0.7870473 3.66412 3.690878"
+fl 6	true | "1 0 5 5"
+fl 6l1	true | "1 0 5 5"
+fl 6l12	true | "1 0 5 5"
+fl 6fair	true | "1 0 5 5"
+fl 6welsch	true | "1 0 5 5"
+fl 6huber	true | "1 0 5 5"
+fl 7	true | "1 0 16 5"
+fl 7l1	true | "1 0 16 5"
+fl 7l12	true | "1 0 16 5"
+fl 7fair	true | "1 0 16 5"
+fl 7welsch	true | "1 0 16 5"
+fl 7huber	true | "1 0 16 5"
+]=]) end
+do -- matrix_dict: options
+local _
+local function bits(rows) local h, w = #rows, #rows[1] local i = solid(w, h, 0) for y = 1, h do for x = 1, w do if rows[y]:sub(x, x) == '#' then i:set_color(x - 1, y - 1, 0xffffff) end end end return i end
+local A = bits { '..#..', '.#.#.', '#####', '#...#' } local I = bits { '##...', '#.#..', '##...' } local W = bits { '.......................', '...#.......##..........', '..#.#......#.#....#....', '.#####.....##....#.#...', '.#...#..........#####..', '................#...#..' }
+local a, i = A:to_matrix('A'), I:to_matrix('B') local d = 0
+d = matrix_dict.load_string(a .. '\n' .. i) local function show(...) local r = table.pack(...) for k = 1, r.n do if type(r[k]) == 'table' then local o = {} for _, v in ipairs(r[k]) do o[#o + 1] = v.word .. '@' .. v.x .. ',' .. v.y .. ' ' .. v.w .. 'x' .. v.h end r[k] = table.concat(o, ' ') end end return r.n, table.unpack(r, 1, r.n) end
+local V = W:copy() V:set_color(3, 1, 0) V:set_color(18, 3, 0xffffff)
+for _, q in ipairs { {}, { sim = 90 }, { sim = 0.9 }, { sim = 50 }, { sim = 30 }, { nms = true }, { nms = false }, { sim = 50, nms = false }, { sim = 50, nms = true }, { sim = 50, nms = true, nms_threshold = 0.1 }, { sim = 50, nms = true, nms_threshold = 0.9 }, { sim = 50, nms = true, nms_threshold = 10 }, { sim = 50, nms = true, nms_threshold = 90 }, { sim = 50, nms_threshold = 0.9 }, { sim = '80' }, { sim = 80, nms = 1 } } do t('oo ' .. s(q), function() return show(V:dm_ocr(d, q)) end) t('of ' .. s(q), function() return show(V:dm_find_str(d, 'A', q)) end) end
+for _, v in ipairs { 30, 40, 50, 60, 70 } do t('num ' .. v, function() return show(V:dm_ocr(d, v)) end) end
+told('matrix_dict: options', [=[
+oo {}	true | integer 2 | "B" | "B@11,1 5x3"
+of {}	true | integer 3 | integer -1 | integer -1 | ""
+oo {sim=integer 90}	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+of {sim=integer 90}	true | integer 3 | integer -1 | integer -1 | ""
+of {sim=float 0.9}	true | integer 3 | integer -1 | integer -1 | ""
+oo {sim=integer 50}	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+of {sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+oo {sim=integer 30}	true | integer 2 | "ABBBA" | "A@1,1 5x4 B@5,2 5x3 B@11,1 5x3 B@11,3 5x3 A@16,2 5x4"
+of {sim=integer 30}	true | integer 3 | integer -1 | integer -1 | ""
+oo {nms=true}	true | integer 2 | "B" | "B@11,1 5x3"
+of {nms=true}	true | integer 3 | integer -1 | integer -1 | ""
+oo {nms=false}	true | integer 2 | "B" | "B@11,1 5x3"
+of {nms=false}	true | integer 3 | integer -1 | integer -1 | ""
+of {nms=false,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+oo {nms=true,sim=integer 50}	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+of {nms=true,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+oo {nms=true,nms_threshold=float 0.1,sim=integer 50} #113 e52b939974b4
+of {nms=true,nms_threshold=float 0.1,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+of {nms=true,nms_threshold=float 0.9,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+of {nms=true,nms_threshold=integer 10,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+of {nms=true,nms_threshold=integer 90,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+of {nms_threshold=float 0.9,sim=integer 50}	true | integer 3 | integer -1 | integer -1 | ""
+oo {sim="80"}	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+of {sim="80"}	true | integer 3 | integer -1 | integer -1 | ""
+oo {nms=integer 1,sim=integer 80}	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+of {nms=integer 1,sim=integer 80}	true | integer 3 | integer -1 | integer -1 | ""
+num 30	true | integer 2 | "ABBBA" | "A@1,1 5x4 B@5,2 5x3 B@11,1 5x3 B@11,3 5x3 A@16,2 5x4"
+num 40	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+num 50	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+num 60	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+num 70	true | integer 2 | "ABA" | "A@1,1 5x4 B@11,1 5x3 A@16,2 5x4"
+]=]) end
+do -- shapes: scores in the three ways
+local function make_triangle(n) local h = math.floor(math.sqrt(3) / 2 * n) return { { x = 1, y = h }, { x = n, y = h }, { x = n // 2, y = 1 } } end
+local function make_rectangle(n) return { { x = 1, y = 1 }, { x = 1, y = n }, { x = n, y = n }, { x = n, y = 1 } } end
+local function S(l) for i, c in ipairs(l) do local o = {} for _, p in ipairs(c) do o[#o + 1] = p.x .. ',' .. p.y end print('  ', i, table.concat(o, ' '), c.diff_score and ('%.6g'):format(c.diff_score)) end end
+local img = image.new(400, 300)
+for y = 60, 159 do for x = 50, 149 do img:set_color(x, y, 0xFFFFFF) end end
+for y = 0, 86 do for x = 0, y * 100 // 87 do img:set_color(300 - y * 50 // 87 + x, 150 + y, 0xFF8800) end end
+S(img:cv_to_shapes({ blur_size = 3, approx_epsilon = 2, closed = true }))
+for i, l in ipairs(img:cv_find_shapes({ make_triangle(45), make_rectangle(40) }, { min_area = 2000, max_area = 20000, diff_threshold = .075, approx_epsilon = 2, shape_match_mode = 3, closed = true })) do print(i) S(l) end
+print(#img:cv_find_shapes({ make_rectangle(40) }, { closed = true, diff_threshold = .05, min_area = 20001 })[1], select('#', img:cv_find_shapes({ make_rectangle(40) })))
+local b = img:copy() for y = 200, 230 do for x = 10, 40 do b:set_color(x, y, 0xFFFFFF) end end S(img:cv_compare_image(b))
+for _, m in ipairs { 1, 2, 3 } do for _, e in ipairs { 0, 1, 2, 5 } do for _, c in ipairs { true, false } do print('m', m, e, tostring(c)) for i, l in ipairs(img:cv_find_shapes({ make_triangle(45), make_rectangle(40) }, { diff_threshold = 5, approx_epsilon = e, shape_match_mode = m, closed = c })) do print(i) S(l) end end end end
+told('shapes: scores in the three ways', [=[
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	nil
+  	2	50,60 50,159 149,159 149,60	nil
+1
+2
+  	1	50,60 50,159 149,159 149,60	0
+0	1
+  	1	10,200 10,230 40,230 40,200	nil
+m	1	0	true
+1
+   #2364 362ca7dc7823
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.113295
+2
+   #2364 362c0daff1f5
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000455238
+m	1	0	false
+1
+   #2364 362ca7dc7823
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.113295
+2
+   #2364 362c0daff1f5
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000455238
+m	1	1	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	1.87344
+  	2	50,60 50,159 149,159 149,60	0.11284
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.610439
+  	2	50,60 50,159 149,159 149,60	0
+m	1	1	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.75476
+  	2	52,59 50,159 149,159 147,59	0.131061
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	2.17315
+  	2	52,59 50,159 149,159 147,59	0.00042824
+m	1	2	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	1.87344
+  	2	50,60 50,159 149,159 149,60	0.11284
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.610439
+  	2	50,60 50,159 149,159 149,60	0
+m	1	2	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.75476
+  	2	52,59 50,159 149,159 147,59	0.131061
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	2.17315
+  	2	52,59 50,159 149,159 147,59	0.00042824
+m	1	5	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	1.87344
+  	2	50,60 50,159 149,159 149,60	0.11284
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.610439
+  	2	50,60 50,159 149,159 149,60	0
+m	1	5	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.75476
+  	2	52,59 50,159 149,159 147,59	0.131061
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	2.17315
+  	2	52,59 50,159 149,159 147,59	0.00042824
+m	2	0	true
+1
+  	1	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.0630871
+2
+   #2364 362bc1468ac7
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000275753
+m	2	0	false
+1
+  	1	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.0630871
+2
+   #2364 362bc1468ac7
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000275753
+m	2	1	true
+1
+  	1	50,60 50,159 149,159 149,60	0.0628113
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.70408
+  	2	50,60 50,159 149,159 149,60	0
+m	2	1	false
+1
+  	1	52,59 50,159 149,159 147,59	0.425508
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.9042
+  	2	52,59 50,159 149,159 147,59	0.000259221
+m	2	2	true
+1
+  	1	50,60 50,159 149,159 149,60	0.0628113
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.70408
+  	2	50,60 50,159 149,159 149,60	0
+m	2	2	false
+1
+  	1	52,59 50,159 149,159 147,59	0.425508
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.9042
+  	2	52,59 50,159 149,159 147,59	0.000259221
+m	2	5	true
+1
+  	1	50,60 50,159 149,159 149,60	0.0628113
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.70408
+  	2	50,60 50,159 149,159 149,60	0
+m	2	5	false
+1
+  	1	52,59 50,159 149,159 147,59	0.425508
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.9042
+  	2	52,59 50,159 149,159 147,59	0.000259221
+m	3	0	true
+1
+  	1	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.0810443
+2
+   #2364 362bc1115da1
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000354244
+m	3	0	false
+1
+  	1	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.0810443
+2
+   #2364 362bc1115da1
+  	2	52,59 51,60 50,60 50,61 49,62 49,157 50,158 50,159 149,159 149,60 148,60 147,59	0.000354244
+m	3	1	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	2.27047
+  	2	50,60 50,159 149,159 149,60	0.0807187
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.475014
+  	2	50,60 50,159 149,159 149,60	0
+m	3	1	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.31963
+  	2	52,59 50,159 149,159 147,59	0.0804124
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.69104
+  	2	52,59 50,159 149,159 147,59	0.000333236
+m	3	2	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	2.27047
+  	2	50,60 50,159 149,159 149,60	0.0807187
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.475014
+  	2	50,60 50,159 149,159 149,60	0
+m	3	2	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.31963
+  	2	52,59 50,159 149,159 147,59	0.0804124
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.69104
+  	2	52,59 50,159 149,159 147,59	0.000333236
+m	3	5	true
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	2.27047
+  	2	50,60 50,159 149,159 149,60	0.0807187
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235	0.475014
+  	2	50,60 50,159 149,159 149,60	0
+m	3	5	false
+1
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	3.31963
+  	2	52,59 50,159 149,159 147,59	0.0804124
+2
+  	1	299,150 251,236 349,236 301,150 349,235 251,235 299,152	1.69104
+  	2	52,59 50,159 149,159 147,59	0.000333236
+]=]) end

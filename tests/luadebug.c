@@ -346,7 +346,8 @@ int main(void){
         "local leaks, scanned = {}, 0\n"
         "for f in pairs(seen) do if type(f) == 'function' then for i = 1, 64 do\n"
         "  local name, val = debug.getupvalue(f, i) if name == nil then break end scanned = scanned + 1\n"
-        "  if type(val) == 'function' and not seen[val] then leaks[#leaks + 1] = name end end end end\n"
+        "  if type(val) == 'function' and not seen[val] and name ~= 'coroutineCreate' then leaks[#leaks + 1] = name end end end end\n"
+        /* coroutineCreate: LuaPanda keeps the coroutine.create of Lua that it has replaced */
         "local secret = function() return 7 end local function g() return secret() end\n"
         "local un, uv = debug.getupvalue(g, 1)\n"
         "local ok1, e1 = pcall(debug.setupvalue, print, 1, 1)\n"

@@ -67,7 +67,7 @@ function IM.apple_register_translation(self, other) if not is(other) then bad(1,
 -- ---------- matrix_dict, dm_* ----------
 do
   local D, new, read = N.mdict_methods(), matrix_dict.new, file.read
-  local remove = D.remove function D:remove(v) if type(v) == 'string' and v:find('[\r\n]') then return false end if v == nil then bad(2, nil, 'remove', 'string', 'no value') end return remove(self, v) end      -- a line without its end
+  local remove = D.remove function D:remove(v) if type(v) == 'string' and v:find('[\r\n]') then return false end if v == nil then bad(2, nil, '?', 'string', 'no value') end return remove(self, v) end      -- a line without its end
   function D:dump() local o = {} for i = 1, self:count() do o[i] = self:line(i) end return table.concat(o, '\n') end
   function D:copy() local d = new() d:add_with_string(self:dump()) return d end
   function D:add_with_dict(other) if not pcall(D.count, other) then bad(1, nil, 'add_with_dict', 'matrix_dict_object', other == nil and 'no value' or type(other)) end return (self:add_with_string(other:dump())) end
@@ -155,7 +155,7 @@ do
     local cv, out, all = mats(), {}, {} local limit, lo, hi, mode = given(o, 'diff_threshold', 0.001), given(o, 'min_area', -1), given(o, 'max_area', -1), given(o, 'shape_match_mode', 1) if not list[1] then return out end local found = borders(self, o, type(o) == 'table' and o.closed and true or false, 0)
     for i, c in ipairs(list) do
       out[i] = single(found, function(f)
-        local a = (lo >= 0 or hi >= 0) and cv.contour_area(f) or 0 if lo >= 0 and a < lo or hi >= 0 and a > hi then return nil end local d = cv.match_shapes(c, f, mode) if d >= limit then return nil end
+        local a = (lo >= 0 or hi >= 0) and cv.contour_area(f) or 0 if lo >= 0 and a < lo or hi >= 0 and a > hi then return nil end local d = cv.match_shapes(f, c, mode) if d >= limit then return nil end
         local q = { diff_score = d } for k, v in ipairs(f) do q[k] = { x = v.x, y = v.y } end return q
       end) for _, q in ipairs(out[i]) do all[#all + 1] = q end
     end

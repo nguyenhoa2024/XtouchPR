@@ -34,7 +34,12 @@ extern int proc_pidpath(int pid, void *buffer, uint32_t size);
 extern int moc_host_should_stop(void);
 
 static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
-static int answers(id o, const char *name){ return o && class_respondsToSelector(object_getClass(o), sel_registerName(name)); }
+/* Some properties of LSApplicationProxy (tags, version) are looked up when they are called: the class does not know the method, the object says that it answers. */
+static int answers(id o, const char *name){
+    if(!o) return 0;
+    Class c = object_getClass(o); SEL s = sel_registerName(name), ask_it = sel_registerName("respondsToSelector:");
+    return class_respondsToSelector(c, s) || (class_respondsToSelector(c, ask_it) && ((signed char(*)(id,SEL,SEL))objc_msgSend)(o, ask_it, s));
+}
 static id ask(id o, const char *name){ return answers(o, name) ? SEND(id)(o, sel_registerName(name)) : NULL; }
 static id ask1(id o, const char *name, id a){ return answers(o, name) ? SEND(id, id)(o, sel_registerName(name), a) : NULL; }
 static id shared(const char *cls, const char *name){ Class c = objc_getClass(cls); return c ? ask((id)c, name) : NULL; }
@@ -98,12 +103,25 @@ static int pid_(lua_State *L){
     if(!pid) pid = moc_sys_pid(bid, utf8(ask(ask(proxy(bid), "bundleURL"), "path")));
     lua_pushinteger(L, pid); return 1;
 }
+/* Some jailbreaks keep their own applications (TrollStore, Filza, Sileo) out of what LaunchServices tells a program. The home screen knows them: name and place. */
+static int outside(lua_State *L, const char *bid, const char *what){
+    int type = !strcmp(what, "type"), name = !strcmp(what, "name") || !strcmp(what, "name_in"); if(!type && !name && strcmp(what, "bundle")) return 0;
+    id (*copy)(id) = (id(*)(id))sym(SBS, name ? "SBSCopyLocalizedApplicationNameForDisplayIdentifier" : "SBSCopyBundlePathForDisplayIdentifier"), s = copy ? copy(text(bid)) : NULL;
+    const char *v = utf8(s); int found = v && *v; if(found) lua_pushstring(L, type ? "System" : v);
+    drop(s); return found;
+}
+/* shown(): the identifiers of the applications on the home screen */
+static int shown_(lua_State *L){
+    id (*copy)(signed char, signed char) = (id(*)(signed char, signed char))sym(SBS, "SBSCopyApplicationDisplayIdentifiers"); id list = copy ? copy(0, 0) : NULL;
+    int ok = is(list, "NSArray") || is(list, "NSSet"); if(ok) push(L, list, 0);
+    drop(list); return ok;
+}
 /* app(bid, field): "entitlements", "idfv", "team", "type", "name", "bundle", "data", "home", "groups", "plugins", "version"; nil = no such application */
 static int app_(lua_State *L){
     static const char *const names[] = {"entitlements","team","type","name","version",NULL};
     static const char *const keys[] = {"entitlements","teamID","applicationType","localizedName","shortVersionString"};
     const char *what = luaL_checkstring(L, 2); id app = proxy(luaL_checkstring(L, 1));
-    if(!app) return 0;
+    if(!app) return outside(L, luaL_checkstring(L, 1), what);
     for(int i = 0; names[i]; i++) if(!strcmp(what, names[i])){ push(L, ask(app, keys[i]), 0); return 1; }
     if(!strcmp(what, "bundle")){ push(L, ask(ask(app, "bundleURL"), "path"), 0); return 1; }
     if(!strcmp(what, "name_in")){                                                  /* app(bid, "name_in", language) */
@@ -111,7 +129,7 @@ static int app_(lua_State *L){
         push(L, answers(app, how) ? SEND(id, id, id)(app, sel_registerName(how), NULL, ask1((id)objc_getClass("NSArray"), "arrayWithObject:", text(luaL_checkstring(L, 3)))) : ask(app, "localizedName"), 0); return 1;
     }
     if(!strcmp(what, "idfv")){                                                     /* moved from the proxy to the record in iOS 15 */
-        id owner = answers(app, "deviceIdentifierForVendor") ? app : ask(app, "correspondingApplicationRecord");
+        id owner = ask(app, "correspondingApplicationRecord"); if(!answers(owner, "deviceIdentifierForVendor")) owner = app;
         push(L, ask(owner, "deviceIdentifierForVendor"), 0); return 1;
     }
     if(!strcmp(what, "home")){ push(L, ask(ask(app, "containerURL"), "path"), 0); return 1; }        /* applications without a container share the user's folder: never delete it */
@@ -150,6 +168,13 @@ static int icon_(lua_State *L){
     const char *how = "_applicationIconImageForBundleIdentifier:format:scale:"; if(!png || !answers(image, how)) return 0;
     id pic = SEND(id, id, int, double)(image, sel_registerName(how), text(luaL_checkstring(L, 1)), 2, luaL_checknumber(L, 2));
     push(L, pic ? png(pic) : NULL, 0); return 1;
+}
+/* volume(category): 0..1. "Audio/Video" is what plays, "Ringtone" what rings; the system says 0.5 for a name it does not know. */
+static int volume_(lua_State *L){
+    dlopen(PRIVATE("MediaExperience"), RTLD_LAZY); dlopen(PRIVATE("Celestial"), RTLD_LAZY);
+    id c = shared("AVSystemController", "sharedAVSystemController"); float v = 0; if(!answers(c, "getVolume:forCategory:")) return 0;
+    if(!SEND(signed char, float *, id)(c, sel_registerName("getVolume:forCategory:"), &v, text(luaL_checkstring(L, 1)))) return 0;
+    lua_pushnumber(L, v); return 1;
 }
 /* process(pid): what SpringBoard says about it, {} when it is no application */
 static int process_(lua_State *L){
@@ -205,8 +230,9 @@ int moc_cs_install(const char *path, char **why){
 static void field(lua_State *L, const char *key, lua_Integer v){ lua_pushinteger(L, v); lua_setfield(L, -2, key); }
 /* Arguments joined by spaces; "(name)" for a process whose arguments the system keeps to itself. */
 static void command(lua_State *L, int pid, const char *name, char *buffer, size_t room){
-    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}, argc = 0; size_t n = room;
-    if(pid <= 0 || sysctl(mib, 3, buffer, &n, NULL, 0) || n <= sizeof argc){ lua_pushfstring(L, "(%s)", name); return; }
+    int mib[] = {CTL_KERN, KERN_PROCARGS2, pid}, argc = 0, got; size_t n = room;
+    if(pid > 0 && sysctl(mib, 3, buffer, &n, NULL, 0)) n = (got = moc_root_proc(4, pid, 0, 0, buffer, 60000)) > 0 ? (size_t)got : 0;           /* of another user: root asks */
+    if(pid <= 0 || n <= sizeof argc){ lua_pushfstring(L, "(%s)", name); return; }
     memcpy(&argc, buffer, sizeof argc);
     char *p = buffer + sizeof argc, *end = buffer + n;
     while(p < end && *p) p++;                                                     /* path of the executable, then padding */
@@ -507,13 +533,13 @@ static int profile_remove_(lua_State *L){
     id c = profiles(); if(!answers(c, "removeProfileWithIdentifier:")) return 0;
     SEND(void, id)(c, sel_registerName("removeProfileWithIdentifier:"), text(luaL_checkstring(L, 1))); lua_pushboolean(L, 1); return 1;
 }
-POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(apps_pooled, apps_) POOLED(icon_pooled, icon_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
+POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) POOLED(apps_pooled, apps_) POOLED(icon_pooled, icon_) POOLED(shown_pooled, shown_) POOLED(volume_pooled, volume_) POOLED(process_pooled, process_) POOLED(state_pooled, state_) POOLED(bids_pooled, bids_) POOLED(playing_pooled, playing_) POOLED(badge_pooled, badge_) POOLED(notifications_pooled, notifications_) POOLED(procs_pooled, procs_) POOLED(lsof_pooled, lsof_) POOLED(gestalt_pooled, gestalt_) POOLED(switch_pooled, switch_) POOLED(front_orien_pooled, front_orien_) POOLED(macs_pooled, macs_) POOLED(memory_pooled, memory_) POOLED(relief_pooled, relief_) POOLED(global_setting_pooled, global_setting_) POOLED(halt_pooled, halt_) POOLED(reboot_pooled, reboot_) POOLED(respring_pooled, respring_) POOLED(alert_shown_pooled, alert_shown_) POOLED(idfa_pooled, idfa_) POOLED(wifi_start_pooled, wifi_start_) POOLED(wifi_state_pooled, wifi_state_) POOLED(wifi_list_pooled, wifi_list_) POOLED(wifi_now_pooled, wifi_now_) POOLED(wifi_leave_pooled, wifi_leave_) POOLED(profiles_pooled, profiles_) POOLED(profile_pooled, profile_) POOLED(profile_add_pooled, profile_add_) POOLED(profile_remove_pooled, profile_remove_)
 #endif
 
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
-    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(apps), F(icon), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
+    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
         F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else
