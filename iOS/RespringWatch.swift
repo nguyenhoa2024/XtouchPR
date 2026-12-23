@@ -25,6 +25,7 @@ enum RespringWatch {
         if words.count == 2, words[1] == MOC_UI_ARGUMENT { ScriptUIHelper.main() }
         LaunchClock.mark("main")
         LaunchListing.shared.begin(root: { Explorer.home }, folder: { Explorer.scripts }, display: { .saved() })
+        DispatchQueue.global(qos: .userInitiated).async { _ = LicenseVault.load() }              // opens the connection to the Keychain, `LicenseView.open` finds it warm
         MocApp.main()
     }
 }

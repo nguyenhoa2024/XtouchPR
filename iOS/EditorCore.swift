@@ -189,6 +189,13 @@ enum EditorCore {
         let w = max(1, width)
         return blank.utf16.reduce(0) { $1 == 9 ? ($0 / w + 1) * w : $0 + 1 }
     }
+    /// The same for the line that starts at `p`.
+    static func indent(_ u: [UInt16], _ p: Int, width: Int) -> Int {
+        let w = max(1, width)
+        var i = p, n = 0
+        while i < u.count, isBlank(u[i]) { n = u[i] == 9 ? (n / w + 1) * w : n + 1; i += 1 }
+        return n
+    }
     /// Kiểu xuống dòng của văn bản (theo dấu đầu tiên) — Enter chèn đúng kiểu đang dùng.
     static func newline(_ s: NSString, near p: Int) -> String {
         let e = lineEnd(s, 0)

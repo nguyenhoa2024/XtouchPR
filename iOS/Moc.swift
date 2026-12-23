@@ -232,36 +232,8 @@ struct LicenseView: View {
 
     var body: some View {
         ZStack {                                     // not Group: its modifiers would start again with every change of the branch
-            if active {
-                AdaptiveShell(selection: $section) {
-                    FilesTab(router: detail, listID: explorerID) {
-                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
-                                 verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
-                    } document: { item in
-                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
-                                   url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
-                    }.modifier(ShellTab(section: .files))
-                    if DeviceClass.isPad {
-                        NavStack { studio }.modifier(ShellTab(section: .studio))
-                        NavStack { JournalScreen(query: $logQuery) }.modifier(ShellTab(section: .journal))
-                        NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
-                        NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
-                        NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
-                    }
-                    NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(JournalScreen(query: $logQuery)) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
-                }
-                .disabled(awaitingNetwork || busy)
-                .safeAreaInset(edge: .top) {
-                    if awaitingNetwork {
-                        VStack {
-                            Text(message)
-                            Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
-                                .disabled(busy)
-                        }.padding().background(.regularMaterial)
-                    }
-                }
-                .onAppear { Startup.shared.screenShown() }
-            } else if serverConfigured && !opened { LaunchCover() }
+            if active { shell.onAppear { Startup.shared.screenShown() } }
+            else if serverConfigured && !opened { LaunchCover() }
             else { NavStack { licensePage }.onAppear { Startup.shared.screenShown() } }
         }
         .environmentObject(journal)
@@ -279,6 +251,12 @@ struct LicenseView: View {
         .task(id: opened) {                          // after `open`: only the licence page shows it
             guard opened || !serverConfigured, let kept = await Task.detached(operation: { RecoveryKey.load() }).value else { return }
             recoveryKey = kept
+        }
+        .task(id: active) {                          // activated just now: `open` has ended without its hourly look
+            while active, serverConfigured, !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
+                await refresh()
+            }
         }
         .task(id: expiry) {
             let deadline = expiry
@@ -324,6 +302,37 @@ struct LicenseView: View {
             Startup.shared.later {
                 guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile
                 WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded()
+            }
+        }
+    }
+
+    /// The application itself.
+    @MainActor private var shell: some View {
+        AdaptiveShell(selection: $section) {
+            FilesTab(router: detail, listID: explorerID) {
+                Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
+                         verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
+            } document: { item in
+                FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
+                           url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
+            }.modifier(ShellTab(section: .files))
+            if DeviceClass.isPad {
+                NavStack { studio }.modifier(ShellTab(section: .studio))
+                NavStack { JournalScreen(query: $logQuery) }.modifier(ShellTab(section: .journal))
+                NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
+                NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
+                NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
+            }
+            NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(JournalScreen(query: $logQuery)) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
+        }
+        .disabled(awaitingNetwork || busy)
+        .safeAreaInset(edge: .top) {
+            if awaitingNetwork {
+                VStack {
+                    Text(message)
+                    Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                        .disabled(busy)
+                }.padding().background(.regularMaterial)
             }
         }
     }

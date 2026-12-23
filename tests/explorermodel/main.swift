@@ -37,9 +37,15 @@ if CommandLine.arguments.contains("time") {
     try? fm.removeItem(at: top); exit(0)
 }
 
+// the settings of the list, as Explorer keeps them
+let store = UserDefaults(suiteName: "moc-model-\(getpid())")!
+check(ExplorerListing.Display.saved(store) == .init(order: .init(field: Sample.sort, descending: Sample.descending), hideDots: Sample.hideDots, query: ""), "defaults")
+store.set(2, forKey: "sort"); store.set(false, forKey: "desc"); store.set(false, forKey: "dots")
+check(ExplorerListing.Display.saved(store) == .init(order: .init(field: 2, descending: false), hideDots: false, query: ""), "chosen order")
+store.removePersistentDomain(forName: "moc-model-\(getpid())")
 // opening the application: the listing read ahead is on the screen in the same turn, without a task
 let early = LaunchListing()
-early.begin(root: { top }, folder: { folder }, display: byName)
+early.begin(root: { top }, folder: { folder }, display: { byName })
 while early.take(top.appendingPathComponent("other"), wait: 2) != nil {}                                   // another folder gets nothing and does not use it up
 let m = await ExplorerModel(root: top, early: early)
 await MainActor.run { updates = 0; m.display(byName); m.reload(folder); check(m.ready && m.shown.entries.map(\.name) == ["a9.lua", "a10.lua", "b.lua", "note.txt"] && m.dir == ["lua", "scripts"] && m.total == 5, "rows at once") }
@@ -74,7 +80,7 @@ var why = await gone.failure, ready = await gone.ready; check(!why.isEmpty && !r
 try! fm.createDirectory(at: other, withIntermediateDirectories: true); await gone.reloaded(other)
 why = await gone.failure; ready = await gone.ready; check(why.isEmpty && ready, "folder is back: \(why)")
 // the listing read ahead is still on its way: waited for off the main thread, or read again
-let slow = LaunchListing(); slow.begin(root: { top }, folder: { usleep(120_000); return folder }, display: byName)
+let slow = LaunchListing(); slow.begin(root: { top }, folder: { usleep(120_000); return folder }, display: { byName })
 let late = await ExplorerModel(root: top, early: slow)
 await MainActor.run { late.display(byName); let a = Date(); late.reload(folder); check(Date().timeIntervalSince(a) < 0.05 && !late.ready, "the main thread does not wait") }
 for _ in 0 ..< 200 { if await late.ready { break }; try? await Task.sleep(nanoseconds: 5_000_000) }
