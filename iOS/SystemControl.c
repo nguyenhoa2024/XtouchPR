@@ -20,7 +20,6 @@
 
 #define SBS "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);                       /* libSystem; libproc.h is not in the iOS SDK */
-extern int proc_pid_rusage(int pid, int flavor, void *buffer);
 static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
 
 typedef struct { char *s; size_t n, cap; int failed; } Text;

@@ -246,9 +246,9 @@ int moc_root_kill(pid_t pid, int sig) {
 #ifdef __APPLE__
 extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *out, int size);         /* <libproc.h> is not part of the iOS SDK */
 extern int proc_pidfdinfo(int pid, int fd, int flavor, void *out, int size);
-extern int proc_pid_rusage(int pid, int flavor, void **out);
+extern int proc_pid_rusage(int pid, int flavor, void *out);
 int moc_proc_call(int kind, int pid, int flavor, uint64_t arg, void *out, int size) {
-    if (kind == 2) return proc_pid_rusage(pid, flavor, (void **)out) ? -1 : size;
+    if (kind == 2) return proc_pid_rusage(pid, flavor, out) ? -1 : size;
     return kind ? proc_pidfdinfo(pid, (int)arg, flavor, out, size) : proc_pidinfo(pid, flavor, arg, out, size);
 }
 #else

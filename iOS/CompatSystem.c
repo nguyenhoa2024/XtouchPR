@@ -22,6 +22,7 @@
 #include <sys/socket.h>
 #include <sys/sysctl.h>
 #include <time.h>
+#include "mocroot.h"
 #include <unistd.h>
 
 #define PRIVATE(name) "/System/Library/PrivateFrameworks/" name ".framework/" name
@@ -30,8 +31,6 @@
 extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *);
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);
-extern int proc_pidinfo(int pid, int flavor, uint64_t arg, void *buffer, int size);
-extern int proc_pidfdinfo(int pid, int fd, int flavor, void *buffer, int size);
 extern int moc_host_should_stop(void);
 
 static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }

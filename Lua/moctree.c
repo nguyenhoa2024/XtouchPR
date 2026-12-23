@@ -160,7 +160,7 @@ static int copy_one(int from, const char *name, int follow, int to, const char *
     mode_t mode = s.st_mode & 0777;
 #ifdef __APPLE__
     if (S_ISREG(s.st_mode)) {                                /* the file system shares the blocks: any size at once. Elsewhere, or on another volume, byte by byte */
-        if (!fclonefileat(in, to, new_name, CLONE_NOFOLLOW | CLONE_NOOWNERCOPY)) {
+        if (!fclonefileat(in, to, new_name, CLONE_NOOWNERCOPY)) {
             if (!fchmodat(to, new_name, mode, AT_SYMLINK_NOFOLLOW) && !utimensat(to, new_name, NULL, AT_SYMLINK_NOFOLLOW) && (uid == (uid_t)-1 || !fchownat(to, new_name, uid, gid, AT_SYMLINK_NOFOLLOW))) { close(in); return 0; }
             unlinkat(to, new_name, 0);
         } else if (errno == EEXIST) { close(in); return EEXIST; }

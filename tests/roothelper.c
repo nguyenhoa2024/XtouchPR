@@ -39,6 +39,13 @@ int  moc_host_decode_data(const unsigned char*d,size_t l,size_t mb,int*w,int*h,u
 int  moc_host_encode_png(int w,int h,const unsigned char*rg,unsigned char**o,size_t*ol,char**e){(void)w;(void)h;(void)rg;if(e)*e=NULL;*o=malloc(3);memcpy(*o,"PNG",3);*ol=3;return 0;}
 int  moc_host_render_text(const char*u,double s,unsigned int c,int*w,int*h,unsigned char**r){(void)u;(void)s;(void)c;(void)w;(void)h;(void)r;return 1;}
 
+int moc_host_network(const char *kind, const char *spec, char **out, void *ctx, int (*cancelled)(void *)){       /* sys.kill, as iOS/SystemHost.swift does it */
+    (void)ctx; (void)cancelled; const char *p = strstr(spec, "\"pid\":"), *g = strstr(spec, "\"signal\":"); int pid = p ? atoi(p + 6) : 0, sig = g ? atoi(g + 9) : 0;
+    if(strcmp(kind, "sys_kill") || pid < 2){ *out = strdup("{\"ok\":false,\"error\":\"not in this test\"}"); return 0; }
+    *out = malloc(300); if(moc_root_kill(pid, sig)) snprintf(*out, 300, "{\"ok\":false,\"error\":\"%s\"}", strerror(errno)); else strcpy(*out, "{\"ok\":true}");
+    return 0;
+}
+
 static double now(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 static void nap(int ms){ struct timespec t = {ms / 1000, (long)(ms % 1000) * 1000000}; nanosleep(&t, NULL); }
 static int bad, apart;
