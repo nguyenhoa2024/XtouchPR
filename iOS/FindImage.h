@@ -131,7 +131,7 @@ static int fim_bound_map(const FimJob *j, double least, int all, int (*stop)(voi
     FimBound f; f.j=j; f.row=row; f.sum=sum; f.sq=sq; f.tp=tp; f.work=0; f.bands=th<FIM_BANDS?th:FIM_BANDS;
     for(int k=0;k<f.bands;k++){ FimBand *b=f.band+k; b->y=th*k/f.bands; b->n=th*(k+1)/f.bands-b->y; b->e=0; b->s[0]=b->s[1]=b->s[2]=0; const unsigned char *q=tp+4*(size_t)b->y*(size_t)tw; for(int i=0;i<b->n*tw;i++,q+=4) for(int c=0;c<3;c++){ b->e+=q[c]*q[c]; b->s[c]+=q[c]; } b->con=fim_around(b->e,b->s,(double)b->n*tw); }
     qsort(f.band,(size_t)f.bands,sizeof(FimBand),fim_band_order);
-    double k2=(100-least)/200+1e-8, limit=45.0*ow*oh; k2*=k2*j->et; int rows=0;                                                       /* a position counts when D * D <= k2 * Ei; limit: about what fim_map takes */
+    double k2=(100-least)/200+1e-8, limit=(least>=93 && tw*th<=4096?90.0:45.0)*ow*oh; k2*=k2*j->et; int rows=0;                                                       /* a position counts when D * D <= k2 * Ei; limit: about what fim_map takes; a small template with a high threshold is worth trying longer */
     for(int y=0;y<oh;y++){                                                   /* map: D * D / Ei with the least possible D */
         if(!(y&31) && stop && stop()){ rc=2; goto end; }
         const double *q0=sq+row*(size_t)y, *q1=q0+row*(size_t)th; float *out=map+(size_t)y*(size_t)ow; for(int x=0;x<ow;x++) low[x]=0;
