@@ -89,7 +89,7 @@ int main(void){
         && strstr(rec,"O hi")
         && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0")            /* key */
         && strstr(rec,"K LOCK 1") && strstr(rec,"K LOCK 0")            /* device.lock_screen */
-        && strstr(rec,"T1 f7 333,444") && !strstr(rec,"P1 f7")        /* move không down: không vẽ điểm mồ côi */
+        && strstr(rec,"T0 f7 333,444") && strstr(rec,"P0 f7 333,444")  /* a move of a finger that is not down lands it there, as the original does */
         && strstr(rec,"L done\t42")                                    /* print */
         && strstr(rec,"L snap 8x6")                                    /* snapshot */
         && strstr(rec,"L px 10,20,30")                                 /* color */

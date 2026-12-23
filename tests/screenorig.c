@@ -55,12 +55,12 @@ int moc_host_webview(int op,int id,const char*s,int html,double a,double b,doubl
     static char config[16][1024];
     if(op==3 && s){
         snprintf(config[id],sizeof config[id],"%s",s);
-        if(id==6 && strstr(s,"1111")){
+        if(id==7 && strstr(s,"1111")){
             const char *flags[]={"\"alpha\":0.7","\"rotate\":90","\"corner_radius\":3","\"animation_duration\":0.5","\"opaque\":false","\"ignores_hit\":false","\"can_drag\":true"};
             for(int i=0;i<7;i++) if(!strstr(s,flags[i])){ puts(s); return 1; }
         }
-        if(id==7 && !strstr(s,"\"ignores_hit\":true")) return 1;
-        if(id==3 && !strstr(s,"T1")) return 1;
+        if(id==8 && !strstr(s,"\"ignores_hit\":true")) return 1;
+        if(id==4 && !strstr(s,"T1")) return 1;
     }
     if(op==7){ snprintf(o,oc,"%s",config[id]); return 0; }
     if(op==2){ if(!strcmp(s,"1+1")) usleep(30000); snprintf(o,oc,"js:%s",s?s:""); }
@@ -251,28 +251,28 @@ int main(void){
         "  assert(webview.show{x=3,y=6,width=30,height=60}==true)\n"                           /* khung + hiện lại */
         "  assert(webview.show{html='<i>y</i>',width=3,height=3}==true)\n"                       /* thay #1 bằng #2 */
         "  assert(webview.destroy()==true and webview.destroy()==true)\n"
-        "  local a,e=webview.eval('z') assert(a==nil and type(e)=='string')\n"
-        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==2 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==true) end\n"
+        "  assert(webview.eval('z')=='js:z' and webview.destroy()==true)\n"                      /* like the original: asking for a view makes it */
+        "  local hid=webview.show('legacy',false,1,2,3,4) assert(hid==3 and webview.eval(hid,'q')=='js:q' and webview.destroy(hid)==true) end\n"
         /* R3-06: MỘT bảng id cho cả 2 dạng — dạng bảng id=h thay view dạng cũ h; eval(h,js) và eval(js,h) cùng một view;
            dạng cũ có id host trùng khoá dạng bảng -> nhận khoá rảnh kế tiếp; id lạ -> nil,err */
-        "do local h=webview.show('L1',false,0,0,1,1) assert(h==3)\n"
+        "do local h=webview.show('L1',false,0,0,1,1) assert(h==4)\n"
         "  assert(webview.show{id=h, html='T1', width=3, height=3}==true)\n"
         "  assert(webview.eval(h,'a')=='js:a' and webview.eval('a',h)=='js:a')\n"
         "  assert(webview.show{id=5, html='T7', width=3, height=3}==true)\n"
         "  local k=webview.show('L2',false,0,0,1,1) assert(k==6, 'khoá rảnh: '..tostring(k))\n"
         "  assert(webview.destroy(k) and webview.destroy(5) and webview.destroy(h))\n"
-        "  local a,e=webview.destroy(99) assert(a==nil and e:find('không tồn tại',1,true)) end\n"
-        "do for _,i in ipairs{0,1001,1.2,false} do assert(not webview.show{id=i} and not webview.eval('1',i) and not webview.hide(i) and not webview.destroy(i) and not webview.frame(i)) end\n"
-        "  assert(not webview.show{is_secure=true}) assert(webview.show{} and webview.hide(1))\n"
-        "  local r=webview.frame() assert(r.x==0 and r.y==0 and r.width==6 and r.height==4 and r.level==1100)\n"
+        "  assert(webview.destroy(99) and webview.hide(99)) local f=webview.frame(99) assert(f.x==0 and f.width==0 and f.level==0) end\n"
+        "do for _,i in ipairs{1.2,'a'} do assert(not pcall(webview.show,{id=i}) and not pcall(webview.eval,'1',i) and not pcall(webview.hide,i) and not pcall(webview.destroy,i) and not pcall(webview.frame,i)) end\n"
+        "  assert(webview.show{is_secure=true} and webview.hide(1) and webview.show{})\n"       /* frame: points (scale 3) */
+        "  local r=webview.frame() assert(r.x==0 and r.y==0 and r.width==2 and math.abs(r.height-4/3)<1e-9 and r.level==1100)\n"
         "  assert(webview.show{id=1,rotate=90,corner_radius=9,alpha=0.7,level=1111,animation_duration=0.5,opaque=false,ignores_hit=true,can_drag=true})\n"
         "  assert(webview.frame(1).level==1111 and webview.frame(1,0,0,1,2))\n"
         "  assert(screen.init(1) and webview.show{x=1,y=2,width=2,height=3}) local f=webview.frame()\n"
-        "  assert(f.x==1 and f.y==2 and f.width==2 and f.height==3 and f.level==1100)\n"
-        "  assert(screen.init(0)) f=webview.frame() assert(f.x==1 and f.y==1 and f.width==3 and f.height==2)\n"
+        "  assert(math.abs(f.x-1/3)<1e-9 and math.abs(f.y-1/3)<1e-9 and f.width==1 and math.abs(f.height-2/3)<1e-9 and f.level==1100)\n"
+        "  assert(screen.init(0))\n"
         "  assert(webview.destroy(1) and webview.show{id=1000,ignores_hit=true} and webview.show{id=1000} and webview.destroy(1000)) end\n"
         /* touch chữ ký gốc (finger,x,y) */
-        "assert(touch.down(3,10,20)==true and touch.move(3,11,21)==true and touch.up(3)==true)\n"
+        "assert(touch.down(3,10,20)==3 and touch.move(3,11,21)==3 and touch.up(3)==3)\n"
         /* dạng cũ (x,y) -> ngón 1 */
         "assert(touch.tap(5,6)==true)\n"
         /* ngón lớn (WHEEL_FINGER=29) */
@@ -283,18 +283,18 @@ int main(void){
         "assert(not pcall(screen.find_color,{{math.maxinteger,0,0},{math.mininteger,0,0}},100))\n"
         "assert(not pcall(screen.is_colors,{{1,1}}) and not pcall(screen.is_colors,{{1,1,'x'}}))\n"
         /* R2-05: touch.on không cướp ngón đang giữ bởi touch.down(finger,...); tap dạng cũ không cướp ngón của object */
-        "do assert(touch.down(1,100,100)) local o=touch.on(300,300) assert(o._f==2, 'tránh ngón 1 đang giữ: '..o._f)\n"
+        "do assert(touch.down(1,100,100)) local o=touch.on(300,300) assert(o._id==2, 'tránh ngón 1 đang giữ: '..o._id)\n"
         "  assert(touch.tap(7,7)) assert(o:move(301,301)==o) o:off() assert(touch.up(1)) end\n"
         /* R2-08: giữ quá 16 phím -> từ chối TRƯỚC khi gửi; giữ lại cùng phím không tốn chỗ */
-        "do for i=1,16 do assert(key.down(7,3+i)) end assert(key.down(7,4)==true, 'cùng phím không tốn chỗ')\n"
+        "do for i=1,16 do assert(key.down(7,3+i)) end assert(key.down(7,4), 'cùng phím không tốn chỗ')\n"
         "  local ok,e=key.down(7,225) assert(ok==nil and e:find('tối đa',1,true))\n"
         "  for i=1,16 do assert(key.up(7,3+i)) end end\n"
         /* touch.on object: tự cấp ngón, nội suy theo step_len, off nhả; chuỗi gọi như snippet gốc */
         "do local o=touch.on(0,0) assert(o:step_len(5):step_delay(0)==o)\n"
-        "  assert(o:move(10,0)==o and o:off()==o) assert(not pcall(o.move,o,1,1), 'đã off')\n"
-        "  local a=touch.on(1,1) local b=touch.on(2,2) assert(a._f~=b._f, 'hai object khác ngón')\n"
+        "  assert(o:move(10,0)==o and o:off()==o and o:off()==o)\n"
+        "  local a=touch.on(1,1) local b=touch.on(2,2) assert(a._id~=b._id, 'hai object khác ngón')\n"
         "  a:press(0):msleep(0):off(3,3) b:off()\n"
-        "  local c=touch.on(7,7) assert(c._f==1, 'ngón được thu hồi sau off') c:off() end\n"
+        "  local c=touch.on(7,7) assert(c._id==1, 'ngón được thu hồi sau off') c:off() end\n"
         /* hướng: home phải (1) — khung xoay 4x6, (lx,ly)=(1,4) <=> vật lý (x,y)=(6-1-4,1)=(1,1) */
         "assert(screen.init(1)==0)\n"
         "local w=0 do local im=screen.image() w=im:width() assert(im:width()==4 and im:height()==6) end\n"
@@ -302,15 +302,15 @@ int main(void){
         "  assert(screen.get_color(screen.width()-1,screen.height()-1)~=nil) end\n"
         "assert(screen.get_color(1,1)==0x112233 and screen.get_color(1,0)==0x445566, string.format('%06X',screen.get_color(1,1)))\n"   /* vật lý (4,1) */
         "x,y=screen.find_color(0x0000FF,100) assert(x==3 and y==4, x..','..y)\n"                    /* vật lý (1,3) */
-        "assert(touch.down(1,3,4)==true and touch.up(1)==true)\n"                                  /* -> vật lý 1,3 */
+        "assert(touch.down(1,3,4)==1 and touch.up(1)==1)\n"                                  /* -> vật lý 1,3 */
         "local rx,ry=screen.rotate_xy(1,3,1) assert(rx==3 and ry==4)\n"
         "assert(screen.init_home_on_bottom()==1)\n"
         "do local sw,sh=screen.size() assert(sw==6 and sh==4) end\n"
         "assert(screen.get_color(4,1)==0x112233)\n"
         /* key: phím lạ -> nil,err (không gửi sự kiện) */
-        "do local ok,e=key.down('BADKEY') assert(ok==nil and e:find('không hỗ trợ',1,true)) end\n"
-        "assert(key.press('HOME')==true)\n"
-        "assert(key.press(0x0C,64)==true and key.down('HOMEBUTTON')==true and key.up('HOMEBUTTON')==true)\n"
+        "do local ok,e=pcall(key.down,'BADKEY') assert(not ok and e:find(\"invalid keycode 'BADKEY'\",1,true)) end\n"
+        "assert(key.press('HOME'))\n"
+        "assert(key.press(0x0C,64) and key.down('HOMEBUTTON') and key.up('HOMEBUTTON'))\n"
         "assert(not pcall(key.down,0x10000,1))\n"
         "sys.log('PHASE1 OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
@@ -321,10 +321,10 @@ int main(void){
           && strstr(rec,"T0 f2 300,300") && strstr(rec,"T0 f3 7,7") && strstr(rec,"T2 f3 7,7") && !strstr(rec,"K #7:225 1")
           && strstr(rec,"W1 #1 <b>x</b> 1 10,20,100,200\nW3 #1 10,20,100,200\nW2 #1")
           && strstr(rec,"W3 #1 0,0,0,0\nW3 #1 1,2,10,20\nW3 #1 0,0,1,1\nW6 #1")
-          && strstr(rec,"W1 #2 legacy 0 1,2,3,4")
-          && strstr(rec,"W1 #3 L1 0 0,0,1,1\nW3 #3 0,0,1,1\nW2 #3 0,0,0,0\nW2 #3 0,0,0,0\n"
-                        "W1 #4 T7 1 0,0,1,1\nW3 #4 0,0,1,1\nW1 #5 L2 0 0,0,1,1\nW6 #5 0,0,0,0\nW6 #4 0,0,0,0\nW6 #3 0,0,0,0\n")
-          && strstr(rec,"T0 f1 0,0\nT1 f1 5,0\nT1 f1 10,0\nT2 f1 10,0")         /* touch.on: 2 bước (10px / step 5) */
+          && strstr(rec,"W1 #3 legacy 0 1,2,3,4")
+          && strstr(rec,"W1 #4 L1 0 0,0,1,1\nW3 #4 0,0,1,1\nW3 #4 0,0,1,1\nW2 #4 0,0,0,0\nW2 #4 0,0,0,0\n"
+                        "W1 #5 T7 1 0,0,1,1\nW3 #5 0,0,1,1\nW1 #6 L2 0 0,0,1,1\nW3 #6 0,0,1,1\nW6 #6 0,0,0,0\nW6 #5 0,0,0,0\nW6 #4 0,0,0,0\n")
+          && strstr(rec,"T0 f1 0,0\nT1 f1 0,0\nT1 f1 5,0\nT1 f1 10,0\nT2 f1 10,0")         /* step 5: the place itself, one step, the target */
           && strstr(rec,"T1 f1 1,1\nT2 f1 3,3") && strstr(rec,"T0 f2 2,2") && strstr(rec,"T2 f2 2,2")
           && strstr(rec,"T0 f1 1,3") && strstr(rec,"T2 f1 1,3")
           && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0") && !strstr(rec,"BADKEY")
@@ -349,11 +349,11 @@ int main(void){
     /* R3-05: webview do script tạo bị huỷ khi script kết thúc (kể cả lỗi); lần chạy sau không còn view mồ côi */
     rec[0] = 0;
     rc = moc_auto_run("webview.show{html='E',width=3,height=3} webview.show('L',false,0,0,1,1) error('boom')", out, sizeof out);
-    if(rc != 1 || !strstr(rec,"W1 #8 E 1 0,0,1,1\nW3 #8 0,0,1,1\nW1 #9 L 0 0,0,1,1\nW6 #8 0,0,0,0\nW6 #9 0,0,0,0\n")){
+    if(rc != 1 || !strstr(rec,"W1 #9 E 1 0,0,1,1\nW3 #9 0,0,1,1\nW1 #10 L 0 0,0,1,1\nW3 #10 0,0,1,1\nW6 #9 0,0,0,0\nW6 #10 0,0,0,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (webview teardown)"); return 1; }
     rec[0] = 0;
     rc = moc_auto_run("assert(webview.destroy()==true) local a=webview.show('M',false,0,0,1,1) assert(webview.destroy(a))", out, sizeof out);
-    if(rc || strcmp(rec,"W1 #10 M 0 0,0,1,1\nW6 #10 0,0,0,0\n")){
+    if(rc || strcmp(rec,"W1 #11 M 0 0,0,1,1\nW3 #11 0,0,1,1\nW6 #11 0,0,0,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (webview teardown 2)"); return 1; }
 
     /* R4-04: __gc chạy trong lua_close KHÔNG tạo được webview/chạm/phím mới (không còn tài nguyên sau khi script xong) */

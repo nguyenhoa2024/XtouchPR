@@ -131,21 +131,21 @@ int main(int argc, char **argv){
     /* ---- ngoài gói ---- */
     CHECK(run_in("/x/y.lua", NULL,
       "assert(next(xpp.info()) == nil) assert(xpp.bundle_path() == '/x/y.lua') assert(xpp.resource_path('a') == nil)\n"
-      "for _, m in ipairs{ xpp, xui } do for k, v in pairs(m) do assert(type(v) == 'function', k) end end\n"
-      "local n = 0 for _ in pairs(xpp) do n = n + 1 end assert(n == 3) n = 0 for _ in pairs(xui) do n = n + 1 end assert(n == 9)\n"
-      "assert(xui.get('p', 'k') == nil and next(xui.read('p')) == nil and xui.clear('p') == false)\n"
+      "for _, m in ipairs{ xpp, xui } do for k, v in pairs(m) do assert(type(v) == 'function' or k == 'xui' and v == xui, k) end end\n"
+      "local n = 0 for _ in pairs(xpp) do n = n + 1 end assert(n == 12) n = 0 for _ in pairs(xui) do n = n + 1 end assert(n == 9)\n"
+      "assert(xui.get('p', 'k') == nil and next(xui.read('p')) == nil and xui.clear('p') == true)\n"
       "assert(xui.set('p', 'k', { 1, 'hai', true, { a = 1.5 } }) == true)\n"
       "local t = xui.get('p', 'k') assert(t[1] == 1 and math.type(t[1]) == 'integer' and t[2] == 'hai' and t[3] == true and t[4].a == 1.5)\n"
       "assert(xui.set('p', 'z', 'Tiếng Việt <&> \"') and xui.get('p', 'z') == 'Tiếng Việt <&> \"')\n"
-      "assert(xui.set('p', 'k', nil) and xui.get('p', 'k') == nil and xui.get('p', 'z'))\n"
+      "assert(not pcall(xui.set, 'p', 'k', nil) and xui.get('p', 'k')) local all = xui.read('p') all.k = nil assert(xui.write('p', all) and xui.get('p', 'k') == nil and xui.get('p', 'z'))\n"
       "assert(xui.write('p', { only = 1 }) and xui.get('p', 'z') == nil and xui.read('p').only == 1)\n"
       "assert(xui.write('p', { 1, 2 }) == false and xui.read('p').only == 1, 'khoá không phải chuỗi')\n"
-      "assert(xui.set('p', 'f', function() end) == false and xui.read('p').only == 1, 'giá trị không lưu được: tệp cũ nguyên')\n"
+      "assert(not pcall(xui.set, 'p', 'f', function() end) and xui.read('p').only == 1, 'giá trị không lưu được: tệp cũ nguyên')\n"
       "for _, bad in ipairs{ '', '.', '..', '../x', 'a/b', '.hidden', 'a\\0b', 'a\\nb', ('x'):rep(300) } do\n"
       "  assert(xui.set(bad, 'k', 1) == false and xui.get(bad, 'k') == nil and xui.write(bad, {}) == false and xui.clear(bad) == false and next(xui.read(bad)) == nil, bad) end\n"
-      "for _, f in ipairs{ function() xui.get(1, 'k') end, function() xui.get('p') end, function() xui.set('p', '', 1) end, function() xui.write('p', 1) end,\n"
-      "  function() xui.show() end, function() xui.setup() end, function() xpp.resource_path() end } do assert(not pcall(f)) end\n"
-      "assert(sys.stat(XXT_HOME_PATH .. '/uicfg/p.plist')) assert(xui.clear('p') == true and xui.clear('p') == false)\n"
+      "for _, f in ipairs{ function() xui.get({}, 'k') end, function() xui.get('p') end, function() xui.set('p', '', 1) end, function() xui.write('p', 1) end, function() xui.show({}) end,\n"
+      "  function() xui.setup() end, function() xpp.resource_path() end } do assert(not pcall(f)) end\n"
+      "assert(sys.stat(XXT_HOME_PATH .. '/uicfg/p.plist')) assert(xui.clear('p') == true and xui.clear('p') == true and not sys.stat(XXT_HOME_PATH .. '/uicfg/p.plist'))\n"
       "xui.show('main.xui')\n", out, sizeof out) == 0, "ngoài gói: %s", out);
     CHECK(strstr(events, "changed(p)@;") && strstr(events, "show(main.xui)@;"), "sự kiện: %s", events);
 

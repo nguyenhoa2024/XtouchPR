@@ -96,9 +96,9 @@ int main(void){
                       "local ok,e=sys.input_text('abc', true) assert(ok==nil and e:find('đang giữ phím RETURN',1,true), tostring(e))\n"
                       "ok,e=sys.input_text('đ', true) assert(ok==nil and e:find('RETURN',1,true)) assert(clipboard.get()=='giữ')\n"
                       "assert(sys.input_text('abc')) assert(key.up('RETURN'))\n"
-                      "assert(key.down('a')) ok,e=key.send_text('cat') assert(ok==nil and e:find('#7:4',1,true)) assert(key.up(7,4))", out, sizeof out);
+                      "assert(key.down('a')) assert(key.send_text('at')) assert(key.up(7,4))", out, sizeof out);
     CHECK(rc==0, out);
-    CHECK(strcmp(rec,"K #7:40 1\nPASTE 1\nPASTE 0\nK #7:40 0\nK #7:4 1\nK #7:4 0\n")==0, "xung đột phím đang giữ -> không gửi");
+    CHECK(strcmp(rec,"K #7:40 1\nPASTE 1\nPASTE 0\nK #7:40 0\nK #7:4 1\nK #7:4 1\nK #7:4 0\nK #7:23 1\nK #7:23 0\nK #7:4 0\n")==0, "RETURN held: nothing sent; send_text does not look at held keys, like the original");
     /* R5-04: đang giữ Cmd/Shift hoặc V -> từ chối TRƯỚC khi đổi clipboard; không gửi/nhả phím của script */
     rec[0]=0;
     rc = moc_auto_run("clipboard.set('giữ') assert(key.down(7,227))\n"

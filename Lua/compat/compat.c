@@ -41,7 +41,9 @@ void moc_compat_warm(lua_State *L) {
 }
 extern void moc_compat_ts_leave(lua_State *L);
 extern void moc_compat_net_leave(void);
+extern void moc_compat_input_leave(void);
+static void input_leave(lua_State *L) { (void)L; moc_compat_input_leave(); }
 static void net_leave(lua_State *L) { (void)L; moc_compat_net_leave(); }
 extern void moc_compat_ffi_leave(lua_State *L);                           /* last: ends every callback thread of the script */
-static void (*const LEAVE[])(lua_State *) = {moc_compat_ts_leave, net_leave, moc_compat_ffi_leave};
+static void (*const LEAVE[])(lua_State *) = {moc_compat_ts_leave, net_leave, input_leave, moc_compat_ffi_leave};
 void moc_compat_leave(lua_State *L) { for (size_t i = 0; i < sizeof LEAVE / sizeof *LEAVE; i++) LEAVE[i](L); }
