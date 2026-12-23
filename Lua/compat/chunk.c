@@ -4,7 +4,7 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <string.h>
-typedef struct { const void *source; size_t size; char *code; size_t length; } Chunk;
+typedef struct { const void *source; size_t size; char *code; size_t length; const char *name; } Chunk;
 typedef struct { char *p; size_t n, cap; } Bytes;
 enum { CHUNKS = 128 };
 static pthread_mutex_t mu = PTHREAD_MUTEX_INITIALIZER;
@@ -38,8 +38,17 @@ int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *na
     pthread_mutex_lock(&mu);
     int known = count == CHUNKS;
     for (int i = 0; i < count && !known; i++) known = kept[i].source == source && kept[i].size == size;
-    if (!known) { kept[count].source = source; kept[count].size = size; kept[count].code = b.p; kept[count++].length = b.n; }
+    if (!known) { kept[count].source = source; kept[count].size = size; kept[count].name = name; kept[count].code = b.p; kept[count++].length = b.n; }
     pthread_mutex_unlock(&mu);
     if (known) free(b.p);
     return 0;
+}
+/* 1: `source` (lua_Debug) is a chunk of the program itself, "=name". Debuggers must not look into it. */
+int moc_chunk_known(const char *source) {
+    int known = 0;
+    if (!source || *source != '=') return 0;
+    pthread_mutex_lock(&mu);
+    for (int i = 0; i < count && !known; i++) known = !strcmp(kept[i].name, source);
+    pthread_mutex_unlock(&mu);
+    return known;
 }

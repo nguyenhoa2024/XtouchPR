@@ -43,8 +43,8 @@ $CXX -std=c++14 -x c++ -I Lua -I iOS $INC -c iOS/CvBridge.mm -o "$d/CvBridge.o"
 $CC  -std=c11  -O1 -I Lua -I iOS -c tests/cvapi.c      -o "$d/cvapi.o"
 $CC  -std=c11  -O1 -I Lua -I iOS -c iOS/AutoBridge.c   -o "$d/AB.o"
 $CC  -std=c11  -O1 -I Lua -I iOS -DMOC_NO_HOSTSTUB_CV -c tests/hoststub.c -o "$d/hs.o"
-for f in "${LUA[@]}"; do $CC -std=c11 -O1 -I Lua -c "$f" -o "$d/$(echo "$f" | tr '/' '_').o"; done
-$CXX "$d"/*.o ${LIBDIR:+-L"$LIBDIR"} $LIBS $TBBFLAG -lm -o "$d/cvreal"
+for f in "${LUA[@]}"; do $CC -std=c11 -O1 -I Lua -I iOS -c "$f" -o "$d/$(echo "$f" | tr '/' '_').o"; done
+$CXX "$d"/*.o ${LIBDIR:+-L"$LIBDIR"} $LIBS $TBBFLAG -lm -lpthread -ldl -o "$d/cvreal"
 echo "CV-REAL: chạy cv.* trên OpenCV THẬT..."
 LD_LIBRARY_PATH="${LIBDIR:-}:${LD_LIBRARY_PATH:-}" "$d/cvreal" | tail -3
 $CXX -std=c++14 -O2 -I iOS tests/cvdiff.cpp "$d/CvBridge.o" ${LIBDIR:+-L"$LIBDIR"} $LIBS $TBBFLAG ${LIBDIR:+-Wl,-rpath-link,"$LIBDIR"} -o "$d/cvdiff"

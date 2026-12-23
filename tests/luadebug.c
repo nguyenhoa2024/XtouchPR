@@ -373,13 +373,13 @@ int main(void){
              " and require('coroutine') == coroutine and require('io') == io and require('os') == os and require('utf8') == utf8"
              " and require('debug') == debug and require('_G') == _G and require('package') == package))";
     run("D7", &j, 0, NULL, 20);
-    CHECK(j.rc == 0 && strstr(rec, "D7=nilnilnilnilnilfalsefalsetrue"), "D7 phiên thường: không debug mở rộng/socket.core/LuaPanda: [%s] out=[%s]", rec, j.out);
+    CHECK(j.rc == 0 && strstr(rec, "falsefalsetrue") && !strstr(rec, "D7=nil"), "D7 phiên thường: debug đủ như bản gốc, không socket.core/LuaPanda: [%s] out=[%s]", rec, j.out);
     CHECK(strstr(rec, "REQ=true"), "D7 require('string'|'table'|'math'|…|'debug'|'_G'|'package') trả thư viện chuẩn như Lua 5.4: [%s]", rec);
     /* Công tắc socket của script (vế trên: tắt, mặc định). Bật -> phiên thường có socket, vẫn không có LuaPanda/debug mở rộng.
        Phiên gỡ lỗi: socket.core không phụ thuộc công tắc, module socket của script thì có. */
     static const char d7s[] = "sys.log('D7S=' .. tostring(pcall(require, 'socket.core')) .. tostring(pcall(require, 'socket')) .. tostring(pcall(require, 'LuaPanda')) .. tostring(debug.sethook ~= nil))";
     setenv("MOC_STUB_SOCKETS", "1", 1); j.code = d7s; run("D7S", &j, 0, NULL, 20);
-    CHECK(j.rc == 0 && strstr(rec, "D7S=truetruefalsefalse"), "D7 công tắc bật, phiên thường: [%s] out=[%s]", rec, j.out);
+    CHECK(j.rc == 0 && strstr(rec, "D7S=truetruefalsetrue"), "D7 công tắc bật, phiên thường: [%s] out=[%s]", rec, j.out);
     j.debug = 1; j.port = closed_port(); run("D7S", &j, 0, NULL, 20);
     CHECK(j.rc == 0 && strstr(rec, "D7S=truetruetruetrue"), "D7 công tắc bật, phiên gỡ lỗi: [%s] out=[%s]", rec, j.out);
     unsetenv("MOC_STUB_SOCKETS"); j.port = closed_port(); run("D7S", &j, 0, NULL, 20);

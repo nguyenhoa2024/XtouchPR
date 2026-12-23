@@ -42,7 +42,7 @@ assert(json.decode('null')==json.null and json.decode('null',false)==nil)
 assert(not json.encode(math.huge) and not json.encode(0/0))
 assert(not json.encode({[true]=1}) and json.decode(json.encode(string.char(255)))==string.char(255))
 local t={} t[1]=t assert(not json.encode(t))
-bad(('['):rep(501)..'0'..(']'):rep(501))
+bad(('['):rep(1001)..'0'..(']'):rep(1001))
 assert(base64.decode(' T Q==\r\n',true)=='M' and base64.decode('T!Q')=='M')
 assert(base64.encode==utils.base64_encode and base64.decode==utils.base64_decode)
 for _,s in ipairs({'T','TQ','T!Q==','T=Q=','TQ===','TR==','-_=='}) do
@@ -51,14 +51,16 @@ end
 ''']
 for s in cases:
     script.append('check(%s)' % literal(s.encode()))
-for s in ['01','-01','1.','-.1','-inf','NaN','Infinity','-NaN','1e','[1,]','"\n"']:
+# lua-cjson, as the original: numbers that are not strict JSON and raw control characters are read
+script.append("for s,v in pairs{['01']=1,['-01']=-1,['1.']=1,['-.1']=-0.1,['+1']=1,['0x10']=16,['1e999']=math.huge,['-inf']=-math.huge,['Infinity']=math.huge} do assert(json.decode(s)==v,s) end assert(json.decode('NaN')~=json.decode('NaN')) assert(json.decode('\"\\n\"')=='\\n')")
+for s in ['-','.1','1e','[1,]','[1 2]','{"a" 1}','tru']:
     try:
         json.loads(s, parse_constant=lambda x: int(x))
     except ValueError:
         script.append('bad(%s)' % literal(s.encode()))
     else:
         raise AssertionError(s)
-for b in [b'1e999',br'"\ud800"',br'"\udfff"']:                                            # byte không phải UTF-8 trong chuỗi: giữ nguyên như LuaCJSON
+for b in [br'"\ud800"',br'"\udfff"']:                                            # byte không phải UTF-8 trong chuỗi: giữ nguyên như LuaCJSON
     script.append('bad(%s)' % literal(b))
 for n in range(257):
     b = bytes(range(256)) if n==256 else bytes(rng.randrange(256) for _ in range(n))
@@ -73,19 +75,20 @@ for b in [b'T', b'TQ', b'T!Q==', b'T=Q=', b'TQ===', b'-_==']:
         raise AssertionError(b)
 for _ in range(1000):
     b=bytes(rng.randrange(256) for _ in range(rng.randrange(64)))
-    script.append('do local s=%s assert(table.concat(s:split(""))==s) json.decode(s,true) base64.decode(s,true) base64.decode(s) end' % literal(b))
+    script.append('do local s=%s assert(table.concat(s:split("a"),"a")==s) json.decode(s,true) base64.decode(s,true) base64.decode(s) end' % literal(b))
 script.append(Path(__file__).with_name("collections.lua").read_text())
-def same(v):                                                  # LuaCJSON: bảng Lua rỗng luôn mã hoá thành {}
-    if isinstance(v,list): return [same(x) for x in v] if v else {}
-    return {k:same(x) for k,x in v.items()} if isinstance(v,dict) else v
+def short(v):                                                 # numbers are written with 14 digits, as in the original
+    if isinstance(v,list): return [short(x) for x in v]
+    if isinstance(v,dict): return {k:short(x) for k,x in v.items()}
+    return float('%.14g' % v) if isinstance(v,float) else v
 out=[]
 for i in range(1,len(script),40):
     chunk="\n".join([script[0]]+script[i:i+40])
     out.extend(subprocess.check_output([sys.argv[1]],input=chunk.encode()).splitlines())
 assert len(out)==len(cases), len(out)
 for s,b in zip(cases,out):
-    assert same(json.loads(s))==json.loads(b), (s,b)
-print('PASS codec: 310 JSON, 11 invalid JSON, 257 Base64, 1000 fuzz')
+    assert short(json.loads(s))==short(json.loads(b)), (s,b)      # an empty array stays an array, as in the original
+print('PASS codec: 310 JSON, 9 invalid JSON, 257 Base64, 1000 fuzz')
 
 standard = Path(__file__).with_name("standard54.lua").read_bytes()
 reference = subprocess.check_output([sys.argv[1], "reference"],input=standard)

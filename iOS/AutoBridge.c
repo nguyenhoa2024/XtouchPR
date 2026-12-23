@@ -6365,9 +6365,10 @@ typedef struct { int mask; int count; int left; } DbgHook;
 static int dbg_stopping(void){ return g_ctl_req || stop_now(); }
 static int dbg_engine_mask(void){ return LUA_MASKCOUNT | (dbg_stopping() ? LUA_MASKCALL : 0); }
 /* `ar` already has "S": a C function or PRELUDE code (chunk "=xtouchpr") is internal to the engine. */
+extern int moc_chunk_known(const char *source);     /* Lua/compat/chunk.c */
 static int dbg_internal(const lua_Debug *ar){
     if(ar->what && strcmp(ar->what, "C") == 0) return 1;
-    return ar->source && (strcmp(ar->source, "=xtouchpr") == 0 || strncmp(ar->source, SHARED_LUA, 64) == 0 || strcmp(ar->source, "=xui.lua") == 0 || strcmp(ar->source, "=handbook.lua") == 0 || strcmp(ar->source, "=coreml.lua") == 0 || strncmp(ar->source, "=ext/", 5) == 0 || strncmp(ar->source, "=std", 4) == 0);
+    return ar->source && (moc_chunk_known(ar->source) || strncmp(ar->source, SHARED_LUA, 64) == 0);
 }
 static int dbg_internal_fn(lua_State *L, int idx){
     lua_Debug ar;

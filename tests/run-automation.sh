@@ -205,7 +205,7 @@ echo "PASS: ZIP AES/mật khẩu THẬT (minizip-ng: tạo/giải nén/sai-pw/th
 
 # 3n) FTP THẬT (iOS/FtpBackend.c, BSD sockets, RFC959 passive): backend round-trip + binding Lua ftp.*,
 #     dùng FTP mock server trong cùng tiến trình (localhost). KHÔNG mạng ngoài.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c "${LUA[@]}" -lpthread -lm -o "$dir/ftpapi"
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/ftpapi.c iOS/FtpBackend.c Lua/*.c -lpthread -lm -o "$dir/ftpapi"
 "$dir/ftpapi" | tail -1 | grep -q "FTPAPI OK"
 cc -std=c11 -O1 -I Lua -I iOS tests/ftplua.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" -lpthread -lm -o "$dir/ftplua"
 "$dir/ftplua" | tail -1 | grep -q "FTPLUA OK"
@@ -583,7 +583,7 @@ echo "PASS: danh sách thư viện mã nguồn mở khớp SBOM / app / trang we
 
 # 3o) Benchmark GC Lua 5.4 (Incremental vs Generational) — chọn cấu hình bằng SỐ ĐO (§6).
 #     Informational: xác nhận chạy được + in bảng so sánh; engine dùng LUA_GCGEN theo kết quả này.
-cc -std=c11 -O2 -I Lua tests/gcbench.c "${LUA[@]}" -lm -o "$dir/gcbench"
+cc -std=c11 -O2 -I Lua tests/gcbench.c Lua/*.c -lm -o "$dir/gcbench"
 "$dir/gcbench" 20000 3 | tail -1 | grep -q "GCBENCH OK"
 echo "PASS: GC benchmark Lua 5.4 (engine chọn Generational theo số đo)"
 
@@ -592,7 +592,7 @@ cc -std=c11 -Wall -Wextra -Werror -I Lua -I iOS -c iOS/AutoBridge.c -o "$dir/Aut
 echo "PASS: strict compile (-Wall -Wextra -Werror)"
 
 # 5) Cú pháp script on-device.
-cc -std=c11 -O1 -I Lua tests/luacheck.c "${LUA[@]}" -lm -o "$dir/luacheck"
+cc -std=c11 -O1 -I Lua tests/luacheck.c Lua/*.c -lm -o "$dir/luacheck"
 "$dir/luacheck" tests/device/*.lua
 echo "PASS: cú pháp script on-device"
 

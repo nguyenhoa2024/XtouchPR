@@ -1,4 +1,7 @@
 /* Natives of net.lua. See compat.h. */
+#if defined(__linux__) && !defined(_DEFAULT_SOURCE)
+#define _DEFAULT_SOURCE 1        /* the test build uses strict C11 */
+#endif
 #include "compat.h"
 #include "extlibs/extlibs.h"
 #include <stdint.h>
