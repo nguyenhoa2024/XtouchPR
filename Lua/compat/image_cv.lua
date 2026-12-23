@@ -361,6 +361,10 @@ local no_paddle = 'mô hình Paddle không có trong ứng dụng; dùng image:o
 for _, name in ipairs { 'new_paddle_ocr', 'new_paddle_yolov3', 'paddle_ocr_init' } do M[name] = function(o) if type(o) ~= 'table' then bad(1, name, 'table expected, got ' .. (o == nil and 'no value' or type(o))) end return nil, 'image.cv.' .. name .. ': ' .. no_paddle end end
 M.new_paddle_yolov3_object_detector = M.new_paddle_yolov3
 function M.paddle_ocr(v, ...) return img(v, 1, 'paddle_ocr'):paddle_ocr(...) end
+-- For coreml and onnxruntime: numbers in one list -> float32 matrix. first: channel by channel; turn: channel 1 and 3 change places.
+function M._of(h, w, c, list, first, turn)
+  local m, n = K.new(h, w, c, 'float32'), h * w for k = 0, c - 1 do local at = turn and c >= 3 and k < 3 and 2 - k or k for y = 0, h - 1 do for x = 0, w - 1 do K.set(m, y, x, at, list[(first and k * n + y * w + x or (y * w + x) * c + k) + 1]) end end end return m
+end
 -- The functions on a matrix are its methods too.
 for name in ([[absdiff adaptive_threshold add add_weighted bilateral_filter bitwise_and bitwise_not bitwise_or bitwise_xor blur calc_hist canny cart_to_polar circle clahe compare compare_hist connected_components_with_stats
   convert_scale_abs copy_make_border copy_to count_non_zero cvt_color dilate distance_transform divide draw_contours equalize_hist erode extract_channel fill_poly find_contours find_non_zero flip flood_fill gaussian_blur get_rect_sub_pix

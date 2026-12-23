@@ -548,7 +548,7 @@ static int tl_from_image(lua_State *L){ lua_settop(L,4);
             else if(near) tsr_rgba(im,alpha,(int64_t)(cx+fmin(cw-1,floor((u+.5)*cw/rw))),(int64_t)(cy+fmin(ch-1,floor((v+.5)*ch/rh))),q);
             else {                                                           /* song tuyến, tâm điểm ảnh ở 0,5 */
                 double a=(u+.5)*cw/rw-.5, b=(v+.5)*ch/rh-.5, x0=floor(a), y0=floor(b), fx=a-x0, fy=b-y0, p[4][3];
-                for(int k=0;k<4;k++) tsr_rgba(im,alpha,(int64_t)(cx+fmin(cw-1,fmax(0,x0+(k&1)))),(int64_t)(cy+fmin(ch-1,fmax(0,y0+(k>>1)))),p[k]);
+                for(int k=0;k<4;k++) tsr_rgba(im,alpha,(int64_t)fmin(im->w-1,fmax(0,cx+x0+(k&1))),(int64_t)fmin(im->h-1,fmax(0,cy+y0+(k>>1))),p[k]);      /* at the edge of a region the pixels next to it count, as in the original */
                 for(int c=0;c<3;c++) q[c]=(p[0][c]*(1-fx)+p[1][c]*fx)*(1-fy)+(p[2][c]*(1-fx)+p[3][c]*fx)*fy;
             }
             if(gray) q[0]=0.299*q[0]+0.587*q[1]+0.114*q[2]; else if(bgr){ double k=q[0]; q[0]=q[2]; q[2]=k; }
@@ -670,6 +670,11 @@ static int tl_db(lua_State *L){                                             /* (
     for(int i=0;i<k;i++){ lua_createtable(L,9,0); for(int j=0;j<9;j++){ lua_pushnumber(L,box[9*i+j]); lua_rawseti(L,-2,j+1); } lua_rawseti(L,-2,i+1); }
     return 1;
 }
+static int tsr_tostring(lua_State *L){                                       /* of onnxruntime, in the original's words */
+    Tsr *t=tsr_check(L,1); luaL_Buffer b; luaL_buffinit(L,&b); luaL_addstring(&b,"onnxruntime.tensor("); luaL_addstring(&b,TSR_NAME[t->type]); luaL_addstring(&b,", shape=[");
+    for(int k=0;k<t->rank;k++){ char d[32]; snprintf(d,sizeof d,k?", %lld":"%lld",(long long)t->n[k]); luaL_addstring(&b,d); }
+    luaL_addstring(&b,"])"); luaL_pushresult(&b); return 1;
+}
 static int tl_methods(lua_State *L){ luaL_getmetatable(L,TSR_MT[lua_toboolean(L,1)]); lua_pushvalue(L,2); lua_setfield(L,-2,"__index"); return 0; }              /* (ort?, bảng phương thức) */
 
 static int tl_method_table(lua_State *L){ luaL_getmetatable(L,TSR_MT[lua_toboolean(L,1)]); lua_getfield(L,-1,"__index"); return 1; }
@@ -679,6 +684,6 @@ static void tsr_open(lua_State *L){                                         /* �
         {"reshape",tl_reshape},{"transpose",tl_transpose},{"squeeze",tl_squeeze},{"unsqueeze",tl_unsqueeze},{"slice",tl_slice},{"select",tl_select},{"index",tl_index},{"concat",tl_concat},{"binary",tl_binary},{"where",tl_where},{"unary",tl_unary},{"matmul",tl_matmul},{"dot",tl_dot},
         {"reduce",tl_reduce},{"soft",tl_soft},{"sort",tl_sort},{"nms",tl_nms},{"rect_iou",tl_rect_iou},{"corners",tl_corners},{"affine",tl_affine},{"candidates",tl_candidates},{"from_image",tl_from_image},{"to_image",tl_to_image},
         {"masks",tl_masks},{"mask_crop",tl_mask_crop},{"mask_resize",tl_mask_resize},{"mask_iou",tl_mask_iou},{"mask_polygon",tl_mask_polygon},{"proto",tl_proto},{"db",tl_db},{"methods",tl_methods},{"method_table",tl_method_table},{"quad",tl_quad},{NULL,NULL}};
-    for(int k=0;k<2;k++){ if(luaL_newmetatable(L,TSR_MT[k])){ lua_pushcfunction(L,tsr_gc); lua_setfield(L,-2,"__gc"); lua_pushboolean(L,0); lua_setfield(L,-2,"__metatable"); } lua_pop(L,1); }
+    for(int k=0;k<2;k++){ if(luaL_newmetatable(L,TSR_MT[k])){ lua_pushcfunction(L,tsr_gc); lua_setfield(L,-2,"__gc"); if(k){ lua_pushcfunction(L,tsr_tostring); lua_setfield(L,-2,"__tostring"); } lua_pushboolean(L,0); lua_setfield(L,-2,"__metatable"); } lua_pop(L,1); }
     lua_newtable(L); luaL_setfuncs(L,fns,0);
 }

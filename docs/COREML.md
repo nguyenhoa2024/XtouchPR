@@ -105,4 +105,4 @@ sys.log(t:decode(ids), t:vocab_size())
 - Mặt nạ: `bits` là chuỗi `width × height` byte 0/1; `bounds = {x1, y1, x2, y2}` đếm từ 0.
 - `ctc_greedy_decode`: `blank_index` mặc định 1; `confidence` là trung bình, `probability_confidence` là tích.
 - `value_range = "0_1"`: giá trị sau khi trả `mean`/`std` nằm trong 0…1, khi đó bỏ qua `scale`.
-- `tensor_from_cv_mat`, `tensor_from_quad(s)` nhận đối tượng ảnh: `image.cv` của XtouchPR dùng chính ảnh làm "mat".
+- `tensor_from_cv_mat` takes a matrix of `image.cv` (blue, green, red) or a picture and answers `[1, 3, H, W]` unless the options say otherwise; `to_cv_mat` gives a float32 matrix. Measured on the original 2026-12-23.
