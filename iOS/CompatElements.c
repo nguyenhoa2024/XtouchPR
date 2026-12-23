@@ -1,0 +1,340 @@
+/* CompatElements.c: what applications say about their controls, through AXRuntime (needs the entitlement com.apple.accessibility.api). See CompatInput.h.
+   Measured on iOS 15.8.8: the list of an application is one question and brings most properties of every element along; a second question per element (2 to 4 ms) fetches the rest at once.
+   Questions about our own process run its accessibility code directly, which stops the process on any thread but the main one: those are asked there, the caller waits for a limited time. */
+#include "CompatInput.h"
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+#include <dispatch/dispatch.h>
+#include <dlfcn.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <math.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
+#include <pthread.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+
+extern int moc_host_screen_size(double *w, double *h);
+extern void *objc_autoreleasePoolPush(void);
+extern void objc_autoreleasePoolPop(void *pool);
+/* CoreFoundation, declared here because its headers are part of the iOS SDK only. */
+extern const void *CFRetain(const void *o);
+extern void CFRelease(const void *o);
+extern unsigned long CFGetTypeID(const void *o);
+extern unsigned char CFEqual(const void *a, const void *b);
+typedef struct { double x, y; } Point;
+typedef struct { double x, y, w, h; } Rect;
+typedef struct { long location, length; } Range;
+
+#define SEND(type, ...) ((type(*)(id, SEL, ##__VA_ARGS__))objc_msgSend)
+static int answers(id o, const char *name){ return o && class_respondsToSelector(object_getClass(o), sel_registerName(name)); }
+static id ask(id o, const char *name){ return answers(o,name) ? SEND(id)(o, sel_registerName(name)) : NULL; }
+static id kind(const char *name){ return (id)objc_getClass(name); }
+static unsigned long count_of(id list){ return answers(list,"count") ? SEND(unsigned long)(list, sel_registerName("count")) : 0; }
+static id item(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
+
+/* ---------- AXRuntime ---------- */
+enum { TIMEOUT = 2, E_GONE = -25202 /* no such element (any more) */ };
+/* Properties a list does not bring along, in the order of the question. */
+enum { SELECTION, CONTAINER, VISIBLE, SPOKEN, DISPLAY, AREAS, INPUTS, BUNDLE, ASKED };
+static const int NUMBER[ASKED] = {2005, 2012, 2025, 2085, 2123, 2145, 2186, 3003};
+static struct {
+    void *(*app)(int); void *(*all)(void); int (*hit)(void *, float, float, void **); int (*timeout)(void *, float); int (*pid)(void *, int *); int (*error)(void);
+    unsigned long (*box_kind)(void); int (*box_type)(const void *); unsigned char (*unbox)(const void *, int, void *);
+    id Element, question; void *system; const char *missing;
+} ax;
+static void find(void **to, const char *name){ *to = dlsym(RTLD_DEFAULT, name); if(!*to && !ax.missing) ax.missing = name; }
+static void load(void){
+    void *pool = objc_autoreleasePoolPush();
+    if(!dlopen("/System/Library/PrivateFrameworks/AXRuntime.framework/AXRuntime", RTLD_LAZY)) ax.missing = "AXRuntime.framework";
+    find((void**)&ax.app, "_AXUIElementCreateAppElementWithPid"); find((void**)&ax.all, "AXUIElementCreateSystemWide"); find((void**)&ax.hit, "AXUIElementCopyElementAtPosition");
+    find((void**)&ax.timeout, "AXUIElementSetMessagingTimeout"); find((void**)&ax.pid, "AXUIElementGetPid"); find((void**)&ax.error, "AXUIElementLastGlobalError");
+    find((void**)&ax.box_kind, "AXValueGetTypeID"); find((void**)&ax.box_type, "AXValueGetType"); find((void**)&ax.unbox, "AXValueGetValue");
+    ax.Element = kind("AXElement");
+    if(!ax.missing && !answers(ax.Element,"elementWithAXUIElement:")) ax.missing = "AXElement";
+    if(!ax.missing){
+        id list = ask(ask(kind("NSMutableArray"),"alloc"),"init");                              /* kept for good */
+        for(int i = 0; i < ASKED; i++) SEND(void, id)(list, sel_registerName("addObject:"), SEND(id, int)(kind("NSNumber"), sel_registerName("numberWithInt:"), NUMBER[i]));
+        ax.question = list; ax.system = ax.all();
+        if(ax.system) ax.timeout(ax.system, TIMEOUT); else ax.missing = "AXUIElementCreateSystemWide";
+    }
+    objc_autoreleasePoolPop(pool);
+}
+static int ready(void){ static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, load); return !ax.missing; }
+static id element_of(void *ref){ return ref ? SEND(id, void*)(ax.Element, sel_registerName("elementWithAXUIElement:"), ref) : NULL; }
+static void *ref_of(id e){ return answers(e,"elementRef") ? SEND(void*)(e, sel_registerName("elementRef")) : NULL; }
+static int pid_of(void *ref){ int pid = 0; return ref && !ax.pid(ref, &pid) ? pid : 0; }
+/* Structures arrive in a box; type 5 is an error code instead of a value. */
+static int unboxed(id v, int type, void *out){ return v && !strcmp(object_getClassName(v),"__NSCFType") && CFGetTypeID(v) == ax.box_kind() && ax.box_type(v) == type && ax.unbox(v, type, out); }
+
+/* ---------- JSON ---------- */
+typedef struct { char *s; size_t n, cap; int failed; } Text;
+static void add(Text *t, const char *s, size_t n){
+    if(t->failed) return;
+    if(t->n + n + 1 > t->cap){
+        size_t cap = t->cap ? t->cap * 2 : 16384; while(cap < t->n + n + 1) cap *= 2;
+        char *p = realloc(t->s, cap); if(!p){ t->failed = 1; return; }
+        t->s = p; t->cap = cap;
+    }
+    memcpy(t->s + t->n, s, n); t->n += n; t->s[t->n] = 0;
+}
+static void word(Text *t, const char *s){ add(t, s, strlen(s)); }
+static void quoted(Text *t, const char *s){
+    add(t, "\"", 1);
+    for(const char *p = s; *p; p++){
+        unsigned char c = (unsigned char)*p; char b[8];
+        if(c == '"' || c == '\\'){ b[0] = '\\'; b[1] = (char)c; add(t, b, 2); } else if(c < 32){ snprintf(b, sizeof b, "\\u%04x", c); word(t, b); } else add(t, p, 1);
+    }
+    add(t, "\"", 1);
+}
+static void name(Text *t, const char *key){ if(t->n && t->s[t->n - 1] != '{') add(t, ",", 1); quoted(t, key); add(t, ":", 1); }
+static void number(Text *t, const char *key, double v){ char b[40]; snprintf(b, sizeof b, v == floor(v) && fabs(v) < 1e15 ? "%.0f" : "%.3f", v); name(t, key); word(t, isfinite(v) ? b : "0"); }
+static void truth(Text *t, const char *key, int on){ name(t, key); word(t, on ? "true" : "false"); }
+static void place(Text *t, const char *key, Point p){ name(t, key); add(t, "{", 1); number(t, "x", p.x); number(t, "y", p.y); add(t, "}", 1); }
+static const char *utf8(id v){
+    if(!answers(v,"UTF8String")) v = answers(v,"stringValue") ? ask(v,"stringValue") : NULL;
+    return answers(v,"UTF8String") ? SEND(const char*)(v, sel_registerName("UTF8String")) : NULL;
+}
+static void words(Text *t, const char *key, id v){ const char *s = utf8(v); if(s && *s){ name(t, key); quoted(t, s); } }
+
+/* ---------- one element ---------- */
+static const struct { unsigned long long bit; const char *name; } TRAITS[] = {
+    {1ULL,"Button"},{1ULL<<1,"Link"},{1ULL<<2,"Image"},{1ULL<<3,"Selected"},{1ULL<<4,"PlaysSound"},{1ULL<<5,"KeyboardKey"},{1ULL<<6,"StaticText"},{1ULL<<7,"SummaryElement"},{1ULL<<8,"NotEnabled"},{1ULL<<9,"UpdatesFrequently"},
+    {1ULL<<10,"SearchField"},{1ULL<<11,"StartsMediaSession"},{1ULL<<12,"Adjustable"},{1ULL<<13,"AllowsDirectInteraction"},{1ULL<<14,"CausesPageTurn"},{1ULL<<15,"TabBar"},{1ULL<<16,"Header"},{1ULL<<17,"WebContent"},
+    {1ULL<<18,"TextEntry"},{1ULL<<21,"IsEditing"},{1ULL<<33,"Scrollable"},{1ULL<<53,"Toggle"}};
+enum { MOST = 5000, DEEP = 4 };                                                                 /* elements in one answer, children included */
+typedef struct {
+    Text out; const MocElementQuery *q; const char *code; int left, shown;
+    double w, h;                                                                                /* screen in points */
+    id container; unsigned long long traits; int map, known;                                    /* the element before: neighbours in the same container are asked once whether they lie on a map */
+    void **seen; int seen_n, seen_cap;                                                          /* elements of the answer, retained */
+} Walk;
+static int stopped(const Walk *w){ return w->q->stop && w->q->stop(w->q->ctx); }
+/* 1 = new. SpringBoard names the elements of widgets twice. */
+static int fresh(Walk *w, void *ref){
+    if(!ref) return 1;
+    for(int i = 0; i < w->seen_n; i++) if(CFEqual(w->seen[i], ref)) return 0;
+    if(w->seen_n == w->seen_cap){ int cap = w->seen_cap ? w->seen_cap * 2 : 64; void **p = realloc(w->seen, (size_t)cap * sizeof *p); if(!p) return 1; w->seen = p; w->seen_cap = cap; }
+    CFRetain(ref); w->seen[w->seen_n++] = ref;
+    return 1;
+}
+static int on_map(Walk *w, id e, unsigned long long traits, id container, id areas){
+    if(w->known && container && !count_of(areas) && traits == w->traits && SEND(signed char, id)(container, sel_registerName("isEqual:"), w->container)) return w->map;
+    int map = answers(e,"isMap") && SEND(_Bool)(e, sel_registerName("isMap"));
+    if(w->container) SEND(void)(w->container, sel_registerName("release"));
+    w->container = answers(container,"isEqual:") ? SEND(id)(container, sel_registerName("retain")) : NULL; w->traits = traits; w->map = map; w->known = w->container && !count_of(areas);
+    return map;
+}
+static void *hit_anything(const MocElementQuery *q, double x, double y, int *code);
+static void element(Walk *w, id e, int depth){
+    Text *t = &w->out; const MocElementQuery *q = w->q; id v[ASKED] = {0};
+    void *pool = objc_autoreleasePoolPush();
+    w->left--;
+    id ui = ask(e,"uiElement"), values = answers(ui,"valueArrayWithAXAttributes:") ? SEND(id, id)(ui, sel_registerName("valueArrayWithAXAttributes:"), ax.question) : NULL;
+    if(count_of(values) == ASKED) for(int i = 0; i < ASKED; i++) v[i] = item(values, (unsigned long)i);
+    unsigned long long traits = answers(e,"traits") ? SEND(unsigned long long)(e, sel_registerName("traits")) : 0;
+    add(t, "{", 1);
+    words(t, "text", ask(e,"label")); words(t, "value", ask(e,"value")); words(t, "identifier", ask(e,"identifier")); words(t, "hint", ask(e,"hint")); words(t, "bundleId", v[BUNDLE]); words(t, "speakThisString", v[SPOKEN]);
+    unsigned long inputs = count_of(v[INPUTS]);
+    if(inputs){
+        int some = 0; words(t, "speechInputLabel", item(v[INPUTS], 0)); name(t, "userInputLabels"); add(t, "[", 1);
+        for(unsigned long i = 0; i < inputs; i++){ const char *s = utf8(item(v[INPUTS], i)); if(s){ if(some++) add(t, ",", 1); quoted(t, s); } }
+        add(t, "]", 1);
+    }
+    Point c = {0, 0};
+    if(answers(e,"frame")){
+        Rect r = SEND(Rect)(e, sel_registerName("frame"));
+        number(t, "x", round(r.x * q->scale)); number(t, "y", round(r.y * q->scale)); number(t, "width", round(r.w * q->scale)); number(t, "height", round(r.h * q->scale));
+        c.x = r.x + r.w / 2; c.y = r.y + r.h / 2;
+        if(answers(e,"centerPoint")){ Point p = SEND(Point)(e, sel_registerName("centerPoint")); if(isfinite(p.x) && isfinite(p.y) && (p.x != 0 || p.y != 0)) c = p; }
+        Point pixel = {c.x * q->scale, c.y * q->scale}; place(t, "centerPoint", pixel);
+    }
+    char b[24]; int some = 0; snprintf(b, sizeof b, "%lld", (long long)traits); name(t, "traits"); word(t, b); name(t, "traitsDescription"); add(t, "[", 1);
+    for(size_t i = 0; i < sizeof TRAITS / sizeof *TRAITS; i++) if(traits & TRAITS[i].bit){ if(some++) add(t, ",", 1); quoted(t, TRAITS[i].name); }
+    add(t, "]", 1);
+    static const char *const FLAGS[] = {"hasTextEntry","hasWebContent","isMathEquation","isKeyboardKey","isAccessibleElement"};
+    for(size_t i = 0; i < sizeof FLAGS / sizeof *FLAGS; i++) if(answers(e,FLAGS[i])) truth(t, FLAGS[i], SEND(_Bool)(e, sel_registerName(FLAGS[i])));
+    if(!q->no_visible && answers(v[VISIBLE],"boolValue")) truth(t, "isVisible", SEND(_Bool)(v[VISIBLE], sel_registerName("boolValue")));
+    if(!q->no_map) truth(t, "isMap", on_map(w, e, traits, v[CONTAINER], v[AREAS]));
+    if(answers(e,"windowContextId")) number(t, "windowContextId", SEND(unsigned)(e, sel_registerName("windowContextId")));
+    if(answers(v[DISPLAY],"unsignedIntValue")) number(t, "windowDisplayId", SEND(unsigned)(v[DISPLAY], sel_registerName("unsignedIntValue")));
+    Range r = {0, 0};
+    if(unboxed(v[SELECTION], 4, &r)){
+        name(t, "selectedTextRange"); add(t, "{", 1); number(t, "location", r.location < 0 || r.location > INT_MAX ? INT_MAX : (double)r.location); number(t, "length", r.length < 0 || r.length > INT_MAX ? 0 : (double)r.length); add(t, "}", 1);
+    }
+    if(q->hits){                                                                                /* is it what a finger on its centre would meet? */
+        int inside = c.x >= 0 && c.y >= 0 && c.x < w->w && c.y < w->h, code = 0; void *top = inside ? hit_anything(q, c.x, c.y, &code) : NULL, *me = ref_of(e);
+        truth(t, "canHit", top && me && CFEqual(top, me)); truth(t, "hitVerified", !inside || top || code == E_GONE);
+        Point pixel = {c.x * q->scale, c.y * q->scale}; place(t, "hitTestPoint", pixel); place(t, "hitTestPointLogical", c);
+        if(top) CFRelease(top);
+    }
+    if(depth > 0){
+        id children = ask(e,"children"); unsigned long n = count_of(children); some = 0;
+        if(n){
+            name(t, "children"); add(t, "[", 1);
+            for(unsigned long i = 0; i < n && w->left > 0 && !stopped(w); i++){ if(some++) add(t, ",", 1); element(w, item(children, i), depth - 1); }
+            add(t, "]", 1);
+        }
+    }
+    add(t, "}", 1);
+    objc_autoreleasePoolPop(pool);
+}
+static void show(Walk *w, id e, int depth){
+    void *ref = ref_of(e);
+    if(!e || w->left <= 0 || w->shown >= w->q->max || !fresh(w, ref) || (!pthread_main_np() && pid_of(ref) == getpid())) return;
+    add(&w->out, w->shown++ ? "," : "[", 1); element(w, e, depth);
+}
+
+/* ---------- one query ---------- */
+static void why(char *to, size_t cap, const char *form, ...){ if(!to || !cap) return; va_list a; va_start(a, form); vsnprintf(to, cap, form, a); va_end(a); }
+/* Asks at points of a grid. For pages that keep their elements out of the list. */
+static void sample(Walk *w, void *root){
+    double step = w->q->spacing >= 8 ? w->q->spacing : 40;
+    for(double y = step / 2; y < w->h; y += step) for(double x = step / 2; x < w->w; x += step){
+        if(stopped(w) || w->shown >= w->q->max) return;
+        void *pool = objc_autoreleasePoolPush(), *found = NULL;
+        if(!ax.hit(root, (float)x, (float)y, &found) && found && (pthread_main_np() || pid_of(found) != getpid())){
+            id e = element_of(found);
+            if(utf8(ask(e,"label")) || utf8(ask(e,"value")) || utf8(ask(e,"identifier"))) show(w, e, w->q->depth);
+        }
+        if(found) CFRelease(found);
+        objc_autoreleasePoolPop(pool);
+    }
+}
+static char *walk(const MocElementQuery *q, int turns, char *reason, size_t cap){
+    Walk w; memset(&w, 0, sizeof w); w.q = q; w.left = MOST;
+    double pw = 0, ph = 0; if(moc_host_screen_size(&pw,&ph) || !(q->scale > 0)){ why(reason, cap, "không rõ màn hình"); return NULL; }
+    w.w = pw / q->scale; w.h = ph / q->scale;
+    void *root = q->pid ? ax.app(q->pid) : NULL; int code = 0, depth = q->depth < 0 ? 0 : q->depth > 20 ? 20 : q->depth;
+    if(q->pid && !root){ why(reason, cap, "không có tiến trình %d", q->pid); return NULL; }
+    if(root) ax.timeout(root, TIMEOUT);
+    for(int turn = 0; turn < turns && !w.shown && !stopped(&w); turn++){
+        if(turn) usleep(100000);                                                                /* just started or just switched on: the application needs a moment to load its descriptions */
+        void *pool = objc_autoreleasePoolPush();
+        if(q->x >= 0){
+            void *found = NULL; code = ax.hit(root ? root : ax.system, (float)(q->x / q->scale), (float)(q->y / q->scale), &found);
+            if(found && (pthread_main_np() || pid_of(found) != getpid())) show(&w, element_of(found), depth);
+            if(found) CFRelease(found);
+        } else if(q->sample == 2) sample(&w, root);
+        else {
+            static const char *const FROM[] = {"explorerElements","visibleElements","children"};
+            id e = element_of(root), list = NULL; int last = turn == turns - 1;
+            for(int i = 0; i < (q->children && last ? 3 : 2) && !count_of(list) && !stopped(&w); i++) list = ask(e, FROM[i]);
+            code = count_of(list) ? 0 : ax.error();
+            unsigned long n = count_of(list);
+            for(unsigned long i = 0; i < n && w.shown < q->max && !stopped(&w); i++) show(&w, item(list, i), depth);
+            if(!w.shown && q->sample && last) sample(&w, root);
+        }
+        objc_autoreleasePoolPop(pool);
+        if(code == E_GONE && q->x >= 0) break;                                                  /* nothing at that place */
+    }
+    if(root) CFRelease(root);
+    if(w.container) SEND(void)(w.container, sel_registerName("release"));
+    for(int i = 0; i < w.seen_n; i++) CFRelease(w.seen[i]);
+    free(w.seen);
+    if(w.shown) add(&w.out, "]", 1);
+    if(stopped(&w)) why(reason, cap, "đã dừng");
+    else if(w.out.failed) why(reason, cap, "không đủ bộ nhớ");
+    else if(!w.shown) why(reason, cap, code ? "ứng dụng không trả lời (AX %d)" : "không có phần tử nào", code);
+    else return w.out.s;
+    free(w.out.s); return NULL;
+}
+
+/* ---------- the main thread ---------- */
+typedef struct {
+    MocElementQuery q; int turns, holders, over, started; dispatch_semaphore_t done;
+    int point; double x, y; void *found; int code;                                              /* only the element at a point, in points */
+    char *text, reason[160];
+} Job;
+static int job_over(void *j){ return __atomic_load_n(&((Job*)j)->over, __ATOMIC_ACQUIRE); }
+static void job_drop(Job *j){ if(__atomic_sub_fetch(&j->holders, 1, __ATOMIC_ACQ_REL)) return; free(j->text); if(j->found) CFRelease(j->found); dispatch_release(j->done); free(j); }
+static void job_run(void *p){
+    Job *j = p; void *pool = objc_autoreleasePoolPush();
+    __atomic_store_n(&j->started, 1, __ATOMIC_RELEASE);
+    if(job_over(j)) {} else if(j->point) j->code = ax.hit(ax.system, (float)j->x, (float)j->y, &j->found); else j->text = walk(&j->q, j->turns, j->reason, sizeof j->reason);
+    objc_autoreleasePoolPop(pool);
+    dispatch_semaphore_signal(j->done); job_drop(j);
+}
+/* 1 = done. Gives up when the script is stopped, when the main thread is busy for three seconds, and when an answer takes ten. */
+static int job_wait(Job *j, const MocElementQuery *q){
+    j->holders = 2; j->q.stop = job_over; j->q.ctx = j;
+    dispatch_async_f(dispatch_get_main_queue(), j, job_run);
+    for(int i = 0; i < 200; i++){
+        if(!dispatch_semaphore_wait(j->done, dispatch_time(DISPATCH_TIME_NOW, 50 * NSEC_PER_MSEC))) return 1;
+        if((q->stop && q->stop(q->ctx)) || (i >= 60 && !__atomic_load_n(&j->started, __ATOMIC_ACQUIRE))) break;
+    }
+    __atomic_store_n(&j->over, 1, __ATOMIC_RELEASE); return 0;
+}
+static Job *job(void){ Job *j = calloc(1, sizeof *j); if(j && !(j->done = dispatch_semaphore_create(0))){ free(j); j = NULL; } return j; }
+/* The topmost element at a point in points, of any application, retained. It may be one of ours. */
+static void *hit_anything(const MocElementQuery *q, double x, double y, int *code){
+    void *found = NULL;
+    if(pthread_main_np()){ *code = ax.hit(ax.system, (float)x, (float)y, &found); return found; }
+    Job *j = job(); if(!j) return NULL;
+    j->point = 1; j->x = x; j->y = y;
+    if(job_wait(j, q)){ found = j->found; *code = j->code; j->found = NULL; }
+    job_drop(j); return found;
+}
+
+/* ---------- the accessibility switch ---------- */
+/* Applications describe their controls only while the system-wide preference "application accessibility" is on. It is usually on already; where it is not, a query turns it on, and
+   moc_input_elements_end gives it back. The file g_marker exists while the preference is ours, so that the next start gives it back after a crash. */
+static pthread_mutex_t g_switch = PTHREAD_MUTEX_INITIALIZER;
+static int g_ours; static unsigned g_had; static char g_marker[1024];
+static void open_preferences(void){ dlopen("/usr/lib/libAccessibility.dylib", RTLD_LAZY); }
+static int preference(const char *name){ static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, open_preferences); int (*f)(void) = (int(*)(void))dlsym(RTLD_DEFAULT, name); return f ? f() & 0xFF : -1; }
+static void set_accessibility(int on){ void (*f)(int) = (void(*)(int))dlsym(RTLD_DEFAULT, "_AXSApplicationAccessibilitySetEnabled"); if(f) f(on); }
+/* Features that need the preference: one that came on while it was ours keeps it. */
+static unsigned features(void){
+    static const char *const BY[] = {"_AXSVoiceOverTouchEnabled","_AXSAssistiveTouchEnabled","_AXSAssistiveTouchScannerEnabled","_AXSCommandAndControlEnabled","_AXSFullKeyboardAccessEnabled","_AXSGuidedAccessEnabled","_AXSZoomTouchEnabled","_AXSSpeakThisEnabled","_AXSAutomationEnabled"};
+    unsigned on = 0; for(size_t i = 0; i < sizeof BY / sizeof *BY; i++) if(preference(BY[i]) > 0) on |= 1u << i;
+    return on;
+}
+static void give_back(void){ if(!(features() & ~g_had)) set_accessibility(0); if(*g_marker) unlink(g_marker); g_ours = 0; }
+static int switch_on(const MocElementQuery *q){                                                 /* 1 = it was off until now */
+    int turned = 0;
+    pthread_mutex_lock(&g_switch);
+    if(!preference("_AXSApplicationAccessibilityEnabled") && !(q->stop && q->stop(q->ctx))){    /* a stopped script has already given it back: do not start again */
+        g_had = features();
+        if(*g_marker){ int f = open(g_marker, O_CREAT | O_TRUNC | O_WRONLY | O_CLOEXEC, 0644); if(f >= 0){ dprintf(f, "%u\n", g_had); fsync(f); close(f); } }
+        g_ours = turned = 1; set_accessibility(1);
+    }
+    pthread_mutex_unlock(&g_switch);
+    for(int i = 0; turned && i < 16 && !(q->stop && q->stop(q->ctx)); i++) usleep(50000);       /* the first answers after the change are incomplete */
+    return turned;
+}
+void moc_input_elements_end(void){ pthread_mutex_lock(&g_switch); if(g_ours) give_back(); pthread_mutex_unlock(&g_switch); }
+void moc_input_elements_recover(const char *marker){
+    pthread_mutex_lock(&g_switch);
+    snprintf(g_marker, sizeof g_marker, "%s", marker);
+    FILE *f = g_ours ? NULL : fopen(g_marker, "r");
+    if(f){ if(fscanf(f, "%u", &g_had) != 1) g_had = 0; fclose(f); (void)preference("_AXSApplicationAccessibilityEnabled"); give_back(); }
+    pthread_mutex_unlock(&g_switch);
+}
+
+char *moc_input_elements(const MocElementQuery *q, char *reason, size_t cap){
+    if(!ready()){ why(reason, cap, "iOS này không có %s", ax.missing); return NULL; }
+    if(!q->pid && q->x < 0){ why(reason, cap, "không rõ ứng dụng"); return NULL; }
+    int turns = switch_on(q) ? 40 : q->x >= 0 ? 1 : 3; char *text = NULL;
+    if(pthread_main_np() || (q->pid && q->pid != getpid() && !moc_input_contexts_shown())) text = walk(q, turns, reason, cap);
+    else for(turns = turns > 3 ? 4 : turns; turns > 0 && !text; turns--){                       /* no sleeping on the main thread: a query that finds nothing is asked again from here */
+        Job *j = job(); if(!j){ why(reason, cap, "không đủ bộ nhớ"); break; }
+        j->q = *q; j->turns = 1; if(turns > 1){ j->q.children = 0; if(q->sample == 1) j->q.sample = 0; }
+        int done = job_wait(j, q);
+        if(done){ text = j->text; j->text = NULL; why(reason, cap, "%s", j->reason); } else why(reason, cap, "luồng giao diện đang bận");
+        job_drop(j);
+        if(!done || (q->stop && q->stop(q->ctx))) break;
+        if(!text && turns > 1) usleep(100000);
+    }
+    if(q->stop && q->stop(q->ctx)) moc_input_elements_end();                                    /* the script may have ended before this query turned the switch on */
+    return text;
+}
+#else
+typedef int moc_compat_elements_translation_unit_placeholder;
+#endif

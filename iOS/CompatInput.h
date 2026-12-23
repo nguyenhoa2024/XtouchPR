@@ -22,9 +22,22 @@ void *moc_input_device_open(const MocInputProperty *properties, int count, const
 int moc_input_device_report(void *device, const unsigned char *report, size_t length);      /* 0 = delivered */
 void moc_input_device_close(void *device);
 
-/* JSON array of elements: of the application `pid` (x < 0), or the one at the pixel (x, y). NULL = nothing readable. Caller frees. Any thread but the main one, in an autorelease pool. */
-char *moc_input_elements(int pid, double x, double y, double scale, int depth, int max, int (*stop)(void *), void *ctx);
+/* Text elements: iOS/CompatElements.c. */
+typedef struct {
+    int pid;                                    /* 0, only with a point: whatever application is in front there */
+    double x, y;                                /* the element at this pixel, or x < 0: all of the application */
+    double scale;                               /* pixels per point */
+    int depth, max;                             /* levels of children; elements of the top level */
+    int children;                               /* no list: the children of the application instead */
+    int sample; double spacing;                 /* 1 = no list: ask at the points of a grid instead, 2 = always; points between two of them */
+    int hits, no_visible, no_map;               /* add whether a touch would reach the element; leave out properties that cost a question */
+    int (*stop)(void *); void *ctx;
+} MocElementQuery;
+/* JSON array of elements. NULL = nothing readable, reason in `why`. Caller frees. On a thread of its own, which it may keep for seconds after `stop` when the application hangs. */
+char *moc_input_elements(const MocElementQuery *query, char *why, size_t cap);
 void moc_input_elements_end(void);              /* gives back the accessibility switch when it was off before */
+void moc_input_elements_recover(const char *marker);            /* once at the start: file that remembers the switch; what a crash left on is given back */
+int moc_input_contexts_shown(void);             /* contexts of this process above other applications */
 
 /* `layer` (CALayer, in points) above every application; never takes touches. NULL = not available. */
 void *moc_input_layer_show(void *layer, double level);

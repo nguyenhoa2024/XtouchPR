@@ -99,14 +99,19 @@ static int pid_(lua_State *L){
     if(!pid) pid = moc_sys_pid(bid, utf8(ask(ask(proxy(bid), "bundleURL"), "path")));
     lua_pushinteger(L, pid); return 1;
 }
-/* app(bid, field): "entitlements", "idfv", "team", "type", "name", "bundle", "data", "groups", "plugins", "version"; nil = no such application */
+/* app(bid, field): "entitlements", "idfv", "team", "type", "name", "bundle", "data", "home", "groups", "plugins", "version"; nil = no such application */
 static int app_(lua_State *L){
-    static const char *const names[] = {"entitlements","idfv","team","type","name","version",NULL};
-    static const char *const keys[] = {"entitlements","deviceIdentifierForVendor","teamID","applicationType","localizedName","shortVersionString"};
+    static const char *const names[] = {"entitlements","team","type","name","version",NULL};
+    static const char *const keys[] = {"entitlements","teamID","applicationType","localizedName","shortVersionString"};
     const char *what = luaL_checkstring(L, 2); id app = proxy(luaL_checkstring(L, 1));
     if(!app) return 0;
     for(int i = 0; names[i]; i++) if(!strcmp(what, names[i])){ push(L, ask(app, keys[i]), 0); return 1; }
     if(!strcmp(what, "bundle")){ push(L, ask(ask(app, "bundleURL"), "path"), 0); return 1; }
+    if(!strcmp(what, "idfv")){                                                     /* moved from the proxy to the record in iOS 15 */
+        id owner = answers(app, "deviceIdentifierForVendor") ? app : ask(app, "correspondingApplicationRecord");
+        push(L, ask(owner, "deviceIdentifierForVendor"), 0); return 1;
+    }
+    if(!strcmp(what, "home")){ push(L, ask(ask(app, "containerURL"), "path"), 0); return 1; }        /* applications without a container share the user's folder: never delete it */
     if(!strcmp(what, "data")){ push(L, ask(ask(app, "dataContainerURL"), "path"), 0); return 1; }
     if(!strcmp(what, "groups")){
         id groups = ask(app, "groupContainerURLs"), all = ask(groups, "allKeys"); lua_newtable(L);

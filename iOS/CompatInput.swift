@@ -4,23 +4,38 @@ import WebKit
 
 /// `moc_host_network` kinds of Lua/compat/input.lua.
 enum InputHost {
+    /// File that exists while the accessibility switch is turned on by a script. First use: gives the switch back if the process ended before it could.
+    static let marker: String = {
+        let dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent(Bundle.main.bundleIdentifier ?? "XtouchPR", isDirectory: true)
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let path = dir.appendingPathComponent("accessibility-on").path
+        moc_input_elements_recover(path)
+        return path
+    }()
     static func run(_ kind: String, _ spec: [String: Any], _ stop: @escaping () -> Bool) throws -> [String: Any] {
         switch kind {
         case "input_elements":
             func number(_ key: String) -> Double? { (spec[key] as? NSNumber)?.doubleValue }
+            func flag(_ key: String) -> Int32 { (spec[key] as? NSNumber)?.boolValue == true ? 1 : 0 }
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
+            _ = marker
             final class Box { let stop: () -> Bool; init(_ s: @escaping () -> Bool) { stop = s } }
             let box = Unmanaged.passRetained(Box(stop)); defer { box.release() }
+            var query = MocElementQuery()
+            query.pid = Int32(number("pid") ?? 0); query.x = number("x") ?? -1; query.y = number("y") ?? -1; query.scale = scale
+            query.depth = Int32(number("depth") ?? 0); query.max = Int32(number("max") ?? 1000); query.children = flag("children")
+            query.sample = Int32(number("sample") ?? 0); query.spacing = number("spacing") ?? 40
+            query.hits = flag("hits"); query.no_visible = flag("no_visible"); query.no_map = flag("no_map")
+            query.stop = { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }; query.ctx = box.toOpaque()
+            var why = [CChar](repeating: 0, count: 200)
             let json: String? = autoreleasepool {
-                let p = moc_input_elements(Int32(number("pid") ?? 0), number("x") ?? -1, number("y") ?? -1, scale, Int32(number("depth") ?? 0), Int32(number("max") ?? 1000),
-                                           { ctx in Unmanaged<Box>.fromOpaque(ctx!).takeUnretainedValue().stop() ? 1 : 0 }, box.toOpaque())
-                guard let answer = p else { return nil }
+                guard let answer = moc_input_elements(&query, &why, why.count) else { return nil }
                 defer { free(answer) }
                 return String(cString: answer)
             }
-            guard let text = json, let list = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [Any] else { throw NetFailure("ui_element: ứng dụng không trả lời") }
-            return ["list": list]
+            guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
+            return ["json": text]                                                   // passed on as it is: the script reads it
         case "input_elements_end": moc_input_elements_end(); return [:]
         default: throw NetFailure("\(kind)?")
         }
