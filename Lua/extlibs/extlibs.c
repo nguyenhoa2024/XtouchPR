@@ -551,6 +551,7 @@ static void ext_class(lua_State *L, const char *mt, const luaL_Reg *fns){
     lua_pop(L,1);
 }
 /* Bảng hàm nội bộ dùng chung cho openssl/lcurl/unix (không lộ cho script). */
+extern void moc_openssl_pk(lua_State *L);                                  /* openssl_pk.c: keys, big numbers, certificates; pushes nil without mbedTLS */
 static void ext_natives(lua_State *L){
     static const char key = 0;
     static const luaL_Reg fns[] = {{"hash",l_hash_new},{"aes",l_aes_new},{"ifaddrs",u_ifaddrs},{NULL,NULL}};
@@ -561,6 +562,7 @@ static void ext_natives(lua_State *L){
     lua_pop(L,1);
     ext_class(L, HASH_MT, hash_m); ext_class(L, AES_MT, aes_m);
     lua_newtable(L); luaL_setfuncs(L, H->natives, 0); luaL_setfuncs(L, fns, 0);
+    moc_openssl_pk(L); lua_setfield(L,-2,"pk");
     luaL_newlib(L, unix_fns);
     for(int i = 0; u_consts[i].n; i++){ lua_pushinteger(L, u_consts[i].v); lua_setfield(L,-2,u_consts[i].n); }
     lua_setfield(L,-2,"unix");
@@ -604,44 +606,23 @@ static int ext_mime_core(lua_State *L){
     if(!luaopen_mime_core) return luaL_error(L, "require('mime.core'): bản dựng này không có LuaSocket");
     return luaopen_mime_core(L);
 }
-/* SQLite opens the database, its journal and its WAL by name. Its documented hook for that (sqlite3_vfs, version 3) lets the thread of a script go through mocpath.h, so that the root helper
-   opens what the app may not. Other users of SQLite in the app, and calls the system allows, see no difference. The struct is part of SQLite's stable interface (sqlite3.h, public domain). */
-typedef void (*sq_fn)(void);
-typedef struct sq_vfs {
-    int version, file, longest; struct sq_vfs *next; const char *name; void *data; sq_fn open, delete_, access, full, dl[4], random, sleep, time, error, time64;
-    int (*set)(struct sq_vfs *, const char *, sq_fn); sq_fn (*get)(struct sq_vfs *, const char *); const char *(*after)(struct sq_vfs *, const char *);
-} SqVfs;
-extern void *sqlite3_vfs_find(const char *name) __attribute__((weak));
-static _Thread_local int sq_on;                                          /* this thread runs a script that has loaded sqlite3 */
-static int (*sq_open_)(const char *, int, int), (*sq_access_)(const char *, int), (*sq_stat_)(const char *, struct stat *), (*sq_lstat_)(const char *, struct stat *), (*sq_unlink_)(const char *),
-    (*sq_mkdir_)(const char *, mode_t), (*sq_rmdir_)(const char *);
-static ssize_t (*sq_readlink_)(const char *, char *, size_t);
-#define SQ_REFUSED(r) (sq_on && (r) == -1 && (errno == EACCES || errno == EPERM))
-static int sq_open(const char *p, int f, int m){ int r = sq_open_(p,f,m); return SQ_REFUSED(r) ? open(p,f,(mode_t)m) : r; }
-static int sq_access(const char *p, int m){ int r = sq_access_(p,m); return SQ_REFUSED(r) ? access(p,m) : r; }
-static int sq_stat(const char *p, struct stat *s){ int r = sq_stat_(p,s); return SQ_REFUSED(r) ? stat(p,s) : r; }
-static int sq_lstat(const char *p, struct stat *s){ int r = sq_lstat_(p,s); return SQ_REFUSED(r) ? lstat(p,s) : r; }
-static int sq_unlink(const char *p){ int r = sq_unlink_(p); return SQ_REFUSED(r) ? unlink(p) : r; }
-static int sq_mkdir(const char *p, mode_t m){ int r = sq_mkdir_(p,m); return SQ_REFUSED(r) ? mkdir(p,m) : r; }
-static int sq_rmdir(const char *p){ int r = sq_rmdir_(p); return SQ_REFUSED(r) ? rmdir(p) : r; }
-static ssize_t sq_readlink(const char *p, char *b, size_t n){ ssize_t r = sq_readlink_(p,b,n); return SQ_REFUSED(r) ? readlink(p,b,n) : r; }
-static void sq_hook(void){
-    static int done; SqVfs *v = !done && sqlite3_vfs_find ? (SqVfs*)sqlite3_vfs_find(NULL) : NULL; done = 1;
-    if(!v || v->version < 3 || !v->set || !v->get) return;
-#define SQ(name, mine, old) do{ sq_fn f_ = v->get(v,name); if(f_){ *(sq_fn*)(void*)&old = f_; v->set(v,name,(sq_fn)mine); } }while(0)
-    SQ("open",sq_open,sq_open_); SQ("access",sq_access,sq_access_); SQ("stat",sq_stat,sq_stat_); SQ("lstat",sq_lstat,sq_lstat_); SQ("unlink",sq_unlink,sq_unlink_);
-    SQ("mkdir",sq_mkdir,sq_mkdir_); SQ("rmdir",sq_rmdir,sq_rmdir_); SQ("readlink",sq_readlink,sq_readlink_);
-}
-static int ext_sqlite_open(lua_State *L){                                /* maps hard-coded original paths; lsqlite3 itself is untouched */
+extern int moc_sqlite_vfs(void), moc_sqlite_uri(const char *path, int write, char *out, size_t cap);        /* sqlite_root.c */
+static int ext_sqlite_open(lua_State *L){                                /* maps hard-coded original paths */
     char b[MOC_PATH_MAX]; int n = lua_gettop(L);
-    if(lua_type(L,1) == LUA_TSTRING){ const char *p = moc_path_map(lua_tostring(L,1), b); if(p == b){ lua_pushstring(L,p); lua_replace(L,1); } }
+    if(lua_type(L,1) == LUA_TSTRING){
+        const char *p = moc_path_map(lua_tostring(L,1), b); lua_Integer flags = lua_isnoneornil(L,2) ? 6 : lua_tointeger(L,2); char uri[3 * MOC_PATH_MAX];      /* 6: read, write, create */
+        if(p == b){ lua_pushstring(L,p); lua_replace(L,1); }
+        if(!(flags & 0x40) && moc_sqlite_uri(p, (flags & 2) != 0, uri, sizeof uri)){                 /* only root may write it: sqlite_root.c. 0x40: SQLITE_OPEN_URI */
+            lua_settop(L, n < 2 ? 2 : n); n = lua_gettop(L); lua_pushstring(L,uri); lua_replace(L,1); lua_pushinteger(L, flags | 0x40); lua_replace(L,2);
+        }
+    }
     lua_pushvalue(L, lua_upvalueindex(1)); lua_insert(L,1); lua_call(L, n, LUA_MULTRET); return lua_gettop(L);
 }
 static int ext_sqlite(lua_State *L){
     static const char key = 0;
     if(!luaopen_lsqlite3 || !moc_lsqlite_set_host) return luaL_error(L, "require('sqlite3'): bản dựng này không có lsqlite3");
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &key) == LUA_TTABLE) return 1;    /* 'sqlite3' và 'lsqlite3' là một bảng */
-    moc_lsqlite_set_host(H->stopping, H->check); sq_hook(); sq_on = 1;
+    moc_lsqlite_set_host(H->stopping, H->check); if(moc_sqlite_vfs()){ /* an older SQLite: only databases the app may write */ }
     lua_pushcfunction(L, luaopen_lsqlite3); lua_call(L,0,1);
     lua_getfield(L,-1,"open"); lua_pushcclosure(L, ext_sqlite_open, 1); lua_setfield(L,-2,"open");
     lua_pushvalue(L,-1); lua_rawsetp(L, LUA_REGISTRYINDEX, &key); return 1;
@@ -663,6 +644,5 @@ void moc_extlibs_register(lua_State *L, const MocExtHost *host){
 void moc_extlibs_end(void){
     if(moc_luasocket_set_stop) moc_luasocket_set_stop(NULL);
     if(moc_lsqlite_set_host) moc_lsqlite_set_host(NULL, NULL);
-    sq_on = 0;
     if(g_umask_set){ umask(g_umask); g_umask_set = 0; }
 }

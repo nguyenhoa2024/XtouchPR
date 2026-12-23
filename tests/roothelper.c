@@ -113,6 +113,8 @@ static void life(const char *self){
     /* dies in the middle: an error, not a second run */
     char *out = NULL; nap(20); int starts; moc_root_state(&s); starts = s.starts; CHECK(moc_root_call("system", "{\"op\": \"die\"}", &out) == EIO && !out);
     nap(200); moc_root_state(&s); CHECK(s.starts == starts + 1 && s.pid > 0);
+    MocRootRequest self_ = {.op = MR_KILL, .a = s.pid, .b = SIGKILL}; pid = s.pid; CHECK(moc_root_do(&self_) == 0 && self_.r == 0); CHECK(gone_within(pid, 1000)); nap(100); CHECK(up() && up() != pid);      /* it ends itself: that worked */
+    MocRootRequest nobody = {.op = MR_KILL, .a = 999999, .b = 0}; CHECK(moc_root_do(&nobody) == 0 && nobody.r == -1 && nobody.e == ESRCH);
     CHECK(moc_root_call("system", "{\"op\":\"echo\",\"x\":\"é\"}", &out) == 0 && out && !strcmp(out, "{\"op\":\"echo\",\"x\":\"é\"}")); free(out);
     CHECK(moc_root_call("system", "{\"op\":\"what\"}", &out) == ENOTSUP && !out); CHECK(moc_root_call("other", "{}", &out) == ENOSYS);
     size_t big = 3 << 20; char *j_ = malloc(big + 40); int k = sprintf(j_, "{\"op\":\"echo\",\"x\":\""); memset(j_ + k, 'y', big); strcpy(j_ + k + big, "\"}");

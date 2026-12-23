@@ -345,7 +345,8 @@ static int l_alarm(lua_State *L) {
     lua_pushinteger(L, (lua_Integer)alarm((unsigned)n)); return 1;
 }
 static int l_fork(lua_State *L) {
-    fflush(NULL); pid_t p = fork(); if (p < 0) return fail(L, errno);
+    fflush(NULL); pid_t p = fork(); int e = errno;
+    if (p < 0) { lua_pushnil(L); if (e == EPERM) lua_pushfstring(L, "%s (this system does not let an application copy itself; posix.spawn, sys.task and os.execute start programs)", strerror(e)); else lua_pushstring(L, strerror(e)); lua_pushinteger(L, e); return 3; }
     if (p == 0) { moc_std_forked = 1; nkids = 0; moc_std_sigflag = 0; for (int i = 0; i < NSIG; i++) sig_seen[i] = 0; } else track(p, FORKED, 0);
     lua_pushinteger(L, p); return 1;
 }

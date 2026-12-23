@@ -27,7 +27,7 @@ The original runs scripts as uid 0. The app runs as `mobile` (501) and keeps a s
 | `posix.*` (files, folders, `mkstemp`, `glob`, `dir`), `unix.*` | yes | the call | box |
 | `json.load/dump`, `plist.*`, `image:save_*`, `zip.*`, `file.zip/unzip`, `http.download` | yes | opened through the same calls | box, phone: zip, image |
 | `require 'zip'`, `archive`, `ftp` and `http` uploads, XPP and XUI files, TLS certificates, `matrix_dict` texts, `yaml` (takes text, no path) | yes | the same | read |
-| `sqlite3` | yes | SQLite's own hook for system calls: database, journal, WAL; only on the thread of the script | box, phone |
+| `sqlite3` | yes | a database the app may not write is opened through a file layer of ours, `moc-root` (`Lua/extlibs/sqlite_root.c`): database, journal, WAL, shared memory, SQLite's own locks; all others through the system's. `ATTACH` of such a database only works from a connection that is one itself. I/O errors carry SQLite's extended code and the errno | box, also next to another SQLite program; phone: `tests/device/sqlite_probe.lua` |
 | `image.load_file`; `device.play_sound`, `utils.video_to_album`, Core ML and ONNX models, `sys.dlopen`, `app.install` | yes | a private copy the framework can read, gone after the script | box: image; read |
 | `os.execute`, `os.run`, `io.popen`, `dpopen`, `sys.task`, `sys.nohup`, `start_*`, `root_start`, `posix.spawn/popen/exec`, `spawn` | yes | started as root; as the app only when the system refuses that (`root_start`: root or an error) | box, phone |
 | the built-in shell | yes | the functions above; `id` and `whoami` tell the truth about the app (501) | box |
@@ -44,11 +44,16 @@ What is still refused for another reason than rights: `io.open` of pipes, termin
 Cost on the PC: a refused `stat` 0.03 ms, a refused `open` 0.04 ms (allowed: 0.002 and 0.003 ms).
 
 ## The script lives inside the app
-The original gives every script a process of its own. Here `posix._exit`, `abort`, `exec*`, `raise`, `kill` of the own process and an unhandled `alarm` end the script, not the app. Environment, signal handlers, locale, umask, limits, working folder and child programs are put back or ended when the script ends (`tests/stdstop.c`). A child made by `posix.fork` must use plain Lua and `posix` only.
+The original gives every script a process of its own. Here `posix._exit`, `abort`, `exec*`, `raise`, `kill` of the own process and an unhandled `alarm` end the script, not the app. Environment, signal handlers, locale, umask, limits, working folder and child programs are put back or ended when the script ends (`tests/stdstop.c`). A child made by `posix.fork` must use plain Lua and `posix` only. iOS refuses `fork` to an application (`nil, "Operation not permitted …", 1`): `sys.task`, `posix.spawn` and `os.execute` start programs instead.
 `load` accepts bytecode only when this script made it with `string.dump` or `lua_closure_dump`. `debug.getregistry` returns a copy, `debug.getmetatable` hides the finalizer of engine objects, and upvalues of engine functions are not shown. C modules (`package.loadlib`) cannot be loaded.
 
+A `__gc` written in Lua never runs inside a native function (5.3 could run it at any allocation): it waits until the function has returned. `collectgarbage()` and the end of the script run all of them.
+
+`sys.task`: a stream nobody set is a pipe; `wait_until_exit` keeps what the program writes for `:stdout():read()` and ends an input the script never asked for.
+`require` finds the engine's tables by name (`touch`, `sys`, `app` …), as in the original.
+
 ## Lua 5.4 made to behave like the original's 5.3
-`"10" + 5` is `15.0`, `"1" << 2` works, `%q` quotes numbers, messages of failed arithmetic use the 5.3 wording, `math.atan2` exists. Left as in 5.4: the generational collector, `<const>`, `coroutine.close`, `math.random(0)`, `math.randomseed` returning two numbers, `%p`, and code points above 10FFFF in `\u{…}`.
+`"10" + 5` is `15.0`, `"1" << 2` works, `%q` quotes numbers, messages of failed arithmetic use the 5.3 wording, `math.atan2` exists. `math.randomseed` takes any number, `a <= b` works with `__lt` alone, a `for` step of 0 is no error (`tests/compat/lua53.lua`). Left as in 5.4: the generational collector, `<const>`, `coroutine.close`, `math.random(0)`, `math.randomseed` returning two numbers, `%p`, and code points above 10FFFF in `\u{…}`.
 
 ## Not compared
 | Name | Assumed here | Open question |

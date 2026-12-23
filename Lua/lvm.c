@@ -213,8 +213,7 @@ static int forprep (lua_State *L, StkId ra) {
     lua_Integer init = ivalue(pinit);
     lua_Integer step = ivalue(pstep);
     lua_Integer limit;
-    if (step == 0)
-      luaG_runerror(L, "'for' step is zero");
+    /* XtouchPR: step 0 as in Lua 5.3: no turn when init < limit, else endless */
     setivalue(s2v(ra + 3), init);  /* control variable */
     if (forlimit(L, init, plimit, &limit, step))
       return 1;  /* skip the loop */
@@ -225,6 +224,7 @@ static int forprep (lua_State *L, StkId ra) {
         if (step != 1)  /* avoid division in the too common case */
           count /= l_castS2U(step);
       }
+      else if (step == 0) count = ~(lua_Unsigned)0;
       else {  /* step < 0; descending loop */
         count = l_castS2U(init) - l_castS2U(limit);
         /* 'step+1' avoids negating 'mininteger' */
@@ -243,8 +243,6 @@ static int forprep (lua_State *L, StkId ra) {
       luaG_forerror(L, pstep, "step");
     if (l_unlikely(!tonumber(pinit, &init)))
       luaG_forerror(L, pinit, "initial value");
-    if (step == 0)
-      luaG_runerror(L, "'for' step is zero");
     if (luai_numlt(0, step) ? luai_numlt(limit, init)
                             : luai_numlt(init, limit))
       return 1;  /* skip the loop */

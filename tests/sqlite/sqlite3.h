@@ -46,6 +46,8 @@ typedef void (*sqlite3_destructor_type)(void*);
 
 int sqlite3_open_v2(const char *filename, sqlite3 **ppDb, int flags, const char *zVfs);
 int sqlite3_close(sqlite3*);
+int sqlite3_extended_errcode(sqlite3*);
+int sqlite3_system_errno(sqlite3*);
 int sqlite3_db_config(sqlite3*, int op, ...);
 int sqlite3_limit(sqlite3*, int id, int newVal);
 int sqlite3_busy_timeout(sqlite3*, int ms);

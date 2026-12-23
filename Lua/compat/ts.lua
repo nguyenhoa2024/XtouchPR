@@ -28,3 +28,5 @@ setCellularDataEnable setDeviceOrient setRotationLockEnable setScreenResolution 
 snapAndSave snapshot snapshotRegion snapshotScreen strSplit sysLog tap toast touchDown touchMove touchUp tsFindText tsOcrText unlockDevice userPath vibrator whoAmI wLog writeFile writeFileString
 writePasteboard XXTHomeDirectory
 ]]):gmatch('%S+') do if rawget(_G, name) == nil then _G[name] = forward(name) end end
+-- The original's tables are loaded modules as well: `local touch = require 'touch'` stands at the top of many scripts.
+for _, name in ipairs { 'accelerometer', 'app', 'clear', 'device', 'ftp', 'gps', 'http', 'key', 'pasteboard', 'sys', 'thread', 'touch', 'utils', 'webview' } do local t = rawget(_G, name) if type(t) == 'table' and package.loaded[name] == nil then package.loaded[name] = t end end
