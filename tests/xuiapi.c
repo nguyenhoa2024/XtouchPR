@@ -125,8 +125,8 @@ int main(int argc, char **argv){
     put("Demo.xpp/en.lproj/Localizable.strings", "<?xml version=\"1.0\"?><plist version=\"1.0\"><dict><key>app.title</key><string>Title</string></dict></plist>");
 
     /* a package below the original home folder, opened before any script has run */
-    put("home/lua/scripts/O.xpp/Info.lua", "return { BundleIdentifier = 'com.o', BundleName = 'O' }");
-    { char *j = moc_xpp_info("/var/mobile/Media/1ferver/lua/scripts/O.xpp", err, sizeof err); CHECK(j && strstr(j,"com.o"), "original path before any script: %s", err); free(j); }
+    put("home/lua/scripts/O.xpp/Info.lua", "return { BundleIdentifier = 'com.o', BundleName = 'O', BundleDisplayName = \"\\U4f60\\U7684\" }");
+    { char *j = moc_xpp_info("/var/mobile/Media/1ferver/lua/scripts/O.xpp", err, sizeof err); CHECK(j && strstr(j,"com.o") && strstr(j,"你的"), "original path before any script, name written as in the documentation: %s %s", err, j ? j : ""); free(j); }
 
     /* ---- ngoài gói ---- */
     CHECK(run_in("/x/y.lua", NULL,

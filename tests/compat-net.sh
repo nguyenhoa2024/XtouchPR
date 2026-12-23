@@ -17,6 +17,7 @@ if command -v openssl >/dev/null; then ( set -e; mkdir -p "$D/tls"; cd "$D/tls";
   printf 'subjectAltName=DNS:localhost,DNS:example.test,IP:127.0.0.1' > ext; openssl x509 -req -in srv.csr -CA ca.pem -CAkey ca.key -CAcreateserial -out srv.pem -days 3650 -extfile ext 2>/dev/null; openssl req -x509 -newkey rsa:2048 -nodes -keyout other.key -out other.pem -days 3650 -subj "/CN=localhost" 2>/dev/null; openssl rsa -aes128 -passout pass:secret -in ca.key -out enc.key 2>/dev/null; touch ok; } ) || { echo "FAIL: openssl setup"; exit 1; }
   export TLS_DIR="$D/tls" TLS_PORT TLS_PORT12; TLS_PORT=$(port); TLS_PORT12=$(port); python3 $T/httpd.py "$TLS_PORT" "$D/https.log" "$D/tls/srv.pem" "$D/tls/srv.key" & X1=$!
   openssl s_server -accept "127.0.0.1:$TLS_PORT12" -cert "$D/tls/srv.pem" -key "$D/tls/srv.key" -tls1_2 -www -alpn http/1.1 >/dev/null 2>&1 & X2=$!; fi
+command -v openssl >/dev/null && bash $T/keys.sh "$D/keys" && export KEYS_DIR="$D/keys" MOC_STUB_RANDOM=1
 export HTTP_PORT=$(port) FTP_PORT; FTP_PORT=$(port); export FTP_TMP="$D/tmp" MOC_STUB_DATA="$D/tmp" MOC_STUB_SOCKETS=1
 python3 $T/httpd.py "$HTTP_PORT" "$D/http.log" & H=$!; python3 $T/ftpd.py "$FTP_PORT" "$D/ftp" "$D/ftp.log" & F=$!; trap 'kill $H $F $X1 $X2 2>/dev/null' EXIT; sleep 0.7
 bad=0; [ $# -gt 0 ] || set -- $T/*.lua

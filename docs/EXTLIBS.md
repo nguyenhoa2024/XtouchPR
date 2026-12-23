@@ -11,7 +11,7 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 | `sqlite3`, `lsqlite3` | XONG (LuaSQLite3 0.9.6 đủ API) | `db:load_extension(tên)` trả `false, lý do` (iOS không cho) |
 | `iconv` | XONG (lua-iconv 7.1.0 nguyên bản) | `iconv.list` (bản gốc cũng chỉ có khi dịch với `HAS_ICONVLIST`) |
 | `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial`, `mbox` |
-| `openssl` | MỘT PHẦN (tập con theo yêu cầu) | mục 3.4 |
+| `openssl` | MỘT PHẦN: cipher, digest, hmac, bn, pkey, rsa, x509 (đọc, kiểm) | mục 3.4 |
 | `lcurl`, `curl`, `cURL` và bản `.safe` | MỘT PHẦN (easy + form) | mục 3.5 |
 | `unix` | MỘT PHẦN (tệp, quyền, tiến trình của mình, thời gian) | mục 3.6 |
 
@@ -73,7 +73,20 @@ Lời gọi socket chặn cả máy ảo Lua (như bản gốc): `thread.dispatc
 
 Thuật toán: `aes-128|192|256` × `ecb cbc ctr cfb ofb gcm`; `md5 sha1 sha224 sha256 sha384 sha512`.
 Khoá/IV ngắn được đệm byte 0, dài bị cắt (như lua-openssl). Bỏ trống `đệm` = có đệm; `nil` tường minh = không đệm (như bản gốc).
-Chưa có, ném `openssl.<x>: chưa hỗ trợ trong XtouchPR`: `asn1 bio bn cms dh dsa ec engine kdf mac ocsp param pkcs7 pkcs12 pkey provider rsa srp ssl ts x509`,
+**bn, pkey, rsa, x509** (`Lua/extlibs/openssl_pk.c` trên mbedTLS 3.6.8 có sẵn trong bản dựng; tên, đối số, mặc định theo lua-openssl 0.10; kiểm bằng tệp do chương trình `openssl` tạo: `tests/compat_net/keys.lua`):
+
+| Hàm | Ghi chú |
+|---|---|
+| `pkey.read(văn_bản[, riêng=false[, "auto"|"pem"|"der"[, mật_khẩu]]])` | PKCS#1, PKCS#8, SEC1, SubjectPublicKeyInfo; khoá có mật khẩu: AES (không có DES). Lỗi: `nil, lý do, mã` |
+| `pkey.new("rsa"[, 2048[, 65537]])`, `pkey.new("ec", đường_cong)`, `pkey.new{alg="rsa", n=, e=, d=, p=, q=}` | số là `bn` hoặc chuỗi byte; bấm Dừng ngắt được lúc sinh khoá |
+| `k:export(["pem"|"der"[, thô]])`, `:get_public()`, `:is_private()`, `:bits()`, `:parse()` | ra đúng từng byte như OpenSSL; xuất kèm mật khẩu chưa có |
+| `k:encrypt(s[, đệm])`, `k:decrypt(s[, đệm])` | đệm `pkcs1` (mặc định), `oaep` (SHA-1), `no` |
+| `k:sign(s[, băm])`, `k:verify(s, chữ_ký[, băm])` | RSA PKCS#1 v1.5, ECDSA; băm mặc định `sha256` (bản cũ của lua-openssl dùng `sha1`: phiên bản đi kèm XXTouch **UNVERIFIED**) |
+| `rsa.read(DER[, riêng=true])`, `rsa.generate_key`, `r:parse/export/encrypt/decrypt/sign/verify/size/isprivate` | `sign` nhận chính giá trị băm; `encrypt` bằng khoá riêng là mặc định khi có khoá riêng |
+| `bn.number/text/random/aprime`, phép tính, `powmod invmod gcd divmod rmod cmp isprime tohex totext tostring` | số thập phân, hoặc hex sau chữ `X` |
+| `x509.read`, `c:subject/issuer/serial/notbefore/notafter/validat/pubkey/digest/export/parse/check/check_host/check_ip_asc/check_email`, `x509.store.new{…}` | chỉ đọc và kiểm; không cấp chứng chỉ |
+
+Chưa có, ném `openssl.<x>: chưa hỗ trợ trong XtouchPR`: `asn1 bio cms dh dsa ec engine kdf mac ocsp param pkcs7 pkcs12 provider srp ssl ts`, `pkey` với đệm `pss`, `sslv23`, `x931`, `pkey.seal/open/derive/ctx`,
 `cipher.fetch`, `digest.fetch/signInit/verifyInit`, `ctx:data/sign*/verify*`, `rand_load/rand_write`, `lhash_*`. Thuật toán khác (des, rc4, sm4, chacha20, ccm, xts, cfb8…) không có.
 Đối tượng là bảng Lua (`type()` = `"table"`), `info().flags` chỉ là số chế độ. Phiên bản lua-openssl đi kèm XXTouch không rõ: **UNVERIFIED**.
 

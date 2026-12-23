@@ -551,6 +551,7 @@ static void ext_class(lua_State *L, const char *mt, const luaL_Reg *fns){
     lua_pop(L,1);
 }
 /* Bảng hàm nội bộ dùng chung cho openssl/lcurl/unix (không lộ cho script). */
+extern void moc_openssl_pk(lua_State *L);                                  /* openssl_pk.c: keys, big numbers, certificates; pushes nil without mbedTLS */
 static void ext_natives(lua_State *L){
     static const char key = 0;
     static const luaL_Reg fns[] = {{"hash",l_hash_new},{"aes",l_aes_new},{"ifaddrs",u_ifaddrs},{NULL,NULL}};
@@ -561,6 +562,7 @@ static void ext_natives(lua_State *L){
     lua_pop(L,1);
     ext_class(L, HASH_MT, hash_m); ext_class(L, AES_MT, aes_m);
     lua_newtable(L); luaL_setfuncs(L, H->natives, 0); luaL_setfuncs(L, fns, 0);
+    moc_openssl_pk(L); lua_setfield(L,-2,"pk");
     luaL_newlib(L, unix_fns);
     for(int i = 0; u_consts[i].n; i++){ lua_pushinteger(L, u_consts[i].v); lua_setfield(L,-2,u_consts[i].n); }
     lua_setfield(L,-2,"unix");

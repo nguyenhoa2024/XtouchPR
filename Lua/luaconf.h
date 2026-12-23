@@ -357,6 +357,11 @@
 ** You can define it to get all options, or change specific options
 ** to fit your specific needs.
 */
+/* XtouchPR: the original runs Lua 5.3, where a <= b falls back to not (b < a). */
+#if !defined(LUA_COMPAT_LT_LE) && !defined(LUA_COMPAT_5_3)
+#define LUA_COMPAT_LT_LE
+#endif
+
 #if defined(LUA_COMPAT_5_3)	/* { */
 
 /*

@@ -254,6 +254,7 @@ int moc_host_app_open(const char *url){ return moc_host_app_can_open(url); }
 
 /* random: XÁC ĐỊNH để test tái lập (KHÔNG phải CSPRNG thật — chỉ kiểm marshaling/định dạng). */
 void moc_host_random(unsigned char *buf, size_t n){
+    if(getenv("MOC_STUB_RANDOM")){ FILE *f = fopen("/dev/urandom","rb"); size_t got = f ? fread(buf,1,n,f) : 0; if(f) fclose(f); if(got == n) return; }      /* tests that make keys */
     for(size_t i=0;i<n;i++) buf[i] = (unsigned char)((i*31 + 7) & 0xff);
 }
 /* meminfo: giá trị cố định để test marshaling. */

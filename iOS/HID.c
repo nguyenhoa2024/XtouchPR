@@ -18,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <pthread.h>
 #include <stdatomic.h>
@@ -314,8 +315,13 @@ int moc_hid_paste(int dry_run) {
     if (moc_hid_release_stuck()) return 5;
     if (dry_run) return 0;
     if (kb_event(0x07, 0xE3, 1)) return 4;                    // Left GUI (Cmd) chưa nhấn -> không gì phải nhả
+    // Seen on iOS 15.8: four events in the same instant are not taken for the shortcut, the application never pastes.
+    struct timespec gap = {0, 15000000};
+    nanosleep(&gap, NULL);
     int bad = kb_event(0x07, 0x19, 1);                         // 'v'
+    nanosleep(&gap, NULL);
     if (!bad) bad = kb_release(0x07, 0x19);
+    nanosleep(&gap, NULL);
     if (kb_release(0x07, 0xE3)) bad = 1;
     return bad ? (gStuckN ? 5 : 4) : 0;
 }
