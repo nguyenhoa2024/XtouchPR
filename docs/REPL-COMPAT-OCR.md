@@ -20,10 +20,10 @@ looked at before every word, inside of long words and paths; the longest part wi
 
 **Speed (PC, one core).** A line of 43 characters 59 ms, a line of digits with white_list 12 ms, a whole screen of 750 x 1334 with 162 letters 258 ms. The original on an iPhone 6s: 39 ms for a line of 30 characters, 466 ms for that screen.
 
-**Size.** At most 2.2 MB of program code for arm64 (macOS objects, unused functions not all removed) and 2.0 MB of data; packed about 0.9 and 0.8 MB.
+**Size.** At most 2.2 MB of program code for arm64 (measured on macOS objects without removing unused functions) and 2.0 MB of data; packed at most 1.1 and 0.8 MB.
 
 **Tests.** `bash tests/tess/run.sh` (recorded answers of the original, damaged files, Stop, places on the screen), `tests/tess/darwin.sh` (compiles for arm64 iOS), `tests/device/image_check.lua` (exact answers on the phone).
-6,000 damaged language files were read with address checks: every one is either usable or refused.
+With address checks: 6,000 damaged language files, every one either usable or refused; 5,000 odd pictures (noise, patterns, dirty pieces of real ones), no fault, no leak.
 
 ---
 
