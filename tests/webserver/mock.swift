@@ -10,7 +10,7 @@ protocol ObservableObject: AnyObject {}
 @propertyWrapper struct Published<Value> { var wrappedValue: Value; init(wrappedValue: Value) { self.wrappedValue = wrappedValue } }
 
 // MARK: Network
-enum NWError: Error, LocalizedError { case posix(Int32); var reason: String { errorDescription ?? "" }; var inUse: Bool { if case .posix(let e) = self { return e == EADDRINUSE }; return false }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
+enum NWError: Error, LocalizedError { case posix(Int32); init(errno: Int32) { self = .posix(errno) }; var reason: String { errorDescription ?? "" }; var inUse: Bool { if case .posix(let e) = self { return e == EADDRINUSE }; return false }; var errorDescription: String? { if case .posix(let e) = self { return String(cString: strerror(e)) }; return nil } }
 struct IPv4Address: CustomStringConvertible { let text: String; var description: String { text } }
 struct IPv6Address: CustomStringConvertible { let text: String; var description: String { text }; var asIPv4: IPv4Address? { nil } }
 enum NWEndpoint {
@@ -30,12 +30,12 @@ final class NWConnection {
     enum SendCompletion { case contentProcessed((NWError?) -> Void), idempotent }
     static let openLock = NSLock()
     nonisolated(unsafe) static var open = 0
-    private let fd: Int32, peer: String, input = DispatchQueue(label: "in"), output = DispatchQueue(label: "out"), lock = NSLock()
+    private let fd: Int32, from: String, input = DispatchQueue(label: "in"), output = DispatchQueue(label: "out"), lock = NSLock()
     private var queue: DispatchQueue?, cancelled = false, closed = false, wake: [Int32] = [0, 0]
     var stateUpdateHandler: ((State) -> Void)?
     /// As on the device, an IPv4 address carries the interface it came in on.
-    var endpoint: NWEndpoint { .hostPort(host: .ipv4(IPv4Address(text: peer + "%en0")), port: .init(rawValue: 1)!) }
-    init(fd: Int32, peer: String) { self.fd = fd; self.peer = peer; pipe(&wake); Self.openLock.lock(); Self.open += 1; Self.openLock.unlock() }
+    var endpoint: NWEndpoint { .hostPort(host: .ipv4(IPv4Address(text: from + "%en0")), port: .init(rawValue: 1)!) }
+    init(fd: Int32, peer: String) { self.fd = fd; self.from = peer; pipe(&wake); Self.openLock.lock(); Self.open += 1; Self.openLock.unlock() }
     private var isCancelled: Bool { lock.lock(); defer { lock.unlock() }; return cancelled }
     func start(queue: DispatchQueue) { self.queue = queue; queue.async { self.stateUpdateHandler?(.ready) } }
     private func wait(_ events: Int32) -> Bool {
@@ -78,7 +78,7 @@ final class NWConnection {
     func cancel() {
         lock.lock(); let first = !cancelled; cancelled = true; lock.unlock()
         guard first else { return }
-        write(wake[1], "x", 1)
+        _ = Glibc.write(wake[1], "x", 1)
         input.async { self.output.async { close(self.fd); close(self.wake[0]); close(self.wake[1]); Self.openLock.lock(); Self.open -= 1; Self.openLock.unlock(); self.queue?.async { self.stateUpdateHandler?(.cancelled) } } }
     }
 }

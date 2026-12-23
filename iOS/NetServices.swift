@@ -27,12 +27,12 @@ final class NetServices: ObservableObject {
     private var sink: AnyCancellable?
     private var applied: [Service: NetPlan.Setup] = [:]              // xem NetPlan.step
     private var responders: [Service: [UdpResponder]] = [:]
-    private var listeners: [Service: NWListener] = [:]
+    private var listeners: [Service: WebDoor] = [:]
     private var opened: [Service: Int] = [:]                        // tăng mỗi lần đóng/mở: việc hẹn giờ của lần trước bị bỏ
     private var notes: [Service: String] = [:]
     private var tries: [Service: Int] = [:]                         // ports that failed: opened again by themselves
     private var busySince: [Service: Double] = [:]                  // address in use: since this uptime
-    private var links: [ObjectIdentifier: (service: Service, conn: NWConnection)] = [:]
+    private var links: [ObjectIdentifier: (service: Service, conn: WebLink)] = [:]
     private var serving: [Service: ObjectIdentifier] = [:]          // listener đang dùng (khoá `lock`): kết nối tới muộn của listener đã đóng bị bỏ
     private let lock = NSLock()
     private let queue = DispatchQueue(label: "vn.moc.netservices")
@@ -114,7 +114,7 @@ final class NetServices: ObservableObject {
         for key in open.keys { links[key] = nil }
         if s == .webdav || s == .log { credentials = [:] }
         lock.unlock()
-        open.values.forEach { $0.conn.stateUpdateHandler = nil; $0.conn.forceCancel() }
+        open.values.forEach { $0.conn.onFailure(nil); $0.conn.forceCancel() }
         if s == .touchelf { WebControlServer.shared.dropTouchElf() }
     }
 
@@ -188,7 +188,7 @@ final class NetServices: ObservableObject {
         let name = UIDevice.current.name
         // Kết nối do WebControlServer theo dõi và đóng (cùng bộ route), không nằm trong `links`.
         startTCP(.touchelf, setup) { [weak self] conn, _ in
-            guard let peer = WebControlServer.peerHost(conn) else { conn.cancel(); return }
+            guard let peer = conn.peer else { conn.cancel(); return }
             DispatchQueue.main.async {
                 guard let self, self.listeners[.touchelf] != nil else { conn.cancel(); return }
                 var t = self.trust
@@ -208,32 +208,29 @@ final class NetServices: ObservableObject {
         }
     }
 
-    private func startTCP(_ s: Service, _ setup: NetPlan.Setup, accept: @escaping (NWConnection, WebDav) -> Void) {
-        guard let p = NWEndpoint.Port(rawValue: UInt16(setup.port)) else { fail(s, tr("Cổng không hợp lệ.")); return }
-        let params: NWParameters
+    private func startTCP(_ s: Service, _ setup: NetPlan.Setup, accept: @escaping (WebLink, WebDav) -> Void) {
+        guard let port = UInt16(exactly: setup.port), port > 0 else { fail(s, tr("Cổng không hợp lệ.")); return }
+        var identity: sec_identity_t?
         if setup.tls {
-            guard let identity = WebControlServer.shared.tlsIdentity else { fail(s, tr("Chưa nạp chứng chỉ TLS.")); return }
-            let o = NWProtocolTLS.Options()
-            sec_protocol_options_set_local_identity(o.securityProtocolOptions, identity)
-            params = NWParameters(tls: o, tcp: NWProtocolTCP.Options())
-        } else { params = .tcp }
-        params.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: params, on: p) else { fail(s, tr("Không mở được cổng (có thể đang bận).")); return }
+            identity = WebControlServer.shared.tlsIdentity
+            if identity == nil { fail(s, tr("Chưa nạp chứng chỉ TLS.")); return }
+        }
+        guard let l = WebDoor(port: port, identity: identity) else { fail(s, tr("Không mở được cổng (có thể đang bận).")); return }
         let dav = WebDav(root: Explorer.home)
         dav.onMove = { from, to in DispatchQueue.main.async { WebControlServer.followSelection(from: from, to: to) } }
-        l.stateUpdateHandler = { [weak self, weak l] state in
+        l.onState = { [weak self, weak l] state in
             DispatchQueue.main.async {
                 guard let self, let l, self.listeners[s] === l else { return }
                 switch state {
-                case .ready: self.states[s] = .running(port: Int(l.port?.rawValue ?? p.rawValue), note: self.notes[s] ?? ""); self.settled(s)
+                case .ready: self.states[s] = .running(port: Int(l.port), note: self.notes[s] ?? ""); self.settled(s)
                 case .waiting(let e) where e.inUse: self.fail(s, e.reason, inUse: true)
                 case .waiting(let e): self.states[s] = .failed(e.reason)       // chưa mở được; hệ thống tự thử lại rồi báo .ready
                 case .failed(let e): self.fail(s, e.reason, inUse: e.inUse)
-                default: break
+                case .cancelled: break
                 }
             }
         }
-        l.newConnectionHandler = { [weak self, weak l] conn in
+        l.onLink = { [weak self, weak l] conn in
             guard let self, let l, self.track(conn, s, l) else { conn.forceCancel(); return }
             accept(conn, dav)
         }
@@ -242,7 +239,7 @@ final class NetServices: ObservableObject {
         l.start(queue: queue)
     }
 
-    private func track(_ c: NWConnection, _ s: Service, _ l: NWListener) -> Bool {
+    private func track(_ c: WebLink, _ s: Service, _ l: WebDoor) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard serving[s] == ObjectIdentifier(l) else { return false }
         if s == .touchelf { return true }                  // WebControlServer theo dõi
@@ -251,9 +248,9 @@ final class NetServices: ObservableObject {
         return true
     }
     /// `ended`: the client has closed its side. Otherwise a reset, which leaves nothing behind that holds the port.
-    private func drop(_ c: NWConnection, ended: Bool) {
+    private func drop(_ c: WebLink, ended: Bool) {
         lock.lock(); links[ObjectIdentifier(c)] = nil; lock.unlock()
-        c.stateUpdateHandler = nil                         // it holds the connection, which holds it
+        c.onFailure(nil)                                   // it holds the connection, which holds it
         if ended { c.cancel() } else { c.forceCancel() }
     }
 
@@ -286,15 +283,15 @@ final class NetServices: ObservableObject {
 
     // MARK: WebDAV
 
-    private func serveDav(_ conn: NWConnection, dav: WebDav) {
+    private func serveDav(_ conn: WebLink, dav: WebDav) {
         let session = DavSession(dav: dav) { [weak self] header in self?.access(password: HttpWire.basic(header)?.password) ?? .denied }
         // Mỗi kết nối một hàng đợi: đọc/ghi đĩa của kết nối này không chặn kết nối khác.
         let own = DispatchQueue(label: "vn.moc.webdav.conn", qos: .userInitiated)
         var last = Date(), ended = false
         func end(_ byClient: Bool = false) { if !ended { ended = true; session.cancel(); drop(conn, ended: byClient) } }
-        func farewell() { conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in }) }
+        func farewell() { conn.write(nil, last: true) { _ in } }
         /// The answer has left: the client closes first (HttpHead.Ending). What it still sends is dropped.
-        func wait() { conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { _, _, complete, error in if complete || error != nil { end(complete) } else { wait() } } }
+        func wait() { conn.read(256 * 1024) { _, complete, error in if complete || error != nil { end(complete) } else { wait() } } }
         func close(_ how: HttpHead.Ending) {
             if how == .server { farewell() }
             own.asyncAfter(deadline: .now() + 2) { if ended { return }; if how == .asked { close(.server) } else { end() } }
@@ -305,19 +302,19 @@ final class NetServices: ObservableObject {
             switch first {
             case .close: close(session.ending); wait()
             case .data(let d):
-                conn.send(content: d, completion: .contentProcessed { e in own.async { last = Date(); if e != nil { end() } else { write(rest, then: next) } } })
+                conn.write(d) { e in own.async { last = Date(); if e != nil { end() } else { write(rest, then: next) } } }
             case .file(let f):
                 guard let chunk = f.next() else {
                     if f.left > 0 { end() } else { write(rest, then: next) }       // tệp bị cắt giữa chừng: đóng, không gửi thiếu mà báo đủ
                     return
                 }
-                conn.send(content: chunk, completion: .contentProcessed { e in
+                conn.write(chunk) { e in
                     own.async { last = Date(); if e != nil { end() } else { write(outputs, then: next) } }
-                })
+                }
             }
         }
         func pump() {
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { data, _, complete, error in
+            conn.read(256 * 1024) { data, complete, error in
                 last = Date()
                 if let data, !data.isEmpty {
                     write(ArraySlice(session.receive(data))) { if complete || error != nil { end(complete) } else if !session.finished { pump() } }
@@ -330,14 +327,14 @@ final class NetServices: ObservableObject {
                 if Date().timeIntervalSince(last) > 60 { end() } else { watch() }
             }
         }
-        conn.stateUpdateHandler = { state in if case .failed = state { own.async { end() } } }
+        conn.onFailure { own.async { end() } }
         conn.start(queue: own)
         own.async { pump(); watch() }
     }
 
     // MARK: cổng nhật ký
 
-    private func serveLog(_ conn: NWConnection) {
+    private func serveLog(_ conn: WebLink) {
         var session = LogPortSession(), cursor = LogStream.Cursor(era: 0, total: 0), reader: Int?, inflight = 0, behind = false, closed = false
         func end(_ inOrder: Bool = false) {                // main
             guard !closed else { return }
@@ -347,7 +344,7 @@ final class NetServices: ObservableObject {
         }
         func push(_ d: Data) {
             inflight += 1
-            conn.send(content: d, completion: .contentProcessed { e in DispatchQueue.main.async { inflight -= 1; if e != nil { end() } else if behind { behind = false; tick() } } })
+            conn.write(d) { e in DispatchQueue.main.async { inflight -= 1; if e != nil { end() } else if behind { behind = false; tick() } } }
         }
         func tick() {
             guard !closed else { return }
@@ -361,7 +358,7 @@ final class NetServices: ObservableObject {
             if !out.isEmpty { push(out) }
         }
         func read() {
-            conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] data, _, complete, error in
+            conn.read(4096) { [weak self] data, complete, error in
                 guard let self else { return }
                 // PBKDF2 chạy trên hàng đợi mạng, không trên main.
                 var step = LogPortSession.Step.wait
@@ -397,6 +394,7 @@ final class NetServices: ObservableObject {
 }
 
 extension NWError {
+    init(errno code: Int32) { self = .posix(POSIXErrorCode(rawValue: code) ?? .EIO) }
     var inUse: Bool { if case .posix(.EADDRINUSE) = self { return true }; return false }
     /// What went wrong, in words. `localizedDescription` only says "the operation could not be completed (Network.NWError error 0)".
     var reason: String {

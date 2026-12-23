@@ -6,6 +6,20 @@ signal(SIGPIPE, SIG_IGN)
 Explorer.home = URL(fileURLWithPath: CommandLine.arguments[1]).resolvingSymlinksInPath()
 guard Explorer.home.lastPathComponent == "home", Explorer.home.deletingLastPathComponent().lastPathComponent.hasPrefix("webserver.") else { print("not a test folder"); exit(9) }
 let port = UInt16(CommandLine.arguments[2])!, server = WebControlServer.shared
+extension WebDoor {
+    func change(_ s: State) { queue?.async { self.onState?(s) } }
+    /// The system took the port away (sleep, network change).
+    func breakDown() { queue?.async { if let s = self.source { shutdown(Int32(s.handle), Int32(SHUT_RDWR)) } } }
+}
+/// Descriptors of this process that are a connection somebody has made to it.
+func connections() -> Int {
+    ((try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd")) ?? []).compactMap { Int32($0) }.filter { fd in
+        var a = sockaddr_storage(), n = socklen_t(MemoryLayout<sockaddr_storage>.size)
+        return withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &n) } } == 0 && Int32(a.ss_family) == AF_INET6
+            && withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { UInt16(bigEndian: $0.pointee.sin6_port) } } == port && !listening(fd)
+    }.count
+}
+func listening(_ fd: Int32) -> Bool { var v: Int32 = 0, n = socklen_t(4); return getsockopt(fd, SOL_SOCKET, SO_ACCEPTCONN, &v, &n) == 0 && v != 0 }
 func command(_ c: [String]) -> String {
     let d = UserDefaults.standard, on = c.last == "1"
     switch c[0] {
@@ -13,9 +27,9 @@ func command(_ c: [String]) -> String {
     case "stop": server.turnOff(); return "ok"
     case "suspend": server.suspend(); return "ok"
     case "resume": server.resume(); return "ok"
-    case "waiting": NWListener.last?.change(.waiting(.posix(ENETDOWN))); return "ok"
-    case "ready": NWListener.last?.change(.ready); return "ok"
-    case "break": NWListener.last?.breakDown(); return "ok"
+    case "waiting": WebDoor.last?.change(.waiting(.posix(ENETDOWN))); return "ok"
+    case "ready": WebDoor.last?.change(.ready); return "ok"
+    case "break": WebDoor.last?.breakDown(); return "ok"
     case "state": return "\(server.running) \(server.starting) \(server.waiting) \(server.activeSessions) \(server.lastError ?? "-")"
     /// busy <ms>: the port cannot be opened for so long.
     case "busy": NWListener.busyUntil = ProcessInfo.processInfo.systemUptime + Double(c[1])! / 1000; return "ok"
@@ -28,7 +42,7 @@ func command(_ c: [String]) -> String {
     case "facts": let p = mock_facts()!; defer { free(p) }; return String(cString: p)
     /// screen <number>: what the display shows.
     case "screen": mock_screen(Int32(c[1])!); return "ok"
-    case "open": NWConnection.openLock.lock(); defer { NWConnection.openLock.unlock() }; return "\(NWConnection.open)"
+    case "open": return "\(connections())"
     case "selected": return d.string(forKey: AutomationHost.selectedScriptKey) ?? "-"
     case "engine": return "\(AutomationHost.shared.running) \(AutomationHost.shared.paused)"
     /// draft <file> <text>: the editor was left with unsaved changes. drafts <folder>: names that have one.

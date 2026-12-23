@@ -42,13 +42,13 @@ final class WebControlServer: ObservableObject {
     @Published private(set) var activeSessions = 0
 
     private let queue = DispatchQueue(label: "vn.moc.webcontrol")
-    private var listener: NWListener?
+    private var listener: WebDoor?
     private let lock = NSLock()
 
     // epoch tăng mỗi lần start()/stop(): callback của listener/kết nối thuộc epoch cũ sẽ bị bỏ qua
     // (chống callback bất đồng bộ của phiên server cũ làm hỏng trạng thái server mới / chạy automation sau stop).
     private var epoch = 0
-    private var connections: [NWConnection] = []   // kết nối đã nhận, để huỷ khi stop
+    private var connections: [WebLink] = []   // kết nối đã nhận, để huỷ khi stop
     private var purging = false                    // the end of the oldest session is waited for (under lock)
     /// Danh tính TLS của phiên đang chạy (WebDAV dùng chung); nil khi chạy HTTP hoặc đã dừng.
     private(set) var tlsIdentity: sec_identity_t?
@@ -132,7 +132,7 @@ final class WebControlServer: ObservableObject {
     }
 
     private func serve(port: UInt16, identity: @escaping () throws -> sec_identity_t) {
-        guard port > 0, let nwPort = NWEndpoint.Port(rawValue: port) else {
+        guard port > 0 else {
             lastError = tr("Cổng không hợp lệ."); return
         }
         self.port = port
@@ -152,18 +152,15 @@ final class WebControlServer: ObservableObject {
                 return
             }
             guard tls else {
-                DispatchQueue.main.async { if self.isCurrent(gen) { self.listen(on: nwPort, params: .tcp, gen: gen) } }
+                DispatchQueue.main.async { if self.isCurrent(gen) { self.listen(on: port, identity: nil, gen: gen) } }
                 return
             }
             do {
                 let identity = try identity()
-                let opts = NWProtocolTLS.Options()
-                sec_protocol_options_set_local_identity(opts.securityProtocolOptions, identity)
-                let params = NWParameters(tls: opts, tcp: NWProtocolTCP.Options())
                 DispatchQueue.main.async {
                     guard self.isCurrent(gen) else { return }
                     self.tlsIdentity = identity
-                    self.listen(on: nwPort, params: params, gen: gen)
+                    self.listen(on: port, identity: identity, gen: gen)
                 }
             } catch {
                 DispatchQueue.main.async {
@@ -176,13 +173,12 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    private func listen(on nwPort: NWEndpoint.Port, params: NWParameters, gen: Int) {
-        params.allowLocalEndpointReuse = true
-        guard let l = try? NWListener(using: params, on: nwPort) else {
+    private func listen(on port: UInt16, identity: sec_identity_t?, gen: Int) {
+        guard let l = WebDoor(port: port, identity: identity) else {
             starting = false
             lastError = tr("Không mở được cổng (có thể đang bận)."); rest(); return
         }
-        l.stateUpdateHandler = { [weak self] state in
+        l.onState = { [weak self] state in
             guard let self, self.isCurrent(gen) else { return }   // bỏ qua callback của listener cũ (P2a)
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { return }
@@ -207,11 +203,10 @@ final class WebControlServer: ObservableObject {
                 case .cancelled:
                     self.starting = false
                     self.running = false; self.publishStatus()
-                default: break
                 }
             }
         }
-        l.newConnectionHandler = { [weak self] conn in self?.accept(conn, gen: gen) }
+        l.onLink = { [weak self] conn in self?.accept(conn, gen: gen) }
         listener = l
         l.start(queue: queue)
         planPurge()
@@ -251,14 +246,14 @@ final class WebControlServer: ObservableObject {
     private func rest() { if listener == nil && parked == nil && !starting { BackgroundKeeper.shared.end(.web) } }
 
     // Theo dõi kết nối để huỷ khi stop.
-    private func track(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) -> Bool {
+    private func track(_ conn: WebLink, gen: Int, touchElf: Bool? = nil) -> Bool {
         lock.lock(); defer { lock.unlock() }
         guard gen == epoch, connections.count < 64 else { return false }
         connections.append(conn)
         links[ObjectIdentifier(conn)] = Link(touchElf: touchElf)
         return true
     }
-    private func untrack(_ conn: NWConnection) {
+    private func untrack(_ conn: WebLink) {
         lock.lock(); connections.removeAll { $0 === conn }; links[ObjectIdentifier(conn)] = nil; lock.unlock()
     }
 
@@ -275,13 +270,13 @@ final class WebControlServer: ObservableObject {
         var answered = false                    // all is sent, now it closes
     }
     private var links: [ObjectIdentifier: Link] = [:]
-    private func note(_ conn: NWConnection, _ change: (inout Link) -> Void) {
+    private func note(_ conn: WebLink, _ change: (inout Link) -> Void) {
         lock.lock(); defer { lock.unlock() }
         if var l = links[ObjectIdentifier(conn)] { change(&l); links[ObjectIdentifier(conn)] = l }
     }
     /// `seconds` from now on for the next byte in or out; nil = as long as it takes. One timer looks after all connections, and only while one of them has a limit: a timer each would be
     /// a thousand of them, and as many wake-ups, for a browser that watches the screen.
-    private func allow(_ conn: NWConnection, _ seconds: Double?) {
+    private func allow(_ conn: WebLink, _ seconds: Double?) {
         note(conn) { $0.limit = seconds.map { ProcessInfo.processInfo.systemUptime + $0 } ?? .infinity }
         if let seconds { look(in: seconds) }
     }
@@ -303,7 +298,7 @@ final class WebControlServer: ObservableObject {
         for (c, l) in late { if l.answered, l.ending == .asked { farewell(c); allow(c, 2) } else { finish(c) } }
         if let next, next < .infinity { look(in: next - now) }
     }
-    private func link(_ conn: NWConnection) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
+    private func link(_ conn: WebLink) -> Link? { lock.lock(); defer { lock.unlock() }; return links[ObjectIdentifier(conn)] }
 
     /// Sessions end without a request too. One wait for the first that ends, none while there are no sessions.
     private func planPurge() {
@@ -343,7 +338,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Nhận kết nối
 
-    private func accept(_ conn: NWConnection, gen: Int, touchElf: Bool? = nil) {
+    private func accept(_ conn: WebLink, gen: Int, touchElf: Bool? = nil) {
         guard track(conn, gen: gen, touchElf: touchElf) else { conn.forceCancel(); return }   // server đã stop/epoch đổi
         conn.start(queue: queue)
         allow(conn, 30)
@@ -352,8 +347,8 @@ final class WebControlServer: ObservableObject {
 
     /// One request per connection, as the original. A request must keep coming: 30 s without a byte or 10 minutes in all ends it. An answer has no limit here,
     /// commands to many devices or a large copy take minutes (`transmit` watches the way out).
-    private func receive(_ conn: NWConnection, _ reader: HTTPRequest.Reader, gen: Int) {
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 64 * 1024) { [weak self] data, _, isComplete, error in
+    private func receive(_ conn: WebLink, _ reader: HTTPRequest.Reader, gen: Int) {
+        conn.read(64 * 1024) { [weak self] data, isComplete, error in
             guard let self, self.isCurrent(gen) else { self?.finish(conn); return }
             var reader = reader
             if error != nil { self.finish(conn); return }
@@ -376,7 +371,7 @@ final class WebControlServer: ObservableObject {
             case .done(let req): answering(); self.route(conn, req, gen: gen)
             case .bad(let code): answering(); self.respond(conn, HTTPResponse.status(code, code == 413 ? tr("Yêu cầu quá lớn") : tr("Yêu cầu không hợp lệ")))
             case .proceed:
-                conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                conn.write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
                 self.receive(conn, reader, gen: gen)
             case .more:
                 if isComplete { self.finish(conn, ended: true) } else { self.receive(conn, reader, gen: gen) }
@@ -386,7 +381,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Định tuyến
 
-    private func route(_ conn: NWConnection, _ request: HTTPRequest, gen: Int) {
+    private func route(_ conn: WebLink, _ request: HTTPRequest, gen: Int) {
         var req = request
         if req.method == "HEAD" { req.method = "GET"; note(conn) { $0.headOnly = true } }
         if touchElfTrust(conn) != nil, touchElfHandshake(conn, req.path) { return }
@@ -517,13 +512,13 @@ final class WebControlServer: ObservableObject {
     }
 
     /// Disk, syntax check and long lists run beside the network queue: touches, pictures and other clients do not wait for them.
-    private func work(_ conn: NWConnection, _ gen: Int, _ body: @escaping () -> Void) {
+    private func work(_ conn: WebLink, _ gen: Int, _ body: @escaping () -> Void) {
         WebApiCompat.readQueue.async { if self.isCurrent(gen) { body() } else { self.finish(conn) } }
     }
 
     /// Requests that ask for the same picture while an older one is being taken share the next one.
-    private var watchers: [[String: String]: [NWConnection]] = [:]          // under `lock`
-    private func picture(_ conn: NWConnection, _ query: [String: String], gen: Int) {
+    private var watchers: [[String: String]: [WebLink]] = [:]          // under `lock`
+    private func picture(_ conn: WebLink, _ query: [String: String], gen: Int) {
         var q = query; q["t"] = nil; q["_"] = nil                            // pages add the time against caches
         lock.lock(); let first = watchers[q] == nil; watchers[q, default: []].append(conn); lock.unlock()
         guard first else { return }
@@ -542,10 +537,10 @@ final class WebControlServer: ObservableObject {
     private struct Session { var role: WebRole, expiry: Date, open = false }        // open: given without a password, ends with that setting
 
     /// One after the other, beside the network queue: a password takes some 0.2 s, and guesses sent together count one by one.
-    private func handleLogin(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleLogin(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         Self.authQueue.async { if self.isCurrent(gen) { self.login(conn, req, gen: gen) } else { self.finish(conn) } }
     }
-    private func login(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func login(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         // Khoá nếu đang bị chặn do dò mật khẩu.
         lock.lock()
         let now = Date()
@@ -606,7 +601,7 @@ final class WebControlServer: ObservableObject {
 
     /// Setting "no password in the local network": on unless turned off. Only the app changes it, never a request.
     static var openLan: Bool { UserDefaults.standard.object(forKey: LocalTrust.key) as? Bool ?? true }
-    private func trustsLocal(_ conn: NWConnection, _ req: HTTPRequest) -> Bool { Self.openLan && LocalTrust.allows(peer: Self.peerHost(conn), headers: req.headers) }
+    private func trustsLocal(_ conn: WebLink, _ req: HTTPRequest) -> Bool { Self.openLan && LocalTrust.allows(peer: conn.peer, headers: req.headers) }
 
     private func bearer(_ req: HTTPRequest) -> String? {
         guard let h = req.headers["authorization"] else { return nil }
@@ -617,7 +612,7 @@ final class WebControlServer: ObservableObject {
 
     private struct Access { let role: WebRole; let refusal: HTTPResponse? }
     /// What the sender of this request may do. The token is compared in constant time.
-    private func role(_ conn: NWConnection, _ req: HTTPRequest, min: WebRole) -> Access {
+    private func role(_ conn: WebLink, _ req: HTTPRequest, min: WebRole) -> Access {
         func no(_ r: HTTPResponse) -> Access { Access(role: .viewer, refusal: r) }
         if let trusted = touchElfTrust(conn) {
             return trusted ? Access(role: .admin, refusal: nil) : no(HTTPResponse.apiError(403, tr("Máy này chưa được cho phép. Mở XtouchPR → Cài đặt → Dịch vụ mạng → Cho phép.")))
@@ -630,7 +625,7 @@ final class WebControlServer: ObservableObject {
         // admin > viewer (WebApiCompat.roleAllows — có test).
         return WebApiCompat.roleAllows(sess.role, min) ? Access(role: sess.role, refusal: nil) : no(HTTPResponse.status(403, tr("Không đủ quyền")))
     }
-    private func requireRole(_ conn: NWConnection, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
+    private func requireRole(_ conn: WebLink, _ req: HTTPRequest, gen: Int, min: WebRole, ok: @escaping (WebRole) -> Void) {
         let a = role(conn, req, min: min)
         if let no = a.refusal { respond(conn, no) } else { ok(a.role) }
     }
@@ -647,7 +642,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Nghiệp vụ
 
-    private func handleStatus(_ conn: NWConnection, gen: Int) {
+    private func handleStatus(_ conn: WebLink, gen: Int) {
         MocShared.read { st in DispatchQueue.main.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             let host = AutomationHost.shared
@@ -670,7 +665,7 @@ final class WebControlServer: ObservableObject {
         } }
     }
 
-    private func handleRun(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleRun(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         guard let body = req.jsonBody, let script = body["script"] as? String,
               !script.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             respond(conn, HTTPResponse.status(400, tr("Thiếu script"))); return
@@ -722,7 +717,7 @@ final class WebControlServer: ObservableObject {
 
     /// Trạng thái một luồng. Mọi trường biến đổi chỉ đọc/ghi trên main (AutomationHost.log cũng ở main).
     private final class LogStreamSession {
-        let conn: NWConnection
+        let conn: WebLink
         let token: String?                     // nil: let in without one (local network, TouchElf)
         let gen: Int
         let opened = Date()
@@ -733,7 +728,7 @@ final class WebControlServer: ObservableObject {
         var lastSend = Date()
         var lastAck = Date()
         var closed = false
-        init(conn: NWConnection, token: String?, gen: Int) { self.conn = conn; self.token = token; self.gen = gen }
+        init(conn: WebLink, token: String?, gen: Int) { self.conn = conn; self.token = token; self.gen = gen }
     }
 
     private var streams: [ObjectIdentifier: LogStreamSession] = [:]   // bảo vệ bằng lock
@@ -767,11 +762,11 @@ final class WebControlServer: ObservableObject {
     private static let photoStage = FileManager.default.temporaryDirectory.appendingPathComponent("moc-photos", isDirectory: true)
 
     /// Bắt đầu nhận: xác thực admin TRƯỚC khi mở tệp. `rest`: phần thân đã tới cùng tiêu đề.
-    private func beginUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
+    private func beginUpload(_ conn: WebLink, _ head: HttpHead, rest: Data, gen: Int) {
         note(conn) { $0.unread = true }
         requireRole(conn, HTTPRequest(head), gen: gen, min: .admin) { _ in self.work(conn, gen) { self.openUpload(conn, head, rest: rest, gen: gen) } }
     }
-    private func openUpload(_ conn: NWConnection, _ head: HttpHead, rest: Data, gen: Int) {
+    private func openUpload(_ conn: WebLink, _ head: HttpHead, rest: Data, gen: Int) {
             guard let target = Self.uploadTarget(head) else { respond(conn, HTTPResponse.apiError(400, "invalid path")); return }
             let photo = target.use == .photo, root = photo ? Self.photoStage : Explorer.home
             if photo { try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
@@ -790,14 +785,14 @@ final class WebControlServer: ObservableObject {
                 self.uploads[ObjectIdentifier(conn)] = s
                 self.lock.unlock()
                 if head.headers["expect"]?.lowercased() == "100-continue", rest.isEmpty {
-                    conn.send(content: Data("HTTP/1.1 100 Continue\r\n\r\n".utf8), completion: .contentProcessed { _ in })
+                    conn.write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
                 }
                 self.feedUpload(conn, s, rest, use: target.use, comps: comps, gen: gen)
             } catch let e as UploadStream.Refused { self.respond(conn, HTTPResponse.apiError(e.status, e.message)) }
             catch { self.respond(conn, HTTPResponse.apiError(500, "\(error)")) }
     }
 
-    private func handleRawRead(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleRawRead(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let q = req.query, download = req.path == "/download_file"
         func missing(_ dir: Bool) {
             if download { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.missing, "message": tr("Tệp không tồn tại")])) }
@@ -816,7 +811,7 @@ final class WebControlServer: ObservableObject {
 
     /// Sends an open file in pieces of 256 KiB, read when the last one is on its way: a slow network may take as long as it moves. `Range` (one range) resumes a
     /// broken download. Takes over `f.fd`.
-    private func send(_ conn: NWConnection, _ req: HTTPRequest, _ f: (fd: Int32, st: stat), type: String, extra: [String: String] = [:], md5: Bool, gen: Int) {
+    private func send(_ conn: WebLink, _ req: HTTPRequest, _ f: (fd: Int32, st: stat), type: String, extra: [String: String] = [:], md5: Bool, gen: Int) {
         let size = Int64(f.st.st_size), tag = WebDav.etag(f.st), date = HttpWire.httpDate(WebDav.mtime(f.st)), file: WebDav.File
         var extra = extra, status = 200
         extra["Accept-Ranges"] = "bytes"; extra["ETag"] = tag; extra["Last-Modified"] = date
@@ -843,10 +838,10 @@ final class WebControlServer: ObservableObject {
         }
     }
 
-    private func endUpload(_ conn: NWConnection) { lock.lock(); uploads[ObjectIdentifier(conn)] = nil; lock.unlock() }
+    private func endUpload(_ conn: WebLink) { lock.lock(); uploads[ObjectIdentifier(conn)] = nil; lock.unlock() }
 
     /// Ghi đĩa trên hàng đợi tệp (không chặn hàng đợi mạng); chỉ đọc tiếp khi đã ghi xong mảnh trước.
-    private func feedUpload(_ conn: NWConnection, _ s: UploadStream, _ data: Data, use: UploadUse, comps: [String], gen: Int) {
+    private func feedUpload(_ conn: WebLink, _ s: UploadStream, _ data: Data, use: UploadUse, comps: [String], gen: Int) {
         WebApiCompat.fileQueue.async {
             // The new file takes its name only while this server run is on: stop() waits for the lock, or comes first and nothing is replaced.
             let step = s.receive(data) { name in
@@ -875,7 +870,7 @@ final class WebControlServer: ObservableObject {
                 case .more:
                     guard self.isCurrent(gen) else { s.cancel(); self.endUpload(conn); self.finish(conn); return }
                     self.allow(conn, 60)
-                    conn.receive(minimumIncompleteLength: 1, maximumLength: 512 * 1024) { [weak self] more, _, complete, error in
+                    conn.read(512 * 1024) { [weak self] more, complete, error in
                         guard let self else { s.cancel(); return }
                         self.allow(conn, nil)
                         if let more, !more.isEmpty { self.feedUpload(conn, s, more, use: use, comps: comps, gen: gen); return }
@@ -892,7 +887,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Trang cập nhật
 
-    private func finishPhoto(_ conn: NWConnection, _ comps: [String]) {
+    private func finishPhoto(_ conn: WebLink, _ comps: [String]) {
         let url = Self.photoStage.appendingPathComponent(comps.joined(separator: "/"))
         WebApiCompat.readQueue.async {
             let image = UIImage(contentsOfFile: url.path)
@@ -929,7 +924,7 @@ final class WebControlServer: ObservableObject {
         return UpdatePackage.json(found, file: name)
     }
 
-    private func handleUpdate(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleUpdate(_ route: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         switch (req.method, route) {
         case ("GET", "/api/update"):
             WebApiCompat.fileQueue.async {
@@ -962,7 +957,7 @@ final class WebControlServer: ObservableObject {
     private static let central = CentralControl()
     private static let centralQueue = DispatchQueue(label: "vn.moc.central", attributes: .concurrent)
 
-    private func handleCentral(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleCentral(_ route: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         func ok(_ data: Any) { compatReply(conn, 0, tr("Thành công"), data: data) }
         let cc = Self.central
         switch (req.method, route) {
@@ -1010,7 +1005,7 @@ final class WebControlServer: ObservableObject {
 
     /// Phục vụ một kết nối nhận ở cổng TouchElf bằng CÙNG bộ route. Máy được cho phép -> quyền admin không cần token (giao thức TouchElf
     /// không có đăng nhập); máy chưa được phép -> 403 cho mọi route trừ ba route bắt tay.
-    func adoptTouchElf(_ conn: NWConnection, trusted: Bool) {
+    func adoptTouchElf(_ conn: WebLink, trusted: Bool) {
         guard running else { conn.forceCancel(); return }
         accept(conn, gen: currentEpoch(), touchElf: trusted)
     }
@@ -1020,13 +1015,13 @@ final class WebControlServer: ObservableObject {
         lock.lock()
         let open = connections.filter { links[ObjectIdentifier($0)]?.touchElf != nil }
         lock.unlock()
-        for c in open where peer == nil || Self.peerHost(c) == peer { finish(c) }
+        for c in open where peer == nil || c.peer == peer { finish(c) }
     }
 
-    private func touchElfTrust(_ conn: NWConnection) -> Bool? { link(conn)?.touchElf }
+    private func touchElfTrust(_ conn: WebLink) -> Bool? { link(conn)?.touchElf }
 
     /// Ba route bắt tay của dịch vụ TouchElf gốc. false = không phải route bắt tay.
-    private func touchElfHandshake(_ conn: NWConnection, _ path: String) -> Bool {
+    private func touchElfHandshake(_ conn: WebLink, _ path: String) -> Bool {
         switch path {
         case "/api/app/register": respond(conn, HTTPResponse.noContent)
         case "/": respond(conn, HTTPResponse.html(""))
@@ -1040,7 +1035,7 @@ final class WebControlServer: ObservableObject {
 
     private func sessionValid(_ s: LogStreamSession) -> Bool { s.token.map { session($0) != nil } ?? (touchElfTrust(s.conn) ?? Self.openLan) }
 
-    private func handleLogStream(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleLogStream(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         if link(conn)?.headOnly == true { respond(conn, HTTPResponse(head: LogStream.head(cors: WebControlServer.allowCORS), body: Data())); return }
         let token = touchElfTrust(conn) == nil ? bearer(req).flatMap { self.session($0) == nil ? nil : $0 } : nil, backlog = LogStream.backlog(req.query["last"])
         lock.lock()
@@ -1099,13 +1094,13 @@ final class WebControlServer: ObservableObject {
         s.inflight += 1
         s.lastSend = Date()
         queue.async { [weak self] in
-            s.conn.send(content: make(), completion: .contentProcessed { err in
+            s.conn.write(make()) { err in
                 DispatchQueue.main.async {
                     s.inflight -= 1
                     s.lastAck = Date()
                     if err != nil { self?.closeStream(s) } else if s.behind { s.behind = false; self?.streamTick(s) }
                 }
-            })
+            }
         }
     }
 
@@ -1120,7 +1115,7 @@ final class WebControlServer: ObservableObject {
 
     /// Bên kia đóng/lỗi -> đóng luồng ngay (không chờ lần gửi kế tiếp). Dữ liệu gửi thêm bị bỏ.
     private func watchStreamClose(_ s: LogStreamSession) {
-        s.conn.receive(minimumIncompleteLength: 1, maximumLength: 4096) { [weak self] _, _, isComplete, error in
+        s.conn.read(4096) { [weak self] _, isComplete, error in
             if isComplete || error != nil {
                 DispatchQueue.main.async { self?.closeStream(s, ended: isComplete) }
             } else {
@@ -1131,20 +1126,7 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Gửi phản hồi
 
-    /// IP máy gọi (LuaPanda kết nối ngược tới đó) — như bản gốc: remote_address bỏ phần ":cổng". IPv6 ánh xạ IPv4 -> IPv4.
-    static func peerHost(_ conn: NWConnection) -> String? {
-        guard case let .hostPort(host, _) = conn.endpoint else { return nil }
-        // An IPv4 address prints with its interface ("192.168.1.5%en0"); neither the list of allowed computers nor the debugger wants that part.
-        func number(_ s: String) -> String { String(s.prefix { $0 != "%" }) }
-        switch host {
-        case .ipv4(let a): return number("\(a)")
-        case .ipv6(let a): return a.asIPv4.map { number("\($0)") } ?? "\(a)"
-        case .name(let n, _): return n
-        @unknown default: return nil
-        }
-    }
-
-    private func respond(_ conn: NWConnection, _ resp: HTTPResponse) {
+    private func respond(_ conn: WebLink, _ resp: HTTPResponse) {
         let all = link(conn)?.headOnly == true ? resp.head : resp.head + resp.body, step = 256 * 1024
         var from = 0
         transmit(conn) { send in
@@ -1156,21 +1138,21 @@ final class WebControlServer: ObservableObject {
 
     /// Sends piece after piece; the next one is made when the last one is on its way, so the time limit counts progress and not the whole answer.
     /// `next` hands over a piece, or nil: the end. `whole` false = the source ended too early, the client must not take it for the complete answer.
-    private func transmit(_ conn: NWConnection, _ next: @escaping (@escaping (Data?, _ whole: Bool) -> Void) -> Void) {
+    private func transmit(_ conn: WebLink, _ next: @escaping (@escaping (Data?, _ whole: Bool) -> Void) -> Void) {
         next { [weak self] piece, whole in
             guard let self else { return }
             guard let piece else { if whole { self.end(conn) } else { self.finish(conn) }; return }
             self.allow(conn, 60)                                                                // a piece that does not leave: the client is gone
-            conn.send(content: piece, completion: .contentProcessed { [weak self] e in
+            conn.write(piece) { [weak self] e in
                 self?.allow(conn, nil)
                 if e == nil { self?.transmit(conn, next) } else { self?.finish(conn) }
-            })
+            }
         }
     }
 
     /// Everything is sent, with its length (or an answer that has no body). Now the client closes first (HttpHead.Ending); one that does not within 2 s is reset. Input that is still
     /// coming is read and dropped meanwhile, up to 5 s: closing with unread input makes TCP throw away what the client has not read yet (401, 413, disk full in the middle of an upload).
-    private func end(_ conn: NWConnection) {
+    private func end(_ conn: WebLink) {
         guard let l = link(conn) else { return }
         note(conn) { $0.answered = true }
         if l.ending == .server { farewell(conn) }
@@ -1178,20 +1160,20 @@ final class WebControlServer: ObservableObject {
         drop(conn)
     }
     /// Our end of the connection: the client sees that nothing more comes.
-    private func farewell(_ conn: NWConnection) {
+    private func farewell(_ conn: WebLink) {
         note(conn) { $0.ending = .server }
-        conn.send(content: nil, contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { _ in })
+        conn.write(nil, last: true) { _ in }
     }
-    private func drop(_ conn: NWConnection) {
-        conn.receive(minimumIncompleteLength: 1, maximumLength: 256 * 1024) { [weak self] _, _, complete, error in
+    private func drop(_ conn: WebLink) {
+        conn.read(256 * 1024) { [weak self] _, complete, error in
             if complete || error != nil { self?.finish(conn, ended: complete) } else { self?.drop(conn) }
         }
     }
 
     // Đóng + gỡ theo dõi một kết nối (an toàn gọi nhiều lần).
     /// `ended`: the client has closed its side, closing ours in order costs nothing. Otherwise a reset, which leaves nothing behind that holds the port.
-    private func finish(_ conn: NWConnection) { finish(conn, ended: false) }
-    private func finish(_ conn: NWConnection, ended: Bool) {
+    private func finish(_ conn: WebLink) { finish(conn, ended: false) }
+    private func finish(_ conn: WebLink, ended: Bool) {
         untrack(conn)
         if ended { conn.cancel() } else { conn.forceCancel() }
     }
@@ -1328,7 +1310,7 @@ enum WebAuth {
 extension WebControlServer {
     /// Lỗi thao tác tệp của route tương thích: không hợp lệ/không tồn tại vs thao tác hệ thống thất bại.
     private enum CompatFailure: Error { case missing, exists, failed(String) }
-    private func refuse(_ conn: NWConnection, _ why: CompatFailure) {
+    private func refuse(_ conn: WebLink, _ why: CompatFailure) {
         switch why {
         case .missing: compatReply(conn, WebApiCompat.Code.missing, WebApiCompat.Say.missing)
         case .exists: compatReply(conn, WebApiCompat.Code.exists, WebApiCompat.Say.exists)
@@ -1390,7 +1372,7 @@ extension WebControlServer {
 
     private static var scriptsDir: URL { Explorer.home.appendingPathComponent("lua/scripts") }
 
-    private func compatReply(_ conn: NWConnection, _ code: Int, _ message: String, data: Any? = nil, detail: String? = nil,
+    private func compatReply(_ conn: WebLink, _ code: Int, _ message: String, data: Any? = nil, detail: String? = nil,
                              cors: Bool? = nil) {
         var obj: [String: Any] = ["code": code, "message": message]
         if let data { obj["data"] = data }
@@ -1401,7 +1383,7 @@ extension WebControlServer {
 
     /// GET /api/pasteboard/read (gốc): văn bản -> text/plain; không có thì ảnh PNG -> image/png, JPEG -> image/jpeg;
     /// không có gì -> 400 {code,message}.
-    private func handlePasteboardRead(_ conn: NWConnection, gen: Int) {
+    private func handlePasteboardRead(_ conn: WebLink, gen: Int) {
         let route = "/api/pasteboard/read: operation failed: "
         // Có thể chờ người dùng "Cho phép dán": hàng đợi riêng, main chỉ dùng cho phần UIPasteboard bắt buộc.
         DispatchQueue.global(qos: .userInitiated).async {
@@ -1436,7 +1418,7 @@ extension WebControlServer {
 
     /// POST /api/pasteboard/write (gốc): {"uti": "public.plain-text"|"public.png"|"public.jpeg"|"public.image",
     /// "data": chuỗi (văn bản) | base64 (ảnh)} -> 204; sai -> 400 {code,message}.
-    private func handlePasteboardWrite(_ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handlePasteboardWrite(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let body = req.jsonBody ?? [:]
         let uti = body["uti"] as? String ?? "public.plain-text"
         guard let data = body["data"] as? String else {
@@ -1474,7 +1456,7 @@ extension WebControlServer {
     }
 
     /// Route REST /api/* gốc (ngoài touch/key/screen/proc-dict/system — xem docs). Định dạng theo open-http-router.lua.
-    private func handleApi(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleApi(_ route: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let root = Explorer.home
         let q = req.query
         switch (req.method, route) {
@@ -1630,7 +1612,7 @@ extension WebControlServer {
     /// cũ), `.config` type xpp -> 400, chạy `main.lua` với `package.path` thêm thư mục gói, hoặc định dạng cổ điển (chép vào
     /// thư mục chính, chạy `lua/scripts/main.lua`); gỡ lỗi: cổng `.vscode/launch.json` thay 8818 (yêu cầu/`spawn_args` đè).
     /// Giải nén trên hàng đợi tệp trong FileWriteGate (cùng khoá với các thao tác ghi khác của Web Control).
-    private func runPackage(_ conn: NWConnection, _ req: HTTPRequest, uri: String, url: URL, debugHost: String?, gen: Int) {
+    private func runPackage(_ conn: WebLink, _ req: HTTPRequest, uri: String, url: URL, debugHost: String?, gen: Int) {
         let home = Explorer.home
         guard let comps = WebApiCompat.anchored(url, root: home), !comps.isEmpty else {
             respond(conn, HTTPResponse.apiError(404, uri + ": operation failed: invalid path")); return
@@ -1695,7 +1677,7 @@ extension WebControlServer {
     }
 
     /// Chạy hoặc gỡ lỗi một tệp .lua / gói .xpp. Gói chỉ có giao diện (không Executable): mở giao diện cấu hình trên máy rồi 204, như gốc với gói gỡ lỗi.
-    private func launch(_ conn: NWConnection, uri: String, url: URL, debug: (host: String, port: Int)?, since ticket: Int = AutomationHost.shared.stopTicket, gen: Int) {
+    private func launch(_ conn: WebLink, uri: String, url: URL, debug: (host: String, port: Int)?, since ticket: Int = AutomationHost.shared.stopTicket, gen: Int) {
         if XppPackage.isBundle(url), let info = try? XppPackage.info(url), info.executable.isEmpty, !info.interface.isEmpty {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
@@ -1725,7 +1707,7 @@ extension WebControlServer {
         }
     }
 
-    private func handleApiPattern(_ uri: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleApiPattern(_ uri: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let fm = FileManager.default
         if let algo = WebApiCompat.hashRoute(uri) {
             guard req.method == "GET" else { respond(conn, HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(uri, req.method))); return }
@@ -1775,7 +1757,7 @@ extension WebControlServer {
             guard ext != "xxt" else {
                 respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: unsupported script format ." + ext)); return
             }
-            guard let host = WebControlServer.peerHost(conn) else {
+            guard let host = conn.peer else {
                 respond(conn, HTTPResponse.apiError(400, uri + ": operation failed: cannot determine debugger address")); return
             }
             if ScriptPackage.isPackage(ext: ext) { runPackage(conn, req, uri: uri, url: url, debugHost: host, gen: gen); return }
@@ -1864,7 +1846,7 @@ extension WebControlServer {
 
     /// GET /api/app/state (gốc): {app{version,license,pkgtype}, script{select,running,paused}, system{...}}.
     /// ndid has no source here: "". license: hạn dùng hoặc "已过期" như gốc.
-    @MainActor private func respondAppState(_ conn: NWConnection) {
+    @MainActor private func respondAppState(_ conn: WebLink) {
         let host = AutomationHost.shared
         let dev = UIDevice.current
         let info = Bundle.main.infoDictionary ?? [:]
@@ -1893,7 +1875,7 @@ extension WebControlServer {
         respond(conn, HTTPResponse.data(data, contentType: "application/json; charset=utf-8"))
     }
 
-    private func handleCompat(_ route: String, _ conn: NWConnection, _ req: HTTPRequest, gen: Int) {
+    private func handleCompat(_ route: String, _ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let fm = FileManager.default
         let body = req.jsonBody ?? [:]
         typealias Code = WebApiCompat.Code
@@ -1905,7 +1887,7 @@ extension WebControlServer {
         func broken(_ why: String) { compatReply(conn, Code.syntax, why, detail: why) }
         switch route {
         case "/deviceinfo":
-            let peer = WebControlServer.peerHost(conn) ?? "", front = Self.frontOrientation()
+            let peer = conn.peer ?? "", front = Self.frontOrientation()
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let dev = UIDevice.current, host = AutomationHost.shared, nb = UIScreen.main.nativeBounds, was = dev.isBatteryMonitoringEnabled

@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.11
 
+- **Truy cập từ xa lên lại ngay khi mở lại ứng dụng**: đo trên máy, cổng của ứng dụng vừa đóng bị iOS giữ thêm 30 giây nếu lúc đó còn một trình duyệt đang nối, vì bộ mạng `Network.framework` chạy TCP riêng ngoài nhân. HTTP thường (web, WebDAV, cổng nhật ký, TouchElf) nay dùng socket của nhân (`iOS/TcpLink.swift`); HTTPS giữ như cũ.
+- Lệnh shell: here-document kết thúc ngay ở ký tự cuối của lệnh không còn làm lỗi script.
+
 ## 0.11 (build 10) — 2026-12-23
 
 So từng lệnh giữa bản gốc và bản này trên cùng một máy, cùng một script (khoảng 600 phép so), rồi sửa mọi chỗ khác nhau có ảnh hưởng tới script:
