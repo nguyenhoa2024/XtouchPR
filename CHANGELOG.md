@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.10
 
+- **VPN của máy như trong Cài đặt**: `device.is_vpn_on` trả `false, ""` khi VPN tắt (trước đây luôn báo `true` vì iOS có sẵn giao diện `utun`); `device.turn_on_vpn`, `turn_off_vpn` và cả `vpnconf` làm việc với mọi cấu hình (Shadowrocket, OpenVPN…), không chỉ VPN do ứng dụng tạo.
+  `vpnconf.create` nhận thêm L2TP. Đọc danh sách và trạng thái đã thử trên máy bằng lời gọi tương tự từ Lua; nối, ngắt, chọn, tạo, xoá chưa thử trên máy.
+
 ## 0.10 (build 9) — 2026-12-23
 
 - **Lệnh shell trong script**: thêm `timeout` (cắt thật cả vòng lặp, `sleep`, chương trình ngoài; mã thoát 124), `xargs`, `nohup`, `nice`, `sudo`, `time`, `env TÊN=giá_trị lệnh`. `thư_mục/*/` giữ dấu `/` ở cuối và chỉ khớp thư mục; `break` cho mã thoát 0; `printf` hiểu `\0`, `\x`. Script tìm thư mục dữ liệu của Facebook rồi ghi tệp vào đó trước đây báo "khong ghi duoc file".

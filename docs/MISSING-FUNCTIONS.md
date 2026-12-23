@@ -36,8 +36,8 @@ set_speed_add, uninstall.
 assistive_touch_on/off, is_orien_locked, lock_orien, lock_screen,
 reduce_motion_on/off, serial_number, set_name, set_volume, turn_on/off_airplane, turn_on/off_bluetooth,
 turn_on/off_data, turn_on/off_wifi, udid, unlock_orien, unlock_screen, wifi_mac.
-(`is_screen_locked` → PARTIAL theo `isProtectedDataAvailable`; `turn_on/off_vpn` → VPN do XtouchPR tạo, cần Personal VPN. 2026-12-22.)
-(`device.is_vpn_on` ĐÃ gỡ khỏi đây → triển khai thật bằng getifaddrs, API công khai. Vòng 3.)
+(`is_screen_locked` → PARTIAL theo `isProtectedDataAvailable`; `turn_on/off_vpn` → mọi VPN của máy, `iOS/VpnControl.c`. 2026-12-23.)
+(`device.is_vpn_on` ĐÃ gỡ khỏi đây → hỏi trạng thái của chính VPN, `iOS/VpnControl.c`. 2026-12-23.)
 
 **clear (3)** — xoá dữ liệu hệ thống/app khác (phạm vi gốc không khả thi): all_keychain, app_data, idfav.
 (`clear.pasteboard` → PARTIAL; `clear.cookies/caches/keychain` → OWN_SCOPE (own-scope thật, bảo vệ license);

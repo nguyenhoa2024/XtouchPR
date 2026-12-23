@@ -47,10 +47,20 @@ int moc_host_qr_encode(const char *t,int scale,int *w,int *h,unsigned char **out
     for(int y=0;y<21;y++) for(int x=0;x<21;x++){ int dark = (x < 7 && y < 7) || (x >= 14 && y < 7) || (x < 7 && y >= 14); memset(p + (y*21+x)*4, dark ? 0 : 255, 3); p[(y*21+x)*4+3] = 255; }
     *out = p; return 0;
 }
-/* Wi-Fi/VPN giả: nhớ spec cuối; "sai" -> iOS từ chối. */
+/* The real iOS/VpnControl.c with an imitation of the system (tests/vpnfake.h). What iOS/NetworkHost.swift does: the key out of the spec, "ok" into the answer. */
+#define MOC_VPN_FAKE
+#include "VpnControl.c"
+static char *vpn_answer(const char *kind,const char *spec,void *ctx,int (*cancelled)(void*)){
+    char key[200] = ""; const char *k = strstr(spec, strcmp(kind,"vpn_create") ? "\"key\":\"" : "\"dispName\":\"");
+    if(k){ k = strchr(k,':') + 2; size_t n = 0; for(; *k && *k != '"' && n < sizeof key - 1; k++){ if(*k == '\\' && k[1]) k++; key[n++] = *k; } }
+    char *r = moc_vpn_run(kind, key, NULL, ctx, cancelled), *out = malloc(strlen(r) + 32);
+    sprintf(out, "{\"ok\":%s%s%s", strncmp(r,"{\"error\"",8) ? "true" : "false", r[1] == '}' ? "" : ",", r + 1); free(r); return out;
+}
+/* Wi-Fi giả: nhớ spec cuối; "sai" -> iOS từ chối. */
 static char net_last[1024];
 int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int (*cancelled)(void*)){
-    (void)ctx; (void)cancelled; snprintf(net_last,sizeof net_last,"%s %s",kind,spec);
+    snprintf(net_last,sizeof net_last,"%s %s",kind,spec);
+    if(!strncmp(kind,"vpn_",4)){ *out = vpn_answer(kind, spec, ctx, cancelled); return 0; }
     /* other applications: "com.tencent.mqq" runs as 501, "com.idle" is installed only; everything is refused while the environment variable is set */
     if(!strncmp(kind,"sys_",4)){
         int mqq = strstr(spec,"com.tencent.mqq") != NULL, idle = strstr(spec,"com.idle") != NULL; const char *r = "{\"ok\":true}";
@@ -89,8 +99,7 @@ int moc_host_network(const char *kind,const char *spec,char **out,void *ctx,int 
         strcpy(o, "]\"}");
         *out = s; return 0;
     }
-    *out = strdup(strstr(spec,"sai") ? "{\"ok\":false,\"error\":\"từ chối\"}" : !strcmp(kind,"vpn_status") ? "{\"ok\":true,\"state\":\"disconnecting\"}" : !strcmp(kind,"vpn_list") ? "{\"ok\":true,\"list\":[{\"dispName\":\"A\",\"VPNID\":\"1\"}]}"
-        : !strcmp(kind,"vpn_selected") ? "{\"ok\":true}" : !strcmp(kind,"wifi_info") ? "{\"ok\":true,\"SSID\":\"nhà\"}" : "{\"ok\":true}"); return 0;
+    *out = strdup(strstr(spec,"sai") ? "{\"ok\":false,\"error\":\"từ chối\"}" : !strcmp(kind,"wifi_info") ? "{\"ok\":true,\"SSID\":\"nhà\"}" : "{\"ok\":true}"); return 0;
 }
 static char contacts[2048];
 int moc_host_contacts_add(const char *list,char *err,size_t cap){ snprintf(contacts,sizeof contacts,"%s",list); if(strstr(list,"lỗi")){ snprintf(err,cap,"đầy"); return 1; } return 0; }
@@ -299,9 +308,16 @@ int main(int argc, char **argv){
        "assert(utils.add_contacts{{firstName = '小', lastName = '明', phoneNumbers = {'13800001111', 13800002222}, emails = {'a@b.c'}}, {firstName = '小', lastName = '红'}} == true)");
     if(!strstr(contacts,"\"family\":\"小\"") || !strstr(contacts,"\"given\":\"明\"") || !strstr(contacts,"[\"13800001111\",\"13800002222\"]") || !strstr(contacts,"\"emails\":[]")){ fails++; printf("FAIL contacts: %s\n", contacts); }
     OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'home' and device.wifi_info().ok == nil and device.set_volume(0.5) == true and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"
-       "assert(vpnconf.create{dispName = 'DemoVPN', VPNType = 'IKEv2', server = 'vpn.example.com', authorization = 'u', password = 'p', VPNCertificate = '\\0\\1'} == true) assert(vpnconf.create('x') == false) assert(vpnconf.list()[1].VPNID == '1') assert(vpnconf.selected() == nil and vpnconf.select('A') == true and vpnconf.select('sai') == false and vpnconf.connect() == true)\n"
-       "local s = vpnconf.status() assert(s.state == 'disconnecting' and s.disconnected == true and s.connected == false and type(s.text) == 'string') assert(vpnconf.delete('A') == true and vpnconf.disconnect() == true)");
+       "assert(vpnconf.create{dispName = 'DemoVPN', VPNType = 'IKEv2', server = 'vpn.example.com', authorization = 'u', password = 'p', VPNCertificate = '\\0\\1'} == true) assert(vpnconf.create('x') == false) assert(#vpnconf.list() == 9 and vpnconf.select('sai') == false and vpnconf.select('DemoVPN') == true and vpnconf.connect() == true)\n"
+       "local s = vpnconf.status() assert(s.state == 'connecting' and s.disconnected == true and s.connected == false and type(s.text) == 'string') assert(vpnconf.delete('DemoVPN') == true and vpnconf.select('Shadowrocket') == true and vpnconf.disconnect() == true)");
     if(strcmp(net_last,"vpn_disconnect {}")){ fails++; printf("FAIL network: %s\n", net_last); }
+    {   /* Stop while iOS does not start the VPN (it is given two seconds) */
+        pthread_t th; int ms = 300; struct timespec a, b; g_stop = 0; OK("assert(vpnconf.select('Broken') == true)");
+        clock_gettime(CLOCK_MONOTONIC, &a); pthread_create(&th,NULL,stopper,&ms); run(__LINE__, "vpnconf.connect() while true do sys.msleep(10) end", 1, NULL); pthread_join(th,NULL); g_stop = 0; clock_gettime(CLOCK_MONOTONIC, &b);
+        double took = (double)(b.tv_sec - a.tv_sec) + (double)(b.tv_nsec - a.tv_nsec) / 1e9; if(took < 0.2 || took > 1.2){ fails++; printf("FAIL Stop in vpnconf.connect: %.2f s\n", took); }
+        OK("assert(vpnconf.select('Shadowrocket') == true)");
+        setenv("VPN_REFUSED","1",1); OK("local on, what = device.is_vpn_on() assert(type(on) == 'boolean' and type(what) == 'string') local t, e = vpnconf.list() assert(t == nil and e:find 'refused') assert(vpnconf.status() == nil and vpnconf.connect() == false and device.turn_off_vpn() == false)"); unsetenv("VPN_REFUSED");
+    }
     OK("local ok, e = utils.add_contacts{{firstName = 'lỗi'}} assert(ok == false and e == 'đầy') ok, e = utils.remove_all_contacts() assert(ok == false and e == 'từ chối') assert(utils.add_contacts('Tên', '0900') == true and utils.add_contacts{} == false and not pcall(utils.add_contacts, {5}))");
 #endif
     for(int i=0;i<files;i++){ int before = fails; system_natives = strstr(argv[i+2],"compat/system") != NULL; logn = 0; logs[0] = 0; run(0, lua[i], 0, NULL); if(strstr(argv[i+2],"thread.lua") && !strstr(logs,"NOT-THREAD xong")){ fails++; printf("FAIL: tác vụ cuối của thread.lua không chạy hết\n"); } if(strstr(argv[i+2],"regress56.lua") && !strstr(logs,"HẸN GIỜ xong")){ fails++; printf("FAIL: hẹn giờ một lần bị bỏ khi script kết thúc\n"); } if(fails != before) printf("  ^ %s\n", argv[i+2]); }

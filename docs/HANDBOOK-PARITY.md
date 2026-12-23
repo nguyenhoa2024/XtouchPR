@@ -4,11 +4,11 @@ Nguồn: https://xxtouch.app/docs/handbook/ (463 trang, đọc ngày 2026-12-22)
 
 | Trạng thái | Số tên | Nghĩa |
 |---|---:|---|
-| ĐÃ LÀM | 503 (73,0 %) | Đúng chữ ký, đơn vị, giá trị trả trong tài liệu; ví dụ của trang chạy được trong test Linux hoặc bằng host mẫu |
-| MỘT PHẦN | 28 | Có mã thật, phạm vi hẹp hơn bản gốc vì hộp cát iOS hoặc thiếu thư viện |
-| CẦN QUYỀN APPLE | 27 | Có mã thật, chạy khi hồ sơ ký có quyền tương ứng; thiếu quyền thì báo lỗi rõ |
+| ĐÃ LÀM | 521 (75,6 %) | Đúng chữ ký, đơn vị, giá trị trả trong tài liệu; ví dụ của trang chạy được trong test Linux hoặc bằng host mẫu |
+| MỘT PHẦN | 25 | Có mã thật, phạm vi hẹp hơn bản gốc vì hộp cát iOS hoặc thiếu thư viện |
+| CẦN QUYỀN APPLE | 17 | Có mã thật, chạy khi hồ sơ ký có quyền tương ứng; thiếu quyền thì báo lỗi rõ |
 | CẦN THƯ VIỆN | 39 | Mã xong, suy luận thật đạt trên Linux; bản dựng mặc định không kèm ONNX Runtime nên trả `nil` + lý do ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
-| iOS KHÔNG CHO | 92 | Có tên, trả `nil` + lý do `PLATFORM-UNSUPPORTED`; không giả thành công |
+| iOS KHÔNG CHO | 87 | Có tên, trả `nil` + lý do `PLATFORM-UNSUPPORTED`; không giả thành công |
 | CHƯA LÀM | 0 | Chưa có mã |
 
 Kiểm trên Linux **không** thay cho kiểm trên iPhone: phần gọi UIKit, Vision, PhotoKit, HID, NetworkExtension chưa chạy trên máy thật (DEVICE-TEST = 0).
@@ -217,7 +217,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`device.ifaddrs`](https://xxtouch.app/docs/handbook/device/device.ifaddrs) | ĐÃ LÀM | Chỉ địa chỉ IPv4: ví dụ lấy IP Wi-Fi của tài liệu hỏng nếu trả cả IPv6 |
 | [`device.is_orien_locked`](https://xxtouch.app/docs/handbook/device/device.is_orien_locked) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.is_screen_locked`](https://xxtouch.app/docs/handbook/device/device.is_screen_locked) | MỘT PHẦN | Theo vùng dữ liệu được bảo vệ: chỉ biết khi máy có mật mã, chậm vài giây sau khi khoá |
-| [`device.is_vpn_on`](https://xxtouch.app/docs/handbook/device/device.is_vpn_on) | MỘT PHẦN | Suy từ giao diện đường hầm đang hoạt động; trạng thái đang kết nối chỉ biết với VPN do XtouchPR tạo. UNVERIFIED: chữ mô tả |
+| [`device.is_vpn_on`](https://xxtouch.app/docs/handbook/device/device.is_vpn_on) | ĐÃ LÀM | Hỏi trạng thái của chính VPN: đang kết nối hoặc đã kết nối là `true` + chữ, tắt là `false, ""` như bản gốc; đã đọc đúng trên máy khi VPN tắt. UNVERIFIED: chữ khi bật |
 | [`device.join_wifi`](https://xxtouch.app/docs/handbook/device/device.join_wifi) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Hotspot Configuration trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS |
 | [`device.lock_orien`](https://xxtouch.app/docs/handbook/device/device.lock_orien) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.lock_screen`](https://xxtouch.app/docs/handbook/device/device.lock_screen) | CẦN QUYỀN APPLE | Mã đầy đủ (sự kiện HID); chỉ chạy khi hồ sơ ký có quyền HID riêng của Apple, thiếu thì trả/ném lỗi rõ |
@@ -234,12 +234,12 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`device.turn_off_airplane`](https://xxtouch.app/docs/handbook/device/device.turn_off_airplane) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_off_bluetooth`](https://xxtouch.app/docs/handbook/device/device.turn_off_bluetooth) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_off_data`](https://xxtouch.app/docs/handbook/device/device.turn_off_data) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
-| [`device.turn_off_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_off_vpn) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, như `vpnconf.connect`, `vpnconf.disconnect` |
+| [`device.turn_off_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_off_vpn) | ĐÃ LÀM | Ngắt VPN đang chạy, dù là cấu hình nào; không có VPN nào chạy thì trả `true`; chưa thử trên máy |
 | [`device.turn_off_wifi`](https://xxtouch.app/docs/handbook/device/device.turn_off_wifi) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_airplane`](https://xxtouch.app/docs/handbook/device/device.turn_on_airplane) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_bluetooth`](https://xxtouch.app/docs/handbook/device/device.turn_on_bluetooth) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.turn_on_data`](https://xxtouch.app/docs/handbook/device/device.turn_on_data) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
-| [`device.turn_on_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_on_vpn) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, như `vpnconf.connect`, `vpnconf.disconnect` |
+| [`device.turn_on_vpn`](https://xxtouch.app/docs/handbook/device/device.turn_on_vpn) | ĐÃ LÀM | Như `vpnconf.connect`, với VPN đang chọn trong Cài đặt; chưa thử trên máy |
 | [`device.turn_on_wifi`](https://xxtouch.app/docs/handbook/device/device.turn_on_wifi) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
 | [`device.type`](https://xxtouch.app/docs/handbook/device/device.type) | ĐÃ LÀM |  |
 | [`device.udid`](https://xxtouch.app/docs/handbook/device/device.udid) | iOS KHÔNG CHO | Công tắc hệ thống hoặc mã định danh phần cứng: không có API công khai |
@@ -850,14 +850,14 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
-| [`vpnconf.connect`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.connect) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.create`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.create) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.delete`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.delete) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.disconnect`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.disconnect) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.list`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.list) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.select`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.select) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.selected`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.selected) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
-| [`vpnconf.status`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.status) | CẦN QUYỀN APPLE | Mã đầy đủ bằng NetworkExtension; cần capability Personal VPN trong hồ sơ ký, thiếu thì trả nguyên lỗi của iOS; chỉ VPN do XtouchPR tạo, loại IPSec và IKEv2 |
+| [`vpnconf.connect`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.connect) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); `true` khi iOS bắt đầu kết nối; chưa thử trên máy |
+| [`vpnconf.create`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.create) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); L2TP, IPSec, IKEv2 (PPTP: iOS đã bỏ từ bản 10, trả `false`); chưa thử trên máy |
+| [`vpnconf.delete`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.delete) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); mục không phải VPN thì từ chối; chưa thử trên máy |
+| [`vpnconf.disconnect`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.disconnect) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); chưa thử trên máy |
+| [`vpnconf.list`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.list) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); đã đọc đúng trên iPhone 6s iOS 15.8.8 bằng lời gọi tương tự từ Lua. Danh sách có cả mục không phải VPN như bản gốc (`com.apple.preferences.networkprivacy`) |
+| [`vpnconf.select`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.select) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); tìm theo VPNID rồi mới theo tên; chưa thử trên máy |
+| [`vpnconf.selected`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.selected) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); VPN thường trước, VPN cá nhân sau |
+| [`vpnconf.status`](https://xxtouch.app/docs/handbook/vpnconf/vpnconf.status) | ĐÃ LÀM | Mọi cấu hình VPN của máy như trong Cài đặt (`iOS/VpnControl.c`); `state` đã đọc đúng trên máy khi VPN tắt. UNVERIFIED: chữ trong `text` |
 
 ### Webview (`webview`)
 

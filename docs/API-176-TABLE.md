@@ -95,7 +95,7 @@
 | `device.ifaddrs` | FULL | getifaddrs (POSIX), test Linux | — | — |
 | `device.is_orien_locked` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.is_screen_locked` | PARTIAL | theo `isProtectedDataAvailable` | chỉ biết khi máy có mật mã, chậm vài giây | PARTIAL |
-| `device.is_vpn_on` | FULL | getifaddrs: utun/ipsec/ppp đang UP (heuristic) | Có thể dương tính giả với utun hệ thống | — |
+| `device.is_vpn_on` | FULL | trạng thái của chính VPN (`iOS/VpnControl.c`); iOS không cho hỏi thì đoán theo giao diện mạng | — | — |
 | `device.lock_orien` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.lock_screen` | PENDING-PERMISSION | key.press('LOCK') qua HID (PRELUDE), test K LOCK 1/0 | HID thật | Cần quyền Apple (HID) |
 | `device.name` | CODE-READY | API công khai UIDevice/UIScreen/AudioServices; reset_idle = MocIdle (giữ màn sáng khi app mở) | Chạy thật trên iPhone | Cần test iPhone |
@@ -110,12 +110,12 @@
 | `device.turn_off_airplane` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_off_bluetooth` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_off_data` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
-| `device.turn_off_vpn` | PENDING-PERMISSION | như `vpnconf.connect`/`disconnect` | cần capability Personal VPN; chỉ VPN do XtouchPR tạo | PENDING-PERMISSION |
+| `device.turn_off_vpn` | FULL | ngắt VPN đang chạy (`iOS/VpnControl.c`) | chưa thử trên máy | — |
 | `device.turn_off_wifi` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_airplane` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_bluetooth` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.turn_on_data` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
-| `device.turn_on_vpn` | PENDING-PERMISSION | như `vpnconf.connect`/`disconnect` | cần capability Personal VPN; chỉ VPN do XtouchPR tạo | PENDING-PERMISSION |
+| `device.turn_on_vpn` | FULL | như `vpnconf.connect`: VPN đang chọn trong Cài đặt | chưa thử trên máy | — |
 | `device.turn_on_wifi` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |
 | `device.type` | CODE-READY | API công khai UIDevice/UIScreen/AudioServices; reset_idle = MocIdle (giữ màn sáng khi app mở) | Chạy thật trên iPhone | Cần test iPhone |
 | `device.udid` | PLATFORM-LIMIT | trả nil, 'PLATFORM-UNSUPPORTED' rõ ràng (reg_unsupported) | Không có API công khai (cài đặt hệ thống/định danh phần cứng) | PLATFORM-LIMIT |

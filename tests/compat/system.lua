@@ -34,7 +34,7 @@ eq(app.front_bid(), qq) eq(app.front_pid(), 501) eq(app.is_running(none), false)
 eq(sys.mgcopyanswer('ProductType'), 'iPhone8,1') eq(sys.MGCopyAnswer('UniqueChipID'), 1 << 50) eq(sys.mgcopyanswer('main-screen-scale'), 2.0) eq(sys.mgcopyanswer(5), nil) eq(sys.free_disk_space('/none'), 0.0) eq(math.type(sys.time()), 'float') eq(sys.port(), 46952)
 do local on, what = device.is_vpn_on() if not on then eq(what, '') end local t = device.ifaddrs() eq(t[1].name, t[1][1]) eq(t[1].ip, t[1][2]) end
 do local v, e = profile.install('none') eq(v, nil) eq(e, 'The file “none” couldn’t be opened because there is no such file.') v, e = profile.import('/none.mobileconfig') eq(e, 'The file “none.mobileconfig” couldn’t be opened because there is no such file.') eq(profile.fetch('none'), nil) eq(select('#', profile.remove('none')), 0) end
-do local a = utils.launch_args() eq(a.type, 'spawn') eq(a.path, '') eq(a.spawn_args, '') eq(next(a.envp), nil) end eq(vpnconf.create{}, false) eq(vpnconf.status().text, 'Disconnecting')
+do local a = utils.launch_args() eq(a.type, 'spawn') eq(a.path, '') eq(a.spawn_args, '') eq(next(a.envp), nil) end eq(vpnconf.create{}, false) eq(vpnconf.status().text, 'Not Connected')
 eq(XXT_PKG_TYPE, 'trollstore') eq(XXT_INTER_NAME, '1ferver') eq(JB_ROOT_DIR, '/') eq(ROOT_USR_BIN_PATH, '/usr/bin') eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/')
 for _, n in ipairs { 'answer_call', 'reject_call' } do eq(select('#', _G[n]()), 0) end eq(get_call_address(), '') eq(utils.video_to_album('/none.mp4'), false)
 -- badge, switches, waiting operations

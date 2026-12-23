@@ -39,14 +39,7 @@ func moc_host_network(_ kindC: UnsafePointer<CChar>?, _ specC: UnsafePointer<CCh
         case "wifi_forget": try WifiHost.forget(spec["ssid"] as? String ?? "", stop); reply = [:]
         case "wifi_info": reply = try WifiHost.info(stop)
         case "volume": try setVolume((spec["value"] as? NSNumber)?.floatValue ?? 0, stop); reply = [:]
-        case "vpn_create": try VpnStore.create(spec); reply = [:]
-        case "vpn_list": reply = ["list": VpnStore.all().map { ["dispName": $0.name, "VPNID": $0.id] }]
-        case "vpn_delete": try VpnStore.delete(spec["key"] as? String ?? "", stop); reply = [:]
-        case "vpn_select": try VpnStore.select(spec["key"] as? String ?? "", stop); reply = [:]
-        case "vpn_selected": reply = (try VpnStore.selected(stop)).map { ["id": $0] } ?? [:]
-        case "vpn_connect": try VpnStore.connect(true, stop); reply = [:]
-        case "vpn_disconnect": try VpnStore.connect(false, stop); reply = [:]
-        case "vpn_status": reply = (try VpnStore.status(stop)).map { ["state": $0] } ?? [:]
+        case let kind where kind.hasPrefix("vpn_"): reply = try VpnHost.run(kind, spec, context, cancelled)
         case let kind where kind.hasPrefix("input_"): reply = try InputHost.run(kind, spec, stop)
         case let kind: reply = try SystemHost.run(kind, spec)
         }
@@ -143,58 +136,61 @@ private func setVolume(_ value: Float, _ stop: () -> Bool) throws {
     guard w.wait(seconds: 3, stop: stop) == true else { throw NetFailure("không đặt được âm lượng (ứng dụng phải đang mở)") }
 }
 
-/// Cấu hình VPN của XtouchPR. iOS cho mỗi ứng dụng MỘT cấu hình Personal VPN: danh sách giữ trong Keychain, vpnconf.select nạp cấu hình được chọn vào NEVPNManager.
-private enum VpnStore {
-    struct Profile { let id: String, name: String, fields: [String: Any] }
-    private static let service = "XtouchPR.vpn", chosen = "vpnSelected"
+/// vpnconf.* and the VPN switch of `device`: iOS/VpnControl.c does it for every configuration of the device. Here: the protocol of a new one, and its secrets.
+private enum VpnHost {
+    typealias Stop = @convention(c) (UnsafeMutableRawPointer?) -> Int32
+    /// Defaults: VPNID -> name under which the secrets of a configuration made by vpnconf.create stand in the keychain.
+    private static let service = "XtouchPR.vpn.secret", made = "vpnSecrets"
 
-    private static func query(_ account: String? = nil, _ service: String = service) -> [String: Any] {
-        var q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service]
-        if let account { q[kSecAttrAccount as String] = account }
-        return q
+    static func run(_ kind: String, _ spec: [String: Any], _ context: UnsafeMutableRawPointer?, _ stop: Stop?) throws -> [String: Any] {
+        guard kind == "vpn_create" else {
+            let reply = try ask(kind, spec["key"] as? String ?? "", nil, context, stop)
+            if kind == "vpn_delete", let id = reply["id"] as? String { forget(id) }
+            return reply
+        }
+        let mark = UUID().uuidString
+        do {
+            let new = try protocolOf(spec, mark), name = (spec["dispName"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? spec["server"] as? String ?? ""
+            let reply = try withExtendedLifetime(new) { try ask(kind, name, Unmanaged.passUnretained(new).toOpaque(), context, stop) }
+            var all = UserDefaults.standard.dictionary(forKey: made) ?? [:]
+            if let id = reply["id"] as? String { all[id] = mark; UserDefaults.standard.set(all, forKey: made) }
+            return reply
+        } catch { wipe(mark); throw error }
     }
-    private static func put(_ account: String, _ data: Data, _ service: String = service) throws {
-        // Sửa tại chỗ khi đã có: xoá rồi thêm sẽ đổi tham chiếu bền mà cấu hình VPN đang lưu trong iOS trỏ tới, và mất bí mật nếu thêm hỏng.
-        let fields: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
-        var status = SecItemUpdate(query(account, service) as CFDictionary, fields as CFDictionary)
-        if status == errSecItemNotFound { status = SecItemAdd(query(account, service).merging(fields) { $1 } as CFDictionary, nil) }
-        guard status == errSecSuccess else { throw NetFailure("Keychain từ chối lưu (mã \(status))") }
+    private static func ask(_ kind: String, _ key: String, _ object: UnsafeMutableRawPointer?, _ context: UnsafeMutableRawPointer?, _ stop: Stop?) throws -> [String: Any] {
+        let raw = autoreleasepool { moc_vpn_run(kind, key, object, context, stop) }
+        guard let raw else { throw NetFailure("hết bộ nhớ") }
+        defer { free(raw) }
+        let reply = (try? JSONSerialization.jsonObject(with: Data(String(cString: raw).utf8))) as? [String: Any] ?? [:]
+        if let why = reply["error"] as? String { throw NetFailure(why) }
+        return reply
     }
-    /// Tham chiếu bền của một bí mật: NEVPNProtocol chỉ nhận tham chiếu Keychain, không nhận mật khẩu thô.
+
+    private static func forget(_ id: String) {
+        var all = UserDefaults.standard.dictionary(forKey: made) ?? [:]
+        guard let mark = all.removeValue(forKey: id) as? String else { return }
+        UserDefaults.standard.set(all, forKey: made)
+        wipe(mark)
+    }
+    private static func query(_ account: String) -> [String: Any] { [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service, kSecAttrAccount as String: account] }
+    private static func wipe(_ mark: String) { for k in ["password", "secret"] { SecItemDelete(query(mark + "." + k) as CFDictionary) } }
+    /// Keychain reference of a secret: NEVPNProtocol takes nothing else. It stands in the group where iOS keeps those of Settings (Entitlements.plist), or in the app's own when that is refused.
     private static func reference(_ secret: String, _ account: String) throws -> Data {
-        try put(account, Data(secret.utf8), service + ".secret")
-        var q = query(account, service + ".secret"), item: CFTypeRef?
-        q[kSecReturnPersistentRef as String] = true
-        guard SecItemCopyMatching(q as CFDictionary, &item) == errSecSuccess, let ref = item as? Data else { throw NetFailure("không đọc được tham chiếu Keychain") }
-        return ref
+        var status = errSecSuccess
+        for group in ["com.apple.managed.vpn.shared", nil] {
+            var q = query(account), item: CFTypeRef?
+            q[kSecValueData as String] = Data(secret.utf8); q[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly; q[kSecReturnPersistentRef as String] = true
+            if let group { q[kSecAttrAccessGroup as String] = group }
+            status = SecItemAdd(q as CFDictionary, &item)
+            if status == errSecSuccess, let ref = item as? Data { return ref }
+        }
+        throw NetFailure("Keychain từ chối lưu (mã \(status))")
     }
 
-    static func all() -> [Profile] {
-        var q = query(), items: CFTypeRef?
-        q[kSecMatchLimit as String] = kSecMatchLimitAll; q[kSecReturnAttributes as String] = true
-        guard SecItemCopyMatching(q as CFDictionary, &items) == errSecSuccess, let rows = items as? [[String: Any]] else { return [] }
-        return rows.compactMap { $0[kSecAttrAccount as String] as? String }.compactMap { id in
-            var one = query(id), data: CFTypeRef?
-            one[kSecReturnData as String] = true
-            guard SecItemCopyMatching(one as CFDictionary, &data) == errSecSuccess, let d = data as? Data, let f = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] else { return nil }
-            return Profile(id: id, name: f["dispName"] as? String ?? "", fields: f)
-        }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
-    }
-    static func create(_ f: [String: Any]) throws {
-        _ = try make(Profile(id: "kiểm", name: "", fields: f), references: false)      // kiểm đủ trường trước khi lưu
-        try put(UUID().uuidString, try JSONSerialization.data(withJSONObject: f))
-    }
-    /// Theo VPNID trước, không có mới theo tên hiển thị.
-    private static func find(_ key: String) throws -> Profile {
-        let list = all()
-        guard let p = list.first(where: { $0.id == key }) ?? list.first(where: { $0.name == key }) else { throw NetFailure("không có cấu hình VPN \(key)") }
-        return p
-    }
-
-    private static func make(_ p: Profile, references: Bool) throws -> NEVPNProtocol {
-        func text(_ k: String) -> String? { (p.fields[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
-        func number(_ k: String) -> Int? { (p.fields[k] as? NSNumber)?.intValue }
-        func ref(_ k: String) throws -> Data? { try text(k).map { references ? try reference($0, p.id + "." + k) : Data() } }
+    private static func protocolOf(_ f: [String: Any], _ mark: String) throws -> NEVPNProtocol {
+        func text(_ k: String) -> String? { (f[k] as? String).flatMap { $0.isEmpty ? nil : $0 } }
+        func number(_ k: String) -> Int? { (f[k] as? NSNumber)?.intValue }
+        func ref(_ k: String) throws -> Data? { try text(k).map { try reference($0, mark + "." + k) } }
         guard let server = text("server") else { throw NetFailure("thiếu server") }
         switch text("VPNType") ?? "" {
         case "IKEv2":
@@ -204,7 +200,7 @@ private enum VpnStore {
             c.localIdentifier = text("VPNLocalIdentifier")
             let auth = number("authType") ?? 0, eap = number("eapType") ?? 1
             if auth == 1 {                                                         // chứng chỉ (eapType 2: EAP-TLS)
-                guard let id = (p.fields["VPNCertificate"] as? String).flatMap({ Data(base64Encoded: $0) }), !id.isEmpty else { throw NetFailure("thiếu VPNCertificate") }
+                guard let id = (f["VPNCertificate"] as? String).flatMap({ Data(base64Encoded: $0) }), !id.isEmpty else { throw NetFailure("thiếu VPNCertificate") }
                 c.authenticationMethod = .certificate
                 c.identityReference = id
                 c.useExtendedAuthentication = eap == 2
@@ -232,61 +228,17 @@ private enum VpnStore {
             c.sharedSecretReference = try ref("secret")
             c.useExtendedAuthentication = true
             return c
-        case let other: throw NetFailure("iOS chỉ cho ứng dụng tạo VPN IPSec và IKEv2 (không có \(other.isEmpty ? "loại trống" : other))")
-        }
-    }
-
-    private static func load(_ stop: () -> Bool) throws -> NEVPNManager {
-        let m = NEVPNManager.shared(), w = NetWait<Error?>()
-        m.loadFromPreferences { w.finish($0) }
-        guard let r = w.wait(seconds: 10, stop: stop) else { throw NetFailure("iOS không trả lời") }
-        if let r { throw r }
-        return m
-    }
-    static func select(_ key: String, _ stop: () -> Bool) throws {
-        let p = try find(key), m = try load(stop), w = NetWait<Error?>()
-        m.protocolConfiguration = try make(p, references: true)
-        m.localizedDescription = p.name.isEmpty ? "XtouchPR" : p.name
-        m.isEnabled = true
-        m.saveToPreferences { e in                                                     // lần đầu iOS hỏi người dùng cho thêm cấu hình VPN
-            if e == nil { UserDefaults.standard.set(p.id, forKey: chosen) }            // ghi ở đây: người dùng có thể đồng ý sau khi script đã dừng
-            w.finish(e)
-        }
-        guard let r = w.wait(seconds: 120, stop: stop) else { throw NetFailure("iOS không trả lời") }
-        if let r { throw r }
-    }
-    static func delete(_ key: String, _ stop: () -> Bool) throws {
-        let p = try find(key)
-        if UserDefaults.standard.string(forKey: chosen) == p.id {
-            let m = try load(stop), w = NetWait<Error?>()
-            m.removeFromPreferences { e in if e == nil { UserDefaults.standard.removeObject(forKey: chosen) }; w.finish(e) }
-            guard let r = w.wait(seconds: 30, stop: stop) else { throw NetFailure("iOS không trả lời") }
-            if let r { throw r }
-        }
-        for k in ["password", "secret"] { SecItemDelete(query(p.id + "." + k, service + ".secret") as CFDictionary) }
-        let status = SecItemDelete(query(p.id) as CFDictionary)
-        guard status == errSecSuccess else { throw NetFailure("Keychain từ chối xoá (mã \(status))") }
-    }
-    /// VPNID đang được iOS bật; nil = chưa chọn (hoặc người dùng đã gỡ cấu hình trong Cài đặt).
-    static func selected(_ stop: () -> Bool) throws -> String? {
-        guard let id = UserDefaults.standard.string(forKey: chosen) else { return nil }
-        let m = try load(stop)
-        return m.isEnabled && m.protocolConfiguration != nil ? id : nil
-    }
-    static func connect(_ on: Bool, _ stop: () -> Bool) throws {
-        guard try selected(stop) != nil else { throw NetFailure("chưa chọn cấu hình VPN (vpnconf.select)") }
-        if on { try NEVPNManager.shared().connection.startVPNTunnel() } else { NEVPNManager.shared().connection.stopVPNTunnel() }
-    }
-    static func status(_ stop: () -> Bool) throws -> String? {
-        guard try selected(stop) != nil else { return nil }
-        switch NEVPNManager.shared().connection.status {
-        case .invalid: return "invalid"
-        case .disconnected: return "disconnected"
-        case .connecting: return "connecting"
-        case .connected: return "connected"
-        case .reasserting: return "reasserting"
-        case .disconnecting: return "disconnecting"
-        @unknown default: return "unknown"
+        case "L2TP":                                                                  // class without a public header, a kind of NEVPNProtocol
+            guard let user = text("authorization") else { throw NetFailure("thiếu authorization") }
+            let secret = try ref("secret") as NSData?
+            guard let raw = withExtendedLifetime(secret, { moc_vpn_l2tp(secret.map { Unmanaged.passUnretained($0).toOpaque() }, text("group"), number("VPNSendAllTraffic") == 0 ? 0 : 1) }) else { throw NetFailure("iOS này không có VPN L2TP") }
+            let c = Unmanaged<NEVPNProtocol>.fromOpaque(raw).takeRetainedValue()
+            c.serverAddress = server
+            c.username = user
+            c.passwordReference = try ref("password")
+            return c
+        case "PPTP": throw NetFailure("iOS đã bỏ VPN PPTP từ bản 10")
+        case let other: throw NetFailure("VPNType phải là L2TP, IPSec hoặc IKEv2 (không có \(other.isEmpty ? "loại trống" : other))")
         }
     }
 }

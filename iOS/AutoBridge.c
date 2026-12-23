@@ -2913,11 +2913,8 @@ static int l_device_ifaddrs(lua_State *L){
 #endif
     return 1;
 }
-/* device.is_vpn_on() -> boolean. API CHINH THUC (public): do giao dien mang qua getifaddrs
-   (nhu device.ifaddrs). Tra true neu ton tai giao dien tunnel VPN co dia chi IPv4/IPv6 dang UP
-   voi ten bat dau: utun / ipsec / ppp / tap / tun. Heuristic dua-giao-dien (khong entitlement,
-   khong bypass). Ghi chu: iOS co the co utun he thong ke ca khi KHONG bat VPN nguoi dung
-   (co the duong tinh gia); day la cach cong khai gan nhat, KHONG doc trang thai VPN rieng tu. */
+/* device.is_vpn_on() -> boolean, a guess from the network interfaces: only used when iOS does not let us ask for the VPN itself (Lua/handbook/handbook.lua, iOS/VpnControl.c). iOS has utun
+   interfaces of its own while no VPN runs; those carry nothing but a link-local IPv6 address. */
 static int l_device_is_vpn_on(lua_State *L){
     int on = 0;
 #ifndef _WIN32
@@ -2927,6 +2924,7 @@ static int l_device_is_vpn_on(lua_State *L){
             if(!p->ifa_addr || !p->ifa_name) continue;
             int fam = p->ifa_addr->sa_family;
             if(fam!=AF_INET && fam!=AF_INET6) continue;       /* chỉ tính giao diện có địa chỉ IP */
+            if(fam==AF_INET6 && IN6_IS_ADDR_LINKLOCAL(&((struct sockaddr_in6*)(void*)p->ifa_addr)->sin6_addr)) continue;
             if(!(p->ifa_flags & IFF_UP)) continue;            /* phải đang UP */
             const char *n = p->ifa_name;
             if(strncmp(n,"utun",4)==0 || strncmp(n,"ipsec",5)==0 || strncmp(n,"ppp",3)==0 ||

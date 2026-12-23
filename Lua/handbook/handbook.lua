@@ -616,7 +616,6 @@ do
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end
   local level = device.battery_level function device.battery_level() local v = level() if not v or v < 0 then return nil, 'device.battery_level: iOS chưa cho biết mức pin' end return v end
   function device.front_orien() local v = P.device_num('interface_orientation') return v and math.tointeger(v) or 4 end                          -- hướng giao diện, không phải hướng cầm máy
-  local vpn = device.is_vpn_on function device.is_vpn_on() if vpn() then return true, 'Connected' end return false end                        -- UNVERIFIED: chữ mô tả; iOS chỉ cho thấy đường hầm đang hoạt động
   local flash = device.flash
   function device.flash_on() local ok, e = flash(true) if ok then return true end return false, e end
   function device.flash_off() local ok, e = flash(false) if ok then return true end return false, e end
@@ -1441,8 +1440,13 @@ do
   function device.forget_wifi(ssid) return done('wifi_forget', { ssid = str(ssid, 1, 'device.forget_wifi') }) end
   function device.wifi_info() local t, e = call('wifi_info') if not t then return nil, e end t.ok = nil return t end          -- iOS không cho biết hidden, password, channel
   function device.set_volume(v) v = tonumber(v) if not v or v ~= v then error('device.set_volume: cần số 0.0..1.0', 2) end return done('volume', { value = math.max(0, math.min(1, v)) }) end
-  -- Chỉ quản lý VPN do XtouchPR tạo; iOS không cho xem hay đổi VPN của ứng dụng khác hoặc của hệ thống.
-  local TEXT = { invalid = 'Không hợp lệ', disconnected = 'Chưa kết nối', connecting = 'Đang kết nối', connected = 'Đã kết nối', reasserting = 'Đang kết nối lại', disconnecting = 'Đang ngắt' }
+  -- Every VPN of the device, as in Settings (iOS/VpnControl.c). The texts are those of an English iPhone; the original's own are not known except '' for "off".
+  local TEXT = { invalid = 'Invalid', disconnected = 'Not Connected', connecting = 'Connecting', connected = 'Connected', reasserting = 'Reconnecting', disconnecting = 'Disconnecting' }
+  local tunnel = device.is_vpn_on                                                                    -- guess from the network interfaces, when iOS does not let us ask
+  function device.is_vpn_on()
+    local t = call('vpn_on') if t then if t.on then return true, TEXT[t.state] or t.state end return false, '' end
+    if tunnel() then return true, TEXT.connected end return false, ''
+  end
   vpnconf = {
     create = function(t)
       if type(t) ~= 'table' then return false, 'vpnconf.create: cần bảng cấu hình' end
@@ -1553,5 +1557,6 @@ do
     end
     return nil, 'app.png_data_for_bid: gói ứng dụng không có biểu tượng'
   end
-  function device.turn_on_vpn() return vpnconf.connect() end function device.turn_off_vpn() return vpnconf.disconnect() end      -- VPN created by this app
+  function device.turn_on_vpn() return vpnconf.connect() end
+  function device.turn_off_vpn() local ok, e = call('vpn_off') if ok then return true end return false, e end                                 -- whatever VPN runs; true when none does
 end
