@@ -43,7 +43,7 @@ int main(void){
         "local id=thread.register_event('ev', function() end)\n"
         "thread.unregister_event('ev')\n"
         "pcall(function() thread.kill(999999) end)\n"                        /* kill id không tồn tại */
-        "pcall(function() thread.kill(thread.current_id()) end)\n"           /* kill chính mình → không sập */
+        "do local after=false local t=thread.dispatch(function() thread.kill(thread.current_id()) after=true end) thread.wait(t) assert(not after) end\n"           /* a task that ends itself; in the script itself this ends the script, as in the original */
         "local t=thread.timer_start(1, function() end); thread.timer_stop(t); pcall(function() thread.timer_stop(t) end)\n" /* stop 2 lần */
         "for i=1,100 do thread.timer_start(0, function() end) end thread.run_loop(50)\n"  /* bão timer, bị chặn */
         /* ---- host features: nhánh degrade với tham số rác (weak NULL trên Linux) không được sập ---- */

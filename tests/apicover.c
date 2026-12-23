@@ -283,8 +283,8 @@ int main(void){
         "  assert(not pcall(require,'bad'))\n"
         "  local bc=string.dump(function() return 1 end)\n"
         "  assert(load(bc)()==1) local f,e=load(bc..' ') assert(f==nil and e:find('binary',1,true))\n"
-        "  assert(file.write(d..'/bc.out',bc)) local g,e2=loadfile(d..'/bc.out') assert(g==nil and e2:find('binary',1,true))\n"
-        "  assert(not pcall(dofile,d..'/bc.out'))\n"
+        "  assert(file.write(d..'/bc.out',bc)) assert(loadfile(d..'/bc.out')()==1 and dofile(d..'/bc.out')==1)\n"      /* what string.dump wrote comes back from a file, as in the original; anything else is refused */
+        "  file.write(d..'/bc.out',bc:sub(1,-2)..'x') local g,e2=loadfile(d..'/bc.out') assert(g==nil and e2:find('precompiled chunk',1,true) and not pcall(dofile,d..'/bc.out'))\n"
         "  assert(load('return x','c','t',{x=7})()==7 and load('return 1+1')()==2)\n"
         "  package.path=old\n"
         "  for _,f in ipairs({'mymod.lua','pkg/init.lua','bad.lua','bc.out'}) do file.remove(d..'/'..f) end end\n"

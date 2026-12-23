@@ -77,7 +77,7 @@ static void nhung_loi(int line, const char *kind, const char *op, const char *bo
     for(long at = total; at && !bad; at = at > total ? 1 : at == total + 1 ? 0 : at + BUOC > total + 1 ? total + 1 : at + BUOC){                 /* lượt đầu: không lỗi, chỉ đếm; rồi 1…total+1 */
         kho(now,sizeof now); moc_proc_set("loi",cu); moc_proc_queue_push("loi","a"); moc_proc_queue_push("loi","b"); for(int i=0;i<day;i++) moc_proc_queue_push("loi","z");
         int dem = at == 1L << 40;
-        g_allocs = 0; g_fail_at = at; char *r = moc_proc_api(kind, op, body, strlen(body), &st); g_fail_at = 0;
+        g_allocs = 0; g_fail_at = at == total + 1 ? at + 40 : at; char *r = moc_proc_api(kind, op, body, strlen(body), &st); g_fail_at = 0;     /* the last round must succeed: the number of allocations moves by a few with the seed of the hashes */
         if(dem) total = g_allocs;
         kho(now,sizeof now);
         if(strcmp(now, st == 200 ? after : before) || (st == 200 && !r)){ bad = 1; printf("FAIL %d: %s/%s hỏng ở lần cấp phát %ld/%ld -> %d nhưng kho: %s\n", line, kind, op, at, total, st, now); }

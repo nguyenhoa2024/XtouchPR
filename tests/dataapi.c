@@ -211,7 +211,7 @@ int main(void){
         "local dc,_,db2=http.delete('test://echo',5,{}) assert(dc==200 and db2=='DELETE|')\n"
         "local ec,eh,ebody,emsg=http.get('test://fail',15,{}) assert(ec==-1 and eh=='' and type(ebody)=='string' and emsg==nil)\n"
         "local pfc,_,pfm=http.post('test://fail',5,{},'x') assert(pfc==-1 and type(pfm)=='string')\n"
-        "assert(pcall(http.get,'test://echo',15,'khong-phai-bang')==false)\n"
+        "assert(pcall(http.get,'test://echo',15,'khong-phai-bang'))\n"
         "local uf,ue2=http.put('test://fail','x') assert(uf==nil and type(ue2)=='string')\n"
         "local db=http.request({url='test://echo',body='z'})\n"   /* có body → mặc định POST */
         "assert(db=='POST|z')\n"

@@ -412,10 +412,11 @@ do
     end
     for _, id in ipairs(ids(tasks)) do local t = tasks[id] if t and t0 >= t.wake then step(id, t) end end
   end
+  local function turn() pumping = true round() end
   local function pump()
     if pumping or off then return end
-    pumping = true local ok, e = pcall(round) pumping = false
-    if not ok then error(e, 0) end
+    local old, old_me = cur, me local ok, e = pcall(turn) pumping = false                -- the mark is set inside: without memory the call itself may fail
+    if not ok then cur, me = old, old_me error(e, 0) end                                -- step() may have been cut off in the middle (no memory)
   end
   local function idle() return next(tasks) == nil and next(timers) == nil and next(events) == nil end
   local function pause(limit)                                                          -- until the next thing to do, at most `limit`; a value pushed into a queue ends it
