@@ -3660,7 +3660,7 @@ static int l_image_load_file(lua_State *L){
     int w=0, h=0; unsigned char *rgba = NULL;
     char pm[MOC_PATH_MAX];
     if(moc_host_decode(moc_fs_readable(path,pm),limit,&w,&h,&rgba) || !rgba){
-        int there=access(path,F_OK)==0; lua_pushnil(L); lua_pushstring(L,there?"image.load_file: invalid image data.":"image.load_file: no such file or directory."); return 2;
+        int there=access(path,F_OK)==0; lua_pushnil(L); lua_pushstring(L,there?"image.load_file: invalid image file.":"image.load_file: no such file or directory."); return 2;
     }
     if(w<=0 || h<=0){ free(rgba); lua_pushnil(L); lua_pushstring(L,"image: kích thước ảnh không hợp lệ"); return 2; }
     size_t n = (size_t)w * (size_t)h * 4u;
@@ -7758,7 +7758,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring"); lua_pushcfunction(L, l_img_destroy); lua_setfield(L,-2,"__gc");
     lua_setfield(L,-2,"__index");
     lua_pushstring(L, "image_object"); lua_setfield(L,-2,"__name");
-    lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__metatable");        /* as matrix_dict: __gc cannot be called by hand, an image cannot be freed inside a C function */
+    lua_getfield(L,-1,"__index"); lua_setfield(L,-2,"__metatable");         /* scripts add methods to getmetatable(img); the real __gc stays out of reach, an image cannot be freed inside a C function */
     lua_pop(L,1);
 
     /* matrix_dict: module + metatable từ điển + bộ đệm GC (module dm gốc; lõi iOS/MatrixDict.c). */
