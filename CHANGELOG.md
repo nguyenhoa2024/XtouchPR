@@ -5,6 +5,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 ## [chưa phát hành] — sau 0.13
 
 - **Ô nhập trong trang web của script đặt trên ứng dụng khác gõ được chữ**: chạm vào ô thì hộp nhập của iOS hiện lên với bàn phím thật, chữ gõ xong vào đúng ô. Trước đây hộp không bao giờ hiện vì hệ thống không vẽ hộp cho tiến trình riêng của cửa sổ; nay ứng dụng chính hỏi thay.
+- **Trả bộ nhớ sau khi nhận chữ**: iOS giữ mô hình nhận chữ của từng ngôn ngữ, 50–110 MB mỗi cái, tới khi ứng dụng đóng. Nay ứng dụng trả lại 20 giây sau khi script kết thúc hoặc khi máy báo thiếu bộ nhớ (đo trên máy: 196 MB còn 41 MB; lần nhận chữ kế tiếp chậm hơn 0,2 giây).
 - Cú chạm đầu tiên trên trang web của script không còn bị kẹt ngón (trang bận lúc mở nên hệ thống bỏ mất sự kiện nhấc tay).
 
 ## 0.13 (build 12) — 2026-12-23

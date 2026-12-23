@@ -273,6 +273,9 @@ final class AutomationHost: ObservableObject {
                     self.lastError = text
                 }
                 self.release()
+                #if os(iOS)
+                VisionMemory.scriptEnded()
+                #endif
                 // script_end_hint của bản gốc: thông báo nổi khi script kết thúc (chỉ trong cửa sổ app).
                 if UserDefaults.standard.bool(forKey: "scriptEndHint") {
                     #if os(iOS)
