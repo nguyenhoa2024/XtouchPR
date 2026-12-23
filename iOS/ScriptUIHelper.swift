@@ -23,10 +23,10 @@ enum ScriptUIHelper {
             ScriptWeb.makeDialogs = { let d = ServicePageDialogs(); return (d, { d.close() }) }
             ScriptWeb.stopPressed = { send(["stop": true]) }
             ScriptWeb.opened = ServiceWeb.opened(_:)
+            ScriptWeb.provide = ServiceWeb.take
             ServiceKeyboard.watch()
         } else { failure = String(cString: why) }
-        CFRunLoopRun()
-        exit(3)
+        moc_ui_app_run()
     }
     private static var failure: String?
     static var launched = false                                              // UIKit has told the delegate
@@ -60,6 +60,7 @@ enum ScriptUIHelper {
         idle?.cancel(); idle = nil
         switch op {
         case "hello": hello(m["with"] as? [String: Any] ?? [:], reply)
+        case "warm": if m["web"] as? Bool == true { ServiceWeb.warm() }; reply.done()
         case "state": reply.done(state())
         case "clear": clear(m["run"] as? Int ?? Int.max); reply.done()
         case "close": closeBox(m["id"] as? String ?? ""); reply.done()
@@ -117,7 +118,7 @@ enum ScriptUIHelper {
     }
     private static func state() -> [String: Any] {
         ["pages": ScriptWeb.count, "boxes": boxes.count, "empty": ScriptOverlay.isEmpty, "touches": ServiceTouch.report(), "windows": ServiceWindows.own ? "layer" : "window", "screenshot": ServiceWindows.tested,
-         "keyboard": ServiceKeyboard.report, "launched": launched, "screen": [Double(UIScreen.main.bounds.width), Double(UIScreen.main.bounds.height)]]
+         "keyboard": ServiceKeyboard.report, "spare": ServiceWeb.spareState, "launched": launched, "screen": [Double(UIScreen.main.bounds.width), Double(UIScreen.main.bounds.height)]]
     }
 
     // ---------- dialogs ----------

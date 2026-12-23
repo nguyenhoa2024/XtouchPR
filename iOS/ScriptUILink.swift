@@ -51,6 +51,16 @@ enum ScriptUI {
     private static func kind(_ op: String) -> String { String(op.prefix { $0 != "_" }) }
     static func usable(_ op: String) -> Bool { locked { !off.contains("") && !off.contains(kind(op)) && failures < 3 } }
 
+    /// A script starts: when its text speaks of windows, the helper comes up beside it, with a page ready if it speaks of pages. The script does not wait. Nothing is said when it fails: the
+    /// first real window finds out by itself.
+    static func expect(_ code: String) {
+        func speaks(_ words: [String]) -> Bool { code.withCString { text in words.contains { strstr(text, $0) != nil } } }
+        let web = speaks(["webview"])
+        guard web || speaks(["dialog", "alert", "input_box"]), usable("") else { return }
+        _ = prepared
+        DispatchQueue.global(qos: .utility).async { _ = exchange(text(["op": "warm", "web": web, "run": 0]), 20, MOC_UI_AGAIN, { false }) }
+    }
+
     /// Asks the helper and waits. Never on the main thread. seconds 0: until it answers. `how`: MOC_UI_AGAIN starts it when needed, for something new; MOC_UI_IF_UP for something it shows.
     static func ask(_ op: String, _ body: [String: Any] = [:], seconds: Double = 10, how: Int = MOC_UI_AGAIN, stop: @escaping () -> Bool) throws -> [String: Any] {
         if how == MOC_UI_AGAIN, !usable(op) { throw Failure.unavailable }   // what it shows already stays its business

@@ -507,7 +507,7 @@ final class ScriptForm: UIViewController {
             f.addAction(UIAction { [weak self, weak f] _ in self?.changed(i, f?.text ?? "") }, for: .editingChanged)
             return [cell([l, f])]
         case "switch":
-            let s = UISwitch(), l = text(title, 16, ink)
+            let s = ScriptSwitch(), l = text(title, 16, ink)
             s.isOn = (values[i] as? NSNumber)?.boolValue ?? false; s.onTintColor = color("onTintColor", .systemGreen); s.thumbTintColor = color("thumbColor", .white)
             s.setContentHuggingPriority(.required, for: .horizontal)
             s.addAction(UIAction { [weak self, weak s] _ in self?.changed(i, s?.isOn ?? false) }, for: .valueChanged)
@@ -558,6 +558,24 @@ final class ScriptForm: UIViewController {
         }
     }
     static func plain(_ v: Double) -> String { v == v.rounded() && abs(v) < 1e15 ? String(Int64(v)) : String(format: "%.6g", v) }
+}
+
+/// A switch that has its new value as soon as the finger leaves. UIKit's own changes and tells it when the animation has ended: too late for a button that is tapped right after.
+private final class ScriptSwitch: UISwitch {
+    private let pad = UIControl()
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        pad.addAction(UIAction { [weak self] _ in self?.flip() }, for: .touchUpInside)
+        addSubview(pad)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        pad.frame = bounds; bringSubviewToFront(pad)
+        gestureRecognizers?.forEach { $0.isEnabled = false }               // only the pad listens
+    }
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? { super.hitTest(point, with: event) == nil ? nil : pad }
+    private func flip() { setOn(!isOn, animated: true); sendActions(for: .valueChanged) }
 }
 
 /// Forms on the screen by the name of their dialog. Main thread only.

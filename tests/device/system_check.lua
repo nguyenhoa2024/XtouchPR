@@ -41,6 +41,12 @@ end
 turn('assistive touch', 'assistive_touch_on', 'assistive_touch_off', 'is_assistive_touch_on') turn('reduce motion', 'reduce_motion_on', 'reduce_motion_off', 'is_reduce_motion_on') turn('slide transitions', 'reduce_motion_slide_on', 'reduce_motion_slide_off', 'is_reduce_motion_slide_on')
 turn('mute', 'mute_on', 'mute_off', 'is_mute_on') turn('auto brightness', 'auto_brightness_on', 'auto_brightness_off', 'is_auto_brightness_on') turn('rotation lock', 'lock_orien', 'unlock_orien', 'is_orien_locked')
 
+-- UIScreen does nothing while another application is in front.
+check('brightness while another application is in front', function(a, b, c) return a and b and c end, function()
+  app.run('com.apple.Preferences') sys.msleep(1500) local was = device.brightness() local other = was > 0.5 and was - 0.25 or was + 0.25
+  local ok, e = device.set_brightness(other) sys.msleep(300) local now = device.brightness() device.set_brightness(was) sys.msleep(300) local back = device.brightness() key.press('HOMEBUTTON') sys.msleep(500)
+  return ok == true, math.abs(now - other) < 0.05, math.abs(back - was) < 0.05, ('%.2f, asked %.2f, got %.2f, back %.2f %s'):format(was, other, now, back, e or '') end)
+
 check('device.scan_wifi', function(t) return #t > 0 and type(t[1].SSID) == 'string' end, device.scan_wifi, 10000) check('device.wifi_operation_info', function(t) return t.operating == false and t.operationError == '' end, device.wifi_operation_info)
 check('profile.list', is 'table', profile.list) check('profile.fetch unknown', function(v) return v == nil end, profile.fetch, 'none') check('vpnconf.list', is 'table', vpnconf.list)
 check('get_call_address', is 'string', get_call_address) check('clear.idfav read', is 'string', function() local v, e = clear.idfav('read') return v and 'read, not shown' or nil, e end)
