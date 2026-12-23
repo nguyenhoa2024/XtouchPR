@@ -52,9 +52,9 @@ enum Daemons {
         let jobs = answer["jobs"] as? [[String: Any]] ?? []
         return Set(jobs.filter { ($0["supervisor"] as? Int ?? 0) > 0 }.compactMap { $0["label"] as? String })
     }
+    private static func scripts(_ folder: String) -> [String] { ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".lua") && !$0.hasPrefix(".") }.sorted() }
     private static func start() {
-        let folder = home + "/daemons"
-        let files = ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).filter { $0.hasSuffix(".lua") && !$0.hasPrefix(".") }.sorted()
+        let folder = home + "/daemons", files = scripts(folder)
         guard !files.isEmpty, let up = running() else { return }
         for f in files {
             let path = real(folder + "/" + f), name = label(path)
@@ -63,8 +63,8 @@ enum Daemons {
         }
     }
     private static func stop() {
-        let prefix = label(home + "/daemons") + "%2F"
-        for name in running() ?? [] where name.hasPrefix(prefix) {
+        let folder = home + "/daemons", prefix = label(folder) + "%2F", known = Set(scripts(folder).map { label(real(folder + "/" + $0)) })
+        for name in running() ?? [] where name.hasPrefix(prefix) || known.contains(name) {
             var answer: [String: Any] = [:]
             if let why = ask("job_remove", ["label": name], &answer) { AutomationHost.shared.appendLog("⚠︎ daemons: " + why) }
         }
