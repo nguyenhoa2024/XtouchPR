@@ -658,7 +658,7 @@ static void enterblock (FuncState *fs, BlockCnt *bl, lu_byte isloop) {
 static l_noret undefgoto (LexState *ls, Labeldesc *gt) {
   const char *msg;
   if (eqstr(gt->name, luaS_newliteral(ls->L, "break"))) {
-    msg = "break outside loop at line %d";
+    msg = "<break> at line %d not inside a loop";  /* XtouchPR: the words of Lua 5.3 */
     msg = luaO_pushfstring(ls->L, msg, gt->line);
   }
   else {

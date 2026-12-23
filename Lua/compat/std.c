@@ -9,8 +9,8 @@
 #include "extlibs/extlibs.h"
 
 /* ---------- strings ---------- */
-static int trim_(lua_State *L, int how) {
-    size_t n, i = 0; const char *s = luaL_checklstring(L, 1, &n);
+static int trim_(lua_State *L, int how) {                     /* as in the original, a NUL ends the text */
+    const char *s = luaL_checkstring(L, 1); size_t n = strlen(s), i = 0;
     if (how & 1) while (i < n && isspace((unsigned char)s[i])) i++;
     if (how & 2) while (n > i && isspace((unsigned char)s[n - 1])) n--;
     lua_pushlstring(L, s + i, n - i); return 1;
@@ -18,7 +18,7 @@ static int trim_(lua_State *L, int how) {
 static int l_trim(lua_State *L) { return trim_(L, 3); }
 static int l_ltrim(lua_State *L) { return trim_(L, 1); }
 static int l_rtrim(lua_State *L) { return trim_(L, 2); }
-static int l_atrim(lua_State *L) { size_t n; const char *s = luaL_checklstring(L, 1, &n); luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n), *w = o; for (size_t i = 0; i < n; i++) if (!isspace((unsigned char)s[i])) *w++ = s[i]; luaL_pushresultsize(&b, (size_t)(w - o)); return 1; }
+static int l_atrim(lua_State *L) { const char *s = luaL_checkstring(L, 1); size_t n = strlen(s); luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n), *w = o; for (size_t i = 0; i < n; i++) if (!isspace((unsigned char)s[i])) *w++ = s[i]; luaL_pushresultsize(&b, (size_t)(w - o)); return 1; }
 static const char *find(const char *s, size_t n, const char *p, size_t k) {
     if (k == 1) return memchr(s, *p, n);
     while (n >= k) { const char *q = memchr(s, *p, n - k + 1); if (!q) return NULL; if (!memcmp(q, p, k)) return q; n -= (size_t)(q + 1 - s); s = q + 1; }
@@ -37,9 +37,9 @@ static int l_split(lua_State *L) {
 }
 static int hexval(int c) { return c >= '0' && c <= '9' ? c - '0' : (c |= 32) >= 'a' && c <= 'f' ? c - 'a' + 10 : -1; }
 static int l_from_hex(lua_State *L) {
-    size_t n; const char *s = luaL_checklstring(L, 1, &n); if (n % 2) { lua_pushnil(L); lua_pushliteral(L, "length error"); return 2; }
+    const char *s = luaL_checkstring(L, 1); size_t n = strlen(s); if (n % 2) { lua_pushnil(L); lua_pushliteral(L, "length error"); return 2; }
     luaL_Buffer b; char *o = luaL_buffinitsize(L, &b, n / 2 + 1);
-    for (size_t i = 0; i < n; i += 2) { int a = hexval(s[i]), c = hexval(s[i + 1]); if (a < 0 || c < 0) { size_t at = a < 0 ? i : i + 1; lua_pushnil(L); lua_pushfstring(L, "invalid hex character `%c` at position %I", s[at], (LUAI_UACINT)(at + 1)); return 2; } o[i / 2] = (char)(a << 4 | c); }
+    for (size_t i = 0; i < n; i += 2) { int a = hexval(s[i]), c = hexval(s[i + 1]); if (a < 0 || c < 0) { unsigned char bad = (unsigned char)s[a < 0 ? i : i + 1]; char q[8]; snprintf(q, sizeof q, isprint(bad) ? "%c" : "\\x%02x", bad); lua_pushnil(L); lua_pushfstring(L, "invalid hex character `%s` at position %I", q, (LUAI_UACINT)(i + 1)); return 2; } o[i / 2] = (char)(a << 4 | c); }
     luaL_pushresultsize(&b, n / 2); return 1;
 }
 static int l_to_hex(lua_State *L) {

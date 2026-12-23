@@ -19,8 +19,18 @@ local function matches(kind, v)
   end
 end
 local function got(kind, n, v) if n == 0 then return 'no value' end if kind:find('integer') and mtype(v) == 'float' then return 'float' end return type(v) end
-local function where(n, name, fn) return 'bad argument #' .. tostring(n) .. (name and '(' .. name .. ')' or '') .. " to '" .. (fn or '?') .. "'" end
+-- The function is named as the calling line names it ("field 'decode'", "local 'f'", "method 'pad_start'"), with its full name where there is no such line (pcall(f, …), return f(…)).
+local getinfo = debug.getinfo
+local function where(n, name, fn, level)
+  local at = level and getinfo(level + 1, 'n') local as = at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'" .. (fn or '?') .. "'"
+  return 'bad argument #' .. tostring(n) .. (name and '(' .. name .. ')' or '') .. ' to ' .. as
+end
 local function check(n, name, fn, kind, ...)
+  local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
+  if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
+  error(where(n, name, fn, 2) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 3)
+end
+local function check_named(n, name, fn, kind, ...)                       -- from inside another function: the full name, no position
   local v = (...) local ok, x = matches(kind, v) local count = select('#', ...)
   if ok and not (count == 0 and v == nil and not kind:find('opt', 1, true)) then return x end
   error(where(n, name, fn) .. ' (' .. kind .. ' expected, got ' .. got(kind, count, v) .. ')', 0)
@@ -34,53 +44,63 @@ local function guard(fn, spec, f)
     return f(unpack(a, 1, n > k and n or k))
   end
 end
-local function cbad(i, fn, want, n, v) error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, fn, want, n < i and 'no value' or type(v)), 3) end      -- the wording of a C function
+local function cbad(i, fn, want, n, v)                                   -- the wording of a C function: 'md5' in a line of Lua, 'string.md5' from pcall(string.md5)
+  local at = getinfo(2, 'n') local name = at and at.name if name and at.namewhat == 'method' then i, n = i - 1, n - 1 if i == 0 then error(("calling '%s' on bad self (%s expected, got %s)"):format(name, want, type(v)), 3) end end
+  error(("bad argument #%d to '%s' (%s expected, got %s)"):format(i, name or fn, want, n < i and 'no value' or type(v)), 3)
+end
 
 -- ---------- string ----------
 do
   string.trim, string.ltrim, string.rtrim, string.atrim, string.split, string.explode = N.trim, N.ltrim, N.rtrim, N.atrim, N.split, N.split
   string.from_hex, string.fromhex, string.to_hex, string.tohex = N.from_hex, N.from_hex, N.to_hex, N.to_hex
   string.deflate, string.inflate, string.lzma, string.unlzma, string.crc32 = N.deflate, N.inflate, N.lzma, N.unlzma, N.crc32
-  string.base64 = function(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'base64', 'string', select('#', ...), s) end return string.base64_encode(s) end
-  string.aes128 = function(data, key, decrypt) if decrypt then return string.aes128_decrypt(data, key) end return string.aes128_encrypt(data, key) end          -- third argument: decrypt
-  string.qr_encode = utils.qr_encode
-  local compare = string.compare_version
-  string.compare_version = function(...) local a, b = ... local n = select('#', ...) if type(a) ~= 'string' and type(a) ~= 'number' then cbad(1, 'compare_version', 'string', n, a) end if type(b) ~= 'string' and type(b) ~= 'number' then cbad(2, 'compare_version', 'string', n, b) end return compare(tostring(a), tostring(b)) end
-  local unhex = utils.hex_decode
-  for _, h in ipairs { 'md5', 'sha1', 'sha256' } do
-    local hex, name = utils[h], h .. 'b'
-    if not string[h] then string[h] = function(s) return hex(check(1, nil, nil, 'string', s)) end end
-    string[name] = function(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, name, 'string', select('#', ...), s) end return unhex(hex(s)) end
-  end
-  for _, h in ipairs { 'sha1', 'sha256' } do
-    local name, hmac = 'hmac_' .. h .. 'b', crypto.hmac
-    string['hmac_' .. h] = function(data, key) data = check(1, nil, nil, 'string', data) return hmac(h, check(2, nil, nil, 'string', key), data) end
-    string[name] = function(...) local d, k = ... local n = select('#', ...)
-      if type(d) ~= 'string' and type(d) ~= 'number' then cbad(1, name, 'string', n, d) end if type(k) ~= 'string' and type(k) ~= 'number' then cbad(2, name, 'string', n, k) end
-      return unhex(hmac(h, tostring(k), tostring(d)))
+  -- (text[, …]) with the C wording: "bad argument #1 to 'string.md5' (string expected, got no value)"; numbers count as text
+  local function cfn(name, k, f, as)
+    name = as or 'string.' .. name
+    return function(...)
+      local a, b, c = ... local n = as == '?' and k or select('#', ...)
+      if type(a) ~= 'string' then if type(a) ~= 'number' then cbad(1, name, 'string', n, a) end a = tostring(a) end
+      if k > 1 and type(b) ~= 'string' then if type(b) ~= 'number' then cbad(2, name, 'string', n, b) end b = tostring(b) end
+      return f(a, b, c)
     end
   end
+  local b64, unb64, unhex = string.base64_encode, string.base64_decode, utils.hex_decode
+  string.base64_encode, string.base64_decode = cfn('base64_encode', 1, function(s) return b64(s) end), cfn('base64_decode', 1, function(s) return unb64(s) end)
+  string.base64 = cfn('base64', 1, function(s, decode) if decode then return unb64(s) end return b64(s) end)                 -- second argument: decode
+  string.aes128 = cfn('aes128', 2, function(s, k, decrypt) return string[decrypt and 'aes128_decrypt' or 'aes128_encrypt'](s, k) end)          -- third argument: decrypt
+  local qr = utils.qr_encode string.qr_encode = function(...)
+    local s, o = ... local n = select('#', ...) if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'string.qr_encode', 'string', n, s) end
+    if s == '' or tostring(s):find('\0', 1, true) then error("bad argument #1 to 'string.qr_encode' (length > 0 and zero terminated string expected)", 2) end
+    if o ~= nil and type(o) ~= 'table' then cbad(2, 'string.qr_encode', 'table', n, o) end return qr(...)
+  end
+  utils.qr_encode = string.qr_encode
+  local compare = string.compare_version string.compare_version = cfn('compare_version', 2, function(a, b) return compare(a, b) end)
+  for _, h in ipairs { 'md5', 'sha1', 'sha256' } do
+    local hex = utils[h] string[h] = cfn(h, 1, function(s) return hex(s) end, h == 'md5' and 'md5String' or h == 'sha256' and '?' or nil) string[h .. 'b'] = cfn(h .. 'b', 1, function(s) return unhex(hex(s)) end)
+  end
+  for _, h in ipairs { 'sha1', 'sha256' } do
+    local name, hmac = 'hmac_' .. h, crypto.hmac
+    string[name] = cfn(name, 2, function(data, key) return hmac(h, key, data) end, '?') string[name .. 'b'] = cfn(name .. 'b', 2, function(data, key) return unhex(hmac(h, key, data)) end)
+  end
   local function pad(fn, left)
-    return guard(fn, { { 'src', 'string' }, { 'length', 'integer' }, { 'pad', 'opt.string' } }, function(s, n, ch)
+    return guard(fn, { { 'src', 'string' }, { 'length', 'integer' }, { 'chars', 'opt.string' } }, function(s, n, ch)
       ch = ch or ' ' local need = n - #s if need <= 0 or ch == '' then return s end
       if n > 64 * 1024 * 1024 then error('resulting string too large', 0) end
       local fill = ch:rep(need // #ch + 1):sub(1, need) return left and fill .. s or s .. fill
     end)
   end
-  string.lpad, string.rpad, string.pad_start, string.pad_end = pad('string.lpad', true), pad('string.rpad', false), pad('string.pad_start', true), pad('string.pad_end', false)
-  string.starts_with = guard('string.starts_with', { { 'src', 'string' }, { 'prefix', 'string' }, { 'pos', 'opt.integer' } }, function(s, p, i) if not i or i < 1 then i = 1 end return s:sub(i, i + #p - 1) == p end)
+  string.pad_start, string.pad_end = pad('string.pad_start', true), pad('string.pad_end', false) string.lpad, string.rpad = string.pad_start, string.pad_end
+  string.starts_with = guard('string.starts_with', { { 'src', 'string' }, { 'prefix', 'string' }, { 'position', 'opt.integer' } }, function(s, p, i) if not i or i < 1 then i = 1 end return s:sub(i, i + #p - 1) == p end)
   string.ends_with = guard('string.ends_with', { { 'src', 'string' }, { 'suffix', 'string' }, { 'length', 'opt.integer' } }, function(s, p, n) if n then s = s:sub(1, n > 0 and n or 0) end return p == '' or s:sub(-#p) == p end)
   string.starts, string.ends = string.starts_with, string.ends_with
   string.strip_utf8_bom = guard('string.strip_utf8_bom', { { 'src', 'string' } }, function(s) return s:sub(1, 3) == '\xEF\xBB\xBF' and s:sub(4) or s end)
   for _, n in ipairs { 'encode_uri', 'encode_uri_component' } do string[n] = guard('string.encoder', { { 'src', 'string' } }, string[n]) end
-  for _, n in ipairs { 'decode_uri', 'decode_uri_component' } do string[n] = guard('string.decoder', { { 'src', 'string' } }, string[n]) end
-  local random = string.random
-  string.random = function(...)
-    if select('#', ...) == 0 then error("bad argument #1(src) to field 'random' (string expected, got no value)", 2) end
-    local pool, n, width = ... pool = check(1, 'src', 'string.random', 'string', pool)
+  for _, n in ipairs { 'decode_uri', 'decode_uri_component' } do string[n] = guard('string.' .. n, { { 'src', 'string' } }, string[n]) end
+  local random, SRC, COUNT, LEN = string.random, { 'src', 'string' }, { 'char_count', 'opt.integer' }, { 'char_len', 'opt.integer' }
+  string.random = guard('string.random', { SRC, COUNT, LEN }, function(pool, n, width)
     if pool == '' then error("bad argument #1 to 'string.random' (non-empty string expected, got '')", 0) end
     return random(pool, n, width)
-  end
+  end)
 end
 
 -- ---------- numbers: what Lua 5.3 did ----------
@@ -88,10 +108,12 @@ math.atan2 = math.atan                                                   -- (y [
 
 -- ---------- json: lua-cjson of OpenResty, as in the original ----------
 do
-  local old_decode, new = json.decode, N.cjson_safe
-  local safe, pretty = new(), nil
+  local old_decode = json.decode
+  local function open(make)                                              -- every instance keeps `[]` an array, as in the original
+    return function() local c = make() local new = c.new c.decode_array_with_array_mt(true) c.new = function() local x = new() x.decode_array_with_array_mt(true) return x end return c end
+  end
+  local new = open(N.cjson_safe) local safe, pretty = new(), nil
   local encode, decode, null = safe.encode, safe.decode, safe.null
-  safe.decode_array_with_array_mt(true)
   for k, v in next, safe do json[k] = v end
   -- (value) as the original. XtouchPR's older second argument (true or a width: indented text) is still accepted.
   function json.encode(...)
@@ -105,7 +127,7 @@ do
     if select(2, ...) == false then return old_decode(s, false) end return decode(s)
   end
   json.EMPTY_ARRAY, json.EMPTY_OBJECT = setmetatable({}, json.empty_array_mt), {}                                          -- names of older XtouchPR scripts
-  package.preload.cjson, package.preload['cjson.safe'] = N.cjson, N.cjson_safe
+  package.preload.cjson, package.preload['cjson.safe'] = open(N.cjson), new
   package.preload.json = function() return json end
 end
 
@@ -152,7 +174,7 @@ do
   def('remove', { PATH }, remove) def('mkdir_p', { PATH }, file.mkdir_p)
   local path = file.path
   local function pfn(name, cname, k, f)                                  -- string functions with the C wording and the original's edge cases
-    path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then error(("bad argument #%d to '%s' (string expected, got %s)"):format(i, cname, select('#', ...) < i and 'no value' or type(v)), 0) end end return f(a[1], a[2]) end
+    path[name] = function(...) local a = { ... } for i = 1, k do local v = a[i] if type(v) == 'number' then a[i] = tostring(v) elseif type(v) ~= 'string' then cbad(i, cname, 'string', select('#', ...), v) end end return f(a[1], a[2]) end
     return path[name]
   end
   local comps, last, up, ext, normal, resolve = path.components, path.last_component, path.remove_last_component, path.extension, path.normalize, path.resolve_symlinks
@@ -160,7 +182,7 @@ do
   local function home(p) if p == '~' or p:sub(1, 2) == '~/' then return '/var/mobile' .. p:sub(2) end return p end
   path_components = pfn('components', 'path_components', 1, function(p) if p == '' then return {} end local t = comps(p) if #p > 1 and p:sub(-1) == '/' then t[#t + 1] = '/' end return t end)
   path_last_component = pfn('last_component', 'path_last_component', 1, function(p) return p == '' and '' or last(p) end)
-  path_remove_last_component = pfn('remove_last_component', 'path_by_deleting_last_path_component', 1, function(p) return p == '' and '' or up(p) end)
+  path_remove_last_component = pfn('remove_last_component', 'path_remove_last_component', 1, function(p) return p == '' and '' or up(p) end)
   path_by_deleting_last_path_component = path_remove_last_component
   local function clean(e) return e:find('[ /]') and '' or e end          -- NSString takes no extension with a space in it
   path_extension = pfn('extension', 'path_extension', 1, function(p) return p == '' and '' or clean(ext(p)) end)
@@ -297,7 +319,7 @@ end
 
 -- ---------- modules read on first use ----------
 local extra
-local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
+local function more() extra = extra or N.part('extra')(P, N, { check = check_named, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
 for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa' } do package.preload[n] = function() return more()[n] end end
 package.preload.no_os_execute = function() return { rm_rf = function(...) return sys.rm_rf(...) end } end                     -- named in the FAQ (roothide): deleting without a shell
 package.preload.zlib = N.zlib

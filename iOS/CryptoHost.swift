@@ -49,32 +49,7 @@ func moc_host_gcm(_ op: Int32, _ key: UnsafePointer<UInt8>?, _ k: Int,
 }
 
 // CBC envelope = IV || ciphertext. Caller authenticates the envelope separately.
-/// string.aes128_encrypt/decrypt — AES-128 ECB + PKCS7 (CommonCrypto). key16: đúng 16 byte (C đã đệm/cắt).
-/// out phải >= n + 16 (mã hoá). Chế độ ECB khớp bản gốc: CHƯA XÁC MINH.
-@_cdecl("moc_host_aes128_ecb")
-func moc_host_aes128_ecb(_ encrypt: Int32, _ key16: UnsafePointer<UInt8>?, _ input: UnsafePointer<UInt8>?, _ n: Int,
-                         _ output: UnsafeMutablePointer<UInt8>?, _ capacity: Int,
-                         _ written: UnsafeMutablePointer<Int>?) -> Int32 {
-    #if os(iOS)
-    guard let key16, let output, let written, n >= 0, n <= 67_108_864, input != nil || n == 0 else { return 1 }
-    if encrypt == 0 && (n == 0 || n % 16 != 0) { return 1 }
-    guard capacity >= n + 16 else { return 1 }
-    var moved = 0
-    let empty: [UInt8] = [0]
-    let status = empty.withUnsafeBufferPointer { e -> CCCryptorStatus in
-        CCCrypt(CCOperation(encrypt != 0 ? kCCEncrypt : kCCDecrypt), CCAlgorithm(kCCAlgorithmAES),
-                CCOptions(kCCOptionPKCS7Padding | kCCOptionECBMode), key16, kCCKeySizeAES128, nil,
-                input.map(UnsafeRawPointer.init) ?? UnsafeRawPointer(e.baseAddress!), n, output, capacity, &moved)
-    }
-    guard status == kCCSuccess, moved <= capacity else { return 1 }
-    written.pointee = moved
-    return 0
-    #else
-    return 1
-    #endif
-}
-
-/// openssl.cipher (Lua/extlibs/extlibs.c) — khối AES thô: ECB, không đệm, khoá 16/24/32 byte, n chia hết cho 16.
+/// string.aes128_encrypt/decrypt (iOS/AutoBridge.c), openssl.cipher (Lua/extlibs/extlibs.c) — khối AES thô: ECB, không đệm, khoá 16/24/32 byte, n chia hết cho 16.
 /// out >= n byte; input và output được phép trùng nhau. 0 = xong.
 @_cdecl("moc_host_aes_ecb")
 func moc_host_aes_ecb(_ encrypt: Int32, _ key: UnsafePointer<UInt8>?, _ keyLen: Int, _ input: UnsafePointer<UInt8>?, _ n: Int,

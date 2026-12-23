@@ -1,8 +1,12 @@
 -- Hàm có trong handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22) mà engine chưa có. Mã tự viết theo mô tả hàm; điểm tài liệu không nói rõ
 -- ghi UNVERIFIED và liệt kê ở docs/HANDBOOK-PARITY.md. Nạp sau PRELUDE; `P` = các hàm native nội bộ (không lộ cho script).
 local P = ...
-local function str(v, i, fn) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then error(('%s: đối số %d phải là chuỗi'):format(fn, i), 3) end return v end
-local function int(v, i, fn) local n = math.tointeger(tonumber(v)) if not n then error(('%s: đối số %d phải là số nguyên'):format(fn, i), 3) end return n end
+-- Wrong arguments in the words of a C function: "bad argument #1 to 'date_to_format' (string expected, got nil)"; the full name when the caller is not a Lua line (pcall(f, …)).
+local getinfo = debug.getinfo
+local function bad(i, fn, text, level) local at = getinfo(level + 1, 'l') error(("bad argument #%d to '%s' (%s)"):format(i, at and at.currentline > 0 and fn:match('[^%.:]*$') or fn, text), level + 1) end
+local function str(v, i, fn) if type(v) == 'number' then v = tostring(v) end if type(v) ~= 'string' then bad(i, fn, 'string expected, got ' .. type(v), 3) end return v end
+local function num(v, i, fn) local n = tonumber(v) if not n or type(v) == 'boolean' then bad(i, fn, 'number expected, got ' .. type(v), 3) end return n end
+local function int(v, i, fn) local n = tonumber(v) if not n then bad(i, fn, 'number expected, got ' .. type(v), 3) end n = math.tointeger(n) if not n then bad(i, fn, 'number has no integer representation', 3) end return n end
 local function add(ns, name, fn) if ns[name] == nil then ns[name] = fn end end
 
 -- ---------- string ----------
@@ -49,15 +53,14 @@ end
 
 -- ---------- table ----------
 -- The text of the original: "{ -- table: 0x…", one tab for each level, a table met before and functions as quoted names. options: a table = all in one line without the comment.
--- Numbers that `tostring` would shorten are written in full, so that table.load_string gives back the same value.
+-- Numbers as `tostring` writes them (14 digits).
 function table.deep_dump(t, options)
   if type(t) ~= 'table' then error(("bad argument #1 to field 'deep_dump' (table expected, got %s)"):format(math.type(t) or type(t)), 2) end
   if options ~= nil and type(options) ~= 'boolean' and type(options) ~= 'table' then error(("bad argument #2options to field 'deep_dump' (opt.boolean.table expected, got %s)"):format(math.type(options) or type(options)), 2) end
   local line = type(options) == 'table' local nl, seen, out = line and '' or '\n', {}, {}
   local function num(v) if math.type(v) == 'integer' then return v == math.mininteger and '-9223372036854775807-1' or tostring(v) end
-    if v ~= v then return '0/0' elseif v == math.huge then return '1e999' elseif v == -math.huge then return '-1e999' end
-    local s = ('%.14g'):format(v) if tonumber(s) ~= v then s = ('%.17g'):format(v) end return s:find('[%.eE]') and s or s .. '.0' end
-  local function plain(v) local k = type(v) if k == 'number' then return num(v) elseif k == 'boolean' then return tostring(v) end return ('%q'):format(k == 'string' and v or tostring(v)) end
+    if v ~= v then return '0/0' elseif v == math.huge then return '1/0' elseif v == -math.huge then return '-1/0' end return tostring(v) end
+  local function plain(v) local k = type(v) if k == 'number' then return num(v) elseif k == 'boolean' then return tostring(v) elseif v == json.null then return 'json.null' end if k == 'string' and not utf8.len(v) then return '"' .. v:gsub('.', function(c) return ('\\x%02x'):format(c:byte()) end) .. '"' end return ('%q'):format(k == 'string' and v or tostring(v)) end
   local function put(v, d)
     if type(v) ~= 'table' or seen[v] or d > 150 then out[#out + 1] = plain(v) return end
     seen[v] = true out[#out + 1] = line and '{' or '{ -- ' .. (tostring(v):match('^table: ') and tostring(v) or 'table') .. '\n'
@@ -74,11 +77,26 @@ do
   local function shown(...) local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n)) end
   function sys.log(...) for i = 1, select('#', ...) do if type((select(i, ...))) == 'table' then return shown(...) end end return log(...) end      -- plain values: no memory of its own
 end
--- An expression of Lua, worked out with nothing around it: no function of the engine can be reached. Error: nil, reason.
-function table.load_string(s)
-  if type(s) ~= 'string' then return nil, 'table.load_string: cần chuỗi' end
-  local f, e = load('return ' .. s:gsub('^%s*return%f[^%w_]', '', 1), 'table.load_string', 't', {}) if not f then return nil, e end
-  local ok, v = pcall(f) if not ok then return nil, v end return v
+-- Expressions of Lua, worked out with `tostring` and json.null only. Any other global is a stand-in that cannot be called or indexed; those in the result give way to the globals themselves: {a = print} holds the function.
+do
+  local tostring, json_null, globals = tostring, json.null, _G
+  function table.load_string(...)
+    local s = ... if type(s) == 'number' then s = tostring(s) end if type(s) ~= 'string' then bad(1, 'table.load_string', 'string expected, got ' .. (select('#', ...) == 0 and 'no value' or type(s)), 2) end
+    local stand, seen, look = {}, {}, {} local env = setmetatable({ tostring = tostring, json = setmetatable({ null = json_null }, { __index = function() end }) }, look) stand[env.json] = 'json'
+    look.__index = function(_, k)
+      if globals[k] == nil then return nil end
+      local t = setmetatable({}, { __index = function() error(("attempt to index a nil value (global '%s')"):format(k), 2) end, __call = function() error(("attempt to call a nil value (global '%s')"):format(k), 2) end })
+      stand[t] = k return t
+    end
+    local f, e = load('return ' .. string.strip_utf8_bom(s):gsub('^%s*return%f[^%w_]', '', 1), 'table.load_string', 't', env) if not f then return nil, e end
+    local r = table.pack(pcall(f)) if not r[1] then return nil, r[2] end
+    look.__index = globals                                               -- functions made by the text see the globals later
+    local function real(v) if stand[v] then return globals[stand[v]] end if type(v) == 'table' and v ~= globals and not seen[v] and getmetatable(v) == nil then seen[v] = true
+      local hit for k, x in next, v do if type(k) == 'table' or type(x) == 'table' then hit = true break end end
+      if hit then local o = {} for k, x in next, v do o[#o + 1] = { k, x } end for _, q in ipairs(o) do local k, x = real(q[1]), real(q[2]) if k ~= q[1] then v[q[1]] = nil end if k ~= nil then v[k] = x end end end end return v end
+    for i = 2, r.n do r[i] = real(r[i]) end
+    return table.unpack(r, 2, r.n)
+  end
 end
 
 -- ---------- file.path (chỉ xử lý chuỗi) ----------
@@ -870,30 +888,58 @@ local function openstep_write(v)
   put(v, '', 1) return table.concat(out) .. '\n'
 end
 local function known(s) return s:sub(1, 8) == 'bplist00' or s:match('^%s*<[%?!%a]') or s:match('^\xEF\xBB\xBF%s*<[%?!%a]') end
--- Như tài liệu: kiểu không thông dụng (ngày, dữ liệu nhị phân, UID) bị bỏ qua khi đọc thành bảng; plist.data_convert thì giữ đủ.
+-- What the original gives and takes: a date is the string "Date<|:|>2024-01-02T03:04:05.000Z", data its bytes; a UID is left out. plist.data_convert keeps every type.
+local DATE = '^Date<|:|>(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d)%.?%d*Z$'
 local function plain(v)
-  if type(v) ~= 'table' then return v end if plist.is_wrapped(v) then return nil end
+  if type(v) ~= 'table' then return v end
+  if plist.is_wrapped(v) then
+    if v.tag == 'data' then return v.val elseif v.tag ~= 'date' then return nil end
+    if type(v.val) == 'string' then return 'Date<|:|>' .. v.val:gsub('Z$', '') .. '.000Z' end
+    local ms = math.floor(v.val * 1000 + 0.5) return ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', ms // 1000 + 978307200), ms % 1000)
+  end
   if #v > 0 or getmetatable(v) == plist.array_mt then local o = {} for i = 1, #v do local x = plain(v[i]) if x ~= nil then o[#o + 1] = x end end return setmetatable(o, plist.array_mt) end       -- mảng rỗng vẫn là mảng khi ghi lại
   local o = {} for k, x in pairs(v) do o[k] = plain(x) end return o
 end
+-- A Lua table as the original writes it: only whole numbers from 1 as keys = an array of its items up to the length, holes left out; other keys become text; functions and threads are left out;
+-- 3.0 is an integer; text that is not UTF-8, or that XML cannot hold, is data.
+local function forwrite(v, seen)
+  local k = type(v)
+  if k == 'string' then local d = v:match(DATE) if d then return plist.date(d .. 'Z') end if not utf8.len(v) or seen.xml and (v:find('[\1-\8\11\12\14-\31]') or v:find('\xEF\xBF[\xBE\xBF]')) then return plist.data(v) end return (v:gsub('%z', ' ')) end
+  if k == 'number' then return math.type(v) == 'float' and math.tointeger(v) or v elseif k == 'boolean' then return v elseif k == 'function' or k == 'thread' or k == 'nil' then return nil end
+  if k ~= 'table' then error('plist: ' .. k, 0) end
+  if plist.is_wrapped(v) then return v end if seen[v] then error('plist: cycle', 0) end seen[v] = true
+  local o, list = {}, next(v) ~= nil or getmetatable(v) == plist.array_mt or getmetatable(v) == json.array_mt
+  for q in next, v do if math.type(q) ~= 'integer' or q < 1 then list = false break end end
+  if list then for i = 1, #v do local x = forwrite(rawget(v, i), seen) if x ~= nil then o[#o + 1] = x end end setmetatable(o, plist.array_mt)
+  else for q, x in next, v do o[type(q) == 'boolean' and (q and '1' or '0') or tostring(q)] = forwrite(x, seen) end end
+  seen[v] = nil return o
+end
 local function plist_read(s, typed)
   if type(s) ~= 'string' then return nil end
-  local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) end
+  local ok, v local bare = string.strip_utf8_bom(s) if known(s) then ok, v = pcall(plist.decode, bare, { typed = true }) else ok, v = pcall(openstep_read, bare) if not ok and bare:find('=.*;') then ok, v = pcall(openstep_read, '{' .. bare .. '}') end end          -- a = b; without braces: a strings file
   if not ok then return nil end if typed then return v end return plain(v)
 end
-local function plist_format(f, fn) f = f == nil and 'xml' or type(f) == 'string' and f:lower() if f ~= 'xml' and f ~= 'binary' and f ~= 'openstep' then error(fn .. ': định dạng phải là "XML", "binary" hoặc "openstep"', 3) end return f end
+local function plist_format(f, fn) if f ~= nil and type(f) ~= 'string' and type(f) ~= 'number' then bad(2, fn, 'string expected, got ' .. type(f), 3) end local o = tostring(f or 'xml'):lower() if o ~= 'xml' and o ~= 'binary' and o ~= 'openstep' then bad(2, fn, ("invalid option '%s'"):format(f), 3) end return o end
 local function plist_write(v, f)
   local ok, s
+  ok, v = pcall(forwrite, v, { xml = f == 'xml' }) if not ok then return nil end
   if f == 'xml' then ok, s = pcall(plist.encode, v) elseif f == 'binary' then ok, s = pcall(plist.encode_binary, v) else ok, s = pcall(openstep_write, v) end
   if ok and type(s) == 'string' then return s end return nil
 end
-add(plist, 'load', function(s) local v = plist_read(s) if type(v) == 'table' then return v end return nil end)
+do local strict = plist.write                                              -- the same rules as plist.dump; what cannot be written: nil, reason
+  function plist.write(p, t, f)
+    p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
+    local s = plist_write(t, plist_format(f, 'plist.write')) if not s then return strict(p, t, f) end
+    local ok, e = file.write(p, s) if ok then return true end return nil, e or 'plist.write: failed'
+  end
+end
+add(plist, 'load', function(s) str(s, 1, 'plist.load') local v = plist_read(s) if type(v) == 'table' then return v end return nil end)
 function plist.read(p, opts)                                                            -- mọi dạng: XML, nhị phân, OpenStep; { typed = true }: giữ kiểu ngày/dữ liệu (phần mở rộng)
   local s, e = file.read(str(p, 1, 'plist.read')) if not s then return nil, e and e:find('No such file', 1, true) and 'plist.read: file not found.' or e end
   local v = plist_read(s, type(opts) == 'table' and opts.typed == true) if type(v) ~= 'table' then return nil end return v
 end
-add(plist, 'dump', function(t, f) f = plist_format(f, 'plist.dump') if type(t) ~= 'table' then return nil end return plist_write(t, f) end)
-add(plist, 'data_convert', function(s, f) f = plist_format(f, 'plist.data_convert') local v = plist_read(s, true) if v == nil then return nil end return plist_write(v, f) end)
+add(plist, 'dump', function(t, f) if type(t) ~= 'table' then bad(1, 'plist.dump', 'table expected, got ' .. type(t), 2) end f = plist_format(f, 'plist.dump') return plist_write(t, f) end)
+add(plist, 'data_convert', function(s, f) s, f = str(s, 1, 'plist.data_convert'), plist_format(f, 'plist.data_convert') local v = plist_read(s, true) if v == nil then return nil end return plist_write(v, f) end)
 
 -- ---------- utils: ngày giờ ----------
 local DAY, MON = { 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat' }, { 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec' }
@@ -909,27 +955,28 @@ end
 local ZONE = { GMT = 0, UT = 0, UTC = 0, Z = 0, EST = -5, EDT = -4, CST = -6, CDT = -5, MST = -7, MDT = -6, PST = -8, PDT = -7 }
 local function offset(z) local sg, h, m = z:match('^([%+%-])(%d%d):?(%d%d)$') if sg then if tonumber(h) > 23 or tonumber(m) > 59 then return nil end return (sg == '-' and -1 or 1) * (h * 3600 + m * 60) end return ZONE[z:upper()] and ZONE[z:upper()] * 3600 end
 add(utils, 'date_from_rfc1123', function(s)
-  local d, mon, y, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc1123'):match('^%s*%a*,?%s*(%d%d?)%s+(%a%a%a)%s+(%d%d%d%d)%s+(%d%d):(%d%d):?(%d*)%s*(%S*)%s*$')
+  local BAD = 'Invalid RFC 1123 date' local d, mon, y, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc1123'):match('^%s*%a*,?%s*(%d%d?)%s+(%a%a%a)%s+(%d%d%d%d)%s+(%d%d):(%d%d):?(%d*)%s*(%S*)%s*$')
   local m for i, n in ipairs(MON) do if mon and mon:lower() == n:lower() then m = i end end
-  local off = z and (z == '' and 0 or offset(z)) if not m or not off then return nil end
-  return epoch(math.tointeger(y), m, math.tointeger(d), tonumber(h), tonumber(mi), tonumber(sec) or 0, off)
+  local off = z and (z == '' and 0 or offset(z)) if not m or not off then return nil, BAD end
+  local r = epoch(math.tointeger(y), m, math.tointeger(d), tonumber(h), tonumber(mi), tonumber(sec) or 0, off) if r then return r end return nil, BAD
 end)
 add(utils, 'date_from_rfc3339', function(s)
-  local y, mo, d, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc3339'):match('^%s*(%d%d%d%d)%-(%d%d)%-(%d%d)[Tt ](%d%d):(%d%d):(%d%d%.?%d*)%s*(%S+)%s*$')
-  local off = z and offset(z) if not off then return nil end
-  return epoch(math.tointeger(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(sec), off)
+  local y, mo, d, h, mi, sec, z = str(s, 1, 'utils.date_from_rfc3339'):match('^%s*(%d%d%d%d)%-(%d%d?)%-(%d%d?)[Tt ](%d%d):(%d%d):(%d%d%.?%d*)%s*(%S+)%s*$')
+  local off = z and offset(z) local r = off and epoch(math.tointeger(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber((sec:gsub('(%.%d%d%d)%d+', '%1'))), off)
+  if r then return r end return nil, 'Invalid RFC 3339 date'
 end)
-local function fields(t, fn)
-  t = tonumber(t) if not t or t ~= t or t < -62135596800 or t > 253402300799 then error(fn .. ': dấu thời gian không hợp lệ (năm 1–9999)', 3) end
+local function fields(t)
+  if t ~= t or t < -62135596800 or t > 253402300799 then return nil end
   local ms = math.floor(t * 1000 + 0.5) local sec = ms // 1000 local z = sec // 86400 local r = sec - z * 86400 local y, m, d = civil(z)
   return y, m, d, r // 3600, r // 60 % 60, r % 60, ms - sec * 1000, (z + 4) % 7 + 1
 end
-add(utils, 'date_to_rfc1123', function(t) local y, m, d, h, mi, s, _, w = fields(t, 'utils.date_to_rfc1123') return ('%s, %02d %s %04d %02d:%02d:%02d GMT'):format(DAY[w], d, MON[m], y, h, mi, s) end)
-add(utils, 'date_to_rfc3339', function(t) local y, m, d, h, mi, s, ms = fields(t, 'utils.date_to_rfc3339') return ('%04d-%02d-%02dT%02d:%02d:%02d.%03dZ'):format(y, m, d, h, mi, s, ms) end)
--- Mẫu Unicode TR35 (yyyy-MM-dd…), múi giờ và ngôn ngữ: DateFormatter của hệ thống (iOS/DateHost.swift).
-local function dateopts(o, fn) if o == nil then return '', '' end if type(o) ~= 'table' then error(fn .. ': tuỳ chọn phải là bảng', 3) end return tostring(o.tz or ''), tostring(o.locale or '') end
-add(utils, 'date_to_format', function(f, t, o) local fn = 'utils.date_to_format' local tz, lo = dateopts(o, fn) t = tonumber(t) if not t or t ~= t or math.abs(t) == math.huge then error(fn .. ': đối số 2 phải là số', 2) end return P.date(0, str(f, 1, fn), '', t, tz, lo) end)
-add(utils, 'date_from_format', function(f, s, o) local fn = 'utils.date_from_format' local tz, lo = dateopts(o, fn) return P.date(1, str(f, 1, fn), str(s, 2, fn), 0, tz, lo) end)
+add(utils, 'date_to_rfc1123', function(t) local y, m, d, h, mi, s, _, w = fields(num(t, 1, 'utils.date_to_rfc1123')) if not y then return '' end return ('%s, %02d %s %04d %02d:%02d:%02d GMT'):format(DAY[w], d, MON[m], y, h, mi, s) end)
+add(utils, 'date_to_rfc3339', function(t) local y, m, d, h, mi, s, ms = fields(num(t, 1, 'utils.date_to_rfc3339')) if not y then return '' end return ('%04d-%02d-%02dT%02d:%02d:%02d.%03dZ'):format(y, m, d, h, mi, s, ms) end)
+-- Unicode TR35 patterns (yyyy-MM-dd…), time zone (tz) and language (locale, English if not given): the system's DateFormatter (iOS/DateHost.swift). Options that are not a table count for nothing.
+local function dateopts(o) if type(o) ~= 'table' then o = {} end return type(o.tz) == 'string' and o.tz or '', type(o.locale) == 'string' and o.locale or 'en_US_POSIX' end
+add(utils, 'date_to_format', function(f, t, o) f, t = str(f, 1, 'utils.date_to_format'), num(t, 2, 'utils.date_to_format') if f == '' or t ~= t or math.abs(t) >= 1e13 then return '' end return P.date(0, f, '', t, dateopts(o)) end)
+add(utils, 'date_from_format', function(f, s, o) f, s = str(f, 1, 'utils.date_from_format'), str(s, 2, 'utils.date_from_format') local v, e = P.date(1, f, s, 0, dateopts(o)) if v then return v end
+  if e and e:find('DateFormatter', 1, true) then return nil, e end return nil, ('Cannot parse date `%s` using format `%s`'):format(s, f) end)
 
 -- ---------- utils: mã một lần (RFC 4226 / RFC 6238) ----------
 local B32 = {} for i = 1, 32 do B32[('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'):byte(i)] = i - 1 end
@@ -938,37 +985,40 @@ local function base32(s)
   for i = 1, #s do local v = B32[s:byte(i)] if not v then return nil end acc = ((acc << 5) | v) & 0xFFFFFFFF n = n + 5 if n >= 8 then n = n - 8 out[#out + 1] = string.char(acc >> n & 0xFF) end end
   return #out > 0 and table.concat(out) or nil
 end
-local function otp(url, secret, kind)
-  if type(url) ~= 'string' then return nil, 'thiếu liên kết otpauth://' .. kind .. '/…' end
-  local q = {} local k = url:match('^otpauth://(%a+)/') if not k or k:lower() ~= kind then return nil, 'liên kết phải là otpauth://' .. kind .. '/…' end
+local function otp(url, secret, kind)                                    -- wrong or missing digits: 6, unknown algorithm: SHA1
+  local q = {} local k = url:match('^[Oo][Tt][Pp][Aa][Uu][Tt][Hh]://(%a+)/') if not k or k:lower() ~= kind then return nil, 'invalid otpauth ' .. kind .. ' url' end
   for a, b in (url:match('%?(.*)$') or ''):gmatch('([^&=]+)=([^&]*)') do q[string.decode_uri_component(a):lower()] = string.decode_uri_component(b) end
-  if secret ~= nil and type(secret) ~= 'string' then return nil, 'khoá phải là chuỗi Base32' end
-  local key = base32(secret or q.secret or '') if not key then return nil, 'khoá Base32 không hợp lệ' end
+  if secret == nil or secret == '' then secret = q.secret or '' end if secret == '' then return nil, 'missing secret' end
+  local key = base32(secret) if not key then return nil, 'invalid base32 secret' end
   local digits, algo = math.tointeger(tonumber(q.digits or 6)), (q.algorithm or 'SHA1'):lower()
-  if not digits or digits < 1 or digits > 10 then return nil, 'digits không hợp lệ' end
-  if algo ~= 'sha1' and algo ~= 'sha256' and algo ~= 'sha512' then return nil, 'algorithm không hỗ trợ: ' .. algo end
+  if not digits or digits < 1 or digits > 10 then digits = 6 end if algo ~= 'sha256' and algo ~= 'sha512' then algo = 'sha1' end
   return key, digits, algo, q
 end
 local function code(key, digits, algo, counter)
   local h = crypto.hmac(algo, key, string.pack('>I8', counter), true) local at = (h:byte(-1) & 15) + 1
   return ('%0' .. digits .. 'd'):format((string.unpack('>I4', h, at) & 0x7FFFFFFF) % math.tointeger(10 ^ digits))
 end
+local function secret_arg(v, fn) if v == nil then return nil end if type(v) == 'number' then return tostring(v) end if type(v) ~= 'string' then bad(3, fn, 'string expected, got ' .. type(v), 3) end return v end
 add(utils, 'totp_next', function(t, url, secret)
+  t, url, secret = int(t, 1, 'utils.totp_next'), str(url, 2, 'utils.totp_next'), secret_arg(secret, 'utils.totp_next')
   local key, digits, algo, q = otp(url, secret, 'totp') if not key then return nil, digits end
-  local period = math.tointeger(tonumber(q.period or 30)) if not period or period < 1 then return nil, 'period không hợp lệ' end
-  t = tonumber(t) if not t or t ~= t then return nil, 'dấu thời gian không hợp lệ' end if t == -1 then t = os.time() end if t < 0 then return nil, 'dấu thời gian không hợp lệ' end
-  return code(key, digits, algo, math.floor(t) // period)
+  local period = math.tointeger(tonumber(q.period or 30)) if not period or period < 1 then period = 30 end
+  if t == -1 then t = os.time() end return code(key, digits, algo, t // period)
 end)
 add(utils, 'hotp_counter', function(counter, url, secret)
-  local c = math.tointeger(tonumber(counter)) if not c or c < 0 then return nil, 'bộ đếm phải là số nguyên ≥ 0' end
+  counter, url, secret = int(counter, 1, 'utils.hotp_counter'), str(url, 2, 'utils.hotp_counter'), secret_arg(secret, 'utils.hotp_counter')
   local key, digits, algo = otp(url, secret, 'hotp') if not key then return nil, digits end
-  return code(key, digits, algo, c)
+  return code(key, digits, algo, math.max(counter, 0))
 end)
-do local used = {}                                                                                  -- UNVERIFIED: tài liệu không nói bộ đếm giữ ở đâu. Ở đây: bắt đầu từ `counter` trong liên kết (0 nếu thiếu), tăng mỗi lần gọi trong cùng lần chạy
+do local mine = {}                                                      -- The counter belongs to the link and is kept between runs: 1 at the first call, whatever `counter=` says. The file holds hashes of the links, no secrets.
+  local function store() return tostring(XXT_HOME_PATH or '.') .. '/caches/hotp-counters.json' end
   add(utils, 'hotp_next', function(url, secret)
-    local key, digits, algo, q = otp(url, secret, 'hotp') if not key then return nil, digits end
-    local id = url .. '\0' .. (secret or '') local c = used[id] or math.tointeger(tonumber(q.counter or 0)) if not c or c < 0 then return nil, 'counter không hợp lệ' end
-    used[id] = c + 1 return code(key, digits, algo, c)
+    url = str(url, 1, 'utils.hotp_next') if secret ~= nil then secret = str(secret, 2, 'utils.hotp_next') end
+    local key, digits, algo = otp(url, secret, 'hotp') if not key then return nil, digits end
+    local p, id = store(), utils.sha256(url) local all = json.decode(file.reads(p) or '') if type(all) ~= 'table' then all = {} end
+    local c = math.max(math.tointeger(all[id]) or 0, mine[id] or 0) + 1 all[id], mine[id] = c, c
+    if not file.writes(p, json.encode(all)) then file.mkdir_p(p:match('^(.*)/')) file.writes(p, json.encode(all)) end
+    return code(key, digits, algo, c)
   end)
 end
 

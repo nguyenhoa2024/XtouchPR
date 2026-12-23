@@ -92,7 +92,7 @@ static int l_deflate(lua_State *L) {
 #define INFLATE_MAX ((size_t)128 << 20)
 typedef struct { z_stream z; int open; char *buf; } Inf;
 static int inf_gc(lua_State *L) { Inf *i = luaL_checkudata(L, 1, "moc.std.inflate"); if (i->open) { inflateEnd(&i->z); i->open = 0; } free(i->buf); i->buf = NULL; return 0; }
-static int l_inflate(lua_State *L) {                          /* what could be read before the first error is returned, as the original does */
+static int l_inflate(lua_State *L) {                          /* a text that breaks off gives what could be read, one that is wrong nothing: as the original */
     size_t n; const char *s = luaL_checklstring(L, 1, &n);
     if (n > UINT_MAX / 2) { lua_pushnil(L); lua_pushliteral(L, "inflate failed"); return 2; }
     Inf *i = lua_newuserdatauv(L, sizeof *i, 0); memset(i, 0, sizeof *i);
@@ -105,6 +105,7 @@ static int l_inflate(lua_State *L) {                          /* what could be r
         char *p = realloc(i->buf, cap); if (!p) return luaL_error(L, "not enough memory");
         i->buf = p; i->z.next_out = (Bytef *)p + len; i->z.avail_out = (uInt)(cap - len);
         r = inflate(&i->z, Z_SYNC_FLUSH); len = cap - i->z.avail_out;
+        if (r != Z_OK && r != Z_STREAM_END && r != Z_BUF_ERROR) { lua_pushnil(L); lua_pushliteral(L, "inflate failed"); return 2; }
         if (i->z.avail_out) break;
         if (cap > INFLATE_MAX) { lua_pushnil(L); lua_pushliteral(L, "inflate failed: more than 128 MiB"); return 2; }
         cap *= 2; moc_lua_poll(L);
