@@ -31,7 +31,7 @@ if APART then
   -- through a link; reading only; what cannot be opened says why
   db = assert(sq.open(P)) run(db, 'CREATE TABLE t(v); INSERT INTO t VALUES (5);') db:close() assert(lfs.link('db', D .. '/ln', true)) db = assert(sq.open(D .. '/ln')) run(db, 'INSERT INTO t VALUES (6)') db:close() eq(file.exists(D .. '/ln-journal'), false) assert(file.remove(D .. '/ln'))
   db = assert(sq.open(P, sq.OPEN_READONLY)) eq(one(db, 'SELECT count(*) FROM t'), 2) eq(db:exec('INSERT INTO t VALUES (7)'), 8, 'read only') db:close() assert(file.remove(P))
-  local n, c, e = sq.open(D .. '/none/db') eq(n, nil) eq(c, 14) assert(e:find('code 14, errno 2', 1, true), e)
+  local n, c, e = sq.open(D .. '/none/db') eq(n, nil) eq(c, 14) assert(e:find('unable to open database file', 1, true), e)
   run_with_mobile_sync(function() local m, k = sq.open(P) eq(m, nil) eq(k, 14, 'without root') end)
   assert(sys.lchmod(D, 448))
 end
