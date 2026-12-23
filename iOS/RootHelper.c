@@ -330,7 +330,7 @@ static void answer(uint32_t kind, int64_t r, int e, const void *data, size_t n, 
     Answer a = {MAGIC, (uint32_t)n, h.serial, kind, r, e, fd >= 0};
     if(!h.broken && put(h.line, &a, sizeof a, data, n, fd)) h.broken = 1;
 }
-#if !__has_include("RootSystem.c") && !defined(MOC_ROOT_TEST_SYSTEM)              /* the application has that file; the tests bring their own */
+#if defined(MOC_ROOT_TEST_PERFORM) || (!__has_include("RootSystem.c") && !defined(MOC_ROOT_TEST_SYSTEM))      /* the application has that file; the tests bring their own */
 int moc_root_system(const char *op, const char *json_in, char **json_out){ (void)op; (void)json_in; *json_out = NULL; return ENOSYS; }
 #endif
 /* While something runs, whatever arrives means "stop": the application asks one thing at a time. */
