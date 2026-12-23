@@ -12,7 +12,7 @@ local function is_mat(v) return type(v) == 'userdata' and getmetatable(v) == 'cv
 local function bad(i, fn, what) error(("bad argument #%d to 'image.cv.%s' (%s)"):format(i, fn, what), 4) end
 local function M_(v, i, fn) if is_mat(v) then return v end if is_image(v) then return K.from_image(v) end bad(i, fn, 'expected image_object or cv.mat') end
 local function N_(v, i, fn, default) if v == nil and default ~= nil then return default end local n = tonumber(v) if not n then bad(i, fn, 'number expected, got ' .. (v == nil and 'no value' or type(v))) end return n end
-local function I_(v, i, fn, default) return math.tointeger(floor(N_(v, i, fn, default) + 0.5)) end
+local function I_(v, i, fn, default) local n = N_(v, i, fn, default) return n == n and n > -2147483648 and n < 2147483648 and math.tointeger(floor(n + 0.5)) or bad(i, fn, 'number out of range') end
 local function img(v, i, fn) if not is_image(v) then bad(i, fn, 'image_object expected, got ' .. (v == nil and 'no value' or type(v))) end return v end
 -- "BORDER_REFLECT_101", "cv.border_reflect_101", 4 -> one of the kernel's words
 local function word(v, i, fn, map, default)
@@ -110,7 +110,7 @@ end
 local function gauss(n, sigma) if sigma <= 0 then sigma = 0.3 * ((n - 1) * 0.5 - 1) + 0.8 local small = ({ [1] = { 1 }, [3] = { .25, .5, .25 }, [5] = { .0625, .25, .375, .25, .0625 }, [7] = { .03125, .109375, .21875, .28125, .21875, .109375, .03125 } })[n] if small then return small end end local k, s = {}, 0 for i = 1, n do local x = i - (n + 1) / 2 k[i] = math.exp(-x * x / (2 * sigma * sigma)) s = s + k[i] end for i = 1, n do k[i] = k[i] / s end return k end
 local function odd(v, i, fn) local n = I_(v, i, fn) if n < 1 or n % 2 == 0 or n > 4095 then bad(i, fn, 'odd kernel size expected') end return n end
 local function box(n) local k = {} for i = 1, n do k[i] = 1 end return k end
-function M.blur(a, ...) a = M_(a, 1, 'blur') local first, second = ... if type(first) == 'number' and type(second) ~= 'number' then return M.blur(a, first, first, select(2, ...)) end local w, h, b = size_args(2, 'blur', ...) w, h = I_(w, 2, 'blur'), I_(h, 3, 'blur') if w < 1 or h < 1 then bad(2, 'blur', 'kernel size') end return K.filter(a, box(w), box(h), nil, word(b, 4, 'blur', BORDER, 'reflect101'), 1 / (w * h)) end
+function M.blur(a, ...) a = M_(a, 1, 'blur') local first, second = ... if type(first) == 'number' and type(second) ~= 'number' then return M.blur(a, first, first, select(2, ...)) end local w, h, b = size_args(2, 'blur', ...) w, h = I_(w, 2, 'blur'), I_(h, 3, 'blur') if w < 1 or h < 1 or w > 4095 or h > 4095 then bad(2, 'blur', 'kernel size') end return K.filter(a, box(w), box(h), nil, word(b, 4, 'blur', BORDER, 'reflect101'), 1 / (w * h)) end
 function M.gaussian_blur(a, ...)
   a = M_(a, 1, 'gaussian_blur') local w, h, sx, sy, b local p, q = ...
   if type(p) == 'table' then w, h, sx, sy, b = size_args(2, 'gaussian_blur', ...) elseif select('#', ...) <= 2 and not (q and q % 2 == 1 and q > 1) then w, h, sx = p, p, q else w, h, sx, sy, b = ... end
@@ -130,7 +130,7 @@ function M.sobel(a, d, dx, dy, n, scale, delta, b)
 end
 function M.scharr(a, d, dx, dy, scale, delta, b) a, d, dx, dy = M_(a, 1, 'scharr'), depth(d, 2, 'scharr'), I_(dx, 3, 'scharr'), I_(dy, 4, 'scharr') if dx + dy ~= 1 or dx * dy ~= 0 then bad(3, 'scharr', 'dx + dy must be 1') end local s, e = { 3, 10, 3 }, { -1, 0, 1 } return K.filter(a, dx == 1 and e or s, dy == 1 and e or s, d, word(b, 7, 'scharr', BORDER, 'reflect101'), N_(scale, 5, 'scharr', 1), N_(delta, 6, 'scharr', 0)) end
 function M.laplacian(a, d, n, scale, delta, b)
-  a, d, n, scale, delta, b = M_(a, 1, 'laplacian'), depth(d, 2, 'laplacian'), odd(n or 1, 3, 'laplacian'), N_(scale, 4, 'laplacian', 1), N_(delta, 5, 'laplacian', 0), word(b, 6, 'laplacian', BORDER, 'reflect101') local _, _, _, own = K.info(a)
+  a, d, n, scale, delta, b = M_(a, 1, 'laplacian'), depth(d, 2, 'laplacian'), min(odd(n or 1, 3, 'laplacian'), 31), N_(scale, 4, 'laplacian', 1), N_(delta, 5, 'laplacian', 0), word(b, 6, 'laplacian', BORDER, 'reflect101') local _, _, _, own = K.info(a)
   local dd, s if n == 1 then dd, s = { 1, -2, 1 }, { 0, 1, 0 } else dd, s = deriv(2, n), deriv(0, n) end return K.convert(K.arith('add', K.filter(a, dd, s, 'float64', b), K.filter(a, s, dd, 'float64', b)), d or own, scale, delta)
 end
 local SHAPE = { rect = 'rect', cross = 'cross', ellipse = 'ellipse', morph_rect = 'rect', morph_cross = 'cross', morph_ellipse = 'ellipse', [0] = 'rect', 'cross', 'ellipse' }
@@ -161,7 +161,7 @@ function M.flip(a, code) a, code = M_(a, 1, 'flip'), code == nil and 1 or ({ x =
 function M.rotate(a, code) return K.turn(M_(a, 1, 'rotate'), word(code, 2, 'rotate', { [0] = 'right', 'half', 'left', [90] = 'right', [180] = 'half', [270] = 'left', [-90] = 'left', ['90_clockwise'] = 'right', rotate_90_clockwise = 'right', rotate_180 = 'half', ['180'] = 'half', rotate_90_counterclockwise = 'left', ['90_counterclockwise'] = 'left', left = 'left', right = 'right' }, 'right')) end
 local function join(fn, down) return function(first, ...) local list = first if is_mat(first) or is_image(first) then list = { first, ... } end if type(list) ~= 'table' or #list == 0 then bad(1, fn, 'sources') end local o = {} for i, v in ipairs(list) do o[i] = M_(v, i, fn) end return K.concat(o, down) end end
 M.hconcat, M.vconcat = join('hconcat', false), join('vconcat', true)
-M['repeat'] = function(a, ny, nx) a, ny, nx = M_(a, 1, 'repeat'), I_(ny, 2, 'repeat'), I_(nx, 3, 'repeat') if ny < 1 or nx < 1 then bad(2, 'repeat', 'positive numbers expected') end local row, all = {}, {} for i = 1, nx do row[i] = a end local r = K.concat(row, false) for i = 1, ny do all[i] = r end return K.concat(all, true) end
+M['repeat'] = function(a, ny, nx) a, ny, nx = M_(a, 1, 'repeat'), I_(ny, 2, 'repeat'), I_(nx, 3, 'repeat') if ny < 1 or nx < 1 or ny > 65535 or nx > 65535 then bad(2, 'repeat', 'positive numbers expected') end local row, all = {}, {} for i = 1, nx do row[i] = a end local r = K.concat(row, false) for i = 1, ny do all[i] = r end return K.concat(all, true) end
 function M.copy_make_border(a, t, b, l, r, kind, v) local fn = 'copy_make_border' return K.border(M_(a, 1, fn), I_(t, 2, fn), I_(b, 3, fn), I_(l, 4, fn), I_(r, 5, fn), word(kind, 6, fn, BORDER, 'constant'), v or 0) end
 function M.get_rect_sub_pix(a, ...) a = M_(a, 1, 'get_rect_sub_pix') local w, h, c = size_args(2, 'get_rect_sub_pix', ...) local x, y = XY(c, 4, 'get_rect_sub_pix', 'center') return K.warp(a, { 1, 0, x - (w - 1) / 2, 0, 1, y - (h - 1) / 2, 0, 0, 1 }, I_(w, 2, 'get_rect_sub_pix'), I_(h, 3, 'get_rect_sub_pix'), 'linear', 'replicate', 0) end
 local G5 = { .0625, .25, .375, .25, .0625 }
@@ -182,7 +182,7 @@ function M.cvt_color(a, code)
   if to == 'gray' then return K.color(rgb, 'gray') elseif t then local o = K.pick(rgb, { t[1], t[2], t[3] }) if #t == 3 then return o end if not alpha then local r, c = K.info(a) alpha = K.fill(K.new(r, c, 1, d), top) end return K.merge { o, alpha } end
   return K.color(rgb, ({ hsv = full and 'hsv_full' or 'hsv', hls = 'hls', ycrcb = 'ycrcb', yuv = 'yuv', lab = 'lab', xyz = 'xyz' })[to] or bad(2, 'cvt_color', 'unknown conversion ' .. code))
 end
-function M.create_hanning_window(...) local w, h, d = size_args(1, 'create_hanning_window', ...) w, h = I_(w, 1, 'create_hanning_window'), I_(h, 2, 'create_hanning_window') if w < 2 or h < 2 then bad(1, 'create_hanning_window', 'size') end local function line(n, tall) local t = {} for i = 0, n - 1 do t[i + 1] = sqrt(0.5 * (1 - math.cos(2 * pi * i / (n - 1)))) end return mat_of(tall and n or 1, tall and 1 or n, t) end
+function M.create_hanning_window(...) local w, h, d = size_args(1, 'create_hanning_window', ...) w, h = I_(w, 1, 'create_hanning_window'), I_(h, 2, 'create_hanning_window') if w < 2 or h < 2 or w > 65535 or h > 65535 then bad(1, 'create_hanning_window', 'size') end local function line(n, tall) local t = {} for i = 0, n - 1 do t[i + 1] = sqrt(0.5 * (1 - math.cos(2 * pi * i / (n - 1)))) end return mat_of(tall and n or 1, tall and 1 or n, t) end
   return K.convert(K.arith('mul', M['repeat'](line(w, false), h, 1), M['repeat'](line(h, true), 1, w)), depth(d, 3, 'create_hanning_window') or 'float32', 1, 0) end
 
 -- ---------- numbers ----------

@@ -1202,15 +1202,16 @@ local function resource(path)
 end
 
 function image.oper_merge(paths, dest, direction, quality)
-  if type(paths) ~= 'table' then return image.merge(paths, dest, direction, quality) end
-  if #paths == 0 or type(dest) ~= 'string' or (direction ~= 0 and direction ~= 1) then return 1 end
+  local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or v == nil and 'no value' or type(v)), 3) end
+  if type(paths) ~= 'table' then bad(1, 'table', paths) end if type(dest) ~= 'string' then bad(2, 'string', dest) end
+  if #paths == 0 or (direction ~= 0 and direction ~= 1) then return 1 end
   quality = quality or 1
   if type(quality) ~= 'number' or not (quality >= 0 and quality <= 1) then return 1 end
   local parts, w, h = {}, 0, 0
   for i, path in ipairs(paths) do
     if type(path) ~= 'string' then return 1 end
     local pic = image.load_file(resource(path))
-    if not pic then return 1 end
+    if not pic then return 4 end                                            -- what the original answered for a missing file
     parts[i] = pic
     local x, y = pic:size()
     if direction == 0 then w, h = w + x, math.max(h, y) else w, h = math.max(w, x), h + y end

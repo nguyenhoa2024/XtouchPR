@@ -1,0 +1,52 @@
+-- Run inside the app on the phone. Prints "PASS name", "FAIL name: reason" or "INFO name: value". Reads the screen once, writes two files in log/ and removes them; changes no setting, touches nothing.
+-- Numbers marked "observed" are what the original answered on an iPhone 6s (750 x 1334, iOS 15.8.8).
+local pass, fail = 0, 0
+local function check(name, f) local ok, e = pcall(f) if ok then pass = pass + 1 print('PASS ' .. name) else fail = fail + 1 print('FAIL ' .. name .. ': ' .. tostring(e)) end end
+local function eq(a, b, what) if a ~= b then error((what or 'value') .. ' ' .. tostring(a) .. ', expected ' .. tostring(b), 2) end end
+local function near(a, b, d, what) if type(a) ~= 'number' or math.abs(a - b) > d then error((what or 'value') .. ' ' .. tostring(a) .. ', expected about ' .. tostring(b), 2) end end
+local function time(name, n, f) local best = 1e9 for _ = 1, n do local t = os.clock() f() best = math.min(best, os.clock() - t) end print(('INFO %s: %.1f ms'):format(name, best * 1000)) end
+local PNG, JPG = XXT_HOME_PATH .. '/log/image_check.png', XXT_HOME_PATH .. '/log/image_check.jpg'
+
+-- codecs
+check('png round trip', function()
+  local a = image.new(4, 1) a:set_color(0, 0, 0x4080c0) a:set_color(1, 0, 0x102030, 255) a:set_color(2, 0, 0x204060, 128) a:save_to_png_file(PNG) local b = assert(image.load_file(PNG)) eq(b:width(), 4)
+  eq((b:get_color(0, 0)), 0x4080c0) eq((b:get_color(1, 0)), 0x102030) eq(select(2, b:get_color(2, 0)), 128, 'alpha') near(b:get_color(2, 0) & 255, 0x60, 2, 'blue') eq(select(2, b:get_color(3, 0)), 0, 'alpha') local c = assert(image.load_data(a:png_data())) eq((c:get_color(0, 0)), 0x4080c0)
+end)
+check('jpeg', function() local a = image.new(16, 16) a:replace_color(0, 0xff808080) local d = a:jpeg_data(0.9) eq(d:sub(1, 2), '\xff\xd8') a:save_to_jpeg_file(JPG, 0.5) eq(assert(image.load_file(JPG)):width(), 16) eq(#a:jpeg_data(5) > 0, true) end)
+check('missing file', function() local a, e = image.load_file(XXT_HOME_PATH .. '/log/image_check_none.png') eq(a, nil) eq(e, 'image.load_file: no such file or directory.') eq(select(2, image.load_data('abc')), 'image.load_data: invalid image data.') end)
+os.remove(PNG) os.remove(JPG)
+-- text: sizes observed
+for _, t in ipairs { { 'Hello', { }, 46, 23 }, { 'Hello', { size = 40 }, 92, 45 }, { 'Hello', { size = 12 }, 28, 14 }, { 'Hello', { size = 30, font = 'Helvetica' }, 69, 35 }, { 'Hello\nWorld', { }, 52, 45 } } do check(('text %d x %d'):format(t[3], t[4]), function() local w, h = image.new_text_image(t[1], t[2]):size() eq(w, t[3], 'width') eq(h, t[4], 'height') end) end
+check('text pixels', function() local i = image.new_text_image('HI', { size = 40, color = 0xff0000 }) eq(select(2, i:get_color(0, i:height() - 1)), 0, 'background alpha') assert(i:find_color(0xff0000) >= 0, 'no red pixel') i = image.new_text_image('HI', { size = 40, back_color = 0x00ff00 }) eq((i:get_color(0, i:height() - 1)), 0x00ff00) end)
+check('text unknown font', function() eq(image.new_text_image('x', { font = 'NoSuchFont' }):width(), 0) end)
+-- Vision
+local function sheet(text) local t = image.new_text_image(text, { size = 40, color = 0 }) local w, h = t:size() local s = image.new(w + 80, h + 80) s:replace_color(0, 0xffffffff) return s:draw_image(t, { left = 40, top = 40 }) end
+for _, m in ipairs { 'apple_ocr', 'tess_ocr', 'paddle_ocr' } do check(m, function() local s, d = sheet('Hello 123') s, d = s[m](s) assert(s and s:find('123'), tostring(s) .. ' ' .. tostring(d)) eq(d.text, s) assert(d[1].x and d[1].w and d[1].confidence, 'details') end) end
+check('ocr_text languages', function() assert(#image.vision_supported_recognition_languages() >= 8, 'languages') local s = sheet('Hello 123'):ocr_text({ engine = 'apple', lang = 'en-US', white_list = '0123456789' }) eq((s:gsub('%s', '')), '123') end)
+check('qr', function() local q = utils.qr_encode('xin chào 123') q:replace_color(0x00000000, 0xffffffff) eq(q:qr_decode(), 'xin chào 123') eq(q:qr_scan()[1], 'xin chào 123') eq(#sheet('x'):qr_scan(), 0) end)
+check('detect_rectangles', function() local i = image.new(300, 300) i:replace_color(0, 0xffffffff) for y = 80, 219 do for x = 60, 239 do i:set_color(x, y, 0) end end local r = assert(i:detect_rectangles()) assert(r[1], 'nothing found') local p = r[1].points near(p[1].x, 60, 6) near(p[1].y, 80, 6) near(p[3].x, 240, 6) near(p[3].y, 220, 6) end)
+check('register_translation', function() local a, b = image.new(128, 128), image.new(128, 128) a:replace_color(0, 0xff000000) b:replace_color(0, 0xff000000) for y = 40, 69 do for x = 40, 79 do a:set_color(x, y, 0xffffff) b:set_color(x + 5, y + 3, 0xffffff) end end local x, y = a:apple_register_translation(b) near(x, 5, 1.5, 'x') near(y, 3, 1.5, 'y') end)
+-- Core Graphics
+check('cgimage', function() local a = image.new(3, 2) a:set_color(1, 1, 0x4080c0) local g = a:new_cgimage() local b = assert(image.load_cgimage(g)) image.release_cgimage(g) eq((b:get_color(1, 1)), 0x4080c0) eq(b:width(), 3) end)
+check('uiimage', function() local a = image.new(3, 2) a:set_color(1, 1, 0x4080c0) local u = a:new_uiimage() local b = assert(image.load_uiimage(u)) image.release_uiimage(u) eq((b:get_color(1, 1)), 0x4080c0) eq(select(2, image.load_uiimage()), 'image.load_uiimage: invalid UIImage.') end)
+-- screen: everything on one kept frame
+check('screen', function()
+  local w, h = screen.size() screen.keep() local ok, e = pcall(function()
+    eq(screen.is_kept(), true) local im = screen.image() eq(im:width(), w) eq(im:height(), h) local c = screen.get_color(100, 100) eq((im:get_color(100, 100)), c) eq(screen.is_colors({ { 100, 100, c }, { w, h, 0 } }), true, 'is_colors') eq(screen.get_color(w + 5, 5), 0)
+    local x, y = screen.find_color({ { 0, 0, c } }, 100, 100, 100, 100, 100) eq(x, 100) eq(y, 100) eq(screen.image(-10, 20, 30, 50):width(), 31) eq(screen.image(30, 50, 10, 20):width(), 21)
+    local tile = im:crop(w // 2, h // 2, w // 2 + 39, h // 2 + 39) local fx, fy = screen.find_image(tile) eq((im:crop(fx, fy, fx + 39, fy + 39):get_color(20, 20)), (tile:get_color(20, 20)), 'find_image')
+    for o = 1, 3 do screen.init(o) local lw, lh = screen.image():size() eq(lw, o == 3 and w or h, 'width in orientation ' .. o) local rx, ry = screen.rotate_xy(100, 100, o) eq(screen.get_color(rx, ry), c, 'orientation ' .. o) end screen.init(0)
+    local s, sw, sh, row = screen.surfbytes() eq(#s, row * sh, 'bytes') local at = 100 * row + 400 + 1 eq(s:byte(at + 2) << 16 | s:byte(at + 1) << 8 | s:byte(at), c, 'BGRA') print('INFO surfbytes: ' .. #s .. ' (observed 4012672 on 750 x 1334)')
+    time('get_color, kept, x1000', 3, function() for _ = 1, 1000 do screen.get_color(5, 5) end end) time('find_color, whole screen, no match', 3, function() screen.find_color({ { 0, 0, 0x123456 }, { 3, 0, 0x654321 }, { 0, 3, 0x123456 } }, 95) end)
+    time('find_image 40 x 40, whole screen, found', 2, function() screen.find_image(tile) end) local other = tile:copy():turn_right() other:set_color(5, 5, 0xff00ff) time('find_image 40 x 40, turned', 2, function() screen.find_image(other) end) time('binaryzation, whole screen', 2, function() im:copy():binaryzation('808080-202020') end)
+  end) screen.init(0) screen.unkeep() assert(ok, e) eq(screen.is_kept(), false)
+  time('screen.image', 3, function() screen.image():destroy() end) time('screen.get_color', 3, function() screen.get_color(5, 5) end)
+end)
+check('capture2, capture3', function() eq(screen.capture2():width(), (screen.size())) eq(screen.capture3():width(), (screen.size())) end)
+check('image.cv', function()
+  local cv = require('image.cv') local i = image.new(60, 40) i:replace_color(0, 0xff202020) cv.rectangle(i, { x = 10, y = 8 }, { x = 39, y = 27 }, 0xffffff, -1) local g = cv.cvt_color(i, 'rgba2gray') local c = cv.find_contours(cv.threshold(g, 100, 255), 'external') eq(#c, 1) eq(cv.contour_area(c[1]), 29.0 * 19)
+  near(cv.mean(cv.gaussian_blur(g, 5, 5, 1.2))[1], cv.mean(g)[1], 1) local _, best, _, at = cv.min_max_loc(cv.match_template(i, i:crop(5, 5, 20, 20))) assert(best > 0.999, best) eq(at.x, 5) cv.put_text(i, 'A', { x = 5, y = 38 }, 0, 0.5, 0xff0000) assert(cv.get_text_size('A', 0, 1).width > 5, 'text size')
+end)
+check('ddddocr', function() local s = require('ddddocr').new():classification(sheet('AB12')) eq(s:upper(), 'AB12') end)
+check('onnxruntime', function() local ort = require('onnxruntime') assert(ort.tensor('float32', { 2 }, { 1, 2 }), 'tensor') local v, e = ort.version() print('INFO onnxruntime: ' .. tostring(v or e)) end)
+print(('image_check: %d PASS, %d FAIL'):format(pass, fail))
