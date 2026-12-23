@@ -2,7 +2,9 @@
    system: regcomp of Apple's libc knows neither \+ \? \| \w \b nor back references in extended expressions.
    A pattern becomes an NFA. Without back references a DFA built on demand finds the leftmost longest match in linear time, then one walk along the NFA fills in the groups. Back references and
    Perl's syntax (grep -P: the usual part of it) are searched by backtracking with a limit of steps.
-   N.shell_regex(pattern, extended, icase, newline, dialect) -> function, number of groups | nil, message; dialect: nil sed, "grep", "perl".
+   N.shell_regex(pattern, extended, icase, newline, dialect, delimiter) -> function, number of groups | nil, message; dialect: nil sed, "grep", "perl".
+   grep: the pattern can be several, one a line. With a delimiter ("\n" or "\0") the text is a block of records: a match never leaves its record, ^ and $ are its ends. "grepw", "grepx": whole words, whole
+   records only; "perl", "perlw", "perlx" the same for Perl's syntax.
    The function: (text [, first [, how]]) -> first, last, group 1, … | nothing. how: 1 positions only; 2 true | false; 3 / 4 the last position of the shortest / longest match that begins exactly at first. */
 #include "compat.h"
 #include <ctype.h>
@@ -12,7 +14,7 @@
 typedef unsigned char u8;
 enum { SET, ANYSTART, ALT, OPEN, CLOSE, ASSERT, BACKREF, LOOK, KEEP, MATCH };                                      /* NFA nodes */
 enum { A_EMPTY, A_SET, A_CAT, A_ALT, A_REPEAT, A_GROUP, A_ASSERT, A_BACKREF, A_LOOK, A_KEEP };                    /* syntax tree */
-enum { BOL, EOL, BUF_START, BUF_END, WORD_EDGE, NOT_EDGE, WORD_START, WORD_END, BUF_LAST };                       /* assertions */
+enum { BOL, EOL, BUF_START, BUF_END, WORD_EDGE, NOT_EDGE, WORD_START, WORD_END, BUF_LAST, NO_WORD_BEFORE, NO_WORD_AFTER };                       /* assertions */
 enum { MAX_NODES = 200000, MAX_REPEAT = 32767, MAX_GROUPS = 32, MAX_STATES = 1000, HASH = 2003, MAX_STEPS = 20000000 };
 typedef struct { u8 t, opt; int v, out, out2; } Node;                 /* v: set, group, assertion; ALT tries out first; opt: group inside an optional part, or a loop */
 typedef struct { u8 t, lazy; int a, b, min, max, v; } Tree;
@@ -23,7 +25,7 @@ typedef struct {
 } Dfa;
 typedef struct {
     Node *node; int nodes, nodecap; Tree *tree; int trees, treecap; Set *set; int sets, setcap;
-    int start, groups, loops; u8 icase, newline, backtrack, context, perl, grep, ere; u8 cls[256]; int classes;
+    int start, groups, loops; u8 icase, newline, backtrack, context, perl, grep, ere, block; int delim; u8 cls[256]; int classes;
     Dfa dfa[2]; int *stack, *mark, *list; int stamp;
     u8 first[256]; u8 empty;                                          /* bytes a match can begin with; empty: it can also be empty (or begin with an assertion) */
 } Regex;
@@ -32,7 +34,7 @@ typedef struct {
 #define WORD(c) (isalnum(c) || (c) == '_')
 
 /* ---------- parser ---------- */
-typedef struct { Regex *r; const u8 *s, *e, *from; const char *error; int depth, opened[MAX_GROUPS + 1]; } Parser;
+typedef struct { Regex *r; const u8 *s, *e, *from; const char *error; int depth, base, opened[MAX_GROUPS + 1]; } Parser;              /* base: groups of the patterns before this one */
 enum { T_END, T_CHAR, T_ANY, T_BRACKET, T_OPEN, T_CLOSE, T_ALT, T_STAR, T_PLUS, T_OPTION, T_BRACE, T_ASSERT, T_CLASS, T_BACKREF, T_BAD };
 typedef struct { int t, v, n; } Token;                                /* n: bytes */
 
@@ -195,9 +197,10 @@ static int group(Parser *p, int n) {                                  /* at the 
     } else id = -1;
     if (id < 0) { id = ++r->groups; if (id <= MAX_GROUPS) p->opened[id] = 1; }
     if (++p->depth > 250) { p->error = "Regular expression too big"; return 0; }
-    int a = alternatives(p); p->depth--;
+    int a = alternatives(p);
+    Token t = peek(p, 0); p->depth--;
     if (p->error) return 0;
-    Token t = peek(p, 0); if (t.t != T_CLOSE) { p->error = r->perl ? "missing )" : "Unmatched ( or \\("; return 0; }
+    if (t.t != T_CLOSE) { p->error = r->perl ? "missing )" : "Unmatched ( or \\("; return 0; }
     p->s += t.n; r->icase = icase; r->newline = newline;
     if (id && id <= MAX_GROUPS) p->opened[id] = 2;
     if (look) { r->backtrack = 1; return tree(p, A_LOOK, a, 0, look); }
@@ -218,7 +221,8 @@ static int branch(Parser *p) {
             case T_OPEN: a = group(p, t.n); break;
             case T_ASSERT: p->s += t.n; anchor = !r->grep && !r->perl; if (t.v < 0) { a = tree(p, A_KEEP, 0, 0, 0); r->backtrack = 1; } else { a = tree(p, A_ASSERT, 0, 0, t.v); r->context = 1; } break;
             case T_BACKREF:
-                if (t.v > r->groups || p->opened[t.v] != 2) { p->error = r->perl ? "reference to non-existent subpattern" : "Invalid back reference"; return 0; }
+                t.v += p->base;
+                if (t.v > r->groups || t.v > MAX_GROUPS || p->opened[t.v] != 2) { p->error = r->perl ? "reference to non-existent subpattern" : "Invalid back reference"; return 0; }
                 p->s += t.n; r->backtrack = 1; a = tree(p, A_BACKREF, 0, 0, t.v); break;
             default: {                                                /* an operator with nothing in front of it */
                 if (r->perl && t.t != T_BRACE) { p->error = "nothing to repeat"; return 0; }
@@ -304,7 +308,7 @@ static void classes(Regex *r) {                                       /* bytes n
     for (int i = -2; i < r->sets; i++) {
         int map[512], next = 0; for (int k = 0; k < 512; k++) map[k] = -1;
         for (int c = 0; c < 256; c++) {
-            int in = i == -2 ? r->context && c < 128 && WORD(c) : i == -1 ? r->context && c == '\n' : HAS(&r->set[i], c), k = r->cls[c] * 2 + in;
+            int in = i == -2 ? r->context && c < 128 && WORD(c) : i == -1 ? r->context && c == r->delim : HAS(&r->set[i], c), k = r->cls[c] * 2 + in;
             if (map[k] < 0) map[k] = next++;
             r->cls[c] = (u8)map[k];
         }
@@ -315,12 +319,13 @@ static void classes(Regex *r) {                                       /* bytes n
 
 /* ---------- DFA ---------- */
 enum { AT_START = 1, AFTER_NL = 2, AFTER_WORD = 4 };                  /* for "next": at the end, before a newline, before a word byte */
-static int side(int c) { return c == '\n' ? AFTER_NL : c < 128 && WORD(c) ? AFTER_WORD : 0; }
+static int side(const Regex *r, int c) { return c == r->delim ? AFTER_NL : c < 128 && WORD(c) ? AFTER_WORD : 0; }
 static int holds(const Regex *r, int k, int prev, int next) {
     int w = (prev & AFTER_WORD) != 0, x = (next & AFTER_WORD) != 0;
     switch (k) {
         case BOL: return (prev & AT_START) || (r->newline && (prev & AFTER_NL)); case EOL: return (next & AT_START) || (r->newline && (next & AFTER_NL));
-        case BUF_START: return prev & AT_START; case BUF_END: case BUF_LAST: return next & AT_START;
+        case BUF_START: return (prev & AT_START) || (r->block && (prev & AFTER_NL)); case BUF_END: case BUF_LAST: return (next & AT_START) || (r->block && (next & AFTER_NL));
+        case NO_WORD_BEFORE: return !w; case NO_WORD_AFTER: return !x;
         case WORD_EDGE: return w != x; case NOT_EDGE: return w == x; case WORD_START: return !w && x; default: return w && !x;
     }
 }
@@ -341,7 +346,7 @@ static int dfa_state(Regex *r, Dfa *d, const int *list, int n, int prev) {      
 }
 static int compare_int(const void *a, const void *b) { int x = *(const int *)a, y = *(const int *)b; return (x > y) - (x < y); }
 static int dfa_step(Regex *r, Dfa *d, int from, int cls, int c) {     /* c: a byte of the class, -1 = the end. -> state * 2 + (a match ends before this byte), -2 = no memory */
-    State s = d->state[from]; int top = 0, n = 0, hit = 0, next = c < 0 ? AT_START : r->context ? side(c) : 0, stamp = ++r->stamp, step = ++r->stamp, row = r->classes + 1;
+    State s = d->state[from]; int top = 0, n = 0, hit = 0, next = c < 0 ? AT_START : r->context ? side(r, c) : 0, stamp = ++r->stamp, step = ++r->stamp, row = r->classes + 1;
     for (int i = 0; i < s.n; i++) { int x = d->nodes[s.at + i]; if (r->mark[x] < stamp) { r->mark[x] = stamp; r->stack[top++] = x; } }
 #define PUSH(k) do { int k_ = (k); if (r->mark[k_] < stamp) { r->mark[k_] = stamp; r->stack[top++] = k_; } } while (0)
     int *entered = r->mark + r->nodes;                                /* second half: nodes of the next state */
@@ -357,12 +362,12 @@ static int dfa_step(Regex *r, Dfa *d, int from, int cls, int c) {     /* c: a by
     }
     if (d->unanchored && c >= 0 && entered[r->start] < step) r->list[n++] = r->start;
     qsort(r->list, (size_t)n, sizeof(int), compare_int);
-    int turn = d->turn, to = dfa_state(r, d, r->list, n, c < 0 || !r->context ? 0 : side(c));
+    int turn = d->turn, to = dfa_state(r, d, r->list, n, c < 0 || !r->context ? 0 : side(r, c));
     if (to < 0) return -2;
     if (d->turn == turn) d->table[from * row + cls] = to * 2 + hit;                  /* not when the table was begun again */
     return to * 2 + hit;
 }
-static int before(const Regex *r, const u8 *s, size_t at) { return !r->context ? 0 : at == 0 ? AT_START : side(s[at - 1]); }
+static int before(const Regex *r, const u8 *s, size_t at) { return !r->context ? 0 : at == 0 ? AT_START : side(r, s[at - 1]); }
 /* Runs from `at`. how 0: does any match exist (unanchored), result: where one ends; 1: longest from here; 2: shortest from here. -1 = none, -2 = no memory */
 static long run_dfa(Regex *r, Dfa *d, const u8 *s, size_t len, size_t at, int how) {
     int st = dfa_state(r, d, &r->start, 1, before(r, s, at)), row = r->classes + 1; long last = -1;
@@ -397,7 +402,7 @@ static int walk(Regex *r, const u8 *s, size_t len, size_t from, size_t to, Span 
     for (int i = 0; i < r->nodes; i++) { Node *x = &r->node[i]; if (x->t == SET || x->t == MATCH) continue; link[i * 2] = head[x->out]; head[x->out] = i * 2; if (x->t == ALT && x->out2 != x->out) { link[i * 2 + 1] = head[x->out2]; head[x->out2] = i * 2 + 1; } }
 #define CAN(row, k) (v[(row) * (size_t)words + (size_t)((k) >> 5)] >> ((k) & 31) & 1u)
     for (size_t row = rows; row-- > 0;) {
-        size_t at = from + row; int top = 0, prev = before(r, s, at), next = at < len ? r->context ? side(s[at]) : 0 : AT_START;
+        size_t at = from + row; int top = 0, prev = before(r, s, at), next = at < len ? r->context ? side(r, s[at]) : 0 : AT_START;
         for (int i = 0; i < r->nodes; i++) { Node *x = &r->node[i]; if (x->t == MATCH ? at == to : x->t == SET && at < to && HAS(&r->set[x->v], s[at]) && CAN(row + 1, x->out)) { v[row * (size_t)words + (size_t)(i >> 5)] |= 1u << (i & 31); r->stack[top++] = i; } }
         while (top) for (int k = head[r->stack[--top]]; k >= 0;) { int i = k >> 1; k = link[k]; if (CAN(row, i) || (r->node[i].t == ASSERT && !holds(r, r->node[i].v, prev, next))) continue; v[row * (size_t)words + (size_t)(i >> 5)] |= 1u << (i & 31); r->stack[top++] = i; }
     }
@@ -439,8 +444,8 @@ static long backtrack(Search *q, int cur, long at, Span *g, int longest, long en
             }
             case OPEN: case CLOSE: at_group(x, grp, old, at, groups); cur = x->out; break;
             case ASSERT: {
-                int prev = at ? side(q->s[at - 1]) : AT_START, next = (size_t)at < q->len ? side(q->s[at]) : AT_START;
-                if (holds(r, x->v, prev, next) || (x->v == BUF_LAST && (size_t)at + 1 == q->len && q->s[at] == '\n')) cur = x->out; else fail = 1;
+                int prev = at ? side(r, q->s[at - 1]) : AT_START, next = (size_t)at < q->len ? side(r, q->s[at]) : AT_START;
+                if (holds(r, x->v, prev, next) || (x->v == BUF_LAST && !r->block && (size_t)at + 1 == q->len && q->s[at] == '\n')) cur = x->out; else fail = 1;
                 break;
             }
             case BACKREF: {
@@ -512,15 +517,30 @@ static int regex_find(lua_State *L) {
     return groups + 1;
 }
 int moc_std_regex(lua_State *L) {
-    lua_settop(L, 5); size_t len; const char *pat = luaL_checklstring(L, 1, &len), *dialect = luaL_optstring(L, 5, "");
+    lua_settop(L, 6); size_t len; const char *pat = luaL_checklstring(L, 1, &len), *dialect = luaL_optstring(L, 5, "");
     Regex *r = lua_newuserdatauv(L, sizeof *r, 0); memset(r, 0, sizeof *r);
     if (luaL_newmetatable(L, "moc.shell.regex")) { lua_pushcfunction(L, regex_gc); lua_setfield(L, -2, "__gc"); }
     lua_setmetatable(L, -2);
     r->ere = (u8)lua_toboolean(L, 2); r->icase = (u8)lua_toboolean(L, 3); r->newline = (u8)lua_toboolean(L, 4); r->grep = *dialect == 'g'; r->perl = r->backtrack = *dialect == 'p'; r->dfa[1].unanchored = 1;
     u8 icase = r->icase, newline = r->newline;
-    Parser p = {r, (const u8 *)pat, (const u8 *)pat + len, (const u8 *)pat, NULL, 0, {0}};
-    int a = alternatives(&p);
-    if (!p.error && p.s < p.e) p.error = r->perl ? "unmatched parentheses" : "Unmatched ) or \\)";
+    const char *delim = luaL_optlstring(L, 6, NULL, NULL);
+    r->delim = delim ? *delim : '\n'; r->block = delim != NULL; if (delim) r->newline = newline = 1;
+    int mode = *dialect && strlen(dialect) == 5 ? dialect[4] : 0;
+    const u8 *from = (const u8 *)pat, *all = from + len; Parser p = {r, from, all, from, NULL, 0, 0, {0}}; int a = -1;
+    for (;; from = p.e + 1) {                                         /* grep: each line is a pattern */
+        p.s = p.from = from; p.e = r->grep || (r->perl && r->block) ? memchr(from, '\n', (size_t)(all - from)) : NULL; if (!p.e) p.e = all;
+        p.base = r->groups; r->icase = icase; r->newline = newline;
+        int b = alternatives(&p);
+        if (!p.error && p.s < p.e) p.error = r->perl ? "unmatched parentheses" : "Unmatched ) or \\)";
+        if (p.error) break;
+        a = a < 0 ? b : tree(&p, A_ALT, a, b, 0);
+        if (p.e == all) break;
+    }
+    if (!p.error && mode) {
+        r->context = 1;
+        a = tree(&p, A_CAT, tree(&p, A_CAT, tree(&p, A_ASSERT, 0, 0, mode == 'x' ? BOL : NO_WORD_BEFORE), a, 0), tree(&p, A_ASSERT, 0, 0, mode == 'x' ? EOL : NO_WORD_AFTER), 0);
+    }
+    if (r->block) for (int i = 0; i < r->sets; i++) r->set[i].bit[r->delim >> 3] &= (u8)~(1 << (r->delim & 7));
     r->icase = icase; r->newline = newline;
     if (!p.error) { int m = node(&p, MATCH, 0, -1, -1); r->start = build(&p, a, m, 0, 0); }
     if (!p.error) {

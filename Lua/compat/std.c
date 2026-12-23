@@ -75,10 +75,10 @@ static int l_str_mode(lua_State *L) {
 extern int moc_std_regex(lua_State *L);                       /* std_regex.c */
 extern int moc_load_compat_std_posix(lua_State *L), moc_load_compat_std_shell(lua_State *L), moc_load_compat_std_extra(lua_State *L), moc_load_compat_std_filters(lua_State *L),
     moc_load_compat_std_awk(lua_State *L), moc_load_compat_std_sed(lua_State *L), moc_load_compat_std_tar(lua_State *L),
-    moc_load_compat_std_lang(lua_State *L), moc_load_compat_std_builtins(lua_State *L);
+    moc_load_compat_std_lang(lua_State *L), moc_load_compat_std_builtins(lua_State *L), moc_load_compat_std_grep(lua_State *L);
 extern const MocLuaModule MOC_LUAPOSIX_LUA[];                /* std_luaposix_embed.c */
 static int l_part(lua_State *L) {
-    static const char *const names[] = {"posix", "shell", "extra", "filters", "awk", "sed", "tar", "lang", "builtins", NULL}; int (*const load[])(lua_State *) = {moc_load_compat_std_posix, moc_load_compat_std_shell, moc_load_compat_std_extra, moc_load_compat_std_filters, moc_load_compat_std_awk, moc_load_compat_std_sed, moc_load_compat_std_tar, moc_load_compat_std_lang, moc_load_compat_std_builtins};
+    static const char *const names[] = {"posix", "shell", "extra", "filters", "awk", "sed", "tar", "lang", "builtins", "grep", NULL}; int (*const load[])(lua_State *) = {moc_load_compat_std_posix, moc_load_compat_std_shell, moc_load_compat_std_extra, moc_load_compat_std_filters, moc_load_compat_std_awk, moc_load_compat_std_sed, moc_load_compat_std_tar, moc_load_compat_std_lang, moc_load_compat_std_builtins, moc_load_compat_std_grep};
     if (load[luaL_checkoption(L, 1, NULL, names)](L)) return lua_error(L);
     return 1;
 }

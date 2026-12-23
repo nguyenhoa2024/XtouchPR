@@ -1895,11 +1895,13 @@ local function invoke(st, argv, plain)
   if builtin or DIRECT[key] then ok, code = pcall(fn, st, argv, input, out, err)
   else                                                                   -- programs write in blocks, messages at once: so `2>&1` shows them in the order of the original
     local t, n, size = {}, 0, 0
-    ok, code = pcall(fn, st, argv, input, function(s)
+    local function block(s)
       n = n + 1 t[n] = s size = size + #s
       if size >= 4096 then local all = concat(t, '', 1, n) n, size = 0, 0 return out(all) end
       return true
-    end, err)
+    end
+    if targets[out] then targets[block] = targets[out] end
+    ok, code = pcall(fn, st, argv, input, block, err)
     if n > 0 and ok then out(n == 1 and t[1] or concat(t, '', 1, n)) end
   end
   st.plain, st.cmdname = was, cmd
