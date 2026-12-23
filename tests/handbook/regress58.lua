@@ -1,6 +1,6 @@
 -- Hồi quy các lỗi review chéo đợt 58 tìm ra. Mọi tệp nằm trong thư mục con r58 của thư mục tạm mà tests/handbook.c đứng.
 local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
-local function refuse(what, ...) local a, e = ... if a ~= nil or type(e) ~= 'string' then error(what .. ': phải trả nil + lý do, nhận ' .. tostring(a), 2) end return e end
+local function refuse(what, f, ...) if type(f) ~= 'function' then error(what .. ': function expected', 2) end local ok, a, e = pcall(f, ...) if not ok then e, a = a, nil end if a ~= nil or type(e) ~= 'string' then error(what .. ': nil and a reason or an error expected, got ' .. tostring(a), 2) end return e end      -- wrong arguments are raised, as in the original
 local root = file.currentdir() local dir = root .. '/r58' assert(file.mkdir_p(dir .. '/sub'))
 
 -- tải tới đường dẫn tương đối, script đổi thư mục giữa chừng
@@ -8,7 +8,7 @@ assert(file.chdir(dir)) assert(http.download('test://echo', 'new', 10, false, fu
 
 -- kẹp số 64 bit: biên thực, biên đảo ngược, biên không phải số
 local o, b = require('onnxruntime'), 1 << 53 local x = assert(o.tensor('int64', { 1 }, { b + 1 }))
-eq(x:clamp(nil, b + 0.0):get(1), b) eq(x:clamp(b + 1, nil):get(1), b + 1) refuse('biên đảo', x:clamp(b + 1, b)) refuse('biên nan', x:clamp(0 / 0, 1)) eq(o.tensor('int64', { 1 }, { -5 }):clamp(-math.huge, math.huge):get(1), -5)
+eq(x:clamp(nil, b + 0.0):get(1), b) eq(x:clamp(b + 1, nil):get(1), b + 1) refuse('biên đảo', function() return x:clamp(b + 1, b) end) refuse('biên nan', function() return x:clamp(0 / 0, 1) end) eq(o.tensor('int64', { 1 }, { -5 }):clamp(-math.huge, math.huge):get(1), -5)
 
 -- plist XML: CDATA chứa thẻ đóng, chú thích giữa chữ, DOCTYPE có phần trong ngoặc vuông; phần thừa trước và sau gốc bị từ chối
 local function P(s) return plist.load('<?xml version="1.0"?>\n<!-- a > b -->\n<!DOCTYPE plist [ <!ENTITY x "y>"> ]>\n<plist version="1.0">' .. s .. '</plist>\n') end
@@ -24,10 +24,10 @@ local dot = big:copy() dot:set_color(3, 5, W) local diff = big:cv_compare_image(
 for _, v in ipairs { 0 / 0, 1 / 0 } do eq(pcall(big.cv_find_shapes, big, { { { x = v, y = 0 }, { x = 1, y = 1 }, { x = 2, y = 0 } } }), false) end eq(pcall(big.cv_to_shapes, big, { approx_epsilon = 0 / 0 }), false) eq(pcall(big.cv_detect_templates, big, { white, score_thresh = 0 / 0 }), false)
 
 -- coreml: byte NUL, khoá từ điển, kiểu cắt ảnh, chỉ CPU
-refuse('đường dẫn NUL', coreml.compile_model('a.mlpackage\0x')) refuse('đường dẫn NUL', coreml.new_model_request('echo\0x'))
+refuse('đường dẫn NUL', function() return coreml.compile_model('a.mlpackage\0x') end) refuse('đường dẫn NUL', function() return coreml.new_model_request('echo\0x') end)
 local ok, req = pcall(coreml.new_model_request, { compiled_model_path = 'echo', compute_units = 'cpu' }) if ok and req then                    -- chỉ có host giả ở tests/handbook.c
-  eq(req:uses_cpu_only(), true) eq(req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } } }, { uses_cpu_only = true }).sum, 21.0, 'đang chạy CPU: không mở bản thứ hai') for _, d in ipairs { { [1] = 1, [1.5] = 2 }, { a = 1, [2] = 2 }, { [2] = 2, a = 1 } } do refuse('khoá từ điển', req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, d = d })) end eq(req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, d = { [1.0] = 5, [7] = 6 } }).prob[7], 6) refuse('chuỗi NUL', req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, s = 'A\0B' })) req:close()
-  for _, c in ipairs { -1, 3, 4294967298 } do refuse('crop ' .. c, coreml.new_vision_request({ compiled_model_path = 'vision', image_crop_and_scale_option = c })) end local vr = assert(coreml.new_vision_request({ compiled_model_path = 'vision', image_crop_and_scale_option = 1 })) eq(vr:image_crop_and_scale_option(), 1) vr:close()
+  eq(req:uses_cpu_only(), true) eq(req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } } }, { uses_cpu_only = true }).sum, 21.0, 'đang chạy CPU: không mở bản thứ hai') for _, d in ipairs { { [1] = 1, [1.5] = 2 }, { a = 1, [2] = 2 }, { [2] = 2, a = 1 } } do refuse('khoá từ điển', function() return req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, d = d }) end) end eq(req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, d = { [1.0] = 5, [7] = 6 } }).prob[7], 6) refuse('chuỗi NUL', function() return req:predict({ x = { { 1, 2, 3 }, { 4, 5, 6 } }, s = 'A\0B' }) end) req:close()
+  for _, c in ipairs { -1, 3, 4294967298 } do refuse('crop ' .. c, function() return coreml.new_vision_request({ compiled_model_path = 'vision', image_crop_and_scale_option = c }) end) end local vr = assert(coreml.new_vision_request({ compiled_model_path = 'vision', image_crop_and_scale_option = 1 })) eq(vr:image_crop_and_scale_option(), 1) vr:close()
 end
 
 -- huỷ ảnh trong __gc khi hàm C đang dùng chính ảnh đó

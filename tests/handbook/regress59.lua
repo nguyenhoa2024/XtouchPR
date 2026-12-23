@@ -1,6 +1,6 @@
 -- Hồi quy các lỗi review chéo đợt 59 tìm ra. Mọi tệp nằm trong thư mục con r59 của thư mục tạm mà tests/handbook.c đứng.
 local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
-local function refuse(what, ...) local a, e = ... if a ~= nil or type(e) ~= 'string' then error(what .. ': phải trả nil + lý do, nhận ' .. tostring(a), 2) end return e end
+local function refuse(what, f, ...) if type(f) ~= 'function' then error(what .. ': function expected', 2) end local ok, a, e = pcall(f, ...) if not ok then e, a = a, nil end if a ~= nil or type(e) ~= 'string' then error(what .. ': nil and a reason or an error expected, got ' .. tostring(a), 2) end return e end      -- wrong arguments are raised, as in the original
 local dir = file.currentdir() .. '/r59/' assert(file.mkdir_p(dir))
 
 -- huỷ ảnh trong __gc qua một coroutine
@@ -17,7 +17,7 @@ local function one(s) local t = plist.load('<plist><array><string>' .. s .. '</s
 eq(one('a<?p x?>b'), 'ab') eq(one('&#x000041;&#0000066;'), 'AB') eq(one('A & B'), 'A & B') for _, s in ipairs { '&#x10000000000000041;', '&#1;', '&#0;', '&#xFFFE;', '&#xD800;', '&#x110000;', '&unknown;', '&#99999999999999999999;' } do eq(one(s), nil, s) end eq(plist.load('<plist><array></array x></plist>'), nil) assert(plist.load('<plist><array></array ></plist >'))
 
 -- kẹp: biên nguyên và biên thực lẫn nhau
-local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu', o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 1, b + 0.0)) eq(o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 0.0, b + 1):get(1), b + 1)
+local o, b = require('onnxruntime'), 1 << 53 refuse('biên đảo lẫn kiểu', function() return o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 1, b + 0.0) end) eq(o.tensor('int64', { 1 }, { b + 1 }):clamp(b + 0.0, b + 1):get(1), b + 1)
 
 -- images loaded from bytes or the clipboard behave like new ones; a failed write changes nothing. get_color is premultiplied as documented, pixel is straight.
 local raw = image.new(2, 1, string.char(128, 0, 0, 128, 9, 9, 9, 255)) local function paste(im) local v = image.new(2, 1, ('\0'):rep(8)) v:draw_image(im) return ('%06x %d'):format(v:get_color(0, 0)) end

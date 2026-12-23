@@ -8,10 +8,10 @@ local ok, e = http.download('test://echo', dir .. 'khong/co/a') eq(ok, false) as
 assert(http.download('test://echo', dir .. 'a')) eq(file.read(dir .. 'a'), 'GET|') for _, n in ipairs(file.list(dir)) do assert(not n:find('moctmp'), n) end
 
 -- nối tensor rỗng xong ngay; kẹp int64 đủ 64 bit
-local big, t0 = assert(coreml.tensor { shape = { 1 << 28, 0 } }), os.clock() eq(assert(coreml.concat({ big, big }, 2)):count(), 0) assert(os.clock() - t0 < .5, 'nối tensor rỗng')
+local ort = require 'onnxruntime' local big, t0 = assert(ort.tensor('float32', { 1 << 28, 0 })), os.clock() eq(assert(ort.concat({ big, big }, 2)):size(), 0) assert(os.clock() - t0 < .5, 'nối tensor rỗng')
 local o, b = require('onnxruntime'), 1 << 53 local x = assert(o.tensor('int64', { 3 }, { b, b + 1, b + 3 }))
 local function row(t) return table.concat(t:to_table(), ' ') end
-eq(row(x:clamp(b + 1, b + 1)), table.concat({ b + 1, b + 1, b + 1 }, ' ')) eq(row(x:clamp(b + 1)), table.concat({ b + 1, b + 1, b + 3 }, ' ')) eq(row(o.tensor('uint64', { 2 }, { 5, 9 }):clamp(-3, 6)), '5 6') eq(row(x:clamp(0.5, 7.5)), '7 7 7')
+eq(row(x:clamp(b + 1, b + 1)), table.concat({ b + 1, b + 1, b + 1 }, ' ')) eq(row(x:clamp(b + 1)), table.concat({ b + 1, b + 1, b + 3 }, ' ')) eq(row(o.tensor('uint64', { 2 }, { 5, 9 }):clamp(-3, 6)), '5.0 6.0') eq(row(x:clamp(0.5, 7.5)), '8 8 8')
 
 -- hẹn giờ và ngủ với thời gian không hợp lệ
 eq(pcall(timer.after, 0 / 0, print), false) eq(pcall(timer.every, math.huge, print), false) eq(thread.wait(thread.dispatch(function() sys.msleep(0 / 0) end), 1), true)

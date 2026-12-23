@@ -75,7 +75,7 @@ static OrtValue *ort_in(lua_State *L, int idx, int depth){
     }
     luaL_checktype(L,idx,LUA_TTABLE); lua_getfield(L,idx,"kind"); const char *k=luaL_checkstring(L,-1);
     if(!strcmp(k,"string")){
-        int64_t n[TSR_DIMS], c=1; lua_getfield(L,idx,"shape"); int r=tsr_shape(L,lua_gettop(L),n); for(int i=0;i<r;i++) c*=n[i];
+        int64_t n[TSR_DIMS], c=1; lua_getfield(L,idx,"shape"); int r=tsr_shape(L,lua_gettop(L),n,1); for(int i=0;i<r;i++) c*=n[i];
         lua_getfield(L,idx,"data"); luaL_checktype(L,-1,LUA_TTABLE); if((int64_t)lua_rawlen(L,-1)!=c) luaL_error(L,"tensor chuỗi thiếu dữ liệu");
         const char **s=(const char**)lua_newuserdatauv(L,sizeof *s*(size_t)(c+1),0); for(int64_t i=0;i<c;i++){ lua_rawgeti(L,-2,i+1); size_t len; const char *q=luaL_checklstring(L,-1,&len); if(strlen(q)!=len) luaL_error(L,"tensor chuỗi không nhận byte NUL"); s[i]=q; lua_pop(L,1); }
         ort_ok(L,g_ort->CreateTensorAsOrtValue(al,n,(size_t)r,ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING,&v)); b->p=v; if(c) ort_ok(L,g_ort->FillStringTensor(v,s,(size_t)c));
@@ -86,7 +86,7 @@ static OrtValue *ort_in(lua_State *L, int idx, int depth){
         for(int i=0;i<n;i++){ if(map) lua_getfield(L,idx,i?"values":"keys"); else lua_rawgeti(L,idx,i+1); in[i]=ort_in(L,-1,depth+1); lua_rawseti(L,keep,i+1); lua_settop(L,keep); }
         ort_ok(L,g_ort->CreateValue(in,(size_t)n,map?ONNX_TYPE_MAP:ONNX_TYPE_SEQUENCE,&v)); b->p=v;
     } else if(!strcmp(k,"sparse")){
-        int64_t n[TSR_DIMS]; lua_getfield(L,idx,"shape"); int r=tsr_shape(L,lua_gettop(L),n); lua_getfield(L,idx,"values"); Tsr *x=tsr_check(L,lua_gettop(L)); lua_getfield(L,idx,"indices"); Tsr *y=tsr_check(L,lua_gettop(L));
+        int64_t n[TSR_DIMS]; lua_getfield(L,idx,"shape"); int r=tsr_shape(L,lua_gettop(L),n,1); lua_getfield(L,idx,"values"); Tsr *x=tsr_check(L,lua_gettop(L)); lua_getfield(L,idx,"indices"); Tsr *y=tsr_check(L,lua_gettop(L));
         if(y->type!=TS_I64 || !tsr_contig(x) || !tsr_contig(y)) luaL_error(L,"sparse tensor không hợp lệ");
         const OrtMemoryInfo *mi=NULL; int64_t nnz=tsr_count(x); ort_ok(L,g_ort->AllocatorGetInfo(al,&mi)); ort_ok(L,g_ort->CreateSparseTensorAsOrtValue(al,n,(size_t)r,(ONNXTensorElementDataType)ORT_TYPE[x->type],&v)); b->p=v;
         ort_ok(L,g_ort->FillSparseTensorCoo(v,mi,&nnz,1,tsr_data(x),(const int64_t*)(const void*)tsr_data(y),(size_t)tsr_count(y)));

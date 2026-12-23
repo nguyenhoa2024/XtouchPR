@@ -119,8 +119,8 @@ static inline int shp_simplify(const int *p, int n, double eps, unsigned char *k
 
 typedef struct { int x,y; } ShpPt;
 static inline int shp_ptcmp(const void *a, const void *b){ const ShpPt *p=(const ShpPt*)a, *q=(const ShpPt*)b; return p->x!=q->x ? (p->x<q->x?-1:1) : (p->y>q->y)-(p->y<q->y); }
-/* Hình chữ nhật nhỏ nhất bao các điểm. out: cx, cy, rộng, cao, góc (radian, cạnh "rộng" so với trục x). 0 = OK. */
-static inline int shp_min_rect(const int *xy, int n, double out[5]){
+/* Hình chữ nhật nhỏ nhất bao các điểm. out: cx, cy, rộng, cao, góc (radian, cạnh "rộng" so với trục x). 0 = OK. last: of several equally small ones the last found, as OpenCV does. */
+static inline int shp_min_rect_of(const int *xy, int n, double out[5], int last){
     if(n<1) return 1;
     ShpPt *p=(ShpPt*)malloc(sizeof *p*(size_t)n), *h=(ShpPt*)malloc(sizeof *h*(2*(size_t)n+2));
     if(!p || !h){ free(p); free(h); return 1; }
@@ -140,13 +140,14 @@ static inline int shp_min_rect(const int *xy, int n, double out[5]){
         double a0=1e300,a1=-1e300,b0=1e300,b1=-1e300;
         for(int j=0;j<k;j++){ double a=h[j].x*ux+h[j].y*uy, b=-h[j].x*uy+h[j].y*ux; if(a<a0) a0=a; if(a>a1) a1=a; if(b<b0) b0=b; if(b>b1) b1=b; }
         double area=(a1-a0)*(b1-b0);
-        if(best<0 || area<best-1e-9){
+        if(best<0 || (last?area<=best+1e-9:area<best-1e-9)){
             best=area; double ca=(a0+a1)/2, cb=(b0+b1)/2;
             out[0]=ca*ux-cb*uy; out[1]=ca*uy+cb*ux; out[2]=a1-a0; out[3]=b1-b0; out[4]=atan2(uy,ux);
         }
     }
     free(p); free(h); return 0;
 }
+static inline int shp_min_rect(const int *xy, int n, double out[5]){ return shp_min_rect_of(xy,n,out,0); }
 /* Bốn góc của hình chữ nhật xoay: (-w/2,-h/2), (w/2,-h/2), (w/2,h/2), (-w/2,h/2) quay góc theta quanh tâm. */
 static inline void shp_corners(const double r[5], double p[8]){
     static const double S[8]={-.5,-.5,.5,-.5,.5,.5,-.5,.5}; double c=cos(r[4]), s=sin(r[4]);
