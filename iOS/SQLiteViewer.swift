@@ -110,7 +110,7 @@ private struct SQLiteImmutableNote: View {
     var body: some View {
         Label(tr("Mở ở chế độ bất biến vì thư mục chứa không ghi được — thay đổi chưa gộp từ tệp -wal có thể không hiện."),
               systemImage: "exclamationmark.triangle")
-            .font(.footnote).foregroundColor(.orange)
+            .font(.footnote).foregroundColor(AppTheme.warn)
     }
 }
 
@@ -170,7 +170,7 @@ struct SQLiteTableView: View {
             content.frame(maxWidth: .infinity, maxHeight: .infinity)
             if mode == .data, failure == nil, let page, page.offset == offset, let w = page.warning {
                 Label(String(format: tr("Trang chưa đầy đủ — %@"), w), systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundColor(.orange)
+                    .font(.footnote).foregroundColor(AppTheme.warn)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal).padding(.vertical, 6)
             }
             if mode == .data { Divider(); pager }

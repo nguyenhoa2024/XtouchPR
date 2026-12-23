@@ -63,7 +63,7 @@ struct WebControlPanel: View {
         Section(tr("Mật khẩu")) {
             valueRow(tr("Admin")) {
                 Text(!known ? "…" : hasAdmin ? tr("Đã đặt") : tr("Chưa đặt"))
-                    .foregroundStyle(hasAdmin ? .green : .secondary)
+                    .foregroundStyle(hasAdmin ? AppTheme.good : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu admin"), text: $adminPw)
                 .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
@@ -76,7 +76,7 @@ struct WebControlPanel: View {
             Divider()
             valueRow(tr("Viewer (chỉ xem)")) {
                 Text(!known ? "…" : hasViewer ? tr("Đã đặt") : tr("Chưa đặt"))
-                    .foregroundStyle(hasViewer ? .green : .secondary)
+                    .foregroundStyle(hasViewer ? AppTheme.good : .secondary)
             }
             SecureField(tr("Đặt/đổi mật khẩu viewer"), text: $viewerPw)
                 .textInputAutocapitalization(.never).mocAutocorrectionDisabled().disabled(working != nil)
@@ -114,7 +114,7 @@ struct WebControlPanel: View {
                 ProgressView(tr("Đang khởi động…"))
                 Button(tr("Huỷ")) { server.turnOff() }
             } else if server.running {
-                Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label(tr("Đang chạy") + (server.useTLS ? " HTTPS" : " HTTP"), systemImage: "checkmark.circle.fill").foregroundStyle(AppTheme.good)
                 if let url = accessURL {
                     valueRow(tr("Địa chỉ"), value: url)
                 }

@@ -112,7 +112,7 @@ struct SchedulerPanel: View {
                     if task.enabled {
                         if task.isOverdue {
                             Text(tr("Quá hạn — sẽ chạy ngay khi engine rảnh"))
-                                .font(.caption2).foregroundStyle(.orange)
+                                .font(.caption2).foregroundStyle(AppTheme.warn)
                         } else {
                             Text(tr("Kế tiếp: ") + task.deadline.formatted())
                                 .font(.caption2).foregroundStyle(.secondary)
@@ -121,7 +121,7 @@ struct SchedulerPanel: View {
                     if let ok = task.lastOK {
                         Label(task.lastMessage.isEmpty ? (ok ? tr("Xong") : tr("Lỗi")) : task.lastMessage,
                               systemImage: ok ? "checkmark.circle" : "xmark.octagon")
-                            .font(.caption2).foregroundStyle(ok ? .green : .red).lineLimit(1)
+                            .font(.caption2).foregroundStyle(ok ? AppTheme.good : .red).lineLimit(1)
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -159,13 +159,13 @@ struct SchedulerPanel: View {
     /// Đăng ký được mới chỉ là điều kiện cần; "Sẵn sàng" chỉ hiện khi hệ thống đã nhận lịch.
     @ViewBuilder private var backgroundStatus: some View {
         let reason = background.unavailableReason
-        if !reason.isEmpty { Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
+        if !reason.isEmpty { Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.warn) }
         else if !scheduler.backgroundEnabled { Text(tr("Đã đăng ký với hệ thống — bật công tắc để gửi lịch.")).foregroundStyle(.secondary) }
         else {
             switch background.submission {
             case .none: Text(tr("Đang gửi lịch cho hệ thống…")).foregroundStyle(.secondary)
             case .idle: Text(tr("Chưa có tác vụ nào bật nên chưa gửi lịch nền.")).foregroundStyle(.secondary)
-            case .unverified: Label(tr("Chưa xác minh giấy phép."), systemImage: "exclamationmark.triangle").foregroundStyle(.orange)
+            case .unverified: Label(tr("Chưa xác minh giấy phép."), systemImage: "exclamationmark.triangle").foregroundStyle(AppTheme.warn)
             case .accepted(let date):
                 Label(tr("Sẵn sàng (hệ thống tự quyết thời điểm)."), systemImage: "checkmark.circle").foregroundStyle(.secondary)
                 Text(tr("Kế tiếp: ") + date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(.secondary)
@@ -187,7 +187,7 @@ struct SchedulerPanel: View {
                         HStack {
                             Image(systemName: rec.ok ? "checkmark.circle.fill" : "xmark.octagon.fill")
                                 .accessibilityLabel(rec.ok ? tr("Xong") : tr("Lỗi"))
-                                .foregroundStyle(rec.ok ? .green : .red)
+                                .foregroundStyle(rec.ok ? AppTheme.good : .red)
                             Text(rec.taskName.isEmpty ? tr("(không tên)") : rec.taskName).font(.subheadline)
                             Spacer()
                             Text(rec.at.formatted(date: .abbreviated, time: .shortened))

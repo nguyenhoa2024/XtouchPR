@@ -881,8 +881,8 @@ private struct XuiListEditor: View {
                         VStack(alignment: .leading, spacing: 6) {
                             if !cell.text("itemFooterText").isEmpty { Text(cell.text("itemFooterText")) }
                             if let p = check.problem, !draft.isEmpty { Text(p).foregroundColor(theme.tint("dangerColor") ?? .red) }
-                            else if check.passed(draft), !cell.text("validationRegex").isEmpty { Label(tr("Hợp lệ"), systemImage: "checkmark.circle").foregroundColor(theme.tint("successColor") ?? .green) }
-                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(theme.tint("warningColor") ?? .orange) }
+                            else if check.passed(draft), !cell.text("validationRegex").isEmpty { Label(tr("Hợp lệ"), systemImage: "checkmark.circle").foregroundColor(theme.tint("successColor") ?? AppTheme.good) }
+                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(theme.tint("warningColor") ?? AppTheme.warn) }
                         }
                     }
                 }
@@ -1076,7 +1076,7 @@ private struct XuiTextArea: View {
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
                 if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }
-                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(theme.tint("warningColor") ?? .orange).padding(8) }
+                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(theme.tint("warningColor") ?? AppTheme.warn).padding(8) }
             }
             .modifier(XuiBarTitle(title: cell.label, theme: theme))
             .onAppear { if !ready { base = stored; text = page.rejected[XuiPage.id(cell)] ?? stored; ready = true; if !TextDocument.same(text, base) { check.run(cell, text) } } }

@@ -383,7 +383,7 @@ struct NetServicesPanel: View {
             Section {
                 Label(server.running ? tr("Máy chủ Web Control đang chạy") : tr("Bật Web Control để các dịch vụ dưới đây hoạt động."),
                       systemImage: server.running ? "checkmark.circle.fill" : "info.circle")
-                    .foregroundColor(server.running ? .green : .secondary)
+                    .foregroundColor(server.running ? AppTheme.good : .secondary)
                 NavigationLink(tr("Web Control")) { WebControlPanel() }
             } footer: { Text(tr("Các dịch vụ chạy cùng máy chủ Web Control, kể cả khi bạn chuyển sang ứng dụng khác, và dùng chung mật khẩu admin/viewer của nó.")) }
 
@@ -455,8 +455,8 @@ struct NetServicesPanel: View {
         case nil: EmptyView()
         case .starting?: Label(tr("Đang mở cổng…"), systemImage: "hourglass").foregroundColor(.secondary)
         case .running(let p, let note)?:
-            Label(String(format: tr("Đang chạy · cổng %@"), String(p)), systemImage: "checkmark.circle").foregroundColor(.green)
-            if !note.isEmpty { Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(.orange) }
+            Label(String(format: tr("Đang chạy · cổng %@"), String(p)), systemImage: "checkmark.circle").foregroundColor(AppTheme.good)
+            if !note.isEmpty { Label(note, systemImage: "exclamationmark.triangle").font(.footnote).foregroundColor(AppTheme.warn) }
         case .failed(let why)?:
             Label(why, systemImage: "exclamationmark.triangle").foregroundColor(.red)
             Button(tr("Thử lại")) { services.retry(s) }

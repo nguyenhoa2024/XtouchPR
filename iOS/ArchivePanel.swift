@@ -50,7 +50,7 @@ struct ArchivePanel: View {
     var body: some View {
         List {
             if !failure.isEmpty { Text(failure).foregroundColor(.red) }
-            if !note.isEmpty { Text(note).foregroundColor(.green) }
+            if !note.isEmpty { Text(note).foregroundColor(AppTheme.good) }
             Section {
                 SecureField(tr("Mật khẩu (nếu có)"), text: $password).disabled(busy)
                 Button(picked.isEmpty ? tr("Giải nén tất cả") : String(format: tr("Giải nén %ld mục đã chọn"), picked.count)) { extract() }

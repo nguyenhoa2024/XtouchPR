@@ -1033,7 +1033,7 @@ struct Explorer: View {
             }
             if model.unreadable > 0 {
                 Label(String(format: tr("Không đọc được thông tin của %ld mục — danh sách này thiếu chúng."), model.unreadable), systemImage: "exclamationmark.triangle")
-                    .font(.footnote).foregroundColor(.orange)
+                    .font(.footnote).foregroundColor(AppTheme.warn)
             }
             pasteOffer
             if !model.ready {
@@ -1412,7 +1412,7 @@ struct FolderBrowser: View {
             }
             if let found {
                 if found.unreadable > 0 {
-                    Text(String(format: tr("Không đọc được thông tin của %ld mục — danh sách này thiếu chúng."), found.unreadable)).font(.footnote).foregroundColor(.orange)
+                    Text(String(format: tr("Không đọc được thông tin của %ld mục — danh sách này thiếu chúng."), found.unreadable)).font(.footnote).foregroundColor(AppTheme.warn)
                 }
                 ForEach(found.urls, id: \.self) { sub in
                     NavigationLink {

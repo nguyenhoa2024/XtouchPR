@@ -58,7 +58,7 @@ struct RemoteControl: View {
             }
             .disabled(client.busy || hostField.trimmingCharacters(in: .whitespaces).isEmpty)
             if client.connected {
-                Label(tr("Đã kết nối"), systemImage: "checkmark.circle.fill").foregroundStyle(.green)
+                Label(tr("Đã kết nối"), systemImage: "checkmark.circle.fill").foregroundStyle(AppTheme.good)
             }
         }
     }
@@ -77,7 +77,7 @@ struct RemoteControl: View {
                 if s.script.running {
                     Label(s.script.paused ? tr("Tạm dừng") : tr("Đang chạy"),
                           systemImage: s.script.paused ? "pause.circle" : "play.circle")
-                        .foregroundStyle(s.script.paused ? .orange : .green)
+                        .foregroundStyle(s.script.paused ? AppTheme.warn : AppTheme.good)
                 } else {
                     Label(tr("Rảnh"), systemImage: "moon.zzz").foregroundStyle(.secondary)
                 }

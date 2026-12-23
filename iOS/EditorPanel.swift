@@ -182,7 +182,7 @@ struct EditorPanel: View {
                 Button(tr("Thay kết quả này")) { replace(index: index, on: shown) }.disabled(replacing || searching || locked || changing)
                 Button(tr("Thay tất cả")) { replace(index: nil, on: shown) }.disabled(replacing || searching || locked || changing)
             } else if current.badPattern { Text(tr("Biểu thức chính quy không hợp lệ")).foregroundColor(.red) }
-            else if current.timedOut { Text(tr("Biểu thức chạy quá lâu — đã dừng tìm.")).foregroundColor(.orange) }
+            else if current.timedOut { Text(tr("Biểu thức chạy quá lâu — đã dừng tìm.")).foregroundColor(AppTheme.warn) }
             else if !query.isEmpty && !searching && shown != nil { Text(tr("Không có kết quả")) }
         }
         .task(id: key) { await runSearch(key) }

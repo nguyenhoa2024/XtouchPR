@@ -49,7 +49,7 @@ struct DocumentView: View {
         Form {
             if original == nil, !error.isEmpty { Text(error).foregroundColor(.red) }
             if restored {
-                Text(tr("Đã khôi phục thay đổi chưa lưu.")).foregroundColor(.orange)
+                Text(tr("Đã khôi phục thay đổi chưa lưu.")).foregroundColor(AppTheme.warn)
                 Button(tr("Bỏ bản nháp và mở lại tệp"), role: .destructive) { confirmReopen = true }.disabled(saving)
                     .confirmationDialog(tr("Bỏ thay đổi chưa lưu?"), isPresented: $confirmReopen, titleVisibility: .visible) {
                         Button(tr("Bỏ thay đổi"), role: .destructive) { reopen() }
@@ -151,7 +151,7 @@ private struct JSONStructure: View {
             TextField(tr("Lọc đường dẫn hoặc giá trị"), text: $filter)
             if found.truncated {
                 Text(String(format: tr("Tài liệu có quá nhiều mục: chỉ đọc %ld mục đầu. Mở bằng “Trình xem plist/JSON” để xem đủ."), found.fields.count))
-                    .font(.footnote).foregroundColor(.orange)
+                    .font(.footnote).foregroundColor(AppTheme.warn)
             }
             if let matches {
                 if matches.isEmpty { Text(tr("Không có kết quả")).foregroundStyle(.secondary) }
