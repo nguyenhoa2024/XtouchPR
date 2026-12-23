@@ -231,8 +231,6 @@ struct LogPortSession {
         open = true
         return .granted
     }
-    /// The local network needs no password (LocalTrust): open at once, whatever is typed is ignored.
-    mutating func letIn() { buffer = Data(); open = true }
     /// Một dòng nhật ký -> một dòng văn bản (xuống dòng bên trong đổi thành "\n" hai ký tự).
     static func line(_ s: String) -> Data {
         Data((s.replacingOccurrences(of: "\r", with: "").replacingOccurrences(of: "\n", with: "\\n") + "\n").utf8)

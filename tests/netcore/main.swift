@@ -70,7 +70,7 @@ t.allow("10.0.0.29", now: t0); t.revoke("10.0.0.29"); check(!t.check("10.0.0.29"
 // --- cổng nhật ký
 var l = LogPortSession(); check(l.receive(Data("mật".utf8), verify: { $0 == "mật khẩu" }) == .wait && l.receive(Data(" khẩu\r\nthừa".utf8), verify: { $0 == "mật khẩu" }) == .granted && l.open, "đăng nhập cắt đôi")
 var l2 = LogPortSession(); check(l2.receive(Data("sai\n".utf8), verify: { _ in false }) == .refused("sai mật khẩu\n"), "sai"); var l3 = LogPortSession(); check(l3.receive(Data(repeating: 65, count: 600), verify: { _ in true }) != .wait, "quá dài")
-var l5 = LogPortSession(); l5.letIn(); check(l5.open && l5.receive(Data("x\n".utf8), verify: { _ in false }) == .wait, "local network: no password line"); var l4 = LogPortSession(); check(l4.receive(Data("\n".utf8), verify: { _ in true }) != .granted, "rỗng"); check(LogPortSession.line("a\r\nb") == Data("a\\nb\n".utf8), "một dòng")
+var l4 = LogPortSession(); check(l4.receive(Data("\n".utf8), verify: { _ in true }) != .granted, "rỗng"); check(LogPortSession.line("a\r\nb") == Data("a\\nb\n".utf8), "một dòng")
 // --- tải lên theo luồng
 let fm = FileManager.default, root = fm.temporaryDirectory.appendingPathComponent("netcore-\(UUID().uuidString)")
 try! fm.createDirectory(at: root.appendingPathComponent("lua"), withIntermediateDirectories: true)

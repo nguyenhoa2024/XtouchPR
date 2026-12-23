@@ -622,8 +622,6 @@ final class DavSession {
 
     private let dav: WebDav
     private let authenticate: (String?) -> Access
-    /// This request needs no password (LocalTrust.allows with its headers); whatever name and password a client was told to send does not matter then.
-    private let trusted: ([String: String]) -> Bool
     private var buffer = Data()
     private var head: HttpHead?
     private var body: HttpBody?
@@ -632,9 +630,8 @@ final class DavSession {
     private var access = Access.denied
     private(set) var finished = false
 
-    init(dav: WebDav, trusted: @escaping ([String: String]) -> Bool = { _ in false }, authenticate: @escaping (String?) -> Access) {
+    init(dav: WebDav, authenticate: @escaping (String?) -> Access) {
         self.dav = dav
-        self.trusted = trusted
         self.authenticate = authenticate
     }
 
@@ -669,7 +666,7 @@ final class DavSession {
                 chunk = Data(buffer.dropFirst(at))
                 buffer = Data()
                 head = h
-                access = trusted(h.headers) ? .admin : authenticate(h.headers["authorization"])
+                access = authenticate(h.headers["authorization"])
                 if access == .locked { return reply(WebDav.failure(429)) }
                 if access == .denied {
                     var r = WebDav.failure(401)
