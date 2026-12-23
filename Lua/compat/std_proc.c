@@ -406,7 +406,7 @@ static int l_setuid(lua_State *L) { return result(L, setuid((uid_t)luaL_checkint
 static int l_seteuid(lua_State *L) { return result(L, seteuid((uid_t)luaL_checkinteger(L, 1))); }
 static int l_setgid(lua_State *L) { return result(L, setgid((gid_t)luaL_checkinteger(L, 1))); }
 static int l_setegid(lua_State *L) { return result(L, setegid((gid_t)luaL_checkinteger(L, 1))); }
-static int l_setpgid(lua_State *L) { return result(L, setpgid((pid_t)luaL_checkinteger(L, 1), (pid_t)luaL_checkinteger(L, 2))); }
+static int l_setpgid(lua_State *L) { pid_t p = (pid_t)luaL_checkinteger(L, 1); return result(L, setpgid(p, (pid_t)luaL_checkinteger(L, 2))); }
 typedef struct Var { struct Var *next; char *old; char name[]; } Var;
 static Var *vars;
 static int l_setenv(lua_State *L) {                           /* setenv(name, value | nil [, overwrite]) */

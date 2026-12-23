@@ -199,7 +199,7 @@ do
   path_remove_extension = pfn('remove_extension', 'path_remove_extension', 1, function(p) p = squeeze(p) local e = p == '' and '' or clean(ext(p)) return e == '' and p or p:sub(1, -#e - 2) end)
   path_add_component = pfn('add_component', 'path_add_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
   path_by_appending_path_component = path_add_component
-  path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) e = e:match('^%Z*') if e == '' then return p end p = squeeze(p) if p == '' or p == '/' or e:find('[ /]') or e == '.' or e == '..' then return nil end return p .. '.' .. e end)
+  path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) e = e:match('^%Z*') if e == '' then return p end p = squeeze(p) if p == '' or p == '/' or e:find('[ /]') or e:sub(-1) == '.' then return nil end return p .. '.' .. e end)
   local function short(p)                                                -- /private/var, /private/tmp, /private/etc of something that exists: without /private
     if p:sub(1, 9) == '/private/' and links(p:sub(9), 'mode') then for _, d in ipairs { '/var', '/tmp', '/etc' } do if p:sub(9, 8 + #d) == d and (#p == 8 + #d or p:sub(9 + #d, 9 + #d) == '/') then return p:sub(9) end end end return p
   end

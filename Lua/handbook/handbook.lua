@@ -643,18 +643,24 @@ do
       if m:match('^0?[0-7][0-7]?[0-7]?[0-7]?$') then return tonumber(m, 8) end
       if #m == 9 and m:match('^[r%-][w%-][x%-][r%-][w%-][x%-][r%-][w%-][x%-]$') then local v = 0 for i, b in ipairs(BITS) do if m:sub(i, i) ~= '-' then v = v | b[1] end end return v end
     end
-    error(fn .. ': quyền phải là số, "0755" hoặc "rwxr-xr-x"', 3)
+    if type(m) ~= 'string' then bad(2, fn, 'number expected, got ' .. (m == nil and 'no value' or type(m)), 3) end
+    bad(2, fn, #m ~= 9 and #m ~= 4 and ('invalid mode: `%s` length is not 9 or 4'):format(m) or ('invalid mode: `%s`'):format(m), 3)
   end
+  -- 0 when it is done, as in the original (which answers -1 otherwise, or 0 for a tree that does not exist); here nil or false and the reason.
+  local lchmod, lchown = sys.lchmod, sys.lchown
+  local function path_of(fn, n, p) if type(p) == 'number' then return tostring(p) end if type(p) ~= 'string' then bad(1, fn, 'string expected, got ' .. (n == 0 and 'no value' or type(p)), 3) end return p end
+  function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
+  function sys.lchown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown', select('#', ...), p), int(uid, 2, 'sys.lchown'), int(gid, 3, 'sys.lchown') local ok, e = lchown(p, uid, gid) if ok then return 0 end return nil, e end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
   -- Children first: "0644" drops the x bit of the folder. Links keep their rights.
   local function tree(fn, p, mode, uid, gid)
     p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end
-    local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return true end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
+    local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return 0 end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
   end
   function sys.lchmod_r(p, mode) return tree('sys.lchmod_r', p, mode_of(mode, 'sys.lchmod_r')) end
   function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, nil, uid, gid) end
   function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') return tree('sys.lchownmod_r', p, mode_of(mode, 'sys.lchownmod_r'), uid, gid) end
-  sys.chmod = sys.chmod or function(p, mode) p = str(p, 1, 'sys.chmod') if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return true end return false, ('%s: %s'):format(p, tostring(e)) end
+  sys.chmod = sys.chmod or function(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end
@@ -825,7 +831,7 @@ function http.download(url, path, timeout, resume, callback, chunk)
   if type(timeout) == 'table' or (timeout == nil and type(resume) == 'number') then
     headers, timeout, resume = timeout, resume, false
   end
-  for i = 1, 2 do local v = (select(i, url, path)) if type(v) ~= 'string' and type(v) ~= 'number' then error(("bad argument #%d to 'http.download' (string expected, got %s)"):format(i, v == nil and 'no value' or type(v)), 2) end end url, path = tostring(url), tostring(path) local have = resume and file.size(path)
+  str(url, 1, 'http.download') str(path, 2, 'http.download') local have = resume and file.size(path)
   local job <close>, err = P.http('GET', P.escape_url(url), headers, nil, timeout or 10, path, callback and 0 or nil, true, resume, chunk)
   if not job then return false, err end
   local function info(total, start, count, speed)

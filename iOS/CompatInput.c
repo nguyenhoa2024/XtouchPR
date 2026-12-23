@@ -5,6 +5,7 @@
 #include <TargetConditionals.h>
 #endif
 #if defined(__APPLE__) && TARGET_OS_IOS
+#include <dispatch/dispatch.h>
 #include <dlfcn.h>
 #include <mach/mach_time.h>
 #include <math.h>
@@ -172,6 +173,40 @@ int moc_input_layer_private(void *layer, int on){
     id l = (id)layer; if(!answers(l,"setDisableUpdateMask:")) return 1;
     ((void(*)(id,SEL,unsigned))objc_msgSend)(l, sel_registerName("setDisableUpdateMask:"), on ? 0x12 : 0);
     return 0;
+}
+/* ---------- views left out of screenshots and recordings (module secureview) ---------- */
+typedef struct { double x, y; } SecurePoint;                                                    /* CGPoint */
+typedef struct { int op, on; id view, arg; void *result; } SecureCall;
+static const char k_through = 0;                                                                /* set: touches go through the view and everything in it */
+static id secure_hit(id self, SEL name, SecurePoint at, id event){
+    if(objc_getAssociatedObject(self, &k_through)) return NULL;
+    struct objc_super up = {self, (Class)kind("UIView")};
+    return ((id(*)(struct objc_super*,SEL,SecurePoint,id))objc_msgSendSuper)(&up, name, at, event);
+}
+static int is_view(id o){ return answers(o,"isKindOfClass:") && ((_Bool(*)(id,SEL,id))objc_msgSend)(o, sel_registerName("isKindOfClass:"), kind("UIView")); }
+static void secure_do(void *context){
+    SecureCall *c = context; void *pool = objc_autoreleasePoolPush();
+    if(c->op == MOC_SECURE_CREATE){
+        static Class made; if(!made && (made = objc_allocateClassPair((Class)kind("UIView"), "XtouchSecureView", 0))){ class_addMethod(made, sel_registerName("hitTest:withEvent:"), (IMP)(void(*)(void))secure_hit, "@@:{CGPoint=dd}@"); objc_registerClassPair(made); }
+        id v = made ? ask(ask((id)made, "alloc"), "init") : NULL;
+        if(v){ ((void(*)(id,SEL,unsigned long))objc_msgSend)(v, sel_registerName("setAutoresizingMask:"), 2|16); moc_input_layer_private(ask(v, "layer"), 1); } c->result = v;
+    } else if(c->op == MOC_SECURE_RELEASE){ CFRelease(c->view); c->result = c->view;
+    } else if(is_view(c->view)){
+        if(c->op == MOC_SECURE_PRIVATE){ if(!moc_input_layer_private(ask(c->view, "layer"), c->on)) c->result = c->view; }
+        else if(c->op == MOC_SECURE_THROUGH){
+            if(!strcmp(object_getClassName(c->view), "XtouchSecureView")) objc_setAssociatedObject(c->view, &k_through, c->on ? kind("UIView") : NULL, OBJC_ASSOCIATION_ASSIGN);
+            else ((void(*)(id,SEL,_Bool))objc_msgSend)(c->view, sel_registerName("setUserInteractionEnabled:"), !c->on);
+            c->result = c->view;
+        } else if(c->op == MOC_SECURE_ADD && is_view(c->arg) && !((_Bool(*)(id,SEL,id))objc_msgSend)(c->view, sel_registerName("isDescendantOfView:"), c->arg)){      /* itself or one it lies in: UIKit would raise an exception */
+            ((void(*)(id,SEL,id))objc_msgSend)(c->view, sel_registerName("addSubview:"), c->arg); c->result = c->view;
+        }
+    }
+    objc_autoreleasePoolPop(pool);
+}
+void *moc_input_secure_view(int op, void *view, void *arg, int on){
+    SecureCall c = {op, on, (id)view, (id)arg, NULL}; if(op != MOC_SECURE_CREATE && !view) return NULL;
+    if(pthread_main_np()) secure_do(&c); else dispatch_sync_f(dispatch_get_main_queue(), &c, secure_do);
+    return c.result;
 }
 void moc_input_web_prepare(void *configuration){
     static const char *const names[] = {"_setAlwaysRunsAtForegroundPriority:","_setClientNavigationsRunAtForegroundPriority:"};
