@@ -171,8 +171,8 @@ static int l_read(lua_State *L) {
         double left = wait < 0 ? 0.1 : end - now(); struct pollfd p = {fd, POLLIN, 0}; int r = poll(&p, 1, left <= 0 ? 0 : left > 0.1 ? 100 : (int)(left * 1000) + 1);
         if (r > 0) { ssize_t k = read(fd, b, sizeof b); if (k >= 0) { lua_pushlstring(L, b, (size_t)k); return 1; } if (errno != EINTR && errno != EAGAIN) return fail(L, errno); }
         else if (r < 0 && errno != EINTR) return fail(L, errno);
-        if (wait >= 0 && end - now() <= 0) { lua_pushnil(L); return 1; }
         moc_lua_poll(L);
+        if (wait >= 0 && end - now() <= 0) { lua_pushnil(L); return 1; }
     }
 }
 static ssize_t put(int fd, const char *s, size_t n) {         /* a closed reader must not raise SIGPIPE in the app */
