@@ -186,6 +186,7 @@ int moc_job_main(const char *label) {
 #ifdef MOC_ROOT_TEST
     if (getenv("MOC_JOBS_FAST")) pause = 0.1;
 #endif
+    double wait = pause; int engine = argv && *argv && !strcmp(*argv, "@self");
     if (!argv || !*argv) { job.error = EINVAL; tell(); return EINVAL; }
     if (!strcmp(*argv, "@self")) { if ((job.error = moc_rs_self(self, sizeof self))) { tell(); return job.error; } free(*argv); *argv = strdup(self); }
     for (;;) {
@@ -197,7 +198,10 @@ int moc_job_main(const char *label) {
         job.starts++; job.last = job.pid; tell();
         int ended = wait_end(&set); job.pid = 0; tell(); if (!ended) return 0;
         if (keep && (!strcmp(keep, "never") || (!strcmp(keep, "failure") && !job.status))) return 0;
-        while (now() - from < pause) { if (asked_to_stop()) return 0; nap(pause < 1 ? 10 : 250); }
+        if (engine && job.status == MOC_ENGINE_NO_LICENCE) return 0;
+        wait = job.status && now() - from < 60 ? wait : pause;                    /* one that fails again and again is tried less and less often */
+        while (now() - from < wait) { if (asked_to_stop()) return 0; nap(pause < 1 ? 10 : 250); }
+        if (job.status && wait < 300) wait = wait * 2 < 300 ? wait * 2 : 300;
         if (asked_to_stop()) return 0;
     }
 }

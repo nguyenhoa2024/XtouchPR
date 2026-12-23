@@ -8,6 +8,7 @@
 #define MOC_RS_ARGUMENT "--root-system"
 #define MOC_JOB_ARGUMENT "--root-job"
 #define MOC_ENGINE_ARGUMENT "--engine"
+enum { MOC_ENGINE_NO_LICENCE = 77 };                                              /* exit code of an engine that may not run: its job ends */
 
 /* Any thread but the main one. `json`: an object, or NULL. Returns 0 = done, an errno value, or -1: no root process. *out: JSON, from malloc, or NULL; when it is not 0 it says why ("error"). `stop`: ends the wait when it
    returns 1; NULL for a call that belongs to no script: it waits, and does not use the helper, whose line belongs to scripts. */

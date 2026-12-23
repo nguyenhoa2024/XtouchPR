@@ -27,7 +27,7 @@ The answer of a request that failed is `{"error": "<step>: <reason>", "errno": n
 ## Jobs
 
 launchd takes jobs from system programs only ([TrollStore's list of what is impossible](https://github.com/opa334/TrollStore#things-that-are-not-possible-using-trollstore)). Each job therefore has a small root process of
-ours in a session of its own, which starts the program and starts it again when it ends, at most every 10 seconds. It goes on when XtouchPR is closed. After the device was switched off nothing runs until XtouchPR is opened.
+ours in a session of its own, which starts the program and starts it again when it ends, at most every 10 seconds, and less and less often (up to 5 minutes) when it fails again and again. It goes on when XtouchPR is closed. After the device was switched off nothing runs until XtouchPR is opened.
 
 `launch_submit(table)`, `launch_submit('/path/job.plist')` or `launch_submit(label, program, argument, …)` → `true, pid` | `false, reason`. Keys as in launchd: `Label`, `ProgramArguments`, `Program`, `KeepAlive`
 (default `true`; `false`; `{ SuccessfulExit = false }`), `EnvironmentVariables`, `WorkingDirectory`, `StandardOutPath`, `StandardErrorPath`, `ThrottleInterval`; `replace = true` takes the place of a running job. A key that is

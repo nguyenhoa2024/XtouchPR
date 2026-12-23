@@ -14,9 +14,13 @@ enum EngineProcess {
     static let unavailable = "không dùng được trong tiến trình chạy nền (không có ứng dụng)"
 
     private static let printing = NSLock()
+    private static var printed = 0
     static func say(_ line: String) {
         let bytes = Array((line + "\n").utf8)
         printing.lock(); defer { printing.unlock() }
+        // The log of a script that runs for weeks begins again after 4 MB.
+        printed += bytes.count
+        if printed > 4 << 20 { ftruncate(1, 0); printed = 0 }
         fwrite(bytes, 1, bytes.count, stdout)
         fflush(stdout)
     }
@@ -34,7 +38,7 @@ enum EngineProcess {
         s.setEventHandler { stop(queue) }
         s.resume()
         ending = s
-        guard !expired() else { say("⛔︎ " + tr("Giấy phép hết hạn.")); exit(77) }
+        guard !expired() else { say("⛔︎ " + tr("Giấy phép hết hạn.")); exit(Int32(MOC_ENGINE_NO_LICENCE)) }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now() + 3600, repeating: 3600, leeway: .seconds(60))
         t.setEventHandler { if expired() { say("⛔︎ " + tr("Giấy phép hết hạn.")); stop(queue) } }
