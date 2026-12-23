@@ -7628,7 +7628,11 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     luaL_newmetatable(L, IMG_MT);
     lua_pushcfunction(L, img_gc); lua_setfield(L,-2,"__gc");
     lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring");
-    lua_newtable(L); luaL_setfuncs(L, imgmethods, 0); lua_setfield(L,-2,"__index");
+    lua_newtable(L); luaL_setfuncs(L, imgmethods, 0);
+    /* in the original the methods and the metatable are one table: img.__name, img.__tostring… exist; __gc is destroy() */
+    lua_pushvalue(L,-1); lua_setfield(L,-2,"__index"); lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__name");
+    lua_pushcfunction(L, img_tostring); lua_setfield(L,-2,"__tostring"); lua_pushcfunction(L, l_img_destroy); lua_setfield(L,-2,"__gc");
+    lua_setfield(L,-2,"__index");
     lua_pushstring(L, "image_object"); lua_setfield(L,-2,"__name");
     lua_pushliteral(L, IMG_MT); lua_setfield(L,-2,"__metatable");        /* as matrix_dict: __gc cannot be called by hand, an image cannot be freed inside a C function */
     lua_pop(L,1);
