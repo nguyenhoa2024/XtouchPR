@@ -47,7 +47,7 @@ do
     function app.front_bid() local b = N.front() if b then return b end return old.front_bid() end
     function app.pid_for_bid(...) local bid = text('app.pid_for_bid', 1, 'bundle_id', ...) if bid == old.bid() then return sys.getpid() end return N.pid(bid) end
     function app.is_running(...) local bid = text('app.is_running', 1, 'bundle_id', ...) return bid == old.bid() or N.pid(bid) ~= 0 end
-    function app.front_pid() local bid = app.front_bid() if not bid or bid == 'com.apple.springboard' then return 0 end return app.pid_for_bid(bid) end
+    function app.front_pid() local bid = app.front_bid() if not bid or bid == 'com.apple.springboard' or bid == 'com.apple.backboardd' then return 0 end return app.pid_for_bid(bid) end
   else
     function app.pid_for_bid(...) return old.pid_for_bid(text('app.pid_for_bid', 1, 'bundle_id', ...)) end
     function app.is_running(...) return old.is_running(text('app.is_running', 1, 'bundle_id', ...)) end
@@ -174,7 +174,7 @@ do
     local full, short, first = 'turn_' .. how .. '_' .. n, (n == 'airplane' and 'airplane_mode' or n) .. '_' .. how, old['turn_' .. how .. '_' .. n]
     device[full] = function() local ok, e = first() return or_root(ok, e, n, v) end device[short] = device[full]
   end end
-  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) local ok, e = old.set_brightness(v) return or_root(ok, e, 'brightness', math.max(0, math.min(1, v))) end
+  function device.set_brightness(...) local v = number('setBacklightLevel', 1, nil, ...) if N.switch and N.switch('auto_brightness') then N.switch('auto_brightness', false) end local ok, e = old.set_brightness(v) return or_root(ok, e, 'brightness', math.max(0, math.min(1, v))) end
   function device.set_volume(...) return old.set_volume(number('setVolumeLevel', 1, nil, ...)) end
   function device.set_name(...) local s = text('device.set_name', 1, nil, ...) local ok, e = old.set_name(s) return or_root(ok, e, 'name', nil, s) end
   function device.set_autolock_time(...) if (...) == nil then return end local v = number('device.set_autolock_time', 1, nil, ...) local ok, e = old.set_autolock_time(v) return or_root(ok, e, 'autolock', math.tointeger(v * 60) or 0) end

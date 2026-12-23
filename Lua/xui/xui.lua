@@ -69,6 +69,7 @@ local function run_file(path, label, env)
   if src:sub(1, 1) == '\27' then return nil, label .. ': tệp đã biên dịch/mã hoá — không hỗ trợ' end
   src = src:gsub('^\239\187\191', '')
   local fn, err = load(src, '@' .. label, 't', env)
+  if not fn and err:find('invalid escape', 1, true) and src:find('\\U%x%x%x%x') then fn, err = load((src:gsub('\\U(%x%x%x%x)', '\\u{%1}')), '@' .. label, 't', env) end      -- "\U4f60", as the example of the documentation writes a name
   if not fn then return nil, err end
   local ok, r = pcall(fn)
   if not ok then return nil, tostring(r) end

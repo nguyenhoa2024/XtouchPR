@@ -298,6 +298,7 @@ end
 local extra
 local function more() extra = extra or N.part('extra')(P, N, { check = check, where = where, run = run, status = status, shell = sh, own_shell = own_shell }) return extra end
 for _, n in ipairs { 'argchecker', 'make_print', 'table_deep', 'functor', 'minirsa' } do package.preload[n] = function() return more()[n] end end
+package.preload.no_os_execute = function() return { rm_rf = function(...) return sys.rm_rf(...) end } end                     -- named in the FAQ (roothide): deleting without a shell
 package.preload.zlib = N.zlib
 do
   local posix
