@@ -594,6 +594,7 @@ fi
 
 # 3w) Bản địa hoá: mọi khoá tr("...") literal trong iOS/*.swift có đủ ở vi/en/zh-Hans Localizable.strings.
 python3 -I tests/l10n_keys.py . | tail -1 | grep -q "L10N OK"
+python3 -I tests/bar_items.py . | tail -1 | grep -q "BARITEMS OK"      # buttons of the coloured navigation bars can be seen
 echo "PASS: khoá bản địa hoá đủ 3 ngôn ngữ (vi/en/zh-Hans)"
 
 # 3w1) Ghi công mã nguồn mở: SBOM = màn "Giấy phép thư viện" = mục Giới thiệu của trang Web Control (tên, phiên bản, giấy phép).

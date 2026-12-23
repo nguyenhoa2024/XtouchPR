@@ -122,7 +122,8 @@ enum WebConsoleApi {
     @MainActor static func startupIfNeeded() {
         guard !started else { return }
         started = true
-        guard UserDefaults.standard.bool(forKey: startupRun), let rel = UserDefaults.standard.string(forKey: startupScript), let url = WebApiCompat.selectedScript(rel, root: Explorer.home) else { return }
+        guard UserDefaults.standard.bool(forKey: startupRun), let rel = UserDefaults.standard.string(forKey: startupScript), !rel.isEmpty else { return }
+        guard let url = WebApiCompat.selectedScript(rel, root: Explorer.home) else { AppNotices.shared.fail(String(format: tr("Không tìm thấy tệp script %@"), rel)); return }
         AutomationHost.shared.runFile(url) { ok, message in if !ok { AppNotices.shared.fail(message) } }
     }
 }

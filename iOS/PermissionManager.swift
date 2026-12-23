@@ -221,8 +221,8 @@ private func permStatusTitle(_ c: PermCap, _ s: Int32) -> String {
 
 private func permStatusColor(_ s: Int32) -> Color {
     switch s {
-    case PERM_GRANTED: return .green
-    case PERM_LIMITED: return .orange
+    case PERM_GRANTED: return AppTheme.good
+    case PERM_LIMITED: return AppTheme.warn
     case PERM_DENIED, PERM_RESTRICTED: return .red
     default: return .secondary
     }

@@ -155,10 +155,11 @@ private enum WebStop {
     private static var button: UIButton?
     static func refresh() {
         let screen = UIScreen.main.bounds, area = screen.width * screen.height
-        let covering = ScriptWeb.windows.first { w in
+        // The top one of them: in a lower window the button would lie under the page above it.
+        let covering = ScriptOverlay.front(ScriptWeb.windows.filter { w in
             let f = w.frame.intersection(screen)
             return !w.isHidden && w.alpha > 0.01 && !w.passThrough && !f.isNull && f.width * f.height >= area * 0.6
-        }
+        })
         guard let window = covering else { button?.removeFromSuperview(); button = nil; return }
         let b = button ?? make()
         button = b

@@ -17,7 +17,7 @@ struct AutomationPanel: View {
                         Label(tr("Chạy script đã chọn"), systemImage: "play.fill")
                     }.buttonStyle(.borderedProminent).disabled(host.running)
                 } else {
-                    Text(tr("Chưa chọn script — giữ một tệp .lua trong Tệp rồi chọn \"Chọn làm script chạy\"."))
+                    Text(tr("Chưa chọn script. Chạm vào một script trong “Script của tôi” để chọn."))
                         .foregroundStyle(.secondary)
                 }
             }

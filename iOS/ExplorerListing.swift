@@ -109,7 +109,9 @@ enum ExplorerListing {
             switch order.field {
             case 0: let p = a.created ?? .distantPast, q = b.created ?? .distantPast; if p != q { return p < q }
             case 1: let p = a.modified ?? .distantPast, q = b.modified ?? .distantPast; if p != q { return p < q }
-            case 3: if a.folder != b.folder { return a.folder }
+            case 3:                                             // folders, then files by extension
+                if a.folder != b.folder { return a.folder }
+                if !a.folder { let r = (a.name as NSString).pathExtension.caseInsensitiveCompare((b.name as NSString).pathExtension); if r != .orderedSame { return r == .orderedAscending } }
             case 4: let p = a.size ?? 0, q = b.size ?? 0; if p != q { return p < q }
             default: return byName(a, b)
             }

@@ -185,6 +185,7 @@ private struct SidebarList: View {
             }
         }
         .background(Color(UIColor.secondarySystemBackground).ignoresSafeArea())
+        .overlay(alignment: .top) { Color(uiColor: AppTheme.barUI).frame(height: 0).ignoresSafeArea(edges: .top) }              // the status bar text is white everywhere
     }
 }
 

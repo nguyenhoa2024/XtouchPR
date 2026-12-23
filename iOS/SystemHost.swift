@@ -127,15 +127,14 @@ final class BackgroundKeeper {
     func end(_ r: Reason) {
         reasons.remove(r)
         guard reasons.isEmpty else { return }
-        queue.async { [self] in on = false; player?.stop(); player = nil }
+        queue.async { [self] in on = false; player?.stop(); player = nil; AudioUse.end(.keeper) }
     }
 
     /// Already playing (remote access is on): starting a script costs nothing.
     private func play(again: Bool = false) {
         guard on, again || player?.isPlaying != true else { return }
         do {
-            try AVAudioSession.sharedInstance().setCategory(.playback, options: [.mixWithOthers])
-            try AVAudioSession.sharedInstance().setActive(true)
+            try AudioUse.begin(.keeper)
             if player == nil { player = try AVAudioPlayer(data: Self.silence); player?.numberOfLoops = -1; player?.volume = 0 }
             player?.play()
         } catch { AutomationHost.shared.appendLog("⚠︎ " + tr("Không giữ được script chạy ở nền: ") + error.localizedDescription) }

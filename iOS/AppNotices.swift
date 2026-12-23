@@ -27,23 +27,29 @@ import SwiftUI
         let key = "homeMovedShown"
         guard !UserDefaults.standard.bool(forKey: key) else { return }
         UserDefaults.standard.set(true, forKey: key)
-        fail(String(format: tr("Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; dùng “Nhập tệp từ ứng dụng Tệp” để đưa sang."), new.path, old.path))
+        fail(String(format: tr("Thư mục chính nay là “%@”. Tệp của bản trước vẫn còn nguyên ở “%@”; đưa sang bằng Tạo mới → Duyệt…."), new.path, old.path))
     }
     func fail(_ text: String) { finish(UUID(), .failed, text) }
+    /// A short confirmation that can be seen wherever the screen is scrolled to. Takes the place of the one before.
+    func say(_ text: String) { items.removeAll { $0.kind == .done }; finish(UUID(), .done, text) }
     func dismiss(_ id: UUID) { items.removeAll { $0.id == id } }
 
     /// "Mở bằng XtouchPR": quyền đọc tệp giữ tới khi chép xong; chép ngoài main; kết quả luôn hiện ra và thư mục đang xem được tải lại.
     func receive(_ url: URL) {
         guard url.isFileURL else { return }
-        let scoped = url.startAccessingSecurityScopedResource(), name = url.lastPathComponent, home = Explorer.home
+        // Into the list the app opens with: in the home folder nobody would look for it.
+        let scoped = url.startAccessingSecurityScopedResource(), name = url.lastPathComponent, folder = Explorer.scripts, inbox = AppScope.inbox ?? Explorer.home.appendingPathComponent("Inbox", isDirectory: true)
         let id = begin(String(format: tr("Đang nhận “%@”…"), name))
         Task {
-            let got = await Task.detached(priority: .userInitiated) { Result { try IncomingDocument.store(url, into: home, inbox: AppScope.inbox) } }.value
+            let got = await Task.detached(priority: .userInitiated) { Result {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                return try IncomingDocument.store(url, into: folder, inbox: inbox)
+            } }.value
             if scoped { url.stopAccessingSecurityScopedResource() }
             switch got {
             case .success(let saved):
-                finish(id, .done, String(format: tr("Đã lưu “%@” vào Tệp."), saved.lastPathComponent))
-                FolderEvents.post(home)
+                finish(id, .done, String(format: tr("Đã lưu “%@” vào “Script của tôi”."), saved.lastPathComponent))
+                FolderEvents.post(folder)
             case .failure(let e):
                 finish(id, .failed, String(format: tr("Không nhận được “%@”: %@"), name, e.localizedDescription))
                 AutomationHost.shared.appendLog("⛔︎ " + e.localizedDescription)

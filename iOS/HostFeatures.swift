@@ -225,6 +225,14 @@ private final class HFScannerVC: UIViewController, AVCaptureMetadataOutputObject
     override func viewDidLayoutSubviews() {                 // xoay máy / đổi cỡ cửa sổ iPad
         super.viewDidLayoutSubviews()
         preview?.frame = view.layer.bounds
+        // The picture of the camera does not turn with the screen by itself.
+        guard let turn = view.window?.windowScene?.interfaceOrientation, let link = preview?.connection, link.isVideoOrientationSupported else { return }
+        switch turn {
+        case .landscapeLeft: link.videoOrientation = .landscapeLeft
+        case .landscapeRight: link.videoOrientation = .landscapeRight
+        case .portraitUpsideDown: link.videoOrientation = .portraitUpsideDown
+        default: link.videoOrientation = .portrait
+        }
     }
     override func viewDidLoad() {
         super.viewDidLoad()

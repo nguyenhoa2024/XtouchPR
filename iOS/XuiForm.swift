@@ -331,11 +331,9 @@ struct XuiPageView: View {
 
     var body: some View {
         content
-            .navigationTitle(page.document?.title ?? "")
-            .navigationBarTitleDisplayMode(.inline)
+            .modifier(XuiBarTitle(title: page.document?.title ?? "", theme: theme))
             .toolbar {
                 // `if` phải nằm TRONG ToolbarItem: điều kiện ở mức toolbar chỉ có từ iOS 16.
-                ToolbarItem(placement: .principal) { Text(page.document?.title ?? "").font(.headline).foregroundColor(Color(uiColor: theme.barText)) }
                 ToolbarItem(placement: .cancellationAction) { if let close { Button(tr("Đóng"), action: close).foregroundColor(Color(uiColor: theme.barText)) } }
             }
             .modifier(XuiChrome(theme: theme))
@@ -389,6 +387,16 @@ struct XuiPageView: View {
                 }
             }
         }
+    }
+}
+
+/// Title in the colour that can be read on the bar of the package; the one of the system is always white here.
+private struct XuiBarTitle: ViewModifier {
+    let title: String
+    let theme: XuiTheme
+    func body(content: Content) -> some View {
+        content.navigationTitle(title).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .principal) { Text(title).font(.headline).lineLimit(1).foregroundColor(Color(uiColor: theme.barText)) } }
     }
 }
 
@@ -806,7 +814,7 @@ private struct XuiOptionList: View {
             }
         }
         .environment(\.editMode, .constant(ordered ? .active : .inactive))
-        .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+        .modifier(XuiBarTitle(title: cell.label, theme: theme))
         .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
     }
     @ViewBuilder private var footer: some View { if !cell.text("footerText").isEmpty { Text(cell.text("footerText")).foregroundColor(theme.tint("footerTextColor")) } }
@@ -860,8 +868,8 @@ private struct XuiListEditor: View {
             .listRowBackground(theme.tint("cellBackgroundColor")).listRowSeparatorTint(theme.tint("separatorColor"))
         }
         .disabled(cell.readonly)
-        .toolbar { EditButton().barItem() }
-        .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+        .toolbar { EditButton().foregroundColor(Color(uiColor: theme.barText)) }                 // this page wears the colours of the package
+        .modifier(XuiBarTitle(title: cell.label, theme: theme))
         .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
             NavStack {
@@ -873,14 +881,14 @@ private struct XuiListEditor: View {
                         VStack(alignment: .leading, spacing: 6) {
                             if !cell.text("itemFooterText").isEmpty { Text(cell.text("itemFooterText")) }
                             if let p = check.problem, !draft.isEmpty { Text(p).foregroundColor(theme.tint("dangerColor") ?? .red) }
-                            else if check.passed(draft), !cell.text("validationRegex").isEmpty { Label(tr("Hợp lệ"), systemImage: "checkmark.circle").foregroundColor(theme.tint("successColor") ?? .green) }
-                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(theme.tint("warningColor") ?? .orange) }
+                            else if check.passed(draft), !cell.text("validationRegex").isEmpty { Label(tr("Hợp lệ"), systemImage: "checkmark.circle").foregroundColor(theme.tint("successColor") ?? AppTheme.good) }
+                            if let w = XuiRules.warning(cell) { Text(w).foregroundColor(theme.tint("warningColor") ?? AppTheme.warn) }
                         }
                     }
                 }
                 .navigationTitle(editing == -1 ? tr("Thêm mục") : tr("Sửa mục")).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { editing = nil } }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy")) { editing = nil }.barItem() }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("Lưu")) {
                             let at = editing
@@ -889,7 +897,7 @@ private struct XuiListEditor: View {
                                 page.note = tr("Danh sách vừa bị script thay đổi — hãy mở lại mục cần sửa."); return
                             }
                             save(v)
-                        }.disabled(!check.passed(draft))
+                        }.barItem().disabled(!check.passed(draft))
                     }
                 }
                 .onAppear { check.run(cell, draft) }
@@ -1068,9 +1076,9 @@ private struct XuiTextArea: View {
             .disabled(cell.readonly)
             .safeAreaInset(edge: .bottom) {
                 if let p = check.problem { Text(p).font(.footnote).foregroundColor(theme.tint("dangerColor") ?? .red).padding(8) }
-                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(theme.tint("warningColor") ?? .orange).padding(8) }
+                else if let w = XuiRules.warning(cell) { Text(w).font(.footnote).foregroundColor(theme.tint("warningColor") ?? AppTheme.warn).padding(8) }
             }
-            .navigationTitle(cell.label).navigationBarTitleDisplayMode(.inline)
+            .modifier(XuiBarTitle(title: cell.label, theme: theme))
             .onAppear { if !ready { base = stored; text = page.rejected[XuiPage.id(cell)] ?? stored; ready = true; if !TextDocument.same(text, base) { check.run(cell, text) } } }
             .onChange(of: TextDocument.Bytes(text)) { if ready { check.run(cell, $0.text) } }
             .onChange(of: TextDocument.Bytes(stored)) { v in if TextDocument.same(text, base) { text = v.text; base = v.text } }
@@ -1221,8 +1229,8 @@ struct XuiFilePicker: View {
         }
         .navigationTitle(top ? tr("Tệp của tôi") : start.lastPathComponent).navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: cancel) }
-            ToolbarItem(placement: .confirmationAction) { if !wantsFile { Button(tr("Chọn thư mục này")) { pick(start) } } }
+            ToolbarItem(placement: .cancellationAction) { Button(tr("Hủy"), action: cancel).barItem() }
+            ToolbarItem(placement: .confirmationAction) { if !wantsFile { Button(tr("Chọn thư mục này")) { pick(start) }.barItem() } }
         }
         .task(id: start) { await load() }
     }

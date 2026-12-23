@@ -34,6 +34,7 @@ par.flush()
 check(Set(text("sys.log")!.split(separator: "\n").map { $0.dropFirst(21) }) == Set((0 ..< 400).map { "song song \($0) hết"[...] }), "400 dòng ghi từ nhiều luồng")
 // liên kết: không ghi xuyên
 let outside = root.appendingPathComponent("ngoai.txt"); try! Data("nguyên".utf8).write(to: outside)
+check(wait { await par.clear([ScriptLog.errors]) }.failed.isEmpty && fm.fileExists(atPath: file("sys.log").path) && !fm.fileExists(atPath: file("error.log").path), "only the log the user is looking at")
 _ = wait { await par.clear() }; check(!fm.fileExists(atPath: file("sys.log").path), "xoá")
 try! fm.createSymbolicLink(at: file("sys.log"), withDestinationURL: outside); par.append(["x"]); par.flush()
 check((try? String(contentsOf: outside, encoding: .utf8)) == "nguyên", "nhật ký là liên kết: không ghi xuyên")
