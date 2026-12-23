@@ -9,6 +9,7 @@ int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a
 #include "LaunchClock.h"
 #include "CompatSystem.h"
 #include "CompatInput.h"
+#include "RootSystem.h"
 #include "ScriptUIApp.h"
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);

@@ -929,3 +929,5 @@
 "Xóa toàn bộ lịch sử chạy?" = "删除全部运行历史？";
 "Đường dẫn" = "路径";
 "Thử mã với ảnh hoặc văn bản" = "用图片或文本测试代码";
+"Chạy script nền trong thư mục daemons" = "运行 daemons 文件夹中的后台脚本";
+"Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "daemons 文件夹中的每个 .lua 文件都以 root 权限在独立进程中运行，即使 XtouchPR 已关闭；出错后会自动重新运行。关机后请打开一次 XtouchPR。后台脚本无法显示窗口。";

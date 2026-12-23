@@ -249,7 +249,7 @@ int main(void){
         /* all_photos: PhotoKit thật trên iOS; stub đặt photos=denied -> perm_gate CHẶN sớm (không còn UNSUPPORTED) */
         "do local r,e=clear.all_photos(); assert(r==nil and type(e)=='string' and e:find('photos',1,true) and e:find('denied',1,true) and not e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
         "do local r,e=clear.app_data('com.x'); assert(r==false and type(e)=='string') end\n"
-        "do local r,e=clear.all_keychain(); assert(r==nil and type(e)=='string' and e:find('PLATFORM-UNSUPPORTED',1,true)) end\n"
+        "do local r,e=clear.all_keychain(); assert(r==false and type(e)=='string' and e:find('clear.all_keychain: ',1,true)) end\n"
         /* ---- hành vi GỐC mới (FINAL AUDIT 2026-12-21) ---- */
         "do local d='/tmp/moc_apicover_ls' file.remove(d..'/a/b.txt') file.remove(d..'/top.txt')\n"
         "  assert(file.mkdir(d..'/a')) assert(file.write(d..'/a/b.txt','x')) assert(file.write(d..'/top.txt','y'))\n"
@@ -264,7 +264,7 @@ int main(void){
         "assert(string.from_hex(string.to_hex('xy'))=='xy' and string.base64_decode(string.base64_encode('hi'))=='hi' and string.sha1('a')==utils.sha1('a'))\n"
         "assert(math.type(sys.mtime())=='integer' and sys.mtime()>1700000000000)\n"
         "do local w,h=screen.size() assert(math.type(w)=='integer' and math.type(h)=='integer') end\n"
-        "do local r,e=clear.keychain('com.khac.app') assert(r==nil and e:find('PLATFORM-LIMIT',1,true)) end\n"
+        "do local r,e=clear.keychain('com.khac.app') assert(r==false and e:find('clear.keychain: ',1,true)) end\n"
         "do local r,e=app.data_path('com.khac.app') assert(r==nil and type(e)=='string') end\n"
         "assert(type(app.data_path(app.bundle_id()))=='string' and type(app.data_path())=='string')\n"
         "assert(clear.keychain(app.bundle_id())==true)\n"

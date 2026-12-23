@@ -21,6 +21,14 @@ enum RespringWatch {
 @main enum Launch {
     @MainActor static func main() {
         let words = CommandLine.arguments
+        if words.count == 3 {
+            switch words[1] {
+            case MOC_RS_ARGUMENT: exit(moc_rs_main(words[2]))
+            case MOC_JOB_ARGUMENT: exit(moc_job_main(words[2]))
+            case MOC_ENGINE_ARGUMENT: EngineProcess.main(words[2])
+            default: break
+            }
+        }
         if words.count == 3, words[1] == MOC_WATCH_ARGUMENT { exit(moc_watch_main(words[2])) }
         if words.count == 2, words[1] == MOC_UI_ARGUMENT { ScriptUIHelper.main() }
         if words.count == 2, words[1] == MOC_ROOT_ARGUMENT { exit(moc_root_main()) }

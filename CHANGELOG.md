@@ -4,6 +4,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ## [chưa phát hành] — sau 0.8
 
+- **Lệnh hệ thống chạy bằng quyền root** (`docs/ROOT-SYSTEM.md`, chưa thử trên máy): `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon`, `clear.all_keychain`, `clear.keychain(tên)`, `clear.idfav`,
+  `device.change_resolution`, `device.reset_resolution`, `sys.reboot`, `app.install` và `app.uninstall` qua TrollStore, `clear.app_data` với tệp của root. `fork_dostring` chạy trong tiến trình có engine riêng. Thêm `launch_list`, `root_system`.
+- Tuỳ chọn "Chạy script nền trong thư mục daemons": mỗi tệp chạy trong tiến trình riêng, không phụ thuộc ứng dụng.
 - **Logo mới và một bộ màu chung**: chữ PR xanh ngọc cho biểu tượng, màn hình khởi động, trang web; màu của ứng dụng theo logo, có bản tối. Tệp gốc ở `docs/brand/`.
 - **Trang web điều khiển vẽ lại**: bố cục gọn, sáng/tối/tự động chọn trong danh mục, màn hình máy luôn ở cạnh danh sách script.
 - **Trình soạn trên web tô màu Lua**: từ khoá, chuỗi, số, ghi chú, tên thư viện, lời gọi hàm, tên hàm đang định nghĩa mỗi loại một màu; tệp dài vẫn gõ nhẹ. Enter tự thụt dòng, Tab/Shift+Tab cho nhiều dòng, Ctrl+/ bật tắt ghi chú, kiểm cú pháp nhảy tới dòng lỗi.

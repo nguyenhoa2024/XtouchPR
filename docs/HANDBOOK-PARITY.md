@@ -29,7 +29,7 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`app.front_bid`](https://xxtouch.app/docs/handbook/app/app.front_bid) | MỘT PHẦN | Trả đúng khi XtouchPR đang ở phía trước; ứng dụng khác ở phía trước thì trả nil + lý do |
 | [`app.front_pid`](https://xxtouch.app/docs/handbook/app/app.front_pid) | MỘT PHẦN | Trả đúng khi XtouchPR đang ở phía trước; ứng dụng khác ở phía trước thì trả nil + lý do |
 | [`app.group_info`](https://xxtouch.app/docs/handbook/app/app.group_info) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
-| [`app.install`](https://xxtouch.app/docs/handbook/app/app.install) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.install`](https://xxtouch.app/docs/handbook/app/app.install) | ĐÃ LÀM | Bằng TrollStore đang cài trên máy (quyền root), không có thì installd; chưa thử trên máy |
 | [`app.is_running`](https://xxtouch.app/docs/handbook/app/app.is_running) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.localized_name`](https://xxtouch.app/docs/handbook/app/app.localized_name) | MỘT PHẦN | Chỉ cho chính XtouchPR; bundle id khác trả nil + lý do |
 | [`app.lsof`](https://xxtouch.app/docs/handbook/app/app.lsof) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
@@ -41,20 +41,20 @@ Tên hàm trỏ tới trang của handbook: chữ ký, tham số, giá trị tr�
 | [`app.quit`](https://xxtouch.app/docs/handbook/app/app.quit) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.run`](https://xxtouch.app/docs/handbook/app/app.run) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
 | [`app.set_tcc`](https://xxtouch.app/docs/handbook/app/app.set_tcc) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
-| [`app.uninstall`](https://xxtouch.app/docs/handbook/app/app.uninstall) | iOS KHÔNG CHO | Đọc hoặc điều khiển ứng dụng, tiến trình khác cần quyền hệ thống |
+| [`app.uninstall`](https://xxtouch.app/docs/handbook/app/app.uninstall) | ĐÃ LÀM | installd, bị từ chối thì TrollStore |
 | [`app.used_memory`](https://xxtouch.app/docs/handbook/app/app.used_memory) | MỘT PHẦN | Chỉ cho chính XtouchPR |
 
 ### Dọn dẹp (`clear`)
 
 | Tên | Trạng thái | Ghi chú |
 |---|---|---|
-| [`clear.all_keychain`](https://xxtouch.app/docs/handbook/clear/clear.all_keychain) | iOS KHÔNG CHO | Dữ liệu của ứng dụng khác nằm ngoài hộp cát |
+| [`clear.all_keychain`](https://xxtouch.app/docs/handbook/clear/clear.all_keychain) | ĐÃ LÀM | Quyền root; chừa mục của hệ thống và của XtouchPR; chưa thử trên máy |
 | [`clear.all_photos`](https://xxtouch.app/docs/handbook/clear/clear.all_photos) | ĐÃ LÀM | iOS luôn hỏi người dùng; ảnh nằm trong Đã xoá gần đây 30 ngày |
-| [`clear.app_data`](https://xxtouch.app/docs/handbook/clear/clear.app_data) | iOS KHÔNG CHO | Dữ liệu của ứng dụng khác nằm ngoài hộp cát |
+| [`clear.app_data`](https://xxtouch.app/docs/handbook/clear/clear.app_data) | ĐÃ LÀM | Tệp thuộc root do tiến trình root xoá |
 | [`clear.caches`](https://xxtouch.app/docs/handbook/clear/clear.caches) | MỘT PHẦN | Chỉ bộ đệm của XtouchPR |
 | [`clear.cookies`](https://xxtouch.app/docs/handbook/clear/clear.cookies) | MỘT PHẦN | Chỉ cookie của XtouchPR |
-| [`clear.idfav`](https://xxtouch.app/docs/handbook/clear/clear.idfav) | iOS KHÔNG CHO | Dữ liệu của ứng dụng khác nằm ngoài hộp cát |
-| [`clear.keychain`](https://xxtouch.app/docs/handbook/clear/clear.keychain) | MỘT PHẦN | Chỉ Keychain của XtouchPR |
+| [`clear.idfav`](https://xxtouch.app/docs/handbook/clear/clear.idfav) | ĐÃ LÀM | Quyền root; văn bản là plist của lsd, chưa đối chiếu với bản gốc; chưa thử trên máy |
+| [`clear.keychain`](https://xxtouch.app/docs/handbook/clear/clear.keychain) | ĐÃ LÀM | Quyền root; mọi nhóm có chứa tên đã cho; chưa thử trên máy |
 
 ### Điều khiển script (`control-flow`)
 

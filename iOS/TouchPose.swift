@@ -114,7 +114,7 @@ final class MocPose {
 }
 
 @_cdecl("moc_input_pose_flash")
-func moc_input_pose_flash(_ x: Double, _ y: Double) { DispatchQueue.main.async { MocPose.shared.flash(x: x, y: y) } }
+func moc_input_pose_flash(_ x: Double, _ y: Double) { if EngineProcess.alone { return }; DispatchQueue.main.async { MocPose.shared.flash(x: x, y: y) } }
 
 /// Nối hàng đợi sự kiện chạm (PoseFeed.swift, thuần Foundation) với lớp phủ UIKit — một lần.
 extension MocPoseFeed {
@@ -125,6 +125,7 @@ extension MocPoseFeed {
 
 @_cdecl("moc_hid_show_pose")
 func moc_hid_show_pose(_ on: Int32) -> Int32 {
+    if EngineProcess.alone { return 1 }
     _ = MocPoseFeed.attachOverlay
     MocPoseFeed.shared.setEnabled(on != 0)           // có hiệu lực NGAY cho luồng engine
     if Thread.isMainThread { MocPose.shared.setEnabled(on != 0) }

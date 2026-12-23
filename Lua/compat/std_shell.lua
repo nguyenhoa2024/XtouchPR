@@ -393,7 +393,7 @@ C.killall = function(_, a, _, _, err) local s = signal(a) if #a < 2 then err('ki
 C.ps = function(_, _, _, out, err) local l, e = app.all_procs() if not l then err('ps: ' .. tostring(e) .. '\n') return 1 end out('  PID CMD\n') for _, p in ipairs(l) do out(('%5d %s\n'):format(p.pid, p.name)) end end
 C.uiopen = function(_, a, _, _, err) if not a[2] then err('usage: uiopen URL\n') return 1 end local ok, e = app.open_url(a[2]) if ok == false or ok == nil then err('uiopen: ' .. tostring(e) .. '\n') return 1 end end
 C.open = function(_, a, _, _, err) if not a[2] then err('usage: open BUNDLE_ID\n') return 1 end local ok, e = app.run(a[2]) if ok == false or ok == nil or (type(ok) == 'number' and ok ~= 0) then err('open: ' .. tostring(e or 'failed') .. '\n') return 1 end end
-C.uicache = function(_, _, _, _, err) err('uicache: not available in XtouchPR\n') return 1 end
+C.uicache = function(_, _, _, _, err) local ok, e = P.root('package', { ['do'] = 'refresh' }) if ok then return 0 end err('uicache: ' .. e .. '\n') return 1 end      -- by TrollStore, which registers its applications again; SpringBoard restarts
 C.unzip = function(_, argv, _, _, err) local f, a = opts(argv, { d = true, P = true }) local ok, e = file.unzip(a[1] or '', f.d or '.', f.P) if not ok then err('unzip: ' .. tostring(e) .. '\n') return 1 end end
 C.sh = function(st, a, input, out, err) local k = 2 while a[k] and a[k]:match('^%-') and a[k] ~= '-c' do k = k + 1 end local text if a[k] == '-c' then text = a[k + 1] elseif a[k] then text = file.reads(a[k]) else text = input end if not text then err('sh: ' .. tostring(a[k]) .. ': No such file or directory\n') return 127 end
   local code, o, e = S.run(text, a[k] and input or '') out(o) err(e) return code end C.bash = C.sh

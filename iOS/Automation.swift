@@ -93,6 +93,7 @@ final class AutomationHost: ObservableObject {
     }
 
     func appendLog(_ s: String) {
+        if EngineProcess.alone { EngineProcess.say(s); return }
         logLock.lock()
         pending.append([s])
         let schedule = !flushScheduled
@@ -420,7 +421,7 @@ func moc_host_program_check(_ path: UnsafePointer<CChar>?, _ err: UnsafeMutableP
 }
 
 @_cdecl("moc_host_should_stop")
-func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested ? 1 : 0 }
+func moc_host_should_stop() -> Int32 { AutomationHost.shared.stopRequested || EngineProcess.stopping ? 1 : 0 }
 
 @_cdecl("moc_host_should_pause")
 func moc_host_should_pause() -> Int32 { AutomationHost.shared.pauseRequested ? 1 : 0 }
@@ -456,6 +457,7 @@ enum MocToast {
     }
 
     static func show(_ text: String, orien: Int) {
+        if EngineProcess.alone { return }
         DispatchQueue.main.async {
             current?.removeFromSuperview(); current = nil
             guard !text.isEmpty else { return }
@@ -518,7 +520,9 @@ func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>?, _ h: UnsafeMutable
     // Asked for by every touch and every picture: read once, the display does not change while the app runs. Not a lazy global: its first use would hold
     // a lock while waiting for the main thread.
     var size = NativeScreen.size
+    if size.width <= 0, EngineProcess.alone { size = ScreenFacts.pixels; NativeScreen.size = size }
     if size.width <= 0 {
+        if EngineProcess.alone { return 1 }
         let work: () -> Void = {
             let screen = UIScreen.main
             let b = screen.fixedCoordinateSpace.bounds
@@ -552,6 +556,7 @@ func moc_host_capture(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePoint
     }
     // The composited display: the same picture the user sees, also while another application is in front.
     if nw > 0, nh > 0, moc_sys_screen(Int32(nw), Int32(nh), out) == 0 { w?.pointee = Int32(nw); h?.pointee = Int32(nh); return 0 }
+    if EngineProcess.alone { return 1 }
     var rc: Int32 = 1
     let work: () -> Void = {
         let scene = UIApplication.shared.connectedScenes

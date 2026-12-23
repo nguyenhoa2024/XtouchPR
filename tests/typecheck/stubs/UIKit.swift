@@ -18,6 +18,10 @@ public typealias CFStringEncoding = UInt32
 public struct CFStringEncodings: RawRepresentable { public let rawValue: Int; public init(rawValue: Int) { self.rawValue = rawValue }; public static let GB_18030_2000 = Self(rawValue: 0), big5 = Self(rawValue: 0), EUC_KR = Self(rawValue: 0), shiftJIS = Self(rawValue: 0), GB_2312_80 = Self(rawValue: 0) }
 public func CFStringConvertEncodingToNSStringEncoding(_ e: CFStringEncoding) -> UInt { 0 }
 public func CFGetTypeID(_ o: CFTypeRef?) -> CFTypeID { 0 }
+public let kCFPreferencesAnyHost: CFString = ""
+@discardableResult public func CFPreferencesSynchronize(_ applicationID: CFString, _ userName: CFString, _ hostName: CFString) -> Bool { false }
+public func CFPreferencesCopyValue(_ key: CFString, _ applicationID: CFString, _ userName: CFString, _ hostName: CFString) -> CFPropertyList? { nil }
+public typealias CFPropertyList = CFTypeRef
 public struct CFRange { public init(location: Int, length: Int) {} }
 public func CFDataGetLength(_ d: CFData?) -> Int { 0 }
 public func CFDataGetBytes(_ d: CFData?, _ r: CFRange, _ b: UnsafeMutablePointer<UInt8>?) {}

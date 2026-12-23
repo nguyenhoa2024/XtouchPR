@@ -153,6 +153,7 @@ final class BackgroundScheduler: ObservableObject {
         }
 
         submitFallbackRefresh()
+        WebConsoleApi.startupInBackground()
         Scheduler.shared.whenLoaded { [weak self] in
             guard !refresh.finished else { return }
             refresh.running = true

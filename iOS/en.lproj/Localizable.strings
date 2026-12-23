@@ -927,3 +927,5 @@
 "Xóa toàn bộ lịch sử chạy?" = "Delete the whole run history?";
 "Đường dẫn" = "Path";
 "Thử mã với ảnh hoặc văn bản" = "Try the code with an image or text";
+"Chạy script nền trong thư mục daemons" = "Run the background scripts in the daemons folder";
+"Mỗi tệp .lua trong thư mục daemons chạy bằng quyền root trong tiến trình riêng, kể cả khi XtouchPR đã đóng; gặp lỗi thì tự chạy lại. Sau khi tắt nguồn, mở XtouchPR một lần. Script nền không hiện được cửa sổ." = "Each .lua file in the daemons folder runs as root in a process of its own, even while XtouchPR is closed, and starts again after an error. After the device was switched off, open XtouchPR once. Background scripts cannot show windows.";

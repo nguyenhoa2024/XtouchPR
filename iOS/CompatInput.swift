@@ -20,8 +20,8 @@ enum InputHost {
             var scale = 0.0
             guard moc_host_device_num("screen_scale", &scale) == 0, scale > 0 else { throw NetFailure("ui_element: không rõ màn hình") }
             let pid = Int32(number("pid") ?? 0), x = number("x") ?? -1, y = number("y") ?? -1
-            let helper = moc_ui_pid()                                                 // draws the windows of scripts: they are ours too
-            if pid == getpid() || pid == 0 && x >= 0 || helper != 0 && pid == helper { // ours, or a point where something of ours may be on top
+            let helper = moc_ui_pid(), windows = !EngineProcess.alone                                                 // draws the windows of scripts: they are ours too
+            if windows, pid == getpid() || pid == 0 && x >= 0 || helper != 0 && pid == helper { // ours, or a point where something of ours may be on top
                 let point = x >= 0 ? CGPoint(x: x / scale, y: y / scale) : nil, anywhere = pid == 0
                 let limit = Int(number("max") ?? 1000), hits = flag("hits") != 0, visible = flag("no_visible") == 0, map = flag("no_map") == 0
                 let above = helper == 0 ? [] : (try? ScriptUI.ask("elements", ["at": spec, "scale": scale], seconds: 5, how: MOC_UI_IF_UP, stop: stop))?["list"] as? [[String: Any]] ?? []
@@ -56,7 +56,7 @@ enum InputHost {
             guard let text = json else { throw NetFailure("ui_element: " + String(cString: why)) }
             return ["json": text]                                                   // passed on as it is: the script reads it
         case "input_elements_end": moc_input_elements_end(); return [:]
-        case "input_ui": return ScriptUI.state()
+        case "input_ui": return EngineProcess.alone ? [:] : ScriptUI.state()
         default: throw NetFailure("\(kind)?")
         }
     }
@@ -654,7 +654,7 @@ extension ScriptUI {
 func scriptWindowsStop() { ScriptUI.stopNow(); closeOwnWindows() }
 /// End of a script, on its thread: nothing of it stays on the screen.
 @_cdecl("moc_input_ui_end")
-func moc_input_ui_end() { ScriptUI.endOfRun(); closeOwnWindows() }
+func moc_input_ui_end() { if EngineProcess.alone { return }; ScriptUI.endOfRun(); closeOwnWindows() }
 private func closeOwnWindows() {
     DispatchQueue.main.async { ScriptForms.close("*"); ScriptWeb.closeAll(run: Int.max); ScriptOverlay.closeAll(); MocPose.shared.clear() }
 }
