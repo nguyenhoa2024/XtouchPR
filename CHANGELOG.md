@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.14
+## 0.15 (build 14) — 2026-12-24
 
 - **Gửi dữ liệu lớn qua HTTPS bằng `ssl.https`, `https`, websocket TLS chạy được**: từ khoảng 130 KB trở lên kết nối đứng tới hết thời gian chờ rồi báo `wantwrite` hoặc `closed` (tải ảnh lên máy chủ nhận chữ hỏng). Nay 2 MB đi trong 0,1 giây như bản gốc.
 - `jpeg_data` với chất lượng âm là chất lượng tốt nhất, như bản gốc.
