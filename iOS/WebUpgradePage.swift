@@ -11,18 +11,17 @@ enum WebUpgradePage {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>XtouchPR • Cập nhật</title>
 <style>
-  :root { color-scheme: light dark; }
   body { margin: 0 auto; max-width: 760px; }
   h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin: 0 0 8px; }
   section { border: 1px solid; border-radius: 12px; padding: 12px 16px; margin: 12px 0; }
-  button { font: inherit; padding: 8px 14px; border: 0; background: #0a84ff; color: #fff; cursor: pointer; }
+  button { font: inherit; padding: 8px 14px; border: 0; background: var(--tint); color: #fff; cursor: pointer; }
   button.secondary { background: rgba(128,128,128,.25); color: inherit; }
   button:disabled { opacity: .5; cursor: not-allowed; }
   .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin: 8px 0; }
   .muted { opacity: .7; font-size: .9rem; } .err { color: #ff453a; } .ok { color: #30d158; } .hidden { display: none; }
   dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; } dt { opacity: .7; } dd { margin: 0; word-break: break-word; }
   .drop { border: 2px dashed rgba(128,128,128,.5); border-radius: 12px; padding: 26px 16px; text-align: center; }
-  .drop.over { border-color: #0a84ff; background: rgba(10,132,255,.1); }
+  .drop.over { border-color: var(--tint); background: rgba(0,150,150,.1); }
   progress { width: 100%; height: 10px; }
   li { margin: 10px 0; }
 /*THEME*/

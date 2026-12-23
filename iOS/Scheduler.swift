@@ -206,19 +206,15 @@ final class Scheduler: ObservableObject {
     // MARK: - Trạng thái cho widget
 
     func publishStatus(now: Date = Date()) {
-        var status = MocShared.loadStatus()
-        status.engineRunning = AutomationHost.shared.running
-        status.scheduledEnabled = tasks.filter { $0.enabled }.count
+        let running = AutomationHost.shared.running, on = tasks.filter { $0.enabled }
         // Dùng CHUNG `deadline` với dispatch: tác vụ quá hạn vẫn hiện (không nhảy sang hôm sau).
-        if let soonest = tasks.filter({ $0.enabled }).min(by: { $0.deadline < $1.deadline }) {
-            status.nextRunName = soonest.name
-            status.nextRunAt = soonest.deadline
-        } else {
-            status.nextRunName = ""
-            status.nextRunAt = nil
+        let soonest = on.min { $0.deadline < $1.deadline }
+        MocShared.update(at: now) { status in
+            status.engineRunning = running
+            status.scheduledEnabled = on.count
+            status.nextRunName = soonest?.name ?? ""
+            status.nextRunAt = soonest?.deadline
         }
-        status.updatedAt = now
-        MocShared.saveStatus(status)
     }
 
     // MARK: - Lưu trữ

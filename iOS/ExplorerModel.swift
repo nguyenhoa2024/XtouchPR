@@ -1,8 +1,12 @@
-import SwiftUI
+import Foundation
+#if canImport(Combine)
+import Combine
+#endif
 
 /// Nội dung một thư mục cho trình quản lý tệp: đọc, sắp xếp, lọc đều ngoài main (ExplorerListing); lần mới huỷ lần cũ, chỉ kết quả của lần cuối được hiện.
+/// Every result reaches the screen in one update, and nothing is published when nothing changed. Test: tests/explorermodel.
 @MainActor final class ExplorerModel: ObservableObject {
-    struct Display: Equatable { var order: ExplorerListing.Order, hideDots: Bool, query: String }
+    typealias Display = ExplorerListing.Display
 
     @Published private(set) var shown = ExplorerListing.Shown()
     /// Tăng mỗi lần `shown` đổi.
@@ -21,6 +25,9 @@ import SwiftUI
     private var loading: Task<Void, Never>?, arranging: Task<Void, Never>?
     /// `shown` ứng với đúng `snapshot` + `wanted` hiện tại (rời màn hình giữa chừng thì chưa).
     private var settled = false
+    private let root: URL, early: LaunchListing
+
+    init(root: URL = Explorer.home, early: LaunchListing = .shared) { self.root = root; self.early = early }
 
     func display(_ d: Display) {
         guard d != wanted else { return }
@@ -31,21 +38,23 @@ import SwiftUI
 
     func reload(_ directory: URL) {
         loading?.cancel()
-        let old = snapshot
+        // Opening the application: the rows are there before the first frame. Coming to the front reads the folder again.
+        if snapshot == nil, let first = early.take(directory) { accept(first, same: false); return }
+        let old = snapshot, calm = settled, wanted = wanted, before = shown, stamp = stamp, root = root, early = snapshot == nil ? early : nil
         loading = Task { [weak self] in
             do {
-                let (snap, same) = try await OffMain.run { () -> (ExplorerListing.Snapshot, Bool) in
-                    let s = try ExplorerListing.load(root: Explorer.home, directory: directory)
-                    return (s, s == old)
+                let made = try await OffMain.run { () -> (got: ExplorerListing.Arranged?, snapshot: ExplorerListing.Snapshot, same: Bool)? in
+                    if let first = early?.take(directory, wait: 1) { return (first, first.snapshot, false) }
+                    let s = try ExplorerListing.load(root: root, directory: directory)
+                    if s == old && calm { return nil }                    // không có gì đổi: không dựng lại danh sách
+                    guard let wanted else { return (nil, s, false) }
+                    let a = try ExplorerListing.arranged(s, wanted)
+                    return (a, s, a.shown == before)
                 }
                 guard let self, !Task.isCancelled else { return }
-                self.failure = ""
-                if same && self.settled { return }                  // không có gì đổi: không dựng lại danh sách
-                if !same {
-                    self.snapshot = snap; self.version += 1
-                    self.dir = snap.dir; self.total = snap.entries.count; self.unreadable = snap.unreadable
-                }
-                self.arrange()
+                if !self.failure.isEmpty { self.failure = "" }
+                guard let made else { return }
+                if let got = made.got { self.accept(got, same: made.same && self.stamp == stamp) } else { self.keep(made.snapshot); self.arrange() }
                 await self.arranging?.value
             } catch {
                 if !Task.isCancelled, !(error is CancellationError) { self?.failure = error.localizedDescription }
@@ -57,6 +66,25 @@ import SwiftUI
 
     /// Rời màn hình: dừng việc đang chạy (quay lại thì tải lại).
     func cancel() { loading?.cancel(); arranging?.cancel() }
+
+    private func keep(_ s: ExplorerListing.Snapshot) {
+        snapshot = s; version += 1
+        if dir != s.dir { dir = s.dir }
+        if total != s.entries.count { total = s.entries.count }
+        if unreadable != s.unreadable { unreadable = s.unreadable }
+    }
+    private func show(_ s: ExplorerListing.Shown, same: Bool) {
+        settled = true
+        if !ready { ready = true }
+        if !same { shown = s; stamp += 1 }
+    }
+    private func accept(_ got: ExplorerListing.Arranged, same: Bool) {
+        keep(got.snapshot)
+        ordered = (version, got.display.order, got.sorted)
+        guard got.display == wanted else { arrange(); return }            // the order or the search changed while the folder was read
+        arranging?.cancel()
+        show(got.shown, same: same)
+    }
 
     private func arrange(after delay: UInt64 = 0) {
         arranging?.cancel()
@@ -72,9 +100,7 @@ import SwiftUI
             }
             guard let self, let made, !Task.isCancelled else { return }
             self.ordered = (version, wanted.order, made.list)
-            self.settled = true
-            if !self.ready { self.ready = true }
-            if !made.same { self.shown = made.shown; self.stamp += 1 }
+            self.show(made.shown, same: made.same)
         }
     }
 }

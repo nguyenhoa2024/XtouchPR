@@ -120,15 +120,17 @@ struct MocApp: App {
         CrashMarkers.install(); BackgroundScheduler.shared.register()
         AppTheme.install()
         TextDocument.didSave = { DraftStore.shared.saved($0, as: $1) }
-        DraftStore.shared.onTrouble = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
-        Task.detached(priority: .utility) {
-            let home = AppScope.documents, old = AppScope.container
-            if home != old, AppScope.hasFiles(old) { await AppNotices.shared.homeMoved(from: old, to: home) }
-        }
-        Task.detached(priority: .utility) { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } }
-        Task.detached(priority: .utility) { moc_auto_warm() }
-        Task.detached(priority: .utility) { _ = InputHost.marker }
-        Task.detached(priority: .utility) { _ = DraftStore.shared.holds(AppScope.documents) }        // đọc danh mục bản nháp trước khi có màn hình nào cần
+        DraftStore.notify = { text in Task { @MainActor in AppNotices.shared.fail(text) } }
+        Startup.shared.begin(rest: [
+            { _ = InputHost.marker },
+            { _ = DraftStore.shared.holds(AppScope.documents) },                                 // đọc danh mục bản nháp trước khi có màn hình nào cần
+            { _ = mocSignedEntitlement("application-identifier"); moc_auto_warm() },              // the first script starts as fast as the later ones
+            { if let why = RespringWatch.apply() { AutomationHost.shared.appendLog("⚠︎ " + tr("Tự vào Home sau respring") + ": " + why) } },
+            {
+                let home = AppScope.documents, old = AppScope.container
+                if home != old, AppScope.hasFiles(old) { Task { @MainActor in AppNotices.shared.homeMoved(from: old, to: home) } }
+            },
+        ])
     }
     var body: some Scene {
         WindowGroup {
@@ -149,6 +151,47 @@ private final class LicenseRequestDelegate: NSObject, URLSessionTaskDelegate {
     }
 }
 
+/// What iOS shows while the application starts (UILaunchScreen in project.yml), kept for the moment until the licence on this device has been read.
+private struct LaunchCover: View {
+    var body: some View {
+        ZStack {
+            Color("LaunchBackground").ignoresSafeArea()
+            Image("LaunchLogo").accessibilityHidden(true)
+        }
+    }
+}
+
+/// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.
+private struct JournalScreen: View {
+    @Binding var query: String
+    @EnvironmentObject private var journal: Journal
+    @State private var clearHistory = false
+
+    var body: some View {
+        List {
+            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
+            let matches = DocumentTools.history(journal.lines, matching: query)
+            if matches.isEmpty {
+                Text(query.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+            }
+            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
+            let export = JournalExport.text(journal.lines)
+            if !export.isEmpty {
+                ShareTextButton(item: export) {
+                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
+                }
+            }
+            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
+                .disabled(journal.lines.isEmpty)
+                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
+                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; query = "" }
+                    Button(tr("Hủy"), role: .cancel) {}
+                }
+        }.navigationTitle(tr("Nhật ký"))
+        .searchable(text: $query, prompt: tr("Tìm trong nhật ký"))
+    }
+}
+
 struct LicenseView: View {
     #if targetEnvironment(simulator)
     let server = "http://127.0.0.1:8080"
@@ -162,7 +205,6 @@ struct LicenseView: View {
         !server.isEmpty
     }
     @State private var logQuery = ""
-    @State private var clearHistory = false
     @State private var explorerID = UUID()
     @State private var input = ""
     @State private var message = tr("Nhập mã để kích hoạt.")
@@ -183,56 +225,39 @@ struct LicenseView: View {
     @State private var confirmForget = false
     @Environment(\.scenePhase) private var phase
 
-    @StateObject private var journal = Journal()
-    @StateObject private var detail = DetailRouter()
+    // Kept, not observed: an entry in the journal or an opened file must not build the whole application again.
+    @State private var journal = Journal()
+    @State private var detail = DetailRouter()
     @State private var section = AppSection.files
     @AppStorage("theme") private var theme = 0
 
     var body: some View {
-        Group {
-            if active {
-                AdaptiveShell(selection: $section) {
-                    FilesTab(router: detail, listID: explorerID) {
-                        Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
-                                 verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
-                    } document: { item in
-                        FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
-                                   url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
-                    }.modifier(ShellTab(section: .files))
-                    if DeviceClass.isPad {
-                        NavStack { studio }.modifier(ShellTab(section: .studio))
-                        NavStack { journalScreen }.modifier(ShellTab(section: .journal))
-                        NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
-                        NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
-                        NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
-                    }
-                    NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(journalScreen) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
-                }
-                .disabled(awaitingNetwork || busy)
-                .safeAreaInset(edge: .top) {
-                    if awaitingNetwork {
-                        VStack {
-                            Text(message)
-                            Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
-                                .disabled(busy)
-                        }.padding().background(.regularMaterial)
-                    }
-                }
-            } else { NavStack { licensePage } }
+        ZStack {                                     // not Group: its modifiers would start again with every change of the branch
+            if active { shell.onAppear { Startup.shared.screenShown() } }
+            else if serverConfigured && !opened { LaunchCover() }
+            else { NavStack { licensePage }.onAppear { Startup.shared.screenShown() } }
         }
         .environmentObject(journal)
         .environmentObject(detail)
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
         .task {
             #if os(iOS)
-            MocIdle.apply()
-            NetServices.shared.attach()      // chạy/dừng theo máy chủ Web Control
-            VolumeKeys.shared.apply()
-            if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) }   // show_user_touch_pose
+            Startup.shared.later { MocIdle.apply() }
+            Startup.shared.later { NetServices.shared.attach() }      // chạy/dừng theo máy chủ Web Control
+            Startup.shared.later { VolumeKeys.shared.apply() }
+            Startup.shared.later { if UserDefaults.standard.bool(forKey: "showTouchPose") { _ = moc_hid_show_pose(1) } }   // show_user_touch_pose
             #endif
-            if !serverConfigured { openUnlocked() }
-            recoveryKey = await Task.detached { RecoveryKey.load() }.value
-            if serverConfigured { await open() }
+            if serverConfigured { await open() } else { openUnlocked() }
+        }
+        .task(id: opened) {                          // after `open`: only the licence page shows it
+            guard opened || !serverConfigured, let kept = await Task.detached(operation: { RecoveryKey.load() }).value else { return }
+            recoveryKey = kept
+        }
+        .task(id: active) {                          // an app that stays open for days: the only repeated look, however the licence became active
+            while active, serverConfigured, !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
+                await refresh()
+            }
         }
         .task(id: expiry) {
             let deadline = expiry
@@ -272,32 +297,45 @@ struct LicenseView: View {
         .onChange(of: awaitingNetwork) { _ in reconcileScheduler() }
         // Tín hiệu hoàn tất rõ ràng: đổi giá trị SAU MỖI lần submit xong, kể cả khi SwiftUI gộp
         // busy true->false (observer busy có thể không chạy). Reconcile ở đây đọc phase HIỆN THỜI.
-        .onChange(of: checkTick) { _ in reconcileScheduler(); if active && !awaitingNetwork { WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded() } }
+        .onChange(of: checkTick) { _ in
+            reconcileScheduler()
+            guard active && !awaitingNetwork else { return }
+            Startup.shared.later {
+                guard Scheduler.shared.isEligibleNow() else { return }       // refused meanwhile
+                WebControlServer.shared.restoreIfNeeded(); WebConsoleApi.startupIfNeeded()
+            }
+        }
     }
 
-    /// App events (zip, rename, run…). iPad: a sidebar section; iPhone: inside the "More" tab.
-    private var journalScreen: some View {
-        List {
-            Label(journal.running ? tr("Đang xử lý") : tr("Sẵn sàng"), systemImage: "clock")
-            let matches = DocumentTools.history(journal.lines, matching: logQuery)
-            if matches.isEmpty {
-                Text(logQuery.isEmpty ? tr("Chưa có") : tr("Không có kết quả")).foregroundStyle(.secondary)
+    /// The application itself.
+    @MainActor private var shell: some View {
+        AdaptiveShell(selection: $section) {
+            FilesTab(router: detail, listID: explorerID) {
+                Explorer(goHome: { explorerID = UUID() }, directory: Explorer.scripts, expiry: expiry,
+                         verified: active && !busy && !awaitingNetwork, awaitingNetwork: awaitingNetwork)
+            } document: { item in
+                FileViewer(viewer: item.viewer.flatMap(OpenWith.Viewer.init(rawValue:)) ?? OpenWith.viewer(for: item.url),
+                           url: item.url, expiry: expiry, verified: active && !busy && !awaitingNetwork)
+            }.modifier(ShellTab(section: .files))
+            if DeviceClass.isPad {
+                NavStack { studio }.modifier(ShellTab(section: .studio))
+                NavStack { JournalScreen(query: $logQuery) }.modifier(ShellTab(section: .journal))
+                NavStack { RemoteControl() }.modifier(ShellTab(section: .remote))
+                NavStack { AutomationPanel() }.modifier(ShellTab(section: .automation))
+                NavStack { SchedulerPanel() }.modifier(ShellTab(section: .schedule))
             }
-            ForEach(matches.indices, id: \.self) { Text(matches[$0]) }
-            let export = JournalExport.text(journal.lines)
-            if !export.isEmpty {
-                ShareTextButton(item: export) {
-                    Label(tr("Chia sẻ nhật ký"), systemImage: "square.and.arrow.up")
-                }
+            NavStack { MoreScreen(studio: { AnyView(studio) }, journal: { AnyView(JournalScreen(query: $logQuery)) }, license: { AnyView(licensePage) }) }.modifier(ShellTab(section: .settings))
+        }
+        .disabled(awaitingNetwork || busy)
+        .safeAreaInset(edge: .top) {
+            if awaitingNetwork {
+                VStack {
+                    Text(message)
+                    Button(tr("Kiểm tra lại")) { Task { await submit(false) } }
+                        .disabled(busy)
+                }.padding().background(.regularMaterial)
             }
-            Button(tr("Xóa nhật ký"), role: .destructive) { clearHistory = true }
-                .disabled(journal.lines.isEmpty)
-                .confirmationDialog(tr("Xóa toàn bộ nhật ký?"), isPresented: $clearHistory, titleVisibility: .visible) {
-                    Button(tr("Xóa"), role: .destructive) { journal.lines = []; logQuery = "" }
-                    Button(tr("Hủy"), role: .cancel) {}
-                }
-        }.navigationTitle(tr("Nhật ký"))
-        .searchable(text: $logQuery, prompt: tr("Tìm trong nhật ký"))
+        }
     }
 
     private var studio: some View { Studio(expiry: expiry, verified: active && !busy && !awaitingNetwork) }
@@ -494,10 +532,6 @@ struct LicenseView: View {
         message = tr("Có hiệu lực đến ") + known.expiry.formatted()
         checkTick &+= 1
         await refresh()
-        while !Task.isCancelled {                                      // an app that stays open for days
-            do { try await Task.sleep(nanoseconds: 3_600_000_000_000) } catch { return }
-            await refresh()
-        }
     }
     /// Once a day, unseen: nothing is locked meanwhile, no connection changes nothing.
     @MainActor private func refresh() async {

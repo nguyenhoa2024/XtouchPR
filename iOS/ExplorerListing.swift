@@ -149,6 +149,15 @@ enum ExplorerListing {
         return out
     }
 
+    /// What the screen asks for.
+    struct Display: Equatable { var order: Order, hideDots: Bool, query: String }
+    /// A folder read, sorted and filtered: everything a screen needs for one single update.
+    struct Arranged { let snapshot: Snapshot, display: Display, sorted: [Entry], shown: Shown }
+    static func arranged(_ s: Snapshot, _ d: Display) throws -> Arranged {
+        let list = try sorted(s.entries, d.order)
+        return Arranged(snapshot: s, display: d, sorted: list, shown: try shown(list, hideDots: d.hideDots, query: d.query))
+    }
+
     struct Folders: Equatable { let urls: [URL], unreadable: Int }
 
     /// Thư mục con thật (không phải liên kết) để chọn làm đích.

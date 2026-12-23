@@ -1,10 +1,17 @@
-# XtouchPR AppIcon
+# XtouchPR brand
 
-The official XtouchPR icon is an original, self-designed mark. White code brackets frame a mint tap point and two ripple arcs on solid navy. Every PNG is an opaque RGB square. iOS applies the corner mask.
+The mark is an original monogram: P and R joined by one sweep, drawn as plain geometry without fonts. One set of files serves the app, the web console and the licence site:
 
-The AppIcon set shares matching pixel sizes across iPhone and iPad slots. Square PNG widths in pixels are 20, 29, 40, 58, 60, 76, 80, 87, 120, 152, 167, 180 and 1024. The 1024 px master doubles as the App Store icon.
+| File in `docs/brand/` | Use |
+| --- | --- |
+| `icon.svg` | app icon, favicon and header picture of the web console |
+| `mark.svg` | the letters alone: launch screen, pages |
+| `mono.svg` | one colour |
+| `lockup.svg`, `lockup-dark.svg` | letters and name, for light and dark pages |
 
-Run this from the repository root with Python 3 and Pillow to regenerate the PNGs and both catalog manifests.
+Colours: icon ground #138894 → #064E62 → #03192E, letters #FFFFE4 → #75FFDA → #14BBBF, mark #13BD99 → #00808B → #1465AE. Interface: tint #00757F on light, #5FE0CC on dark (`iOS/AppTheme.swift`, `iOS/WebConsolePage.swift`, `iOS/WebTheme.swift`).
+
+Every icon PNG is an opaque RGB square; iOS cuts the corners. Regenerate the PNGs and the catalog files (Pillow, pycairo, librsvg bindings):
 
 ```sh
 python3 iOS/Assets.xcassets/generate_icons.py
