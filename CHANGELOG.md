@@ -9,7 +9,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   Bộ nghe nút âm lượng tắt khi ứng dụng ở nền, bộ nghe của `catchTouchPoint` chỉ chạy lúc script chờ. Trước đây mỗi lần chạm ở bất kỳ ứng dụng nào cũng đánh thức XtouchPR.
 - Hộp thoại đã trả lời không còn nằm trong bộ nhớ tới hết thời gian chờ. `tests/device/soak_check.lua` đo bộ nhớ trên máy.
 
-## 0.9 (build 7) — 2026-12-23
+## 0.9 (build 8) — 2026-12-23
 
 - **Mọi lệnh chạm tới tệp, thư mục, tiến trình đều có toàn quyền root**, không có danh sách chặn: thử bằng quyền của ứng dụng trước, hệ thống từ chối thì tiến trình phụ chạy root làm thay (`docs/COMPAT-STD.md` có bảng từng lệnh). Lệnh shell và chương trình ngoài chạy bằng root. Chưa thử trên máy.
 - **Rò bộ nhớ và việc thừa**: tải theo luồng (`http.*_stream`, sse) không còn giữ lại mọi byte (3,8 GB đi qua: +3840 MB → +0,5 MB); bộ tìm máy trong mạng không còn chiếm trọn một nhân sau khi ứng dụng bị treo nền; xem màn hình trực tiếp hàng nghìn ảnh không tăng bộ nhớ. Đo trên PC.
