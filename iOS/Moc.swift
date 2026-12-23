@@ -176,6 +176,7 @@ struct LicenseView: View {
     @State private var memory: LicenseMemory?      // last answer of the server
     @State private var opened = false              // `open` has looked at it
     @State private var asking = false              // quiet question on its way
+    @State private var turn = LicenseTurn()        // raised by everything the user starts: a quiet answer that arrives later is dropped
     @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @State private var confirmUnbind = false
     @State private var recoveryKey: String?
@@ -421,6 +422,7 @@ struct LicenseView: View {
     @MainActor func unbind() async {
         guard !busy, active else { return }
         busy = true
+        turn.begin()
         Scheduler.shared.stop()
         var unbound = false
         defer {
@@ -510,11 +512,13 @@ struct LicenseView: View {
     @MainActor func submit(_ activate: Bool, quiet: Bool = false) async {
         guard serverConfigured else { openUnlocked(); return }        // không có máy chủ để hỏi: không bao giờ khoá phiên đang mở
         guard !busy else { return }
-        if !quiet { busy = true }
-        activationError = ""
+        if !quiet { busy = true; turn.begin(); activationError = "" }
+        let mine = turn.number
+        var late: Bool { quiet && !turn.accepts(mine) }
         // Đang có giấy phép hợp lệ mà thử mã khác: mã mới hỏng thì báo ở ô kích hoạt, trạng thái giấy phép đang dùng không đổi.
+        var withdrawn = tr(LicenseVerifier.message(for: nil))                        // what a quiet question that ends the licence says
         func refuse(_ why: String) {
-            if quiet { return }
+            if quiet { withdrawn = why; return }
             if activate && active && expiry > Date() { activationError = why + " " + tr("Giấy phép đang dùng được giữ nguyên.") } else { message = why }
         }
         // MỌI lần xác minh (thủ công "Kiểm tra lại"/"Kích hoạt" lẫn khi vào foreground) đều dừng lịch
@@ -522,13 +526,15 @@ struct LicenseView: View {
         if !quiet { Scheduler.shared.stop() }
         var outcome = quiet ? LicenseSession.Outcome.unreachable : .refused
         defer {
-            let next = session.after(outcome, activating: activate, now: Date())
-            if quiet && !next.active { message = tr(LicenseVerifier.message(for: nil)) }
-            session = next
-            // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
-            Scheduler.shared.eligibleUntil = next.usable ? next.expiry : .distantPast
-            if !quiet { busy = false }
-            checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
+            if !late {
+                let next = session.after(outcome, activating: activate, now: Date())
+                if quiet && !next.active { message = withdrawn }
+                session = next
+                // Cổng chạy nền: chỉ hợp lệ khi đã xác minh chắc (không awaitingNetwork) và license còn hạn.
+                Scheduler.shared.eligibleUntil = next.usable ? next.expiry : .distantPast
+                if !quiet { busy = false }
+                checkTick &+= 1   // báo "đã xác minh xong" để reconcile scheduler dù SwiftUI gộp busy
+            }
         }
         do {
             #if !targetEnvironment(simulator)
@@ -552,6 +558,7 @@ struct LicenseView: View {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = try JSONEncoder().encode(credentials)
             let (data, response) = try await URLSession.shared.data(for: request, delegate: LicenseRequestDelegate())
+            guard !late else { return }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             if (500...599).contains(status) { throw LicenseServiceError.unavailable }
             guard status == 200 || status == 400 else { throw URLError(.badServerResponse) }
@@ -559,7 +566,7 @@ struct LicenseView: View {
             guard status == 200, result.valid, result.reason == nil || result.reason == "ok" else {
                 let malformed = activate && ["invalid", "not_found"].contains(result.reason ?? "") && !LicensePolicy.looksIssued(entered)
                 if LicensePolicy.withdrawn(status: status, valid: result.valid, reason: result.reason) {
-                    if !activate { outcome = .refused; memory = nil; await Task.detached { LicenseVault.forget() }.value }
+                    if !activate { outcome = .refused; memory = nil; await Task.detached { LicenseVault.forget() }.value; guard !late else { return } }
                 } else if !activate && active { outcome = .unreachable }
                 refuse(malformed ? tr("Mã gõ chưa đúng. Mã có dạng XTPR-XXXX-XXXX-XXXX-XXXX, không có chữ I, O và số 0, 1.") : tr(LicenseVerifier.message(for: result.reason)))
                 return
@@ -580,10 +587,12 @@ struct LicenseView: View {
                 input = ""
                 if forgotten { recoveryKey = nil }
             }
+            guard !late else { return }                            // the keys of the server were asked for meanwhile
             let end = Date(timeIntervalSince1970: until)
             let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date())
             memory = known
             await Task.detached { LicenseVault.save(known) }.value
+            guard !late else { return }
             message = tr("Có hiệu lực đến ") + end.formatted()
             outcome = .verified(end)
         } catch is VaultError {

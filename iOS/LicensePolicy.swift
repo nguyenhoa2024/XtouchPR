@@ -113,6 +113,15 @@ struct LicenseMemory: Codable, Equatable {
     func due(now: Date) -> Bool { abs(now.timeIntervalSince(checked)) >= Self.interval }
 }
 
+/// Questions to the server can overlap: the daily one runs unseen while the user unbinds the device or enters another key. Whatever the user starts makes the answers still on their way worthless.
+struct LicenseTurn: Equatable {
+    private(set) var number = 0
+    /// The user started something.
+    mutating func begin() { number &+= 1 }
+    /// May an answer asked for in turn `asked` still be used?
+    func accepts(_ asked: Int) -> Bool { asked == number }
+}
+
 extension LicensePolicy {
     /// The server says no to this key. Everything else (server error, unreadable answer) is no reason to lock a licence that was confirmed.
     static func withdrawn(status: Int, valid: Bool, reason: String?) -> Bool {
