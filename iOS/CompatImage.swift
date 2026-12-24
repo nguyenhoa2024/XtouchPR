@@ -2,12 +2,14 @@ import Foundation
 import CoreGraphics
 import Vision
 
-/// Vision requests of image:qr_scan, image:detect_rectangles and image:apple_register_translation. Works off the engine thread, so Stop answers at once.
-private final class VisionJob: @unchecked Sendable {
+/// Vision requests of scripts: text, image:qr_scan, image:detect_rectangles and image:apple_register_translation. Works off the engine thread, so Stop answers at once: an accurate reading of a whole
+/// screen takes seconds on an old device. The pictures it works on must be copies.
+final class VisionJob<T>: @unchecked Sendable {
     private let lock = NSLock(), done = DispatchSemaphore(value: 0)
-    private var request: VNRequest?, result: Result<[String: Any], Error>?
+    private var request: VNRequest?, result: Result<T, Error>?
 
-    func run(_ made: VNRequest, _ body: @escaping () throws -> [String: Any]) -> Result<[String: Any], Error>? {
+    /// nil: stopped.
+    func run(_ made: VNRequest, _ body: @escaping () throws -> T) -> Result<T, Error>? {
         lock.lock(); request = made; lock.unlock()
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Result { try autoreleasepool { try body() } }
@@ -22,8 +24,9 @@ private final class VisionJob: @unchecked Sendable {
     }
 }
 
-private func picture(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32) -> CGImage? {
-    guard let rgba, w > 0, h > 0, let space = CGColorSpace(name: CGColorSpace.sRGB),
+/// A copy of the pixels.
+func visionPicture(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int32, space given: CGColorSpace? = nil) -> CGImage? {
+    guard let rgba, w > 0, h > 0, let space = given ?? CGColorSpace(name: CGColorSpace.sRGB),
           let provider = CGDataProvider(data: Data(bytes: rgba, count: Int(w) * Int(h) * 4) as CFData) else { return nil }
     return CGImage(width: Int(w), height: Int(h), bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: Int(w) * 4, space: space,
                    bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider,
@@ -73,7 +76,7 @@ func moc_host_vision(_ kind: UnsafePointer<CChar>?, _ rgba: UnsafePointer<UInt8>
                      _ other: UnsafePointer<UInt8>?, _ ow: Int32, _ oh: Int32, _ options: UnsafePointer<CChar>?,
                      _ out: UnsafeMutablePointer<UnsafeMutablePointer<CChar>?>?) -> Int32 {
     func fail(_ why: String) -> Int32 { out?.pointee = strdup(why); return 1 }
-    guard let kind, let image = picture(rgba, w, h) else { return fail("Vision: ảnh không hợp lệ") }
+    guard let kind, let image = visionPicture(rgba, w, h) else { return fail("Vision: ảnh không hợp lệ") }
     let name = String(cString: kind)
     let given = options.flatMap { try? JSONSerialization.jsonObject(with: Data(String(cString: $0).utf8)) } as? [String: Any] ?? [:]
     let work: (VNRequest, () throws -> [String: Any])
@@ -81,11 +84,11 @@ func moc_host_vision(_ kind: UnsafePointer<CChar>?, _ rgba: UnsafePointer<UInt8>
     case "rectangles": work = rectangles(image, given)
     case "codes": work = codes(image)
     case "translation":
-        guard let second = picture(other, ow, oh) else { return fail("Vision: thiếu ảnh thứ hai") }
+        guard let second = visionPicture(other, ow, oh) else { return fail("Vision: thiếu ảnh thứ hai") }
         work = translation(image, second)
     default: return fail("Vision: \(name)")
     }
-    switch VisionJob().run(work.0, work.1) {
+    switch VisionJob<[String: Any]>().run(work.0, work.1) {
     case .success(let object)?:
         guard let json = try? JSONSerialization.data(withJSONObject: object) else { return fail("Vision: kết quả không hợp lệ") }
         out?.pointee = strdup(String(decoding: json, as: UTF8.self))
