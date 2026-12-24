@@ -79,8 +79,8 @@ check(err(ScriptSource.sent(Data([0x1B, 0x58]), store: store)) == .bytecode && e
 for bytes in [[0x78, 0xFF], [0x78, 0x00, 0x79], [0x1B, 0x4C, 0x75, 0x61, 0x53, 0x00]] as [[UInt8]] {
     let code = val(ScriptSource.sent(Data(bytes), store: store)) ?? "", kept = try! fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)
     check(kept.count == 1 && (try? Data(contentsOf: kept[0])) == Data(bytes) && !code.contains("os.remove") && code.contains(kept[0].path) && !ScriptSource.byEngine(code), "sent: bytes \(bytes): \(code)")
-    let old = store.appendingPathComponent("left"); try! Data("x".utf8).write(to: old); try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: old.path); try! fm.removeItem(at: kept[0])
-    _ = ScriptSource.sent(Data(bytes), store: store); check(!fm.fileExists(atPath: old.path), "sent: what a refused run left is cleared"); try! fm.removeItem(at: store)
+    let old = store.appendingPathComponent("left"); try! Data("x".utf8).write(to: old); try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -90_000)], ofItemAtPath: old.path); try! fm.removeItem(at: kept[0])
+    _ = ScriptSource.sent(Data(bytes), store: store); check(!fm.fileExists(atPath: old.path), "sent: files of the day before are cleared"); try! fm.removeItem(at: store)
 }
 check(ScriptSource.byEngine(byEngine), "byEngine")
 // luaFiles: đệ quy, bỏ ẩn, không theo symlink, tương đối, sắp tự nhiên
