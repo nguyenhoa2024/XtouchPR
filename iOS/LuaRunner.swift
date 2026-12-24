@@ -35,7 +35,7 @@ enum LuaRunner {
 
 extension LuaRunner {
     static func syntaxError(_ source: String) -> String? {
-        guard source.utf8.count <= mocScriptLimit else { return tr("Mã vượt 256 KiB") }
+        guard source.utf8.count <= TextDocument.textLimit else { return tr("Tệp vượt 2 MiB") }
         guard !source.utf8.contains(0) else { return tr("Không hỗ trợ byte 0") }
         var buffer = [CChar](repeating: 0, count: 2048)
         let code = buffer.withUnsafeMutableBufferPointer {

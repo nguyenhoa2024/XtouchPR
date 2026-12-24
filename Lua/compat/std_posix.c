@@ -87,11 +87,35 @@ static ssize_t px_recvfrom(lua_State *L, int fd, void *b, size_t n, int f, struc
 #endif
 static ssize_t px_send(lua_State *L, int fd, const void *b, size_t n, int f) { moc_std_wait_fd(L, fd, POLLOUT); return send(fd, b, n, f | MSG_NOSIGNAL); }
 static ssize_t px_sendto(lua_State *L, int fd, const void *b, size_t n, int f, const struct sockaddr *a, socklen_t l) { moc_std_wait_fd(L, fd, POLLOUT); return sendto(fd, b, n, f | MSG_NOSIGNAL, a, l); }
+/* Raw descriptors of the script. In the original its process ends with it; here the application lives on and would keep them: a port stays taken, and after some hundred runs no file can be opened.
+   Known by number and file: a number that was given back in another way may belong to the application by now. */
+enum { PX_FDS = 1024 };
+static struct { dev_t dev; ino_t ino; mode_t mode; int on; } px_fds[PX_FDS];
+int moc_std_fd_mine(int fd) {
+    struct stat s; int e = errno;
+    if (fd > 2 && fd < PX_FDS && !fstat(fd, &s)) { px_fds[fd].dev = s.st_dev; px_fds[fd].ino = s.st_ino; px_fds[fd].mode = s.st_mode & S_IFMT; px_fds[fd].on = 1; }
+    errno = e; return fd;
+}
+static void px_lose(int fd) { if (fd >= 0 && fd < PX_FDS) px_fds[fd].on = 0; }
+void moc_std_fds_end(void) {
+    for (int fd = 0; fd < PX_FDS; fd++) if (px_fds[fd].on) {
+        struct stat s; px_fds[fd].on = 0;
+        if (!fstat(fd, &s) && s.st_dev == px_fds[fd].dev && s.st_ino == px_fds[fd].ino && (s.st_mode & S_IFMT) == px_fds[fd].mode) close(fd);
+    }
+}
+static int px_open(const char *p, int f, mode_t m) { return moc_std_fd_mine(open(p, f, m)); }
+static int px_open2(const char *p, int f) { return px_open(p, f, 0666); }
+static int px_close(int fd) { px_lose(fd); return close(fd); }
+static int px_dup2(int a, int b) { int r = dup2(a, b); return r >= 0 && a != b ? moc_std_fd_mine(r) : r; }
+static int px_pipe(int p[2]) { int r = pipe(p); if (!r) { moc_std_fd_mine(p[0]); moc_std_fd_mine(p[1]); } return r; }
+static int px_socketpair(int d, int t, int o, int p[2]) { int r = socketpair(d, t, o, p); if (!r) { moc_std_fd_mine(p[0]); moc_std_fd_mine(p[1]); } return r; }
+static FILE *px_fdopen(int fd, const char *mode) { FILE *f = fdopen(fd, mode); if (f) px_lose(fd); return f; }       /* belongs to the file handle now */
+static int px_mkstemp(char *t) { return moc_std_fd_mine(mkstemp(t)); }
 static int px_quiet(int fd) {
 #ifdef SO_NOSIGPIPE
     int on = 1; if (fd >= 0) setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &on, sizeof on);
 #endif
-    return fd;
+    return moc_std_fd_mine(fd);
 }
 static int px_accept(lua_State *L, int fd, struct sockaddr *a, socklen_t *l) { moc_std_wait_fd(L, fd, POLLIN); return px_quiet(accept(fd, a, l)); }
 static int px_connect(lua_State *L, int fd, const struct sockaddr *a, socklen_t l) {
@@ -137,6 +161,17 @@ static int px_linkat(int a, const char *p, int b, const char *q, int f) { MOC_P2
 #define symlink mp_symlink
 #define pathconf(p, n) px_pathconf(p, n)
 #define linkat(a, p, b, q, f) px_linkat(a, p, b, q, f)
+#undef open
+#undef mkstemp
+#define PX_OPEN(a, b, c, f, ...) f
+#define open(...) PX_OPEN(__VA_ARGS__, px_open, px_open2, 0)(__VA_ARGS__)
+#define mkstemp(t) px_mkstemp(t)
+#define close(f) px_close(f)
+#define dup(f) moc_std_fd_mine(dup(f))
+#define dup2(a, b) px_dup2(a, b)
+#define pipe(p) px_pipe(p)
+#define socketpair(d, t, o, p) px_socketpair(d, t, o, p)
+#define fdopen(f, m) px_fdopen(f, m)
 #define sleep(n) px_sleep(L, n)
 #define nanosleep(a, b) px_nanosleep(L, a, b)
 #define poll(p, n, t) px_poll(L, p, n, t)

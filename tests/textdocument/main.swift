@@ -32,8 +32,8 @@ do { try TextDocument.save("lan-2", to: file, original: "v2") } catch let e as T
     check(read(dir.appendingPathComponent("main (xung đột).lua")) == "cua-toi", "bản xung đột đầu còn nguyên")
 } catch { check(false, "lỗi sai kiểu 2 \(error)") }
 
-// 3) quá 256 KiB -> từ chối, không chạm đĩa
-do { try TextDocument.save(String(repeating: "x", count: mocScriptLimit + 1), to: file, original: "khac"); check(false, "quá lớn phải lỗi") }
+// 3) over the limit of the editor: refused, the disk is not touched
+do { try TextDocument.save(String(repeating: "x", count: TextDocument.textLimit + 1), to: file, original: "khac"); check(false, "quá lớn phải lỗi") }
 catch { check(read(file) == "khac", "quá lớn không ghi") }
 
 // 4) khoá ghi tuần tự hoá: bộ ghi B (Web Control) phải đợi A xong "đọc-so-ghi"

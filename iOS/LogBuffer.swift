@@ -19,6 +19,12 @@ struct LogBuffer {
     }
     mutating func removeAll() { lines = []; bytes = 0 }
 
+    /// A line as a row of a list shows it: laying out a picture that a script logged as 200 KB of base64 would stop the interface, and nobody reads it there. The log itself keeps the line.
+    static func row(_ s: String, limit: Int = 4000) -> String {
+        let n = s.utf8.count
+        return n <= limit ? s : String(s.prefix(limit / 2)) + String(format: tr("… (đã cắt, dài %ld byte)"), n)
+    }
+
     /// Chuỗi C của engine -> một dòng, tối đa `maxLine` byte: phần thừa được bỏ TRƯỚC khi tạo String, cắt đúng ranh giới ký tự và ghi rõ.
     static func line(_ c: UnsafePointer<CChar>, limit: Int = maxLine) -> String {
         let n = strlen(c)

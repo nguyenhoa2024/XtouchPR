@@ -315,7 +315,7 @@ static int f_wclose(lua_State *L) {
     return shutdown(file_fd(L), SHUT_WR) ? luaL_fileresult(L, 0, NULL) : luaL_execresult(L, 0);
 }
 static int f_dclose(lua_State *L) { luaL_checkudata(L, 1, LUA_FILEHANDLE); lua_settop(L, 1); lua_getfield(L, 1, "close"); lua_insert(L, 1); lua_call(L, 1, LUA_MULTRET); return lua_gettop(L); }
-static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, p[0]); lua_pushinteger(L, p[1]); return 2; }
+static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, moc_std_fd_mine(p[0])); lua_pushinteger(L, moc_std_fd_mine(p[1])); return 2; }
 
 /* ---------- signals ---------- */
 #ifndef NSIG

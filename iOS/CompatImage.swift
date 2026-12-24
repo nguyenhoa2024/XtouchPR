@@ -2,12 +2,14 @@ import Foundation
 import CoreGraphics
 import Vision
 
-/// Vision requests of image:qr_scan, image:detect_rectangles and image:apple_register_translation. Works off the engine thread, so Stop answers at once.
-private final class VisionJob: @unchecked Sendable {
+/// Vision requests of scripts: text, image:qr_scan, image:detect_rectangles and image:apple_register_translation. Works off the engine thread, so Stop answers at once: an accurate reading of a whole
+/// screen takes seconds on an old device. The pictures it works on must be copies.
+final class VisionJob<T>: @unchecked Sendable {
     private let lock = NSLock(), done = DispatchSemaphore(value: 0)
-    private var request: VNRequest?, result: Result<[String: Any], Error>?
+    private var request: VNRequest?, result: Result<T, Error>?
 
-    func run(_ made: VNRequest, _ body: @escaping () throws -> [String: Any]) -> Result<[String: Any], Error>? {
+    /// nil: stopped.
+    func run(_ made: VNRequest, _ body: @escaping () throws -> T) -> Result<T, Error>? {
         lock.lock(); request = made; lock.unlock()
         DispatchQueue.global(qos: .userInitiated).async {
             let r = Result { try autoreleasepool { try body() } }
@@ -85,7 +87,7 @@ func moc_host_vision(_ kind: UnsafePointer<CChar>?, _ rgba: UnsafePointer<UInt8>
         work = translation(image, second)
     default: return fail("Vision: \(name)")
     }
-    switch VisionJob().run(work.0, work.1) {
+    switch VisionJob<[String: Any]>().run(work.0, work.1) {
     case .success(let object)?:
         guard let json = try? JSONSerialization.data(withJSONObject: object) else { return fail("Vision: kết quả không hợp lệ") }
         out?.pointee = strdup(String(decoding: json, as: UTF8.self))

@@ -4,9 +4,9 @@ enum TextDocument {
     static let types: Set<String> = ["txt", "lua", "json", "xml", "strings", "snippet", "xui"]
     static func accepts(_ url: URL) -> Bool { types.contains(url.pathExtension.lowercased()) }
 
-    /// Trần đọc/ghi: mã chạy bằng engine 256 KiB (trần của engine), văn bản khác 2 MiB.
+    /// Limit of the editor: 2 MiB, which includes scripts with pictures and dictionaries inside (the engine reads the file itself and takes 32 MiB); templates and forms 256 KiB.
     static let textLimit = 2 << 20
-    static func limit(_ url: URL) -> Int { ["lua", "snippet", "xui"].contains(url.pathExtension.lowercased()) ? mocScriptLimit : textLimit }
+    static func limit(_ url: URL) -> Int { ["snippet", "xui"].contains(url.pathExtension.lowercased()) ? mocScriptLimit : textLimit }
     static func tooLarge(_ limit: Int) -> String { limit == mocScriptLimit ? tr("Mã vượt 256 KiB") : tr("Tệp vượt 2 MiB") }
 
     /// Lưu có kiểm xung đột: so nội dung đĩa với bản đã mở VÀ ghi trong CÙNG một vùng khoá (FileWriteGate) —
@@ -17,11 +17,12 @@ enum TextDocument {
         guard text.utf8.count <= limit(url) else { throw CocoaError(.fileWriteOutOfSpace) }
         defer { FolderEvents.post(url.deletingLastPathComponent()) }          // kích thước/ngày đổi, hoặc có thêm bản xung đột
         try HomeAccess.with(url) { try FileWriteGate.perform(url) { target in
-            let current = try DocumentTools.preview(target)
-            guard current.utf8.elementsEqual(original.utf8) else {
+            let current = try DocumentTools.read(target)
+            guard current.text.utf8.elementsEqual(original.utf8) else {
                 throw SaveConflict(copy: try? conflictCopy(text, beside: target))
             }
-            try Data(text.utf8).write(to: target, options: .atomic)
+            guard let data = DocumentTools.encode(text, current.encoding) else { throw CocoaError(.fileWriteInapplicableStringEncoding) }
+            try data.write(to: target, options: .atomic)
         } }
         didSave?(url, text)
     }

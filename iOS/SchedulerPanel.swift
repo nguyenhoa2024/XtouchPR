@@ -44,7 +44,7 @@ struct SchedulerPanel: View {
         List {
             startupSection
             Section {
-                Text(tr("Tác vụ chạy khi app đang mở. Khi app bị treo/khóa máy, tác vụ tới hạn sẽ chạy bù lúc mở lại."))
+                Text(tr("Tác vụ chạy khi app đang mở. Muốn chạy cả lúc ứng dụng khác ở trước, bật mục “Chạy nền” bên dưới; nếu không, tác vụ tới hạn chạy bù lúc mở lại."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
 
@@ -157,7 +157,7 @@ struct SchedulerPanel: View {
             #if os(iOS)
             backgroundStatus.font(.footnote)
             #endif
-            Text(tr("iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây."))
+            Text(tr("Khi bật và có tác vụ, XtouchPR tự giữ mình chạy ở nền để chạy lịch đúng giờ, kể cả khi ứng dụng khác đang mở; tốn pin hơn. Nếu bạn vuốt đóng ứng dụng, tác vụ tới hạn chạy bù lúc mở lại."))
                 .font(.caption2).foregroundStyle(.secondary)
         }
     }

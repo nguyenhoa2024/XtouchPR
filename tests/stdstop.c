@@ -1,6 +1,7 @@
 /* stdstop.c: Stop reaches every waiting call of Lua/compat/std*, and a script leaves the process as it found it. Every run has a time limit: a hang fails instead of blocking the build. */
 #define _GNU_SOURCE 1
 #include <errno.h>
+#include <fcntl.h>
 #include <locale.h>
 #include <pthread.h>
 #include <signal.h>
@@ -70,11 +71,17 @@ int main(int argc, char **argv){
     /* What a script changes in the process is put back. */
     struct sigaction before, after; struct rlimit r0, r1; mode_t m0 = umask(022); umask(m0); sigaction(SIGUSR1, NULL, &before); getrlimit(RLIMIT_NOFILE, &r0); char cwd0[4096], cwd1[4096]; if(!getcwd(cwd0, sizeof cwd0)) return 2;
     setenv("STD_KEEP", "old", 1);
+    int left_open = 0; for(int fd = 3; fd < 256; fd++) left_open += fcntl(fd, F_GETFD) != -1;
     run("changes", "local p = require 'posix' os.setenv('STD_KEEP', 'new') os.setenv('STD_NEW', '1') sys.signal(10, function() end) require('posix.sys.stat').umask(63) p.chdir('/') lfs.chdir('/usr') require('posix.sys.resource').setrlimit(p.RLIMIT_NOFILE, { rlim_cur = 64, rlim_max = select(2, p.getrlimit('nofile')) }) p.alarm(100) os.setlocale('C.UTF-8') io.popen('sleep 20')", 0);
     check("the script itself ran", g_rc == 0); if(g_rc) printf("     %s\n", g_out);
     sigaction(SIGUSR1, NULL, &after); getrlimit(RLIMIT_NOFILE, &r1); mode_t m1 = umask(022); umask(m1); if(!getcwd(cwd1, sizeof cwd1)) return 2;
     check("environment", !strcmp(getenv("STD_KEEP"), "old") && !getenv("STD_NEW")); check("signal handler", before.sa_handler == after.sa_handler); check("umask", m0 == m1); check("limits", r0.rlim_cur == r1.rlim_cur); check("folder", !strcmp(cwd0, cwd1)); check("alarm", alarm(0) == 0); check("locale", !strcmp(setlocale(LC_ALL, NULL), "C"));
     check("no child is left after the end", waitpid(-1, NULL, WNOHANG) == -1 && errno == ECHILD);
+    /* Raw descriptors go with the script; a number that is another file by now is left alone. */
+    run("descriptors", "local p = require 'posix' for i = 1, 5 do p.open('/dev/null', p.O_RDONLY) p.pipe() p.socketpair(p.AF_UNIX, p.SOCK_STREAM, 0) p.dup(1) p.mkstemp('fdXXXXXX') end "
+        "s = p.socket(p.AF_INET, p.SOCK_STREAM, 0) assert(p.bind(s, { family = p.AF_INET, addr = '127.0.0.1', port = 0 })) local f = p.fdopen(p.open('kept', p.O_CREAT + p.O_RDWR, 'rw-r--r--'), 'w') f:write('x') "
+        "setmetatable({}, { __gc = function() assert(p.write(s, '') ~= nil or true) p.close(s) end })", 0);
+    { int n = 0, a = open("/dev/null", O_RDONLY); check("the script with descriptors ran", g_rc == 0); if(g_rc) printf("     %s\n", g_out); for(int fd = 3; fd < 256; fd++) if(fd != a && fcntl(fd, F_GETFD) != -1) n++; check("no descriptor is left", n == left_open); close(a); }
     /* Ending the "process" ends the script only. */
     static const char *const ends[] = {"require('posix')._exit(3)", "require('posix').abort()", "local p = require 'posix' p.raise(p.SIGTERM)", "local p = require 'posix' p.kill(require('posix.unistd').getpid(), 9)", "require('posix').execp('true', {})", "require('posix').alarm(1) while true do sys.msleep(5) end", "lua_exit()", "thread.exit()", "pcall(require('posix')._exit, 1)"};
     for(size_t i = 0; i < sizeof ends / sizeof *ends; i++){ char c[300]; snprintf(c, sizeof c, "%s sys.log('AFTER')", ends[i]); run(ends[i], c, 0); check(ends[i], g_rc == 0 && !strstr(rec, "AFTER")); }

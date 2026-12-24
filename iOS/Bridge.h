@@ -60,6 +60,8 @@ char *moc_proc_get_copy(const char *key, size_t *n);
 size_t moc_proc_queue_push(const char *key, const char *value);
 /* A sleeping script looks around at once: call it after the flags for Stop and Pause have changed (Lua/compat/ffi_lock.c). Any thread. */
 void moc_nap_end(void);
+/* 1: Stop or Pause was pressed, the running script looks after every C function, not once in 2000 instructions. 0: goes on after a pause. Any thread. */
+void moc_auto_hurry(int on);
 char *moc_proc_queue_pop(const char *key, size_t *n);
 /* Entitlements đã ký trong chữ ký code của Mach-O (iOS/EntitlementReader.c). */
 long moc_read_signed_entitlements(const char *path, char *out, size_t cap);

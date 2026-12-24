@@ -441,6 +441,8 @@ static void fillseq (TTree *tree, int tag, int n, const char *s) {
 ** -n == not (TAny repeated 'n' times)
 */
 static TTree *numtree (lua_State *L, int n) {
+  if (n > (1 << 24) || n < -(1 << 24))
+    luaL_error(L, "pattern too big");  /* 2 * n would overflow the size of the tree */
   if (n == 0)
     return newleaf(L, TTrue);
   else {

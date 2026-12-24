@@ -51,6 +51,11 @@ extern void moc_root_begin(void) __attribute__((weak));      /* iOS/RootHelper.c
 #endif
 extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
 extern void moc_nap(long us), moc_nap_end(void);                /* Lua/compat/ffi_lock.h: ends early, at most 100 ms */
+extern int moc_lua_hurry;                                       /* Lua/lmochook.c: look for Stop after every C function */
+extern void moc_lua_hurried(lua_State *L);
+extern int (*moc_lua_hurries)(lua_State *L);
+#define STOP_LOOK(L) do { if(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_hurried(L); } while(0)     /* inside a loop that runs under lua_pcall or owns nothing */
+void moc_auto_hurry(int on){ __atomic_store_n(&moc_lua_hurry, on ? 1 : 0, __ATOMIC_RELAXED); }
 static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 #endif
 
@@ -2135,6 +2140,7 @@ typedef struct { CBuf b; const JsonCfg *c; int pretty, ok; const char *why; } Js
 static int json_enc(lua_State *L, int idx, JsonW *w, int depth){
     CBuf *b = &w->b; const JsonCfg *c = w->c; const int pretty = w->pretty;
     if(b->oom || !lua_checkstack(L,6)){ w->why = "hết bộ nhớ"; return 0; }
+    STOP_LOOK(L);
     idx = lua_absindex(L,idx);
     switch(lua_type(L,idx)){
         case LUA_TNIL: cbuf_puts(b,"null"); return 1;
@@ -2264,6 +2270,7 @@ static int json_parse_string(lua_State *L, JsonR *r){ /* *r->p == '"' */
 }
 static int json_parse_val(lua_State *L, JsonR *r){
     if(r->depth > r->c->dec_depth || !lua_checkstack(L,6)) return 0;
+    STOP_LOOK(L);
     json_skip_ws(r);
     if(r->p>=r->end) return 0;
     char c=*r->p;
@@ -7513,7 +7520,7 @@ static const luaL_Reg ext_fns[] = {{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
-extern void moc_compat_leave(lua_State *L);
+extern void moc_compat_leave(lua_State *L), moc_std_fds_end(void);
 extern void moc_compat_warm(lua_State *L);
 /* Compiles the engine's own Lua ahead of the first script (chunk.c keeps it). Any thread; nothing of it runs. */
 void moc_auto_warm(void){
@@ -7836,6 +7843,7 @@ char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n,
     return a.r;
 }
 
+static int hurries(lua_State *L){ lua_Hook h = lua_gethook(L); return h == hook || h == dbg_hook; }
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
     home_sync(); moc_fs_stop = stop_now;
     if(moc_root_begin) moc_root_begin();                         /* in the background: runs already, unless it died */
@@ -7854,6 +7862,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
     g_ctl_req = 0; g_grace_end = 0; g_run_t0 = run_clock(); g_paused_s = 0;
+    moc_lua_hurries = hurries; __atomic_store_n(&moc_lua_hurry, moc_host_should_stop() ? 1 : 0, __ATOMIC_RELAXED);        /* a Stop between these two is seen by the hook a moment later */
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
@@ -8206,6 +8215,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     if(moc_host_should_stop()) g_grace_end = run_clock() + ATEXIT_SECONDS;        /* documented: code run on termination may toast and then sys.msleep(500), also after Stop */
     lua_close(L);
     g_grace_end = 0; late_boxes_free();
+    moc_std_fds_end();  /* raw descriptors: after the finalizers, which may use them */
     moc_extlibs_end();
     ort_teardown();
     release_inputs();
@@ -8215,5 +8225,6 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     gClosing = 0;
     xui_leave();        /* trả thư mục làm việc (gói XPP) */
     moc_fs_forget();
+    __atomic_store_n(&moc_lua_hurry, 0, __ATOMIC_RELAXED);
     return restart ? 3 : (err ? 1 : 0);
 }
