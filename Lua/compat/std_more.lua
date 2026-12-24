@@ -1890,7 +1890,7 @@ local function destination(x,f,a,name)                                    -- -> 
   if not a[2] and not (name=='ln') then hintless(x,'missing destination file operand after '..q(a[1])) end
   if f.T then if a[3] then hintless(x,'extra operand '..q(a[3])) end return nil,a end
   local last=a[#a] if a[2] and attr(last,'mode')=='directory' and not (f.nd and sattr(last,'mode')=='link') then a[#a]=nil return last,a end
-  if a[3] then die('target '..q(last)..(name=='ln' and not sattr(last) and ': No such file or directory' or ' is not a directory')) end return nil,a
+  if a[3] then die('target '..q(last)..(not sattr(last) and ': No such file or directory' or ' is not a directory')) end return nil,a
 end
 local function backup(f,to) if f.b and sattr(to) then os.rename(to,to..'~') return ' (backup: '..q(to..'~')..')' end return '' end
 local function keep(p,to,st,what)                                         -- owner first: it takes the special bits away
@@ -1920,8 +1920,8 @@ def('cp','abdfHilLnprRstuvxPS:TZ','archive=a backup::=b copy-contents force=f in
       if there.mode=='directory' and st.mode~='directory' then x.err('cannot overwrite directory '..q(to)..' with non-directory') return end
       if st.mode=='directory' and there.mode~='directory' then x.err('cannot overwrite non-directory '..q(to)..' with directory '..q(p)) return end
       if st.mode~='directory' then
-        if f.n or f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then return true end
-        if f.i and not asked(x,'cp: overwrite '..q(to)..'? ') then return end
+        if f.n then x.err('not replacing '..q(to)) return true end if f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then return true end      -- the words of coreutils 9, which the jailbreak has
+        if f.i and not asked(x,'cp: overwrite '..q(to)..'? ') then if f.v then x.out('skipped '..q(to)..'\n') end x.code=1 return end
       end
     end
     if st.mode=='directory' then
@@ -1960,12 +1960,12 @@ def('mv','bfinS:t:TuvZ','backup::=b force=f interactive=i no-clobber=n strip-tra
     local target=there and there.mode=='link' and attr(to) or there
     if not st then x.err('cannot stat '..q(given)..': '..why(select(2,sattr(p)) or 'No such file or directory')) goto next end
     if there and there.ino==st.ino and there.dev==st.dev and (st.mode=='directory' or sys.realpath(p)==sys.realpath(to)) then x.err(st.mode=='directory' and 'cannot move '..q(given)..' to a subdirectory of itself, '..q(below(to,tail(p))) or q(given)..' and '..q(to)..' are the same file') goto next end
-    if to:sub(-1)=='/' and there and target.mode~='directory' then x.err('failed to access '..q(to)..': Not a directory') goto next end
+    if to:sub(-1)=='/' and there and target.mode~='directory' then x.err('cannot stat '..q(to)..': Not a directory') goto next end
     if there then
       if target.mode=='directory' and there.mode=='directory' and st.mode~='directory' then x.err('cannot overwrite directory '..q(to)..' with non-directory') goto next end
       if st.mode=='directory' and there.mode~='directory' then x.err('cannot overwrite non-directory '..q(to)..' with directory '..q(given)) goto next end
-      if f.n or f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then goto next end
-      if f.i and not asked(x,'mv: overwrite '..q(to)..'? ') then goto next end
+      if f.n then x.err('not replacing '..q(to)) goto next end if f.u and (N.mtime_ns(p) or 0)<=(N.mtime_ns(to) or 0) then goto next end
+      if f.i and not asked(x,'mv: overwrite '..q(to)..'? ') then x.code=1 goto next end
     end
     if st.mode=='directory' then
       local real,target_=sys.realpath(p) or p,below(sys.realpath(to:gsub('(.)/+$','%1'):match('^(.*)/[^/]*$') or '.') or '',tail(to))

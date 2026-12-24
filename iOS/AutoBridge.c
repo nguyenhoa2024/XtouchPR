@@ -4363,7 +4363,7 @@ static int l_img_resize_copy(lua_State *L){
     if(made) px_unmultiply(d,(int)nw,(int)nh);
     return 1;
 }
-/* img:save_to_png_file(path) -> true | nil, err */
+/* img:save_to_png_file(path) -> nothing | nil, err */
 static int l_img_save_png_file(lua_State *L){
     img_live(L,1);
     size_t pl; const char *path = luaL_checklstring(L,2,&pl);
@@ -4374,7 +4374,7 @@ static int l_img_save_png_file(lua_State *L){
     lua_pop(L,1);
     size_t n; const char *data = lua_tolstring(L,-1,&n); const char *err = NULL;
     if(write_file_atomic(path, data, n, &err)){ lua_pushnil(L); lua_pushstring(L, err?err:"image:save_to_png_file: ghi tệp thất bại"); return 2; }
-    lua_pushboolean(L,1); return 1;
+    return 0;                                                               /* nothing, as in the original */
 }
 static int l_img_find_color(lua_State *L){ img_live(L,1); return color_find(L,2); }
 static int l_img_is_colors(lua_State *L){ img_live(L,1); return color_is(L,2); }

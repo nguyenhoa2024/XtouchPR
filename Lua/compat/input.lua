@@ -319,7 +319,7 @@ do
     if c.width and c.width < 0 then c.x, c.width = (c.x or 0) + c.width, -c.width end if c.height and c.height < 0 then c.y, c.height = (c.y or 0) + c.height, -c.height end
     if c.alpha then c.alpha = max(0, min(1, c.alpha)) end for _, k in ipairs { 'corner_radius', 'animation_duration' } do if c[k] then c[k] = max(0, c[k]) end end
     if c.rotate then c.rotate = floor(c.rotate / 90 + 0.5) * 90 % 360 end
-    return place(c, layout(c, false))
+    local ok, e = place(c, layout(c, false)) if not ok then return nil, e end                  -- nothing when it is shown, as in the original
   end
   -- x, y, width, height in points and the level, as UIKit has them.
   function webview.frame(...)
@@ -330,8 +330,8 @@ do
     return { x = s.x, y = s.y, width = s.width, height = s.height, level = math.tointeger(v.level) or v.level }
   end
   function webview.rect() return { x = 0.0, y = 0.0, width = 0.0, height = 0.0, level = 0.0 } end      -- the original answers zeros with and without a visible view
-  function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then return hide(v.id) end return true end
-  function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil return destroy(v.id) end return true end
+  function webview.hide(...) local n, id = select('#', ...), ... local v = views[id_of(n, 1, id, 'webview.hide', 'wv_id')] if v then local ok, e = hide(v.id) if not ok then return nil, e end end end
+  function webview.destroy(...) local n, id = select('#', ...), ... id = id_of(n, 1, id, 'webview.destroy', 'wv_id') local v = views[id] if v then views[id] = nil local ok, e = destroy(v.id) if not ok then return nil, e end end end
   -- For checks on the phone, not in the original: the process that draws the windows of scripts { pid, reason, off, failures, helper = { pages, touches, keyboard, … } }.
   function webview.service_state() return ask('input_ui', {}, true) end
   -- The value as text: objects as JSON, true as "1", nothing as "", an exception as its description.

@@ -259,7 +259,7 @@ int main(int argc, char **argv){
        "image.new=function() return nil end assert(image.oper_merge(files,path,1,1)==2)");
     /* ảnh */
     OK("local im = image.new(40, 30) for x = 0, 39 do for y = 0, 29 do im:set_color(x, y, (x >= 10 and x < 30 and y >= 8 and y < 20) and 0xE0E0E0 or 0x202020) end end\n"
-       "local s = assert(im:crop(28, 18, 33, 22)) assert(im:jpeg_data(0.5) == 'JPEG 40x30 0.50 32' and im:jpeg_data():find('1.00') and im:jpeg_data(2):find('1.00') and not pcall(im.jpeg_data, im, 'x')) assert(im:save_to_jpeg_file(file.currentdir() .. '/a.jpg', 0.4) and file.reads(file.currentdir() .. '/a.jpg') == 'JPEG 40x30 0.40 32')\n"
+       "local s = assert(im:crop(28, 18, 33, 22)) assert(im:jpeg_data(0.5) == 'JPEG 40x30 0.50 32' and im:jpeg_data():find('1.00') and im:jpeg_data(2):find('1.00') and not pcall(im.jpeg_data, im, 'x')) assert(select('#', im:save_to_jpeg_file(file.currentdir() .. '/a.jpg', 0.4)) == 0 and file.reads(file.currentdir() .. '/a.jpg') == 'JPEG 40x30 0.40 32')\n"
        "local x, y = im:find_image(s) assert(x == 28 and y == 18, tostring(x) .. ',' .. tostring(y)) x, y = im:find_image(s, 100, 0, 0, 20, 20) assert(x == -1 and y == -1) assert(im:find_image(im) == 0)\n"
        "local a, b, p = im:cv_find_image(s) assert(a == 28 and b == 18 and p > 99, tostring(a) .. ' ' .. tostring(b) .. ' ' .. tostring(p))\n"
        "local b1 = im:copy() assert(b1:cv_binaryzation() == b1) assert(b1:get_color(15, 10) == 0xFFFFFF and b1:get_color(0, 0) == 0) local b2 = im:copy() b2:cv_binaryzation(240) assert(b2:get_color(15, 10) == 0) assert(not pcall(b2.cv_binaryzation, b2, 'x') and b2:cv_binaryzation(-1):get_color(0, 0) == 0xFFFFFF)\n"

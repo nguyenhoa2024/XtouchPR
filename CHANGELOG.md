@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.22 (build 21) — 2026-12-24
+
+- Số giá trị trả về đúng bản gốc ở các lệnh còn lại: `webview.show/hide/destroy`, `save_to_png_file`, `save_to_jpeg_file`, `sys.killall` không trả gì; `sys.kill/chmod/lchmod/chown/lchown` trả 0 hoặc -1; `sys.dlopen` trả 0 khi không mở được; `plist.write` trả một giá trị; `os.execute()` không tham số là lỗi.
+- Shell: câu chữ của `cp`, `mv`, `cmp`, `stat`, `paste` theo đúng bản trên máy jailbreak.
+
 ## 0.21 (build 20) — 2026-12-24
 
 - Shell: `tar` viết lại đầy đủ (symlink, tên dài, quyền, chủ sở hữu, gzip/xz, gói lớn không tốn RAM); trước đây thư mục có symlink không nén được.

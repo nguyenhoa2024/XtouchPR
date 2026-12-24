@@ -1,5 +1,6 @@
 -- Touch, keys, dialogs, web view, recording and screen elements on the phone, in our own app. Prints "PASS name" or "FAIL name: why"; "INFO" lines say how it works here. Run it TWICE: the second run also checks that the first one left nothing on the screen.
 -- Uses the Settings app only, changes no setting, and ends on the home screen. About 100 seconds; do not touch the screen meanwhile. Report: log/input_check.txt.
+local function eq0(...) assert(select('#', ...) == 0, (select(2, ...))) end
 local lines, passed, failed = {}, 0, 0
 local function say(s) lines[#lines + 1] = s print(s) end
 local function check(name, f) local ok, v, why = pcall(f) if ok and v then passed = passed + 1 say('PASS ' .. name .. (type(v) == 'string' and ' (' .. v .. ')' or '')) else failed = failed + 1 say('FAIL ' .. name .. ': ' .. tostring(not ok and v or why or v)) end end
@@ -19,7 +20,7 @@ check('nothing left by the run before', function() local ok = near(60, 60 * K, 0
 
 -- in our own app
 app.run('com.xtouchpr.XXTExplorer') sys.msleep(1500)
-check('web view in our app', function() local t = sys.mtime() assert(webview.show { html = PAGE, x = 0, y = H // 4, width = W, height = H // 2 }) local ok, why = shown(W // 2, H // 2, 0x00A000) return ok and ('first page after %d ms'):format(sys.mtime() - t), why end)
+check('web view in our app', function() local t = sys.mtime() eq0(webview.show { html = PAGE, x = 0, y = H // 4, width = W, height = H // 2 }) local ok, why = shown(W // 2, H // 2, 0x00A000) return ok and ('first page after %d ms'):format(sys.mtime() - t), why end)
 check('a process of its own draws the page', function() local v = service() return v.pid and v.pid > 0 and #v.off == 0 and ('pid %d, first page included'):format(v.pid), json.encode(v) end)
 check('frame in points', function() local f = webview.frame() return f.width == W / K and f.height == H // 2 / K, json.encode(f) end)
 check('eval answers', function() return webview.eval('1+1') == '2' and webview.eval('true') == '1' and webview.eval('null') == '' and webview.eval('foo.bar'):find('Error Domain=WKErrorDomain', 1, true) ~= nil, webview.eval('foo.bar') end)
@@ -31,7 +32,7 @@ webview.destroy()
 -- above another application
 app.quit('com.apple.Preferences') sys.msleep(500) app.run('com.apple.Preferences') sys.msleep(2000)
 check('Settings is in front', function() return app.front_bid() == 'com.apple.Preferences', app.front_bid() end)
-check('web view above Settings', function() assert(webview.show { html = PAGE, x = 0, y = H // 2, width = W // 2, height = H // 4 }) sys.msleep(1500) return near(W // 4, H // 2 + H // 8, 0x00A000) end)
+check('web view above Settings', function() eq0(webview.show { html = PAGE, x = 0, y = H // 2, width = W // 2, height = H // 4 }) sys.msleep(1500) return near(W // 4, H // 2 + H // 8, 0x00A000) end)
 check('the page above Settings hears a touch', function() heard() touch.tap(W // 4, H // 2 + H // 8) sys.msleep(400) local s = heard() return s:find('touchstart') and 'touch' or s:find('click') and 'click only', s end)
 check('a touch beside the page reaches Settings', function() heard() local before = screen.image(W // 2 + 4, 0, W - 1, H - 1) touch.on(W * 3 // 4, H * 3 // 4):move(W * 3 // 4, H // 4):off() sys.msleep(1200) if heard() ~= '' then return false, 'the page took it' end
   local x = before:find_image(screen.image(W // 2 + 4, 0, W - 1, H - 1), 99) return x == -1 or x == nil, 'Settings did not scroll' end)
@@ -39,8 +40,8 @@ say('INFO touches: ' .. json.encode(helper 'touches' or {}) .. ', windows: ' .. 
 webview.destroy() sys.msleep(300)
 check('the page is gone after destroy', function() local green = near(W // 4, H // 2 + H // 8, 0x00A000) return not green, 'still there' end)
 -- the whole screen, above Settings
-check('a page of the whole screen starts at the corner', function() assert(webview.show { html = TOP, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, 2 * K, 0x0000C0) if not ok then return false, 'first line: ' .. why end return near(W // 4, 12 * K, 0x00A000) and ok, 'the page starts too low' end)
-check('it is drawn at once', function() webview.destroy() sys.msleep(1500) local spare = helper 'spare' local t = sys.mtime() assert(webview.show { html = PAGE, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, H // 2, 0x00A000) if not ok then return false, why end t = sys.mtime() - t local s = ('%d ms, page kept ready: %s'):format(t, tostring(spare)) return t < 700 and s, s end)
+check('a page of the whole screen starts at the corner', function() eq0(webview.show { html = TOP, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, 2 * K, 0x0000C0) if not ok then return false, 'first line: ' .. why end return near(W // 4, 12 * K, 0x00A000) and ok, 'the page starts too low' end)
+check('it is drawn at once', function() webview.destroy() sys.msleep(1500) local spare = helper 'spare' local t = sys.mtime() eq0(webview.show { html = PAGE, x = 0, y = 0, width = W, height = H }) local ok, why = shown(W // 4, H // 2, 0x00A000) if not ok then return false, why end t = sys.mtime() - t local s = ('%d ms, page kept ready: %s'):format(t, tostring(spare)) return t < 700 and s, s end)
 check('a button of the page', function() webview.show { html = TOP, x = 0, y = 0, width = W, height = H } sys.msleep(700) touch.tap(120 * K, 230 * K) sys.msleep(400) return webview.eval('n') == '1', webview.eval('n') end)
 local before = service().pid
 check('the page scrolls', function() touch.on(W // 2, H * 3 // 4):move(W // 2, H // 4):off() sys.msleep(900) local s, why = webview.eval('window.scrollY') if not s then return false, 'no page: ' .. tostring(why) end local y = tonumber(s) or 0 webview.eval('window.scrollTo(0,0)') return y > 50 and y .. ' points', y end)

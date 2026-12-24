@@ -63,13 +63,13 @@ do
   check('a program starts', true, function() if pid then return true end return false, e end)
   if pid then
     sys.msleep(1500) check('it runs as root', 0, function() return uid(lock) end) check('its number', function(v) return v and v:match('%d+') == tostring(pid) end, file.reads, lock)
-    check('signal 0 reaches it', true, sys.kill, pid, 0) check('ended', true, sys.kill, pid, 9) sys.msleep(300) check('gone', function(ok) return not ok end, function() local w = require 'posix.sys.wait' w.wait(pid, w.WNOHANG) return sys.kill(pid, 0) end)
+    check('signal 0 reaches it', 0, sys.kill, pid, 0) check('ended', 0, sys.kill, pid, 9) sys.msleep(300) check('gone', function(ok) return ok == -1 end, function() local w = require 'posix.sys.wait' w.wait(pid, w.WNOHANG) return sys.kill(pid, 0) end)
     check('its file', true, os.remove, lock)
   end
 end
 -- the helper dies: the next call finds a new one
 if s.pid > 0 then
-  local before = root_state() check('end the helper', true, sys.kill, before.pid, 9) check('works on', function(t) return t and #t > 0 end, file.list, ONLY) check('a new one', function(t) return t.pid > 0 and t.pid ~= before.pid and t.starts == before.starts + 1 end, root_state)
+  local before = root_state() check('end the helper', 0, sys.kill, before.pid, 9) check('works on', function(t) return t and #t > 0 end, file.list, ONLY) check('a new one', function(t) return t.pid > 0 and t.pid ~= before.pid and t.starts == before.starts + 1 end, root_state)
 end
 -- speed
 local function time(name, n, f) local t = mach_absolute_ms() for _ = 1, n do f() end put(('info %-34s %7.3f ms each'):format(name, (mach_absolute_ms() - t) / n)) end

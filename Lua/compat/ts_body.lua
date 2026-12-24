@@ -153,7 +153,7 @@ function I.imageOperMerge(...) local t, dest = ... local n = select('#', ...) ta
 local function save(fn, name, quality, l, t, r, b)
   local pic, e if l then if scale then l, t, r, b = sx(l), sy(t), sx(r), sy(b) end pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) else pic, e = screen.image() end
   if not pic then return nil, fn .. ': ' .. tostring(e or 'no picture of the screen') end
-  local path = resource(name) local ok, why if path:lower():match('%.jpe?g$') then ok, why = pic:save_to_jpeg_file(path, quality) else ok, why = pic:save_to_png_file(path) end
+  local path = resource(name) local ok, why if path:lower():match('%.jpe?g$') then ok, why = pic:save_to_jpeg_file(path, quality) else ok, why = pic:save_to_png_file(path) end ok = why == nil
   pic:destroy() return quiet(ok or false, why)
 end
 function I.snapshot(...)                                                     -- documented: (name[, x1, y1, x2, y2[, quality]]), whole screen without coordinates

@@ -423,3 +423,17 @@ do
   XTOUCHPR_VERSION = sys.xtversion() function sys.xtversion() return '1.3.8-20260402100402' end sys.zeversion = sys.xtversion
   local empty = clear.pasteboard function clear.pasteboard(...) local l = pasteboard.dump() local ok, e = empty(...) if ok == false or ok == nil and e then return ok, e end return type(l) == 'table' and l or {} end
 end
+
+-- ---------- 0 and -1, or nothing: what the original's own functions answer (24 Dec 2026). P.raw keeps the ones with a reason, for the shell and the parts of the engine. ----------
+do
+  local raw = {} P.raw = raw
+  for n in ('chmod lchmod chown lchown lchmod_r lchown_r lchownmod_r kill killall dlopen'):gmatch('%S+') do raw[n] = sys[n] end
+  local function as(t, n, turn)
+    local f = t[n] if not f then return end
+    t[n] = function(...) local r = table.pack(pcall(f, ...)) if not r[1] then if P.is_ctl(r[2]) then error(r[2], 0) end error(r[2], 2) end return turn(r[2], r[3], ...) end
+  end
+  local function number_(v) return v and 0 or -1 end
+  for _, n in ipairs { 'chmod', 'lchmod', 'chown', 'lchown', 'kill' } do as(sys, n, number_) end
+  for _, n in ipairs { 'lchmod_r', 'lchown_r', 'lchownmod_r' } do as(sys, n, function(v, _, p) return (v or not lfs.symlinkattributes(p, 'mode')) and 0 or -1 end) end      -- a path that does not exist: 0
+  as(sys, 'killall', function() end) as(sys, 'dlopen', function(v) return v or 0 end)
+end

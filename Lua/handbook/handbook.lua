@@ -1091,7 +1091,7 @@ do local strict = plist.write                                              -- th
   function plist.write(p, t, f)
     p = str(p, 1, 'plist.write') if type(t) ~= 'table' then bad(2, 'plist.write', 'table expected, got ' .. type(t), 2) end
     local s = plist_write(t, plist_format(f, 'plist.write')) if not s then return strict(p, t, f) end
-    local ok, e = file.write(p, s) if ok then return true end return false, e or 'plist.write: failed'
+    return file.write(p, s) == true                                                       -- true or false alone
   end
 end
 add(plist, 'load', function(s) str(s, 1, 'plist.load') local v = plist_read(s) if type(v) == 'table' then return v end return nil end)
@@ -1243,8 +1243,8 @@ function image.oper_merge(paths, dest, direction, quality)
     pic:destroy()
   end
   local path, ok = resource(dest)
-  if path:lower():match('%.jpe?g$') then ok = canvas:save_to_jpeg_file(path, quality)
-  elseif path:lower():match('%.png$') then ok = canvas:save_to_png_file(path) end
+  if path:lower():match('%.jpe?g$') then local _, why = canvas:save_to_jpeg_file(path, quality) ok = why == nil
+  elseif path:lower():match('%.png$') then local _, why = canvas:save_to_png_file(path) ok = why == nil end
   canvas:destroy()
   return ok and 0 or 3
 end
@@ -1263,7 +1263,7 @@ function screen.find_image(pattern, ...)
   return x, y
 end
 im('jpeg_data', function(self, q) if q == nil then q = 1.0 elseif not tonumber(q) then error(("bad argument #1 to 'jpeg_data' (number expected, got %s)"):format(type(q)), 2) end return P.img_jpeg(self, math.max(0.0, math.min(1.0, tonumber(q)))) end)
-im('save_to_jpeg_file', function(self, p, q) local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return true end return false, 'không ghi được tệp' end)
+im('save_to_jpeg_file', function(self, p, q) local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return end return nil, 'không ghi được tệp' end)      -- nothing when it was saved, as in the original
 im('save_to_album', P.img_album)
 im('qr_decode', P.img_qr)
 local loggedOCR = false

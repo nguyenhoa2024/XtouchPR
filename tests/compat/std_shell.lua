@@ -44,7 +44,7 @@ sh('printf "a b\\nc\\n" | xargs echo', 'a b c\n') sh('printf "a b\\nc\\n" | xarg
 sh('echo abc | tr a-z A-Z', 'ABC\n') sh('echo 2 | rev | cat', '2\n') sh('sh -c true; /bin/sh -c "exit 7"', '', 7)
 -- os.execute, io.popen
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
-eq(os.execute(), true) eq(os.execute('mkdir q1'), true) eq(select(3, os.execute('exit 5')), 5) eq(os.execute('rm -r q1'), true) local f = io.popen('echo a; echo b; exit 5') local t = {} for l in f:lines() do t[#t + 1] = l end eq(#t, 2) eq(select('#', f:close()), 3) eq(io.type(f), 'closed file')
+eq(pcall(os.execute), false) eq(os.execute('mkdir q1'), true) eq(select(3, os.execute('exit 5')), 5) eq(os.execute('rm -r q1'), true) local f = io.popen('echo a; echo b; exit 5') local t = {} for l in f:lines() do t[#t + 1] = l end eq(#t, 2) eq(select('#', f:close()), 3) eq(io.type(f), 'closed file')
 f = io.popen('cat > w1', 'w') f:write('via popen') eq(f:close(), true) eq(file.reads('w1'), 'via popen') f = io.popen('false') eq(f:read('a'), '') local ok, how, code = f:close() eq(ok, nil) eq(how, 'exit') eq(code, 1) eq(SHELL_EXE_PATH ~= nil, true)
 sh('f() { local x=ok; echo "$x" "$1"; return 3; }; x=z; f a; echo $? $x', 'ok a\n3 z\n')
 sh('case abc in x) echo no;; a*|b) echo yes;; esac','yes\n')

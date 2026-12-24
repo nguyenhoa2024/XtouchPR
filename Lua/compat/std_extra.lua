@@ -193,8 +193,8 @@ X.xxtouch_restart, X.xxtouch_start_watcher = never('XtouchPR has no separate ser
 function X.xxtouch_ping() return sys.getpid() end                         -- the number of the service's process: the engine that answers is the service
 function X.fix_xxt_dirs_permissions()                                    -- the app's own folders become readable and writable for their owner again
   local bad for _, d in ipairs { XXT_HOME_PATH, XXT_LUA_PATH, XXT_SCRIPTS_PATH, XXT_RES_PATH, XXT_LOG_PATH, XXT_LIB_PATH, XXT_CACHES_PATH, XXT_MODELS_PATH } do
-    if d and lfs.attributes(d, 'mode') == 'directory' and not (N.access(d, 6) and N.access(d, 1)) then local ok, e = sys.lchmod(d, 493) if not ok then bad = bad or d .. ': ' .. tostring(e) end end
-    if d and lfs.attributes(d, 'uid') == 0 then local ok, e = sys.lchown(d, 501, 501) if not ok then bad = bad or d .. ': ' .. tostring(e) end end end      -- made by a script that ran as root
+    if d and lfs.attributes(d, 'mode') == 'directory' and not (N.access(d, 6) and N.access(d, 1)) then local ok, e = (P.raw or sys).lchmod(d, 493) if not ok then bad = bad or d .. ': ' .. tostring(e) end end
+    if d and lfs.attributes(d, 'uid') == 0 then local ok, e = (P.raw or sys).lchown(d, 501, 501) if not ok then bad = bad or d .. ': ' .. tostring(e) end end end      -- made by a script that ran as root
   if bad then return false, bad end return true
 end
 
@@ -371,8 +371,8 @@ end
 
 -- ---------- sys.killall_except_self(signal [, name, …]) ----------
 function X.killall_except_self(...)                                      -- without names: every process but the script's own (the app and its root helper) and those of the system itself, as kill(-1) does
-  local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) if select('#', ...) > 1 then return sys.killall(signal, select(2, ...)) end
+  local signal = check(1, 'signal', 'sys.killall_except_self', 'integer', ...) if select('#', ...) > 1 then return (P.raw or sys).killall(signal, select(2, ...)) end
   local all, e = app.all_procs() if not all then return false, e end local own, helper, ok, why = sys.getpid(), N.root_state().pid, true, nil
-  for _, p in ipairs(all) do if p.pid > 1 and p.pid ~= own and p.pid ~= helper then local done, err = sys.kill(p.pid, signal) if not done then ok, why = false, err end end end return ok, why
+  for _, p in ipairs(all) do if p.pid > 1 and p.pid ~= own and p.pid ~= helper then local done, err = (P.raw or sys).kill(p.pid, signal) if not done then ok, why = false, err end end end return ok, why
 end
 return X

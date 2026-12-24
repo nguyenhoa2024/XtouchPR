@@ -2,6 +2,8 @@
 -- std_lang.lua is the language, std_builtins.lua the commands that belong to it, this file has the programs (the C table below); other names are looked for in PATH.
 -- A command: C.name = function(state, argv, input, out, err) -> exit code. input: a text, or a Reader for the names in L.STREAM; out, err: functions that take a text.
 local P, N = ...
+-- sys.chmod and its like answer 0 or -1 to scripts; the commands want the reason.
+if P.raw then _ENV.sys = setmetatable({}, { __index = setmetatable(P.raw, { __index = sys }) }) end
 -- Jailbreaks that hide themselves (RootHide) show their shell the real disk as "/rootfs", so scripts written there say `rm -rf /rootfs/var/mobile/...` in os.execute and io.popen (file.* and io.open take the
 -- plain path there too). On a system without that folder the name means the disk itself: every command of this shell, redirections, patterns and `cd` included. All parts of the shell see these libraries.
 if not lfs.attributes('/rootfs', 'mode') then
@@ -292,6 +294,7 @@ C.paste=function(_,argv,input,out,err)
     if f.s then out(table.concat(t,d)..'\n')
     else rows[#rows+1]=t n=math.max(n,#t) end
   end)
+  if code~=0 and not f.s then return code end
   for i=1,n do
     local t={}
     for j,r in ipairs(rows) do t[j]=r[i] or '' end
@@ -546,7 +549,7 @@ C.cmp=function(_,argv,input,out,err)
       j=j+1
     end
     if j>#x or j>#y then err('cmp: EOF on '..(#x<#y and a[1] or a[2])..'\n')
-    else out(('%s %s differ: byte %d, line %d\n'):format(a[1],a[2],j,line)) end
+    else out(('%s %s differ: char %d, line %d\n'):format(a[1],a[2],j,line)) end
   end
   return 1
 end

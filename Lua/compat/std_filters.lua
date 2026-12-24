@@ -97,7 +97,7 @@ C.stat=function(_,argv,_,out,err)
   local code=0
   for _,p in ipairs(a) do
     local v=(f.L and lfs.attributes or lfs.symlinkattributes)(p)
-    if not v then code=1 err('stat: '..p..': No such file or directory\n')
+    if not v then code=1 err("stat: cannot stat '"..p.."': No such file or directory\n")
     else
       local mode=0
       for i=1,9 do mode=mode*2+(v.permissions:sub(i,i)=='-' and 0 or 1) end
