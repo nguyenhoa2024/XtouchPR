@@ -37,6 +37,8 @@ func command(_ c: [String]) -> String {
     case "reopening": return "\(server.reopening)"
     /// page: the address a page of a script gets. pageend: the script has ended. pagebreak: the system takes its port.
     case "page": return PageServer.base() ?? "-"
+    /// taken <1|0>: another application has the port of the server on 127.0.0.1.
+    case "taken": PosixSocket.stranger = on; return "ok"
     case "pageend": PageServer.shared.close(); return "ok"
     case "pagebreak": PageServer.shared.breakDown(); return "ok"
     case "tls": server.setUseTLS(on); return "\(server.useTLS)"

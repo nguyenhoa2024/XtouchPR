@@ -330,6 +330,22 @@ enum PosixSocket {
         return (fd, 0)
     }
 
+    /// Another application has this port on 127.0.0.1: on Darwin that beats a server on all addresses, so whoever asks 127.0.0.1 on this device gets it and not us. Nothing is opened to find out.
+    static func loopbackTaken(_ port: UInt16) -> Bool {
+        #if canImport(Darwin)
+        let fd = socket(AF_INET, stream, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        set(fd, SOL_SOCKET, SO_REUSEADDR, 1)                                                    // our own server on all addresses is not in the way
+        var a = sockaddr_in()
+        a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); a.sin_family = sa_family_t(AF_INET); a.sin_port = port.bigEndian; a.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian
+        let done = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+        return done != 0 && errno == EADDRINUSE
+        #else
+        return false
+        #endif
+    }
+
     /// The port of an IPv4 socket, 0 = not known.
     static func port(_ fd: Int32) -> UInt16 {
         var a = sockaddr_in(), n = socklen_t(MemoryLayout<sockaddr_in>.size)

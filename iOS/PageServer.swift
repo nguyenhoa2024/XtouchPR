@@ -2,7 +2,7 @@ import Foundation
 #if os(iOS)
 
 /// The address that pages of a script without one of their own (webview.show { html = … }) belong to. As in the original they load "/js/jquery.min.js" and talk to the script through
-/// "/proc_queue_push" and the like. The web server of the application serves them while it runs without TLS. Otherwise this one does: 127.0.0.1 only, a port the system picks, open from
+/// "/proc_queue_push" and the like. The web server of the application serves them while it runs without TLS and no other application sits on its port of 127.0.0.1. Otherwise this one does: 127.0.0.1 only, a port the system picks, open from
 /// the first such page to the end of the script. It leads to no file, no script, no state of the device and no sign-in: `route` names all it has, the rest is 404.
 ///
 /// Every application of the phone reaches 127.0.0.1, so /proc_* wants a secret that only the page knows. The base address is "http://127.0.0.1:<port>/<secret>/": "/js/…" and "/proc_…" of
@@ -13,7 +13,7 @@ final class PageServer {
     /// nil: no port to be had, the page gets no address. Any thread.
     static func base() -> String? {
         let web = WebControlServer.shared
-        return web.running && !web.useTLS ? "http://127.0.0.1:\(web.port)/" : shared.open()
+        return web.running && !web.useTLS && !PosixSocket.loopbackTaken(UInt16(web.port)) ? "http://127.0.0.1:\(web.port)/" : shared.open()
     }
 
     private final class Visit {

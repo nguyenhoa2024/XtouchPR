@@ -1,13 +1,14 @@
 -- Checks of the web server that only an iPhone can answer (Network.framework, screen, SpringBoard, MobileGestalt). Run in XtouchPR with remote access and "no password in the local
 -- network" on; raw sockets for scripts must be on in Settings > Automation. Prints PASS/FAIL per check. Reads only, except its own files log/web_check.*, which it removes.
 local PORT = tonumber(WEB_PORT) or 46980
+local HERE = '::1' -- another application may sit on this port of 127.0.0.1
 local passed, failed = 0, 0
 local function check(name, f) local ok, r, why = pcall(f) if ok and r then passed = passed + 1 print('PASS ' .. name) else failed = failed + 1 print('FAIL ' .. name .. ': ' .. tostring(ok and (why or r) or r)) end end
 local socket, json = require 'socket', json
 
 -- One request over a socket of its own: status, headers, body. Reads what the answer announces and closes first, as every HTTP client; `limit`: only so many bytes (log stream).
 local function ask(method, path, body, headers, limit)
-  local c = assert(socket.tcp()) c:settimeout(10) assert(c:connect('127.0.0.1', PORT))
+  local c = assert(socket.tcp()) c:settimeout(10) assert(c:connect(HERE, PORT))
   local h = { method .. ' ' .. path .. ' HTTP/1.1', 'Host: 127.0.0.1:' .. PORT }
   for k, v in pairs(headers or {}) do h[#h + 1] = k .. ': ' .. v end
   if body then h[#h + 1] = 'Content-Length: ' .. #body end
@@ -71,7 +72,7 @@ check('remove', function() local r = post('/remove_file', { filename = two }) re
 check('missing file is code 4, folder is code 6, no argument is code 8', function() local a, b, c = post('/read_file', { filename = two }).code, post('/file_list', { directory = '/no_such_folder_web_check' }).code, post('/file_list', {}).code return a == 4 and b == 6 and (c == 8 or c == 0), a .. ' ' .. b .. ' ' .. c end)
 check('log stream without a token', function() local s, hd, b = ask('GET', '/api/log/stream?last=1', nil, nil, 5) return s == 200 and hd['content-type']:find('event%-stream') ~= nil, 'HTTP ' .. s end)
 check('100 Continue', function()
-  local c = assert(socket.tcp()) c:settimeout(3) assert(c:connect('127.0.0.1', PORT)) c:send('POST /check_syntax HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 8\r\n\r\n')
+  local c = assert(socket.tcp()) c:settimeout(3) assert(c:connect(HERE, PORT)) c:send('POST /check_syntax HTTP/1.1\r\nHost: 127.0.0.1\r\nExpect: 100-continue\r\nContent-Length: 8\r\n\r\n')
   local line = c:receive('*l') c:receive('*l') c:send('return 1') local answer = c:receive('*l') c:close() return line == 'HTTP/1.1 100 Continue' and answer == 'HTTP/1.1 200 OK', tostring(line) .. ' / ' .. tostring(answer)
 end)
 check('20 requests one after the other', function() local t = sys.mtime() for _ = 1, 20 do if post('/is_running').code ~= 3 then return false, 'refused' end end t = sys.mtime() - t print(('  %.1f ms each'):format(t / 20)) return t < 4000, t .. ' ms' end)

@@ -415,7 +415,7 @@ def test_pages_of_scripts():
     after = tell("page"); check(after.split("/")[3] != base.split("/")[3], "a new secret for the next script"); serves(after, "next script"); check(ask(after, *put, page=after[:22 + after[22:].index("/")] + "/" + base.split("/")[3] + "/").status == 404, "the old one is worth nothing")
     # with TLS a page could not check the certificate: the small server again
     tell("tls 1"); tell("start"); until(lambda: tell("state").startswith("true"), 2); check(tell("page") == after, "TLS"); tell("stop"); tell("tls 0"); tell("start"); check(until(lambda: tell("state").startswith("true")), "remote access is back: " + tell("state"))
-    check(tell("page") == "http://127.0.0.1:%d/" % PORT and not shut(after), "new pages use it, the open ones keep theirs"); serves(after, "both at once"); tell("pageend"); check(until(lambda: shut(after)), "the end")
+    check(tell("page") == "http://127.0.0.1:%d/" % PORT and not shut(after), "new pages use it, the open ones keep theirs"); serves(after, "both at once"); tell("taken 1"); check(tell("page") == after, "another application sits on 127.0.0.1 with this port: " + tell("page")); tell("taken 0"); check(tell("page") == "http://127.0.0.1:%d/" % PORT, "it is gone"); tell("pageend"); check(until(lambda: shut(after)), "the end")
 def test_suspend_keeps_awake():
     calls(); tell("suspend"); tell("resume"); check(until(lambda: tell("state").startswith("true")), "comes back"); c = calls(); check("keep on" in c and "keep off" not in c, "the app is not allowed to sleep in between: %s" % c)
 
