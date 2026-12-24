@@ -86,6 +86,12 @@ struct AppListScreen: View {
         var title: String { self == .menu ? tr("Mở menu") : self == .toggle ? tr("Chạy hoặc dừng script") : tr("Không làm gì") }
     }
     static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"
+    /// A volume button ends the running script: no other button is needed over the pages of the script (WebStop).
+    nonisolated static var canStop: Bool {
+        let u = UserDefaults.standard
+        guard u.object(forKey: enabledKey) as? Bool ?? true else { return false }
+        return [(pressUp, Action.menu), (pressDown, .menu), (holdUp, .none), (holdDown, .none)].contains { (u.object(forKey: $0.0) as? Int ?? $0.1.rawValue) != Action.none.rawValue }
+    }
     @Published private(set) var problem = ""
     private var gesture = VolumeGesture()
 
@@ -136,7 +142,7 @@ struct AppListScreen: View {
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
-        case .menu: if front { menu() } else { offerStop() }
+        case .menu: if AutomationHost.shared.running { offerStop() } else { menu() }          // a page of the script may cover the app: the box of the system lies above it
         case .toggle: toggle()
         case .none: break
         }

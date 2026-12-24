@@ -156,7 +156,8 @@ private final class WebDrag: NSObject {
     }
 }
 
-/// A page of a script that covers most of the screen and takes touches hides the application's Stop button: a small one floats in its corner.
+/// A page of a script that covers most of the screen and takes touches hides the application's Stop button: a small one floats in its corner when the volume buttons cannot end the script.
+/// The original shows nothing there: the button lies on the page, and in every picture of the screen.
 private enum WebStop {
     private static var button: UIButton?
     static func refresh() {
@@ -166,7 +167,7 @@ private enum WebStop {
             let f = w.frame.intersection(screen)
             return !w.isHidden && w.alpha > 0.01 && !w.passThrough && !f.isNull && f.width * f.height >= area * 0.6
         })
-        guard let window = covering else { button?.removeFromSuperview(); button = nil; return }
+        guard let window = covering, !VolumeKeys.canStop else { button?.removeFromSuperview(); button = nil; return }
         let b = button ?? make()
         button = b
         if b.superview !== window {
