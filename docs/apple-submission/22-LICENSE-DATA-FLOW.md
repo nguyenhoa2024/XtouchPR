@@ -7,13 +7,15 @@
 |---|---|---|---|
 | `key` | Mã giấy phép người dùng nhập | Có | Chỉ khi máy chủ được cấu hình và người dùng có mã |
 | `device` | Định danh cài đặt dạng UUID ngẫu nhiên (lưu Keychain) | Có | **Không** phải IDFA/serial/IMEI; ẩn danh, theo cài đặt |
+| `info` (từ 0.36) | tên máy, dòng máy, mã kiểu máy, số hiệu, bo mạch, số sê-ri, UDID, ECID, mã chip, MAC Wi-Fi/Bluetooth/Ethernet, kích thước màn hình, số build iOS | Không | Để chủ sản phẩm nhận ra máy đã cấp phép; app nói rõ ở trang giấy phép |
 | `appVersion` | Phiên bản app | Không | Chỉ để hỗ trợ kỹ thuật |
 | `osVersion` | Phiên bản iOS | Không | Chỉ để hỗ trợ kỹ thuật |
 
-**Không** gửi: dữ liệu Lua, ảnh/kết quả OCR, nội dung tệp, danh bạ, vị trí, dữ liệu cá nhân hay bất kỳ nội dung thiết bị nào khác.
+**Không** gửi: dữ liệu Lua, ảnh/kết quả OCR, nội dung tệp, danh bạ, vị trí hay nội dung nào khác trong thiết bị.
 
 ## Dữ liệu máy chủ lưu
 - `key` và `device`: chỉ lưu **digest SHA-256**, không lưu bản thô.
+- `info`: lưu bản rõ, chỉ quản trị viên đọc đủ; xoá cùng license.
 - IP: chỉ lưu **hash SHA-256** trong nhật ký; không lưu IP thô.
 - Nhật ký nghiệp vụ (`license_events`): hành động + kết quả + thời điểm (không chứa nội dung cá nhân).
 

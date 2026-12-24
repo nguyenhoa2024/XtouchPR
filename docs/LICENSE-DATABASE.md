@@ -5,8 +5,8 @@ PostgreSQL 14+ schema. Nguồn: `license-server/src/db/schema.sql` (DDL idempote
 ## Nguyên tắc riêng tư
 - **Không** lưu license key hay device id dạng thô — chỉ **SHA-256 digest**.
 - **Không** lưu IP thô — chỉ `ip_hash` (SHA-256) trong log.
-- **Không** lưu dữ liệu Lua, ảnh OCR, nội dung cá nhân.
-- `app_version` / `os_version` chỉ để hỗ trợ kỹ thuật, không bắt buộc.
+- **Không** lưu dữ liệu Lua, ảnh OCR, nội dung trong thiết bị.
+- `app_version`, `os_version`, `info` (thông tin máy, bản rõ) để quản trị viên nhận ra máy; không bắt buộc, không quyết định việc cấp phép.
 
 ## Bảng
 ### `products`
@@ -22,7 +22,7 @@ PostgreSQL 14+ schema. Nguồn: `license-server/src/db/schema.sql` (DDL idempote
 `id, key_hash (unique, SHA-256), key_hint (6 ký tự cuối, chỉ để hiển thị), product_id, user_id, max_devices (≥1), expires_at (NULL = vĩnh viễn), status {active|locked|revoked}, note, created_at, updated_at`. Index: user, product, status.
 
 ### `devices`
-`id, license_id→licenses (cascade), device_hash (SHA-256), app_version, os_version, status {active|revoked}, activated_at, last_verified_at`, unique `(license_id, device_hash)`.
+`id, license_id→licenses (cascade), device_hash (SHA-256), app_version, os_version, info (JSONB, mặc định `{}`), status {active|revoked}, activated_at, last_verified_at`, unique `(license_id, device_hash)`.
 
 ### `license_events` (append-only)
 `id, license_id, device_hash, action {activate|verify|refresh|deactivate|status}, result {ok|invalid|expired|revoked|locked|device_limit|device_unknown|not_found|error}, ip_hash, created_at`. Index: license, created_at.

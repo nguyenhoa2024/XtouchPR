@@ -78,9 +78,10 @@ Local API. Xây trong `license-server/` (Node 24 + TypeScript + Express +
 PostgreSQL), đã test local (28/28 — 16 `pg-mem` nhanh + 12 trên **PostgreSQL 19
 THẬT**: migration, transaction, đua device-limit, connection pool, đồng thời,
 index, backup/restore), và **chưa public** (chờ chủ dự án duyệt +
-DNS/TLS). Tối thiểu hóa dữ liệu: chỉ gửi mã giấy phép + UUID cài đặt ẩn danh; cả
-hai lưu dạng digest SHA-256; IP băm trong log; không thu thập dữ liệu Lua, ảnh OCR
-hay nội dung cá nhân (`NSPrivacyTracking=false`). Phản hồi ký Ed25519; client iOS
+DNS/TLS). Dữ liệu gửi đi: mã giấy phép + UUID cài đặt (lưu dạng
+digest SHA-256) và, từ 0.36, thông tin máy (tên, kiểu máy, số sê-ri, UDID, ECID, MAC;
+lưu bản rõ, chỉ quản trị viên đọc); IP băm trong log; không thu thập dữ liệu Lua, ảnh OCR
+hay nội dung trong thiết bị (`NSPrivacyTracking=false`). Phản hồi ký Ed25519; client iOS
 xác minh bằng CryptoKit và fail-safe (lỗi máy chủ không làm crash app và không thu
 hồi phiên hợp lệ sẵn có). Máy chủ không cần entitlement đặc biệt của Apple. Chi
 tiết: hồ sơ 21–27 và `docs/LICENSE-*.md`.

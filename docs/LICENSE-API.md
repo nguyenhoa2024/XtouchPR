@@ -12,7 +12,9 @@ Kích hoạt (gắn thiết bị) một license.
 
 Request:
 ```json
-{ "key": "XTPR-XXXX-XXXX-XXXX-XXXX", "device": "<device-uuid>", "appVersion": "1.0.0", "osVersion": "15.0" }
+{ "key": "XTPR-XXXX-XXXX-XXXX-XXXX", "device": "<device-uuid>", "appVersion": "0.36", "osVersion": "15.8.8",
+  "info": { "name": "iPhone", "marketingName": "iPhone 6s", "model": "iPhone8,1", "modelNumber": "…", "regulatoryModel": "…", "board": "…", "build": "19H422",
+            "serial": "…", "udid": "…", "ecid": "…", "chipId": "…", "wifiMac": "…", "bluetoothMac": "…", "ethernetMac": "…", "screen": "750×1334" } }
 ```
 Response (200, đã ký):
 ```json
@@ -27,7 +29,9 @@ Response (200, đã ký):
 ```
 
 ### `POST /verify` · `POST /check` (alias) · `POST /refresh`
-Xác minh lại. Request `{ key, device }`. Thiết bị phải đã kích hoạt và còn hiệu lực. Response như trên.
+Xác minh lại. Request `{ key, device }`, kèm tuỳ chọn `appVersion`, `osVersion`, `info`. Thiết bị phải đã kích hoạt và còn hiệu lực. Response như trên.
+
+`info` (từ 0.36): thông tin máy cho quản trị viên, không quyết định việc cấp phép. Tên lạ, sai kiểu hoặc quá 128 ký tự bị bỏ hoặc cắt, không bao giờ làm từ chối yêu cầu. Máy đã kích hoạt trước đó được điền ở lần xác minh kế tiếp; mục nào lần này không gửi thì giữ giá trị cũ. Quản trị viên tìm được theo tên, dòng máy, sê-ri, UDID, ECID, MAC; khách hàng chỉ thấy tên và dòng máy của chính mình.
 
 ### `POST /deactivate`
 Gỡ gắn thiết bị khỏi license. Request `{ key, device }` → `{ valid, reason:"ok", expires:null }`.

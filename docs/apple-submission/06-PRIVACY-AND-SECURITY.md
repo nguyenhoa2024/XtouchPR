@@ -1,7 +1,7 @@
 # 06 — Privacy & Security / Quyền riêng tư & bảo mật
 
 ## EN (summary for Apple)
-- **No data collection / no analytics / no tracking.** XtouchPR contains no advertising or analytics SDK and sends no personal data off-device.
+- **No analytics / no tracking.** XtouchPR contains no advertising or analytics SDK. The only data it sends to its developer are the license key and, since 0.36, the facts of the device it is licensed on (device name, model, model number, board, serial number, UDID, ECID, chip id, Wi-Fi/Bluetooth/Ethernet MAC, screen size, iOS build), for license management. The license page of the app shows this.
 - **Local-first.** Scripts, files and images stay in the app sandbox. The only network feature is an optional **local** Web Control server (LAN only, session-scoped, not exposed to the Internet) and a user-driven HTTP client.
 - **No remote code execution.** The original app's `http.lua` remote-execution capability is intentionally omitted.
 - **No cross-process memory access.** Memory read/write of other apps is not implemented.

@@ -22,9 +22,10 @@ Mô hình bảo mật của XtouchPR License Server, theo checklist §10 của d
 | Sao lưu/giao dịch | transaction cho thao tác quan trọng; `pg_dump` + restore | `engine.ts`, `deploy/*.sh` |
 
 ## Tối thiểu hóa dữ liệu
-- Chỉ nhận `key`, `device`, tùy chọn `appVersion`/`osVersion`.
+- Nhận `key`, `device`, tùy chọn `appVersion`/`osVersion`/`info` (thông tin máy: tên máy, dòng máy, mã kiểu máy, số hiệu, bo mạch, số sê-ri, UDID, ECID, mã chip, MAC Wi-Fi/Bluetooth/Ethernet, kích thước màn hình, số build iOS).
 - Lưu **digest** của key/device; **không** lưu bản thô; IP chỉ dạng hash.
-- Không nhận/không lưu bất kỳ dữ liệu Lua, ảnh OCR, nội dung thiết bị hay dữ liệu cá nhân.
+- `info` lưu **bản rõ** trong `devices.info` vì quản trị viên cần đọc: đây là dữ liệu cá nhân, chỉ trang quản trị thấy đủ, không ghi vào nhật ký, xoá license thì xoá theo. Bản sao lưu CSDL cũng chứa nó: giữ riêng.
+- Không nhận/không lưu dữ liệu Lua, ảnh OCR hay nội dung trong thiết bị.
 
 ## Hardening hệ thống
 - systemd: `NoNewPrivileges`, `ProtectSystem=strict`, `ProtectHome`, `SystemCallFilter=@system-service`, `CapabilityBoundingSet=` (không capability), `PrivateTmp`.

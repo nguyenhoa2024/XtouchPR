@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.36 (build 35) — 2026-12-25
+
+### Thêm
+- Kích hoạt và kiểm tra giấy phép gửi kèm thông tin máy tới máy chủ giấy phép: tên máy, kiểu máy, số hiệu, số sê-ri, UDID, ECID, địa chỉ MAC, phiên bản iOS và ứng dụng. Máy đã kích hoạt từ trước tự gửi ở lần mở đầu tiên sau khi cập nhật, không phải kích hoạt lại.
+- Trang “Giấy phép & thiết bị” hiện số sê-ri, địa chỉ MAC, UDID, ECID (giữ để sao chép) và nói rõ những gì được gửi đi.
+
 ## 0.35 (build 34) — 2026-12-25
 
 ### Sửa lỗi

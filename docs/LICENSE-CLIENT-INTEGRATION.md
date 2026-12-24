@@ -10,7 +10,7 @@ Tài liệu chi tiết thay đổi do Codex ghi: [LICENSE-CLIENT-INTEGRATION-NOT
 - Client POST tới `<MocServerURL>/activate` và `<MocServerURL>/check` → khớp `/api/v1/license/activate` và `/api/v1/license/check` (alias của verify).
 
 ## 2. Contract request/response
-- Request: `{ device, key }` (giữ nguyên như cũ). Có thể kèm `appVersion`, `osVersion`.
+- Request: `{ device, key }` (giữ nguyên như cũ). Có thể kèm `appVersion`, `osVersion`, `info` (thông tin máy, xem [LICENSE-API](LICENSE-API.md)). App từ 0.36 gửi cả ba khi kích hoạt và xác minh.
 - Response: tối thiểu `{ valid, expires }` (giữ tương thích ngược — server trả `expires` epoch giây; license vĩnh viễn → epoch xa). Bổ sung: `reason, perpetual, expiresAt, maxDevices, deviceCount, licenseId, issuedAt, signature, kid`.
 
 ## 3. Cổng truy cập (gate) — không đổi bản chất

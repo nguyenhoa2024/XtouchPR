@@ -103,6 +103,8 @@ struct LicenseSession: Equatable {
 struct LicenseMemory: Codable, Equatable {
     let device, key: String
     let expiry, checked: Date
+    /// Version of the app that asked. A new one asks at once: the server learns what the phone runs now. nil: saved before 0.36.
+    var app: String?
     static let interval: TimeInterval = 86400
 
     /// nil: other key or device, expired, or the clock was set back by more than a day since the server answered. Then the server is asked as at the first time.
@@ -110,7 +112,7 @@ struct LicenseMemory: Codable, Equatable {
         guard !key.isEmpty, device == self.device, key == self.key, expiry > now, now > checked.addingTimeInterval(-Self.interval) else { return nil }
         return LicenseSession(active: true, awaitingNetwork: false, expiry: expiry)
     }
-    func due(now: Date) -> Bool { abs(now.timeIntervalSince(checked)) >= Self.interval }
+    func due(now: Date, app: String) -> Bool { app != self.app || abs(now.timeIntervalSince(checked)) >= Self.interval }
 }
 
 /// Questions to the server can overlap: the daily one runs unseen while the user unbinds the device or enters another key. Whatever the user starts makes the answers still on their way worthless.

@@ -54,7 +54,16 @@ let memory = LicenseMemory(device: "D", key: "K", expiry: later, checked: now)
 check(memory.session(device: "D", key: "K", now: now)?.expiry == later && memory.session(device: "D", key: "K", now: now)?.usable == true, "remembered licence opens the app without the server")
 check(memory.session(device: "D", key: "X", now: now) == nil && memory.session(device: "X", key: "K", now: now) == nil && memory.session(device: "D", key: "", now: now) == nil, "other key or device: ask")
 check(memory.session(device: "D", key: "K", now: later) == nil && memory.session(device: "D", key: "K", now: now.addingTimeInterval(-90000)) == nil && memory.session(device: "D", key: "K", now: now.addingTimeInterval(-3000)) != nil, "expired or clock set back: ask")
-check(!memory.due(now: now.addingTimeInterval(80000)) && memory.due(now: now.addingTimeInterval(86400)) && memory.due(now: now.addingTimeInterval(-86400)), "one quiet question a day")
+var asked = memory; asked.app = "0.36"
+check(!asked.due(now: now.addingTimeInterval(80000), app: "0.36") && asked.due(now: now.addingTimeInterval(86400), app: "0.36") && asked.due(now: now.addingTimeInterval(-86400), app: "0.36"), "one quiet question a day")
+check(asked.due(now: now, app: "0.37") && memory.due(now: now, app: "0.36"), "a new version of the app asks at once, also after one that did not note its version")
+check((try? JSONDecoder().decode(LicenseMemory.self, from: Data(#"{"device":"d","key":"k","expiry":0,"checked":0}"#.utf8)))?.app == .some(nil), "a memory saved by an older app can be read")
+// What the server learns about the phone (iOS/PhoneFacts.swift); the names are those of the server.
+let gestalt = ["marketing-name": "iPhone 6s", "SerialNumber": " S1 ", "UniqueDeviceID": "u", "UniqueChipID": "6277101735386680", "WifiAddress": "aa:bb", "BuildVersion": "19H422", "ModelNumber": "MKQM2", "RegionInfo": "LL/A"]
+let facts = PhoneFacts.collect(name: "Máy 5", model: "iPhone8,1", screen: "750×1334") { gestalt[$0] ?? "" }
+check(facts == ["name": "Máy 5", "model": "iPhone8,1", "screen": "750×1334", "modelNumber": "MKQM2LL/A", "marketingName": "iPhone 6s", "serial": "S1", "udid": "u", "ecid": "6277101735386680", "wifiMac": "aa:bb", "build": "19H422"], "facts, without the empty ones: \(facts)")
+let question = (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(LicenseQuestion(device: "d", key: "k", appVersion: "0.36", osVersion: "15.8.8", info: facts)))) as? [String: Any] ?? [:]
+check(Set(question.keys) == ["device", "key", "appVersion", "osVersion", "info"] && (question["info"] as? [String: String]) == facts, "the body of the question")
 check((try? JSONDecoder().decode(LicenseMemory.self, from: JSONEncoder().encode(memory))) == memory, "stored and read back")
 check(LicensePolicy.withdrawn(status: 200, valid: false, reason: "revoked") && LicensePolicy.withdrawn(status: 400, valid: false, reason: "expired") && !LicensePolicy.withdrawn(status: 200, valid: false, reason: "error") && !LicensePolicy.withdrawn(status: 200, valid: false, reason: nil) && !LicensePolicy.withdrawn(status: 500, valid: false, reason: "revoked") && !LicensePolicy.withdrawn(status: 200, valid: true, reason: "revoked"), "only a clear no withdraws a confirmed licence")
 check(none.after(.refused, activating: true, now: now) == none && none.after(.unreachable, activating: false, now: now) == none, "chưa có phiên thì vẫn khoá")

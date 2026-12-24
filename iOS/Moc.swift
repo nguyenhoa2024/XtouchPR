@@ -225,6 +225,7 @@ struct LicenseView: View {
     @State private var checkTick = 0   // tăng MỖI lần submit() hoàn tất, để reconcile chắc chắn kích hoạt
     @State private var confirmUnbind = false
     @State private var recoveryKey: String?
+    @State private var phone: [String: String] = [:]
     @State private var confirmForget = false
     @Environment(\.scenePhase) private var phase
 
@@ -361,17 +362,21 @@ struct LicenseView: View {
                 if active && serverConfigured && !awaitingNetwork { Button(tr("Gỡ gắn thiết bị này"), role: .destructive) { confirmUnbind = true } }
             }
             if let rk = recoveryKey { recovery(rk) }
-            Section(tr("Thiết bị")) {
+            Section {
                 valueRow(tr("Phiên bản"), value: AppDetails.version())
-                valueRow(tr("Phiên bản iOS"), value: UIDevice.current.systemVersion)
-                valueRow(tr("Kiểu máy"), value: DeviceModel.identifier)
+                valueRow(tr("Phiên bản iOS"), value: [UIDevice.current.systemVersion, phone["build"].map { "(\($0))" }].compactMap { $0 }.joined(separator: " "))
+                valueRow(tr("Kiểu máy"), value: [phone["marketingName"], DeviceModel.identifier].compactMap { $0 }.joined(separator: " · "))
                 valueRow(tr("Tên máy"), value: UIDevice.current.name)
+                fact(tr("Số sê-ri"), "serial"); fact(tr("Địa chỉ MAC"), "wifiMac"); fact("UDID", "udid"); fact("ECID", "ecid")
+            } header: { Text(tr("Thiết bị")) } footer: {
+                if serverConfigured { Text(tr("Khi kích hoạt và kiểm tra giấy phép, ứng dụng gửi thông tin máy này (các dòng trên, MAC Bluetooth, số hiệu và màn hình) tới máy chủ giấy phép.")) }
             }
         }
         .listStyle(.grouped)
         .disabled(busy)
         .overlay { if busy { ProgressView().padding(20).background(.regularMaterial).clipShape(RoundedRectangle(cornerRadius: 12)) } }
         .navigationTitle(tr("Giấy phép & thiết bị"))
+        .task { _ = await phoneFacts() }
         .confirmationDialog(tr("Gỡ gắn thiết bị này?"), isPresented: $confirmUnbind, titleVisibility: .visible) {
             Button(tr("Gỡ gắn"), role: .destructive) { Task { await unbind() } }
             Button(tr("Hủy"), role: .cancel) {}
@@ -381,6 +386,20 @@ struct LicenseView: View {
                 if serverConfigured { Button(tr("Kích hoạt")) { Task { await submit(true) } }.barItem().disabled(input.isEmpty || busy) }
             }
         }
+    }
+
+    @ViewBuilder private func fact(_ title: String, _ key: String) -> some View {
+        if let value = phone[key] {
+            valueRow(title) { Text(value).font(.system(.footnote, design: .monospaced)).foregroundColor(.secondary).multilineTextAlignment(.trailing).textSelection(.enabled) }
+        }
+    }
+    /// Asked once per start.
+    @MainActor private func phoneFacts() async -> [String: String] {
+        if phone.isEmpty {
+            let name = UIDevice.current.name, size = UIScreen.main.nativeBounds.size, screen = "\(Int(size.width))×\(Int(size.height))"
+            phone = await Task.detached { PhoneFacts.collect(name: name, model: DeviceModel.identifier, screen: screen, ask: WebControlServer.answer) }.value
+        }
+        return phone
     }
 
     private var newLicense: some View {
@@ -547,7 +566,7 @@ struct LicenseView: View {
     /// Once a day, unseen: nothing is locked meanwhile, no connection changes nothing.
     @MainActor private func refresh() async {
         guard active else { if !busy { await submit(false) }; return }
-        guard !busy, !asking, memory?.due(now: Date()) ?? true else { return }
+        guard !busy, !asking, memory?.due(now: Date(), app: AppDetails.version()) ?? true else { return }
         asking = true
         await submit(false, quiet: true)
         asking = false
@@ -601,7 +620,8 @@ struct LicenseView: View {
             var request = URLRequest(url: url, timeoutInterval: 12)
             request.httpMethod = "POST"
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = try JSONEncoder().encode(credentials)
+            let system = UIDevice.current.systemVersion, facts = await phoneFacts(), version = AppDetails.version()
+            request.httpBody = try JSONEncoder().encode(LicenseQuestion(device: credentials.device, key: credentials.key, appVersion: version, osVersion: system, info: facts))
             let (data, response) = try await URLSession.shared.data(for: request, delegate: LicenseRequestDelegate())
             guard !late else { return }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
@@ -634,7 +654,7 @@ struct LicenseView: View {
             }
             guard !late else { return }                            // the keys of the server were asked for meanwhile
             let end = Date(timeIntervalSince1970: until)
-            let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date())
+            let known = LicenseMemory(device: credentials.device, key: credentials.key, expiry: end, checked: Date(), app: version)
             memory = known
             await Task.detached { LicenseVault.save(known) }.value
             guard !late else { return }

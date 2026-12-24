@@ -358,7 +358,7 @@ if command -v swiftc >/dev/null 2>&1; then
   echo "PASS: DocumentTools (tìm/thay thường + regex có ngân sách thời gian, mẫu thay có trần, preview không cắt cụt)"
   swiftc -O iOS/VolumeGesture.swift tests/volumegesture/main.swift -o "$dir/volumegesture"
   "$dir/volumegesture" | tail -1 | grep -q "VOLUMEGESTURE OK"
-  swiftc -O iOS/LicensePolicy.swift tests/licensepolicy/main.swift -o "$dir/licensepolicy"
+  swiftc -O iOS/LicensePolicy.swift iOS/PhoneFacts.swift tests/licensepolicy/main.swift -o "$dir/licensepolicy"
   "$dir/licensepolicy" | tail -1 | grep -q "LICENSEPOLICY OK"
   echo "PASS: LicensePolicy (gỡ gắn chỉ khi valid=true + reason=ok; giữ giao diện khi mất mạng)"
   swiftc -O iOS/PathBytes.swift iOS/TextDocument.swift iOS/DocumentTools.swift iOS/Localization.swift tests/textdocument/main.swift -o "$dir/textdocument"

@@ -82,9 +82,10 @@ Lua runtime and local API. It is built in `license-server/` (Node 24 + TypeScrip
 + Express + PostgreSQL), tested locally (28/28 — 16 fast `pg-mem` + 12 on a
 **real PostgreSQL 19** instance covering migrations, transactions, device-limit
 race, connection pool, concurrency, index usage and backup/restore), and is **not yet public**
-(awaiting the owner's approval and DNS/TLS). Data minimization: only a license
-key and an anonymous install UUID are sent; both are stored as SHA-256 digests;
-IPs are hashed in logs; no Lua data, OCR images or personal content is collected
+(awaiting the owner's approval and DNS/TLS). Data sent: a license key and an
+install UUID (stored as SHA-256 digests) and, since 0.36, the facts of the licensed device
+(name, model, serial number, UDID, ECID, MAC addresses; readable by administrators only);
+IPs are hashed in logs; no Lua data, OCR images or content of the device is collected
 (`NSPrivacyTracking=false`). Responses are Ed25519-signed; the iOS client verifies
 them with CryptoKit and fails safe (a server error never crashes the app and never
 revokes an already-valid local session). The server requires no special Apple

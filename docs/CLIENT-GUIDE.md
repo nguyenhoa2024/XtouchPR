@@ -14,7 +14,7 @@ Hướng dẫn cho khách hàng (người dùng cuối có tài khoản trên Li
 
 ## Kích hoạt trong ứng dụng XtouchPR
 1. Mở app; nếu cần license, nhập mã (key) được cấp.
-2. App gửi mã + định danh thiết bị (ẩn danh, dạng UUID) tới máy chủ qua HTTPS.
+2. App gửi mã, định danh cài đặt (UUID) và thông tin máy (tên, kiểu máy, số sê-ri, UDID, ECID, MAC, phiên bản) tới máy chủ qua HTTPS. Trang “Giấy phép & thiết bị” hiện các thông tin này.
 3. Nếu hợp lệ và còn slot thiết bị, app được mở khóa; phản hồi được ký để chống giả mạo.
 
 ## Giao diện
