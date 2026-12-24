@@ -26,7 +26,7 @@ static int add(lua_State *L, const void *p, size_t n, void *ud) {
 }
 /* The global names as the program's own Lua sees them. A script may keep whatever it likes in `type`, `json`, `app`, `file`, `next`…: the functions of the original do not notice, so the parts here
    must not either. ready 0: before the first part is loaded, all of them get one table that passes everything on to _G; 1: every library is in place, from now on names that exist are read from a
-   copy. What a part assigns goes to _G as before, a name that came later is found there, and so are the folders (XXT_RES_PATH…), which a script may set for us. */
+   copy. What a part assigns goes to _G as before, a name that came later is found there, and so are the folders (XXT_RES_PATH…) and _MOC_…, which may be set for us. */
 #define PARTS_ENV "moc.parts.env"
 static void library(lua_State *L) {                                          /* key, value: for a library of Lua itself a copy takes the place of the value: the script may replace string.format or table.concat too */
     static const char *const own[] = {"string", "table", "math", "utf8", "coroutine", "os", "io"}; int k = 0;
@@ -41,7 +41,7 @@ void moc_chunk_globals(lua_State *L, int ready) {
     if (!ready) { lua_newtable(L); lua_createtable(L, 0, 2); lua_pushglobaltable(L); lua_pushvalue(L, -1); lua_setfield(L, -3, "__index"); lua_setfield(L, -2, "__newindex"); lua_setmetatable(L, -2); lua_setfield(L, LUA_REGISTRYINDEX, PARTS_ENV); return; }
     int top = lua_gettop(L); if (lua_getfield(L, LUA_REGISTRYINDEX, PARTS_ENV) != LUA_TTABLE || !lua_getmetatable(L, -1)) { lua_settop(L, top); return; }
     lua_newtable(L); lua_pushglobaltable(L); lua_pushnil(L);
-    while (lua_next(L, -2)) { if (lua_type(L, -2) == LUA_TSTRING && !strncmp(lua_tostring(L, -2), "XXT_", 4)) { lua_pop(L, 1); continue; } library(L); lua_pushvalue(L, -2); lua_insert(L, -2); lua_rawset(L, -5); }
+    while (lua_next(L, -2)) { const char *k = lua_type(L, -2) == LUA_TSTRING ? lua_tostring(L, -2) : ""; if (!strncmp(k, "XXT_", 4) || !strncmp(k, "_MOC_", 5)) { lua_pop(L, 1); continue; } library(L); lua_pushvalue(L, -2); lua_insert(L, -2); lua_rawset(L, -5); }
     lua_createtable(L, 0, 1); lua_insert(L, -2); lua_setfield(L, -2, "__index"); lua_setmetatable(L, -2); lua_setfield(L, -2, "__index"); lua_settop(L, top);
 }
 static int own_globals(lua_State *L) { if (lua_getfield(L, LUA_REGISTRYINDEX, PARTS_ENV) != LUA_TTABLE || !lua_setupvalue(L, -2, 1)) lua_pop(L, 1); return 0; }
