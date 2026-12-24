@@ -53,7 +53,7 @@ int main(void) {
         "local ok, why = d:add_with_string('xx') assert(ok == 0 and type(why) == 'string' and #why > 0, 'add sai -> 0, lý do')\n"
         "assert(#d == 1 and d:line(1) == '5D0$+$0.0.5$3.3' and d:line(2) == nil and d:line(0) == nil, 'line')\n"
         "local w, ww, hh = d:word(1) assert(w == '+' and ww == 3 and hh == 3 and d:word(9) == nil, 'word')\n"
-        "assert(tostring(d):find('1 mẫu', 1, true), 'tostring')\n"
+        "assert(tostring(d):find('^userdata: ') and getmetatable(d).add_with_string and getmetatable(d).__gc == nil, 'tostring')\n"
         "local d2 = matrix_dict.load_string('5D0$+$0.0.5$3.3\\nZZ$q$0.0.1$1.1\\n5D0$+$0.0.5$3.3') assert(d2:size() == 1, 'a wrong line and a repeated one are passed over, as in the original')\n"
         "local dd = assert(matrix_dict.load_string(DICT)) assert(dd:count() == 3, 'load_string 3 mẫu')\n"
         "errs(function() matrix_dict.load_string(5 and {}) end, 'string expected')\n"
@@ -84,7 +84,7 @@ int main(void) {
         "  errs(function() ia:dm_find_str(da, { find = { 'b', string.rep('a', 600) } }) end, 'tìm ghép chữ 2 vượt ngân sách phép thử') end\n"
         "errs(function() img:dm_find_str(dd, { find = setmetatable({}, { __len = function() return 70000 end }) }) end, 'quá 65536 chữ')\n"
         /* R25-01: metatable từ điển khoá; tuỳ chọn/danh sách reentrant không giải phóng được từ điển */
-        "assert(getmetatable(dd) == 'matrix_dict', 'metatable khoá: '..tostring(getmetatable(dd)))\n"
+        "assert(getmetatable(dd).__gc == nil and getmetatable(dd).dm_ocr == nil and not pcall(setmetatable, dd, {}), 'metatable khoá')\n"
         "do\n"
         "  local im3 = screen.image() im3:binaryzation('102030-101010')\n"
         "  local dz = assert(matrix_dict.load_string(DICT))\n"

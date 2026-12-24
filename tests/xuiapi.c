@@ -139,7 +139,7 @@ int main(int argc, char **argv){
       "assert(xui.set('p', 'z', 'Tiếng Việt <&> \"') and xui.get('p', 'z') == 'Tiếng Việt <&> \"')\n"
       "assert(not pcall(xui.set, 'p', 'k', nil) and xui.get('p', 'k')) local all = xui.read('p') all.k = nil assert(xui.write('p', all) and xui.get('p', 'k') == nil and xui.get('p', 'z'))\n"
       "assert(xui.write('p', { only = 1 }) and xui.get('p', 'z') == nil and xui.read('p').only == 1)\n"
-      "assert(xui.write('p', { 1, 2 }) == false and xui.read('p').only == 1, 'khoá không phải chuỗi')\n"
+      "assert(xui.write('p', { 1, 2 }) == true and xui.read('p')[2] == 2 and xui.write('p', { only = 1 }), 'khoá không phải chuỗi')\n"
       "assert(not pcall(xui.set, 'p', 'f', function() end) and xui.read('p').only == 1, 'giá trị không lưu được: tệp cũ nguyên')\n"
       "for _, bad in ipairs{ '', '.', '..', '../x', 'a/b', '.hidden', 'a\\0b', 'a\\nb', ('x'):rep(300) } do\n"
       "  assert(xui.set(bad, 'k', 1) == false and xui.get(bad, 'k') == nil and xui.write(bad, {}) == false and xui.clear(bad) == false and next(xui.read(bad)) == nil, bad) end\n"

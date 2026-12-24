@@ -71,7 +71,7 @@ int main(void){
         "sys.log('ocr '..screen.ocr())\n"
         "do local im=screen.image(); sys.log('vocr '..vocr.ocr_image(im)) end\n"  /* OCR object ảnh */
         "assert(vocr.ocr_screen==screen.ocr)\n"                                    /* alias toàn màn hình */
-        "assert(image.oper_merge({}, 'x.jpg',0,1)==1)\n"                                  /* tên gốc oper_merge */
+        "assert(select(2, pcall(image.oper_merge, {}, 'x.jpg',0,1)) == \"bad argument #1 to 'imageOperMerge' (no image)\")\n"                                  /* tên gốc oper_merge */
         "do local mi=sys.memory_info() assert(type(mi)=='table' and mi.total and mi.available) end\n"
         "assert(device.vibrator==device.vibrate and device.front_orien~=nil and math.type(device.front_orien())=='integer')\n"  /* alias tên gốc */
         "assert(type(device.flash_on)=='function' and type(device.flash_off)=='function')\n"

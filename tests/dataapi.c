@@ -340,7 +340,7 @@ int main(void){
         "assert(dialog.number('t','m',42)==42)\n"                 /* input trả '42' → 42 */
         "assert(dialog.number('t','m','')==nil)\n"                /* '' → tonumber nil */
         /* sys.alert/input_box/input_text (tên gốc → dialog) */
-        "assert(sys.alert('msg','title')==0)\n"                                   /* gốc: chỉ số 0-based */
+        "assert(not pcall(sys.alert,'msg','title') and sys.alert('msg')==0)\n"                                   /* gốc: chỉ số 0-based */
         "assert(sys.alert('msg',0,'title','A','B')==0)\n"
         /* tự đóng: stub hết giờ khi timeout ≤ 1,5 s; dài hơn -> chọn nút đầu */
         "do local r,e=sys.alert('msg',1,'title','A','B') assert(r==3,'sys.alert hết giờ = 3') end\n"

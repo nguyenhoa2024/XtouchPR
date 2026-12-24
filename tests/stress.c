@@ -39,9 +39,9 @@ int main(void){
         "thread.run_loop(50)\n"                                              /* bị chặn số vòng, không treo */
         "assert(fired>=1)\n"
         "thread.emit('khong-ai-nghe', 1,2,3)\n"                              /* emit không listener → không sập */
-        "thread.unregister_event('chua-dang-ky')\n"                          /* huỷ cái chưa có → không sập */
+        "thread.unregister_event('chua-dang-ky', 1)\n"                          /* huỷ cái chưa có → không sập */
         "local id=thread.register_event('ev', function() end)\n"
-        "thread.unregister_event('ev')\n"
+        "thread.unregister_event('ev', id)\n"
         "pcall(function() thread.kill(999999) end)\n"                        /* kill id không tồn tại */
         "do local after=false local t=thread.dispatch(function() thread.kill(thread.current_id()) after=true end) thread.wait(t) assert(not after) end\n"           /* a task that ends itself; in the script itself this ends the script, as in the original */
         "local t=thread.timer_start(1, function() end); thread.timer_stop(t); pcall(function() thread.timer_stop(t) end)\n" /* stop 2 lần */
