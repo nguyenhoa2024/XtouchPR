@@ -18,6 +18,7 @@ end
 local function bad(i, want, v, n) raise(('bad argument #%d to '):format(i), nil, (' (%s expected, got %s)'):format(want, kind(v, n, i))) end
 local function num(i, v, n) if type(v) == 'number' then return v end local x = type(v) == 'string' and tonumber(v) if x then return x end return bad(i, 'number', v, n) end
 local function str(i, v, n) if type(v) == 'string' then return v elseif type(v) == 'number' then return tostring(v) end return bad(i, 'string', v, n) end
+local function whole(i, v, n) local x = (type(v) == 'number' or type(v) == 'string') and math.tointeger(tonumber(v)) if x then return x end return bad(i, 'integer', v, n) end
 local function tab(i, v, n) if type(v) == 'table' then return v end return bad(i, 'table', v, n) end
 local function flag(i, v, n) if type(v) == 'boolean' then return v end return bad(i, 'boolean', v, n) end
 local function optnum(i, v, n, d) if v == nil then return d end if type(v) == 'number' then return v end local x = type(v) == 'string' and tonumber(v) if x then return x end return bad(i, 'opt.number', v, n) end
@@ -39,13 +40,13 @@ local home = tostring(XXT_HOME_PATH or '.'):gsub('/*$', '') .. '/'
 -- ---------- screen ----------
 -- Several pixels of one answer have to come from one picture; a screen the script already keeps stays kept.
 local function hold() if screen.is_keeped() then return nil end screen.keep(true) return setmetatable({}, { __close = function() screen.keep(false) end }) end
-local scale                                                                  -- setScreenScale(true, w, h)
-local function sx(x) return scale and floor(x * scale[1]) or floor(x) end
-local function sy(y) return scale and floor(y * scale[2]) or floor(y) end
-local function pixel(x, y) x, y = floor(x), floor(y) local w, h = P.view_size() if not (x >= 0 and y >= 0 and x < w and y < h) then return 0 end return screen.get_color(x, y) end
-local function at(x, y) return pixel(sx(x), sy(y)) end                        -- with the coordinates of the script
-I.pixel = at
-function I.pixels(x1, y1, x2, y2) local held <close> = hold() return at(x1, y1), at(x2, y2) end
+-- setScreenScale is screen.set_scale, which counts for all functions of screen and touch. Objects and lists of pos, and the pixels around a find, are places of the screen itself: the scale is off meanwhile.
+local set_scale, get_scale = screen.set_scale, P.view_scale
+local function unscaled(f, ...) local kx, ky = get_scale() if kx == 1 and ky == 1 then return f(...) end set_scale(1, 1) local r = table.pack(pcall(f, ...)) set_scale(kx, ky) if not r[1] then error(r[2], 0) end return table.unpack(r, 2, r.n) end
+local function at(x, y) if get_scale() == 1 then x, y = floor(x), floor(y) end return screen.get_color(x, y) end      -- with the coordinates of the script
+local function pixel(x, y) x, y = floor(x), floor(y) local w, h = P.view_size() if not (x >= 0 and y >= 0 and x < w and y < h) then return 0 end return unscaled(screen.get_color, x, y) end
+I.pixel = pixel
+function I.pixels(x1, y1, x2, y2) local held <close> = hold() return pixel(x1, y1), pixel(x2, y2) end
 
 function I.keepScreen(...) local v, n = ..., select('#', ...) if v ~= nil and type(v) ~= 'boolean' then named(1, 'keep', 'screen.keep', 'opt.boolean', v, n) end screen.keep(v ~= false) end
 function I.getColor(...) local x, y = ... local n = select('#', ...) x = namednum(1, 'x', 'screen.get_color', x, n) y = namednum(2, 'y', 'screen.get_color', y, n) return at(x, y) end
@@ -57,25 +58,23 @@ local function near(x, y, c, degree) return N.similarity(at(x, y), floor(c)) >= 
 function I.isColor(...) local x, y, c, d = ... local n = select('#', ...) x, y, c, d = num(1, x, n), num(2, y, n), num(3, c, n), optnum(4, d, n, 95) return near(x, y, c, d) end
 local function all_colors(list, d)
   if #list == 0 then raise(nil, nil, '提交数据表为空') end
-  local held <close> = hold()
-  for i, p in ipairs(list) do
-    local x, y, c = tonumber(p[1]), tonumber(p[2]), tonumber(p[3]) if not (x and y and c) then raise(nil, nil, '提交的内容有异常数据:' .. i) end
-    if not near(x, y, c, d) then return false end
-  end
+  for i, p in ipairs(list) do if not (tonumber(p[1]) and tonumber(p[2]) and tonumber(p[3])) then raise(nil, nil, '提交的内容有异常数据:' .. i) end end      -- all of them before any color is read
+  local held <close> = hold() for _, p in ipairs(list) do if not near(tonumber(p[1]), tonumber(p[2]), tonumber(p[3]), d) then return false end end
   return true
 end
 function I.multiColor(...) local t, d = ... local n = select('#', ...) return all_colors(tab(1, t, n), optnum(2, d, n, 95)) end
-function I.multiColTap(...)                                                  -- documented: taps the last point when all of them match
-  local t, d = ... local n = select('#', ...) if type(d) == 'table' then d = d.dim end
-  if not all_colors(tab(1, t, n), optnum(2, d, n, 95)) then return false end
-  local last = t[#t] local ok, e = I.tap(last[1], last[2]) if ok == nil and e then return nil, e end return true
+function I.multiColTap(...)                                                  -- (list[, degree = 95[, wait = 500]]): taps the last point as soon as all of them match, false when they do not within so many milliseconds
+  local t, d, wait = ... local n = select('#', ...) tab(1, t, n) d, wait = optnum(2, d, n, 95), optnum(3, wait, n, 500) local over = sys.mtime() + wait
+  while not all_colors(t, d) do local left = over - sys.mtime() if left <= 0 then return false end sys.msleep(math.min(left, 20)) end
+  local last = t[#t] local ok, e = touch.tap(last[1], last[2]) if ok == nil and e then return nil, e end return true
 end
 
 -- 0, 0, 0, 0 is the whole screen. screen.find_color itself keeps every point of a multi-point search inside the region.
 local function search(points, degree, l, t, r, b, all)
   points.find_all = all or nil degree = floor(math.max(0, math.min(100, degree)))
   if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
-  l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), floor(r), floor(b) if r < l or b < t then if all then return {} end return -1, -1 end
+  l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), math.max(0, floor(r)), math.max(0, floor(b)) if l + t + r + b == 0 then return search(points, degree, 0, 0, 0, 0, all) end      -- nothing but negative numbers: the whole screen, as in the original
+  if r < l or b < t then if all then return {} end return -1, -1 end local w, h = P.view_size() local kx, ky = get_scale() if l * kx >= w or t * ky >= h then return -1, -1 end      -- outside: also where a list is asked for
   return screen.find_color(points, degree, l, t, r, b)
 end
 local function region(first, n, ...) local o = { ... } for i = 1, 4 do o[i] = num(first + i - 1, o[i], n) end return o[1], o[2], o[3], o[4] end
@@ -84,8 +83,7 @@ function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) retur
 function I.findColorInRegion(...) local c, l, t, r, b = ... local n = select('#', ...) c = num(1, c, n) return search({ { 0, 0, c } }, 100, region(2, n, l, t, r, b)) end
 function I.findColorInRegionFuzzy(...)
   local c, d, l, t, r, b = ... local n = select('#', ...) c, d = num(1, c, n), num(2, d, n) l, t, r, b = region(3, n, l, t, r, b)
-  if scale then l, t, r, b = sx(l), sy(t), sx(r), sy(b) end
-  local x, y = search({ { 0, 0, c } }, d, l, t, r, b) if scale and x ~= -1 then x, y = floor(x / scale[1]), floor(y / scale[2]) end return x, y
+  return search({ { 0, 0, c } }, d, l, t, r, b)
 end
 -- "x|y|color,x|y|color…" relative to the first color; anything else in the text is skipped, a fourth field too.
 -- Also { color, x, y, color, x, y, color… } in place of the color and the text.
@@ -152,17 +150,20 @@ function I.findImageInRegionFuzzy(...)                                       -- 
 end
 function I.imageOperMerge(...) local t, dest = ... local n = select('#', ...) tab(1, t, n) str(2, dest, n) return image.oper_merge(...) end
 
-local function save(fn, name, quality, l, t, r, b)
-  local pic, e if l then if scale then l, t, r, b = sx(l), sy(t), sx(r), sy(b) end pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) else pic, e = screen.image() end
+local function save(fn, name, quality, l, t, r, b, percent)                  -- quality: nil = PNG, whatever the name says
+  local pic, e if l then pic, e = screen.image(floor(l), floor(t), floor(r), floor(b)) else pic, e = screen.image() end
   if not pic then return nil, fn .. ': ' .. tostring(e or 'no picture of the screen') end
-  local path = resource(name) local ok, why if path:lower():match('%.jpe?g$') then ok, why = pic:save_to_jpeg_file(path, quality) else ok, why = pic:save_to_png_file(path) end ok = why == nil
+  if percent and percent ~= 100 then local w, h = pic:size() w, h = floor(w * percent / 100), floor(h * percent / 100) if w < 1 or h < 1 then pic:destroy() error('cv_resize: invalid output size', 0) end pic:cv_resize(w, h) end
+  local path = resource(name) local ok, why if quality and path:lower():match('%.jpe?g$') then ok, why = pic:save_to_jpeg_file(path, quality) else ok, why = pic:save_to_png_file(path) end ok = why == nil
   pic:destroy() return quiet(ok or false, why)
 end
-function I.snapshot(...)                                                     -- documented: (name[, x1, y1, x2, y2[, quality]]), whole screen without coordinates
-  local p, l, t, r, b, q = ... local n = select('#', ...) p = str(1, p, n) if l ~= nil then l, t, r, b = region(2, n, l, t, r, b) end return save('snapshot', p, optnum(6, q, n, 1), l, t, r, b)
+function I.snapshot(...)                                                     -- (name[, x1, y1, x2, y2]): a PNG also as .jpg, the whole screen when a coordinate is missing; the quality of the handbook does nothing in the original
+  local p, l, t, r, b = ... local n = select('#', ...) p, l, t, r, b = str(1, p, n), optnum(2, l, n), optnum(3, t, n), optnum(4, r, n), optnum(5, b, n) if not (l and t and r and b) then l = nil end return save('snapshot', p, nil, l, t, r, b)
 end
 function I.snapshotScreen(...) local p, q = ... local n = select('#', ...) return save('snapshotScreen', str(1, p, n), optnum(2, q, n, 1)) end
-function I.snapshotRegion(...) local p, l, t, r, b, q = ... local n = select('#', ...) p = str(1, p, n) l, t, r, b = region(2, n, l, t, r, b) return save('snapshotRegion', p, optnum(6, q, n, 1), l, t, r, b) end
+function I.snapshotRegion(...)                                               -- (name, x1, y1, x2, y2[, percent = 100]): a PNG, made smaller or larger
+  local p, l, t, r, b, percent = ... local n = select('#', ...) p = str(1, p, n) l, t, r, b = region(2, n, l, t, r, b) percent = optnum(6, percent, n, 100) if percent < 1 then error('缩放比例设置异常', 0) end return save('snapshotRegion', p, nil, l, t, r, b, percent)
+end
 function I.snapAndSave(...)                                                  -- documented: into the photo album; one coordinate missing = the whole screen
   local l, t, r, b = ... local pic, e if l and t and r and b then pic, e = screen.image(floor(num(1, l, 4)), floor(num(2, t, 4)), floor(num(3, r, 4)), floor(num(4, b, 4))) else pic, e = screen.image() end
   if not pic then return nil, 'snapAndSave: ' .. tostring(e or 'no picture of the screen') end
@@ -178,11 +179,11 @@ end
 function I.rotateScreen(...)
   local a = ... a = num(1, a, select('#', ...)) if a < 0 or a > 3 then a = a % 360 a = a < 45 and 0 or a < 135 and 1 or a < 225 and 3 or a < 315 and 2 or 0 end screen.init(floor(a))
 end
--- documented: coordinates of touches, single pixels (also of isColor, multiColor and pos), findColorInRegionFuzzy and snapshot are given for a screen of w x h.
+-- (on, width, height): the script was written for a screen of that size. What the original scales with it: every place given to screen.* and touch.*, regions included, but not the places it finds, the distances of a
+-- multi-point search, or pos.
 function I.setScreenScale(...)
-  local on, w, h = ... local n = select('#', ...) flag(1, on, n) if not on then scale = nil return end
-  w, h = num(2, w, n), num(3, h, n) if not (w > 0 and h > 0) then raise('bad argument #2 to ', nil, ' (a positive size expected)') end
-  local rw, rh = P.view_size() scale = { rw / w, rh / h }
+  local on, w, h = ... local n = select('#', ...) flag(1, on, n) if not on and n == 1 then set_scale(1, 1) return end      -- the original wants the size here too
+  w, h = whole(2, w, n), whole(3, h, n) if not on then set_scale(1, 1) return end if w <= 0 or h <= 0 then return end local rw, rh = screen.size() set_scale(rw / w, rh / h)
 end
 function I.getScreenSize() return screen.size() end
 function I.getScreenResolution() return screen.size() end
@@ -193,29 +194,20 @@ function I.setScreenResolution(...)
 end
 
 -- ---------- touch ----------
--- The fingers have the numbers the script gives them, 1 without one, and go to a place at once.
-local function hand(fn, ...)
-  local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return namednum(1, 'id', fn, a, n), namednum(2, 'x', fn, b, n), namednum(3, 'y', fn, c, n) end return 1, namednum(1, 'x', fn, a, n), namednum(2, 'y', fn, b, n)
+-- tap, touchDown, touchMove and touchUp are functions of touch: ts.lua.
+-- Releases the finger also after Stop or an error in between. `via` calls the functions of touch: `unscaled` for places of the screen itself.
+local function plainly(f, ...) return f(...) end
+local function gesture(x, y, body, via)
+  via = via or plainly local ok, t = pcall(via, touch.on, x, y) if not ok then return nil, t end
+  local done local guard <close> = setmetatable({}, { __close = function() if not done then pcall(via, t.off, t) end end })
+  body(t) done = true via(t.off, t)
 end
-function I.touchDown(...) local id, x, y = hand('touch.down', ...) return touch.on(id, sx(x), sy(y)) end
-function I.touchMove(...) local id, x, y = hand('touch.move', ...) return touch.move(id, sx(x), sy(y)) end
-function I.touchUp(...)
-  local n, id, x, y = select('#', ...) if n == 0 then id = 1 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand('touch.up', ...) end
-  if x then return touch.up(id, sx(x), sy(y)) end return touch.up(id)
-end
--- Releases the finger also after Stop or an error in between.
-local function gesture(x, y, body)
-  local ok, t = pcall(touch.on, sx(x), sy(y)) if not ok then return nil, t end
-  local done local guard <close> = setmetatable({}, { __close = function() if not done then pcall(t.off, t) end end })
-  body(t) done = true t:off()
-end
-function I.tap(...) if not scale then return touch.tap(...) end local x, y = ... if tonumber(x) and tonumber(y) then return touch.tap(sx(tonumber(x)), sy(tonumber(y)), select(3, ...)) end return touch.tap(...) end
 function I.randomTap(...)                                                    -- (x, y[, r = 5]); what follows is ignored, as in the original
-  local x, y, r = ... local n = select('#', ...) x, y, r = num(1, x, n), num(2, y, n), floor(math.abs(optnum(3, r, n, 5)))
-  touch.tap(math.max(0, sx(x) + math.random(-r, r)), math.max(0, sy(y) + math.random(-r, r)))
+  local x, y, r = ... local n = select('#', ...) x, y, r = num(1, x, n), num(2, y, n), math.max(1, floor(math.abs(optnum(3, r, n, 5))))      -- 0 is 1
+  touch.tap(x + math.random(-r, r), y + math.random(-r, r))
 end
 -- The rest of the group: events and times recorded on the original (docs/ORIGINAL-COMPARISON.md, "Gestures of the TouchSprite names").
-local function slide(x1, y1, x2, y2, step) return gesture(x1, y1, function(t) t:step_len(step):move(sx(x2), sy(y2)) end) end
+local function slide(x1, y1, x2, y2, step) return gesture(x1, y1, function(t) t:step_len(step):move(x2, y2) end) end
 function I.moveTo(...)                                                       -- (x1, y1, x2, y2[, step = 1]): no pause anywhere, what follows is ignored
   local x1, y1, x2, y2, step = ... local n = select('#', ...) x1, y1, x2, y2 = region(1, n, x1, y1, x2, y2) return slide(x1, y1, x2, y2, optnum(5, step, n, 1))
 end
@@ -224,8 +216,8 @@ function I.moveTowards(...)                                                  -- 
 end
 local function pinch(first, second, a, b, ends)                              -- two fingers at once, a place every 10 ms
   local both, done = {}, nil local guard <close> = setmetatable({}, { __close = function() if not done then for _, t in ipairs(both) do pcall(t.off, t) end end end })
-  for i, p in ipairs { first, second } do local ok, t = pcall(touch.on, sx(p[1]), sy(p[2])) if not ok then return nil, t end both[i] = t end
-  local function go(t, x, y) t._x, t._y = sx(x), sy(y) touch.move(t._id, t._x, t._y) end
+  for i, p in ipairs { first, second } do local ok, t = pcall(touch.on, p[1], p[2]) if not ok then return nil, t end both[i] = t end
+  local function go(t, x, y) t._x, t._y = x, y touch.move(t._id, x, y) end
   for i = 1, math.huge do local x, y = a(i) local u, v = b(i) go(both[1], x, y) go(both[2], u, v) sys.msleep(10) if ends(math.sqrt((u - x) ^ 2 + (v - y) ^ 2)) then break end end
   done = true both[1]:off() both[2]:off()
 end
@@ -247,10 +239,8 @@ function I.catchTouchPoint(...)                                              -- 
 end
 
 -- ---------- keys, lock, text ----------
-function I.pressHomeKey(...)                                                 -- documented: 0 down, 1 up; without a number one press
-  local s = ... s = optnum(1, s, select('#', ...)) if s == 0 then return quiet(key.down('HOMEBUTTON')) elseif s then return quiet(key.up('HOMEBUTTON')) end return quiet(key.press('HOMEBUTTON'))
-end
-function I.doublePressHomeKey() local ok, e = key.press('HOMEBUTTON', 60) if not ok then return nil, e end sys.msleep(80) return quiet(key.press('HOMEBUTTON', 60)) end
+function I.pressHomeKey(...) local s = ... s = num(1, s, select('#', ...)) if s == 0 then return quiet(key.down('HOMEBUTTON')) end return quiet(key.up('HOMEBUTTON')) end      -- 0 down, 1 up; the number is needed
+function I.doublePressHomeKey() for _ = 1, 2 do local ok, e = key.press('HOMEBUTTON') if not ok then return nil, e end end end
 function I.lockDevice() return quiet(use('lockDevice', device, 'lock_screen')()) end
 function I.unlockDevice(...)                                                 -- documented: the passcode is typed when one is given
   local code = ... code = optstr(1, code, select('#', ...)) local open, e = use('unlockDevice', device, 'unlock_screen')() if open or not code or code == '' or device.is_screen_locked() == false then return open, e end
@@ -260,10 +250,9 @@ end
 function I.deviceIsLock() local v, e = device.is_screen_locked() if v == nil then return nil, e end return v and 0 or 1 end
 function I.resetIDLETimer() return quiet(device.reset_idle()) end
 function I.shakeDevice() local a = M.accelerometer return quiet(use('shakeDevice', a, 'shake')()) end
-function I.inputText(...)                                                    -- documented: \b, \r, \n and #ENTER# are keys; kind 2 types with the keyboard instead of pasting
-  local s, how = ... local n = select('#', ...) s = str(1, s, n):gsub('#ENTER#', '\n'):gsub('\r\n?', '\n')
-  if type(how) == 'boolean' then s, how = how and s .. '\n' or s, 0 else how = optnum(2, how, n, 0) end      -- the original takes true or false here: whether the return key follows
-  if how == 2 then return quiet(key.send_text(s)) end
+function I.inputText(...)                                                    -- documented: \b, \r, \n and #ENTER# are keys
+  local s, enter = ... local n = select('#', ...) s = str(1, s, n):gsub('#ENTER#', '\n'):gsub('\r\n?', '\n') if enter ~= nil and type(enter) ~= 'boolean' then bad(2, 'opt.boolean', enter, n) end
+  if enter then s = s .. '\n' end                                              -- true: the return key follows. The kinds of the handbook (2 = with the keyboard) are an error in the original
   local at = 1 while at <= #s do
     local a = s:find('\n', at, true) local part = s:sub(at, (a or #s + 1) - 1)
     if part ~= '' then local _, e = sys.input_text(part) if e then return nil, e end end
@@ -272,7 +261,7 @@ function I.inputText(...)                                                    -- 
   end
   return false
 end
-function I.inputStr(...) local s = ... return quiet(sys.input_text(str(1, s, select('#', ...)))) end
+function I.inputStr(...) local s = ... if type(s) ~= 'string' and type(s) ~= 'number' then named(1, 'text', 'sys.input_text', 'string', s, select('#', ...)) end return quiet(sys.input_text(tostring(s))) end
 function I.copyText(...) local s = ... return quiet(clipboard.set(str(1, s, select('#', ...)))) end
 function I.clipText() return clipboard.get() or '' end
 I.readPasteboard = I.clipText
@@ -513,7 +502,7 @@ local function mean(list, fn, level)
   if #list == 0 then return 0 end local held <close> = hold() local sum = 0
   for _, p in ipairs(list) do
     local x, y, c if type(p) == 'table' then x, y, c = p[1], p[2], p[3] elseif pos.is(p) then x, y, c = pos.unpack(p) else error(("bad argument #-1 to '%s' (table expected, got %s)"):format(fn, type(p)), level) end
-    sum = sum + N.similarity(at(tonumber(x) or 0, tonumber(y) or 0), floor(tonumber(c) or 0))
+    sum = sum + N.similarity(pixel(tonumber(x) or 0, tonumber(y) or 0), floor(tonumber(c) or 0))
   end
   return sum // #list
 end
@@ -533,9 +522,11 @@ I['pos.gmatchUI'] = function(...)                                            -- 
   end
   return nil
 end
-local function self_of(fn, p) if not pos.is(p) then error(("bad argument #1 to '%s' (pos expected)"):format(fn), 3) end return pos.unpack(p) end
-local function posnum(fn, i, v, n, d) if v == nil and i <= n and d then return d elseif v == nil and d then return d end local x = (type(v) == 'number' or type(v) == 'string') and tonumber(v) if x then return x end error(("bad argument #%d to '%s' (number expected, got %s)"):format(i, fn, kind(v, n, i)), 3) end
-local function press(x, y, ms) return gesture(x, y, function() sys.msleep(ms) end) end
+-- Called through N.direct: the line of the script is one level further up.
+local function self_of(fn, p) if not pos.is(p) then error(("bad argument #1 to '%s' (pos expected)"):format(fn), 4) end return pos.unpack(p) end
+local function posnum(fn, i, v, n, d) -- counted from the first value after the object in p:click(…), with it in p.click(p, …)
+  if v == nil and i <= n and d then return d elseif v == nil and d then return d end local x = (type(v) == 'number' or type(v) == 'string') and tonumber(v) if x then return x end local as = getinfo(3, 'n') error(("bad argument #%d to '%s' (number expected, got %s)"):format(as and as.namewhat ~= 'method' and as.name and i + 1 or i, fn, kind(v, n, i)), 4) end
+local function press(x, y, ms) return gesture(x, y, function() sys.msleep(ms) end, unscaled) end
 I['pos.click'] = function(p, ...) local x, y = self_of('click', p) local ms = ... ms = posnum('click', 1, ms, select('#', ...), 30) press(x, y, ms) end            -- ([ms = 30])
 for _, name in ipairs { 'dbclick', 'double_click' } do                                                                                                            -- ([ms = 30[, pause = 100]])
   I['pos.' .. name] = function(p, ...) local x, y = self_of(name, p) local ms, pause = ... local n = select('#', ...) ms, pause = posnum(name, 1, ms, n, 30), posnum(name, 2, pause, n, 100) press(x, y, ms) sys.msleep(pause) press(x, y, ms) end
@@ -546,11 +537,11 @@ for _, name in ipairs { 'touch_move_to', 'touchMoveTo' } do
     local x, y = self_of(name, p) local a = { ... } local n, i = select('#', ...), 3 local tx, ty if pos.is(a[1]) then tx, ty = pos.unpack(a[1]) i = 2 else tx, ty = posnum(name, 1, a[1], n), posnum(name, 2, a[2], n) end
     local step, rest, pause = math.max(1, posnum(name, i, a[i], n, 1)), posnum(name, i + 1, a[i + 1], n, 500), posnum(name, i + 2, a[i + 2], n, 0)
     return gesture(x, y, function(t)
-      local function go(u, v) t._x, t._y = sx(u), sy(v) touch.move(t._id, t._x, t._y) end
+      local function go(u, v) u, v = floor(u), floor(v) t._x, t._y = u, v unscaled(touch.move, t._id, u, v) end
       local far = math.sqrt((tx - x) ^ 2 + (ty - y) ^ 2) local u, v = far > 0 and (tx - x) / far or 0, far > 0 and (ty - y) / far or 0
       for k = 1, floor((far - 5) / step + 1 - 1e-9) do if pause > 0 then sys.msleep(pause) end local d = k * step go(x + u * d + 1e-6, y + v * d + 1e-6) end
       for k = 4, 0, -1 do sys.msleep(100) go(tx - k, ty - k) end sys.msleep(rest)
-    end)
+    end, unscaled)
   end
 end
 

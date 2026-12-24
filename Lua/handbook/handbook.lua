@@ -632,7 +632,7 @@ do
       if part ~= '' then
         local set, why = clipboard.set(part) if not set then return nil, why or 'sys.input_text: không ghi được bộ nhớ tạm' end
         ok, e = paste(false) if not ok then return nil, e end
-        if a then sys.msleep(60) end                                                                         -- ứng dụng nhận xong chữ dán rồi mới xoá lùi
+        sys.msleep(300)                                                                                      -- as the original does: the application reads the pasteboard before the next key and before it changes again
       end
       if not a then break end
       ok, e = send(s:sub(a, b)) if not ok then return nil, e end pos = b + 1 if pos <= #s then sys.msleep(30) end

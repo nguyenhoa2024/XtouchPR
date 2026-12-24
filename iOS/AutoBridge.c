@@ -62,6 +62,7 @@ static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 // phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
 extern void moc_hid_touch(int phase, int finger, double x, double y);
 extern void moc_hid_touch_force(int phase, int finger, double x, double y, double pressure) __attribute__((weak));
+extern void moc_hid_touch_full(int phase, int finger, double x, double y, double pressure, double twist) __attribute__((weak));
 extern void moc_hid_key(const char *name, int down);
 // APPLE/PRIVATE — READY-PENDING-PERMISSION: kiến trúc + binding sẵn, cần entitlement Apple được hỗ trợ
 // + host impl (chưa có) -> WEAK: thiếu symbol thì binding trả lỗi RÕ RÀNG (không giả thành công, không bỏ API).
@@ -367,7 +368,9 @@ static int gKeep = 0;
 static int gOrien = 0;
 /* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
 static double gScaleX = 1, gScaleY = 1;
-static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+static int scaled(double v, double k){ v = k == 1 ? v : v*k; return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+/* Single points (get_color, is_colors, touches): with the home button at the side the two scales change places, regions keep them; both observed on the original. */
+static double point_scale(int k){ return (gOrien==1 || gOrien==2)==k ? gScaleX : gScaleY; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
@@ -487,13 +490,12 @@ static int hid_unavailable(lua_State *L, const char *api){
     }
     return 0;
 }
-/* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
+/* Coordinates of the script (screen.init, set_scale) -> pixel of the glass. As in the original: whole pixels, the fraction cut off, and what lies outside goes to the edge. */
 static void touch_to_phys(double *x, double *y){
-    *x *= gScaleX; *y *= gScaleY;
-    if(!gOrien) return;
+    *x = floor(*x * point_scale(0)); *y = floor(*y * point_scale(1));
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
-    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = px; *y = py;
+    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = fmax(0, fmin(w-1, px)); *y = fmax(0, fmin(h-1, py));
 }
 /* Chữ ký GỐC: touch.down(finger, x, y) · touch.move(finger, x, y) · touch.up(finger [, x, y]).
    Tương thích cũ (Moc): touch.down(x, y) / move(x, y) / up(x, y) -> ngón 1. */
@@ -528,8 +530,11 @@ static int touch_phase(lua_State *L, int phase, const char *api){
     if(phase == 0) gFDown[f] = 1;
     if(phase == 2) gFDown[f] = 0;
     gFX[f] = x; gFY[f] = y;
-    /* touch.move(ngón, x, y, lực 1..10000): 1000 = lực mặc định của touch:press; chạm thường không truyền lực. */
-    if(phase == 1 && lua_type(L,4) == LUA_TNUMBER && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, fmin(fmax(lua_tonumber(L,4),1),10000));
+    /* (finger, x, y, pressure, angle): 1000 = what touch:press ends with. Less than 1 is no pressure given: that of a plain touch, as in the original. */
+    double force = lua_type(L,4) == LUA_TNUMBER ? lua_tonumber(L,4) : 0, twist = lua_type(L,5) == LUA_TNUMBER ? lua_tonumber(L,5) : -1;
+    force = fabs(force) < 1 ? 0 : fmin(fmax(force,-32767),32767);
+    if(twist >= 0 && moc_hid_touch_full) moc_hid_touch_full(phase, f, x, y, force, fmin(twist,32767));
+    else if(force != 0 && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, force);
     else moc_hid_touch(phase, f, x, y);
     /* touch.show_pose: overlay. move của ngón không giữ -> không vẽ (không để điểm mồ côi — R9-06). */
     if(moc_host_pose_touch && (phase != 1 || gFDown[f])) moc_host_pose_touch(phase, f, x, y);
@@ -868,6 +873,7 @@ static int l_screen_size(lua_State *L){
     lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2;
 }
 static int l_screen_view(lua_State *L){ double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen: chưa sẵn sàng"); lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2; }      /* for screen.ocr_text in handbook.lua */
+static int l_screen_view_scale(lua_State *L){ lua_pushnumber(L,gScaleX); lua_pushnumber(L,gScaleY); return 2; }      /* of screen.set_scale and set_dev_size, for the regions of find_image and ocr_text */
 static int l_screen_scale_factor(lua_State *L){   /* hệ số điểm ảnh (= device.screen_scale) */
     double v=0; if(moc_host_device_num("screen_scale",&v)){ lua_pushnil(L); return 1; }
     lua_pushnumber(L,v); return 1;
@@ -7526,7 +7532,7 @@ void moc_auto_warm(void){
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
     static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
-        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
+        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"view_scale",l_screen_view_scale},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
     lua_newtable(L); luaL_setfuncs(L, fns, 0);

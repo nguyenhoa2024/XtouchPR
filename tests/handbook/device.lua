@@ -2,7 +2,7 @@
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 -- touch: ví dụ của từng trang chạy được, trả đúng đối tượng
 local te = touch.on(306, 300) eq(te:step_len(2), te) eq(te:step_delay(0), te) eq(te:move(350, 800), te) eq(te:msleep(1), te) eq(te:off(), te) eq(te:off(), te)
-touch.on(100, 100):move(200, 200):off() touch.on(306, 300):msleep(3):off() touch.on(100, 100):step_len():step_delay():msleep():delay(1):off(105, 95) touch.on(100, 100):press():off() touch.on(100, 100):press(2000):off() touch.on(100, 100):press(2000, 99):off()
+touch.on(100, 100):move(200, 200):off() touch.on(306, 300):msleep(3):off() touch.on(100, 100):step_len(2):step_delay(0.1):msleep(0.1):delay(1):off(105, 95) touch.on(100, 100):press():off() touch.on(100, 100):press(2000):off() touch.on(100, 100):press(2000, 99):off()
 touch.on(1, 100, 100) for i = 1, 100 do touch.move(1, 100, 100 + i) end eq(touch.off(1), 1) touch.on(29, 5, 5) touch.off(29, 6, 6) assert(not pcall(touch.on, 30, 1, 1) and touch.on(0, 1, 1) == 0 and touch.off(0) == 0 and not pcall(touch.off, 30) and not pcall(touch.on, 'x', 1))
 local t0 = sys.mtime() touch.tap(100, 100) touch.tap(100, 100, 30, 100) t0 = sys.mtime() - t0 assert(t0 >= 145 and t0 < 1500, t0)
 local many = {} for i = 1, 30 do many[i] = touch.on(i, i + 40) end local ok, e = pcall(touch.on, 1, 41) assert(not ok and e:find('finger pool overflow')) ok, e = pcall(touch.tap, 1, 1) assert(not ok and e:find('finger pool overflow')) for _, t in ipairs(many) do t:off() end touch.tap(1, 1, 0)

@@ -19,11 +19,10 @@ local c = require('cjson').new() c.encode_number_precision(16) eq(c.encode_numbe
 -- screen: the size does not change with screen.init, aliases return the old coordinate system
 local w, h = screen.size() eq(screen.init(1), 0) local w1, h1 = screen.size() eq(w1, w) eq(h1, h) eq(screen.init_home_on_left(), 1) eq(screen.init_home_on_top(), 2) eq(screen.init_home_on_right(), 3) eq(screen.init(screen.init_home_on_bottom()), 0) eq(screen.init(0), 1)
 
--- key.press: when the task is killed or the time has the wrong type, the key is still released / never pressed
+-- key.press: one down and one up; more values than the key are ignored
 do
   local down, up, log = key.down, key.up, {} key.down = function(k) log[#log + 1] = '+' .. k return true end key.up = function(k) log[#log + 1] = '-' .. k return true end
-  local t = thread.dispatch(function() key.press('A', 5000) end) sys.msleep(30) eq(table.concat(log), '+7') thread.kill(t) eq(table.concat(log), '+7-7', 'kill') bad('ms sai', 'key.press', key.press, 'B', 'x') eq(#log, 2)
-  assert(key.press('C', 1)) eq(table.concat(log, '', 3), '+7-7') key.down, key.up = down, up
+  local t = sys.mtime() key.press('A', 5000) key.press('B', 'x') eq(table.concat(log), '+7-7+7-7') assert(sys.mtime() - t < 1000) key.down, key.up = down, up
 end
 
 -- files: mkdir_p over a regular file, a path with a NUL byte, sys.chown

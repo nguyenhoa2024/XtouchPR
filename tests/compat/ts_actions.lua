@@ -6,6 +6,7 @@ local function eq(a, b) if a ~= b then error(('got  %s\nwant %s'):format(tostrin
 local function record(t, name, ...) local answer = table.pack(...) t[name] = function(...) note(name, ...) return table.unpack(answer, 1, answer.n) end end
 local sleep = sys.msleep function sys.msleep() end
 
+assert(tap == touch.tap and touchDown == touch.old_down and touchMove == touch.old_move and touchUp == touch.old_up) getOSType()      -- the functions take the place of their forwarders
 -- touch: places and order as recorded on the original on 24 Dec 2026
 local serial, naps = 0, {} function sys.msleep(ms) naps[#naps + 1] = ms end
 local function slept() local t = table.concat(naps, ' ') naps = {} return t end
@@ -18,19 +19,17 @@ function touch.on(a, b, c)
 end
 function touch.move(id, x, y) note('move', id, n(x), n(y)) return id end function touch.up(id, x, y) note('up', id, x, y) return id end
 local real = touch.tap function touch.tap(...) if not tonumber((...)) then return real(...) end note('tap', ...) return nil end
-eq(touchDown(10, 20), 1) eq(touchMove(11, 21), 1) eq(touchUp(12, 22), 1) eq(told(), 'on 1 10 20; move 1 11 21; up 1 12 22')
-touchDown(0, 10, 20) touchDown(2, 30, 40) touchMove(2, 600, 900) touchUp(0) eq(touchUp(2, 600, 900), 2) eq(told(), 'on 0 10 20; on 2 30 40; move 2 600 900; up 0 nil nil; up 2 600 900')
 for f, name in pairs { [touchDown] = 'touch.down', [touchMove] = 'touch.move', [tap] = 'touch.tap' } do local ok, e = pcall(f) assert(not ok and e == "bad argument #1(x) to '" .. name .. "' (number expected, got no value)", e) end
 for _, f in ipairs { moveTo, randomTap, moveTowards, moveZoomIn, moveZoomOut } do
   local function why(...) local ok, e = pcall(f, ...) assert(not ok) return e end
   eq(why(), "bad argument #1 to '?' (number expected, got no value)") eq(why({}, 2), "bad argument #1 to '?' (number expected, got table)")
   if f ~= randomTap then eq(why(1, 2, 3), "bad argument #4 to '?' (number expected, got no value)") eq(why(1, 2, 3, 4, {}), "bad argument #5 to '?' (opt.number expected, got table)") end
 end
-told() slept() tap(100, 200) tap(100, 200, 80) eq(told(), 'tap 100 200; tap 100 200 80')
+told() slept()
 for _ = 1, 40 do randomTap(100, 200, 10, '1.png', 1, 90) local x, y = told():match('^tap (%d+) (%d+)$') assert(math.abs(x - 100) <= 10 and math.abs(y - 200) <= 10) end
 local id = function() return tostring(serial) end
 moveTo(100, 100, 300, 100) eq(told(), ('on # 100 100; way # 300 100 1; off # 300 100'):gsub('#', id)) moveTo(100, 100, 300, 100, 20, 70) eq(told(), ('on # 100 100; way # 300 100 20; off # 300 100'):gsub('#', id)) eq(slept(), '')
-moveTowards(200, 300, 0, 60) eq(told(), ('on # 200 300; way # 260 300 5; off # 260 300'):gsub('#', id)) moveTowards(200, 300, 90, 100, 10) eq(told(), ('on # 200 300; way # 155 210 10; off # 155 210'):gsub('#', id))      -- 90 radians
+moveTowards(200, 300, 0, 60) eq(told(), ('on # 200 300; way # 260 300 5; off # 260 300'):gsub('#', id)) moveTowards(200, 300, 90, 100, 10) eq(told(), ('on # 200 300; way # 155.19 210.60 10; off # 155.19 210.60'):gsub('#', id))      -- 90 radians
 moveZoomIn(200, 300, 400, 300, 20) local z = told() local a, b = serial - 1, serial
 assert(z:find(('on %d 300 300; on %d 300 300; move %d 280 300; move %d 320 300; move %d 280 300; move %d 340 300;'):format(a, b, a, b, a, b), 1, true) and z:find(('move %d 500 300; off %d 280 300; off %d 500 300'):format(b, a, b), 1, true), z) eq(slept(), ('10 '):rep(10):sub(1, -2))
 moveZoomIn(300, 300, 300, 500, 20) z = told() a, b = serial - 1, serial assert(z:find(('move %d 300 280; move %d 300 520; off %d 300 280; off %d 300 520'):format(a, b, a, b), 1, true), z) eq(#slept(), 17)
@@ -57,10 +56,9 @@ function screen.get_color(p, q) return (frame:get_color(p, q)) & 0xffffff end fu
 function screen.image(l, t, r, d) if l then note('image', l, t, r, d) return frame:crop(l, t, r, d) end return frame:copy() end
 record(screen, 'init') init(1) init('0', 2) init('com.app', 0) rotateScreen(90) rotateScreen(-90) rotateScreen(180) rotateScreen(0) rotateScreen(3) eq(told(), 'init 1; init 2; init 0; init 1; init 2; init 3; init 0; init 3')
 assert(not pcall(init) and not pcall(init, 'a'))
-setScreenScale(true, 375, 667) eq(getColor(250, 300), 0xff0000) eq(getColor(10, 15), 0x00ff00) assert(isColor(250, 300, 0xff0000) and multiColor({ { 10, 15, 0x00ff00 } }) and pos.new(250, 300, 0xff0000) + 100 == 100) touchDown(10, 20) touchUp(10, 20) eq(told(), 'on 1 20 40; up 1 20 40') tap(10, 20) eq(told(), 'tap 20 40')
-eq(table.concat({ findColorInRegionFuzzy(0xff0000, 100, 200, 200, 300, 400) }, ','), '250,300') setScreenScale(false) eq(getColor(500, 600), 0xff0000) eq(getColor(-1, 600), 0)
-assert(not pcall(setScreenScale, true, 0, 5) and not pcall(setScreenScale, 5) and getColor(500, 600) == 0xff0000)
-keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) eq(told(), 'tap 20 30') assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
+-- setScreenScale is screen.set_scale; pos and its lists stay places of the screen itself
+for a, e in pairs { [{ 5 }] = '#1 .*boolean expected, got integer', [{ true }] = '#2 .*integer expected, got no value', [{ true, 'x', 5 }] = '#2 .*integer expected, got string', [{ true, 5, {} }] = '#3 .*integer expected, got table' } do local ok, why = pcall(setScreenScale, table.unpack(a)) assert(not ok and why:find(e), why) end setScreenScale(true, 0, 5) eq(getColor(500, 600), 0xff0000)
+keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) eq(told(), 'tap 20 30') assert(multiColTap({ { 500, 600, 0 } }, 95, 0) == false) eq(told(), '')
 assert(isColor(500, 600, 0xff0000) and not kept and multiColor({ { 500, 600, 0xff0000 } }) and not kept and keeps == 3)      -- several pixels: one picture, given back afterwards
 do local x, y = findMultiColorInRegionFuzzyByTable(0xff0000) eq(x .. ' ' .. y, '500 600') x, y = findMultiColorInRegionFuzzyByTable(5) eq(x .. ' ' .. y, '-1 -1') end
 do local real = device.is_vpn_on function device.is_vpn_on() return false, '' end local v = getVPNStatus() eq(v.active, false) eq(v.status, '') function device.is_vpn_on() return true, 'Connected' end v = getVPNStatus() eq(v.active, true) eq(v.status, 'Connected') device.is_vpn_on = real end
@@ -74,7 +72,7 @@ local saved, loaded, picture = {}, {}, screen.image
 local shot = { destroy = function() end, save_to_png_file = function(_, p) saved[#saved + 1] = p return true end, save_to_jpeg_file = function(_, p, q) saved[#saved + 1] = p .. '@' .. q return true end, save_to_album = function() saved[#saved + 1] = 'album' return true end }
 function screen.image(...) if ... then note('image', ...) end return shot end
 eq(select('#', snapshot('a.png', 1, 2, 3, 4)), 0) snapshot('/x/b.jpg', 0, 0, 9, 9, 0.5) snapshotScreen('/x/c.png') snapshotRegion('/x/d.png', 1, 1, 2, 2) snapAndSave(5, 6, 7) snapAndSave(5, 6, 7, 8)
-eq(table.concat(saved, ' '), XXT_RES_PATH .. '/a.png /x/b.jpg@0.5 /x/c.png /x/d.png album album') eq(told(), 'image 1 2 3 4; image 0 0 9 9; image 1 1 2 2; image 5 6 7 8') screen.image = picture
+eq(table.concat(saved, ' '), XXT_RES_PATH .. '/a.png /x/b.jpg /x/c.png /x/d.png album album') eq(told(), 'image 1 2 3 4; image 0 0 9 9; image 1 1 2 2; image 5 6 7 8') screen.image = picture
 local load_file = image.load_file function image.load_file(p) loaded[#loaded + 1] = p if p:find('none') then return nil end local pic = image.new(2, 1) pic:set_color(0, 0, 0xabcdef) return pic end
 function screen.find_image(pic, o, ...) note('find', type(o) == 'table' and ('mask%06x%06x'):format(o.mask:get_color(0, 0), o.mask:get_color(1, 0)) or o, ...) if #loaded % 2 == 0 then return 7, 8 end return -1, -1 end
 eq(table.concat({ findImage('a.png') }, ','), '-1,-1') eq(table.concat({ findImageInRegionFuzzy('/r/b.png', 80, 1, 2, 3, 4) }, ','), '7,8') findImageFuzzy('c.png', 70, 0xabcdef) findImageInRegion('d.png', 0, 0, 0, 0)
@@ -83,8 +81,8 @@ loaded = {} eq(table.concat({ findImageInRegionFuzzy('/1.png,/2.png,/3.png', 90,
 
 -- text, keys, dialogs
 record(sys, 'input_text', true) record(key, 'send_text', true) record(key, 'press', true) record(key, 'down', true) record(key, 'up', true)
-eq(inputText('Welcome.#ENTER#'), false) inputText('a\nb') inputText('x', 2) inputStr('y') inputText('\b') eq(told(), 'input_text Welcome.; send_text \n; input_text a; send_text \n; input_text b; send_text x; input_text y; input_text \b')
-pressHomeKey(0) pressHomeKey(1) pressHomeKey() eq(told(), 'down HOMEBUTTON; up HOMEBUTTON; press HOMEBUTTON') doublePressHomeKey() eq(told(), 'press HOMEBUTTON 60; press HOMEBUTTON 60')
+eq(inputText('Welcome.#ENTER#'), false) inputText('a\nb') inputText('x', true) inputStr('y') inputText('\b') eq(told(), 'input_text Welcome.; send_text \n; input_text a; send_text \n; input_text b; input_text x; send_text \n; input_text y; input_text \b')
+pressHomeKey(0) pressHomeKey(1) eq(told(), 'down HOMEBUTTON; up HOMEBUTTON') assert(not pcall(pressHomeKey)) doublePressHomeKey() eq(told(), 'press HOMEBUTTON; press HOMEBUTTON')
 sys.alert = function(...) note('alert', ...) return 1 end sys.input_box = function(t, m, h, d, k) if type(h) == 'table' then return h[1] .. '!', h[2] .. '?', 0 end return h .. '.' .. k, 0 end
 eq(dialogRet('t', 'A', 'B', 0, 30), 1) eq(told(), 'alert t 30  A B ') eq(dialogInput('t', 'name', 'ok'), 'name.ok') eq(table.concat({ dialogInput('t', 'a#b') }, ','), 'a!,b?')
 assert(not pcall(dialog, 'm', { timeout = 3, title = 'T', button = 'B' }), 'the original takes no table here') dialog('m', 4) eq(told(), 'alert m 4') copyText('hi') eq(clipText(), 'hi') writePasteboard(12) eq(readPasteboard(), '12') clearPasteboard() eq(readPasteboard(), '')
