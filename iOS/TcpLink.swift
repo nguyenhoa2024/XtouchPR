@@ -176,12 +176,12 @@ final class PlainLink: WebLink {
     }
 }
 
-/// The open port of a server. Without `identity` a socket of the kernel, with it HTTPS.
+/// The open port of a server. Without `identity` a socket of the kernel, with it HTTPS. `loopback`: only this device reaches it.
 final class WebDoor {
     enum State { case ready, waiting(NWError), failed(NWError), cancelled }
     var onState: ((State) -> Void)?, onLink: ((WebLink) -> Void)?
     let port: UInt16
-    private var secure: NWListener?
+    private var secure: NWListener?, bound: Int32 = -1
     private var queue: DispatchQueue?, source: DispatchSourceRead?, asleep = false, stopped = false, strikes = 0
 
     init?(port: UInt16, identity: sec_identity_t? = nil) {
@@ -195,6 +195,13 @@ final class WebDoor {
         guard let l = try? NWListener(using: params, on: p) else { return nil }
         secure = l
     }
+    /// 127.0.0.1 alone, port 0 = one the system picks. Open at once: whoever comes before `start` waits.
+    init?(loopback wanted: UInt16) {
+        (bound, _) = PosixSocket.listener(wanted, loopback: true)
+        port = bound < 0 ? 0 : PosixSocket.port(bound)
+        guard port > 0 else { return nil }
+    }
+    deinit { if bound >= 0 { close(bound) } }
 
     func start(queue: DispatchQueue) {
         self.queue = queue
@@ -225,7 +232,8 @@ final class WebDoor {
 
     private func open(_ round: Int) {
         guard !stopped else { return }
-        let (fd, code) = PosixSocket.listener(port)
+        let (fd, code) = bound >= 0 ? (bound, 0) : PosixSocket.listener(port)
+        bound = -1
         guard fd >= 0 else {
             // The port of the listener that was closed a moment ago: it goes with the end of its source.
             if code == EADDRINUSE, round < 5 { queue?.asyncAfter(deadline: .now() + 0.05) { self.open(round + 1) } } else { stopped = true; onState?(.failed(.init(errno: code))) }
@@ -293,9 +301,9 @@ enum PosixSocket {
     private static let stream = Int32(SOCK_STREAM.rawValue)
     #endif
 
-    /// A socket that listens on all addresses, IPv6 and IPv4, or -1 and the error.
-    static func listener(_ port: UInt16) -> (fd: Int32, code: Int32) {
-        var fd = socket(AF_INET6, stream, 0), done: Int32 = -1
+    /// A socket that listens on all addresses, IPv6 and IPv4, or on 127.0.0.1 alone; -1 and the error.
+    static func listener(_ port: UInt16, loopback: Bool = false) -> (fd: Int32, code: Int32) {
+        var fd = loopback ? -1 : socket(AF_INET6, stream, 0), done: Int32 = -1
         if fd >= 0 {
             tune(fd); set(fd, SOL_SOCKET, SO_REUSEADDR, 1); set(fd, Int32(IPPROTO_IPV6), IPV6_V6ONLY, 0)
             var a = sockaddr_in6()
@@ -304,19 +312,29 @@ enum PosixSocket {
             #endif
             a.sin6_family = sa_family_t(AF_INET6); a.sin6_port = port.bigEndian
             done = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size)) } }
-        } else {                                                // a system without IPv6
+        } else {                                                // this device alone, or a system without IPv6
             fd = socket(AF_INET, stream, 0)
             guard fd >= 0 else { return (-1, errno) }
-            tune(fd); set(fd, SOL_SOCKET, SO_REUSEADDR, 1)
+            tune(fd)
+            if port > 0 { set(fd, SOL_SOCKET, SO_REUSEADDR, 1) }                                // not before the system picks one: it might give the port another application has on all addresses
             var a = sockaddr_in()
             #if canImport(Darwin)
             a.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
             #endif
             a.sin_family = sa_family_t(AF_INET); a.sin_port = port.bigEndian
+            if loopback { a.sin_addr.s_addr = UInt32(0x7F00_0001).bigEndian }
             done = withUnsafePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) } }
+            if port == 0 { set(fd, SOL_SOCKET, SO_REUSEADDR, 1) }                               // its connections inherit it, and the port can be opened again beside them
         }
         guard done == 0, listen(fd, 128) == 0 else { let e = errno; close(fd); return (-1, e) }
         return (fd, 0)
+    }
+
+    /// The port of an IPv4 socket, 0 = not known.
+    static func port(_ fd: Int32) -> UInt16 {
+        var a = sockaddr_in(), n = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let done = withUnsafeMutablePointer(to: &a) { $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(fd, $0, &n) } }
+        return done == 0 ? UInt16(bigEndian: a.sin_port) : 0
     }
 
     /// The next connection with the address and the port it comes from, or -1 and errno.

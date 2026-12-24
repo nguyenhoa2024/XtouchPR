@@ -10,6 +10,7 @@
 #include <stdint.h>
 #include <unistd.h>
 size_t moc_proc_queue_push(const char *key, const char *value);
+int moc_proc_set(const char *key, const char *value);
 
 /* clipboard: bộ nhớ tạm trong tiến trình (đủ để test round-trip get/set/has/clear). */
 static char *g_clip = NULL;   /* NULL = không có text */
@@ -211,6 +212,7 @@ __attribute__((weak)) int moc_host_dialog(const char *kind, const char *spec, ch
         moc_proc_queue_push(name, "{\"item\":1}"); moc_proc_queue_push(name, "{\"item\":2,\"value\":\"typed\"}"); usleep(80000);
         *out = strdup("{\"confirmed\":true,\"timed_out\":false,\"values\":{\"in\":\"typed\",\"sw\":5}}"); return 0;
     }
+    if(!strcmp(kind,"alert_text")){ moc_proc_set("stub.alert_text", spec); *out = strdup("{}"); return 0; }                    /* the window shows what was typed */
     if(strcmp(kind,"alert")) return 1;
     if(strstr(spec,"\"message\":\"nobody answers\"")){ for(int i = 0; i < 400 && !(cancelled && cancelled(ctx)); i++) usleep(10000); }      /* open until the engine closes it, 4 s at most */
     const char *b = strstr(spec, "\"buttons\":["), *t = strstr(spec, "\"timeout\":"); int n = 0; double limit = t ? atof(t + 10) : 0;

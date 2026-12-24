@@ -11,6 +11,7 @@ extension WebDoor {
     /// The system took the port away (sleep, network change).
     func breakDown() { queue?.async { if let s = self.source { shutdown(Int32(s.handle), Int32(SHUT_RDWR)) } } }
 }
+extension PageServer { func breakDown() { lock.lock(); let d = door; lock.unlock(); d?.breakDown() } }
 /// Descriptors of this process that are a connection somebody has made to it.
 func connections() -> Int {
     ((try? FileManager.default.contentsOfDirectory(atPath: "/proc/self/fd")) ?? []).compactMap { Int32($0) }.filter { fd in
@@ -34,6 +35,11 @@ func command(_ c: [String]) -> String {
     /// busy <ms>: the port cannot be opened for so long.
     case "busy": NWListener.busyUntil = ProcessInfo.processInfo.systemUptime + Double(c[1])! / 1000; return "ok"
     case "reopening": return "\(server.reopening)"
+    /// page: the address a page of a script gets. pageend: the script has ended. pagebreak: the system takes its port.
+    case "page": return PageServer.base() ?? "-"
+    case "pageend": PageServer.shared.close(); return "ok"
+    case "pagebreak": PageServer.shared.breakDown(); return "ok"
+    case "tls": server.setUseTLS(on); return "\(server.useTLS)"
     case "quit": WebControlServer.quit(); return "ok"
     case "set": d.set(on, forKey: c[1]); return "ok"
     case "password": return "\(c.count > 2 ? WebAuth.setPassword(c[2], role: WebRole(rawValue: c[1])!) : WebAuth.clearPassword(role: WebRole(rawValue: c[1])!))"

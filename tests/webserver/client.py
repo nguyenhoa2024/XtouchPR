@@ -363,6 +363,59 @@ def test_plain_clients():
     r = raw(b"POST /is_running HTTP/1.0\r\n\r\n"); check(r.status == 200 and r.j.get("code") == 0, "HTTP/1.0 without Host: " + r.reason); r = raw(b"POST /is_running HTTP/1.1\r\nHost: evil.com\r\n\r\n"); check(r.status == 401, "foreign name")
     check(post("/is_running", Origin="http://evil.com").status == 401 and post("/is_running", Origin="http://127.0.0.1:%d" % PORT).status == 200, "foreign page")
     check(req("OPTIONS", "/file_list").status == 405, "CORS is off"); tell("set webAllowCORS 1"); r = req("OPTIONS", "/spawn", Origin="http://x"); h = r.h.get("access-control-allow-headers", ""); check(r.status == 204 and r.h.get("access-control-allow-origin") == "*" and all(w in h for w in ("Authorization", "spawn_args", "Range")), "CORS: %s" % h); tell("set webAllowCORS 0")
+def test_pages_of_scripts():
+    """Pages of webview.show { html } without remote access: a small server of their own on 127.0.0.1."""
+    def ask(base, method, path, body=b"", page=None, at="127.0.0.1", **more):
+        port = int(base.split(":")[2].split("/")[0]); own = "http://127.0.0.1:%d" % port; h = {"Host": "127.0.0.1:%d" % port, "Content-Length": len(body), "Origin": own, "Referer": base if page is None else page}
+        h.update({k.replace("_", "-"): v for k, v in more.items()}); c = socket.create_connection((at, port), 5); c.settimeout(20)
+        c.sendall(("%s %s HTTP/1.1\r\n" % (method, path) + "".join("%s: %s\r\n" % x for x in h.items() if x[1] is not None) + "\r\n").encode() + body); return drain(c, method == "HEAD")
+    def shut(base, at="127.0.0.1", family=socket.AF_INET):
+        s = socket.socket(family); s.settimeout(2)
+        try: s.connect((at, int(base.split(":")[2].split("/")[0]))); return False
+        except OSError: return True
+        finally: s.close()
+    def serves(base, what):
+        r = ask(base, "GET", "/js/jquery.min.js"); check(r.status == 200 and len(r.body) == 85659 and "javascript" in r.h.get("content-type", ""), what + ": jQuery: %s, %d bytes" % (r.reason, len(r.body)))
+        r = ask(base, "POST", "/proc_queue_push", b'{"key":"page","value":"hi"}'); check(r.status == 200 and r.j == {"code": 0, "message": "operation completed", "size": 1}, what + ": talks to the script: %s %s" % (r.reason, r.body[:80]))
+        check(ask(base, "POST", "/proc_queue_pop", b'{"key":"page"}').j.get("value") == "hi", what + ": the value is there")
+    check(tell("page") == "http://127.0.0.1:%d/" % PORT, "remote access is on: its server, as before: " + tell("page")); tell("stop"); check(until(lambda: tell("state").startswith("false")), "remote access is off"); calls()
+    base = tell("page"); check(re.fullmatch(r"http://127\.0\.0\.1:\d+/[0-9a-f]{64}/", base) and base != "http://127.0.0.1:%d/" % PORT and tell("page") == base, "one address for all pages of a run: " + base); serves(base, "without remote access")
+    check(tell("state").startswith("false false false 0") and calls() == [], "remote access stays off, nothing keeps the phone awake"); check(shut("http://127.0.0.1:%d/" % PORT), "and its port closed")
+    # nobody else gets in
+    probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try: probe.connect(("192.0.2.1", 9)); lan = probe.getsockname()[0]                       # sends nothing: only the address this computer would use
+    except OSError: lan = "127.0.0.2"
+    probe.close(); check(all(shut(base, a) for a in ("127.0.0.2", lan)) and shut(base, "::1", socket.AF_INET6), "not from the network (%s)" % lan)
+    listening = [l.split()[1] for f in ("tcp", "tcp6") for l in open("/proc/net/" + f).read().split("\n")[1:] if l and l.split()[3] == "0A" and l.split()[1].endswith(":%04X" % int(base.split(":")[2].split("/")[0]))]
+    check(listening == ["0100007F" + listening[0][8:]] if listening else False, "one socket, on 127.0.0.1: %s" % listening)
+    own = base[:base.index("/", 8)]; put = ("POST", "/proc_put", b'{"key":"page","value":"bad"}')
+    for what, how in dict(no_page=dict(Referer=None), origin_only=dict(page=own + "/"), wrong_secret=dict(page=own + "/" + "0" * 64 + "/"), another_port=dict(page="http://127.0.0.1:1/" + base.split("/")[3] + "/"), foreign_page=dict(Origin="http://evil.com"),
+                          no_origin_of_its_own=dict(Origin="null"), foreign_name=dict(Host="evil.com"), other_name=dict(Host="localhost" + own[16:]), no_name=dict(Host=None)).items(): check(ask(base, *put, **how).status == 404, "refused: " + what)
+    check(ask(base, "POST", "/proc_get", b'{"key":"page"}').j.get("value") == "", "and nothing was written")
+    check(ask(base, "GET", "/js/jquery.json.min.js", page="", Origin=None, Referer=None).status == 200, "the published files are for every page")
+    # nothing but /js and /proc_
+    for m, p in (("GET", "/"), ("GET", "/index.html"), ("GET", "/js/none.js"), ("GET", "/js/../proc_get"), ("POST", "/spawn"), ("POST", "/launch_script_file"), ("POST", "/stop_script"), ("POST", "/is_running"), ("GET", "/deviceinfo"), ("POST", "/file_list"), ("POST", "/read_file"),
+                 ("PUT", "/api/file?path=/x"), ("PUT", "/api/script/x.lua"), ("POST", "/upload?filename=x"), ("POST", "/api/login"), ("GET", "/api/status"), ("POST", "/api/proc-dict/run"), ("GET", "/snapshot"), ("GET", "/panel.html"), ("POST", "/js/jquery.min.js"), ("OPTIONS", "/proc_get"), ("GET", "/proc_"), ("GET", "//")):
+        r = ask(base, m, p, b"{}"); check(r.status == 404 and ask(base, m, base[len(own):-1] + p, b"{}").status == 404, "nothing at %s %s: %s" % (m, p, r.reason))
+    check(calls() == [] and tell("engine") == "false false", "nothing reached the device")
+    # as the web server answers
+    r = ask(base, "GET", base[len(own):] + "js/jquery.json.min.js", Origin=None); check(len(r.body) == 1925, "a page that asks for js/… below its address: " + r.reason); check(ask(base, "POST", base[len(own):] + "proc_get", b'{"key":"none"}', page="").j.get("value") == "", "and for proc_get there")
+    is_page = lambda path, body: ask(base, "POST", path, json.dumps(body, ensure_ascii=False).encode()).j; check(is_page("/proc_put", {"key": "p1", "value": "x"}).get("old_value") == "" and is_page("/proc%5Fget", {"key": "p1"}).get("value") == "x" and is_page("/proc_put", {"key": 5}) == {"code": 1, "message": "Operation failed"}, "values")
+    [is_page("/proc_queue_push", {"key": "p2", "value": v}) for v in "ab"]; check(is_page("/proc_queue_clear", {"key": "p2"}).get("values") == ["a", "b"], "clearing gives what was there"); r = ask(base, "HEAD", "/js/jquery.min.js"); check(r.status == 200 and r.h["content-length"] == "85659" and not r.body, "HEAD")
+    big = "é" * 900000; check(is_page("/proc_queue_push", {"key": "p3", "value": big}).get("size") == 1 and is_page("/proc_queue_pop", {"key": "p3"}).get("value") == big, "a long value there and back"); check(ask(base, "POST", "/proc_put", b"x" * (3 << 20)).status == 413, "too long")
+    port = int(own.split(":")[2]); idle = [socket.create_connection(("127.0.0.1", port)) for _ in range(40)]; serves(base, "with 40 connections that say nothing"); [c.close() for c in idle]
+    c = socket.create_connection(("127.0.0.1", port)); c.settimeout(5); c.sendall(b"nonsense\r\n\r\n"); check(drain(c).status == 400, "nonsense")
+    done = []; ts = [threading.Thread(target=lambda n=n: done.append(ask(base, "POST", "/proc_queue_push", b'{"key":"many","value":"%d"}' % n).j.get("size"))) for n in range(24)]; [t.start() for t in ts]; [t.join() for t in ts]; check(sorted(done) == list(range(1, 25)), "24 at once: %s" % sorted(map(str, done)))
+    # the end, and the next run
+    tell("pagebreak"); check(until(lambda: not shut(base)) and tell("page") == base, "the system took the port: the same one is open again"); serves(base, "afterwards")
+    c = socket.create_connection(("127.0.0.1", port)); c.settimeout(5); c.sendall(b"POST /proc_put HTTP/1.1\r\n"); time.sleep(0.1); tell("pageend"); check(until(lambda: shut(base)), "closed with the script")
+    try: check(c.recv(1) == b"", "nothing for whoever was still asking")
+    except ConnectionResetError: pass
+    c.close(); probe = socket.socket(); probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); probe.bind(("127.0.0.1", port)); probe.listen(1); tell("pageend"); probe.close()                                                # the port is free, a second end is none
+    after = tell("page"); check(after.split("/")[3] != base.split("/")[3], "a new secret for the next script"); serves(after, "next script"); check(ask(after, *put, page=after[:22 + after[22:].index("/")] + "/" + base.split("/")[3] + "/").status == 404, "the old one is worth nothing")
+    # with TLS a page could not check the certificate: the small server again
+    tell("tls 1"); tell("start"); until(lambda: tell("state").startswith("true"), 2); check(tell("page") == after, "TLS"); tell("stop"); tell("tls 0"); tell("start"); check(until(lambda: tell("state").startswith("true")), "remote access is back: " + tell("state"))
+    check(tell("page") == "http://127.0.0.1:%d/" % PORT and not shut(after), "new pages use it, the open ones keep theirs"); serves(after, "both at once"); tell("pageend"); check(until(lambda: shut(after)), "the end")
 def test_suspend_keeps_awake():
     calls(); tell("suspend"); tell("resume"); check(until(lambda: tell("state").startswith("true")), "comes back"); c = calls(); check("keep on" in c and "keep off" not in c, "the app is not allowed to sleep in between: %s" % c)
 
