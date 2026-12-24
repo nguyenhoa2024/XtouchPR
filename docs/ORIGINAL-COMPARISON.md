@@ -529,3 +529,25 @@ Memory: loops of 60 to 2000 dropped pictures, matrices, dictionaries: nothing st
 
 ## Calls that ended the original's process (avoid)
 coreml model request predict() with whole-number class labels or a dictionary with whole-number keys as output; io_binding:get_outputs() after a run that failed; tensor_from_quad with a wrong `interpolation`; coreml.image_from_tensor of a 1x1x2x2 tensor; ffi enums (ffi.C.NAME of an enum).
+
+# Network, JSON, tasks, message boxes, pages (24 to 25 Dec 2026, night)
+### Fixed
+- A `Cookie` header of the script (any case, also empty, table or option) removes the cookies kept for that address, then it is sent. Streams and httpGet/httpPost have no cookies at all.
+- Header names and values: texts only, without line breaks and broken UTF-8; other than ASCII goes out as `\u1ebf`; blanks stay. `headers` may be the JSON text of a table. A Content-Type of the script counts for texts and upload_file only, not with `json`, `multipart` or a table as `data`.
+- `json =` is the text of NSJSONSerialization ("{\n  "a" : 1\n}"), `params` are added with "&" or "?", `'` is %27. Wrong options raise "bad argument #1 to field 'post' (field `data` must be a string or table)" and the like; a wrong timeout means the default.
+- `progress` is called by the clock (100 ms, or progress_interval_ms), errors in it are ignored, true gives -1, nil, nil. No connection or half an answer within the limit: -1, nil, nil; asked, but no answer at all: -1, "", text of the error.
+- `listen`: on_error also after `close` inside a callback, on_close for a stream that is closed already, reasons keep their type, errors in English. Events: only LF ends a line, `retry`, empty `event`, "event_too_large", "invalid_content_type:nil", "invalid_status:-1".
+- httpGet, httpPost, ftp.*: curl, with the same bytes: no redirections, nothing unpacked, certificates not checked, what has come so far when a transfer ends early. ftp: names count from the login folder, folders are made for uploads, APPE when resuming, a longer local file starts again, functions for every full piece, http addresses work too.
+- Forms: lists count from 0 as far as # goes, tables with other keys keep all their keys, null is `<null>`, functions are left out, floats with 16 digits.
+- json2.decode: rules, words and places of NSJSONSerialization (2^63 to 2^64-1 turn negative, first of equal keys, a comma may come last, 512 levels); texts that are no UTF-8 are written as data:…;base64.
+- An error in a task without an error callback ends the script; no pcall of the script itself catches it. register_atexit runs first.
+- table.sort is that of 5.3.1 (6,000 random sorts, half of them with functions that are no order). `require`: any name, './' first, lua before lua/scripts, BOM and '#' line; errors get the place of the call. Tracebacks in xpcall start at `error`.
+- webview.show: upright pixels whatever screen.init says; corner_radius in points; pages find jQuery 2.2.3 and its JSON plugin (official files, MIT).
+- Message boxes and the keys of key.press (another task presses while the box is open): RETURN is button 0, with two fields only the second time; ESCAPE is the second of exactly two buttons, otherwise nothing; closed by sys.dismiss_alerts: 3.0, empty texts. The key is answered inside the engine (P.box_key, handbook.lua), as no keyboard reaches the process that draws the windows.
+### Stays different
+- Letters typed by key.send_text do not go into an open input_box; after a key the texts are those the box began with.
+- User-Agent (our name), text of UserInfo in errors, boundaries, order of keys. Spaces and `|` in addresses are escaped (they fail there); numbers as multipart values work (they end the original's process); http.download asks once instead of HEAD and GET and follows redirections.
+- `thread.disable()` goes on instead of starting the script again: decided, as the lines before it would only run twice there.
+- plist and forms keep a text behind a NUL and a BOM in front; string.pack('c4', 'abc') fills up; json2 numbers with 16 digits and more differ in the last digits. curl does not say QUIT when ftp is done.
+- httpGet with 0.5 s works (the original answers "" to every fraction).
+- Pages of webview.show have no base address while remote access is off or uses TLS: then "/js/…" and "/proc_*" do not work. The original's service is always there.

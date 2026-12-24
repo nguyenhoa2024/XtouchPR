@@ -2,6 +2,21 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.30 (build 29) — 2026-12-25
+
+### Mạng (so từng byte gửi đi)
+- `http`: script tự đặt header `Cookie` thì cookie đã lưu của địa chỉ đó bị quên đi như bản gốc; trước đây lần gọi sau vẫn gửi cookie cũ, dễ lẫn tài khoản. `http.*_stream` và `http.sse` không gửi, không lưu cookie.
+- `http`: `headers` nhận cả chuỗi JSON; giá trị có dấu không còn bị cắt; `json =` gửi đúng từng byte như bản gốc; sai kiểu tham số thì báo lỗi rõ; nhận nội dung tới 200 MB (trước 64 MB). `progress` gọi đều theo thời gian, trả `true` là dừng.
+- `httpGet`, `httpPost`, `ftp.*` đi như curl của bản gốc: không theo chuyển hướng, nhận chứng chỉ tự ký, giữ phần đã tải khi đứt mạng. Đường dẫn FTP tính từ thư mục đăng nhập (trước đây tính từ gốc nên nhiều máy chủ báo không có tệp), tự tạo thư mục khi tải lên.
+- `json2.decode`, `http.sse`, form trả lời như bản gốc.
+
+### Script và hộp thoại
+- Tác vụ lỗi mà không có hàm xử lý thì cả script dừng với lỗi đó như bản gốc; trước đây lỗi rơi vào `pcall` bất kỳ và script chạy tiếp.
+- `table.sort` như Lua 5.3.1, cả khi hàm so sánh dùng `<=` hoặc `>=` (trước đây báo “invalid order function”).
+- `require` nhận đường dẫn đầy đủ không đuôi, tệp có BOM hoặc dòng `#!`; thứ tự thư mục như bản gốc.
+- `sys.alert`, `sys.input_box`: phím RETURN, ESCAPE do tác vụ khác bấm trả lời hộp thoại; `sys.dismiss_alerts()` từ tác vụ khác đóng được hộp thoại (trước đây `input_box` chờ mãi).
+- `webview`: trang dùng được `/js/jquery.min.js`; vị trí không xoay theo `screen.init`; `corner_radius` tính bằng point.
+
 ## 0.29 (build 28) — 2026-12-25
 
 ### Chạy và dừng script
