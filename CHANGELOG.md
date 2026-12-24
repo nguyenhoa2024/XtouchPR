@@ -10,6 +10,25 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Bật “Cho phép chạy lịch khi app ở nền” thì lịch chạy tiếp sau khi một tác vụ mở ứng dụng khác.
 - Bấm Dừng đúng lúc `os.restart` không còn để ứng dụng thức mãi ở nền. Tệp, ống, cổng mạng mở bằng `posix` được đóng khi script kết thúc.
 
+### Màn hình, ảnh, màu
+- Tìm nhiều điểm màu trả đúng chỗ khi điểm phụ nằm bên trái hoặc phía trên điểm đầu, ở cả bốn hướng màn hình.
+- `screen.set_scale`, `screen.set_dev_size`: toạ độ tìm được, vùng tìm ảnh, vùng đọc chữ và điểm chạm khớp bản gốc, kể cả khi xoay ngang.
+- `screen.compile` trả bộ so khớp dùng bằng `:match()`. `matrix_dict` giữ đúng dòng, thứ tự và vị trí. `cv_to_mat("gray")` và các kiểu màu khác có tác dụng.
+- `image.cv`: vẽ chữ, tìm hình tròn, đổi màu Lab đúng từng điểm ảnh. Đen trắng, thu nhỏ, ảnh xám, thay màu nhanh hơn 2 đến 12 lần.
+- `ocr_text`, `screen.ocr_text`, `apple_ocr`, `detect_rectangles` nhận `async = true`.
+- Không còn nút Dừng màu đỏ đè lên trang web của script khi phím âm lượng dừng được script.
+
+### Chạm và phím (so từng sự kiện)
+- Đường kéo của `touch.on():move()` đi đúng từng điểm; điểm ngoài màn hình kéo về mép; nhiều ngón theo số ngón; lực và góc thay đổi nhẹ mỗi lần như bản gốc, `touch.set_mode(1)` giữ góc bằng 0.
+- `touch.send_multi` nhận đúng dạng của bản gốc. `:sleep()` của ngón tính bằng giây.
+- `setScreenScale` có tác dụng với mọi lệnh `touch.*` và `screen.*`, không đụng tới `pos`.
+- `key.press('!')` tự giữ Shift, không giữ phím khi có thêm tham số; `sys.input_text` chờ ứng dụng nhận chữ xong mới trả về.
+- `multiColTap` chờ màu xuất hiện, `snapshot`, `snapshotRegion`, `findImage…`, `rotateScreen` như bản gốc. `hid_start_record` không mất sự kiện khi script chạm nhanh.
+
+### Mô hình
+- CoreML chạy được khi XtouchPR ở nền: không dùng được GPU thì tự chuyển sang CPU. `new_vision_request` có đủ `input_…`, `output_…`; khung là số nguyên.
+- `ddddocr`, `captcha_recognizer` chạy bằng tệp `.onnx` của người dùng. `sample_logits` với `seed` cho đúng dãy số của bản gốc. `utils.qr_encode` vẽ giống bản gốc.
+
 ### Tệp và hệ thống (so cả những gì còn lại trên đĩa)
 - `file.copy` giữ ngày và quyền của thư mục. `file.list(thư_mục, true)` trả từ trong ra ngoài, có cả chính thư mục đó ở cuối. `file.find` thấy tệp ẩn, hiểu `[^…]`.
 - `file.unzip`: gói zip làm trên Windows, DOS hoặc có tên GBK, Shift-JIS giải nén đủ tệp; trước đây những tệp đó bị bỏ qua mà không báo.

@@ -119,7 +119,7 @@ Clock and dates, front application, order of hashes in json and in request bodie
 
 ## Stays different, and why
 - (ocr_text with "eng", {} or engine tesseract: solved, last part of this file.) `downscale` of find_image: ours gives the exact pixel, the original the reduced one.
-- Order among equal scores: the original depends on float noise, ours takes the first from the top. draw_image(img, x, y) with numbers works in ours, is ignored there. threshold > 100 keeps XtouchPR's older meaning.
+- Order among equal scores: the original depends on float noise, ours takes the first from the top. draw_image(img, x, y) with numbers works in ours, is ignored there. Threshold above 100 finds nothing, as there (since 0.29).
 - Off by one or two levels: image:resize (Core Graphics), Lab back to colours, circles; fit_ellipse of a degenerate set.
 - Wrong types raise an error in the original's coreml/onnxruntime, ours returns nil, reason.
 - The original dies on screen.capture2 (capture3 not tried on its own), cv.reduce(m, 0, "sum") and min_max_loc of a colour matrix; ours answers.
@@ -460,3 +460,72 @@ Stays different, on purpose:
 # Life of a script
 - Raw descriptors (posix.open, pipe, socket, dup) end with the script, as with the process of the original.
 - Volume buttons stop a running script above other applications too.
+
+# Touches and keys, event by event (24 Dec 2026)
+- Recorder: the original cuts coordinates, and the event keeps places as 1/65536 of the screen, so 200 reads 199 (375 stays 375). Ours does the same now. Times count from hid_start_record. RA lines of one event with several fingers stand between `touch.hand_begin` and `touch.hand_end`; device buttons have names (`key.down,"HOMEBUTTON"`). Pressure is written for moves only.
+- Places: `floor(x * scale)`, then turned, then limited to 0..w-1, 0..h-1. `screen.set_scale(kx, ky)` with init 1 and 2: x * ky, y * kx.
+- `:move(x, y)`: start and target cut to whole (scaled) pixels, n = ceil(distance / step_len) steps when n > 1; step i is at (x0 + c * (len * i + 1), y0 + s * len * i - c), c and s = cosine and sine of the way; then the target. Pressure and angle are checked and not used; `:off(x, y, pressure, twist)` uses them.
+- `:press(p[, speed])`: 1, 2, ... p and p once more (ours: at most 100 events or one every 4 ms). Below 1: one move with the natural pressure. The original leaves the finger down after `o:off() o:press(3) o:off()`, ours lifts it.
+- Natural pressure 1 to 17 and an angle of 0 to 360 degrees at random with every event; `set_mode(1)`: angle 0. In move, less than 1 means natural.
+- `send_multi{ {what, finger, x, y[, pressure[, twist]]}, ... }`: 'on', 'off', anything else = move; a move of a finger that is up and 'on' of one that is down do nothing.
+- `setScreenScale(on, w, h)` = `screen.set_scale(750 / w, 1334 / h)`: all three values are needed (integers); pos and its lists stay unscaled.
+- `multiColTap(list[, degree = 95[, wait = 500]])` looks again until the time is over. `snapshot` writes PNG also as .jpg, a missing coordinate = whole screen. `snapshotRegion(..., percent)`. `findImageInRegion` needs a sixth number. Only `findImageInRegionFuzzy` uses its degree. `randomTap(x, y, 0)` is a radius of 1. `rotateScreen`: 90, 180, 270, -90, everything else upright. `init(1, 2)` is 1. `pressHomeKey()` without a number is an error; `doublePressHomeKey` has no pauses.
+- `key.press('!')` = Shift, 1; `key.down('!')`, `key('!')` = 1. `key.press(name, anything)` ignores the rest. `sys.input_text`: Cmd, 300 ms, V, 300 ms; ours Cmd + V in 50 ms and 300 ms afterwards. Both leave the text in the pasteboard.
+- Listeners of the device (recorder, xxtouch.hid_event, pages of a script) miss events that follow each other without a pause, in both apps; applications get all of them (Calculator, 8 digits, 5 times, both apps). Ours keeps 0.2 ms between two events.
+
+## Stays different, with the reason
+- tostring(touch object) after :off(): the original raises an error, ours says "touchevent: released".
+- touch.on(1.5, 2, 3) and degrees with a fraction: internal errors in the original, ours cuts. `snapshotScreen` always fails in the original, ours writes the picture. findImageInRegionFuzzy kind 3 (several names) finds nothing in the original. setScreenScale(false) without the size is accepted.
+- `inputText` takes 9.4 s in the original and typed nothing in the one text field it was tried on; ours pastes at once.
+- app.input_text: "removed for policy reasons" in the original, types in ours. More key names (ENTER, LEFT, UP, NEXT, VOLUME_UP ...).
+- hid_start_record goes on after the end of a script in the original (the next script reads it); ours ends with the script.
+- Several fingers on a page of webview.show: the page of the original sees one finger at a time, ours all of them.
+- sys.input_box, sys.alert: the RETURN key of key.press answers the dialog in the original, not in ours (drawn by our helper process). Belongs to the dialogs, not worked on here.
+
+# Screen, pictures, dictionaries (24 Dec 2026, night)
+What is said above about places of find_color with points before the first one, the font of put_text, Lab and thresholds above 100 is out of date.
+## Fixed: results of a normal script were different
+1. find_color with points left of or above the first one: another place was returned (44 of 480 random searches). The original looks from max(left, -smallest dx) to right - largest dx, so points before the region count; every second
+   row and column is counted from there.
+2. screen.set_scale / set_dev_size: find_color answers in pixels, not in script coordinates; distances from a first point 0, 0 are pixels; scaled places are cut, not rounded; get_color, is_colors and touches swap the two scales when turned (init 1, 2);
+   find_image and ocr_text scale their region and answer pixels; set_dev_size always means the upright screen; a scale of 0 or below is 1.
+3. screen.is_colors pays no attention to a fourth number; with xy_tolerance a point outside is no hit, and in turned coordinates nothing beyond the width of the upright screen is found.
+4. find_color: a point's own similarity is one signed byte (200 = -56); findColorInRegionFuzzy, findColorFuzzy and ...ByTable(number) go row by row.
+5. OCR boxes of text on its side have a width or height below 0 in the original; ours said 0.
+6. matrix_dict: lines are kept as they are, in the order of the original's hashed set (all recorded orders come out, also after removal); of two equal glyphs the first in that order is the answer; left and right move the box;
+   what counts as a line (260 cases); load_file(-1).
+7. screen.compile: a matcher object: match([picture]) -> number of the group, destroy, is_destroyed, #, tostring (26 lists).
+8. image.cv: hough_circles and put_text (all 8 faces, Cyrillic in "complex") as OpenCV, pixel by pixel; Lab back to colours without the last level; cv_to_mat / from_image(picture, "rgb", "rgba", "bgr", "gray"): the name was ignored.
+9. get_color(-1, y) and set_color with negative places of pictures: the distance counts. Which types count for max_miss, xy_tolerance, max_results, find_order, csim_algorithm. find_image above 100 finds nothing; screen.find_image does not look one pixel over its region.
+10. screen.image with both corners before the first pixel is the whole side. Messages and order of the checks: is_colors, find_color, find_image, binarize*, cv_resize*, resize*, jpeg_data, dictionaries, rotate_xy, also after "return im:f(...)".
+
+## Speed on the phone, original | 0.27, and gain measured on the PC
+binaryzation(number), cv_binarize 4 | 8 ms (no division any more), resize to a half 0.5 | 7 (0.3 on the PC), enlarge 5 | 29 (1.8 x), gray matrix 3.6 | 33 (one pass), replace_color 4 | 6.5, find_image downscale 0.5 56 | 88 (reducing 38 -> 4), turn_* 0 | 4.5 (blocks).
+Everything else measured (43 calls) is as fast or faster; find_color 9 times, find_image 5 times, is_colors 20 times. Still slower: screen.keep 7.3 | 9, with init(1) 7.3 | 11.3.
+Memory: loops of 60 to 2000 dropped pictures, matrices, dictionaries: nothing stays.
+
+## Stays different
+- find_image: a corner given in the wrong order or outside gives wrong places in the original, ours the right ones; downscale: exact pixel; places of equal score and flat templates with find_all (float noise); at exactly 100 the original often misses an exact copy.
+- dm_ocr below 20 % and nms = false: more places. resize_copy(0, h) is an error in ours. #dictionary works in ours. findImageInRegion without the 6th argument works in ours.
+- mask + downscale raises in the original. turn_right is done at once (only time shows it).
+- Our red stop button lies over our own app's windows and is in every screenshot while our app is in front (OCR of the whole page read it as "9"). Not my area; scripts that show a full web view see it.
+
+# Models and helpers (24 Dec 2026, night)
+- Small Core ML models were written by hand (protobuf) and run in both. Requests are userdata; `results()` also holds the last plain run; a second call while one runs: nil, "predicting"; options that are no table count as none; inputs must have the exact type and size (integers: 3.0 is refused, booleans count, text takes numbers); metadata under Apple's names; class labels keep their type; `uses_cpu_only()` is only the flag; `close()` returns nothing; every other word in tests/handbook/coremlmodel.lua. Vision: boxes are whole pixels (cut), confidence = that of the best class, other models give a list without names.
+- "Error in declaring network." comes from the GPU while the application is in the background (same models open in front with `all`). Falls back to the CPU; onnxruntime's Core ML provider the same way.
+- sample_logits: mt19937_64(seed) / 2^64 over the choices sorted by probability; top_k, then min_p, then top_p, each on what is left.
+- db_postprocess drops places whose side on the picture is below 4. scale_* and decoders: one of width/height given, the other counts as 0. border_value: a number is the blue part. Fractions as column indices count as 0.
+- ddddocr: grey / 255 without mean, 64 high; places 416 x 416 blue first, left top rounded down, right bottom up. set_ranges(text or table) filters characters.
+- utils.qr_encode: level L, mask as Core Image, floor(size / count) pixels a cell, centred, shadow moved by round(size / 64), Gauss sigma 2 cut at 4.
+- ffi: 211 answers, equal. xpp, profile, gps, vpnconf, accelerometer, ui_element_builtin, utils: 192 answers, 14 differed, fixed where a script can notice.
+
+## Stays different, with the reason
+- coreml.where with a number as x or y gives a wrong size in the original; ours broadcasts. set_ranges(0..7) of ddddocr always gives "" there; ours filters. Models with whole-number class labels end the original in predict(). Image outputs of vision:predict give {} there; ours gives the picture.
+- int64 sums stay exact in ours (the original goes through double). tensor_from_image without options works in ours.
+- `async`: the work is done when the request is made, is_done() is true at once (the original really goes on in the background).
+- Sparse tensors with places outside the size are refused when made (the original makes them). Masks functions take tensors too. Name of the function in a few messages (onnxruntime.clamp, matmul).
+- A picture of another size given to a MODEL request (not Vision) is scaled by a slightly different filter for ratios above 2 (first pixels differ by up to 40 levels in a 4 x 2 picture). Core Graphics, vImage-like averages and Core Image were tried; the rule was not found.
+- intersect_convex_convex without contact, fit_ellipse of degenerate sets, dm_ocr below 20, register_translation of two sizes: not worked on tonight.
+
+## Calls that ended the original's process (avoid)
+coreml model request predict() with whole-number class labels or a dictionary with whole-number keys as output; io_binding:get_outputs() after a run that failed; tensor_from_quad with a wrong `interpolation`; coreml.image_from_tensor of a 1x1x2x2 tensor; ffi enums (ffi.C.NAME of an enum).
