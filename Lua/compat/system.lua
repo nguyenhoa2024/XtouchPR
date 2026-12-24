@@ -53,7 +53,7 @@ do
     function app.pid_for_bid(...) return old.pid_for_bid(text('app.pid_for_bid', 1, 'bundle_id', ...)) end
     function app.is_running(...) return old.is_running(text('app.is_running', 1, 'bundle_id', ...)) end
   end
-  function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end local bid = text('app.bundle_path', 1, 'bundle_id', ...) local p, e = old.bundle_path(bid) if not p then p = info(bid, 'bundle') end if p then return p end return nil, e end      -- without an argument: this app, an extension
+  function app.bundle_path(...) if select('#', ...) == 0 then return old.bundle_path() end local bid = text('app.bundle_path', 1, 'bundle_id', ...) local p, e = old.bundle_path(bid) if not p then p = info(bid, 'bundle') end if p then return p end if e == nil then return nil end return nil, e end      -- without an argument: this app, an extension
   function app.data_path(...)
     if select('#', ...) == 0 then return old.data_path() end
     local bid = text('app.data_path', 1, 'bundle_id', ...) local p, e = old.data_path(bid) if not p then p = info(bid, 'home') end      -- a system application without a container: /var/mobile
