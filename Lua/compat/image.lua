@@ -158,16 +158,20 @@ end
 -- find_image: argument errors in the original's words, for pictures and for the screen
 local function searched(fn, small, o, ...)
   local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or v == 'nan' and v or type(v)), 4) end
-  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
-  if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and 'no value' or type(small)), 3) end
-  if N.is_destroyed(small) then error("bad argument #1 to 'size' (the image has been destroyed)", 3) end if o ~= o then wrong(2, 'options', 'opt.number.table', 'nan') end
+  if o ~= o then wrong(2, 'options', 'opt.number.table', 'nan') end
   if type(o) == 'table' then
     for _, k in ipairs { 'confidence_threshold', 'downscale' } do local v = o[k] if v ~= nil and not tonumber(v) then wrong(2, 'options.' .. k, 'opt.number.nil', v) end end
+    if o.find_all ~= nil and type(o.find_all) ~= 'boolean' then wrong(2, 'options.find_all', 'opt.boolean', o.find_all) end
+  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
+  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
+  if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and (fn == 'screen.find_image' and 'nil' or 'no value') or type(small)), 3) end
+  if N.is_destroyed(small) then error("bad argument #1 to 'size' (the image has been destroyed)", 3) end
+  if type(o) == 'table' then
     local m = o.mask if m ~= nil then
       if not is(m) then error("bad argument #3 to 'cv_find_image' (field `mask` must be a image_object)", 3) end
       local w, h = m:size() local a, b = small:size() if w ~= a or h ~= b then error("bad argument #3 to 'cv_find_image' (the mask image size must be exactly the same as the template image.)", 3) end end
-  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
-  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  end
   return small
 end
 do
@@ -270,7 +274,7 @@ do
     if type(x) == 'table' then for _, v in ipairs(x) do v.x, v.y = v.x + X, v.y + Y end return x end if x ~= -1 then x, y = x + X, y + Y end return x, y
   end
   function screen.unrotate_xy(...)
-    local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
+    local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) or i == 3 and tonumber(v) % 1 ~= 0 then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
     return unrotate(...)
   end
 end

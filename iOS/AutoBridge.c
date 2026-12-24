@@ -303,6 +303,7 @@ extern int  moc_host_zip_close(void *h, int discard);
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Kiểu ảnh Lua (userdata IMG_MT) — khai báo sớm để screen.find_image nhận object ảnh. */
 #include "ImageObject.h"
+#include <ctype.h>
 /* Img holds straight (not premultiplied) colour, exactly what scripts read and write. The host returns decoded data, text, clipboard and frames premultiplied: divided once on entry (moc_host_decode from a file already does it);
    output (PNG, JPEG, album, clipboard) is multiplied again in img_multiplied. */
 static int px_opaque(const unsigned char *p, size_t n){                      /* n pixels, all alpha 255? */
@@ -835,12 +836,14 @@ static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); retur
 static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
 static int l_screen_set_scale(lua_State *L){
     double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = arg_number(L,2,"y_scale","screen.set_scale","number");
-    if(!(x > 0 && x < 1000 && y > 0 && y < 1000)) return luaL_error(L,"screen.set_scale: tỉ lệ phải lớn hơn 0");
+    if(!(x > 0)) x = 1;                                                      /* 0 and below count as 1, as observed */
+    if(!(y > 0)) y = 1;
     gScaleX = x; gScaleY = y; return 0;
 }
 static int l_screen_set_dev_size(lua_State *L){                              /* the script was written for a screen of dev_width x dev_height */
     double w = arg_number(L,1,"dev_width","screen.set_dev_size","integer"), h = arg_number(L,2,"dev_height","screen.set_dev_size","integer"), W=0, H=0;
-    if(!(w >= 1 && h >= 1)) return luaL_error(L,"screen.set_dev_size: kích thước phải lớn hơn 0");
+    if(w != floor(w) || h != floor(h)) return luaL_error(L,"bad argument #%d(%s) to %s (integer expected, got float)",w!=floor(w)?1:2,w!=floor(w)?"dev_width":"dev_height",called_as(L,"screen.set_dev_size"));
+    if(w == 0 || h == 0) return luaL_error(L,"screen.set_dev_size: kích thước phải khác 0");
     if(moc_host_screen_size(&W,&H) || W <= 0 || H <= 0) return luaL_error(L,"screen.set_dev_size: chưa đọc được kích thước màn hình");
     gScaleX = W/w; gScaleY = H/h; return 0;                                  /* always the upright screen, whatever screen.init says: a script held sideways gives the upright size too */
 }
@@ -849,7 +852,8 @@ static void push_coord(lua_State *L, double v){ if(v == floor(v) && fabs(v) < 1e
 /* rotate_xy(x, y, o): toạ độ dọc (hướng 0) -> toạ độ trong hệ hướng o. */
 static int l_screen_rotate_xy(lua_State *L){
     double x = arg_number(L,1,"x","screen.rotate_xy","number"), y = arg_number(L,2,"y","screen.rotate_xy","number");
-    lua_Integer o = (lua_Integer)scaled(arg_number(L,3,"orien","screen.rotate_xy","integer"),1);
+    double turned = arg_number(L,3,"orien","screen.rotate_xy","integer"); if(turned != floor(turned)) return luaL_error(L,"bad argument #3(orien) to %s (integer expected, got float)",called_as(L,"screen.rotate_xy"));
+    lua_Integer o = (lua_Integer)scaled(turned,1);
     if(o < 0) o = 0;                                                         /* clamped, as screen.init does */
     if(o > 3) o = 3;
     double w=0, h=0;
@@ -940,6 +944,38 @@ static int color_plain(lua_State *L,int i,const char *key,int def,int min,int ma
 static int color_alg(lua_State *L,int i){ int v=color_whole(L,i,"csim_algorithm",3); return v==1||v==2?v:0; }
 #define FIND_USAGE "integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected"
 #define IS_USAGE   "table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} expected"
+/* A value as the original writes it into the messages of screen.is_colors and screen.find_color: {[1] = 1,[2] = "x",a = 3,}. Pushes the text. */
+static void told_text(lua_State *L, const char *t, size_t n){                 /* quoted like %q */
+    luaL_Buffer b; luaL_buffinit(L,&b); luaL_addchar(&b,'"');
+    for(size_t i=0;i<n;i++){ if(t[i]=='"' || t[i]=='\\' || t[i]=='\n') luaL_addchar(&b,'\\'); if(t[i]) luaL_addchar(&b,t[i]); else luaL_addstring(&b,"\\0"); }
+    luaL_addchar(&b,'"'); luaL_pushresult(&b);
+}
+static void told_value(lua_State *L, int i, int depth){
+    i=lua_absindex(L,i); luaL_checkstack(L,12,NULL); int kind=lua_type(L,i); size_t n;
+    if(kind==LUA_TNUMBER && !lua_isinteger(L,i)){ char t[40]; snprintf(t,sizeof t,"%.14g",lua_tonumber(L,i)); lua_pushstring(L,t); return; }
+    if(kind!=LUA_TTABLE || depth>8){ const char *t=luaL_tolstring(L,i,&n); if(kind!=LUA_TNUMBER && kind!=LUA_TBOOLEAN && kind!=LUA_TNIL){ told_text(L,t,n); lua_remove(L,-2); } return; }
+    lua_pushliteral(L,"{"); int text=lua_gettop(L), count=0;
+    for(lua_pushnil(L);count<200 && lua_next(L,i);count++){                 /* text, key, value */
+        lua_pushvalue(L,text); const char *k=lua_type(L,-3)==LUA_TSTRING?lua_tolstring(L,-3,&n):NULL; int name=k && n>0 && !isdigit((unsigned char)*k); for(size_t c=0;name && c<n;c++) name=isalnum((unsigned char)k[c]) || k[c]=='_';
+        if(name) lua_pushfstring(L,"%s = ",k); else { told_value(L,-3,depth+1); lua_pushfstring(L,"[%s] = ",lua_tostring(L,-1)); lua_remove(L,-2); }
+        told_value(L,-3,depth+1); lua_pushliteral(L,","); lua_concat(L,4); lua_replace(L,text); lua_pop(L,1);
+    }
+    lua_settop(L,text); lua_pushliteral(L,"}"); lua_concat(L,2);
+}
+static int whole_at(lua_State *L, int t, int k, int none){                     /* t[k] is a whole number (no text), or nothing where that is allowed */
+    int kind=lua_rawgeti(L,t,k), ok=kind==LUA_TNUMBER?lua_tonumber(L,-1)==floor(lua_tonumber(L,-1)):none && kind==LUA_TNIL; lua_pop(L,1); return ok; }
+/* The points of screen.is_colors (is) and screen.find_color, checked before anything else; *offsets: the form of the first point. */
+static void screen_points(lua_State *L, int a, int is){
+    size_t n=lua_rawlen(L,a); int offsets=0; const char *fn=is?"screen.is_colors":"screen.find_color";
+    for(size_t i=1;i<=n;i++){
+        if(!(i&4095) && stop_now()){ stop_error(L); return; }
+        int good=lua_rawgeti(L,a,(lua_Integer)i)==LUA_TTABLE, p=lua_gettop(L);
+        if(good){ int c=lua_rawgeti(L,p,3); if(i==1 && !is) offsets=c==LUA_TTABLE; good=whole_at(L,p,1,0) && whole_at(L,p,2,0) && (offsets?c==LUA_TTABLE && whole_at(L,p+1,1,0) && whole_at(L,p+1,2,1):whole_at(L,p,3,0) && (is || whole_at(L,p,4,1))); }
+        if(!good){ if(lua_istable(L,p)) told_value(L,p,0); else lua_pushstring(L,luaL_typename(L,p));
+            luaL_error(L,"bad argument #1(colors)[%d] to %s (table as {x:integer, y:integer, %s} expected, got %s)",(int)i,called_as(L,fn),is?"color:integer":offsets?"{color:integer[, color_offset:integer]}":"color:integer[, csim:integer]",lua_tostring(L,-1)); return; }
+        lua_settop(L,p-1);
+    }
+}
 /* Error for point k (table at index j, colour at its field 3). */
 static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
     char xy[2][32]; for(int i=0;i<2;i++){ lua_rawgeti(L,j,i+1); snprintf(xy[i],sizeof xy[i],"%s",luaL_tolstring(L,-1,NULL)); lua_pop(L,2); }
@@ -957,6 +993,7 @@ static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
 /* The table of points at index a -> rules in a userdata on the top of the stack. *offsets (find_color only): the points are {x, y, {colour, offset}}. */
 static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,int degree,int *offsets){
     size_t n=lua_rawlen(L,a); if(n>100000){ luaL_error(L,"bảng điểm quá lớn"); return NULL; }
+    if(a==1) screen_points(L,a,fixed);
     CfRule *r=(CfRule*)lua_newuserdatauv(L,(n?n:1)*sizeof *r,0); memset(r,0,(n?n:1)*sizeof *r);
     for(size_t i=0;i<n;i++){
         if(!(i%4096) && stop_now()){ stop_error(L); return NULL; }
@@ -3744,10 +3781,14 @@ static int img_check_dims(lua_State *L, lua_Integer w, lua_Integer h){
 static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, double ky, int v[4]){
     for(int k=0;k<4;k++){
         int top=(k&1?h:w)-1; double z=lua_isnoneornil(L,i+k)?(k>1?top:0):scaled((double)luaL_checkinteger(L,i+k),k&1?ky:kx);
-        if(z<0) z=fold?-z:0;
-        v[k]=z>top?top:(int)z;
+        if(z<0 && fold) z=-z;
+        v[k]=z>top?top:z<-1?-1:(int)z;
     }
-    for(int k=0;k<2;k++) if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
+    for(int k=0;k<2;k++){
+        if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
+        if(v[k]<0) v[k]=0;
+        if(v[k+2]<0) v[k+2]=(k?h:w)-1;                                       /* both before the first pixel: the whole side, as observed */
+    }
 }
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     static const char *const side[] = {"left","top","right","bottom"};
@@ -7426,6 +7467,7 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
         lua_getfield(L,3,"mask"); lua_replace(L,8);
     } else threshold=luaL_optnumber(L,3,95);
     if(scale!=scale || threshold!=threshold) return luaL_error(L,"find_image: tham số ngoài khoảng");
+    const int nothing=scale<=0;                                             /* reduced to nothing: not found, as observed */
     scale=scale<0.1?0.1:scale>1?1:scale; if(all) threshold=threshold<0?0:threshold>100?100:threshold;
     Img *mask=lua_isnil(L,8)?NULL:img_live(L,8);
     im=img_live(L,1); sm=img_live(L,2);
@@ -7439,7 +7481,7 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
     if(r>=im->w-1) r=im->w-1; else r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
     if(b>=im->h-1) b=im->h-1; else b++;
     FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
-    if(l<=r && t<=b && threshold<=100){
+    if(l<=r && t<=b && threshold<=100 && !nothing){
         size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;
         FimJob j; memset(&j,0,sizeof j); j.iw=im->w; j.l=(int)l; j.t=(int)t; j.rw=(int)(r-l+1); j.rh=(int)(b-t+1); j.tw=sm->w; j.th=sm->h; j.mask=mask?mask->rgba:NULL;
         j.opaque=px_opaque(im->rgba,in) && px_opaque(sm->rgba,tn) && (!mask || px_opaque(mask->rgba,tn));

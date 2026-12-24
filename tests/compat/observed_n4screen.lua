@@ -73,3 +73,13 @@ do
     { "bad argument #1(opt) to ':binaryzation' (number.string.table expected, got boolean)", im.binaryzation, im, true }, { "bad argument #2 to '?' (matrix_dict_object expected, got table)", im.dm_ocr, im, {} } } do eq(why(table.unpack(c, 2, #c)), c[1], 'error ' .. i) end
   eq(im:binarize('0a141e-000000'):get_color(0, 0), 0xffffff)
 end
+
+-- ---------- the screen: messages, options, regions, scales (the picture of the host is small and always the same) ----------
+do
+  local function why(f, ...) local ok, e = pcall(f, ...) assert(not ok) return e end local P, S = ' (table as {x:integer, y:integer, color:integer} expected, got ', ' (table as {x:integer, y:integer, color:integer[, csim:integer]} expected, got '
+  for i, c in ipairs { { { 1, 2 }, '{[1] = 1,[2] = 2,}' }, { { 1, 2, 'x' }, '{[1] = 1,[2] = 2,[3] = "x",}' }, { { 1, 2, { 3, 4 } }, '{[1] = 1,[2] = 2,[3] = {[1] = 3,[2] = 4,},}' }, { { 1.5, 2, 3 }, '{[1] = 1.5,[2] = 2,[3] = 3,}' }, { { { }, 2, 3 }, '{[1] = {},[2] = 2,[3] = 3,}' }, { {}, '{}' }, { 5, 'number' }, { true, 'boolean' }, { { true, 'a"b\n' }, '{[1] = true,[2] = "a\\"b\\\n",}' } } do
+    eq(why(screen.is_colors, { { 1, 2, 3 }, c[1] }), "bad argument #1(colors)[2] to 'screen.is_colors'" .. P .. c[2] .. ')', 'is ' .. i) eq(why(screen.find_color, { { 1, 2, 3 }, c[1] }), "bad argument #1(colors)[2] to 'screen.find_color'" .. S .. c[2] .. ')', 'find ' .. i) end
+  eq(why(screen.find_color, { { 1, 2, 3, 'x' } }), "bad argument #1(colors)[1] to 'screen.find_color'" .. S .. '{[1] = 1,[2] = 2,[3] = 3,[4] = "x",})') eq(why(screen.find_color, { { 1, 2, { 3 } }, { 1, 2, 3 } }), "bad argument #1(colors)[2] to 'screen.find_color' (table as {x:integer, y:integer, {color:integer[, color_offset:integer]}} expected, got {[1] = 1,[2] = 2,[3] = 3,})")
+  local im = image.new(2, 2) eq(why(screen.find_image, 5, true), "bad argument #2(options) to 'screen.find_image' (opt.number.table expected, got boolean)") eq(why(screen.find_image, 5, 95, 'x'), "bad argument #3(start_x) to 'screen.find_image' (opt.integer.nil expected, got string)") eq(why(screen.find_image, im, { find_all = 1 }), "bad argument #2(options.find_all) to 'screen.find_image' (opt.boolean expected, got integer)")
+  eq(why(screen.rotate_xy, 5, 6, 1.5), "bad argument #3(orien) to 'screen.rotate_xy' (integer expected, got float)") eq(why(screen.set_dev_size, 750.5, 1334), "bad argument #1(dev_width) to 'screen.set_dev_size' (integer expected, got float)") eq(select('#', screen.set_scale(0, -1)), 0) screen.set_scale(1, 1)
+end
