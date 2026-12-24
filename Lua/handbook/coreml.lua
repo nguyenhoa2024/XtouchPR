@@ -50,6 +50,7 @@ local function picture(v)
   if type(v) ~= 'userdata' or is_image(v) or is_tensor(v) then return v end local cv = require 'image.cv' if not cv.is(v) then return v end
   return (v:depth() == 'uint8' and v or v:convert_to('uint8')):to_image()
 end
+local function half(d) return d < 0 and -(-d // 2) or d // 2 end                                -- towards 0
 local function image_tensor(img, o, ort)
   if not is_image(img) then arg(1, 'expected image_object') end
   if o ~= nil and type(o) ~= 'table' then if ort then fail('expected options table') end arg(2, 'expected options table') end o = o or {}
@@ -65,15 +66,15 @@ local function image_tensor(img, o, ort)
     ratio = (mode == 'letterbox' and math.min or math.max)(W / w, H / h)
     rw, rh = math.max(1, round(w * ratio)), math.max(1, round(h * ratio))
     if mode == 'center_crop' then rw, rh = math.max(rw, W), math.max(rh, H) else rw, rh = math.min(rw, W), math.min(rh, H) end
-    if mode == 'center_crop' or corner ~= 'top_left' then ox, oy = (W - rw) // 2, (H - rh) // 2 end
-  elseif mode ~= 'stretch' then fail('field `resize_mode` must be "stretch", "letterbox" or "center_crop"') end
-  if o.interpolation ~= nil and o.interpolation ~= 'nearest' and o.interpolation ~= 'bilinear' then fail('field `interpolation` must be "nearest" or "bilinear"') end
+    if mode == 'center_crop' or corner ~= 'top_left' then ox, oy = half(W - rw), half(H - rh) end
+  elseif mode ~= 'stretch' then fail(ort and 'field `resize_mode` must be stretch/letterbox/center_crop' or 'field `resize_mode` must be "stretch", "letterbox" or "center_crop"') end
+  if o.interpolation ~= nil and o.interpolation ~= 'nearest' and o.interpolation ~= 'bilinear' then fail(ort and 'field `interpolation` must be nearest/bilinear' or 'field `interpolation` must be "nearest" or "bilinear"') end
   for _, k in ipairs { 'mean', 'std' } do local v = o[k] if v ~= nil and type(v) ~= 'table' and type(v) ~= 'number' then fail('field `%s` must be a table with 3 numbers', k) end if type(v) == 'table' and #v ~= 3 and #v ~= 1 then fail('field `%s` must contain exactly 3 numbers', k) end end
-  local place, layout = choose(o, 'layout', LAYOUT, 'nchw', not ort) local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb', not ort)
+  if not ort and (o.layout == 'chw' or o.layout == 'hwc') then fail('field `layout` must be "nchw" or "nhwc"') end local place, layout = choose(o, 'layout', LAYOUT, 'nchw', not ort) local chw, with_batch = place[1], place[2] local order, oname = choose(o, 'channel_order', ORDER, 'rgb', not ort)
   local fw, fh = rw, rh if mode == 'center_crop' then fw, fh = w * ratio, h * ratio end                -- scaled by the ratio itself, placed by whole pixels
   local t = N.from_image(img, { cx = x, cy = y, cw = w, ch = h, rw = fw, rh = fh, ox = ox, oy = oy, w = W, h = H, nearest = o.interpolation == 'nearest', alpha = choose(o, 'alpha_mode', ALPHA, 'ignore', not ort),
     chw = chw, bgr = order == 'bgr', gray = order == 'gray', pad = color(o.pad_color), scale = number(o, 'scale', 1), mean = o.mean, std = o.std }, o.data_type, ort)
-  if with_batch or o.add_batch then t = N.unsqueeze(t, 1) end
+  if ort then with_batch = with_batch and o.add_batch ~= false layout = (with_batch and 'n' or '') .. (chw and 'chw' or 'hwc') elseif o.add_batch then with_batch = true end if with_batch then t = N.unsqueeze(t, 1) end
   local sx, sy = fw / w, fh / h
   return t, { src_width = sw, src_height = sh, crop_x = x, crop_y = y, crop_width = w, crop_height = h, dst_width = W, dst_height = H, resized_width = rw, resized_height = rh, scale_x = sx, scale_y = sy, ratio = ratio or math.min(sx, sy),
     offset_x = ox, offset_y = oy, pad_left = math.max(ox, 0), pad_top = math.max(oy, 0), pad_right = math.max(W - rw - ox, 0), pad_bottom = math.max(H - rh - oy, 0), resize_mode = mode, letterbox_mode = not ort and (mode == 'letterbox' and corner or 'stretch') or nil, layout = ort and layout or nil, channel_order = ort and oname or nil }
@@ -99,19 +100,34 @@ local function points4(q)
   local v = {} for i, p in ipairs(q) do v[2 * i - 1], v[2 * i] = tonumber(p.x or p[1]), tonumber(p.y or p[2]) if not v[2 * i - 1] or not v[2 * i] then fail('point %d of the quad must have the numbers x and y', i) end end
   return v
 end
-local function quad_tensor(img, q, o, ort)                                                      -- image.cv của engine dùng chính đối tượng ảnh làm "mat"
-  img = picture(img) if not is_image(img) then fail('expected non-empty image_object or cv.mat') end o = options(o, 3)
-  local v = points4(q)
+-- The quad is first drawn in its own size (whole pixels, OpenCV's warp), turned when it is tall, then resized to the output or to the content inside it.
+local function quad_tensor(img, q, o, ort)
+  img = picture(img) if not is_image(img) then fail('expected non-empty image_object or cv.mat') end if o ~= nil and type(o) ~= 'table' then arg(3, 'expected options table') end o = o or {} local cv, v = require 'image.cv', points4(q)
   local function len(a, b) return math.sqrt((v[2 * a - 1] - v[2 * b - 1]) ^ 2 + (v[2 * a] - v[2 * b]) ^ 2) end
-  local function size(k, d) return math.max(1, integer(type(q) == 'table' and q[k] or o[k] or d, k)) end
-  local border = o.border_type or 'constant' if border ~= 'constant' and border ~= 'replicate' then fail('field `border_type` must be constant/replicate') end
-  local w, h = size('content_width', o.width or round(math.max(len(1, 2), len(4, 3)))), size('content_height', o.height or round(math.max(len(1, 4), len(2, 3))))
-  local flat = N.quad(img, w, h, border == 'replicate', table.unpack(v))
-  local t = image_tensor(flat, o, ort) flat:destroy() return t
+  local function size(k, d) local n = type(q) == 'table' and q[k] if not n then n = o[k] end if n == nil then return d end if math.type(n) == 'float' then n = math.tointeger(n) end if math.type(n) ~= 'integer' then fail('field `%s` must be an integer', k) end if n < 1 then fail('field `%s` must be positive', k) end return n end
+  local mode, how = o.resize_mode or 'stretch', o.interpolation or 'linear' if mode ~= 'stretch' and mode ~= 'letterbox' and mode ~= 'top_left_letterbox' then fail('field `resize_mode` must be stretch/letterbox/top_left_letterbox') end if how == 'bilinear' then how = 'linear' end
+  local w, h = math.max(1, round(math.max(len(1, 2), len(4, 3)))), math.max(1, round(math.max(len(1, 4), len(2, 3))))
+  local function draw(f, ...) local ok, p = pcall(f, ...) if ok then return p end arg(0, (tostring(p):gsub('^[^:]*:%d+: ', ''))) end                                         -- 'invalid border type: x' is raised
+  local m = draw(cv.get_perspective_transform, { { v[1], v[2] }, { v[3], v[4] }, { v[5], v[6] }, { v[7], v[8] } }, { { 0, 0 }, { w, 0 }, { w, h }, { 0, h } })
+  local flat = draw(cv.warp_perspective, img, m, w, h, how, o.border_type or 'constant') if o.auto_rotate_tall and h >= 1.5 * w then flat, w, h = draw(cv.rotate, flat, 2), h, w end
+  local W, H = size('width', w), size('height', h) local cw, ch, ox, oy = W, H, 0, 0
+  if mode ~= 'stretch' then
+    cw, ch = size('content_width'), size('content_height') if not cw or not ch then local r = math.min(W / w, H / h) cw, ch = math.min(W, math.max(1, round(w * r))), math.min(H, math.max(1, round(h * r))) end
+    if cw > W or ch > H then fail('bridge content size must not exceed output size') end if mode == 'letterbox' then ox, oy = (W - cw) // 2, (H - ch) // 2 end
+  end
+  if cw ~= w or ch ~= h then flat = draw(cv.resize, flat, cw, ch, how) or flat end if (cw < W or ch < H) and (o.border_type or 'constant') ~= 'constant' then flat = draw(cv.copy_make_border, flat, oy, H - ch - oy, ox, W - cw - ox, o.border_type) cw, ch, ox, oy = W, H, 0, 0 end if not is_image(flat) then flat = flat:to_image() end
+  local place, order = choose(o, 'layout', LAYOUT, 'nchw'), choose(o, 'channel_order', ORDER, 'rgb') local n = order == 'gray' and 1 or 3
+  local three = {} for _, k in ipairs { 'mean', 'std' } do local t = o[k] if t ~= nil then if type(t) ~= 'table' then fail('field `%s` must be a table with 3 numbers', k) end if #t ~= n then fail('field `%s` must contain exactly %d numbers', k, n) end three[k] = n == 1 and { t[1], t[1], t[1] } or t end end
+  local t = N.from_image(flat, { cx = 0, cy = 0, cw = cw, ch = ch, rw = cw, rh = ch, ox = ox, oy = oy, w = W, h = H, nearest = true, alpha = 0, chw = place[1], bgr = order == 'bgr', gray = order == 'gray', pad = { 0, 0, 0 }, scale = number(o, 'scale', 1), mean = three.mean, std = three.std }, o.type or o.data_type, ort)
+  return place[2] and N.unsqueeze(t, 1) or t
 end
 local function quads_tensor(img, qs, o, ort)
-  table_arg(qs, 2) if #qs == 0 then if ort then fail('quads must not be empty') end arg(2, 'quads must not be empty') end
-  local list = {} for i = 1, #qs do list[i] = quad_tensor(img, qs[i], o, ort) end return batch(list)
+  table_arg(qs, 2) if #qs == 0 then if ort then fail('quads must not be empty') end arg(2, 'quads must not be empty') end local list = {}
+  for i = 1, #qs do
+    if type(qs[i]) ~= 'table' then arg(2, 'quads must contain table entries') end list[i] = quad_tensor(img, qs[i], o, ort) if #shape_of(list[i]) == 3 then list[i] = N.unsqueeze(list[i], 1) end
+    if table.concat(shape_of(list[i]), ',') ~= table.concat(shape_of(list[1]), ',') then fail('concat expects tensors to match on non-concatenated dimensions') end
+  end
+  return N.concat(list, 1, false)
 end
 
 -- ---------- boxes, points ----------
@@ -168,13 +184,13 @@ local function flat_points(name, p, o, i, dim)                                  
   p = as_tensor(p) local count, d = point_rule(o, i, dim) if #shape_of(p) ~= 2 then local text = name .. ' expects tensor shape [N, P*D]' if N.kind(p) == 1 then fail(text) end arg(1, text) end
   return points_of(p, count, d, POINT, ''), d
 end
-local function scale_points(name, p, m, o, dim) as_tensor(p) table_arg(m, 2) local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m)) end
+local function scale_points(name, p, m, o, dim) local ort = N.kind(p) == 1 as_tensor(p) table_arg(m, 2) if ort and dim == 3 and type(o) ~= 'table' then table_arg(o, 3) end local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m)) end
 local function clip_keypoints(p, w, h, o) as_tensor(p) w, h = number_arg(w, 2), number_arg(h, 3) local t, d = flat_points('clip_keypoints', p, o, 4, 3) return columns(t, d, { 1, 0, 0, w }, { 1, 0, 0, h }) end
 
 -- ---------- records ----------
 local function whole(v) return math.tointeger(v) or v end
 local function must(v, i, ort) if not is_tensor(v) then arg(i, ort and 'onnxruntime.tensor expected, got ' .. got(v) or 'expected MLMultiArray') end return N.table(v) end
-local function kept(v, n, i, ort) if v == nil then return end v = must(v, i, ort) if #v ~= n then arg(i, 'keep_indices length mismatch') end return v end
+local function kept(v, n, i, ort) if v == nil then return end v = must(v, i, ort) if #v ~= n then if ort then fail('keep_indices length mismatch') end arg(i, 'keep_indices length mismatch') end return v end
 local function records_from_boxes(boxes, scores, classes, keep)                                -- keep: numbers of the rows that the boxes came from
   local ort = N.kind(boxes) == 1 local b = as_tensor(boxes, 4) local n = expect('records_from_boxes', b, 4)[1] local v, sc, cl, out = N.table(b), must(scores, 2, ort), must(classes, 3, ort), {}
   if #sc ~= n or #cl ~= n then arg(2, 'scores/class_ids length mismatch') end keep = kept(keep, n, 4, ort)
@@ -258,13 +274,13 @@ local function decode(out, o, r, has) if r.task == 'classify' then return classi
 local function decode_yolo(out, o) o = options(o) return decode(out, o, schema_of {}, o.has_objectness) end
 local function decode_yolo_obb(out, o) o = options(o) return decode(out, o, schema_of { task = 'obb' }, o.has_objectness) end
 local function decode_dense(out, o)                                                             -- x, y, log w, log h[, objectness], classes on grids of the given strides, one after the other; no suppression
-  o = options(o) if type(o.strides) ~= 'table' or #o.strides == 0 then fail('decode_dense_detection requires strides') end
+  if type(o) ~= 'table' then fail('decode_dense_detection options must be a table') end if type(o.strides) ~= 'table' or #o.strides == 0 then fail('decode_dense_detection requires strides') end
   if not o.decode_width or not o.decode_height then fail('decode_dense_detection requires decode_width and decode_height') end if (o.box_encoding or 'grid_center_log_wh') ~= 'grid_center_log_wh' then fail("decode_dense_detection currently supports only box_encoding='grid_center_log_wh'") end
   local W, H = integer(o.decode_width, 'decode_width'), integer(o.decode_height, 'decode_height')
   local grid = {} for _, st in ipairs(o.strides) do st = integer(st, 'strides') if st < 1 then fail('strides must be positive integers') end for y = 0, H // st - 1 do for x = 0, W // st - 1 do grid[#grid + 1] = { x, y, st } end end end
-  local t = as_tensor(out) local s = shape_of(t) if #s == 2 then t = N.unsqueeze(t, 1) s = shape_of(t) end if #s ~= 3 then fail('decode_dense_detection expects tensor shape [R, C] or [N, R, C]') end local all = {}
+  local t = as_tensor(out) local s = shape_of(t) if #s == 2 then t = N.unsqueeze(t, 1) s = shape_of(t) end if #s ~= 3 then fail('decode_dense_detection expects tensor shape [R, C] or [N, R, C]') end if s[2] > #grid then fail('dense detection rows exceed decoded grid cells') end local all = {}
   for i = 1, s[1] do local b, sc, ids = N.dense(N.select(t, 1, i), grid, number(o, 'score_threshold', -INF), o.has_objectness ~= false) local m = o.meta or o.image_meta
-    if type(m) == 'table' then b = columns(b, 2, transform(m, false, true)) end all[i] = { boxes = b, scores = sc, labels = ids } end
+    if type(m) == 'table' then local x, y = transform(m, false, true) if o.clip_boxes == false then x[3], x[4], y[3], y[4] = -INF, INF, -INF, INF end b = columns(b, 2, x, y) end all[i] = { boxes = b, scores = sc, labels = ids } end
   return #all == 1 and all[1] or all
 end
 local Decoder, inner = { coreml = {}, onnxruntime = {} }, setmetatable({}, { __mode = 'k' })
@@ -282,15 +298,23 @@ local function resize_masks(m, w, h, o)
   m = mask_list(m) w, h = number_arg(w, 2), number_arg(h, 3) o = options(o, 4) if o.interpolation ~= nil and o.interpolation ~= 'nearest' then arg(4, 'only nearest interpolation is supported') end if w < 1 or h < 1 then arg(2, 'resize target size must be positive') end
   local out = {} for i, one in ipairs(m) do out[i] = N.mask_resize(one, integer(w, 'width'), integer(h, 'height')) end return out
 end
+-- With a size the shapes are compared, wherever they lie: each mask is cut to its bounds and drawn W x H (nearest pixel).
+local function shape_iou(a, b, W, H)
+  local function reader(m)
+    local bits, wide, q = m.bits, m.width, m.bounds
+    if not q then local x0, y0, x1, y1 = INF, INF, -1, -1 for k, v in pairs(bits or {}) do if v and v ~= 0 then local x, y = (k - 1) % wide, (k - 1) // wide x0, y0, x1, y1 = math.min(x0, x), math.min(y0, y), math.max(x1, x), math.max(y1, y) end end if x1 < 0 then return end q = { x0, y0, x1 + 1, y1 + 1 } end
+    local x0, y0, w, h = q[1], q[2], q[3] - q[1], q[4] - q[2] return function(x, y) local v = bits[(y0 + y * h // H) * wide + x0 + x * w // W + 1] return v and v ~= 0 end
+  end
+  local f, g = reader(a), reader(b) if not f or not g then return 0.0 end local both, any = 0, 0
+  for y = 0, H - 1 do for x = 0, W - 1 do local p, q = f(x, y), g(x, y) if p or q then any = any + 1 if p and q then both = both + 1 end end end end return any > 0 and both / any or 0.0
+end
 local function mask_iou(a, b, o)
-  a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height
-  if o.compare_size then local c = o.compare_size if type(c) == 'table' then w, h = c.width or c[1], c.height or c[2] else w, h = a.width, a.height end end
-  if w and h then a, b = N.mask_resize(a, integer(w, 'width'), integer(h, 'height')), N.mask_resize(b, integer(w, 'width'), integer(h, 'height')) end
-  return N.mask_iou(a, b)
+  a, b = mask_of(a, 1), mask_of(b, 2) o = options(o, 3) local w, h = o.width, o.height if o.compare_size ~= nil then w = number_arg(o.compare_size, -1) h = w end
+  if w and h then w, h = math.floor(number_arg(w, -1)), math.floor(number_arg(h, -1)) if w > 0 and h > 0 then return shape_iou(a, b, w, h) end end return N.mask_iou(a, b)
 end
 local function proto_masks(proto, coeffs, boxes, W, H, o)
   local s = shape_of(proto) if #s == 4 and s[1] == 1 then proto = N.select(proto, 1, 1) end coeffs, boxes = as_tensor(coeffs, nil, nil, 2), as_tensor(boxes, 4, nil, 3) W, H = number_arg(W, 4), number_arg(H, 5) o = options(o, 6)
-  return N.proto(proto, coeffs, boxes, W, H, number(o, 'threshold', 0.5))
+  return N.proto(proto, coeffs, boxes, W, H, number(o, 'threshold', 0))                                       -- the sum itself against it
 end
 local function db_postprocess(map, o)
   o = options(o) map = as_tensor(map) local s = shape_of(map) while #s > 2 and #s < 5 do map = N.select(map, 1, 1) s = shape_of(map) end if #s ~= 2 then fail('score_map must have shape [H, W], [C, H, W] or [N, C, H, W]') end
@@ -671,7 +695,7 @@ end
 function M.is_text_tokenizer(v) return hidden_[v] ~= nil end
 
 -- ---------- mô hình CoreML ----------
-local function wait(job, e) if not job then fail('%s', tostring(e)) end while not job:done() do msleep(4) end local r, why = N.result(job) if r == nil then fail('%s', tostring(why)) end return r end
+local function wait(job, e) if not job then fail('%s', tostring(e)) end if not job:wait(3) then while not job:done() do msleep(4) end end local r, why = N.result(job) if r == nil then fail('%s', tostring(why)) end return r end
 local function file_there(path) local f = io.open(path, 'rb') if f then f:close() end return f ~= nil end
 M.compile_model = safe(function(path) if type(path) == 'number' then path = tostring(path) end if type(path) ~= 'string' then arg(1, 'string expected, got ' .. got(path)) end local ok, r = pcall(wait, N.compile(path)) if not ok then fail('%s', file_there(path) and tostring(r) or 'invalid mlmodel path') end return r end)
 local UNITS = { all = 1, cpu_only = 1, cpu = 1, cpu_and_gpu = 1, gpu = 1, cpu_and_neural_engine = 1, ane = 1, neural_engine = 1 }
@@ -762,71 +786,103 @@ M.new_vision_request = safe(function(a) return open(a, true) end)
 local function onnx()
   local R, O = N.ort, build(true)
   local need_lib = 'onnxruntime: bản dựng này không có thư viện ONNX Runtime; dùng coreml cho suy luận'
-  local function class() local c = {} c.__index = c return c end
-  local Str, Seq, Map, Opt, Sparse = class(), class(), class(), class(), class()
-  local function is(v, c) return type(v) == 'table' and getmetatable(v) == c end
+  -- Values without memory of the library: text tensors, sequences, maps, optionals, sparse tensors. Objects whose data (names with "_") is in `state`.
+  local state, name_of = setmetatable({}, { __mode = 'k' }), nil
+  local function class(label)
+    local c, mt = {}, { __name = 'onnxruntime.' .. label } mt.__index = function(o, k) local m = c[k] if m ~= nil then return m end if type(k) == 'string' and k:byte() == 95 then return state[o][k] end end
+    mt.__newindex = function(o, k, v) if type(k) == 'string' and k:byte() == 95 then state[o][k] = v return end error('attempt to index a userdata value', 2) end
+    mt.__tostring = function(o) return ('onnxruntime.%s(%s)'):format(label, name_of(o)) end c.mt = mt return c
+  end
+  local Str, Seq, Map, Opt, Sparse = class 'tensor', class 'sequence', class 'map', class 'value', class 'sparse_tensor'
+  local function make(d, c) local o = N.object(c.mt) state[o] = d return o end
+  local function is(v, c) return type(v) == 'userdata' and getmetatable(v) == c.mt end
   local function whole(v, what) local n = math.tointeger(v) if not n then fail('%s phải là số nguyên', what) end return n end
   local function sizes(s) if type(s) ~= 'table' then fail('shape phải là bảng') end local c, out = 1, {} for i, n in ipairs(s) do out[i] = whole(n, 'shape') if out[i] < 0 then fail('kích thước âm') end c = c * out[i] end return out, c end
+  local function word(v) return type(v) == 'number' and tostring(v) or type(v) == 'string' and v or nil end
   local function strings(shape, data)
     local s, n = sizes(shape) local d = {} if n > 1 << 24 then fail('tensor quá lớn') end
-    if type(data) == 'table' then local function put(t) for _, v in ipairs(t) do if type(v) == 'table' then put(v) elseif type(v) == 'string' or type(v) == 'number' then d[#d + 1] = tostring(v) else fail('string tensor data must contain only strings') end end end put(data) if #d ~= n then fail('dữ liệu có %d phần tử, shape cần %d', #d, n) end
-    else if data ~= nil and type(data) ~= 'string' then fail('tensor chuỗi chỉ nhận chuỗi') end for i = 1, n do d[i] = data or '' end end
-    return setmetatable({ _s = s, _d = d }, Str)
+    if type(data) == 'table' then local function put(t) for _, v in ipairs(t) do if type(v) == 'table' then put(v) else d[#d + 1] = word(v) or fail('string tensor data must contain only strings') end end end put(data) if #d ~= n then fail('tensor data count does not match shape') end
+    else if data ~= nil and not word(data) then fail('string tensor data must contain only strings') end for i = 1, n do d[i] = word(data) or '' end end
+    return make({ _s = s, _d = d }, Str)
   end
-  local function at(t, ...) local o, a = 0, { ... } if #a < #t._s then fail('thiếu chỉ số') end for i, n in ipairs(t._s) do local k = whole(a[i], 'chỉ số') if k < 0 then k = k + n + 1 end if k < 1 or k > n then fail('chỉ số %d ngoài 1..%d', a[i], n) end o = o * n + k - 1 end return o + 1, a[#t._s + 1] end
-  function Str:__tostring() return ('onnxruntime.tensor(string, shape=[%s])'):format(table.concat(self._s, ', ')) end
+  local function at(t, last, ...)
+    local o, a, s = 0, table.pack(...), t._s if a.n - last ~= #s then fail('index count does not match tensor rank') end
+    for i, n in ipairs(s) do local k = math.tointeger(a[i]) if type(a[i]) ~= 'number' or not k then fail('indices must be integers') end if k < 1 or k > n then fail('index out of range') end o = o * n + k - 1 end return o + 1, a[#s + 1]
+  end
+  Str.mt.__tostring = function(self) return ('onnxruntime.tensor(string, shape=[%s])'):format(table.concat(self._s, ', ')) end
   function Str:shape() return table.move(self._s, 1, #self._s, 1, {}) end
   function Str:rank() return #self._s end function Str:size() return #self._d end function Str:type() return 'string' end
   Str.to_table = function(self) return table.move(self._d, 1, #self._d, 1, {}) end
-  Str.get = safe(function(self, ...) return self._d[(at(self, ...))] end)
-  Str.set = safe(function(self, ...) local k, v = at(self, ...) if type(v) ~= 'string' then fail('giá trị phải là chuỗi') end self._d[k] = v return true end)
-  Str.fill = safe(function(self, v) self._d = strings(self._s, v)._d return true end)
+  Str.get = safe(function(self, ...) return self._d[(at(self, 0, ...))] end)
+  Str.set = safe(function(self, ...) local k, v = at(self, 1, ...) self._d[k] = word(v) or tostring(v) return true end)
+  Str.fill = safe(function(self, v) self._d = strings(self._s, word(v) or tostring(v))._d return true end)
   Str.clone = function(self) return strings(self._s, self._d) end
-  Str.to = safe(function(self, ty) if ty ~= 'string' then fail('tensor chuỗi chỉ đổi được sang "string"') end return strings(self._s, self._d) end)
+  Str.to = safe(function(self, ty) if ty ~= 'string' then fail('string tensor conversion currently only supports string -> string') end return strings(self._s, self._d) end)
   for _, op in ipairs { 'reshape', 'transpose', 'flatten', 'squeeze', 'unsqueeze', 'slice', 'select', 'gather' } do
     Str[op] = safe(function(self, ...) local ix = {} for i = 1, #self._d do ix[i] = i end local r, e = N.method_table(true)[op](N.from(ix, self._s, 'int64', true), ...) if not r then fail('%s', e) end local d = N.table(r) for i, k in ipairs(d) do d[i] = self._d[k] end return strings(shape_of(r), d) end)
   end
-  Str.bytes = function() return nil, 'bytes: không hỗ trợ tensor chuỗi' end
+  for k in pairs(N.method_table(true)) do if not Str[k] then
+    local text = k == 'bytes' and 'string tensor does not support bytes()' or (k == 'argmax' or k == 'topk') and k .. ' does not support string tensors' or k == 'copy_from_bytes' and 'copy_from_bytes only supports numeric and bool tensors' or 'tensor operation does not support string tensors'
+    Str[k] = function() return nil, text end
+  end end
 
   O.tensor = safe(function(ty, shape, data) if type(ty) ~= 'string' and type(ty) ~= 'number' then arg(1, 'string expected, got ' .. got(ty)) end if ty == 'string' then return strings(shape, data) end if data == nil then return N.new(ty, shape, true) end return N.from(data, shape, ty, true) end)
   O.tensor_from_bytes = safe(function(ty, shape, s) return N.from_bytes(ty, shape, s, true) end)
   M.multi_array_from_ort_tensor = safe(function(t, ty) if is(t, Str) then fail('tensor chuỗi không đổi sang MLMultiArray được') end if N.kind(t) ~= 1 then fail('expected onnxruntime.tensor') end local own = N.info(t) if not ty then ty = (own == 'float32' or own == 'float16' or own == 'double') and own or own == 'bfloat16' and 'float32' or 'int32' end if not ({ int32 = 1, float32 = 1, float16 = 1, double = 1, float64 = 1 })[ty] then fail('MLMultiArray không có kiểu %s', tostring(ty)) end return N.cast(t, ty, false) end)
   N.method_table(false).to_ort_tensor = safe(function(self, ty) return N.cast(self, ty, true) end)
 
-  local value
-  local function sequence(items) if type(items) ~= 'table' then fail('sequence: cần mảng') end local d = {} for i, v in ipairs(items) do d[i] = value(v) end return setmetatable({ _d = d }, Seq) end
-  function value(v)                                                                            -- đã là giá trị ORT thì giữ nguyên; bảng -> sequence; số, chuỗi, boolean -> tensor [1]
-    if is_tensor(v) or is(v, Str) or is(v, Seq) or is(v, Map) or is(v, Opt) or is(v, Sparse) then return v end
-    if type(v) == 'table' then return sequence(v) elseif type(v) == 'string' then return strings({ 1 }, v) elseif type(v) == 'boolean' then return N.from(v, { 1 }, 'bool', true)
-    elseif type(v) == 'number' then return N.from(v, { 1 }, math.type(v) == 'integer' and 'int64' or 'float32', true) end fail('không đổi được %s sang giá trị ORT', type(v))
+  local function known(v) return is_tensor(v) or is(v, Str) or is(v, Seq) or is(v, Map) or is(v, Opt) or is(v, Sparse) end
+  -- "tensor<float32>", "sequence<tensor<int64>>", "map<string, tensor<float32>>", "optional<…>", "sparse_tensor<float32>"
+  function name_of(v)
+    if is_tensor(v) then return 'tensor<' .. N.info(v) .. '>' elseif is(v, Str) then return 'tensor<string>' elseif is(v, Seq) then return 'sequence<' .. name_of(v._d[1]) .. '>'
+    elseif is(v, Map) then return ('map<%s, tensor<%s>>'):format(v._k, v._v) elseif is(v, Opt) then return 'optional<' .. v._i .. '>' end return 'sparse_tensor<' .. v._t .. '>'
   end
-  O.value, O.sequence = safe(value), safe(sequence)
-  function Seq:type() return 'sequence' end function Seq:length() return #self._d end function Seq:has_value() return true end
-  Seq.get = safe(function(self, i) return self._d[whole(i, 'chỉ số')] or fail('chỉ số %s ngoài 1..%d', tostring(i), #self._d) end)
+  local none, value = 'unsupported Lua value for OrtValue conversion', nil
+  local function single(v)                                                                     -- numbers, texts and booleans: tensors without dimensions
+    if known(v) then return v elseif type(v) == 'string' then return strings({}, v) elseif type(v) == 'boolean' then return N.from(v, {}, 'bool', true) elseif type(v) == 'number' then return N.from(v, {}, math.type(v) == 'integer' and 'int64' or 'double', true) end fail(none)
+  end
+  local function sequence(items)
+    table_arg(items, 1) local d, n = {}, 0 for k in pairs(items) do if math.type(k) == 'integer' and k > n then n = k end end if n == 0 then fail('Number of values should be at least 1.') end
+    for i = 1, n do d[i] = single(items[i]) if is(d[i], Seq) or is(d[i], Opt) or is(d[i], Sparse) then fail('Each element of the sequence should be either tensor or map.') end if i > 1 and name_of(d[i]) ~= name_of(d[1]) then fail('Sequences must have tensors of the same data type. There was at least one tensor in the input that was different.') end end
+    return make({ _d = d }, Seq)
+  end
+  function value(v) if type(v) == 'table' then return sequence(v) end return single(v) end      -- a value stays, a table becomes a sequence
+  O.value, O.sequence = safe(value), safe(function(t) if type(t) == 'table' and next(t) == nil then return nil end return sequence(t) end)
+  function Seq:type() return name_of(self) end function Seq:length() return #self._d end function Seq:has_value() return true end
+  Seq.get = safe(function(self, i) return self._d[math.tointeger(number_arg(i, 2))] or fail('sequence index out of range') end)
   function Seq:items() return table.move(self._d, 1, #self._d, 1, {}) end
-  O.optional = safe(function(v, info) if info == nil then fail('optional: thiếu type_info') end if type(info) ~= 'string' and type(info) ~= 'table' then fail('type_info phải là chuỗi hoặc bảng') end if v ~= nil then v = value(v) end return setmetatable({ _v = v, _i = info }, Opt) end)
-  function Opt:type() return 'optional' end function Opt:has_value() return self._v ~= nil end function Opt:get() return self._v end
+  local declared function declared(i) if type(i) ~= 'table' then return tostring(i) end if i.onnx_type == 'optional' and i.element then return declared(i.element) end if i.onnx_type == 'sequence' and i.element then return 'sequence<' .. declared(i.element) .. '>' elseif i.onnx_type == 'map' then return ('map<%s, %s>'):format(tostring(i.key_type), i.value and declared(i.value) or 'tensor<float32>') end return ('%s<%s>'):format(i.onnx_type or 'tensor', tostring(i.data_type or i.type or 'float32')) end
+  O.optional = safe(function(v, info) if info == nil then arg(2, 'expected type_info') end info = declared(info) if v ~= nil then v = value(v) if name_of(v) ~= info then fail('optional value type mismatch: expected `%s`, got `%s`', info, name_of(v)) end end return make({ _v = v, _i = info }, Opt) end)
+  function Opt:type() return name_of(self) end function Opt:has_value() return self._v ~= nil end function Opt:get() return self._v end
+  local FLOATS, VALUES = { float32 = true, double = true, float16 = true }, { float32 = true, double = true, int64 = true, string = true }
+  local function key_of(m, k) if m._k == 'string' then return type(k) == 'string' and k or tostring(k) end return math.type(k) == 'integer' and k or nil end
   O.map = safe(function(kt, vt, pairs_)
-    if kt ~= 'string' and kt ~= 'int64' then fail('key_type phải là "string" hoặc "int64"') end if type(pairs_) ~= 'table' then fail('pairs phải là bảng') end if vt ~= 'string' then N.new(vt, { 1 }, true) end
-    local m = setmetatable({ _k = kt, _v = vt, _o = {}, _d = {} }, Map) local function put(k, v) local ok, e = m:set(k, v) if not ok then fail('%s', e) end end
-    if type(pairs_[1]) == 'table' then for _, p in ipairs(pairs_) do put(p[1], p[2]) end else local ks = {} for k in pairs(pairs_) do ks[#ks + 1] = k end table.sort(ks, function(a, b) return tostring(a) < tostring(b) end) for _, k in ipairs(ks) do put(k, pairs_[k]) end end
+    for i, v in ipairs { kt or false, vt or false } do if type(v) ~= 'string' then arg(i, 'string expected, got ' .. got(v or nil)) end end table_arg(pairs_, 3)
+    if kt ~= 'string' and kt ~= 'int64' then fail('map key_type currently only supports string or int64') end if vt == 'float64' then vt = 'double' elseif vt == 'float' then vt = 'float32' end
+    if not VALUES[vt] then if not pcall(N.new, vt, { 1 }, true) then fail('unsupported map value_type `%s`', vt) end fail('Value type is not supported yet: %s', vt) end
+    local m = make({ _k = kt, _v = vt, _d = {} }, Map) local function put(k, v) local ok, e = m:set(k, v) if not ok then fail('%s', e) end end
+    if #pairs_ > 0 then for _, p in ipairs(pairs_) do if type(p) ~= 'table' then fail('sequence map entries must be {key, value} tables') end put(p[1], p[2]) end else for k, v in pairs(pairs_) do put(k, v) end end
     return m
   end)
-  function Map:type() return 'map' end
-  Map.set = safe(function(self, k, v) if self._k == 'int64' then k = whole(k, 'khoá') elseif type(k) ~= 'string' then fail('khoá phải là chuỗi') end if self._v == 'string' then if type(v) ~= 'string' then fail('giá trị phải là chuỗi') end elseif type(v) ~= 'number' and type(v) ~= 'boolean' then fail('giá trị phải là số') end if self._d[k] == nil then self._o[#self._o + 1] = k end self._d[k] = v return true end)
-  function Map:get(k) return self._d[k] end function Map:keys() return table.move(self._o, 1, #self._o, 1, {}) end
-  function Map:pairs() local out = {} for i, k in ipairs(self._o) do out[i] = { k, self._d[k], key = k, value = self._d[k] } end return out end
-  local function sparse(ty, shape, idx, vals)                                                   -- chỉ số lưu dạng phẳng, đếm từ 0
+  function Map:type() return name_of(self) end function Map:has_value() return true end
+  Map.set = safe(function(self, k, v)
+    if self._v == 'string' then v = word(v) or tostring(v) elseif type(v) ~= 'number' then fail('map numeric value must be a number, got %s', v == nil and 'table' or type(v)) elseif FLOATS[self._v] then v = v + 0.0 else v = math.tointeger(v) or v // 1 | 0 end
+    k = key_of(self, k) if k ~= nil then self._d[k] = v end return true
+  end)
+  function Map:get(k) k = key_of(self, k) return k ~= nil and self._d[k] or nil end
+  function Map:keys() local l = {} for k in pairs(self._d) do l[#l + 1] = k end table.sort(l) return l end
+  function Map:pairs() local out = {} for k, v in pairs(self._d) do out[k] = v end return out end
+  local function sparse(ty, shape, idx, vals)                                                   -- the places are kept flat and from 0
     local s, n = sizes(shape) local v = is_tensor(vals) and N.cast(vals, ty, true) or N.from(vals, { #vals }, ty, true) local nnz, flat = shape_of(v)[1], {}
     if is_tensor(idx) then idx = N.table(idx) end if type(idx) ~= 'table' then fail('indices phải là bảng') end
     if type(idx[1]) == 'table' then for i, p in ipairs(idx) do local o = 0 if #p ~= #s then fail('toạ độ phải có %d số', #s) end for d, k in ipairs(p) do k = whole(k, 'chỉ số') if k < 1 or k > s[d] then fail('chỉ số %d ngoài 1..%d', k, s[d]) end o = o * s[d] + k - 1 end flat[i] = o end
     elseif #idx == nnz * #s and #s > 1 then for i = 0, nnz - 1 do local o = 0 for d = 1, #s do local k = whole(idx[i * #s + d], 'chỉ số') if k < 1 or k > s[d] then fail('chỉ số %d ngoài 1..%d', k, s[d]) end o = o * s[d] + k - 1 end flat[i + 1] = o end
     else for i, k in ipairs(idx) do k = whole(k, 'chỉ số') if k < 1 or k > n then fail('chỉ số %d ngoài 1..%d', k, n) end flat[i] = k - 1 end end
-    if #flat ~= nnz then fail('có %d giá trị nhưng %d chỉ số', nnz, #flat) end return setmetatable({ _t = ty, _s = s, _v = v, _f = flat }, Sparse)
+    if #flat ~= nnz then fail('có %d giá trị nhưng %d chỉ số', nnz, #flat) end return make({ _t = ty, _s = s, _v = v, _f = flat }, Sparse)
   end
   O.sparse_tensor = safe(function(ty, shape, idx, vals) if ty == 'string' then fail('sparse tensor không hỗ trợ chuỗi') end if type(vals) ~= 'table' and not is_tensor(vals) then fail('values phải là bảng hoặc tensor') end return sparse(ty, shape, idx, vals) end)
   O.sparse_tensor_from_dense = safe(function(t) if N.kind(t) ~= 1 then fail('cần tensor số của onnxruntime') end local ty, _, s = N.info(t) local ix, vs = {}, {} for i, v in ipairs(N.table(t)) do if v ~= 0 and v ~= false then ix[#ix + 1], vs[#vs + 1] = i, v end end return sparse(ty, s, ix, vs) end)
-  function Sparse:type() return 'sparse_tensor' end function Sparse:format() return 'coo' end function Sparse:dense_shape() return table.move(self._s, 1, #self._s, 1, {}) end function Sparse:values() return N.cast(self._v) end
+  function Sparse:type() return name_of(self) end function Sparse:has_value() return true end function Sparse:format() return 'coo' end function Sparse:dense_shape() return table.move(self._s, 1, #self._s, 1, {}) end function Sparse:values() return N.cast(self._v) end
   function Sparse:indices() local f = {} for i, k in ipairs(self._f) do for d = #self._s, 1, -1 do f[(i - 1) * #self._s + d] = k % self._s[d] + 1 k = k // self._s[d] end end return N.from(f, { #self._f, #self._s }, 'int64', true) end
   Sparse.to_dense = safe(function(self) local t = N.new(self._t, self._s, true) local flat, v = N.reshape(t, { -1 }), N.table(self._v) for i, k in ipairs(self._f) do N.set(flat, k + 1, v[i]) end return t end)
 
@@ -834,16 +890,16 @@ local function onnx()
   local function raw(v, name)
     if is_tensor(v) then return v elseif is(v, Str) then return { kind = 'string', shape = v._s, data = v._d } elseif is(v, Opt) then return raw(v._v, name)
     elseif is(v, Seq) then local d = { kind = 'sequence' } for i, x in ipairs(v._d) do d[i] = raw(x, name) end return d
-    elseif is(v, Map) then local n, ks, vs = #v._o, v._o, {} if n == 0 then fail('"%s": map rỗng', name) end for i, k in ipairs(ks) do vs[i] = v._d[k] end return { kind = 'map', keys = v._k == 'string' and { kind = 'string', shape = { n }, data = ks } or N.from(ks, { n }, 'int64', true), values = v._v == 'string' and { kind = 'string', shape = { n }, data = vs } or N.from(vs, { n }, v._v, true) }
+    elseif is(v, Map) then local ks, vs = v:keys(), {} local n = #ks if n == 0 then fail('"%s": map rỗng', name) end for i, k in ipairs(ks) do vs[i] = v._d[k] end return { kind = 'map', keys = v._k == 'string' and { kind = 'string', shape = { n }, data = ks } or N.from(ks, { n }, 'int64', true), values = v._v == 'string' and { kind = 'string', shape = { n }, data = vs } or N.from(vs, { n }, v._v, true) }
     elseif is(v, Sparse) then return { kind = 'sparse', shape = v._s, values = v._v, indices = #v._s > 1 and N.cast(N.binary('sub', v:indices(), 1), 'int64') or N.from(v._f, { #v._f }, 'int64', true) } end          -- 2 chiều: gửi toạ độ, nhiều phép của ORT chỉ nhận dạng đó
     return raw(value(v), name)
   end
   local function wrap(v)
     if type(v) ~= 'table' then return v or nil end
-    if v.kind == 'string' then return setmetatable({ _s = v.shape, _d = v.data }, Str) elseif v.kind == 'optional' then return setmetatable({ _i = 'tensor' }, Opt)
-    elseif v.kind == 'sequence' then local d = {} for i, x in ipairs(v) do d[i] = wrap(x) end return setmetatable({ _d = d }, Seq)
-    elseif v.kind == 'map' then local str = type(v.keys) == 'table' local ks, vs = str and v.keys.data or N.table(v.keys), type(v.values) == 'table' and v.values.data or N.table(v.values) local m = setmetatable({ _k = str and 'string' or 'int64', _v = type(v.values) == 'table' and 'string' or N.info(v.values), _o = ks, _d = {} }, Map) for i, k in ipairs(ks) do m._d[k] = vs[i] end return m
-    elseif v.kind == 'sparse' then local n, f = 1, N.table(v.indices) for _, x in ipairs(v.shape) do n = n * x end local nnz, r = shape_of(v.values)[1], #v.shape if r > 1 and #f == nnz * r then local g = {} for i = 0, nnz - 1 do local o = 0 for d = 1, r do o = o * v.shape[d] + f[i * r + d] end g[i + 1] = o end f = g end return setmetatable({ _t = N.info(v.values), _s = v.shape, _v = v.values, _f = f }, Sparse) end
+    if v.kind == 'string' then return make({ _s = v.shape, _d = v.data }, Str) elseif v.kind == 'optional' then return make({ _i = 'tensor<float32>' }, Opt)
+    elseif v.kind == 'sequence' then local d = {} for i, x in ipairs(v) do d[i] = wrap(x) end return make({ _d = d }, Seq)
+    elseif v.kind == 'map' then local str = type(v.keys) == 'table' local ks, vs = str and v.keys.data or N.table(v.keys), type(v.values) == 'table' and v.values.data or N.table(v.values) local m = make({ _k = str and 'string' or 'int64', _v = type(v.values) == 'table' and 'string' or N.info(v.values), _d = {} }, Map) for i, k in ipairs(ks) do m._d[k] = vs[i] end return m
+    elseif v.kind == 'sparse' then local n, f = 1, N.table(v.indices) for _, x in ipairs(v.shape) do n = n * x end local nnz, r = shape_of(v.values)[1], #v.shape if r > 1 and #f == nnz * r then local g = {} for i = 0, nnz - 1 do local o = 0 for d = 1, r do o = o * v.shape[d] + f[i * r + d] end g[i + 1] = o end f = g end return make({ _t = N.info(v.values), _s = v.shape, _v = v.values, _f = f }, Sparse) end
     fail('giá trị không nhận ra')
   end
 
@@ -851,13 +907,16 @@ local function onnx()
   function O.providers() return {} end
   if not R then for _, k in ipairs(ORT) do O[k] = function() return nil, need_lib end end return O end
 
-  O.version, O.providers = safe(R.version), safe(R.providers)
-  O.configure = safe(function(o) o = options(o, 1) return R.configure(o.log_severity_level or 2, o.log_id or 'XtouchPR', o.use_global_thread_pools and true or false, integer(o.global_intra_op_num_threads or 0, 'global_intra_op_num_threads'), integer(o.global_inter_op_num_threads or 0, 'global_inter_op_num_threads')) end)
+  O.version, O.providers = safe(R.version), safe(function() local l = {} for _, k in ipairs(R.providers()) do if k ~= 'XnnpackExecutionProvider' then l[#l + 1] = k end end return l end)                      -- the library knows XNNPACK too, the original does not
+  O.configure = safe(function(o) table_arg(o, 1) return R.configure(o.log_severity_level or 2, o.log_id or 'XtouchPR', o.use_global_thread_pools and true or false, integer(o.global_intra_op_num_threads or 0, 'global_intra_op_num_threads'), integer(o.global_inter_op_num_threads or 0, 'global_inter_op_num_threads')) end)
   local no_ops = 'custom op: iOS không cho ứng dụng nạp thư viện động'
   function O.load_custom_op_library() return nil, no_ops end
-  local RunOptions, Session, Binding = class(), class(), class() local hidden = setmetatable({}, { __mode = 'k' })
-  O.run_options = safe(function(o) o = options(o, 1) local r = setmetatable({}, RunOptions) hidden[r] = { h = R.run_options() } for k in pairs { tag = 1, log_severity_level = 1, log_verbosity_level = 1 } do if o[k] ~= nil then local ok, e = r[k](r, o[k]) if not ok then fail('%s', e) end end end return r end)
-  for name, k in pairs { tag = 'tag', log_severity_level = 'severity', log_verbosity_level = 'verbosity' } do RunOptions[name] = safe(function(self, v) local s = hidden[self] if v == nil then return s[k] end R.run_set(s.h, k, v) s[k] = v return true end) end
+  -- Objects without data of their own; what belongs to them is in `hidden`. Used after close(): "the onnxruntime.session has been destroyed".
+  local hidden = setmetatable({}, { __mode = 'k' }) local function object(name) local c = {} return c, { __index = c, __name = 'onnxruntime.' .. name, __tostring = function(o) return ('onnxruntime.%s(%p)'):format(name, o) end } end
+  local RunOptions, RUN = object 'run_options' local Session, SESSION = object 'session' local Binding, BINDING = object 'io_binding'
+  local function new(mt, state) local o = N.object(mt) hidden[o] = state return o end local function mine(v, mt) return type(v) == 'userdata' and getmetatable(v) == mt end
+  O.run_options = safe(function(o) o = options(o, 1) local r = new(RUN, { h = R.run_options(), tag = '', severity = -1, verbosity = 0 }) for k in pairs { tag = 1, log_severity_level = 1, log_verbosity_level = 1 } do if o[k] ~= nil then local v, e = r[k](r, o[k]) if v == nil then fail('%s', e) end end end return r end)
+  for name, k in pairs { tag = 'tag', log_severity_level = 'severity', log_verbosity_level = 'verbosity' } do RunOptions[name] = safe(function(self, v) local s = hidden[self] if v ~= nil then R.run_set(s.h, k, v) s[k] = v end return s[k] end) end      -- reads and, with a value, sets
   RunOptions.terminate, RunOptions.reset_terminate = safe(function(self) return R.run_set(hidden[self].h, 'terminate', true) end), safe(function(self) return R.run_set(hidden[self].h, 'terminate', false) end)
 
   local EP = { cpu = 'cpu', cpuexecutionprovider = 'cpu', coreml = 'coreml', coremlexecutionprovider = 'coreml' }
@@ -878,49 +937,48 @@ local function onnx()
     r.deterministic, r.arena, r.pattern = o.deterministic_compute, o.enable_cpu_mem_arena, o.enable_mem_pattern
     if o.graph_optimization_level ~= nil then r.level = LEVELS[o.graph_optimization_level] or fail('graph_optimization_level không hợp lệ') end if o.execution_mode ~= nil then r.parallel = MODES[o.execution_mode] or fail('execution_mode không hợp lệ') end
     for i, d in ipairs(o.free_dimension_overrides or {}) do if d.by ~= 'name' and d.by ~= 'denotation' or type(d.key) ~= 'string' then fail('free_dimension_overrides[%d] không hợp lệ', i) end r.dims[i] = { d.by == 'name', d.key, integer(d.value, 'value') } end
-    local ps = first(o, 'providers', 'provider') if type(ps) == 'string' then ps = { ps } end for i, p in ipairs(ps or {}) do r.providers[i] = EP[tostring(p):lower()] or fail('provider không hỗ trợ: %s', tostring(p)) end r.coreml = coreml_options(o) return r
+    local ps = first(o, 'providers', 'provider') if type(ps) == 'string' then ps = { ps } end for i, p in ipairs(ps or {}) do r.providers[i] = EP[tostring(p):lower()] or fail('unsupported execution provider `%s`', tostring(p)) end r.coreml = coreml_options(o) return r
   end
-  local function finish_job(j, e) if not j then fail('%s', tostring(e)) end local job <close> = j while not job:done() do msleep(4) end local r, why = R.result(job) if r == nil then fail('%s', tostring(why)) end return r end
+  local function finish_job(j, e) if not j then fail('%s', tostring(e)) end local job <close> = j if not job:wait(3) then while not job:done() do msleep(4) end end local r, why = R.result(job) if r == nil then fail('%s', tostring(why)) end return r end
   local function open(path, bytes, o)
     local s = { h = finish_job(R.open(path, bytes, session_options(o))) } for i, k in ipairs { 'input', 'output', 'overridable_initializer' } do local l = R.features(s.h, i - 1) s[k] = l for _, x in ipairs(l) do l[x.name] = x end end
-    local r = setmetatable({}, Session) hidden[r] = s return r
+    return new(SESSION, s)
   end
   O.session = safe(function(p, o) if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then arg(1, 'string expected, got ' .. got(p)) end if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end local ok, r = pcall(open, p, nil, o) if not ok then fail('%s', file_there(p) and tostring(r) or 'model file not found: ' .. p) end return r end)
   O.session_from_bytes = safe(function(b, o) if type(b) ~= 'string' then arg(1, 'string expected, got ' .. got(b)) end if o ~= nil and type(o) ~= 'table' then arg(2, 'expected options table') end return open(nil, b, o) end)
-  local function live(self) local s = hidden[self] if not s or not s.h then fail('session đã đóng') end return s end
+  local function live(self) local s = hidden[self] if not s or not s.h then arg(1, 'the onnxruntime.session has been destroyed') end return s end
   local function copy(v) if type(v) ~= 'table' then return v end local c = {} for k, x in pairs(v) do c[k] = copy(x) end return c end
   for _, k in ipairs { 'input', 'output', 'overridable_initializer' } do
     Session[k .. '_names'] = safe(function(self) local r = {} for i, x in ipairs(live(self)[k]) do r[i] = x.name end return r end) Session[k .. '_count'] = safe(function(self) return #live(self)[k] end)
-    Session[k .. '_info'] = safe(function(self, key) return copy(live(self)[k][key] or fail('không có %s', tostring(key))) end)
+    Session[k .. '_info'] = safe(function(self, key) local l = live(self)[k] if type(key) ~= 'string' and math.type(key) ~= 'integer' and type(key) ~= 'number' then arg(2, 'expected ' .. (k == 'overridable_initializer' and 'overridable initializer' or k) .. ' index or name') end if math.type(key) == 'integer' and (key < 1 or key > #l) then arg(2, 'index out of range') end return copy(l[key] or arg(2, k .. ' name not found')) end)
   end
-  for i, k in ipairs { 'inputs', 'outputs' } do Session['memory_info_for_' .. k] = safe(function(self) local s = live(self) local r = R.memory(s.h, i - 1) for j, x in ipairs(s[i == 1 and 'input' or 'output']) do if r[j] then r[j].name = x.name r[x.name] = r[j] end end return r end) end
+  for i, k in ipairs { 'inputs', 'outputs' } do Session['memory_info_for_' .. k] = safe(function(self) local s = live(self) local r = R.memory(s.h, i - 1) for j, x in ipairs(s[i == 1 and 'input' or 'output']) do if r[j] then r[x.name] = r[j] end end return r end) end
   Session.metadata, Session.end_profiling, Session.profiling_start_time_ns = safe(function(self) return R.metadata(live(self).h) end), safe(function(self) return R.profiling(live(self).h, false) end), safe(function(self) return R.profiling(live(self).h, true) end)
   Session.set_ep_dynamic_options = safe(function(self, o) local l = {} for k, v in pairs(options(o)) do l[#l + 1] = { tostring(k), tostring(v) } end return R.dynamic(live(self).h, l) end)
   function Session:register_custom_op_library() return nil, no_ops end
-  function Session:close() local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end return true end
+  Session.close = safe(function(self) local s = live(self) R.close(s.h) s.h = nil return true end) SESSION.__gc = function(self) local s = hidden[self] if s and s.h then R.close(s.h) s.h = nil end end
 
   -- Giá trị có đúng loại mô hình khai không: ORT không kiểm hết, vài phép đọc thẳng vùng nhớ của giá trị sai loại hoặc rỗng.
   local function fits(v, x, name)
     local k = x.onnx_type if is(v, Opt) then v = v._v end if k == 'optional' then return fits(v, x.element, name) end
     if k == 'tensor' then
       if not is_tensor(v) and not is(v, Str) then fail('đầu vào "%s" cần tensor %s', name, x.data_type) end local ty, n if is(v, Str) then ty, n = 'string', #v._d else ty, n = N.info(v) end
-      if ty ~= x.data_type then fail('đầu vào "%s" cần tensor %s, nhận %s', name, x.data_type, ty) end if x.has_shape and #x.shape == 0 and n ~= 1 then fail('đầu vào "%s" là một số (shape {}), nhận %d phần tử', name, n) end
+      if ty ~= x.data_type then local function T(k) return ({ float32 = 'float' })[k] or k end fail('Unexpected input data type. Actual: (tensor(%s)) , expected: (tensor(%s))', T(ty), T(x.data_type)) end if x.has_shape and #x.shape == 0 and n ~= 1 then fail('đầu vào "%s" là một số (shape {}), nhận %d phần tử', name, n) end
     elseif k == 'sequence' then if not is(v, Seq) then fail('đầu vào "%s" cần onnxruntime.sequence', name) end for i, e in ipairs(v._d) do fits(e, x.element, name .. '[' .. i .. ']') end
     elseif k == 'map' then if not is(v, Map) or v._k ~= x.key_type or v._v ~= x.value.data_type then fail('đầu vào "%s" cần onnxruntime.map("%s", "%s")', name, x.key_type, x.value.data_type) end
     elseif k == 'sparse_tensor' then if not is(v, Sparse) or v._t ~= x.data_type then fail('đầu vào "%s" cần sparse tensor %s', name, x.data_type) end end
   end
   local function feed(s, inputs)
-    if type(inputs) ~= 'table' then fail('inputs phải là bảng') end local list, names = {}, {} for _, k in ipairs { 'input', 'overridable_initializer' } do for _, x in ipairs(s[k]) do names[#names + 1] = x end end
-    for k in pairs(inputs) do if math.type(k) == 'integer' and (k < 1 or k > #names) or type(k) == 'string' and not (s.input[k] or s.overridable_initializer[k]) then fail('mô hình không có đầu vào %s', tostring(k)) end end
+    table_arg(inputs, 2) local list, names = {}, {} for _, k in ipairs { 'input', 'overridable_initializer' } do for _, x in ipairs(s[k]) do names[#names + 1] = x end end
     for i, x in ipairs(names) do
       local v = inputs[x.name] if v == nil then v = inputs[i] end
-      if v == nil or is(v, Opt) and v._v == nil then if i <= #s.input and x.onnx_type ~= 'optional' then fail('thiếu đầu vào "%s"', x.name) end
-      else v = value(v) if N.kind(v) == 0 then v = N.cast(v, nil, true) end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
+      if v == nil or is(v, Opt) and v._v == nil then if i <= #s.input and x.onnx_type ~= 'optional' then fail(#inputs > 0 and 'sequential inputs count does not cover all required model inputs' or 'missing input `%s`', x.name) end
+      else if not known(v) then fail('inputs must contain only onnxruntime values') end v = value(v) if N.kind(v) == 0 then v = N.cast(v, nil, true) end fits(v, x, x.name) list[#list + 1] = { x.name, raw(v, x.name) } end
     end return list
   end
   local function go(s, inputs, names, ro)
-    if ro ~= nil and not is(ro, RunOptions) then fail('run_options phải tạo bằng onnxruntime.run_options()') end local want = {}
-    if names == nil then for i, x in ipairs(s.output) do want[i] = x.name end else if type(names) ~= 'table' or #names == 0 then fail('output_names phải là mảng tên') end for i, n in ipairs(names) do if type(n) ~= 'string' or not s.output[n] then fail('mô hình không có đầu ra %s', tostring(n)) end want[i] = n end end
+    if ro ~= nil and not mine(ro, RUN) then fail('run_options must be onnxruntime.run_options') end local want = {}
+    if names == nil then for i, x in ipairs(s.output) do want[i] = x.name end else if type(names) ~= 'table' then fail('output names must be an array table') end if #names == 0 then fail('At least one output should be requested.') end for i, n in ipairs(names) do if type(n) ~= 'string' or not s.output[n] then fail('Invalid output name: %s', tostring(n)) end want[i] = n end end
     local r, out = finish_job(R.run(s.h, inputs, want, ro and hidden[ro].h)), {} for i, n in ipairs(want) do out[i] = wrap(r[i]) out[n] = out[i] end return out, want
   end
   local function store(to, from, name)                                                          -- ghi kết quả vào tensor có sẵn, trả chính nó
@@ -929,15 +987,15 @@ local function onnx()
   end
   Session.run = safe(function(self, inputs, names, ro) local s = live(self) return (go(s, feed(s, inputs), names, ro)) end)
   Session.run_into = safe(function(self, inputs, outputs, ro)
-    local s = live(self) if type(outputs) ~= 'table' then fail('outputs phải là bảng') end local names = {} for i, x in ipairs(s.output) do local t = outputs[x.name] if t == nil then t = outputs[i] end if t ~= nil then names[#names + 1] = x.name end end if #names == 0 then fail('outputs rỗng hoặc sai tên') end
+    local s = live(self) table_arg(outputs, 3) local names = {} for i, x in ipairs(s.output) do local t = outputs[x.name] if t == nil then t = outputs[i] end if t ~= nil then names[#names + 1] = x.name end end if #names == 0 then fail('outputs rỗng hoặc sai tên') end
     local out = go(s, feed(s, inputs), names, ro) for i, n in ipairs(names) do local k for j, x in ipairs(s.output) do if x.name == n then k = j end end local t = outputs[n] if t == nil then t = outputs[k] end out[i] = store(t, out[n], n) out[n] = out[i] end return out
   end)
-  Session.create_io_binding = safe(function(self) local s = live(self) local b = setmetatable({}, Binding) hidden[b] = { s = s, i = {}, o = {}, r = {} } return b end)
+  Session.create_io_binding = safe(function(self) local s = live(self) return new(BINDING, { s = s, i = {}, o = {}, r = {} }) end)
   Session.run_with_iobinding = safe(function(self, b, ro)
-    local s, x = live(self), is(b, Binding) and hidden[b] or fail('binding phải tạo bằng session:create_io_binding()') if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('chưa bind_output') end
+    local s, x = live(self), mine(b, BINDING) and hidden[b] or arg(2, 'onnxruntime.io_binding expected, got ' .. got(b)) if x.s ~= s then fail('binding thuộc session khác') end local names = {} for i, o in ipairs(x.o) do names[i] = o[1] end if #names == 0 then fail('chưa bind_output') end
     local out = go(s, feed(s, x.i), names, ro) for i, o in ipairs(x.o) do if o[2] then out[i] = store(o[2], out[i], o[1]) out[o[1]] = out[i] end end x.r = out return out
   end)
-  Binding.bind_input = safe(function(self, name, v) local x = hidden[self] if not (x.s.input[name] or x.s.overridable_initializer[name]) then fail('mô hình không có đầu vào %s', tostring(name)) end if v == nil or is(v, Opt) and v._v == nil then fail('bind_input không nhận giá trị rỗng') end x.i[name] = value(v) return true end)
+  Binding.bind_input = safe(function(self, name, v) local x = hidden[self] if not (x.s.input[name] or x.s.overridable_initializer[name]) then fail('Failed to find input name in the mapping: %s', tostring(name)) end if v == nil or is(v, Opt) and v._v == nil then fail('bind_input không nhận giá trị rỗng') end x.i[name] = value(v) return true end)
   Binding.bind_output = safe(function(self, name, spec)                                          -- mode = "device": kết quả vẫn nằm ở bộ nhớ chung, CPU đọc được
     local x = hidden[self] if not x.s.output[name] then fail('mô hình không có đầu ra %s', tostring(name)) end local t if is_tensor(spec) or is(spec, Str) then t = spec elseif type(spec) == 'table' and spec.shape then t = O.tensor(spec.type or spec.data_type or 'float32', spec.shape) or fail('spec không hợp lệ') elseif spec ~= nil and not (type(spec) == 'table' and (spec.mode == 'device' or spec.mode == 'cpu')) then fail('bind_output: spec không hợp lệ') end
     for _, o in ipairs(x.o) do if o[1] == name then o[2] = t return t or true end end x.o[#x.o + 1] = { name, t } return t or true

@@ -1,0 +1,17 @@
+-- onnxruntime 1.24.4 as the original has it: answers of 1.3.8 on the phone, 24 Dec 2026 (sessions, values, messages). Models: tests/ort/models.py.
+local ort, D = require('onnxruntime'), file.currentdir() .. '/onnx/'
+local function eq(a, b, w) if a ~= b then error((w or '') .. ': got ' .. tostring(a) .. ', want ' .. tostring(b), 2) end end
+local function why(f, ...) local ok, a, e = pcall(f, ...) if not ok then return 'raised ' .. tostring(a):gsub('^.-:%d+: ', '') end eq(a, nil, 'an error was due') return e end
+local function text(v) return (tostring(v):gsub('0x%x+', 'PTR')) end
+local s, m = assert(ort.session(D .. 'add.onnx')), assert(ort.session(D .. 'mat.onnx')) local x = ort.tensor('float32', { 1, 2 }, { 1, 2 }) eq(ort.version(), '1.24.4')
+eq(type(s), 'userdata') eq(text(s), 'onnxruntime.session(PTR)') eq(text(s:create_io_binding()), 'onnxruntime.io_binding(PTR)') eq(text(ort.run_options()), 'onnxruntime.run_options(PTR)')
+local i = m:input_info('x') eq(#i.symbolic_shape, 1) eq(i.symbolic_shape[1], 'N') eq(next(s:input_info(1).symbolic_shape), nil) eq(ort.session(D .. 'seq.onnx'):input_info(1).type, nil)
+eq(json.encode(s:memory_info_for_outputs().y), json.encode(s:memory_info_for_outputs()[1])) local c = s:memory_info_for_inputs().x eq(c.name .. c.allocator_type .. c.device_type .. c.mem_type .. c.id .. c.vendor_id .. c.device_mem_type, 'Cpuarenacpudefault000')
+for k, w in pairs { [0] = 'index out of range', [9] = 'index out of range', zz = 'input name not found', [1.5] = 'input name not found' } do eq(why(function() return s:input_info(k) end), "raised bad argument #1 to 'input_info' (" .. w .. ')') end eq(why(function() return s:input_info() end), "raised bad argument #1 to 'input_info' (expected input index or name)")
+eq(why(s.run, s, { x = x }), 'missing input `bias`') eq(why(s.run, s, {}), 'missing input `x`') eq(why(s.run, s, { q = x }), 'missing input `x`') eq(why(s.run, s, { x = x, bias = x }, { 'zz' }), 'Invalid output name: zz') eq(why(s.run, s, { x = x, bias = x }, 'y'), 'output names must be an array table') eq(why(s.run, s, { x = x, bias = x }, {}), 'At least one output should be requested.')
+eq(why(s.run, s, { x = { { 1, 2 } }, bias = x }), 'inputs must contain only onnxruntime values') eq(why(s.run, s, { x = x, bias = x }, nil, 5), 'run_options must be onnxruntime.run_options') eq(why(s.run, s, { x = ort.tensor('int64', { 1, 2 }, { 1, 2 }), bias = x }), 'Unexpected input data type. Actual: (tensor(int64)) , expected: (tensor(float))') eq(why(function() return s:run() end), "raised bad argument #1 to 'run' (table expected, got no value)")
+eq(why(ort.session, '/none.onnx'), 'model file not found: /none.onnx') eq(why(ort.session, D .. 'add.onnx', { providers = { 'xx' } }), 'unsupported execution provider `xx`') eq(why(ort.configure, { log_id = 'a' }), 'onnxruntime.configure must be called before creating any session')
+local r = ort.run_options() eq(r:tag(), '') eq(r:tag 'zz', 'zz') eq(r:tag(), 'zz') eq(r:log_severity_level(), -1) eq(r:log_severity_level(3), 3) eq(r:log_verbosity_level(), 0) for _, n in ipairs(ort.providers()) do assert(n ~= 'XnnpackExecutionProvider') end
+s:close() eq(why(function() return s:run { x, x } end), "raised calling 'run' on bad self (the onnxruntime.session has been destroyed)")
+-- a short run does not wait for a clock
+local v, t0 = ort.tensor('float32', { 2, 3 }, 1), sys.mtime() for _ = 1, 100 do assert(m:run { v }) end assert(sys.mtime() - t0 < 300, 'slow: ' .. sys.mtime() - t0)

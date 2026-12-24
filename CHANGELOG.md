@@ -2,7 +2,18 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.25 (build 24) — 2026-12-24
+
+### Khớp bản gốc
+- `onnxruntime` và `coreml`, đo trên iPhone với bản gốc: `tensor_from_quad`/`tensor_from_quads` nhận `interpolation = "linear"`, `cubic`, `area`, số của OpenCV và mọi kiểu viền; tứ giác được nắn về kích thước thật, xoay nếu dọc, rồi mới thu phóng. Trước đây `paddleocr_onnx` dừng ở lệnh này.
+- `mask_iou` với `compare_size` cắt hai mặt nạ theo khung rồi so hình dạng (dùng để chọn khe captcha); `proto_masks` lấy ngưỡng 0; `decode_dense_detection` giữ phần ngoài ảnh khi `clip_boxes = false`; cắt giữa ảnh lệch một điểm; `add_batch = false` bỏ chiều batch.
+- `ort.session`: mô tả đầu vào/ra, metadata, vùng nhớ, `run_options`, `sequence`, `map`, `optional`, tensor chuỗi và câu báo lỗi theo bản gốc.
+- Chạy một mô hình nhỏ không còn chờ theo nhịp 4 ms.
+
 ## 0.24 (build 23) — 2026-12-24
+
+### Thêm
+- ONNX Runtime 1.24.4 nằm trong ứng dụng (đúng phiên bản của bản gốc, nặng thêm khoảng 9 MB khi tải): `require('onnxruntime').session(…)` mở và chạy mô hình `.onnx`, cả qua CoreML. Trước đây trả `nil`.
 
 ### Khớp bản gốc
 - Hàng đợi `proc_queue_*`: thêm chuỗi rỗng trả số phần tử đang có (trước đây trả 0); giới hạn không phải số nguyên dương được bỏ qua, trước đây là lỗi hoặc làm mất phần tử đầu. Tên rỗng, tên dài hơn 256 byte và tên có byte 0 dùng được.

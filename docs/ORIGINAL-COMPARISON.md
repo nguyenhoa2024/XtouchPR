@@ -377,3 +377,13 @@ About 150 recorded scripts ran again in the installed application; none got wors
 - table.deep_copy copies metatables, with __gc (runs for the copy too) and __mode, and asks __pairs. A copy of json.array_mt is no array any more. Libraries that XtouchPR opens at the first access and tagged values of `plist` keep theirs.
 - clear.keychain(name) answers "ok".
 - ui_element_builtin.text_element_at_position wants whole numbers: centerPoint often ends in .5, so round it first.
+
+# onnxruntime and coreml against the original (24 Dec 2026, about 560 calls; tests/compat/observed_ort.lua, tests/ort/observed.lua)
+- The original contains ONNX Runtime 1.24.4 with the providers CoreML and CPU. Ours is the same version from Microsoft's package; XNNPACK, which that package knows too, is not listed.
+- Quads: the picture is warped (OpenCV, corner to corner) to round(longer side) in both directions, turned left when auto_rotate_tall and height >= 1.5 width, resized to width x height or to content_width x content_height inside it (both must be given). The rest is 0, or the border when border_type names one. letterbox centres, top_left_letterbox does not. pad_color is not asked.
+- mask_iou with compare_size n (or width and height): each mask is cut to its bounds and drawn n x n with floor(i * size / n). Sizes that differ without it are an error.
+- proto_masks counts sums above 0. decode_dense_detection: rows must match the grid; boxes are cut to the picture unless clip_boxes is false.
+- tensor_from_image: center_crop divides towards 0; add_batch = false gives chw/hwc (onnxruntime); coreml knows only the layouts nchw and nhwc.
+- Values: numbers, texts and booleans become tensors without dimensions, whole numbers int64, others double.
+
+Stays different: tables are taken where the original wants a tensor (nms, ctc_greedy_decode, box_points); run_into fills tensors given by place too; tensor_from_image without options works (the original reads a region of size 0); a missing input of a binding is named before the run. The original's process ended while a sparse tensor was read: not compared.

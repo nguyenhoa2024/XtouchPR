@@ -613,26 +613,6 @@ static int tl_from_image(lua_State *L){ lua_settop(L,4);
     }
     return 1;
 }
-static int tl_quad(lua_State *L){                                           /* (ảnh, w, h, lặp mép?, x1,y1 … x4,y4): kéo tứ giác thành ảnh w x h */
-    Img *im=check_img(L,1); lua_Integer w=luaL_checkinteger(L,2), h=luaL_checkinteger(L,3); int rep=lua_toboolean(L,4); double p[8]; for(int i=0;i<8;i++) p[i]=luaL_checknumber(L,5+i);
-    if(!im->rgba) return luaL_error(L,"ảnh đã giải phóng");
-    if(w<1 || h<1 || w>32768 || h>32768 || (uint64_t)w*(uint64_t)h*4>IMG_MAX_BYTES) return luaL_error(L,"kích thước đích không hợp lệ");
-    double d1=p[2]-p[4], d2=p[6]-p[4], e1=p[3]-p[5], e2=p[7]-p[5], s=p[0]-p[2]+p[4]-p[6], t=p[1]-p[3]+p[5]-p[7], det=d1*e2-d2*e1; if(!(fabs(det)>1e-9)) return luaL_error(L,"bốn điểm không tạo thành tứ giác");
-    double g=(s*e2-d2*t)/det, k=(d1*t-s*e1)/det, a=p[2]-p[0]+g*p[2], b=p[6]-p[0]+k*p[6], c=p[3]-p[1]+g*p[3], d=p[7]-p[1]+k*p[7];        /* hình vuông đơn vị -> tứ giác */
-    unsigned char *o=img_create(L,(int)w,(int)h); if(!o) return luaL_error(L,"hết ngân sách bộ nhớ ảnh");
-    if(!im->rgba) return luaL_error(L,"ảnh đã giải phóng");
-    for(lua_Integer y=0;y<h;y++){
-        TSR_TICK(L,y,31);
-        for(lua_Integer x=0;x<w;x++,o+=4){
-            double u=((double)x+.5)/(double)w, v=((double)y+.5)/(double)h, q=g*u+k*v+1, X=(a*u+b*v+p[0])/q-.5, Y=(c*u+d*v+p[1])/q-.5, sum[3]={0,0,0}; o[3]=255;
-            if(!isfinite(X) || !isfinite(Y) || fabs(X)>1e7 || fabs(Y)>1e7){ o[0]=o[1]=o[2]=0; continue; }
-            double x0=floor(X), y0=floor(Y), fx=X-x0, fy=Y-y0;
-            for(int i=0;i<4;i++){ double sx=x0+(i&1), sy=y0+(i>>1), z=((i&1)?fx:1-fx)*((i>>1)?fy:1-fy), rgb[3]; if(rep){ sx=fmin(im->w-1,fmax(0,sx)); sy=fmin(im->h-1,fmax(0,sy)); } else if(sx<0 || sy<0 || sx>=im->w || sy>=im->h) continue; tsr_rgba(im,0,(int64_t)sx,(int64_t)sy,rgb); for(int j=0;j<3;j++) sum[j]+=rgb[j]*z; }
-            for(int j=0;j<3;j++) o[j]=(unsigned char)lrint(fmin(255,sum[j]));
-        }
-    }
-    return 1;
-}
 static int tl_to_image(lua_State *L){                                       /* (tensor [C,H,W] hoặc [H,W,C], {chw,bgr,scale,mean,std,unit,clamp}) */
     Tsr *t=tsr_check(L,1); luaL_checktype(L,2,LUA_TTABLE); if(t->rank!=3) return luaL_error(L,"cần tensor 3 chiều");
     int chw=tsr_opt(L,2,"chw",1)!=0, bgr=tsr_opt(L,2,"bgr",0)!=0, unit=tsr_opt(L,2,"unit",0)!=0, clamp=tsr_opt(L,2,"clamp",1)!=0; double scale=tsr_opt(L,2,"scale",1), mean[3], std[3]; tsr_triple(L,2,"mean",0,mean); tsr_triple(L,2,"std",1,std);
@@ -802,7 +782,7 @@ static void tsr_open(lua_State *L){                                         /* �
     static const luaL_Reg fns[]={{"new",tl_new},{"from",tl_from},{"from_bytes",tl_from_bytes},{"bytes",tl_bytes},{"info",tl_info},{"kind",tl_kind},{"table",tl_table},{"get",tl_get},{"set",tl_set},{"cast",tl_cast},{"copy_into",tl_copy_into},
         {"reshape",tl_reshape},{"transpose",tl_transpose},{"squeeze",tl_squeeze},{"unsqueeze",tl_unsqueeze},{"slice",tl_slice},{"select",tl_select},{"index",tl_index},{"concat",tl_concat},{"binary",tl_binary},{"where",tl_where},{"unary",tl_unary},{"matmul",tl_matmul},{"dot",tl_dot},
         {"reduce",tl_reduce},{"soft",tl_soft},{"sort",tl_sort},{"nms",tl_nms},{"rect_iou",tl_rect_iou},{"corners",tl_corners},{"affine",tl_affine},{"candidates",tl_candidates},{"dense",tl_dense},{"from_image",tl_from_image},{"to_image",tl_to_image},
-        {"masks",tl_masks},{"mask_crop",tl_mask_crop},{"mask_resize",tl_mask_resize},{"mask_iou",tl_mask_iou},{"mask_polygon",tl_mask_polygon},{"proto",tl_proto},{"db",tl_db},{"methods",tl_methods},{"method_table",tl_method_table},{"quad",tl_quad},{"object",tl_object},{"safe",tl_safe},{NULL,NULL}};
+        {"masks",tl_masks},{"mask_crop",tl_mask_crop},{"mask_resize",tl_mask_resize},{"mask_iou",tl_mask_iou},{"mask_polygon",tl_mask_polygon},{"proto",tl_proto},{"db",tl_db},{"methods",tl_methods},{"method_table",tl_method_table},{"object",tl_object},{"safe",tl_safe},{NULL,NULL}};
     for(int k=0;k<2;k++){ if(luaL_newmetatable(L,TSR_MT[k])){ lua_pushcfunction(L,tsr_gc); lua_setfield(L,-2,"__gc"); lua_pushcfunction(L,tsr_tostring); lua_setfield(L,-2,"__tostring"); } lua_pop(L,1); }
     lua_newtable(L); luaL_setfuncs(L,fns,0);
 }

@@ -57,7 +57,7 @@ static int l_ort_configure(lua_State *L){                                   /* (
     int level=(int)luaL_checkinteger(L,1); const char *id=luaL_checkstring(L,2); int pools=lua_toboolean(L,3), a=(int)luaL_checkinteger(L,4), b=(int)luaL_checkinteger(L,5); ort_ready(L);
     /* What is left of the script before (an inference that was told to stop) ends on its own thread a moment later. */
     for(int i=0; !g_ort_mine && atomic_load(&g_ort_live) && i<1000 && !stop_now(); i++){ struct timespec t={0,5000000}; nanosleep(&t,NULL); }
-    if(atomic_load(&g_ort_live)) return luaL_error(L,"đang có session — gọi configure() trước khi tạo session");
+    if(atomic_load(&g_ort_live)) return luaL_error(L,"onnxruntime.configure must be called before creating any session");
     if(level<0 || level>4) return luaL_error(L,"log_severity_level phải trong 0..4");
     g_ort->ReleaseEnv(g_ort_env); g_ort_env=NULL; ort_open_env(L,level,id,pools,a,b); lua_pushboolean(L,1); return 1;
 }
@@ -130,12 +130,12 @@ static void ort_out(lua_State *L, const OrtValue *v, int depth){             /* 
 /* ---------- mô tả ---------- */
 static void ort_info(lua_State *L, const OrtTypeInfo *t, int depth){
     static const char *const K[]={"unknown","tensor","sequence","map","opaque","sparse_tensor","optional"}; enum ONNXType k; if(depth>8) luaL_error(L,"kiểu lồng quá sâu");
-    luaL_checkstack(L,12,NULL); ort_ok(L,g_ort->GetOnnxTypeFromTypeInfo(t,&k)); lua_createtable(L,0,8); int at=lua_gettop(L); lua_pushstring(L,K[k<=ONNX_TYPE_OPTIONAL?k:0]); lua_setfield(L,at,"onnx_type"); lua_pushboolean(L,k==ONNX_TYPE_SPARSETENSOR); lua_setfield(L,at,"is_sparse"); lua_pushstring(L,K[k<=ONNX_TYPE_OPTIONAL?k:0]); lua_setfield(L,at,"type");
+    luaL_checkstack(L,12,NULL); ort_ok(L,g_ort->GetOnnxTypeFromTypeInfo(t,&k)); lua_createtable(L,0,8); int at=lua_gettop(L); lua_pushstring(L,K[k<=ONNX_TYPE_OPTIONAL?k:0]); lua_setfield(L,at,"onnx_type"); lua_pushboolean(L,k==ONNX_TYPE_SPARSETENSOR); lua_setfield(L,at,"is_sparse");
     if(k==ONNX_TYPE_TENSOR || k==ONNX_TYPE_SPARSETENSOR){
         const OrtTensorTypeAndShapeInfo *i=NULL; ort_ok(L,g_ort->CastTypeInfoToTensorInfo(t,&i)); if(!i) return;
         ONNXTensorElementDataType e; size_t r=0; ort_ok(L,g_ort->GetTensorElementType(i,&e)); ort_ok(L,g_ort->GetDimensionsCount(i,&r)); int ty=ort_type(e); lua_pushstring(L,e==ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING?"string":ty>=0?TSR_NAME[ty]:"unknown"); lua_pushvalue(L,-1); lua_setfield(L,at,"data_type"); lua_setfield(L,at,"type");
         int64_t *n=(int64_t*)lua_newuserdatauv(L,sizeof *n*(r+1),0); const char **s=(const char**)lua_newuserdatauv(L,sizeof *s*(r+1),0); ort_ok(L,g_ort->GetDimensions(i,n,r)); ort_ok(L,g_ort->GetSymbolicDimensions(i,s,r));
-        lua_createtable(L,(int)r,0); lua_createtable(L,(int)r,0); for(size_t q=0;q<r;q++){ lua_pushinteger(L,n[q]); lua_rawseti(L,-3,(lua_Integer)q+1); lua_pushstring(L,s[q]?s[q]:""); lua_rawseti(L,-2,(lua_Integer)q+1); }
+        lua_createtable(L,(int)r,0); lua_createtable(L,(int)r,0); for(size_t q=0;q<r;q++){ lua_pushinteger(L,n[q]); lua_rawseti(L,-3,(lua_Integer)q+1); if(s[q] && *s[q]){ lua_pushstring(L,s[q]); lua_rawseti(L,-2,(lua_Integer)q+1); } }                      /* only dimensions that have a name */
         lua_setfield(L,at,"symbolic_shape"); lua_setfield(L,at,"shape");
 #if ORT_API_VERSION >= 24
         lua_pushboolean(L,g_ort->TensorTypeAndShape_HasShape(i));
@@ -180,7 +180,7 @@ static int l_ort_metadata(lua_State *L){
 #undef ORT_META
     int64_t v=0, n=0; ort_ok(L,g_ort->ModelMetadataGetVersion(m,&v)); lua_pushinteger(L,v); lua_setfield(L,at,"version"); lua_newtable(L); int c0=lua_gettop(L); OrtBox *kb=ort_box(L,ort_drop_keys); OrtKeys *q=(OrtKeys*)calloc(1,sizeof *q); if(!q) return luaL_error(L,"hết bộ nhớ"); q->al=al; kb->p=q; ort_ok(L,g_ort->ModelMetadataGetCustomMetadataMapKeys(m,al,&q->k,&n)); q->n=n;
     for(int64_t i=0;i<n;i++){ char *x=NULL; OrtStatus *e=g_ort->ModelMetadataLookupCustomMetadataMap(m,al,q->k[i],&x); if(e) g_ort->ReleaseStatus(e); ort_push_string(L,al,x); lua_setfield(L,c0,q->k[i]); }
-    lua_settop(L,c0); lua_setfield(L,at,"custom"); return 1;
+    lua_settop(L,c0); lua_setfield(L,at,"custom_metadata"); return 1;
 }
 static int l_ort_memory(lua_State *L){                                      /* (phiên, 0 vào · 1 ra) -> mảng mô tả vùng nhớ, theo thứ tự đầu vào/ra */
 #if ORT_API_VERSION >= 23
@@ -189,7 +189,7 @@ static int l_ort_memory(lua_State *L){                                      /* (
     for(size_t i=0;i<n;i++){
         const char *name=""; int id=0; OrtMemType mt=OrtMemTypeDefault; OrtAllocatorType at=OrtInvalidAllocator; OrtMemoryInfoDeviceType d; if(!m[i]){ lua_newtable(L); lua_rawseti(L,-2,(lua_Integer)i+1); continue; }
         ort_ok(L,g_ort->MemoryInfoGetName(m[i],&name)); ort_ok(L,g_ort->MemoryInfoGetId(m[i],&id)); ort_ok(L,g_ort->MemoryInfoGetMemType(m[i],&mt)); ort_ok(L,g_ort->MemoryInfoGetType(m[i],&at)); g_ort->MemoryInfoGetDeviceType(m[i],&d); lua_createtable(L,0,7);
-        lua_pushstring(L,name); lua_setfield(L,-2,"allocator_name"); lua_pushinteger(L,id); lua_setfield(L,-2,"id"); lua_pushinteger(L,mt); lua_setfield(L,-2,"mem_type"); lua_pushinteger(L,at); lua_setfield(L,-2,"allocator_type"); lua_pushinteger(L,d); lua_setfield(L,-2,"device_type");
+        lua_pushstring(L,name); lua_setfield(L,-2,"name"); lua_pushinteger(L,id); lua_setfield(L,-2,"id"); lua_pushstring(L,mt==OrtMemTypeCPUInput?"cpu_input":mt==OrtMemTypeCPUOutput?"cpu_output":"default"); lua_setfield(L,-2,"mem_type"); lua_pushstring(L,at==OrtArenaAllocator?"arena":at==OrtDeviceAllocator?"device":"invalid"); lua_setfield(L,-2,"allocator_type"); lua_pushstring(L,d==OrtMemoryInfoDeviceType_CPU?"cpu":d==OrtMemoryInfoDeviceType_GPU?"gpu":d==OrtMemoryInfoDeviceType_NPU?"npu":"unknown"); lua_setfield(L,-2,"device_type");
         lua_pushinteger(L,g_ort->MemoryInfoGetDeviceMemType(m[i])); lua_setfield(L,-2,"device_mem_type"); lua_pushinteger(L,g_ort->MemoryInfoGetVendorId(m[i])); lua_setfield(L,-2,"vendor_id"); lua_rawseti(L,-2,(lua_Integer)i+1);
     }
     return 1;
