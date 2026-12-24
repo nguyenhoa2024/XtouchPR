@@ -64,9 +64,9 @@ local t0 = sys.tick(); sys.msleep(120); local dt = sys.tick() - t0
 ok('tick/msleep', dt >= 100 and dt < 2000)
 ok('sys.time', sys.time() > 1700000000)
 ok('sys.clock', type(sys.clock()) == 'number')
-local allin = true
-for _ = 1, 200 do local v = sys.rnd(1, 6); if v < 1 or v > 6 then allin = false end end
-ok('sys.rnd', allin)
+local wide = false
+for _ = 1, 200 do local v = sys.rnd(1, 6); if v > 6 then wide = true end end                     -- 0 to 4294967295 whatever the arguments, as in the original
+ok('sys.rnd', wide)
 
 -- JSON
 local jt = json.decode('{"a":1,"b":[true,null,"x"]}')

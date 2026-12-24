@@ -553,64 +553,6 @@ C.cmp=function(_,argv,input,out,err)
   end
   return 1
 end
-C.diff=function(_,argv,input,out,err)
-  local f,a=opts(argv)
-  if #a~=2 then return 2 end
-  local function kind(p) return p~='-' and attr(p,'mode') end
-  if kind(a[1])=='directory' and kind(a[2])=='directory' then                -- folder by folder
-    local given={} for i=2,#argv do if argv[i]:match('^%-.') then given[#given+1]=argv[i] end end local code=0
-    local function names(d) local t,l={},{} for n in lfs.dir(d) do if n~='.' and n~='..' then t[n]=true l[#l+1]=n end end return t,l end
-    local t1,l1=names(a[1]) local t2,l2=names(a[2]) for _,n in ipairs(l2) do if not t1[n] then l1[#l1+1]=n end end table.sort(l1)
-    for _,n in ipairs(l1) do tick()
-      local p1,p2=a[1]:gsub('(.)/+$','%1')..'/'..n,a[2]:gsub('(.)/+$','%1')..'/'..n
-      if not t2[n] or not t1[n] then if not (f.N) then out('Only in '..(t1[n] and a[1] or a[2])..': '..n..'\n') end code=math.max(code,1)
-      elseif kind(p1)=='directory' and kind(p2)=='directory' then if f.r then local w={'diff'} for _,o in ipairs(given) do w[#w+1]=o end w[#w+1],w[#w+2]=p1,p2 code=math.max(code,C.diff(nil,w,'',out,err) or 0) else out('Common subdirectories: '..p1..' and '..p2..'\n') end
-      elseif not kind(p1) or not kind(p2) then for _,p in ipairs{p1,p2} do if not kind(p) then err('diff: '..p..': No such file or directory\n') end end code=2
-      else local w,o={'diff'},{} for _,g in ipairs(given) do w[#w+1]=g end w[#w+1],w[#w+2]=p1,p2 local c=C.diff(nil,w,'',function(z) o[#o+1]=z end,err) or 0 if c>0 and o[1] then if not f.q then out('diff '..table.concat(given,' ')..(given[1] and ' ' or '')..p1..' '..p2..'\n') end out(table.concat(o)) end code=math.max(code,c) end
-    end
-    return code
-  end
-  local data={}
-  if each_input('diff',a,input,err,function(s) data[#data+1]=s end)~=0 then return 2 end
-  if data[1]==data[2] then return 0 end
-  if f.q then out('Files '..a[1]..' and '..a[2]..' differ\n') return 1 end
-  local x,y=lines(data[1]),lines(data[2])
-  local first,lastx,lasty=1,#x,#y
-  local function same(i,j)
-    return x[i]==y[j] and (i<#x or data[1]:sub(-1)=='\n')==(j<#y or data[2]:sub(-1)=='\n')
-  end
-  while first<=lastx and first<=lasty and same(first,first) do first=first+1 end
-  while lastx>=first and lasty>=first and same(lastx,lasty) do lastx,lasty=lastx-1,lasty-1 end
-  local function emit(t,k,from,to,prefix)
-    for j=from,to do
-      if j%512==1 then tick() end
-      out(prefix..t[j]..'\n')
-      if j==#t and data[k]:sub(-1)~='\n' then out('\\ No newline at end of file\n') end
-    end
-  end
-  if f.u then
-    local start=math.max(1,first-3)
-    local function range(n)
-      local count=n-start+1
-      if count==0 then return (start-1)..',0' end
-      return start..(count==1 and '' or ','..count)
-    end
-    local stop=math.min(#x,lastx+3)
-    out('--- '..a[1]..'\n+++ '..a[2]..'\n@@ -'..range(stop)..' +'..range(math.min(#y,lasty+3))..' @@\n')
-    emit(x,1,start,first-1,' ')
-    emit(x,1,first,lastx,'-')
-    emit(y,2,first,lasty,'+')
-    emit(x,1,lastx+1,stop,' ')
-  else
-    local function range(n) return n<=first and tostring(n) or first..','..n end
-    local op=first>lastx and 'a' or first>lasty and 'd' or 'c'
-    out(range(lastx)..op..range(lasty)..'\n')
-    emit(x,1,first,lastx,'< ')
-    if op=='c' then out('---\n') end
-    emit(y,2,first,lasty,'> ')
-  end
-  return 1
-end
 C.du=function(_,argv,_,out,err)
   local f,a=opts(argv,{d=true})
   local code=0
@@ -937,7 +879,7 @@ C.xargs = function(st, argv, input, out, err)                            -- -n -
 end
 -- std_more.lua: loaded when one of these is called first. They take a pipeline's Reader as it is.
 for name in ([[
-  gzip gunzip rev fold find date od head tail sort hexdump tar ls mkdir rmdir rm cp mv ln touch chmod chown unzip zip arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
+  gzip gunzip rev fold find date od head tail sort hexdump tar ls mkdir rmdir rm cp mv ln touch chmod chown unzip zip arch b2sum base32 basenc chflags chgrp chroot clear compress csplit dd diff diff3 dir dircolors dmesg expand factor fmt funzip getconf getent getopt groups halt hostid hostinfo join jot last link locate
   logname lzcat lzma machine md5sum memory_pressure mkfifo mknod nproc numfmt openssl pagesize pathchk pinky pr printenv ptx renice reset run-parts savelog sdiff sha1sum sha224sum sha256sum sha384sum
   sha512sum shred shuf shutdown stdbuf stty sum sw_vers taskpolicy tempfile tput truncate tsort tty umask uncompress unexpand unlink unlzma unxz updatedb users vdir w wait4path who xattr xz xzcat
   zcat zcmp zdiff zegrep zfgrep zforce zgrep zipinfo zless zmore znew ps uptime sysctl uname]]):gmatch('%S+') do

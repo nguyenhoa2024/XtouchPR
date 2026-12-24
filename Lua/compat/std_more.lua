@@ -2572,6 +2572,85 @@ do  -- diff3, sdiff
     return t
   end
   local function show(s) if s:sub(-1)=='\0' then return s:sub(1,-2) end return s..'\n' end
+  -- diff: what `hunks` finds, as GNU diff prints it: normal, unified (-u, -U n), context (-c, -C n), folders (-r, -N)
+  def('diff','qrNsaiwbBuU:cC:L:y','brief=q recursive=r new-file=N report-identical-files=s text=a ignore-case=i ignore-all-space=w ignore-space-change=b ignore-blank-lines=B unified::=U context::=C label:=L side-by-side=y strip-trailing-cr expand-tabs minimal speed-large-files color::',function(x,f,a,list)
+    if #a<2 then hintless(x,a[1] and "missing operand after "..q(a[1]) or "missing operand after 'diff'") end if a[3] then hintless(x,"extra operand "..q(a[3])) end
+    if f.y then local v={'sdiff'} for i=2,#x.argv do local o=x.argv[i] if o~='-y' and o~='--side-by-side' then v[#v+1]=o end end x.flush() return C.sdiff(x.st,v,x.input,x.out,x.raw) end
+    local width=f.U==true and 3 or tointeger(tonumber(f.U)) or f.u and 3 local context=f.C==true and 3 or tointeger(tonumber(f.C)) or f.c and 3
+    for _,k in ipairs{'U','C'} do if f[k] and f[k]~=true and not tointeger(tonumber(f[k])) then hintless(x,"invalid context length '"..f[k].."'") end end
+    local labels={} for _,o in ipairs(list) do if o[1]=='L' then labels[#labels+1]=o[2] end end
+    local options={} for i=2,#x.argv do local o=x.argv[i] if o=='--' then break end if o~=a[1] and o~=a[2] then options[#options+1]=o end end      -- the line above each pair of files in a folder shows them
+    local function kind(p) return p~='-' and attr(p,'mode') end
+    local function key(l)
+      if f['strip-trailing-cr'] then l=l:gsub('\r$','') end if f.i then l=l:lower() end if f.w then l=l:gsub('%s+','') elseif f.b then l=l:gsub('%s+$',''):gsub('%s+',' ') end return l
+    end
+    local function split(s) local t={} for l in s:gmatch('([^\n]*)\n') do t[#t+1]=l end local rest=s:match('[^\n]+$') if rest then t[#t+1]=rest end return t,rest~=nil end
+    local function stamp(p,label) if label then return label end
+      local ns=N.mtime_ns(p) if p=='-' or not ns then ns=os.time()*1000000000 end return p..'\t'..os.date('%Y-%m-%d %H:%M:%S',ns//1000000000)..('.%09d '):format(ns%1000000000)..os.date('%z',ns//1000000000) end
+    local function files(p1,p2,head)                                      -- 0 = equal, 1 = different, 2 = trouble
+      local s1,e1 if p1 then s1,e1=slurp(x,p1) else s1='' end local s2,e2 if p2 then s2,e2=slurp(x,p2) else s2='' end
+      if not s1 or not s2 then if not s1 then x.err(p1..': '..e1,2) end if not s2 then x.err(p2..': '..e2,2) end return 2 end
+      local n1,n2=p1 or head[1],p2 or head[2]
+      if s1==s2 then if f.s then x.out('Files '..n1..' and '..n2..' are identical\n') end return 0 end
+      if not f.a and (s1:sub(1,4096):find('\0',1,true) or s2:sub(1,4096):find('\0',1,true)) then x.out((f.q and 'Files ' or 'Binary files ')..n1..' and '..n2..' differ\n') return 1 end
+      local A,open1=split(s1) local B,open2=split(s2) local ka,kb={},{} for i,l in ipairs(A) do ka[i]=key(l) end for i,l in ipairs(B) do kb[i]=key(l) end
+      if not f.w and not f.b then if open1 then ka[#A]=ka[#A]..'\n' end if open2 then kb[#B]=kb[#B]..'\n' end end      -- a last line without its line break equals only another one
+      local t=hunks(ka,kb)
+      if f.B then local keep={} for _,h in ipairs(t) do local solid for i=h[1],h[2] do solid=solid or A[i]~='' end for i=h[3],h[4] do solid=solid or B[i]~='' end if solid then keep[#keep+1]=h end end t=keep end
+      if not t[1] then if f.s then x.out('Files '..n1..' and '..n2..' are identical\n') end return 0 end
+      if f.q then x.out('Files '..n1..' and '..n2..' differ\n') return 1 end
+      if head and head.line then x.out(head.line..'\n') end
+      local function line(mark,T,i,last) x.out(mark..T[i]..'\n') if i==#T and last then x.out('\\ No newline at end of file\n') end end
+      local around=width or context
+      if not around then
+        local function range(u,v) return v<=u and tostring(v) or u..','..v end
+        for _,h in ipairs(t) do tick()
+          local op=h[2]<h[1] and 'a' or h[4]<h[3] and 'd' or 'c' x.out(range(h[1],h[2])..op..range(h[3],h[4])..'\n')
+          for i=h[1],h[2] do line('< ',A,i,open1) end if op=='c' then x.out('---\n') end for i=h[3],h[4] do line('> ',B,i,open2) end
+        end
+        return 1
+      end
+      x.out((width and '--- ' or '*** ')..stamp(n1,labels[1])..'\n'..(width and '+++ ' or '--- ')..stamp(n2,labels[2])..'\n')
+      local i=1
+      while t[i] do tick()
+        local j=i while t[j+1] and t[j+1][1]-t[j][2]-1<=2*around do j=j+1 end                       -- changes that share their surroundings
+        local a1,a2=math.max(1,t[i][1]-around),math.min(#A,t[j][2]+around) local b1,b2=math.max(1,t[i][3]-around),math.min(#B,t[j][4]+around)
+        if width then
+          local function range(u,v) return v<u and v..',0' or v==u and tostring(v) or u..','..v-u+1 end
+          x.out('@@ -'..range(a1,a2)..' +'..range(b1,b2)..' @@\n') local at=a1
+          for k=i,j do local h=t[k] for l=at,h[1]-1 do line(' ',A,l,open1) end for l=h[1],h[2] do line('-',A,l,open1) end for l=h[3],h[4] do line('+',B,l,open2) end at=h[2]+1 end
+          for l=at,a2 do line(' ',A,l,open1) end
+        else
+          local function range(u,v) return v<=u and tostring(v) or u..','..v end local function side(T,last,c,from,to,mark)
+            local any for k=i,j do any=any or t[k][c+1]>=t[k][c] end if not any then return end local at=from
+            for k=i,j do local h=t[k] for l=at,h[c]-1 do line('  ',T,l,last) end local m=h[1]<=h[2] and h[3]<=h[4] and '! ' or mark for l=h[c],h[c+1] do line(m,T,l,last) end at=h[c+1]+1 end
+            for l=at,to do line('  ',T,l,last) end
+          end
+          x.out('***************\n*** '..range(a1,a2)..' ****\n') side(A,open1,1,a1,a2,'- ') x.out('--- '..range(b1,b2)..' ----\n') side(B,open2,3,b1,b2,'+ ')
+        end
+        i=j+1
+      end
+      return 1
+    end
+    local function folders(d1,d2)
+      local code,t1,t2,l=0,{},{},{} for k,d in ipairs{d1,d2} do local have=k==1 and t1 or t2 for n in lfs.dir(d) do if n~='.' and n~='..' then have[n]=true if k==1 or not t1[n] then l[#l+1]=n end end end end table.sort(l)
+      local b1,b2=d1:gsub('(.)/+$','%1')..'/',d2:gsub('(.)/+$','%1')..'/'
+      for _,n in ipairs(l) do tick()
+        local p1,p2=t1[n] and b1..n,t2[n] and b2..n local k1,k2=p1 and kind(p1),p2 and kind(p2) local c=0
+        if not (p1 and p2) and not f.N then x.out('Only in '..(p1 and d1 or d2)..': '..n..'\n') c=1
+        elseif k1=='directory' and k2=='directory' then if f.r then c=folders(p1,p2) else x.out('Common subdirectories: '..p1..' and '..p2..'\n') end
+        elseif k1=='directory' or k2=='directory' then
+          if p1 and p2 then local function word(k) return k=='directory' and 'a directory' or 'a regular file' end x.out('File '..p1..' is '..word(k1)..' while file '..p2..' is '..word(k2)..'\n') c=1 end
+        else c=files(p1,p2,{b1..n,b2..n,line='diff '..concat(options,' ')..(options[1] and ' ' or '')..b1..n..' '..b2..n}) end
+        code=math.max(code,c)
+      end
+      return code
+    end
+    local p1,p2=a[1],a[2] local k1,k2=kind(p1),kind(p2)
+    if k1=='directory' and k2=='directory' then return folders(p1,p2) end
+    if k1=='directory' and p2~='-' then p1=p1:gsub('(.)/+$','%1')..'/'..p2:match('[^/]*$') elseif k2=='directory' and p1~='-' then p2=p2:gsub('(.)/+$','%1')..'/'..p1:match('[^/]*$') end
+    return files(p1,p2)
+  end,2)
   def('diff3','AeExX3mTiaL:','show-all=A ed=e show-overlap=E easy-only=3 merge=m text=a label:=L initial-tab=T strip-trailing-cr overlap-only=x',function(x,f,a,list)
     operands(x,a,3,3)
     if a[1]=='-' and a[2]=='-' or a[3]=='-' and (a[1]=='-' or a[2]=='-') then die("'-' specified for more than one input file",2) end

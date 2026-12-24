@@ -298,7 +298,7 @@ function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f
 local function strict(fn, v, n) if type(v) ~= 'string' then return named(1, 'bundle_id', fn, 'string', v, n) end return v end
 function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
 function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
-function I.getAppName(...) return app.localized_name(cstr('getAppName', ..., select('#', ...))) end
+function I.getAppName(...) return app.localized_name(cstr('app.localized_name', ..., select('#', ...))) end
 function I.getInstalledApps() return app.bundles() end
 function I.getUserApp()                                                      -- documented: identifiers of the applications the user installed
   local all, e = app.bundles() if not all then return nil, e end local o = {}
@@ -314,7 +314,7 @@ end
 I.getProccess = I.getProcess
 function I.changeSpeed(...) return use('changeSpeed', app, 'set_speed_add')(...) end
 function I.fakeGPS(...) return use('fakeGPS', M.gps, 'fake')(...) end
-function I.bypass_jetsam() return nil, 'bypass_jetsam: refused, the memory limit of the system stays in force' end
+function I.bypass_jetsam(...) local pid = ... pid = cnum('bypass_jetsam', pid, select('#', ...)) if P.no_limit and P.no_limit(math.tointeger(pid) or 0) then return true end return false, 'bypass_jetsam: the system keeps the limit of this process' end      -- (process): iOS ends it no more for the memory it uses
 -- The original itself no longer has these.
 function I.memoryRead() error('app.mem_read has been removed for policy reasons', 0) end
 function I.memorySearch() error('app.mem_find has been removed for policy reasons', 0) end
@@ -328,7 +328,7 @@ I.setWifiEnable, I.setBTEnable, I.setCellularDataEnable, I.setVPNEnable = switch
 function I.setAirplaneMode(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setAirplaneMode', device, on and 'airplane_mode_on' or 'airplane_mode_off', on and 'turn_on_airplane' or 'turn_off_airplane')()) end
 function I.setRotationLockEnable(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setRotationLockEnable', device, on and 'lock_orien' or 'unlock_orien')()) end
 function I.setDeviceOrient(...) local o = ... return quiet(use('setDeviceOrient', app, 'set_orien')(floor(num(1, o, select('#', ...))))) end
-function I.connectToWifi(...) local s, p = ... local n = select('#', ...) s, p = str(1, s, n), optstr(2, p, n) return quiet(device.join_wifi(s, p)) end
+function I.connectToWifi(...) local s, p = ... local n = select('#', ...) if type(s) ~= 'string' then named(1, 'SSID non-empty', 'device.join_wifi_safe', 'string', s, n) end return quiet(device.join_wifi(s, optstr(2, p, n))) end
 function I.getBacklightLevel() return device.brightness() end
 function I.setBacklightLevel(...) return quiet(device.set_brightness(math.max(0, math.min(1, cnum('setBacklightLevel', ..., select('#', ...)))))) end
 function I.setVolumeLevel(...) return quiet(device.set_volume(cnum('setVolumeLevel', ..., select('#', ...)))) end

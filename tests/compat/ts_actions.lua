@@ -123,7 +123,8 @@ told() screen.ocr_text = function(l, t, rr, bb, o) note(l, t, rr, bb, table.conc
 eq(ocrText(10, 20, 30, 40, 0, '0123'), 'ab') eq(told(), '10 20 30 40 en-US 0123') local all = ocrText(10, 20, 30, 40, 1, true) eq(all.text .. all.info[1].x .. all.info[1].y .. all.info[1].c, 'ab2350.00') eq(told(), '10 20 30 40 zh-Hans+en-US nil')
 
 -- refused, and nothing to do
-r, e = bypass_jetsam() assert(r == nil and type(e) == 'string') r, e = cloudOcrText() assert(r == nil and type(e) == 'string') assert(not pcall(changeSpeed, 2))      -- removed in the original too eq(select('#', showFloatButton(true)), 0) eq(select('#', luaExitIfCall(true)), 0)
+assert(not pcall(bypass_jetsam)) assert(not pcall(bypass_jetsam, 'x')) r, e = bypass_jetsam(sys.getpid()) assert(r == false and type(e) == 'string')      -- true on iOS
+ r, e = cloudOcrText() assert(r == nil and type(e) == 'string') assert(not pcall(changeSpeed, 2))      -- removed in the original too eq(select('#', showFloatButton(true)), 0) eq(select('#', luaExitIfCall(true)), 0)
 eq(checkTable { pages = {} } ~= false, true)
 sys.msleep = sleep
 -- a script may call its own globals like our modules
