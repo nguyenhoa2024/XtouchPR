@@ -1903,6 +1903,10 @@ static int l_sys_chown(lua_State *L){                                    /* foll
     if(chown(path,uid,gid)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     lua_pushboolean(L,1); return 1;
 }
+static int l_sys_chmod(lua_State *L){                                    /* follows links, as chmod(2) */
+    if(chmod(luaL_checkstring(L,1),(mode_t)luaL_checkinteger(L,2))!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
 static int l_sys_lchown(lua_State *L){
 #ifndef _WIN32
     const char *path=luaL_checkstring(L,1);
@@ -2846,9 +2850,20 @@ static int l_file_list(lua_State *L){
         if(stat(path,&st)!=0 || !S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"file.list: không phải thư mục"); return 2; }
         const char *at, *end, *name; MocEntry m; int bad = tree_read(L, path, 0, &at, &end);
         if(bad){ if(stop_now()) return stop_error(L); lua_pushnil(L); lua_pushstring(L, bad == E2BIG || bad == ENOMEM ? "file.list: quá nhiều mục, quá sâu hoặc hết bộ nhớ" : "file.list: có thư mục con không đọc được"); return 2; }
-        size_t np = strlen(path); const char *sep = np && path[np-1] == '/' ? "" : "/"; lua_Integer n = 0;
-        for(lua_newtable(L); (name = tree_next(&at, end, &m)); ){ lua_pushfstring(L, "%s%s%s", path, sep, name); lua_seti(L, -2, ++n); }
-        return 1;
+        /* A folder comes after what is in it and the folder itself last, as in the original: scripts delete the items in this order. */
+        size_t np = strlen(path), room = 64, depth = 0; while(np > 1 && path[np-1] == '/') np--;
+        const char *sep = np == 1 && *path == '/' ? "" : "/"; lua_Integer n = 0;
+        lua_pushlstring(L, path, np); const char *top = lua_tostring(L, -1); const char **open_ = (const char**)lua_newuserdatauv(L, room * sizeof *open_, 0); lua_newtable(L);
+        #define OUT(x) (lua_pushfstring(L, "%s%s%s", top, sep, (x)), lua_rawseti(L, -2, ++n))
+        while((name = tree_next(&at, end, &m))){
+            for(size_t k; depth && (strncmp(open_[depth-1], name, k = strlen(open_[depth-1])) || name[k] != '/'); depth--) OUT(open_[depth-1]);
+            if(!S_ISDIR(m.mode)){ OUT(name); continue; }
+            if(depth == room){ const char **more = (const char**)lua_newuserdatauv(L, 2 * room * sizeof *more, 0); memcpy(more, open_, room * sizeof *more); open_ = more; room *= 2; lua_replace(L, -3); }
+            open_[depth++] = name;
+        }
+        while(depth) { depth--; OUT(open_[depth]); }
+        #undef OUT
+        lua_pushvalue(L, -3); lua_rawseti(L, -2, ++n); return 1;
     }
     DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     struct dirent *e; int bad = 0;
@@ -6535,6 +6550,31 @@ static void zip_folders(char *path, size_t from, int64_t when){
     }
     for(int k = n-2; k >= 0; k--){ char c = path[made[k]]; struct utimbuf t = { (time_t)when, (time_t)when }; path[made[k]] = 0; (void)utime(path,&t); path[made[k]] = c; }
 }
+/* Names inside an archive as UTF-8 (observed 24 Dec 2026, and as SSZipArchive documents it): written on DOS without the mark for UTF-8 = code page 437; bytes that are no UTF-8 are guessed by the
+   system (Chinese archives: GBK), and spelled in hexadecimal when it has no idea. Before that such files were left out without a word. */
+extern char *moc_host_guess_text(const char *bytes, size_t n) __attribute__((weak));       /* iOS/CompatSystem.c: free(), NULL = no idea */
+static const unsigned short CP437[128] = {
+    0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,
+    0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,
+    0x2514,0x2534,0x252C,0x251C,0x2500,0x253C,0x255E,0x255F,0x255A,0x2554,0x2569,0x2566,0x2560,0x2550,0x256C,0x2567,0x2568,0x2564,0x2565,0x2559,0x2558,0x2552,0x2553,0x256B,0x256A,0x2518,0x250C,0x2588,0x2584,0x258C,0x2590,0x2580,
+    0x3B1,0xDF,0x393,0x3C0,0x3A3,0x3C3,0xB5,0x3C4,0x3A6,0x398,0x3A9,0x3B4,0x221E,0x3C6,0x3B5,0x2229,0x2261,0xB1,0x2265,0x2264,0x2320,0x2321,0xF7,0x2248,0xB0,0x2219,0xB7,0x221A,0x207F,0xB2,0x25A0,0xA0};
+static int is_utf8(const unsigned char *s){
+    while(*s){
+        int n = *s < 0x80 ? 0 : *s >= 0xC2 && *s < 0xE0 ? 1 : (*s & 0xF0) == 0xE0 ? 2 : *s >= 0xF0 && *s < 0xF5 ? 3 : -1; if(n < 0) return 0;
+        if((*s == 0xE0 && s[1] < 0xA0) || (*s == 0xED && s[1] > 0x9F) || (*s == 0xF0 && s[1] < 0x90) || (*s == 0xF4 && s[1] > 0x8F)) return 0;
+        for(s++; n; n--, s++) if((*s & 0xC0) != 0x80) return 0;
+    }
+    return 1;
+}
+static void zip_item_name(const MocZipItem *it, char *out){                             /* out: 65536 bytes */
+    const unsigned char *s = (const unsigned char*)it->name; size_t n = 0, room = 65535; char *guess = NULL;
+    if(it->dos){
+        for(; *s && n + 3 <= room; s++){ unsigned c = *s < 0x80 ? *s : CP437[*s - 0x80]; if(c < 0x80) out[n++] = (char)c; else if(c < 0x800){ out[n++] = (char)(0xC0 | c >> 6); out[n++] = (char)(0x80 | (c & 63)); } else { out[n++] = (char)(0xE0 | c >> 12); out[n++] = (char)(0x80 | (c >> 6 & 63)); out[n++] = (char)(0x80 | (c & 63)); } }
+        out[n] = 0; return;
+    }
+    if(is_utf8(s) || (moc_host_guess_text && (guess = moc_host_guess_text(it->name, strlen(it->name))))){ const char *p = guess ? guess : it->name; n = strlen(p); if(n > room) n = room; memcpy(out,p,n); out[n] = 0; free(guess); return; }
+    for(; *s && n + 2 <= room; s++) n += (size_t)snprintf(out + n, 3, "%02x", *s);
+}
 static int zip_said(lua_State *L, const char *domain, int code, const char *text){
     lua_pushboolean(L,0); lua_pushfstring(L,"Error Domain=%s Code=%d \"%s\" UserInfo={NSLocalizedDescription=%s}", domain, code, text, text); return 2;
 }
@@ -6552,8 +6592,7 @@ static int l_zip_unpack(lua_State *L){
     for(int i=0; i<n && !rc; i++){
         MocZipItem it; if(stop_now()){ free(dated); return stop_error(L); }
         if(moc_host_zip_item(z->h,i,&it)){ rc = 2; break; }
-        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
-        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        zip_item_name(&it,name); size_t ln = strlen(name); for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
         if(!strncmp(name,"__MACOSX/",9)) continue;
         int folder = ln && name[ln-1]=='/';
         zip_real_name(name); ln = strlen(name); while(ln && name[ln-1]=='/') name[--ln] = 0;
@@ -6568,7 +6607,7 @@ static int l_zip_unpack(lua_State *L){
         if(it.link){
             size_t have = 0; int got; while(have < ZIP_PIECE-1 && (got = moc_host_zip_item_read(z->h,buf+have,(int)(ZIP_PIECE-1-have))) > 0) have += (size_t)got;
             buf[have] = 0; int wrong = moc_host_zip_item_close(z->h); struct stat s;
-            if(wrong) rc = 3; else { if(!lstat(full,&s) && !S_ISDIR(s.st_mode)) (void)unlink(full); (void)symlink(buf,full); }
+            if(wrong) rc = 3; else { if(!lstat(full,&s)) (void)moc_fs_remove(full,0,NULL); (void)symlink(buf,full); }      /* also a folder makes room */
             continue;
         }
         int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
@@ -6577,22 +6616,22 @@ static int l_zip_unpack(lua_State *L){
             if(stop_now()){ close(fd); free(dated); return stop_error(L); }
             for(int done=0; done<got; ){ ssize_t w = write(fd,buf+done,(size_t)(got-done)); if(w<0 && errno==EINTR) continue; if(w<=0){ full_disk = 1; break; } done += (int)w; }
         }
-        if(fd >= 0){ if(close(fd)) full_disk = 1; struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }
+        if(fd >= 0 && close(fd)) full_disk = 1;
+        { struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }
         int wrong = moc_host_zip_item_close(z->h);
         if(full_disk) rc = 5; else if(fd >= 0 && (got < 0 || wrong)) rc = got < 0 && !wrong ? 4 : 3;
     }
     if(!rc) for(int k=0; k<count; k++){
         MocZipItem it; if(moc_host_zip_item(z->h,dated[k],&it)) break;
-        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
-        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
-        zip_real_name(name); struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t);
+        zip_item_name(&it,name); for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        zip_real_name(name); { size_t ln = strlen(name); while(ln && name[ln-1]=='/') name[--ln] = 0; } struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t);
     }
     free(dated);
     if(rc==2) return zip_said(L,"SSZipArchiveErrorDomain",-2,"failed to open file in zip file");
     if(rc==3) return zip_said(L,"SSZipArchiveErrorDomain",-3,"crc check failed for file");
     if(rc==4) return zip_said(L,"SSZipArchiveErrorDomain",-4,"failed to read data in zip file");
     if(rc==5) return zip_said(L,"SSZipArchiveErrorDomain",-5,"failed to write file (check your free space)");
-    full[base] = 0; { char at[1024]; struct stat s; if(!stat(full,&s) && S_ISDIR(s.st_mode)) { (void)moc_fs_attr(full, MOC_TREE_MODE, 0755, 0, 0, at); (void)moc_fs_attr(full, MOC_TREE_OWNER, 0, 501, 501, at); } }
+    full[base] = 0; { char at[1024], real[PATH_MAX]; if(realpath(full,real)) { (void)moc_fs_attr(real, MOC_TREE_MODE, 0755, 0, 0, at); (void)moc_fs_attr(real, MOC_TREE_OWNER, 0, 501, 501, at); } }      /* what is there, also a file or behind a link */
     lua_pushboolean(L,1); return 1;
 }
 /* zip:item(i) -> name, size, st_mode (0 = not told), date. zip:each(i, f): f gets the data in pieces, false from f ends it -> true, or nil and "crc" or "data". For the shell's unzip. */
@@ -7232,6 +7271,12 @@ static int tree_done(lua_State *L, int e, const char *at){
     lua_pushboolean(L,0); lua_pushstring(L,strerror(e)); lua_pushinteger(L,e); lua_pushstring(L,at ? at : ""); return 4;
 }
 static int l_hb_tree_remove(lua_State *L){ char at[1024]; return tree_done(L, moc_fs_remove(path_arg(L,1), lua_toboolean(L,2), at), at); }
+/* kinds(a, b) -> what a is, what b is ("file", "directory", "link", "other", nil = nothing there), whether they are the same file: all file.copy and file.move have to know */
+static void push_kind(lua_State *L, int there, const struct stat *s){ if(!there) lua_pushnil(L); else lua_pushstring(L, S_ISREG(s->st_mode) ? "file" : S_ISDIR(s->st_mode) ? "directory" : S_ISLNK(s->st_mode) ? "link" : "other"); }
+static int l_hb_kinds(lua_State *L){
+    struct stat a, b; int x = !lstat(path_arg(L,1),&a), y = !lstat(path_arg(L,2),&b);
+    push_kind(L,x,&a); push_kind(L,y,&b); lua_pushboolean(L, x && y && a.st_dev == b.st_dev && a.st_ino == b.st_ino); return 3;
+}
 static int l_hb_tree_copy(lua_State *L){ return tree_done(L, moc_fs_copy(path_arg(L,1), path_arg(L,2), 0), NULL); }
 static int l_hb_tree_attr(lua_State *L){
     char at[1024]; int what = (lua_isnoneornil(L,2) ? 0 : MOC_TREE_MODE) | (lua_isnoneornil(L,3) ? 0 : MOC_TREE_OWNER);
@@ -7525,7 +7570,7 @@ void moc_auto_warm(void){
     lua_close(L);
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
-    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
+    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"kinds",l_hb_kinds},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
@@ -7927,7 +7972,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
-        {"stat",l_sys_stat},{"lstat",l_sys_lstat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"chown",l_sys_chown},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
+        {"stat",l_sys_stat},{"lstat",l_sys_lstat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"chown",l_sys_chown},{"chmod",l_sys_chmod},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
 #endif
         {NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},

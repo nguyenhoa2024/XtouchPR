@@ -31,7 +31,7 @@ for _, f in ipairs { 'reads', 'size', 'get_lines', 'line_count', 'md5', 'sha1', 
   local r = table.pack(file[f](none)) eq(r.n, 2, f) eq(r[1], nil, f) eq(r[2], gone, f) r = table.pack(file[f](none .. '\0x')) eq(r[1], nil, f .. ' NUL')
   if f ~= 'list' then r = table.pack(file[f](dir)) eq(r.n, 2, f) eq(r[1], nil, f) eq(r[2], 'Not a file', f) end end
 eq(select(2, file.list(p)), 'Not a directory', 'list') eq(#file.list(dir), 2, 'list') eq(file.exists(p), 'file', 'exists') eq(file.exists(dir), 'directory', 'exists') eq(file.exists(none), false, 'exists') eq(select(2, file.exists(none)), gone, 'exists') eq(file.is_deletable(p), true, 'is_deletable') eq(file.is_deletable('/'), false, 'is_deletable')
-eq(file.reads('/dev/null'), '', 'device') local ok, e = pcall(file.reads) eq(ok, false, 'no argument') assert(e:find("bad argument #1(file_name) to 'file.reads' (string expected, got no value)", 1, true), e) eq(select('#', file.exists(p, 1, 2)), 1, 'more arguments')
+eq(select(2, file.reads('/dev/null')), 'Not a file', 'device') local ok, e = pcall(file.reads) eq(ok, false, 'no argument') assert(e:find("bad argument #1(file_name) to 'file.reads' (string expected, got no value)", 1, true), e) eq(select('#', file.exists(p, 1, 2)), 1, 'more arguments')
 -- ---------- text ----------
 eq(('a b/ạ?%~'):encode_uri(), 'a%20b/%E1%BA%A1?%25~', 'encode_uri') eq(('a b/ạ?%~\0'):encode_uri_component(), 'a%20b%2F%E1%BA%A1%3F%25~%00', 'encode_uri_component')
 eq(sys.version(), sys.version(), 'version') eq(select('#', sys.version()), 1, 'one result') eq(select('#', device.type()), 1, 'one result') eq(select('#', screen.scale_factor()), 1, 'one result')

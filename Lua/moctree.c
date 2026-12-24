@@ -24,7 +24,7 @@ enum { BLOCK = 1 << 20 };
 #define FOLDER (O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
 
 /* A walk keeps one folder open, however deep it is: the names of a folder are read at once, and going up is checked against the folder it came from. */
-typedef struct { dev_t dev; ino_t ino; char *names; size_t next, now, end, rel; dev_t to_dev; ino_t to_ino; mode_t mode; } Level;
+typedef struct { dev_t dev; ino_t ino; char *names; size_t next, now, end, rel; dev_t to_dev; ino_t to_ino; mode_t mode; struct timespec times[2]; } Level;
 typedef struct Walk {
     MocTree *t; Level *lv; int depth, room, dir, to, limit;
     char *rel, *buf; size_t len, cap;
@@ -36,6 +36,13 @@ typedef struct Walk {
     int (*put)(void *, const void *, size_t); void *ctx;
 } Walk;
 
+static void times_of(const struct stat *s, struct timespec out[2]) {      /* read, changed */
+#ifdef __APPLE__
+    out[0] = s->st_atimespec; out[1] = s->st_mtimespec;
+#else
+    out[0] = s->st_atim; out[1] = s->st_mtim;
+#endif
+}
 static int stopped(MocTree *t) { return t && t->stop && t->stop(t->ctx); }
 static int same(int fd, dev_t dev, ino_t ino) { struct stat s; return fstat(fd, &s) == 0 && s.st_dev == dev && s.st_ino == ino; }
 static int path_add(Walk *w, const char *name) {
@@ -66,7 +73,7 @@ static int push(Walk *w) {                                   /* w->dir has just 
     if (w->depth == w->room) { int room = w->room ? w->room * 2 : 16; Level *p = realloc(w->lv, (size_t)room * sizeof *p); if (!p) return ENOMEM; w->lv = p; w->room = room; }
     if (fstat(w->dir, &s)) return errno;
     Level *l = &w->lv[w->depth++]; memset(l, 0, sizeof *l);
-    l->dev = s.st_dev; l->ino = s.st_ino; l->mode = s.st_mode; l->rel = w->len;
+    l->dev = s.st_dev; l->ino = s.st_ino; l->mode = s.st_mode; l->rel = w->len; times_of(&s, l->times);
     if (w->to >= 0) { if (fstat(w->to, &s)) return errno; l->to_dev = s.st_dev; l->to_ino = s.st_ino; }
     return read_names(w, l);
 }
@@ -142,7 +149,7 @@ int moc_tree_remove(const char *path, int keep, MocTree *t) {
     return e;
 }
 
-/* ---------- copy ---------- */
+/* ---------- copy: files and folders keep their dates, as in the original (24 Dec 2026); links get new ones ---------- */
 static int copy_bytes(int in, int out, char **buf, MocTree *t) {
     if (!*buf && !(*buf = malloc(BLOCK))) return ENOMEM;
     for (;;) {
@@ -158,11 +165,11 @@ static int copy_one(int from, const char *name, int follow, int to, const char *
     if (in < 0) return errno;
     if (fstat(in, &s)) { e = errno; close(in); return e; }
     if (!S_ISREG(s.st_mode) && !S_ISCHR(s.st_mode)) { close(in); return S_ISDIR(s.st_mode) ? EISDIR : ENOTSUP; }
-    mode_t mode = s.st_mode & 0777;
+    mode_t mode = s.st_mode & 0777; struct timespec when[2]; times_of(&s, when);
 #ifdef __APPLE__
     if (S_ISREG(s.st_mode)) {                                /* the file system shares the blocks: any size at once. Elsewhere, or on another volume, byte by byte */
         if (!fclonefileat(in, to, new_name, CLONE_NOOWNERCOPY)) {
-            if (!fchmodat(to, new_name, mode, AT_SYMLINK_NOFOLLOW) && !utimensat(to, new_name, NULL, AT_SYMLINK_NOFOLLOW) && (uid == (uid_t)-1 || !fchownat(to, new_name, uid, gid, AT_SYMLINK_NOFOLLOW))) { close(in); return 0; }
+            if (!fchmodat(to, new_name, mode, AT_SYMLINK_NOFOLLOW) && !utimensat(to, new_name, when, AT_SYMLINK_NOFOLLOW) && (uid == (uid_t)-1 || !fchownat(to, new_name, uid, gid, AT_SYMLINK_NOFOLLOW))) { close(in); return 0; }
             unlinkat(to, new_name, 0);
         } else if (errno == EEXIST) { close(in); return EEXIST; }
     }
@@ -172,6 +179,7 @@ static int copy_one(int from, const char *name, int follow, int to, const char *
     e = copy_bytes(in, out, buf, t);
     if (!e && uid != (uid_t)-1 && fchown(out, uid, gid)) e = errno;
     if (!e && fchmod(out, mode)) e = errno;
+    if (!e) (void)futimens(out, when);
     if (close(out) && !e) e = errno;
     close(in);
     if (e) unlinkat(to, new_name, 0);
@@ -192,11 +200,12 @@ static int cp_opened(Walk *w, const char *name) {
     int fd = openat(w->to, name, FOLDER); if (fd < 0) return errno;
     close(w->to); w->to = fd; return 0;
 }
-static int cp_rights(int fd, const char *name, mode_t mode, uid_t uid, gid_t gid) {
+static int cp_rights(int fd, const char *name, mode_t mode, const struct timespec times[2], uid_t uid, gid_t gid) {
     if (uid != (uid_t)-1 && fchownat(fd, name, uid, gid, AT_SYMLINK_NOFOLLOW)) return errno;
-    return fchmodat(fd, name, (mode & 07777) | 0700, NO_LINK_MODE) ? errno : 0;
+    if (fchmodat(fd, name, mode & 07777, NO_LINK_MODE)) return errno;
+    (void)utimensat(fd, name, times, AT_SYMLINK_NOFOLLOW); return 0;
 }
-static int cp_leave(Walk *w, const char *name) { return cp_rights(w->to, name, w->lv[w->depth].mode, w->uid, w->gid); }          /* the level it has just left */
+static int cp_leave(Walk *w, const char *name) { const Level *l = &w->lv[w->depth]; return cp_rights(w->to, name, l->mode, l->times, w->uid, w->gid); }          /* the level it has just left */
 int moc_tree_copy(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t) {
     struct stat s; int e; char *buf = NULL; begin(t);
     if (lstat(from, &s)) return errno;
@@ -207,7 +216,7 @@ int moc_tree_copy(const char *from, const char *to, uid_t uid, gid_t gid, MocTre
     if (mkdir(to, 0700)) { e = errno; close(w.dir); return e; }
     if ((w.to = open(to, FOLDER)) < 0) { e = errno; close(w.dir); rmdir(to); return e; }
     e = walk(&w);
-    if (!e) e = cp_rights(AT_FDCWD, to, s.st_mode, uid, gid);
+    if (!e) { struct timespec when[2]; times_of(&s, when); e = cp_rights(AT_FDCWD, to, s.st_mode, when, uid, gid); }
     if (e) { MocTree quiet = {0}; moc_tree_remove(to, 0, &quiet); }
     return e;
 }

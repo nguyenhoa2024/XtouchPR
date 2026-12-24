@@ -49,6 +49,15 @@ static int flag(id o, const char *name){ return answers(o, name) ? SEND(signed c
 static long long whole(id o, const char *name){ return answers(o, name) ? SEND(long long)(o, sel_registerName(name)) : 0; }
 static unsigned long count_of(id o){ return answers(o, "count") ? SEND(unsigned long)(o, sel_registerName("count")) : 0; }
 static id at(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
+/* Text in an encoding nobody told, as Foundation guesses it: free(), NULL = no idea. For names in archives (iOS/AutoBridge.c). */
+char *moc_host_guess_text(const char *bytes, size_t n);
+char *moc_host_guess_text(const char *bytes, size_t n){
+    void *pool = objc_autoreleasePoolPush(); id cls = (id)objc_getClass("NSString"), found = NULL; SEL s = sel_registerName("stringEncodingForData:encodingOptions:convertedString:usedLossyConversion:");
+    id data = SEND(id, const void *, unsigned long)((id)objc_getClass("NSData"), sel_registerName("dataWithBytes:length:"), bytes, (unsigned long)n);
+    if(data && cls && class_respondsToSelector(object_getClass(cls), s)) (void)SEND(unsigned long, id, id, id *, signed char *)(cls, s, data, NULL, &found, NULL);
+    const char *u = utf8(found); char *out = u && *u ? strdup(u) : NULL;
+    objc_autoreleasePoolPop(pool); return out;
+}
 static id value_for(id d, id key){ return key ? ask1(d, "objectForKey:", key) : NULL; }
 static void drop(id o){ if(o) SEND(void)(o, sel_registerName("release")); }
 static int is(id o, const char *cls){ Class c = objc_getClass(cls); return o && c && SEND(signed char, Class)(o, sel_registerName("isKindOfClass:"), c); }
@@ -253,7 +262,7 @@ static int procs_(lua_State *L){
         const char *name = p->p_comm, *slash; int known = pid > 0 && proc_pidpath(pid, exe, sizeof exe) > 0;
         if(known && (slash = strrchr(exe, '/'))) name = slash + 1;
         lua_createtable(L, 0, 13);
-        lua_pushstring(L, name); lua_setfield(L, -2, "name"); if(known){ lua_pushstring(L, exe); lua_setfield(L, -2, "path"); }
+        lua_pushstring(L, name); lua_setfield(L, -2, "name"); lua_pushstring(L, known ? exe : ""); lua_setfield(L, -2, "path");       /* text for every process: scripts search in it */
         command(L, pid, name, buffer, room); lua_setfield(L, -2, "cmd"); lua_pushliteral(L, ""); lua_setfield(L, -2, "label");
         field(L, "pid", pid); field(L, "ppid", e->e_ppid); field(L, "pgid", e->e_pgid); field(L, "uid", e->e_ucred.cr_uid); field(L, "ruid", e->e_pcred.p_ruid); field(L, "rgid", e->e_pcred.p_rgid); field(L, "p_flag", p->p_flag);
         field(L, "p_starttime", (lua_Integer)p->p_starttime.tv_sec * 1000000 + p->p_starttime.tv_usec); lua_pushnumber(L, p->p_stat); lua_setfield(L, -2, "p_stat");

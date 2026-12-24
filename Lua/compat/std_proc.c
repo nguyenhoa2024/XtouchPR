@@ -401,7 +401,7 @@ static int l_shell_uid(lua_State *L) { lua_pushinteger(L, !as_app && moc_root_re
 static int l_shell_ruid(lua_State *L) { lua_pushinteger(L, moc_root_ready() ? 0 : (lua_Integer)getuid()); return 1; }     /* the same as real uid: stays 0 inside run_with_mobile_sync, as in the original */
 static int l_getgid(lua_State *L) { lua_pushinteger(L, getgid()); return 1; }
 static int l_getegid(lua_State *L) { lua_pushinteger(L, getegid()); return 1; }
-static int l_getpgid(lua_State *L) { pid_t r = getpgid((pid_t)luaL_optinteger(L, 1, 0)); if (r < 0) return fail(L, errno); lua_pushinteger(L, r); return 1; }
+static int l_getpgid(lua_State *L) { lua_pushinteger(L, getpgid((pid_t)luaL_checkinteger(L, 1))); return 1; }      /* no such process: -1, as in the original */
 static int l_setuid(lua_State *L) { return result(L, setuid((uid_t)luaL_checkinteger(L, 1))); }
 static int l_seteuid(lua_State *L) { return result(L, seteuid((uid_t)luaL_checkinteger(L, 1))); }
 static int l_setgid(lua_State *L) { return result(L, setgid((gid_t)luaL_checkinteger(L, 1))); }

@@ -21,6 +21,10 @@ local function number(fn, i, label, ...)
   local v = select(i, ...) if type(v) == 'number' then return v end
   local n = not label and type(v) == 'string' and tonumber(v) if n then return n end return bad(fn, i, label, 'number', ...)
 end
+local function pid_of(fn, ...)                                                     -- a process number: 1.5 is an error of the argument, as in the original
+  local v = number(fn, 1, fn == 'app.bid_for_pid' and 'pid' or nil, ...) local n = math.tointeger(v) if n then return n end
+  error(("bad argument #1 to '%s' (number has no integer representation)"):format(fn == 'app.bid_for_pid' and '?' or fn), 3)
+end
 local function id_or_pid(fn, ...)
   local v = ... if type(v) == 'string' then return v end
   if type(v) == 'number' then local n = math.tointeger(v) if n then return n end error("bad argument #1 to '?' (number has no integer representation)", 3) end
@@ -122,10 +126,10 @@ do
     local done, why2 = ask('sys_install', { path = P.readable(path) }) if done then return true end return false, why2
   end
 
-  function app.bid_for_pid(...) local pid = math.tointeger(number('app.bid_for_pid', 1, 'pid', ...)) or -1 return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end
-  function app.bids_for_pid(...) local pid = math.tointeger(number('app.bids_for_pid', 1, nil, ...)) or -1 return N.bids and N.bids(pid) or {} end
-  function app.info_for_pid(...) local pid = math.tointeger(number('app.info_for_pid', 1, nil, ...)) or -1 return N.process and N.process(pid) or {} end
-  function app.state_for_pid(...) local pid = math.tointeger(number('app.state_for_pid', 1, nil, ...)) or -1 return N.state and N.state(pid) or 0 end
+  function app.bid_for_pid(...) local pid = pid_of('app.bid_for_pid', ...) return pid == sys.getpid() and old.bid() or N.process and N.process(pid).SBApplicationStateDisplayIDKey or '' end
+  function app.bids_for_pid(...) local pid = pid_of('app.bids_for_pid', ...) return N.bids and N.bids(pid) or {} end
+  function app.info_for_pid(...) local pid = pid_of('app.info_for_pid', ...) return N.process and N.process(pid) or {} end
+  function app.state_for_pid(...) local pid = pid_of('app.state_for_pid', ...) return N.state and N.state(pid) or 0 end
   for name, w in pairs { entitlements = { 'entitlements', "Failed to get App's entitlements" }, idfv = { 'idfv', "Failed to get App's IDFV" }, team_id = { 'team', "Failed to get App's team ID" }, type = { 'type', "Failed to get App's type" } } do
     local fn = 'app.' .. name
     app[name] = function(...) local v = info(text(fn, 1, nil, ...), w[1]) if v == nil then return nil, w[2] end return v end
@@ -138,8 +142,8 @@ do
   end
   if N.procs then function app.all_procs() local t = N.procs() if t then return t end return old.all_procs() end end
   function app.lsof(...)
-    local who = ... if type(who) == 'string' and not tonumber(who) then who = app.pid_for_bid(who) or 0 else who = number('app.lsof', 1, nil, ...) end
-    local pid = math.tointeger(who) or 0 if pid <= 0 then return nil, 'Invalid process id: ' .. pid end
+    local who = ... if type(who) == 'string' then who = app.pid_for_bid(who) or 0 else who = pid_of('app.lsof', ...) end      -- a text is always an identifier, also "5"
+    local pid = who if pid <= 0 then return nil, 'Invalid process id: ' .. pid end
     local t = N.lsof and N.lsof(pid) if not t then return nil, missing('app.lsof') end
     list(t.openfiles) list(t.opensockets) return t
   end
@@ -219,8 +223,8 @@ do
   end
 
   -- ---- Wi-Fi: start, then ask; the other names wait for the end ----
-  local function join_args(fn, ssid, _, password, ms)
-    if ssid == '' then error(("bad argument #1(SSID non-empty) to '%s'"):format(fn), 3) end
+  local NO_SSID = 'SSID must be a non-empty string'                                          -- false and this, for every way to join
+  local function join_args(ssid, _, password, ms)
     ms = ms == nil and 10000 or tonumber(ms) or 0
     return ssid, password ~= nil and tostring(password) or '', ms > 0 and ms <= 600000 and ms or nil
   end
@@ -233,12 +237,12 @@ do
   end
   local function finish() while true do local busy, _, e = N.wifi_state() if not busy then if e ~= '' then return false, e end return true end msleep(50) end end
   function device.start_scan_wifi(ms) return begin('device.start_scan_wifi', tonumber(ms) or 10000) end
-  function device.start_join_wifi(...) local ssid, password, ms = join_args('device.start_join_wifi', text('device.start_join_wifi', 1, nil, ...), ...) if not ms then return false, 'device.start_join_wifi' .. TIME end return begin('device.start_join_wifi', ms, ssid, password) end
+  function device.start_join_wifi(...) local ssid, password, ms = join_args(text('device.start_join_wifi', 1, nil, ...), ...) if ssid == '' then return false, NO_SSID end if not ms then return false, 'device.start_join_wifi' .. TIME end return begin('device.start_join_wifi', ms, ssid, password) end
   local function scan(ms) local ok, e = begin('device.scan_wifi', tonumber(ms) or 10000) if ok then ok, e = finish() end if not ok then return nil, e end return device.list_scanned_wifi() end      -- assumed: the list, as device.list_scanned_wifi
   device.scan_wifi, device.scan_wifi_safe, device.scan_wifi_unsafe = scan, scan, scan
   -- With the system's Wi-Fi service there is no question to the user; without it iOS asks.
   local function join(fn) return function(...)
-    local ssid, password, ms = join_args(fn, text(fn, 1, 'SSID non-empty', ...), ...) if not ms then return false, fn .. TIME end if not N.wifi_start then return old.join_wifi(ssid, password, ms) end
+    local ssid, password, ms = join_args(text(fn, 1, 'SSID non-empty', ...), ...) if ssid == '' then return false, NO_SSID end if not ms then return false, fn .. TIME end if not N.wifi_start then return old.join_wifi(ssid, password, ms) end
     local ok, e = begin(fn, ms, ssid, password) if ok then ok, e = finish() end if ok then return true end
     if e:find('not available', 1, true) or e:find('no access', 1, true) or e:find('scan refused', 1, true) then return old.join_wifi(ssid, password, ms) end return false, e
   end end

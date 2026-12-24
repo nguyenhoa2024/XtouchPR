@@ -32,8 +32,8 @@ local t = sys.task('/bin/sh', '-c', 'echo $V; pwd') t:set_env { V = 'x y' } t:se
 t = sys.task('/bin/sleep', '20') t:launch() eq(t:is_running(), true) eq(t:terminate(), true) t:wait_until_exit() eq(t:termination_status(), 15) eq(t:is_running(), false) eq(t:terminate(), true) eq(select(2, sys.task('/khong/co'):launch()), 'The file “co” couldn’t be opened because there is no such file.')
 
 -- environment, locale, temporary names, identity
-eq(select('#', os.setenv('STD_T', 'a b')), 0) eq(os.getenv('STD_T'), 'a b') eq(select(4, os.run('printf %s "$STD_T"')), 'a b') os.setenv('STD_T', 'no', false) eq(os.getenv('STD_T'), 'no') os.setenv('STD_T', nil) eq(os.getenv('STD_T'), nil)
-eq(os.setlocale(), 'C') eq(os.setlocale('xx_YY'), nil) local n = os.tmpname() eq(file.exists(n), 'file') assert(os.remove(n)) eq(sys.getuid(), sys.geteuid()) eq(sys.getpgid(0), sys.getpgid()) eq((sys.getpgid(99999999)), nil)
+eq(select('#', os.setenv('STD_T', 'a b')), 0) eq(os.getenv('STD_T'), 'a b') eq(select(4, os.run('printf %s "$STD_T"')), 'a b') os.setenv('STD_T', 'no', false) eq(os.getenv('STD_T'), 'no') eq(pcall(os.setenv, 'STD_T', nil), false) eq(os.getenv('STD_T'), 'no')
+eq(os.setlocale(), 'C') eq(os.setlocale('xx_YY'), nil) local n = os.tmpname() eq(file.exists(n), 'file') assert(os.remove(n)) eq(sys.getuid(), sys.geteuid()) eq(pcall(sys.getpgid), false) eq(sys.getpgid(99999999), -1)
 file.mkdir_p(D .. 'x/y') eq(sys.rm_rf(D .. 'x'), true) eq(file.exists(D .. 'x'), false) eq(select(2, sys.rm_rf(D .. 'khong')), '“khong” couldn’t be removed.') assert(sys.remove_all_xattrs(D .. 'w')) eq((sys.remove_all_xattrs(D .. 'khong')), false)
 
 -- signals act on the script, not on the app
