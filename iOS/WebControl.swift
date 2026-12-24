@@ -1645,7 +1645,7 @@ extension WebControlServer {
                 return
             }
             let source: String
-            switch ScriptSource.decode(data, limit: mocScriptLimit) {
+            switch ScriptSource.main(data, mainURL, limit: mocScriptLimit) {
             case .failure(let error):
                 self.respond(conn, HTTPResponse.apiError(400, AutomationHost.message(error, name: mainURL.lastPathComponent))); return
             case .success(let src): source = src

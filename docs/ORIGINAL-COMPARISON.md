@@ -51,7 +51,8 @@ app, sys, http, others
 - clear.keychain() without a name emptied XtouchPR's own items; now an argument error as in the original
 
 ## Stays different
-- Chunks compiled by Lua 5.3 (luac, string.dump of the original): refused, "version mismatch". A converter of 5.3 bytecode would be needed (some 300 lines).
+- Chunks: what string.dump gives here cannot be loaded by the original. The other way works since 24 Dec 2026, see "Chunks compiled by Lua 5.3" below.
+- A float loop starts with the first value itself; the original starts with first - step + step (`for i = 0.1, 1, 0.7` begins with 0.099999999999999978 there). A step or limit of nan or inf can give another number of turns.
 - The jailbreak (RootHide) hides TrollStore, Filza, Sileo, RootHide and VietSpoof from XtouchPR. Since the second round they are listed, named and located through the home screen; data_path, group_info, idfv and files inside them stay out of reach.
 - Uncaught error in a script or task: the original stays "running" with the error until it is recycled; ours ends with the error.
 - deviceIsLock() is 1 in the original while the phone is unlocked (ours 0); used_memory is about 0 in the original for running applications (ours real MB); alert timeouts below 1 s never end in the original; bids_for_pid is {} there: ours gives the useful answer.
@@ -76,10 +77,19 @@ app, sys, http, others
 - been_require is true from the first line in the original (sent through /spawn); ours follows the handbook, whose guard `if been_require then return end` would end every script otherwise.
 - string.format("%s", text with a zero byte) is cut at the zero in the original when shorter than 100 bytes; ours keeps it. `%q` takes nil and booleans.
 - deviceIsLock() 1 while unlocked, used_memory about 0, bids_for_pid {}, PATH of the jailbreak, UserInfo of errors shorter, header values that are numbers are sent, chunk size of http.download is kept.
-- module secureview (four functions around views of the system) is missing. Chunks compiled by Lua 5.3: refused.
+- module secureview (four functions around views of the system) is missing.
 
 ## (a) not comparable
 Clock and dates, front application, order of hashes in json and in request bodies, addresses, free text of OCR, answer of is_running, coroutine timing, files that the test itself had made (/private/var/no/x in cy11).
+
+## Chunks compiled by Lua 5.3
+`Lua/lmoc53.c` checks and translates them when they are loaded (load, loadfile, dofile, require, and as the script itself): luac 5.3 of a 64-bit system, stripped or not, and what string.dump of the original writes.
+- The recorded string.dump of the original (`tests/compat/lua53_chunks.lua`) is byte for byte what luac 5.3.1 writes, except for the opcode numbers: the block ADD..VARARG (13-45) stands before the block LOADK..SELF
+  (1-12). 18 of 47 opcodes occur in the recordings, all fit; the others are assumed to keep their order inside the two blocks (not yet seen on the phone). The last instruction, always RETURN, tells which numbers a chunk uses.
+- Checked with the test suite of Lua 5.3.2 and random programs (`tests/luac53.sh`, `MOC_LUAC53=<luac 5.3>`): source, chunk, chunk with the other numbers, stripped chunk and dump of the chunk give the same results and error messages;
+  error lines and names are those of the chunk, so also for calls over several lines as in the original. Speed is that of the source.
+- 32-bit chunks (size_t 4) and other formats: "size_t size mismatch in precompiled chunk" and the other words of 5.3. A damaged chunk: "truncated" or "corrupted precompiled chunk", nothing of it runs.
+- Refused although 5.3 would run them: functions that need the 254 registers of the limit and in the same place two more for constants (`up["key of more than forty characters"] = v` on an upvalue): "function or expression needs too many registers in".
 
 ## New checks on the PC against Lua 5.3.1
 30,000 random expressions: 13 kinds of difference, all `%q` with nil/boolean or `%s` with a zero byte. 40,000 random patterns with find, match, gmatch, gsub: none.
