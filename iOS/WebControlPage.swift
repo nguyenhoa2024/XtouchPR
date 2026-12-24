@@ -218,11 +218,13 @@ enum WebControlPage {
     <li>libzip 1.12.1 — BSD-3-Clause</li>
     <li>lua-zip 0.2.0 — MIT</li>
     <li>lua-archive 0 — MIT</li>
+    <li>jQuery 2.2.3 — MIT</li>
+    <li>jquery-json 2.5.1 — MIT</li>
     <li>Tesseract 3.02.02 — Apache-2.0</li>
     <li>Leptonica 1.85.0 — BSD-2-Clause</li>
     <li>curl 8.24.0 — curl</li>
     <li>Lua-cURLv3 0.3.13 — MIT</li>
-    <li>OpenCV 4.10.0 — Apache-2.0 (chỉ trong bản dựng có nhúng OpenCV)</li>
+    <li>OpenCV 4.10.0 — Apache-2.0</li>
     <li>onnxruntime 1.24.4 — MIT</li>
     <li>PaddleLite 2.14-rc — Apache-2.0</li>
   </ul>

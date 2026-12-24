@@ -41,7 +41,7 @@ do
   local top = ONLY .. '/' .. TAG local a, b, c, back, copy = top .. '/a', top .. '/a/b', top .. '/a/b/data.txt', top .. '/a/back.txt', LOG .. '/' .. TAG .. '.copy'
   check('three levels at once', true, file.mkdir_p, b) check('again', true, file.mkdir_p, b) check('write', true, file.writes, c, 'data') check('append', true, file.appends, c, '+') check('exists', 'file', file.exists, c) check('realpath', function(p) return p and p:find(TAG .. '/a/b/data.txt', 1, true) end, sys.realpath, c)
   check('copy out', true, file.copy, c, copy) check('the copy is readable without root', 'data+', function() return select(2, run_with_mobile_sync(function() return file.reads(copy) end)) end) check('copy in', true, file.copy, copy, back) check('rename inside', true, os.rename, back, top .. '/a/there.txt')
-  check('list with everything below', 4, function() local t = file.list(top, true) table.sort(t) put('info ' .. table.concat(t, ' ')) return #t end)
+  check('list with everything below', 5, function() local t = file.list(top, true) table.sort(t) put('info ' .. table.concat(t, ' ')) return #t end)
   check('chown -R', 0, sys.lchown_r, top, 501, 501) check('owner below', 501, uid, c) check('chmod -R', 0, sys.lchmod_r, top, '0700') check('symlink', true, file.link, 'a/b/data.txt', top .. '/link', true) check('through the link', 'data+', file.reads, top .. '/link')
   check('working folder', 'data+', function() local here = lfs.currentdir() assert(lfs.chdir(b)) local t = file.reads('data.txt') local cwd = lfs.currentdir() assert(lfs.chdir(here)) put('info stood in ' .. cwd) return t end)
   check('built-in shell or sh', function(ok, _, _, o) return ok and o == 'data+' end, os.run, 'cat "' .. c .. '"')

@@ -41,7 +41,7 @@ CASES = [
     # R25-12: <li> không đóng bị <li> sau thay thế -> mục dở dang vẫn phải được kiểm
     ("li không đóng, li sau", sub(WP, LUA_LI, "<li>ExtraLibrary\n    " + LUA_LI), "mục Giới thiệu sai khuôn: ExtraLibrary"),
     ("li không đóng, cuối danh sách", sub(WP, "<li>OpenCV 4.10.0", "<li>ExtraLibrary 1.0 — MIT\n    <li>OpenCV 4.10.0"), "KHÔNG có trong SBOM: extralibrary"),
-    ("li cuối không đóng trước </ul>", sub(WP, "chỉ trong bản dựng có nhúng OpenCV)</li>", "chỉ trong bản dựng có nhúng OpenCV)</li>\n    <li>ExtraLibrary 1.0 — MIT"),
+    ("li cuối không đóng trước </ul>", sub(WP, "OpenCV 4.10.0 — Apache-2.0</li>", "OpenCV 4.10.0 — Apache-2.0</li>\n    <li>ExtraLibrary 1.0 — MIT"),
      "KHÔNG có trong SBOM: extralibrary"),
     ("danh sách lồng trong li", sub(WP, LUA_LI, "<li>Lua 5.4.7 — MIT<ul><li>ExtraLibrary 1.0 — MIT</li></ul></li>"),
      "danh sách lồng <ul> trong aboutLibs"),
