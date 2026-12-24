@@ -335,7 +335,14 @@ enum WebApiCompat {
     }
     /// Base64 as the original takes it: whole groups of four, nothing else in between. nil = not that.
     static func base64(_ s: String) -> Data? {
-        guard s.utf8.count % 4 == 0, s.utf8.allSatisfy({ (65 ... 90).contains($0) || (97 ... 122).contains($0) || (47 ... 57).contains($0) || $0 == 43 || $0 == 61 }) else { return nil }
+        var n = 0, pad = false
+        for c in s.utf8 {
+            let at = n & 3; n += 1
+            if c == 61 { if at < 2 { return nil }; pad = true; continue }                      // "=" only at the end of a group: "====" is no text, and would leave one zero byte in the file
+            guard (65 ... 90).contains(c) || (97 ... 122).contains(c) || (47 ... 57).contains(c) || c == 43, at == 0 || !pad else { return nil }
+            pad = false
+        }
+        guard n & 3 == 0 else { return nil }
         return Data(base64Encoded: s) ?? Data(base64Encoded: s, options: .ignoreUnknownCharacters)
     }
     /// One call of the kernel on a path of the home folder. nil = done, else its words ("No such file or directory"), as the original answers.
