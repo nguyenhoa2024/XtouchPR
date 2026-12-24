@@ -311,7 +311,7 @@ struct XuiScreen: View {
     let file: String
     let close: () -> Void
     var body: some View {
-        NavStack {
+        NavStack(branded: false) {
             XuiPageView(bundle: bundle, file: file, close: close)
         }
     }
@@ -779,7 +779,7 @@ private struct XuiOptionRow: View {
         else if cell.flag("popoverMode") {
             Button { open = true } label: { label }.buttonStyle(.plain)
                 .popover(isPresented: $open) {
-                    NavStack { XuiOptionList(page: page, cell: cell, theme: theme).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false }.barItem() } } }
+                    NavStack(branded: false) { XuiOptionList(page: page, cell: cell, theme: theme).toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("Xong")) { open = false }.barItem() } } }
                         .frame(minWidth: 320, minHeight: 360)
                 }
         } else { XuiNav(theme: theme) { XuiOptionList(page: page, cell: cell, theme: theme) } title: { label } }
@@ -872,7 +872,7 @@ private struct XuiListEditor: View {
         .modifier(XuiBarTitle(title: cell.label, theme: theme))
         .modifier(XuiChrome(theme: theme)).tint(theme.tint("tintColor"))
         .sheet(isPresented: Binding(get: { editing != nil }, set: { if !$0 { editing = nil } })) {
-            NavStack {
+            NavStack(branded: false) {
                 Form {
                     Section {
                         TextField(tr("Nội dung"), text: $draft, prompt: xuiPrompt(tr("Nội dung"), theme)).textInputAutocapitalization(.never).mocAutocorrectionDisabled()
@@ -1188,7 +1188,7 @@ private struct XuiFileRow: View {
         }
         .buttonStyle(.plain).disabled(cell.readonly).modifier(XuiClear(page: page, cell: cell))
         .sheet(isPresented: $picking) {
-            NavStack {
+            NavStack(branded: false) {
                 XuiFilePicker(start: start, extensions: (cell["allowedExtensions"]?.array ?? []).compactMap(\.string), wantsFile: cell.flag("isFile", true),
                               pick: { page.set(cell, .string($0.path)); picking = false }, cancel: { picking = false })
             }

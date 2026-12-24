@@ -4,9 +4,12 @@ import PhotosUI
 import UniformTypeIdentifiers
 
 struct NavStack<Content: View>: View {
+    /// Sheets of iOS 15 do not take the accent colour over from the page below. false: the page of a script, with the colours of its own theme.
+    var branded = true
     @ViewBuilder let content: () -> Content
 
-    var body: some View {
+    var body: some View { if branded { stack.accentColor(AppTheme.brand) } else { stack } }
+    @ViewBuilder private var stack: some View {
         if #available(iOS 16, *) {
             NavigationStack { content().navigationBarTitleDisplayMode(.inline) }
         } else {

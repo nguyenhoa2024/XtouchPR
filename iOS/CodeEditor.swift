@@ -658,9 +658,9 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         if way >= 1 {
             let y = form.contentOffset.y + way, end = form.contentSize.height + form.adjustedContentInset.bottom - form.bounds.height
             if y > end { lent += y - end; form.contentInset.bottom += y - end }                       // the last rows: there is nothing more to scroll
-            UIView.animate(withDuration: 0.2) { form.contentOffset.y = y }
+            form.setContentOffset(CGPoint(x: form.contentOffset.x, y: y), animated: true)               // not UIView.animate: the headers of the sections stayed behind
         }
-        if looks > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in self?.riseAbove(keyboard, looks: looks - 1) } }
+        if looks > 0 { DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { [weak self] in self?.riseAbove(keyboard, looks: looks - 1) } }
     }
     private func giveBack() { if lent > 0, let form { form.contentInset.bottom = max(0, form.contentInset.bottom - lent) }; lent = 0 }
     func textViewDidEndEditing(_ view: UITextView) { markPair() }

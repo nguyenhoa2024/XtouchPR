@@ -109,7 +109,7 @@ keyboardUp(); check(form.contentOffset.y == 0, "a keyboard for another field doe
 _ = boxed.textView.becomeFirstResponder(); keyboardUp()
 check(form.contentOffset.y == 740 - 367 + 8, "the form shows the editor above the keyboard: \(form.contentOffset.y)")
 let there = form.contentOffset.y; keyboardUp(); check(form.contentOffset.y == there, "it stands there: nothing moves")
-form.contentOffset.y = 0; RunLoop.main.run(until: Date() + 0.3); check(form.contentOffset.y == there, "SwiftUI put the form back: looked at again")
+form.contentOffset.y = 0; RunLoop.main.run(until: Date() + 0.45); check(form.contentOffset.y == there, "SwiftUI put the form back: looked at again")
 form.contentOffset.y = 0; form.contentSize.height = 760; keyboardUp()
 check(form.contentOffset.y == there && form.contentInset.bottom == there + 667 - 760, "the last rows: room is lent, \(form.contentInset.bottom)")
 NotificationCenter.default.post(name: UIResponder.keyboardWillHideNotification, object: nil); RunLoop.main.run(until: Date() + 0.02); check(form.contentInset.bottom == 0, "and taken back")
