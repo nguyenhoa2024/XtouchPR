@@ -211,6 +211,8 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
     private var measured: CGFloat = 0             // width the hanging indents were computed for
     private static let scanQueue = DispatchQueue(label: "vn.moc.editor.scan", qos: .userInitiated)
 
+    private var keyboard: NSObjectProtocol?
+    deinit { if let keyboard { NotificationCenter.default.removeObserver(keyboard) } }
     override init(frame: CGRect) {
         storage = NSTextStorage()
         manager = CodeLayoutManager()
@@ -221,6 +223,7 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
         storage.addLayoutManager(manager)
         textView = CodeTextView(frame: .zero, textContainer: container)
         super.init(frame: frame)
+        keyboard = NotificationCenter.default.addObserver(forName: UIResponder.keyboardDidShowNotification, object: nil, queue: .main) { [weak self] _ in self?.keyboardShown() }
         gutter.editor = self
         storage.delegate = self
         textView.delegate = self
@@ -634,6 +637,17 @@ final class CodeEditorView: UIView, UITextViewDelegate, NSTextStorageDelegate {
 
     func textViewShouldBeginEditing(_ view: UITextView) -> Bool { addKeyRow(); return true }
     func textViewDidBeginEditing(_ view: UITextView) { onBegin?(); markPair() }
+    /// In a form the keyboard covers the editor: the form moves until the box stands above it. SwiftUI does that for its own fields only.
+    private func keyboardShown() {
+        guard textView.isFirstResponder else { return }
+        var up = superview
+        while let v = up, !(v is UIScrollView) { up = v.superview }
+        guard let form = up as? UIScrollView else { return }
+        let inset = form.adjustedContentInset, room = form.bounds.height - inset.top - inset.bottom
+        var box = convert(bounds, to: form)
+        box.origin.y -= 36; box.size.height = min(box.height + 36, room)                      // with the line of buttons above the text
+        if room > 80 { form.scrollRectToVisible(box, animated: true) }
+    }
     func textViewDidEndEditing(_ view: UITextView) { markPair() }
 
     func scrollViewDidScroll(_ scroll: UIScrollView) {

@@ -6,6 +6,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 ### Sửa lỗi
 - `ffi`: in một giá trị `enum` ra chữ (`tostring`) không còn làm văng ứng dụng.
+- Biểu mẫu “Tác vụ mới” và “Script tự động”: bàn phím không còn che ô soạn mã; trang tự cuộn để thấy chữ đang gõ.
 
 ## 0.34 (build 33) — 2026-12-25
 
