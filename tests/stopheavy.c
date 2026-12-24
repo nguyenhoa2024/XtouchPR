@@ -34,7 +34,7 @@ static void *worker(void *a){ (void)a; g_rc = moc_auto_run(g_code, g_out, sizeof
 static double run(const char *name, const char *code, int stop){
     pthread_t t; rec[0] = g_out[0] = 0; g_code = code; atomic_store(&g_stop, 0); atomic_store(&g_done, 0); atomic_store(&g_armed, 0);
     pthread_create(&t, NULL, worker, NULL); double t0 = now(), from = t0;
-    if(stop){ while(!atomic_load(&g_armed) && !atomic_load(&g_done) && now() - t0 < 10) usleep(1000); usleep(60000); from = now(); atomic_store(&g_stop, 1); moc_auto_hurry(1); moc_nap_end(); }
+    if(stop){ while(!atomic_load(&g_armed) && !atomic_load(&g_done) && now() - t0 < 10) usleep(1000); usleep(getenv("STOP_RANDOM") ? (useconds_t)(rand() % 40000) : 60000); from = now(); atomic_store(&g_stop, 1); moc_auto_hurry(1); moc_nap_end(); }
     while(!atomic_load(&g_done)){ if(now() - from > 25){ printf("HANGS %s\nSTOPHEAVY FAIL\n", name); fflush(stdout); _exit(1); } usleep(500); }
     double d = now() - from; pthread_join(t, NULL); atomic_store(&g_stop, 0); return d;
 }

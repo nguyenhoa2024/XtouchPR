@@ -276,7 +276,7 @@ static void set2 (lua_State *L, IdxT i, IdxT j) {
 extern void moc_lua_hurried (lua_State *L);  /* XtouchPR */
 extern int moc_lua_hurry;
 static int sort_comp (lua_State *L, int a, int b) {
-  if (l_unlikely(moc_lua_hurry)) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; without a function to compare nothing else looks */
+  if (l_unlikely(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED))) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; without a function to compare nothing else looks */
   if (lua_isnil(L, 2))  /* no function? */
     return lua_compare(L, a, b, LUA_OPLT);  /* a < b */
   else {  /* function */

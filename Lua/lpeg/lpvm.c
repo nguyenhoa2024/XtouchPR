@@ -327,7 +327,7 @@ const char *match (lua_State *L, const char *o, const char *s, const char *e,
           uint c = (byte)*s;
           if (!charinset(p, (p+1)->buff, c)) break;
         }
-        if (moc_lua_hurry) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; one step here may read the whole text */
+        if (__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_hurried(L);  /* XtouchPR: Stop was pressed; one step here may read the whole text */
         p += 1 + p->i.aux2.set.size;
         continue;
       }

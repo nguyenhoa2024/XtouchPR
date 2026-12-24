@@ -111,6 +111,7 @@ static int start_watching(void){
 }
 int moc_input_watch(int place, void (*f)(const MocInputEvent *)){
     static pthread_mutex_t order = PTHREAD_MUTEX_INITIALIZER;
+    if(f){ double w, h; (void)moc_host_screen_size(&w, &h); }                                    /* known before the first event: the watcher would ask the main thread, which may be waiting here for the watcher to end */
     pthread_mutex_lock(&order);
     int code = 0; put(place, f);
     if(f && g_ready != 1 && (code = start_watching())) put(place, NULL);
