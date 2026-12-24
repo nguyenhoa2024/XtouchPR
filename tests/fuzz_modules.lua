@@ -13,10 +13,11 @@ local function mat()                                                     -- 1 to
   return m
 end
 local words = { 'uint8', 'float32', 'linear', 'nearest', 'area', 'cubic', 'lanczos4', 'rect', 'ellipse', 'cross', 'otsu', 'binary', 'reflect', 'replicate', 'constant', 'gray', 'bgr2gray', 'rgb', '', '\0\255', 'x', 'sum', 'max', '*a', 'r', 'w', '%d+', '(a|b)*c', 'UTF-8', 'GBK', 'a: [1, 2', '<plist/>', 'select 1' }
-local depth = 0
+local small = FUZZ_SET == 2                                                -- even seeds: modules; odd ones: global functions and tables, many of which wait as long as a number says
 local function val(d)
   d = d or 0
   local k = R(24)
+  if small and k == 7 then return ({ 0 / 0, -1, 0, 0.5, 65536 / 65535 })[R(5)] end
   if k <= 5 then return R(-3, 30) elseif k == 6 then return R() * 20 - 5
   elseif k == 7 then return ({ 0 / 0, math.huge, -math.huge, math.maxinteger, math.mininteger, 1 << 31, -1 << 31, 1e300, 65536, 2147483647, 1 << 62 })[R(11)]
   elseif k == 8 then return words[R(#words)] elseif k == 9 then return ('ab'):rep(R(0, 300)) elseif k == 10 then return R(2) == 1 elseif k == 11 then return nil elseif k == 12 then return img()
@@ -37,13 +38,23 @@ local function add(t, name, d) if seen[t] or d > 3 then return end seen[t] = tru
 local names = {} for k in pairs(package.preload) do names[#names + 1] = k end table.sort(names)
 seen[_G] = true for _, n in ipairs { 'os', 'io', 'debug', 'package', 'coroutine', 'thread', 'proc', 'app', 'sys', 'touch', 'key', 'dialog', 'xui', 'file', 'http', 'ftp', 'vpnconf', 'clear' } do if _G[n] then seen[_G[n]] = true end end
 for _, n in ipairs(names) do if not (n:find('^copas') or n:find('^posix%.unistd') or n:find('^websocket') or n:find('^socket') or n == 'ev' or n == 'unix') then local ok, m = pcall(require, n) if ok and type(m) == 'table' then add(m, n, 1) end end end
+if small then
+  list, seen = {}, { [_G] = true }
+  local no = { 'memory', 'pointer', 'spin', 'fork', 'daemon', 'root', 'lua_', 'luaExit', 'getmeta', 'setmeta', 'collect', 'require', 'dofile', 'kill', 'xxtouch', 'watcher', 'jetsam', 'reboot', 'Sleep', 'sleep', 'register', 'show', 'alert', 'input_box', 'dialog', 'webview', 'httpGet', 'httpPost',
+    'ftp', 'cloud', 'getNet', 'vpnconf', 'thread', 'timer', 'catch', 'proc_', 'hid_', 'record', 'wait', 'interval', 'lock', 'File', 'saveImage', 'snap', 'print', 'Log', 'delFile', 'install', 'coroutine', 'debug', 'package', 'io%.', 'os%.', 'lfs', 'file', 'zip', 'path', 'warn', 'error', 'load', 'simple_http', 'init', 'toast' }
+  local function off(n) if risky(n) then return true end for _, w in ipairs(no) do if n:find(w) then return true end end return false end
+  for k, v in pairs(_G) do
+    if type(v) == 'function' then if not off(k) then list[#list + 1] = { k, v } end
+    elseif type(v) == 'table' and type(k) == 'string' and not off(k .. '.') then for q, f in pairs(v) do local n = k .. '.' .. tostring(q) if type(f) == 'function' and not off(n) then list[#list + 1] = { n, f } end end end
+  end
+end
 table.sort(list, function(a, b) return a[1] < b[1] end)
 local cvs = {} for _, e in ipairs(list) do if e[1]:find('^image%.cv') then cvs[#cvs + 1] = e end end
 local made = 0
 local function call(name, f, ...)
   if FUZZ_TRACE then sys.log('> ' .. name) end
   local c0 = os.clock() local r = table.pack(pcall(f, ...)) local c = os.clock() - c0
-  if c > 10 then error(('slow: %s %.1f s'):format(name, c)) end
+  if c > 5 then error(('slow: %s %.1f s'):format(name, c)) end
   for i = 2, math.min(r.n, 4) do kept(r[i]) end
 end
 for i = 1, tonumber(FUZZ_N) or 4000 do
