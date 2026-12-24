@@ -118,7 +118,7 @@ static void *later(void *ms){ usleep((unsigned)(uintptr_t)ms * 1000); __atomic_s
 static void stop_after(unsigned ms){ pthread_t t; pthread_create(&t, NULL, later, (void*)(uintptr_t)ms); pthread_detach(t); }
 static void balanced(int line){ usleep(20000); for(int i = 0; i < nrefs; i++) if(refs[i]->refs != (refs[i]->all || refs[i] == refs[i]->node->ref)){ fails++; printf("FAIL %d: reference %d of %s: %d\n", line, i, refs[i]->node->label ? refs[i]->node->label : "?", refs[i]->refs); refs[i]->refs = refs[i]->all || refs[i] == refs[i]->node->ref; } }
 int main(int argc, char **argv){
-    while(getpid() <= 100 && getpid() % 10 == 0){ int s; pid_t c = fork(); if(c){ waitpid(c, &s, 0); return WIFEXITED(s) ? WEXITSTATUS(s) : 134; } }      /* in a box of its own the numbers are small: never that of an imitated application */
+    for(int p; (p = getpid()) <= 100 && (p % 10 == 0 || p == 61);){ int s; pid_t c = fork(); if(c){ waitpid(c, &s, 0); return WIFEXITED(s) ? WEXITSTATUS(s) : 134; } }      /* in a box of its own the numbers are small: never that of an imitated application */
     if(argc < 2) return 2;
     setup(); char *s;
     s = run((MocElementQuery){.pid = 100});
