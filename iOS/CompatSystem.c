@@ -250,10 +250,12 @@ static void command(lua_State *L, int pid, const char *name, char *buffer, size_
     while(p < end && left > 0){ if(!*p){ if(--left > 0) *p = ' '; else break; } p++; }
     if(p == from) lua_pushfstring(L, "(%s)", name); else lua_pushlstring(L, from, (size_t)(p - from));
 }
-/* no_limit(pid) -> done: the memory limit after which iOS ends a process is taken away, in front and in the background (for the application 1450 MB on an iPhone with 2 GB). Needs com.apple.private.memorystatus. */
+/* no_limit(pid) -> done: iOS ends a process above a limit (this application above 1450 MB on an iPhone with 2 GB, in front and behind). Afterwards the limit is all the memory there is, and only a mark.
+   Tried on iOS 15.8 (24 Dec 2026): -1 means the 1450 again, a number is taken as it is. Needs com.apple.private.memorystatus. */
 static int no_limit_(lua_State *L){
     int (*control)(uint32_t, int32_t, uint32_t, void *, size_t); *(void **)&control = dlsym(RTLD_DEFAULT, "memorystatus_control");
-    struct { int32_t active; uint32_t active_fatal; int32_t inactive; uint32_t inactive_fatal; } limit = {-1, 0, -1, 0};      /* command 7: MEMORYSTATUS_CMD_SET_MEMLIMIT_PROPERTIES */
+    uint64_t all = 0; size_t n = sizeof all; sysctlbyname("hw.memsize", &all, &n, NULL, 0); int32_t mb = all ? (int32_t)(all >> 20) : 4096;
+    struct { int32_t active; uint32_t active_fatal; int32_t inactive; uint32_t inactive_fatal; } limit = {mb, 0, mb, 0};      /* command 7: MEMORYSTATUS_CMD_SET_MEMLIMIT_PROPERTIES */
     lua_pushboolean(L, control && control(7, (int32_t)luaL_checkinteger(L, 1), 0, &limit, sizeof limit) == 0); return 1;
 }
 static int procs_(lua_State *L){
