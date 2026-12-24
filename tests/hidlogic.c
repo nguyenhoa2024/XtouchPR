@@ -90,6 +90,7 @@ void IOHIDEventSystemClientUnregisterEventCallback(void *c, void (*cb)(void*,voi
 void IOHIDEventSystemClientUnscheduleWithRunLoop(void *c, void *loop, const void *mode){ (void)c; scheduled -= loop == (void*)2 && mode == kCFRunLoopDefaultMode; }
 uint32_t IOHIDEventGetType(void *e){ return (uint32_t)((int*)e)[0]; }
 long IOHIDEventGetIntegerValue(void *e, uint32_t field){ return ((int*)e)[1 + (field & 0xffff)]; }
+static uint64_t event_stamp = 77; uint64_t IOHIDEventGetTimeStamp(void *e){ (void)e; return event_stamp; }            /* mach_absolute_time() of this test is 1: the stamp of what HID.c sends */
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 static void on_volume(int usage, int down){ size_t l = strlen(volume); snprintf(volume + l, sizeof volume - l, "%X%c", usage, down ? '+' : '-'); }
 int main(void){
@@ -208,6 +209,7 @@ int main(void){
         int ev[][4] = {{3,0x0C,0xE9,1},{3,0x0C,0xE9,0},{3,0x0C,0xEA,1},{3,0x07,0xE9,1},{3,0x0C,0x40,1},{11,0x0C,0xE9,1}};
         for(size_t i = 0; i < sizeof ev / sizeof *ev; i++) seen_cb(0,0,0,ev[i]);
         CHECK(!strcmp(volume,"E9+E9-EA+"), "only the two volume buttons are reported");
+        moc_hid_key("VOLUMEUP", 1); event_stamp = 1; seen_cb(0,0,0,ev[0]); event_stamp = 77; CHECK(!strcmp(volume,"E9+E9-EA+"), "the button a script presses is not the user's");
         void (*late)(void*,void*,void*,void*) = seen_cb; int freed = released, made = clients;
         CHECK(moc_hid_watch_volume(0) == 0, "stop"); late(0,0,0,ev[0]); CHECK(!strcmp(volume,"E9+E9-EA+"), "silent after stop");
         for(int i = 0; i < 2000 && released < freed + 2; i++) usleep(1000);

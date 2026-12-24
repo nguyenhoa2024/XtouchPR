@@ -97,6 +97,7 @@ static void put(Out *o, const char *s, size_t n){
 }
 static void raw(Out *o, const char *s){ put(o, s, strlen(s)); }
 static void quoted(Out *o, const char *s){
+    if(!s) s = "";
     raw(o, "\"");
     for(; *s; s++){ char b[8]; if(*s == '"' || *s == '\\'){ b[0] = '\\'; b[1] = *s; put(o, b, 2); } else if((unsigned char)*s < 32){ snprintf(b, sizeof b, "\\u%04x", *s); raw(o, b); } else put(o, s, 1); }
     raw(o, "\"");

@@ -158,7 +158,7 @@ private struct JSONStructure: View {
                 ForEach(matches.prefix(limit)) { field in
                     VStack(alignment: .leading) {
                         Text(verbatim: field.id).font(.caption)
-                        Text(verbatim: field.value).textSelection(.enabled)
+                        Text(verbatim: LogBuffer.row(field.value)).textSelection(.enabled)
                     }
                 }
                 if matches.count > limit {

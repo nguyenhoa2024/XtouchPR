@@ -40,7 +40,12 @@ struct UpdatedAlert: ViewModifier {
         content
             .onChange(of: phase) { p in if p == .active, InstalledCopy.current.replaced { shown = true } }
             .alert(tr("Đã cài bản mới"), isPresented: $shown) {
-                Button(tr("Đóng ứng dụng")) { exit(0) }
+                Button(tr("Đóng ứng dụng")) {
+                    // A script lets go of the screen first: a finger it holds down would stay there.
+                    let host = AutomationHost.shared, busy = host.running
+                    if busy { host.requestStop() }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + (busy ? 0.7 : 0)) { exit(0) }
+                }
                 Button(tr("Để sau"), role: .cancel) {}
             } message: {
                 Text(verbatim: tr("Ứng dụng vẫn đang chạy bản cũ. Hãy đóng rồi mở lại để dùng bản mới. Script đang chạy sẽ dừng."))

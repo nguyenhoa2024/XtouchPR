@@ -7519,7 +7519,7 @@ static const luaL_Reg ext_fns[] = {{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
-extern void moc_compat_leave(lua_State *L);
+extern void moc_compat_leave(lua_State *L), moc_std_fds_end(void);
 extern void moc_compat_warm(lua_State *L);
 /* Compiles the engine's own Lua ahead of the first script (chunk.c keeps it). Any thread; nothing of it runs. */
 void moc_auto_warm(void){
@@ -8213,6 +8213,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     if(moc_host_should_stop()) g_grace_end = run_clock() + ATEXIT_SECONDS;        /* documented: code run on termination may toast and then sys.msleep(500), also after Stop */
     lua_close(L);
     g_grace_end = 0; late_boxes_free();
+    moc_std_fds_end();  /* raw descriptors: after the finalizers, which may use them */
     moc_extlibs_end();
     ort_teardown();
     release_inputs();
