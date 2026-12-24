@@ -6,6 +6,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 
 - Shell: `tar` viết lại đầy đủ (symlink, tên dài, quyền, chủ sở hữu, gzip/xz, gói lớn không tốn RAM); trước đây thư mục có symlink không nén được.
 - Shell: `find`, `date`, `sort`, `head`, `tail`, `od`, `hexdump`, `gzip`, `gunzip`, `diff -r`, `fold`, `rev`, `mktemp` có đủ tuỳ chọn thường dùng. Đã so 430 lệnh với chương trình thật.
+- Bỏ các giới hạn tự đặt mà bản gốc không có: script được dùng bộ nhớ theo máy (trước đây tối đa 256 MB), `file.reads` đọc được file trên 128 MB, `proc_put` nhận giá trị trên 1 MB, ảnh giữ cùng lúc nhiều hơn.
 - `sys.clear_dir` trả `false, {}` và `sys.rm_rf` với mục không có trả `false` kèm lý do, như bản gốc.
 
 ## 0.20 (build 19) — 2026-12-24

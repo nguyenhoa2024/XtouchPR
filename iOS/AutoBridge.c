@@ -315,7 +315,8 @@ static void px_unmultiply(unsigned char *p, int w, int h){
 }
 static Img* check_img(lua_State *L, int idx){ return (Img*)luaL_checkudata(L,idx,IMG_MT); }
 /* Ngân sách TỔNG bộ nhớ ảnh native mỗi lần chạy (ngoài trần Lua 256 MiB). */
-#define IMG_RUN_BUDGET (128u*1024u*1024u)
+#define IMG_RUN_BUDGET g_img_room
+static size_t g_img_room = (size_t)128*1024*1024;                       /* set with script_room() */
 static size_t g_img_native_bytes = 0;
 /* Pixels, matrices and tensors lie outside Lua's memory and give its collector no reason to run: a loop with screen.image() kept up to 128 MiB of dropped pictures, one with matrices 192 MiB.
    So 24 MiB of them count as a step of the collector, and every third time as a whole collection, because a step does not look at old objects. What grew must be on the stack already. */
@@ -327,6 +328,21 @@ void moc_native_grew(lua_State *L, size_t n){
 }
 
 /* ---------- trần bộ nhớ (chống tràn RAM, không treo) ---------- */
+/* What a script may use. The original has no limit of its own; here the system ends the whole app when it takes too much, so the script gets what is free now less a reserve and an error of Lua beyond it.
+   256 MiB at least, as before (and on the PC). */
+#ifdef __APPLE__
+extern size_t os_proc_available_memory(void) __attribute__((weak_import));
+#endif
+static size_t script_room(void){
+    size_t room = (size_t)256*1024*1024, free_ = 0;
+#ifdef __APPLE__
+    if(&os_proc_available_memory) free_ = os_proc_available_memory();
+    if(!free_){ uint64_t all = 0; size_t n = sizeof all; if(!sysctlbyname("hw.memsize",&all,&n,NULL,0)) free_ = (size_t)(all / 2); }      /* a process without a limit answers 0 */
+#endif
+    if(free_ > room + (size_t)192*1024*1024) room = free_ - (size_t)192*1024*1024;
+    g_img_room = room / 2 > (size_t)128*1024*1024 ? room / 2 : (size_t)128*1024*1024;
+    return room;
+}
 typedef struct { size_t used, cap; } Mem;
 /* Set only by tests/procapi.c: non-zero makes this allocation fail. A variable, not a weak function: Apple's linker rejects a weak function nobody defines. */
 int (*moc_test_alloc_fails)(void);
@@ -1181,9 +1197,17 @@ static void proc_mu_init(void){
 #endif
 #define PROC_MAX_KEYS 4096
 #define PROC_MAX_KEY  256
-#define PROC_MAX_VAL  (1024u*1024u)
+#ifdef __APPLE__
+#define PROC_MAX_VAL  (256u*1024u*1024u)
+#else
+#define PROC_MAX_VAL  (1024u*1024u)                                          /* the tests fill the store */
+#endif
 #define PROC_MAX_Q    10000
-#define PROC_MAX_BYTES (64u*1024u*1024u)   /* ngân sách TỔNG — RAM ngoài ngân sách Lua */
+#ifdef __APPLE__
+#define PROC_MAX_BYTES (384u*1024u*1024u)   /* all values together; the original has no limit */
+#else
+#define PROC_MAX_BYTES (64u*1024u*1024u)
+#endif
 /* Chi phí tính vào ngân sách: mỗi chuỗi = độ dài + 32 byte (đầu cấp phát/kết thúc NUL, kể cả chuỗi rỗng);
    mỗi ô mảng hàng đợi = sizeof(ProcStr). Trả lại khi xoá/thay/nhả. */
 #define PROC_STR_COST(n) ((size_t)(n) + 32u)
@@ -1223,7 +1247,7 @@ static const char *proc_key(lua_State *L){
 }
 static const char *proc_val(lua_State *L, int idx, size_t *n){
     const char *v = luaL_optlstring(L,idx,"",n);
-    if(*n > PROC_MAX_VAL) luaL_argerror(L,idx,"giá trị vượt 1 MiB");
+    if(*n > PROC_MAX_VAL) luaL_argerror(L,idx,"giá trị quá lớn");
     return v;
 }
 static char *dupmem(const char *v, size_t n){ char *p = moc_test_alloc_fails && moc_test_alloc_fails() ? NULL : (char*)malloc(n+1); if(p){ memcpy(p,v,n); p[n]=0; } return p; }
@@ -2664,7 +2688,6 @@ static int l_file_read(lua_State *L){
     if(fseek(f,0,SEEK_END)!=0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"seek thất bại"); return 2; }
     long sz=ftell(f);
     if(sz<0){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tell thất bại"); return 2; }
-    if(sz > (long)128*1024*1024){ fclose(f); lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
     rewind(f);
     char *buf=malloc((size_t)sz ? (size_t)sz : 1);
     if(!buf){ fclose(f); lua_pushnil(L); lua_pushstring(L,"thiếu bộ nhớ"); return 2; }
@@ -2842,7 +2865,6 @@ static int l_file_read_lines(lua_State *L){
     struct stat st;
     if(stat(path,&st)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     if(!S_ISREG(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"không phải tệp thường"); return 2; } /* loại dir/FIFO/device: tránh getc block */
-    if(st.st_size > (off_t)128*1024*1024){ lua_pushnil(L); lua_pushstring(L,"tệp quá lớn (>128MiB)"); return 2; }
     size_t sz=(size_t)(st.st_size>0?st.st_size:0);
     char *buf=(char*)lua_newuserdatauv(L, sz?sz:1, 0);  /* bộ nhớ Lua-managed (GC lo), không rò C */
     FILE *f=moc_safe_fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
@@ -7777,7 +7799,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     out[0]=0;
     if(moc_hid_prepare) moc_hid_prepare();
     if(strlen(code) > 32u*1024*1024){ snprintf(out,capacity,"Script quá dài"); return 1; }
-    Mem mem = {0, (size_t)256*1024*1024};
+    Mem mem = {0, script_room()};
     lua_State *L = lua_newstate(mem_alloc, &mem);
     if(!L){ snprintf(out,capacity,"Thiếu bộ nhớ"); return 1; }
     mark_solo(L, 0);
