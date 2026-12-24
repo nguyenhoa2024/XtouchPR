@@ -97,4 +97,15 @@ do {
     log.flush()
     check(((try? String(contentsOf: r.appendingPathComponent("log/error.log"), encoding: .utf8)) ?? "").split(separator: "\n").count == 1600, "eight threads")
 }
+// A script that logs without a pause: whoever reads or clears the log (web server, viewer) does not wait for the end of it.
+do {
+    let r = root.appendingPathComponent("endless"); try! fm.createDirectory(at: r, withIntermediateDirectories: true)
+    let log = ScriptLog(root: r), some = (0 ..< 1000).map { "\($0) " + String(repeating: "y", count: 100) }, end = DispatchSemaphore(value: 0), asked = DispatchSemaphore(value: 0), quit = DispatchSemaphore(value: 0)
+    Thread { while quit.wait(timeout: .now()) == .timedOut { log.append(some) }; end.signal() }.start()
+    usleep(100_000)
+    Task.detached { log.append(["before"]); log.flush(); await log.flushed(); _ = await log.clear(); asked.signal() }
+    check(asked.wait(timeout: .now() + 20) == .success, "flush and clear beside an endless writer")
+    quit.signal(); end.wait(); log.append(["last"]); log.flush()
+    check(((try? String(contentsOf: r.appendingPathComponent("log/sys.log"), encoding: .utf8)) ?? "").hasSuffix("  last\n"), "and the log goes on")
+}
 if fails == 0 { print("SCRIPTLOG OK") } else { print("SCRIPTLOG: \(fails) lỗi"); exit(1) }
