@@ -297,9 +297,10 @@ function file.remove(given)
   local last = p:match('[^/]*$') if last == '.' or last == '..' then return false, 'không xoá đường dẫn kết thúc bằng "' .. last .. '"' end                      -- như rm: "liên_kết/." trỏ vào chính thư mục đích
   local ok, e, no = P.tree_remove(p) if ok then return true end return false, explain('Remove', given, nil, { text = e, no = no })
 end
-function sys.clear_dir(dir)                                                -- empties a folder and keeps it
-  dir = str(dir, 1, 'sys.clear_dir') if not file.is_dir(dir) then return nil, 'sys.clear_dir: không liệt kê được ' .. dir end
-  local ok, e = P.tree_remove(dir, true) if ok then return true end return nil, e
+function sys.clear_dir(dir)                                                -- empties a folder and keeps it. What the original answers (24 Dec 2026): false and a list when it was done, false and the reason otherwise
+  dir = str(dir, 1, 'sys.clear_dir') if not kind(dir) then return false, ('The folder “%s” doesn’t exist.'):format(dir:gsub('(.)/+$', '%1'):match('[^/]*$')) end
+  if not file.is_dir(dir) then return false, 'sys.clear_dir: ' .. dir .. ': Not a directory' end
+  local ok, e = P.tree_remove(dir, true) if ok then return false, {} end return false, e
 end
 function file.md5(p) return P.hash(str(p, 1, 'file.md5'), 'md5') end
 function file.sha1(p) return P.hash(str(p, 1, 'file.sha1'), 'sha1') end

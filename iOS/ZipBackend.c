@@ -290,7 +290,7 @@ int moc_host_zip_item_close(void *h){ MzH *z = (MzH*)h; return !z || z->writing 
 int moc_host_zip_put(void *h, const char *name, int64_t mtime, uint32_t mode, int folder){
     MzH *z = (MzH*)h; if(!z || !z->writing || !name) return 1;
     mz_zip_file f; memset(&f, 0, sizeof f);
-    f.filename = name; f.flag = MZ_ZIP_FLAG_UTF8; f.zip64 = MZ_ZIP64_FORCE; f.version_madeby = (MZ_HOST_SYSTEM_OSX_DARWIN << 8) | 45; f.modified_date = (time_t)mtime;
+    f.filename = name; f.flag = MZ_ZIP_FLAG_UTF8; f.zip64 = MZ_ZIP64_FORCE; f.version_madeby = MZ_HOST_SYSTEM_OSX_DARWIN << 8; f.modified_date = (time_t)mtime;
     f.external_fa = (0100000u | (mode & 07777u)) << 16; f.compression_method = folder ? MZ_COMPRESS_METHOD_STORE : MZ_COMPRESS_METHOD_DEFLATE;
     if(z->aes && z->password) f.aes_version = MZ_AES_VERSION;
     return mz_zip_writer_entry_open(z->w, &f) != MZ_OK;

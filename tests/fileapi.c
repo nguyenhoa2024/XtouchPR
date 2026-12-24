@@ -248,7 +248,7 @@ int main(int argc, char **argv){
         /* sys.clear_dir: xoá sạch nội dung, giữ thư mục */
         "assert(file.mkdir(d..'/cd/sub'))\n"
         "assert(file.write(d..'/cd/f1','1') and file.write(d..'/cd/sub/f2','2'))\n"
-        "assert(sys.clear_dir(d..'/cd'))\n"
+        "assert(type(select(2,sys.clear_dir(d..'/cd')))=='table')\n"
         "assert(file.is_dir(d..'/cd') and #file.list(d..'/cd')==0)\n"
         /* json.load/dump tệp */
         "assert(json.dump(d..'/j.json', {k=1, arr={2,3}}))\n"

@@ -92,7 +92,7 @@ static const char *BODY =
     "  assert(file.zip(S..'/a.zip', { { S..'/f', 'one' }, { S..'/f', 'two' }, { S..'/f', 'three' }, { S..'/f', 'four' } })) assert(file.unzip(S..'/a.zip', S..'/o'))\n"
     "  for _, n in ipairs { 'one', 'two', 'three', 'four' } do assert(file.size(S..'/o/'..n) == 70 << 20 and lfs.attributes(S..'/o/'..n, 'modification') == 1600000000, n) end file.remove(S..'/o') file.remove(S..'/f')\n"
     "  assert(file.write(S..'/s', 'x')) local l = {} for i = 1, 21000 do l[i] = { S..'/s', ('%d/%d'):format(i % 100, i) } end assert(file.zip(S..'/m.zip', l) and file.unzip(S..'/m.zip', S..'/m') and file.read(S..'/m/0/21000') == 'x' and file.read(S..'/m/99/99') == 'x')\n"
-    "  local z = file.read(S..'/a.zip') local i = z:find('PK\\1\\2', 1, true) local made, need, flag, how = string.unpack('<I2I2I2I2', z, i + 4) assert(made == 19 << 8 | 45 and need == 45 and flag == 2058 and how == 8 and string.unpack('<I4', z, i + 38) == 0x81800000)\n"
+    "  local z = file.read(S..'/a.zip') local i = z:find('PK\\1\\2', 1, true) local made, need, flag, how = string.unpack('<I2I2I2I2', z, i + 4) assert(made == 19 << 8 and need == 45 and flag == 2058 and how == 8 and string.unpack('<I4', z, i + 38) == 0x81800000)\n"
     "  assert(file.zip(S..'/p.zip', S..'/s', 'pw')) z = file.read(S..'/p.zip') assert(string.unpack('<I2I2', z, z:find('PK\\1\\2', 1, true) + 8) == 2059 and select(2, string.unpack('<I2I2', z, z:find('PK\\1\\2', 1, true) + 8)) == 8, 'the classic encryption') end\n"
     "sys.log('ZIPAES OK')\n";
 

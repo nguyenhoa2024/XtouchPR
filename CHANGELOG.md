@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.21 (build 20) — 2026-12-24
+
+- Shell: `tar` viết lại đầy đủ (symlink, tên dài, quyền, chủ sở hữu, gzip/xz, gói lớn không tốn RAM); trước đây thư mục có symlink không nén được.
+- Shell: `find`, `date`, `sort`, `head`, `tail`, `od`, `hexdump`, `gzip`, `gunzip`, `diff -r`, `fold`, `rev`, `mktemp` có đủ tuỳ chọn thường dùng. Đã so 430 lệnh với chương trình thật.
+- `sys.clear_dir` trả `false, {}` và `sys.rm_rf` với mục không có trả `false` kèm lý do, như bản gốc.
+
 ## 0.20 (build 19) — 2026-12-24
 
 ### Sửa lỗi nghiêm trọng

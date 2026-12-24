@@ -84,7 +84,7 @@ C.base64=function(_,argv,input,out,err)
   end)
   return bad and 1 or code
 end
-for _,name in ipairs{'rev','tac'} do
+for _,name in ipairs{'tac'} do
   C[name]=function(_,argv,input,out,err)
     return each(name,{table.unpack(argv,2)},input,err,function(s)
       local t=lines(s)
@@ -190,7 +190,7 @@ C.wget=function(st,argv,input,out,err)
   return C.curl(st,cmd,input,out,err)
 end
 
-for _,name in ipairs{'fold','nl','strings','xxd','od','hexdump','cksum','gzip','gunzip'} do
+for _,name in ipairs{'nl','strings','xxd','cksum'} do
   C[name]=function(_,argv,input,out,err)
     local f,a=opts(argv,{w=true,n=true,c=name=='xxd',num=name=='strings' and 'n' or 'w'})
     local failed=false

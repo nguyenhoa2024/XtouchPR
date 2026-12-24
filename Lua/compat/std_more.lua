@@ -8,6 +8,7 @@ local tointeger=math.tointeger
 -- ---------- options, input, output ----------
 local function die(msg,code) error({more=msg,code=code},0) end           -- ends the command; `def` prints the message
 local function q(s) s=tostring(s) if s:find("'",1,true) then if not s:find('["$`\\]') then return '"'..s..'"' end s=s:gsub("'","'\\''") end return "'"..s.."'" end
+local function qq(s) return '‘'..tostring(s)..'’' end                     -- the quotes of coreutils and find around arguments
 local function qf(p) return p:find('[^%w_./,:@%%+=~-]') and q(p) or p end                     -- a file name in front of a message: quoted when it has unusual characters
 local function why(e) return (tostring(e):match('[^:]*$'):gsub('^%s+','')) end       -- the system's words without the path
 -- getopt_long. short: "ab:c::#" ("#" = "-5" is a value of its own), "+" in front: the first operand ends the options. long: "name width:=w color::" (=w: the same as -w).
@@ -1697,8 +1698,8 @@ local umask=require('posix.sys.stat').umask
 local function masked() local m=umask(18) umask(m) return m end
 local function hintless(x,s) die(s..'\n'..(x.name:match('diff') and x.name..': ' or '').."Try '"..x.name.." --help' for more information.") end
 local function operands(x,a,least,most)
-  if #a<least then hintless(x,a[1] and 'missing operand after '..q(a[#a]) or 'missing operand') end
-  if most and #a>most then hintless(x,'extra operand '..q(a[most+1])) end
+  if #a<least then hintless(x,a[1] and 'missing operand after '..qq(a[#a]) or 'missing operand') end
+  if most and #a>most then hintless(x,'extra operand '..qq(a[most+1])) end
 end
 def('link','','',function(x,_,a)
   operands(x,a,2,2)
@@ -1826,7 +1827,7 @@ def('ls','aAlnogGhis1dRrtSXUfFpmcuqQbNCxkLHvBZw:I:T:','all=a almost-all=A author
 end,2)
 def('mkdir','pm:vZ','parents=p mode:=m verbose=v context',function(x,f,a)
   operands(x,a,1)
-  local mode=f.m and (modes(f.m,511,masked()) or die('invalid mode '..q(f.m)))
+  local mode=f.m and (modes(f.m,511,masked()) or die('invalid mode '..qq(f.m)))
   for _,p in ipairs(a) do
     if f.p then
       local at,bad=1,nil
@@ -1835,12 +1836,12 @@ def('mkdir','pm:vZ','parents=p mode:=m verbose=v context',function(x,f,a)
         if d~='' and d~='.' and d:sub(-1)~='/' then
           local ok,e=lfs.mkdir(d)
           if ok then if not i and mode then sys.lchmod(d,mode) end if f.v then x.out('mkdir: created directory '..q(d)..'\n') end
-          elseif attr(d,'mode')~='directory' then x.err('cannot create directory '..q(d)..': '..(attr(d,'mode') and (i and 'Not a directory' or 'File exists') or why(e))) bad=true end
+          elseif attr(d,'mode')~='directory' then x.err('cannot create directory '..qq(d)..': '..(attr(d,'mode') and (i and 'Not a directory' or 'File exists') or why(e))) bad=true end
         end
         if not i then break end at=i+1
       end
     else
-      local ok,e=lfs.mkdir(p) if not ok then x.err('cannot create directory '..q(p)..': '..why(e)) else if mode then sys.lchmod(p,mode) end if f.v then x.out('mkdir: created directory '..q(p)..'\n') end end
+      local ok,e=lfs.mkdir(p) if not ok then x.err('cannot create directory '..qq(p)..': '..why(e)) else if mode then sys.lchmod(p,mode) end if f.v then x.out('mkdir: created directory '..q(p)..'\n') end end
     end
   end
 end)
@@ -2004,9 +2005,9 @@ def('ln','bdFfinrsS:t:TvLP','backup::=b directory=d force=f interactive=i logica
     ::next::
   end
 end)
-local function moment(s)                                                 -- touch -d, date -d: the forms scripts use
+local function moment(s,utc)                                                 -- touch -d, date -d: the forms scripts use
   local n=s:match('^%s*@(%-?%d+%.?%d*)%s*$') if n then return tointeger(math.floor(tonumber(n))) end
-  local now=os.time() local t=os.date('*t',now) local rest=' '..s:lower()..' ' local zone,given
+  local now=os.time() local t=os.date(utc and '!*t' or '*t',now) local rest=' '..s:lower()..' ' local zone,given=utc and 0 or nil,nil
   rest=rest:gsub('[ t](%d%d?):(%d%d):?(%d*)%.?%d*%s*([zutcgm]*)([+-]?%d?%d?:?%d?%d?) ',function(h,m,sec,z,o) t.hour,t.min,t.sec=tonumber(h),tonumber(m),tonumber(sec) or 0 given=true if z=='z' or z=='utc' or z=='gmt' then zone=0 end local sg,oh,om=o:match('^([+-])(%d%d):?(%d*)$') if sg then zone=(sg=='-' and -1 or 1)*(tonumber(oh)*3600+(tonumber(om) or 0)*60) end return ' ' end,1)
   local day rest=rest:gsub('(%d%d%d%d)[-/](%d%d?)[-/](%d%d?)',function(y,m,d) t.year,t.month,t.day=tonumber(y),tonumber(m),tonumber(d) day=true return ' ' end,1)
   if not day then rest=rest:gsub('^ (%d%d%d%d)(%d%d)(%d%d) ',function(y,m,d) t.year,t.month,t.day=tonumber(y),tonumber(m),tonumber(d) day=true return ' ' end,1) end
@@ -2020,8 +2021,8 @@ end
 def('touch','acd:fhmr:t:','no-create=c date:=d no-dereference=h reference:=r time:',function(x,f,a)
   local when,access
   if f.r then local st=attr(f.r) or die('failed to get attributes of '..q(f.r)..': No such file or directory') when,access=st.modification,st.access
-  elseif f.d then when=moment(f.d) or die('invalid date format '..q(f.d)) access=when
-  elseif f.t then local all,s=f.t:match('^(%d+)%.?(%d*)$') if not all or #all%2>0 or #all<8 or #all>12 or #s>0 and #s~=2 then die('invalid date format '..q(f.t)) end local c,m,d,h,i=all:match('^(%d-)(%d%d)(%d%d)(%d%d)(%d%d)$') if #all>8 then c,m,d,h,i=all:sub(1,#all-8),all:sub(-8,-7),all:sub(-6,-5),all:sub(-4,-3),all:sub(-2) end local y=#c==4 and tonumber(c) or #c==2 and (tonumber(c)<69 and 2000 or 1900)+tonumber(c) or os.date('*t').year when=os.time{year=y,month=tonumber(m),day=tonumber(d),hour=tonumber(h),min=tonumber(i),sec=tonumber(s) or 0} access=when end
+  elseif f.d then when=moment(f.d) or die('invalid date format '..qq(f.d)) access=when
+  elseif f.t then local all,s=f.t:match('^(%d+)%.?(%d*)$') if not all or #all%2>0 or #all<8 or #all>12 or #s>0 and #s~=2 then die('invalid date format '..qq(f.t)) end local c,m,d,h,i=all:match('^(%d-)(%d%d)(%d%d)(%d%d)(%d%d)$') if #all>8 then c,m,d,h,i=all:sub(1,#all-8),all:sub(-8,-7),all:sub(-6,-5),all:sub(-4,-3),all:sub(-2) end local y=#c==4 and tonumber(c) or #c==2 and (tonumber(c)<69 and 2000 or 1900)+tonumber(c) or os.date('*t').year when=os.time{year=y,month=tonumber(m),day=tonumber(d),hour=tonumber(h),min=tonumber(i),sec=tonumber(s) or 0} access=when end
   if not a[1] then hintless(x,'missing file operand') end
   local only_a,only_m=f.a or f.time=='access' or f.time=='atime' or f.time=='use',f.m or f.time=='modify' or f.time=='mtime' if only_a and only_m then only_a,only_m=nil,nil end
   for _,p in ipairs(a) do
@@ -2036,8 +2037,8 @@ def('chmod',nil,nil,function(x,v)
   local spec,given for i=2,#v do if v[i]=='--' then break end if v[i]:match('^%-[rwxXstugoa,]+$') or v[i]:match('^%-[0-7]+$') then spec=v[i] given={unpack(v)} remove(given,i) break end end
   local f,a=getopt(x,given or v,'cfvR','changes=c silent=f quiet=f verbose=v recursive=R reference: preserve-root no-preserve-root')
   if f.reference then local st=attr(f.reference) or die('failed to get attributes of '..q(f.reference)..': No such file or directory') spec=('%o'):format(perms(st)) elseif not spec then spec=remove(a,1) end
-  if not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,'missing operand after '..q(spec)) end
-  local mask=masked() if not modes(spec:gsub('X','x'),0,mask) then hintless(x,'invalid mode: '..q(spec)) end
+  if not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,'missing operand after '..qq(spec)) end
+  local mask=masked() if not modes(spec:gsub('X','x'),0,mask) then hintless(x,'invalid mode: '..qq(spec)) end
   local function one(p,top)
     tick() local st=(top and attr or sattr)(p)
     if not st then if not f.f then if sattr(p) then x.err('cannot operate on dangling symlink '..q(p)) else x.err('cannot access '..q(p)..': '..why(select(2,sattr(p)) or 'No such file or directory')) end end x.code=1 return end
@@ -2051,13 +2052,13 @@ def('chmod',nil,nil,function(x,v)
   for _,p in ipairs(a) do one(p,true) end
 end)
 def('chown','cfhHLPRv','changes=c silent=f quiet=f no-dereference=h dereference recursive=R reference: from: verbose=v preserve-root no-preserve-root',function(x,f,a)
-  local spec=not f.reference and remove(a,1) if not f.reference and not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,f.reference and 'missing operand' or 'missing operand after '..q(spec)) end
+  local spec=not f.reference and remove(a,1) if not f.reference and not spec then hintless(x,'missing operand') elseif not a[1] then hintless(x,f.reference and 'missing operand' or 'missing operand after '..qq(spec)) end
   local uid,gid,title=-1,-1,nil
   if f.reference then local st=attr(f.reference) or die('failed to get attributes of '..q(f.reference)..': No such file or directory') uid,gid=st.uid,st.gid
   else
     local u,sep,g=spec:match('^([^:]*)(:?)(.*)$') if sep=='' and not userid(u) and u:find('.',1,true) then u,g=u:match('^([^.]*)%.(.*)$') sep='.' end
-    if u~='' then local n,login=userid(u) uid=n or die('invalid user: '..q(spec)) if sep~='' and g=='' then gid=login or n==0 and 0 or n==501 and 501 or die('invalid spec: '..q(spec)) end end
-    if g~='' then gid=group(g) or die('invalid group: '..q(spec)) end
+    if u~='' then local n,login=userid(u) uid=n or die('invalid user: '..qq(spec)) if sep~='' and g=='' then gid=login or n==0 and 0 or n==501 and 501 or die('invalid spec: '..qq(spec)) end end
+    if g~='' then gid=group(g) or die('invalid group: '..qq(spec)) end
   end
   local function named(u,g) return (uid>=0 and user(u) or '')..(gid>=0 and ':'..team(g) or '') end
   local function one(p,top)
@@ -2069,6 +2070,193 @@ def('chown','cfhHLPRv','changes=c silent=f quiet=f no-dereference=h dereference 
     if f.R and sattr(p,'mode')=='directory' then local ok2,l=pcall(inside,p) if not ok2 then x.err('cannot read directory '..q(p)..': '..why(l)) else for _,n in ipairs(l) do one(below(p,n)) end end end
   end
   for _,p in ipairs(a) do one(p,true) end
+end)
+-- find (findutils 4.8): the whole expression language
+def('find',nil,nil,function(x,v)
+  local fn=require('posix.fnmatch').fnmatch local i,paths,follow=2,{},'P'
+  while v[i]=='-H' or v[i]=='-L' or v[i]=='-P' or v[i]=='-O3' or v[i]=='-E' do follow=v[i]:sub(2,2) i=i+1 end
+  while v[i] and v[i]:sub(1,1)~='-' and v[i]~='(' and v[i]~=')' and v[i]~='!' do paths[#paths+1]=v[i] i=i+1 end if not paths[1] then paths[1]='.' end
+  local least,most,deep,action,quit,same_dev,now=0,math.huge,false,false,false,false,os.time() local plus={}
+  local function value(o) i=i+1 if v[i]==nil then die('missing argument to `'..o.."'") end return v[i] end
+  local function amount(s,o) local sign,n,unit=s:match('^([+-]?)(%d+%.?%d*)(%a?)$') if not n then die('invalid argument `'..s.."' to `"..o.."'") end n=tonumber(n) return function(m) if sign=='+' then return m>n elseif sign=='-' then return m<n end return m==n end,unit end
+  local function age(o,key,by) local s=value(o) local ok=amount(s,o) return function(e) return ok((now-e.st[key])//by) end end
+  local function newer(o,ref) local t=N.mtime_ns(ref) or die(qq(ref)..': No such file or directory') return function(e) return (e.st.mode~='link' and N.mtime_ns(e.path) or e.st.modification*1000000000)>t end end
+  local TYPE={f='file',d='directory',l='link',p='named pipe',s='socket',b='block device',c='char device'}
+  local function text(e,s2)
+    local function put(k,w) local st=e.st
+      if k=='p' then return e.path elseif k=='f' then return tail(e.path) elseif k=='h' then return e.path:match('^(.*)/[^/]*$') or '.' elseif k=='P' then return (e.path:sub(#e.top+1):gsub('^/+','')) elseif k=='H' then return e.top elseif k=='d' then return tostring(e.depth)
+      elseif k=='s' then return tostring(st.size) elseif k=='k' then return tostring(((st.blocks or 0)+1)//2) elseif k=='b' then return tostring(st.blocks or 0) elseif k=='m' then return ('%o'):format(perms(st)) elseif k=='M' then return (KIND[st.mode] or '-')..st.permissions elseif k=='l' then return st.target or '' elseif k=='i' then return tostring(st.ino) elseif k=='n' then return tostring(st.nlink)
+      elseif k=='u' then return user(st.uid) elseif k=='g' then return team(st.gid) elseif k=='U' then return tostring(st.uid) elseif k=='G' then return tostring(st.gid) elseif k=='y' then return (KIND[st.mode] or 'f') elseif k=='D' then return tostring(st.dev)
+      elseif k=='t' or k=='a' or k=='c' then return os.date('%a %b %e %H:%M:%S.0000000000 %Y',st[({t='modification',a='access',c='change'})[k]]) elseif k=='%' then return '%' end end
+    s2=s2:gsub('\\(.)',function(c) return ({n='\n',t='\t',r='\r',['0']='\0',['\\']='\\',a='\a',b='\b',f='\f',v='\v'})[c] or '\\'..c end)
+    return (s2:gsub('%%([TAC])(.)',function(k,c) local t=e.st[({T='modification',A='access',C='change'})[k]] if c=='@' then return t..'.0000000000' elseif c=='+' then return os.date('%Y-%m-%d+%H:%M:%S.0000000000',t) end return os.date('%'..c,t) end):gsub('%%([-0]?%d*)(.)',function(w,k) local r=put(k) if not r then return '%'..w..k end return w~='' and ('%'..w..'s'):format(r) or r end))
+  end
+  local parse,fnm_
+  local function run(e,words,one) local a={} for k,w in ipairs(words) do a[k]=w:gsub('{}',(e:gsub('%%','%%%%'))) end x.flush() return call(x.st,a,'',x.out,x.raw)==0 end
+  local function primary()
+    local o=v[i] if o==nil then return end
+    if o=='(' then i=i+1 local f=parse() if v[i]~=')' then die("invalid expression; I was expecting to find a ')' somewhere but did not see one.") end i=i+1 return f or die("invalid expression; empty parentheses are not allowed.") end
+    if o=='!' or o=='-not' then i=i+1 local f=primary() or die('expected an expression after '..q(o)) return function(e) return not f(e) end end
+    local r
+    if o=='-name' or o=='-iname' then local w=value(o) local fold=o=='-iname' r=function(e) local n=tail(e.path) return fold and fnm_(w:lower(),n:lower()) or not fold and fnm_(w,n) end
+    elseif o=='-path' or o=='-wholename' or o=='-ipath' or o=='-iwholename' then local w=value(o) local fold=o:sub(2,2)=='i' r=function(e) if fold then return fn(w:lower(),e.path:lower(),0)==0 end return fn(w,e.path,0)==0 end
+    elseif o=='-regex' or o=='-iregex' then local w=value(o) local re=N.shell_regex('^('..w:gsub('\\([()|{}])','%1')..')$',o=='-iregex') r=function(e) return re and re(e.path)~=nil end
+    elseif o=='-lname' then local w=value(o) r=function(e) return e.st.target~=nil and fn(w,e.st.target,0)==0 end
+    elseif o=='-type' or o=='-xtype' then local set={} local w=value(o) for c in w:gmatch('[^,]') do set[TYPE[c] or die('Unknown argument to -type: '..c)]=true end r=function(e) return set[o=='-xtype' and attr(e.path,'mode') or e.st.mode]==true end
+    elseif o=='-empty' then r=function(e) if e.st.mode=='file' then return e.st.size==0 end if e.st.mode~='directory' then return false end local ok,l=pcall(inside,e.path) return ok and not l[1] end
+    elseif o=='-size' then local ok,unit=amount(value(o),o) local by=({c=1,w=2,b=512,['']=512,k=1024,M=1048576,G=1073741824})[unit] or die('invalid -size type `'..unit.."'") r=function(e) return ok((e.st.size+by-1)//by) end
+    elseif o=='-mtime' then r=age(o,'modification',86400) elseif o=='-atime' then r=age(o,'access',86400) elseif o=='-ctime' then r=age(o,'change',86400) elseif o=='-mmin' then r=age(o,'modification',60) elseif o=='-amin' then r=age(o,'access',60) elseif o=='-cmin' then r=age(o,'change',60)
+    elseif o=='-newer' or o=='-newermm' then r=newer(o,value(o)) elseif o=='-newermt' then local w=value(o) local t=moment(w) or die("I cannot figure out how to interpret "..qq(w)..' as a date or time') r=function(e) return e.st.modification>t end
+    elseif o=='-perm' then local w=value(o) local how=w:match('^[-/+]') if how then w=w:sub(2) end local m=modes(w,0,0) or die('invalid mode '..qq(v[i])) r=function(e) local p=perms(e.st) if how=='-' then return p&m==m elseif how then return m==0 or p&m~=0 end return p==m end
+    elseif o=='-user' or o=='-uid' then local w=value(o) local id=userid(w) or die(qq(w)..' is not the name of a known user') r=function(e) return e.st.uid==id end elseif o=='-group' or o=='-gid' then local w=value(o) local id=group(w) or die(qq(w)..' is not the name of an existing group') r=function(e) return e.st.gid==id end
+    elseif o=='-nouser' then r=function(e) return user(e.st.uid)==tostring(e.st.uid) end elseif o=='-nogroup' then r=function(e) return team(e.st.gid)==tostring(e.st.gid) end
+    elseif o=='-links' then local ok=amount(value(o),o) r=function(e) return ok(e.st.nlink) end elseif o=='-inum' then local ok=amount(value(o),o) r=function(e) return ok(e.st.ino) end elseif o=='-samefile' then local w=value(o) local st=attr(w) or die(qq(w)..': No such file or directory') r=function(e) return e.st.ino==st.ino and e.st.dev==st.dev end
+    elseif o=='-readable' then r=function(e) return N.access(e.path,4) end elseif o=='-writable' then r=function(e) return N.access(e.path,2) end elseif o=='-executable' then r=function(e) return N.access(e.path,1) end
+    elseif o=='-maxdepth' then most=count(value(o)) or die('Expected a positive decimal integer argument to -maxdepth, but got '..q(v[i])) r=function() return true end elseif o=='-mindepth' then least=count(value(o)) or die('Expected a positive decimal integer argument to -mindepth, but got '..q(v[i])) r=function() return true end
+    elseif o=='-depth' or o=='-d' then deep=true r=function() return true end elseif o=='-xdev' or o=='-mount' then same_dev=true r=function() return true end elseif o=='-follow' then follow='L' r=function() return true end elseif o=='-true' or o=='-noleaf' or o=='-daystart' or o=='-ignore_readdir_race' or o=='-warn' or o=='-nowarn' then r=function() return true end elseif o=='-false' then r=function() return false end
+    elseif o=='-regextype' then value(o) r=function() return true end
+    elseif o=='-print' then action=true r=function(e) x.out(e.path..'\n') return true end elseif o=='-print0' then action=true r=function(e) x.out(e.path..'\0') return true end
+    elseif o=='-printf' then action=true local w=value(o) r=function(e) x.out(text(e,w)) return true end
+    elseif o=='-ls' then action=true r=function(e) local st=e.st x.out(('%9d %6d %s %3d %-8s %-8s %8d %s %s%s\n'):format(st.ino,((st.blocks or 0)+1)//2,(KIND[st.mode] or '-')..st.permissions,st.nlink,user(st.uid),team(st.gid),st.size,os.date('%b %e %H:%M',st.modification),e.path,st.target and ' -> '..st.target or '')) return true end
+    elseif o=='-prune' then r=function(e) e.prune=true return true end elseif o=='-quit' then action=action r=function() quit=true return true end
+    elseif o=='-delete' then action=true deep=true r=function(e) if e.path=='.' then return true end local ok,m if e.st.mode=='directory' then ok,m=lfs.rmdir(e.path) else ok,m=os.remove(e.path) end if not ok then x.err('cannot delete '..qq(e.path)..': '..why(m)) end return ok and true or false end
+    elseif o=='-exec' or o=='-execdir' or o=='-ok' then
+      action=true local words={} i=i+1 while v[i] and v[i]~=';' and not (v[i]=='+' and words[#words]=='{}') do words[#words+1]=v[i] i=i+1 end if not v[i] or not words[1] then die('missing argument to `'..o.."'") end
+      if v[i]=='+' then words[#words]=nil local all={} plus[#plus+1]=function() if all[1] then local a={unpack(words)} table.move(all,1,#all,#a+1,a) x.flush() if call(x.st,a,'',x.out,x.raw)~=0 then x.code=1 end end all={} end r=function(e) all[#all+1]=e.path if #all>=5000 then plus[#plus]() end return true end
+      elseif o=='-ok' then r=function(e) if not asked(x,'< '..words[1]..' ... '..e.path..' > ? ') then return false end return run(e.path,words) end
+      else r=function(e) return run(e.path,words) end end
+    else if o==')' then return end die(o:sub(1,1)=='-' and 'unknown predicate `'..o.."'" or 'paths must precede expression: `'..o.."'") end
+    i=i+1 return r
+  end
+  local function both() local f=primary() if not f then return end while v[i] and v[i]~=')' and v[i]~='-o' and v[i]~='-or' and v[i]~=',' do if v[i]=='-a' or v[i]=='-and' then i=i+1 end local a,b=f,primary() or die('expected an expression after '..q('-a')) f=function(e) return a(e) and b(e) end end return f end
+  function parse() local f=both() while v[i]=='-o' or v[i]=='-or' or v[i]==',' do local comma=v[i]==',' i=i+1 local a,b=f,both() or die('expected an expression after '..q('-o')) f=comma and function(e) a(e) return b(e) end or function(e) return a(e) or b(e) end end return f end
+  function fnm_(w,n) return fn(w,n,0)==0 end
+  local test=parse() if v[i] then die(v[i]==')' and "invalid expression; you have too many ')'" or 'paths must precede expression: `'..v[i].."'") end
+  local function visit(p,depth,top,dev)
+    tick() local st=(follow=='L' or follow=='H' and depth==0) and attr(p) or sattr(p)
+    if not st then x.err(qq(p)..': '..why(select(2,sattr(p)) or 'No such file or directory')) return end
+    local e={path=p,st=st,depth=depth,top=top}
+    local function look() if depth>=least and not quit then local yes=true if test then yes=test(e) end if yes and not action then x.out(p..'\n') end end end
+    if not deep then look() end
+    if st.mode=='directory' and depth<most and not e.prune and not quit and not (same_dev and dev and st.dev~=dev) then
+      local ok,l=pcall(function() local t={} for n in lfs.dir(p) do if n~='.' and n~='..' then t[#t+1]=n end end table.sort(t) return t end) if not ok then x.err(qq(p)..': '..why(l)) else for _,n in ipairs(l) do if quit then break end visit(below(p,n),depth+1,top,dev or st.dev) end end
+    end
+    if deep then look() end
+  end
+  for _,p in ipairs(paths) do if not quit then visit(p,0,p) end end for _,f in ipairs(plus) do f() end
+end)
+def('date','d:f:I::Rr:s:u','date:=d iso-8601::=I rfc-3339: rfc-email=R reference:=r set:=s utc=u universal=u',function(x,f,a)
+  local sec,usec=nil,0
+  if f.r then sec=attr(f.r,'modification') or die(f.r..': No such file or directory') usec=(N.mtime_ns(f.r) or 0)//1000%1000000 elseif f.d then sec=moment(f.d,f.u) or die('invalid date '..qq(f.d))
+  elseif f.s then moment(f.s) die('cannot set date: Operation not permitted') else local ms=sys.mtime() sec,usec=ms//1000,ms%1000*1000 end
+  if a[1] and a[1]:sub(1,1)~='+' then if a[1]:match('^%d+%.?%d*$') then die('cannot set date: Operation not permitted') end die('invalid date '..qq(a[1])) end if a[2] then hintless(x,'extra operand '..qq(a[2])) end
+  local fmt=a[1] and a[1]:sub(2) or f.R and '%a, %d %b %Y %H:%M:%S %z' or f['rfc-3339'] and ({date='%Y-%m-%d',seconds='%Y-%m-%d %H:%M:%S%:z',ns='%Y-%m-%d %H:%M:%S.%N%:z'})[f['rfc-3339']] or f.I and ({hours='%Y-%m-%dT%H%:z',minutes='%Y-%m-%dT%H:%M%:z',seconds='%Y-%m-%dT%H:%M:%S%:z',ns='%Y-%m-%dT%H:%M:%S,%N%:z'})[f.I] or f.I and '%Y-%m-%d' or '%a %b %e %H:%M:%S %Z %Y'
+  local z=f.u and '!' or '' local function one(k) return os.date(z..'%'..k,sec) end
+  x.out((fmt:gsub('%%(:*)([-_0^#]?)(%d*)([%a%%+])',function(colons,flag,width,k)
+    local r if k=='%' then return '%' elseif k=='N' then r=('%09d'):format(usec*1000) if width~='' then return r:sub(1,tonumber(width)) end return r elseif k=='s' then r=tostring(sec) elseif k=='P' then r=one('p'):lower() elseif k=='q' then r=tostring((tonumber(one('m'))+2)//3) elseif k=='k' then r=('%2d'):format(tonumber(one('H'))) elseif k=='l' then r=('%2d'):format(tonumber(one('I')))
+    elseif k=='z' then r=f.u and '+0000' or one('z') if #colons>0 then r=r:sub(1,3)..':'..r:sub(4) end elseif k=='Z' then r=f.u and 'UTC' or one('Z') elseif ('aAbBcCdDeFgGhHIjmMnprRStTuUVwWxXyYT'):find(k,1,true) then local ok ok,r=pcall(one,k) if not ok then return end else return end
+    if flag=='-' then r=r:gsub('^[ 0]+(%w)','%1') elseif flag=='_' then r=r:gsub('^0+(%d)',function(d) return (' '):rep(#r-#(r:match('^0+(%d.*)')))..d end) elseif flag=='^' then r=r:upper() end
+    if width~='' and #r<tonumber(width) then r=(flag=='_' and ' ' or '0'):rep(tonumber(width)-#r)..r end return r end))..'\n')
+end)
+def('od','A:abcdDfFhHij:lLN:oOsS::t:vw::xX','address-radix:=A skip-bytes:=j read-bytes:=N format:=t output-duplicates=v width::=w endian: strings::=S',function(x,f,a,list)
+  local kinds={} for _,o in ipairs(list) do local k,w=o[1],o[2] local t=({a='a',b='o1',c='c',d='u2',D='u4',h='x2',H='x4',i='d4',l='d8',L='d8',o='o2',O='o4',s='d2',x='x2',X='x4',f='f4',F='f8'})[k] if k=='t' then t=w end if t then for c,n,z in t:gmatch('([acdfoux])([%dCSILFD]*)(z?)') do kinds[#kinds+1]={c,c=='a' and 1 or c=='c' and 1 or tonumber(n) or ({C=1,S=2,I=4,L=8,F=4,D=8})[n] or (c=='f' and 8 or 4),z=='z'} end end end
+  if not kinds[1] then kinds[1]={'o',2} end
+  local s=a[1] and concat((function() local t={} for _,p in ipairs(a) do local d,e=slurp(x,p) if d then t[#t+1]=d else x.err(p..': '..e) end end return t end)()) or text(x) if a[1] and s=='' and x.code~=0 then return x.code end
+  local from=f.j and (bytes(f.j) or tointeger(tonumber(f.j))) or 0 local stop=f.N and (bytes(f.N) or tointeger(tonumber(f.N))) if from>#s then die('cannot skip past end of combined input') end s=s:sub(from+1,stop and from+stop or -1)
+  local row=f.w and (f.w==true and 32 or tointeger(tonumber(f.w))) or 16 local radix=f.A or 'o' local function at(n) return radix=='n' and '' or (radix=='x' and '%06x' or radix=='d' and '%07d' or '%07o'):format(n) end
+  local CELL={a=3,c=3} local function digits(k,n) if k=='x' then return 2*n elseif k=='o' then return ({[1]=3,[2]=6,[4]=11,[8]=22})[n] elseif k=='u' then return ({[1]=3,[2]=5,[4]=10,[8]=20})[n] elseif k=='d' then return ({[1]=4,[2]=6,[4]=11,[8]=20})[n] elseif k=='f' then return n==4 and 15 or 24 end return 3 end
+  local size=1 for _,k in ipairs(kinds) do size=math.max(size,k[2]) end local widest=0 for _,k in ipairs(kinds) do widest=math.max(widest,(digits(k[1],k[2])+1)*(size//k[2])) end
+  local NAME={[0]='nul','soh','stx','etx','eot','enq','ack','bel','bs','ht','nl','vt','ff','cr','so','si','dle','dc1','dc2','dc3','dc4','nak','syn','etb','can','em','sub','esc','fs','gs','rs','us','sp',[127]='del'} local ESC={[0]='\\0',[7]='\\a',[8]='\\b',[9]='\\t',[10]='\\n',[11]='\\v',[12]='\\f',[13]='\\r'}
+  local before,star
+  for i=1,#s,row do
+    if i//row%256==0 then tick() end local r=s:sub(i,i+row-1)
+    if r==before and #r==row and not f.v then if not star then x.out('*\n') star=true end
+    else
+      star=false before=r
+      for n,k in ipairs(kinds) do
+        local c,w=k[1],k[2] local cells={} local cell=widest//(size//w)
+        for j=1,row,w do
+          local d=r:sub(j,j+w-1) if d=='' then break end d=d..('\0'):rep(w-#d) local t
+          if c=='c' then local b=d:byte() t=ESC[b] or b>=32 and b<127 and d or ('%03o'):format(b) elseif c=='a' then local b=d:byte()&127 t=NAME[b] or string.char(b)
+          elseif c=='f' then t=(w==4 and '%.8g' or '%.17g'):format((string.unpack(w==4 and '<f' or '<d',d))) else local u=string.unpack((c=='d' and '<i' or '<I')..w,d) t=c=='x' and ('%0'..2*w..'x'):format(u) or c=='o' and ('%0'..digits('o',w)..'o'):format(u) or ('%d'):format(u) end
+          cells[#cells+1]=(' '):rep(cell-#t)..t
+        end
+        local line=concat(cells) if k[3] then line=line..(' '):rep(cell*(row//w)-#line)..'  >'..r:gsub('[^ -~]','.')..'<' end
+        x.out((n==1 and at(from+i-1) or (' '):rep(#at(0)))..line..'\n')
+      end
+    end
+  end
+  if radix~='n' then x.out(at(from+#s)..'\n') end
+end)
+-- head, tail, sort (coreutils)
+local function parts_of(x,a,f,fn) local many,first=(#a>1 or f.v) and not f.q,true for _,p in ipairs(a[1] and a or {'-'}) do tick() local r<close>,e=source(x,p) if not r then x.err('cannot open '..q(p)..' for reading: '..e) elseif p~='-' and attr(p,'mode')=='directory' then x.err('error reading '..q(p)..': Is a directory') else if many then x.out((first and '' or '\n')..'==> '..(p=='-' and 'standard input' or p)..' <==\n') end first=false fn(r,p) end end end
+def('head','n:c:qv#z','lines:=n bytes:=c quiet=q silent=q verbose=v zero-terminated=z',function(x,f,a,list)
+  local by,n='n',10 for _,o in ipairs(list) do if o[1]=='n' or o[1]=='c' then by=o[1] n=o[2]:match('^%-') and (bytes(o[2]:sub(2),true) and -(bytes(o[2]:sub(2),true))) or bytes((o[2]:gsub('^%+','')),true) or die('invalid number of '..(by=='n' and 'lines' or 'bytes')..': '..qq(o[2])) if o[2]:match('^%-0*$') then n=nil end elseif o[1]=='#' then by,n='n',tointeger(tonumber(o[2]:match('^%d+'))) end end
+  parts_of(x,a,f,function(r)
+    if not n then while true do local s=r:pull() if not s then break end x.out(s) end return end
+    if n>=0 then if by=='c' then local left=n while left>0 do local s=take(r,math.min(left,65536)) if s=='' then break end x.out(s) left=left-#s end else for k=1,n do local l,nl=r:line(f.z and '\0') if not nl and l=='' then break end x.out(l..(nl and (f.z and '\0' or '\n') or '')) if not nl then break end end end return end
+    if by=='c' then local s=r:all() x.out(s:sub(1,math.max(0,#s+n))) return end
+    local hold,k={},0 while true do local l,nl=r:line() if not nl and l=='' then break end k=k+1 hold[k]=l..(nl and '\n' or '') local out=hold[k+n] if out then x.out(out) hold[k+n]=nil end if not nl then break end end
+  end)
+end)
+def('tail','n:c:qvfFr#z','lines:=n bytes:=c quiet=q silent=q verbose=v follow::=f retry pid: sleep-interval: zero-terminated=z',function(x,f,a,list)
+  local by,n,from='n',10,false for _,o in ipairs(list) do if o[1]=='n' or o[1]=='c' then by=o[1] from=o[2]:sub(1,1)=='+' n=bytes((o[2]:gsub('^[+-]','')),true) or die('invalid number of '..(by=='n' and 'lines' or 'bytes')..': '..qq(o[2])) elseif o[1]=='#' then by,n,from='n',tointeger(tonumber(o[2]:match('^%d+'))),false end end
+  if a[1] and a[1]:match('^%+%d+$') and #a<=2 then from,n=true,tointeger(tonumber(a[1]:sub(2))) remove(a,1) end
+  parts_of(x,a,f,function(r,p)
+    if from then if by=='c' then take(r,math.max(0,n-1)) else for _=1,n-1 do local l,nl=r:line() if not nl then break end end end while true do local s=r:pull() if not s then break end x.out(s) end return end
+    if n==0 then return end
+    local s if r.file and p~='-' and attr(p,'mode')=='file' then                                      -- from the end: a log may be large
+      local h=r.file local size=h:seek('end') local at=size local t={} local lines_=0
+      while at>0 do tick() local k=math.min(65536,at) at=at-k h:seek('set',at) local b=h:read(k) or '' insert(t,1,b) if by=='c' then if size-at>=n then break end else lines_=lines_+select(2,b:gsub('\n','')) if lines_>n then break end end end s=concat(t)
+    else s=r:all() end
+    if by=='c' then x.out(s:sub(-n)) return end
+    local at,k=#s,0 if s:sub(-1)=='\n' then at=at-1 end while at>0 do if s:byte(at)==10 then k=k+1 if k==n then break end end at=at-1 end x.out(s:sub(at+1))
+  end)
+end)
+def('sort','bcCdfghik:Mmno:rRsS:t:T:uVz','ignore-leading-blanks=b check::=c dictionary-order=d ignore-case=f general-numeric-sort=g human-numeric-sort=h ignore-nonprinting=i key:=k month-sort=M merge=m numeric-sort=n output:=o random-sort=R reverse=r stable=s field-separator:=t unique=u version-sort=V zero-terminated=z buffer-size:=S parallel: temporary-directory:=T sort:',function(x,f,a,list)
+  if f.sort then f[({['general-numeric']='g',['human-numeric']='h',month='M',numeric='n',random='R',version='V'})[f.sort] or die('invalid argument '..qq(f.sort)..' for '..qq('--sort'))]=true end
+  local keys={} for _,o in ipairs(list) do if o[1]=='k' then
+    local f1,c1,o1,f2,c2,o2=o[2]:match('^(%d+)%.?(%d*)(%a*),?(%d*)%.?(%d*)(%a*)$') if not f1 or f1=='0' then die('invalid number at field start: invalid count at start of '..qq(o[2])) end
+    local k={tonumber(f1),tonumber(c1) or 1,tonumber(f2),tonumber(c2) or 0} for c in (o1..o2):gmatch('.') do k[c]=true k.own=true end k.b1=o1:find('b')~=nil k.b2=o2:find('b')~=nil keys[#keys+1]=k end end
+  if #keys==0 then keys[1]={1,1,nil,0} end for _,k in ipairs(keys) do if not k.own then for _,c in ipairs{'b','d','f','g','h','i','M','n','r','R','V'} do k[c]=f[c] end k.b1,k.b2=f.b,f.b end end
+  local sep=f.t if sep=='\\0' then sep='\0' end local nl=f.z and '\0' or '\n'
+  for _,p in ipairs(a) do if p~='-' and not attr(p) then x.err('cannot read: '..p..': No such file or directory',2) return 2 end end
+  local function cut(l,k)
+    if k[1]==1 and not k[3] and k[2]==1 then return l end
+    local from,to=1,#l
+    if sep then
+      for _=2,k[1] do local i=l:find(sep,from,true) if not i then from=#l+1 break end from=i+#sep end
+      if k[3] then local at=1 for _=2,k[3] do local i=l:find(sep,at,true) if not i then at=nil break end at=i+#sep end if at then local i=l:find(sep,at,true) to=k[4]>0 and math.min(at+k[4]-1,i and i-1 or #l) or i and i-1 or #l end end
+    else
+      for _=2,k[1] do local _,e=l:find('^[ \t]*[^ \t]+',from) if not e then from=#l+1 break end from=e+1 end
+      if k[3] then local at=1 for _=2,k[3] do local _,e=l:find('^[ \t]*[^ \t]+',at) if not e then at=#l+1 break end at=e+1 end if k[4]>0 then if k.b2 then at=select(2,l:find('^[ \t]*',at))+1 end to=math.min(at+k[4]-1,#l) else to=select(2,l:find('^[ \t]*[^ \t]*',at)) or #l end end
+    end
+    if k.b1 or k.b then from=(select(2,l:find('^[ \t]*',from)) or from-1)+1 end return l:sub(from+k[2]-1,to)
+  end
+  local MONTH={JAN=1,FEB=2,MAR=3,APR=4,MAY=5,JUN=6,JUL=7,AUG=8,SEP=9,OCT=10,NOV=11,DEC=12} local SCALE={K=1,k=1,M=2,G=3,T=4,P=5,E=6} local salt=f.R and random(1<<40)
+  local function version(u,w) local i,j=1,1 while true do local a1,b1=u:match('^%D*',i),w:match('^%D*',j) if a1~=b1 then return a1<b1 and -1 or 1 end i,j=i+#a1,j+#b1 local d1,d2=u:match('^%d+',i),w:match('^%d+',j) if not d1 or not d2 then if d1==d2 then return 0 end return d1 and 1 or -1 end local n1,n2=d1:gsub('^0+',''),d2:gsub('^0+','') if #n1~=#n2 then return #n1<#n2 and -1 or 1 elseif n1~=n2 then return n1<n2 and -1 or 1 end i,j=i+#d1,j+#d2 end end
+  local function ready(s,k)
+    if k.n then return tonumber(s:match('^%s*(%-?%d*%.?%d*)')) or 0 elseif k.g then return tonumber((s:match('^%s*(%S+)') or '')) or tonumber(s:match('^%s*([+-]?%d*%.?%d*)')) or -math.huge
+    elseif k.h then local n,u=s:match('^%s*(%-?%d*%.?%d*)(%a?)') n=tonumber(n) or 0 return (n<0 and -1 or 1)*((SCALE[u] or 0)*1e30+math.abs(n))*(n==0 and 0 or 1) elseif k.M then return MONTH[s:match('^%s*(%a?%a?%a?)'):upper()] or 0 elseif k.R then return N.crc32(s,salt&0xffffffff) end
+    if k.d then s=s:gsub('[^%w%s]','') end if k.i then s=s:gsub('[^ -~]','') end if k.f then s=s:upper() end return s
+  end
+  local all={}
+  for _,p in ipairs(a[1] and a or {'-'}) do local r<close>,e=source(x,p) if not r then x.err('cannot read: '..p..': '..e,2) return 2 end while true do local l,more=r:line(nl) if not more and l=='' then break end local row={l,#all+1} for i,k in ipairs(keys) do row[i+2]=ready(cut(l,k),k) end all[#all+1]=row if #all%1024==0 then tick() end if not more then break end end end
+  local function order(u,w) for i,k in ipairs(keys) do local b,c=u[i+2],w[i+2] if b~=c then local less if k.V then local v=version(b,c) if v~=0 then less=v<0 end else less=b<c end if less~=nil then if k.r then less=not less end return less and -1 or 1 end end end return 0 end
+  local n=0 local function before(u,w) n=n+1 if n%4096==0 then tick() end local c=order(u,w) if c~=0 then return c<0 end if not f.s and not f.u and u[1]~=w[1] then if f.r then return u[1]>w[1] end return u[1]<w[1] end return u[2]<w[2] end
+  if f.c or f.C then for i=2,#all do local c=order(all[i-1],all[i]) if c==0 and not f.s and not f.u and all[i-1][1]~=all[i][1] then c=(all[i-1][1]<all[i][1])~=(f.r==true) and -1 or 1 end if c>0 or f.u and c==0 then if not f.C and f.c~='quiet' and f.c~='silent' then x.err((a[1] or '-')..':'..i..': disorder: '..all[i][1]) end return 1 end end return 0 end
+  table.sort(all,before)
+  local o,put if f.o then local e o,e=io.open(f.o,'wb') if not o then x.err('open failed: '..f.o..': '..why(e),2) return 2 end put=function(s2) o:write(s2) end else put=x.out end
+  local last for _,r in ipairs(all) do if not f.u or not last or order(last,r)~=0 then put(r[1]..nl) last=r end end if o then o:close() end
+end,2)
+def('hexdump','bcCdn:os:vx','canonical=C length:=n skip:=s no-squeezing=v',function(x,f,a)
+  local s=a[1] and '' or text(x) for _,p in ipairs(a) do local d,e=slurp(x,p) if d then s=s..d else x.err(p..': '..e) end end local from=f.s and tointeger(tonumber(f.s)) or 0 s=s:sub(from+1,f.n and from+(tointeger(tonumber(f.n)) or 0) or -1)
+  local before,star
+  for i=1,#s,16 do if i//16%256==0 then tick() end local r=s:sub(i,i+15)
+    if r==before and #r==16 and not f.v then if not star then x.out('*\n') star=true end else star=false before=r
+      if f.C then local h=r:gsub('.',function(c) return ('%02x '):format(c:byte()) end) x.out(('%08x  %-24s %-24s |%s|\n'):format(from+i-1,h:sub(1,24),h:sub(25),r:gsub('[^ -~]','.')))
+      else local t={} for j=1,16,2 do local c=r:sub(j,j+1) t[#t+1]=c=='' and '    ' or ('%04x'):format((string.unpack('<I2',c..'\0'))) end x.out(('%07x %s\n'):format(from+i-1,concat(t,' '))) end end end
+  if #s>0 then x.out((f.C and '%08x\n' or '%07x\n'):format(from+#s)) end
 end)
 def('chgrp','cfhHLPRv','changes=c silent=f quiet=f no-dereference=h dereference recursive=R reference: verbose=v preserve-root no-preserve-root',function(x,f,a)
   local name=f.reference or remove(a,1)
@@ -3216,6 +3404,51 @@ local function unz(x,p,quiet)                                             -- the
   return concat(t),not ok and not warning
 end
 local function named(p) if p=='-' or attr(p) then return p end if attr(p..'.Z') then return p..'.Z' end return p:match('%.%w+$') and p or p..'.gz' end          -- the file meant by a name without its suffix
+def('gzip gunzip','cdfhklLnNqrS:tvV#','stdout=c to-stdout=c decompress=d uncompress=d force=f keep=k list=l license=L no-name=n name=N quiet=q recursive=r suffix:=S test=t verbose=v fast best synchronous rsyncable',function(x,f,a)
+  local dot,unpack_=f.S or '.gz',f.d or x.name=='gunzip' local level=f.fast and 1 or f.best and 9 or tonumber((f['#'] or '6'):sub(-1)) or 6 if level<1 then level=1 end
+  local function said(m,code) x.flush() x.raw('gzip: '..m..'\n') if code==1 or x.code==0 then x.code=code or 1 end end
+  local listed=0 local sum,packed=0,0
+  local function one(p)
+    tick()
+    if p=='-' then
+      if f.t then local ok,m=expandz(stdin(x),function() end) if not ok then complain(x,p,m) x.code=1 end
+      elseif unpack_ then local ok,m=expandz(stdin(x),x.out,true) if not ok then complain(x,p,m) x.code=1 end
+      else local z,r=require('zlib').deflate(level,31),stdin(x) while true do local s=r:pull() if not s then break end x.out((z(s))) end x.out((z('','finish'))) end return
+    end
+    local given=p if (unpack_ or f.l or f.t) and not attr(p) and attr(p..dot) then p=p..dot end
+    local st=attr(p) if not st then said(given..((unpack_ or f.l or f.t) and not given:find('%.gz$') and dot or '')..': No such file or directory',1) return end
+    if st.mode=='directory' then if f.r then for _,n in ipairs(inside(p)) do one(below(p,n)) end else said(p..' is a directory -- ignored',2) end return end
+    if st.mode~='file' and not f.f then said(p..' is not a directory or a regular file - ignored',2) return end
+    if f.l then
+      local h=io.open(p,'rb') if h:read(2)~='\31\139' then h:close() said('\ngzip: '..p..': not in gzip format',1) return end h:seek('end',-8) local _,size=string.unpack('<I4I4',h:read(8) or ('\0'):rep(8)) h:close()
+      if listed==0 and not f.q then x.out('         compressed        uncompressed  ratio uncompressed_name\n') end listed=listed+1 sum,packed=sum+size,packed+st.size
+      x.out(('%19d %19d %5.1f%% %s\n'):format(st.size,size,size==0 and 0 or 100-100*(st.size-18-#p:match('[^/]*$')+#dot)/size,(p:gsub('%'..dot..'$','')))) return
+    end
+    local r<close>,e=open(p) if not r then said(p..': '..e,1) return end
+    if f.t then local ok,m=expandz(r,function() end) if not ok then complain(x,p,m) x.code=1 elseif f.v then x.flush() x.raw(p..':\t OK\n') end return end
+    local to if not f.c then
+      if unpack_ then if p:sub(-#dot)==dot then to=p:sub(1,-#dot-1) elseif p:find('%.tgz$') then to=p:gsub('%.tgz$','.tar') else said(p..': unknown suffix -- ignored',2) return end
+      else if p:sub(-#dot)==dot then said(p..' already has '..dot..' suffix -- unchanged',2) return end to=p..dot end
+      if attr(to) and not f.f then if not asked(x,'gzip: '..to..' already exists; do you wish to overwrite (y or n)? ') then x.raw('\tnot overwritten\n') x.code=2 return end end
+      if attr(to) then os.remove(to) end
+    end
+    local o=to and io.open(to,'wb') if to and not o then said(to..': '..why(select(2,io.open(to,'wb'))),1) return end
+    local size,bad=0,nil local function sink(s) size=size+#s if o then if not o:write(s) then bad='No space left on device' end else x.out(s) end end
+    local ok,m=true,nil if unpack_ then ok,m=expandz(r,sink,true) else local z=require('zlib').deflate(level,31) while true do tick() local s=r:pull() if not s then break end sink((z(s))) end sink((z('','finish'))) end
+    if o and not o:close() then bad='No space left on device' end
+    if not ok and not m:find('^decompression OK') then complain(x,p,m) x.code=1 if to then os.remove(to) end return end if not ok then complain(x,p,m) if x.code==0 then x.code=2 end end
+    if bad then said(to..': '..bad,1) os.remove(to) return end
+    if to then sys.lchown(to,st.uid,st.gid) sys.lchmod(to,perms(st)) lfs.touch(to,st.access,st.modification) if not f.k then os.remove(p) end end
+    if f.v then local big,small=unpack_ and size or st.size,unpack_ and st.size or size x.flush() x.raw(('%s:\t%5.1f%%%s\n'):format(p,big==0 and 0 or 100-100*small/big,to and (f.k and ' -- created ' or ' -- replaced with ')..to or '')) end
+  end
+  for _,p in ipairs(a[1] and a or {'-'}) do one(p) end if listed>1 and not f.q then x.out(('%19d %19d %5.1f%% (totals)\n'):format(packed,sum,sum==0 and 0 or 100-100*packed/sum)) end
+end)
+def('rev','','',function(x,_,a) for _,p in ipairs(a[1] and a or {'-'}) do local r<close>,e=source(x,p) if not r then x.err('cannot open '..p..': '..e) else while true do tick() local l,nl=r:line() if l=='' and not nl then break end local t={} if utf8.len(l) then for _,c in utf8.codes(l) do insert(t,1,utf8.char(c)) end l=concat(t) else l=l:reverse() end x.out(l..(nl and '\n' or '')) if not nl then break end end end end end)
+def('fold','bsw:#','bytes=b spaces=s width:=w',function(x,f,a)
+  local w=count(f.w or f['#'] or '80') if not w or w==0 then die('invalid number of columns: '..qq(f.w or f['#'])) end
+  for _,p in ipairs(a[1] and a or {'-'}) do local r<close>,e=source(x,p) if not r then x.err(p..': '..e) else while true do tick() local l,nl=r:line() if l=='' and not nl then break end
+    while #l>w do local at=w if f.s then local b=l:sub(1,w):match('^.*[ \t]()') if b then at=b-1 end end x.out(l:sub(1,at)..'\n') l=l:sub(at+1) end x.out(l..(nl and '\n' or '')) if not nl then break end end end end
+end)
 def('zcat','cdfhlkLnNqrS:tvV#','force=f',function(x,f,a)
   for _,p in ipairs(a[1] and a or {'-'}) do
     tick()
@@ -3745,6 +3978,172 @@ do
     end
     if f.m then for i=#entries,1,-1 do local e=entries[i] if e.new then if e.folder then lfs.rmdir(e.path) else os.remove(e.path) end end end end
     return 0
+  end)
+end
+
+-- ---------- tar 1.34: any size, gzip and xz, long names, links, rights, owners ----------
+do
+  local ZERO512=('\0'):rep(512)
+  local function field(n,w) if n<0 or n>=8^(w-1) then local t={} for i=w,2,-1 do t[i]=string.char(n&255) n=n>>8 end t[1]='\128' return concat(t) end return ('%0'..(w-1)..'o\0'):format(n) end
+  local function header(name,e,kind,size,link)
+    local h=name:sub(1,100)..('\0'):rep(100-#name)..field(e.perm or 0,8)..field(e.uid or 0,8)..field(e.gid or 0,8)..field(size,12)..field(e.modification or 0,12)..'        '..kind..(link or ''):sub(1,100)..('\0'):rep(100-#(link or ''))
+      ..'ustar  \0'..(e.uname or ''):sub(1,31)..('\0'):rep(32-math.min(31,#(e.uname or '')))..(e.gname or ''):sub(1,31)..('\0'):rep(32-math.min(31,#(e.gname or ''))) h=h..('\0'):rep(512-#h)
+    local sum=0 for i=1,512,64 do for _,b in ipairs{h:byte(i,i+63)} do sum=sum+b end end return h:sub(1,148)..('%06o\0 '):format(sum)..h:sub(157)
+  end
+  local function number(s) local b=s:byte(1) if b and b>=128 then local n=b&127 if b==255 then n=-1 end for i=2,#s do n=n<<8|s:byte(i) end return n end return tonumber(s:match('[0-7]+') or '0',8) end
+  local LONG='create=c extract=x get=x list=t append=r update=u file:=f gzip=z gunzip=z ungzip=z bzip2=j xz=J auto-compress=a verbose=v directory:=C dereference=h preserve-permissions=p same-permissions=p keep-old-files=k skip-old-files strip-components: exclude: files-from:=T exclude-from:=X to-stdout=O touch=m absolute-names=P same-owner no-same-owner no-same-permissions numeric-owner overwrite remove-files wildcards no-wildcards no-recursion one-file-system owner: group: mode: format: posix totals warning: sort: ignore-failed-read hard-dereference recursive-unlink unlink-first=U anchored no-anchored numeric-ids checkpoint: null'
+  def('tar',nil,nil,function(x,v)
+    if v[2] and v[2]:sub(1,1)~='-' then                                  -- "tar czf file": the letters take their values from the next words, in their order
+      local w,k={'tar'},3 for c in v[2]:gmatch('.') do w[#w+1]='-'..c if ('fCTXbHKLNVgIF'):find(c,1,true) then w[#w+1]=v[k] k=k+1 end end for i=k,#v do w[#w+1]=v[i] end v=w
+    end
+    local exclude,names,dir={},{},nil local rest={'tar'}
+    x.hint="Try 'tar --help' or 'tar --usage' for more information."
+    local f,_,list=getopt(x,v,'cxtrudAf:zjJavC:hpkT:X:OmPUSWGBiwnsRb:H:K:L:N:V:g:I:F:o',LONG)
+    -- operands and -C in the order they were given
+    do local k=2 while v[k] do local w=v[k]
+      if w=='--' then for i=k+1,#v do names[#names+1]={v[i],dir} end break
+      elseif w:match('^%-%-') then local n=w:match('^%-%-([^=]+)') local val=w:match('=(.*)$') local known=(' '..LONG..' '):match(' '..n:gsub('%-','%%-')..'(:?)') if known==':' and not val then k=k+1 val=v[k] end if n=='directory' then dir=val elseif n=='exclude' then exclude[#exclude+1]=val end
+      elseif w:match('^%-.') then local j=2 while j<=#w do local c=w:sub(j,j) if ('fCTXbHKLNVgIF'):find(c,1,true) then local val=w:sub(j+1) if val=='' then k=k+1 val=v[k] end if c=='C' then dir=val end break end j=j+1 end
+      else names[#names+1]={w,dir} end k=k+1 end end
+    local last=dir
+    local function finish() if x.failed then x.flush() x.raw('tar: Exiting with failure status due to previous errors\n') return 2 end return 0 end
+    local function wrong(m) x.flush() x.raw('tar: '..m..'\n') x.failed=true end
+    local function fatal(m) x.flush() x.raw('tar: '..m..'\ntar: Error is not recoverable: exiting now\n') return 2 end
+    local modes_=(f.c and 1 or 0)+(f.x and 1 or 0)+(f.t and 1 or 0)+(f.r and 1 or 0)+(f.u and 1 or 0)
+    if modes_~=1 then x.raw(modes_==0 and "tar: You must specify one of the '-Acdtrux', '--delete' or '--test-label' options\n"..x.hint..'\n' or "tar: You may not specify more than one '-Acdtrux', '--delete' or  '--test-label' option\n"..x.hint..'\n') return 2 end
+    for _,o in ipairs{f.X} do for l in (slurp(x,o) or ''):gmatch('[^\n]+') do exclude[#exclude+1]=l end end
+    if f.T then for l in ((slurp(x,f.T) or '')):gmatch(f.null and '[^%z]+' or '[^\n]+') do names[#names+1]={l,last} end end
+    local fn=require('posix.fnmatch').fnmatch
+    local function excluded(n) n=n:gsub('/+$','') for _,w in ipairs(exclude) do w=w:gsub('/+$','') if fn(w,n,0)==0 then return true end if not f.anchored then for i in n:gmatch('/()') do if fn(w,n:sub(i),0)==0 then return true end end end end end
+    local archive=f.f or '-'
+    if f.c or f.r or f.u then
+      if not names[1] then if f.T then else x.raw('tar: Cowardly refusing to create an empty archive\n'..x.hint..'\n') return 2 end end
+      local how=f.z and 'z' or f.J and 'J' or f.j and 'j' or f.a and (archive:match('%.t?gz$') and 'z' or archive:match('%.t?xz$') and 'J' or archive:match('%.tbz2?$') or archive:match('%.bz2$') and 'j') or nil
+      if how=='j' then x.raw('tar (child): bzip2: Cannot exec: No such file or directory\ntar (child): Error is not recoverable: exiting now\n') return 2 end
+      local file_,e,at=nil,nil,0
+      if archive~='-' then
+        if f.r or f.u then
+          file_=io.open(archive,'r+b') if file_ then while true do local h=file_:read(512) if not h or #h<512 or h==ZERO512 then break end if h:sub(1,2)=='\31\139' then file_:close() return fatal('Cannot update compressed archives') end at=at+512+(number(h:sub(125,136))+511)//512*512 file_:seek('set',at) end file_:seek('set',at) else file_,e=io.open(archive,'wb') end
+        else file_,e=io.open(archive,'wb') end
+        if not file_ then return fatal(archive..': Cannot open: '..why(e)) end
+      end
+      local full,held,total=nil,{},at
+      local function raw(s) if s=='' then return end if file_ then local ok,m=file_:write(s) if not ok then full=full or why(m) end else x.out(s) end end
+      local z=how=='z' and require('zlib').deflate(6,31) local put=z and function(s) total=total+#s raw((z(s))) end or how=='J' and function(s) total=total+#s held[#held+1]=s end or function(s) total=total+#s raw(s) end
+      local stripped,seen,own=false,{},archive~='-' and attr(archive) or {}
+      local function long(n,kind) put(header('././@LongLink',{},kind,#n+1)) put(n..'\0'..('\0'):rep(-(#n+1)%512)) end
+      local function add(p,name)
+        tick() if excluded(name) then return end
+        local st=(f.h and attr or sattr)(p)
+        if not st then wrong(name..': Cannot stat: '..why(select(2,sattr(p)) or 'No such file or directory')) return end
+        if own.ino and st.ino==own.ino and st.dev==own.dev then x.flush() x.raw('tar: '..name..': file is the archive; not dumped\n') return end
+        local shown=name if not f.P then local s2=name:gsub('^/+','') if s2~=name then if not stripped then stripped=true x.flush() x.raw("tar: Removing leading `/' from member names\n") end name=s2 end end
+        if name=='' then name='./' end
+        st.perm=perms(st) st.uname,st.gname=user(st.uid),team(st.gid) if st.uname==tostring(st.uid) then st.uname='' end if st.gname==tostring(st.gid) then st.gname='' end
+        if f.owner then st.uid=userid(f.owner:match('^[^:]*')) or 0 st.uname=f.owner:match('^[^:]*') end if f.group then st.gid=group(f.group:match('^[^:]*')) or 0 st.gname=f.group:match('^[^:]*') end if f.mode then st.perm=modes(f.mode,st.perm,masked()) or st.perm end
+        local kind,link,h='0',nil,nil
+        if st.mode=='directory' then kind='5' if name:sub(-1)~='/' then name=name..'/' end
+        elseif st.mode=='link' then kind,link='2',st.target elseif st.mode=='named pipe' then kind='6' elseif st.mode=='socket' then x.flush() x.raw('tar: '..shown..': socket ignored\n') return
+        elseif st.nlink>1 and seen[st.dev..':'..st.ino] then kind,link='1',seen[st.dev..':'..st.ino]
+        else h=io.open(p,'rb') if not h then wrong(shown..': Cannot open: '..why(select(2,io.open(p,'rb')))) return end if st.nlink>1 then seen[st.dev..':'..st.ino]=name end end
+        if f.v then local s2=(st.mode=='directory' and shown:sub(-1)~='/') and shown..'/' or shown if archive=='-' then x.flush() x.raw(s2..'\n') else x.out(s2..'\n') end end
+        if link and #link>100 then long(link,'K') end if #name>100 then long(name,'L') end
+        local size=h and st.size or 0 put(header(name,st,kind,size,link))
+        if h then
+          local left=size while left>0 do tick() local d=h:read(math.min(left,262144)) if not d then x.flush() wrong(('%s: File shrank by %d bytes; padding with zeros'):format(shown,left)) while left>0 do local n=math.min(left,262144) put(('\0'):rep(n)) left=left-n end break end put(d) left=left-#d end
+          h:close() put(('\0'):rep(-size%512))
+        end
+        if st.mode=='directory' and not f['no-recursion'] then local ok,l=pcall(inside,p) if not ok then wrong(shown..': Cannot open: '..why(l)) else for _,n in ipairs(l) do add(below(p,n),below(shown,n)) end end end
+        if f['remove-files'] and not x.failed then if st.mode=='directory' then lfs.rmdir(p) else os.remove(p) end end
+      end
+      for _,n in ipairs(names) do local p=n[1] add(n[2] and p:sub(1,1)~='/' and below(n[2],p) or p,p) end
+      put(ZERO512..ZERO512) put(('\0'):rep(-(total)%10240))
+      if z then raw((z('','finish'))) elseif how=='J' then raw(N.xz(concat(held))) end
+      if file_ and not file_:close() or full then return fatal(archive..': Cannot write: '..(full or 'No space left on device')) end
+      return finish()
+    end
+    -- reading
+    local r,e if archive=='-' then r=stdin(x) else r,e=open(archive) end if not r then return fatal(archive..': Cannot open: '..tostring(e)) end
+    local head=take(r,6) r=setmetatable({chunk=head,pos=1,under=r,pull=function(self) if self.chunk then local c=self.chunk:sub(self.pos) self.chunk=nil if c~='' then return c end end return self.under:pull() end},{__index=Reader})
+    if head:sub(1,2)=='\31\139' then
+      local inner,z,ended=r,require('zlib').inflate(31),false
+      r=setmetatable({pull=function(self) if self.chunk then local c=self.chunk:sub(self.pos) self.chunk=nil if c~='' then return c end end
+        while not ended do local c=inner:pull() if not c then self.short=true return end local ok,d,eof,used=pcall(z,c) if not ok then self.short=true ended=true return end if eof then local over=#c-(used-(self.used or 0)) self.used=0 if over>1 and c:sub(-over,-over+1)=='\31\139' then inner.chunk,inner.pos=c:sub(-over),1 z=require('zlib').inflate(31) else ended=true end else self.used=used end if d~='' then return d end end end},{__index=Reader})
+    elseif head=='\xFD7zXZ\0' then local ok,d=pcall(N.unxz,r:all()) if not ok or not d then return fatal('Child returned status 1') end r=setmetatable({chunk=d,pos=1},{__index=Reader})
+    elseif head:sub(1,3)=='BZh' then x.raw('tar (child): bzip2: Cannot exec: No such file or directory\ntar (child): Error is not recoverable: exiting now\n') return 2 end
+    local want,found={},{} for i,n in ipairs(names) do want[i]=n[1]:gsub('(.)/+$','%1') end
+    local function chosen(n) if not want[1] then return true end n=n:gsub('(.)/+$','%1') local yes=false for i,w in ipairs(want) do if n==w or n:sub(1,#w+1)==w..'/' or f.wildcards and fn(w,n,0)==0 then found[i]=true yes=true end end return yes end
+    local base=last and last~='' and last..'/' or '' if f.x and last and attr(last,'mode')~='directory' then return fatal(last..': Cannot open: No such file or directory') end
+    local strip=count(f['strip-components'] or '0') or 0 local root=N.shell_uid()==0 local exact=f.p or root and not f['no-same-permissions'] local owners=(f['same-owner'] or root) and not f['no-same-owner'] and not f.o local mask=exact and 0 or masked()
+    local wide,first,cut,lname,llink,pax,late,links=19,true,false,nil,nil,{}, {},{}
+    local function skip(n) while n>0 do local d=take(r,math.min(n,262144)) if d=='' then r.short=true return end n=n-#d end end
+    while true do
+      tick() local h=take(r,512)
+      if #h<512 then if #h>0 or first then x.flush() if first and not r.short then x.raw('tar: This does not look like a tar archive\n') x.failed=true else return fatal('Unexpected EOF in archive') end elseif r.short then x.raw('\ngzip: stdin: unexpected end of file\n') return fatal('Child returned status 1') end break end
+      if h==ZERO512 then break end
+      local sum=0 for i=1,512,64 do for _,b in ipairs{h:byte(i,i+63)} do sum=sum+b end end for i=149,156 do sum=sum-h:byte(i)+32 end
+      if number(h:sub(149,156))~=sum then x.flush() if first then x.raw('tar: This does not look like a tar archive\n') x.raw('tar: Skipping to next header\n') x.failed=true break end return fatal('Skipping to next header') end
+      first=false
+      local kind,size=h:sub(157,157),number(h:sub(125,136)) local name,link=h:sub(1,100):match('^[^%z]*'),h:sub(158,257):match('^[^%z]*')
+      if kind=='L' or kind=='K' then local d=take(r,size) skip(-size%512) if kind=='L' then lname=d:match('^[^%z]*') else llink=d:match('^[^%z]*') end
+      elseif kind=='x' or kind=='g' then local d=take(r,size) skip(-size%512) local i=1 local t=kind=='x' and {} or pax while i<=#d do local n=tointeger(d:match('^(%d+) ',i)) if not n or n<4 then break end local k,val=d:sub(i,i+n-2):match('^%d+ ([^=]*)=(.*)$') if k then t[k]=val end i=i+n end if kind=='x' then t=setmetatable(t,{__index=pax}) x.pax=t end
+      else
+        local pf=h:sub(346,500):match('^[^%z]*') if pf~='' and h:sub(258,263)=='ustar\0' then name=pf..'/'..name end local t=x.pax or pax
+        name,link=t.path or lname or name,t.linkpath or llink or link size=tointeger(tonumber(t.size or '')) or size lname,llink,x.pax=nil,nil,nil
+        if name:sub(-1)=='/' and (kind=='0' or kind=='\0') then kind='5' end
+        local perm,uid,gid,when=number(h:sub(101,108))&4095,number(h:sub(109,116)),number(h:sub(117,124)),math.floor(tonumber(t.mtime or '') or number(h:sub(137,148))) local un,gn=h:sub(266,297):match('^[^%z]*'),h:sub(298,329):match('^[^%z]*') un,gn=t.uname or un,t.gname or gn
+        local data=(kind=='0' or kind=='\0' or kind=='7') and size or 0 if kind=='1' or kind=='2' or kind=='5' then data=kind=='5' and 0 or data end
+        local take_it=chosen(name) and not excluded(name)
+        if take_it and (f.t or f.v) then
+          local line=name
+          if f.t and f.v then
+            local u,g=(un~='' and not f['numeric-owner']) and un or tostring(uid),(gn~='' and not f['numeric-owner']) and gn or tostring(gid) local sz=tostring(size) local w=#u+1+#g+1+#sz if w>wide then wide=w end
+            line=(({['2']='l',['5']='d',['1']='h',['6']='p',['3']='c',['4']='b'})[kind] or '-')..spell(perm&511)..' '..u..'/'..g..' '..(' '):rep(wide-w)..sz..' '..os.date('%Y-%m-%d %H:%M',when)..' '..name..(kind=='2' and ' -> '..link or kind=='1' and ' link to '..link or '')
+          end
+          if f.O then x.flush() x.raw(line..'\n') else x.out(line..'\n') end
+        end
+        local left=data
+        if take_it and f.x then
+          local n=name
+          if strip>0 then local parts={} for c in n:gmatch('[^/]+') do parts[#parts+1]=c end n=concat(parts,'/',strip+1) end
+          if n:sub(1,1)=='/' and not f.P then n=n:gsub('^/+','') if not cut then cut=true x.flush() x.raw("tar: Removing leading `/' from member names\n") end end
+          local up=false for c in n:gmatch('[^/]+') do if c=='..' then up=true end end
+          if n=='' then elseif up and not f.P then wrong(name..": Member name contains '..'")
+          elseif f.O then if data>0 then while left>0 do local d=take(r,math.min(left,262144)) if d=='' then break end x.out(d) left=left-#d end end
+          else
+            local p=(n:sub(1,1)=='/' and '' or base)..n:gsub('(.)/+$','%1') local st=sattr(p)
+            do local at=#base+1 while true do local i=p:find('/',at,true) if not i then break end local d=p:sub(1,i-1) if d~='' and not attr(d,'mode') then lfs.mkdir(d) end at=i+1 end end
+            local function bad(e2) wrong(name..': Cannot open: '..why(e2)) end
+            if kind=='5' then
+              if not (st and st.mode=='directory') and not (st and attr(p,'mode')=='directory') then if st then os.remove(p) end local ok,m=lfs.mkdir(p) if not ok then wrong(name..': Cannot mkdir: '..why(m)) end end
+              late[#late+1]={p,perm&~mask,when,uid,gid}
+            elseif st and f.k then if not f['skip-old-files'] then wrong(name..': Cannot open: File exists') end
+            elseif st and f['skip-old-files'] then
+            elseif st and st.mode=='directory' then wrong(name..': Cannot open: Is a directory')
+            else
+              if st and not f.overwrite then os.remove(p) end
+              if kind=='2' then if link:sub(1,1)=='/' or (link..'/'):find('../',1,true) then links[#links+1]={link,p,uid,gid,name} else local ok,m=lfs.link(link,p,true) if not ok then wrong(name..': Cannot create symlink to '..q(link)..': '..why(m)) elseif owners then sys.lchown(p,uid,gid) end end
+              elseif kind=='1' then local to=base..(strip>0 and concat((function() local a2={} for c in link:gmatch('[^/]+') do a2[#a2+1]=c end return a2 end)(),'/',strip+1) or link:gsub('^/+','')) local ok,m=unistd.link(to,p) if not ok then wrong(name..': Cannot hard link to '..q(link)..': '..why(m)) end
+              elseif kind=='6' then require('posix.sys.stat').mkfifo(p,perm&~mask)
+              elseif kind=='0' or kind=='\0' or kind=='7' then
+                local o,m=io.open(p,'wb')
+                if not o then bad(m) else
+                  local ok=true while left>0 do tick() local d=take(r,math.min(left,262144)) if d=='' then break end left=left-#d ok,m=o:write(d) if not ok then break end end if not o:close() then ok=false end
+                  if not ok then wrong(name..': Cannot write: '..why(m or 'No space left on device')) end
+                  if owners then sys.lchown(p,userid(un~='' and un or '-') or uid,un~='' and group(gn) or gid) end sys.lchmod(p,perm&~mask) if not f.m then lfs.touch(p,when,when) end
+                end
+              end
+            end
+          end
+        end
+        if left>0 then skip(left) end skip(-data%512)
+        if r.short then x.flush() if head:sub(1,2)=='\31\139' then x.raw('\ngzip: stdin: unexpected end of file\n') end return fatal('Unexpected EOF in archive') end
+      end
+    end
+    for _,l in ipairs(links) do local ok,m=lfs.link(l[1],l[2],true) if not ok then wrong(l[5]..': Cannot create symlink to '..q(l[1])..': '..why(m)) elseif owners then sys.lchown(l[2],l[3],l[4]) end end
+    for i=#late,1,-1 do local d=late[i] if owners then sys.lchown(d[1],d[4],d[5]) end sys.lchmod(d[1],d[2]) if not f.m then lfs.touch(d[1],d[3],d[3]) end end
+    for i,n in ipairs(names) do if not found[i] and want[1] then wrong(n[1]..': Not found in archive') end end
+    return finish()
   end)
 end
 

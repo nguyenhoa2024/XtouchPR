@@ -299,8 +299,8 @@ do
   function sys.nohup(cmd)                                                -- () ignores SIGHUP; (command) starts it apart from the script
     if cmd == nil then return N.signal(1, 'SIG_IGN') ~= nil end return start_daemon(cmd)
   end
-  function sys.rm_rf(...)                                                -- like rm -rf: a missing item is not an error
-    local p = check(1, 'path', 'sys.rm_rf', 'string', ...) if p ~= '' and not lfs.symlinkattributes(p, 'mode') then return true end return file.remove(p)
+  function sys.rm_rf(...)                                                -- a missing item is an error, in the short words (observed 24 Dec 2026)
+    local ok, e = file.remove((check(1, 'path', 'sys.rm_rf', 'string', ...))) if ok then return true end return false, tostring(e):match('^Error Domain=%S+ Code=%-?%d+ "(.-)" UserInfo') or e
   end
   local kill = sys.kill                                                  -- 0 and the own number mean the script, not the app
   function sys.kill(pid, signal) if pid == 0 or pid == sys.getpid() then local ok, e = N.kill(pid, signal) if ok then return true end return false, e end return kill(pid, signal) end
