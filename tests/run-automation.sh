@@ -469,6 +469,10 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
 else echo "SKIP: random calls need bwrap"; fi
 echo "PASS: fuzz 12 000 lời gọi hàm engine + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
+# Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
+if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
+  bash tests/luac53.sh "$dir/luac53" 10 200 | tail -1 | grep "LUAC53 OK"
+else echo "SKIP: chunks of Lua 5.3 need bwrap"; fi
 
 # 3y1d) The root helper: its loop with broken messages; then the engine without rights and a helper that has them (uid 0 of a user namespace): start, crash, Stop, one application one helper, and every
 #       function that takes a path compared between a folder the engine may use and one only the helper may enter. All in a box where only its own folder can be changed.

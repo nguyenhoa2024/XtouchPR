@@ -242,11 +242,12 @@ FILE *moc_safe_fopen (const char *fname, const char *mode) {
 
 /* 9) Precompiled chunks. The VM trusts bytecode, a damaged or foreign file would crash the app. string.dump (lstrlib.c) therefore ends its text with a mark and a checksum of
 **    what is before it; load, loadfile, dofile and require take binary chunks that carry them, whoever stored them and in whatever run. moc_chunk_load (compat/chunk.c, mode "b!")
-**    loads the program's own chunks from memory without. */
+**    loads the program's own chunks from memory without. Chunks of Lua 5.3 have no mark: lmoc53.c checks and translates them. */
 #define DUMP_MARK "XPR1"
 #define DUMP_TAIL (sizeof(DUMP_MARK) - 1 + 8)
 void moc_dump_tail (const char *s, size_t n, char out[12]);
 LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name);
+extern LClosure *moc_undump53 (lua_State *L, const char *s, size_t n, const char *name);
 
 void moc_dump_tail (const char *s, size_t n, char out[12]) {
   uint64_t h = 14695981039346656037u;
@@ -268,7 +269,7 @@ LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name) {
   size_t n = 1;
   int c;
   char tail[12];
-  const char *why = NULL;
+  const char *why = NULL, *shown;
   Whole w;
   ZIO mem;
   if (luaZ_sizebuffer(buff) < 1024) luaZ_resizebuffer(L, buff, 1024);
@@ -281,14 +282,16 @@ LClosure *moc_undump (lua_State *L, ZIO *z, Mbuffer *buff, const char *name) {
     luaZ_buffer(buff)[n++] = cast_char(c);
   }
   w.s = luaZ_buffer(buff);
+  shown = *name == LUA_SIGNATURE[0] ? "binary string" : *name == '@' || *name == '=' ? name + 1 : name;
   if (n < 4 || memcmp(w.s, LUA_SIGNATURE, 4) != 0) why = "not a";  /* the words of Lua 5.3 */
+  else if (n >= 5 && w.s[4] == 0x53) return moc_undump53(L, w.s, n, shown);
   else if (n < 5 || w.s[4] != LUAC_VERSION) why = "version mismatch in";
   else {
     if (n > DUMP_TAIL) moc_dump_tail(w.s, n - DUMP_TAIL, tail);
     if (n <= DUMP_TAIL || memcmp(tail, w.s + n - DUMP_TAIL, DUMP_TAIL) != 0) why = "truncated";
   }
   if (why) {
-    luaO_pushfstring(L, "%s: %s precompiled chunk", *name == LUA_SIGNATURE[0] ? "binary string" : *name == '@' || *name == '=' ? name + 1 : name, why);
+    luaO_pushfstring(L, "%s: %s precompiled chunk", shown, why);
     luaD_throw(L, LUA_ERRSYNTAX);
   }
   w.s++; w.n = n - 1 - DUMP_TAIL;  /* luaU_undump goes on after the first character */

@@ -6,7 +6,7 @@ import Foundation
 enum ScriptSourceError: Error, Equatable {
     case tooLarge     // vượt trần (mocScriptLimit)
     case unreadable   // không mở/đọc được tệp
-    case bytecode     // bắt đầu bằng ESC (bytecode Lua / mã hoá) — engine chỉ nhận mã nguồn ("t")
+    case bytecode     // bắt đầu bằng ESC (bytecode Lua / mã hoá) — engine chỉ nhận mã nguồn ("t"); tệp bytecode Lua chạy qua `program`/`main`
     case notUTF8      // không phải UTF-8 hợp lệ (KHÔNG thay ký tự hỏng bằng U+FFFD)
     case nul          // chứa byte 0 (engine dùng chuỗi C)
 }
@@ -47,18 +47,26 @@ enum ScriptSource {
         return decode(chunk ?? Data(), limit: limit)
     }
 
-    /// Files the text path cannot take (over the limit of the editor, not UTF-8 as many old scripts, with zero bytes) run all the same: the engine reads them itself. Bytes and line numbers stay as they are.
+    /// Files the text path cannot take (over the limit of the editor, not UTF-8 as many old scripts, with zero bytes, compiled by Lua) run all the same: the engine reads them itself. Bytes and line numbers stay as they are.
     static let runLimit = 32 * 1024 * 1024
     static func program(_ url: URL, limit: Int) -> Result<String, ScriptSourceError> {
         let text = load(url, limit: limit)
-        guard case .failure(let why) = text, why == .tooLarge || why == .notUTF8 || why == .nul,
+        guard case .failure(let why) = text, why != .unreadable,
               let size = (try? url.resourceValues(forKeys: [.fileSizeKey, .isRegularFileKey])), size.isRegularFile == true, (size.fileSize ?? .max) <= runLimit else { return text }
         if let handle = try? FileHandle(forReadingFrom: url) {
             defer { try? handle.close() }
-            if (try? handle.read(upToCount: 1))?.first == 0x1B { return .failure(.bytecode) }
+            let head = (try? handle.read(upToCount: signature.count)) ?? Data()
+            if head.first == 0x1B && head != signature { return .failure(.bytecode) }
         }
-        return .success("local f, e = loadfile(\(quoted(url.path))) if not f then error(e, 0) end return f()")
+        return .success(byEngine(url))
     }
+    /// The same for a main file whose bytes were read already.
+    static func main(_ data: Data, _ url: URL, limit: Int) -> Result<String, ScriptSourceError> {
+        data.starts(with: signature) ? .success(byEngine(url)) : decode(data, limit: limit)
+    }
+    /// ESC "Lua": luac 5.3, string.dump. The engine checks the rest and says what is wrong with it (Lua/lmoc53.c).
+    private static let signature = Data([0x1B, 0x4C, 0x75, 0x61])
+    private static func byEngine(_ url: URL) -> String { "local f, e = loadfile(\(quoted(url.path))) if not f then error(e, 0) end return f()" }
     private static func quoted(_ s: String) -> String {
         "\"" + s.unicodeScalars.map { $0 == "\\" || $0 == "\"" ? "\\\($0)" : $0.value < 32 || $0.value == 127 ? "\\" + String(format: "%03d", $0.value) : String($0) }.joined() + "\""
     }

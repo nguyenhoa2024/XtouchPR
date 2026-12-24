@@ -56,7 +56,15 @@ try! Data([0x61, 0xC3, 0x28]).write(to: bad)
 check(err(ScriptSource.load(bad, limit: limit)) == .notUTF8, "load UTF-8 hỏng")
 // Over the editor's limit, not UTF-8, zero bytes: the engine reads the file itself. Bytecode, missing and enormous files stay refused.
 check(err(ScriptSource.program(big, limit: 262_144)) == .tooLarge, "512 MiB")
-check(err(ScriptSource.program(bc, limit: limit)) == .bytecode && err(ScriptSource.program(dir.appendingPathComponent("no.lua"), limit: limit)) == .unreadable, "program: bytecode, missing")
+let locked = dir.appendingPathComponent("locked.lua")
+try! Data([0x1B, 0x58, 0x58, 0x54, 0x01]).write(to: locked)
+let byEngine = "local f, e = loadfile(\"\(bc.path)\") if not f then error(e, 0) end return f()"
+check(val(ScriptSource.program(bc, limit: limit)) == byEngine && val(ScriptSource.program(bc, limit: 4)) == byEngine, "program: compiled by Lua")
+check(val(ScriptSource.main(Data([0x1B, 0x4C, 0x75, 0x61, 0x53]), bc, limit: 4)) == byEngine && err(ScriptSource.main(Data([0x1B, 0x4C]), bc, limit: limit)) == .bytecode
+      && val(ScriptSource.main(Data("#!x\nreturn 1".utf8), ok, limit: limit)) == "\nreturn 1" && err(ScriptSource.main(Data("a\u{0}b".utf8), ok, limit: limit)) == .nul, "main")
+let isLocked = err(ScriptSource.program(locked, limit: limit)) == .bytecode
+try! fm.removeItem(at: locked)
+check(isLocked && err(ScriptSource.program(dir.appendingPathComponent("no.lua"), limit: limit)) == .unreadable, "program: bytecode, missing")
 check(val(ScriptSource.program(ok, limit: limit)) == "\nreturn 1", "program: text as before")
 check(val(ScriptSource.program(ok, limit: 4)) == "local f, e = loadfile(\"\(ok.path)\") if not f then error(e, 0) end return f()", "program: too long for the editor")
 let odd = dir.appendingPathComponent("a\"b\\c\n.lua")

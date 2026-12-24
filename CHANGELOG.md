@@ -29,6 +29,8 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
   - câu báo lỗi của `file.copy/move/remove/mkdir_p/chdir`, `plist.write`, `os.setenv` theo bản gốc.
 - `png_data`, `jpeg_data`, `binaryzation` và nhận chữ mức `fast` nhanh hơn: dùng bộ mã hoá hai luồng của UIKit như bản gốc, bỏ bước đoán ngôn ngữ từng dòng mà `ocr_text` không trả về.
 
+- **Chạy được script đã biên dịch bằng Lua 5.3**: tệp của `luac` 5.3 (64-bit) và của `string.dump` trong bản gốc, cả loại đã bỏ thông tin gỡ lỗi, nạp được bằng `load`, `loadfile`, `dofile`, `require` hoặc chạy thẳng như script; tệp hỏng báo lỗi, không làm sập ứng dụng (trước đây báo `version mismatch`).
+
 ## 0.14 (build 13) — 2026-12-23
 
 - **Ô nhập trong trang web của script đặt trên ứng dụng khác gõ được chữ**: chạm vào ô thì hộp nhập của iOS hiện lên với bàn phím thật, chữ gõ xong vào đúng ô. Trước đây hộp không bao giờ hiện vì hệ thống không vẽ hộp cho tiến trình riêng của cửa sổ; nay ứng dụng chính hỏi thay.
