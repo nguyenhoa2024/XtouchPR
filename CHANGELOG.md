@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.33 (build 32) — 2026-12-25
+
+### Thêm
+- Trang web của script (`webview.show{ html = … }`) luôn dùng được `/js/jquery.min.js`, `$.post('/proc_queue_push', …)` và các lệnh `/proc_*`, kể cả khi tắt “Truy cập từ xa” hoặc bật HTTPS. Dịch vụ nhỏ này chỉ nghe trong máy (127.0.0.1), chỉ trả lời trang của script và đóng khi script kết thúc.
+- `key.send_text`, `key.press` khi hộp `sys.input_box` của script đang mở: chữ vào ô thứ nhất, sau RETURN thì vào ô thứ hai, như bản gốc. Trước đây chữ rơi vào ứng dụng phía sau.
+
 ## 0.32 (build 31) — 2026-12-25
 
 ### Sửa lỗi
