@@ -91,8 +91,7 @@ static int glyph_same(const md_glyph *a, const md_glyph *b) { return a->len == b
 static int bucket_of(uint64_t h, int count) { return (int)(count & (count - 1) ? h % (uint64_t)count : h & (uint64_t)(count - 1)); }
 #define NONE (-2)                                                              /* bucket[k]: the glyph before the first one of bucket k (-1: the start of the list) */
 static int *next_of(md_dict *d, int i) { return i < 0 ? &d->head : &d->g[i].next; }
-static int more_buckets(md_dict *d) {
-    int want = d->buckets ? 2 * d->buckets + 1 : 2;
+static int set_buckets(md_dict *d, int want) {
     for (;; want++) { int k = 2; while (k * k <= want && want % k) k++; if (k * k > want) break; }      /* the next prime number */
     int *b = (int *)malloc((size_t)want * sizeof(int)); if (!b) return 0;
     free(d->bucket); d->bucket = b; d->buckets = want; for (int i = 0; i < want; i++) b[i] = NONE;
@@ -107,6 +106,8 @@ static int more_buckets(md_dict *d) {
     }
     return 1;
 }
+static int more_buckets(md_dict *d) { return set_buckets(d, d->buckets ? 2 * d->buckets + 1 : 2); }
+void md_dict_like(md_dict *d, const md_dict *from) { if (d && from && !d->n && from->buckets > d->buckets) set_buckets(d, from->buckets); }
 /* Puts glyph i into the order; 0 = no memory. */
 static int put_in_order(md_dict *d, int i) {
     if (d->linked + 1 > d->buckets && !more_buckets(d)) return 0;

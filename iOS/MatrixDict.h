@@ -41,6 +41,8 @@ int      md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, s
 int      md_dict_drop_repeated(md_dict *d);
 /* Number (as md_dict_line and md_dict_glyph count) of the k-th glyph in the order of the original, see MatrixDict.c. -1 = none. */
 int      md_dict_nth(md_dict *d, int k);
+/* An empty dictionary gets as many buckets as another one: a copy in the original lists its lines in the order this gives. */
+void     md_dict_like(md_dict *d, const md_dict *from);
 /* Takes out the glyph with exactly this line. 1 = done, 0 = not there. */
 int      md_dict_remove(md_dict *d, const char *line, size_t len);
 /* Nạp nhiều dòng (\n, \r\n); dòng trống bỏ qua. Trả số mẫu đã thêm, hoặc -1 (dòng sai: err có số dòng, KHÔNG thêm gì)
