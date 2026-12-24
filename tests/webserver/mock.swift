@@ -155,7 +155,7 @@ func CCKeyDerivationPBKDF(_ a: UInt32, _ pw: UnsafePointer<CChar>, _ n: Int, _ s
 enum CGImageAlphaInfo: UInt32 { case premultipliedLast = 1, noneSkipLast = 5 }
 enum CGInterpolationQuality { case low, medium, high }
 final class CGColorSpace { static let sRGB = "sRGB"; init?(name: String) {} }
-/// Pictures are named by what was done to them: "8x16", drawn into another size "4x8<8x16", cut out "…[x,y,w,h]".
+/// Pictures are named by what was done to them: "8x16", "~8x16" with alpha, drawn into another size "4x8<8x16", cut out "…[x,y,w,h]".
 final class CGImage {
     let width, height: Int, story: String
     init(_ w: Int, _ h: Int, _ s: String = "") { width = w; height = h; story = s }
@@ -171,7 +171,7 @@ final class CGDataProvider {
 extension CGImage {
     convenience init?(width: Int, height: Int, bitsPerComponent: Int, bitsPerPixel: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: CGBitmapInfo, provider: CGDataProvider, decode: UnsafePointer<CGFloat>?, shouldInterpolate: Bool, intent: CGColorRenderingIntent) {
         guard provider.size == bytesPerRow * height else { return nil }
-        self.init(width, height, "\(width)x\(height)")
+        self.init(width, height, (bitmapInfo.rawValue == 5 ? "" : "~") + "\(width)x\(height)")
     }
 }
 /// Names the size and the first pixel.
@@ -180,12 +180,12 @@ enum ScreenBroadcast { static let extensionID: String? = nil }
 enum ScreenRest { static func arm() {} }
 func moc_host_screen_size(_ w: UnsafeMutablePointer<Double>, _ h: UnsafeMutablePointer<Double>) -> Int32 { w.pointee = 8; h.pointee = 16; return 0 }
 final class CGContext {
-    let width, height: Int, live: Bool; var interpolationQuality = CGInterpolationQuality.low, story = ""
-    init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) { self.width = width; self.height = height; live = data != nil }
+    let width, height: Int, live: Bool, mark: String; var interpolationQuality = CGInterpolationQuality.low, story = ""
+    init?(data: UnsafeMutableRawPointer?, width: Int, height: Int, bitsPerComponent: Int, bytesPerRow: Int, space: CGColorSpace, bitmapInfo: UInt32) { self.width = width; self.height = height; live = data != nil; mark = bitmapInfo == 5 ? "" : "~" }
     func draw(_ i: CGImage, in r: CGRect) { story += "(\(Int(r.width))x\(Int(r.height))<\(i.story))" }
     func translateBy(x: CGFloat, y: CGFloat) { story += "+" }
     func rotate(by a: CGFloat) { story += "r\(Int((a * 180 / .pi).rounded()))" }
-    func makeImage() -> CGImage? { CGImage(width, height, story + "\(width)x\(height)") }
+    func makeImage() -> CGImage? { CGImage(width, height, story + mark + "\(width)x\(height)") }
 }
 final class UIImage {
     let bytes: Data
@@ -232,7 +232,8 @@ enum XppPackage {
     static func isBundle(_ u: URL) -> Bool { u.pathExtension == "xpp" }
     static func info(_ u: URL) throws -> Info { Info() }
 }
-enum LuaRunner { static func syntaxError(_ s: String) -> String? { s.contains("syntax error") ? "[string \"Moc\"]:1: syntax error" : nil } }
+enum LuaRunner { static func syntaxError(data: Data) -> String? { syntaxError(String(decoding: ScriptSource.body(data), as: UTF8.self)) }
+    static func syntaxError(_ s: String) -> String? { s.contains("syntax error") ? "[string \"Moc\"]:1: syntax error" : nil } }
 enum PasteboardRead {
     enum Failure: Error { case missing, tooLarge(Int), stopped, failed(String) }
     static let limit = 32 << 20, pixelLimit = 32 << 20
@@ -273,7 +274,7 @@ final class AutomationHost {
     static let selectedScriptKey = "selectedScript"
     private let gate = RunGate(), queue = DispatchQueue(label: "engine")
     private(set) var log: [String] = [], logTotal = 0, logEra = 0, running = false, paused = false, lastError: String?
-    var stopTicket: Int { gate.ticket }
+    var stopTicket: Int { gate.ticket }; var occupied: Bool { gate.busy }; var stopRequested: Bool { gate.stopRequested }
     func requestStop() { gate.requestStop() }
     func setPaused(_ on: Bool) -> Bool { guard gate.setPaused(on) else { return false }; paused = on; return true }
     func append(_ s: String) { log.append(s); if log.count > 1000 { log.removeFirst(log.count - 1000) }; logTotal += 1; LogFeed.shared.changed() }
@@ -285,7 +286,7 @@ final class AutomationHost {
     struct DebugTarget { let host: String, port: Int, chunk: String }
     struct Program { let code: String, label: String, context: ScriptContext, file: URL }
     func program(_ u: URL) -> Result<Program, XppPackage.Failure> {
-        switch ScriptSource.load(u, limit: mocScriptLimit) {
+        switch ScriptSource.program(u, limit: mocScriptLimit) {
         case .success(let c): return .success(Program(code: c, label: u.lastPathComponent, context: .init(script: u.path), file: u))
         case .failure(let e): return .failure(.init(message: "\(e)"))
         }

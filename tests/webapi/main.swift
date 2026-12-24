@@ -774,8 +774,10 @@ do {
             check(got?.px == want && got?.w == min(r, W - 1) - l + 1, "snapshot orient \(o) region \(l),\(t),\(r),\(b)")
         }
     }
-    check(cut("left=5&top=0&right=9&bottom=3") == nil && cut("left=3&right=1&top=0&bottom=6") == nil, "snapshot: region outside the screen")
+    check(cut("left=5&top=0&right=9&bottom=3") == nil && cut("left=3&right=1&top=0&bottom=6")?.w == w, "snapshot: region outside the screen")
     typealias S = WebApiCompat.Shot
+    for q in [["right": "3", "bottom": "3"], ["left": "3", "top": "3", "right": "1", "bottom": "1"], ["left": "-1", "top": "0", "right": "3", "bottom": "3"], ["left": "1", "top": "1"]] { check(S(q).plain, "snapshot: no region, the whole screen: \(q)") }
+    check(S(["ext": "jpg"]).quality == 1 && S(["compress": "x"]).quality == 0 && S(["compress": "x"]).jpeg && S(["compress": "-3"]).quality == 0 && S(["compress": "0.5"]).quality == 0.5 && !S(["compress": ""]).jpeg, "snapshot: quality")
     check(S([:]).plain && !S([:]).jpeg && S(["ext": "jpg", "zoom": "0.4"]).plain && !S(["zoom": "2"]).plain && !S(["orient": "1"]).plain && S(["right": "0", "bottom": "0"]).plain, "snapshot: what needs no extra work")
     check(S(["zoom": "0.3"]).scaled(750) == 225 && S(["zoom": "0.3"]).scaled(1334) == 401 && S(["zoom": "2"]).scaled(101) == 202 && S(["zoom": "99"]).zoom == 3 && S(["zoom": "nan"]).zoom == 1, "snapshot: sizes of the original")
 }
@@ -788,6 +790,18 @@ do {
     for p in ["webcontrol.p12", "/webcontrol.p12", "//WebControl.P12", " webcontrol.p12 ", "webcontrol.p12/x", ".moc-1.tmp"] { check(WebApiCompat.path(p, root: box, allowRoot: true) == nil, "private path " + p) }
     check(WebApiCompat.path("a.lua", root: box, allowRoot: false) != nil, "ordinary file still reachable")
     try? FileManager.default.removeItem(at: box)
+}
+
+// words and shapes of the original (24 Dec 2026)
+check(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]) == "{\"code\":0,\"message\":\"a\\\"b\",\"data\":{\"x\":true}}", "reply: \(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]))")
+for (s, want) in [("", ""), ("bW90Cg==", "mot\n"), ("bW90", "mot")] as [(String, String)] { check(WebApiCompat.base64(s) == Data(want.utf8), "base64 \(s)") }
+for s in ["bW90\nCg==", "bW90Cg", "bW90 Cg==", "bW9-_g==", "bW90Cg===", "b", "é", "***", "****"] { check(WebApiCompat.base64(s) == nil, "no base64: \(s)") }
+check(HttpWire.attachment("tệp \"1.txt") == "attachment; filename=\"t?p ?1.txt\"; filename*=UTF-8''t%E1%BB%87p%20%221.txt" && HttpWire.plainType("a.lua") == "text/lua" && HttpWire.plainType("a.txt") == "text/plain" && HttpWire.plainType("a.HTML") == "text/html" && HttpWire.plainType("a") == "application/octet-stream", "names and types of a download: \(HttpWire.attachment("tệp \"1.txt"))")
+do {
+    let box = root.appendingPathComponent("kernel"), a = box.appendingPathComponent("a")
+    check(WebApiCompat.kernel(a, { mkdir($0, 0o755) }) == "No such file or directory" && WebApiCompat.kernel(box, { mkdir($0, 0o755) }) == nil && WebApiCompat.kernel(box, { mkdir($0, 0o755) }) == "File exists" && WebApiCompat.kernel(a, { mkdir($0, 0o755) }) == nil, "folders")
+    check(WebApiCompat.kernel(box, { remove($0) }) == "Directory not empty" && WebApiCompat.kernel(box.appendingPathComponent("b"), { to in WebApiCompat.kernelCode(a) { rename($0, to) } }) == nil && WebApiCompat.kernel(box.appendingPathComponent("c"), { to in WebApiCompat.kernelCode(a) { rename($0, to) } }) == "No such file or directory", "removing and renaming")
+    check(WebApiCompat.kernel(box.appendingPathComponent("b"), { remove($0) }) == nil && WebApiCompat.kernel(box, { remove($0) }) == nil, "empty folders go")
 }
 
 if fails == 0 { print("WEBAPI OK") } else { print("WEBAPI FAIL (\(fails))"); exit(1) }

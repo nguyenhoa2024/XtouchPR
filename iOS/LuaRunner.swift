@@ -44,4 +44,12 @@ extension LuaRunner {
         guard code != 0 else { return nil }
         return buffer[0] == 0 ? tr("Lỗi Lua") : String(cString: buffer)
     }
+    /// A whole script as bytes: any length and encoding, zero bytes, chunks of Lua. A mark in front and the "#!" line do not count.
+    static func syntaxError(data: Data) -> String? {
+        let body = ScriptSource.body(data)
+        var buffer = [CChar](repeating: 0, count: 2048)
+        let code = body.withUnsafeBytes { p in p.baseAddress.map { s in buffer.withUnsafeMutableBufferPointer { moc_check_syntax_n(s.assumingMemoryBound(to: CChar.self), p.count, $0.baseAddress, $0.count) } } ?? 0 }
+        guard code != 0 else { return nil }
+        return buffer[0] == 0 ? tr("Lỗi Lua") : String(decoding: buffer.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+    }
 }

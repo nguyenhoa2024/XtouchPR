@@ -912,6 +912,7 @@
 "Script sắp dừng" = "Script is about to stop";
 "Cú pháp đúng" = "Syntax detection passed";
 "Đã dọn xong" = "Cleaning completed";
+"Dữ liệu base64 không hợp lệ" = "Invalid base64 data";
 "Không xoá được dữ liệu của chính XtouchPR." = "The data of XtouchPR itself cannot be cleared.";
 "Máy có mật mã hoặc không mở khoá được." = "The device has a passcode or could not be unlocked.";
 "Nhập khoá giấy phép trong ứng dụng trên máy." = "Enter the licence key in the app on the device.";

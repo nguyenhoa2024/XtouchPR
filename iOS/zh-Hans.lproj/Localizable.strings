@@ -914,6 +914,7 @@
 "Script sắp dừng" = "脚本即将停止";
 "Cú pháp đúng" = "语法检测已通过";
 "Đã dọn xong" = "清理已经完成";
+"Dữ liệu base64 không hợp lệ" = "内容编码不正确";
 "Không xoá được dữ liệu của chính XtouchPR." = "不能清理 XtouchPR 自身的数据。";
 "Máy có mật mã hoặc không mở khoá được." = "设备设有密码或无法解锁。";
 "Nhập khoá giấy phép trong ứng dụng trên máy." = "请在设备上的应用内输入授权码。";

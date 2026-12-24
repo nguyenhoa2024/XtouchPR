@@ -16,6 +16,7 @@ int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
 int moc_check_syntax(const char *code, char *out, size_t capacity);
+int moc_check_syntax_n(const char *code, size_t n, char *out, size_t capacity);
 int moc_auto_run(const char *code, char *out, size_t capacity);
 // Như moc_auto_run + tham số khởi chạy (JSON, có thể NULL) và cờ "chạy từ app" cho utils.launch_args/is_launch_via_app.
 /* Prepares the engine, so that the first script starts as fast as the later ones. Off the main thread. */

@@ -689,6 +689,8 @@ echo "PASS: strict compile (-Wall -Wextra -Werror)"
 # 5) Cú pháp script on-device.
 cc -std=c11 -O1 -I Lua tests/luacheck.c Lua/*.c -lm -o "$dir/luacheck"
 "$dir/luacheck" tests/device/*.lua
+cc -std=c11 -O1 -I Lua -I iOS tests/syntaxcheck.c iOS/Bridge.c Lua/*.c -lm -o "$dir/syntaxcheck"
+"$dir/syntaxcheck"
 echo "PASS: cú pháp script on-device"
 
 echo "ALL AUTOMATION TESTS PASSED"

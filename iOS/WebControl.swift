@@ -362,7 +362,7 @@ final class WebControlServer: ObservableObject {
                 let most = HTTPRequest.bodyLimit(h.method, HttpHead.path(of: h.target))
                 return most <= HTTPRequest.bodyLimit || self.role(conn, HTTPRequest(h), min: .admin).refusal == nil ? most : nil
             })
-            self.note(conn) { $0.unread = reader.unread; $0.ending = reader.ending }
+            self.note(conn) { $0.unread = reader.unread; $0.ending = reader.ending; $0.english = reader.english }
             let age = self.link(conn).map { ProcessInfo.processInfo.systemUptime - $0.opened } ?? 0
             self.allow(conn, min(30, 600 - age))
             func answering() { self.allow(conn, nil) }
@@ -385,17 +385,17 @@ final class WebControlServer: ObservableObject {
     private func route(_ conn: WebLink, _ request: HTTPRequest, gen: Int) {
         var req = request
         if req.method == "HEAD" { req.method = "GET"; note(conn) { $0.headOnly = true } }
-        // Programs that steer phones know the original's sentences; a browser that asks for Vietnamese gets ours.
-        if req.headers["accept-language"]?.lowercased().contains("vi") != true { note(conn) { $0.english = true } }
+        if !WebApiCompat.isPatternRoute(req.path), let plain = req.path.removingPercentEncoding { req.path = plain }        // "/is%5Frunning"; names of scripts are decoded later, once
         if touchElfTrust(conn) != nil, touchElfHandshake(conn, req.path) { return }
         switch (req.method, req.path) {
         case ("OPTIONS", _):
             // Preflight CORS: chỉ khi người dùng bật allow_cors; tiêu đề Allow-* do HTTPResponse thêm.
             respond(conn, WebControlServer.allowCORS ? HTTPResponse.noContent
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
-        case ("GET", "/"), ("GET", "/index.html"): respond(conn, HTTPResponse.redirect("/script_choose.html"))
-        case ("GET", let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
-        case ("GET", "/snapshot"):
+        // Any method, as the original: 200 and a page that goes on to the scripts. Programs look here whether the phone answers and do not follow a redirection.
+        case (_, "/"), (_, "/index.html"): respond(conn, HTTPResponse.html(WebApiCompat.frontPage))
+        case (_, let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case (_, "/snapshot"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
         case ("GET", "/app_icon"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in
@@ -469,8 +469,7 @@ final class WebControlServer: ObservableObject {
                     self.respond(conn, HTTPResponse.noContent)
                 }
             }
-        case ("GET", "/download_file"), ("GET", "/read_file"):
-            // Dạng luồng trong tài liệu OpenAPI: thân thô; không có -> 400 {code 4} (/download_file) hoặc 404/415 (/read_file).
+        case (_, "/download_file"), ("GET", "/read_file"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.handleRawRead(conn, req, gen: gen) }
         case ("GET", "/api/pasteboard/read"):
             requireRole(conn, req, gen: gen, min: .admin) { _ in self.handlePasteboardRead(conn, gen: gen) }
@@ -751,7 +750,7 @@ final class WebControlServer: ObservableObject {
         let q = head.target.firstIndex(of: "?").map { WebApiCompat.parseQuery(String(head.target[head.target.index(after: $0)...])) } ?? [:]
         let createOnly = head.headers["if-none-match"]?.trimmingCharacters(in: .whitespaces) == "*"
         switch HttpHead.path(of: head.target) {
-        case "/write_file": return (q["filename"], false, createOnly, .file)
+        case "/write_file": return (q["filename"], true, createOnly, .file)                     // makes the folders above it, as the original
         case "/api/file":
             // Thân nhỏ đi đường thường (thông báo lỗi như gốc). Lớn hơn trần bộ nhớ hoặc chunked: ghi theo luồng, cùng quy tắc đường dẫn.
             guard q["directory"] == nil, head.headers["transfer-encoding"] != nil || (head.headers["content-length"].flatMap { Int64($0) } ?? 0) > HTTPRequest.bodyLimit else { return nil }
@@ -777,8 +776,10 @@ final class WebControlServer: ObservableObject {
             guard let comps = photo ? target.path.map({ [$0] }) : url.flatMap({ WebApiCompat.anchored($0, root: root) }), !comps.isEmpty, !comps.contains(where: WebDav.isPrivate) else {
                 self.respond(conn, HTTPResponse.apiError(400, "invalid path")); return
             }
-            if target.use == .api, let r = try? AnchoredFS.openRoot(Explorer.home), let st = (try? AnchoredFS.lstat(r, comps)) ?? nil, AnchoredFS.isDir(st) {
-                self.respond(conn, HTTPResponse.apiError(404, "path is directory")); return
+            // The page of errors of the original for /write_file, JSON for its newer routes.
+            func no(_ code: Int, _ why: String) { respond(conn, target.use == .file ? HTTPResponse.html(WebApiCompat.errorPage(code, why), status: code) : HTTPResponse.apiError(code, why)) }
+            if target.use == .api || target.use == .file, let r = try? AnchoredFS.openRoot(Explorer.home), let st = (try? AnchoredFS.lstat(r, comps)) ?? nil, AnchoredFS.isDir(st) {
+                no(404, target.use == .api ? "path is directory" : "invalid path"); return                 // (the original puts the file in the place of the whole folder)
             }
             do {
                 let limit = photo ? 64 << 20 : Self.uploadLimit
@@ -791,25 +792,26 @@ final class WebControlServer: ObservableObject {
                     conn.write(Data("HTTP/1.1 100 Continue\r\n\r\n".utf8))
                 }
                 self.feedUpload(conn, s, rest, use: target.use, comps: comps, gen: gen)
-            } catch let e as UploadStream.Refused { self.respond(conn, HTTPResponse.apiError(e.status, e.message)) }
+            } catch let e as UploadStream.Refused { no(e.status, e.message) }
             catch { self.respond(conn, HTTPResponse.apiError(500, "\(error)")) }
     }
 
+    /// GET /read_file and /download_file with any method: the file itself, with the headers and the error pages of the original.
     private func handleRawRead(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let q = req.query, download = req.path == "/download_file"
-        func missing(_ dir: Bool) {
-            if download { let code = dir ? 415 : 404; respond(conn, HTTPResponse.html(WebApiCompat.errorPage(code, dir ? "File is a directory" : "File not found"), status: code)) }
-            else { respond(conn, HTTPResponse.failure(dir ? 415 : 404, ["message": dir ? "File is a directory" : "File not found"])) }
+        func missing(_ dir: Bool) { let code = dir ? 415 : 404; respond(conn, HTTPResponse.html(WebApiCompat.errorPage(code, dir ? "File is a directory" : "File not found"), status: code)) }
+        guard let named = q["filename"] else {
+            if download { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.badArgument, "message": WebApiCompat.Say.original(WebApiCompat.Say.argument)])) } else { compatReply(conn, WebApiCompat.Code.badArgument, WebApiCompat.Say.argument) }
+            return
         }
-        if download, q["filename"] == nil { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.badArgument, "message": WebApiCompat.Say.original(WebApiCompat.Say.argument)])); return }
-        guard let url = Self.compatPath(q["filename"]), let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.contains(where: WebDav.isPrivate) else { missing(false); return }
+        guard let url = Self.compatPath(named), let comps = WebApiCompat.anchored(url, root: Explorer.home), !comps.contains(where: WebDav.isPrivate) else { missing(false); return }
         WebApiCompat.readQueue.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             var isDir: ObjCBool = false
             guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) else { missing(false); return }
             guard !isDir.boolValue, let root = try? AnchoredFS.openRoot(Explorer.home), let f = try? AnchoredFS.openRegular(root: root, comps) else { missing(isDir.boolValue); return }
-            let name = comps.last ?? "file"
-            self.send(conn, req, (f.fd, f.st), type: HttpWire.contentType(name), extra: download ? ["Content-Disposition": "attachment; filename*=UTF-8''" + HttpWire.percentEncode(name)] : [:], md5: q["md5"] == "1", gen: gen)
+            let name = PathBytes.split(named).last ?? "file"                       // as it was asked for: the system takes letters with marks apart
+            self.send(conn, req, (f.fd, f.st), type: HttpWire.plainType(name), extra: ["Content-Disposition": HttpWire.attachment(name)], md5: q["md5"] == "1", gen: gen)
         }
     }
 
@@ -819,6 +821,10 @@ final class WebControlServer: ObservableObject {
         let size = Int64(f.st.st_size), tag = WebDav.etag(f.st), date = HttpWire.httpDate(WebDav.mtime(f.st)), file: WebDav.File
         var extra = extra, status = 200
         extra["Accept-Ranges"] = "bytes"; extra["ETag"] = tag; extra["Last-Modified"] = date
+        if let known = req.headers["if-none-match"], known == "*" || known.split(separator: ",").contains(where: { $0.trimmingCharacters(in: .whitespaces) == tag }) {
+            close(f.fd)
+            respond(conn, HTTPResponse(head: Data(WebApiCompat.responseHead(304, HttpWire.reason(304), contentType: type, bodyCount: nil, extra: ["ETag": tag, "Last-Modified": date], cors: Self.allowCORS).utf8), body: Data())); return
+        }
         if let want = req.headers["range"], req.headers["if-range"].map({ $0 == tag || $0 == date }) ?? true, let (a, b) = WebDav.range(want, size: size) {
             guard a <= b else {
                 close(f.fd)
@@ -1130,8 +1136,8 @@ final class WebControlServer: ObservableObject {
 
     // MARK: - Gửi phản hồi
 
-    private func respond(_ conn: WebLink, _ resp: HTTPResponse) {
-        let all = link(conn)?.headOnly == true ? resp.head : resp.head + resp.body, step = 256 * 1024
+    private func respond(_ conn: WebLink, _ given: HTTPResponse) {
+        let l = link(conn), resp = l?.english == true ? given.inEnglish() : given, all = l?.headOnly == true ? resp.head : resp.head + resp.body, step = 256 * 1024
         var from = 0
         transmit(conn) { send in
             let end = min(all.count, from + step), piece = from < end ? all.subdata(in: all.startIndex + from ..< all.startIndex + end) : nil
@@ -1358,13 +1364,13 @@ extension WebControlServer {
             return FileManager.default.fileExists(atPath: u.path, isDirectory: &dir) && (!dir.boolValue || XppPackage.isBundle(u))
         }
     }
-    /// Seconds since 1970 as the original gives them; clients keep them in 32 bits.
-    static func expireDate(_ d: Date) -> Int { Int(min(max(d.timeIntervalSince1970, 0), Double(Int32.max))) }
+    /// Seconds since 1970 as the original gives them; without an end: the year 2099, as there.
+    static func expireDate(_ d: Date) -> Int { Int(min(max(d.timeIntervalSince1970, 0), 4_070_908_800)) }
     /// Where this server is found: by number and by the name the local network knows.
-    static var addresses: [String: Any] {
+    static func addresses(_ device: String) -> [String: Any] {
         var b = [CChar](repeating: 0, count: 256); gethostname(&b, b.count - 1)
         let s = shared, scheme = s.useTLS ? "https" : "http", name = String(cString: b), host = PathBytes.hasSuffix(name, ".local") ? name : name.isEmpty || name == "localhost" || name.contains(".") ? "" : name + ".local"
-        return ["webserver_url": "\(scheme)://\(WebControlPanel.wifiIPv4() ?? "127.0.0.1"):\(s.port)/", "bonjour_name": PathBytes.dropSuffix(host, ".local") ?? "",
+        return ["webserver_url": "\(scheme)://\(WebControlPanel.wifiIPv4() ?? "127.0.0.1"):\(s.port)/", "bonjour_name": device,
                 "bonjour_webserver_url": host.isEmpty ? "" : "\(scheme)://\(host):\(s.port)/"]
     }
     /// A property of this device; "" when the system does not tell (it does for a TrollStore installation).
@@ -1378,11 +1384,7 @@ extension WebControlServer {
 
     private func compatReply(_ conn: WebLink, _ code: Int, _ message: String, data: Any? = nil, detail: Any? = nil,
                              cors: Bool? = nil) {
-        var obj: [String: Any] = ["code": code, "message": link(conn)?.english == true ? WebApiCompat.Say.original(message) : message]
-        if let data { obj["data"] = data }
-        if let detail { obj["detail"] = detail }
-        let bytes = (try? JSONSerialization.data(withJSONObject: obj)) ?? Data("{\"code\":-1,\"message\":\"\"}".utf8)
-        respond(conn, HTTPResponse.json(String(decoding: bytes, as: UTF8.self), cors: cors))
+        respond(conn, HTTPResponse.json(WebApiCompat.reply([("code", code), ("message", link(conn)?.english == true ? WebApiCompat.Say.original(message) : message), ("detail", detail), ("data", data)]), cors: cors))
     }
 
     /// GET /api/pasteboard/read (gốc): văn bản -> text/plain; không có thì ảnh PNG -> image/png, JPEG -> image/jpeg;
@@ -1531,7 +1533,7 @@ extension WebControlServer {
             case .failure(let error): respond(conn, HTTPResponse.apiError(400, error.message)); return
             case .success(let got): p = got
             }
-            if let err = LuaRunner.syntaxError(p.code) { respond(conn, HTTPResponse.apiError(400, err)); return }
+            if let err = Self.syntaxError(p) { respond(conn, HTTPResponse.apiError(400, err)); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if let refused = AutomationHost.shared.run(p.code, label: p.label, viaApp: false, context: p.context, since: ticket).refusal {
@@ -1680,6 +1682,13 @@ extension WebControlServer {
         }
     }
 
+    /// The text of the script itself, also when the engine is going to read the file.
+    private static func syntaxError(_ p: AutomationHost.Program) -> String? {
+        guard ScriptSource.byEngine(p.code) else { return LuaRunner.syntaxError(p.code) }
+        return WebApiCompat.readRegular(p.file, limit: ScriptSource.runLimit).flatMap { LuaRunner.syntaxError(data: $0) }
+    }
+    private static let sentScripts = FileManager.default.temporaryDirectory.appendingPathComponent("moc-sent", isDirectory: true)
+
     /// Chạy hoặc gỡ lỗi một tệp .lua / gói .xpp. Gói chỉ có giao diện (không Executable): mở giao diện cấu hình trên máy rồi 204, như gốc với gói gỡ lỗi.
     private func launch(_ conn: WebLink, uri: String, url: URL, debug: (host: String, port: Int)?, since ticket: Int = AutomationHost.shared.stopTicket, gen: Int) {
         if XppPackage.isBundle(url), let info = try? XppPackage.info(url), info.executable.isEmpty, !info.interface.isEmpty {
@@ -1697,7 +1706,7 @@ extension WebControlServer {
         case .failure(let error): respond(conn, HTTPResponse.apiError(400, error.message)); return
         case .success(let got): p = got
         }
-        if let err = LuaRunner.syntaxError(p.code) { respond(conn, HTTPResponse.apiError(400, err)); return }
+        if let err = Self.syntaxError(p) { respond(conn, HTTPResponse.apiError(400, err)); return }
         DispatchQueue.main.async {
             guard self.isCurrent(gen) else { self.finish(conn); return }
             let target = debug.map { AutomationHost.DebugTarget(host: $0.host, port: $0.port, chunk: "@" + p.file.path) }
@@ -1886,7 +1895,8 @@ extension WebControlServer {
         typealias Say = WebApiCompat.Say
         let done = Say.done
         func refuse() { compatReply(conn, Code.badArgument, Say.argument) }
-        func path(_ key: String) -> URL? { (body[key] as? String).flatMap { $0.isEmpty ? nil : WebControlServer.compatPath($0) } }
+        func text(_ key: String) -> String? { body[key] as? String ?? (body[key] as? NSNumber).flatMap { "\($0)" == "true" || "\($0)" == "false" ? nil : $0.stringValue } }        // a number names a file too, as in Lua
+        func path(_ key: String) -> URL? { text(key).flatMap { $0.isEmpty ? nil : WebControlServer.compatPath($0) } }
         /// Syntax error: the reason stands in both places, as the original answers.
         func broken(_ text: String) {                                                      // "1: unexpected symbol near '='", as the original: clients read the number of the line
             let why = text.hasPrefix("[string ") ? text.range(of: "\"]:").map { String(text[$0.upperBound...]) } ?? text : text
@@ -1894,7 +1904,7 @@ extension WebControlServer {
         }
         switch route {
         case "/deviceinfo":
-            let peer = conn.peer ?? "", front = Self.frontOrientation()
+            let peer = (conn.peer ?? "") + (conn.peerPort > 0 ? ":\(conn.peerPort)" : ""), front = Self.frontOrientation()
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let dev = UIDevice.current, host = AutomationHost.shared, nb = UIScreen.main.nativeBounds, was = dev.isBatteryMonitoringEnabled
@@ -1916,7 +1926,7 @@ extension WebControlServer {
                     d["battery_level"] = Double(level)
                     d["battery_state"] = power == .charging ? "Charging" : power == .full ? "Full" : power == .unplugged ? "Unplugged" : "Unknown"
                     d["is_running"] = running; d["is_paused"] = paused; d["nowDate"] = Int(Date().timeIntervalSince1970); d["expireDate"] = Self.expireDate(until)
-                    self.compatReply(conn, 0, done, data: d.merging(Self.addresses) { $1 })
+                    self.compatReply(conn, 0, done, data: d.merging(Self.addresses(name)) { $1 })
                 }
             }
         case "/get_user_conf":
@@ -1948,7 +1958,7 @@ extension WebControlServer {
             }
         case "/file_list":
             // Empty body: the root folder. A body without "directory": argument error.
-            guard let dir = req.body.isEmpty ? WebControlServer.compatPath("") : (body["directory"] as? String).flatMap({ WebControlServer.compatPath($0) }) else { refuse(); return }
+            guard let dir = req.body.isEmpty ? WebControlServer.compatPath("") : text("directory").flatMap({ WebControlServer.compatPath($0) }) else { refuse(); return }
             guard let list = WebApiCompat.fileList(dir) else { compatReply(conn, Code.list, Say.list); return }
             compatReply(conn, 0, done, data: ["list": list])
         case "/read_file":
@@ -1956,24 +1966,28 @@ extension WebControlServer {
             guard let data = WebApiCompat.readRegular(url, limit: WebControlServer.compatReadLimit) else { compatReply(conn, Code.missing, Say.unreadable, detail: ["filename": url.path]); return }
             compatReply(conn, 0, done, data: data.base64EncodedString())
         case "/write_file":
-            guard let url = path("filename"), let b64 = body["data"] as? String, let data = Data(base64Encoded: b64, options: .ignoreUnknownCharacters) else { refuse(); return }
+            guard let url = path("filename"), let b64 = body["data"] as? String else { refuse(); return }
+            guard let data = WebApiCompat.base64(b64) else { compatReply(conn, Code.syntax, Say.encoding); return }        // never an empty file in the place of the old one
             var isDir: ObjCBool = false
-            guard !fm.fileExists(atPath: url.path, isDirectory: &isDir) || !isDir.boolValue else { compatReply(conn, Code.missing, Say.unwritable); return }
+            guard !fm.fileExists(atPath: url.path, isDirectory: &isDir) || !isDir.boolValue else { compatReply(conn, Code.missing, Say.unwritable, detail: url.path); return }
             // Cùng khoá ghi với trình soạn thảo (R9-05): không chen vào giữa "so-ghi" của Studio/DocumentView.
             do { try HomeAccess.with(url) { try FileWriteGate.perform(url) { try data.write(to: $0, options: .atomic) } }; compatReply(conn, 0, done) }
-            catch { compatReply(conn, Code.missing, Say.unwritable, detail: error.localizedDescription) }
+            catch { compatReply(conn, Code.missing, Say.unwritable, detail: url.path) }
         case "/remove_file", "/rmdir":
-            // Hàng đợi I/O riêng + kiểm-rồi-xoá trong cùng khoá FileWriteGate (như /api/file — R11-03/04).
-            let folder = route == "/rmdir", key = folder ? "directory" : "filename", root = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
+            // Own I/O queue, look and act under the same lock (as /api/file, R11-03/04). /remove_file: a file or an empty folder. /rmdir: whatever stands there with all it holds; nothing there is no failure.
+            let tree = route == "/rmdir", key = tree ? "directory" : "filename", root = Explorer.home.standardizedFileURL.resolvingSymlinksInPath().path
             guard let named = path(key), named.path != root else { refuse(); return }
             WebApiCompat.fileQueue.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let outcome: Result<String, CompatFailure> = FileWriteGate.exclusive {
-                    guard let url = path(key), let st = WebApiCompat.attributes(url), (st["mode"] as? String == "directory") == folder else { return .failure(.missing) }
+                    guard let url = path(key), WebApiCompat.attributes(url) != nil else { return .failure(.missing) }
                     let rel = WebApiCompat.lexicalRelative(url, root: Explorer.home)
-                    do { try HomeAccess.with(url) { try fm.removeItem(at: url) }; return .success(rel) } catch { return .failure(.failed(error.localizedDescription)) }
+                    if tree { do { try HomeAccess.with(url) { try fm.removeItem(at: url) } } catch { return .failure(.failed(error.localizedDescription)) } }
+                    else if let why = WebApiCompat.kernel(url, { remove($0) }) { return .failure(.failed(url.path + ": " + why)) }
+                    return .success(rel)
                 }
                 switch outcome {
+                case .failure(.missing) where tree: self.compatReply(conn, 0, done)
                 case .failure(let why): self.refuse(conn, why)
                 case .success(let rel):
                     DispatchQueue.main.async {
@@ -1992,7 +2006,8 @@ extension WebControlServer {
                     guard WebApiCompat.attributes(dst) == nil else { return .failure(.exists) }
                     if PathBytes.inside(dst.standardizedFileURL.path, src.standardizedFileURL.path) != nil { return .failure(.failed("destination inside source")) }   // không chuyển thư mục vào chính nó
                     let oldRel = WebApiCompat.lexicalRelative(src, root: Explorer.home), newRel = WebApiCompat.lexicalRelative(dst, root: Explorer.home)
-                    do { try HomeAccess.with(dst) { try HomeAccess.with(src) { try fm.moveItem(at: src, to: dst) } }; return .success((oldRel, newRel)) } catch { return .failure(.failed(error.localizedDescription)) }
+                    if let why = WebApiCompat.kernel(dst, { to in WebApiCompat.kernelCode(src) { rename($0, to) } }) { return .failure(.failed(why)) }
+                    return .success((oldRel, newRel))
                 }
                 switch outcome {
                 case .failure(let why): self.refuse(conn, why)
@@ -2005,8 +2020,7 @@ extension WebControlServer {
             }
         case "/mkdir":
             guard let url = path("directory") else { refuse(); return }
-            do { try HomeAccess.with(url) { try fm.createDirectory(at: url, withIntermediateDirectories: true) }; compatReply(conn, 0, done) }
-            catch { compatReply(conn, Code.failed, Say.failed, detail: error.localizedDescription) }
+            if let why = WebApiCompat.kernel(url, { mkdir($0, 0o755) }) { compatReply(conn, Code.failed, Say.failed, detail: why) } else { compatReply(conn, 0, done) }        // one folder; one that is there already is a failure
         case "/select_script_file":
             guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
             guard let url = WebControlServer.scriptFile(name) else { compatReply(conn, Code.missing, Say.unreadable); return }
@@ -2019,16 +2033,13 @@ extension WebControlServer {
                 self.compatReply(conn, 0, done, data: ["filename": AutomationHost.shared.selectedScriptURL.map(WebControlServer.selectedName) ?? ""])
             }
         case "/check_syntax":
-            // Cùng chuẩn hoá với chạy tệp (ScriptSource: UTF-8 chặt, bỏ BOM + nội dung dòng shebang, giữ số dòng).
-            switch ScriptSource.decode(req.body, limit: mocScriptLimit) {
-            case .failure(let error): compatReply(conn, Code.failed, AutomationHost.message(error, name: "check_syntax"))
-            case .success(let code):
-                if let err = LuaRunner.syntaxError(code) { broken(err) } else { compatReply(conn, 0, Say.syntax) }
-            }
+            // The same bytes that /spawn would run, of any length and in any encoding.
+            if let err = LuaRunner.syntaxError(data: req.body) { broken(err) } else { compatReply(conn, 0, Say.syntax) }
         case "/launch_script_file":
             // Nạp MỘT lần (đọc có giới hạn, NGOÀI main) -> kiểm cú pháp như gốc (code 2 + detail) -> chạy CHÍNH bản mã đó.
             // Chỉ báo code 0 khi host đã TIẾP NHẬN chạy (không báo thành công khi bị từ chối).
             let ticket = AutomationHost.shared.stopTicket, named: URL?
+            guard !AutomationHost.shared.occupied else { compatReply(conn, Code.running, Say.running); return }
             if body["filename"] != nil {                                        // documented: this file, the selection stays
                 guard let name = body["filename"] as? String, !name.isEmpty else { refuse(); return }
                 named = WebControlServer.scriptFile(name)
@@ -2039,7 +2050,7 @@ extension WebControlServer {
             case .failure(let error): compatReply(conn, Code.failed, error.message); return
             case .success(let got): p = got
             }
-            if let err = LuaRunner.syntaxError(p.code) { broken(err); return }
+            if let err = Self.syntaxError(p) { broken(err); return }
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if AutomationHost.shared.running { self.compatReply(conn, Code.running, Say.running); return }
@@ -2049,23 +2060,22 @@ extension WebControlServer {
                 self.compatReply(conn, 0, Say.started)
             }
         case "/spawn":
+            guard req.method == "POST" || !req.body.isEmpty else { refuse(); return }                                   // an empty script runs, a request without one does not
+            if let err = LuaRunner.syntaxError(data: req.body) { broken(err); return }
             let code: String
-            switch ScriptSource.decode(req.body, limit: mocScriptLimit) {
+            switch ScriptSource.sent(req.body, store: Self.sentScripts) {
             case .failure(let error): compatReply(conn, 1, AutomationHost.message(error, name: "spawn")); return
             case .success(let src): code = src
             }
-            guard !code.isEmpty else { compatReply(conn, 1, Say.argument); return }
-            if let err = LuaRunner.syntaxError(code) { broken(err); return }
-            // Tiêu đề spawn_args (JSON một dòng — tài liệu OpenAPI/Control/spawn): script đọc bằng proc_get('spawn_args') hoặc utils.launch_args().
-            let spawnArgs = req.headers["spawn_args"].flatMap { WebApiCompat.spawnArgs($0) }
-            if req.headers["spawn_args"] != nil && spawnArgs == nil { compatReply(conn, 1, tr("args phải là object/array JSON")); return }
+            // Header spawn_args: any text, for proc_get('spawn_args'); JSON also for utils.launch_args().
+            let words = req.headers["spawn_args"] ?? "", spawnArgs = WebApiCompat.spawnArgs(words)
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 if AutomationHost.shared.running { self.compatReply(conn, Code.running, Say.running); return }     // 3: đã có script đang chạy (tài liệu)
                 // Đặt khoá spawn_args trên luồng engine, sau khi lần chạy đã được nhận và trước khi script chạy: không chờ khoá kho trên main, không ghi đè khoá của script
                 // khác, và không đặt được thì không chạy.
                 let publish: () -> String? = {
-                    let why = moc_proc_set("spawn_args", spawnArgs ?? "") == 0 ? nil : tr("Kho proc_* đã đầy — không đặt được spawn_args")
+                    let why = moc_proc_set("spawn_args", words) == 0 ? nil : tr("Kho proc_* đã đầy — không đặt được spawn_args")
                     self.compatReply(conn, why == nil ? 0 : 1, why ?? Say.started)
                     return why
                 }
@@ -2077,17 +2087,16 @@ extension WebControlServer {
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 // The original answers "running" with the error until the script is recycled; here the script has ended, its error stays readable until the next one starts.
-                let host = AutomationHost.shared, on = host.running, error = on ? nil : host.lastError
+                let host = AutomationHost.shared, on = host.running, error = on || host.stopRequested ? nil : host.lastError.map { $0.hasPrefix("[string \"\"]") ? ":" + $0.dropFirst(11) : $0 }
                 self.compatReply(conn, on ? Code.running : Code.ok, on ? Say.running : done, data: on || error != nil ? ["runtime_error": error ?? "", "is_script_paused": host.paused] as [String: Any] : nil)
             }
         case "/pause_script", "/resume_script":
-            // Gọi lại không có tác dụng thêm (tài liệu). Không có script đang chạy -> 1 (không báo thành công giả).
+            // Again, or without a script: nothing happens and it is no failure, as in the original.
             let on = route == "/pause_script"
             DispatchQueue.main.async {
                 guard self.isCurrent(gen) else { self.finish(conn); return }
                 let host = AutomationHost.shared
-                guard host.running else { self.compatReply(conn, WebApiCompat.Code.failed, tr("Không có script đang chạy")); return }
-                if host.paused != on { _ = host.setPaused(on) }
+                if host.running, host.paused != on { _ = host.setPaused(on) }
                 self.compatReply(conn, 0, done)
             }
         case "/device_front_orien":
@@ -2109,7 +2118,7 @@ extension WebControlServer {
             }
         case "/proc_get", "/proc_put", "/proc_queue_push", "/proc_queue_pop", "/proc_queue_clear":
             // May wait for a script that holds the store in proc_dict_run (this is not the network queue).
-            self.respond(conn, HTTPResponse.json(WebControlServer.procReply(route, body)))
+            respond(conn, HTTPResponse.json(WebControlServer.procReply(route, body)))
         case "/set_brightness":
             guard let level = WebApiCompat.level(req.body) else { refuse(); return }
             DispatchQueue.main.async {
@@ -2129,38 +2138,34 @@ extension WebControlServer {
 }
 
 extension WebControlServer {
-    /// Phản hồi các route /proc_* đúng khoá trong tài liệu OpenAPI/Control/proc_*.
+    /// Answers of /proc_*: fields and words of the original. Key and value are texts, a number is refused there too.
     static func procReply(_ route: String, _ body: [String: Any]) -> String {
-        func text(_ o: [String: Any]) -> String { (try? JSONSerialization.data(withJSONObject: o)).map { String(decoding: $0, as: UTF8.self) } ?? "{}" }
         func take(_ p: UnsafeMutablePointer<CChar>?, _ n: Int) -> String? {
             guard let p else { return nil }
             defer { free(p) }
             return String(decoding: UnsafeRawBufferPointer(start: p, count: n), as: UTF8.self)
         }
-        let bad = text(["code": WebApiCompat.Code.failed, "message": tr("Thất bại")]), done = tr("Thành công")
-        guard let key = body["key"] as? String, !key.isEmpty, !key.utf8.contains(0) else { return bad }
-        let value = (body["value"] as? String) ?? (body["value"] as? NSNumber)?.stringValue
+        let bad = WebApiCompat.reply([("code", WebApiCompat.Code.failed), ("message", "Operation failed")])
+        guard let key = body["key"] as? String, !key.utf8.contains(0) else { return bad }
+        func good(_ more: [(String, Any?)]) -> String { WebApiCompat.reply([("code", 0), ("message", "operation completed")] + more) }
+        let value = (body["value"] as? String).flatMap { $0.utf8.contains(0) ? nil : $0 }
         var n = 0
         switch route {
-        case "/proc_get":
-            guard let v = take(moc_proc_get_copy(key, &n), n) else { return bad }          // không có giá trị -> code 1 (tài liệu)
-            return text(["code": 0, "key": key, "value": v])
+        case "/proc_get": return good([("key", key), ("value", take(moc_proc_get_copy(key, &n), n) ?? "")])
         case "/proc_put":
-            guard let value, !value.utf8.contains(0) else { return bad }
-            var previous: UnsafeMutablePointer<CChar>?                                          // lấy giá trị cũ và đặt giá trị mới trong một lần giữ khoá
+            guard let value else { return bad }
+            var previous: UnsafeMutablePointer<CChar>?                                          // the old value and the new one under the same lock
             guard moc_proc_exchange(key, value, &previous, &n) == 0 else { return bad }
-            let old = take(previous, n) ?? ""
-            return text(["code": 0, "message": done, "key": key, "old_value": old, "value": value])
+            return good([("key", key), ("value", value), ("old_value", take(previous, n) ?? "")])
         case "/proc_queue_push":
-            guard let value, !value.utf8.contains(0) else { return bad }
+            guard let value else { return bad }
             let size = moc_proc_queue_push(key, value)
-            return size == 0 ? bad : text(["code": 0, "message": done, "size": size])
-        case "/proc_queue_pop":
-            return text(["code": 0, "message": done, "key": key, "value": take(moc_proc_queue_pop(key, &n), n) ?? ""])
+            return size == 0 ? bad : good([("size", size)])
+        case "/proc_queue_pop": return good([("key", key), ("value", take(moc_proc_queue_pop(key, &n), n) ?? "")])
         default:                                                                                // /proc_queue_clear
             var all: [String] = []
             while all.count < 10_000, let v = take(moc_proc_queue_pop(key, &n), n) { all.append(v) }
-            return text(["code": 0, "message": done, "key": key, "values": all])
+            return good([("key", key), ("values", all)])
         }
     }
 }
@@ -2195,7 +2200,12 @@ struct HTTPResponse {
         make(200, contentType: "text/plain; charset=utf-8", body: Data(s.utf8))
     }
     /// Errors before any command runs. `code` and `message` as everywhere in this API, `error` for the older pages.
-    static func status(_ code: Int, _ message: String) -> HTTPResponse { failure(code, ["error": message, "code": code, "message": message]) }
+    static func status(_ code: Int, _ message: String) -> HTTPResponse {
+        var r = failure(code, ["error": message, "code": code, "message": message]); r.said = (code, message); return r
+    }
+    var said: (code: Int, message: String)?
+    /// For programs: the refusals above in English too.
+    func inEnglish() -> HTTPResponse { said.map { HTTPResponse.status($0.code, WebApiCompat.Say.original($0.message)) } ?? self }
     /// Lỗi với thân JSON cho trước (dạng của /read_file, /download_file).
     static func failure(_ code: Int, _ body: [String: Any], extra: [String: String] = [:]) -> HTTPResponse {
         make(code, contentType: "application/json; charset=utf-8", body: (try? JSONSerialization.data(withJSONObject: body)) ?? Data("{}".utf8), extra: extra)

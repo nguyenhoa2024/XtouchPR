@@ -69,6 +69,8 @@ final class AutomationHost: ObservableObject {
     }
     /// Chụp TRƯỚC khi tự nạp mã, rồi đưa cho run(since:): Dừng bấm trong lúc nạp huỷ lần chạy đó.
     var stopTicket: Int { gate.ticket }
+    /// A script runs or is being loaded. Any thread.
+    var occupied: Bool { gate.busy }
 
     var pauseRequested: Bool { gate.pauseRequested }
     /// Tạm dừng / tiếp tục script đang chạy. Chỉ bật được khi engine đang chạy; Dừng vẫn có hiệu lực khi tạm dừng.

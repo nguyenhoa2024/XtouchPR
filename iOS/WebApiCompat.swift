@@ -254,19 +254,20 @@ enum WebApiCompat {
 
     /// What GET /snapshot asks for: ext=png|jpg, compress=0…1 (below 1 is always jpg), orient=0…3, left, top, right, bottom (inclusive, in the turned picture), zoom=0…3.
     struct Shot: Equatable {
-        var jpeg = false, quality = 0.8, orient = 0, zoom = 1.0
+        var jpeg = false, quality = 1.0, orient = 0, zoom = 1.0
         var left = 0, top = 0, right = Int.max, bottom = Int.max
         /// The whole screen, upright and not enlarged.
         var plain: Bool { orient == 0 && left == 0 && top == 0 && right == .max && bottom == .max && zoom <= 1 }
         init(_ q: [String: String]) {
             func number(_ k: String) -> Double? { q[k].flatMap { Double($0.trimmingCharacters(in: .whitespaces)) }.flatMap { $0.isFinite ? $0 : nil } }
-            func pixel(_ k: String) -> Int? { number(k).map { Int(max(0, min($0, 100_000))) } }
-            let compress = number("compress")
+            func pixel(_ k: String) -> Int? { number(k).flatMap { $0 < 0 ? nil : Int(min($0, 100_000)) } }
+            let compress = q["compress"].flatMap { $0.isEmpty ? nil : number("compress") ?? 0 }              // without it the best quality, for a word that is no number the least, as the original
             jpeg = ["jpg", "jpeg"].contains((q["ext"] ?? "").lowercased()) || (compress ?? 1) < 1
-            quality = min(1, max(0.1, compress ?? 0.8))
+            quality = min(1, max(0, compress ?? 1))
             orient = number("orient").map { Int(max(-1, min($0, 4))) }.flatMap { (0 ... 3).contains($0) ? $0 : nil } ?? 0
             zoom = min(3, max(0.05, number("zoom").flatMap { $0 > 0 ? $0 : nil } ?? 1))
-            if let r = pixel("right"), let b = pixel("bottom"), r > 0 || b > 0 { left = pixel("left") ?? 0; top = pixel("top") ?? 0; right = r; bottom = b }          // else the whole screen, whatever left and top say
+            // All four sides and in order, or the whole screen.
+            if let l = pixel("left"), let t = pixel("top"), let r = pixel("right"), let b = pixel("bottom"), l <= r, t <= b, r > 0 || b > 0 { left = l; top = t; right = r; bottom = b }
         }
         /// Size after `zoom`: parts of a pixel count as one, as in the original (1334 x 0.3 = 401).
         func scaled(_ n: Int) -> Int { max(1, Int((Double(n) * zoom - 1e-6).rounded(.up))) }
@@ -326,6 +327,25 @@ enum WebApiCompat {
         return (true, put?.notifyStop ?? nil)
     }
 
+    /// What stands at "/": as in the original a page that opens the list of scripts.
+    static let frontPage = "<!DOCTYPE html><html><head><meta charset=\"UTF-8\"><title>XtouchPR</title><meta http-equiv=\"refresh\" content=\"0;url=/script_choose.html\"></head><body></body></html>"
+    /// JSON object with its fields in this order; a field without a value is left out.
+    static func reply(_ fields: [(String, Any?)]) -> String {
+        "{" + fields.compactMap { k, v in v.flatMap { try? JSONSerialization.data(withJSONObject: $0, options: .fragmentsAllowed) }.map { "\"\(k)\":" + String(decoding: $0, as: UTF8.self) } }.joined(separator: ",") + "}"
+    }
+    /// Base64 as the original takes it: whole groups of four, nothing else in between. nil = not that.
+    static func base64(_ s: String) -> Data? {
+        guard s.utf8.count % 4 == 0, s.utf8.allSatisfy({ (65 ... 90).contains($0) || (97 ... 122).contains($0) || (47 ... 57).contains($0) || $0 == 43 || $0 == 61 }) else { return nil }
+        return Data(base64Encoded: s) ?? Data(base64Encoded: s, options: .ignoreUnknownCharacters)
+    }
+    /// One call of the kernel on a path of the home folder. nil = done, else its words ("No such file or directory"), as the original answers.
+    static func kernel(_ url: URL, _ call: @escaping (UnsafePointer<CChar>) -> Int32) -> String? { let code = failure(url, call); return code == 0 ? nil : String(cString: strerror(code)) }
+    /// For a call with two paths: the inner one. 0, or -1 and errno.
+    static func kernelCode(_ url: URL, _ call: @escaping (UnsafePointer<CChar>) -> Int32) -> Int32 { let code = failure(url, call); errno = code; return code == 0 ? 0 : -1 }
+    private static func failure(_ url: URL, _ call: (UnsafePointer<CChar>) -> Int32) -> Int32 {
+        do { try HomeAccess.with(url) { if call(url.path) != 0 { throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno)) } }; return 0 } catch { return Int32((error as NSError).code) }
+    }
+
     /// The page the original answers for a file it cannot send.
     static func errorPage(_ code: Int, _ text: String) -> String {
         "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>"
@@ -363,7 +383,9 @@ enum WebApiCompat {
         static var stopping: String { tr("Script sắp dừng") }
         static var syntax: String { tr("Cú pháp đúng") }
         static var cleaned: String { tr("Đã dọn xong") }
-        /// The same sentence as the original says it. The last five were not seen there.
+        static var encoding: String { tr("Dữ liệu base64 không hợp lệ") }
+        /// The same sentence as the original says it; ours in English when it is not one of them.
+        private static let english = Bundle.main.path(forResource: "en", ofType: "lproj").flatMap(Bundle.init(path:))
         static func original(_ s: String) -> String {
             switch s {
             case done, cleaned: return "Operation succeeded"
@@ -377,8 +399,9 @@ enum WebApiCompat {
             case failed: return "Operation failed"
             case unwritable: return "File cannot be written"
             case missing: return "File or directory does not exist"
-            case exists: return "File or directory already exists"
-            default: return s
+            case exists: return "File or directory is already existing"
+            case encoding: return "Content encoding incorrect"
+            default: return english?.localizedString(forKey: s, value: s, table: nil) ?? s
             }
         }
     }
