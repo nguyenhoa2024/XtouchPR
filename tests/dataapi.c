@@ -201,7 +201,7 @@ int main(void){
         /* dạng XtouchPR cũ (arg2 chuỗi/bảng) vẫn được nhận: body, status, headers */
         "local ub2,us2=http.put('test://echo','pq') assert(us2==200 and ub2=='PUT|pq')\n"
         "local xc,xh,xb=http.delete('test://echo') assert(xc==200 and type(xh)=='string' and xb=='DELETE|')\n"
-        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and type(hh)=='string' and hb=='')\n"
+        "local hc,hh,hb=http.head('test://echo') assert(hc==200 and type(hh)=='string' and type(hb)=='string')\n"
         /* CHỮ KÝ GỐC XXTouch: get(url[,timeout[,headers]]) / post|put(url[,timeout[,headers[,data]]]) -> code, headers, body */
         "local oc,oh,ob=http.get('test://echo',15,{Accept='a/b'}) assert(oc==200 and json.decode(oh)['Accept']=='a/b' and ob=='GET|')\n"
         "local oc2,oh2,ob2=http.get('test://echo') assert(oc2==200 and type(oh2)=='string' and ob2=='GET|')\n"

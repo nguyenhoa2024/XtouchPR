@@ -152,6 +152,8 @@ int main(int argc, char **argv){
     OK("local co=coroutine.running() local calls=0 local function progress(t) calls=calls+1 assert(coroutine.running()==co)\n"
        "for _,k in ipairs{'sent','received','expected_to_send','expected_to_receive'} do assert(type(t['count_of_bytes_'..k])=='number') end end\n"
        "assert(http.post{url='test://echo',data='x',progress=progress,progress_interval_ms=60000}==200 and calls==0)");
+    run(__LINE__, "thread.dispatch(function() error('in a task') end) for i = 1, 3 do pcall(sys.msleep, 5) end error('not reached')", 1, "in a task");      /* no pcall of the script catches it */
+    run(__LINE__, "thread.dispatch(function() sys.msleep(5) error('after the end') end)", 1, "after the end");
     OK("assert(http.get{url='test://echo',progress=function() error('progress error') end}==200) assert(http.get{url='test://echo',progress=5}==200)");       /* as in the original: an error in it is no error of the request */
     /* chuỗi */
     OK("local function eq(a, b, n) assert(a == b, (n or '') .. ' ' .. tostring(a) .. ' ~= ' .. tostring(b)) end\n"
