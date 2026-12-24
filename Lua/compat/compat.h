@@ -13,6 +13,7 @@ void moc_compat_warm(lua_State *L);
 void moc_compat_leave(lua_State *L);
 /* As luaL_loadbufferx(L, source, size, name, "t") for Lua source inside the program; compiled once per process (chunk.c). */
 int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);
+void moc_chunk_globals(lua_State *L, int ready);
 int moc_chunk_known(const char *source);
 /* rootsys.c */
 int moc_rs_lua(lua_State *L);

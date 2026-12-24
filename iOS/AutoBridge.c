@@ -5849,6 +5849,7 @@ static const char *SHARED_LUA =
  "    if r == nil then return '' end return tostring(r) end end\n";
 
 extern int moc_chunk_load(lua_State *L, const char *source, size_t size, const char *name);   /* Lua/compat/chunk.c: parsed once per process */
+extern void moc_chunk_globals(lua_State *L, int ready);
 static const char *PRELUDE =
  "sys.mtime = sys.mtime or sys.tick\n"
  /* Runtime gốc là Lua 5.3: unpack toàn cục (hàm toán 5.3 đăng ký bằng C — xem mathcompat). */
@@ -8190,6 +8191,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
             {"proc_queue_pop_value",l_proc_queue_pop_value},{"proc_take",l_proc_take},{"_proc_dict_call",l_proc_dict_call},{NULL,NULL}};
         for(const luaL_Reg *r=procfns; r->name; r++){ lua_pushcfunction(L,r->func); lua_setglobal(L,r->name); }
     }
+    moc_chunk_globals(L,0);
     if(moc_chunk_load(L,SHARED_LUA,strlen(SHARED_LUA),SHARED_LUA) || lua_pcall(L,0,LUA_MULTRET,0) || moc_chunk_load(L,PRELUDE,strlen(PRELUDE),"=xtouchpr") || lua_pcall(L,0,LUA_MULTRET,0)){ snprintf(out,capacity,"prelude: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(xui_open(L)){ snprintf(out,capacity,"xui: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
     if(handbook_open(L)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
@@ -8280,6 +8282,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
         if(lua_pcall(L,0,0,0)){ snprintf(out,capacity,"handbook: %s",lua_tostring(L,-1)); free_frame(); lua_close(L); return 1; }
         lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_sealed);
     } else lua_pop(L,1);
+    moc_chunk_globals(L,1);
     lua_sethook(L,hook,LUA_MASKCOUNT,MOC_HOOK_COUNT);
     int err;
     char chunk[4100] = "";                                                   /* [string ""]:12: … as in the original */
