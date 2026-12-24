@@ -2,6 +2,21 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.32 (build 31) — 2026-12-25
+
+### Sửa lỗi
+- Script đặt biến toàn cục trùng tên như `type`, `app`, `next`, `json`, `file` (hoặc thay hàm của `string`, `table`, `os`…) không còn làm hỏng `require`, `http.get`, `sys.alert`, `thread.dispatch` và nhiều lệnh khác.
+- Script chạm liên tục rồi dừng: tối đa 256 sự kiện còn chờ, không còn chạm tiếp nhiều giây sau khi bấm Dừng.
+- `find_color`, `is_colors` với danh sách điểm tự chứa chính nó báo lỗi ngay thay vì treo.
+- Lỗi của tác vụ nền hiện đúng nội dung trong nhật ký.
+
+### Khớp bản gốc
+- `sys.time()` chính xác tới phần triệu giây. `file.copy`, `file.move` với `"m"`: thư mục mới mang giờ hiện tại, tệp bên trong giữ ngày. `plist` ghi được chữ có byte 0.
+- Câu báo lỗi của `cv_to_mat`, `tess_ocr`, `qr_scan`, `find_polygon`, `find_image`; thứ tự dòng của từ điển chữ khi sao chép.
+
+### Nhanh hơn
+- `sys.realpath`, `resolve_symlinks` khoảng 10 lần; `binaryzation`, `cv_binarize`, phóng to, thu nhỏ ảnh, `screen.keep`.
+
 ## 0.31 (build 30) — 2026-12-25
 
 ### Sửa sau khi chạy thử và đọc lại mã

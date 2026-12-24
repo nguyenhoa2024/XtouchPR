@@ -441,7 +441,7 @@ static int l_mtime_ns(lua_State *L) {                         /* test -nt, -ot *
 }
 static int l_deletable(lua_State *L) {                        /* NSFileManager's rule: the folder above is writable, whether or not the item exists */
     const char *p = luaL_checkstring(L, 1); char d[MOC_PATH_MAX]; MOC_P1(p); size_t n = strlen(p); while (n > 1 && p[n - 1] == '/') n--;
-    if (n == 0 || n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, n == 0); return 1; }      /* an empty text: yes, as in the original */
+    if (n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, 0); return 1; }      /* an empty text counts like a name in the working folder, as in the original */
     memcpy(d, p, n); d[n] = 0; char *s = strrchr(d, '/'); struct stat up, me; char item[MOC_PATH_MAX]; strcpy(item, d);
     if (!s) strcpy(d, "."); else if (s == d) d[1] = 0; else *s = 0;
     int ok = access(d, W_OK) == 0 && stat(d, &up) == 0; if (ok && (up.st_mode & S_ISVTX) && geteuid() && up.st_uid != geteuid() && !moc_root_ready() && !(lstat(item, &me) == 0 && me.st_uid == geteuid())) ok = 0;
