@@ -162,17 +162,19 @@ int moc_resize_area(const unsigned char *src, int sw, int sh, unsigned char *dst
     if(axis_make(&Y,sh,dh,mean)){ axis_free(&X); return 1; }
     int rc=0; size_t row=(size_t)dw*(size_t)ch;
     if(!mean){                                                               /* 11 bit weights, as OpenCV does for bytes */
-        int *a=(int*)malloc((2*row+4*(size_t)dw)*sizeof(int)), have[2]={-1,-1}; if(!a) rc=1; int *at=a?a+2*row:NULL;
+        typedef int I4 __attribute__((vector_size(16))); typedef unsigned char B4 __attribute__((vector_size(4))); typedef short S4 __attribute__((vector_size(8)));
+        int *at=(int*)malloc(4*(size_t)dw*sizeof(int)), have[2]={-1,-1}; short *a=(short*)malloc(2*row*sizeof(short)); if(!a || !at) rc=1;      /* a: two rows of the source at the new width, 7 bits after the point as OpenCV keeps them */
         for(int x=0;x<dw && !rc;x++){ int u=X.from[x], v=u+1<sw?u+1:u; float f=X.w[(size_t)x*(size_t)X.n+1]; at[4*x]=u*ch; at[4*x+1]=v*ch; at[4*x+2]=(int)lrint((1-f)*2048); at[4*x+3]=(int)lrint(f*2048); }
         for(int y=0;y<dh && !rc;y++){
             if(!(y&63) && moc_img_stop()){ rc=2; break; }
-            int s=Y.from[y], t=s+1<sh?s+1:s; double g=Y.w[(size_t)y*(size_t)Y.n+1]; int b1=(int)lrint(g*2048), b0=(int)lrint((1-g)*2048);
-            for(int k=0;k<2;k++){ int r=k?t:s; if(have[r&1]==r) continue; have[r&1]=r; int *o=a+(size_t)(r&1)*row; const unsigned char *p=src+(size_t)r*(size_t)sw*(size_t)ch;
-                if(ch==4) for(int x=0;x<dw;x++,o+=4){ const int *w=at+4*x; const unsigned char *u=p+w[0], *v=p+w[1]; const int a0=w[2], a1=w[3]; o[0]=u[0]*a0+v[0]*a1; o[1]=u[1]*a0+v[1]*a1; o[2]=u[2]*a0+v[2]*a1; o[3]=u[3]*a0+v[3]*a1; }
-                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++) *o++=p[at[4*x]+c]*at[4*x+2]+p[at[4*x+1]+c]*at[4*x+3]; }
-            const int *restrict p=a+(size_t)(s&1)*row, *restrict q=a+(size_t)(t&1)*row; unsigned char *restrict o=dst+(size_t)y*row;
-            for(size_t k=0;k<row;k++) o[k]=(unsigned char)((((b0*(p[k]>>4))>>16)+((b1*(q[k]>>4))>>16)+2)>>2);
+            int s=Y.from[y], t=s+1<sh?s+1:s; double g=Y.w[(size_t)y*(size_t)Y.n+1]; const short b1=(short)lrint(g*2048), b0=(short)lrint((1-g)*2048);
+            for(int k=0;k<2;k++){ int r=k?t:s; if(have[r&1]==r) continue; have[r&1]=r; short *restrict o=a+(size_t)(r&1)*row; const unsigned char *p=src+(size_t)r*(size_t)sw*(size_t)ch;
+                if(ch==4) for(int x=0;x<dw;x++,o+=4){ const int *w=at+4*x; B4 u, v; memcpy(&u,p+w[0],4); memcpy(&v,p+w[1],4); S4 z=__builtin_convertvector((__builtin_convertvector(u,I4)*w[2]+__builtin_convertvector(v,I4)*w[3])>>4,S4); memcpy(o,&z,8); }
+                else for(int x=0;x<dw;x++) for(int c=0;c<ch;c++) *o++=(short)((p[at[4*x]+c]*at[4*x+2]+p[at[4*x+1]+c]*at[4*x+3])>>4); }
+            const short *restrict p=a+(size_t)(s&1)*row, *restrict q=a+(size_t)(t&1)*row; unsigned char *restrict o=dst+(size_t)y*row;
+            for(size_t k=0;k<row;k++) o[k]=(unsigned char)(((b0*p[k]>>16)+(b1*q[k]>>16)+2)>>2);
         }
+        free(at);
         free(a);
     } else {
         int kx=sw/dw, ky=sh/dh, whole=dw*kx==sw && dh*ky==sh; float *line=(float*)malloc(row*sizeof(float)), *sum=(float*)malloc(row*sizeof(float)); if(!line || !sum) rc=1;
@@ -219,7 +221,8 @@ static int l_resize(lua_State *L){
     Img *out=(Img*)lua_touserdata(L,-1); im=moc_img_live(L,1); out->dark_fg=im->dark_fg; const unsigned char *src=moc_img_multiplied(L,im);
     int rc=moc_resize_area(src,im->w,im->h,d,(int)w,(int)h,4); if(rc==2) return moc_img_stop_error(L);
     if(rc) return luaL_error(L,"%s: hết bộ nhớ",who);
-    moc_img_unmultiply(d,(int)w,(int)h); lua_pushvalue(L,-2); return 1;
+    if(im->opaque) ((Img*)lua_touserdata(L,-2))->opaque=1; else moc_img_unmultiply(d,(int)w,(int)h);
+    lua_pushvalue(L,-2); return 1;
 }
 /* ---------- Vision (iOS/CompatImage.swift) ---------- */
 /* kind: "codes", "rectangles", "translation". Pixels are premultiplied RGBA; the second picture may be NULL. 0 = *out is JSON, otherwise the reason; malloc'ed. */

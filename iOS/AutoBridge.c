@@ -177,6 +177,7 @@ extern int md_dict_count(const md_dict *d) __attribute__((weak));
 extern int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern int md_dict_drop_repeated(md_dict *d) __attribute__((weak));
 extern int md_dict_nth(md_dict *d, int k) __attribute__((weak));
+extern void md_dict_like(md_dict *d, const md_dict *from) __attribute__((weak));
 extern int md_dict_remove(md_dict *d, const char *line, size_t len) __attribute__((weak));
 extern int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h) __attribute__((weak));
@@ -832,7 +833,7 @@ static int l_screen_init_home_bottom(lua_State *L){ return set_orien(L,0); }
 static int l_screen_init_home_right(lua_State *L){ return set_orien(L,1); }
 static int l_screen_init_home_left(lua_State *L){ return set_orien(L,2); }
 static int l_screen_init_home_top(lua_State *L){ return set_orien(L,3); }
-static int l_screen_unkeep(lua_State *L){ (void)L; gKeep = 0; free_frame(); return 0; }
+static int l_screen_unkeep(lua_State *L){ (void)L; gKeep = 0; return 0; }      /* the memory stays for the next picture, as after a single get_color */
 static int l_screen_keep(lua_State *L){                                     /* screen.keep([boolean]): no result on success, like unkeep */
     if(lua_gettop(L) && !lua_isnil(L,1) && !lua_isboolean(L,1)) return arg_fail(L,1,"keep","screen.keep","opt.boolean");
     if(lua_isboolean(L,1) && !lua_toboolean(L,1)) return l_screen_unkeep(L);
@@ -851,7 +852,7 @@ static int l_screen_set_scale(lua_State *L){
 static int l_screen_set_dev_size(lua_State *L){                              /* the script was written for a screen of dev_width x dev_height */
     double w = arg_number(L,1,"dev_width","screen.set_dev_size","integer"), h = arg_number(L,2,"dev_height","screen.set_dev_size","integer"), W=0, H=0;
     if(w != floor(w) || h != floor(h)) return luaL_error(L,"bad argument #%d(%s) to %s (integer expected, got float)",w!=floor(w)?1:2,w!=floor(w)?"dev_width":"dev_height",called_as(L,"screen.set_dev_size"));
-    if(w == 0 || h == 0) return luaL_error(L,"screen.set_dev_size: kích thước phải khác 0");
+    if(w == 0 || h == 0) return luaL_error(L,"bad argument #%d to '?' (number has no integer representation)",w==0?1:2);
     if(moc_host_screen_size(&W,&H) || W <= 0 || H <= 0) return luaL_error(L,"screen.set_dev_size: chưa đọc được kích thước màn hình");
     gScaleX = W/w; gScaleY = H/h; return 0;                                  /* always the upright screen, whatever screen.init says: a script held sideways gives the upright size too */
 }
@@ -988,9 +989,9 @@ static void screen_points(lua_State *L, int a, int is){
 /* Error for point k (table at index j, colour at its field 3). */
 static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
     char xy[2][32]; for(int i=0;i<2;i++){ lua_rawgeti(L,j,i+1); snprintf(xy[i],sizeof xy[i],"%s",luaL_tolstring(L,-1,NULL)); lua_pop(L,2); }
-    for(int i=0;i<2 && fixed;i++){ lua_rawgeti(L,j,i+1); int none=lua_isnil(L,-1); lua_pop(L,1); if(!none) continue;                      /* the first field that is missing is the one named */
-        if(i) lua_pushfstring(L,"index [%d] type error, table as {x:integer, *y:integer*, color:integer[, color_sim:integer]} expected got {%s, *y:nil*, color:?[, color_sim:?]}",k,xy[0]);
-        else lua_pushfstring(L,"index [%d] type error, table as {*x:integer*, y:integer, color:integer[, color_sim:integer]} expected got {*x:nil*, y:?, color:?[, color_sim:?]}",k);
+    for(int i=0;i<2 && fixed;i++){ lua_rawgeti(L,j,i+1); const char *none=arg_kind(L,-1); int number=lua_isnumber(L,-1); lua_pop(L,1); if(number) continue;                      /* the first field that is missing is the one named */
+        if(i) lua_pushfstring(L,"index [%d] type error, table as {x:integer, *y:integer*, color:integer[, color_sim:integer]} expected got {%s, *y:%s*, color:?[, color_sim:?]}",k,xy[0],none);
+        else lua_pushfstring(L,"index [%d] type error, table as {*x:integer*, y:integer, color:integer[, color_sim:integer]} expected got {*x:%s*, y:?, color:?[, color_sim:?]}",k,none);
         return luaL_argerror(L,a,lua_tostring(L,-1)); }
     lua_rawgeti(L,j,3); if(offsets && lua_istable(L,-1)) lua_rawgeti(L,-1,1);
     const char *kind=arg_kind(L,-1);
@@ -4166,7 +4167,7 @@ static int l_img_replace_color(lua_State *L){
     lua_settop(L,1); return 1;
 }
 static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {left=,top=}] | [, left, top]) -> img (alpha-blend) */
-    img_live(L,1); img_live(L,2);
+    check_img(L,1); check_img(L,2); img_live(L,1); img_live(L,2);
     lua_Integer left = 0, top = 0;
     if(lua_istable(L,3)){
         lua_getfield(L,3,"left"); left = luaL_optinteger(L,-1,0); lua_pop(L,1);
@@ -4258,7 +4259,17 @@ static int l_img_binaryzation(lua_State *L){
     Img *im=img_live(L,1); im->dark_fg=white; im->opaque=1;
     int np=im->w*im->h; unsigned char *d=im->rgba; unsigned char four[16][16];                 /* four pixels for every pattern of four hits */
     for(int i=0;i<16;i++) for(int k=0;k<4;k++){ memset(four[i]+4*k,(i>>k&1)!=white?255:0,3); four[i][4*k+3]=255; }
-    for(int i=0;i<np;i+=16,d+=64){
+    int i=0, plain=n>0; for(size_t k=0;k<n;k++) if(r[k].kind!=CF_OFFSET || r[k].inv) plain=0;
+    if(plain){                                                               /* only colours with offsets: four pixels at a time, straight to black or white */
+        CfWords yes, no; for(int k=0;k<4;k++){ yes[k]=white?0xff000000u:0xffffffffu; no[k]=yes[k]^0xffffffu; }
+        for(;i+4<=np;i+=4,d+=16){
+            if(!(i&65535) && stop_now()) return stop_error(L);
+            CfBytes v; CfWords hit={0,0,0,0}; memcpy(&v,d,16);
+            for(size_t k=0;k<n;k++){ CfBytes lo, span; memcpy(&lo,r[k].lo4,16); memcpy(&span,r[k].span4,16); hit|=(CfWords)((CfWords)((v-lo)<=span)==0xffffffffu); }
+            v=(CfBytes)((yes&hit)|(no&~hit)); memcpy(d,&v,16);
+        }
+    }
+    for(;i<np;i+=16,d+=64){
         if(!(i&65535) && stop_now()) return stop_error(L);
         int c=np-i<16?np-i:16; unsigned hit=0;
         for(size_t k=0;k<n;k++){
@@ -4310,7 +4321,7 @@ static int mdict_tostring(lua_State *L){
     MDictUD *u = (MDictUD*)luaL_checkudata(L,1,MDICT_MT);
     lua_pushfstring(L, "userdata: %p", (void*)u); return 1;                                    /* the original has no text of its own for it */
 }
-static int l_mdict_new(lua_State *L){ mdict_push(L); return 1; }
+static int l_mdict_new(lua_State *L){ md_dict *like=luaL_testudata(L,1,MDICT_MT)?((MDictUD*)lua_touserdata(L,1))->d:NULL; MDictUD *u=mdict_push(L); if(like) md_dict_like(u->d,like); return 1; }      /* (d): only for d:copy() */
 /* Adds every line of a text; as in the original a line that is no glyph is passed over and one that is there already does not count. -> number of new glyphs, -2: no memory / limit (err). */
 static int mdict_add_text(md_dict *d, const char *s, size_t n, char *err, size_t cap){
     int added = 0; const char *nul = memchr(s,0,n); if(nul) n = (size_t)(nul - s);
@@ -4531,7 +4542,7 @@ static int l_img_save_png_file(lua_State *L){
     return 0;                                                               /* nothing, as in the original */
 }
 static int l_img_find_color(lua_State *L){ img_live(L,1); return color_find(L,2); }
-static int l_img_is_colors(lua_State *L){ img_live(L,1); return color_is(L,2); }
+static int l_img_is_colors(lua_State *L){ if(!lua_istable(L,2)) return luaL_argerror(L,2,IS_USAGE); img_live(L,1); return color_is(L,2); }
 
 /* ================= cv.* (OpenCV qua host, ảnh thao tác trên userdata RGBA) =================
    LƯU Ý TRUNG THỰC: đây là ADAPTATION trên Img (RGBA) — KHÔNG tuyên bố trùng khít chữ ký mat
@@ -7485,7 +7496,9 @@ static int l_hb_img_binary(lua_State *L){                               /* đen 
     Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
     /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
 #define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
-    if(otsu) for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); hist[LIGHT(q[i]) / 1000]++; }
+    if(otsu){ unsigned char row[4096]; for(size_t i=0;i<n;i+=sizeof row){ if(!(i&65535) && stop_now()) return stop_error(L); size_t z = n-i<sizeof row ? n-i : sizeof row; const uint32_t *p = q+i;
+        for(size_t k=0;k<z;k++) row[k] = (unsigned char)((LIGHT(p[k])>>3)*33555u>>22);      /* / 1000, exact up to 255999 */
+        for(size_t k=0;k<z;k++) hist[row[k]]++; } }
     im->dark_fg=0;
     if(otsu){
         double sum = 0, sb = 0, best = -1; size_t wb = 0; th = 0;
