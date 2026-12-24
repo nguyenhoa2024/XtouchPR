@@ -383,7 +383,7 @@ final class AutomationHost: ObservableObject {
             return .deferred
         }
         #endif
-        runLoaded(url.lastPathComponent, viaApp: viaApp, completion: completion) { self.program(url, bundle: bundle) }
+        return runLoaded(url.lastPathComponent, viaApp: viaApp, completion: completion) { self.program(url, bundle: bundle) }
     }
 
     /// Giữ chỗ chạy rồi mới nạp mã ở luồng nền (đĩa, Info.lua của gói tới 5 s), nhận lần chạy trên main. Trong lúc nạp `running` đã là true: script khác bị
