@@ -24,3 +24,52 @@ for o = 0, 3 do
   end
 end
 if bad[1] then error(#bad .. ' of ' .. seen .. ' searches: ' .. table.concat(bad, '; ', 1, math.min(#bad, 8))) end
+
+-- ---------- one point: similarity as a signed byte, places outside, tolerance ----------
+do
+  local im = image.new(30, 20) im:replace_color(0, 0xff808080) im:set_color(5, 3, 0xff0000) im:set_color(8, 4, 0x00ff00) im:set_color(20, 10, 0xe01010)
+  for d, want in pairs { [101] = '5 3', [127] = '5 3', [128] = '0 0', [156] = '0 0', [200] = '0 0', [255] = '8 4', [256] = '0 0', [300] = '20 10', [1000] = '0 0', [-200] = '20 10', [-1] = '8 4' } do local x, y = im:find_color({ { 0, 0, 0xff0000, d } }, 90) eq(x .. ' ' .. y, want, 'similarity ' .. d) end
+  eq(select(2, pcall(im.is_colors, im, { { 5, 3, 0xff0000, 90.7 } }, 90)), "bad argument #-1 to '?' (number has no integer representation)", 'fraction')
+  im = image.new(12, 9) for y = 0, 8 do for x = 0, 11 do im:set_color(x, y, x * 16 << 16 | y * 24 << 8 | 77) end end local function at(x, y) return x * 16 << 16 | y * 24 << 8 | 77 end
+  eq(im:get_color(-4, -3), at(4, 3), 'get_color takes the distance') eq(im:get_color(12, 0), 0, 'beyond') im:set_color(-2, 3, 0xffffff) eq(im:get_color(2, 3), 0xffffff, 'set_color')
+  eq(im:is_colors({ { -1, 1, at(11, 0) } }, 100), true, 'is_colors: the end of the row before') eq(im:is_colors({ { 12, 1, 0 }, { 3, 9, 0 }, { 5, -1, 0 } }, 100), true, 'is_colors: black') eq(im:is_colors({ { 12, 1, 0 }, xy_tolerance = 0 }, 100), true) eq(im:is_colors({ { 14, 1, 0 }, xy_tolerance = 1 }, 100), false, 'no black with a tolerance')
+end
+
+-- ---------- screen.compile ----------
+do
+  local im = image.new(40, 30) im:replace_color(0, 0xff202020) for i = 0, 5 do im:set_color(3 + i, 4, 0xff0000) im:set_color(20 + i, 14, 0x00ff00) end
+  local function made(g) local m, more = screen.compile(g) return ('%d %s %d %s'):format(#m, tostring(more), m:match(im), (tostring(m):gsub('[\n\t]', ''))) end
+  for i, c in ipairs {
+    { { { {} } }, '0 1 0 {}' }, { { 1 }, '0 nil 0 {}' }, { { { { 3, 4, 0xff0000 } }, 1, { { 20, 14, 0x00ff00 } } }, '2 nil 1 {{{3,4,0xff0000,90},},{{20,14,0x00ff00,90},},}' }, { { { { 1, 2, 3 }, { 1 } } }, '1 nil 0 {{{1,2,0x000003,90},},}' },
+    { { { { 1, 2, 3 } }, {}, { { 3, 4, 0xff0000 } } }, '2 2 2 {{{1,2,0x000003,90},},{{3,4,0xff0000,90},},}' }, { { { { 1, 2, { 3 } } } }, '1 nil 1 {{{1,2,0x000000,0},},}' }, { { { { 1, 2, { 3, 4 } }, { 1, 2, 3 } } }, '1 nil 0 {{{1,2,{0x000003,0x000004}},{1,2,0x000003,90},},}' },
+    { { { { 1, 2, 3, 'x' } } }, '1 nil 0 {{{1,2,0x000003,90},},}' }, { { { { 1, 2, 3, -80 } } }, '1 nil 0 {{{1,2,0x000003,100},},}' }, { { { { 1, 2, 3, 300 } } }, '1 nil 0 {{{1,2,0x000003,100},},}' }, { { { { 1, 2, -1 } } }, '1 nil 0 {{{1,2,0xffffffff,90},},}' },
+    { { { { 1, 2, { 0xffffff, 0xff808080 } } } }, '1 nil 0 {{{1,2,{0xffffff,0xff808080}},},}' }, { { { { 1, '2', 3 } } }, '0 1 0 {}' }, { { { { 1, 2, { '3', 4 } } } }, '1 nil 1 {{{1,2,0x000000,0},},}' } } do eq(made(c[1]), c[2], 'compile ' .. i) end
+  local m = screen.compile { { { 3, 4, 0xff0000 } } } eq(type(m), 'userdata') eq(select('#', screen.compile { { { 1, 1, 1 } } }), 1) eq(m[1], nil) eq(getmetatable(m).__name, 'uimatcher') eq(m:is_destroyed(), false) m:destroy() eq(m:is_destroyed(), true) eq(tostring(m), 'uimatcher: destroyed') eq(#m, 0)
+  eq(select(2, pcall(m.match, m)), "bad argument #1 to '?' (the uimatcher has been destroyed)") eq(select(2, pcall(screen.compile, { { { 1.5, 2, 3 } } })), "bad argument #-2 to 'screen.compile' (number has no integer representation)") eq(pcall(screen.is_colors, screen.compile {}), false)
+end
+
+-- ---------- matrix_dict: the order of the lines, what is a line, left and right ----------
+do
+  local function dump(words) local l = {} for c in words:gmatch '.' do l[#l + 1] = '36A63$' .. c .. '$0.0.10$4.5' end return matrix_dict.load_string(table.concat(l, '\n')) end local function names(d) return (d:dump():gsub('36A63%$(.)%$0%.0%.10%$4%.5\n?', '%1')) end
+  for want, words in pairs { EDCBA = 'ABCDE', FEBDCA = 'ABCDEF', LHJIKFEMGBDCA = 'ABCDEFGHIJKLM', XUJRQPWLHMNTIKFVGSEBDCOA = 'ABCDEFGHIJKLMNOPQRSTUVWX', ADBCEF = 'FEDCBA', TRYEWQ = 'QWERTY' } do eq(names(dump(words)), want, words) end
+  local d = dump('ABCDEFGHIJKLM') for _, c in ipairs { 'F', 'L', 'A', 'M' } do eq(d:remove('36A63$' .. c .. '$0.0.10$4.5'), true) eq(d:remove('36A63$' .. c .. '$0.0.10$4.5'), false) end eq(names(d), 'HJIKEGBDC', 'removed') eq(d:add_with_string('36A63$H$0.0.10$4.5\n36A63$A$0.0.10$4.5'), 1) eq(d:size(), 10)
+  local function bits(rows) local h, w = #rows, #rows[1] local i = image.new(w, h) i:replace_color(0, 0xff000000) for y = 1, h do for x = 1, w do if rows[y]:sub(x, x) == '#' then i:set_color(x - 1, y - 1, 0xffffff) end end end return i end
+  local W = bits { '.......................', '...#.......##..........', '..#.#......#.#....#....', '.#####.....##....#.#...', '.#...#..........#####..', '................#...#..' }
+  local function ocr(line, sim) local m = matrix_dict.load_string(line) local text, p = W:dm_ocr(m, sim) local o = {} for i, v in ipairs(p) do o[i] = v.x .. ',' .. v.y .. ' ' .. v.w .. 'x' .. v.h end return m:size() .. ' ' .. text .. ' ' .. table.concat(o, ' ') end
+  local AA = '1 AA 1,1 5x4 16,2 5x4'
+  for i, c in ipairs { { '36A63$A$0.0.10$4.5', AA }, { '36A63$A$0.0.99$4.5', AA }, { '36A63$A$1.2.10$4.5', '1 AA 2,1 6x4 17,2 6x4' }, { '36A63$A$-1.-2.10$4.5', '1 AA 0,1 4x4 15,2 4x4' }, { '36A63$A$0.0.10$4', AA }, { '36A6$A$0.0.9$4', '1 AA 1,1 4x4 16,2 4x4' }, { '36A6$A$0.0.10$4.5', '1  ' }, { '36A6$A$0.0.10$4.5', AA, 70 }, { '36A63$A$0.0.10$0.0', '1  ' },
+    { 'X6A63$A$0.0.10$4.5', '1  ' }, { 'X6A63$A$0.0.10$4.5', AA, 70 }, { '36A63$A$10$4$5', AA }, { '36A63$A$0.0.10$4.5.6', AA }, { '36A63$A$0.0.10$4.-5', AA }, { '36A63$A$+0.0.10$+4.5', AA }, { '36A63$A$0.0.10$4.5x', '0  ' }, { '36_63$A$0.0.10$4.5', '0  ' }, { ' 36 A63$A\v\fB$0.0.10$4.5', '1 ABAB 1,1 5x4 16,2 5x4' },
+    { '36A63$A$0.0.10$4.99999999999', '0  ' }, { '0$z$0.0.1$4.5', '1  ' }, { '36A63$A$0.0.10$4.', '0  ' }, { '36A63$A$0.0.0$4.5', '0  ' }, { '36A63$$0.0.10$4.5', '0  ' }, { '-- c\n36A63$A$0.0.10$4.5\0F500$B$0.0.6$3.5', AA }, { '36A63$A$0.0.10$4.5\n36A63$Z$0.0.10$4.5', '2 ZZ 1,1 5x4 16,2 5x4' } } do eq(ocr(c[1], c[3]), c[2], 'line ' .. i) end
+  eq(matrix_dict.load_string('36a63$A B$0.0.010$04.5 '):dump(), '36a63$AB$0.0.010$04.5', 'lines stay as they are') eq(select(2, matrix_dict.load_file(-1)):match('^[^:]*'), "cannot open file '-1'") eq(select(2, pcall(matrix_dict.load_file, {})), "bad argument #1 to '?' (string expected, got table)")
+end
+
+-- ---------- matrices of pictures by name, argument errors ----------
+do
+  local cv, im = require('image.cv'), image.new(6, 4) im:replace_color(0, 0xff0a141e) im:set_color(1, 1, 0x112233) local function sums(...) local s = cv.sum(im:cv_to_mat(...)) return table.concat(s, ' ') end
+  eq(sums(), '741.0 494.0 247.0 6120.0') eq(sums 'BGRA', '741.0 494.0 247.0 6120.0') eq(sums 'rgb', '247.0 494.0 741.0 6120.0') eq(sums 'rgba', '247.0 494.0 741.0 6120.0') eq(sums 'bgr', '741.0 494.0 247.0') eq(sums 'gray', '445.0') eq(sums 'Grey', '445.0') eq(select(2, pcall(im.cv_to_mat, im, 'hsv')), 'invalid color mode: hsv')
+  local function why(f, ...) local ok, e = pcall(f, ...) assert(not ok) return (e:gsub('^%[string.-%]:%d+: ', '')) end
+  for i, c in ipairs { { "bad argument #2 to '?' (table expected, got number)", im.binarize, im, 100 }, { "bad argument #1 to 'binarize' (table expected, got number)", function() local a = im:binarize(100) return a end }, { "bad argument #1 to '?' (image_object expected, got number)", im.binarize, 5 }, { "bad argument #2 to '?' (number expected, got string)", im.cv_resize, im, 'x' },
+    { "bad argument #3 to 'image.cv.resize_copy' (number expected, got no value)", im.cv_resize_copy, im, 100 }, { "bad argument #1 to 'jpeg_data' (number expected, got string)", function() local a = im:jpeg_data('x') return a end }, { "bad self to ':find_image' (image_object expected got no value)", im.find_image }, { "bad argument #1 to 'image.cv.find_image' (image_object expected, got table)", im.cv_find_image, {} },
+    { "bad argument #1(opt) to ':binaryzation' (number.string.table expected, got boolean)", im.binaryzation, im, true }, { "bad argument #2 to '?' (matrix_dict_object expected, got table)", im.dm_ocr, im, {} } } do eq(why(table.unpack(c, 2, #c)), c[1], 'error ' .. i) end
+  eq(im:binarize('0a141e-000000'):get_color(0, 0), 0xffffff)
+end

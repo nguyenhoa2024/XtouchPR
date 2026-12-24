@@ -42,7 +42,7 @@ local function hold() if screen.is_keeped() then return nil end screen.keep(true
 local scale                                                                  -- setScreenScale(true, w, h)
 local function sx(x) return scale and floor(x * scale[1]) or floor(x) end
 local function sy(y) return scale and floor(y * scale[2]) or floor(y) end
-local function pixel(x, y) x, y = floor(x), floor(y) local w, h = P.view_size() if not (x >= 0 and y >= 0 and x < w and y < h) then return 0 end return screen.get_color(x, y) end
+local function pixel(x, y) return screen.get_color(floor(x), floor(y)) end      -- 0 outside
 local function at(x, y) return pixel(sx(x), sy(y)) end                        -- with the coordinates of the script
 I.pixel = at
 function I.pixels(x1, y1, x2, y2) local held <close> = hold() return at(x1, y1), at(x2, y2) end
@@ -71,21 +71,21 @@ function I.multiColTap(...)                                                  -- 
   local last = t[#t] local ok, e = I.tap(last[1], last[2]) if ok == nil and e then return nil, e end return true
 end
 
--- 0, 0, 0, 0 is the whole screen. screen.find_color itself keeps every point of a multi-point search inside the region.
+-- 0, 0, 0, 0 is the whole screen. One colour is searched row by row, as in the original (a number for screen.find_color).
 local function search(points, degree, l, t, r, b, all)
-  points.find_all = all or nil degree = floor(math.max(0, math.min(100, degree)))
+  if type(points) == 'table' then points.find_all = all or nil end degree = floor(math.max(0, math.min(100, degree)))
   if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
   l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), floor(r), floor(b) if r < l or b < t then if all then return {} end return -1, -1 end
   return screen.find_color(points, degree, l, t, r, b)
 end
 local function region(first, n, ...) local o = { ... } for i = 1, 4 do o[i] = num(first + i - 1, o[i], n) end return o[1], o[2], o[3], o[4] end
 function I.findColor(...) local c = ... return search({ { 0, 0, num(1, c, select('#', ...)) } }, 100) end                    -- further arguments are ignored, as in the original
-function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search({ { 0, 0, num(1, c, n) } }, optnum(2, d, n, 100)) end
+function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search(floor(num(1, c, n)), optnum(2, d, n, 100)) end
 function I.findColorInRegion(...) local c, l, t, r, b = ... local n = select('#', ...) c = num(1, c, n) return search({ { 0, 0, c } }, 100, region(2, n, l, t, r, b)) end
 function I.findColorInRegionFuzzy(...)
   local c, d, l, t, r, b = ... local n = select('#', ...) c, d = num(1, c, n), num(2, d, n) l, t, r, b = region(3, n, l, t, r, b)
   if scale then l, t, r, b = sx(l), sy(t), sx(r), sy(b) end
-  local x, y = search({ { 0, 0, c } }, d, l, t, r, b) if scale and x ~= -1 then x, y = floor(x / scale[1]), floor(y / scale[2]) end return x, y
+  local x, y = search(floor(c), d, l, t, r, b) if scale and x ~= -1 then x, y = floor(x / scale[1]), floor(y / scale[2]) end return x, y
 end
 -- "x|y|color,x|y|color…" relative to the first color; anything else in the text is skipped, a fourth field too.
 -- Also { color, x, y, color, x, y, color… } in place of the color and the text.
@@ -111,7 +111,7 @@ function I.findMultiColorInRegionFuzzyExt(...)
   local held <close> = hold() local points, _, list, e = multi(true, ...) if type(list) ~= 'table' then if list == -1 then return {} end return list, e end
   for i, r in ipairs(list) do
     local x, y, detail = r[1] or r.x, r[2] or r.y, {}
-    for k, p in ipairs(points) do local c = pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
+    for k, p in ipairs(points) do local own = r.detail and r.detail[k] local c = own and own.color or pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
     list[i] = { x, y, detail = detail }
   end
   return list
