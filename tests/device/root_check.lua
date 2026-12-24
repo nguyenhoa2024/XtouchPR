@@ -47,7 +47,7 @@ do
   check('built-in shell or sh', function(ok, _, _, o) return ok and o == 'data+' end, os.run, 'cat "' .. c .. '"')
   check('zip and unzip', 'data+', function() local z, d = top .. '/z.zip', LOG .. '/' .. TAG .. '.dir' assert(file.zip(z, { { c, 'in.txt' } })) assert(file.unzip(z, d)) local t = file.reads(d .. '/in.txt') assert(os.remove(d .. '/in.txt')) assert(os.remove(d)) assert(os.remove(z)) return t end)
   check('sqlite', 7, function() local q = require 'sqlite3' local p = top .. '/q.db' local db = assert(q.open(p)) assert(db:exec('CREATE TABLE t(v); INSERT INTO t VALUES (7);') == 0, db:errmsg()) local v for x in db:urows 'SELECT v FROM t' do v = x end db:close() assert(os.remove(p)) return v end)
-  check('picture', function(i) return type(i) == 'userdata' end, function() local p = top .. '/i.png' assert(image.new(4, 4):save_to_png_file(p)) local i, e = image.load_file(p) assert(os.remove(p)) return i, e end)
+  check('picture', function(i) return type(i) == 'userdata' end, function() local p = top .. '/i.png' assert(select('#', image.new(4, 4):save_to_png_file(p)) == 0) local i, e = image.load_file(p) assert(os.remove(p)) return i, e end)
   for _, p in ipairs { top .. '/link', top .. '/a/there.txt', c, b, a, top, copy } do check('remove ' .. p:gsub('^.*/', ''), true, os.remove, p) end check('all gone', false, file.exists, top)
 end
 -- a folder of root in our own log folder: it was not clear why a root process could not make a file there
