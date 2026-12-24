@@ -398,6 +398,18 @@ static int color_bytes(int k, int r, int g, int b, double *q){
             ready=1; }
         int R=light[r], G=light[g], B=light[b], f[3]; for(int i=0;i<3;i++) f[i]=root[SHIFT(R*W[3*i]+G*W[3*i+1]+B*W[3*i+2],12)];
         q[0]=SHIFT(296*f[1]-((16*255*(1<<15)+50)/100),15); q[1]=SHIFT(500*(f[0]-f[1])+(128<<15),15); q[2]=SHIFT(200*(f[1]-f[2])+(128<<15),15); return 1; }
+    case 10: {                                                              /* r, g, b hold L, a, b; tables: brightness and its cube root per L in 14 bits, the curve of sRGB from 12 bits */
+        static unsigned short light[256], root[256], curve[4096]; static int W[9]; static volatile int ready; const int one=1<<14;
+        if(!ready){
+            for(int i=0;i<256;i++){ if(i<=20){ light[i]=(unsigned short)lrintf((float)(i*one*180)/(float)(17*29*29*29)); root[i]=(unsigned short)lrintf((float)one*(16.f/116.f+(float)(i*5)/(float)(3*17*29))); }
+                else { float f=(float)(i*100*one)/(float)(255*116)+(float)(16*one)/116.f; root[i]=(unsigned short)lrintf(f); light[i]=(unsigned short)lrintf(f*f*f/(float)(one*one)); } }
+            for(int i=0;i<4096;i++){ double x=(double)((1.f/4096)*(float)i); curve[i]=(unsigned short)lrintf(255.f*(float)(x<=0.0031308?x*12.92:pow(x,1/2.4)*1.055-0.055)); }
+            static const double M[9]={3.240479,-1.53715,-0.498535,-0.969256,1.875991,0.041556,0.055648,-0.204043,1.057311}, white[3]={0.950456,1,1.088754}; for(int i=0;i<9;i++) W[i]=(int)rint(4096*M[i]*white[i%3]);
+            ready=1; }
+        int v[3]={root[r]+((5*g*53687+(1<<7))>>13)-128*one/500, light[r], root[r]-(((b*41943+(1<<4))>>9)-128*one/200+1)};
+        for(int i=0;i<3;i+=2) v[i]=v[i]<=3390?v[i]*108/841-one*16/116*108/841:v[i]*v[i]/one*v[i]/one;
+        for(int i=0;i<3;i++){ int z=SHIFT(v[0]*W[3*i]+v[1]*W[3*i+1]+v[2]*W[3*i+2],14); q[i]=curve[z<0?0:z>4095?4095:z]; }
+        return 1; }
     case 11: q[0]=SHIFT(r*1689+g*1465+b*739,12); q[1]=SHIFT(r*871+g*2929+b*296,12); q[2]=SHIFT(r*79+g*488+b*3892,12); return 1;
     case 12: q[0]=SHIFT(r*13273+g*-6296+b*-2042,12); q[1]=SHIFT(r*-3970+g*7684+b*170,12); q[2]=SHIFT(r*228+g*-836+b*4331,12); return 1;
     }
