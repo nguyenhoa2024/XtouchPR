@@ -37,6 +37,8 @@ local function quiet(ok, e) if ok or (ok == nil and e == nil) then return end re
 local function resource(p) if p:sub(1, 1) == '/' or not XXT_RES_PATH then return p end return XXT_RES_PATH .. '/' .. p end
 local home = tostring(XXT_HOME_PATH or '.'):gsub('/*$', '') .. '/'
 
+local function trunc(v) return math.tointeger(v < 0 and math.ceil(v) or floor(v)) or v end
+
 -- ---------- screen ----------
 -- Several pixels of one answer have to come from one picture; a screen the script already keeps stays kept.
 local function hold() if screen.is_keeped() then return nil end screen.keep(true) return setmetatable({}, { __close = function() screen.keep(false) end }) end
@@ -54,7 +56,7 @@ function I.getColorRGB(...)
   local x, y = ... local n = select('#', ...) x = namednum(1, 'x', 'screen.get_color_rgb', x, n) y = namednum(2, 'y', 'screen.get_color_rgb', y, n)
   local c = at(x, y) return c >> 16 & 255, c >> 8 & 255, c & 255
 end
-local function near(x, y, c, degree) return N.similarity(at(x, y), floor(c)) >= math.min(degree, 100) end
+local function near(x, y, c, degree) return N.similarity(at(x, y), floor(c)) >= math.min(math.abs(degree), 100) end      -- a negative degree counts like a positive one
 function I.isColor(...) local x, y, c, d = ... local n = select('#', ...) x, y, c, d = num(1, x, n), num(2, y, n), num(3, c, n), optnum(4, d, n, 95) return near(x, y, c, d) end
 local function all_colors(list, d)
   if #list == 0 then raise(nil, nil, '提交数据表为空') end
@@ -71,7 +73,7 @@ end
 
 -- 0, 0, 0, 0 is the whole screen. One colour is searched row by row, as in the original (a number for screen.find_color).
 local function search(points, degree, l, t, r, b, all)
-  if type(points) == 'table' then points.find_all = all or nil end degree = floor(math.max(0, math.min(100, degree)))
+  if type(points) == 'table' then points.find_all = all or nil end degree = floor(math.min(100, math.abs(degree)))
   if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
   l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), math.max(0, floor(r)), math.max(0, floor(b)) if l + t + r + b == 0 then return search(points, degree, 0, 0, 0, 0, all) end      -- nothing but negative numbers: the whole screen, as in the original
   if r < l or b < t then if all then return {} end return -1, -1 end local w, h = P.view_size() local kx, ky = get_scale() if l * kx >= w or t * ky >= h then return -1, -1 end      -- outside: also where a list is asked for
@@ -106,7 +108,7 @@ end
 function I.findMultiColorInRegionFuzzy(...) local _, _, x, y = multi(false, ...) return x, y end
 -- At most 100 results: { [1] = x, [2] = y, detail = { { color =, sim = }, … } }, one detail per point.
 function I.findMultiColorInRegionFuzzyExt(...)
-  local held <close> = hold() local points, _, list, e = multi(true, ...) if type(list) ~= 'table' then if list == -1 then return {} end return list, e end
+  local held <close> = hold() local points, _, list, e = multi(true, ...) if type(list) ~= 'table' then return list, e end
   for i, r in ipairs(list) do
     local x, y, detail = r[1] or r.x, r[2] or r.y, {}
     for k, p in ipairs(points) do local own = r.detail and r.detail[k] local c = own and own.color or pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
@@ -125,7 +127,10 @@ end
 -- deviation they get; the color of the handbook that is not compared does nothing.
 local function find_picture(name, degree, l, t, r, b)
   local pic = image.load_file(resource(name)) if not pic then return -1, -1 end
-  local x, y if not l or (l == 0 and t == 0 and r == 0 and b == 0) then x, y = screen.find_image(pic, degree) else x, y = screen.find_image(pic, degree, floor(l), floor(t), floor(r), floor(b)) end
+  local x, y if not l or (l == 0 and t == 0 and r == 0 and b == 0) then x, y = screen.find_image(pic, degree) else
+    x, y = screen.find_image(pic, degree, floor(l), floor(t), floor(r), floor(b)) local kx, ky = get_scale()
+    if x ~= -1 and (kx ~= 1 or ky ~= 1) then x, y = x - floor(floor(l) * kx) + floor(l), y - floor(floor(t) * ky) + floor(t) end      -- with a scale the original adds the place inside the region, in pixels, to the corner as it was given
+  end
   pic:destroy() return x, y
 end
 function I.findImage(...)                                                    -- (name[, x1, y1, x2, y2]); one coordinate alone does nothing
@@ -166,7 +171,7 @@ function I.init(...)
   local a, b = ... local n = select('#', ...) if type(a) ~= 'string' and type(a) ~= 'number' then bad(1, 'string.number', a, n) end
   screen.init(floor(type(a) == 'string' and num(2, b, n) or a))
 end
-function I.rotateScreen(...) local a = ... a = num(1, a, select('#', ...)) screen.init(a == 90 and 1 or a == 180 and 3 or (a == 270 or a == -90) and 2 or 0) end      -- 90, 180, 270 or -90 degrees; anything else is upright
+function I.rotateScreen(...) local a = ... a = trunc(num(1, a, select('#', ...))) screen.init(a == 90 and 1 or a == 180 and 3 or (a == 270 or a == -90) and 2 or 0) end      -- 90, 180, 270 or -90 degrees; anything else is upright
 -- (on, width, height): the script was written for a screen of that size. What the original scales with it: every place given to screen.* and touch.*, regions included, but not the places it finds, the distances of a
 -- multi-point search, or pos.
 function I.setScreenScale(...)
@@ -419,7 +424,6 @@ function I.strSplit(...)                                                     -- 
 end
 function I.getStrNum(...) local s = cstr('getStrNum', ..., select('#', ...)) return utf8.len(s) or #s end               -- number of characters
 function I.getRndNum() return P.random32() & 0xffffffff end                  -- arguments are ignored
-local function trunc(v) return math.tointeger(v < 0 and math.ceil(v) or floor(v)) or v end
 function I.intToRgb(...) local c = ... c = num(1, c, select('#', ...)) return trunc(c / 65536), trunc(c / 256) % 256, c % 256 end
 function I.rgbToInt(...) local r, g, b = ... local n = select('#', ...) r, g, b = num(1, r, n), num(2, g, n), num(3, b, n) return r * 65536 + g * 256 + b end
 function I.deepCopyTable(...) local t = ... return table.deep_copy(tab(1, t, select('#', ...))) end

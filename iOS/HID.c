@@ -61,10 +61,13 @@ static IOHIDEventSystemClientRef gClient;
    with a fifth of a millisecond in between), and a missed "up" leaves a finger on such a page: the queue keeps a distance. */
 #if __has_include(<dispatch/dispatch.h>)
 #include <dispatch/dispatch.h>
-static void send_now(void *e) {
-    static const struct timespec distance = {0, 200000};
+enum { DISTANCE_NS = 100000 };
+static void send_now(void *e) {                                            /* turns instead of sleeping: the shortest sleep of iOS is about a millisecond, which made a long swipe take twice its time */
+    static uint64_t next, distance;
+    if (!distance) { mach_timebase_info_data_t t; mach_timebase_info(&t); distance = (uint64_t)DISTANCE_NS * t.denom / t.numer; }
+    while (mach_absolute_time() < next) {}
     p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e);
-    nanosleep(&distance, NULL);
+    next = mach_absolute_time() + distance;
 }
 static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
 static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
