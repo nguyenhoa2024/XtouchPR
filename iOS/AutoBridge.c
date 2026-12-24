@@ -958,15 +958,15 @@ static void told_text(lua_State *L, const char *t, size_t n){                 /*
     for(size_t i=0;i<n;i++){ if(t[i]=='"' || t[i]=='\\' || t[i]=='\n') luaL_addchar(&b,'\\'); if(t[i]) luaL_addchar(&b,t[i]); else luaL_addstring(&b,"\\0"); }
     luaL_addchar(&b,'"'); luaL_pushresult(&b);
 }
-static void told_value(lua_State *L, int i, int depth){
-    i=lua_absindex(L,i); luaL_checkstack(L,12,NULL); int kind=lua_type(L,i); size_t n;
+static void told_value(lua_State *L, int i, int depth, int *left){             /* left: values still to be written out, for a table that holds itself */
+    i=lua_absindex(L,i); --*left; luaL_checkstack(L,12,NULL); int kind=lua_type(L,i); size_t n;
     if(kind==LUA_TNUMBER && !lua_isinteger(L,i)){ char t[40]; snprintf(t,sizeof t,"%.14g",lua_tonumber(L,i)); lua_pushstring(L,t); return; }
     if(kind!=LUA_TTABLE || depth>8){ const char *t=luaL_tolstring(L,i,&n); if(kind!=LUA_TNUMBER && kind!=LUA_TBOOLEAN && kind!=LUA_TNIL){ told_text(L,t,n); lua_remove(L,-2); } return; }
     lua_pushliteral(L,"{"); int text=lua_gettop(L), count=0;
-    for(lua_pushnil(L);count<200 && lua_next(L,i);count++){                 /* text, key, value */
+    for(lua_pushnil(L);*left>0 && count<200 && lua_next(L,i);count++){      /* text, key, value */
         lua_pushvalue(L,text); const char *k=lua_type(L,-3)==LUA_TSTRING?lua_tolstring(L,-3,&n):NULL; int name=k && n>0 && !isdigit((unsigned char)*k); for(size_t c=0;name && c<n;c++) name=isalnum((unsigned char)k[c]) || k[c]=='_';
-        if(name) lua_pushfstring(L,"%s = ",k); else { told_value(L,-3,depth+1); lua_pushfstring(L,"[%s] = ",lua_tostring(L,-1)); lua_remove(L,-2); }
-        told_value(L,-3,depth+1); lua_pushliteral(L,","); lua_concat(L,4); lua_replace(L,text); lua_pop(L,1);
+        if(name) lua_pushfstring(L,"%s = ",k); else { told_value(L,-3,depth+1,left); lua_pushfstring(L,"[%s] = ",lua_tostring(L,-1)); lua_remove(L,-2); }
+        told_value(L,-3,depth+1,left); lua_pushliteral(L,","); lua_concat(L,4); lua_replace(L,text); lua_pop(L,1);
     }
     lua_settop(L,text); lua_pushliteral(L,"}"); lua_concat(L,2);
 }
@@ -979,7 +979,7 @@ static void screen_points(lua_State *L, int a, int is){
         if(!(i&4095) && stop_now()){ stop_error(L); return; }
         int good=lua_rawgeti(L,a,(lua_Integer)i)==LUA_TTABLE, p=lua_gettop(L);
         if(good){ int c=lua_rawgeti(L,p,3); if(i==1 && !is) offsets=c==LUA_TTABLE; good=whole_at(L,p,1,0) && whole_at(L,p,2,0) && (offsets?c==LUA_TTABLE && whole_at(L,p+1,1,0) && whole_at(L,p+1,2,1):whole_at(L,p,3,0) && (is || whole_at(L,p,4,1))); }
-        if(!good){ if(lua_istable(L,p)) told_value(L,p,0); else lua_pushstring(L,luaL_typename(L,p));
+        if(!good){ int left=1000; if(lua_istable(L,p)) told_value(L,p,0,&left); else lua_pushstring(L,luaL_typename(L,p));
             const char *got=lua_tostring(L,-1), *name=called_as(L,fn);            /* in this order, as in arg_fail */
             luaL_error(L,"bad argument #1(colors)[%d] to %s (table as {x:integer, y:integer, %s} expected, got %s)",(int)i,name,is?"color:integer":offsets?"{color:integer[, color_offset:integer]}":"color:integer[, csim:integer]",got); return; }
         lua_settop(L,p-1);
@@ -1858,9 +1858,11 @@ static int l_os_restart(lua_State *L){
 static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
 /* An error in a task without an error callback ends the whole script, as in the original: a pcall around sys.msleep of the script itself cannot catch it. The run ends with that error. */
 static const char k_death_key = 0;
+static int solo_msgh(lua_State *L);
 static int l_hb_die(lua_State *L){
     if(lua_isnoneornil(L,1)){ lua_settop(L,0); lua_pushliteral(L,"nil"); }
-    lua_settop(L,1); if(!g_ctl_req) lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
+    lua_settop(L,1); if(luaL_getmetafield(L,1,"__tostring") != LUA_TNIL){ lua_settop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,1); lua_pcall(L,1,1,0); }      /* its text now: once the end is asked for no function of the script runs any more */
+    if(!g_ctl_req) lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
     return ctl_request(L, 1);
 }
 static int l_os_is_restart(lua_State *L){       /* nội bộ thread pump: lỗi là sentinel điều khiển (restart/exit)? */
@@ -4132,8 +4134,8 @@ static Img* img_live(lua_State *L, int idx){
 static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha; 0, 0 outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
-    if(x<0) x=-x;                                                            /* as observed: -1 is the second column, beyond the other side is black */
-    if(y<0) y=-y;
+    if(x<0) x=x==LUA_MININTEGER?LUA_MAXINTEGER:-x;                           /* as observed: -1 is the second column, beyond the other side is black */
+    if(y<0) y=y==LUA_MININTEGER?LUA_MAXINTEGER:-y;
     if(x<0||y<0||x>=im->w||y>=im->h){ lua_pushinteger(L,0); lua_pushinteger(L,0); return 2; }
     /* Documented: when alpha is not 255 the script divides r, g, b by alpha/255, i.e. the returned colour is premultiplied. img:pixel (extension) returns the straight colour. */
     const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
@@ -4146,8 +4148,8 @@ static void img_store(unsigned char *p, uint32_t c, int alpha){
 static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, colour[, alpha = 255]) -> img; the top byte of the colour is ignored, nothing happens outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4), a=luaL_optinteger(L,5,255)&255;
-    if(x<0) x=-x;
-    if(y<0) y=-y;
+    if(x<0) x=x==LUA_MININTEGER?LUA_MAXINTEGER:-x;
+    if(y<0) y=y==LUA_MININTEGER?LUA_MAXINTEGER:-y;
     if(x>=0 && y>=0 && x<im->w && y<im->h){ img_store(im->rgba + (((size_t)y*im->w)+(size_t)x)*4,(uint32_t)c,(int)a); if(a!=255) im->opaque=0; }
     lua_settop(L,1); return 1;
 }
@@ -5268,9 +5270,9 @@ static int l_hb_qr(lua_State *L){
     if(shade >> 24){                                                         /* across, then down */
         int by = (size + 32) / 64; float k[5], sum = 0, *t = (float*)malloc(sizeof(float)*(size_t)size*(size_t)size); if(!t) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
         for(int i=0;i<5;i++){ k[i] = (float)exp(-i*i/8.0); sum += i?2*k[i]:k[i]; }
-        for(int y=0;y<size;y++) for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(x+i>=0 && x+i<size && QR_ON(x+i-by,y-by)) v += k[abs(i)]; t[(size_t)y*(size_t)size+(size_t)x] = v/sum; }
+        for(int y=0;y<size;y++){ if(!(y&63) && stop_now()){ free(t); return stop_error(L); } for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(x+i>=0 && x+i<size && QR_ON(x+i-by,y-by)) v += k[abs(i)]; t[(size_t)y*(size_t)size+(size_t)x] = v/sum; } }
         double a = (shade >> 24) / 255.0 * ((fill >> 24) / 255.0);
-        for(int y=0;y<size;y++) for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(y+i>=0 && y+i<size) v += k[abs(i)]*t[(size_t)(y+i)*(size_t)size+(size_t)x]; int q = (int)(v/sum*a*255+.5); if(q > 0){ unsigned char *p = px+((size_t)y*(size_t)size+(size_t)x)*4u; p[0]=(unsigned char)(shade>>16); p[1]=(unsigned char)(shade>>8); p[2]=(unsigned char)shade; p[3]=(unsigned char)(q>255?255:q); } }
+        for(int y=0;y<size;y++){ if(!(y&63) && stop_now()){ free(t); return stop_error(L); } for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(y+i>=0 && y+i<size) v += k[abs(i)]*t[(size_t)(y+i)*(size_t)size+(size_t)x]; int q = (int)(v/sum*a*255+.5); if(q > 0){ unsigned char *p = px+((size_t)y*(size_t)size+(size_t)x)*4u; p[0]=(unsigned char)(shade>>16); p[1]=(unsigned char)(shade>>8); p[2]=(unsigned char)shade; p[3]=(unsigned char)(q>255?255:q); } } }
         free(t);
     }
     int top = (int)(fill >> 24); if(top) for(int y=off;y<off+n*cell;y++) for(int x=off;x<off+n*cell;x++) if(QR_ON(x,y)){
@@ -7434,7 +7436,8 @@ static void atexit_run(lua_State *L){
     if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_atexit) != LUA_TFUNCTION){ lua_settop(L,0); return; }
     int ctl = g_ctl_req; g_ctl_req = 0; g_grace_end = run_clock() + ATEXIT_SECONDS;
     lua_sethook(L, hook, LUA_MASKCOUNT, MOC_HOOK_COUNT);
-    if(lua_pcall(L,0,0,0)){ const char *m = lua_tostring(L,-1); moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
+    lua_pushnil(L); lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
+    if(lua_pcall(L,0,0,0)){ if(!lua_isstring(L,-1)) lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key); const char *m = lua_tostring(L,-1); moc_host_log(m ? m : "register_atexit: bị cắt vì quá 3 giây"); }
     g_grace_end = 0; g_ctl_req = ctl; lua_settop(L,0);
 }
 /* op 0: dấu thời gian -> văn bản (out); 1: văn bản -> dấu thời gian (value). 0 = OK. */

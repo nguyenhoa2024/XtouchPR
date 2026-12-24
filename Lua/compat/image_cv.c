@@ -576,7 +576,9 @@ static int k_circles(lua_State *L){                                         /* (
     Mat *m=mat(L,1), *e=mat(L,2); float dp=fmaxf((float)luaL_checknumber(L,3),1.f), idp=1.f/dp, dist=(float)luaL_checknumber(L,4); int need=(int)rint(luaL_checknumber(L,5)), r0=(int)luaL_checkinteger(L,6), r1=(int)luaL_checkinteger(L,7), w=m->cols, h=m->rows, plain=r1<0;
     if(m->type!=U8 || m->ch!=1 || e->type!=U8 || e->ch!=1 || e->cols!=w || e->rows!=h) return luaL_error(L,"image.cv.hough_circles: one uint8 channel expected");
     if(r0<0) r0=0;
-    if(r1<=0) r1=w>h?w:h; else if(r1<=r0) r1=r0+2;
+    if(r1<=0) r1=w>h?w:h; else if(r1<=r0) r1=r0>w+h?r0:r0+2;
+    if(r0>w+h){ lua_newtable(L); return 1; }                                /* larger than the picture */
+    if(r1>w+h) r1=w+h;
     int ac=(int)ceilf((float)w*idp), ar=(int)ceilf((float)h*idp), step=ac+2, bins=(int)rintf((float)(r1-r0)/dp*10); size_t cells=(size_t)step*(size_t)(ar+2), n=0; int *acc=(int*)lua_newuserdatauv(L,cells*sizeof(int),0); memset(acc,0,cells*sizeof(int));
     size_t most=0; for(size_t i=0;i<(size_t)w*(size_t)h;i++) most+=e->data[i]!=0;
     int *pts=(int*)lua_newuserdatauv(L,(2*most+2)*sizeof(int),0);
