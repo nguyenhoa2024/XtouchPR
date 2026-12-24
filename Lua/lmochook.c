@@ -74,6 +74,8 @@ void moc_lua_emergency_gc (lua_State *L) {
 
 /* 6) moc_lua_poll: C code that runs for a long time inside ONE call (backtracking match, find, LPeg) executes no VM instruction, so the count hook never fires and
 **    Stop, Pause and deadlines do nothing. Those loops call this every 65,536 steps; it invokes the current hook as one count event. The hook may raise. */
+int moc_lua_hurry = 0;  /* Stop was pressed: every C function that a script calls polls when it returns (ldo.c, precallC). The count hook alone looks once in 2000 instructions,
+                           and a loop around a call that takes 50 ms needs seconds for them. */
 void moc_lua_poll (lua_State *L) {
   lua_Hook h = L->hook;
   if (h && (L->hookmask & LUA_MASKCOUNT) && L->allowhook && lua_checkstack(L, LUA_MINSTACK)) {

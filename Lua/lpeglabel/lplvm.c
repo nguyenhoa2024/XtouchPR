@@ -188,6 +188,7 @@ static int removedyncap (lua_State *L, Capture *capture,
 
 
 extern void moc_lua_poll (lua_State *L);  /* XtouchPR */
+extern int moc_lua_hurry;
 
 /*
 ** Opcode interpreter
@@ -308,6 +309,7 @@ const char *match (lua_State *L, const char *o, const char *s, const char *e,
           int c = (byte)*s;
           if (!testchar((p+1)->buff, c)) break;
         }
+        if (moc_lua_hurry) moc_lua_poll(L);  /* XtouchPR: Stop was pressed; one step here may read the whole text */
         p += CHARSETINSTSIZE;
         continue;
       }

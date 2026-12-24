@@ -70,7 +70,7 @@ final class AutomationHost: ObservableObject {
     var stopRequested: Bool { gate.stopRequested }
     func requestStop() {
         gate.requestStop()
-        moc_nap_end()
+        moc_auto_hurry(); moc_nap_end()
         #if os(iOS)
         scriptWindowsStop()
         #endif

@@ -51,6 +51,10 @@ extern void moc_root_begin(void) __attribute__((weak));      /* iOS/RootHelper.c
 #endif
 extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
 extern void moc_nap(long us), moc_nap_end(void);                /* Lua/compat/ffi_lock.h: ends early, at most 100 ms */
+extern int moc_lua_hurry;                                       /* Lua/lmochook.c: look for Stop after every C function */
+extern void moc_lua_poll(lua_State *L);
+#define STOP_LOOK(L) do { if(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_poll(L); } while(0)     /* inside a loop that runs under lua_pcall or owns nothing */
+void moc_auto_hurry(void){ __atomic_store_n(&moc_lua_hurry, 1, __ATOMIC_RELAXED); }
 static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 #endif
 
@@ -2135,6 +2139,7 @@ typedef struct { CBuf b; const JsonCfg *c; int pretty, ok; const char *why; } Js
 static int json_enc(lua_State *L, int idx, JsonW *w, int depth){
     CBuf *b = &w->b; const JsonCfg *c = w->c; const int pretty = w->pretty;
     if(b->oom || !lua_checkstack(L,6)){ w->why = "hết bộ nhớ"; return 0; }
+    STOP_LOOK(L);
     idx = lua_absindex(L,idx);
     switch(lua_type(L,idx)){
         case LUA_TNIL: cbuf_puts(b,"null"); return 1;
@@ -2264,6 +2269,7 @@ static int json_parse_string(lua_State *L, JsonR *r){ /* *r->p == '"' */
 }
 static int json_parse_val(lua_State *L, JsonR *r){
     if(r->depth > r->c->dec_depth || !lua_checkstack(L,6)) return 0;
+    STOP_LOOK(L);
     json_skip_ws(r);
     if(r->p>=r->end) return 0;
     char c=*r->p;
@@ -7854,6 +7860,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
     g_ctl_req = 0; g_grace_end = 0; g_run_t0 = run_clock(); g_paused_s = 0;
+    __atomic_store_n(&moc_lua_hurry, moc_host_should_stop() ? 1 : 0, __ATOMIC_RELAXED);        /* a Stop between these two is seen by the hook a moment later */
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
