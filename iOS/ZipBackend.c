@@ -280,20 +280,22 @@ int moc_host_zip_item(void *h, int idx, MocZipItem *out){
     if(!out || item_go(z, idx) || mz_zip_reader_entry_get_info(z->r, &f) != MZ_OK || !f) return 1;
     int host = f->version_madeby >> 8; uint32_t mode = f->external_fa >> 16;
     if(host != MZ_HOST_SYSTEM_UNIX && host != MZ_HOST_SYSTEM_OSX_DARWIN) mode = 0;
-    *out = (MocZipItem){ f->filename ? f->filename : "", f->uncompressed_size, (int64_t)f->modified_date, mode, (mode & 0170000) == 0120000 };
+    *out = (MocZipItem){ f->filename ? f->filename : "", f->uncompressed_size, (int64_t)f->modified_date, mode, (mode & 0170000) == 0120000, host == MZ_HOST_SYSTEM_MSDOS && !(f->flag & MZ_ZIP_FLAG_UTF8) };
     return 0;
 }
 int moc_host_zip_item_open(void *h){ MzH *z = (MzH*)h; return !z || z->writing || mz_zip_reader_entry_open(z->r) != MZ_OK; }
 int moc_host_zip_item_read(void *h, void *buf, int room){ MzH *z = (MzH*)h; return !z || z->writing ? -1 : (int)mz_zip_reader_entry_read(z->r, buf, room); }
 int moc_host_zip_item_close(void *h){ MzH *z = (MzH*)h; return !z || z->writing || mz_zip_reader_entry_close(z->r) != MZ_OK; }
-/* The same fields as the original's archives: made on Darwin, version 4.5, sizes in the zip64 field, folders stored, the classic encryption when there is a password (unless AES was asked for). */
+/* The same fields as the original's archives: made on Darwin, version 4.5, sizes in the zip64 field, folders stored, the classic encryption when there is a password (unless AES was asked for).
+   Without mz_zip_writer_entry_open, which would add a SHA-256 of every file: the original's archives have none. */
+static void *zip_of(MzH *z){ void *zip = NULL; return z && z->writing && mz_zip_writer_get_zip_handle(z->w, &zip) == MZ_OK ? zip : NULL; }
 int moc_host_zip_put(void *h, const char *name, int64_t mtime, uint32_t mode, int folder){
-    MzH *z = (MzH*)h; if(!z || !z->writing || !name) return 1;
+    MzH *z = (MzH*)h; void *zip = zip_of(z); if(!zip || !name) return 1;
     mz_zip_file f; memset(&f, 0, sizeof f);
     f.filename = name; f.flag = MZ_ZIP_FLAG_UTF8; f.zip64 = MZ_ZIP64_FORCE; f.version_madeby = MZ_HOST_SYSTEM_OSX_DARWIN << 8; f.modified_date = (time_t)mtime;
     f.external_fa = (0100000u | (mode & 07777u)) << 16; f.compression_method = folder ? MZ_COMPRESS_METHOD_STORE : MZ_COMPRESS_METHOD_DEFLATE;
     if(z->aes && z->password) f.aes_version = MZ_AES_VERSION;
-    return mz_zip_writer_entry_open(z->w, &f) != MZ_OK;
+    return mz_zip_entry_write_open(zip, &f, MZ_COMPRESS_LEVEL_BEST, 0, z->password) != MZ_OK;
 }
-int moc_host_zip_put_data(void *h, const void *buf, int n){ MzH *z = (MzH*)h; return !z || !z->writing || mz_zip_writer_entry_write(z->w, buf, n) != n; }
-int moc_host_zip_put_end(void *h){ MzH *z = (MzH*)h; return !z || !z->writing || mz_zip_writer_entry_close(z->w) != MZ_OK; }
+int moc_host_zip_put_data(void *h, const void *buf, int n){ void *zip = zip_of((MzH*)h); return !zip || mz_zip_entry_write(zip, buf, n) != n; }
+int moc_host_zip_put_end(void *h){ void *zip = zip_of((MzH*)h); return !zip || mz_zip_entry_close(zip) != MZ_OK; }

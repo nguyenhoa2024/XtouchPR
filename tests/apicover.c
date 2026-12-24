@@ -256,7 +256,7 @@ int main(void){
         "  assert(file.mkdir(d..'/a')) assert(file.write(d..'/a/b.txt','x')) assert(file.write(d..'/top.txt','y'))\n"
         "  assert(file.exists(d)=='directory' and file.exists(d..'/top.txt')=='file' and file.exists(d..'/khong')==false)\n"
         "  local all=file.list(d,true) local set={} for _,v in ipairs(all) do set[v]=true end\n"
-        "  assert(set[d..'/a'] and set[d..'/a/b.txt'] and set[d..'/top.txt'] and #all==3, #all)\n"
+        "  assert(set[d..'/a'] and set[d..'/a/b.txt'] and set[d..'/top.txt'] and #all==4 and all[4]==d and (all[1]==d..'/a/b.txt' or all[2]==d..'/a/b.txt'), #all)\n"
         "  local names=file.list(d) assert(#names==2)\n"
         "  assert(file.list(d..'/top.txt',true)==nil)\n"
         "  file.remove(d..'/a/b.txt') file.remove(d..'/top.txt') end\n"

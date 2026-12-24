@@ -77,7 +77,7 @@ struct AppListScreen: View {
     }
 }
 
-/// Volume buttons start, stop or offer the selected script while the app is open.
+/// Volume buttons start, stop or offer the selected script while the app is open; while a script runs they also stop it above other applications.
 @MainActor final class VolumeKeys: ObservableObject {
     static let shared = VolumeKeys()
     enum Action: Int, CaseIterable, Identifiable {
@@ -90,23 +90,27 @@ struct AppListScreen: View {
     private var gesture = VolumeGesture()
 
     nonisolated private static let line = DispatchQueue(label: "vn.moc.volume")          // starting asks another process
-    private var follows = false
+    private var follows = false, hidden = false, asking = false
 
-    /// Follows the switch in Settings (default on, as the original) and the app: the buttons only count while it is on the screen, and a listener is woken by every touch in every application.
+    /// Follows the switch in Settings (default on, as the original) and the app: the buttons only count while it is on the screen or a script runs, and a listener is woken by every touch in every application.
     func apply() {
         if !follows {
             follows = true
             for name in [UIApplication.didEnterBackgroundNotification, UIApplication.willEnterForegroundNotification] {
                 NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { note in
                     let hidden = note.name == UIApplication.didEnterBackgroundNotification
-                    Task { @MainActor in VolumeKeys.shared.listen(!hidden) }
+                    Task { @MainActor in VolumeKeys.shared.hidden = hidden; VolumeKeys.shared.listen() }
                 }
             }
         }
-        listen(UIApplication.shared.applicationState != .background)
+        hidden = UIApplication.shared.applicationState == .background
+        listen()
     }
-    private func listen(_ visible: Bool) {
-        let on = visible && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
+    /// A script started or ended.
+    func scriptChanged() { if follows, hidden { listen() } }
+    private func listen() {
+        let on = (!hidden || AutomationHost.shared.running) && (UserDefaults.standard.object(forKey: Self.enabledKey) as? Bool ?? true)
+        if !on { gesture = VolumeGesture() }                            // the release of a button that is down now will not be seen
         Self.line.async {
             let code = on ? moc_hid_watch_volume { usage, down in Task { @MainActor in VolumeKeys.shared.changed(Int(usage), down != 0) } } : moc_hid_watch_volume(nil)
             Task { @MainActor in
@@ -127,11 +131,12 @@ struct AppListScreen: View {
 
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
         // Without a confirmed licence the buttons only change the volume, like every other way to start a script.
-        guard UIApplication.shared.applicationState == .active, Scheduler.shared.isEligibleNow() else { return }
+        let front = UIApplication.shared.applicationState == .active
+        guard front || AutomationHost.shared.running, Scheduler.shared.isEligibleNow() else { return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
-        case .menu: menu()
+        case .menu: if front { menu() } else { offerStop() }
         case .toggle: toggle()
         case .none: break
         }
@@ -142,6 +147,21 @@ struct AppListScreen: View {
         if host.running { host.requestStop(); return }
         guard let url = host.selectedScriptURL else { AppNotices.shared.fail(tr("Chưa chọn script. Chạm vào một script trong “Script của tôi” để chọn.")); return }
         host.runFile(url) { ok, message in if !ok { AppNotices.shared.fail(message) } }
+    }
+
+    /// The menu above another application: drawn by the system.
+    private func offerStop() {
+        guard !asking else { return }
+        asking = true
+        let name = AutomationHost.shared.current
+        // It blocks until it is answered: not on one of the few threads of Swift tasks.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let stop = SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { false })?.button == 1
+            Task { @MainActor in
+                VolumeKeys.shared.asking = false
+                if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }
+            }
+        }
     }
 
     private func menu() {
@@ -168,7 +188,7 @@ struct ShortcutScreen: View {
             Section {
                 Toggle(isOn: $enabled) { MoreRow(title: tr("Bật phím tắt"), symbol: "switch.2") }.frame(minHeight: 48)
                 if !keys.problem.isEmpty { Text(keys.problem).font(.footnote).foregroundColor(.red) }
-            } footer: { Text(tr("Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình.")) }
+            } footer: { Text(tr("Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước.")) }
             Section(tr("Phím âm lượng")) {
                 choice(tr("Nhấn “Âm lượng +”"), $pressUp)
                 choice(tr("Nhấn “Âm lượng −”"), $pressDown)

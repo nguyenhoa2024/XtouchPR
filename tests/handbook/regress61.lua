@@ -10,7 +10,7 @@ eq(file.read(dir .. 'co/quan_trong.txt'), 'x') eq(lfs.rmdir(dir .. 'co/sub'), tr
 -- unreadable subfolder: copy, zip and list all report an error; the old copy stays intact
 file.mkdir_p(dir .. 'nguon/kin') file.write(dir .. 'nguon/a', 'moi') file.write(dir .. 'nguon/kin/b', 'b') file.mkdir_p(dir .. 'bak') file.write(dir .. 'bak/cu', 'cu') assert(sys.lchmod(dir .. 'nguon/kin', 0))
 eq((file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')), false) eq(file.read(dir .. 'bak/cu'), 'cu', 'bản sao cũ') eq((file.copy(dir .. 'nguon', dir .. 'moi')), false) eq(file.exists(dir .. 'moi'), false) eq((file.zip(dir .. 'z.zip', dir .. 'nguon')), false)
-local l, e = file.list(dir .. 'nguon', true) eq(l, nil) assert(e:find('không đọc được', 1, true)) assert(sys.lchmod(dir .. 'nguon/kin', 448)) assert(file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')) eq(file.read(dir .. 'bak/kin/b'), 'b') eq(#file.list(dir .. 'nguon', true), 3)
+local l, e = file.list(dir .. 'nguon', true) eq(l, nil) assert(e:find('không đọc được', 1, true)) assert(sys.lchmod(dir .. 'nguon/kin', 448)) assert(file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')) eq(file.read(dir .. 'bak/kin/b'), 'b') eq(#file.list(dir .. 'nguon', true), 4)
 
 -- json: the body of a failed download (nil) gives nil, reason; plain cjson still raises; reading the configuration does not change it
 bad('json.decode(nil)', "bad argument #1(json) to 'json.decode' (string expected, got nil)", json.decode, nil) local v, why = require('cjson.safe').decode(nil) eq(v, nil) assert(type(why) == 'string') bad('cjson', 'string expected', require('cjson').decode, nil) bad('json.decode()', 'got no value', json.decode)

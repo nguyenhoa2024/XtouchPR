@@ -95,6 +95,13 @@ int main(void){
     pthread_join(t, NULL);
     CHECK(j.rc == 0 && strcmp(g_last, "x") == 0, "4: chạy bình thường khi không tạm dừng");
 
+    /* A loop around a call that takes long: paused after the call that runs, not after 2000 instructions. */
+    atomic_store(&g_pause, 0); atomic_store(&g_stop, 0);
+    start(&j, &t, "for i = 1, 1000000 do local x = ('x'):rep(20000000) sys.log(tostring(i)) end");
+    sleep_ms(200); atomic_store(&g_pause, 1); moc_auto_hurry(1); sleep_ms(150);
+    { char at[256]; snprintf(at, sizeof at, "%s", g_last); sleep_ms(200); CHECK(atoi(at) > 0 && !strcmp(at, g_last), "a loop of long calls pauses at once");
+      atomic_store(&g_pause, 0); moc_auto_hurry(0); sleep_ms(250); CHECK(strcmp(at, g_last), "and goes on"); }
+    atomic_store(&g_stop, 1); moc_auto_hurry(1); { double t0 = now_ms(); pthread_join(t, NULL); CHECK(now_ms() - t0 < 300, "and stops at once"); } atomic_store(&g_stop, 0);
     if(fails){ fprintf(stderr, "PAUSEPOINT FAIL (%d)\n", fails); return 1; }
     printf("PAUSEPOINT OK\n");
     return 0;

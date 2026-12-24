@@ -49,6 +49,15 @@ static int flag(id o, const char *name){ return answers(o, name) ? SEND(signed c
 static long long whole(id o, const char *name){ return answers(o, name) ? SEND(long long)(o, sel_registerName(name)) : 0; }
 static unsigned long count_of(id o){ return answers(o, "count") ? SEND(unsigned long)(o, sel_registerName("count")) : 0; }
 static id at(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
+/* Text in an encoding nobody told, as Foundation guesses it: free(), NULL = no idea. For names in archives (iOS/AutoBridge.c). */
+char *moc_host_guess_text(const char *bytes, size_t n);
+char *moc_host_guess_text(const char *bytes, size_t n){
+    void *pool = objc_autoreleasePoolPush(); id cls = (id)objc_getClass("NSString"), found = NULL; SEL s = sel_registerName("stringEncodingForData:encodingOptions:convertedString:usedLossyConversion:");
+    id data = SEND(id, const void *, unsigned long)((id)objc_getClass("NSData"), sel_registerName("dataWithBytes:length:"), bytes, (unsigned long)n);
+    if(data && cls && class_respondsToSelector(object_getClass(cls), s)) (void)SEND(unsigned long, id, id, id *, signed char *)(cls, s, data, NULL, &found, NULL);
+    const char *u = utf8(found); char *out = u && *u ? strdup(u) : NULL;
+    objc_autoreleasePoolPop(pool); return out;
+}
 static id value_for(id d, id key){ return key ? ask1(d, "objectForKey:", key) : NULL; }
 static void drop(id o){ if(o) SEND(void)(o, sel_registerName("release")); }
 static int is(id o, const char *cls){ Class c = objc_getClass(cls); return o && c && SEND(signed char, Class)(o, sel_registerName("isKindOfClass:"), c); }
@@ -116,6 +125,10 @@ static int shown_(lua_State *L){
     int ok = is(list, "NSArray") || is(list, "NSSet"); if(ok) push(L, list, 0);
     drop(list); return ok;
 }
+static id name_in(id app, const char *language){
+    const char *how = "localizedNameForContext:preferredLocalizations:";
+    return answers(app, how) ? SEND(id, id, id)(app, sel_registerName(how), NULL, ask1((id)objc_getClass("NSArray"), "arrayWithObject:", text(language))) : ask(app, "localizedName");
+}
 /* app(bid, field): "entitlements", "idfv", "team", "type", "name", "bundle", "data", "home", "groups", "plugins", "version"; nil = no such application */
 static int app_(lua_State *L){
     static const char *const names[] = {"entitlements","team","type","name","version",NULL};
@@ -124,10 +137,7 @@ static int app_(lua_State *L){
     if(!app) return outside(L, luaL_checkstring(L, 1), what);
     for(int i = 0; names[i]; i++) if(!strcmp(what, names[i])){ push(L, ask(app, keys[i]), 0); return 1; }
     if(!strcmp(what, "bundle")){ push(L, ask(ask(app, "bundleURL"), "path"), 0); return 1; }
-    if(!strcmp(what, "name_in")){                                                  /* app(bid, "name_in", language) */
-        const char *how = "localizedNameForContext:preferredLocalizations:";
-        push(L, answers(app, how) ? SEND(id, id, id)(app, sel_registerName(how), NULL, ask1((id)objc_getClass("NSArray"), "arrayWithObject:", text(luaL_checkstring(L, 3)))) : ask(app, "localizedName"), 0); return 1;
-    }
+    if(!strcmp(what, "name_in")){ push(L, name_in(app, luaL_checkstring(L, 3)), 0); return 1; }                      /* app(bid, "name_in", language) */
     if(!strcmp(what, "idfv")){                                                     /* moved from the proxy to the record in iOS 15 */
         id owner = ask(app, "correspondingApplicationRecord"); if(!answers(owner, "deviceIdentifierForVendor")) owner = app;
         push(L, ask(owner, "deviceIdentifierForVendor"), 0); return 1;
@@ -151,16 +161,40 @@ static int app_(lua_State *L){
     return 0;
 }
 /* apps(): {{id, hidden}, …}, everything installed. hidden: services and the like, which the home screen does not show (SBAppTags of Info.plist). */
+static int hidden(id app){
+    id tags = ask(app, "appTags"); int yes = 0;
+    if(is(tags, "NSArray")) for(unsigned long k = 0; k < count_of(tags) && !yes; k++){ const char *s = utf8(at(tags, k)); yes = s && (!strcmp(s, "hidden") || !strcmp(s, "SBInternalAppTag")); }
+    return yes;
+}
+static id installed(void){ moc_library(PUBLIC("MobileCoreServices")); return ask(shared("LSApplicationWorkspace", "defaultWorkspace"), "allInstalledApplications"); }
 static int apps_(lua_State *L){
-    moc_library(PUBLIC("MobileCoreServices"));
-    id list = ask(shared("LSApplicationWorkspace", "defaultWorkspace"), "allInstalledApplications"); unsigned long n = count_of(list); if(!n) return 0;
+    id list = installed(); unsigned long n = count_of(list); if(!n) return 0;
     lua_createtable(L, (int)n, 0);
     for(unsigned long i = 0; i < n; i++){
-        id app = at(list, i), tags = ask(app, "appTags"); int hidden = 0;
-        if(is(tags, "NSArray")) for(unsigned long k = 0; k < count_of(tags) && !hidden; k++){ const char *s = utf8(at(tags, k)); hidden = s && (!strcmp(s, "hidden") || !strcmp(s, "SBInternalAppTag")); }
-        lua_createtable(L, 0, 2); set(L, "id", ask(app, "applicationIdentifier")); lua_pushboolean(L, hidden); lua_setfield(L, -2, "hidden"); lua_rawseti(L, -2, (lua_Integer)i + 1);
+        id app = at(list, i);
+        lua_createtable(L, 0, 2); set(L, "id", ask(app, "applicationIdentifier")); lua_pushboolean(L, hidden(app)); lua_setfield(L, -2, "hidden"); lua_rawseti(L, -2, (lua_Integer)i + 1);
     }
     return 1;
+}
+/* The same list as app.bundles() of the scripts, for POST /applist. */
+static void cell(FILE *f, const char *s){ for(; s && *s; s++) fputc(*s == '\t' || *s == '\n' || *s == '\r' ? ' ' : *s, f); fputc('\t', f); }
+char *moc_cs_home_apps(const char *language){
+    id list = installed(); unsigned long n = count_of(list); if(!n) return NULL;
+    char *out = NULL; size_t size = 0; FILE *f = open_memstream(&out, &size); if(!f) return NULL;
+    for(unsigned long i = 0; i < n; i++){
+        id app = at(list, i); const char *bid = utf8(ask(app, "applicationIdentifier")); if(!bid || hidden(app) || !strcmp(bid, "com.apple.webapp")) continue;
+        cell(f, bid); cell(f, utf8(name_in(app, language))); cell(f, utf8(ask(app, "shortVersionString"))); cell(f, utf8(ask(app, "applicationType")));
+        cell(f, utf8(ask(ask(app, "bundleURL"), "path"))); cell(f, utf8(ask(ask(app, "containerURL"), "path"))); fputc('\n', f);
+    }
+    id (*copy)(signed char, signed char) = (id(*)(signed char, signed char))sym(SBS, "SBSCopyApplicationDisplayIdentifiers"), (*name)(id) = (id(*)(id))sym(SBS, "SBSCopyLocalizedApplicationNameForDisplayIdentifier"), (*path)(id) = (id(*)(id))sym(SBS, "SBSCopyBundlePathForDisplayIdentifier");
+    id shown = copy ? copy(0, 0) : NULL, all = is(shown, "NSSet") ? ask(shown, "allObjects") : is(shown, "NSArray") ? shown : NULL;
+    for(unsigned long i = 0; i < count_of(all); i++){                                          /* those a jailbreak keeps out of the list */
+        const char *bid = utf8(at(all, i)); int known = !bid; for(unsigned long k = 0; k < n && !known; k++){ const char *s = utf8(ask(at(list, k), "applicationIdentifier")); known = s && !strcmp(s, bid); }
+        if(known) continue;
+        id called = name ? name(at(all, i)) : NULL, place = path ? path(at(all, i)) : NULL;
+        cell(f, bid); cell(f, utf8(called)); cell(f, ""); cell(f, "System"); cell(f, utf8(place)); cell(f, "/var/mobile"); fputc('\n', f); drop(called); drop(place);
+    }
+    drop(shown); fclose(f); return out;
 }
 /* icon(bid, scale): the picture of the home screen as PNG, 60 points wide. For an unknown application the system draws an empty one. */
 static int icon_(lua_State *L){
@@ -241,6 +275,14 @@ static void command(lua_State *L, int pid, const char *name, char *buffer, size_
     while(p < end && left > 0){ if(!*p){ if(--left > 0) *p = ' '; else break; } p++; }
     if(p == from) lua_pushfstring(L, "(%s)", name); else lua_pushlstring(L, from, (size_t)(p - from));
 }
+/* no_limit(pid) -> done: iOS ends a process above a limit (this application above 1450 MB on an iPhone with 2 GB, in front and behind). Afterwards the limit is all the memory there is, and only a mark.
+   Tried on iOS 15.8 (24 Dec 2026): -1 means the 1450 again, a number is taken as it is. Needs com.apple.private.memorystatus. */
+static int no_limit_(lua_State *L){
+    int (*control)(uint32_t, int32_t, uint32_t, void *, size_t); *(void **)&control = dlsym(RTLD_DEFAULT, "memorystatus_control");
+    uint64_t all = 0; size_t n = sizeof all; sysctlbyname("hw.memsize", &all, &n, NULL, 0); int32_t mb = all ? (int32_t)(all >> 20) : 4096;
+    struct { int32_t active; uint32_t active_fatal; int32_t inactive; uint32_t inactive_fatal; } limit = {mb, 0, mb, 0};      /* command 7: MEMORYSTATUS_CMD_SET_MEMLIMIT_PROPERTIES */
+    lua_pushboolean(L, control && control(7, (int32_t)luaL_checkinteger(L, 1), 0, &limit, sizeof limit) == 0); return 1;
+}
 static int procs_(lua_State *L){
     int mib[] = {CTL_KERN, KERN_PROC, KERN_PROC_ALL, 0}; size_t size = 0;
     if(sysctl(mib, 4, NULL, &size, NULL, 0) || !size) return 0;
@@ -253,7 +295,7 @@ static int procs_(lua_State *L){
         const char *name = p->p_comm, *slash; int known = pid > 0 && proc_pidpath(pid, exe, sizeof exe) > 0;
         if(known && (slash = strrchr(exe, '/'))) name = slash + 1;
         lua_createtable(L, 0, 13);
-        lua_pushstring(L, name); lua_setfield(L, -2, "name"); if(known){ lua_pushstring(L, exe); lua_setfield(L, -2, "path"); }
+        lua_pushstring(L, name); lua_setfield(L, -2, "name"); lua_pushstring(L, known ? exe : ""); lua_setfield(L, -2, "path");       /* text for every process: scripts search in it */
         command(L, pid, name, buffer, room); lua_setfield(L, -2, "cmd"); lua_pushliteral(L, ""); lua_setfield(L, -2, "label");
         field(L, "pid", pid); field(L, "ppid", e->e_ppid); field(L, "pgid", e->e_pgid); field(L, "uid", e->e_ucred.cr_uid); field(L, "ruid", e->e_pcred.p_ruid); field(L, "rgid", e->e_pcred.p_rgid); field(L, "p_flag", p->p_flag);
         field(L, "p_starttime", (lua_Integer)p->p_starttime.tv_sec * 1000000 + p->p_starttime.tv_usec); lua_pushnumber(L, p->p_stat); lua_setfield(L, -2, "p_stat");
@@ -540,7 +582,7 @@ POOLED(front_pooled, front_) POOLED(pid_pooled, pid_) POOLED(app_pooled, app_) P
 void moc_compat_system_host(struct lua_State *L){
 #if defined(__APPLE__)
 #define F(name) {#name, name##_pooled}
-    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
+    static const luaL_Reg fns[] = {{"array_metatable", array_metatable}, {"no_limit", no_limit_}, F(front), F(pid), F(app), F(apps), F(icon), F(shown), F(volume), F(process), F(state), F(bids), F(playing), F(badge), F(notifications), F(procs), F(lsof), F(gestalt), F(switch), F(front_orien), F(macs), F(memory), F(relief),
         F(global_setting), F(halt), F(reboot), F(respring), F(alert_shown), F(idfa), F(wifi_start), F(wifi_state), F(wifi_list), F(wifi_now), F(wifi_leave), F(profiles), F(profile), F(profile_add), F(profile_remove), {NULL, NULL}};
     luaL_setfuncs(L, fns, 0);
 #else

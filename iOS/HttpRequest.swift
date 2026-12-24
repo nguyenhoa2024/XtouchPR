@@ -3,7 +3,7 @@ import Foundation
 /// Một yêu cầu HTTP trọn vẹn của Web Control (một yêu cầu mỗi kết nối, thân nhỏ giữ trong bộ nhớ; thân lớn đi đường UploadStream). Test: tests/webapi.
 struct HTTPRequest {
     var method: String
-    let path: String
+    var path: String
     let headers: [String: String]   // khoá viết thường
     let body: Data
     var rawQuery = ""               // phần sau "?" (route /api/* gốc dùng ?path=, ?last=, ?md5, ?directory)
@@ -26,6 +26,7 @@ struct HTTPRequest {
         switch (method, path) {
         case ("POST", "/write_file"), ("POST", "/api/pasteboard/write"): return 24 << 20
         case ("PUT", let p) where PathBytes.hasPrefix(p, "/api/script/"): return 24 << 20
+        case ("POST", "/spawn"), ("POST", "/check_syntax"): return 32 << 20                 // ScriptSource.runLimit
         case ("POST", "/api/run"), ("POST", "/api/cc/run"), ("POST", "/proc_put"), ("POST", "/proc_queue_push"): return 2 << 20
         default: return bodyLimit
         }
@@ -68,6 +69,8 @@ struct HTTPRequest {
         private(set) var unread = true
         /// Who closes after the answer; known once the head has come.
         private(set) var ending = HttpHead.Ending.server
+        /// Programs that steer phones know the original's sentences; a browser that asks for Vietnamese gets ours.
+        private(set) var english = true
 
         mutating func receive(_ data: Data, streamed: (HttpHead) -> Bool = { _ in false }, limit: (HttpHead) -> Int64? = { HTTPRequest.bodyLimit($0.method, HttpHead.path(of: $0.target)) }) -> Step {
             var part = data, fresh = false
@@ -78,7 +81,7 @@ struct HTTPRequest {
                 guard let text = String(data: buffer[buffer.startIndex ..< end.lowerBound], encoding: .utf8), let h = HTTPRequest.head(text) else { return .bad(400) }
                 part = Data(buffer[end.upperBound...])
                 buffer = Data()
-                ending = h.ending
+                ending = h.ending; english = h.headers["accept-language"]?.lowercased().contains("vi") != true
                 if streamed(h) { return .stream(h, rest: part) }
                 guard h.headers["content-length"] == nil || h.headers["transfer-encoding"] == nil else { return .bad(400) }
                 guard let most = limit(h) else { return .refused(h) }

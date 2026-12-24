@@ -372,10 +372,12 @@ typedef void (*fn_event_cb)(void *target, void *refcon, void *service, IOHIDEven
 typedef void (*fn_register)(IOHIDEventSystemClientRef, fn_event_cb, void *target, void *refcon);
 typedef void (*fn_schedule)(IOHIDEventSystemClientRef, CFRunLoopRef, CFStringRef);
 typedef uint32_t (*fn_event_type)(IOHIDEventRef);
+typedef uint64_t (*fn_event_stamp)(IOHIDEventRef);
 typedef CFIndex (*fn_event_value)(IOHIDEventRef, uint32_t);
 enum { kEventKeyboard = 3, kKeyboardPage = 3 << 16, kKeyboardUsage = 3 << 16 | 1, kKeyboardDown = 3 << 16 | 2 };
 static void (*_Atomic volume_changed)(int usage, int down);
 static fn_event_type p_type;
+static fn_event_stamp p_stamp;
 static fn_event_value p_value;
 static fn_register p_register, p_unregister;
 static fn_schedule p_schedule, p_unschedule;
@@ -384,6 +386,7 @@ static void volume_event(void *target, void *refcon, void *service, IOHIDEventRe
     void (*changed)(int, int) = volume_changed;
     if (!changed || p_type(e) != kEventKeyboard || p_value(e, kKeyboardPage) != 0x0C) return;
     int usage = (int)p_value(e, kKeyboardUsage);
+    if (p_stamp && moc_hid_is_ours(p_stamp(e))) return;                 // key.press("VOLUMEUP") of the script, not the user
     if (usage == 0xE9 || usage == 0xEA) changed(usage, p_value(e, kKeyboardDown) != 0);
 }
 /* The client is told about every event of the device, each move of a finger in any application included: not on the main thread, where that would be work in the middle of scrolling, and not while
@@ -408,7 +411,7 @@ static int volume_start(void) {
     fn_client_create make = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
     p_register = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback"); p_unregister = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnregisterEventCallback");
     p_schedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop"); p_unschedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnscheduleWithRunLoop");
-    p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
+    p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType"); p_stamp = (fn_event_stamp)dlsym(RTLD_DEFAULT, "IOHIDEventGetTimeStamp");
     p_value = (fn_event_value)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
     Watcher *w = make && p_register && p_schedule && p_type && p_value ? calloc(1, sizeof *w) : NULL;
     if (!w) return 1;

@@ -42,7 +42,7 @@ local function hold() if screen.is_keeped() then return nil end screen.keep(true
 local scale                                                                  -- setScreenScale(true, w, h)
 local function sx(x) return scale and floor(x * scale[1]) or floor(x) end
 local function sy(y) return scale and floor(y * scale[2]) or floor(y) end
-local function pixel(x, y) x, y = floor(x), floor(y) local w, h = P.view_size() if not (x >= 0 and y >= 0 and x < w and y < h) then return 0 end return screen.get_color(x, y) end
+local function pixel(x, y) return screen.get_color(floor(x), floor(y)) end      -- 0 outside
 local function at(x, y) return pixel(sx(x), sy(y)) end                        -- with the coordinates of the script
 I.pixel = at
 function I.pixels(x1, y1, x2, y2) local held <close> = hold() return at(x1, y1), at(x2, y2) end
@@ -71,21 +71,21 @@ function I.multiColTap(...)                                                  -- 
   local last = t[#t] local ok, e = I.tap(last[1], last[2]) if ok == nil and e then return nil, e end return true
 end
 
--- 0, 0, 0, 0 is the whole screen. screen.find_color itself keeps every point of a multi-point search inside the region.
+-- 0, 0, 0, 0 is the whole screen. One colour is searched row by row, as in the original (a number for screen.find_color).
 local function search(points, degree, l, t, r, b, all)
-  points.find_all = all or nil degree = floor(math.max(0, math.min(100, degree)))
+  if type(points) == 'table' then points.find_all = all or nil end degree = floor(math.max(0, math.min(100, degree)))
   if not l or (l == 0 and t == 0 and r == 0 and b == 0) then return screen.find_color(points, degree) end
   l, t, r, b = math.max(0, floor(l)), math.max(0, floor(t)), floor(r), floor(b) if r < l or b < t then if all then return {} end return -1, -1 end
   return screen.find_color(points, degree, l, t, r, b)
 end
 local function region(first, n, ...) local o = { ... } for i = 1, 4 do o[i] = num(first + i - 1, o[i], n) end return o[1], o[2], o[3], o[4] end
 function I.findColor(...) local c = ... return search({ { 0, 0, num(1, c, select('#', ...)) } }, 100) end                    -- further arguments are ignored, as in the original
-function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search({ { 0, 0, num(1, c, n) } }, optnum(2, d, n, 100)) end
+function I.findColorFuzzy(...) local c, d = ... local n = select('#', ...) return search(floor(num(1, c, n)), optnum(2, d, n, 100)) end
 function I.findColorInRegion(...) local c, l, t, r, b = ... local n = select('#', ...) c = num(1, c, n) return search({ { 0, 0, c } }, 100, region(2, n, l, t, r, b)) end
 function I.findColorInRegionFuzzy(...)
   local c, d, l, t, r, b = ... local n = select('#', ...) c, d = num(1, c, n), num(2, d, n) l, t, r, b = region(3, n, l, t, r, b)
   if scale then l, t, r, b = sx(l), sy(t), sx(r), sy(b) end
-  local x, y = search({ { 0, 0, c } }, d, l, t, r, b) if scale and x ~= -1 then x, y = floor(x / scale[1]), floor(y / scale[2]) end return x, y
+  local x, y = search(floor(c), d, l, t, r, b) if scale and x ~= -1 then x, y = floor(x / scale[1]), floor(y / scale[2]) end return x, y
 end
 -- "x|y|color,x|y|color…" relative to the first color; anything else in the text is skipped, a fourth field too.
 -- Also { color, x, y, color, x, y, color… } in place of the color and the text.
@@ -111,7 +111,7 @@ function I.findMultiColorInRegionFuzzyExt(...)
   local held <close> = hold() local points, _, list, e = multi(true, ...) if type(list) ~= 'table' then if list == -1 then return {} end return list, e end
   for i, r in ipairs(list) do
     local x, y, detail = r[1] or r.x, r[2] or r.y, {}
-    for k, p in ipairs(points) do local c = pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
+    for k, p in ipairs(points) do local own = r.detail and r.detail[k] local c = own and own.color or pixel(x + p[1], y + p[2]) detail[k] = { color = c, sim = N.similarity(c, p[3]) } end
     list[i] = { x, y, detail = detail }
   end
   return list
@@ -120,7 +120,6 @@ function I.findMultiColorInRegionFuzzyByTable(...)
   local list, d, l, t, r, b = ... local n = select('#', ...)
   if type(list) ~= 'table' and math.type(list) ~= 'integer' then named(1, 'color', 'screen.find_color', 'integer.table', list, n) end
   if type(list) == 'table' and #list == 0 then error("bad argument #1 to '?' (integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected)", 0) end
-  if type(list) == 'number' then list = { { 0, 0, list } } end                -- one colour, as screen.find_color takes it
   d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b)
 end
 
@@ -298,7 +297,7 @@ function I.isFrontApp(...) local b = ... b = str(1, b, select('#', ...)) local f
 local function strict(fn, v, n) if type(v) ~= 'string' then return named(1, 'bundle_id', fn, 'string', v, n) end return v end
 function I.appBundlePath(...) local b = ... return (app.bundle_path(strict('app.bundle_path', b, select('#', ...)))) end
 function I.appDataPath(...) local b = ... return (app.data_path(strict('app.data_path', b, select('#', ...)))) end
-function I.getAppName(...) return app.localized_name(cstr('getAppName', ..., select('#', ...))) end
+function I.getAppName(...) return app.localized_name(cstr('app.localized_name', ..., select('#', ...))) end
 function I.getInstalledApps() return app.bundles() end
 function I.getUserApp()                                                      -- documented: identifiers of the applications the user installed
   local all, e = app.bundles() if not all then return nil, e end local o = {}
@@ -314,7 +313,7 @@ end
 I.getProccess = I.getProcess
 function I.changeSpeed(...) return use('changeSpeed', app, 'set_speed_add')(...) end
 function I.fakeGPS(...) return use('fakeGPS', M.gps, 'fake')(...) end
-function I.bypass_jetsam() return nil, 'bypass_jetsam: refused, the memory limit of the system stays in force' end
+function I.bypass_jetsam(...) local pid = ... pid = cnum('bypass_jetsam', pid, select('#', ...)) if P.no_limit and P.no_limit(math.tointeger(pid) or 0) then return true end return false, 'bypass_jetsam: the system keeps the limit of this process' end      -- (process): iOS ends it no more for the memory it uses
 -- The original itself no longer has these.
 function I.memoryRead() error('app.mem_read has been removed for policy reasons', 0) end
 function I.memorySearch() error('app.mem_find has been removed for policy reasons', 0) end
@@ -328,7 +327,7 @@ I.setWifiEnable, I.setBTEnable, I.setCellularDataEnable, I.setVPNEnable = switch
 function I.setAirplaneMode(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setAirplaneMode', device, on and 'airplane_mode_on' or 'airplane_mode_off', on and 'turn_on_airplane' or 'turn_off_airplane')()) end
 function I.setRotationLockEnable(...) local on = ... on = flag(1, on, select('#', ...)) return quiet(use('setRotationLockEnable', device, on and 'lock_orien' or 'unlock_orien')()) end
 function I.setDeviceOrient(...) local o = ... return quiet(use('setDeviceOrient', app, 'set_orien')(floor(num(1, o, select('#', ...))))) end
-function I.connectToWifi(...) local s, p = ... local n = select('#', ...) s, p = str(1, s, n), optstr(2, p, n) return quiet(device.join_wifi(s, p)) end
+function I.connectToWifi(...) local s, p = ... local n = select('#', ...) if type(s) ~= 'string' then named(1, 'SSID non-empty', 'device.join_wifi_safe', 'string', s, n) end return quiet(device.join_wifi(s, optstr(2, p, n))) end
 function I.getBacklightLevel() return device.brightness() end
 function I.setBacklightLevel(...) return quiet(device.set_brightness(math.max(0, math.min(1, cnum('setBacklightLevel', ..., select('#', ...)))))) end
 function I.setVolumeLevel(...) return quiet(device.set_volume(cnum('setVolumeLevel', ..., select('#', ...)))) end

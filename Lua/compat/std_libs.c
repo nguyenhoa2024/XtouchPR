@@ -84,8 +84,11 @@ static int l_deflate(lua_State *L) {
     luaL_Buffer b; z_stream z; memset(&z, 0, sizeof z);
     size_t cap = n + n / 1000 + 64; char *out = luaL_buffinitsize(L, &b, cap);          /* allocated before zlib: an out of memory error leaks nothing */
     if (deflateInit2(&z, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK) { lua_pushnil(L); lua_pushliteral(L, "deflate failed"); return 2; }
-    z.next_in = (Bytef *)(uintptr_t)s; z.avail_in = (uInt)n; z.next_out = (Bytef *)out; z.avail_out = (uInt)cap;
-    int r = deflate(&z, Z_FINISH); size_t got = cap - z.avail_out; deflateEnd(&z);
+    z.next_in = (Bytef *)(uintptr_t)s; z.next_out = (Bytef *)out; z.avail_out = (uInt)cap;
+    int r = Z_OK, ended = 0;
+    for (size_t left = n; r == Z_OK && !(ended = moc_host_should_stop());) { uInt k = left > 1u << 18 ? 1u << 18 : (uInt)left; left -= k; z.avail_in = k; r = deflate(&z, left ? Z_NO_FLUSH : Z_FINISH); }      /* pieces: Stop */
+    size_t got = cap - z.avail_out; deflateEnd(&z);
+    if (ended) moc_lua_poll(L);
     if (r != Z_STREAM_END) { lua_pushnil(L); lua_pushliteral(L, "deflate failed"); return 2; }
     luaL_pushresultsize(&b, got); return 1;
 }

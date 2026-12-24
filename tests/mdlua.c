@@ -54,7 +54,7 @@ int main(void) {
         "assert(#d == 1 and d:line(1) == '5D0$+$0.0.5$3.3' and d:line(2) == nil and d:line(0) == nil, 'line')\n"
         "local w, ww, hh = d:word(1) assert(w == '+' and ww == 3 and hh == 3 and d:word(9) == nil, 'word')\n"
         "assert(tostring(d):find('^userdata: ') and getmetatable(d).add_with_string and getmetatable(d).__gc == nil, 'tostring')\n"
-        "local d2 = matrix_dict.load_string('5D0$+$0.0.5$3.3\\nZZ$q$0.0.1$1.1\\n5D0$+$0.0.5$3.3') assert(d2:size() == 1, 'a wrong line and a repeated one are passed over, as in the original')\n"
+        "local d2 = matrix_dict.load_string('5D0$+$0.0.5$3.3\\nZ-Z$q$0.0.1$1.1\\n5D0$+$0.0.5$3.3') assert(d2:size() == 1, 'a wrong line and a repeated one are passed over, as in the original')\n"
         "local dd = assert(matrix_dict.load_string(DICT)) assert(dd:count() == 3, 'load_string 3 mẫu')\n"
         "errs(function() matrix_dict.load_string(5 and {}) end, 'string expected')\n"
         "assert(file.write(DIR..'/d.txt', DICT))\n"

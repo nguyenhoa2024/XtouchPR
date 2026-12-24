@@ -13,6 +13,7 @@ b.append((0 ..< 5000).map(String.init)); check(b.lines.count == 1000 && b.lines.
 check("ngắn".withCString { LogBuffer.line($0) } == "ngắn", "dòng thường giữ nguyên")
 for limit in 9 ... 14 { let s = "ăâêôơư😀đđđđ".withCString { LogBuffer.line($0, limit: limit) }; check(!s.contains("\u{FFFD}") && s.contains("byte") && s.utf8.count < 60, "cắt đúng ranh giới ở \(limit): \(s)") }
 
+check(LogBuffer.row("ế\n x") == "ế\n x" && LogBuffer.row(String(repeating: "ế", count: 1333)).utf8.count == 3999 && LogBuffer.row(String(repeating: "x", count: 200_000)).utf8.count < 2100 && LogBuffer.row(String(repeating: "x", count: 200_000)).contains("200000"), "a row of a list is short")
 // ---- lịch
 var cal = Calendar(identifier: .gregorian); cal.timeZone = TimeZone(identifier: "UTC")!
 let t0 = Date(timeIntervalSince1970: 1_800_000_000)

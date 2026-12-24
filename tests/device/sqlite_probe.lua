@@ -37,7 +37,7 @@ local function whole(target, flags, mode)
   return ok, why
 end
 for _, mode in ipairs { 'delete', 'truncate', 'persist', 'wal', 'memory' } do result('ours, journal ' .. mode, true, whole(P, nil, mode)) clean() end result('ours, default', true, whole(P)) clean()
-os.setenv('MOC_SQLITE_POSIX', '1') result('ours with the older locks, delete', false, whole(P, nil, 'delete')) clean() result('ours with the older locks, wal', false, whole(P, nil, 'wal')) clean() os.setenv('MOC_SQLITE_POSIX', nil)
+require('posix').setenv('MOC_SQLITE_POSIX', '1') result('ours with the older locks, delete', false, whole(P, nil, 'delete')) clean() result('ours with the older locks, wal', false, whole(P, nil, 'wal')) clean() require('posix').setenv('MOC_SQLITE_POSIX', nil)
 for _, vfs in ipairs { 'unix', 'unix-excl', 'unix-none', 'unix-dotfile', 'unix-posix', 'unix-flock' } do result('system layer ' .. vfs, false, whole('file:' .. P .. '?vfs=' .. vfs, sq.OPEN_READWRITE | sq.OPEN_CREATE | sq.OPEN_URI)) clean() end      -- without root: only to see their words
 -- where the app may write nothing has changed
 local Q = LOG .. '/' .. TAG .. '.db' for _, mode in ipairs { 'delete', 'wal' } do result('own folder, journal ' .. mode, true, whole(Q, nil, mode)) for _, n in ipairs { '', '-journal', '-wal', '-shm' } do os.remove(Q .. n) end end

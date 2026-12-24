@@ -29,7 +29,7 @@ check('deviceinfo is filled in', function()
   local d, empty = post('/deviceinfo').data, {}
   for _, k in ipairs { 'devsn', 'deviceid', 'devmac', 'btmac', 'devtype', 'model', 'marketing_name', 'boardconfig', 'regulatory_model', 'buildid', 'sysversion', 'zeversion', 'ipaddr' } do if not d[k] or d[k] == '' then empty[#empty + 1] = k end end
   print('  model ' .. tostring(d.model) .. ' · ' .. tostring(d.marketing_name) .. ' · ' .. tostring(d.boardconfig) .. ' · battery ' .. tostring(d.battery_level) .. ' ' .. tostring(d.battery_state) .. ' · bonjour ' .. (d.bonjour_name ~= '' and 'known' or 'empty') .. ' · caller ' .. tostring(d.remote_addr))
-  return #empty == 0 and d.port == PORT and d.remote_addr == '127.0.0.1', 'empty: ' .. table.concat(empty, ', ') .. ' · caller ' .. tostring(d.remote_addr)
+  return #empty == 0 and d.port == PORT and d.remote_addr:find('^127%.0%.0%.1:%d+$') ~= nil and d.bonjour_name == d.devname, 'empty: ' .. table.concat(empty, ', ') .. ' · caller ' .. tostring(d.remote_addr)
 end)
 check('orientation of the application in front', function() local o = post('/device_front_orien').data.orien print('  orientation ' .. tostring(o)) return o >= 0 and o <= 3, 'orien ' .. tostring(o) end)
 check('applist with and without icons', function()
@@ -38,11 +38,25 @@ check('applist with and without icons', function()
   return #a > 0 and a[1].icon == nil and with > #b / 2, with .. ' of ' .. #b .. ' have an icon'
 end)
 
+check('applist is the list of app.bundles, with the names of app.localized_name', function()
+  local want, a = {}, post('/applist', { no_icon = true }).data for _, id in ipairs(app.bundles()) do want[id] = true end
+  local n = 0 for _, x in ipairs(a) do n = n + 1 if not want[x.bid] then return false, x.bid .. ' is not in app.bundles' end if x.name ~= app.localized_name(x.bid) then return false, x.bid .. ': ' .. x.name .. ' / ' .. tostring(app.localized_name(x.bid)) end end
+  return n == #app.bundles(), n .. ' of ' .. #app.bundles()
+end)
+check('syntax of a script of 500 KB, with bytes that are no UTF-8', function() local text = ('-- \xff ' .. ('x'):rep(92) .. '\n'):rep(5000) local a = post('/check_syntax', text) local b = post('/check_syntax', text .. 'x = = 1') return a.code == 0 and b.code == 2 and b.message:find('^5001: ') ~= nil, tostring(a.message) .. ' / ' .. tostring(b.message) end)
+check('log of the file, with dates', function() sys.log('web_check line') sys.msleep(600) local s, _, b = ask('GET', '/api/system/log?last=5') return s == 200 and b:find('%d%d%d%d%-%d%d%-%d%d %d%d:%d%d:%d%d  web_check line') ~= nil, b:sub(1, 200) end)
+check('proc_get of a key that is not there', function() local r = post('/proc_get', { key = 'web_check none' }) return r.code == 0 and r.value == '' and r.message == 'operation completed', json.encode(r) end)
+
 local w, h
 check('picture: whole', function() local s, hd, b = ask('GET', '/snapshot') w, h = size(b) return s == 200 and hd['content-type'] == 'image/png' and w and h > w, tostring(w) .. 'x' .. tostring(h) end)
 check('picture: jpg, smaller, time', function() local t = sys.mtime() for i = 1, 5 do local s, hd, b = ask('GET', '/snapshot?ext=jpg&compress=0.6&zoom=0.4&t=' .. i) if s ~= 200 or hd['content-type'] ~= 'image/jpeg' or b:sub(1, 2) ~= '\255\216' then return false, 'HTTP ' .. s end end print(('  %d ms each'):format((sys.mtime() - t) // 5)) return true end)
 check('picture: region with both edges, enlarged', function() local a, b = size(select(3, ask('GET', '/snapshot?ext=png&zoom=2&left=0&top=0&right=100&bottom=50'))) return a == 202 and b == 102, tostring(a) .. 'x' .. tostring(b) end)
 check('picture: turned', function() local a, b = size(select(3, ask('GET', '/snapshot?ext=png&orient=1'))) return a ~= nil and a == h and b == w, tostring(a) .. 'x' .. tostring(b) end)
+
+check('picture: no alpha when whole, alpha in a part and another size', function()
+  local function kind(q) return (select(3, ask('GET', '/snapshot' .. q))):byte(26) end local a, b, c = kind(''), kind('?left=0&top=0&right=20&bottom=20'), kind('?zoom=0.5') return a == 2 and b == 6 and c == 6, a .. ' ' .. b .. ' ' .. c .. ' (2 = RGB, 6 = RGBA)'
+end)
+check('picture: half a region is no region', function() local a, b = size(select(3, ask('GET', '/snapshot?right=20&bottom=20'))) return a == w and b == h, tostring(a) .. 'x' .. tostring(b) end)
 
 local dir, one, two = 'log', 'log/web_check.bin', 'log/web_check 2.bin'
 local data = ('0123456789abcdef'):rep(200000)                                                              -- 3.2 MB
@@ -50,7 +64,7 @@ check('upload of 3 MB', function() local s, _, b = ask('PUT', '/write_file?filen
 check('download, sum', function() local s, hd, b = ask('GET', '/read_file?md5=1&filename=/' .. one) return s == 200 and b == data and hd['content-md5'] == data:md5():from_hex():base64_encode(), 'HTTP ' .. s .. ' ' .. #b end)
 check('download, only the rest', function() local s, hd, b = ask('GET', '/download_file?filename=/' .. one, nil, { Range = 'bytes=3199990-' }) return s == 206 and b == data:sub(-10) and hd['content-range'] == 'bytes 3199990-3199999/3200000', 'HTTP ' .. s .. ' ' .. tostring(hd['content-range']) end)
 check('HEAD', function() local s, hd, b = ask('HEAD', '/read_file?filename=/' .. one) return s == 200 and hd['content-length'] == '3200000' and b == '', 'HTTP ' .. s .. ' ' .. #b end)
-check('an answer before the end of an upload arrives', function() local s = ask('PUT', '/write_file?filename=/no_such_folder_web_check/x', data) return s == 404, 'HTTP ' .. s end)
+check('an answer before the end of an upload arrives', function() local s = ask('PUT', '/write_file?filename=/' .. one .. '/x', data) return s == 404, 'HTTP ' .. s end)
 check('rename, with a space in the name', function() local r = post('/rename_file', { filename = one, newfilename = two }) return r.code == 0 and file.exists(two) and true, tostring(r.message) end)
 check('list shows it', function() for _, f in ipairs(post('/file_list', { directory = '/' .. dir }).data.list) do if f.name == 'web_check 2.bin' then return f.size == #data and f.mode == 'file' end end return false, 'not in the list' end)
 check('remove', function() local r = post('/remove_file', { filename = two }) return r.code == 0 and not file.exists(two), tostring(r.message) end)

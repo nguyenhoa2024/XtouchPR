@@ -20,20 +20,33 @@ static inline double fim_score(double et, double ei, double c, int masked){
 }
 /* Area average: destination pixel x covers [x*step, (x+1)*step). */
 static int fim_shrink(const unsigned char *src, int stride, int sw, int sh, double step, int dw, int dh, int planes, float *out){
-    float *row=(float*)malloc(sizeof(float)*(size_t)dw*(size_t)sh*(size_t)planes); if(!row) return 1;
+    int n=(int)step;
+    if(step==n && (n&(n-1))==0 && n*dw<=sw && n*dh<=sh){                     /* 2, 4, 8: plain sums, the same numbers */
+        const float k=1.f/(float)(n*n); int *sum=(int*)malloc(sizeof(int)*4u*(size_t)dw); if(!sum) return 1;
+        for(int y=0;y<dh;y++){
+            memset(sum,0,sizeof(int)*4u*(size_t)dw);
+            for(int v=0;v<n;v++){ const unsigned char *p=src+4*(size_t)(y*n+v)*(size_t)stride; for(int x=0;x<dw;x++){ int *t=sum+4*x; for(int u=0;u<n;u++,p+=4){ t[0]+=p[0]; t[1]+=p[1]; t[2]+=p[2]; t[3]+=p[3]; } } }
+            for(int z=0;z<planes;z++){ float *o=out+((size_t)z*(size_t)dh+(size_t)y)*(size_t)dw; for(int x=0;x<dw;x++) o[x]=(float)sum[4*x+z]*k; }
+        }
+        free(sum); return 0;
+    }
+    double *line=(double*)malloc(sizeof(double)*(size_t)dw), *share=(double*)malloc(sizeof(double)*((size_t)n+3)*(size_t)dw); float *row=(float*)malloc(sizeof(float)*(size_t)dw*(size_t)sh*(size_t)planes);
+    if(!row || !line || !share){ free(row); free(line); free(share); return 1; }
+    const int most=n+3; for(int x=0;x<dw;x++){ double a=x*step, b=fmin((x+1)*step,sw), *w=share+(size_t)x*(size_t)most; int k=(int)a, i=0; for(;k<b;k++) w[i++]=fmin(b,k+1)-fmax(a,k); w[i]=0; }
     for(int y=0;y<sh;y++) for(int x=0;x<dw;x++){
-        double a=x*step, b=fmin((x+1)*step,sw), s[4]={0,0,0,0};
-        for(int k=(int)a;k<b;k++){ const unsigned char *p=src+4*((size_t)y*(size_t)stride+(size_t)k); double c=fmin(b,k+1)-fmax(a,k); for(int z=0;z<planes;z++) s[z]+=c*p[z]; }
+        double a=x*step, b=fmin((x+1)*step,sw), s[4]={0,0,0,0}; const double *w=share+(size_t)x*(size_t)most; const unsigned char *p=src+4*((size_t)y*(size_t)stride+(size_t)(int)a);
+        for(;*w>0;w++,p+=4){ s[0]+=*w*p[0]; s[1]+=*w*p[1]; s[2]+=*w*p[2]; s[3]+=*w*p[3]; }
         for(int z=0;z<planes;z++) row[((size_t)z*(size_t)sh+(size_t)y)*(size_t)dw+(size_t)x]=(float)(s[z]/(b-a));
     }
     for(int y=0;y<dh;y++){
         double a=y*step, b=fmin((y+1)*step,sh);
-        for(int x=0;x<dw;x++) for(int z=0;z<planes;z++){
-            double s=0; for(int k=(int)a;k<b;k++) s+=(fmin(b,k+1)-fmax(a,k))*row[((size_t)z*(size_t)sh+(size_t)k)*(size_t)dw+(size_t)x];
-            out[((size_t)z*(size_t)dh+(size_t)y)*(size_t)dw+(size_t)x]=(float)(s/(b-a));
+        for(int z=0;z<planes;z++){
+            memset(line,0,sizeof(double)*(size_t)dw); float *o=out+((size_t)z*(size_t)dh+(size_t)y)*(size_t)dw;
+            for(int k=(int)a;k<b;k++){ const double c=fmin(b,k+1)-fmax(a,k); const float *q=row+((size_t)z*(size_t)sh+(size_t)k)*(size_t)dw; for(int x=0;x<dw;x++) line[x]+=c*q[x]; }
+            for(int x=0;x<dw;x++) o[x]=(float)(line[x]/(b-a));
         }
     }
-    free(row); return 0;
+    free(row); free(line); free(share); return 0;
 }
 static void fim_planes(const unsigned char *src, int stride, int w, int h, int planes, float *out){
     for(int z=0;z<planes;z++) for(int y=0;y<h;y++){ const unsigned char *p=src+4*(size_t)y*(size_t)stride+z; for(int x=0;x<w;x++) *out++=p[4*x]; }

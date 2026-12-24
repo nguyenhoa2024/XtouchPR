@@ -34,9 +34,7 @@ struct LibraryCredits: View {
                 Section("LuaPanda 3.3.1") { Text(verbatim: Self.luapanda).textSelection(.enabled) }
             }
             Group {
-            if let v = moc_cv_version() {
-                Section("OpenCV \(String(cString: v))") { Text(verbatim: Self.opencv).textSelection(.enabled) }
-            }
+            Section("OpenCV \(Self.opencvVersion)") { Text(verbatim: Self.opencv).textSelection(.enabled) }
             if let v = moc_ort_version() {
                 Section("onnxruntime \(String(cString: v))") {
                     Text(verbatim: Self.onnxruntime).textSelection(.enabled)
@@ -406,6 +404,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 """
 
+    /// Parts of OpenCV 3.4 are in the engine's own C code (Lua/compat/image_*.h), also when the library itself is not built in.
+    private static let opencvVersion = moc_cv_version().map { String(cString: $0) } ?? "3.4"
     private static let opencv = """
 OpenCV — https://opencv.org
 Copyright (C) 2000-2024, OpenCV Foundation and contributors.
@@ -421,6 +421,40 @@ distributed under the License is distributed on an "AS IS" BASIS,
 WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 See the License for the specific language governing permissions and
 limitations under the License.
+
+Parts taken from OpenCV 3.4 (shapes, drawing, circles, stroke fonts):
+Copyright (C) 2000-2018, Intel Corporation, all rights reserved.
+Copyright (C) 2009-2011, Willow Garage Inc., all rights reserved.
+Copyright (C) 2015, Itseez Inc., all rights reserved.
+Third party copyrights are property of their respective owners.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+  * Redistribution's of source code must retain the above copyright notice,
+    this list of conditions and the following disclaimer.
+
+  * Redistribution's in binary form must reproduce the above copyright notice,
+    this list of conditions and the following disclaimer in the documentation
+    and/or other materials provided with the distribution.
+
+  * The name of the copyright holders may not be used to endorse or promote products
+    derived from this software without specific prior written permission.
+
+This software is provided by the copyright holders and contributors "as is" and
+any express or implied warranties, including, but not limited to, the implied
+warranties of merchantability and fitness for a particular purpose are disclaimed.
+In no event shall the Intel Corporation or contributors be liable for any direct,
+indirect, incidental, special, exemplary, or consequential damages
+(including, but not limited to, procurement of substitute goods or services;
+loss of use, data, or profits; or business interruption) however caused
+and on any theory of liability, whether in contract, strict liability,
+or tort (including negligence or otherwise) arising in any way out of
+the use of this software, even if advised of the possibility of such damage.
+
+The Hershey Fonts were originally created by Dr. A. V. Hershey while working at the
+U. S. National Bureau of Standards. The format of the font data was originally created
+by James Hurt, Cognition, Inc., 900 Technology Park Drive, Billerica, MA 01821.
 """
 }
 

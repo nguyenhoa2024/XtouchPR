@@ -14,7 +14,7 @@ int moc_tree_remove(const char *path, int keep, MocTree *t);                    
 int moc_tree_copy(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t);              /* `to` must not exist; removed again after an error. uid, gid: owner of the copies, -1 = whoever copies */
 int moc_copy_file(const char *from, const char *to, uid_t uid, gid_t gid, MocTree *t);              /* one file; an existing `to` is replaced in one step at the end */
 enum { MOC_TREE_MODE = 1, MOC_TREE_OWNER = 2 };
-int moc_tree_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid, MocTree *t);       /* everything inside, then the folder. The rights of a link stay as they are */
+int moc_tree_attr(const char *path, int what, mode_t mode, uid_t uid, gid_t gid, MocTree *t);       /* everything inside, then the folder. A link gets the rights itself (Darwin), what it leads to stays as it is */
 /* One record per entry, a folder before its content: MocEntry, the path below the folder, a zero byte, padding to 8 bytes. put() gets whole records; nonzero ends the list with that errno. */
 typedef struct { int64_t size, mtime; uint32_t mode, uid, gid, length; } MocEntry;                  /* length: of the path without the zero byte */
 #define MOC_ENTRY_STEP(length) ((sizeof(MocEntry) + (size_t)(length) + 8) & ~(size_t)7)

@@ -14,7 +14,7 @@ local function rect(x, y, w, h, c) for j = y, y + h - 1 do for i = x, x + w - 1 
 rect(0, 0, 750, 1334, 0x204060) rect(100, 100, 100, 100, 0xff0000) rect(300, 100, 10, 10, 0x00ff00) rect(400, 100, 1, 1, 0x010203) rect(401, 100, 1, 1, 0x040506)
 for _, p in ipairs{{500,300},{600,300},{500,400}} do rect(p[1],p[2],3,3,0xffffff) rect(p[1]+10,p[2],2,2,0x112233) rect(p[1],p[2]+10,2,2,0x445566) rect(p[1]+10,p[2]+10,2,2,0x778899) end
 rect(650,1200,20,20,0xffff00) for y = 0, 255 do for x = 0, 255 do FRAME:set_color(x, 600 + y, x << 16 | y << 8 | 128) end end
-function screen.get_color(x, y) return (FRAME:get_color(x, y)) & 0xffffff end function screen.find_color(...) return FRAME:find_color(...) end function screen.is_colors(...) return FRAME:is_colors(...) end
+function screen.get_color(x, y) return x < 0 and 0 or y < 0 and 0 or (FRAME:get_color(x, y)) & 0xffffff end function screen.find_color(...) return FRAME:find_color(...) end function screen.is_colors(...) return FRAME:is_colors(...) end
 function screen.keep(v) kept = v ~= false return true end function screen.is_keeped() return kept end
 function screen.image(l, t, r, b) if not l then return FRAME:copy() end return FRAME:crop(l, t, r, b) end
 check [==[

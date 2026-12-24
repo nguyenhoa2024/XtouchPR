@@ -81,6 +81,17 @@ def test_head_and_paths():
     check(raw(("GET http://127.0.0.1:%d/api/status HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n" % PORT).encode()).status == 200, "full address, as proxies send it")
     r = req("GET", "/no_such_route"); check(r.status == 404 and r.j.get("message") == "page not found." and r.j.get("code") == 404, "unknown route: %r" % r.body)
     r = raw(b"x" * 40000); check(r.status == 431, "endless header: " + r.reason)
+def test_forms_of_a_request():
+    """All of these were answered by the original (24 Dec 2026)."""
+    b = '{"key":"none"}'; H = "Host: 127.0.0.1\r\n"; ok = {"code": 0, "message": "operation completed", "key": "none", "value": ""}
+    for what, text in [("chunked", "POST /proc_get HTTP/1.1\r\n%sTransfer-Encoding: chunked\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (H, len(b), b)), ("chunks with extension and trailer", "POST /proc_get HTTP/1.1\r\n%sTransfer-Encoding: chunked\r\n\r\n5\r\n%s\r\n%x;a=b\r\n%s\r\n0\r\nX: y\r\n\r\n" % (H, b[:5], len(b) - 5, b[5:])),
+                       ("body with GET", "GET /proc_get HTTP/1.1\r\n%sContent-Length: %d\r\n\r\n%s" % (H, len(b), b)), ("lower case names", "POST /proc_get HTTP/1.1\r\nhost: 127.0.0.1\r\ncontent-length: %d\r\n\r\n%s" % (len(b), b))]:
+        r = raw(text.encode()); check(r.j == ok, "%s: %s %r" % (what, r.reason, r.body))
+    r = raw(("POST /proc_get HTTP/1.1\r\n%s\r\n%s" % (H, b)).encode()); check(r.j == {"code": 1, "message": "Operation failed"}, "body without a length: %r" % r.body)
+    for what, text in [("fragment", "GET /is_running#a HTTP/1.1\r\n%s\r\n" % H), ("method in small letters", "get /is_running HTTP/1.1\r\n%s\r\n" % H), ("line without a colon", "GET /is_running HTTP/1.1\r\n%sabc\r\n\r\n" % H), ("folded line", "GET /is_running HTTP/1.1\r\n%sA: b\r\n  c\r\n\r\n" % H), ("line of 20 KB", "GET /is_running HTTP/1.1\r\n%sA: %s\r\n\r\n" % (H, "a" * 20000)),
+                       ("keep-alive in HTTP/1.0", "GET /is_running HTTP/1.0\r\n%sConnection: keep-alive\r\n\r\n" % H), ("no version", "GET /is_running\r\n\r\n")]:
+        r = raw(text.encode()); check(r.status == 200 and r.body == b'{"code":0,"message":"Operation succeeded"}', "%s: %s %r" % (what, r.reason, r.body))
+    check(req("GET", "/read_file?filename=lua%zz").status == 404 and req("DELETE", "/api/file?path=lua%zz").status == 404 and os.path.isdir(home + "/lua"), "a name that cannot be decoded is no other name")
 def test_range():
     data = bytes(range(256)) * 4000; write("big.bin", data); u = "/download_file?filename=/big.bin"
     r = req("GET", u); tag = r.h.get("etag"); check(r.body == data and r.h.get("accept-ranges") == "bytes" and tag, "whole file")
@@ -107,7 +118,7 @@ def test_big_bodies():
     r = post("/write_file", {"filename": "/pic.bin", "data": base64.b64encode(data).decode()}); check(r.j.get("code") == 0 and read("pic.bin") == data and time.time() - t < 5, "POST /write_file of 3 MB: %r" % r.body[:80])
     script = "-- \"\\n\n" * 40000 + "short"; r = post("/api/run", {"script": script[:262000]}); check(r.status == 200, "a script of 256 KiB inside JSON: %r" % r.body[:80])
     r = req("PUT", "/api/script/large.lua", b"x" * 400000); check(r.status == 204 and len(read("lua/scripts/large.lua")) == 400000, "large script file: " + r.reason)
-    r = post("/spawn", b"y" * (30 << 20)); check(r.status == 413, "too large is said, not cut off: " + r.reason)
+    r = post("/spawn", b"y" * (34 << 20)); check(r.status == 413 and r.j.get("code") == 413, "too large is said, not cut off: %s %r" % (r.reason, r.body))
 def test_early_answers():
     tell("set webOpenLan 0")
     for m, p in [("POST", "/write_file"), ("PUT", "/api/file?path=/x.bin"), ("POST", "/image_to_album"), ("PUT", "/api/script/x.lua")]:
@@ -126,6 +137,11 @@ def test_many_clients():
     [t.start() for t in ts]; [t.join() for t in ts]; check(out == [0] * 50, "50 at once: %s" % out)
     calls(); ts = [threading.Thread(target=lambda: out.append(req("GET", "/snapshot?ext=jpg&t=%d" % i).status)) for i in range(20)]; t0 = time.time()
     [t.start() for t in ts]; [t.join() for t in ts]; n = calls().count("capture"); check(out[50:] == [200] * 20 and n <= 6, "20 watchers share pictures: %d captures" % n)
+def test_idle_clients_make_room():
+    idle = [connect() for _ in range(64)]; [c.sendall(b"GET /is_running HTTP/1.1\r\nHost: x\r\n") for c in idle]; check(until(lambda: tell("open") == "64"), "64 unfinished requests: " + tell("open")); time.sleep(1.1)
+    out = []; ts = [threading.Thread(target=lambda: out.append(post("/is_running").j.get("code"))) for _ in range(20)]; [t.start() for t in ts]; [t.join() for t in ts]; check(out == [0] * 20, "others are served while 64 clients do not finish their request: %s" % out)
+    [c.close() for c in idle]; check(until(lambda: tell("open") == "0"), "all closed: " + tell("open"))
+    done = [connect() for _ in range(64)]; [c.sendall(head("GET", "/is_running", {}, None)) for c in done]; [c.recv(2000) for c in done]; check(post("/is_running").j.get("code") == 0, "clients that keep an answered connection make room"); [c.close() for c in done]; until(lambda: tell("open") == "0")
 def test_nothing_waits_for_the_disk():
     tell("hold 1500"); t = time.time(); r = post("/is_running"); p = post("/proc_get", {"key": "nn"}); l = post("/file_list", {"directory": "/"}); check(time.time() - t < 1 and r.status == l.status == 200, "commands while a large file is written: %.1f s" % (time.time() - t))
     tell("password admin right"); t = time.time(); ts = [threading.Thread(target=lambda: post("/api/login", {"password": "wrong"})) for _ in range(3)]; [x.start() for x in ts]; time.sleep(0.05)
@@ -167,6 +183,33 @@ def test_upload_and_stop():
     write("keep.txt", "old"); tell("hold 600"); c = connect(); c.sendall(head("PUT", "/write_file?filename=/keep.txt", {}, 3) + b"new"); time.sleep(0.2); tell("stop"); time.sleep(0.7)
     check(read("keep.txt") == b"old" and not [n for n in os.listdir(home) if n.startswith(".moc")], "switched off before the file was complete: %r" % read("keep.txt")); c.close()
     tell("start"); until(lambda: tell("state").startswith("true")); calls()
+def test_nothing_outside():
+    import hashlib, urllib.parse
+    out = os.path.join(base, "secret.txt"); open(out, "w").write("SECRET"); os.path.lexists(home + "/link") or os.symlink(base, home + "/link"); os.path.lexists(home + "/lua/scripts/l.lua") or os.symlink(out, home + "/lua/scripts/l.lua")
+    names = ["../secret.txt", "/../secret.txt", "lua/../../secret.txt", "./../secret.txt", "lua//..//..//secret.txt", "link/secret.txt", "/link/secret.txt", "lua/scripts/l.lua", out, "//" + out, "..\\secret.txt", "../secret.txt\0.lua", " ../secret.txt", "link/../secret.txt", "%2e%2e/secret.txt", "..%2fsecret.txt", "\u2025/secret.txt"]
+    for n in names:
+        q = urllib.parse.quote(n, safe=""); j = {"filename": n, "directory": n, "data": "YmFk", "newfilename": "taken.txt"}
+        got = [req("GET", "/read_file?filename=" + q), req("GET", "/download_file?filename=" + q), req("GET", "/api/file?path=" + q), req("GET", "/api/file/md5?path=" + q), req("GET", "/api/script/" + q), req("GET", "/api/script/..%2f..%2f" + q), post("/read_file", j), post("/file_list", {"directory": os.path.dirname(n)}),
+               post("/launch_script_file", j), post("/rename_file", j), post("/api/file/copy", {"from": n, "to": "taken2.txt"}), post("/api/file/move", {"from": n, "to": "taken3.txt"}), post("/remove_file", j), post("/rmdir", j), post("/write_file", j), req("PUT", "/write_file?filename=" + q, b"bad"), req("PUT", "/api/file?path=" + q, b"bad"), req("PUT", "/api/file?path=" + q, b"b" * 300000), req("PUT", "/api/script/" + q, b"bad"), req("DELETE", "/api/file?path=" + q), post("/mkdir", {"directory": n + "/new"})]
+        leak = [i for i, r in enumerate(got) if b"SECRET" in r.body or b'"secret.txt"' in r.body or b"U0VDUkVU" in r.body or hashlib.md5(b"SECRET").hexdigest().encode() in r.body]
+        check(not leak and open(out).read() == "SECRET", "%r reaches outside of the home folder: %s, file %r" % (n, leak, open(out).read() if os.path.exists(out) else None))
+        for r in ("lua/scripts/l.lua",): os.path.lexists(home + "/" + r) or os.symlink(out, home + "/" + r)
+        os.path.lexists(home + "/link") or os.symlink(base, home + "/link")
+        for t in ("taken.txt", "taken2.txt", "taken3.txt"): check(not (read(t) or b"").startswith(b"SECRET"), "%r was taken inside as %s" % (n, t)); os.path.lexists(home + "/" + t) and os.remove(home + "/" + t)
+    for r in ("/link", "/lua/scripts/l.lua"): os.path.lexists(home + r) and os.remove(home + r)
+def test_rubbish():
+    """Requests that are broken in every way: each gets an answer or its end, and the server goes on."""
+    import random
+    rnd = random.Random(5); parts = [b"GET ", b"POST ", b"/is_running", b"/read_file?filename=", b"%", b"%zz", b"?", b"&", b"=", b" HTTP/1.1", b" HTTP/9.9", b"\r\n", b"\n", b"\r", b"\0", b":", b" ", b"Host: x", b"Content-Length: 5", b"Content-Length: -5", b"Content-Length: 99999999999999999999", b"Transfer-Encoding: chunked", b"Transfer-Encoding: gzip, chunked", b"\r\n\r\n", b"5\r\nabcde\r\n0\r\n\r\n", b"ffffffffffffffff\r\n", b"{\"key\":", b"\xff\xfe", b"Range: bytes=9-1", b"Range: bytes=-", b"Expect: 100-continue", b"Authorization: Bearer ", b"Authorization: Bearer x", b"/api/script//run", b"/api/file/", b"/snapshot?zoom=1e999&left=nan", b"/proc_put", b"{\"filename\":1e400}"]
+    jobs = [b"".join(rnd.choice(parts) for _ in range(rnd.randint(1, 14))) + rnd.choice([b"", b"\r\n\r\n"]) for _ in range(400)]; slow = []
+    def work():
+        while jobs:
+            try: j = jobs.pop()
+            except IndexError: return
+            t = time.time(); raw(j, half=True)
+            if time.time() - t > 4: slow.append(j)
+    ts = [threading.Thread(target=work) for _ in range(12)]; [t.start() for t in ts]; [t.join() for t in ts]
+    check(srv.poll() is None and post("/is_running").status == 200 and not slow, "the server survives rubbish: %s %s" % (srv.poll(), slow[:3])); check(until(lambda: tell("open") == "0", 6), "nothing stays open: " + tell("open"))
 def test_photo():
     r = post("/image_to_album", b"\x89PNG" + bytes(2000000)); check(r.j.get("code") == 0 and "photo 2000004 outside" in calls(), "picture waits outside the shared folder")
     check(post("/image_to_album", b"text").j.get("code") == 1 and not os.path.exists(home + "/caches"), "not a picture")
@@ -220,14 +263,16 @@ def test_file_commands():
     is_("/file_list", {"directory": "/does_not_exist"}, 6); is_("/file_list", {}, 8); check("d" in [e["name"] for e in is_("/file_list", b"", 0)["data"]["list"]], "empty body: the root folder")
     is_("/read_file", {"filename": "/d/b.txt"}, 0, "YmI="); is_("/read_file", {"filename": "/d/none"}, 4); is_("/read_file", {}, 8); is_("/read_file", {"filename": "/d"}, 4); is_("/read_file", {"filename": "../x"}, 8)
     is_("/write_file", {"filename": "d/c.txt", "data": "Y2M="}, 0); check(read("d/c.txt") == b"cc", "written"); is_("/write_file", {"filename": "none/c.txt", "data": "Y2M="}, 4); is_("/write_file", {"filename": "d/sub", "data": ""}, 4); is_("/write_file", {"filename": "d/c.txt"}, 8)
-    is_("/mkdir", {"directory": "d/new/deep"}, 0); is_("/mkdir", {}, 8); check(is_("/mkdir", {"directory": "d/a.lua/x"}, 1).get("detail"), "reason of a failure")
-    is_("/rename_file", {"filename": "d/none", "newfilename": "d/x"}, 4); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/b.txt"}, 11); is_("/rename_file", {"filename": "d/a.lua"}, 8); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/z.lua"}, 0)
+    is_("/mkdir", {"directory": "d/new/deep"}, 1, detail="No such file or directory"); is_("/mkdir", {"directory": "d/new"}, 0); is_("/mkdir", {"directory": "d/new/"}, 1, detail="File exists"); is_("/mkdir", {"directory": "/d/new/deep/"}, 0); is_("/mkdir", {}, 8); is_("/mkdir", {"directory": "d/a.lua/x"}, 1, detail="Not a directory")
+    for b in ("Y2M", "Y2\nM=", "***", "Y2_-", "Y2M==="): is_("/write_file", {"filename": "d/c.txt", "data": b}, 2, message="Content encoding incorrect")
+    check(read("d/c.txt") == b"cc", "text that is no base64 leaves the file alone: %r" % read("d/c.txt")); is_("/write_file", {"filename": "d/e.txt", "data": ""}, 0); is_("/write_file", {"filename": "none/c.txt", "data": "Y2M="}, 4, detail=home + "/none/c.txt"); is_("/file_list", {"directory": 7}, 6)
+    is_("/rename_file", {"filename": "d/none", "newfilename": "d/x"}, 4); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/b.txt"}, 11, message="File or directory is already existing"); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/none/z"}, 1, detail="No such file or directory"); is_("/rename_file", {"filename": "d/a.lua"}, 8); is_("/rename_file", {"filename": "d/a.lua", "newfilename": "d/z.lua"}, 0)
     check(read("d/z.lua") == b"return 1" and read("d/a.lua") is None, "renamed"); is_("/rename_file", {"filename": "d", "newfilename": "d/sub/d"}, 1)
-    is_("/remove_file", {"filename": "d/none"}, 4); is_("/remove_file", {}, 8); is_("/remove_file", {"filename": "d/sub"}, 4); is_("/remove_file", {"filename": "d/z.lua"}, 0); is_("/rmdir", {}, 8); is_("/rmdir", {"directory": "d/none"}, 4)
+    is_("/remove_file", {"filename": "d/none"}, 4); is_("/remove_file", {}, 8); is_("/remove_file", {"filename": "d/new"}, 1, detail=home + "/d/new: Directory not empty"); is_("/remove_file", {"filename": "d/sub"}, 0); is_("/remove_file", {"filename": "d/z.lua"}, 0); is_("/rmdir", {}, 8); is_("/rmdir", {"directory": "d/none"}, 0); write("d/plain", "x"); is_("/rmdir", {"directory": "d/plain"}, 0); check(read("d/plain") is None, "rmdir takes a file too")
     os.symlink("nowhere", home + "/d/dead"); is_("/remove_file", {"filename": "d/dead"}, 0); check(not os.path.lexists(home + "/d/dead"), "dead link can be removed"); is_("/rmdir", {"directory": "d/new"}, 0); check(not os.path.exists(home + "/d/new") and read("d/b.txt") == b"bb", "folder with contents, nothing else")
 def test_raw_files():
     write("r/t.bin", b"\0\1"); r = req("GET", "/read_file?filename=r/t.bin"); check(r.status == 200 and r.body == b"\0\1", "raw read")
-    r = req("GET", "/read_file?filename=r/none"); check(r.status == 404 and r.j == {"message": "File not found"}, "raw read, missing: %r" % r.body); r = req("GET", "/read_file?filename=r"); check(r.status == 415 and r.j == {"message": "File is a directory"}, "raw read, folder: %r" % r.body)
+    r = req("GET", "/read_file?filename=r/none"); check(r.status == 404 and b"HTTP Error 404: File not found" in r.body and r.h["content-type"].startswith("text/html"), "raw read, missing: %r" % r.body); r = req("GET", "/read_file?filename=r"); check(r.status == 415 and b"HTTP Error 415: File is a directory" in r.body, "raw read, folder: %r" % r.body)
     r = req("GET", "/download_file?filename=r/none"); check(r.status == 404 and b"HTTP Error 404: File not found" in r.body, "download, missing"); check(req("GET", "/download_file?filename=r").status == 415, "download, a folder"); r = req("GET", "/download_file"); check(r.status == 400 and r.j == {"code": 8, "message": "Argument error"}, "download, nothing named: %r" % r.body);
     # any method, the sentences of the original (24 Dec 2026), ours for a browser that asks for Vietnamese; a foreign page gets nothing
     for m in ("GET", "POST", "PUT"): r = req(m, "/is_running"); check(r.status == 200 and r.j == {"code": 0, "message": "Operation succeeded"}, "%s /is_running: %r" % (m, r.body))
@@ -235,27 +280,46 @@ def test_raw_files():
     check(req("GET", "/is_running", Accept_Language="vi-VN,vi;q=0.9").j.get("message") != "Operation succeeded", "Vietnamese for a browser"); check(post("/file_list", "{}").j == {"code": 8, "message": "Argument error"}, "argument error"); check(post("/check_syntax", "return 1").j.get("message") == "Syntax detection passed", "syntax")
     r = post("/read_file", {"filename": "r/none"}); check(r.j.get("code") == 4 and r.j.get("message") == "File cannot be read" and r.j.get("detail", {}).get("filename", "").endswith("/r/none"), "read_file, missing: %r" % r.body)
     check(req("GET", "/is_running", Sec_Fetch_Site="cross-site").status == 401 and req("GET", "/recycle", Referer="http://evil.example/x").status == 401 and req("GET", "/is_running", Sec_Fetch_Site="same-origin").status == 200, "a picture in a foreign page steers nothing"); check("attachment" in req("GET", "/download_file?filename=r/t.bin").h.get("content-disposition", ""), "download")
-    r = req("PUT", "/write_file?filename=none/x", b"x"); check(r.status == 404 and r.j.get("message") == "invalid path", "raw write, no folder: %s %r" % (r.reason, r.body)); r = req("PUT", "/write_file", b"x"); check(r.status == 400, "raw write, no name: " + r.reason)
+    r = req("PUT", "/write_file?filename=r/new/x", b"x"); check(r.status == 204 and read("r/new/x") == b"x", "raw write makes the folder: " + r.reason); r = req("PUT", "/write_file", b"x"); check(r.status == 400, "raw write, no name: " + r.reason)
+    r = req("PUT", "/write_file?filename=r/t.bin/x", b"x"); check(r.status == 404 and b"HTTP Error 404: invalid path" in r.body and read("r/t.bin") == b"\0\1", "raw write under a file: %s %r" % (r.reason, r.body)); r = req("PUT", "/write_file?filename=r", b"x"); check(r.status == 404 and os.path.isdir(home + "/r"), "raw write onto a folder: " + r.reason)
+    write("r/tệp \"1.lua", "12"); r = req("GET", "/read_file?filename=r/t%E1%BB%87p%20%221.lua"); check(r.h.get("content-disposition") == "attachment; filename=\"t?p ?1.lua\"; filename*=UTF-8''t%E1%BB%87p%20%221.lua" and r.h.get("content-type") == "text/lua", "name and type: %s" % r.h)
+    for m in ("POST", "PUT", "DELETE"): check(req(m, "/download_file?filename=r/t.bin", b"").body == b"\0\1" and read("r/t.bin") is not None, "download with " + m); check(req(m, "/read_file?filename=r/t.bin", b"").j == {"code": 8, "message": "Argument error"}, "read_file with " + m)
+    check(req("GET", "/read_file").j == {"code": 8, "message": "Argument error"}, "read_file, nothing named"); tag = req("GET", "/read_file?filename=r/t.bin").h["etag"]; check(req("GET", "/read_file?filename=r/t.bin", If_None_Match=tag).status == 304 and req("GET", "/read_file?filename=r/t.bin", If_None_Match="*").status == 304 and req("GET", "/read_file?filename=r/t.bin", If_None_Match='"x"').status == 200, "a copy that is still good")
+    r = req("GET", "/"); check(r.status == 200 and b"url=/script_choose.html" in r.body and req("POST", "/index.html", b"").status == 200, "front page"); check(req("GET", "/is%5Frunning").j.get("code") == 0 and req("POST", "/snapshot", b"").body.startswith(b"PNG"), "address written in another way, picture with POST")
+def test_rest_routes():
+    """/api/*, answers of the original (24 Dec 2026)."""
+    r = [req("PUT", "/api/file?directory&path=" + p, b"").status for p in ("rest", "rest", "rest/a/b")]; check(r == [204] * 3 and os.path.isdir(home + "/rest/a/b"), "folders: %s" % r)
+    check(req("PUT", "/api/file?path=rest/x/t%E1%BB%87p.lua", b"return 12").status == 204, "file into a new folder"); r = req("GET", "/api/file?path=rest/x/t%E1%BB%87p.lua&md5"); check(r.body == b"return 12" and r.h.get("content-type") == "text/lua" and r.h.get("content-disposition") == "attachment; filename=\"t?p.lua\"; filename*=UTF-8''t%E1%BB%87p.lua" and r.h.get("content-md5"), "file: %s" % r.h)
+    for m, u in (("GET", "rest/none"), ("DELETE", "rest/none"), ("DELETE", ""), ("PUT", "rest")): r = req(m, "/api/file?path=" + u, b"x"); check(r.status == 404 and b"HTTP Error 404: invalid path" in r.body and r.h["content-type"].startswith("text/html"), "%s %s: %s %r" % (m, u, r.reason, r.body[:80]))
+    r = req("POST", "/api/file?path=rest", b""); check(r.status == 400 and r.j == {"code": 400, "message": "/api/file: operation failed: method POST not allowed"}, "wrong method: %s %r" % (r.reason, r.body)); check(req("GET", "/api/file/copy").status == 405, "wrong method elsewhere")
+    write("rest/1", "1"); check(post("/api/file/copy", {"from": "rest/1", "to": "rest/2"}).status == 204, "copy"); r = post("/api/file/move", {"from": "rest/1", "to": "rest/2"}); check(r.status == 400 and r.j.get("message") == "Target exists", "move onto a file: %r" % r.body)
+    check([post("/api/script/" + x, b"").status for x in ("pause", "resume")] == [204, 204], "pause without a script")
+    write("log/sys.log", "2026-12-24 10:00:00  one\n2026-12-24 10:00:01  hai\r\n"); r = req("GET", "/api/system/log?last=2"); check(r.body.decode() == "2026-12-24 10:00:00  one\r\n2026-12-24 10:00:01  hai" and r.h["content-type"].startswith("text/html"), "log of the file: %r" % r.body); check(req("GET", "/api/system/log").body == b"2026-12-24 10:00:01  hai", "its last line")
+    d = req("GET", "/api/app/state").j; check(d["system"]["log"] == "2026-12-24 10:00:01  hai" and d["app"]["license"].startswith("2099-01-01"), "state: %s" % d); check(req("DELETE", "/api/system/log").status == 204 and read("log/sys.log") is None and req("GET", "/api/system/log").body == b"", "log cleared"); tell("log shown"); check(req("GET", "/api/system/log").body == b"shown", "without the file: what the application shows")
+    check(req("GET", "/api/file/?path=rest/1").j == {"code": 404, "message": "page not found."}, "sum without a name")
 def test_scripts():
     write("lua/scripts/ok.lua", "loop"); write("lua/scripts/bad.lua", "syntax error"); write("lua/scripts/p.xpp/main.lua", "loop"); write("elsewhere.lua", "loop here")
     is_("/check_syntax", "return 1", 0); j = is_("/check_syntax", "syntax error", 2); check(j.get("detail") == "1: syntax error" and j["message"] == j["detail"], "syntax error: %s" % j)
     is_("/launch_script_file", {"filename": "none.lua"}, 4); is_("/select_script_file", {"filename": "none.lua"}, 4); is_("/select_script_file", {}, 8)
     is_("/select_script_file", {"filename": "ok.lua"}, 0); is_("/get_selected_script_file", b"", 0, {"filename": "ok.lua"}); is_("/launch_script_file", {"filename": "bad.lua"}, 2)
     calls(); is_("/launch_script_file", {"filename": "elsewhere.lua"}, 0); check("run elsewhere.lua loop here args=- debug=-" in calls(), "the named script runs, not the chosen one"); is_("/get_selected_script_file", b"", 0, {"filename": "ok.lua"})
-    d = is_("/is_running", b"", 3); check(d.get("data") == {"runtime_error": "", "is_script_paused": False}, "state of a running script: %s" % d); is_("/launch_script_file", b"", 3); is_("/spawn", "loop", 3); is_("/pause_script", b"", 0); is_("/pause_script", b"", 0); is_("/resume_script", b"", 0); is_("/stop_script", b"", 0); check(until(lambda: is_running() == 0), "stops")
+    d = is_("/is_running", b"", 3); check(d.get("data") == {"runtime_error": "", "is_script_paused": False}, "state of a running script: %s" % d); is_("/launch_script_file", b"", 3); is_("/spawn", "loop", 3); is_("/launch_script_file", {"filename": "none.lua"}, 3); is_("/pause_script", b"", 0); is_("/pause_script", b"", 0); is_("/resume_script", b"", 0); is_("/stop_script", b"", 0); check(until(lambda: is_running() == 0), "stops"); check("data" not in is_("/is_running", b"", 0), "a script that was stopped has no error"); is_("/pause_script", b"", 0); is_("/resume_script", b"", 0)
     calls(); is_("/launch_script_file", b"", 0); check("run ok.lua loop args=- debug=-" in calls(), "chosen script"); post("/recycle"); until(lambda: is_running() == 0)
-    is_("/spawn", "short fails", 0); until(lambda: is_running() == 0); d = is_("/is_running", b"", 0); check(d.get("data", {}).get("runtime_error") == "1: boom", "error of the last script: %s" % d)
+    is_("/spawn", "short fails", 0); until(lambda: is_running() == 0); d = is_("/is_running", b"", 0); check(d.get("data", {}).get("runtime_error") == "1: boom", "error of the last script: %s" % d); post("/recycle"); check("data" not in is_("/is_running", b"", 0), "/recycle clears it")
     is_("/spawn", "short", 0); until(lambda: is_running() == 0); check("data" not in is_("/is_running", b"", 0), "no error, no data")
     is_("/select_script_file", {"filename": "p.xpp"}, 0); is_("/get_selected_script_file", b"", 0, {"filename": "p.xpp"})
-    is_("/spawn", "syntax error", 2); check(tell("engine") == "false false", "a script with a syntax error does not start"); calls(); r = post("/spawn", "loop", spawn_args='{"a": 1}'); check(r.j.get("code") == 0 and any('args={"a": 1}' in c for c in calls()), "spawn_args"); is_("/proc_get", {"key": "spawn_args"}, 0, value='{"a": 1}'); post("/stop_script"); until(lambda: is_running() == 0)
+    is_("/spawn", b"", 0); post("/stop_script"); until(lambda: is_running() == 0); is_("/spawn", "short", 0, message="Script launching"); until(lambda: is_running() == 0); check(req("GET", "/spawn").j.get("code") == 8, "no script at all")
+    calls(); is_("/check_syntax", "\ufeff#!/bin/lua\nshort", 0); is_("/check_syntax", b"--" + b"x" * 3000000 + b"\nsyntax error", 2); is_("/spawn", b"\xff\0", 0); post("/stop_script"); until(lambda: is_running() == 0); c = [x for x in calls() if x.startswith("run")]; check(c and "io.open" in c[0], "bytes that are no text are left to the engine: %s" % c)
+    is_("/spawn", b"short " + b"-" * 3000000, 0); until(lambda: is_running() == 0); is_("/spawn", b"\x1bXXT", 1); r = post("/spawn", "short", spawn_args="words"); check(r.j.get("code") == 0 and is_("/proc_get", {"key": "spawn_args"}, 0)["value"] == "words", "spawn_args may be any text"); until(lambda: is_running() == 0)
+    write("lua/scripts/long.lua", b"--" + b"x" * 300000 + b"\nsyntax error"); is_("/launch_script_file", {"filename": "long.lua"}, 2); is_("/spawn", "syntax error", 2); check(tell("engine") == "false false", "a script with a syntax error does not start"); calls(); r = post("/spawn", "loop", spawn_args='{"a": 1}'); check(r.j.get("code") == 0 and any('args={"a": 1}' in c for c in calls()), "spawn_args"); is_("/proc_get", {"key": "spawn_args"}, 0, value='{"a": 1}'); post("/stop_script"); until(lambda: is_running() == 0)
     calls(); r = post("/api/script/ok.lua/debug?debug_port=9000"); check(r.status == 204 and "run ok.lua loop args=- debug=127.0.0.1:9000" in calls(), "the debugger is called back by its address alone: %s" % r.reason)
 def test_proc():
-    is_("/proc_put", {"key": "k1", "value": "1"}, 0, key="k1", old_value="", value="1"); is_("/proc_put", {"key": "k1", "value": "2"}, 0, old_value="1"); is_("/proc_get", {"key": "k1"}, 0, value="2"); is_("/proc_get", {"key": "none"}, 1)
+    is_("/proc_put", {"key": "k1", "value": "1"}, 0, key="k1", old_value="", value="1"); is_("/proc_put", {"key": "k1", "value": "2"}, 0, old_value="1"); is_("/proc_get", {"key": "k1"}, 0, value="2"); is_("/proc_get", {"key": "none"}, 0, message="operation completed", key="none", value=""); is_("/proc_get", {}, 1, message="Operation failed"); is_("/proc_put", {"key": "k1", "value": 5}, 1); is_("/proc_get", {"key": "k1"}, 0, value="2")
     is_("/proc_queue_push", {"key": "q", "value": "a"}, 0, size=1); is_("/proc_queue_push", {"key": "q", "value": "b"}, 0, size=2); is_("/proc_queue_pop", {"key": "q"}, 0, value="a"); is_("/proc_queue_clear", {"key": "q"}, 0, values=["b"]); is_("/proc_queue_pop", {"key": "q"}, 0, value="")
 def test_device_commands():
     d = is_("/deviceinfo", b"", 0)["data"]; want = "height wifimac remote_addr boardconfig tsversion deviceid battery_level ipaddr front_orien regulatory_model devname port zeversion is_paused devsn battery_state is_running btmac expireDate devmac width marketing_name pkgtype nowDate licenceName model devtype sysversion ndid chipid wifi_ip ecid bonjour_webserver_url sysvertion buildid bonjour_name zevertion webserver_url ethernetmac".split()
-    check(not set(want) - set(d), "deviceinfo lacks %s" % sorted(set(want) - set(d))); check(d["port"] == PORT and d["devmac"] == "WifiAddress-value" and d["is_running"] is False and d["remote_addr"] == "127.0.0.1" and d["expireDate"] == 2 ** 31 - 1, "deviceinfo values: %s" % d)
-    a = is_("/applist", {"no_icon": True}, 0)["data"]; check([x["bid"] for x in a] == ["com.demo", "com.apple.x"] and "icon" not in a[0] and a[0]["type"] == "User" and {"name", "bundle_path", "data_path", "version"} <= set(a[0]), "applist: %s" % a)
+    check(not set(want) - set(d), "deviceinfo lacks %s" % sorted(set(want) - set(d))); check(d["port"] == PORT and d["devmac"] == "WifiAddress-value" and d["is_running"] is False and re.fullmatch(r"127\.0\.0\.1:\d+", d["remote_addr"]) and d["bonjour_name"] == "Mock phone" and d["expireDate"] == 4070908800, "deviceinfo values: %s" % d)
+    a = is_("/applist", {"no_icon": True}, 0)["data"]; check([x["bid"] for x in a] == ["com.demo", "com.apple.x"] and "icon" not in a[0] and a[0]["type"] == "User" and a[0]["name"] == "Demo en" and a[1]["name"] == "com.apple.x" and req("GET", "/applist").j.get("code") == 0 and {"name", "bundle_path", "data_path", "version"} <= set(a[0]), "applist: %s" % a)
     check(is_("/applist", b"", 0)["data"][0].get("icon") == "iVBORw==", "icons unless they are not wanted"); is_("/device_front_orien", b"", 0, {"orien": 1})
     v = is_("/get_volume_action_conf", b"", 0)["data"]; check({k: v[k] for k in v if "volume" in k} == dict(click_volume_up="0", click_volume_down="0", hold_volume_up="2", hold_volume_down="2") and v["activator_installed"] is False, "volume actions are text: %s" % v)
     is_("/set_hold_volume_up_action", "1", 0); is_("/set_volume_action_conf", {"click_volume_down": "2"}, 0); v = is_("/get_volume_action_conf", b"", 0)["data"]; check(v["hold_volume_up"] == "1" and v["click_volume_down"] == "2", "volume actions are set: %s" % v); is_("/set_click_volume_up_action", "7", 8)
@@ -268,10 +332,12 @@ def test_device_commands():
     r = post("/encript", "return 1"); check(r.status == 400 and r.j.get("code") == 2, "encrypting is refused, not pretended"); is_("/api/check-xxt", {"filename": "x"}, 4); is_("/bind_code", "XXXX", 1)
 def test_snapshot():
     def shot(q): r = req("GET", "/snapshot" + q); return r.h.get("content-type"), r.body.decode()
-    check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=png&zoom=0.4"); check(s == ("image/png", "PNG (4x7<8x16)4x7"), "smaller: %s" % (s,))
+    check(shot("") == ("image/png", "PNG 8x16"), "whole screen"); s = shot("?ext=png&zoom=0.4"); check(s == ("image/png", "PNG (4x7<~8x16)~4x7"), "smaller, with alpha: %s" % (s,))
     s = shot("?ext=jpg&compress=0.6&zoom=0.4"); check(s[0] == "image/jpeg" and s[1].startswith("LIVE 0.6 4x7 1\0"), "live view: %r" % s[1][:40])
-    check(shot("?ext=png&compress=0.5")[0] == "image/jpeg" and shot("?ext=png&compress=1")[0] == "image/png", "compress below 1 is jpg"); s = shot("?ext=png&zoom=2&left=0&top=0&right=5&bottom=2"); check(s == ("image/png", "PNG (12x6<6x3)12x6"), "region, enlarged: %s" % (s,))
-    s = shot("?orient=3&left=2&right=99&bottom=99"); check(shot("?orient=1")[1] == "PNG 16x8" and s[1] == "PNG 6x16" and shot("?orient=9&zoom=x&left=-4")[1] == "PNG 8x16", "turned, cut at the edge, nonsense: %s" % (s,))
+    check(shot("?ext=png&compress=0.5")[0] == "image/jpeg" and shot("?ext=png&compress=1")[0] == "image/png", "compress below 1 is jpg"); s = shot("?ext=png&zoom=2&left=0&top=0&right=5&bottom=2"); check(s == ("image/png", "PNG (12x6<~6x3)~12x6"), "region, enlarged: %s" % (s,))
+    s = shot("?orient=3&left=2&top=0&right=99&bottom=99"); check(shot("?orient=1")[1] == "PNG ~16x8" and s[1] == "PNG ~6x16" and shot("?orient=9&zoom=x&left=-4")[1] == "PNG 8x16", "turned, cut at the edge, nonsense: %s" % (s,))
+    for q in ("?right=5&bottom=5", "?left=5&top=5&right=1&bottom=1", "?left=-1&top=0&right=5&bottom=5", "?left=90&top=90&right=99&bottom=99", "?left=1&top=1"): check(shot(q)[1] == "PNG 8x16", "no region: the whole screen " + q)
+    check(shot("?ext=jpg")[1].startswith("LIVE 1.0 8x16") and shot("?ext=jpg&compress=x")[1].startswith("LIVE 0.0"), "best quality unless something else is asked for: %s" % shot("?ext=jpg")[1][:20])
 def test_live_view():
     def look(z): return req("GET", "/snapshot?ext=jpg&compress=0.6&zoom=%s&t=%f" % (z, time.time())).body[:20].split(b"\0")[0].decode()
     tell("screen 5"); calls(); first = look(0.5); check(first == "LIVE 0.6 4x8 5", first); [look(0.5) for _ in range(5)]; check(calls().count("encode") == 1, "a screen that shows the same is not encoded again")

@@ -74,11 +74,11 @@ static int cf_add(CfHits *h, int x, int y){
     if(h->count==h->cap){ int c=h->cap?h->cap*2:16; void *z=realloc(h->xy,(size_t)c*sizeof *h->xy); if(!z) return 1; h->xy=(int(*)[2])z; h->cap=c; }
     h->xy[h->count][0]=x; h->xy[h->count++][1]=y; return 0;
 }
-/* px: w*h RGBA. Anchors in l..r x t..b, every point (x+dx, y+dy) must be inside l..r x t..b as well: positions where one is not are no match, whatever `miss` says.
+/* px: w*h RGBA. Anchors in l..r x t..b, no point beyond r or b, whatever `miss` says. Points before l or t count when they are inside the picture: the original looks from max(l, -smallest dx) to r - largest dx.
    order 1..8 as documented: 1 up-down left-right, 2 left-right up-down, 3 right-left up-down, 4 up-down right-left, 5 down-up right-left, 6 right-left down-up, 7 left-right down-up, 8 down-up left-right
-   (first word = the direction that changes fastest). 0: like 2, but in four rounds: even rows and even columns of the region first, then odd columns, then odd rows the same way
+   (first word = the direction that changes fastest). 0: like 2, but in four rounds: every second row and column from there first, then odd columns, then odd rows the same way
    (what the original does for searches with a tolerance; it decides which of several neighbouring pixels is returned). Stops after `limit` matches. 0 = done, 1 = out of memory, 2 = stopped. */
-static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n, int l, int t, int rr, int b, int order, int miss, int limit, int (*stop)(void), CfHits *out){
+__attribute__((unused)) static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n, int l, int t, int rr, int b, int order, int miss, int limit, int (*stop)(void), CfHits *out){
     if(l<0) l=0;
     if(t<0) t=0;
     if(rr>w-1) rr=w-1;
@@ -86,7 +86,9 @@ static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n
     if(n<1) return 0;
     int x0=0, y0=0, x1=0, y1=0;
     for(int i=0;i<n;i++){ if(r[i].x<x0) x0=r[i].x; if(r[i].x>x1) x1=r[i].x; if(r[i].y<y0) y0=r[i].y; if(r[i].y>y1) y1=r[i].y; }
-    const int oddX=x0&1, oddY=y0&1; l-=x0; rr-=x1; t-=y0; b-=y1; if(l>rr || t>b) return 0;
+    if(l<-x0) l=-x0;
+    if(t<-y0) t=-y0;
+    rr-=x1; b-=y1; if(l>rr || t>b) return 0;
     ptrdiff_t few[32], *at=n<=32?few:(ptrdiff_t*)malloc(sizeof(ptrdiff_t)*(size_t)n); if(!at) return 1;
     for(int i=0;i<n;i++) at[i]=((ptrdiff_t)r[i].y*w+r[i].x)*4;
     /* Filter on the point with the smallest box; not possible when points may miss. */
@@ -100,8 +102,8 @@ static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n
     if(!order){
         CfHits later={NULL,0,0};
         for(int round=0;round<2 && !rc;round++){
-            later.count=0; const unsigned first=oddX?0xaaaau:0x5555u;
-            for(int v=round^oddY;v<ny && !rc;v+=2){
+            later.count=0; const unsigned first=0x5555u;
+            for(int v=round;v<ny && !rc;v+=2){
                 int y=t+v; if(!(v>>1&63) && stop && stop()){ rc=2; break; }
                 for(int u=0;u<nx && !rc;u+=16){
                     int c=nx-u<16?nx-u:16, x=l+u; unsigned m=CF_BITS(x,y,c); if(later.count>=limit) m&=first;

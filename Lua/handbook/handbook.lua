@@ -24,6 +24,19 @@ do
     raise(msg, level > 0 and level + 1 or 0)
   end
   function P.fail(msg) P.error(msg, 2) end                               -- from any depth of our own parts
+  -- The words of luaL_argerror for a method written in Lua: argument i counts the object. "bad argument #1 to 'resize' (…)" after img:resize(…), "bad argument #2 to '?' (…)" after pcall(f, …);
+  -- `full` stands for the question mark when the original's function is in a module too (image.cv.binarize).
+  -- Steps over our own parts and over the C functions around them (moc_lua_entry), so that the line is known after "return img:resize(…)" as well.
+  function P.argue(i, text, full)
+    local level = 2
+    while true do
+      local q = getinfo(level + 1, 'Sf') if not q then break end
+      if q.what == 'C' then if not P.inside or not P.inside(q.func) then break end elseif q.source ~= '=xtouchpr' and not q.source:find('^=[%w_]+%.lua$') then break end level = level + 1
+    end
+    local by, at = getinfo(level + 1, 'l'), getinfo(level, 'n') local name = by and by.currentline > 0 and at.name
+    if name and at.namewhat == 'method' then i = i - 1 if i == 0 then raise(("calling '%s' on bad self (%s)"):format(name, text), level + 1) end end
+    raise(("bad argument #%d to '%s' (%s)"):format(i, name or full or '?', text), level + 1)
+  end
 end
 local error = P.error
 local function bad(i, fn, text, level) local at = getinfo(level + 1, 'l') error(("bad argument #%d to '%s' (%s)"):format(i, at and at.currentline > 0 and fn:match('[^%.:]*$') or fn, text), level + 1) end
@@ -217,7 +230,7 @@ add(file, 'currentdir', function() return P.getcwd() end)
 add(file, 'link', function(src, dst, symbolic) if type(src) ~= 'string' or type(dst) ~= 'string' then return false, 'đường dẫn không hợp lệ' end return P.link(src, dst, symbolic == true) end)
 -- Reasons in the words of NSFileManager, as the original gives them. no, e: the system's error number and text.
 local function cocoa(code, words, info, no, e) return ('Error Domain=NSCocoaErrorDomain Code=%d "%s" UserInfo={%s, NSUnderlyingError=0x0 {Error Domain=NSPOSIXErrorDomain Code=%d "%s"}}'):format(code, words, info, no, e) end
-local function denied(no) return no == 1 or no == 13 end
+local function denied(no) return no == 1 or no == 13 end local TOO_LONG = 'The item couldn’t be saved because the file name “%s” is invalid.'
 local function base(p) return p:match('([^/]*)/*$') end
 local function holder(p) return base((p:gsub('/*[^/]*/*$', ''))) end
 add(file, 'mkdir_p', function(p, uid, gid, mode)
@@ -232,10 +245,11 @@ function sys.mkdir_p(...)
   local p = ... if type(p) == 'number' then p = tostring(p) end if type(p) ~= 'string' then error(("bad argument #1 to 'sys.mkdir_p' (string expected, got %s)"):format(select('#', ...) == 0 and 'no value' or type(p)), 2) end
   local ok, e = make_dirs(p) if ok then return ok end if p == '' then return false, 'Error Domain=NSCocoaErrorDomain Code=512 "The file “” couldn’t be saved." UserInfo={NSFilePath=}' end
   local at = p for i in p:gmatch('()/') do local up = p:sub(1, i - 1) local kind = up ~= '' and lfs.attributes(up, 'mode') if kind and kind ~= 'directory' then at = up break end end      -- the part that is no folder
-  local no = ({ ['Operation not permitted'] = 1, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Read-only file system'] = 30 })[e] or 2
+  local no = ({ ['Operation not permitted'] = 1, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Read-only file system'] = 30, ['File name too long'] = 63 })[e] or 2
   local name, folder = base(at), holder(at)
   local code, words = 512, ('The file “%s” couldn’t be saved in the folder “%s”.'):format(name, folder)
   if no == 17 then code, words = 516, words:sub(1, -2) .. ' because a file with the same name already exists.' elseif no == 30 then code, words = 642, ('You can’t save the file “%s” because the volume “%s” is read only.'):format(name, folder)
+  elseif no == 63 then code, words = 514, TOO_LONG:format(name)
   elseif no == 1 or no == 13 then code, words = 513, ('You don’t have permission to save the file “%s” in the folder “%s”.'):format(name, folder) end
   return false, cocoa(code, words, 'NSFilePath=' .. at, no, e)
 end
@@ -244,7 +258,7 @@ end
 local link_info, fs = lfs.symlinkattributes, {}
 local function stop(m) error(m, 0) end
 local function check(ok, e, code) if not ok then stop { text = tostring(e), no = code } end end                 -- a table: an error of the system, worded by `explain`
-local function names(dir) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end table.sort(t) return t end
+local function names(dir, as_is) local t = {} for n in lfs.dir(dir) do if n ~= '.' and n ~= '..' then t[#t + 1] = n end end if not as_is then table.sort(t) end return t end
 local function kind(p) local a = link_info(p) return a and a.mode end
 local function inside(a, b) return b == a or b:sub(1, #a + 1) == (a == '/' and '/' or a .. '/') end          -- b là a hoặc nằm trong a
 local function real(p) return normalize((path.resolve_symlinks(file.dir(p)) or '.') .. '/' .. file.name(p)) end
@@ -256,7 +270,9 @@ function fs.put(src, dst, move)                                          -- dst 
   fs.copy(src, dst) if move then fs.remove(src) end
 end
 function fs.replace(src, dst, move)                                      -- dst đang có: cất sang bên, xong mới xoá, hỏng thì trả lại
-  if kind(src) == 'file' and kind(dst) == 'file' and not move then check(P.copy_bytes(src, dst)) return end
+  local a, b, same = P.kinds(src, dst)
+  if a == 'file' and b == 'file' and not move then check(P.copy_bytes(src, dst)) return end
+  if move and a ~= 'directory' and b ~= 'directory' and not same then local ok, e, code = os.rename(src, dst) if ok then return end if code ~= 18 then check(ok, e, code) end end      -- one step; two names of one file would both stay
   local bak repeat bak = ('%s.moc-%08x'):format(dst, math.random(0, 0xFFFFFFFF)) until not kind(bak)
   check(os.rename(dst, bak))
   local ok, e = pcall(fs.put, src, dst, move)
@@ -274,7 +290,7 @@ local MODES = { [''] = '', o = 'o', m = 'm', om = 'om', mo = 'om', overwrite = '
 local NUMBERS = { ['Operation not permitted'] = 1, ['No such file or directory'] = 2, ['Permission denied'] = 13, ['File exists'] = 17, ['Not a directory'] = 20, ['Is a directory'] = 21 }
 local function explain(verb, src, dst, e)
   if type(e) ~= 'table' then return tostring(e) end
-  local no, name, code, words = e.no or NUMBERS[e.text] or 5, base(src), 512, nil
+  local no, name, code, words, at = e.no or NUMBERS[e.text] or 5, base(src), 512, nil, src
   if verb == 'Remove' then
     code, words = no == 2 and 4 or denied(no) and 513 or 512, ('“%s” couldn’t be removed%s.'):format(name, denied(no) and ' because you don’t have permission to access it' or '')
     return cocoa(code, words, 'NSUserStringVariant=(\n    Remove\n), NSFilePath=' .. src, no, e.text)
@@ -285,7 +301,8 @@ local function explain(verb, src, dst, e)
   if verb == 'Move' then words = ('“%s” couldn’t be moved to “%s”'):format(name, holder(dst)) if no == 2 then code, words = 4, words .. ' because either the former doesn’t exist, or the folder containing the latter doesn’t exist' end
   elseif no == 2 then code, words = 4, ('The file “%s” doesn’t exist'):format(name) else words = ('“%s” couldn’t be copied to “%s”'):format(name, holder(dst)) end
   if denied(no) then code, words = 513, words .. ' because you don’t have permission to access “' .. holder(dst) .. '”' end
-  return cocoa(code, words .. '.', ('NSSourceFilePathErrorKey=%s, NSUserStringVariant=(\n    %s\n), NSDestinationFilePath=%s, NSFilePath=%s'):format(src, verb, dst, src), no, e.text)
+  if e.text == 'File name too long' then no, code, words, at = 63, 514, TOO_LONG:format(base(dst)):sub(1, -2), dst end
+  return cocoa(code, words .. '.', ('NSSourceFilePathErrorKey=%s, NSUserStringVariant=(\n    %s\n), NSDestinationFilePath=%s, NSFilePath=%s'):format(src, verb, dst, at), no, e.text)
 end
 local function below_file(p) for i in p:gmatch('()/') do local m = i > 1 and lfs.attributes(p:sub(1, i - 1), 'mode') if m and m ~= 'directory' then return true end end end
 local function transfer(fn, src, dst, mode, move)
@@ -293,12 +310,12 @@ local function transfer(fn, src, dst, mode, move)
   if src == '' or dst == '' or (src .. dst):find('\0', 1, true) then return false, fn .. ': đường dẫn không hợp lệ' end
   src, dst = src:gsub('(.)/+$', '%1'), dst:gsub('(.)/+$', '%1')
   local ok, e = pcall(function()
-    local from, to = kind(src), kind(dst) local merge = mode == 'm' or mode == 'om'
+    local from, to, same = P.kinds(src, dst) local merge = mode == 'm' or mode == 'om' local folders = from == 'directory' and to and file.is_dir(dst)
     if to and mode == '' then stop('Target exists') end
     if not from then if merge then stop('Source path does not exist') end local no = below_file(src) and 20 or 2 stop { text = no == 20 and 'Not a directory' or 'No such file or directory', no = no } end
-    local a, b = real(src), real(dst)
-    if not to then if from == 'directory' and inside(a, b) then stop('đích nằm trong nguồn') end return fs.put(src, dst, move) end
-    local folders = from == 'directory' and file.is_dir(dst)
+    if from ~= 'directory' and (not to or mode ~= 'm' and to ~= 'directory' and not same) then return (to and fs.replace or fs.put)(src, dst, move) end      -- a file: neither can be inside the other
+    local a, b = real(src), real(dst) if a == b and folders and mode == 'm' then return end                                         -- into itself: everything is there already
+    if not to then if from == 'directory' and inside(a, b) then stop { text = 'Invalid argument', no = 22 } end return fs.put(src, dst, move) end
     if inside(a, b) or inside(b, a) and not (merge and folders) then stop('nguồn và đích trùng hoặc chứa nhau') end                         -- a folder may be merged into one above it
     if mode == 'o' or mode == 'om' and not folders then return fs.replace(src, dst, move) end
     if not folders then stop(from == 'directory' and 'merge target exists and is not a directory' or 'merge mode only supports directories') end
@@ -316,7 +333,7 @@ end
 function sys.clear_dir(dir)                                                -- empties a folder and keeps it. What the original answers (24 Dec 2026): false and a list when it was done, false and the reason otherwise
   dir = str(dir, 1, 'sys.clear_dir') if not kind(dir) then return false, ('The folder “%s” doesn’t exist.'):format(dir:gsub('(.)/+$', '%1'):match('[^/]*$')) end
   if not file.is_dir(dir) then return false, 'sys.clear_dir: ' .. dir .. ': Not a directory' end
-  local ok, e = P.tree_remove(dir, true) if ok then return false, {} end return false, e
+  local ok, e = P.tree_remove(dir, true) if ok then return false, setmetatable({}, json.array_mt) end return false, e
 end
 function file.md5(p) return P.hash(str(p, 1, 'file.md5'), 'md5') end
 function file.sha1(p) return P.hash(str(p, 1, 'file.sha1'), 'sha1') end
@@ -375,7 +392,7 @@ function file.find(...)
     local t = parts[i] if not t then if dir ~= '' then out[#out + 1] = dir end return end
     local base = dir == '' and (abs and '/' or '') or dir .. '/'
     if type(t) == 'string' then if kind(base .. t) then go(base .. t, i + 1) end return end
-    local ok, list = pcall(names, base == '' and '.' or base) if not ok then return end
+    local ok, list = pcall(names, base == '' and '.' or base, true) if not ok then return end
     for _, n in ipairs(list) do if t(n) then go(base .. n, i + 1) end end
   end
   go('', 1) return out
@@ -391,6 +408,7 @@ add(file, 'zip', function(target, list, password)
   if type(target) ~= 'string' then error(("bad argument #1(zip_path) to 'file.zip' (string expected, got %s)"):format(target == nil and list == nil and 'no value' or type(target)), 2) end if target == '' or file.is_dir(target) or target:find('/') and lfs.attributes(target:match('^(.*/)'), 'mode') ~= 'directory' then return false, 'Failed to open .zip' end
   if type(list) ~= 'string' and type(list) ~= 'table' then error(("bad argument #2(files_path) to 'file.zip' (string.table expected, got %s)"):format(list == nil and 'no value' or type(list)), 2) end
   if password ~= nil and type(password) ~= 'string' then error(("bad argument #3(password) to 'file.zip' (string expected, got %s)"):format(type(password)), 2) end
+  if kind(target) == 'link' then if not file.exists(target) then file.write(target, '') end target = sys.realpath(target) or target end      -- written through the link, as in the original
   -- a path: the file, or the folder with its name; a list: paths or { path[, name in the archive] }. What does not exist or is something else is left out.
   local all, tmp = {}, target .. '.moc-tmp'                                                         -- dựng xong mới thay tệp đích
   if type(list) == 'string' then list = { list } end
@@ -654,7 +672,7 @@ do
   function app.used_memory(who)                                                                        -- MB; other processes: see below
     local n, e = used(who) if not n then return nil, e end return n / MB
   end
-  local rnd = sys.rnd function sys.rnd(...) if select('#', ...) == 0 then return P.random32() end return rnd(...) end
+  function sys.rnd() return P.random32() end                                                            -- 0 to 4294967295 whatever the arguments, as in the original
   function sys.net_time(timeout, limit)                                                                 -- giây Unix, 0 khi không lấy được
     if timeout ~= nil and not tonumber(timeout) and not (type(timeout) == 'string' and timeout:find('://', 1, true)) then error(("bad argument #1 to 'sys.net_time' (opt.number expected, got %s)"):format(type(timeout)), 2) end
     local url = 'https://www.apple.com' if type(timeout) == 'string' then url, timeout = timeout, limit end
@@ -663,10 +681,10 @@ do
     return 0
   end
   local function mode_of(m, fn)
-    if math.type(m) == 'integer' then return m & 4095 end
+    if type(m) == 'number' then return (math.tointeger(m) or bad(2, fn, 'number has no integer representation', 3)) & 4095 end
     if type(m) == 'string' then
       if m:match('^0?[0-7][0-7]?[0-7]?[0-7]?$') then return tonumber(m, 8) end
-      if #m == 9 and m:match('^[r%-][w%-][x%-][r%-][w%-][x%-][r%-][w%-][x%-]$') then local v = 0 for i, b in ipairs(BITS) do if m:sub(i, i) ~= '-' then v = v | b[1] end end return v end
+      if #m == 9 and m:match('^[r%-][w%-][xsS%-][r%-][w%-][xsS%-][r%-][w%-][xtT%-]$') then local v = 0 for i, b in ipairs(BITS) do local c = m:sub(i, i) if c:find('[rwxst]') then v = v | b[1] end if c:find('[sStT]') then v = v | (i == 3 and 2048 or i == 6 and 1024 or 512) end end return v end
     end
     if type(m) ~= 'string' then bad(2, fn, 'number expected, got ' .. (m == nil and 'no value' or type(m)), 3) end
     bad(2, fn, #m ~= 9 and #m ~= 4 and ('invalid mode: `%s` length is not 9 or 4'):format(m) or ('invalid mode: `%s`'):format(m), 3)
@@ -677,7 +695,7 @@ do
   function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
   function sys.lchown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown', select('#', ...), p), int(uid, 2, 'sys.lchown'), int(gid, 3, 'sys.lchown') local ok, e = lchown(p, uid, gid) if ok then return 0 end return nil, e end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
-  -- Children first: "0644" drops the x bit of the folder. Links keep their rights.
+  -- Children first: "0644" drops the x bit of the folder. Links are changed themselves, never what they lead to.
   local function tree(fn, p, mode, uid, gid)
     p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end
     local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return 0 end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
@@ -685,7 +703,7 @@ do
   function sys.lchmod_r(p, mode) return tree('sys.lchmod_r', p, mode_of(mode, 'sys.lchmod_r')) end
   function sys.lchown_r(p, uid, gid) uid, gid = int(uid, 2, 'sys.lchown_r'), int(gid, 3, 'sys.lchown_r') return tree('sys.lchown_r', p, nil, uid, gid) end
   function sys.lchownmod_r(p, uid, gid, mode) uid, gid = int(uid, 2, 'sys.lchownmod_r'), int(gid, 3, 'sys.lchownmod_r') return tree('sys.lchownmod_r', p, mode_of(mode, 'sys.lchownmod_r'), uid, gid) end
-  sys.chmod = sys.chmod or function(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) if not kind(p) then return false, 'không có ' .. p end local ok, e = sys.lchmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
+  local chmod = sys.chmod function sys.chmod(...) local p, mode = ... p = path_of('sys.chmod', select('#', ...), p) local ok, e = chmod(p, mode_of(mode, 'sys.chmod')) if ok then return 0 end return false, ('%s: %s'):format(p, tostring(e)) end
   function sys.location_services() local v = P.device_num('location_services') if v == nil then return nil end return v ~= 0 end
   local STATE = { full = 'Full', charging = 'Charging', unplugged = 'Unplugged' } local state = device.battery_state
   function device.battery_state() local v = state() return v and STATE[tostring(v):lower()] or 'Unknown' end
@@ -1364,10 +1382,10 @@ function screen.ocr_text(...)
   if l == 0 and t == 0 and r == 0 and b == 0 then
     frame, l, t = screen.image(), 0, 0
   else
-    local w, h = P.view_size()
-    l, t, r, b = math.max(0, math.min(l, r)), math.max(0, math.min(t, b)), math.min(w - 1, math.max(l, r)), math.min(h - 1, math.max(t, b))      -- corners in any order
-    if r < l or b < t then return '', { text = '' } end
-    frame = screen.image(l, t, r, b)
+    local w, h = P.view_size() local sx, sy = P.view_scale() local L, T, R, B = l * sx // 1 | 0, t * sy // 1 | 0, r * sx // 1 | 0, b * sy // 1 | 0      -- places are pixels of the screen, also after screen.set_scale
+    L, T, R, B = math.max(0, math.min(L, R)), math.max(0, math.min(T, B)), math.min(w - 1, math.max(L, R)), math.min(h - 1, math.max(T, B))      -- corners in any order
+    if R < L or B < T then return '', { text = '' } end
+    frame = screen.image(l, t, r, b) l, t = L, T
   end
   local text, rows = false, options if P.ocr_read then text, rows = P.ocr_read(frame, options, bin, 'screen.ocr_text', 5) end
   if text == false then text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end

@@ -289,7 +289,7 @@ struct LicenseView: View {
                     reconcileScheduler()
                 }
             } else {
-                reconcileScheduler()   // rời foreground -> dừng Timer foreground
+                reconcileScheduler()   // leaving the screen: the timer stops, or the app stays awake for it
                 // Vào nền khi đã xác minh: nhờ hệ thống đánh thức chạy lịch (nếu người dùng bật + đã cấu hình).
                 if active && !awaitingNetwork { BackgroundScheduler.shared.scheduleIfNeeded() }
             }
@@ -439,10 +439,12 @@ struct LicenseView: View {
         }
     }
 
-    // Scheduler runs only when verified AND in the foreground. Web Control follows its own rule (ServeStep, tests/netcore).
+    // Scheduler runs only when verified, in the background only if the user wants that. Web Control follows its own rule (ServeStep, tests/netcore).
     @MainActor private func reconcileScheduler() {
-        if phase == .active && active && !busy && !awaitingNetwork { Scheduler.shared.start() } else { Scheduler.shared.stop() }
+        let may = active && !busy && !awaitingNetwork, behind = may && phase != .active && Scheduler.shared.staysAwake
+        if may && phase == .active || behind { Scheduler.shared.start() } else { Scheduler.shared.stop() }
         #if os(iOS)
+        if behind { BackgroundKeeper.shared.begin(.schedule) } else { BackgroundKeeper.shared.end(.schedule) }
         let now: ServeStep.Phase = phase == .active ? .active : phase == .background ? .background : .inactive
         switch ServeStep.next(now, licensed: active, checking: busy, offline: awaitingNetwork) {
         case .resume: WebControlServer.shared.resume()
