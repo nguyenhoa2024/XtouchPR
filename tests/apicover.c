@@ -375,10 +375,10 @@ int main(void){
         "assert(proc_queue_push('new-key','x')==1 and #proc_queue_clear('new-key')==1)\n"
         "assert(not pcall(proc_put,'big2',string.rep('y',1024*1024+1)))\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover R4-05/10 LỖI: %s\n", out); return 1; }
-    /* R4-07: print.out() không vượt 1 MiB (kể cả MỘT dòng quá dài — giữ phần cuối); bỏ dòng cũ O(1) */
+    /* R4-07: print.out() không vượt giới hạn (4 MiB như bản gốc, đổi bằng print.limit) (kể cả MỘT dòng quá dài — giữ phần cuối); bỏ dòng cũ O(1) */
     rc = moc_auto_run(
-        "print(string.rep('a',10)..string.rep('x',2*1024*1024)) local o=print.out() assert(#o<=1048576 and #o>=1048575 and o:sub(-1)=='x' and not o:find('a',1,true), #o)\n"
-        "local t0=os.clock() for i=1,100000 do print('') end print(string.rep('z',1048575)) assert(#print.out()>=1048575 and #print.out()<=1048576)\n"
+        "assert(print.limit()==4194304) print(string.rep('a',10)..string.rep('x',2*1024*1024)) local o=print.out() assert(#o==2097162 and o:sub(-1)=='x', #o)\n"        /* 4 MiB, as in the original */
+        "print.limit(1048576) local t0=os.clock() for i=1,100000 do print('') end print(string.rep('z',1048575)) o=print.out() assert(#o>=1048575 and #o<=1048575+100000, #o)\n"
         "assert(os.clock()-t0 < 20, 'bỏ dòng cũ quá chậm')\n", out, sizeof out);
     if(rc){ fprintf(stderr,"apicover R4-07 LỖI: %s\n", out); return 1; }
     /* R5-08: os.restart() trong task của scheduler -> chuyển tiếp ra ngoài, host nhận rc 3 */

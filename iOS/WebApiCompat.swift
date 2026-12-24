@@ -327,8 +327,8 @@ enum WebApiCompat {
     }
 
     /// The page the original answers for a file it cannot send.
-    static func errorPage(_ code: Int, _ text: String) -> HTTPResponse {
-        HTTPResponse.html("<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>", status: code)
+    static func errorPage(_ code: Int, _ text: String) -> String {
+        "<!DOCTYPE html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>HTTP Error \(code)</title></head><body><h1>HTTP Error \(code): \(text)</h1><h3></h3></body></html>"
     }
 
     // MARK: vai trò route tương thích (mọi phương thức, 1ferver gốc). Bảng DUY NHẤT — WebControlServer.compatRoutes trỏ vào đây.

@@ -798,7 +798,7 @@ final class WebControlServer: ObservableObject {
     private func handleRawRead(_ conn: WebLink, _ req: HTTPRequest, gen: Int) {
         let q = req.query, download = req.path == "/download_file"
         func missing(_ dir: Bool) {
-            if download { respond(conn, WebApiCompat.errorPage(dir ? 415 : 404, dir ? "File is a directory" : "File not found")) }
+            if download { let code = dir ? 415 : 404; respond(conn, HTTPResponse.html(WebApiCompat.errorPage(code, dir ? "File is a directory" : "File not found"), status: code)) }
             else { respond(conn, HTTPResponse.failure(dir ? 415 : 404, ["message": dir ? "File is a directory" : "File not found"])) }
         }
         if download, q["filename"] == nil { respond(conn, HTTPResponse.failure(400, ["code": WebApiCompat.Code.badArgument, "message": WebApiCompat.Say.original(WebApiCompat.Say.argument)])); return }

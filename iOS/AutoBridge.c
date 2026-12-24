@@ -1076,15 +1076,18 @@ static void pause_point(lua_State *L){
 /* ---------- sys ---------- */
 extern int moc_lock_wanted;      /* Lua/compat/ffi_lock.h: another thread waits for its turn, or this callback outlived its script */
 extern void moc_lock_tick(lua_State *L);
+/* How long to sleep when `ms` are left, microseconds. iOS lets the timers of an application run up to a fifth too long (16 ms became 19, a swipe took twice its time): so most of the time first, then the
+   rest; the loops around go by the clock. */
+static long nap_part(double ms){ double us = ms > 1 ? ms*750 : ms > 0.25 ? ms*600 : ceil(ms*1000); return us > 100000 ? 100000 : us < 1 ? 1 : (long)us; }
 static int l_sys_msleep(lua_State *L){
     double ms = luaL_checknumber(L,1);                                  /* số thực: 0.1 ms vẫn được ngủ */
     double end = run_clock()*1000 + ms, paused = g_paused_s, left = ms;     /* by the clock: every single sleep ends a little late */
     while(left>0){
         if(stop_now()) return stop_error(L);
         pause_point(L);
-        moc_usleep(left < 100 ? (long)ceil(left*1000) : 100000);
+        moc_usleep(nap_part(left));
         if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
-        left = end + (g_paused_s-paused)*1000 - run_clock()*1000;
+        left = end + (g_paused_s-paused)*1000 - run_clock()*1000; if(left < 0.02) break;
     }
     return 0;
 }
@@ -1092,7 +1095,7 @@ static int l_hb_nap(lua_State *L){                                           /* 
     double ms = luaL_checknumber(L,1);
     if(stop_now()) return stop_error(L);
     pause_point(L);
-    if(ms > 0) moc_usleep(ms < 100 ? (long)ceil(ms*1000) : 100000);
+    if(ms > 0) moc_usleep(nap_part(ms));
     if(__atomic_load_n(&moc_lock_wanted, __ATOMIC_RELAXED)) moc_lock_tick(L);
     return 0;
 }
