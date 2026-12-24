@@ -387,3 +387,7 @@ About 150 recorded scripts ran again in the installed application; none got wors
 - Values: numbers, texts and booleans become tensors without dimensions, whole numbers int64, others double.
 
 Stays different: tables are taken where the original wants a tensor (nms, ctc_greedy_decode, box_points); run_into fills tensors given by place too; tensor_from_image without options works (the original reads a region of size 0); a missing input of a binding is named before the run. The original's process ended while a sparse tensor was read: not compared.
+
+# image.cv masks (24 Dec 2026, tests/compat/observed_mask.lua)
+A mask is an argument, never an option: bitwise_and/or/xor(a, b, mask), bitwise_not(a, mask), set_to(m, value, mask), norm(a, kind, mask), mean(a, mask), mean_std_dev(a, mask), min_max_loc(a, mask). add, subtract, absdiff,
+add_weighted and copy_to pay no attention to one; multiply and divide want a number there. calc_hist takes it as the option `mask`. reduce with "avg" gives the type of the source.

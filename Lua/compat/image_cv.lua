@@ -412,14 +412,16 @@ end
 
 for _, name in ipairs { 'add', 'subtract' } do local op = name == 'add' and 'add' or 'sub' def(name, 'm * o', function(o, a, b) return K.arith(op, a, second(name, a, b), nil, nil, nil, nil, dtype(o.dtype)) end, 'r') end
 for name, op in pairs { multiply = 'mul', divide = 'div' } do def(name, 'm * N o', function(o, a, b, k) return K.arith(op, a, second(name, a, b), k or 1, nil, nil, nil, dtype(o.dtype)) end, 'r') end
-for _, name in ipairs { 'absdiff', 'bitwise_and', 'bitwise_or', 'bitwise_xor', 'magnitude' } do local f = M[name] def(name, 'm m o', function(_, a, b) return f(a, b) end, 'r') end
-def('bitwise_not', 'm o', function(_, a) return M.bitwise_not(a) end, 'r') def('add_weighted', 'm n m n N o', function(o, a, p, b, q, g) return K.arith('weighted', a, b, p, q, g or 0, nil, dtype(o.dtype)) end, 'r')
+local function mat_or_nil(k) return (is_mat(k) or is_image(k)) and k or nil end
+for _, name in ipairs { 'bitwise_and', 'bitwise_or', 'bitwise_xor' } do local f = M[name] def(name, 'm m *? o', function(_, a, b, k) return f(a, b, mat_or_nil(k)) end, 'r') end      -- a mask stands before the options, never in them
+for _, name in ipairs { 'absdiff', 'magnitude' } do local f = M[name] def(name, 'm m o', function(_, a, b) return f(a, b) end, 'r') end
+def('bitwise_not', 'm *? o', function(_, a, k) return M.bitwise_not(a, mat_or_nil(k)) end, 'r') def('add_weighted', 'm n m n N o', function(o, a, p, b, q, g) return K.arith('weighted', a, b, p, q, g or 0, nil, dtype(o.dtype)) end, 'r')
 def('phase', 'm m *', M.phase) def('cart_to_polar', 'm m *', M.cart_to_polar) def('polar_to_cart', 'm m *', M.polar_to_cart)
 def('compare', 'm * s o', function(_, a, b, op) return K.arith(code(op, { eq = 'eq', gt = 'gt', ge = 'ge', lt = 'lt', le = 'le', ne = 'ne', [0] = 'eq', 'gt', 'ge', 'lt', 'le', 'ne' }, 'compare op'), a, second('compare', a, b)) end, 'r')
 def('convert_scale_abs', 'm N N o', function(_, a, k, d) return M.convert_scale_abs(a, k, d) end, 'r') def('in_range', 'm * * o', function(_, a, lo, hi) lo = shade(a, lo, 2, 'in_range', 'lower') return K.range(a, lo, shade(a, hi, 3, 'in_range', 'upper')) end, 'r')
-def('set_to', 'm * M', function(a, v, k) v = shade(a, v, 2, 'set_to', 'value') a = K.convert(a) K.fill(a, v, k) return a end) def('copy_to', 'm', function(a) return K.convert(a) end)      -- the original pays no attention to a target and a mask
+def('set_to', 'm * *', function(a, v, k) v = shade(a, v, 2, 'set_to', 'value') a = K.convert(a) K.fill(a, v, mat_or_nil(k) and M_(k, 3, 'set_to')) return a end) def('copy_to', 'm', function(a) return K.convert(a) end)      -- the original pays no attention to a target and a mask
 local NORMS = { l1 = 'l1', l2 = 'l2', inf = 'inf', minmax = 'minmax', [1] = 'inf', [2] = 'l1', [4] = 'l2', [32] = 'minmax' }
-P.norm = K.entry(function(a, ...) a = M_(a, 1, 'norm') local n, b, how = select('#', ...) + 1, ... if is_mat(b) or is_image(b) then b = M_(b, 2, 'norm') if how ~= nil then how = READ.s(how, 3, n, 'norm') end else if b ~= nil then how = READ.s(b, 2, n, 'norm') else how = nil end b = nil end return M.norm(a, b, code(how, NORMS, 'normalize type')) end)
+P.norm = K.entry(function(a, ...) a = M_(a, 1, 'norm') local n, b, how, mask = select('#', ...) + 1, ... if is_mat(b) or is_image(b) then b = M_(b, 2, 'norm') if how ~= nil then how = READ.s(how, 3, n, 'norm') end else mask = how if b ~= nil then how = READ.s(b, 2, n, 'norm') else how = nil end b = nil end return M.norm(a, b, code(how, NORMS, 'normalize type'), mat_or_nil(mask)) end)
 def('normalize', 'm o', function(o, a) return M.normalize(a, tonumber(o.alpha) or 0, tonumber(o.beta) or 255, code(o.norm_type, NORMS, 'normalize type') or 'minmax', dtype(o.dtype)) end, 'r')
 
 -- A word is searched for its parts, a whole number is OpenCV's sum of codes.
@@ -461,8 +463,8 @@ def('cvt_color', 'm s o', function(_, a, how) how = CODES[tostring(how):lower()]
 def('create_hanning_window', 'i i *', function(w, h, d) if d ~= nil and type(d) ~= 'string' and mtype(d) ~= 'integer' then bad(3, 'create_hanning_window', 'type_name must be a string or integer') end return M.create_hanning_window(w, h, dtype(d) == 'float64' and 'float64' or 'float32') end)
 
 for _, name in ipairs { 'to_image', 'from_image', 'split', 'sum', 'count_non_zero', 'find_non_zero', 'min_max_loc' } do def(name, 'm', function(a) return M[name](a) end) end for _, name in ipairs { 'mean', 'mean_std_dev' } do def(name, 'm *', function(a, k) return M[name](a, (is_mat(k) or is_image(k)) and k or nil) end) end
-def('min_max_loc', 'm *', function(a, k) return M.min_max_loc(a, (is_mat(k) or is_image(k)) and k or nil) end)
-def('reduce', 'm i S o', function(o, a, dim, op) return M.reduce(a, dim, code(op, { sum = 'sum', avg = 'avg', max = 'max', min = 'min', [0] = 'sum', 'avg', 'max', 'min' }, 'reduce op') or 'sum', dtype(o.dtype)) end, 'r')
+def('min_max_loc', 'm M', function(a, k) return M.min_max_loc(a, k) end)
+def('reduce', 'm i S o', function(o, a, dim, op) op = code(op, { sum = 'sum', avg = 'avg', max = 'max', min = 'min', [0] = 'sum', 'avg', 'max', 'min' }, 'reduce op') or 'sum' return M.reduce(a, dim, op, dtype(o.dtype) or op == 'avg' and select(4, K.info(a)) or nil) end, 'r')
 def('calc_hist', 'm o', function(o, a) local r = type(o.ranges) == 'table' and o.ranges or { 0, 256 } return M.calc_hist(a, tonumber(o.channel) or 0, (is_mat(o.mask) or is_image(o.mask)) and o.mask or nil, tonumber(o.hist_size) or 256, r) end)
 def('compare_hist', 'm m S', function(a, b, how) return M.compare_hist(a, b, code(how, { correl = 0, chisqr = 1, intersect = 2, bhattacharyya = 3, hellinger = 3, chisqr_alt = 4, kl_div = 5, [0] = 0, 1, 2, 3, 4, 5 }, 'histogram compare method')) end)
 def('connected_components_with_stats', 'm I', M.connected_components_with_stats) def('match_template', 'm m S', function(a, b, how) return M.match_template(a, b, code(how, { sqdiff = 0, sqdiff_normed = 1, ccorr = 2, ccorr_normed = 3, ccoeff = 4, ccoeff_normed = 5, [0] = 0, 1, 2, 3, 4, 5 }, 'template match method')) end)

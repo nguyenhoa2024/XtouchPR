@@ -10,6 +10,9 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - `ort.session`: mô tả đầu vào/ra, metadata, vùng nhớ, `run_options`, `sequence`, `map`, `optional`, tensor chuỗi và câu báo lỗi theo bản gốc.
 - Chạy một mô hình nhỏ không còn chờ theo nhịp 4 ms.
 
+### Sửa lỗi
+- `image.cv`: `bitwise_and`, `bitwise_or`, `bitwise_xor`, `bitwise_not` và `norm` dùng lại mặt nạ truyền vào (0.23 và 0.24 bỏ qua nó, bộ lọc màu của `ddddocr` vì vậy sai). `reduce(…, "avg")` trả cùng kiểu với ảnh đưa vào.
+
 ## 0.24 (build 23) — 2026-12-24
 
 ### Thêm
