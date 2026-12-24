@@ -674,7 +674,7 @@ extension ScriptUI {
 func scriptWindowsStop() { ScriptUI.stopNow(); closeOwnWindows() }
 /// End of a script, on its thread: nothing of it stays on the screen.
 @_cdecl("moc_input_ui_end")
-func moc_input_ui_end() { if EngineProcess.alone { return }; ScriptUI.endOfRun(); closeOwnWindows() }
+func moc_input_ui_end() { if EngineProcess.alone { return }; ScriptUI.endOfRun(); closeOwnWindows(); PageServer.shared.close() }
 private func closeOwnWindows() {
     DispatchQueue.main.async { ScriptForms.close("*"); ScriptWeb.closeAll(run: Int.max); ScriptOverlay.closeAll(); MocPose.shared.clear() }
 }

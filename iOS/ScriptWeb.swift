@@ -211,9 +211,10 @@ private enum WebPlaces {
 }
 private func webSource(html: String?, url: String?) -> [String: Any]? {
     if let html {
-        // Pages without an address of their own belong to the web server of this application when it runs, so that they can post to /proc_queue_push and the like.
-        let server = WebControlServer.shared
-        return server.running && !server.useTLS ? ["html": html, "base": "http://127.0.0.1:\(server.port)/"] : ["html": html]
+        // Pages without an address of their own belong to a server of this application, so that they can post to /proc_queue_push and the like.
+        var page = ["html": html]
+        page["base"] = PageServer.base()
+        return page
     }
     guard let url, let u = URL(string: url) else { return nil }
     guard u.isFileURL else { return ["url": url] }
