@@ -34,7 +34,7 @@ function builtin.text_element_at_position(...)                                  
 end
 -- The original counts how often it had to restart its helper process; there is none here.
 function builtin.get_auto_restart_call_count() return 0 end
-function builtin.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'ui_element_builtin.set_auto_restart_call_count_threshold', 'number', plain(n, 1, v)) end end
+function builtin.set_auto_restart_call_count_threshold(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'ui_element_builtin.set_auto_restart_call_count_threshold', 'number', plain(n, 1, v)) end if num(v) % 1 ~= 0 then error("bad argument #1 to 'ui_element_builtin.set_auto_restart_call_count_threshold' (number has no integer representation)", 2) end end
 function builtin.stop_service() ask('input_elements_end', {}, true) return true end
 
 -- Documented module `ui_element`: elements by description, actions carried out with touches and keys.

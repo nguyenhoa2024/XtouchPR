@@ -5,7 +5,7 @@ Theo handbook công khai (https://xxtouch.app/docs/handbook/, đọc 2026-12-22)
 | Phần | Trạng thái |
 |---|---|
 | Tensor, tiền xử lý ảnh, hậu xử lý, bộ tách từ | Chạy và kiểm trên Linux, ASan/UBSan |
-| Biên dịch, mở, suy luận mô hình | Mã CoreML/Vision đầy đủ; Linux chỉ kiểm hợp đồng bằng host giả, **chưa chạy trên máy thật** |
+| Biên dịch, mở, suy luận mô hình | Đã chạy trên iPhone (iOS 15.8) với mô hình nhỏ tự viết, so từng kết quả với bản gốc 24-12-2026; Linux kiểm hợp đồng bằng host giả |
 | `onnxruntime`: tensor và hậu xử lý | Chạy và kiểm trên Linux |
 | `onnxruntime`: `session`, `run_options`, IOBinding, `value`/`map`/`sequence`/`sparse_tensor` | Chạy với ONNX Runtime 1.24.4 trong ứng dụng ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
 
@@ -14,7 +14,8 @@ Không cần quyền riêng của Apple. Mô hình chạy trên luồng riêng: 
 ## Quy ước
 
 - Lỗi: đối số sai kiểu thì ném lỗi với đúng câu chữ của bản gốc ("bad argument #1 to 'nms' (expected MLMultiArray)"); đối số đúng kiểu nhưng kích thước hay giá trị không hợp thì trả `nil, lý_do` (đo trên bản gốc 2026-12-23).
-- Trục và chỉ số đếm từ 1; số âm đếm từ cuối. `slice(dim, start, stop)` gồm cả `stop`.
+- Trục và chỉ số đếm từ 1; không có số âm đếm từ cuối, không có `-1` trong `reshape`, kích thước phải là số nguyên (`2.0` bị từ chối), như bản gốc. `slice(dim, start, stop)` gồm cả `stop`.
+- Nơi cần tensor thì phải là tensor: bảng số bị từ chối. `tensor_from_table` cần cả `shape` và `data_type`.
 - `to_table()` trả bảng **phẳng** theo thứ tự hàng trước; kích thước lấy bằng `shape()`.
 - `coreml`: `reshape`, `transpose`, `squeeze`, `unsqueeze`, `flatten` là view dùng chung dữ liệu; `onnxruntime`: luôn là tensor mới.
 - Bộ nhớ tensor tối đa 256 MiB mỗi lần chạy, tự thu hồi khi không còn dùng.
@@ -28,9 +29,10 @@ Không cần quyền riêng của Apple. Mô hình chạy trên luồng riêng: 
 | `coreml.new_vision_request(path \| {…, image_crop_and_scale_option})` | đối tượng suy luận ảnh |
 | `req:predict(inputs[, {async, multi_array_output, uses_cpu_only}])`, `run` | bảng kết quả, truy cập bằng số thứ tự (tên xếp theo chữ cái) hoặc bằng tên |
 | `req:predict_batch(list[, opts])`, `run_batch` | mảng kết quả |
-| `req:is_done()`, `req:results([opts])` | kết quả lần chạy bất đồng bộ gần nhất; `nil, "not yet"` khi chưa xong, `nil, "unknown"` khi không có |
+| `req:is_done()`, `req:results([opts])` | kết quả lần chạy gần nhất (cả lần chạy thường); `nil, "not yet"` khi chưa xong, `nil, "unknown"` khi chưa chạy lần nào |
 | `req:input_names()`, `input_info(tên\|số)`, `input_features()`, `input_count()` và bản `output_*` | mô tả đầu vào, đầu ra |
-| `req:metadata()`, `class_labels()`, `compute_units()`, `uses_cpu_only()`, `close()` | |
+| `req:metadata()` | bảng với tên khoá của Apple: `MLModelAuthorKey`, `MLModelDescriptionKey`, `MLModelVersionStringKey`, `MLModelLicenseKey`, `MLModelCreatorDefinedKey` |
+| `req:class_labels()`, `compute_units()`, `uses_cpu_only()`, `close()` | `uses_cpu_only()` chỉ nói về tuỳ chọn cùng tên; `close()` không trả gì |
 | `vision:predict(ảnh[, opts])` | nhận dạng vật: `{x, y, w, h, confidence, name}`; phân loại: `{confidence, name}`; loại khác: như `req:predict` |
 
 ```lua
@@ -44,6 +46,10 @@ for _, r in ipairs(assert(req:predict(screen.image()))) do
   sys.log(r.name, r.confidence, r.x, r.y, r.w, r.h)
 end
 ```
+
+- Đầu vào phải đúng loại, đúng kiểu phần tử và đúng kích thước mô hình khai; không tự đổi (`input `x` multi array shape or type mismatch`). Đang chạy mà gọi tiếp: `nil, "predicting"`.
+- `vision:predict` cho mô hình tìm vật: `x`, `y`, `w`, `h` là số nguyên (bỏ phần lẻ), `confidence` là của lớp tốt nhất. Mô hình khác: chỉ danh sách, không kèm tên.
+- Ứng dụng ở nền không được dùng GPU, khi đó CoreML báo "Error in declaring network.": mô hình tự mở lại và chạy bằng CPU.
 
 Mô hình xuất không kèm NMS: tự tiền xử lý rồi giải mã.
 
@@ -92,8 +98,7 @@ sys.log(t:decode(ids), t:vocab_size())
 
 ## UNVERIFIED: tài liệu không nói rõ, XtouchPR chọn
 
-- Khung của `vision:predict`: điểm ảnh của ảnh vào, gốc trên trái. Mặc định `image_crop_and_scale_option = 2` (co giãn cả ảnh); với 0 (cắt giữa) và 1 (co vừa khung) cách Vision quy đổi khung chưa kiểm trên máy.
-- `metadata()` dùng khoá `description`, `version`, `author`, `license`, `creator_defined`.
+- Khung của `vision:predict`: điểm ảnh của ảnh vào, gốc trên trái; mặc định `image_crop_and_scale_option = 2`. Đã so với bản gốc cho 0, 1, 2 và bốn cỡ ảnh.
 - Phép có trục bỏ hẳn trục đó; `softmax`, `normalize`, `sort`, `topk` mặc định trục cuối.
 - `encode` không có `output = "table"` trả tensor `[1, độ dài]`.
 - `truncation = "only_first"` / `"only_second"` chỉ cắt đúng chuỗi đó; cắt hết mà vẫn dài hơn `max_length` thì trả `nil, lý do`.

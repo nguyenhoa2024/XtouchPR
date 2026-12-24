@@ -13,23 +13,36 @@ private struct ModelFailure: LocalizedError { let text: String; init(_ t: String
 
 private final class LoadedModel {
     let url: URL, model: MLModel, vision: VNCoreMLModel?, crop: VNImageCropAndScaleOption
+    /// True when the model may use the GPU or the neural engine.
+    let fast: Bool
     private let lock = NSLock()
     private var slow: LoadedModel?
     init(_ url: URL, units: MLComputeUnits, vision: Bool, crop: VNImageCropAndScaleOption) throws {
-        let c = MLModelConfiguration()
-        c.computeUnits = units
         self.url = url
         self.crop = crop
-        model = try MLModel(contentsOf: url, configuration: c)
-        self.vision = vision ? try VNCoreMLModel(for: model) : nil
+        func load(_ u: MLComputeUnits) throws -> (MLModel, VNCoreMLModel?) {
+            let c = MLModelConfiguration()
+            c.computeUnits = u
+            let m = try MLModel(contentsOf: url, configuration: c)
+            return (m, vision ? try VNCoreMLModel(for: m) : nil)
+        }
+        // Measured on the phone (iOS 15.8): every neural network failed here with "Error in declaring network." unless it was asked for the CPU alone.
+        // Which units compute is a wish, not a condition: without the GPU the CPU does the work.
+        do { (model, self.vision) = try load(units); fast = units != .cpuOnly }
+        catch { guard units != .cpuOnly, let m = try? load(.cpuOnly) else { throw error }; (model, self.vision) = m; fast = false }
     }
     /// Bản chỉ dùng CPU cho những lần gọi có uses_cpu_only: nạp khi cần, giữ lại dùng tiếp.
     func onCPU() throws -> LoadedModel {
+        if !fast { return self }
         lock.lock(); defer { lock.unlock() }
         if let slow { return slow }
         let made = try LoadedModel(url, units: .cpuOnly, vision: vision != nil, crop: crop)
         slow = made
         return made
+    }
+    /// Work that fails on the GPU (the system refuses it to an application in the background) is done once more on the CPU; the first reason is the one reported.
+    func attempt<T>(_ work: (LoadedModel) throws -> T) throws -> T {
+        do { return try work(self) } catch { guard fast, let cpu = try? onCPU(), let r = try? work(cpu) else { throw error }; return r }
     }
 }
 
@@ -48,7 +61,7 @@ private func units(_ name: String) throws -> MLComputeUnits {
     case "cpu_only", "cpu": return .cpuOnly
     case "cpu_and_gpu", "gpu": return .cpuAndGPU
     case "cpu_and_neural_engine", "ane", "neural_engine":
-        guard #available(iOS 16.0, *) else { throw ModelFailure("compute_units \"\(name)\" cần iOS 16") }
+        guard #available(iOS 16.0, *) else { throw ModelFailure("field `compute_units` value `\(name == "neural_engine" ? name : "cpu_and_neural_engine")` requires iOS 16+") }
         return .cpuAndNeuralEngine
     default: return .all
     }
@@ -71,7 +84,7 @@ func moc_host_ml_open(_ path: UnsafePointer<CChar>?, _ unit: UnsafePointer<CChar
     guard let path, let unit else { return 0 }
     return autoreleasepool {
         do {
-            guard let how = VNImageCropAndScaleOption(rawValue: UInt(max(0, crop))) else { throw ModelFailure("image_crop_and_scale_option không hợp lệ: \(crop)") }
+            guard let how = VNImageCropAndScaleOption(rawValue: UInt(bitPattern: Int(crop))) else { throw ModelFailure("The VNCoreMLTransform request failed") }      // any number opens, Vision refuses it when it runs
             return ModelStore.add(try LoadedModel(URL(fileURLWithPath: String(cString: path)), units: units(String(cString: unit)), vision: vision != 0, crop: how))
         } catch { report(error, err); return 0 }
     }
@@ -118,16 +131,15 @@ func moc_host_ml_info(_ id: Int64, _ json: UnsafeMutablePointer<UnsafeMutablePoi
                 if let a = f.multiArrayConstraint {
                     one["shape"] = a.shape.map(\.intValue)
                     one["data_type"] = elementCode(a.dataType).flatMap { elementNames[$0] }
+                    let c = a.shapeConstraint
+                    if c.type == .range || (c.type == .enumerated && c.enumeratedShapes.count > 1) { one["flexible"] = true }      // Core ML checks the size itself
                 }
                 return one
             }
         }
-        var meta: [String: Any] = [:]
-        for (key, name) in [(MLModelMetadataKey.description, "description"), (.versionString, "version"), (.author, "author"), (.license, "license")] {
-            if let s = d.metadata[key] as? String, !s.isEmpty { meta[name] = s }
-        }
-        if let own = d.metadata[.creatorDefinedKey] as? [String: String], !own.isEmpty { meta["creator_defined"] = own }
-        let labels = (d.classLabels ?? []).map { "\($0)" }
+        var meta: [String: Any] = [:]                                           // under Apple's own names, as the original gives them: MLModelAuthorKey, MLModelCreatorDefinedKey …
+        for (key, v) in d.metadata { if v is String || v is [String: String] { meta[key.rawValue] = v } }
+        let labels = d.classLabels ?? []
         let root: [String: Any] = ["inputs": list(d.inputDescriptionsByName), "outputs": list(d.outputDescriptionsByName), "metadata": meta, "labels": labels]
         guard let data = try? JSONSerialization.data(withJSONObject: root) else { return 1 }
         json?.pointee = strdup(String(decoding: data, as: UTF8.self))
@@ -243,7 +255,8 @@ func moc_host_ml_predict(_ id: Int64, _ cpuOnly: Int32, _ items: Int32, _ counts
             let m = cpuOnly != 0 ? try held.onCPU() : held
             if let vision = m.vision {
                 guard counts[0] == 1, let f = lists[0]?.pointee, let image = cgImage(f) else { throw ModelFailure("cần một ảnh") }
-                try recognise(image, vision, m.crop, Emitter(sink: sink, item: 0))
+                let found = try m.attempt { try observe(image, $0.vision ?? vision, m.crop) }
+                try recognise(image, found, Emitter(sink: sink, item: 0))
                 return 0
             }
             let expected = m.model.modelDescription.inputDescriptionsByName
@@ -257,9 +270,9 @@ func moc_host_ml_predict(_ id: Int64, _ cpuOnly: Int32, _ items: Int32, _ counts
                 return try MLDictionaryFeatureProvider(dictionary: made)
             }
             let results: [MLFeatureProvider]
-            if inputs.count == 1 { results = [try m.model.prediction(from: inputs[0], options: MLPredictionOptions())] }
+            if inputs.count == 1 { results = [try m.attempt { try $0.model.prediction(from: inputs[0], options: MLPredictionOptions()) }] }
             else {
-                let batch = try m.model.predictions(from: MLArrayBatchProvider(array: inputs), options: MLPredictionOptions())
+                let batch = try m.attempt { try $0.model.predictions(from: MLArrayBatchProvider(array: inputs), options: MLPredictionOptions()) }
                 results = (0..<batch.count).map { batch.features(at: $0) }
             }
             for (i, r) in results.enumerated() {
@@ -271,17 +284,21 @@ func moc_host_ml_predict(_ id: Int64, _ cpuOnly: Int32, _ items: Int32, _ counts
     }
 }
 
-/// Khung của Vision: chuẩn hoá 0…1, gốc dưới trái. Trả về điểm ảnh của ảnh vào, gốc trên trái.
-private func recognise(_ image: CGImage, _ model: VNCoreMLModel, _ crop: VNImageCropAndScaleOption, _ out: Emitter) throws {
+private func observe(_ image: CGImage, _ model: VNCoreMLModel, _ crop: VNImageCropAndScaleOption) throws -> [Any] {
     let request = VNCoreMLRequest(model: model)
     request.imageCropAndScaleOption = crop
     try VNImageRequestHandler(cgImage: image, options: [:]).perform([request])
+    return request.results ?? []
+}
+/// Khung của Vision: chuẩn hoá 0…1, gốc dưới trái. Trả về điểm ảnh của ảnh vào, gốc trên trái.
+private func recognise(_ image: CGImage, _ found: [Any], _ out: Emitter) throws {
     let w = Double(image.width), h = Double(image.height)
     var records: [[String: Any]] = [], others = false
-    for r in request.results ?? [] {
+    for r in found {
         if let o = r as? VNRecognizedObjectObservation {
             let b = o.boundingBox
-            records.append(["x": Double(b.minX) * w, "y": (1 - Double(b.maxY)) * h, "w": Double(b.width) * w, "h": Double(b.height) * h, "confidence": Double(o.confidence) * 100, "name": o.labels.first?.identifier ?? ""])
+            func cut(_ v: Double) -> Int { Int(max(-1e9, min(1e9, v.isFinite ? v : 0))) }                  // whole pixels, the rest is cut off; the confidence is that of the best class, as measured on the original
+            records.append(["x": cut(Double(b.minX) * w), "y": cut((1 - Double(b.maxY)) * h), "w": cut(Double(b.width) * w), "h": cut(Double(b.height) * h), "confidence": Double(o.labels.first?.confidence ?? o.confidence) * 100, "name": o.labels.first?.identifier ?? ""])
         } else if let c = r as? VNClassificationObservation { records.append(["confidence": Double(c.confidence) * 100, "name": c.identifier]) }
         else if let f = r as? VNCoreMLFeatureValueObservation { others = true; try out.value(f.featureName, f.featureValue) }
         else if let p = r as? VNPixelBufferObservation { others = true; try out.image(p.featureName ?? "image", p.pixelBuffer) }

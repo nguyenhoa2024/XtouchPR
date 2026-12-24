@@ -1,4 +1,6 @@
 -- Names and results of image.*, img:*, image.cv and the recognition modules that need no phone. Lines marked "observed" repeat what the original answered; the rest follows the documentation.
+do local from, new = coreml.tensor_from_table, coreml.tensor local function sizes(v) local s = {} while type(v) == 'table' do s[#s + 1] = #v v = v[1] end return s end      -- the library wants shape and data_type, as the original does; here they may be left out
+  function coreml.tensor_from_table(d, o) o = o or {} return from(d, { shape = o.shape or sizes(d), data_type = o.data_type or 'float32' }) end function coreml.tensor(o) o.data_type = o.data_type or 'float32' return new(o) end end
 local function eq(a, b, what) if a ~= b then error((what or '') .. ': ' .. tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 local function err(want, f, ...) local ok, e = pcall(f, ...) assert(not ok, 'an error was expected: ' .. want) assert(tostring(e):find(want, 1, true), tostring(e)) end
 local im = image.new(30, 20) im:replace_color(0, 0xff204060) for y = 5, 12 do for x = 8, 19 do im:set_color(x, y, 0xffffff) end end

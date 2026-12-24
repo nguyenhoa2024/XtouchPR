@@ -374,7 +374,7 @@ end
 -- ---------- accelerometer ----------
 do
   -- iOS 15 takes no sensor values from a program: measured on the same device, the calls of the original move nothing and return nothing. The same here.
-  function accelerometer.simulate(...) for i, n in ipairs { 'x', 'y', 'z' } do number('accelerometer.simulate', i, n, ...) end end
+  function accelerometer.simulate(...) for i, n in ipairs { 'x', 'y', 'z' } do number('accelerometer.simulate', i, n, ...) end local o = select(4, ...) if o ~= nil and not tonumber(o) then error(("bad argument #4(opt) to 'accelerometer.simulate' (opt.number expected, got %s)"):format(type(o)), 2) end end
   for _, n in ipairs { 'shake', 'rotate_home_on_top', 'rotate_home_on_bottom', 'rotate_home_on_left', 'rotate_home_on_right' } do accelerometer[n] = function() end end
 end
 

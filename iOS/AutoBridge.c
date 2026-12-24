@@ -5245,31 +5245,32 @@ static int l_hb_contacts(lua_State *L){
     if(moc_host_contacts_add(list,err,sizeof err)){ lua_pushboolean(L,0); lua_pushstring(L, err[0]?err:"utils.add_contacts: thất bại"); return 2; }
     lua_pushboolean(L,1); return 1;
 }
-/* utils.qr_encode(nội dung, {size, fill_color, shadow_color}): host cho ma trận ô ở tỉ lệ 1, ở đây phóng tới ĐÚNG size điểm ảnh. Nền trong suốt.
-   Bóng: bản sao lệch 1/4 ô xuống dưới bên phải (UNVERIFIED: hình dạng bóng của bản gốc). */
+/* utils.qr_encode(text, { size, fill_color, shadow_color }): the host gives the cells at scale 1 with one empty cell around them. As measured on the original: no empty border, cells of floor(size / count)
+   pixels in the middle of a clear picture; the shadow is the same shape moved right and down by round(size / 64) pixels and blurred (Gauss, sigma 2, cut at 4 pixels), under the cells. */
 static int l_hb_qr(lua_State *L){
-    const char *txt = luaL_checkstring(L,1); int size = (int)luaL_checkinteger(L,2); uint32_t fill = (uint32_t)luaL_checkinteger(L,3), shade = (uint32_t)luaL_checkinteger(L,4);
+    const char *txt = luaL_checkstring(L,1); lua_Integer want = luaL_checkinteger(L,2); uint32_t fill = (uint32_t)luaL_checkinteger(L,3), shade = (uint32_t)luaL_checkinteger(L,4);
     if(!moc_host_qr_encode){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: không khả dụng (chỉ iOS/CoreImage)"); return 2; }
     OwnBox *ob = ownbox_new(L); int w = 0, h = 0; unsigned char *m = NULL;
-    if(moc_host_qr_encode(txt,1,&w,&h,&m) || !m || w <= 0 || h != w){ free(m); lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: tạo mã QR thất bại (nội dung quá dài?)"); return 2; }
-    ob->p = m;
-    size_t n = (size_t)size * (size_t)size * 4u;
-    if(size < w){ lua_pushnil(L); lua_pushfstring(L,"utils.qr_encode: size phải >= %d với nội dung này", w); return 2; }
-    if(g_img_native_bytes + n > IMG_RUN_BUDGET){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
-    Img *im = img_new(L);
-    unsigned char *px = (unsigned char*)calloc(1,n); if(!px) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
-    im->w = im->h = size; im->rgba = px; im->accounted = n; g_img_native_bytes += n; moc_native_grew(L,n);
-    int off = shade >> 24 ? (size / w + 2) / 4 : 0;
-    unsigned char dark[2][4096]; int have = -1, under = -1; if(size > 4096) return luaL_error(L,"utils.qr_encode: size");      /* the rows of cells of this line and of the shadow, one byte a pixel */
-#define QR_ROW(to,at) for(int x=0;x<size;x++) to[x] = m[((size_t)(at)*(size_t)w + (size_t)((long long)x*w/size))*4u] < 128
-    for(int y=0;y<size;y++){
-        int cell = (int)((long long)y*w/size), low = off && y >= off ? (int)((long long)(y-off)*w/size) : -1; unsigned char *line = px + (size_t)y*(size_t)size*4u, *q = line;
-        if(cell == have && low == under && y){ memcpy(line, line - (size_t)size*4u, (size_t)size*4u); continue; }
-        if(cell != have){ QR_ROW(dark[0],cell); have = cell; }
-        if(low != under){ if(low >= 0) QR_ROW(dark[1],low); under = low; }
-        for(int x=0;x<size;x++,q+=4){ uint32_t c = dark[0][x] ? fill : low >= 0 && x >= off && dark[1][x-off] ? shade : 0; q[0] = (unsigned char)(c>>16); q[1] = (unsigned char)(c>>8); q[2] = (unsigned char)c; q[3] = (unsigned char)(c>>24); }
+    if(moc_host_qr_encode(txt,1,&w,&h,&m) || !m || w <= 2 || h != w || want < w - 2){ free(m); lua_pushnil(L); lua_pushliteral(L,"image.gen_qrcode: failed to render qr image."); return 2; }
+    ob->p = m; int n = w - 2;
+    if(want > 8192 || g_img_native_bytes + (size_t)want * (size_t)want * 4u > IMG_RUN_BUDGET){ lua_pushnil(L); lua_pushliteral(L,"utils.qr_encode: vượt ngân sách ảnh"); return 2; }
+    int size = (int)want, cell = size / n, off = (size - n * cell) / 2; size_t bytes = (size_t)size * (size_t)size * 4u;
+    Img *im = img_new(L); unsigned char *px = (unsigned char*)calloc(1,bytes); if(!px) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
+    im->w = im->h = size; im->rgba = px; im->accounted = bytes; g_img_native_bytes += bytes; moc_native_grew(L,bytes);
+#define QR_ON(x,y) ((x)>=off && (y)>=off && (x)<off+n*cell && (y)<off+n*cell && m[((size_t)(((y)-off)/cell+1)*(size_t)w+(size_t)(((x)-off)/cell+1))*4u]<128)
+    if(shade >> 24){                                                         /* across, then down */
+        int by = (size + 32) / 64; float k[5], sum = 0, *t = (float*)malloc(sizeof(float)*(size_t)size*(size_t)size); if(!t) return luaL_error(L,"utils.qr_encode: hết bộ nhớ");
+        for(int i=0;i<5;i++){ k[i] = (float)exp(-i*i/8.0); sum += i?2*k[i]:k[i]; }
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(x+i>=0 && x+i<size && QR_ON(x+i-by,y-by)) v += k[abs(i)]; t[(size_t)y*(size_t)size+(size_t)x] = v/sum; }
+        double a = (shade >> 24) / 255.0 * ((fill >> 24) / 255.0);
+        for(int y=0;y<size;y++) for(int x=0;x<size;x++){ float v = 0; for(int i=-4;i<=4;i++) if(y+i>=0 && y+i<size) v += k[abs(i)]*t[(size_t)(y+i)*(size_t)size+(size_t)x]; int q = (int)(v/sum*a*255+.5); if(q > 0){ unsigned char *p = px+((size_t)y*(size_t)size+(size_t)x)*4u; p[0]=(unsigned char)(shade>>16); p[1]=(unsigned char)(shade>>8); p[2]=(unsigned char)shade; p[3]=(unsigned char)(q>255?255:q); } }
+        free(t);
     }
-#undef QR_ROW
+    int top = (int)(fill >> 24); if(top) for(int y=off;y<off+n*cell;y++) for(int x=off;x<off+n*cell;x++) if(QR_ON(x,y)){
+        unsigned char *p = px+((size_t)y*(size_t)size+(size_t)x)*4u; const unsigned char f[3] = {(unsigned char)(fill>>16),(unsigned char)(fill>>8),(unsigned char)fill}; int under = p[3], all = top*255+under*(255-top);
+        for(int c=0;c<3;c++) p[c] = (unsigned char)((f[c]*top*255+p[c]*under*(255-top)+all/2)/all);
+        p[3] = (unsigned char)((all+127)/255); }
+#undef QR_ON
     free(ob->p); ob->p = NULL; return 1;
 }
 static int l_utils_remove_all_contacts(lua_State *L){

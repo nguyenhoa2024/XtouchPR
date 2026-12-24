@@ -92,8 +92,21 @@ local function read(im, o, bin, name, nth)
   local v, rows = recognize(one, o, quoted, engine == 'tesseract', lang or 'eng') if one ~= im then one:destroy() end return v, rows
 end
 P.ocr_read = read                                                                      -- for screen.ocr_text
-function IM.ocr_text(...) local self, o, bin = ... if not is(self) then error(("bad self to ':ocr_text' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return ocr(self, rows, bin) end
-local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return ocr(self, t, name ~= 'apple' and bin or nil) end end
+-- `async`: the original works on while the script goes on and gives an object that answers is_done() and results(). Here the work is done when the object is made, so is_done() is true from the start.
+local function request(name)
+  local held, M = setmetatable({}, { __mode = 'k' }), {} local mt = { __index = M }
+  local function live(self, fn) local r = held[self] if r then return r end error(("calling '%s' on bad self (%s)"):format(fn, r == false and 'the ' .. name .. ' has been destroyed' or name .. ' expected, got ' .. (self == nil and 'no value' or type(self))), 3) end
+  function M.is_done(self) live(self, 'is_done') return true end
+  function M.results(self) local r = live(self, 'results') return table.unpack(r, 1, r.n) end
+  function M.destroy(self) if held[self] == nil then live(self, 'destroy') end held[self] = false end
+  function M.is(v) return held[v] ~= nil end
+  return function(...) local r = N.object(mt) held[r] = table.pack(...) return r end
+end
+local ocr_request, rectangles_request = request 'apple_ocr_request_object', request 'detect_rectangles_request_object'
+local function waits(o) return type(o) == 'table' and (o.async == true or type(o.async) == 'number' and o.async ~= 0) end
+local function by_vision(self, o, bin) if waits(o) then return ocr_request(ocr(self, o, bin)) end return ocr(self, o, bin) end P.ocr_request, P.ocr_waits = ocr_request, waits      -- screen.ocr_text
+function IM.ocr_text(...) local self, o, bin = ... if not is(self) then error(("bad self to ':ocr_text' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return by_vision(self, rows, bin) end
+local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return by_vision(self, t, name ~= 'apple' and bin or nil) end end
 IM.apple_ocr, IM.tess_ocr = engine('apple'), engine('tesseract')
 if tess then
   local whom = "'image.tess_ocr.tess_ocr' (string expected, got %s)"
@@ -109,7 +122,7 @@ local function ask(what, self, options, other) local r, e = vision(what, self, o
 function IM.qr_scan(self) living(self, 1) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
 -- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0
-function IM.detect_rectangles(self, o)
+local function rectangles(self, o)
   o = type(o) == 'table' and o or {} local W, H = self:size() local function num(k, d) local v = o[k] if v == nil then return d end return tonumber(v) or bad(-1, nil, 'detect_rectangles', 'number', type(v)) end
   local x, y, u, v = num('left', 0) // 1 | 0, num('top', 0) // 1 | 0, num('right', W - 1) // 1 | 0, num('bottom', H - 1) // 1 | 0
   if x < 0 or y < 0 or u >= W or v >= H or u <= x or v <= y then error(('invalid region (left:%d, top:%d, right:%d, bottom:%d) for image size (%d, %d)'):format(x, y, u, v, W, H), 0) end
@@ -122,6 +135,7 @@ function IM.detect_rectangles(self, o)
     local l, t, u, v = math.min(a.x, b.x, c.x, d.x), math.min(a.y, b.y, c.y, d.y), math.max(a.x, b.x, c.x, d.x), math.max(a.y, b.y, c.y, d.y)
     detail[i] = { payload = { table.unpack(plain[i]) }, confidence = q.confidence + 0.0, center = { (l + u) / 2, (t + v) / 2 }, bounding_box = { l, t, u, v } }
   end return plain, detail end
+function IM.detect_rectangles(self, o) if type(o) == 'table' and o.async == true then return rectangles_request(rectangles(self, o)) end return rectangles(self, o) end
 -- -> how this picture has to be moved to lie on `other`, as Vision counts: a, b, c, d, tx, ty of the transformation (y upwards), dx, dy the same distances
 function IM.apple_register_translation(self, other) if not is(other) then bad(1, nil, 'apple_register_translation', 'image_object', type(other) == 'nil' and 'no value' or type(other)) end
   local w, h, W, H = self:size() W, H = other:size() local u, v = math.min(w, W), math.min(h, H)                                                                        -- of two sizes: the middle of both, as large as the smaller one
