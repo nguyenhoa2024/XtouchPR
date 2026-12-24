@@ -61,6 +61,8 @@ int moc_sys_host_layer(void *layer, double level);
 int moc_hid_watch_volume(void (*changed)(int usage, int down));
 /* iOS/HID.c: touches in pixels (phase 0 down, 1 move, 2 up), named keys. */
 int moc_hid_available(void);
+/* Returns when everything sent so far has left. For a process that ends right after its script: the release of a finger would end with it. */
+void moc_hid_drain(void);
 void moc_hid_touch(int phase, int finger, double x, double y);
 int moc_hid_key_known(const char *name);
 int moc_hid_key2(const char *name, int down);

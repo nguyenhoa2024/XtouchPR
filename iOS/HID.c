@@ -67,13 +67,16 @@ static void send_now(void *e) {
     nanosleep(&distance, NULL);
 }
 static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
+static dispatch_queue_t gLine; static dispatch_once_t gLineMade;
 static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
-    static dispatch_queue_t line; static dispatch_once_t once;
-    dispatch_once_f(&once, &line, make_line);
-    dispatch_async_f(line, e, send_now);
+    dispatch_once_f(&gLineMade, &gLine, make_line);
+    dispatch_async_f(gLine, e, send_now);
 }
+static void nothing(void *unused) { (void)unused; }
+void moc_hid_drain(void) { dispatch_once_f(&gLineMade, &gLine, make_line); dispatch_sync_f(gLine, NULL, nothing); }
 #else
 static void send_event(IOHIDEventRef e) { p_dispatch(gClient, e); CFRelease(e); }
+void moc_hid_drain(void) {}
 #endif
 
 int moc_hid_type(const char *utf8, int shift_ms);

@@ -46,6 +46,7 @@ enum EngineProcess {
         clock = t
         let worker = Thread {
             let code = run(file)
+            moc_hid_drain()
             fflush(nil)
             _exit(code)                                                     // no destructors: other threads may still run
         }
