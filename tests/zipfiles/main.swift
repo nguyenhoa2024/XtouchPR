@@ -24,7 +24,8 @@ check(items[2].size == 70000 && items[1].isDir && items[4].id == 4, "dung lượ
 for (f, w) in [("xau1.zip", "không an toàn"), ("xau2.zip", "không an toàn"), ("quanhieu.zip", "quá nhiều")] { check(why { _ = try ZipFiles.list(zip(f)) }.contains(w), "\(f): \(why { _ = try ZipFiles.list(zip(f)) })") }
 check((try? ZipFiles.list(zip("tuyetdoi.zip")).map(\.name)) == ["etc/x"], "đường dẫn tuyệt đối thành tương đối")
 try! Data("không phải ZIP".utf8).write(to: work.appendingPathComponent("chu.zip")); try? fm.removeItem(at: work.appendingPathComponent("lk.zip")); try! fm.createSymbolicLink(atPath: work.appendingPathComponent("lk.zip").path, withDestinationPath: "tot.zip")
-for n in ["hong.zip", "chu.zip", "không có.zip", "lk.zip", "tenlon.zip", "dongmuc.zip"] { check(why { _ = try ZipFiles.Source(root: work, [n]).zip() }.contains("Không mở được ZIP"), "không mở: \(n)") }
+check(why { _ = try ZipFiles.list(zip("dongmuc.zip")) }.contains("quá nhiều"), "dongmuc.zip") // the engine reads archives of any size; the file list keeps its limit
+for n in ["hong.zip", "chu.zip", "không có.zip", "lk.zip"] { check(why { _ = try ZipFiles.Source(root: work, [n]).zip() }.contains("Không mở được ZIP"), "không mở: \(n)") }
 check(why { _ = try ZipFiles.Source(root: work, ["..", "x.zip"]).zip() }.contains("Không mở được ZIP"), "ngoài gốc")
 for n in ["nul.zip", "dai.zip"] { check(why { _ = try ZipFiles.list(zip(n)) }.contains("tên tệp không đọc được"), "\(n): tên không biểu diễn được thì báo, không bỏ qua") }
 check((try? ZipFiles.list(zip("nguoidung.zip")).map(\.name)) == ["._ghi chú", ".DS_Store", "__MACOSX/tệp thật.txt", "con/._x"], "tệp ẩn của người dùng được giữ, chỉ bỏ phần macOS thêm")

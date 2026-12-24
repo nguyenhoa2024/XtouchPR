@@ -86,8 +86,8 @@ int main(void){
     /* 5) sys.input_text: ASCII -> gõ HID (không đụng clipboard); ngoài ASCII -> kiểm (dry) -> clipboard -> dán native;
           enter -> send_text("\n") (không nhường lượt) */
     rec[0]=0;
-    rc = moc_auto_run("assert(sys.input_text('abc')) assert(clipboard.get()=='abc') assert(sys.input_text('a\\b\\bXY')) assert(clipboard.get()=='XY')\n"
-                      "assert(sys.input_text('Xin chào', true)) assert(clipboard.get()=='Xin chào')", out, sizeof out);
+    rc = moc_auto_run("assert(not select(2,sys.input_text('abc'))) assert(clipboard.get()=='abc') assert(not select(2,sys.input_text('a\\b\\bXY'))) assert(clipboard.get()=='XY')\n"
+                      "assert(not select(2,sys.input_text('Xin chào', true))) assert(clipboard.get()=='Xin chào')", out, sizeof out);
     CHECK(rc==0, out);
     CHECK(strcmp(rec,"PASTE 1\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \b\b\nPASTE 0\nPASTE 1\nPASTE 0\nTXT \n\n")==0, "input_text dán qua bộ nhớ tạm, \\b = xoá lùi");
     /* R6-04: phím cần gõ (kể cả RETURN của enter) đang được script giữ -> từ chối TRƯỚC khi gửi / đổi clipboard */
@@ -95,8 +95,8 @@ int main(void){
     rc = moc_auto_run("clipboard.set('giữ') assert(key.down('RETURN'))\n"
                       "local ok,e=sys.input_text('abc', true) assert(ok==nil and e:find('đang giữ phím RETURN',1,true), tostring(e))\n"
                       "ok,e=sys.input_text('đ', true) assert(ok==nil and e:find('RETURN',1,true)) assert(clipboard.get()=='giữ')\n"
-                      "assert(sys.input_text('abc')) assert(key.up('RETURN'))\n"
-                      "assert(key.down('a')) assert(key.send_text('at')) assert(key.up(7,4))", out, sizeof out);
+                      "assert(not select(2,sys.input_text('abc'))) assert(key.up('RETURN'))\n"
+                      "assert(key.down('a')) assert(not select(2,key.send_text('at'))) assert(key.up(7,4))", out, sizeof out);
     CHECK(rc==0, out);
     CHECK(strcmp(rec,"K #7:40 1\nPASTE 1\nPASTE 0\nK #7:40 0\nK #7:4 1\nK #7:4 1\nK #7:4 0\nK #7:23 1\nK #7:23 0\nK #7:4 0\n")==0, "RETURN held: nothing sent; send_text does not look at held keys, like the original");
     /* R5-04: đang giữ Cmd/Shift hoặc V -> từ chối TRƯỚC khi đổi clipboard; không gửi/nhả phím của script */

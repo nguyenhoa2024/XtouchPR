@@ -5706,7 +5706,7 @@ static const char *PRELUDE =
  "  while true do local x,y=find_rgb(r,g,b,tol) if x then return x,y end\n"
  "    if sys.tick()-t0>=timeout then return nil end sys.msleep(50) end end\n"
  "function screen.tap_color(r,g,b,tol) local x,y=find_rgb(r,g,b,tol)\n"
- "  if x then local ok,e=touch.tap(x,y) if not ok then return nil,e end return true,x,y end return false end\n"
+ "  if x then local _,e=touch.tap(x,y) if e then return nil,e end return true,x,y end return false end\n"
  "screen.is_kept, screen.is_color, screen.current_init_orien = screen.is_keeped, screen.is_colors, screen.orientation\n"
  /* clear.pasteboard: tương đương CHÍNH THỨC của bản gốc (xoá pasteboard chung), hợp sandbox iOS,
     dùng UIPasteboard.general.items=[] qua clipboard.clear. KHÔNG phải PLATFORM-UNSUPPORTED. */

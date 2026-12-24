@@ -120,7 +120,7 @@ int main(void){
         "  assert(screen.init(9)==3 and screen.init(-1)==3 and screen.init(0)==0 and not screen.is_kept() and screen.is_window_surface_fallback()==false)\n"
         "  local s,w,h,row=screen.surfbytes() assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
         "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and screen.is_colors(c[1]) and #screen.compile({})==0)\n"
-        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==8 and y==4) assert(screen.image(8,2,11,5):width()==2 or true) screen.set_scale(1) assert(screen.get_color(4,1)==0x112233) end\n"
+        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==8 and y==4) assert(screen.image(8,2,11,5):width()==2 or true) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
         "assert(screen.get_color(0,0)~=k1)\n"
         /* find_color gốc: đa điểm (toạ độ tuyệt đối, điểm đầu là gốc) */
         "local x,y=screen.find_color({{4,1,0x112233},{5,1,0x445566},{4,2,0x778899}},100)\n"
@@ -276,7 +276,7 @@ int main(void){
         /* touch chữ ký gốc (finger,x,y) */
         "assert(touch.down(3,10,20)==3 and touch.move(3,11,21)==3 and touch.up(3)==3)\n"
         /* dạng cũ (x,y) -> ngón 1 */
-        "assert(touch.tap(5,6)==true)\n"
+        "assert(select('#',touch.tap(5,6))==1 and touch.tap(5,6)==nil)\n"
         /* ngón lớn (WHEEL_FINGER=29) */
         "assert(touch.down(29,1,1) and touch.up(29,1,1))\n"
         /* mã ngón ngoài 0..31 -> lỗi (không gộp modulo vào ngón khác) */
@@ -286,7 +286,7 @@ int main(void){
         "assert(not pcall(screen.is_colors,{{1,1}}) and not pcall(screen.is_colors,{{1,1,'x'}}))\n"
         /* R2-05: touch.on không cướp ngón đang giữ bởi touch.down(finger,...); tap dạng cũ không cướp ngón của object */
         "do assert(touch.down(1,100,100)) local o=touch.on(300,300) assert(o._id==2, 'tránh ngón 1 đang giữ: '..o._id)\n"
-        "  assert(touch.tap(7,7)) assert(o:move(301,301)==o) o:off() assert(touch.up(1)) end\n"
+        "  assert(not select(2,touch.tap(7,7))) assert(o:move(301,301)==o) o:off() assert(touch.up(1)) end\n"
         /* R2-08: giữ quá 16 phím -> từ chối TRƯỚC khi gửi; giữ lại cùng phím không tốn chỗ */
         "do for i=1,16 do assert(key.down(7,3+i)) end assert(key.down(7,4), 'cùng phím không tốn chỗ')\n"
         "  local ok,e=key.down(7,225) assert(ok==nil and e:find('tối đa',1,true))\n"
@@ -372,8 +372,8 @@ int main(void){
 
     /* R3-02: tap/swipe giữ ngón riêng suốt cử chỉ — timer chạy tap khác trong lúc ngủ không làm lệch ngón */
     rec[0] = 0;
-    rc = moc_auto_run("timer.after(0, function() assert(touch.tap(300,300,10)) end) assert(touch.tap(100,100,100))\n"
-                      "timer.after(0, function() assert(touch.tap(7,7,1)) end) assert(touch.swipe(0,0,20,0,40,2))", out, sizeof out);
+    rc = moc_auto_run("timer.after(0, function() assert(not select(2,touch.tap(300,300,10))) end) assert(not select(2,touch.tap(100,100,100)))\n"
+                      "timer.after(0, function() assert(not select(2,touch.tap(7,7,1))) end) assert(touch.swipe(0,0,20,0,40,2))", out, sizeof out);
     if(rc || strcmp(rec,"T0 f1 100,100\nT0 f2 300,300\nT2 f2 300,300\nT2 f1 100,100\n"
                         "T0 f1 0,0\nT1 f1 10,0\nT0 f2 7,7\nT2 f2 7,7\nT1 f1 20,0\nT2 f1 20,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (gesture finger)"); return 1; }
