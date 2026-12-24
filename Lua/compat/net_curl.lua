@@ -51,13 +51,10 @@ end
 local function asked(callback, i)
   local ok, stop = pcall(callback, i) if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('ftp: ' .. tostring(stop)) end return ok and stop == true
 end
-local function report(callback, chunk, info)
-  local last, began, step, looked = 0, sys.mtime(), math.max(math.floor(chunk or 1), 1), sys.mtime()
+local function report(callback, info)
+  local last, began, looked = 0, sys.mtime(), sys.mtime()
   return function(count, over)
-    if not callback or not chunk and over then return end
-    if chunk then if count // step <= last then return end last = count // step
-    else local t = sys.mtime() if t - looked < 10 or count == last then return end last, looked = count, t end
-    return asked(callback, info(count, began)) and not over                                          -- too late after the last byte
+    if not callback or over then return end local t = sys.mtime() if t - looked < 10 or count == last then return end last, looked = count, t return asked(callback, info(count, began))
   end
 end
 local function speed(count, began) return math.floor(count / math.max(sys.mtime() - began, 1) * 1000) end
@@ -68,8 +65,9 @@ function M.download(url, path, seconds, resume, callback, chunk)
   local count, began, failed, stopped = 0, sys.mtime(), nil, nil
   local function info(n, from) return { resource_size = total, start_pos = start, size_download = n, speed_download = speed(n, from) } end
   if start == total and start > 0 then return true, info(0, began) end
-  local tell = report(callback, chunk, info)
-  local ok, _, words = run(base(url, seconds, { resume_from = start > 0 and start or nil, writefunction = function(s) local good, w = out:write(s) if not good then failed = w return false end count = count + #s return true end }),
+  local tell, step = report(not chunk and callback or nil, info), callback and chunk and math.max(math.floor(chunk), 1)
+  local ok, _, words = run(base(url, seconds, { resume_from = start > 0 and start or nil, writefunction = function(s) local good, w = out:write(s) if not good then failed = w return false end local before = count count = count + #s
+    if step and count // step > before // step and asked(callback, info(count, began)) then stopped = true return false end return true end }),
     function(n) if tell(count, n == 0) then stopped = true return false end end)
   if stopped then return false, 'Failed writing received data to disk/application' end if not ok then return false, words end return true, info(count, began)
 end
@@ -81,7 +79,7 @@ function M.upload(path, url, seconds, resume, callback, chunk)
   local count, began, stopped = 0, sys.mtime(), nil
   local function info(n, from) return { resource_size = total, start_pos = start, size_upload = n, speed_upload = speed(n, from) } end
   if start == total and start > 0 then return true, info(0, began) end
-  local tell, step = report(not chunk and callback or nil, nil, info), callback and chunk and math.max(math.floor(chunk), 1)
+  local tell, step = report(not chunk and callback or nil, info), callback and chunk and math.max(math.floor(chunk), 1)
   local function piece(n)                                                                            -- with a size: called in front of every piece, with the bytes before it
     if stopped then return '' end if step then if count % step == 0 and asked(callback, info(count, began)) then stopped = true return '' end n = math.min(n, step - count % step) end
     local s = src:read(n) or '' count = count + #s return s

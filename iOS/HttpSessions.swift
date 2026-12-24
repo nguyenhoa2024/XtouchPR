@@ -97,6 +97,13 @@ final class HttpPool: @unchecked Sendable {
         c.timeoutIntervalForResource = Double(Int32.max)                    // each request has its own limits
         return c
     }
+    /// Streams of scripts (http.*_stream, http.sse): they neither send nor keep the shared cookies, as in the original.
+    static let plain = HttpPool {
+        let c = URLSessionConfiguration.default
+        c.urlCache = nil; c.httpCookieStorage = nil; c.httpShouldSetCookies = false; c.httpCookieAcceptPolicy = .never
+        c.timeoutIntervalForResource = Double(Int32.max)
+        return c
+    }
     private static let most = 8
     private(set) var made = 0                                               // for the tests, under lock
     private let lock = NSLock()
@@ -123,4 +130,4 @@ final class HttpPool: @unchecked Sendable {
 
 /// A script has ended. One session stays: a script that is started every minute must not make one every minute.
 @_cdecl("moc_host_net_end")
-func moc_host_net_end() { HttpPool.standard.rest(1) }
+func moc_host_net_end() { HttpPool.standard.rest(1); HttpPool.plain.rest(0) }

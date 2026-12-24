@@ -34,7 +34,7 @@ final class NetStream: HttpReceiver, @unchecked Sendable {
     private var finished = false, paused = false, headersTaken = false, received: Int64 = 0
 
     init(_ request: URLRequest, _ store: NetSession?) {
-        let s = (store?.pool ?? .standard).take()
+        let s = (store?.pool ?? .plain).take()
         session = s
         s.start(request, self)
     }
@@ -112,7 +112,6 @@ func moc_host_net_open(_ specC: UnsafePointer<CChar>?, _ body: UnsafeRawPointer?
     for (k, v) in spec["headers"] as? [String: Any] ?? [:] { q.setValue("\(v)", forHTTPHeaderField: k) }
     if let body, n > 0 { q.httpBody = Data(bytes: body, count: n) } else if spec["body"] as? Bool == true { q.httpBody = Data() }
     let store = session.map { Unmanaged<NetSession>.fromOpaque($0).takeUnretainedValue() }
-    if store == nil { q.httpShouldHandleCookies = false }                    // streams neither send nor keep the shared cookies, as in the original
     return Unmanaged.passRetained(NetStream(q, store)).toOpaque()
 }
 /// Result bits: 1 = response known, 2 = finished and everything taken. *headers is set once. The caller frees *headers, *data and *err.
