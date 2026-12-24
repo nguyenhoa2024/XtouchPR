@@ -777,7 +777,10 @@ static const char *called_as(lua_State *L, const char *fn){
     if(!ours && lua_getstack(L,0,&me) && lua_getinfo(L,"n",&me) && me.name && *me.namewhat) return lua_pushfstring(L,"%s '%s'",me.namewhat,me.name);
     const char *dot=strrchr(fn,'.'); return lua_pushfstring(L,"%s '%s'",dot?"field":"global",dot?dot+1:fn);
 }
-static int arg_fail(lua_State *L, int i, const char *arg, const char *fn, const char *want){ return luaL_error(L,"bad argument #%d(%s) to %s (%s expected, got %s)",i,arg,called_as(L,fn),want,arg_kind(L,i)); }
+static int arg_fail(lua_State *L, int i, const char *arg, const char *fn, const char *want){
+    const char *got = arg_kind(L,i), *name = called_as(L,fn);             /* in this order: the name stays on the stack and would be the missing argument */
+    return luaL_error(L,"bad argument #%d(%s) to %s (%s expected, got %s)",i,arg,name,want,got);
+}
 static double arg_number(lua_State *L, int i, const char *arg, const char *fn, const char *want){ int ok; double v = lua_tonumberx(L,i,&ok); if(!ok) arg_fail(L,i,arg,fn,want); return v; }
 /* Phiên màn hình — logic C thuần (không cần quyền): hướng toạ độ + giữ khung. */
 static int set_orien(lua_State *L, lua_Integer o){

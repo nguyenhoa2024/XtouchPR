@@ -421,6 +421,13 @@ cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iO
 mkdir -p "$dir/hb"
 bash tests/compat_embed.sh check
 "$dir/handbook" "$dir/hb" tests/handbook/*.lua tests/compat/*.lua | tail -1 | grep -q "HANDBOOK OK"
+
+# 3y1c) The same with clang, the compiler of the app: it works out the arguments of a call from left to right, gcc from right to left (a wrong word in error messages was seen on the phone only).
+if command -v clang >/dev/null; then
+  clang -w -std=c11 -O1 -I Lua -I iOS tests/handbook.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -ldl -o "$dir/handbook-clang"; mkdir -p "$dir/hbc"
+  "$dir/handbook-clang" "$dir/hbc" tests/handbook/*.lua tests/compat/*.lua | tail -1 | grep -q "HANDBOOK OK"
+  echo "PASS: handbook and compat suites with clang"
+else echo "SKIP: clang (engine built with the compiler of Apple systems)"; fi
 python3 -I tests/gen_lua_embed.py Lua/handbook/handbook.lua MOC_HANDBOOK_LUA moc_load_handbook "tự viết theo handbook công khai, docs/HANDBOOK-PARITY.md" load | cmp -s - Lua/handbook/handbook_embed.c \
   || { echo "FAIL: Lua/handbook/handbook_embed.c không khớp Lua/handbook/handbook.lua — sinh lại bằng tests/gen_lua_embed.py"; exit 1; }
 python3 -I tests/gen_lua_embed.py Lua/handbook/coreml.lua MOC_COREML_LUA moc_load_coreml "tự viết theo handbook công khai, docs/COREML.md" load | cmp -s - Lua/handbook/coreml_embed.c \

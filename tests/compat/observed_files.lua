@@ -69,4 +69,8 @@ do -- opened for appending: reading begins at the end
   eq(file.touch(P, nil, 7), true) eq(lfs.attributes(P, 'access'), 0) eq(lfs.attributes(P, 'modification'), 7) eq(file.path.normalize('~/x'), '/var/root/x') eq(err(os.setenv, 'A'), "bad argument #2 to 'os.setenv' (string expected, got no value)")
   eq(err(plist.write, P), "bad argument #2(table) to 'plist.write' (table expected, got no value)") eq((plist.write(R .. 'nd/p', {})), false)
 end
+do -- a missing argument is "no value", also when the message is put together in C
+  for _, c in ipairs { { screen.init, '#1(orien) to \'screen.init\' (number' }, { screen.get_color, '#1(x) to \'screen.get_color\' (number' }, { screen.is_colors, '#1(colors) to \'screen.is_colors\' (table' }, { screen.find_color, '#1(color) to \'screen.find_color\' (integer.table' }, { image.new, '#1(width) to \'image.new\' (number' } } do eq(err(c[1]), 'bad argument ' .. c[2] .. ' expected, got no value)') end
+  eq(err(image.new, 5), "bad argument #2(height) to 'image.new' (number expected, got no value)") eq(err(screen.get_color, 1, 'x'), "bad argument #2(y) to 'screen.get_color' (number expected, got string)")
+end
 file.remove(R) eq(file.exists(R), false) sys.log('files as the original changes them')
