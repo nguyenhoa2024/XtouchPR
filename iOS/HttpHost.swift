@@ -66,6 +66,8 @@ private final class HttpCollector: HttpReceiver, @unchecked Sendable {
     var response: URLResponse?
     var failure: Error?
     var overflow = false
+    var asked = true                          // false: no connection, or an answer had begun (only known on Apple systems)
+    func unanswered(_ yes: Bool) { asked = yes }
     var completedAt: DispatchTime?            // mốc đơn điệu ngay lúc delegate báo xong
     let sem = DispatchSemaphore(value: 0)
     init(cap: Int) { self.cap = cap }
@@ -232,9 +234,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
             break
         }
         if offset >= 0 && collector.connected.wait(timeout: .now()) == .success { deadline = .distantFuture }
-        if waitUntil == deadline {                                          // the system's own limit may come just after ours: then it was an answer that never began
-            timedOut = true
-            if collector.sem.wait(timeout: .now() + .milliseconds(30)) == .success { consumed = true } else { session.cancel() }
+        if waitUntil == deadline {
+            timedOut = true; session.cancel()
+            consumed = collector.sem.wait(timeout: .now() + .milliseconds(300)) == .success                 // then `asked` is known
             break
         }
         if (notify?(context, 0, nil, 0, 0, 0, 0) ?? moc_host_should_stop()) != 0 {
@@ -248,9 +250,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         errOut?.pointee = cdup("http: đã dừng theo yêu cầu")
         return 1
     }
-    if !timedOut, collector.response != nil, (collector.failure as NSError?)?.code == NSURLErrorTimedOut { timedOut = true }      // the system's timer may win the race
+    if !timedOut, (collector.failure as NSError?)?.code == NSURLErrorTimedOut { timedOut = true }      // the system's timer may win the race
     if timedOut {
-        errOut?.pointee = cdup(consumed && collector.response == nil && (collector.failure as NSError?)?.code == NSURLErrorTimedOut ? "http: The request timed out. [-1001]" : "http: hết thời gian chờ (\(Int(total))s)")   // no answer at all: the system's own error
+        errOut?.pointee = cdup(collector.response == nil && collector.asked ? "http: The request timed out. [-1001]" : "http: hết thời gian chờ (\(Int(total))s)")   // no answer at all: the system's own error
         return 1
     }
     if collector.refused != 0 {
