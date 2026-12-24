@@ -96,11 +96,11 @@ static int k_circle(lua_State *L){                                          /* (
     if(t>1) dr_ring(&p,x,y,r,t); else dr_circle(&p,x,y,r,t<0);
     lua_settop(L,1); return 1;
 }
-static int k_fill_polys(lua_State *L){                                      /* (mat, { points, … }, colour): even-odd over all, borders included */
+static int k_fill_polys(lua_State *L){                                      /* (mat, { points, … }, colour): even-odd over all, borders included. Ends of rows are rounded, as in OpenCV 3.4 (the 4.x library cuts them) */
     Mat *m=mat(L,1); luaL_checktype(L,2,LUA_TTABLE); double c[64]; list_arg(L,3,c,m->ch,0); Pen p={m,c}; int polys=(int)lua_rawlen(L,2); size_t total=0, k=0; for(int i=1;i<=polys;i++){ lua_rawgeti(L,2,i); total+=lua_rawlen(L,-1)/2; lua_pop(L,1); } if(total>4000000) return luaL_error(L,"image.cv: too many points");
     DEdge *e=(DEdge*)lua_newuserdatauv(L,sizeof *e*(total+1),0); int64_t *x=(int64_t*)lua_newuserdatauv(L,sizeof *x*(total+1),0); int base=lua_gettop(L), low=INT_MIN;
     for(int i=1;i<=polys;i++){ int n; lua_rawgeti(L,2,i); DPt *v=dr_points(L,lua_gettop(L),&n); for(int j=0,h=n-1;j<n;h=j++){ dr_line(&p,v[h],v[j]); if(v[h].y==v[j].y) continue; DPt a=v[h].y<v[j].y?v[h]:v[j]; e[k].y0=(int)a.y; e[k].y1=(int)(v[h].y<v[j].y?v[j].y:v[h].y); e[k].x=a.x*DR_ONE; e[k].dx=(v[j].x-v[h].x)*DR_ONE/(v[j].y-v[h].y); if(e[k].y1>low) low=e[k].y1; k++; } lua_settop(L,base); }
     qsort(e,k,sizeof *e,dr_by_row); if(k && low>m->rows) low=m->rows;
-    size_t from=0; for(int y=k?(e[0].y0<0?0:e[0].y0):0;k && y<low;y++){ check_stop(L,y); size_t n=0; while(from<k && e[from].y1<=y) from++; for(size_t i=from;i<k && e[i].y0<=y;i++) if(e[i].y1>y) x[n++]=e[i].x+e[i].dx*(y-e[i].y0); qsort(x,n,sizeof *x,dr_by_x); for(size_t i=0;i+1<n;i+=2) dr_row(&p,y,(x[i]+DR_ONE-1)>>16,x[i+1]>>16); }
+    size_t from=0; for(int y=k?(e[0].y0<0?0:e[0].y0):0;k && y<low;y++){ check_stop(L,y); size_t n=0; while(from<k && e[from].y1<=y) from++; for(size_t i=from;i<k && e[i].y0<=y;i++) if(e[i].y1>y) x[n++]=e[i].x+e[i].dx*(y-e[i].y0); qsort(x,n,sizeof *x,dr_by_x); for(size_t i=0;i+1<n;i+=2) dr_row(&p,y,(x[i]+DR_ONE/2)>>16,(x[i+1]+DR_ONE/2)>>16); }
     lua_settop(L,1); return 1;
 }

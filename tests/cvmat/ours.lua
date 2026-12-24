@@ -1,5 +1,5 @@
 -- One line per case: name, tab, numbers. real.cpp prints the same cases with OpenCV; compare.py puts them side by side.
-local cv = require('image.cv')
+local cv = require('image.cv')                                            -- built with MOC_CV_PLAIN: the engine's own table, which takes OpenCV's arguments
 local seed = 7 local function rnd(n) seed = (seed * 1103515245 + 12345) & 0x7fffffff return (seed >> 8) % n end
 local function out(name, ...) local o = {} for _, v in ipairs { ... } do if cv.is(v) then v = v:to_table() end if type(v) == 'table' then for _, x in ipairs(v) do if type(x) == 'table' then o[#o + 1] = x.x o[#o + 1] = x.y else o[#o + 1] = x end end else o[#o + 1] = v end end for i, x in ipairs(o) do o[i] = ('%.6g'):format(x) end sys.log(name .. '\t' .. table.concat(o, ' ')) end
 local pic = image.new(24, 18) for y = 0, 17 do for x = 0, 23 do pic:set_color(x, y, ((x * 9 + rnd(40)) & 255) << 16 | ((y * 12 + rnd(40)) & 255) << 8 | rnd(256)) end end

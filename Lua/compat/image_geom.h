@@ -241,15 +241,19 @@ static int k_approx(lua_State *L){                                          /* a
     lua_createtable(L,m,0); for(int i=0;i<m;i++){ lua_pushinteger(L,d[i].i); lua_rawseti(L,-2,i+1); } return 1;
 }
 static const char *const MOMENT[]={"m00","m10","m01","m20","m11","m02","m30","m21","m12","m03","mu20","mu11","mu02","mu30","mu21","mu12","mu03","nu20","nu11","nu02","nu30","nu21","nu12","nu03"};
-static int k_moments(lua_State *L){                                         /* moments of an outline */
-    luaL_checktype(L,1,LUA_TTABLE); int n=(int)lua_rawlen(L,1)/2; double a[10]={0}, m[24]={0}, x0=0, y0=0;
+static int k_moments(lua_State *L){                                         /* moments of an outline { x1, y1, … } or of the values of a matrix */
+    int n=0; double a[10]={0}, m[24]={0}, x0=0, y0=0; static const double F[]={0.5,1./6,1./6,1./12,1./24,1./12,1./20,1./60,1./60,1./20};
+    if(lua_isuserdata(L,1)){ Mat *g=mat(L,1); if(g->ch!=1) return luaL_error(L,"image.cv.moments: one channel expected"); double *v=room(L,(size_t)g->cols);
+        for(int y=0;y<g->rows;y++){ check_stop(L,y); get_row(g,y,v); double r[4]={0}, Y=y; for(int x=0;x<g->cols;x++){ double z=v[x], X=x; r[0]+=z; r[1]+=z*X; r[2]+=z*X*X; r[3]+=z*X*X*X; } a[0]+=r[0]; a[1]+=r[1]; a[2]+=r[0]*Y; a[3]+=r[2]; a[4]+=r[1]*Y; a[5]+=r[0]*Y*Y; a[6]+=r[3]; a[7]+=r[2]*Y; a[8]+=r[1]*Y*Y; a[9]+=r[0]*Y*Y*Y; }
+        for(int i=0;i<10;i++) a[i]/=F[i];
+    } else { luaL_checktype(L,1,LUA_TTABLE); n=(int)lua_rawlen(L,1)/2; }
     for(int i=-1;i<n;i++){
         int k=i<0?n-1:i; if(k<0) break; lua_rawgeti(L,1,2*k+1); lua_rawgeti(L,1,2*k+2); double x=lua_tonumber(L,-2), y=lua_tonumber(L,-1); lua_pop(L,2);
         if(i>=0){ double x2=x*x, y2=y*y, u2=x0*x0, v2=y0*y0, s=x0*y-x*y0, u=x0+x, v=y0+y; a[0]+=s; a[1]+=s*u; a[2]+=s*v; a[3]+=s*(x0*u+x2); a[4]+=s*(x0*(v+y0)+x*(v+y)); a[5]+=s*(y0*v+y2); a[6]+=s*u*(u2+x2); a[9]+=s*v*(v2+y2); a[7]+=s*(u2*(3*y0+y)+2*x*x0*v+x2*(y0+3*y)); a[8]+=s*(v2*(3*x0+x)+2*y*y0*u+y2*(x0+3*x)); }
         x0=x; y0=y;
     }
     if(fabs(a[0])>FLT_EPSILON){
-        static const double F[]={0.5,1./6,1./6,1./12,1./24,1./12,1./20,1./60,1./60,1./20}; double cx=0, cy=0, inv=0, *u=m+10, *v=m+17; for(int i=0;i<10;i++) m[i]=a[i]*(a[0]>0?F[i]:-F[i]);
+        double cx=0, cy=0, inv=0, *u=m+10, *v=m+17; for(int i=0;i<10;i++) m[i]=a[i]*(a[0]>0?F[i]:-F[i]);
         if(fabs(m[0])>DBL_EPSILON){ inv=1./m[0]; cx=m[1]*inv; cy=m[2]*inv; } double p=m[3]-m[1]*cx, q=m[4]-m[1]*cy, r=m[5]-m[2]*cy; u[0]=p; u[1]=q; u[2]=r; u[3]=m[6]-cx*(3*p+cx*m[1]); q+=q; u[4]=m[7]-cx*(q+cx*m[2])-cy*p; u[5]=m[8]-cy*(q+cy*m[1])-cx*r; u[6]=m[9]-cy*(3*r+cy*m[2]);
         double s=sqrt(fabs(inv)), s2=inv*inv, s3=s2*s; for(int i=0;i<7;i++) v[i]=u[i]*(i<3?s2:s3);
     }

@@ -9,6 +9,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* Test programs without iOS/MatrixDict.c link as well. */
 extern __typeof__(md_dict_new) md_dict_new __attribute__((weak));
@@ -27,10 +28,10 @@ static int l_two_color(lua_State *L){
 /* (data, width, height, bytes per row): rows of B, G, R, A bytes as screen.surfbytes() returns them. */
 static int l_load_pixels(lua_State *L){
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); double W=luaL_checknumber(L,2), H=luaL_checknumber(L,3), R=luaL_checknumber(L,4);
-    if(!(W>=1 && H>=1 && W<=65535 && H<=65535 && R>=W*4 && R<=1e9 && (H-1)*R+W*4<=(double)n)){ lua_pushnil(L); lua_pushliteral(L,"image.load_pixels_data: invalid size."); return 2; }
+    if(!(W>=1 && H>=1 && W<=65535 && H<=65535 && R>=W*4 && R<=1e9 && (H-1)*R+W*4<=(double)n)){ lua_pushnil(L); lua_pushliteral(L,"invalid data"); return 2; } clock_t from=clock();
     int w=(int)W, h=(int)H; size_t row=(size_t)R; unsigned char *d=moc_img_create(L,w,h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
     for(int y=0;y<h;y++) for(int x=0;x<w;x++){ const unsigned char *q=s+(size_t)y*row+4*(size_t)x; unsigned char *p=d+4*((size_t)y*(size_t)w+(size_t)x); p[0]=q[2]; p[1]=q[1]; p[2]=q[0]; p[3]=q[3]; }
-    moc_img_unmultiply(d,w,h); return 1;
+    moc_img_unmultiply(d,w,h); lua_pushnumber(L,(double)(clock()-from)/CLOCKS_PER_SEC); return 2;                  /* the second result: the seconds that it took */
 }
 /* (image) -> B, G, R, A rows padded to 64 bytes, width, height, bytes per row: what the screen surface holds. */
 static int l_surface(lua_State *L){
@@ -60,7 +61,7 @@ static int l_load_matrix(lua_State *L){                                     /* w
     size_t n; const char *s=luaL_checklstring(L,1,&n); Glyph *g=(Glyph*)lua_newuserdatauv(L,sizeof *g,0); g->d=NULL; g->line=NULL;
     lua_createtable(L,0,1); lua_pushcfunction(L,glyph_gc); lua_setfield(L,-2,"__gc"); lua_setmetatable(L,-2);
     char err[200]=""; int w=0, h=0; size_t wl; if(md_dict_new) g->d=md_dict_new(); if(!g->d) return luaL_error(L,"image.load_matrix: hết bộ nhớ");
-    if(md_dict_add_line(g->d,s,n,err,sizeof err)!=1){ lua_pushnil(L); lua_pushfstring(L,"image.load_matrix: %s",err[0]?err:"dữ liệu không hợp lệ"); return 2; }
+    if(md_dict_add_line(g->d,s,n,err,sizeof err)!=1){ lua_pushnil(L); lua_pushliteral(L,"image.load_matrix: invalid matrix string."); return 2; }
     md_dict_glyph(g->d,0,&wl,&w,&h); size_t need=md_dict_line(g->d,0,NULL,0); g->line=(char*)malloc(need+1); if(!g->line) return luaL_error(L,"image.load_matrix: hết bộ nhớ");
     md_dict_line(g->d,0,g->line,need+1); unsigned char *d=moc_img_create(L,w,h); if(!d) return luaL_error(L,"image: hết bộ nhớ hoặc vượt ngân sách ảnh");
     const char *p=g->line; int k=0, v=0;
@@ -139,6 +140,7 @@ static int l_resize(lua_State *L){
     Img *im=moc_img_live(L,1); const char *who=luaL_optstring(L,4,"resize"); lua_Integer size[2];
     for(int k=0;k<2;k++){                                                    /* called from Lua methods: the message names the method and its own argument */
         int ok; double v=lua_tonumberx(L,k+2,&ok); if(!ok){ luaL_where(L,2); lua_pushfstring(L,"bad argument #%d to '%s' (number expected, got %s)",k+1,who,lua_isnil(L,k+2)?"no value":luaL_typename(L,k+2)); lua_concat(L,2); return lua_error(L); }
+        if(v!=floor(v)){ luaL_where(L,2); lua_pushfstring(L,"bad argument #%d to '%s' (number has no integer representation)",k+1,who); lua_concat(L,2); return lua_error(L); }
         size[k]=v>-1e9 && v<1e9?(lua_Integer)v:0;
     }
     lua_Integer w=size[0], h=size[1];
@@ -247,6 +249,9 @@ extern int moc_image_cv_kernels(lua_State *L);                               /* 
 extern int moc_load_compat_image_cv(lua_State *L);
 static int l_load_cv(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_cv_kernels(L); lua_setfield(L,1,"K");
+#ifdef MOC_CV_PLAIN
+    lua_pushboolean(L,1); lua_setfield(L,1,"plain");                       /* tests/cvmat: OpenCV's arguments */
+#endif
     if(moc_load_compat_image_cv(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }

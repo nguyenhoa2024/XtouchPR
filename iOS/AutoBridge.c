@@ -930,6 +930,10 @@ static int color_alg(lua_State *L,int i){ int v=color_num(L,i,"csim_algorithm",0
 /* Error for point k (table at index j, colour at its field 3). */
 static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
     char xy[2][32]; for(int i=0;i<2;i++){ lua_rawgeti(L,j,i+1); snprintf(xy[i],sizeof xy[i],"%s",luaL_tolstring(L,-1,NULL)); lua_pop(L,2); }
+    for(int i=0;i<2 && fixed;i++){ lua_rawgeti(L,j,i+1); int none=lua_isnil(L,-1); lua_pop(L,1); if(!none) continue;                      /* the first field that is missing is the one named */
+        if(i) lua_pushfstring(L,"index [%d] type error, table as {x:integer, *y:integer*, color:integer[, color_sim:integer]} expected got {%s, *y:nil*, color:?[, color_sim:?]}",k,xy[0]);
+        else lua_pushfstring(L,"index [%d] type error, table as {*x:integer*, y:integer, color:integer[, color_sim:integer]} expected got {*x:nil*, y:?, color:?[, color_sim:?]}",k);
+        return luaL_argerror(L,a,lua_tostring(L,-1)); }
     lua_rawgeti(L,j,3); if(offsets && lua_istable(L,-1)) lua_rawgeti(L,-1,1);
     const char *kind=arg_kind(L,-1);
     if(offsets) lua_pushfstring(L,"index [%d] type error, expected table as {x:integer, y:integer, {*color:integer*[, color_offset:integer]}} got {%s, %s, {*color:%s*[, color_offset:?]}}",k,xy[0],xy[1],kind);
@@ -4168,7 +4172,7 @@ static int mdict_gc(lua_State *L){
 }
 static int mdict_tostring(lua_State *L){
     MDictUD *u = (MDictUD*)luaL_checkudata(L,1,MDICT_MT);
-    lua_pushfstring(L, "matrix_dict (%d mẫu)", u->d ? md_dict_count(u->d) : 0); return 1;
+    lua_pushfstring(L, "userdata: %p", (void*)u); return 1;                                    /* the original has no text of its own for it */
 }
 static int l_mdict_new(lua_State *L){ mdict_push(L); return 1; }
 /* Adds every line of a text; as in the original a line that is no glyph is passed over and one that is there already does not count. -> number of new glyphs, -2: no memory / limit (err). */
@@ -8023,9 +8027,9 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_pushcfunction(L, mdict_gc); lua_setfield(L,-2,"__gc");
     lua_pushcfunction(L, l_mdict_count); lua_setfield(L,-2,"__len");
     lua_pushcfunction(L, mdict_tostring); lua_setfield(L,-2,"__tostring");
-    lua_newtable(L); luaL_setfuncs(L, mdictmethods, 0); lua_setfield(L,-2,"__index");
-    /* R25-01: getmetatable(dict) không lộ __gc (gọi tay = giải phóng khi C còn giữ con trỏ); setmetatable bị chặn */
-    lua_pushstring(L, "matrix_dict"); lua_setfield(L,-2,"__metatable");
+    lua_newtable(L); luaL_setfuncs(L, mdictmethods, 0); lua_pushvalue(L,-1); lua_setfield(L,-2,"__index"); lua_pushliteral(L, MDICT_MT); lua_setfield(L,-2,"__name");
+    /* R25-01: getmetatable(dict) does not lead to __gc (called by hand it would free a dictionary in use); it gives the table of the methods, as in the original, so scripts can add their own */
+    lua_pushvalue(L,-1); lua_setfield(L,-3,"__metatable"); lua_setfield(L,-2,"__index");
     lua_pop(L,1);
     luaL_newmetatable(L, MDBUF_MT); lua_pushcfunction(L, mdbuf_gc); lua_setfield(L,-2,"__gc");
     lua_pushboolean(L, 0); lua_setfield(L,-2,"__metatable"); lua_pop(L,1);

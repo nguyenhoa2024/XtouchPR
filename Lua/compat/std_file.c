@@ -1,3 +1,6 @@
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
 /* Files for std.lua: what file.* asks the system, in as few calls as possible (a path costs an app in its sandbox twice what it costs the original), and lines of a text. */
 #include <errno.h>
 #include <string.h>

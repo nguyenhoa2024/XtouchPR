@@ -51,7 +51,7 @@ check('screen', function()
 end)
 check('capture2, capture3', function() eq(screen.capture2():width(), (screen.size())) eq(screen.capture3():width(), (screen.size())) end)
 check('image.cv', function()
-  local cv = require('image.cv') local i = image.new(60, 40) i:replace_color(0, 0xff202020) cv.rectangle(i, { x = 10, y = 8 }, { x = 39, y = 27 }, 0xffffff, -1) local g = cv.cvt_color(i, 'rgba2gray') local c = cv.find_contours(cv.threshold(g, 100, 255), 'external') eq(#c, 1) eq(cv.contour_area(c[1]), 29.0 * 19)
+  local cv = require('image.cv') local i = image.new(60, 40) i:replace_color(0, 0xff202020) i = cv.rectangle(i, 10, 8, 39, 27, 0xffffff, -1) local g = cv.cvt_color(i, 'rgba2gray') local c = cv.find_contours(cv.threshold(g, 100, 255), 'external') eq(#c, 1) eq(cv.contour_area(c[1]), 29.0 * 19)
   near(cv.mean(cv.gaussian_blur(g, 5, 5, 1.2))[1], cv.mean(g)[1], 1) local m = cv.min_max_loc(cv.match_template(i, i:crop(5, 5, 20, 20))) assert(m.max_val > 0.999, m.max_val) eq(m.max_loc.x, 5) cv.put_text(i, 'A', { x = 5, y = 38 }, 0, 0.5, 0xff0000) assert(cv.get_text_size('A', 0, 1).width > 5, 'text size')
 end)
 check('shapes', function()                                                                     -- observed

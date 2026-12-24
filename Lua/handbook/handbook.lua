@@ -1231,18 +1231,16 @@ end
 function image.oper_merge(paths, dest, direction, quality)
   local function bad(i, want, v) error(("bad argument #%d to 'image.oper_merge' (%s expected, got %s)"):format(i, want, image.is(v) and 'image_object' or v == nil and 'no value' or type(v)), 3) end
   if type(paths) ~= 'table' then bad(1, 'table', paths) end if type(dest) ~= 'string' then bad(2, 'string', dest) end
-  if #paths == 0 or (direction ~= 0 and direction ~= 1) then return 1 end
-  quality = quality or 1
-  if type(quality) ~= 'number' or not (quality >= 0 and quality <= 1) then return 1 end
+  if not tonumber(direction) then bad(3, 'number', direction) end if not tonumber(quality) then bad(4, 'number', quality) end direction, quality = tonumber(direction), math.max(0.0, math.min(1.0, tonumber(quality)))
+  if #paths == 0 then error("bad argument #1 to 'imageOperMerge' (no image)", 2) end
   local parts, w, h = {}, 0, 0
   for i, path in ipairs(paths) do
-    if type(path) ~= 'string' then return 1 end
-    local pic = image.load_file(resource(path))
-    if not pic then return 4 end                                            -- what the original answered for a missing file
+    local pic if image.is(path) then pic = path:copy() elseif type(path) == 'string' then pic = image.load_file(resource(path)) end if not pic then return 4 end      -- files or pictures; 4: one that cannot be read
     parts[i] = pic
     local x, y = pic:size()
     if direction == 0 then w, h = w + x, math.max(h, y) else w, h = math.max(w, x), h + y end
   end
+  if direction ~= 0 and direction ~= 1 then return 3 end
   local canvas = image.new(w, h)
   if not canvas then return 2 end
   local x, y = 0, 0
@@ -1251,11 +1249,10 @@ function image.oper_merge(paths, dest, direction, quality)
     if direction == 0 then x = x + pic:width() else y = y + pic:height() end
     pic:destroy()
   end
-  local path, ok = resource(dest)
-  if path:lower():match('%.jpe?g$') then local _, why = canvas:save_to_jpeg_file(path, quality) ok = why == nil
-  elseif path:lower():match('%.png$') then local _, why = canvas:save_to_png_file(path) ok = why == nil end
+  local path = resource(dest)
+  if path:lower():match('%.png$') then canvas:save_to_png_file(path) else canvas:save_to_jpeg_file(path, quality) end
   canvas:destroy()
-  return ok and 0 or 3
+  return 0                                                                  -- also when the file could not be written
 end
 
 im('find_image', P.img_find_image)
@@ -1272,7 +1269,7 @@ function screen.find_image(pattern, ...)
   return x, y
 end
 im('jpeg_data', function(self, q) if q == nil then q = 1.0 elseif not tonumber(q) then error(("bad argument #1 to 'jpeg_data' (number expected, got %s)"):format(type(q)), 2) end return P.img_jpeg(self, math.max(0.0, math.min(1.0, tonumber(q)))) end)
-im('save_to_jpeg_file', function(self, p, q) local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return end return nil, 'không ghi được tệp' end)      -- nothing when it was saved, as in the original
+im('save_to_jpeg_file', function(self, p, q) if p == nil then error("bad argument #1 to 'save_to_jpeg_file' (string expected, got no value)", 2) end if q ~= nil and not tonumber(q) then error(("bad argument #2 to 'save_to_jpeg_file' (number expected, got %s)"):format(type(q)), 2) end local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return end return nil, 'không ghi được tệp' end)      -- nothing when it was saved, as in the original
 im('save_to_album', P.img_album)
 im('qr_decode', P.img_qr)
 local loggedOCR = false
@@ -1348,9 +1345,9 @@ local function outline(self, shapes)                                            
 end
 -- UNVERIFIED: cách quy điểm của score_thresh; mọi detector đều dùng cùng một bộ đặc trưng (iOS/FeatureCore.h).
 im('cv_detect_templates', function(self, o)
-  if image.is(o) then o = { o } end if type(o) ~= 'table' or #o == 0 then error('cv_detect_templates: cần bảng ảnh mẫu', 2) end
+  if type(o) ~= 'table' then error(("bad argument #1 to 'cv_detect_templates' (table expected, got %s)"):format(image.is(o) and 'image_object' or o == nil and 'no value' or type(o)), 2) end
   local d, t = opt(o, 'detector', 0), opt(o, 'score_thresh', 90) if d ~= 0 and d ~= 1 and d ~= 2 then error('cv_detect_templates: detector phải là 0, 1 hoặc 2', 2) end if t < 0 or t > 100 then error('cv_detect_templates: score_thresh phải trong 0..100', 2) end
-  local list = {} for i = 1, #o do if not image.is(o[i]) then error('cv_detect_templates: phần tử ' .. i .. ' không phải ảnh', 2) end list[i] = o[i] end
+  local list = {} for i = 1, #o do if image.is(o[i]) then list[#list + 1] = o[i] end end if #list == 0 then return {} end      -- what is no picture is passed over
   local out = {} for i, r in ipairs(P.img_features(self, list, t)) do local one = { index = r[1], confidence = r[2], angle = r[3] } for k = 1, 4 do one[k] = { x = r[2 + 2 * k], y = r[3 + 2 * k] } end out[i] = one end
   table.sort(out, function(a, b) return a.index < b.index end)
   if o.should_visualize then local v = self:copy() local line = outline(self, out) local w, h = self:size() for y = 0, h - 1 do for x = 0, w - 1 do if line:get_color(x, y) == 0xFFFFFF then v:set_color(x, y, 0xFF0000) end end end line:destroy() return out, v end

@@ -1,3 +1,6 @@
+#ifndef _DEFAULT_SOURCE
+#define _DEFAULT_SOURCE
+#endif
 /* Property lists at the speed of C: what plist.load, plist.read, plist.dump and plist.write (handbook.lua) do with ordinary data. Whatever is not ordinary (comments inside texts, 128 bit numbers,
    wrapped values, objects with a metatable, cycles, every error) gives no result: then the functions in Lua, which define the behaviour, do the work. No code of the script runs in here. */
 #include <math.h>

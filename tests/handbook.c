@@ -255,7 +255,7 @@ int main(int argc, char **argv){
     OK("XXT_RES_PATH='/res' local path=file.currentdir()..'/4.jpg' local files={'1.png','/2.png'}\n"
        "assert(image.oper_merge(files,path,0,0.5)==0 and file.reads(path)=='JPEG 4x1 0.50 255')\n"
        "assert(image.oper_merge(files,path,1,0.7)==0 and file.reads(path)=='JPEG 2x2 0.70 255')\n"
-       "assert(image.oper_merge(files,path,1,2)==1 and image.oper_merge(files,'foo.bad',1,1)==3)\n"
+       "assert(image.oper_merge(files,path,1,2)==0 and file.reads(path)=='JPEG 2x2 1.00 255' and image.oper_merge(files,path,2,1)==3)\n"
        "image.new=function() return nil end assert(image.oper_merge(files,path,1,1)==2)");
     /* ảnh */
     OK("local im = image.new(40, 30) for x = 0, 39 do for y = 0, 29 do im:set_color(x, y, (x >= 10 and x < 30 and y >= 8 and y < 20) and 0xE0E0E0 or 0x202020) end end\n"
@@ -347,7 +347,7 @@ int main(int argc, char **argv){
         OK("assert(clipboard.set_image(image.new(4096, 4000))) collectgarbage() local a, c = image.new(4096, 4000), image.new(4096, 4000) assert(a and c) local b, e = clipboard.get_image() assert(b == nil and e:find('ngân sách'))");
     }
     {   /* phép ảnh nặng: Dừng phải có tác dụng ngay giữa hàm C, không đợi xong ảnh */
-        static const char *const HEAVY[]={"cv.morphology_ex(im, 'gradient', 99, 'ellipse', 50)","cv.morphology_ex(im, 'open', 99, 'rect', 50)","cv.canny(im, 10, 20)","cv.find_contours(im)","im:cv_find_image(im:crop(0, 0, 300, 300), 99)"};
+        static const char *const HEAVY[]={"cv.morphology_ex(im, 'gradient', 99, 'ellipse', 50)","cv.morphology_ex(im, 'open', 99, 'rect', 50)","cv.canny(im, 10, 20)","cv.find_contours(im)","im:cv_find_image(im:crop(0, 0, 300, 300))"};
         for(size_t i=0;i<sizeof HEAVY/sizeof *HEAVY;i++){
             pthread_t st; int wait_ms = 400; struct timespec a, b; char src[600]; snprintf(src,sizeof src,"local im = image.new(1600, 1200) local n = 0 while true do for i = 1, 40 do im:set_color((n * 7919) %% 1600, (n * 104729) %% 1200, n * 2654435761 & 0xFFFFFF) n = n + 1 end %s end",HEAVY[i]);
             g_stop = 0; clock_gettime(CLOCK_MONOTONIC,&a); pthread_create(&st,NULL,stopper,&wait_ms); run(__LINE__, src, 1, "dừng"); pthread_join(st,NULL); g_stop = 0; clock_gettime(CLOCK_MONOTONIC,&b);

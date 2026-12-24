@@ -1,7 +1,7 @@
 # Comparison with the original, 23 December 2026
 
 The same scripts ran in the original (1.3.8) and in XtouchPR on one iPhone 6s (iOS 15.8.8); about 10,000 results in 80 scripts. The original was observed only through its script interface.
-The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `observed_cbase.lua`, `observed_cy.lua`, `system_cy.lua`, `observed_cs.lua`, `observed_files.lua`, `observed_cx.lua`, `std_more.lua`.
+The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `observed_cbase.lua`, `observed_cy.lua`, `system_cy.lua`, `observed_cs.lua`, `observed_files.lua`, `observed_cx.lua`, `observed_cvn.lua`, `std_more.lua`.
 
 # Basic libraries
 
@@ -342,3 +342,31 @@ About 1,800 answers in 28 scripts, with the number and the type of all results; 
 - Extra here: the module `ui_element` (`require` fails there), more functions in `dialog` and `thread`, the fields inside dialog, touch and key objects, `app.input_text` and `setDeviceOrient` (the original answers "removed for policy reasons"), `item:insert_to_dialog` (refuses every dialog there).
 - `webview.eval`: a NUL ends the text here. `findImageInRegion` without the sixth argument and pictures larger than the region are errors there.
 - `xui_dialog_dismiss()` without an argument ends the script process of the original: do not call it.
+
+# image.cv in depth, 24 December 2026
+
+1472 calls in 15 scripts, side by side on the phone (original 1.3.8, ours 0.22); 1190 answers are kept in `tests/compat/observed_cvn.lua`. Our answers after the fixes were compared in the host engine, not yet on the phone.
+
+## What the original's functions take (found by looking which fields they ask for)
+- The last argument is a table of options. Nearly all functions that give a matrix know `return_image = true` (a picture instead of a matrix); blur, gaussian_blur, median_blur, threshold, resize, rotate, flip, transpose, erode, dilate,
+  morphology_ex, warp_*, cvt_color and flood_fill also `inplace = true` (the given matrix changes; a picture never does). pyr_down, pyr_up, remap, repeat raise "... does not support opts.inplace=true". A number there: "attempt to index a number value".
+- threshold: `return_threshold` (the value comes first). find_contours: `return_hierarchy` (second result: next, prev, first_child, parent; places from 1, 0 none). flood_fill: `mask return_mask connectivity fixed_range mask_only new_mask_val`.
+  sobel, scharr, laplacian: `ddepth ksize scale delta border_type`. normalize: `alpha beta norm_type dtype` (0 to 255 without). add, multiply ...: `dtype`. resize: `fx fy interpolation width height`. remap: `interpolation border_type border_value`.
+  calc_hist: `channel hist_size ranges mask`. pyr_*: `width height`.
+- blur and median_blur take one size, gaussian_blur two; even sizes become the next odd number. erode, dilate, morphology_ex want a matrix as kernel.
+- Words without prefixes, any case, or OpenCV's number: "invalid cvt_color code: 6", "invalid border type: BORDER_CONSTANT". cvt_color knows 40 names and no numbers.
+- Nothing that is given changes: set_to, line, rectangle, circle, put_text, flood_fill, copy_to, insert_channel return a changed copy (a picture for a picture; set_to a matrix). Only resize(picture, w, h) changes the picture.
+- Numbers in place of a second matrix are colours for matrices in colour (0xRRGGBB, { r, g, b }, { red =, green =, blue = }; 5 is blue 5), alpha 255, rounded to the type of the matrix first. absdiff and bitwise_* want matrices.
+- Points become whole numbers, others count as 0. arc_length and approx_poly_dp are open unless told otherwise.
+
+## Fixed besides
+getmetatable(matrix) and getmetatable(dictionary) give the table of methods (scripts can add their own); cv.is(picture) is true; to_image is opaque; HSV back to colours (cut, not rounded, in groups of 16 pixels: whole screens were off by one);
+phase (OpenCV's polynomial); distance with mask 5; moments and hu_moments of matrices; ends of rows in filled polygons; get_text_size (widths of the letters); normalize and float pictures in single precision; oper_merge (pictures as
+parts, codes 0, 3, 4, argument errors); detect_templates passes over what is no picture; find_image wants a table of options; load_pixels_data gives a second result (seconds); names, numbers and lines in argument errors.
+
+## Stays different, and why
+- Matrices have more methods in ours (width, height, rows, cols, at, get, set, crop, to_table ...).
+- Lab: single bytes off by one. match_template, fit_line, transform: the sixth digit. hough_circles in noise finds circles where the original finds none. put_text draws with a system font.
+- What ends the original's process (wrong number of channels, norm "minmax", match_template method 6, resize without height, flood_fill of a picture) raises an error or answers in ours.
+- matrix_dict takes lines only when they are well formed; the original also "a$C3C$1.1.4$6". load_pixels_data of the original shows garbage colours. A reason as second value after nil or false.
+
