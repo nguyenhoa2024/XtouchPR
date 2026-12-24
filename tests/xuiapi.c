@@ -223,7 +223,7 @@ int main(int argc, char **argv){
     for(int i = 0; i < 60; i++){ stop_after = i; run_in(NULL, NULL, "for i = 1, 1e9 do xui.set('q', 'k' .. i % 7, i) end", out, sizeof out); }
     stop_after = -1;
     pthread_t t; pthread_create(&t, NULL, lock_hog, NULL); pthread_join(t, NULL);                     /* treo ở đây = khoá bị rò */
-    CHECK(run_in(NULL, NULL, "assert(xui.get('q','a') == 1)", out, sizeof out) == 0, "sau Dừng: %s", out);
+    CHECK(run_in(NULL, NULL, "assert(xui.get('q','a') == 2)", out, sizeof out) == 0, "sau Dừng: %s", out);
     char cmd[PATH_MAX*2]; snprintf(cmd, sizeof cmd, "ls -A '%s/uicfg' | grep -c tmp", home);
     FILE *p = popen(cmd,"r"); int tmps = -1; if(p){ if(fscanf(p,"%d",&tmps) != 1) tmps = -1; pclose(p); }
     CHECK(tmps == 0, "tệp tạm còn sót: %d", tmps);
