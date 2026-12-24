@@ -28,17 +28,17 @@ enum WebUpgradePage {
 </style>
 <!--UI-->
 </head>
-<body>
+<body class="cols">
 <!--NAV-->
 <h1>Cập nhật ứng dụng</h1>
 <p id="needLogin" class="err hidden">Cần đăng nhập quyền admin ở <a href="/">trang Web Control</a> (cùng thẻ trình duyệt).</p>
 
-<section>
+<section class="half">
   <h2>Bản đang chạy</h2>
   <dl><dt>Ứng dụng</dt><dd id="appName">—</dd><dt>Phiên bản</dt><dd id="appVer">—</dd><dt>Loại gói</dt><dd>.tipa / .ipa</dd></dl>
 </section>
 
-<section>
+<section class="half tall">
   <h2>Gửi gói từ máy tính</h2>
   <div id="drop" class="drop"><p>Kéo thả gói .tipa / .ipa vào đây</p><button id="choose">Chọn gói…</button><input type="file" id="file" class="hidden" accept=".tipa,.ipa" aria-label="Gói cập nhật"></div>
   <div class="row hidden" id="progBox"><progress id="prog" max="100" value="0" aria-label="Tiến độ tải lên"></progress><button class="secondary" id="cancel">Huỷ</button></div>
@@ -46,7 +46,7 @@ enum WebUpgradePage {
   <p id="guide" class="muted"></p>
 </section>
 
-<section>
+<section class="half">
   <h2>Gói trên máy (Tệp → updates)</h2>
   <ul id="list"></ul>
   <p id="listMsg" class="muted">Chưa có gói nào.</p>

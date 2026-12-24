@@ -1,23 +1,23 @@
 # console.py <iOS/WebConsolePage.swift> [folder for pictures]: the web console in WebKitGTK against a pretended device. Checks every page for script errors and overflow,
 # and that buttons, rows and touches send the commands of the original (path + JSON body). Needs DISPLAY.
-import http.server, json, os, struct, sys, threading, time, zlib
+import base64, http.server, json, os, re, struct, sys, threading, time, zlib
 import gi
 gi.require_version("Gtk", "3.0"); gi.require_version("WebKit2", "4.0")
 from gi.repository import GLib, Gtk, WebKit2
 
-src = open(sys.argv[1], encoding="utf-8").read(); shots = sys.argv[2] if len(sys.argv) > 2 else ""
+src_file = sys.argv[1]; src = open(src_file, encoding="utf-8").read(); shots = sys.argv[2] if len(sys.argv) > 2 else ""
 html = src[src.index('#"""') + 4:src.rindex('"""#')].lstrip("\n").replace("<script>", "<script>window.__err=[];addEventListener('error',function(e){__err.push(String(e.message))});addEventListener('unhandledrejection',function(e){__err.push('promise '+e.reason)});"
     "window.__say='';window.confirm=function(t){__say=t;return true};window.prompt=function(t){__say=t;return window.__answer||null};</script>\n<script>", 1)
 def png(w, h):
     raw = b"".join(b"\0" + bytes((20, 60, 120)) * w for _ in range(h)); c = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d))
     return b"\x89PNG\r\n\x1a\n" + c(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + c(b"IDAT", zlib.compress(raw)) + c(b"IEND", b"")
 FULL, SMALL, WIDE = png(750, 1334), png(300, 534), png(450, 800)
-f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, change=t)
-DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png")]}, "/get_selected_script_file": {"filename": "main.lua"},
-    "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path="")],
-    "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
+f = lambda n, m="file", s=2048, t=1766450000: dict(name=n, mode=m, size=s, modification=t, change=1798128952)      # change: when the rights were set, the same for all
+DATA = {"/file_list": {"list": [f(".", "directory"), f("..", "directory"), f("main.lua"), f("new.lua", s=9, t=1766460000), f("lib", "directory"), f("demo.xpp", "directory"), f("a b.txt"), f("pic.png"), f("old.db")]}, "/get_selected_script_file": {"filename": "main.lua"},
+    "/applist": [dict(name="Demo", bid="com.demo", type="User", version="1", bundle_path="/b", data_path="/d"), dict(name="Settings", bid="com.apple.Preferences", type="System", version="1", bundle_path="/s", data_path=""), dict(name="Troll", bid="org.troll", type="System", version="", bundle_path="/t", data_path="")],
+    "/device_auth_info": dict(name="<b>x</b>", system="15.8", model="iPhone8,1", version="0.7", active=True, expires=0, serial="SERIAL1", udid="f" * 40), "/get_volume_action_conf": dict(enabled=True, click_volume_up="0", click_volume_down="1", hold_volume_up="2", hold_volume_down="2"),
     "/get_startup_conf": dict(startup_run=False, startup_script=""), "/get_user_conf": dict(no_idle=True, unsupported=["launch_daemons"])}
-STREAMS = []                                                  # what the next log streams bring, one after the other
+puts, STREAMS = [], []                                                  # what the next log streams bring, one after the other
 seen, state, gate, last = [], {"running": False}, {"open": True}, [0]
 class Device(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -34,7 +34,8 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p == "/api/status": return self.out(json.dumps(dict(running=state["running"], paused=False)).encode())
         if p == "/api/log/stream" and STREAMS and "LogTest" in self.headers.get("User-Agent", ""): return self.out(STREAMS.pop(0).encode(), "text/event-stream")
         if p == "/api/log/stream": return self.out("data: <i>one</i>\n\ndata: ⛔︎ two\n\ndata: got {\"m\":\"a\\nb\\/c \\u1ea1\"} C:\\new\n\ndata: plain C:\\new\n\n".encode(), "text/event-stream")
-        if p == "/read_file": return self.out(b"print(1)\nprint(2)\n", "text/plain")
+        if p == "/read_file": return self.out(b"-- \xb0\xa1\n" if "gbk" in self.path else b"print(1)\nprint(2)\n", "text/plain")
+        if p == "/download_file": return self.out(SMALL, "image/png")
         self.out(b"{}", c=404)
     def do_POST(self):
         b = self.rfile.read(int(self.headers.get("Content-Length") or 0)).decode("utf-8", "replace"); p = self.path.split("?")[0]
@@ -44,7 +45,8 @@ class Device(http.server.BaseHTTPRequestHandler):
         if p == "/launch_script_file": state["running"] = True
         if p == "/stop_script": state["running"] = False
         self.out(json.dumps(dict(code=0, message="ok", data=DATA.get(p))).encode())
-    do_PUT = do_POST
+    def do_PUT(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0)); puts.append(self.path.rsplit("%2F", 1)[-1]); self.out(b'{"code":0}')
 srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Device); threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = "http://127.0.0.1:%d" % srv.server_port; bad = 0
 def check(ok, what):
@@ -75,27 +77,43 @@ class View:
         self.v.get_snapshot(WebKit2.SnapshotRegion.VISIBLE, WebKit2.SnapshotOptions.NONE, None, done); loop.run()
 CLICK = "var t=%s;[].slice.call(document.querySelectorAll('button')).filter(function(b){return b.offsetWidth&&(b.textContent===t||b.getAttribute('aria-label')===t)})[0].click();return 1;"
 def sent(path): return [json.loads(b) if b.startswith("{") else b for p, b in seen if p.split("?")[0] == path]
+MENU = re.findall(r'Link\(href: "/([a-z_]+)(?:\.html)?"', open(os.path.join(os.path.dirname(src_file), "WebTheme.swift"), encoding="utf-8").read())
 PAGES = ["script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"]
 for name, w, h in [("phone", 390, 800), ("small", 320, 560), ("pc", 1280, 800)]:
     v = View(w, h)
     for p in PAGES:
         v.load("/%s.html%s" % (p, "?file=/lua/scripts/main.lua" if p == "script_edit" else ""))
         r = v.js("var o=[];document.querySelectorAll('header *,main *').forEach(function(e){if(e.closest('.ed')||e.closest('pre'))return;var q=e.getBoundingClientRect();if(q.width&&q.right>innerWidth+1)o.push(e.tagName+'.'+e.className)});"
-                 "return {err:__err,over:o.slice(0,4),sw:document.documentElement.scrollWidth,on:document.querySelectorAll('nav a.on').length,main:document.getElementById('main').children.length};")
-        check(r.get("err") == [] and not r.get("over") and r.get("sw", 9e9) <= w and r.get("on") == 1 and r.get("main"), "%s @ %s: %s" % (p, name, r)); v.shot(p + "_" + name)
+                 "return {err:__err,over:o.slice(0,4),sw:document.documentElement.scrollWidth,on:document.querySelectorAll('nav a.on').length,main:document.getElementById('main').children.length,menu:[].map.call(document.querySelectorAll('nav a'),function(a){return a.pathname.slice(1).replace('.html','')})};")
+        check(r.get("err") == [] and not r.get("over") and r.get("sw", 9e9) <= w and r.get("on") == 1 and r.get("main"), "%s @ %s: %s" % (p, name, r)); check(r.get("menu") == MENU, "the menu is that of WebTheme: %s" % r.get("menu")); v.shot(p + "_" + name)
 name_ = DATA["/get_selected_script_file"]; DATA["/get_selected_script_file"] = {"filename": "một script có cái tên rất là dài để thử bề ngang 😀.lua"}
 for w in (390, 320):                                         # a long name must not push the Stop button off a phone
-    v = View(w, 700); v.load("/script_edit.html?file=/lua/scripts/main.lua"); r = v.js("return [].map.call(document.querySelectorAll('header button'),function(b){return Math.round(b.getBoundingClientRect().right)});"); check(r and max(r) <= w and len(r) == 5, "buttons in the head at %d: %s" % (w, r)); v.shot("long_name_%d" % w)
+    v = View(w, 700); v.load("/script_edit.html?file=/lua/scripts/main.lua"); r = v.js("return [].map.call(document.querySelectorAll('header button'),function(b){return Math.round(b.getBoundingClientRect().right)});"); check(r and max(r) <= w and len(r) == 4, "buttons in the head at %d: %s" % (w, r)); v.shot("long_name_%d" % w)
 DATA["/get_selected_script_file"] = name_
 v = View(1280, 800); v.load("/script_choose.html"); lang = v.js("localStorage.moc_lang='en';return 1;"); seen.clear()
 v.load("/script_choose.html"); check([b for b in sent("/file_list")] == [{"directory": "/lua/scripts"}], "list request %s" % sent("/file_list"))
-check(v.js("return [].map.call(document.querySelectorAll('.row .n'),function(e){return e.textContent});")[:2] == ["demo.xpp", "lib"] , "folders first")
+check(v.js("return [].map.call(document.querySelectorAll('.row .n'),function(e){return e.textContent});")== ["demo.xpp", "lib", "new.lua", "main.lua"], "folders first, then the script written last; other files wait")
+check(v.js("return [].map.call(document.querySelectorAll('.s-date'),function(e){return e.textContent}).slice(-1)[0];") != v.js("return new Date(1798128952000).toLocaleString();") and "2025" in v.js("return document.querySelector('.row .s-date').title;"), "the date is when the file was written")
+v.js("document.querySelector('.rest').click();return 1;"); check(v.js("return [].map.call(document.querySelectorAll('.row .n'),function(e){return e.textContent});") == ["demo.xpp", "lib", "new.lua", "a b.txt", "main.lua", "old.db", "pic.png"], "all files")
+v.js("document.querySelector('.labels .s-size').click();return 1;"); check(v.js("return document.querySelectorAll('.row .n')[6].textContent;") == "new.lua", "sorted by size")
+v.js("document.querySelector('.labels .s-name').click();return 1;"); check(v.js("return document.querySelectorAll('.row .n')[2].textContent;") == "a b.txt" and v.js("return localStorage.moc_sort;") == "name+", "sorted by name, and it is kept")
 check(v.js("return document.querySelectorAll('.row.sel').length;") == 1, "chosen script is marked")
 v.js(CLICK % "'Run'"); v.wait(0.6); check(len(sent("/launch_script_file")) == 1, "run"); check(v.js("return document.getElementById('state').className;") == "chip on" and v.js("return document.getElementById('run').disabled;"), "running is shown")
 v.js(CLICK % "'Stop'"); v.wait(0.5); check(len(sent("/stop_script")) == 1, "stop")
 v.js("var r=[].filter.call(document.querySelectorAll('.row'),function(e){return /demo\\.xpp/.test(e.textContent)})[0].querySelector('input');r.checked=true;r.dispatchEvent(new Event('change'));return 1;"); v.wait(0.3); check(sent("/select_script_file") == [{"filename": "demo.xpp"}], "select %s" % sent("/select_script_file"))
 v.js("window.__answer='b.txt';" + CLICK % "'Actions a b.txt'"); v.js(CLICK % "'Rename'"); v.wait(0.3); check(sent("/rename_file") == [{"filename": "/lua/scripts/a b.txt", "newfilename": "/lua/scripts/b.txt"}], "rename %s" % sent("/rename_file"))
 v.js(CLICK % "'Actions lib'"); v.js(CLICK % "'Delete'"); v.wait(0.3); check(sent("/rmdir") == [{"directory": "/lua/scripts/lib"}], "delete folder")
+# a menu that is open gives way to that of the next row at one click; it closes at a click elsewhere
+D = "function M(n){return [].filter.call(document.querySelectorAll('.row'),function(e){return e.querySelector('.n').textContent===n})[0].querySelector('.icon:not(.q)')}function H(e){e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true}))}function T(){var p=document.getElementById('pop');return p?p.textContent:''}"
+r = v.js(D + "var o=[];H(M('main.lua'));o.push(T());H(M('pic.png'));o.push(T());H(M('pic.png'));o.push(T());H(M('lib'));H(document.body);o.push(T());return o;"); check(r and "Run now" in r[0] and "View" in r[1] and "Edit" not in r[1] and r[2] == r[3] == "", "menus of rows %s" % r)
+# names that are taken: nothing is written before the question, and nothing at all when the answer is no
+taken = "window.__answer='main';window.confirm=function(t){__say=t;return false};"
+seen.clear(); v.js(taken + CLICK % "'+ File'"); v.wait(0.4); check(sent("/write_file") == [] and "main.lua" in v.js("return document.getElementById('toast').textContent;"), "a new file does not wipe out one of the same name")
+v.js("window.__answer='fresh';" + CLICK % "'+ File'"); v.wait(0.6); check([x["filename"] for x in sent("/write_file")] == ["/lua/scripts/fresh.lua"] and (v.v.get_uri() or "").endswith("script_edit.html?file=%2Flua%2Fscripts%2Ffresh.lua"), "a new file opens in the editor %s %s" % (sent("/write_file"), v.v.get_uri()))
+v.load("/script_choose.html"); puts.clear(); DROP = "var d=new DataTransfer();['main.lua','other.lua'].forEach(function(n){d.items.add(new File(['x'],n))});var e=new Event('drop',{bubbles:true,cancelable:true});e.dataTransfer=d;document.dispatchEvent(e);return 1;"
+v.js("window.confirm=function(t){__say=t;return false};" + DROP); v.wait(0.5); check(puts == ["other.lua"] and "main.lua" in v.js("return __say;"), "uploading asks before it overwrites, and still sends the others %s" % puts)
+puts.clear(); v.js("window.confirm=function(t){return true};" + DROP); v.wait(0.5); check(puts == ["main.lua", "other.lua"], "overwritten when wanted %s" % puts)
+v.js(D + "[].filter.call(document.querySelectorAll('.row .n'),function(e){return e.textContent==='pic.png'})[0].click();return 1;"); v.wait(0.4); check(v.js("return !!document.querySelector('dialog.look[open] img')&&location.pathname;") == "/script_choose.html", "a picture is shown, not opened as text")
 v.load("/screen.html")
 v.js("var i=document.querySelector('.phone'),r=i.getBoundingClientRect(),p=function(n,x,y){i.setPointerCapture=function(){};i.dispatchEvent(new PointerEvent(n,{clientX:r.left+r.width*x,clientY:r.top+r.height*y,pointerId:1,bubbles:true}))};p('pointerdown',.5,.5);p('pointerup',.5,.25);return 1;"); v.wait(0.4)
 t = sent("/touch"); check([x["phase"] for x in t] == ["down", "up"] and abs(t[0]["x"] - 375) < 2 and abs(t[0]["y"] - 667) < 2 and abs(t[1]["y"] - 333) < 2, "touch in device pixels %s" % t)
@@ -103,13 +121,20 @@ v.js(CLICK % "'Home'"); v.wait(0.2); check(sent("/press") == [{"key": "HOMEBUTTO
 v.load("/script_edit.html?file=/lua/scripts/main.lua"); check(v.js("return document.querySelector('textarea').value;") == "print(1)\nprint(2)\n", "file is shown"); check(v.js("var a=document.querySelector('textarea');return a.spellcheck===false&&a.getAttribute('translate')==='no';"), "no spelling marks in the code")
 v.js("var a=document.querySelector('textarea');a.value='print(\"ă\")';a.dispatchEvent(new Event('input'));" + CLICK % "'Save'"); v.wait(0.3); import base64
 check(sent("/write_file") and base64.b64decode(sent("/write_file")[-1]["data"]).decode() == 'print("ă")', "save as UTF-8 %s" % sent("/write_file"))
+# written elsewhere meanwhile: asked, and not written when the answer is no
+main_ = [x for x in DATA["/file_list"]["list"] if x["name"] == "main.lua"][0]; main_["modification"] += 60; n = len(sent("/write_file"))
+v.js("window.confirm=function(t){__say=t;return false};" + CLICK % "'Save'"); v.wait(0.4); check(len(sent("/write_file")) == n and "changed elsewhere" in v.js("return __say;"), "a file that was changed elsewhere is not overwritten unasked")
+v.js("window.confirm=function(t){return true};" + CLICK % "'Save'"); v.wait(0.4); v.js("window.confirm=function(t){__say='again';return true};" + CLICK % "'Save'"); v.wait(0.4); check(len(sent("/write_file")) == n + 2 and v.js("return __say;") != "again", "asked once")
 lit = lambda: v.js("return [].map.call(document.querySelectorAll('.back span'),function(e){return e.className.slice(2)+':'+e.textContent});")
 check(lit() == ["b:print", 's:"ă"'], "code is coloured %s" % lit())
 v.js("var a=document.querySelector('textarea');a.value=new Array(9001).join('local x = 1\\n');a.scrollTop=22*8000;a.dispatchEvent(new Event('scroll'));return 1;"); v.wait(0.3)
 r = v.js("return {n:document.querySelectorAll('.back span').length,g:parseInt(document.querySelector('.h-nums').textContent),top:document.querySelector('.h-lines').getBoundingClientRect().top};"); check(r["n"] < 400 and 7900 < r["g"] <= 8001 and r["top"] < 200, "only the lines on screen are drawn %s" % r)
 v.js("var a=document.querySelector('textarea');a.value='if a then';a.setSelectionRange(9,9);a.focus();a.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',cancelable:true}));return 1;"); check(v.js("return document.querySelector('textarea').value;") == "if a then\n    ", "a new line is indented")
 v.js("var a=document.querySelector('textarea');a.dispatchEvent(new KeyboardEvent('keydown',{key:'/',ctrlKey:true,cancelable:true}));a.setSelectionRange(0,9);a.dispatchEvent(new KeyboardEvent('keydown',{key:'/',ctrlKey:true,cancelable:true}));return 1;"); check(v.js("return document.querySelector('textarea').value.split('\\n')[0];") == "-- if a then", "comment on")
-v.js(CLICK % "'Save'"); v.wait(0.3)                          # nothing unsaved: leaving the page asks no question
+v.js(CLICK % "'Save'"); v.wait(0.4)                          # nothing unsaved: leaving the page asks no question
+v.load("/script_edit.html?file=/lua/scripts/gbk.lua"); n = len(sent("/write_file")); v.js("window.confirm=function(t){__say=t;return false};" + CLICK % "'Save'"); v.wait(0.4); check(len(sent("/write_file")) == n and "UTF-8" in v.js("return __say;"), "text in another encoding is not saved unasked")
+v.load("/script_edit.html"); v.js("var a=document.querySelector('textarea');a.value='print(5)';a.dispatchEvent(new Event('input'));return 1;"); v.js("[].filter.call(document.querySelectorAll('main button'),function(b){return b.textContent==='Run'})[0].click();return 1;"); v.wait(0.3)
+check(sent("/spawn") == ["print(5)"], "a draft runs without being saved %s" % sent("/spawn")); v.load("/script_edit.html"); check(v.js("return document.querySelector('textarea').value;") == "print(5)", "and is still there after leaving the page")
 # --- the tokenizer by itself: kinds, states between lines, no character lost, speed
 src_ = html[html.index("// --- Lua colours"):html.index("function colourEditor")]
 r = v.js("var LUA=new Function(" + json.dumps(src_) + "+';return LUA')();function k(l,s){return LUA.line(l,s||'',true)[0].replace(/<span class=\"h-(\\w)\">([^<]*)<\\/span>/g,'<$1:$2>')}function st(l,s){return LUA.line(l,s||'',true)[1]}"
@@ -143,9 +168,10 @@ for want, what in [("a b c d e f g h i j", "first stream"), ("a b c d e f g h i 
     while shown() != want and time.monotonic() - start < 25: v.wait(0.05)
     check(shown() == want, "%s: %s" % (what, shown()))
 v.v.get_settings().set_user_agent("")
-v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0, "device name is text")
+v.load("/xxtouch_auth.html"); check(v.js("return document.querySelectorAll('main b').length;") == 0 and "SERIAL1" in v.js("return document.getElementById('main').textContent;"), "device name is text")
+v.load("/startup_conf.html"); seen.clear(); v.js("var s=document.querySelectorAll('select')[4];s.value='main.lua';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_startup_conf") == [{"startup_script": "lua/scripts/main.lua"}], "start-up script %s" % sent("/set_startup_conf")); check("1 entries need" in v.js("return document.querySelector('details summary').textContent;"), "what does not work here is folded away")
 v.load("/action_conf.html"); v.js("var s=document.querySelectorAll('select')[1];s.value='2';s.dispatchEvent(new Event('change'));return 1;"); v.wait(0.2); check(sent("/set_volume_action_conf") == [{"click_volume_down": 2}], "volume action %s" % sent("/set_volume_action_conf"))
-v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 1, "system applications are hidden first"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
+v.load("/applist.html"); check(v.js("return document.querySelectorAll('.app').length;") == 2, "applications of Apple are hidden first, those of TrollStore are not"); v.js(CLICK % "'Demo'"); v.js(CLICK % "'Open'"); v.wait(0.2); check(sent("/app_run") == [{"bid": "com.demo"}], "open application")
 v.load("/xxtouch_service.html"); v.js(CLICK % "'Restart SpringBoard'"); v.wait(0.2); check(len(sent("/respring")) == 1 and v.js("return __say;") == "Restart SpringBoard?", "asks before a respring")
 gate["open"] = False; w = View(1280, 800); w.load("/about.html"); check(w.js("return __say;") != "", "password is asked for when the device wants one"); w.js("window.__answer='pw';return 1;"); w.wait(3); check(w.js("return sessionStorage.moc_token;") == "T", "signed in with the password")
 print("CONSOLE OK" if not bad else "CONSOLE FAIL (%d)" % bad); sys.exit(bad != 0)

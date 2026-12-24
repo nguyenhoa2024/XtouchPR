@@ -21,7 +21,7 @@ def check(ok, msg):
 DEV = [{"id": "A", "ip": "192.168.1.5", "port": 46980, "name": "iPhone phòng khách", "model": "iPhone", "version": "0.3", "system": "15.8", "login": True, "state": "", "ok": True},
        {"id": "B", "ip": "192.168.1.6", "port": 46952, "name": "Máy gốc", "model": "iPhone8,1", "version": "1.3.8", "system": "13.5", "login": False, "state": "", "ok": True}]
 # Kịch bản mạng cho một đường dẫn: danh sách (trễ giây, mã HTTP, thân | None = trả lời thường), dùng lần lượt.
-plan, trace = {}, []                         # trace: [khoá, mã, lúc nhận, lúc trả lời]
+STATE = {"running": False}; plan, trace = {}, []                         # trace: [khoá, mã, lúc nhận, lúc trả lời]
 def scripted(h, key):
     q = plan.get(key)
     if not q: return False
@@ -44,16 +44,17 @@ class H(http.server.BaseHTTPRequestHandler):
         p = self.path.split("?")[0]
         name = {"/": "control", "/matrix_dict": "matrix_dict", "/cc": "cc", "/upgrade": "upgrade"}.get(p)
         if name: return self.send(200, open(os.path.join(pages, name + ".html"), "rb").read(), "text/html; charset=utf-8")
-        calls.append(("GET", self.path, b"", dict(self.headers)))
+        if p != "/api/status": calls.append(("GET", self.path, b"", dict(self.headers)))
         if self.headers.get("Authorization") != "Bearer T": return self.send(401, {"error": "Cần đăng nhập"})
         if scripted(self, "GET " + p): return
         if p == "/api/cc/devices": return self.ok(DEV)
         if p == "/api/update": return self.ok({"name": "XtouchPR", "identifier": "com.x", "version": "0.3", "build": "1", "guide": "Hướng dẫn cài tay", "packages": list(uploads.values())})
-        if p == "/api/status": return self.send(200, {"engineRunning": False, "scheduledEnabled": False, "nextRunName": "", "nextRunAt": "", "lastRunName": "", "lastRunOK": True, "lastRunAt": ""})
+        if p == "/api/status": return self.send(200, {"running": STATE["running"], "paused": False, "engineRunning": False, "scheduledEnabled": False, "nextRunName": "", "nextRunAt": "", "lastRunName": "", "lastRunOK": True, "lastRunAt": ""})
         if p == "/api/file": return self.send(200, [{"name": "main.lua", "mode": "file", "size": 5}])
         self.send(404, {"code": 404, "message": "không có"})
     def do_POST(self):
-        b = self.body(); p = self.path.split("?")[0]; calls.append(("POST", self.path, b, dict(self.headers)))
+        b = self.body(); p = self.path.split("?")[0]
+        if p != "/get_selected_script_file": calls.append(("POST", self.path, b, dict(self.headers)))
         if self.headers.get("Authorization") != "Bearer T": return self.send(401, {"error": "Cần đăng nhập"})
         if scripted(self, "POST " + p): return
         if p == "/api/cc/devices": return self.ok(DEV + [dict(DEV[0], id="C", name="Mới", ip="192.168.1.9")])
@@ -127,13 +128,26 @@ for name, w, h in SIZES:
         at = "%s @ %s" % (title, name)
         check(r["iw"] == w, "%s bề rộng thật %s" % (at, r["iw"]))
         check(r["sw"] <= w and not r["over"], "%s tràn ngang: %s %s" % (at, r["sw"], r["over"]))
-        check(bool(r["cur"]), at + " đánh dấu trang hiện tại")
-        if w >= 900: check(r["pos"] == "fixed" and r["w"] == 232 and all(s[0] >= 232 for s in r["sec"]), at + " cột trái: %s" % r)
-        else: check(r["pos"] == "sticky" and r["w"] == w and r["h"] < 80, at + " thanh trên: %s" % r)
-        if w < 900: check(v.js("var n=document.querySelector('nav.moc').getBoundingClientRect(),a=document.querySelector('[aria-current]').getBoundingClientRect(); return a.left>=n.left-1&&a.right<=n.right+1;"), at + " mục hiện tại trong tầm nhìn")
+        check(bool(r["cur"]) == (title != "control"), at + " đánh dấu trang hiện tại")                      # the old panel is no longer in the menu
+        # the frame of the console: head with state and run/pause/stop, menu at the left, on a narrow screen behind the button
+        b = v.js("return [].map.call(document.querySelectorAll('header.moc button'),function(e){var q=e.getBoundingClientRect();return [e.id,Math.round(q.width&&q.right)]});"); seen_ = [x[0] for x in b if x[1]]
+        check(seen_ == (["mocMenu"] if w <= 960 else []) + ["mocRun", "mocPause", "mocStop"] and max(x[1] for x in b) <= w, at + " nút trên đầu trang: %s" % b)
+        if w > 960: check(r["pos"] == "fixed" and r["w"] == 200 and r["left"] == 0 and all(s[0] >= 200 for s in r["sec"]), at + " cột trái: %s" % r)
+        else:
+            check(r["left"] + r["w"] <= 0, at + " menu đóng: %s" % r); v.js("document.getElementById('mocMenu').click();return 1;"); v.wait(0.3)
+            check(v.js("var q=document.querySelector('nav.moc').getBoundingClientRect();return [q.left,q.right<=innerWidth];") == [0, True], at + " menu mở"); v.js("document.body.click();return 1;"); v.wait(0.3)
+            check(v.js("return document.querySelector('nav.moc').getBoundingClientRect().right<=0;"), at + " menu đóng khi bấm ra ngoài")
+        check(all(s[1] >= 54 for s in r["sec"]), at + " thanh trên không che nội dung")
         if title == "control" and w >= 1280: check(r["sec"][0][1] == r["sec"][1][1] and r["sec"][0][0] < r["sec"][1][0], at + " hai cột: %s" % r["sec"])
+        if title == "cc" and w >= 1280: check(len({x[0] for x in r["sec"]}) == 2, at + " hai cột: %s" % r["sec"])
         v.clean(at); v.shot(title + "_" + name)
     v.close()
+
+# ---- the head: runs and stops the chosen script from every page, and shows what the device says
+v = View(1180, 820); STATE["running"] = False; v.load("/cc", 0.6); calls.clear(); head = lambda: v.js("return [document.querySelector('.chip').textContent,document.getElementById('mocRun').disabled,document.getElementById('mocStop').disabled];")
+check(head() == ["Sẵn sàng", False, True], "đầu trang lúc rảnh: %s" % head()); STATE["running"] = True; v.js("document.getElementById('mocRun').click();return 1;"); v.wait(0.7)
+check([c[1] for c in calls if c[0] == "POST"] == ["/launch_script_file"] and head() == ["Đang chạy", True, False], "chạy: %s %s" % (head(), [c[1] for c in calls]))
+STATE["running"] = False; v.js("document.getElementById('mocStop').click();return 1;"); v.wait(0.7); check([c[1] for c in calls if c[0] == "POST"][-1] == "/stop_script" and head()[0] == "Sẵn sàng", "dừng: %s" % head()); v.clean("đầu trang"); v.close()
 
 # ---- matrix_dict: menu + sắp xếp, sự kiện con trỏ thật trong engine
 v = View(1180, 1000); v.load("/matrix_dict")
@@ -242,7 +256,7 @@ plan["POST /api/cc/scan"] = [(0, 200, {"code": 0, "data": None})]; v.js("documen
 check(v.js("return [MocCC.state().busy, document.getElementById('scanMsg').className];") == [False, "err"], "cc: quét trả rỗng"); v.clean("cc phản hồi lạ")
 plan["POST /api/cc/run"] = [(0, 401, {"error": "hết hạn"})]; v.js("CTX(document.querySelectorAll('#list tr')[0]); K('Trạng thái'); return 1;"); v.wait(0.25)
 check(v.js("return [document.querySelectorAll('#list tr').length, document.getElementById('run').disabled, document.getElementById('send').disabled, document.getElementById('needLogin').className.indexOf('hidden')<0];") == [0, True, True, True], "cc: hết phiên thì khoá hết")
-check(v.js("return Array.prototype.filter.call(document.querySelectorAll('button'),function(b){return !b.disabled}).map(function(b){return b.id||b.textContent});") == [], "cc: hết phiên, mọi nút đều khoá")
+check(v.js("return Array.prototype.filter.call(document.querySelectorAll('section button'),function(b){return !b.disabled}).map(function(b){return b.id||b.textContent});") == [], "cc: hết phiên, mọi nút đều khoá")
 calls.clear(); check(v.js(pickf % "new File(['x'],'b.lua')") == [True, True] and v.js("var h=document.getElementById('all').textContent; document.getElementById('all').click(); return [MocUI.isOpen(), document.getElementById('all').textContent===h];") == [False, True] and not calls, "cc: hết phiên thì thả tệp không đổi gì"); v.clean("cc hết phiên"); v.close()
 
 # ---- upgrade: danh sách về trễ, mất kết nối, phản hồi lỗi
@@ -284,12 +298,12 @@ r = v.js("return [document.getElementById('msg').textContent, document.querySele
 v.js("document.querySelector('#list button').click(); return 1;"); v.wait(0.4); check(v.js("return document.querySelectorAll('#list li').length;") == 0, "upgrade: xoá gói"); v.clean("upgrade"); v.close()
 # ---- English (chosen in the console): nothing Vietnamese is left on the four pages, neither at the start nor in what they say later
 LEFT = """var o=[],w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,vi=/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
-  while(n=w.nextNode()){if(vi.test(n.nodeValue)&&!n.parentElement.closest('pre,textarea,code,script,style'))o.push(n.nodeValue.trim())}
+  while(n=w.nextNode()){if(vi.test(n.nodeValue)&&!n.parentElement.closest('pre,textarea,code,script,style,[translate=no]'))o.push(n.nodeValue.trim())}
   document.querySelectorAll('body *').forEach(function(e){['placeholder','title','aria-label'].forEach(function(a){var v=e.getAttribute(a);if(v&&vi.test(v))o.push(a+': '+v)})});if(vi.test(document.title))o.push(document.title);
   return o.filter(function(t){return !/iPhone phòng khách|Máy gốc|Hướng dẫn cài tay|^(aria-label: )?Mới$/.test(t)});"""
 v = View(1180, 900); v.load("/cc"); v.js("localStorage.moc_lang='en'; return 1;")
-for path, title, act in [("/", "Web Control", "document.getElementById('runBtn').click();document.getElementById('stop')&&document.getElementById('stop').click();"), ("/cc", "Devices", "document.querySelectorAll('button').forEach(function(b){b.click()});"),
-                         ("/matrix_dict", "Picture", "document.querySelectorAll('button').forEach(function(b){if(!/restore|default/i.test(b.textContent))b.click()});"), ("/upgrade", "Update", "")]:
+for path, title, act in [("/", "Web Control", "document.getElementById('runBtn').click();document.getElementById('stop')&&document.getElementById('stop').click();"), ("/cc", "Devices", "document.querySelectorAll('section button').forEach(function(b){b.click()});"),
+                         ("/matrix_dict", "Picture", "document.querySelectorAll('section button').forEach(function(b){if(!/restore|default/i.test(b.textContent))b.click()});"), ("/upgrade", "Update", "")]:
     v.load(path); left = v.js(LEFT); check(left == [] and title in (v.js("return document.body.textContent;") or ""), "English %s: %s" % (path, left))
     if act: v.js("window.confirm=function(t){window.__asked=(window.__asked||'')+t;return true};window.prompt=function(){return null};" + act + "return 1;"); v.wait(0.6); left = v.js(LEFT); check(left == [], "English %s, after its buttons: %s" % (path, left))
     v.clean("English " + path); v.shot("english" + path.replace("/", "_"))

@@ -41,12 +41,12 @@ enum WebCentralPage {
 </style>
 <!--UI-->
 </head>
-<body>
+<body class="cols">
 <!--NAV-->
 <h1>Điều khiển tập trung</h1>
 <p id="needLogin" class="err hidden">Cần đăng nhập quyền admin ở <a href="/">trang Web Control</a> (cùng thẻ trình duyệt).</p>
 
-<section id="deviceBox">
+<section id="deviceBox" class="half tall">
   <h2>Thiết bị (<span id="count">0</span>)</h2>
   <div class="row">
     <button id="scan">Quét mạng</button>
@@ -63,7 +63,7 @@ enum WebCentralPage {
   <p class="muted">Bỏ dấu "XtouchPR" khi thêm máy chạy dịch vụ gốc (cổng 46952, không mật khẩu). Chuột phải hoặc chạm giữ một máy để mở menu.</p>
 </section>
 
-<section id="runBox">
+<section id="runBox" class="half">
   <h2>Chạy script</h2>
   <div class="row"><label class="grow">Mật khẩu admin của các máy XtouchPR <input type="password" id="pw" class="grow" autocomplete="off" style="width:100%"></label></div>
   <p class="muted">Mật khẩu chỉ gửi tới các máy đã chọn để lấy phiên, không lưu trên đĩa hay trong trình duyệt.</p>
@@ -80,7 +80,7 @@ enum WebCentralPage {
   <pre id="logs" class="hidden"></pre>
 </section>
 
-<section id="fileBox">
+<section id="fileBox" class="half">
   <h2>Gửi tệp</h2>
   <div id="drop" class="drop"><p>Kéo thả tệp vào đây (≤ 32 MiB)</p><button class="secondary" id="choose">Chọn tệp…</button><input type="file" id="file" class="hidden" aria-label="Tệp để gửi"></div>
   <div class="row"><label class="grow">Thư mục đích <input type="text" id="to" value="lua/scripts" class="grow" spellcheck="false" autocapitalize="off"></label>

@@ -2,6 +2,26 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.37 (build 36) — 2026-12-25
+
+### Web điều khiển: gọn và dễ dùng hơn
+- Menu còn 11 mục thay vì 17. “Giấy phép”, “Giới thiệu” nằm trong “Thiết bị”; “Phím âm lượng”, “Script khởi động” nằm trong “Cài đặt”. Địa chỉ cũ của từng trang vẫn dùng được.
+- Mọi trang cùng một khung: thanh trên có trạng thái, Chạy, Tạm dừng, Dừng. Trước đây “Từ điển chữ”, “Nhiều thiết bị”, “Cập nhật” dùng khung khác và không có các nút này. Màu nền và ngôn ngữ chuyển xuống cuối menu.
+- Danh sách script: hàng thấp hơn, bấm tiêu đề cột để sắp theo tên, dung lượng, ngày; mặc định chỉ hiện script và thư mục, bấm “Mọi tệp” để xem hết. Có nút chạy và sửa ngay trên hàng, chép đường dẫn, phím “/” để tìm.
+- “Soạn mã” khi chưa mở tệp là bản nháp: gõ rồi chạy luôn, không cần lưu (Ctrl+Enter); rời trang quay lại vẫn còn.
+- “Màn hình” có ô gõ chữ, tải ảnh màn hình và nhật ký bên cạnh. “Nhật ký” có “Chỉ lỗi” và “Sao chép”.
+- “Cài đặt”: chọn script khởi động bằng một ô chọn thay cho danh sách dài; các mục cần jailbreak đầy đủ được gập lại.
+- “Ứng dụng” hiện cả ứng dụng cài bằng TrollStore, có nút mở ngay trên hàng.
+
+### Sửa lỗi của web điều khiển
+- Tạo tệp mới, “Lưu thành” hoặc tải lên trùng tên không còn ghi đè tệp cũ mà không hỏi.
+- Lưu một tệp đã bị sửa ở nơi khác sau khi mở, hoặc một tệp không phải UTF-8, sẽ hỏi trước.
+- “Sửa lần cuối” là lúc ghi tệp; trước đây là lúc đổi quyền nên mọi tệp cùng một giờ, và thứ tự sắp xếp cũng sai theo.
+- Đang mở menu ⋯ của một hàng mà bấm ⋯ của hàng khác thì menu mới mở ngay; trước đây cả hai cùng đóng.
+- Bấm vào tệp ảnh thì xem ảnh, tệp nhị phân thì mở menu; trước đây mở bằng trình soạn mã.
+- “Gõ chữ” gửi được chữ kết thúc bằng dấu “]”.
+- Mỗi trang không còn dư một đoạn cuộn trống ở cuối.
+
 ## 0.36 (build 35) — 2026-12-25
 
 ### Thêm
