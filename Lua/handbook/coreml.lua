@@ -369,14 +369,17 @@ local function twister(seed)
   end
 end
 local function sample(logits, o)
-  o = options(o) local t = as_tensor(logits) local s, ort = shape_of(t), N.kind(t) == 1 local temperature = number(o, 'temperature', 1)
-  local rnd = o.seed ~= nil and twister(integer(o.seed)) or math.random                         -- with a seed math.random of the script stays as it is
+  o = options(o) local t = as_tensor(logits) local s, ort = shape_of(t), N.kind(t) == 1
+  local function given(k, whole) local v = o[k] if v == nil then return end if whole then if math.type(v) ~= 'integer' then fail('field `%s` must be an integer', k) end return v end return tonumber(v) or fail('field `%s` must be a number', k) end
+  local temperature, many, share, least, seed = given 'temperature' or 1, given('top_k', true), given 'top_p', given 'min_p', given('seed', true) if o.argmax ~= nil and type(o.argmax) ~= 'boolean' then fail('field `argmax` must be a boolean') end
+  if many and many < 0 then fail('field `top_k` must be >= 0') end if share and (share <= 0 or share > 1) then fail('field `top_p` must be in (0, 1]') end if least and (least < 0 or least > 1) then fail('field `min_p` must be in [0, 1]') end
+  local rnd = seed and twister(seed) or math.random                                             -- with a seed math.random of the script stays as it is
   local function pick(v)
     if o.argmax or temperature <= 0 then return math.tointeger(N.reduce('argmax', v)) end
-    local p, ix = N.sort(N.soft('softmax', N.binary('div', v, temperature)), 1, true, o.top_k and math.max(1, integer(o.top_k))) p, ix = N.table(p), N.table(ix)
-    local n, total = #p, 0 if o.min_p then local low = number(o, 'min_p') * p[1] while n > 1 and p[n] < low do n = n - 1 end end
-    if o.top_p then local sum, lim = 0, number(o, 'top_p') for i = 1, n do sum = sum + p[i] if sum >= lim then n = i break end end end
-    for i = 1, n do total = total + p[i] end local r = rnd() * total for i = 1, n do r = r - p[i] if r < 0 then return ix[i] end end return ix[n]
+    local p, ix = N.sort(N.soft('softmax', N.binary('div', v, temperature)), 1, true, many and many > 0 and many or nil) p, ix = N.table(p), N.table(ix)
+    local n = #p if least then while n > 1 and p[n] < least * p[1] do n = n - 1 end end local function all() local sum = 0 for i = 1, n do sum = sum + p[i] end return sum end
+    if share then local sum, lim = 0, share * all() for i = 1, n do sum = sum + p[i] if sum >= lim then n = i break end end end                                  -- a part of what top_k and min_p left
+    local r = rnd() * all() for i = 1, n do r = r - p[i] if r < 0 then return ix[i] end end return ix[n]
   end
   if #s == 1 then local at = pick(t) return ort and at + 0.0 or at end if #s < 1 then fail('logits must have shape [C] or [N, C]') end                                     -- onnxruntime gives a float there
   local n, shape = 1, table.move(s, 1, #s - 1, 1, {}) for i = 1, #shape do n = n * shape[i] end t = N.reshape(select(5, N.info(t)) and t or N.cast(t), { n, s[#s] })
