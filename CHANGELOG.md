@@ -2,7 +2,7 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
-## [chưa phát hành] — sau 0.16
+## 0.17 (build 16) — 2026-12-24
 
 - **Nhận chữ bằng Tesseract 3.02 thật như bản gốc**: `ocr_text("eng")`, `{}`, `engine = "tesseract"` và `tess_ocr` cho đúng từng chữ, từng khung, từng độ tin cậy (171/171 kết quả ghi trên máy trùng khớp); dùng được tệp tự huấn luyện trong `1ferver/tessdata`, `white_list`, `black_list`, `data_path`; có sẵn tiếng Anh, không cần cài bản gốc; bấm Dừng thì ngắt ngay; tệp ngôn ngữ hỏng chỉ báo lỗi. Tiếng Việt và `engine = "apple"` vẫn dùng Vision.
 - **`http.download` tải như bản gốc** (kết nối riêng, `iOS/HttpFile.c`): nhận mọi chứng chỉ (máy chủ dùng địa chỉ IP hay chứng chỉ tự ký), tệp nén giữ nguyên, chỉ giới hạn thời gian kết nối nên tệp lớn không bị cắt giữa chừng, đứt mạng giữ phần đã tải để `resume` tải tiếp; địa chỉ `ftp://`, `file://` và địa chỉ thiếu `http://`; câu báo lỗi như bản gốc.
@@ -10,6 +10,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - **Các module chưa từng so với bản gốc nay chạy đúng như bản gốc** (`argchecker`, `functor`, `minirsa`, `dpopen`, `sys.task`, `file(đường dẫn)`, `print`/`make_print`, tuỳ chọn của `thread`, giới hạn thời gian của `os.run`; module `secureview` mới, phần gắn vào cửa sổ thật chưa so được): sửa `sys.lchmod(p, "0644")` đặt sai quyền, `print(bảng)` in cả nội dung, `sys.task():stdout():read()` biết chờ dữ liệu; câu báo sai đối số gọi tên hàm như dòng script gọi; `is_running` trả lỗi của script vừa chạy; thêm 1399 câu trả lời của bản gốc làm bài kiểm.
 
 - **Lệnh điều khiển qua mạng nội bộ như bản gốc**: nhận mọi phương thức (`http://máy:46980/is_running` mở thẳng bằng GET), câu trả lời tiếng Anh như bản gốc cho phần mềm điều khiển (trình duyệt tiếng Việt vẫn thấy tiếng Việt), `/download_file` trả 404/415, `/snapshot` thiếu cạnh thì lấy cả màn hình, có địa chỉ `.local`. Trang web lạ không điều khiển được máy qua đường dẫn ảnh.
+- **`sys.msleep` đúng giờ**: iOS cho phép hẹn giờ của ứng dụng trễ tới 20% (16 ms thành 19 ms), làm mọi nhịp chờ và cú vuốt dài hơn bản gốc; nay lệch dưới 0,3 ms.
 - `md5`, `sha1`, `sha256`, `crc32`, `base64_encode` nhanh hơn 2–10 lần (dùng lệnh của bộ xử lý như bản gốc).
 
 ## 0.16 (build 15) — 2026-12-24
