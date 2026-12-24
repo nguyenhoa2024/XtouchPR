@@ -46,8 +46,16 @@ final class AutomationHost: ObservableObject {
     /// `logEra`: tăng mỗi lần xoá nhật ký.
     private(set) var logTotal = 0
     private(set) var logEra = 0
-    @Published private(set) var running = false
+    @Published private(set) var running = false {
+        didSet {
+            #if os(iOS)
+            if running != oldValue { Task { @MainActor in VolumeKeys.shared.scriptChanged() } }
+            #endif
+        }
+    }
     @Published private(set) var lastError: String?
+    /// Name of the script that runs, or ran last.
+    private(set) var current = ""
     /// Script đang tạm dừng (engine chờ ở điểm kiểm — xem pause_point trong AutoBridge.c).
     @Published private(set) var paused = false
 
@@ -192,6 +200,7 @@ final class AutomationHost: ObservableObject {
         case .go: break
         }
         if held == .none { paused = false }
+        current = label ?? ""
         running = true
         BackgroundKeeper.shared.begin(.script)
         lastError = nil
@@ -334,6 +343,7 @@ final class AutomationHost: ObservableObject {
         }
         guard gate.reserve() else { return .rejected(busy(completion)) }
         paused = false
+        current = name
         running = true
         lastError = nil
         DispatchQueue.global(qos: .userInitiated).async {
@@ -363,6 +373,7 @@ final class AutomationHost: ObservableObject {
     private func cancelled(_ name: String, ran: Bool, _ completion: ((Bool, String) -> Void)?) -> String {
         let text = tr("Đã dừng")
         running = false
+        BackgroundKeeper.shared.end(.script)                        // begun by the run before os.restart
         paused = false
         appendLog("■ " + text)
         publishEngineStatus(running: false, name: name, ok: ran, message: text, at: Date())
