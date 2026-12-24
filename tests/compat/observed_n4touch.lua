@@ -181,3 +181,26 @@ eq(rec(function() doublePressHomeKey() pressHomeKey(0) pressHomeKey(1) end), ('k
 -- multiColTap waits for the colors
 do local get, white = screen.get_color, sys.mtime() + 100 function screen.get_color() return sys.mtime() < white and 0 or 0xffffff end
   eq(multiColTap({ { 10, 20, 0xffffff } }, 95, 0), false) local t = sys.mtime() eq(sent(function() eq(multiColTap({ { 5, 5, 0xffffff }, { 10, 20, 0xffffff } }), true) end), 'on,1,10,20 off,1,10,20') assert(sys.mtime() - t < 400) t = sys.mtime() eq(multiColTap({ { 10, 20, 5 } }, 95, 80), false) t = sys.mtime() - t assert(t >= 78 and t < 250, t) screen.get_color = get end
+-- a character above another one is typed with Shift by key.press, but stands for the plain key everywhere else
+eq(rec(function() key.press('!') key.press('?') key.down('!') key.up('!') key('+'):press() key.press('A') end), 'key.down,7,225 key.down,7,30 key.up,7,30 key.up,7,225 key.down,7,225 key.down,7,56 key.up,7,56 key.up,7,225 key.down,7,30 key.up,7,30 key.down,7,46 key.up,7,46 key.down,7,4 key.up,7,4 ')
+-- init: a number first is the orientation; rotateScreen knows 90, 180, 270 and -90
+for _, a in ipairs { { 4, 3 }, { -1, 0 }, { 1.5, 1 }, { 1, 1, 2 }, { 1, 1, 'x' }, { '0', 1, 1 }, { 'com.a.b', 2, 2 }, { '0', 3, 5 } } do init(a[1], a[3]) eq(screen.init(0), a[2], tostring(a[1])) end assert(not pcall(init, '1') and not pcall(init, '0', 'x') and not pcall(init, 'x'))
+for a, o in pairs { [0] = 0, 0, 0, 0, [45] = 0, [90] = 1, [91] = 0, [180] = 3, [270] = 2, [360] = 0, [-90] = 2, [-180] = 0, [450] = 0, [89.5] = 0, ['90'] = 1 } do rotateScreen(a) eq(screen.init(0), o, 'rotate ' .. a) end
+-- pictures: which of the names look at the degree, and what they want
+do local load_file, find, seen = image.load_file, screen.find_image, {} function image.load_file() return { destroy = function() end } end function screen.find_image(_, d, ...) seen[#seen + 1] = table.concat({ d, ... }, ' ') return 7, 8 end
+  findImage('/a.png') findImage('/a.png', 400) findImage('/a.png', 1, 2, 3, 4, 40000000) findImage('/a.png', 1, 2, 3, 4, 'x') findImageFuzzy('/a.png', 50, 0xff00ff) findImageInRegion('/a.png', 1, 2, 3, 4, 0) findImageInRegionFuzzy('/a.png', 50, 1, 2, 3, 4, 0xff00ff)
+  eq(table.concat(seen, '; '), '95; 95; 95 1 2 3 4; 95 1 2 3 4; 95; 95 1 2 3 4; 50 1 2 3 4') image.load_file, screen.find_image = load_file, find end
+for call, words in ([=[
+findImage() => bad argument #1 to '?' (string expected, got no value)
+findImage('/a', 'x') => bad argument #2 to '?' (opt.number expected, got string)
+findImage('/a', nil, 200, 700, 400) => bad argument #2 to '?' (number expected, got nil)
+findImage('/a', 400, 200, 700) => bad argument #5 to '?' (number expected, got no value)
+findImageFuzzy('/a') => bad argument #2 to '?' (number expected, got no value)
+findImageInRegion('/a', 1, 2, 3, 4) => bad argument #6 to '?' (number expected, got no value)
+findImageInRegion('/a', 1, 2, 3, 4, 'x') => bad argument #6 to '?' (number expected, got string)
+snapshot('/a', 'x', 2, 3, 4) => bad argument #2 to '?' (opt.number expected, got string)
+snapshotRegion('/a', 1, 2, 3, 4, 0.5) => 缩放比例设置异常
+setScreenScale(false) => none
+setScreenScale(true, 375.5, 667) => bad argument #2 to '?' (integer expected, got float)
+pressHomeKey() => bad argument #1 to '?' (number expected, got no value)
+]=]):gmatch('([^\n]-) => ([^\n]+)') do local f, a = call:match('^(%w+)%((.*)%)$') a = table.pack(load('return ' .. a)()) local ok, e = pcall(_G[f], table.unpack(a, 1, a.n)) eq(ok and 'none' or e, words, call) end

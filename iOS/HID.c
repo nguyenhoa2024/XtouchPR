@@ -130,7 +130,8 @@ static double chance(void) {                                                    
 }
 static double finger_pressure(void) { return 1 + (int)(chance() * 17); }                     /* 1 to 17 */
 static double finger_twist(void) { return gMode == 1 ? 0 : chance() * 360; }
-static _Atomic uint64_t gSent[64]; static atomic_uint gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
+enum { REMEMBERED = 512 };                                                                 /* a power of two; a fast script is some hundred events ahead of the queue */
+static _Atomic uint64_t gSent[REMEMBERED]; static atomic_uint gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
 static pthread_mutex_t gTouchLock = PTHREAD_MUTEX_INITIALIZER;
 
 static fn_set_int set_int; static fn_set_float set_float; static fn_set_sender set_sender;
@@ -169,7 +170,7 @@ static void send_hand(const FingerChange *change, int n) {
     }
     for (int i = 0; i < 32; i++) touching |= gHeld[i].on;
     uint64_t ts = mach_absolute_time();
-    gSent[gSentN++ % 64] = ts;
+    gSent[gSentN++ % REMEMBERED] = ts;
     // The hand carries the fingers; its position is that of the first one that changed.
     IOHIDEventRef parent = p_digit(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, mask, 0, change[0].x / w, change[0].y / h, 0, 0, 0, touching, touching, 0);
     if (!parent) return;
@@ -228,7 +229,7 @@ void moc_hid_release_touches(void) {
     pthread_mutex_unlock(&gTouchLock);
 }
 // 1: an event with this time stamp was sent by this file.
-int moc_hid_is_ours(uint64_t stamp) { for (int i = 0; i < 64; i++) if (gSent[i] == stamp) return 1; return 0; }
+int moc_hid_is_ours(uint64_t stamp) { for (int i = 0; i < REMEMBERED; i++) if (gSent[i] == stamp) return 1; return 0; }
 
 // 1 nếu client HID resolve được (cần entitlement được ký); engine dùng để báo lỗi thay vì im lặng.
 int moc_hid_available(void) { return resolve(); }
@@ -251,7 +252,7 @@ static int kb_event(uint32_t page, uint32_t usage, int down) {
     uint64_t ts = mach_absolute_time();
     IOHIDEventRef ev = p_keyboard(kCFAllocatorDefault, ts, page, usage, down ? 1 : 0, 0);
     if (!ev) return 1;
-    gSent[gSentN++ % 64] = ts;
+    gSent[gSentN++ % REMEMBERED] = ts;
     send_event(ev);
     return 0;
 }

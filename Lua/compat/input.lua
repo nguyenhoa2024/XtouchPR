@@ -202,7 +202,8 @@ do
   local function code(lv, n, a, b, fn)                                                       -- -> page, usage, or the name alone when this host cannot translate it
     if type(a) == 'number' then local u = num(b) if not u then bad(lv + 1, '2(key_code)', 'key', 'number', plain(n, 2, b)) end return floor(a), floor(u) end
     if type(a) ~= 'string' then bad(lv + 1, '1(key_code)', fn, 'string.number', plain(n, 1, a)) end
-    local page, usage = N.key(a) if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a:upper() .. "'") end
+    local page, usage = N.key(a) if page == false and #a == 1 then local u, shifted = N.ascii(a:byte()) if u and shifted then return 7, u, true end end      -- "!": the key 1; key.press holds Shift for it
+    if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a:upper() .. "'") end
     if not page then return a end return page, usage
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
@@ -222,8 +223,11 @@ do
   function K:press() return result(self, send_press(self._page, self._usage)) end
   function key.down(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.down') return result(object(a, b), send_down(a, b)) end
   function key.up(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.up') return result(object(a, b), send_up(a, b)) end
-  function key.press(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.press') return result(object(a, b), send_press(a, b)) end      -- down and up at once; further values are ignored, as in the original
-  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... return object(code(1, n, a, b, 'key')) end })
+  function key.press(...)                                                                    -- down and up at once; further values are ignored, as in the original
+    local n, a, b = select('#', ...), ... local shifted a, b, shifted = code(1, n, a, b, 'key.press') if not shifted then return result(object(a, b), send_press(a, b)) end
+    local ok, e = send_down(7, 0xE1) if not ok then return nil, e end ok, e = send_press(a, b) send_up(7, 0xE1) return result(object(a, b), ok, e)
+  end
+  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key') return object(a, b) end })
 
   -- Shift down, wait, key down, half the pause, key up, the pause, Shift up, wait. Characters without a key are skipped (the original says nothing about them, here they are counted in the second value).
   local function type_text(s, delay, shift, press, release)

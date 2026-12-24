@@ -54,7 +54,7 @@ local frame = image.new(750, 1334) frame:set_color(500, 600, 0xff0000) frame:set
 local kept, keeps = false, 0 function screen.keep(v) kept = v ~= false keeps = keeps + (kept and 1 or 0) return true end function screen.is_keeped() return kept end
 function screen.get_color(p, q) return (frame:get_color(p, q)) & 0xffffff end function screen.find_color(...) return frame:find_color(...) end
 function screen.image(l, t, r, d) if l then note('image', l, t, r, d) return frame:crop(l, t, r, d) end return frame:copy() end
-record(screen, 'init') init(1) init('0', 2) init('com.app', 0) rotateScreen(90) rotateScreen(-90) rotateScreen(180) rotateScreen(0) rotateScreen(3) eq(told(), 'init 1; init 2; init 0; init 1; init 2; init 3; init 0; init 3')
+record(screen, 'init') init(1) init('0', 2) init('com.app', 0) rotateScreen(90) rotateScreen(-90) rotateScreen(180) rotateScreen(0) rotateScreen(3) eq(told(), 'init 1; init 2; init 0; init 1; init 2; init 3; init 0; init 0')
 assert(not pcall(init) and not pcall(init, 'a'))
 -- setScreenScale is screen.set_scale; pos and its lists stay places of the screen itself
 for a, e in pairs { [{ 5 }] = '#1 .*boolean expected, got integer', [{ true }] = '#2 .*integer expected, got no value', [{ true, 'x', 5 }] = '#2 .*integer expected, got string', [{ true, 5, {} }] = '#3 .*integer expected, got table' } do local ok, why = pcall(setScreenScale, table.unpack(a)) assert(not ok and why:find(e), why) end setScreenScale(true, 0, 5) eq(getColor(500, 600), 0xff0000)
@@ -75,8 +75,8 @@ eq(select('#', snapshot('a.png', 1, 2, 3, 4)), 0) snapshot('/x/b.jpg', 0, 0, 9, 
 eq(table.concat(saved, ' '), XXT_RES_PATH .. '/a.png /x/b.jpg /x/c.png /x/d.png album album') eq(told(), 'image 1 2 3 4; image 0 0 9 9; image 1 1 2 2; image 5 6 7 8') screen.image = picture
 local load_file = image.load_file function image.load_file(p) loaded[#loaded + 1] = p if p:find('none') then return nil end local pic = image.new(2, 1) pic:set_color(0, 0, 0xabcdef) return pic end
 function screen.find_image(pic, o, ...) note('find', type(o) == 'table' and ('mask%06x%06x'):format(o.mask:get_color(0, 0), o.mask:get_color(1, 0)) or o, ...) if #loaded % 2 == 0 then return 7, 8 end return -1, -1 end
-eq(table.concat({ findImage('a.png') }, ','), '-1,-1') eq(table.concat({ findImageInRegionFuzzy('/r/b.png', 80, 1, 2, 3, 4) }, ','), '7,8') findImageFuzzy('c.png', 70, 0xabcdef) findImageInRegion('d.png', 0, 0, 0, 0)
-eq(told(), 'find 95; find 80 1 2 3 4; find mask000000ffffff; find 95') eq(loaded[1] .. loaded[2], XXT_RES_PATH .. '/a.png/r/b.png')
+eq(table.concat({ findImage('a.png') }, ','), '-1,-1') eq(table.concat({ findImageInRegionFuzzy('/r/b.png', 80, 1, 2, 3, 4) }, ','), '7,8') findImageFuzzy('c.png', 70, 0xabcdef) findImageInRegion('d.png', 0, 0, 0, 0, 0)
+eq(told(), 'find 95; find 80 1 2 3 4; find 95; find 95') eq(loaded[1] .. loaded[2], XXT_RES_PATH .. '/a.png/r/b.png')
 loaded = {} eq(table.concat({ findImageInRegionFuzzy('/1.png,/2.png,/3.png', 90, 0, 0, 9, 9, 0, 3) }, ','), '7,8,1') eq(table.concat({ findImage('/none.png') }, ','), '-1,-1') image.load_file = load_file told()
 
 -- text, keys, dialogs

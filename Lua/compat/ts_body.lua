@@ -122,31 +122,23 @@ function I.findMultiColorInRegionFuzzyByTable(...)
   d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b)
 end
 
--- Pictures: a name without a leading slash is taken from the res folder.
--- `alpha` (0 = none): pixels of this color in the picture are not compared.
-local function find_picture(name, degree, l, t, r, b, alpha)
-  degree = math.max(0, math.min(100, degree)) local pic = image.load_file(resource(name)) if not pic then return -1, -1 end
-  local options = degree
-  if alpha and alpha ~= 0 then
-    local w, h = pic:size() local mask = image.new(w, h)
-    for y = 0, h - 1 do for x = 0, w - 1 do if (pic:get_color(x, y) & 0xffffff) ~= alpha then mask:set_color(x, y, 0xffffff) end end end
-    options = { confidence_threshold = degree, mask = mask }
-  end
-  local x, y if not l or (l == 0 and t == 0 and r == 0 and b == 0) then x, y = screen.find_image(pic, options) else x, y = screen.find_image(pic, options, floor(l), floor(t), floor(r), floor(b)) end
-  pic:destroy() if options ~= degree then options.mask:destroy() end
-  return x, y
+-- Pictures: a name without a leading slash is taken from the res folder. Recorded on the original (24 Dec 2026): only findImageInRegionFuzzy looks at its degree, the others compare with 95, whatever degree or
+-- deviation they get; the color of the handbook that is not compared does nothing.
+local function find_picture(name, degree, l, t, r, b)
+  local pic = image.load_file(resource(name)) if not pic then return -1, -1 end
+  local x, y if not l or (l == 0 and t == 0 and r == 0 and b == 0) then x, y = screen.find_image(pic, degree) else x, y = screen.find_image(pic, degree, floor(l), floor(t), floor(r), floor(b)) end
+  pic:destroy() return x, y
 end
-function I.findImage(...)                                                    -- documented: (name[, x1, y1, x2, y2[, deviation 0..40000000]])
-  local p, l, t, r, b, dev = ... local n = select('#', ...) p = str(1, p, n) if l ~= nil then l, t, r, b = region(2, n, l, t, r, b) end
-  dev = optnum(6, dev, n, 0) return find_picture(p, dev > 0 and math.max(1, 95 * (1 - dev / 40000000)) or 95, l, t, r, b)
+function I.findImage(...)                                                    -- (name[, x1, y1, x2, y2]); one coordinate alone does nothing
+  local p, l, t, r, b = ... local n = select('#', ...) p = str(1, p, n) optnum(2, l, n) if t ~= nil then l, t, r, b = region(2, n, l, t, r, b) else l = nil end return find_picture(p, 95, l, t, r, b)
 end
-function I.findImageFuzzy(...) local p, d, a = ... local n = select('#', ...) return find_picture(str(1, p, n), num(2, d, n), nil, nil, nil, nil, optnum(3, a, n, 0)) end
-function I.findImageInRegion(...) local p, l, t, r, b, a = ... local n = select('#', ...) p = str(1, p, n) l, t, r, b = region(2, n, l, t, r, b) return find_picture(p, 95, l, t, r, b, optnum(6, a, n, 0)) end
+function I.findImageFuzzy(...) local p, d = ... local n = select('#', ...) p = str(1, p, n) num(2, d, n) return find_picture(p, 95) end
+function I.findImageInRegion(...) local p, l, t, r, b, a = ... local n = select('#', ...) p = str(1, p, n) l, t, r, b = region(2, n, l, t, r, b) num(6, a, n) return find_picture(p, 95, l, t, r, b) end      -- the sixth value is needed
 function I.findImageInRegionFuzzy(...)                                       -- documented: kind 3 = several names, separated by commas: x, y, index from 0
-  local p, d, l, t, r, b, a, how = ... local n = select('#', ...) p, d = str(1, p, n), num(2, d, n) l, t, r, b = region(3, n, l, t, r, b) a, how = optnum(7, a, n, 0), optnum(8, how, n, 0)
-  if how ~= 3 then return find_picture(p, d, l, t, r, b, a) end
+  local p, d, l, t, r, b, a, how = ... local n = select('#', ...) p, d = str(1, p, n), math.max(0, math.min(100, num(2, d, n))) l, t, r, b = region(3, n, l, t, r, b) optnum(7, a, n, 0) how = optnum(8, how, n, 0)
+  if how ~= 3 then return find_picture(p, d, l, t, r, b) end
   local held <close> = hold() local i = 0
-  for name in p:gmatch('[^,]+') do local x, y = find_picture(name:match('^%s*(.-)%s*$'), d, l, t, r, b, a) if x ~= -1 then return x, y, i end i = i + 1 end return -1, -1
+  for name in p:gmatch('[^,]+') do local x, y = find_picture(name:match('^%s*(.-)%s*$'), d, l, t, r, b) if x ~= -1 then return x, y, i end i = i + 1 end return -1, -1
 end
 function I.imageOperMerge(...) local t, dest = ... local n = select('#', ...) tab(1, t, n) str(2, dest, n) return image.oper_merge(...) end
 
@@ -173,12 +165,9 @@ end
 -- init(orientation) or init(bundle id or "0", orientation): 0 home button below, 1 right, 2 left, 3 above.
 function I.init(...)
   local a, b = ... local n = select('#', ...) if type(a) ~= 'string' and type(a) ~= 'number' then bad(1, 'string.number', a, n) end
-  local o = (type(a) == 'string' or b ~= nil) and num(2, b, n) or a screen.init(floor(o))
+  screen.init(floor(type(a) == 'string' and num(2, b, n) or a))
 end
--- Undocumented: accepts the numbers of init() and angles.
-function I.rotateScreen(...)
-  local a = ... a = num(1, a, select('#', ...)) if a < 0 or a > 3 then a = a % 360 a = a < 45 and 0 or a < 135 and 1 or a < 225 and 3 or a < 315 and 2 or 0 end screen.init(floor(a))
-end
+function I.rotateScreen(...) local a = ... a = num(1, a, select('#', ...)) screen.init(a == 90 and 1 or a == 180 and 3 or (a == 270 or a == -90) and 2 or 0) end      -- 90, 180, 270 or -90 degrees; anything else is upright
 -- (on, width, height): the script was written for a screen of that size. What the original scales with it: every place given to screen.* and touch.*, regions included, but not the places it finds, the distances of a
 -- multi-point search, or pos.
 function I.setScreenScale(...)
