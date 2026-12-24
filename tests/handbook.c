@@ -40,11 +40,12 @@ int moc_host_encode_jpeg(int w,int h,const unsigned char*rgba,double q,unsigned 
 int moc_host_qr_decode(int w,int h,const unsigned char *rgba,char *out,size_t cap){
     (void)w; (void)h; (void)rgba; (void)out; (void)cap; return 1;
 }
-/* Ma trận "QR" 21 x 21 giả: ba ô vuông góc, đủ kiểm phóng to và màu. */
+/* A "QR" of 21 cells with one empty cell around it, as Core Image gives it: three corner squares; for "abc" the cells of the real one (level L, mask 7). */
 int moc_host_qr_encode(const char *t,int scale,int *w,int *h,unsigned char **out){
+    static const char ABC[] = "#######..#.##.########.....#.##.#..#.....##.###.#.##..#.#.###.##.###.#..#.#..#.###.##.###.#.#...#.#.###.##.....#.#..##.#.....########.#.#.#.#######........#####........##.#..##.##...###.##.####...#.##...#..#.###.######.##.##......#...#.#.....#.....#..####.#####...#.#.#...#........##.#...###..########.#....#.#...#.#.....#..#.###.###..##.###.#....#..###.####.###.#.##.#.....#####.###.#.....#...#...##.....#.#....##.#.#..#######.#.###...####.";
     if(scale != 1 || !strcmp(t,"hỏng")) return 1;
-    *w = *h = 21; unsigned char *p = malloc(21*21*4); if(!p) return 1;
-    for(int y=0;y<21;y++) for(int x=0;x<21;x++){ int dark = (x < 7 && y < 7) || (x >= 14 && y < 7) || (x < 7 && y >= 14); memset(p + (y*21+x)*4, dark ? 0 : 255, 3); p[(y*21+x)*4+3] = 255; }
+    *w = *h = 23; unsigned char *p = malloc(23*23*4); if(!p) return 1; memset(p,255,23*23*4);
+    for(int y=0;y<21;y++) for(int x=0;x<21;x++) if(!strcmp(t,"abc") ? ABC[y*21+x] == '#' : (x < 7 && y < 7) || (x >= 14 && y < 7) || (x < 7 && y >= 14)) memset(p + ((y+1)*23+x+1)*4, 0, 3);
     *out = p; return 0;
 }
 /* The real iOS/VpnControl.c with an imitation of the system (tests/vpnfake.h). What iOS/NetworkHost.swift does: the key out of the spec, "ok" into the answer. */
@@ -303,9 +304,12 @@ int main(int argc, char **argv){
     pthread_create(&th,NULL,pauser,NULL); OK("local w0, e0 = sys.tick and sys.tick() or 0, get_elapsed_ms() for i = 1, 60 do sys.msleep(10) end local e = get_elapsed_ms() - e0 assert(e >= 590 and e < 1100, e)"); pthread_join(th,NULL);
     /* ngoài iOS: hàm cần DateFormatter/PhotoKit/FTP trả nil, lý do — không ném lỗi */
     OK("local a, e = utils.date_from_format('yyyy', '2024') assert(a == nil and type(e) == 'string') a, e = sys.ctlbyname('hw.machine') assert(a == nil and type(e) == 'string') for _, u in ipairs{'http://x', 'ftp://', 'ftp://h/\\r\\n'} do a, e = ftp.cmd(u, 'NOOP') assert(a == nil and type(e) == 'string') end assert(ftp.cmd('ftp://h/', 'A\\r\\nB') == nil)");
-    OK("local q = utils.qr_encode('https://www.xxtouch.app') local w, h = q:size() assert(w == 320 and h == 320) local c, a = q:get_color(5, 5) assert(c == 0 and a == 255) c, a = q:get_color(160, 160) assert(a == 0) c, a = q:get_color(104, 5) assert(a == 255) c, a = q:get_color(107, 5) assert(a == 0)\n"
-       "q = utils.qr_encode('x', {size = 210, fill_color = 0xff409bff, shadow_color = 0x80308bef}) c, a = q:get_color(0, 0) assert(c == 0x409bff and a == 255) c, a = q:get_color(71, 30) assert(c == 0x184678 and a == 0x80, ('%x %x'):format(c, a)) assert(select(3, q:pixel(72, 31)) == 0xef) c, a = q:get_color(73, 30) assert(a == 0) c, a = q:get_color(30, 71) assert(a == 0x80)\n"
-       "assert(utils.qr_encode('hỏng') == nil and not pcall(utils.qr_encode, 'x', {size = 5}) and not pcall(utils.qr_encode, 'x', 'y'))\n"
+    OK("local q = utils.qr_encode('https://www.xxtouch.app') local w, h = q:size() assert(w == 320 and h == 320) local c, a = q:get_color(5, 5) assert(c == 0 and a == 255) c, a = q:get_color(1, 5) assert(a == 0) c, a = q:get_color(160, 160) assert(a == 0) c, a = q:get_color(106, 5) assert(a == 255) c, a = q:get_color(107, 5) assert(a == 0)\n"
+       "q = utils.qr_encode('x', {size = 210, fill_color = 0xff409bff, shadow_color = 0x80308bef}) c, a = q:get_color(0, 0) assert(c == 0x409bff and a == 255) assert(select(3, q:pixel(72, 31)) == 0xef) c, a = q:get_color(100, 100) assert(a == 0)\n"
+       "assert(utils.qr_encode('hỏng') == nil and not pcall(utils.qr_encode, 'x', {}) and not pcall(utils.qr_encode, 'x', {size = 60.0}) and not pcall(utils.qr_encode, 'x', 'y')) c, a = utils.qr_encode('x', {size = 20}) assert(c == nil and a == 'image.gen_qrcode: failed to render qr image.')\n"
+       /* opacity of the original's picture of "abc", 60 pixels, with a shadow: rows as recorded on the phone */
+       "q = utils.qr_encode('abc', {size = 60, fill_color = 0xffff0000, shadow_color = 0xff00ff00}) for y, l in pairs {[6] = '000000000000000102030405060707070707070707060504030202020303040405050505040405060607070707070707070605040302010000000000', [9] = '000000000000030a15ffffffffffffffffffffffffffff3a2d2626ffff3536ffffffff3a36ffffffffffffffffffffffffffff3826150a0300000000', [12] = '00000000000006162effff7d817e7d7d7e7e7d7d7effff7970ffffffff867affff736f6865ffff80817e7d7d7e7e7d7d7effff6b4d2e160600000000', [14] = '000000000000071831ffff7a7dffffffffffff8a80ffff7d79ffffffff907c6e69ffff6666ffff7d7dffffffffffff8a80ffff6b4f31180700000000', [15] = '000000000000071830ffff787dffffffffffff9685ffff79757a85ffff8573ffff61616364ffff7b7dffffffffffff9685ffff694e30180700000000'} do for x = 0, 59 do local want, _, have = tonumber(l:sub(2 * x + 1, 2 * x + 2), 16), q:get_color(x, y) assert(math.abs(have - want) <= 1, ('%d,%d: %d %d'):format(x, y, have, want)) end end\n"
+       "q = utils.qr_encode('abc', {size = 60, fill_color = 0xff0000}) for y = 0, 59 do for x = 0, 59 do assert(q:get_color(x, y) == 0) end end\n"
        "assert(utils.add_contacts{{firstName = '小', lastName = '明', phoneNumbers = {'13800001111', 13800002222}, emails = {'a@b.c'}}, {firstName = '小', lastName = '红'}} == true)");
     if(!strstr(contacts,"\"family\":\"小\"") || !strstr(contacts,"\"given\":\"明\"") || !strstr(contacts,"[\"13800001111\",\"13800002222\"]") || !strstr(contacts,"\"emails\":[]")){ fails++; printf("FAIL contacts: %s\n", contacts); }
     OK("assert(device.join_wifi('Tenda_9B3F', '12345678') == true) local ok, e = device.join_wifi('sai', '') assert(ok == false and e == 'từ chối') assert(device.forget_wifi('x') == true and device.wifi_info().SSID == 'home' and device.wifi_info().ok == nil and select('#', device.set_volume(0.5)) == 0 and not pcall(device.set_volume)) assert(device.join_wifi('a', 'b', 0) == false)\n"

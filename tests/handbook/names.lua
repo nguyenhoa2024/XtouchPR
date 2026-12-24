@@ -1,4 +1,6 @@
 -- Mọi tên hàm, phương thức, hằng số trong handbook công khai (463 trang, đọc 2026-12-22): engine phải có đủ. Chưa làm: ghi ở THIEU kèm lý do; thêm mà quên bỏ khỏi THIEU cũng là lỗi.
+do local from, new = coreml.tensor_from_table, coreml.tensor local function sizes(v) local s = {} while type(v) == 'table' do s[#s + 1] = #v v = v[1] end return s end      -- the library wants shape and data_type, as the original does; here they may be left out
+  function coreml.tensor_from_table(d, o) o = o or {} return from(d, { shape = o.shape or sizes(d), data_type = o.data_type or 'float32' }) end function coreml.tensor(o) o.data_type = o.data_type or 'float32' return new(o) end end
 local T = {
   ['app'] = { 'app.all_procs', 'app.bundle_path', 'app.bundles', 'app.close', 'app.data_path', 'app.front_bid', 'app.front_pid', 'app.group_info', 'app.install', 'app.is_running', 'app.localized_name', 'app.lsof', 'app.open_url', 'app.pid_for_bid', 'app.plugin_info', 'app.png_data_for_bid', 'app.pop_banner', 'app.quit', 'app.run', 'app.set_tcc', 'app.uninstall', 'app.used_memory' },
   ['clear'] = { 'clear.all_keychain', 'clear.all_photos', 'clear.app_data', 'clear.caches', 'clear.cookies', 'clear.idfav', 'clear.keychain' },

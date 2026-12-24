@@ -10,9 +10,9 @@ int64_t moc_host_ml_open(const char *path, const char *units, int vision, int cr
 }
 void moc_host_ml_close(int64_t m){ if(m>0) atomic_fetch_add(&ml_closed,1); }
 int moc_host_ml_info(int64_t m, char **json){
-    *json=strdup(m==2 ? "{\"inputs\":{\"image\":{\"type\":\"image\",\"optional\":false}},\"outputs\":{},\"metadata\":{\"author\":\"thử\"},\"labels\":[\"mèo\",\"chó\"]}"
+    *json=strdup(m==2 ? "{\"inputs\":{\"image\":{\"type\":\"image\",\"optional\":false}},\"outputs\":{},\"metadata\":{\"MLModelAuthorKey\":\"thử\"},\"labels\":[\"mèo\",\"chó\"]}"
       : "{\"inputs\":{\"x\":{\"type\":\"multi_array\",\"optional\":false,\"shape\":[2,3],\"data_type\":\"float32\"},\"s\":{\"type\":\"string\",\"optional\":true},\"n\":{\"type\":\"int64\",\"optional\":true},\"f\":{\"type\":\"double\",\"optional\":true},\"d\":{\"type\":\"dictionary\",\"optional\":true},\"pic\":{\"type\":\"image\",\"optional\":true}},"
-        "\"outputs\":{\"twice\":{\"type\":\"multi_array\",\"shape\":[2,3],\"data_type\":\"float32\"},\"sum\":{\"type\":\"double\"},\"echo\":{\"type\":\"string\"},\"prob\":{\"type\":\"dictionary\"}},\"metadata\":{\"version\":\"1\"},\"labels\":[]}"); return 0;
+        "\"outputs\":{\"twice\":{\"type\":\"multi_array\",\"shape\":[2,3],\"data_type\":\"float32\"},\"sum\":{\"type\":\"double\"},\"echo\":{\"type\":\"string\"},\"prob\":{\"type\":\"dictionary\"}},\"metadata\":{\"MLModelVersionStringKey\":\"1\"},\"labels\":[]}"); return 0;
 }
 int moc_host_ml_predict(int64_t m, int cpu, int items, const int *counts, const MocFeature *const *lists, void *sink, char **err){
     atomic_fetch_add(&ml_running,1); if(m==3) usleep(150000);

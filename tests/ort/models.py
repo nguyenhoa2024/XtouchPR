@@ -42,5 +42,13 @@ for name, e in dict(u8=U8, i8=I8, u16=U16, i16=I16, i32=I32, i64=I64, bool=BOOL,
 # vòng lặp gần như vô hạn: kiểm Dừng và run_options:terminate()
 body = graph([node('Identity', ['c'], ['c2']), node('Sin', ['v'], ['v2'])], [info('it', T(I64, [])), info('c', T(BOOL, [])), info('v', T(FLOAT, [64]))], [info('c2', T(BOOL, [])), info('v2', T(FLOAT, [64]))], name='body')
 M['slow'] = model(graph([node('Loop', ['n', '', 'x'], ['y'], body=body)], [info('x', T(FLOAT, [64]))], [info('y', T(FLOAT, [64]))], [init('n', I64, [], q(1 << 40))]))
+# recognisers of ddddocr and captcha_recognizer with fixed answers: text columns, one place in the first cell of the grid, two places with masks
+def fixed(ins, outs, nodes, inits): return model(graph(nodes, ins, outs, inits))
+def hot(cols, n): return [6.0 if c == k else 0.0 for c in cols for k in range(n)]
+M['dd/common_old'] = fixed([info('input1', T(FLOAT, [1, 1, 64, 'w']))], [info('387', T(FLOAT, [8, 1, 5]))], [node('Identity', ['k'], ['387'])], [init('k', FLOAT, [8, 1, 5], f(*hot([1, 1, 0, 1, 2, 2, 4, 0], 5)))])
+M['dd/common_det'] = fixed([info('images', T(FLOAT, [1, 3, 416, 416]))], [info('output', T(FLOAT, [1, 3549, 6]))], [node('Pad', ['k', 'p'], ['output'])], [init('k', FLOAT, [1, 2, 6], f(5.05, 4.05, 1.5, 1.25, .9, .9, 4.1, 4.05, 1.5, 1.25, .8, .9)), init('p', I64, [6], q(0, 0, 0, 0, 3547, 0))])
+rows = [[40, 320, 40, 60, .96, 1], [500, 322, 42, 60, .9, 1], [300, 500, 50, 50, .95, 1], [501, 322, 42, 60, .85, 1], [100, 100, 9, 9, .3, 1]] + [[9, 9, 9, 9, .01, 1]] * 3
+M['dd/slider'] = fixed([info('images', T(FLOAT, [1, 3, 640, 640]))], [info('output0', T(FLOAT, [1, 6, 8])), info('output1', T(FLOAT, [1, 1, 16, 16]))], [node('Identity', ['a'], ['output0']), node('Identity', ['b'], ['output1'])], [init('a', FLOAT, [1, 6, 8], f(*[r[k] for k in range(6) for r in rows])), init('b', FLOAT, [1, 1, 16, 16], f(*[1.0] * 256))])
+os.makedirs(sys.argv[1] + '/dd', exist_ok=True); open(sys.argv[1] + '/dd/common_old.json', 'w').write('{"charset":["","a","b","c","1"],"word":false,"image":[-1,64],"channel":1}')
 os.makedirs(sys.argv[1], exist_ok=True)
 for k, v in M.items(): open(os.path.join(sys.argv[1], k + '.onnx'), 'wb').write(v)

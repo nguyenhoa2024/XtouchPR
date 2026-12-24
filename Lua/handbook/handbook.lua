@@ -1388,10 +1388,11 @@ function screen.ocr_text(...)
     frame = screen.image(l, t, r, b) l, t = L, T
   end
   local text, rows = false, options if P.ocr_read then text, rows = P.ocr_read(frame, options, bin, 'screen.ocr_text', 5) end
-  if text == false then text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end
+  local later = false
+  if text == false then if P.ocr_waits and P.ocr_waits(rows) then later = true local c = {} for k, v in pairs(rows) do c[k] = v end c.async = nil rows = c end text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end
   frame:destroy()
-  if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
-  return text, rows
+  if later then return P.ocr_request(text, rows) end                                           -- places in the region, not on the screen: so does the original
+  if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end return text, rows
 end
 im('cv_binaryzation', P.img_binary)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)
@@ -1536,8 +1537,7 @@ do
   function utils.qr_encode(text, opts)
     if type(opts) == 'number' then return qr(text, opts) end                                              -- dạng cũ của XtouchPR: (nội dung, tỉ lệ)
     text, opts = str(text, 1, 'utils.qr_encode'), opts or {} if type(opts) ~= 'table' then error('utils.qr_encode: đối số 2 phải là bảng', 2) end
-    local size = opts.size == nil and 320 or int(opts.size, 2, 'utils.qr_encode') if size < 21 or size > 4096 then error('utils.qr_encode: size phải trong 21..4096', 2) end
-    return P.qr(text, size, (opts.fill_color or 0xff000000) & 0xffffffff, (opts.shadow_color or 0) & 0xffffffff)
+    return P.qr(text, opts.size or 320, (opts.fill_color or 0xff000000) & 0xffffffff, (opts.shadow_color or 0) & 0xffffffff)
   end
   function utils.add_contacts(list, phone)
     if type(list) == 'string' then list = { { lastName = list, phoneNumbers = phone and phone ~= '' and { phone } or nil } } end        -- dạng cũ: (tên, số)

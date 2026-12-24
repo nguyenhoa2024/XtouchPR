@@ -50,8 +50,8 @@ static long long whole(id o, const char *name){ return answers(o, name) ? SEND(l
 static unsigned long count_of(id o){ return answers(o, "count") ? SEND(unsigned long)(o, sel_registerName("count")) : 0; }
 static id at(id list, unsigned long i){ return SEND(id, unsigned long)(list, sel_registerName("objectAtIndex:"), i); }
 /* Text in an encoding nobody told, as Foundation guesses it: free(), NULL = no idea. For names in archives (iOS/AutoBridge.c). */
-char *moc_host_guess_text(const char *bytes, size_t n);
-char *moc_host_guess_text(const char *bytes, size_t n){
+char *moc_guess_text(const char *bytes, size_t n);
+char *moc_guess_text(const char *bytes, size_t n){
     void *pool = objc_autoreleasePoolPush(); id cls = (id)objc_getClass("NSString"), found = NULL; SEL s = sel_registerName("stringEncodingForData:encodingOptions:convertedString:usedLossyConversion:");
     id data = SEND(id, const void *, unsigned long)((id)objc_getClass("NSData"), sel_registerName("dataWithBytes:length:"), bytes, (unsigned long)n);
     if(data && cls && class_respondsToSelector(object_getClass(cls), s)) (void)SEND(unsigned long, id, id, id *, signed char *)(cls, s, data, NULL, &found, NULL);
