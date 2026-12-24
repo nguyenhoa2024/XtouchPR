@@ -30,7 +30,7 @@ check('deviceinfo is filled in', function()
   local d, empty = post('/deviceinfo').data, {}
   for _, k in ipairs { 'devsn', 'deviceid', 'devmac', 'btmac', 'devtype', 'model', 'marketing_name', 'boardconfig', 'regulatory_model', 'buildid', 'sysversion', 'zeversion', 'ipaddr' } do if not d[k] or d[k] == '' then empty[#empty + 1] = k end end
   print('  model ' .. tostring(d.model) .. ' · ' .. tostring(d.marketing_name) .. ' · ' .. tostring(d.boardconfig) .. ' · battery ' .. tostring(d.battery_level) .. ' ' .. tostring(d.battery_state) .. ' · bonjour ' .. (d.bonjour_name ~= '' and 'known' or 'empty') .. ' · caller ' .. tostring(d.remote_addr))
-  return #empty == 0 and d.port == PORT and d.remote_addr:find('^127%.0%.0%.1:%d+$') ~= nil and d.bonjour_name == d.devname, 'empty: ' .. table.concat(empty, ', ') .. ' · caller ' .. tostring(d.remote_addr)
+  return #empty == 0 and d.port == PORT and d.remote_addr:find('^::1:%d+$') ~= nil and d.bonjour_name == d.devname, 'empty: ' .. table.concat(empty, ', ') .. ' · caller ' .. tostring(d.remote_addr)
 end)
 check('orientation of the application in front', function() local o = post('/device_front_orien').data.orien print('  orientation ' .. tostring(o)) return o >= 0 and o <= 3, 'orien ' .. tostring(o) end)
 check('applist with and without icons', function()

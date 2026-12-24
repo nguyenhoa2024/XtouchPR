@@ -6,6 +6,7 @@
 - Phát hành qua GitHub (`scripts/release/release-tipa.sh`), cài và thử trên iPhone 6s iOS 15.8.8. Mỗi bản: `CHANGELOG.md`. So với bản gốc: `docs/ORIGINAL-COMPARISON.md` (kết quả đo) và `tests/compat/observed_*.lua` (câu trả lời đã ghi).
 - Đêm nay (0.26 → 0.35): Paddle OCR và YOLOv3, chạm và phím so từng sự kiện, màn hình ở bốn hướng, tệp và zip theo trạng thái trên đĩa, mạng so từng byte, CoreML/ONNX, API web, trang web của script không cần bật truy cập từ xa, dừng script bằng phím âm lượng khi ở ứng dụng khác.
 - Kiểm trên máy: 14 bài `tests/device/*_check.lua`; chỉ còn 2 mục không đạt của `root_check` (RootHide). Kiểm trên PC: `bash tests/run-automation.sh` hoặc `python3 -I tests/parallel.py` (84 mảnh).
+- Giao diện tối: đã xem mọi trang chính trên iPhone; màu nhấn, hộp chọn, bàn phím trong biểu mẫu và nhịp lịch 60 giây sửa theo những gì thấy trên máy. Chưa xem: cỡ chữ lớn của hệ thống, iPad.
 - Chạy bền: 30 phút hỗn hợp, 543 vòng, bộ nhớ đứng yên; 5.000 lần mở đóng trang.
 - Khác bản gốc còn lại, có lý do: các mục “Stays different” trong `docs/ORIGINAL-COMPARISON.md`.
 
