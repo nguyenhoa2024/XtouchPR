@@ -367,7 +367,7 @@ static int gKeep = 0;
 static int gOrien = 0;
 /* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
 static double gScaleX = 1, gScaleY = 1;
-static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+static int scaled(double v, double k){ v = k == 1 ? v : v*k; return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
@@ -960,7 +960,7 @@ static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,i
             if(off>=0xff000000LL) cf_degree(r+i,(uint32_t)color,0,0,0); else cf_offset(r+i,(uint32_t)color,(uint32_t)off);
         } else {
             int ok; lua_Integer color=lua_tointegerx(L,-1,&ok); if(!ok){ point_fail(L,a,j,(int)i+1,fixed,0); return NULL; }
-            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok?scaled(own,1):degree;
+            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok && !(fixed && a==1)?scaled(own,1):degree;      /* screen.is_colors pays no attention to a fourth number */
             if(fixed) cf_degree(r+i,(uint32_t)color,s,alg,0);                 /* a negative degree is just a low one here */
             else if(s<0) cf_degree(r+i,(uint32_t)color,-s,alg,1);
             else if(s<100) cf_degree(r+i,(uint32_t)color,s,alg,0);
@@ -998,14 +998,17 @@ static int color_is(lua_State *L,int a){                                    /* s
         for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,gScaleX),scaled(r[i].y,gScaleY)}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
         if(!area_frame(area[0],area[1],area[2],area[3])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
     }
-    int w=im?im->w:gFW,h=im?im->h:gFH,bad=0; const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
+    int w=im?im->w:gFW,h=im?im->h:gFH,bad=0,wide=!im && w>h && (gOrien==1||gOrien==2)?h:w;      /* wide: with a tolerance the original finds nothing beyond the width of the upright screen */
+    const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
     for(size_t i=0;i<n && bad<=miss;i++){
         int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
-        if(x>=0 && y>=0 && x<w && y<h) img_shown(buf+4*((size_t)y*(size_t)w+(size_t)x),q); else memcpy(q,black,3);       /* outside: black */
-        hit=cf_hit(r+i,q);
+        if(!rad){                                                            /* outside: black, but not for a point with a tolerance */
+            ptrdiff_t at=(ptrdiff_t)y*w+x; if(x<w && y<h && (im?at>=0:x>=0 && y>=0)) img_shown(buf+4*at,q); else memcpy(q,black,3);      /* left of a picture lies the end of the row before, as observed */
+            hit=cf_hit(r+i,q);
+        }
         for(int v=y>rad?y-rad:0;rad && v<=y+rad && v<h && !hit;v++){
             if(stop_now()) return stop_error(L);
-            for(int u=x>rad?x-rad:0;u<=x+rad && u<w && !hit;u++){ img_shown(buf+4*((size_t)v*(size_t)w+(size_t)u),q); hit=cf_hit(r+i,q); }
+            for(int u=x>rad?x-rad:0;u<=x+rad && u<wide && !hit;u++){ img_shown(buf+4*((size_t)v*(size_t)w+(size_t)u),q); hit=cf_hit(r+i,q); }
         }
         bad+=!hit;
     }
@@ -1048,8 +1051,7 @@ static int color_find(lua_State *L,int a){                                  /* s
         lua_Integer d=first?100:luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;                         /* a negative global degree counts as positive */
         exact=!first && d>=100;
         CfRule *v=color_points(L,a,&n,0,alg,d>1000?1000:(int)d,&offsets); r=v;
-        if(a==1 && (gScaleX!=1 || gScaleY!=1)) for(size_t i=0;i<n;i++){ v[i].x=scaled(v[i].x,gScaleX); v[i].y=scaled(v[i].y,gScaleY); }
-        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
+        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor; screen.set_scale moves the region only */
     }
     Img *im=a==2?check_img(L,1):NULL;
     int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;
@@ -1084,16 +1086,15 @@ static int color_find(lua_State *L,int a){                                  /* s
     own->p=hits.xy;
     if(rc==2) return stop_error(L);
     if(rc) return luaL_error(L,"find_color: hết bộ nhớ");
-#define BACK(V,K) ((K)==1?(V):(int)floor((V)/(K)+0.5))
     if(!all){
-        int x=-1, y=-1; if(hits.count){ x=hits.xy[0][0]; y=hits.xy[0][1]; if(!im){ x=BACK(x,gScaleX); y=BACK(y,gScaleY); } }
+        int x=-1, y=-1; if(hits.count){ x=hits.xy[0][0]; y=hits.xy[0][1]; }      /* pixels of the screen, also after screen.set_scale: the original does not count back */
         lua_pushinteger(L,x); lua_pushinteger(L,y); return 2;
     }
     lua_createtable(L,hits.count,0);
     for(int i=0;i<hits.count;i++){                                          /* { x, y, detail = { { color =, sim = }, ... } } */
         if(!(i&255) && stop_now()) return stop_error(L);
         int x=hits.xy[i][0], y=hits.xy[i][1]; lua_createtable(L,2,1);
-        lua_pushinteger(L,im?x:BACK(x,gScaleX)); lua_rawseti(L,-2,1); lua_pushinteger(L,im?y:BACK(y,gScaleY)); lua_rawseti(L,-2,2);
+        lua_pushinteger(L,x); lua_rawseti(L,-2,1); lua_pushinteger(L,y); lua_rawseti(L,-2,2);
         lua_createtable(L,(int)n,0);
         for(size_t k=0;k<n;k++){
             const unsigned char *q=buf+4*((size_t)(y+r[k].y)*(size_t)w+(size_t)(x+r[k].x)); lua_createtable(L,0,2);
@@ -1103,7 +1104,6 @@ static int color_find(lua_State *L,int a){                                  /* s
         }
         lua_setfield(L,-2,"detail"); lua_rawseti(L,-2,i+1);
     }
-#undef BACK
     return 1;
 }
 static int l_screen_is_colors(lua_State *L){ return color_is(L,1); }
@@ -4107,13 +4107,7 @@ static int img_turn(lua_State *L, int dir){
     unsigned char *d = (unsigned char*)malloc(n ? n : 1);
     if(!d) return luaL_error(L,"image: hết bộ nhớ");
     int NW = dir==3 ? W : H, NH = dir==3 ? H : W;
-    for(int y=0;y<H;y++) for(int x=0;x<W;x++){
-        int nx, ny;
-        if(dir==1){ nx = y; ny = W-1-x; }          /* trái (ngược chiều kim đồng hồ) */
-        else if(dir==2){ nx = H-1-y; ny = x; }     /* phải (cùng chiều kim đồng hồ) */
-        else { nx = W-1-x; ny = H-1-y; }
-        memcpy(d + (((size_t)ny*NW)+nx)*4, im->rgba + (((size_t)y*W)+x)*4, 4);
-    }
+    if(turn_pixels((uint32_t*)(void*)d,(const uint32_t*)(void*)im->rgba,W,H,dir)){ free(d); return stop_error(L); }      /* 1 left, 2 right, 3 half a turn: as the screen is turned for screen.init */
     free(im->rgba); im->rgba = d; im->w = NW; im->h = NH;
     lua_settop(L,1); return 1;
 }

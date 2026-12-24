@@ -491,6 +491,36 @@ static int k_contours(lua_State *L){                                        /* (
 /* ---------- drawing ---------- */
 static void dot(Mat *m, int x, int y, const double *c){ if(x>=0 && y>=0 && x<m->cols && y<m->rows) for(int z=0;z<m->ch;z++) set_at(m,y,x,z,c[z]); }
 #include "image_draw.h"
+#include "image_font.h"
+/* The next letter of a text; only face 3 knows more than ASCII, there a longer character is one question mark and not one for each byte. */
+static const char *letter(const unsigned char *s, size_t n, size_t *i, int face){
+    int c=s[*i], d=*i+1<n?s[*i+1]:0;
+    if(c>=128 && face==3){
+        if((c==0xD0 && d>=0x90 && d<=0xBF) || (c==0xD1 && d>=0x80 && d<=0x8F)){ ++*i; return FONT_LETTERS[FONT_CYRILLIC[c==0xD0?d-0x90:d-0x80+48]]; }
+        static const int more[5]={0xC0,0xE0,0xF0,0xF8,0xFC}; for(int k=0;k<5;k++) if(c>=more[k] && *i+1<n) ++*i;
+        c='?';
+    }
+    return FONT_LETTERS[FONT_FACE[face][c<32 || c>126?'?'-32:c-32]];
+}
+static int k_text_width(lua_State *L){                                      /* (text, face, scale) -> width, added letter by letter as the library does */
+    size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); int face=(int)luaL_checkinteger(L,2)&7; double k=luaL_checknumber(L,3), w=0; for(size_t i=0;i<n;i++){ const char *q=letter(s,n,&i,face); w+=(q[1]-q[0])*k; } lua_pushnumber(L,w); return 1; }
+static int k_text(lua_State *L){                                            /* (mat, text, x, y, face 0..7, scale, thickness, colour); x, y: the left end of the line the letters stand on */
+    Mat *m=mat(L,1); size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,2,&n); double x=luaL_checknumber(L,3), y=luaL_checknumber(L,4), scale=luaL_checknumber(L,6); int face=(int)luaL_checkinteger(L,5); lua_Integer t=luaL_checkinteger(L,7); double c[64]; list_arg(L,8,c,m->ch,0); Pen p={m,c};
+    if(face<0 || face>7 || !(fabs(scale)<10000) || !(fabs(x)<1e7 && fabs(y)<1e7) || t<0 || t>32767) return luaL_error(L,"image.cv.put_text: place, size or thickness out of range");
+    int64_t k=(int64_t)rint(scale*DR_ONE), at=(int64_t)x*DR_ONE, base=(int64_t)y*DR_ONE-FONT_BASE[face]*k; DPt v[128];
+    for(size_t i=0;i<n;i++){
+        if(!(i&255) && moc_img_stop()) return moc_img_stop_error(L);
+        const char *q=letter(s,n,&i,face); int64_t next=at+(q[1]-'R')*k-(q[0]-'R')*k; at-=(q[0]-'R')*k; int c2=0;
+        for(q+=2;;){
+            if(*q==' ' || !*q){
+                if(c2>1){ int ends=3; for(int j=1;j<c2;j++,ends=2) if(t<=1) dr_edge(&p,v[j-1],v[j]); else dr_thick(&p,v[j-1],v[j],t,ends); }
+                c2=0; if(!*q++) break;
+            } else { if(c2<128){ v[c2].x=(q[0]-'R')*k+at; v[c2++].y=(q[1]-'R')*k+base; } q+=2; }
+        }
+        at=next;
+    }
+    lua_settop(L,1); return 1;
+}
 static int k_flood(lua_State *L){                                           /* (mat, x, y, colour, lower, upper, fixed range?, eight?, barrier, mask for the places filled, only the mask?, value there) -> count, x, y, width, height; changes mat */
     Mat *m=mat(L,1); int x=(int)luaL_checkinteger(L,2), y=(int)luaL_checkinteger(L,3), ch=m->ch, w=m->cols, h=m->rows, fixed=lua_toboolean(L,7), eight=lua_toboolean(L,8); Mat *k=lua_isnoneornil(L,9)?NULL:mat(L,9), *f=lua_isnoneornil(L,10)?NULL:mat(L,10); int only=lua_toboolean(L,11), val=(int)luaL_optinteger(L,12,1); if((k && (k->rows!=h || k->cols!=w)) || (f && (f->rows!=h || f->cols!=w || f->ch!=1))) return luaL_error(L,"image.cv.flood_fill: the mask must have the size of the matrix"); double c[64], lo[64], hi[64], seed[64]; list_arg(L,4,c,ch,0); list_arg(L,5,lo,ch,0); list_arg(L,6,hi,ch,0); if(x<0 || y<0 || x>=w || y>=h) return luaL_error(L,"image.cv.flood_fill: the seed point is outside");
     size_t n=(size_t)w*(size_t)h; unsigned char *seen=(unsigned char*)lua_newuserdatauv(L,n,0); int *stack=(int*)lua_newuserdatauv(L,n*sizeof(int),0); memset(seen,0,n); if(k) for(size_t i=0;i<n;i++) seen[i]=get_at(k,(int)(i/(size_t)w),(int)(i%(size_t)w),0)!=0; size_t top=0, count=0; for(int k=0;k<ch;k++) seed[k]=get_at(m,y,x,k); stack[top++]=y*w+x; seen[y*w+x]=1; int l=x, r=x, t=y, b=y;
@@ -531,6 +561,52 @@ static int k_segments(lua_State *L){                                        /* (
     }
     lua_settop(L,out); return 1;
 }
+/* Circles by the gradient method of OpenCV 3.4 (modules/imgproc/src/hough.cpp): every border pixel votes along its gradient, the peaks are centres, the radius is the best supported group of 10 bins. */
+static const int *circle_votes;                                              /* for qsort: the engine runs one script at a time */
+static int by_votes(const void *a, const void *b){ int p=*(const int*)a, q=*(const int*)b, x=circle_votes[p], y=circle_votes[q]; return x!=y?(x>y?-1:1):p<q?-1:p>q; }
+static int by_circle(const void *a, const void *b){ const float *p=(const float*)a, *q=(const float*)b; static const int order[4]={3,2,0,1}; for(int i=0;i<4;i++){ float x=p[order[i]], y=q[order[i]]; if(x!=y) return (x>y)==(i<2)?-1:1; } return 0; }
+static int k_circles(lua_State *L){                                         /* (gray, borders, dp, distance, votes, smallest, largest radius or 0; -1: centres only) -> { {x, y, radius}, ... } */
+    Mat *m=mat(L,1), *e=mat(L,2); float dp=fmaxf((float)luaL_checknumber(L,3),1.f), idp=1.f/dp, dist=(float)luaL_checknumber(L,4); int need=(int)rint(luaL_checknumber(L,5)), r0=(int)luaL_checkinteger(L,6), r1=(int)luaL_checkinteger(L,7), w=m->cols, h=m->rows, plain=r1<0;
+    if(m->type!=U8 || m->ch!=1 || e->type!=U8 || e->ch!=1 || e->cols!=w || e->rows!=h) return luaL_error(L,"image.cv.hough_circles: one uint8 channel expected");
+    if(r0<0) r0=0;
+    if(r1<=0) r1=w>h?w:h; else if(r1<=r0) r1=r0+2;
+    int ac=(int)ceilf((float)w*idp), ar=(int)ceilf((float)h*idp), step=ac+2, bins=(int)rintf((float)(r1-r0)/dp*10); size_t cells=(size_t)step*(size_t)(ar+2), n=0; int *acc=(int*)lua_newuserdatauv(L,cells*sizeof(int),0); memset(acc,0,cells*sizeof(int));
+    size_t most=0; for(size_t i=0;i<(size_t)w*(size_t)h;i++) most+=e->data[i]!=0;
+    int *pts=(int*)lua_newuserdatauv(L,(2*most+2)*sizeof(int),0);
+#define G(X,Y) ((int)m->data[(size_t)((Y)<0?0:(Y)>=h?h-1:(Y))*(size_t)w+(size_t)((X)<0?0:(X)>=w?w-1:(X))])
+    for(int y=0;y<h;y++){
+        check_stop(L,y);
+        for(int x=0;x<w;x++){
+            if(!e->data[(size_t)y*(size_t)w+(size_t)x]) continue;
+            float vx=(float)(G(x+1,y-1)+2*G(x+1,y)+G(x+1,y+1)-G(x-1,y-1)-2*G(x-1,y)-G(x-1,y+1)), vy=(float)(G(x-1,y+1)+2*G(x,y+1)+G(x+1,y+1)-G(x-1,y-1)-2*G(x,y-1)-G(x+1,y-1)), mag=sqrtf(vx*vx+vy*vy); if(mag<1) continue;
+            pts[2*n]=x; pts[2*n+1]=y; n++;
+            int sx=(int)rintf(vx*idp*1024/mag), sy=(int)rintf(vy*idp*1024/mag), px=(int)rintf((float)x*idp*1024), py=(int)rintf((float)y*idp*1024);
+            for(int side=0;side<2;side++,sx=-sx,sy=-sy){ int X=px+r0*sx, Y=py+r0*sy; for(int r=r0;r<=r1;r++,X+=sx,Y+=sy){ int a=X>>10, b=Y>>10; if(a<0 || b<0 || a>=ac || b>=ar) break; acc[(size_t)b*(size_t)step+(size_t)a]++; } }
+        }
+    }
+#undef G
+    lua_newtable(L); int out=lua_gettop(L); if(!n) return 1;
+    size_t cnt=0; int *at=(int*)lua_newuserdatauv(L,(cells/2+1)*sizeof(int),0);
+    for(int y=1;y<=ar;y++) for(int x=1;x<=ac;x++){ size_t i=(size_t)y*(size_t)step+(size_t)x; int v=acc[i]; if(v>need && v>acc[i-1] && v>=acc[i+1] && v>acc[i-(size_t)step] && v>=acc[i+(size_t)step]) at[cnt++]=(int)i; }
+    circle_votes=acc; qsort(at,cnt,sizeof *at,by_votes);
+    float *found=(float*)lua_newuserdatauv(L,(4*cnt+4)*sizeof(float),0), lo=(float)r0*(float)r0, hi=(float)r1*(float)r1; int *bin=(int*)lua_newuserdatauv(L,(size_t)(bins>0?bins:1)*sizeof(int),0), all=(double)n<(double)r1*r1; size_t got=0;
+    for(size_t c=0;c<cnt;c++){
+        if(!(c&15) && moc_img_stop()) return moc_img_stop_error(L);
+        float cx=((float)(at[c]%step)+0.5f)*dp, cy=((float)(at[c]/step)+0.5f)*dp, best=0; int top=0, seen=0;
+        if(plain){ float *q=found+4*got++; q[0]=cx; q[1]=cy; q[2]=0; q[3]=0; continue; }
+        int x0=(int)(cx-(float)(r1+1)), x1=(int)(cx+(float)(r1+1)), y0=(int)(cy-(float)(r1+1)), y1=(int)(cy+(float)(r1+1)); memset(bin,0,(size_t)(bins>0?bins:1)*sizeof(int));
+        for(size_t i=0;i<n;i++){ int x=pts[2*i], y=pts[2*i+1]; if(!all && (x<x0 || x>=x1 || y<y0 || y>=y1)) continue; float dx=cx-(float)x, dy=cy-(float)y, d=dx*dx+dy*dy; if(d<lo || d>hi) continue; int b=(int)rintf((sqrtf(d)-(float)r0)/dp*10); if(b>bins-1) b=bins-1; if(b<0) b=0; bin[b]++; seen=1; }
+        for(int j=bins-1;j>0 && seen;j--) if(bin[j]){
+            int from=j, sum=0; for(;j>from-10 && j>=0;j--) sum+=bin[j];
+            float r=(float)(from+j)/2.f/10*dp+(float)r0; if((float)sum*best>=(float)top*r || (best<FLT_EPSILON && sum>=top)){ best=r; top=sum; }
+        }
+        if(top>need){ float *q=found+4*got++; q[0]=cx; q[1]=cy; q[2]=best; q[3]=(float)top; }
+    }
+    if(!plain) qsort(found,got,4*sizeof *found,by_circle);
+    size_t kept=0; for(size_t i=0;i<got;i++){ float *q=found+4*i; int good=1; for(size_t k=0;k<kept && good;k++){ float dx=q[0]-found[4*k], dy=q[1]-found[4*k+1]; good=!(dx*dx+dy*dy<dist*dist); } if(good){ memmove(found+4*kept,q,4*sizeof *q); kept++; } }
+    for(size_t i=0;i<kept;i++){ lua_createtable(L,0,3); static const char *const name[3]={"x","y","radius"}; for(int k=0;k<3;k++){ lua_pushnumber(L,found[4*i+(size_t)k]); lua_setfield(L,-2,name[k]); } lua_rawseti(L,out,(lua_Integer)i+1); }
+    lua_settop(L,out); return 1;
+}
 static const float *corner_map;                                              /* for qsort: the engine runs one script at a time */
 static int by_corner(const void *a, const void *b){ int p=*(const int*)a, q=*(const int*)b; float x=corner_map[p], y=corner_map[q]; return x>y?-1:x<y?1:q-p; }
 static int k_corners(lua_State *L){                                         /* (gray, how many, quality, min distance, block, mask, harris?, k) -> { {x, y}, ... } */
@@ -554,6 +630,7 @@ static int k_phase(lua_State *L){                                           /* (
 #include "image_geom.h"
 #include "image_paddle.h"
 static const luaL_Reg K[] = {
+    {"circles",k_circles}, {"text",k_text}, {"text_width",k_text_width},
     {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_read",k_net_read}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc}, {"entry",k_entry}, {"assign",k_assign},
     {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},
