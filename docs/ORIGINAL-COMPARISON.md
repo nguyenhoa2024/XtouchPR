@@ -313,9 +313,10 @@ How it was compared: the same script in both, then the folder is listed (name, k
 - Notification functions, `dispatch_*`, `objc_try_catch`, message centers: arguments and answers.
 - 24 ways to delete with the shell and every deleting function: equal. 208 shell commands on the phone: 165 equal, the rest mostly quotation marks in messages.
 
-## In the source as 0.21 (compared with the real programs on the PC, NOT yet on the phone)
-- `tar`, `find`, `date`, `sort`, `head`, `tail`, `od`, `hexdump`, `gzip`, `diff -r`, `fold`, `rev`, `mktemp` rewritten: 430 commands against GNU programs, 14 differ (sizes of folders, owners and times of the test machine).
-- `sys.clear_dir`, `sys.rm_rf`; the memory a script may use, `file.reads` above 128 MB, `proc_put` above 1 MB.
+## Fixed in 0.21 and 0.22 (checked on the phone)
+- `tar`, `find`, `date`, `sort`, `head`, `tail`, `od`, `hexdump`, `gzip`, `diff -r`, `fold`, `rev`, `mktemp` rewritten: 430 commands against GNU programs on the PC; on the phone 198 commands against the original, 190 equal, the others differ in a word or in the order of a listing.
+- Texts of 150 MB, `file.reads` of 150 MB, `proc_put` of 2 MB, 60 MB through `io.popen`: as there.
+- Number of returned values of about 250 more calls (pictures, colours, files, JSON, network, web views, dialogs, settings, rights, processes). Changed: `webview.show/hide/destroy`, `save_to_png_file`, `save_to_jpeg_file`, `sys.killall` (nothing), `sys.kill/chmod/lchmod/chown/lchown` (0 or -1), `sys.dlopen` (0), `sys.clear_dir`, `sys.rm_rf`, `plist.write`, `os.execute()`.
 
 ## Stays different
 - New files belong to `mobile` (501), in the original to root: the app itself has to be able to change them.
