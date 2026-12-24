@@ -39,8 +39,9 @@ local function check_named(n, name, fn, kind, ...)                       -- from
 end
 -- One argument list: spec = { {name, type[, true: a number is no string here]}, … }; returns the checked values and the rest. Type "value": anything, nil too, but it has to be there.
 local function guard(fn, spec, f)
-  local k = #spec
+  local k = #spec local one, two = spec[1][2], k == 2 and spec[2][2]
   return function(...)
+    local x, y = ... if type(x) == one and (k == 1 or two and type(y) == two) then return f(...) end      -- the usual call: nothing to check
     local n, a = select('#', ...), { ... }
     for i = 1, k do local s = spec[i] if i > n then a[i] = check(i, s[1], fn, s[2]) elseif s[2] == 'value' then elseif s[3] and type(a[i]) ~= 'string' and not (a[i] == nil and s[2] == 'opt.string') and not named_file(a[i]) then error(where(i, s[1], fn, 1) .. ' (string expected, got ' .. type(a[i]) .. ')', 2) else a[i] = check(i, s[1], fn, s[2], a[i]) end end
     return f(unpack(a, 1, n > k and n or k))
@@ -142,14 +143,21 @@ do
   for k in next, lfs do lfs[k] = nil end for k, v in next, new do lfs[k] = v end
   local attributes, links, link, touch = new.attributes, new.symlinkattributes, new.link, new.touch
   local function missing(p) return "cannot obtain information from file '" .. p .. "': No such file or directory" end
-  local reads, writes, appends, list, exists, size = file.read, file.write, file.append, file.list, file.exists, file.size
+  local reads, writes, appends, list = file.read, file.write, file.append, file.list
   local NAME, PATH = { 'file_name', 'string', true }, { 'path', 'string', true }
   local function def(name, spec, f) f = guard('file.' .. name, spec, f) file[name] = f return f end
-  local function mode_of(p) if p:find('\0', 1, true) then return nil, missing(p) end local m, e = attributes(p, 'mode') return m, e end
+  local state = N.file_state
+  local function mode_of(p) if p:find('\0', 1, true) then return nil, missing(p) end return state(p) end      -- mode, size
   local function regular(p) local m, e = mode_of(p) if not m then return nil, e end if m == 'directory' then return nil, 'Not a file' end return true end
+  -- f(p, …), which opens the file. The file is looked at only when that gave nothing: for the reason.
+  local GONE = 'No such file or directory'
+  local function opened(f, p, ...)
+    if not p:find('\0', 1, true) then local r, e = f(p, ...) if r ~= nil then return r elseif e == GONE then return nil, missing(p) end end
+    local ok, e = regular(p) if not ok then return nil, e end return f(p, ...)
+  end
   def('exists', { NAME }, function(p) local m, e = mode_of(p) if m then return m end return false, e end)
-  def('reads', { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return reads(p) end)
-  def('size', { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return size(p) end)
+  def('reads', { NAME }, function(p) return opened(reads, p) end)
+  def('size', { NAME }, function(p) local m, n = mode_of(p) if not m then return nil, n end if m == 'directory' then return nil, 'Not a file' end return n end)
   local function put(f) return function(p, data) local ok, e, c = f(p, data) if ok then return true end return false, p .. ': ' .. tostring(e) end end
   def('writes', { NAME, { 'data', 'string' } }, put(writes)) def('appends', { NAME, { 'data', 'string' } }, put(appends))
   def('is_dir', { PATH }, function(p) return mode_of(p) == 'directory' end)
@@ -158,13 +166,14 @@ do
   def('is_readable', { PATH }, function(p) return N.access(p, 4) end) def('is_writable', { PATH }, function(p) return N.access(p, 2) end)
   def('is_executable', { PATH }, function(p) return N.access(p, 1) end) def('is_deletable', { PATH }, N.deletable)
   file.list = function(...) local p = check(1, 'dir_name', 'file.list', 'string.table', ...) if type(p) == 'table' then return file.find(p) end
+    if (...) == p and select('#', ...) == 1 and not p:find('\0', 1, true) then local r = list(p) if r then return r end end
     local m, e = mode_of(p) if not m then return nil, e end if m ~= 'directory' then return nil, 'Not a directory' end return list(p, select(2, ...)) end
-  for _, h in ipairs { 'md5', 'sha1', 'sha256', 'crc32', 'sha512' } do local f = file[h] or function(p) return utils.sha512(reads(p)) end
-    def(h, { NAME }, function(p) local ok, e = regular(p) if not ok then return nil, e end return f(p) end) end
+  for _, h in ipairs { 'md5', 'sha1', 'sha256', 'crc32', 'sha512' } do local f = file[h] or function(p) local s, e = reads(p) if not s then return nil, e end return utils.sha512(s) end
+    def(h, { NAME }, function(p) return opened(f, p) end) end
   file.md, file.sha, file.crc, file.exist = file.md5, file.sha1, file.crc32, file.exists        -- names of older XtouchPR scripts
   local LINE = { 'line_number', 'integer' }
   for n, spec in next, { get_lines = { NAME }, line_count = { NAME }, get_line = { NAME, LINE }, remove_line = { NAME, LINE } } do local f = file[n]
-    def(n, spec, function(p, ...) if n ~= 'remove_line' then local ok, e = regular(p) if not ok then return nil, e end end return f(p, ...) end) end
+    def(n, spec, n == 'remove_line' and f or function(p, ...) return opened(f, p, ...) end) end
   local insert_line, insert_lines = file.insert_line, file.insert_lines
   def('set_line', { NAME, LINE, { 'content', 'value' } }, file.set_line)
   file.insert_line = function(...)                                       -- (path, text) and (path, lines): forms of older XtouchPR scripts
@@ -388,7 +397,12 @@ do
   function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end return sleep(...) end      -- no error without an argument
 end
 
-P.plist_load, P.plist_dump = N.plist_load, N.plist_dump                 -- used by handbook.lua
+P.plist_load, P.plist_dump, P.text_lines = N.plist_load, N.plist_dump, N.text_lines      -- used by handbook.lua
+
+-- What stays the same as long as a script runs is asked once: each question goes through the main thread of the app.
+for name, space in next, { version = sys, type = device, scale_factor = screen } do
+  local f, known = space[name], nil space[name] = function(...) if known == nil then known = (f(...)) if known == nil then return f(...) end end return known end
+end
 
 -- ---------- utils, plist: the wording for missing arguments ----------
 do -- one letter for each argument: s text, n number, t table; a capital: may be missing

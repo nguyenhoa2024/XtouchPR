@@ -187,6 +187,7 @@ func moc_host_device_num(_ key: UnsafePointer<CChar>?, _ out: UnsafeMutablePoint
     guard let key, let out else { return 1 }
     let k = String(cString: key)
     if k == "location_services" { out.pointee = CLLocationManager.locationServicesEnabled() ? 1 : 0; return 0 }      // công tắc chung của máy, không cần quyền; không gọi trên main
+    if k == "brightness" { let v = moc_sys_brightness(); if v >= 0 { out.pointee = v; return 0 } }      // a call to the display server, from any thread
     var rc: Int32 = 1
     let work: () -> Void = {
         guard let v = deviceNumberValue(k) else { return }

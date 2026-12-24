@@ -33,7 +33,7 @@ extern void objc_autoreleasePoolPop(void *);
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);
 extern int moc_host_should_stop(void);
 
-static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
+#define sym moc_symbol
 /* Some properties of LSApplicationProxy (tags, version) are looked up when they are called: the class does not know the method, the object says that it answers. */
 static int answers(id o, const char *name){
     if(!o) return 0;
@@ -92,7 +92,7 @@ static int array_metatable(lua_State *L){ luaL_checktype(L, 1, LUA_TTABLE); lua_
 /* ---- applications ---- */
 #define SBS PRIVATE("SpringBoardServices")
 static id proxy(const char *bid){
-    dlopen(PUBLIC("MobileCoreServices"), RTLD_LAZY);
+    moc_library(PUBLIC("MobileCoreServices"));
     id app = ask1((id)objc_getClass("LSApplicationProxy"), "applicationProxyForIdentifier:", text(bid));
     id home = ask(app, "bundleURL");                                              /* a proxy also exists for unknown identifiers: it has no bundle */
     return home && flag(ask(app, "appState"), "isInstalled") != 0 ? app : NULL;
@@ -152,7 +152,7 @@ static int app_(lua_State *L){
 }
 /* apps(): {{id, hidden}, …}, everything installed. hidden: services and the like, which the home screen does not show (SBAppTags of Info.plist). */
 static int apps_(lua_State *L){
-    dlopen(PUBLIC("MobileCoreServices"), RTLD_LAZY);
+    moc_library(PUBLIC("MobileCoreServices"));
     id list = ask(shared("LSApplicationWorkspace", "defaultWorkspace"), "allInstalledApplications"); unsigned long n = count_of(list); if(!n) return 0;
     lua_createtable(L, (int)n, 0);
     for(unsigned long i = 0; i < n; i++){
@@ -171,7 +171,7 @@ static int icon_(lua_State *L){
 }
 /* volume(category): 0..1. "Audio/Video" is what plays, "Ringtone" what rings; the system says 0.5 for a name it does not know. */
 static int volume_(lua_State *L){
-    dlopen(PRIVATE("MediaExperience"), RTLD_LAZY); dlopen(PRIVATE("Celestial"), RTLD_LAZY);
+    moc_library(PRIVATE("MediaExperience")); moc_library(PRIVATE("Celestial"));
     id c = shared("AVSystemController", "sharedAVSystemController"); float v = 0; if(!answers(c, "getVolume:forCategory:")) return 0;
     if(!SEND(signed char, float *, id)(c, sel_registerName("getVolume:forCategory:"), &v, text(luaL_checkstring(L, 1)))) return 0;
     lua_pushnumber(L, v); return 1;
@@ -203,7 +203,7 @@ static int badge_(lua_State *L){
     put(text(bid), text(value)); lua_pushboolean(L, 1); return 1;
 }
 static int notifications_(lua_State *L){
-    dlopen(PRIVATE("BulletinBoard"), RTLD_LAZY);
+    moc_library(PRIVATE("BulletinBoard"));
     Class c = objc_getClass("BBSettingsGateway"); id gate = c ? ask(ask((id)c, "alloc"), "init") : NULL, s = ask1(gate, "sectionInfoForSectionID:", text(luaL_checkstring(L, 1)));
     if(!s){ drop(gate); return 0; }
     lua_newtable(L);
@@ -215,7 +215,7 @@ static int notifications_(lua_State *L){
 }
 /* An unsigned package is refused by installd. */
 int moc_cs_install(const char *path, char **why){
-    dlopen(PUBLIC("MobileCoreServices"), RTLD_LAZY);
+    moc_library(PUBLIC("MobileCoreServices"));
     void *pool = objc_autoreleasePoolPush(); int done = 0; const char *text_ = "app.install: not available on this iOS"; *why = NULL;
     id space = shared("LSApplicationWorkspace", "defaultWorkspace"), url = SEND(id, id)((id)objc_getClass("NSURL"), sel_registerName("fileURLWithPath:"), text(path)), error = NULL;
     if(answers(space, "installApplication:withOptions:error:")){
@@ -297,7 +297,7 @@ static int gestalt_(lua_State *L){
 }
 /* SpringBoard's accessibility server. A slow or missing answer switches it off for the rest of the process, so that no script waits for it twice. */
 static int ax_off;
-static id ax_server(void){ if(ax_off) return NULL; dlopen(PRIVATE("AccessibilityUtilities"), RTLD_LAZY); id s = shared("AXSpringBoardServer", "server"); if(!s) ax_off = 1; return s; }
+static id ax_server(void){ if(ax_off) return NULL; moc_library(PRIVATE("AccessibilityUtilities")); id s = shared("AXSpringBoardServer", "server"); if(!s) ax_off = 1; return s; }
 static double seconds(void){ struct timespec t; clock_gettime(CLOCK_MONOTONIC, &t); return (double)t.tv_sec + (double)t.tv_nsec / 1e9; }
 static void ax_done(double from){ if(seconds() - from > 1) ax_off = 1; }
 int moc_cs_front_orien(void){
@@ -322,7 +322,7 @@ static int switch_(lua_State *L){
         if(want >= 0){ SEND(void, signed char)(s, sel_registerName("setOrientationLocked:"), (signed char)want); usleep(300000); }
         now = flag(s, "isOrientationLocked"); ax_done(t + (want >= 0 ? 0.3 : 0));
     } else if(!strcmp(name, "mute")){
-        dlopen(PRIVATE("MediaExperience"), RTLD_LAZY); dlopen(PRIVATE("Celestial"), RTLD_LAZY);
+        moc_library(PRIVATE("MediaExperience")); moc_library(PRIVATE("Celestial"));
         id c = shared("AVSystemController", "sharedAVSystemController"); signed char muted = 0; SEL get = sel_registerName("getActiveCategoryMuted:");
         if(!answers(c, "getActiveCategoryMuted:") || !SEND(signed char, signed char *)(c, get, &muted)) return 0;
         if(want >= 0 && want != (muted != 0)){
@@ -338,7 +338,7 @@ static int switch_(lua_State *L){
         if(sync) sync(text("com.apple.backboardd"));
         id v = copy(text("BKEnableALS"), text("com.apple.backboardd")); now = v ? flag(v, "boolValue") : 1; drop(v);
     } else if(!strcmp(name, "location")){
-        dlopen(PUBLIC("CoreLocation"), RTLD_LAZY);
+        moc_library(PUBLIC("CoreLocation"));
         id c = (id)objc_getClass("CLLocationManager");
         if(want >= 0){ if(!answers(c, "setLocationServicesEnabled:")) return 0; SEND(void, signed char)(c, sel_registerName("setLocationServicesEnabled:"), (signed char)want); usleep(300000); }
         now = flag(c, "locationServicesEnabled");
@@ -359,10 +359,11 @@ static int macs_(lua_State *L){
     freeifaddrs(all); return 1;
 }
 static int memory_(lua_State *L){
-    vm_statistics64_data_t v; mach_msg_type_number_t n = HOST_VM_INFO64_COUNT; mach_port_t host = mach_host_self(); vm_size_t page = 0; uint64_t bytes = 0; size_t size = sizeof bytes;
+    vm_statistics64_data_t v; mach_msg_type_number_t n = HOST_VM_INFO64_COUNT; mach_port_t host = mach_host_self(); vm_size_t page = 0; static uint64_t bytes; size_t size = sizeof bytes;
     kern_return_t rc = host_statistics64(host, HOST_VM_INFO64, (host_info64_t)&v, &n); host_page_size(host, &page); mach_port_deallocate(mach_task_self(), host);
     if(rc != KERN_SUCCESS) return 0;
-    sysctlbyname("hw.memsize", &bytes, &size, NULL, 0); lua_createtable(L, 0, 20);
+    if(!bytes) sysctlbyname("hw.memsize", &bytes, &size, NULL, 0);
+    lua_createtable(L, 0, 20);
     const struct { const char *name; uint64_t value; } f[] = {{"active_count", v.active_count}, {"cow_faults", v.cow_faults}, {"faults", v.faults}, {"free_count", v.free_count}, {"hits", v.hits}, {"inactive_count", v.inactive_count}, {"lookups", v.lookups},
         {"pageins", v.pageins}, {"pageouts", v.pageouts}, {"physical_memory", bytes}, {"reactivations", v.reactivations}, {"vm_page_size", page}, {"wire_count", v.wire_count}, {"zero_fill_count", v.zero_fill_count}};
     for(size_t i = 0; i < sizeof f / sizeof *f; i++) field(L, f[i].name, (lua_Integer)f[i].value);
@@ -397,14 +398,14 @@ static int alert_shown_(lua_State *L){
 }
 /* idfa([clear]): the advertising identifier; cleared, the system makes a new one */
 static int idfa_(lua_State *L){
-    dlopen(PUBLIC("MobileCoreServices"), RTLD_LAZY); id space = shared("LSApplicationWorkspace", "defaultWorkspace");
+    moc_library(PUBLIC("MobileCoreServices")); id space = shared("LSApplicationWorkspace", "defaultWorkspace");
     push(L, ask(space, "deviceIdentifierForAdvertising"), 0);
     if(lua_toboolean(L, 1)){ int can = answers(space, "clearAdvertisingIdentifier"); if(can) ask(space, "clearAdvertisingIdentifier"); lua_pushboolean(L, can); return 2; }
     return 1;
 }
 /* ---- calls ---- */
 int moc_cs_call(int op, char **who){
-    dlopen(PRIVATE("TelephonyUtilities"), RTLD_LAZY); void *pool = objc_autoreleasePoolPush();
+    moc_library(PRIVATE("TelephonyUtilities")); void *pool = objc_autoreleasePoolPush();
     id center = shared("TUCallCenter", "sharedInstance"), calls = ask(center, "currentCalls"), ringing = ask(center, "incomingCall"), one = ringing ? ringing : count_of(calls) ? at(calls, 0) : NULL;
     int n = center ? (int)count_of(calls) : -1; const char *name = utf8(ask(ask(one, "handle"), "value"));
     if(n == 0 && one) n = 1;
@@ -504,7 +505,7 @@ static int wifi_now_(lua_State *L){
 static int wifi_leave_(lua_State *L){ int (*leave)(id) = (int(*)(id))sym(WIFI, "WiFiDeviceClientDisassociate"); id d = wifi_device(); if(!leave || !d) return 0; lua_pushboolean(L, leave(d) == 0); return 1; }
 
 /* ---- configuration profiles ---- */
-static id profiles(void){ dlopen(PRIVATE("ManagedConfiguration"), RTLD_LAZY); return shared("MCProfileConnection", "sharedConnection"); }
+static id profiles(void){ moc_library(PRIVATE("ManagedConfiguration")); return shared("MCProfileConnection", "sharedConnection"); }
 /* profiles([flags]): identifiers */
 static int profiles_(lua_State *L){
     id c = profiles(), list; if(!c) return 0;

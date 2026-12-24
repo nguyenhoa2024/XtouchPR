@@ -3,6 +3,9 @@
 #define MOC_SYSTEM_CONTROL_H
 #include <stddef.h>
 #include <stdint.h>
+/* dlopen(path, RTLD_LAZY) and dlsym (library NULL: any image), remembered. */
+void *moc_library(const char *path);
+void *moc_symbol(const char *library, const char *name);
 /* One line per application: identifier, name, version, type ("User", "System"…), bundle path, data path, groups as "id=path;", separated by tabs. NULL: the system does not answer. Caller frees. */
 char *moc_sys_apps(void);
 /* 0 = asked, 1 = not available on this iOS, 2 = refused. */

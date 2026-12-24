@@ -46,6 +46,7 @@ private func hfCopyOut(_ out: UnsafeMutablePointer<CChar>?, _ cap: Int, _ s: Str
 }
 
 // ---------- qr_encode (CoreImage CIQRCodeGenerator — không cần quyền) ----------
+private let qrContext = CIContext(options: nil)                                  // making one takes longer than the code
 @_cdecl("moc_host_qr_encode")
 func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
                         _ wOut: UnsafeMutablePointer<Int32>?, _ hOut: UnsafeMutablePointer<Int32>?,
@@ -59,8 +60,7 @@ func moc_host_qr_encode(_ utf8: UnsafePointer<CChar>?, _ scale: Int32,
     guard let ci = filter.outputImage else { return 1 }
     let s = CGFloat(scale)
     let scaled = ci.transformed(by: CGAffineTransform(scaleX: s, y: s))
-    let ctx = CIContext(options: nil)
-    guard let cg = ctx.createCGImage(scaled, from: scaled.extent) else { return 1 }
+    guard let cg = qrContext.createCGImage(scaled, from: scaled.extent) else { return 1 }
     let w = cg.width, h = cg.height
     guard w > 0, h > 0, w <= 8192, h <= 8192 else { return 1 }
     let count = w * 4 * h

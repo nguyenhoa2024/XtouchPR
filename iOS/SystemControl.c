@@ -20,7 +20,27 @@
 
 #define SBS "/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices"
 extern int proc_pidpath(int pid, void *buffer, uint32_t size);                       /* libSystem; libproc.h is not in the iOS SDK */
-static void *sym(const char *library, const char *name){ void *h = library ? dlopen(library, RTLD_LAZY) : RTLD_DEFAULT; return h ? dlsym(h, name) : NULL; }
+/* dlopen of a library that is loaded already takes 0.35 ms on an iPhone 7, a search in all images 0.1 ms: both are asked once. What was not found is asked again. */
+static pthread_mutex_t names_mu = PTHREAD_MUTEX_INITIALIZER;
+void *moc_library(const char *path){
+    static struct { const char *path; void *handle; } known[48]; static int n; void *h = NULL;
+    pthread_mutex_lock(&names_mu); for(int i = 0; i < n && !h; i++) if(!strcmp(known[i].path, path)) h = known[i].handle; pthread_mutex_unlock(&names_mu);
+    if(h || !(h = dlopen(path, RTLD_LAZY))) return h;
+    pthread_mutex_lock(&names_mu); int i = 0; while(i < n && strcmp(known[i].path, path)) i++;
+    if(i == n && n < 48){ char *copy = strdup(path); if(copy){ known[n].path = copy; known[n++].handle = h; } }
+    pthread_mutex_unlock(&names_mu); return h;
+}
+void *moc_symbol(const char *library, const char *name){
+    static struct { const char *name; void *handle, *address; } known[512]; void *h = library ? moc_library(library) : RTLD_DEFAULT, *a = NULL; if(!h) return NULL;
+    unsigned k = 5381; for(const char *c = name; *c; c++) k = k * 33 + (unsigned char)*c;
+    pthread_mutex_lock(&names_mu); unsigned at = k % 512, tries = 0;
+    for(; tries < 512 && known[at].name; tries++, at = (at + 1) % 512) if(known[at].handle == h && !strcmp(known[at].name, name)){ a = known[at].address; break; }
+    pthread_mutex_unlock(&names_mu); if(a || !(a = dlsym(h, name))) return a;
+    char *copy = strdup(name); pthread_mutex_lock(&names_mu); for(at = k % 512, tries = 0; tries < 400 && known[at].name; tries++) at = (at + 1) % 512;
+    if(copy && !known[at].name){ known[at].handle = h; known[at].address = a; known[at].name = copy; copy = NULL; }
+    pthread_mutex_unlock(&names_mu); free(copy); return a;
+}
+#define sym moc_symbol
 
 typedef struct { char *s; size_t n, cap; int failed; } Text;
 static void put(Text *t, const char *s, size_t n){
@@ -58,7 +78,7 @@ static void drop(id o){ if(o) ((void(*)(id,SEL))objc_msgSend)(o, sel_registerNam
 
 char *moc_sys_apps(void){
     static const char *const fields[] = {"applicationIdentifier","localizedName","shortVersionString","applicationType"};
-    dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
+    moc_library("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices");
     id list = ask(shared("LSApplicationWorkspace","defaultWorkspace"), "allInstalledApplications");
     if(!answers(list,"count") || !answers(list,"objectAtIndex:")) return NULL;
     Text t = {0}; put(&t,"",0);
@@ -218,7 +238,7 @@ int moc_sys_alert(const char *title, const char *message, const char *const *but
 
 static int terminate(const char *bundle, const char *why){
     id service = NULL;
-    dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY);
+    moc_library("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices");
     service = shared("FBSSystemService","sharedService");
     if(!answers(service,"terminateApplication:forReason:andReport:withDescription:")) return 1;
     ((void(*)(id,SEL,id,long long,signed char,id))objc_msgSend)(service, sel_registerName("terminateApplication:forReason:andReport:withDescription:"), text(bundle), 1LL, 0, text(why));
@@ -227,7 +247,7 @@ static int terminate(const char *bundle, const char *why){
 int moc_sys_quit(const char *bundle){ return terminate(bundle, "quit by script"); }
 
 static id system_service(void){
-    dlopen("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices", RTLD_LAZY);
+    moc_library("/System/Library/PrivateFrameworks/FrontBoardServices.framework/FrontBoardServices");
     return shared("FBSSystemService","sharedService");
 }
 
@@ -276,14 +296,14 @@ char *moc_sys_wifi_info(void){
     return t.s;
 }
 static int bluetooth(int value){                                                   /* main thread: the manager attaches to its daemon through the run loop */
-    dlopen(PRIVATE("BluetoothManager"), RTLD_LAZY);
+    moc_library(PRIVATE("BluetoothManager"));
     id m = shared("BluetoothManager","sharedInstance");
     if(!m) return -1;
     if(value >= 0){ put_flag(m,"setPowered:",value); put_flag(m,"setEnabled:",value); return value; }
     return flag(m,"enabled");
 }
 static int airplane(int value){
-    dlopen(PRIVATE("AppSupport"), RTLD_LAZY);
+    moc_library(PRIVATE("AppSupport"));
     Class c = objc_getClass("RadiosPreferences"); id p = c ? ask(ask((id)c,"alloc"),"init") : NULL;
     if(!p) return -1;
     if(value >= 0){ put_flag(p,"setAirplaneMode:",value); if(answers(p,"synchronize")) ((void(*)(id,SEL))objc_msgSend)(p, sel_registerName("synchronize")); usleep(300000); }
@@ -308,14 +328,14 @@ int moc_sys_switch(const char *name, int value){
 }
 /* seconds; 0 = never */
 int moc_sys_autolock(int seconds){
-    dlopen(PRIVATE("ManagedConfiguration"), RTLD_LAZY);
+    moc_library(PRIVATE("ManagedConfiguration"));
     id c = shared("MCProfileConnection","sharedConnection");
     if(!answers(c,"setValue:forSetting:")) return 1;
     ((void(*)(id,SEL,id,id))objc_msgSend)(c, sel_registerName("setValue:forSetting:"), number(seconds > 0 ? seconds : 2147483647), text("maxInactivity"));
     return 0;
 }
 /* backboardd, entitlement com.apple.backboard.displaybrightness */
-double moc_sys_brightness(void){ float (*get)(void) = (float(*)(void))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessGetCurrent"); double v = get ? get() : -1; return v >= 0 && v <= 1 ? v : -1; }
+double moc_sys_brightness(void){ static float (*_Atomic known)(void); float (*get)(void) = known; if(!get) known = get = (float(*)(void))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessGetCurrent"); double v = get ? get() : -1; return v >= 0 && v <= 1 ? v : -1; }
 int moc_sys_set_brightness(double level){
     id (*begin)(const void*) = (id(*)(const void*))sym(PRIVATE("BackBoardServices"),"BKSDisplayBrightnessTransactionCreate"); void (*set_)(float, long) = (void(*)(float,long))sym(NULL,"BKSDisplayBrightnessSet");
     if(!begin || !set_) return 1;
@@ -337,7 +357,7 @@ int moc_sys_set_name(const char *name){
    application in the background are not drawn. */
 int moc_sys_host_layer(void *layer, double level){
     static id controller, context;
-    dlopen(SBS, RTLD_LAZY);
+    moc_library(SBS);
     if(!controller){ Class c = objc_getClass("SBSAccessibilityWindowHostingController"); controller = c ? ask(ask((id)c,"alloc"),"init") : NULL; }
     if(!answers(controller,"registerWindowWithContextID:atLevel:")) return 1;
     if(!context){
@@ -355,7 +375,7 @@ int moc_sys_host_layer(void *layer, double level){
 }
 
 int moc_sys_respring(void){
-    dlopen("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices", RTLD_LAZY);
+    moc_library("/System/Library/PrivateFrameworks/SpringBoardServices.framework/SpringBoardServices");
     id service = system_service(), maker = (id)objc_getClass("SBSRelaunchAction");
     if(!answers(service,"sendActions:withResult:") || !answers(maker,"actionWithReason:options:targetURL:")) return 1;
     id why = ((id(*)(id,SEL,const char*))objc_msgSend)((id)objc_getClass("NSString"), sel_registerName("stringWithUTF8String:"), "RestartRenderServer");
