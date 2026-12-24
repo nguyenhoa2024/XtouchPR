@@ -240,7 +240,7 @@ static int text(In *in, const char *name, size_t k, const char **s, size_t *n) {
     }
     memcpy(w, a, (size_t)(z - a)); w += z - a; luaL_pushresultsize(&b, (size_t)(w - o)); return 2;
 }
-static int push_text(In *in, const char *name, size_t k) { const char *s; size_t n; int r = text(in, name, k, &s, &n); if (r == 1) lua_pushlstring(in->L, s, n); return r; }
+static int push_text(In *in, const char *name, size_t k) { const char *s; size_t n; int r = text(in, name, k, &s, &n); if (r == 1) lua_pushlstring(in->L, s, strnlen(s, n)); return r; }      /* a NUL ends a text, as in the original */
 static int push_data(In *in) {
     const char *s; size_t n; if (text(in, "data", 4, &s, &n) != 1) return 0;
     luaL_Buffer b; char *o = luaL_buffinitsize(in->L, &b, n / 4 * 3 + 3), *w = o; uint32_t v = 0; int have = 0, pad = 0;

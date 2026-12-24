@@ -252,7 +252,7 @@ do
     local DATES = { addedAt = 1, lastAutoJoined = 1, lastJoined = 1, lastUpdated = 1, prevJoined = 1, WiFiNetworkPasswordModificationDate = 1 }      -- dates are text in the original
     function device.wifi_info()
       local t = N.wifi_now() if not t then return old.wifi_info() end
-      for k, v in pairs(t) do if DATES[k] and type(v) == 'number' then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end return t
+      for k, v in pairs(t) do if type(v) == 'number' and (DATES[k] or math.type(v) == 'float' and v > 1e8) then t[k] = ('Date<|:|>%s.%03dZ'):format(os.date('!%Y-%m-%dT%H:%M:%S', math.floor(v + 0.0005)), math.floor((v + 0.0005) % 1 * 1000)) end end return t
     end
   end
 end
@@ -262,7 +262,6 @@ do
   local old = {} for k, v in pairs(sys) do old[k] = v end
   local function answer(...) local k = text('sys.MGCopyAnswer', 1, nil, ...) if N.gestalt then return N.gestalt(k) end return (old.mgcopyanswer(k)) end
   sys.mgcopyanswer, sys.MGCopyAnswer = answer, answer
-  function sys.time() return sys.mtime() / 1000 end
   add(sys, 'time_of_day', function() local ms = sys.mtime() local s, us = ms // 1000, ms % 1000 * 1000 return { s, us, sec = s, usec = us } end)
   add(sys, 'port', function() return 46952 end)
   function sys.memory_info() local t = old.memory_info() for k, v in pairs(N.memory and N.memory() or {}) do t[k] = v end return t end
