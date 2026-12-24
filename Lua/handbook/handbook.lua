@@ -1339,8 +1339,8 @@ function screen.ocr_text(...)
   local later = false
   if text == false then if P.ocr_waits and P.ocr_waits(rows) then later = true local c = {} for k, v in pairs(rows) do c[k] = v end c.async = nil rows = c end text, rows = frame:ocr_text(rows, bin) elseif text == nil then frame:destroy() error(rows, 2) end
   frame:destroy()
-  if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end
-  if later then return P.ocr_request(text, rows) end return text, rows
+  if later then return P.ocr_request(text, rows) end                                           -- places in the region, not on the screen: so does the original
+  if text then for _, row in ipairs(rows) do row.x, row.y = row.x + l, row.y + t end end return text, rows
 end
 im('cv_binaryzation', P.img_binary)
 im('cv_resize', function(self, w, h) local n, err = self:resize_copy(w, h) if not n then return nil, err end return P.img_take(self, n) end)

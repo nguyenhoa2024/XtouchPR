@@ -191,7 +191,8 @@ local function columns(t, step, x, y)                                           
   return N.affine(real(t), k)
 end
 local function scale_boxes(b, m) b = as_tensor(b) expect('scale_boxes', b, 4) table_arg(m, 2) return columns(b, 2, transform(m, false, false, true)) end
-local function clip_boxes(b, w, h) b = as_tensor(b) expect('clip_boxes', b, 4) w, h = number_arg(w, 2), number_arg(h, 3) return columns(b, 2, { 1, 0, 0, w }, { 1, 0, 0, h }) end
+local function limits_ok(w, h) if not (w >= 0 and h >= 0 and w < INF and h < INF) then fail('clip width and height must be finite and >= 0') end end
+local function clip_boxes(b, w, h) b = as_tensor(b) expect('clip_boxes', b, 4) w, h = number_arg(w, 2), number_arg(h, 3) limits_ok(w, h) return columns(b, 2, { 1, 0, 0, w }, { 1, 0, 0, h }) end
 -- [N, P*D] (or [N, P, D]) -> [N, P, D]
 local function points_of(t, count, dim, words, given)
   local s = shape_of(t) if #s == 3 then return t end if #s ~= 2 then fail(given) end local w = s[2]
@@ -200,7 +201,7 @@ local function points_of(t, count, dim, words, given)
 end
 local KEY = { 'keypoint_count', 'keypoint_dim', 'tensor width does not match keypoint_count * keypoint_dim' } local POINT = { 'point_count', 'point_dim', 'point tensor width does not match point_count * point_dim' }
 local function reshape_keypoints(p, count, dim)
-  p = as_tensor(p) if count ~= nil then count = math.tointeger(number_arg(count, 2)) end if dim ~= nil then dim = math.tointeger(number_arg(dim, 3)) end
+  p = as_tensor(p) if count ~= nil then count = integer(count, 2) if count < 1 then count = nil end end if dim ~= nil then dim = integer(dim, 3) if dim < 2 then fail('keypoint_dim must be >= 2') end end
   return points_of(p, count, dim or 3, KEY, 'reshape_keypoints expects tensor shape [N, P*D] or [N, P, D]')
 end
 local function point_rule(o, i, dim) o = options(o, i) local d, c = first(o, 'point_dim', 'keypoint_dim'), first(o, 'point_count', 'keypoint_count') if c ~= nil then c = integer(c) if c < 1 then c = nil end end if d ~= nil then d = integer(d) if d < 2 then fail('point_dim must be >= 2') end end return c, d or dim end
@@ -209,7 +210,7 @@ local function flat_points(name, p, o, i, dim)                                  
   return points_of(p, count, d, POINT, ''), d
 end
 local function scale_points(name, p, m, o, dim) local ort = N.kind(p) == 1 as_tensor(p) table_arg(m, 2) if ort and dim == 3 and type(o) ~= 'table' then table_arg(o, 3) end local t, d = flat_points(name, p, o, 3, dim) return columns(t, d, transform(m, false, false, true)) end
-local function clip_keypoints(p, w, h, o) as_tensor(p) w, h = number_arg(w, 2), number_arg(h, 3) local t, d = flat_points('clip_keypoints', p, o, 4, 3) return columns(t, d, { 1, 0, 0, w }, { 1, 0, 0, h }) end
+local function clip_keypoints(p, w, h, o) as_tensor(p) w, h = number_arg(w, 2), number_arg(h, 3) limits_ok(w, h) local t, d = flat_points('clip_keypoints', p, o, 4, 3) return columns(t, d, { 1, 0, 0, w }, { 1, 0, 0, h }) end
 
 -- ---------- records ----------
 local function whole(v) return math.tointeger(v) or v end
@@ -425,9 +426,9 @@ local function build(ort)
   T.shape = safe(shape_of) T[ort and 'type' or 'data_type'] = safe(first_type) T[ort and 'size' or 'count'] = safe(function(self) return (select(2, N.info(self))) end)
   if ort then
     T.rank = safe(function(self) return #shape_of(self) end)
-    T.bytes, T.get = safe(N.bytes), safe(N.get)
+    T.bytes, T.get = safe(N.bytes), safe(function(self, ...) if select('#', ...) == #shape_of(self) then for i = 1, select('#', ...) do if math.type((select(i, ...))) ~= 'integer' then fail('indices must be integers') end end end return N.get(self, ...) end)
     T.set = safe(function(self, ...) N.set(self, ...) return true end)
-    T.fill = safe(function(self, v) if type(v) ~= 'boolean' then v = number_arg(v, 2) end N.copy_into(self, N.from(v, shape_of(self), first_type(self), true)) return true end)
+    T.fill = safe(function(self, v) if type(v) == 'table' then local ok, t = pcall(N.from, v, shape_of(self), first_type(self), true) if not ok then fail('%s', tostring(t):find 'count' and 'tensor fill data count does not match shape' or tostring(t)) end N.copy_into(self, t) return true end if first_type(self) ~= 'bool' or type(v) ~= 'boolean' then v = number_arg(v, 2) end N.copy_into(self, N.from(v, shape_of(self), first_type(self), true)) return true end)
     T.copy_from_bytes = safe(function(self, s) if type(s) ~= 'string' then arg(2, 'string expected, got ' .. type(s)) end local ty = first_type(self) if #s ~= #N.bytes(self) then fail('byte length does not match tensor size') end N.copy_into(self, N.from_bytes(ty, shape_of(self), s, true)) return true end)
     T.to = safe(function(self, ty) if type(ty) ~= 'string' and type(ty) ~= 'number' then arg(2, 'string expected, got ' .. type(ty)) end if ty == 'string' then fail('string tensor conversion currently only supports string -> string') end return N.cast(self, ty) end)
   else
@@ -445,7 +446,7 @@ local function build(ort)
   end)
   T.slice, T.select = safe(N.slice), safe(N.select) T.gather = safe(N.index)
   T.dot = safe(N.dot)
-  for _, op in ipairs { 'add', 'sub', 'mul', 'div' } do T[op] = safe(function(self, v) return N.binary(op, self, v) end) end
+  for _, op in ipairs { 'add', 'sub', 'mul', 'div' } do T[op] = safe(function(self, v) if op == 'div' and tonumber(v) == 0 then if ort then fail('division by zero') end arg(2, 'division by zero') end return N.binary(op, self, v) end) end
   T.clamp = safe(function(self, lo, hi) return N.unary('clamp', self, lo, hi) end)
   T.sigmoid, T.exp, T.matmul = safe(function(self) return N.unary('sigmoid', self) end), safe(function(self) return N.unary('exp', self) end), safe(N.matmul)
   for _, op in ipairs { 'sum', 'mean', 'max', 'min', 'argmax' } do T[op] = safe(function(self, d) return N.reduce(op, self, d) end) end
