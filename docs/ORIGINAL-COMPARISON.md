@@ -415,3 +415,48 @@ Recorded on the iPhone with `hid_start_record(1)` around each call, in both apps
 - `screen.find_color` in turned coordinates (`screen.init` 1, 2, 3): the original goes through the upright picture row by row and turns only the answer. That decides which of several places is returned and the order of `find_all`. Pictures (`screen.image():find_color`) and `screen.find_image` go through the turned picture. Test: `tests/screenorig.c`, brute force over every region.
 - `sys.available_memory()` = free pages, without inactive ones. `getVPNStatus()` = `device.is_vpn_on()`.
 - Read-only functions, wrong arguments of `string`, `table`, `json`, `plist`, `color`, `clipboard`, `utils`, `screen`, `image`, `touch`, `http`: about 900 answers compared this evening, equal except for the words of some messages. `json.encode_indent({})` ends the original.
+
+# Remote control over HTTP (24 Dec 2026, night)
+Fixed (what 0.27 answered / what the original answers and ours does now):
+- /proc_get of a missing key: code 1 / code 0, value "", message "operation completed". Numbers as value: taken / refused. Words "operation completed", "Operation failed" (were Vietnamese).
+- /spawn, /check_syntax: 413 above 256 KB, code 1 for bytes that are no UTF-8, zero bytes and compiled chunks / all accepted. An empty /spawn runs. spawn_args may be any text (proc_get('spawn_args')).
+- /launch_script_file of a long file with a syntax error: code 0 / code 2 with the line. While a script runs: code 3 before anything else is looked at.
+- /is_running after a stop: error "Đã dừng" / no data; the error begins with "::1: ", not "[string \"\"]:1: "; /recycle clears it. /pause_script and /resume_script without a script: code 1 / code 0. /api/script/pause|resume: 409 / 204.
+- /mkdir: made whole paths and accepted folders that exist / one folder, code 1 with "File exists", "No such file or directory". /remove_file: refused empty folders / removes them, a full one is "path: Directory not empty". /rmdir: code 4 for a missing folder or a file / code 0.
+- /write_file with wrong base64 ("***", line breaks, no padding): replaced the file by an empty or other one, code 0 / code 2 "Content encoding incorrect", file untouched. detail = path.
+- PUT /write_file into a folder that is missing: 404 / 204, folders are made. Errors of /read_file, /write_file, /api/file are the HTML page of the original (404, 415), GET /read_file without a name is code 8.
+- GET /read_file, /download_file, /api/file: Content-Disposition with both names, types without charset (text/lua, text/plain), 304 for If-None-Match; /download_file, /snapshot and the pages with any method; "/" answers 200 with a page, not 302; %-encoded command names.
+- /applist: 145 entries with services and Vietnamese names / the 55 of app.bundles(), names of app.localized_name(), /var/mobile for those without a container.
+- /snapshot: jpg quality 0.8 / 1.0, compress=x is the least quality, an incomplete or reversed region is the whole screen, RGB for the whole screen and RGBA for parts, turned and scaled pictures.
+- /deviceinfo: remote_addr with port, bonjour_name = device name, expireDate 2099. Fields of a reply in the order code, message, detail, data.
+- /api/system/log and /api/app/state: lines without dates from memory / the last lines of log/sys.log, "\r\n" between them; DELETE removes the file. PUT ?directory of an existing folder 404 / 204. Wrong method on /api/file 400. "Target exists".
+
+Stays different, with the reason:
+- After an uncaught error the original says code 3 (running) with runtime_error until /recycle; ours code 0 with runtime_error (known, the script has ended). The same for a script that only yields.
+- PUT of a file onto a folder: the original puts the file in the place of the whole folder; ours 404.
+- Range gives 206 (original: the whole file). GET /check_syntax, PUT/GET /spawn, POST /read_file of a folder: 500 with an internal error there, a proper answer here. "#!" line accepted. Absolute paths under 1ferver accepted. /api/script/ stays inside lua/scripts ("../" works in the original). /api/file/copy copies folders and makes the target's folder (error there).
+- OPTIONS without CORS: 405 (the original runs the command). Lists are sorted, more fields in /applist, /device_auth_info, /get_user_conf.
+- A request with a Host name that is neither a number nor *.local gets 401 (protection of the use without password; unchanged). The original does not look at Host.
+
+# Files by what is on the disk (24 Dec 2026, night)
+The same script in both, then every entry of the folder is listed: kind, rights, size, links, date changed, date read, target of a link, order.
+- Fixed: dates and rights of copies; `file.list(d, true)` (a folder after its content, the folder itself last; a path that does not exist: its name alone); `file.find` (hidden files, `[^…]`, one "/", the order of the folder, a backslash makes plain); `sys.chmod` through links and with `s`, `t`, `511.0`; devices are "Not a file"; names longer than 255 bytes: code 514; `sys.getpgid`, `sys.rnd`, `os.setenv(k, nil)`, `join_wifi('')`, `app.lsof('5')`, `app.*_for_pid(1.5)`; `path` of every process.
+- `file.unzip`, names: written on DOS without the UTF-8 mark = code page 437, other bytes as Foundation guesses them (GBK, Shift-JIS, Windows-1252); checked on the phone with the same call. A link of the archive replaces a file, a link or a folder.
+- `file.zip`: the extra field was a SHA-256 of each file (minizip-ng), not a date; gone. The bytes of the headers are equal now.
+- What the original does with a link that exists: it is replaced when it leads somewhere; when it is broken the original stops with "Failed to create symbolic link … error code: 17" and leaves the rest out. Here it is replaced in both cases.
+- `diff`: 400 random pairs of files and options against GNU diff 3.8, 5 differ in the choice between equally short answers or in a heading.
+
+Stays different, on purpose:
+- `file.copy(d, d .. '/in/new')`: the original copies into itself until the name is too long (about 480 folders) and then fails; here it is refused.
+- `sys.chmod(p)` and `sys.chown(p)` without a value: the original sets 0; here an error of the argument. `sys.ctlbyname` of a name that does not exist: "not enough memory" there, nil and the reason here. `file.touch(p, 2.5)` is an error there.
+- `app.bundle_path()`, `data_path()`, `localized_name()`, `used_memory()` without an argument: this application here, an error there.
+- Names made by `mkdir_p` and `file.unzip` are stored decomposed there (e + accent), as given here; both find both forms.
+- After copying a link, the original gives the file it leads to the rights 0755 (it follows the link by mistake).
+- A plist written over one name of a file with two names (hard link) changes both here; the original replaces only that name.
+- `kill -9 $$` in `os.execute`: "exit", 137 here, "signal", 9 there. `mkdir_p` on a broken link: another error number.
+- A file that cannot be written because a file stands where its folder should be: usually true in both; one archive of ten entries answered "crc check failed" there, not understood.
+- Speed: one path costs 25 to 40 microseconds here, 7 to 25 there. It is the system's check of the application for every path; nothing of ours is left in it.
+
+# Life of a script
+- Raw descriptors (posix.open, pipe, socket, dup) end with the script, as with the process of the original.
+- Volume buttons stop a running script above other applications too.
