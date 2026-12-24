@@ -101,7 +101,7 @@ final class Scheduler: ObservableObject {
             // Installed exclusively on RunLoop.main.
             MainActor.assumeIsolated { self?.tick() }
         }
-        t.tolerance = 5
+        t.tolerance = 1
         RunLoop.main.add(t, forMode: .common)
         timer = t
         tick()   // kiểm tra ngay khi khởi động
@@ -117,6 +117,12 @@ final class Scheduler: ObservableObject {
     func tick(now: Date = Date()) {
         guard !loading, isEligibleNow() else { return }
         runDue(now: now) { _ in }
+        aim(now: now)
+    }
+    /// The timer looks every 15 seconds. When a task is due before that, it looks then: "every minute" was 75 seconds.
+    private func aim(now: Date) {
+        guard let timer, let next = tasks.filter({ $0.enabled }).map({ $0.deadline }).filter({ $0 > now }).min(), next < timer.fireDate else { return }
+        timer.fireDate = next.addingTimeInterval(0.1)
     }
 
     private func runDue(now: Date, completion: @escaping (Bool) -> Void) {
