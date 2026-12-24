@@ -875,7 +875,7 @@ private struct CaretLabel: View {
     @ObservedObject var caret: CaretModel
     var body: some View {
         Text(String(format: tr("Dòng %ld · Cột %ld"), caret.line, caret.column))
-            .font(.caption.monospacedDigit()).foregroundColor(.secondary)
+            .font(.caption.monospacedDigit()).foregroundColor(.secondary).lineLimit(1).minimumScaleFactor(0.6)
     }
 }
 

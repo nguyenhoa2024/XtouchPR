@@ -48,7 +48,7 @@ struct ImageLab: View {
                         Stepper("\(index+1) / \(selection.count)", value: $index, in: 0...(selection.count-1))
                     }
                     Text(tr("Ảnh được xử lý cục bộ, tối đa 3000 pixel mỗi cạnh.")).font(.caption)
-                    if chooser == nil, !selection.isEmpty { Button(String(format: tr("Lưu %ld ảnh gốc vào thư mục này"), selection.count)) { keepOriginals() }.buttonStyle(.borderedProminent) }
+                    if chooser == nil, !selection.isEmpty { Button(String(format: tr("Lưu %ld ảnh gốc vào thư mục này"), selection.count)) { keepOriginals() }.filledButton() }
                 }
                 if loading || busy { ProgressView() }
                 if let image {

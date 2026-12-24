@@ -101,5 +101,14 @@ writes = 0; for i in 0 ..< 20 { big.textView.selectedRange = NSRange(location: 6
 check(big.textView.inputAccessoryView != nil && editor("x", plainText).textView.inputAccessoryView != nil, "keys above the keyboard")
 var locked = CodeEditorConfig(); locked.readOnly = true; check(editor("x", locked).textView.inputAccessoryView == nil, "no keys while locked")
 let quiet = CodeEditorView(frame: .zero); quiet.configure(CodeEditorConfig()); quiet.setText("x"); check(quiet.textView.inputAccessoryView == nil, "the keys wait for the keyboard")
+// The box of a script in a form: when the keyboard is up the form shows the box, not more than what is left of the page.
+let form = UIScrollView(frame: CGRect(x: 0, y: 0, width: 375, height: 667)); form.adjustedContentInset = UIEdgeInsets(top: 64, left: 0, bottom: 300, right: 0)
+let row = UIView(frame: CGRect(x: 16, y: 500, width: 343, height: 600)), boxed = CodeEditorView(frame: CGRect(x: 0, y: 40, width: 343, height: 200)); form.addSubview(row); row.addSubview(boxed)
+func keyboardUp() { NotificationCenter.default.post(name: UIResponder.keyboardDidShowNotification, object: nil); RunLoop.main.run(until: Date() + 0.02) }
+keyboardUp(); check(form.scrolled.isEmpty, "a keyboard for another field does not scroll")
+_ = boxed.textView.becomeFirstResponder(); keyboardUp()
+check(form.scrolled.last == CGRect(x: 16, y: 504, width: 343, height: 236), "the form shows the editor above the keyboard: \(form.scrolled)")
+boxed.frame.size.height = 900; keyboardUp(); check(form.scrolled.last?.height == 303, "a tall editor: its top: \(form.scrolled)")
+let alone = CodeEditorView(frame: .zero); _ = alone.textView.becomeFirstResponder(); keyboardUp()                                      // not in a form
 check(rangeExceptions == 0, "outside of the text")
 if fails == 0 { print("CODEEDITOR OK") } else { print("CODEEDITOR: \(fails) lỗi"); exit(1) }

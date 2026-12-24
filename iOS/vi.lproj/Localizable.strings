@@ -651,6 +651,7 @@
 "Địa chỉ phải là IPv4 trong mạng nội bộ, vd. 192.168.1.20 hoặc 192.168.1.20:46980" = "Địa chỉ phải là IPv4 trong mạng nội bộ, vd. 192.168.1.20 hoặc 192.168.1.20:46980";
 "Ẩn cột mục" = "Ẩn cột mục";
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "Ứng dụng chưa sẵn sàng để mở giao diện";
+"Đọc thẳng màn hình, không cần bấm ghi" = "Đọc thẳng màn hình, không cần bấm ghi";
 "Bản build này không có phần mở rộng ghi màn hình" = "Bản build này không có phần mở rộng ghi màn hình";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi";
 "Cần App Group cho ứng dụng và phần mở rộng ghi" = "Cần App Group cho ứng dụng và phần mở rộng ghi";

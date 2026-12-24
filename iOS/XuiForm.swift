@@ -748,7 +748,7 @@ private struct XuiTags: View {
                 Button { pick(o) } label: {
                     Text(o.title).font(.subheadline).lineLimit(2).minimumScaleFactor(0.7).frame(maxWidth: .infinity, minHeight: 34).padding(.horizontal, 6)
                         .foregroundColor(on ? theme.tint("tagSelectedTextColor") ?? .white : theme.tint("tagTextColor") ?? .primary)
-                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? theme.tint("tagSelectedBackgroundColor", "selectedColor", "tintColor") ?? .accentColor : theme.tint("tagBackgroundColor") ?? Color.secondary.opacity(0.14)))
+                        .background(RoundedRectangle(cornerRadius: 8).fill(on ? theme.tint("tagSelectedBackgroundColor", "selectedColor", "tintColor") ?? AppTheme.fill : theme.tint("tagBackgroundColor") ?? Color.secondary.opacity(0.14)))
                 }
                 .buttonStyle(.plain).accessibilityAddTraits(on ? .isSelected : [])
             }

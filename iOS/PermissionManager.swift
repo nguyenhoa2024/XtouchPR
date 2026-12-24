@@ -91,6 +91,14 @@ private func mapContacts(_ s: CNAuthorizationStatus) -> Int32 {
     }
 }
 
+/// The display is read without a recording (iOS/ScreenGrab.c), as every `screen` command does it. Asked until it worked once: it is refused while the display sleeps.
+@MainActor private var screenIsRead = false
+@MainActor private func readsScreen() -> Bool {
+    var w = 0.0, h = 0.0, picture: UnsafeMutablePointer<UInt8>?
+    if !screenIsRead, moc_host_screen_size(&w, &h) == 0, moc_sys_screen_rows(Int32(w), Int32(h), 0, 0, &picture) == 0 { screenIsRead = true; free(picture) }
+    return screenIsRead
+}
+
 private func statusFor(_ cap: PermCap) -> Int32 {
     switch cap {
     case .camera:     return mapAV(AVCaptureDevice.authorizationStatus(for: .video))
@@ -246,10 +254,10 @@ struct PermissionsView: View {
                     HStack(spacing: 10) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(permTitle(r.cap))
-                            Text(permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
+                            Text(r.cap == .screen_capture && screenIsRead ? tr("Đọc thẳng màn hình, không cần bấm ghi") : permKindTitle(r.cap)).font(.caption).foregroundColor(.secondary)
                         }
                         Spacer()
-                        if r.cap == .screen_capture, r.status == PERM_NOT_DETERMINED || r.status == PERM_GRANTED { BroadcastButton().frame(width: 44, height: 44) }
+                        if r.cap == .screen_capture, ScreenBroadcast.state == .idle || ScreenBroadcast.state == .live { BroadcastButton().frame(width: 44, height: 44) }
                         if requesting == r.id {
                             ProgressView()
                         } else if r.status == PERM_NOT_DETERMINED && ([.camera, .photos, .photos_add, .contacts] as [PermCap]).contains(r.cap) {
@@ -275,8 +283,9 @@ struct PermissionsView: View {
         .onChange(of: phase) { p in if p == .active { reload() } }   // quay lại từ Cài đặt iOS
     }
 
-    private func reload() {
-        rows = PermCap.allCases.map { Row(cap: $0, status: statusFor($0)) }
+    @MainActor private func reload() {
+        // iOS lets no program feed the sensors: nothing to grant there.
+        rows = PermCap.allCases.filter { $0 != .accelerometer }.map { Row(cap: $0, status: $0 == .screen_capture && readsScreen() ? PERM_GRANTED : statusFor($0)) }
     }
 
     // requestFor chặn bằng semaphore tới khi người dùng trả lời → chạy luồng nền, main vẫn rảnh để hiện hộp thoại.

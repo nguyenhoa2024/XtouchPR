@@ -14,8 +14,8 @@ struct AutomationPanel: View {
                 if let url = host.selectedScriptURL {
                     Label(url.lastPathComponent, systemImage: "checkmark.circle.fill")
                     Button { host.runFile(url) } label: {
-                        Label(tr("Chạy script đã chọn"), systemImage: "play.fill")
-                    }.buttonStyle(.borderedProminent).disabled(host.running)
+                        FilledLabel(title: tr("Chạy script đã chọn"), icon: "play.fill")
+                    }.filledButton(AppTheme.go).disabled(host.running)
                 } else {
                     Text(tr("Chưa chọn script. Chạm vào một script trong “Script của tôi” để chọn."))
                         .foregroundStyle(.secondary)
@@ -26,15 +26,14 @@ struct AutomationPanel: View {
                 CodeEditorBox(text: $script, title: tr("Script tự động"), minHeight: 200)
                 HStack {
                     Button { host.run(script, viaApp: true) } label: {
-                        Label(tr("Chạy"), systemImage: "play.fill")
-                    }.buttonStyle(.borderedProminent).disabled(host.running)
+                        FilledLabel(title: tr("Chạy"), icon: "play.fill")
+                    }.filledButton(AppTheme.go).disabled(host.running)
                     Button { host.requestStop() } label: {
                         Label(tr("Dừng"), systemImage: "stop.fill")
                     }.buttonStyle(.bordered).tint(.red).disabled(!host.running)
                     Button { host.setPaused(!host.paused) } label: {
-                        Label(host.paused ? tr("Tiếp tục") : tr("Tạm dừng"),
-                              systemImage: host.paused ? "playpause.fill" : "pause.fill")
-                    }.buttonStyle(.bordered).disabled(!host.running)
+                        Image(systemName: host.paused ? "playpause.fill" : "pause.fill")                                   // the words do not fit beside the other two
+                    }.buttonStyle(.bordered).disabled(!host.running).accessibilityLabel(host.paused ? tr("Tiếp tục") : tr("Tạm dừng"))
                     if host.running && !host.paused { Spacer(); ProgressView() }
                 }.lineLimit(1).minimumScaleFactor(0.7)
             }

@@ -649,6 +649,7 @@
 "Địa chỉ phải là IPv4 trong mạng nội bộ, vd. 192.168.1.20 hoặc 192.168.1.20:46980" = "The address must be a local-network IPv4 address, e.g. 192.168.1.20 or 192.168.1.20:46980";
 "Ẩn cột mục" = "Hide sidebar";
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "The app is not ready to show the interface";
+"Đọc thẳng màn hình, không cần bấm ghi" = "Reads the screen directly, no recording needed";
 "Bản build này không có phần mở rộng ghi màn hình" = "This build does not include the screen recording extension";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "Tap the record button to start; iOS always shows a recording indicator";
 "Cần App Group cho ứng dụng và phần mở rộng ghi" = "Needs an App Group for the app and the recording extension";

@@ -11,6 +11,7 @@ enum AppTheme {
     static let barUI = pair(0x00747F, 0x0E2A30)
     static let brandUI = pair(0x00757F, 0x5FE0CC)
     static let brand = Color(uiColor: brandUI)
+    static let fill = Color(uiColor: pair(0x00757F, 0x0A6A74))         // filled buttons with white text: `brand` is too light for that in the dark
     private static let goUI = pair(0x12813F, 0x12813F), slateUI = pair(0x52676C, 0x475B60)
     static let go = Color(uiColor: goUI)           // run, on tiles with white text
     static let danger = Color(uiColor: pair(0xD13229, 0xC2352C))
@@ -46,6 +47,7 @@ enum AppTheme {
         }
         UITabBar.appearance().standardAppearance = tabs
         UITabBar.appearance().scrollEdgeAppearance = tabs
+        UIWindow.appearance().tintColor = brandUI                              // iOS 15 kept its own blue although the app names an accent colour
     }
 
     /// Colour of the label band on a file badge.
@@ -69,6 +71,16 @@ private struct BarItem: ViewModifier {
 }
 extension View {
     func barItem() -> some View { modifier(BarItem()) }
+    func filledButton(_ color: Color = AppTheme.fill) -> some View { buttonStyle(.borderedProminent).tint(color) }
+}
+
+/// Text with a picture for a filled button. `Label` draws its picture in the accent colour inside a list: it was not to be seen on a button of the same colour.
+struct FilledLabel: View {
+    let title: String, icon: String
+    @Environment(\.isEnabled) private var enabled
+    var body: some View {
+        HStack(spacing: 6) { Image(systemName: icon).accessibilityHidden(true); Text(title) }.foregroundColor(enabled ? .white : .secondary)
+    }
 }
 
 /// Sheet of paper with a folded corner and the file type on a coloured band. Drawn once per type and appearance, then reused: a long list shows the same few pictures.

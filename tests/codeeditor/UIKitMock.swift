@@ -67,13 +67,14 @@ class NSLayoutManager {
     func location(forGlyphAt: Int) -> CGPoint { .zero }; var extraLineFragmentRect: CGRect { .zero }
     func invalidateDisplay(forCharacterRange: NSRange) {}
 }
-class UIResponder { var isFirstResponder = false; @discardableResult func becomeFirstResponder() -> Bool { isFirstResponder = true; return true }; @discardableResult func resignFirstResponder() -> Bool { isFirstResponder = false; return true }; func reloadInputViews() {}; var inputAccessoryView: UIView?; var keyCommands: [UIKeyCommand]? { nil }; var undoManager: UndoStack? { nil } }
+class UIResponder { static let keyboardDidShowNotification = Notification.Name("keyboardDidShow"); var isFirstResponder = false; @discardableResult func becomeFirstResponder() -> Bool { isFirstResponder = true; return true }; @discardableResult func resignFirstResponder() -> Bool { isFirstResponder = false; return true }; func reloadInputViews() {}; var inputAccessoryView: UIView?; var keyCommands: [UIKeyCommand]? { nil }; var undoManager: UndoStack? { nil } }
 class UIView: UIResponder { enum ContentMode { case redraw }
     var frame: CGRect { didSet { } }; var bounds: CGRect { CGRect(x: 0, y: 0, width: frame.width, height: frame.height) }
     init(frame: CGRect) { self.frame = frame }; override convenience init() { self.init(frame: .zero) }; required init?(coder: NSCoder) { nil }
     var isOpaque = false, contentMode = ContentMode.redraw, isAccessibilityElement = false, isHidden = false, backgroundColor: UIColor?, tintColor: UIColor?, overrideUserInterfaceStyle = UIUserInterfaceStyle.unspecified, accessibilityLabel: String?
-    func draw(_ r: CGRect) {}; func addSubview(_ v: UIView) {}; func setNeedsDisplay() {}; func setNeedsLayout() {}; func layoutSubviews() {} }
-class UIScrollView: UIView { var contentOffset = CGPoint.zero, contentSize = CGSize.zero, alwaysBounceVertical = false, alwaysBounceHorizontal = false, showsHorizontalScrollIndicator = true }
+    private(set) weak var superview: UIView?; func convert(_ r: CGRect, to v: UIView) -> CGRect { var r = r; var at: UIView? = self; while let a = at, a !== v { r.origin.x += a.frame.minX; r.origin.y += a.frame.minY; at = a.superview }; return r }
+    func draw(_ r: CGRect) {}; func addSubview(_ v: UIView) { v.superview = self }; func setNeedsDisplay() {}; func setNeedsLayout() {}; func layoutSubviews() {} }
+class UIScrollView: UIView { var adjustedContentInset = UIEdgeInsets(), scrolled = [CGRect](); func scrollRectToVisible(_ r: CGRect, animated: Bool) { scrolled.append(r) }; var contentOffset = CGPoint.zero, contentSize = CGSize.zero, alwaysBounceVertical = false, alwaysBounceHorizontal = false, showsHorizontalScrollIndicator = true }
 struct UIKeyModifierFlags: OptionSet { let rawValue: Int; static let command = Self(rawValue: 1), shift = Self(rawValue: 2), alternate = Self(rawValue: 4) }
 final class UIKeyCommand { init(input: String, modifierFlags: UIKeyModifierFlags, action: Selector) {}; var discoverabilityTitle = "", wantsPriorityOverSystemBehavior = false; static let inputUpArrow = "", inputDownArrow = "" }
 protocol UITextViewDelegate: AnyObject { func textView(_ v: UITextView, shouldChangeTextIn: NSRange, replacementText: String) -> Bool; func textViewDidChange(_ v: UITextView); func textViewDidChangeSelection(_ v: UITextView); func textViewShouldBeginEditing(_ v: UITextView) -> Bool; func textViewDidBeginEditing(_ v: UITextView); func textViewDidEndEditing(_ v: UITextView) }

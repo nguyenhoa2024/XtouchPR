@@ -651,6 +651,7 @@
 "Địa chỉ phải là IPv4 trong mạng nội bộ, vd. 192.168.1.20 hoặc 192.168.1.20:46980" = "地址必须是局域网 IPv4 地址，例如 192.168.1.20 或 192.168.1.20:46980";
 "Ẩn cột mục" = "隐藏侧栏";
 "Ứng dụng chưa sẵn sàng để mở giao diện" = "应用尚未准备好打开界面";
+"Đọc thẳng màn hình, không cần bấm ghi" = "直接读取屏幕，无需录屏";
 "Bản build này không có phần mở rộng ghi màn hình" = "此版本不包含录屏扩展";
 "Bấm nút ghi để bắt đầu; iOS luôn hiện dấu đang ghi" = "点按录制按钮开始；iOS 会始终显示录制标记";
 "Cần App Group cho ứng dụng và phần mở rộng ghi" = "应用和录制扩展需要 App Group";

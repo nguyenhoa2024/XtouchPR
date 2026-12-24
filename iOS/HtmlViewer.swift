@@ -19,7 +19,7 @@ struct HtmlViewer: View {
                     Image(systemName: "exclamationmark.triangle").font(.largeTitle).foregroundColor(.orange)
                     Text(tr("Không mở được trang.")).font(.headline)
                     Text(verbatim: failure).font(.footnote).foregroundColor(.secondary).multilineTextAlignment(.center).textSelection(.enabled)
-                    Button(tr("Thử lại")) { round += 1 }.buttonStyle(.borderedProminent)
+                    Button(tr("Thử lại")) { round += 1 }.filledButton()
                 }
                 .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(Color(UIColor.systemBackground))

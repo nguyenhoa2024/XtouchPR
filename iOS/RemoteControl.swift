@@ -121,8 +121,8 @@ struct RemoteControl: View {
             let paused = client.state?.script.paused ?? false
             HStack {
                 Button { Task { await client.run() } } label: {
-                    Label(tr("Chạy"), systemImage: "play.fill")
-                }.buttonStyle(.borderedProminent).disabled(client.busy || client.selected.isEmpty || running)
+                    FilledLabel(title: tr("Chạy"), icon: "play.fill")
+                }.filledButton(AppTheme.go).disabled(client.busy || client.selected.isEmpty || running)
                 Button { Task { await client.stop() } } label: {
                     Label(tr("Dừng"), systemImage: "stop.fill")
                 }.buttonStyle(.bordered).tint(.red).disabled(client.busy || !running)
