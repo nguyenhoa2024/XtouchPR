@@ -369,7 +369,7 @@ static int gOrien = 0;
 static double gScaleX = 1, gScaleY = 1;
 static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
-static unsigned char *gUpright; static int gUW, gUH;                         /* last picture before turning, for the next one */
+static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
 /* logic (lx,ly) trong hướng o -> vật lý dọc (x,y); pw,ph = kích thước vật lý. */
 static void orien_to_phys(int o, double pw, double ph, double lx, double ly, double *x, double *y){
@@ -445,7 +445,7 @@ static int ensure_frame(void){
     if(bad){ free(b); return 0; }
     int side = gOrien==1||gOrien==2;
     if(!hold_frame(b,w,h,0,0,(side?h:w)-1,(side?w:h)-1)) return 0;
-    px_unmultiply(gFrame,gFW,gFH); return 1;
+    px_unmultiply(gFrame,gFW,gFH); if(gOrien) px_unmultiply(gUpright,gUW,gUH); return 1;
 }
 static inline void px(const unsigned char *buf, int w, int x, int y, int *r, int *g, int *b){
     const unsigned char *p = buf + ((size_t)y * w + x) * 4; *r = p[0]; *g = p[1]; *b = p[2];
@@ -810,7 +810,8 @@ static int set_orien(lua_State *L, lua_Integer o){
         unsigned char *buf = malloc((size_t)w*h*4);
         if(!buf) return luaL_error(L,"screen.init: hết bộ nhớ");
         if(turn_pixels((uint32_t*)(void*)buf,(const uint32_t*)(void*)gFrame,gFW,gFH,d)){ free(buf); return stop_error(L); }
-        free(gFrame); gFrame=buf; gFW=w; gFH=h;
+        if(!old){ free_upright(); gUpright=gFrame; gUW=gFW; gUH=gFH; } else free(gFrame);
+        gFrame=buf; gFW=w; gFH=h;
     } else if(old!=o) free_frame();
     gOrien=(int)o; lua_pushinteger(L,old); return 1;                          /* previous coordinate system, as documented; same for the four init_home_on_* aliases */
 }
@@ -1071,7 +1072,16 @@ static int color_find(lua_State *L,int a){                                  /* s
     const unsigned char *buf=im?img_search_pixels(L,im,v[1],v[3]):gFrame; if(im) w=im->w, h=im->h;
     if(!order && exact) order=2;                                             /* default order: row by row; a list of points with a common tolerance or with offsets: in rounds */
     CfHits hits={NULL,0,0}; OwnBox *own=ownbox_new(L);
-    int rc=cf_find(buf,w,h,r,(int)n,v[0],v[1],v[2],v[3],order,miss,limit,stop_now,&hits); own->p=hits.xy;
+    int rc=0;
+    if(!im && gOrien && gUpright && (size_t)gUW*(size_t)gUH==(size_t)w*(size_t)h){      /* the original always goes through the upright picture: which of several places comes first depends on it */
+        CfRule *u=(CfRule*)lua_newuserdatauv(L,(n?n:1)*sizeof *u,0); double a[4]; memcpy(u,r,n*sizeof *u);
+        for(size_t i=0;i<n;i++){ int x=r[i].x, y=r[i].y; u[i].x=gOrien==1?-y:gOrien==2?y:-x; u[i].y=gOrien==1?x:gOrien==2?-x:-y; }
+        for(int k=0;k<2;k++) v[k]=v[k]>32768?32768:v[k];
+        orien_to_phys(gOrien,gUW,gUH,v[0],v[1],a,a+1); orien_to_phys(gOrien,gUW,gUH,v[2],v[3],a+2,a+3); int c[4]={(int)fmin(a[0],a[2]),(int)fmin(a[1],a[3]),(int)fmax(a[0],a[2]),(int)fmax(a[1],a[3])};
+        if(v[0]<=v[2] && v[1]<=v[3]) rc=cf_find(gUpright,gUW,gUH,u,(int)n,c[0],c[1],c[2],c[3],order,miss,limit,stop_now,&hits);
+        for(int i=0;i<hits.count;i++){ double x, y; phys_to_orien(gOrien,gUW,gUH,hits.xy[i][0],hits.xy[i][1],&x,&y); hits.xy[i][0]=(int)x; hits.xy[i][1]=(int)y; }
+    } else rc=cf_find(buf,w,h,r,(int)n,v[0],v[1],v[2],v[3],order,miss,limit,stop_now,&hits);
+    own->p=hits.xy;
     if(rc==2) return stop_error(L);
     if(rc) return luaL_error(L,"find_color: hết bộ nhớ");
 #define BACK(V,K) ((K)==1?(V):(int)floor((V)/(K)+0.5))

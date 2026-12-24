@@ -412,3 +412,6 @@ Recorded on the iPhone with `hid_start_record(1)` around each call, in both apps
 - `find_color({ colour, offset }[, left[, top[, right[, bottom]]]])`, for `screen` and pictures: the first pixel, row by row, whose channels are each within the offset's. Further numbers, `find_all`, `find_order` and `max_miss` do nothing. Tests: `tests/compat/observed_pairs.lua`.
 - `screen.capture3()` -> PNG data of the upright screen, whatever the arguments and `screen.init`. `screen.capture2()` ends the original.
 - `screen.ocr_text` takes four numbers first; a table or nothing is an error.
+- `screen.find_color` in turned coordinates (`screen.init` 1, 2, 3): the original goes through the upright picture row by row and turns only the answer. That decides which of several places is returned and the order of `find_all`. Pictures (`screen.image():find_color`) and `screen.find_image` go through the turned picture. Test: `tests/screenorig.c`, brute force over every region.
+- `sys.available_memory()` = free pages, without inactive ones. `getVPNStatus()` = `device.is_vpn_on()`.
+- Read-only functions, wrong arguments of `string`, `table`, `json`, `plist`, `color`, `clipboard`, `utils`, `screen`, `image`, `touch`, `http`: about 900 answers compared this evening, equal except for the words of some messages. `json.encode_indent({})` ends the original.

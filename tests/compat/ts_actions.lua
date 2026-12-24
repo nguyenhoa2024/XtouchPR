@@ -62,6 +62,8 @@ eq(table.concat({ findColorInRegionFuzzy(0xff0000, 100, 200, 200, 300, 400) }, '
 assert(not pcall(setScreenScale, true, 0, 5) and not pcall(setScreenScale, 5) and getColor(500, 600) == 0xff0000)
 keeps = 0 assert(multiColTap({ { 500, 600, 0xff0000 }, { 20, 30, 0x00ff00 } }) == true) eq(told(), 'tap 20 30') assert(multiColTap({ { 500, 600, 0 } }) == false) eq(told(), '')
 assert(isColor(500, 600, 0xff0000) and not kept and multiColor({ { 500, 600, 0xff0000 } }) and not kept and keeps == 3)      -- several pixels: one picture, given back afterwards
+do local x, y = findMultiColorInRegionFuzzyByTable(0xff0000) eq(x .. ' ' .. y, '500 600') x, y = findMultiColorInRegionFuzzyByTable(5) eq(x .. ' ' .. y, '-1 -1') end
+do local real = device.is_vpn_on function device.is_vpn_on() return false, '' end local v = getVPNStatus() eq(v.active, false) eq(v.status, '') function device.is_vpn_on() return true, 'Connected' end v = getVPNStatus() eq(v.active, true) eq(v.status, 'Connected') device.is_vpn_on = real end
 keepScreen(true) multiColor({ { 500, 600, 0xff0000 } }) assert(kept) keepScreen(false)
 -- every point inside the region, also when only one place is left
 eq(table.concat({ findMultiColorInRegionFuzzy(0xff0000, '0|0|0xff0000', 100, 500, 600, 500, 600) }, ','), '500,600')

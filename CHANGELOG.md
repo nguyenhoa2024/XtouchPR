@@ -2,6 +2,12 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.28 (build 27) — 2026-12-24
+
+### Khớp bản gốc
+- Tìm màu trên màn hình sau `screen.init(1)`, `(2)`, `(3)` (máy nằm ngang hoặc lộn ngược): khi có nhiều điểm cùng khớp, điểm trả về là điểm đầu tiên theo chiều đứng của máy, như bản gốc. Trước đây là điểm đầu tiên theo chiều đã xoay. Áp dụng cho mọi dạng của `screen.find_color`, `find_all` và nhóm `findMultiColor…`.
+- `getVPNStatus().status` là chuỗi rỗng khi VPN tắt. `findMultiColorInRegionFuzzyByTable` nhận một màu.
+
 ## 0.27 (build 26) — 2026-12-24
 
 ### Khớp bản gốc (ghi lại từng sự kiện chạm trên iPhone với cả hai bản)

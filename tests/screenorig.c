@@ -308,6 +308,16 @@ int main(void){
         "x,y=screen.find_color(0x0000FF,100) assert(x==3 and y==4, x..','..y)\n"                    /* vật lý (1,3) */
         "assert(touch.down(1,3,4)==1 and touch.up(1)==1)\n"                                  /* -> vật lý 1,3 */
         "local rx,ry=screen.rotate_xy(1,3,1) assert(rx==3 and ry==4)\n"
+        /* turned coordinates: of several places the one that comes first on the upright screen, row by row (recorded on the original); kept pictures and pictures of one call */
+        "for _,keep in ipairs{false,true,'before'} do screen.init(0) if keep=='before' then screen.keep(true) end for o=0,3 do\n"
+        "  screen.init(o) if keep==true then screen.keep(false) screen.keep(true) end local im=screen.image() local w,h=im:size() local list={}\n"
+        "  for y=0,h-1 do for x=0,w-1 do local px,py=x,y if o==1 then px,py=h-1-y,x elseif o==2 then px,py=y,w-1-x elseif o==3 then px,py=w-1-x,h-1-y end list[#list+1]={x,y,px=px,py=py,c=im:get_color(x,y)&0xffffff} end end\n"
+        "  table.sort(list,function(a,b) if a.py~=b.py then return a.py<b.py end return a.px<b.px end) local seen={}\n"
+        "  local function first(c,l,t,r,b) for _,p in ipairs(list) do if p.c==c and p[1]>=l and p[1]<=r and p[2]>=t and p[2]<=b then return p[1],p[2] end end return -1,-1 end\n"
+        "  for _,p in ipairs(list) do if not seen[p.c] and (keep or p.px+p.py>0) then seen[p.c]=true for l=0,w-1 do for t=0,h-1 do for r=math.max(l,1),w-1,2 do local X,Y=first(p.c,l,t,r,h-1)\n"
+        "    for i,f in ipairs{function(...) return screen.find_color(p.c,100,...) end,function(...) return screen.find_color({p.c,0},...) end,function(...) return screen.find_color({{0,0,p.c}},100,...) end} do local x,y=f(l,t,r,h-1) assert(x==X and y==Y,('%d %d: %06x %d,%d want %d,%d'):format(o,i,p.c,x,y,X,Y)) end end end end\n"
+        "    local all=screen.find_color({{0,0,p.c},find_all=true},100) local k=0 for _,q in ipairs(list) do if q.c==p.c then k=k+1 assert(all[k][1]==q[1] and all[k][2]==q[2] and all[k].detail[1].color==p.c) end end assert(#all==k) end end\n"
+        "  if keep==true then screen.keep(false) end end screen.keep(false) end screen.init(0) screen.init(1)\n"
         "assert(screen.init_home_on_bottom()==1)\n"
         "do local sw,sh=screen.size() assert(sw==6 and sh==4) end\n"
         "assert(screen.get_color(4,1)==0x112233)\n"

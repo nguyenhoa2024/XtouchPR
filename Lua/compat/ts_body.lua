@@ -120,6 +120,7 @@ function I.findMultiColorInRegionFuzzyByTable(...)
   local list, d, l, t, r, b = ... local n = select('#', ...)
   if type(list) ~= 'table' and math.type(list) ~= 'integer' then named(1, 'color', 'screen.find_color', 'integer.table', list, n) end
   if type(list) == 'table' and #list == 0 then error("bad argument #1 to '?' (integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected)", 0) end
+  if type(list) == 'number' then list = { { 0, 0, list } } end                -- one colour, as screen.find_color takes it
   d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b)
 end
 
@@ -349,10 +350,7 @@ function I.batteryStatus()                                                   -- 
   local l, e = device.battery_level() if not l then return nil, e end local s = device.battery_state() return { charging = (s == 'Charging' or s == 'Full') and 1 or 0, level = floor(l * 100 + 0.5) }
 end
 function I.getMemoryInfo() return { free = sys.available_memory(), total = sys.total_memory() } end                   -- MB
-function I.getVPNStatus()
-  local v = M.vpnconf or {} local s = v.status and v.status() if s then return { active = s.connected == true, status = s.text or '' } end
-  return { active = device.is_vpn_on and device.is_vpn_on() == true or false, status = '' }
-end
+function I.getVPNStatus() local on, text = false, '' if device.is_vpn_on then on, text = device.is_vpn_on() end return { active = on == true, status = text or '' } end      -- the text is '' while it is off
 function I.whoAmI() return 0 end
 function I.deviceIsAuth() return 1 end                                       -- scripts only run while this app is activated
 function I.checkScriptAuth() return 'lua' end
