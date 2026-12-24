@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.35 (build 34) — 2026-12-25
+
+### Sửa lỗi
+- `ffi`: in một giá trị `enum` ra chữ (`tostring`) không còn làm văng ứng dụng.
+
 ## 0.34 (build 33) — 2026-12-25
 
 ### Sửa lỗi
