@@ -216,7 +216,7 @@ int main(void){
         "assert(select('#',webview.destroy(5))==0)\n"
         "do local ok,e=pcall(utils.qr_encode,'abc',0); assert(not ok and e:find('table expected',1,true)) end\n"  /* the original wants a table there */
         "do local ok,e=pcall(utils.qr_encode,'abc',100); assert(not ok and e:find('table expected',1,true)) end\n"
-        "do local r,e=utils.qr_encode('abc',{}); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"  /* no picture from the stand-in of the host */
+        "do local ok,e=pcall(utils.qr_encode,'abc',{}); assert(not ok and e:find('integer expected',1,true),e) local r r,e=utils.qr_encode('abc',{size=64}); assert(r==nil and type(e)=='string' and e:find('iOS',1,true),e) end\n"  /* no picture from the stand-in of the host */
         "do local r,e=utils.add_contacts('Tên','0900'); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.remove_all_contacts(); assert(r==false and type(e)=='string' and e:find('iOS',1,true)) end\n"
         "do local r,e=utils.open_code_scanner(); assert(r==nil and type(e)=='string' and e:find('iOS',1,true)) end\n"
