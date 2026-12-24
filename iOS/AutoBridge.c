@@ -928,12 +928,16 @@ static int color_num(lua_State *L,int i,const char *key,int def,int min,int max)
     lua_getfield(L,i,key); int ok; double v=lua_tonumberx(L,-1,&ok); lua_pop(L,1); if(!ok) return def;
     return v<min?min:v>max?max:v==v?(int)v:def;
 }
-/* max_miss and xy_tolerance: only a whole number counts, 1.5 and "3" are 0 (observed). */
+/* Which values count, as observed. Pictures: any number for max_miss, a text as well for xy_tolerance; the screen (a == 1): whole numbers for both. csim_algorithm: whole numbers. */
 static int color_whole(lua_State *L,int i,const char *key,int max){
     if(!lua_istable(L,i)) return 0;
     lua_getfield(L,i,key); lua_Integer v=lua_isinteger(L,-1)?lua_tointeger(L,-1):0; lua_pop(L,1); return v<0?0:v>max?max:(int)v;
 }
-static int color_alg(lua_State *L,int i){ int v=color_num(L,i,"csim_algorithm",0,-1,3); return v==1||v==2?v:0; }
+static int color_plain(lua_State *L,int i,const char *key,int def,int min,int max){      /* a text is no number here */
+    if(!lua_istable(L,i)) return def;
+    lua_getfield(L,i,key); int is=lua_type(L,-1)==LUA_TNUMBER; lua_pop(L,1); return is?color_num(L,i,key,def,min,max):def;
+}
+static int color_alg(lua_State *L,int i){ int v=color_whole(L,i,"csim_algorithm",3); return v==1||v==2?v:0; }
 #define FIND_USAGE "integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected"
 #define IS_USAGE   "table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} expected"
 /* Error for point k (table at index j, colour at its field 3). */
@@ -1000,7 +1004,7 @@ static int color_is(lua_State *L,int a){                                    /* s
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
-    int miss=color_whole(L,a,"max_miss",1000000), rad=color_whole(L,a,"xy_tolerance",100000);
+    int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
@@ -1043,8 +1047,8 @@ static int color_find(lua_State *L,int a){                                  /* s
     int kind=lua_type(L,a), offsets=0; size_t n=1; const CfRule *r;
     if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE) return a==1?arg_fail(L,a,"color","screen.find_color","integer.table"):luaL_argerror(L,a,FIND_USAGE);
     lua_settop(L,a+5);
-    int all=color_flag(L,a,"find_all",0), limit=all?color_num(L,a,"max_results",100,1,1000000):1, miss=color_whole(L,a,"max_miss",1000000), alg=color_alg(L,a);
-    int order=a==1?0:color_num(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
+    int all=color_flag(L,a,"find_all",0), limit=all?color_plain(L,a,"max_results",100,1,1000000):1, miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), alg=color_alg(L,a);
+    int order=a==1?0:color_plain(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
     int pair=0; if(kind==LUA_TTABLE){ pair=lua_rawgeti(L,a,1)==LUA_TNUMBER; lua_pop(L,1); }
     if(a==1){                                                                /* the degree is missing in the two forms with offsets */
         static const char *const NAME[]={"color_sim","left","top","right","bottom"}; int skip=pair; if(kind==LUA_TTABLE && !pair){ if(lua_rawgeti(L,a,1)==LUA_TTABLE) skip=lua_rawgeti(L,-1,3)==LUA_TTABLE; lua_settop(L,a+5); }

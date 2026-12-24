@@ -120,7 +120,6 @@ function I.findMultiColorInRegionFuzzyByTable(...)
   local list, d, l, t, r, b = ... local n = select('#', ...)
   if type(list) ~= 'table' and math.type(list) ~= 'integer' then named(1, 'color', 'screen.find_color', 'integer.table', list, n) end
   if type(list) == 'table' and #list == 0 then error("bad argument #1 to '?' (integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected)", 0) end
-  if type(list) == 'number' then list = { { 0, 0, list } } end                -- one colour, as screen.find_color takes it
   d = optnum(2, d, n, 100) if l ~= nil then l, t, r, b = region(3, n, l, t, r, b) end return search(list, d, l, t, r, b)
 end
 
