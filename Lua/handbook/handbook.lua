@@ -1288,7 +1288,6 @@ im('jpeg_data', function(self, q) if q == nil then q = 1.0 elseif not tonumber(q
 im('save_to_jpeg_file', function(self, p, q) if p == nil then error("bad argument #1 to 'save_to_jpeg_file' (string expected, got no value)", 2) end if q ~= nil and not tonumber(q) then error(("bad argument #2 to 'save_to_jpeg_file' (number expected, got %s)"):format(type(q)), 2) end local d, err = self:jpeg_data(q) if not d then return false, err end if file.writes(str(p, 1, 'save_to_jpeg_file'), d) then return end return nil, 'không ghi được tệp' end)      -- nothing when it was saved, as in the original
 im('save_to_album', P.img_album)
 im('qr_decode', P.img_qr)
-local loggedOCR = false
 function image.vision_supported_recognition_languages() local s = P.ocr_languages() if not s then return nil, 'image.vision_supported_recognition_languages: chỉ có trên iOS (Vision)' end return json.decode(s) end
 local function keep(s, only) local set = {} for _, c in utf8.codes(only) do set[c] = true end return (s:gsub(utf8.charpattern, function(c) local ok, v = pcall(utf8.codepoint, c) if not (ok and set[v]) then return '' end end)) end
 im('ocr_text', function(self, options, bin)
@@ -1299,10 +1298,6 @@ im('ocr_text', function(self, options, bin)
   local lang, only, how, name = options, nil, nil, nil
   if type(options) == 'table' then
     lang, only, name = options.lang, options.white_list, options.engine and tostring(options.engine):lower() how = { fast = tostring(options.level):lower() == 'fast', correction = options.correction == true }
-    if not loggedOCR and name == 'paddle' then
-      sys.log('ocr_text: dùng Apple Vision thay cho ' .. options.engine)
-      loggedOCR = true
-    end
     if type(only) ~= 'string' or only == '' or not utf8.len(only) then only = nil end                       -- no text: no effect, as observed
   end
   if type(lang) == 'table' then lang = table.concat(lang, ',') end

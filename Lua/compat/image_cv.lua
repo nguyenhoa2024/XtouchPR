@@ -350,10 +350,6 @@ function M.stitch_long(list, o)
   for i = 2, #list do local v = img(list[i], i, 'stitch_long') local W, H = v:size() if W ~= w then return nil, ('image.cv.stitch_long: image %d has another width'):format(i) end local last = parts[#parts] local strip = last[1]:crop(0, max(last[3] - need + 1, 0), w - 1, last[3]) local _, y = v:find_image(strip, sure, 0, head, w - 1, H - 1 - foot) local tall = strip:height() strip:destroy() if not y or y < 0 then return nil, ('image.cv.stitch_long: image %d does not overlap the one before'):format(i) end local from, to = y + tall, H - 1 - (i < #list and foot or 0) if from <= to then parts[#parts + 1] = { v, from, to } end end
   for _, p in ipairs(parts) do total = total + p[3] - p[2] + 1 end local out, e = image.new(w, total) if not out then return nil, e end local y = 0 for _, p in ipairs(parts) do local c = p[1]:crop(0, p[2], w - 1, p[3]) out:draw_image(c, { left = 0, top = y }) y = y + c:height() c:destroy() end return out
 end
-local no_paddle = 'mô hình Paddle không có trong ứng dụng; dùng image:ocr_text (Apple Vision) hoặc coreml'
-for name, need in pairs { new_paddle_ocr = { 'det_path', 'cls_path' }, new_paddle_yolov3 = { 'label_list_path', 'model_path' }, paddle_ocr_init = { 'det_path', 'cls_path' } } do M[name] = function(o) if type(o) ~= 'table' then bad(1, name, 'table expected, got ' .. got(o)) end for _, k in ipairs(need) do if type(o[k]) ~= 'string' then bad(1, name, ('field `%s` must be a string'):format(k)) end end return nil, 'image.cv.' .. name .. ': ' .. no_paddle end end
-M.new_paddle_yolov3_object_detector = M.new_paddle_yolov3
-function M.paddle_ocr(v, ...) return img(v, 1, 'paddle_ocr'):paddle_ocr(...) end
 -- For coreml and onnxruntime: numbers in one list -> float32 matrix. first: channel by channel; turn: channel 1 and 3 change places.
 function M._of(h, w, c, list, first, turn)
   local m, n = K.new(h, w, c, 'float32'), h * w for k = 0, c - 1 do local at = turn and c >= 3 and k < 3 and 2 - k or k for y = 0, h - 1 do for x = 0, w - 1 do K.set(m, y, x, at, list[(first and k * n + y * w + x or (y * w + x) * c + k) + 1]) end end end return m

@@ -290,6 +290,23 @@
       ],
       "copyright": "Copyright (c) Microsoft Corporation"
     },
+    {
+      "type": "library",
+      "name": "PaddleLite",
+      "version": "2.14-rc",
+      "description": "Paddle Lite C++ API for image:paddle_ocr and the detectors of image.cv via iOS/PaddleBridge.cpp. Static library in Frameworks/paddlelite.xcframework (device part only); models of PaddleOCR in Resources/models.",
+      "purl": "pkg:github/PaddlePaddle/Paddle-Lite@v2.14-rc",
+      "hashes": [{ "alg": "SHA-256", "content": "12674c869c0729d5ee932c2b0f6a8b01fd8d9056aa28df82561564fc727354eb" }],
+      "licenses": [{ "license": { "id": "Apache-2.0" } }],
+      "externalReferences": [
+        { "type": "distribution", "url": "https://github.com/PaddlePaddle/Paddle-Lite/releases/tag/v2.14-rc" },
+        { "type": "website", "url": "https://github.com/PaddlePaddle/PaddleOCR" }
+      ],
+      "properties": [
+        { "name": "sha256_scope", "value": "inference_lite_lib.ios.armv8.with_extra.tiny_publish.tar.gz of the release" }
+      ],
+      "copyright": "Copyright (c) 2016 PaddlePaddle Authors"
+    },
     {"type": "library", "name": "copas", "version": "4.7.1", "description": "Coroutine network scheduler (Lua). Source in third_party/copas/ (README.provenance.md).", "purl": "pkg:github/lunarmodules/copas@4.7.1", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/lunarmodules/copas"}]},
     {"type": "library", "name": "binaryheap", "version": "0.4", "description": "Binary heap (Lua), used by copas. Source in third_party/binaryheap/ (README.provenance.md).", "purl": "pkg:github/Tieske/binaryheap.lua@0.4", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Tieske/binaryheap.lua"}]},
     {"type": "library", "name": "timerwheel", "version": "1.0.2", "description": "Timer wheel (Lua), used by copas. Source in third_party/timerwheel/ (README.provenance.md).", "purl": "pkg:github/Tieske/timerwheel.lua@1.0.2", "licenses": [{"license": {"id": "MIT"}}], "externalReferences": [{"type": "website", "url": "https://github.com/Tieske/timerwheel.lua"}]},

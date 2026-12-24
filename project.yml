@@ -76,6 +76,9 @@ targets:
         buildPhase: resources
       - path: Resources/onnxruntime-notices.txt    # licences of what ONNX Runtime itself contains; shown under Settings > Licences
         buildPhase: resources
+      - path: Resources/models                 # ppocr_ch: the public models of PaddleOCR for image:paddle_ocr; becomes the folder XtouchPR.app/models
+        type: folder
+        buildPhase: resources
       - path: Resources/tessdata               # eng.traineddata for image:ocr_text with "eng"; becomes the folder XtouchPR.app/tessdata
         type: folder
         buildPhase: resources
@@ -88,6 +91,10 @@ targets:
         embed: false
       # ONNX Runtime 1.24.4 (MIT), the version of the original: require('onnxruntime') (iOS/OrtBridge.h). Static, about 20 MB in the application; Frameworks/README.provenance.md.
       - framework: Frameworks/onnxruntime.xcframework
+        link: true
+        embed: false
+      # Paddle Lite 2.14-rc (Apache-2.0): image:paddle_ocr, ocr_text{engine = "paddle"}, image.cv.new_paddle_ocr and new_paddle_yolov3 (iOS/PaddleBridge.cpp). Static, as LLVM bitcode; Frameworks/README.provenance.md.
+      - framework: Frameworks/paddlelite.xcframework
         link: true
         embed: false
       - sdk: CoreML.framework

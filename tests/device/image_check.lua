@@ -21,7 +21,14 @@ check('text pixels', function() local i = image.new_text_image('HI', { size = 40
 check('text unknown font', function() eq(image.new_text_image('x', { font = 'NoSuchFont' }):width(), 0) end)
 -- Vision
 local function sheet(text) local t = image.new_text_image(text, { size = 40, color = 0 }) local w, h = t:size() local s = image.new(w + 80, h + 80) s:replace_color(0, 0xffffffff) return s:draw_image(t, { left = 40, top = 40 }) end
-for _, m in ipairs { 'apple_ocr', 'paddle_ocr' } do check(m, function() local s, d = sheet('Hello 123') s, d = s[m](s) assert(s and s:find('123'), tostring(s) .. ' ' .. tostring(d)) eq(d.text, s) assert(d[1].x and d[1].w and d[1].confidence, 'details') end) end
+check('apple_ocr', function() local s, d = sheet('Hello 123') s, d = s:apple_ocr() assert(s and s:find('123'), tostring(s) .. ' ' .. tostring(d)) eq(d.text, s) assert(d[1].x and d[1].w and d[1].confidence, 'details') end)
+-- Paddle: the models inside the application or those in 1ferver/models
+check('paddle', function()
+  for _, f in ipairs { function(s) return s:paddle_ocr() end, function(s) return s:ocr_text { engine = 'paddle' } end, function(s) return s:ocr_text { engine = 'paddle', lang = 'ppocr_ch' } end, function(s) return require('image.cv').paddle_ocr(s) end } do
+    local s, d = f(sheet('LOGIN 2026')) assert(s and s:gsub(' ', '') == 'LOGIN2026\t', tostring(s)) eq(d.text, s) eq(#d, 1) assert(d[1].confidence > 90 and d[1].x > 25 and d[1].x < 50 and d[1].y > 30 and d[1].y < 60, 'place') end
+  local ok, e = pcall(function() local s = sheet('x'):ocr_text { engine = 'paddle', lang = 'cb_none' } return s end) assert(not ok and e:find("':ocr_text' ':ocr_text' paddle engine model not found `", 1, true), e)
+  ok, e = pcall(function() local s = screen.ocr_text(0, 0, 9, 9, { engine = 'paddle', lang = 'zz' }) return s end) assert(not ok and e:find("screen.ocr_text 'screen.ocr_text' paddle engine model not found `", 1, true), e)
+end)
 -- Tesseract: letters, places and confidences recorded in the original with the same picture
 check('tesseract', function()
   local i = image.new_text_image('Hello 123', { size = 40, color = 0, back_color = 0xffffff }) local s, d = i:ocr_text('eng') eq(s, 'Hello 123\n\n') eq(d.text, 'Hello123') eq(#d, 8) for k, v in ipairs { { 3, 8, 23, 29 }, { 29, 16, 20, 21 }, { 54, 8, 3, 29 }, { 63, 8, 3, 29 }, { 69, 16, 20, 21 }, { 106, 8, 11, 29 }, { 125, 8, 19, 29 }, { 148, 8, 18, 29 } } do

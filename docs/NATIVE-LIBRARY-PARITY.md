@@ -7,7 +7,7 @@
 | `libxxtouch.so` | lõi engine + Lua API | `iOS/AutoBridge.c` + Lua 5.4.7 (viết mới, sạch) | **TƯƠNG ĐƯƠNG (reimpl)** — chỉ phần API khả thi |
 | `bin/lib/image/cv.so` | OpenCV THẬT 3.4.7+ | `iOS/CvBridge.mm` (C-thuần mặc định) + OpenCV 4.10.0 xcframework (tuỳ chọn) | **PARTIAL**: 20 hàm parity + 17 mở rộng; mặc định **CV-stub**; full-CV cần nhúng xcframework (build) |
 | `bin/lib/image/tess_ocr.so` | Tesseract OCR + tessdata | Tesseract 3.02.02 (mã nguồn mở, `third_party/tesseract`) + `eng.traineddata`; Vision cho engine "apple" | **CÓ**: 171/171 kết quả ghi từ bản gốc trùng khớp (`docs/REPL-COMPAT-OCR.md`); cần quyền chụp màn hình cho `screen.ocr_text` |
-| `bin/lib/onnxruntime.so` | ONNX Runtime (yolo/paddleocr/ddddocr) | — | **MISSING (SCOPE)**: không có suy luận ML/captcha |
+| `bin/lib/onnxruntime.so` | ONNX Runtime (yolo/paddleocr/ddddocr) | `Frameworks/onnxruntime.xcframework` 1.24.4 | Có từ 0.24 ([ONNXRUNTIME.md](ONNXRUNTIME.md)) |
 | `bin/lib/openssl.so` | OpenSSL TLS | CryptoKit + Security + CommonCrypto (hệ thống) + URLSession TLS | **TƯƠNG ĐƯƠNG** cho http/crypto; KHÔNG có socket TLS cấp thấp |
 | `bin/lib/ev.so` | libev event loop | — | **MISSING (SCOPE)**: không async socket loop |
 | `bin/lib/posix.so` | luaposix | PRELUDE posix shim + `sys.*` C (stat/lstat/statvfs/lchown/…) | **PARTIAL**: tập con công khai (xem STUB-INVENTORY) |
@@ -29,7 +29,7 @@
 | serpent | `json` + `table.deep_dump` | **PARTIAL** |
 | lyaml | — | **MISSING (SCOPE)** YAML |
 | slaxml / slaxdom | `plist` | **MISSING (SCOPE)** XML chung |
-| ddddocr / yolo_* / paddleocr_onnx / captcha_recognizer | Vision OCR | **MISSING (SCOPE)** ML/captcha |
+| ddddocr / yolo_* / paddleocr_onnx / captcha_recognizer | ONNX Runtime 1.24.4; Paddle Lite cho `engine = "paddle"` | Có từ 0.24 và 0.26 ([PADDLE-OCR.md](PADDLE-OCR.md)); tệp mô hình `.onnx` do script mang theo |
 | dm.lua (大漠 compat: FindStr/Ocr/FindMatrix) + native `matrix_dict` | `require("dm")` (preload) + `matrix_dict.*` + `img:dm_find_str/dm_ocr` — lõi `iOS/MatrixDict.c` (FA17, `docs/MATRIX-DICT-DM.md`) | **PARTIAL**: định dạng dòng theo công cụ web gốc; ngữ nghĩa so khớp tự định nghĩa; test Linux + ASan; chưa test iPhone |
 | showUI / alerthelper / CPDMsgCenter | `dialog.*` | **PARTIAL** |
 

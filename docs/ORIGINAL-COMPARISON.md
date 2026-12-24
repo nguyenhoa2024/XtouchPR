@@ -73,7 +73,7 @@ app, sys, http, others
 - cy3b/cy3: thread.timer_start with a third argument that is no function stops the script in the original too (there already at `true`, which ours keeps for scripts of XtouchPR 0.11: milliseconds, repeat).
 - unregister_event, close of webviews, set_brightness, reset_idle... answer true where the original answers nothing; reasons as a second result.
 - waits and events: the original looks every 300 ms, ours at once. thread.wait(id, 0.05) takes 50 ms.
-- find_image with an almost flat picture (fn5, fn6): 54 against 56, equal scores up to float noise; measured by cscr. OCR engine tesseract: since work/tess the same engine as the original (last part of this file); paddle: ours uses Vision.
+- find_image with an almost flat picture (fn5, fn6): 54 against 56, equal scores up to float noise; measured by cscr. OCR engine tesseract: since work/tess the same engine as the original (last part of this file); paddle: from 0.26 on the same models (last part of this file).
 - been_require is true from the first line in the original (sent through /spawn); ours follows the handbook, whose guard `if been_require then return end` would end every script otherwise.
 - string.format("%s", text with a zero byte) is cut at the zero in the original when shorter than 100 bytes; ours keeps it. `%q` takes nil and booleans.
 - deviceIsLock() 1 while unlocked, used_memory about 0, bids_for_pid {}, PATH of the jailbreak, UserInfo of errors shorter, header values that are numbers are sent, chunk size of http.download is kept.
@@ -391,3 +391,10 @@ Stays different: tables are taken where the original wants a tensor (nms, ctc_gr
 # image.cv masks (24 Dec 2026, tests/compat/observed_mask.lua)
 A mask is an argument, never an option: bitwise_and/or/xor(a, b, mask), bitwise_not(a, mask), set_to(m, value, mask), norm(a, kind, mask), mean(a, mask), mean_std_dev(a, mask), min_max_loc(a, mask). add, subtract, absdiff,
 add_weighted and copy_to pay no attention to one; multiply and divide want a number there. calc_hist takes it as the option `mask`. reduce with "avg" gives the type of the source.
+
+# Paddle (24 Dec 2026, about 330 lines of text and boxes; tests/compat/observed_paddle.lua, tests/paddle/run.sh)
+- What the original does with a picture: scaled with alpha (bilinear) to downscale x size, each side up to a multiple of 32, blue first; the text model sees that picture, corners are whole pixels of it, and the lines are cut out of it as well (perspective, black outside, turned left when height >= 1.5 width), turned by 180 degrees when the direction model says so with more than 0.9, 32 rows high and int(32 * w / h) wide. Boxes: whole part of corner * size / reduced size.
+- yolov3: the picture in its own proportions, sides up to multiples of 32, its size given as { width, height }. The model takes them as height and width, so boxes end at the height on the right side; x = X / w * W, y = Y / w * H, width = (|X2 - X1| + 1) / w * W, height = (|Y2 - Y1| / w + 1 / h) * H.
+- config.txt: every line counts except that det_db_box_thresh and det_use_polygon_score changed nothing in the pictures tried.
+
+Stays different: a reduced picture with a side above max_side_len (960: pictures above 1920 with the default downscale) is scaled once more by the original, which then forgets that for the boxes and cuts at the wrong places, so that it reads rubbish; ours goes back to the right places. Damaged model files end the original.

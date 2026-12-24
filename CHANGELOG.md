@@ -2,6 +2,11 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.26 (build 25) — 2026-12-24
+
+### Thêm
+- Nhận chữ bằng Paddle như bản gốc: `ocr_text{ engine = "paddle" }`, `img:paddle_ocr()`, `image.cv.new_paddle_ocr`, `paddle_ocr_init`, và nhận vật `new_paddle_yolov3`. Trước đây Apple Vision đọc thay mà không báo. Bộ mô hình `ppocr_ch` có sẵn trong ứng dụng; đặt bộ khác vào `1ferver/models/<tên>` rồi ghi `lang = "<tên>"`. Tài liệu: `docs/PADDLE-OCR.md`.
+
 ## 0.25 (build 24) — 2026-12-24
 
 ### Khớp bản gốc

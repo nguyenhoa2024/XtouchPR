@@ -172,13 +172,14 @@ static int l_vision(lua_State *L){                                          /* (
 /* ---------- Tesseract (iOS/TessBridge.h) ---------- */
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
-static const char *tess_spare(void){                                        /* tessdata in the application's own folder */
-    static char p[1100]; uint32_t n=1024; if(!p[0]){ if(_NSGetExecutablePath(p,&n)){ p[0]=0; return NULL; } char *e=strrchr(p,'/'); strcpy(e?e+1:p,"tessdata"); } return p;
-}
+static const char *own_folder(char *p, const char *name){ uint32_t n=1024; if(!p[0]){ if(_NSGetExecutablePath(p,&n)){ p[0]=0; return NULL; } char *e=strrchr(p,'/'); strcpy(e?e+1:p,name); } return p; }      /* in the application's own folder; p: 1100 bytes */
+static const char *tess_spare(void){ static char p[1100]; return own_folder(p,"tessdata"); }
+static const char *paddle_spare(void){ static char p[1100]; return own_folder(p,"models"); }
 #else
 extern __typeof__(moc_tess_read) moc_tess_read __attribute__((weak));        /* test programs without the library link as well */
 extern __typeof__(moc_tess_free) moc_tess_free __attribute__((weak));
 static const char *tess_spare(void){ return getenv("MOC_TESSDATA"); }
+static const char *paddle_spare(void){ return getenv("MOC_PADDLE_MODELS"); }
 #endif
 typedef struct { MocTessResult r; } TessBox;
 static int tess_gc(lua_State *L){ TessBox *b=(TessBox*)lua_touserdata(L,1); moc_tess_free(&b->r); return 0; }
@@ -247,6 +248,7 @@ static int l_release_cgimage(lua_State *L){ (void)L; return 0; }
 /* The module "image.cv", made when a script asks for it: (E) -> table. */
 extern int moc_image_cv_kernels(lua_State *L);                               /* image_cv.c */
 extern int moc_load_compat_image_cv(lua_State *L);
+extern int moc_lua_entry(lua_State *L);                                       /* (function) -> the same as a C function: messages name it and give the line also after "return" */
 static int l_load_cv(lua_State *L){
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); moc_image_cv_kernels(L); lua_setfield(L,1,"K");
 #ifdef MOC_CV_PLAIN
@@ -255,6 +257,8 @@ static int l_load_cv(lua_State *L){
     if(moc_load_compat_image_cv(L)) return lua_error(L);
     lua_pushvalue(L,1); lua_call(L,1,1); return 1;
 }
+extern int moc_load_compat_image_paddle(lua_State *L);
+static int l_load_paddle(lua_State *L){ luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); lua_pushstring(L,paddle_spare()); lua_setfield(L,1,"spare"); if(moc_load_compat_image_paddle(L)) return lua_error(L); lua_pushvalue(L,1); lua_call(L,1,1); return 1; }      /* (E) -> image_paddle.lua */
 extern int moc_load_compat_image_models(lua_State *L);
 static int l_load_models(lua_State *L){                                     /* (E) -> { module name = module } */
     luaL_checktype(L,1,LUA_TTABLE); lua_settop(L,1); if(moc_load_compat_image_models(L)) return lua_error(L);
@@ -262,7 +266,7 @@ static int l_load_models(lua_State *L){                                     /* (
 }
 static const luaL_Reg FNS[] = {
     {"mdict_methods",l_mdict_methods}, {"two_color",l_two_color}, {"load_pixels",l_load_pixels}, {"surface",l_surface}, {"is_destroyed",l_is_destroyed}, {"to_matrix",l_to_matrix}, {"load_matrix",l_load_matrix}, {"resize",l_resize},
-    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
+    {"vision",l_vision}, {"tess",l_tess}, {"load_cv",l_load_cv}, {"load_models",l_load_models}, {"load_paddle",l_load_paddle}, {"entry",moc_lua_entry}, {"new_cgimage",l_new_cgimage}, {"new_uiimage",l_new_uiimage}, {"load_cgimage",l_load_cgimage}, {"load_uiimage",l_load_uiimage}, {"release_cgimage",l_release_cgimage}, {"release_uiimage",l_release_uiimage},
     {NULL, NULL}};
 void moc_compat_image(lua_State *L) {
     luaL_setfuncs(L, FNS, 0);

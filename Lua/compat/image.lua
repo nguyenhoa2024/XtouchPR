@@ -30,10 +30,11 @@ IM.save_to_album_safe = IM.save_to_album
 
 -- OCR. Without options, with engine = "apple" or "vision" and with a language name of Vision ("en-US") Apple's Vision reads (Lua/handbook/handbook.lua). Everything else is Tesseract 3.02 as in the original:
 -- "eng", {}, engine = "tesseract" or one that does not exist. Observed there: options lang, white_list, black_list, data_path (the folder that holds tessdata) and nothing else, each ignored when it is
--- not text; no psm, no tessedit_*. One row for each letter, with the confidence of its word. A Paddle model is not part of the app: Vision.
+-- not text; no psm, no tessedit_*. One row for each letter, with the confidence of its word. engine = "paddle": image_paddle.lua, `lang` is the name of a folder in "models" (ppocr_ch).
 -- Ours besides: a language whose file is missing is read by Vision when Vision knows it and the script did not name the engine (Vietnamese: always).
-local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', vie = 'vi-VN', vi = 'vi-VN', ['vi-VN'] = 'vi-VN', fra = 'fr-FR', deu = 'de-DE', spa = 'es-ES', en = 'en-US', ppocr_ch = 'zh-Hans', ppocr_en = 'en-US' }
+local LANG = { eng = 'en-US', chi_sim = 'zh-Hans', chi_tra = 'zh-Hant', jpn = 'ja-JP', kor = 'ko-KR', vie = 'vi-VN', vi = 'vi-VN', ['vi-VN'] = 'vi-VN', fra = 'fr-FR', deu = 'de-DE', spa = 'es-ES', en = 'en-US' }
 local tess, ocr, apples, told = N.tess, IM.ocr_text, nil, false
+local paddle                                                                                    -- () -> image_paddle.lua, below
 local function of_vision(lang)                                                                    -- the exact names of this device, as the original compares them
   if not lang:find('-', 1, true) then return false end
   if not apples then apples = {} local l = image.vision_supported_recognition_languages() for _, k in ipairs(type(l) == 'table' and l or {}) do apples[k] = true end end return apples[lang] == true
@@ -59,17 +60,19 @@ local function read(im, o, bin, name, nth)
   if o == nil then return false end if t ~= 'table' then o = { lang = t == 'number' and tostring(o) or o } end
   local engine, lang = o.engine, o.lang engine = type(engine) == 'string' and engine:lower() or engine ~= nil and '' or nil
   if engine == 'apple' or engine == 'vision' or engine == nil and (type(lang) == 'table' or type(lang) == 'string' and of_vision(lang)) then return false, o end
-  if not tess or engine == 'paddle' or engine == 'text' then if type(lang) ~= 'table' and LANG[lang] then local c = {} for k, v in pairs(o) do c[k] = v end c.lang, c.engine = LANG[lang], o.engine or 'text' o = c end return false, o end
+  if engine == 'paddle' and lang ~= nil and type(lang) ~= 'string' then return nil, ("%s '%s' paddle engine `lang` must be a string"):format(quoted, name) end
+  if engine ~= 'paddle' and (not tess or engine == 'text') then if type(lang) ~= 'table' and LANG[lang] then local c = {} for k, v in pairs(o) do c[k] = v end c.lang, c.engine = LANG[lang], o.engine or 'text' o = c end return false, o end
   if lang ~= nil and type(lang) ~= 'string' then return nil, quoted .. ' tesseract engine `lang` must be a string' end
   if N.is_destroyed(im) then return nil, quoted .. " bad argument #1 to 'tess_ocr' (the image has been destroyed)" end
   local one = im
   if bin then local e one, e = im:copy() if not one then return nil, e end if bin == true then one:cv_binaryzation() elseif type(bin) == 'number' then one:cv_binaryzation(bin) elseif not pcall(one.binaryzation, one, bin) then one:binaryzation {} end end      -- entries that are no colours match nothing
+  if engine == 'paddle' then local v, rows = paddle().read(one, lang) if one ~= im then one:destroy() end if not v then return nil, ("%s '%s' paddle engine %s"):format(quoted, name, rows) end return v, rows end
   local v, rows = recognize(one, o, quoted, engine == 'tesseract', lang or 'eng') if one ~= im then one:destroy() end return v, rows
 end
-P.ocr_read = tess and read                                                                      -- for screen.ocr_text
+P.ocr_read = read                                                                      -- for screen.ocr_text
 function IM.ocr_text(self, o, bin) local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return ocr(self, rows, bin) end
 local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return ocr(self, t, name ~= 'apple' and bin or nil) end end
-IM.apple_ocr, IM.tess_ocr, IM.paddle_ocr = engine('apple'), engine('tesseract'), engine('paddle')
+IM.apple_ocr, IM.tess_ocr = engine('apple'), engine('tesseract')
 if tess then
   local whom = "'image.tess_ocr.tess_ocr' (string expected, got %s)"
   function IM.tess_ocr(self, o)                                                                 -- only (image, language or options): a third argument had no effect
@@ -155,8 +158,17 @@ end
 
 -- image.cv: the original's module (matrices, OpenCV names) is separate from the engine's own global `cv`, which works on pictures. Loaded on first use.
 local module, tools
-local function mats() if not module then tools = { cv = cv, is = is, take = take, image = image } module = N.load_cv(tools) end return tools.raw end                    -- raw: for the engine's own use; module: what a script gets
+local function mats() if not module then tools = { cv = cv, is = is, take = take, image = image } module = N.load_cv(tools) paddle() end return tools.raw end                    -- raw: for the engine's own use; module: what a script gets
 package.preload['image.cv'] = function() mats() return module end
+local pad
+function paddle()
+  if pad then return pad end mats() if pad then return pad end pad = N.load_paddle { K = tools.K, cv = tools.raw, is = is, image = image, home = function() return tostring(XXT_HOME_PATH) end }
+  for _, k in ipairs { 'new_paddle_ocr', 'paddle_ocr_init', 'new_paddle_yolov3', 'paddle_ocr' } do module[k], tools.raw[k] = pad[k], pad[k] end module.new_paddle_yolov3_object_detector = pad.new_paddle_yolov3 return pad
+end
+IM.paddle_ocr = N.entry(function(self)                                                           -- options count for nothing, as in the original
+  if not is(self) then bad(1, nil, 'paddle_ocr', 'image_object', type(self)) end if N.is_destroyed(self) then error("calling 'paddle_ocr' on bad self (the image has been destroyed)", 3) end
+  local text, rows = paddle().read(self) if not text then error(rows, 3) end return text, rows
+end)
 local models
 for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo_backend_common' } do
   package.preload[name] = function(...)                                    -- before files of the same name: the original's own copies lie in the shared home folder and need its engine

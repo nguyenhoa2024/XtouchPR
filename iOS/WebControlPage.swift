@@ -224,6 +224,7 @@ enum WebControlPage {
     <li>Lua-cURLv3 0.3.13 — MIT</li>
     <li>OpenCV 4.10.0 — Apache-2.0 (chỉ trong bản dựng có nhúng OpenCV)</li>
     <li>onnxruntime 1.24.4 — MIT</li>
+    <li>PaddleLite 2.14-rc — Apache-2.0</li>
   </ul>
   <p class="muted">Toàn văn giấy phép: trong ứng dụng, Cài đặt → Giấy phép thư viện.</p>
 </section>

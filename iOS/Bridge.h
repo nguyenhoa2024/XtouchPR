@@ -66,6 +66,8 @@ long moc_read_signed_entitlements(const char *path, char *out, size_t cap);
 const char *moc_cv_version(void);
 // Phiên bản ONNX Runtime liên kết trong bản dựng (iOS/OrtBridge.h); NULL = không có, onnxruntime.session trả nil + lý do.
 const char *moc_ort_version(void);
+// The same for Paddle Lite (iOS/PaddleBridge.cpp).
+const char *moc_paddle_version(void);
 
 /* CoreML (iOS/ModelBridge.h <-> iOS/CoreMLHost.swift). Một giá trị vào hoặc ra của mô hình; con trỏ chỉ có hiệu lực trong lời gọi. */
 enum { MOC_ML_INT = 1, MOC_ML_DOUBLE, MOC_ML_STRING, MOC_ML_TENSOR, MOC_ML_IMAGE, MOC_ML_DICT, MOC_ML_RECORDS };   /* DICT: JSON {"key":"string"|"int64","items":[[khoá, số], …]}; RECORDS: JSON kết quả Vision */

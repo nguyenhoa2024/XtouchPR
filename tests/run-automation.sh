@@ -106,6 +106,8 @@ bash tests/tess/darwin.sh | tail -1
 
 # 3d-real2) onnxruntime.session với thư viện ONNX Runtime THẬT (MOC_ORT_PREFIX = gói Linux chính thức); máy không có thì SKIP.
 bash tests/ort-real.sh | tail -1
+# Paddle Lite with the models of the application (MOC_PADDLE_PREFIX, MOC_ARM_ROOT, MOC_QEMU_ARM); SKIP without them.
+bash tests/paddle/run.sh | tail -1
 
 # 3e) Namespace zip.* (object-model) — host tham chiếu STORE ở hoststub.c; kiểm chống zip-slip + extract.
 cc -std=c11 -O1 -I Lua -I iOS -DMOC_TEST_ZIP_LIMITS tests/zipapi.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -o "$dir/zipapi"

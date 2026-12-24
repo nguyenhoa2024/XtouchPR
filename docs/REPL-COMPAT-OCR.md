@@ -6,7 +6,7 @@ State since work/tess. The older audit is below; where it says that Tesseract wa
 |---|---|
 | `ocr_text()`, engine "apple" / "vision", `lang` = a name of Vision ("en-US", "zh-Hans"), a table of languages | Apple Vision |
 | `ocr_text("eng")`, `{}`, engine "tesseract" or unknown, `img:tess_ocr(...)`, `require("image.tess_ocr")` | Tesseract 3.02.02 |
-| engine "paddle" | Vision (no Paddle model in the app) |
+| engine "paddle", `img:paddle_ocr()`, `require("image.cv").paddle_ocr` / `new_paddle_ocr` | PP-OCR mobile 2.0 in Paddle Lite 2.14-rc; `lang` is a folder in `1ferver/models` (`ppocr_ch`), see [PADDLE-OCR.md](PADDLE-OCR.md) |
 | `lang` without a file in tessdata, engine not named, known to Vision (chi_sim, jpn, kor, fra ...); Vietnamese in every case | Vision, with a line in the log |
 | any other language without a file | error, words of the original |
 

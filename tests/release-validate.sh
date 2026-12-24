@@ -130,7 +130,7 @@ for name,privacy in [("Moc","Resources/PrivacyInfo.xcprivacy"),("MocWidget","Res
         else: paths.add(s["path"])
     expected={privacy}
     if name=="Moc":
-        expected|={"iOS/Assets.xcassets","Resources/tessdata","Resources/onnxruntime-notices.txt"}
+        expected|={"iOS/Assets.xcassets","Resources/tessdata","Resources/models","Resources/onnxruntime-notices.txt"}
         for lang in ("vi","en","zh-Hans"):
             d="iOS/"+lang+".lproj"
             expected.add(d)
@@ -165,6 +165,9 @@ overlay=yaml.safe_load(P("project.native.yml").read_text())
 check(overlay["include"]==["project.yml"] and dict(framework="Frameworks/opencv2.xcframework",link=True,embed=True,codeSign=True) in overlay["targets"]["Moc"]["dependencies"],"dynamic overlay spec")
 lib=P("Frameworks/onnxruntime.xcframework/ios-arm64/onnxruntime.framework/onnxruntime")
 check(dict(framework="Frameworks/onnxruntime.xcframework",link=True,embed=False) in app["dependencies"] and hashlib.sha256(lib.read_bytes()).hexdigest() in P("Frameworks/README.provenance.md").read_text(),"ONNX Runtime is linked and is the official file")
+notes=P("Frameworks/README.provenance.md").read_text(); models=P("Resources/models/ppocr_ch"); pad=P("Frameworks/paddlelite.xcframework/ios-arm64/libpaddle_api_light_bundled.a")
+check(dict(framework="Frameworks/paddlelite.xcframework",link=True,embed=False) in app["dependencies"] and hashlib.sha256(pad.read_bytes()).hexdigest() in notes,"Paddle Lite is linked and is the official file")
+check(sorted(p.name for p in models.iterdir())==["cls_opt.nb","config.txt","det_opt.nb","dict.txt","rec_opt.nb"] and all(hashlib.sha256(p.read_bytes()).hexdigest() in notes for p in models.iterdir() if p.name!="config.txt"),"models of PaddleOCR")
 # project.broadcast.yml là lớp phủ TUỲ CHỌN (cần App Group trong hồ sơ ký): bản dựng mặc định không được kéo theo nó.
 bc=yaml.safe_load(P("project.broadcast.yml").read_text())
 check(bc["include"]==["project.yml"] and "MocBroadcast" not in targets and

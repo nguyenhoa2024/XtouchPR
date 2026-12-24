@@ -1,5 +1,5 @@
 -- Modules around recognition: image.tess_ocr, ddddocr, captcha_recognizer, yolo_backend_common. Written from their names, their messages and the public documentation of the open source projects
--- they are named after; Paddle and the ONNX models of the original are not part of the app. Text comes from Apple Vision, boxes from a compiled Core ML model the script names.
+-- they are named after; the ONNX models of the original are not part of the app. Text comes from Apple Vision, boxes from a compiled Core ML model the script names.
 -- E = { image =, is =, cv = function() -> image.cv }
 local E = ...
 local image, is_image, floor, max, min = E.image, E.is, math.floor, math.max, math.min
