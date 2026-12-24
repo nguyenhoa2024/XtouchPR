@@ -46,8 +46,9 @@ end
 do
   local null = json.null
   local ESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['/'] = '\\/', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
+  local function good(s) return utf8.len(s) and not s:find('\237[\160-\191]') end                       -- half pairs are no UTF-8 there
   local function word(s)
-    if not utf8.len(s) then s = 'data:application/octet-stream;base64,' .. s:base64_encode() end return '"' .. s:gsub('[%c"\\/]', function(c) return ESC[c] or c ~= '\127' and ('\\u%04x'):format(c:byte()) or c end) .. '"'
+    if not good(s) then s = 'data:application/octet-stream;base64,' .. s:base64_encode() end return '"' .. s:gsub('[%c"\\/]', function(c) return ESC[c] or c ~= '\127' and ('\\u%04x'):format(c:byte()) or c end) .. '"'
   end
   local function number(v)
     if math.type(v) == 'integer' then return ('%d'):format(v) end if v ~= v or v == math.huge or v == -math.huge then error('Invalid number value (' .. (v ~= v and 'NaN' or 'infinite') .. ') in JSON write', 0) end
@@ -66,20 +67,27 @@ do
   local function fail(what, at) error({ what, at }, 0) end                                           -- at: counted from 0
   local function text(s, i)                                                                          -- i: the opening quote
     local out, from, p = nil, i + 1, i + 1
+    if p > #s then fail('Unexpected end of file during string parse', i - 1) end
+    while true do                                                                                    -- control characters are looked for first
+      p = s:find('["\\%c]', p) if not p then fail('Unterminated string', i - 1) end local c = s:byte(p) if c == 34 then break end if c ~= 92 and c ~= 127 then fail('Unescaped control character', p - 1) end p = p + (c == 92 and 2 or 1)
+    end
+    p = i + 1
     while true do
       p = s:find('["\\%c]', p) if not p then fail('Unterminated string', i - 1) end local c = s:byte(p)
       if c == 34 then
-        local v = s:sub(from, p - 1) if out then out[#out + 1] = v v = table.concat(out) end if not utf8.len(v) then fail('Unable to convert data to string', i - 1) end
+        local v = s:sub(from, p - 1) if out then out[#out + 1] = v v = table.concat(out) end if not good(v) then fail('Unable to convert data to string', i - 1) end
         local z = v:find('\0', 1, true) return z and v:sub(1, z - 1) or v, p + 1
-      elseif c == 127 then p = p + 1 elseif c ~= 92 then fail('Unescaped control character', p - 1)
+      elseif c == 127 then p = p + 1
       else
         out = out or {} out[#out + 1] = s:sub(from, p - 1) local e = s:sub(p + 1, p + 1) local u = UNESC[e] from = p + 2
         if e == 'u' then
-          local h = s:match('^%x%x%x%x', p + 2) if not h then fail('Unterminated string', i - 1) end h = tonumber(h, 16) from = p + 6
+          local function hex(q) local h = s:match('^%x%x%x%x', q) if h then return tonumber(h, 16) end local at = s:find('%X', q) if not at or s:byte(at) == 34 then fail('Unterminated string', i - 1) end fail('Invalid hex digit in unicode escape sequence', at - 1) end
+          local h = hex(p + 2) from = p + 6
           if h >= 0xDC00 and h < 0xE000 then fail('Unable to convert hex escape sequence (no high character) to UTF8-encoded character.', p - 1) end
           if h >= 0xD800 and h < 0xDC00 then
-            local l = s:match('^\\u([dD][c-fC-F]%x%x)', from) if not l then fail('Unexpected end of file during string parse (expected low-surrogate code point but did not find one).', p - 1) end
-            h = 0x10000 + ((h - 0xD800) << 10) + tonumber(l, 16) - 0xDC00 from = from + 6
+            if s:sub(from, from + 1) ~= '\\u' then fail('Unexpected end of file during string parse (expected low-surrogate code point but did not find one).', p - 1) end
+            local l = hex(from + 2) if l < 0xDC00 or l > 0xDFFF then fail('Invalid surrogate pair in unicode escape sequence', p - 1) end
+            h = 0x10000 + ((h - 0xD800) << 10) + l - 0xDC00 from = from + 6
           end
           u = utf8.char(h)
         elseif not u then fail('Invalid escape sequence', p - 1) end
@@ -88,10 +96,10 @@ do
     end
   end
   local function digits(s, i)
-    local p = i if s:byte(p) == 45 then p = p + 1 end local a, b = s:find('^%d+', p) if not a then fail('Number with minus sign but no digits', p - 1) end
+    local p = i if s:byte(p) == 45 then p = p + 1 end local a, b = s:find('^%d+', p) if not a then fail('Number with minus sign but no digits', math.min(p, #s) - 1) end
     if b > a and s:byte(a) == 48 then fail('Number with leading zero', a) end p = b + 1 local whole = true
-    if s:byte(p) == 46 then whole = false a, b = s:find('^%d+', p + 1) if not a then fail('Number with decimal point but no additional digits', p) end p = b + 1 end
-    if s:find('^[eE]', p) then whole = false a, b = s:find('^[+-]?%d+', p + 1) if not a then fail("Number with 'e' but no additional digits", p) end p = b + 1 end
+    if s:byte(p) == 46 then whole = false a, b = s:find('^%d+', p + 1) if not a then fail('Number with decimal point but no additional digits', math.min(p, #s - 1)) end p = b + 1 end
+    if s:find('^[eE]', p) then whole = false a, b = s:find('^[+-]?%d+', p + 1) if not a then fail("Number with 'e' but no additional digits", math.min(p, #s - 1)) end p = b + 1 end
     local w, neg = s:sub(i, p - 1), s:byte(i) == 45
     if whole then
       if #w < 19 then return math.tointeger(tonumber(w)), p end local top = neg and '-9223372036854775808' or '18446744073709551615'                 -- 2^63 to 2^64 - 1 turn negative there
@@ -117,7 +125,7 @@ do
       end
     end
     local w = WORDS[c < 128 and string.char(c) or ''] if not w then fail('Invalid value', i - 1) end
-    if s:sub(i, i + #w[1] - 1) ~= w[1] then fail(("Something looked like a '%s' but wasn't"):format(w[1]), i - 1) end return w[2], i + #w[1]
+    if #s - i + 1 < #w[1] then fail('Unexpected end of file during JSON parse.', i - 1) end if s:sub(i, i + #w[1] - 1) ~= w[1] then fail(("Something looked like a '%s' but wasn't"):format(w[1]), i - 1) end return w[2], i + #w[1]
   end
   local function narrow(s)                                                                           -- UTF-16 with a mark in front
     local le = s:sub(1, 2) == '\255\254' if not le and s:sub(1, 2) ~= '\254\255' then return s:sub(1, 3) == '\239\187\191' and s:sub(4) or s end

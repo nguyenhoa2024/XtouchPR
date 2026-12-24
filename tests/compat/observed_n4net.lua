@@ -11,6 +11,7 @@ do
   no('[0x10]', 'Badly formed array', 1, 2) no('[1e400]', 'Number wound up as NaN', 1, 1) no('[NaN]', 'Invalid value', 1, 1) no('[nan]', "Something looked like a 'null' but wasn't", 1, 1) no('[tru]', "Something looked like a 'true' but wasn't", 1, 1) no('[,1]', 'Invalid value', 1, 1) no('[1 2]', 'Badly formed array', 1, 3)
   no('[1', 'Unexpected end of file', 1, 2) no('[', 'Unexpected end of file during JSON parse.', 1, 0) no('{"a"', 'Unexpected end of file', 1, 4) no('{"a":', 'Unexpected end of file during JSON parse.', 1, 4) no('{a:1}', 'No string key for value in object', 1, 1) no('{"a" 1}', 'No value for key in object', 1, 5)
   no('{"a":1 "b":2}', 'Badly formed object', 1, 7) no('{"a":1}x', 'Garbage at end', 1, 7) no('[1]]', 'Garbage at end', 1, 3) no('["\\x41"]', 'Invalid escape sequence', 1, 2) no('["\\u12"]', 'Unterminated string', 1, 1) no('["a\nb"]', 'Unescaped control character', 1, 3) no('["\xFF"]', 'Unable to convert data to string', 1, 1)
+  no('["\\u12z4"]', 'Invalid hex digit in unicode escape sequence', 1, 6) no('["\\ud83d\\u00e9"]', 'Invalid surrogate pair in unicode escape sequence', 1, 2) no('{"', 'Unexpected end of file during string parse', 1, 1) no('[1,fa', 'Unexpected end of file during JSON parse.', 1, 3)
   no('["\\ud83d"]', 'Unexpected end of file during string parse (expected low-surrogate code point but did not find one).', 1, 2) no('["\\ude00x"]', 'Unable to convert hex escape sequence (no high character) to UTF8-encoded character.', 1, 2) no('[- 1]', 'Number with minus sign but no digits', 1, 2) no('\n\n[1,\n x]', 'Invalid value', 4, 1, 7)
   no(('['):rep(600) .. (']'):rep(600), 'Too many nested arrays or dictionaries', 1, 513)
   eq(#J.decode '[1,]', 1) eq(J.decode('{"a":1,}').a, 1) eq(J.decode('{"a":1,"a":2}').a, 1) eq(J.decode('["\\u0000x"]')[1], '') eq(J.decode('["\\ud83d\\ude00"]')[1], '\u{1F600}') eq(J.decode '5', 5) eq(J.decode 'null', json.null) eq(J.decode('\xEF\xBB\xBF[1]')[1], 1) eq(J.decode('\xFF\xFE[\0001\000]\0')[1], 1)
@@ -48,8 +49,8 @@ end
 -- forms
 do
   local u, d = http.table_to_form_urlencoded, http.form_urlencoded_to_table
-  eq(u { a = 1.0 }, 'a=1') eq(u { a = 1e20 }, 'a=1e%2B20') eq(u { a = { [1] = 1, [3] = 3 } }, 'a%5B0%5D=1') eq(u { a = { 1, x = 2 } }, 'a%5B1%5D=1&a%5Bx%5D=2') eq(u { a = json.null }, 'a=%3Cnull%3E') eq(u { a = print, b = 1 }, 'b=1')
-  eq(d('a[b=1').a.b, '1') eq(d('a=%00b').a, '') eq(d('a[][b]=1&a[][b]=2').a.b, '2') eq(d('a[]=1&a[]=2').a, '2') eq(d('a[1]=x&a[2]=y').a['1'], 'x') eq(d('a[0]=x&a[1]=y').a[1], 'x') eq(http.unescape '%FF', '') eq(http.unescape '%41%zz%', 'A%zz%')
+  eq(u { a = 1.0 }, 'a=1') eq(u { a = '1.0' }, 'a=1.0') eq(u { a = '7\n' }, 'a=7%0A') eq(u { a = 1 / 3 }, 'a=0.3333333333333333') eq(u { a = 1e20 }, 'a=1e%2B20') eq(u { a = { [1] = 1, [3] = 3 } }, 'a%5B0%5D=1') eq(u { a = { 1, x = 2 } }, 'a%5B1%5D=1&a%5Bx%5D=2') eq(u { a = json.null }, 'a=%3Cnull%3E') eq(u { a = print, b = 1 }, 'b=1')
+  eq(d('a[b=1').a.b, '1') eq(d('a=%00b').a, '') eq(d('a[][b]=1&a[][b]=2').a.b, '2') eq(d('a[]=1&a[]=2').a, '2') eq(d('a[1]=x&a[2]=y').a['1'], 'x') eq(d('a[0]=x&a[1]=y').a[1], 'x') eq(http.unescape '%FF', '\xFF') eq(http.unescape '\xFF', '') eq(http.unescape '%41%zz%', 'A%zz%')
 end
 eq(x509_verify(), true)
 print 'OBSERVED N4NET OK'

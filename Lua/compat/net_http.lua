@@ -200,7 +200,7 @@ M.text = setmetatable({}, { __mode = 'k' })
 function M.cookies_for_url(u) return N.net_cookies(text(u, 'http.cookies_for_url'), false) end
 function M.delete_cookies_for_url(u) N.net_cookies(text(u, '?'), true) return true end
 function M.escape(s) return (text(s, 'http.escape'):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
-local function unescape(s) s = s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end) return utf8.len(s) and s or '' end      -- as there: broken UTF-8 gives nothing
+local function unescape(s) if not utf8.len(s) then return '' end return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end      -- as there: a text that is no UTF-8 gives nothing
 function M.unescape(s) return unescape(text(s, 'http.unescape')) end
 local function arrays(t)                                                                            -- keys "0".."n-1" -> a list
   local n = 0 for k, v in pairs(t) do n = n + 1 if type(v) == 'table' then t[k] = arrays(v) end end

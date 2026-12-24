@@ -766,7 +766,7 @@ do
   end
   -- Header texts as they go out there: nothing with a line break, no broken UTF-8; the system writes other than ASCII as \u1ebf.
   local function field(v)
-    if type(v) ~= 'string' or v:find('[\r\n]') or not utf8.len(v) then return nil end
+    if type(v) ~= 'string' or v:find('[\r\n]') or not utf8.len(v) or v:find('\237[\160-\191]') then return nil end
     return (v:gsub('[\194-\244][\128-\191]*', function(c) local n = utf8.codepoint(c) if n < 0x10000 then return ('\\u%04x'):format(n) end n = n - 0x10000 return ('\\u%04x\\u%04x'):format(0xD800 + (n >> 10), 0xDC00 + (n & 1023)) end))
   end
   local function prepare(method, o, has_body, raw, name)                                          -- url, headers, body
@@ -947,7 +947,7 @@ end
 add(http, 'table_to_form_urlencoded', function(t)
   if type(t) ~= 'table' then return nil end
   local out = {}
-  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' elseif v == json.null then v = '<null>' end v = math.tointeger(v) or v return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
+  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' elseif v == json.null then v = '<null>' elseif math.type(v) == 'float' then v = math.tointeger(v) or ('%.16g'):format(v) end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
   local function put(key, v, depth)
     if type(v) == 'function' or type(v) == 'thread' or type(v) == 'userdata' and v ~= json.null then return end
     if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(v) return end
