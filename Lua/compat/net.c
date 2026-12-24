@@ -9,6 +9,7 @@
 #include <string.h>
 extern const MocLuaModule MOC_COMPAT_NET_LUA[];
 extern int moc_load_compat_net_ftp(lua_State *L);
+extern int moc_load_compat_net_curl(lua_State *L);
 extern int moc_load_compat_net_http(lua_State *L);
 extern int moc_load_compat_net_sz(lua_State *L);
 extern int moc_load_compat_net_misc(lua_State *L);
@@ -55,7 +56,7 @@ static int l_open(lua_State *L) {
 }
 /* load(name): the compiled chunk of net_<name>.lua. */
 static int l_load(lua_State *L) {
-    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}};
+    static const struct { const char *name; int (*load)(lua_State *); } PART[] = {{"ftp", moc_load_compat_net_ftp}, {"curl", moc_load_compat_net_curl}, {"http", moc_load_compat_net_http}, {"sz", moc_load_compat_net_sz}, {"misc", moc_load_compat_net_misc}, {"bit32", moc_load_compat_net_bit32}, {"ev", moc_load_compat_net_ev}};
     const char *name = luaL_checkstring(L, 1);
     for (size_t i = 0; i < sizeof PART / sizeof *PART; i++) if (!strcmp(PART[i].name, name)) return PART[i].load(L) ? lua_error(L) : 1;
     return luaL_error(L, "net: %s", name);

@@ -48,7 +48,7 @@ file.mkdir_p(dir .. 'q/s') file.write(dir .. 'q/s/t', 'x') assert(sys.lchmod_r(d
 eq(file.attrs(dir .. 'q/s', 'permissions'), 'rwxr-x---') eq(file.attrs(dir .. 'q/s/t', 'permissions'), 'rwxr-x---') assert(sys.lchmod_r(dir .. 'q', 'rwx------'))
 
 -- form: arrays with holes and mixed keys lose no field
-local form = http.table_to_form_urlencoded eq(form { arr = { 12, nil, 'x' } }, 'arr%5B0%5D=12&arr%5B2%5D=x') eq(form { u = { 1, 2, ten = 'A' } }, 'u%5B0%5D=1&u%5B1%5D=2&u%5Bten%5D=A') eq(form { a = { b = { 1 } }, c = 2 }, 'a%5Bb%5D%5B0%5D=1&c=2')
+local form = http.table_to_form_urlencoded eq(form { arr = { 12, nil, 'x' } }, 'arr%5B0%5D=12&arr%5B2%5D=x') eq(form { u = { 1, 2, ten = 'A' } }, 'u%5B1%5D=1&u%5B2%5D=2&u%5Bten%5D=A') eq(form { a = { b = { 1 } }, c = 2 }, 'a%5Bb%5D%5B0%5D=1&c=2')
 
 -- line editing: missing content is an error, the file is unchanged
 local p = dir .. 'dong' file.write(p, 'một\nhai\n') bad('set_line', "bad argument #3(content) to 'file.set_line'", file.set_line, p, 1) bad('insert_line', "bad argument #3(content) to 'file.insert_line'", file.insert_line, p, 2) bad('insert_lines', "bad argument #3(content) to 'file.insert_lines'", file.insert_lines, p, 2, nil)

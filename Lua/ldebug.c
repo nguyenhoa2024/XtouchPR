@@ -157,13 +157,23 @@ LUA_API int lua_gethookcount (lua_State *L) {
 }
 
 
+/* A C function of the host that stands between an error and the script's own
+** message handler (xpcall): no level of its own, so that levels and tracebacks
+** are those of plain Lua. */
+lua_CFunction moc_quiet_frame = NULL;
+#define quietframe(ci)  (moc_quiet_frame != NULL && ttisCclosure(s2v((ci)->func.p)) \
+                         && clCvalue(s2v((ci)->func.p))->f == moc_quiet_frame)
+
 LUA_API int lua_getstack (lua_State *L, int level, lua_Debug *ar) {
   int status;
   CallInfo *ci;
   if (level < 0) return 0;  /* invalid (negative) level */
   lua_lock(L);
-  for (ci = L->ci; level > 0 && ci != &L->base_ci; ci = ci->previous)
+  for (ci = L->ci; ci != &L->base_ci; ci = ci->previous) {
+    if (quietframe(ci)) continue;
+    if (level == 0) break;
     level--;
+  }
   if (level == 0 && ci != &L->base_ci) {  /* level found? */
     status = 1;
     ar->i_ci = ci;

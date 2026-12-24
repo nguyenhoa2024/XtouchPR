@@ -163,7 +163,7 @@ local function session_request(method, session, url, timeout, headers, data, raw
   while true do
     local left = limit - (clock() - from) if left <= 0 then s:close() return -1, nil, nil end
     local d, why = s:read(left)
-    if d then size = size + #d parts[#parts + 1] = d if size > 64 * 1024 * 1024 then s:close() return -1, '', 'http: more than 64 MB, use http.download' end
+    if d then size = size + #d parts[#parts + 1] = d if size > 200 << 20 then s:close() return -1, '', 'http: more than 200 MB, use http.download' end
     elseif why == 'timeout' then s:close() return -1, nil, nil
     elseif why ~= 'eof' then if s.__response_code ~= -1 and why:find('Code=-1001', 1, true) then return -1, nil, nil end return -1, '', (why:gsub('^network_error:', '')) else break end
   end
@@ -200,7 +200,7 @@ M.text = setmetatable({}, { __mode = 'k' })
 function M.cookies_for_url(u) return N.net_cookies(text(u, 'http.cookies_for_url'), false) end
 function M.delete_cookies_for_url(u) N.net_cookies(text(u, '?'), true) return true end
 function M.escape(s) return (text(s, 'http.escape'):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
-local function unescape(s) return (s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end)) end
+local function unescape(s) s = s:gsub('%%(%x%x)', function(h) return string.char(tonumber(h, 16)) end) return utf8.len(s) and s or '' end      -- as there: broken UTF-8 gives nothing
 function M.unescape(s) return unescape(text(s, 'http.unescape')) end
 local function arrays(t)                                                                            -- keys "0".."n-1" -> a list
   local n = 0 for k, v in pairs(t) do n = n + 1 if type(v) == 'table' then t[k] = arrays(v) end end
@@ -212,10 +212,9 @@ function M.form_urlencoded_to_table(s)
   for pair in text(s, 'http.form_urlencoded_to_table'):gmatch('[^&]+') do
     local k, v = pair:match('^([^=]+)=(.*)$')
     if k then
-      k, v = unescape(k), unescape(v) local base, rest = k:match('^([^%[%]]+)(%[.*%])$') local t, last, depth = out, base or k, 0
-      for sub in (rest or ''):gmatch('%[([^%[%]]*)%]') do
-        if sub == '' then break end depth = depth + 1 if depth > 32 then break end
-        if type(t[last]) ~= 'table' then t[last] = {} end t, last = t[last], sub
+      k, v = unescape(k):match('^%Z*'), unescape(v):match('^%Z*') local base, rest = k:match('^([^%[]+)(%[.*)$') local t, last, depth = out, base or k, 0
+      for sub in (rest or ''):gmatch('%[([^%[%]]*)') do                                        -- "a[b" counts like "a[b]", "[]" is no step
+        if sub ~= '' then depth = depth + 1 if depth > 32 then break end if type(t[last]) ~= 'table' then t[last] = {} end t, last = t[last], sub end
       end
       t[last] = v
     end

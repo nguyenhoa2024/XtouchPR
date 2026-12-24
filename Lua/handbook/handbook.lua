@@ -707,13 +707,13 @@ add(screen, 'unrotate_xy', function(x, y, orien)
   return P.unrotate(x, y, math.max(0, math.min(3, orien)))
 end)
 add(sys, 'ctlbyname', P.sysctl)
-do local list, busy = {}, false
+do local list, order, busy = {}, {}, false
   local function wrong(i, want, v, n) local at = getinfo(2, 'n') error(("bad argument #%d to %s (%s expected, got %s)"):format(i, at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'register_atexit'", want, n < i and 'no value' or math.type(v) or type(v)), 3) end
   function register_atexit(...)
     local name, callback = ... local n = select('#', ...) if type(name) ~= 'string' then wrong(1, 'string', name, n) end if n < 2 or callback ~= nil and type(callback) ~= 'function' then wrong(2, 'function.nil', callback, n) end
-    local old = list[name] list[name] = callback return old
+    local old = list[name] if not order[name] then order[#order + 1] = name order[name] = true end list[name] = callback return old
   end
-  P.atexit(function() if busy then return end busy = true for name, fn in pairs(list) do local ok, e = pcall(fn) if not ok then sys.log('register_atexit "' .. name .. '": ' .. tostring(e)) end end end)
+  P.atexit(function() if busy then return end busy = true for _, name in ipairs(order) do local fn = list[name] local ok, e if fn then ok, e = pcall(fn) end if fn and not ok then sys.log('register_atexit "' .. name .. '": ' .. tostring(e)) end end end)
 end
 
 -- ---------- http / ftp ----------
@@ -737,18 +737,18 @@ do
     if o.multipart then
       local boundary, parts = 'Moc-' .. utils.gen_uuid(), {}
       for k, v in pairs(o.multipart) do
-        local name = tostring(k):gsub('[\r\n"%z]', percent):gsub('\\', '\\\\')
-        parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. name .. '"\r\n\r\n' .. tostring(v) .. '\r\n'
+        v = tostring(v)                                                                             -- the name goes out as it is; a value that is no text is marked
+        parts[#parts+1] = '--' .. boundary .. '\r\nContent-Disposition: form-data; name="' .. tostring(k) .. '"\r\n' .. (utf8.len(v) and '' or 'Content-Type: application/octet-stream\r\n') .. '\r\n' .. v .. '\r\n'
       end
       parts[#parts+1] = '--' .. boundary .. '--\r\n'
-      return table.concat(parts), 'multipart/form-data; boundary=' .. boundary
+      return table.concat(parts), 'multipart/form-data; boundary=' .. boundary, true               -- true: a Content-Type of the script does not count
     elseif type(o.data) == 'table' then
-      return http.table_to_form_urlencoded(o.data), 'application/x-www-form-urlencoded'
+      return http.table_to_form_urlencoded(o.data), 'application/x-www-form-urlencoded', true
     elseif o.data ~= nil then
       return str(o.data, 4, 'http')
     elseif o.json ~= nil then
       if type(o.json) ~= 'table' then error(("bad argument #1 to field '%s' (field `json` must be a table)"):format(name), 0) end
-      local text, e = require 'json2'.encode(o.json) if not text then return nil, e end return text, 'application/json'      -- as NSJSONSerialization writes it, some servers sign the text
+      local text, e = require 'json2'.encode(o.json) if not text then return nil, e end return text, 'application/json', true      -- as NSJSONSerialization writes it, some servers sign the text
     elseif o.upload_file then
       local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
       return data, 'application/octet-stream'
@@ -762,9 +762,9 @@ do
   end
   local function prepare(method, o, has_body, raw)                                                -- url, headers, body
     local url = with_query(str(o.url, 1, 'http'), o.params)
-    local headers, body, mime = {}, nil, nil
+    local headers, body, mime, fixed = {}, nil, nil, nil
     if has_body then
-      body, mime = payload(o, method:lower())
+      body, mime, fixed = payload(o, method:lower())
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
@@ -772,7 +772,8 @@ do
       k, v = field(k), field(v) local low = k and v and k:lower() if low == 'accept-language' then lang = nil end                 -- numbers and the like are not sent
       if not low then
       elseif low ~= 'content-type' then headers[k] = v
-      elseif not o.multipart then headers[k], mime = v, nil end
+      elseif not fixed then headers[k], mime = v, nil end
+      if low == 'cookie' and P.net then P.net.net_cookies(o.url, true) end                       -- those kept for this address are forgotten, as in the original
     end
     if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
     return raw and url or P.escape_url(url), headers, body
@@ -784,18 +785,18 @@ do
       if not dir or lfs.attributes(dir == '' and '/' or dir, 'mode') ~= 'directory' or lfs.attributes(to, 'mode') == 'directory' then error(("bad argument #1 to field '%s' (field `download_file` must be a valid path)"):format(method:lower()), 0) end
     end
     local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
-    for k in pairs(headers) do if k:lower() == 'cookie' and P.net then P.net.net_cookies(o.url, true) break end end            -- cookies of the script's own: those kept for the address are forgotten, as in the original
-    local progress = o.progress
+    local progress = type(o.progress) == 'function' and o.progress or nil
     local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
-      method ~= 'HEAD' and o.download_file or nil, progress and (o.progress_interval_ms or 0) or nil)
+      method ~= 'HEAD' and o.download_file or nil, progress and (tonumber(o.progress_interval_ms) or 0) or nil)
     if not job then return nil, err end
     while not job:done() do
       if progress then
         local sent, total, received, expected = job:event()
         if sent then
-          progress{count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
-                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected}
-          job:ack(false)
+          local ok, stop = pcall(progress, {count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
+                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected})
+          if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('http progress: ' .. tostring(stop)) end                     -- an error in it does not end the request, true does
+          if ok and stop == true then job:ack(true) return nil, 'http: hết thời gian chờ' end job:ack(false)
         end
       end
       sys.msleep(4)
@@ -934,14 +935,14 @@ end
 add(http, 'table_to_form_urlencoded', function(t)
   if type(t) ~= 'table' then return nil end
   local out = {}
-  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' end return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
+  local function enc(v) if type(v) == 'boolean' then v = v and '1' or '0' elseif v == json.null then v = '<null>' end v = math.tointeger(v) or v return (tostring(v):gsub('[^%w%-_%.~]', function(c) return ('%%%02X'):format(c:byte()) end)) end
   local function put(key, v, depth)
+    if type(v) == 'function' or type(v) == 'thread' or type(v) == 'userdata' and v ~= json.null then return end
     if type(v) ~= 'table' then out[#out + 1] = enc(key) .. '=' .. enc(v) return end
     if depth > 32 then error('http.table_to_form_urlencoded: lồng quá sâu', 3) end
-    -- Integer keys 1..n are renumbered from 0 as in the docs (holes keep their index); every other key is sent too.
-    local nums, ks, by = {}, {}, {} for k, x in pairs(v) do if math.type(k) == 'integer' and k >= 1 then nums[#nums + 1] = k else k = tostring(k) ks[#ks + 1] = k by[k] = x end end
-    table.sort(nums) table.sort(ks)
-    for _, i in ipairs(nums) do put(('%s[%d]'):format(key, i - 1), v[i], depth + 1) end
+    -- As observed: a list (whole numbers above 0 as the only keys) counts from 0 as far as # goes; everything else is sent with its own keys.
+    local list, ks, by = true, {}, {} for k, x in pairs(v) do if math.type(k) ~= 'integer' or k < 1 then list = false end k = tostring(k) ks[#ks + 1] = k by[k] = x end
+    if list then for i = 1, #v do if v[i] ~= nil then put(('%s[%d]'):format(key, i - 1), v[i], depth + 1) end end return end table.sort(ks)
     for _, k in ipairs(ks) do put(('%s[%s]'):format(key, k), by[k], depth + 1) end
   end
   local ks, by = {}, {} for k, v in pairs(t) do k = tostring(k) ks[#ks + 1] = k by[k] = v end table.sort(ks)                 -- thứ tự khoá cố định (tài liệu không quy định)

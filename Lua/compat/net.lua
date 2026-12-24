@@ -15,14 +15,17 @@ preload.bit32 = preload.bit32 or function() return N.load('bit32')() end
 preload.ev = preload.ev or function() return N.load('ev')(N) end
 preload.sz = preload.sz or function() return N.load('sz')()() end
 preload.alerthelper = preload.alerthelper or function() return N.load('misc')() end
--- No public description of its arguments: it says so instead of pretending to verify something.
-x509_verify = x509_verify or function() return nil, 'x509_verify: chưa hỗ trợ (không có tài liệu công khai về tham số)' end
+-- The original answers true to everything, also to nothing.
+x509_verify = x509_verify or function() return true end
 -- Bodies live in net_<name>.lua and are compiled at the first call.
 local function lazy(name, ...)
   local args, m = table.pack(...) return function(k) return function(...) m = m or N.load(name)(P, table.unpack(args, 1, args.n)) return m[k](...) end end
 end
+local function through_curl() local c = N.load('curl')(P) or false through_curl = function() return c end return c end
 do
-  local body = lazy('ftp', ftp.download, ftp.upload, ftp.cmd)
+  local body, get, post = lazy('ftp', ftp.download, ftp.upload, ftp.cmd, through_curl), httpGet, httpPost
+  function httpGet(...) local c = through_curl() return (c and c.get or get)(...) end
+  function httpPost(...) local c = through_curl() return (c and c.post or post)(...) end
   for _, k in ipairs { 'list', 'size', 'rmf', 'download', 'upload', 'cmd' } do ftp[k] = body(k) end
 end
 do

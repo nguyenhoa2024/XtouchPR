@@ -6086,17 +6086,18 @@ static const char *PRELUDE =
  "  XXT_EXE_PATH = bundle  XXT_SYSTEM_PATH = bundle  XXT_EXPLORER_APP_PATH = bundle\n"
  "end\n"
  /* require: package.preload (module nội bộ) -> .lua NGƯỜI DÙNG theo package.path (thư mục dữ liệu app).
-    Chỉ nạp VĂN BẢN Lua (load mode 't', cùng sandbox) — KHÔNG nạp .so/bytecode; chặn '..' và đường dẫn tuyệt đối. */
+    As the original: folders in its order, './' first, any name (a whole path without ".lua" works from '/'), a BOM or a first line with '#' is passed over. Nothing is loaded from .so files. */
  "package = { preload = {}, loaded = {}, config = '/\\n;\\n?\\n!\\n-\\n' }\n"
  /* như Lua 5.3/5.4 chuẩn: require('string'|'table'|'math'|'coroutine'|'io'|'os'|'utf8'|'debug'|'_G'|'package') trả thư viện
     đã mở (LuaPanda và nhiều module thuần Lua gọi require('math') …) — trước đây báo "module không có". */
  "do local L = package.loaded for _, k in ipairs({'string','table','math','coroutine','io','os','utf8','debug'}) do L[k] = _G[k] end L._G = _G L.package = package end\n"
- "package.path = XXT_HOME_PATH and (XXT_SCRIPTS_PATH..'/?.lua;'..XXT_SCRIPTS_PATH..'/?/init.lua;'..XXT_LUA_PATH..'/?.lua;'..XXT_LUA_PATH..'/?/init.lua') or ''\n"
- "function package.searchpath(name, path)\n"
- "  if type(name)=='number' then name = tostring(name) end if type(name)~='string' or name=='' or name:find('..',1,true) or name:sub(1,1)=='/' or name:find('\\0',1,true) then return nil, '\\n\\tinvalid module name' end\n"
- "  local n = name:gsub('%.', '/') local tried = {}\n"
- "  for tpl in (path or package.path):gmatch('[^;]+') do\n"
- "    local p = tpl:gsub('%?', function() return n end)\n"
+ "package.path = './?.lua;./?/init.lua'..(XXT_HOME_PATH and ';'..XXT_LUA_PATH..'/?.lua;'..XXT_LUA_PATH..'/?/init.lua;'..XXT_SCRIPTS_PATH..'/?.lua;'..XXT_SCRIPTS_PATH..'/?/init.lua' or '')\n"
+ "function package.searchpath(...)\n"
+ "  local name, path, sep, rep = ... path = path or package.path\n"
+ "  for i = 1, 2 do local v = i == 1 and name or i == 2 and path if type(v) ~= 'string' and type(v) ~= 'number' then local at = debug.getinfo(2, 'l') at = at and at.currentline > 0 error((\"bad argument #%d to '%s' (string expected, got %s)\"):format(i, at and 'searchpath' or 'package.searchpath', select('#', ...) < i and 'no value' or i == 1 and type(name) or type(path)), at and 2 or 0) end end\n"
+ "  sep, rep = tostring(sep or '.'), tostring(rep or '/') local n, tried = tostring(name), {} if sep ~= '' then n = n:gsub(sep:gsub('%p', '%%%0'), function() return rep end) end\n"
+ "  for tpl in tostring(path):gmatch('[^;]+') do\n"
+ "    if n:sub(1, 1) == '/' then tpl = tpl:gsub('^%./%?', '?') end local p = tpl:gsub('%?', function() return n end)\n"
  "    if file.exists(p)=='file' then return p end tried[#tried+1] = p end\n"
  "  for i, p in ipairs(tried) do tried[i] = \"\\n\\tno file '\"..p..\"'\" end return nil, table.concat(tried) end\n"
  "local function _req_done(name, m) if m ~= nil then package.loaded[name] = m end\n"
@@ -6104,8 +6105,9 @@ static const char *PRELUDE =
  /* The four searchers of standard Lua; the two for C libraries find nothing. */
  "package.searchers = {\n"
  "  function(name) local ld = package.preload[name] if ld then return ld end return \"\\n\\tno field package.preload['\"..tostring(name)..\"']\" end,\n"
- "  function(name) local p, why = package.searchpath(name) if not p then return why end\n"
+ "  function(name) if type(package.path) ~= 'string' and type(package.path) ~= 'number' then error(\"'package.path' must be a string\", 0) end local p, why = package.searchpath(name, package.path) if not p then return why end\n"
  "    local src, e = file.read(p) if not src then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..tostring(e), 3) end\n"
+ "    src = src:gsub('^\\239\\187\\191', '') if src:byte() == 35 then src = src:gsub('^[^\\n]*', '', 1) end\n"
  "    local f, ce = load(src, '@'..p) if not f then error(\"error loading module '\"..name..\"' from file '\"..p..\"':\\n\\t\"..ce, 3) end return f, p end,\n"
  "  function() end, function() end }\n"
  "local _before_require = function() end function package._before(fn) _before_require = fn end\n"
@@ -6116,7 +6118,6 @@ static const char *PRELUDE =
  "  for i, find in ipairs(package.searchers) do\n"
  "    local f, from = find(name)\n"
  "    if type(f) == 'function' then\n"
- "      if i > 1 then return _req_done(name, f(name, from)) end\n"
  "      local ok, m = pcall(f, name, from) if not ok then error(type(m) == 'string' and (m:gsub('^xtouchpr:%d+: ', '')) or m, 2) end return _req_done(name, m)\n"
  "    elseif type(f) == 'string' then why[#why+1] = f end\n"
  "  end\n"
@@ -7869,6 +7870,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     moc_co_resume_check = ctl_co_check;
     lua_pop(L,1);
     /* R14-03: xpcall không gọi handler người dùng khi đang hủy (không đệ quy handler). */
+    { extern lua_CFunction moc_quiet_frame; moc_quiet_frame = ctl_msgh; }
     lua_pushcfunction(L, l_xpcall_safe); lua_setglobal(L, "xpcall");
     /* io (như gốc Lua 5.3: script gốc dùng io.open/io.lines/io.write nhiều). Quyền truy cập tệp = sandbox kernel iOS,
        NGANG namespace file.* sẵn có (không mở rộng phạm vi). GỠ io.popen (fork/exec bị cấm trên iOS). */
