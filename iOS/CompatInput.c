@@ -23,6 +23,7 @@ extern void *objc_autoreleasePoolPush(void);
 extern void objc_autoreleasePoolPop(void *pool);
 /* CoreFoundation, declared here because its headers are part of the iOS SDK only. */
 extern void CFRelease(const void *o);
+extern const void *CFRetain(const void *o);
 extern const void *CFRunLoopGetCurrent(void);
 extern int CFRunLoopRunInMode(const void *mode, double seconds, unsigned char once);
 extern void CFRunLoopStop(const void *loop);
@@ -86,7 +87,7 @@ static void *watch_events(void *unused){
     (void)unused; void *pool = objc_autoreleasePoolPush();
     void *client = hid.create(NULL);
     if(!client){ tell(-1); objc_autoreleasePoolPop(pool); return NULL; }
-    g_loop = CFRunLoopGetCurrent();
+    g_loop = CFRetain(CFRunLoopGetCurrent());                                                /* the thread may see g_end and be gone, its loop with it, before CFRunLoopStop is called: moc_input_watch releases it */
     hid.schedule(client, g_loop, kCFRunLoopDefaultMode); hid.observe(client, any_event, NULL, NULL);
     tell(1);
     while(!atomic_load(&g_end)) CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, 0);                          /* a stop sent before the loop runs is lost: look at the flag too */
@@ -118,7 +119,7 @@ int moc_input_watch(int place, void (*f)(const MocInputEvent *)){
     int code = 0; put(place, f);
     if(f && g_ready != 1 && (code = start_watching())) put(place, NULL);
     int some = 0; for(int i = 0; i < MOC_WATCH_PLACES; i++) some |= g_seen[i] != NULL;
-    if(!some && g_ready == 1){ atomic_store(&g_end, 1); CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); g_ready = 0; }
+    if(!some && g_ready == 1){ atomic_store(&g_end, 1); CFRunLoopStop(g_loop); pthread_join(g_watcher, NULL); CFRelease(g_loop); g_loop = NULL; g_ready = 0; }
     pthread_mutex_unlock(&order);
     return code;
 }

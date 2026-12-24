@@ -2,6 +2,14 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.34 (build 33) — 2026-12-25
+
+### Sửa lỗi
+- Script mở và đóng trang web hoặc cửa sổ của nó rất nhiều lần: tiến trình vẽ cửa sổ có thể bị văng (thấy 1 lần trong 543 lần khi chạy liên tục 30 phút).
+
+### Nhanh hơn
+- `json2.decode` nhanh hơn khoảng 25%.
+
 ## 0.33 (build 32) — 2026-12-25
 
 ### Thêm
