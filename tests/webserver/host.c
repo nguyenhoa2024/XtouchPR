@@ -63,3 +63,6 @@ int moc_host_zip_item(void *h, int i, MocZipItem *o){ (void)h; (void)i; (void)o;
 int moc_host_zip_item_open(void *h){ (void)h; return 1; }
 int moc_host_zip_item_read(void *h, void *b, int n){ (void)h; (void)b; (void)n; return -1; }
 int moc_host_zip_item_close(void *h){ (void)h; return 1; }
+char *moc_cs_home_apps(const char *language){
+    char *r; return asprintf(&r, "com.demo\tDemo %s\t1\tUser\t/b\t/d\t\ncom.apple.x\t\t2\tSystem\t/s\t/var/mobile\t\n", language) < 0 ? NULL : r;
+}

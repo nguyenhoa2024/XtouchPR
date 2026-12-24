@@ -80,7 +80,7 @@ private struct ObjectNodeView: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: label).font(.system(.body, design: .monospaced)).lineLimit(2)
-                Text(verbatim: n.isContainer ? n.summary : n.text).font(.caption).foregroundColor(.secondary).lineLimit(2)
+                Text(verbatim: n.isContainer ? n.summary : LogBuffer.row(n.text, limit: 400)).font(.caption).foregroundColor(.secondary).lineLimit(2)
             }
         }
         .contextMenu {
@@ -95,7 +95,8 @@ private struct ObjectValueView: View {
     let title: String
     var body: some View {
         ScrollView {
-            Text(verbatim: node.text).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
+            // A value can be megabytes long: laying it all out would stop the interface. Copying takes everything.
+            Text(verbatim: LogBuffer.row(node.text, limit: 40_000)).font(.system(.body, design: .monospaced)).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading).padding()
         }
         .navigationTitle(title)
         .toolbar { Button(tr("Sao chép")) { UIPasteboard.general.string = node.text }.barItem() }

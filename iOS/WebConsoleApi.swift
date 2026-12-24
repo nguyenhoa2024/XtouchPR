@@ -74,11 +74,16 @@ enum WebConsoleApi {
         case "/lock_screen": return moc_sys_locked() == 1 || press("LOCK") ? ok() : bad(SystemControl.reason(2), 1)
         case "/unlock_screen": return unlock() ? ok() : bad(tr("Máy có mật mã hoặc không mở khoá được."), 1)
         case "/applist":
-            guard let apps = SystemControl.apps() else { return bad(SystemControl.reason(2), 1) }
+            // What the home screen shows, with English names on every phone but a Chinese one: as app.bundles() and app.localized_name().
+            let language = Locale.preferredLanguages.first ?? "", raw = autoreleasepool { moc_cs_home_apps(language.hasPrefix("zh") ? language : "en") }
+            guard let raw else { return bad(SystemControl.reason(2), 1) }
+            defer { free(raw) }
             let icons = body["no_icon"] as? Bool != true
-            return ok(apps.map { a -> [String: Any] in
-                var d: [String: Any] = ["bid": a.id, "name": a.name, "version": a.version, "type": a.type, "bundle_path": a.bundle, "data_path": a.data]
-                if icons { d["icon"] = autoreleasepool { icon(a.id)?.base64EncodedString() ?? "" } }
+            return ok(String(cString: raw).split(separator: "\n").compactMap { line -> [String: Any]? in
+                let f = line.split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+                guard f.count >= 6 else { return nil }
+                var d: [String: Any] = ["bid": f[0], "name": f[1].isEmpty ? f[0] : f[1], "version": f[2], "type": f[3], "bundle_path": f[4], "data_path": f[5]]
+                if icons { d["icon"] = autoreleasepool { icon(f[0])?.base64EncodedString() ?? "" } }
                 return d
             })
         case "/app_run": return system(moc_sys_open_app(bid))
@@ -100,7 +105,7 @@ enum WebConsoleApi {
             var buf = [CChar](repeating: 0, count: 512)
             guard moc_host_clear_caches(&buf, buf.count) == 0, path == "/uicache" || moc_host_clear_cookies(&buf, buf.count) == 0 else { return bad(String(cString: buf), 1) }
             return path == "/uicache" ? ok() : (0, WebApiCompat.Say.cleaned, nil)
-        case "/is_remote_access_opened": return ok(WebControlServer.addresses.merging(["opened": true]) { $1 })
+        case "/is_remote_access_opened": return ok(WebControlServer.addresses(DispatchQueue.main.sync { UIDevice.current.name }).merging(["opened": true]) { $1 })
         case "/open_remote_access": return ok()                                    // whoever can ask has it open already
         case "/close_remote_access":
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { WebControlServer.shared.turnOff() }
@@ -178,20 +183,22 @@ enum WebConsoleApi {
         var w: Int32 = 0, h: Int32 = 0, px: UnsafeMutablePointer<UInt8>?
         guard moc_host_capture(&w, &h, &px) == 0, let px else { return nil }
         var data = UnsafeMutableRawPointer(px), wide = Int(w), high = Int(h)
-        if !want.plain {
-            defer { free(px) }
-            guard let part = px.withMemoryRebound(to: UInt32.self, capacity: wide * high, { want.cut($0, wide, high) }) else { return nil }
-            data = UnsafeMutableRawPointer(part.px); wide = part.w; high = part.h
+        var whole = want.plain
+        if !whole {
+            if let part = px.withMemoryRebound(to: UInt32.self, capacity: wide * high, { want.cut($0, wide, high) }) { free(px); data = UnsafeMutableRawPointer(part.px); wide = part.w; high = part.h }
+            else { whole = true }                                                       // the region lies beside the screen: all of it, as the original
         }
+        // The whole screen has no alpha, a part or another size has it, as there: programs count the channels.
+        let alpha = whole && want.zoom == 1 ? CGImageAlphaInfo.noneSkipLast : .premultipliedLast
         // The image owns the pixels: no second copy of 4 MB.
         guard let provider = CGDataProvider(dataInfo: nil, data: data, size: wide * high * 4, releaseData: { _, p, _ in free(UnsafeMutableRawPointer(mutating: p)) }) else { free(data); return nil }
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let source = CGImage(width: wide, height: high, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: wide * 4, space: space,
-                                   bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.premultipliedLast.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
+                                   bitmapInfo: CGBitmapInfo(rawValue: alpha.rawValue), provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent) else { return nil }
         var image = source
         if want.zoom != 1 {
             let zw = want.scaled(wide), zh = want.scaled(high)
-            guard let c = CGContext(data: nil, width: zw, height: zh, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else { return nil }
+            guard let c = CGContext(data: nil, width: zw, height: zh, bitsPerComponent: 8, bytesPerRow: 0, space: space, bitmapInfo: alpha.rawValue) else { return nil }
             c.interpolationQuality = .medium
             c.draw(source, in: CGRect(x: 0, y: 0, width: zw, height: zh))
             guard let scaled = c.makeImage() else { return nil }

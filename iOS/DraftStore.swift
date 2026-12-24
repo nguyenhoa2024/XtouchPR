@@ -286,7 +286,9 @@ final class DraftStore {
         let h = try Self.head(f)
         func part(_ n: Int) throws -> String {
             guard n > 0 else { return "" }
-            guard let d = try f.read(upToCount: n), d.count == n, let s = String(data: d, encoding: .utf8) else { throw Damaged() }
+            guard let d = try f.read(upToCount: n), d.count == n else { throw Damaged() }
+            let s = String(decoding: d, as: UTF8.self)                         // with a byte order mark at the start, which String(data:) drops on some systems
+            guard s.utf8.elementsEqual(d) else { throw Damaged() }
             return s
         }
         return (h.key, Draft(text: try part(h.text), original: try part(h.original)))

@@ -1,7 +1,7 @@
 /// Web console: one page for every address of the original (script_choose.html, script_edit.html, screen.html…). Same functions, own layout and code: a header with the state and
 /// run/stop, a grouped menu, dense lists, light and dark. No external files. Commands: iOS/WebConsoleApi.swift and the routes of iOS/WebControl.swift.
 enum WebConsolePage {
-    static let names: Set<String> = Set(["script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"].flatMap { ["/" + $0, "/" + $0 + ".html"] })
+    static let names: Set<String> = Set(["script_choose", "script_edit", "screen", "log", "applist", "xxtouch_service", "xxtouch_auth", "picker", "action_conf", "startup_conf", "user_conf", "about"].flatMap { $0 == "applist" ? ["/applist.html"] : ["/" + $0, "/" + $0 + ".html"] })          // GET /applist is the command
     static let html = #"""
 <!DOCTYPE html>
 <html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>XtouchPR</title><link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 width=%221024%22 height=%221024%22 viewBox=%220 0 1024 1024%22%3E%3CradialGradient id=%22b%22 cx=%22.32%22 cy=%22.12%22 r=%22.95%22%3E%3Cstop offset=%220.0%22 stop-color=%22%23138894%22/%3E%3Cstop offset=%220.5%22 stop-color=%22%23064e62%22/%3E%3Cstop offset=%221.0%22 stop-color=%22%2303192e%22/%3E%3C/radialGradient%3E%3ClinearGradient id=%22f%22 x1=%220%22 y1=%220%22 x2=%22.18%22 y2=%221%22%3E%3Cstop offset=%220.0%22 stop-color=%22%23ffffe4%22/%3E%3Cstop offset=%220.5%22 stop-color=%22%2375ffda%22/%3E%3Cstop offset=%221.0%22 stop-color=%22%2314bbbf%22/%3E%3C/linearGradient%3E%3Crect width=%221024%22 height=%221024%22 fill=%22url(%23b)%22/%3E%3Cfilter id=%22s%22 x=%22-40%25%22 y=%22-40%25%22 width=%22180%25%22 height=%22180%25%22%3E%3CfeGaussianBlur stdDeviation=%2217%22/%3E%3C/filter%3E%3Cg opacity=%22.34%22 transform=%22translate(0 21)%22 filter=%22url(%23s)%22%3E%3Cg transform=%22translate(61 0) skewX(-7)%22%3E%3Cpath fill=%22%23100329%22 fill-rule=%22evenodd%22 d=%22M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z%22/%3E%3C/g%3E%3C/g%3E%3Cg opacity=%22.38%22 transform=%22translate(0 9)%22%3E%3Cg transform=%22translate(61 0) skewX(-7)%22%3E%3Cpath fill=%22%23190943%22 fill-rule=%22evenodd%22 d=%22M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z%22/%3E%3C/g%3E%3C/g%3E%3Cg transform=%22translate(0 -3)%22%3E%3Cg transform=%22translate(61 0) skewX(-7)%22%3E%3Cpath fill=%22white%22 fill-rule=%22evenodd%22 d=%22M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z%22/%3E%3C/g%3E%3C/g%3E%3Cg transform=%22translate(61 0) skewX(-7)%22%3E%3Cpath fill=%22url(%23f)%22 fill-rule=%22evenodd%22 d=%22M140 787V355Q140 235 260 235H310C450 235 510 366 450 499H530V235H685C910 235 935 530 772 594L906 787H768L648 610H644V685Q644 787 530 787V610H254V685Q254 787 140 787ZM254 499H302C410 499 410 345 302 345H254ZM644 499H685C800 499 800 345 685 345H644Z%22/%3E%3C/g%3E%3C/svg%3E"><meta name="theme-color" content="#00757f">
@@ -147,8 +147,8 @@ pre.out{color:#dbe5f3}
 nav a{letter-spacing:-.15px}
 button:disabled{opacity:1;color:var(--mute)!important;background:var(--bg)!important;border-color:var(--line)!important}
 @media(max-width:760px){
-header .t{flex:1;max-width:none;font-size:13px}
-.chip{flex:none}.chip.on span{position:absolute;clip-path:inset(100%);width:1px}
+header button{flex:none}header .t{flex:1 1 40px;min-width:40px;max-width:none;font-size:13px}
+.chip{flex:0 1 auto;min-width:28px;max-width:30vw}.chip.on span{position:absolute;clip-path:inset(100%);width:1px}
 .files .sp{display:none}.files .bar{gap:5px}.files .bar input{flex:1}
 .script_edit .bar b{flex-basis:100%}.script_edit .bar button{flex:auto}
 .app .m{margin:0}
@@ -211,7 +211,7 @@ show();state().then(selected);setInterval(function(){if(!document.hidden)state()
 function live(wide){
  var img=el("img",{class:"phone",alt:L("Màn hình thiết bị","Device screen"),draggable:false}),on=true,scale=wide?.6:.4,old="",tail=Promise.resolve(),down=false,last=0;
  function next(){if(!on)return;if(document.hidden||!img.isConnected&&img.dataset.seen){setTimeout(next,600);return}img.dataset.seen=1;
-  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=function(){if(old)URL.revokeObjectURL(old);old=u};img.src=u;setTimeout(next,wide?40:350)}).catch(function(){setTimeout(next,1500)})}
+  call("/snapshot?ext=jpg&compress=0.6&zoom="+scale+"&t="+Date.now()).then(function(r){if(!r.ok)throw new Error("HTTP "+r.status);return r.blob()}).then(function(b){var u=URL.createObjectURL(b);img.onload=img.onerror=function(){if(old)URL.revokeObjectURL(old);old=u;setTimeout(next,wide?40:350)};img.src=u}).catch(function(){setTimeout(next,1500)})}
  function send(phase,e){var r=img.getBoundingClientRect(),w=img.naturalWidth/scale,h=img.naturalHeight/scale,x=(e.clientX-r.left)/r.width*w,y=(e.clientY-r.top)/r.height*h;if(!w)return;tail=tail.then(function(){return post("/touch",{phase:phase,x:Math.max(0,Math.min(w-1,x)),y:Math.max(0,Math.min(h-1,y))})}).catch(fail)}
  img.addEventListener("pointerdown",function(e){e.preventDefault();img.setPointerCapture(e.pointerId);down=true;send("down",e)});img.addEventListener("pointermove",function(e){if(down&&e.timeStamp-last>30){last=e.timeStamp;send("move",e)}});
  ["pointerup","pointercancel"].forEach(function(n){img.addEventListener(n,function(e){if(down){down=false;send("up",e)}})});img.addEventListener("contextmenu",function(e){e.preventDefault()});
@@ -220,10 +220,14 @@ function live(wide){
 // --- log stream
 // JSON that a script logs as it came: its \\n, \\t, \\/ and \\u1ea1 are shown as what they mean. The file keeps the text.
 function readable(t){return /["{\[].*\\[nrtu\/]/.test(t)?t.replace(/\\u([\da-f]{4})/gi,function(a,h){return String.fromCharCode(parseInt(h,16))}).replace(/\\r\\n|\\n/g,"\n    ").replace(/\\t/g,"    ").replace(/\\\//g,"/"):t}
-function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0;box.setAttribute("translate","no");
- function add(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:readable(t),class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
- function open(){call("/api/log/stream").then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),dec=new TextDecoder(),buf="";(function read(){rd.read().then(function(x){if(x.done)throw 0;buf+=dec.decode(x.value,{stream:true});var i;while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).replace(/\r$/,"");buf=buf.slice(i+1);if(l.indexOf("data:")===0)add(l.slice(5).replace(/^ /,""))}read()}).catch(function(){setTimeout(open,2000)})})()}).catch(function(){setTimeout(open,3000)})}
- open();return{box:box,hold:function(v){hold=v},clear:function(){box.textContent="";all=0}}}
+// The device ends a stream after half an hour, or when the application starts again, and sends the last lines once more to a new one: those that stand here already are left out.
+function logs(big){var box=el("div",{class:"logs"+(big?" big":"")}),hold=false,all=0,seen=[],fresh=null;box.setAttribute("translate","no");
+ function wipe(){box.textContent="";all=0}
+ function add(t){if(fresh){fresh.push(t);return}seen.push(t);if(seen.length>8)seen.shift();put(t)}
+ function settle(){var l=fresh||[],i=seen.length?l.length-1:-1;fresh=null;while(i>=0&&!seen.every(function(t,k){var n=i-seen.length+1+k;return n<0||l[n]===t}))i--;l.slice(i+1).forEach(add)}
+ function put(t){if(hold)return;var end=box.scrollTop+box.clientHeight>box.scrollHeight-30;box.append(el("div",{text:readable(t),class:/⛔|error|lỗi/i.test(t)?"e":""}));if(++all>3000){box.firstChild.remove();all--}if(end)box.scrollTop=box.scrollHeight}
+ function open(){call("/api/log/stream").then(function(r){if(!r.ok||!r.body)throw 0;var rd=r.body.getReader(),dec=new TextDecoder(),buf="",name="";if(seen.length){fresh=[];setTimeout(settle,500)}(function read(){rd.read().then(function(x){if(x.done)throw 0;buf+=dec.decode(x.value,{stream:true});var i;while((i=buf.indexOf("\n"))>=0){var l=buf.slice(0,i).replace(/\r$/,"");buf=buf.slice(i+1);if(l.indexOf("event:")===0)name=l.slice(6).trim();else if(!l)name="";else if(l.indexOf("data:")===0){var d=l.slice(5).replace(/^ /,"");if(name==="clear"){wipe();seen=[];if(fresh)fresh=[]}else if(name==="dropped")put("… ("+d+L(" dòng bị bỏ qua)"," lines skipped)"));else if(!name)add(d)}}read()}).catch(function(){setTimeout(open,2000)})})()}).catch(function(){setTimeout(open,3000)})}
+ open();return{box:box,hold:function(v){hold=v},clear:wipe}}
 var P={};
 // --- scripts
 P.script_choose=function(){

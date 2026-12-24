@@ -223,7 +223,7 @@
 "Trạng thái" = "状态";
 "Trạng thái giấy phép" = "许可证状态";
 "Tác vụ" = "任务";
-"Tác vụ chạy khi app đang mở. Khi app bị treo/khóa máy, tác vụ tới hạn sẽ chạy bù lúc mở lại." = "任务在应用打开时运行。若应用被挂起或设备锁定，到期任务将在重新打开时补运行。";
+"Tác vụ chạy khi app đang mở. Muốn chạy cả lúc ứng dụng khác ở trước, bật mục “Chạy nền” bên dưới; nếu không, tác vụ tới hạn chạy bù lúc mở lại." = "任务在应用打开时运行。若要在其他应用位于前台时也运行，请开启下方的“后台运行”；否则到期任务将在重新打开时补运行。";
 "Tác vụ mới" = "新建任务";
 "Tác vụ đã lên lịch" = "已计划的任务";
 "Tên" = "名称";
@@ -344,7 +344,7 @@
 "HTTP không mã hoá mật khẩu và token. Khi dùng HTTPS, hãy kiểm tra chứng chỉ trên trình duyệt." = "HTTP 不加密密码和令牌。使用 HTTPS 时，请在浏览器中验证证书。";
 "HTTPS (TLS)" = "HTTPS (TLS)";
 "Huỷ" = "取消";
-"iOS giới hạn thời điểm/thời lượng chạy nền — không đảm bảo đúng giây." = "iOS 限制后台的时机与时长——无法保证精确到秒。";
+"Khi bật và có tác vụ, XtouchPR tự giữ mình chạy ở nền để chạy lịch đúng giờ, kể cả khi ứng dụng khác đang mở; tốn pin hơn. Nếu bạn vuốt đóng ứng dụng, tác vụ tới hạn chạy bù lúc mở lại." = "开启后只要有已启用的任务，XtouchPR 会保持在后台运行以按时执行任务，即使其他应用在前台；耗电会增加。若您划掉应用，到期任务将在重新打开时补运行。";
 "Không đọc được dữ liệu lịch. Kiểm tra tệp trước khi lưu thay đổi." = "无法读取计划数据。保存更改前请检查文件。";
 "Không lưu được dữ liệu lịch." = "无法保存计划数据。";
 "Không nạp được chứng chỉ TLS. Kiểm tra mật khẩu, chứng chỉ và khoá riêng trong webcontrol.p12." = "无法加载 TLS 证书。请检查 webcontrol.p12 中的密码、证书和私钥。";
@@ -869,7 +869,7 @@
 "Phiên bản iOS này không có lệnh đó." = "此 iOS 版本没有该命令。";
 "Phím tắt" = "快捷键";
 "Phím âm lượng" = "音量键";
-"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình." = "XtouchPR 在屏幕上打开时，音量键可运行、停止所选脚本或打开其菜单。";
+"Phím âm lượng chạy, dừng hoặc mở menu của script đã chọn khi XtouchPR đang mở trên màn hình. Khi script đang chạy, các phím này cũng dừng được script lúc ứng dụng khác ở trước." = "XtouchPR 在屏幕上打开时，音量键可运行、停止所选脚本或打开其菜单。脚本运行时，即使其他应用在前台，也可用音量键停止脚本。";
 "Sao chép mã ứng dụng" = "复制应用标识符";
 "Sao chép đường dẫn dữ liệu" = "复制数据路径";
 "Sao chép đường dẫn ứng dụng" = "复制应用路径";
@@ -914,6 +914,7 @@
 "Script sắp dừng" = "脚本即将停止";
 "Cú pháp đúng" = "语法检测已通过";
 "Đã dọn xong" = "清理已经完成";
+"Dữ liệu base64 không hợp lệ" = "内容编码不正确";
 "Không xoá được dữ liệu của chính XtouchPR." = "不能清理 XtouchPR 自身的数据。";
 "Máy có mật mã hoặc không mở khoá được." = "设备设有密码或无法解锁。";
 "Nhập khoá giấy phép trong ứng dụng trên máy." = "请在设备上的应用内输入授权码。";

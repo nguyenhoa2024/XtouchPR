@@ -46,8 +46,16 @@ final class AutomationHost: ObservableObject {
     /// `logEra`: tăng mỗi lần xoá nhật ký.
     private(set) var logTotal = 0
     private(set) var logEra = 0
-    @Published private(set) var running = false
+    @Published private(set) var running = false {
+        didSet {
+            #if os(iOS)
+            if running != oldValue { Task { @MainActor in VolumeKeys.shared.scriptChanged() } }
+            #endif
+        }
+    }
     @Published private(set) var lastError: String?
+    /// Name of the script that runs, or ran last.
+    private(set) var current = ""
     /// Script đang tạm dừng (engine chờ ở điểm kiểm — xem pause_point trong AutoBridge.c).
     @Published private(set) var paused = false
 
@@ -62,13 +70,15 @@ final class AutomationHost: ObservableObject {
     var stopRequested: Bool { gate.stopRequested }
     func requestStop() {
         gate.requestStop()
-        moc_nap_end()
+        moc_auto_hurry(1); moc_nap_end()
         #if os(iOS)
         scriptWindowsStop()
         #endif
     }
     /// Chụp TRƯỚC khi tự nạp mã, rồi đưa cho run(since:): Dừng bấm trong lúc nạp huỷ lần chạy đó.
     var stopTicket: Int { gate.ticket }
+    /// A script runs or is being loaded. Any thread.
+    var occupied: Bool { gate.busy }
 
     var pauseRequested: Bool { gate.pauseRequested }
     /// Tạm dừng / tiếp tục script đang chạy. Chỉ bật được khi engine đang chạy; Dừng vẫn có hiệu lực khi tạm dừng.
@@ -81,7 +91,7 @@ final class AutomationHost: ObservableObject {
             return false
         }
         guard gate.setPaused(on) else { return false }
-        moc_nap_end()
+        moc_auto_hurry(on || gate.stopRequested ? 1 : 0); moc_nap_end()
         paused = on
         appendLog(on ? "❚❚ " + tr("Tạm dừng") : "▶︎ " + tr("Tiếp tục"))
         return true
@@ -192,6 +202,7 @@ final class AutomationHost: ObservableObject {
         case .go: break
         }
         if held == .none { paused = false }
+        current = label ?? ""
         running = true
         BackgroundKeeper.shared.begin(.script)
         lastError = nil
@@ -334,6 +345,7 @@ final class AutomationHost: ObservableObject {
         }
         guard gate.reserve() else { return .rejected(busy(completion)) }
         paused = false
+        current = name
         running = true
         lastError = nil
         DispatchQueue.global(qos: .userInitiated).async {
@@ -363,6 +375,7 @@ final class AutomationHost: ObservableObject {
     private func cancelled(_ name: String, ran: Bool, _ completion: ((Bool, String) -> Void)?) -> String {
         let text = tr("Đã dừng")
         running = false
+        BackgroundKeeper.shared.end(.script)                        // begun by the run before os.restart
         paused = false
         appendLog("■ " + text)
         publishEngineStatus(running: false, name: name, ok: ran, message: text, at: Date())
@@ -678,12 +691,11 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     guard let rgba, let out, w > 0, h > 0, cap > 1 else { return 1 }
     let fast = orientation & 256 != 0, correct = !detail || orientation & 512 != 0, turn = orientation & 255       // flags of ocr_text: level = "fast", correction = true
     let tongue = orientation & 1024 == 0                                // the language of every line: tens of milliseconds a screen, ocr_text does not show it
-    let cs = CGColorSpaceCreateDeviceRGB()
-    guard let ctx = CGContext(data: UnsafeMutableRawPointer(mutating: rgba),
-                              width: Int(w), height: Int(h), bitsPerComponent: 8,
-                              bytesPerRow: Int(w) * 4, space: cs,
-                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-          let cg = ctx.makeImage() else { return 1 }
+    // A copy: after Stop the recognition may still read it for a moment, and the engine frees its picture.
+    guard let ctx = CGContext(data: nil, width: Int(w), height: Int(h), bitsPerComponent: 8, bytesPerRow: Int(w) * 4, space: CGColorSpaceCreateDeviceRGB(),
+                              bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue), let own = ctx.data else { return 1 }
+    memcpy(own, rgba, Int(w) * Int(h) * 4)
+    guard let cg = ctx.makeImage() else { return 1 }
     let req = VNRecognizeTextRequest()
     req.recognitionLevel = fast ? .fast : .accurate
     req.usesLanguageCorrection = correct                                // off for ocr_text: the same letters and confidences as in the original
@@ -714,14 +726,17 @@ private func recognizeFrame(_ rgba: UnsafePointer<UInt8>?, _ w: Int32, _ h: Int3
     guard (1...8).contains(turn),
           let exif = CGImagePropertyOrientation(rawValue: UInt32(turn)) else { return 1 }
     func recognize(_ request: VNRecognizeTextRequest) -> [VNRecognizedTextObservation]? {
-        let handler = VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:])
-        do { try handler.perform([request]) } catch { return nil }
-        return (request.results as? [VNRecognizedTextObservation]) ?? []
+        let done = VisionJob<[VNRecognizedTextObservation]>().run(request) {
+            try VNImageRequestHandler(cgImage: cg, orientation: exif, options: [:]).perform([request])
+            return (request.results as? [VNRecognizedTextObservation]) ?? []
+        }
+        guard case .success(let list)? = done else { return nil }
+        return list
     }
     // Vision có thể từ chối tổ hợp ngôn ngữ đã đặt (khác nhau theo phiên bản iOS) -> thử lại với ngôn ngữ MẶC ĐỊNH
     // thay vì làm screen.ocr hỏng hoàn toàn.
     var found = recognize(req)
-    if found == nil, !req.recognitionLanguages.isEmpty {
+    if found == nil, !req.recognitionLanguages.isEmpty, moc_host_should_stop() == 0 {
         let plain = VNRecognizeTextRequest()
         plain.recognitionLevel = req.recognitionLevel
         plain.usesLanguageCorrection = correct

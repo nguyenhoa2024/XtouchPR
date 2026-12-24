@@ -8,6 +8,9 @@ void moc_compat_system_host(struct lua_State *L);
 int moc_cs_call(int op, char **who);
 /* Orientation of the application in front: 0 home at the bottom, 1 right, 2 left, 3 top, -1 = not known. Inside an autorelease pool. */
 int moc_cs_front_orien(void);
+/* Applications of the home screen, one per line: identifier, name in `language` ("en"), version, type, bundle path, data path, each with a tab behind it. NULL = the system does not answer.
+   Caller frees. Inside an autorelease pool. */
+char *moc_cs_home_apps(const char *language);
 /* 1 = installed; otherwise *why, from malloc. Takes as long as installd needs. */
 int moc_cs_install(const char *path, char **why);
 #endif

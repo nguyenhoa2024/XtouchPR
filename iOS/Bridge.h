@@ -16,6 +16,7 @@ int moc_fs_remove(const char *path, int keep, char *at);     /* Lua/mocroot.h: a
 #include "SQLiteBrowse.h"   /* trình xem SQLite chỉ đọc (SQLiteBrowser.swift) */
 int moc_run(const char *code, const char *input, char *out, size_t capacity);
 int moc_check_syntax(const char *code, char *out, size_t capacity);
+int moc_check_syntax_n(const char *code, size_t n, char *out, size_t capacity);
 int moc_auto_run(const char *code, char *out, size_t capacity);
 // Như moc_auto_run + tham số khởi chạy (JSON, có thể NULL) và cờ "chạy từ app" cho utils.launch_args/is_launch_via_app.
 /* Prepares the engine, so that the first script starts as fast as the later ones. Off the main thread. */
@@ -59,6 +60,8 @@ char *moc_proc_get_copy(const char *key, size_t *n);
 size_t moc_proc_queue_push(const char *key, const char *value);
 /* A sleeping script looks around at once: call it after the flags for Stop and Pause have changed (Lua/compat/ffi_lock.c). Any thread. */
 void moc_nap_end(void);
+/* 1: Stop or Pause was pressed, the running script looks after every C function, not once in 2000 instructions. 0: goes on after a pause. Any thread. */
+void moc_auto_hurry(int on);
 char *moc_proc_queue_pop(const char *key, size_t *n);
 /* Entitlements đã ký trong chữ ký code của Mach-O (iOS/EntitlementReader.c). */
 long moc_read_signed_entitlements(const char *path, char *out, size_t cap);

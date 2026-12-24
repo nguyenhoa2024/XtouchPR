@@ -282,5 +282,19 @@ drop = "var f=new File(['PK..'],'%s'); var e=new DragEvent('drop',{bubbles:true,
 check("jailbreak" in v.js(drop % "a.deb") and "tipa" in v.js(drop % "a.txt"), "upgrade: từ chối .deb/.txt"); v.js(drop % "moi.tipa"); v.wait(0.6)
 r = v.js("return [document.getElementById('msg').textContent, document.querySelectorAll('#list li').length, document.getElementById('progBox').className];"); check(r[0] == "Đã nhận moi.tipa. Mới hơn bản đang chạy — sẵn sàng cài bằng tay. Trang này không tự cài." and r[1] == 1 and "hidden" in r[2], "upgrade: nhận gói %s" % r)
 v.js("document.querySelector('#list button').click(); return 1;"); v.wait(0.4); check(v.js("return document.querySelectorAll('#list li').length;") == 0, "upgrade: xoá gói"); v.clean("upgrade"); v.close()
+# ---- English (chosen in the console): nothing Vietnamese is left on the four pages, neither at the start nor in what they say later
+LEFT = """var o=[],w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT),n,vi=/[ăâđêôơưàáảãạằắẳẵặầấẩẫậèéẻẽẹềếểễệìíỉĩịòóỏõọồốổỗộờớởỡợùúủũụừứửữựỳýỷỹỵ]/i;
+  while(n=w.nextNode()){if(vi.test(n.nodeValue)&&!n.parentElement.closest('pre,textarea,code,script,style'))o.push(n.nodeValue.trim())}
+  document.querySelectorAll('body *').forEach(function(e){['placeholder','title','aria-label'].forEach(function(a){var v=e.getAttribute(a);if(v&&vi.test(v))o.push(a+': '+v)})});if(vi.test(document.title))o.push(document.title);
+  return o.filter(function(t){return !/iPhone phòng khách|Máy gốc|Hướng dẫn cài tay|^(aria-label: )?Mới$/.test(t)});"""
+v = View(1180, 900); v.load("/cc"); v.js("localStorage.moc_lang='en'; return 1;")
+for path, title, act in [("/", "Web Control", "document.getElementById('runBtn').click();document.getElementById('stop')&&document.getElementById('stop').click();"), ("/cc", "Devices", "document.querySelectorAll('button').forEach(function(b){b.click()});"),
+                         ("/matrix_dict", "Picture", "document.querySelectorAll('button').forEach(function(b){if(!/restore|default/i.test(b.textContent))b.click()});"), ("/upgrade", "Update", "")]:
+    v.load(path); left = v.js(LEFT); check(left == [] and title in (v.js("return document.body.textContent;") or ""), "English %s: %s" % (path, left))
+    if act: v.js("window.confirm=function(t){window.__asked=(window.__asked||'')+t;return true};window.prompt=function(){return null};" + act + "return 1;"); v.wait(0.6); left = v.js(LEFT); check(left == [], "English %s, after its buttons: %s" % (path, left))
+    v.clean("English " + path); v.shot("english" + path.replace("/", "_"))
+check("192.168.1.5" in (v.load("/cc") or v.js("return document.body.textContent;")) and "iPhone phòng khách" in v.js("return document.body.textContent;"), "names of devices stay as they are")
+v.js("localStorage.removeItem('moc_lang'); return 1;"); v.load("/cc"); check("Quét mạng" in v.js("return document.body.textContent;"), "Vietnamese without the choice"); v.close()
+
 srv.shutdown()
 print("WEBKIT OK" if not fails else "WEBKIT FAIL (%d)" % len(fails)); sys.exit(1 if fails else 0)
