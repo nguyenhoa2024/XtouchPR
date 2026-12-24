@@ -87,6 +87,13 @@ static const char *BODY =
     "assert(file.unzip(D..'/pw.zip', D..'/p1', 'pw') and file.read(D..'/p1/t.txt')=='T' and file.unzip(D..'/no.zip', D..'/p2', 'xx') and file.read(D..'/p2/sub/u.txt')=='T')\n"
     "local whole = file.read(D..'/no.zip') for _, n in ipairs{10, 40, #whole//2, #whole-1} do assert(file.write(D..'/cut.zip', whole:sub(1,n))) ok, e = file.unzip(D..'/cut.zip', D..'/p3') assert(ok==false and e:find('failed to open zip file') and not file.exists(D..'/p3'), n..tostring(e)) assert(zip.open(D..'/cut.zip')==nil) end\n"
     "assert(file.unzip(D..'/evil.zip', D..'/p4') and file.read(D..'/p4/evil.txt')=='pwned' and not file.exists(D..'/evil.txt'))\n"
+    /* no limit on the size of a file, of all files or on their number; rights, dates and links (24 Dec 2026: the first versions stopped at 64 MB, 256 MB and 20,000) */
+    "do local S = D..'/big' file.mkdir_p(S) local f = io.open(S..'/f', 'wb') for i = 1, 70 do f:write(('\\0'):rep(1048576)) end f:close() lfs.touch(S..'/f', 1500000000, 1600000000) sys.lchmod(S..'/f', 384)\n"
+    "  assert(file.zip(S..'/a.zip', { { S..'/f', 'one' }, { S..'/f', 'two' }, { S..'/f', 'three' }, { S..'/f', 'four' } })) assert(file.unzip(S..'/a.zip', S..'/o'))\n"
+    "  for _, n in ipairs { 'one', 'two', 'three', 'four' } do assert(file.size(S..'/o/'..n) == 70 << 20 and lfs.attributes(S..'/o/'..n, 'modification') == 1600000000, n) end file.remove(S..'/o') file.remove(S..'/f')\n"
+    "  assert(file.write(S..'/s', 'x')) local l = {} for i = 1, 21000 do l[i] = { S..'/s', ('%d/%d'):format(i % 100, i) } end assert(file.zip(S..'/m.zip', l) and file.unzip(S..'/m.zip', S..'/m') and file.read(S..'/m/0/21000') == 'x' and file.read(S..'/m/99/99') == 'x')\n"
+    "  local z = file.read(S..'/a.zip') local i = z:find('PK\\1\\2', 1, true) local made, need, flag, how = string.unpack('<I2I2I2I2', z, i + 4) assert(made == 19 << 8 | 45 and need == 45 and flag == 2058 and how == 8 and string.unpack('<I4', z, i + 38) == 0x81800000)\n"
+    "  assert(file.zip(S..'/p.zip', S..'/s', 'pw')) z = file.read(S..'/p.zip') assert(string.unpack('<I2I2', z, z:find('PK\\1\\2', 1, true) + 8) == 2059 and select(2, string.unpack('<I2I2', z, z:find('PK\\1\\2', 1, true) + 8)) == 8, 'the classic encryption') end\n"
     "sys.log('ZIPAES OK')\n";
 
 int main(void){

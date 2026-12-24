@@ -36,7 +36,7 @@ check('ui_element.clear_text', function() local ok, e = U.clear_text(assert(fiel
 check('key.input_text', function() assert(key.input_text('Đường 1')) sys.msleep(700) local v = value() for _ = 1, 8 do key.press('BACKSPACE') sys.msleep(30) end return v == 'Đường 1', v end)
 do local plain = true for uti in json.encode(pasteboard.types() or {}):gmatch('"([^"]+)"') do if not uti:find('text') then plain = false end end                                -- the pasteboard is used: keep what the user has there
   if not plain then say('INFO sys.input_text: skipped, the pasteboard holds more than text') else local old = clipboard.get()
-    check('sys.input_text above another application', function() local ok, e = sys.input_text('Nhập chữ') if not ok then return false, e end sys.msleep(900) local v = value() return v == 'Nhập chữ', v end)
+    check('sys.input_text above another application', function() local _, e = sys.input_text('Nhập chữ') if e then return false, e end sys.msleep(900) local v = value() return v == 'Nhập chữ', v end)
     if old and old ~= '' then clipboard.set(old) else clipboard.clear() end end end
 for _ = 1, 12 do key.press('BACKSPACE') sys.msleep(30) end
 

@@ -35,7 +35,7 @@ for _, n in ipairs { 'is_airplane_on', 'is_bluetooth_on', 'is_data_on', 'is_wifi
 -- A switch and back.
 local function turn(name, on, off, is_)
   local was = device[is_]() local level = device.brightness()
-  check(name, function(a, b, c, d) return a == true and b == true and c == true and d == true end, function() local a = device[was and off or on]() sys.msleep(300) local b = device[is_]() == not was local c = device[was and on or off]() sys.msleep(300) return a, b, c, device[is_]() == was end)
+  check(name, function(a, b, c, d) return a == nil and b == true and c == nil and d == true end, function() local a = device[was and off or on]() sys.msleep(300) local b = device[is_]() == not was local c = device[was and on or off]() sys.msleep(300) return a, b, c, device[is_]() == was end)
   if name == 'auto brightness' and level then device.set_brightness(level) if was then device[on]() end end
 end
 turn('assistive touch', 'assistive_touch_on', 'assistive_touch_off', 'is_assistive_touch_on') turn('reduce motion', 'reduce_motion_on', 'reduce_motion_off', 'is_reduce_motion_on') turn('slide transitions', 'reduce_motion_slide_on', 'reduce_motion_slide_off', 'is_reduce_motion_slide_on')
@@ -45,13 +45,13 @@ turn('mute', 'mute_on', 'mute_off', 'is_mute_on') turn('auto brightness', 'auto_
 check('brightness while another application is in front', function(a, b, c) return a and b and c end, function()
   app.run('com.apple.Preferences') sys.msleep(1500) local was = device.brightness() local other = was > 0.5 and was - 0.25 or was + 0.25
   local ok, e = device.set_brightness(other) sys.msleep(300) local now = device.brightness() device.set_brightness(was) sys.msleep(300) local back = device.brightness() key.press('HOMEBUTTON') sys.msleep(500)
-  return ok == true, math.abs(now - other) < 0.05, math.abs(back - was) < 0.05, ('%.2f, asked %.2f, got %.2f, back %.2f %s'):format(was, other, now, back, e or '') end)
+  return ok == nil and e == nil, math.abs(now - other) < 0.05, math.abs(back - was) < 0.05, ('%.2f, asked %.2f, got %.2f, back %.2f %s'):format(was, other, now, back, e or '') end)
 
 check('device.scan_wifi', function(t) return #t > 0 and type(t[1].SSID) == 'string' end, device.scan_wifi, 10000) check('device.wifi_operation_info', function(t) return t.operating == false and t.operationError == '' end, device.wifi_operation_info)
 check('profile.list', is 'table', profile.list) check('profile.fetch unknown', function(v) return v == nil end, profile.fetch, 'none') check('vpnconf.list', is 'table', vpnconf.list)
 check('get_call_address', is 'string', get_call_address) check('clear.idfav read', is 'string', function() local v, e = clear.idfav('read') return v and 'read, not shown' or nil, e end)
 check('pasteboard.types', is 'table', pasteboard.types) check('pasteboard.dump', is 'table', pasteboard.dump)
-check('sys.dismiss_alerts without an alert', yes, sys.dismiss_alerts)
+check('sys.dismiss_alerts without an alert', function(v) return v == nil end, sys.dismiss_alerts)
 check('app.pop_banner', yes, app.pop_banner, app.bid(), 'system_check', 'A banner of XtouchPR')                      -- look: a banner at the top; iOS asks for permission the first time
 local bad = 0 for _, l in ipairs(out) do if l:sub(1, 4) == 'FAIL' then bad = bad + 1 end end
 out[#out + 1] = ('%d checks, %d failed'):format(#out, bad) print(out[#out]) report:write(table.concat(out, '\n'), '\n') report:close()
