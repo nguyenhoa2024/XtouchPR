@@ -335,7 +335,7 @@ cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/stdstop.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stdstop"
 mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "STDSTOP OK"
 # Stop reaches calls that compute for a long time inside C, and loops around such calls.
-cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS -I tests tests/stopheavy.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stopheavy"
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS -I tests tests/stopheavy.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stopheavy"
 mkdir -p "$dir/stopheavy.d"; "$dir/stopheavy" "$dir/stopheavy.d" | tail -1 | grep -q "STOPHEAVY OK"; rm -rf "$dir/stopheavy.d"
 # Pictures of which only the needed rows are converted give the same answers as whole ones (4000 random calls, every orientation and scale).
 cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null

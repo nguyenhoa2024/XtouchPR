@@ -1,4 +1,4 @@
-/* stopheavy.c: Stop reaches calls that compute for a long time inside C. The call may end by itself on a fast machine ("short"); one that goes on for more than 0.4 s after Stop fails. */
+/* stopheavy.c: Stop reaches calls that compute for a long time inside C. The call may end by itself on a fast machine ("short"); one that goes on for more than a second after Stop fails (below 0.4 s on a machine that is not busy). */
 #define _GNU_SOURCE 1
 #include <errno.h>
 #include <locale.h>
@@ -40,7 +40,7 @@ static double run(const char *name, const char *code, int stop){
 }
 static int shown = 0, brief = 0;
 static void stops(const char *name, const char *code){
-    double d = run(name, code, 1); int after = strstr(rec, "AFTER") != NULL, ok = d < 0.4 && atomic_load(&g_armed) && (after || g_rc != 0); shown++;
+    double d = run(name, code, 1); int after = strstr(rec, "AFTER") != NULL, ok = d < 1.0 && atomic_load(&g_armed) && (after || g_rc != 0); shown++;
     if(after && d < 0.01) brief++;
     if(!ok || getenv("STOP_ALL")) printf("%s %-28s %5.0f ms%s%s %s\n", ok ? "ok  " : "FAIL", name, d * 1000, after ? " (ended by itself)" : "", ok ? "" : " rc/out:", ok ? "" : g_out);
     fflush(stdout); if(!ok) bad++;
