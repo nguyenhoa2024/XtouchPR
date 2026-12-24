@@ -1928,13 +1928,11 @@ static int b64v(int c){
 }
 static int l_utils_b64enc(lua_State *L){
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
-    CBuf b; cbuf_init(&b); size_t i=0;
-    while(i+3<=n){ unsigned v=(s[i]<<16)|(s[i+1]<<8)|s[i+2];
-        cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,B64E[(v>>6)&63]); cbuf_putc(&b,B64E[v&63]); i+=3; }
-    if(n-i==1){ unsigned v=s[i]<<16; cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,'='); cbuf_putc(&b,'='); }
-    else if(n-i==2){ unsigned v=(s[i]<<16)|(s[i+1]<<8); cbuf_putc(&b,B64E[(v>>18)&63]); cbuf_putc(&b,B64E[(v>>12)&63]); cbuf_putc(&b,B64E[(v>>6)&63]); cbuf_putc(&b,'='); }
-    if(b.oom){ cbuf_free(&b); return luaL_error(L,"utils.base64_encode: hết bộ nhớ/quá lớn"); }
-    return cbuf_push(L, &b);
+    if(n>128u*1024*1024) return luaL_error(L,"utils.base64_encode: hết bộ nhớ/quá lớn");
+    size_t len=(n+2)/3*4, i=0; luaL_Buffer b; char *o=luaL_buffinitsize(L,&b,len);
+    for(;i+3<=n;i+=3,o+=4){ unsigned v=(unsigned)s[i]<<16|(unsigned)s[i+1]<<8|s[i+2]; o[0]=B64E[v>>18]; o[1]=B64E[v>>12&63]; o[2]=B64E[v>>6&63]; o[3]=B64E[v&63]; }
+    if(i<n){ unsigned v=(unsigned)s[i]<<16|(i+1<n?(unsigned)s[i+1]<<8:0); o[0]=B64E[v>>18]; o[1]=B64E[v>>12&63]; o[2]=i+1<n?B64E[v>>6&63]:'='; o[3]='='; }
+    luaL_pushresultsize(&b,len); return 1;
 }
 static int l_utils_b64dec(lua_State *L){
     size_t n; const char *s=luaL_checklstring(L,1,&n);
@@ -2391,6 +2389,36 @@ static int l_utils_urldec(lua_State *L){
     return cbuf_push(L, &b);
 }
 
+/* Whole texts and files on Apple systems: the system's digests and zlib use the instructions of the processor. The C code below serves the tests, HMAC and whatever works on single blocks. */
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#include <zlib.h>
+#undef FAR                                                               /* zconf.h; a name here */
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+typedef struct { int kind; union { CC_MD5_CTX md5; CC_SHA1_CTX sha1; CC_SHA256_CTX sha256; } u; } FastHash;
+static void fast_start(FastHash *h, int kind){ h->kind=kind; if(kind==0) CC_MD5_Init(&h->u.md5); else if(kind==1) CC_SHA1_Init(&h->u.sha1); else CC_SHA256_Init(&h->u.sha256); }
+static void fast_add(FastHash *h, const unsigned char *p, size_t n){
+    while(n){ CC_LONG k=n>1u<<30?1u<<30:(CC_LONG)n; if(h->kind==0) CC_MD5_Update(&h->u.md5,p,k); else if(h->kind==1) CC_SHA1_Update(&h->u.sha1,p,k); else CC_SHA256_Update(&h->u.sha256,p,k); p+=k; n-=k; }
+}
+static size_t fast_end(FastHash *h, unsigned char *out){ if(h->kind==0){ CC_MD5_Final(out,&h->u.md5); return 16; } if(h->kind==1){ CC_SHA1_Final(out,&h->u.sha1); return 20; } CC_SHA256_Final(out,&h->u.sha256); return 32; }
+#pragma clang diagnostic pop
+static uint32_t crc_more(uint32_t crc, const unsigned char *p, size_t n){ while(n){ uInt k=n>1u<<30?1u<<30:(uInt)n; crc=(uint32_t)crc32(crc,p,k); p+=k; n-=k; } return crc; }
+#else
+static uint32_t crc_more(uint32_t crc, const unsigned char *p, size_t n){
+    static uint32_t t[256]; if(!t[255]) for(uint32_t i=0;i<256;i++){ uint32_t c=i; for(int k=0;k<8;k++) c=(c>>1)^(0xEDB88320u&(0u-(c&1u))); t[i]=c; }
+    crc=~crc; for(size_t i=0;i<n;i++) crc=t[(crc^p[i])&255]^(crc>>8);
+    return ~crc;
+}
+#endif
+static void push_hex(lua_State *L, const unsigned char *dig, size_t n);
+#ifdef __APPLE__
+static int fast_text(lua_State *L, int kind){ size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n); unsigned char dig[32]; FastHash h; fast_start(&h,kind); fast_add(&h,s,n); push_hex(L,dig,fast_end(&h,dig)); return 1; }
+#define FAST_TEXT(kind) return fast_text(L,kind)
+#else
+#define FAST_TEXT(kind) (void)0
+#endif
+
 /* ---------- utils.md5 (RFC 1321, C thuần — test theo vector chuẩn) ---------- */
 static uint32_t md5_rotl(uint32_t x, int c){ return (x << c) | (x >> (32 - c)); }
 static void md5_block(uint32_t st[4], const unsigned char *p){
@@ -2421,6 +2449,7 @@ static void md5_block(uint32_t st[4], const unsigned char *p){
     st[0]+=A; st[1]+=B; st[2]+=C; st[3]+=D;
 }
 static int l_utils_md5(lua_State *L){
+    FAST_TEXT(0);
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
     uint32_t st[4]={0x67452301,0xefcdab89,0x98badcfe,0x10325476};
     size_t i=0; while(n-i>=64){ md5_block(st,s+i); i+=64; }
@@ -2475,6 +2504,7 @@ static void sha_finish_be(const unsigned char *s, size_t n,
     block(st,blk);
 }
 static int l_utils_sha1(lua_State *L){
+    FAST_TEXT(1);
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
     uint32_t st[5]={0x67452301,0xEFCDAB89,0x98BADCFE,0x10325476,0xC3D2E1F0};
     sha_finish_be(s,n,sha1_block,st);
@@ -2515,6 +2545,7 @@ static void sha256_block(uint32_t st[8], const unsigned char *p){
     st[0]+=a; st[1]+=b; st[2]+=c; st[3]+=d; st[4]+=e; st[5]+=f; st[6]+=g; st[7]+=h;
 }
 static int l_utils_sha256(lua_State *L){
+    FAST_TEXT(2);
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
     uint32_t st[8]={0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19};
     sha_finish_be(s,n,sha256_block,st);
@@ -2574,13 +2605,7 @@ static int l_utils_sha512(lua_State *L){
 /* ---------- utils.crc32 (IEEE 802.3 / zlib, C thuần — test theo vector chuẩn) ---------- */
 static int l_utils_crc32(lua_State *L){
     size_t n; const unsigned char *s=(const unsigned char*)luaL_checklstring(L,1,&n);
-    uint32_t crc=0xFFFFFFFFu;
-    for(size_t i=0;i<n;i++){
-        crc^=s[i];
-        for(int k=0;k<8;k++) crc=(crc>>1)^(0xEDB88320u & (uint32_t)(-(int32_t)(crc&1)));
-    }
-    crc^=0xFFFFFFFFu;
-    lua_pushinteger(L,(lua_Integer)crc); return 1;
+    lua_pushinteger(L,(lua_Integer)crc_more(0,s,n)); return 1;
 }
 
 /* ---------- tệp đặc biệt (R13-01, R14-05) ----------
@@ -6939,21 +6964,31 @@ static int l_hb_hash(lua_State *L){
     if(kind == 2) memcpy(st, IV256, sizeof st);
     void (*block)(uint32_t*, const unsigned char*) = kind == 0 ? md5_block : kind == 1 ? sha1_block : sha256_block;
     FILE *f = moc_safe_fopen(path,"rb"); if(!f){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
-    uint64_t total = 0; uint32_t crc = 0xFFFFFFFFu; size_t have = 0, n; int stopped = 0;
+    uint64_t total = 0; uint32_t crc = 0; size_t have = 0, n; int stopped = 0;
+#ifdef __APPLE__
+    FastHash fast; if(kind != 3) fast_start(&fast, kind);
+#endif
     while((n = fread(buf + have, 1, 65536 - have, f)) > 0){
         total += n; if((stopped = stop_now())) break;
-        if(kind == 3){ for(size_t i=0;i<n;i++){ crc ^= buf[i]; for(int k=0;k<8;k++) crc = (crc>>1) ^ (0xEDB88320u & (0u-(crc&1u))); } continue; }
+        if(kind == 3){ crc = crc_more(crc, buf, n); continue; }
+#ifdef __APPLE__
+        fast_add(&fast, buf, n); continue;
+#endif
         n += have; size_t i = 0; for(; n - i >= 64; i += 64) block(st, buf + i);
         have = n - i; memmove(buf, buf + i, have);
     }
     int bad = ferror(f) ? (errno ? errno : EIO) : 0; fclose(f);
     if(stopped) return stop_error(L);
     if(bad){ lua_pushnil(L); lua_pushstring(L,strerror(bad)); return 2; }
-    if(kind == 3){ lua_pushinteger(L, (lua_Integer)(crc ^ 0xFFFFFFFFu)); return 1; }
+    if(kind == 3){ lua_pushinteger(L, (lua_Integer)crc); return 1; }
+    unsigned char dig[32];
+#ifdef __APPLE__
+    push_hex(L, dig, fast_end(&fast, dig)); return 1;
+#endif
     buf[have++] = 0x80; while(have % 64 != 56) buf[have++] = 0;
     uint64_t bits = total * 8; for(int k=0;k<8;k++) buf[have++] = (unsigned char)(bits >> (8 * (kind ? 7-k : k)));
     for(size_t i=0;i<have;i+=64) block(st, buf + i);
-    unsigned char dig[32]; int words = kind == 0 ? 4 : kind == 1 ? 5 : 8;
+    int words = kind == 0 ? 4 : kind == 1 ? 5 : 8;
     for(int w=0;w<words;w++) for(int k=0;k<4;k++) dig[w*4+k] = (unsigned char)(st[w] >> (8 * (kind ? 3-k : k)));
     push_hex(L, dig, (size_t)words * 4); return 1;
 }

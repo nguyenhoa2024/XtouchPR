@@ -117,6 +117,10 @@ static void crc_make(void) { for (uint32_t i = 0; i < 256; i++) { uint32_t c = i
 static int l_crc32(lua_State *L) {
     static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, crc_make);
     size_t n; const char *s = luaL_checklstring(L, 1, &n); uint32_t c = ~(uint32_t)luaL_optinteger(L, 2, 0);
+#ifdef __APPLE__
+    for (c = ~c; n;) { uInt k = n > 1u << 30 ? 1u << 30 : (uInt)n; c = (uint32_t)crc32(c, (const Bytef *)s, k); s += k; n -= k; }          /* the system's: by instructions of the processor */
+    c = ~c;
+#endif
     for (size_t i = 0; i < n; i++) c = crc_t[(c ^ (unsigned char)s[i]) & 255] ^ c >> 8;
     lua_pushinteger(L, (lua_Integer)(~c & 0xffffffffu)); return 1;
 }
