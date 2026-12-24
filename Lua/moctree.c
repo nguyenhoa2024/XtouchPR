@@ -237,6 +237,9 @@ int moc_copy_file(const char *from, const char *to, uid_t uid, gid_t gid, MocTre
 /* ---------- rights ---------- */
 static int attr(int dir, const char *name, const Walk *w, int link) {
     if ((w->what & MOC_TREE_OWNER) && fchownat(dir, name, w->uid, w->gid, AT_SYMLINK_NOFOLLOW)) return errno;
+#ifdef __APPLE__
+    link = 0;                                                /* a link has rights of its own there, and gets them: observed in the original, 24 Dec 2026 */
+#endif
     return (w->what & MOC_TREE_MODE) && !link && fchmodat(dir, name, w->mode, NO_LINK_MODE) ? errno : 0;
 }
 static int at_leaf(Walk *w, const char *name) {

@@ -682,7 +682,7 @@ do
   function sys.lchmod(...) local p, mode = ... p = path_of('sys.lchmod', select('#', ...), p) local ok, e = lchmod(p, mode_of(mode, 'sys.lchmod')) if ok then return 0 end return nil, e end
   function sys.lchown(...) local p, uid, gid = ... p, uid, gid = path_of('sys.lchown', select('#', ...), p), int(uid, 2, 'sys.lchown'), int(gid, 3, 'sys.lchown') local ok, e = lchown(p, uid, gid) if ok then return 0 end return nil, e end
   -- Cả cây, không đi qua liên kết. Đổi chủ sở hữu cần quyền hệ thống: iOS từ chối thì trả đúng lỗi của hệ thống.
-  -- Children first: "0644" drops the x bit of the folder. Links keep their rights.
+  -- Children first: "0644" drops the x bit of the folder. Links are changed themselves, never what they lead to.
   local function tree(fn, p, mode, uid, gid)
     p = str(p, 1, fn) if not kind(p) then return false, 'không có ' .. p end
     local ok, e, _, at = P.tree_attr(p, mode, uid, gid) if ok then return 0 end return false, ('%s: %s'):format(at == '' and p or p:gsub('(.)/+$', '%1') .. '/' .. at, e)
