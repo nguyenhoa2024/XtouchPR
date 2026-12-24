@@ -718,10 +718,10 @@ end
 
 -- ---------- http / ftp ----------
 do
-  function P.escape_url(url)
+  function P.escape_url(url, plain)                                                               -- plain: "'" stays, as curl sends it
     -- Chỉ giữ dấu % khi đi cùng hai chữ số hex.
-    return (url:gsub("()([^%w%-_%.!~%*'%(%);/%?:@&=%+%$,#%[%]])", function(i, c)
-      if c == '%' and url:sub(i+1, i+2):match('^%x%x$') then return c end
+    return (url:gsub("()([^%w%-_%.!~%*%(%);/%?:@&=%+%$,#%[%]])", function(i, c)
+      if plain and c == "'" or c == '%' and url:sub(i+1, i+2):match('^%x%x$') then return c end
       return percent[c]
     end))
   end
@@ -747,12 +747,18 @@ do
     elseif o.data ~= nil then
       return str(o.data, 4, 'http')
     elseif o.json ~= nil then
-      local text, e = json.encode(o.json) if not text then return nil, e end return text, 'application/json'
+      if type(o.json) ~= 'table' then error(("bad argument #1 to field '%s' (field `json` must be a table)"):format(name), 0) end
+      local text, e = require 'json2'.encode(o.json) if not text then return nil, e end return text, 'application/json'      -- as NSJSONSerialization writes it, some servers sign the text
     elseif o.upload_file then
       local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
       return data, 'application/octet-stream'
     end
     return ''
+  end
+  -- Header texts as they go out there: nothing with a line break, no broken UTF-8; the system writes other than ASCII as \u1ebf.
+  local function field(v)
+    if type(v) ~= 'string' or v:find('[\r\n]') or not utf8.len(v) then return nil end
+    return (v:gsub('[\194-\244][\128-\191]*', function(c) local n = utf8.codepoint(c) if n < 0x10000 then return ('\\u%04x'):format(n) end n = n - 0x10000 return ('\\u%04x\\u%04x'):format(0xD800 + (n >> 10), 0xDC00 + (n & 1023)) end))
   end
   local function prepare(method, o, has_body, raw)                                                -- url, headers, body
     local url = with_query(str(o.url, 1, 'http'), o.params)
@@ -762,9 +768,10 @@ do
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
-    for k,v in pairs(o.headers or {}) do
-      local low = tostring(k):lower() if low == 'accept-language' then lang = nil end
-      if low ~= 'content-type' then headers[k] = v
+    for k,v in pairs(type(o.headers) == 'table' and o.headers or {}) do
+      k, v = field(k), field(v) local low = k and v and k:lower() if low == 'accept-language' then lang = nil end                 -- numbers and the like are not sent
+      if not low then
+      elseif low ~= 'content-type' then headers[k] = v
       elseif not o.multipart then headers[k], mime = v, nil end
     end
     if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
@@ -772,7 +779,12 @@ do
   end
   P.http_prepare = prepare
   local function send(method, o, has_body, raw)
+    if method ~= 'HEAD' and o.download_file then
+      local to = o.download_file local dir = type(to) == 'string' and (to:match('^(.*)/[^/]*$') or '.')
+      if not dir or lfs.attributes(dir == '' and '/' or dir, 'mode') ~= 'directory' or lfs.attributes(to, 'mode') == 'directory' then error(("bad argument #1 to field '%s' (field `download_file` must be a valid path)"):format(method:lower()), 0) end
+    end
     local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
+    for k in pairs(headers) do if k:lower() == 'cookie' and P.net then P.net.net_cookies(o.url, true) break end end            -- cookies of the script's own: those kept for the address are forgotten, as in the original
     local progress = o.progress
     local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
       method ~= 'HEAD' and o.download_file or nil, progress and (o.progress_interval_ms or 0) or nil)
@@ -802,8 +814,17 @@ do
     ['-1014'] = 'zero byte resource', ['-1015'] = 'cannot decode raw data', ['-1016'] = 'cannot decode content data', ['-1017'] = 'cannot parse response', ['-1018'] = 'International roaming is currently off.', ['-1020'] = 'A data connection is not currently allowed.',
     ['-1022'] = 'The resource could not be loaded because the App Transport Security policy requires the use of a secure connection.', ['-1100'] = 'The requested URL was not found on this server.', ['-1102'] = 'You do not have permission to access the requested resource.',
     ['-1200'] = 'An SSL error has occurred and a secure connection to the server cannot be made.', ['-1201'] = 'The certificate for this server has expired.', ['-1202'] = 'The certificate for this server is invalid.', ['-1203'] = 'The certificate for this server was signed by an unknown certifying authority.', ['-1204'] = 'The certificate for this server is not yet valid.' }
+  local function words(no, url)
+    local w = WORDS[no] if not w or not no:find('^%-120[1-4]$') then return w end                 -- certificates: with the name of the server
+    return ('%s You might be connecting to a server that is pretending to be “%s” which could put your confidential information at risk.'):format(w, url:match('^%a[%w+.-]*://([^/:?#]*)') or url)
+  end
+  function P.english_error(e)                                                                     -- the text of an NSError in the language of the phone
+    local no, what = e:match('^Error Domain=NSURLErrorDomain Code=(%-%d+) "(.-)" UserInfo=') local w = no and words(no, e:match('NSErrorFailingURLStringKey=([^,}]*)') or '')
+    if not w or w == what or what == '' then return e end
+    local out, from = {}, 1 while true do local i, j = e:find(what, from, true) if not i then break end out[#out + 1] = e:sub(from, i - 1) .. w from = j + 1 end return table.concat(out) .. e:sub(from)
+  end
   function P.url_error(e, url)                                                                    -- the description of an NSError, as the original returns it
-    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = WORDS[no] or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
+    local what, no = tostring(e):match('^http: (.*) %[(%-%d+)%]$') what = words(no, tostring(url)) or what if tostring(e):find('url không hợp lệ', 1, true) then what, no = 'unsupported URL', '-1002' end if not no then return e end
     return ('Error Domain=NSURLErrorDomain Code=%s "%s" UserInfo={NSLocalizedDescription=%s, NSErrorFailingURLStringKey=%s, NSErrorFailingURLKey=%s}'):format(no, what, what, tostring(url), tostring(url))
   end
   local function limited(v, name)                                                                 -- argument 2: seconds
@@ -838,7 +859,7 @@ do
         if tostring(code):find('hết thời gian chờ', 1, true) then return -1, nil, nil end
         return -1, '', P.url_error(code, o.url)
       end
-      return code, P.header_json(h), method == 'HEAD' and '' or body
+      return code, P.header_json(h), body                                                              -- a HEAD that is sent on by 303 becomes a GET and has one
     end
   end
   for _, method in ipairs{'GET','HEAD','POST','PUT','DELETE','PATCH','OPTIONS','TRACE','MKCOL','COPY','MOVE','LOCK','UNLOCK','PROPFIND','PROPPATCH'} do
@@ -869,7 +890,7 @@ function http.download(url, path, timeout, resume, callback, chunk)
   end
   if P.http_file and (scheme == 'http' or scheme == 'https') then
     local lines = {} for k, v in pairs(headers or {}) do k, v = tostring(k), tostring(v) if k ~= '' and not (k .. v):find('[\r\n%z]') and not k:find('[:%s]') then lines[#lines + 1] = k .. ': ' .. v .. '\r\n' end end table.sort(lines)
-    local job <close>, err = P.http_file(P.escape_url(url), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
+    local job <close>, err = P.http_file(P.escape_url(url, true), table.concat(lines), path, math.ceil(math.min(timeout, 2000000) * 1000), resume or false, callback ~= nil, chunk or 0)
     if job then
       local function info(total, start, count, speed) return { resource_size = total, start_pos = start, size_download = count, speed_download = speed < 1e18 and math.floor(speed) or 0 } end local stopped
       while not job:done() do

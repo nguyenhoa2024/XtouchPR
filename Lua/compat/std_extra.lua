@@ -44,24 +44,96 @@ end
 
 -- ---------- json2: the original's second JSON module, which writes as NSJSONSerialization does ----------
 do
-  local null, encode, decode = json.null, json.encode, json.decode
+  local null = json.null
   local ESC = { ['"'] = '\\"', ['\\'] = '\\\\', ['/'] = '\\/', ['\b'] = '\\b', ['\f'] = '\\f', ['\n'] = '\\n', ['\r'] = '\\r', ['\t'] = '\\t' }
-  local function word(s) return '"' .. s:gsub('[%c"\\/]', function(c) return ESC[c] or c ~= '\127' and ('\\u%04x'):format(c:byte()) or c end) .. '"' end
+  local function word(s)
+    if not utf8.len(s) then s = 'data:application/octet-stream;base64,' .. s:base64_encode() end return '"' .. s:gsub('[%c"\\/]', function(c) return ESC[c] or c ~= '\127' and ('\\u%04x'):format(c:byte()) or c end) .. '"'
+  end
   local function number(v)
-    if math.type(v) == 'integer' then return ('%d'):format(v) end if v ~= v or v == math.huge or v == -math.huge then error('*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid number value (' .. (v ~= v and 'NaN' or 'infinite') .. ') in JSON write', 0) end
-    if v == math.floor(v) and v > -1e18 and v < 1e18 then return ('%d'):format(math.tointeger(v)) end return ('%.17g'):format(v)
+    if math.type(v) == 'integer' then return ('%d'):format(v) end if v ~= v or v == math.huge or v == -math.huge then error('Invalid number value (' .. (v ~= v and 'NaN' or 'infinite') .. ') in JSON write', 0) end
+    local n = math.tointeger(v) if n then return ('%d'):format(n) end return ('%.17g'):format(v)
   end
   local function write(v, pad, depth)                                                                -- nil: a value JSON has no word for, it is left out
     local t = type(v) if v == null then return 'null' elseif t == 'boolean' then return tostring(v) elseif t == 'number' then return number(v) elseif t == 'string' then return word(v) elseif t ~= 'table' then return nil end
     if depth > 200 then error('json2.encode: nested too deeply', 0) end
-    local list, inner, out = next(v) ~= nil or getmetatable(v) == json.array_mt, pad .. '  ', {} for k in pairs(v) do if math.type(k) ~= 'integer' then list = false break end end
+    local list, inner, out = next(v) ~= nil or getmetatable(v) == json.array_mt, pad .. '  ', {} for k in pairs(v) do if math.type(k) ~= 'integer' or k < 1 then list = false break end end
     if list then for i = 1, #v do local s = v[i] ~= nil and write(v[i], inner, depth + 1) if s then out[#out + 1] = inner .. s end end return '[\n' .. table.concat(out, ',\n') .. '\n' .. pad .. ']' end
     for k, x in pairs(v) do local s = write(x, inner, depth + 1) if s then out[#out + 1] = inner .. word(k == true and '1' or k == false and '0' or tostring(k)) .. ' : ' .. s end end
     return '{\n' .. table.concat(out, ',\n') .. '\n' .. pad .. '}'
   end
+  -- decode: the rules and words of NSJSONSerialization. The first of equal keys counts, a comma may be the last thing in a list, texts end at a NUL.
+  local ARRAY, UNESC, WORDS = json.array_mt, { ['"'] = '"', ['\\'] = '\\', ['/'] = '/', b = '\b', f = '\f', n = '\n', r = '\r', t = '\t' }, { t = { 'true', true }, f = { 'false', false }, n = { 'null', null } }
+  local function fail(what, at) error({ what, at }, 0) end                                           -- at: counted from 0
+  local function text(s, i)                                                                          -- i: the opening quote
+    local out, from, p = nil, i + 1, i + 1
+    while true do
+      p = s:find('["\\%c]', p) if not p then fail('Unterminated string', i - 1) end local c = s:byte(p)
+      if c == 34 then
+        local v = s:sub(from, p - 1) if out then out[#out + 1] = v v = table.concat(out) end if not utf8.len(v) then fail('Unable to convert data to string', i - 1) end
+        local z = v:find('\0', 1, true) return z and v:sub(1, z - 1) or v, p + 1
+      elseif c == 127 then p = p + 1 elseif c ~= 92 then fail('Unescaped control character', p - 1)
+      else
+        out = out or {} out[#out + 1] = s:sub(from, p - 1) local e = s:sub(p + 1, p + 1) local u = UNESC[e] from = p + 2
+        if e == 'u' then
+          local h = s:match('^%x%x%x%x', p + 2) if not h then fail('Unterminated string', i - 1) end h = tonumber(h, 16) from = p + 6
+          if h >= 0xDC00 and h < 0xE000 then fail('Unable to convert hex escape sequence (no high character) to UTF8-encoded character.', p - 1) end
+          if h >= 0xD800 and h < 0xDC00 then
+            local l = s:match('^\\u([dD][c-fC-F]%x%x)', from) if not l then fail('Unexpected end of file during string parse (expected low-surrogate code point but did not find one).', p - 1) end
+            h = 0x10000 + ((h - 0xD800) << 10) + tonumber(l, 16) - 0xDC00 from = from + 6
+          end
+          u = utf8.char(h)
+        elseif not u then fail('Invalid escape sequence', p - 1) end
+        out[#out + 1] = u p = from
+      end
+    end
+  end
+  local function digits(s, i)
+    local p = i if s:byte(p) == 45 then p = p + 1 end local a, b = s:find('^%d+', p) if not a then fail('Number with minus sign but no digits', p - 1) end
+    if b > a and s:byte(a) == 48 then fail('Number with leading zero', a) end p = b + 1 local whole = true
+    if s:byte(p) == 46 then whole = false a, b = s:find('^%d+', p + 1) if not a then fail('Number with decimal point but no additional digits', p) end p = b + 1 end
+    if s:find('^[eE]', p) then whole = false a, b = s:find('^[+-]?%d+', p + 1) if not a then fail("Number with 'e' but no additional digits", p) end p = b + 1 end
+    local w, neg = s:sub(i, p - 1), s:byte(i) == 45
+    if whole then
+      if #w < 19 then return math.tointeger(tonumber(w)), p end local top = neg and '-9223372036854775808' or '18446744073709551615'                 -- 2^63 to 2^64 - 1 turn negative there
+      if #w < 20 or #w == 20 and w <= top then local n = 0 for c in w:gmatch('%d') do n = n * 10 + tonumber(c) end return neg and -n or n, p end
+    end
+    local v = tonumber(whole and w .. '.0' or w) * 1.0 if v == math.huge or v == -math.huge then fail('Number wound up as NaN', i - 1) end return v, p
+  end
+  local function value(s, i, depth)
+    i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end local c = s:byte(i)
+    if c == 34 then return text(s, i) elseif c == 45 or c >= 48 and c <= 57 then return digits(s, i)
+    elseif c == 91 or c == 123 then
+      if depth >= 512 then fail('Too many nested arrays or dictionaries', i) end local out, n, close = {}, 0, c == 91 and 93 or 125 if c == 91 then setmetatable(out, ARRAY) end
+      local what = c == 91 and 'Badly formed array' or 'Badly formed object' i = i + 1
+      while true do
+        i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end if s:byte(i) == close then return out, i + 1 end
+        local v if c == 91 then v, i = value(s, i, depth + 1) n = n + 1 out[n] = v
+        else
+          if s:byte(i) ~= 34 then fail('No string key for value in object', i - 1) end local k k, i = text(s, i)
+          i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file', #s) end if s:byte(i) ~= 58 then fail('No value for key in object', i - 1) end
+          v, i = value(s, i + 1, depth + 1) if out[k] == nil then out[k] = v end
+        end
+        i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file', #s) end local d = s:byte(i) if d == close then return out, i + 1 elseif d ~= 44 then fail(what, i - 1) end i = i + 1
+      end
+    end
+    local w = WORDS[c < 128 and string.char(c) or ''] if not w then fail('Invalid value', i - 1) end
+    if s:sub(i, i + #w[1] - 1) ~= w[1] then fail(("Something looked like a '%s' but wasn't"):format(w[1]), i - 1) end return w[2], i + #w[1]
+  end
+  local function narrow(s)                                                                           -- UTF-16 with a mark in front
+    local le = s:sub(1, 2) == '\255\254' if not le and s:sub(1, 2) ~= '\254\255' then return s:sub(1, 3) == '\239\187\191' and s:sub(4) or s end
+    local out, hi = {}, nil for a, b in s:sub(3):gmatch('(.)(.)') do local n = le and a:byte() | b:byte() << 8 or b:byte() | a:byte() << 8
+      if n >= 0xD800 and n < 0xDC00 then hi = n elseif hi then out[#out + 1] = utf8.char(0x10000 + ((hi - 0xD800) << 10) + ((n - 0xDC00) & 1023)) hi = nil else out[#out + 1] = utf8.char(n) end end
+    return table.concat(out)
+  end
+  local function decode(s)
+    local function no(m, at) return nil, ('Error Domain=NSCocoaErrorDomain Code=3840 "%s" UserInfo={NSDebugDescription=%s%s}'):format(m, m, at and ', NSJSONSerializationErrorIndex=' .. at or '') end
+    if s == '' then return no 'Unable to parse empty data.' end s = narrow(s) if not s:find('[^ \t\r\n]') then return no(('JSON text did not have any content around line 1, column %d.'):format(#s), #s) end
+    local ok, v, i = pcall(value, s, 1, 0) if ok then i = s:find('[^ \t\r\n]', i) if not i then return v end v = { 'Garbage at end', i - 1 } elseif type(v) ~= 'table' or not v[2] then error(v, 0) end
+    local head = s:sub(1, v[2]) local _, lines = head:gsub('\n', '') return no(('%s around line %d, column %d.'):format(v[1], lines + 1, #head:match('[^\n]*$')), v[2])
+  end
   X.json2 = { _VERSION = '0.4', null = null, decode = function(...) local s = check(1, nil, 'json2.decode', 'string', ...) return decode(s) end,
     encode = function(v)
-      local t = type(v) if v == nil or t == 'function' or t == 'thread' or t == 'userdata' and v ~= null then return nil, 'Error Domain=NSJSONSerializationErrorDomain Code=8 "unsupported lua types" UserInfo={NSLocalizedDescription=unsupported lua types}' end
+      local t = type(v) if v == nil or t == 'function' or t == 'thread' or t == 'userdata' and v ~= null then return nil, 'Error Domain=NSJSONSerializationErrorDomain Code=8 "unsupported lua types" UserInfo={NSLocalizedFailureReason=unsupported lua types}' end
       if t ~= 'table' then return nil, '*** +[NSJSONSerialization dataWithJSONObject:options:error:]: Invalid top-level type in JSON write' end
       local ok, s = pcall(write, v, '', 1) if ok then return s end return nil, s
     end }

@@ -195,8 +195,9 @@ func runHttp(_ methodC: UnsafePointer<CChar>?, _ urlC: UnsafePointer<CChar>?,
         for line in hs.split(separator: "\n", omittingEmptySubsequences: true) {
             if let colon = line.firstIndex(of: ":") {
                 let k = line[line.startIndex..<colon].trimmingCharacters(in: .whitespaces)
-                let v = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
-                if !k.isEmpty { req.setValue(v, forHTTPHeaderField: k) }
+                var v = line[line.index(after: colon)...]
+                if v.first == " " { v.removeFirst() }                       // the engine's own; other blanks are the script's and are sent
+                if !k.isEmpty { req.setValue(String(v), forHTTPHeaderField: k) }
             }
         }
     }
