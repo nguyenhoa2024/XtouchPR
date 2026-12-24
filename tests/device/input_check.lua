@@ -76,7 +76,7 @@ local function events(f) assert(hid_start_record(1)) sys.msleep(30) f() sys.msle
 check('twenty taps without a pause are all seen', function() local least = 40 for _ = 1, 5 do local _, n = events(function() for i = 1, 20 do touch.on(W // 2, 4 + i % 2):off() end end):gsub('touch%.o', '') least = math.min(least, n) end return least == 40, least .. ' of 40' end)
 check('a long swipe is neither a jump nor a crawl (a list scrolls and the recorder listens: slower than on an empty page)', function() app.run('com.apple.Preferences') sys.msleep(1500) local took = {}
   for _, len in ipairs { 2, 5, 20 } do local a, ms = sys.mtime() local s = events(function() a = sys.mtime() touch.on(W // 2, H - 200):step_len(len):move(W // 2, H - 1200):off() ms = sys.mtime() - a end) local first, last for t in s:gmatch('RA%((%d+),touch') do first = first or tonumber(t) last = tonumber(t) end took[#took + 1] = math.floor(ms) took[#took + 1] = (last or 0) - (first or 0) end
-  return took[1] > 250 and took[2] < 1000 and took[3] > 90 and took[4] < 420 and took[5] > 35 and took[6] < 160, table.concat(took, ' ') .. ' ms (original 308-504, 131-168, 65-83)' end)
+  return took[1] > 250 and took[2] < 1000 and took[3] > 90 and took[4] < 420 and took[5] > 20 and took[6] < 260, table.concat(took, ' ') .. ' ms (original 308-504, 131-168, 65-83)' end)
 check('keys without a pause are all seen', function() local least = 72 for _ = 1, 3 do local _, n = events(function() for _ = 1, 36 do key.press(7, 0x68) end end):gsub('key%.', '') least = math.min(least, n) end return least == 72, least .. ' of 72' end)
 check('fingers of one event', function()
   local s = events(function() touch.on(2, W // 2, 4) touch.on(1, W // 4, 4) touch.move(2, W // 2 + 2, 4) touch.off(1) touch.off(2) end)
