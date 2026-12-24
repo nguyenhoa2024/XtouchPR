@@ -318,7 +318,7 @@ do
     if c.width and c.width < 0 then c.x, c.width = (c.x or 0) + c.width, -c.width end if c.height and c.height < 0 then c.y, c.height = (c.y or 0) + c.height, -c.height end
     if c.alpha then c.alpha = max(0, min(1, c.alpha)) end for _, k in ipairs { 'corner_radius', 'animation_duration' } do if c[k] then c[k] = max(0, c[k]) end end
     if c.rotate then c.rotate = floor(c.rotate / 90 + 0.5) * 90 % 360 end
-    local ok, e = place(c, layout(c, false)) if not ok then return nil, e end                  -- nothing when it is shown, as in the original
+    local ok, e = place(c, layout(c)) if not ok then return nil, e end                  -- nothing when it is shown, as in the original
   end
   -- x, y, width, height in points and the level, as UIKit has them.
   function webview.frame(...)
@@ -337,7 +337,7 @@ do
   function webview.eval(...)
     local n, js, id = select('#', ...), ... if type(js) == 'number' and type(id) == 'string' and not tonumber(id) then js, id = id, js end      -- (id, js): older form of XtouchPR
     if type(js) == 'number' then js = tostring(js) end if type(js) ~= 'string' then bad(1, '1(js)', 'webview.eval', 'string', got(n, 1, js)) end id = id_of(n, 2, id, 'webview.eval', 'wv_id')
-    if not views[id] then local ok, e = place({ id = id, empty = true }, layout({ width = 0, height = 0 }, false)) if not ok then return nil, e end end
+    if not views[id] then local ok, e = place({ id = id, empty = true }, layout { width = 0, height = 0 }) if not ok then return nil, e end end
     local result, e = eval(views[id].id, js) if type(result) ~= 'userdata' then return result, e end
     local job <close> = result while not job:done() do sleep(4) end
     return eval(job)

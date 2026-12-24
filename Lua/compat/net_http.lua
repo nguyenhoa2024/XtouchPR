@@ -11,14 +11,14 @@ local function text(v, name) if type(v) == 'number' then v = tostring(v) end if 
 local Raw = {} Raw.__index = Raw
 local DEFAULT_IDLE = 60                                                                             -- seconds without data; assumption: URLRequest's own default
 local function clock() return sys.mtime() end
-local function open(session, method, o)
-  local url, headers, body = P.http_prepare(method, o, method ~= 'GET' and method ~= 'HEAD', o.raw == true) if not url then return nil, headers end
+local function open(session, method, o, name)                                                        -- `raw` does nothing here: the address is always escaped
+  local url, headers, body = P.http_prepare(method, o, method ~= 'GET' and method ~= 'HEAD', false, name) if not url then return nil, headers end
   local spec = { method = method, url = url, timeout = tonumber(o.timeout) or DEFAULT_IDLE, body = method ~= 'GET' and method ~= 'HEAD' }
   local h, any = {}, false for k, v in pairs(headers) do k, v = tostring(k), tostring(v) if not (k .. v):find('[\r\n%z]') then h[k] = v any = true end end if any then spec.headers = h end
   return N.net_open(json.encode(spec), body, session)
 end
-local function raw_stream(session, method, o)
-  local req, e = open(session, method, o)
+local function raw_stream(session, method, o, name)
+  local req, e = open(session, method, o, name)
   return setmetatable({ __closed = false, __poll_interval_ms = math.max(1, math.tointeger(tonumber(o.poll_interval_ms)) or 10), __req = req or nil, __failed = not req and tostring(e) or nil, __response_ready = false }, Raw)
 end
 local function pump(s)                                                                              -- one look at the request: data | nil; sets the response and __end
@@ -135,13 +135,13 @@ local function stream_args(name, method, ...)
   local o = a[n] if type(o) ~= 'table' then bad(n, 'options', name, 'table', n > a.n and 'no value' or type(o)) end
   if type(o.url) ~= 'string' then bad(n, 'options.url', name, 'string', type(o.url)) end return session, method:upper(), o
 end
-function M.stream(name, method) return function(...) local s, m, o = stream_args(name, method, ...) return raw_stream(s, m, o), nil end end
+function M.stream(name, method) return function(...) local s, m, o = stream_args(name, method, ...) return raw_stream(s, m, o, name:match('[^.]*$')), nil end end
 function M.sse(...)
   local session, _, o = stream_args('http.sse', 'GET', ...)
   local s = setmetatable({ __poll_interval_ms = math.max(1, math.tointeger(tonumber(o.poll_interval_ms)) or 10), __max_buffer_bytes = tonumber(o.max_buffer_bytes) or 1048576, __max_event_bytes = tonumber(o.max_event_bytes) or 262144,
     __require_ok_status = o.require_ok_status ~= false, __require_event_stream = o.require_event_stream ~= false, __last_event_id = type(o.last_event_id) == 'string' and o.last_event_id or nil }, Sse)
   s.__build_stream = function()
-    local q, seen = {}, {} for k, v in pairs(o) do q[k] = v end q.headers = {} for k, v in pairs(type(o.headers) == 'table' and o.headers or {}) do local low = tostring(k):lower() seen[low] = true if low ~= 'last-event-id' then q.headers[k] = v end end
+    local q, seen = {}, {} for k, v in pairs(o) do q[k] = v end q.headers = {} for k, v in pairs(P.http_headers(o.headers)) do local low = tostring(k):lower() seen[low] = true if low ~= 'last-event-id' then q.headers[k] = v end end
     if not seen.accept then q.headers.Accept = 'text/event-stream' end if not seen['cache-control'] then q.headers['Cache-Control'] = 'no-cache' end
     if s.__last_event_id then q.headers['Last-Event-ID'] = s.__last_event_id end
     return raw_stream(session, type(o.method) == 'string' and o.method:upper() or 'GET', q)
@@ -155,7 +155,7 @@ local function session_request(method, session, url, timeout, headers, data, raw
   if type(url) ~= 'table' then
     if type(url) ~= 'string' then bad(2, 'url', name, 'string.table', url == nil and 'no value' or type(url)) end
     if timeout ~= nil and not tonumber(timeout) then bad(3, 'timeout', name, 'opt.number', type(timeout)) end
-    if method == 'GET' or method == 'HEAD' then raw, data = data, nil end o = { url = url, timeout = timeout, headers = type(headers) == 'table' and headers or nil, data = data, raw = raw }
+    if method == 'GET' or method == 'HEAD' then raw, data = data, nil end o = { url = url, timeout = timeout, headers = (type(headers) == 'table' or type(headers) == 'string') and headers or nil, data = data, raw = raw }
   elseif type(o.url) ~= 'string' then error(("bad argument #2 to field '%s' (field `url` must be a string)"):format(method:lower()), 0) end
   local limit = (tonumber(o.timeout) or 10) * 1000 if limit <= 0 then return -1, nil, nil end
   local q = setmetatable({ timeout = limit / 1000 }, { __index = o }) local s, from = raw_stream(session, method, q), clock()

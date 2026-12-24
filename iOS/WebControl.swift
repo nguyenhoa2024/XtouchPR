@@ -395,6 +395,7 @@ final class WebControlServer: ObservableObject {
                                                     : HTTPResponse.apiError(405, WebApiCompat.methodNotAllowed(req.path, req.method)))
         case ("GET", "/"), ("GET", "/index.html"): respond(conn, HTTPResponse.redirect("/script_choose.html"))
         case ("GET", let p) where WebConsolePage.names.contains(p): respond(conn, HTTPResponse.html(WebConsolePage.html))
+        case ("GET", let p) where WebScripts.files[p] != nil: respond(conn, HTTPResponse.data(Data(WebScripts.files[p]!.utf8), type: "application/javascript"))      // pages of webview.show ask for them
         case ("GET", "/snapshot"):
             requireRole(conn, req, gen: gen, min: .viewer) { _ in self.picture(conn, req.query, gen: gen) }
         case ("GET", "/app_icon"):

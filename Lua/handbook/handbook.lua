@@ -456,7 +456,7 @@ do
     if tasks[id] ~= t then close(t) if not ok and P.is_ctl(y) then error(y, 0) end return end                               -- đã bị thread.kill trong lúc chạy
     if not ok then
       tasks[id] = nil close(t) if P.is_ctl(y) then error(y, 0) end
-      if not t.onerr then error(y, 0) end                                                -- documented: without an error callback the script gets the error
+      if not t.onerr then P.die(y) end                                                   -- without an error callback the script ends with the error, whatever pcall it is in
       local u = { co = coroutine.create(t.onerr), wake = 0, args = table.pack(y), daemon = t.daemon, timer = t.timer } tasks[id] = u return step(id, u)      -- the same task goes on in the callback: same number, thread.wait waits for it too
     elseif coroutine.status(t.co) == 'dead' then
       tasks[id] = nil if t.timer then rung(id) end if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
@@ -730,7 +730,7 @@ do
     local q = http.table_to_form_urlencoded(params)
     if q == '' then return url end
     local base, frag = url:match('^([^#]*)(.*)$')
-    local sep = not base:find('?', 1, true) and '?' or (base:match('[?&]$') and '' or '&')
+    local sep = base:find('?', 1, true) and '&' or '?'
     return base .. sep .. q .. frag
   end
   local function payload(o, name)
@@ -747,7 +747,6 @@ do
     elseif o.data ~= nil then
       return str(o.data, 4, 'http')
     elseif o.json ~= nil then
-      if type(o.json) ~= 'table' then error(("bad argument #1 to field '%s' (field `json` must be a table)"):format(name), 0) end
       local text, e = require 'json2'.encode(o.json) if not text then return nil, e end return text, 'application/json', true      -- as NSJSONSerialization writes it, some servers sign the text
     elseif o.upload_file then
       local data = file.read(o.upload_file) if not data then error(("bad argument #1 to field '%s' (field `upload_file` must be a valid file path)"):format(name), 0) end
@@ -755,12 +754,23 @@ do
     end
     return ''
   end
+  -- Wrong options, in the words of the original. `name`: the function without its table.
+  local function misuse(name, field, want) local l = P.outside(1) local by = getinfo(l + 1, 'l') error(("bad argument #1 to field '%s' (field `%s` must be a %s)"):format(name, field, want), by and by.currentline > 0 and l + 1 or 0) end
+  local function options(o, name)
+    for _, k in ipairs { 'params', 'multipart', 'json' } do if o[k] ~= nil and type(o[k]) ~= 'table' then misuse(name, k, 'table') end end
+    if o.headers ~= nil and type(o.headers) ~= 'table' and type(o.headers) ~= 'string' then misuse(name, 'headers', 'table or string') end
+    if o.data ~= nil and type(o.data) ~= 'table' and type(o.data) ~= 'string' and type(o.data) ~= 'number' then misuse(name, 'data', 'string or table') end
+  end
+  local function header_table(h)                                                                  -- a text is the JSON of a table, as the functions return it
+    if type(h) == 'string' then h = h:find('^%s*{') and require 'json2'.decode(h) end return type(h) == 'table' and h or {}
+  end
   -- Header texts as they go out there: nothing with a line break, no broken UTF-8; the system writes other than ASCII as \u1ebf.
   local function field(v)
     if type(v) ~= 'string' or v:find('[\r\n]') or not utf8.len(v) then return nil end
     return (v:gsub('[\194-\244][\128-\191]*', function(c) local n = utf8.codepoint(c) if n < 0x10000 then return ('\\u%04x'):format(n) end n = n - 0x10000 return ('\\u%04x\\u%04x'):format(0xD800 + (n >> 10), 0xDC00 + (n & 1023)) end))
   end
-  local function prepare(method, o, has_body, raw)                                                -- url, headers, body
+  local function prepare(method, o, has_body, raw, name)                                          -- url, headers, body
+    options(o, name or method:lower())
     local url = with_query(str(o.url, 1, 'http'), o.params)
     local headers, body, mime, fixed = {}, nil, nil, nil
     if has_body then
@@ -768,7 +778,7 @@ do
       if not body then return nil, mime or 'http: không đọc được tệp' end
     end
     local lang = not (sys.language() or ''):find('^zh') and 'en-US,en;q=0.9' or nil               -- the original asks in English (its app knows English and Chinese); a script expects the same pages
-    for k,v in pairs(type(o.headers) == 'table' and o.headers or {}) do
+    for k,v in pairs(header_table(o.headers)) do
       k, v = field(k), field(v) local low = k and v and k:lower() if low == 'accept-language' then lang = nil end                 -- numbers and the like are not sent
       if not low then
       elseif low ~= 'content-type' then headers[k] = v
@@ -778,7 +788,7 @@ do
     if mime then headers['Content-Type'] = mime end if lang then headers['Accept-Language'] = lang end
     return raw and url or P.escape_url(url), headers, body
   end
-  P.http_prepare = prepare
+  P.http_prepare, P.http_headers = prepare, header_table
   local function send(method, o, has_body, raw)
     if method ~= 'HEAD' and o.download_file then
       local to = o.download_file local dir = type(to) == 'string' and (to:match('^(.*)/[^/]*$') or '.')
@@ -786,17 +796,19 @@ do
     end
     local url, headers, body = prepare(method, o, has_body, raw) if not url then return nil, headers end
     local progress = type(o.progress) == 'function' and o.progress or nil
-    local job <close>, err = P.http(method, url, headers, body, o.timeout or 10,
-      method ~= 'HEAD' and o.download_file or nil, progress and (tonumber(o.progress_interval_ms) or 0) or nil)
+    local job <close>, err = P.http(method, url, headers, body, tonumber(o.timeout) or 10,
+      method ~= 'HEAD' and o.download_file or nil, progress and 0 or nil)
     if not job then return nil, err end
+    local every, last = tonumber(o.progress_interval_ms) or 100, sys.mtime() if every ~= every or every < 1 then every = 1 end
+    local at = {count_of_bytes_sent=0, count_of_bytes_expected_to_send=0, count_of_bytes_received=0, count_of_bytes_expected_to_receive=0}
     while not job:done() do
-      if progress then
+      if progress then                                                                            -- asked by the clock, also while nothing moves: this is where a script gives up waiting
         local sent, total, received, expected = job:event()
-        if sent then
-          local ok, stop = pcall(progress, {count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total,
-                   count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected})
+        if sent then at = {count_of_bytes_sent=sent, count_of_bytes_expected_to_send=total, count_of_bytes_received=received, count_of_bytes_expected_to_receive=math.tointeger(expected) or expected} job:ack(false) end
+        if sys.mtime() - last >= every then
+          last = sys.mtime() local copy = {} for k, v in pairs(at) do copy[k] = v end local ok, stop = pcall(progress, copy)
           if not ok then if P.is_ctl(stop) then error(stop, 0) end sys.log('http progress: ' .. tostring(stop)) end                     -- an error in it does not end the request, true does
-          if ok and stop == true then job:ack(true) return nil, 'http: hết thời gian chờ' end job:ack(false)
+          if ok and stop == true then return nil, 'http: hết thời gian chờ' end
         end
       end
       sys.msleep(4)
@@ -845,13 +857,13 @@ do
       if type(url) == 'table' and type(url.url) ~= 'string' then error(("bad argument #1 to field '%s' (field `url` must be a string)"):format(name), 2) end
       local o = url
       if type(url) ~= 'table' then
-        if headers ~= nil and type(headers) ~= 'table' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table only
+        if headers ~= nil and type(headers) ~= 'table' and type(headers) ~= 'string' and type(timeout) ~= 'table' and type(timeout) ~= 'string' then headers = nil end      -- the original looks at a table, or at a text with JSON
         if type(timeout) == 'table' and (not has_body or method == 'DELETE') then
           return send(method, {url=url, headers=timeout, timeout=headers or 30}, false, true)
         elseif type(timeout) == 'string' and (method == 'POST' or method == 'PUT') then
           return send(method, {url=url, headers=headers, data=timeout, timeout=data or 30}, true, true)
         end
-        if not has_body then raw = data end
+        if not has_body then raw, data = data, nil end
         o = {url=url, timeout=limited(timeout, name), headers=headers, data=data}
       end
       if o.timeout and tonumber(o.timeout) and tonumber(o.timeout) <= 0 then return -1, nil, nil end

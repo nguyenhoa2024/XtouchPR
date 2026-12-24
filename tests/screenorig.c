@@ -56,7 +56,7 @@ int moc_host_webview(int op,int id,const char*s,int html,double a,double b,doubl
     if(op==3 && s){
         snprintf(config[id],sizeof config[id],"%s",s);
         if(id==7 && strstr(s,"1111")){
-            const char *flags[]={"\"alpha\":0.7","\"rotate\":90","\"corner_radius\":3","\"animation_duration\":0.5","\"opaque\":false","\"ignores_hit\":false","\"can_drag\":true"};
+            const char *flags[]={"\"alpha\":0.7","\"rotate\":90","\"corner_radius\":9","\"animation_duration\":0.5","\"opaque\":false","\"ignores_hit\":false","\"can_drag\":true"};
             for(int i=0;i<7;i++) if(!strstr(s,flags[i])){ puts(s); return 1; }
         }
         if(id==8 && !strstr(s,"\"ignores_hit\":true")) return 1;
@@ -272,7 +272,7 @@ int main(void){
         "  assert(select('#',webview.show{id=1,rotate=90,corner_radius=9,alpha=0.7,level=1111,animation_duration=0.5,opaque=false,ignores_hit=true,can_drag=true})==0)\n"
         "  assert(webview.frame(1).level==1111 and webview.frame(1,0,0,1,2))\n"
         "  assert(screen.init(1) and select('#',webview.show{x=1,y=2,width=2,height=3})==0) local f=webview.frame()\n"
-        "  assert(math.abs(f.x-1/3)<1e-9 and math.abs(f.y-1/3)<1e-9 and f.width==1 and math.abs(f.height-2/3)<1e-9 and f.level==1100)\n"
+        "  assert(math.abs(f.x-1/3)<1e-9 and math.abs(f.y-2/3)<1e-9 and math.abs(f.width-2/3)<1e-9 and f.height==1 and f.level==1100)\n"
         "  assert(screen.init(0))\n"
         "  assert(select('#',webview.destroy(1))==0 and select('#',webview.show{id=1000,ignores_hit=true})==0 and select('#',webview.show{id=1000})==0 and select('#',webview.destroy(1000))==0) end\n"
         /* touch chữ ký gốc (finger,x,y) */

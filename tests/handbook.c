@@ -151,7 +151,7 @@ int main(int argc, char **argv){
        "local c,h,b=http.get{url=u,download_file=p} assert(b==p and file.read(p)=='GET|')");
     OK("local co=coroutine.running() local calls=0 local function progress(t) calls=calls+1 assert(coroutine.running()==co)\n"
        "for _,k in ipairs{'sent','received','expected_to_send','expected_to_receive'} do assert(type(t['count_of_bytes_'..k])=='number') end end\n"
-       "assert(http.post{url='test://echo',data='x',progress=progress,progress_interval_ms=60000}==200 and calls==1)");
+       "assert(http.post{url='test://echo',data='x',progress=progress,progress_interval_ms=60000}==200 and calls==0)");
     OK("assert(http.get{url='test://echo',progress=function() error('progress error') end}==200) assert(http.get{url='test://echo',progress=5}==200)");       /* as in the original: an error in it is no error of the request */
     /* chuỗi */
     OK("local function eq(a, b, n) assert(a == b, (n or '') .. ' ' .. tostring(a) .. ' ~= ' .. tostring(b)) end\n"

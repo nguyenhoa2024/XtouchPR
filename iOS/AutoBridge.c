@@ -1796,6 +1796,13 @@ static int l_os_restart(lua_State *L){
     return ctl_request(L, 2);
 }
 static int l_os_exit(lua_State *L){ return ctl_request(L, 1); }
+/* An error in a task without an error callback ends the whole script, as in the original: a pcall around sys.msleep of the script itself cannot catch it. The run ends with that error. */
+static const char k_death_key = 0;
+static int l_hb_die(lua_State *L){
+    if(lua_isnoneornil(L,1)){ lua_settop(L,0); lua_pushliteral(L,"nil"); }
+    lua_settop(L,1); if(!g_ctl_req) lua_rawsetp(L, LUA_REGISTRYINDEX, &k_death_key);
+    return ctl_request(L, 1);
+}
 static int l_os_is_restart(lua_State *L){       /* nội bộ thread pump: lỗi là sentinel điều khiển (restart/exit)? */
     lua_rawgetp(L, LUA_REGISTRYINDEX, &k_restart_key);
     int hit = !lua_isnil(L,-1) && lua_rawequal(L, 1, -1);
@@ -5222,42 +5229,26 @@ static void wv_teardown(void){
     if(moc_host_webview){ char e[64]; for(int i=0;i<gWvN;i++){ e[0]=0; moc_host_webview(6,gWv[i],NULL,0,0,0,0,0,NULL,0,e,sizeof e); } }
     gWvN = 0;
 }
-/* Đổi biên hình chữ nhật (khác chỉ số pixel) giữa hệ screen.init và UIKit. */
+/* Options of webview.show: pixels of the upright screen, whatever screen.init says (recorded: the place is the same after screen.init(1)); the radius of the corners is in points. */
 static int l_webview_layout(lua_State *L){
-    int inverse=lua_toboolean(L,2);
     double sw=0,sh=0,k=1;
     if(moc_host_screen_size(&sw,&sh)) return luaL_error(L,"webview: thiếu kích thước màn hình");
     if(moc_host_device_num("screen_scale",&k) || !(k>0)) k=1;
-    int horizontal=gOrien==1 || gOrien==2;
     const char *keys[]={"x","y","width","height","level","alpha","corner_radius","animation_duration","rotate"};
-    double v[]={0,0,horizontal?sh:sw,horizontal?sw:sh,1100,1,0,0,0};
+    double v[]={0,0,sw,sh,1100,1,0,0,0};
     for(int i=0;i<9;i++){
         lua_getfield(L,1,keys[i]); v[i]=luaL_optnumber(L,-1,v[i]); lua_pop(L,1);
         if(!isfinite(v[i]) || fabs(v[i])>1e12) return luaL_error(L,"webview: %s không hợp lệ",keys[i]);
     }
     if(v[2]<0 || v[3]<0 || v[5]<0 || v[5]>1 || v[6]<0 || v[7]<0 ||
        v[8]<0 || v[8]>270 || fmod(v[8],90)!=0) return luaL_error(L,"webview: thông số không hợp lệ");
-    if(inverse) for(int i=0;i<4;i++) v[i]*=k;
-    double x=v[0],y=v[1],w=v[2],h=v[3];
-    if(gOrien==1){ v[0]=inverse?y:sw-y-h; v[1]=inverse?sw-x-w:x; }
-    if(gOrien==2){ v[0]=inverse?sh-y-h:y; v[1]=inverse?x:sh-x-w; }
-    if(gOrien==3){ v[0]=sw-x-w; v[1]=sh-y-h; }
-    if(horizontal){ v[2]=h; v[3]=w; }
-    if(!inverse){
-        for(int i=0;i<4;i++) v[i]/=k;
-        v[6]/=k;
-        v[8]=fmod(v[8]+(double[]){0,90,270,180}[gOrien],360);
-    }
+    for(int i=0;i<4;i++) v[i]/=k;
     lua_newtable(L);
-    for(int i=0;i<(inverse?5:9);i++){
-        lua_pushnumber(L,inverse && i<4?round(v[i]):v[i]); lua_setfield(L,-2,keys[i]);
-    }
-    if(!inverse){
-        const char *flags[]={"opaque","ignores_hit","can_drag"};
-        for(int i=0;i<3;i++){
-            lua_getfield(L,1,flags[i]); int on=lua_isnil(L,-1)?i==0:lua_toboolean(L,-1); lua_pop(L,1);
-            lua_pushboolean(L,on); lua_setfield(L,-2,flags[i]);
-        }
+    for(int i=0;i<9;i++){ lua_pushnumber(L,v[i]); lua_setfield(L,-2,keys[i]); }
+    const char *flags[]={"opaque","ignores_hit","can_drag"};
+    for(int i=0;i<3;i++){
+        lua_getfield(L,1,flags[i]); int on=lua_isnil(L,-1)?i==0:lua_toboolean(L,-1); lua_pop(L,1);
+        lua_pushboolean(L,on); lua_setfield(L,-2,flags[i]);
     }
     return 1;
 }
@@ -7526,7 +7517,7 @@ void moc_auto_warm(void){
     lua_close(L);
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
-    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
+    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"die",l_hb_die},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
         {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
@@ -8191,7 +8182,10 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     /* Kết quả theo CỜ yêu cầu (R13-02): đã yêu cầu restart -> rc 3 kể cả khi script bắt sentinel rồi kết thúc
        bình thường; đã yêu cầu exit -> kết thúc bình thường (rc 0, không thông báo lỗi) dù lỗi cuối là gì. */
     int restart = (g_ctl_req == 2);
-    if(g_ctl_req == 1 && err){ lua_pop(L,1); err = 0; }
+    if(g_ctl_req == 1){
+        if(err){ lua_pop(L,1); err = 0; }
+        if(lua_rawgetp(L, LUA_REGISTRYINDEX, &k_death_key) != LUA_TNIL) err = LUA_ERRRUN; else lua_pop(L,1);
+    }
     if(restart) snprintf(out,capacity,"restart");                  /* os.restart(): host chạy lại script */
     else if(err){
         if(luaL_getmetafield(L,-1,"__tostring") != LUA_TNIL){ lua_pop(L,1); lua_pushcfunction(L,solo_msgh); lua_insert(L,-2); lua_pcall(L,1,1,0); }   /* đối tượng lỗi (vd. lcurl) */
