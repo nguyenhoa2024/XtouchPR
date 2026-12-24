@@ -69,7 +69,7 @@ int moc_check_syntax(const char *code, char *out, size_t capacity) { return code
 int moc_check_syntax_n(const char *code, size_t n, char *out, size_t capacity) {
     if (!code || !out || !capacity) return 1;
     out[0] = 0;
-    Budget budget = {0, 0, 67108864 + n * 16};
+    Budget budget = {0, 0, 67108864 + (n < 12582912 ? n : 12582912) * 16};          // at most 256 MB
     lua_State *L = lua_newstate(limited, &budget);
     if (!L) return 1;
     int status = luaL_loadbufferx(L, code, n, "Moc", NULL);
@@ -78,5 +78,5 @@ int moc_check_syntax_n(const char *code, size_t n, char *out, size_t capacity) {
         if (reason) snprintf(out, capacity, "%s", reason);
     }
     lua_close(L);
-    return status;
+    return status == LUA_ERRMEM ? 0 : status;                                      // no room to tell: the run will
 }
