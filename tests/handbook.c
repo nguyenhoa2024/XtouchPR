@@ -154,6 +154,8 @@ int main(int argc, char **argv){
        "for _,k in ipairs{'sent','received','expected_to_send','expected_to_receive'} do assert(type(t['count_of_bytes_'..k])=='number') end end\n"
        "assert(http.post{url='test://echo',data='x',progress=progress,progress_interval_ms=60000}==200 and calls==0)");
     run(__LINE__, "thread.dispatch(function() error('in a task') end) for i = 1, 3 do pcall(sys.msleep, 5) end error('not reached')", 1, "in a task");      /* no pcall of the script catches it */
+    run(__LINE__, "thread.dispatch(function() error(setmetatable({}, { __tostring = function() return 'as text' end })) end) sys.msleep(20)", 1, "as text");
+    logn = 0; run(__LINE__, "register_atexit('a', function() thread.dispatch(function() error('too late') end) sys.msleep(30) end)", 0, ""); if(!strstr(logs,"too late")){ fails++; printf("FAIL atexit: a task's error is not in the log: %s\n", logs); }
     run(__LINE__, "thread.dispatch(function() sys.msleep(5) error('after the end') end)", 1, "after the end");
     OK("assert(http.get{url='test://echo',progress=function() error('progress error') end}==200) assert(http.get{url='test://echo',progress=5}==200)");       /* as in the original: an error in it is no error of the request */
     /* chuỗi */

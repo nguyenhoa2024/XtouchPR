@@ -61,18 +61,20 @@ static IOHIDEventSystemClientRef gClient;
    with a fifth of a millisecond in between), and a missed "up" leaves a finger on such a page: the queue keeps a distance. */
 #if __has_include(<dispatch/dispatch.h>)
 #include <dispatch/dispatch.h>
-enum { DISTANCE_NS = 100000 };
+enum { DISTANCE_NS = 100000, AHEAD = 256 };                                  /* AHEAD: events that may wait, less than REMEMBERED. Without an end a script that only moves would leave touches behind, after Stop too */
+static dispatch_semaphore_t gRoom;
 static void send_now(void *e) {                                            /* turns instead of sleeping: the shortest sleep of iOS is about a millisecond, which made a long swipe take twice its time */
     static uint64_t next, distance;
     if (!distance) { mach_timebase_info_data_t t; mach_timebase_info(&t); distance = (uint64_t)DISTANCE_NS * t.denom / t.numer; }
     while (mach_absolute_time() < next) {}
     p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e);
-    next = mach_absolute_time() + distance;
+    next = mach_absolute_time() + distance; dispatch_semaphore_signal(gRoom);
 }
-static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
+static void make_line(void *line) { gRoom = dispatch_semaphore_create(AHEAD); *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
 static dispatch_queue_t gLine; static dispatch_once_t gLineMade;
 static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
     dispatch_once_f(&gLineMade, &gLine, make_line);
+    (void)dispatch_semaphore_wait(gRoom, dispatch_time(DISPATCH_TIME_NOW, 2 * (int64_t)NSEC_PER_SEC));
     dispatch_async_f(gLine, e, send_now);
 }
 static void nothing(void *unused) { (void)unused; }

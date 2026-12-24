@@ -177,7 +177,7 @@ static int tsr_shape(lua_State *L, int idx, int64_t *n, int ort){            /* 
     for(lua_Integer i=1;i<=r;i++){ lua_geti(L,idx,i); if(!lua_isinteger(L,-1)) tsr_say(L,ort?"shape entries must be integers":"shape entries must be positive integers"); n[i-1]=lua_tointeger(L,-1); lua_pop(L,1); }
     return (int)r;
 }
-static int64_t tsr_pos(lua_State *L, lua_Integer v, int64_t n, int ort, int i, const char *text){ int64_t p=v-1; if(p<0 || p>=n) tsr_no(L,ort,i,text,NULL); return p; }
+static int64_t tsr_pos(lua_State *L, lua_Integer v, int64_t n, int ort, int i, const char *text){ int64_t p=v<1?-1:v-1; if(p<0 || p>=n) tsr_no(L,ort,i,text,NULL); return p; }
 
 /* ---------- tạo, đọc ---------- */
 static int tl_new(lua_State *L){ int64_t n[TSR_DIMS]; int ort=lua_toboolean(L,3), ty=tsr_type(L,1,-1,ort), r=tsr_shape(L,2,n,ort); tsr_push(L,ty,r,n,ort); return 1; }
