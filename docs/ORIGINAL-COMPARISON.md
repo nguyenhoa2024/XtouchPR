@@ -545,9 +545,10 @@ coreml model request predict() with whole-number class labels or a dictionary wi
 - webview.show: upright pixels whatever screen.init says; corner_radius in points; pages find jQuery 2.2.3 and its JSON plugin (official files, MIT).
 - Message boxes and the keys of key.press (another task presses while the box is open): RETURN is button 0, with two fields only the second time; ESCAPE is the second of exactly two buttons, otherwise nothing; closed by sys.dismiss_alerts: 3.0, empty texts. The key is answered inside the engine (P.box_key, handbook.lua), as no keyboard reaches the process that draws the windows.
 ### Stays different
-- Letters typed by key.send_text do not go into an open input_box; after a key the texts are those the box began with.
+- Letters typed by key.send_text and key.press go to the end of its first field, after RETURN to the second; key.input_text and sys.input_text still do not.
 - User-Agent (our name), text of UserInfo in errors, boundaries, order of keys. Spaces and `|` in addresses are escaped (they fail there); numbers as multipart values work (they end the original's process); http.download asks once instead of HEAD and GET and follows redirections.
 - `thread.disable()` goes on instead of starting the script again: decided, as the lines before it would only run twice there.
 - plist and forms keep a text behind a NUL and a BOM in front; string.pack('c4', 'abc') fills up; json2 numbers with 16 digits and more differ in the last digits. curl does not say QUIT when ftp is done.
 - httpGet with 0.5 s works (the original answers "" to every fraction).
-- Pages of webview.show have no base address while remote access is off or uses TLS: then "/js/…" and "/proc_*" do not work. The original's service is always there.
+- Pages of webview.show without an address of their own always have a server: the web server while it runs without TLS, else iOS/PageServer.swift on 127.0.0.1 (port of the system's choice, from the first page to the end of the script; /js/… and /proc_get, /proc_put, /proc_queue_push, /proc_queue_pop, /proc_queue_clear, everything else 404).
+- Stays different: a page that hides its address (referrer policy "no-referrer", history.pushState to another path, srcdoc frames) gets 404 for /proc_* from the small server; location.pathname is "/<secret>/" there instead of "/"; /api/proc-value and /api/proc-queue only with remote access on.
