@@ -95,11 +95,14 @@ do
   -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
   -- pixels of the screen, also with screen.set_scale, and one that is no longer than a step is gone at once, without a pause. The places in between lie beside the straight line: by the cosine of its angle,
   -- added to x and taken from y (recorded on the original in 25 directions, tests/compat/observed_n4touch.lua).
+  -- A pause of 0.1 ms, the default, lasts 0.6 to 1.5 ms in the original: 1000 pixels take 308 to 504 ms with steps of 2, 131 to 168 ms with 5, 65 to 83 ms with 20. Our clock is finer, and the same swipe was
+  -- over in 140, 70 and 30 ms, which makes a list run on twice as far. With SLACK it takes 330 to 420, 160 to 240 and 50 to 70 ms (measured on the same phone, 25 Dec 2026).
+  local SLACK = 0.15
   local set_scale, get_scale = screen.set_scale, P.view_scale
   local function move_pixel(id, x, y) local kx, ky = get_scale() if kx == 1 and ky == 1 then return move(id, x, y) end set_scale(1, 1) local ok, e = move(id, x, y) set_scale(kx, ky) return ok, e end
   function T:move(...)                                                                         -- pressure and angle are checked, but only :off() uses them
     local n, x, y, force, twist = select('#', ...), ... x, y = place(n, ':move', x, y) extra(n, 3, ':move', force, twist)
-    local id, x0, y0, delay = land(self), self._x, self._y, self._delay
+    local id, x0, y0, delay = land(self), self._x, self._y, self._delay if delay > 0 and delay < SLACK then delay = SLACK end
     local ok, e = move(id, x0, y0) if not ok then error(e, 2) end
     local kx, ky = get_scale() local o = screen.current_init_orien() if o == 1 or o == 2 then kx, ky = ky, kx end
     local px, py = floor(x0 * kx), floor(y0 * ky) local dx, dy = floor(x * kx) - px, floor(y * ky) - py local dist = sqrt(dx * dx + dy * dy)

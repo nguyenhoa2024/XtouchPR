@@ -188,11 +188,18 @@ do local get, white = screen.get_color, sys.mtime() + 100 function screen.get_co
 eq(rec(function() key.press('!') key.press('?') key.down('!') key.up('!') key('+'):press() key.press('A') end), 'key.down,7,225 key.down,7,30 key.up,7,30 key.up,7,225 key.down,7,225 key.down,7,56 key.up,7,56 key.up,7,225 key.down,7,30 key.up,7,30 key.down,7,46 key.up,7,46 key.down,7,4 key.up,7,4 ')
 -- init: a number first is the orientation; rotateScreen knows 90, 180, 270 and -90
 for _, a in ipairs { { 4, 3 }, { -1, 0 }, { 1.5, 1 }, { 1, 1, 2 }, { 1, 1, 'x' }, { '0', 1, 1 }, { 'com.a.b', 2, 2 }, { '0', 3, 5 } } do init(a[1], a[3]) eq(screen.init(0), a[2], tostring(a[1])) end assert(not pcall(init, '1') and not pcall(init, '0', 'x') and not pcall(init, 'x'))
-for a, o in pairs { [0] = 0, 0, 0, 0, [45] = 0, [90] = 1, [91] = 0, [180] = 3, [270] = 2, [360] = 0, [-90] = 2, [-180] = 0, [450] = 0, [89.5] = 0, ['90'] = 1 } do rotateScreen(a) eq(screen.init(0), o, 'rotate ' .. a) end
+for a, o in pairs { [0] = 0, 0, 0, 0, [45] = 0, [90] = 1, [91] = 0, [180] = 3, [270] = 2, [360] = 0, [-90] = 2, [-180] = 0, [450] = 0, [89.5] = 0, [90.5] = 1, ['90'] = 1 } do rotateScreen(a) eq(screen.init(0), o, 'rotate ' .. a) end
 -- pictures: which of the names look at the degree, and what they want
 do local load_file, find, seen = image.load_file, screen.find_image, {} function image.load_file() return { destroy = function() end } end function screen.find_image(_, d, ...) seen[#seen + 1] = table.concat({ d, ... }, ' ') return 7, 8 end
   findImage('/a.png') findImage('/a.png', 400) findImage('/a.png', 1, 2, 3, 4, 40000000) findImage('/a.png', 1, 2, 3, 4, 'x') findImageFuzzy('/a.png', 50, 0xff00ff) findImageInRegion('/a.png', 1, 2, 3, 4, 0) findImageInRegionFuzzy('/a.png', 50, 1, 2, 3, 4, 0xff00ff)
   eq(table.concat(seen, '; '), '95; 95; 95 1 2 3 4; 95 1 2 3 4; 95; 95 1 2 3 4; 50 1 2 3 4') image.load_file, screen.find_image = load_file, find end
+-- with a scale the place inside the region is added to the corner as given; without a region the pixel of the screen comes back
+do local load_file, find = image.load_file, screen.find_image function image.load_file() return { destroy = function() end } end function screen.find_image() return 480, 230 end
+  local function at(f, ...) local x, y = f(...) return x .. ',' .. y end setScreenScale(true, 375, 667) eq(at(findImage, '/a.png'), '480,230') eq(at(findImage, '/a.png', 200, 100, 350, 200), '280,130') eq(at(findImageInRegion, '/a.png', 200, 100, 350, 200, 0), '280,130') eq(at(findImageInRegionFuzzy, '/a.png', 90, 200, 100, 350, 200), '280,130')
+  setScreenScale(false, 375, 667) eq(at(findImage, '/a.png', 200, 100, 700, 400), '480,230') image.load_file, screen.find_image = load_file, find end
+-- a region outside of the screen answers -1, -1, also where a list is asked for; a turned one an empty list
+do local find = screen.find_color function screen.find_color(p) return p.find_all and {} or -1 end local all = findMultiColorInRegionFuzzyExt
+  local x, y = all(5, '1|1|5', 90, 800, 1400, 900, 1500) eq(x, -1) eq(y, -1) eq(type(all(5, '1|1|5', 90, 749, 1333, 0, 0)), 'table') screen.init(1) x, y = all(5, '1|1|5', 99, 390, 1090, 420, 1110) screen.init(0) eq(x, -1) eq(y, -1) eq(type(all(5, '1|1|5', 90, -50, -50, -10, -10)), 'table') screen.find_color = find end
 for call, words in ([=[
 findImage() => bad argument #1 to '?' (string expected, got no value)
 findImage('/a', 'x') => bad argument #2 to '?' (opt.number expected, got string)
