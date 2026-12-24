@@ -9,6 +9,7 @@ Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa p
 - Biểu mẫu “Tác vụ mới” và “Script tự động”: bàn phím không còn che ô soạn mã; trang tự cuộn để thấy chữ đang gõ.
 - “Script tự chạy”: tác vụ “mỗi 1 phút” chạy đúng 60 giây một lần; trước đây lịch chỉ được xem mỗi 15 giây nên thành 75 giây.
 - Màu nhấn xanh ngọc dùng cho mọi nút, liên kết và dấu chọn; trước đây nhiều chỗ vẫn là xanh dương mặc định của iOS.
+- Chọn giao diện “Tối” hoặc “Sáng” trong Tuỳ chọn: hộp chọn và hộp hỏi cũng theo màu đó, không còn nền trắng giữa trang tối.
 - Nút “Chạy” trong “Tự động hóa” và “Điều khiển máy khác” hiện lại hình tam giác; nút tạm dừng không còn bị cắt chữ.
 - “Quyền truy cập”: mục chụp màn hình báo đúng khả năng thật của máy; bỏ mục mô phỏng cảm biến vì iOS không cho ứng dụng nào làm việc này.
 

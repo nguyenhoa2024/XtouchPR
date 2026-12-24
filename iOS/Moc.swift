@@ -243,6 +243,8 @@ struct LicenseView: View {
         .environmentObject(journal)
         .environmentObject(detail)
         .preferredColorScheme(theme == 0 ? nil : (theme == 1 ? .light : .dark))
+        .onAppear { AppTheme.wear(theme) }
+        .onChange(of: theme) { AppTheme.wear($0) }
         .task {
             #if os(iOS)
             Startup.shared.later { MocIdle.apply() }
