@@ -7318,8 +7318,8 @@ static int l_coreml_load(lua_State *L){                                 /* (thư
 /* ---------- Thư viện nguồn mở của handbook: phần engine cho Lua/extlibs/extlibs.c mượn ---------- */
 static int ext_check(lua_State *L){ ctl_check(L); return 0; }
 static int ext_sockets_on(void){ char v[4] = ""; return !moc_host_app_str("script_sockets", v, sizeof v) && v[0] == '1'; }   /* on unless turned off in Settings */
-static const luaL_Reg ext_fns[] = {{"http",l_http_job},{"http_result",l_http_result},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"random",l_utils_random_bytes},
-    {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{"urlenc",l_utils_urlenc},{"urldec",l_utils_urldec},{NULL,NULL}};
+static const luaL_Reg ext_fns[] = {{"random",l_utils_random_bytes},
+    {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
 extern void moc_compat_leave(lua_State *L);

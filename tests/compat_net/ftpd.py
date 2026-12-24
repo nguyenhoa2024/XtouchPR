@@ -1,5 +1,5 @@
-# FTP server for tests/compat_net/ftp.lua: ftpd.py PORT ROOT LOG. Loopback only; never leaves ROOT.
-import sys, os, socketserver, socket, threading, time
+# FTP server for tests/compat_net/ftp.lua and lcurl.lua: ftpd.py PORT ROOT LOG [CERT KEY] (then also AUTH TLS). Loopback only; never leaves ROOT.
+import sys, os, socketserver, socket, threading, time, ssl
 ROOT = os.path.realpath(sys.argv[2]); LOG = open(sys.argv[3], 'a', buffering=1)
 class F(socketserver.StreamRequestHandler):
     def s(self, m): self.wfile.write((m + '\r\n').encode()); self.wfile.flush()
@@ -9,10 +9,10 @@ class F(socketserver.StreamRequestHandler):
         if os.path.islink(f) or os.path.commonpath([os.path.realpath(f), ROOT]) != ROOT: return os.path.join(ROOT, '.refused', 'x')
         return f
     def data(self):
-        c, _ = self.ps.accept(); self.ps.close(); return c
+        c, _ = self.ps.accept(); self.ps.close(); return X.wrap_socket(c, server_side=True) if self.prot else c
     def handle(self):
         if self.client_address[0] not in ('127.0.0.1',): return
-        self.cwd = '/'; self.rest = 0; self.s('220 test ftp'); self.user = ''; ok = False
+        self.cwd = '/'; self.rest = 0; self.prot = False; self.s('220 test ftp'); self.user = ''; ok = False
         LOG.write('--connect\n')
         while True:
             l = self.rfile.readline()
@@ -22,6 +22,8 @@ class F(socketserver.StreamRequestHandler):
             elif c == 'PASS':
                 ok = not (self.user == 'bad'); self.s('230 in' if ok else '530 no')
             elif c == 'QUIT': self.s('221 bye'); break
+            elif c == 'AUTH' and X: self.s('234 go'); k = self.connection = X.wrap_socket(self.connection, server_side=True); self.rfile, self.wfile = k.makefile('rb'), k.makefile('wb')
+            elif c in ('PBSZ', 'PROT'): self.prot = c == 'PROT' and a == 'P' or self.prot and c == 'PBSZ'; self.s('200 ok')
             elif c == 'SYST': self.s('215 UNIX Type: L8')
             elif c == 'PWD': self.s('257 "%s" cur' % self.cwd)
             elif c == 'CWD':
@@ -66,5 +68,7 @@ class F(socketserver.StreamRequestHandler):
             elif c == 'RNFR': self.rn = self.real(a); self.s('350 ok')
             elif c == 'RNTO': os.rename(self.rn, self.real(a)); self.s('250 ok')
             else: self.s('502 no')
+X = None
+if len(sys.argv) > 5: X = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER); X.load_cert_chain(sys.argv[4], sys.argv[5])
 socketserver.ThreadingTCPServer.allow_reuse_address = True
 S = socketserver.ThreadingTCPServer(('127.0.0.1', int(sys.argv[1])), F); S.daemon_threads = True; S.serve_forever()

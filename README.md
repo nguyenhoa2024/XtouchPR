@@ -11,7 +11,7 @@ Bundle ID: `com.xtouchpr.XXTExplorer`.
 | Thư mục | Nội dung |
 |---|---|
 | `iOS/` | giao diện SwiftUI/UIKit, hàm host cho engine (`*Host.swift`), engine C (`AutoBridge.c` và các `.h` đi kèm) |
-| `Lua/` | Lua 5.4.7, `handbook/` (API theo tài liệu), `extlibs/` (openssl, lcurl, unix…), lpeg, xui, luapanda |
+| `Lua/` | Lua 5.4.7, `handbook/` (API theo tài liệu), `extlibs/` (openssl, unix…), lpeg, xui, luapanda |
 | `third_party/` | minizip-ng, LuaSocket, lsqlite3, lua-iconv — mỗi thư mục có giấy phép và nguồn gốc |
 | `MocWidget/`, `MocBroadcast/`, `Shared/` | widget, phần mở rộng ghi màn hình (tuỳ chọn), mã dùng chung |
 | `tests/` | test chạy trên Linux |

@@ -8,13 +8,14 @@ for f in Lua/compat/*.lua; do
   else cmp -s "$o.new" "$o" && rm -f "$o.new" || mv "$o.new" "$o"; fi
 done
 # Open source pure-Lua modules of the net part.
-W=third_party/lua-websockets/websocket C=third_party/copas o=Lua/compat/net_modules_embed.c
+W=third_party/lua-websockets/websocket C=third_party/copas U=third_party/lua-curl/lua o=Lua/compat/net_modules_embed.c
 python3 -I tests/gen_lua_pack.py MOC_COMPAT_NET_LUA "third_party, unmodified" copas=$C/copas.lua copas.ftp=$C/copas/ftp.lua copas.http=$C/copas/http.lua copas.lock=$C/copas/lock.lua copas.queue=$C/copas/queue.lua \
   copas.semaphore=$C/copas/semaphore.lua copas.smtp=$C/copas/smtp.lua copas.timer=$C/copas/timer.lua binaryheap=third_party/binaryheap/binaryheap.lua timerwheel=third_party/timerwheel/timerwheel/init.lua \
   date=third_party/date/date.lua lyaml=third_party/lyaml/lyaml/init.lua lyaml.explicit=third_party/lyaml/lyaml/explicit.lua lyaml.implicit=third_party/lyaml/lyaml/implicit.lua lyaml.functional=third_party/lyaml/lyaml/functional.lua \
   websocket=third_party/lua-websockets/websocket.lua websocket.bit=$W/bit.lua websocket.client=$W/client.lua websocket.client_copas=$W/client_copas.lua websocket.client_ev=$W/client_ev.lua websocket.client_sync=$W/client_sync.lua \
   websocket.ev_common=$W/ev_common.lua websocket.frame=$W/frame.lua websocket.handshake=$W/handshake.lua websocket.server=$W/server.lua websocket.server_copas=$W/server_copas.lua websocket.server_ev=$W/server_ev.lua \
-  websocket.sync=$W/sync.lua websocket.tools=$W/tools.lua luasec.ssl=third_party/luasec/ssl.lua luasec.ssl.https=third_party/luasec/ssl_https.lua luasec.https=third_party/luasec/https.lua > "$o.new" || exit 1
+  websocket.sync=$W/sync.lua websocket.tools=$W/tools.lua luasec.ssl=third_party/luasec/ssl.lua luasec.ssl.https=third_party/luasec/ssl_https.lua luasec.https=third_party/luasec/https.lua \
+  cURL=$U/cURL.lua cURL.safe=$U/cURL/safe.lua cURL.utils=$U/cURL/utils.lua cURL.impl.cURL=$U/cURL/impl/cURL.lua > "$o.new" || exit 1
 if [ "$1" = check ]; then cmp -s "$o.new" "$o"; r=$?; rm -f "$o.new"; [ $r = 0 ] || { echo "FAIL: $o does not match third_party: run tests/compat_embed.sh"; exit 1; }
 else cmp -s "$o.new" "$o" && rm -f "$o.new" || mv "$o.new" "$o"; fi
 # Lua files of luaposix (std part), unchanged.

@@ -18,6 +18,7 @@ app=targets["Moc"]
 members={
     "Moc": ("application", {"iOS","Lua","Shared","third_party/minizip-ng","third_party/luasocket/src","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn",
         "third_party/mbedtls/library","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive"}),
+    "MocCurl": ("library.static", {"third_party/curl","third_party/lua-curl"}),
     "MocTesseract": ("library.static", {"third_party/tesseract","third_party/leptonica"}),
     "MocWidget": ("app-extension", {"MocWidget","Shared"}),
     "XtouchPRTests": ("bundle.unit-test", {"tests/native/XtouchPRTests.swift","tests/device/CryptoHostTests.swift"}),
@@ -30,7 +31,7 @@ for name,(kind,expected) in members.items():
     check(t["type"]==kind and len(sources)==len(expected)
           and {x["path"] for x in sources}==expected
           and all(P(x["path"]).exists() and not x.get("includes") and
-                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica") or not x.get("excludes")) for x in sources),name+" source membership")
+                  (x["path"] in ("Lua","iOS","third_party/minizip-ng","third_party/lsqlite3","third_party/lua-iconv","third_party/libffi","third_party/cffi-lua","third_party/alien","third_party/lua-spawn","MocWidget","third_party/luasec","third_party/libyaml","third_party/lyaml","third_party/libzip","third_party/lua-zip","third_party/lua-archive","third_party/tesseract","third_party/leptonica","third_party/curl","third_party/lua-curl") or not x.get("excludes")) for x in sources),name+" source membership")
     if name=="MocWidget":
         check([x.get("excludes") for x in sources if x["path"]=="MocWidget"]==[["*.lproj/**"]] and
               t["info"]["properties"]["CFBundleLocalizations"]==app["info"]["properties"]["CFBundleLocalizations"]==["vi","en","zh-Hans"],"Widget localizations")
@@ -42,6 +43,13 @@ for name,(kind,expected) in members.items():
         names=[p.stem for d in ("third_party/tesseract","third_party/leptonica") for p in P(d).rglob("*.c*")]; check(len(names)==len(set(names)),"Tesseract library: file names")
         check(not [p for d in ("third_party/tesseract","third_party/leptonica") for p in P(d).rglob("*") if p.is_file() and p.suffix not in (".c",".cpp",".h",".md",".patch",".py",".txt") and p.name not in ("LICENSE","AUTHORS")],"Tesseract library: file kinds")
         data=P("Resources/tessdata/eng.traineddata").read_bytes(); check([p.name for p in P("Resources/tessdata").iterdir()]==["eng.traineddata"] and 1000000<len(data)<3000000 and struct.unpack("<i",data[:4])[0]==10,"English data")
+    if name=="MocCurl":
+        s=t["settings"]; folders=[x.strip('"').replace("$(SRCROOT)/","") for x in s["HEADER_SEARCH_PATHS"].split()]
+        check(all(P(x).is_dir() for x in folders) and s["USE_HEADERMAP"] is False and all(m+"=1" in s["GCC_PREPROCESSOR_DEFINITIONS"].split() for m in ("HAVE_CONFIG_H","BUILDING_LIBCURL","NDEBUG"))
+              and all("**/*.h" in x["excludes"] for x in sources) and dict(target="MocCurl",link=True,embed=False) in app["dependencies"],"curl library")
+        c=[p for d in ("third_party/curl","third_party/lua-curl") for p in P(d).rglob("*.c")]; check(len({p.stem for p in c})==len(c),"curl library: file names")
+        check(not [p for d in ("third_party/curl","third_party/lua-curl") for p in P(d).rglob("*") if p.is_file() and p.suffix not in (".c",".h",".md",".patch",".lua") and p.name not in ("LICENSE","COPYING")],"curl library: file kinds")
+        code="".join(p.read_text(encoding="utf-8",errors="replace") for p in c); check("Curl_moc" not in code and all(w in code for w in ("moc_curl_poll(","moc_curl_wait(","MOC_CURL_STOPPING()","moc_curl_trust(","lcurl_moc_check(")) and "HAVE_SIGACTION 1" not in P("third_party/curl/port/curl_config.h").read_text(),"curl library: Stop, trust store of iOS, no signals")
     if name.startswith("XtouchPR"):
         check({"target":"Moc"} in t["dependencies"],name+" app dependency")
     if name=="Moc":
@@ -76,10 +84,10 @@ check({p.stem for p in ls_src.glob("*.c")}==set("auxiliar buffer compat except i
       and "moc_luasocket_stopping" in (ls_src/"usocket.c").read_text() and "signal(SIGPIPE, SIG_IGN);" not in (ls_src/"usocket.c").read_text()
       and "moc_luasocket_stopping" in (ls_src/"timeout.c").read_text() and "#define getaddrinfo moc_getaddrinfo" in (ls_src/"inet.c").read_text(),"vendored LuaSocket core (stop-aware, no global SIGPIPE)")
 check({p.name for p in P("third_party/luasocket/lua").iterdir()}==set("socket.lua ltn12.lua mime.lua url.lua headers.lua tp.lua http.lua smtp.lua ftp.lua".split())
-      and {p.name for p in P("Lua/extlibs").iterdir()}==set("ciphers.c ciphers.h extlibs.c extlibs.h extlibs_embed.c luasocket_embed.c openssl.lua openssl_pk.c sqlite_root.c lcurl.lua unix.lua".split())
+      and {p.name for p in P("Lua/extlibs").iterdir()}==set("ciphers.c ciphers.h extlibs.c extlibs.h extlibs_embed.c luasocket_embed.c openssl.lua openssl_pk.c sqlite_root.c unix.lua".split())
       and {p.name for p in P("third_party/lsqlite3").iterdir()}==set("lsqlite3.c moc.patch LICENSE README.provenance.md".split())
       and {p.name for p in P("third_party/lua-iconv").iterdir()}==set("luaiconv.c LICENSE README.provenance.md".split())
-      and all({"sdk":s} in app["dependencies"] for s in ("libsqlite3.tbd","libiconv.tbd")),"handbook libraries (sqlite3, iconv, openssl/lcurl/unix subsets, LuaSocket Lua files)")
+      and all({"sdk":s} in app["dependencies"] for s in ("libsqlite3.tbd","libiconv.tbd")),"handbook libraries (sqlite3, iconv, openssl/unix subsets, LuaSocket Lua files)")
 ab=P("iOS/AutoBridge.c").read_text()
 check('if(dbg) dbg_session_setup(L);' in ab and 'static int g_engine_busy' in ab and 'lua_setfield(L, -2, "socket.core")' in ab
       and ab.count('"socket.core"')==1 and ab.count(', "LuaPanda");')==1,"ungated socket.core/LuaPanda only in debug sessions")

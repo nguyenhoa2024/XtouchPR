@@ -1,0 +1,940 @@
+--- a/lua/cURL/utils.lua
++++ b/lua/cURL/utils.lua
+@@ -22,7 +22,12 @@
+ local function find_ca_bundle(name)
+   name = name or "curl-ca-bundle.crt"
+ 
+-  local path  = require "path"
++  -- XtouchPR: the original also has the module "path"; without it these are enough
++  local ok, path = pcall(require, "path")
++  if not ok then
++    local function mode(p) return lfs.attributes(p, "mode") end
++    path = { isfile = function(p) return mode(p) == "file" and p end, isdir = function(p) return mode(p) == "directory" and p end }
++  end
+   local env   = setmetatable({},{__index = function(_, name) return os.getenv(name) end})
+ 
+   local function split(str, sep, plain)
+--- a/src/lceasy.c
++++ b/src/lceasy.c
+@@ -17,7 +17,9 @@
+ #include "lcmulti.h"
+ #include "lcmime.h"
+ #include "lcurlapi.h"
++#include "lcmoc.h"
+ #include <memory.h>
++#include <limits.h>
+ 
+ static const char *LCURL_ERROR_TAG = "LCURL_ERROR_TAG";
+ 
+@@ -64,6 +66,19 @@
+ 
+ //{
+ 
++static size_t lcurl_write_default(char *ptr, size_t size, size_t nmemb, void *arg);
++
++/* XtouchPR: what every handle has. A transfer without a writer prints with io.write, as the original does with stdout. */
++static void lcurl_easy_defaults(lcurl_easy_t *p){
++  curl_easy_setopt(p->curl, CURLOPT_NOSIGNAL, 1L);
++  curl_easy_setopt(p->curl, CURLOPT_QUICK_EXIT, 1L);      /* closing does not wait for the thread that resolves a name */
++  curl_easy_setopt(p->curl, CURLOPT_WRITEFUNCTION, lcurl_write_default);
++  curl_easy_setopt(p->curl, CURLOPT_WRITEDATA, p);
++}
++
++/* In use: one of its callbacks is running. */
++static int lcurl_easy_busy(const lcurl_easy_t *p){ return p->busy || (p->multi && p->multi->busy); }
++
+ int lcurl_easy_create(lua_State *L, int error_mode){
+   lcurl_easy_t *p;
+   int i;
+@@ -105,9 +120,12 @@
+   p->hstswrite.cb_ref = p->hstswrite.ud_ref = LUA_NOREF;
+ #endif
+   p->rbuffer.ref      = LUA_NOREF;
++  p->busy             = 0;
++  p->curlu            = NULL;
+   for(i = 0; i < LCURL_LIST_COUNT; ++i){
+     p->lists[i] = LUA_NOREF;
+   }
++  lcurl_easy_defaults(p);
+ 
+   if(lua_type(L, 1) == LUA_TTABLE){
+     int ret = lcurl_utils_apply_options(L, 1, 2, 1, p->err_mode, LCURL_ERROR_EASY, LCURL_E_UNKNOWN_OPTION);
+@@ -138,6 +156,7 @@
+   }
+ 
+   p->post = NULL;
++  p->curlu = NULL;
+ #if LCURL_CURL_VER_GE(7,56,0)
+   p->mime = NULL;
+ #endif
+@@ -200,12 +219,18 @@
+   for(i = 0; i < LCURL_LIST_COUNT; ++i){
+     p->lists[i] = LUA_NOREF;
+   }
++  return 0;
+ }
+ 
+ static int lcurl_easy_cleanup(lua_State *L){
+   lcurl_easy_t *p = lcurl_geteasy(L);
+   lua_settop(L, 1);
+ 
++  if(p->curl && lcurl_easy_busy(p)){            /* XtouchPR: closed (or collected) inside a callback */
++    lcurl_moc_bury(L, 1, p);
++    return 0;
++  }
++
+   if(p->multi){
+     LCURL_UNUSED_VAR CURLMcode code = lcurl__multi_remove_handle(L, p->multi, p);
+ 
+@@ -244,12 +269,24 @@
+   int top = 1;
+   lua_settop(L, top);
+ 
+-  assert(p->rbuffer.ref == LUA_NOREF);
++  if(p->busy) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, CURLE_FAILED_INIT);
++  luaL_unref(L, LCURL_LUA_REGISTRY, p->rbuffer.ref);      /* left by a transfer that was cut off */
++  p->rbuffer.ref = LUA_NOREF;
++  if(p->post && !p->post->post){                /* the form was freed by the script */
++    curl_easy_setopt(p->curl, CURLOPT_HTTPPOST, NULL);
++    p->post = NULL;
++  }
++  if(p->curlu && !p->curlu->url){
++    curl_easy_setopt(p->curl, CURLOPT_CURLU, NULL);
++    p->curlu = NULL;
++  }
+ 
+   // store reference to current coroutine to callbacks
+   // User should not call `perform` if handle assign to multi
+   curL = p->L; lcurl__easy_assign_lua(L, p, L, 0);
++  p->busy = 1;
+   code = curl_easy_perform(p->curl);
++  p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+   if(curL != NULL)
+ #endif
+@@ -260,6 +297,9 @@
+     p->rbuffer.ref = LUA_NOREF;
+   }
+ 
++  lcurl_moc_reap(L);
++  lcurl_moc_check(L);                           /* XtouchPR: the user pressed Stop */
++
+   if(code == CURLE_OK){
+     lua_settop(L, 1);
+     return 1;
+@@ -310,7 +350,10 @@
+ 
+ static int lcurl_easy_reset(lua_State *L){
+   lcurl_easy_t *p = lcurl_geteasy(L);
++  if(lcurl_easy_busy(p)) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, CURLE_RECURSIVE_API_CALL);
++  if(p->multi) lcurl__multi_remove_handle(L, p->multi, p);      /* XtouchPR: libcurl does not reset a handle of a multi */
+   curl_easy_reset(p->curl);
++  lcurl_easy_defaults(p);
+   lua_settop(L, 1);
+ 
+   lcurl_easy_cleanup_storage(L, p);
+@@ -346,6 +389,29 @@
+ 
+ //{ set
+ 
++/* XtouchPR: what curl 7.85.0 with OpenSSL took and the present libcurl refuses. Returns 1 when nothing is left to set. */
++static int lcurl_easy_old_long(int opt, long *val){
++  switch(opt){
++    case CURLOPT_TIMEOUT_MS: case CURLOPT_CONNECTTIMEOUT_MS: case CURLOPT_ACCEPTTIMEOUT_MS: case CURLOPT_HAPPY_EYEBALLS_TIMEOUT_MS:
++      if(*val < 0) *val = INT_MAX;                      /* was read as unsigned: practically no limit */
++      return 0;
++    case CURLOPT_BUFFERSIZE: case CURLOPT_UPLOAD_BUFFERSIZE:
++      if(*val < 0) *val = 0;
++      return 0;
++    case CURLOPT_FOLLOWLOCATION: case CURLOPT_CONNECT_ONLY:      /* other numbers have got a meaning of their own */
++      *val = *val != 0;
++      return 0;
++    case CURLOPT_HTTPAUTH: case CURLOPT_PROXYAUTH:
++      *val &= ~(long)(CURLAUTH_AWS_SIGV4 | CURLAUTH_HTTPSIG);      /* AUTH_ANY; not in this build */
++      return 0;
++    case CURLOPT_GSSAPI_DELEGATION: case CURLOPT_NEW_DIRECTORY_PERMS: case CURLOPT_SSLENGINE_DEFAULT:
++      return 1;                                         /* had no effect there without GSSAPI, SSH and engines */
++    case CURLOPT_SSL_VERIFYSTATUS:
++      return !*val;                                     /* off is what it is; on: "not built in" */
++  }
++  return 0;
++}
++
+ static int lcurl_opt_set_long_(lua_State *L, int opt){
+   lcurl_easy_t *p = lcurl_geteasy(L);
+   long val; CURLcode code;
+@@ -368,7 +434,7 @@
+     val = luaL_checklong(L, 2);
+   }
+ 
+-  code = curl_easy_setopt(p->curl, opt, val);
++  code = lcurl_easy_old_long(opt, &val) ? CURLE_OK : curl_easy_setopt(p->curl, opt, val);
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+@@ -403,6 +469,7 @@
+ 
+   value = lua_tostring(L, 2);
+   code = curl_easy_setopt(p->curl, opt, value);
++  if(code == CURLE_NOT_BUILT_IN && (!value || opt == CURLOPT_KRBLEVEL || opt == CURLOPT_SSL_EC_CURVES)) code = CURLE_OK;      /* XtouchPR: nothing asked, or only a wish */
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+@@ -426,12 +493,6 @@
+ 
+   luaL_argcheck(L, list || lua_istable(L, 2) || lutil_is_null(L, 2), 2, "array expected");
+ 
+-  if(ref != LUA_NOREF){
+-    struct curl_slist *tmp = lcurl_storage_remove_slist(L, p->storage, ref);
+-    curl_slist_free_all(tmp);
+-    p->lists[list_no] = LUA_NOREF;
+-  }
+-
+   code = curl_easy_setopt(p->curl, opt, list);
+ 
+   if(code != CURLE_OK){
+@@ -439,6 +500,12 @@
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+ 
++  if(ref != LUA_NOREF){                         /* XtouchPR: after libcurl has let it go */
++    struct curl_slist *tmp = lcurl_storage_remove_slist(L, p->storage, ref);
++    curl_slist_free_all(tmp);
++    p->lists[list_no] = LUA_NOREF;
++  }
++
+   if (list) {
+     p->lists[list_no] = lcurl_storage_preserve_slist(L, p->storage, list);
+   }
+@@ -459,10 +526,10 @@
+   value = lua_tolstring(L, 2, &len);
+ 
+   blob.data = (void*)value;
+-  blob.len = len;
++  blob.len = value ? len : 0;
+   blob.flags = CURL_BLOB_COPY;
+ 
+-  code = curl_easy_setopt(p->curl, opt, value);
++  code = curl_easy_setopt(p->curl, opt, value ? &blob : NULL);      /* XtouchPR: was the text itself */
+ 
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+@@ -506,7 +573,7 @@
+   CURLcode code;
+   if(lua_isnumber(L, 3)){
+     size_t n = (size_t)lua_tonumber(L, 3);
+-    luaL_argcheck(L, len <= n, 3, "data length too big");
++    luaL_argcheck(L, n <= len, 3, "data length too big");      /* XtouchPR: was the other way round, which sent what lies behind the text */
+     len = n;
+   }
+   code = curl_easy_setopt(p->curl, CURLOPT_POSTFIELDS, val);
+@@ -621,6 +688,7 @@
+   }
+ 
+   lcurl_storage_preserve_iv(L, p->storage, CURLOPT_CURLU, 2);
++  p->curlu = url;
+ 
+   lua_settop(L, 1);
+   return 1;
+@@ -636,7 +704,7 @@
+   lcurl_easy_t *p = lcurl_geteasy(L);
+   CURLcode code;
+ 
+-  code = curl_easy_setopt(p->curl, opt, val);
++  code = lcurl_easy_old_long(opt, &val) ? CURLE_OK : curl_easy_setopt(p->curl, opt, val);
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+@@ -665,7 +733,7 @@
+   CURLcode code;
+ 
+   code = curl_easy_setopt(p->curl, opt, val);
+-  if(code != CURLE_OK){
++  if(code != CURLE_OK && code != CURLE_NOT_BUILT_IN){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+ 
+@@ -702,7 +770,7 @@
+   lcurl_easy_t *p = lcurl_geteasy(L);
+   CURLcode code;
+ 
+-  code = curl_easy_setopt(p->curl, opt, 0);
++  code = curl_easy_setopt(p->curl, opt, NULL);
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+@@ -789,11 +857,11 @@
+ static int lcurl_easy_unset_WRITEFUNCTION(lua_State *L){
+   lcurl_easy_t *p = lcurl_geteasy(L);
+ 
+-  CURLcode code = curl_easy_setopt(p->curl, CURLOPT_WRITEFUNCTION, NULL);
++  CURLcode code = curl_easy_setopt(p->curl, CURLOPT_WRITEFUNCTION, lcurl_write_default);
+   if(code != CURLE_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+-  curl_easy_setopt(p->curl, CURLOPT_WRITEDATA, NULL);
++  curl_easy_setopt(p->curl, CURLOPT_WRITEDATA, p);
+ 
+   luaL_unref(L, LCURL_LUA_REGISTRY, p->wr.cb_ref);
+   luaL_unref(L, LCURL_LUA_REGISTRY, p->wr.ud_ref);
+@@ -866,7 +934,7 @@
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_EASY, code);
+   }
+ 
+-  curl_easy_setopt(p->curl, CURLOPT_POSTFIELDSIZE, -1);
++  curl_easy_setopt(p->curl, CURLOPT_POSTFIELDSIZE, -1L);
+   lcurl_storage_remove_i(L, p->storage, CURLOPT_POSTFIELDS);
+ 
+   lua_settop(L, 1);
+@@ -1050,6 +1118,7 @@
+   }
+ 
+   lcurl_storage_remove_i(L, p->storage, CURLOPT_CURLU);
++  p->curlu = NULL;
+ 
+   lua_settop(L, 1);
+   return 1;
+@@ -1297,11 +1366,12 @@
+   char *ptr, size_t size, size_t nmemb
+ ){
+   size_t ret = size * nmemb;
+-  int    top = lua_gettop(L);
+-  int    n   = lcurl_util_push_cb(L, c);
++  int    top;
++  const char *data = ptr;
+ 
+-  lua_pushlstring(L, ptr, ret);
+-  if(lua_pcall(L, n, LUA_MULTRET, 0)){
++  if(!L || c->cb_ref == LUA_NOREF || lcurl_moc_is_buried(L, p)) return 0;
++  top = lua_gettop(L);
++  if(lcurl_moc_call(L, c, 1, &data, &ret, -1)){
+     assert(lua_gettop(L) >= top);
+     lua_pushlightuserdata(L, (void*)LCURL_ERROR_TAG);
+     lua_insert(L, top+1);
+@@ -1327,9 +1397,24 @@
+ 
+ //{ Writer
+ 
++static size_t lcurl_write_default(char *ptr, size_t size, size_t nmemb, void *arg){
++  lcurl_easy_t *p = arg;
++  const char *data = ptr;
++  size_t len = size * nmemb;
++  int top;
++  if(!p->L) return len;
++  top = lua_gettop(p->L);
++  if(lcurl_moc_call(p->L, NULL, 1, &data, &len, -1)){
++    lua_pushlightuserdata(p->L, (void*)LCURL_ERROR_TAG);
++    lua_insert(p->L, top + 1);
++    return 0;
++  }
++  lua_settop(p->L, top);
++  return len;
++}
++
+ static size_t lcurl_write_callback(char *ptr, size_t size, size_t nmemb, void *arg){
+   lcurl_easy_t *p = arg;
+-  assert(NULL != p->L);
+   return lcurl_write_callback_(p->L, p, &p->wr, ptr, size, nmemb);
+ }
+ 
+@@ -1354,6 +1439,7 @@
+   size_t ret = size * nitems;
+   int n, top = lua_gettop(L);
+ 
++  lua_checkstack(L, LUA_MINSTACK);
+   if(rbuffer->ref != LUA_NOREF){
+     lua_rawgeti(L, LCURL_LUA_REGISTRY, rbuffer->ref);
+     data = luaL_checklstring(L, -1, &data_size);
+@@ -1380,6 +1466,7 @@
+   // buffer is clean
+   assert(rbuffer->ref == LUA_NOREF);
+ 
++  if(rd->cb_ref == LUA_NOREF) return CURL_READFUNC_ABORT;
+   n = lcurl_util_push_cb(L, rd);
+   lua_pushinteger(L, ret);
+   if(lua_pcall(L, n, LUA_MULTRET, 0)){
+@@ -1415,14 +1502,16 @@
+     return CURL_READFUNC_ABORT;
+   }
+ 
++  lua_settop(L, top + 1);                       /* XtouchPR: luaL_ref below takes the last value */
+   data = lua_tolstring(L, top + 1, &data_size);
+   assert(data);
+   if(data_size > ret){
+     data_size = ret;
++    memcpy(buffer, data, data_size);
+     rbuffer->ref = luaL_ref(L, LCURL_LUA_REGISTRY);
+     rbuffer->off = data_size;
+   }
+-  memcpy(buffer, data, data_size);
++  else memcpy(buffer, data, data_size);
+ 
+   lua_settop(L, top);
+   return data_size;
+@@ -1433,13 +1522,13 @@
+   if(p->magic == LCURL_HPOST_STREAM_MAGIC){
+     return lcurl_hpost_read_callback(buffer, size, nitems, arg);
+   }
+-  assert(NULL != p->L);
++  if(!p->L || lcurl_moc_is_buried(p->L, p)) return CURL_READFUNC_ABORT;
+   return lcurl_read_callback(p->L, &p->rd, &p->rbuffer, buffer, size, nitems);
+ }
+ 
+ static size_t lcurl_hpost_read_callback(char *buffer, size_t size, size_t nitems, void *arg){
+   lcurl_hpost_stream_t *p = arg;
+-  assert(NULL != p->L);
++  if(!*p->L) return CURL_READFUNC_ABORT;
+   return lcurl_read_callback(*p->L, &p->rd, &p->rbuffer, buffer, size, nitems);
+ }
+ 
+@@ -1457,7 +1546,6 @@
+ 
+ static size_t lcurl_header_callback(char *ptr, size_t size, size_t nmemb, void *arg){
+   lcurl_easy_t *p = arg;
+-  assert(NULL != p->L);
+   return lcurl_write_callback_(p->L, p, &p->hd, ptr, size, nmemb);
+ }
+ 
+@@ -1480,7 +1568,8 @@
+   lua_State *L = p->L;
+   int n, top, ret = 0;
+ 
+-  assert(NULL != p->L);
++  if(!L) return 0;
++  if(p->pr.cb_ref == LUA_NOREF || lcurl_moc_is_buried(L, p)) return 1;
+ 
+   top = lua_gettop(L);
+   n   = lcurl_util_push_cb(L, &p->pr);
+@@ -1509,7 +1598,7 @@
+       #if LCURL_CURL_VER_GE(7,68,0)
+         if(ret != (size_t)CURL_PROGRESSFUNC_CONTINUE)
+       #endif
+-        if(ret == 0) ret = 1; else ret = 0;
++        { if(ret == 0) ret = 1; else ret = 0; }
+     }
+   }
+ 
+@@ -1553,10 +1642,11 @@
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+   int ret = CURL_SEEKFUNC_OK;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->seek);
++  int top, n;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->seek.cb_ref == LUA_NOREF) return CURL_SEEKFUNC_FAIL;
++  top = lua_gettop(L);
++  n   = lcurl_util_push_cb(L, &p->seek);
+ 
+        if (SEEK_SET == origin) lua_pushliteral(L, "set");
+   else if (SEEK_CUR == origin) lua_pushliteral(L, "cur");
+@@ -1601,17 +1691,14 @@
+ static int lcurl_debug_callback(CURL *handle, curl_infotype type, char *data, size_t size, void *arg){
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->debug);
+-
+-  assert(NULL != p->L);
+-  assert(handle == p->curl);
++  int top;
++  const char *text = data;
+ 
+-  lua_pushinteger(L, type);
+-  lua_pushlstring(L, data, size);
++  if(!L || p->debug.cb_ref == LUA_NOREF) return 0;      /* XtouchPR: libcurl also talks outside of transfers */
++  top = lua_gettop(L);
+ 
+   // just ignore all errors from Lua callback
+-  lua_pcall(L, n + 1, LUA_MULTRET, 0);
++  lcurl_moc_call(L, &p->debug, 1, &text, &size, type);
+   lua_settop(L, top);
+ 
+   return 0;
+@@ -1635,15 +1722,14 @@
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+   int ret = CURL_FNMATCHFUNC_NOMATCH;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->match);
+-
+-  assert(NULL != p->L);
++  int top;
++  const char *words[2];
+ 
+-  lua_pushstring(L, pattern);
+-  lua_pushstring(L, string);
++  if(!L || p->match.cb_ref == LUA_NOREF) return CURL_FNMATCHFUNC_FAIL;
++  top = lua_gettop(L);
++  words[0] = pattern; words[1] = string;
+ 
+-  if (lua_pcall(L, n+1, LUA_MULTRET, 0)) {
++  if (lcurl_moc_call(L, &p->match, 2, words, NULL, -1)) {
+     assert(lua_gettop(L) >= top);
+     lua_pushlightuserdata(L, (void*)LCURL_ERROR_TAG);
+     lua_insert(L, top + 1);
+@@ -1685,10 +1771,11 @@
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+   int ret = CURL_CHUNK_BGN_FUNC_OK;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->chunk_bgn);
++  int top, n;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->chunk_bgn.cb_ref == LUA_NOREF) return CURL_CHUNK_BGN_FUNC_OK;
++  top = lua_gettop(L);
++  n   = lcurl_util_push_cb(L, &p->chunk_bgn);
+ 
+   lua_newtable(L);
+   lua_pushstring (L, info->filename  ); lua_setfield(L, -2, "filename"   );
+@@ -1737,10 +1824,11 @@
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+   int ret = CURL_CHUNK_END_FUNC_OK;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->chunk_end);
++  int top, n;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->chunk_end.cb_ref == LUA_NOREF) return CURL_CHUNK_END_FUNC_OK;
++  top = lua_gettop(L);
++  n   = lcurl_util_push_cb(L, &p->chunk_end);
+ 
+   if (lua_pcall(L, n-1, LUA_MULTRET, 0)) {
+     assert(lua_gettop(L) >= top);
+@@ -1791,8 +1879,11 @@
+ static int lcurl_trailer_callback(struct curl_slist **list, void *arg) {
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+-  int top = lua_gettop(L);
+-  int n = lcurl_util_push_cb(L, &p->trailer);
++  int top, n;
++
++  if(!L || p->trailer.cb_ref == LUA_NOREF) return CURL_TRAILERFUNC_ABORT;
++  top = lua_gettop(L);
++  n   = lcurl_util_push_cb(L, &p->trailer);
+ 
+   if (lua_pcall(L, n - 1, LUA_MULTRET, 0)) {
+     assert(lua_gettop(L) >= top);
+@@ -2063,10 +2154,11 @@
+ ) {
+   lcurl_easy_t *p = arg;
+   lua_State *L = p->L;
+-  int top = lua_gettop(L);
+-  int n   = lcurl_util_push_cb(L, &p->ssh_key);
++  int top, n;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->ssh_key.cb_ref == LUA_NOREF) return CURLKHSTAT_REJECT;
++  top = lua_gettop(L);
++  n   = lcurl_util_push_cb(L, &p->ssh_key);
+ 
+   lcurl_ssh_key_push(L, knownkey);
+   lcurl_ssh_key_push(L, foundkey);
+--- a/src/lceasy.h
++++ b/src/lceasy.h
+@@ -71,6 +71,9 @@
+ 
+   lcurl_multi_t *multi;
+ 
++  int busy;                                     /* XtouchPR: perform() is running */
++  struct lcurl_url_tag *curlu;                  /* set with setopt_curlu */
++
+ #if LCURL_CURL_VER_GE(7,56,0)
+   lcurl_mime_t *mime;
+ #endif
+--- a/src/lcerror.c
++++ b/src/lcerror.c
+@@ -268,7 +268,8 @@
+ int lcurl_error_new(lua_State *L){
+   int tp, no = luaL_checkint(L, 2);
+   if (lua_isnumber(L, 1)){
+-    tp = luaL_checkint(L, 2);
++    tp = luaL_checkint(L, 1);                   /* XtouchPR: was 2 */
++    luaL_argcheck(L, tp >= LCURL_ERROR_EASY && tp <= LCURL_ERROR_URL, 1, "unknown category");
+   }
+   else{
+     tp = luaL_checkoption(L, 1, NULL, ERROR_CATEGORIES_NAME);
+--- a/src/lchttppost.c
++++ b/src/lchttppost.c
+@@ -92,6 +92,7 @@
+   if(!ptr->next){
+     lcurl_hpost_stream_free(L, ptr);
+     p->stream = 0;
++    return;
+   }
+ 
+   while(ptr->next->next) ptr = ptr->next;
+--- a/src/lcmulti.c
++++ b/src/lcmulti.c
+@@ -24,11 +24,13 @@
+ #include "lcerror.h"
+ #include "lcutils.h"
+ #include "lchttppost.h"
++#include "lcmoc.h"
++#include <limits.h>
+ 
+ #define LCURL_MULTI_NAME LCURL_PREFIX" Multi"
+ static const char *LCURL_MULTI = LCURL_MULTI_NAME;
+ 
+-#if defined(DEBUG) || defined(_DEBUG)
++#if 0 /* XtouchPR: not in a Debug build of Xcode, which defines DEBUG */
+ static void lcurl__multi_validate_sate(lua_State *L, lcurl_multi_t *p){
+   int top = lua_gettop(L);
+ 
+@@ -51,10 +53,21 @@
+   assert(lua_gettop(L) == top);
+ }
+ #else
+-#  define lcurl__multi_validate_sate(L, p) (void*)(0)
++#  define lcurl__multi_validate_sate(L, p) (void)(0)
+ #endif
+ 
++/* keep[curl] = the value at i, 0: nothing */
++static void lcurl_multi_keep(lua_State *L, lcurl_multi_t *p, CURL *curl, int i){
++  if(p->keep_ref == LUA_NOREF) return;
++  if(i) lua_pushvalue(L, i); else lua_pushnil(L);
++  lua_rawgeti(L, LCURL_LUA_REGISTRY, p->keep_ref);
++  lua_insert(L, -2);
++  lua_rawsetp(L, -2, curl);
++  lua_pop(L, 1);
++}
++
+ void lcurl__multi_assign_lua(lua_State *L, lcurl_multi_t *p, lua_State *value, int assign_easy){
++  if(p->h_ref == LUA_NOREF) return;             /* XtouchPR: closed */
+   lcurl__multi_validate_sate(L, p);
+ 
+   if((assign_easy)&&(p->L != value)){
+@@ -83,8 +96,12 @@
+   p->err_mode = error_mode;
+   if(!p->curl) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, CURLM_INTERNAL_ERROR);
+   p->L = NULL;
++  p->busy = 0;
++  curl_multi_setopt(p->curl, CURLMOPT_QUICK_EXIT, 1L);
+   lcurl_util_new_weak_table(L, "v");
+   p->h_ref = luaL_ref(L, LCURL_LUA_REGISTRY);
++  lua_newtable(L);
++  p->keep_ref = luaL_ref(L, LCURL_LUA_REGISTRY);
+   p->tm.cb_ref = p->tm.ud_ref = LUA_NOREF;
+   p->sc.cb_ref = p->sc.ud_ref = LUA_NOREF;
+ 
+@@ -111,8 +128,18 @@
+ 
+ static int lcurl_multi_cleanup(lua_State *L){
+   lcurl_multi_t *p = lcurl_getmulti(L);
++  if(p->curl && p->busy){                       /* XtouchPR: closed inside a callback */
++    lcurl_moc_bury(L, 1, p);
++    return 0;
++  }
+   if(p->curl){
++    curl_multi_setopt(p->curl, CURLMOPT_SOCKETFUNCTION, NULL);
++    curl_multi_setopt(p->curl, CURLMOPT_TIMERFUNCTION, NULL);
++    lcurl__multi_assign_lua(L, p, L, 1);
++    p->busy = 1;
+     curl_multi_cleanup(p->curl);
++    p->busy = 0;
++    lcurl__multi_assign_lua(L, p, NULL, 1);
+     p->curl = NULL;
+   }
+ 
+@@ -127,6 +154,8 @@
+     lua_pop(L, 1);
+     luaL_unref(L, LCURL_LUA_REGISTRY, p->h_ref);
+     p->h_ref = LUA_NOREF;
++    luaL_unref(L, LCURL_LUA_REGISTRY, p->keep_ref);
++    p->keep_ref = LUA_NOREF;
+   }
+ 
+   luaL_unref(L, LCURL_LUA_REGISTRY, p->tm.cb_ref);
+@@ -149,6 +178,8 @@
+   CURLMcode code;
+   lua_State *curL;
+ 
++  if(!p->curl) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, CURLM_BAD_HANDLE);
++  if(p->busy) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, CURLM_RECURSIVE_API_CALL);
+   if(e->multi){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, 
+ #if LCURL_CURL_VER_GE(7,32,1)
+@@ -171,6 +202,7 @@
+   lua_rawgeti(L, LCURL_LUA_REGISTRY, p->h_ref);
+   lua_pushvalue(L, 2);
+   lua_rawsetp(L, -2, e->curl);
++  lcurl_multi_keep(L, p, e->curl, 2);
+   lua_settop(L, 1);
+ 
+   // all `esay` handles have to have same L
+@@ -179,7 +211,9 @@
+   e->multi = p;
+ 
+   curL = p->L; lcurl__multi_assign_lua(L, p, L, 1);
++  p->busy = 1;
+   code = curl_multi_add_handle(p->curl, e->curl);
++  p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+   if(curL != NULL)
+ #endif
+@@ -190,6 +224,7 @@
+     lua_rawgeti(L, LCURL_LUA_REGISTRY, p->h_ref);
+     lua_pushnil(L);
+     lua_rawsetp(L, -2, e->curl);
++    lcurl_multi_keep(L, p, e->curl, 0);
+     e->multi = NULL;
+ 
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, code);
+@@ -219,15 +254,23 @@
+     // tested on 7.37.1
+     return CURLM_OK;
+   }
++  if(!p->curl){                                 /* XtouchPR: the multi was collected or closed first */
++    e->multi = NULL;
++    return CURLM_OK;
++  }
++  if(p->busy) return CURLM_RECURSIVE_API_CALL;
+ 
+   curL = p->L; lcurl__multi_assign_lua(L, p, L, 1);
++  p->busy = 1;
+   code = curl_multi_remove_handle(p->curl, e->curl);
++  p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+   if(curL != NULL)
+ #endif
+   lcurl__multi_assign_lua(L, p, curL, 1);
+ 
+   if(code == CURLM_OK){
++    lcurl_multi_keep(L, p, e->curl, 0);
+     e->multi = NULL;
+     lua_rawgeti(L, LCURL_LUA_REGISTRY, p->h_ref);
+     lua_pushnil(L);
+@@ -243,13 +286,18 @@
+   int running_handles = 0;
+   CURLMcode code;
+   lua_State *curL;
++  if(p->busy) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, CURLM_RECURSIVE_API_CALL);
+ 
+   curL = p->L; lcurl__multi_assign_lua(L, p, L, 1);
++  p->busy = 1;
+   while((code = curl_multi_perform(p->curl, &running_handles)) == CURLM_CALL_MULTI_PERFORM);
++  p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+   if(curL != NULL)
+ #endif
+   lcurl__multi_assign_lua(L, p, curL, 1);
++  lcurl_moc_reap(L);
++  lcurl_moc_check(L);
+ 
+   if(code != CURLM_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, code);
+@@ -262,7 +310,7 @@
+   lcurl_multi_t *p = lcurl_getmulti(L);
+   int msgs_in_queue = 0;
+   CURLMsg *msg = curl_multi_info_read(p->curl, &msgs_in_queue);
+-  int remove = lua_toboolean(L, 2);
++  int remove = lua_toboolean(L, 2) && !p->busy;
+ 
+   lcurl_easy_t *e;
+   if(!msg){
+@@ -274,13 +322,16 @@
+     lua_rawgeti(L, LCURL_LUA_REGISTRY, p->h_ref);
+     lua_rawgetp(L, -1, msg->easy_handle);
+     e = lcurl_geteasy_at(L, -1);
++    lcurl_multi_keep(L, p, e->curl, 0);
+     if(remove){
+       //! @fixme We ignore any errors
+       CURLMcode code;
+       lua_State *curL;
+ 
+       curL = p->L; lcurl__multi_assign_lua(L, p, L, 1);
++      p->busy = 1;
+       code = curl_multi_remove_handle(p->curl, e->curl);
++      p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+       if(curL != NULL)
+ #endif
+@@ -330,7 +381,8 @@
+ 
+ #if LCURL_CURL_VER_GE(7,28,0)
+   //! @todo supports extra_fds
+-  code = curl_multi_wait(p->curl, 0, 0, ms, &maxfd);
++  code = curl_multi_wait(p->curl, 0, 0, ms > INT_MAX ? INT_MAX : (int)ms, &maxfd);
++  lcurl_moc_check(L);                           /* XtouchPR */
+   if(code != CURLM_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, code);
+   }
+@@ -383,16 +435,21 @@
+   curl_socket_t s  = lcurl_opt_os_socket(L, 2, CURL_SOCKET_TIMEOUT);
+   CURLMcode code; int n, mask;
+   lua_State *curL;
++  if(p->busy) return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, CURLM_RECURSIVE_API_CALL);
+ 
+   if(s == CURL_SOCKET_TIMEOUT) mask = lutil_optint64(L, 3, 0);
+   else mask = lutil_checkint64(L, 3);
+ 
+   curL = p->L; lcurl__multi_assign_lua(L, p, L, 1);
++  p->busy = 1;
+   code = curl_multi_socket_action(p->curl, s, mask, &n);
++  p->busy = 0;
+ #ifndef LCURL_RESET_NULL_LUA
+   if(curL != NULL)
+ #endif
+   lcurl__multi_assign_lua(L, p, curL, 1);
++  lcurl_moc_reap(L);
++  lcurl_moc_check(L);
+ 
+   if(code != CURLM_OK){
+     return lcurl_fail_ex(L, p->err_mode, LCURL_ERROR_MULTI, code);
+@@ -434,7 +491,7 @@
+   }
+ 
+   if(n == 0){
+-    code = curl_multi_setopt(p->curl, opt, 0);
++    code = curl_multi_setopt(p->curl, opt, NULL);
+   }
+   else{
+     int i;
+@@ -488,8 +545,8 @@
+ {
+   lcurl_set_callback(L, c, 2, method);
+ 
+-  curl_multi_setopt(p->curl, OPT_CB, (c->cb_ref == LUA_NOREF)?0:func);
+-  curl_multi_setopt(p->curl, OPT_UD, (c->cb_ref == LUA_NOREF)?0:p);
++  curl_multi_setopt(p->curl, OPT_CB, (c->cb_ref == LUA_NOREF)?NULL:func);
++  curl_multi_setopt(p->curl, OPT_UD, (c->cb_ref == LUA_NOREF)?NULL:(void*)p);
+ 
+   return 1;
+ }
+@@ -501,7 +558,7 @@
+   lua_State *L = p->L;
+   int n, top, ret = 0;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->tm.cb_ref == LUA_NOREF) return 0;
+ 
+   top = lua_gettop(L);
+   n   = lcurl_util_push_cb(L, &p->tm);
+@@ -545,17 +602,19 @@
+ static int lcurl_multi_socket_callback(CURL *easy, curl_socket_t s, int what, void *arg, void *socketp){
+   lcurl_multi_t *p = arg;
+   lua_State *L = p->L;
+-  lcurl_easy_t *e;
+   int n, top;
+ 
+-  assert(NULL != p->L);
++  if(!L || p->sc.cb_ref == LUA_NOREF) return 0;
+ 
+   top = lua_gettop(L);
+   n = lcurl_util_push_cb(L, &p->sc);
+ 
+   lua_rawgeti(L, LCURL_LUA_REGISTRY, p->h_ref);
+   lua_rawgetp(L, -1, easy);
+-  e = lcurl_geteasy_at(L, -1);
++  if(lua_isnil(L, -1)){                         /* XtouchPR: already collected; an error here would jump through libcurl */
++    lua_settop(L, top);
++    return 0;
++  }
+   lua_remove(L, -2);
+   lcurl_push_os_socket(L, s);
+   lua_pushinteger(L, what);
+--- a/src/lcmulti.h
++++ b/src/lcmulti.h
+@@ -18,7 +18,9 @@
+   CURLM *curl;
+   lua_State *L;
+   int err_mode;
++  int busy;                                     /* XtouchPR: a call into libcurl is running */
+   int h_ref;
++  int keep_ref;                                 /* XtouchPR: strong references to the handles that are not done, so that a handle the script keeps nowhere is not collected */
+   lcurl_callback_t tm;
+   lcurl_callback_t sc;
+ }lcurl_multi_t;
+--- a/src/lcopteasy.h
++++ b/src/lcopteasy.h
+@@ -179,7 +179,7 @@
+ OPT_ENTRY( ftpport,                 FTPPORT,                 STR, LCURL_STORE_STRING, LCURL_DEFAULT_VALUE )
+ OPT_ENTRY( quote,                   QUOTE,                   LST, 0,                  LCURL_DEFAULT_VALUE )
+ OPT_ENTRY( postquote,               POSTQUOTE,               LST, 0,                  LCURL_DEFAULT_VALUE )
+-OPT_ENTRY( prequote,                PREQUOTE,                STR, LCURL_STORE_STRING, LCURL_DEFAULT_VALUE )
++OPT_ENTRY( prequote,                PREQUOTE,                LST, 0,                  LCURL_DEFAULT_VALUE ) /* XtouchPR: was STR: a text taken for a list */
+ OPT_ENTRY( dirlistonly,             DIRLISTONLY,             LNG, 0,                  LCURL_DEFAULT_VALUE )
+ OPT_ENTRY( append,                  APPEND,                  LNG, 0,                  LCURL_DEFAULT_VALUE )
+ OPT_ENTRY( ftp_use_eprt,            FTP_USE_EPRT,            LNG, 0,                  LCURL_DEFAULT_VALUE )/*! @check doc says nothing */
+--- a/src/lcshare.c
++++ b/src/lcshare.c
+@@ -52,8 +52,8 @@
+ static int lcurl_share_cleanup(lua_State *L){
+   lcurl_share_t *p = lcurl_getshare(L);
+   if(p->curl){
+-    curl_share_cleanup(p->curl);
+-    p->curl = NULL;
++    if(curl_share_cleanup(p->curl) != CURLSHE_IN_USE)      /* XtouchPR: in use: freed when it is collected, after its handles */
++      p->curl = NULL;
+   }
+ 
+   return 0;
+--- a/src/lcurl.c
++++ b/src/lcurl.c
+@@ -413,7 +413,10 @@
+ 
+ static const lcurl_const_t lcurl_flags[] = {
+ 
+-#define FLG_ENTRY(N) { #N, CURL##N },
++/* XtouchPR: "all but …" as with curl 7.85.0, whose masks were signed and knew fewer kinds of authentication */
++#define LCURL_MASK(v) ((unsigned long)(v) == CURLAUTH_ANY ? -17 : (unsigned long)(v) == CURLAUTH_ANYSAFE ? -18 : \
++                       (unsigned long)(v) == 0xFFFFFFFFUL ? -1 : (long)(v))
++#define FLG_ENTRY(N) { #N, LCURL_MASK(CURL##N) },
+ #include "lcflags.h"
+ #undef FLG_ENTRY
+ 
+--- a/src/lcurl.h
++++ b/src/lcurl.h
+@@ -21,6 +21,9 @@
+ 
+ #define LCURL_PREFIX "LcURL"
+ 
++/* XtouchPR: no handle keeps the state of a finished coroutine. Callbacks look for NULL. */
++#define LCURL_RESET_NULL_LUA 1
++
+ #define LCURL_LUA_REGISTRY lua_upvalueindex(1)
+ 
+ #define LCURL_USERVALUES lua_upvalueindex(2)
+--- a/src/lcutils.c
++++ b/src/lcutils.c
+@@ -127,8 +127,16 @@
+   assert(lua_type(L, t) == LUA_TTABLE);
+ 
+   for(i = 1; i <= n; ++i){
++    const char *s;
++    struct curl_slist *more;
+     lua_rawgeti(L, t, i);
+-    list = curl_slist_append(list, lua_tostring(L, -1));
++    s = lua_tostring(L, -1);
++    more = s ? curl_slist_append(list, s) : NULL;
++    if(!more){                                  /* XtouchPR: not a text, or no memory */
++      curl_slist_free_all(list);
++      luaL_error(L, "bad element #%d of the list (%s)", i, s ? "not enough memory" : "string expected");
++    }
++    list = more;
+     lua_pop(L, 1);
+   }
+   return list;
+@@ -215,6 +223,11 @@
+ 
+   if(lua_isuserdata(L, i) || lua_istable(L, i)){ // object
+     lua_getfield(L, i, method);
++    if(!lua_isfunction(L, -1) && luaL_getmetafield(L, i, "__call") != LUA_TNIL){      /* XtouchPR: print of the engine is a table that can be called */
++      lua_settop(L, i);
++      c->cb_ref = luaL_ref(L, LCURL_LUA_REGISTRY);
++      return 1;
++    }
+ 
+     luaL_argcheck(L, lua_isfunction(L, -1), 2, "method not found in object");
+ 
+@@ -231,6 +244,7 @@
+ 
+ int lcurl_util_push_cb(lua_State *L, lcurl_callback_t *c){
+   assert(c->cb_ref != LUA_NOREF);
++  lua_checkstack(L, LUA_MINSTACK);
+   lua_rawgeti(L, LCURL_LUA_REGISTRY, c->cb_ref);
+   if(c->ud_ref != LUA_NOREF){
+     lua_rawgeti(L, LCURL_LUA_REGISTRY, c->ud_ref);

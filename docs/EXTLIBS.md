@@ -12,17 +12,17 @@ Tất cả nạp bằng `require` từ `package.preload`, chỉ chạy khi scrip
 | `iconv` | XONG (lua-iconv 7.1.0 nguyên bản) | `iconv.list` (bản gốc cũng chỉ có khi dịch với `HAS_ICONVLIST`) |
 | `socket`, `socket.core/url/headers/tp/http/smtp/ftp`, `mime`, `ltn12` | XONG, có công tắc | `https` qua LuaSocket (cần LuaSec), `socket.unix`, `socket.serial`, `mbox` |
 | `openssl` | MỘT PHẦN: cipher, digest, hmac, bn, pkey, rsa, x509 (đọc, kiểm) | mục 3.4 |
-| `lcurl`, `curl`, `cURL` và bản `.safe` | MỘT PHẦN (easy + form) | mục 3.5 |
+| `lcurl`, `curl`, `cURL` và bản `.safe` | XONG (Lua-cURLv3 0.3.13 trên libcurl) | SFTP/SCP, SMB, NTLM: mục 3.5 |
 | `unix` | MỘT PHẦN (tệp, quyền, tiến trình của mình, thời gian) | mục 3.6 |
 
 ## 2. Cách ghép
 
 - `Lua/extlibs/extlibs.c` (tự viết): đăng ký module, cổng socket, băm theo luồng, chế độ AES, hàm `unix`. Engine cho mượn phần của nó qua `MocExtHost`
   (`extlibs.h`), nên `iOS/AutoBridge.c` chỉ thêm một khối ~10 dòng, một lời gọi đăng ký và một lời gọi dọn.
-- `Lua/extlibs/{openssl,lcurl,unix}.lua` (tự viết) và 9 tệp Lua nguyên bản của LuaSocket được nhúng bằng `tests/gen_lua_pack.py` (hai lệnh sinh lại nằm trong
+- `Lua/extlibs/{openssl,unix}.lua` (tự viết) và 9 tệp Lua nguyên bản của LuaSocket được nhúng bằng `tests/gen_lua_pack.py` (hai lệnh sinh lại nằm trong
   `tests/run-automation.sh`, mục 3y1b; regression sinh lại rồi `cmp`).
 - Ký hiệu weak: bản dựng/test không liên kết SQLite, iconv hay LuaSocket vẫn liên kết được; `require` khi đó báo "bản dựng này không có …".
-- Kết thúc lần chạy: `moc_extlibs_end()` gỡ móc Dừng của LuaSocket/lsqlite3, trả umask và `sqlite3_temp_directory`. Thư mục làm việc do engine trả như trước.
+- Kết thúc lần chạy: `moc_extlibs_end()` gỡ móc Dừng của LuaSocket/lsqlite3/libcurl, trả umask và `sqlite3_temp_directory`. Thư mục làm việc do engine trả như trước.
 - Phiên gỡ lỗi: mã `=ext/…` là hộp đen như mã nội bộ khác.
 - Sửa kèm: lỗi không bắt là đối tượng có `__tostring` (vd. lỗi lcurl) nay hiện nội dung thay cho "lỗi không rõ".
 
@@ -90,30 +90,18 @@ Chưa có, ném `openssl.<x>: chưa hỗ trợ trong XtouchPR`: `asn1 bio cms dh
 `cipher.fetch`, `digest.fetch/signInit/verifyInit`, `ctx:data/sign*/verify*`, `rand_load/rand_write`, `lhash_*`. Thuật toán khác (des, rc4, sm4, chacha20, ccm, xts, cfb8…) không có.
 Đối tượng là bảng Lua (`type()` = `"table"`), `info().flags` chỉ là số chế độ. Phiên bản lua-openssl đi kèm XXTouch không rõ: **UNVERIFIED**.
 
-### 3.5 lcurl
-`require` tên nào cũng được: `lcurl`, `curl`, `cURL` ném đối tượng lỗi; thêm `.safe` thì trả `nil, lỗi`.
+### 3.5 lcurl, curl, cURL
+Lua-cURLv3 0.3.13 (đúng phiên bản của bản gốc) trên libcurl 8.24.0 với mbedTLS 3.6.8 và zlib của iOS: `third_party/lua-curl`, `third_party/curl`, thư viện tĩnh `MocCurl` trong `project.yml`.
+`lcurl`, `curl`, `cURL` ném đối tượng lỗi; thêm `.safe` thì trả `nil, lỗi`. Có thêm `cURL.utils`, `cURL.impl.cURL`. Đủ hàm và hằng của bản gốc: `easy`, `multi`, `share`, `form`, `mime`, `url`, `error`, `version_info`…
+Tài liệu: https://github.com/Lua-cURL/Lua-cURLv3 (README, `doc/`) và trang `curl_easy_setopt` của curl.
 
-| Hàm | Ghi chú |
-|---|---|
-| `curl.easy([bảng])`, `e:setopt(OPT, v)`, `e:setopt{…}`, `e:setopt_<tên>(v)`, `e:unsetopt…`, `e:reset()`, `e:close()` | trả `e` để nối tiếp |
-| `e:perform([bảng])` | trả `e`; tác vụ khác vẫn chạy trong lúc chờ |
-| `e:getinfo(INFO_…)`, `e:getinfo_<tên>()` | response_code, http_code, content_type, total_time, size_/speed_ download/upload, content_length_download và dạng `_t` |
-| `e:escape(s)`, `e:unescape(s)` | |
-| `curl.form([mô_tả])`, `:add_content`, `:add_buffer`, `:add_file`, `:add_stream`, `:add`, `:get`, `:free` | cho `OPT_HTTPPOST` |
-| `curl.error(loại, số)`; lỗi có `:no() :name() :msg() :category()` | so sánh bằng `==` theo loại + số |
-
-Tuỳ chọn: `URL CONNECTTIMEOUT[_MS] TIMEOUT[_MS] USERAGENT REFERER COOKIE HTTPHEADER CUSTOMREQUEST POST POSTFIELDS POSTFIELDSIZE HTTPPOST UPLOAD/PUT READFUNCTION INFILESIZE
-NOBODY HTTPGET WRITEFUNCTION HEADERFUNCTION PROGRESSFUNCTION NOPROGRESS HEADER FAILONERROR USERPWD USERNAME PASSWORD RANGE ACCEPT_ENCODING`.
-Chỉ nhận giá trị đúng với điều iOS luôn làm, giá trị khác -> lỗi 48: `FOLLOWLOCATION` (chỉ bật), `SSL_VERIFYPEER/HOST` (chỉ bật), `VERBOSE` (chỉ tắt), `HTTPAUTH` (chỉ BASIC), `NOSIGNAL`.
-Mọi tuỳ chọn khác (proxy, cookiejar, maxredirs, chứng chỉ…): lỗi `E_UNKNOWN_OPTION` nêu tên. `multi`, `share`, `url`, `mime`, `pause`: ném lỗi chưa hỗ trợ.
-Khác libcurl:
-- iOS **luôn** đi theo chuyển hướng, kể cả khi không đặt `FOLLOWLOCATION`; không biết URL cuối nên `effective_url` báo lỗi.
-- Kho cookie là kho chung của ứng dụng. Thân phản hồi (tối đa 64 MiB) về đủ rồi mới gọi `WRITEFUNCTION`, từng khúc 16 KiB.
-- `HEADERFUNCTION` nhận dòng trạng thái dựng lại (`HTTP/1.1 <mã>`) và header xếp theo tên; phiên bản HTTP và thứ tự thật không có.
-- `CONNECTTIMEOUT` tính tới lúc máy chủ bắt đầu nhận thân hoặc trả lời.
-- Mã lỗi suy từ mã NSURLError (nay có trong thông báo, dạng `[-1004]`); không nhận ra thì 56.
-- `http://` tới máy ngoài mạng nội bộ còn phụ thuộc App Transport Security của ứng dụng, như `http.get`.
-- `ftp://`: chỉ tải về (và liệt kê thư mục khi URL kết thúc bằng `/`), tối đa 32 MiB.
+- Giao thức: HTTP(S), FTP(S), FILE, SMTP(S), IMAP(S), POP3(S), RTSP, TELNET, TFTP, MQTT, DICT, GOPHER(S). **Không có**: SFTP/SCP (cần libssh2), SMB và xác thực NTLM (libcurl đã bỏ hẳn từ 8.23/8.24), HTTP/2 (bản gốc cũng không có).
+- Chứng chỉ: script không đặt gì thì kho tin cậy của iOS quyết định (bản gốc không có kho nên từ chối mọi máy chủ); chứng chỉ xấu báo `PEER_FAILED_VERIFICATION` như bản gốc. `ssl_verifypeer = false`, `ssl_verifyhost`, `cainfo`,
+  `sslcert`… như curl. TLS 1.2 và 1.3; không có TLS 1.0/1.1 (mbedTLS 3).
+- Tệp (`cookiejar`, `cainfo`, `filedata`, `file://`…) đi qua ánh xạ đường dẫn `1ferver` và root helper như các hàm tệp khác.
+- `perform` và `multi:wait` chặn script (tác vụ khác không chạy trong lúc đó, như bản gốc); bấm Dừng thì kết thúc trong khoảng 0,1 giây, kể cả khi đang phân giải tên, đang nối hay đang bắt tay TLS.
+- Không đặt `writefunction` thì nội dung in ra bằng `io.write`.
+- Đã so 354 trường hợp với curl 7.85.0 + OpenSSL dựng trên máy tính (`tests/compat_net/lcurl.lua`, `lcurl.expected`) và 141 kết quả với bản gốc trên máy. Còn khác: xem `docs/ORIGINAL-COMPARISON.md`.
 
 ### 3.6 unix
 Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong -> `false, thông báo, errno`.
@@ -138,10 +126,13 @@ Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong 
 | lsqlite3 0.9.6 (MIT) | http://lua.sqlite.org/home/zip/lsqlite3_v096.zip?uuid=v0.9.6 | `ecc6e7636a54f021bca5b4a01b35af06fd7a6fc8b21c4b3eccd4fdb5dd32ad82` |
 | lua-iconv 7.1.0, commit a94fdb1 (MIT) | https://github.com/lunarmodules/lua-iconv | `4923d38a4e3ba54138df59649f80a91aa9d9740c5b861b1451b4652332441879` |
 | LuaSocket 3.1.0 (MIT) | https://github.com/lunarmodules/luasocket/archive/refs/tags/v3.1.0.tar.gz | `bf033aeb9e62bcaa8d007df68c119c966418e8c9ef7e4f2d7e96bddeca9cca6e` |
+| curl 8.24.0 (curl) | https://curl.se/download/curl-8.24.0.tar.xz | `fc2186817a3966cc99567da5d7284bcd5ed0538d654a634f666ebeeeebe4b174` |
+| Lua-cURLv3 0.3.13 (MIT) | https://github.com/Lua-cURL/Lua-cURLv3 | `aba40511a7cac4422c0238d1db42b2124ea5a727b0745f7f434f3dc119cbb2db` |
 
 Bản vá: `third_party/lsqlite3/moc.patch` (gỡ ra đúng bản gốc, regression kiểm), `usocket.c`/`timeout.c`/`inet.c` của LuaSocket (+ `moc_resolve.c` tự viết). `luaiconv.c`, `mime.c` và các tệp Lua: nguyên bản.
-Giao diện tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl và Lua-cURL/Lua-cURLv3, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
-chữ ký hàm trong mã nguồn (cả ba dự án đều giấy phép MIT). Không chép mã. Số hằng lấy từ `curl.h` và `evp.h`/`obj_mac.h` công khai.
+Bản vá của curl và Lua-cURLv3: `xtouchpr.patch` trong thư mục của chúng.
+Giao diện của `openssl`, `unix` tra ở: tài liệu + README + thư mục test của zhaozg/lua-openssl, README + `doc/lunix.tex` của wahern/lunix; khi tài liệu mâu thuẫn thì xem thêm
+chữ ký hàm trong mã nguồn (cả hai dự án đều giấy phép MIT). Không chép mã. Số hằng lấy từ `evp.h`/`obj_mac.h` công khai.
 
 ## 5. Kiểm thử
 

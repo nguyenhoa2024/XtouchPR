@@ -442,8 +442,7 @@ python3 -I tests/gen_lua_pack.py MOC_LUASOCKET_LUA "LuaSocket 3.1.0, third_party
   mime=third_party/luasocket/lua/mime.lua socket.url=third_party/luasocket/lua/url.lua socket.headers=third_party/luasocket/lua/headers.lua socket.tp=third_party/luasocket/lua/tp.lua \
   socket.http=third_party/luasocket/lua/http.lua socket.smtp=third_party/luasocket/lua/smtp.lua socket.ftp=third_party/luasocket/lua/ftp.lua | cmp -s - Lua/extlibs/luasocket_embed.c \
   || { echo "FAIL: Lua/extlibs/luasocket_embed.c không khớp third_party/luasocket/lua — sinh lại bằng tests/gen_lua_pack.py"; exit 1; }
-python3 -I tests/gen_lua_pack.py MOC_EXTLIBS_LUA "tự viết, Lua/extlibs" openssl=Lua/extlibs/openssl.lua lcurl=Lua/extlibs/lcurl.lua lcurl.safe=Lua/extlibs/lcurl.lua curl=Lua/extlibs/lcurl.lua \
-  curl.safe=Lua/extlibs/lcurl.lua cURL=Lua/extlibs/lcurl.lua cURL.safe=Lua/extlibs/lcurl.lua unix=Lua/extlibs/unix.lua | cmp -s - Lua/extlibs/extlibs_embed.c \
+python3 -I tests/gen_lua_pack.py MOC_EXTLIBS_LUA "tự viết, Lua/extlibs" openssl=Lua/extlibs/openssl.lua unix=Lua/extlibs/unix.lua | cmp -s - Lua/extlibs/extlibs_embed.c \
   || { echo "FAIL: Lua/extlibs/extlibs_embed.c không khớp Lua/extlibs/*.lua — sinh lại bằng tests/gen_lua_pack.py"; exit 1; }
 sha() { python3 -I -c 'import hashlib,sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())'; }
 [ "$(patch -R -s -o - third_party/lsqlite3/lsqlite3.c third_party/lsqlite3/moc.patch | sha)" = a3de0d56dcdd7df85e334174cd46e70451f996bc843e735ab1d8a8e8804f9486 ] \
@@ -456,8 +455,9 @@ if [ ${#SQLITE_CC[@]} -gt 0 ]; then
   cc "${EXTW[@]}" -I Lua -c third_party/lua-iconv/luaiconv.c -o "$dir/luaiconv.o"
   cc "${EXTW[@]}" -I Lua -c Lua/extlibs/extlibs.c -o "$dir/extlibs.o"
   EXTICONV=(); [ "$(uname)" = Darwin ] && EXTICONV=(-liconv)
-  cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" \
-    "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lcrypto -lm -lpthread -ldl -o "$dir/extlibs"
+  bash tests/curl/build.sh "$dir/curl"                                 # libcurl, Lua-cURLv3, mbedTLS
+  cc -std=c11 -O1 -I Lua -I iOS tests/extlibs.c iOS/AutoBridge.c iOS/FtpBackend.c tests/hoststub.c "${LUA[@]}" "$dir"/luasocket/*.o "$dir/lsqlite3.o" "$dir/luaiconv.o" "$dir"/curl/*.o \
+    "${SQLITE_CC[@]}" ${EXTICONV[@]+"${EXTICONV[@]}"} -lcrypto -lz -lm -lpthread -ldl -o "$dir/extlibs"
   mkdir -p "$dir/ext"
   python3 -I tests/extlibs_diff.py > "$dir/doi-chieu.lua"               # 300 ca ngẫu nhiên, kết quả do Python/openssl tính
   "$dir/extlibs" "$dir/ext" tests/extlibs/*.lua "$dir/doi-chieu.lua" > "$dir/extlibs.log" || { cat "$dir/extlibs.log"; exit 1; }
