@@ -10,7 +10,7 @@ eq(file.read(dir .. 'co/quan_trong.txt'), 'x') eq(lfs.rmdir(dir .. 'co/sub'), tr
 -- unreadable subfolder: copy, zip and list all report an error; the old copy stays intact
 file.mkdir_p(dir .. 'nguon/kin') file.write(dir .. 'nguon/a', 'moi') file.write(dir .. 'nguon/kin/b', 'b') file.mkdir_p(dir .. 'bak') file.write(dir .. 'bak/cu', 'cu') assert(sys.lchmod(dir .. 'nguon/kin', 0))
 eq((file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')), false) eq(file.read(dir .. 'bak/cu'), 'cu', 'bản sao cũ') eq((file.copy(dir .. 'nguon', dir .. 'moi')), false) eq(file.exists(dir .. 'moi'), false) eq((file.zip(dir .. 'z.zip', dir .. 'nguon')), false)
-local l, e = file.list(dir .. 'nguon', true) eq(l, nil) assert(e:find('không đọc được', 1, true)) assert(sys.lchmod(dir .. 'nguon/kin', 448)) assert(file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')) eq(file.read(dir .. 'bak/kin/b'), 'b') eq(#file.list(dir .. 'nguon', true), 3)
+local l, e = file.list(dir .. 'nguon', true) eq(l, nil) assert(e:find('không đọc được', 1, true)) assert(sys.lchmod(dir .. 'nguon/kin', 448)) assert(file.copy(dir .. 'nguon', dir .. 'bak', 'overwrite')) eq(file.read(dir .. 'bak/kin/b'), 'b') eq(#file.list(dir .. 'nguon', true), 4)
 
 -- json: the body of a failed download (nil) gives nil, reason; plain cjson still raises; reading the configuration does not change it
 bad('json.decode(nil)', "bad argument #1(json) to 'json.decode' (string expected, got nil)", json.decode, nil) local v, why = require('cjson.safe').decode(nil) eq(v, nil) assert(type(why) == 'string') bad('cjson', 'string expected', require('cjson').decode, nil) bad('json.decode()', 'got no value', json.decode)
@@ -19,11 +19,10 @@ local c = require('cjson').new() c.encode_number_precision(16) eq(c.encode_numbe
 -- screen: the size does not change with screen.init, aliases return the old coordinate system
 local w, h = screen.size() eq(screen.init(1), 0) local w1, h1 = screen.size() eq(w1, w) eq(h1, h) eq(screen.init_home_on_left(), 1) eq(screen.init_home_on_top(), 2) eq(screen.init_home_on_right(), 3) eq(screen.init(screen.init_home_on_bottom()), 0) eq(screen.init(0), 1)
 
--- key.press: when the task is killed or the time has the wrong type, the key is still released / never pressed
+-- key.press: one down and one up; more values than the key are ignored
 do
   local down, up, log = key.down, key.up, {} key.down = function(k) log[#log + 1] = '+' .. k return true end key.up = function(k) log[#log + 1] = '-' .. k return true end
-  local t = thread.dispatch(function() key.press('A', 5000) end) sys.msleep(30) eq(table.concat(log), '+7') thread.kill(t) eq(table.concat(log), '+7-7', 'kill') bad('ms sai', 'key.press', key.press, 'B', 'x') eq(#log, 2)
-  assert(key.press('C', 1)) eq(table.concat(log, '', 3), '+7-7') key.down, key.up = down, up
+  local t = sys.mtime() key.press('A', 5000) key.press('B', 'x') eq(table.concat(log), '+7-7+7-7') assert(sys.mtime() - t < 1000) key.down, key.up = down, up
 end
 
 -- files: mkdir_p over a regular file, a path with a NUL byte, sys.chown

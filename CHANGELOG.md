@@ -2,6 +2,29 @@
 
 Dự án Moc. Định dạng theo nhóm chức năng. Ngày theo lịch địa phương.
 
+## 0.29 (build 28) — 2026-12-25
+
+### Chạy và dừng script
+- Dừng được script khi đang ở ứng dụng khác: lúc script chạy, phím âm lượng mở hộp “Dừng script” (hoặc dừng thẳng nếu đặt như vậy). `key.press("VOLUMEUP")` của script không còn bị hiểu là người dùng bấm.
+- Dừng có tác dụng ngay cả khi script lặp quanh lệnh nặng, sắp xếp mảng lớn, đọc JSON lớn hoặc đang nhận chữ; trước có khi chờ hơn 25 giây.
+- Bật “Cho phép chạy lịch khi app ở nền” thì lịch chạy tiếp sau khi một tác vụ mở ứng dụng khác.
+- Bấm Dừng đúng lúc `os.restart` không còn để ứng dụng thức mãi ở nền. Tệp, ống, cổng mạng mở bằng `posix` được đóng khi script kết thúc.
+
+### Tệp và hệ thống (so cả những gì còn lại trên đĩa)
+- `file.copy` giữ ngày và quyền của thư mục. `file.list(thư_mục, true)` trả từ trong ra ngoài, có cả chính thư mục đó ở cuối. `file.find` thấy tệp ẩn, hiểu `[^…]`.
+- `file.unzip`: gói zip làm trên Windows, DOS hoặc có tên GBK, Shift-JIS giải nén đủ tệp; trước đây những tệp đó bị bỏ qua mà không báo.
+- `sys.chmod` đi qua liên kết, nhận `"rwsr-xr-x"`; `sys.lchmod_r` đổi chính các liên kết. `sys.rnd()` bỏ qua tham số. `sys.getpgid`, `os.setenv(tên, nil)`, `getProcess().path`, `bypass_jetsam(pid)` như bản gốc.
+- Chỗ iOS báo “Read-only file system” cho ứng dụng nay hỏi tới tiến trình root. Lệnh `diff` của shell in như GNU diff.
+
+### Điều khiển từ xa
+- `/spawn`, `/check_syntax` nhận script dài hơn 256 KB, không phải UTF-8, chunk đã biên dịch. `/write_file` với dữ liệu mã hoá sai không còn ghi đè tệp cũ bằng tệp rỗng.
+- `/applist` đúng danh sách của bản gốc; `/proc_*`, `/mkdir`, `/remove_file`, `/rmdir`, `/rename_file`, `/snapshot`, `/is_running`, `/api/file`, `/api/system/log` trả lời như bản gốc.
+- 64 kết nối bỏ dở không còn khoá người khác ngoài cửa. Bốn trang còn thiếu có tiếng Anh; tên script dài không đẩy nút Dừng ra ngoài màn hình; trang Nhật ký không lặp dòng sau khi nối lại.
+
+### Trình soạn thảo và nhật ký
+- Mở được script tới 2 MiB, lưu đúng bảng mã GBK, UTF-16; “Kiểm tra cú pháp” không báo sai với tệp có BOM hoặc dòng đầu `#!`.
+- Dòng nhật ký rất dài không làm đứng màn hình; ghi nhật ký dồn dập không làm đầy bộ nhớ. `lpeg.P` với số rất lớn báo lỗi thay vì hỏng bộ nhớ.
+
 ## 0.28 (build 27) — 2026-12-24
 
 ### Khớp bản gốc

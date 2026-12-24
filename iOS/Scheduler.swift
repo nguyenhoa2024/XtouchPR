@@ -6,10 +6,8 @@ import Combine
 // Bộ lập lịch chạy script tự động hóa: lưu danh sách tác vụ, tính giờ chạy kế tiếp,
 // kích hoạt qua AutomationHost khi tới hạn, ghi lịch sử + trạng thái (cho widget).
 //
-// GIỚI HẠN iOS (trung thực): Timer chỉ chạy khi app đang hoạt động (foreground, hoặc
-// khoảng nền ngắn hệ thống cho phép). Chạy nền thật sự cần BGTaskScheduler + quyền nền
-// (chủ dự án cấp — xem docs/PERMISSIONS.md). Vì vậy tác vụ tới hạn khi app bị treo sẽ
-// chạy bù vào lần mở app kế tiếp, không chạy đúng giây khi máy khóa.
+// The timer runs while the app is on the screen. With "run the schedule in the background" on, the app stays awake behind other applications (BackgroundKeeper) and the timer goes on: a task that
+// opens another application must not be the last one that runs. When the system ends the app all the same, BGTaskScheduler wakes it once in a while, and what was due runs at the next start.
 
 struct RunRecord: Codable, Identifiable, Equatable {
     var id = UUID()
@@ -33,6 +31,9 @@ final class Scheduler: ObservableObject {
         get { UserDefaults.standard.bool(forKey: Scheduler.bgKey) }
         set { UserDefaults.standard.set(newValue, forKey: Scheduler.bgKey); objectWillChange.send() }
     }
+
+    /// The timer goes on in the background: the user wants it and a task waits.
+    var staysAwake: Bool { backgroundEnabled && tasks.contains { $0.enabled } }
 
     // Cổng hợp lệ (license) ĐỘC LẬP với foreground: app ghi mốc này mỗi khi xác minh đổi.
     // Mở khoá (không server) -> distantFuture; có license -> hạn license; chưa xác minh/hết hạn -> quá khứ.

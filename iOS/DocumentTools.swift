@@ -265,7 +265,29 @@ enum DocumentTools {
 }
 
 extension DocumentTools {
-    static func preview(_ url: URL) throws -> String {
+    /// Old scripts are often GBK, files from Windows UTF-16: read as what they are and saved the same way. 0x0632: kCFStringEncodingGB_18030_2000, which contains GBK and GB 2312.
+    static let chinese = String.Encoding(rawValue: 0x8000_0632)
+    static func decode(_ data: Data) -> (text: String, encoding: String.Encoding)? {
+        let plain = String(decoding: data, as: UTF8.self)                    // keeps a mark at the start (EF BB BF), which String(data:) drops on some systems: it would be lost with the next save
+        if plain.utf8.elementsEqual(data) { return (plain, .utf8) }
+        for (mark, e) in [([0xFF, 0xFE], String.Encoding.utf16LittleEndian), ([0xFE, 0xFF], .utf16BigEndian)] as [([UInt8], String.Encoding)] where data.starts(with: mark) {
+            let body = Data(data.dropFirst(2))
+            return String(data: body, encoding: e).flatMap { $0.data(using: e) == body ? ($0, e) : nil }
+        }
+        guard !data.contains(0), let s = String(data: data, encoding: chinese), s.data(using: chinese) == data else { return nil }        // only what can be written back byte for byte
+        return (s, chinese)
+    }
+    static func encode(_ text: String, _ e: String.Encoding) -> Data? {
+        switch e {
+        case .utf8: return Data(text.utf8)
+        case .utf16LittleEndian: return text.data(using: e).map { Data([0xFF, 0xFE]) + $0 }
+        case .utf16BigEndian: return text.data(using: e).map { Data([0xFE, 0xFF]) + $0 }
+        default: return text.data(using: e)
+        }
+    }
+
+    static func preview(_ url: URL) throws -> String { try read(url).text }
+    static func read(_ url: URL) throws -> (text: String, encoding: String.Encoding) {
         let info = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isRegularFileKey])
         guard info.isSymbolicLink != true, info.isRegularFile == true else {
             throw CocoaError(.fileReadUnsupportedScheme)
@@ -281,8 +303,8 @@ extension DocumentTools {
             data.append(chunk)
         }
         guard data.count <= cap else { throw CocoaError(.fileReadTooLarge) }
-        guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
-        return text
+        guard let got = decode(data) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        return got
     }
 
     struct Excerpt: Equatable { let text: String, truncated: Bool }
@@ -299,13 +321,12 @@ extension DocumentTools {
             data.append(chunk)
         }
         guard data.count > limit else {
-            guard let text = String(data: data, encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+            guard let text = decode(data)?.text else { throw CocoaError(.fileReadInapplicableStringEncoding) }
             return Excerpt(text: text, truncated: false)
         }
-        // Lùi tối đa 3 byte tới đầu ký tự đang bị cắt dở.
-        var end = limit
-        while end > 0, end > limit - 4, data[end] & 0xC0 == 0x80 { end -= 1 }
-        guard let text = String(data: data.prefix(end), encoding: .utf8) else { throw CocoaError(.fileReadInapplicableStringEncoding) }
+        // The last character may be cut in two: up to 3 bytes less. UTF-8 first at every length, its cut end could pass for GBK.
+        let ends = (0 ... min(3, limit)).map { Data(data.prefix(limit - $0)) }
+        guard let text = ends.lazy.compactMap({ String(data: $0, encoding: .utf8) }).first ?? ends.lazy.compactMap({ decode($0)?.text }).first else { throw CocoaError(.fileReadInapplicableStringEncoding) }
         return Excerpt(text: text, truncated: true)
     }
 }

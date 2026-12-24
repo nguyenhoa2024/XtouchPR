@@ -53,8 +53,8 @@ check(WebApiCompat.listing(root.appendingPathComponent("nope")) == nil, "thư m�
 
 // nhật ký
 let lines = ["1", "2", "3"]
-check(WebApiCompat.lastLines(lines, last: nil) == "3" && WebApiCompat.lastLines(lines, last: "2") == "2\n3", "last")
-check(WebApiCompat.lastLines(lines, last: "0") == "3" && WebApiCompat.lastLines(lines, last: "abc") == "3" && WebApiCompat.lastLines(lines, last: "99") == "1\n2\n3", "last biên")
+check(WebApiCompat.lastLines(lines, last: nil) == "3" && WebApiCompat.lastLines(lines, last: "2") == "2\r\n3", "last")
+check(WebApiCompat.lastLines(lines, last: "0") == "3" && WebApiCompat.lastLines(lines, last: "abc") == "3" && WebApiCompat.lastLines(lines, last: "99") == "1\r\n2\r\n3", "last biên")
 check(WebApiCompat.lastLines([], last: "5") == "", "log rỗng")
 
 // cấu hình
@@ -72,7 +72,7 @@ check(WebApiCompat.fromTo(Data(#"{"from":"a","to":"../x"}"#.utf8), root: root) =
 check(WebApiCompat.fromTo(Data(#"{"from":"/","to":"x"}"#.utf8), root: root) == nil, "fromTo gốc")
 let ft = WebApiCompat.fromTo(Data(#"{"from":"lua/scripts/a.lua","to":"x/a2.lua"}"#.utf8), root: root)!
 check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == nil && fm.fileExists(atPath: ft.from.path) && fm.fileExists(atPath: ft.to.path), "copy")
-check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == "destination exists", "không ghi đè")
+check(WebApiCompat.transfer(copy: true, from: ft.from, to: ft.to, root: root) == "Target exists", "không ghi đè")
 let mv = WebApiCompat.fromTo(Data(#"{"from":"lua/scripts/b.lua","to":"y/b.lua"}"#.utf8), root: root)!
 check(WebApiCompat.transfer(copy: false, from: mv.from, to: mv.to, root: root) == nil && !fm.fileExists(atPath: mv.from.path), "move")
 let into = WebApiCompat.fromTo(Data(#"{"from":"lua","to":"lua/inner"}"#.utf8), root: root)!
@@ -84,9 +84,9 @@ let pf = WebApiCompat.path("new/deep/f.txt", root: root, allowRoot: false)!
 check(WebApiCompat.put(pf, body: Data("hi".utf8), directory: false, root: root) == nil && (try? String(contentsOf: pf, encoding: .utf8)) == "hi", "put tệp + mkdir cha")
 check(WebApiCompat.put(WebApiCompat.path("lua", root: root, allowRoot: false)!, body: Data(), directory: false, root: root) == "invalid path", "put vào thư mục")
 check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == nil, "put directory")
-// R11-06: tạo lại thư mục có sẵn -> lỗi như gốc (404 invalid path)
-check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == "invalid path", "put directory có sẵn")
-check(WebApiCompat.putRequest("d1/d2", body: Data(), directory: true, root: root) == WebApiCompat.Failure(code: 404, message: "invalid path"), "putRequest directory có sẵn")
+// a folder that is there already: done, as the original answers
+check(WebApiCompat.put(WebApiCompat.path("d1/d2", root: root, allowRoot: false)!, body: Data(), directory: true, root: root) == nil, "put directory có sẵn")
+check(WebApiCompat.putRequest("d1/d2", body: Data(), directory: true, root: root) == nil, "putRequest directory có sẵn")
 check(WebApiCompat.putRequest("../x", body: Data(), directory: false, root: root)?.code == 404, "putRequest ngoài gốc")
 check(WebApiCompat.putRequest("d1/new.txt", body: Data("n".utf8), directory: false, root: root) == nil
       && (try? String(contentsOf: root.appendingPathComponent("d1/new.txt"), encoding: .utf8)) == "n", "putRequest ghi")
@@ -418,7 +418,7 @@ do {
     try! Data("d".utf8).write(to: g.appendingPathComponent("dst.txt"))
     try! Data("s".utf8).write(to: g.appendingPathComponent("src.txt"))
     check(WebApiCompat.transfer(copy: false, from: g.appendingPathComponent("src.txt"), to: g.appendingPathComponent("dst.txt"), root: g)
-          == "destination exists" && (try? String(contentsOf: g.appendingPathComponent("dst.txt"), encoding: .utf8)) == "d", "chuyển tệp không ghi đè")
+          == "Target exists" && (try? String(contentsOf: g.appendingPathComponent("dst.txt"), encoding: .utf8)) == "d", "chuyển tệp không ghi đè")
     try! fm.createDirectory(at: g.appendingPathComponent("dd"), withIntermediateDirectories: true)
     check(threw { try AnchoredFS.move(root: r, from: ["real", "sub"], to: ["dd"]) } && fm.fileExists(atPath: g.appendingPathComponent("real/sub").path),
           "chuyển thư mục lên thư mục RỖNG có sẵn: từ chối (renameat sẽ thay thế)")
@@ -774,8 +774,10 @@ do {
             check(got?.px == want && got?.w == min(r, W - 1) - l + 1, "snapshot orient \(o) region \(l),\(t),\(r),\(b)")
         }
     }
-    check(cut("left=5&top=0&right=9&bottom=3") == nil && cut("left=3&right=1&top=0&bottom=6") == nil, "snapshot: region outside the screen")
+    check(cut("left=5&top=0&right=9&bottom=3") == nil && cut("left=3&right=1&top=0&bottom=6")?.w == w, "snapshot: region outside the screen")
     typealias S = WebApiCompat.Shot
+    for q in [["right": "3", "bottom": "3"], ["left": "3", "top": "3", "right": "1", "bottom": "1"], ["left": "-1", "top": "0", "right": "3", "bottom": "3"], ["left": "1", "top": "1"]] { check(S(q).plain, "snapshot: no region, the whole screen: \(q)") }
+    check(S(["ext": "jpg"]).quality == 1 && S(["compress": "x"]).quality == 0 && S(["compress": "x"]).jpeg && S(["compress": "-3"]).quality == 0 && S(["compress": "0.5"]).quality == 0.5 && !S(["compress": ""]).jpeg, "snapshot: quality")
     check(S([:]).plain && !S([:]).jpeg && S(["ext": "jpg", "zoom": "0.4"]).plain && !S(["zoom": "2"]).plain && !S(["orient": "1"]).plain && S(["right": "0", "bottom": "0"]).plain, "snapshot: what needs no extra work")
     check(S(["zoom": "0.3"]).scaled(750) == 225 && S(["zoom": "0.3"]).scaled(1334) == 401 && S(["zoom": "2"]).scaled(101) == 202 && S(["zoom": "99"]).zoom == 3 && S(["zoom": "nan"]).zoom == 1, "snapshot: sizes of the original")
 }
@@ -788,6 +790,18 @@ do {
     for p in ["webcontrol.p12", "/webcontrol.p12", "//WebControl.P12", " webcontrol.p12 ", "webcontrol.p12/x", ".moc-1.tmp"] { check(WebApiCompat.path(p, root: box, allowRoot: true) == nil, "private path " + p) }
     check(WebApiCompat.path("a.lua", root: box, allowRoot: false) != nil, "ordinary file still reachable")
     try? FileManager.default.removeItem(at: box)
+}
+
+// words and shapes of the original (24 Dec 2026)
+check(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]) == "{\"code\":0,\"message\":\"a\\\"b\",\"data\":{\"x\":true}}", "reply: \(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]))")
+for (s, want) in [("", ""), ("bW90Cg==", "mot\n"), ("bW90", "mot")] as [(String, String)] { check(WebApiCompat.base64(s) == Data(want.utf8), "base64 \(s)") }
+for s in ["bW90\nCg==", "bW90Cg", "bW90 Cg==", "bW9-_g==", "bW90Cg===", "b", "é", "***", "****"] { check(WebApiCompat.base64(s) == nil, "no base64: \(s)") }
+check(HttpWire.attachment("tệp \"1.txt") == "attachment; filename=\"t?p ?1.txt\"; filename*=UTF-8''t%E1%BB%87p%20%221.txt" && HttpWire.plainType("a.lua") == "text/lua" && HttpWire.plainType("a.txt") == "text/plain" && HttpWire.plainType("a.HTML") == "text/html" && HttpWire.plainType("a") == "application/octet-stream", "names and types of a download: \(HttpWire.attachment("tệp \"1.txt"))")
+do {
+    let box = root.appendingPathComponent("kernel"), a = box.appendingPathComponent("a")
+    check(WebApiCompat.kernel(a, { mkdir($0, 0o755) }) == "No such file or directory" && WebApiCompat.kernel(box, { mkdir($0, 0o755) }) == nil && WebApiCompat.kernel(box, { mkdir($0, 0o755) }) == "File exists" && WebApiCompat.kernel(a, { mkdir($0, 0o755) }) == nil, "folders")
+    check(WebApiCompat.kernel(box, { remove($0) }) == "Directory not empty" && WebApiCompat.kernel(box.appendingPathComponent("b"), { to in WebApiCompat.kernelCode(a) { rename($0, to) } }) == nil && WebApiCompat.kernel(box.appendingPathComponent("c"), { to in WebApiCompat.kernelCode(a) { rename($0, to) } }) == "No such file or directory", "removing and renaming")
+    check(WebApiCompat.kernel(box.appendingPathComponent("b"), { remove($0) }) == nil && WebApiCompat.kernel(box, { remove($0) }) == nil, "empty folders go")
 }
 
 if fails == 0 { print("WEBAPI OK") } else { print("WEBAPI FAIL (\(fails))"); exit(1) }

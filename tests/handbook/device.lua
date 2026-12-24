@@ -2,7 +2,7 @@
 local function eq(a, b) if a ~= b then error(tostring(a) .. ' ~= ' .. tostring(b), 2) end end
 -- touch: ví dụ của từng trang chạy được, trả đúng đối tượng
 local te = touch.on(306, 300) eq(te:step_len(2), te) eq(te:step_delay(0), te) eq(te:move(350, 800), te) eq(te:msleep(1), te) eq(te:off(), te) eq(te:off(), te)
-touch.on(100, 100):move(200, 200):off() touch.on(306, 300):msleep(3):off() touch.on(100, 100):step_len():step_delay():msleep():delay(1):off(105, 95) touch.on(100, 100):press():off() touch.on(100, 100):press(2000):off() touch.on(100, 100):press(2000, 99):off()
+touch.on(100, 100):move(200, 200):off() touch.on(306, 300):msleep(3):off() touch.on(100, 100):step_len(2):step_delay(0.1):msleep(0.1):delay(1):off(105, 95) touch.on(100, 100):press():off() touch.on(100, 100):press(2000):off() touch.on(100, 100):press(2000, 99):off()
 touch.on(1, 100, 100) for i = 1, 100 do touch.move(1, 100, 100 + i) end eq(touch.off(1), 1) touch.on(29, 5, 5) touch.off(29, 6, 6) assert(not pcall(touch.on, 30, 1, 1) and touch.on(0, 1, 1) == 0 and touch.off(0) == 0 and not pcall(touch.off, 30) and not pcall(touch.on, 'x', 1))
 local t0 = sys.mtime() touch.tap(100, 100) touch.tap(100, 100, 30, 100) t0 = sys.mtime() - t0 assert(t0 >= 145 and t0 < 1500, t0)
 local many = {} for i = 1, 30 do many[i] = touch.on(i, i + 40) end local ok, e = pcall(touch.on, 1, 41) assert(not ok and e:find('finger pool overflow')) ok, e = pcall(touch.tap, 1, 1) assert(not ok and e:find('finger pool overflow')) for _, t in ipairs(many) do t:off() end touch.tap(1, 1, 0)
@@ -12,7 +12,7 @@ local a = thread.dispatch(function() touch.on(59, 165):move(297, 522):msleep(5):
 assert(key.press('HOMEBUTTON')) key('A'):press() key('LOCK'):down() key('LOCK'):up() assert(not pcall(key) and not pcall(key, 5))
 -- sys: đơn vị, giá trị khi lỗi
 assert(sys.free_disk_space() > 0 and sys.free_disk_space() < 1e8 and sys.free_disk_space('/') > 0) eq(sys.free_disk_space('/không có'), 0.0) local mem = sys.available_memory() assert(mem and mem > 0 and mem < 1e7, mem) assert(sys.memory_info().available == sys.available_memory())
-local big = 0 for _ = 1, 200 do local v = sys.rnd() assert(math.type(v) == 'integer' and v >= 0 and v <= 4294967295) if v > 2147483647 then big = big + 1 end end assert(big > 40, big) assert(sys.rnd(5) <= 5 and sys.rnd(3, 4) >= 3)
+local big = 0 for _ = 1, 200 do local v = sys.rnd() assert(math.type(v) == 'integer' and v >= 0 and v <= 4294967295) if v > 2147483647 then big = big + 1 end end assert(big > 40, big)
 eq(sys.net_time(0.5), 0) eq(sys.location_services() == nil or type(sys.location_services()) == 'boolean', true) assert(not sys.set_location_services(false))
 sys.log() sys.log('một', 2, nil, true, {}) sys.toast('x', -1) sys.toast('x') sys.toast('x', 4)
 -- sys.alert / input_box: nút đầu; hạn ngắn = hết giờ

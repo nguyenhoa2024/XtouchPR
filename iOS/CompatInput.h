@@ -8,6 +8,7 @@ typedef struct {
     int touch;                                  /* 1 finger, 0 key */
     int phase;                                  /* 0 down, 1 move, 2 up */
     int finger; double x, y, pressure, twist, accuracy;
+    int part, parts;                            /* one event names every finger of the hand: which one this is, of how many */
     unsigned page, usage;
     int simulated;                              /* sent by this application */
     uint64_t sender;
@@ -58,6 +59,7 @@ int moc_hid_unicode(const char *utf8);
 /* iOS/HID.c */
 void moc_hid_hand(int open);
 void moc_hid_touch_accuracy(double value);
+void moc_hid_touch_mode(int mode);
 int moc_hid_is_ours(uint64_t stamp);
 void moc_hid_release_touches(void);
 #endif

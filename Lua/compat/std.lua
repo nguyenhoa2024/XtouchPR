@@ -148,16 +148,16 @@ do
   local function def(name, spec, f) f = guard('file.' .. name, spec, f) file[name] = f return f end
   local state = N.file_state
   local function mode_of(p) if p:find('\0', 1, true) then return nil, missing(p) end return state(p) end      -- mode, size
-  local function regular(p) local m, e = mode_of(p) if not m then return nil, e end if m == 'directory' then return nil, 'Not a file' end return true end
+  local function regular(p) local m, e = mode_of(p) if not m then return nil, e end if m ~= 'file' then return nil, 'Not a file' end return true end
   -- f(p, …), which opens the file. The file is looked at only when that gave nothing: for the reason.
   local GONE = 'No such file or directory'
   local function opened(f, p, ...)
-    if not p:find('\0', 1, true) then local r, e = f(p, ...) if r ~= nil then return r elseif e == GONE then return nil, missing(p) end end
+    if not p:find('\0', 1, true) and p:sub(1, 5) ~= '/dev/' then local r, e = f(p, ...) if r ~= nil then return r elseif e == GONE then return nil, missing(p) end end
     local ok, e = regular(p) if not ok then return nil, e end return f(p, ...)
   end
   def('exists', { NAME }, function(p) local m, e = mode_of(p) if m then return m end return false, e end)
   def('reads', { NAME }, function(p) return opened(reads, p) end)
-  def('size', { NAME }, function(p) local m, n = mode_of(p) if not m then return nil, n end if m == 'directory' then return nil, 'Not a file' end return n end)
+  def('size', { NAME }, function(p) local m, n = mode_of(p) if not m then return nil, n end if m ~= 'file' then return nil, 'Not a file' end return n end)
   local function put(f) return function(p, data) local ok, e, c = f(p, data) if ok then return true end return false, p .. ': ' .. tostring(e) end end
   def('writes', { NAME, { 'data', 'string' } }, put(writes)) def('appends', { NAME, { 'data', 'string' } }, put(appends))
   def('is_dir', { PATH }, function(p) return mode_of(p) == 'directory' end)
@@ -165,7 +165,9 @@ do
   def('is_symlink', { PATH }, function(p) return not p:find('\0', 1, true) and links(p, 'mode') == 'link' end)
   def('is_readable', { PATH }, function(p) return N.access(p, 4) end) def('is_writable', { PATH }, function(p) return N.access(p, 2) end)
   def('is_executable', { PATH }, function(p) return N.access(p, 1) end) def('is_deletable', { PATH }, N.deletable)
-  file.list = function(...) local p = check(1, 'dir_name', 'file.list', 'string.table', ...) if type(p) == 'table' then return file.find(p) end
+  file.list = function(...) local p, all = check(1, 'dir_name', 'file.list', 'string.table', ...), (select(2, ...)) if type(p) == 'table' then return file.find(p) end
+    if all ~= nil and type(all) ~= 'boolean' then error(where(2, 'recursive_full', 'file.list', 1) .. ' (opt.boolean expected, got ' .. (mtype(all) or type(all)) .. ')', 2) end
+    if all and p ~= '' and not links(p, 'mode') then return { p } end                                                 -- nothing there: its name alone, as in the original
     if (...) == p and select('#', ...) == 1 and not p:find('\0', 1, true) then local r = list(p) if r then return r end end
     local m, e = mode_of(p) if not m then return nil, e end if m ~= 'directory' then return nil, 'Not a directory' end return list(p, select(2, ...)) end
   for _, h in ipairs { 'md5', 'sha1', 'sha256', 'crc32', 'sha512' } do local f = file[h] or function(p) local s, e = reads(p) if not s then return nil, e end return utils.sha512(s) end
@@ -291,7 +293,7 @@ do
   local exit = os.exit
   N.set_exit(exit)
   os.setlocale, os.tmpname = N.setlocale, N.tmpname
-  function os.setenv(...) local n = select('#', ...) local k, v = ... if type(k) ~= 'string' then cbad(1, 'os.setenv', 'string', n, k) end if n < 2 or v ~= nil and type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'os.setenv', 'string', n, v) end N.setenv(k, v, true) end      -- no result, a third argument counts for nothing; nil removes the variable; put back when the script ends
+  function os.setenv(...) local n = select('#', ...) local k, v = ... if type(k) ~= 'string' then cbad(1, 'os.setenv', 'string', n, k) end if type(v) ~= 'string' and type(v) ~= 'number' then cbad(2, 'os.setenv', 'string', n, v) end N.setenv(k, v, true) end      -- no result, a third argument counts for nothing; put back when the script ends
   function lua_exit(...) return exit(...) end
   lua_restart = os.restart
 end

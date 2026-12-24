@@ -119,8 +119,8 @@ int main(void){
         "  for o=0,3 do assert(screen.init(o)==(o==0 and 0 or o-1) and screen.orientation()==o and screen.current_init_orien()==o and screen.width()==6 and screen.image():width()==(o%3==0 and 6 or 4)) end\n"
         "  assert(screen.init(9)==3 and screen.init(-1)==3 and screen.init(0)==0 and not screen.is_kept() and screen.is_window_surface_fallback()==false)\n"
         "  local s,w,h,row=screen.surfbytes() assert(#s==row*h and w==6 and h==4 and row==64 and s:byte(row+17)==0x33 and s:byte(row+19)==0x11) local p=image.load_pixels_data(s,w,h,row) assert(p:get_color(4,1)==0x112233)\n"
-        "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and screen.is_colors(c[1]) and #screen.compile({})==0)\n"
-        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==8 and y==4) assert(screen.image(8,2,11,5):width()==2 or true) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
+        "  local c,at=screen.compile({{{4,1,0x112233},{5,1,0x445566,90}},{{1,2}}}) assert(#c==1 and at==2 and c:match()==1 and #screen.compile({})==0 and not pcall(screen.is_colors,c))\n"
+        "  screen.set_dev_size(12,8) assert(screen.get_color(8,2)==0x112233 and screen.is_colors({{8,2,0x112233},{10,2,0x445566}})) local x,y=screen.find_color(0x778899) assert(x==4 and y==2) assert(screen.image(8,2,11,5):width()==2) screen.set_scale(1,1) assert(screen.get_color(4,1)==0x112233) end\n"
         "assert(screen.get_color(0,0)~=k1)\n"
         /* find_color gốc: đa điểm (toạ độ tuyệt đối, điểm đầu là gốc) */
         "local x,y=screen.find_color({{4,1,0x112233},{5,1,0x445566},{4,2,0x778899}},100)\n"
@@ -134,7 +134,7 @@ int main(void){
         "x,y=screen.find_color({{4,1,0x182838}},100) assert(x==-1)\n"
         "x,y=screen.find_color({{4,1,0x182838}},94) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838}},95)==-1)\n"
         /* phần tử thứ 4 là độ giống, không phải độ lệch */
-        "x,y=screen.find_color({{4,1,0x182838,94}},100) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838,0x101010}},100)==-1)\n"
+        "x,y=screen.find_color({{4,1,0x182838,94}},100) assert(x==4 and y==1) assert(screen.find_color({{4,1,0x182838,0x101010}},100)==screen.find_color({{4,1,0x182838,16}},100))\n"
         /* dạng 1 màu gốc */
         "x,y=screen.find_color(0x0000FF,100) assert(x==1 and y==3)\n"
         "x,y=screen.find_color(0x0000FF,100,2,0,5,3) assert(x==-1 and y==-1)\n"
@@ -163,12 +163,12 @@ int main(void){
         "do local cap=screen.image() local pat=cap:crop(4,1,5,2)\n"   /* biên tính từ 0 */
         "  local fx,fy=screen.find_image(pat) assert(fx==4 and fy==1, 'object ảnh '..tostring(fx)..','..tostring(fy))\n"
         "  fx,fy=screen.find_image(pat,100,0,0,3,3) assert(fx==-1 and fy==-1, 'vùng không chứa trọn mẫu')\n"
-        "  fx,fy=screen.find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'one pixel over the region, as in the original')\n"
+        "  assert(screen.find_image(pat,100,4,1,4,1)==-1) fx,fy=screen.image():find_image(pat,100,4,1,4,1) assert(fx==4 and fy==1, 'pictures: one pixel over the region, as in the original')\n"
         "  fx,fy=screen.find_image(pat,100,4,1,5,2) assert(fx==4 and fy==1, 'vùng vừa khít')\n"
         "  local blue=image.new(1,1) blue:set_color(0,0,0x0000F0)\n"
         "  fx,fy=screen.find_image(blue,100) assert(fx==-1)\n"
         "  fx,fy=screen.find_image(blue,90) assert(fx==1 and fy==3, 'độ tương tự 90%')\n"
-        "  fx,fy=screen.find_image(blue,300) assert(fx==0 and fy==0, 'dung sai kênh kiểu cũ (>100) -> 255 khớp mọi điểm')\n"
+        "  assert(screen.find_image(blue,300)==-1 and screen.find_image(blue,101)==-1, 'above 100: nothing, as in the original')\n"
         "  assert(not pcall(screen.find_image, 'khong-co.png'))\n"
         "end\n"
         /* R2-01: vùng với left/top cực lớn hoặc mẫu lớn hơn vùng -> -1,-1, không tràn */
@@ -329,16 +329,16 @@ int main(void){
         "sys.log('PHASE1 OK')\n";
     int rc = moc_auto_run(script, out, sizeof out);
     if(rc){ printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL"); return 1; }
-    int ok = strstr(rec,"T0 f3 10,20") && strstr(rec,"T1 f3 11,21") && strstr(rec,"T2 f3 11,21")
-          && strstr(rec,"T0 f1 5,6") && strstr(rec,"T2 f1 5,6")
+    int ok = strstr(rec,"T0 f3 5,3\nT1 f3 5,3\nT2 f3 5,3")          /* what lies outside of the 6 x 4 pixels goes to the edge, as in the original */
+          && strstr(rec,"T0 f1 5,3\nT2 f1 5,3")
           && strstr(rec,"T0 f29 1,1")
-          && strstr(rec,"T0 f2 300,300") && strstr(rec,"T0 f3 7,7") && strstr(rec,"T2 f3 7,7") && !strstr(rec,"K #7:225 1")
+          && strstr(rec,"T0 f2 5,3\nT0 f3 5,3\nT2 f3 5,3") && !strstr(rec,"K #7:225 1")
           && strstr(rec,"W1 #1 <b>x</b> 1 10,20,100,200\nW3 #1 10,20,100,200\nW2 #1")
           && strstr(rec,"W3 #1 0,0,0,0\nW3 #1 1,2,10,20\nW3 #1 0,0,1,1\nW6 #1")
           && strstr(rec,"W1 #3 legacy 0 1,2,3,4")
           && strstr(rec,"W1 #4 L1 0 0,0,1,1\nW3 #4 0,0,1,1\nW3 #4 0,0,1,1\nW2 #4 0,0,0,0\nW2 #4 0,0,0,0\n"
                         "W1 #5 T7 1 0,0,1,1\nW3 #5 0,0,1,1\nW1 #6 L2 0 0,0,1,1\nW3 #6 0,0,1,1\nW6 #6 0,0,0,0\nW6 #5 0,0,0,0\nW6 #4 0,0,0,0\n")
-          && strstr(rec,"T0 f1 0,0\nT1 f1 0,0\nT1 f1 5,0\nT1 f1 10,0\nT2 f1 10,0")         /* step 5: the place itself, one step, the target */
+          && strstr(rec,"T0 f1 0,0\nT1 f1 0,0\nT1 f1 5,0\nT1 f1 5,0\nT1 f1 5,0\nT2 f1 5,0")      /* the place itself, two steps, the target */
           && strstr(rec,"T1 f1 1,1\nT2 f1 3,3") && strstr(rec,"T0 f2 2,2") && strstr(rec,"T2 f2 2,2")
           && strstr(rec,"T0 f1 1,3") && strstr(rec,"T2 f1 1,3")
           && strstr(rec,"K HOME 1") && strstr(rec,"K HOME 0") && !strstr(rec,"BADKEY")
@@ -384,10 +384,10 @@ int main(void){
 
     /* R3-02: tap/swipe giữ ngón riêng suốt cử chỉ — timer chạy tap khác trong lúc ngủ không làm lệch ngón */
     rec[0] = 0;
-    rc = moc_auto_run("timer.after(0, function() assert(not select(2,touch.tap(300,300,10))) end) assert(not select(2,touch.tap(100,100,100)))\n"
-                      "timer.after(0, function() assert(not select(2,touch.tap(7,7,1))) end) assert(touch.swipe(0,0,20,0,40,2))", out, sizeof out);
-    if(rc || strcmp(rec,"T0 f1 100,100\nT0 f2 300,300\nT2 f2 300,300\nT2 f1 100,100\n"
-                        "T0 f1 0,0\nT1 f1 10,0\nT0 f2 7,7\nT2 f2 7,7\nT1 f1 20,0\nT2 f1 20,0\n")){
+    rc = moc_auto_run("timer.after(0, function() assert(not select(2,touch.tap(3,2,10))) end) assert(not select(2,touch.tap(1,1,100)))\n"
+                      "timer.after(0, function() assert(not select(2,touch.tap(5,3,1))) end) assert(touch.swipe(0,0,4,0,40,2))", out, sizeof out);
+    if(rc || strcmp(rec,"T0 f1 1,1\nT0 f2 3,2\nT2 f2 3,2\nT2 f1 1,1\n"
+                        "T0 f1 0,0\nT1 f1 2,0\nT0 f2 5,3\nT2 f2 5,3\nT1 f1 4,0\nT2 f1 4,0\n")){
         printf("rc=%d out=[%s]\nrec:\n%s", rc, out, rec); puts("SCREENORIG FAIL (gesture finger)"); return 1; }
     puts("SCREENORIG OK");
     return 0;

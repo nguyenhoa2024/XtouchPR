@@ -36,7 +36,7 @@ static void moc_usleep(long us){ Sleep((DWORD)(us/1000)); }
 #include <utime.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
-#include <glob.h>
+#include <fnmatch.h>
 #include <sys/times.h>
 #include <fcntl.h>
 #include <stdatomic.h>
@@ -51,6 +51,11 @@ extern void moc_root_begin(void) __attribute__((weak));      /* iOS/RootHelper.c
 #endif
 extern int moc_lock_sleep(long us);        /* Lua/compat/ffi_lock.h: callbacks of the script on other threads run while it sleeps */
 extern void moc_nap(long us), moc_nap_end(void);                /* Lua/compat/ffi_lock.h: ends early, at most 100 ms */
+extern int moc_lua_hurry;                                       /* Lua/lmochook.c: look for Stop after every C function */
+extern void moc_lua_hurried(lua_State *L);
+extern int (*moc_lua_hurries)(lua_State *L);
+#define STOP_LOOK(L) do { if(__atomic_load_n(&moc_lua_hurry, __ATOMIC_RELAXED)) moc_lua_hurried(L); } while(0)     /* inside a loop that runs under lua_pcall or owns nothing */
+void moc_auto_hurry(int on){ __atomic_store_n(&moc_lua_hurry, on ? 1 : 0, __ATOMIC_RELAXED); }
 static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 #endif
 
@@ -62,6 +67,7 @@ static void moc_usleep(long us){ if(!moc_lock_sleep(us)) moc_nap(us); }
 // phase: 0=down, 1=move, 2=up. Toạ độ pixel theo màn hình thật.
 extern void moc_hid_touch(int phase, int finger, double x, double y);
 extern void moc_hid_touch_force(int phase, int finger, double x, double y, double pressure) __attribute__((weak));
+extern void moc_hid_touch_full(int phase, int finger, double x, double y, double pressure, double twist) __attribute__((weak));
 extern void moc_hid_key(const char *name, int down);
 // APPLE/PRIVATE — READY-PENDING-PERMISSION: kiến trúc + binding sẵn, cần entitlement Apple được hỗ trợ
 // + host impl (chưa có) -> WEAK: thiếu symbol thì binding trả lỗi RÕ RÀNG (không giả thành công, không bỏ API).
@@ -170,6 +176,7 @@ extern void md_dict_free(md_dict *d) __attribute__((weak));
 extern int md_dict_count(const md_dict *d) __attribute__((weak));
 extern int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern int md_dict_drop_repeated(md_dict *d) __attribute__((weak));
+extern int md_dict_nth(md_dict *d, int k) __attribute__((weak));
 extern int md_dict_remove(md_dict *d, const char *line, size_t len) __attribute__((weak));
 extern int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h) __attribute__((weak));
@@ -302,6 +309,7 @@ extern int  moc_host_zip_close(void *h, int discard);
 #define IMG_MAX_BYTES (64u*1024u*1024u)
 /* Kiểu ảnh Lua (userdata IMG_MT) — khai báo sớm để screen.find_image nhận object ảnh. */
 #include "ImageObject.h"
+#include <ctype.h>
 /* Img holds straight (not premultiplied) colour, exactly what scripts read and write. The host returns decoded data, text, clipboard and frames premultiplied: divided once on entry (moc_host_decode from a file already does it);
    output (PNG, JPEG, album, clipboard) is multiplied again in img_multiplied. */
 static int px_opaque(const unsigned char *p, size_t n){                      /* n pixels, all alpha 255? */
@@ -367,7 +375,9 @@ static int gKeep = 0;
 static int gOrien = 0;
 /* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
 static double gScaleX = 1, gScaleY = 1;
-static int scaled(double v, double k){ v = k == 1 ? v : floor(v*k+0.5); return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+static int scaled(double v, double k){ v = k == 1 ? v : v*k; return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
+/* Single points (get_color, is_colors, touches): with the home button at the side the two scales change places, regions keep them; both observed on the original. */
+static double point_scale(int k){ return (gOrien==1 || gOrien==2)==k ? gScaleX : gScaleY; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
 static void free_upright(void){ free(gUpright); gUpright = NULL; gUW = gUH = 0; }
@@ -487,13 +497,12 @@ static int hid_unavailable(lua_State *L, const char *api){
     }
     return 0;
 }
-/* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
+/* Coordinates of the script (screen.init, set_scale) -> pixel of the glass. As in the original: whole pixels, the fraction cut off, and what lies outside goes to the edge. */
 static void touch_to_phys(double *x, double *y){
-    *x *= gScaleX; *y *= gScaleY;
-    if(!gOrien) return;
+    *x = floor(*x * point_scale(0)); *y = floor(*y * point_scale(1));
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
-    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = px; *y = py;
+    double px, py; orien_to_phys(gOrien, w, h, *x, *y, &px, &py); *x = fmax(0, fmin(w-1, px)); *y = fmax(0, fmin(h-1, py));
 }
 /* Chữ ký GỐC: touch.down(finger, x, y) · touch.move(finger, x, y) · touch.up(finger [, x, y]).
    Tương thích cũ (Moc): touch.down(x, y) / move(x, y) / up(x, y) -> ngón 1. */
@@ -528,8 +537,11 @@ static int touch_phase(lua_State *L, int phase, const char *api){
     if(phase == 0) gFDown[f] = 1;
     if(phase == 2) gFDown[f] = 0;
     gFX[f] = x; gFY[f] = y;
-    /* touch.move(ngón, x, y, lực 1..10000): 1000 = lực mặc định của touch:press; chạm thường không truyền lực. */
-    if(phase == 1 && lua_type(L,4) == LUA_TNUMBER && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, fmin(fmax(lua_tonumber(L,4),1),10000));
+    /* (finger, x, y, pressure, angle): 1000 = what touch:press ends with. Less than 1 is no pressure given: that of a plain touch, as in the original. */
+    double force = lua_type(L,4) == LUA_TNUMBER ? lua_tonumber(L,4) : 0, twist = lua_type(L,5) == LUA_TNUMBER ? lua_tonumber(L,5) : -1;
+    force = fabs(force) < 1 ? 0 : fmin(fmax(force,-32767),32767);
+    if(twist >= 0 && moc_hid_touch_full) moc_hid_touch_full(phase, f, x, y, force, fmin(twist,32767));
+    else if(force != 0 && moc_hid_touch_force) moc_hid_touch_force(phase, f, x, y, force);
     else moc_hid_touch(phase, f, x, y);
     /* touch.show_pose: overlay. move của ngón không giữ -> không vẽ (không để điểm mồ côi — R9-06). */
     if(moc_host_pose_touch && (phase != 1 || gFDown[f])) moc_host_pose_touch(phase, f, x, y);
@@ -832,22 +844,24 @@ static int l_screen_orientation(lua_State *L){ lua_pushinteger(L, gOrien); retur
 static int l_screen_rotate(lua_State *L){ return set_orien(L,scaled(luaL_checknumber(L,1),1)); }
 static int l_screen_set_scale(lua_State *L){
     double x = arg_number(L,1,"x_scale","screen.set_scale","number"), y = arg_number(L,2,"y_scale","screen.set_scale","number");
-    if(!(x > 0 && x < 1000 && y > 0 && y < 1000)) return luaL_error(L,"screen.set_scale: tỉ lệ phải lớn hơn 0");
+    if(!(x > 0)) x = 1;                                                      /* 0 and below count as 1, as observed */
+    if(!(y > 0)) y = 1;
     gScaleX = x; gScaleY = y; return 0;
 }
 static int l_screen_set_dev_size(lua_State *L){                              /* the script was written for a screen of dev_width x dev_height */
     double w = arg_number(L,1,"dev_width","screen.set_dev_size","integer"), h = arg_number(L,2,"dev_height","screen.set_dev_size","integer"), W=0, H=0;
-    if(!(w >= 1 && h >= 1)) return luaL_error(L,"screen.set_dev_size: kích thước phải lớn hơn 0");
+    if(w != floor(w) || h != floor(h)) return luaL_error(L,"bad argument #%d(%s) to %s (integer expected, got float)",w!=floor(w)?1:2,w!=floor(w)?"dev_width":"dev_height",called_as(L,"screen.set_dev_size"));
+    if(w == 0 || h == 0) return luaL_error(L,"screen.set_dev_size: kích thước phải khác 0");
     if(moc_host_screen_size(&W,&H) || W <= 0 || H <= 0) return luaL_error(L,"screen.set_dev_size: chưa đọc được kích thước màn hình");
-    if((W < H) != (w < h)){ double k = W; W = H; H = k; }
-    gScaleX = W/w; gScaleY = H/h; return 0;
+    gScaleX = W/w; gScaleY = H/h; return 0;                                  /* always the upright screen, whatever screen.init says: a script held sideways gives the upright size too */
 }
 static int l_screen_is_keeped(lua_State *L){ lua_pushboolean(L, gKeep); return 1; }
 static void push_coord(lua_State *L, double v){ if(v == floor(v) && fabs(v) < 1e15) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); }      /* documented as integers */
 /* rotate_xy(x, y, o): toạ độ dọc (hướng 0) -> toạ độ trong hệ hướng o. */
 static int l_screen_rotate_xy(lua_State *L){
     double x = arg_number(L,1,"x","screen.rotate_xy","number"), y = arg_number(L,2,"y","screen.rotate_xy","number");
-    lua_Integer o = (lua_Integer)scaled(arg_number(L,3,"orien","screen.rotate_xy","integer"),1);
+    double turned = arg_number(L,3,"orien","screen.rotate_xy","integer"); if(turned != floor(turned)) return luaL_error(L,"bad argument #3(orien) to %s (integer expected, got float)",called_as(L,"screen.rotate_xy"));
+    lua_Integer o = (lua_Integer)scaled(turned,1);
     if(o < 0) o = 0;                                                         /* clamped, as screen.init does */
     if(o > 3) o = 3;
     double w=0, h=0;
@@ -868,6 +882,7 @@ static int l_screen_size(lua_State *L){
     lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2;
 }
 static int l_screen_view(lua_State *L){ double w=0,h=0; if(logical_size(&w,&h)) return luaL_error(L,"screen: chưa sẵn sàng"); lua_pushinteger(L,(lua_Integer)w); lua_pushinteger(L,(lua_Integer)h); return 2; }      /* for screen.ocr_text in handbook.lua */
+static int l_screen_view_scale(lua_State *L){ lua_pushnumber(L,gScaleX); lua_pushnumber(L,gScaleY); return 2; }      /* of screen.set_scale and set_dev_size, for the regions of find_image and ocr_text */
 static int l_screen_scale_factor(lua_State *L){   /* hệ số điểm ảnh (= device.screen_scale) */
     double v=0; if(moc_host_device_num("screen_scale",&v)){ lua_pushnil(L); return 1; }
     lua_pushnumber(L,v); return 1;
@@ -893,7 +908,7 @@ static int area_frame(int l, int t, int r, int b){ return (!gKeep && part_frame(
 static int screen_point(lua_State *L, const char *fn, int *r, int *g, int *b){
     double X = arg_number(L,1,"x",fn,"number"), Y = arg_number(L,2,"y",fn,"number");
     if(!isfinite(X+Y)){ char t[32]; snprintf(t,sizeof t,"%g",isfinite(X)?Y:X); return luaL_error(L,"bad argument #%d(%s) to %s (number expected, got %s)",isfinite(X)?2:1,isfinite(X)?"y":"x",called_as(L,fn),t); }
-    int x = scaled(X,gScaleX), y = scaled(Y,gScaleY); *r = *g = *b = 0;
+    int x = scaled(X,point_scale(0)), y = scaled(Y,point_scale(1)); *r = *g = *b = 0;
     if(!area_frame(x,y,x,y)) return luaL_error(L,"%s: chụp màn hình chưa khả dụng (cần quyền)",fn);
     if(x>=0 && y>=0 && x<gFW && y<gFH) px(gFrame,gFW,x,y,r,g,b);
     return 0;
@@ -925,9 +940,50 @@ static int color_num(lua_State *L,int i,const char *key,int def,int min,int max)
     lua_getfield(L,i,key); int ok; double v=lua_tonumberx(L,-1,&ok); lua_pop(L,1); if(!ok) return def;
     return v<min?min:v>max?max:v==v?(int)v:def;
 }
-static int color_alg(lua_State *L,int i){ int v=color_num(L,i,"csim_algorithm",0,-1,3); return v==1||v==2?v:0; }
+/* Which values count, as observed. Pictures: any number for max_miss, a text as well for xy_tolerance; the screen (a == 1): whole numbers for both. csim_algorithm: whole numbers. */
+static int color_whole(lua_State *L,int i,const char *key,int max){
+    if(!lua_istable(L,i)) return 0;
+    lua_getfield(L,i,key); lua_Integer v=lua_isinteger(L,-1)?lua_tointeger(L,-1):0; lua_pop(L,1); return v<0?0:v>max?max:(int)v;
+}
+static int color_plain(lua_State *L,int i,const char *key,int def,int min,int max){      /* a text is no number here */
+    if(!lua_istable(L,i)) return def;
+    lua_getfield(L,i,key); int is=lua_type(L,-1)==LUA_TNUMBER; lua_pop(L,1); return is?color_num(L,i,key,def,min,max):def;
+}
+static int color_alg(lua_State *L,int i){ int v=color_whole(L,i,"csim_algorithm",3); return v==1||v==2?v:0; }
 #define FIND_USAGE "integer or table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} or table as {{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...} expected"
 #define IS_USAGE   "table as {{x:integer, y:integer, color:integer[, color_sim:integer]}, ...} expected"
+/* A value as the original writes it into the messages of screen.is_colors and screen.find_color: {[1] = 1,[2] = "x",a = 3,}. Pushes the text. */
+static void told_text(lua_State *L, const char *t, size_t n){                 /* quoted like %q */
+    luaL_Buffer b; luaL_buffinit(L,&b); luaL_addchar(&b,'"');
+    for(size_t i=0;i<n;i++){ if(t[i]=='"' || t[i]=='\\' || t[i]=='\n') luaL_addchar(&b,'\\'); if(t[i]) luaL_addchar(&b,t[i]); else luaL_addstring(&b,"\\0"); }
+    luaL_addchar(&b,'"'); luaL_pushresult(&b);
+}
+static void told_value(lua_State *L, int i, int depth){
+    i=lua_absindex(L,i); luaL_checkstack(L,12,NULL); int kind=lua_type(L,i); size_t n;
+    if(kind==LUA_TNUMBER && !lua_isinteger(L,i)){ char t[40]; snprintf(t,sizeof t,"%.14g",lua_tonumber(L,i)); lua_pushstring(L,t); return; }
+    if(kind!=LUA_TTABLE || depth>8){ const char *t=luaL_tolstring(L,i,&n); if(kind!=LUA_TNUMBER && kind!=LUA_TBOOLEAN && kind!=LUA_TNIL){ told_text(L,t,n); lua_remove(L,-2); } return; }
+    lua_pushliteral(L,"{"); int text=lua_gettop(L), count=0;
+    for(lua_pushnil(L);count<200 && lua_next(L,i);count++){                 /* text, key, value */
+        lua_pushvalue(L,text); const char *k=lua_type(L,-3)==LUA_TSTRING?lua_tolstring(L,-3,&n):NULL; int name=k && n>0 && !isdigit((unsigned char)*k); for(size_t c=0;name && c<n;c++) name=isalnum((unsigned char)k[c]) || k[c]=='_';
+        if(name) lua_pushfstring(L,"%s = ",k); else { told_value(L,-3,depth+1); lua_pushfstring(L,"[%s] = ",lua_tostring(L,-1)); lua_remove(L,-2); }
+        told_value(L,-3,depth+1); lua_pushliteral(L,","); lua_concat(L,4); lua_replace(L,text); lua_pop(L,1);
+    }
+    lua_settop(L,text); lua_pushliteral(L,"}"); lua_concat(L,2);
+}
+static int whole_at(lua_State *L, int t, int k, int none){                     /* t[k] is a whole number (no text), or nothing where that is allowed */
+    int kind=lua_rawgeti(L,t,k), ok=kind==LUA_TNUMBER?lua_tonumber(L,-1)==floor(lua_tonumber(L,-1)):none && kind==LUA_TNIL; lua_pop(L,1); return ok; }
+/* The points of screen.is_colors (is) and screen.find_color, checked before anything else; *offsets: the form of the first point. */
+static void screen_points(lua_State *L, int a, int is){
+    size_t n=lua_rawlen(L,a); int offsets=0; const char *fn=is?"screen.is_colors":"screen.find_color";
+    for(size_t i=1;i<=n;i++){
+        if(!(i&4095) && stop_now()){ stop_error(L); return; }
+        int good=lua_rawgeti(L,a,(lua_Integer)i)==LUA_TTABLE, p=lua_gettop(L);
+        if(good){ int c=lua_rawgeti(L,p,3); if(i==1 && !is) offsets=c==LUA_TTABLE; good=whole_at(L,p,1,0) && whole_at(L,p,2,0) && (offsets?c==LUA_TTABLE && whole_at(L,p+1,1,0) && whole_at(L,p+1,2,1):whole_at(L,p,3,0) && (is || whole_at(L,p,4,1))); }
+        if(!good){ if(lua_istable(L,p)) told_value(L,p,0); else lua_pushstring(L,luaL_typename(L,p));
+            luaL_error(L,"bad argument #1(colors)[%d] to %s (table as {x:integer, y:integer, %s} expected, got %s)",(int)i,called_as(L,fn),is?"color:integer":offsets?"{color:integer[, color_offset:integer]}":"color:integer[, csim:integer]",lua_tostring(L,-1)); return; }
+        lua_settop(L,p-1);
+    }
+}
 /* Error for point k (table at index j, colour at its field 3). */
 static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
     char xy[2][32]; for(int i=0;i<2;i++){ lua_rawgeti(L,j,i+1); snprintf(xy[i],sizeof xy[i],"%s",luaL_tolstring(L,-1,NULL)); lua_pop(L,2); }
@@ -945,6 +1001,7 @@ static int point_fail(lua_State *L,int a,int j,int k,int fixed,int offsets){
 /* The table of points at index a -> rules in a userdata on the top of the stack. *offsets (find_color only): the points are {x, y, {colour, offset}}. */
 static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,int degree,int *offsets){
     size_t n=lua_rawlen(L,a); if(n>100000){ luaL_error(L,"bảng điểm quá lớn"); return NULL; }
+    if(a==1) screen_points(L,a,fixed);
     CfRule *r=(CfRule*)lua_newuserdatauv(L,(n?n:1)*sizeof *r,0); memset(r,0,(n?n:1)*sizeof *r);
     for(size_t i=0;i<n;i++){
         if(!(i%4096) && stop_now()){ stop_error(L); return NULL; }
@@ -960,7 +1017,9 @@ static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,i
             if(off>=0xff000000LL) cf_degree(r+i,(uint32_t)color,0,0,0); else cf_offset(r+i,(uint32_t)color,(uint32_t)off);
         } else {
             int ok; lua_Integer color=lua_tointegerx(L,-1,&ok); if(!ok){ point_fail(L,a,j,(int)i+1,fixed,0); return NULL; }
-            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok?scaled(own,1):degree;
+            lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok && !(fixed && a==1)?scaled(own,1):degree;      /* screen.is_colors pays no attention to a fourth number */
+            if(ok && fixed && a!=1 && own!=floor(own)) return luaL_argerror(L,-1,"number has no integer representation"),NULL;
+            if(!fixed && ok) s=(signed char)(unsigned char)(s&255);            /* observed: one signed byte, 200 is -56 */
             if(fixed) cf_degree(r+i,(uint32_t)color,s,alg,0);                 /* a negative degree is just a low one here */
             else if(s<0) cf_degree(r+i,(uint32_t)color,-s,alg,1);
             else if(s<100) cf_degree(r+i,(uint32_t)color,s,alg,0);
@@ -990,22 +1049,25 @@ static int color_is(lua_State *L,int a){                                    /* s
     if(!lua_istable(L,a)) return a==1?arg_fail(L,a,"colors","screen.is_colors","table"):luaL_argerror(L,a,IS_USAGE);
     if(a==1 && !lua_rawlen(L,a)) return luaL_error(L,"bad argument #1(colors) to %s (table as {{x:integer, y:integer, color:integer}, ...} expected, got {})",called_as(L,"screen.is_colors"));
     if(a==1) screen_opt(L,2,"color_sim","screen.is_colors","opt.number");
-    int miss=color_num(L,a,"max_miss",0,0,1000000), rad=color_num(L,a,"xy_tolerance",0,0,100000);
+    int miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), rad=a==1?color_whole(L,a,"xy_tolerance",100000):color_num(L,a,"xy_tolerance",0,0,100000);
     lua_Integer d=luaL_optinteger(L,a+1,100); size_t n; const CfRule *r=color_points(L,a,&n,1,a==1?0:color_alg(L,a),d>1000?1000:d<-1000?-1000:(int)d,NULL);      /* csim_algorithm: ignored by the original's screen.is_colors */
     Img *im=a==2?check_img(L,1):NULL;
     if(!im){
         int area[4]={INT_MAX,INT_MAX,0,0};
-        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,gScaleX),scaled(r[i].y,gScaleY)}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
+        for(size_t i=0;i<n;i++){ int p[2]={scaled(r[i].x,point_scale(0)),scaled(r[i].y,point_scale(1))}; for(int k=0;k<2;k++){ if(p[k]-rad<area[k]) area[k]=p[k]-rad; if(p[k]+rad>area[k+2]) area[k+2]=p[k]+rad; } }
         if(!area_frame(area[0],area[1],area[2],area[3])) return luaL_error(L,"screen: chụp màn hình chưa khả dụng (cần quyền)");
     }
-    int w=im?im->w:gFW,h=im?im->h:gFH,bad=0; const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
+    int w=im?im->w:gFW,h=im?im->h:gFH,bad=0,wide=!im && w>h && (gOrien==1||gOrien==2)?h:w;      /* wide: with a tolerance the original finds nothing beyond the width of the upright screen */
+    const unsigned char *buf=im?im->rgba:gFrame; static const unsigned char black[4]={0,0,0,255};
     for(size_t i=0;i<n && bad<=miss;i++){
-        int x=im?r[i].x:scaled(r[i].x,gScaleX), y=im?r[i].y:scaled(r[i].y,gScaleY), hit=0; unsigned char q[3];
-        if(x>=0 && y>=0 && x<w && y<h) img_shown(buf+4*((size_t)y*(size_t)w+(size_t)x),q); else memcpy(q,black,3);       /* outside: black */
-        hit=cf_hit(r+i,q);
+        int x=im?r[i].x:scaled(r[i].x,point_scale(0)), y=im?r[i].y:scaled(r[i].y,point_scale(1)), hit=0; unsigned char q[3];
+        if(!rad){                                                            /* outside: black, but not for a point with a tolerance */
+            ptrdiff_t at=(ptrdiff_t)y*w+x; if(x<w && y<h && (im?at>=0:x>=0 && y>=0)) img_shown(buf+4*at,q); else memcpy(q,black,3);      /* left of a picture lies the end of the row before, as observed */
+            hit=cf_hit(r+i,q);
+        }
         for(int v=y>rad?y-rad:0;rad && v<=y+rad && v<h && !hit;v++){
             if(stop_now()) return stop_error(L);
-            for(int u=x>rad?x-rad:0;u<=x+rad && u<w && !hit;u++){ img_shown(buf+4*((size_t)v*(size_t)w+(size_t)u),q); hit=cf_hit(r+i,q); }
+            for(int u=x>rad?x-rad:0;u<=x+rad && u<wide && !hit;u++){ img_shown(buf+4*((size_t)v*(size_t)w+(size_t)u),q); hit=cf_hit(r+i,q); }
         }
         bad+=!hit;
     }
@@ -1030,8 +1092,8 @@ static int color_find(lua_State *L,int a){                                  /* s
     int kind=lua_type(L,a), offsets=0; size_t n=1; const CfRule *r;
     if(kind!=LUA_TNUMBER && kind!=LUA_TTABLE) return a==1?arg_fail(L,a,"color","screen.find_color","integer.table"):luaL_argerror(L,a,FIND_USAGE);
     lua_settop(L,a+5);
-    int all=color_flag(L,a,"find_all",0), limit=all?color_num(L,a,"max_results",100,1,1000000):1, miss=color_num(L,a,"max_miss",0,0,1000000), alg=color_alg(L,a);
-    int order=a==1?0:color_num(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
+    int all=color_flag(L,a,"find_all",0), limit=all?color_plain(L,a,"max_results",100,1,1000000):1, miss=a==1?color_whole(L,a,"max_miss",1000000):color_plain(L,a,"max_miss",0,0,1000000), alg=color_alg(L,a);
+    int order=a==1?0:color_plain(L,a,"find_order",0,0,9), exact=1; if(order>8) order=0;      /* screen.find_color has no find_order */
     int pair=0; if(kind==LUA_TTABLE){ pair=lua_rawgeti(L,a,1)==LUA_TNUMBER; lua_pop(L,1); }
     if(a==1){                                                                /* the degree is missing in the two forms with offsets */
         static const char *const NAME[]={"color_sim","left","top","right","bottom"}; int skip=pair; if(kind==LUA_TTABLE && !pair){ if(lua_rawgeti(L,a,1)==LUA_TTABLE) skip=lua_rawgeti(L,-1,3)==LUA_TTABLE; lua_settop(L,a+5); }
@@ -1048,8 +1110,7 @@ static int color_find(lua_State *L,int a){                                  /* s
         lua_Integer d=first?100:luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;                         /* a negative global degree counts as positive */
         exact=!first && d>=100;
         CfRule *v=color_points(L,a,&n,0,alg,d>1000?1000:(int)d,&offsets); r=v;
-        if(a==1 && (gScaleX!=1 || gScaleY!=1)) for(size_t i=0;i<n;i++){ v[i].x=scaled(v[i].x,gScaleX); v[i].y=scaled(v[i].y,gScaleY); }
-        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
+        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor; screen.set_scale moves the region only */
     }
     Img *im=a==2?check_img(L,1):NULL;
     int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;
@@ -1084,16 +1145,15 @@ static int color_find(lua_State *L,int a){                                  /* s
     own->p=hits.xy;
     if(rc==2) return stop_error(L);
     if(rc) return luaL_error(L,"find_color: hết bộ nhớ");
-#define BACK(V,K) ((K)==1?(V):(int)floor((V)/(K)+0.5))
     if(!all){
-        int x=-1, y=-1; if(hits.count){ x=hits.xy[0][0]; y=hits.xy[0][1]; if(!im){ x=BACK(x,gScaleX); y=BACK(y,gScaleY); } }
+        int x=-1, y=-1; if(hits.count){ x=hits.xy[0][0]; y=hits.xy[0][1]; }      /* pixels of the screen, also after screen.set_scale: the original does not count back */
         lua_pushinteger(L,x); lua_pushinteger(L,y); return 2;
     }
     lua_createtable(L,hits.count,0);
     for(int i=0;i<hits.count;i++){                                          /* { x, y, detail = { { color =, sim = }, ... } } */
         if(!(i&255) && stop_now()) return stop_error(L);
         int x=hits.xy[i][0], y=hits.xy[i][1]; lua_createtable(L,2,1);
-        lua_pushinteger(L,im?x:BACK(x,gScaleX)); lua_rawseti(L,-2,1); lua_pushinteger(L,im?y:BACK(y,gScaleY)); lua_rawseti(L,-2,2);
+        lua_pushinteger(L,x); lua_rawseti(L,-2,1); lua_pushinteger(L,y); lua_rawseti(L,-2,2);
         lua_createtable(L,(int)n,0);
         for(size_t k=0;k<n;k++){
             const unsigned char *q=buf+4*((size_t)(y+r[k].y)*(size_t)w+(size_t)(x+r[k].x)); lua_createtable(L,0,2);
@@ -1103,7 +1163,6 @@ static int color_find(lua_State *L,int a){                                  /* s
         }
         lua_setfield(L,-2,"detail"); lua_rawseti(L,-2,i+1);
     }
-#undef BACK
     return 1;
 }
 static int l_screen_is_colors(lua_State *L){ return color_is(L,1); }
@@ -1903,6 +1962,10 @@ static int l_sys_chown(lua_State *L){                                    /* foll
     if(chown(path,uid,gid)!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     lua_pushboolean(L,1); return 1;
 }
+static int l_sys_chmod(lua_State *L){                                    /* follows links, as chmod(2) */
+    if(chmod(luaL_checkstring(L,1),(mode_t)luaL_checkinteger(L,2))!=0){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
+    lua_pushboolean(L,1); return 1;
+}
 static int l_sys_lchown(lua_State *L){
 #ifndef _WIN32
     const char *path=luaL_checkstring(L,1);
@@ -2135,6 +2198,7 @@ typedef struct { CBuf b; const JsonCfg *c; int pretty, ok; const char *why; } Js
 static int json_enc(lua_State *L, int idx, JsonW *w, int depth){
     CBuf *b = &w->b; const JsonCfg *c = w->c; const int pretty = w->pretty;
     if(b->oom || !lua_checkstack(L,6)){ w->why = "hết bộ nhớ"; return 0; }
+    STOP_LOOK(L);
     idx = lua_absindex(L,idx);
     switch(lua_type(L,idx)){
         case LUA_TNIL: cbuf_puts(b,"null"); return 1;
@@ -2264,6 +2328,7 @@ static int json_parse_string(lua_State *L, JsonR *r){ /* *r->p == '"' */
 }
 static int json_parse_val(lua_State *L, JsonR *r){
     if(r->depth > r->c->dec_depth || !lua_checkstack(L,6)) return 0;
+    STOP_LOOK(L);
     json_skip_ws(r);
     if(r->p>=r->end) return 0;
     char c=*r->p;
@@ -2846,9 +2911,20 @@ static int l_file_list(lua_State *L){
         if(stat(path,&st)!=0 || !S_ISDIR(st.st_mode)){ lua_pushnil(L); lua_pushstring(L,"file.list: không phải thư mục"); return 2; }
         const char *at, *end, *name; MocEntry m; int bad = tree_read(L, path, 0, &at, &end);
         if(bad){ if(stop_now()) return stop_error(L); lua_pushnil(L); lua_pushstring(L, bad == E2BIG || bad == ENOMEM ? "file.list: quá nhiều mục, quá sâu hoặc hết bộ nhớ" : "file.list: có thư mục con không đọc được"); return 2; }
-        size_t np = strlen(path); const char *sep = np && path[np-1] == '/' ? "" : "/"; lua_Integer n = 0;
-        for(lua_newtable(L); (name = tree_next(&at, end, &m)); ){ lua_pushfstring(L, "%s%s%s", path, sep, name); lua_seti(L, -2, ++n); }
-        return 1;
+        /* A folder comes after what is in it and the folder itself last, as in the original: scripts delete the items in this order. */
+        size_t np = strlen(path), room = 64, depth = 0; while(np > 1 && path[np-1] == '/') np--;
+        const char *sep = np == 1 && *path == '/' ? "" : "/"; lua_Integer n = 0;
+        lua_pushlstring(L, path, np); const char *top = lua_tostring(L, -1); const char **open_ = (const char**)lua_newuserdatauv(L, room * sizeof *open_, 0); lua_newtable(L);
+        #define OUT(x) (lua_pushfstring(L, "%s%s%s", top, sep, (x)), lua_rawseti(L, -2, ++n))
+        while((name = tree_next(&at, end, &m))){
+            for(size_t k; depth && (strncmp(open_[depth-1], name, k = strlen(open_[depth-1])) || name[k] != '/'); depth--) OUT(open_[depth-1]);
+            if(!S_ISDIR(m.mode)){ OUT(name); continue; }
+            if(depth == room){ const char **more = (const char**)lua_newuserdatauv(L, 2 * room * sizeof *more, 0); memcpy(more, open_, room * sizeof *more); open_ = more; room *= 2; lua_replace(L, -3); }
+            open_[depth++] = name;
+        }
+        while(depth) { depth--; OUT(open_[depth]); }
+        #undef OUT
+        lua_pushvalue(L, -3); lua_rawseti(L, -2, ++n); return 1;
     }
     DIR *d=opendir(path); if(!d){ lua_pushnil(L); lua_pushstring(L,strerror(errno)); return 2; }
     struct dirent *e; int bad = 0;
@@ -2856,30 +2932,39 @@ static int l_file_list(lua_State *L){
     closedir(d); if(bad){ free(a.v); return luaL_error(L,"file.list: hết bộ nhớ"); }
     return names_push(L, ob, &a);
 }
-/* file.find(pattern) → mảng đường dẫn khớp glob (POSIX glob). Luôn trả mảng (có thể rỗng);
-   lỗi bộ nhớ glob → nil,err. Không bật GLOB_BRACE/TILDE để hành vi xác định, ổn định. */
+/* file.find(pattern) -> the paths that exist, {} = none. As observed in the original (24 Dec 2026): `*`, `?` and `[...]` (`[!...]`, `[^...]`) within one name, also of hidden files; a backslash
+   makes the next character plain in a name that has one of them; names in the order of the folder; several "/" are one, a "/" at the end asks for folders and stays. */
+typedef struct { NameList a; char at[2*MOC_PATH_MAX]; int stop, full; } Finder;
+static int find_magic(const char *s, size_t n){ for(size_t i = 0; i < n; i++) if(s[i] == '\\') i++; else if(strchr("*?[", s[i])) return 1; return 0; }
+static void find_step(Finder *f, size_t len, const char *pat){                                    /* at[0..len]: what is found already, with its "/" */
+    size_t n = strcspn(pat,"/"), more = strspn(pat+n,"/"); const char *next = pat + n + more; struct stat st;
+    if(f->stop || f->full) return;
+    if(!n){ f->at[len] = 0; if(len && !stat(f->at,&st) && S_ISDIR(st.st_mode)) f->full = names_add(&f->a, f->at); return; }
+    if(!find_magic(pat,n)){
+        if(len + n + 2 > sizeof f->at) return;
+        memcpy(f->at+len,pat,n); len += n; f->at[len] = 0;
+        if(more){ f->at[len++] = '/'; find_step(f,len,next); } else if(!lstat(f->at,&st)) f->full = names_add(&f->a, f->at);
+        return;
+    }
+    char *want = (char*)malloc(n+1); f->at[len] = 0; DIR *d = want ? opendir(len ? f->at : ".") : NULL; NameList in = {0}; struct dirent *e;
+    if(!want) f->full = 1;
+    if(d){ memcpy(want,pat,n); want[n] = 0; while(!f->full && (e = readdir(d))) if(strcmp(e->d_name,".") && strcmp(e->d_name,"..") && !fnmatch(want,e->d_name,0)) f->full = names_add(&in, e->d_name); closedir(d); }
+    free(want); const char *name = in.v;                                                          /* the folder is closed before the next one is opened */
+    for(int i = 0; i < in.count && !f->full; i++, name += strlen(name)+1){
+        size_t k = strlen(name); if(stop_now()){ f->stop = 1; break; }
+        if(len + k + 2 > sizeof f->at) continue;
+        memcpy(f->at+len,name,k+1);
+        if(!more) f->full = names_add(&f->a, f->at); else { f->at[len+k] = '/'; find_step(f,len+k+1,next); }
+    }
+    free(in.v);
+}
 static int l_file_find(lua_State *L){
-    const char *pat = luaL_checkstring(L,1); NameList a = {0}; OwnBox *ob = ownbox_new(L);
-    glob_t g; memset(&g,0,sizeof g);
-    int rc = glob(pat, GLOB_NOESCAPE, NULL, &g), bad = 0;             /* chỉ * ? [...] là ký tự đặc biệt */
-    if(rc!=0 && rc!=GLOB_NOMATCH){
-        globfree(&g);
-        lua_pushnil(L);
-        lua_pushstring(L, rc==GLOB_NOSPACE ? "file.find: hết bộ nhớ" : "file.find: lỗi glob");
-        return 2;
-    }
-    if(rc==0){
-        /* the pattern named the original folder: so do the results */
-        char pm[MOC_PATH_MAX], hit[2*MOC_PATH_MAX]; const char *real = moc_path_map(pat,pm); size_t np = strlen(pat), nr = strlen(real), k = 0;
-        if(real != pat) while(k < np && k < nr && pat[np-1-k] == real[nr-1-k] && nr-1-k >= 1) k++;
-        for(size_t i=0;i<g.gl_pathc && !bad;i++){
-            const char *p = g.gl_pathv[i];
-            if(real != pat && !strncmp(p,real,nr-k) && np-k+strlen(p+(nr-k)) < sizeof hit){ snprintf(hit, sizeof hit, "%.*s%s", (int)(np-k), pat, p+(nr-k)); p = hit; }
-            bad = names_add(&a, p);
-        }
-    }
-    globfree(&g); if(bad){ free(a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
-    return names_push(L, ob, &a);   /* mảng (rỗng nếu NOMATCH) */
+    const char *pat = path_arg(L,1); OwnBox *ob = ownbox_new(L); Finder *f = (Finder*)lua_newuserdatauv(L, sizeof *f, 0); memset(f,0,sizeof *f); size_t top = strspn(pat,"/");
+    if(top) f->at[0] = '/';
+    if(*pat) find_step(f, top ? 1 : 0, pat + top);
+    if(f->stop){ free(f->a.v); return stop_error(L); }
+    if(f->full){ free(f->a.v); return luaL_error(L,"file.find: hết bộ nhớ"); }
+    NameList a = f->a; return names_push(L, ob, &a);
 }
 /* Copies one file: into a temporary name next to dst, then in one step to its place; the rights of the source. What the app may not read or write the root helper copies (Lua/mocroot.c). 0 = OK. */
 static int copy_file_bytes(const char *src, const char *dst, const char **err){
@@ -3730,10 +3815,14 @@ static int img_check_dims(lua_State *L, lua_Integer w, lua_Integer h){
 static void img_region(lua_State *L, int i, int w, int h, int fold, double kx, double ky, int v[4]){
     for(int k=0;k<4;k++){
         int top=(k&1?h:w)-1; double z=lua_isnoneornil(L,i+k)?(k>1?top:0):scaled((double)luaL_checkinteger(L,i+k),k&1?ky:kx);
-        if(z<0) z=fold?-z:0;
-        v[k]=z>top?top:(int)z;
+        if(z<0 && fold) z=-z;
+        v[k]=z>top?top:z<-1?-1:(int)z;
     }
-    for(int k=0;k<2;k++) if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
+    for(int k=0;k<2;k++){
+        if(v[k]>v[k+2]){ int z=v[k]; v[k]=v[k+2]; v[k+2]=z; }
+        if(v[k]<0) v[k]=0;
+        if(v[k+2]<0) v[k+2]=(k?h:w)-1;                                       /* both before the first pixel: the whole side, as observed */
+    }
 }
 static int l_screen_image(lua_State *L){                                    /* screen.image([left, top, right, bottom]); 0,0,0,0 = everything */
     static const char *const side[] = {"left","top","right","bottom"};
@@ -4035,6 +4124,8 @@ static Img* img_live(lua_State *L, int idx){
 static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha; 0, 0 outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
+    if(x<0) x=-x;                                                            /* as observed: -1 is the second column, beyond the other side is black */
+    if(y<0) y=-y;
     if(x<0||y<0||x>=im->w||y>=im->h){ lua_pushinteger(L,0); lua_pushinteger(L,0); return 2; }
     /* Documented: when alpha is not 255 the script divides r, g, b by alpha/255, i.e. the returned colour is premultiplied. img:pixel (extension) returns the straight colour. */
     const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
@@ -4047,6 +4138,8 @@ static void img_store(unsigned char *p, uint32_t c, int alpha){
 static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, colour[, alpha = 255]) -> img; the top byte of the colour is ignored, nothing happens outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4), a=luaL_optinteger(L,5,255)&255;
+    if(x<0) x=-x;
+    if(y<0) y=-y;
     if(x>=0 && y>=0 && x<im->w && y<im->h){ img_store(im->rgba + (((size_t)y*im->w)+(size_t)x)*4,(uint32_t)c,(int)a); if(a!=255) im->opaque=0; }
     lua_settop(L,1); return 1;
 }
@@ -4060,7 +4153,8 @@ static int l_img_replace_color(lua_State *L){
     unsigned char v[4]; img_store(v,(uint32_t)to,(int)((uint32_t)to>>24)); if(v[3]!=255) im->opaque=0;
     CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,0,0);
     int alpha=(int)((uint32_t)from>>24); size_t n = (size_t)im->w*(size_t)im->h;
-    for(unsigned char *p=im->rgba;n--;p+=4){ if(same && p[3]!=alpha) continue; unsigned char q[3]; img_shown(p,q); if(cf_hit(&r,q)) memcpy(p,v,4); }
+    uint32_t before=0, now; int known=0, hit=0; memcpy(&now,v,4);              /* neighbours are mostly equal: one test for a run of them */
+    for(uint32_t *p=(uint32_t*)(void*)im->rgba;n--;p++){ if(!known || *p!=before){ unsigned char c[4], q[3]; memcpy(c,p,4); before=*p; known=1; hit=0; if(!same || c[3]==alpha){ img_shown(c,q); hit=cf_hit(&r,q); } } if(hit) *p=now; }
     lua_settop(L,1); return 1;
 }
 static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {left=,top=}] | [, left, top]) -> img (alpha-blend) */
@@ -4107,13 +4201,7 @@ static int img_turn(lua_State *L, int dir){
     unsigned char *d = (unsigned char*)malloc(n ? n : 1);
     if(!d) return luaL_error(L,"image: hết bộ nhớ");
     int NW = dir==3 ? W : H, NH = dir==3 ? H : W;
-    for(int y=0;y<H;y++) for(int x=0;x<W;x++){
-        int nx, ny;
-        if(dir==1){ nx = y; ny = W-1-x; }          /* trái (ngược chiều kim đồng hồ) */
-        else if(dir==2){ nx = H-1-y; ny = x; }     /* phải (cùng chiều kim đồng hồ) */
-        else { nx = W-1-x; ny = H-1-y; }
-        memcpy(d + (((size_t)ny*NW)+nx)*4, im->rgba + (((size_t)y*W)+x)*4, 4);
-    }
+    if(turn_pixels((uint32_t*)(void*)d,(const uint32_t*)(void*)im->rgba,W,H,dir)){ free(d); return stop_error(L); }      /* 1 left, 2 right, 3 half a turn: as the screen is turned for screen.init */
     free(im->rgba); im->rgba = d; im->w = NW; im->h = NH;
     lua_settop(L,1); return 1;
 }
@@ -4167,7 +4255,7 @@ static int l_img_binaryzation(lua_State *L){
         int c=np-i<16?np-i:16; unsigned hit=0;
         for(size_t k=0;k<n;k++){
             CfBytes lo, span; memcpy(&lo,r[k].lo4,16); memcpy(&span,r[k].span4,16);
-            unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET) for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); if(!cf_hit(r+k,d+4*b)) m&=~(1u<<b); }
+            unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET){ uint32_t was=0, px; int known=0, ok=0; for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); memcpy(&px,d+4*b,4); if(!known || px!=was){ ok=cf_hit(r+k,d+4*b); was=px; known=1; } if(!ok) m&=~(1u<<b); } }
             hit|=m;
         }
         if(c==16) for(int k=0;k<4;k++) memcpy(d+16*k,four[hit>>4*k&15],16); else for(int k=0;k<c;k++) memcpy(d+4*k,four[hit>>k&1],4);
@@ -4217,7 +4305,7 @@ static int mdict_tostring(lua_State *L){
 static int l_mdict_new(lua_State *L){ mdict_push(L); return 1; }
 /* Adds every line of a text; as in the original a line that is no glyph is passed over and one that is there already does not count. -> number of new glyphs, -2: no memory / limit (err). */
 static int mdict_add_text(md_dict *d, const char *s, size_t n, char *err, size_t cap){
-    int added = 0;
+    int added = 0; const char *nul = memchr(s,0,n); if(nul) n = (size_t)(nul - s);
     for(size_t a = 0; a <= n;){
         const char *nl = memchr(s + a, '\n', n - a); size_t z = nl ? (size_t)(nl - s) : n, b = z; while(a < b && strchr(" \t\r", s[a])) a++; while(b > a && strchr(" \t\r", s[b-1])) b--;
         if(b > a){ int r = md_dict_add_line(d, s + a, b - a, err, cap); if(r == -2) return -2; if(r == 1) added += !md_dict_drop_repeated(d); }
@@ -4243,16 +4331,17 @@ static int l_mdict_count(lua_State *L){ lua_pushinteger(L, md_dict_count(check_m
 static int l_mdict_line(lua_State *L){
     md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
     if(i < 1 || i > md_dict_count(d)){ lua_pushnil(L); return 1; }
-    size_t need = md_dict_line(d, (int)i - 1, NULL, 0);
+    int k = md_dict_nth(d, (int)i - 1); if(k < 0) return luaL_error(L, "matrix_dict: hết bộ nhớ");
+    size_t need = md_dict_line(d, k, NULL, 0);
     luaL_Buffer b; char *p = luaL_buffinitsize(L, &b, need + 1);
-    md_dict_line(d, (int)i - 1, p, need + 1);
+    md_dict_line(d, k, p, need + 1);
     luaL_pushresultsize(&b, need); return 1;
 }
 /* dict:word(i) (1-based) -> chữ, rộng, cao | nil */
 static int l_mdict_word(lua_State *L){
     md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
     size_t wl = 0; int w = 0, h = 0;
-    const char *s = (i >= 1 && i <= md_dict_count(d)) ? md_dict_glyph(d, (int)i - 1, &wl, &w, &h) : NULL;
+    const char *s = (i >= 1 && i <= md_dict_count(d)) ? md_dict_glyph(d, md_dict_nth(d, (int)i - 1), &wl, &w, &h) : NULL;
     if(!s){ lua_pushnil(L); return 1; }
     lua_pushlstring(L, s, wl); lua_pushinteger(L, w); lua_pushinteger(L, h); return 3;
 }
@@ -6536,6 +6625,31 @@ static void zip_folders(char *path, size_t from, int64_t when){
     }
     for(int k = n-2; k >= 0; k--){ char c = path[made[k]]; struct utimbuf t = { (time_t)when, (time_t)when }; path[made[k]] = 0; (void)utime(path,&t); path[made[k]] = c; }
 }
+/* Names inside an archive as UTF-8 (observed 24 Dec 2026, and as SSZipArchive documents it): written on DOS without the mark for UTF-8 = code page 437; bytes that are no UTF-8 are guessed by the
+   system (Chinese archives: GBK), and spelled in hexadecimal when it has no idea. Before that such files were left out without a word. */
+extern char *moc_host_guess_text(const char *bytes, size_t n) __attribute__((weak));       /* iOS/CompatSystem.c: free(), NULL = no idea */
+static const unsigned short CP437[128] = {
+    0xC7,0xFC,0xE9,0xE2,0xE4,0xE0,0xE5,0xE7,0xEA,0xEB,0xE8,0xEF,0xEE,0xEC,0xC4,0xC5,0xC9,0xE6,0xC6,0xF4,0xF6,0xF2,0xFB,0xF9,0xFF,0xD6,0xDC,0xA2,0xA3,0xA5,0x20A7,0x192,
+    0xE1,0xED,0xF3,0xFA,0xF1,0xD1,0xAA,0xBA,0xBF,0x2310,0xAC,0xBD,0xBC,0xA1,0xAB,0xBB,0x2591,0x2592,0x2593,0x2502,0x2524,0x2561,0x2562,0x2556,0x2555,0x2563,0x2551,0x2557,0x255D,0x255C,0x255B,0x2510,
+    0x2514,0x2534,0x252C,0x251C,0x2500,0x253C,0x255E,0x255F,0x255A,0x2554,0x2569,0x2566,0x2560,0x2550,0x256C,0x2567,0x2568,0x2564,0x2565,0x2559,0x2558,0x2552,0x2553,0x256B,0x256A,0x2518,0x250C,0x2588,0x2584,0x258C,0x2590,0x2580,
+    0x3B1,0xDF,0x393,0x3C0,0x3A3,0x3C3,0xB5,0x3C4,0x3A6,0x398,0x3A9,0x3B4,0x221E,0x3C6,0x3B5,0x2229,0x2261,0xB1,0x2265,0x2264,0x2320,0x2321,0xF7,0x2248,0xB0,0x2219,0xB7,0x221A,0x207F,0xB2,0x25A0,0xA0};
+static int is_utf8(const unsigned char *s){
+    while(*s){
+        int n = *s < 0x80 ? 0 : *s >= 0xC2 && *s < 0xE0 ? 1 : (*s & 0xF0) == 0xE0 ? 2 : *s >= 0xF0 && *s < 0xF5 ? 3 : -1; if(n < 0) return 0;
+        if((*s == 0xE0 && s[1] < 0xA0) || (*s == 0xED && s[1] > 0x9F) || (*s == 0xF0 && s[1] < 0x90) || (*s == 0xF4 && s[1] > 0x8F)) return 0;
+        for(s++; n; n--, s++) if((*s & 0xC0) != 0x80) return 0;
+    }
+    return 1;
+}
+static void zip_item_name(const MocZipItem *it, char *out){                             /* out: 65536 bytes */
+    const unsigned char *s = (const unsigned char*)it->name; size_t n = 0, room = 65535; char *guess = NULL;
+    if(it->dos){
+        for(; *s && n + 3 <= room; s++){ unsigned c = *s < 0x80 ? *s : CP437[*s - 0x80]; if(c < 0x80) out[n++] = (char)c; else if(c < 0x800){ out[n++] = (char)(0xC0 | c >> 6); out[n++] = (char)(0x80 | (c & 63)); } else { out[n++] = (char)(0xE0 | c >> 12); out[n++] = (char)(0x80 | (c >> 6 & 63)); out[n++] = (char)(0x80 | (c & 63)); } }
+        out[n] = 0; return;
+    }
+    if(is_utf8(s) || (moc_host_guess_text && (guess = moc_host_guess_text(it->name, strlen(it->name))))){ const char *p = guess ? guess : it->name; n = strlen(p); if(n > room) n = room; memcpy(out,p,n); out[n] = 0; free(guess); return; }
+    for(; *s && n + 2 <= room; s++) n += (size_t)snprintf(out + n, 3, "%02x", *s);
+}
 static int zip_said(lua_State *L, const char *domain, int code, const char *text){
     lua_pushboolean(L,0); lua_pushfstring(L,"Error Domain=%s Code=%d \"%s\" UserInfo={NSLocalizedDescription=%s}", domain, code, text, text); return 2;
 }
@@ -6553,8 +6667,7 @@ static int l_zip_unpack(lua_State *L){
     for(int i=0; i<n && !rc; i++){
         MocZipItem it; if(stop_now()){ free(dated); return stop_error(L); }
         if(moc_host_zip_item(z->h,i,&it)){ rc = 2; break; }
-        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
-        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        zip_item_name(&it,name); size_t ln = strlen(name); for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
         if(!strncmp(name,"__MACOSX/",9)) continue;
         int folder = ln && name[ln-1]=='/';
         zip_real_name(name); ln = strlen(name); while(ln && name[ln-1]=='/') name[--ln] = 0;
@@ -6569,7 +6682,7 @@ static int l_zip_unpack(lua_State *L){
         if(it.link){
             size_t have = 0; int got; while(have < ZIP_PIECE-1 && (got = moc_host_zip_item_read(z->h,buf+have,(int)(ZIP_PIECE-1-have))) > 0) have += (size_t)got;
             buf[have] = 0; int wrong = moc_host_zip_item_close(z->h); struct stat s;
-            if(wrong) rc = 3; else { if(!lstat(full,&s) && !S_ISDIR(s.st_mode)) (void)unlink(full); (void)symlink(buf,full); }
+            if(wrong) rc = 3; else { if(!lstat(full,&s)) (void)moc_fs_remove(full,0,NULL); (void)symlink(buf,full); }      /* also a folder makes room */
             continue;
         }
         int fd = open(full, O_WRONLY|O_CREAT|O_TRUNC|O_CLOEXEC|O_NONBLOCK, 0644), got = 0, full_disk = fd < 0 && errno == ENOSPC;
@@ -6578,22 +6691,22 @@ static int l_zip_unpack(lua_State *L){
             if(stop_now()){ close(fd); free(dated); return stop_error(L); }
             for(int done=0; done<got; ){ ssize_t w = write(fd,buf+done,(size_t)(got-done)); if(w<0 && errno==EINTR) continue; if(w<=0){ full_disk = 1; break; } done += (int)w; }
         }
-        if(fd >= 0){ if(close(fd)) full_disk = 1; struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }
+        if(fd >= 0 && close(fd)) full_disk = 1;
+        { struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t); }
         int wrong = moc_host_zip_item_close(z->h);
         if(full_disk) rc = 5; else if(fd >= 0 && (got < 0 || wrong)) rc = got < 0 && !wrong ? 4 : 3;
     }
     if(!rc) for(int k=0; k<count; k++){
         MocZipItem it; if(moc_host_zip_item(z->h,dated[k],&it)) break;
-        size_t ln = strlen(it.name); if(ln > 65535) ln = 65535;
-        memcpy(name,it.name,ln); name[ln] = 0; for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
-        zip_real_name(name); struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t);
+        zip_item_name(&it,name); for(char *c=name; *c; c++) if(*c=='\\') *c = '/';
+        zip_real_name(name); { size_t ln = strlen(name); while(ln && name[ln-1]=='/') name[--ln] = 0; } struct utimbuf t = { (time_t)it.mtime, (time_t)it.mtime }; (void)utime(full,&t);
     }
     free(dated);
     if(rc==2) return zip_said(L,"SSZipArchiveErrorDomain",-2,"failed to open file in zip file");
     if(rc==3) return zip_said(L,"SSZipArchiveErrorDomain",-3,"crc check failed for file");
     if(rc==4) return zip_said(L,"SSZipArchiveErrorDomain",-4,"failed to read data in zip file");
     if(rc==5) return zip_said(L,"SSZipArchiveErrorDomain",-5,"failed to write file (check your free space)");
-    full[base] = 0; { char at[1024]; struct stat s; if(!stat(full,&s) && S_ISDIR(s.st_mode)) { (void)moc_fs_attr(full, MOC_TREE_MODE, 0755, 0, 0, at); (void)moc_fs_attr(full, MOC_TREE_OWNER, 0, 501, 501, at); } }
+    full[base] = 0; { char at[1024], real[PATH_MAX]; if(realpath(full,real)) { (void)moc_fs_attr(real, MOC_TREE_MODE, 0755, 0, 0, at); (void)moc_fs_attr(real, MOC_TREE_OWNER, 0, 501, 501, at); } }      /* what is there, also a file or behind a link */
     lua_pushboolean(L,1); return 1;
 }
 /* zip:item(i) -> name, size, st_mode (0 = not told), date. zip:each(i, f): f gets the data in pieces, false from f ends it -> true, or nil and "crc" or "data". For the shell's unzip. */
@@ -7233,6 +7346,12 @@ static int tree_done(lua_State *L, int e, const char *at){
     lua_pushboolean(L,0); lua_pushstring(L,strerror(e)); lua_pushinteger(L,e); lua_pushstring(L,at ? at : ""); return 4;
 }
 static int l_hb_tree_remove(lua_State *L){ char at[1024]; return tree_done(L, moc_fs_remove(path_arg(L,1), lua_toboolean(L,2), at), at); }
+/* kinds(a, b) -> what a is, what b is ("file", "directory", "link", "other", nil = nothing there), whether they are the same file: all file.copy and file.move have to know */
+static void push_kind(lua_State *L, int there, const struct stat *s){ if(!there) lua_pushnil(L); else lua_pushstring(L, S_ISREG(s->st_mode) ? "file" : S_ISDIR(s->st_mode) ? "directory" : S_ISLNK(s->st_mode) ? "link" : "other"); }
+static int l_hb_kinds(lua_State *L){
+    struct stat a, b; int x = !lstat(path_arg(L,1),&a), y = !lstat(path_arg(L,2),&b);
+    push_kind(L,x,&a); push_kind(L,y,&b); lua_pushboolean(L, x && y && a.st_dev == b.st_dev && a.st_ino == b.st_ino); return 3;
+}
 static int l_hb_tree_copy(lua_State *L){ return tree_done(L, moc_fs_copy(path_arg(L,1), path_arg(L,2), 0), NULL); }
 static int l_hb_tree_attr(lua_State *L){
     char at[1024]; int what = (lua_isnoneornil(L,2) ? 0 : MOC_TREE_MODE) | (lua_isnoneornil(L,3) ? 0 : MOC_TREE_OWNER);
@@ -7370,8 +7489,10 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
     lua_pushstring(L,out); return 1;
 }
 static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
-    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0};
-    for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); unsigned char *p = im->rgba + i*4; hist[(p[0]*299 + p[1]*587 + p[2]*114 + 500) / 1000]++; }
+    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
+    /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
+#define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
+    if(otsu) for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); hist[LIGHT(q[i]) / 1000]++; }
     im->dark_fg=0;
     if(otsu){
         double sum = 0, sb = 0, best = -1; size_t wb = 0; th = 0;
@@ -7379,7 +7500,9 @@ static int l_hb_img_binary(lua_State *L){                               /* đen 
         for(int i=0;i<256;i++){ wb += hist[i]; if(!wb) continue; size_t wf = n - wb; if(!wf) break; sb += (double)i * hist[i];
             double d = sb/wb - (sum-sb)/wf, v = (double)wb * wf * d * d; if(v > best){ best = v; th = i; } }
     }
-    for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); unsigned char *p = im->rgba + i*4; p[0] = p[1] = p[2] = (p[0]*299 + p[1]*587 + p[2]*114 + 500) / 1000 > th ? 255 : 0; }
+    const uint32_t least = th < 0 ? 0 : !(th < 255) ? 0xffffffffu : ((uint32_t)floor(th) + 1) * 1000u;      /* brighter than th without a division for each pixel */
+    for(size_t i=0;i<n;i+=65536){ if(stop_now()) return stop_error(L); size_t z = n-i<65536 ? n-i : 65536; uint32_t *p = q+i; for(size_t k=0;k<z;k++) p[k] = (p[k] & 0xff000000u) | (LIGHT(p[k]) >= least ? 0xffffffu : 0u); }
+#undef LIGHT
     lua_pushvalue(L,1); return 1;
 }
 static int l_hb_img_flat(lua_State *L){                                 /* cả ảnh một màu? */
@@ -7409,18 +7532,21 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
         lua_getfield(L,3,"mask"); lua_replace(L,8);
     } else threshold=luaL_optnumber(L,3,95);
     if(scale!=scale || threshold!=threshold) return luaL_error(L,"find_image: tham số ngoài khoảng");
+    const int nothing=scale<=0;                                             /* reduced to nothing: not found, as observed */
     scale=scale<0.1?0.1:scale>1?1:scale; if(all) threshold=threshold<0?0:threshold>100?100:threshold;
     Img *mask=lua_isnil(L,8)?NULL:img_live(L,8);
     im=img_live(L,1); sm=img_live(L,2);
     if(mask && (mask->w!=sm->w || mask->h!=sm->h)) return luaL_error(L,"find_image: sai kích thước mặt nạ");
     lua_Integer l=luaL_optinteger(L,4,0),t=luaL_optinteger(L,5,0),r=luaL_optinteger(L,6,im->w-1),b=luaL_optinteger(L,7,im->h-1);
     if(!l && !t && !r && !b){ r=im->w-1; b=im->h-1; }                       /* documented: region 0, 0, 0, 0 is the whole image */
+    if(l>r){ lua_Integer z=l; l=r; r=z; }
+    if(t>b){ lua_Integer z=t; t=b; b=z; }
     if(l<0) l=0;
     if(t<0) t=0;
-    if(r>=im->w-1) r=im->w-1; else if(threshold<=100) r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
-    if(b>=im->h-1) b=im->h-1; else if(threshold<=100) b++;
+    if(r>=im->w-1) r=im->w-1; else r++;                  /* in the original a match may reach one pixel over the right and the lower side of the region */
+    if(b>=im->h-1) b=im->h-1; else b++;
     FimHit *hits=NULL; int n=0, rc=0; OwnBox *ob=ownbox_new(L), *copy=ownbox_new(L), *copy2=ownbox_new(L);
-    if(l<=r && t<=b && threshold<=100){
+    if(l<=r && t<=b && threshold<=100 && !nothing){
         size_t in=(size_t)im->w*(size_t)im->h, tn=(size_t)sm->w*(size_t)sm->h; unsigned char *tmp, *small;
         FimJob j; memset(&j,0,sizeof j); j.iw=im->w; j.l=(int)l; j.t=(int)t; j.rw=(int)(r-l+1); j.rh=(int)(b-t+1); j.tw=sm->w; j.th=sm->h; j.mask=mask?mask->rgba:NULL;
         j.opaque=px_opaque(im->rgba,in) && px_opaque(sm->rgba,tn) && (!mask || px_opaque(mask->rgba,tn));
@@ -7431,22 +7557,10 @@ static int l_hb_img_find(lua_State *L){                                  /* (ima
         }
         if(!rc) rc=fim_search(&j,threshold,scale,all,stop_now,&hits,&n);
         free(copy->p); free(copy2->p); copy->p=copy2->p=NULL;
-    } else if(l<=r && t<=b && sm->w<=r-l+1 && sm->h<=b-t+1){                /* legacy XtouchPR form: threshold > 100 is a per-channel tolerance, first hit wins */
-        int tol=(int)fmin(threshold,255); unsigned scan=0;
-        for(int y=(int)t;y<=(int)b-sm->h+1 && !n && !rc;y++) for(int x=(int)l;x<=(int)r-sm->w+1 && !n && !rc;x++){
-            int ok=1;
-            for(int v=0;v<sm->h && ok && !rc;v++) for(int u=0;u<sm->w;u++){
-                if(!(scan++&65535) && stop_now()){ rc=2; break; }
-                size_t k=4*((size_t)v*sm->w+u); if(mask && !mask->rgba[k]) continue;
-                const unsigned char *a=sm->rgba+k,*c=im->rgba+4*((size_t)(y+v)*im->w+x+u);
-                if(!within(a[0],a[1],a[2],c[0],c[1],c[2],tol)){ ok=0; break; }
-            }
-            if(ok && !rc){ hits=(FimHit*)malloc(sizeof *hits); if(!hits) rc=1; else { hits[0].x=x; hits[0].y=y; hits[0].score=100; n=1; } }
-        }
-    }
+    }                                                                       /* above 100 nothing is similar enough */
     if(rc==2) return stop_error(L);
     if(rc) return luaL_error(L,"find_image: hết bộ nhớ");
-    for(int i=0;i<n;i++){ hits[i].x+=threshold<=100?(int)l:0; hits[i].y+=threshold<=100?(int)t:0; }
+    for(int i=0;i<n;i++){ hits[i].x+=(int)l; hits[i].y+=(int)t; }
     if(!all){ int x=n?hits[0].x:-1, y=n?hits[0].y:-1; double p=n?hits[0].score:0; free(hits); lua_pushinteger(L,x); lua_pushinteger(L,y); lua_pushnumber(L,p); return 3; }
     ob->p=hits; lua_createtable(L,n,0);
     for(int i=0;i<n;i++){
@@ -7514,7 +7628,7 @@ static const luaL_Reg ext_fns[] = {{"random",l_utils_random_bytes},
     {"b64enc",l_utils_b64enc},{"b64dec",l_utils_b64dec},{"hexenc",l_utils_hexenc},{"hexdec",l_utils_hexdec},{NULL,NULL}};
 static const MocExtHost EXT_HOST = {dbg_stopping, ext_check, ext_sockets_on, dbg_open_socket, run_chdir, ext_fns, md5_block, sha1_block, sha256_block, sha512_block};
 extern int moc_compat_open(lua_State *L, int p);   /* Lua/compat/parts.c */
-extern void moc_compat_leave(lua_State *L);
+extern void moc_compat_leave(lua_State *L), moc_std_fds_end(void);
 extern void moc_compat_warm(lua_State *L);
 /* Compiles the engine's own Lua ahead of the first script (chunk.c keeps it). Any thread; nothing of it runs. */
 void moc_auto_warm(void){
@@ -7526,8 +7640,8 @@ void moc_auto_warm(void){
     lua_close(L);
 }
 static int handbook_open(lua_State *L){                                 /* 0 = OK; khác 0: thông báo ở đỉnh stack */
-    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
-        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
+    static const luaL_Reg fns[] = {{"is_ctl",l_os_is_restart},{"finish",l_hb_finish},{"main_yield",l_hb_main_yield},{"user_co",l_hb_user_co},{"sealed",l_hb_sealed},{"event_source",l_hb_event_source},{"random32",l_hb_random32},{"device_num",l_hb_device_num},{"qr",l_hb_qr},{"contacts",l_hb_contacts},{"dialog",l_hb_dialog},{"dialog_result",l_hb_dialog_result},{"hash",l_hb_hash},{"unlink",l_file_unlink},{"copy_bytes",l_file_copy_bytes},{"getcwd",l_hb_getcwd},{"chdir",l_hb_chdir},{"link",l_hb_link},{"readlink",l_hb_readlink},{"mkdir_p",l_hb_mkdir_p},{"tree_remove",l_hb_tree_remove},{"tree_copy",l_hb_tree_copy},{"kinds",l_hb_kinds},{"tree_attr",l_hb_tree_attr},{"tree",l_hb_tree},{"readable",l_hb_readable},{"elapsed",l_hb_elapsed},{"nap",l_hb_nap},
+        {"http",l_http_job},{"http_result",l_http_result},{"unrotate",l_hb_unrotate},{"view_size",l_screen_view},{"view_scale",l_screen_view_scale},{"img_differ",l_hb_img_differ},{"ocr_languages",l_hb_ocr_languages},{"sysctl",l_hb_sysctl},{"atexit",l_hb_atexit},{"ftp_start",l_hb_ftp_start},{"http_file",l_hb_http_file},{"ftp_result",l_hb_ftp_result},{"date",l_hb_date},{"pasteboard",l_hb_pasteboard},{"img_jpeg",l_hb_img_jpeg},
         {"img_album",l_hb_img_album},{"img_qr",l_hb_img_qr},{"img_binary",l_hb_img_binary},{"img_take",l_hb_img_take},{"img_flat",l_hb_img_flat},{"img_find_image",l_hb_img_find},{"img_features",l_hb_img_features},{"regex",l_hb_regex},{NULL,NULL}};
     if(moc_load_handbook(L)) return 1;
     lua_newtable(L); luaL_setfuncs(L, fns, 0);
@@ -7837,6 +7951,7 @@ char *moc_proc_api(const char *kind, const char *op, const char *body, size_t n,
     return a.r;
 }
 
+static int hurries(lua_State *L){ lua_Hook h = lua_gethook(L); return h == hook || h == dbg_hook; }
 static int auto_run_impl(const char *code, const char *launch_json, int via_app, const DbgCfg *dbg, char *out, size_t capacity){
     home_sync(); moc_fs_stop = stop_now;
     if(moc_root_begin) moc_root_begin();                         /* in the background: runs already, unless it died */
@@ -7855,6 +7970,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     lua_gc(L, LUA_GCGEN, 0, 0);
     inputs_reset();
     g_ctl_req = 0; g_grace_end = 0; g_run_t0 = run_clock(); g_paused_s = 0;
+    moc_lua_hurries = hurries; __atomic_store_n(&moc_lua_hurry, moc_host_should_stop() ? 1 : 0, __ATOMIC_RELAXED);        /* a Stop between these two is seen by the hook a moment later */
     luaL_requiref(L,"_G",luaopen_base,1);       lua_pop(L,1);
     luaL_requiref(L,"string",luaopen_string,1); lua_pop(L,1);
     luaL_requiref(L,"table",luaopen_table,1);   lua_pop(L,1);
@@ -7928,7 +8044,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
 #ifndef _WIN32
         {"free_disk_space",l_sys_free_disk_space},{"getpid",l_sys_getpid},{"getppid",l_sys_getppid},
         {"realpath",l_sys_realpath},{"utsname",l_sys_utsname},{"local_ip",l_sys_local_ip},
-        {"stat",l_sys_stat},{"lstat",l_sys_lstat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"chown",l_sys_chown},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
+        {"stat",l_sys_stat},{"lstat",l_sys_lstat},{"statvfs",l_sys_statvfs},{"lchown",l_sys_lchown},{"chown",l_sys_chown},{"chmod",l_sys_chmod},{"lchmod",l_sys_lchmod},{"times",l_sys_times},
 #endif
         {NULL,NULL}};
     static const luaL_Reg utilsfns[]={{"base64_encode",l_utils_b64enc},{"base64_decode",l_utils_b64dec},
@@ -8207,6 +8323,7 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     if(moc_host_should_stop()) g_grace_end = run_clock() + ATEXIT_SECONDS;        /* documented: code run on termination may toast and then sys.msleep(500), also after Stop */
     lua_close(L);
     g_grace_end = 0; late_boxes_free();
+    moc_std_fds_end();  /* raw descriptors: after the finalizers, which may use them */
     moc_extlibs_end();
     ort_teardown();
     release_inputs();
@@ -8216,5 +8333,6 @@ static int auto_run_impl(const char *code, const char *launch_json, int via_app,
     gClosing = 0;
     xui_leave();        /* trả thư mục làm việc (gói XPP) */
     moc_fs_forget();
+    __atomic_store_n(&moc_lua_hurry, 0, __ATOMIC_RELAXED);
     return restart ? 3 : (err ? 1 : 0);
 }

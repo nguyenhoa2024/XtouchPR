@@ -110,10 +110,10 @@ enum SystemHost {
 }
 
 /// Keeps this app running after the user or a script opens another application: iOS suspends a background application unless it plays audio, so silence is played
-/// while a script runs or remote access is on. Mixes with other audio. Called on the main thread; opening an audio session can take 100 ms and more, so that happens on `queue`.
+/// while a script runs, remote access is on or the schedule goes on in the background. Mixes with other audio. Called on the main thread; opening an audio session can take 100 ms and more, so that happens on `queue`.
 final class BackgroundKeeper {
     static let shared = BackgroundKeeper()
-    enum Reason { case script, web }
+    enum Reason { case script, web, schedule }
     private var reasons: Set<Reason> = [], watching = false                  // main
     private let queue = DispatchQueue(label: "vn.moc.keeper", qos: .userInitiated)
     private var player: AVAudioPlayer?, on = false                           // `queue`

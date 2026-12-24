@@ -15,6 +15,8 @@ import Security
 protocol WebLink: AnyObject {
     /// Address of the other side, without its interface when it is IPv4.
     var peer: String? { get }
+    /// Its port, 0 = not known.
+    var peerPort: Int { get }
     func onFailure(_ f: (() -> Void)?)
     func start(queue: DispatchQueue)
     func read(_ most: Int, _ done: @escaping (Data?, _ complete: Bool, Error?) -> Void)
@@ -22,7 +24,7 @@ protocol WebLink: AnyObject {
     func cancel()
     func forceCancel()
 }
-extension WebLink { func write(_ data: Data, _ done: @escaping (Error?) -> Void = { _ in }) { write(data, last: false, done) } }
+extension WebLink { var peerPort: Int { 0 }; func write(_ data: Data, _ done: @escaping (Error?) -> Void = { _ in }) { write(data, last: false, done) } }
 
 /// HTTPS.
 extension NWConnection: WebLink {
@@ -37,6 +39,7 @@ extension NWConnection: WebLink {
         @unknown default: return nil
         }
     }
+    var peerPort: Int { if case let .hostPort(_, p) = endpoint { return Int(p.rawValue) }; return 0 }
     func onFailure(_ f: (() -> Void)?) { stateUpdateHandler = f.map { f in { if case .failed = $0 { f() } } } }
     func read(_ most: Int, _ done: @escaping (Data?, Bool, Error?) -> Void) { receive(minimumIncompleteLength: 1, maximumLength: most) { d, _, complete, e in done(d, complete, e) } }
     func write(_ data: Data?, last: Bool, _ done: @escaping (Error?) -> Void) {
@@ -47,7 +50,7 @@ extension NWConnection: WebLink {
 /// HTTP over a socket of the kernel. Network.framework runs its own TCP for connections from the network, and the system then keeps the port of an application that has ended for
 /// another 30 seconds: remote access was gone that long after each restart. A socket gives the port back at once.
 final class PlainLink: WebLink {
-    let peer: String?
+    let peer: String?, peerPort: Int
     private let fd: Int32
     private var own: DispatchQueue!                             // everything below belongs to it once started
     private var input: Gate?, output: Gate?
@@ -56,8 +59,8 @@ final class PlainLink: WebLink {
     private var closing = false, over = false
     private static let page = 65536
 
-    init(fd: Int32, peer: String?) {
-        self.fd = fd; self.peer = peer
+    init(fd: Int32, peer: String?, port: Int = 0) {
+        self.fd = fd; self.peer = peer; peerPort = port
         PosixSocket.tune(fd)
         PosixSocket.set(fd, Int32(IPPROTO_TCP), TCP_NODELAY, 1)
     }
@@ -243,8 +246,8 @@ final class WebDoor {
     }
     private func take(_ fd: Int32) {
         while !stopped {
-            let (c, peer) = PosixSocket.accept(fd)
-            if c >= 0 { strikes = 0; if let onLink { onLink(PlainLink(fd: c, peer: peer)) } else { close(c) }; continue }
+            let (c, peer, from) = PosixSocket.accept(fd)
+            if c >= 0 { strikes = 0; if let onLink { onLink(PlainLink(fd: c, peer: peer, port: from)) } else { close(c) }; continue }
             let e = errno
             switch e {
             case EAGAIN, EWOULDBLOCK: return
@@ -316,8 +319,8 @@ enum PosixSocket {
         return (fd, 0)
     }
 
-    /// The next connection and the address it comes from, or -1 and errno.
-    static func accept(_ fd: Int32) -> (Int32, String?) {
+    /// The next connection with the address and the port it comes from, or -1 and errno.
+    static func accept(_ fd: Int32) -> (Int32, String?, Int) {
         var a = sockaddr_storage(), n = socklen_t(MemoryLayout<sockaddr_storage>.size)
         return withUnsafeMutablePointer(to: &a) { p in
             p.withMemoryRebound(to: sockaddr.self, capacity: 1) { s in
@@ -326,11 +329,11 @@ enum PosixSocket {
                 #else
                 let c = Glibc.accept(fd, s, &n)
                 #endif
-                guard c >= 0 else { return (c, nil) }
-                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-                guard getnameinfo(s, n, &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 else { return (c, nil) }
+                guard c >= 0 else { return (c, nil, 0) }
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST)), port = [CChar](repeating: 0, count: 32)
+                guard getnameinfo(s, n, &host, socklen_t(host.count), &port, 32, NI_NUMERICHOST | NI_NUMERICSERV) == 0 else { return (c, nil, 0) }
                 let text = String(cString: host)
-                return (c, text.hasPrefix("::ffff:") && text.contains(".") ? String(text.dropFirst(7).prefix { $0 != "%" }) : text)
+                return (c, text.hasPrefix("::ffff:") && text.contains(".") ? String(text.dropFirst(7).prefix { $0 != "%" }) : text, Int(String(cString: port)) ?? 0)
             }
         }
     }

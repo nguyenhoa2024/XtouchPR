@@ -53,14 +53,14 @@ static struct {
     void (*schedule)(void *, const void *, const void *); void (*unschedule)(void *, const void *, const void *);
     uint32_t (*type)(void *); long (*integer)(void *, uint32_t); double (*real)(void *, uint32_t); const void *(*children)(void *); uint64_t (*stamp)(void *), (*sender)(void *);
 } hid;
-static void one_finger(void *e, const MocInputEvent *base, double w, double h){
+static int one_finger(void *e, const MocInputEvent *base, double w, double h, MocInputEvent *out){      /* 1 = there is something to tell */
     MocInputEvent m = *base; long mask = hid.integer(e, DIGITIZER << 16 | 7), touch = hid.integer(e, DIGITIZER << 16 | 9);
     m.phase = !touch ? 2 : mask & 2 ? 0 : 1;                                                    /* mask 2: the contact itself changed */
-    if(!touch && !(mask & 3)) return;                                                          /* hovering */
+    if(!touch && !(mask & 3)) return 0;                                                        /* hovering */
     m.finger = (int)hid.integer(e, DIGITIZER << 16 | 5);
     m.x = hid.real(e, DIGITIZER << 16 | 0) * w; m.y = hid.real(e, DIGITIZER << 16 | 1) * h;
     m.pressure = hid.real(e, DIGITIZER << 16 | 10); m.twist = hid.real(e, DIGITIZER << 16 | 12); m.accuracy = hid.real(e, DIGITIZER << 16 | 26);
-    seen(&m);
+    *out = m; return 1;
 }
 static void any_event(void *target, void *refcon, void *service, void *e){
     (void)target; (void)refcon; (void)service;
@@ -74,9 +74,11 @@ static void any_event(void *target, void *refcon, void *service, void *e){
     } else if(type == DIGITIZER){
         double w = 0, h = 0; if(moc_host_screen_size(&w,&h)) return;
         m.touch = 1;
+        MocInputEvent hand[32]; int parts = 0;
         const void *fingers = hid.children(e); long n = fingers ? CFArrayGetCount(fingers) : 0;
-        for(long i = 0; i < n; i++){ void *c = (void*)CFArrayGetValueAtIndex(fingers, i); if(hid.type(c) == DIGITIZER) one_finger(c, &m, w, h); }
-        if(!n && hid.integer(e, DIGITIZER << 16 | 4) == 2) one_finger(e, &m, w, h);            /* a finger without its hand */
+        for(long i = 0; i < n && parts < 32; i++){ void *c = (void*)CFArrayGetValueAtIndex(fingers, i); if(hid.type(c) == DIGITIZER) parts += one_finger(c, &m, w, h, &hand[parts]); }
+        if(!n && hid.integer(e, DIGITIZER << 16 | 4) == 2) parts = one_finger(e, &m, w, h, hand);      /* a finger without its hand */
+        for(int i = 0; i < parts; i++){ hand[i].part = i; hand[i].parts = parts; seen(&hand[i]); }
     }
 }
 static void tell(int state){ pthread_mutex_lock(&g_watch_lock); g_ready = state; pthread_cond_broadcast(&g_watch_told); pthread_mutex_unlock(&g_watch_lock); }
@@ -111,6 +113,7 @@ static int start_watching(void){
 }
 int moc_input_watch(int place, void (*f)(const MocInputEvent *)){
     static pthread_mutex_t order = PTHREAD_MUTEX_INITIALIZER;
+    if(f){ double w, h; (void)moc_host_screen_size(&w, &h); }                                    /* known before the first event: the watcher would ask the main thread, which may be waiting here for the watcher to end */
     pthread_mutex_lock(&order);
     int code = 0; put(place, f);
     if(f && g_ready != 1 && (code = start_watching())) put(place, NULL);

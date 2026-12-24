@@ -315,7 +315,7 @@ static int f_wclose(lua_State *L) {
     return shutdown(file_fd(L), SHUT_WR) ? luaL_fileresult(L, 0, NULL) : luaL_execresult(L, 0);
 }
 static int f_dclose(lua_State *L) { luaL_checkudata(L, 1, LUA_FILEHANDLE); lua_settop(L, 1); lua_getfield(L, 1, "close"); lua_insert(L, 1); lua_call(L, 1, LUA_MULTRET); return lua_gettop(L); }
-static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, p[0]); lua_pushinteger(L, p[1]); return 2; }
+static int l_socketpair(lua_State *L) { int p[2]; if (socketpair(AF_UNIX, SOCK_STREAM, 0, p)) return fail(L, errno); fcntl(p[0], F_SETFD, FD_CLOEXEC); fcntl(p[1], F_SETFD, FD_CLOEXEC); lua_pushinteger(L, moc_std_fd_mine(p[0])); lua_pushinteger(L, moc_std_fd_mine(p[1])); return 2; }
 
 /* ---------- signals ---------- */
 #ifndef NSIG
@@ -401,7 +401,7 @@ static int l_shell_uid(lua_State *L) { lua_pushinteger(L, !as_app && moc_root_re
 static int l_shell_ruid(lua_State *L) { lua_pushinteger(L, moc_root_ready() ? 0 : (lua_Integer)getuid()); return 1; }     /* the same as real uid: stays 0 inside run_with_mobile_sync, as in the original */
 static int l_getgid(lua_State *L) { lua_pushinteger(L, getgid()); return 1; }
 static int l_getegid(lua_State *L) { lua_pushinteger(L, getegid()); return 1; }
-static int l_getpgid(lua_State *L) { pid_t r = getpgid((pid_t)luaL_optinteger(L, 1, 0)); if (r < 0) return fail(L, errno); lua_pushinteger(L, r); return 1; }
+static int l_getpgid(lua_State *L) { lua_pushinteger(L, getpgid((pid_t)luaL_checkinteger(L, 1))); return 1; }      /* no such process: -1, as in the original */
 static int l_setuid(lua_State *L) { return result(L, setuid((uid_t)luaL_checkinteger(L, 1))); }
 static int l_seteuid(lua_State *L) { return result(L, seteuid((uid_t)luaL_checkinteger(L, 1))); }
 static int l_setgid(lua_State *L) { return result(L, setgid((gid_t)luaL_checkinteger(L, 1))); }
@@ -441,7 +441,7 @@ static int l_mtime_ns(lua_State *L) {                         /* test -nt, -ot *
 }
 static int l_deletable(lua_State *L) {                        /* NSFileManager's rule: the folder above is writable, whether or not the item exists */
     const char *p = luaL_checkstring(L, 1); char d[MOC_PATH_MAX]; MOC_P1(p); size_t n = strlen(p); while (n > 1 && p[n - 1] == '/') n--;
-    if (n == 0 || n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, 0); return 1; }
+    if (n == 0 || n >= sizeof d || (n == 1 && *p == '/')) { lua_pushboolean(L, n == 0); return 1; }      /* an empty text: yes, as in the original */
     memcpy(d, p, n); d[n] = 0; char *s = strrchr(d, '/'); struct stat up, me; char item[MOC_PATH_MAX]; strcpy(item, d);
     if (!s) strcpy(d, "."); else if (s == d) d[1] = 0; else *s = 0;
     int ok = access(d, W_OK) == 0 && stat(d, &up) == 0; if (ok && (up.st_mode & S_ISVTX) && geteuid() && up.st_uid != geteuid() && !moc_root_ready() && !(lstat(item, &me) == 0 && me.st_uid == geteuid())) ok = 0;

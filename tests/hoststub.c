@@ -417,7 +417,7 @@ int moc_host_zip_add(void *h, const char *name, const unsigned char *data, size_
 /* entries in pieces (iOS/ZipStream.h), on the same simple archive */
 #include "ZipStream.h"
 static int z_item = -1; static size_t z_at; static char *z_name; static unsigned char *z_data; static size_t z_len;
-int moc_host_zip_item(void *h, int i, MocZipItem *o){ ZArc *a=h; if(!a||!o||i<0||i>=a->n) return 1; z_item=i; *o=(MocZipItem){a->e[i].name,(int64_t)a->e[i].len,1600000000,0,0}; return 0; }
+int moc_host_zip_item(void *h, int i, MocZipItem *o){ ZArc *a=h; if(!a||!o||i<0||i>=a->n) return 1; z_item=i; *o=(MocZipItem){a->e[i].name,(int64_t)a->e[i].len,1600000000,0,0,0}; return 0; }
 int moc_host_zip_item_open(void *h){ (void)h; z_at=0; return z_item<0; }
 int moc_host_zip_item_read(void *h, void *b, int room){ ZArc *a=h; size_t n=a->e[z_item].len-z_at; if(n>(size_t)room) n=(size_t)room; memcpy(b,a->e[z_item].data+z_at,n); z_at+=n; return (int)n; }
 int moc_host_zip_item_close(void *h){ (void)h; return 0; }

@@ -16,16 +16,38 @@ for _, k in ipairs { 'load_cgimage', 'load_uiimage', 'release_cgimage', 'release
 -- ---------- img:* ----------
 IM.is_destroyed, IM.to_matrix, IM.new_cgimage, IM.new_uiimage = N.is_destroyed, N.to_matrix, N.new_cgimage, N.new_uiimage
 alias(IM, 'turn_upondown', 'turn_upsidedown') alias(IM, 'binaryzation', 'binarization') alias(IM, 'get_color', 'color_of_point') alias(IM, 'is_colors', 'is_color')
-function IM.binarize(self, ...) if select('#', ...) == 0 then bad(1, nil, 'binarize', 'table', 'no value') end return self:binaryzation((...)) end
+-- Arguments in the original's words (P.argue): the object first, then what the function wants.
+local argue = P.argue
+local method = N.entry P.inside = N.inside                                -- (C function around a Lua one) -> that one
+local function named(v, none) return none and 'no value' or is(v) and 'image_object' or type(v) end
+local function living(self, n, full, cv_) if not is(self) then argue(1, 'image_object expected, got ' .. named(self, n < 1), full) end if N.is_destroyed(self) then argue(1, ((full or cv_) and 'self' or 'the image') .. ' has been destroyed', full) end return self end
+local function number(i, v, none, full) if not tonumber(v) then argue(i, 'number expected, got ' .. named(v, none), full) end return tonumber(v) end
+local function whole(i, v, none, full) v = number(i, v, none, full) if v % 1 ~= 0 then argue(i, 'number has no integer representation', full) end return v // 1 | 0 end
+do
+  local tab, cv_bin = IM.binaryzation, IM.cv_binaryzation
+  local function some(...)                                                  -- binaryzation names itself
+    local self, o = ... if not is(self) then error(("bad self to ':binaryzation' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end
+    local t = type(o) if o ~= nil and t ~= 'table' and t ~= 'number' and t ~= 'string' then error(("bad argument #1(opt) to ':binaryzation' (number.string.table expected, got %s)"):format(named(o)), 2) end return tab(self, o)
+  end
+  IM.binaryzation, IM.binarization = some, some
+  IM.binarize = method(function(...) local self, o = ... local n = select('#', ...) living(self, n) if type(o) ~= 'table' and type(o) ~= 'string' then argue(2, 'table expected, got ' .. named(o, n < 2)) end return tab(self, o) end)
+  local FULL, COPY = 'image.cv.binarize', 'image.cv.binarization_copy'
+  IM.cv_binaryzation = method(function(...) local self, v = ... living(self, select('#', ...), FULL) if v ~= nil then v = number(2, v, false, FULL) end return cv_bin(self, v) end)
+  IM.cv_binaryzation_copy = method(function(...) local self, v = ... living(self, select('#', ...), COPY) if v ~= nil then v = number(2, v, false, COPY) end local c, e = self:copy() if not c then return nil, e end return cv_bin(c, v) end)
+end
 alias(IM, 'cv_binaryzation', 'cv_binarization', 'cv_binarize')
-function IM.cv_binaryzation_copy(self, ...) local v = (...) if v ~= nil and not tonumber(v) then error(("bad argument #1 to 'cv_binaryzation_copy' (number expected, got %s)"):format(type(v)), 2) end local c, e = self:copy() if not c then return nil, e end return c:cv_binaryzation(...) end
 alias(IM, 'cv_binaryzation_copy', 'cv_binarization_copy', 'cv_binarize_copy')
 -- Shrinking averages, enlarging interpolates near the pixel borders: cv_resize gave exactly these pixels in the original. Its resize goes through Core Graphics and differs by a few levels.
 local resized, take = N.resize, P.img_take
-function IM.cv_resize_copy(self, w, h) return resized(self, w, h, 'cv_resize') end
-function IM.resize_copy(self, w, h) return resized(self, w, h, 'resize') end
-function IM.cv_resize(self, w, h) local n, e = resized(self, w, h, 'cv_resize') if not n then return nil, e end return take(self, n) end
-function IM.resize(self, w, h) local n, e = resized(self, w, h, 'resize') if not n then return nil, e end return take(self, n) end
+for name, full in pairs { cv_resize = false, resize = false, resize_copy = false, cv_resize_copy = 'image.cv.resize_copy' } do
+  local how, copy = name:match('^cv_') and 'cv_resize' or 'resize', name:find('copy') ~= nil
+  IM[name] = method(function(...) local self, w, h = ... local n = select('#', ...) full = full or nil living(self, n, full, how == 'cv_resize') w, h = whole(2, w, n < 2, full), whole(3, h, n < 3, full) local new, e = resized(self, w, h, how) if not new then return nil, e end if copy then return new end return take(self, new) end)
+end
+do
+  local jpeg, save = IM.jpeg_data, IM.save_to_jpeg_file
+  IM.jpeg_data = method(function(...) local self, q = ... living(self, select('#', ...)) if q ~= nil then q = number(2, q) end return jpeg(self, q) end)
+  IM.save_to_jpeg_file = method(function(...) local self, p, q = ... local n = select('#', ...) living(self, n) if type(p) ~= 'string' and type(p) ~= 'number' then argue(2, 'string expected, got ' .. named(p, n < 2)) end if q ~= nil then q = number(3, q) end return save(self, tostring(p), q) end)
+end
 IM.save_to_album_safe = IM.save_to_album
 
 -- OCR. Without options, with engine = "apple" or "vision" and with a language name of Vision ("en-US") Apple's Vision reads (Lua/handbook/handbook.lua). Everything else is Tesseract 3.02 as in the original:
@@ -83,7 +105,7 @@ end
 local ocr_request, rectangles_request = request 'apple_ocr_request_object', request 'detect_rectangles_request_object'
 local function waits(o) return type(o) == 'table' and (o.async == true or type(o.async) == 'number' and o.async ~= 0) end
 local function by_vision(self, o, bin) if waits(o) then return ocr_request(ocr(self, o, bin)) end return ocr(self, o, bin) end P.ocr_request, P.ocr_waits = ocr_request, waits      -- screen.ocr_text
-function IM.ocr_text(self, o, bin) local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return by_vision(self, rows, bin) end
+function IM.ocr_text(...) local self, o, bin = ... if not is(self) then error(("bad self to ':ocr_text' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end local v, rows = read(self, o, bin, ':ocr_text', 1) if v == nil then error(rows, 2) end if v then return v, rows end return by_vision(self, rows, bin) end
 local function engine(name) return function(self, o, bin) local t = {} if type(o) == 'table' then for k, v in pairs(o) do t[k] = v end else t.lang = o end t.engine, t.lang = name, LANG[t.lang] or t.lang return by_vision(self, t, name ~= 'apple' and bin or nil) end end
 IM.apple_ocr, IM.tess_ocr = engine('apple'), engine('tesseract')
 if tess then
@@ -97,7 +119,7 @@ end
 
 -- Vision requests (iOS/CompatImage.swift): (kind, image, options, second image) -> result table | nil, reason
 local function ask(what, self, options, other) local r, e = vision(what, self, options and json.encode(options) or '{}', other) if not r then return nil, e end return json.decode(r) end
-function IM.qr_scan(self) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
+function IM.qr_scan(self) living(self, 1) local r, e = ask('codes', self) if not r then return {}, e end return r.list end
 -- -> list of { left top, right top, left bottom, right bottom: x, y each }, list of { payload = the same numbers, confidence =, center = { x, y }, bounding_box = { left, top, right, bottom } }
 -- options: left, top, right, bottom (the last column and row are left out, as in the original), maxCount 1, minSize 0.2, minRatio 0.1, maxRatio 1, quadTolerance 30, confidence 0
 local function rectangles(self, o)
@@ -123,45 +145,54 @@ function IM.apple_register_translation(self, other) if not is(other) then bad(1,
 
 -- ---------- matrix_dict, dm_* ----------
 do
-  local D, new, read = N.mdict_methods(), matrix_dict.new, file.read
-  local remove = D.remove function D:remove(v) if type(v) == 'string' and v:find('[\r\n]') then return false end if v == nil then bad(2, nil, '?', 'string', 'no value') end return remove(self, v) end      -- a line without its end
-  function D:dump() local o = {} for i = 1, self:count() do o[i] = self:line(i) end return table.concat(o, '\n') end
-  function D:copy() local d = new() d:add_with_string(self:dump()) return d end
-  function D:add_with_dict(other) if not pcall(D.count, other) then bad(1, nil, 'add_with_dict', 'matrix_dict_object', other == nil and 'no value' or type(other)) end return (self:add_with_string(other:dump())) end
-  function D:add_with_file(path) if type(path) ~= 'string' then bad(1, nil, 'add_with_file', 'string', path == nil and 'no value' or type(path)) end local s = read(path) return s and (self:add_with_string(s)) or 0 end
-  function matrix_dict.load_file(path) if type(path) ~= 'string' then bad(1, nil, 'matrix_dict.load_file', 'string', path == nil and 'no value' or type(path)) end local s, e = read(path) if not s then return nil, ("cannot open file '%s': %s"):format(path, tostring(e)) end return matrix_dict.load_string(s) end
+  local D, new, read = N.mdict_methods(), matrix_dict.new, file.read local remove, count, line, load = D.remove, D.count, D.line, matrix_dict.load_string
+  local function got(v, none) return none and 'no value' or is(v) and 'image_object' or type(v) end
+  local function dict(v, i, none) if not pcall(count, v) then argue(i, 'matrix_dict_object expected, got ' .. got(v, none)) end return v end
+  local function text(v, i, none) if type(v) ~= 'string' and type(v) ~= 'number' then argue(i, 'string expected, got ' .. got(v, none)) end return tostring(v) end
+  local function dump(d) local o = {} for i = 1, count(d) do o[i] = line(d, i) end return table.concat(o, '\n') end
+  D.remove = method(function(...) local d, v = ... local n = select('#', ...) dict(d, 1, n < 1) return remove(d, text(v, 2, n < 2)) end)
+  D.dump = method(function(...) return dump(dict((...), 1, select('#', ...) < 1)) end)
+  D.copy = method(function(...) local d = dict((...), 1, select('#', ...) < 1) local c = new() c:add_with_string(dump(d)) return c end)
+  D.add_with_dict = method(function(...) local d, other = ... local n = select('#', ...) dict(d, 1, n < 1) return (d:add_with_string(dump(dict(other, 2, n < 2)))) end)
+  D.add_with_file = method(function(...) local d, path = ... local n = select('#', ...) dict(d, 1, n < 1) local s = read(text(path, 2, n < 2)) return s and (d:add_with_string(s)) or 0 end)
+  matrix_dict.load_file = method(function(...) local path = text((...), 1, select('#', ...) < 1) local s, e = read(path) if not s then return nil, ("cannot open file '%s': %s"):format(path, tostring(e)) end return load(s) end)
   -- (dictionary, text[, similarity]) -> x, y, places: the text is looked for in what dm_ocr reads, over the ends of lines too; a table in third place counts for nothing, as in the original. XtouchPR's own forms give the similarity or options second.
   local find, ocr = IM.dm_find_str, IM.dm_ocr
-  local function known(fn, dict) if not pcall(D.count, dict) then error(("bad argument #1 to '%s' (matrix_dict_object expected, got %s)"):format(fn, dict == nil and 'no value' or is(dict) and 'image_object' or type(dict)), 3) end end
   -- sim: a number, or { sim =, nms = false keeps matches that lie on each other, nms_threshold = }
-  function IM.dm_ocr(self, dict, sim) known('dm_ocr', dict) local over if type(sim) == 'table' then over = sim.nms == false and 1 or tonumber(sim.nms_threshold) sim = sim.sim end return ocr(self, dict, tonumber(sim), over) end
-  function IM.dm_find_str(self, dict, text, sim)
-    known('dm_find_str', dict) if type(text) == 'number' and sim == nil then text = tostring(text) end if type(text) ~= 'string' and text ~= nil then return find(self, dict, text, sim) end
+  IM.dm_ocr = method(function(self, d, sim) living(self, self == nil and 0 or 1) dict(d, 2, d == nil) local over if type(sim) == 'table' then over = sim.nms == false and 1 or tonumber(sim.nms_threshold) if over == 0 then over = 1 end sim = sim.sim end return ocr(self, d, tonumber(sim), over) end)
+  IM.dm_find_str = method(function(self, dict_, text, sim)
+    living(self, self == nil and 0 or 1) local dict = dict(dict_, 2, dict_ == nil) if type(text) == 'number' and sim == nil then text = tostring(text) end if type(text) ~= 'string' and text ~= nil then return find(self, dict, text, sim) end
     local all, places = ocr(self, dict, tonumber(sim)) if not text or text == '' then return -1, -1, {} end
     local at, line, spans = 1, nil, {} for i, p in ipairs(places) do if line and p.line ~= line then at = at + 1 end line = p.line spans[i] = { at, at + #p.word - 1 } at = at + #p.word end      -- one byte between lines
     local a, b = all:find(text, 1, true) if not a then return -1, -1, {} end local hit = {} for i, p in ipairs(places) do if spans[i][2] >= a and spans[i][1] <= b then hit[#hit + 1] = p end end
     if not hit[1] then return -1, -1, {} end return hit[1].x, hit[1].y, hit
-  end
+  end)
 end
 
 -- find_image: argument errors in the original's words, for pictures and for the screen
 local function searched(fn, small, o, ...)
-  local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or type(v)), 4) end
-  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
-  if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and 'no value' or type(small)), 3) end
+  local function wrong(i, arg, want, v) error(("bad argument #%d(%s) to '%s' (%s expected, got %s)"):format(i, arg, fn, want, type(v) == 'number' and mtype(v) or v == 'nan' and v or type(v)), 4) end
+  if o ~= o then wrong(2, 'options', 'opt.number.table', 'nan') end
   if type(o) == 'table' then
     for _, k in ipairs { 'confidence_threshold', 'downscale' } do local v = o[k] if v ~= nil and not tonumber(v) then wrong(2, 'options.' .. k, 'opt.number.nil', v) end end
+    if o.find_all ~= nil and type(o.find_all) ~= 'boolean' then wrong(2, 'options.find_all', 'opt.boolean', o.find_all) end
+  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
+  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  if type(small) == 'string' then local pic = not small:find('%z') and image.load_file(small) or image.load_data(small) if not pic then error(("bad argument #1(image) to '%s' (string.image expected, got invalid image data)"):format(fn), 3) end small = pic end
+  if not is(small) then error(("bad argument #1(image) to '%s' (string.image expected, got %s)"):format(fn, small == nil and (fn == 'screen.find_image' and 'nil' or 'no value') or type(small)), 3) end
+  if N.is_destroyed(small) then error("bad argument #1 to 'size' (the image has been destroyed)", 3) end
+  if type(o) == 'table' then
     local m = o.mask if m ~= nil then
       if not is(m) then error("bad argument #3 to 'cv_find_image' (field `mask` must be a image_object)", 3) end
       local w, h = m:size() local a, b = small:size() if w ~= a or h ~= b then error("bad argument #3 to 'cv_find_image' (the mask image size must be exactly the same as the template image.)", 3) end end
-  elseif o ~= nil and not tonumber(o) then wrong(2, 'options', 'opt.number.table', o) end
-  for i = 1, select('#', ...) do local v = (select(i, ...)) if i < 5 and v ~= nil then local n = tonumber(v) if not n or n ~= math.floor(n) then wrong(i + 2, ({ 'start_x', 'start_y', 'end_x', 'end_y' })[i], 'opt.integer.nil', v) end end end
+  end
   return small
 end
 do
-  local find = IM.find_image
+  local find, search = IM.find_image, nil
   local function two(x, y) if y == nil then return x end return x, y end                            -- without the confidence, or the list of find_all
-  function IM.find_image(self, small, ...) if select('#', ...) == 0 and is(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
+  function IM.find_image(...) local self, small = ... if not is(self) then error(("bad self to ':find_image' (image_object expected got %s)"):format(named(self, select('#', ...) < 1)), 2) end return search(self, small, select(3, ...)) end
+  function search(self, small, ...) if select('#', ...) == 0 and is(small) and not N.is_destroyed(small) then return two(find(self, small)) end return two(find(self, searched(':find_image', small, ...), ...)) end
   -- (template[, options]) -> x, y, confidence of the best place, however bad it is
   function IM.cv_find_image(self, small, o)
     if type(o) ~= 'table' then o = nil end local w, h = self:size() local a, b = small:size() if w < a or h < b then local side = w < a and 'width' or 'height' error(("calling 'cv_find_image' on bad self (self %s < template image %s)"):format(side, side), 3) end
@@ -189,10 +220,10 @@ for _, name in ipairs { 'image.tess_ocr', 'ddddocr', 'captcha_recognizer', 'yolo
     if not models then models = N.load_models { image = image, is = is, cv = mats } end return models[name]
   end
 end
-function IM.cv_to_mat(self) mats() if not is(self) and not module.is(self) then error("bad argument #1 to 'cv_to_mat' (expected image_object or cv.mat)", 2) end return tools.raw.from_image(self) end
+IM.cv_to_mat = method(function(...) mats() return (module.from_image(...)) end)
 IM.cv_find_image_old = IM.cv_find_image
 -- The second argument, checked with the original's words.
-local function second(name, want, v, i) local what, q = v == nil and 'no value' or is(v) and 'image_object' or type(v), debug.getinfo(2, 'n') if q and q.namewhat == 'method' then error(("bad argument #%d to 'cv_%s' (%s expected, got %s)"):format((i or 2) - 1, name, want, what), 3) end error(("bad argument #%d to 'image.cv.%s' (%s expected, got %s)"):format(i or 2, name, want, what), 3) end
+local function second(name, want, v, i) argue(i or 2, ('%s expected, got %s'):format(want, named(v, v == nil)), 'image.cv.' .. name) end
 for name, want in pairs { find_image = 'image_object', find_image_old = 'image_object', detect_templates = 'table' } do
   local f = IM['cv_' .. name]
   IM['cv_' .. name] = function(self, other, ...) if want == 'table' and type(other) ~= 'table' or want ~= 'table' and not is(other) then second(name, want, other) end local o = (...) if want ~= 'table' and o ~= nil and type(o) ~= 'table' then second(name, 'table', o, 3) end return f(self, other, ...) end
@@ -235,6 +266,10 @@ do
   end
 end
 
+for _, name in ipairs { 'find_image', 'find_image_old', 'detect_templates', 'compare_image', 'find_shapes', 'find_polygon', 'to_shapes' } do
+  local f, full = IM['cv_' .. name], 'image.cv.' .. name IM['cv_' .. name] = method(function(...) living((...), select('#', ...), full) return f(...) end)
+end
+
 -- ---------- screen.* ----------
 screen.ORIENTATION_HOME_ON_BOTTOM, screen.ORIENTATION_HOME_ON_RIGHT, screen.ORIENTATION_HOME_ON_LEFT, screen.ORIENTATION_HOME_ON_TOP = 0, 1, 2, 3
 alias(screen, 'is_keeped', 'is_kept') alias(screen, 'is_colors', 'is_color') alias(screen, 'orientation', 'current_init_orien')
@@ -243,27 +278,23 @@ function screen.capture3() local o = screen.init(0) local im = screen.image() sc
 function screen.is_window_surface_fallback() return false end
 function screen.surfbytes() local o = screen.init(0) local im = screen.image() screen.init(o) local a, b, c, d = N.surface(im) im:destroy() return a, b, c, d end      -- the panel's own orientation
 do
-  local find, unrotate = P.img_find_image, screen.unrotate_xy
+  local find, unrotate, max, min = P.img_find_image, screen.unrotate_xy, math.max, math.min
   function screen.find_image(...)
     if select('#', ...) == 0 then bad(1, 'image', 'screen.find_image', 'string.image', 'no value') end
-    local small, frame = searched('screen.find_image', ...), screen.image() local x, y = find(frame, small, select(2, ...)) frame:destroy() if y == nil then return x end return x, y
+    local small = searched('screen.find_image', ...) local _, o, l, t, r, b = ... local whole = (tonumber(l) or 0) == 0 and (tonumber(t) or 0) == 0 and not (r and tonumber(r) ~= 0) and not (b and tonumber(b) ~= 0)
+    if whole then local frame = screen.image() local x, y = find(frame, small, o) frame:destroy() if y == nil then return x end return x, y end
+    local W, H = P.view_size() local function at(v, k, top, default) v = tonumber(v) if not v then return default end return max(0, min(top, v * k)) // 1 | 0 end local sx, sy = P.view_scale()      -- only the region counts, in script coordinates after screen.set_scale; places are pixels
+    local X, Y = min(at(l, sx, W - 1, 0), at(r, sx, W - 1, W - 1)), min(at(t, sy, H - 1, 0), at(b, sy, H - 1, H - 1)) local frame = screen.image(l, t, r, b) local x, y = find(frame, small, o) frame:destroy()
+    if type(x) == 'table' then for _, v in ipairs(x) do v.x, v.y = v.x + X, v.y + Y end return x end if x ~= -1 then x, y = x + X, y + Y end return x, y
   end
   function screen.unrotate_xy(...)
-    local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
+    local n = select('#', ...) for i, a in ipairs { 'x', 'y', 'orien' } do local v = (select(i, ...)) if n < i or not tonumber(v) or i == 3 and tonumber(v) % 1 ~= 0 then bad(i, a, 'screen.unrotate_xy', i < 3 and 'number' or 'integer', kind(n, i, ...)) end end
     return unrotate(...)
   end
 end
--- Lists of points for is_colors/find_color, checked once. A list with a mistake ends the result; its position is the second value.
+-- Groups of points as one object: matcher:match([picture]) -> number of the first group that is there. Not taken by is_colors and find_color, as in the original.
+N.matcher_open(screen.image)
 function screen.compile(groups)
   if type(groups) ~= 'table' then error("bad argument #1 to 'screen.compile' (table as {{{x:integer, y:integer, color:integer[, color_sim:integer]}, ...}, ...} or table as {{{x:integer, y:integer, {color:integer[, color_offset:integer]}}, ...}, ...} expected)", 2) end
-  local out = {}
-  for i, points in ipairs(groups) do
-    local copy = {} if type(points) ~= 'table' or #points == 0 then return out, i end
-    for k, p in ipairs(points) do
-      local c = type(p) == 'table' and p[3] if not c or type(p[1]) ~= 'number' or type(p[2]) ~= 'number' or type(type(c) == 'table' and c[1] or c) ~= 'number' then return out, i end
-      copy[k] = { p[1], p[2], type(c) == 'table' and { c[1], c[2] } or c, p[4] }
-    end
-    out[i] = copy
-  end
-  return out
+  local m, more = N.compile(groups) if not m then error(more, 2) end if more then return m, more end return m
 end

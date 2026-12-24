@@ -334,6 +334,9 @@ cc -std=c11 -O1 -DLUA_USE_APICHECK -I Lua -I iOS tests/ctlflow.c iOS/AutoBridge.
 # Stop reaches every waiting call of Lua/compat/std*, a script leaves environment, signals, limits, folder and children as they were, and ending "the process" ends the script only.
 cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS tests/stdstop.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stdstop"
 mkdir -p "$dir/stdstop.d"; "$dir/stdstop" "$dir/stdstop.d" | tail -1 | grep -q "STDSTOP OK"
+# Stop reaches calls that compute for a long time inside C, and loops around such calls.
+cc -std=c11 -O1 -Wall -Wextra -I Lua -I iOS -I tests tests/stopheavy.c iOS/AutoBridge.c iOS/MatrixDict.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/stopheavy"
+mkdir -p "$dir/stopheavy.d"; "$dir/stopheavy" "$dir/stopheavy.d" | tail -1 | grep -q "STOPHEAVY OK"; rm -rf "$dir/stopheavy.d"
 # Pictures of which only the needed rows are converted give the same answers as whole ones (4000 random calls, every orientation and scale).
 cc -std=c11 -O1 -g -fsanitize=address,undefined -fno-sanitize-recover=undefined -I Lua -I iOS tests/screenrows.c iOS/AutoBridge.c tests/hoststub.c "${LUA[@]}" -lm -lpthread -o "$dir/screenrows" 2>/dev/null
 "$dir/screenrows" | tail -1 | grep -q "SCREENROWS OK"
@@ -484,8 +487,9 @@ if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/
   mkdir -p "$dir/fz"; box=(bwrap --ro-bind / / --dev /dev --proc /proc --bind "$dir/fz" "$dir/fz" --unshare-all --die-with-parent --new-session --setenv HOME "$dir/fz" --setenv TMPDIR "$dir/fz" --chdir "$dir/fz")
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz.lua" 1 8 1500 | tail -1 | grep -q "FUZZ OK"
   "${box[@]}" "$dir/fuzz" "$PWD/tests/fuzz_parse.lua" 1 4 1500 | tail -1 | grep -q "FUZZ OK"
+  "${box[@]}" env ASAN_OPTIONS=detect_leaks=0 "$dir/fuzz" "$PWD/tests/fuzz_modules.lua" 1 6 2500 | tail -1 | grep -q "FUZZ OK"      # a Lua function given to JavaScript stays allocated: 8 bytes, by design
 else echo "SKIP: random calls need bwrap"; fi
-echo "PASS: fuzz 12 000 lời gọi hàm engine + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
+echo "PASS: fuzz 12 000 lời gọi hàm engine + 15 000 lời gọi module và đối tượng + 6 000 dữ liệu hỏng cho các bộ đọc (ASan/UBSan)"
 # Chunks of Lua 5.3 (Lua/lmoc53.c): damaged ones under ASan/UBSan; with MOC_LUAC53=<luac 5.3> also random programs, source against chunk.
 if command -v bwrap >/dev/null && bwrap --ro-bind / / --unshare-all true 2>/dev/null; then
   bash tests/luac53.sh "$dir/luac53" 10 200 | tail -1 | grep "LUAC53 OK"
@@ -689,6 +693,8 @@ echo "PASS: strict compile (-Wall -Wextra -Werror)"
 # 5) Cú pháp script on-device.
 cc -std=c11 -O1 -I Lua tests/luacheck.c Lua/*.c -lm -o "$dir/luacheck"
 "$dir/luacheck" tests/device/*.lua
+cc -std=c11 -O1 -I Lua -I iOS tests/syntaxcheck.c iOS/Bridge.c Lua/*.c -lm -o "$dir/syntaxcheck"
+"$dir/syntaxcheck"
 echo "PASS: cú pháp script on-device"
 
 echo "ALL AUTOMATION TESTS PASSED"

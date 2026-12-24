@@ -78,7 +78,9 @@ int moc_root_attributes(posix_spawnattr_t *at) { (void)at; return geteuid() == 0
 int moc_mobile_attributes(posix_spawnattr_t *at) { (void)at; return 0; }
 #endif
 
-static int refused(void) { return errno == EACCES || errno == EPERM; }
+/* EROFS too: iOS says "read-only file system" to the application for every folder it may not write to (/var/log), not only for the volume that is read only. There the helper gets the same answer. */
+#define NOT_ME(e) ((e) == EACCES || (e) == EPERM || (e) == EROFS)
+static int refused(void) { return NOT_ME(errno); }
 
 /* Folders that did not let the app in: for a second the helper is asked at once. Only "no way in" is remembered, because then the app gets nothing below; a folder that merely refuses new entries
    may hold files the app can change itself. One memory per thread. */
@@ -337,7 +339,7 @@ int moc_no_xattrs(const char *p) {
 /* ---------- whole folders ---------- */
 int (*moc_fs_stop)(void);
 static int stopped(void *unused) { (void)unused; return moc_fs_stop && moc_fs_stop(); }
-#define AGAIN(e) ((e) == EACCES || (e) == EPERM)
+#define AGAIN(e) NOT_ME(e)
 static int whole(MocRootRequest *q, int e, char *at) {       /* e: what the app got */
     q->out = at; q->room = at ? 1023 : 0; errno = e;
     if (ask(q)) return e;

@@ -56,10 +56,16 @@ static fn_dispatch      p_dispatch;
 static fn_keyboard      p_keyboard;
 static IOHIDEventSystemClientRef gClient;
 
-/* Sending waits a millisecond or two for backboardd. The script does not: one queue of its own keeps the order, the time of an event is that of its creation. */
+/* Sending waits a millisecond or two for backboardd. The script does not: one queue of its own keeps the order, the time of an event is that of its creation. Applications get
+   every event, but whoever listens to the device (hid_start_record, xxtouch.hid_event, the pages of a script) misses one to five out of twenty that follow each other without a pause (counted on iOS 15.8; none
+   with a fifth of a millisecond in between), and a missed "up" leaves a finger on such a page: the queue keeps a distance. */
 #if __has_include(<dispatch/dispatch.h>)
 #include <dispatch/dispatch.h>
-static void send_now(void *e) { p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e); }
+static void send_now(void *e) {
+    static const struct timespec distance = {0, 200000};
+    p_dispatch(gClient, (IOHIDEventRef)e); CFRelease(e);
+    nanosleep(&distance, NULL);
+}
 static void make_line(void *line) { *(dispatch_queue_t *)line = dispatch_queue_create("com.xtouchpr.touch", dispatch_queue_attr_make_with_qos_class(DISPATCH_QUEUE_SERIAL, QOS_CLASS_USER_INTERACTIVE, 0)); }
 static void send_event(IOHIDEventRef e) {                                  /* takes over the event */
     static dispatch_queue_t line; static dispatch_once_t once;
@@ -70,7 +76,6 @@ static void send_event(IOHIDEventRef e) {                                  /* ta
 static void send_event(IOHIDEventRef e) { p_dispatch(gClient, e); CFRelease(e); }
 #endif
 
-void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure);
 int moc_hid_type(const char *utf8, int shift_ms);
 
 static void find_all(void) {
@@ -85,8 +90,10 @@ static void find_all(void) {
 /* Asked by the script, by the web page and by the settings, each on a thread of its own: whoever comes second waits for the answer. */
 static int resolve(void) { static pthread_once_t once = PTHREAD_ONCE_INIT; pthread_once(&once, find_all); return gClient != 0; }
 
-void moc_hid_touch(int phase, int finger, double px, double py) { moc_hid_touch_force(phase, finger, px, py, 1.0); }
-// pressure: 1.0 = chạm thường; touch:press / touch.move(…, lực) gửi giá trị lớn hơn (chỉ có nghĩa trên máy có 3D Touch).
+/* pressure: 0 = that of a finger, a little different every time, as the original sends it; touch:press and touch.move(..., pressure) give one (matters on phones with 3D Touch). twist: angle of the finger in degrees, below 0 = any. */
+void moc_hid_touch_full(int phase, int finger, double px, double py, double pressure, double twist);
+void moc_hid_touch(int phase, int finger, double px, double py) { moc_hid_touch_full(phase, finger, px, py, 0, -1); }
+void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure) { moc_hid_touch_full(phase, finger, px, py, pressure, -1); }
 /* backboardd drops a touch that no touch screen could have sent: every event carries the registry id of the built-in one. */
 typedef void (*fn_set_int)(IOHIDEventRef, uint32_t, CFIndex);
 typedef void (*fn_set_float)(IOHIDEventRef, uint32_t, IOHIDFloat);
@@ -112,11 +119,19 @@ static uint64_t touch_sender(void) {
 }
 
 /* Fingers on the glass. Like a real screen, every event names all of them: a finger that did not change is repeated at its place. */
-typedef struct { int phase, finger; double x, y, pressure; } FingerChange;                 /* phase: 0 down, 1 move, 2 up */
+typedef struct { int phase, finger; double x, y, pressure, twist; } FingerChange;                 /* phase: 0 down, 1 move, 2 up */
 static struct { int on; double x, y, pressure; } gHeld[32];
 static FingerChange gHand[32]; static int gHandN, gHandOpen;
-static double gAccuracy;
-static _Atomic uint64_t gSent[64]; static atomic_uint gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
+#define ACCURACY 0.009613
+static double gAccuracy = ACCURACY; static int gMode;                                                  /* touch.set_accuracy, touch.set_mode: 1 = the finger keeps its angle */
+static double chance(void) {                                                                /* 0 to 1, under gTouchLock */
+    static uint64_t s; if (!s) s = mach_absolute_time() | 1;
+    s ^= s << 13; s ^= s >> 7; s ^= s << 17; return (double)(s >> 11) / 9007199254740992.0;
+}
+static double finger_pressure(void) { return 1 + (int)(chance() * 17); }                     /* 1 to 17 */
+static double finger_twist(void) { return gMode == 1 ? 0 : chance() * 360; }
+enum { REMEMBERED = 512 };                                                                 /* a power of two; a fast script is some hundred events ahead of the queue */
+static _Atomic uint64_t gSent[REMEMBERED]; static atomic_uint gSentN;                                           /* time stamps of our own events, see moc_hid_is_ours */
 static pthread_mutex_t gTouchLock = PTHREAD_MUTEX_INITIALIZER;
 
 static fn_set_int set_int; static fn_set_float set_float; static fn_set_sender set_sender;
@@ -144,16 +159,18 @@ static void send_hand(const FingerChange *change, int n) {
     if (n <= 0 || moc_host_screen_size(&w, &h) || w <= 0 || h <= 0 || !resolve()) return;
     find_setters();
     uint32_t mask = 0; int touching = 0, landed = 0;
+    int place[32]; for (int f = 0; f < 32; f++) place[f] = -1;                                /* finger -> its change */
     for (int i = 0; i < n; i++) {
         const FingerChange *c = &change[i];
         mask |= c->phase == 1 ? kIOHIDDigitizerEventPosition : (kIOHIDDigitizerEventTouch | kIOHIDDigitizerEventRange);
         if (c->phase != 1) landed = 1;
         if (c->finger < 0 || c->finger > 31) continue;
-        gHeld[c->finger].on = c->phase != 2; gHeld[c->finger].x = c->x; gHeld[c->finger].y = c->y; gHeld[c->finger].pressure = c->pressure;
+        place[c->finger] = i;
+        gHeld[c->finger].on = c->phase != 2; gHeld[c->finger].x = c->x; gHeld[c->finger].y = c->y; gHeld[c->finger].pressure = c->pressure != 0 ? c->pressure : finger_pressure();
     }
     for (int i = 0; i < 32; i++) touching |= gHeld[i].on;
     uint64_t ts = mach_absolute_time();
-    gSent[gSentN++ % 64] = ts;
+    gSent[gSentN++ % REMEMBERED] = ts;
     // The hand carries the fingers; its position is that of the first one that changed.
     IOHIDEventRef parent = p_digit(kCFAllocatorDefault, ts, kTransducerHand, 0, 0, mask, 0, change[0].x / w, change[0].y / h, 0, 0, 0, touching, touching, 0);
     if (!parent) return;
@@ -162,21 +179,15 @@ static void send_hand(const FingerChange *change, int n) {
         set_int(parent, kDigitizerEventMask, (CFIndex)(mask | (landed ? kDigitizerEventIdentity : 0)));
         set_int(parent, kDigitizerRange, touching); set_int(parent, kDigitizerTouch, touching);
     }
-    for (int i = 0; i < n + 32; i++) {
-        FingerChange c;
-        if (i < n) c = change[i];
-        else {
-            int f = i - n, changed = 0;
-            for (int k = 0; k < n; k++) changed |= change[k].finger == f;
-            if (changed || !gHeld[f].on) continue;
-            c = (FingerChange){1, f, gHeld[f].x, gHeld[f].y, gHeld[f].pressure};
-        }
+    for (int f = 0; f < 32; f++) {                                                           // in the order of their numbers, as the original names them
+        if (place[f] < 0 && !gHeld[f].on) continue;
+        FingerChange c = {place[f] < 0 ? 1 : change[place[f]].phase, f, gHeld[f].x, gHeld[f].y, gHeld[f].pressure, place[f] < 0 ? -1 : change[place[f]].twist};
         boolean_t down = c.phase != 2;
         IOHIDEventRef child = p_finger(kCFAllocatorDefault, ts, (uint32_t)c.finger, (uint32_t)c.finger + 1,
             c.phase == 1 ? kIOHIDDigitizerEventPosition : (kIOHIDDigitizerEventTouch | kIOHIDDigitizerEventRange),
-            c.x / w, c.y / h, 0, down ? c.pressure : 0.0, 0, down, down, 0);
+            c.x / w, c.y / h, 0, down ? c.pressure : 0.0, c.twist < 0 ? finger_twist() : c.twist, down, down, 0);
         if (!child) continue;
-        if (set_float) { set_float(child, kDigitizerMajorRadius, 0.04); set_float(child, kDigitizerMinorRadius, 0.04); if (gAccuracy > 0) set_float(child, kDigitizerAccuracy, gAccuracy); }
+        if (set_float) { set_float(child, kDigitizerMajorRadius, 0.04); set_float(child, kDigitizerMinorRadius, 0.04); set_float(child, kDigitizerAccuracy, gAccuracy); }
         if (set_int) set_int(child, kDigitizerDisplayIntegrated, 1);
         p_append(parent, child, 0); CFRelease(child);
     }
@@ -185,16 +196,16 @@ static void send_hand(const FingerChange *change, int n) {
 }
 static void flush_hand(void) { if (gHandN) send_hand(gHand, gHandN); gHandN = 0; }
 
-void moc_hid_touch_force(int phase, int finger, double px, double py, double pressure) {
-    FingerChange c = {phase, finger, px, py, pressure};
+void moc_hid_touch_full(int phase, int finger, double px, double py, double pressure, double twist) {
+    FingerChange c = {phase, finger, px, py, pressure, twist}, *w = NULL;                     // w: what the open hand already says about this finger
     pthread_mutex_lock(&gTouchLock);
-    int waiting = 0;
-    for (int i = 0; i < gHandN; i++) waiting |= gHand[i].finger == finger;
-    if (phase == 2 && finger >= 0 && finger < 32 && !gHeld[finger].on && !waiting) { pthread_mutex_unlock(&gTouchLock); return; }      // lifted already
+    for (int i = 0; i < gHandN; i++) if (gHand[i].finger == finger) w = &gHand[i];
+    if (phase == 2 && finger >= 0 && finger < 32 && !gHeld[finger].on && !w) { pthread_mutex_unlock(&gTouchLock); return; }      // lifted already
     if (!gHandOpen) send_hand(&c, 1);
+    else if (w && w->phase == 0 && phase == 2) *w = gHand[--gHandN];                          // down and up within one event: nothing happened
+    else if (w && w->phase != 2 && phase != 0) { if (!w->phase) c.phase = 0; *w = c; }      // only where the finger is at the end counts
     else {
-        int again = gHandN == 32 || waiting;                                       // one change of a finger per event
-        if (again) flush_hand();
+        if (w || gHandN == 32) flush_hand();
         gHand[gHandN++] = c;
     }
     pthread_mutex_unlock(&gTouchLock);
@@ -207,17 +218,18 @@ void moc_hid_hand(int open) {
     pthread_mutex_unlock(&gTouchLock);
 }
 void moc_hid_touch_accuracy(double value) { gAccuracy = value; }
+void moc_hid_touch_mode(int mode) { gMode = mode; }
 // End of a script: no finger stays on the glass, whoever put it there.
 void moc_hid_release_touches(void) {
     FingerChange c[32]; int n = 0;
     pthread_mutex_lock(&gTouchLock);
-    flush_hand(); gHandOpen = 0; gAccuracy = 0;
-    for (int i = 0; i < 32; i++) if (gHeld[i].on) c[n++] = (FingerChange){2, i, gHeld[i].x, gHeld[i].y, 0};
+    flush_hand(); gHandOpen = 0; gAccuracy = ACCURACY; gMode = 0;
+    for (int i = 0; i < 32; i++) if (gHeld[i].on) c[n++] = (FingerChange){2, i, gHeld[i].x, gHeld[i].y, 0, -1};
     if (n) send_hand(c, n);
     pthread_mutex_unlock(&gTouchLock);
 }
 // 1: an event with this time stamp was sent by this file.
-int moc_hid_is_ours(uint64_t stamp) { for (int i = 0; i < 64; i++) if (gSent[i] == stamp) return 1; return 0; }
+int moc_hid_is_ours(uint64_t stamp) { for (int i = 0; i < REMEMBERED; i++) if (gSent[i] == stamp) return 1; return 0; }
 
 // 1 nếu client HID resolve được (cần entitlement được ký); engine dùng để báo lỗi thay vì im lặng.
 int moc_hid_available(void) { return resolve(); }
@@ -240,7 +252,7 @@ static int kb_event(uint32_t page, uint32_t usage, int down) {
     uint64_t ts = mach_absolute_time();
     IOHIDEventRef ev = p_keyboard(kCFAllocatorDefault, ts, page, usage, down ? 1 : 0, 0);
     if (!ev) return 1;
-    gSent[gSentN++ % 64] = ts;
+    gSent[gSentN++ % REMEMBERED] = ts;
     send_event(ev);
     return 0;
 }
@@ -372,10 +384,12 @@ typedef void (*fn_event_cb)(void *target, void *refcon, void *service, IOHIDEven
 typedef void (*fn_register)(IOHIDEventSystemClientRef, fn_event_cb, void *target, void *refcon);
 typedef void (*fn_schedule)(IOHIDEventSystemClientRef, CFRunLoopRef, CFStringRef);
 typedef uint32_t (*fn_event_type)(IOHIDEventRef);
+typedef uint64_t (*fn_event_stamp)(IOHIDEventRef);
 typedef CFIndex (*fn_event_value)(IOHIDEventRef, uint32_t);
 enum { kEventKeyboard = 3, kKeyboardPage = 3 << 16, kKeyboardUsage = 3 << 16 | 1, kKeyboardDown = 3 << 16 | 2 };
 static void (*_Atomic volume_changed)(int usage, int down);
 static fn_event_type p_type;
+static fn_event_stamp p_stamp;
 static fn_event_value p_value;
 static fn_register p_register, p_unregister;
 static fn_schedule p_schedule, p_unschedule;
@@ -384,6 +398,7 @@ static void volume_event(void *target, void *refcon, void *service, IOHIDEventRe
     void (*changed)(int, int) = volume_changed;
     if (!changed || p_type(e) != kEventKeyboard || p_value(e, kKeyboardPage) != 0x0C) return;
     int usage = (int)p_value(e, kKeyboardUsage);
+    if (p_stamp && moc_hid_is_ours(p_stamp(e))) return;                 // key.press("VOLUMEUP") of the script, not the user
     if (usage == 0xE9 || usage == 0xEA) changed(usage, p_value(e, kKeyboardDown) != 0);
 }
 /* The client is told about every event of the device, each move of a finger in any application included: not on the main thread, where that would be work in the middle of scrolling, and not while
@@ -408,7 +423,7 @@ static int volume_start(void) {
     fn_client_create make = (fn_client_create)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientCreate");
     p_register = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientRegisterEventCallback"); p_unregister = (fn_register)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnregisterEventCallback");
     p_schedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientScheduleWithRunLoop"); p_unschedule = (fn_schedule)dlsym(RTLD_DEFAULT, "IOHIDEventSystemClientUnscheduleWithRunLoop");
-    p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType");
+    p_type = (fn_event_type)dlsym(RTLD_DEFAULT, "IOHIDEventGetType"); p_stamp = (fn_event_stamp)dlsym(RTLD_DEFAULT, "IOHIDEventGetTimeStamp");
     p_value = (fn_event_value)dlsym(RTLD_DEFAULT, "IOHIDEventGetIntegerValue");
     Watcher *w = make && p_register && p_schedule && p_type && p_value ? calloc(1, sizeof *w) : NULL;
     if (!w) return 1;

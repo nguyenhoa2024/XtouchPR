@@ -143,8 +143,7 @@ int main(void){
         "local back=json.decode(json.encode({name='moc',nums={10,20,30},flag=true}))\n"
         "assert(back.name=='moc' and back.nums[2]==20 and back.flag==true)\n"
         /* sys.rnd biên */
-        "for i=1,1000 do local r=sys.rnd(1,6) assert(r>=1 and r<=6) end\n"
-        "local onlyn=sys.rnd(10) assert(onlyn>=1 and onlyn<=10)\n"
+        "for i=1,1000 do local r=sys.rnd(1,6) assert(math.type(r)=='integer' and r>=0 and r<2^32) end\n"      /* arguments mean nothing, as in the original */
         "local f=sys.rnd() assert(math.type(f)=='integer' and f>=0 and f<2^32)\n"   /* gốc: số nguyên */
         "math.randomseed(sys.rnd())\n"
         /* sys.time / clock */

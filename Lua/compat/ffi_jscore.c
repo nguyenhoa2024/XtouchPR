@@ -66,6 +66,18 @@ static void push(lua_State *L, Ctx ctx, Val v, Val holder) {
 static int failure(lua_State *L, Ctx ctx, Val exception) { lua_pushnil(L); push_string(L, JSValueToStringCopy(ctx, exception, NULL)); return 2; }
 
 typedef struct { unsigned script; int ref; } Function;                   /* stays allocated: JavaScript may keep the function */
+/* Raises what from_lua would raise, before anything of JavaScript exists that the error would leave behind. */
+static void convertible(lua_State *L, int i, int depth) {
+  int t = lua_type(L, i);
+  if (depth > 64) luaL_error(L, "table nested too deeply");
+  if ((t == LUA_TLIGHTUSERDATA && lua_touserdata(L, i)) || t == LUA_TTHREAD || (t == LUA_TUSERDATA && !luaL_testudata(L, i, VALUE))) luaL_error(L, "a %s has no JavaScript counterpart", luaL_typename(L, i));
+  if (t != LUA_TTABLE) return;
+  luaL_checkstack(L, 8, NULL);
+  i = lua_absindex(L, i);
+  lua_Unsigned n = lua_rawlen(L, i);
+  for (lua_Unsigned k = 1; k <= n; k++) { lua_rawgeti(L, i, (lua_Integer)k); convertible(L, -1, depth + 1); lua_pop(L, 1); }
+  if (!n) for (lua_pushnil(L); lua_next(L, i); lua_pop(L, 1)) convertible(L, -1, depth + 1);
+}
 static Val from_lua(lua_State *L, Ctx ctx, int i, int depth) {
   if (depth > 64) luaL_error(L, "table nested too deeply");
   luaL_checkstack(L, 8, NULL);
@@ -107,7 +119,7 @@ static Val from_lua(lua_State *L, Ctx ctx, int i, int depth) {
 
 /* JavaScript calls Lua. */
 typedef struct { Function *f; Ctx ctx; size_t count; const Val *args; Val result, error; } Incoming;
-static int incoming_convert(lua_State *L) { Incoming *in = lua_touserdata(L, 1); in->result = from_lua(L, in->ctx, 2, 0); return 0; }
+static int incoming_convert(lua_State *L) { Incoming *in = lua_touserdata(L, 1); convertible(L, 2, 0); in->result = from_lua(L, in->ctx, 2, 0); return 0; }
 static int incoming_run(lua_State *L) {
   Incoming *in = lua_touserdata(L, 1);
   luaL_checkstack(L, (int)in->count + 8, "too many arguments");
@@ -163,6 +175,8 @@ static int read(lua_State *L, Ctx ctx, Obj o, int key) {
   return 1;
 }
 static int write(lua_State *L, Ctx ctx, Obj o, int key, int value) {
+  if (!lua_isinteger(L, key)) luaL_checkstring(L, key);
+  convertible(L, value, 0);
   Val error = NULL, v = from_lua(L, ctx, value, 0);
   if (lua_isinteger(L, key)) JSObjectSetPropertyAtIndex(ctx, o, (unsigned)lua_tointeger(L, key), v, &error);
   else { const char *k = luaL_checkstring(L, key); Str s = JSStringCreateWithUTF8CString(k); JSObjectSetProperty(ctx, o, s, v, 0, &error); JSStringRelease(s); }
@@ -196,6 +210,7 @@ static int invoke(lua_State *L, Obj self, int first) {
   if (!JSObjectIsFunction(u->ctx, object(u))) return luaL_error(L, "attempt to call a JavaScript object that is not a function");
   if (n < 0) n = 0;
   Val *args = lua_newuserdatauv(L, (size_t)(n + 1) * sizeof *args, 0);
+  for (int i = 0; i < n; i++) convertible(L, first + i, 0);
   for (int i = 0; i < n; i++) { args[i] = from_lua(L, u->ctx, first + i, 0); JSValueProtect(u->ctx, args[i]); }      /* the collector does not see this memory */
   Outgoing o = {.ctx = u->ctx, .function = object(u), .self = self, .count = (size_t)n, .args = args};
   moc_unlocked(L, outgoing, &o);
