@@ -78,7 +78,7 @@ check(val(ScriptSource.sent(Data("#!x\nreturn 1".utf8), store: store)) == "\nret
 check(err(ScriptSource.sent(Data([0x1B, 0x58]), store: store)) == .bytecode && err(ScriptSource.sent(Data(repeating: 0x20, count: ScriptSource.runLimit + 1), store: store)) == .tooLarge, "sent: refused")
 for bytes in [[0x78, 0xFF], [0x78, 0x00, 0x79], [0x1B, 0x4C, 0x75, 0x61, 0x53, 0x00]] as [[UInt8]] {
     let code = val(ScriptSource.sent(Data(bytes), store: store)) ?? "", kept = try! fm.contentsOfDirectory(at: store, includingPropertiesForKeys: nil)
-    check(kept.count == 1 && (try? Data(contentsOf: kept[0])) == Data(bytes) && code.contains("os.remove(\"" + kept[0].path + "\")") && !ScriptSource.byEngine(code), "sent: bytes \(bytes): \(code)")
+    check(kept.count == 1 && (try? Data(contentsOf: kept[0])) == Data(bytes) && !code.contains("os.remove") && code.contains(kept[0].path) && !ScriptSource.byEngine(code), "sent: bytes \(bytes): \(code)")
     let old = store.appendingPathComponent("left"); try! Data("x".utf8).write(to: old); try! fm.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -100)], ofItemAtPath: old.path); try! fm.removeItem(at: kept[0])
     _ = ScriptSource.sent(Data(bytes), store: store); check(!fm.fileExists(atPath: old.path), "sent: what a refused run left is cleared"); try! fm.removeItem(at: store)
 }

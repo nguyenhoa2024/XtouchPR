@@ -66,18 +66,18 @@ enum ScriptSource {
         if d.first == 0x23 { d = d.firstIndex { $0 == 10 || $0 == 13 }.map { d[$0...] } ?? d.suffix(0) }
         return Data(d)
     }
-    /// A script that came over the network. Text runs as it is; what the engine's C string cannot hold (other encodings, zero bytes, a chunk of Lua) waits in `store` until its first line reads and removes it.
+    /// A script that came over the network. Text runs as it is; what the engine's C string cannot hold (other encodings, zero bytes, a chunk of Lua) waits in `store`, a day at most.
     static func sent(_ data: Data, store: URL) -> Result<String, ScriptSourceError> {
         let text = decode(data, limit: runLimit)
         guard case .failure(let why) = text, why != .tooLarge else { return text }
         if data.first == 0x1B && !data.starts(with: signature) { return .failure(.bytecode) }
         let fm = FileManager.default, url = store.appendingPathComponent(UUID().uuidString)
-        for old in (try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {          // of a run that was refused
-            if let at = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, at < Date(timeIntervalSinceNow: -60) { try? fm.removeItem(at: old) }
+        for old in (try? fm.contentsOfDirectory(at: store, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [] {          // earlier ones; the file stays while the script may start itself again (os.restart)
+            if let at = (try? old.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate, at < Date(timeIntervalSinceNow: -86400) { try? fm.removeItem(at: old) }
         }
         do { try fm.createDirectory(at: store, withIntermediateDirectories: true); try body(data).write(to: url) } catch { return .failure(.unreadable) }
         let p = quoted(url.path)
-        return .success("local f, e = io.open(\(p), \"rb\") if not f then error(e, 0) end local s = f:read(\"a\") f:close() os.remove(\(p)) f, e = load(s, \"\") if not f then error(e, 0) end return f(...)")
+        return .success("local f, e = io.open(\(p), \"rb\") if not f then error(e, 0) end local s = f:read(\"a\") f:close() f, e = load(s, \"\") if not f then error(e, 0) end return f(...)")
     }
     /// `program` left this file to the engine: its text has still to be checked.
     static func byEngine(_ code: String) -> Bool { code.hasPrefix(opening) }
