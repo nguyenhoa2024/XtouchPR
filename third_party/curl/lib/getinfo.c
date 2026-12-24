@@ -82,41 +82,8 @@ static CURLcode effective_url(struct Curl_easy *data,
                               const char **param_charp)
 {
   const char *s = Curl_bufref_ptr(&data->state.url);
-  /* never return the URL unfiltered */
-  *param_charp = s ? NULL : "";
-  if(s) {
-    char *url = NULL;
-    /* Make a copy of the URL without credentials */
-    CURLU *u = curl_url();
-    CURLUcode uc;
-    if(!u)
-      return CURLE_OUT_OF_MEMORY;
-
-    uc = curl_url_set(u, CURLUPART_URL, s,
-                      CURLU_NON_SUPPORT_SCHEME |
-                      (data->set.path_as_is ? CURLU_PATH_AS_IS : 0));
-    if(!uc)
-      uc = curl_url_set(u, CURLUPART_USER, NULL, 0);
-    if(!uc)
-      uc = curl_url_set(u, CURLUPART_PASSWORD, NULL, 0);
-    if(!uc)
-      uc = curl_url_get(u, CURLUPART_URL, &url, CURLU_GET_EMPTY);
-
-    curl_url_cleanup(u);
-
-    if(uc || !url)
-      return uc ? Curl_uc_to_curlcode(uc) : CURLE_OUT_OF_MEMORY;
-    if(strcmp(url, s)) {
-      /* they are different */
-      curlx_free(data->info.effective_url);
-      data->info.effective_url = url;
-      *param_charp = url;
-    }
-    else {
-      curl_free(url);
-      *param_charp = s;
-    }
-  }
+  /* XtouchPR: as it is, as in 7.85.0; it is the script's own address */
+  *param_charp = s ? s : "";
   return CURLE_OK;
 }
 

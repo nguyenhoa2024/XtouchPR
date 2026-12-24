@@ -234,7 +234,7 @@ and slanted text, a whole screen; lists, languages, engines, data_path, binariza
 # lcurl, cURL (24 December)
 
 The modules are the real ones now: Lua-cURLv3 0.3.13, as in the original, on libcurl 8.24.0 with mbedTLS (the original: libcurl 7.85.0 with OpenSSL 1.1.1q). Compared: the recorded answers of the original (39 results of the network comparison, 102 of two more
-scripts), 700 names and constants, and 282 cases against curl 7.85.0 with OpenSSL built on the PC, which had given the same 141 answers as the original (tests/compat_net/lcurl.lua; bytes of the requests included).
+scripts), 700 names and constants, and 354 cases against curl 7.85.0 with OpenSSL built on the PC, which had given the same 141 answers as the original (tests/compat_net/lcurl.lua; bytes of the requests included).
 
 ## Fixed
 - `ssl_verifypeer = false`, redirections only when asked for, mime, proxies (HTTP, CONNECT, SOCKS4/5), cookie files, `maxredirs`, resumed transfers, digest, transfers of a multi at the same time, share, url; every getinfo value

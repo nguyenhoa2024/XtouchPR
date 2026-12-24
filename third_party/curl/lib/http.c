@@ -1736,7 +1736,10 @@ static CURLcode http_custom_treat(void *user_data,
              we will force length zero then */
           curlx_str_casecompare2(name, STRCONST("Content-Length")))
     goto out;
-  else if(curlx_str_casecompare2(name, STRCONST("Connection")))
+  else if((x->data->state.http_hd_te || x->data->state.http_hd_upgrade ||
+           x->data->state.http_hd_h2_settings) && /* XtouchPR: else it stays
+                                                     where it is, as 7.85.0 */
+          curlx_str_casecompare2(name, STRCONST("Connection")))
     /* Connection headers are handled specially */
     goto out;
   else if((x->httpversion >= 20) &&
@@ -2841,7 +2844,8 @@ static CURLcode http_add_hd(struct Curl_easy *data,
     if(!Curl_checkheaders(data, STRCONST("TE")) &&
        data->set.http_transfer_encoding) {
       data->state.http_hd_te = TRUE;
-      /* XtouchPR: goes behind "Connection: TE", as in 7.85.0 */
+      result = http_add_connection_hd(data, req); /* XtouchPR: here, as in
+                                                     7.85.0, "TE:" behind it */
     }
 #endif
     break;
@@ -2913,7 +2917,9 @@ static CURLcode http_add_hd(struct Curl_easy *data,
     break;
 
   case H1_HD_CONNECTION: {
-    result = http_add_connection_hd(data, req);
+    if(!data->state.http_hd_te && /* XtouchPR */
+       (data->state.http_hd_upgrade || data->state.http_hd_h2_settings))
+      result = http_add_connection_hd(data, req);
     break;
   }
 

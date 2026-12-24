@@ -101,7 +101,7 @@ Tài liệu: https://github.com/Lua-cURL/Lua-cURLv3 (README, `doc/`) và trang `
 - Tệp (`cookiejar`, `cainfo`, `filedata`, `file://`…) đi qua ánh xạ đường dẫn `1ferver` và root helper như các hàm tệp khác.
 - `perform` và `multi:wait` chặn script (tác vụ khác không chạy trong lúc đó, như bản gốc); bấm Dừng thì kết thúc trong khoảng 0,1 giây, kể cả khi đang phân giải tên, đang nối hay đang bắt tay TLS.
 - Không đặt `writefunction` thì nội dung in ra bằng `io.write`.
-- Đã so 282 trường hợp với curl 7.85.0 + OpenSSL dựng trên máy tính (`tests/compat_net/lcurl.lua`, `lcurl.expected`) và 141 kết quả với bản gốc trên máy. Còn khác: xem `docs/ORIGINAL-COMPARISON.md`.
+- Đã so 354 trường hợp với curl 7.85.0 + OpenSSL dựng trên máy tính (`tests/compat_net/lcurl.lua`, `lcurl.expected`) và 141 kết quả với bản gốc trên máy. Còn khác: xem `docs/ORIGINAL-COMPARISON.md`.
 
 ### 3.6 unix
 Lỗi: hàm trả giá trị -> `nil, thông báo, errno`; hàm chỉ báo xong -> `false, thông báo, errno`.

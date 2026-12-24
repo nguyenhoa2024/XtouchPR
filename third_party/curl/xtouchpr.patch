@@ -19,6 +19,18 @@
      }
    }
    /* 2xx response, SUCCESS! */
+--- a/lib/cf-socket.c
++++ b/lib/cf-socket.c
+@@ -2371,6 +2371,9 @@
+           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
+     return CURLE_FTP_ACCEPT_FAILED;
+   }
++#ifdef USE_SO_NOSIGPIPE /* XtouchPR: as for the sockets made by socket() */
++  (void)Curl_sock_nosigpipe(s_accepted);
++#endif
+ #ifndef HAVE_ACCEPT4
+ #ifdef HAVE_FCNTL
+   if(fcntl(s_accepted, F_SETFD, FD_CLOEXEC) < 0) {
 --- a/lib/cookie.c
 +++ b/lib/cookie.c
 @@ -41,6 +41,7 @@
@@ -115,7 +127,47 @@
  #define DOS_FILESYSTEM 1
 --- a/lib/getinfo.c
 +++ b/lib/getinfo.c
-@@ -120,6 +120,21 @@
+@@ -82,44 +82,26 @@
+                               const char **param_charp)
+ {
+   const char *s = Curl_bufref_ptr(&data->state.url);
+-  /* never return the URL unfiltered */
+-  *param_charp = s ? NULL : "";
+-  if(s) {
+-    char *url = NULL;
+-    /* Make a copy of the URL without credentials */
+-    CURLU *u = curl_url();
+-    CURLUcode uc;
+-    if(!u)
+-      return CURLE_OUT_OF_MEMORY;
+-
+-    uc = curl_url_set(u, CURLUPART_URL, s,
+-                      CURLU_NON_SUPPORT_SCHEME |
+-                      (data->set.path_as_is ? CURLU_PATH_AS_IS : 0));
+-    if(!uc)
+-      uc = curl_url_set(u, CURLUPART_USER, NULL, 0);
+-    if(!uc)
+-      uc = curl_url_set(u, CURLUPART_PASSWORD, NULL, 0);
+-    if(!uc)
+-      uc = curl_url_get(u, CURLUPART_URL, &url, CURLU_GET_EMPTY);
+-
+-    curl_url_cleanup(u);
+-
+-    if(uc || !url)
+-      return uc ? Curl_uc_to_curlcode(uc) : CURLE_OUT_OF_MEMORY;
+-    if(strcmp(url, s)) {
+-      /* they are different */
+-      curlx_free(data->info.effective_url);
+-      data->info.effective_url = url;
+-      *param_charp = url;
+-    }
+-    else {
+-      curl_free(url);
+-      *param_charp = s;
+-    }
+-  }
++  /* XtouchPR: as it is, as in 7.85.0; it is the script's own address */
++  *param_charp = s ? s : "";
    return CURLE_OK;
  }
  
@@ -137,7 +189,7 @@
  static CURLcode getinfo_char(struct Curl_easy *data, CURLINFO info,
                               const char **param_charp)
  {
-@@ -198,7 +213,7 @@
+@@ -198,7 +180,7 @@
  #endif
      break;
    case CURLINFO_SCHEME:
@@ -146,7 +198,7 @@
      break;
    case CURLINFO_CAPATH:
  #ifdef CURL_CA_PATH
-@@ -340,14 +355,14 @@
+@@ -340,14 +322,14 @@
      if(CUR_IP_QUAD_HAS_PORTS(&data->info.primary))
        *param_longp = data->info.primary.remote_port;
      else
@@ -175,7 +227,19 @@
  #define MAX_HSTS_HOSTLEN 2048
 --- a/lib/http.c
 +++ b/lib/http.c
-@@ -2277,13 +2277,28 @@
+@@ -1736,7 +1736,10 @@
+              we will force length zero then */
+           curlx_str_casecompare2(name, STRCONST("Content-Length")))
+     goto out;
+-  else if(curlx_str_casecompare2(name, STRCONST("Connection")))
++  else if((x->data->state.http_hd_te || x->data->state.http_hd_upgrade ||
++           x->data->state.http_hd_h2_settings) && /* XtouchPR: else it stays
++                                                     where it is, as 7.85.0 */
++          curlx_str_casecompare2(name, STRCONST("Connection")))
+     /* Connection headers are handled specially */
+     goto out;
+   else if((x->httpversion >= 20) &&
+@@ -2277,13 +2280,28 @@
    /* not reached */
  }
  
@@ -208,7 +272,7 @@
    }
    return CURLE_OK;
  }
-@@ -2358,7 +2373,9 @@
+@@ -2358,7 +2376,9 @@
         Expect: 100-continue to the headers which actually speeds up post
         operations (as there is one packet coming back from the web server) */
      curl_off_t client_len = Curl_creader_client_length(data);
@@ -219,7 +283,7 @@
        result = curlx_dyn_addn(r, STRCONST("Expect: 100-continue\r\n"));
        if(result)
          return result;
-@@ -2448,6 +2465,33 @@
+@@ -2448,6 +2468,33 @@
  
  #ifndef CURL_DISABLE_COOKIES
  
@@ -253,7 +317,7 @@
  static CURLcode http_cookies(struct Curl_easy *data,
                               struct dynbuf *r)
  {
-@@ -2456,7 +2500,7 @@
+@@ -2456,7 +2503,7 @@
    bool linecap = FALSE;
    if(CURL_EASY_STR(data, STRING_COOKIE) &&
       !Curl_checkheaders(data, STRCONST("Cookie")) &&
@@ -262,7 +326,7 @@
      addcookies = CURL_EASY_STR(data, STRING_COOKIE);
  
    if(data->cookies || addcookies) {
-@@ -2681,6 +2725,8 @@
+@@ -2681,6 +2728,8 @@
    }
    if(!result && (rlen < curlx_dyn_len(req)))
      result = curlx_dyn_addn(req, STRCONST("\r\n"));
@@ -271,15 +335,27 @@
    if(result)
      return result;
  
-@@ -2795,7 +2841,7 @@
+@@ -2795,7 +2844,8 @@
      if(!Curl_checkheaders(data, STRCONST("TE")) &&
         data->set.http_transfer_encoding) {
        data->state.http_hd_te = TRUE;
 -      result = curlx_dyn_add(req, "TE: gzip\r\n");
-+      /* XtouchPR: goes behind "Connection: TE", as in 7.85.0 */
++      result = http_add_connection_hd(data, req); /* XtouchPR: here, as in
++                                                     7.85.0, "TE:" behind it */
      }
  #endif
      break;
+@@ -2867,7 +2917,9 @@
+     break;
+ 
+   case H1_HD_CONNECTION: {
+-    result = http_add_connection_hd(data, req);
++    if(!data->state.http_hd_te && /* XtouchPR */
++       (data->state.http_hd_upgrade || data->state.http_hd_h2_settings))
++      result = http_add_connection_hd(data, req);
+     break;
+   }
+ 
 --- a/lib/mime.c
 +++ b/lib/mime.c
 @@ -43,6 +43,7 @@

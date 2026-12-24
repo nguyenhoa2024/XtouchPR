@@ -2371,6 +2371,9 @@ static CURLcode cf_tcp_accept_connect(struct Curl_cfilter *cf,
           curlx_strerror(SOCKERRNO, errbuf, sizeof(errbuf)));
     return CURLE_FTP_ACCEPT_FAILED;
   }
+#ifdef USE_SO_NOSIGPIPE /* XtouchPR: as for the sockets made by socket() */
+  (void)Curl_sock_nosigpipe(s_accepted);
+#endif
 #ifndef HAVE_ACCEPT4
 #ifdef HAVE_FCNTL
   if(fcntl(s_accepted, F_SETFD, FD_CLOEXEC) < 0) {
