@@ -1,7 +1,7 @@
 # Comparison with the original, 23 December 2026
 
 The same scripts ran in the original (1.3.8) and in XtouchPR on one iPhone 6s (iOS 15.8.8); about 10,000 results in 80 scripts. The original was observed only through its script interface.
-The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `observed_cbase.lua`, `observed_cy.lua`, `system_cy.lua`, `observed_cs.lua`, `std_more.lua`.
+The recorded answers are kept as tests: `tests/compat/observed_1223.lua`, `observed_cbase.lua`, `observed_cy.lua`, `system_cy.lua`, `observed_cs.lua`, `observed_files.lua`, `observed_cx.lua`, `std_more.lua`.
 
 # Basic libraries
 
@@ -76,7 +76,7 @@ app, sys, http, others
 - been_require is true from the first line in the original (sent through /spawn); ours follows the handbook, whose guard `if been_require then return end` would end every script otherwise.
 - string.format("%s", text with a zero byte) is cut at the zero in the original when shorter than 100 bytes; ours keeps it. `%q` takes nil and booleans.
 - deviceIsLock() 1 while unlocked, used_memory about 0, bids_for_pid {}, PATH of the jailbreak, UserInfo of errors shorter, header values that are numbers are sent, chunk size of http.download is kept.
-- module secureview (four functions around views of the system) is missing. Chunks compiled by Lua 5.3: refused.
+- Chunks compiled by Lua 5.3: refused. Module secureview: see the last part.
 
 ## (a) not comparable
 Clock and dates, front application, order of hashes in json and in request bodies, addresses, free text of OCR, answer of is_running, coroutine timing, files that the test itself had made (/private/var/no/x in cy11).
@@ -229,3 +229,36 @@ and slanted text, a whole screen; lists, languages, engines, data_path, binariza
 - A language without a file is read by Vision when Vision knows it and the script did not name the engine; Vietnamese always. The original raises an error.
 - Corners of the region in any order: the original reads the right part but counts the places from the wrong corner. Ours counts them from the corner of the screen.
 - `ddddocr` and TouchSprite's ocrText keep Vision; the list of characters of `ddddocr` works again.
+
+
+# What had never been compared (24 December 2026)
+
+26 scripts, about 2,000 answers; 1399 are kept in `tests/compat/observed_cx.lua`. The interface of every function is in `docs/COMPAT-STD.md`.
+
+## Errors of ours that a script would have met
+- `sys.lchmod(path, "0644")` read the text as the decimal number 644 and set other rights; "rwxr-xr-x" was refused. Both forms are documented.
+- `print(table)` wrote "table: 0x…", the original writes the table out; `print.out()` ended with a line break the original does not add.
+- `sys.task`: `:stdout():read()` right after `launch()` gave "" instead of waiting; `launch()` raised for a missing program instead of `false, reason`; `termination_reason()` said "uncaughtSignal", not "signal"; ten methods were missing.
+- `os.run(command, seconds)` ran to its end in the built-in shell; with a shell it said "signal" instead of "killed". The third argument (input) and a table as command were not known.
+- `file(path):reads()`: `file` could not be called. `dpopen.open` gave nil without a shell, and its objects were no file handles.
+- `thread.set_block(id)` stopped all other tasks, and the sleeps of tasks ran one after the other from then on.
+- `minirsa.private_sign` hashed the digest a second time and used SHA-256; `public_verify` took its arguments in another order.
+- `argchecker`, `functor.bind`: argument order and rules guessed wrongly.
+- `ftp.cmd()` failed with an error of our own code; `proc_queue_push(name)` without a value, `rootfs(table)`, `debug.upvalueid(f, wrong index)` raised nothing.
+- 172 of 267 argument errors named the function in another way than the original.
+
+## A script seen through the interface
+| | original | here |
+|---|---|---|
+| uncaught error, also in a task or `error({1})` | `is_running` answers code 3 with `data.runtime_error` until `recycle` | the script has ended: code 0, and `data.runtime_error` keeps the error until the next one starts |
+| while it runs | code 3, `data.runtime_error` "", `data.is_script_paused` | the same |
+| tasks still running after the last line | running until they end; daemon tasks do not count | the same |
+| wrong syntax (`spawn`, `check_syntax`) | code 2, "1: unexpected symbol near '='" | the same (there was `[string "Moc"]:` in front) |
+| `get_last_error` | 404 | 404 |
+`thread.wait` comes back up to 300 ms late there, at once here.
+
+## Constants
+All 1,065 numbers and texts of the modules and the 25 of the global table are equal, except 30 version texts ("for Lua 5.4").
+
+## Calls that ended or changed something in the original
+`secureview.add_subview` and `set_secure` with real views ended its process, twice; XtouchPR was closed with it. `start_daemon()` and `root_start()` without arguments each started a process that was gone right after. Do not repeat them.

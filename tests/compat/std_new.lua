@@ -71,7 +71,7 @@ local log = {} local id = thread.dispatch(function() log[#log + 1] = 1 thread.sl
 eq(thread.disabled(), false) thread.set_daemon(thread.dispatch(function() sys.msleep(1e9) end), true)
 
 -- the rest
-assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), sys.getpid()) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(select(2, run_with_mobile_sync(function(x) return x end, 3)), 3) bad('number expected, got no value', spin_lock)
+assert(#get_environ() > 0 and get_exe_path():sub(1, #get_exe_dir()) == get_exe_dir()) assert(mach_absolute_time() <= mach_absolute_time()) eq(XXTHomeDirectory(), XXT_HOME_PATH .. '/') eq(xxtouch_ping(), sys.getpid()) eq((launch_submit({})), false) eq((xxtouch_restart()), false) eq(fix_xxt_dirs_permissions(), true) eq(select(2, run_with_mobile_sync(function(x) return x end, 3)), 3) bad('number expected, got no value', spin_lock) for _, n in ipairs { 0, 5, 4096, 70001, 1 << 46 } do bad('not the address of a 32-bit lock', spin_trylock, n) end
 file.remove(D)
 -- modules that scripts require by name
 for _, n in ipairs { 'accelerometer', 'app', 'clear', 'device', 'file', 'ftp', 'http', 'image', 'json', 'key', 'pasteboard', 'plist', 'screen', 'sys', 'thread', 'touch', 'utils', 'vpnconf', 'webview', 'xpp' } do local ok, m = pcall(require, n) if not ok or m ~= _G[n] then error('require ' .. n .. ': ' .. tostring(m)) end end

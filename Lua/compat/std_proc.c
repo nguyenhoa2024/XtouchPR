@@ -505,8 +505,12 @@ static int l_exe_path(lua_State *L) {
     lua_pushstring(L, b); return 1;
 }
 static int l_dlopen(lua_State *L) { const char *p = luaL_checkstring(L, 1); int m = (int)luaL_optinteger(L, 2, RTLD_LAZY); char b[MOC_PATH_MAX]; if (strchr(p, '/')) p = moc_fs_readable(p, b); void *h = dlopen(p, m); if (!h) { const char *e = dlerror(); lua_pushnil(L); lua_pushstring(L, e ? e : "dlopen failed"); return 2; } lua_pushlightuserdata(L, h); return 1; }
-static _Atomic int32_t *spin(lua_State *L) { void *p = lua_isinteger(L, 1) ? (void *)(uintptr_t)lua_tointeger(L, 1) : lua_touserdata(L, 1);      /* an address, as in the original, or a pointer */
-    if (!p || (uintptr_t)p % 4 || (lua_type(L, 1) == LUA_TUSERDATA && lua_rawlen(L, 1) < 4)) { if (!lua_isinteger(L, 1)) luaL_typeerror(L, 1, "number"); luaL_argerror(L, 1, "not the address of a 32-bit lock"); } return p; }
+static int mapped(const void *p) { int f[2], e = 0; if (pipe(f)) return 0; if (write(f[1], p, 4) != 4) e = errno; close(f[0]); close(f[1]); return !e; }      /* the kernel answers EFAULT where we would crash */
+/* An address, as in the original, or a pointer. A number that is no address of ours is an argument error here; there the process ends. */
+static _Atomic int32_t *spin(lua_State *L) {
+    int t = lua_type(L, 1); if (t != LUA_TLIGHTUSERDATA && t != LUA_TUSERDATA) { lua_Integer n = luaL_checkinteger(L, 1); void *p = (void *)(uintptr_t)n; luaL_argcheck(L, n > 65535 && n % 4 == 0 && mapped(p), 1, "not the address of a 32-bit lock"); return p; }
+    void *p = lua_touserdata(L, 1); luaL_argcheck(L, p && (uintptr_t)p % 4 == 0 && (t == LUA_TLIGHTUSERDATA || lua_rawlen(L, 1) >= 4), 1, "not the address of a 32-bit lock"); return p;
+}
 static int spin_take(_Atomic int32_t *p) { int32_t z = 0; return atomic_compare_exchange_strong(p, &z, 1); }
 static int l_spin_lock(lua_State *L) { _Atomic int32_t *p = spin(L); for (int i = 0; !spin_take(p); i++) if (i > 200) { struct timespec t = {0, 1000000}; nanosleep(&t, NULL); moc_lua_poll(L); } return 0; }
 static int l_spin_trylock(lua_State *L) { lua_pushboolean(L, spin_take(spin(L))); return 1; }
