@@ -102,5 +102,6 @@ local last = service()
 say(('INFO process of the windows: %s, reason of the last end: %s, kinds without it: %s, launched: %s'):format(tostring(last.pid), tostring(last.reason), json.encode(last.off or {}), tostring(helper 'launched')))
 say('INFO this process has to be gone after the app was closed')
 key.press('HOMEBUTTON') sys.msleep(800)
+check('letters typed into an open input_box', function() thread.dispatch(function() sys.msleep(1200) key.send_text('Ab1') sys.msleep(800) key.press('RETURN') end) local s, b = sys.input_box('t', 'input_check: "xAb1" has to appear in the field', 'h', 'x', 'OK', 'No', 8) return s == 'xAb1' and b == 0, tostring(s) .. ' ' .. tostring(b) end)
 webview.show { html = '<body style="background:#D000D0">', x = 0, y = 0, width = 120, height = 120 * K } sys.msleep(700)            -- left open on purpose: the end of the script has to take it away
 say(('== %d passed, %d failed'):format(passed, failed)) file.writes(XXT_HOME_PATH .. '/log/input_check.txt', table.concat(lines, '\n') .. '\n')
