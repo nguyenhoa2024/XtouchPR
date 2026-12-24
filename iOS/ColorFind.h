@@ -78,7 +78,7 @@ static int cf_add(CfHits *h, int x, int y){
    order 1..8 as documented: 1 up-down left-right, 2 left-right up-down, 3 right-left up-down, 4 up-down right-left, 5 down-up right-left, 6 right-left down-up, 7 left-right down-up, 8 down-up left-right
    (first word = the direction that changes fastest). 0: like 2, but in four rounds: every second row and column from there first, then odd columns, then odd rows the same way
    (what the original does for searches with a tolerance; it decides which of several neighbouring pixels is returned). Stops after `limit` matches. 0 = done, 1 = out of memory, 2 = stopped. */
-static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n, int l, int t, int rr, int b, int order, int miss, int limit, int (*stop)(void), CfHits *out){
+__attribute__((unused)) static int cf_find(const unsigned char *px, int w, int h, const CfRule *r, int n, int l, int t, int rr, int b, int order, int miss, int limit, int (*stop)(void), CfHits *out){
     if(l<0) l=0;
     if(t<0) t=0;
     if(rr>w-1) rr=w-1;

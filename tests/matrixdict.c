@@ -30,23 +30,24 @@ int main(void) {
     const char *word = md_dict_glyph(d, 0, &wl, &w, &h);
     CHECK(word && wl == 1 && word[0] == '+' && w == 3 && h == 3, "chữ/kích thước");
     CHECK(strcmp(line_of(d, 0), "5D0$+$0.0.5$3.3") == 0, "xuất lại dòng chuẩn");
-    CHECK(add(d, "5d0$+$5$3$3") == 1 && strcmp(line_of(d, 1), "5D0$+$0.0.5$3.3") == 0, "dạng giản lược + hex thường");
-    CHECK(add(d, "5D@0$+$0.0.5$3.3") == 1 && strcmp(line_of(d, 2), "5D0$+$0.0.5$3.3") == 0, "đuôi @ bit thô");
+    CHECK(add(d, "5d0$+$5$3$3") == 1 && strcmp(line_of(d, 1), "5d0$+$5$3$3") == 0, "short form, small letters: the line comes out as it was");
+    CHECK(add(d, "5D@0$+$0.0.5$3.3") == 1 && strcmp(line_of(d, 2), "5D@0$+$0.0.5$3.3") == 0, "single bits after @");
     {   /* đuôi @1: bit thứ 9 (hàng 2, cột 2) bật -> nibble 3 = 1000 */
         md_dict *t = md_dict_new();
-        CHECK(add(t, "5D@1$x$0.0.6$3.3") == 1 && strcmp(line_of(t, 0), "5D8$x$0.0.6$3.3") == 0, "đuôi @1 -> bit bật");
+        unsigned char nine[9] = { 0, 1, 0, 1, 1, 1, 0, 1, 1 }; md_box *hit = NULL; int hits = 0;
+        CHECK(add(t, "5D@1$x$0.0.6$3.3") == 1 && md_ocr(t, nine, 3, 3, 100, &hit, &hits, NULL, NULL) == MD_FOUND && hits == 1, "@1 is the ninth point"); free(hit);
         md_dict_free(t);
     }
     /* "L" 4 hàng x 2 cột: cột0 1111, cột1 0001 -> F1; không ghi rộng -> rộng = 8 bit / 4 = 2 */
-    CHECK(add(d, "F1$L$0.0.5$4") == 1 && strcmp(line_of(d, 3), "F1$L$0.0.5$4.2") == 0, "thiếu rộng: suy từ số bit / cao");
+    CHECK(add(d, "F1$L$0.0.5$4") == 1 && md_dict_glyph(d, 3, &wl, &w, &h) && w == 2 && h == 4, "no width: number of bits / height");
     CHECK(add(d, "F1$a$b$-1.2.5$4.2") == 1 && strcmp(line_of(d, 4), "F1$a$b$-1.2.5$4.2") == 0, "chữ chứa $, trái âm");
     CHECK(add(d, "  F1$L$0.0.5$4.2 \r\n") == 1, "bỏ khoảng trắng/CRLF hai đầu");
     /* dòng thiếu bit (ngắn hơn rộng*cao) -> bù 0 */
-    CHECK(add(d, "8$i$0.0.1$4.2") == 1 && strcmp(line_of(d, 6), "80$i$0.0.1$4.2") == 0, "thiếu bit bù 0");
+    CHECK(add(d, "8$i$0.0.1$4.2") == 1 && strcmp(line_of(d, 6), "8$i$0.0.1$4.2") == 0, "missing bits");
     int n0 = md_dict_count(d);
-    const char *bad[] = { "", "   ", "ZZ$x$0.0.1$4.2", "F1$$0.0.5$4.2", "F1$x$0.0$4.2", "F1$x$0.0.5$0.2",
+    const char *bad[] = { "", "   ", "Z-Z$x$0.0.1$4.2", "F1$$0.0.5$4.2", "F1$x$0.0$4.2", "F1$x$0.0.0$4.2",
                           "F1$x$0.0.5$4.999", "F1@0000$x$0.0.5$4.2", "F1@2$x$0.0.5$4.2", "F1$x$a.0.5$4.2",
-                          "F1$x$0.0.5$4.2.3", "F1$x$0.0.5", "F1$x$0.0.5$4.0", "F1$x$1.2.3.4$4.2", "F1@$x$0.0.5$4.2",
+                          "F1$x$0.0.5", "F1$x$0.0.5$4.", "F1$x$0.0.5$.2", "F1$x$0.0.5A$4.2", "F1@$x$0.0.5$4.2",
                           "F1$x$0.0.5$1234567890", NULL };
     for (int i = 0; bad[i]; i++) {
         char e[160] = "";
@@ -54,6 +55,10 @@ int main(void) {
         if (r != 0 || e[0] == 0) { printf("FAIL: dòng sai được nhận: [%s] r=%d\n", bad[i], r); fails++; }
     }
     CHECK(md_dict_count(d) == n0, "dòng sai không thêm mẫu");
+    /* taken by the original as well: other letters than A-F, further parts, a sign, no width, no height (such a glyph is nowhere) */
+    const char *odd[] = { "ZZ$x$0.0.1$4.2", "F1$x$0.0.5$0.2", "F1$x$0.0.5$4.2.3", "F1$x$0.0.5$4.0", "F1$x$1.2.3.4$4.2", "F1$x$0.0.5$+4.2", "F 1$ x$0.0. 5$4.2", "F1$x$0.0.5$-4.2", NULL };
+    for (int i = 0; odd[i]; i++) if (add(d, odd[i]) != 1) { printf("FAIL: not taken: [%s]\n", odd[i]); fails++; }
+    CHECK(strcmp(line_of(d, n0 + 6), "F1$x$0.0.5$4.2") == 0, "blanks do not count");
     md_dict_free(d);
 
     /* ---- nạp nhiều dòng: dòng trống, CRLF; dòng sai -> không thêm gì + báo số dòng ---- */
@@ -61,7 +66,7 @@ int main(void) {
     const char *txt = "5D0$+$0.0.5$3.3\r\n\r\n   \nF1$L$0.0.5$4.2\n";
     char e[160] = "";
     CHECK(md_dict_load(d, txt, strlen(txt), e, sizeof e) == 2 && md_dict_count(d) == 2, "nạp 2 dòng");
-    const char *txt2 = "5D0$+$0.0.5$3.3\n\nXX$y$0.0.1$4.2\n";
+    const char *txt2 = "5D0$+$0.0.5$3.3\n\nX-X$y$0.0.1$4.2\n";
     CHECK(md_dict_load(d, txt2, strlen(txt2), e, sizeof e) == -1 && strncmp(e, "dòng 3", strlen("dòng 3")) == 0
           && md_dict_count(d) == 2, "dòng sai: báo số dòng, không thêm gì");
     md_dict_free(d);
@@ -282,7 +287,7 @@ int main(void) {
             char *big = malloc(need + 1);
             if (big) {
                 md_dict_line(a, 0, big, need + 1);
-                CHECK(need > 64 * 1024 && need <= MD_MAX_LINE, "dòng chuẩn hoá > 64 KiB và <= MD_MAX_LINE");
+                CHECK(need == strlen(ln) && need <= MD_MAX_LINE, "the line as it was");
                 char e[200] = "";
                 CHECK(md_dict_add_line(b, big, need, e, sizeof e) == 1, "nạp lại dòng chuẩn hoá lớn nhất");
                 size_t need2 = md_dict_line(b, 0, NULL, 0); char *big2 = malloc(need2 + 1);

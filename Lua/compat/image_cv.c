@@ -360,6 +360,13 @@ static int k_concat(lua_State *L){                                          /* (
     return 1; }
 static int k_crop(lua_State *L){ Mat *m=mat(L,1); lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), w=luaL_checkinteger(L,4), h=luaL_checkinteger(L,5); if(x<0 || y<0 || w<1 || h<1 || w>m->cols-x || h>m->rows-y) return luaL_error(L,"cv.mat: the region is outside the matrix");
     Mat *o=mat_new(L,(int)h,(int)w,m->ch,m->type); size_t e=(size_t)m->ch*SIZE[m->type]; for(int r=0;r<h;r++) memcpy(o->data+(size_t)r*(size_t)w*e,m->data+((size_t)(y+r)*(size_t)m->cols+(size_t)x)*e,(size_t)w*e); return 1; }
+static int k_gray(lua_State *L){                                            /* (bytes with 3 or 4 channels, blue first?) -> brightness, 14 bits as in OpenCV 3.4 */
+    Mat *m=mat(L,1); int swap=lua_toboolean(L,2); if(m->type!=U8 || (m->ch!=3 && m->ch!=4)) return luaL_error(L,"image.cv.cvt_color: uint8 with 3 or 4 channels expected");
+    Mat *o=mat_new(L,m->rows,m->cols,1,U8); const unsigned a=swap?1868:4899, c=swap?4899:1868; const int ch=m->ch;
+    for(int y=0;y<m->rows;y++){ check_stop(L,y); const unsigned char *restrict p=m->data+(size_t)y*(size_t)m->cols*(size_t)ch; unsigned char *restrict q=o->data+(size_t)y*(size_t)m->cols;
+        if(ch==4) for(int x=0;x<m->cols;x++) q[x]=(unsigned char)((p[4*x]*a+p[4*x+1]*9617u+p[4*x+2]*c+8192)>>14); else for(int x=0;x<m->cols;x++) q[x]=(unsigned char)((p[3*x]*a+p[3*x+1]*9617u+p[3*x+2]*c+8192)>>14); }
+    return 1;
+}
 static int k_pick(lua_State *L){                                            /* (src, {channel numbers from 0}) */
     Mat *m=mat(L,1); luaL_checktype(L,2,LUA_TTABLE); int n=(int)lua_rawlen(L,2), k[64]; if(n<1 || n>64) return luaL_error(L,"image.cv: invalid channels"); for(int i=0;i<n;i++){ lua_rawgeti(L,2,i+1); k[i]=(int)luaL_checkinteger(L,-1); lua_pop(L,1); if(k[i]<0 || k[i]>=m->ch) return luaL_error(L,"image.cv: the matrix has no channel %d",k[i]); }
     Mat *o=mat_new(L,m->rows,m->cols,n,m->type); size_t s=SIZE[m->type], all=(size_t)m->rows*(size_t)m->cols; for(size_t i=0;i<all;i++) for(int c=0;c<n;c++) memcpy(o->data+(i*(size_t)n+(size_t)c)*s,m->data+(i*(size_t)m->ch+(size_t)k[c])*s,s); return 1; }
@@ -630,7 +637,7 @@ static int k_phase(lua_State *L){                                           /* (
 #include "image_geom.h"
 #include "image_paddle.h"
 static const luaL_Reg K[] = {
-    {"circles",k_circles}, {"text",k_text}, {"text_width",k_text_width},
+    {"gray",k_gray}, {"circles",k_circles}, {"text",k_text}, {"text_width",k_text_width},
     {"net",k_net}, {"net_run",k_net_run}, {"net_bits",k_net_bits}, {"net_read",k_net_read}, {"net_grow",k_net_grow}, {"net_object",k_net_object},
     {"new",k_new}, {"info",k_info}, {"get",k_get}, {"set",k_set}, {"from_image",k_from_image}, {"to_image",k_to_image}, {"convert",k_convert}, {"table",k_table}, {"fill",k_fill}, {"destroy",mat_gc}, {"entry",k_entry}, {"assign",k_assign},
     {"arith",k_arith}, {"range",k_range}, {"threshold",k_threshold}, {"filter",k_filter}, {"adaptive",k_adaptive}, {"median",k_median}, {"bilateral",k_bilateral}, {"morph",k_morph}, {"canny",k_canny}, {"lut",k_lut}, {"clahe",k_clahe}, {"distance",k_distance},

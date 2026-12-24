@@ -170,6 +170,7 @@ extern void md_dict_free(md_dict *d) __attribute__((weak));
 extern int md_dict_count(const md_dict *d) __attribute__((weak));
 extern int md_dict_add_line(md_dict *d, const char *line, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern int md_dict_drop_repeated(md_dict *d) __attribute__((weak));
+extern int md_dict_nth(md_dict *d, int k) __attribute__((weak));
 extern int md_dict_remove(md_dict *d, const char *line, size_t len) __attribute__((weak));
 extern int md_dict_load(md_dict *d, const char *text, size_t len, char *err, size_t errcap) __attribute__((weak));
 extern const char *md_dict_glyph(const md_dict *d, int i, size_t *wlen, int *w, int *h) __attribute__((weak));
@@ -368,7 +369,7 @@ static int gOrien = 0;
 /* screen.set_scale / set_dev_size: script coordinates times this = pixels of the current coordinate system. */
 static double gScaleX = 1, gScaleY = 1;
 static int scaled(double v, double k){ v = k == 1 ? v : v*k; return v >= 1e9 ? 1000000000 : v <= -1e9 ? -1000000000 : v != v ? 0 : (int)v; }
-/* Single points (get_color, is_colors): with the home button at the side the two scales change places, regions keep them; both observed on the original. */
+/* Single points (get_color, is_colors, touches): with the home button at the side the two scales change places, regions keep them; both observed on the original. */
 static double point_scale(int k){ return (gOrien==1 || gOrien==2)==k ? gScaleX : gScaleY; }
 static void free_frame(void){ if(gFrame){ free(gFrame); gFrame = NULL; } gFW = gFH = 0; }
 static unsigned char *gUpright; static int gUW, gUH;                         /* the picture before turning while gOrien is not 0; its memory is used for the next one */
@@ -491,7 +492,7 @@ static int hid_unavailable(lua_State *L, const char *api){
 }
 /* logic (theo screen.init) -> pixel vật lý cho HID. Không đọc được kích thước -> giữ nguyên. */
 static void touch_to_phys(double *x, double *y){
-    *x *= gScaleX; *y *= gScaleY;
+    *x *= point_scale(0); *y *= point_scale(1);
     if(!gOrien) return;
     double w=0, h=0;
     if(moc_host_screen_size(&w,&h) || w<=0 || h<=0) return;
@@ -841,8 +842,7 @@ static int l_screen_set_dev_size(lua_State *L){                              /* 
     double w = arg_number(L,1,"dev_width","screen.set_dev_size","integer"), h = arg_number(L,2,"dev_height","screen.set_dev_size","integer"), W=0, H=0;
     if(!(w >= 1 && h >= 1)) return luaL_error(L,"screen.set_dev_size: kích thước phải lớn hơn 0");
     if(moc_host_screen_size(&W,&H) || W <= 0 || H <= 0) return luaL_error(L,"screen.set_dev_size: chưa đọc được kích thước màn hình");
-    if((W < H) != (w < h)){ double k = W; W = H; H = k; }
-    gScaleX = W/w; gScaleY = H/h; return 0;
+    gScaleX = W/w; gScaleY = H/h; return 0;                                  /* always the upright screen, whatever screen.init says: a script held sideways gives the upright size too */
 }
 static int l_screen_is_keeped(lua_State *L){ lua_pushboolean(L, gKeep); return 1; }
 static void push_coord(lua_State *L, double v){ if(v == floor(v) && fabs(v) < 1e15) lua_pushinteger(L,(lua_Integer)v); else lua_pushnumber(L,v); }      /* documented as integers */
@@ -964,6 +964,8 @@ static CfRule *color_points(lua_State *L,int a,size_t *count,int fixed,int alg,i
         } else {
             int ok; lua_Integer color=lua_tointegerx(L,-1,&ok); if(!ok){ point_fail(L,a,j,(int)i+1,fixed,0); return NULL; }
             lua_rawgeti(L,j,4); double own=lua_tonumberx(L,-1,&ok); lua_pop(L,1); int s=ok && !(fixed && a==1)?scaled(own,1):degree;      /* screen.is_colors pays no attention to a fourth number */
+            if(ok && fixed && a!=1 && own!=floor(own)) return luaL_argerror(L,-1,"number has no integer representation"),NULL;
+            if(!fixed && ok) s=(signed char)(unsigned char)(s&255);            /* observed: one signed byte, 200 is -56 */
             if(fixed) cf_degree(r+i,(uint32_t)color,s,alg,0);                 /* a negative degree is just a low one here */
             else if(s<0) cf_degree(r+i,(uint32_t)color,-s,alg,1);
             else if(s<100) cf_degree(r+i,(uint32_t)color,s,alg,0);
@@ -1054,8 +1056,7 @@ static int color_find(lua_State *L,int a){                                  /* s
         lua_Integer d=first?100:luaL_optinteger(L,a+1,100); if(d<0) d=d<-100?100:-d;                         /* a negative global degree counts as positive */
         exact=!first && d>=100;
         CfRule *v=color_points(L,a,&n,0,alg,d>1000?1000:(int)d,&offsets); r=v;
-        if(a==1 && (v[0].x || v[0].y) && (gScaleX!=1 || gScaleY!=1)) for(size_t i=0;i<n;i++){ v[i].x=scaled(v[i].x,gScaleX); v[i].y=scaled(v[i].y,gScaleY); }      /* absolute places in script coordinates (the original finds nothing then); distances from 0, 0 are pixels, as observed */
-        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor */
+        for(size_t i=n;i-->0;){ v[i].x-=v[0].x; v[i].y-=v[0].y; }                                             /* the first point is the anchor; screen.set_scale moves the region only */
     }
     Img *im=a==2?check_img(L,1):NULL;
     int w=im?im->w:0, h=im?im->h:0, at=offsets?a+1:a+2, v[4], known=im!=NULL;
@@ -4039,6 +4040,8 @@ static Img* img_live(lua_State *L, int idx){
 static int l_img_get_color(lua_State *L){            /* img:get_color(x, y) -> 0xRRGGBB, alpha; 0, 0 outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3);
+    if(x<0) x=-x;                                                            /* as observed: -1 is the second column, beyond the other side is black */
+    if(y<0) y=-y;
     if(x<0||y<0||x>=im->w||y>=im->h){ lua_pushinteger(L,0); lua_pushinteger(L,0); return 2; }
     /* Documented: when alpha is not 255 the script divides r, g, b by alpha/255, i.e. the returned colour is premultiplied. img:pixel (extension) returns the straight colour. */
     const unsigned char *p = im->rgba + (((size_t)y*im->w)+(size_t)x)*4; unsigned char c[3]; img_shown(p,c);
@@ -4051,6 +4054,8 @@ static void img_store(unsigned char *p, uint32_t c, int alpha){
 static int l_img_set_color(lua_State *L){            /* img:set_color(x, y, colour[, alpha = 255]) -> img; the top byte of the colour is ignored, nothing happens outside */
     Img *im = img_live(L,1);
     lua_Integer x=luaL_checkinteger(L,2), y=luaL_checkinteger(L,3), c=luaL_checkinteger(L,4), a=luaL_optinteger(L,5,255)&255;
+    if(x<0) x=-x;
+    if(y<0) y=-y;
     if(x>=0 && y>=0 && x<im->w && y<im->h){ img_store(im->rgba + (((size_t)y*im->w)+(size_t)x)*4,(uint32_t)c,(int)a); if(a!=255) im->opaque=0; }
     lua_settop(L,1); return 1;
 }
@@ -4064,7 +4069,8 @@ static int l_img_replace_color(lua_State *L){
     unsigned char v[4]; img_store(v,(uint32_t)to,(int)((uint32_t)to>>24)); if(v[3]!=255) im->opaque=0;
     CfRule r; memset(&r,0,sizeof r); int same=d<0 || d>99; if(same) cf_offset(&r,(uint32_t)from,0); else cf_degree(&r,(uint32_t)from,(int)d,0,0);
     int alpha=(int)((uint32_t)from>>24); size_t n = (size_t)im->w*(size_t)im->h;
-    for(unsigned char *p=im->rgba;n--;p+=4){ if(same && p[3]!=alpha) continue; unsigned char q[3]; img_shown(p,q); if(cf_hit(&r,q)) memcpy(p,v,4); }
+    uint32_t before=0, now; int known=0, hit=0; memcpy(&now,v,4);              /* neighbours are mostly equal: one test for a run of them */
+    for(uint32_t *p=(uint32_t*)(void*)im->rgba;n--;p++){ if(!known || *p!=before){ unsigned char c[4], q[3]; memcpy(c,p,4); before=*p; known=1; hit=0; if(!same || c[3]==alpha){ img_shown(c,q); hit=cf_hit(&r,q); } } if(hit) *p=now; }
     lua_settop(L,1); return 1;
 }
 static int l_img_draw_image(lua_State *L){           /* img:draw_image(ảnh[, {left=,top=}] | [, left, top]) -> img (alpha-blend) */
@@ -4165,7 +4171,7 @@ static int l_img_binaryzation(lua_State *L){
         int c=np-i<16?np-i:16; unsigned hit=0;
         for(size_t k=0;k<n;k++){
             CfBytes lo, span; memcpy(&lo,r[k].lo4,16); memcpy(&span,r[k].span4,16);
-            unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET) for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); if(!cf_hit(r+k,d+4*b)) m&=~(1u<<b); }
+            unsigned m=cf_box16(d,c,lo,span,r+k)&~hit; if(r[k].kind!=CF_OFFSET){ uint32_t was=0, px; int known=0, ok=0; for(unsigned z=m;z;z&=z-1){ int b=__builtin_ctz(z); memcpy(&px,d+4*b,4); if(!known || px!=was){ ok=cf_hit(r+k,d+4*b); was=px; known=1; } if(!ok) m&=~(1u<<b); } }
             hit|=m;
         }
         if(c==16) for(int k=0;k<4;k++) memcpy(d+16*k,four[hit>>4*k&15],16); else for(int k=0;k<c;k++) memcpy(d+4*k,four[hit>>k&1],4);
@@ -4215,7 +4221,7 @@ static int mdict_tostring(lua_State *L){
 static int l_mdict_new(lua_State *L){ mdict_push(L); return 1; }
 /* Adds every line of a text; as in the original a line that is no glyph is passed over and one that is there already does not count. -> number of new glyphs, -2: no memory / limit (err). */
 static int mdict_add_text(md_dict *d, const char *s, size_t n, char *err, size_t cap){
-    int added = 0;
+    int added = 0; const char *nul = memchr(s,0,n); if(nul) n = (size_t)(nul - s);
     for(size_t a = 0; a <= n;){
         const char *nl = memchr(s + a, '\n', n - a); size_t z = nl ? (size_t)(nl - s) : n, b = z; while(a < b && strchr(" \t\r", s[a])) a++; while(b > a && strchr(" \t\r", s[b-1])) b--;
         if(b > a){ int r = md_dict_add_line(d, s + a, b - a, err, cap); if(r == -2) return -2; if(r == 1) added += !md_dict_drop_repeated(d); }
@@ -4241,16 +4247,17 @@ static int l_mdict_count(lua_State *L){ lua_pushinteger(L, md_dict_count(check_m
 static int l_mdict_line(lua_State *L){
     md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
     if(i < 1 || i > md_dict_count(d)){ lua_pushnil(L); return 1; }
-    size_t need = md_dict_line(d, (int)i - 1, NULL, 0);
+    int k = md_dict_nth(d, (int)i - 1); if(k < 0) return luaL_error(L, "matrix_dict: hết bộ nhớ");
+    size_t need = md_dict_line(d, k, NULL, 0);
     luaL_Buffer b; char *p = luaL_buffinitsize(L, &b, need + 1);
-    md_dict_line(d, (int)i - 1, p, need + 1);
+    md_dict_line(d, k, p, need + 1);
     luaL_pushresultsize(&b, need); return 1;
 }
 /* dict:word(i) (1-based) -> chữ, rộng, cao | nil */
 static int l_mdict_word(lua_State *L){
     md_dict *d = check_mdict(L,1); lua_Integer i = luaL_checkinteger(L,2);
     size_t wl = 0; int w = 0, h = 0;
-    const char *s = (i >= 1 && i <= md_dict_count(d)) ? md_dict_glyph(d, (int)i - 1, &wl, &w, &h) : NULL;
+    const char *s = (i >= 1 && i <= md_dict_count(d)) ? md_dict_glyph(d, md_dict_nth(d, (int)i - 1), &wl, &w, &h) : NULL;
     if(!s){ lua_pushnil(L); return 1; }
     lua_pushlstring(L, s, wl); lua_pushinteger(L, w); lua_pushinteger(L, h); return 3;
 }
@@ -7367,8 +7374,10 @@ static int l_hb_img_qr(lua_State *L){                                   /* -> v�
     lua_pushstring(L,out); return 1;
 }
 static int l_hb_img_binary(lua_State *L){                               /* đen trắng TẠI CHỖ; không có ngưỡng = Otsu. Sáng hơn ngưỡng -> trắng. */
-    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0};
-    for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); unsigned char *p = im->rgba + i*4; hist[(p[0]*299 + p[1]*587 + p[2]*114 + 500) / 1000]++; }
+    Img *im = img_live(L,1); int otsu = lua_isnoneornil(L,2); double th = otsu ? 0 : luaL_checknumber(L,2); size_t n = (size_t)im->w * im->h, hist[256] = {0}; uint32_t *q = (uint32_t*)(void*)im->rgba;
+    /* brightness = (299 r + 587 g + 114 b + 500) / 1000 */
+#define LIGHT(P) (((P)&255)*299u + ((P)>>8&255)*587u + ((P)>>16&255)*114u + 500u)
+    if(otsu) for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); hist[LIGHT(q[i]) / 1000]++; }
     im->dark_fg=0;
     if(otsu){
         double sum = 0, sb = 0, best = -1; size_t wb = 0; th = 0;
@@ -7376,7 +7385,9 @@ static int l_hb_img_binary(lua_State *L){                               /* đen 
         for(int i=0;i<256;i++){ wb += hist[i]; if(!wb) continue; size_t wf = n - wb; if(!wf) break; sb += (double)i * hist[i];
             double d = sb/wb - (sum-sb)/wf, v = (double)wb * wf * d * d; if(v > best){ best = v; th = i; } }
     }
-    for(size_t i=0;i<n;i++){ if(!(i&65535) && stop_now()) return stop_error(L); unsigned char *p = im->rgba + i*4; p[0] = p[1] = p[2] = (p[0]*299 + p[1]*587 + p[2]*114 + 500) / 1000 > th ? 255 : 0; }
+    const uint32_t least = th < 0 ? 0 : !(th < 255) ? 0xffffffffu : ((uint32_t)floor(th) + 1) * 1000u;      /* brighter than th without a division for each pixel */
+    for(size_t i=0;i<n;i+=65536){ if(stop_now()) return stop_error(L); size_t z = n-i<65536 ? n-i : 65536; uint32_t *p = q+i; for(size_t k=0;k<z;k++) p[k] = (p[k] & 0xff000000u) | (LIGHT(p[k]) >= least ? 0xffffffu : 0u); }
+#undef LIGHT
     lua_pushvalue(L,1); return 1;
 }
 static int l_hb_img_flat(lua_State *L){                                 /* cả ảnh một màu? */

@@ -62,7 +62,7 @@ local function RR(r, i, fn)                                                     
   if #v < 5 then bad(i, fn, fn == 'box_points' and 'rotated_rect' or 'rect' .. i) end return v[1], v[2], v[3], v[4], v[5]
 end
 local function rotated(cx, cy, w, h, a) return { center = { x = cx, y = cy }, size = { width = w, height = h }, angle = a } end
-local function gray(m) local _, _, c = K.info(m) if c == 1 then return m end return K.color(K.pick(m, { 2, 1, 0 }), 'gray') end      -- matrices of pictures: blue, green, red, alpha
+local function gray(m) local _, _, c, d = K.info(m) if c == 1 then return m end if d == 'uint8' and (c == 3 or c == 4) then return K.gray(m, true) end return K.color(K.pick(m, { 2, 1, 0 }), 'gray') end      -- matrices of pictures: blue, green, red, alpha
 -- A function that changes its first argument: a picture gets the pixels back. Returns the object it was given.
 local function edit(v, i, fn, f, ...) local m = M_(v, i, fn) if is_mat(v) then m = K.convert(v) v = m end local r = table.pack(f(m, ...)) if is_image(v) then take(v, K.to_image(m)) end return v, table.unpack(r, 1, r.n) end
 
@@ -202,6 +202,7 @@ local ORDER = { rgb = { 0, 1, 2 }, bgr = { 2, 1, 0 }, rgba = { 0, 1, 2, 3 }, bgr
 function M.cvt_color(a, code)
   a = M_(a, 1, 'cvt_color') if type(code) ~= 'string' then bad(2, 'cvt_color', 'string expected, got ' .. got(code)) end local full local from, to = code:lower():gsub('^cv[._]', ''):gsub('^color_', ''):gsub('_full$', function() full = true return '' end):match '^(%a+)2(%a+)$' if not from then bad(2, 'cvt_color', 'unknown conversion ' .. code) end
   local _, _, n, d = K.info(a) local top = d == 'uint8' and 255 or d == 'uint16' and 65535 or 1 local alpha, rgb local f, t = ORDER[from], ORDER[to]
+  if to == 'gray' and d == 'uint8' and n >= 3 and n <= 4 and f and f[2] == 1 and f[1] + f[3] == 2 then return K.gray(a, f[1] == 2) end
   if from == 'gray' then if n ~= 1 then bad(2, 'cvt_color', 'one channel expected') end rgb = K.pick(a, { 0, 0, 0 }) elseif f then if n < 3 then bad(2, 'cvt_color', '3 or 4 channels expected') end rgb = K.pick(a, { f[1], f[2], f[3] }) if n == 4 and #f == 4 then alpha = K.pick(a, { 3 }) end else if n < 3 then bad(2, 'cvt_color', '3 channels expected') end rgb = K.color(n == 3 and a or K.pick(a, { 0, 1, 2 }), ({ hsv = 'hsv_back', hls = 'hls_back', ycrcb = 'ycrcb_back', yuv = 'yuv_back', lab = 'lab_back', xyz = 'xyz_back' })[from] or bad(2, 'cvt_color', 'unknown conversion ' .. code)) end
   if to == 'gray' then return K.color(rgb, 'gray') elseif t then local o = K.pick(rgb, { t[1], t[2], t[3] }) if #t == 3 then return o end if not alpha then local r, c = K.info(a) alpha = K.fill(K.new(r, c, 1, d), top) end return K.merge { o, alpha } end
   return K.color(rgb, ({ hsv = full and 'hsv_full' or 'hsv', hls = 'hls', ycrcb = 'ycrcb', yuv = 'yuv', lab = 'lab', xyz = 'xyz' })[to] or bad(2, 'cvt_color', 'unknown conversion ' .. code))
@@ -456,7 +457,11 @@ CODES.rgba2hsv, CODES.rgba2lab, CODES.rgba2ycrcb = 'bgra2hsv', 'bgra2lab', 'bgra
 def('cvt_color', 'm s o', function(_, a, how) how = CODES[tostring(how):lower()] or fail('invalid cvt_color code: ' .. tostring(how)) if select(3, K.info(a)) == 4 and (how == 'bgr2rgb' or how == 'rgb2bgr') then how = 'bgra2rgba' end return M.cvt_color(a, how) end, 'ir')
 def('create_hanning_window', 'i i *', function(w, h, d) if d ~= nil and type(d) ~= 'string' and mtype(d) ~= 'integer' then bad(3, 'create_hanning_window', 'type_name must be a string or integer') end return M.create_hanning_window(w, h, dtype(d) == 'float64' and 'float64' or 'float32') end)
 
-for _, name in ipairs { 'to_image', 'from_image', 'split', 'sum', 'count_non_zero', 'find_non_zero', 'min_max_loc' } do def(name, 'm', function(a) return M[name](a) end) end for _, name in ipairs { 'mean', 'mean_std_dev' } do def(name, 'm *', function(a, k) return M[name](a, (is_mat(k) or is_image(k)) and k or nil) end) end
+-- (picture or matrix[, mode]): bgra (the default), rgb = rgba, bgr or gray
+P.from_image = K.entry(function(v, mode) v = M_(v, 1, 'from_image') if mode == nil then return v end if type(mode) ~= 'string' and type(mode) ~= 'number' then bad(2, 'from_image', 'string expected, got ' .. got(mode)) end
+  local how, _, _, n = tostring(mode):lower(), K.info(v) if how == 'bgra' then return v end if how == 'grey' then how = 'gray' elseif how == 'rgb' then how = 'rgba' end if how ~= 'gray' and how ~= 'rgba' and how ~= 'bgr' then error('invalid color mode: ' .. tostring(mode), 0) end
+  return n == 4 and M.cvt_color(v, 'bgra2' .. how) or n == 3 and M.cvt_color(v, 'bgr2' .. how) or v end)
+for _, name in ipairs { 'to_image', 'split', 'sum', 'count_non_zero', 'find_non_zero', 'min_max_loc' } do def(name, 'm', function(a) return M[name](a) end) end for _, name in ipairs { 'mean', 'mean_std_dev' } do def(name, 'm *', function(a, k) return M[name](a, (is_mat(k) or is_image(k)) and k or nil) end) end
 def('min_max_loc', 'm M', function(a, k) return M.min_max_loc(a, k) end)
 def('reduce', 'm i S o', function(o, a, dim, op) op = code(op, { sum = 'sum', avg = 'avg', max = 'max', min = 'min', [0] = 'sum', 'avg', 'max', 'min' }, 'reduce op') or 'sum' return M.reduce(a, dim, op, dtype(o.dtype) or op == 'avg' and select(4, K.info(a)) or nil) end, 'r')
 def('calc_hist', 'm o', function(o, a) local r = type(o.ranges) == 'table' and o.ranges or { 0, 256 } return M.calc_hist(a, tonumber(o.channel) or 0, (is_mat(o.mask) or is_image(o.mask)) and o.mask or nil, tonumber(o.hist_size) or 256, r) end)
