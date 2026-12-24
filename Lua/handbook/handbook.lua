@@ -104,7 +104,7 @@ do
   local function shown(...) local v = table.pack(...) for i = 1, v.n do if type(v[i]) == 'table' and not (getmetatable(v[i]) or {}).__tostring then v[i] = table.deep_dump(v[i]):gsub('\n$', '') end end return log(table.unpack(v, 1, v.n)) end
   function sys.log(...) for i = 1, select('#', ...) do if type((select(i, ...))) == 'table' then return shown(...) end end return log(...) end      -- plain values: no memory of its own
 end
--- Expressions of Lua, worked out with `tostring` and json.null only. Any other global is a stand-in that cannot be called or indexed; those in the result give way to the globals themselves: {a = print} holds the function.
+-- Expressions of Lua ("return {…}" is refused, as in the original), worked out with `tostring` and json.null only. Any other global is a stand-in that cannot be called or indexed; those in the result give way to the globals themselves: {a = print} holds the function.
 do
   local tostring, json_null, globals = tostring, json.null, _G
   function table.load_string(...)
@@ -116,7 +116,7 @@ do
       local t = setmetatable({}, { __index = function() error(("attempt to index a nil value (global '%s')"):format(k), 2) end, __call = function() error(("attempt to call a nil value (global '%s')"):format(k), 2) end })
       stand[t] = k return t
     end
-    local f, e = load('return ' .. string.strip_utf8_bom(s):gsub('^%s*return%f[^%w_]', '', 1), 'table.load_string', 't', env) if not f then return nil, e end
+    local f, e = load('return ' .. string.strip_utf8_bom(s), 'table.load_string', 't', env) if not f then return nil, e end
     local r = table.pack(pcall(f)) if not r[1] then return nil, r[2] end
     look.__index = globals                                               -- functions made by the text see the globals later
     local function real(v) if stand[v] then return globals[stand[v]] end if type(v) == 'table' and v ~= globals and not seen[v] and getmetatable(v) == nil then seen[v] = true
@@ -434,7 +434,8 @@ do
     local st = coroutine.status(t.co) if st ~= 'suspended' and st ~= 'dead' then return end
     local ok, e = coroutine.close(t.co) if not ok and P.is_ctl(e) then error(e, 0) end                                         -- os.exit()/Dừng xảy ra trong __close vẫn phải thoát
   end
-  local function step(id, t)
+  local function rung(id) late = late + 1 if late > 1000 then late, fired = 1, {} end fired[id] = now() end                          -- a one-shot timer has done its work
+  local step function step(id, t)
     local args = t.args t.args = nil
     local old, old_me = cur, me cur, me = id, t
     local ok, y, wake
@@ -443,16 +444,17 @@ do
     if tasks[id] ~= t then close(t) if not ok and P.is_ctl(y) then error(y, 0) end return end                               -- đã bị thread.kill trong lúc chạy
     if not ok then
       tasks[id] = nil close(t) if P.is_ctl(y) then error(y, 0) end
-      if t.onerr then spawn(t.onerr, nil, y) else error(y, 0) end                                                              -- tài liệu: không có hàm xử lý lỗi thì ném lỗi
+      if not t.onerr then error(y, 0) end                                                -- documented: without an error callback the script gets the error
+      local u = { co = coroutine.create(t.onerr), wake = 0, args = table.pack(y), daemon = t.daemon, timer = t.timer } tasks[id] = u return step(id, u)      -- the same task goes on in the callback: same number, thread.wait waits for it too
     elseif coroutine.status(t.co) == 'dead' then
-      tasks[id] = nil if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
+      tasks[id] = nil if t.timer then rung(id) end if y == true and t.event then thread.unregister_event(t.event, t.handler) end                               -- listener returned true: stop listening
     else t.wake = y == YIELD and wake or now() + IDLE end
   end
   local function round()
     local t0 = now()
     for _, id in ipairs(ids(timers)) do local t = timers[id]
       if t and t0 >= t.due and not (t.task and tasks[t.task]) then
-        if t.every then t.due = t0 + t.every else timers[id] = nil late = late + 1 if late > 1000 then late, fired = 1, {} end fired[id] = true end t.task = spawn(t.fn, t.onerr) end end
+        if t.every then t.due = t0 + t.every else timers[id] = nil rung(id) end t.task = spawn(t.fn, t.onerr) end end
     for name, ev in next, events do
       if ev.busy then for _, id in ipairs(ev.busy) do if tasks[id] then goto continue end end ev.busy = nil end               -- xong giá trị trước mới lấy giá trị sau: giữ đúng thứ tự
       if next(ev.list) and proc_queue_size(name) > 0 then
@@ -496,21 +498,25 @@ do
   local function dispatch(count, fn, onerr, ...)
     if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, count) end
     if onerr == nil or type(onerr) == 'function' then return spawn(fn, onerr, ...) end
-    return spawn(fn, nil, onerr, ...)                                                    -- dạng cũ của XtouchPR: các đối số sau là đối số của hàm
+    return spawn(fn, nil, onerr, ...)
   end
-  function thread.dispatch(...) local fn = ... if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, select('#', ...)) end return dispatch(select('#', ...), ...) end
-  thread.run = thread.dispatch
+  local function alive() if off then error('`thread` is disabled.', 3) end end
+  function thread.dispatch(...)                                                          -- (function[, error callback]); the function gets no arguments, as in the original
+    alive() local fn, onerr = ... local n = select('#', ...) if type(fn) ~= 'function' then wrong(1, 'callback', 'thread.dispatch_thread', 'function', fn, n) end
+    if onerr ~= nil and type(onerr) ~= 'function' then wrong(2, 'error_callback', 'thread.dispatch_thread', 'function', onerr, n) end return spawn(fn, onerr)
+  end
+  function thread.run(...) alive() return dispatch(select('#', ...), ...) end              -- extension of XtouchPR: the arguments after the function go to it
   local finish
   function thread.kill(id)                                                             -- nil: the running task
-    if id == nil then id = cur == 0 and 1 or cur elseif not tonumber(id) then wrong(1, 'thread_id', 'thread.kill', 'number', id, 1) end id = tonumber(id)
+    alive() if id == nil then id = cur == 0 and 1 or cur elseif type(id) ~= 'number' then wrong(1, 'thread_id', 'thread.kill', 'number', id, 1) end
     if id == 1 and cur == 0 then finish() os.exit() end                                -- the script itself ends, its tasks go on
-    local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) return true end
+    if timers[id] then timers[id] = nil return true end local t = tasks[id] if not t then return false end tasks[id] = nil if t ~= me then close(t) return true end
     if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield() end return true                          -- itself: ends here, step() closes it
   end
-  function thread.exit(id) return thread.kill(id) end
+  function thread.exit(id) alive() return thread.kill(id) end
   function thread.wait(...)
-    local id, timeout = ...
-    local t0 = now() local limit = timeout ~= nil and (tonumber(timeout) or error('thread.wait: thời gian chờ phải là số giây', 2)) * 1000 or math.huge
+    alive() local id, timeout = ... if timeout ~= nil and not tonumber(timeout) then wrong(2, 'time', 'thread.wait', 'number', timeout, 2) end
+    local t0 = now() local limit = timeout ~= nil and tonumber(timeout) * 1000 or math.huge
     if not tonumber(id) then wrong(1, 'thread_id', 'thread.wait', 'number', id, select('#', ...)) end id = tonumber(id)
     if id == (cur == 0 and 1 or cur) then error('thread.wait: cannot wait for current thread', 2) end
     if tasks[id] == nil then return true end
@@ -523,7 +529,7 @@ do
     return true
   end
   function thread.register_event(...)
-    local name, fn, onerr = ... local n = select('#', ...)
+    alive() local name, fn, onerr = ... local n = select('#', ...)
     if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.register_event', 'string', name, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.register_event', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.register_event', 'function', onerr, 3) end
     if name:find('^xxtouch%.') or name:find('^1ferver%.') then local ok, why = P.event_source(name) if not ok then sys.log(('thread.register_event("%s"): %s'):format(name, why)) end end
@@ -531,10 +537,10 @@ do
     listeners = listeners + 1 local id = listeners ev.list[id] = { fn = fn, onerr = onerr }      -- counted from 1, apart from the tasks, as in the original
     if P.watching then P.watching(name, id, true) end return id
   end
-  function thread.unregister_event(...)                                                 -- nothing is returned, as in the original; without the number (extension): every function of the name
-    local name, id = ... if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.unregister_event', 'string', name, select('#', ...)) end
+  function thread.unregister_event(...)                                                 -- nothing is returned, as in the original
+    alive() local name, id = ... if type(name) ~= 'string' then wrong(1, 'event_name', 'thread.unregister_event', 'string', name, select('#', ...)) end
+    if type(id) ~= 'number' then error(("bad argument #2 to 'thread.unregister_event' (number expected, got %s)"):format(select('#', ...) < 2 and 'no value' or type(id)), 2) end
     if id and P.watching then P.watching(name, id, false) end local ev = events[name] if not ev then return end
-    if id == nil then events[name] = nil return end
     ev.list[id] = nil if next(ev.list) == nil then events[name] = nil end
   end
   -- Phần mở rộng của XtouchPR
@@ -549,18 +555,19 @@ do
   end
   -- thread.timer_start(seconds, function[, error callback]): once, as in the original. A boolean in the third place is the older form of XtouchPR: (ms, function, repeat).
   function thread.timer_start(...)
-    local time, fn, onerr = ... local n = select('#', ...)
+    alive() local time, fn, onerr = ... local n = select('#', ...)
     if type(onerr) == 'boolean' then return start(time, fn, onerr) end
     if not tonumber(time) then wrong(1, 'time', 'thread.timer_start', 'number', time, n) end if type(fn) ~= 'function' then wrong(2, 'callback', 'thread.timer_start', 'function', fn, n) end
     if onerr ~= nil and type(onerr) ~= 'function' then wrong(3, 'error_callback', 'thread.timer_start', 'function', onerr, 3) end
-    return start(tonumber(time) * 1000, fn, false, onerr)
+    local ms = tonumber(time) * 1000 if ms ~= ms or ms > 1e15 then error('hẹn giờ: thời gian không hợp lệ', 2) end
+    local id = spawn(fn, onerr) local t = tasks[id] t.wake, t.timer = now() + ms, true return id      -- a task that begins later: thread.wait, thread.kill, set_daemon and current_id know its number, as in the original
   end
-  function thread.timer_stop(id)                                                       -- a timer that has fired answers true once, as in the original
-    if id == nil or not tonumber(id) then return thread.kill(id) end id = tonumber(id)
-    if fired[id] then fired[id] = nil return true end if not timers[id] then return false end timers[id] = nil return true
+  function thread.timer_stop(id)                                                       -- a timer that has just fired answers true once (450 ms: the original looks at its finished tasks every 300 ms or so)
+    alive() if type(id) ~= 'number' then return thread.kill(id) end
+    if tasks[id] or timers[id] then return thread.kill(id) end local at = fired[id] fired[id] = nil return at ~= nil and now() - at < 450
   end
   function thread.yield(...)                                                            -- the other tasks run once; no pause
-    if user_co() then return coroutine.yield(...) end if cur == 0 then return pump() end
+    alive() if user_co() then return coroutine.yield(...) end if cur == 0 then return pump() end
     if me.co == coroutine.running() and coroutine.isyieldable() then coroutine.yield(YIELD, now()) end
   end
   P.main_yield(function() if pumping or off then return end pump() if not idle() then pause(IDLE) else nap(IDLE) end end)       -- coroutine.yield() at the top level of the script (Lua/lmochook.c, 10)
@@ -568,13 +575,16 @@ do
   function thread.pump() pump() return pending() end
   -- Names of the original outside its handbook, as observed (tests/compat/observed_cx.lua). The script ends when only daemon tasks are left: set_daemon(id, true) = set_no_block(id), set_daemon(id, false) = set_block(id).
   local function plain(i, fn, want, v, n) local at = getinfo(2, 'n') error(("bad argument #%d%s to %s (%s expected, got %s)"):format(i, want == 'integer' and '(tid)' or '', at and at.name and at.namewhat ~= '' and at.namewhat .. " '" .. at.name .. "'" or "'thread." .. fn .. "'", want, n < i and 'no value' or want == 'integer' and math.type(v) or type(v)), 3) end
-  function thread.disable() off = true end function thread.disabled() return off end                                       -- no other task runs from here on
+  -- No task runs from here on, and every function of the module but msleep, current_id and notify is an error. The original starts the script again from its first line without tasks;
+  -- a script that calls this first of all, as it is meant, sees no difference.
+  function thread.disable() if off then return end off = true events, timers, fired = {}, {}, {} for id, t in next, tasks do tasks[id] = nil if t ~= me then close(t) end end end
+  function thread.disabled() return off end
   local function mark(id, on) if tasks[id] then tasks[id].daemon = on elseif id == 1 then lone = on end end                 -- nothing comes back, also for a task that is gone
-  function thread.set_block(...) local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_block', 'integer', id, select('#', ...)) end mark(id, false) end
-  function thread.set_no_block(...) local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_no_block', 'integer', id, select('#', ...)) end mark(id, true) end
-  function thread.set_strict_sleep(...) local on = ... if type(on) ~= 'boolean' then plain(1, 'set_strict_sleep', 'boolean', on, select('#', ...)) end strict = on end      -- no difference could be seen there
+  function thread.set_block(...) alive() local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_block', 'integer', id, select('#', ...)) end mark(id, false) end
+  function thread.set_no_block(...) alive() local id = ... if math.type(id) ~= 'integer' then plain(1, 'set_no_block', 'integer', id, select('#', ...)) end mark(id, true) end
+  function thread.set_strict_sleep(...) alive() local on = ... if type(on) ~= 'boolean' then plain(1, 'set_strict_sleep', 'boolean', on, select('#', ...)) end strict = on end      -- no difference could be seen there
   function thread.set_daemon(...)                                                       -- (id, true or false); nothing comes back, also for a task that is gone
-    local n, id, on = select('#', ...), ... if n == 0 then wrong(1, 'tid', 'thread.set_daemon', 'integer', nil, 0) end if type(on) ~= 'boolean' then wrong(2, 'is_daemon', 'thread.set_daemon', 'boolean', on, n) end
+    alive() local n, id, on = select('#', ...), ... if n == 0 then wrong(1, 'tid', 'thread.set_daemon', 'integer', nil, 0) end if type(on) ~= 'boolean' then wrong(2, 'is_daemon', 'thread.set_daemon', 'boolean', on, n) end
     if math.type(id) ~= 'integer' then wrong(1, 'tid', 'thread.set_daemon', 'integer', id, n) end mark(id, on)
   end
   function thread.center_loop_set(...) local t = ... if type(t) ~= 'table' then plain(1, 'center_loop_set', 'table', t, select('#', ...)) end end      -- the original reads the fields wake, sens, cfrunloop of the table: settings of its own loop
@@ -1417,7 +1427,6 @@ local function three(b0, b1, b2)
   return setmetatable(labels, json.array_mt), map
 end
 function sys.alert(message, timeout, title, b0, b1, b2)
-  if type(timeout) == 'string' and title == nil and not tonumber(timeout) then timeout, title = 0, timeout end              -- dạng cũ của XtouchPR: (nội dung, tiêu đề)
   timeout = seconds(timeout, 'sys.alert') local labels, map = three(b0, b1, b2)
   local res, e = box(title ~= nil and tostring(title) or nil, word(message), nil, labels, timeout) if not res then return nil, e end
   if res.timed_out then return 3 end return map[res.button]

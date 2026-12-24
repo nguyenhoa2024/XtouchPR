@@ -168,7 +168,10 @@ function I.snapAndSave(...)                                                  -- 
 end
 
 -- init(orientation) or init(bundle id or "0", orientation): 0 home button below, 1 right, 2 left, 3 above.
-function I.init(...) local a, b = ... local n = select('#', ...) local o = n > 1 and b ~= nil and num(2, b, n) or num(1, a, n) screen.init(floor(o)) end
+function I.init(...)
+  local a, b = ... local n = select('#', ...) if type(a) ~= 'string' and type(a) ~= 'number' then bad(1, 'string.number', a, n) end
+  local o = (type(a) == 'string' or b ~= nil) and num(2, b, n) or a screen.init(floor(o))
+end
 -- Undocumented: accepts the numbers of init() and angles.
 function I.rotateScreen(...)
   local a = ... a = num(1, a, select('#', ...)) if a < 0 or a > 3 then a = a % 360 a = a < 45 and 0 or a < 135 and 1 or a < 225 and 3 or a < 315 and 2 or 0 end screen.init(floor(a))
@@ -194,12 +197,14 @@ local function press(id, x, y)
   local old = fingers[id] if old then fingers[id] = nil pcall(old.off, old) end
   local ok, t = pcall(touch.on, sx(x), sy(y)) if not ok then return nil, t end t:step_len(0) fingers[id] = t return t
 end
-local function hand(...) local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return num(1, a, n), num(2, b, n), num(3, c, n) end return 0, num(1, a, n), num(2, b, n) end      -- the finger number may be left out
+local function hand(fn, ...)
+  local a, b, c = ... local n = select('#', ...) if n >= 3 and c ~= nil then return namednum(1, 'id', fn, a, n), namednum(2, 'x', fn, b, n), namednum(3, 'y', fn, c, n) end return 0, namednum(1, 'x', fn, a, n), namednum(2, 'y', fn, b, n)
+end      -- the finger number may be left out
 local function shown(id) return id == 0 and 1 or id end                                             -- the result of the three functions in the original: the finger, 1 when none was named
-function I.touchDown(...) local id, x, y = hand(...) local t, e = press(id, x, y) if not t then return nil, e end return shown(id) end
-function I.touchMove(...) local id, x, y = hand(...) local t = fingers[id] if not t then return shown(id) end local ok, e = pcall(t.move, t, sx(x), sy(y)) if not ok then return nil, e end return shown(id) end
+function I.touchDown(...) local id, x, y = hand('touch.down', ...) local t, e = press(id, x, y) if not t then return nil, e end return shown(id) end
+function I.touchMove(...) local id, x, y = hand('touch.move', ...) local t = fingers[id] if not t then return shown(id) end local ok, e = pcall(t.move, t, sx(x), sy(y)) if not ok then return nil, e end return shown(id) end
 function I.touchUp(...)
-  local n, id, x, y = select('#', ...) if n == 0 then id = 0 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand(...) end
+  local n, id, x, y = select('#', ...) if n == 0 then id = 0 elseif n == 1 then id = num(1, ..., n) else id, x, y = hand('touch.up', ...) end
   local t = fingers[id] if not t then return shown(id) end fingers[id] = nil local ok, e if x then ok, e = pcall(t.off, t, sx(x), sy(y)) else ok, e = pcall(t.off, t) end if not ok then return nil, e end
   return shown(id)
 end
@@ -210,8 +215,8 @@ local function gesture(x, y, body)
   body(t) done = true t:off()
 end
 function I.tap(...)                                                          -- documented: (x, y[, ms = 50[, picture[, finger]]]) or (x, y, { ms = })
-  local x, y, ms = ... local n = select('#', ...) x, y = num(1, x, n), num(2, y, n) if type(ms) == 'table' then ms = ms.ms end ms = optnum(3, ms, n, 50)
-  local _, e = gesture(x, y, function() sys.msleep(ms) end) return nil, e
+  local x, y, ms = ... local n = select('#', ...) x, y = namednum(1, 'x', 'touch.tap', x, n), namednum(2, 'y', 'touch.tap', y, n) if type(ms) == 'table' then ms = ms.ms end ms = optnum(3, ms, n, 50)
+  local _, e = gesture(x, y, function() sys.msleep(ms) end) if e then return nil, e end return nil
 end
 function I.randomTap(...)                                                    -- documented: (x, y[, r = 5[, picture[, finger[, ms = 50]]]])
   local x, y, r, _, _, ms = ... local n = select('#', ...) x, y, r, ms = num(1, x, n), num(2, y, n), floor(math.abs(optnum(3, r, n, 5))), optnum(6, ms, n, 50)

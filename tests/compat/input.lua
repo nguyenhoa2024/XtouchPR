@@ -117,7 +117,7 @@ do
   eq(#t.cb, 0) eq(table.concat(t.cb2, ','), 'b') eq(table.concat(t.cb3, ','), 'b') eq(table.concat(t.cb4, ','), 'zz,a') local clicks, typed = 0
   local f = dialog():set_title('stub'):set_config('input-test') f:add_button('B', function(_, dlg) clicks = clicks + 1 eq(dlg, f) end) f:add_input('in', { default = 'x', callback = function(v) typed = v end }) f:add_switch('sw', true)
   local yes, got = f:show() eq(yes, true) eq(got['in'], 'typed') eq(got.sw, true, 'a value of the wrong type is not taken') eq(clicks, 1) eq(typed, 'typed') do local saved = json.decode(file.reads(XXT_HOME_PATH .. '/uicfg/input-test.xcfg')) eq(saved['in'], 'typed') eq(saved.sw, true) end eq(select(2, dialog():set_config('input-test'):add_input('in'):load())['in'], 'typed') file.remove(XXT_HOME_PATH .. '/uicfg/input-test.xcfg')
-  eq(dialog('Hello', 1), 3) eq(dialog.register_record_notification(), true) eq(register_record_notification, dialog.register_record_notification) eq(unregister_record_notification(function() end), true) fails("bad argument #1 to 'xui_dialog_show' (table expected, got no value)", xui_dialog_show) fails("bad argument #1 to 'xui_dialog_show' (table expected, got number)", xui_dialog_show, 1) eq(xui_dialog_show({}), false)
+  eq(dialog('Hello', 1), 3) eq(dialog.register_record_notification(), nil) eq(register_record_notification, dialog.register_record_notification) eq(unregister_record_notification(function() end), nil) fails("bad argument #1 to 'xui_dialog_show' (table expected, got no value)", xui_dialog_show) fails("bad argument #1 to 'xui_dialog_show' (table expected, got number)", xui_dialog_show, 1) eq(xui_dialog_show({}), false)
 end
 
 -- ---------- async_alert ----------

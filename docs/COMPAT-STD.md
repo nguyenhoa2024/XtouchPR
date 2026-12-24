@@ -91,7 +91,7 @@ Different on purpose: errors raised inside a bound function arrive (the original
 | `start_daemon`, `start_cmd_daemon`, `root_start`, `start_daemon_write`, `dpopen.async_run_write` with a program | the number of the process | jobs were not to be started; without an argument the first and third start something there |
 | `launch_submit`, `launch_remove`, `launch_start_lua_daemon`, `launch_stop_lua_daemon` | launchd's keys, or (label, program, …); a script file; `docs/ROOT-SYSTEM.md` | the same; wrong arguments give -1 (`launch_submit`) or an error |
 | `fork_dostring`, `kill_all_children`, `sys.killall_except_self`, `sys.rm_rf`, `sys.clear_dir`, `sys.set*id`, `sys.signal` with a handler | see `std_extra.lua` | they reach other processes, or the state of the service itself, in which every script runs |
-| `thread.disable` | no other task runs from then on | there is no way back in the same script |
+| `thread.disable` | no other task runs from then on; every function of the module but `msleep` of `sys`, `current_id`, `disabled` and `notify` is the error "`thread` is disabled." | the original starts the script again from its first line, without tasks; ours goes on |
 | `sys.dlopen` | a pointer, or nil and the reason (0 there for a missing file) | pointers |
 | run loop, `dispatch_*`, `IOHIDEvent*`, `cpdistributed_*`, `objc_*`, blocks, notifications, most of `alien` | `tests/compat/ffi.lua` | pointers and foreign objects |
 | switches of the device, language, contacts, photos, calls, VPN, `clear.*`, `app.reinstall` | the handbook | they change the owner's device |

@@ -324,3 +324,21 @@ How it was compared: the same script in both, then the folder is listed (name, k
 - Archives of `file.zip` carry one more date field. `accelerometer.*` and `app.set_badge` have no effect on iOS 15 in either.
 - `cp -r d d` copies nothing here; GNU leaves a partial copy.
 
+# Dialogs, tasks, xui, touch objects, helpers (24 December, 0.22 against the original)
+
+About 1,800 answers in 28 scripts, with the number and the type of all results; kept in `tests/compat/observed_uin.lua`.
+
+## Fixed (in the source, on the phone with the next release)
+- Items of a dialog (`local dlg, item = d:add_input(…)`) had no methods: `item:get(key)`, `item:set(key, value)`, `item:remove_from_dialog()`. A default given as a table, checks of `add_*`, `set_timeout(s, submit)`, `add_datetime`.
+- `thread.wait(thread.timer_start(…))` came back at once and `thread.kill(timer)` did not stop it: a timer is a task there, with the same number inside its function; `timer_stop` ends a function that is running.
+- The error callback of `thread.dispatch` ran as another task after `thread.wait` had returned; it is the same task. The second argument has to be a function, the function gets no arguments.
+- `thread.disable()` followed by `thread.dispatch` and `thread.wait` never came back; now the error "`thread` is disabled.".
+- `sys.alert(text, "x")` and `dialog(text, {})` waited for ever, now errors of the argument.
+- `xui.set` and `xui.write`: bytes that are no UTF-8, tables with numbers and names as keys, a list as the whole store were refused; whole floats come back as integers, text ends at a NUL.
+- `table.load_string("return {…}")` is refused; `hid_start_record` while it records answers false; `register_record_notification` returns nothing; `tap` one nil; web views take ids as text, words of WebKit in English, a date as "".
+
+## Stays different
+- `thread.disable()` starts the script again from its first line there. Here it goes on: no difference for a script that calls it first.
+- Extra here: the module `ui_element` (`require` fails there), more functions in `dialog` and `thread`, the fields inside dialog, touch and key objects, `app.input_text` and `setDeviceOrient` (the original answers "removed for policy reasons"), `item:insert_to_dialog` (refuses every dialog there).
+- `webview.eval`: a NUL ends the text here. `findImageInRegion` without the sixth argument and pictures larger than the region are errors there.
+- `xui_dialog_dismiss()` without an argument ends the script process of the original: do not call it.

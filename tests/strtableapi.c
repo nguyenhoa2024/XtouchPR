@@ -72,7 +72,7 @@ int main(void){
         "do local a={x=1} a.self=a local r=table.load_string(table.deep_dump(a)) assert(r.x==1 and (r.self==nil or type(r.self)=='string'), 'deep_dump vòng') end\n"
         /* load_string sandbox: mã tuỳ ý KHÔNG chạy được (env rỗng) */
         "do local r,e = table.load_string('return os.time()') assert(r==nil, 'load_string chặn os (env rỗng)') end\n"
-        "do local r = table.load_string('return {1,2,3}') assert(r[2]==2, 'load_string literal') end\n"
+        "do local r = table.load_string('{1,2,3}') assert(r[2]==2, 'load_string literal') end\n"
         "do local r,e = table.load_string('@#$%') assert(r==nil and e~=nil, 'load_string cú pháp sai -> nil,err') end\n"
 
         /* ---- table.show ---- */

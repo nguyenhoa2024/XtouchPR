@@ -71,9 +71,9 @@ do
   string.base64 = cfn('base64', 1, function(s, decode) if decode then return unb64(s) end return b64(s) end)                 -- second argument: decode
   string.aes128 = cfn('aes128', 2, function(s, k, decrypt) return string[decrypt and 'aes128_decrypt' or 'aes128_encrypt'](s, k) end)          -- third argument: decrypt
   local qr = utils.qr_encode string.qr_encode = function(...)
-    local s, o = ... local n = select('#', ...) if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'string.qr_encode', 'string', n, s) end
-    if s == '' or tostring(s):find('\0', 1, true) then error("bad argument #1 to 'string.qr_encode' (length > 0 and zero terminated string expected)", 2) end
-    if o ~= nil and type(o) ~= 'table' then cbad(2, 'string.qr_encode', 'table', n, o) end return qr(...)
+    local s, o = ... local n = select('#', ...) if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'utils.qr_encode', 'string', n, s) end
+    if s == '' or tostring(s):find('\0', 1, true) then error("bad argument #1 to 'utils.qr_encode' (length > 0 and zero terminated string expected)", 2) end
+    if o ~= nil and type(o) ~= 'table' then cbad(2, 'utils.qr_encode', 'table', n, o) end return qr(...)
   end
   utils.qr_encode = string.qr_encode
   local compare = string.compare_version string.compare_version = cfn('compare_version', 2, function(a, b) return compare(a, b) end)
@@ -197,7 +197,7 @@ do
   local function clean(e) return e:find('[ /]') and '' or e end          -- NSString takes no extension with a space in it
   path_extension = pfn('extension', 'path_extension', 1, function(p) return p == '' and '' or clean(ext(p)) end)
   path_remove_extension = pfn('remove_extension', 'path_remove_extension', 1, function(p) p = squeeze(p) local e = p == '' and '' or clean(ext(p)) return e == '' and p or p:sub(1, -#e - 2) end)
-  path_add_component = pfn('add_component', 'path_add_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
+  path_add_component = pfn('add_component', 'path_by_appending_path_component', 2, function(p, c) if p == '' then return squeeze(c) end if c == '' then return squeeze(p) end return squeeze(p .. '/' .. c) end)
   path_by_appending_path_component = path_add_component
   path_add_extension = pfn('add_extension', 'path_add_extension', 2, function(p, e) e = e:match('^%Z*') if e == '' then return p end p = squeeze(p) if p == '' or p == '/' or e:find('[ /]') or e:sub(-1) == '.' then return nil end return p .. '.' .. e end)
   local function short(p)                                                -- /private/var, /private/tmp, /private/etc of something that exists: without /private
@@ -385,7 +385,8 @@ sys.killall_except_self = function(...) return more().killall_except_self(...) e
 do
   local msleep = sys.msleep
   local sleep = sys.sleep
-  function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end return sleep(...) end      -- no error without an argument
+  local function alive() if thread.disabled() then error('`thread` is disabled.', 3) end end
+  function thread.msleep(...) if select('#', ...) == 0 then return thread.yield() end alive() return msleep(...) end function thread.sleep(...) if select('#', ...) == 0 then return thread.yield() end alive() return sleep(...) end      -- no error without an argument
 end
 
 -- ---------- utils, plist: the wording for missing arguments ----------
