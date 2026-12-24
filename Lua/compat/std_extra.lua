@@ -66,6 +66,7 @@ do
   local ARRAY, UNESC, WORDS = json.array_mt, { ['"'] = '"', ['\\'] = '\\', ['/'] = '/', b = '\b', f = '\f', n = '\n', r = '\r', t = '\t' }, { t = { 'true', true }, f = { 'false', false }, n = { 'null', null } }
   local function fail(what, at) error({ what, at }, 0) end                                           -- at: counted from 0
   local function text(s, i)                                                                          -- i: the opening quote
+    local q = s:find('["\\%c\128-\255]', i + 1) if q and s:byte(q) == 34 then return s:sub(i + 1, q - 1), q + 1 end      -- nearly every text
     local out, from, p = nil, i + 1, i + 1
     if p > #s then fail('Unexpected end of file during string parse', i - 1) end
     while true do                                                                                    -- control characters are looked for first
@@ -96,6 +97,9 @@ do
     end
   end
   local function digits(s, i)
+    local q = s:match('^%d+()', i) if q and q - i < 19 and (q - i == 1 or s:byte(i) ~= 48) then local c = s:byte(q) if c ~= 46 and c ~= 69 and c ~= 101 then return math.tointeger(tonumber(s:sub(i, q - 1))), q end
+      if c == 46 then q = s:match('^%d+()', q + 1) if q and q - i < 40 then c = s:byte(q) if c ~= 69 and c ~= 101 then return tonumber(s:sub(i, q - 1)), q end end end
+    end
     local p = i if s:byte(p) == 45 then p = p + 1 end local a, b = s:find('^%d+', p) if not a then fail('Number with minus sign but no digits', math.min(p, #s) - 1) end
     if b > a and s:byte(a) == 48 then fail('Number with leading zero', a) end p = b + 1 local whole = true
     if s:byte(p) == 46 then whole = false a, b = s:find('^%d+', p + 1) if not a then fail('Number with decimal point but no additional digits', math.min(p, #s - 1)) end p = b + 1 end
@@ -107,21 +111,22 @@ do
     end
     local v = tonumber(whole and w .. '.0' or w) * 1.0 if v == math.huge or v == -math.huge then fail('Number wound up as NaN', i - 1) end return v, p
   end
+  local function next_(s, i) local c = s:byte(i) if c and c > 32 then return i end return s:find('[^ \t\r\n]', i) end
   local function value(s, i, depth)
-    i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end local c = s:byte(i)
+    i = next_(s, i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end local c = s:byte(i)
     if c == 34 then return text(s, i) elseif c == 45 or c >= 48 and c <= 57 then return digits(s, i)
     elseif c == 91 or c == 123 then
       if depth >= 512 then fail('Too many nested arrays or dictionaries', i) end local out, n, close = {}, 0, c == 91 and 93 or 125 if c == 91 then setmetatable(out, ARRAY) end
       local what = c == 91 and 'Badly formed array' or 'Badly formed object' i = i + 1
       while true do
-        i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end if s:byte(i) == close then return out, i + 1 end
+        i = next_(s, i) if not i then fail('Unexpected end of file during JSON parse.', #s - 1) end if s:byte(i) == close then return out, i + 1 end
         local v if c == 91 then v, i = value(s, i, depth + 1) n = n + 1 out[n] = v
         else
           if s:byte(i) ~= 34 then fail('No string key for value in object', i - 1) end local k k, i = text(s, i)
-          i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file', #s) end if s:byte(i) ~= 58 then fail('No value for key in object', i - 1) end
+          i = next_(s, i) if not i then fail('Unexpected end of file', #s) end if s:byte(i) ~= 58 then fail('No value for key in object', i - 1) end
           v, i = value(s, i + 1, depth + 1) if out[k] == nil then out[k] = v end
         end
-        i = s:find('[^ \t\r\n]', i) if not i then fail('Unexpected end of file', #s) end local d = s:byte(i) if d == close then return out, i + 1 elseif d ~= 44 then fail(what, i - 1) end i = i + 1
+        i = next_(s, i) if not i then fail('Unexpected end of file', #s) end local d = s:byte(i) if d == close then return out, i + 1 elseif d ~= 44 then fail(what, i - 1) end i = i + 1
       end
     end
     local w = WORDS[c < 128 and string.char(c) or ''] if not w then fail('Invalid value', i - 1) end
