@@ -38,7 +38,14 @@ final class ScriptLog {
         let first = !writing
         writing = true
         lock.unlock()
-        if first { queue.async { [self] in while let b = next() { add(b.name, b.lines, b.date) } } }
+        if first { queue.async { [self] in work() } }
+    }
+    /// One group, then the others in the queue: whoever waits for the file or clears it must not wait for the end of a script that logs without a pause.
+    private func work() { if let b = next() { add(b.name, b.lines, b.date); queue.async { [self] in work() } } }
+    /// On `queue`: everything that waits at this moment.
+    private func settle() {
+        lock.lock(); let n = waiting.count; lock.unlock()
+        for _ in 0 ..< n { if let b = next() { add(b.name, b.lines, b.date) } }
     }
     private static let maxHeld = 16 << 20
     private let lock = NSLock()
@@ -56,8 +63,8 @@ final class ScriptLog {
         try? write(name, text)
     }
     /// Chờ mọi lần ghi đã xếp hàng (test, trước khi mở trình xem).
-    func flush() { queue.sync {} }
-    func flushed() async { await withCheckedContinuation { c in queue.async { c.resume() } } }
+    func flush() { queue.sync { settle() } }
+    func flushed() async { await withCheckedContinuation { c in queue.async { [self] in settle(); c.resume() } } }
 
     /// Phát trên main khi có thêm tệp nhật ký hoặc vừa xoá: danh sách đang hiện phải đọc lại.
     static let changed = Notification.Name("XtouchPR.scriptLogChanged")
@@ -70,7 +77,7 @@ final class ScriptLog {
     }
     /// Xoá các tệp nhật ký. Chỉ xoá TỆP THƯỜNG: thư mục hay liên kết trùng tên là của người dùng.
     @discardableResult
-    func clear(_ names: [String] = [ScriptLog.main, ScriptLog.errors]) async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in let r = wipe(names); Self.announce(); c.resume(returning: r) } } }
+    func clear(_ names: [String] = [ScriptLog.main, ScriptLog.errors]) async -> Cleared { await withCheckedContinuation { c in queue.async { [self] in settle(); let r = wipe(names); Self.announce(); c.resume(returning: r) } } }
     private func wipe(_ names: [String]) -> Cleared {
         var out = Cleared()
         func reason(_ e: Error) -> String { (e as? AnchoredFS.Failure)?.description ?? e.localizedDescription }

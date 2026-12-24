@@ -85,7 +85,7 @@ struct AppListScreen: View {
         var id: Int { rawValue }
         var title: String { self == .menu ? tr("Mở menu") : self == .toggle ? tr("Chạy hoặc dừng script") : tr("Không làm gì") }
     }
-    static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"
+    nonisolated static let enabledKey = "volumeShortcut", pressUp = "clickVolumeUp", pressDown = "clickVolumeDown", holdUp = "holdVolumeUp", holdDown = "holdVolumeDown"
     /// A volume button ends the running script: no other button is needed over the pages of the script (WebStop).
     nonisolated static var canStop: Bool {
         let u = UserDefaults.standard
@@ -136,9 +136,8 @@ struct AppListScreen: View {
     }
 
     private func act(_ button: Int, _ kind: VolumeGesture.Kind) {
-        // Without a confirmed licence the buttons only change the volume, like every other way to start a script.
-        let front = UIApplication.shared.applicationState == .active
-        guard front || AutomationHost.shared.running, Scheduler.shared.isEligibleNow() else { return }
+        // Without a confirmed licence the buttons only change the volume, like every other way to start a script. A script that runs can always be ended: a page of it may cover every other button.
+        guard AutomationHost.shared.running || UIApplication.shared.applicationState == .active && Scheduler.shared.isEligibleNow() else { return }
         let up = button == 0xE9, key = kind == .press ? (up ? Self.pressUp : Self.pressDown) : (up ? Self.holdUp : Self.holdDown)
         let fallback = kind == .press ? Action.menu : Action.none
         switch Action(rawValue: UserDefaults.standard.object(forKey: key) as? Int ?? fallback.rawValue) ?? fallback {
@@ -160,9 +159,9 @@ struct AppListScreen: View {
         guard !asking else { return }
         asking = true
         let name = AutomationHost.shared.current
-        // It blocks until it is answered: not on one of the few threads of Swift tasks.
+        // It blocks until it is answered or the script has ended: not on one of the few threads of Swift tasks.
         DispatchQueue.global(qos: .userInitiated).async {
-            let stop = SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { false })?.button == 1
+            let stop = SystemAlert.show(title: "XtouchPR", message: name, buttons: [tr("Dừng script"), tr("Hủy")], fields: [], seconds: 15, stop: { !AutomationHost.shared.occupied })?.button == 1
             Task { @MainActor in
                 VolumeKeys.shared.asking = false
                 if stop, AutomationHost.shared.running { AutomationHost.shared.requestStop() }

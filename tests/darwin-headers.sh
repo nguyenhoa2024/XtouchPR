@@ -2,7 +2,7 @@
 # Type-checks the app's C files with clang for arm64 iOS against real Darwin C headers: catches declarations Apple hides or lacks, which a Linux build cannot see.
 # Not an Xcode build. Usage: MOC_DARWIN_INCLUDE=<folder with TargetConditionals.h> bash tests/darwin-headers.sh
 # The headers are not part of this repository. Source used: PyPI package ziglang 0.17.1, folder ziglang/lib/libc/include/any-darwin-any.
-# Files that need Apple frameworks (CoreFoundation, CommonCrypto) are listed as skipped, never as passed.
+# Files that need Apple frameworks (CommonCrypto) are listed as skipped, never as passed.
 cd "$(dirname "$0")/.." || exit 1
 H=${MOC_DARWIN_INCLUDE:-}
 [ -f "$H/TargetConditionals.h" ] || { echo "DARWIN HEADERS SKIPPED (MOC_DARWIN_INCLUDE not set)"; exit 0; }
@@ -10,12 +10,14 @@ command -v clang > /dev/null || { echo "DARWIN HEADERS SKIPPED (no clang)"; exit
 R=$(clang -print-resource-dir) || exit 1
 ok=0 bad=0 skipped=""
 for f in iOS/*.c Lua/*.c Lua/*/*.c third_party/luasocket/src/*.c third_party/lsqlite3/*.c third_party/lua-iconv/*.c third_party/minizip-ng/*.c third_party/{alien,luasec,libyaml,lyaml,libzip,lua-zip,lua-archive,mbedtls/library}/*.c; do
+  more=
   case "$f" in
-    iOS/HID.c|*/mz_crypt_apple.c) skipped="$skipped $f"; continue;;
+    */mz_crypt_apple.c) skipped="$skipped $f"; continue;;
+    iOS/HID.c) more="-idirafter tests/fakeios";;           # the few CoreFoundation functions it uses, declared for tests/hidlogic.c
     */mz_crypt_openssl.c) continue;;                       # excluded from the app (project.yml)
   esac
   for mode in -DNDEBUG -DDEBUG=1; do                       # Release, and Debug as Xcode defines it
-  if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types $mode \
+  if out=$(clang -target arm64-apple-ios15.0 -nostdinc -isystem "$R/include" -isystem "$H" -fsyntax-only -std=gnu11 -Werror=implicit-function-declaration -Werror=incompatible-pointer-types $mode $more \
       -DZLIB_COMPAT=1 -DHAVE_ZLIB=1 -DHAVE_WZAES=1 -DHAVE_PKCRYPT=1 -I Lua -I iOS -I third_party/minizip-ng -I third_party/libffi/include -I third_party/mbedtls/include -I tests/sqlite -F Frameworks/onnxruntime.xcframework/ios-arm64 "$f" 2>&1); then ok=$((ok+1))
   else bad=$((bad+1)); echo "$mode"; echo "$out" | grep -E "error" | head -5; fi
   done

@@ -795,7 +795,7 @@ do {
 // words and shapes of the original (24 Dec 2026)
 check(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]) == "{\"code\":0,\"message\":\"a\\\"b\",\"data\":{\"x\":true}}", "reply: \(WebApiCompat.reply([("code", 0), ("message", "a\"b"), ("detail", nil), ("data", ["x": true])]))")
 for (s, want) in [("", ""), ("bW90Cg==", "mot\n"), ("bW90", "mot")] as [(String, String)] { check(WebApiCompat.base64(s) == Data(want.utf8), "base64 \(s)") }
-for s in ["bW90\nCg==", "bW90Cg", "bW90 Cg==", "bW9-_g==", "bW90Cg===", "b", "é", "***", "****"] { check(WebApiCompat.base64(s) == nil, "no base64: \(s)") }
+for s in ["bW90\nCg==", "bW90Cg", "bW90 Cg==", "bW9-_g==", "bW90Cg===", "b", "é", "***", "****", "====", "Y===", "Y2=M"] { check(WebApiCompat.base64(s) == nil, "no base64: \(s)") }
 check(HttpWire.attachment("tệp \"1.txt") == "attachment; filename=\"t?p ?1.txt\"; filename*=UTF-8''t%E1%BB%87p%20%221.txt" && HttpWire.plainType("a.lua") == "text/lua" && HttpWire.plainType("a.txt") == "text/plain" && HttpWire.plainType("a.HTML") == "text/html" && HttpWire.plainType("a") == "application/octet-stream", "names and types of a download: \(HttpWire.attachment("tệp \"1.txt"))")
 do {
     let box = root.appendingPathComponent("kernel"), a = box.appendingPathComponent("a")

@@ -1902,7 +1902,7 @@ extension WebControlServer {
         typealias Say = WebApiCompat.Say
         let done = Say.done
         func refuse() { compatReply(conn, Code.badArgument, Say.argument) }
-        func text(_ key: String) -> String? { body[key] as? String ?? (body[key] as? NSNumber).flatMap { "\($0)" == "true" || "\($0)" == "false" ? nil : $0.stringValue } }        // a number names a file too, as in Lua
+        func text(_ key: String) -> String? { body[key] as? String ?? (body[key] as? NSNumber).flatMap { String(cString: $0.objCType) == "c" ? nil : $0.stringValue } }        // a number names a file too, as in Lua
         func path(_ key: String) -> URL? { text(key).flatMap { $0.isEmpty ? nil : WebControlServer.compatPath($0) } }
         /// Syntax error: the reason stands in both places, as the original answers.
         func broken(_ text: String) {                                                      // "1: unexpected symbol near '='", as the original: clients read the number of the line
