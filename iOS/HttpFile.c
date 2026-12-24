@@ -251,13 +251,13 @@ int moc_http_file(MocFtp *t, const char *address, const char *headers, const cha
                 memcpy(out + have, l->in + l->at, n); l->at += n; have += n; if (left >= 0) left -= (int64_t)n; if (a.chunked) piece_left -= (int64_t)n; e = 0;
             }
         }
-        if (have && (have == chunk || over || !left || l->at == l->end)) {
+        if (have && (have == chunk || over || !left || (!t->chunk && l->at == l->end))) {                       /* a size given by the script: one report for every so many bytes */
             if (fwrite(out, 1, have, f) != have) { fail(err, cap, "Failed writing received data to disk/application"); goto done; }
             t->count += (int64_t)have; have = 0; double dt = seconds() - began; t->speed = dt > 0 ? (double)t->count / dt : 0;
             if (t->progress && t->progress(t->ctx, t->total < 0 ? 0 : t->total, t->start, t->count, t->speed)) { rc = stopped(l); goto done; }          /* the callback has had enough: what has come stays */
         }
     }
-    if (have && e != E_STOP && fwrite(out, 1, have, f) == have) t->count += (int64_t)have;
+    if (have && fwrite(out, 1, have, f) == have) t->count += (int64_t)have;
     if (e) goto lost;
     if (t->total < 0) t->total = t->start + t->count;
     rc = 0; goto done;
