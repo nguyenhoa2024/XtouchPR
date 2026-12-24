@@ -121,7 +121,8 @@ final class Scheduler: ObservableObject {
     }
     /// The timer looks every 15 seconds. When a task is due before that, it looks then: "every minute" was 75 seconds.
     private func aim(now: Date) {
-        guard let timer, let next = tasks.filter({ $0.enabled }).map({ $0.deadline }).filter({ $0 > now }).min(), next < timer.fireDate else { return }
+        // Not compared with `fireDate`: inside its own call a timer still names the moment it just fired for.
+        guard let timer, let next = tasks.filter({ $0.enabled }).map({ $0.deadline }).filter({ $0 > now }).min(), next.timeIntervalSince(now) < timer.timeInterval else { return }
         timer.fireDate = next.addingTimeInterval(0.1)
     }
 
