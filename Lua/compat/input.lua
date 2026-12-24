@@ -15,6 +15,7 @@ local function bad(lv, n, fn, want, got)
   error(fmt('bad argument #%s to %s (%s expected, got %s)', n, name, want, got), lv + 2)
 end
 local function cbad(n, fn, want, got) error(fmt("bad argument #%s to '%s' (%s expected, got %s)", n, fn, want, got), 3) end      -- functions that always name themselves
+local function lbad(n, fn, want, got) local i = getinfo(2, 'n') error(fmt("bad argument #%s to '%s' (%s expected, got %s)", n, i and i.name or fn, want, got), 3) end      -- the C functions of the original: 'set_mode' in a script, 'touch.set_mode' through pcall
 local function got(n, i, v) return n < i and 'no value' or math.type(v) or type(v) end
 local function plain(n, i, v) return n < i and 'no value' or type(v) end
 local function finite(v) return type(v) == 'number' and v == v and v ~= HUGE and v ~= -HUGE end
@@ -48,80 +49,86 @@ do
     id = finite(id) and floor(id) or -1 if id < 0 or id > 29 then bad(2, '1(id)', fn, 'number[0~29]', 'number:' .. tostring(v)) end
     return id
   end
-  local function point(n, i, fn, x, y)
-    local a, b = num(x), num(y)
+  local function point(n, i, fn, x, y)                                                       -- nan and inf are numbers, as in the original; they go to an edge
+    local a, b = tonumber(x), tonumber(y)
     if not a then bad(2, i .. '(x)', fn, 'number', plain(n, i, x)) end if not b then bad(2, i + 1 .. '(y)', fn, 'number', plain(n, i + 1, y)) end
     return a, b
   end
-  local function press_down(id, x, y) if held[id] then up(id, x, y) end local ok, e = down(id, x, y) if ok then held[id] = true end return ok, e end
+  local function place(n, fn, x, y) if n == 1 then bad(2, '2(y)', fn, 'number', 'no value') end local a, b = tonumber(x), tonumber(y) if not (a and b) then if not a then bad(2, '1(x)', fn, 'number', plain(n, 1, x)) end bad(2, '2(y)', fn, 'number', plain(n, 2, y)) end return a, b end      -- the same; one value alone is a missing y
+  local function extra(n, i, fn, force, twist)                                                 -- the two values after the place: pressure, angle of the finger in degrees
+    local p, a = tonumber(force), tonumber(twist) if n >= i and not p then bad(2, i .. '(pressure)', fn, 'number', type(force)) end if n > i and not a then bad(2, i + 1 .. '(twist)', fn, 'number', type(twist)) end return p, a
+  end
+  local function press_down(id, x, y, force, twist) if held[id] then up(id, x, y) end local ok, e = down(id, x, y, force, twist) if ok then held[id] = true end return ok, e end
   local function begin(x, y, lv) local id = free(lv + 1) local ok, e = press_down(id, x, y) if not ok then error(e, lv + 1) end return setmetatable({ _id = id, _x = x, _y = y, _len = 2, _delay = 0.1 }, T) end
 
   -- (x, y) -> an object that takes a free finger; (finger, x, y) -> the finger.
   local function on(...)
-    local n, a, b, c, force = select('#', ...), ... if n == 1 then bad(1, '2(y)', 'touch.on', 'number', 'no value') end
-    if n < 3 then local x, y = point(n, 1, 'touch.on', a, b) return begin(x, y, 2) end
-    local id = finger(a, 'touch.on') local x, y = point(n, 2, 'touch.on', b, c) if force ~= nil and not num(force) then bad(1, '4(pressure)', 'touch.on', 'number', type(force)) end
-    local ok, e = press_down(id, x, y) if not ok then return nil, e end return id
+    local n, a, b, c, force, twist = select('#', ...), ... if n < 3 then local x, y = place(n, 'touch.on', a, b) return begin(x, y, 2) end
+    local id = finger(a, 'touch.on') local x, y = point(n, 2, 'touch.on', b, c) force, twist = extra(n, 4, 'touch.on', force, twist)
+    local ok, e = press_down(id, x, y, force, twist) if not ok then return nil, e end return id
   end
-  local function moved(id, x, y, force)                                                       -- a finger that is not down lands there
-    local ok, e if held[id] then ok, e = move(id, x, y, force) else ok, e = press_down(id, x, y) end
-    if not ok then return nil, e end return id
+  local function moved(id, x, y, force, twist)                                                       -- a finger that is not down lands there first
+    local ok, e if not held[id] then ok, e = press_down(id, x, y) if not ok then return nil, e end end
+    ok, e = move(id, x, y, force, twist) if not ok then return nil, e end return id
   end
   local function move_to(...)
-    local n, a, b, c, force = select('#', ...), ...
-    if n < 3 then local x, y = point(n, 1, 'touch.move', a, b) return moved(1, x, y) end
-    local id = finger(a, 'touch.move') local x, y = point(n, 2, 'touch.move', b, c) return moved(id, x, y, num(force))
+    local n, a, b, c, force, twist = select('#', ...), ...
+    if n < 3 then local x, y = place(n, 'touch.move', a, b) return moved(1, x, y) end
+    local id = finger(a, 'touch.move') local x, y = point(n, 2, 'touch.move', b, c) force, twist = extra(n, 4, 'touch.move', force, twist) return moved(id, x, y, force, twist)
   end
-  local function lift(id, x, y) if held[id] then held[id] = nil local ok, e if x then ok, e = up(id, x, y) else ok, e = up(id) end if not ok then return nil, e end end return id end
+  local function lift(id, x, y, force, twist) if held[id] then held[id] = nil local ok, e if x then ok, e = up(id, x, y, force, twist) else ok, e = up(id) end if not ok then return nil, e end end return id end
   local function off(...)
-    local n, a, b, c = select('#', ...), ...
+    local n, a, b, c, force, twist = select('#', ...), ...
     if n == 0 then return lift(1) elseif n == 1 then return lift(finger(a, 'touch.up')) end
     if n == 2 then local x, y = point(n, 1, 'touch.up', a, b) return lift(1, x, y) end
-    local id = finger(a, 'touch.up') local x, y = point(n, 2, 'touch.up', b, c) return lift(id, x, y)
+    local id = finger(a, 'touch.up') local x, y = point(n, 2, 'touch.up', b, c) force, twist = extra(n, 4, 'touch.up', force, twist) return lift(id, x, y, force, twist)
   end
   touch.on, touch.down, touch.move, touch.move_to, touch.off, touch.up = on, on, move_to, move_to, off, off
 
-  -- The finger of an object. After :off() the object remembers its place; the next :move or :press touches there again.
-  local function land(self) if self._id then return self._id end local id = free(3) local ok, e = press_down(id, self._x, self._y) if not ok then error(e, 3) end self._id = id return id end
-  function T:step_len(...) local n, v = select('#', ...), ... local len = v == nil and 2 or num(v) if not len then bad(1, '1(step_len)', ':set_step_len', 'number', plain(n, 1, v)) end self._len = max(1, min(30, len)) return self end
-  function T:step_delay(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1(step_delay)', ':set_step_delay', 'number', plain(n, 1, v)) end self._delay = max(0, ms) return self end
-  function T:msleep(...) local n, v = select('#', ...), ... local ms = v == nil and 0.1 or num(v) if not ms then bad(1, '1', ':msleep', 'number', plain(n, 1, v)) end sleep(max(0, ms)) return self end
-  T.set_step_len, T.set_step_delay, T.delay, T.sleep = T.step_len, T.step_delay, T.msleep, T.msleep
+  -- The finger of an object. After :off(), or touch.off(finger), the object remembers its place; the next :move or :press touches there again.
+  local function land(self) if self._id and held[self._id] then return self._id end local id = free(3) local ok, e = press_down(id, self._x, self._y) if not ok then error(e, 3) end self._id = id return id end
+  function T:step_len(...) local n, v = select('#', ...), ... local len = num(v) if not len then bad(1, '1(step_len)', ':set_step_len', 'number', plain(n, 1, v)) end self._len = max(1, min(30, len)) return self end
+  function T:step_delay(...) local n, v = select('#', ...), ... local ms = num(v) if not ms then bad(1, '1(step_delay)', ':set_step_delay', 'number', plain(n, 1, v)) end self._delay = max(0, ms) return self end
+  function T:msleep(...) local n, v = select('#', ...), ... local ms = num(v) if not ms then bad(1, '1', ':msleep', 'number', plain(n, 1, v)) end sleep(max(0, ms)) return self end
+  function T:sleep(...) local n, v = select('#', ...), ... local sec = num(v) if not sec then bad(1, '1', ':sleep', 'number', plain(n, 1, v)) end sleep(max(0, sec * 1000)) return self end      -- seconds, unlike msleep
+  T.set_step_len, T.set_step_delay, T.delay = T.step_len, T.step_delay, T.msleep
   -- One event where the finger is, then a step of `step_len` pixels after every delay. The last step may pass the target; the finger then goes back to it, as in the original. The way is counted in whole
-  -- pixels, and one that is no longer than a step is gone at once, without a pause.
-  function T:move(...)
-    local n, x, y = select('#', ...), ... x, y = point(n, 1, ':move', x, y)
+  -- pixels of the screen, also with screen.set_scale, and one that is no longer than a step is gone at once, without a pause. The places in between lie beside the straight line: by the cosine of its angle,
+  -- added to x and taken from y (recorded on the original in 25 directions, tests/compat/observed_n4touch.lua).
+  local set_scale, get_scale = screen.set_scale, P.view_scale
+  local function move_pixel(id, x, y) local kx, ky = get_scale() if kx == 1 and ky == 1 then return move(id, x, y) end set_scale(1, 1) local ok, e = move(id, x, y) set_scale(kx, ky) return ok, e end
+  function T:move(...)                                                                         -- pressure and angle are checked, but only :off() uses them
+    local n, x, y, force, twist = select('#', ...), ... x, y = place(n, ':move', x, y) extra(n, 3, ':move', force, twist)
     local id, x0, y0, delay = land(self), self._x, self._y, self._delay
     local ok, e = move(id, x0, y0) if not ok then error(e, 2) end
-    local dx, dy = floor(x) - floor(x0), floor(y) - floor(y0) local dist = sqrt(dx * dx + dy * dy)
+    local kx, ky = get_scale() local o = screen.current_init_orien() if o == 1 or o == 2 then kx, ky = ky, kx end
+    local px, py = floor(x0 * kx), floor(y0 * ky) local dx, dy = floor(x * kx) - px, floor(y * ky) - py local dist = sqrt(dx * dx + dy * dy)
     if dist > 0 or x ~= x0 or y ~= y0 then
-      local len, w, h = self._len, P.view_size() local ux, uy, steps = 0, 0, ceil(dist / len - 1e-9) if steps > 1 then ux, uy = dx / dist * len, dy / dist * len else steps = 0 end
-      for i = 1, steps do
+      local len = self._len local steps, ux, uy = ceil(dist / len - 1e-9), dx / dist, dy / dist
+      for i = 1, steps > 1 and steps < HUGE and steps or 0 do
         if delay > 0 then sleep(delay) end
-        local px, py = x0 + ux * i, y0 + uy * i if i == steps and (px < 0 or py < 0 or px > w or py > h) then break end
-        ok, e = move(id, px, py) if not ok then error(e, 2) end
+        ok, e = move_pixel(id, px + ux * (len * i + 1), py + uy * len * i - ux) if not ok then error(e, 2) end
       end
       ok, e = move(id, x, y) if not ok then error(e, 2) end
     end
     self._x, self._y = x, y return self
   end
   T.move_to = T.move
-  -- Milliseconds per unit of pressure, measured on the original for the speeds 1..100. It sends one event per unit; one every 4 ms is all a screen delivers.
+  -- Milliseconds per unit of pressure, measured on the original for the speeds 1..100. One event per unit and the last one again; the original does so above 100 units too, but one every 4 ms is all a screen delivers.
   local PACE = { { 1, 1.1 }, { 25, 0.57 }, { 50, 0.42 }, { 75, 0.39 }, { 90, 0.35 }, { 99, 0.32 }, { 100, 0.03 } }
   function T:press(...)
     local n, force, speed = select('#', ...), ...
     local f, s = force == nil and 1000 or num(force), speed == nil and 100 or num(speed)
     if not f then bad(1, '1(pressure)', ':press', 'number', plain(n, 1, force)) end if not s then bad(1, '2(speed)', ':press', 'number', plain(n, 2, speed)) end
-    f, s = max(1, min(10000, f)), max(1, min(100, s))
+    f, s = max(0, min(10000, f)), max(1, min(100, s))
     local rate = PACE[1][2] for i = 2, #PACE do local a, b = PACE[i - 1], PACE[i] if s >= a[1] then rate = a[2] + (b[2] - a[2]) * min(1, (s - a[1]) / (b[1] - a[1])) end end
-    local id, total = land(self), f * rate local steps = max(1, min(floor(f), ceil(total / 4)))
+    local id, total = land(self), f * rate local steps = min(floor(f), max(100, ceil(total / 4)))
     for i = 1, steps do local ok, e = move(id, self._x, self._y, f * i / steps) if not ok then error(e, 2) end sleep(total / steps) end
-    return self
+    local ok, e = move(id, self._x, self._y, f >= 1 and f or nil) if not ok then error(e, 2) end return self
   end
   function T:off(...)
-    local n, x, y = select('#', ...), ...
-    if n == 1 and x ~= nil then bad(1, '2(y)', ':up', 'number', 'no value') end if n > 0 and x ~= nil then x, y = point(n, 1, ':up', x, y) else x, y = self._x, self._y end
-    local id = self._id if id then self._id, self._x, self._y = nil, x, y local ok, e = lift(id, x, y) if not ok then error(e, 2) end end
+    local n, x, y, force, twist = select('#', ...), ... if n > 0 then x, y = place(n, ':up', x, y) force, twist = extra(n, 3, ':up', force, twist) else x, y = self._x, self._y end
+    local id = self._id if id then self._id, self._x, self._y = nil, x, y local ok, e = lift(id, x, y, force, twist) if not ok then error(e, 2) end end
     return self
   end
   T.up = T.off
@@ -135,7 +142,7 @@ do
     ok, e = body(id) if not ok then return nil, e end return true
   end
   function touch.tap(...)
-    local n, x, y, hold, after = select('#', ...), ... x, y = point(n, 1, 'touch.tap', x, y)
+    local n, x, y, hold, after = select('#', ...), ... x, y = point(n, 1, 'touch.tap', x, y) for i, v in ipairs { x, y } do if not finite(v) then bad(1, i == 1 and '1(x)' or '2(y)', 'touch.tap', 'number', v ~= v and 'nan' or tostring(v)) end end
     local ms, rest = hold == nil and 15 or num(hold), after == nil and 0 or num(after)
     if not ms then bad(1, '3interval', 'touch.tap', 'opt.number', type(hold)) end if not rest then bad(1, '4delay', 'touch.tap', 'opt.number', type(after)) end
     local ok, e = gesture(x, y, function(id) if ms > 0 then sleep(ms) end return lift(id, x, y) end)
@@ -151,38 +158,40 @@ do
   touch.drag = touch.swipe
   setmetatable(touch, { __call = function(_, ...) local n, x, y = select('#', ...), ... x, y = point(n, 1, 'touch', x, y) return begin(x, y, 2) end })
 
-  -- Older forms: finger 1 unless three values are given.
+  -- Older forms: finger 1 unless three values are given. They are touchDown, touchMove and touchUp too (ts_body.lua).
   local function old(fn, act) return function(...)
-    local n, a, b, c = select('#', ...), ...
-    if n < 3 then local x, y = point(n, 1, fn, a, b) return act(1, x, y) end
-    local id = finger(a, fn) local x, y = point(n, 2, fn, b, c) return act(id, x, y)
+    local n, a, b, c, force, twist = select('#', ...), ...
+    if n < 3 then local x, y = place(n, fn, a, b) return act(1, x, y) end
+    local id = finger(a, fn) local x, y = point(n, 2, fn, b, c) force, twist = extra(n, 4, fn, force, twist) return act(id, x, y, force, twist)
   end end
-  touch.old_down = old('touch.down', function(id, x, y) local ok, e = press_down(id, x, y) if not ok then return nil, e end return id end)
+  touch.old_down = old('touch.down', function(id, x, y, force, twist) local ok, e = press_down(id, x, y, force, twist) if not ok then return nil, e end return id end)
   touch.old_move = old('touch.move', moved)
-  local old_up = old('touch.up', lift)
-  function touch.old_up(...) if select('#', ...) == 0 then return lift(1) elseif select('#', ...) == 1 then return lift(finger(..., 'touch.up')) end return old_up(...) end
+  function touch.old_up(...)
+    local n, a, b, c = select('#', ...), ... if n == 0 then return lift(1) elseif n == 1 then return lift(finger(a, 'touch.up')) end
+    if n == 2 then local x, y = point(n, 1, 'touch.up', a, b) return lift(1, x, y) end local id = finger(a, 'touch.up') local x, y = point(n, 2, 'touch.up', b, c) return lift(id, x, y)
+  end
 
   function touch.init(...) local n, o = select('#', ...), ... local v = num(o) if not v then bad(1, '1(orien)', 'screen.init', 'number', plain(n, 1, o)) end return screen.init(max(0, min(3, floor(v)))) end
-  function touch.set_accuracy(...) local n, v = select('#', ...), ... local a = num(v) if not a then cbad(1, 'touch.set_accuracy', 'number', plain(n, 1, v)) end N.accuracy(a) end
-  -- The original varies pressure and angle at random in mode 0 and sends plain values in mode 1. Ours are plain in every mode.
-  function touch.set_mode(...) local n, v = select('#', ...), ... if not num(v) then cbad(1, 'touch.set_mode', 'number', plain(n, 1, v)) end end
+  function touch.set_accuracy(...) local n, v = select('#', ...), ... local a = num(v) if not a then lbad(1, 'touch.set_accuracy', 'number', plain(n, 1, v)) end N.accuracy(a) end
+  -- Every event carries a small pressure and an angle of the finger that change at random; in mode 1 the angle stays 0.
+  function touch.set_mode(...) local n, v = select('#', ...), ... local mode = num(v) if not mode then lbad(1, 'touch.set_mode', 'number', plain(n, 1, v)) end N.mode(max(-1, min(9, floor(mode)))) end
   local pose, shown = touch.show_pose, false
   function touch.show_pose(...) local n, on = select('#', ...), ... if type(on) ~= 'boolean' then bad(1, '1(show)', 'touch.show_pose', 'boolean', got(n, 1, on)) end local was = shown local ok, e = pose(on) if not ok and e then return false, e end shown = on return was end      -- what it was before
   touch.set_show_pose = touch.show_pose
   function touch.hand_begin() N.hand(true) end
   function touch.hand_end() N.hand(false) end
-  -- Several fingers in one event: { { id =, x =, y =, event = 'down' | 'move' | 'up' }, … } or { { id, x, y, 0 | 1 | 2 }, … }.
-  -- ASSUMPTION: the original only showed that each item needs numbers; its field names are not known.
-  local PHASE = { down = 0, on = 0, move = 1, up = 2, off = 2, ['touch.on'] = 0, ['touch.move'] = 1, ['touch.off'] = 2, [0] = 0, [1] = 1, [2] = 2 }
+  -- Several fingers in one event: { { 'on' | 'off' | anything else = move, finger, x, y[, pressure[, angle]] }, … }. Recorded on the original: 'on' of a finger that is down and a move of one that is not do
+  -- nothing, entries that are not tables are left out.
   function touch.send_multi(...)
-    local n, list = select('#', ...), ... if type(list) ~= 'table' then cbad(1, 'touch.send_multi', 'table', plain(n, 1, list)) end
+    local n, list = select('#', ...), ... if type(list) ~= 'table' then lbad(1, 'touch.send_multi', 'table', plain(n, 1, list)) end
     local todo = {}
-    for i, t in ipairs(list) do
-      local id, x, y, phase if type(t) == 'table' then id, x, y, phase = num(t.id or t.finger or t[1]), num(t.x or t[2]), num(t.y or t[3]), PHASE[t.event or t.phase or t[4] or false] end
-      if not (id and x and y and phase and id >= 0 and id <= 29) then cbad(-1, 'send_multi', 'number', 'nil') end todo[i] = { floor(id), x, y, phase }
-    end
+    for _, t in ipairs(list) do if type(t) == 'table' then
+      local v = { rawget(t, 1) } for i = 2, 4 do local x = rawget(t, i) v[i] = num(x) if not v[i] then lbad(-1, 'touch.send_multi', 'number', type(x)) end end v[5], v[6] = num(rawget(t, 5)), num(rawget(t, 6)) if v[2] >= 0 and v[2] <= 29 then v[2] = floor(v[2]) todo[#todo + 1] = v end
+    end end
     N.hand(true) local guard <close> = setmetatable({}, { __close = function() N.hand(false) end })
-    for _, t in ipairs(todo) do if t[4] == 0 then press_down(t[1], t[2], t[3]) elseif t[4] == 1 then moved(t[1], t[2], t[3]) else lift(t[1], t[2], t[3]) end end
+    for _, t in ipairs(todo) do local what, id, x, y, force, twist = t[1], t[2], t[3], t[4], t[5], t[6]
+      if what == 'off' then lift(id, x, y, force, twist) elseif held[id] then if what ~= 'on' then move(id, x, y, force, twist) end elseif what == 'on' then press_down(id, x, y, force, twist) end
+    end
   end
 end
 
@@ -191,9 +200,10 @@ do
   local down0, up0, press0, type0 = key.down, key.up, key.press, key.send_text
   local K, routed = {}, {} K.__index = K                                                      -- routed[usage]: keyboard that was given the press
   local function code(lv, n, a, b, fn)                                                       -- -> page, usage, or the name alone when this host cannot translate it
-    if type(a) == 'number' then local u = num(b) if not u then error(fmt("bad argument #2(key_code) to 'key' (number expected, got %s)", plain(n, 2, b)), lv + 2) end return floor(a), floor(u) end
+    if type(a) == 'number' then local u = num(b) if not u then bad(lv + 1, '2(key_code)', 'key', 'number', plain(n, 2, b)) end return floor(a), floor(u) end
     if type(a) ~= 'string' then bad(lv + 1, '1(key_code)', fn, 'string.number', plain(n, 1, a)) end
-    local page, usage = N.key(a) if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a:upper() .. "'") end
+    local page, usage = N.key(a) if page == false and #a == 1 then local u, shifted = N.ascii(a:byte()) if u and shifted then return 7, u, true end end      -- "!": the key 1; key.press holds Shift for it
+    if page == false or a == '' then bad(lv + 1, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a:upper() .. "'") end
     if not page then return a end return page, usage
   end
   local function object(page, usage) return setmetatable({ _page = page, _usage = usage }, K) end
@@ -210,14 +220,14 @@ do
   local function result(self, ok, e) if not ok then return nil, e end return self end
   function K:down() return result(self, send_down(self._page, self._usage)) end
   function K:up() return result(self, send_up(self._page, self._usage)) end
-  function K:press(ms) return result(self, send_press(self._page, self._usage, num(ms))) end
+  function K:press() return result(self, send_press(self._page, self._usage)) end
   function key.down(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.down') return result(object(a, b), send_down(a, b)) end
   function key.up(...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key.up') return result(object(a, b), send_up(a, b)) end
-  function key.press(...)                                                                    -- a third value (second after a name): milliseconds to hold, extension of XtouchPR
-    local n, a, b, c = select('#', ...), ... local hold if type(a) == 'number' then hold = c else hold = b end
-    a, b = code(1, n, a, b, 'key.press') if hold ~= nil and not num(hold) then error('key.press: thời gian giữ phải là số mili-giây', 2) end return result(object(a, b), send_press(a, b, num(hold)))
+  function key.press(...)                                                                    -- down and up at once; further values are ignored, as in the original
+    local n, a, b = select('#', ...), ... local shifted a, b, shifted = code(1, n, a, b, 'key.press') if not shifted then return result(object(a, b), send_press(a, b)) end
+    local ok, e = send_down(7, 0xE1) if not ok then return nil, e end ok, e = send_press(a, b) send_up(7, 0xE1) return result(object(a, b), ok, e)
   end
-  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... return object(code(1, n, a, b, 'key')) end })
+  setmetatable(key, { __call = function(_, ...) local n, a, b = select('#', ...), ... a, b = code(1, n, a, b, 'key') return object(a, b) end })
 
   -- Shift down, wait, key down, half the pause, key up, the pause, Shift up, wait. Characters without a key are skipped (the original says nothing about them, here they are counted in the second value).
   local function type_text(s, delay, shift, press, release)
@@ -393,7 +403,7 @@ end
 
 -- ---------- short messages ----------
 do
-  function toast(s) if type(s) ~= 'string' and type(s) ~= 'number' then bad(1, '1(text)', 'toast', 'string', type(s)) end sys.toast(tostring(s)) end
+  function toast(s) if type(s) ~= 'string' and type(s) ~= 'number' then error(fmt("bad argument #1(text) to upvalue '?' (string expected, got %s)", type(s)), 0) end sys.toast(tostring(s)) end      -- the words of the original
   function local_toast(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'local_toast', 'string', plain(n, 1, s)) end local at = select(2, ...) if at ~= nil and not tonumber(at) then cbad(2, 'local_toast', 'number', type(at)) end sys.toast(tostring(s)) end
   function toast_service_start(...) local n, s = select('#', ...), ... if type(s) ~= 'string' and type(s) ~= 'number' then cbad(1, 'toast_service_start', 'string', plain(n, 1, s)) end end      -- messages need no service here
   local function portrait(x, y)                                                              -- inverse of screen.rotate_xy, a turn and a shift

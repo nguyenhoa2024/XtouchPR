@@ -21,7 +21,7 @@
 
 ## key
 | key.down(name) / key.up(name) | tên phím cứng | — | tên lạ → bỏ qua | TÊN KHỚP |
-| key.press(name[,ms]) | ms 30 | — | — | TÊN KHỚP |
+| key.press(name \| page, usage) | — | — | — | TÊN KHỚP |
 > Tên hỗ trợ: HOME, MENU, POWER, LOCK, VOLUME_UP, VOLUME_DOWN, MUTE, PLAY, PAUSE, PLAYPAUSE, NEXT, PREV, SNAPSHOT.
 
 ## screen

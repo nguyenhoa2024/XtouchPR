@@ -34,7 +34,7 @@ local function board_send(self)
   table.sort(keys) if #keys > 6 then keys = { 1, 1, 1, 1, 1, 1 } end for i = #keys + 1, 6 do keys[i] = 0 end                    -- 1: more keys than the report can name
   return deliver(self, string.char(mods, 0, table.unpack(keys)))
 end
-local function board_key(self, fn, n, a, b) local ok, e = ready(self) if not ok then return nil, e end local page, usage = code(2, n, a, b, fn)
+local function board_key(self, fn, n, a, b) local ok, e = ready(self) if not ok then return nil, e end local page, usage, shifted = code(2, n, a, b, fn) if shifted then S.bad(2, '1(key_code)', fn, 'key_code string', "invalid keycode '" .. a .. "'") end
   if page ~= 7 or not usage or usage < 4 or usage > 0xE7 then return nil, self._label .. ': only keys of usage page 0x07' end return usage end
 local function board_set(self, usage, on) local was = self._keys[usage] self._keys[usage] = on or nil if (was or false) == on then return true end local ok, e = board_send(self) if not ok then self._keys[usage] = was end return ok, e end
 function BOARD:down(...) local n, a, b = select('#', ...), ... local usage, e = board_key(self, ':down', n, a, b) if not usage then return false, e end return board_set(self, usage, true) end

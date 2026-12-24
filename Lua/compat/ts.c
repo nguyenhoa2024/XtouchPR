@@ -241,7 +241,12 @@ static int l_touch_next(lua_State *L){
 }
 void moc_compat_ts_leave(lua_State *L){ (void)L; if(moc_touch_watch) moc_touch_watch(0); }
 
+/* direct(f) -> f behind a C function: `return pos:click('x')` keeps the calling line in front of an error, as with the functions of the original (a C function never takes the place of its caller). */
+static int direct_done(lua_State *L, int status, lua_KContext x){ (void)status; (void)x; return lua_gettop(L); }
+static int l_direct_call(lua_State *L){ lua_pushvalue(L, lua_upvalueindex(1)); lua_insert(L, 1); lua_callk(L, lua_gettop(L) - 1, LUA_MULTRET, 0, direct_done); return lua_gettop(L); }
+static int l_direct(lua_State *L){ luaL_checktype(L, 1, LUA_TFUNCTION); lua_settop(L, 1); lua_pushcclosure(L, l_direct_call, 1); return 1; }
+
 extern int moc_load_compat_ts_body(lua_State *L);
 static int l_body(lua_State *L){ if(moc_load_compat_ts_body(L)) return lua_error(L); return 1; }
-static const luaL_Reg FNS[] = {{"body", l_body}, {"objects", l_objects}, {"similarity", l_similarity}, {"touch_watch", l_touch_watch}, {"touch_next", l_touch_next}, {NULL, NULL}};
+static const luaL_Reg FNS[] = {{"body", l_body}, {"objects", l_objects}, {"similarity", l_similarity}, {"touch_watch", l_touch_watch}, {"touch_next", l_touch_next}, {"direct", l_direct}, {NULL, NULL}};
 void moc_compat_ts(lua_State *L) { luaL_setfuncs(L, FNS, 0); }
